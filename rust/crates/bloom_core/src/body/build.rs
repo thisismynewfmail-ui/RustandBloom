@@ -1,0 +1,1149 @@
+//! Assembles a complete person: skin, face, hair, clothes, accessories.
+
+use super::face::{FaceLook, FACE};
+use super::hair::{self, Beard, HairStyle};
+use super::mesh::*;
+use super::paint::{self, Layer, Part, SkinLook, Sw, ATLAS};
+use super::shape::*;
+use super::skeleton::*;
+use super::tone;
+use super::wardrobe::*;
+use crate::color::{Canvas, Rgb};
+use crate::genome::Pheno;
+use crate::rng::hash01;
+use glam::{Quat, Vec2, Vec3};
+
+/// Everything needed to construct someone's visible body.
+#[derive(Clone, Debug)]
+pub struct PersonLook {
+    pub pheno: Pheno,
+    pub cond: Condition,
+    pub hair: HairStyle,
+    pub outfit: Outfit,
+    pub seed: u64,
+    /// 0..1, from persona: how much make-up is worn
+    pub makeup: f32,
+    pub marks: Vec<Mark>,
+    /// Bones that have been severed (everything below is gone).
+    pub severed: Vec<B>,
+}
+
+/// A wound, scar, tattoo or stain at a place on the body.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Mark {
+    pub part: u8,
+    /// column and row in the part's layout
+    pub x: i16,
+    pub y: i16,
+    pub kind: MarkKind,
+    pub size: f32,
+    /// 0 fresh .. 1 fully healed
+    pub heal: f32,
+    pub seed: u32,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum MarkKind { Bullet, Slash, Bruise, Burn, Bite, Shock, Suture, Graft, Tattoo, Barcode }
+
+pub struct PersonMesh {
+    pub body: Surf,
+    pub face: Surf,
+    pub atlas: Canvas,
+    pub look: FaceLook,
+    pub rest: Rest,
+    pub shape: Shape,
+}
+
+pub const PART_LIST: [Part; 11] = [
+    Part::Torso, Part::Leg(1), Part::Leg(-1), Part::Arm(1), Part::Arm(-1), Part::Neck,
+    Part::Foot(1), Part::Foot(-1), Part::Hand(1), Part::Hand(-1), Part::Head,
+];
+
+fn side_of(p: i8) -> f32 {
+    p as f32
+}
+
+struct Ctx<'a> {
+    s: &'a Shape,
+    rest: &'a Rest,
+}
+
+impl Ctx<'_> {
+    fn w_torso(&self, p: Vec3) -> W {
+        let (pe, sp, ch) = (self.rest.at(B::Pelvis).y, self.rest.at(B::Spine).y, self.rest.at(B::Chest).y);
+        let e = |t: f32| t * t * (3.0 - 2.0 * t);
+        if p.y >= ch {
+            W::one(B::Chest)
+        } else if p.y >= sp {
+            W::mix(B::Spine, B::Chest, e((p.y - sp) / (ch - sp)))
+        } else {
+            W::mix(B::Pelvis, B::Spine, e(((p.y - pe) / (sp - pe)).clamp(0.0, 1.0)))
+        }
+    }
+    fn w_leg(&self, side: f32, r: f32) -> W {
+        let [t, s, f, _] = B::leg(side);
+        if r < 14.8 {
+            W::mix(t, s, ((r - 10.4) / 4.2).clamp(0.0, 1.0))
+        } else {
+            W::mix(s, f, ((r - 23.4) / 1.8).clamp(0.0, 1.0))
+        }
+    }
+    fn w_arm(&self, side: f32, r: f32) -> W {
+        let [_, u, f, h, ..] = B::arm(side);
+        if r < 12.0 {
+            W::mix(u, f, ((r - 7.9) / 3.2).clamp(0.0, 1.0))
+        } else {
+            W::mix(f, h, ((r - 18.4) / 1.5).clamp(0.0, 1.0))
+        }
+    }
+
+    /// Torso section as clothed: loose cloth hangs from the widest point above it.
+    fn torso_cloth(&self, r: f32, ease: f32) -> Sec {
+        let mut q = self.s.torso(r);
+        if ease > 0.0 && r > 5.0 {
+            let mut m = q;
+            let mut k = 5.0;
+            while k < r {
+                let a = self.s.torso(k);
+                let fall = 1.0 - 0.035 * (r - k);
+                m.hw = m.hw.max(a.hw * fall);
+                m.hf = m.hf.max(a.hf * fall);
+                m.hb = m.hb.max(a.hb * fall);
+                k += 0.5;
+            }
+            q.hw += (m.hw - q.hw) * ease;
+            q.hf += (m.hf - q.hf) * ease;
+            q.hb += (m.hb - q.hb) * ease;
+        }
+        q
+    }
+
+    /// Foot, ankle (row 0) to sole (row 4).
+    fn foot(&self, side: f32, r: f32) -> Sec {
+        let s = self.s;
+        let a = s.leg(side, 25.0);
+        let t = (r / 4.0).clamp(0.0, 1.0);
+        let reach = [0.0, 0.06, 0.55, 1.0, 1.0];
+        let i = (r.floor() as usize).min(3);
+        let e = reach[i] + (reach[i + 1] - reach[i]) * (r - i as f32).clamp(0.0, 1.0);
+        Sec {
+            y: s.ankle * (1.0 - t),
+            cx: a.cx,
+            cz: 0.0,
+            hw: a.hw + (s.foot_w * 0.5 - a.hw) * e,
+            hf: a.hf + (s.foot_len * 0.64 - a.hf) * e,
+            hb: a.hb + (s.foot_len * 0.31 - a.hb) * e,
+            ch: 0.45 * s.s,
+            bu: 0.0,
+        }
+    }
+    fn w_foot(&self, side: f32, p: Vec3) -> W {
+        let [_, _, f, t] = B::leg(side);
+        let z = self.rest.at(t).z;
+        W::mix(f, t, ((z - p.z) / (1.2 * self.s.s) + 0.5).clamp(0.0, 1.0))
+    }
+}
+
+/// Thickness of each worn layer over the skin.
+fn thickness(d: &Def, s: f32) -> f32 {
+    let base = match d.slot {
+        Slot::Jacket => 0.95,
+        Slot::OuterTop => 0.40,
+        Slot::OuterBottom => 0.26,
+        Slot::FeetOuter => 0.44,
+        Slot::Hands => 0.24,
+        _ => 0.15,
+    };
+    let bulk = match d.fabric {
+        Fabric::Fur => 0.55,
+        Fabric::Plate => 0.45,
+        Fabric::Knit | Fabric::Wool => 0.12,
+        Fabric::Stretch => -0.14,
+        _ => 0.0,
+    };
+    (base + bulk + d.cut.ease * 0.28) * s
+}
+
+pub fn build(p: &PersonLook) -> PersonMesh {
+    let s = Shape::new(&p.pheno, &p.cond);
+    let rest = Rest::new(&s);
+    let cx = Ctx { s: &s, rest: &rest };
+    let k = s.s;
+    let mut b = Builder::default();
+    let mut f = Builder::default();
+    let gone = |x: B| p.severed.iter().any(|c| descends(x, *c));
+
+    // --- skin --------------------------------------------------------------
+    let skin = Layer::Skin;
+    let zero = |_: f32| 0.0;
+    b.loft(&rows(0.0, 20.0, 1.0), &|r| s.torso(r), &zero, &|_, v| cx.w_torso(v), skin.uv(paint::TORSO), None);
+    b.cap(&s.torso(0.0), 0.0, true, W::one(B::Chest), Sw::Main.uv(skin), Vec2::splat(6.0));
+    b.cap(&s.torso(20.0), 0.0, false, W::one(B::Pelvis), Sw::Second.uv(skin), Vec2::splat(6.0));
+    b.loft(&rows(0.0, 4.0, 1.0), &|r| s.neck(r), &zero, &|r, _| W::mix(B::Neck, B::Chest, (r - 2.0) / 2.0), skin.uv(paint::NECK), None);
+    for sd in [1i8, -1] {
+        let side = side_of(sd);
+        let [_, _, _, hand, fing, thumb] = B::arm(side);
+        let [_, _, foot, _] = B::leg(side);
+        if !gone(B::arm(side)[1]) {
+            let end = if gone(B::arm(side)[2]) { 9.5 } else { 20.0 };
+            b.loft(&rows(0.0, end, 1.0), &|r| s.arm(side, r), &zero, &|r, _| cx.w_arm(side, r), skin.uv(paint::unwrap(Part::Arm(sd))), None);
+            b.cap(&s.arm(side, 0.0), 0.0, true, cx.w_arm(side, 0.0), Sw::MainLight.uv(skin), Vec2::splat(4.0));
+            if end < 20.0 || gone(hand) {
+                b.cap(&s.arm(side, end), 0.0, false, cx.w_arm(side, end), Sw::Red.uv(skin), Vec2::splat(4.0));
+            }
+        }
+        if !gone(hand) {
+            hand_mesh(&mut b, &cx, sd, [hand, fing, thumb], skin, 0.0);
+        }
+        if !gone(B::leg(side)[0]) {
+            let end = if gone(B::leg(side)[1]) { 12.5 } else { 26.0 };
+            b.loft(&rows(0.0, end, 1.0), &|r| s.leg(side, r), &zero, &|r, _| cx.w_leg(side, r), skin.uv(paint::unwrap(Part::Leg(sd))), None);
+            if end < 26.0 || gone(foot) {
+                b.cap(&s.leg(side, end), 0.0, false, cx.w_leg(side, end), Sw::Red.uv(skin), Vec2::splat(5.0));
+            }
+        }
+        if !gone(foot) {
+            b.loft(&rows(0.0, 4.0, 1.0), &|r| cx.foot(side, r), &zero, &|_, v| cx.w_foot(side, v), skin.uv(paint::unwrap(Part::Foot(sd))), None);
+        }
+    }
+
+    // --- head --------------------------------------------------------------
+    let hw = |_: f32, _: Vec3| W::one(B::Head);
+    let headrows = rows(0.0, 13.0, 1.0);
+    b.loft(&headrows, &|r| s.head(r), &zero, &hw, skin.uv(paint::HEAD), Some(&|i, _| i > 1));
+    let uvs = |q: (i32, i32)| Vec2::new(q.0 as f32, q.1 as f32);
+    b.cap(&s.head(0.0), 0.0, true, W::one(B::Head), uvs(paint::HEAD_TOP), Vec2::splat(13.0));
+    b.cap(&s.head(13.0), 0.0, false, W::one(B::Head), uvs(paint::HEAD_BOT), Vec2::splat(13.0));
+    // the front plane carries the live face texture
+    for w in headrows.windows(2) {
+        let (a, c) = (s.head(w[0]).ring(0.0), s.head(w[1]).ring(0.0));
+        let m = |q: Vec3, u: f32, r: f32| V { p: q, uv: Vec2::new(u * FACE as f32, r / 13.0 * FACE as f32), w: W::one(B::Head), c: WHITE };
+        for (i, u0, u1) in [(0usize, 0.0, 0.5), (1, 0.5, 1.0)] {
+            f.quad(m(a[i], u0, w[0]), m(c[i], u0, w[1]), m(c[i + 1], u1, w[1]), m(a[i + 1], u1, w[0]));
+        }
+    }
+    let hk = s.head_h / 13.0;
+    use hair::Back as Bk;
+    let ears = matches!(p.hair.back, Bk::Pixie | Bk::Short | Bk::Shaved | Bk::Bald | Bk::Topknot | Bk::Mohawk | Bk::Bun);
+    for side in [1.0f32, -1.0].into_iter().filter(|_| ears) {
+        let e = (1.0 + 0.12 * p.pheno.ear) * hk;
+        b.slab(
+            Vec3::new(side * (s.head_w * 0.5 + 0.35 * e), s.chin + 5.6 * hk, 0.6 * hk),
+            Vec3::new(0.8 * e, 2.7 * e, 1.8 * e),
+            Quat::from_rotation_y(side * 0.25),
+            Vec2::splat(0.8),
+            Sw::Main.uv(skin),
+            WHITE,
+            &|_| W::one(B::Head),
+        );
+    }
+
+    // --- hair --------------------------------------------------------------
+    let hat = p.outfit.get(Slot::Hat).map(|g| g.def().form);
+    hair::build(&mut b, &s, &p.hair, p.pheno.curl, hat);
+
+    // --- clothes -----------------------------------------------------------
+    for (slot, layer) in [
+        (Slot::OuterBottom, Layer::Bottom),
+        (Slot::OuterTop, Layer::Top),
+        (Slot::FeetOuter, Layer::Over),
+        (Slot::Hands, Layer::Over),
+        (Slot::Jacket, Layer::Over),
+    ] {
+        if let Some(g) = p.outfit.get(slot) {
+            wear(&mut b, &cx, g, layer, &gone, &p.outfit);
+        }
+    }
+    for slot in [Slot::Waist, Slot::Neck, Slot::Back] {
+        if let Some(g) = p.outfit.get(slot) {
+            extra(&mut b, &cx, g.def().cut.extra, Layer::Skin, 0.9 * k, true);
+        }
+    }
+    if let Some(g) = p.outfit.get(Slot::Hat) {
+        hat_mesh(&mut b, &s, g);
+    }
+    if let Some(g) = p.outfit.get(Slot::Face) {
+        face_wear(&mut b, &s, g);
+    }
+
+    let atlas = atlas(p, &s);
+    let tex = Vec2::splat(ATLAS as f32);
+    let scale = 1.0 / PX;
+    PersonMesh {
+        body: b.finish(38.0, scale, tex),
+        face: f.finish(38.0, scale, Vec2::splat(FACE as f32)),
+        atlas,
+        look: face_look(p),
+        rest,
+        shape: s,
+    }
+}
+
+pub fn descends(mut x: B, anc: B) -> bool {
+    loop {
+        if x == anc {
+            return true;
+        }
+        let p = PARENT[x.i()];
+        if p == x {
+            return false;
+        }
+        x = p;
+    }
+}
+
+fn hand_mesh(b: &mut Builder, cx: &Ctx, sd: i8, [hand, fing, thumb]: [B; 3], l: Layer, t: f32) {
+    let s = cx.s;
+    let side = side_of(sd);
+    let w = s.arm(side, 20.0);
+    let u = paint::unwrap(Part::Hand(sd));
+    let (ox, oy) = l.at();
+    let uv = |x: f32, y: f32| Vec2::new(ox as f32 + u.x + x, oy as f32 + u.y + y);
+    let (wx, wz) = ((w.hw * 1.72 + t * 2.0).max(1.2), w.hf * 1.92 + t * 2.0);
+    let len = s.hand_len;
+    let x = side * s.shoulder_x;
+    // The palm continues the arm's box; the fingers taper it off.
+    b.slab(Vec3::new(x, s.wrist - len * 0.22, 0.0), Vec3::new(wx, len * 0.52, wz), Quat::IDENTITY, Vec2::new(0.94, 0.98), uv(4.3, 0.0), WHITE, &|_| W::one(hand));
+    b.slab(
+        Vec3::new(x, s.wrist - len * 0.68, 0.0),
+        Vec3::new(wx * 0.86, len * 0.46, wz * 0.92),
+        Quat::IDENTITY,
+        Vec2::new(0.80, 0.90),
+        uv(4.3, 3.0),
+        WHITE,
+        &|v| W::mix(hand, fing, ((s.wrist - len * 0.42 - v.y) / (0.12 * len)).clamp(0.0, 1.0)),
+    );
+    b.slab(
+        Vec3::new(x - side * 0.15 * s.s, s.wrist - len * 0.36, -wz * 0.5 - 0.32 * s.s),
+        Vec3::new(wx * 0.52, len * 0.42, 1.0 * s.s + t),
+        Quat::from_rotation_x(-0.32),
+        Vec2::splat(0.85),
+        uv(4.3, 2.0),
+        WHITE,
+        &|_| W::one(thumb),
+    );
+}
+
+fn wear(b: &mut Builder, cx: &Ctx, g: &Garment, l: Layer, gone: &dyn Fn(B) -> bool, o: &Outfit) {
+    let s = cx.s;
+    let k = s.s;
+    let d = g.def();
+    let q = d.cut;
+    let mut t = thickness(d, k);
+    if d.slot == Slot::OuterTop && o.get(Slot::OuterBottom).is_some_and(|x| x.def().cut.front == Front::Bib) {
+        t *= 0.55; // tucked under overalls
+    }
+    let bib = q.front == Front::Bib && d.slot == Slot::OuterBottom;
+    if bib {
+        t = 0.62 * k;
+    }
+    match d.slot {
+        Slot::OuterTop | Slot::Jacket | Slot::OuterBottom => {
+            let hem = q.hem.max(q.top + 1.0);
+            if q.top >= 0.0 {
+                let ease = q.ease;
+                let sec = |r: f32| cx.torso_cloth(r, if d.slot == Slot::OuterBottom { 0.0 } else { ease });
+                let top = q.top.floor();
+                let flare = move |r: f32| t + if d.slot != Slot::OuterBottom { ease * 0.5 * k * ((r - 9.0) / 5.0).clamp(0.0, 1.0) } else { 0.0 };
+                let lo = if bib { 0.0 } else { top };
+                b.loft(&rows(lo, hem, 1.0), &sec, &flare, &|_, v| cx.w_torso(v), l.uv(paint::TORSO), None);
+                if q.top < 1.0 && q.neck != Neckline::Strap && !bib {
+                    b.cap(&sec(0.0), t, true, W::one(B::Chest), Sw::MainLight.uv(l), Vec2::splat(6.5));
+                }
+                if q.hem >= 20.0 {
+                    b.cap(&sec(20.0), t, false, W::one(B::Pelvis), Sw::MainDark.uv(l), Vec2::splat(6.5));
+                }
+            }
+            if matches!(q.neck, Neckline::Turtle | Neckline::High) && q.top >= 0.0 && q.extra != Extra::Cape {
+                b.loft(&rows(0.0, 4.0, 1.0), &|r| s.neck(r), &|r| t * 0.75 + r * 0.10 * k, &|r, _| W::mix(B::Neck, B::Chest, (r - 1.0) / 2.0), l.uv(paint::NECK), None);
+            }
+            if matches!(q.neck, Neckline::Collar | Neckline::Cowl | Neckline::Wrap) {
+                collar(b, cx, l, q.neck, t);
+            }
+            for sd in [1i8, -1] {
+                let side = side_of(sd);
+                if q.sleeve > 0.0 && !gone(B::arm(side)[1]) {
+                    let end = if gone(B::arm(side)[2]) { q.sleeve.min(9.5) } else { q.sleeve };
+                    let wide = matches!(d.id, "kimono" | "haori" | "winterhaori" | "robe") as i32 as f32;
+                    let th = move |r: f32| t * 0.72 + q.ease * 0.16 * k + wide * 1.6 * k * ((r - 7.0) / 9.0).clamp(0.0, 1.0);
+                    b.loft(&rows(0.0, end.ceil(), 1.0), &|r| s.arm(side, r), &th, &|r, _| cx.w_arm(side, r), l.uv(paint::unwrap(Part::Arm(sd))), None);
+                    b.cap(&s.arm(side, 0.0), th(0.0), true, cx.w_arm(side, 0.0), Sw::MainLight.uv(l), Vec2::splat(4.0));
+                }
+                if q.legs > 0.0 && !gone(B::leg(side)[0]) {
+                    let boot = o.get(Slot::FeetOuter).map(|x| x.def()).filter(|x| matches!(x.form, Form::Boot | Form::TallBoot | Form::Sabaton));
+                    let tuck = match boot {
+                        Some(x) if q.ease < 0.65 => q.legs.min(x.cut.legs + 1.2),
+                        _ => q.legs,
+                    };
+                    let end = if gone(B::leg(side)[1]) { tuck.min(12.5) } else { tuck };
+                    // cloth gathers a little at the knee and again at the ankle
+                    let th = move |r: f32| {
+                        let ga = (1.0 - ((r - 13.0) / 1.2).abs()).max(0.0) * 0.16 + (1.0 - ((r - 23.0) / 2.0).abs()).max(0.0) * 0.18;
+                        t + (q.ease * (0.35 + 0.45 * (r / 25.0)) + ga * (q.ease * 2.0).min(1.0)) * k + q.flare * 1.4 * k * ((r - 13.0) / 12.0).clamp(0.0, 1.0)
+                    };
+                    b.loft(&rows(0.0, end.ceil(), 1.0), &|r| s.leg(side, r), &th, &|r, _| cx.w_leg(side, r), l.uv(paint::unwrap(Part::Leg(sd))), None);
+                }
+            }
+            if q.skirt > 0.0 {
+                skirt(b, cx, q.hem.min(14.0), q.skirt, q.flare, t + 0.05 * k, l);
+            }
+            extra(b, cx, q.extra, l, t, d.slot != Slot::OuterBottom || !matches!(q.extra, Extra::Belt) || o.get(Slot::OuterTop).is_none_or(|x| x.def().cut.hem < 12.5));
+        }
+        Slot::FeetOuter => shoes(b, cx, g, l, t, gone),
+        Slot::Hands => {
+            for sd in [1i8, -1] {
+                let side = side_of(sd);
+                let [_, _, _, hand, fing, thumb] = B::arm(side);
+                if gone(hand) {
+                    continue;
+                }
+                b.loft(&rows(q.sleeve, 20.0, 1.0), &|r| s.arm(side, r), &|_| t, &|r, _| cx.w_arm(side, r), l.uv(paint::unwrap(Part::Arm(sd))), None);
+                hand_mesh(b, cx, sd, [hand, fing, thumb], l, t);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn collar(b: &mut Builder, cx: &Ctx, l: Layer, n: Neckline, t: f32) {
+    let s = cx.s;
+    let k = s.s;
+    let y = s.shoulder + 0.25 * k;
+    let z = -s.torso(0.5).hf - t;
+    let sw = Sw::MainLight.uv(l);
+    let w = |_: Vec3| W::one(B::Chest);
+    for side in [1.0f32, -1.0] {
+        match n {
+            Neckline::Cowl => {
+                // two broad pale wings that sit up off the shoulders
+                b.slab(Vec3::new(side * 2.95 * k, y - 0.55 * k, z * 0.80), Vec3::new(3.5, 0.75, 2.9) * k, Quat::from_euler(glam::EulerRot::ZYX, side * -0.46, side * 0.42, -0.52), Vec2::new(0.9, 0.9), sw, WHITE, &w);
+                b.slab(Vec3::new(side * 3.0 * k, y + 0.05 * k, 0.7 * k), Vec3::new(1.7, 0.7, 3.6) * k, Quat::from_rotation_z(side * -0.30), Vec2::ONE, sw, [232; 4], &w);
+            }
+            Neckline::Collar => {
+                b.slab(Vec3::new(side * 1.75 * k, y - 0.5 * k, z * 0.96), Vec3::new(2.3, 1.25, 0.5) * k, Quat::from_euler(glam::EulerRot::ZYX, side * -0.55, side * 0.25, -0.35), Vec2::new(0.62, 1.0), sw, WHITE, &w);
+                b.slab(Vec3::new(side * 2.45 * k, y + 0.05 * k, 0.4 * k), Vec3::new(0.55, 1.0, 3.4) * k, Quat::from_rotation_z(side * 0.2), Vec2::ONE, sw, [236; 4], &w);
+            }
+            _ => {
+                b.slab(Vec3::new(side * 2.2 * k, y - 0.3 * k, 0.1 * k), Vec3::new(0.7, 1.1, 4.4) * k, Quat::from_rotation_z(side * 0.28), Vec2::ONE, Sw::Second.uv(l), WHITE, &w);
+            }
+        }
+    }
+    b.slab(Vec3::new(0.0, y + 0.05 * k, s.neck_r + 0.75 * k), Vec3::new(4.6, 1.05, 0.55) * k, Quat::from_rotation_x(-0.15), Vec2::ONE, sw, [226; 4], &w);
+}
+
+/// A hanging shell of cloth from the hips, skinned to the simulated chains.
+fn skirt(b: &mut Builder, cx: &Ctx, from: f32, len: f32, flare: f32, t: f32, l: Layer) {
+    let s = cx.s;
+    let k = s.s;
+    let a = s.torso(from);
+    let hipr = s.torso(17.5);
+    let row = (s.hip - s.ankle) / 25.0;
+    let uv = l.uv(paint::SKIRT);
+    const N: usize = 24;
+    let anchor = s.torso(12.5).y;
+    let drop = (anchor - s.knee) / 3.0;
+    let ring = |r: f32| -> Vec<Vec3> {
+        let e = (r / 4.5).min(1.0);
+        let open = flare * r * 0.36 * k;
+        let hw = a.hw + (hipr.hw.max(a.hw) - a.hw) * e + t + open + 0.25 * k * e;
+        let hf = a.hf + (hipr.hf.max(a.hf) - a.hf) * e + t + open + 0.25 * k * e;
+        let hb = a.hb + (hipr.hb.max(a.hb) - a.hb) * e + t + open;
+        (0..N)
+            .map(|i| {
+                let f = i as f32 / N as f32 * std::f32::consts::TAU;
+                let (sx, cz) = (-f.sin(), -f.cos());
+                let pw = 0.62; // boxy, not round
+                let x = sx.signum() * sx.abs().powf(pw) * hw;
+                let z = cz.signum() * cz.abs().powf(pw) * if cz < 0.0 { hf } else { hb };
+                Vec3::new(x, a.y - r * row, z)
+            })
+            .collect()
+    };
+    let weight = |i: usize, y: f32| -> W {
+        let c = (N - i) as f32 / N as f32 * 8.0;
+        let (c0, cf) = ((c.floor() as usize) % 8, c.fract());
+        let c1 = (c0 + 1) % 8;
+        let v = ((anchor - y) / drop).clamp(-0.5, 2.999);
+        if v < 0.15 {
+            let h = ((v + 0.5) / 0.65).clamp(0.0, 1.0);
+            return W::four([(B::Pelvis, 1.0 - h), (B::skirt(c0, 0), h * (1.0 - cf)), (B::skirt(c1, 0), h * cf), (B::Pelvis, 0.0)]);
+        }
+        let j = (v as usize).min(2);
+        let n = (j + 1).min(2);
+        let vf = ((v - j as f32) * 1.6 - 0.6).clamp(0.0, 1.0);
+        W::four([
+            (B::skirt(c0, j), (1.0 - cf) * (1.0 - vf)),
+            (B::skirt(c1, j), cf * (1.0 - vf)),
+            (B::skirt(c0, n), (1.0 - cf) * vf),
+            (B::skirt(c1, n), cf * vf),
+        ])
+    };
+    let rs = rows(0.0, len.ceil(), 2.0);
+    let rings: Vec<(Vec<Vec3>, f32)> = rs.iter().map(|r| (ring(*r), *r)).collect();
+    for w in rings.windows(2) {
+        let ((p, r0), (q, r1)) = (&w[0], &w[1]);
+        for i in 0..N {
+            let j = (i + 1) % N;
+            let (u0, u1) = (i as f32 / N as f32 * 64.0, (i + 1) as f32 / N as f32 * 64.0);
+            let m = |v: Vec3, u: f32, r: f32, c: usize| V { p: v, uv: Vec2::new(uv.x + u.clamp(0.1, 63.9), uv.y + r), w: weight(c, v.y), c: WHITE };
+            b.quad(m(p[i], u0, *r0, i), m(q[i], u0, *r1, i), m(q[j], u1, *r1, j), m(p[j], u1, *r0, j));
+        }
+    }
+}
+
+/// A strip lying on the front (or back) of the torso, following its curve.
+#[allow(clippy::too_many_arguments)]
+fn strip(b: &mut Builder, cx: &Ctx, r0: f32, r1: f32, x: f32, half: f32, t: f32, sw: Vec2, back: bool, c: u8) {
+    let k = cx.s.s;
+    for w in rows(r0, r1, 1.5).windows(2) {
+        let p = |r: f32, dx: f32| {
+            let q = cx.s.torso(r);
+            let z = if back { q.hb + t } else { -q.hf - t };
+            Vec3::new((x + dx) * k, q.y, z)
+        };
+        let m = |v: Vec3, u: f32, r: f32| V { p: v, uv: sw + Vec2::new(u, (r * 0.9) % 6.5), w: cx.w_torso(v), c: [c, c, c, 255] };
+        let (l, r) = if back { (-half, half) } else { (half, -half) };
+        let (a, d) = (p(w[0], l), p(w[0], r));
+        let (e, f) = (p(w[1], l), p(w[1], r));
+        b.quad(m(a, 0.0, w[0]), m(e, 0.0, w[1]), m(f, (half * 2.0).min(6.5), w[1]), m(d, (half * 2.0).min(6.5), w[0]));
+    }
+}
+
+fn band(b: &mut Builder, cx: &Ctx, r0: f32, r1: f32, t: f32, sw: Vec2) {
+    let u = Unwrap { x: sw.x, y: sw.y - r0, front: 1.75, side: 1.6 };
+    b.loft(&[r0, (r0 + r1) * 0.5, r1], &|r| cx.s.torso(r), &|_| t, &|_, v| cx.w_torso(v), u, None);
+    // top lip so the band reads as an object with thickness
+    let (a, o) = (cx.s.torso(r0).ring(t), cx.s.torso(r0).ring(0.0));
+    for i in 0..12 {
+        let j = (i + 1) % 12;
+        let m = |p: Vec3| V { p, uv: sw + Vec2::splat(1.0), w: cx.w_torso(p), c: [220, 220, 220, 255] };
+        b.quad(m(o[i]), m(a[i]), m(a[j]), m(o[j]));
+    }
+}
+
+fn extra(b: &mut Builder, cx: &Ctx, e: Extra, l: Layer, t: f32, show: bool) {
+    let s = cx.s;
+    let k = s.s;
+    if !show {
+        return;
+    }
+    let hipz = |r: f32| -s.torso(r).hf - t;
+    let flap = |bone: B| move |_: Vec3| W::one(bone);
+    match e {
+        Extra::None => {}
+        Extra::Sash => {
+            // the reference's black sash: wide wrap, side knot, two ragged tails,
+            // and the shirt's hem showing under it front and back
+            band(b, cx, 10.6, 12.8, t + 0.42 * k, Sw::Second.uv(l));
+            let y = s.torso(11.8).y;
+            let x = -s.torso(11.8).hw * 0.66;
+            let z = hipz(11.8) - 0.75 * k;
+            let sw = Sw::Second.uv(l);
+            b.slab(Vec3::new(x, y - 0.1 * k, z), Vec3::new(1.9, 1.8, 1.1) * k, Quat::from_rotation_z(0.35), Vec2::ONE, sw, WHITE, &flap(B::Pelvis));
+            b.slab(Vec3::new(x - 1.5 * k, y + 0.5 * k, z + 0.1), Vec3::new(2.1, 1.15, 0.6) * k, Quat::from_rotation_z(0.62), Vec2::ONE, sw, [214; 4], &flap(B::Pelvis));
+            let sway = |v: Vec3| W::mix(B::Sash1, B::Sash2, ((y - 2.6 * k - v.y) / (1.6 * k)).clamp(0.0, 1.0));
+            for (dx, len, a) in [(-0.85f32, 5.6f32, 0.20f32), (0.75, 4.7, -0.10)] {
+                b.slab(Vec3::new(x + dx * k, y - (0.5 + len * 0.25) * k, z - 0.05), Vec3::new(1.25, len * 0.5, 0.4) * k, Quat::from_rotation_z(-a), Vec2::ONE, sw, WHITE, &sway);
+                b.slab(Vec3::new(x + (dx - a * 1.9) * k, y - (0.5 + len * 0.73) * k, z - 0.08), Vec3::new(1.35, len * 0.52, 0.36) * k, Quat::from_rotation_z(-a * 1.3), Vec2::new(0.8, 1.0), sw, [226; 4], &sway);
+            }
+            for (bone, dir) in [(B::FlapF, -1.0f32), (B::FlapB, 1.0)] {
+                let q = s.torso(13.6);
+                let zz = if dir < 0.0 { -q.hf } else { q.hb } + dir * (t + 0.25 * k);
+                let (w, h) = (s.torso(13.0).hw * 1.45, 3.6 * k);
+                b.slab(Vec3::new(if dir < 0.0 { 0.5 * k } else { 0.0 }, s.torso(12.4).y - h * 0.5, zz), Vec3::new(w, h, 0.32 * k), Quat::from_rotation_x(dir * -0.12), Vec2::new(1.08, 1.0), Sw::MainDark.uv(l), WHITE, &flap(bone));
+            }
+        }
+        Extra::Belt => {
+            band(b, cx, 11.6, 13.0, t + 0.38 * k, Sw::Leather.uv(l));
+            let y = s.torso(12.3).y;
+            b.slab(Vec3::new(0.0, y, hipz(12.3) - 0.55 * k), Vec3::new(1.9, 1.6, 0.5) * k, Quat::IDENTITY, Vec2::ONE, Sw::Metal.uv(l), WHITE, &flap(B::Pelvis));
+            b.slab(Vec3::new(0.0, y, hipz(12.3) - 0.72 * k), Vec3::new(0.9, 0.7, 0.4) * k, Quat::IDENTITY, Vec2::ONE, Sw::LeatherDark.uv(l), WHITE, &flap(B::Pelvis));
+        }
+        Extra::Obi => {
+            band(b, cx, 8.4, 12.6, t + 0.5 * k, Sw::Second.uv(l));
+            band(b, cx, 10.2, 10.9, t + 0.72 * k, Sw::MainLight.uv(l));
+            let y = s.torso(10.2).y;
+            let z = s.torso(10.0).hb + t + 1.3 * k;
+            for (dx, w, h, a) in [(0.0f32, 4.6f32, 3.4f32, 0.0f32), (-2.9, 3.0, 2.8, 0.4), (2.9, 3.0, 2.8, -0.4)] {
+                b.slab(Vec3::new(dx * k, y, z), Vec3::new(w, h, 1.2) * k, Quat::from_rotation_z(a), Vec2::ONE, Sw::Second.uv(l), if dx == 0.0 { WHITE } else { [222; 4] }, &|v| cx.w_torso(v));
+            }
+        }
+        Extra::Tail => {}
+        Extra::Hood => {
+            let y = s.shoulder;
+            let w = |_: Vec3| W::one(B::Chest);
+            b.slab(Vec3::new(0.0, y - 0.3 * k, s.torso(1.0).hb + t + 0.6 * k), Vec3::new(8.0, 3.6, 2.6) * k, Quat::from_rotation_x(0.25), Vec2::new(0.7, 0.8), Sw::Main.uv(l), WHITE, &w);
+            for side in [1.0f32, -1.0] {
+                b.slab(Vec3::new(side * 3.1 * k, y + 0.35 * k, 0.6 * k), Vec3::new(1.7, 1.6, 5.2) * k, Quat::from_rotation_z(side * -0.3), Vec2::ONE, Sw::Main.uv(l), [236; 4], &w);
+                b.slab(Vec3::new(side * 0.9 * k, s.torso(4.0).y, hipz(4.0) - 0.2 * k), Vec3::new(0.32, 4.4, 0.32) * k, Quat::IDENTITY, Vec2::ONE, Sw::White.uv(l), WHITE, &w);
+            }
+        }
+        Extra::Pads => {
+            for side in [1.0f32, -1.0] {
+                let u = B::arm(side)[1];
+                let c = Vec3::new(side * (s.shoulder_x + 0.5 * k), s.shoulder - 0.4 * k, 0.0);
+                b.slab(c, Vec3::new(5.0, 2.6, 5.6) * k, Quat::from_rotation_z(side * -0.22), Vec2::new(1.12, 1.08), Sw::Metal.uv(l), WHITE, &|_| W::one(u));
+                b.slab(c + Vec3::new(side * 0.3, -1.9, 0.0) * k, Vec3::new(4.6, 1.7, 5.2) * k, Quat::from_rotation_z(side * -0.12), Vec2::new(1.08, 1.05), Sw::Main.uv(l), [226; 4], &|_| W::one(u));
+            }
+        }
+        Extra::Bow => {
+            let c = Vec3::new(0.0, s.torso(2.0).y, hipz(2.0) - 0.4 * k);
+            let w = |_: Vec3| W::one(B::Chest);
+            let sw = Sw::Second.uv(l);
+            b.slab(c, Vec3::new(1.0, 1.1, 0.8) * k, Quat::IDENTITY, Vec2::ONE, sw, WHITE, &w);
+            for side in [1.0f32, -1.0] {
+                b.slab(c + Vec3::new(side * 1.45, 0.2, 0.1) * k, Vec3::new(2.0, 1.5, 0.5) * k, Quat::from_rotation_z(side * 0.25), Vec2::ONE, sw, [234; 4], &w);
+                b.slab(c + Vec3::new(side * 0.6, -1.7, 0.1) * k, Vec3::new(0.9, 2.6, 0.35) * k, Quat::from_rotation_z(side * 0.18), Vec2::ONE, sw, [214; 4], &w);
+            }
+        }
+        Extra::Tie => {
+            strip(b, cx, 1.4, 10.4, 0.0, 0.85, t + 0.30 * k, Sw::Second.uv(l), false, 255);
+            b.slab(Vec3::new(0.0, s.torso(1.1).y, hipz(1.1) - 0.35 * k), Vec3::new(1.4, 1.1, 0.7) * k, Quat::IDENTITY, Vec2::new(0.75, 1.0), Sw::SecondDark.uv(l), WHITE, &|_| W::one(B::Chest));
+        }
+        Extra::Scarf => {
+            let u = Unwrap { x: Sw::Second.uv(l).x, y: Sw::Second.uv(l).y, front: 1.75, side: 1.6 };
+            b.loft(&[1.2, 2.4, 3.8], &|r| s.neck(r), &|r| (1.25 + 0.28 * r) * k, &|_, _| W::mix(B::Neck, B::Chest, 0.6), u, None);
+            strip(b, cx, 0.6, 8.0, 1.9, 1.15, t + 0.55 * k, Sw::Second.uv(l), false, 238);
+        }
+        Extra::Cape => cape(b, cx, l, t),
+        Extra::Apron => {
+            strip(b, cx, 4.0, 13.8, 0.0, 4.3, t + 0.30 * k, Sw::White.uv(l), false, 255);
+            for side in [1.0f32, -1.0] {
+                strip(b, cx, 0.2, 4.2, side * 3.4, 0.5, t + 0.32 * k, Sw::White.uv(l), false, 236);
+            }
+            band(b, cx, 11.0, 11.9, t + 0.34 * k, Sw::White.uv(l));
+            let q = s.torso(14.0);
+            let h = 9.5 * k;
+            b.slab(Vec3::new(0.0, q.y - h * 0.5, -q.hf - t - 0.75 * k), Vec3::new(10.2 * k, h, 0.3 * k), Quat::from_rotation_x(0.10), Vec2::new(1.12, 1.0), Sw::White.uv(l), WHITE, &flap(B::FlapF));
+        }
+        Extra::Pack => {
+            let z = s.torso(5.0).hb + t + 2.6 * k;
+            let w = |_: Vec3| W::one(B::Chest);
+            let y = s.torso(6.0).y;
+            b.slab(Vec3::new(0.0, y, z), Vec3::new(9.4, 11.0, 4.8) * k, Quat::IDENTITY, Vec2::new(1.04, 1.06), Sw::Leather.uv(l), WHITE, &w);
+            b.slab(Vec3::new(0.0, y + 4.6 * k, z + 0.5 * k), Vec3::new(9.8, 2.8, 5.4) * k, Quat::from_rotation_x(-0.08), Vec2::ONE, Sw::LeatherDark.uv(l), WHITE, &w);
+            b.slab(Vec3::new(0.0, y - 2.6 * k, z + 2.7 * k), Vec3::new(6.4, 4.4, 1.6) * k, Quat::IDENTITY, Vec2::ONE, Sw::LeatherDark.uv(l), WHITE, &w);
+            b.slab(Vec3::new(0.0, y + 7.0 * k, z), Vec3::new(10.6, 2.6, 2.6) * k, Quat::IDENTITY, Vec2::ONE, Sw::Rope.uv(l), WHITE, &w);
+            for side in [1.0f32, -1.0] {
+                strip(b, cx, 0.2, 8.0, side * 3.5, 0.6, t + 0.4 * k, Sw::LeatherDark.uv(l), false, 255);
+            }
+        }
+        Extra::Quiver => {
+            let c = Vec3::new(1.6 * k, s.torso(4.0).y, s.torso(4.0).hb + t + 1.6 * k);
+            let rot = Quat::from_rotation_z(-0.42);
+            let w = |_: Vec3| W::one(B::Chest);
+            b.slab(c, Vec3::new(3.0, 13.0, 2.8) * k, rot, Vec2::splat(0.85), Sw::Leather.uv(l), WHITE, &w);
+            for (dx, dz) in [(-0.7f32, -0.5f32), (0.5, 0.4), (0.0, -0.1)] {
+                b.slab(c + rot * Vec3::new(dx, 8.0, dz) * k, Vec3::new(0.7, 3.4, 0.7) * k, rot, Vec2::ONE, Sw::White.uv(l), WHITE, &w);
+            }
+        }
+        Extra::Suspenders => {}
+        Extra::Pendant => {
+            for side in [1.0f32, -1.0] {
+                strip(b, cx, 0.2, 3.0, side * 1.4, 0.18, t + 0.25 * k, Sw::MetalLight.uv(l), false, 255);
+            }
+            b.slab(Vec3::new(0.0, s.torso(3.2).y, hipz(3.2) - 0.35 * k), Vec3::new(1.2, 1.2, 0.5) * k, Quat::from_rotation_z(0.785), Vec2::ONE, Sw::Second.uv(l), WHITE, &|_| W::one(B::Chest));
+        }
+        Extra::Cables => {
+            // light-pipes stitched along the limbs
+            for side in [1.0f32, -1.0] {
+                let [th, sh, ..] = B::leg(side);
+                let q = s.leg(side, 7.0);
+                b.slab(Vec3::new(q.cx + side * (q.hw + t + 0.35 * k), (s.hip + s.knee) * 0.5, 0.0), Vec3::new(0.35, (s.hip - s.knee) / k * 0.7, 0.5) * k, Quat::IDENTITY, Vec2::ONE, Sw::Glow.uv(l), WHITE, &|_| W::one(th));
+                let q = s.leg(side, 18.0);
+                b.slab(Vec3::new(q.cx + side * (q.hw + t + 0.45 * k), (s.knee + s.ankle) * 0.55, 0.2 * k), Vec3::new(0.35, (s.knee - s.ankle) / k * 0.5, 0.5) * k, Quat::IDENTITY, Vec2::ONE, Sw::Glow.uv(l), WHITE, &|_| W::one(sh));
+            }
+        }
+        Extra::Tag => {
+            // the ear-tag of someone who belongs to the Husbandry
+            let y = s.torso(3.6).y;
+            b.slab(Vec3::new(2.4 * k, y, hipz(3.6) - 0.3 * k), Vec3::new(2.6, 1.9, 0.35) * k, Quat::from_rotation_z(0.08), Vec2::ONE, Sw::White.uv(l), WHITE, &|_| W::one(B::Chest));
+            b.slab(Vec3::new(2.4 * k, y + 0.75 * k, hipz(3.6) - 0.45 * k), Vec3::new(0.5, 0.5, 0.4) * k, Quat::IDENTITY, Vec2::ONE, Sw::Metal.uv(l), WHITE, &|_| W::one(B::Chest));
+        }
+    }
+}
+
+fn cape(b: &mut Builder, cx: &Ctx, l: Layer, t: f32) {
+    let s = cx.s;
+    let k = s.s;
+    const N: usize = 14;
+    let anchor = s.torso(12.5).y;
+    let drop = (anchor - s.knee) / 3.0;
+    let y0 = s.shoulder + 0.4 * k;
+    let y1 = s.knee - 4.0 * k;
+    let pt = |i: usize, v: f32| -> Vec3 {
+        // from the left collarbone, round the back, to the right
+        let a = -2.35 + 4.7 * i as f32 / N as f32;
+        let e = (v * 5.0).min(1.0);
+        let hw = 2.9 * k + (s.shoulder_x + 1.4 * k - 2.9 * k) * e + v * 2.6 * k + t;
+        let hd = 2.8 * k + (s.torso(17.0).hb + 0.6 * k - 2.8 * k) * e.max(v) + v * 2.0 * k + t;
+        let (x, z) = (-a.sin(), a.cos());
+        let y = y0 + (y1 - y0) * v - if e < 1.0 { (1.0 - e) * -0.3 * k } else { 0.0 };
+        Vec3::new(x.signum() * x.abs().powf(0.7) * hw, y, z.signum() * z.abs().powf(0.75) * hd)
+    };
+    let weight = |i: usize, y: f32| -> W {
+        if y > anchor + 2.0 * k {
+            return W::one(B::Chest);
+        }
+        let a = -2.35 + 4.7 * i as f32 / N as f32; // 0 is straight back, chain 4
+        let c = (4.0 - a / std::f32::consts::TAU * 8.0).rem_euclid(8.0);
+        let c0 = c.floor() as usize % 8;
+        let c1 = (c0 + 1) % 8;
+        let v = ((anchor - y) / drop).clamp(0.0, 2.99);
+        let j = v as usize;
+        let up = ((anchor + 2.0 * k - y) / (2.0 * k)).clamp(0.0, 1.0);
+        W::four([(B::Chest, 1.0 - up), (B::skirt(c0, j), up * (1.0 - c.fract())), (B::skirt(c1, j), up * c.fract()), (B::Chest, 0.0)])
+    };
+    let sw = Sw::Main.uv(l);
+    let vs = [0.0f32, 0.05, 0.12, 0.22, 0.36, 0.5, 0.64, 0.78, 0.9, 1.0];
+    for w in vs.windows(2) {
+        for i in 0..N {
+            let shade = if i % 2 == 0 { 255 } else { 226 };
+            let m = |p: Vec3, c: usize, u: f32, r: f32| V { p, uv: sw + Vec2::new(u, r), w: weight(c, p.y), c: [shade, shade, shade, 255] };
+            b.quad(m(pt(i, w[0]), i, 0.0, 0.0), m(pt(i, w[1]), i, 0.0, 5.0), m(pt(i + 1, w[1]), i + 1, 5.0, 5.0), m(pt(i + 1, w[0]), i + 1, 5.0, 0.0));
+        }
+    }
+    b.slab(Vec3::new(0.0, s.torso(1.0).y, -s.torso(1.0).hf - t - 0.4 * k), Vec3::new(4.4, 0.8, 0.5) * k, Quat::IDENTITY, Vec2::ONE, Sw::MetalLight.uv(l), WHITE, &|_| W::one(B::Chest));
+}
+
+fn shoes(b: &mut Builder, cx: &Ctx, g: &Garment, l: Layer, t: f32, gone: &dyn Fn(B) -> bool) {
+    let s = cx.s;
+    let k = s.s;
+    let d = g.def();
+    for sd in [1i8, -1] {
+        let side = side_of(sd);
+        let [_, _, foot, _] = B::leg(side);
+        if gone(foot) {
+            continue;
+        }
+        let shaft = matches!(d.form, Form::Boot | Form::TallBoot | Form::Sabaton);
+        let low = d.cut.legs.floor();
+        if low < 25.0 {
+            let lip = if shaft { 0.16 } else { 0.0 } * k;
+            b.loft(&rows(low, 26.0, 1.0), &|r| s.leg(side, r), &|r| t + lip * (1.0 - (r - low) * 0.5).clamp(0.0, 1.0) + if shaft { 0.12 * k } else { 0.0 }, &|r, _| cx.w_leg(side, r), l.uv(paint::unwrap(Part::Leg(sd))), None);
+        }
+        let f = cx.foot(side, 4.0);
+        let sole_w = |v: Vec3| cx.w_foot(side, v);
+        if d.form == Form::Sandal {
+            for z in [-s.foot_len * 0.38, -s.foot_len * 0.05] {
+                b.slab(Vec3::new(f.cx, s.ankle * 0.55, z), Vec3::new(s.foot_w + 0.7 * k, 1.3 * k, 1.0 * k), Quat::IDENTITY, Vec2::ONE, Sw::Leather.uv(l), WHITE, &sole_w);
+            }
+        } else {
+            b.loft(&rows(0.0, 4.0, 1.0), &|r| cx.foot(side, r), &|_| t, &|_, v| cx.w_foot(side, v), l.uv(paint::unwrap(Part::Foot(sd))), None);
+        }
+        // sole, split at the toe joint so it can bend
+        let sole = |z0: f32, z1: f32, w: f32, h: f32, y: f32, b: &mut Builder| {
+            b.slab(Vec3::new(f.cx, y, (z0 + z1) * 0.5), Vec3::new(w, h, (z1 - z0).abs()), Quat::IDENTITY, Vec2::ONE, if d.form == Form::Clog { Sw::Leather } else { Sw::Sole }.uv(l), WHITE, &sole_w);
+        };
+        let (toe, heel) = (-s.foot_len * 0.64 - t - 0.2 * k, s.foot_len * 0.31 + t + 0.15 * k);
+        let mid = cx.rest.at(B::leg(side)[3]).z;
+        let w = s.foot_w + 2.0 * t + 0.35 * k;
+        sole(toe, mid, w, 0.6 * k, 0.12 * k, b);
+        sole(mid, heel, w, 0.6 * k, 0.12 * k, b);
+        match d.form {
+            Form::Heel => sole(heel - 1.7 * k, heel, w * 0.55, 1.2 * k, 0.45 * k, b),
+            Form::Clog => {
+                sole(mid + 0.2 * k, mid + 1.2 * k, w, 1.2 * k, -0.1 * k, b);
+                sole(heel - 2.0 * k, heel - 1.0 * k, w, 1.2 * k, -0.1 * k, b);
+            }
+            Form::Sneaker => {
+                b.slab(Vec3::new(f.cx, s.ankle * 0.55, mid - 1.0 * k), Vec3::new(s.foot_w * 0.55, 1.0 * k, 2.4 * k), Quat::from_rotation_x(0.45), Vec2::ONE, Sw::White.uv(l), WHITE, &sole_w);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn hat_mesh(b: &mut Builder, s: &Shape, g: &Garment) {
+    let k = s.head_h / 13.0;
+    let d = g.def();
+    let l = Layer::Top;
+    let w = |_: Vec3| W::one(B::Head);
+    let at = |x: f32, y: f32, z: f32| Vec3::new(x * k, s.chin + y * k, (z - 0.35) * k);
+    let sz = |x: f32, y: f32, z: f32| Vec3::new(x, y, z) * k;
+    let (a, a_d, a_l, sec, met) = (Sw::Main.uv(l), Sw::MainDark.uv(l), Sw::MainLight.uv(l), Sw::Second.uv(l), Sw::Metal.uv(l));
+    let id = Quat::IDENTITY;
+    // a shell hugging the skull down to `r`
+    let shell = |b: &mut Builder, r: f32, t: f32, sw: Vec2, keep: Option<&dyn Fn(usize, f32) -> bool>| {
+        let u = Unwrap { x: sw.x, y: sw.y, front: 1.75, side: 1.6 };
+        let sec = |q: f32| s.head(q);
+        for (i, w0) in rows(0.0, r, 1.5).windows(2).enumerate() {
+            let u = Unwrap { y: u.y + (i % 3) as f32 * 2.0 - w0[0], ..u };
+            b.loft(w0, &sec, &|_| t * k, &|_, _| W::one(B::Head), u, keep);
+        }
+        b.cap(&s.head(0.0), t * k, true, W::one(B::Head), sw, Vec2::splat(6.5));
+    };
+    match d.form {
+        Form::Cap => {
+            shell(b, 3.4, 1.0, a, None);
+            b.slab(at(0.0, 10.2, -9.4), sz(10.5, 0.7, 5.6), Quat::from_rotation_x(0.16), Vec2::ONE, sec, WHITE, &w);
+        }
+        Form::Beanie => {
+            shell(b, 4.4, 1.15, a, None);
+            shell(b, 0.8, 1.5, a_l, None);
+            b.slab(at(0.0, 15.6, 0.0), sz(3.0, 2.8, 3.0), Quat::from_rotation_y(0.6), Vec2::ONE, sec, WHITE, &w);
+        }
+        Form::WideBrim | Form::Straw | Form::Fedora => {
+            let (bw, h) = if d.form == Form::Fedora { (18.5, 4.8) } else { (24.0, 4.2) };
+            b.slab(at(0.0, 13.0 + h * 0.5 - 1.0, 0.0), sz(12.6, h, 12.6), id, Vec2::splat(1.12), a, WHITE, &w);
+            b.slab(at(0.0, 12.4, 0.0), sz(14.3, 1.3, 14.3), id, Vec2::ONE, sec, WHITE, &w);
+            b.slab(at(0.0, 11.6, 0.0), sz(bw, 0.8, bw), id, Vec2::ONE, a_l, WHITE, &w);
+            b.slab(at(0.0, 11.6, 0.0), sz(bw, 0.8, bw), Quat::from_rotation_y(0.785), Vec2::ONE, a, [238; 4], &w);
+        }
+        Form::TopHat => {
+            b.slab(at(0.0, 16.6, 0.0), sz(12.0, 9.0, 12.0), id, Vec2::splat(0.95), a, WHITE, &w);
+            b.slab(at(0.0, 13.0, 0.0), sz(12.6, 1.6, 12.6), id, Vec2::ONE, sec, WHITE, &w);
+            b.slab(at(0.0, 11.9, 0.0), sz(17.6, 0.8, 17.6), id, Vec2::ONE, a_d, WHITE, &w);
+        }
+        Form::Helmet => {
+            shell(b, 3.6, 1.1, met, None);
+            b.slab(at(0.0, 9.7, 0.0), sz(19.0, 0.8, 19.0), id, Vec2::ONE, met, [226; 4], &w);
+            b.slab(at(0.0, 13.9, 0.0), sz(1.2, 1.2, 14.0), id, Vec2::ONE, Sw::MetalLight.uv(l), WHITE, &w);
+        }
+        Form::Hard => {
+            shell(b, 3.8, 1.2, a, None);
+            b.slab(at(0.0, 9.4, -7.9), sz(14.0, 0.8, 4.0), Quat::from_rotation_x(0.1), Vec2::ONE, a_d, WHITE, &w);
+            b.slab(at(0.0, 12.0, -8.3), sz(3.4, 3.2, 1.8), id, Vec2::ONE, Sw::Black.uv(l), WHITE, &w);
+            b.slab(at(0.0, 12.0, -9.3), sz(2.4, 2.2, 0.4), id, Vec2::ONE, Sw::Glow.uv(l), WHITE, &w);
+        }
+        Form::Kabuto => {
+            shell(b, 3.8, 1.2, a, None);
+            for q in [1.0f32, -1.0] {
+                b.slab(at(8.2 * q, 7.6, 1.4), sz(1.0, 6.0, 9.0), Quat::from_rotation_z(0.38 * q), Vec2::new(1.0, 1.15), a_d, WHITE, &w);
+                b.slab(at(3.0 * q, 16.2, -7.6), sz(1.3, 6.4, 0.8), Quat::from_rotation_z(-0.5 * q), Vec2::ONE, Sw::MetalLight.uv(l), WHITE, &w);
+            }
+            b.slab(at(0.0, 7.0, 8.4), sz(13.0, 7.0, 1.0), Quat::from_rotation_x(-0.35), Vec2::ONE, a_d, WHITE, &w);
+        }
+        Form::Beret => {
+            b.slab(at(1.2, 13.6, 0.4), sz(15.6, 2.4, 14.8), Quat::from_rotation_z(-0.16), Vec2::splat(0.86), a, WHITE, &w);
+            b.slab(at(1.6, 15.1, 0.4), sz(1.0, 1.2, 1.0), id, Vec2::ONE, a_d, WHITE, &w);
+        }
+        Form::Bonnet | Form::Coif | Form::HoodUp => {
+            let keep = |i: usize, r: f32| i > 1 || r < 1.6;
+            shell(b, 11.5, if d.form == Form::HoodUp { 1.8 } else { 1.2 }, a, Some(&keep));
+        }
+        Form::Crown => {
+            for i in 0..12 {
+                let t = i as f32 / 12.0 * std::f32::consts::TAU;
+                let h = if i % 3 == 0 { 3.6 } else { 2.2 };
+                b.slab(at(t.sin() * 7.0, 11.4 + h * 0.5, -t.cos() * 7.0), sz(3.9, h, 0.7), Quat::from_rotation_y(-t), Vec2::ONE, Sw::MetalLight.uv(l), if i % 2 == 0 { WHITE } else { [230; 4] }, &w);
+            }
+            b.slab(at(0.0, 13.2, -7.6), sz(1.4, 1.4, 0.7), Quat::from_rotation_z(0.785), Vec2::ONE, sec, WHITE, &w);
+        }
+        Form::Headset => {
+            b.slab(at(0.0, 14.2, 0.0), sz(15.6, 0.9, 2.0), id, Vec2::ONE, a, WHITE, &w);
+            for q in [1.0f32, -1.0] {
+                b.slab(at(7.9 * q, 9.6, 0.0), sz(0.9, 9.4, 2.0), id, Vec2::ONE, a, WHITE, &w);
+                b.slab(at(8.2 * q, 5.8, 0.2), sz(2.0, 4.2, 4.2), id, Vec2::ONE, a_d, WHITE, &w);
+                b.slab(at(9.3 * q, 5.8, 0.2), sz(0.4, 2.4, 2.4), id, Vec2::ONE, Sw::Glow.uv(l), WHITE, &w);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn face_wear(b: &mut Builder, s: &Shape, g: &Garment) {
+    let k = s.head_h / 13.0;
+    let l = Layer::Skin;
+    let w = |_: Vec3| W::one(B::Head);
+    let z = -s.head_d * 0.5 / k - 0.75;
+    let at = |x: f32, y: f32, dz: f32| Vec3::new(x * k, s.chin + y * k, (z + dz) * k);
+    let sz = |x: f32, y: f32, zz: f32| Vec3::new(x, y, zz) * k;
+    let id = Quat::IDENTITY;
+    // painted per item: the skin layer has neutral metal, leather, black and glass
+    let tint = |c: Rgb| [c.0, c.1, c.2, 255];
+    let white = Sw::White.uv(l);
+    let c = tint(g.a);
+    let temples = |b: &mut Builder, y: f32, c: [u8; 4]| {
+        for q in [1.0f32, -1.0] {
+            b.slab(Vec3::new(q * (s.head_w * 0.5 + 0.3 * k), s.chin + y * k, -2.6 * k), sz(0.4, 0.5, 8.6), id, Vec2::ONE, white, c, &w);
+        }
+    };
+    let ring = |b: &mut Builder, x: f32, y: f32, ww: f32, h: f32, c: [u8; 4]| {
+        for (dx, dy, a, d) in [(0.0, h * 0.5, ww + 0.45, 0.5), (0.0, -h * 0.5, ww + 0.45, 0.45), (ww * 0.5, 0.0, 0.45, h), (-ww * 0.5, 0.0, 0.45, h)] {
+            b.slab(at(x + dx, y + dy, -0.15), sz(a, d, 0.45), id, Vec2::ONE, white, c, &w);
+        }
+    };
+    let ey = 3.75;
+    match g.def().form {
+        Form::Glasses | Form::Round => {
+            let h = if g.def().form == Form::Round { 3.6 } else { 3.1 };
+            for q in [1.0f32, -1.0] {
+                ring(b, 3.25 * q, ey, 3.9, h, c);
+            }
+            b.slab(at(0.0, ey + 0.6, -0.15), sz(2.4, 0.4, 0.4), id, Vec2::ONE, white, c, &w);
+            temples(b, ey + 0.6, c);
+        }
+        Form::Shades => {
+            for q in [1.0f32, -1.0] {
+                b.slab(at(3.25 * q, ey, -0.2), sz(4.4, 3.0, 0.5), Quat::from_rotation_z(0.05 * q), Vec2::new(0.88, 1.0), Sw::Black.uv(l), WHITE, &w);
+            }
+            b.slab(at(0.0, ey + 0.9, -0.2), sz(3.0, 0.6, 0.5), id, Vec2::ONE, white, c, &w);
+            temples(b, ey + 0.8, c);
+        }
+        Form::Goggles => {
+            for q in [1.0f32, -1.0] {
+                b.slab(at(3.2 * q, 9.3, -0.7), sz(4.6, 3.8, 1.6), id, Vec2::ONE, Sw::Metal.uv(l), WHITE, &w);
+                b.slab(at(3.2 * q, 9.3, -1.6), sz(3.4, 2.7, 0.3), id, Vec2::ONE, Sw::Glass.uv(l), WHITE, &w);
+            }
+            let h = s.head(3.6);
+            let _ = h;
+            for (x, zz, sx, szz) in [(0.0f32, 7.0f32, 14.4f32, 0.5f32), (7.0, 0.0, 0.5, 14.0), (-7.0, 0.0, 0.5, 14.0)] {
+                b.slab(Vec3::new(x * k, s.chin + 9.3 * k, (zz - 0.35) * k), sz(sx, 1.4, szz), id, Vec2::ONE, white, c, &w);
+            }
+        }
+        Form::Monocle => {
+            ring(b, -3.25, ey, 3.7, 3.5, tint(Rgb::hex(0xD8B863)));
+            b.slab(at(-5.4, ey - 3.6, 0.0), sz(0.25, 4.6, 0.25), Quat::from_rotation_z(-0.12), Vec2::ONE, white, tint(Rgb::hex(0xD8B863)), &w);
+        }
+        Form::Patch => {
+            b.slab(at(3.2, ey, -0.1), sz(4.6, 3.9, 0.6), id, Vec2::new(0.8, 1.0), Sw::Black.uv(l), WHITE, &w);
+            b.slab(at(0.0, ey + 2.6, 0.05), sz(13.2, 0.6, 0.4), Quat::from_rotation_z(-0.16), Vec2::ONE, Sw::Black.uv(l), WHITE, &w);
+        }
+        Form::Mask | Form::Bandana => {
+            b.slab(at(0.0, 0.9, -0.1), sz(12.6, 3.0, 0.7), id, Vec2::new(0.92, 1.0), white, c, &w);
+            for q in [1.0f32, -1.0] {
+                b.slab(Vec3::new(q * (s.head_w * 0.5 + 0.2 * k), s.chin + 1.4 * k, -2.8 * k), sz(0.5, 1.8, 7.4), id, Vec2::ONE, white, c, &w);
+            }
+            if g.def().form == Form::Bandana {
+                b.slab(at(0.0, -1.2, 0.3), sz(8.0, 2.6, 0.5), id, Vec2::new(0.4, 1.0), white, c, &w);
+            }
+        }
+        Form::Respirator => {
+            b.slab(at(0.0, 1.0, -0.7), sz(6.6, 3.2, 2.0), id, Vec2::new(0.8, 0.9), Sw::Black.uv(l), WHITE, &w);
+            for q in [1.0f32, -1.0] {
+                b.slab(at(4.0 * q, 0.6, -1.1), sz(2.9, 2.9, 1.8), Quat::from_rotation_z(0.785), Vec2::ONE, Sw::Metal.uv(l), WHITE, &w);
+            }
+        }
+        Form::Visor => {
+            b.slab(at(0.0, ey + 0.2, -0.55), sz(14.2, 3.6, 1.5), id, Vec2::ONE, Sw::Black.uv(l), WHITE, &w);
+            b.slab(at(0.0, ey + 0.2, -1.4), sz(12.4, 1.0, 0.3), id, Vec2::ONE, Sw::Glow.uv(Layer::Skin), tint(g.b), &w);
+        }
+        _ => {}
+    }
+}
+
+/// Paint the four layers.
+fn atlas(p: &PersonLook, s: &Shape) -> Canvas {
+    let mut c = Canvas::new(ATLAS, ATLAS);
+    let tone_ = tone::skin(p.pheno.skin);
+    let base = [0x6F7785, 0x8C8274, 0x5E6B66, 0x7A6E7E][(p.seed % 4) as usize];
+    paint::skin(&mut c, &SkinLook { skin: tone_, shape: s, muscle: p.cond.muscle, freckle: p.pheno.freckle, age: p.cond.age, seed: p.seed, base: Rgb::hex(base) });
+    for slot in [Slot::InnerBottom, Slot::InnerTop, Slot::FeetInner] {
+        if let Some(g) = p.outfit.get(slot) {
+            paint::garment(&mut c, Layer::Skin, g);
+        }
+    }
+    for (slot, l) in [(Slot::OuterBottom, Layer::Bottom), (Slot::OuterTop, Layer::Top)] {
+        if let Some(g) = p.outfit.get(slot) {
+            paint::garment(&mut c, l, g);
+        }
+    }
+    // three slots share the outermost layer; they never overlap in the layout
+    for slot in [Slot::FeetOuter, Slot::Hands, Slot::Jacket] {
+        if let Some(g) = p.outfit.get(slot) {
+            paint::garment(&mut c, Layer::Over, g);
+        }
+    }
+    if let Some(g) = p.outfit.get(Slot::Hat) {
+        // hats borrow the Top layer's swatches; repaint them in the hat's colours
+        // only when nothing else needs them
+        if p.outfit.get(Slot::OuterTop).is_none() {
+            paint::garment(&mut c, Layer::Top, g);
+        }
+    }
+    let hc = tone::hair(&p.pheno, p.cond.age);
+    paint::hair(&mut c, hc, p.hair.dye, p.pheno.curl, p.hair.seed);
+    for m in &p.marks {
+        mark(&mut c, m);
+    }
+    c
+}
+
+/// Stamp a wound through every layer at once.
+fn mark(c: &mut Canvas, m: &Mark) {
+    let part = PART_LIST[m.part as usize % PART_LIST.len()];
+    let u = paint::unwrap(part);
+    let fresh = 1.0 - m.heal;
+    let r = m.size.max(0.5);
+    for (li, l) in [Layer::Skin, Layer::Top, Layer::Bottom, Layer::Over].into_iter().enumerate() {
+        let (ox, oy) = l.at();
+        let reach = (r * 2.2 + 2.0) as i32;
+        for dy in -reach..=reach {
+            for dx in -reach..=reach {
+                let (x, y) = (m.x as i32 + dx, m.y as i32 + dy);
+                if y < 0 || x < 0 || x >= u.width() as i32 {
+                    continue;
+                }
+                let (px, py) = (ox + u.x as i32 + x, oy + u.y as i32 + y);
+                if c.get(px, py)[3] == 0 {
+                    continue;
+                }
+                let n = hash01(m.seed as u64, &[dx as i64, dy as i64]);
+                let d = ((dx * dx + dy * dy) as f32).sqrt();
+                let cloth = li > 0;
+                match m.kind {
+                    MarkKind::Bullet => {
+                        if d < r * 0.55 {
+                            if cloth { c.put(px, py, [0; 4]) } else { c.over(px, py, Rgb::hex(0x2A0508).mix(Rgb::hex(0xC98A7E), m.heal), 1.0) }
+                        } else if d < r * (1.1 + n * 1.2) {
+                            c.over(px, py, Rgb::hex(0x6E0F15), fresh * 0.9);
+                        } else if dy > 0 && dx.abs() <= 1 && n < 0.8 {
+                            c.over(px, py, Rgb::hex(0x7E1218), fresh * 0.8);
+                        }
+                    }
+                    MarkKind::Slash => {
+                        let q = (dx as f32 * 0.5 + dy as f32).abs();
+                        if q < 0.7 && dx.abs() as f32 <= r * 1.8 {
+                            if cloth && fresh > 0.2 { c.put(px, py, [0; 4]) } else { c.over(px, py, Rgb::hex(0x4A0A0E).mix(Rgb::hex(0xD9A093), m.heal), 0.95) }
+                        } else if q < 1.8 && dx.abs() as f32 <= r * 1.8 && n < 0.75 {
+                            c.over(px, py, Rgb::hex(0x86141A), fresh * 0.75);
+                        }
+                    }
+                    MarkKind::Bruise if !cloth => {
+                        if d < r * (1.2 + n * 0.4) {
+                            let col = Rgb::hex(0x66365E).mix(Rgb::hex(0xA8904A), m.heal);
+                            c.over(px, py, col, 0.5 * (1.0 - m.heal * 0.8));
+                        }
+                    }
+                    MarkKind::Burn | MarkKind::Shock => {
+                        if d < r * (0.8 + n * 0.7) {
+                            let col = if n < 0.4 { Rgb::hex(0x2A1814) } else { Rgb::hex(0x9A3A2C) };
+                            c.over(px, py, col.mix(Rgb::hex(0xCF9A8A), m.heal), if cloth { 0.8 * fresh } else { 0.85 });
+                        }
+                    }
+                    MarkKind::Bite => {
+                        let ring = (d - r).abs();
+                        if ring < 0.6 && (dx + dy) % 2 == 0 {
+                            c.over(px, py, Rgb::hex(0x5E0D12), 0.4 + 0.6 * fresh);
+                        }
+                    }
+                    MarkKind::Suture if !cloth => {
+                        if dy == 0 && dx.abs() as f32 <= r * 2.0 {
+                            c.over(px, py, Rgb::hex(0xA85A52), 0.9);
+                        } else if dy.abs() == 1 && dx.rem_euclid(2) == 0 && dx.abs() as f32 <= r * 2.0 {
+                            c.over(px, py, Rgb::hex(0x23191C), 0.9);
+                        }
+                    }
+                    MarkKind::Graft if !cloth => {
+                        // machine tissue taking hold: ribbed, wet, wrong
+                        if d < r * (1.0 + n * 0.8) {
+                            let col = if dy.rem_euclid(3) == 0 { Rgb::hex(0x22262B) } else if n > 0.8 { Rgb::hex(0x9A3040) } else { Rgb::hex(0x5B626A) };
+                            c.over(px, py, col, 0.95);
+                        }
+                    }
+                    MarkKind::Tattoo if !cloth => {
+                        if ((dx * 3 + dy * 5 + m.seed as i32) % 7).abs() < 2 && d < r * 1.6 {
+                            c.over(px, py, Rgb::hex(0x25303E), 0.75);
+                        }
+                    }
+                    MarkKind::Barcode if !cloth => {
+                        if dy.abs() <= 1 && dx.abs() <= 4 && hash01(m.seed as u64, &[dx as i64]) < 0.6 {
+                            c.over(px, py, Rgb::hex(0x1C1D22), 0.9);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+}
+
+fn face_look(p: &PersonLook) -> FaceLook {
+    let g = &p.pheno;
+    let adult = p.cond.age >= 18.0;
+    let iris = tone::iris(g.iris_mel, g.iris_yel);
+    let other = if g.hetero { tone::iris((g.iris_mel + 0.5) % 1.0, g.iris_yel) } else { iris };
+    let mk = if adult { p.makeup } else { 0.0 };
+    let pick = |k: i64| hash01(p.seed, &[k]);
+    let paint_on = p.outfit.get(Slot::Face).is_some_and(|x| x.def().form == Form::Makeup);
+    let accent = p.outfit.get(Slot::Face).filter(|_| paint_on).map(|x| x.a);
+    FaceLook {
+        skin: tone::skin(g.skin),
+        hair: p.hair.dye.unwrap_or_else(|| tone::hair(g, p.cond.age)),
+        iris: [iris, other],
+        male: g.male,
+        age: p.cond.age,
+        eye_w: 1.0 + 0.045 * g.eye_w + if g.male { -0.05 } else { 0.0 },
+        eye_h: 1.0 + 0.055 * g.eye_h + if g.male && adult { -0.14 } else { 0.0 } + if adult { 0.0 } else { 0.06 },
+        eye_gap: 0.55 * g.eye_gap,
+        tilt: 0.55 * g.eye_tilt,
+        lash: if g.male { 0.0 } else { (0.7 + 0.35 * g.lash + mk * 0.5).clamp(0.0, 1.8) },
+        brow: 0.6 * g.brow,
+        arch: 0.4 * g.brow_arch,
+        nose: g.nose,
+        lip: 0.5 * g.lip + mk * 0.5,
+        freckle: g.freckle,
+        liner: mk,
+        shadow: accent.or((mk > 0.62).then(|| Rgb::hsv(pick(5), 0.35, 0.62))),
+        lipstick: accent.filter(|_| !g.male).or((mk > 0.5).then(|| Rgb::hex([0xA3172E, 0xC2455A, 0x8A2F4F, 0xB85A48][(pick(6) * 4.0) as usize % 4]))),
+        stubble: if !adult || !g.male { 0.0 } else { match p.hair.beard { Beard::Stubble => 0.85, Beard::None => 0.22 * g.beard, _ => 0.55 } },
+        mole: (pick(7) < 0.10).then(|| ((12.0 + pick(8) * 28.0) as i32, 45)),
+        seed: p.seed,
+    }
+}
+
+impl PersonLook {
+    /// The reference character, used as the standard to judge every change against.
+    pub fn reference(pheno: Pheno) -> PersonLook {
+        let mut o = Outfit::default();
+        o.put(Garment::named("mockneck", 0x26262C, 0x26262C, Pattern::Solid, 1));
+        o.put(Garment::named("briefs", 0x6F7785, 0xE4E6EA, Pattern::Solid, 1));
+        o.put(Garment::named("alexshirt", 0x86A062, 0x1E1D20, Pattern::Yoke, 1));
+        o.put(Garment::named("trousers", 0x5C473A, 0x4A3A30, Pattern::Solid, 1));
+        o.put(Garment::named("socks", 0xE4E6EA, 0x2E3038, Pattern::Solid, 1));
+        o.put(Garment::named("slateboots", 0x3A3E4C, 0x24262C, Pattern::Solid, 1));
+        PersonLook {
+            pheno,
+            cond: Condition { age: 25.0, fat: 0.33, muscle: 0.42, pregnant: 0.0 },
+            hair: HairStyle::default(),
+            outfit: o,
+            seed: 4,
+            makeup: 0.0,
+            marks: vec![],
+            severed: vec![],
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::genome::*;
+    use crate::rng::Rng;
+
+    #[test]
+    fn builds_everyone_quickly() {
+        let mut r = Rng::new(5);
+        let t = std::time::Instant::now();
+        let n = 120;
+        for i in 0..n {
+            let g = Genome::founder(&HUMAN, &Population::default(), i % 2 == 0, &mut r);
+            let ph = Pheno::of(&g);
+            let mut look = PersonLook::reference(ph);
+            look.outfit = dress(i % 2 == 0, &[(["hearth", "kuro", "yuki", "grau"][i % 4], 1.0)], r.f32(), r.f32(), r.f32(), &mut r);
+            look.cond.age = 18.0 + r.f32() * 60.0;
+            let m = build(&look);
+            assert!(m.body.pos.len() > 800 && m.body.idx.len() % 3 == 0);
+            for w in &m.body.wgt {
+                assert!((w.iter().sum::<f32>() - 1.0).abs() < 0.01);
+            }
+            for p in &m.body.pos {
+                assert!(p.iter().all(|c| c.is_finite() && c.abs() < 4.0));
+            }
+        }
+        let ms = t.elapsed().as_secs_f32() * 1000.0 / n as f32;
+        assert!(ms < 30.0, "{ms} ms each");
+        eprintln!("{ms:.2} ms per person");
+    }
+
+    #[test]
+    fn severing_removes_the_limb() {
+        let mut r = Rng::new(6);
+        let ph = Pheno::of(&Genome::founder(&HUMAN, &Population::default(), false, &mut r));
+        let whole = build(&PersonLook::reference(ph.clone())).body.idx.len();
+        let mut l = PersonLook::reference(ph);
+        l.severed.push(B::FArmL);
+        assert!(build(&l).body.idx.len() < whole);
+        assert!(descends(B::ThumbL, B::FArmL) && !descends(B::UArmL, B::FArmL));
+    }
+}

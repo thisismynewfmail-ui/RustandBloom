@@ -1,0 +1,40 @@
+// People. Flat pixel planes with block-style face shading: tops bright, sides a
+// step darker, undersides darkest, so the silhouette reads as built from blocks.
+shader_type spatial;
+render_mode cull_disabled, specular_disabled, ambient_light_disabled;
+
+uniform sampler2D atlas : source_color, filter_nearest_mipmap, repeat_disable;
+// How much cast shadow is let off. Faces stay readable under a fringe or a hat.
+uniform float shadow_relief : hint_range(0.0, 1.0) = 0.0;
+// Light where this person stands: rgb from lamps, a from the sky.
+instance uniform vec4 cell_light = vec4(0.0, 0.0, 0.0, 1.0);
+instance uniform vec4 wash = vec4(0.0);  // rgb tint, a amount: wet, hurt, scanned
+global uniform vec3 sky_ambient;
+
+varying vec3 world_n;
+
+void vertex() {
+	world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+
+void fragment() {
+	vec4 t = texture(atlas, UV);
+	if (t.a < 0.5) discard;
+	vec3 c = t.rgb * COLOR.rgb;
+	c = mix(c, wash.rgb, wash.a);
+	vec3 n = normalize(world_n) * (FRONT_FACING ? 1.0 : -1.0);
+	vec3 a = n * n;
+	float face = a.x * 0.80 + a.z * 0.92 + a.y * (n.y > 0.0 ? 1.08 : 0.62);
+	vec3 amb = sky_ambient * cell_light.a + cell_light.rgb * 1.25;
+	ALBEDO = c;
+	ROUGHNESS = 1.0;
+	float glow = step(0.9, t.a) * step(t.a, 0.985);
+	EMISSION = c * amb * face + c * glow * 2.6;
+}
+
+void light() {
+	float shade = mix(ATTENUATION, 1.0, LIGHT_IS_DIRECTIONAL ? shadow_relief : 0.0);
+	// a slight wrap keeps planes from dropping to black at grazing angles
+	float d = clamp((dot(NORMAL, LIGHT) + 0.15) / 1.15, 0.0, 1.0);
+	DIFFUSE_LIGHT += LIGHT_COLOR / PI * d * shade;
+}

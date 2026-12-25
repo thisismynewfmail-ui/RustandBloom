@@ -1,0 +1,221 @@
+//! Bones. Rest pose has no rotations, so a pose is just local quaternions.
+
+use super::shape::Shape;
+use glam::{Affine3A, Quat, Vec3};
+
+macro_rules! bones {
+    ($($name:ident $parent:ident),* $(,)?) => {
+        #[allow(non_camel_case_types)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        #[repr(u8)]
+        pub enum B { $($name),*, COUNT }
+        pub const PARENT: &[B] = &[$(B::$parent),*];
+        pub const NAMES: &[&str] = &[$(stringify!($name)),*];
+    };
+}
+
+bones! {
+    Root Root, Pelvis Root, Spine Pelvis, Chest Spine, Neck Chest, Head Neck,
+    ClavL Chest, UArmL ClavL, FArmL UArmL, HandL FArmL, FingL HandL, ThumbL HandL,
+    ClavR Chest, UArmR ClavR, FArmR UArmR, HandR FArmR, FingR HandR, ThumbR HandR,
+    ThighL Pelvis, ShinL ThighL, FootL ShinL, ToeL FootL,
+    ThighR Pelvis, ShinR ThighR, FootR ShinR, ToeR FootR,
+    // hair, simulated
+    Tail1 Head, Tail2 Tail1, Tail3 Tail2, Tail4 Tail3,
+    LockL1 Head, LockL2 LockL1, LockR1 Head, LockR2 LockR1, Ahoge Head,
+    // cloth, simulated: eight chains of three around the hips
+    Sk00 Pelvis, Sk01 Sk00, Sk02 Sk01,
+    Sk10 Pelvis, Sk11 Sk10, Sk12 Sk11,
+    Sk20 Pelvis, Sk21 Sk20, Sk22 Sk21,
+    Sk30 Pelvis, Sk31 Sk30, Sk32 Sk31,
+    Sk40 Pelvis, Sk41 Sk40, Sk42 Sk41,
+    Sk50 Pelvis, Sk51 Sk50, Sk52 Sk51,
+    Sk60 Pelvis, Sk61 Sk60, Sk62 Sk61,
+    Sk70 Pelvis, Sk71 Sk70, Sk72 Sk71,
+    Sash1 Pelvis, Sash2 Sash1,
+    FlapF Pelvis, FlapB Pelvis,
+}
+
+pub const NB: usize = B::COUNT as usize;
+
+impl B {
+    #[inline]
+    pub const fn i(self) -> usize {
+        self as usize
+    }
+    pub fn from_index(i: usize) -> B {
+        debug_assert!(i < NB);
+        // SAFETY: repr(u8), contiguous from zero, range checked above and masked here
+        unsafe { std::mem::transmute(i.min(NB - 1) as u8) }
+    }
+    pub fn arm(side: f32) -> [B; 6] {
+        if side < 0.0 {
+            [B::ClavL, B::UArmL, B::FArmL, B::HandL, B::FingL, B::ThumbL]
+        } else {
+            [B::ClavR, B::UArmR, B::FArmR, B::HandR, B::FingR, B::ThumbR]
+        }
+    }
+    pub fn leg(side: f32) -> [B; 4] {
+        if side < 0.0 {
+            [B::ThighL, B::ShinL, B::FootL, B::ToeL]
+        } else {
+            [B::ThighR, B::ShinR, B::FootR, B::ToeR]
+        }
+    }
+    pub fn skirt(chain: usize, seg: usize) -> B {
+        B::from_index(B::Sk00.i() + chain * 3 + seg)
+    }
+}
+
+/// Joint positions in texels, model space.
+#[derive(Clone, Debug)]
+pub struct Rest(pub [Vec3; NB]);
+
+/// Direction of skirt chain `i`, counted clockwise from the front.
+pub fn skirt_dir(i: usize) -> Vec3 {
+    let a = i as f32 / 8.0 * std::f32::consts::TAU;
+    Vec3::new(a.sin(), 0.0, -a.cos())
+}
+
+impl Rest {
+    pub fn new(s: &Shape) -> Rest {
+        let mut p = [Vec3::ZERO; NB];
+        let k = s.s;
+        let mut set = |b: B, x: f32, y: f32, z: f32| p[b.i()] = Vec3::new(x, y, z);
+        set(B::Pelvis, 0.0, s.hip + 1.2 * k, 0.2 * k);
+        set(B::Spine, 0.0, s.waist - 0.6 * k, 0.2 * k);
+        set(B::Chest, 0.0, s.chest - 1.2 * k, 0.3 * k);
+        set(B::Neck, 0.0, s.shoulder - 0.2 * k, 0.4 * k);
+        set(B::Head, 0.0, s.chin + 0.5 * k, 0.4 * k);
+        for side in [-1.0f32, 1.0] {
+            let [cl, ua, fa, ha, fi, th] = B::arm(side);
+            let x = side * s.shoulder_x;
+            set(cl, side * 1.2 * k, s.shoulder - 0.8 * k, 0.2 * k);
+            set(ua, x, s.shoulder_y(), 0.0);
+            set(fa, x, s.elbow, 0.0);
+            set(ha, x, s.wrist, 0.0);
+            set(fi, x, s.wrist - s.hand_len * 0.5, 0.0);
+            set(th, x - side * 0.3 * k, s.wrist - s.hand_len * 0.16, -1.3 * k);
+            let [tg, sh, ft, to] = B::leg(side);
+            let l = |r: f32| s.leg(side, r).cx;
+            set(tg, l(1.0), s.hip, 0.0);
+            set(sh, l(12.5), s.knee, 0.0);
+            set(ft, l(24.0), s.ankle, 0.0);
+            set(to, l(26.0), s.ankle * 0.3, -s.foot_len * 0.42);
+        }
+        // hair anchors
+        let (hd, hy) = (s.head_d * 0.5, s.chin);
+        let hh = s.head_h / 13.0;
+        set(B::Tail1, 0.0, hy + 3.2 * hh, hd + 0.1 * hh);
+        for (i, b) in [B::Tail2, B::Tail3, B::Tail4].into_iter().enumerate() {
+            set(b, 0.0, hy + (3.2 - 3.6 * (i + 1) as f32) * hh, hd + 0.5 * hh);
+        }
+        for (side, a, b) in [(-1.0, B::LockL1, B::LockL2), (1.0, B::LockR1, B::LockR2)] {
+            set(a, side * (s.head_w * 0.5 + 0.2), hy + 5.0 * hh, 0.4 * hh);
+            set(b, side * (s.head_w * 0.5 + 0.4), hy - 0.5 * hh, 0.4 * hh);
+        }
+        set(B::Ahoge, 0.6 * hh, hy + s.head_h, -1.0 * hh);
+        // skirt chains hang from the hip line
+        let q = s.torso(12.5);
+        let drop = (q.y - s.knee) / 3.0;
+        for i in 0..8 {
+            let d = skirt_dir(i);
+            let dep = if d.z < 0.0 { q.hf } else { q.hb };
+            for j in 0..3 {
+                let out = 1.0 + 0.10 * j as f32;
+                set(B::skirt(i, j), d.x * q.hw * out, q.y - drop * j as f32, d.z * dep * out);
+            }
+        }
+        let w = s.torso(11.5);
+        set(B::Sash1, -w.hw * 0.62, w.y, -w.hf - 0.4 * k);
+        set(B::Sash2, -w.hw * 0.62, w.y - 3.6 * k, -w.hf - 0.6 * k);
+        set(B::FlapF, 0.0, w.y, -w.hf);
+        set(B::FlapB, 0.0, w.y, w.hb);
+        Rest(p)
+    }
+
+    #[inline]
+    pub fn at(&self, b: B) -> Vec3 {
+        self.0[b.i()]
+    }
+
+    /// Offset of a joint from its parent joint.
+    #[inline]
+    pub fn local(&self, i: usize) -> Vec3 {
+        if i == 0 {
+            self.0[0]
+        } else {
+            self.0[i] - self.0[PARENT[i].i()]
+        }
+    }
+}
+
+/// Local rotations plus pelvis travel. Everything an animation produces.
+#[derive(Clone, Debug)]
+pub struct Pose {
+    pub rot: [Quat; NB],
+    /// Pelvis offset from rest, texels.
+    pub shift: Vec3,
+}
+
+impl Default for Pose {
+    fn default() -> Self {
+        Pose { rot: [Quat::IDENTITY; NB], shift: Vec3::ZERO }
+    }
+}
+
+/// World-ready joint frames, model space texels.
+#[derive(Clone, Debug)]
+pub struct Frames(pub [Affine3A; NB]);
+
+impl Frames {
+    pub fn solve(rest: &Rest, pose: &Pose) -> Frames {
+        let mut g = [Affine3A::IDENTITY; NB];
+        for i in 1..NB {
+            let par = PARENT[i].i();
+            let mut off = rest.local(i);
+            if i == B::Pelvis.i() {
+                off += pose.shift;
+            }
+            g[i] = g[par] * Affine3A::from_rotation_translation(pose.rot[i], off);
+        }
+        Frames(g)
+    }
+    /// Re-solve a bone and everything after it that descends from it.
+    pub fn update_from(&mut self, rest: &Rest, pose: &Pose, first: usize) {
+        for i in first.max(1)..NB {
+            let par = PARENT[i].i();
+            let mut off = rest.local(i);
+            if i == B::Pelvis.i() {
+                off += pose.shift;
+            }
+            self.0[i] = self.0[par] * Affine3A::from_rotation_translation(pose.rot[i], off);
+        }
+    }
+    #[inline]
+    pub fn pos(&self, b: B) -> Vec3 {
+        self.0[b.i()].translation.into()
+    }
+    #[inline]
+    pub fn rot(&self, b: B) -> Quat {
+        Quat::from_mat3a(&self.0[b.i()].matrix3)
+    }
+    /// Skinning matrix: rest space to posed space.
+    #[inline]
+    pub fn skin(&self, rest: &Rest, i: usize) -> Affine3A {
+        self.0[i] * Affine3A::from_translation(-rest.0[i])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn parents_come_first() {
+        assert_eq!(PARENT.len(), NB);
+        assert!(NB <= 64);
+        for (i, p) in PARENT.iter().enumerate().skip(1) {
+            assert!(p.i() < i, "{}", NAMES[i]);
+        }
+    }
+}

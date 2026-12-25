@@ -1,0 +1,10 @@
+//! Building people: proportions, skeleton, geometry, textures.
+pub mod build;
+pub mod face;
+pub mod hair;
+pub mod mesh;
+pub mod paint;
+pub mod shape;
+pub mod skeleton;
+pub mod tone;
+pub mod wardrobe;

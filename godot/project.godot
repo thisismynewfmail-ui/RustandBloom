@@ -1,0 +1,38 @@
+; Engine configuration file.
+config_version=5
+
+[application]
+
+config/name="Rust & Bloom"
+config/description="A first person immersive sim in a world that was planted. 18+: horror, violence and gore."
+config/version="0.1.0"
+run/main_scene="res://scenes/studio.tscn"
+config/features=PackedStringArray("4.6", "Forward Plus")
+boot_splash/bg_color=Color(0.03, 0.025, 0.03, 1)
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[physics]
+
+common/physics_ticks_per_second=60
+
+[rendering]
+
+textures/canvas_textures/default_texture_filter=0
+renderer/rendering_method="forward_plus"
+anti_aliasing/quality/msaa_3d=1
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2
+occlusion_culling/use_occlusion_culling=false
+
+[shader_globals]
+
+sky_ambient={
+"type": "vec3",
+"value": Vector3(0.40, 0.43, 0.50)
+}
