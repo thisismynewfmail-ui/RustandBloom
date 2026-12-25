@@ -361,15 +361,28 @@ pub fn affinity(d: &Def, tags: &[(&str, f32)]) -> f32 {
     tags.iter().filter(|(t, _)| d.tags.contains(t)).map(|(_, w)| w).sum()
 }
 
+/// All that anyone under eighteen is ever given to wear.
+const PLAIN: &[&str] = &[
+    "undershirt", "juban", "mockneck", "turtleneck", "braies", "tshirt", "shirt", "plaid", "henley", "sweater", "hoodie", "tunic", "kimono", "haori", "robe", "trousers", "jeans",
+    "longskirt", "overalls", "hose", "breeches", "hakama", "slacks", "socks", "kneesocks", "tabi", "footwraps", "workboots", "sneakers", "loafers", "sandals", "geta", "furboots",
+    "wrappedshoes", "denimjacket", "longcoat", "winterhaori", "parka", "cloak", "strawhat", "ballcap", "beanie", "bonnet", "coif", "glasses", "roundspecs", "scarf", "backpack",
+    "paperstock", "leatherbelt",
+];
+impl Def {
+    pub fn for_minors(&self) -> bool {
+        PLAIN.contains(&self.id)
+    }
+}
+
 /// Dress someone from their tags. `wealth` 0..1 sets price range and condition.
-pub fn dress(male: bool, tags: &[(&str, f32)], wealth: f32, formal: f32, cold: f32, rng: &mut Rng) -> Outfit {
+pub fn dress(male: bool, adult: bool, tags: &[(&str, f32)], wealth: f32, formal: f32, cold: f32, rng: &mut Rng) -> Outfit {
     let mut out = Outfit::default();
     let choose = |slot: Slot, need: bool, out: &mut Outfit, rng: &mut Rng| {
         let budget = 8.0 + 520.0 * wealth.powf(2.2);
         let w: Vec<f32> = DEFS
             .iter()
             .map(|d| {
-                if d.slot != slot || (d.sex == Sex::F && male) || (d.sex == Sex::M && !male) || d.tags.contains(&"stock") {
+                if d.slot != slot || (d.sex == Sex::F && male) || (d.sex == Sex::M && !male) || d.tags.contains(&"stock") || (!adult && !d.for_minors()) {
                     return 0.0;
                 }
                 let a = affinity(d, tags);
@@ -391,13 +404,13 @@ pub fn dress(male: bool, tags: &[(&str, f32)], wealth: f32, formal: f32, cold: f
             // nothing matches the tags: fall back to anything wearable
             let any: Vec<f32> = DEFS
                 .iter()
-                .map(|d| if d.slot == slot && !((d.sex == Sex::F && male) || (d.sex == Sex::M && !male)) && !d.tags.contains(&"stock") { 1.0 / d.price } else { 0.0 })
+                .map(|d| if d.slot == slot && !((d.sex == Sex::F && male) || (d.sex == Sex::M && !male)) && !d.tags.contains(&"stock") && (adult || d.for_minors()) { 1.0 / d.price } else { 0.0 })
                 .collect();
             rng.weighted(&any)
         } else {
             rng.weighted(&w)
         };
-        let q = (5.2 - 4.6 * wealth + rng.normal(0.0, 0.7)).round().clamp(1.0, 5.0) as u8;
+        let q = (4.5 - 3.9 * wealth + rng.normal(0.0, 0.75)).round().clamp(1.0, 5.0) as u8;
         let q = if slot == Slot::InnerTop || slot == Slot::InnerBottom { q.min(3) } else { q };
         out.put(Garment::make(i as u16, q, rng));
     };
@@ -435,7 +448,8 @@ mod tests {
         let mut r = Rng::new(3);
         for c in ["hearth", "crown", "metro", "kuro", "grau", "yuki", "deep", "salt", "ossu"] {
             for i in 0..60 {
-                let o = dress(i % 2 == 0, &[(c, 1.0)], (i % 10) as f32 / 9.0, 0.4, 0.3, &mut r);
+                let o = dress(i % 2 == 0, i % 5 != 0, &[(c, 1.0)], (i % 10) as f32 / 9.0, 0.4, 0.3, &mut r);
+                assert!(i % 5 != 0 || o.items.iter().all(|g| g.def().for_minors()));
                 assert!(o.exposure() < 0.45, "{c} {:?}", o.items.iter().map(|g| g.def().id).collect::<Vec<_>>());
                 for s in [Slot::InnerTop, Slot::InnerBottom, Slot::OuterTop, Slot::FeetInner, Slot::FeetOuter] {
                     assert!(o.get(s).is_some(), "{c} {s:?}");

@@ -60,7 +60,7 @@ struct Floor<'a> {
 /// Fit out the whole building.
 pub fn furnish(c: &mut Canvas, sh: &Shell, ground: &str, upper: &str, r: &mut Rng) {
     let n = sh.storeys();
-    let well = (n > 1).then(|| stairwell(sh)).flatten();
+    let ways = wells(sh);
     for f in 0..n {
         let plan = if f == 0 || upper.is_empty() { ground } else { upper };
         let (y, top) = (sh.ys[f as usize] + 1, sh.ys[f as usize + 1]);
@@ -88,13 +88,18 @@ pub fn furnish(c: &mut Canvas, sh: &Shell, ground: &str, upper: &str, r: &mut Rn
                 }
             }
         }
-        if let Some(w) = well {
-            fl.stairs(&w, f, n, sh);
+        let here: Vec<Well> = ways.iter().filter(|w| w.from <= f && f <= w.to).copied().collect();
+        for w in &here {
+            fl.stairs(w, f, sh);
         }
+        let shafts: Vec<Rect> = here.iter().map(|w| w.rect).collect();
         // a bedsit tower has the same plan on every floor; vary only the contents
         let mut q = r.fork(&format!("storey {f}"));
-        fl.lay_out(sh, f, plan, well.map(|w| w.rect), &mut q);
-        fl.reach(sh, f, well.map(|w| w.rect));
+        // a tower raised over a one-storey plan is bare inside
+        if f == 0 || !upper.is_empty() {
+            fl.lay_out(sh, f, plan, &shafts, &mut q);
+        }
+        fl.reach(sh, f, &here);
     }
 }
 
@@ -113,9 +118,25 @@ pub fn fit(c: &mut Canvas, st: &Style, kind: &str, (x0, z0, x1, z1): (i32, i32, 
         }
     }
     let mut f = Floor { c, st, occ, y, top, unit: 0, tops: vec![], hung: vec![] };
+    // the feet of ladders and the insides of doorways stay clear
+    let mut ways = vec![];
+    for z in z0..=z1 {
+        for x in x0..=x1 {
+            let by = |k: Kind| DIR.iter().any(|(a, b)| f.c.inside(x + a, y, z + b) && fast()[id(f.c.get(x + a, y, z + b)) as usize].kind == k && f.c.get(x + a, y, z + b) != KEEP);
+            if f.at(x, z) == FREE && (by(Kind::Ladder) || by(Kind::Door)) {
+                f.set(x, z, LANE);
+                ways.push((x, z));
+            }
+        }
+    }
     f.room(room_name(kind), Rect { x0, z0, x1, z1 }, r);
+    if let Some(w) = ways.first() {
+        f.open_up(vec![*w]);
+    }
 }
 
+/// A way up: a flight of stairs with a lane beside it, or a ladder where there is no
+/// room for one.
 #[derive(Clone, Copy)]
 struct Well {
     rect: Rect,
@@ -124,13 +145,105 @@ struct Well {
     /// lane A is on the low side
     low: bool,
     steps: i32,
+    /// first and last storeys it serves
+    from: i32,
+    to: i32,
+    /// the ladder's cell and the side it hangs on
+    ladder: Option<(i32, i32, usize)>,
 }
 
-/// Find a place where one stair can climb through every storey.
-fn stairwell(sh: &Shell) -> Option<Well> {
+/// Every storey gets a way to the next. One stair climbs as far as it can; where the
+/// building narrows, another takes over, or a ladder.
+fn wells(sh: &Shell) -> Vec<Well> {
     let n = sh.storeys();
-    let steps = (0..n - 1).map(|f| sh.ys[f as usize + 1] - sh.ys[f as usize]).max().unwrap_or(4);
-    let inside = |x: i32, z: i32| (0..n).all(|f| sh.mask(f, x, z) && !sh.boundary(f, x, z));
+    let anywhere = |_: i32, _: i32| true;
+    let mut v: Vec<Well> = vec![];
+    let mut f = 0;
+    while f < n - 1 {
+        let w = (f + 1..n).rev().find_map(|to| stairwell(sh, f, to, &v, &anywhere)).or_else(|| ladder(sh, f, &v, &anywhere));
+        f = w.map_or(f + 1, |w| w.to);
+        v.extend(w);
+    }
+    // a storey broken in two by a court or a gap needs a way up to each part
+    for f in 1..n {
+        for part in parts(sh, f) {
+            if part.len() < 9 || v.iter().any(|w| w.from < f && f <= w.to && part.contains(&(w.rect.x1, w.rect.z1))) {
+                continue;
+            }
+            let here = |x: i32, z: i32| part.contains(&(x, z));
+            let w = stairwell(sh, f - 1, f, &v, &here).or_else(|| ladder(sh, f - 1, &v, &here));
+            v.extend(w);
+        }
+    }
+    v
+}
+
+/// The separate stretches of floor on one storey.
+fn parts(sh: &Shell, f: i32) -> Vec<rustc_hash::FxHashSet<(i32, i32)>> {
+    let inner = |x: i32, z: i32| sh.mask(f, x, z) && !sh.boundary(f, x, z);
+    let mut seen = rustc_hash::FxHashSet::default();
+    let mut out = vec![];
+    for w in sh.wings.iter().filter(|w| w.from <= f && f < w.to) {
+        for z in w.z0..=w.z1 {
+            for x in w.x0..=w.x1 {
+                if !inner(x, z) || !seen.insert((x, z)) {
+                    continue;
+                }
+                let mut part = rustc_hash::FxHashSet::default();
+                let mut open = vec![(x, z)];
+                while let Some((x, z)) = open.pop() {
+                    part.insert((x, z));
+                    for (a, b) in DIR {
+                        // wings joined by a shared wall are joined by a door in it
+                        for k in 1..=2 {
+                            let q = (x + a * k, z + b * k);
+                            if inner(q.0, q.1) && (k == 1 || sh.mask(f, x + a, z + b)) && seen.insert(q) {
+                                open.push(q);
+                            }
+                        }
+                    }
+                }
+                out.push(part);
+            }
+        }
+    }
+    out
+}
+
+/// A cell with a wall behind it and a free one before it, on two storeys.
+fn ladder(sh: &Shell, f: i32, taken: &[Well], here: &dyn Fn(i32, i32) -> bool) -> Option<Well> {
+    let free = |x: i32, z: i32| here(x, z) && (f..=f + 1).all(|f| sh.mask(f, x, z) && !sh.boundary(f, x, z)) && !taken.iter().any(|w| w.rect.has(x, z));
+    let mut best: Option<(i32, Well)> = None;
+    for w in &sh.wings {
+        for z in w.z0..=w.z1 {
+            for x in w.x0..=w.x1 {
+                if !free(x, z) {
+                    continue;
+                }
+                for d in 0..4 {
+                    let (dx, dz) = DIR[d];
+                    if !sh.boundary(f, x + dx, z + dz) || !sh.boundary(f + 1, x + dx, z + dz) && sh.mask(f + 1, x + dx, z + dz) || !free(x - dx, z - dz) {
+                        continue;
+                    }
+                    let near = sh.doors.iter().map(|q| (q.0 - x).abs() + (q.1 - z).abs()).min().unwrap_or(9);
+                    let corner = (0..4).filter(|k| sh.boundary(f, x + DIR[*k].0, z + DIR[*k].1)).count() as i32;
+                    let score = corner * 10 + near.min(8);
+                    if best.as_ref().is_none_or(|b| score > b.0) {
+                        let (x1, z1) = (x - dx, z - dz);
+                        let rect = Rect { x0: x.min(x1), z0: z.min(z1), x1: x.max(x1), z1: z.max(z1) };
+                        best = Some((score, Well { rect, along_z: dz != 0, low: true, steps: 0, from: f, to: f + 1, ladder: Some((x, z, d)) }));
+                    }
+                }
+            }
+        }
+    }
+    best.map(|b| b.1)
+}
+
+/// Find a place where one stair can climb from storey `lo` to storey `hi`.
+fn stairwell(sh: &Shell, lo: i32, hi: i32, taken: &[Well], here: &dyn Fn(i32, i32) -> bool) -> Option<Well> {
+    let steps = (lo..hi).map(|f| sh.ys[f as usize + 1] - sh.ys[f as usize]).max().unwrap_or(4);
+    let inside = |x: i32, z: i32| here(x, z) && (lo..=hi).all(|f| sh.mask(f, x, z) && !sh.boundary(f, x, z));
     let (mut x0, mut z0, mut x1, mut z1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
     for w in &sh.wings {
         for z in w.z0..=w.z1 {
@@ -146,23 +259,26 @@ fn stairwell(sh: &Shell) -> Option<Well> {
     }
     let door = sh.doors.first().copied().unwrap_or((x0, z0, 0));
     let mut best: Option<(i32, Well)> = None;
+    // the biggest wing keeps its walls when the others are fitted round it
+    let main = sh.wings.iter().filter(|w| w.from <= lo && w.to > hi).max_by_key(|w| w.size().0 * w.size().1);
     for along_z in [true, false] {
         let (lx, lz) = if along_z { (2, steps + 2) } else { (steps + 2, 2) };
         for z in z0..=z1 - lz + 1 {
             for x in x0..=x1 - lx + 1 {
                 let rect = Rect { x0: x, z0: z, x1: x + lx - 1, z1: z + lz - 1 };
-                if !(rect.z0..=rect.z1).all(|b| (rect.x0..=rect.x1).all(|a| inside(a, b))) {
+                if !(rect.z0..=rect.z1).all(|b| (rect.x0..=rect.x1).all(|a| inside(a, b))) || taken.iter().any(|w| w.rect.hits(&rect)) {
                     continue;
                 }
                 for low in [true, false] {
                     // hug a wall on the flight's side, stay away from the front door
                     let wall = if along_z { if low { x == x0 } else { x + 1 == x1 } } else if low { z == z0 } else { z + 1 == z1 };
                     let far = (x - door.0).abs() + (z - door.1).abs();
-                    let near_door = far < 4;
+                    let near_door = lo == 0 && far < 4;
                     let corner = (x == x0 || x + lx - 1 == x1) as i32 + (z == z0 || z + lz - 1 == z1) as i32;
-                    let score = wall as i32 * 40 + corner * 12 + far.min(14) - near_door as i32 * 60;
+                    let home = main.is_some_and(|w| rect.x0 > w.x0 && rect.x1 < w.x1 && rect.z0 > w.z0 && rect.z1 < w.z1);
+                    let score = wall as i32 * 40 + corner * 12 + far.min(14) - near_door as i32 * 60 + home as i32 * 200;
                     if best.as_ref().is_none_or(|b| score > b.0) {
-                        best = Some((score, Well { rect, along_z, low, steps }));
+                        best = Some((score, Well { rect, along_z, low, steps, from: lo, to: hi, ladder: None }));
                     }
                 }
             }
@@ -193,9 +309,23 @@ impl Floor<'_> {
         }
     }
 
-    fn stairs(&mut self, w: &Well, f: i32, n: i32, sh: &Shell) {
+    fn stairs(&mut self, w: &Well, f: i32, sh: &Shell) {
         let st = self.st.clone();
         let q = w.rect;
+        if let Some((x, z, d)) = w.ladder {
+            self.set(x - DIR[d].0, z - DIR[d].1, LANE);
+            for y in self.y..self.top {
+                self.c.put(x - DIR[d].0, y, z - DIR[d].1, AIR);
+            }
+            self.set(x, z, TAKEN);
+            if f == w.from {
+                // through the floor and one rung beyond, to step off
+                for y in self.y..=self.top + 1 {
+                    self.c.put(x, y, z, st_of(LADDER, d as u16));
+                }
+            }
+            return;
+        }
         let cell = |i: i32, lane: i32| -> (i32, i32) {
             let l = if w.low { lane } else { 1 - lane };
             if w.along_z { (q.x0 + l, q.z0 + i) } else { (q.x0 + i, q.z0 + l) }
@@ -210,7 +340,7 @@ impl Floor<'_> {
                 }
             }
         }
-        if f + 1 < n {
+        if f < w.to {
             let rise = sh.ys[f as usize + 1] - sh.ys[f as usize];
             let up = if w.along_z { S } else { E };
             for i in 0..rise {
@@ -218,7 +348,7 @@ impl Floor<'_> {
                 let y = self.y + i;
                 self.c.put(x, y, z, st_of(st.stair, shape::STAIR + up as u16));
                 self.set(x, z, TAKEN);
-                if f == 0 {
+                if f == w.from {
                     for k in self.y..y {
                         self.c.put(x, k, z, st.inner);
                     }
@@ -231,7 +361,7 @@ impl Floor<'_> {
                 }
             }
         }
-        if f > 0 {
+        if f > w.from {
             // a balustrade beside the opening
             let side = if w.along_z { if w.low { W } else { E } } else if w.low { N } else { S };
             for i in 1..len - 1 {
@@ -245,7 +375,7 @@ impl Floor<'_> {
 
     // ------------------------------------------------------------ rooms
 
-    fn lay_out(&mut self, sh: &Shell, f: i32, plan: &str, well: Option<Rect>, r: &mut Rng) {
+    fn lay_out(&mut self, sh: &Shell, f: i32, plan: &str, well: &[Rect], r: &mut Rng) {
         let regions = self.regions(sh, f);
         let Some((kind, rest)) = plan.split_once(':') else { return };
         match kind {
@@ -349,8 +479,8 @@ impl Floor<'_> {
             .min_by_key(|i| ((i - mid).abs(), *i))
             .or_else(|| (0..line.len() as i32).find(|i| self.at(line[*i as usize].0, line[*i as usize].1) == LANE));
         for (i, (x, z)) in line.iter().enumerate() {
-            if self.at(*x, *z) == LANE {
-                continue; // never block a way already promised
+            if matches!(self.at(*x, *z), LANE | TAKEN) {
+                continue; // never block a way already promised, nor wall up a stair
             }
             let is_door = spot == Some(i as i32);
             for y in self.y..self.top {
@@ -373,7 +503,7 @@ impl Floor<'_> {
         }
     }
 
-    fn divide_among(&mut self, regions: &[Rect], list: &[(&'static str, f32)], well: Option<Rect>, sh: &Shell, f: i32, r: &mut Rng) {
+    fn divide_among(&mut self, regions: &[Rect], list: &[(&'static str, f32)], well: &[Rect], sh: &Shell, f: i32, r: &mut Rng) {
         let total: i32 = regions.iter().map(|q| q.area()).sum();
         let sum: f32 = list.iter().map(|l| l.1).sum();
         let mut left = list.to_vec();
@@ -397,7 +527,7 @@ impl Floor<'_> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn split(&mut self, q: Rect, list: &[(&'static str, f32)], well: Option<Rect>, sh: &Shell, f: i32, r: &mut Rng, out: &mut Vec<(&'static str, Rect)>) {
+    fn split(&mut self, q: Rect, list: &[(&'static str, f32)], well: &[Rect], sh: &Shell, f: i32, r: &mut Rng, out: &mut Vec<(&'static str, Rect)>) {
         if list.len() <= 1 {
             if let Some(l) = list.first() {
                 out.push((l.0, q));
@@ -426,7 +556,7 @@ impl Floor<'_> {
         let want = base + (len as f32 * share).round() as i32;
         let clash = |p: i32| -> i32 {
             let mut bad = 0;
-            if let Some(w) = well {
+            for w in well {
                 let (a, b) = if along_z { (w.z0, w.z1) } else { (w.x0, w.x1) };
                 let near = if along_z { w.x0 <= q.x1 && w.x1 >= q.x0 } else { w.z0 <= q.z1 && w.z1 >= q.z0 };
                 if near && p >= a && p <= b {
@@ -457,7 +587,7 @@ impl Floor<'_> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn corridor(&mut self, q: Rect, a: &'static str, b: &'static str, entry: bool, well: Option<Rect>, sh: &Shell, r: &mut Rng) {
+    fn corridor(&mut self, q: Rect, a: &'static str, b: &'static str, entry: bool, well: &[Rect], sh: &Shell, r: &mut Rng) {
         let along_x = q.w() >= q.d();
         let (short, long, l0) = if along_x { (q.d(), q.w(), q.x0) } else { (q.w(), q.d(), q.z0) };
         let need = match b { "pod" | "monkcell" | "cells" => 3, "office" | "garret" => 4, "guestroom" => 5, "flat" => 6, "classroom" | "ward" | "lab" => 8, _ => 5 };
@@ -487,7 +617,7 @@ impl Floor<'_> {
             let hall: Option<(i32, i32)> = door.filter(|_| entry).and_then(|(dx, _)| {
                 if along_x { (k == 0).then_some((dx - 2, dx + 2)) } else { Some((l0, l0 + 3)) }
             });
-            let shaft = well.filter(|w| {
+            let shaft = well.iter().find(|w| {
                 let r = Rect { x0: put(l0, *s1).0.min(put(l0 + long - 1, *s2).0), z0: put(l0, *s1).1.min(put(l0 + long - 1, *s2).1), x1: put(l0, *s1).0.max(put(l0 + long - 1, *s2).0), z1: put(l0, *s1).1.max(put(l0 + long - 1, *s2).1) };
                 w.hits(&r)
             });
@@ -544,13 +674,19 @@ impl Floor<'_> {
                 rooms.push((a, Rect { x0: x0.min(x1), z0: z0.min(z1), x1: x0.max(x1), z1: z0.max(z1) }));
             }
         }
-        for (k, q) in rooms {
+        // each door along the corridor is somebody's own address
+        let storey = self.unit;
+        for (i, (k, q)) in rooms.into_iter().enumerate() {
+            self.unit = (storey + 1) * 64 + i as u16;
             self.room(k, q, r);
         }
+        self.unit = storey;
         // light the corridor
         for l in (l0 + 2..l0 + long).step_by(6) {
             let (x, z) = put(l, c0);
-            self.c.put(x, self.top - 1, z, self.st.lamp_in);
+            if self.c.get(x, self.top - 1, z) == AIR {
+                self.c.put(x, self.top - 1, z, self.st.lamp_in);
+            }
         }
     }
 
@@ -1027,8 +1163,9 @@ impl Floor<'_> {
 
     fn special(&mut self, s: &str, q: Rect, r: &mut Rng) {
         let st = self.st.clone();
-        let (cx, _) = q.mid();
-        let mx = cx.floor() as i32;
+        let mid = q.mid().0.floor() as i32;
+        // the place of honour is the middle of the far wall, or as near as the stairs allow
+        let mx = (q.x0..=q.x1).filter(|x| self.at(*x, q.z1) == FREE && matches!(self.at(*x, q.z1 - 1), FREE | LANE)).min_by_key(|x| ((x - mid).abs(), *x)).unwrap_or(mid);
         match s {
             "stage" => {
                 let depth = (q.d() / 4).clamp(3, 6);
@@ -1230,8 +1367,7 @@ impl Floor<'_> {
     }
 
     /// Make sure every bed, bench and seat can be walked to; clear a way if not.
-    fn reach(&mut self, sh: &Shell, f: i32, well: Option<Rect>) {
-        let (w, d) = (self.c.w, self.c.d);
+    fn reach(&mut self, sh: &Shell, f: i32, ways: &[Well]) {
         let mut starts = vec![];
         if f == 0 {
             for (x, z, dir) in &sh.doors {
@@ -1239,9 +1375,21 @@ impl Floor<'_> {
                 starts.push((x - dx, z - dz));
             }
         }
-        if let Some(q) = well {
-            starts.extend([(q.x0, q.z0), (q.x1, q.z1), (q.x1, q.z0), (q.x0, q.z1)]);
+        // upstairs, one begins where the way up comes out
+        let doorless = starts.is_empty() && f == 0;
+        for w in ways.iter().filter(|w| w.from < f || doorless) {
+            let q = w.rect;
+            starts.push(match w.ladder { Some((x, z, d)) => (x - DIR[d].0, z - DIR[d].1), None => (q.x1, q.z1) });
+            if w.ladder.is_none() {
+                starts.push(if w.along_z { (q.x0, q.z1) } else { (q.x1, q.z0) });
+            }
         }
+        self.open_up(starts);
+    }
+
+    /// Clear whatever stands between a way in and any corner of the floor.
+    fn open_up(&mut self, starts: Vec<(i32, i32)>) {
+        let (w, d) = (self.c.w, self.c.d);
         let mut cost = vec![i32::MAX; (w * d) as usize];
         let mut from = vec![usize::MAX; (w * d) as usize];
         let mut heap = BinaryHeap::new();

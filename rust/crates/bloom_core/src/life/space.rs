@@ -1,0 +1,1084 @@
+//! Where bodies can be: collision, sight lines and finding the way.
+//!
+//! Every loaded column is boiled down to its walkable surfaces ("spans"), so a search
+//! through a town, its stairwells and its crawl spaces touches almost no block data.
+
+use crate::world::block::{self, *};
+use crate::world::chunk::{Column, Reader, Sec, Store};
+use crate::world::props;
+use crate::world::chunk::{HEIGHT, SECTIONS};
+use glam::Vec3;
+use rustc_hash::FxHashMap;
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+use std::sync::Arc;
+
+pub const WET: u16 = 1;
+pub const CLIMB: u16 = 2;
+pub const DOOR: u16 = 4;
+pub const LOCKED: u16 = 8;
+/// Furniture stands here.
+pub const FURN: u16 = 16;
+pub const HOT: u16 = 32;
+pub const DEEP: u16 = 64;
+/// Leaves, tall grass: hides whoever is in it.
+pub const COVER: u16 = 128;
+/// A stair: half a block at a time, in stride.
+pub const STAIR: u16 = 256;
+
+/// One surface a person could stand on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Span {
+    /// the cell the feet are in
+    pub y: u8,
+    /// how far above the bottom of that cell, sixteenths
+    pub lift: u8,
+    /// clear height above the feet, eighths of a metre, up to 31
+    pub clear: u8,
+    pub flags: u16,
+}
+impl Span {
+    pub fn height(&self) -> f32 {
+        self.y as f32 + self.lift as f32 / 16.0
+    }
+}
+
+pub struct Spans {
+    ver: u32,
+    start: Box<[u16; 1025]>,
+    v: Vec<Span>,
+    /// solid furniture: box and the prop's id
+    pub furn: Vec<([f32; 6], u32)>,
+}
+impl Spans {
+    #[inline]
+    pub fn at(&self, x: i32, z: i32) -> &[Span] {
+        let i = ((z & 31) << 5 | (x & 31)) as usize;
+        &self.v[self.start[i] as usize..self.start[i + 1] as usize]
+    }
+}
+
+/// Box around a piece of furniture as it stands.
+pub fn prop_box(q: &props::Prop) -> [f32; 6] {
+    let d = &props::DEFS[q.kind as usize];
+    let (mut w, h, mut l) = (d.size[0] / 32.0, d.size[1] / 32.0, d.size[2] / 32.0);
+    let (s, c) = q.yaw.sin_cos();
+    (w, l) = (w * c.abs() + l * s.abs(), w * s.abs() + l * c.abs());
+    [q.pos[0] - w * 0.5, q.pos[1], q.pos[2] - l * 0.5, q.pos[0] + w * 0.5, q.pos[1] + h, q.pos[2] + l * 0.5]
+}
+
+impl Spans {
+    pub fn build(c: &Column) -> Spans {
+        let mut furn = vec![];
+        for q in &c.props {
+            if props::DEFS[q.kind as usize].solid {
+                furn.push((prop_box(q), q.id));
+            }
+        }
+        let mut start = Box::new([0u16; 1025]);
+        let mut v = Vec::with_capacity(2600);
+        // tops of each section that hold anything but one see-through or solid block
+        let busy: Vec<i32> = (0..SECTIONS as i32).filter(|s| !matches!(&c.sec[*s as usize], Sec::Same(a) if *a == AIR)).collect();
+        let hi = busy.last().map_or(0, |s| (s + 1) * 32);
+        for z in 0..32 {
+            for x in 0..32 {
+                let i = (z << 5 | x) as usize;
+                start[i] = v.len() as u16;
+                let mut y = 1;
+                let mut below = c.get(x, 0, z);
+                while y <= hi.min(HEIGHT - 1) {
+                    if y & 31 == 0 {
+                        // skip through solid rock and empty sky a section at a time
+                        if let Sec::Same(a) = &c.sec[(y >> 5) as usize] {
+                            if full_opaque(*a) || (*a == AIR && !surface(below)) {
+                                below = *a;
+                                y += 32;
+                                continue;
+                            }
+                        }
+                    }
+                    let s = c.get(x, y, z);
+                    if let Some(lift) = foothold(below, s) {
+                        let k = fast()[id(s) as usize].kind;
+                        let mut top = y as f32 + lift;
+                        // headroom
+                        let mut q = y + (lift >= 1.0) as i32;
+                        let mut ceil = top;
+                        while ceil - top < 3.8 && q < HEIGHT {
+                            match overhead(c.get(x, q, z), q == y) {
+                                Some(h) => {
+                                    ceil = q as f32 + h;
+                                    if h < 1.0 {
+                                        break;
+                                    }
+                                }
+                                None => break,
+                            }
+                            q += 1;
+                        }
+                        let mut flags = 0;
+                        match k {
+                            Kind::Liquid => {
+                                flags |= if id(s) == LAVA { HOT } else { WET };
+                                let mut d = y;
+                                while fast()[id(c.get(x, d + 1, z)) as usize].kind == Kind::Liquid {
+                                    d += 1;
+                                }
+                                // people swim at the top of deep water
+                                if d > y {
+                                    flags |= DEEP;
+                                    top = d as f32 + 0.1;
+                                    ceil = top + 3.0;
+                                    y = d;
+                                }
+                            }
+                            Kind::Door => flags |= DOOR | if meta(s) & 16 != 0 { LOCKED } else { 0 },
+                            Kind::Ladder | Kind::Vine => flags |= CLIMB,
+                            Kind::Mat if (shape::STAIR..=6).contains(&(meta(s) & 31)) => flags |= STAIR,
+                            _ => {}
+                        }
+                        if fast()[id(s) as usize].flags & f::COVER != 0 {
+                            flags |= COVER;
+                        }
+                        if id(s) == FIRE || id(below) == LAVA {
+                            flags |= HOT;
+                        }
+                        let clear = ((ceil - top) * 8.0) as i32;
+                        if clear >= 7 {
+                            let (fx, fz) = ((c.cx * 32 + x) as f32 + 0.5, (c.cz * 32 + z) as f32 + 0.5);
+                            // the middle of the cell must be free of tables
+                            if furn.iter().any(|(b, _)| fx + 0.17 > b[0] && fx - 0.17 < b[3] && fz + 0.17 > b[2] && fz - 0.17 < b[5] && b[1] < top + 1.3 && b[4] > top + 0.3) {
+                                flags |= FURN;
+                            }
+                            let cell = if top.fract() > 0.97 { top.ceil() } else { top.floor() };
+                            v.push(Span { y: cell as u8, lift: ((top - cell).max(0.0) * 16.0) as u8, clear: clear.min(31) as u8, flags });
+                        }
+                    } else if matches!(fast()[id(s) as usize].kind, Kind::Ladder | Kind::Vine) {
+                        // hanging on a ladder with nothing underfoot
+                        let clear = (0..3).take_while(|d| overhead(c.get(x, y + d, z), false).is_some_and(|h| h >= 1.0)).count() as u8 * 8;
+                        if clear >= 8 {
+                            v.push(Span { y: y as u8, lift: 0, clear: clear.min(31), flags: CLIMB });
+                        }
+                    }
+                    below = c.get(x, y, z);
+                    y += 1;
+                }
+            }
+        }
+        start[1024] = v.len() as u16;
+        Spans { ver: c.ground, start, v, furn }
+    }
+}
+
+fn surface(s: State) -> bool {
+    stand_height(s).is_some_and(|h| h >= 0.94)
+}
+
+/// Feet height inside cell `s` given what lies beneath it.
+fn foothold(below: State, s: State) -> Option<f32> {
+    let q = &fast()[id(s) as usize];
+    match q.kind {
+        Kind::Mat | Kind::Glass => match meta(s) & 31 {
+            shape::SLAB => return Some(0.5),
+            shape::STAIR..=6 => return Some(0.5),
+            shape::CARPET => return Some(0.0625),
+            _ if !passable(s) => return None,
+            _ => {}
+        },
+        Kind::Layer => return Some((((meta(s) & 7) + 1) as f32 / 8.0).min(0.94)),
+        Kind::Liquid => return (surface(below) || full_opaque(below)).then_some(0.0),
+        _ if !passable(s) => return None,
+        _ => {}
+    }
+    if surface(below) && !matches!(fast()[id(below) as usize].kind, Kind::Leaves) || fast()[id(below) as usize].kind == Kind::Layer && meta(below) & 7 == 7 { Some(0.0) } else if fast()[id(below) as usize].kind == Kind::Leaves { Some(0.0) } else { None }
+}
+
+/// Free height within a cell overhead: all of it, part of it, or none.
+fn overhead(s: State, own: bool) -> Option<f32> {
+    let q = &fast()[id(s) as usize];
+    match q.kind {
+        Kind::Mat | Kind::Glass => match meta(s) & 31 {
+            shape::CEIL => Some(0.8125),
+            shape::SLAB_TOP => Some(0.5),
+            shape::SLAB | shape::CARPET => own.then_some(1.0),
+            shape::STAIR..=6 => own.then_some(1.0),
+            7..=10 => Some(0.5),
+            _ if passable(s) => Some(1.0),
+            _ => None,
+        },
+        Kind::Layer => own.then_some(1.0),
+        _ if passable(s) => Some(1.0),
+        _ => None,
+    }
+}
+
+/// How a body is held to pass somewhere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Gait { #[default] Walk, Jump, Drop, Crouch, Crawl, Climb, Swim }
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Way {
+    pub at: Vec3,
+    pub gait: Gait,
+    pub door: bool,
+}
+
+/// What a walker is able and willing to do.
+#[derive(Clone, Copy, Debug)]
+pub struct Legs {
+    pub tall: f32,
+    pub swim: bool,
+    pub crawl: bool,
+    pub jump: bool,
+    /// longest drop they would take, metres
+    pub drop: f32,
+    /// has the key to doors that are locked
+    pub key: bool,
+}
+impl Default for Legs {
+    fn default() -> Self {
+        Legs { tall: 1.7, swim: true, crawl: true, jump: true, drop: 3.0, key: false }
+    }
+}
+
+/// Cached surfaces around whoever is awake.
+#[derive(Default)]
+pub struct Space {
+    spans: FxHashMap<(i32, i32), Arc<Spans>>,
+    g: FxHashMap<u64, (f32, u64, u8)>,
+}
+
+fn key(x: i32, y: i32, z: i32) -> u64 {
+    (x as u32 as u64 & 0xFFFFFF) << 40 | (z as u32 as u64 & 0xFFFFFF) << 16 | y as u64 & 0xFFFF
+}
+fn unkey(k: u64) -> (i32, i32, i32) {
+    let s = |v: u64| ((v as u32) << 8) as i32 >> 8;
+    (s(k >> 40 & 0xFFFFFF), (k & 0xFFFF) as i32, s(k >> 16 & 0xFFFFFF))
+}
+
+impl Space {
+    /// Surfaces of a column, rebuilt if somebody has been digging.
+    pub fn spans(&mut self, store: &Store, cx: i32, cz: i32) -> Option<Arc<Spans>> {
+        let c = store.col(cx, cz)?;
+        let c = c.read();
+        if let Some(s) = self.spans.get(&(cx, cz)) {
+            if s.ver == c.ground {
+                return Some(s.clone());
+            }
+        }
+        let s = Arc::new(Spans::build(&c));
+        self.spans.insert((cx, cz), s.clone());
+        Some(s)
+    }
+    pub fn forget_far(&mut self, x: f32, z: f32, r: f32) {
+        self.spans.retain(|k, _| (k.0 as f32 * 32.0 + 16.0 - x).abs() < r && (k.1 as f32 * 32.0 + 16.0 - z).abs() < r);
+    }
+    fn here<'a>(&mut self, store: &Store, last: &'a mut Vec<((i32, i32), Option<Arc<Spans>>)>, x: i32, z: i32) -> Option<&'a Arc<Spans>> {
+        let k = (x >> 5, z >> 5);
+        if let Some(i) = last.iter().position(|e| e.0 == k) {
+            return last[i].1.as_ref();
+        }
+        last.push((k, self.spans(store, k.0, k.1)));
+        last.last().and_then(|e| e.1.as_ref())
+    }
+
+    /// The surface nearest to a height at some place.
+    pub fn stand(&mut self, store: &Store, at: Vec3) -> Option<Span> {
+        let (x, z) = (at.x.floor() as i32, at.z.floor() as i32);
+        let s = self.spans(store, x >> 5, z >> 5)?;
+        s.at(x, z).iter().filter(|s| s.flags & FURN == 0).min_by(|a, b| (a.height() - at.y).abs().total_cmp(&(b.height() - at.y).abs())).copied()
+    }
+
+    /// Somewhere free to stand close to a point, on much the same level.
+    pub fn beside(&mut self, store: &Store, at: Vec3, reach: i32, mut score: impl FnMut(Vec3) -> f32) -> Option<Vec3> {
+        let (x0, z0) = (at.x.floor() as i32, at.z.floor() as i32);
+        let mut best: Option<(f32, Vec3)> = None;
+        for dz in -reach..=reach {
+            for dx in -reach..=reach {
+                let (x, z) = (x0 + dx, z0 + dz);
+                let Some(s) = self.spans(store, x >> 5, z >> 5) else { continue };
+                for q in s.at(x, z) {
+                    if q.flags & (FURN | HOT | DEEP | CLIMB) != 0 || q.clear < 13 || (q.height() - at.y).abs() > 1.6 {
+                        continue;
+                    }
+                    let p = Vec3::new(x as f32 + 0.5, q.height(), z as f32 + 0.5);
+                    let v = score(p) + (q.height() - at.y).abs() * 0.5;
+                    if best.is_none_or(|b| v < b.0) {
+                        best = Some((v, p));
+                    }
+                }
+            }
+        }
+        best.map(|b| b.1)
+    }
+
+    /// Find a way. `ok` is how near is near enough. Returns the best partial way and
+    /// whether it arrives.
+    pub fn path(&mut self, store: &Store, from: Vec3, to: Vec3, ok: f32, legs: &Legs, most: usize) -> (Vec<Way>, bool) {
+        let mut last: Vec<((i32, i32), Option<Arc<Spans>>)> = Vec::with_capacity(16);
+        let Some(first) = self.stand(store, from) else { return (vec![], false) };
+        let (sx, sz) = (from.x.floor() as i32, from.z.floor() as i32);
+        let tall = ((legs.tall * 8.0) as u8).max(8);
+        let h = |x: i32, y: f32, z: i32| {
+            let (dx, dz) = ((x as f32 + 0.5 - to.x).abs(), (z as f32 + 0.5 - to.z).abs());
+            let (a, b) = if dx > dz { (dx, dz) } else { (dz, dx) };
+            // floors above and below are further than they look
+            a + 0.41 * b + (y - to.y).abs() * 1.2
+        };
+        let mut g = std::mem::take(&mut self.g);
+        g.clear();
+        let mut open: BinaryHeap<Reverse<(u32, u64)>> = BinaryHeap::with_capacity(512);
+        let q = |f: f32| (f * 64.0) as u32;
+        let start = key(sx, first.y as i32, sz);
+        g.insert(start, (0.0, 0, 0));
+        open.push(Reverse((q(h(sx, first.height(), sz)), start)));
+        let mut best = (f32::MAX, start);
+        let mut done = None;
+        let mut n = 0;
+        while let Some(Reverse((_, k))) = open.pop() {
+            let (cost, from_k, mode) = g[&k];
+            if mode & 128 != 0 {
+                continue;
+            }
+            g.insert(k, (cost, from_k, mode | 128));
+            let (x, y, z) = unkey(k);
+            let Some(sp) = self.here(store, &mut last, x, z).cloned() else { continue };
+            let Some(me) = sp.at(x, z).iter().find(|s| s.y as i32 == y).copied() else { continue };
+            let left = h(x, me.height(), z);
+            if left < best.0 {
+                best = (left, k);
+            }
+            let flat = (x as f32 + 0.5 - to.x).hypot(z as f32 + 0.5 - to.z);
+            if flat <= ok && (me.height() - to.y).abs() < 1.3 {
+                done = Some(k);
+                break;
+            }
+            n += 1;
+            if n > most {
+                break;
+            }
+            // up and down a ladder
+            if me.flags & CLIMB != 0 {
+                for t in sp.at(x, z) {
+                    let d = t.y as i32 - y;
+                    if d.abs() == 1 {
+                        relax(&mut g, &mut open, k, key(x, t.y as i32, z), cost + 1.6, Gait::Climb, q(h(x, t.height(), z)));
+                    }
+                }
+            }
+            let mut side = [false; 4];
+            for d in 0..8 {
+                let (dx, dz) = if d < 4 { DIR[d] } else { [(1, -1), (1, 1), (-1, 1), (-1, -1)][d - 4] };
+                // corners are only cut when both sides are open
+                if d >= 4 && !([(N, E), (E, S), (S, W), (W, N)][d - 4].0 < 4 && side[[N, E, S, W][d - 4]] && side[[E, S, W, N][d - 4]]) {
+                    continue;
+                }
+                let (tx, tz) = (x + dx, z + dz);
+                let Some(tp) = self.here(store, &mut last, tx, tz).cloned() else { continue };
+                let step = if d < 4 { 1.0 } else { 1.414 };
+                for t in tp.at(tx, tz) {
+                    if t.flags & (FURN | HOT) != 0 || (t.flags & LOCKED != 0 && !legs.key) {
+                        continue;
+                    }
+                    let rise = t.height() - me.height();
+                    if rise > 1.15 || rise < -legs.drop || (d >= 4 && rise.abs() > 0.6) {
+                        continue;
+                    }
+                    if rise < -1.2 && me.flags & CLIMB == 0 {
+                        // nothing may roof the way down
+                        let head = me.height() + 1.2;
+                        if t.height() + t.clear as f32 / 8.0 < head {
+                            continue;
+                        }
+                    }
+                    let clear = t.clear;
+                    let mut c = step;
+                    let mut gait = Gait::Walk;
+                    if t.flags & DEEP != 0 {
+                        if !legs.swim {
+                            continue;
+                        }
+                        c *= 5.0;
+                        gait = Gait::Swim;
+                    } else if t.flags & WET != 0 {
+                        c *= 2.2;
+                    }
+                    // the gap must also be tall enough at the threshold between levels
+                    let gap = (clear as f32 / 8.0).min(me.height() + me.clear as f32 / 8.0 - t.height()).min(clear as f32 / 8.0);
+                    let gap = if me.clear == 31 { clear as f32 / 8.0 } else { gap };
+                    if gap * 8.0 + 0.5 < tall as f32 {
+                        if !legs.crawl || gap < 0.86 || gait == Gait::Swim {
+                            continue;
+                        }
+                        if gap >= 1.25 {
+                            gait = Gait::Crouch;
+                            c *= 2.0;
+                        } else {
+                            gait = Gait::Crawl;
+                            c *= 4.0;
+                        }
+                        if rise.abs() > 0.6 {
+                            continue;
+                        }
+                    } else if rise > 0.62 && (me.flags | t.flags) & STAIR == 0 {
+                        if !legs.jump && me.flags & CLIMB == 0 || (me.clear as f32 / 8.0) < legs.tall + rise - 0.1 {
+                            continue;
+                        }
+                        gait = if me.flags & (CLIMB | DEEP) != 0 { Gait::Climb } else { Gait::Jump };
+                        c += 1.4;
+                    } else if rise < -1.2 {
+                        gait = Gait::Drop;
+                        c += 1.0 + rise.abs() * 1.6;
+                    } else if rise.abs() > 0.1 {
+                        c += 0.12;
+                    }
+                    if t.flags & DOOR != 0 {
+                        if d >= 4 {
+                            continue;
+                        }
+                        c += 0.8;
+                    }
+                    if d < 4 {
+                        side[d] |= rise.abs() <= 0.62 && gait == Gait::Walk && (me.flags | t.flags) & (DOOR | STAIR) == 0;
+                    }
+                    relax(&mut g, &mut open, k, key(tx, t.y as i32, tz), cost + c, gait, q(h(tx, t.height(), tz)));
+                }
+            }
+        }
+        let goal = done.unwrap_or(best.1);
+        let mut out = vec![];
+        let mut k = goal;
+        while k != start {
+            let (_, p, m) = g[&k];
+            let (x, y, z) = unkey(k);
+            let s = self.here(store, &mut last, x, z).and_then(|s| s.at(x, z).iter().find(|s| s.y as i32 == y).copied());
+            let Some(s) = s else { break };
+            out.push(Way { at: Vec3::new(x as f32 + 0.5, s.height(), z as f32 + 0.5), gait: GAITS[(m & 127) as usize], door: s.flags & DOOR != 0 });
+            k = p;
+        }
+        out.reverse();
+        self.g = g;
+        (self.straighten(store, from, out), done.is_some())
+    }
+
+    /// Everywhere the last search went, as feet positions.
+    pub fn visited(&self) -> impl Iterator<Item = (i32, i32, i32)> + '_ {
+        self.g.iter().filter(|e| e.1 .2 & 128 != 0).map(|e| unkey(*e.0))
+    }
+
+    /// Cut out the steps nobody needs to be told about.
+    fn straighten(&mut self, store: &Store, from: Vec3, w: Vec<Way>) -> Vec<Way> {
+        if w.len() < 3 {
+            return w;
+        }
+        let plain = |a: &Way| a.gait == Gait::Walk && !a.door;
+        let mut out = Vec::with_capacity(w.len() / 2);
+        let mut at = from;
+        let mut i = 0;
+        while i < w.len() {
+            let mut j = i;
+            if plain(&w[i]) {
+                let far = (i + 14).min(w.len() - 1);
+                let mut k = far;
+                while k > i {
+                    if w[i..=k].iter().all(plain) && self.clear_walk(store, at, w[k].at) {
+                        j = k;
+                        break;
+                    }
+                    k -= 1;
+                }
+            }
+            at = w[j].at;
+            out.push(w[j]);
+            i = j + 1;
+        }
+        out
+    }
+
+    /// Can someone stroll straight from one point to another?
+    pub fn clear_walk(&mut self, store: &Store, a: Vec3, b: Vec3) -> bool {
+        let d = b - a;
+        let len = d.x.hypot(d.z);
+        if len < 0.01 {
+            return true;
+        }
+        let side = Vec3::new(-d.z, 0.0, d.x) / len * 0.32;
+        let n = (len / 0.35).ceil() as i32;
+        for s in [side, -side] {
+            let mut y = a.y;
+            let mut last = (i32::MIN, 0);
+            for i in 0..=n {
+                let p = a + d * (i as f32 / n as f32) + s;
+                let c = (p.x.floor() as i32, p.z.floor() as i32);
+                if c == last {
+                    continue;
+                }
+                last = c;
+                let Some(sp) = self.spans(store, c.0 >> 5, c.1 >> 5) else { return false };
+                let Some(q) = sp.at(c.0, c.1).iter().find(|q| (q.height() - y).abs() <= 0.6) else { return false };
+                if q.flags & (FURN | HOT | DOOR | WET | DEEP | CLIMB | STAIR) != 0 || q.clear < 14 {
+                    return false;
+                }
+                y = q.height();
+            }
+        }
+        true
+    }
+}
+
+const GAITS: [Gait; 7] = [Gait::Walk, Gait::Jump, Gait::Drop, Gait::Crouch, Gait::Crawl, Gait::Climb, Gait::Swim];
+
+fn relax(g: &mut FxHashMap<u64, (f32, u64, u8)>, open: &mut BinaryHeap<Reverse<(u32, u64)>>, from: u64, to: u64, cost: f32, gait: Gait, h: u32) {
+    if let Some(e) = g.get(&to) {
+        if e.0 <= cost + 1e-4 {
+            return;
+        }
+    }
+    g.insert(to, (cost, from, gait as u8));
+    open.push(Reverse(((cost * 64.0) as u32 + h, to)));
+}
+
+// ------------------------------------------------------------------ bodies
+
+/// An upright body: feet at the origin.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bulk {
+    pub r: f32,
+    pub h: f32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Touch {
+    pub ground: bool,
+    pub wall: Vec3,
+    pub head: bool,
+    /// how much of the body is under water, 0..1
+    pub water: f32,
+    pub ladder: bool,
+    pub hot: bool,
+    /// speed at which the ground was met
+    pub fell: f32,
+    /// what lies underfoot
+    pub floor: State,
+}
+
+/// Everything solid near a body, gathered once a step.
+#[derive(Default)]
+pub struct Solid {
+    pub b: Vec<[f32; 6]>,
+    tmp: Vec<[f32; 6]>,
+}
+
+/// Sides a fence, wall, pane or stair joins to, as the mesher draws them.
+pub fn links(s: State, r: &mut Reader, x: i32, y: i32, z: i32) -> u8 {
+    if !matches!(fast()[id(s) as usize].kind, Kind::Mat | Kind::Glass) {
+        return 0;
+    }
+    match meta(s) & 31 {
+        shape::STAIR..=10 => {
+            let n = DIR.map(|(a, b)| r.get(x + a, y, z + b));
+            stair_form(s, |d| n[d])
+        }
+        shape::WALL | shape::FENCE | shape::PANE => (0..4).fold(0u8, |a, d| a | (joins(s, r.get(x + DIR[d].0, y, z + DIR[d].1)) as u8) << d),
+        _ => 0,
+    }
+}
+
+impl Solid {
+    pub fn gather(&mut self, r: &mut Reader, furn: Option<&Arc<Spans>>, lo: Vec3, hi: Vec3) {
+        self.b.clear();
+        for y in lo.y.floor() as i32 - 1..=hi.y.floor() as i32 {
+            for z in lo.z.floor() as i32..=hi.z.floor() as i32 {
+                for x in lo.x.floor() as i32..=hi.x.floor() as i32 {
+                    let s = r.get(x, y, z);
+                    let k = fast()[id(s) as usize].kind;
+                    if s == AIR || matches!(k, Kind::Air | Kind::Plant | Kind::Crop | Kind::Liquid | Kind::Torch | Kind::Rail | Kind::Flat | Kind::Vine | Kind::Lantern | Kind::Chain | Kind::Ladder) {
+                        continue;
+                    }
+                    if matches!(k, Kind::Mat | Kind::Glass) && matches!(meta(s) & 31, shape::CARPET | 22..=25 | 28..=31) {
+                        continue;
+                    }
+                    let c = links(s, r, x, y, z);
+                    boxes(s, c, &mut self.tmp);
+                    for b in &self.tmp {
+                        let (fx, fy, fz) = (x as f32, y as f32, z as f32);
+                        self.b.push([b[0] + fx, b[1] + fy, b[2] + fz, b[3] + fx, b[4] + fy, b[5] + fz]);
+                    }
+                    if matches!(k, Kind::Mat) && matches!(meta(s) & 31, shape::FENCE | shape::WALL) {
+                        // nobody hops a fence by accident
+                        if let Some(l) = self.b.last_mut() {
+                            l[4] += 0.4;
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(f) = furn {
+            for (b, _) in &f.furn {
+                if b[0] < hi.x && b[3] > lo.x && b[2] < hi.z && b[5] > lo.z && b[1] < hi.y && b[4] > lo.y - 1.0 {
+                    self.b.push(*b);
+                }
+            }
+        }
+    }
+    fn hits(&self, p: Vec3, k: Bulk) -> bool {
+        self.b.iter().any(|b| overlap(b, p, k))
+    }
+}
+#[inline]
+fn overlap(b: &[f32; 6], p: Vec3, k: Bulk) -> bool {
+    const E: f32 = 1e-4;
+    p.x + k.r > b[0] + E && p.x - k.r < b[3] - E && p.z + k.r > b[2] + E && p.z - k.r < b[5] - E && p.y + k.h > b[1] + E && p.y < b[4] - E
+}
+
+/// Move a body through the world for one step: walls stop it, low steps lift it.
+pub fn slide(sol: &Solid, r: &mut Reader, pos: &mut Vec3, vel: &mut Vec3, k: Bulk, dt: f32, step: f32) -> Touch {
+    let mut t = Touch::default();
+    let was = vel.y;
+    let mut d = *vel * dt;
+    // vertical first so that walking off a kerb feels like walking
+    if d.y != 0.0 {
+        let mut y = pos.y + d.y;
+        for b in &sol.b {
+            if pos.x + k.r > b[0] + 1e-4 && pos.x - k.r < b[3] - 1e-4 && pos.z + k.r > b[2] + 1e-4 && pos.z - k.r < b[5] - 1e-4 {
+                if d.y < 0.0 && pos.y >= b[4] - 1e-3 && y < b[4] {
+                    y = b[4];
+                    t.ground = true;
+                } else if d.y > 0.0 && pos.y + k.h <= b[1] + 1e-3 && y + k.h > b[1] {
+                    y = b[1] - k.h;
+                    t.head = true;
+                }
+            }
+        }
+        if t.ground || t.head {
+            vel.y = 0.0;
+        }
+        pos.y = y;
+    }
+    t.fell = if t.ground { (-was).max(0.0) } else { 0.0 };
+    let grounded = t.ground || sol.hits(*pos - Vec3::Y * 0.05, k);
+    for axis in 0..2 {
+        let m = if axis == 0 { Vec3::new(d.x, 0.0, 0.0) } else { Vec3::new(0.0, 0.0, d.z) };
+        if m == Vec3::ZERO {
+            continue;
+        }
+        let to = *pos + m;
+        if !sol.hits(to, k) {
+            *pos = to;
+            continue;
+        }
+        if grounded && step > 0.0 {
+            // try the same move from a little higher, then settle back down
+            let mut top = 0.0f32;
+            for b in &sol.b {
+                if overlap(b, to, k) {
+                    top = top.max(b[4] - pos.y);
+                }
+            }
+            if top > 0.0 && top <= step && !sol.hits(Vec3::new(pos.x, pos.y + top + 1e-3, pos.z), k) && !sol.hits(Vec3::new(to.x, pos.y + top + 1e-3, to.z), k) {
+                *pos = Vec3::new(to.x, pos.y + top, to.z);
+                t.ground = true;
+                vel.y = vel.y.max(0.0);
+                continue;
+            }
+        }
+        // slide up to the obstacle and stop
+        let (mut lo, mut hi) = (0.0f32, 1.0f32);
+        for _ in 0..6 {
+            let mid = (lo + hi) * 0.5;
+            if sol.hits(*pos + m * mid, k) { hi = mid } else { lo = mid }
+        }
+        *pos += m * lo;
+        if axis == 0 {
+            t.wall.x = -d.x.signum();
+            vel.x = 0.0;
+            d.x = 0.0;
+        } else {
+            t.wall.z = -d.z.signum();
+            vel.z = 0.0;
+            d.z = 0.0;
+        }
+    }
+    // caught inside something, such as a block placed on top of them: pop upward
+    if sol.hits(*pos, k) {
+        for i in 1..=8 {
+            let up = *pos + Vec3::Y * (i as f32 * 0.25);
+            if !sol.hits(up, k) {
+                *pos = up;
+                break;
+            }
+        }
+    }
+    t.ground |= was <= 0.0 && sol.hits(*pos - Vec3::Y * 0.03, k);
+    let (x, z) = (pos.x.floor() as i32, pos.z.floor() as i32);
+    for i in 0..3 {
+        let y = pos.y + k.h * (i as f32 + 0.5) / 3.0;
+        let s = r.get(x, y.floor() as i32, z);
+        match fast()[id(s) as usize].kind {
+            Kind::Liquid => {
+                t.water += 0.334;
+                t.hot |= id(s) == LAVA;
+            }
+            Kind::Ladder | Kind::Vine => t.ladder = true,
+            _ => t.hot |= id(s) == FIRE,
+        }
+    }
+    let y = (pos.y - 0.05).floor() as i32;
+    t.floor = r.get(x, y, z);
+    if t.floor == AIR {
+        t.floor = r.get(x, y - 1, z);
+    }
+    t
+}
+
+// ------------------------------------------------------------------ rays
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hit {
+    pub cell: (i32, i32, i32),
+    pub at: Vec3,
+    pub normal: Vec3,
+    pub dist: f32,
+    pub state: State,
+}
+
+/// First solid thing along a ray.
+pub fn cast(r: &mut Reader, from: Vec3, dir: Vec3, most: f32, water: bool) -> Option<Hit> {
+    let dir = dir.normalize_or_zero();
+    if dir == Vec3::ZERO {
+        return None;
+    }
+    let mut c = from.floor().as_ivec3();
+    let step = dir.signum().as_ivec3();
+    let inv = dir.map(|v| if v.abs() < 1e-8 { 1e8 } else { 1.0 / v });
+    let next = |p: f32, c: i32, s: i32, i: f32| if s > 0 { (c as f32 + 1.0 - p) * i } else { (c as f32 - p) * i };
+    let mut t = Vec3::new(next(from.x, c.x, step.x, inv.x), next(from.y, c.y, step.y, inv.y), next(from.z, c.z, step.z, inv.z)).abs();
+    let dt = inv.abs();
+    let mut bs = Vec::with_capacity(4);
+    let mut at = 0.0;
+    while at <= most {
+        let s = r.get(c.x, c.y, c.z);
+        let k = fast()[id(s) as usize].kind;
+        if s != AIR && (water || k != Kind::Liquid) {
+            let l = links(s, r, c.x, c.y, c.z);
+            boxes(s, l, &mut bs);
+            if matches!(k, Kind::Plant | Kind::Crop) {
+                bs.push([0.15, 0.0, 0.15, 0.85, 0.8, 0.85]);
+            } else if matches!(k, Kind::Liquid) {
+                bs.push([0.0, 0.0, 0.0, 1.0, 0.9, 1.0]);
+            } else if k == Kind::Vine {
+                bs.push([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
+            }
+            let mut best: Option<(f32, Vec3)> = None;
+            for b in &bs {
+                let lo = Vec3::new(b[0], b[1], b[2]) + c.as_vec3();
+                let hi = Vec3::new(b[3], b[4], b[5]) + c.as_vec3();
+                if let Some((d, n)) = ray_box(from, inv, lo, hi) {
+                    if d <= most && best.is_none_or(|b| d < b.0) {
+                        best = Some((d, n));
+                    }
+                }
+            }
+            if let Some((d, n)) = best {
+                return Some(Hit { cell: (c.x, c.y, c.z), at: from + dir * d, normal: n, dist: d, state: s });
+            }
+        }
+        if t.x < t.y && t.x < t.z {
+            c.x += step.x;
+            at = t.x;
+            t.x += dt.x;
+        } else if t.y < t.z {
+            c.y += step.y;
+            at = t.y;
+            t.y += dt.y;
+        } else {
+            c.z += step.z;
+            at = t.z;
+            t.z += dt.z;
+        }
+    }
+    None
+}
+
+/// Distance along a ray to a box, and the side it enters by.
+pub fn ray_box(from: Vec3, inv: Vec3, lo: Vec3, hi: Vec3) -> Option<(f32, Vec3)> {
+    let a = (lo - from) * inv;
+    let b = (hi - from) * inv;
+    let (n, f) = (a.min(b), a.max(b));
+    let near = n.max_element();
+    let far = f.min_element();
+    if near > far || far < 0.0 {
+        return None;
+    }
+    let nrm = if near == n.x { Vec3::new(-inv.x.signum(), 0.0, 0.0) } else if near == n.y { Vec3::new(0.0, -inv.y.signum(), 0.0) } else { Vec3::new(0.0, 0.0, -inv.z.signum()) };
+    Some((near.max(0.0), nrm))
+}
+
+/// How clearly one point can be seen from another: 1 open air, 0 blocked.
+pub fn sight(r: &mut Reader, a: Vec3, b: Vec3) -> f32 {
+    let d = b - a;
+    let len = d.length();
+    if len < 0.3 {
+        return 1.0;
+    }
+    let dir = d / len;
+    let mut c = a.floor().as_ivec3();
+    let end = b.floor().as_ivec3();
+    let step = dir.signum().as_ivec3();
+    let inv = dir.map(|v| if v.abs() < 1e-8 { 1e8 } else { 1.0 / v });
+    let next = |p: f32, c: i32, s: i32, i: f32| if s > 0 { (c as f32 + 1.0 - p) * i } else { (c as f32 - p) * i };
+    let mut t = Vec3::new(next(a.x, c.x, step.x, inv.x), next(a.y, c.y, step.y, inv.y), next(a.z, c.z, step.z, inv.z)).abs();
+    let dt = inv.abs();
+    let mut v = 1.0f32;
+    let mut bs = Vec::new();
+    let mut guard = 0;
+    while c != end && guard < 220 {
+        guard += 1;
+        if t.x < t.y && t.x < t.z {
+            c.x += step.x;
+            t.x += dt.x;
+        } else if t.y < t.z {
+            c.y += step.y;
+            t.y += dt.y;
+        } else {
+            c.z += step.z;
+            t.z += dt.z;
+        }
+        let s = r.get(c.x, c.y, c.z);
+        if s == AIR {
+            continue;
+        }
+        if full_opaque(s) {
+            return 0.0;
+        }
+        let q = &fast()[id(s) as usize];
+        match q.kind {
+            Kind::Leaves => v *= 0.45,
+            Kind::Plant | Kind::Crop => v *= if q.flags & f::COVER != 0 { 0.72 } else { 0.93 },
+            Kind::Liquid => v *= 0.7,
+            Kind::Mat | Kind::Door | Kind::Model => {
+                let l = links(s, r, c.x, c.y, c.z);
+                boxes(s, l, &mut bs);
+                let hit = bs.iter().any(|b| {
+                    let lo = Vec3::new(b[0], b[1], b[2]) + c.as_vec3();
+                    let hi = Vec3::new(b[3], b[4], b[5]) + c.as_vec3();
+                    ray_box(a, inv, lo, hi).is_some_and(|h| h.0 < len)
+                });
+                if hit {
+                    return 0.0;
+                }
+            }
+            _ => {}
+        }
+        if v < 0.06 {
+            return 0.0;
+        }
+    }
+    v
+}
+
+/// Change a block and tell everyone who cares that the ground is different.
+pub fn put(store: &Store, x: i32, y: i32, z: i32, s: State) -> Option<State> {
+    let c = store.col(x >> 5, z >> 5)?;
+    let mut c = c.write();
+    let old = c.get(x & 31, y, z & 31);
+    if old == s {
+        return Some(old);
+    }
+    c.set(x & 31, y, z & 31, s);
+    c.version += 1;
+    c.edited = true;
+    // a door swinging changes nobody's idea of where one can walk
+    let swing = id(old) == id(s) && fast()[id(s) as usize].kind == Kind::Door && (meta(old) ^ meta(s)) & !4 == 0;
+    if !swing {
+        c.ground += 1;
+    }
+    Some(old)
+}
+
+/// Swing a door, both halves of it.
+pub fn swing(store: &Store, x: i32, y: i32, z: i32, open: bool) -> bool {
+    let Some(s) = store.get(x, y, z) else { return false };
+    if fast()[id(s) as usize].kind != Kind::Door || (meta(s) & 4 != 0) == open {
+        return false;
+    }
+    let y0 = if meta(s) & 8 != 0 { y - 1 } else { y };
+    for (k, y) in [(0, y0), (8, y0 + 1)] {
+        if let Some(q) = store.get(x, y, z).filter(|q| id(*q) == id(s)) {
+            let m = meta(q) & !12 | k | if open { 4 } else { 0 };
+            put(store, x, y, z, block::st(id(q), m));
+        }
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A walled room of planks with a door, a one-block hole, a stair and a ladder.
+    fn yard() -> Store {
+        let st = Store::default();
+        for cx in 0..2 {
+            for cz in 0..2 {
+                let mut c = Column::empty(cx, cz);
+                for x in 0..32 {
+                    for z in 0..32 {
+                        for y in 0..10 {
+                            c.set(x, y, z, STONE);
+                        }
+                    }
+                }
+                st.insert(c);
+            }
+        }
+        for i in 0..20 {
+            for y in 10..13 {
+                for (x, z) in [(10 + i, 10), (10 + i, 29), (10, 10 + i), (29, 10 + i)] {
+                    st.col(x >> 5, z >> 5).expect("made").write().set(x & 31, y, z & 31, OAK);
+                }
+            }
+        }
+        st
+    }
+    fn set(st: &Store, x: i32, y: i32, z: i32, s: State) {
+        put(st, x, y, z, s);
+    }
+
+    #[test]
+    fn doors_holes_and_ladders() {
+        let st = yard();
+        let mut sp = Space::default();
+        let (out, in_) = (Vec3::new(5.5, 10.0, 20.5), Vec3::new(20.5, 10.0, 20.5));
+        let legs = Legs::default();
+        assert!(!sp.path(&st, out, in_, 0.5, &legs, 9000).1, "walls hold");
+        // a hole one block high
+        set(&st, 10, 10, 15, AIR);
+        let (w, ok) = sp.path(&st, out, in_, 0.5, &legs, 9000);
+        assert!(ok && w.iter().any(|w| w.gait == Gait::Crawl), "{w:?}");
+        assert!(!sp.path(&st, out, in_, 0.5, &Legs { crawl: false, ..legs }, 9000).1);
+        // a door is worth walking to
+        set(&st, 10, 10, 22, block::st(DOOR_OAK, 1));
+        set(&st, 10, 11, 22, block::st(DOOR_OAK, 1 | 8));
+        let (w, ok) = sp.path(&st, out, in_, 0.5, &legs, 9000);
+        assert!(ok && w.iter().any(|w| w.door) && !w.iter().any(|w| w.gait == Gait::Crawl));
+        assert!(w.len() < 12, "straightened: {}", w.len());
+        // locked, it is the hole again, unless one has the key
+        set(&st, 10, 10, 22, block::st(DOOR_OAK, 1 | 16));
+        assert!(sp.path(&st, out, in_, 0.5, &legs, 9000).0.iter().any(|w| w.gait == Gait::Crawl));
+        assert!(sp.path(&st, out, in_, 0.5, &Legs { key: true, ..legs }, 9000).0.iter().any(|w| w.door));
+        // a ladder to a loft
+        for x in 14..20 {
+            for z in 14..20 {
+                set(&st, x, 15, z, OAK);
+            }
+        }
+        for y in 10..16 {
+            set(&st, 13, y, 16, block::st(LADDER, 1));
+        }
+        let (w, ok) = sp.path(&st, in_, Vec3::new(16.5, 16.0, 16.5), 0.5, &legs, 9000);
+        assert!(ok && w.iter().any(|w| w.gait == Gait::Climb), "{ok} {w:?}");
+    }
+
+    #[test]
+    fn bodies_stop_at_walls_and_climb_kerbs() {
+        let st = yard();
+        set(&st, 20, 10, 20, SLAB_OAK_TEST);
+        let mut r = Reader::new(&st);
+        let mut sol = Solid::default();
+        let k = Bulk { r: 0.25, h: 1.7 };
+        let mut run = |mut p: Vec3, v: Vec3, secs: f32| {
+            let mut vel = v;
+            let mut t = Touch::default();
+            for _ in 0..(secs * 60.0) as i32 {
+                vel.x = v.x;
+                vel.z = v.z;
+                vel.y -= 24.0 / 60.0;
+                sol.gather(&mut r, None, p - Vec3::splat(1.0), p + Vec3::new(1.0, 3.0, 1.0));
+                t = slide(&sol, &mut r, &mut p, &mut vel, k, 1.0 / 60.0, 0.6);
+            }
+            (p, t)
+        };
+        let (p, t) = run(Vec3::new(25.5, 10.0, 20.5), Vec3::new(6.0, 0.0, 0.0), 2.0);
+        assert!((p.x - (29.0 - 0.25)).abs() < 0.02 && t.wall.x < 0.0 && t.ground, "{p} {t:?}");
+        let (p, _) = run(Vec3::new(20.5, 14.0, 20.5), Vec3::ZERO, 1.5);
+        assert!((p.y - 10.5).abs() < 0.01, "stands on the slab: {p}");
+        let (p, _) = run(Vec3::new(18.5, 10.0, 20.5), Vec3::new(2.0, 0.0, 0.0), 1.0);
+        assert!((p.y - 10.5).abs() < 0.01 && p.x > 20.0, "walked up onto it: {p}");
+        // falling fast never tunnels
+        let (p, _) = run(Vec3::new(15.5, 60.0, 15.5), Vec3::new(0.0, -90.0, 0.0), 1.0);
+        assert!((p.y - 10.0).abs() < 0.01);
+    }
+    const SLAB_OAK_TEST: State = OAK | shape::SLAB << 10;
+
+    #[test]
+    fn seeing_through_windows_not_walls() {
+        let st = yard();
+        let mut r = Reader::new(&st);
+        let (a, b) = (Vec3::new(5.5, 11.6, 20.5), Vec3::new(20.5, 11.6, 20.5));
+        assert_eq!(sight(&mut r, a, b), 0.0);
+        set(&st, 10, 11, 20, GLASS);
+        assert!(sight(&mut r, a, b) > 0.9);
+        set(&st, 14, 11, 20, LEAVES_OAK);
+        let v = sight(&mut r, a, b);
+        assert!(v > 0.2 && v < 0.6);
+        let h = cast(&mut r, a, Vec3::X, 30.0, false).expect("glass is solid");
+        assert_eq!(h.cell, (10, 11, 20));
+        assert!((h.dist - 4.5).abs() < 0.01 && h.normal.x < -0.5);
+    }
+
+    /// Every kind of building, stood on flat ground and walked through from the street.
+    #[test]
+    fn people_can_reach_their_beds_and_benches() {
+        use crate::civ::{arch, canvas::Stand, place::Placed, plan, town};
+        const G: i32 = 80;
+        let jobs: Vec<(u16, u8)> = (0..arch::COUNT as u16).filter(|a| arch::ARCHES[*a as usize].cat != arch::Cat::Husk && *a != arch::RUIN).filter_map(|a| (0..9u8).map(|c| (c + a as u8) % 9).find(|c| arch::builds(*c, a)).map(|c| (a, c))).collect();
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let sum = parking_lot::Mutex::new((0, 0, vec![]));
+        std::thread::scope(|sc| {
+            for _ in 0..4 {
+                sc.spawn(|| loop {
+                    let Some((a, c)) = jobs.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)).copied() else { return };
+                    let d = &arch::ARCHES[a as usize];
+                    let o = plan::Order { arch: a, culture: c, tier: (d.tier.0 + d.tier.1) / 2, seed: 40 + a as u64, attached: [false; 4], w: 0, d: 0 };
+                    let p = plan::build(&o);
+                    let stand = Stand { x: 40, y: G, z: 40, rot: 0, w: p.c.w, d: p.c.d };
+                    let lot = town::inspect(&o, stand);
+                    let st = Store::default();
+                    let (nx, nz) = ((40 + p.c.w) / 32 + 1, (40 + p.c.d) / 32 + 1);
+                    let placed = Placed { stand, plan: Arc::new(p) };
+                    for (cx, cz) in (0..=nx).flat_map(|x| (0..=nz).map(move |z| (x, z))) {
+                        let mut col = Column::empty(cx, cz);
+                        for i in 0..1024 {
+                            for y in 0..=G {
+                                col.set(i & 31, y, i >> 5, if y == G { GRASS } else { DIRT });
+                            }
+                        }
+                        placed.stamp(&mut col);
+                        st.insert(col);
+                    }
+                    let mut sp = Space::default();
+                    let out = Vec3::new(lot.entry[0] as f32 + 0.5, G as f32 + 1.0, 37.5);
+                    sp.path(&st, out, Vec3::new(9999.0, 0.0, 9999.0), -1.0, &Legs { key: true, drop: 1.2, ..Default::default() }, 90000);
+                    let seen: rustc_hash::FxHashSet<(i32, i32, i32)> = sp.visited().collect();
+                    for q in &lot.spots {
+                        if matches!(q.what, town::SpotKind::Seat) || matches!(q.room, "cell" | "cells") {
+                            continue;
+                        }
+                        let at = Vec3::from(q.at).floor().as_ivec3();
+                        let got = (-1..=1).any(|y| (-1..=1).any(|x| (-1..=1).any(|z| seen.contains(&(at.x + x, at.y + y, at.z + z)))));
+                        let mut s = sum.lock();
+                        s.0 += 1;
+                        s.1 += got as i32;
+                        if !got && !s.2.contains(&d.name) {
+                            s.2.push(d.name);
+                        }
+                    }
+                });
+            }
+        });
+        let (n, ok, bad) = sum.into_inner();
+        eprintln!("{ok}/{n} beds and benches reachable; trouble in {bad:?}");
+        assert!(ok as f32 > n as f32 * 0.975);
+    }
+}

@@ -149,7 +149,7 @@ impl NpcRig {
         let ph = Pheno::of(&Genome::founder(&HUMAN, &Population::default(), male, &mut r));
         let mut l = PersonLook::reference(ph.clone());
         l.cond = Condition::natural(&ph, age);
-        l.outfit = wardrobe::dress(male, &[(tag.to_string().as_str(), 1.0)], wealth, r.f32(), 0.3, &mut r);
+        l.outfit = wardrobe::dress(male, age >= 18.0, &[(tag.to_string().as_str(), 1.0)], wealth, r.f32(), 0.3, &mut r);
         l.hair = bloom_core::body::hair::HairStyle::random(male, age, &mut r);
         l.seed = seed as u64;
         l.makeup = if male { 0.0 } else { r.f32() * wealth };

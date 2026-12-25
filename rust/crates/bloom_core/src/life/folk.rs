@@ -1,0 +1,1325 @@
+//! Everyone alive on the first morning, and how they came to be who they are.
+//!
+//! Families come first: elder couples from the founding stock, their grown children
+//! paired off across the town, grandchildren crossed from both. Then every bench in
+//! every building finds the pair of hands that suits it best.
+
+use super::item::{self, *};
+use super::person::{Id, *};
+use crate::body::hair::HairStyle;
+use crate::body::wardrobe::{self, Slot};
+use crate::civ::arch::{self, Cat, *};
+use crate::civ::history::Kind;
+use crate::civ::land::Land;
+use crate::civ::names;
+use crate::civ::style::{CROWN, DEEP, GRAU, HEARTH, KURO, METRO, OSSU, SALT, YUKI};
+use crate::civ::town::{SpotKind, Town};
+use crate::genome::{Genome, Population, Temper, HUMAN};
+use crate::rng::{hash, Rng};
+use crate::time::{Clock, DAY};
+use crate::world::block::{self, *};
+use crate::world::props;
+use rustc_hash::FxHashMap;
+use serde::{Deserialize, Serialize};
+
+pub const CULTURE_TAG: [&str; 10] = ["hearth", "crown", "metro", "kuro", "grau", "yuki", "deep", "salt", "ossu", "stock"];
+
+/// A building as a going concern: whose it is, who works there, what is on the shelves.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Firm {
+    pub name: String,
+    pub owner: Id,
+    pub staff: Vec<Id>,
+    /// each profession block answers to exactly one person
+    pub benches: Vec<(u16, Id)>,
+    pub stock: Bag,
+    pub coins: f32,
+    pub open: (f32, f32),
+    /// what trade it follows, when it has one
+    pub trade: u16,
+    /// taken in and paid out since midnight
+    pub took: f32,
+    pub paid: f32,
+}
+impl Firm {
+    pub fn is_open(&self, hour: f32) -> bool {
+        let (a, b) = self.open;
+        (hour >= a && hour < b) || hour + 24.0 < b
+    }
+}
+
+pub type Lots = FxHashMap<(u16, u16), Firm>;
+
+/// Allele frequencies that make each people look like themselves.
+fn stock(culture: u8, seed: u64) -> Population {
+    let bias: &[(&'static str, u8, f32)] = match culture {
+        HEARTH => &[("MC1R", 1, 2.6), ("MC1R", 2, 2.2), ("BNC2", 1, 1.6), ("OCA2", 1, 1.8), ("KITLG", 1, 1.3)],
+        CROWN => &[("KITLG", 1, 1.6), ("HERC2", 1, 1.4), ("SLC24A4", 1, 1.4), ("FOXE1", 1, 1.5)],
+        KURO => &[("KITLG", 1, 0.1), ("HERC2", 1, 0.15), ("EDAR", 1, 3.0), ("PRDM16", 1, 1.8), ("TYRP1", 1, 0.3), ("MC1R", 1, 0.0), ("MC1R", 2, 0.0)],
+        GRAU => &[("HERC2", 1, 1.9), ("SLC45A2", 0, 0.3), ("SLC24A5", 0, 0.2), ("KITLG", 1, 0.7), ("RUNX2", 1, 1.6)],
+        YUKI => &[("KITLG", 1, 0.2), ("HERC2", 1, 0.4), ("EDAR", 1, 2.6), ("SLC45A2", 0, 0.2), ("SLC24A5", 0, 0.1), ("PRDM16", 1, 2.0), ("MC1R", 1, 0.2), ("MC1R", 2, 0.2)],
+        DEEP => &[("ACTN3", 1, 1.7), ("LCORL", 0, 1.5), ("HMGA2", 0, 1.5), ("IRF4", 1, 1.8), ("COL1A1", 1, 0.4)],
+        SALT => &[("KITLG", 1, 2.2), ("SLC24A5", 0, 1.8), ("DRD4", 1, 1.6), ("BNC2", 1, 1.5)],
+        OSSU => &[("SLC24A5", 0, 5.0), ("SLC45A2", 0, 2.2), ("TCHH", 0, 1.6), ("KRT71", 1, 1.7), ("KITLG", 1, 0.2), ("HERC2", 1, 0.3), ("MC1R", 1, 0.1), ("MC1R", 2, 0.1)],
+        _ => &[],
+    };
+    Population { seed: hash(seed, &[culture as i64, 77]), drift: 0.12, bias: bias.to_vec() }
+}
+
+pub fn founder(culture: u8, male: bool, seed: u64, r: &mut Rng) -> Genome {
+    Genome::founder(&HUMAN, &stock(culture, seed), male, r)
+}
+
+/// Temperament in the words a neighbour would use.
+pub fn persona(t: &Temper, r: &mut Rng) -> Vec<String> {
+    let mut v: Vec<(f32, &str)> = vec![];
+    for (x, hi, lo) in [
+        (t.extra, "outgoing", "shy"),
+        (t.agree, "kind", "blunt"),
+        (t.consc, "diligent", "careless"),
+        (t.neuro, "anxious", "steady"),
+        (t.novelty, "adventurous", "homebody"),
+        (t.aggro, "hot-tempered", "gentle"),
+        (t.empathy, "caring", "cold"),
+        (t.self_control, "disciplined", "impulsive"),
+        (t.open, "curious", "practical"),
+        (t.bond, "loyal", "restless"),
+        (t.passion, "romantic", "reserved"),
+        (t.learn, "clever", "plain-spoken"),
+    ] {
+        v.push((x.abs(), if x > 0.0 { hi } else { lo }));
+    }
+    v.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let mut out: Vec<String> = v.iter().take(4).filter(|x| x.0 > 0.45).map(|x| x.1.to_string()).collect();
+    out.push(if t.chrono > 0.62 { "night owl" } else if t.chrono < 0.25 { "early bird" } else { "daydreamer" }.into());
+    out.push(r.pick(&["bookish", "sporty", "musical", "devout", "sceptical", "vain", "thrifty", "generous", "gossip", "tidy", "messy", "superstitious", "joker", "preppy", "tomboyish", "dreamy", "stubborn", "greedy", "honest", "sly", "brave", "squeamish"]).to_string());
+    out
+}
+
+/// What someone reaches for in the wardrobe, by trade and by nature.
+pub fn style_tags(p: &Person, wealth: f32, adult: bool, on_duty: bool) -> Vec<(&'static str, f32)> {
+    let mut v: Vec<(&'static str, f32)> = vec![(CULTURE_TAG[(p.culture as usize).min(9)], 1.0)];
+    let trade: &[&str] = match p.role {
+        Role::Smith => &["smith", "maker"],
+        Role::Baker => &["baker", "cook"],
+        Role::Cook => &["cook"],
+        Role::Butcher | Role::Dairy | Role::Tanner | Role::Chandler => &["butcher", "maker"],
+        Role::Keeper | Role::Barista | Role::Trader => &["shop"],
+        Role::Barkeep | Role::Waiter => &["tavern"],
+        Role::Weaver | Role::Tailor | Role::Potter | Role::Glazier | Role::Carpenter | Role::Printer => &["maker"],
+        Role::Medic | Role::Nurse | Role::Apothecary | Role::Barber => &["medic"],
+        Role::Scientist => &["scholar", "tech"],
+        Role::Teacher | Role::Scholar | Role::Librarian | Role::Scribe | Role::Child => &["scholar"],
+        Role::Clerk | Role::Courier | Role::Reporter => &["office"],
+        Role::Banker | Role::Judge => &["banker", "office"],
+        Role::Mayor => &["leader", "office"],
+        Role::Ruler => &["leader", "noble"],
+        Role::Guard | Role::Captain | Role::Firefighter => &["guard", "police"],
+        Role::Soldier | Role::Gladiator => &["soldier"],
+        Role::Priest | Role::Monk | Role::Gravedigger => &["priest", "shrine"],
+        Role::Minstrel | Role::Actor | Role::Painter | Role::Jeweller => &["artist", "musician"],
+        Role::Dancer | Role::Dealer => &["night", "extra"],
+        Role::Servant | Role::Porter | Role::Caretaker => &["servant"],
+        Role::Farmer | Role::Herder | Role::Gardener | Role::Beekeeper | Role::Miller | Role::Brewer => &["farmer"],
+        Role::Miner => &["miner"],
+        Role::Mason | Role::Builder | Role::Labourer | Role::Woodcutter | Role::Shipwright => &["builder", "maker"],
+        Role::Engineer | Role::Mechanic => &["maker", "tech"],
+        Role::Explorer | Role::Wanderer => &["explorer"],
+        Role::Hunter => &["hunter", "explorer"],
+        Role::Trainer => &["sport"],
+        Role::Beggar => &["beggar", "poor"],
+        Role::Raider => &["thug", "outcast"],
+        Role::Fisher | Role::Sailor => &["salt"],
+        Role::Stock | Role::None => &[],
+    };
+    let lead = matches!(p.role, Role::Ruler | Role::Mayor);
+    for t in trade {
+        v.push((t, if lead { 3.0 } else if on_duty { 1.7 } else { 0.15 }));
+    }
+    if on_duty {
+        return v;
+    }
+    for (tag, wear) in [("outgoing", "extra"), ("sporty", "sport"), ("preppy", "preppy"), ("romantic", "soft"), ("gentle", "soft"), ("kind", "soft"), ("night owl", "night"), ("hot-tempered", "thug"), ("adventurous", "explorer"), ("bookish", "scholar"), ("vain", "rich"), ("tomboyish", "maker"), ("musical", "musician"), ("clever", "scholar")] {
+        if p.has_tag(tag) && (adult || !matches!(wear, "extra" | "night" | "thug")) {
+            v.push((wear, 0.7));
+        }
+    }
+    if wealth > 0.7 { v.push(("rich", 1.0)) }
+    if wealth < 0.2 { v.push(("poor", 1.0)) }
+    if !adult { v.push(("young", 0.8)) }
+    v
+}
+
+/// Give someone clothes fit for their purse, their work and the weather.
+pub fn clothe(p: &mut Person, clock: &Clock, cold: f32, r: &mut Rng) {
+    let adult = p.adult(clock);
+    let w = [0.08, 0.3, 0.52, 0.76, 1.0][p.class() as usize];
+    let lead = matches!(p.role, Role::Ruler | Role::Mayor | Role::Judge | Role::Banker);
+    let formal = if lead { 0.95 } else { (0.25 + 0.4 * w + r.normal(0.0, 0.12)).clamp(0.05, 0.9) };
+    p.wear = wardrobe::dress(p.male, adult, &style_tags(p, w, adult, false), w, formal, cold, r);
+    let work = matches!(
+        p.role,
+        Role::Smith | Role::Baker | Role::Cook | Role::Butcher | Role::Medic | Role::Nurse | Role::Guard | Role::Captain | Role::Soldier | Role::Miner | Role::Priest | Role::Monk
+            | Role::Scientist | Role::Servant | Role::Firefighter | Role::Barkeep | Role::Waiter | Role::Mason | Role::Builder | Role::Mechanic | Role::Gladiator | Role::Banker | Role::Clerk
+    );
+    if work && adult {
+        // the employer sees to it that work clothes are sound
+        let o = wardrobe::dress(p.male, true, &style_tags(p, w, true, true), w.max(0.45), if lead { 0.9 } else { 0.4 }, cold * 0.5, r);
+        p.closet = o.items.into_iter().filter(|g| matches!(g.slot(), Slot::OuterTop | Slot::OuterBottom | Slot::Hat | Slot::Jacket | Slot::Hands | Slot::Waist)).collect();
+    }
+}
+
+/// Which trade a bench belongs to, given the building it stands in.
+pub fn role_at(bench: block::Id, a: u16) -> Role {
+    match bench {
+        ST_WORKBENCH => match a {
+            JOINERY | FURNITURE | TOYSHOP | LOFT => Role::Carpenter,
+            SMITHY | TOOLSHOP | FOUNDRY => Role::Smith,
+            TANNERY | COBBLER => Role::Tanner,
+            MASON => Role::Mason,
+            BOATYARD | MEGA_HULK => Role::Shipwright,
+            FACTORY => Role::Labourer,
+            GARAGE | ELECTRONICS => Role::Mechanic,
+            SAWMILL => Role::Woodcutter,
+            GLASSWORKS => Role::Glazier,
+            BINDERY | BOOKSHOP => Role::Printer,
+            MINE_HEAD | MEGA_PIT => Role::Engineer,
+            _ => Role::None,
+        },
+        ST_FORGE | ST_ANVIL => Role::Smith,
+        ST_OVEN => Role::Baker,
+        ST_STOVE => Role::Cook,
+        ST_BUTCHER => if a == FISHERY { Role::Fisher } else { Role::Butcher },
+        ST_COUNTER | ST_REGISTER | ST_STALL => match a { CASINO => Role::Dealer, BANK => Role::Banker, STATION | POST_OFFICE => Role::Clerk, _ => Role::Keeper },
+        ST_ESPRESSO => Role::Barista,
+        ST_TAP => Role::Barkeep,
+        ST_LOOM => Role::Weaver,
+        ST_SEWING => if a == FACTORY { Role::Labourer } else { Role::Tailor },
+        ST_WHEEL => Role::Potter,
+        ST_KILN => if a == GLASSWORKS { Role::Glazier } else { Role::Potter },
+        ST_SAW => if a == SAWMILL { Role::Woodcutter } else { Role::Carpenter },
+        ST_TANNER => Role::Tanner,
+        ST_BREWER => if a == SOAPWORKS { Role::Chandler } else { Role::Brewer },
+        ST_CHEESE => Role::Dairy,
+        ST_MILL => Role::Miller,
+        ST_APOTHECARY => Role::Apothecary,
+        ST_SURGERY => Role::Medic,
+        ST_DESK => if a == LIBRARY { Role::Librarian } else { Role::Clerk },
+        ST_TERMINAL | ST_GENERATOR => Role::Engineer,
+        ST_LECTERN => match a { SCHOOL | ORPHANAGE => Role::Teacher, ACADEMY => Role::Scholar, LIBRARY => Role::Librarian, _ => Role::Priest },
+        ST_ALTAR => Role::Priest,
+        ST_GUARD => Role::Guard,
+        ST_VAULT => Role::Banker,
+        ST_PRESS => Role::Printer,
+        ST_JEWELER => Role::Jeweller,
+        ST_BARBER => Role::Barber,
+        ST_STAGE => if a == THEATRE { Role::Actor } else { Role::Minstrel },
+        ST_LAB => Role::Scientist,
+        ST_BEEHIVE => Role::Beekeeper,
+        ST_COOP | ST_TROUGH => Role::Herder,
+        ST_COMPOST => Role::Gardener,
+        _ => Role::None,
+    }
+}
+
+/// People a place needs besides those with benches.
+fn staff_of(a: u16) -> Vec<Role> {
+    let mut v = vec![];
+    for t in ARCHES[a as usize].staff.split(',').filter(|t| !t.is_empty()) {
+        let (n, k) = t.split_once('*').map_or((t, 1), |(n, k)| (n, k.parse().unwrap_or(1)));
+        let role = match n {
+            "farmhand" => Role::Farmer, "caretaker" | "attendant" | "keeper" => Role::Caretaker, "servant" => Role::Servant, "guard" => Role::Guard, "ruler" => Role::Ruler,
+            "landlord" | "seller" => Role::Keeper, "painter" => Role::Painter, "waiter" | "hostess" => Role::Waiter, "minstrel" | "choir" => Role::Minstrel, "porter" | "usher" => Role::Porter,
+            "cook" => Role::Cook, "dancer" => Role::Dancer, "dealer" => Role::Dealer, "actor" => Role::Actor, "trainer" => Role::Trainer, "gladiator" => Role::Gladiator,
+            "gardener" => Role::Gardener, "mayor" => Role::Mayor, "clerk" | "envoy" | "stationmaster" => Role::Clerk, "captain" | "warden" => Role::Captain, "judge" => Role::Judge,
+            "librarian" => Role::Librarian, "scribe" => Role::Scribe, "teacher" => Role::Teacher, "scholar" | "curator" => Role::Scholar, "medic" => Role::Medic, "nurse" | "matron" => Role::Nurse,
+            "courier" => Role::Courier, "banker" => Role::Banker, "guildmaster" => Role::Trader, "firefighter" => Role::Firefighter, "soldier" => Role::Soldier, "reporter" => Role::Reporter,
+            "priest" => Role::Priest, "acolyte" | "monk" => Role::Monk, "gravedigger" => Role::Gravedigger, "woodcutter" => Role::Woodcutter, "weaver" => Role::Weaver, "tanner" => Role::Tanner,
+            "labourer" => Role::Labourer, "foreman" | "engineer" => Role::Engineer, "smelter" => Role::Smith, "mason" => Role::Mason, "shipwright" => Role::Shipwright, "groom" | "herder" => Role::Herder,
+            "miller" => Role::Miller, "beekeeper" => Role::Beekeeper, "vintner" | "brewer" => Role::Brewer, "fisher" => Role::Fisher, "mechanic" => Role::Mechanic, "miner" => Role::Miner,
+            "sailor" => Role::Sailor, "wanderer" => Role::Wanderer,
+            "apprentice" => match a { SMITHY => Role::Smith, JOINERY => Role::Carpenter, POTTERY => Role::Potter, GLASSWORKS => Role::Glazier, _ => Role::Chandler },
+            _ => Role::Labourer,
+        };
+        for _ in 0..k {
+            v.push(role);
+        }
+    }
+    v
+}
+
+/// What stands on the shelves of each trade, by name.
+pub fn wares(a: u16) -> &'static [(&'static str, u16)] {
+    match a {
+        BAKERY => &[("loaf of bread", 14), ("pie", 5), ("cake", 3), ("pastry", 10), ("flour", 20)],
+        BUTCHER => &[("cut of meat", 14), ("hanging ham", 4), ("salt", 8), ("bone", 6)],
+        GROCER => &[("apple", 20), ("carrot", 18), ("tomato", 16), ("ear of maize", 12), ("egg", 16), ("milk", 10), ("wheel of cheese", 5), ("sugar", 8), ("honey", 4), ("preserve jar", 6)],
+        GENERAL => &[("rope", 6), ("torch", 24), ("lantern", 6), ("bucket", 3), ("knife", 2), ("travel ration", 10), ("candle", 10), ("bandage", 8), ("wheat seed", 16), ("carrot seed", 12), ("flint and steel", 3), ("soap", 6), ("map", 1), ("compass", 1), ("needle and thread", 2), ("fishing rod", 2)],
+        TAILOR | WEAVER => &[("cloth", 24), ("thread", 30), ("dye", 8), ("needle and thread", 3)],
+        COBBLER | TANNERY => &[("leather", 14), ("raw hide", 8), ("parchment", 6)],
+        JEWELLER => &[("ruby", 2), ("sapphire", 2), ("gold ingot", 2), ("silver ingot", 4), ("compass", 2), ("goblet of wine", 3), ("wall clock", 2)],
+        BOOKSHOP | BINDERY | LIBRARY => &[("book", 14), ("paper", 30), ("ink", 8), ("map", 2), ("letter", 6), ("parchment", 6)],
+        FLORIST | GREENHOUSE => &[("vase of flowers", 6), ("potted plant", 4), ("bonsai", 2), ("healing herbs", 12), ("tomato seed", 10), ("maize seed", 10)],
+        BARBER | SOAPWORKS => &[("soap", 14), ("candle", 14), ("beeswax", 8), ("antiseptic", 2)],
+        PHARMACY | CLINIC | HOSPITAL => &[("bandage", 20), ("painkillers", 12), ("antiseptic", 8), ("burn salve", 5), ("antibiotics", 5), ("healing herbs", 14), ("antidote", 3), ("suture kit", 4), ("splint", 6), ("tourniquet", 4), ("morphine", 2), ("bag of blood", 2)],
+        TOYSHOP => &[("wooden toy", 12), ("chess set", 3), ("drum", 2)],
+        FURNITURE | JOINERY => &[("chair", 4), ("stool", 4), ("table", 2), ("side table", 2), ("oak planks", 40), ("nails", 60)],
+        TOOLSHOP | SMITHY => &[("axe", 3), ("pickaxe", 3), ("shovel", 3), ("hoe", 2), ("hammer", 2), ("saw", 2), ("nails", 80), ("iron ingot", 12), ("coal", 24), ("knife", 3)],
+        ARMS => &[("arrow", 40), ("spear", 2), ("sword", 2), ("mace", 1), ("bow", 2), ("knife", 4), ("crossbow", 1), ("gunpowder", 10)],
+        BARRACKS | WATCH_HOUSE | PRISON => &[("handcuffs", 6), ("arrow", 40), ("sword", 2), ("spear", 3), ("bandage", 10), ("travel ration", 12)],
+        PAWN => &[("guitar", 1), ("radio", 1), ("trophy", 1), ("painting", 1), ("compass", 1), ("knife", 2), ("lockpick", 3), ("wall clock", 1), ("telephone", 1)],
+        MART => &[("travel ration", 14), ("bottle", 12), ("bowl of noodles", 10), ("painkillers", 6), ("newspaper", 8), ("power cell", 6), ("soap", 5)],
+        ELECTRONICS => &[("handset", 3), ("radio", 3), ("computer", 2), ("power cell", 14), ("circuit board", 6), ("wire", 20), ("television", 2), ("telephone", 3)],
+        DEPARTMENT => &[("cloth", 12), ("vase of flowers", 4), ("table lamp", 4), ("mirror", 3), ("wall clock", 3), ("soap", 8), ("wooden toy", 5)],
+        MARKET_HALL => &[("apple", 24), ("carrot", 20), ("grain", 40), ("egg", 20), ("fish", 12), ("cut of meat", 8), ("honey", 6), ("cloth", 10), ("rope", 4), ("healing herbs", 10), ("raw hide", 6)],
+        CAFE => &[("mug of coffee", 20), ("pastry", 10), ("cake", 4), ("cup of tea", 12), ("hot meal", 6), ("sugar", 10)],
+        TAVERN | INN | MEGA_HULK => &[("tankard of beer", 30), ("hot meal", 12), ("bottle", 8), ("goblet of wine", 10), ("loaf of bread", 8)],
+        HOTEL | RESTAURANT => &[("hot meal", 20), ("goblet of wine", 16), ("cake", 5), ("glass of water", 16)],
+        NOODLES | STREETFOOD => &[("bowl of noodles", 24), ("sushi board", 10), ("cup of tea", 14), ("bottle", 8)],
+        TEAHOUSE => &[("cup of tea", 24), ("pastry", 10), ("teapot", 3)],
+        CLUB | CASINO => &[("bottle", 24), ("goblet of wine", 24), ("stimulant", 2)],
+        POTTERY => &[("vase of flowers", 4), ("plate", 14), ("mug of coffee", 6), ("teapot", 3), ("lump of clay", 30)],
+        GLASSWORKS => &[("glass", 24), ("paned window", 12), ("glass of water", 10), ("glassware", 4)],
+        DAIRY => &[("milk", 18), ("wheel of cheese", 10)],
+        WINERY | BREWERY => &[("goblet of wine", 20), ("tankard of beer", 24), ("bottle", 14), ("grain", 20)],
+        FISHERY => &[("fish", 26), ("salt", 8)],
+        SMOKEHOUSE => &[("hanging ham", 8), ("fish", 8), ("cut of meat", 6)],
+        GRANARY | WINDMILL | WATERMILL => &[("grain", 60), ("flour", 40), ("sack of grain", 6)],
+        BARN | STABLE | COOP | FIELD | ORCHARD | PASTURE => &[("grain", 24), ("apple", 10), ("egg", 10), ("milk", 6), ("wool", 8), ("raw hide", 3), ("wheat seed", 20), ("hoe", 1), ("sickle", 1)],
+        MASON | QUARRY => &[("cobblestone", 60), ("stone brick", 40), ("plaster", 14), ("pickaxe", 2)],
+        MINE_HEAD | MEGA_PIT | FOUNDRY => &[("coal", 50), ("iron ingot", 24), ("copper ingot", 12), ("pickaxe", 4), ("gunpowder", 6), ("lantern", 6)],
+        SAWMILL => &[("oak planks", 60), ("spruce planks", 40), ("stick", 40), ("axe", 2)],
+        WAREHOUSE => &[("cloth", 20), ("iron ingot", 14), ("grain", 40), ("rope", 8), ("glass", 16), ("coal", 30)],
+        LABORATORY | ACADEMY => &[("antibiotics", 4), ("circuit board", 3), ("glassware", 4), ("power cell", 6), ("morphine", 2), ("book", 8)],
+        FACTORY => &[("cloth", 20), ("gear", 16), ("wire", 16), ("nails", 100), ("spring", 10)],
+        BOATYARD | WHARF => &[("rope", 14), ("fish", 14), ("oak planks", 30), ("travel ration", 10)],
+        CAMP => &[("travel ration", 6), ("rope", 2), ("bandage", 4), ("cut of meat", 3)],
+        APIARY => &[("honey", 10), ("beeswax", 10)],
+        GARAGE | GENERATOR => &[("oil", 10), ("gear", 10), ("wire", 12), ("scrap metal", 20)],
+        BANK => &[("gold ingot", 6), ("silver ingot", 10)],
+        CHAPEL | CATHEDRAL | TEMPLE | SHRINE | MONASTERY | PAGODA => &[("candle", 16), ("healing herbs", 8), ("loaf of bread", 6), ("book", 3)],
+        SCHOOL => &[("book", 10), ("paper", 20), ("ink", 4)],
+        TOWN_HALL | COURTHOUSE | GUILDHALL | EMBASSY | POST_OFFICE | PRESS_HOUSE => &[("paper", 20), ("ink", 6), ("letter", 8), ("newspaper", 6)],
+        _ => &[],
+    }
+}
+
+/// Does the place sell to whoever walks in?
+pub fn sells(a: u16) -> bool {
+    let d = &ARCHES[a as usize];
+    matches!(d.cat, Cat::Shop | Cat::Table) || matches!(a, POTTERY | GLASSWORKS | SOAPWORKS | DAIRY | WINERY | FISHERY | SMITHY | JOINERY | CLUB | CASINO | PHARMACY | BINDERY | CAMP | MEGA_HULK)
+}
+
+fn arms_for(c: u8, role: Role, r: &mut Rng) -> &'static [u16] {
+    let v: &[&'static [u16]] = match (c, role) {
+        (METRO, _) => &[&[PISTOL, ROUND], &[BATON, CELL], &[CARBINE, ROUND]],
+        (KURO, _) => &[&[BATON, CELL], &[PISTOL, ROUND], &[CARBINE, ROUND], &[KATANA]],
+        (CROWN, _) => &[&[REVOLVER, ROUND], &[SWORD], &[RIFLE, ROUND]],
+        (DEEP, _) => &[&[SHOTGUN, SHELL], &[MACE], &[RIFLE, ROUND]],
+        (SALT, _) => &[&[REVOLVER, ROUND], &[SWORD], &[SHOTGUN, SHELL]],
+        (YUKI, Role::Hunter | Role::Explorer) => &[&[BOW, ARROW], &[SPEAR]],
+        (YUKI, _) => &[&[KATANA], &[BOW, ARROW], &[SPEAR]],
+        (GRAU, _) => &[&[SWORD], &[SPEAR], &[MACE], &[CROSSBOW, ARROW]],
+        (HEARTH, Role::Guard | Role::Captain | Role::Soldier) => &[&[SPEAR], &[CUDGEL], &[CROSSBOW, ARROW]],
+        _ => &[&[SPEAR], &[BOW, ARROW], &[SWORD]],
+    };
+    v[r.below(v.len())]
+}
+
+/// Tools and small things a person of this trade carries.
+fn pockets(p: &mut Person, r: &mut Rng) {
+    if p.role == Role::Stock {
+        return;
+    }
+    if r.chance(0.6) {
+        p.bag.give(goods([props::p::BREAD, props::p::APPLE, props::p::CHEESE][r.below(3)]), r.int(1, 2) as u16);
+    }
+    let tool = match p.role {
+        Role::Smith => HAMMER, Role::Carpenter | Role::Shipwright => SAW, Role::Miner | Role::Mason => PICKAXE, Role::Woodcutter => AXE, Role::Farmer => HOE, Role::Gardener => SHEARS,
+        Role::Herder => SHEARS, Role::Tailor | Role::Weaver => NEEDLE, Role::Fisher => ROD, Role::Butcher | Role::Cook => CLEAVER, Role::Medic => SCALPEL, Role::Builder => HAMMER,
+        Role::Explorer => COMPASS, Role::Gravedigger => SHOVEL, _ => 0,
+    };
+    if tool != 0 {
+        p.bag.give(tool, 1);
+    }
+    if matches!(p.role, Role::Medic | Role::Nurse) {
+        for (i, n) in [(BANDAGE, 8), (SUTURES, 3), (ANTISEPTIC, 2), (PAINKILLER, 4), (SPLINT, 2)] {
+            p.bag.give(i, n);
+        }
+    }
+    if p.role.armed() {
+        for i in arms_for(p.culture, p.role, r) {
+            let n = if matches!(item::def(*i).kind, What::Ammo) { r.int(12, 36) as u16 } else { 1 };
+            p.bag.give(*i, n);
+        }
+        if p.role.law() {
+            p.bag.give(CUFFS, 2);
+        }
+        p.bag.give(BANDAGE, 2);
+    }
+    if matches!(p.culture, METRO | KURO) && p.role != Role::Child && r.chance(0.8) {
+        p.bag.give(HANDSET, 1);
+    }
+    if matches!(p.role, Role::Explorer | Role::Trader | Role::Courier | Role::Hunter) {
+        p.bag.give(RATION, 4);
+    }
+}
+
+/// Settle the numbers that follow from age, blood and calling.
+fn flesh_out(p: &mut Person, clock: &Clock, r: &mut Rng) {
+    let ph = p.pheno();
+    let age = p.age(clock);
+    p.tags = persona(&ph.temper, r);
+    if age < 18.0 {
+        p.tags.retain(|t| t != "romantic" && t != "vain");
+    }
+    p.hair = HairStyle::random(p.male, age, r);
+    p.fat = (0.10 + 0.5 * ph.fat_set + r.normal(0.0, 0.05)).clamp(0.02, 0.9);
+    p.muscle = (0.15 + 0.5 * ph.muscle + r.normal(0.0, 0.05)).clamp(0.05, 0.95);
+    for s in Skill::ALL {
+        p.skills[s as usize] = (0.06 + (age - 6.0).clamp(0.0, 40.0) * 0.004 + r.normal(0.0, 0.05) + ph.temper.learn * 0.03).clamp(0.0, 0.6);
+    }
+    p.skills[Skill::Talk as usize] += 0.10 * (ph.temper.extra + 1.0).clamp(0.0, 2.0);
+    let x = r.f32();
+    p.drawn = if x < 0.88 { if p.male { 2 } else { 1 } } else if x < 0.93 { if p.male { 1 } else { 2 } } else { 3 };
+    p.dream = r
+        .pick(&[
+            "to own a place of their own", "to see the sea", "to be remembered", "to find out what happened to the ones who vanished", "to grow old beside someone", "to master their trade",
+            "to pay off an old debt", "to raise a family that never goes hungry", "to walk every road on the map", "to be left in peace", "to be somebody in this town", "to learn why the machines count us",
+            "to write one true book", "to forgive someone", "to be rich enough not to care", "to keep everyone safe",
+        ])
+        .to_string();
+}
+
+/// A person with nothing decided but blood, name and birthday.
+#[allow(clippy::too_many_arguments)]
+pub fn newborn(genome: Genome, culture: u8, family: &str, born: f64, town: u16, r: &mut Rng) -> Person {
+    let male = genome.male;
+    Person {
+        id: 0,
+        given: names::given(culture, male, r).to_string(),
+        family: family.to_string(),
+        male,
+        culture,
+        born,
+        died: None,
+        cause: String::new(),
+        tags: vec![],
+        role: Role::None,
+        town,
+        home: None,
+        post: None,
+        mother: 0,
+        father: 0,
+        partner: 0,
+        drawn: 0,
+        children: vec![],
+        expecting: None,
+        coins: 0.0,
+        skills: [0.0; 16],
+        need: Needs::default(),
+        mood: Default::default(),
+        body: Default::default(),
+        bag: Bag::sized(24),
+        hand: None,
+        wear: Default::default(),
+        closet: vec![],
+        ties: vec![],
+        memory: vec![],
+        habit: vec![],
+        hair: HairStyle::default(),
+        makeup: 0.0,
+        ink: vec![],
+        fat: 0.3,
+        muscle: 0.3,
+        genome,
+        at: [0.0; 3],
+        yaw: 0.0,
+        doing: Doing::Sleeping,
+        wanted: 0.0,
+        dream: String::new(),
+        journal: vec![],
+        favourite: false,
+        follows: 0,
+        pheno: None,
+    }
+}
+
+/// Somewhere to live: a lot, and which rooms of it are theirs.
+struct Home {
+    lot: u16,
+    beds: Vec<(u16, u8)>,
+    room: u32,
+    /// shared sleeping quarters
+    bunk: bool,
+}
+
+fn homes(t: &Town) -> Vec<Home> {
+    let mut v: Vec<Home> = vec![];
+    for (li, l) in t.lots.iter().enumerate() {
+        let a = l.arch();
+        let mut by: std::collections::BTreeMap<(bool, u16), Home> = Default::default();
+        for (si, s) in l.spots.iter().enumerate() {
+            let SpotKind::Bed(n) = s.what else { continue };
+            if matches!(s.room, "cell" | "ward" | "guestroom" | "furniture" | "department" | "pens") {
+                continue;
+            }
+            let bunk = matches!(s.room, "dorm" | "barracks" | "servants" | "guardpost" | "camp") || a.cat != Cat::Home && a.cat != Cat::Shop && s.room == "garret";
+            let unit = if bunk { 999 } else if s.unit >= 64 { s.unit } else if a.cat == Cat::Home { 0 } else { s.unit + 1 };
+            let h = by.entry((bunk, unit)).or_insert(Home { lot: li as u16, beds: vec![], room: 0, bunk });
+            h.beds.push((si as u16, n));
+            h.room += n as u32;
+        }
+        v.extend(by.into_values());
+    }
+    v
+}
+
+struct Drafts {
+    p: Vec<Person>,
+}
+impl Drafts {
+    /// Kin know each other for good or ill.
+    fn kin(&mut self, a: usize, b: usize, ab: Kin, ba: Kin, r: &mut Rng) {
+        for (x, y, k) in [(a, b, ab), (b, a, ba)] {
+            let like = match k { Kin::Spouse => r.normal(0.62, 0.22), Kin::Parent | Kin::Child => r.normal(0.6, 0.25), _ => r.normal(0.42, 0.3) }.clamp(-0.6, 1.0);
+            let love = if k == Kin::Spouse { (like * r.range(0.5, 1.1)).clamp(0.0, 1.0) } else { 0.0 };
+            let id = y as Id;
+            if self.p[x].tie(id).is_some() {
+                continue;
+            }
+            self.p[x].ties.push(Tie { who: id, like, trust: (like + 0.2).clamp(-0.5, 1.0), love, fear: 0.0, known: 0.9, debt: 0.0, last: 0.0, kin: k });
+        }
+    }
+}
+
+/// People the town of `t`. Ids are local; the caller shifts them into place.
+fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>, Lots) {
+    let t = &land.towns[ti];
+    let s = &land.history.places[ti];
+    let mut r = Rng::new(hash(seed, &[ti as i64, 0xF01C]));
+    let mut lots: Lots = FxHashMap::default();
+    if s.ended.is_some() || t.kind == Kind::Ruin {
+        return (vec![], lots);
+    }
+    let mut d = Drafts { p: vec![] };
+    let year = clock.year_days() as f64 * DAY;
+    let born = |age: f32, r: &mut Rng| clock.t - (age as f64 + r.f32() as f64) * year;
+    let mixing = match s.culture { METRO => 0.30, KURO | SALT => 0.16, DEEP => 0.10, _ => 0.05 };
+    let near = |r: &mut Rng| -> u8 {
+        if r.chance(mixing) { r.below(9) as u8 } else { s.culture }
+    };
+
+    if t.kind == Kind::Works {
+        return (vec![], lots);
+    }
+    let mut hs = homes(t);
+    let target = (s.people as usize).max(1);
+    // best homes are settled first so the rich have somewhere to be rich in
+    hs.sort_by_key(|h| (h.bunk, hash(seed, &[ti as i64, h.lot as i64, h.beds[0].0 as i64])));
+    let family_homes = hs.iter().filter(|h| !h.bunk).count();
+    let elders = (family_homes as f32 * 0.24).ceil() as usize;
+    // grown children who have not yet found a household
+    let mut grown: Vec<Person> = vec![];
+    let mut parents: Vec<(usize, usize)> = vec![];
+
+    let push = |d: &mut Drafts, mut p: Person, h: &Home, bed: usize| -> usize {
+        let b = h.beds[bed.min(h.beds.len() - 1)].0;
+        p.home = Some(Post { town: ti as u16, lot: h.lot, spot: b });
+        d.p.push(p);
+        d.p.len() - 1
+    };
+    let bed_for = |h: &Home, n: usize| -> usize {
+        // the n-th sleeper takes the bed that the running total reaches
+        let mut k = 0;
+        for (i, b) in h.beds.iter().enumerate() {
+            k += b.1 as usize;
+            if n < k {
+                return i;
+            }
+        }
+        h.beds.len() - 1
+    };
+
+    for (hi, h) in hs.iter().enumerate() {
+        if d.p.len() >= target {
+            break;
+        }
+        let cap = h.room as usize;
+        if h.bunk {
+            // soldiers, monks, orphans, hands: people without a hearth of their own
+            let a = t.lots[h.lot as usize].order.arch;
+            let n = cap.min(target - d.p.len()).min(18);
+            for k in 0..n {
+                let c = near(&mut r);
+                let male = r.chance(if a == BARRACKS { 0.6 } else { 0.5 });
+                let age = if a == ORPHANAGE { r.range(4.0, 16.5) } else { r.range(19.0, 46.0) };
+                let g = founder(c, male, seed, &mut r);
+                let fam = names::family(c, &mut r);
+                let p = newborn(g, c, fam, born(age, &mut r), ti as u16, &mut r);
+                push(&mut d, p, h, bed_for(h, k));
+            }
+            continue;
+        }
+        let elder = hi < elders;
+        let c = near(&mut r);
+        // the couple, or whoever keeps the house
+        let mut heads: Vec<usize> = vec![];
+        if elder {
+            let age = r.range(54.0, 80.0);
+            let fam = names::family(c, &mut r).to_string();
+            let f = newborn(founder(c, false, seed, &mut r), c, &fam, born(age, &mut r), ti as u16, &mut r);
+            let c2 = if r.chance(0.85) { c } else { near(&mut r) };
+            let m = newborn(founder(c2, true, seed, &mut r), c2, &fam, born((age + r.normal(1.5, 3.0)).max(50.0), &mut r), ti as u16, &mut r);
+            let (gf, gm) = (f.genome.clone(), m.genome.clone());
+            let fb = push(&mut d, f, h, 0);
+            heads.push(fb);
+            let widowed = cap < 2 || r.chance((age - 52.0) / 60.0);
+            if widowed {
+                d.p[fb].memory.push(Memory { when: clock.t - r.range(1.0, 12.0) as f64 * year, act: Act::Died, by: 0, to: 0, place: ti as u16, feel: -0.9, sure: 1.0, from: 0, note: format!("{}, my husband", m.given) });
+            } else {
+                heads.push(push(&mut d, m, h, 0));
+            }
+            // their children, now grown and gone
+            for _ in 0..r.int(1, 4) {
+                let ca = (age - r.range(19.0, 33.0)).min(48.0);
+                if ca < 19.0 {
+                    continue;
+                }
+                let g = Genome::cross(&HUMAN, &gf, &gm, &mut r);
+                let mut k = newborn(g, c, &fam, born(ca, &mut r), ti as u16, &mut r);
+                k.mother = heads[0] as Id + 1;
+                k.father = heads.get(1).map_or(0, |i| *i as Id + 1);
+                grown.push(k);
+            }
+        } else {
+            let couple = cap >= 2 && r.chance(if cap >= 3 { 0.86 } else { 0.62 });
+            let mut draw = |male: bool, not: Option<(Id, Id)>, about: Option<f32>, r: &mut Rng| -> Person {
+                let i = grown.iter().position(|g| g.male == male && not.is_none_or(|n| n.0 == 0 || g.mother != n.0) && about.is_none_or(|a| (g.age(clock) - a).abs() < 11.0));
+                match i {
+                    Some(i) if r.chance(0.85) => grown.swap_remove(i),
+                    _ => {
+                        let c = near(r);
+                        let age = match about {
+                            Some(a) => (a + r.normal(0.0, 3.5)).clamp(19.0, 60.0),
+                            None => r.range(20.0, 50.0),
+                        };
+                        let g = founder(c, male, seed, r);
+                        let fam = names::family(c, r);
+                        newborn(g, c, fam, born(age, r), ti as u16, r)
+                    }
+                }
+            };
+            let first = r.chance(0.5);
+            let a = draw(first, None, None, &mut r);
+            let (pa, aa) = ((a.mother, a.father), a.age(clock));
+            let ia = push(&mut d, a, h, 0);
+            heads.push(ia);
+            if couple {
+                let other = if r.chance(0.94) { !first } else { first };
+                let mut b = draw(other, Some(pa), Some(aa), &mut r);
+                if r.chance(0.8) {
+                    b.family = d.p[ia].family.clone();
+                }
+                heads.push(push(&mut d, b, h, 0));
+            }
+        }
+        // children still at home
+        let mut n = heads.len();
+        let pair = (heads.len() == 2 && d.p[heads[0]].male != d.p[heads[1]].male).then(|| if d.p[heads[0]].male { (heads[1], heads[0]) } else { (heads[0], heads[1]) });
+        if let Some((mo, fa)) = pair {
+            let ma = d.p[mo].age(clock);
+            parents.push((mo, fa));
+            let want = if elder { 0 } else { r.int(1, 5) as usize };
+            for _ in 0..want {
+                // the smallest can share a bed
+                if n > cap || d.p.len() >= target {
+                    break;
+                }
+                let ca = r.range(0.4, (ma - 19.0).max(0.5)).min(21.0);
+                if ma - ca < 18.5 {
+                    continue;
+                }
+                let g = Genome::cross(&HUMAN, &d.p[mo].genome, &d.p[fa].genome, &mut r);
+                let (cc, fam) = (d.p[if r.chance(0.5) { mo } else { fa }].culture, d.p[fa].family.clone());
+                let mut k = newborn(g, cc, &fam, born(ca, &mut r), ti as u16, &mut r);
+                k.mother = mo as Id + 1;
+                k.father = fa as Id + 1;
+                push(&mut d, k, h, bed_for(h, n));
+                n += 1;
+            }
+        }
+        if heads.len() == 2 {
+            let (a, b) = (heads[0], heads[1]);
+            d.kin(a, b, Kin::Spouse, Kin::Spouse, &mut r);
+            d.p[a].partner = b as Id + 1;
+            d.p[b].partner = a as Id + 1;
+            let when = clock.t - r.range(1.0, 20.0).min(d.p[a].age(clock).min(d.p[b].age(clock)) - 18.0).max(0.3) as f64 * year;
+            for (x, y) in [(a, b), (b, a)] {
+                d.p[x].memory.push(Memory { when, act: Act::Wed, by: x as Id + 1, to: y as Id + 1, place: ti as u16, feel: 0.8, sure: 1.0, from: 0, note: String::new() });
+            }
+        }
+        // lodgers fill what is left of a big house
+        while n < cap && d.p.len() < target && r.chance(if elder { 0.35 } else { 0.55 }) {
+            let c = near(&mut r);
+            let male = r.chance(0.5);
+            let g = founder(c, male, seed, &mut r);
+            let fam = names::family(c, &mut r);
+            let age = r.range(19.0, 60.0);
+            let p = newborn(g, c, fam, born(age, &mut r), ti as u16, &mut r);
+            push(&mut d, p, h, bed_for(h, n));
+            n += 1;
+        }
+    }
+
+    // parent and child, brother and sister
+    let n = d.p.len();
+    for i in 0..n {
+        for q in [d.p[i].mother, d.p[i].father] {
+            if q > 0 && (q as usize) <= n {
+                let q = q as usize - 1;
+                d.kin(i, q, Kin::Parent, Kin::Child, &mut r);
+                d.p[q].children.push(i as Id + 1);
+                if r.chance(0.5) {
+                    let (when, name) = (d.p[i].born, d.p[i].given.clone());
+                    d.p[q].memory.push(Memory { when, act: Act::Born, by: q as Id + 1, to: i as Id + 1, place: ti as u16, feel: 0.85, sure: 1.0, from: 0, note: name });
+                }
+            }
+        }
+    }
+    let mut sibs: FxHashMap<Id, Vec<usize>> = FxHashMap::default();
+    for (i, p) in d.p.iter().enumerate() {
+        if p.mother > 0 {
+            sibs.entry(p.mother).or_default().push(i);
+        }
+    }
+    let mut groups: Vec<Vec<usize>> = sibs.into_values().collect();
+    groups.sort();
+    for g in groups {
+        for a in 0..g.len() {
+            for b in a + 1..g.len() {
+                d.kin(g[a], g[b], Kin::Sibling, Kin::Sibling, &mut r);
+            }
+        }
+    }
+    for p in &mut d.p {
+        flesh_out(p, clock, &mut r);
+    }
+
+    employ(&mut d.p, t, ti as u16, s.culture, clock, &mut lots, &mut r);
+
+    // money, clothes and pockets follow the work
+    let cold = chill(land, s.x, s.z);
+    let (px, pz) = (s.x as f32, s.z as f32);
+    for i in 0..d.p.len() {
+        let tier = d.p[i].home.map_or(1, |h| t.lots[h.lot as usize].order.tier) as f32;
+        let p = &mut d.p[i];
+        let ph = p.pheno();
+        let years = (p.age(clock) - 17.0).clamp(0.0, 45.0);
+        p.coins = if p.adult(clock) { (p.role.wage().max(if years > 40.0 { 11.0 } else { 2.0 }) * r.range(0.6, 2.4) * (1.0 + years * 0.06) * (1.0 + 0.35 * ph.temper.consc) * (0.35 + 0.42 * tier)).max(r.range(0.0, 6.0)) } else { r.range(0.0, 3.0) };
+        let k = p.role.skill();
+        if p.role != Role::None && p.role != Role::Child {
+            p.skills[k as usize] = (p.skills[k as usize] + 0.22 + years * 0.013 + ph.temper.learn * 0.05).clamp(0.15, 0.98);
+        }
+        if p.role.armed() {
+            p.skills[Skill::Aim as usize] += 0.25;
+            p.skills[Skill::Fight as usize] += 0.2;
+        }
+        p.makeup = if p.male || !p.adult(clock) { 0.0 } else { (r.f32() * 0.5 + 0.1 * tier + if p.has_tag("vain") { 0.4 } else { 0.0 }).min(1.0) };
+        clothe(p, clock, cold, &mut r);
+        pockets(p, &mut r);
+        if let Some(h) = p.home {
+            p.at = t.lots[h.lot as usize].spots[h.spot as usize].at;
+        } else {
+            p.at = [px, 70.0, pz];
+        }
+        if r.chance(match p.culture { SALT | KURO => 0.35, METRO | DEEP => 0.18, _ => 0.05 }) && p.adult(clock) {
+            use crate::body::build::{Mark, MarkKind};
+            p.ink.push(Mark { part: 3 + r.below(2) as u8, x: r.int(0, 9) as i16, y: r.int(2, 14) as i16, kind: MarkKind::Tattoo, size: r.range(1.5, 3.0), heal: 1.0, seed: r.next_u64() as u32 });
+        }
+    }
+    acquaint(&mut d.p, clock, &mut r);
+    recall(&mut d.p, land, ti, clock, &mut r);
+
+    // what each house and shop has in it
+    for (li, l) in t.lots.iter().enumerate() {
+        let a = l.order.arch;
+        let f = lots.entry((ti as u16, li as u16)).or_default();
+        f.trade = a;
+        if f.stock.slots.is_empty() {
+            f.stock = Bag::sized(if ARCHES[a as usize].cat == Cat::Home { 18 } else { 36 });
+        }
+        for (n, k) in wares(a) {
+            let Some(id) = item::by_name(n) else { continue };
+            f.stock.give(id, ((*k as f32 * r.range(0.5, 1.3)).round() as u16).max(1));
+        }
+        if a == ARMS || a == BARRACKS || a == WATCH_HOUSE {
+            for _ in 0..3 {
+                for i in arms_for(s.culture, Role::Guard, &mut r) {
+                    f.stock.give(*i, if matches!(item::def(*i).kind, What::Ammo) { 40 } else { 1 });
+                }
+            }
+        }
+        if matches!(a, TAILOR | COBBLER | DEPARTMENT) {
+            let w = [0.25, 0.45, 0.65, 0.85, 1.0][l.order.tier as usize];
+            for _ in 0..if a == DEPARTMENT { 4 } else { 2 } {
+                let o = wardrobe::dress(r.chance(0.4), true, &[(CULTURE_TAG[s.culture as usize], 1.0)], w, r.f32(), cold, &mut r);
+                for mut g in o.items {
+                    if (a == COBBLER) != matches!(g.slot(), Slot::FeetOuter) || matches!(g.slot(), Slot::InnerBottom) {
+                        continue;
+                    }
+                    g.quality = 1;
+                    let _ = f.stock.add(Stack::garment(g));
+                }
+            }
+        }
+        if ARCHES[a as usize].cat == Cat::Home && f.owner != 0 {
+            for n in ["loaf of bread", "apple", "milk", "candle", "soap", "cut of meat", "wheel of cheese"] {
+                if r.chance(0.6) {
+                    if let Some(id) = item::by_name(n) {
+                        f.stock.give(id, r.int(1, 5) as u16);
+                    }
+                }
+            }
+        }
+        if f.coins == 0.0 && (f.owner != 0 || !f.staff.is_empty()) {
+            f.coins = r.range(20.0, 90.0) * (1.0 + l.order.tier as f32);
+        }
+    }
+    (d.p, lots)
+}
+
+/// 0 hot .. 1 freezing, from where the place lies.
+pub fn chill(land: &Land, x: i32, z: i32) -> f32 {
+    let i = crate::world::map::mi((x >> 5).clamp(0, crate::world::map::MAP - 1), (z >> 5).clamp(0, crate::world::map::MAP - 1));
+    (0.75 - land.map.temp[i]).clamp(0.0, 1.0)
+}
+
+/// How many of each hundred workers a healthy town puts to a trade.
+fn share(r: Role) -> f32 {
+    match r {
+        Role::Ruler | Role::Mayor => 60.0,
+        Role::Farmer => 15.0,
+        Role::Keeper => 9.0,
+        Role::Labourer | Role::Miner | Role::Guard => 6.0,
+        Role::Herder | Role::Smith | Role::Cook | Role::Waiter | Role::Servant => 4.0,
+        Role::Baker | Role::Barkeep | Role::Carpenter | Role::Weaver | Role::Soldier | Role::Clerk | Role::Porter | Role::Fisher | Role::Sailor => 3.0,
+        Role::Medic | Role::Nurse | Role::Butcher | Role::Teacher | Role::Tailor | Role::Miller | Role::Engineer | Role::Mason | Role::Woodcutter | Role::Priest | Role::Minstrel => 2.0,
+        Role::Captain | Role::Judge => 0.8,
+        _ => 1.2,
+    }
+}
+
+/// One opening: what it is, where, and how much the town needs it filled.
+struct Opening {
+    role: Role,
+    lot: u16,
+    spot: u16,
+    rank: u8,
+    at: [f32; 2],
+}
+
+fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, lots: &mut Lots, r: &mut Rng) {
+    let mut open: Vec<Opening> = vec![];
+    for (li, l) in t.lots.iter().enumerate() {
+        let a = l.order.arch;
+        let mid = [(l.stand.x + l.stand.w / 2) as f32, (l.stand.z + l.stand.d / 2) as f32];
+        let mut seen: Vec<Role> = vec![];
+        let mut rank = 0u8;
+        // whoever makes the goods keeps the shop; a clerk behind the till comes later
+        let maker = l.spots.iter().any(|s| matches!(s.what, SpotKind::Bench(b) if !matches!(role_at(b, a), Role::None | Role::Keeper)));
+        for (si, s) in l.spots.iter().enumerate() {
+            let SpotKind::Bench(b) = s.what else { continue };
+            // a private kitchen or a farmhouse workbench is nobody's trade
+            if l.arch().cat == Cat::Home && a != PALACE {
+                continue;
+            }
+            let role = role_at(b, a);
+            if role == Role::None {
+                continue;
+            }
+            // one pair of hands runs a whole small shop; a second bench of the same kind waits for custom
+            let again = seen.iter().filter(|x| **x == role).count() as u8;
+            open.push(Opening { role, lot: li as u16, spot: si as u16, rank: if role == Role::Keeper && maker { 2 } else { rank.min(3) } + again * 2 + (a == SHRINE) as u8 * 3, at: mid });
+            seen.push(role);
+            rank += (role != Role::Keeper || !maker) as u8;
+        }
+        for (k, role) in staff_of(a).into_iter().enumerate() {
+            let rank = if matches!(role, Role::Ruler | Role::Mayor | Role::Priest | Role::Captain | Role::Judge | Role::Medic) { 0 } else { (if rank == 0 { 0 } else { 2 }) + (k as u8).min(4) };
+            open.push(Opening { role, lot: li as u16, spot: u16::MAX, rank, at: mid });
+        }
+    }
+    let mut free: Vec<usize> = (0..people.len()).filter(|i| (18.0..68.0).contains(&people[*i].age(clock))).collect();
+    for p in people.iter_mut() {
+        if p.age(clock) < 18.0 {
+            p.role = Role::Child;
+        }
+    }
+    // some are already spoken for: those who will go and look at the world
+    let scouts = match t.kind { Kind::Capital => 10, Kind::Town => 6, Kind::Village => 3, Kind::Hamlet => 1, _ => 0 };
+    let mut keen: Vec<(f32, usize)> = free.iter().map(|i| { let p = people[*i].pheno(); (p.temper.novelty + 0.3 * p.temper.open - 0.02 * (people[*i].age(clock) - 25.0).max(0.0), *i) }).collect();
+    keen.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let crew = match t.kind { Kind::Capital => 12, Kind::Town => 5, Kind::Village => 2, _ => 0 };
+    for (k, (_, i)) in keen.iter().take(((scouts + crew) as usize).min(free.len() / 5)).enumerate() {
+        people[*i].role = if (k as i32) < scouts { Role::Explorer } else { Role::Builder };
+    }
+    free.retain(|i| people[*i].role == Role::None);
+
+    // each step fills the place whose trade is furthest behind its due
+    let mut filled: FxHashMap<Role, f32> = FxHashMap::default();
+    while !free.is_empty() && !open.is_empty() {
+        let due = |o: &Opening| (filled.get(&o.role).copied().unwrap_or(0.0) + 0.5) / share(o.role) + o.rank as f32 * 0.4;
+        let Some(k) = (0..open.len()).min_by(|a, b| due(&open[*a]).total_cmp(&due(&open[*b])).then(a.cmp(b))) else { break };
+        let o = open.swap_remove(k);
+        *filled.entry(o.role).or_insert(0.0) += 1.0;
+        let mut best = (f32::MIN, 0usize);
+        for (k, i) in free.iter().enumerate() {
+            let p = &people[*i];
+            let ph = p.pheno.as_ref().expect("made with the person");
+            let t = &ph.temper;
+            let bent = match o.role.skill() {
+                Skill::Talk | Skill::Trade => t.extra + 0.3 * t.agree,
+                Skill::Fight | Skill::Aim => t.aggro + t.self_control + ph.muscle,
+                Skill::Science => t.open + t.learn,
+                Skill::Medicine => t.empathy + t.consc,
+                Skill::Art => t.open + t.passion,
+                Skill::Faith => t.self_control + t.bond,
+                Skill::Metal | Skill::Build | Skill::Farm => ph.muscle + t.consc,
+                Skill::Animals => t.empathy - t.aggro,
+                _ => t.consc,
+            };
+            let h = p.home.expect("everyone was given a bed");
+            let same = if h.lot == o.lot { 4.0 } else { 0.0 };
+            let old = if o.rank == 0 { (p.age(clock) - 20.0) * 0.03 } else { 0.0 };
+            let far = (p.at[0] - o.at[0]).hypot(p.at[2] - o.at[1]) / 120.0;
+            let s = bent * 0.5 + same + old - far + r.f32() * 0.4;
+            if s > best.0 {
+                best = (s, k);
+            }
+        }
+        let i = free.swap_remove(best.1);
+        people[i].role = o.role;
+        people[i].post = Some(Post { town: ti, lot: o.lot, spot: o.spot });
+        let f = lots.entry((ti, o.lot)).or_default();
+        let id = i as Id + 1;
+        f.staff.push(id);
+        if o.spot != u16::MAX {
+            f.benches.push((o.spot, id));
+        }
+        if f.owner == 0 {
+            f.owner = id;
+        }
+    }
+    // the rest pick up what there is
+    for i in free {
+        let age = people[i].age(clock);
+        people[i].role = if age > 60.0 || r.chance(0.35) { Role::None } else { *r.pick(&[Role::Labourer, Role::Farmer, Role::Hunter, Role::Trader, Role::Wanderer, Role::Beggar, Role::Courier]) };
+    }
+    // any bench without a hand of its own is the proprietor's; dwellings belong to who lives there
+    for (li, l) in t.lots.iter().enumerate() {
+        let a = l.order.arch;
+        let key = (ti, li as u16);
+        let resident = people.iter().position(|p| p.home.is_some_and(|h| h.lot == li as u16) && p.age(clock) >= 18.0).map(|i| i as Id + 1);
+        let f = lots.entry(key).or_default();
+        if f.owner == 0 {
+            f.owner = resident.unwrap_or(0);
+        }
+        if f.owner != 0 {
+            for (si, s) in l.spots.iter().enumerate() {
+                if matches!(s.what, SpotKind::Bench(_)) && !f.benches.iter().any(|b| b.0 == si as u16) {
+                    f.benches.push((si as u16, f.owner));
+                }
+            }
+        }
+        let lead = f.owner.checked_sub(1).map_or(Role::None, |i| people[i as usize].role);
+        let (o, c) = if sells(a) { lead.shift() } else { (8.0, 17.5) };
+        f.open = match a {
+            TAVERN | INN | HOTEL => (11.0, 25.5),
+            CLUB | CASINO => (19.0, 28.0),
+            THEATRE | MUSIC_HALL => (17.0, 24.0),
+            MART => (0.0, 24.0),
+            CAFE | BAKERY => (7.0, 18.0),
+            RESTAURANT | NOODLES | STREETFOOD => (11.0, 23.0),
+            HOSPITAL | CLINIC | WATCH_HOUSE | FIRE_STATION | STATION | GATEHOUSE => (0.0, 24.0),
+            LIBRARY | MUSEUM => (9.0, 20.0),
+            PARK | GRAVEYARD | WELLHOUSE | MONUMENT | PLAYGROUND | TRAM_STOP | FIELD | ORCHARD | PASTURE | CAMP | SHRINE | TOILETS => (0.0, 24.0),
+            _ if sells(a) => (o.max(6.0), c.min(20.0)),
+            _ => (o, c),
+        };
+        let mut n = r.fork(&format!("sign {li}"));
+        let kind = match a { TAVERN | CLUB | WINERY | BREWERY => "drink", CAFE | RESTAURANT | NOODLES | TEAHOUSE | STREETFOOD => "food", INN | HOTEL | LODGING => "sleep", _ => "shop" };
+        let d = &ARCHES[a as usize];
+        f.name = if kind != "shop" {
+            names::sign(culture, kind, &mut n)
+        } else if d.cat == Cat::Shop || d.cat == Cat::Craft {
+            match f.owner.checked_sub(1) {
+                Some(i) => {
+                    let p = &people[i as usize];
+                    format!("{}'s {}", p.family, arch::title(a, culture))
+                }
+                None => arch::title(a, culture).to_string(),
+            }
+        } else {
+            arch::title(a, culture).to_string()
+        };
+    }
+}
+
+/// Friends, colleagues, neighbours, rivals, sweethearts.
+fn acquaint(people: &mut [Person], clock: &Clock, r: &mut Rng) {
+    let n = people.len();
+    if n < 2 {
+        return;
+    }
+    let pos: Vec<[f32; 2]> = people.iter().map(|p| [p.at[0], p.at[2]]).collect();
+    let ages: Vec<f32> = people.iter().map(|p| p.age(clock)).collect();
+    let mut by_work: FxHashMap<u16, Vec<usize>> = FxHashMap::default();
+    for (i, p) in people.iter().enumerate() {
+        if let Some(w) = p.post {
+            by_work.entry(w.lot).or_default().push(i);
+        }
+    }
+    let meet = |people: &mut [Person], a: usize, b: usize, warm: f32, known: f32, kin: Kin, r: &mut Rng| {
+        if a == b || people[a].tie(b as Id + 1).is_some() {
+            return;
+        }
+        let (pa, pb) = (people[a].pheno(), people[b].pheno());
+        // like finds like, and kindness is liked by everyone
+        let alike = 1.0 - ((pa.temper.open - pb.temper.open).abs() + (pa.temper.extra - pb.temper.extra).abs() + (pa.temper.agree - pb.temper.agree).abs()) / 6.0;
+        for (x, y, other) in [(a, b, &pb), (b, a, &pa)] {
+            let like = (warm + 0.35 * (alike - 0.5) + 0.12 * other.temper.agree - 0.08 * other.temper.aggro.max(0.0) + r.normal(0.0, 0.18)).clamp(-0.9, 0.95);
+            let k = if kin == Kin::None { if like > 0.42 { Kin::Friend } else if like < -0.35 { Kin::Rival } else { Kin::None } } else { kin };
+            people[x].ties.push(Tie { who: y as Id + 1, like, trust: like * 0.6, love: 0.0, fear: 0.0, known, debt: 0.0, last: clock.t - r.range(0.1, 6.0) as f64 * DAY, kin: k });
+        }
+    };
+    let mut crews: Vec<Vec<usize>> = by_work.into_values().collect();
+    crews.sort();
+    for c in crews {
+        for a in 0..c.len() {
+            for b in a + 1..c.len().min(a + 6) {
+                meet(people, c[a], c[b], 0.12, 0.6, Kin::Colleague, r);
+            }
+        }
+    }
+    for i in 0..n {
+        let want = 2 + r.below(4);
+        for _ in 0..want {
+            let mut best = (f32::MAX, i);
+            for _ in 0..7 {
+                let j = r.below(n);
+                if j == i || (ages[i] < 18.0) != (ages[j] < 18.0) {
+                    continue;
+                }
+                let d = (pos[i][0] - pos[j][0]).hypot(pos[i][1] - pos[j][1]) / 60.0 + (ages[i] - ages[j]).abs() / 14.0;
+                if d < best.0 {
+                    best = (d, j);
+                }
+            }
+            meet(people, i, best.1, 0.18, 0.5, Kin::None, r);
+        }
+    }
+    // the unattached look about them
+    for i in 0..n {
+        if ages[i] < 19.0 || people[i].partner != 0 || !r.chance(0.35) {
+            continue;
+        }
+        let j = (0..12).map(|_| r.below(n)).find(|j| *j != i && ages[*j] >= 19.0 && people[*j].partner == 0 && (ages[*j] - ages[i]).abs() < 12.0 && drawn_to(&people[i], &people[*j]) && drawn_to(&people[*j], &people[i]) && !akin(&people[i], &people[*j]));
+        if let Some(j) = j {
+            if people[i].ties.iter().chain(people[j].ties.iter()).any(|t| t.love > 0.4) {
+                continue;
+            }
+            meet(people, i, j, 0.45, 0.7, Kin::Sweetheart, r);
+            let mutual = r.chance(0.6);
+            for (x, y, on) in [(i, j, true), (j, i, mutual)] {
+                if let Some(t) = people[x].ties.iter_mut().find(|t| t.who == y as Id + 1) {
+                    t.love = if on { r.range(0.35, 0.8) } else { r.range(0.0, 0.2) };
+                    t.kin = if mutual { Kin::Sweetheart } else { Kin::Friend };
+                }
+            }
+        }
+    }
+}
+
+/// Whether one could fall for the other at all.
+pub fn drawn_to(a: &Person, b: &Person) -> bool {
+    a.drawn & if b.male { 1 } else { 2 } != 0
+}
+pub fn akin(a: &Person, b: &Person) -> bool {
+    let share = |x: Id, y: Id| x != 0 && x == y;
+    a.mother == b.id && b.id != 0 || a.father == b.id && b.id != 0 || b.mother == a.id && a.id != 0 || b.father == a.id && a.id != 0 || share(a.mother, b.mother) || share(a.father, b.father)
+}
+
+/// What older people still talk about.
+fn recall(people: &mut [Person], land: &Land, ti: usize, clock: &Clock, r: &mut Rng) {
+    let here = land.history.about(ti as u16);
+    let year = clock.year_days() as f64 * DAY;
+    let now = clock.year();
+    let folk = land.history.places[ti].culture;
+    let wide: Vec<_> = land.history.events.iter().filter(|e| e.cultures.contains(&folk) && now - e.year < 60).collect();
+    for p in people.iter_mut() {
+        let age = p.age(clock) as i64;
+        for e in here.iter().filter(|e| now - e.year < age - 6).take(2) {
+            p.memory.push(Memory { when: clock.t - (now - e.year) as f64 * year, act: Act::Wonder, by: 0, to: 0, place: ti as u16, feel: -0.3, sure: 1.0, from: 0, note: e.text.clone() });
+        }
+        if !wide.is_empty() && r.chance(0.5) && age > 14 {
+            let e = r.pick(&wide);
+            p.memory.push(Memory { when: clock.t - (now - e.year) as f64 * year, act: Act::Wonder, by: 0, to: 0, place: e.place.unwrap_or(ti as u16), feel: -0.1, sure: if now - e.year < age - 8 { 0.9 } else { 0.4 }, from: 0, note: e.text.clone() });
+        }
+    }
+}
+
+/// The whole world's people. Index is id; 0 is nobody and 1 is whoever plays.
+pub fn populate(land: &Land, clock: &Clock, seed: u64, say: &(dyn Fn(&str, f32) + Sync)) -> (Vec<Person>, Lots) {
+    let n = land.towns.len();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    type Out = parking_lot::Mutex<Option<(Vec<Person>, Lots)>>;
+    let out: Vec<Out> = (0..n).map(|_| parking_lot::Mutex::new(None)).collect();
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 12);
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if i >= n {
+                    return;
+                }
+                let v = settle_town(land, i, clock, seed);
+                if let Some(p) = v.0.first() {
+                    if i % 7 == 0 {
+                        say(&format!("{} of {} wakes", p.name(), land.history.places[i].name), 0.94 + 0.05 * i as f32 / n as f32);
+                    }
+                }
+                *out[i].lock() = Some(v);
+            });
+        }
+    });
+    let mut r = Rng::new(hash(seed, &[0x71E]));
+    let mut all: Vec<Person> = Vec::with_capacity(20_000);
+    let blank = |r: &mut Rng| {
+        let mut p = newborn(founder(HEARTH, false, seed, r), HEARTH, "", 0.0, 0, r);
+        p.died = Some(0.0);
+        p
+    };
+    all.push(blank(&mut r));
+    let mut you = blank(&mut r);
+    you.id = PLAYER;
+    all.push(you);
+    let mut lots: Lots = FxHashMap::default();
+    for o in out {
+        let (mut v, l) = o.into_inner().expect("every town was settled");
+        // local ids count from one
+        let base = all.len() as Id - 1;
+        let shift = |i: &mut Id| if *i != 0 { *i += base };
+        for (k, p) in v.iter_mut().enumerate() {
+            p.id = k as Id + 1 + base;
+            for f in [&mut p.mother, &mut p.father, &mut p.partner] {
+                shift(f);
+            }
+            p.children.iter_mut().for_each(shift);
+            for t in &mut p.ties {
+                // kin were recorded by position, everyone else by local id
+                t.who += if matches!(t.kin, Kin::Spouse | Kin::Parent | Kin::Child | Kin::Sibling) { base + 1 } else { base };
+            }
+            for m in &mut p.memory {
+                shift(&mut m.by);
+                shift(&mut m.to);
+            }
+        }
+        for (k, mut f) in l {
+            shift(&mut f.owner);
+            f.staff.iter_mut().for_each(shift);
+            f.benches.iter_mut().for_each(|b| shift(&mut b.1));
+            lots.insert(k, f);
+        }
+        all.extend(v);
+    }
+    crown(land, &mut all);
+    taken(land, &mut all, clock, seed);
+    (all, lots)
+}
+
+/// Whoever sits in the seat of power bears the name the chronicles use.
+fn crown(land: &Land, all: &mut [Person]) {
+    for c in 0..9u8 {
+        let Some(cap) = land.history.capital(c) else { continue };
+        let name = land.history.ruler(c).to_string();
+        let Some(p) = all.iter_mut().find(|p| p.town == cap.id && p.role == Role::Ruler) else { continue };
+        let (a, b) = name.split_once(' ').unwrap_or((&name, ""));
+        let (given, family) = if matches!(c, KURO | YUKI) { (b, a) } else { (a, b) };
+        if !given.is_empty() {
+            p.given = given.to_string();
+            p.family = family.to_string();
+        }
+        p.coins += 2600.0;
+    }
+}
+
+/// Those the machines are holding. All of them grown; all of them missed by someone.
+fn taken(land: &Land, all: &mut Vec<Person>, clock: &Clock, seed: u64) {
+    use crate::body::build::{Mark, MarkKind};
+    let year = clock.year_days() as f64 * DAY;
+    for (ti, s) in land.history.places.iter().enumerate() {
+        if s.kind != Kind::Works || s.ended.is_some() {
+            continue;
+        }
+        let mut r = Rng::new(hash(seed, &[ti as i64, 0x7A6]));
+        let mut near: Vec<(i64, u16)> = land.history.living().filter(|q| q.culture < 9 && q.people > 8).map(|q| ((q.x - s.x) as i64 * (q.x - s.x) as i64 + (q.z - s.z) as i64 * (q.z - s.z) as i64, q.id)).collect();
+        near.sort();
+        near.truncate(4);
+        if near.is_empty() {
+            continue;
+        }
+        for _ in 0..if s.purpose == "heart" { 26 } else { r.int(5, 14) } {
+            let from = r.pick(&near).1;
+            let c = land.history.places[from as usize].culture;
+            let folk: Vec<Id> = all.iter().filter(|p| p.town == from && p.id > 1 && p.adult(clock)).map(|p| p.id).collect();
+            let Some(kin) = folk.get(r.below(folk.len().max(1))).copied() else { continue };
+            let male = r.chance(0.5);
+            let fam = all[kin as usize].family.clone();
+            let mut p = newborn(founder(c, male, seed, &mut r), c, &fam, clock.t - r.range(20.0, 55.0) as f64 * year, ti as u16, &mut r);
+            let id = all.len() as Id;
+            p.id = id;
+            flesh_out(&mut p, clock, &mut r);
+            p.role = Role::Stock;
+            p.doing = Doing::Captive;
+            p.need = Needs { food: 0.35, water: 0.5, sleep: 0.4, wash: 0.2, company: 0.3, fun: 0.1, comfort: 0.1, safety: 0.05, purpose: 0.1, ..Default::default() };
+            p.mood.fear = 0.7;
+            p.mood.sadness = 0.5;
+            p.fat = (p.fat - 0.15).max(0.03);
+            let mut o = wardrobe::dress(male, true, &[("poor", 1.0), (CULTURE_TAG[c as usize], 0.4)], 0.05, 0.1, 0.3, &mut r);
+            o.items.retain(|g| matches!(g.slot(), Slot::InnerTop | Slot::InnerBottom | Slot::OuterBottom));
+            if let Some(d) = wardrobe::def("paperstock") {
+                o.put(wardrobe::Garment::make(d, 4, &mut r));
+            }
+            p.wear = o;
+            p.ink.push(Mark { part: 5, x: 2, y: 1, kind: MarkKind::Barcode, size: 2.0, heal: 1.0, seed: r.next_u64() as u32 });
+            let when = clock.t - r.range(2.0, 60.0) as f64 * DAY;
+            let k = if r.chance(0.5) { Kin::Sibling } else { Kin::Friend };
+            p.ties.push(Tie { who: kin, like: 0.8, trust: 0.8, love: 0.0, fear: 0.0, known: 0.9, debt: 0.0, last: when, kin: k });
+            p.memory.push(Memory { when, act: Act::Machine, by: 0, to: id, place: from, feel: -1.0, sure: 1.0, from: 0, note: "it knew my weight".into() });
+            let q = &mut all[kin as usize];
+            q.ties.push(Tie { who: id, like: 0.8, trust: 0.7, love: 0.0, fear: 0.0, known: 0.9, debt: 0.0, last: when, kin: k });
+            q.memory.push(Memory { when, act: Act::Vanished, by: 0, to: id, place: from, feel: -0.95, sure: 0.9, from: 0, note: String::new() });
+            all.push(p);
+        }
+    }
+}
+
+/// A person's story in a paragraph, from what the world knows of them.
+pub fn story(p: &Person, land: &Land, people: &[Person], clock: &Clock) -> String {
+    let he = if p.male { "He" } else { "She" };
+    let place = &land.history.places[p.town as usize];
+    let mut s = format!("{}, {}, {} in {}.", p.name(), p.age(clock).floor(), p.role.title(), place.name);
+    let noun = |t: &String| matches!(t.as_str(), "night owl" | "early bird" | "daydreamer" | "homebody" | "gossip" | "joker");
+    let (things, ways): (Vec<String>, Vec<String>) = p.tags.iter().cloned().partition(noun);
+    let mut words = ways;
+    words.extend(things.iter().map(|t| format!("{} {t}", if t.starts_with('e') { "an" } else { "a" })));
+    if !words.is_empty() {
+        s += &format!(" {he} is {}.", list(&words));
+    }
+    let who = |i: Id| people.get(i as usize).filter(|q| q.id > 1).map(|q| q.given.clone());
+    if let Some(n) = who(p.partner) {
+        s += &format!(" Married to {n}.");
+    }
+    let kids: Vec<String> = p.children.iter().filter_map(|k| who(*k)).collect();
+    if !kids.is_empty() {
+        s += &format!(" Raising {}.", list(&kids));
+    }
+    if !p.dream.is_empty() {
+        s += &format!(" {he} hopes {}.", p.dream);
+    }
+    s
+}
+pub fn list(v: &[String]) -> String {
+    match v.len() {
+        0 => String::new(),
+        1 => v[0].clone(),
+        n => format!("{} and {}", v[..n - 1].join(", "), v[n - 1]),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::civ::history::History;
+    use crate::world::map::Map;
+    use std::sync::Arc;
+
+    #[test]
+    fn a_world_full_of_people() {
+        let m = Arc::new(Map::generate(5));
+        let h = History::write(&m);
+        let land = Land::settle(m, h, &|_, _| {});
+        let clock = Clock::new(crate::civ::history::NOW, 4);
+        let missing: Vec<&str> = (0..arch::COUNT as u16).flat_map(wares).map(|w| w.0).filter(|n| item::by_name(n).is_none()).collect();
+        assert!(missing.is_empty(), "no such things: {missing:?}");
+        let t = std::time::Instant::now();
+        let (v, lots) = populate(&land, &clock, 5, &|_, _| {});
+        eprintln!("{} people in {} ms", v.len(), t.elapsed().as_millis());
+        let mut by: std::collections::BTreeMap<String, [usize; 5]> = Default::default();
+        for (i, t) in land.towns.iter().enumerate().filter(|t| land.history.places[t.0].ended.is_none()) {
+            let e = by.entry(format!("{:?}", t.kind)).or_default();
+            let hs = homes(t);
+            e[0] += 1;
+            e[1] += land.history.places[i].people as usize;
+            e[2] += hs.iter().filter(|h| !h.bunk).map(|h| h.room as usize).sum::<usize>();
+            e[3] += hs.iter().filter(|h| h.bunk).map(|h| h.room as usize).sum::<usize>();
+            e[4] += v.iter().filter(|p| p.town == i as u16).count();
+        }
+        eprintln!("kind: towns, wanted, family beds, bunks, people | {by:?}");
+        assert!(v.len() > 8500);
+        let mut kids = 0;
+        let mut jobs = std::collections::BTreeMap::new();
+        for p in v.iter().skip(2) {
+            assert_eq!(v[p.id as usize].id, p.id);
+            let minor = !p.adult(&clock);
+            kids += minor as usize;
+            *jobs.entry(p.role.title()).or_insert(0) += 1;
+            if p.role != Role::Stock {
+                assert!(p.home.is_some());
+                assert!(p.wear.exposure() < 0.5, "{} {:?}", p.name(), p.wear.items.iter().map(|g| g.def().id).collect::<Vec<_>>());
+            } else {
+                assert!(!minor, "nobody under age is ever held");
+            }
+            if minor {
+                assert!(p.partner == 0 && p.ties.iter().all(|t| t.love == 0.0) && p.wear.items.iter().all(|g| g.def().for_minors()));
+            }
+            for t in &p.ties {
+                let q = &v[t.who as usize];
+                assert!(q.id > 1);
+                if t.kin == Kin::Parent {
+                    assert!(p.mother == q.id || p.father == q.id);
+                }
+                if t.love > 0.0 {
+                    assert!(q.adult(&clock) && p.adult(&clock));
+                }
+            }
+            if p.partner != 0 {
+                assert_eq!(v[p.partner as usize].partner, p.id);
+            }
+            if p.mother != 0 {
+                let mo = &v[p.mother as usize];
+                assert!(!mo.male && mo.age(&clock) - p.age(&clock) > 15.0, "{} {}", mo.age(&clock), p.age(&clock));
+                assert!(p.genome.similarity(&mo.genome) > 0.45);
+            }
+        }
+        eprintln!("{:.0}% children; {jobs:?}", kids as f32 * 100.0 / v.len() as f32);
+        // one owner to a bench, and no bench with two
+        let mut benches = 0;
+        for f in lots.values() {
+            let mut s: Vec<u16> = f.benches.iter().map(|b| b.0).collect();
+            let n = s.len();
+            s.sort();
+            s.dedup();
+            assert_eq!(n, s.len());
+            benches += n;
+        }
+        eprintln!("{benches} benches owned, {} lots", lots.len());
+        for c in 0..9u8 {
+            let cap = land.history.capital(c).expect("each people has a seat");
+            let ruler = v.iter().find(|p| p.town == cap.id && p.role == Role::Ruler);
+            assert!(ruler.is_some(), "nobody rules {}", cap.name);
+            let p = v.iter().filter(|p| p.town == cap.id).nth(12).expect("a capital has people");
+            eprintln!("{} | {}", story(p, &land, &v, &clock), p.wear.items.iter().map(|g| g.label()).collect::<Vec<_>>().join(", "));
+        }
+    }
+}

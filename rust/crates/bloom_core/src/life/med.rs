@@ -1,0 +1,659 @@
+//! Flesh: wounds, blood, pain, sickness and mending.
+//!
+//! Nothing here is a hit-point bar. Wounds sit in places; each bleeds, hurts and may
+//! fester. Blood carries oxygen; when there is too little of either the mind goes, and
+//! then the rest.
+
+use super::item::{How, Med as Dose};
+use crate::body::build::{Mark, MarkKind};
+use crate::body::skeleton::B;
+use crate::genome::{BloodType, Med as Constitution};
+use crate::rng::Rng;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum Part { Head, EyeR, EyeL, Neck, Chest, Belly, Hips, UpArmR, ForeArmR, HandR, UpArmL, ForeArmL, HandL, ThighR, ShinR, FootR, ThighL, ShinL, FootL }
+pub const PARTS: usize = 19;
+
+impl Part {
+    pub const ALL: [Part; PARTS] = [
+        Part::Head, Part::EyeR, Part::EyeL, Part::Neck, Part::Chest, Part::Belly, Part::Hips, Part::UpArmR, Part::ForeArmR, Part::HandR, Part::UpArmL,
+        Part::ForeArmL, Part::HandL, Part::ThighR, Part::ShinR, Part::FootR, Part::ThighL, Part::ShinL, Part::FootL,
+    ];
+    pub fn name(self) -> &'static str {
+        [
+            "head", "right eye", "left eye", "neck", "chest", "belly", "hips", "right upper arm", "right forearm", "right hand", "left upper arm", "left forearm",
+            "left hand", "right thigh", "right shin", "right foot", "left thigh", "left shin", "left foot",
+        ][self as usize]
+    }
+    /// How much a wound here matters: bleeding, pain, share of the body it can ruin.
+    fn weight(self) -> (f32, f32, f32) {
+        match self {
+            Part::Head => (0.9, 1.1, 1.0),
+            Part::EyeR | Part::EyeL => (0.25, 1.6, 0.0),
+            Part::Neck => (2.4, 1.0, 1.0),
+            Part::Chest => (1.5, 0.9, 0.9),
+            Part::Belly => (1.2, 1.1, 0.7),
+            Part::Hips => (1.0, 0.9, 0.5),
+            Part::ThighR | Part::ThighL => (1.3, 0.8, 0.2),
+            Part::UpArmR | Part::UpArmL => (0.8, 0.7, 0.1),
+            _ => (0.5, 0.8, 0.0),
+        }
+    }
+    pub fn bone(self) -> B {
+        match self {
+            Part::Head | Part::EyeR | Part::EyeL => B::Head,
+            Part::Neck => B::Neck,
+            Part::Chest => B::Chest,
+            Part::Belly => B::Spine,
+            Part::Hips => B::Pelvis,
+            Part::UpArmR => B::UArmR,
+            Part::ForeArmR => B::FArmR,
+            Part::HandR => B::HandR,
+            Part::UpArmL => B::UArmL,
+            Part::ForeArmL => B::FArmL,
+            Part::HandL => B::HandL,
+            Part::ThighR => B::ThighR,
+            Part::ShinR => B::ShinR,
+            Part::FootR => B::FootR,
+            Part::ThighL => B::ThighL,
+            Part::ShinL => B::ShinL,
+            Part::FootL => B::FootL,
+        }
+    }
+    pub fn is_limb(self) -> bool {
+        self as u8 >= Part::UpArmR as u8
+    }
+    /// 0 head, 1 torso, 2 left arm, 3 right arm, 4 left leg, 5 right leg
+    pub fn region(self) -> usize {
+        match self {
+            Part::Head | Part::EyeR | Part::EyeL | Part::Neck => 0,
+            Part::Chest | Part::Belly | Part::Hips => 1,
+            Part::UpArmL | Part::ForeArmL | Part::HandL => 2,
+            Part::UpArmR | Part::ForeArmR | Part::HandR => 3,
+            Part::ThighL | Part::ShinL | Part::FootL => 4,
+            _ => 5,
+        }
+    }
+    /// Struck at `h` (0 soles .. 1 crown) and `side` (-1 their left .. 1 their right).
+    pub fn at(h: f32, side: f32, front: bool, r: &mut Rng) -> Part {
+        let right = if side.abs() < 0.12 { r.chance(0.5) } else { side > 0.0 };
+        let arm = side.abs() > 0.62;
+        let pick = |a: Part, b: Part| if right { a } else { b };
+        if h > 0.86 {
+            if front && h > 0.90 && h < 0.955 && side.abs() > 0.10 && side.abs() < 0.55 { pick(Part::EyeR, Part::EyeL) } else { Part::Head }
+        } else if h > 0.80 {
+            Part::Neck
+        } else if h > 0.62 {
+            if arm { pick(Part::UpArmR, Part::UpArmL) } else { Part::Chest }
+        } else if h > 0.52 {
+            if arm { pick(Part::ForeArmR, Part::ForeArmL) } else { Part::Belly }
+        } else if h > 0.44 {
+            if arm { pick(Part::HandR, Part::HandL) } else { Part::Hips }
+        } else if h > 0.25 {
+            pick(Part::ThighR, Part::ThighL)
+        } else if h > 0.07 {
+            pick(Part::ShinR, Part::ShinL)
+        } else {
+            pick(Part::FootR, Part::FootL)
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Hurt { Bullet, Cut, Stab, Bruise, Burn, Bite, Shock, Break, Graft }
+
+impl Hurt {
+    fn mark(self) -> MarkKind {
+        match self {
+            Hurt::Bullet | Hurt::Stab => MarkKind::Bullet,
+            Hurt::Cut => MarkKind::Slash,
+            Hurt::Bruise | Hurt::Break => MarkKind::Bruise,
+            Hurt::Burn => MarkKind::Burn,
+            Hurt::Bite => MarkKind::Bite,
+            Hurt::Shock => MarkKind::Shock,
+            Hurt::Graft => MarkKind::Graft,
+        }
+    }
+    pub fn name(self) -> &'static str {
+        ["gunshot wound", "cut", "stab wound", "bruise", "burn", "bite", "electrical burn", "fracture", "graft"][self as usize]
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Wound {
+    pub part: Part,
+    pub kind: Hurt,
+    /// 0 scratch .. 1 mortal
+    pub depth: f32,
+    /// share of all blood lost per minute while open
+    pub bleed: f32,
+    /// 0 clean .. 1 septic
+    pub fester: f32,
+    pub bound: bool,
+    pub sewn: bool,
+    pub clean: bool,
+    pub set: bool,
+    pub cinched: bool,
+    /// hours since it happened
+    pub age: f32,
+    /// where on the part it sits, for drawing
+    pub u: f32,
+    pub v: f32,
+    pub seed: u32,
+}
+
+/// Everything about a body that changes.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Body {
+    /// 1 full
+    pub blood: f32,
+    pub wounds: Vec<Wound>,
+    /// one bit per part that is gone
+    pub lost: u32,
+    /// replaced by something that is not flesh
+    pub grafted: u32,
+    pub pain: f32,
+    /// tremor from current, fades in seconds
+    pub shock: f32,
+    /// 1 alert .. 0 gone
+    pub wits: f32,
+    pub air: f32,
+    /// core temperature, degrees C
+    pub heat: f32,
+    pub wind: f32,
+    pub drunk: f32,
+    pub toxin: f32,
+    pub numb: f32,
+    pub awake: f32,
+    pub drowsy: f32,
+    pub ill: f32,
+    pub illness: String,
+    pub nausea: f32,
+    pub scars: Vec<Mark>,
+}
+impl Default for Body {
+    fn default() -> Self {
+        Body {
+            blood: 1.0, wounds: vec![], lost: 0, grafted: 0, pain: 0.0, shock: 0.0, wits: 1.0, air: 1.0, heat: 36.8, wind: 1.0, drunk: 0.0, toxin: 0.0, numb: 0.0,
+            awake: 0.0, drowsy: 0.0, ill: 0.0, illness: String::new(), nausea: 0.0, scars: vec![],
+        }
+    }
+}
+
+/// What a blow did, so that everyone can react to it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Blow {
+    pub depth: f32,
+    pub broke: bool,
+    pub severed: bool,
+    pub blinded: bool,
+    pub downed: bool,
+    pub killed: bool,
+}
+
+impl Body {
+    pub fn has(&self, p: Part) -> bool {
+        self.lost >> p as u32 & 1 == 0 || self.grafted >> p as u32 & 1 == 1
+    }
+
+    /// Take a blow. `armour` is 0 bare .. 1 plate over that part.
+    #[allow(clippy::too_many_arguments)]
+    pub fn strike(&mut self, part: Part, how: How, power: f32, armour: f32, med: &Constitution, r: &mut Rng) -> Blow {
+        let mut b = Blow::default();
+        let stop = match how { How::Edge => 0.92, How::Point | How::Bow => 0.70, How::Gun => 0.52, How::Blunt => 0.45, How::Shock => 0.30 } * armour.clamp(0.0, 1.0);
+        let force = (power * (1.0 - stop) * r.range(0.75, 1.25) / 62.0).max(0.02);
+        let depth = force.min(1.4);
+        let (bw, _, _) = part.weight();
+        let kind = match how { How::Edge => Hurt::Cut, How::Point | How::Bow => Hurt::Stab, How::Gun => Hurt::Bullet, How::Blunt => Hurt::Bruise, How::Shock => Hurt::Shock };
+        let flow = match how { How::Edge => 0.11, How::Point => 0.13, How::Bow => 0.08, How::Gun => 0.16, How::Blunt => 0.008, How::Shock => 0.0 };
+        let mut w = Wound {
+            part, kind, depth: depth.min(1.0), bleed: flow * depth * bw, fester: 0.0, bound: false, sewn: false, clean: how == How::Shock, set: false, cinched: false, age: 0.0,
+            u: r.f32(), v: r.f32(), seed: r.next_u64() as u32,
+        };
+        if how == How::Shock {
+            self.shock = (self.shock + 0.35 + power * 0.022).min(1.0);
+            self.wind = (self.wind - 0.5).max(0.0);
+        }
+        // bones go under heavy blows and high-velocity rounds
+        if matches!(how, How::Blunt | How::Gun) && r.chance((depth * 0.9 - 0.25) / med.bone.max(0.4)) {
+            b.broke = true;
+            self.wounds.push(Wound { kind: Hurt::Break, depth: (depth * 0.8).clamp(0.2, 0.9), bleed: 0.0, clean: true, ..w.clone() });
+        }
+        if matches!(part, Part::EyeR | Part::EyeL) && depth > 0.16 {
+            b.blinded = true;
+            w.depth = w.depth.max(0.45);
+        }
+        // a heavy edge takes the limb off
+        if how == How::Edge && part.is_limb() && depth > 0.80 && r.chance(depth - 0.55) {
+            b.severed = true;
+            self.sever(part);
+            w.bleed = 0.34 * bw;
+            w.depth = 1.0;
+        }
+        b.depth = w.depth;
+        // the head and heart do not forgive
+        let vital = match (part, how) { (Part::Head, How::Gun) => depth * 1.3, (Part::Head, _) => depth * 0.8, (Part::Neck, How::Edge | How::Gun) => depth * 0.8, (Part::Chest, How::Gun | How::Point) => depth * 0.42, _ => 0.0 };
+        self.wounds.push(w);
+        if vital > 0.95 {
+            self.wits = 0.0;
+            self.blood = self.blood.min(0.3);
+            b.killed = true;
+        } else if part == Part::Head {
+            self.wits = (self.wits - depth * 0.75).max(0.02);
+        }
+        self.feel(med);
+        b.downed = self.wits < 0.18 || self.shock > 0.85;
+        b
+    }
+
+    pub fn sever(&mut self, part: Part) {
+        let chain: &[Part] = match part {
+            Part::UpArmR => &[Part::UpArmR, Part::ForeArmR, Part::HandR],
+            Part::ForeArmR => &[Part::ForeArmR, Part::HandR],
+            Part::UpArmL => &[Part::UpArmL, Part::ForeArmL, Part::HandL],
+            Part::ForeArmL => &[Part::ForeArmL, Part::HandL],
+            Part::ThighR => &[Part::ThighR, Part::ShinR, Part::FootR],
+            Part::ShinR => &[Part::ShinR, Part::FootR],
+            Part::ThighL => &[Part::ThighL, Part::ShinL, Part::FootL],
+            Part::ShinL => &[Part::ShinL, Part::FootL],
+            Part::HandR | Part::HandL | Part::FootR | Part::FootL => std::slice::from_ref(match part {
+                Part::HandR => &Part::HandR,
+                Part::HandL => &Part::HandL,
+                Part::FootR => &Part::FootR,
+                _ => &Part::FootL,
+            }),
+            _ => return,
+        };
+        for p in chain {
+            self.lost |= 1 << *p as u32;
+            self.wounds.retain(|w| w.part != *p);
+        }
+    }
+
+    pub fn burn(&mut self, part: Part, depth: f32, r: &mut Rng) {
+        self.wounds.push(Wound { part, kind: Hurt::Burn, depth, bleed: 0.0, fester: 0.0, bound: false, sewn: false, clean: false, set: false, cinched: false, age: 0.0, u: r.f32(), v: r.f32(), seed: r.next_u64() as u32 });
+    }
+
+    fn feel(&mut self, med: &Constitution) {
+        let raw: f32 = self
+            .wounds
+            .iter()
+            .map(|w| {
+                let (_, p, _) = w.part.weight();
+                let fresh = 0.45 + 0.55 * (-w.age / 9.0).exp();
+                let k = match w.kind { Hurt::Break => if w.set { 0.5 } else { 1.3 }, Hurt::Burn => 1.3, Hurt::Shock => 0.8, _ => 1.0 };
+                w.depth * p * fresh * k * if w.bound { 0.75 } else { 1.0 } + w.fester * 0.3
+            })
+            .sum();
+        self.pain = (raw * med.pain * (1.0 - 0.92 * self.numb) * (1.0 - 0.3 * self.drunk)).min(2.0);
+    }
+
+    /// `effort` 0 resting .. 1 sprinting; `ambient` is what the skin feels, degrees.
+    /// Returns true if this is the moment of death.
+    pub fn live(&mut self, dt: f32, effort: f32, ambient: f32, med: &Constitution, r: &mut Rng) -> bool {
+        let min = dt / 60.0;
+        let hr = min / 60.0 * 60.0 / 60.0;
+        let mut loss = 0.0;
+        for w in &mut self.wounds {
+            w.age += hr;
+            let hold = match (w.cinched, w.sewn, w.bound) { (true, ..) => 0.02, (_, true, _) => 0.04, (_, _, true) => 0.22, _ => 1.0 };
+            loss += w.bleed * hold * (1.0 + effort * 0.8);
+            // clotting: minutes for a scratch, never for an artery
+            w.bleed = (w.bleed - 0.010 * med.clot * min * if w.bound { 2.4 } else { 1.0 }).max(0.0);
+            let open = !matches!(w.kind, Hurt::Bruise | Hurt::Break | Hurt::Shock);
+            if open && !w.clean && w.age > 1.5 {
+                w.fester = (w.fester + 0.010 * hr * w.depth * (1.4 - med.immune).max(0.2) * if w.bound { 0.5 } else { 1.0 }).min(1.0);
+            } else if w.clean || w.fester > 0.0 {
+                w.fester = (w.fester - 0.02 * hr * med.immune).max(0.0);
+            }
+            let mend = match w.kind { Hurt::Break => 0.0022 * if w.set { 1.0 } else { 0.25 }, Hurt::Bruise | Hurt::Shock => 0.022, Hurt::Graft => 0.006, _ => 0.010 * if w.sewn { 1.6 } else { 1.0 } };
+            if w.fester < 0.35 {
+                w.depth -= mend * hr;
+            }
+        }
+        // healed wounds leave their mark
+        let scars = &mut self.scars;
+        self.wounds.retain(|w| {
+            if w.depth > 0.02 {
+                return true;
+            }
+            if w.kind != Hurt::Bruise && w.kind != Hurt::Break && scars.len() < 24 {
+                scars.push(mark_of(w, 1.0));
+            }
+            false
+        });
+        self.blood = (self.blood - loss * min + 0.0009 * min * 60.0 / 60.0).clamp(0.0, 1.0);
+        self.feel(med);
+        // drugs and drink wear off
+        self.drunk = (self.drunk - 0.0042 * min * med.alcohol.max(0.2)).max(0.0);
+        self.numb = (self.numb - 0.005 * min).max(0.0);
+        self.awake = (self.awake - 0.005 * min).max(0.0);
+        self.drowsy = (self.drowsy - 0.006 * min).max(0.0);
+        self.toxin = (self.toxin - 0.0035 * min * med.toxin.max(0.2)).max(0.0);
+        self.shock = (self.shock - dt * 0.22).max(0.0);
+        // breath
+        self.wind = if effort > 0.55 { (self.wind - dt * (effort - 0.45) * 0.17 / med.lung.max(0.3)).max(0.0) } else { (self.wind + dt * 0.11 * med.heart * (1.0 - effort)).min(1.0) };
+        // warmth
+        let want = 36.8 + ((ambient - 17.0) * 0.07).clamp(-9.0, 5.0) + self.ill * 2.4;
+        self.heat += (want - self.heat) * (min * 0.045).min(1.0);
+        let septic = self.wounds.iter().map(|w| w.fester).fold(0.0f32, f32::max);
+        self.ill = (self.ill + (septic - 0.45).max(0.0) * 0.02 * hr - 0.010 * hr * med.immune).clamp(0.0, 1.0);
+        if self.ill <= 0.0 {
+            self.illness.clear();
+        } else if septic > 0.45 && self.illness.is_empty() {
+            self.illness = "blood poisoning".into();
+        }
+        self.nausea = (self.nausea + dt * 0.02 * (self.toxin * 1.5 + (self.drunk - 0.6).max(0.0) * 2.0 + (0.7 - self.blood).max(0.0) + self.ill * 0.3) - dt * 0.012).clamp(0.0, 1.0);
+        // the mind follows the blood
+        let carried = ((self.blood - 0.42) / 0.40).clamp(0.0, 1.0) * self.air;
+        let cold = ((self.heat - 30.0) / 4.0).clamp(0.0, 1.0);
+        let hurt = 1.0 - (self.pain - 1.15).max(0.0) * 0.9;
+        let clear = carried.min(cold).min(hurt.clamp(0.0, 1.0)).min(1.0 - (self.drowsy - 0.45).max(0.0) * 1.6).min(1.0 - (self.toxin - 0.6).max(0.0) * 2.0).min(1.0 - (self.drunk - 0.8).max(0.0) * 3.0).clamp(0.0, 1.0);
+        let rate = if clear < self.wits { 0.5 } else { 0.05 };
+        self.wits += (clear - self.wits) * (dt * rate).min(1.0);
+        let gone = self.blood < 0.36 || self.toxin >= 1.0 || self.air <= 0.0 || self.heat < 27.5 || self.heat > 43.0 || (self.ill >= 0.98 && r.chance(hr * 0.4));
+        if gone {
+            self.wits = 0.0;
+        }
+        gone
+    }
+
+    pub fn conscious(&self) -> bool {
+        self.wits > 0.18 && self.shock < 0.92
+    }
+
+    /// Apply something from a medicine bag. Says whether it did any good.
+    pub fn treat(&mut self, d: Dose, skill: f32, mine: Option<&BloodType>, given: Option<&BloodType>) -> bool {
+        let worst = |ws: &mut Vec<Wound>, f: &dyn Fn(&Wound) -> f32| -> Option<usize> {
+            ws.iter().enumerate().map(|(i, w)| (i, f(w))).filter(|w| w.1 > 0.0).max_by(|a, b| a.1.total_cmp(&b.1)).map(|w| w.0)
+        };
+        let open = |w: &Wound| !matches!(w.kind, Hurt::Break | Hurt::Bruise | Hurt::Shock);
+        match d {
+            Dose::Bandage => match worst(&mut self.wounds, &|w| if !w.bound && open(w) { w.bleed + w.depth * 0.1 } else { 0.0 }) {
+                Some(i) => {
+                    self.wounds[i].bound = true;
+                    true
+                }
+                None => false,
+            },
+            Dose::Tourniquet => match worst(&mut self.wounds, &|w| if !w.cinched && w.part.is_limb() { w.bleed } else { 0.0 }) {
+                Some(i) => {
+                    self.wounds[i].cinched = true;
+                    true
+                }
+                None => false,
+            },
+            Dose::Suture => match worst(&mut self.wounds, &|w| if !w.sewn && open(w) && w.kind != Hurt::Burn { w.depth } else { 0.0 }) {
+                Some(i) => {
+                    let w = &mut self.wounds[i];
+                    w.sewn = true;
+                    w.bleed *= 0.15;
+                    w.fester += (0.10 - skill * 0.10).max(0.0);
+                    true
+                }
+                None => false,
+            },
+            Dose::Splint => match worst(&mut self.wounds, &|w| if w.kind == Hurt::Break && !w.set { w.depth } else { 0.0 }) {
+                Some(i) => {
+                    self.wounds[i].set = true;
+                    true
+                }
+                None => false,
+            },
+            Dose::Antiseptic => {
+                let n = self.wounds.iter().filter(|w| !w.clean).count();
+                self.wounds.iter_mut().for_each(|w| {
+                    w.clean = true;
+                    w.fester *= 0.5;
+                });
+                n > 0
+            }
+            Dose::Herb => {
+                let n = self.wounds.len();
+                self.wounds.iter_mut().for_each(|w| w.depth -= 0.02 + 0.03 * skill);
+                self.numb = (self.numb + 0.08).min(1.0);
+                n > 0
+            }
+            Dose::Salve => {
+                let n = self.wounds.iter().filter(|w| w.kind == Hurt::Burn).count();
+                self.wounds.iter_mut().filter(|w| w.kind == Hurt::Burn).for_each(|w| {
+                    w.depth *= 0.7;
+                    w.clean = true;
+                });
+                n > 0
+            }
+            Dose::Painkiller => {
+                self.numb = (self.numb + 0.35).min(0.8);
+                self.pain > 0.05
+            }
+            Dose::Morphine => {
+                self.drowsy = (self.drowsy + 0.25 + self.numb * 0.2).min(1.0);
+                self.numb = 1.0;
+                true
+            }
+            Dose::Antibiotic => {
+                self.wounds.iter_mut().for_each(|w| w.fester *= 0.2);
+                self.ill *= 0.35;
+                true
+            }
+            Dose::Antidote => {
+                self.toxin *= 0.15;
+                true
+            }
+            Dose::Stimulant => {
+                self.awake = 1.0;
+                self.drowsy = 0.0;
+                self.wits = (self.wits + 0.4).min(1.0);
+                self.wind = 1.0;
+                true
+            }
+            Dose::Sedative => {
+                self.drowsy = 1.0;
+                true
+            }
+            Dose::Poison => {
+                self.toxin = (self.toxin + 0.62).min(1.0);
+                true
+            }
+            Dose::Blood => {
+                let safe = match (mine, given) { (Some(m), Some(g)) => g.can_give(m), _ => true };
+                if safe {
+                    self.blood = (self.blood + 0.18).min(1.0);
+                } else {
+                    // the wrong blood is a poison of its own
+                    self.toxin = (self.toxin + 0.55).min(1.0);
+                }
+                safe
+            }
+        }
+    }
+
+    /// 1 whole .. 0 useless, for arms or legs: `[left, right]`.
+    pub fn arms(&self) -> [f32; 2] {
+        [self.limb(&[Part::UpArmL, Part::ForeArmL, Part::HandL]), self.limb(&[Part::UpArmR, Part::ForeArmR, Part::HandR])]
+    }
+    pub fn legs(&self) -> [f32; 2] {
+        [self.limb(&[Part::ThighL, Part::ShinL, Part::FootL]), self.limb(&[Part::ThighR, Part::ShinR, Part::FootR])]
+    }
+    fn limb(&self, ps: &[Part]) -> f32 {
+        if ps.iter().any(|p| !self.has(*p)) {
+            return 0.0;
+        }
+        let harm: f32 = self.wounds.iter().filter(|w| ps.contains(&w.part)).map(|w| w.depth * if w.kind == Hurt::Break { if w.set { 0.7 } else { 1.5 } } else { 0.8 }).sum();
+        (1.0 - harm * (1.0 - 0.5 * self.numb)).clamp(0.0, 1.0)
+    }
+    /// Sight in each eye: `[right, left]`.
+    pub fn eyes(&self) -> [f32; 2] {
+        [Part::EyeR, Part::EyeL].map(|p| {
+            if self.lost >> p as u32 & 1 == 1 {
+                return 0.0;
+            }
+            (1.0 - self.wounds.iter().filter(|w| w.part == p).map(|w| w.depth * 2.4).sum::<f32>()).clamp(0.0, 1.0)
+        })
+    }
+    /// Multiplier on walking speed.
+    pub fn gait(&self) -> f32 {
+        let [l, r] = self.legs();
+        let worst = l.min(r);
+        (0.25 + 0.75 * worst) * (0.55 + 0.45 * l.max(r)) * (0.4 + 0.6 * self.wits) * (1.0 - 0.35 * (self.pain - 0.3).clamp(0.0, 1.0))
+    }
+    /// Harm by region for the animator: head, torso, left arm, right arm, left leg, right leg.
+    pub fn harm(&self) -> [f32; 6] {
+        let mut h = [0.0f32; 6];
+        for w in &self.wounds {
+            let r = w.part.region();
+            h[r] = (h[r] + w.depth * if w.kind == Hurt::Break { 1.2 } else { 0.8 }).min(1.0);
+        }
+        h
+    }
+    pub fn bleeding(&self) -> f32 {
+        self.wounds.iter().map(|w| w.bleed * if w.cinched || w.sewn { 0.03 } else if w.bound { 0.2 } else { 1.0 }).sum()
+    }
+    /// 0 fine .. 1 dying: how urgently someone needs help.
+    pub fn plight(&self) -> f32 {
+        let b = ((0.92 - self.blood) / 0.5).clamp(0.0, 1.0);
+        (b + self.bleeding() * 3.0 + self.pain * 0.25 + self.ill * 0.5 + self.toxin * 0.6 + (1.0 - self.wits) * 0.5).clamp(0.0, 1.0)
+    }
+    pub fn marks(&self) -> Vec<Mark> {
+        self.wounds.iter().filter(|w| w.kind != Hurt::Break).map(|w| mark_of(w, (w.age / 60.0).min(0.7))).chain(self.scars.iter().copied()).collect()
+    }
+    /// Changes whenever the visible body would look different.
+    pub fn look_key(&self) -> u64 {
+        let mut k = self.lost as u64 ^ (self.grafted as u64) << 20;
+        for w in &self.wounds {
+            k = crate::rng::splitmix(k ^ w.seed as u64 ^ (w.bound as u64) << 33 ^ (w.sewn as u64) << 34);
+        }
+        k ^ (self.scars.len() as u64) << 40
+    }
+    pub fn describe(&self) -> Vec<String> {
+        let mut v: Vec<String> = Part::ALL.iter().filter(|p| self.lost >> **p as u32 & 1 == 1).map(|p| format!("missing {}{}", p.name(), if self.grafted >> *p as u32 & 1 == 1 { ", grafted" } else { "" })).collect();
+        let mut w: Vec<&Wound> = self.wounds.iter().collect();
+        w.sort_by(|a, b| b.depth.total_cmp(&a.depth));
+        for w in w {
+            let size = if w.depth > 0.7 { "grievous" } else if w.depth > 0.4 { "deep" } else if w.depth > 0.18 { "bad" } else { "slight" };
+            let mut s = format!("{size} {} to the {}", w.kind.name(), w.part.name());
+            if w.bleed > 0.004 && !w.bound && !w.sewn && !w.cinched { s += ", bleeding" }
+            if w.fester > 0.3 { s += ", festering" }
+            if w.sewn { s += ", stitched" } else if w.bound { s += ", bandaged" }
+            if w.set { s += ", splinted" }
+            v.push(s);
+        }
+        if self.blood < 0.85 { v.push(format!("{:.0}% of their blood is gone", (1.0 - self.blood) * 100.0)) }
+        if !self.illness.is_empty() { v.push(self.illness.clone()) }
+        if self.toxin > 0.1 { v.push("poisoned".into()) }
+        if self.drunk > 0.25 { v.push(if self.drunk > 0.6 { "very drunk" } else { "drunk" }.into()) }
+        v
+    }
+}
+
+/// Where a wound shows on the painted body: part of the layout, first row, rows.
+fn mark_of(w: &Wound, heal: f32) -> Mark {
+    let (part, y0, rows) = match w.part {
+        Part::Head | Part::EyeR | Part::EyeL => (10u8, 1, 9),
+        Part::Neck => (5, 0, 4),
+        Part::Chest => (0, 1, 7),
+        Part::Belly => (0, 8, 5),
+        Part::Hips => (0, 14, 5),
+        Part::UpArmR => (3, 1, 8),
+        Part::ForeArmR => (3, 10, 9),
+        Part::HandR => (8, 0, 5),
+        Part::UpArmL => (4, 1, 8),
+        Part::ForeArmL => (4, 10, 9),
+        Part::HandL => (9, 0, 5),
+        Part::ThighR => (1, 1, 11),
+        Part::ShinR => (1, 14, 10),
+        Part::FootR => (6, 0, 4),
+        Part::ThighL => (2, 1, 11),
+        Part::ShinL => (2, 14, 10),
+        Part::FootL => (7, 0, 4),
+    };
+    let wide = crate::body::paint::unwrap(crate::body::build::PART_LIST[part as usize]).width();
+    Mark { part, x: (w.u * wide) as i16, y: (y0 as f32 + w.v * rows as f32) as i16, kind: if w.sewn { MarkKind::Suture } else { w.kind.mark() }, size: 0.8 + w.depth * 2.6, heal, seed: w.seed }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::genome::{Genome, Pheno, Population, HUMAN};
+
+    fn med(seed: u64) -> Constitution {
+        Pheno::of(&Genome::founder(&HUMAN, &Population::default(), false, &mut Rng::new(seed))).med
+    }
+
+    #[test]
+    fn a_scratch_heals_and_an_artery_kills() {
+        let m = med(1);
+        let mut r = Rng::new(2);
+        let mut b = Body::default();
+        b.strike(Part::ForeArmL, How::Edge, 8.0, 0.0, &m, &mut r);
+        assert!(b.pain > 0.02 && b.bleeding() > 0.0);
+        for _ in 0..60 * 24 * 8 {
+            assert!(!b.live(60.0, 0.0, 18.0, &m, &mut r));
+        }
+        assert!(b.wounds.is_empty(), "{:?}", b.wounds);
+        assert!(b.blood > 0.97 && b.conscious());
+
+        let mut b = Body::default();
+        b.strike(Part::Neck, How::Edge, 46.0, 0.0, &m, &mut r);
+        let mut t = 0.0;
+        while !b.live(1.0, 0.0, 18.0, &m, &mut r) {
+            t += 1.0;
+            assert!(t < 3600.0, "should have bled out, blood {}", b.blood);
+        }
+        assert!(t > 20.0, "but not at once: {t}");
+    }
+
+    #[test]
+    fn help_arrives_in_time() {
+        let m = med(3);
+        let mut r = Rng::new(9);
+        let mut b = Body::default();
+        b.strike(Part::ThighR, How::Gun, 60.0, 0.0, &m, &mut r);
+        assert!(b.gait() < 0.7);
+        for _ in 0..40 {
+            b.live(1.0, 0.0, 18.0, &m, &mut r);
+        }
+        assert!(b.treat(Dose::Tourniquet, 0.5, None, None));
+        assert!(b.treat(Dose::Antiseptic, 0.5, None, None));
+        while b.treat(Dose::Suture, 0.8, None, None) {}
+        b.treat(Dose::Splint, 0.8, None, None);
+        for _ in 0..60 * 30 {
+            assert!(!b.live(60.0, 0.0, 18.0, &m, &mut r));
+        }
+        assert!(b.conscious() && b.blood > 0.8);
+    }
+
+    #[test]
+    fn current_drops_a_person_but_spares_them() {
+        let m = med(4);
+        let mut r = Rng::new(5);
+        let mut b = Body::default();
+        let mut down = false;
+        for _ in 0..3 {
+            down |= b.strike(Part::Chest, How::Shock, 16.0, 0.0, &m, &mut r).downed;
+        }
+        assert!(down);
+        for _ in 0..200 {
+            assert!(!b.live(0.1, 0.0, 18.0, &m, &mut r));
+        }
+        assert!(b.shock < 0.01 && b.conscious());
+    }
+
+    #[test]
+    fn eyes_and_limbs() {
+        let m = med(6);
+        let mut r = Rng::new(8);
+        let mut b = Body::default();
+        assert!(b.strike(Part::EyeL, How::Point, 12.0, 0.0, &m, &mut r).blinded);
+        assert!(b.eyes()[1] < 0.2 && b.eyes()[0] > 0.9);
+        let mut b = Body::default();
+        while b.lost == 0 {
+            b.strike(Part::ForeArmR, How::Edge, 80.0, 0.0, &m, &mut r);
+        }
+        assert_eq!(b.arms()[1], 0.0);
+        assert!(!b.has(Part::HandR) && b.has(Part::UpArmR));
+        assert!(b.describe().iter().any(|s| s.contains("missing")));
+    }
+}

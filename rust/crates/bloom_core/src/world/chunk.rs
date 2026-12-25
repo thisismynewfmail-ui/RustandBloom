@@ -64,6 +64,8 @@ pub struct Column {
     pub edited: bool,
     /// Bumped on every change; meshes remember which version they show.
     pub version: u32,
+    /// Bumped only when somebody might no longer walk where they could: not for doors.
+    pub ground: u32,
 }
 
 impl Column {
@@ -78,6 +80,7 @@ impl Column {
             props: vec![],
             edited: false,
             version: 1,
+            ground: 1,
         }
     }
     /// Local coordinates.

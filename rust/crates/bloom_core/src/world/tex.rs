@@ -62,13 +62,6 @@ impl P {
             }
         }
     }
-    fn alpha(&mut self, a: u8) {
-        for p in &mut self.c.px {
-            if p[3] > 0 {
-                p[3] = a;
-            }
-        }
-    }
 
     // ---- natural ----------------------------------------------------------
     fn soil(&mut self, base: Rgb, contrast: f32, pebbles: f32) {

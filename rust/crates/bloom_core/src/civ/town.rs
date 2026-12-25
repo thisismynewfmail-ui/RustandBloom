@@ -34,6 +34,8 @@ pub struct Spot {
     pub dir: u8,
     pub what: SpotKind,
     pub room: &'static str,
+    /// storey, or a flat's own number (64 and up) where a corridor divides a floor
+    pub unit: u16,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SpotKind {
@@ -648,6 +650,17 @@ impl Planner<'_> {
         self.deal(&more, &fronts);
         self.deal(&land, &fronts);
         self.homes(&fronts, 1.0);
+        // where the streets are full or the ground was poor, houses stand back from the road
+        let (x, z, rad) = (self.s.x, self.s.z, self.t.radius);
+        let back: Vec<_> = (-4..=4i32)
+            .flat_map(|k| {
+                let at = k * 22 + 11;
+                let d = at.abs() as f32;
+                [(0usize, z + at, x - rad as i32, x + rad as i32, 2, d), (3, x + at, z - rad as i32, z + rad as i32, 2, d)]
+            })
+            .filter(|f| f.5 < rad)
+            .collect();
+        self.homes(&back, 0.95);
     }
 
     /// Give each trade in the list the best address still free.
@@ -1208,7 +1221,7 @@ impl Lot {
 pub fn inspect(o: &Order, stand: Stand) -> Lot {
     let p = plan::build(o);
     let mut spots = vec![];
-    let room_of = |x: i32, y: i32, z: i32| p.c.rooms.iter().rev().find(|r| x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1 && (r.y - y).abs() <= 1).map_or("yard", |r| r.kind);
+    let room_of = |x: i32, y: i32, z: i32| p.c.rooms.iter().rev().find(|r| x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1 && (r.y - y).abs() <= 1).map_or(("yard", 0), |r| (r.kind, r.unit));
     for q in &p.c.props {
         let what = match props::DEFS[q.kind as usize].what {
             Use::Sleep(_) => SpotKind::Bed(match q.kind { props::p::DOUBLE_BED | props::p::BUNK => 2, _ => 1 }),
@@ -1217,7 +1230,8 @@ pub fn inspect(o: &Order, stand: Stand) -> Lot {
         };
         let (x, z) = stand.point(q.pos[0], q.pos[2]);
         let turn = ((-stand.yaw(q.yaw) / std::f32::consts::FRAC_PI_2).round() as i32).rem_euclid(4) as u8;
-        spots.push(Spot { at: [x, q.pos[1] + stand.y as f32, z], dir: turn, what, room: room_of(q.pos[0] as i32, q.pos[1].round() as i32, q.pos[2] as i32) });
+        let (room, unit) = room_of(q.pos[0] as i32, q.pos[1].round() as i32, q.pos[2] as i32);
+        spots.push(Spot { at: [x, q.pos[1] + stand.y as f32, z], dir: turn, what, room, unit });
     }
     for y in -p.c.below..p.c.h {
         for z in 0..p.c.d {
@@ -1229,7 +1243,8 @@ pub fn inspect(o: &Order, stand: Stand) -> Lot {
                 let (wx, wz) = stand.cell(x, z);
                 let d = stand.dir((crate::world::block::meta(s) & 3) as u8);
                 let what = if id(s) == crate::world::block::ST_BED { SpotKind::Bed(1) } else { SpotKind::Bench(id(s)) };
-                spots.push(Spot { at: [wx as f32 + 0.5, (y + stand.y) as f32, wz as f32 + 0.5], dir: d, what, room: room_of(x, y, z) });
+                let (room, unit) = room_of(x, y, z);
+                spots.push(Spot { at: [wx as f32 + 0.5, (y + stand.y) as f32, wz as f32 + 0.5], dir: d, what, room, unit });
             }
         }
     }
@@ -1304,7 +1319,7 @@ mod tests {
                 eprintln!("{}", t.sketch());
             }
             if *c < 9 && matches!(s.kind, Kind::Hamlet | Kind::Village | Kind::Town | Kind::Capital) {
-                assert!(beds as f32 >= s.people as f32 * 0.4, "{} ({:?}, {}): {} beds for {} people, {} lots", s.name, s.kind, PEOPLES[*c as usize], beds, s.people, t.lots.len());
+                assert!(beds as f32 >= s.people as f32 * 0.5, "{} ({:?}, {}): {} beds for {} people, {} lots", s.name, s.kind, PEOPLES[*c as usize], beds, s.people, t.lots.len());
             }
             if s.kind == Kind::Capital {
                 assert!(types.len() >= 55, "{} has only {} kinds of building", s.name, types.len());

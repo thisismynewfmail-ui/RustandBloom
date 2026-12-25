@@ -7,7 +7,7 @@ use super::plan;
 use super::style::*;
 use super::town::*;
 use crate::noise::perlin2;
-use crate::rng::{hash, hash01, Rng};
+use crate::rng::{hash, hash01};
 use crate::world::block::*;
 use crate::world::chunk::*;
 use crate::world::far::Mass;
@@ -849,6 +849,7 @@ pub fn census(l: &Land) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rng::Rng;
     use crate::world::gen::Generator;
 
     #[test]

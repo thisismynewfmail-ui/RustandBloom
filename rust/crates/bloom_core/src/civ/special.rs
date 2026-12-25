@@ -165,7 +165,8 @@ fn bandstand(j: &mut Job) -> Out {
             let q = (x as f32 - cx as f32).hypot(z as f32 - cz as f32);
             if q <= r - 0.6 {
                 c.put(x, 0, z, s.base);
-                c.put(x, 1, z, st(s.floor_up, shape::SLAB));
+                // a kerb to step up by, then the platform
+                c.put(x, 1, z, st(s.floor_up, if q > r - 1.7 { shape::SLAB } else { shape::CUBE }));
             }
         }
     }
@@ -613,7 +614,7 @@ fn windmill(j: &mut Job) -> Out {
     }
     // ladder through the floors
     let lx = cx + rad(12.0).floor() as i32 - 2;
-    for y in 1..11 {
+    for y in 1..12 {
         c.put(lx, y, cz, st(LADDER, E as u16));
         c.put(lx + 1, y, cz, if y % 5 == 0 { s.floor_up } else { s.inner });
     }
@@ -1208,6 +1209,16 @@ fn gatehouse(j: &mut Job) -> Out {
         for (x, d) in [(cx - 2, W), (cx + 2, E)] {
             c.put(x, 6, z, st(s.trim_solid(), shape::STAIR_TOP + d as u16));
         }
+    }
+    // each tower is entered from the passage
+    let zm = (z0 + z1) / 2;
+    for (x, d) in [(cx - 3, E), (cx + 3, W)] {
+        for y in 1..=2 {
+            c.put(x, y, zm, st(s.door, d as u16 | if y == 2 { 8 } else { 0 }));
+            c.put(x - DIR[d].0, y, zm, AIR);
+        }
+        let (px, pz) = ((x - DIR[d].0) as f32 + 0.5, zm as f32 + 0.5);
+        c.props.retain(|q| q.pos[1] > 3.5 || (q.pos[0] - px).abs() > 0.9 || (q.pos[2] - pz).abs() > 0.9);
     }
     // the portcullis, half raised
     for x in cx - 2..=cx + 2 {
@@ -2247,10 +2258,16 @@ fn hulk(j: &mut Job) -> Out {
         for h in 1..=2 {
             c.put(mid, y + h, hz + i, st(DOOR_STEEL, N as u16 | if h == 2 { 8 } else { 0 }));
         }
-        for h in 1..=4 {
-            c.put(mid + 7 - i, y + h, hz + 11 - i, st(LADDER, E as u16));
+    }
+    // ladders between the decks, one rung past each hatch, then what the decks are for
+    for f in 0..3 {
+        for h in 1..=5 {
+            c.put(mid + 7 - f, base + f * 4 + h, hz + 11 - f, st(LADDER, E as u16));
         }
-        fit(&mut c, &s, ["control", "study", "bedroom", "signal"][f as usize], (mid - 8 + i, hz + 2 + i, mid + 5 - i, hz + 11 - i), y + 1, y + 4, j.r);
+    }
+    for (f, kind) in (0..).zip(["control", "study", "bedroom", "signal"]) {
+        let y = base + f * 4;
+        fit(&mut c, &s, kind, (mid - 8 + f, hz + 2 + f, mid + 8 - f, hz + 11 - f), y + 1, y + 4, j.r);
     }
     c.fill((mid - 5, base + 16, hz + 4), (mid + 6, base + 16, hz + 9), STEEL_DARK);
     c.turn(mid as f32, base + 17, hz as f32 + 7.0, 9, 1.0, |_| 2.4, RUST_PLATE, None);
@@ -2332,7 +2349,7 @@ fn ziggurat(j: &mut Job) -> Out {
         for i in 0..14 {
             let a = i as f32 / 14.0;
             for (x, z) in [(e + 3 + (a * (w - 2 * e - 6) as f32) as i32, e + 3), (e + 3 + (a * (w - 2 * e - 6) as f32) as i32, d - e - 4), (e + 3, e + 3 + (a * (d - 2 * e - 6) as f32) as i32), (w - e - 4, e + 3 + (a * (d - 2 * e - 6) as f32) as i32)] {
-                if (x - cx).abs() < 7 || k + 1 >= steps {
+                if (x - cx).abs() < 17 && z < cz || k + 1 >= steps {
                     continue;
                 }
                 if i % 5 == 2 {
@@ -2350,23 +2367,52 @@ fn ziggurat(j: &mut Job) -> Out {
             }
         }
     }
-    // the stair, unbroken from the plaza to the summit
+    // twin flights climb to a pier before each terrace, as they did at Ur
     let top = steps * rise;
-    for k in 0..top {
-        let z = 4 + (k as f32 * (5.0 * steps as f32 - 1.0) / top as f32) as i32 - 3;
-        for x in cx - 4..=cx + 4 {
-            for y in 0..=k {
-                let g = c.get(x, y, z);
-                if g == KEEP || g == AIR || y == k {
-                    c.put(x, y, z, SANDSTONE_BRICK);
+    for k in 0..steps {
+        let (e, y0) = (4 + k * 5, k * rise);
+        for z in e - 2..e {
+            for x in cx - 5..=cx + 5 {
+                for y in y0 + 1..=y0 + rise {
+                    let edge = (x - cx).abs() == 5 || z == e - 2 && (x - cx).abs() == 2;
+                    c.put(x, y, z, if edge { SANDSTONE_GLYPH } else { SANDSTONE_BRICK });
+                }
+                for y in 1..5 {
+                    c.put(x, y0 + rise + y, z, AIR);
                 }
             }
-            c.put(x, k + 1, z, if (x - cx).abs() == 4 { SANDSTONE_GLYPH } else { st(SANDSTONE_BRICK, shape::STAIR + S as u16) });
-            for h in 2..5 {
-                if (x - cx).abs() < 4 {
-                    c.put(x, k + h, z, AIR);
+            for i in 0..rise {
+                for (x, up) in [(cx - 5 - rise + i, E), (cx + 5 + rise - i, W)] {
+                    for y in y0 + 1..y0 + 1 + i {
+                        c.put(x, y, z, SANDSTONE_BRICK);
+                    }
+                    c.put(x, y0 + 1 + i, z, st(SANDSTONE_BRICK, shape::STAIR + up as u16));
+                    for y in 2..6 {
+                        c.put(x, y0 + i + y, z, AIR);
+                    }
                 }
             }
+        }
+        // through the parapet onto the terrace
+        for z in e..e + 5 {
+            for x in cx - 4..=cx + 4 {
+                c.put(x, y0 + rise, z, SANDSTONE_BRICK);
+                for y in 1..5 {
+                    c.put(x, y0 + rise + y, z, AIR);
+                }
+            }
+        }
+        // the landing at the foot of the next pair
+        for x in cx - 7 - rise..=cx + 7 + rise {
+            for z in e + 1..e + 5 {
+                if k + 1 < steps && !full_opaque(c.get(x, y0 + rise + 1, z)) {
+                    c.put(x, y0 + rise + 1, z, AIR);
+                    c.put(x, y0 + rise + 2, z, AIR);
+                }
+            }
+        }
+        for x in [cx - 5, cx + 5] {
+            j.prop(&mut c, p::BRAZIER, x as f32 + 0.5, (y0 + rise + 1) as f32, e as f32 - 1.5, 0.0);
         }
     }
     // on the summit, the house of the god

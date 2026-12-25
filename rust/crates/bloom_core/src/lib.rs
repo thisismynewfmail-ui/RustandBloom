@@ -4,6 +4,7 @@ pub mod body;
 pub mod civ;
 pub mod color;
 pub mod genome;
+pub mod life;
 pub mod mood;
 pub mod noise;
 pub mod rng;
