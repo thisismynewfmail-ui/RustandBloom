@@ -45,8 +45,8 @@ float hash12(vec2 p) {
 // Colour that living things take from climate and season. Textures carry only value.
 vec3 foliage(vec4 c, bool grass, float season) {
 	float t = c.r, r = c.g;
-	vec3 lush = mix(vec3(0.27, 0.50, 0.25), vec3(0.36, 0.58, 0.14), smoothstep(0.12, 0.62, t));
-	vec3 dry = mix(vec3(0.44, 0.58, 0.22), vec3(0.78, 0.62, 0.20), smoothstep(0.38, 0.78, t));
+	vec3 lush = mix(vec3(0.25, 0.46, 0.24), vec3(0.33, 0.53, 0.14), smoothstep(0.12, 0.62, t));
+	vec3 dry = mix(vec3(0.38, 0.50, 0.19), vec3(0.74, 0.58, 0.20), smoothstep(0.38, 0.78, t));
 	vec3 g = mix(dry, lush, smoothstep(0.18, 0.50, r));
 	// spring 0, summer 1, autumn 2, winter 3
 	float spring = max(0.0, 1.0 - min(abs(season), abs(season - 4.0)));
@@ -113,6 +113,8 @@ vec3 room_light(vec3 n) {
 	float face = a.x * 0.74 + a.z * 0.88 + a.y * (n.y > 0.0 ? 1.0 : 0.56);
 	float s = cell.a * cell.a * (0.35 + 0.65 * cell.a);
 	vec3 lamp = vec3(lamp_curve(cell.r), lamp_curve(cell.g), lamp_curve(cell.b));
+	// the eye adapts: a lantern that fills a night street is a pale thing at noon
+	lamp /= 1.0 + dot(sky_ambient, vec3(1.0)) * s * 1.9;
 	return (sky_ambient * s + lamp * 1.12 * (0.72 + 0.28 * face) + vec3(0.010, 0.011, 0.015)) * face * ao;
 }
 

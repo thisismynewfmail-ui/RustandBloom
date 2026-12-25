@@ -109,6 +109,8 @@ pub mod shape {
     pub const PLATE: u16 = 22;
     pub const CEIL: u16 = 26;
     pub const THIN: u16 = 27;
+    /// + corner; thin leaves on two adjoining sides: N+E, E+S, S+W, W+N
+    pub const PLATE_L: u16 = 28;
 }
 
 pub const N: usize = 0;
@@ -232,17 +234,17 @@ blocks! {
     CURB "kerbstone" Mat ["curb" "curb" "curb"] D 4.0 OPAQUE|ROCK|FLOOR, 0.0 1.2;
     PLAZA "plaza stone" Mat ["plaza" "limestone" "limestone"] D 4.0 OPAQUE|ROCK|FLOOR|FINE, 0.5 3.0;
     // ---- floors
-    TILE_CHECK "chequered tile" Mat ["tile_check" "tile_check" "tile_check"] D 3.0 OPAQUE|FLOOR|FINE, 0.4 2.4;
-    TILE_WHITE "white tile" Mat ["tile_white" "tile_white" "tile_white"] D 3.0 OPAQUE|FLOOR, 0.2 2.0;
-    TILE_TEAL "teal tile" Mat ["tile_teal" "tile_teal" "tile_teal"] D 3.0 OPAQUE|FLOOR, 0.3 2.2;
-    TILE_MOSAIC "mosaic" Mat ["tile_mosaic" "tile_mosaic" "tile_mosaic"] D 3.0 OPAQUE|FLOOR|FINE, 0.6 4.0;
-    TERRAZZO "terrazzo" Mat ["terrazzo" "terrazzo" "terrazzo"] D 3.6 OPAQUE|FLOOR, 0.3 2.8;
-    PARQUET "parquet" Mat ["parquet" "parquet" "parquet"] D 2.2 OPAQUE|WOOD|FLOOR|FINE, 0.5 3.0;
-    TATAMI "tatami" Mat ["tatami" "tatami" "tatami"] D 1.2 OPAQUE|FLOOR|SOFT|FINE, 0.5 2.4;
-    CARPET_RED "red carpet" Mat ["carpet_red" "carpet_red" "carpet_red"] D 0.8 OPAQUE|FLOOR|SOFT|FINE, 0.6 3.4;
-    CARPET_BLUE "blue carpet" Mat ["carpet_blue" "carpet_blue" "carpet_blue"] D 0.8 OPAQUE|FLOOR|SOFT|FINE, 0.6 3.4;
-    CARPET_BROWN "brown carpet" Mat ["carpet_brown" "carpet_brown" "carpet_brown"] D 0.8 OPAQUE|FLOOR|SOFT, 0.3 2.0;
-    CARPET_OFFICE "office carpet" Mat ["carpet_office" "carpet_office" "carpet_office"] D 0.8 OPAQUE|FLOOR|SOFT, 0.0 1.4;
+    TILE_CHECK "chequered tile" Mat ["tile_check" "tile_check" "plaster_white"] D 3.0 OPAQUE|FLOOR|FINE, 0.4 2.4;
+    TILE_WHITE "white tile" Mat ["tile_white" "tile_white" "plaster_white"] D 3.0 OPAQUE|FLOOR, 0.2 2.0;
+    TILE_TEAL "teal tile" Mat ["tile_teal" "tile_teal" "plaster_white"] D 3.0 OPAQUE|FLOOR, 0.3 2.2;
+    TILE_MOSAIC "mosaic" Mat ["tile_mosaic" "tile_mosaic" "plaster_white"] D 3.0 OPAQUE|FLOOR|FINE, 0.6 4.0;
+    TERRAZZO "terrazzo" Mat ["terrazzo" "terrazzo" "plaster_white"] D 3.6 OPAQUE|FLOOR, 0.3 2.8;
+    PARQUET "parquet" Mat ["parquet" "parquet" "plaster_white"] D 2.2 OPAQUE|WOOD|FLOOR|FINE, 0.5 3.0;
+    TATAMI "tatami" Mat ["tatami" "tatami" "dark_planks"] D 1.2 OPAQUE|FLOOR|SOFT|FINE, 0.5 2.4;
+    CARPET_RED "red carpet" Mat ["carpet_red" "carpet_red" "plaster_white"] D 0.8 OPAQUE|FLOOR|SOFT|FINE, 0.6 3.4;
+    CARPET_BLUE "blue carpet" Mat ["carpet_blue" "carpet_blue" "plaster_white"] D 0.8 OPAQUE|FLOOR|SOFT|FINE, 0.6 3.4;
+    CARPET_BROWN "brown carpet" Mat ["carpet_brown" "carpet_brown" "plaster_white"] D 0.8 OPAQUE|FLOOR|SOFT, 0.3 2.0;
+    CARPET_OFFICE "office carpet" Mat ["carpet_office" "carpet_office" "concrete_panel"] D 0.8 OPAQUE|FLOOR|SOFT, 0.0 1.4;
     // ---- wood
     OAK "oak planks" Mat ["oak_planks" "oak_planks" "oak_planks"] D 2.0 OPAQUE|WOOD|FLOOR, 0.2 1.0;
     BIRCH "birch planks" Mat ["birch_planks" "birch_planks" "birch_planks"] D 2.0 OPAQUE|WOOD|FLOOR, 0.3 1.0;
@@ -437,6 +439,8 @@ blocks! {
     ST_HOOKRAIL "hook rail" Model ["steel_dark" "rust_plate" "steel_dark"] D 6.0 BIO|METAL, -1.0 20.0;
     ST_VAT "growth vat" Model ["bio_membrane" "bio_rib" "bio_plate"] (8, 5, 2) 5.0 BIO, -1.0 90.0;
     ST_GRAFTER "grafting cradle" Model ["steel" "bio_rib" "bio_plate"] (4, 1, 1) 7.0 BIO|METAL, -1.0 140.0;
+    AWNING_INDIGO "indigo awning" Mat ["awning_indigo" "awning_indigo" "awning_indigo"] D 0.8 SOFT, 0.5 1.6;
+    AWNING_OCHRE "ochre awning" Mat ["awning_ochre" "awning_ochre" "awning_ochre"] D 0.8 SOFT, 0.4 1.4;
     ST_RENDERER "rendering drum" Model ["bio_flesh" "rust_plate" "rust_heavy"] (6, 2, 1) 7.0 BIO|METAL, -1.0 120.0;
 }
 
@@ -592,6 +596,11 @@ pub fn boxes(s: State, c: u8, out: &mut Vec<[f32; 6]>) {
             v @ 22..=25 => out.push(side(v - 22, 0.125)),
             shape::CEIL => out.push([0.0, 0.8125, 0.0, 1.0, 1.0, 1.0]),
             shape::THIN => out.push([0.40, 0.0, 0.40, 0.60, 1.0, 0.60]),
+            v @ 28..=31 => {
+                let k = v - shape::PLATE_L;
+                out.push(side(k, 0.125));
+                out.push(side((k + 1) % 4, 0.125));
+            }
             _ => out.push([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
         },
         Kind::Leaves => out.push([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
@@ -691,7 +700,7 @@ pub fn passable(s: State) -> bool {
         Kind::Air | Kind::Plant | Kind::Crop | Kind::Liquid | Kind::Torch | Kind::Rail | Kind::Flat | Kind::Vine | Kind::Ladder | Kind::Lantern | Kind::Chain => true,
         Kind::Layer => meta(s) & 7 < 4,
         Kind::Door => true, // people open doors
-        Kind::Mat | Kind::Glass => matches!(meta(s) & 31, shape::CARPET),
+        Kind::Mat | Kind::Glass => matches!(meta(s) & 31, shape::CARPET | shape::CEIL | 22..=25 | 28..=31),
         _ => false,
     }
 }
@@ -703,7 +712,8 @@ pub fn stand_height(s: State) -> Option<f32> {
             shape::CARPET => Some(0.0625),
             shape::STAIR..=6 => Some(1.0),
             shape::WALL | shape::FENCE => Some(1.0),
-            shape::PLATE..=25 | shape::PANE | shape::THIN | shape::POST => None,
+            shape::CEIL => Some(1.0),
+            shape::PLATE..=31 | shape::PANE | shape::POST => None,
             _ => Some(1.0),
         },
         Kind::Leaves => Some(1.0),

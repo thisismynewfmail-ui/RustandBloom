@@ -129,6 +129,8 @@ impl Generator {
                     (g(i + 1, j) - g(i - 1, j)).abs().max((g(i, j + 1) - g(i, j - 1)).abs())
                 };
                 let under = h < w;
+                // nobody builds over a cave mouth, and nobody leaves one in a street
+                let settled = self.over.as_ref().is_some_and(|o| o.cleared(wx, wz));
                 let (t, u) = self.skin(wx, wz, h, w, slope, b);
                 let depth = 3 + (hash01(7, &[wx as i64, wz as i64]) * 2.0) as i32;
                 // broad strata, folded gently
@@ -151,7 +153,7 @@ impl Generator {
                             }
                         }
                     };
-                    if y > 2 && (y < h - 3 || (y <= h && !under && slope < 5 && caves.mouth(x, z))) && caves.open(x, y, z) && !(under && y > h - 6) {
+                    if y > 2 && (y < h - if settled { 16 } else { 3 } || (y <= h && !settled && !under && slope < 5 && caves.mouth(x, z))) && caves.open(x, y, z) && !(under && y > h - 6) {
                         v = if y < 9 { LAVA } else { AIR };
                     }
                     data[at(x, y, z)] = v;

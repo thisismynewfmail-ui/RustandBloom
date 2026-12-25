@@ -730,7 +730,7 @@ textures! {
     "tile_white" => |p| p.tiles(hx(0xE8EDEE), hx(0xAEB8BC), 8, 0.4, true);
     "tile_teal" => |p| p.tiles(hx(0x4FA6A0), hx(0x2E6A68), 8, 0.7, true);
     "tile_mosaic" => |p| { let cs = [0xB2483A, 0xD8A84A, 0xE8D8B4, 0x7E3A34]; p.paint(|p, x, y| { if x % 4 == 3 || y % 4 == 3 { hx(0xC9B79C) } else { let d = (x / 4 + y / 4) % 4; hx(cs[((d + (p.h(x / 4, y / 4, 1) * 1.3) as i32) % 4) as usize]) } }) };
-    "terrazzo" => |p| { p.plaster(hx(0xD8D4CC), 0.5); p.over(|p, x, y, c| { let h = p.h(x / 2, y / 2, 3); if h < 0.06 { hx(0xA85A4A) } else if h < 0.12 { hx(0x5A6A74) } else if h < 0.17 { hx(0xC8A050) } else { c } }) };
+    "terrazzo" => |p| p.paint(|p, x, y| { let b = hx(0xDAD6CC).scale(0.97 + 0.05 * p.h(x / 2, y / 2, 1)); let k = p.h(x / 2, y / 2, 5); if k < 0.05 { hx(0xB8AFA2) } else if k < 0.085 { hx(0x9FA6A8) } else if k < 0.10 { hx(0xC49A80) } else { b } });
     "parquet" => |p| { let r = Ramp::new(hx(0xB98A54), 0.045, 0.4); p.paint(|p, x, y| { let (gx, gy) = (x / 16, y / 16); let v = (gx + gy) % 2 == 0; let (a, b) = if v { (x % 16, y % 16) } else { (y % 16, x % 16) }; if a % 8 == 7 || b == 15 { return r.at(1); } r.at((3.0 + (p.h(gx * 2 + a / 8, gy, 1) - 0.5) * 2.6 + (p.n(if v { x } else { x * 4 }, if v { y * 4 } else { y }, 6, 2) - 0.5) * 1.6).round() as i32) }) };
     "tatami" => |p| { let r = Ramp::new(hx(0xB9AE6E), 0.035, 0.3); p.paint(|p, x, y| if x < 2 || x > 29 { hx(0x2F4A3A) } else { r.at((3.0 + if y % 2 == 0 { 0.8 } else { -0.6 } + (p.h(x / 3, y, 1) - 0.5) * 1.6) as i32) }) };
     "carpet_red" => |p| p.carpet(hx(0x8E2A30), hx(0x5E1A24), hx(0xC8983E));
@@ -823,6 +823,8 @@ textures! {
     "cloth_rib" => |p| p.weave(2);
     "gingham" => |p| p.gingham(hx(0xB02A30), hx(0xF0E6D8), 4);
     "awning_red" => |p| p.paint(|p, x, _| if x % 16 < 8 { hx(0xB8322E) } else { hx(0xEFE6D6) }.scale(0.95 + 0.06 * p.h(x / 2, 0, 1)));
+    "awning_indigo" => |p| p.paint(|p, x, y| if (x % 16 - 8).pow(2) + (y % 16 - 8).pow(2) < 14 { hx(0xE8E4D8) } else { hx(0x2C3F6E) }.scale(0.94 + 0.08 * p.h(x / 2, y / 2, 1)));
+    "awning_ochre" => |p| p.paint(|p, x, _| if x % 16 < 8 { hx(0xC08A34) } else { hx(0x5E3A2A) }.scale(0.94 + 0.08 * p.h(x / 2, 0, 1)));
     "awning_green" => |p| p.paint(|p, x, _| if x % 16 < 8 { hx(0x3E7A4E) } else { hx(0xEFE6D6) }.scale(0.95 + 0.06 * p.h(x / 2, 0, 1)));
     "leather" => |p| { p.soil(hx(0x7A4E32), 0.5, 0.02); p.over(|p, x, y, c| if (p.n(x, y, 7, 4) - 0.5).abs() < 0.02 { c.scale(0.75) } else { c }) };
     "wax" => |p| p.plaster(hx(0xF0E2B8), 0.7);

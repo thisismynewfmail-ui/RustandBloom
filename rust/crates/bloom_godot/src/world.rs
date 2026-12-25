@@ -3,7 +3,10 @@
 use crate::sky::BloomSky;
 use crate::terrain::BloomTerrain;
 use bloom_core::time::{Clock, DAY, HOUR};
-use bloom_core::world::gen::Generator;
+use bloom_core::civ::arch;
+use bloom_core::civ::place::Exhibit;
+use bloom_core::civ::plan::Order;
+use bloom_core::world::gen::{Generator, Overlay};
 use bloom_core::world::map::{mi, Biome, Map, CELL, MAP};
 use bloom_core::world::weather::{Local, Weather};
 use godot::classes::{ResourceLoader, Shader, ShaderMaterial};
@@ -23,6 +26,7 @@ pub struct BloomWorld {
     weather: Option<Weather>,
     /// Test hook: pins the local weather to one state.
     pinned: Option<Local>,
+    shown: Vec<(String, Vector3, Vector3)>,
     roof_at: (i32, i32),
     roof_age: f32,
     ground_age: f32,
@@ -42,6 +46,49 @@ fn shader(path: &str) -> Gd<ShaderMaterial> {
     m
 }
 
+impl BloomWorld {
+    /// `exhibit=<culture>` lays its buildings out on a field: `only` filters by name,
+    /// `first`/`count` page through them, `tier` fixes wealth.
+    fn exhibit(&mut self, opts: &VarDictionary, map: &Map) -> Option<Arc<dyn Overlay>> {
+        let int = |k: &str| opts.get(k).and_then(|v| v.try_to::<i64>().ok());
+        let culture = int("exhibit")? as u8;
+        let only = opts.get("only").and_then(|v| v.try_to::<GString>().ok()).map(|s| s.to_string()).unwrap_or_default();
+        let (first, count) = (int("first").unwrap_or(0) as usize, int("count").unwrap_or(12) as usize);
+        let list: Vec<Order> = (0..arch::COUNT as u16)
+            .filter(|a| arch::builds(culture, *a) && (only.is_empty() || only.split(',').any(|o| arch::ARCHES[*a as usize].name == o.replace('_', " "))))
+            .skip(first)
+            .take(count)
+            .map(|a| {
+                let t = arch::ARCHES[a as usize].tier;
+                let tier = int("tier").map_or((t.0 + t.1 + 1) / 2, |v| (v as u8).clamp(t.0, t.1));
+                Order { arch: a, culture, tier, seed: int("vary").unwrap_or(1) as u64 * 7919 + a as u64, attached: [false; 4], w: 0, d: 0 }
+            })
+            .collect();
+        // somewhere green and dry near the middle
+        let i = (0..(MAP * MAP) as usize)
+            .filter(|i| map.biome[*i] == Biome::Meadow as u8 && map.near[*i].is_empty() && map.lake[*i] == 0.0)
+            .min_by_key(|i| (*i as i32 % MAP - MAP / 2).pow(2) + (*i as i32 / MAP - MAP / 2).pow(2))? as i32;
+        let (x, z) = (i % MAP * 32, i / MAP * 32);
+        let y = map.ground(x as f32, z as f32).0 as i32 + 3;
+        let e = Exhibit::new(x, z, y, int("wide").unwrap_or(120) as i32, &list);
+        self.shown = e
+            .items
+            .iter()
+            .map(|p| {
+                let s = &p.stand;
+                let (w, d) = s.span();
+                let h = p.plan.bulk.iter().map(|b| b.hi[1]).max().unwrap_or(5);
+                (
+                    arch::title(p.plan.order.arch, culture).to_string(),
+                    Vector3::new(s.x as f32 + w as f32 * 0.5, y as f32 + 1.0, s.z as f32 + d as f32 * 0.5),
+                    Vector3::new(w as f32, h as f32, d as f32),
+                )
+            })
+            .collect();
+        Some(Arc::new(e))
+    }
+}
+
 #[godot_api]
 impl BloomWorld {
     /// Raise a world. Options: `seed`, `view`, `horizon`.
@@ -49,6 +96,7 @@ impl BloomWorld {
     fn open(&mut self, opts: VarDictionary) {
         let int = |k: &str, d: i64| opts.get(k).and_then(|v| v.try_to::<i64>().ok()).unwrap_or(d);
         let map = Arc::new(Map::generate(int("seed", 1) as u64));
+        let over = self.exhibit(&opts, &map);
         let mut terrain = BloomTerrain::new_alloc();
         let mut sky = BloomSky::new_alloc();
         self.base_mut().add_child(&sky);
@@ -56,7 +104,7 @@ impl BloomWorld {
         let far = shader("res://shaders/far.gdshader");
         {
             let mut t = terrain.bind_mut();
-            t.start(mats.clone(), far, int("view", 9) as i32, Arc::new(Generator { map: map.clone(), over: None }), Arc::default());
+            t.start(mats.clone(), far, int("view", 9) as i32, Arc::new(Generator { map: map.clone(), over }), Arc::default());
         }
         let tiles = BloomTerrain::textures();
         let climate = terrain.bind().climate();
@@ -83,6 +131,12 @@ impl BloomWorld {
         self.terrain = Some(terrain);
         self.sky = Some(sky);
         self.roof_age = 99.0;
+    }
+
+    /// Where the exhibited buildings stand: centre and size, for the camera.
+    #[func]
+    fn exhibits(&self) -> VarArray {
+        self.shown.iter().map(|(n, a, b)| vdict! { "name" => n.as_str(), "at" => *a, "size" => *b }.to_variant()).collect()
     }
 
     #[func]

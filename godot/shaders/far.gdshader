@@ -28,8 +28,8 @@ float hash12(vec2 p) {
 
 vec3 foliage(vec4 c, bool grass, float season) {
 	float t = c.r, r = c.g;
-	vec3 lush = mix(vec3(0.27, 0.50, 0.25), vec3(0.36, 0.58, 0.14), smoothstep(0.12, 0.62, t));
-	vec3 dry = mix(vec3(0.44, 0.58, 0.22), vec3(0.78, 0.62, 0.20), smoothstep(0.38, 0.78, t));
+	vec3 lush = mix(vec3(0.25, 0.46, 0.24), vec3(0.33, 0.53, 0.14), smoothstep(0.12, 0.62, t));
+	vec3 dry = mix(vec3(0.38, 0.50, 0.19), vec3(0.74, 0.58, 0.20), smoothstep(0.38, 0.78, t));
 	vec3 g = mix(dry, lush, smoothstep(0.18, 0.50, r));
 	float spring = max(0.0, 1.0 - min(abs(season), abs(season - 4.0)));
 	float autumn = max(0.0, 1.0 - abs(season - 2.0));

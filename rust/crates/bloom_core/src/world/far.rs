@@ -159,6 +159,34 @@ pub fn build(g: &Generator, level: usize, tx: i32, tz: i32) -> FarMesh {
             wall(cells[at(x + 1, z)], [[x1, z1], [x1, z0]], [1.0, 0.0, 0.0]);
         }
     }
+    // Finer land replaces this tile square by square. Along every line where that can
+    // happen, hang a curtain so no daylight shows through the join.
+    let every = [8, 16, 16][level];
+    for a in (0..=n).step_by(every) {
+        for turn in [false, true] {
+            let mut b = 1;
+            while b <= n {
+                let cell = |k: usize| {
+                    let i = a.clamp(1, n);
+                    cells[if turn { at(k, i) } else { at(i, k) }]
+                };
+                let c = cell(b);
+                let mut e = b + 1;
+                while e <= n && cell(e) == c {
+                    e += 1;
+                }
+                let (p, q, r) = (a as f32 * st, (b - 1) as f32 * st, (e - 1) as f32 * st);
+                let (y, low) = (c.y as f32 - 0.02, c.y as f32 - st.min(12.0));
+                let side = if c.k == GRASSY { (tex::mean(tex::id("dirt")).lerp(c.c, 0.35), PLAIN) } else { (c.c, c.k) };
+                if turn {
+                    m.quad([[r, y, p], [r, low, p], [q, low, p], [q, y, p]], [0.0, 0.0, -1.0], side.0, side.1);
+                } else {
+                    m.quad([[p, y, q], [p, low, q], [p, low, r], [p, y, r]], [-1.0, 0.0, 0.0], side.0, side.1);
+                }
+                b = e;
+            }
+        }
+    }
     trees(g, level, ox, oz, &mut m);
     if let Some(o) = &g.over {
         let mut v = Vec::new();

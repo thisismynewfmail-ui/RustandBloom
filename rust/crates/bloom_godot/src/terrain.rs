@@ -566,7 +566,7 @@ impl BloomTerrain {
                 t.update(&i);
             }
         }
-        (self.queued.len() + self.backlog.len()) as i32 + self.slots.values().filter(|s| s.pending != 0).count() as i32
+        (self.queued.len() + self.backlog.len()) as i32 + self.slots.values().filter(|s| s.pending != 0).count() as i32 + self.horizon.values().filter(|h| h.is_none()).count() as i32
     }
 
     /// A piece of furniture or a workstation as a mesh of its own.

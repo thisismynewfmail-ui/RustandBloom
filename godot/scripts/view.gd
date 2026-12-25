@@ -17,7 +17,13 @@ func _ready() -> void:
 	add_child(w)
 	w.time_scale = 0.0
 	w.budget_ms = 200.0
-	w.open({"seed": int(num("seed", 5)), "view": int(num("view", 6))})
+	var opts := {"seed": int(num("seed", 5)), "view": int(num("view", 6))}
+	for k in ["exhibit", "first", "count", "tier", "vary", "wide"]:
+		if args.has(k):
+			opts[k] = int(num(k, 0))
+	if args.has("only"):
+		opts["only"] = args["only"]
+	w.open(opts)
 	w.set_time(num("hour", 10.0), num("season", 0.8))
 	if not args.has("live"):
 		w.pin_weather({"cloud": num("cloud", 0.35), "rain": num("rain", 0.0), "temp": num("temp", 14.0), "wind": num("wind", 5.0),
@@ -38,6 +44,8 @@ func _ready() -> void:
 	cam.position = at + Vector3(0, num("up", 2.0), 0)
 	cam.rotation_degrees = Vector3(num("pitch", -6.0), num("yaw", 30.0), 0)
 	cam.current = true
+	if args.has("exhibit"):
+		_frame_exhibit(w, cam)
 	var t0 := Time.get_ticks_msec()
 	RenderingServer.render_loop_enabled = false # nothing to look at until the ground exists
 	var left := 1
@@ -56,7 +64,7 @@ func _ready() -> void:
 	print("%d draw calls, %d k primitives" % [
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
-	if args.has("count"):
+	if args.has("budget"):
 		await _count(w)
 	get_viewport().get_texture().get_image().save_png(args.get("out", "user://view.png"))
 	get_tree().quit()
@@ -81,3 +89,30 @@ func _count(w: BloomWorld) -> void:
 	var bare: int = await prims.call()
 	print("total %dk | shadows %dk | horizon %dk | sky %dk | near %dk" % [all, all - flat, flat - near, near - bare, bare])
 	w.sky.visible = true
+
+
+## Look at the exhibition, or at one building in it.
+func _frame_exhibit(w: BloomWorld, cam: Camera3D) -> void:
+	var lo := Vector3.INF
+	var hi := -Vector3.INF
+	var all := w.exhibits()
+	var pick := int(num("pick", -1))
+	for i in all.size():
+		if pick >= 0 and i != pick:
+			continue
+		var e: Dictionary = all[i]
+		var half: Vector3 = e["size"] * 0.5
+		lo = lo.min(e["at"] - Vector3(half.x, 0, half.z))
+		hi = hi.max(e["at"] + Vector3(half.x, e["size"].y, half.z))
+	var mid := (lo + hi) * 0.5
+	var size := hi - lo
+	if args.has("inside"):
+		# stand just within the door, or wherever `off` says
+		var o := String(args.get("off", "0,1.6,0")).split(",")
+		cam.position = Vector3(mid.x + float(o[0]), lo.y + float(o[1]), hi.z + float(o[2]))
+		return
+	var back := maxf(size.x * 0.62, size.z * 0.9 + size.y * 0.5) * num("back", 1.0)
+	var a := deg_to_rad(num("yaw", 24.0))
+	var rise := num("up", 0.55)
+	cam.position = mid + Vector3(sin(a) * back, size.y * 0.1 + back * rise, cos(a) * back)
+	cam.look_at(Vector3(mid.x, lo.y + size.y * 0.32, mid.z))

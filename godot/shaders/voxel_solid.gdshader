@@ -6,7 +6,12 @@ void fragment() {
 	vec4 t = texture(tiles, vec3(UV, float(layer)));
 	vec3 c = t.rgb * dye;
 	bool tint = (flags & (GRASS | LEAF)) != 0;
-	if (tint && t.a < 0.90) c *= leaf_tint * 1.35;
+	if (tint && t.a < 0.90) {
+		// pasture is never one green: broad drifts, stepped so they stay square
+		vec2 q = floor(wpos.xz) * 0.043;
+		float drift = sin(q.x * 1.7 + sin(q.y * 1.3) * 1.9) * 0.5 + sin(q.y * 2.3 + sin(q.x * 0.9) * 2.1) * 0.5;
+		c *= leaf_tint * (1.33 + 0.16 * drift + 0.10 * (hash12(floor(wpos.xz)) - 0.5)) * vec3(1.0 + 0.07 * drift, 1.0, 1.0 - 0.05 * drift);
+	}
 	vec3 n = normalize(wnrm);
 	float rough;
 	settle(c, rough, n, UV);
