@@ -94,7 +94,7 @@ pub struct Def {
 // Shared palettes
 const EARTH: &[u32] = &[0x6B5138, 0x7E6A4A, 0x54432F, 0x8A7B5C, 0x4C4A38, 0x75553A];
 const RUSTIC: &[u32] = &[0x9C4A32, 0x4D6240, 0xB98A3E, 0x4A5F78, 0x7B3B3A, 0xC7B58E];
-const OLIVE: &[u32] = &[0x86A062, 0x7A9660, 0x93A86C, 0x6E8A5C];
+const OLIVE: &[u32] = &[0x788E5C, 0x6F875C, 0x879A66, 0x647C55];
 const WHITES: &[u32] = &[0xEDE8DC, 0xE4E6EA, 0xD9D2C2, 0xF3EFE8];
 const INK: &[u32] = &[0x24262C, 0x2E3038, 0x1D1C22, 0x383A44];
 const DENIMS: &[u32] = &[0x4A6A92, 0x35507A, 0x6D8CB0, 0x2B3A55];
@@ -143,7 +143,7 @@ defs! {
     boxers "boxers" InnerBottom Cloth [top 13.5, hem 20.0, legs 5.0] Cotton DENIMS WHITES [Solid Check StripeV] M ["metro" "crown" "deep" "hearth"] 0.1 0.1 0.0 6.0;
     braies "linen braies" InnerBottom Cloth [top 13.0, hem 20.0, legs 6.0] Linen WHITES SANDS [Solid] Any ["grau" "hearth" "ossu" "salt" "yuki" "poor"] 0.1 0.15 0.0 4.0;
     // ---- outer tops -------------------------------------------------------
-    alexshirt "tied tunic shirt" OuterTop Cloth [top 0.0, hem 13.0, sleeve 9.0, ease 0.25, neck N::Cowl, extra X::Sash] Cotton OLIVE INK [Yoke] F ["hearth" "salt" "explorer" "maker"] 0.3 0.3 0.0 26.0;
+    alexshirt "tied tunic shirt" OuterTop Cloth [top 0.0, hem 13.0, sleeve 13.0, ease 0.04, neck N::Cowl, extra X::Sash] Cotton OLIVE INK [Yoke] F ["hearth" "salt" "explorer" "maker"] 0.3 0.3 0.0 26.0;
     tshirt "t-shirt" OuterTop Cloth [top 0.2, hem 13.8, sleeve 6.0, ease 0.55, neck N::Crew] Cotton BRIGHT WHITES [Solid StripeH Panel Dots] Any ["metro" "kuro" "salt" "deep" "young"] 0.1 0.2 0.0 12.0;
     croptop "cropped tee" OuterTop Cloth [top 0.3, hem 10.0, sleeve 4.5, ease 0.35, neck N::Scoop] Cotton PASTEL WHITES [Solid StripeH] F ["metro" "kuro" "young" "extra"] 0.1 0.1 0.0 15.0;
     blouse "blouse" OuterTop Cloth [top 0.0, hem 13.0, sleeve 16.0, ease 0.45, neck N::Collar, front Fr::Buttons, extra X::Bow] Silk PASTEL WHITES [Solid Dots Floral] F ["crown" "metro" "office" "soft" "rich"] 0.65 0.25 0.0 38.0;
@@ -201,7 +201,7 @@ defs! {
     footwraps "foot wraps" FeetInner Cloth [legs 18.0] Linen SANDS WHITES [Ribs] Any ["ossu" "salt" "poor" "grau"] 0.0 0.25 0.0 1.0;
     // ---- shoes ------------------------------------------------------------
     workboots "work boots" FeetOuter Boot [legs 19.5] Leather HIDES INK [Solid] Any ["hearth" "deep" "salt" "maker" "farmer" "miner" "explorer"] 0.2 0.5 0.1 40.0;
-    slateboots "slate boots" FeetOuter TallBoot [legs 17.0] Leather INK INK [Solid] Any ["hearth" "salt" "explorer" "grau" "maker"] 0.3 0.5 0.1 46.0;
+    slateboots "slate boots" FeetOuter TallBoot [legs 19.8] Leather INK INK [Solid] Any ["hearth" "salt" "explorer" "grau" "maker"] 0.3 0.5 0.1 46.0;
     ridingboots "riding boots" FeetOuter TallBoot [legs 13.8] Leather HIDES INK [Solid] Any ["crown" "grau" "noble" "guard" "soldier"] 0.7 0.5 0.15 90.0;
     sneakers "sneakers" FeetOuter Sneaker [legs 23.0] Canvas BRIGHT WHITES [Panel] Any ["metro" "kuro" "young" "sport" "preppy"] 0.1 0.25 0.0 48.0;
     loafers "loafers" FeetOuter Flat [legs 24.5] Leather HIDES INK [Solid] Any ["metro" "crown" "office" "scholar" "shop"] 0.8 0.2 0.0 62.0;

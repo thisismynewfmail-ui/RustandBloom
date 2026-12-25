@@ -393,7 +393,7 @@ impl Cloth<'_> {
             Part::Arm(_) => 0.8 - r * 0.075 - if t.inner() { 0.6 } else { 0.0 },
             Part::Leg(_) => {
                 let c = if t.face % 2 == 0 { 0.55 * (1.0 - (t.mid() / 4.0).powi(2)) } else { 0.0 };
-                0.55 + c - r * 0.075 - if t.inner() { 0.5 } else { 0.0 }
+                0.75 + c - r * 0.095 - if t.inner() { 0.5 } else { 0.0 }
             }
             Part::Skirt => {
                 let fold = ((t.gx as f32 * 0.785).sin() + (t.gx as f32 * 0.39).sin()) * 0.45;

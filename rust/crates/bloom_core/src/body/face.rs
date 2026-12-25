@@ -282,9 +282,9 @@ impl EyeBox {
 fn eye(c: &mut Canvas, look: &FaceLook, st: &FaceState, i: usize, sk: &Ramp, old: f32) {
     let s = if i == 0 { -1 } else { 1 };
     let gap = look.eye_gap.round() as i32;
-    let w = (12.6 * look.eye_w).round().clamp(10.0, 15.0) as i32;
+    let w = (13.0 * look.eye_w).round().clamp(10.0, 15.0) as i32;
     let h = (10.4 * look.eye_h).round().clamp(7.0, 12.0) as i32;
-    let y_bot = 42;
+    let y_bot = 43;
     let e = EyeBox { x_in: if s < 0 { 18 - gap } else { 33 + gap }, s, w, y_top: y_bot - h, y_bot };
 
     let ruined = st.ruined[i];
@@ -513,7 +513,7 @@ fn brow(c: &mut Canvas, look: &FaceLook, st: &FaceState, i: usize, e: &EyeBox) {
 }
 
 fn mouth(c: &mut Canvas, look: &FaceLook, st: &FaceState, sk: &Ramp, old: f32) {
-    let cy = 47;
+    let cy = 48;
     let lipc = {
         let nat = sk.at(3).mix(Rgb::hex(0xD0605C), if look.male { 0.24 } else { 0.42 });
         look.lipstick

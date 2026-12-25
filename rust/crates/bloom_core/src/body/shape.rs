@@ -202,24 +202,26 @@ impl Shape {
         let s = h / 53.0 * (1.0 + 0.30 * youth);
 
         // The reference is a shade over four heads tall; that ratio is most of its charm.
-        let head_frac = 0.233 + 0.105 * youth + if p.male && adult { -0.006 } else { 0.0 };
+        let head_frac = 0.238 + 0.100 * youth + if p.male && adult { -0.006 } else { 0.0 };
         let head_h = (h * head_frac).clamp(7.5, 14.4);
         let chin = h - head_h;
-        let shoulder = chin - 0.95 * (h / 53.0);
-        let leg_share = 0.518 + 0.012 * p.limb.clamp(-2.0, 2.0) - 0.075 * youth;
+        let shoulder = chin - 0.70 * (h / 53.0);
+        // Measured off the reference: belt 6.5/24 of the way from shoulder to floor,
+        // hips fullest at 10/24, knees at 16/24.
+        let leg_share = if p.male && adult { 0.478 } else { 0.466 } + 0.012 * p.limb.clamp(-2.0, 2.0) - 0.050 * youth;
         let hip = h * leg_share;
         let crotch = hip - 1.5 * (h / 53.0);
         let ankle = 2.9 * s.min(h / 44.0);
         let knee = ankle + (hip - ankle) * 0.485;
         let torso_len = shoulder - crotch;
-        let waist = shoulder - torso_len * 11.0 / TORSO_ROWS;
+        let waist = shoulder - torso_len * 11.5 / TORSO_ROWS;
         let chest = shoulder - torso_len * 5.0 / TORSO_ROWS;
 
         let df = c.fat - 0.35;
         let dm = c.muscle - 0.4;
         let fat = |k: f32| df * k;
         let k = s;
-        let r = [0.0, 1.0, 3.0, 5.0, 6.3, 8.0, 11.0, 14.0, 17.0, 19.0, 20.0];
+        let r = [0.0, 1.0, 3.0, 5.0, 6.4, 8.0, 11.5, 14.5, 17.6, 19.2, 20.0];
 
         let (mut hw, mut hf, mut hb);
         if !adult {
@@ -244,11 +246,11 @@ impl Shape {
             }
         } else {
             let low = 0.6 + 0.8 * p.fat_low;
-            hw = [4.2, 5.0, 5.2, 5.2, 5.0, 4.6, 4.25, 5.55, 6.85, 7.0, 6.95];
-            hf = [2.0, 2.6, 2.9, 3.0, 2.9, 2.6, 2.5, 2.8, 3.1, 3.1, 2.9];
-            hb = [2.2, 2.6, 2.7, 2.6, 2.5, 2.35, 2.4, 3.2, 4.1, 4.15, 3.9];
-            let bust = (1.75 + 0.52 * p.bust + fat(2.2)).clamp(0.35, 3.6);
-            let bump = [0.0, 0.12, 0.62, 1.0, 0.62, 0.06, 0.0, 0.0, 0.0, 0.0, 0.0];
+            hw = [3.9, 4.6, 4.75, 4.75, 4.65, 4.4, 4.2, 5.25, 6.55, 6.7, 6.68];
+            hf = [2.0, 2.5, 2.8, 2.9, 2.85, 2.6, 2.5, 2.85, 3.25, 3.3, 3.1];
+            hb = [2.2, 2.6, 2.7, 2.6, 2.5, 2.35, 2.45, 3.25, 4.35, 4.45, 4.2];
+            let bust = (1.85 + 0.50 * p.bust + fat(2.2)).clamp(0.35, 3.6);
+            let bump = [0.0, 0.08, 0.46, 0.86, 1.0, 0.10, 0.0, 0.0, 0.0, 0.0, 0.0];
             for i in 0..11 {
                 let up = 1.0 - smooth(5.0, 11.0, r[i]);
                 let mid = smooth(6.0, 11.0, r[i]) * (1.0 - smooth(14.0, 18.0, r[i]));
@@ -282,9 +284,9 @@ impl Shape {
             lf = [3.0, 3.2, 3.25, 3.05, 2.85, 2.7, 2.6, 2.4, 2.3, 2.3];
             lb = [3.1, 3.1, 3.0, 2.75, 2.55, 2.75, 3.05, 2.5, 2.3, 2.3];
         } else {
-            lw = [3.25, 3.38, 3.36, 2.94, 2.46, 2.42, 2.54, 2.26, 2.1, 2.1];
-            lf = [3.0, 3.2, 3.25, 2.95, 2.68, 2.55, 2.42, 2.25, 2.2, 2.25];
-            lb = [4.0, 4.0, 3.55, 2.9, 2.45, 2.6, 2.95, 2.45, 2.2, 2.25];
+            lw = [3.18, 3.28, 3.26, 2.92, 2.52, 2.50, 2.58, 2.36, 2.22, 2.22];
+            lf = [3.1, 3.3, 3.3, 3.0, 2.75, 2.6, 2.48, 2.35, 2.3, 2.3];
+            lb = [4.25, 4.2, 3.7, 3.0, 2.55, 2.7, 2.95, 2.55, 2.3, 2.3];
         }
         for i in 0..10 {
             let th = 1.0 - smooth(8.0, 14.0, lr[i]);
@@ -320,8 +322,8 @@ impl Shape {
             BodyForm::Broad => 1.22,
         } * if p.male && adult { 1.12 } else { 1.0 };
         let ar = [0.0, 1.0, 3.0, 6.0, 9.5, 11.0, 14.0, 17.5, 20.0];
-        let mut aw = [1.25, 1.42, 1.46, 1.42, 1.36, 1.40, 1.36, 1.24, 1.2];
-        let mut ad = [1.5, 1.70, 1.76, 1.70, 1.60, 1.66, 1.58, 1.44, 1.4];
+        let mut aw = [1.35, 1.48, 1.50, 1.46, 1.42, 1.42, 1.40, 1.36, 1.34];
+        let mut ad = [1.6, 1.80, 1.84, 1.80, 1.74, 1.74, 1.70, 1.64, 1.62];
         for i in 0..9 {
             let up = 1.0 - smooth(7.0, 14.0, ar[i]);
             aw[i] = aw[i] * form + fat(1.1) * (0.4 + 0.6 * up) + dm * (0.35 + 0.75 * up);
@@ -329,12 +331,13 @@ impl Shape {
         }
         let arm = [Curve::new(&ar, &sc(&aw)), Curve::new(&ar, &sc(&ad))];
         let shoulder_x = torso[0].at(1.6) + arm[0].at(1.5) - 0.25 * k;
-        // reach: fingertips to mid thigh
-        let arm_len = (h * 0.44) * (1.0 + 0.015 * p.limb.clamp(-2.0, 2.0)) * (1.0 - 0.06 * youth);
-        let hand_len = 4.3 * k;
-        let limb = arm_len - hand_len;
+        // Shoulder to fingertip is 10/24 of shoulder height on the reference: the
+        // hands finish level with the hips, not down the thigh.
+        let arm_len = shoulder * if p.male && adult { 0.440 } else { 0.420 } * (1.0 + 0.012 * p.limb.clamp(-2.0, 2.0));
+        let hand_len = 3.1 * k;
+        let limb = arm_len - hand_len - 1.15 * k;
         let sh_y = shoulder - 1.3 * k;
-        let elbow = sh_y - limb * 0.53;
+        let elbow = sh_y - limb * 0.50;
         let wrist = sh_y - limb;
 
         Shape {

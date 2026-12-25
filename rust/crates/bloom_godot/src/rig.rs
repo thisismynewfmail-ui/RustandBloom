@@ -134,7 +134,7 @@ impl NpcRig {
         ph.height = 165.0;
         ph.skin = 0.45;
         ph.freckle = 0.0;
-        ph.eumelanin = 0.16;
+        ph.eumelanin = 0.24;
         ph.pheomelanin = 1.0;
         ph.iris_mel = 0.10;
         ph.iris_yel = 0.72;

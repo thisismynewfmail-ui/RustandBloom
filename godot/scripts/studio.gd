@@ -17,6 +17,7 @@ func _ready() -> void:
 		"turn": _turn()
 		"crowd": _crowd()
 		"face": _face()
+		"match": _match()
 		"strip": _strip()
 		"acts": _acts()
 		"moods": _moods()
@@ -62,6 +63,7 @@ func _rig() -> NpcRig:
 	var r := NpcRig.new()
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/person.gdshader")
+	m.set_shader_parameter("shadow_relief", 0.30)
 	r.body_material = m
 	var f: ShaderMaterial = m.duplicate()
 	f.set_shader_parameter("shadow_relief", 0.72)
@@ -95,6 +97,17 @@ func _turn() -> void:
 		_camera(Vector3(0.0, 1.50, -4.6), Vector3(0, 1.36, 0), 17.0 if not args.has("narrow") else 9.0)
 	else:
 		_camera(Vector3(0, 1.35, -5.6 / z), Vector3(0, 0.86, 0), 26.0)
+
+
+## Same framing as NPC_refs/front495.png and sides.jpg, for overlaying.
+func _match() -> void:
+	for i in 3:
+		var r := _rig()
+		r.build_reference()
+		r.rest_pose(0.16)
+		r.position.x = (1 - i) * 1.55
+		r.rotation_degrees.y = [0.0, -90.0, 180.0][i]
+	_camera(Vector3(0, 2.15, -5.4), Vector3(0, 0.80, 0), 24.0)
 
 
 ## Portraits: one face, many moods.

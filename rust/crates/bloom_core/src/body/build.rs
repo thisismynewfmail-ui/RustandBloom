@@ -298,23 +298,23 @@ fn hand_mesh(b: &mut Builder, cx: &Ctx, sd: i8, [hand, fing, thumb]: [B; 3], l: 
     let u = paint::unwrap(Part::Hand(sd));
     let (ox, oy) = l.at();
     let uv = |x: f32, y: f32| Vec2::new(ox as f32 + u.x + x, oy as f32 + u.y + y);
-    let (wx, wz) = ((w.hw * 1.72 + t * 2.0).max(1.2), w.hf * 1.92 + t * 2.0);
+    let (wx, wz) = ((w.hw * 1.90 + t * 2.0).max(1.2), w.hf * 1.96 + t * 2.0);
     let len = s.hand_len;
     let x = side * s.shoulder_x;
     // The palm continues the arm's box; the fingers taper it off.
     b.slab(Vec3::new(x, s.wrist - len * 0.22, 0.0), Vec3::new(wx, len * 0.52, wz), Quat::IDENTITY, Vec2::new(0.94, 0.98), uv(4.3, 0.0), WHITE, &|_| W::one(hand));
     b.slab(
         Vec3::new(x, s.wrist - len * 0.68, 0.0),
-        Vec3::new(wx * 0.86, len * 0.46, wz * 0.92),
+        Vec3::new(wx * 0.95, len * 0.46, wz * 0.97),
         Quat::IDENTITY,
-        Vec2::new(0.80, 0.90),
+        Vec2::new(0.90, 0.95),
         uv(4.3, 3.0),
         WHITE,
         &|v| W::mix(hand, fing, ((s.wrist - len * 0.42 - v.y) / (0.12 * len)).clamp(0.0, 1.0)),
     );
     b.slab(
-        Vec3::new(x - side * 0.15 * s.s, s.wrist - len * 0.36, -wz * 0.5 - 0.32 * s.s),
-        Vec3::new(wx * 0.52, len * 0.42, 1.0 * s.s + t),
+        Vec3::new(x - side * 0.25 * s.s, s.wrist - len * 0.34, -wz * 0.5 - 0.12 * s.s),
+        Vec3::new(wx * 0.40, len * 0.42, 0.55 * s.s + t),
         Quat::from_rotation_x(-0.32),
         Vec2::splat(0.85),
         uv(4.3, 2.0),
@@ -533,10 +533,10 @@ fn extra(b: &mut Builder, cx: &Ctx, e: Extra, l: Layer, t: f32, show: bool) {
         Extra::Sash => {
             // the reference's black sash: wide wrap, side knot, two ragged tails,
             // and the shirt's hem showing under it front and back
-            band(b, cx, 10.6, 12.8, t + 0.42 * k, Sw::Second.uv(l));
-            let y = s.torso(11.8).y;
-            let x = -s.torso(11.8).hw * 0.66;
-            let z = hipz(11.8) - 0.75 * k;
+            band(b, cx, 10.9, 13.3, t + 0.46 * k, Sw::Second.uv(l));
+            let y = s.torso(12.3).y;
+            let x = -s.torso(12.3).hw * 0.66;
+            let z = hipz(12.3) - 0.75 * k;
             let sw = Sw::Second.uv(l);
             b.slab(Vec3::new(x, y - 0.1 * k, z), Vec3::new(1.9, 1.8, 1.1) * k, Quat::from_rotation_z(0.35), Vec2::ONE, sw, WHITE, &flap(B::Pelvis));
             b.slab(Vec3::new(x - 1.5 * k, y + 0.5 * k, z + 0.1), Vec3::new(2.1, 1.15, 0.6) * k, Quat::from_rotation_z(0.62), Vec2::ONE, sw, [214; 4], &flap(B::Pelvis));
@@ -546,10 +546,10 @@ fn extra(b: &mut Builder, cx: &Ctx, e: Extra, l: Layer, t: f32, show: bool) {
                 b.slab(Vec3::new(x + (dx - a * 1.9) * k, y - (0.5 + len * 0.73) * k, z - 0.08), Vec3::new(1.35, len * 0.52, 0.36) * k, Quat::from_rotation_z(-a * 1.3), Vec2::new(0.8, 1.0), sw, [226; 4], &sway);
             }
             for (bone, dir) in [(B::FlapF, -1.0f32), (B::FlapB, 1.0)] {
-                let q = s.torso(13.6);
+                let q = s.torso(14.2);
                 let zz = if dir < 0.0 { -q.hf } else { q.hb } + dir * (t + 0.25 * k);
-                let (w, h) = (s.torso(13.0).hw * 1.45, 3.6 * k);
-                b.slab(Vec3::new(if dir < 0.0 { 0.5 * k } else { 0.0 }, s.torso(12.4).y - h * 0.5, zz), Vec3::new(w, h, 0.32 * k), Quat::from_rotation_x(dir * -0.12), Vec2::new(1.08, 1.0), Sw::MainDark.uv(l), WHITE, &flap(bone));
+                let (w, h) = (s.torso(13.0).hw * 1.5, 3.9 * k);
+                b.slab(Vec3::new(if dir < 0.0 { 0.5 * k } else { 0.0 }, s.torso(12.9).y - h * 0.5, zz), Vec3::new(w, h, 0.32 * k), Quat::from_rotation_x(dir * -0.12), Vec2::new(1.08, 1.0), Sw::Main.uv(l), [206, 206, 206, 255], &flap(bone));
             }
         }
         Extra::Belt => {
@@ -1088,10 +1088,10 @@ impl PersonLook {
         let mut o = Outfit::default();
         o.put(Garment::named("mockneck", 0x26262C, 0x26262C, Pattern::Solid, 1));
         o.put(Garment::named("briefs", 0x6F7785, 0xE4E6EA, Pattern::Solid, 1));
-        o.put(Garment::named("alexshirt", 0x86A062, 0x1E1D20, Pattern::Yoke, 1));
-        o.put(Garment::named("trousers", 0x5C473A, 0x4A3A30, Pattern::Solid, 1));
+        o.put(Garment::named("alexshirt", 0x788E5C, 0x1E1D20, Pattern::Yoke, 1));
+        o.put(Garment::named("trousers", 0x53413A, 0x40332E, Pattern::Solid, 1));
         o.put(Garment::named("socks", 0xE4E6EA, 0x2E3038, Pattern::Solid, 1));
-        o.put(Garment::named("slateboots", 0x3A3E4C, 0x24262C, Pattern::Solid, 1));
+        o.put(Garment::named("slateboots", 0x34363F, 0x24262C, Pattern::Solid, 1));
         PersonLook {
             pheno,
             cond: Condition { age: 25.0, fat: 0.33, muscle: 0.42, pregnant: 0.0 },

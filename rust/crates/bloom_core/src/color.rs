@@ -152,8 +152,16 @@ impl Ramp {
             }
             // Highlights compress near white, shadows near black.
             let dl = k * spread * if k > 0.0 { (1.05 - l).clamp(0.25, 1.0) * 1.6 } else { (l + 0.25).min(1.0) };
-            // Rotate the hue toward yellow (~1.9 rad) for light, violet (~-0.9) for dark.
-            let target = if k > 0.0 { 1.75f32 } else { -0.9 };
+            // Light drifts to yellow. Shadow drifts the short way to blue-violet:
+            // oranges through red, but greens through teal, never through mustard.
+            let hp = h.rem_euclid(std::f32::consts::TAU);
+            let target = if k > 0.0 {
+                1.75f32
+            } else if (1.95..4.7).contains(&hp) {
+                4.7
+            } else {
+                -0.9
+            };
             let mut d = target - h;
             while d > std::f32::consts::PI {
                 d -= std::f32::consts::TAU;
