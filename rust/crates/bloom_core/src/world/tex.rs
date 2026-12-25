@@ -1,0 +1,1070 @@
+//! Block and prop textures, painted procedurally at 32 texels per block.
+//!
+//! Alpha carries meaning: 0 hole, `TINT` takes the biome or dye colour, `GLOW`
+//! emits light, 255 plain. Natural materials are painted in two-texel clusters so
+//! they keep the chunky read of the references; masonry and joinery stay crisp.
+
+use crate::color::{Canvas, Ramp, Rgb};
+use crate::noise::tile_value;
+use crate::rng::{hash01, hash_str, Rng};
+use rustc_hash::FxHashMap;
+use std::sync::OnceLock;
+
+pub const N: i32 = 32;
+pub const TINT: u8 = 200;
+pub const GLOW: u8 = 245;
+
+fn hx(v: u32) -> Rgb {
+    Rgb::hex(v)
+}
+
+struct P {
+    c: Canvas,
+    s: u64,
+}
+
+fn wrap(v: i32) -> i32 {
+    v.rem_euclid(N)
+}
+
+impl P {
+    fn new(name: &str) -> P {
+        P { c: Canvas::new(N, N), s: hash_str(77, name) }
+    }
+    fn h(&self, a: i32, b: i32, k: i64) -> f32 {
+        hash01(self.s, &[a as i64, b as i64, k])
+    }
+    /// Tiling noise, `n` cells across.
+    fn n(&self, x: i32, y: i32, n: i32, k: u64) -> f32 {
+        let f = n as f32 / N as f32;
+        tile_value(self.s ^ k, (x as f32 + 0.5) * f, (y as f32 + 0.5) * f, n)
+    }
+    fn each(&mut self, f: impl Fn(&P, i32, i32) -> [u8; 4]) {
+        let mut out = Canvas::new(N, N);
+        for y in 0..N {
+            for x in 0..N {
+                out.put(x, y, f(self, x, y));
+            }
+        }
+        self.c = out;
+    }
+    fn paint(&mut self, f: impl Fn(&P, i32, i32) -> Rgb) {
+        self.each(|p, x, y| f(p, x, y).a(255));
+    }
+    /// Overlay that leaves alpha alone.
+    fn over(&mut self, f: impl Fn(&P, i32, i32, Rgb) -> Rgb) {
+        let src = self.c.clone();
+        for y in 0..N {
+            for x in 0..N {
+                let p = src.get(x, y);
+                let c = f(self, x, y, Rgb(p[0], p[1], p[2]));
+                self.c.put(x, y, [c.0, c.1, c.2, p[3]]);
+            }
+        }
+    }
+    fn alpha(&mut self, a: u8) {
+        for p in &mut self.c.px {
+            if p[3] > 0 {
+                p[3] = a;
+            }
+        }
+    }
+
+    // ---- natural ----------------------------------------------------------
+    fn soil(&mut self, base: Rgb, contrast: f32, pebbles: f32) {
+        let r = Ramp::new(base, 0.050, 0.35);
+        self.paint(|p, x, y| {
+            let (cx, cy) = (x / 2, y / 2);
+            let v = p.n(x, y, 6, 1) * 0.55 + p.n(x, y, 13, 2) * 0.45;
+            let j = p.h(cx, cy, 3) - 0.5;
+            let mut t = 3.0 + (v - 0.5) * 5.0 * contrast + j * 1.6 * contrast;
+            if p.h(cx, cy, 4) < pebbles {
+                t += 1.7;
+            }
+            r.at(t.round() as i32)
+        });
+    }
+    fn stone(&mut self, base: Rgb, contrast: f32) {
+        let r = Ramp::new(base, 0.045, 0.25);
+        self.paint(|p, x, y| {
+            // broad strata with ragged darker seams
+            let v = p.n(x, y, 4, 1) * 0.6 + p.n(x, y * 2, 8, 2) * 0.4;
+            let seam = (p.n(x, y, 5, 3) - 0.5).abs() < 0.035;
+            let j = p.h(x / 2, y / 2, 4) - 0.5;
+            let t = 3.0 + (v - 0.5) * 4.4 * contrast + j * 1.1 * contrast - if seam { 1.6 * contrast } else { 0.0 };
+            r.at(t.round() as i32)
+        });
+    }
+    /// Tiling Worley cells: (distance to edge, cell id hash, offset to centre)
+    fn cell(&self, x: i32, y: i32, n: i32, sq: f32) -> (f32, f32, f32, f32) {
+        let f = n as f32 / N as f32;
+        let (px, py) = ((x as f32 + 0.5) * f, (y as f32 + 0.5) * f);
+        let (ix, iy) = (px.floor() as i32, py.floor() as i32);
+        let (mut a, mut b, mut id, mut ox, mut oy) = (9.0f32, 9.0f32, 0.0, 0.0, 0.0);
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                let (gx, gy) = ((ix + dx).rem_euclid(n), (iy + dy).rem_euclid(n));
+                let cx = (ix + dx) as f32 + 0.5 + (self.h(gx, gy, 11) - 0.5) * 0.85;
+                let cy = (iy + dy) as f32 + 0.5 + (self.h(gx, gy, 12) - 0.5) * 0.85;
+                let (ex, ey) = ((px - cx).abs(), (py - cy).abs());
+                let d = ex.hypot(ey) * (1.0 - sq) + ex.max(ey) * sq;
+                if d < a {
+                    b = a;
+                    a = d;
+                    id = self.h(gx, gy, 13);
+                    ox = px - cx;
+                    oy = py - cy;
+                } else if d < b {
+                    b = d;
+                }
+            }
+        }
+        (b - a, id, ox, oy)
+    }
+    fn cobble(&mut self, base: Rgb, mortar: Rgb, n: i32) {
+        let r = Ramp::new(base, 0.052, 0.3);
+        self.paint(|p, x, y| {
+            let (e, id, ox, oy) = p.cell(x, y, n, 0.55);
+            if e < 0.15 {
+                return if e < 0.07 { mortar.scale(0.8) } else { mortar };
+            }
+            let lit = -(ox + oy) * 2.2;
+            let t = 3.0 + (id - 0.5) * 2.6 + lit + (p.h(x / 2, y / 2, 4) - 0.5) * 0.9;
+            r.at(t.round() as i32)
+        });
+    }
+
+    // ---- masonry ----------------------------------------------------------
+    /// Running-bond brick. `h` course height, `w` brick length, both in texels.
+    fn brick(&mut self, base: Rgb, mortar: Rgb, h: i32, w: i32, vary: f32) {
+        let r = Ramp::new(base, 0.048, 0.35);
+        self.paint(|p, x, y| {
+            let row = y / h;
+            let off = if row % 2 == 0 { 0 } else { w / 2 };
+            let col = wrap(x + off) / w;
+            let (lx, ly) = (wrap(x + off) % w, y % h);
+            if ly == h - 1 || lx == w - 1 {
+                return if p.h(x, y, 9) < 0.2 { mortar.scale(0.9) } else { mortar };
+            }
+            let id = p.h(col, row, 1);
+            let mut t = 3.0 + (id - 0.5) * 4.0 * vary + (p.h(x / 2, y, 2) - 0.5) * 1.0;
+            if ly == 0 {
+                t += 0.9;
+            }
+            if ly == h - 2 || lx == w - 2 {
+                t -= 0.9;
+            }
+            r.at(t.round() as i32)
+        });
+    }
+    /// Dressed stone in two block sizes.
+    fn ashlar(&mut self, base: Rgb, seam: Rgb, big: i32) {
+        let r = Ramp::new(base, 0.038, 0.25);
+        self.paint(|p, x, y| {
+            let row = y / big;
+            let w = if row % 2 == 0 { big * 2 } else { big + big / 2 };
+            let w = w.min(N);
+            let off = (p.h(row, 0, 7) * N as f32) as i32 / 2 * 2;
+            let xx = wrap(x + off);
+            let lx = xx % w;
+            let ly = y % big;
+            let last = (xx / w) * w + w > N; // the odd remainder joins its neighbour
+            if ly == big - 1 || (lx == w - 1 && !last) || xx == N - 1 {
+                return seam;
+            }
+            let id = p.h(xx / w, row, 1);
+            let mut t = 3.0 + (id - 0.5) * 2.2 + (p.n(x, y, 8, 2) - 0.5) * 1.8;
+            if ly == 0 || lx == 0 {
+                t += 1.1;
+            }
+            if ly == big - 2 {
+                t -= 1.0;
+            }
+            r.at(t.round() as i32)
+        });
+    }
+    fn tiles(&mut self, base: Rgb, grout: Rgb, n: i32, vary: f32, shine: bool) {
+        let r = Ramp::new(base, 0.040, 0.25);
+        self.paint(|p, x, y| {
+            let (lx, ly) = (x % n, y % n);
+            if lx == n - 1 || ly == n - 1 {
+                return grout;
+            }
+            let id = p.h(x / n, y / n, 1);
+            let mut t = 3.0 + (id - 0.5) * 3.0 * vary + (p.n(x, y, 7, 2) - 0.5) * 1.0;
+            if lx == 0 || ly == 0 {
+                t += 0.8;
+            }
+            if lx == n - 2 || ly == n - 2 {
+                t -= 0.7;
+            }
+            if shine && (lx + ly) == n / 2 {
+                t += 1.2;
+            }
+            r.at(t.round() as i32)
+        });
+    }
+    fn plaster(&mut self, base: Rgb, rough: f32) {
+        let r = Ramp::new(base, 0.022, 0.25);
+        self.paint(|p, x, y| {
+            let v = p.n(x, y, 4, 1) * 0.6 + p.n(x, y, 9, 2) * 0.4;
+            let t = 3.0 + (v - 0.5) * 4.0 * rough + (p.h(x / 2, y / 2, 3) - 0.5) * 1.2 * rough;
+            r.at(t.round() as i32)
+        });
+    }
+
+    // ---- wood -------------------------------------------------------------
+    fn planks(&mut self, base: Rgb, n: i32, vary: f32) {
+        let r = Ramp::new(base, 0.040, 0.4);
+        let h = N / n;
+        self.paint(|p, x, y| {
+            let row = y / h;
+            let ly = y % h;
+            let joint = (p.h(row, 0, 5) * 28.0) as i32 + 2;
+            if ly == h - 1 {
+                return r.at(0);
+            }
+            if x == joint {
+                return r.at(1);
+            }
+            let piece = row * 2 + (x > joint) as i32;
+            let grain = p.n(x, y * 4 + piece * 9, 6, 2);
+            let mut t = 3.0 + (p.h(piece, 1, 1) - 0.5) * 2.6 * vary + (grain - 0.5) * 2.6;
+            if ly == 0 {
+                t += 0.8;
+            }
+            if (x == joint + 2 || x == joint - 2) && (ly == h / 2) {
+                t -= 2.4; // nail
+            }
+            r.at(t.round() as i32)
+        });
+    }
+    fn bark(&mut self, base: Rgb, dark: Rgb, ridged: f32) {
+        let r = Ramp::new(base, 0.045, 0.3);
+        self.paint(|p, x, y| {
+            let wob = ((p.n(x, y, 4, 7) - 0.5) * 4.0) as i32;
+            let col = wrap(x + wob) / 3;
+            let split = p.h(col, y / 7, 4) < 0.22;
+            let v = p.n(x * 3, y, 9, 1);
+            let t = 3.0 + (p.h(col, 0, 2) - 0.5) * 3.2 * ridged + (v - 0.5) * 2.2;
+            if split && x % 3 == 0 { dark } else { r.at(t.round() as i32) }
+        });
+    }
+    fn rings(&mut self, base: Rgb, bark: Rgb) {
+        let r = Ramp::new(base, 0.045, 0.35);
+        self.paint(|p, x, y| {
+            let (dx, dy) = (x as f32 - 15.5, y as f32 - 15.5);
+            let d = dx.abs().max(dy.abs()) * 0.7 + dx.hypot(dy) * 0.3;
+            if d > 13.6 {
+                return if p.h(x / 2, y / 2, 1) < 0.4 { bark.scale(0.8) } else { bark };
+            }
+            let w = d + (p.n(x, y, 5, 2) - 0.5) * 2.2;
+            r.at(if (w as i32) % 3 == 0 { 2 } else { 4 })
+        });
+    }
+    /// Panelled joinery, for doors, wainscot and counters.
+    fn panel(&mut self, base: Rgb, nx: i32, ny: i32) {
+        self.planks(base, 1, 0.3);
+        let r = Ramp::new(base, 0.055, 0.4);
+        let (w, h) = (N / nx, N / ny);
+        self.over(|_, x, y, c| {
+            let (lx, ly) = (x % w, y % h);
+            let (ex, ey) = (lx.min(w - 1 - lx), ly.min(h - 1 - ly));
+            let e = ex.min(ey);
+            let tl = lx + ly < (w + h) / 2;
+            match e {
+                2 => r.at(if tl { 0 } else { 5 }),
+                3 => r.at(if tl { 1 } else { 4 }),
+                5 => r.at(if tl { 5 } else { 1 }),
+                _ => c,
+            }
+        });
+    }
+
+    // ---- roofing ----------------------------------------------------------
+    fn shingle(&mut self, base: Rgb, h: i32, w: i32, round: bool) {
+        let r = Ramp::new(base, 0.048, 0.4);
+        self.paint(|p, x, y| {
+            let row = y / h;
+            let off = if row % 2 == 0 { 0 } else { w / 2 };
+            let (lx, ly) = (wrap(x + off) % w, y % h);
+            let id = p.h(wrap(x + off) / w, row, 1);
+            let mut t = 3.4 + (id - 0.5) * 2.6 - ly as f32 * 0.18;
+            if ly == 0 {
+                t = 0.6; // shadow of the course above
+            }
+            if ly == h - 1 {
+                t += 1.4;
+            }
+            if lx == w - 1 {
+                t -= 1.8;
+            }
+            if round && ly == h - 1 && (lx == 0 || lx == w - 2) {
+                t -= 2.6;
+            }
+            if round && lx == w / 3 {
+                t += 0.9;
+            }
+            r.at(t.round() as i32)
+        });
+    }
+    fn straw(&mut self, base: Rgb, up: bool) {
+        let r = Ramp::new(base, 0.050, 0.4);
+        self.paint(|p, x, y| {
+            let (a, b) = if up { (x, y) } else { (y, x) };
+            let strand = p.h(a, b / 9, 1);
+            let tie = !up && b % 16 < 2;
+            let t = 3.0 + (strand - 0.5) * 4.2 - if b % 9 == 8 { 1.4 } else { 0.0 };
+            if tie { hx(0x7A4A2A) } else { r.at(t.round() as i32) }
+        });
+    }
+
+    // ---- metal ------------------------------------------------------------
+    fn metal(&mut self, base: Rgb, rivets: bool, seams: i32) {
+        let r = Ramp::new(base, 0.042, 0.2);
+        self.paint(|p, x, y| {
+            let v = p.n(x, y * 3, 5, 1);
+            let mut t = 3.0 + (v - 0.5) * 2.0 + (p.h(x / 3, y, 2) - 0.5) * 0.8;
+            if seams > 0 {
+                let (lx, ly) = (x % seams, y % seams);
+                if lx == 0 || ly == 0 {
+                    t += 1.6;
+                }
+                if lx == seams - 1 || ly == seams - 1 {
+                    t -= 2.4;
+                }
+                if rivets && (lx == 3 || lx == seams - 4) && (ly == 3 || ly == seams - 4) {
+                    t += 2.4;
+                }
+                if rivets && (lx == 4 || lx == seams - 3) && (ly == 4 || ly == seams - 3) {
+                    t -= 1.6;
+                }
+            }
+            r.at(t.round() as i32)
+        });
+    }
+    fn rust(&mut self, amount: f32) {
+        self.over(|p, x, y, c| {
+            let v = p.n(x, y, 5, 21) * 0.6 + p.n(x, y, 11, 22) * 0.4;
+            // runs downward from where it starts
+            let run = p.n(x, y / 4, 9, 23);
+            let k = v * 0.75 + run * 0.25;
+            if k < amount * 0.62 {
+                hx(0x5A2E1C).mix(hx(0x2E1A16), p.h(x / 2, y / 2, 24) * 0.6)
+            } else if k < amount * 0.80 {
+                c.mix(hx(0x9A5228), 0.75)
+            } else if k < amount * 0.92 {
+                c.mix(hx(0xB8743C), 0.35)
+            } else {
+                c
+            }
+        });
+    }
+    fn grate(&mut self, base: Rgb, step: i32) {
+        let r = Ramp::hard(base);
+        self.each(|_, x, y| {
+            let (lx, ly) = (x % step, y % step);
+            if lx < 2 || ly < 2 {
+                r.at(if lx == 0 || ly == 0 { 5 } else { 2 }).a(255)
+            } else {
+                [0; 4]
+            }
+        });
+    }
+    fn corrugated(&mut self, base: Rgb) {
+        let r = Ramp::new(base, 0.05, 0.2);
+        self.paint(|p, x, y| {
+            let w = [5, 4, 3, 1, 0, 1, 3, 4][(x % 8) as usize];
+            let t = w as f32 + (p.n(x, y, 6, 1) - 0.5) * 1.6;
+            r.at(t.round() as i32)
+        });
+    }
+
+    // ---- foliage ----------------------------------------------------------
+    /// Grey-green clumps; the biome supplies the hue.
+    fn leaves(&mut self, holes: f32, tint: Option<Rgb>, blossom: Option<Rgb>) {
+        let base = tint.unwrap_or(hx(0xB4B4B4));
+        let r = Ramp::new(base, 0.075, 0.45);
+        let a = if tint.is_some() { 255 } else { TINT };
+        self.each(|p, x, y| {
+            let (e, id, ox, oy) = p.cell(x, y, 7, 0.4);
+            let v = p.h(x / 2, y / 2, 3);
+            if v < holes && e < 0.42 {
+                return [0; 4];
+            }
+            if let Some(b) = blossom {
+                if id > 0.72 && e > 0.2 {
+                    return b.shift((v - 0.5) * 0.12, 1.0, 0.0).a(255);
+                }
+            }
+            let t = 2.6 + (id - 0.5) * 3.2 - (ox + oy) * 2.6 + (v - 0.5) * 1.6;
+            r.at(t.round() as i32).a(a)
+        });
+    }
+    /// Upright blades for a crossed billboard.
+    fn blades(&mut self, n: usize, h0: f32, h1: f32, base: Rgb, tint: bool, lean: f32) {
+        let mut r = Rng::new(self.s);
+        let ramp = Ramp::new(base, 0.07, 0.4);
+        for i in 0..n {
+            let x0 = (i as f32 + 0.5) / n as f32 * 30.0 + r.range(-1.5, 1.5) + 1.0;
+            let h = r.range(h0, h1);
+            let l = r.range(-lean, lean);
+            let w = if r.chance(0.6) { 2 } else { 1 };
+            let tone = r.int(-1, 1);
+            for k in 0..h as i32 {
+                let t = k as f32 / h;
+                let x = x0 + l * t * t;
+                let c = ramp.at(1 + tone + (t * 4.6) as i32);
+                for q in 0..w {
+                    if q == 1 && t > 0.8 {
+                        continue;
+                    }
+                    self.c.put(x as i32 + q, 31 - k, c.a(if tint { TINT } else { 255 }));
+                }
+            }
+        }
+    }
+    fn stem(&mut self, x: i32, h: i32, leaf: bool) {
+        for k in 0..h {
+            self.c.set(x, 31 - k, hx(if k % 5 < 3 { 0x4E7A36 } else { 0x3F6A30 }));
+            if k % 2 == 0 {
+                self.c.set(x + 1, 31 - k, hx(0x5C8A3E));
+            }
+        }
+        if leaf {
+            for (dx, y) in [(-1, 6), (-2, 7), (-3, 8), (2, 9), (3, 10), (4, 11)] {
+                self.c.set(x + dx, 31 - y, hx(0x5C8A3E));
+                self.c.set(x + dx, 32 - y, hx(0x47702F));
+            }
+        }
+    }
+    fn bloom(&mut self, x: i32, y: i32, petal: Rgb, eye: Rgb, r: i32) {
+        let rp = Ramp::new(petal, 0.06, 0.3);
+        for dy in -r..=r {
+            for dx in -r..=r {
+                let m = dx.abs() + dy.abs();
+                if m <= r + r / 2 && dx.abs().max(dy.abs()) <= r {
+                    let t = 3 - (dx + dy).signum() + if m == r { -1 } else { 0 };
+                    self.c.set(x + dx, y + dy, rp.at(t));
+                }
+            }
+        }
+        for dy in 0..2.max(r / 2) {
+            for dx in 0..2.max(r / 2) {
+                self.c.set(x + dx - r / 4, y + dy - r / 4, eye);
+            }
+        }
+    }
+
+    // ---- glass and light --------------------------------------------------
+    fn glass(&mut self, frame: Rgb, nx: i32, ny: i32, tint: Rgb, a: u8, fw: i32) {
+        let (w, h) = (N / nx, N / ny);
+        let r = Ramp::hard(frame);
+        self.each(|_, x, y| {
+            let (lx, ly) = (x % w, y % h);
+            if lx < fw || ly < fw || lx >= w - fw + 1 || ly >= h - fw + 1 {
+                return r.at(if lx == 0 || ly == 0 { 4 } else { 2 }).a(255);
+            }
+            let s = (lx + ly * 2) % (w + 5);
+            if (4..6).contains(&s) || s == 8 { tint.mix(Rgb::WHITE, 0.55).a(a.saturating_add(50)) } else { tint.a(a) }
+        });
+    }
+    fn lamp(&mut self, core: Rgb, frame: Rgb, cell: i32) {
+        let r = Ramp::hard(frame);
+        self.each(|p, x, y| {
+            let (lx, ly) = (x % cell, y % cell);
+            let e = lx.min(cell - 1 - lx).min(ly.min(cell - 1 - ly));
+            if e < 2 {
+                r.at(if lx + ly < cell { 4 } else { 1 }).a(255)
+            } else {
+                let v = if e == 2 { 0.12 } else { 0.0 } + (p.n(x, y, 4, 1) - 0.5) * 0.08;
+                core.mix(core.scale(0.8), v.max(0.0) * 2.0).a(GLOW)
+            }
+        });
+    }
+    fn neon(&mut self, c: Rgb, back: Rgb, kind: i32) {
+        let hot = c.mix(Rgb::WHITE, 0.55);
+        self.each(|p, x, y| {
+            let d = match kind {
+                0 => (y - 15).abs().min((y - 16).abs()),
+                1 => ((x - 5).abs().min((x - 26).abs())).min((y - 5).abs().min((y - 26).abs())) + if (3..=28).contains(&x) && (3..=28).contains(&y) { 0 } else { 9 },
+                _ => {
+                    // a glyph nobody can read but everybody recognises as a sign
+                    let (gx, gy) = ((x - 4) / 4, (y - 4) / 4);
+                    let (lx, ly) = ((x - 4).rem_euclid(4), (y - 4).rem_euclid(4));
+                    if !(4..28).contains(&x) || !(4..28).contains(&y) {
+                        9
+                    } else {
+                        let v = p.h(gx, gy, 5) < 0.55 && lx == 1;
+                        let hh = p.h(gx, gy, 6) < 0.55 && ly == 1;
+                        if v || hh { 0 } else if (p.h(gx, gy, 5) < 0.55 && (lx == 0 || lx == 2)) || (p.h(gx, gy, 6) < 0.55 && (ly == 0 || ly == 2)) { 1 } else { 9 }
+                    }
+                }
+            };
+            match d {
+                0 => hot.a(GLOW),
+                1 => c.a(GLOW),
+                2 => back.mix(c, 0.45).a(255),
+                _ => back.scale(0.9 + 0.2 * p.h(x / 2, y / 2, 1)).a(255),
+            }
+        });
+    }
+
+    // ---- fabric -----------------------------------------------------------
+    /// Neutral weave, dyed by the vertex colour.
+    fn weave(&mut self, k: i32) {
+        self.each(|p, x, y| {
+            let t = match k {
+                0 => 0.86 + if (x + y) % 2 == 0 { 0.06 } else { 0.0 } + (p.n(x, y, 5, 1) - 0.5) * 0.12,
+                1 => 0.84 + if (x / 2 + y / 2) % 2 == 0 { 0.10 } else { -0.04 },
+                _ => 0.88 + if x % 4 == 0 { -0.12 } else { 0.0 } + (p.n(x, y, 4, 1) - 0.5) * 0.14,
+            };
+            let v = (t * 255.0).clamp(0.0, 255.0) as u8;
+            [v, v, v, 255]
+        });
+    }
+    fn gingham(&mut self, a: Rgb, b: Rgb, n: i32) {
+        self.paint(|p, x, y| {
+            let (u, v) = ((x / n) % 2, (y / n) % 2);
+            let c = match u + v {
+                0 => b,
+                1 => a.mix(b, 0.45),
+                _ => a,
+            };
+            c.scale(0.96 + 0.06 * p.h(x / 2, y / 2, 1))
+        });
+    }
+    fn carpet(&mut self, a: Rgb, b: Rgb, gold: Rgb) {
+        let r = Ramp::soft(a);
+        self.paint(|p, x, y| {
+            let (dx, dy) = ((x % 16 - 8).abs(), (y % 16 - 8).abs());
+            let c = if dx + dy == 6 { gold } else if dx + dy < 3 { b } else if dx + dy == 8 { b.scale(0.8) } else { r.at(3) };
+            if (x + y) % 2 == 0 { c.scale(0.93 + 0.05 * p.h(x, y, 1)) } else { c }
+        });
+    }
+
+    // ---- the Husbandry ----------------------------------------------------
+    /// Ribbed conduit: hard ridges, wet valleys.
+    fn ribs(&mut self, base: Rgb, wet: Rgb, step: i32, vertical: bool) {
+        let r = Ramp::new(base, 0.062, 0.3);
+        self.paint(|p, x, y| {
+            let (a, b) = if vertical { (x, y) } else { (y, x) };
+            let bow = ((b as f32 / N as f32 * std::f32::consts::TAU).sin() * 1.6) as i32;
+            let l = wrap(a + bow) % step;
+            let k = l as f32 / (step - 1) as f32;
+            let t = 5.6 - (k - 0.28).abs() * 8.5 + (p.n(x, y, 8, 1) - 0.5) * 1.2;
+            if l >= step - 2 { wet.mix(Rgb::BLACK, 0.35 + 0.3 * p.h(x, y / 3, 2)) } else { r.at(t.round() as i32) }
+        });
+    }
+    /// Stacked vertebrae down the middle of a tendon field.
+    fn spine(&mut self, bone: Rgb, flesh: Rgb) {
+        let (b, f) = (Ramp::new(bone, 0.055, 0.35), Ramp::new(flesh, 0.05, 0.3));
+        self.paint(|p, x, y| {
+            let ly = y % 8;
+            let dx = (x as f32 - 15.5).abs();
+            let w = [5.0, 7.5, 9.0, 9.0, 7.5, 5.0, 3.6, 3.6][ly as usize];
+            let wing = (2..4).contains(&ly) && dx < 13.0;
+            if dx < w || wing {
+                let t = 5.4 - dx * 0.32 - ly as f32 * 0.34 + if dx < 1.0 { 0.8 } else { 0.0 };
+                b.at(t.round() as i32)
+            } else {
+                let strand = p.h(x / 2, y / 11, 3);
+                f.at((2.4 + (strand - 0.5) * 3.4) as i32)
+            }
+        });
+    }
+    fn flesh(&mut self, base: Rgb, veins: f32) {
+        let r = Ramp::new(base, 0.050, 0.35);
+        self.paint(|p, x, y| {
+            let v = p.n(x, y, 5, 1) * 0.6 + p.n(x, y, 11, 2) * 0.4;
+            let q = (p.n(x, y, 4, 5) - 0.5).abs();
+            if q < 0.022 * veins {
+                return hx(0x4A1626);
+            }
+            if q < 0.045 * veins {
+                return hx(0x7C2A3C);
+            }
+            let wet = p.h(x / 2, y / 2, 7) > 0.955;
+            if wet { base.mix(Rgb::WHITE, 0.6) } else { r.at((3.0 + (v - 0.5) * 5.2).round() as i32) }
+        });
+    }
+    /// Faces under the surface.
+    fn choir(&mut self, base: Rgb) {
+        self.flesh(base, 0.6);
+        let r = Ramp::new(base.mix(hx(0xCDB9A4), 0.45), 0.062, 0.4);
+        self.over(|p, x, y, c| {
+            let (gx, gy) = (x / 16, y / 16);
+            let (lx, ly) = ((x % 16) as f32 - 7.5, (y % 16) as f32 - 7.5);
+            let tilt = (p.h(gx, gy, 1) - 0.5) * 0.5;
+            let (u, v) = (lx + ly * tilt, ly - lx * tilt);
+            let d = (u / 5.4).powi(2) + (v / 7.0).powi(2);
+            if d > 1.0 {
+                return c;
+            }
+            let eye = v > -3.2 && v < -0.8 && (u.abs() - 2.4).abs() < 1.3;
+            let gape = 1.2 + 2.4 * p.h(gx, gy, 2);
+            let mouth = u.abs() < 1.9 && v > 2.0 && v < 2.0 + gape;
+            if eye || mouth {
+                return hx(0x1C0A10);
+            }
+            let t = 4.8 - d * 3.4 - u * 0.12 + if u.abs() < 0.7 && v > -1.0 && v < 1.4 { 1.0 } else { 0.0 };
+            r.at(t.round() as i32)
+        });
+    }
+}
+
+type Paint = fn(&mut P);
+
+macro_rules! textures {
+    ($($name:literal => |$p:ident| $body:expr;)*) => {
+        static LIST: &[(&str, Paint)] = &[$(($name, |$p: &mut P| { $body; })),*];
+    };
+}
+
+const MORTAR: u32 = 0x9A948A;
+
+textures! {
+    // ---- ground
+    "grass_top" => |p| { let r = Ramp::new(hx(0xBDBDBD), 0.052, 0.0); p.each(|p, x, y| {
+        let v = p.n(x, y, 7, 1) * 0.5 + p.h(x / 2, y / 2, 2) * 0.5; let b = p.h(x / 2, y / 3, 3);
+        r.at((3.0 + (v - 0.5) * 5.4 + if b > 0.9 { 1.6 } else if b < 0.08 { -1.4 } else { 0.0 }).round() as i32).a(TINT) }) };
+    "grass_side" => |p| { p.soil(hx(0x82603F), 1.0, 0.05); let r = Ramp::new(hx(0xBDBDBD), 0.055, 0.0); let s = p.s;
+        for x in 0..N { let d = 5 + (hash01(s, &[(x / 2) as i64, 31]) * 6.0) as i32; for y in 0..d { let t = 4 - (y * 3 / d) + (hash01(s, &[(x / 2) as i64, (y / 2) as i64]) * 2.0) as i32 - 1; p.c.put(x, y, r.at(t).a(TINT)); } } };
+    "dirt" => |p| p.soil(hx(0x82603F), 1.0, 0.05);
+    "coarse_dirt" => |p| p.soil(hx(0x74583E), 1.1, 0.14);
+    "mud" => |p| p.soil(hx(0x4C4038), 0.7, 0.02);
+    "farmland" => |p| { p.soil(hx(0x5E4430), 0.9, 0.04); p.over(|_, _, y, c| match y % 8 { 0 => c.scale(0.62), 1 => c.scale(0.76), 3 | 4 => c.shift(0.045, 1.0, 0.0), _ => c }) };
+    "path_top" => |p| p.soil(hx(0xA68A5C), 0.8, 0.10);
+    "sand" => |p| p.soil(hx(0xDDCB98), 0.55, 0.04);
+    "red_sand" => |p| p.soil(hx(0xBE7443), 0.6, 0.04);
+    "gravel" => |p| p.cobble(hx(0x8C8782), hx(0x6E6965), 9);
+    "clay" => |p| p.soil(hx(0x9BA3AE), 0.45, 0.0);
+    "moss" => |p| p.soil(hx(0x647A35), 1.0, 0.10);
+    "snow" => |p| p.soil(hx(0xF1F6FA), 0.30, 0.03);
+    "ice" => |p| p.each(|p, x, y| { let v = (p.n(x, y, 4, 1) - 0.5).abs(); (if v < 0.03 { hx(0xE8F6FF) } else { hx(0x8FBCE6).mix(hx(0xB9D9F4), p.n(x, y, 6, 2)) }).a(205) });
+    "packed_ice" => |p| { p.stone(hx(0x92B8E2), 0.7); };
+    "water" => |p| p.each(|p, x, y| { let v = p.n(x, y * 2, 6, 1) * 0.6 + p.n(x, y, 11, 2) * 0.4; let c = hx(0x9AA6B4).mix(hx(0xE2EAF2), ((v - 0.35) * 1.6).clamp(0.0, 1.0)); [c.0, c.1, c.2, 150] });
+    "ichor" => |p| p.each(|p, x, y| { let v = p.n(x, y * 2, 5, 1); let c = hx(0x3A0E14).mix(hx(0x8E1F28), (v * 1.5 - 0.3).clamp(0.0, 1.0)); [c.0, c.1, c.2, 235] });
+    "lava" => |p| p.each(|p, x, y| { let v = p.n(x, y, 5, 1) * 0.7 + p.n(x, y, 11, 2) * 0.3; hx(0x7E1A08).mix(hx(0xFFC23A), (v * 1.7 - 0.45).clamp(0.0, 1.0)).a(GLOW) });
+    // ---- rock
+    "stone" => |p| p.stone(hx(0x86868A), 1.0);
+    "deepstone" => |p| p.stone(hx(0x4C4E57), 1.0);
+    "granite" => |p| { p.soil(hx(0x9C7466), 0.8, 0.10); };
+    "basalt" => |p| p.stone(hx(0x4A4648), 1.2);
+    "limestone" => |p| p.stone(hx(0xC2B79C), 0.7);
+    "sandstone" => |p| { p.stone(hx(0xD8C492), 0.6); p.over(|_, _, y, c| if y % 11 == 0 { c.scale(0.88) } else { c }) };
+    "red_sandstone" => |p| { p.stone(hx(0xB86C3E), 0.7); p.over(|_, _, y, c| if y % 9 == 0 { c.scale(0.86) } else { c }) };
+    "marble" => |p| { p.plaster(hx(0xE9E6E2), 0.6); p.over(|p, x, y, c| { let v = (p.n(x + y / 2, y, 4, 9) - 0.5).abs(); if v < 0.02 { hx(0xA9A6AE) } else if v < 0.045 { c.scale(0.92) } else { c } }) };
+    "black_marble" => |p| { p.plaster(hx(0x2B2A30), 1.0); p.over(|p, x, y, c| { let v = (p.n(x + y / 2, y, 4, 9) - 0.5).abs(); if v < 0.018 { hx(0xC9BFA6) } else { c } }) };
+    "chalk" => |p| p.stone(hx(0xE2DFD4), 0.5);
+    "cobble" => |p| p.cobble(hx(0x88888A), hx(0x55555A), 5);
+    "mossy_cobble" => |p| { p.cobble(hx(0x82857C), hx(0x4E5648), 5); p.over(|p, x, y, c| if p.n(x, y, 6, 8) > 0.60 { c.mix(hx(0x5C7434), 0.75) } else { c }) };
+    "deep_cobble" => |p| p.cobble(hx(0x565862), hx(0x2F3038), 5);
+    "field_stone" => |p| p.cobble(hx(0x9A8E7C), hx(0x5E5548), 4);
+    "ore_coal" => |p| ore(p, hx(0x2A2A2E), hx(0x46464C));
+    "ore_copper" => |p| ore(p, hx(0xC87A4C), hx(0x5FAE90));
+    "ore_iron" => |p| ore(p, hx(0xD0A88A), hx(0xA87A5C));
+    "ore_silver" => |p| ore(p, hx(0xDDE4EA), hx(0xA8B4C0));
+    "ore_gold" => |p| ore(p, hx(0xF6D24A), hx(0xC8942A));
+    "ore_ruby" => |p| ore(p, hx(0xE2324A), hx(0x8E1630));
+    "ore_sapphire" => |p| ore(p, hx(0x3C6CE0), hx(0x1E3A92));
+    "ore_salt" => |p| ore(p, hx(0xF4EEE8), hx(0xD8C8C4));
+    "ore_sulfur" => |p| ore(p, hx(0xE4D83E), hx(0xAEA024));
+    "ore_marrow" => |p| { p.stone(hx(0x4A4448), 1.0); p.over(|p, x, y, c| { let v = (p.n(x, y, 4, 6) - 0.5).abs(); if v < 0.05 { hx(0xD8C2A0) } else if v < 0.09 { hx(0x8A3A40) } else { c } }) };
+    "crystal" => |p| { let r = Ramp::hard(hx(0x9A6AD8)); p.each(|p, x, y| { let (e, id, ox, oy) = p.cell(x, y, 5, 0.9); r.at((3.0 + (id - 0.5) * 4.0 - (ox - oy) * 3.0 + if e < 0.1 { 1.6 } else { 0.0 }) as i32).a(if id > 0.8 { GLOW } else { 255 }) }) };
+    // ---- brick and dressed stone
+    "stone_brick" => |p| p.ashlar(hx(0x8A8A8C), hx(0x5C5C60), 16);
+    "mossy_brick" => |p| { p.ashlar(hx(0x84877E), hx(0x545A50), 16); p.over(|p, x, y, c| if p.n(x, y, 6, 8) > 0.62 { c.mix(hx(0x5C7434), 0.7) } else { c }) };
+    "cracked_brick" => |p| { p.ashlar(hx(0x828284), hx(0x545458), 16); p.over(|p, x, y, c| { let v = (p.n(x, y, 5, 8) - 0.5).abs(); if v < 0.03 { hx(0x3E3E42) } else { c } }) };
+    "gothic_brick" => |p| p.ashlar(hx(0x5E6069), hx(0x34353D), 11);
+    "gothic_trim" => |p| { p.ashlar(hx(0x777A84), hx(0x41434C), 32); p.over(|_, x, y, c| { let e = x.min(31 - x).min(y).min(31 - y); if e == 4 { c.scale(0.6) } else if e == 5 { c.shift(0.08, 1.0, 0.0) } else { c } }) };
+    "marble_brick" => |p| p.ashlar(hx(0xE4E0DA), hx(0xB6B0A8), 16);
+    "limestone_brick" => |p| p.ashlar(hx(0xD2C6A6), hx(0xA0957A), 11);
+    "sandstone_brick" => |p| p.ashlar(hx(0xDCC68E), hx(0xA88E5C), 11);
+    "sandstone_glyph" => |p| { p.ashlar(hx(0xDCC68E), hx(0xA88E5C), 32); p.over(|p, x, y, c| { let (gx, gy) = (x / 8, y / 8); let (lx, ly) = (x % 8, y % 8); let k = p.h(gx, gy, 3); let on = (1..7).contains(&lx) && (1..7).contains(&ly) && match (k * 5.0) as i32 { 0 => lx == 3 || (ly == 2 && lx < 6), 1 => (lx - 3).abs() + (ly - 3).abs() == 2, 2 => ly % 2 == 1 && lx > 1, 3 => lx == ly || lx == 6 - ly, _ => (lx == 2 || lx == 5) && ly > 1 }; if on { c.scale(0.58) } else { c } }) };
+    "bone_brick" => |p| p.ashlar(hx(0xDDD2B8), hx(0x9A8A70), 16);
+    "red_brick" => |p| p.brick(hx(0x9C4A38), hx(MORTAR), 6, 16, 1.0);
+    "dark_brick" => |p| p.brick(hx(0x5C3630), hx(0x6E6660), 6, 16, 0.9);
+    "brown_brick" => |p| p.brick(hx(0x7A5646), hx(0xB0A492), 6, 16, 0.8);
+    "white_brick" => |p| p.brick(hx(0xDCD6CC), hx(0xB4ADA2), 6, 16, 0.5);
+    "yellow_brick" => |p| p.brick(hx(0xD2B26A), hx(0xA89468), 6, 16, 0.6);
+    "blue_brick" => |p| p.brick(hx(0x4E72A8), hx(0x8492A8), 6, 16, 0.6);
+    "black_brick" => |p| p.brick(hx(0x2E2E35), hx(0x1C1C21), 6, 16, 0.7);
+    "stone_trim" => |p| { p.plaster(hx(0xCFC8BA), 0.8); p.over(|_, _, y, c| match y { 0 | 1 => c.shift(0.06, 1.0, 0.0), 6 | 22 => c.scale(0.72), 7 | 23 => c.shift(0.05, 1.0, 0.0), 30 | 31 => c.scale(0.66), _ => c }) };
+    "column" => |p| { p.plaster(hx(0xDAD3C6), 0.6); p.over(|_, x, _, c| match x % 8 { 0 => c.scale(0.66), 1 => c.scale(0.82), 4 | 5 => c.shift(0.05, 1.0, 0.0), _ => c }) };
+    // ---- plaster, timber frame
+    "plaster_white" => |p| p.plaster(hx(0xECE6DA), 1.0);
+    "plaster_cream" => |p| p.plaster(hx(0xE4D3AE), 1.0);
+    "plaster_yellow" => |p| p.plaster(hx(0xDDB45C), 1.0);
+    "plaster_red" => |p| p.plaster(hx(0xA4503E), 1.0);
+    "plaster_pink" => |p| p.plaster(hx(0xE0B2A0), 1.0);
+    "plaster_green" => |p| p.plaster(hx(0x9CB08C), 1.0);
+    "plaster_blue" => |p| p.plaster(hx(0x8CA8C0), 1.0);
+    "plaster_teal" => |p| p.plaster(hx(0x4E9A9A), 1.2);
+    "wainscot" => |p| { p.plaster(hx(0xE2CDB4), 0.8); let r = Ramp::new(hx(0x7A5236), 0.05, 0.4); p.over(|_, x, y, c| if y < 5 { if (x / 2 + y) % 4 == 0 { hx(0xB98F72) } else { c } } else if y > 20 { let lx = x % 16; let e = lx.min(15 - lx).min((y - 21).min(31 - y)); r.at(match e { 0 => 4, 2 => 1, 3 => 5, _ => 3 }) } else { c }) };
+    "frame_plain" => |p| frame(p, 0);
+    "frame_cross" => |p| frame(p, 1);
+    "frame_diag" => |p| frame(p, 2);
+    "shoji" => |p| p.each(|p, x, y| { let (lx, ly) = (x % 8, y % 8); if lx == 0 || ly == 0 || x == 31 || y == 31 { hx(0x4A3326).a(255) } else { hx(0xF3EBD8).mix(hx(0xE2D4B8), p.n(x, y, 5, 1) * 0.7).a(GLOW) } });
+    "red_lacquer" => |p| { p.planks(hx(0xA8322A), 2, 0.4) };
+    // ---- concrete and city
+    "concrete" => |p| p.plaster(hx(0xA6A8AA), 1.1);
+    "concrete_dark" => |p| p.plaster(hx(0x4C4F55), 1.2);
+    "concrete_white" => |p| p.plaster(hx(0xE2E4E6), 0.6);
+    "concrete_panel" => |p| { p.plaster(hx(0xB6B8BA), 0.9); p.over(|_, x, y, c| if x == 0 || y == 0 { c.scale(0.68) } else if (x == 6 || x == 25) && (y == 6 || y == 25) { c.scale(0.6) } else if y == 1 || x == 1 { c.shift(0.05, 1.0, 0.0) } else { c }) };
+    "cladding_white" => |p| p.tiles(hx(0xE6E9EC), hx(0xB4BAC0), 16, 0.4, false);
+    "cladding_blue" => |p| p.tiles(hx(0x3E6CB4), hx(0x2C4C86), 8, 0.6, true);
+    "cladding_black" => |p| p.tiles(hx(0x2C2F36), hx(0x17181D), 16, 0.6, true);
+    "cladding_red" => |p| p.tiles(hx(0xC8402E), hx(0x8A2418), 16, 0.4, true);
+    "asphalt" => |p| p.soil(hx(0x46474B), 0.55, 0.06);
+    "asphalt_line" => |p| { p.soil(hx(0x46474B), 0.55, 0.06); p.over(|p, x, y, c| if (13..19).contains(&x) && p.h(x / 2, y / 2, 5) > 0.08 { hx(0xE8E4D4) } else { c }) };
+    "crosswalk" => |p| { p.soil(hx(0x46474B), 0.55, 0.06); p.over(|p, x, y, c| if x % 16 < 8 && p.h(x / 2, y / 2, 5) > 0.06 { hx(0xE6E4DC) } else { c }) };
+    "paver" => |p| p.tiles(hx(0xB9B6B0), hx(0x86837E), 11, 1.0, false);
+    "paver_dark" => |p| p.tiles(hx(0x6A6A70), hx(0x424248), 16, 0.9, false);
+    "paver_warm" => |p| p.brick(hx(0xB48C74), hx(0x8E7462), 8, 16, 0.9);
+    "tactile" => |p| { p.plaster(hx(0xD9B02E), 0.7); p.over(|_, x, y, c| match x % 8 { 1 | 2 => c.shift(0.09, 1.0, 0.0), 3 => c.scale(0.7), _ => if y % 32 == 0 { c.scale(0.7) } else { c } }) };
+    "curb" => |p| { p.plaster(hx(0x9C9EA2), 1.0); p.over(|_, x, y, c| if x == 0 || y == 31 { c.scale(0.7) } else if y == 0 { c.shift(0.07, 1.0, 0.0) } else { c }) };
+    "plaza" => |p| { p.tiles(hx(0xCDBFA2), hx(0x978A70), 16, 0.8, false); p.over(|_, x, y, c| if ((x % 16) - 8).abs() + ((y % 16) - 8).abs() < 4 { c.mix(hx(0x8E5A48), 0.6) } else { c }) };
+    // ---- interior floors
+    "tile_check" => |p| p.paint(|p, x, y| { let b = (x / 16 + y / 16) % 2 == 0; let e = (x % 16).min(y % 16); let c = if b { hx(0x26262B) } else { hx(0xE9E4DA) }; let c = c.scale(0.95 + 0.07 * p.h(x / 3, y / 3, 1)); if e == 0 { c.mix(hx(0x88847C), 0.4) } else if e == 1 { c.shift(0.04, 1.0, 0.0) } else { c } });
+    "tile_white" => |p| p.tiles(hx(0xE8EDEE), hx(0xAEB8BC), 8, 0.4, true);
+    "tile_teal" => |p| p.tiles(hx(0x4FA6A0), hx(0x2E6A68), 8, 0.7, true);
+    "tile_mosaic" => |p| { let cs = [0xB2483A, 0xD8A84A, 0xE8D8B4, 0x7E3A34]; p.paint(|p, x, y| { if x % 4 == 3 || y % 4 == 3 { hx(0xC9B79C) } else { let d = (x / 4 + y / 4) % 4; hx(cs[((d + (p.h(x / 4, y / 4, 1) * 1.3) as i32) % 4) as usize]) } }) };
+    "terrazzo" => |p| { p.plaster(hx(0xD8D4CC), 0.5); p.over(|p, x, y, c| { let h = p.h(x / 2, y / 2, 3); if h < 0.06 { hx(0xA85A4A) } else if h < 0.12 { hx(0x5A6A74) } else if h < 0.17 { hx(0xC8A050) } else { c } }) };
+    "parquet" => |p| { let r = Ramp::new(hx(0xB98A54), 0.045, 0.4); p.paint(|p, x, y| { let (gx, gy) = (x / 16, y / 16); let v = (gx + gy) % 2 == 0; let (a, b) = if v { (x % 16, y % 16) } else { (y % 16, x % 16) }; if a % 8 == 7 || b == 15 { return r.at(1); } r.at((3.0 + (p.h(gx * 2 + a / 8, gy, 1) - 0.5) * 2.6 + (p.n(if v { x } else { x * 4 }, if v { y * 4 } else { y }, 6, 2) - 0.5) * 1.6).round() as i32) }) };
+    "tatami" => |p| { let r = Ramp::new(hx(0xB9AE6E), 0.035, 0.3); p.paint(|p, x, y| if x < 2 || x > 29 { hx(0x2F4A3A) } else { r.at((3.0 + if y % 2 == 0 { 0.8 } else { -0.6 } + (p.h(x / 3, y, 1) - 0.5) * 1.6) as i32) }) };
+    "carpet_red" => |p| p.carpet(hx(0x8E2A30), hx(0x5E1A24), hx(0xC8983E));
+    "carpet_blue" => |p| p.carpet(hx(0x2E4A7A), hx(0x1C2E54), hx(0xC8B06A));
+    "carpet_brown" => |p| p.carpet(hx(0x6E3A2E), hx(0x4A2622), hx(0x8E5A3E));
+    "carpet_office" => |p| p.paint(|p, x, y| hx(0x5A6270).scale(0.9 + 0.16 * p.h(x, y, 1)));
+    // ---- wood
+    "oak_planks" => |p| p.planks(hx(0xB08A54), 4, 0.8);
+    "birch_planks" => |p| p.planks(hx(0xD8C290), 4, 0.6);
+    "spruce_planks" => |p| p.planks(hx(0x7C5838), 4, 0.8);
+    "dark_planks" => |p| p.planks(hx(0x4A3122), 4, 0.9);
+    "cherry_planks" => |p| p.planks(hx(0xC28274), 4, 0.6);
+    "grey_planks" => |p| p.planks(hx(0x8C867C), 4, 1.2);
+    "teak_planks" => |p| p.planks(hx(0x94603A), 4, 0.8);
+    "oak_log" => |p| p.bark(hx(0x705338), hx(0x3E2C1E), 1.0);
+    "birch_log" => |p| { p.plaster(hx(0xE2DED2), 0.8); p.over(|p, x, y, c| if p.h(x / 5, y / 2, 3) < 0.13 { hx(0x34302E) } else { c }) };
+    "spruce_log" => |p| p.bark(hx(0x4C3826), hx(0x281C14), 1.0);
+    "dark_log" => |p| p.bark(hx(0x3C2C22), hx(0x1E1612), 1.0);
+    "cherry_log" => |p| p.bark(hx(0x5C3438), hx(0x34191E), 0.8);
+    "palm_log" => |p| { p.bark(hx(0x9A7A50), hx(0x5E4830), 0.6); p.over(|_, _, y, c| if y % 6 == 0 { c.scale(0.7) } else { c }) };
+    "dead_log" => |p| p.bark(hx(0x8A8076), hx(0x4E4640), 1.2);
+    "log_top" => |p| p.rings(hx(0xB8925C), hx(0x5C4430));
+    "dark_top" => |p| p.rings(hx(0x7A5638), hx(0x33251C));
+    "beam" => |p| { p.bark(hx(0x5E4028), hx(0x34221A), 0.5); };
+    "door_oak" => |p| p.panel(hx(0xA07848), 2, 2);
+    "door_dark" => |p| p.panel(hx(0x4E3424), 2, 2);
+    "door_red" => |p| p.panel(hx(0x8E2C28), 2, 2);
+    "door_green" => |p| p.panel(hx(0x3E6A52), 2, 2);
+    "panel_oak" => |p| p.panel(hx(0x9C7244), 1, 1);
+    "panel_dark" => |p| p.panel(hx(0x5A3A28), 1, 1);
+    "panel_white" => |p| p.panel(hx(0xDAD5CB), 1, 1);
+    // ---- roofs
+    "roof_red" => |p| p.shingle(hx(0xB04A34), 8, 8, true);
+    "roof_rust" => |p| p.shingle(hx(0x8E4A30), 8, 8, true);
+    "roof_brown" => |p| p.shingle(hx(0x7A5236), 8, 11, false);
+    "roof_slate" => |p| p.shingle(hx(0x565C68), 8, 11, false);
+    "roof_blue" => |p| p.shingle(hx(0x3E5C84), 8, 8, true);
+    "roof_black" => |p| p.shingle(hx(0x32343C), 8, 8, true);
+    "roof_copper" => |p| p.shingle(hx(0x5CA68E), 8, 16, false);
+    "roof_gold" => |p| p.shingle(hx(0xE0AE2E), 8, 8, true);
+    "roof_wood" => |p| p.shingle(hx(0x8E7656), 8, 6, false);
+    "thatch" => |p| p.straw(hx(0xC0A05A), true);
+    "hay" => |p| p.straw(hx(0xD4B24C), false);
+    "corrugated" => |p| { p.corrugated(hx(0x9AA2A8)); };
+    "corrugated_rust" => |p| { p.corrugated(hx(0x9A948C)); p.rust(0.62) };
+    // ---- metal
+    "iron" => |p| p.metal(hx(0xB8BCC2), true, 32);
+    "steel" => |p| p.metal(hx(0x767C86), true, 16);
+    "steel_dark" => |p| p.metal(hx(0x3E434C), true, 16);
+    "brushed" => |p| p.metal(hx(0xAEB4BA), false, 0);
+    "rust_plate" => |p| { p.metal(hx(0x7A7068), true, 16); p.rust(0.56) };
+    "rust_heavy" => |p| { p.metal(hx(0x6A5A50), true, 16); p.rust(0.86) };
+    "copper" => |p| p.metal(hx(0xC0744C), true, 16);
+    "verdigris" => |p| { p.metal(hx(0x5CA68E), true, 16); p.over(|p, x, y, c| if p.n(x, y, 6, 4) > 0.62 { c.mix(hx(0xB47048), 0.6) } else { c }) };
+    "brass" => |p| p.metal(hx(0xC8A04A), true, 16);
+    "gold" => |p| p.metal(hx(0xF0C23A), false, 16);
+    "grate" => |p| p.grate(hx(0x5E646E), 8);
+    "bars" => |p| p.each(|_, x, y| { let l = x % 8; if (3..5).contains(&l) { hx(if l == 3 { 0x8E949E } else { 0x4C525C }).a(255) } else if y % 16 < 2 { hx(0x6A707A).a(255) } else { [0; 4] } });
+    "vent" => |p| { p.metal(hx(0x8A9098), true, 32); p.over(|_, x, y, c| if (5..27).contains(&x) && (5..27).contains(&y) { match y % 4 { 0 => hx(0x24272C), 1 => hx(0x3A3E46), 2 => c.shift(0.05, 1.0, 0.0), _ => c } } else { c }) };
+    "pipes" => |p| { let r = Ramp::new(hx(0x7C828A), 0.06, 0.2); p.paint(|p, x, y| { let l = x % 11; if l > 8 { hx(0x1E2024) } else if y % 16 < 3 { hx(0x4E545C).scale(if l < 4 { 1.2 } else { 0.8 }) } else { r.at([1, 3, 5, 6, 4, 3, 2, 1, 0][l as usize]).scale(0.96 + 0.06 * p.h(l, y / 4, 1)) } }) };
+    "circuit" => |p| p.each(|p, x, y| { let (gx, gy) = (x / 8, y / 8); let (lx, ly) = (x % 8, y % 8); let k = p.h(gx, gy, 1); let on = if k < 0.4 { lx == 3 } else if k < 0.7 { ly == 3 } else { (lx == 3 && ly >= 3) || (ly == 3 && lx >= 3) }; if on { hx(0x3EE8D0).a(GLOW) } else { hx(0x1A2028).scale(0.9 + 0.3 * p.h(x / 2, y / 2, 2)).a(255) } });
+    "hazard" => |p| p.paint(|p, x, y| if (x + y) % 16 < 8 { hx(0xE0B028) } else { hx(0x24242A) }.scale(0.92 + 0.1 * p.h(x / 2, y / 2, 1)));
+    "chain" => |p| p.each(|_, x, y| { let l = y % 8; let a = (13..19).contains(&x); let hole = (15..17).contains(&x) && (2..6).contains(&l); if (a && !hole && l < 7) || ((15..17).contains(&x) && l >= 6) { hx(if x < 15 { 0x9AA0AA } else { 0x5C626C }).a(255) } else { [0; 4] } });
+    // ---- glass and light
+    "glass" => |p| p.glass(hx(0xD6E2E6), 1, 1, hx(0xC8E2EE), 46, 1);
+    "glass_pane" => |p| p.glass(hx(0xE8E4DA), 2, 2, hx(0xB6D6E6), 56, 2);
+    "glass_dark" => |p| p.glass(hx(0x2A3038), 1, 1, hx(0x35506A), 190, 2);
+    "glass_curtain" => |p| p.glass(hx(0x8A97A4), 2, 1, hx(0x4A7CA4), 205, 1);
+    "glass_lattice" => |p| p.each(|_, x, y| if (x + y) % 8 == 0 || (x - y).rem_euclid(8) == 0 || x < 2 || x > 29 || y < 2 || y > 29 { hx(0x3A3A40).a(255) } else { hx(0xC2D8C0).a(84) });
+    "glass_stained" => |p| { let cs = [0xB0283A, 0x2A52A8, 0xD8A62C, 0x2E8A54, 0x7A3AA0]; p.each(|p, x, y| { let (e, id, ..) = p.cell(x, y, 5, 0.3); if e < 0.1 { hx(0x1E1E24).a(255) } else { hx(cs[(id * 5.0) as usize % 5]).a(196) } }) };
+    "lamp_white" => |p| p.lamp(hx(0xFFF6DC), hx(0xC8C4B8), 32);
+    "lamp_warm" => |p| p.lamp(hx(0xFFC978), hx(0x5A4028), 32);
+    "lamp_tube" => |p| p.each(|_, x, y| if (11..21).contains(&y) && (2..30).contains(&x) { hx(0xF6FBFF).a(GLOW) } else { hx(0xB6BABE).a(255) });
+    "lamp_street" => |p| p.lamp(hx(0xFFF2D2), hx(0x30343C), 32);
+    "ember" => |p| p.each(|p, x, y| { let v = p.n(x, y, 7, 1); if v > 0.52 { hx(0xFF8A2A).mix(hx(0xFFE08A), (v - 0.52) * 4.0).a(GLOW) } else { hx(0x3A1E18).a(255) } });
+    "fire" => |p| p.each(|p, x, y| { let h = p.n(x, 0, 7, 1) * 20.0 + 8.0; let d = (31 - y) as f32; if d > h || (x < 3 || x > 28) { [0; 4] } else { let t = d / h; hx(0xFFF0A0).mix(hx(0xE8481A), t).a(GLOW) } });
+    "screen" => |p| p.each(|p, x, y| if x < 2 || x > 29 || y < 2 || y > 25 { hx(0x1C1E22).a(255) } else { let l = p.h(y / 2, 0, 1); let on = (x - 4) as f32 / 24.0 < l && y % 2 == 0 && x > 3; (if on { hx(0x7CF0C0) } else { hx(0x123038) }).a(GLOW) });
+    "neon_pink" => |p| p.neon(hx(0xFF3D91), hx(0x24161E), 2);
+    "neon_cyan" => |p| p.neon(hx(0x2AE8E0), hx(0x141E24), 2);
+    "neon_yellow" => |p| p.neon(hx(0xFFD23A), hx(0x221E14), 2);
+    "neon_red" => |p| p.neon(hx(0xFF3A2E), hx(0x241414), 2);
+    "neon_bar_pink" => |p| p.neon(hx(0xFF3D91), hx(0x24161E), 0);
+    "neon_bar_cyan" => |p| p.neon(hx(0x2AE8E0), hx(0x141E24), 0);
+    "neon_bar_violet" => |p| p.neon(hx(0x9A5AFF), hx(0x1A1626), 0);
+    "neon_frame" => |p| p.neon(hx(0xB6F24A), hx(0x16201A), 1);
+    "police_blue" => |p| p.lamp(hx(0x4A8CFF), hx(0x24324E), 32);
+    // ---- cloth, dyed by vertex colour
+    "cloth" => |p| p.weave(0);
+    "cloth_twill" => |p| p.weave(1);
+    "cloth_rib" => |p| p.weave(2);
+    "gingham" => |p| p.gingham(hx(0xB02A30), hx(0xF0E6D8), 4);
+    "awning_red" => |p| p.paint(|p, x, _| if x % 16 < 8 { hx(0xB8322E) } else { hx(0xEFE6D6) }.scale(0.95 + 0.06 * p.h(x / 2, 0, 1)));
+    "awning_green" => |p| p.paint(|p, x, _| if x % 16 < 8 { hx(0x3E7A4E) } else { hx(0xEFE6D6) }.scale(0.95 + 0.06 * p.h(x / 2, 0, 1)));
+    "leather" => |p| { p.soil(hx(0x7A4E32), 0.5, 0.02); p.over(|p, x, y, c| if (p.n(x, y, 7, 4) - 0.5).abs() < 0.02 { c.scale(0.75) } else { c }) };
+    "wax" => |p| p.plaster(hx(0xF0E2B8), 0.7);
+    "wool" => |p| p.each(|p, x, y| { let (e, _, ox, oy) = p.cell(x, y, 8, 0.0); let v = ((0.86 - (ox + oy) * 0.12 - if e < 0.12 { 0.14 } else { 0.0 }) * 255.0) as u8; [v, v, v, 255] });
+    // ---- goods and faces for props
+    "books" => |p| books(p);
+    "paper" => |p| { p.plaster(hx(0xEDE3C8), 0.7); p.over(|p, x, y, c| if y % 4 == 2 && x > 3 && x < 4 + (p.h(y / 4, 0, 1) * 24.0) as i32 + 2 { hx(0x6A5E50) } else { c }) };
+    "map" => |p| { p.plaster(hx(0xDDC898), 0.8); p.over(|p, x, y, c| { let v = p.n(x, y, 5, 2); if v > 0.58 { hx(0x7E9A5E) } else if (v - 0.58).abs() < 0.03 { hx(0x5A4632) } else if v < 0.32 { hx(0x86A6B4) } else { c } }) };
+    "menu" => |p| { p.plaster(hx(0x2C3A34), 0.8); p.over(|p, x, y, c| if x < 2 || x > 29 || y < 2 || y > 29 { hx(0x8A6238) } else if y % 5 == 3 && (5..9 + (p.h(y, 0, 1) * 17.0) as i32).contains(&x) { hx(0xE6E2D6) } else { c }) };
+    "sign" => |p| { p.planks(hx(0xB08A54), 2, 0.5); p.over(|_, x, y, c| if x < 2 || x > 29 || y < 2 || y > 29 { hx(0x5E4028) } else { c }) };
+    "art_land" => |p| art(p, 0);
+    "art_face" => |p| art(p, 1);
+    "art_abstract" => |p| art(p, 2);
+    "art_sea" => |p| art(p, 3);
+    "clock" => |p| { p.plaster(hx(0xEFE8D8), 0.4); p.over(|_, x, y, c| { let (dx, dy) = (x as f32 - 15.5, y as f32 - 15.5); let d = dx.hypot(dy); if d > 14.5 { hx(0x5E4028) } else if d > 12.5 { hx(0xC8A04A) } else if (dx.abs() < 1.0 && (-9.0..1.0).contains(&dy)) || (dy.abs() < 1.0 && (-1.0..7.0).contains(&dx)) || (d > 10.5 && (dx.abs() < 1.0 || dy.abs() < 1.0)) { hx(0x2A2420) } else { c } }) };
+    "keys" => |p| p.paint(|p, x, y| if x % 4 == 3 || y % 5 == 4 { hx(0x2A2C32) } else { hx(0xD6D4CC).scale(0.9 + 0.12 * p.h(x / 4, y / 5, 1)) });
+    "piano" => |p| p.paint(|_, x, y| { let l = x % 4; let b = [1, 2, 4, 5, 6].contains(&((x / 4) % 7)) && l == 3 && y < 20; if b || (x % 4 == 0 && x % 28 != 0 && y < 20 && [1, 2, 4, 5, 6].contains(&((x / 4) % 7))) { hx(0x1C1C20) } else if l == 3 { hx(0xB8B4AA) } else { hx(0xF2EEE4) } });
+    "ceramic" => |p| p.plaster(hx(0xF2EFEA), 0.4);
+    "terracotta" => |p| p.plaster(hx(0xB66A44), 1.0);
+    "coffee" => |p| p.paint(|p, x, y| hx(0x4A2A1A).mix(hx(0x8A5A3A), ((p.n(x, y, 4, 1) - 0.55) * 3.0).clamp(0.0, 1.0)));
+    "tea" => |p| p.plaster(hx(0xA8602A), 0.6);
+    "beer" => |p| p.plaster(hx(0xD8942A), 0.6);
+    "wine" => |p| p.plaster(hx(0x5E1626), 0.6);
+    "milk" => |p| p.plaster(hx(0xF6F2E8), 0.3);
+    "crust" => |p| { p.soil(hx(0xC08A48), 0.7, 0.05); };
+    "crumb" => |p| p.soil(hx(0xEED9A8), 0.5, 0.06);
+    "cake" => |p| p.paint(|p, x, y| if y < 9 + (p.h(x / 3, 0, 1) * 5.0) as i32 { hx(0xF6D6DC) } else if (18..21).contains(&y) { hx(0xF2EAD6) } else { hx(0x8A5434) });
+    "cheese" => |p| { p.plaster(hx(0xEBC14E), 0.6); p.over(|p, x, y, c| { let (e, id, ox, oy) = p.cell(x, y, 5, 0.0); let _ = e; if id > 0.45 && ox.hypot(oy) < 0.26 { c.scale(0.78) } else { c } }) };
+    "meat" => |p| { p.flesh(hx(0xB04840), 0.0); p.over(|p, x, y, c| if (p.n(x, y, 4, 8) - 0.5).abs() < 0.05 { hx(0xEBCFC0) } else { c }) };
+    "cooked" => |p| p.soil(hx(0x8A5230), 0.8, 0.04);
+    "fish" => |p| p.shingle(hx(0x8FA8B4), 4, 4, true);
+    "fruit_red" => |p| p.plaster(hx(0xC8302C), 0.9);
+    "fruit_green" => |p| p.plaster(hx(0x6EA43A), 0.9);
+    "fruit_orange" => |p| p.plaster(hx(0xE88A2A), 0.9);
+    "fruit_yellow" => |p| p.plaster(hx(0xEBCB3E), 0.9);
+    "fruit_purple" => |p| p.plaster(hx(0x6A3A82), 0.9);
+    "veg_leaf" => |p| p.leaves(0.0, Some(hx(0x6E9A3C)), None);
+    "plastic" => |p| p.each(|p, x, y| { let v = ((0.93 + (p.n(x, y, 3, 1) - 0.5) * 0.06) * 255.0) as u8; [v, v, v, 255] });
+    "burner" => |p| p.paint(|_, x, y| { let (dx, dy) = ((x % 16) as f32 - 7.5, (y % 16) as f32 - 7.5); let d = dx.hypot(dy); if (4.0..5.6).contains(&d) { hx(0x17171A) } else if d < 1.6 { hx(0x4A4A50) } else { hx(0x2C2D32) } });
+    "dial" => |p| { p.metal(hx(0x9AA0A8), false, 0); p.over(|_, x, y, c| { let (dx, dy) = ((x % 11) as f32 - 5.0, y as f32 - 10.0); let d = dx.hypot(dy); if d < 3.6 { hx(0x24262C) } else if d < 4.4 { hx(0xD0D4DA) } else { c } }) };
+    "coin" => |p| p.metal(hx(0xE8BE44), false, 8);
+    "barrel" => |p| { p.planks(hx(0x8E6438), 4, 0.6); let s = p.c.clone(); p.each(|_, x, y| { let q = s.get(y, x); if y % 16 < 3 { hx(if y % 16 == 0 { 0x8A9098 } else { 0x545A62 }).a(255) } else { q } }) };
+    "crate" => |p| { p.planks(hx(0xA88452), 4, 0.8); p.over(|_, x, y, c| { let e = x.min(31 - x).min(y).min(31 - y); if e < 4 { hx(if e == 0 { 0x5E4428 } else { 0x86643A }) } else if (x - y).abs() < 3 { hx(0x86643A) } else { c } }) };
+    // ---- plants (crossed billboards)
+    "short_grass" => |p| p.blades(13, 9.0, 19.0, hx(0xB8B8B8), true, 5.0);
+    "tall_grass" => |p| p.blades(14, 20.0, 31.0, hx(0xB8B8B8), true, 7.0);
+    "dry_grass" => |p| p.blades(12, 12.0, 25.0, hx(0xC8A24A), false, 6.0);
+    "fern" => |p| { p.blades(9, 8.0, 18.0, hx(0xB0B0B0), true, 11.0) };
+    "reed" => |p| { p.blades(7, 24.0, 31.0, hx(0x8AA04E), false, 2.0); for x in [6, 15, 24] { for y in 2..9 { p.c.set(x, y, hx(0x6A4426)); p.c.set(x + 1, y, hx(0x7E5430)); } } };
+    "dead_bush" => |p| { let mut r = Rng::new(p.s); for _ in 0..11 { let (mut x, mut y) = (15.0f32, 31.0f32); let d = r.range(-0.9, 0.9); for k in 0..r.int(9, 20) { p.c.set(x as i32, y as i32, hx(if k % 3 == 0 { 0x6A4A2C } else { 0x8A6438 })); x += d; y -= 1.0; } } };
+    "lavender" => |p| { p.stem(9, 14, false); p.stem(17, 18, false); p.stem(25, 13, false); for (x, t) in [(9, 5), (17, 0), (25, 7)] { let r = Ramp::new(hx(0x8A78D0), 0.06, 0.3); for y in 0..15 { let w = if y < 3 { 1 } else if y < 11 { 3 } else { 2 }; for dx in -w..=w { if hash01(p.s, &[x as i64, y as i64, dx as i64]) > 0.18 { p.c.set(x + dx, t + y, r.at(3 - dx.signum() + (y % 3 == 0) as i32)); } } } } };
+    "poppy" => |p| { p.stem(15, 16, true); p.bloom(15, 12, hx(0xD0342C), hx(0x241418), 4) };
+    "daisy" => |p| { p.stem(10, 11, false); p.stem(21, 15, true); p.bloom(10, 18, hx(0xF4F2EC), hx(0xE8B42E), 3); p.bloom(21, 14, hx(0xF4F2EC), hx(0xE8B42E), 3) };
+    "cornflower" => |p| { p.stem(9, 12, false); p.stem(20, 17, true); p.bloom(9, 17, hx(0x3E62D8), hx(0x1E2E80), 3); p.bloom(20, 12, hx(0x4A70E4), hx(0x1E2E80), 3) };
+    "tulip" => |p| { p.stem(15, 15, true); let r = Ramp::new(hx(0xE8527A), 0.07, 0.3); for y in 6..17 { let w = if y < 8 { 2 } else if y < 14 { 4 } else { 2 }; for dx in -w..=w { if y > 8 || (dx + 8) % 3 != 1 { p.c.set(15 + dx, y, r.at(4 - dx.abs() / 2 - (y > 13) as i32)); } } } };
+    "sunflower" => |p| { p.stem(15, 20, true); p.bloom(15, 8, hx(0xF2C22A), hx(0x5A3418), 7); p.c.disc(16.0, 8.5, 3.4, hx(0x5A3418)); };
+    "goldenrod" => |p| { p.stem(10, 14, false); p.stem(20, 17, true); for (x, y) in [(10, 12), (8, 15), (13, 14), (20, 9), (18, 12), (23, 11), (21, 14)] { p.bloom(x, y, hx(0xF0C030), hx(0xC88A1E), 2); } };
+    "mushroom_red" => |p| { for y in 20..32 { for x in 13..19 { p.c.set(x, y, hx(if x < 15 { 0xF0E6D4 } else { 0xC8BBA4 })); } } for y in 10..21 { let w = ((y - 8) as f32 * 1.1).min(10.0) as i32; for dx in -w..=w { p.c.set(16 + dx, y, if (dx * 3 + y * 5) % 11 < 2 { hx(0xF6EEE0) } else { hx(0xB82A24).scale(1.1 - 0.03 * (dx + w) as f32) }); } } };
+    "mushroom_glow" => |p| { for (cx, top) in [(10, 14), (21, 8)] { for y in top + 6..32 { for x in cx - 1..cx + 2 { p.c.set(x, y, hx(0x9AA8B8)); } } for y in top..top + 7 { let w = (y - top + 2).min(6); for dx in -w..=w { p.c.put(cx + dx, y, hx(if dx < 0 { 0x7AF0E0 } else { 0x3EC0C8 }).a(GLOW)); } } } };
+    "berry_bush" => |p| { let b = hx(0x4E7A34); for y in 8..32 { let w = 13 - ((y - 20i32).abs() / 2); for x in 16 - w..16 + w { if hash01(p.s, &[x as i64 / 2, y as i64 / 2]) > 0.16 { p.c.set(x, y, Ramp::hard(b).at(1 + (hash01(p.s, &[x as i64 / 2, y as i64 / 2, 1]) * 4.5) as i32)); } } } for i in 0..9 { let (x, y) = ((5.0 + 22.0 * hash01(p.s, &[i, 5])) as i32, (11.0 + 17.0 * hash01(p.s, &[i, 6])) as i32); p.c.rect(x, y, 2, 2, hx(0xC02A3A)); } };
+    "vine" => |p| p.each(|p, x, y| { let (e, id, ..) = p.cell(x, y, 7, 0.4); if id > 0.42 && e > 0.08 { Ramp::hard(hx(0xA8A8A8)).at((1.0 + id * 4.5) as i32).a(TINT) } else { [0; 4] } });
+    "lily" => |p| p.each(|p, x, y| { let (dx, dy) = (x as f32 - 15.5, y as f32 - 15.5); let d = dx.hypot(dy); if d < 13.5 && !(dx > 0.0 && dy.abs() < dx * 0.35) { hx(0x4E8A3E).scale(0.85 + 0.3 * p.n(x, y, 5, 1) - if (dx.atan2(dy) * 4.0).sin().abs() < 0.12 { 0.15 } else { 0.0 }).a(255) } else { [0; 4] } });
+    "sapling" => |p| { for k in 0..14 { p.c.set(15, 31 - k, hx(0x6A4A2C)); p.c.set(16, 31 - k, hx(0x7E5A36)); } for i in 0..26 { let (x, y) = ((7.0 + 17.0 * hash01(p.s, &[i, 5])) as i32, (5.0 + 15.0 * hash01(p.s, &[i, 6])) as i32); p.c.rect(x, y, 3, 2, hx(if i % 3 == 0 { 0x7EA84A } else { 0x5C8A38 })); } };
+    "wheat_0" => |p| p.blades(9, 4.0, 8.0, hx(0x7EA444), false, 1.0);
+    "wheat_1" => |p| p.blades(11, 11.0, 18.0, hx(0x9AAE46), false, 2.0);
+    "wheat_2" => |p| { p.blades(12, 20.0, 27.0, hx(0xD0AA48), false, 2.0); for i in 0..9 { let x = 2 + i * 3; let t = 2 + (hash01(p.s, &[i as i64, 9]) * 6.0) as i32; for y in t..t + 8 { p.c.set(x, y, hx(0xE8C860)); p.c.set(x + 1, y, hx(0xB88E34)); } } };
+    "leafcrop_0" => |p| p.blades(5, 4.0, 8.0, hx(0x6E9A3C), false, 4.0);
+    "leafcrop_1" => |p| p.blades(9, 9.0, 16.0, hx(0x5E8E36), false, 8.0);
+    "leafcrop_2" => |p| { p.blades(11, 12.0, 20.0, hx(0x4E8232), false, 10.0); for x in [7, 15, 23] { p.c.rect(x, 26, 3, 5, hx(0xE0822E)); } };
+    "corn_2" => |p| { p.blades(7, 26.0, 31.0, hx(0x6E9A3C), false, 6.0); for x in [9, 20] { p.c.rect(x, 12, 4, 9, hx(0xEBC43E)); p.c.rect(x + 3, 12, 1, 9, hx(0xB88E2A)); } };
+    "vinecrop_2" => |p| { p.blades(10, 16.0, 28.0, hx(0x5A8A36), false, 6.0); for (x, y) in [(6, 14), (14, 20), (22, 12), (18, 25), (9, 24)] { p.c.rect(x, y, 4, 4, hx(0xD8382E)); p.c.set(x, y, hx(0xF08A78)); } };
+    // ---- leaves
+    "leaves_oak" => |p| p.leaves(0.24, None, None);
+    "leaves_birch" => |p| p.leaves(0.28, None, None);
+    "leaves_spruce" => |p| p.leaves(0.20, None, None);
+    "leaves_cherry" => |p| p.leaves(0.18, Some(hx(0xEDA8C4)), Some(hx(0xFBE0EA)));
+    "leaves_maple" => |p| p.leaves(0.22, Some(hx(0xD8722A)), Some(hx(0xE8B03A)));
+    "leaves_palm" => |p| p.leaves(0.30, None, None);
+    "hedge" => |p| p.leaves(0.0, None, None);
+    "flower_box" => |p| p.leaves(0.05, Some(hx(0x5E8E3A)), Some(hx(0xE8485A)));
+    // ---- the Husbandry
+    "bio_rib" => |p| p.ribs(hx(0x6E6A66), hx(0x2A1A1E), 8, false);
+    "bio_conduit" => |p| p.ribs(hx(0x4C4E54), hx(0x14141A), 6, true);
+    "bio_spine" => |p| p.spine(hx(0xC9B892), hx(0x4E2A2E));
+    "bio_plate" => |p| { p.ribs(hx(0x3C3E45), hx(0x101014), 16, false); p.over(|p, x, y, c| if (p.n(x, y, 4, 5) - 0.5).abs() < 0.025 { hx(0x6A2A34) } else { c }) };
+    "bio_sinew" => |p| { let r = Ramp::new(hx(0x8E4A46), 0.055, 0.35); p.paint(|p, x, y| { let w = ((y as f32 * 0.196).sin() * 1.5) as i32; let k = wrap(x + w) / 3; r.at((3.0 + (p.h(k, 0, 1) - 0.5) * 4.6 + if wrap(x + w) % 3 == 0 { -1.4 } else { 0.6 }) as i32) }) };
+    "bio_flesh" => |p| p.flesh(hx(0xA85A58), 1.0);
+    "bio_vein" => |p| p.flesh(hx(0x7E3440), 2.6);
+    "bio_bone" => |p| { p.plaster(hx(0xCDBE9C), 1.6); p.over(|p, x, y, c| if p.h(x / 2, y / 2, 5) < 0.06 { hx(0x6E5C48) } else { c }) };
+    "bio_choir" => |p| p.choir(hx(0x8E5450));
+    "bio_eye" => |p| { p.flesh(hx(0x7E3440), 1.2); let s = p.c.clone(); p.each(|_, x, y| { let (dx, dy) = (x as f32 - 15.5, y as f32 - 15.5); let d = dx.hypot(dy * 1.25); if d < 3.4 { hx(0x0E0608).a(255) } else if d < 7.4 { hx(0xE8B03A).mix(hx(0xC0401E), (d - 3.4) / 4.0).a(GLOW) } else if d < 11.0 { hx(0xE6D6C2).a(255) } else { s.get(x, y) } }) };
+    "bio_sac" => |p| p.each(|p, x, y| { let (e, id, ox, oy) = p.cell(x, y, 4, 0.0); let d = ox.hypot(oy); if e < 0.12 { hx(0x5E2A26).a(255) } else { hx(0xFFB45A).mix(hx(0x9A3A20), (d * 1.5 + (id - 0.5) * 0.4).clamp(0.0, 1.0)).a(GLOW) } });
+    "bio_grate" => |p| { p.grate(hx(0x4E4644), 8); };
+    "bio_teeth" => |p| { p.flesh(hx(0x7A2E36), 0.6); p.over(|p, x, y, c| { let l = x % 6; let h = 9 + (p.h(x / 6, 0, 1) * 6.0) as i32; if l < 5 && (y < h || y > 31 - h) { let t = if y < h { y } else { 31 - y }; if t > h - 3 && (l == 0 || l == 4) { c } else { hx(0xE6D8B6).scale(1.0 - 0.12 * l as f32 * 0.6) } } else { c } }) };
+    "bio_membrane" => |p| p.each(|p, x, y| { let v = (p.n(x, y, 4, 5) - 0.5).abs(); if v < 0.03 { hx(0x8E2A34).a(235) } else { hx(0xD88A72).mix(hx(0xA8483E), p.n(x, y, 5, 1)).a(150) } });
+    "bio_tag" => |p| { p.plaster(hx(0xD8D2BE), 0.6); p.over(|p, x, y, c| if (4..28).contains(&x) && (8..20).contains(&y) && p.h(x, 0, 1) < 0.5 { hx(0x1C1C20) } else if (22..25).contains(&y) && (6..26).contains(&x) && x % 3 != 0 { hx(0x8E1E24) } else { c }) };
+    "hide" => |p| { p.flesh(hx(0xD8AE98), 0.5); p.over(|_, x, y, c| if (x == 15 && y % 4 < 2) || (y == 15 && x % 4 < 2) { hx(0x3A2420) } else { c }) };
+    "skull" => |p| { p.cobble(hx(0xCDBE9C), hx(0x3E322A), 3); p.over(|p, x, y, c| { let (_, _, ox, oy) = p.cell(x, y, 3, 0.55); if (oy + 0.02).abs() < 0.10 && (ox.abs() - 0.17).abs() < 0.085 { hx(0x1C1412) } else if (0.20..0.30).contains(&oy) && ox.abs() < 0.16 && x % 2 == 0 { hx(0x4A3A30) } else { c } }) };
+}
+
+fn ore(p: &mut P, a: Rgb, b: Rgb) {
+    p.stone(hx(0x86868A), 1.0);
+    let r = Ramp::hard(a);
+    p.over(|p, x, y, c| {
+        let (e, id, ox, oy) = p.cell(x, y, 6, 0.6);
+        let d = ox.hypot(oy);
+        if id > 0.52 && d < 0.40 && e > 0.05 {
+            if d > 0.31 { hx(0x55555A) } else if id > 0.82 { b } else { r.at((4.0 - (ox + oy) * 6.0) as i32) }
+        } else {
+            c
+        }
+    });
+}
+
+fn frame(p: &mut P, k: i32) {
+    p.plaster(hx(0xE6DCC4), 1.0);
+    let r = Ramp::new(hx(0x5E4028), 0.045, 0.4);
+    p.over(|p, x, y, c| {
+        let e = x.min(31 - x).min(y).min(31 - y);
+        let d1 = (x - y).abs();
+        let d2 = (x + y - 31).abs();
+        let on = e < 4 || (k == 1 && (d1 < 4 || d2 < 4)) || (k == 2 && d1 < 4);
+        if on {
+            r.at((3.0 + (p.n(x, y, 7, 3) - 0.5) * 2.4 + if e == 0 { 0.8 } else if e == 3 { -1.2 } else { 0.0 }) as i32)
+        } else {
+            c
+        }
+    });
+}
+
+fn books(p: &mut P) {
+    let cs = [0x8E2A2E, 0x2E4A7A, 0x3E6A46, 0xC08A34, 0x5A3466, 0x3A3A44, 0xA85A34, 0x2E6E74];
+    let s = p.s;
+    p.paint(|_, x, y| {
+        let shelf = y / 16;
+        let ly = y % 16;
+        if ly >= 14 {
+            return hx(if ly == 14 { 0x8A6238 } else { 0x4E3420 });
+        }
+        // walk along the shelf laying books of random width
+        let mut i = 0i64;
+        let mut at = 0;
+        loop {
+            let w = 2 + (hash01(s, &[shelf as i64, i, 1]) * 3.4) as i32;
+            if x < at + w {
+                let h = 9 + (hash01(s, &[shelf as i64, i, 2]) * 5.0) as i32;
+                if ly < 14 - h {
+                    return hx(0x2A1C14);
+                }
+                let c = hx(cs[(hash01(s, &[shelf as i64, i, 3]) * 8.0) as usize % 8]);
+                let lx = x - at;
+                let band = ly == 14 - h + 2 || ly == 12;
+                return if lx == w - 1 { c.scale(0.55) } else if band { hx(0xD8B45A) } else if lx == 0 { c.shift(0.07, 1.0, 0.0) } else { c };
+            }
+            at += w;
+            i += 1;
+        }
+    });
+}
+
+fn art(p: &mut P, k: i32) {
+    p.each(|p, x, y| {
+        let e = x.min(31 - x).min(y).min(31 - y);
+        if e < 3 {
+            return hx([0x6E4A28, 0xC09A4A, 0x4A3220][e as usize]).a(255);
+        }
+        let (u, v) = ((x - 3) as f32 / 25.0, (y - 3) as f32 / 25.0);
+        let c = match k {
+            0 => {
+                let hill = 0.52 + 0.14 * (u * 5.0).sin() * 0.7;
+                if v > hill + 0.2 { hx(0x5E7E3E) } else if v > hill { hx(0x86A060) } else if (u - 0.74).hypot(v - 0.22) < 0.1 { hx(0xF4DA8A) } else { hx(0x9CC0D8).mix(hx(0xE8D2B4), v * 1.6) }
+            }
+            1 => {
+                let d = ((u - 0.5) / 0.2).powi(2) + ((v - 0.42) / 0.26).powi(2);
+                if d < 1.0 && v > 0.3 { if (v - 0.42).abs() < 0.03 && ((u - 0.5).abs() - 0.08).abs() < 0.03 { hx(0x2A1E1A) } else { hx(0xE6C6AE) } } else if d < 1.7 && v < 0.62 { hx(0x4A2E20) } else if v > 0.7 && (u - 0.5).abs() < 0.36 { hx(0x6E2430) } else { hx(0x4E5A4A) }
+            }
+            2 => hx([0xC8402E, 0xE8C04A, 0x2E5A94, 0xEDE6D6, 0x24242A][(p.h((u * 4.0) as i32, (v * 3.0) as i32, 1) * 5.0) as usize % 5]),
+            _ => {
+                if v > 0.6 { hx(0x2E5A7A).mix(hx(0x7AA6B8), ((u * 18.0 + v * 9.0).sin() * 0.5 + 0.5) * 0.5) } else if (u - 0.5).abs() < 0.03 && v > 0.2 { hx(0x4A3220) } else if v > 0.24 && v < 0.52 && u > 0.53 && u < 0.53 + (v - 0.2) { hx(0xF0E8D6) } else { hx(0xD8C6A8) }
+            }
+        };
+        c.scale(0.95 + 0.08 * p.h(x / 2, y / 2, 3)).a(255)
+    });
+}
+
+/// All textures in layer order.
+pub fn all() -> &'static Vec<Canvas> {
+    static A: OnceLock<Vec<Canvas>> = OnceLock::new();
+    A.get_or_init(|| {
+        LIST.iter()
+            .map(|(n, f)| {
+                let mut p = P::new(n);
+                f(&mut p);
+                p.c
+            })
+            .collect()
+    })
+}
+
+pub fn names() -> impl Iterator<Item = &'static str> {
+    LIST.iter().map(|x| x.0)
+}
+
+/// Layer index of a texture. Unknown names are a programming error.
+pub fn id(name: &str) -> u16 {
+    static M: OnceLock<FxHashMap<&'static str, u16>> = OnceLock::new();
+    let m = M.get_or_init(|| LIST.iter().enumerate().map(|(i, x)| (x.0, i as u16)).collect());
+    *m.get(name).unwrap_or_else(|| panic!("no texture called {name:?}"))
+}
+
+/// Average opaque colour, for maps and distant terrain.
+pub fn mean(layer: u16) -> Rgb {
+    static M: OnceLock<Vec<Rgb>> = OnceLock::new();
+    M.get_or_init(|| {
+        all()
+            .iter()
+            .map(|c| {
+                let (mut s, mut n) = ([0u32; 3], 0u32);
+                for p in c.px.iter().filter(|p| p[3] > 40) {
+                    for i in 0..3 {
+                        s[i] += p[i] as u32;
+                    }
+                    n += 1;
+                }
+                let n = n.max(1);
+                Rgb((s[0] / n) as u8, (s[1] / n) as u8, (s[2] / n) as u8)
+            })
+            .collect()
+    })[layer as usize]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn painted_and_tiling() {
+        let a = all();
+        assert!(a.len() > 220, "{}", a.len());
+        let mut seen = std::collections::HashSet::new();
+        for (n, c) in names().zip(a) {
+            assert!(seen.insert(n), "duplicate {n}");
+            assert!(c.px.iter().any(|p| p[3] > 0), "{n} is empty");
+        }
+    }
+}

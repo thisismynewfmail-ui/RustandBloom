@@ -1,0 +1,757 @@
+//! Blocks. A state is 10 bits of material and 6 bits of detail.
+//!
+//! Any building material can take any building shape (slab, stair, wall, beam...), so
+//! there is no separate "oak stair" block: there is oak, and there are stairs.
+
+use super::tex;
+use crate::color::Rgb;
+use std::sync::OnceLock;
+
+pub type State = u16;
+pub type Id = u16;
+
+#[inline]
+pub const fn st(id: Id, meta: u16) -> State {
+    id | (meta << 10)
+}
+#[inline]
+pub const fn id(s: State) -> Id {
+    s & 0x3FF
+}
+#[inline]
+pub const fn meta(s: State) -> u16 {
+    s >> 10
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Air,
+    /// Building material; detail bits are a `shape`.
+    Mat,
+    /// Same, but see-through.
+    Glass,
+    Leaves,
+    /// Crossed billboards.
+    Plant,
+    /// Four planes, for rows of crops.
+    Crop,
+    Liquid,
+    /// facing 0-3 | open 4 | upper 8 | locked 16
+    Door,
+    Ladder,
+    Torch,
+    Lantern,
+    Rail,
+    /// 1-8 eighths of a block
+    Layer,
+    /// Flat on the ground: lily pads, papers.
+    Flat,
+    Vine,
+    Chain,
+    /// A modelled workstation; facing 0-3 | variant << 2
+    Model,
+}
+
+pub mod f {
+    pub const OPAQUE: u32 = 1;
+    pub const GRASS: u32 = 2;
+    pub const FOLIAGE: u32 = 4;
+    pub const WATER: u32 = 8;
+    pub const GLOW: u32 = 16;
+    pub const SOIL: u32 = 32;
+    pub const ROCK: u32 = 64;
+    pub const WOOD: u32 = 128;
+    pub const METAL: u32 = 256;
+    pub const SAND: u32 = 512;
+    pub const BIO: u32 = 1024;
+    pub const CUT: u32 = 2048;
+    pub const NATURAL: u32 = 4096;
+    pub const SOFT: u32 = 8192;
+    /// Hides whoever stands in it.
+    pub const COVER: u32 = 16384;
+    pub const ROOF: u32 = 32768;
+    pub const FLOOR: u32 = 65536;
+    pub const FINE: u32 = 131072;
+}
+
+pub struct Block {
+    pub name: &'static str,
+    pub kind: Kind,
+    /// top, side, bottom
+    pub tex: [&'static str; 3],
+    pub light: (u8, u8, u8),
+    /// seconds to break by hand
+    pub hard: f32,
+    pub flags: u32,
+    /// how much people like looking at it, -1..1
+    pub beauty: f32,
+    pub cost: f32,
+}
+
+/// Shapes a material can be cut to.
+pub mod shape {
+    pub const CUBE: u16 = 0;
+    pub const SLAB: u16 = 1;
+    pub const SLAB_TOP: u16 = 2;
+    /// + facing; the high side is toward the facing
+    pub const STAIR: u16 = 3;
+    pub const STAIR_TOP: u16 = 7;
+    /// + side; half a block against that side
+    pub const PANEL: u16 = 11;
+    pub const WALL: u16 = 15;
+    pub const FENCE: u16 = 16;
+    pub const BEAM_X: u16 = 17;
+    pub const BEAM_Z: u16 = 18;
+    pub const POST: u16 = 19;
+    pub const PANE: u16 = 20;
+    pub const CARPET: u16 = 21;
+    /// + side; an eighth of a block against that side
+    pub const PLATE: u16 = 22;
+    pub const CEIL: u16 = 26;
+    pub const THIN: u16 = 27;
+}
+
+pub const N: usize = 0;
+pub const E: usize = 1;
+pub const S: usize = 2;
+pub const W: usize = 3;
+pub const DIR: [(i32, i32); 4] = [(0, -1), (1, 0), (0, 1), (-1, 0)];
+
+macro_rules! blocks {
+    ($($id:ident $name:literal $kind:ident [$t:literal $s:literal $b:literal] $l:tt $h:literal $fl:expr, $be:literal $co:literal;)*) => {
+        #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
+        #[repr(u16)]
+        enum Ix { $($id),*, COUNT }
+        $(pub const $id: Id = Ix::$id as u16;)*
+        pub const COUNT: usize = Ix::COUNT as usize;
+        pub static BLOCKS: [Block; COUNT] = [$(Block {
+            name: $name, kind: Kind::$kind, tex: [$t, $s, $b], light: $l, hard: $h, flags: { #[allow(unused_imports)] use f::*; $fl }, beauty: $be, cost: $co,
+        }),*];
+    };
+}
+const D: (u8, u8, u8) = (0, 0, 0);
+
+blocks! {
+    AIR "air" Air ["stone" "stone" "stone"] D 0.0 0, 0.0 0.0;
+    // ---- earth
+    GRASS "grass" Mat ["grass_top" "grass_side" "dirt"] D 0.8 OPAQUE|GRASS|SOIL|NATURAL, 0.1 0.1;
+    DIRT "dirt" Mat ["dirt" "dirt" "dirt"] D 0.7 OPAQUE|SOIL|NATURAL, -0.2 0.1;
+    COARSE_DIRT "coarse dirt" Mat ["coarse_dirt" "coarse_dirt" "coarse_dirt"] D 0.8 OPAQUE|SOIL|NATURAL, -0.2 0.1;
+    MUD "mud" Mat ["mud" "mud" "mud"] D 0.6 OPAQUE|SOIL|NATURAL, -0.4 0.1;
+    FARMLAND "tilled soil" Mat ["farmland" "dirt" "dirt"] D 0.7 OPAQUE|SOIL, 0.0 0.2;
+    PATH "trodden path" Mat ["path_top" "dirt" "dirt"] D 0.8 OPAQUE|SOIL|FLOOR, 0.0 0.2;
+    SAND "sand" Mat ["sand" "sand" "sand"] D 0.6 OPAQUE|SAND|NATURAL, 0.0 0.2;
+    RED_SAND "red sand" Mat ["red_sand" "red_sand" "red_sand"] D 0.6 OPAQUE|SAND|NATURAL, 0.0 0.2;
+    GRAVEL "gravel" Mat ["gravel" "gravel" "gravel"] D 0.8 OPAQUE|SAND|NATURAL|FLOOR, -0.1 0.2;
+    CLAY "clay" Mat ["clay" "clay" "clay"] D 0.8 OPAQUE|SOIL|NATURAL, 0.0 0.5;
+    MOSS "moss" Mat ["moss" "moss" "moss"] D 0.4 OPAQUE|SOIL|NATURAL|SOFT, 0.2 0.3;
+    SNOW "snow" Mat ["snow" "snow" "snow"] D 0.4 OPAQUE|NATURAL|SOFT, 0.2 0.1;
+    SNOW_LAYER "snowfall" Layer ["snow" "snow" "snow"] D 0.1 NATURAL|SOFT, 0.1 0.0;
+    ICE "ice" Glass ["ice" "ice" "ice"] D 0.8 NATURAL, 0.2 0.3;
+    PACKED_ICE "packed ice" Mat ["packed_ice" "packed_ice" "packed_ice"] D 1.0 OPAQUE|NATURAL, 0.2 0.3;
+    WATER "water" Liquid ["water" "water" "water"] D 0.0 WATER|NATURAL, 0.3 0.0;
+    ICHOR "ichor" Liquid ["ichor" "ichor" "ichor"] (3, 0, 0) 0.0 BIO, -0.9 0.0;
+    LAVA "lava" Liquid ["lava" "lava" "lava"] (15, 7, 2) 0.0 GLOW|NATURAL, -0.3 0.0;
+    // ---- rock
+    STONE "stone" Mat ["stone" "stone" "stone"] D 4.0 OPAQUE|ROCK|NATURAL, 0.0 1.0;
+    DEEPSTONE "deepstone" Mat ["deepstone" "deepstone" "deepstone"] D 6.0 OPAQUE|ROCK|NATURAL, 0.0 1.2;
+    GRANITE "granite" Mat ["granite" "granite" "granite"] D 5.0 OPAQUE|ROCK|NATURAL, 0.1 1.4;
+    BASALT "basalt" Mat ["basalt" "basalt" "basalt"] D 5.0 OPAQUE|ROCK|NATURAL, 0.0 1.2;
+    LIMESTONE "limestone" Mat ["limestone" "limestone" "limestone"] D 3.5 OPAQUE|ROCK|NATURAL, 0.2 1.2;
+    SANDSTONE "sandstone" Mat ["sandstone" "sandstone" "sandstone"] D 3.0 OPAQUE|ROCK|NATURAL, 0.2 1.0;
+    RED_SANDSTONE "red sandstone" Mat ["red_sandstone" "red_sandstone" "red_sandstone"] D 3.0 OPAQUE|ROCK|NATURAL, 0.2 1.0;
+    MARBLE "marble" Mat ["marble" "marble" "marble"] D 4.0 OPAQUE|ROCK|NATURAL|FINE, 0.7 6.0;
+    BLACK_MARBLE "black marble" Mat ["black_marble" "black_marble" "black_marble"] D 4.0 OPAQUE|ROCK|FINE, 0.7 7.0;
+    CHALK "chalk" Mat ["chalk" "chalk" "chalk"] D 2.5 OPAQUE|ROCK|NATURAL, 0.1 0.8;
+    COBBLE "cobblestone" Mat ["cobble" "cobble" "cobble"] D 4.0 OPAQUE|ROCK, 0.0 1.0;
+    MOSSY_COBBLE "mossy cobblestone" Mat ["mossy_cobble" "mossy_cobble" "mossy_cobble"] D 4.0 OPAQUE|ROCK, 0.1 1.0;
+    DEEP_COBBLE "deepstone cobble" Mat ["deep_cobble" "deep_cobble" "deep_cobble"] D 5.0 OPAQUE|ROCK, 0.0 1.2;
+    FIELD_STONE "field stone" Mat ["field_stone" "field_stone" "field_stone"] D 4.0 OPAQUE|ROCK, 0.2 1.0;
+    ORE_COAL "coal seam" Mat ["ore_coal" "ore_coal" "ore_coal"] D 5.0 OPAQUE|ROCK|NATURAL, 0.0 2.0;
+    ORE_COPPER "copper ore" Mat ["ore_copper" "ore_copper" "ore_copper"] D 5.0 OPAQUE|ROCK|NATURAL, 0.1 3.0;
+    ORE_IRON "iron ore" Mat ["ore_iron" "ore_iron" "ore_iron"] D 6.0 OPAQUE|ROCK|NATURAL, 0.1 4.0;
+    ORE_SILVER "silver ore" Mat ["ore_silver" "ore_silver" "ore_silver"] D 6.0 OPAQUE|ROCK|NATURAL, 0.3 9.0;
+    ORE_GOLD "gold ore" Mat ["ore_gold" "ore_gold" "ore_gold"] D 6.0 OPAQUE|ROCK|NATURAL, 0.4 16.0;
+    ORE_RUBY "ruby vein" Mat ["ore_ruby" "ore_ruby" "ore_ruby"] D 7.0 OPAQUE|ROCK|NATURAL, 0.6 24.0;
+    ORE_SAPPHIRE "sapphire vein" Mat ["ore_sapphire" "ore_sapphire" "ore_sapphire"] D 7.0 OPAQUE|ROCK|NATURAL, 0.6 24.0;
+    ORE_SALT "rock salt" Mat ["ore_salt" "ore_salt" "ore_salt"] D 4.0 OPAQUE|ROCK|NATURAL, 0.1 2.0;
+    ORE_SULFUR "sulfur" Mat ["ore_sulfur" "ore_sulfur" "ore_sulfur"] D 4.0 OPAQUE|ROCK|NATURAL, 0.0 2.5;
+    ORE_MARROW "marrow vein" Mat ["ore_marrow" "ore_marrow" "ore_marrow"] (2, 0, 0) 7.0 OPAQUE|ROCK|NATURAL|BIO, -0.6 18.0;
+    CRYSTAL "resonant crystal" Mat ["crystal" "crystal" "crystal"] (6, 3, 9) 5.0 OPAQUE|ROCK|NATURAL|GLOW|FINE, 0.8 20.0;
+    // ---- masonry
+    STONE_BRICK "stone brick" Mat ["stone_brick" "stone_brick" "stone_brick"] D 5.0 OPAQUE|ROCK, 0.2 2.0;
+    MOSSY_BRICK "mossy brick" Mat ["mossy_brick" "mossy_brick" "mossy_brick"] D 5.0 OPAQUE|ROCK, 0.1 2.0;
+    CRACKED_BRICK "cracked brick" Mat ["cracked_brick" "cracked_brick" "cracked_brick"] D 4.0 OPAQUE|ROCK, -0.2 1.0;
+    GOTHIC_BRICK "gothic stone" Mat ["gothic_brick" "gothic_brick" "gothic_brick"] D 6.0 OPAQUE|ROCK, 0.3 2.6;
+    GOTHIC_TRIM "gothic tracery" Mat ["gothic_trim" "gothic_trim" "gothic_trim"] D 6.0 OPAQUE|ROCK|FINE, 0.5 3.4;
+    MARBLE_BRICK "marble brick" Mat ["marble_brick" "marble_brick" "marble_brick"] D 5.0 OPAQUE|ROCK|FINE, 0.7 7.0;
+    LIMESTONE_BRICK "limestone brick" Mat ["limestone_brick" "limestone_brick" "limestone_brick"] D 4.5 OPAQUE|ROCK, 0.4 2.4;
+    SANDSTONE_BRICK "sandstone brick" Mat ["sandstone_brick" "sandstone_brick" "sandstone_brick"] D 4.0 OPAQUE|ROCK, 0.3 2.0;
+    SANDSTONE_GLYPH "glyph stone" Mat ["sandstone_brick" "sandstone_glyph" "sandstone_brick"] D 4.0 OPAQUE|ROCK|FINE, 0.6 5.0;
+    BONE_BRICK "bone brick" Mat ["bone_brick" "bone_brick" "bone_brick"] D 4.0 OPAQUE|ROCK|BIO, -0.1 3.0;
+    RED_BRICK "red brick" Mat ["red_brick" "red_brick" "red_brick"] D 4.5 OPAQUE|ROCK, 0.2 2.2;
+    DARK_BRICK "dark brick" Mat ["dark_brick" "dark_brick" "dark_brick"] D 4.5 OPAQUE|ROCK, 0.1 2.0;
+    BROWN_BRICK "brown brick" Mat ["brown_brick" "brown_brick" "brown_brick"] D 4.5 OPAQUE|ROCK, 0.1 2.0;
+    WHITE_BRICK "white brick" Mat ["white_brick" "white_brick" "white_brick"] D 4.5 OPAQUE|ROCK, 0.3 2.6;
+    YELLOW_BRICK "yellow brick" Mat ["yellow_brick" "yellow_brick" "yellow_brick"] D 4.5 OPAQUE|ROCK, 0.3 2.4;
+    BLUE_BRICK "glazed blue brick" Mat ["blue_brick" "blue_brick" "blue_brick"] D 4.5 OPAQUE|ROCK, 0.3 3.0;
+    BLACK_BRICK "black brick" Mat ["black_brick" "black_brick" "black_brick"] D 4.5 OPAQUE|ROCK, 0.1 2.4;
+    STONE_TRIM "moulded stone" Mat ["plaster_white" "stone_trim" "plaster_white"] D 4.0 OPAQUE|ROCK|FINE, 0.5 3.4;
+    COLUMN "fluted stone" Mat ["plaster_white" "column" "plaster_white"] D 4.0 OPAQUE|ROCK|FINE, 0.6 4.0;
+    // ---- plaster and frame
+    PLASTER_WHITE "white plaster" Mat ["plaster_white" "plaster_white" "plaster_white"] D 2.0 OPAQUE, 0.2 1.0;
+    PLASTER_CREAM "cream plaster" Mat ["plaster_cream" "plaster_cream" "plaster_cream"] D 2.0 OPAQUE, 0.2 1.0;
+    PLASTER_YELLOW "ochre plaster" Mat ["plaster_yellow" "plaster_yellow" "plaster_yellow"] D 2.0 OPAQUE, 0.3 1.2;
+    PLASTER_RED "oxblood plaster" Mat ["plaster_red" "plaster_red" "plaster_red"] D 2.0 OPAQUE, 0.2 1.2;
+    PLASTER_PINK "rose plaster" Mat ["plaster_pink" "plaster_pink" "plaster_pink"] D 2.0 OPAQUE, 0.3 1.2;
+    PLASTER_GREEN "sage plaster" Mat ["plaster_green" "plaster_green" "plaster_green"] D 2.0 OPAQUE, 0.2 1.2;
+    PLASTER_BLUE "sky plaster" Mat ["plaster_blue" "plaster_blue" "plaster_blue"] D 2.0 OPAQUE, 0.3 1.2;
+    PLASTER_TEAL "sea plaster" Mat ["plaster_teal" "plaster_teal" "plaster_teal"] D 2.0 OPAQUE, 0.2 1.2;
+    WAINSCOT "wainscot" Mat ["plaster_white" "wainscot" "panel_dark"] D 2.4 OPAQUE|WOOD|FINE, 0.5 2.8;
+    FRAME "timber frame" Mat ["oak_planks" "frame_plain" "oak_planks"] D 2.4 OPAQUE|WOOD, 0.4 1.6;
+    FRAME_CROSS "braced frame" Mat ["oak_planks" "frame_cross" "oak_planks"] D 2.4 OPAQUE|WOOD, 0.5 1.8;
+    FRAME_DIAG "strutted frame" Mat ["oak_planks" "frame_diag" "oak_planks"] D 2.4 OPAQUE|WOOD, 0.4 1.8;
+    SHOJI "paper screen" Glass ["shoji" "shoji" "shoji"] (4, 4, 3) 0.8 GLOW|WOOD|FINE, 0.5 2.0;
+    RED_LACQUER "red lacquer" Mat ["red_lacquer" "red_lacquer" "red_lacquer"] D 2.6 OPAQUE|WOOD|FINE, 0.5 3.0;
+    // ---- city
+    CONCRETE "concrete" Mat ["concrete" "concrete" "concrete"] D 5.0 OPAQUE|ROCK, -0.1 1.6;
+    CONCRETE_DARK "dark concrete" Mat ["concrete_dark" "concrete_dark" "concrete_dark"] D 5.0 OPAQUE|ROCK, -0.1 1.6;
+    CONCRETE_WHITE "white concrete" Mat ["concrete_white" "concrete_white" "concrete_white"] D 5.0 OPAQUE|ROCK, 0.2 1.8;
+    CONCRETE_PANEL "precast panel" Mat ["concrete" "concrete_panel" "concrete"] D 5.0 OPAQUE|ROCK, 0.0 1.8;
+    CLAD_WHITE "white cladding" Mat ["cladding_white" "cladding_white" "cladding_white"] D 3.0 OPAQUE|METAL, 0.3 3.0;
+    CLAD_BLUE "blue tile cladding" Mat ["cladding_blue" "cladding_blue" "cladding_blue"] D 3.0 OPAQUE, 0.3 3.0;
+    CLAD_BLACK "black cladding" Mat ["cladding_black" "cladding_black" "cladding_black"] D 3.0 OPAQUE|METAL, 0.3 3.4;
+    CLAD_RED "red cladding" Mat ["cladding_red" "cladding_red" "cladding_red"] D 3.0 OPAQUE|METAL, 0.3 3.0;
+    ASPHALT "asphalt" Mat ["asphalt" "asphalt" "asphalt"] D 4.0 OPAQUE|ROCK|FLOOR, -0.2 1.0;
+    ASPHALT_LINE "lane marking" Mat ["asphalt_line" "asphalt" "asphalt"] D 4.0 OPAQUE|ROCK|FLOOR, -0.1 1.1;
+    CROSSWALK "crosswalk" Mat ["crosswalk" "asphalt" "asphalt"] D 4.0 OPAQUE|ROCK|FLOOR, 0.0 1.1;
+    PAVER "pavers" Mat ["paver" "concrete" "concrete"] D 4.0 OPAQUE|ROCK|FLOOR, 0.1 1.4;
+    PAVER_DARK "dark pavers" Mat ["paver_dark" "concrete_dark" "concrete_dark"] D 4.0 OPAQUE|ROCK|FLOOR, 0.1 1.4;
+    PAVER_WARM "brick paving" Mat ["paver_warm" "paver_warm" "paver_warm"] D 4.0 OPAQUE|ROCK|FLOOR, 0.3 1.8;
+    TACTILE "tactile paving" Mat ["tactile" "concrete" "concrete"] D 4.0 OPAQUE|ROCK|FLOOR, 0.0 1.4;
+    CURB "kerbstone" Mat ["curb" "curb" "curb"] D 4.0 OPAQUE|ROCK|FLOOR, 0.0 1.2;
+    PLAZA "plaza stone" Mat ["plaza" "limestone" "limestone"] D 4.0 OPAQUE|ROCK|FLOOR|FINE, 0.5 3.0;
+    // ---- floors
+    TILE_CHECK "chequered tile" Mat ["tile_check" "tile_check" "tile_check"] D 3.0 OPAQUE|FLOOR|FINE, 0.4 2.4;
+    TILE_WHITE "white tile" Mat ["tile_white" "tile_white" "tile_white"] D 3.0 OPAQUE|FLOOR, 0.2 2.0;
+    TILE_TEAL "teal tile" Mat ["tile_teal" "tile_teal" "tile_teal"] D 3.0 OPAQUE|FLOOR, 0.3 2.2;
+    TILE_MOSAIC "mosaic" Mat ["tile_mosaic" "tile_mosaic" "tile_mosaic"] D 3.0 OPAQUE|FLOOR|FINE, 0.6 4.0;
+    TERRAZZO "terrazzo" Mat ["terrazzo" "terrazzo" "terrazzo"] D 3.6 OPAQUE|FLOOR, 0.3 2.8;
+    PARQUET "parquet" Mat ["parquet" "parquet" "parquet"] D 2.2 OPAQUE|WOOD|FLOOR|FINE, 0.5 3.0;
+    TATAMI "tatami" Mat ["tatami" "tatami" "tatami"] D 1.2 OPAQUE|FLOOR|SOFT|FINE, 0.5 2.4;
+    CARPET_RED "red carpet" Mat ["carpet_red" "carpet_red" "carpet_red"] D 0.8 OPAQUE|FLOOR|SOFT|FINE, 0.6 3.4;
+    CARPET_BLUE "blue carpet" Mat ["carpet_blue" "carpet_blue" "carpet_blue"] D 0.8 OPAQUE|FLOOR|SOFT|FINE, 0.6 3.4;
+    CARPET_BROWN "brown carpet" Mat ["carpet_brown" "carpet_brown" "carpet_brown"] D 0.8 OPAQUE|FLOOR|SOFT, 0.3 2.0;
+    CARPET_OFFICE "office carpet" Mat ["carpet_office" "carpet_office" "carpet_office"] D 0.8 OPAQUE|FLOOR|SOFT, 0.0 1.4;
+    // ---- wood
+    OAK "oak planks" Mat ["oak_planks" "oak_planks" "oak_planks"] D 2.0 OPAQUE|WOOD|FLOOR, 0.2 1.0;
+    BIRCH "birch planks" Mat ["birch_planks" "birch_planks" "birch_planks"] D 2.0 OPAQUE|WOOD|FLOOR, 0.3 1.0;
+    SPRUCE "spruce planks" Mat ["spruce_planks" "spruce_planks" "spruce_planks"] D 2.0 OPAQUE|WOOD|FLOOR, 0.2 1.0;
+    DARK_OAK "dark oak planks" Mat ["dark_planks" "dark_planks" "dark_planks"] D 2.2 OPAQUE|WOOD|FLOOR, 0.3 1.4;
+    CHERRY "cherry planks" Mat ["cherry_planks" "cherry_planks" "cherry_planks"] D 2.0 OPAQUE|WOOD|FLOOR, 0.4 1.6;
+    TEAK "teak planks" Mat ["teak_planks" "teak_planks" "teak_planks"] D 2.4 OPAQUE|WOOD|FLOOR|FINE, 0.4 2.2;
+    GREY_WOOD "weathered planks" Mat ["grey_planks" "grey_planks" "grey_planks"] D 1.6 OPAQUE|WOOD|FLOOR, -0.2 0.5;
+    OAK_LOG "oak log" Mat ["log_top" "oak_log" "log_top"] D 2.6 OPAQUE|WOOD|NATURAL, 0.1 0.8;
+    BIRCH_LOG "birch log" Mat ["log_top" "birch_log" "log_top"] D 2.6 OPAQUE|WOOD|NATURAL, 0.2 0.8;
+    SPRUCE_LOG "spruce log" Mat ["dark_top" "spruce_log" "dark_top"] D 2.6 OPAQUE|WOOD|NATURAL, 0.1 0.8;
+    DARK_LOG "dark oak log" Mat ["dark_top" "dark_log" "dark_top"] D 2.8 OPAQUE|WOOD|NATURAL, 0.2 1.0;
+    CHERRY_LOG "cherry log" Mat ["dark_top" "cherry_log" "dark_top"] D 2.6 OPAQUE|WOOD|NATURAL, 0.2 1.0;
+    PALM_LOG "palm log" Mat ["log_top" "palm_log" "log_top"] D 2.4 OPAQUE|WOOD|NATURAL, 0.1 0.8;
+    DEAD_LOG "dead log" Mat ["log_top" "dead_log" "log_top"] D 2.0 OPAQUE|WOOD|NATURAL, -0.2 0.4;
+    BEAM "dressed beam" Mat ["dark_top" "beam" "dark_top"] D 2.6 OPAQUE|WOOD, 0.3 1.2;
+    PANEL_OAK "oak panelling" Mat ["oak_planks" "panel_oak" "oak_planks"] D 2.2 OPAQUE|WOOD|FINE, 0.4 2.0;
+    PANEL_DARK "dark panelling" Mat ["dark_planks" "panel_dark" "dark_planks"] D 2.2 OPAQUE|WOOD|FINE, 0.5 2.6;
+    PANEL_WHITE "painted panelling" Mat ["plaster_white" "panel_white" "plaster_white"] D 2.2 OPAQUE|WOOD|FINE, 0.4 2.2;
+    // ---- roofs
+    ROOF_RED "red roof tile" Mat ["roof_red" "roof_red" "roof_red"] D 2.6 OPAQUE|ROOF, 0.4 1.8;
+    ROOF_RUST "burnt roof tile" Mat ["roof_rust" "roof_rust" "roof_rust"] D 2.6 OPAQUE|ROOF, 0.2 1.6;
+    ROOF_BROWN "wood-brown shingle" Mat ["roof_brown" "roof_brown" "roof_brown"] D 2.2 OPAQUE|ROOF|WOOD, 0.2 1.2;
+    ROOF_SLATE "slate" Mat ["roof_slate" "roof_slate" "roof_slate"] D 3.0 OPAQUE|ROOF|ROCK, 0.3 2.2;
+    ROOF_BLUE "blue roof tile" Mat ["roof_blue" "roof_blue" "roof_blue"] D 2.6 OPAQUE|ROOF, 0.4 2.2;
+    ROOF_BLACK "black roof tile" Mat ["roof_black" "roof_black" "roof_black"] D 2.6 OPAQUE|ROOF, 0.4 2.4;
+    ROOF_COPPER "copper roofing" Mat ["roof_copper" "roof_copper" "roof_copper"] D 3.0 OPAQUE|ROOF|METAL|FINE, 0.6 5.0;
+    ROOF_GOLD "gilt tile" Mat ["roof_gold" "roof_gold" "roof_gold"] D 3.0 OPAQUE|ROOF|METAL|FINE, 0.9 22.0;
+    ROOF_WOOD "wooden shakes" Mat ["roof_wood" "roof_wood" "roof_wood"] D 2.0 OPAQUE|ROOF|WOOD, 0.1 0.9;
+    THATCH "thatch" Mat ["thatch" "thatch" "thatch"] D 1.0 OPAQUE|ROOF|SOFT, 0.1 0.4;
+    HAY "hay bale" Mat ["hay" "hay" "hay"] D 0.8 OPAQUE|SOFT, 0.0 0.6;
+    CORRUGATED "corrugated sheet" Mat ["corrugated" "corrugated" "corrugated"] D 2.0 OPAQUE|ROOF|METAL, -0.3 0.8;
+    CORRUGATED_RUST "rusted sheet" Mat ["corrugated_rust" "corrugated_rust" "corrugated_rust"] D 1.6 OPAQUE|ROOF|METAL, -0.6 0.3;
+    // ---- metal
+    IRON "iron plate" Mat ["iron" "iron" "iron"] D 7.0 OPAQUE|METAL, 0.0 6.0;
+    STEEL "steel plate" Mat ["steel" "steel" "steel"] D 8.0 OPAQUE|METAL, 0.0 7.0;
+    STEEL_DARK "blackened steel" Mat ["steel_dark" "steel_dark" "steel_dark"] D 8.0 OPAQUE|METAL, 0.1 7.0;
+    RUST_PLATE "rusting plate" Mat ["rust_plate" "rust_plate" "rust_plate"] D 5.0 OPAQUE|METAL, -0.5 2.0;
+    RUST_HEAVY "rotten iron" Mat ["rust_heavy" "rust_heavy" "rust_heavy"] D 4.0 OPAQUE|METAL, -0.7 1.0;
+    COPPER "copper plate" Mat ["copper" "copper" "copper"] D 6.0 OPAQUE|METAL, 0.4 5.0;
+    VERDIGRIS "aged copper" Mat ["verdigris" "verdigris" "verdigris"] D 6.0 OPAQUE|METAL, 0.4 5.0;
+    BRASS "brass plate" Mat ["brass" "brass" "brass"] D 6.0 OPAQUE|METAL|FINE, 0.5 7.0;
+    GOLD "gold" Mat ["gold" "gold" "gold"] D 5.0 OPAQUE|METAL|FINE, 1.0 80.0;
+    GRATE "steel grate" Glass ["grate" "grate" "grate"] D 5.0 METAL|CUT, -0.2 3.0;
+    BARS "iron bars" Glass ["steel_dark" "bars" "steel_dark"] D 6.0 METAL|CUT, -0.3 3.0;
+    VENT "vent" Mat ["vent" "vent" "vent"] D 4.0 OPAQUE|METAL, -0.3 2.4;
+    PIPES "pipework" Mat ["steel_dark" "pipes" "steel_dark"] D 5.0 OPAQUE|METAL, -0.3 3.0;
+    CIRCUIT "light circuit" Mat ["circuit" "circuit" "circuit"] (1, 5, 5) 4.0 OPAQUE|METAL|GLOW, 0.4 6.0;
+    HAZARD "hazard plate" Mat ["hazard" "hazard" "hazard"] D 5.0 OPAQUE|METAL, -0.2 2.4;
+    // ---- glass and light
+    GLASS "glass" Glass ["glass" "glass" "glass"] D 0.6 0, 0.4 1.6;
+    WINDOW "paned window" Glass ["glass_pane" "glass_pane" "glass_pane"] D 0.6 0, 0.5 2.0;
+    GLASS_DARK "tinted glass" Glass ["glass_dark" "glass_dark" "glass_dark"] D 0.8 0, 0.4 2.4;
+    CURTAIN_WALL "curtain wall" Glass ["glass_curtain" "glass_curtain" "glass_curtain"] D 1.0 METAL, 0.5 3.0;
+    LATTICE "leaded glass" Glass ["glass_lattice" "glass_lattice" "glass_lattice"] D 0.7 FINE, 0.5 2.4;
+    STAINED "stained glass" Glass ["glass_stained" "glass_stained" "glass_stained"] D 0.7 FINE, 0.9 8.0;
+    LAMP "white lamp" Mat ["lamp_white" "lamp_white" "lamp_white"] (15, 14, 12) 0.8 GLOW, 0.4 3.0;
+    LAMP_WARM "amber lamp" Mat ["lamp_warm" "lamp_warm" "lamp_warm"] (15, 11, 6) 0.8 GLOW, 0.5 3.0;
+    LAMP_TUBE "strip light" Mat ["lamp_tube" "lamp_tube" "lamp_tube"] (13, 14, 15) 0.8 GLOW, 0.0 2.4;
+    LAMP_STREET "street lamp" Mat ["steel_dark" "lamp_street" "lamp_street"] (15, 14, 11) 0.8 GLOW, 0.3 4.0;
+    EMBER "embers" Mat ["ember" "ember" "ember"] (14, 7, 2) 1.0 OPAQUE|GLOW, 0.1 0.5;
+    FIRE "fire" Plant ["fire" "fire" "fire"] (15, 9, 3) 0.0 GLOW, 0.1 0.0;
+    SCREEN "display wall" Mat ["steel_dark" "screen" "steel_dark"] (2, 8, 7) 2.0 OPAQUE|GLOW, 0.3 12.0;
+    NEON_PINK "pink neon sign" Mat ["clad" "neon_pink" "clad"] (15, 3, 8) 1.0 OPAQUE|GLOW, 0.5 7.0;
+    NEON_CYAN "cyan neon sign" Mat ["clad" "neon_cyan" "clad"] (2, 13, 13) 1.0 OPAQUE|GLOW, 0.5 7.0;
+    NEON_YELLOW "yellow neon sign" Mat ["clad" "neon_yellow" "clad"] (15, 12, 3) 1.0 OPAQUE|GLOW, 0.5 7.0;
+    NEON_RED "red neon sign" Mat ["clad" "neon_red" "clad"] (15, 3, 2) 1.0 OPAQUE|GLOW, 0.4 7.0;
+    NEON_BAR_PINK "pink light bar" Mat ["clad" "neon_bar_pink" "clad"] (13, 3, 8) 1.0 OPAQUE|GLOW, 0.4 5.0;
+    NEON_BAR_CYAN "cyan light bar" Mat ["clad" "neon_bar_cyan" "clad"] (2, 12, 12) 1.0 OPAQUE|GLOW, 0.4 5.0;
+    NEON_BAR_VIOLET "violet light bar" Mat ["clad" "neon_bar_violet" "clad"] (8, 4, 15) 1.0 OPAQUE|GLOW, 0.4 5.0;
+    NEON_FRAME "framed neon" Mat ["clad" "neon_frame" "clad"] (9, 13, 4) 1.0 OPAQUE|GLOW, 0.4 6.0;
+    POLICE_LAMP "watch lamp" Mat ["steel_dark" "police_blue" "steel_dark"] (3, 7, 15) 1.0 GLOW, 0.2 5.0;
+    TORCH "torch" Torch ["fire" "oak_log" "oak_log"] (14, 10, 5) 0.1 GLOW, 0.2 0.3;
+    LANTERN "lantern" Lantern ["steel_dark" "lamp_warm" "steel_dark"] (15, 11, 6) 0.4 GLOW, 0.5 2.4;
+    PAPER_LANTERN "paper lantern" Lantern ["dark_planks" "shoji" "dark_planks"] (15, 9, 5) 0.3 GLOW, 0.6 2.0;
+    CANDLE "candle" Torch ["fire" "wax" "wax"] (10, 7, 3) 0.1 GLOW, 0.4 0.6;
+    // ---- cloth and stuff
+    AWNING_RED "red awning" Mat ["awning_red" "awning_red" "awning_red"] D 0.8 SOFT, 0.4 1.4;
+    AWNING_GREEN "green awning" Mat ["awning_green" "awning_green" "awning_green"] D 0.8 SOFT, 0.4 1.4;
+    GINGHAM "chequered cloth" Mat ["gingham" "gingham" "gingham"] D 0.8 OPAQUE|SOFT, 0.4 1.4;
+    BOOKSHELF "bookshelf" Mat ["oak_planks" "books" "oak_planks"] D 1.8 OPAQUE|WOOD|FINE, 0.6 6.0;
+    CRATE "crate" Mat ["crate" "crate" "crate"] D 1.4 OPAQUE|WOOD, -0.1 1.4;
+    HEDGE "hedge" Mat ["hedge" "hedge" "hedge"] D 0.6 OPAQUE|FOLIAGE|COVER, 0.4 0.8;
+    FLOWER_BOX "flower box" Mat ["flower_box" "flower_box" "crate"] D 0.6 OPAQUE, 0.7 2.0;
+    LADDER "ladder" Ladder ["oak_planks" "oak_planks" "oak_planks"] D 0.6 WOOD, 0.0 0.8;
+    CHAIN "chain" Chain ["chain" "chain" "chain"] D 3.0 METAL|CUT, 0.0 2.0;
+    RAIL "rail" Rail ["steel" "spruce_planks" "steel"] D 1.5 METAL, 0.0 2.0;
+    VINE "vine" Vine ["vine" "vine" "vine"] D 0.2 FOLIAGE|CUT|NATURAL, 0.4 0.2;
+    // ---- doors
+    DOOR_OAK "oak door" Door ["door_oak" "door_oak" "door_oak"] D 2.0 WOOD, 0.2 3.0;
+    DOOR_DARK "dark door" Door ["door_dark" "door_dark" "door_dark"] D 2.4 WOOD, 0.3 4.0;
+    DOOR_RED "red door" Door ["door_red" "door_red" "door_red"] D 2.2 WOOD, 0.4 4.0;
+    DOOR_GREEN "green door" Door ["door_green" "door_green" "door_green"] D 2.2 WOOD, 0.4 4.0;
+    DOOR_GLASS "glass door" Door ["glass_pane" "glass_pane" "glass_pane"] D 1.0 0, 0.4 5.0;
+    DOOR_STEEL "steel door" Door ["steel" "steel" "steel"] D 9.0 METAL, -0.1 10.0;
+    DOOR_SHOJI "sliding screen" Door ["shoji" "shoji" "shoji"] D 0.8 WOOD, 0.6 4.0;
+    DOOR_BARS "cell door" Door ["bars" "bars" "bars"] D 9.0 METAL|CUT, -0.4 9.0;
+    DOOR_BIO "sphincter door" Door ["bio_membrane" "bio_membrane" "bio_membrane"] D 6.0 BIO, -0.8 9.0;
+    // ---- leaves
+    LEAVES_OAK "oak leaves" Leaves ["leaves_oak" "leaves_oak" "leaves_oak"] D 0.2 FOLIAGE|CUT|NATURAL|COVER, 0.3 0.1;
+    LEAVES_BIRCH "birch leaves" Leaves ["leaves_birch" "leaves_birch" "leaves_birch"] D 0.2 FOLIAGE|CUT|NATURAL|COVER, 0.3 0.1;
+    LEAVES_SPRUCE "spruce needles" Leaves ["leaves_spruce" "leaves_spruce" "leaves_spruce"] D 0.2 FOLIAGE|CUT|NATURAL|COVER, 0.3 0.1;
+    LEAVES_CHERRY "cherry blossom" Leaves ["leaves_cherry" "leaves_cherry" "leaves_cherry"] D 0.2 CUT|NATURAL|COVER, 0.8 0.3;
+    LEAVES_MAPLE "maple leaves" Leaves ["leaves_maple" "leaves_maple" "leaves_maple"] D 0.2 CUT|NATURAL|COVER, 0.6 0.2;
+    LEAVES_PALM "palm fronds" Leaves ["leaves_palm" "leaves_palm" "leaves_palm"] D 0.2 FOLIAGE|CUT|NATURAL|COVER, 0.3 0.1;
+    // ---- plants
+    SHORT_GRASS "grass tuft" Plant ["short_grass" "short_grass" "short_grass"] D 0.0 GRASS|CUT|NATURAL, 0.1 0.0;
+    TALL_GRASS "tall grass" Plant ["tall_grass" "tall_grass" "tall_grass"] D 0.0 GRASS|CUT|NATURAL|COVER, 0.1 0.0;
+    DRY_GRASS "dry grass" Plant ["dry_grass" "dry_grass" "dry_grass"] D 0.0 CUT|NATURAL|COVER, 0.1 0.0;
+    FERN "fern" Plant ["fern" "fern" "fern"] D 0.0 FOLIAGE|CUT|NATURAL|COVER, 0.2 0.1;
+    REED "reeds" Plant ["reed" "reed" "reed"] D 0.0 CUT|NATURAL|COVER, 0.2 0.2;
+    DEAD_BUSH "dead bush" Plant ["dead_bush" "dead_bush" "dead_bush"] D 0.0 CUT|NATURAL, -0.1 0.1;
+    LAVENDER "lavender" Plant ["lavender" "lavender" "lavender"] D 0.0 CUT|NATURAL|COVER, 0.8 0.6;
+    POPPY "poppy" Plant ["poppy" "poppy" "poppy"] D 0.0 CUT|NATURAL, 0.6 0.4;
+    DAISY "daisies" Plant ["daisy" "daisy" "daisy"] D 0.0 CUT|NATURAL, 0.6 0.3;
+    CORNFLOWER "cornflowers" Plant ["cornflower" "cornflower" "cornflower"] D 0.0 CUT|NATURAL, 0.6 0.4;
+    TULIP "tulip" Plant ["tulip" "tulip" "tulip"] D 0.0 CUT|NATURAL, 0.7 0.6;
+    SUNFLOWER "sunflower" Plant ["sunflower" "sunflower" "sunflower"] D 0.0 CUT|NATURAL|COVER, 0.7 0.7;
+    GOLDENROD "goldenrod" Plant ["goldenrod" "goldenrod" "goldenrod"] D 0.0 CUT|NATURAL, 0.6 0.4;
+    MUSHROOM "red mushroom" Plant ["mushroom_red" "mushroom_red" "mushroom_red"] D 0.0 CUT|NATURAL, 0.2 0.8;
+    GLOWCAP "glowcap" Plant ["mushroom_glow" "mushroom_glow" "mushroom_glow"] (2, 7, 7) 0.0 CUT|NATURAL|GLOW, 0.6 2.0;
+    BERRY_BUSH "berry bush" Plant ["berry_bush" "berry_bush" "berry_bush"] D 0.2 CUT|NATURAL|COVER, 0.4 0.8;
+    SAPLING "sapling" Plant ["sapling" "sapling" "sapling"] D 0.0 CUT|NATURAL, 0.2 0.5;
+    LILY "lily pad" Flat ["lily" "lily" "lily"] D 0.0 CUT|NATURAL, 0.4 0.2;
+    // detail bits are growth, 0-7
+    WHEAT "wheat" Crop ["wheat_0" "wheat_1" "wheat_2"] D 0.0 CUT, 0.3 0.8;
+    CARROT "carrots" Crop ["leafcrop_0" "leafcrop_1" "leafcrop_2"] D 0.0 CUT, 0.2 0.8;
+    CORN "maize" Crop ["leafcrop_0" "leafcrop_1" "corn_2"] D 0.0 CUT|COVER, 0.3 0.9;
+    TOMATO "tomatoes" Crop ["leafcrop_0" "leafcrop_1" "vinecrop_2"] D 0.0 CUT, 0.3 0.9;
+    // ---- the Husbandry
+    BIO_RIB "ribbing" Mat ["bio_rib" "bio_rib" "bio_rib"] D 7.0 OPAQUE|BIO|METAL, -0.6 4.0;
+    BIO_CONDUIT "conduit" Mat ["bio_conduit" "bio_conduit" "bio_conduit"] D 7.0 OPAQUE|BIO|METAL, -0.6 4.0;
+    BIO_SPINE "vertebral column" Mat ["bio_bone" "bio_spine" "bio_bone"] D 6.0 OPAQUE|BIO, -0.7 5.0;
+    BIO_PLATE "carapace" Mat ["bio_plate" "bio_plate" "bio_plate"] D 9.0 OPAQUE|BIO|METAL, -0.6 5.0;
+    BIO_SINEW "sinew" Mat ["bio_sinew" "bio_sinew" "bio_sinew"] D 3.0 OPAQUE|BIO|SOFT, -0.8 2.0;
+    BIO_FLESH "flesh" Mat ["bio_flesh" "bio_flesh" "bio_flesh"] D 1.4 OPAQUE|BIO|SOFT, -0.9 1.0;
+    BIO_VEIN "vascular flesh" Mat ["bio_vein" "bio_vein" "bio_vein"] (1, 0, 0) 1.4 OPAQUE|BIO|SOFT, -0.9 1.0;
+    BIO_BONE "grown bone" Mat ["bio_bone" "bio_bone" "bio_bone"] D 5.0 OPAQUE|BIO, -0.5 3.0;
+    BIO_CHOIR "the choir" Mat ["bio_flesh" "bio_choir" "bio_flesh"] D 3.0 OPAQUE|BIO|SOFT, -1.0 2.0;
+    BIO_EYE "watching node" Mat ["bio_vein" "bio_eye" "bio_vein"] (9, 5, 1) 3.0 OPAQUE|BIO|GLOW, -1.0 9.0;
+    BIO_SAC "amber sac" Mat ["bio_sac" "bio_sac" "bio_sac"] (13, 7, 2) 1.0 OPAQUE|BIO|GLOW|SOFT, -0.7 4.0;
+    BIO_GRATE "drain grating" Glass ["bio_grate" "bio_grate" "bio_grate"] D 6.0 BIO|METAL|CUT, -0.7 3.0;
+    BIO_TEETH "grinding wall" Mat ["bio_flesh" "bio_teeth" "bio_flesh"] D 5.0 OPAQUE|BIO, -1.0 4.0;
+    BIO_MEMBRANE "membrane" Glass ["bio_membrane" "bio_membrane" "bio_membrane"] D 0.8 BIO|SOFT, -0.9 1.0;
+    BIO_HIDE "stitched hide" Mat ["hide" "hide" "hide"] D 1.2 OPAQUE|BIO|SOFT, -1.0 1.0;
+    SKULLS "ossuary wall" Mat ["bio_bone" "skull" "bio_bone"] D 4.0 OPAQUE|BIO, -0.6 3.0;
+    BIO_TAG "ledger plate" Mat ["bio_plate" "bio_tag" "bio_plate"] D 5.0 OPAQUE|BIO, -0.6 3.0;
+    // ---- workstations: modelled, one owner each
+    ST_WORKBENCH "workbench" Model ["oak_planks" "oak_planks" "oak_planks"] D 2.0 WOOD, 0.1 8.0;
+    ST_FORGE "forge" Model ["ember" "cobble" "cobble"] (13, 7, 2) 5.0 ROCK, 0.1 30.0;
+    ST_ANVIL "anvil" Model ["steel_dark" "steel_dark" "steel_dark"] D 8.0 METAL, 0.0 40.0;
+    ST_OVEN "baker's oven" Model ["red_brick" "red_brick" "red_brick"] (10, 6, 2) 5.0 ROCK, 0.2 28.0;
+    ST_STOVE "stove" Model ["burner" "brushed" "steel"] (3, 2, 1) 5.0 METAL, 0.1 34.0;
+    ST_BUTCHER "butcher's block" Model ["meat" "oak_log" "oak_log"] D 2.4 WOOD, -0.1 18.0;
+    ST_COUNTER "shop counter" Model ["oak_planks" "panel_oak" "oak_planks"] D 2.4 WOOD, 0.3 16.0;
+    ST_REGISTER "till" Model ["brass" "keys" "brass"] D 2.0 METAL, 0.2 45.0;
+    ST_ESPRESSO "coffee bar" Model ["brushed" "panel_dark" "panel_dark"] D 2.0 METAL, 0.4 80.0;
+    ST_TAP "tavern bar" Model ["oak_planks" "panel_dark" "panel_dark"] D 2.4 WOOD, 0.3 36.0;
+    ST_LOOM "loom" Model ["oak_planks" "cloth_rib" "oak_planks"] D 2.0 WOOD, 0.2 26.0;
+    ST_SEWING "tailor's table" Model ["cloth" "oak_planks" "oak_planks"] D 2.0 WOOD, 0.2 24.0;
+    ST_WHEEL "potter's wheel" Model ["terracotta" "oak_planks" "oak_planks"] D 2.0 WOOD, 0.1 16.0;
+    ST_KILN "kiln" Model ["terracotta" "terracotta" "terracotta"] (9, 5, 2) 4.0 ROCK, 0.1 26.0;
+    ST_SAW "saw table" Model ["steel" "oak_planks" "oak_planks"] D 2.4 WOOD|METAL, 0.0 32.0;
+    ST_TANNER "tanning rack" Model ["leather" "oak_log" "oak_log"] D 1.6 WOOD, -0.1 14.0;
+    ST_BREWER "brewing copper" Model ["copper" "copper" "copper"] (3, 2, 1) 4.0 METAL, 0.2 38.0;
+    ST_CHEESE "cheese press" Model ["cheese" "oak_planks" "oak_planks"] D 2.0 WOOD, 0.1 18.0;
+    ST_MILL "millstone" Model ["stone" "stone" "stone"] D 5.0 ROCK, 0.1 28.0;
+    ST_APOTHECARY "apothecary bench" Model ["glass" "panel_dark" "panel_dark"] D 2.0 WOOD, 0.3 34.0;
+    ST_SURGERY "operating table" Model ["brushed" "steel" "steel"] D 4.0 METAL, -0.1 70.0;
+    ST_DESK "clerk's desk" Model ["oak_planks" "panel_oak" "panel_oak"] D 2.0 WOOD, 0.2 20.0;
+    ST_TERMINAL "terminal" Model ["screen" "plastic" "steel_dark"] (2, 6, 5) 2.0 METAL, 0.2 90.0;
+    ST_LECTERN "lectern" Model ["paper" "panel_dark" "panel_dark"] D 1.6 WOOD, 0.4 14.0;
+    ST_ALTAR "altar" Model ["marble" "gold" "marble"] (6, 5, 3) 4.0 ROCK, 0.8 60.0;
+    ST_GUARD "duty desk" Model ["map" "panel_dark" "panel_dark"] D 2.4 WOOD, 0.1 22.0;
+    ST_VAULT "vault" Model ["steel" "steel" "steel"] D 14.0 METAL, 0.2 200.0;
+    ST_PRESS "printing press" Model ["paper" "steel_dark" "oak_planks"] D 3.0 WOOD|METAL, 0.2 60.0;
+    ST_JEWELER "jeweller's bench" Model ["cloth" "panel_dark" "panel_dark"] D 2.0 WOOD, 0.5 48.0;
+    ST_BARBER "barber's chair" Model ["leather" "brushed" "brushed"] D 2.0 METAL, 0.3 30.0;
+    ST_STAGE "music stand" Model ["paper" "steel_dark" "steel_dark"] D 1.0 METAL, 0.4 12.0;
+    ST_BOARD "notice board" Model ["paper" "sign" "oak_log"] D 1.6 WOOD, 0.1 8.0;
+    ST_GENERATOR "generator" Model ["hazard" "steel" "steel"] (3, 3, 2) 6.0 METAL, -0.3 90.0;
+    ST_LAB "laboratory bench" Model ["glass" "cladding_white" "steel"] (2, 3, 3) 3.0 METAL, 0.2 80.0;
+    ST_STALL "market stall" Model ["crate" "awning_red" "oak_planks"] D 1.6 WOOD, 0.4 14.0;
+    ST_BEEHIVE "beehive" Model ["wax" "birch_planks" "birch_planks"] D 1.2 WOOD, 0.3 12.0;
+    ST_COOP "nest box" Model ["hay" "oak_planks" "oak_planks"] D 1.2 WOOD, 0.1 8.0;
+    ST_TROUGH "trough" Model ["hay" "oak_planks" "oak_planks"] D 1.4 WOOD, 0.0 6.0;
+    ST_COMPOST "compost bin" Model ["coarse_dirt" "grey_planks" "grey_planks"] D 1.2 WOOD, -0.2 5.0;
+    ST_LEVER "control lever" Model ["steel" "steel_dark" "steel_dark"] D 3.0 METAL, 0.0 10.0;
+    ST_CHEST "chest" Model ["oak_planks" "oak_planks" "oak_planks"] D 2.0 WOOD, 0.2 8.0;
+    ST_BED "bed" Model ["cloth" "oak_planks" "oak_planks"] D 1.4 WOOD, 0.3 16.0;
+    // things the Husbandry works with
+    ST_HOOKRAIL "hook rail" Model ["steel_dark" "rust_plate" "steel_dark"] D 6.0 BIO|METAL, -1.0 20.0;
+    ST_VAT "growth vat" Model ["bio_membrane" "bio_rib" "bio_plate"] (8, 5, 2) 5.0 BIO, -1.0 90.0;
+    ST_GRAFTER "grafting cradle" Model ["steel" "bio_rib" "bio_plate"] (4, 1, 1) 7.0 BIO|METAL, -1.0 140.0;
+    ST_RENDERER "rendering drum" Model ["bio_flesh" "rust_plate" "rust_heavy"] (6, 2, 1) 7.0 BIO|METAL, -1.0 120.0;
+}
+
+#[inline]
+pub fn block(s: State) -> &'static Block {
+    // unknown ids read as air so a bad save cannot crash the mesher
+    &BLOCKS[(id(s) as usize).min(COUNT * ((id(s) as usize) < COUNT) as usize)]
+}
+
+/// Per-block facts laid out for the mesher.
+pub struct Fast {
+    pub kind: Kind,
+    pub flags: u32,
+    pub layers: [u16; 3],
+    pub light: u16,
+}
+
+pub fn pack_light(l: (u8, u8, u8)) -> u16 {
+    ((l.0 as u16) << 8) | ((l.1 as u16) << 4) | l.2 as u16
+}
+
+pub fn fast() -> &'static [Fast; 1024] {
+    static F: OnceLock<Box<[Fast; 1024]>> = OnceLock::new();
+    F.get_or_init(|| {
+        let v: Vec<Fast> = (0..1024)
+            .map(|i| {
+                let b = &BLOCKS[if i < COUNT { i } else { 0 }];
+                let layer = |n: &str| tex::id(if n == "clad" { "cladding_black" } else { n });
+                Fast { kind: b.kind, flags: b.flags, layers: [layer(b.tex[0]), layer(b.tex[1]), layer(b.tex[2])], light: pack_light(b.light) }
+            })
+            .collect();
+        match v.try_into() {
+            Ok(a) => Box::new(a),
+            Err(_) => unreachable!("exactly 1024 entries"),
+        }
+    })
+}
+
+/// Fills its cell completely and hides what is behind it.
+#[inline]
+pub fn full_opaque(s: State) -> bool {
+    let q = &fast()[id(s) as usize];
+    q.flags & f::OPAQUE != 0 && (q.kind != Kind::Mat || meta(s) & 31 == shape::CUBE)
+}
+
+/// How much a cell dims light passing through: 15 stops it.
+#[inline]
+pub fn dims(s: State) -> u16 {
+    let q = &fast()[id(s) as usize];
+    match q.kind {
+        Kind::Air => 0,
+        Kind::Leaves => 1,
+        Kind::Liquid => 1,
+        _ if full_opaque(s) => 15,
+        _ => 0,
+    }
+}
+
+/// Axis-aligned pieces of a block, unit cube coordinates. `c` marks which of the
+/// four sides (N E S W) a fence, wall or pane should connect to; for stairs it
+/// carries the corner form (see `stair_form`).
+pub fn boxes(s: State, c: u8, out: &mut Vec<[f32; 6]>) {
+    out.clear();
+    let k = fast()[id(s) as usize].kind;
+    let m = meta(s);
+    let side = |d: u16, t: f32| -> [f32; 6] {
+        match d {
+            0 => [0.0, 0.0, 0.0, 1.0, 1.0, t],
+            1 => [1.0 - t, 0.0, 0.0, 1.0, 1.0, 1.0],
+            2 => [0.0, 0.0, 1.0 - t, 1.0, 1.0, 1.0],
+            _ => [0.0, 0.0, 0.0, t, 1.0, 1.0],
+        }
+    };
+    let arms = |w: f32, y0: f32, y1: f32, out: &mut Vec<[f32; 6]>| {
+        let (a, b) = (0.5 - w, 0.5 + w);
+        for d in 0..4 {
+            if c >> d & 1 == 1 {
+                out.push(match d {
+                    0 => [a, y0, 0.0, b, y1, a],
+                    1 => [b, y0, a, 1.0, y1, b],
+                    2 => [a, y0, b, b, y1, 1.0],
+                    _ => [0.0, y0, a, a, y1, b],
+                });
+            }
+        }
+    };
+    match k {
+        Kind::Mat | Kind::Glass => match m & 31 {
+            shape::CUBE => out.push([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+            shape::SLAB => out.push([0.0, 0.0, 0.0, 1.0, 0.5, 1.0]),
+            shape::SLAB_TOP => out.push([0.0, 0.5, 0.0, 1.0, 1.0, 1.0]),
+            v @ 3..=10 => {
+                let top = v >= shape::STAIR_TOP;
+                let d = if top { v - shape::STAIR_TOP } else { v - shape::STAIR };
+                let (y0, y1) = if top { (0.5, 1.0) } else { (0.0, 0.5) };
+                out.push([0.0, y0, 0.0, 1.0, y1, 1.0]);
+                let (h0, h1) = if top { (0.0, 0.5) } else { (0.5, 1.0) };
+                // quadrants of the raised half: bit x + 2z
+                let q = stair_quads(d as usize, c);
+                let cell = |x: usize, z: usize| q >> (x + 2 * z) & 1 == 1;
+                match q {
+                    0b0011 => out.push([0.0, h0, 0.0, 1.0, h1, 0.5]),
+                    0b1100 => out.push([0.0, h0, 0.5, 1.0, h1, 1.0]),
+                    0b0101 => out.push([0.0, h0, 0.0, 0.5, h1, 1.0]),
+                    0b1010 => out.push([0.5, h0, 0.0, 1.0, h1, 1.0]),
+                    _ => {
+                        for z in 0..2 {
+                            if cell(0, z) && cell(1, z) {
+                                out.push([0.0, h0, z as f32 * 0.5, 1.0, h1, z as f32 * 0.5 + 0.5]);
+                            } else {
+                                for x in 0..2 {
+                                    if cell(x, z) {
+                                        out.push([x as f32 * 0.5, h0, z as f32 * 0.5, x as f32 * 0.5 + 0.5, h1, z as f32 * 0.5 + 0.5]);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            v @ 11..=14 => out.push(side(v - 11, 0.5)),
+            shape::WALL => {
+                let straight = c == 0b0101 || c == 0b1010;
+                if !straight {
+                    out.push([0.25, 0.0, 0.25, 0.75, 1.0, 0.75]);
+                    arms(0.1875, 0.0, 0.875, out);
+                } else if c == 0b0101 {
+                    out.push([0.3125, 0.0, 0.0, 0.6875, 0.875, 1.0]);
+                } else {
+                    out.push([0.0, 0.0, 0.3125, 1.0, 0.875, 0.6875]);
+                }
+            }
+            shape::FENCE => {
+                out.push([0.375, 0.0, 0.375, 0.625, 1.0, 0.625]);
+                arms(0.0625, 0.375, 0.5625, out);
+                arms(0.0625, 0.75, 0.9375, out);
+            }
+            shape::BEAM_X => out.push([0.0, 0.25, 0.25, 1.0, 0.75, 0.75]),
+            shape::BEAM_Z => out.push([0.25, 0.25, 0.0, 0.75, 0.75, 1.0]),
+            shape::POST => out.push([0.25, 0.0, 0.25, 0.75, 1.0, 0.75]),
+            shape::PANE => match c {
+                0b0101 | 0b0001 | 0b0100 => out.push([0.4375, 0.0, 0.0, 0.5625, 1.0, 1.0]),
+                0b1010 | 0b0010 | 0b1000 => out.push([0.0, 0.0, 0.4375, 1.0, 1.0, 0.5625]),
+                0 => {
+                    out.push([0.0, 0.0, 0.4375, 1.0, 1.0, 0.5625]);
+                }
+                _ => {
+                    out.push([0.4375, 0.0, 0.4375, 0.5625, 1.0, 0.5625]);
+                    arms(0.0625, 0.0, 1.0, out);
+                }
+            },
+            shape::CARPET => out.push([0.0, 0.0, 0.0, 1.0, 0.0625, 1.0]),
+            v @ 22..=25 => out.push(side(v - 22, 0.125)),
+            shape::CEIL => out.push([0.0, 0.8125, 0.0, 1.0, 1.0, 1.0]),
+            shape::THIN => out.push([0.40, 0.0, 0.40, 0.60, 1.0, 0.60]),
+            _ => out.push([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+        },
+        Kind::Leaves => out.push([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+        Kind::Door => {
+            // closed it stands on its facing side; open it swings to the left
+            let d = (m & 3) as usize;
+            let d = if m & 4 != 0 { (d + 3) % 4 } else { d };
+            out.push(side(d as u16, 0.1875));
+        }
+        Kind::Ladder => out.push(side(m & 3, 0.125)),
+        Kind::Layer => out.push([0.0, 0.0, 0.0, 1.0, ((m & 7) + 1) as f32 / 8.0, 1.0]),
+        Kind::Model => out.push([0.03, 0.0, 0.03, 0.97, 0.94, 0.97]),
+        Kind::Torch => out.push([0.4375, 0.0, 0.4375, 0.5625, 0.6, 0.5625]),
+        Kind::Lantern => out.push([0.3, 0.1, 0.3, 0.7, 0.6, 0.7]),
+        Kind::Rail | Kind::Flat => out.push([0.0, 0.0, 0.0, 1.0, 0.0625, 1.0]),
+        Kind::Chain => out.push([0.40, 0.0, 0.40, 0.60, 1.0, 0.60]),
+        _ => {}
+    }
+}
+
+/// Raised quadrants of a stair. `form`: 0 straight, 1/2 outer corner missing the
+/// left/right side, 3/4 inner corner filled on the left/right.
+fn stair_quads(d: usize, form: u8) -> u8 {
+    let half = |d: usize| -> u8 {
+        match d {
+            N => 0b0011,
+            S => 0b1100,
+            W => 0b0101,
+            _ => 0b1010,
+        }
+    };
+    let left = (d + 3) % 4;
+    let right = (d + 1) % 4;
+    match form {
+        1 => half(d) & half(left),
+        2 => half(d) & half(right),
+        3 => half(d) | half(left),
+        4 => half(d) | half(right),
+        _ => half(d),
+    }
+}
+
+/// Which corner form a stair takes from its neighbours, as roofs need.
+pub fn stair_form(s: State, near: impl Fn(usize) -> State) -> u8 {
+    let v = meta(s) & 31;
+    let top = v >= shape::STAIR_TOP;
+    let base = if top { shape::STAIR_TOP } else { shape::STAIR };
+    let d = (v - base) as usize;
+    let dir = |n: State| -> Option<usize> {
+        if !matches!(fast()[id(n) as usize].kind, Kind::Mat | Kind::Glass) {
+            return None;
+        }
+        let w = meta(n) & 31;
+        (w >= base && w < base + 4).then(|| (w - base) as usize)
+    };
+    let (left, right) = ((d + 3) % 4, (d + 1) % 4);
+    // the stair in front turns the corner outward
+    if let Some(e) = dir(near(d)) {
+        if e == left && dir(near(right)) != Some(d) {
+            return 1;
+        }
+        if e == right && dir(near(left)) != Some(d) {
+            return 2;
+        }
+    }
+    // the stair behind turns it inward
+    if let Some(e) = dir(near((d + 2) % 4)) {
+        if e == left && dir(near(left)) != Some(d) {
+            return 3;
+        }
+        if e == right && dir(near(right)) != Some(d) {
+            return 4;
+        }
+    }
+    0
+}
+
+/// Does `n`, standing on our side `d`, join up with a fence, wall or pane?
+pub fn joins(me: State, n: State) -> bool {
+    let q = &fast()[id(n) as usize];
+    if full_opaque(n) {
+        return true;
+    }
+    match q.kind {
+        Kind::Mat | Kind::Glass => {
+            let (a, b) = (meta(me) & 31, meta(n) & 31);
+            a == b || matches!(b, shape::POST | shape::CUBE | shape::PANE | shape::WALL) && !matches!(b, shape::SLAB)
+        }
+        Kind::Door => true,
+        _ => false,
+    }
+}
+
+/// Can a person walk through this cell?
+pub fn passable(s: State) -> bool {
+    match fast()[id(s) as usize].kind {
+        Kind::Air | Kind::Plant | Kind::Crop | Kind::Liquid | Kind::Torch | Kind::Rail | Kind::Flat | Kind::Vine | Kind::Ladder | Kind::Lantern | Kind::Chain => true,
+        Kind::Layer => meta(s) & 7 < 4,
+        Kind::Door => true, // people open doors
+        Kind::Mat | Kind::Glass => matches!(meta(s) & 31, shape::CARPET),
+        _ => false,
+    }
+}
+/// Does it have a surface to stand on, and how high?
+pub fn stand_height(s: State) -> Option<f32> {
+    match fast()[id(s) as usize].kind {
+        Kind::Mat | Kind::Glass => match meta(s) & 31 {
+            shape::SLAB => Some(0.5),
+            shape::CARPET => Some(0.0625),
+            shape::STAIR..=6 => Some(1.0),
+            shape::WALL | shape::FENCE => Some(1.0),
+            shape::PLATE..=25 | shape::PANE | shape::THIN | shape::POST => None,
+            _ => Some(1.0),
+        },
+        Kind::Leaves => Some(1.0),
+        Kind::Model => Some(0.94),
+        Kind::Layer => Some(((meta(s) & 7) + 1) as f32 / 8.0),
+        _ => None,
+    }
+}
+
+/// Map colour.
+pub fn color(s: State) -> Rgb {
+    let q = &fast()[id(s) as usize];
+    let c = tex::mean(q.layers[0]);
+    if q.flags & f::GRASS != 0 {
+        c.mul(Rgb::hex(0x8FBF5A))
+    } else if q.flags & f::FOLIAGE != 0 {
+        c.mul(Rgb::hex(0x6EA046))
+    } else if q.flags & f::WATER != 0 {
+        Rgb::hex(0x3F6FA8)
+    } else {
+        c
+    }
+}
+
+pub fn by_name(n: &str) -> Option<Id> {
+    BLOCKS.iter().position(|b| b.name == n).map(|i| i as u16)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn registry_resolves() {
+        assert!(COUNT > 230 && COUNT < 1024, "{COUNT}");
+        let _ = fast();
+        for (i, b) in BLOCKS.iter().enumerate() {
+            assert_eq!(by_name(b.name), Some(i as u16), "duplicate name {}", b.name);
+        }
+    }
+    #[test]
+    fn stairs_turn_corners() {
+        let mk = |d: usize| st(OAK, shape::STAIR + d as u16);
+        // facing north, the block to the north faces west: outer corner
+        assert_eq!(stair_form(mk(N), |d| if d == N { mk(W) } else { AIR }), 1);
+        assert_eq!(stair_form(mk(N), |d| if d == S { mk(E) } else { AIR }), 4);
+        assert_eq!(stair_form(mk(N), |_| AIR), 0);
+        let mut v = vec![];
+        boxes(mk(N), 1, &mut v);
+        assert_eq!(v.len(), 2);
+    }
+}
