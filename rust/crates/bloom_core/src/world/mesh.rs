@@ -17,6 +17,8 @@ pub const F_WATER: u8 = 8;
 pub const F_SWAY: u8 = 16;
 /// Built or furnished: snow does not settle indoors but may on roofs.
 pub const F_MODEL: u8 = 32;
+/// Part of a tree's crown: stirs rather than sways.
+pub const F_CROWN: u8 = 64;
 
 #[derive(Default, Clone)]
 pub struct Mesh {
@@ -57,10 +59,12 @@ pub struct SectionMesh {
     pub solid: Mesh,
     pub cut: Mesh,
     pub blend: Mesh,
+    /// Grass and flowers: too fine to cast shadows or to be seen from afar.
+    pub plant: Mesh,
 }
 impl SectionMesh {
     pub fn is_empty(&self) -> bool {
-        self.solid.idx.is_empty() && self.cut.idx.is_empty() && self.blend.idx.is_empty()
+        self.solid.idx.is_empty() && self.cut.idx.is_empty() && self.blend.idx.is_empty() && self.plant.idx.is_empty()
     }
 }
 
@@ -300,6 +304,13 @@ fn put_model(out: &mut SectionMesh, quads: &[Quad], at: Vec3, yaw: Quat, light: 
     }
 }
 
+/// A model on its own, evenly lit.
+pub fn loose(quads: &[Quad], light: [f32; 4]) -> SectionMesh {
+    let mut out = SectionMesh::default();
+    put_model(&mut out, quads, Vec3::ZERO, Quat::IDENTITY, |_| light);
+    out
+}
+
 /// Build one section. Positions are relative to the section's corner.
 pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
     let p = Pad::gather(near, sy)?;
@@ -326,6 +337,17 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                         continue;
                     }
                     let q = &ft[id(s) as usize];
+                    if q.kind == Kind::Leaves {
+                        // foliage is lit flat per face, so whole flanks of a crown merge
+                        let j = px(x + f.n.0, y + f.n.1, z + f.n.2);
+                        let n = p.s[j];
+                        if !full_opaque(n) && ft[id(n) as usize].kind != Kind::Leaves {
+                            let shade = if f.n.1 < 0 { 1 } else { 3 };
+                            mask[i] = Some(Key { layer: q.layers[1], flags: vflags(q) | F_CROWN, l: [p.l[j]; 4], ao: [shade; 4] });
+                            any = true;
+                        }
+                        continue;
+                    }
                     let cube = q.kind == Kind::Mat && meta(s) & 31 == shape::CUBE;
                     if !cube {
                         continue;
@@ -377,7 +399,8 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                     let v = [c + hu, c, c + wr, c + wr + hu];
                     let (w, h) = (w as f32, h as f32);
                     let uv = [[0.0, 0.0], [0.0, h], [w, h], [w, 0.0]];
-                    out.solid.quad(v, n, uv, k.layer, [k.flags; 4], k.l.map(unpack), k.ao.map(|i| AO[i as usize]), [255; 3]);
+                    let to = if k.flags & F_CROWN != 0 { &mut out.cut } else { &mut out.solid };
+                    to.quad(v, n, uv, k.layer, [k.flags; 4], k.l.map(unpack), k.ao.map(|i| AO[i as usize]), [255; 3]);
                     a += w as usize;
                 }
             }
@@ -395,7 +418,7 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                 }
                 let q = &ft[id(s) as usize];
                 let m = meta(s);
-                if q.kind == Kind::Mat && m & 31 == shape::CUBE {
+                if q.kind == Kind::Leaves || (q.kind == Kind::Mat && m & 31 == shape::CUBE) {
                     continue;
                 }
                 let nb = |i: usize| {
@@ -432,13 +455,6 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                             });
                         }
                     }
-                    Kind::Leaves => {
-                        boxes(s, 0, &mut bx);
-                        piece(&mut out.cut, &p, &cell, at, &bx[0], q.layers, fl | F_SWAY, [255; 3], |i| {
-                            let n = nb(i);
-                            full_opaque(n) || ft[id(n) as usize].kind == Kind::Leaves
-                        });
-                    }
                     Kind::Liquid => {
                         let above = ft[id(nb(4)) as usize].kind == Kind::Liquid;
                         let top = if above { 1.0 } else { 0.875 - (m & 7) as f32 * 0.11 };
@@ -468,7 +484,8 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                             let v = [a + up, a, b, b + up].map(|t| t + o);
                             let n = Vec3::Y; // lit like the ground they grow from
                             let g = fl | if i == FIRE { 0 } else { F_SWAY };
-                            out.cut.quad(v, n, [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]], layer, [g, fl, fl, g], [l1, l0, l0, l1], [1.0, 0.72, 0.72, 1.0], [255; 3]);
+                            let to = if i == FIRE { &mut out.cut } else { &mut out.plant };
+                            to.quad(v, n, [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]], layer, [g, fl, fl, g], [l1, l0, l0, l1], [1.0, 0.72, 0.72, 1.0], [255; 3]);
                         };
                         if q.kind == Kind::Crop {
                             for t in [0.22, 0.78] {
@@ -591,7 +608,7 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                         };
                         put_model(&mut out, &quads, o + Vec3::new(0.5, 0.0, 0.5), yaw, l);
                     }
-                    Kind::Air => {}
+                    Kind::Air | Kind::Leaves => {}
                 }
             }
         }

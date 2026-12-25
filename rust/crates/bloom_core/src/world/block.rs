@@ -344,7 +344,7 @@ blocks! {
     // ---- leaves
     LEAVES_OAK "oak leaves" Leaves ["leaves_oak" "leaves_oak" "leaves_oak"] D 0.2 FOLIAGE|CUT|NATURAL|COVER, 0.3 0.1;
     LEAVES_BIRCH "birch leaves" Leaves ["leaves_birch" "leaves_birch" "leaves_birch"] D 0.2 FOLIAGE|CUT|NATURAL|COVER, 0.3 0.1;
-    LEAVES_SPRUCE "spruce needles" Leaves ["leaves_spruce" "leaves_spruce" "leaves_spruce"] D 0.2 FOLIAGE|CUT|NATURAL|COVER, 0.3 0.1;
+    LEAVES_SPRUCE "spruce needles" Leaves ["leaves_spruce" "leaves_spruce" "leaves_spruce"] D 0.2 CUT|NATURAL|COVER, 0.3 0.1;
     LEAVES_CHERRY "cherry blossom" Leaves ["leaves_cherry" "leaves_cherry" "leaves_cherry"] D 0.2 CUT|NATURAL|COVER, 0.8 0.3;
     LEAVES_MAPLE "maple leaves" Leaves ["leaves_maple" "leaves_maple" "leaves_maple"] D 0.2 CUT|NATURAL|COVER, 0.6 0.2;
     LEAVES_PALM "palm fronds" Leaves ["leaves_palm" "leaves_palm" "leaves_palm"] D 0.2 FOLIAGE|CUT|NATURAL|COVER, 0.3 0.1;

@@ -1,0 +1,100 @@
+// The horizon: coarse blocks standing in for land that is not loaded.
+shader_type spatial;
+render_mode cull_disabled, specular_disabled, ambient_light_disabled, shadows_disabled;
+
+uniform sampler2D climate : filter_linear, repeat_disable;
+uniform sampler2D ground_state : filter_linear, repeat_disable; // snow, wet, cloud, rain
+// r: loaded columns (wraps every 64), g: fine far tiles, b: middle far tiles
+uniform sampler2D loaded : filter_nearest, repeat_enable;
+uniform int level = 0;
+uniform float map_size = 16384.0;
+uniform float night = 0.0;
+uniform float hour = 12.0;
+
+global uniform vec3 sky_ambient;
+global uniform vec4 weather;
+global uniform vec3 sky_horizon;
+global uniform vec3 sky_zenith;
+
+varying vec3 wpos;
+varying flat int kind;
+varying vec3 wn;
+
+float hash12(vec2 p) {
+	vec3 q = fract(vec3(p.xyx) * 0.1031);
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
+}
+
+vec3 foliage(vec4 c, bool grass, float season) {
+	float t = c.r, r = c.g;
+	vec3 lush = mix(vec3(0.27, 0.50, 0.25), vec3(0.36, 0.58, 0.14), smoothstep(0.12, 0.62, t));
+	vec3 dry = mix(vec3(0.44, 0.58, 0.22), vec3(0.78, 0.62, 0.20), smoothstep(0.38, 0.78, t));
+	vec3 g = mix(dry, lush, smoothstep(0.18, 0.50, r));
+	float spring = max(0.0, 1.0 - min(abs(season), abs(season - 4.0)));
+	float autumn = max(0.0, 1.0 - abs(season - 2.0));
+	float winter = max(0.0, 1.0 - abs(season - 3.0));
+	float mild = 1.0 - smoothstep(0.62, 0.86, t);
+	g = mix(g, g * vec3(0.98, 1.12, 0.86), spring * mild);
+	g = mix(g, grass ? vec3(0.66, 0.58, 0.26) : vec3(0.80, 0.42, 0.12), autumn * mild * (grass ? 0.55 : 0.78));
+	g = mix(g, grass ? vec3(0.56, 0.54, 0.36) : vec3(0.52, 0.44, 0.30), winter * mild * 0.62);
+	return mix(g, vec3(0.42, 0.13, 0.12), c.a);
+}
+
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wn = NORMAL;
+	kind = int(COLOR.a * 255.0 / 16.0 + 0.5);
+}
+
+void fragment() {
+	ivec2 col = ivec2(mod(floor(wpos.xz / 32.0), 64.0));
+	vec4 m = texelFetch(loaded, col, 0);
+	vec3 cam = CAMERA_POSITION_WORLD;
+	if (m.r > 0.5 && length(wpos.xz - cam.xz) < 900.0) discard;
+	if (level > 0) {
+		vec4 f = texelFetch(loaded, ivec2(clamp(floor(wpos.xz / 256.0), 0.0, 63.0)), 0);
+		if (f.g > 0.5) discard;
+		if (level > 1 && f.b > 0.5) discard;
+	}
+	vec3 c = pow(COLOR.rgb, vec3(2.2));
+	vec3 n = normalize(wn);
+	float glow = 0.0;
+	if (kind == 1 || kind == 2) {
+		vec4 k = texture(climate, wpos.xz / map_size);
+		c *= foliage(k, kind == 1, weather.z) * 1.35;
+	}
+	vec4 g = texture(ground_state, wpos.xz / map_size);
+	if (kind == 4 && abs(n.y) < 0.5) {
+		// windows: a grid on the wall, some of them lit after dark
+		float u = abs(n.x) > abs(n.z) ? wpos.z : wpos.x;
+		vec2 q = vec2(u / 3.0, wpos.y / 4.0);
+		vec2 cell = floor(q), f = fract(q);
+		if (f.x > 0.30 && f.x < 0.78 && f.y > 0.30 && f.y < 0.76) {
+			float r = hash12(cell + floor(wpos.xz / 48.0) * 7.0 + n.xz * 31.0);
+			float awake = hour > 6.0 && hour < 22.5 ? 0.62 : 0.16;
+			float on = step(1.0 - awake, r) * night;
+			c = mix(mix(c * 0.35, sky_zenith * 0.6 + 0.08, 0.5), mix(vec3(1.0, 0.72, 0.36), vec3(0.75, 0.88, 1.0), step(0.86, fract(r * 91.0))), on);
+			glow = on;
+		}
+	} else if (kind == 6) {
+		glow = 0.35 + 0.65 * night;
+	}
+	if (n.y > 0.5 && kind != 3 && g.r * 1.15 > hash12(floor(wpos.xz)) * 0.8 + 0.08) c = vec3(0.92, 0.95, 1.0);
+	c *= 1.0 - 0.22 * g.g;
+	vec3 a = n * n;
+	float face = a.x * 0.74 + a.z * 0.88 + a.y;
+	vec3 amb = sky_ambient * face;
+	ALBEDO = c;
+	ROUGHNESS = 1.0;
+	EMISSION = c * amb + c * glow * 1.5;
+	if (kind == 3) {
+		float f = pow(1.0 - max(dot(normalize(VIEW), NORMAL), 0.0), 3.0);
+		EMISSION = mix(c * amb, mix(sky_horizon, sky_zenith, 0.3), 0.25 + f * 0.6);
+		ALBEDO = c * 0.5;
+	}
+}
+
+void light() {
+	DIFFUSE_LIGHT += LIGHT_COLOR / PI * max(dot(NORMAL, LIGHT), 0.0) * ATTENUATION;
+}

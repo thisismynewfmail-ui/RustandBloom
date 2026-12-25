@@ -897,7 +897,7 @@ textures! {
     // ---- leaves
     "leaves_oak" => |p| p.leaves(0.24, None, None);
     "leaves_birch" => |p| p.leaves(0.28, None, None);
-    "leaves_spruce" => |p| p.leaves(0.20, None, None);
+    "leaves_spruce" => |p| p.leaves(0.18, Some(hx(0x2C5748)), Some(hx(0x4E8468)));
     "leaves_cherry" => |p| p.leaves(0.18, Some(hx(0xEDA8C4)), Some(hx(0xFBE0EA)));
     "leaves_maple" => |p| p.leaves(0.22, Some(hx(0xD8722A)), Some(hx(0xE8B03A)));
     "leaves_palm" => |p| p.leaves(0.30, None, None);

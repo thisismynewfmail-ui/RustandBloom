@@ -16,7 +16,14 @@ pub trait Overlay: Send + Sync {
     fn cleared(&self, x: i32, z: i32) -> bool;
     /// Write blocks and props into a finished column.
     fn stamp(&self, col: &mut Column, ground: &dyn Fn(i32, i32) -> i32);
+    /// Simplified masses for the horizon, inside a rectangle of world metres.
+    fn skyline(&self, x0: f32, z0: f32, x1: f32, z1: f32, detail: u8, out: &mut Vec<super::far::Mass>);
+    /// Paved or tilled ground as seen from afar.
+    fn paint(&self, x: f32, z: f32) -> Option<State>;
 }
+
+/// Trees stand one to a cell of this many metres.
+pub const LATTICE: i32 = 5;
 
 pub struct Generator {
     pub map: Arc<Map>,
@@ -33,6 +40,52 @@ impl Generator {
             h += (t - h) * k;
         }
         (h.floor() as i32, w as i32)
+    }
+
+    /// Surface and subsoil for a column of ground.
+    pub fn skin(&self, wx: i32, wz: i32, h: i32, w: i32, slope: i32, b: Biome) -> (State, State) {
+        let s = self.map.seed as u32;
+        let (mut t, mut u) = b.soil();
+        if h < w {
+            return if w - h > 7 {
+                (GRAVEL, STONE)
+            } else if hash01(9, &[wx as i64 / 5, wz as i64 / 5]) < 0.18 {
+                (CLAY, CLAY)
+            } else {
+                (SAND, SAND)
+            };
+        }
+        if slope >= 5 && b != Biome::Blight {
+            // too steep to hold soil
+            (t, u) = match b {
+                Biome::Desert => (SANDSTONE, SANDSTONE),
+                Biome::Badlands => (RED_SANDSTONE, RED_SANDSTONE),
+                Biome::Peaks if slope < 8 => (SNOW, STONE),
+                _ => (STONE, STONE),
+            };
+        } else if b == Biome::Alpine && (slope >= 3 || perlin2(s ^ 61, wx as f32 * 0.05, wz as f32 * 0.05) > 0.25) {
+            (t, u) = (STONE, STONE);
+        } else if h <= w + 1 && w > 0 && matches!(t, GRASS) && hash01(8, &[wx as i64, wz as i64]) < 0.6 {
+            t = if b == Biome::Marsh { MUD } else { SAND };
+        }
+        (t, u)
+    }
+
+    /// The tree rooted in one cell of the five-metre lattice, if any.
+    pub fn tree_in(&self, gx: i32, gz: i32) -> Option<(i32, i32, u64, Biome, flora::Tree)> {
+        let s = self.map.seed;
+        let k = hash(s ^ 0x7E, &[gx as i64, gz as i64]);
+        let mut r = Rng::new(k);
+        let (tx, tz) = (gx * LATTICE + r.int(0, LATTICE - 1), gz * LATTICE + r.int(0, LATTICE - 1));
+        let b = self.map.biome_at(tx as f32, tz as f32);
+        if b.trees() <= 0.0 {
+            return None;
+        }
+        let stand = fbm2(s as u32 ^ 82, tx as f32 * 0.017, tz as f32 * 0.017, 2) * 0.5 + 0.5;
+        if !r.chance(b.trees() * (0.35 + 1.25 * stand)) || self.over.as_ref().is_some_and(|o| o.cleared(tx, tz)) {
+            return None;
+        }
+        Some((tx, tz, k, b, flora::tree_for(b, &mut r)))
     }
 
     pub fn column(&self, cx: i32, cz: i32) -> Column {
@@ -75,23 +128,8 @@ impl Generator {
                     let (i, j) = (x as usize + 1, z as usize + 1);
                     (g(i + 1, j) - g(i - 1, j)).abs().max((g(i, j + 1) - g(i, j - 1)).abs())
                 };
-                let (mut t, mut u) = b.soil();
                 let under = h < w;
-                if under {
-                    (t, u) = if w - h > 7 { (GRAVEL, STONE) } else if hash01(9, &[wx as i64 / 5, wz as i64 / 5]) < 0.18 { (CLAY, CLAY) } else { (SAND, SAND) };
-                } else if slope >= 5 && b != Biome::Blight {
-                    // too steep to hold soil
-                    (t, u) = match b {
-                        Biome::Desert => (SANDSTONE, SANDSTONE),
-                        Biome::Badlands => (RED_SANDSTONE, RED_SANDSTONE),
-                        Biome::Peaks if slope < 8 => (SNOW, STONE),
-                        _ => (STONE, STONE),
-                    };
-                } else if b == Biome::Alpine && (slope >= 3 || perlin2(s ^ 61, wx as f32 * 0.05, wz as f32 * 0.05) > 0.25) {
-                    (t, u) = (STONE, STONE);
-                } else if h <= w + 1 && w > 0 && matches!(t, GRASS) && hash01(8, &[wx as i64, wz as i64]) < 0.6 {
-                    t = if b == Biome::Marsh { MUD } else { SAND };
-                }
+                let (t, u) = self.skin(wx, wz, h, w, slope, b);
                 let depth = 3 + (hash01(7, &[wx as i64, wz as i64]) * 2.0) as i32;
                 // broad strata, folded gently
                 let fold = fbm2(s ^ 71, wx as f32 * 0.008, wz as f32 * 0.008, 2) * 16.0;
@@ -220,18 +258,11 @@ impl Generator {
             }
         }
         // trees on a jittered five-metre lattice, shared by neighbouring columns
-        const G: i32 = 5;
+        const G: i32 = LATTICE;
         let reach = 8;
         for gz in (oz - reach).div_euclid(G)..=(oz + 31 + reach).div_euclid(G) {
             for gx in (ox - reach).div_euclid(G)..=(ox + 31 + reach).div_euclid(G) {
-                let k = hash(s ^ 0x7E, &[gx as i64, gz as i64]);
-                let mut r = Rng::new(k);
-                let (tx, tz) = (gx * G + r.int(0, G - 1), gz * G + r.int(0, G - 1));
-                let b = self.map.biome_at(tx as f32, tz as f32);
-                let stand = fbm2(s as u32 ^ 82, tx as f32 * 0.017, tz as f32 * 0.017, 2) * 0.5 + 0.5;
-                if !r.chance(b.trees() * (0.35 + 1.25 * stand)) || clear(tx, tz) {
-                    continue;
-                }
+                let Some((tx, tz, k, b, t)) = self.tree_in(gx, gz) else { continue };
                 let (lx, lz) = (tx - ox + 1, tz - oz + 1);
                 let (h, w) = if (0..34).contains(&lx) && (0..34).contains(&lz) { hm[lz as usize][lx as usize] } else { self.height(tx, tz) };
                 if h < w || h > 176 {
@@ -242,7 +273,6 @@ impl Generator {
                 if (h2 - h as f32).abs() > 5.0 {
                     continue;
                 }
-                let t = flora::tree_for(b, &mut r);
                 let snowy = matches!(b, Biome::SnowTaiga | Biome::Tundra | Biome::Peaks);
                 flora::grow(t, k ^ 1, snowy, &mut |dx, dy, dz, v| {
                     let (x, y, z) = (tx + dx - ox, h + 1 + dy, tz + dz - oz);

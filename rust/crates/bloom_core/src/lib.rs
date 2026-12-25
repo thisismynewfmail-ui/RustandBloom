@@ -6,4 +6,5 @@ pub mod genome;
 pub mod mood;
 pub mod noise;
 pub mod rng;
+pub mod time;
 pub mod world;

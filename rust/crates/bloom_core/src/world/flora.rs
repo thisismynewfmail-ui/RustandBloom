@@ -105,10 +105,10 @@ pub fn grow(t: Tree, seed: u64, snowy: bool, put: &mut dyn FnMut(i32, i32, i32, 
             let base = if giant { r.int(5, 8) } else { r.int(2, 3) };
             let c = if giant { 0.5 } else { 0.0 };
             for y in base..=h + 1 {
-                // tiers: each skirt widens, then steps back in
-                let up = (y - base) as f32 / (h - base) as f32;
-                let tier = ((h - y) % 4) as f32;
-                let rad = (1.0 - up).powf(0.85) * if giant { 5.6 } else { 3.7 } + 0.5 - tier * 0.42;
+                // skirts: each widens downward, then the next begins narrow beneath it
+                let up = ((y - base) as f32 / (h - base) as f32).min(1.0);
+                let tier = (3 - (h + 1 - y) % 4) as f32;
+                let rad = ((1.0 - up).powf(0.85) * if giant { 5.8 } else { 3.9 } + 0.9 - tier * 0.46).max(if y > h { 0.4 } else { 1.05 });
                 let ri = rad.ceil() as i32;
                 for dz in -ri..=ri + 1 {
                     for dx in -ri..=ri + 1 {

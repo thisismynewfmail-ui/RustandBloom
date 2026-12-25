@@ -8,7 +8,8 @@ use bloom_core::world::chunk::*;
 use bloom_core::world::gen::Generator;
 use bloom_core::world::map::{Map, CELL, MAP};
 use bloom_core::world::mesh::{self, Mesh, SectionMesh};
-use bloom_core::world::{light, tex};
+use bloom_core::world::far::{self, FarMesh, LEVELS};
+use bloom_core::world::{light, props, tex};
 use crossbeam_channel::{unbounded, Receiver, Sender};
 use godot::classes::image::Format;
 use godot::classes::mesh::{ArrayCustomFormat, ArrayFormat, ArrayType, PrimitiveType};
@@ -30,12 +31,15 @@ enum Job {
     Light(Key),
     /// column and section
     Mesh(Key, i32),
+    /// level and tile of the horizon
+    Far(u8, i32, i32),
 }
 
 enum Done {
     Generated(Key),
     Lit(Key),
     Meshed(Key, i32, u32, Option<Box<SectionMesh>>),
+    Far(u8, i32, i32, Box<FarMesh>),
 }
 
 struct Pool {
@@ -52,6 +56,7 @@ struct Slot {
     /// per section: version meshed, being meshed
     want: u32,
     nodes: [Option<Gd<MeshInstance3D>>; SECTIONS],
+    plants: [Option<Gd<MeshInstance3D>>; SECTIONS],
     pending: u8,
 }
 
@@ -79,9 +84,23 @@ pub struct BloomTerrain {
     ring: Vec<Key>,
     ring_view: i32,
     backlog: Vec<(Key, i32, u32, Option<Box<SectionMesh>>)>,
+    #[export]
+    far_material: Option<Gd<ShaderMaterial>>,
+    far_mats: Vec<Gd<ShaderMaterial>>,
+    /// horizon tiles: None while being built
+    horizon: FxHashMap<(u8, i32, i32), Option<Gd<MeshInstance3D>>>,
+    mask: Vec<u8>,
+    mask_tex: Option<Gd<ImageTexture>>,
+    mask_dirty: bool,
+    far_at: Key,
+    /// Whoever is walking near the viewer: position and reach.
+    pub feet: Vec<Vector4>,
+    #[export]
+    #[init(val = 1.0)]
+    horizon_scale: f32,
 }
 
-fn upload(m: &mut Gd<ArrayMesh>, s: &Mesh, mat: &Option<Gd<ShaderMaterial>>) {
+pub fn upload(m: &mut Gd<ArrayMesh>, s: &Mesh, mat: &Option<Gd<ShaderMaterial>>) {
     if s.idx.is_empty() {
         return;
     }
@@ -142,6 +161,10 @@ fn worker(p: Arc<Pool>, store: Arc<Store>, gen: Arc<Generator>, tx: Sender<Done>
                 }
                 let _ = tx.send(Done::Lit(k));
             }
+            Job::Far(l, x, z) => {
+                let m = far::build(&gen, l as usize, x, z);
+                let _ = tx.send(Done::Far(l, x, z, Box::new(m)));
+            }
             Job::Mesh(k, s) => {
                 let r = near(k).map(|n| {
                     let v = n[4].read().version;
@@ -166,7 +189,10 @@ impl INode3D for BloomTerrain {
 }
 
 impl BloomTerrain {
-    pub fn start(&mut self, gen: Arc<Generator>, store: Arc<Store>) {
+    pub fn start(&mut self, mats: [Gd<ShaderMaterial>; 3], far: Gd<ShaderMaterial>, view: i32, gen: Arc<Generator>, store: Arc<Store>) {
+        let [a, b, c] = mats;
+        (self.solid, self.cut, self.blend, self.far_material) = (Some(a), Some(b), Some(c), Some(far));
+        self.view = view;
         let (tx, rx) = unbounded();
         let pool = Arc::new(Pool { queue: Mutex::default(), wake: parking_lot::Condvar::new(), lock: Mutex::new(()), stop: AtomicBool::new(false), busy: AtomicI32::new(0) });
         // leave a core each for the renderer and the simulation
@@ -175,6 +201,20 @@ impl BloomTerrain {
             let (p, s, g, t) = (pool.clone(), store.clone(), gen.clone(), tx.clone());
             std::thread::Builder::new().name(format!("bloom-chunk-{i}")).spawn(move || worker(p, s, g, t)).expect("spawn worker");
         }
+        self.mask = vec![0; 64 * 64 * 4];
+        self.mask_tex = Image::create_from_data(64, 64, false, Format::RGBA8, &PackedByteArray::from(self.mask.clone())).and_then(|i| ImageTexture::create_from_image(&i));
+        self.far_mats.clear();
+        if let Some(m) = &self.far_material {
+            for l in 0..LEVELS.len() {
+                let mut q = m.duplicate_resource();
+                q.set_shader_parameter("level", &(l as i32).to_variant());
+                if let Some(t) = &self.mask_tex {
+                    q.set_shader_parameter("loaded", &t.to_variant());
+                }
+                self.far_mats.push(q);
+            }
+        }
+        self.far_at = (i32::MIN / 2, 0);
         self.store = store;
         self.gen = Some(gen);
         self.pool = Some(pool);
@@ -241,6 +281,167 @@ impl BloomTerrain {
         }
     }
 
+    /// Keep the horizon tiles around the viewer; the coarsest cover the whole map.
+    fn stream_far(&mut self, at: Vector3) {
+        if self.far_mats.is_empty() {
+            return;
+        }
+        let c = ((at.x / 128.0) as i32, (at.z / 128.0) as i32);
+        if c == self.far_at {
+            return;
+        }
+        self.far_at = c;
+        let mut want: FxHashSet<(u8, i32, i32)> = FxHashSet::default();
+        for (l, (size, _)) in LEVELS.iter().enumerate() {
+            let r = [820.0, 2700.0, 1e9][l] * self.horizon_scale;
+            let n = MAP * CELL as i32 / size;
+            for z in 0..n {
+                for x in 0..n {
+                    let (cx, cz) = ((x as f32 + 0.5) * *size as f32, (z as f32 + 0.5) * *size as f32);
+                    let d = ((cx - at.x).powi(2) + (cz - at.z).powi(2)).sqrt();
+                    if d > r + if self.horizon.contains_key(&(l as u8, x, z)) { *size as f32 * 0.5 } else { 0.0 } {
+                        continue;
+                    }
+                    want.insert((l as u8, x, z));
+                    if !self.horizon.contains_key(&(l as u8, x, z)) {
+                        self.horizon.insert((l as u8, x, z), None);
+                        self.push(Job::Far(l as u8, x, z), [1600, 900, 2][l] + (d / *size as f32) as i32 * 8);
+                    }
+                }
+            }
+        }
+        let gone: Vec<_> = self.horizon.keys().filter(|k| !want.contains(k)).copied().collect();
+        for k in gone {
+            if let Some(Some(mut n)) = self.horizon.remove(&k) {
+                n.queue_free();
+            }
+            self.mark_far(k, 0);
+        }
+    }
+    fn mark_far(&mut self, (l, x, z): (u8, i32, i32), v: u8) {
+        if l > 1 {
+            return;
+        }
+        let s = LEVELS[l as usize].0 / 256;
+        for b in 0..s {
+            for a in 0..s {
+                let i = ((((z * s + b) & 63) << 6 | ((x * s + a) & 63)) * 4) as usize;
+                self.mask[i + 1 + l as usize] = v;
+            }
+        }
+        self.mask_dirty = true;
+    }
+    fn place_far(&mut self, l: u8, x: i32, z: i32, m: &FarMesh) {
+        let Some(slot) = self.horizon.get_mut(&(l, x, z)) else { return };
+        let mut a = VarArray::new();
+        a.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
+        let v3 = |v: &[[f32; 3]]| PackedVector3Array::from(v.iter().map(|p| Vector3::new(p[0], p[1], p[2])).collect::<Vec<_>>());
+        a.set(ArrayType::VERTEX.ord() as usize, &v3(&m.pos).to_variant());
+        a.set(ArrayType::NORMAL.ord() as usize, &v3(&m.nrm).to_variant());
+        a.set(ArrayType::COLOR.ord() as usize, &PackedColorArray::from(m.col.iter().map(|c| Color::from_rgba8(c[0], c[1], c[2], c[3])).collect::<Vec<_>>()).to_variant());
+        a.set(ArrayType::INDEX.ord() as usize, &PackedInt32Array::from(m.idx.iter().map(|i| *i as i32).collect::<Vec<_>>()).to_variant());
+        let mut am = ArrayMesh::new_gd();
+        am.add_surface_from_arrays(PrimitiveType::TRIANGLES, &a.upcast_any_array());
+        am.surface_set_material(0, &self.far_mats[l as usize]);
+        let s = LEVELS[l as usize].0 as f32;
+        let mut n = MeshInstance3D::new_alloc();
+        n.set_mesh(&am);
+        n.set_position(Vector3::new(x as f32 * s, 0.0, z as f32 * s));
+        n.set_cast_shadows_setting(godot::classes::geometry_instance_3d::ShadowCastingSetting::OFF);
+        if let Some(mut old) = slot.replace(n.clone()) {
+            old.queue_free();
+        }
+        self.base_mut().add_child(&n);
+        self.mark_far((l, x, z), 255);
+    }
+
+    /// Loose quads, lit as if standing in the open.
+    pub fn quads(&self, q: &[props::Quad]) -> Gd<ArrayMesh> {
+        let m = mesh::loose(q, [0.0, 0.0, 0.0, 15.0]);
+        let mut am = ArrayMesh::new_gd();
+        upload(&mut am, &m.solid, &self.solid);
+        upload(&mut am, &m.cut, &self.cut);
+        upload(&mut am, &m.blend, &self.blend);
+        am
+    }
+
+    /// Tell the grass where feet are.
+    pub fn sway(&mut self, _dt: f32) {
+        let v: PackedVector4Array = self.feet.iter().copied().chain(std::iter::repeat(Vector4::ZERO)).take(12).collect();
+        if let Some(c) = &mut self.cut {
+            c.set_shader_parameter("walkers", &v.to_variant());
+        }
+    }
+
+    /// Height of whatever is overhead in a 64 m square around `at`, for rain.
+    pub fn roofs(&self, x0: i32, z0: i32) -> Vec<f32> {
+        let mut v = vec![0.0; 64 * 64];
+        for z in 0..64 {
+            for x in 0..64 {
+                let (wx, wz) = (x0 + x, z0 + z);
+                if let Some(c) = self.store.col(wx >> 5, wz >> 5) {
+                    v[(z * 64 + x) as usize] = c.read().top[((wz & 31) << 5 | (wx & 31)) as usize] as f32;
+                }
+            }
+        }
+        v
+    }
+
+    fn place(&mut self, k: Key, s: i32, v: u32, m: Option<Box<SectionMesh>>) {
+        let (solid, cut, blend) = (self.solid.clone(), self.cut.clone(), self.blend.clone());
+        let Some(slot) = self.slots.get_mut(&k) else { return };
+        slot.pending &= !(1 << s);
+        if slot.pending == 0 {
+            let i = (((k.1 & 63) << 6 | (k.0 & 63)) * 4) as usize;
+            self.mask[i] = 255;
+            self.mask_dirty = true;
+        }
+        let stale = v != slot.want && slot.want != 0;
+        match m {
+            None => {
+                for mut n in [slot.nodes[s as usize].take(), slot.plants[s as usize].take()].into_iter().flatten() {
+                    n.queue_free();
+                }
+            }
+            Some(m) => {
+                let at = Vector3::new(k.0 as f32 * 32.0, s as f32 * 32.0, k.1 as f32 * 32.0);
+                if let Some(mut n) = slot.plants[s as usize].take() {
+                    n.queue_free();
+                }
+                let green = (!m.plant.idx.is_empty()).then(|| {
+                    let mut am = ArrayMesh::new_gd();
+                    upload(&mut am, &m.plant, &cut);
+                    let mut n = MeshInstance3D::new_alloc();
+                    n.set_mesh(&am);
+                    n.set_position(at);
+                    n.set_cast_shadows_setting(godot::classes::geometry_instance_3d::ShadowCastingSetting::OFF);
+                    n.set_visibility_range_end(150.0);
+                    n
+                });
+                slot.plants[s as usize] = green.clone();
+                let mut am = ArrayMesh::new_gd();
+                upload(&mut am, &m.solid, &solid);
+                upload(&mut am, &m.cut, &cut);
+                upload(&mut am, &m.blend, &blend);
+                if let Some(n) = &mut slot.nodes[s as usize] {
+                    n.set_mesh(&am);
+                } else {
+                    let mut n = MeshInstance3D::new_alloc();
+                    n.set_mesh(&am);
+                    n.set_position(at);
+                    slot.nodes[s as usize] = Some(n.clone());
+                    self.base_mut().add_child(&n);
+                }
+                if let Some(g) = green {
+                    self.base_mut().add_child(&g);
+                }
+            }
+        }
+        if stale {
+            self.remesh(k, 1 << s);
+        }
+    }
+
     /// Recompute light and meshes after blocks changed.
     pub fn touched(&mut self, x: i32, y: i32, z: i32) {
         let _ = y;
@@ -262,15 +463,8 @@ impl BloomTerrain {
 
 #[godot_api]
 impl BloomTerrain {
-    /// Bare terrain, for the studio.
     #[func]
-    fn start_test(&mut self, seed: i64) {
-        let map = Arc::new(Map::generate(seed as u64));
-        self.start(Arc::new(Generator { map, over: None }), Arc::default());
-    }
-
-    #[func]
-    fn textures() -> Option<Gd<Texture2DArray>> {
+    pub fn textures() -> Option<Gd<Texture2DArray>> {
         let mut v: Array<Gd<Image>> = Array::new();
         for c in tex::all() {
             v.push(&crate::conv::image(c, true));
@@ -282,7 +476,7 @@ impl BloomTerrain {
 
     /// Climate at map resolution: temperature, rain, biome, blight. Tints foliage.
     #[func]
-    fn climate(&self) -> Option<Gd<ImageTexture>> {
+    pub fn climate(&self) -> Option<Gd<ImageTexture>> {
         let m = &self.gen.as_ref()?.map;
         let mut b = Vec::with_capacity((MAP * MAP * 4) as usize);
         for i in 0..(MAP * MAP) as usize {
@@ -294,7 +488,7 @@ impl BloomTerrain {
 
     /// Call every frame with the viewer's position. Returns columns still missing.
     #[func]
-    fn stream(&mut self, at: Vector3, budget_ms: f32) -> i32 {
+    pub fn stream(&mut self, at: Vector3, budget_ms: f32) -> i32 {
         let c = ((at.x as i32) >> 5, (at.z as i32) >> 5);
         if self.ring.is_empty() || self.ring_view != self.view {
             let r = self.view + 2;
@@ -310,15 +504,18 @@ impl BloomTerrain {
                 if self.slots.contains_key(&k) {
                     continue;
                 }
-                self.slots.insert(k, Slot { lit: false, lighting: false, want: 0, nodes: Default::default(), pending: 0 });
+                self.slots.insert(k, Slot { lit: false, lighting: false, want: 0, nodes: Default::default(), plants: Default::default(), pending: 0 });
                 self.queued.insert(k);
                 self.push(Job::Generate(k), (dx * dx + dz * dz) * 4);
             }
             let far = (self.view + 4).pow(2);
             let gone: Vec<Key> = self.slots.keys().filter(|k| (k.0 - c.0).pow(2) + (k.1 - c.1).pow(2) > far).copied().collect();
             for k in gone {
+                let i = (((k.1 & 63) << 6 | (k.0 & 63)) * 4) as usize;
+                self.mask[i] = 0;
+                self.mask_dirty = true;
                 if let Some(s) = self.slots.remove(&k) {
-                    for mut n in s.nodes.into_iter().flatten() {
+                    for mut n in s.nodes.into_iter().chain(s.plants).flatten() {
                         n.queue_free();
                     }
                 }
@@ -329,6 +526,7 @@ impl BloomTerrain {
                 }
             }
         }
+        self.stream_far(at);
         let t = Instant::now();
         let budget = Duration::from_secs_f32(budget_ms.max(0.2) / 1000.0);
         while let Some(d) = self.rx.as_ref().and_then(|r| r.try_recv().ok()) {
@@ -345,6 +543,7 @@ impl BloomTerrain {
                     self.try_mesh(k);
                 }
                 Done::Meshed(k, s, v, m) => self.backlog.push((k, s, v, m)),
+                Done::Far(l, x, z, m) => self.place_far(l, x, z, &m),
             }
             if t.elapsed() > budget {
                 break;
@@ -361,39 +560,38 @@ impl BloomTerrain {
                 break;
             }
         }
+        if self.mask_dirty {
+            self.mask_dirty = false;
+            if let (Some(t), Some(i)) = (&mut self.mask_tex, Image::create_from_data(64, 64, false, Format::RGBA8, &PackedByteArray::from(self.mask.clone()))) {
+                t.update(&i);
+            }
+        }
         (self.queued.len() + self.backlog.len()) as i32 + self.slots.values().filter(|s| s.pending != 0).count() as i32
     }
 
-    fn place(&mut self, k: Key, s: i32, v: u32, m: Option<Box<SectionMesh>>) {
-        let (solid, cut, blend) = (self.solid.clone(), self.cut.clone(), self.blend.clone());
-        let Some(slot) = self.slots.get_mut(&k) else { return };
-        slot.pending &= !(1 << s);
-        let stale = v != slot.want && slot.want != 0;
-        match m {
-            None => {
-                if let Some(mut n) = slot.nodes[s as usize].take() {
-                    n.queue_free();
-                }
-            }
-            Some(m) => {
-                let mut am = ArrayMesh::new_gd();
-                upload(&mut am, &m.solid, &solid);
-                upload(&mut am, &m.cut, &cut);
-                upload(&mut am, &m.blend, &blend);
-                if let Some(n) = &mut slot.nodes[s as usize] {
-                    n.set_mesh(&am);
-                } else {
-                    let mut n = MeshInstance3D::new_alloc();
-                    n.set_mesh(&am);
-                    n.set_position(Vector3::new(k.0 as f32 * 32.0, s as f32 * 32.0, k.1 as f32 * 32.0));
-                    slot.nodes[s as usize] = Some(n.clone());
-                    self.base_mut().add_child(&n);
-                }
-            }
-        }
-        if stale {
-            self.remesh(k, 1 << s);
-        }
+    /// A piece of furniture or a workstation as a mesh of its own.
+    #[func]
+    fn model(&self, kind: GString, culture: i32, tier: i32, seed: i32, fill: f32) -> Option<Gd<ArrayMesh>> {
+        let n = kind.to_string();
+        let q = if let Some(k) = props::kind(&n) {
+            props::model(k, culture as u8, tier as u8, seed as u32, fill)
+        } else {
+            props::station(block::by_name(&n)?, culture as u8, seed as u32)
+        };
+        Some(self.quads(&q))
+    }
+    #[func]
+    fn prop_names() -> PackedStringArray {
+        props::DEFS.iter().map(|d| GString::from(d.name)).collect()
+    }
+    #[func]
+    fn station_names() -> PackedStringArray {
+        block::BLOCKS.iter().filter(|b| b.kind == block::Kind::Model).map(|b| GString::from(b.name)).collect()
+    }
+
+    #[func]
+    pub fn far_materials(&self) -> Array<Gd<ShaderMaterial>> {
+        self.far_mats.iter().cloned().collect()
     }
 
     #[func]
