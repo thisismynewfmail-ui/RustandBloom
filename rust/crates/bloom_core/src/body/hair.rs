@@ -244,11 +244,11 @@ fn cap(m: &mut HairKit, h: &HairStyle, covered: bool) {
     let t = if shaved { 0.10 } else { 0.62 + 0.25 * h.volume } * k * if covered { 0.35 } else { 1.0 };
     let uv = Layer::Bottom.uv(HEAD);
     let bw = |_: f32, _: Vec3| W::one(B::Head);
-    m.b.loft(&rows(if covered { 2.0 } else { 0.0 }, 13.0, 1.0), &|r| s.head(r), &|_| t, &bw, uv, None);
+    m.b.loft(&rows(if covered { 2.0 } else { 0.0 }, 13.0, 1.0), &|r| s.head(r).lifted(r, t), &|_| t, &bw, uv, None);
     let (ox, oy) = Layer::Bottom.at();
     let v = |p: (i32, i32)| Vec2::new((ox + p.0) as f32, (oy + p.1) as f32);
     if !covered {
-        m.b.cap(&s.head(0.0), t, true, W::one(B::Head), v(HEAD_TOP), Vec2::splat(13.0));
+        m.b.cap(&s.head(0.0).lifted(0.0, t), t, true, W::one(B::Head), v(HEAD_TOP), Vec2::splat(13.0));
     }
     if !shaved {
         // the underside only behind the ears, so it never covers the throat

@@ -303,7 +303,7 @@ fn eye(c: &mut Canvas, look: &FaceLook, st: &FaceState, i: usize, sk: &Ramp, old
     };
     let closed = lid < 0.14;
     // Stepped slope of the lash bar: genes tilt it, moods tilt it further.
-    let slope = -look.tilt * 0.9 - st.furrow[i].max(0.0) * 3.4 - st.furrow[i].min(0.0) * 2.6;
+    let slope = -look.tilt * 0.9 - st.furrow[i].max(0.0) * 4.6 - st.furrow[i].min(0.0) * 3.8;
     let bend = if closed { if st.smile > 0.3 { -2.6 } else { 1.1 } } else { 0.0 };
     let col_off = |k: i32| -> i32 {
         let u = (k as f32 + 0.5) / w as f32;

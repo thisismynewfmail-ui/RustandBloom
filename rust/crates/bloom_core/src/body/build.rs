@@ -341,7 +341,7 @@ fn wear(b: &mut Builder, cx: &Ctx, g: &Garment, l: Layer, gone: &dyn Fn(B) -> bo
             let hem = q.hem.max(q.top + 1.0);
             if q.top >= 0.0 {
                 let ease = q.ease;
-                let sec = |r: f32| cx.torso_cloth(r, if d.slot == Slot::OuterBottom { 0.0 } else { ease });
+                let sec = |r: f32| cx.torso_cloth(r, if d.slot == Slot::OuterBottom { 0.0 } else { ease }).lifted(r, t);
                 let top = q.top.floor();
                 let flare = move |r: f32| t + if d.slot != Slot::OuterBottom { ease * 0.5 * k * ((r - 9.0) / 5.0).clamp(0.0, 1.0) } else { 0.0 };
                 let lo = if bib { 0.0 } else { top };
@@ -365,8 +365,8 @@ fn wear(b: &mut Builder, cx: &Ctx, g: &Garment, l: Layer, gone: &dyn Fn(B) -> bo
                     let end = if gone(B::arm(side)[2]) { q.sleeve.min(9.5) } else { q.sleeve };
                     let wide = matches!(d.id, "kimono" | "haori" | "winterhaori" | "robe") as i32 as f32;
                     let th = move |r: f32| t * 0.72 + q.ease * 0.16 * k + wide * 1.6 * k * ((r - 7.0) / 9.0).clamp(0.0, 1.0);
-                    b.loft(&rows(0.0, end.ceil(), 1.0), &|r| s.arm(side, r), &th, &|r, _| cx.w_arm(side, r), l.uv(paint::unwrap(Part::Arm(sd))), None);
-                    b.cap(&s.arm(side, 0.0), th(0.0), true, cx.w_arm(side, 0.0), Sw::MainLight.uv(l), Vec2::splat(4.0));
+                    b.loft(&rows(0.0, end.ceil(), 1.0), &|r| s.arm(side, r).lifted(r, th(0.0)), &th, &|r, _| cx.w_arm(side, r), l.uv(paint::unwrap(Part::Arm(sd))), None);
+                    b.cap(&s.arm(side, 0.0).lifted(0.0, th(0.0)), th(0.0), true, cx.w_arm(side, 0.0), Sw::MainLight.uv(l), Vec2::splat(4.0));
                 }
                 if q.legs > 0.0 && !gone(B::leg(side)[0]) {
                     let boot = o.get(Slot::FeetOuter).map(|x| x.def()).filter(|x| matches!(x.form, Form::Boot | Form::TallBoot | Form::Sabaton));
@@ -765,12 +765,12 @@ fn hat_mesh(b: &mut Builder, s: &Shape, g: &Garment) {
     // a shell hugging the skull down to `r`
     let shell = |b: &mut Builder, r: f32, t: f32, sw: Vec2, keep: Option<&dyn Fn(usize, f32) -> bool>| {
         let u = Unwrap { x: sw.x, y: sw.y, front: 1.75, side: 1.6 };
-        let sec = |q: f32| s.head(q);
+        let sec = |q: f32| s.head(q).lifted(q, t * k);
         for (i, w0) in rows(0.0, r, 1.5).windows(2).enumerate() {
             let u = Unwrap { y: u.y + (i % 3) as f32 * 2.0 - w0[0], ..u };
             b.loft(w0, &sec, &|_| t * k, &|_, _| W::one(B::Head), u, keep);
         }
-        b.cap(&s.head(0.0), t * k, true, W::one(B::Head), sw, Vec2::splat(6.5));
+        b.cap(&s.head(0.0).lifted(0.0, t * k), t * k, true, W::one(B::Head), sw, Vec2::splat(6.5));
     };
     match d.form {
         Form::Cap => {

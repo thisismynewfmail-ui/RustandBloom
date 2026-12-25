@@ -4,7 +4,11 @@
 //! directly, so there is no per-bone scene-tree cost.
 
 use crate::conv;
+use bloom_core::anim::{Act, Animator, Drive, Stance, Style};
+use bloom_core::anim::expr::Signs;
 use bloom_core::body::build::{self, PersonLook, PersonMesh};
+use bloom_core::body::wardrobe::{Extra, Slot};
+use bloom_core::mood::Mood;
 use bloom_core::body::face::{self, FaceState, Glint};
 use bloom_core::body::skeleton::*;
 use bloom_core::body::{shape::Condition, wardrobe};
@@ -25,6 +29,7 @@ pub struct NpcRig {
     look: Option<PersonLook>,
     pub pose: Pose,
     pub face: FaceState,
+    pub anim: Option<Animator>,
     #[export]
     body_material: Option<Gd<ShaderMaterial>>,
     #[export]
@@ -76,6 +81,12 @@ impl NpcRig {
             m.set_shader_parameter("atlas", &ft.to_variant());
             inst.set_surface_override_material(1, &m);
         }
+        let hangs = [Slot::OuterTop, Slot::OuterBottom, Slot::Jacket]
+            .iter()
+            .filter_map(|s| look.outfit.get(*s))
+            .any(|g| g.def().cut.skirt > 0.0 || g.def().cut.extra == Extra::Cape);
+        let style = Style::of(look.pheno.male, look.pheno.temper.extra, look.pheno.temper.neuro, 0.6);
+        self.anim = Some(Animator::new(p.shape.clone(), style, hangs, true, look.seed));
         self.face_tex = Some(ft);
         self.face_key = self.face.key();
         self.person = Some(p);
@@ -87,7 +98,10 @@ impl NpcRig {
     pub fn apply(&mut self) {
         let Some(p) = &self.person else { return };
         let Some(skel) = self.skel else { return };
-        let fr = Frames::solve(&p.rest, &self.pose);
+        let fr = match &self.anim {
+            Some(a) => a.frames.clone(),
+            None => Frames::solve(&p.rest, &self.pose),
+        };
         let mut rs = RenderingServer::singleton();
         for i in 0..NB {
             rs.skeleton_bone_set_transform(skel, i as i32, conv::xf(&fr.skin(&p.rest, i), 1.0 / 32.0));
@@ -148,7 +162,91 @@ impl NpcRig {
         self.pose = Pose::default();
         self.pose.rot[B::UArmL.i()] = glam::Quat::from_rotation_z(-spread);
         self.pose.rot[B::UArmR.i()] = glam::Quat::from_rotation_z(spread);
+        let o = VarDictionary::new();
+        for _ in 0..30 {
+            self.puppet(1.0 / 60.0, o.clone());
+        }
+    }
+
+    /// Drive the body directly, without a mind attached. Used by the studio.
+    /// Keys: vel, yaw, stance, act, tgt, gaze, mood, talk, hurt, shock, seat, hold.
+    #[func]
+    fn puppet(&mut self, dt: f32, o: VarDictionary) {
+        let Some(a) = &mut self.anim else { return };
+        let f = |k: &str, d: f32| o.get(k).and_then(|v| v.try_to::<f64>().ok()).map_or(d, |v| v as f32);
+        let v = |k: &str| o.get(k).and_then(|v| v.try_to::<Vector3>().ok()).map(conv::g3);
+        let st = |k: &str| o.get(k).and_then(|v| v.try_to::<GString>().ok()).map(|s| s.to_string()).unwrap_or_default();
+        let mut mood = Mood::default();
+        if let Some(m) = o.get("mood").and_then(|v| v.try_to::<VarDictionary>().ok()) {
+            for (k, x) in m.iter_shared() {
+                mood.add(&k.to_string(), x.try_to::<f64>().unwrap_or(0.0) as f32);
+            }
+        }
+        let mut signs = Signs { light: 0.9, ..Default::default() };
+        signs.tired = f("tired", 0.0);
+        signs.blood_loss = f("blood_loss", 0.0);
+        signs.exertion = f("exertion", 0.0);
+        signs.dead = f("dead", 0.0) > 0.5;
+        signs.ruined = [f("ruined_r", 0.0), f("ruined_l", 0.0)];
+        signs.bruise = [f("bruise_r", 0.0), f("bruise_l", 0.0)];
+        let stance = match st("stance").as_str() {
+            "crouch" => Stance::Crouch,
+            "crawl" => Stance::Crawl,
+            "climb" => Stance::Climb,
+            "swim" => Stance::Swim,
+            "sit" => Stance::Sit,
+            "floor" => Stance::Floor,
+            "kneel" => Stance::Kneel,
+            "lie" => Stance::Lie,
+            "side" => Stance::Side,
+            "fall" => Stance::Fall,
+            "hang" => Stance::Hang,
+            "down" => Stance::Down,
+            _ => Stance::Stand,
+        };
+        let flat = |_: f32, _: f32, _: f32| (0.0, glam::Vec3::Y);
+        let hold = f("hold", 0.0) as u8;
+        a.update(
+            dt,
+            &Drive {
+                pos: v("pos").unwrap_or_default(),
+                yaw: f("yaw", 0.0),
+                vel: v("vel").unwrap_or_default(),
+                stance,
+                act: Act::from_name(&st("act")),
+                rate: f("rate", 1.0),
+                tgt: v("tgt"),
+                gaze: v("gaze"),
+                mood,
+                signs,
+                talk: f("talk", 0.0),
+                hurt: [f("hurt_head", 0.0), f("hurt_torso", 0.0), f("hurt_larm", 0.0), f("hurt_rarm", 0.0), f("hurt_lleg", 0.0), f("hurt_rleg", 0.0)],
+                shock: f("shock", 0.0),
+                seat: f("seat", 0.45),
+                wind: v("wind").unwrap_or_default(),
+                hold: [0, hold],
+                ground: &flat,
+            },
+        );
+        self.face = a.face;
         self.apply();
+    }
+
+    /// Strike a named bone from a direction, as a bullet or fist would.
+    #[func]
+    fn strike(&mut self, bone: GString, dir: Vector3, force: f32) {
+        if let Some(a) = &mut self.anim {
+            if let Some(i) = NAMES.iter().position(|n| *n == bone.to_string()) {
+                let b = B::from_index(i);
+                a.hit(b, conv::g3(dir), force);
+                a.clutch(b, dir.z > 0.0, 3.0);
+            }
+        }
+    }
+
+    #[func]
+    fn acts() -> PackedStringArray {
+        Act::ALL.iter().map(|a| GString::from(a.name())).collect::<Vec<_>>().into()
     }
 
     #[func]

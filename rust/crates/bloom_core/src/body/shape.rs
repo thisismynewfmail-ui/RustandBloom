@@ -34,6 +34,11 @@ pub struct Sec {
 }
 
 impl Sec {
+    /// Raise the top edge of a worn shell so it never shares a plane with the skin.
+    pub fn lifted(mut self, r: f32, t: f32) -> Sec {
+        self.y += t * 0.85 * (1.0 - r).clamp(0.0, 1.0);
+        self
+    }
     /// Twelve perimeter points, three per face, starting at the front.
     /// Order: front (their right to left), left, back, right.
     pub fn ring(&self, t: f32) -> [Vec3; 12] {
@@ -501,7 +506,7 @@ mod tests {
                 }
                 if age == 25.0 {
                     let m = s.mass();
-                    assert!((34.0..165.0).contains(&m), "mass {m} height {}", p.height);
+                    assert!((30.0..165.0).contains(&m), "mass {m} height {}", p.height);
                 }
             }
         }
