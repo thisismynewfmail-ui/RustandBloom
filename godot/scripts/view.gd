@@ -18,6 +18,8 @@ func _ready() -> void:
 	w.time_scale = 0.0
 	w.budget_ms = 200.0
 	var opts := {"seed": int(num("seed", 5)), "view": int(num("view", 6))}
+	if not (args.has("place") or args.has("settled")):
+		opts["wild"] = 1
 	for k in ["exhibit", "first", "count", "tier", "vary", "wide"]:
 		if args.has(k):
 			opts[k] = int(num(k, 0))
@@ -30,7 +32,10 @@ func _ready() -> void:
 			"fog": num("fog", 0.0), "snow": num("snow", 0.0), "wet": num("wet", 0.0), "thunder": num("thunder", 0.0)})
 	w.sky.shadow_distance(num("shadow", 150.0))
 	var at: Vector3
-	if args.has("at"):
+	if args.has("place"):
+		# place=capital culture=1 dx=.. dz=..
+		at = w.find_place(int(num("culture", 0)), args["place"]) + Vector3(num("dx", 0), 0, num("dz", 0))
+	elif args.has("at"):
 		var p := String(args["at"]).split(",")
 		at = Vector3(float(p[0]), 0, float(p[1]))
 		at.y = w.terrain.ground_height(at.x, at.z)

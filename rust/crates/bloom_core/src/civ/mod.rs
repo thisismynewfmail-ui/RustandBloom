@@ -1,13 +1,17 @@
 //! Peoples and what they build.
 pub mod arch;
 pub mod canvas;
+pub mod history;
 pub mod husk;
+pub mod land;
+pub mod names;
 pub mod place;
 pub mod plan;
 pub mod rooms;
 pub mod shell;
 pub mod special;
 pub mod style;
+pub mod town;
 
 #[cfg(test)]
 mod tests {

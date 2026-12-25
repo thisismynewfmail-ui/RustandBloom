@@ -81,6 +81,22 @@ pub fn build(o: &Order) -> Plan {
     let mut st = style(o.culture, o.tier, r.next_u64());
     adapt(&mut st, o.arch, &mut r);
     let floors = pick(&mut r, a.floors, o.tier).max(1);
+    // glass from slab to slab belongs to towers; lower buildings have walls
+    if floors < 6 && fast()[st.upper as usize].kind == Kind::Glass && o.arch != GREENHOUSE {
+        let (u, w) = if o.culture == KURO {
+            ([CLAD_BLACK, CONCRETE_PANEL, BLACK_BRICK, STEEL_DARK, CLAD_RED][r.below(5)], [Win::Ribbon, Win::Pod, Win::Grid][r.below(3)])
+        } else {
+            ([WHITE_BRICK, CONCRETE_PANEL, CLAD_WHITE, RED_BRICK, DARK_BRICK, YELLOW_BRICK, CONCRETE_WHITE][r.below(7)], [Win::Ribbon, Win::Grid, Win::Grid][r.below(3)])
+        };
+        st.upper = u;
+        st.gable = u;
+        st.win = w;
+        st.glass = if o.culture == KURO { GLASS_DARK } else { GLASS };
+        st.cornice = true;
+        if st.trim == BRASS && r.chance(0.6) {
+            st.trim = CONCRETE_WHITE;
+        }
+    }
     let body = (m[3], m[0], lw - m[1] - 1, ld - m[2] - 1);
     let mass = a.mass[r.below(a.mass.len())];
     if mass == Mass::Special {

@@ -251,7 +251,7 @@ pub static ROOMS: &[(&str, &str)] = &[
     ("hall", "a:mirror w:coat stand w:side table@1 k:potted plant@2 c:rug@3 h:lamp"),
     ("living", "w:fireplace^o w:television^m w:sofa@1 w:bench<0 w:armchair@1 c:low table a:painting@1 a:painting@2 w:bookcase@2 k:floor lamp@1 k:potted plant@2 w:piano?3@3 w:spinning wheel?3^o<2 h:lamp T:book,mug of coffee,chess set,newspaper"),
     ("kitchen", "w:range w:sink w:kitchen counter*2 w:refrigerator^m w:cabinet@1 w:barrel^o a:wall shelf@1 c:table+ h:lamp T:loaf of bread,bowl of fruit,kettle,cooking pot,chopping board,toaster^m,preserve jar"),
-    ("bedroom", "w:double bed@2 w:bed<1 w:side table w:wardrobe@1 w:chest of drawers a:painting@2 a:mirror@1 w:writing desk?5@2 k:floor lamp@3 h:lamp T:table lamp,book,vase of flowers"),
+    ("bedroom", "w:double bed@2 w:bed*2<1 w:side table w:wardrobe@1 w:chest of drawers a:painting@2 a:mirror@1 w:writing desk?5@2 k:floor lamp@3 h:lamp T:table lamp,book,vase of flowers"),
     ("nursery", "w:bed w:bed w:cradle?4 w:chest of drawers c:wooden toy*2 a:painting h:lamp w:bookcase?4@2"),
     ("bath", "w:bathtub@1 w:shower?4^m w:toilet^m w:privy bench^o w:washbasin a:mirror h:lamp w:bucket"),
     ("study", "w:writing desk w:bookcase*3 c:globe@2 w:armchair@2 a:painting k:bust@3 h:lamp T:table lamp,book,letter,typewriter"),

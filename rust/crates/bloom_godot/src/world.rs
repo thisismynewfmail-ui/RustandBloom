@@ -4,6 +4,8 @@ use crate::sky::BloomSky;
 use crate::terrain::BloomTerrain;
 use bloom_core::time::{Clock, DAY, HOUR};
 use bloom_core::civ::arch;
+use bloom_core::civ::history::{History, Kind};
+use bloom_core::civ::land::Land;
 use bloom_core::civ::place::Exhibit;
 use bloom_core::civ::plan::Order;
 use bloom_core::world::gen::{Generator, Overlay};
@@ -27,6 +29,7 @@ pub struct BloomWorld {
     /// Test hook: pins the local weather to one state.
     pinned: Option<Local>,
     shown: Vec<(String, Vector3, Vector3)>,
+    pub land: Option<Arc<Land>>,
     roof_at: (i32, i32),
     roof_age: f32,
     ground_age: f32,
@@ -96,7 +99,12 @@ impl BloomWorld {
     fn open(&mut self, opts: VarDictionary) {
         let int = |k: &str, d: i64| opts.get(k).and_then(|v| v.try_to::<i64>().ok()).unwrap_or(d);
         let map = Arc::new(Map::generate(int("seed", 1) as u64));
-        let over = self.exhibit(&opts, &map);
+        let mut over = self.exhibit(&opts, &map);
+        if over.is_none() && int("wild", 0) == 0 {
+            let land = Arc::new(Land::settle(map.clone(), History::write(&map), &|_, _| {}));
+            self.land = Some(land.clone());
+            over = Some(land);
+        }
         let mut terrain = BloomTerrain::new_alloc();
         let mut sky = BloomSky::new_alloc();
         self.base_mut().add_child(&sky);
@@ -137,6 +145,19 @@ impl BloomWorld {
     #[func]
     fn exhibits(&self) -> VarArray {
         self.shown.iter().map(|(n, a, b)| vdict! { "name" => n.as_str(), "at" => *a, "size" => *b }.to_variant()).collect()
+    }
+
+    /// The middle of the largest place of a kind: `capital town village hamlet works ruin`.
+    #[func]
+    fn find_place(&self, culture: i32, kind: GString) -> Vector3 {
+        let Some(l) = &self.land else { return Vector3::ZERO };
+        let k = match kind.to_string().as_str() { "town" => Kind::Town, "village" => Kind::Village, "hamlet" => Kind::Hamlet, "works" => Kind::Works, "ruin" => Kind::Ruin, "outpost" => Kind::Outpost, _ => Kind::Capital };
+        let p = l.history.places.iter().filter(|p| p.kind == k && (p.culture as i32 == culture || culture < 0)).max_by_key(|p| p.people);
+        p.map_or(Vector3::ZERO, |p| {
+            let t = &l.towns[p.id as usize];
+            let y = t.ix(p.x, p.z).map_or(80.0, |i| t.h2[i] as f32 * 0.5 + 1.0);
+            Vector3::new(p.x as f32 + 0.5, y, p.z as f32 + 0.5)
+        })
     }
 
     #[func]

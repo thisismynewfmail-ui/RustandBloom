@@ -213,7 +213,7 @@ blocks! {
     FRAME "timber frame" Mat ["oak_planks" "frame_plain" "oak_planks"] D 2.4 OPAQUE|WOOD, 0.4 1.6;
     FRAME_CROSS "braced frame" Mat ["oak_planks" "frame_cross" "oak_planks"] D 2.4 OPAQUE|WOOD, 0.5 1.8;
     FRAME_DIAG "strutted frame" Mat ["oak_planks" "frame_diag" "oak_planks"] D 2.4 OPAQUE|WOOD, 0.4 1.8;
-    SHOJI "paper screen" Glass ["shoji" "shoji" "shoji"] (4, 4, 3) 0.8 GLOW|WOOD|FINE, 0.5 2.0;
+    SHOJI "paper screen" Glass ["shoji" "shoji" "shoji"] (5, 4, 3) 0.8 WOOD|FINE, 0.5 2.0;
     RED_LACQUER "red lacquer" Mat ["red_lacquer" "red_lacquer" "red_lacquer"] D 2.6 OPAQUE|WOOD|FINE, 0.5 3.0;
     // ---- city
     CONCRETE "concrete" Mat ["concrete" "concrete" "concrete"] D 5.0 OPAQUE|ROCK, -0.1 1.6;

@@ -6,6 +6,7 @@
 
 use super::block::*;
 use super::chunk::*;
+use super::props;
 
 const R: i32 = 15;
 const S: i32 = CS + 2 * R;
@@ -73,6 +74,29 @@ pub fn solve(near: &[ColRef; 9], sc: &mut Scratch) -> [Sec; SECTIONS] {
             }
             for y in t..h {
                 sc.lit[at(x, y, z)] = 0xF000;
+            }
+        }
+    }
+    // lamps, candles and fires that are furniture rather than blocks
+    for c in &g {
+        for p in &c.props {
+            if p.fill <= 0.5 {
+                continue;
+            }
+            let def = &props::DEFS[p.kind as usize];
+            let e = match def.what {
+                props::Use::Light if matches!(p.culture, 2 | 3) => (14, 14, 13),
+                props::Use::Light => (14, 11, 6),
+                props::Use::Warm(_) => (14, 9, 4),
+                _ => continue,
+            };
+            let (x, z) = (p.pos[0].floor() as i32 - g[4].cx * CS + R, p.pos[2].floor() as i32 - g[4].cz * CS + R);
+            let y = (p.pos[1] + def.size[1] / 32.0 * 0.86) as i32;
+            if (0..S).contains(&x) && (0..S).contains(&z) && (0..h).contains(&y) {
+                let i = at(x, y, z);
+                if sc.cell[i] < 15 {
+                    emit.push((i as u32, pack_light(e)));
+                }
             }
         }
     }

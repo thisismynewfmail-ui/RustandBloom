@@ -1,0 +1,884 @@
+//! The settled world: every road, town and lonely light, laid over the terrain.
+
+use super::arch::{self, ARCHES};
+use super::history::{History, Kind, Settlement};
+use super::place::Placed;
+use super::plan;
+use super::style::*;
+use super::town::*;
+use crate::noise::perlin2;
+use crate::rng::{hash, hash01, Rng};
+use crate::world::block::*;
+use crate::world::chunk::*;
+use crate::world::far::Mass;
+use crate::world::flora::{self, Tree};
+use crate::world::gen::Overlay;
+use crate::world::map::*;
+use crate::world::props::{self, Prop};
+use parking_lot::Mutex;
+use rustc_hash::{FxHashMap, FxHashSet};
+use std::cmp::Ordering;
+use std::collections::BinaryHeap;
+use std::sync::Arc;
+
+/// A stretch of road between two map cells.
+#[derive(Clone, Copy, Debug)]
+pub struct Link {
+    pub a: usize,
+    pub b: usize,
+    pub half: f32,
+    pub culture: u8,
+    pub ya: f32,
+    pub yb: f32,
+}
+
+#[derive(Default)]
+pub struct Roads {
+    pub links: Vec<Link>,
+    pub near: Vec<Vec<u32>>,
+    /// neighbours of each road cell, for travellers
+    pub graph: FxHashMap<usize, Vec<usize>>,
+    /// the road cell nearest each settlement
+    pub door: Vec<usize>,
+}
+
+/// Where a road passes through a map cell. Fixed, so every road through it meets there.
+pub fn node(seed: u64, i: usize) -> (f32, f32) {
+    let j = |k: i64| (hash01(seed ^ 0x40AD, &[i as i64, k]) - 0.5) * 15.0;
+    (((i as i32 % MAP) as f32 + 0.5) * CELL + j(1), ((i as i32 / MAP) as f32 + 0.5) * CELL + j(2))
+}
+
+#[derive(PartialEq)]
+struct Step(f32, usize);
+impl Eq for Step {}
+impl Ord for Step {
+    fn cmp(&self, o: &Self) -> Ordering {
+        o.0.total_cmp(&self.0).then(o.1.cmp(&self.1))
+    }
+}
+impl PartialOrd for Step {
+    fn partial_cmp(&self, o: &Self) -> Option<Ordering> {
+        Some(self.cmp(o))
+    }
+}
+
+impl Roads {
+    fn lay(map: &Map, h: &History) -> Roads {
+        let n = (MAP * MAP) as usize;
+        let mut road = vec![0u8; n];
+        let mut links: FxHashMap<(usize, usize), f32> = FxHashMap::default();
+        let cell = |p: &Settlement| mi(p.x / 32, p.z / 32);
+        let live: Vec<&Settlement> = h.places.iter().filter(|p| p.kind != Kind::Works).collect();
+        let dist = |a: &Settlement, b: &Settlement| (((a.x - b.x) as f32).powi(2) + ((a.z - b.z) as f32).powi(2)).sqrt();
+        // great roads join the capitals first; lesser places join whatever is nearest
+        let mut pairs: Vec<(usize, usize, f32)> = vec![];
+        let rank = |k: Kind| match k { Kind::Capital => 0, Kind::Town => 1, Kind::Village => 2, Kind::Hamlet => 3, _ => 4 };
+        let mut order: Vec<usize> = (0..live.len()).collect();
+        order.sort_by_key(|i| (rank(live[*i].kind), live[*i].id));
+        for (k, &i) in order.iter().enumerate() {
+            let a = live[i];
+            let mut c: Vec<(f32, usize)> = order[..k].iter().map(|j| (dist(a, live[*j]), *j)).collect();
+            c.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let take = match a.kind { Kind::Capital => 3, Kind::Town => 2, Kind::Village => 1 + (a.id % 3 == 0) as usize, _ => 1 };
+            let half = match a.kind { Kind::Capital => 3.5, Kind::Town => 3.0, Kind::Village => 2.3, _ => 1.4 };
+            for (d, j) in c.into_iter().take(take) {
+                if d < 7000.0 {
+                    pairs.push((i, j, half));
+                }
+            }
+        }
+        let mut cost = vec![f32::MAX; n];
+        let mut from = vec![usize::MAX; n];
+        let mut seen = vec![0u32; n];
+        for (round, (i, j, half)) in pairs.iter().enumerate() {
+            let (s, t) = (cell(live[*i]), cell(live[*j]));
+            let round = round as u32 + 1;
+            let goal = (t as i32 % MAP, t as i32 / MAP);
+            let guess = |k: usize| (((k as i32 % MAP - goal.0).pow(2) + (k as i32 / MAP - goal.1).pow(2)) as f32).sqrt() * 0.42;
+            let mut q = BinaryHeap::new();
+            cost[s] = 0.0;
+            from[s] = usize::MAX;
+            seen[s] = round;
+            q.push(Step(guess(s), s));
+            let mut tries = 0;
+            while let Some(Step(f, k)) = q.pop() {
+                if k == t {
+                    break;
+                }
+                tries += 1;
+                if tries > 60_000 || f > cost[k] + guess(k) + 0.01 {
+                    if tries > 60_000 { break }
+                    continue;
+                }
+                let (x, z) = (k as i32 % MAP, k as i32 / MAP);
+                for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)] {
+                    let (a, b) = (x + dx, z + dz);
+                    if !(4..MAP - 4).contains(&a) || !(4..MAP - 4).contains(&b) {
+                        continue;
+                    }
+                    let m = mi(a, b);
+                    let run = if dx * dz != 0 { 1.414 } else { 1.0 };
+                    let wet = map.h[m] <= SEA || map.lake[m] > 0.0;
+                    let climb = (map.h[m].max(SEA) - map.h[k].max(SEA)).abs();
+                    let mut c = run * (1.0 + (climb * 0.16).powi(2) + map.rough[m] * 0.8) + if wet { 7.0 } else { 0.0 } + if map.flow[m] > 160.0 { 1.0 } else { 0.0 };
+                    if road[m] > 0 && road[k] > 0 {
+                        c *= 0.44;
+                    }
+                    let c = cost[k] + c;
+                    if seen[m] != round || c < cost[m] {
+                        seen[m] = round;
+                        cost[m] = c;
+                        from[m] = k;
+                        q.push(Step(c + guess(m), m));
+                    }
+                }
+            }
+            if seen[t] != round || (from[t] == usize::MAX && t != s) {
+                continue;
+            }
+            let mut k = t;
+            road[k] = 1;
+            while from[k] != usize::MAX && k != s {
+                let p = from[k];
+                road[p] = 1;
+                let e = links.entry((k.min(p), k.max(p))).or_insert(0.0);
+                *e = e.max(*half);
+                k = p;
+            }
+        }
+        // ---- heights: follow the ground, but never climb faster than a cart can
+        let mut y: FxHashMap<usize, f32> = FxHashMap::default();
+        for (a, b) in links.keys() {
+            for k in [*a, *b] {
+                y.entry(k).or_insert_with(|| {
+                    let (x, z) = node(map.seed, k);
+                    let mut s = 0.0;
+                    for (dx, dz) in [(0.0, 0.0), (12.0, 0.0), (-12.0, 0.0), (0.0, 12.0), (0.0, -12.0)] {
+                        let (h, w) = map.ground(x + dx, z + dz);
+                        s += if w > 0.0 && h < w { w + 3.5 } else { h };
+                    }
+                    s / 5.0
+                });
+            }
+        }
+        let keys: Vec<(usize, usize)> = {
+            let mut v: Vec<_> = links.keys().copied().collect();
+            v.sort_unstable();
+            v
+        };
+        for _ in 0..24 {
+            for (a, b) in &keys {
+                let (ya, yb) = (y[a], y[b]);
+                let d = yb - ya;
+                if d.abs() > 5.6 {
+                    let fix = (d.abs() - 5.6) * 0.5 * d.signum();
+                    y.insert(*a, ya + fix);
+                    y.insert(*b, yb - fix);
+                }
+            }
+        }
+        let mut r = Roads { near: vec![vec![]; n], ..Default::default() };
+        for (a, b) in keys {
+            let mid = ((a as i32 % MAP + b as i32 % MAP) * 16, (a as i32 / MAP + b as i32 / MAP) * 16);
+            let culture = live.iter().filter(|p| p.culture < 9).min_by_key(|p| ((p.x - mid.0) as i64).pow(2) + ((p.z - mid.1) as i64).pow(2)).map_or(0, |p| p.culture);
+            let l = Link { a, b, half: links[&(a, b)], culture, ya: y[&a], yb: y[&b] };
+            let k = r.links.len() as u32;
+            r.graph.entry(a).or_default().push(b);
+            r.graph.entry(b).or_default().push(a);
+            let ((ax, az), (bx, bz)) = (node(map.seed, a), node(map.seed, b));
+            let pad = 22.0;
+            for cz in ((az.min(bz) - pad) / CELL) as i32..=((az.max(bz) + pad) / CELL) as i32 {
+                for cx in ((ax.min(bx) - pad) / CELL) as i32..=((ax.max(bx) + pad) / CELL) as i32 {
+                    r.near[mi(cx, cz)].push(k);
+                }
+            }
+            r.links.push(l);
+        }
+        r.door = h.places.iter().map(|p| {
+            let c = mi(p.x / 32, p.z / 32);
+            if r.graph.contains_key(&c) { c } else { r.graph.keys().copied().min_by_key(|k| ((*k as i32 % MAP - p.x / 32).pow(2) + (*k as i32 / MAP - p.z / 32).pow(2), *k)).unwrap_or(c) }
+        }).collect();
+        r
+    }
+
+    /// Nearest road here: distance from its middle, half-width, height, link.
+    fn at(&self, map: &Map, x: f32, z: f32) -> Option<(f32, f32, f32, u32)> {
+        let (cx, cz) = map.cell(x, z);
+        let v = &self.near[mi(cx, cz)];
+        if v.is_empty() {
+            return None;
+        }
+        // the same warp for every link, so junctions stay joined
+        let s = map.seed as u32;
+        let wx = x + perlin2(s ^ 0xB1, x * 0.027, z * 0.027) * 6.5;
+        let wz = z + perlin2(s ^ 0xB2, x * 0.027, z * 0.027) * 6.5;
+        let mut best: Option<(f32, f32, f32, u32)> = None;
+        for &k in v {
+            let l = &self.links[k as usize];
+            let ((ax, az), (bx, bz)) = (node(map.seed, l.a), node(map.seed, l.b));
+            let (dx, dz) = (bx - ax, bz - az);
+            let t = (((wx - ax) * dx + (wz - az) * dz) / (dx * dx + dz * dz).max(1.0)).clamp(0.0, 1.0);
+            let d = (wx - ax - dx * t).hypot(wz - az - dz * t);
+            if best.is_none_or(|b| d - l.half < b.0 - b.1) {
+                best = Some((d, l.half, l.ya + (l.yb - l.ya) * t, k));
+            }
+        }
+        best
+    }
+
+    /// Shortest way along the roads, cell by cell.
+    pub fn route(&self, from: usize, to: usize) -> Option<Vec<usize>> {
+        let goal = (to as i32 % MAP, to as i32 / MAP);
+        let guess = |k: usize| (((k as i32 % MAP - goal.0).pow(2) + (k as i32 / MAP - goal.1).pow(2)) as f32).sqrt();
+        let mut cost: FxHashMap<usize, (f32, usize)> = FxHashMap::default();
+        let mut q = BinaryHeap::new();
+        cost.insert(from, (0.0, from));
+        q.push(Step(guess(from), from));
+        while let Some(Step(_, k)) = q.pop() {
+            if k == to {
+                let mut v = vec![to];
+                let mut c = to;
+                while c != from {
+                    c = cost[&c].1;
+                    v.push(c);
+                }
+                v.reverse();
+                return Some(v);
+            }
+            let base = cost[&k].0;
+            for &m in self.graph.get(&k)? {
+                let run = ((k as i32 % MAP - m as i32 % MAP).abs() + (k as i32 / MAP - m as i32 / MAP).abs()) as f32;
+                let c = base + run.sqrt();
+                if cost.get(&m).is_none_or(|o| c < o.0) {
+                    cost.insert(m, (c, k));
+                    q.push(Step(c + guess(m), m));
+                }
+            }
+        }
+        None
+    }
+}
+
+/// Everything people have put on the map.
+pub struct Land {
+    pub map: Arc<Map>,
+    pub history: Arc<History>,
+    pub roads: Roads,
+    /// by settlement id
+    pub towns: Vec<Arc<Town>>,
+    /// settlements touching each map cell
+    index: Vec<Vec<u16>>,
+    /// raised plans, most recently used last
+    plans: Mutex<PlanCache>,
+    /// lots replaced or cleared since the world began
+    pub gone: Mutex<FxHashSet<(u16, u16)>>,
+}
+
+#[derive(Default)]
+struct PlanCache {
+    by: FxHashMap<(u16, u16), Arc<Placed>>,
+    order: std::collections::VecDeque<(u16, u16)>,
+}
+
+impl Land {
+    /// Settle a world. `say` hears how it is going: a line of history and how far along.
+    pub fn settle(map: Arc<Map>, history: History, say: &(dyn Fn(&str, f32) + Sync)) -> Land {
+        say("roads are worn between the towns", 0.30);
+        let roads = Roads::lay(&map, &history);
+        let n = history.places.len();
+        let ways: Vec<Vec<(f32, f32)>> = history
+            .places
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let c = roads.door[i];
+                roads.graph.get(&c).map_or(vec![], |v| {
+                    v.iter()
+                        .map(|k| {
+                            // look a few cells further for the true direction
+                            let (mut a, mut b) = (c, *k);
+                            for _ in 0..4 {
+                                let Some(next) = roads.graph.get(&b).and_then(|v| v.iter().find(|m| **m != a)) else { break };
+                                (a, b) = (b, *next);
+                            }
+                            let (x, z) = node(map.seed, b);
+                            let (dx, dz) = (x - p.x as f32, z - p.z as f32);
+                            let l = dx.hypot(dz).max(1.0);
+                            (dx / l, dz / l)
+                        })
+                        .collect()
+                })
+            })
+            .collect();
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let out: Vec<Mutex<Option<Arc<Town>>>> = (0..n).map(|_| Mutex::new(None)).collect();
+        let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 12);
+        std::thread::scope(|s| {
+            for _ in 0..threads {
+                s.spawn(|| loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if i >= n {
+                        return;
+                    }
+                    let p = &history.places[i];
+                    *out[i].lock() = Some(Arc::new(plan_town(&map, p, &ways[i])));
+                    if i % 9 == 0 {
+                        say(&format!("{} is built", p.name), 0.34 + 0.6 * i as f32 / n as f32);
+                    }
+                });
+            }
+        });
+        let towns: Vec<Arc<Town>> = out.into_iter().map(|t| t.into_inner().expect("every town was planned")).collect();
+        let mut index = vec![vec![]; (MAP * MAP) as usize];
+        for (i, t) in towns.iter().enumerate() {
+            for cz in t.z0.div_euclid(32)..=(t.z0 + t.n).div_euclid(32) {
+                for cx in t.x0.div_euclid(32)..=(t.x0 + t.n).div_euclid(32) {
+                    if (0..MAP).contains(&cx) && (0..MAP).contains(&cz) {
+                        index[mi(cx, cz)].push(i as u16);
+                    }
+                }
+            }
+        }
+        Land { map, history: Arc::new(history), roads, towns, index, plans: Default::default(), gone: Default::default() }
+    }
+
+    fn here(&self, x: i32, z: i32) -> &[u16] {
+        if x < 0 || z < 0 || x >= SIZE as i32 || z >= SIZE as i32 {
+            return &[];
+        }
+        &self.index[mi(x >> 5, z >> 5)]
+    }
+    /// The settlement whose ground this is.
+    pub fn town_at(&self, x: i32, z: i32) -> Option<&Arc<Town>> {
+        self.here(x, z).iter().map(|i| &self.towns[*i as usize]).find(|t| t.ix(x, z).is_some_and(|i| t.hold[i] > 200))
+    }
+    /// The settlement and lot standing on this spot.
+    pub fn lot_at(&self, x: i32, z: i32) -> Option<(u16, u16)> {
+        for &i in self.here(x, z) {
+            for (k, l) in self.towns[i as usize].lots.iter().enumerate() {
+                let (w, d) = l.stand.span();
+                if x >= l.stand.x && x < l.stand.x + w && z >= l.stand.z && z < l.stand.z + d {
+                    return Some((i, k as u16));
+                }
+            }
+        }
+        None
+    }
+
+    /// A lot's finished plan, raised again if it has been let go.
+    pub fn raise(&self, town: u16, lot: u16) -> Arc<Placed> {
+        let k = (town, lot);
+        if let Some(p) = self.plans.lock().by.get(&k) {
+            return p.clone();
+        }
+        let l = &self.towns[town as usize].lots[lot as usize];
+        let p = Arc::new(Placed { stand: l.stand, plan: Arc::new(plan::build(&l.order)) });
+        let mut c = self.plans.lock();
+        c.by.insert(k, p.clone());
+        c.order.push_back(k);
+        while c.order.len() > 420 {
+            if let Some(o) = c.order.pop_front() {
+                c.by.remove(&o);
+            }
+        }
+        p
+    }
+
+    fn road_surface(culture: u8, half: f32, x: i32, z: i32, d: f32) -> State {
+        let r = hash01(31, &[x as i64, z as i64]);
+        let big = half >= 3.0;
+        match culture {
+            METRO | KURO if half >= 2.0 => if d < 0.5 && (x + z).rem_euclid(9) < 5 { ASPHALT_LINE } else { ASPHALT },
+            CROWN if big => if r < 0.12 { PAVER_WARM } else { COBBLE },
+            GRAU if big => if r < 0.2 { MOSSY_COBBLE } else { COBBLE },
+            OSSU => if r < 0.3 { SAND } else { SANDSTONE },
+            YUKI => GRAVEL,
+            DEEP => if r < 0.3 { COARSE_DIRT } else { GRAVEL },
+            _ => if big && r < 0.35 { COBBLE } else if r < 0.6 { PATH } else { GRAVEL },
+        }
+    }
+
+    // ------------------------------------------------------------ stamping
+
+    fn stamp_roads(&self, col: &mut Column, ground: &dyn Fn(i32, i32) -> i32) {
+        let (ox, oz) = (col.cx * CS, col.cz * CS);
+        if self.roads.near[mi(col.cx, col.cz)].is_empty() {
+            return;
+        }
+        for z in 0..CS {
+            for x in 0..CS {
+                let (wx, wz) = (ox + x, oz + z);
+                let Some((d, half, y, k)) = self.roads.at(&self.map, wx as f32 + 0.5, wz as f32 + 0.5) else { continue };
+                if d > half + 1.6 || self.town_at(wx, wz).is_some() {
+                    continue;
+                }
+                let l = &self.roads.links[k as usize];
+                let c = l.culture;
+                let (g, w) = self.map.ground(wx as f32 + 0.5, wz as f32 + 0.5);
+                let y2 = (y * 2.0).round() as i32;
+                let yi = y2.div_euclid(2);
+                let wet = w > 0.0 && g < w;
+                let edge = d > half;
+                let stone = match c { OSSU => SANDSTONE_BRICK, CROWN => LIMESTONE_BRICK, GRAU => GOTHIC_BRICK, METRO | KURO => CONCRETE, _ => STONE_BRICK };
+                let wood = matches!(c, HEARTH | SALT | YUKI | DEEP) && half < 3.0;
+                if wet || g < y - 3.0 {
+                    // a bridge: deck, parapet, piers down to the bed
+                    let deck = if wood { SPRUCE } else { stone };
+                    if edge {
+                        if d <= half + 1.0 {
+                            col.set(x, yi, z, deck);
+                            col.set(x, yi + 1, z, st(if wood { SPRUCE } else { stone }, if wood { shape::FENCE } else { shape::WALL }));
+                        }
+                    } else {
+                        col.set(x, yi, z, if wood { deck } else { Self::road_surface(c, half, wx, wz, d) });
+                        if !wood {
+                            col.set(x, yi - 1, z, st(stone, shape::SLAB_TOP));
+                        }
+                        for q in 1..=4 {
+                            col.set(x, yi + q, z, AIR);
+                        }
+                    }
+                    let along = (wx + wz).rem_euclid(13);
+                    if along < 2 && d <= half + 0.8 {
+                        let bed = g.floor() as i32;
+                        for q in (bed - 2).max(1)..yi {
+                            col.set(x, q, z, if wood { SPRUCE_LOG } else { stone });
+                        }
+                    }
+                    if !wood && along == 0 && edge && d <= half + 1.0 {
+                        col.set(x, yi + 2, z, LANTERN);
+                    }
+                } else if g > y + 6.5 {
+                    // a tunnel, arched and lined, lamplit
+                    let arch = 5 - ((d / (half + 1.2)).powi(3) * 2.0) as i32;
+                    let ring = d > half + 0.6;
+                    for q in 0..=arch + 1 {
+                        let v = if q == 0 { if ring { stone } else { Self::road_surface(c, half, wx, wz, d) } } else if ring || q == arch + 1 { stone } else { AIR };
+                        col.set(x, yi + q, z, v);
+                    }
+                    if !ring && d < 0.7 && (wx + wz).rem_euclid(11) == 0 {
+                        col.set(x, yi + arch, z, st(LANTERN, 1));
+                    }
+                } else if !edge {
+                    let top = ground(wx, wz);
+                    col.set(x, top, z, Self::road_surface(c, half, wx, wz, d));
+                    if y2 & 1 == 1 && top == yi && !matches!(c, HEARTH | SALT) && half >= 2.0 {
+                        col.set(x, top + 1, z, st(id(Self::road_surface(c, half, wx, wz, d)), shape::SLAB));
+                    } else {
+                        for q in 1..=3 {
+                            col.set(x, top + q, z, AIR);
+                        }
+                    }
+                }
+            }
+        }
+        // milestones and lamps
+        for &k in &self.roads.near[mi(col.cx, col.cz)] {
+            let l = &self.roads.links[k as usize];
+            let (nx, nz) = node(self.map.seed, l.a);
+            let (px, pz) = (nx + l.half + 2.0, nz);
+            let (lx, lz) = (px.floor() as i32 - ox, pz.floor() as i32 - oz);
+            if !(0..CS).contains(&lx) || !(0..CS).contains(&lz) || self.town_at(px as i32, pz as i32).is_some() {
+                continue;
+            }
+            let g = ground(px as i32, pz as i32);
+            if col.get(lx, g + 1, lz) != AIR && fast()[id(col.get(lx, g + 1, lz)) as usize].kind != crate::world::block::Kind::Plant {
+                continue;
+            }
+            let crossing = self.roads.graph.get(&l.a).map_or(0, |v| v.len()) > 2;
+            let kind = if crossing { props::p::SIGNPOST } else if l.half >= 3.0 && l.a % 2 == 0 { props::p::STREET_LAMP } else { continue };
+            col.set(lx, g + 1, lz, AIR);
+            push_prop(col, kind, [px, g as f32 + 1.0, pz], 0.0, l.culture, 1, l.a as u64);
+        }
+    }
+
+    fn stamp_town(&self, i: u16, col: &mut Column) {
+        let t = &self.towns[i as usize];
+        let (ox, oz) = (col.cx * CS, col.cz * CS);
+        let c = t.culture;
+        let tier = t.wealth.round() as u8;
+        let near: Vec<&Street> = t
+            .streets
+            .iter()
+            .filter(|s| {
+                let r = s.half + s.walk + 2.0;
+                s.a[0].min(s.b[0]) - r < (ox + CS) as f32 && s.a[0].max(s.b[0]) + r > ox as f32 && s.a[1].min(s.b[1]) - r < (oz + CS) as f32 && s.a[1].max(s.b[1]) + r > oz as f32
+            })
+            .collect();
+        for z in 0..CS {
+            for x in 0..CS {
+                let (wx, wz) = (ox + x, oz + z);
+                let Some(k) = t.ix(wx, wz) else { continue };
+                let tile = t.tile[k];
+                if tile == WILD || tile == LOT {
+                    continue;
+                }
+                let y2 = t.h2[k] as i32;
+                let y = y2.div_euclid(2);
+                let half = y2 & 1 == 1;
+                let v = match tile {
+                    WALL_T => {
+                        town_wall(col, t, x, z, wx, wz, y);
+                        continue;
+                    }
+                    GREEN => {
+                        if c == HUSK {
+                            let r = hash01(5, &[wx as i64, wz as i64]);
+                            let edge = perlin2(7, wx as f32 * 0.07, wz as f32 * 0.07);
+                            col.set(x, y, z, if edge > 0.22 { BIO_VEIN } else if edge > -0.05 { BIO_SINEW } else { COARSE_DIRT });
+                            if r < 0.010 {
+                                col.set(x, y + 1, z, st(BIO_BONE, shape::POST));
+                                col.set(x, y + 2, z, st(BIO_BONE, shape::THIN));
+                            } else if r < 0.018 {
+                                col.set(x, y + 1, z, GLOWCAP);
+                            }
+                        } else {
+                            // lawns in the older and richer cities, hard standing in Kurogane
+                            let r = hash01(6, &[wx as i64, wz as i64]);
+                            let bed = perlin2(8, wx as f32 * 0.11, wz as f32 * 0.11);
+                            if c == KURO {
+                                col.set(x, y, z, if bed > 0.25 { GRAVEL } else if r < 0.06 { VENT } else { PAVER_DARK });
+                            } else {
+                                col.set(x, y, z, GRASS);
+                                col.set(x, y - 1, z, DIRT);
+                                let v = if bed > 0.42 && r < 0.6 { [TULIP, DAISY, LAVENDER, POPPY][(wx.div_euclid(6) + wz.div_euclid(6)).rem_euclid(4) as usize] } else if bed < -0.46 { HEDGE } else if r < 0.10 { SHORT_GRASS } else { AIR };
+                                if v != AIR {
+                                    col.set(x, y + 1, z, v);
+                                }
+                            }
+                        }
+                        continue;
+                    }
+                    PLAZA_T => plaza(c, tier, wx - (t.x0 + t.n / 2), wz - (t.z0 + t.n / 2)),
+                    ROAD => {
+                        // the nearest street says which way the markings run
+                        let mut best = (f32::MAX, 0.0f32, 0.0f32, 9.0f32);
+                        for s in &near {
+                            let (dx, dz) = (s.b[0] - s.a[0], s.b[1] - s.a[1]);
+                            let len = dx.hypot(dz);
+                            let (px, pz) = (wx as f32 + 0.5 - s.a[0], wz as f32 + 0.5 - s.a[1]);
+                            let u = ((px * dx + pz * dz) / len).clamp(0.0, len);
+                            let d = (px - dx / len * u).hypot(pz - dz / len * u);
+                            if d - s.half < best.0 - best.3 {
+                                best = (d, u, len, s.half);
+                            }
+                        }
+                        street(c, tier, best.0, best.1, best.3, wx, wz)
+                    }
+                    _ => pavement(c, tier, DIR.iter().any(|(a, b)| t.tile_at(wx + a, wz + b) == ROAD), wx, wz),
+                };
+                if t.wet[k] {
+                    // the street goes over the water
+                    let deck = match c { METRO | KURO => CONCRETE, CROWN => LIMESTONE_BRICK, GRAU => STONE_BRICK, OSSU => SANDSTONE_BRICK, _ => SPRUCE };
+                    let rail = DIR.iter().any(|(a, b)| t.ix(wx + a, wz + b).is_some_and(|j| t.tile[j] == WILD));
+                    col.set(x, y, z, if rail { deck } else { id(v) });
+                    if rail {
+                        col.set(x, y + 1, z, st(deck, if deck == SPRUCE { shape::FENCE } else { shape::WALL }));
+                    }
+                    if (wx + wz).rem_euclid(9) < 2 {
+                        let bed = self.map.ground(wx as f32 + 0.5, wz as f32 + 0.5).0 as i32;
+                        for q in (bed - 2).max(1)..y {
+                            col.set(x, q, z, if deck == SPRUCE { SPRUCE_LOG } else { deck });
+                        }
+                    }
+                    continue;
+                }
+                col.set(x, y, z, v);
+                if half && full_opaque(v) {
+                    col.set(x, y + 1, z, st(id(v), shape::SLAB));
+                }
+            }
+        }
+        // ---- buildings
+        for (k, l) in t.lots.iter().enumerate() {
+            let (w, d) = l.stand.span();
+            if l.stand.x >= ox + CS || l.stand.x + w <= ox || l.stand.z >= oz + CS || l.stand.z + d <= oz || self.gone.lock().contains(&(i, k as u16)) {
+                continue;
+            }
+            self.raise(i, k as u16).stamp(col);
+        }
+        // ---- things in the street
+        for (k, (kind, x, z, face)) in t.kit.iter().enumerate() {
+            let (lx, lz) = (x.floor() as i32 - ox, z.floor() as i32 - oz);
+            if !(0..CS).contains(&lx) || !(0..CS).contains(&lz) {
+                continue;
+            }
+            let Some(j) = t.ix(x.floor() as i32, z.floor() as i32) else { continue };
+            if t.wet[j] || t.tile[j] == LOT {
+                continue;
+            }
+            let y = t.h2[j] as f32 * 0.5 + 1.0;
+            push_prop(col, *kind, [*x, y, *z], -face * std::f32::consts::FRAC_PI_2, c, tier, hash(t.seed, &[k as i64]));
+        }
+        for (x, z) in &t.trees {
+            if x + 6 < ox || x - 6 >= ox + CS || z + 6 < oz || z - 6 >= oz + CS {
+                continue;
+            }
+            let Some(j) = t.ix(*x, *z) else { continue };
+            let y = (t.h2[j] as i32).div_euclid(2);
+            let s = hash(t.seed ^ 0x7EE, &[*x as i64, *z as i64]);
+            let kind = match c { KURO => Tree::Cherry, YUKI => Tree::Cherry, OSSU | SALT => Tree::Palm, GRAU => Tree::Maple, METRO => Tree::Birch, _ => Tree::Oak };
+            flora::grow(kind, s, false, &mut |dx, dy, dz, v| {
+                let (a, b, h) = (x + dx - ox, z + dz - oz, y + 1 + dy);
+                if (0..CS).contains(&a) && (0..CS).contains(&b) && (1..HEIGHT).contains(&h) {
+                    let was = col.get(a, h, b);
+                    if was == AIR || matches!(fast()[id(was) as usize].kind, crate::world::block::Kind::Plant) {
+                        col.set(a, h, b, v);
+                    }
+                }
+            });
+        }
+    }
+}
+
+fn push_prop(col: &mut Column, kind: u16, pos: [f32; 3], yaw: f32, culture: u8, tier: u8, seed: u64) {
+    let id = (hash(0x51DE, &[(pos[0] * 8.0) as i64, (pos[2] * 8.0) as i64, kind as i64]) & 0x7FFF_FFFF) as u32 | 1;
+    col.props.push(Prop { id, kind, pos, yaw, culture, tier: tier.min(4), seed: seed as u32, fill: 1.0, owner: 0 });
+}
+
+/// Carriageway, `d` metres from the middle and `u` along.
+fn street(c: u8, tier: u8, d: f32, u: f32, half: f32, x: i32, z: i32) -> State {
+    let r = hash01(33, &[x as i64, z as i64]);
+    match c {
+        METRO => if half >= 3.0 && d < 0.55 && (u as i32) % 7 < 4 { ASPHALT_LINE } else if half >= 3.0 && u < 4.5 && u > 1.5 { CROSSWALK } else { ASPHALT },
+        KURO => if half >= 3.0 && d < 0.55 && (u as i32) % 7 < 4 { ASPHALT_LINE } else if half >= 3.0 && u < 4.5 && u > 1.5 { CROSSWALK } else if half < 2.0 { PAVER_DARK } else { ASPHALT },
+        CROWN => if tier >= 2 && d > half - 1.1 { STONE_BRICK } else if r < 0.10 { PAVER_WARM } else { COBBLE },
+        GRAU => if r < 0.16 { MOSSY_COBBLE } else if r < 0.24 { DEEP_COBBLE } else { COBBLE },
+        YUKI => if half >= 3.0 && d < 1.6 { STONE_BRICK } else { GRAVEL },
+        DEEP => if tier >= 2 && half >= 2.4 { if r < 0.2 { DEEP_COBBLE } else { COBBLE } } else { GRAVEL },
+        SALT => if r < 0.18 { SAND } else if r < 0.5 { GRAVEL } else { GREY_WOOD },
+        OSSU => if half >= 3.0 && d > half - 1.1 { SANDSTONE_BRICK } else if r < 0.18 { SAND } else { SANDSTONE },
+        HUSK => if r < 0.3 { BIO_GRATE } else { BIO_PLATE },
+        _ => if tier >= 3 && half >= 2.4 { if r < 0.3 { FIELD_STONE } else { COBBLE } } else if r < 0.25 { GRAVEL } else { PATH },
+    }
+}
+
+fn pavement(c: u8, tier: u8, kerb: bool, x: i32, z: i32) -> State {
+    let r = hash01(34, &[x as i64, z as i64]);
+    match c {
+        METRO => if kerb { CURB } else if (x + z).rem_euclid(23) == 0 && tier >= 2 { TACTILE } else { PAVER },
+        KURO => if kerb { CURB } else if r < 0.05 { PAVER } else { PAVER_DARK },
+        CROWN => if kerb { STONE_TRIM } else if tier >= 3 { PLAZA } else { PAVER_WARM },
+        GRAU => STONE_BRICK,
+        YUKI => if r < 0.35 { STONE_BRICK } else { GRAVEL },
+        OSSU => SANDSTONE_BRICK,
+        DEEP => if r < 0.4 { COBBLE } else { GRAVEL },
+        SALT => GREY_WOOD,
+        HUSK => BIO_PLATE,
+        _ => if r < 0.5 { PATH } else { GRAVEL },
+    }
+}
+
+fn plaza(c: u8, tier: u8, dx: i32, dz: i32) -> State {
+    let q = ((dx * dx + dz * dz) as f32).sqrt();
+    let ring = (q as i32) % 6 == 5;
+    let spoke = dx == 0 || dz == 0 || dx.abs() == dz.abs();
+    match c {
+        CROWN => if ring { STONE_TRIM } else if spoke { PAVER_WARM } else { PLAZA },
+        METRO => if (dx.div_euclid(3) + dz.div_euclid(3)) % 2 == 0 { PAVER } else { CONCRETE_WHITE },
+        KURO => if ring { CIRCUIT } else if (dx + dz) % 7 == 0 { PAVER } else { PAVER_DARK },
+        GRAU => if ring || spoke { GOTHIC_BRICK } else { COBBLE },
+        YUKI => if spoke || ring { STONE_BRICK } else { GRAVEL },
+        OSSU => if ring { SANDSTONE_GLYPH } else if tier >= 2 && (dx + dz) % 2 == 0 { TILE_TEAL } else { SANDSTONE_BRICK },
+        DEEP => if ring { COPPER } else { COBBLE },
+        SALT => GREY_WOOD,
+        HUSK => BIO_PLATE,
+        _ => if ring { FIELD_STONE } else if tier >= 2 { COBBLE } else { PATH },
+    }
+}
+
+fn town_wall(col: &mut Column, t: &Town, x: i32, z: i32, wx: i32, wz: i32, y: i32) {
+    let m = match t.culture { OSSU => SANDSTONE_BRICK, CROWN => LIMESTONE_BRICK, YUKI => PLASTER_WHITE, _ => STONE_BRICK };
+    let trim = match t.culture { OSSU => SANDSTONE_GLYPH, GRAU => GOTHIC_TRIM, YUKI => ROOF_BLACK, _ => STONE_TRIM };
+    let h = if t.kind == Kind::Capital { 10 } else { 7 };
+    let (cx, cz) = (t.x0 + t.n / 2, t.z0 + t.n / 2);
+    let outer = DIR.iter().any(|(a, b)| {
+        let far = (wx + a - cx).pow(2) + (wz + b - cz).pow(2) > (wx - cx).pow(2) + (wz - cz).pow(2);
+        far && t.tile_at(wx + a, wz + b) != WALL_T
+    });
+    for q in -4..=h {
+        let v = if q <= 1 { if t.culture == OSSU { SANDSTONE } else { COBBLE } } else if q == h - 1 && outer { trim } else if hash01(12, &[wx as i64, q as i64, wz as i64]) < 0.06 && t.culture == GRAU { CRACKED_BRICK } else { m };
+        col.set(x, y + q, z, v);
+    }
+    if outer {
+        if t.culture == YUKI {
+            col.set(x, y + h + 1, z, st(trim, shape::SLAB));
+        } else {
+            col.set(x, y + h + 1, z, m);
+            if (wx + wz).rem_euclid(2) == 0 {
+                col.set(x, y + h + 2, z, st(m, shape::SLAB));
+            }
+        }
+    } else if (wx + wz * 3).rem_euclid(19) == 0 {
+        col.set(x, y + h + 1, z, TORCH);
+    }
+}
+
+impl Overlay for Land {
+    fn grade(&self, x: f32, z: f32) -> Option<(f32, f32)> {
+        let (ix, iz) = (x.floor() as i32, z.floor() as i32);
+        let mut out: Option<(f32, f32)> = None;
+        for &i in self.here(ix, iz) {
+            let t = &self.towns[i as usize];
+            if let Some(k) = t.ix(ix, iz) {
+                let w = t.hold[k] as f32 / 255.0;
+                if w > 0.0 && out.is_none_or(|o| w > o.1) {
+                    out = Some(((t.h2[k] as i32).div_euclid(2) as f32 + 0.5, w));
+                }
+            }
+        }
+        if out.is_some_and(|o| o.1 >= 0.99) {
+            return out;
+        }
+        if let Some((d, half, y, _)) = self.roads.at(&self.map, x, z) {
+            let reach = half + 1.0;
+            if d < reach + 9.0 {
+                let (g, w) = self.map.ground(x, z);
+                // bridges and tunnels leave the land alone
+                if !(w > 0.0 && g < w || g < y - 3.0 || g > y + 6.5) {
+                    let k = 1.0 - ((d - reach) / 9.0).clamp(0.0, 1.0);
+                    let k = k * k * (3.0 - 2.0 * k);
+                    let y = (y * 2.0).round() as i32;
+                    let v = (y.div_euclid(2) as f32 + 0.5, k);
+                    out = match out {
+                        // where a road enters a town the town's streets take over gradually
+                        Some(o) => Some(((o.0 * o.1 + v.0 * v.1 * (1.0 - o.1)) / (o.1 + v.1 * (1.0 - o.1)).max(0.01), o.1.max(v.1))),
+                        None => Some(v),
+                    };
+                }
+            }
+        }
+        out
+    }
+
+    fn cleared(&self, x: i32, z: i32) -> bool {
+        for &i in self.here(x, z) {
+            let t = &self.towns[i as usize];
+            if let Some(k) = t.ix(x, z) {
+                if t.hold[k] > 170 {
+                    return true;
+                }
+            }
+        }
+        self.roads.at(&self.map, x as f32 + 0.5, z as f32 + 0.5).is_some_and(|r| r.0 < r.1 + 1.8)
+    }
+
+    fn stamp(&self, col: &mut Column, ground: &dyn Fn(i32, i32) -> i32) {
+        if col.cx < 0 || col.cz < 0 || col.cx >= MAP || col.cz >= MAP {
+            return;
+        }
+        self.stamp_roads(col, ground);
+        for i in self.index[mi(col.cx, col.cz)].clone() {
+            self.stamp_town(i, col);
+        }
+    }
+
+    fn skyline(&self, x0: f32, z0: f32, x1: f32, z1: f32, detail: u8, out: &mut Vec<Mass>) {
+        let mut seen = FxHashSet::default();
+        for cz in (z0 / CELL) as i32..=((z1 - 1.0) / CELL) as i32 {
+            for cx in (x0 / CELL) as i32..=((x1 - 1.0) / CELL) as i32 {
+                for &i in &self.index[mi(cx, cz)] {
+                    if !seen.insert(i) {
+                        continue;
+                    }
+                    let t = &self.towns[i as usize];
+                    if detail == 2 && t.kind != Kind::Capital {
+                        continue;
+                    }
+                    for l in &t.lots {
+                        let (x, z) = (l.stand.x as f32 + 2.0, l.stand.z as f32 + 2.0);
+                        if x < x0 || x >= x1 || z < z0 || z >= z1 {
+                            continue;
+                        }
+                        for m in &l.mass {
+                            let tall = m.hi[1] - m.lo[1];
+                            let keep = match detail { 0 => true, 1 => tall > 3.0, _ => tall > 14.0 };
+                            if keep {
+                                out.push(*m);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn paint(&self, x: f32, z: f32) -> Option<State> {
+        let (ix, iz) = (x as i32, z as i32);
+        for &i in self.here(ix, iz) {
+            let t = &self.towns[i as usize];
+            let Some(k) = t.ix(ix, iz) else { continue };
+            let tier = t.wealth.round() as u8;
+            match t.tile[k] {
+                WILD => {}
+                ROAD => return Some(id(street(t.culture, tier, 3.0, 9.0, 3.0, ix, iz))),
+                WALK => return Some(id(pavement(t.culture, tier, false, ix, iz))),
+                PLAZA_T => return Some(id(plaza(t.culture, tier, 1, 2))),
+                GREEN => return Some(match t.culture { HUSK => BIO_SINEW, KURO => PAVER_DARK, _ => GRASS }),
+                WALL_T => return Some(STONE_BRICK),
+                _ => {
+                    let l = self.lot_at(ix, iz).map(|(_, l)| t.lots[l as usize].order.arch);
+                    if l == Some(arch::FIELD) {
+                        return Some(if t.lots[0].order.seed % 2 == 0 { HAY } else { FARMLAND });
+                    }
+                    return None;
+                }
+            }
+        }
+        let r = self.roads.at(&self.map, x, z)?;
+        (r.0 < r.1 + 1.0).then(|| Self::road_surface(self.roads.links[r.3 as usize].culture, r.1, ix, iz, 1.0)).map(id)
+    }
+}
+
+/// A quick census of what was built.
+pub fn census(l: &Land) -> String {
+    let mut by: std::collections::BTreeMap<&str, usize> = Default::default();
+    let (mut lots, mut beds) = (0, 0);
+    for t in &l.towns {
+        for q in &t.lots {
+            *by.entry(ARCHES[q.order.arch as usize].name).or_default() += 1;
+            lots += 1;
+            beds += q.beds_for_locals();
+        }
+    }
+    let mut v: Vec<_> = by.into_iter().collect();
+    v.sort_by_key(|k| std::cmp::Reverse(k.1));
+    format!("{} settlements, {lots} buildings of {} kinds, {beds} beds, {:.0} km of road", l.towns.len(), v.len(), l.roads.links.len() as f32 * 0.036)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::world::gen::Generator;
+
+    #[test]
+    fn a_settled_world() {
+        let t0 = std::time::Instant::now();
+        let map = Arc::new(Map::generate(5));
+        let h = History::write(&map);
+        let land = Arc::new(Land::settle(map.clone(), h, &|_, _| {}));
+        eprintln!("settled in {:.0} ms: {}", t0.elapsed().as_secs_f32() * 1e3, census(&land));
+        // roads reach every living place
+        let r = &land.roads;
+        let cap: Vec<_> = land.history.places.iter().filter(|p| p.kind == Kind::Capital).collect();
+        let joined = cap.iter().skip(1).filter(|p| r.route(r.door[cap[0].id as usize], r.door[p.id as usize]).is_some()).count();
+        assert!(joined >= 7, "only {joined} capitals can be reached by road");
+        // no road climbs like a stair
+        let steep = r.links.iter().filter(|l| (l.ya - l.yb).abs() > 9.0).count();
+        assert!(steep * 40 < r.links.len(), "{steep} of {} links are cliffs", r.links.len());
+        // a column in the middle of a capital
+        let g = Generator { map, over: Some(land.clone()) };
+        let c = cap[1];
+        let t1 = std::time::Instant::now();
+        let mut n = 0;
+        for a in -3..3 {
+            for b in -3..3 {
+                let col = g.column(c.x / 32 + a, c.z / 32 + b);
+                n += col.props.len();
+            }
+        }
+        eprintln!("36 columns of {} in {:.0} ms, {n} props", c.name, t1.elapsed().as_secs_f32() * 1e3);
+        assert!(n > 500);
+        let _ = Rng::new(1);
+    }
+}
