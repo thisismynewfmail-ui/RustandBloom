@@ -24,7 +24,7 @@ var v := {
 	"vsync": true, "fullscreen": false, "scale": 1.0, "master": 0.8, "voices": 0.8, "world": 0.9, "music": 0.5, "subtitles": true, "crosshair": true,
 	"bright_night": false, "aging": true, "stop_aging": 0, "season": -1, "day": 40.0, "hold_crouch": true, "auto_jump": false,
 	"llm_on": false, "llm_all": false, "llm_url": "http://10.0.0.125:5080/v1", "llm_model": "", "llm_key": "", "llm_context": 8192, "llm_temp": 0.8, "llm_top_p": 0.95,
-	"llm_top_k": 40, "llm_min_p": 0.05, "llm_repeat": 1.05, "llm_think": 0, "llm_max": 400,
+	"llm_top_k": 40, "llm_min_p": 0.05, "llm_repeat": 1.05, "llm_think": 0, "llm_max": 400, "llm_abreast": 2,
 	"favourite": {},
 }
 var keys := {}
@@ -109,6 +109,12 @@ static func name_of(e: InputEvent) -> String:
 		var c: Key = e.physical_keycode if e.physical_keycode != KEY_NONE else e.keycode
 		return OS.get_keycode_string(c)
 	return ""
+
+
+## Everything the language model needs to know about how it is to be asked.
+func mind() -> Dictionary:
+	return {"on": v["llm_on"], "all": v["llm_all"], "url": v["llm_url"], "key": v["llm_key"], "model": v["llm_model"], "context": v["llm_context"], "max": v["llm_max"], "temp": v["llm_temp"], "top_p": v["llm_top_p"],
+		"top_k": v["llm_top_k"], "min_p": v["llm_min_p"], "repeat": v["llm_repeat"], "think": v["llm_think"], "abreast": v["llm_abreast"]}
 
 
 ## The key to show in a hint.

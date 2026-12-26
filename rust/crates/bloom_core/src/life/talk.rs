@@ -293,6 +293,41 @@ pub enum Ask {
     Name, Work, Town, News, Rumour, Trade, Gift, Compliment, Flirt, Marry, Part, Joke, Insult, Threaten, Calm, Apologise, Join, Leave, Heal, Wares, Machines, Rest, Job, Pay, Date, Child, Feelings, Tithe, Bye,
 }
 
+/// What somebody plainly means, when they put it in their own words.
+pub fn meant(t: &str) -> Option<Ask> {
+    let t = format!(" {} ", t.to_lowercase().chars().map(|c| if c.is_alphanumeric() || c == '\'' { c } else { ' ' }).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" "));
+    let has = |v: &[&str]| v.iter().any(|w| t.contains(&format!(" {w} ")));
+    Some(match () {
+        _ if has(&["bye", "goodbye", "farewell", "see you", "i must go", "i have to go"]) => Ask::Bye,
+        _ if has(&["what do you sell", "your wares", "for sale", "show me what you have", "shop"]) => Ask::Wares,
+        _ if has(&["trade", "buy", "sell", "barter"]) => Ask::Trade,
+        _ if has(&["heal me", "i'm hurt", "i am hurt", "doctor", "bandage", "stitch me"]) => Ask::Heal,
+        _ if has(&["a room", "a bed", "the night", "somewhere to sleep"]) => Ask::Rest,
+        _ if has(&["what i owe", "my tithe", "my taxes", "pay my"]) => Ask::Tithe,
+        _ if has(&["calm down", "easy", "put it down", "nobody has to get hurt", "don't shoot", "wait"]) => Ask::Calm,
+        _ if has(&["sorry", "apologise", "apologize", "forgive me"]) => Ask::Apologise,
+        _ if has(&["marry me", "be my wife", "be my husband"]) => Ask::Marry,
+        _ if has(&["come with me", "join me", "follow me", "travel with me"]) => Ask::Join,
+        _ if has(&["go home", "stay here", "part ways"]) => Ask::Leave,
+        _ if has(&["work here", "a job", "hiring", "need a hand", "need help"]) => Ask::Job,
+        _ if has(&["who are you", "your name", "what are you called"]) => Ask::Name,
+        _ if has(&["what do you do", "your work", "your trade", "your job"]) => Ask::Work,
+        _ if has(&["news", "what's new", "what happened"]) => Ask::News,
+        _ if has(&["secret", "rumour", "rumor", "gossip", "rumours", "rumors"]) => Ask::Rumour,
+        _ if has(&["machine", "machines", "the husbandry", "taken", "the works"]) => Ask::Machines,
+        _ if has(&["how are you", "how do you feel", "are you alright", "are you all right"]) => Ask::Feelings,
+        _ if has(&["this place", "this town", "the town", "the village", "the city"]) => Ask::Town,
+        _ if has(&["dinner", "a walk", "go out", "the evening with me", "a date"]) => Ask::Date,
+        _ if has(&["beautiful", "handsome", "pretty", "lovely", "i like you"]) => Ask::Flirt,
+        _ if has(&["well done", "good work", "thank you", "thanks", "you're kind"]) => Ask::Compliment,
+        _ if has(&["joke", "a goose", "funny"]) => Ask::Joke,
+        _ if has(&["your money", "empty your pockets", "or else", "i'll kill you", "hand it over"]) => Ask::Threaten,
+        _ if has(&["idiot", "fool", "stupid", "coward", "liar", "shut up"]) => Ask::Insult,
+        _ if has(&["a gift", "a present", "for you", "brought you"]) => Ask::Gift,
+        _ => return None,
+    })
+}
+
 /// How a conversation with the player is going.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Parley {
@@ -645,6 +680,13 @@ pub fn standing(s: &Society, town: Option<u16>) -> Vec<(&'static str, f32)> {
 mod tests {
     use super::super::society::tests::world;
     use super::*;
+
+    #[test]
+    fn plain_words_are_understood() {
+        for (t, a) in [("Who are you, then?", Some(Ask::Name)), ("Marry me!", Some(Ask::Marry)), ("What do you know about the machines?", Some(Ask::Machines)), ("I must go.", Some(Ask::Bye)), ("The moon is a rumbling cheese.", None)] {
+            assert_eq!(meant(t), a, "{t}");
+        }
+    }
 
     #[test]
     fn people_have_things_to_say() {

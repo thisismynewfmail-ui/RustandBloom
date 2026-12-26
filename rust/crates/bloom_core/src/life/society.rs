@@ -179,6 +179,10 @@ impl Society {
                 s.first(i);
             }
         }
+        // the boards have been filling up since before you came
+        for t in 0..s.towns.len() as u16 {
+            s.pin_up(t);
+        }
         s
     }
 

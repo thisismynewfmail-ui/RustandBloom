@@ -137,7 +137,7 @@ func _model(z: Rect2) -> void:
 	UI.text(self, Vector2(z.position.x + 404, y + 23), "Key", 16, UI.PALE, "bold")
 	field("key", Rect2(z.position.x + 446, y, 238, 34), Prefs.v["llm_key"], func(t): _put("llm_key", t), "if it wants one", true)
 	y += 46
-	for s in [["llm_context", "Context", 1024.0, 131072.0, "%d", 256.0], ["llm_max", "Longest answer", 64.0, 4096.0, "%d", 16.0], ["llm_temp", "Temperature", 0.0, 2.0, "%.2f", 0.05], ["llm_top_p", "Top-p", 0.05, 1.0, "%.2f", 0.01], ["llm_top_k", "Top-k", 0.0, 200.0, "%d", 1.0], ["llm_min_p", "Min-p", 0.0, 0.5, "%.2f", 0.01], ["llm_repeat", "Repetition", 1.0, 1.5, "%.2f", 0.01]]:
+	for s in [["llm_context", "Context", 1024.0, 131072.0, "%d", 256.0], ["llm_max", "Longest answer", 64.0, 4096.0, "%d", 16.0], ["llm_temp", "Temperature", 0.0, 2.0, "%.2f", 0.05], ["llm_top_p", "Top-p", 0.05, 1.0, "%.2f", 0.01], ["llm_top_k", "Top-k", 0.0, 200.0, "%d", 1.0], ["llm_min_p", "Min-p", 0.0, 0.5, "%.2f", 0.01], ["llm_repeat", "Repetition", 1.0, 1.5, "%.2f", 0.01], ["llm_abreast", "Asked at once", 1.0, 8.0, "%d", 1.0]]:
 		UI.text(self, Vector2(z.position.x, y + 19), s[1], 15, UI.PAPER, "bold")
 		slider(s[0], Rect2(z.position.x + 130, y, 210, 26), Prefs.v[s[0]], s[2], s[3], func(v): _put(s[0], v), s[4] % Prefs.v[s[0]], s[5])
 		y += 30

@@ -1,7 +1,7 @@
 extends Screen
 ## Everything a careful observer could write down about somebody (F2).
 
-const TABS := [["Pockets", "bag"], ["Life", "book"], ["Mind", "mind"], ["Body", "body"], ["Ties", "people"], ["Skills", "star"], ["Memory", "eye"]]
+const TABS := [["Pockets", "bag"], ["Life", "book"], ["Mind", "mind"], ["Body", "body"], ["Ties", "people"], ["Skills", "star"], ["Memory", "eye"], ["Journal", "pen"]]
 
 var id := 0
 var tab := 0
@@ -74,6 +74,7 @@ func paint() -> void:
 		4: _ties(z)
 		5: _skills(z)
 		6: _memory(z)
+		7: _journal(z)
 
 
 func _pockets(r: Rect2) -> void:
@@ -179,3 +180,25 @@ func _memory(r: Rect2) -> void:
 		para(b.position + Vector2(34, -2), m["text"], b.size.x - 40, 14, UI.PAPER.darkened(0.4 * (1.0 - m["sure"])), 2)
 		var when := "today" if m["days"] < 1.0 else ("%d days ago" % int(m["days"]) if m["days"] < 60.0 else "%d years ago" % maxi(int(m["days"] / 48.0), 1))
 		UI.text(self, b.position + Vector2(b.size.x - 8, 44), when + (", from %s" % m["from"] if m["from"] != "" else ""), 12, UI.PALE, "text", 2))
+
+
+## Only what they have told themselves: a mind of their own writes here.
+func _journal(r: Rect2) -> void:
+	var j: Dictionary = world.journal(id)
+	var y := r.position.y
+	var plan: Array = j.get("plan", [])
+	if plan.size() > 0:
+		UI.text(self, Vector2(r.position.x, y + 14), "Means to", 16, UI.PALE, "bold")
+		y += 20
+		for i in mini(plan.size(), 5):
+			UI.icon(self, Vector2(r.position.x + 12, y + 12), "arrow", 18)
+			y += maxf(para(Vector2(r.position.x + 28, y), plan[i], r.size.x - 34, 15, UI.BLOOM, 2), 20) + 4
+		y += 8
+	var v: Array = j.get("notes", [])
+	if v.is_empty():
+		para(Vector2(r.position.x, y), "An empty book. People write in it when a language model does their thinking, or when somebody says something worth keeping.", r.size.x, 16, UI.PALE)
+	rows("jot", Rect2(r.position.x, y, r.size.x, r.end.y - y), v.size(), 58.0, func(i: int, b: Rect2):
+		var m: Dictionary = v[i]
+		draw_rect(Rect2(b.position + Vector2(0, 5), Vector2(4, 44)), UI.SUN.lerp(UI.PALE, 1.0 - m["weight"]))
+		para(b.position + Vector2(14, -2), m["text"], b.size.x - 22, 14, UI.PAPER, 2)
+		UI.text(self, b.position + Vector2(b.size.x - 8, 50), "today" if m["days"] < 1.0 else "%d days ago" % int(m["days"]), 12, UI.PALE, "text", 2))

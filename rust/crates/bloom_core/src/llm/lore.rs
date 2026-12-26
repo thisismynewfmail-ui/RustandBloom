@@ -12,7 +12,7 @@ use crate::civ::style::PEOPLES;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 
 /// What a people tells itself.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -152,13 +152,14 @@ pub fn weave(h: &mut History, d: &Dial, say: &(dyn Fn(&str, f32) + Sync)) -> Res
     let over = AtomicUsize::new(0);
     let got: Mutex<Vec<(u8, Value)>> = Mutex::default();
     let wrong: Mutex<Option<String>> = Mutex::default();
+    let dead = AtomicBool::new(false);
     let asks: Vec<Vec<Turn>> = (0..9).map(|c| question(h, c)).collect();
     std::thread::scope(|s| {
         for _ in 0..d.abreast.clamp(1, 6) {
             s.spawn(|| loop {
                 let c = next.fetch_add(1, Relaxed);
-                // if nobody answers the first time nobody will the ninth
-                if c >= 9 || wrong.lock().is_some() && got.lock().is_empty() {
+                // if nobody picks up the first time nobody will the ninth
+                if c >= 9 || dead.load(Relaxed) && got.lock().is_empty() {
                     return;
                 }
                 say(&format!("{} is asked what it remembers", PEOPLES[c]), over.load(Relaxed) as f32 / 9.0);
@@ -172,7 +173,10 @@ pub fn weave(h: &mut History, d: &Dial, say: &(dyn Fn(&str, f32) + Sync)) -> Res
                         }
                         None => *wrong.lock() = Some("The model's account could not be read.".into()),
                     },
-                    Err(e) => *wrong.lock() = Some(e),
+                    Err(e) => {
+                        dead.store(true, Relaxed);
+                        *wrong.lock() = Some(e);
+                    }
                 }
                 over.fetch_add(1, Relaxed);
             });

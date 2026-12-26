@@ -50,7 +50,7 @@ pub fn called(s: &Society, by: Id, who: Id) -> String {
     let known = s.p(by).tie(who).is_some_and(|t| t.known > 0.06 || t.kin != Kin::None);
     match (known, who) {
         (true, PLAYER) => format!("{} (the traveller)", q.name()),
-        (false, PLAYER) => "a stranger, the traveller".into(),
+        (false, PLAYER) => "the traveller".into(),
         (true, _) => q.name(),
         _ => format!("{}, a {} you do not know", q.given, q.role.title()),
     }

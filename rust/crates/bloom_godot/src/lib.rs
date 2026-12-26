@@ -5,6 +5,7 @@ mod cast;
 mod conv;
 mod gard;
 mod herd;
+mod mind;
 mod play;
 mod rig;
 mod sim;

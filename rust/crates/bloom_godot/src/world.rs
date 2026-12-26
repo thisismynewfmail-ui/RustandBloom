@@ -42,6 +42,8 @@ pub struct BloomWorld {
     pub sim: Option<Arc<Sim>>,
     pub cast: Option<Cast>,
     pub herd: crate::herd::Herd,
+    /// something that went less than well in the making, told once
+    slip: Arc<Mutex<String>>,
     pub engines: crate::herd::Engines,
     engine_t: f32,
     heard: u64,
@@ -288,6 +290,8 @@ impl BloomWorld {
         let month = int("month", 4).clamp(1, 30) as u32;
         let pace = opts.get("pace").and_then(|v| v.try_to::<f64>().ok()).unwrap_or(0.6) as f32;
         let told = self.told.clone();
+        let lore = opts.get("lore").and_then(|v| v.try_to::<VarDictionary>().ok()).map(|d| crate::mind::dial(&d));
+        let slip = self.slip.clone();
         self.clock = Clock::new(612, month);
         let clock = self.clock;
         let from = opts.get("load").and_then(|v| v.try_to::<GString>().ok()).map(|s| s.to_string());
@@ -320,7 +324,13 @@ impl BloomWorld {
                 return Ok(Fresh { map, land: None, soc: None, old: None, weather });
             }
             say("six centuries begin", 0.14);
-            let history = History::write(&map);
+            let mut history = History::write(&map);
+            if let Some(d) = lore {
+                // the reckoning stands whatever the model says, or does not say
+                if let Err(e) = bloom_core::llm::lore::weave(&mut history, &d, &|t, f| say(t, 0.14 + 0.06 * f)) {
+                    *slip.lock() = format!("The language model added nothing to the lore: {e}");
+                }
+            }
             for (i, e) in history.events.iter().enumerate() {
                 if i % 40 == 0 {
                     say(&format!("{}: {}", e.year, e.text), 0.14 + 0.14 * i as f32 / history.events.len() as f32);
@@ -365,6 +375,11 @@ impl BloomWorld {
                 false
             }
         }
+    }
+    /// Something that fell short in the making without spoiling it. Said once.
+    #[func]
+    fn slip(&self) -> GString {
+        GString::from(&std::mem::take(&mut *self.slip.lock()))
     }
     /// What went wrong while making or opening a world, if anything did.
     #[func]

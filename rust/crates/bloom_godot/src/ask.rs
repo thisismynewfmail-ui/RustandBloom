@@ -39,7 +39,7 @@ impl BloomWorld {
     pub fn stage<R>(&self, f: impl FnOnce(&mut Stage) -> R) -> Option<R> {
         self.sim.as_ref().map(|s| f(&mut s.stage.lock()))
     }
-    fn here(&self) -> Option<u16> {
+    pub fn here(&self) -> Option<u16> {
         self.land.as_ref()?.town_at(self.play.pos.x as i32, self.play.pos.z as i32).map(|t| t.place)
     }
 }

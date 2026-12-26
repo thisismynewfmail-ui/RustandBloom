@@ -24,6 +24,7 @@ var playing := false
 var newborn := {}
 var folder := ""
 var lore := false
+var _mind_t := 0.0
 var _kept := 0.0
 var _keeping := false
 var _marks := []
@@ -103,6 +104,8 @@ func start(opts: Dictionary, who: Dictionary) -> void:
 	newborn = who
 	folder = opts.get("name", "")
 	lore = opts.has("lore")
+	if lore:
+		opts["lore"] = Prefs.mind()
 	world = BloomWorld.new()
 	add_child(world)
 	move_child(world, 0)
@@ -171,6 +174,9 @@ func _arrive() -> void:
 		shut(screen)
 	world.life(true)
 	free_mouse(false)
+	var slip: String = world.slip()
+	if slip != "":
+		hud.toast(slip, "warn")
 	if args.has("shot"):
 		_photograph()
 
@@ -196,6 +202,13 @@ func _process(dt: float) -> void:
 	world.frame(dt, player.cam.global_position)
 	fx.take(world.happenings())
 	_senses(dt)
+	_mind_t -= dt
+	if _mind_t <= 0.0:
+		_mind_t = 1.0
+		if Prefs.v["llm_on"] or Prefs.v["llm_all"]:
+			var t: String = world.mind_state().get("trouble", "")
+			if t != "":
+				hud.toast("The language model is silent, so people speak for themselves. %s" % t, "warn")
 	_marks_t -= dt
 	if _marks_t <= 0.0:
 		_marks_t = 1.0
@@ -232,6 +245,7 @@ func prefer() -> void:
 	if world == null or world.sky == null:
 		return
 	world.prefer({"aging": Prefs.v["aging"], "oldest": Prefs.v["stop_aging"], "season": Prefs.v["season"], "day": Prefs.v["day"], "folk": Prefs.v["folk"], "bright": Prefs.v["bright_night"]})
+	world.mind_set(Prefs.mind())
 	world.sky.shadow_distance(float(Prefs.v["shadows"]))
 	world.terrain.view = int(Prefs.v["view"])
 
@@ -387,7 +401,9 @@ func outcome(d: Dictionary) -> void:
 	elif d.has("mirror"):
 		open("bag", {"mirror": true})
 	elif d.has("book"):
-		open("pages", {"page": "book", "title": d["book"], "text": d["text"]})
+		open("pages", {"page": "book", "title": d["book"], "text": d["text"], "seed": d.get("seed", 0), "kind": d.get("kind", 0)})
+	elif d.has("board"):
+		open("pages", {"page": "board"})
 	elif d.has("talk"):
 		open("meet", {"id": d["talk"], "talk": true})
 	elif d.has("trade"):
@@ -422,6 +438,11 @@ func _photograph_title() -> void:
 
 
 func _photograph() -> void:
+	if args.has("mind"):
+		for k in ["llm_on", "llm_all"]:
+			Prefs.v[k] = true
+		Prefs.v["llm_url"] = args["mind"]
+		world.mind_set(Prefs.mind())
 	if args.has("hour"):
 		world.set_time(float(args["hour"]), float(args.get("season", "0.8")))
 	if args.has("cloud") or args.has("rain"):
@@ -551,6 +572,12 @@ func _tour() -> void:
 			screen._say(int(o["say"]))
 			t0 = Time.get_ticks_msec()
 			while Time.get_ticks_msec() - t0 < 1500:
+				await get_tree().process_frame
+		if o.has("type"):
+			screen.words = String(o["type"]).replace("_", " ")
+			screen._type()
+			t0 = Time.get_ticks_msec()
+			while Time.get_ticks_msec() - t0 < int(o.get("wait", 5000)):
 				await get_tree().process_frame
 		RenderingServer.render_loop_enabled = true
 		for i in 3:

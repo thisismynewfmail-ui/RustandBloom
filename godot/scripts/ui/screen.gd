@@ -186,8 +186,16 @@ func toggle(id: String, r: Rect2, label: String, on: bool, fn: Callable, tip := 
 	hot(id, r, fn.bind(not on), tip)
 
 
-## Somewhere to type. `fn` gets the text whenever it changes.
-func field(id: String, r: Rect2, text: String, fn: Callable, hint := "", secret := false) -> void:
+## Is anybody typing?
+func typing() -> bool:
+	for k in _fields:
+		if _fields[k].has_focus():
+			return true
+	return false
+
+
+## Somewhere to type. `fn` gets the text whenever it changes; `enter` when it is meant.
+func field(id: String, r: Rect2, text: String, fn: Callable, hint := "", secret := false, enter := Callable()) -> void:
 	UI.well(self, r, 8)
 	_used[id] = true
 	var e: LineEdit
@@ -206,9 +214,12 @@ func field(id: String, r: Rect2, text: String, fn: Callable, hint := "", secret 
 		e.add_theme_color_override("caret_color", UI.BRASS)
 		e.add_theme_color_override("font_placeholder_color", Color(UI.PALE, 0.45))
 		e.text_changed.connect(fn)
+		if enter.is_valid():
+			e.keep_editing_on_text_submit = true
+			e.text_submitted.connect(func(_t): enter.call())
 		add_child(e)
 		_fields[id] = e
-	if not e.has_focus() and e.text != text:
+	if e.text != text and (not e.has_focus() or text == ""):
 		e.text = text
 	e.position = r.position + Vector2(9, 0)
 	e.size = r.size - Vector2(18, 0)

@@ -17,11 +17,16 @@ var _t := 0.0
 var _said_at := 0.0
 var _told := 0
 var _gone := false
+var words := ""
+var phone := false
+var asks := []  # what they have put to us
+var hand := {}  # work of theirs we have finished
 
 
 func begin(o: Dictionary) -> void:
 	stops = true
 	id = o["id"]
+	phone = o.get("phone", false)
 	face = Mirror.new(Vector2i(300, 300), false)
 	add_child(face)
 	who = world.person(id)
@@ -44,6 +49,8 @@ func finish() -> void:
 
 
 func key(e: InputEventKey) -> bool:
+	if typing():
+		return false
 	var n := e.keycode - KEY_1
 	if mode == "menu" and e.is_action("use"):
 		_talk()
@@ -71,6 +78,15 @@ func _process(dt: float) -> void:
 		var w: Dictionary = world.person(id)
 		if not w.is_empty():
 			who = w
+		asks = world.offers(id)
+		hand = {}
+		for q in world.board().get("mine", []):
+			if q["who"] == id and q["ready"]:
+				hand = q
+	if talk.get("waiting", false):
+		var d: Dictionary = world.talk_poll()
+		if not d.is_empty():
+			_answered(d)
 	var h: Vector3 = world.face_of(id)
 	if h != Vector3.ZERO:
 		face.face(h, world.yaw_of(id), 1.12, 0.0, 0.30, 34.0, dt)
@@ -213,7 +229,7 @@ func _do(what: String) -> void:
 
 func _talk() -> void:
 	mode = "talk"
-	talk = world.talk_open(id)
+	talk = world.talk_open(id, phone)
 	_told = 0
 	_said_at = 0.0
 
@@ -222,11 +238,25 @@ func _say(n: int) -> void:
 	if talk.get("over", false):
 		close()
 		return
-	talk = world.talk_say(n)
+	if not talk.get("waiting", false):
+		_answered(world.talk_say(n))
+
+
+func _type() -> void:
+	if words.strip_edges() == "" or talk.get("waiting", false) or talk.get("over", false):
+		return
+	var w := words
+	words = ""
+	_answered(world.talk_type(w))
+
+
+## Something has been said, by us or by them.
+func _answered(d: Dictionary) -> void:
+	talk = d
 	_told = maxi(talk["said"].size() - 1, 0)
 	_said_at = 0.0
 	if talk["said"].size() > 0 and not talk["said"][-1]["me"]:
-		game.ears.speak({"who": id, "text": talk["said"][-1]["text"], "at": world.head_of(id), "loud": 1.0})
+		game.ears.speak({"who": id, "text": talk["said"][-1]["text"], "at": world.head_of(id) if not phone else game.player.cam.global_position, "loud": 1.0})
 	if talk.has("trade"):
 		_trade()
 	elif talk.has("rent"):
@@ -234,6 +264,7 @@ func _say(n: int) -> void:
 		game.open("sleep", {"rent": true})
 	if talk.has("paid"):
 		game.hud.toast("%.0f coins change hands." % talk["paid"], "coin")
+	asks = world.offers(id)
 
 
 func _speech() -> void:
@@ -256,13 +287,29 @@ func _speech() -> void:
 		y += para(Vector2(r.position.x + 130, y + 0), txt, w - 160, 18, Color(UI.PAPER, 1.0 if last else 0.55), 3) + 8
 	if said.is_empty():
 		UI.text(self, Vector2(r.position.x + 24, y + 24), "%s looks at you, and waits." % String(talk.get("name", "")).capitalize(), 18, UI.PALE)
+	if talk.get("waiting", false):
+		# they are thinking about it
+		for i in 3:
+			draw_circle(Vector2(r.position.x + 138 + i * 16, y + 16 - 4.0 * maxf(sin(age * 6.0 - i * 0.9), 0.0)), 4.0, Color(UI.BLOOM, 0.5 + 0.5 * maxf(sin(age * 6.0 - i * 0.9), 0.0)), true, -1, true)
 	var top := r.position.y + 150
 	draw_line(Vector2(r.position.x + 20, top - 6), Vector2(r.end.x - 20, top - 6), Color(UI.INK, 0.5), 2.0)
 	var ch: Array = talk.get("choices", [])
 	if talk.get("over", false):
 		button("done", Rect2(r.position.x + 24, top + 8, 220, 40), "Leave it there", close, {"icon": "door"})
 		return
-	rows("choices", Rect2(r.position.x + 20, top, w - 40, r.end.y - top - 14), ch.size(), 33.0, func(i: int, b: Rect2):
+	# anything at all may be said
+	field("say", Rect2(r.position.x + 22, r.end.y - 48, w - 176, 34), words, func(t): words = t, "Say something of your own...", false, _type)
+	button("speak", Rect2(r.end.x - 144, r.end.y - 48, 122, 34), "Say it", _type, {"icon": "chat", "off": talk.get("waiting", false)})
+	for o in asks:
+		UI.pill(self, Rect2(r.position.x + 20, top, w - 40, 30), UI.LEAF.darkened(0.45))
+		UI.text(self, Vector2(r.position.x + 34, top + 21), o["text"], 15, UI.PAPER, "bold", 0, w - 260)
+		button("yes%d" % o["id"], Rect2(r.end.x - 214, top + 1, 92, 28), "Agree", _settle.bind(o["id"], true), {"icon": "check"})
+		button("no%d" % o["id"], Rect2(r.end.x - 116, top + 1, 92, 28), "Refuse", _settle.bind(o["id"], false), {"tone": UI.RUST})
+		top += 36
+	if not hand.is_empty():
+		button("hand", Rect2(r.position.x + 20, top, w - 40, 30), "%s. That's done. (%.0f coins)" % [hand["terms"], hand["pay"]], _hand_over, {"icon": "gift", "left": true})
+		top += 36
+	rows("choices", Rect2(r.position.x + 20, top, w - 40, r.end.y - top - 58), ch.size(), 33.0, func(i: int, b: Rect2):
 		var c: Dictionary = ch[i]
 		var k := "c%d" % i
 		var hotness := snappedf(warm(k), 0.25)
@@ -274,6 +321,22 @@ func _speech() -> void:
 			var t := "%s %d%%" % [c["skill"], int(c["odds"] * 100)]
 			UI.text(self, Vector2(b.end.x - 18, b.position.y + 21), t, 14, UI.mood(c["odds"] * 1.2), "bold", 2)
 		hot(k, b, _say.bind(i)))
+
+
+func _settle(o: int, yes: bool) -> void:
+	var t: String = world.answer_offer(o, yes)
+	if t != "":
+		game.hud.toast(t, "coin")
+	game.sound("coin" if yes else "click", 0.6)
+	asks = world.offers(id)
+
+
+func _hand_over() -> void:
+	var n: float = world.hand_in(hand["id"])
+	if n > 0.0:
+		game.hud.toast("%.0f coins, as agreed." % n, "coin")
+		game.sound("coin", 0.8)
+	hand = {}
 
 
 # ------------------------------------------------------------- trade and gifts

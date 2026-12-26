@@ -61,7 +61,7 @@ impl Verb {
 
 /// What a use of the hands leaves for the interface to do.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Then { Nothing, Say(String), OpenBox(Box_), OpenBench(block::Id), OpenTalk(Id), OpenTrade(Id), OpenMirror, OpenBook { title: String, text: String }, SitAt { at: Vec3, yaw: f32, h: f32 }, SleepAt { at: Vec3, yaw: f32, h: f32 }, Tune(&'static str) }
+pub enum Then { Nothing, Say(String), OpenBox(Box_), OpenBench(block::Id), OpenTalk(Id), OpenTrade(Id), OpenMirror, OpenBook { title: String, text: String, key: Option<(u32, u16)> }, OpenBoard, SitAt { at: Vec3, yaw: f32, h: f32 }, SleepAt { at: Vec3, yaw: f32, h: f32 }, Tune(&'static str) }
 
 impl Stage {
     pub fn me(&mut self) -> &mut Person {
@@ -902,10 +902,10 @@ impl Stage {
                 Then::Nothing
             }
             Verb::Read => {
-                let (title, text) = self.text_of(q.seed, q.kind);
+                let (title, text) = self.page(q.seed, q.kind).unwrap_or_else(|| self.text_of(q.seed, q.kind));
                 self.me().need.fun = (self.me().need.fun + 0.1).min(1.0);
                 self.me().practise(Skill::Science, 0.4);
-                Then::OpenBook { title, text }
+                Then::OpenBook { title, text, key: self.page_due(q.seed, q.kind).then_some((q.seed, q.kind)) }
             }
             Verb::Play => {
                 self.me().need.fun = (self.me().need.fun + 0.18).min(1.0);
@@ -1028,12 +1028,7 @@ impl Stage {
                 }
                 Then::Nothing
             }
-            Verb::Read => {
-                let town = self.soc.land.town_at(c.0, c.2).map_or(0, |t| t.place);
-                let v = &self.soc.towns[town as usize].news;
-                let text = if v.is_empty() { "Nothing has been pinned here lately.".into() } else { v.iter().rev().take(9).map(|n| format!("- {}.", n.text)).collect::<Vec<_>>().join("\n") };
-                Then::OpenBook { title: format!("Notices of {}", self.soc.land.history.places[town as usize].name), text }
-            }
+            Verb::Read => Then::OpenBoard,
             _ => Then::Nothing,
         }
     }

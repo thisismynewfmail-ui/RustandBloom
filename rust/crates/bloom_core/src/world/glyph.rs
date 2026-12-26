@@ -105,7 +105,7 @@ impl G {
 pub const NAMES: &[&str] = &[
     "people", "person", "bag", "hammer", "book", "gear", "map", "clock", "pause", "play", "fast", "faster", "sun", "leaf", "snow", "bloom", "food", "drop", "moon", "relief", "soap", "chat", "joy", "sofa",
     "shield", "star", "heart", "skull", "blood", "wind", "eye", "ear", "lock", "coin", "sword", "gun", "shirt", "flask", "bandage", "hand", "door", "house", "search", "bin", "crown", "cuffs", "bell", "fire",
-    "hook", "plus", "minus", "check", "cross", "arrow", "rope", "eyedrop", "crate", "ghost", "camera", "pin", "warn", "sad", "angry", "baby", "gift", "music", "news", "swap", "body", "grow", "mind",
+    "hook", "plus", "minus", "check", "cross", "arrow", "rope", "eyedrop", "crate", "ghost", "camera", "pin", "warn", "sad", "angry", "baby", "gift", "music", "news", "swap", "body", "grow", "mind", "letter", "pen", "phone",
 ];
 
 /// Space is 100 by 100.
@@ -113,6 +113,9 @@ fn shape(n: &str) -> G {
     let g = G::default();
     match n {
         "person" => g.c(50.0, 26.0, 14.0).p(&[(30.0, 88.0), (34.0, 52.0), (66.0, 52.0), (70.0, 88.0)], 5.0),
+        "letter" => g.r(50.0, 54.0, 76.0, 50.0, 5.0).ink().l((16.0, 34.0), (50.0, 60.0), 3.5).l((50.0, 60.0), (84.0, 34.0), 3.5),
+        "pen" => g.p(&[(82.0, 12.0), (88.0, 34.0), (46.0, 70.0), (34.0, 72.0), (38.0, 56.0)], 3.0).l((36.0, 70.0), (22.0, 86.0), 4.0).ink().l((74.0, 26.0), (40.0, 66.0), 2.5),
+        "phone" => g.r(50.0, 50.0, 42.0, 78.0, 9.0).ink().r(50.0, 44.0, 32.0, 46.0, 3.0).c(50.0, 78.0, 4.5),
         "people" => g.c(34.0, 26.0, 12.0).p(&[(20.0, 88.0), (22.0, 50.0), (46.0, 50.0), (48.0, 88.0)], 4.0).c(70.0, 40.0, 10.0).p(&[(59.0, 88.0), (61.0, 60.0), (79.0, 60.0), (81.0, 88.0)], 4.0),
         "bag" => g.r(50.0, 58.0, 58.0, 52.0, 12.0).a(50.0, 34.0, 14.0, 4.0, 0.72, 0.99).a(50.0, 34.0, 14.0, 4.0, 0.0, 0.28).ink().l((26.0, 52.0), (74.0, 52.0), 2.5).r(50.0, 58.0, 12.0, 14.0, 3.0),
         "hammer" => g.t(44.0, 60.0, 11.0, 62.0, 4.0, 45.0).t(64.0, 34.0, 44.0, 20.0, 5.0, 45.0),

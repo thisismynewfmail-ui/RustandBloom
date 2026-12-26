@@ -105,9 +105,24 @@ func _draw() -> void:
 		for i in _trace.size():
 			pts.append(Vector2(g.position.x + i * g.size.x / 119.0, g.end.y - clampf(_trace[i] / 20.0, 0.0, 1.0) * g.size.y))
 		draw_polyline(pts, HI, 1.5, true)
+	var m: Dictionary = world.mind_state() if Prefs.v["llm_on"] or Prefs.v["llm_all"] else {}
+	if not m.is_empty() and not full:
+		_model(m, Rect2(12, 306, 560, 40 + 34 * mini(m["log"].size(), 9)))
 	if full and not _d.is_empty():
 		_mind(Rect2(size.x - 606, 60, 594, minf(size.y - 260, 640)))
 		_plans(Rect2(12, 306, 300, minf(size.y - 520, 400)))
+
+
+## What the language model has been asked, and what it said.
+func _model(m: Dictionary, r: Rect2) -> void:
+	draw_style_box(UI.box(Color(0.03, 0.07, 0.09, 0.78), Color(HI, 0.4), 1, 8), r)
+	var how := "answering" if m["up"] else "silent, trying again in %ds" % int(m["quiet"])
+	_say(r.position + Vector2(12, 21), "Model: %s; %d thinking, %d waiting; %dk words in, %dk out" % [how, m["busy"], m["queued"], m["in"] / 1300, m["out"] / 1300], 13)
+	var y := r.position.y + 42
+	for l in m["log"].slice(0, 9):
+		_say(Vector2(24, y), "%s (%.1fs)" % [l["what"], l["secs"]], 12, Color(UI.BLOOM, 0.9))
+		_say(Vector2(24, y + 15), String(l["came"]).left(96), 12, Color(HI, 0.75))
+		y += 34
 
 
 ## The network: forty senses, twenty-two in between, one leaning to a goal.
@@ -202,6 +217,11 @@ func _draw_space() -> void:
 	var eyes: Vector2 = _d["eyes"]
 	_im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _mat)
 	# a fan of sight: as wide as they see, as bright as they see it, cut short by walls
+	# (standing inside it, one would see nothing else)
+	var cam: Vector3 = game.player.cam.global_position
+	var away := cam - eye
+	var inside: bool = away.length() < 16.0 and away.normalized().dot(look) > -0.1
+	var glow := 0.05 if inside else 0.20
 	var n := 40
 	var rays := []
 	for i in n + 1:
@@ -217,8 +237,8 @@ func _draw_space() -> void:
 		for ring in 6:
 			var s := ring / 6.0
 			var t := (ring + 1) / 6.0
-			var c0 := Color(0.25, 1.0, 0.85, 0.20 * (1.0 - s) * p[2] + 0.015)
-			var c1 := Color(0.25, 1.0, 0.85, 0.20 * (1.0 - t) * p[2] + 0.008)
+			var c0 := Color(0.25, 1.0, 0.85, glow * ((1.0 - s) * p[2] + 0.07))
+			var c1 := Color(0.25, 1.0, 0.85, glow * ((1.0 - t) * p[2] + 0.04))
 			_tri(eye + p[0] * p[1] * s, eye + p[0] * p[1] * t, eye + q[0] * q[1] * t, c0, c1, c1)
 			_tri(eye + p[0] * p[1] * s, eye + q[0] * q[1] * t, eye + q[0] * q[1] * s, c0, c1, c0)
 	# hearing: a faint ring at their feet, as far as a voice carries

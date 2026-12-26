@@ -53,7 +53,7 @@ pub struct Play {
     aimed: Option<Aim>,
     dig: Option<((i32, i32, i32), f32)>,
     cool: f32,
-    parley: Option<Parley>,
+    pub parley: Option<Parley>,
     icons: FxHashMap<(u16, u64), Gd<ImageTexture>>,
     gait: f32,
     /// arms, legs, and the whole
@@ -162,7 +162,7 @@ pub fn stack_dict(s: &Stack) -> VarDictionary {
 
 impl BloomWorld {
     /// Put somebody centre stage, speaking for a while.
-    fn stage_scene(&mut self, id: Id, talk: f32) {
+    pub fn stage_scene(&mut self, id: Id, talk: f32) {
         let mood = self.stage(|st| st.soc.p(id).mood).unwrap_or_default();
         let Some(c) = &mut self.cast else { return };
         let n = (talk * 10.0) as usize;
@@ -178,7 +178,8 @@ impl BloomWorld {
             Then::OpenTalk(i) => vdict! { "talk" => i as i64 },
             Then::OpenTrade(i) => vdict! { "trade" => i as i64 },
             Then::OpenMirror => vdict! { "mirror" => true },
-            Then::OpenBook { title, text } => vdict! { "book" => title.as_str(), "text" => text.as_str() },
+            Then::OpenBook { title, text, key } => vdict! { "book" => title.as_str(), "text" => text.as_str(), "seed" => key.map_or(0, |k| k.0 as i64), "kind" => key.map_or(0, |k| k.1 as i64) },
+            Then::OpenBoard => vdict! { "board" => true },
             Then::SitAt { at, yaw, h } => {
                 self.play.seat = Some((at, yaw, h));
                 vdict! { "sit" => true }
@@ -240,7 +241,7 @@ impl BloomWorld {
     }
 
     /// Take the consequences of a conversation.
-    fn upshot(&mut self, id: Id, v: Vec<Upshot>) -> VarDictionary {
+    pub fn upshot(&mut self, id: Id, v: Vec<Upshot>) -> VarDictionary {
         let mut out = VarDictionary::new();
         let Some(sim) = self.sim.clone() else { return out };
         let mut st = sim.stage.lock();
@@ -1294,13 +1295,14 @@ impl BloomWorld {
     // ------------------------------------------------------------- talk and trade
 
     #[func]
-    fn talk_open(&mut self, id: i64) -> VarDictionary {
+    fn talk_open(&mut self, id: i64, phone: bool) -> VarDictionary {
         let Some(sim) = self.sim.clone() else { return VarDictionary::new() };
         let mut st = sim.stage.lock();
         let id = id as Id;
         let hostile = st.get(id).is_some_and(|a| matches!(a.react, React::Fight { foe: PLAYER, .. } | React::Arrest { who: PLAYER, .. }));
         let mut r = st.rng.fork("parley");
-        let p = Parley::open(&st.soc, id, hostile, &mut r);
+        let mut p = Parley::open(&st.soc, id, hostile, &mut r);
+        p.phone = phone;
         let now = st.soc.clock.t;
         if let Some(a) = st.get_mut(id) {
             if !hostile {
@@ -1318,7 +1320,7 @@ impl BloomWorld {
     }
     /// The conversation as it stands.
     #[func]
-    fn talk_now(&self) -> VarDictionary {
+    pub fn talk_now(&self) -> VarDictionary {
         let (Some(sim), Some(p)) = (&self.sim, &self.play.parley) else { return VarDictionary::new() };
         let st = sim.stage.lock();
         let q = st.soc.p(p.with);
@@ -1326,29 +1328,20 @@ impl BloomWorld {
         let ch: VarArray = p.choices(&st.soc).iter().map(|c| vdict! { "text" => c.text.as_str(), "skill" => c.check.map_or("", |k| k.0.name()), "odds" => c.check.map_or(-1.0, |k| k.1) }.to_variant()).collect();
         let said: VarArray = p.said.iter().map(|(me, s)| vdict! { "me" => *me, "text" => s.as_str() }.to_variant()).collect();
         vdict! {
-            "id" => p.with as i64, "name" => if t.known > 0.05 { q.name() } else { q.role.title().to_string() }.as_str(), "role" => q.role.title(), "said" => &said, "choices" => &ch, "over" => p.over, "hostile" => p.hostile && !p.calmed,
+            "id" => p.with as i64, "name" => if t.known > 0.05 { q.name() } else { q.role.title().to_string() }.as_str(), "role" => q.role.title(), "said" => &said, "choices" => &ch, "over" => p.over, "waiting" => p.waiting, "phone" => p.phone, "free" => st.brain.up(), "hostile" => p.hostile && !p.calmed,
             "like" => t.like, "trust" => t.trust, "love" => t.love, "fear" => t.fear, "known" => t.known, "mood" => q.mood.top().0,
         }
     }
     #[func]
     fn talk_say(&mut self, n: i64) -> VarDictionary {
-        let (Some(sim), Some(mut p)) = (self.sim.clone(), self.play.parley.take()) else { return VarDictionary::new() };
-        let id = p.with;
-        {
-            let mut st = sim.stage.lock();
-            let ch = p.choices(&st.soc);
-            if let Some(c) = ch.get(n.max(0) as usize) {
-                let mut r = st.rng.fork("answer");
-                p.say(&mut st.soc, c, &mut r);
-            }
+        let Some(mut p) = self.play.parley.take() else { return VarDictionary::new() };
+        if p.waiting {
+            self.play.parley = Some(p);
+            return self.talk_now();
         }
-        let acts = std::mem::take(&mut p.acts);
-        self.stage_scene(id, p.said.last().map_or(0.0, |s| s.1.len() as f32 * 0.052));
-        self.play.parley = Some(p);
-        let extra = self.upshot(id, acts);
-        let mut d = self.talk_now();
-        d.extend_dictionary(&extra, true);
-        d
+        let c = self.stage(|st| p.choices(&st.soc).into_iter().nth(n.max(0) as usize)).flatten();
+        self.put(&mut p, c, None);
+        self.after(p)
     }
     #[func]
     fn talk_close(&mut self) {
@@ -1361,6 +1354,11 @@ impl BloomWorld {
             a.busy_with_you = false;
             a.act = Act::None;
             a.react = if still { React::Fight { foe: PLAYER, t: 0.01 } } else if follows { React::Follow { who: PLAYER } } else { React::None };
+        }
+        st.look_back(&p);
+        // anything they made up their mind to while it lasted
+        if st.soc.p(p.with).plan.first().is_some_and(|s| s.hour < 0.0) && !follows && !still {
+            st.set_out(p.with);
         }
     }
     #[func]
