@@ -158,6 +158,7 @@ func _tracer(a: Vector3, b: Vector3) -> void:
 
 
 func _process(dt: float) -> void:
+	_storm(dt)
 	_light_t -= dt
 	if _light_t <= 0.0:
 		_light.visible = false
@@ -229,3 +230,69 @@ func _ropes() -> void:
 				b = b.rotated(d / l, PI * 0.5)
 			_cords[k].multimesh.set_instance_transform(at[k], Transform3D(b.scaled_local(Vector3(1, 1, l * 1.06)), (p[i] + p[i + 1]) * 0.5))
 			at[k] += 1
+
+
+# ------------------------------------------------------------- storms
+
+var _bolts := []  # mesh, life
+var _claps := []  # seconds until heard, how loud
+
+
+## A bolt comes down out there; the sound of it follows when it can.
+func strike(off: Vector3, lasts := 0.22) -> void:
+	var cam: Vector3 = game.player.cam.global_position
+	var far := off.length()
+	_claps.append([far / 340.0, clampf(1.25 - far / 900.0, 0.25, 1.1)])
+	var im := ImmediateMesh.new()
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(0.86, 0.90, 1.0)
+	m.emission_enabled = true
+	m.emission = Color(0.75, 0.82, 1.0)
+	m.emission_energy_multiplier = 6.0
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, m)
+	var wide := maxf(far * 0.0035, 0.35)
+	var p := Vector3(0, 190, 0)
+	var side := Vector3(-off.z, 0, off.x).normalized()
+	var forks := [[p, Vector3.ZERO, wide]]
+	while not forks.is_empty():
+		var f: Array = forks.pop_back()
+		var a: Vector3 = f[0]
+		var lean: Vector3 = f[1]
+		var w: float = f[2]
+		while a.y > -30.0 and w > wide * 0.18:
+			var b: Vector3 = a + Vector3(0, -randf_range(9, 20), 0) + side * randf_range(-10, 10) + lean
+			# square strokes, one block after another
+			for k in 2:
+				var q := side * w if k == 0 else off.normalized() * w
+				for v in [a - q, a + q, b + q, a - q, b + q, b - q]:
+					im.surface_add_vertex(v)
+			if randf() < 0.16 and w > wide * 0.5:
+				forks.append([b, side * randf_range(-9, 9), w * 0.5])
+			if lean != Vector3.ZERO:
+				w *= 0.86
+			a = b
+	im.surface_end()
+	var n := MeshInstance3D.new()
+	n.mesh = im
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
+	n.global_position = Vector3(cam.x + off.x, 60.0, cam.z + off.z)
+	_bolts.append([n, lasts])
+
+
+func _storm(dt: float) -> void:
+	for o in world.sky.lightning():
+		strike(o)
+	for b in _bolts:
+		b[1] -= dt
+		b[0].visible = b[1] > 0.0 and fposmod(b[1], 0.09) > 0.02
+	for i in range(_bolts.size() - 1, -1, -1):
+		if _bolts[i][1] <= 0.0:
+			_bolts[i][0].queue_free()
+			_bolts.remove_at(i)
+	for i in range(_claps.size() - 1, -1, -1):
+		_claps[i][0] -= dt
+		if _claps[i][0] <= 0.0:
+			game.sound("thunder", _claps[i][1])
+			_claps.remove_at(i)

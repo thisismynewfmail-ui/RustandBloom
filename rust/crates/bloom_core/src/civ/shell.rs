@@ -83,11 +83,13 @@ pub struct Shell {
     /// glass laid into the facade, so furniture can keep clear of it
     pub special_glass: Option<Id>,
     pub back_door: bool,
+    /// a painted board over an otherwise ordinary door
+    pub board: bool,
 }
 
 impl Shell {
     pub fn new(st: Style, wings: Vec<Wing>, ys: Vec<i32>, front: Front) -> Shell {
-        Shell { st, wings, ys, attached: [false; 4], front, lined: true, sealed: false, doors: vec![], special_glass: None, back_door: true }
+        Shell { st, wings, ys, attached: [false; 4], front, lined: true, sealed: false, doors: vec![], special_glass: None, back_door: true, board: false }
     }
     pub fn storeys(&self) -> i32 {
         self.ys.len() as i32 - 1
@@ -597,7 +599,19 @@ fn front_door(c: &mut Canvas, sh: &mut Shell, q: &Run, y: i32, top: i32, r: &mut
                 set(c, l, 3, s.lamp);
             }
             // a porch with posts, for those who can sit on one
-            if sh.front == Front::House && matches!(s.culture, HEARTH | SALT | DEEP) && s.tier >= 1 && q.len >= 7 && y == 0 && r.chance(0.55) {
+            let porch = sh.front == Front::House && matches!(s.culture, HEARTH | SALT | DEEP) && s.tier >= 1 && q.len >= 7 && y == 0 && r.chance(0.55);
+            if sh.board {
+                let (up, far) = if porch { (3.min(ch) + 1, 3) } else { (if s.tier >= 1 { 4 } else { 3 }, 1) };
+                let lit = fast()[s.sign as usize].flags & f::GLOW != 0;
+                for j in i - 2..=i + 2 {
+                    if j >= 0 && j < q.len {
+                        out(c, j, up, far, st(if lit { CLAD_BLACK } else { s.sign }, if lit { shape::PANEL + into } else { shape::PLATE + into }));
+                    }
+                }
+                let (x, z) = q.at(i);
+                c.mark(MarkKind::Sign, x + dx * far, y + up, z + dz * far, q.dir);
+            }
+            if porch {
                 let h = 3.min(ch);
                 for j in 0..q.len {
                     for k in 1..=2 {
@@ -629,16 +643,14 @@ fn front_door(c: &mut Canvas, sh: &mut Shell, q: &Run, y: i32, top: i32, r: &mut
             let lit = fast()[s.sign as usize].flags & f::GLOW != 0;
             for j in 0..q.len {
                 if y + board <= top {
-                    out(c, j, board, 1, st(s.sign, if lit { shape::PANEL + into } else { shape::PLATE + into }));
+                    let words = lit && (j - mid).abs() <= 2 + (q.len > 11) as i32;
+                    out(c, j, board, 1, st(if words { CLAD_BLACK } else { s.sign }, if lit { shape::PANEL + into } else { shape::PLATE + into }));
                 }
             }
             c.mark(MarkKind::Sign, x + dx, y + board, z + dz, q.dir);
             if !lit {
                 for j in 1..q.len - 1 {
                     out(c, j, 3, 1, st(s.awning, shape::STAIR + into));
-                    if r.chance(0.0) {
-                        out(c, j, 3, 2, st(s.awning, shape::SLAB));
-                    }
                 }
             } else {
                 // an upright sign climbing the corner
@@ -699,7 +711,7 @@ fn front_door(c: &mut Canvas, sh: &mut Shell, q: &Run, y: i32, top: i32, r: &mut
                 }
             }
             let (x, z) = q.at(mid);
-            c.mark(MarkKind::Sign, x + dx * 2, y + ch + 1, z + dz * 2, q.dir);
+            c.mark(MarkKind::Sign, x + dx * 3, y + ch + 1, z + dz * 3, q.dir);
         }
         Front::Open | Front::Bay => {
             let bay = sh.front == Front::Bay;

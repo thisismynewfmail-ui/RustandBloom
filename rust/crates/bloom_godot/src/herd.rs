@@ -149,10 +149,6 @@ pub struct Herd {
 }
 
 impl Herd {
-    pub fn at(&self, id: Id) -> Option<Vec3> {
-        self.dolls.get(&id).map(|d| d.pos)
-    }
-
     pub fn hear(&mut self, v: Vec<Shape>) {
         let here: rustc_hash::FxHashSet<Id> = v.iter().map(|s| s.id).collect();
         for s in &v {

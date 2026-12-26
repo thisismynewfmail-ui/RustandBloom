@@ -357,7 +357,7 @@ impl Stage {
             self.shades.push(Shade {
                 id: a.id,
                 pos: a.pos,
-                vel: a.vel,
+                vel: if self.frozen { Vec3::ZERO } else { a.vel },
                 yaw: a.yaw,
                 eye: a.eye(),
                 tall: a.tall,
@@ -429,7 +429,7 @@ impl Stage {
             key: a.look_key,
             pos: a.pos,
             yaw: a.yaw,
-            vel: a.vel,
+            vel: if self.frozen { Vec3::ZERO } else { a.vel },
             stance: a.stance,
             act: a.act,
             rate: a.rate,

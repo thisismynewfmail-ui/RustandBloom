@@ -446,7 +446,7 @@ func _photograph() -> void:
 	if args.has("hour"):
 		world.set_time(float(args["hour"]), float(args.get("season", "0.8")))
 	if args.has("cloud") or args.has("rain"):
-		world.pin_weather({"cloud": float(args.get("cloud", "0.3")), "rain": float(args.get("rain", "0")), "temp": 14.0, "wind": 4.0})
+		world.pin_weather({"cloud": float(args.get("cloud", "0.3")), "rain": float(args.get("rain", "0")), "temp": 14.0, "wind": 4.0, "thunder": float(args.get("thunder", "0"))})
 	if args.has("give"):
 		for g in String(args["give"]).split(","):
 			var kv := g.split(":")
@@ -470,6 +470,20 @@ func _photograph() -> void:
 		stand = gear["at"] + Vector3(float(args.get("gx", "0")), float(args.get("gy", "0")), float(args.get("gz", "6")))
 		world.garden(true)
 		world.god(true)
+	# or outside a building: `lot=bakery back=9 up=2 side=0`; `in` steps inside
+	if args.has("lot"):
+		var l: Dictionary = world.lot_near(String(args["lot"]).replace("_", " "), int(args.get("of", "-1")))
+		if not l.is_empty():
+			var out: Vector3 = l["entry"] - l["mid"]
+			out.y = 0.0
+			# straight out from the door, not from the middle
+			out = Vector3(signf(out.x), 0, 0) if absf(out.x) / l["size"].x > absf(out.z) / l["size"].y else Vector3(0, 0, signf(out.z))
+			print("lot ", args["lot"], " \"", l["name"], "\" in ", l["place"], " ", l["size"])
+			var back := float(args.get("back", "9"))
+			stand = l["entry"] + out * back + out.cross(Vector3.UP) * float(args.get("side", "0")) + Vector3(0, float(args.get("up", "0.6")), 0)
+			gear = {"at": l["entry"] + Vector3(0, float(args.get("gl", "2.4")), 0) - out * (2.0 if back > 0.0 else 12.0)}
+			world.garden(not args.has("live"))
+			world.god(true)
 	while Time.get_ticks_msec() - t < float(args.get("after", "8")) * 1000.0 or world.frame(0.0, player.cam.global_position) > 0 and Time.get_ticks_msec() - t < 150000:
 		if stand != Vector3.ZERO:
 			world.player_at(stand)
@@ -544,6 +558,10 @@ func _photograph() -> void:
 		await get_tree().process_frame
 	RenderingServer.render_loop_enabled = true
 	for i in 4:
+		await RenderingServer.frame_post_draw
+	if args.has("bolt"):
+		fx.strike(player.look_dir() * Vector3(1, 0, 1) * float(args["bolt"]), 60.0)
+		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(args["shot"])
 	print("photographed; %d people on screen" % world.cast_size().x)

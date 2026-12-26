@@ -136,6 +136,7 @@ pub fn build(o: &Order) -> Plan {
         sh.lined = false;
     }
     sh.back_door = !matches!(a.front, Front::Blank) && lw > 9;
+    sh.board = matches!(a.front, Front::House | Front::Blank) && matches!(a.cat, Cat::Shop | Cat::Table | Cat::Craft | Cat::Play | Cat::Civic);
     raise_shell(&mut c, &mut sh, &mut r);
     rooms::furnish(&mut c, &sh, a.ground, a.upper, &mut r);
     yard(&mut c, &sh, o, body, &mut r);
@@ -567,15 +568,9 @@ fn yard(c: &mut Canvas, sh: &Shell, o: &Order, b: Body, r: &mut Rng) {
                                 l.c.put(x + a, 1, z + b, AIR);
                             }
                         }
-                        if o.tier >= 1 {
-                            // parasol
-                            for a in 0..3 {
-                                for b in -1..=1 {
-                                    if l.c.get(x + a, 4, z + b) == KEEP {
-                                        l.c.put(x + a, 4, z + b, st(sy.awning, shape::CARPET));
-                                    }
-                                }
-                            }
+                        // shade for those who can afford to sit still
+                        if o.tier >= 1 && (0..3).all(|a| l.c.get(x + a, 3, z) == KEEP && l.c.get(x + a, 3, z + 1) == KEEP) {
+                            l.prop(p::PARASOL, x as f32 + 1.5, 1.0, z as f32 + 1.0, 0.0, r);
                         }
                     }
                 }

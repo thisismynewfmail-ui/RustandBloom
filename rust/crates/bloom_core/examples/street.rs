@@ -2,7 +2,7 @@
 //! `cargo run --example street -- [seed] [culture] [kind] [minutes] [hour]`
 use bloom_core::civ::history::{History, Kind as Size, NOW};
 use bloom_core::civ::land::Land;
-use bloom_core::life::{folk, live::*, society::Society, stage::*};
+use bloom_core::life::{folk, society::Society, stage::*};
 use bloom_core::time::Clock;
 use bloom_core::world::{chunk::*, gen::Generator, light, map::Map};
 use glam::Vec3;

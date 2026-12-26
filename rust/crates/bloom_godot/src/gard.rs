@@ -237,6 +237,22 @@ impl BloomWorld {
     fn loose_beast(&self, kind: i64, at: Vector3) -> i64 {
         self.stage(|st| { let seed = st.rng.next_u64(); st.spawn(kind as u8, conv::g3(at), seed) as i64 }).unwrap_or(0)
     }
+    /// Where the nearest building of a kind stands, of any people or of one: its door, the
+    /// middle of it, how big it is, and whose it is.
+    #[func]
+    fn lot_near(&self, what: GString, culture: i64) -> VarDictionary {
+        let (Some(land), me, w) = (&self.land, self.play.pos, what.to_string()) else { return VarDictionary::new() };
+        let best = land
+            .towns
+            .iter()
+            .filter(|t| culture < 0 || t.culture as i64 == culture)
+            .flat_map(|t| t.lots.iter().enumerate().filter(|l| l.1.plot == 0 && arch::ARCHES[l.1.order.arch as usize].name == w).map(move |(i, l)| ((l.stand.x as f32 - me.x).hypot(l.stand.z as f32 - me.z), t, i, l)))
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((_, t, i, l)) = best else { return VarDictionary::new() };
+        let (sw, sd) = l.stand.span();
+        let name = self.stage(|st| st.soc.lots.get(&(t.place, i as u16)).map_or(String::new(), |f| f.name.clone())).unwrap_or_default();
+        vdict! { "entry" => Vector3::new(l.entry[0] as f32 + 0.5, l.entry[1] as f32, l.entry[2] as f32 + 0.5), "mid" => Vector3::new(l.stand.x as f32 + sw as f32 * 0.5, l.stand.y as f32, l.stand.z as f32 + sd as f32 * 0.5), "size" => Vector2::new(sw as f32, sd as f32), "name" => name.as_str(), "place" => land.history.places[t.place as usize].name.as_str() }
+    }
     /// Where the nearest machine of a kind is bolted down, and which way it faces.
     #[func]
     fn gear_near(&self, what: i64) -> VarDictionary {

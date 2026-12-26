@@ -649,20 +649,35 @@ impl Animator {
             self.placed = true;
             return;
         }
+        // left behind by a long frame, or picked up and put down elsewhere: the feet are
+        // simply where they would have been by now, not where they last were
+        let duty = 0.62 - 0.27 * run - 0.05 * ease((v - 1.2) / 0.8);
+        let period = {
+            let leg = (s.hip / 32.0).max(0.2);
+            let w = 0.96 * (v.max(0.12) / 1.35).powf(0.45);
+            let r = 1.34 * (v.max(0.12) / 3.5).powf(0.3);
+            self.style.stride / ((w + (r - w) * run) * (0.85 / leg).sqrt())
+        };
+        let reach = v * duty * period * 0.5;
+        for i in 0..2 {
+            let mut p = rest_at(i);
+            let e = self.feet[i].pos - p;
+            if Vec3::new(e.x, 0.0, e.z).length() > (0.56 * s.hip / 32.0).max(reach * (1.0 + 0.25 * run) * 1.08 + 0.05) || e.y.abs() > 0.75 {
+                if v > 0.12 {
+                    let q = (self.phase + 0.5 * i as f32).fract() / duty;
+                    p += fwd * reach * (1.0 - 0.25 * run - 2.0 * q.min(1.0));
+                    p.y = g(p, d.pos.y + 0.55).0;
+                }
+                let f = &mut self.feet[i];
+                (f.pos, f.from, f.yaw, f.from_yaw) = (p, p, d.yaw, d.yaw);
+            }
+        }
         for f in &mut self.feet {
             let n = g(f.pos, f.pos.y + 0.35).1;
             let n = if f.swing { Vec3::Y } else { n };
             f.nrm = f.nrm.lerp(n, 1.0 - (-dt / 0.045).exp()).normalize_or(Vec3::Y);
         }
         if v > 0.12 {
-            let duty = 0.62 - 0.27 * run - 0.05 * ease((v - 1.2) / 0.8);
-            let freq = {
-                let leg = (s.hip / 32.0).max(0.2);
-                let w = 0.96 * (v / 1.35).powf(0.45);
-                let r = 1.34 * (v / 3.5).powf(0.3);
-                (w + (r - w) * run) * (0.85 / leg).sqrt() / self.style.stride
-            };
-            let period = 1.0 / freq;
             for i in 0..2 {
                 let p = (self.phase + 0.5 * i as f32).fract();
                 let side = if i == 0 { -1.0f32 } else { 1.0 };
@@ -676,12 +691,6 @@ impl Animator {
                     let strike = (1.0 - q / 0.14).max(0.0) * -0.30 * (1.0 - run);
                     let peel = ((q - 0.66) / 0.34).max(0.0).powf(1.4) * (0.62 + 0.35 * run);
                     self.feet[i].pitch = strike + peel;
-                    let err = self.feet[i].pos - d.pos;
-                    // a foot left impossibly far behind (shoved, teleported) lets go
-                    if Vec3::new(err.x, 0.0, err.z).length() > 1.25 * s.hip / 32.0 {
-                        self.feet[i].swing = true;
-                        self.feet[i].from = self.feet[i].pos;
-                    }
                 } else {
                     let u = (p - duty) / (1.0 - duty);
                     if !self.feet[i].swing {
@@ -690,7 +699,7 @@ impl Animator {
                         self.feet[i].from_yaw = self.feet[i].yaw;
                     }
                     let tl = (1.0 - u) * (1.0 - duty) * period;
-                    let ahead = v * duty * period * 0.5 * (1.0 - 0.25 * run);
+                    let ahead = reach * (1.0 - 0.25 * run);
                     let w = half * (1.0 - 0.45 * run) * if self.style.sway > 0.7 { 0.62 } else { 1.0 };
                     let mut land = d.pos + d.vel * tl + fwd * ahead + yawq * Vec3::new(side * w, 0.0, 0.0);
                     land.y = g(land, d.pos.y + 0.75).0;
@@ -1321,6 +1330,35 @@ mod tests {
                 }
             }
             assert!(worst < 1e-4, "slid {worst} m in a frame");
+        }
+    }
+
+    /// A stutter, a shove, a gardener's hand: the body must not sag after its own feet.
+    #[test]
+    fn a_long_frame_does_not_drag_the_legs() {
+        let g = |_: f32, _: f32, _: f32| (0.0, Vec3::Y);
+        for (speed, gap) in [(1.3f32, 0.6f32), (1.3, 1.0), (4.5, 0.5), (0.0, 0.3)] {
+            let mut a = someone();
+            let mut d = drive(&g);
+            d.vel = Vec3::new(speed, 0.0, 0.0);
+            d.yaw = -std::f32::consts::FRAC_PI_2;
+            for _ in 0..90 {
+                d.pos += d.vel / 60.0;
+                a.update(1.0 / 60.0, &d);
+            }
+            let mut tall = 99.0f32;
+            for _ in 0..90 {
+                d.pos += d.vel / 60.0;
+                a.update(1.0 / 60.0, &d);
+                tall = tall.min(a.frames.pos(B::Pelvis).y);
+            }
+            let mut low = tall;
+            for f in 0..40 {
+                d.pos += d.vel * gap + if speed == 0.0 && f % 5 == 0 { Vec3::new(0.0, 0.0, 1.5) } else { Vec3::ZERO };
+                a.update(0.25, &d);
+                low = low.min(a.frames.pos(B::Pelvis).y);
+            }
+            assert!(low > tall * 0.88, "at {speed} m/s with {gap} s between frames the hips fall from {tall:.1} to {low:.1}");
         }
     }
 

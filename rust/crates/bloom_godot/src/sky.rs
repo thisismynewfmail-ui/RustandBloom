@@ -75,6 +75,8 @@ pub struct BloomSky {
     clock: f32,
     #[var]
     flash: f32,
+    /// where lightning has struck since anyone asked, from the viewer
+    pub bolts: Vec<Vector3>,
     /// Seconds since lightning, so thunder can follow.
     #[var]
     strike: f32,
@@ -271,6 +273,9 @@ impl BloomSky {
         if l.thunder > 0.05 && bloom_core::rng::hash01(self.clock.to_bits() as u64, &[7]) < l.thunder * dt * 0.22 {
             self.flash = 1.0;
             self.strike = 0.0;
+            let h = |k: i64| bloom_core::rng::hash01(self.clock.to_bits() as u64, &[k]);
+            let (a, d) = (h(1) * std::f32::consts::TAU, 60.0 + h(2) * h(2) * 900.0);
+            self.bolts.push(Vector3::new(a.cos() * d, 0.0, a.sin() * d));
         }
         amb = amb.map(|v| v + self.flash * 0.55);
         self.ambient = vec(amb) * self.brightness;
@@ -413,6 +418,11 @@ impl BloomSky {
 
 #[godot_api]
 impl BloomSky {
+    /// Strikes since last asked, as offsets from the viewer: near ones are loud and soon.
+    #[func]
+    fn lightning(&mut self) -> PackedVector3Array {
+        std::mem::take(&mut self.bolts).into()
+    }
     /// Materials whose surfaces collect snow and rain.
     #[func]
     pub fn listen(&mut self, mut m: Gd<ShaderMaterial>) {
