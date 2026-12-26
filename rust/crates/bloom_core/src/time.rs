@@ -16,12 +16,18 @@ pub struct Clock {
     pub t: f64,
     /// Length of a month in days. Four keeps a year playable.
     pub month: u32,
+    /// A season pinned in place; less than nothing while the year turns freely.
+    #[serde(default = "free")]
+    pub hold: f32,
+}
+fn free() -> f32 {
+    -1.0
 }
 
 impl Clock {
     pub fn new(year: i64, month: u32) -> Clock {
         // start the story on a spring morning
-        Clock { t: ((year as f64 * 12.0 + 2.0) * month as f64) * DAY + 7.0 * HOUR, month }
+        Clock { t: ((year as f64 * 12.0 + 2.0) * month as f64) * DAY + 7.0 * HOUR, month, hold: free() }
     }
     pub fn day(&self) -> i64 {
         (self.t / DAY).floor() as i64
@@ -47,6 +53,9 @@ impl Clock {
     }
     /// 0 mid-spring, 1 mid-summer, 2 mid-autumn, 3 mid-winter; wraps at 4.
     pub fn season(&self) -> f32 {
+        if self.hold >= 0.0 {
+            return self.hold;
+        }
         let y = (self.t / DAY).rem_euclid(self.year_days() as f64) / self.year_days() as f64;
         ((y * 4.0 + 3.5) % 4.0) as f32
     }

@@ -40,7 +40,13 @@ impl Placed {
                 }
             }
         }
-        for (i, p) in c.props.iter().enumerate() {
+        self.furnish(col);
+    }
+
+    /// Only the furniture.
+    pub fn furnish(&self, col: &mut Column) {
+        let s = &self.stand;
+        for (i, p) in self.plan.c.props.iter().enumerate() {
             let (x, z) = s.point(p.pos[0], p.pos[2]);
             if (x.floor() as i32).div_euclid(CS) == col.cx && (z.floor() as i32).div_euclid(CS) == col.cz {
                 let mut q = p.clone();

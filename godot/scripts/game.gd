@@ -22,6 +22,10 @@ var args := {}
 var making := false
 var playing := false
 var newborn := {}
+var folder := ""
+var lore := false
+var _kept := 0.0
+var _keeping := false
 var _marks := []
 var _marks_t := 0.0
 
@@ -63,9 +67,32 @@ func _notification(what: int) -> void:
 
 
 func leave() -> void:
-	if playing and world.has_method("save_now"):
-		world.save_now()
+	if playing and folder != "":
+		await keep(true)
 	get_tree().quit()
+
+
+## Put the world away. It goes on living while it is written down.
+func keep(wait := false) -> void:
+	if not playing or folder == "" or (args.has("shot") and not args.has("trip")):
+		return
+	while world.saving() == "busy":
+		await get_tree().process_frame
+	var dir := ProjectSettings.globalize_path("%s/%s" % [Worlds.ROOT, folder])
+	DirAccess.make_dir_recursive_absolute(dir)
+	var i := get_viewport().get_texture().get_image()
+	i.resize(480, int(480.0 * i.get_height() / i.get_width()), Image.INTERPOLATE_BILINEAR)
+	i.save_png(dir + "/picture.png")
+	world.save(dir, folder, lore)
+	_keeping = true
+	_kept = 0.0
+	while wait and world.saving() == "busy":
+		await get_tree().process_frame
+
+
+## Open a world that was put away.
+func resume(f: String) -> void:
+	start({"load": ProjectSettings.globalize_path("%s/%s" % [Worlds.ROOT, f]), "name": f}, {})
 
 
 # ------------------------------------------------------------- worlds
@@ -74,6 +101,8 @@ func leave() -> void:
 func start(opts: Dictionary, who: Dictionary) -> void:
 	drop_world()
 	newborn = who
+	folder = opts.get("name", "")
+	lore = opts.has("lore")
 	world = BloomWorld.new()
 	add_child(world)
 	move_child(world, 0)
@@ -86,6 +115,8 @@ func start(opts: Dictionary, who: Dictionary) -> void:
 func drop_world() -> void:
 	playing = false
 	making = false
+	if player:
+		player.alive = false
 	for n in [player, hud, fx, world]:
 		if n:
 			n.queue_free()
@@ -115,9 +146,13 @@ func _arrive() -> void:
 	var at: Vector3
 	if newborn.is_empty():
 		at = world.player_resume()
+		player.yaw = world.player_yaw()
 	else:
 		at = world.player_make(newborn)
 	player.inhabit(world)
+	prefer()
+	if not Prefs.changed.is_connected(prefer):
+		Prefs.changed.connect(prefer)
 	hud.portrait = player.portrait.get_texture()
 	# wait for ground to stand on
 	var t0 := Time.get_ticks_msec()
@@ -143,8 +178,21 @@ func _arrive() -> void:
 func _process(dt: float) -> void:
 	if making and world.poll():
 		_arrive()
+	elif making and world.trouble() != "":
+		push_error(world.trouble())
+		making = false
+		if screen and screen.name == "title":
+			screen.failed(world.trouble())
 	if not playing:
 		return
+	_kept += dt
+	if _kept > 300.0:
+		keep()
+	if _keeping:
+		var s: String = world.saving()
+		if s != "busy":
+			_keeping = false
+			hud.toast("The world is written down." if s in ["done", "idle"] else s, "check" if s in ["done", "idle"] else "warn")
 	world.frame(dt, player.cam.global_position)
 	fx.take(world.happenings())
 	_senses(dt)
@@ -177,6 +225,15 @@ func _senses(dt: float) -> void:
 	var eyes: Vector2 = me["eyes"]
 	put.call("left_eye", eyes.x)
 	put.call("right_eye", eyes.y)
+
+
+## Tell the world what the settings page wants of it.
+func prefer() -> void:
+	if world == null or world.sky == null:
+		return
+	world.prefer({"aging": Prefs.v["aging"], "oldest": Prefs.v["stop_aging"], "season": Prefs.v["season"], "day": Prefs.v["day"], "folk": Prefs.v["folk"], "bright": Prefs.v["bright_night"]})
+	world.sky.shadow_distance(float(Prefs.v["shadows"]))
+	world.terrain.view = int(Prefs.v["view"])
 
 
 func marks() -> Array:
@@ -291,8 +348,12 @@ const KEYS := {
 }
 
 
+## Once for the numbers, twice for somebody's nerves, three times for none of it.
 func _debug() -> void:
 	if overlay:
+		if not overlay.full:
+			overlay.full = true
+			return
 		overlay.queue_free()
 		overlay = null
 		return
@@ -377,6 +438,16 @@ func _photograph() -> void:
 		await get_tree().process_frame
 	while world.frame(0.0, player.cam.global_position) > 0 and Time.get_ticks_msec() - t < 90000:
 		await get_tree().process_frame
+	if args.has("trip") and not newborn.is_empty():
+		# there and back: keep the world, forget it, and open it again
+		folder = "review"
+		world.gain("rope", 3)
+		await keep(true)
+		print("kept: ", world.saving(), ", standing at ", world.player_spot(), " at ", hud.me["time"])
+		resume("review")
+		return
+	if args.has("trip"):
+		print("opened: standing at ", world.player_spot(), " at ", hud.me["time"], ", rope ", world.carries("rope"))
 	if args.has("near"):
 		# walk up to somebody
 		var id: int = world.who_near(int(args["near"]))
@@ -432,11 +503,20 @@ func _tour() -> void:
 			world.gain(o["give"], 8)
 		if n == "debug":
 			_debug()
+			overlay.full = true
 		elif n != "none":
 			open(n, o)
 		var t0 := Time.get_ticks_msec()
 		while Time.get_ticks_msec() - t0 < 1300:
 			await get_tree().process_frame
+		if o.has("tool"):
+			screen.tool = o["tool"]
+			if n == "admin":
+				screen._choose(id)
+				screen.dist = float(o.get("dist", 14))
+			t0 = Time.get_ticks_msec()
+			while Time.get_ticks_msec() - t0 < 1500:
+				await get_tree().process_frame
 		if o.has("say"):
 			screen._say(int(o["say"]))
 			t0 = Time.get_ticks_msec()
@@ -450,4 +530,6 @@ func _tour() -> void:
 		if n == "debug":
 			_debug()
 		shut_all()
+		if o.has("hold"):
+			break
 	get_tree().quit()

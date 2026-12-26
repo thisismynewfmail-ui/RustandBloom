@@ -29,7 +29,7 @@ impl Society {
             .lots
             .iter()
             .enumerate()
-            .filter(|(i, l)| ARCHES[l.order.arch as usize].cat == Cat::Home && l.beds() > 0 && !lived.contains(&(*i as u16)) && self.lots.get(&(town, *i as u16)).is_none_or(|f| f.owner == 0))
+            .filter(|(i, l)| self.land.stands((town, *i as u16)) && ARCHES[l.order.arch as usize].cat == Cat::Home && l.beds() > 0 && !lived.contains(&(*i as u16)) && self.lots.get(&(town, *i as u16)).is_none_or(|f| f.owner == 0))
             .map(|(i, l)| (i as u16, self.home_price(l.order.tier, l.stand.w * l.stand.d)))
             .collect();
         v.sort_by(|a, b| a.1.total_cmp(&b.1));

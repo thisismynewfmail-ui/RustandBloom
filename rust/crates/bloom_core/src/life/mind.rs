@@ -158,6 +158,12 @@ impl Net {
     }
 }
 
+/// What each of the forty means, for whoever is looking in.
+pub const SENSES: [&str; NI] = [
+    "hunger", "thirst", "tiredness", "bladder", "grime", "loneliness", "dullness", "discomfort", "danger", "aimlessness", "joy", "sadness", "anger", "fear", "grief", "boredom", "love", "shame",
+    "morning", "noon", "on shift", "day off", "rain", "cold", "dark", "alarm", "outgoing", "careful", "curious", "fierce", "night owl", "restraint", "open", "money", "wounds", "drink", "young", "old", "married", "employed",
+];
+
 pub fn senses(p: &Person, ph: &Pheno, c: &Clock, m: &Moment) -> [f32; NI] {
     let a = std::f32::consts::TAU * m.hour / 24.0;
     let t = &ph.temper;

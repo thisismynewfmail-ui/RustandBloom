@@ -72,6 +72,29 @@ impl BloomWorld {
         Vector3::new(at.x, h, at.z)
     }
 
+    /// What the settings page has to say about the world: `aging oldest season day folk
+    /// bright`.
+    #[func]
+    fn prefer(&mut self, d: VarDictionary) {
+        let f = |k: &str, v: f32| d.get(k).and_then(|x| x.try_to::<f64>().ok().or_else(|| x.try_to::<i64>().ok().map(|i| i as f64)).or_else(|| x.try_to::<bool>().ok().map(|b| b as u8 as f64))).map_or(v, |x| x as f32);
+        let hold = f("season", -1.0);
+        self.stage(|st| {
+            st.soc.aging = f("aging", 1.0) > 0.5;
+            st.soc.oldest = f("oldest", 0.0);
+            st.soc.clock.hold = hold;
+            st.soc.pace = 1440.0 / (f("day", 40.0).max(1.0) * 60.0);
+            st.most = f("folk", 120.0) as usize;
+        });
+        self.clock.hold = hold;
+        if let Some(s) = &mut self.sky {
+            s.set("bright_night", &(f("bright", 0.0) > 0.5).to_variant());
+        }
+    }
+
+    #[func]
+    fn player_yaw(&self) -> f32 {
+        self.stage(|st| st.soc.p(PLAYER).yaw).unwrap_or(0.0)
+    }
     #[func]
     fn player_spot(&self) -> Vector3 {
         conv::v3(self.play.pos)

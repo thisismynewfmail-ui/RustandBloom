@@ -69,11 +69,24 @@ pub struct Species {
 
 const ABSENT: u8 = 255;
 
+/// On paper a haplotype is a word: one letter to a locus, a dash where there is none.
+mod letters {
+    use serde::{Deserialize, Deserializer, Serializer};
+    pub fn serialize<S: Serializer>(v: &[u8], s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&v.iter().map(|a| if *a == super::ABSENT { '-' } else { char::from(b'A' + (*a).min(57)) }).collect::<String>())
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+        Ok(String::deserialize(d)?.bytes().map(|b| if b == b'-' { super::ABSENT } else { b.saturating_sub(b'A') }).collect())
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Genome {
     /// Haplotype from the mother.
+    #[serde(with = "letters")]
     pub mat: Vec<u8>,
     /// Haplotype from the father; X loci are absent in males.
+    #[serde(with = "letters")]
     pub pat: Vec<u8>,
     /// Developmental noise: what identical twins differ by.
     pub dev: u64,

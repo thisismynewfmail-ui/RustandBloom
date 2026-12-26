@@ -875,15 +875,7 @@ impl Stage {
                 a.stance = Stance::Floor;
                 a.act = if a.heat.fear + self.soc.p(a.id).mood.fear > 0.6 { Act::Cower } else { Act::HugSelf };
             }
-            Stay::Build => {
-                if a.sub <= 0.0 {
-                    a.sub = a.rng.range(4.0, 9.0);
-                    a.act = *a.rng.pick(&[Act::Hammer, Act::Saw, Act::Place, Act::Carry]);
-                    a.hold[1] = tool_for(a.act);
-                    a.tgt = Some(a.pos + dir_of(a.yaw) * 0.8 + Vec3::Y * 1.0);
-                }
-                self.clang(a);
-            }
+            Stay::Build => return self.build_on(a, dt),
             Stay::Beg => {
                 a.stance = Stance::Floor;
                 let me = a.pos;

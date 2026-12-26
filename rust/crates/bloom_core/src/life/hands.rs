@@ -157,7 +157,7 @@ impl Stage {
                     if q.body.bleeding() > 0.01 || q.body.pain > 0.1 {
                         v.push(Verb::Tend);
                     }
-                    if folk::sells(q.post.map_or(u16::MAX, |p| self.soc.arch((p.town, p.lot)))) || q.role == Role::Trader {
+                    if q.post.is_some_and(|p| folk::sells(self.soc.arch((p.town, p.lot)))) || q.role == Role::Trader {
                         v.push(Verb::Trade);
                     }
                     v.push(Verb::Comfort);
@@ -416,6 +416,9 @@ impl Stage {
 
     /// Seconds to break a block with what is in the hand.
     pub fn toughness(&self, s: State, tool: Option<&Stack>) -> f32 {
+        if self.god {
+            return 0.04;
+        }
         let b = &BLOCKS[(id(s) as usize).min(BLOCKS.len() - 1)];
         let kind = tool.map(|t| (t.def().kind, t.q));
         let fast_at = |t: Tool| match t {
@@ -1185,6 +1188,12 @@ impl Stage {
 
     /// The player's own body and needs, once a step.
     pub fn keep_you(&mut self, dt: f32) {
+        if self.god {
+            let m = self.me();
+            m.need = Needs { food: 1.0, water: 1.0, sleep: 1.0, relief: 1.0, wash: 1.0, company: 1.0, fun: 1.0, comfort: 1.0, safety: 1.0, purpose: 1.0 };
+            m.body = super::med::Body { scars: std::mem::take(&mut m.body.scars), ..Default::default() };
+            m.wanted = 0.0;
+        }
         if !self.you.here || !self.soc.p(PLAYER).alive() {
             return;
         }
@@ -1214,10 +1223,10 @@ impl Stage {
             m.mood.shame = 1.0;
             self.events.push(Event::Toast("Oh no.".into()));
         }
-        let at = self.you.pos.into();
+        let (at, yaw) = (self.you.pos.into(), self.you.yaw);
         let m = self.me();
         m.wanted = (m.wanted - 0.06 * hours).max(0.0);
-        m.at = at;
+        (m.at, m.yaw) = (at, yaw);
     }
 }
 

@@ -16,6 +16,7 @@ var _light_t := 0.0
 var _stain_mat := ShaderMaterial.new()
 var _quad := QuadMesh.new()
 var _line_mat := StandardMaterial3D.new()
+var _cords: Array[MultiMeshInstance3D] = []
 
 
 func _ready() -> void:
@@ -41,6 +42,20 @@ func _ready() -> void:
 		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(p)
 		_bits.append(p)
+	for k in 2:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		var b := BoxMesh.new()
+		b.size = Vector3(0.045, 0.045, 1.0) if k == 0 else Vector3(0.075, 0.028, 1.0)
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.66, 0.52, 0.34) if k == 0 else Color(0.42, 0.36, 0.34)
+		m.roughness = 1.0
+		b.material = m
+		mm.mesh = b
+		var n := MultiMeshInstance3D.new()
+		n.multimesh = mm
+		add_child(n)
+		_cords.append(n)
 	_light.visible = false
 	_light.omni_range = 9.0
 	_light.light_color = Color(1.0, 0.75, 0.4)
@@ -159,6 +174,7 @@ func _process(dt: float) -> void:
 	if _loose_t <= 0.0:
 		_loose_t = 0.05
 		_things()
+	_ropes()
 	var t := Time.get_ticks_msec() * 0.001
 	for k in _loose:
 		var q: Dictionary = _loose[k]
@@ -187,3 +203,27 @@ func _things() -> void:
 		if not here.has(k):
 			_loose[k]["node"].queue_free()
 			_loose.erase(k)
+
+
+## Ropes are rows of short rods; chains the same, with every other link turned.
+func _ropes() -> void:
+	var all: Array = world.ropes()
+	var n := [0, 0]
+	for r in all:
+		n[1 if r["chain"] else 0] += r["pts"].size() - 1
+	for k in 2:
+		if _cords[k].multimesh.instance_count < n[k]:
+			_cords[k].multimesh.instance_count = n[k] + 32
+		_cords[k].multimesh.visible_instance_count = n[k]
+	var at := [0, 0]
+	for r in all:
+		var k := 1 if r["chain"] else 0
+		var p: PackedVector3Array = r["pts"]
+		for i in p.size() - 1:
+			var d := p[i + 1] - p[i]
+			var l := maxf(d.length(), 0.001)
+			var b := Basis.looking_at(d / l, Vector3.UP if absf(d.y / l) < 0.98 else Vector3.RIGHT)
+			if k == 1 and i % 2 == 1:
+				b = b.rotated(d / l, PI * 0.5)
+			_cords[k].multimesh.set_instance_transform(at[k], Transform3D(b.scaled_local(Vector3(1, 1, l * 1.06)), (p[i] + p[i + 1]) * 0.5))
+			at[k] += 1

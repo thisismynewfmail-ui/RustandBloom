@@ -386,6 +386,11 @@ impl BloomTerrain {
         m
     }
 
+    /// Pieces of world still being made or lit.
+    pub fn waiting(&self) -> usize {
+        self.queued.len() + self.backlog.len()
+    }
+
     /// Tell the grass where feet are.
     pub fn sway(&mut self, _dt: f32) {
         let v: PackedVector4Array = self.feet.iter().copied().chain(std::iter::repeat(Vector4::ZERO)).take(12).collect();

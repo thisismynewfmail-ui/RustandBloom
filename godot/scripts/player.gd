@@ -12,6 +12,7 @@ var pitch := 0.0
 var third := 0  # 0 one's own eyes, 1 from behind, 2 face to face
 var fly := false
 var alive := false  # is there a body to move yet
+var hovering := false  # the eye has left the body for the gardener's
 var aimed := {}
 var hold := {}
 var move := {}
@@ -105,7 +106,7 @@ func inhabit(w: BloomWorld) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if not alive or game.busy():
+	if not alive or game.busy() or hovering:
 		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var k: float = deg_to_rad(0.24) * Prefs.v["sensitivity"] * 1.6 * (0.45 if _raise > 0.5 else 1.0)
@@ -157,8 +158,9 @@ func _process(dt: float) -> void:
 	if move.is_empty():
 		return
 	_feel(dt, me)
-	_place_camera(dt, me)
-	hold = world.player_frame(dt, _raise, third > 0)
+	if not hovering:
+		_place_camera(dt, me)
+	hold = world.player_frame(dt, _raise, third > 0 or hovering)
 	_dress(dt)
 	world.player_tell(-cam.global_basis.z if third == 0 else look_dir(), hold.get("raised", false) or (hold.get("gun", false)), game.busy() and game.screen.stops)
 	_aim_t -= dt
@@ -205,6 +207,7 @@ func _place_camera(dt: float, me: Dictionary) -> void:
 		eye = move["pos"] + Vector3(0, 0.35, 0)
 		rot = Vector3(-0.1, yaw, 1.2)
 	cam.basis = Basis.from_euler(rot)
+	cam.cull_mask = 1 | 4 | (2 if third > 0 else 0)
 	if third == 0:
 		cam.position = eye
 	else:
@@ -236,7 +239,7 @@ func _dress(dt: float) -> void:
 	at.y -= _low_hands * 0.55
 	hand.position = at
 	hand.rotation = Vector3(s.y * 0.9, -s.x * 0.9, -s.x * 0.6)
-	hand.visible = third == 0 and not fly and game.hud.me.get("alive", true)
+	hand.visible = third == 0 and not hovering and not fly and game.hud.me.get("alive", true)
 	if hold.has("head"):
 		var f: Transform3D = hold["head"]
 		var o := f.basis.orthonormalized()

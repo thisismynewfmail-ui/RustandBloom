@@ -3,6 +3,7 @@ mod art;
 mod ask;
 mod cast;
 mod conv;
+mod gard;
 mod play;
 mod rig;
 mod sim;

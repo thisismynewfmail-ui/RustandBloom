@@ -249,7 +249,7 @@ impl Stage {
     /// A blow lands: on whom, at what height, from whose hand.
     #[allow(clippy::too_many_arguments)]
     pub fn wound(&mut self, who: Id, by: Id, h: f32, side: f32, arm: &Arm, k: f32, dir: Vec3) {
-        if self.wound_other(who, by, arm, k, dir) {
+        if self.wound_other(who, by, arm, k, dir) || who == PLAYER && self.god {
             return;
         }
         let Some(s) = self.shade(who).copied() else { return };

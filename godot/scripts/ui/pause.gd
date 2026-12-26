@@ -21,7 +21,7 @@ func _save() -> void:
 
 
 func _leave() -> void:
-	game.keep()
+	await game.keep(true)
 	game.shut_all()
 	game.drop_world()
 	game.open("title")

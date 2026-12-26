@@ -76,6 +76,16 @@ pub struct Play {
 /// The arms are seen through a longer lens than the world, or they would stretch.
 const ARM_LENS: f32 = 1.45;
 
+impl Play {
+    /// Note what the gardener's pointer rests on.
+    pub fn pointed(&mut self, a: Aim) {
+        self.aimed = Some(a);
+    }
+    pub fn last_pointed(&self) -> Option<Aim> {
+        self.aimed.clone()
+    }
+}
+
 fn named(d: &VarDictionary, k: &str) -> String {
     d.get(k).and_then(|v| v.try_to::<GString>().ok()).map(|s| s.to_string()).unwrap_or_default()
 }

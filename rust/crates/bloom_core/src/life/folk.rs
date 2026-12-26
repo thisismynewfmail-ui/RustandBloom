@@ -462,7 +462,7 @@ struct Home {
 
 fn homes(t: &Town) -> Vec<Home> {
     let mut v: Vec<Home> = vec![];
-    for (li, l) in t.lots.iter().enumerate() {
+    for (li, l) in t.lots.iter().enumerate().filter(|l| l.1.plot == 0) {
         let a = l.arch();
         let mut by: std::collections::BTreeMap<(bool, u16), Home> = Default::default();
         for (si, s) in l.spots.iter().enumerate() {
@@ -549,7 +549,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
 
     // a few houses stand empty, waiting for somebody with money
     let empty: Vec<u16> = {
-        let mut v: Vec<u16> = t.lots.iter().enumerate().filter(|(_, l)| l.arch().cat == Cat::Home && (1..=10).contains(&l.beds()) && staff_of(l.order.arch).is_empty()).map(|(i, _)| i as u16).collect();
+        let mut v: Vec<u16> = t.lots.iter().enumerate().filter(|(_, l)| l.plot == 0 && l.arch().cat == Cat::Home && (1..=10).contains(&l.beds()) && staff_of(l.order.arch).is_empty()).map(|(i, _)| i as u16).collect();
         v.sort_by_key(|i| hash(seed, &[ti as i64, *i as i64, 0xE397]));
         let n = if v.len() < 6 { 0 } else { 1 + v.len() / 14 };
         v.truncate(n);
@@ -764,7 +764,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
     recall(&mut d.p, land, ti, clock, &mut r);
 
     // what each house and shop has in it
-    for (li, l) in t.lots.iter().enumerate() {
+    for (li, l) in t.lots.iter().enumerate().filter(|l| l.1.plot == 0) {
         let a = l.order.arch;
         let f = lots.entry((ti as u16, li as u16)).or_default();
         f.trade = a;
@@ -843,7 +843,7 @@ struct Opening {
 
 fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, lots: &mut Lots, r: &mut Rng) {
     let mut open: Vec<Opening> = vec![];
-    for (li, l) in t.lots.iter().enumerate() {
+    for (li, l) in t.lots.iter().enumerate().filter(|l| l.1.plot == 0) {
         let a = l.order.arch;
         let mid = [(l.stand.x + l.stand.w / 2) as f32, (l.stand.z + l.stand.d / 2) as f32];
         let mut seen: Vec<Role> = vec![];
@@ -938,7 +938,7 @@ fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, 
         people[i].role = if age > 60.0 || r.chance(0.35) { Role::None } else { *r.pick(&[Role::Labourer, Role::Farmer, Role::Hunter, Role::Trader, Role::Wanderer, Role::Beggar, Role::Courier]) };
     }
     // any bench without a hand of its own is the proprietor's; dwellings belong to who lives there
-    for (li, l) in t.lots.iter().enumerate() {
+    for (li, l) in t.lots.iter().enumerate().filter(|l| l.1.plot == 0) {
         let a = l.order.arch;
         let key = (ti, li as u16);
         let resident = people.iter().position(|p| p.home.is_some_and(|h| h.lot == li as u16) && p.age(clock) >= 18.0).map(|i| i as Id + 1);

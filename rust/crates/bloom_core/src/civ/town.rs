@@ -55,6 +55,9 @@ pub struct Lot {
     pub entry: [i32; 3],
     /// its shape on the horizon
     pub mass: Vec<Mass>,
+    /// Nought for what stands when the story opens. Otherwise the number of an empty
+    /// plot: every design that might one day fill it carries the same one.
+    pub plot: u8,
 }
 impl Lot {
     pub fn beds(&self) -> u32 {
@@ -132,6 +135,9 @@ const NEEDS: &[Need] = &[
     (STABLE, 22, 140, 3), (BARN, 10, 60, 4), (COOP, 10, 90, 4), (WINDMILL, 24, 180, 4), (GRAVEYARD, 28, 420, 4), (APIARY, 30, 220, 4),
     (FIELD, 6, 14, 4), (PASTURE, 18, 60, 4), (ORCHARD, 22, 90, 4),
 ];
+
+/// A stretch of street to build along: facing, line, from, to, pavement, how central.
+type Front = (usize, i32, i32, i32, i32, f32);
 
 struct Planner<'a> {
     map: &'a Map,
@@ -449,7 +455,6 @@ impl Planner<'_> {
                 }
             }
         }
-        let _ = GREEN;
     }
 
     // ------------------------------------------------------------ plots
@@ -561,7 +566,7 @@ impl Planner<'_> {
     }
 
     /// All the street fronts, nearest the middle first: facing, line, range, reach.
-    fn fronts(&self) -> Vec<(usize, i32, i32, i32, i32, f32)> {
+    fn fronts(&self) -> Vec<Front> {
         let mut v = vec![];
         for s in &self.t.streets {
             let (dx, dz) = (s.b[0] - s.a[0], s.b[1] - s.a[1]);
@@ -661,10 +666,50 @@ impl Planner<'_> {
             .filter(|f| f.5 < rad)
             .collect();
         self.homes(&back, 0.95);
+        self.plots(&fronts, &back);
+    }
+
+    /// Ground kept free for what the town has not needed yet, with three designs drawn
+    /// up for each piece of it.
+    fn plots(&mut self, fronts: &[Front], back: &[Front]) {
+        let c = self.s.culture;
+        let rad = self.t.radius;
+        let n = match self.s.kind { Kind::Capital => 6, Kind::Town => 4, Kind::Village => 3, _ => 1 };
+        let trades: Vec<u16> = [BAKERY, SMITHY, TAVERN, CAFE, TEAHOUSE, GENERAL, JOINERY, TAILOR, LIBRARY, BOOKSHOP, POTTERY, FLORIST, NOODLES, BATHHOUSE, CLINIC, WEAVER, PARK].into_iter().filter(|a| builds(c, *a)).collect();
+        let mut got = 0u8;
+        let all: Vec<Front> = fronts.iter().rev().chain(back).copied().collect();
+        for (k, (f, line, u0, u1, reach, _)) in all.iter().enumerate() {
+            if got as usize >= n {
+                break;
+            }
+            // homes and trades turn about
+            let a = if got % 2 == 0 || trades.is_empty() { self.home_for(1.6, false, 1) } else { trades[(self.r.below(trades.len()) + k) % trades.len()] };
+            let o = self.order(a, self.s.wealth + 0.4);
+            let w = plan::footprint(&o).0;
+            let hit = (*u0..=(*u1 - w).max(*u0)).step_by(5).any(|u| self.place(&o, *f, u, *line, *reach, rad + 14.0).is_some());
+            if !hit {
+                continue;
+            }
+            got += 1;
+            let first = self.t.lots.last_mut().expect("just placed");
+            first.plot = got;
+            let stand = first.stand;
+            // two more ways of using the same ground
+            for t in 1..3 {
+                let other = if t == 1 { a } else { self.home_for(2.4, true, 1) };
+                let mut q = self.order(other, self.s.wealth + 0.4 * t as f32);
+                (q.w, q.d) = (stand.w, stand.d);
+                if plan::footprint(&q) == (stand.w, stand.d) {
+                    let mut l = inspect(&q, stand);
+                    l.plot = got;
+                    self.t.lots.push(l);
+                }
+            }
+        }
     }
 
     /// Give each trade in the list the best address still free.
-    fn deal(&mut self, jobs: &[(u16, u8)], fronts: &[(usize, i32, i32, i32, i32, f32)]) {
+    fn deal(&mut self, jobs: &[(u16, u8)], fronts: &[Front]) {
         let rad = self.t.radius;
         for (a, zone) in jobs {
             let zone = *zone;
@@ -713,7 +758,7 @@ impl Planner<'_> {
     }
 
     /// Fill what is left with places to live until everyone has a bed.
-    fn homes(&mut self, fronts: &[(usize, i32, i32, i32, i32, f32)], share: f32) {
+    fn homes(&mut self, fronts: &[Front], share: f32) {
         let c = self.s.culture;
         let rad = self.t.radius;
         let mut beds: u32 = self.t.lots.iter().map(|l| l.beds_for_locals()).sum();
@@ -1253,7 +1298,7 @@ pub fn inspect(o: &Order, stand: Stand) -> Lot {
     let placed = Placed { stand, plan: std::sync::Arc::new(p) };
     let mut mass = vec![];
     placed.masses(&mut mass);
-    Lot { order: *o, stand, spots, entry: [ex, stand.y + e.1, ez], mass }
+    Lot { order: *o, stand, spots, entry: [ex, stand.y + e.1, ez], mass, plot: 0 }
 }
 
 fn axis(d: (f32, f32)) -> (f32, f32) {
@@ -1324,9 +1369,9 @@ mod tests {
             if s.kind == Kind::Capital {
                 assert!(types.len() >= 55, "{} has only {} kinds of building", s.name, types.len());
             }
-            // plots never overlap
+            // plots never overlap, except where several designs were drawn for one
             for (i, a) in t.lots.iter().enumerate() {
-                for b in &t.lots[..i] {
+                for b in t.lots[..i].iter().filter(|b| b.plot == 0 || b.plot != a.plot) {
                     let ((aw, ad), (bw, bd)) = (a.stand.span(), b.stand.span());
                     let hit = a.stand.x < b.stand.x + bw && b.stand.x < a.stand.x + aw && a.stand.z < b.stand.z + bd && b.stand.z < a.stand.z + ad;
                     assert!(!hit, "{}: {} on {}", s.name, a.arch().name, b.arch().name);

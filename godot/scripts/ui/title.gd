@@ -14,6 +14,7 @@ var me := {"given": "", "family": "", "male": false, "culture": 0, "age": 24.0, 
 var making := false
 var told := []
 var done := 0.0
+var word := ""
 
 
 func begin(_o: Dictionary) -> void:
@@ -50,6 +51,12 @@ func _process(dt: float) -> void:
 			told.append(p["text"])
 			if told.size() > 9:
 				told.pop_front()
+
+
+func failed(why: String) -> void:
+	making = false
+	page = ""
+	word = why
 
 
 func paint() -> void:
@@ -90,6 +97,8 @@ func _front() -> void:
 		button("f%d" % i, Rect2(64 - (1.0 - t) * 60.0, 250 + i * 72, 330, 56), v[i][0], v[i][2], {"icon": v[i][1], "size": 25})
 	if worlds.size() > 0:
 		UI.text(self, Vector2(410, 285), "%s, %s" % [worlds[0]["name"], worlds[0].get("when", "")], 15, UI.PALE)
+	if word != "":
+		para(Vector2(64, size.y - 120), word, 640, 16, UI.SUN)
 	var fav: Dictionary = Prefs.v["favourite"]
 	if fav.has("name"):
 		UI.text(self, Vector2(size.x - 260, size.y - 52), "%s, %s" % [fav["name"], fav.get("role", "")], 22, UI.PAPER, "title", 1)

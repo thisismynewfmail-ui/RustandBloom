@@ -161,6 +161,10 @@ pub struct Stage {
     pub woes: VecDeque<(Id, Vec3, Vec3)>,
     pub things: Vec<super::hands::Thing>,
     pub chests: FxHashMap<(i32, i32, i32), item::Bag>,
+    pub ropes: Vec<super::ropes::Rope>,
+    pub crew: super::build::Crew,
+    /// the player cannot be hurt, and wants for nothing
+    pub god: bool,
     pub next_thing: u32,
     /// props made since the world began count from here
     pub next_prop: u32,
@@ -214,6 +218,9 @@ impl Stage {
             woes: VecDeque::new(),
             things: vec![],
             chests: FxHashMap::default(),
+            ropes: vec![],
+            crew: super::build::Crew::new(seed),
+            god: false,
             next_thing: 0,
             next_prop: 1 << 31,
         }
@@ -229,6 +236,9 @@ impl Stage {
     /// One step of the visible world.
     pub fn tick(&mut self, dt: f32) {
         if self.frozen {
+            // nothing moves but what the gardener moves
+            self.swing_ropes(dt);
+            self.glance();
             return;
         }
         self.time += dt;
@@ -250,9 +260,23 @@ impl Stage {
             self.live_one(&mut a, dt);
             self.live[i] = Some(a);
         }
+        self.catch_up(dt);
+        self.swing_ropes(dt);
         self.bodies(dt);
         self.loose(dt);
         self.keep_you(dt);
+    }
+
+    /// A step for those on stage and nobody else: no diary, no comings and goings.
+    pub fn sit_in(&mut self, dt: f32) {
+        self.glance();
+        self.paths = 5;
+        for i in 0..self.live.len() {
+            let Some(mut a) = self.live[i].take() else { continue };
+            self.live_one(&mut a, dt);
+            self.live[i] = Some(a);
+        }
+        self.events.clear();
     }
 
     /// Take stock of who is where.
@@ -836,6 +860,17 @@ impl Stage {
         if !self.soc.p(a.id).alive() {
             a.stance = Stance::Down;
             a.act = Act::None;
+            self.drift(a, want, dt);
+            return;
+        }
+        if a.posed {
+            return;
+        }
+        if a.bound == Bound::Hung && a.stance == Stance::Hang {
+            // nothing to do but hang there, and now and then to fight it
+            if a.rng.chance(dt * 0.35) {
+                a.vel += Vec3::new(a.rng.range(-1.6, 1.6), 0.4, a.rng.range(-1.6, 1.6));
+            }
             self.drift(a, want, dt);
             return;
         }
