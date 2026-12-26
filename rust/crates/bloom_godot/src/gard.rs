@@ -484,7 +484,8 @@ impl BloomWorld {
             .map(|r| {
                 let pts: PackedVector3Array = r.pts.iter().map(|p| conv::v3(*p)).collect::<Vec<_>>().into();
                 let who = r.ends.iter().find_map(|e| if let End::Body(i, _) = e { Some(*i as i64) } else { None }).unwrap_or(0);
-                vdict! { "id" => r.id as i64, "pts" => &pts, "chain" => r.chain, "len" => r.len, "strain" => r.strain, "who" => who }.to_variant()
+                let tails: PackedVector3Array = r.tails(&st).into_iter().flatten().map(conv::v3).collect::<Vec<_>>().into();
+                vdict! { "id" => r.id as i64, "pts" => &pts, "tails" => &tails, "chain" => r.chain, "len" => r.len, "strain" => r.strain, "who" => who }.to_variant()
             })
             .collect()
     }

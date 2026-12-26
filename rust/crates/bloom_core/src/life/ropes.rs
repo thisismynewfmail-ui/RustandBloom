@@ -41,6 +41,22 @@ fn hold_on(a: &Live, p: Part) -> Vec3 {
     a.pos + Vec3::Y * a.tall * k
 }
 
+impl Rope {
+    /// The two tails from its end to the wrists of whoever hangs from it.
+    pub fn tails(&self, st: &Stage) -> Vec<[Vec3; 2]> {
+        let mut v = vec![];
+        for e in &self.ends {
+            let End::Body(id, p) = e else { continue };
+            let Some(a) = st.get(*id).filter(|a| a.bound == Bound::Hung && a.stance == Stance::Hang) else { continue };
+            let (from, turn) = (hold_on(a, *p), glam::Quat::from_rotation_y(a.yaw));
+            for side in [-1.0f32, 1.0] {
+                v.push([from, a.pos + turn * (Vec3::from(crate::anim::WRISTS_UP) * Vec3::new(side, 1.0, 1.0)) * a.tall]);
+            }
+        }
+        v
+    }
+}
+
 impl Stage {
     pub fn tie(&mut self, a: End, b: End, len: f32, chain: bool) -> u32 {
         self.next_thing += 1;

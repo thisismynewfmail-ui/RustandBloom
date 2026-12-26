@@ -700,6 +700,7 @@ impl Stage {
                 }
             }
             React::Down { t } => {
+                self.slump(a);
                 a.stance = Stance::Down;
                 a.act = Act::None;
                 a.hold = [0; 2];
