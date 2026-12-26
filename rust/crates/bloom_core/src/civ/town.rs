@@ -601,7 +601,7 @@ impl Planner<'_> {
 
     fn order(&mut self, arch: u16, tier: f32) -> Order {
         let a = &ARCHES[arch as usize];
-        Order { arch, culture: self.s.culture, tier: (tier.round().clamp(0.0, 4.0) as u8).clamp(a.tier.0, a.tier.1), seed: self.r.next_u64(), attached: [false; 4], w: 0, d: 0 }
+        Order { arch, culture: self.s.culture, tier: (tier.round().clamp(0.0, 4.0) as u8).clamp(a.tier.0, a.tier.1), seed: self.r.next_u64(), attached: [false; 4], w: 0, d: 0, look: 0 }
     }
 
     /// All the street fronts, nearest the middle first: facing, line, range, reach.

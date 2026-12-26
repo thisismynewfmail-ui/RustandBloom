@@ -97,12 +97,18 @@ pub struct Style {
     pub storey: i32,
     pub vines: f32,
     pub decay: f32,
+    /// which of its people's families of building it belongs to (`face`)
+    pub fam: u8,
 }
 
 type Pal = (Id, Id, Id, Id, Id, Id, Id);
 // base, ground wall, upper wall, frame, trim, roof, gable
 
 pub fn style(culture: u8, tier: u8, seed: u64) -> Style {
+    style_as(culture, tier, 0, seed)
+}
+/// The same, in the family a street has settled on: `look` counts from one, nought has no opinion.
+pub fn style_as(culture: u8, tier: u8, look: u8, seed: u64) -> Style {
     let mut r = Rng::new(seed ^ 0x57F1);
     let t = tier.min(4) as usize;
     let pals: &[Pal] = match (culture, t) {
@@ -162,7 +168,7 @@ pub fn style(culture: u8, tier: u8, seed: u64) -> Style {
         culture, tier: t as u8, base: p.0, wall: p.1, upper: p.2, frame: p.3, trim: p.4, roof: p.5, gable: p.6,
         glass: WINDOW, shutter: AIR, door: DOOR_OAK, floor: woods[t], floor_up: woods[t], wet: TILE_WHITE, inner: PLASTER_CREAM, ceil: woods[t.min(3)],
         stair: woods[t], path: PATH, awning: AWNING_RED, fence: fence_of(SPRUCE), lamp: LANTERN, lamp_in: st(LANTERN, 1), sign: OAK,
-        win: Win::Cottage, edge: Edge::Log, cornice: false, roofs: [Roof::Gable; 3], eave: 1, storey: 4, vines: 0.0, decay: [0.10, 0.04, 0.0, 0.0, 0.0][t],
+        win: Win::Cottage, edge: Edge::Log, cornice: false, roofs: [Roof::Gable; 3], eave: 1, storey: 4, vines: 0.0, decay: [0.10, 0.04, 0.0, 0.0, 0.0][t], fam: 0,
     };
     match culture {
         HEARTH => {
@@ -340,6 +346,7 @@ pub fn style(culture: u8, tier: u8, seed: u64) -> Style {
             s.awning = BIO_HIDE;
         }
     }
+    super::face::kit(&mut s, look, &mut r);
     s
 }
 

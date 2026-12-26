@@ -487,7 +487,7 @@ mod tests {
             .flat_map(|a| (0..9u8).filter(move |c| builds(*c, a)).flat_map(move |c| (0..3u64).map(move |s| (a, c, s))))
             .map(|(a, c, s)| {
                 let t = ARCHES[a as usize].tier;
-                Order { arch: a, culture: c, tier: t.0 + ((c as u64 + a as u64 + s) % (t.1 - t.0 + 1) as u64) as u8, seed: 900 + a as u64 * 97 + c as u64 * 13 + s, attached: [false, s == 1, false, s >= 1], w: 0, d: 0 }
+                Order { arch: a, culture: c, tier: t.0 + ((c as u64 + a as u64 + s) % (t.1 - t.0 + 1) as u64) as u8, seed: 900 + a as u64 * 97 + c as u64 * 13 + s, attached: [false, s == 1, false, s >= 1], w: 0, d: 0, look: 0 }
             })
             .collect();
         let next = std::sync::atomic::AtomicUsize::new(0);
@@ -528,7 +528,7 @@ mod tests {
     fn look_at_one() {
         let v: Vec<u64> = std::env::var("ONE").unwrap_or_default().split(',').filter_map(|x| x.parse().ok()).collect();
         let b = |i: usize| v.get(i).is_some_and(|x| *x > 0);
-        let o = Order { arch: v[0] as u16, culture: v[1] as u8, tier: v[2] as u8, seed: v[3], attached: [false, b(5), b(6), b(4)], w: 0, d: 0 };
+        let o = Order { arch: v[0] as u16, culture: v[1] as u8, tier: v[2] as u8, seed: v[3], attached: [false, b(5), b(6), b(4)], w: 0, d: 0, look: 0 };
         let p = build(&o);
         let k = Walk::of(&p.c);
         for t in lost(&p.c).1.into_iter().take(4) {

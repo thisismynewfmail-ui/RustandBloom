@@ -7,7 +7,7 @@
 //! `arch` one or several names (underscores for blanks), side by side; `culture` and `tier` may be lists too, and then
 //! every combination stands in the row. `yaw pitch zoom` move the eye, `hour` the sun; `cut=y` takes the roof off at that
 //! height, `cut=z` slices the front away to that depth; `size=960x600`; `ground=grass|paved|sand|snow`; `row=1` builds
-//! them as a street, wall to wall; `at=x,y,z` puts the eye there and looks along `yaw pitch`, inside a room for instance.
+//! them as a street, wall to wall, and `look=3` in the third family their people have; `at=x,y,z` puts the eye there and looks along `yaw pitch`, inside a room for instance.
 use bloom_core::civ::{arch::*, canvas::KEEP, plan};
 use bloom_core::world::{block::*, props, tex};
 use glam::{Quat, Vec3};
@@ -36,7 +36,7 @@ impl World {
         let r = Quat::from_rotation_y(yaw);
         for q in v {
             let mut q = *q;
-            q.p = q.p.map(|p| at + r * p);
+            q.p = q.p.map(|p| at + r * (p / 32.0));
             q.n = r * q.n;
             let k = self.q.len() as u32;
             let (lo, hi) = q.p.iter().fold((Vec3::splat(1e9), Vec3::splat(-1e9)), |(a, b), p| (a.min(*p), b.max(*p)));
@@ -223,6 +223,7 @@ fn main() {
     let (iw, ih) = opt("size").and_then(|s| s.split_once('x').map(|(a, b)| (a.parse().unwrap_or(960usize), b.parse().unwrap_or(600usize)))).unwrap_or((960, 600));
     let names: Vec<String> = opt("arch").unwrap_or("cottage".into()).split(',').map(|s| s.replace('_', " ")).collect();
     let row = num("row", 0.0) > 0.0;
+    let look = num("look", 0.0) as u8;
     let mut plans = vec![];
     for n in &names {
         let Some(a) = find(n) else { eprintln!("nothing is called {n}"); continue };
@@ -230,7 +231,7 @@ fn main() {
             for t in list("tier", "2") {
                 for s in list("seed", "1") {
                     if !builds(c, a) { continue }
-                    plans.push((plans.len(), plan::Order { arch: a, culture: c, tier: t, seed: s as u64, attached: [false; 4], w: 0, d: 0 }));
+                    plans.push((plans.len(), plan::Order { arch: a, culture: c, tier: t, seed: s as u64, attached: [false; 4], w: 0, d: 0, look }));
                 }
             }
         }
@@ -314,7 +315,7 @@ fn main() {
         Vec3::new(EDGE as f32 + v[0], G as f32 + v[1], (EDGE + 6) as f32 + v[2])
     } else {
         let wide = (n[0] - EDGE * 2) as f32;
-        let mid = Vec3::new(n[0] as f32 * 0.5, G as f32 + tallest as f32 * num("look", 0.42), EDGE as f32 + 6.0 + front as f32 * 0.4);
+        let mid = Vec3::new(n[0] as f32 * 0.5, G as f32 + tallest as f32 * num("aim", 0.42), EDGE as f32 + 6.0 + front as f32 * 0.4);
         let far = ((wide * 0.5 + front as f32 * 0.35) / (fov * aspect)).max((tallest as f32 * 0.62 + 3.0) / fov) * 1.12 / num("zoom", 1.0);
         mid - fwd * far
     };
