@@ -956,6 +956,16 @@ impl Animator {
         fr.update_from(&self.rest, pose, ua.i());
     }
 
+    /// Carry a hand somewhere after everything else has had its say. `p` is in the body's
+    /// own space, texels; `palm` faces inward.
+    pub fn present(&mut self, right: bool, p: Vec3, w: f32, grip: f32) {
+        let mut pose = std::mem::take(&mut self.pose);
+        let mut fr = self.frames.clone();
+        self.reach(&mut pose, &mut fr, if right { 1.0 } else { -1.0 }, p, w, P::In, grip, A::Tgt);
+        self.pose = pose;
+        self.frames = fr;
+    }
+
     /// Whole-body stances that are not standing up.
     fn special_pose(&mut self, q: &mut Pose, dt: f32, d: &Drive, v: f32) {
         let s = self.shape.clone();

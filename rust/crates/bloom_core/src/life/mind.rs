@@ -78,6 +78,9 @@ pub struct Errand {
     pub to: [f32; 3],
     /// what tipped it, loudest first
     pub why: String,
+    /// the notice this answers, if any
+    #[serde(default)]
+    pub task: u32,
 }
 
 /// What the moment looks like from inside one head.
@@ -157,6 +160,12 @@ impl Net {
         (&self.a, &self.b, NI, NH, NG)
     }
 }
+
+/// What each of the forty means, for whoever is looking in.
+pub const SENSES: [&str; NI] = [
+    "hunger", "thirst", "tiredness", "bladder", "grime", "loneliness", "dullness", "discomfort", "danger", "aimlessness", "joy", "sadness", "anger", "fear", "grief", "boredom", "love", "shame",
+    "morning", "noon", "on shift", "day off", "rain", "cold", "dark", "alarm", "outgoing", "careful", "curious", "fierce", "night owl", "restraint", "open", "money", "wounds", "drink", "young", "old", "married", "employed",
+];
 
 pub fn senses(p: &Person, ph: &Pheno, c: &Clock, m: &Moment) -> [f32; NI] {
     let a = std::f32::consts::TAU * m.hour / 24.0;

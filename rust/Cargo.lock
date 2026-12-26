@@ -28,7 +28,6 @@ name = "bloom_core"
 version = "0.1.0"
 dependencies = [
  "bincode",
- "crossbeam-channel",
  "glam 0.30.10",
  "lz4_flex",
  "parking_lot",

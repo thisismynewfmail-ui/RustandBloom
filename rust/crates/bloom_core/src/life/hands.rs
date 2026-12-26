@@ -1,0 +1,1321 @@
+//! What the player's hands can do: point, take, use, break, build, make, trade.
+
+use super::folk::{self, Firm};
+use super::item::{self, *};
+use super::live::*;
+use super::med::Part;
+use super::mind::Goal;
+use super::person::{Id, *};
+use super::space::{self, Solid};
+use super::stage::*;
+use crate::rng::hash;
+use crate::world::block::{self, *};
+use crate::world::chunk::Reader;
+use crate::world::props::{self, p, Prop, Use};
+use glam::Vec3;
+use serde::{Deserialize, Serialize};
+
+/// Slots across the belt; the rest of the bag comes after them.
+pub const BELT: usize = 9;
+pub const BAG: usize = 36;
+
+/// Whatever the crosshair rests on.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Aim {
+    None,
+    Block { cell: (i32, i32, i32), next: (i32, i32, i32), state: State, at: Vec3, normal: Vec3, dist: f32 },
+    Prop { prop: Box<Prop>, at: Vec3, dist: f32 },
+    Person { id: Id, at: Vec3, dist: f32, h: f32, side: f32 },
+    Thing { id: u32, dist: f32 },
+    Beast { id: Id, at: Vec3, dist: f32 },
+}
+
+/// Something lying about, small enough to fall.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Thing {
+    pub id: u32,
+    pub stack: Stack,
+    pub pos: Vec3,
+    pub vel: Vec3,
+    pub age: f32,
+    pub rest: bool,
+}
+
+/// Anywhere items can be kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Box_ { Me, Lot(u16, u16), Chest(i32, i32, i32), Person(Id) }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, Play, Wash, Relieve, Cook, Open, Close, Knock, Pick, Store, Switch, Take, Craft, Groom, Look, Harvest, Bind, Shove, Comfort, Steal, Pet, Feed, Gather, Use }
+impl Verb {
+    pub fn text(self) -> &'static str {
+        match self {
+            Verb::Talk => "Talk", Verb::Trade => "Trade", Verb::Search => "Search", Verb::Tend => "Tend wounds", Verb::Free => "Set free", Verb::Sit => "Sit", Verb::Sleep => "Sleep",
+            Verb::Eat => "Eat", Verb::Drink => "Drink", Verb::Read => "Read", Verb::Play => "Play", Verb::Wash => "Wash", Verb::Relieve => "Use", Verb::Cook => "Cook", Verb::Open => "Open",
+            Verb::Close => "Close", Verb::Knock => "Knock", Verb::Pick => "Pick the lock", Verb::Store => "Look inside", Verb::Switch => "Switch", Verb::Take => "Pick up", Verb::Craft => "Work at",
+            Verb::Groom => "Look in the mirror", Verb::Look => "Look closely", Verb::Harvest => "Harvest", Verb::Bind => "Bind", Verb::Shove => "Shove", Verb::Comfort => "Put a hand on their shoulder",
+            Verb::Steal => "Steal", Verb::Pet => "Pet", Verb::Feed => "Feed", Verb::Gather => "Milk, shear or skin", Verb::Use => "Use",
+        }
+    }
+}
+
+/// What a use of the hands leaves for the interface to do.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Then { Nothing, Say(String), OpenBox(Box_), OpenBench(block::Id), OpenTalk(Id), OpenTrade(Id), OpenMirror, OpenBook { title: String, text: String, key: Option<(u32, u16)> }, OpenBoard, SitAt { at: Vec3, yaw: f32, h: f32 }, SleepAt { at: Vec3, yaw: f32, h: f32 }, Tune(&'static str) }
+
+impl Stage {
+    pub fn me(&mut self) -> &mut Person {
+        self.soc.p_mut(PLAYER)
+    }
+
+    /// The first thing along the line of sight.
+    pub fn aim(&self, eye: Vec3, dir: Vec3, reach: f32) -> Aim {
+        let store = self.store.clone();
+        let mut r = Reader::new(&store);
+        let dir = dir.normalize_or(Vec3::NEG_Z);
+        let inv = dir.map(|v| if v.abs() < 1e-6 { 1e6 } else { 1.0 / v });
+        let mut best = Aim::None;
+        let mut far = reach;
+        if let Some(h) = space::cast(&mut r, eye, dir, reach, false) {
+            far = h.dist;
+            let n = h.normal.as_ivec3();
+            best = Aim::Block { cell: h.cell, next: (h.cell.0 + n.x, h.cell.1 + n.y, h.cell.2 + n.z), state: h.state, at: h.at, normal: h.normal, dist: h.dist };
+        }
+        let (x0, x1) = (((eye.x - reach - 2.0) as i32) >> 5, ((eye.x + reach + 2.0) as i32) >> 5);
+        let (z0, z1) = (((eye.z - reach - 2.0) as i32) >> 5, ((eye.z + reach + 2.0) as i32) >> 5);
+        for cx in x0..=x1 {
+            for cz in z0..=z1 {
+                let Some(c) = self.store.col(cx, cz) else { continue };
+                for q in &c.read().props {
+                    let b = space::prop_box(q);
+                    // small things are easier to point at than they look
+                    let grow = if b[3] - b[0] < 0.3 { 0.06 } else { 0.0 };
+                    if let Some((d, _)) = space::ray_box(eye, inv, Vec3::new(b[0] - grow, b[1], b[2] - grow), Vec3::new(b[3] + grow, b[4] + grow, b[5] + grow)) {
+                        // things on a table win over the table
+                        let d = if props::DEFS[q.kind as usize].carry { d - 0.12 } else { d };
+                        if d < far {
+                            far = d;
+                            best = Aim::Prop { prop: Box::new(q.clone()), at: eye + dir * d, dist: d };
+                        }
+                    }
+                }
+            }
+        }
+        for t in &self.things {
+            let h = Vec3::splat(0.17);
+            if let Some((d, _)) = space::ray_box(eye, inv, t.pos - h, t.pos + h) {
+                if d - 0.1 < far {
+                    far = d;
+                    best = Aim::Thing { id: t.id, dist: d };
+                }
+            }
+        }
+        for s in self.shades.iter().filter(|s| s.id != PLAYER) {
+            let (lo, hi) = super::fight::hull(s);
+            if let Some((d, _)) = space::ray_box(eye, inv, lo, hi) {
+                if d < far {
+                    far = d;
+                    let at = eye + dir * d;
+                    if super::beast::is_beast(s.id) {
+                        best = Aim::Beast { id: s.id, at, dist: d };
+                        continue;
+                    }
+                    let right = Vec3::new(s.yaw.cos(), 0.0, -s.yaw.sin());
+                    best = Aim::Person { id: s.id, at, dist: d, h: ((at.y - s.pos.y) / s.tall.max(0.4)).clamp(0.02, 0.99), side: ((at - s.pos).dot(right) / 0.26).clamp(-1.0, 1.0) };
+                }
+            }
+        }
+        best
+    }
+
+    /// Who does this spot belong to, if not the player or everyone?
+    pub fn landlord(&self, x: i32, z: i32) -> Id {
+        let Some(l) = self.soc.land.lot_at(x, z) else { return 0 };
+        let a = self.soc.arch(l);
+        if super::sense::public(a) {
+            return 0;
+        }
+        let me = self.soc.p(PLAYER);
+        let f = self.soc.lots.get(&l);
+        let o = f.map_or(0, |f| f.owner);
+        let mine = o == PLAYER || me.home.is_some_and(|h| (h.town, h.lot) == l) || me.post.is_some_and(|h| (h.town, h.lot) == l) || o == me.partner && o != 0;
+        if mine { 0 } else { o }
+    }
+
+    /// What can be done with what one is looking at, likeliest first.
+    pub fn verbs(&self, a: &Aim) -> Vec<Verb> {
+        let mut v = vec![];
+        let near = |d: f32| d < 3.4;
+        match a {
+            Aim::Person { id, dist, .. } if near(*dist) => {
+                let q = self.soc.p(*id);
+                let kin = self.get(*id).map_or(React::None, |l| l.react);
+                if !q.alive() {
+                    v.push(Verb::Search);
+                } else if matches!(kin, React::Down { .. }) || !q.body.conscious() {
+                    v.extend([Verb::Tend, Verb::Search, Verb::Bind]);
+                } else {
+                    v.push(Verb::Talk);
+                    if q.role == Role::Stock {
+                        v.push(Verb::Free);
+                    }
+                    if q.body.bleeding() > 0.01 || q.body.pain > 0.1 {
+                        v.push(Verb::Tend);
+                    }
+                    if q.post.is_some_and(|p| folk::sells(self.soc.arch((p.town, p.lot)))) || q.role == Role::Trader {
+                        v.push(Verb::Trade);
+                    }
+                    v.push(Verb::Comfort);
+                    v.push(Verb::Shove);
+                    if self.soc.p(PLAYER).bag.count(CUFFS) + self.soc.p(PLAYER).bag.count(ROPE_COIL) > 0 && matches!(kin, React::Yield { .. }) {
+                        v.push(Verb::Bind);
+                    }
+                }
+            }
+            Aim::Prop { prop, dist, .. } if near(*dist) => {
+                let d = &props::DEFS[prop.kind as usize];
+                v.extend(match d.what {
+                    Use::Sit(_) => Some(Verb::Sit),
+                    Use::Sleep(_) => Some(Verb::Sleep),
+                    Use::Eat(_) if prop.fill > 0.0 => Some(Verb::Eat),
+                    Use::Drink(..) if prop.fill > 0.0 => Some(Verb::Drink),
+                    Use::Read(_) => Some(Verb::Read),
+                    Use::Play(_) | Use::Music(_) => Some(Verb::Play),
+                    Use::Wash(_) => Some(Verb::Wash),
+                    Use::Relieve => Some(Verb::Relieve),
+                    Use::Cook(_) => Some(Verb::Cook),
+                    Use::Store(_) => Some(Verb::Store),
+                    Use::Light | Use::Warm(_) => Some(Verb::Switch),
+                    Use::Groom(_) => Some(Verb::Groom),
+                    Use::Vend | Use::Phone | Use::Write => Some(Verb::Use),
+                    Use::Admire(_) | Use::Dread(_) => Some(Verb::Look),
+                    _ => None,
+                });
+                if d.carry {
+                    v.push(if self.landlord(prop.pos[0] as i32, prop.pos[2] as i32) != 0 { Verb::Steal } else { Verb::Take });
+                } else if self.landlord(prop.pos[0] as i32, prop.pos[2] as i32) == 0 {
+                    v.push(Verb::Take);
+                }
+            }
+            Aim::Thing { .. } => v.push(Verb::Take),
+            Aim::Beast { id, dist, .. } if near(*dist) => {
+                if let Some(c) = self.beast(*id) {
+                    if !c.alive() {
+                        v.push(Verb::Gather);
+                    } else if !c.kind().machine {
+                        let food = self.soc.p(PLAYER).bag.iter().any(|s| matches!(s.def().kind, What::Food { .. }));
+                        if food {
+                            v.push(Verb::Feed);
+                        }
+                        v.push(Verb::Pet);
+                        if c.owner != 0 {
+                            v.push(Verb::Gather);
+                        }
+                    }
+                }
+            }
+            Aim::Block { state, dist, .. } if near(*dist) => {
+                let k = fast()[id(*state) as usize].kind;
+                match k {
+                    block::Kind::Door => {
+                        let locked = meta(*state) & 16 != 0;
+                        if meta(*state) & 4 != 0 { v.push(Verb::Close) } else if locked { v.extend([Verb::Knock, Verb::Pick]) } else { v.push(Verb::Open) }
+                    }
+                    block::Kind::Model if id(*state) == ST_CHEST => v.push(Verb::Store),
+                    block::Kind::Model if id(*state) == ST_BED => v.push(Verb::Sleep),
+                    block::Kind::Model if id(*state) == ST_BOARD => v.push(Verb::Read),
+                    block::Kind::Model => v.push(Verb::Craft),
+                    block::Kind::Crop if meta(*state) & 7 >= 6 => v.push(Verb::Harvest),
+                    _ if id(*state) == BERRY_BUSH => v.push(Verb::Harvest),
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+        v
+    }
+
+    /// Name of what is being looked at, and a second line about it.
+    pub fn label(&self, a: &Aim) -> (String, String) {
+        match a {
+            Aim::Person { id, .. } => {
+                let q = self.soc.p(*id);
+                let known = q.tie(PLAYER).map_or(0.0, |t| t.known) > 0.08 || self.soc.p(PLAYER).tie(*id).is_some_and(|t| t.known > 0.08);
+                let what = if !q.alive() { "dead".to_string() } else { q.role.title().to_string() };
+                if known { (q.name(), what) } else { (what, String::new()) }
+            }
+            Aim::Prop { prop, .. } => {
+                let o = self.landlord(prop.pos[0] as i32, prop.pos[2] as i32);
+                (props::DEFS[prop.kind as usize].name.to_string(), if o != 0 { format!("belongs to {}", self.soc.p(o).given) } else { String::new() })
+            }
+            Aim::Block { state, cell, .. } => {
+                let b = &BLOCKS[(id(*state) as usize).min(BLOCKS.len() - 1)];
+                if b.kind == block::Kind::Model || b.kind == block::Kind::Door {
+                    let o = self.bench_owner(*cell);
+                    let whose = if o != 0 { format!("{}'s", self.soc.p(o).given) } else { String::new() };
+                    (b.name.to_string(), if b.kind == block::Kind::Door && meta(*state) & 16 != 0 { "locked".into() } else { whose })
+                } else {
+                    (b.name.to_string(), String::new())
+                }
+            }
+            Aim::Beast { id, .. } => self.beast(*id).map_or_else(Default::default, |c| {
+                let n = if c.name.is_empty() { c.kind().name.to_string() } else { c.name.clone() };
+                let how = if !c.alive() { "dead".to_string() } else if c.owner == PLAYER { "yours".into() } else if c.owner > 1 { format!("{}'s", self.soc.p(c.owner).given) } else { String::new() };
+                (n, how)
+            }),
+            Aim::Thing { id, .. } => self.things.iter().find(|t| t.id == *id).map_or_else(Default::default, |t| (t.stack.name(), if t.stack.n > 1 { format!("{}", t.stack.n) } else { String::new() })),
+            Aim::None => Default::default(),
+        }
+    }
+    pub fn bench_owner(&self, c: (i32, i32, i32)) -> Id {
+        let Some(l) = self.soc.land.lot_at(c.0, c.2) else { return 0 };
+        let spots = &self.soc.land.towns[l.0 as usize].lots[l.1 as usize].spots;
+        spots.iter().position(|s| (s.at[0] - c.0 as f32 - 0.5).abs() < 0.3 && (s.at[2] - c.2 as f32 - 0.5).abs() < 0.3 && (s.at[1] - c.1 as f32).abs() < 0.6).map_or(0, |i| self.soc.owner(l, i as u16))
+    }
+
+    // ------------------------------------------------------------- boxes
+
+    pub fn open_box(&mut self, b: Box_) -> &mut Bag {
+        match b {
+            Box_::Me => &mut self.soc.p_mut(PLAYER).bag,
+            Box_::Person(id) => &mut self.soc.p_mut(id).bag,
+            Box_::Lot(t, l) => {
+                let f = self.soc.lots.entry((t, l)).or_insert_with(Firm::default);
+                if f.stock.slots.len() < 18 {
+                    f.stock.slots.resize(18, None);
+                }
+                &mut f.stock
+            }
+            Box_::Chest(x, y, z) => self.chests.entry((x, y, z)).or_insert_with(|| Bag::sized(27)),
+        }
+    }
+
+    /// Move part of a stack from one place to another; swap if it will not join.
+    pub fn shift(&mut self, from: (Box_, usize), to: (Box_, usize), n: u16) -> bool {
+        if from == to {
+            return false;
+        }
+        let Some(s) = self.open_box(from.0).slots.get_mut(from.1).and_then(|s| s.take()) else { return false };
+        let k = n.min(s.n).max(1);
+        let mut part = s.clone();
+        part.n = k;
+        let theirs = self.belongs(from.0);
+        let b = self.open_box(to.0);
+        if to.1 >= b.slots.len() {
+            self.open_box(from.0).slots[from.1] = Some(s);
+            return false;
+        }
+        let max = part.def().stack;
+        let mut over = 0;
+        match &mut b.slots[to.1] {
+            Some(t) if t.id == part.id && t.q == part.q && t.wear == part.wear && t.text == part.text && t.data == part.data && max > 1 => {
+                let room = (max - t.n.min(max)).min(part.n);
+                t.n += room;
+                over = part.n - room;
+            }
+            slot => {
+                let old = slot.replace(part.clone());
+                if let Some(o) = old {
+                    if k < s.n {
+                        // no room to split into: put it all back
+                        *slot = Some(o);
+                        self.open_box(from.0).slots[from.1] = Some(s);
+                        return false;
+                    }
+                    self.open_box(from.0).slots[from.1] = Some(o);
+                }
+            }
+        }
+        let left = s.n - k + over;
+        if left > 0 {
+            let f = &mut self.open_box(from.0).slots[from.1];
+            if f.is_none() {
+                *f = Some(Stack { n: left, ..s.clone() });
+            }
+        }
+        if theirs != 0 && to.0 == Box_::Me {
+            self.caught(theirs, s.value() * k as f32);
+        }
+        true
+    }
+    /// Whose things are in a box, if taking them would be theft.
+    fn belongs(&self, b: Box_) -> Id {
+        match b {
+            Box_::Lot(t, l) => {
+                let s = &self.soc.land.towns[t as usize].lots[l as usize].stand;
+                self.landlord(s.x + s.w / 2, s.z + s.d / 2)
+            }
+            Box_::Person(id) => if self.soc.p(id).alive() && self.soc.p(id).follows != PLAYER && self.soc.p(id).partner != PLAYER { id } else { 0 },
+            _ => 0,
+        }
+    }
+    /// Did anyone see that?
+    pub fn caught(&mut self, owner: Id, worth: f32) {
+        let seen: Vec<Id> = self.live.iter().flatten().filter(|a| a.seen.iter().any(|s| s.id == PLAYER && s.sure > 0.5 && s.t < 1.0)).map(|a| a.id).collect();
+        self.me().practise(Skill::Stealth, 0.4);
+        if seen.is_empty() {
+            return;
+        }
+        let town = self.soc.p(seen[0]).town;
+        self.me().wanted += 3.0 + worth * 0.5;
+        self.soc.deed(Deed::Stole, PLAYER, owner, town, None, String::new());
+        let now = self.soc.clock.t;
+        let m = Memory { when: now, act: Deed::Stole, by: PLAYER, to: owner, place: town, feel: -0.45, sure: 1.0, from: 0, note: String::new() };
+        for w in &seen {
+            self.soc.hear(*w, &m, PLAYER);
+            if let Some(a) = self.get_mut(*w) {
+                a.feel("anger", 0.5);
+                a.focus = Focus { at: a.eye(), who: PLAYER, pull: 1.4, until: 1e9 };
+            }
+        }
+        self.events.push(Event::Toast(format!("{} saw that.", self.soc.p(seen[0]).given)));
+    }
+
+    /// Hand something to the player, or drop it at their feet.
+    pub fn give(&mut self, s: Stack) {
+        if let Some(left) = self.me().bag.add(s) {
+            let at = self.you.pos + Vec3::Y * 1.1 + self.you.look * 0.6;
+            self.drop_at(left, at, self.you.look * 2.0);
+        }
+    }
+    pub fn drop_at(&mut self, stack: Stack, pos: Vec3, vel: Vec3) {
+        self.next_thing += 1;
+        self.things.push(Thing { id: self.next_thing, stack, pos, vel, age: 0.0, rest: false });
+        if self.things.len() > 400 {
+            self.things.remove(0);
+        }
+    }
+
+    /// Loose things fall, roll and are swept up by whoever walks over them.
+    pub fn loose(&mut self, dt: f32) {
+        let store = self.store.clone();
+        let mut r = Reader::new(&store);
+        let mut sol = Solid::default();
+        let me = self.you.pos + Vec3::Y * 0.6;
+        let here = self.you.here && self.soc.p(PLAYER).alive();
+        let mut got = vec![];
+        for t in &mut self.things {
+            t.age += dt;
+            let d = me - t.pos;
+            if here && t.age > 0.8 && d.length() < 1.6 {
+                // drawn in, as things are
+                t.rest = false;
+                t.vel = d.normalize_or_zero() * 6.0;
+                if d.length() < 0.55 {
+                    got.push(t.id);
+                }
+            }
+            if t.rest {
+                continue;
+            }
+            t.vel.y -= 16.0 * dt;
+            t.vel *= 1.0 - 0.6 * dt;
+            let k = space::Bulk { r: 0.12, h: 0.24 };
+            sol.gather(&mut r, None, t.pos - Vec3::splat(0.6), t.pos + Vec3::splat(0.6));
+            let hit = space::slide(&mut sol, &mut r, &mut t.pos, &mut t.vel, k, dt, 0.0);
+            if hit.water > 0.3 {
+                t.vel.y += 26.0 * dt;
+                t.vel *= 0.9;
+            }
+            if hit.ground {
+                t.vel.x *= 0.7;
+                t.vel.z *= 0.7;
+                t.rest = t.vel.length() < 0.15;
+            }
+        }
+        for id in got {
+            self.pick_up(id);
+        }
+        self.things.retain(|t| t.age < 1800.0);
+    }
+    pub fn pick_up(&mut self, id: u32) {
+        let Some(i) = self.things.iter().position(|t| t.id == id) else { return };
+        let t = self.things.swap_remove(i);
+        let pos = t.pos;
+        self.events.push(Event::Sound { name: "pop", at: pos, loud: 0.4 });
+        if let Some(left) = self.me().bag.add(t.stack.clone()) {
+            self.things.push(Thing { stack: left, age: -2.0, ..t });
+        }
+    }
+
+    // ------------------------------------------------------------- breaking and building
+
+    /// Seconds to break a block with what is in the hand.
+    pub fn toughness(&self, s: State, tool: Option<&Stack>) -> f32 {
+        if self.god {
+            return 0.04;
+        }
+        let b = &BLOCKS[(id(s) as usize).min(BLOCKS.len() - 1)];
+        let kind = tool.map(|t| (t.def().kind, t.q));
+        let fast_at = |t: Tool| match t {
+            Tool::Pick => b.flags & (f::ROCK | f::METAL) != 0,
+            Tool::Axe | Tool::Saw => b.flags & f::WOOD != 0 || matches!(b.kind, block::Kind::Leaves | block::Kind::Door | block::Kind::Model),
+            Tool::Shovel | Tool::Hoe => b.flags & (f::SOIL | f::SAND) != 0 || b.kind == block::Kind::Layer,
+            Tool::Shears | Tool::Sickle => matches!(b.kind, block::Kind::Leaves | block::Kind::Plant | block::Kind::Crop | block::Kind::Vine),
+            Tool::Hammer => b.flags & f::ROCK != 0 || b.kind == block::Kind::Glass,
+            _ => false,
+        };
+        let k = match kind {
+            Some((What::Use(t), q)) if fast_at(t) => 7.0 - q as f32 * 0.6,
+            Some((What::Weapon(_), _)) if b.flags & f::WOOD != 0 => 1.6,
+            _ => 1.0,
+        };
+        let skill = 1.0 + 0.5 * self.soc.p(PLAYER).skill(Skill::Build);
+        (b.hard.max(0.05) * 0.9 / k / skill).max(0.04)
+    }
+
+    /// Take a block out of the world; what it leaves falls where it stood.
+    pub fn smash(&mut self, c: (i32, i32, i32), by: Id, keep: bool) -> bool {
+        let Some(s) = self.store.get(c.0, c.1, c.2) else { return false };
+        if s == AIR || BLOCKS[(id(s) as usize).min(BLOCKS.len() - 1)].hard > 900.0 {
+            return false;
+        }
+        space::put(&self.store, c.0, c.1, c.2, AIR);
+        self.changed(c);
+        let at = Vec3::new(c.0 as f32 + 0.5, c.1 as f32 + 0.4, c.2 as f32 + 0.5);
+        self.events.push(Event::Sound { name: dig_sound(s), at, loud: 0.7 });
+        self.noises.push(Noise { at, loud: 7.0, by, dire: false });
+        if keep {
+            for d in item::drops(s, &mut self.rng) {
+                let v = Vec3::new(self.rng.range(-1.0, 1.0), 2.4, self.rng.range(-1.0, 1.0));
+                self.drop_at(d, at, v);
+            }
+        }
+        // the other half of a door, and whatever was standing on it
+        if fast()[id(s) as usize].kind == block::Kind::Door {
+            let o = if meta(s) & 8 != 0 { c.1 - 1 } else { c.1 + 1 };
+            if self.store.get(c.0, o, c.2).is_some_and(|q| id(q) == id(s)) {
+                space::put(&self.store, c.0, o, c.2, AIR);
+                self.changed((c.0, o, c.2));
+            }
+        }
+        let up = (c.0, c.1 + 1, c.2);
+        if let Some(u) = self.store.get(up.0, up.1, up.2) {
+            if matches!(fast()[id(u) as usize].kind, block::Kind::Plant | block::Kind::Crop | block::Kind::Torch | block::Kind::Layer | block::Kind::Flat | block::Kind::Rail) || fast()[id(u) as usize].kind == block::Kind::Door && meta(u) & 8 == 0 {
+                self.smash(up, by, keep);
+            } else if fast()[id(u) as usize].flags & f::SAND != 0 || matches!(id(u), GRAVEL) {
+                self.topple(up);
+            }
+        }
+        if fast()[id(s) as usize].kind == block::Kind::Model && id(s) == ST_CHEST {
+            if let Some(b) = self.chests.remove(&c) {
+                for s in b.slots.into_iter().flatten() {
+                    self.drop_at(s, at, Vec3::Y * 2.0);
+                }
+            }
+        }
+        self.settle_props(c);
+        self.pour(c);
+        if by == PLAYER {
+            let o = self.landlord(c.0, c.2);
+            if o != 0 && !matches!(fast()[id(s) as usize].kind, block::Kind::Plant) {
+                self.caught(o, 6.0);
+            }
+        }
+        true
+    }
+
+    /// Loose earth follows gravity.
+    fn topple(&mut self, c: (i32, i32, i32)) {
+        let mut y = c.1;
+        while let Some(s) = self.store.get(c.0, y, c.2).filter(|s| fast()[id(*s) as usize].flags & f::SAND != 0 || id(*s) == GRAVEL) {
+            let mut to = y;
+            while to > 1 && self.store.get(c.0, to - 1, c.2).is_some_and(|b| matches!(fast()[id(b) as usize].kind, block::Kind::Air | block::Kind::Liquid | block::Kind::Plant)) {
+                to -= 1;
+            }
+            if to == y {
+                break;
+            }
+            space::put(&self.store, c.0, y, c.2, AIR);
+            space::put(&self.store, c.0, to, c.2, s);
+            self.changed((c.0, y, c.2));
+            self.changed((c.0, to, c.2));
+            y += 1;
+        }
+    }
+
+    /// Water finds its way into a hole beside or beneath it.
+    pub fn pour(&mut self, c: (i32, i32, i32)) {
+        let wet = |s: &Stage, q: (i32, i32, i32)| s.store.get(q.0, q.1, q.2).is_some_and(|b| id(b) == WATER);
+        let mut open = std::collections::VecDeque::from([(c, 0)]);
+        let mut n = 0;
+        while let Some((q, far)) = open.pop_front() {
+            let Some(s) = self.store.get(q.0, q.1, q.2) else { continue };
+            if !matches!(fast()[id(s) as usize].kind, block::Kind::Air | block::Kind::Plant) || far > 14 || n > 700 {
+                continue;
+            }
+            let above = wet(self, (q.0, q.1 + 1, q.2));
+            let beside = DIR.iter().any(|(a, b)| wet(self, (q.0 + a, q.1, q.2 + b)));
+            if !above && !beside {
+                continue;
+            }
+            space::put(&self.store, q.0, q.1, q.2, WATER);
+            self.changed(q);
+            n += 1;
+            open.push_front(((q.0, q.1 - 1, q.2), 0));
+            for (a, b) in DIR {
+                open.push_back(((q.0 + a, q.1, q.2 + b), far + 1));
+            }
+        }
+        if n > 0 {
+            self.events.push(Event::Sound { name: "splash", at: Vec3::new(c.0 as f32, c.1 as f32, c.2 as f32), loud: 0.6 });
+        }
+    }
+
+    /// Furniture whose floor has gone comes down to the next one.
+    fn settle_props(&mut self, c: (i32, i32, i32)) {
+        let store = self.store.clone();
+        let Some(col) = store.col(c.0 >> 5, c.2 >> 5) else { return };
+        let v: Vec<Prop> = col.read().props.iter().filter(|q| q.pos[0].floor() as i32 == c.0 && q.pos[2].floor() as i32 == c.2 && (q.pos[1] - c.1 as f32 - 1.0).abs() < 1.2).cloned().collect();
+        let mut r = Reader::new(&store);
+        for q in v {
+            let (h, _) = space::footing(&mut r, q.pos[0], q.pos[1], q.pos[2]);
+            if h < q.pos[1] - 0.2 {
+                self.lift(q.id, c.0 >> 5, c.2 >> 5);
+                self.stand_prop(Prop { pos: [q.pos[0], h.max(1.0), q.pos[2]], ..q });
+            }
+        }
+    }
+
+    pub fn changed(&mut self, c: (i32, i32, i32)) {
+        self.events.push(Event::Block { x: c.0, y: c.1, z: c.2 });
+    }
+
+    /// Put a block from the hand into the world. `turn` is the yaw of whoever places it.
+    pub fn build(&mut self, a: &Aim, item: u16, form: u16, turn: f32) -> bool {
+        let Aim::Block { cell, next, state, at, normal, .. } = a else { return false };
+        if item == 0 || item >= PROP0 {
+            return false;
+        }
+        // grass and snow give way to what is put on them
+        let soft = matches!(fast()[id(*state) as usize].kind, block::Kind::Plant | block::Kind::Layer | block::Kind::Vine) && !matches!(fast()[id(*state) as usize].kind, block::Kind::Crop);
+        let c = if soft { *cell } else { *next };
+        let here = self.store.get(c.0, c.1, c.2);
+        if !here.is_some_and(|s| matches!(fast()[id(s) as usize].kind, block::Kind::Air | block::Kind::Plant | block::Kind::Liquid | block::Kind::Layer | block::Kind::Vine)) {
+            return false;
+        }
+        let d = facing(turn);
+        let b = &BLOCKS[item as usize];
+        let up = at.y - at.y.floor() > 0.5;
+        let s = match b.kind {
+            block::Kind::Mat | block::Kind::Glass => st(item, shaped(form, d, up && normal.y < 0.5 || normal.y < -0.5)),
+            block::Kind::Door => {
+                let u = (c.0, c.1 + 1, c.2);
+                if !self.store.get(u.0, u.1, u.2).is_some_and(|s| s == AIR) {
+                    return false;
+                }
+                space::put(&self.store, u.0, u.1, u.2, st(item, d as u16 | 8));
+                self.changed(u);
+                st(item, d as u16)
+            }
+            block::Kind::Ladder | block::Kind::Vine => {
+                if normal.y.abs() > 0.5 {
+                    return false;
+                }
+                // hangs on the side it was pressed against
+                let n = (0..4).find(|k| DIR[*k] == (-normal.x as i32, -normal.z as i32)).unwrap_or(0);
+                st(item, n as u16)
+            }
+            block::Kind::Model => st(item, ((d + 2) % 4) as u16 | (self.soc.p(PLAYER).culture as u16) << 2),
+            _ => st(item, 0),
+        };
+        // not where somebody is standing
+        if !passable(s) {
+            let (lo, hi) = (Vec3::new(c.0 as f32, c.1 as f32, c.2 as f32), Vec3::new(c.0 as f32 + 1.0, c.1 as f32 + 1.0, c.2 as f32 + 1.0));
+            if self.shades.iter().any(|q| q.pos.x + 0.22 > lo.x && q.pos.x - 0.22 < hi.x && q.pos.z + 0.22 > lo.z && q.pos.z - 0.22 < hi.z && q.pos.y < hi.y - 0.02 && q.pos.y + q.tall > lo.y) {
+                return false;
+            }
+        }
+        space::put(&self.store, c.0, c.1, c.2, s);
+        self.changed(c);
+        self.events.push(Event::Sound { name: dig_sound(s), at: Vec3::new(c.0 as f32 + 0.5, c.1 as f32 + 0.5, c.2 as f32 + 0.5), loud: 0.5 });
+        self.me().practise(Skill::Build, 0.02);
+        true
+    }
+
+    /// Stand furniture or set down a cup.
+    pub fn stand_prop(&mut self, mut q: Prop) -> bool {
+        let (cx, cz) = ((q.pos[0].floor() as i32) >> 5, (q.pos[2].floor() as i32) >> 5);
+        let Some(c) = self.store.col(cx, cz) else { return false };
+        if q.id == 0 {
+            self.next_prop += 1;
+            q.id = self.next_prop;
+        }
+        let at = q.pos;
+        {
+            let mut c = c.write();
+            c.props.push(q);
+            c.version += 1;
+            c.ground += 1;
+            c.edited = true;
+        }
+        self.changed((at[0].floor() as i32, at[1].floor() as i32, at[2].floor() as i32));
+        true
+    }
+    /// Take a prop out of the world.
+    pub fn lift(&mut self, id: u32, cx: i32, cz: i32) -> Option<Prop> {
+        let c = self.store.col(cx, cz)?;
+        let q = {
+            let mut c = c.write();
+            let i = c.props.iter().position(|q| q.id == id)?;
+            let q = c.props.remove(i);
+            c.version += 1;
+            c.ground += 1;
+            c.edited = true;
+            q
+        };
+        self.changed((q.pos[0].floor() as i32, q.pos[1].floor() as i32, q.pos[2].floor() as i32));
+        Some(q)
+    }
+    fn refill(&mut self, q: &Prop, fill: f32) {
+        let (cx, cz) = ((q.pos[0].floor() as i32) >> 5, (q.pos[2].floor() as i32) >> 5);
+        if let Some(c) = self.store.col(cx, cz) {
+            let mut c = c.write();
+            if let Some(p) = c.props.iter_mut().find(|p| p.id == q.id) {
+                p.fill = fill;
+            }
+            c.version += 1;
+            c.edited = true;
+        }
+        self.changed((q.pos[0].floor() as i32, q.pos[1].floor() as i32, q.pos[2].floor() as i32));
+    }
+
+    // ------------------------------------------------------------- using
+
+    /// Eat, drink, bandage, or otherwise use up one of what is in a slot.
+    pub fn consume(&mut self, slot: usize) -> Option<String> {
+        let s = self.me().bag.slots.get(slot)?.clone()?;
+        let msg = match s.def().kind {
+            What::Food { food, water, wake, drunk } => {
+                let q = self.me();
+                q.need.food = (q.need.food + food).min(1.0);
+                q.need.water = (q.need.water + water).min(1.0);
+                q.need.sleep = (q.need.sleep + wake * 0.4).min(1.0);
+                let grown = q.pheno().med.alcohol;
+                q.body.drunk = (q.body.drunk + drunk * grown).clamp(0.0, 1.0);
+                q.mood.joy = (q.mood.joy + 0.08).min(1.0);
+                if s.q >= 4 {
+                    q.body.toxin += 0.12;
+                }
+                self.events.push(Event::Sound { name: if water > food { "drink" } else { "eat" }, at: self.you.pos + Vec3::Y * 1.5, loud: 0.4 });
+                format!("{} the {}", if water > food { "Drank" } else { "Ate" }, s.name())
+            }
+            What::Heal(m) => {
+                let k = self.me().skill(Skill::Medicine);
+                let ok = self.me().body.treat(m, k, None, None);
+                self.me().practise(Skill::Medicine, 0.3);
+                if !ok && !matches!(m, Med::Painkiller | Med::Stimulant) {
+                    return Some("Nothing it would help.".into());
+                }
+                format!("Used the {}", s.name())
+            }
+            _ => return None,
+        };
+        self.me().bag.take(s.id, 1);
+        Some(msg)
+    }
+
+    /// Carry out a verb on whatever is being looked at.
+    pub fn enact(&mut self, v: Verb, a: &Aim) -> Then {
+        match a {
+            Aim::Person { id, .. } => self.with_person(v, *id),
+            Aim::Prop { prop, .. } => self.with_prop(v, prop),
+            Aim::Thing { id, .. } => {
+                self.pick_up(*id);
+                Then::Nothing
+            }
+            Aim::Block { cell, state, .. } => self.with_block(v, *cell, *state),
+            Aim::Beast { id, .. } => self.with_beast(v, *id),
+            Aim::None => Then::Nothing,
+        }
+    }
+
+    fn with_beast(&mut self, v: Verb, id: Id) -> Then {
+        let said = match v {
+            Verb::Gather => self.gather_from(id),
+            Verb::Feed => {
+                let food = self.soc.p(PLAYER).bag.iter().map(|s| s.id).filter(|i| matches!(item::def(*i).kind, What::Food { .. })).collect::<Vec<_>>();
+                // offer what it will eat, if there is any of that
+                let diet = self.beast(id).map(|c| c.kind().diet);
+                let meat = |i: u16| i == goods(p::MEAT) || i == goods(p::FISH) || i == goods(p::HAM);
+                let best = food.iter().copied().find(|i| meat(*i) == (diet == Some(super::beast::Diet::Meat))).or(food.first().copied());
+                let Some(i) = best else { return Then::Nothing };
+                let before = self.beast(id).map_or(0.0, |c| c.fed);
+                let said = self.feed(id, i);
+                if self.beast(id).is_some_and(|c| c.fed != before) {
+                    self.me().bag.take(i, 1);
+                    self.events.push(Event::Sound { name: "eat", at: self.you.pos + Vec3::Y * 0.6, loud: 0.5 });
+                }
+                self.me().practise(Skill::Animals, 0.5);
+                said
+            }
+            _ => {
+                self.me().need.comfort = (self.me().need.comfort + 0.05).min(1.0);
+                self.me().need.company = (self.me().need.company + 0.05).min(1.0);
+                self.beast_mut(id).map(|c| {
+                    let shy = c.trust < 0.25 && c.owner != PLAYER;
+                    if shy { c.trust = (c.trust - 0.02).max(0.0) } else { c.trust = (c.trust + 0.05).min(1.0) }
+                    if shy { format!("The {} shies away.", c.kind().name) } else { format!("The {} leans into it.", c.kind().name) }
+                })
+            }
+        };
+        said.map_or(Then::Nothing, Then::Say)
+    }
+
+    fn with_person(&mut self, v: Verb, id: Id) -> Then {
+        let now = self.soc.clock.t;
+        match v {
+            Verb::Talk => Then::OpenTalk(id),
+            Verb::Trade => Then::OpenTrade(id),
+            Verb::Search => Then::OpenBox(Box_::Person(id)),
+            Verb::Tend => {
+                let k = self.me().skill(Skill::Medicine);
+                let mut used = 0;
+                for m in [TOURNIQUET, ANTISEPTIC, SUTURES, BANDAGE, SPLINT, PAINKILLER, HERBS] {
+                    if self.me().bag.count(m) > 0 {
+                        if let What::Heal(d) = item::def(m).kind {
+                            if self.soc.p_mut(id).body.treat(d, k, None, None) {
+                                self.me().bag.take(m, 1);
+                                used += 1;
+                            }
+                        }
+                    }
+                }
+                self.me().practise(Skill::Medicine, 1.0);
+                if used == 0 {
+                    return Then::Say("You have nothing that would help.".into());
+                }
+                let town = self.soc.p(id).town;
+                self.soc.deed(Deed::Healed, PLAYER, id, town, None, String::new());
+                if let Some(a) = self.get_mut(id) {
+                    a.feel("joy", 0.4);
+                    a.feel("surprise", 0.2);
+                }
+                Then::Say(format!("You see to {} as best you can.", self.soc.p(id).given))
+            }
+            Verb::Free => {
+                self.soc.live.remove(&id);
+                self.soc.free(id, PLAYER);
+                self.soc.live.insert(id);
+                if let Some(a) = self.get_mut(id) {
+                    a.bound = Bound::Free;
+                    a.feel("joy", 0.8);
+                    a.react = React::Follow { who: PLAYER };
+                }
+                self.soc.p_mut(id).follows = PLAYER;
+                Then::Say(format!("{} is free, and staying close to you.", self.soc.p(id).given))
+            }
+            Verb::Comfort => {
+                self.mail.push((id, Msg::Felt(Felt { part: Part::UpArmR, by: PLAYER, force: 0.2, t: 0.0, kind: Feel::Pat })));
+                let like = self.soc.p(id).tie(PLAYER).map_or(0.0, |t| t.like);
+                let t = self.soc.p_mut(id).tie_mut(PLAYER, now);
+                t.like = (t.like + if like > 0.1 { 0.02 } else { -0.02 }).clamp(-1.0, 1.0);
+                let q = self.soc.p_mut(id);
+                if like > 0.1 {
+                    q.mood.sadness *= 0.7;
+                    q.mood.grief *= 0.85;
+                    q.mood.fear *= 0.8;
+                }
+                Then::Nothing
+            }
+            Verb::Shove => {
+                let dir = Vec3::new(self.you.look.x, 0.0, self.you.look.z).normalize_or_zero();
+                self.mail.push((id, Msg::Felt(Felt { part: Part::Chest, by: PLAYER, force: 3.2, t: 0.0, kind: Feel::Bump })));
+                let t = self.soc.p_mut(id).tie_mut(PLAYER, now);
+                t.like = (t.like - 0.08).max(-1.0);
+                let hot = self.soc.p_mut(id).pheno().temper.aggro > 0.9 && self.soc.p(id).adult(&self.soc.clock);
+                if let Some(a) = self.get_mut(id) {
+                    a.vel += dir * 4.0;
+                    a.feel("anger", 0.35);
+                    a.chat = None;
+                    if hot {
+                        a.react = React::Fight { foe: PLAYER, t: 0.0 };
+                    }
+                }
+                self.events.push(Event::Strike { who: id, part: Part::Chest, dir, force: 0.1 });
+                Then::Nothing
+            }
+            Verb::Bind => {
+                let with = if self.me().bag.take(CUFFS, 1) > 0 { Bound::Cuffed } else if self.me().bag.take(ROPE_COIL, 1) > 0 { Bound::Tied } else { return Then::Say("Nothing to bind them with.".into()) };
+                if let Some(a) = self.get_mut(id) {
+                    a.bound = with;
+                    a.react = React::Follow { who: PLAYER };
+                    a.feel("fear", 0.4);
+                }
+                if self.soc.p(id).wanted < 6.0 {
+                    self.me().wanted += 12.0;
+                }
+                Then::Nothing
+            }
+            _ => Then::Nothing,
+        }
+    }
+
+    fn with_prop(&mut self, v: Verb, q: &Prop) -> Then {
+        let d = &props::DEFS[q.kind as usize];
+        let (cx, cz) = ((q.pos[0].floor() as i32) >> 5, (q.pos[2].floor() as i32) >> 5);
+        let at = Vec3::from(q.pos);
+        let h = || props::rest_height(q.kind, q.culture, q.tier);
+        match v {
+            Verb::Take | Verb::Steal => {
+                let owner = self.landlord(q.pos[0] as i32, q.pos[2] as i32);
+                if let Some(q) = self.lift(q.id, cx, cz) {
+                    let mut s = Stack::new(goods(q.kind), 1);
+                    s.owner = owner;
+                    if matches!(s.def().kind, What::Food { .. }) {
+                        s.data = (q.fill * 100.0) as u32;
+                        if q.fill <= 0.0 {
+                            // an empty cup is still a cup
+                            s = Stack::new(goods(p::PLATE), 1);
+                        }
+                    }
+                    let worth = s.value();
+                    self.give(s);
+                    self.events.push(Event::Sound { name: "pop", at, loud: 0.4 });
+                    if owner != 0 {
+                        self.caught(owner, worth);
+                    }
+                }
+                Then::Nothing
+            }
+            Verb::Sit => Then::SitAt { at, yaw: q.yaw, h: h() },
+            Verb::Sleep => Then::SleepAt { at, yaw: q.yaw, h: h() },
+            Verb::Eat | Verb::Drink => {
+                let (food, water, wake, drunk) = match d.what { Use::Eat(f) => (f, 0.02, 0.0, 0.0), Use::Drink(w, k, a) => (0.02, w, k, a), _ => return Then::Nothing };
+                let bite = q.fill.min(0.5);
+                let owner = self.landlord(q.pos[0] as i32, q.pos[2] as i32);
+                let m = self.me();
+                m.need.food = (m.need.food + food * bite).min(1.0);
+                m.need.water = (m.need.water + water * bite).min(1.0);
+                m.need.sleep = (m.need.sleep + wake * bite * 0.4).min(1.0);
+                m.body.drunk = (m.body.drunk + drunk * bite).min(1.0);
+                let left = q.fill - bite;
+                self.events.push(Event::Sound { name: if v == Verb::Eat { "eat" } else { "drink" }, at, loud: 0.5 });
+                if left <= 0.01 && v == Verb::Eat {
+                    self.lift(q.id, cx, cz);
+                } else {
+                    self.refill(q, left.max(0.0));
+                }
+                if owner != 0 {
+                    self.caught(owner, 1.0);
+                }
+                Then::Nothing
+            }
+            Verb::Read => {
+                let (title, text) = self.page(q.seed, q.kind).unwrap_or_else(|| self.text_of(q.seed, q.kind));
+                self.me().need.fun = (self.me().need.fun + 0.1).min(1.0);
+                self.me().practise(Skill::Science, 0.4);
+                Then::OpenBook { title, text, key: self.page_due(q.seed, q.kind).then_some((q.seed, q.kind)) }
+            }
+            Verb::Play => {
+                self.me().need.fun = (self.me().need.fun + 0.18).min(1.0);
+                self.noises.push(Noise { at, loud: 10.0, by: PLAYER, dire: false });
+                if matches!(d.what, Use::Music(_)) {
+                    self.me().practise(Skill::Art, 0.6);
+                    for i in 0..self.live.len() {
+                        if let Some(a) = &mut self.live[i] {
+                            if (a.pos - at).length() < 14.0 {
+                                a.feel("joy", 0.25);
+                            }
+                        }
+                    }
+                }
+                Then::Tune(match q.kind { p::PIANO => "piano", p::GUITAR => "guitar", p::DRUM => "drum", p::HARP => "harp", p::RADIO | p::JUKEBOX | p::SPEAKER => "radio", p::ARCADE => "arcade", _ => "play" })
+            }
+            Verb::Wash => {
+                let m = self.me();
+                m.need.wash = 1.0;
+                m.need.comfort = (m.need.comfort + 0.2).min(1.0);
+                m.wear.items.iter_mut().for_each(|g| g.blood *= 0.3);
+                self.events.push(Event::Sound { name: "splash", at, loud: 0.4 });
+                Then::Say("Clean again.".into())
+            }
+            Verb::Relieve => {
+                self.me().need.relief = 1.0;
+                Then::Say("Much better.".into())
+            }
+            Verb::Cook => Then::OpenBench(ST_STOVE),
+            Verb::Store => Then::OpenBox(match self.soc.land.lot_at(q.pos[0] as i32, q.pos[2] as i32) { Some((t, l)) => Box_::Lot(t, l), None => Box_::Chest(q.pos[0].floor() as i32, q.pos[1].floor() as i32, q.pos[2].floor() as i32) }),
+            Verb::Switch => {
+                self.refill(q, if q.fill > 0.0 { 0.0 } else { 1.0 });
+                self.events.push(Event::Sound { name: "click", at, loud: 0.4 });
+                Then::Nothing
+            }
+            Verb::Groom => Then::OpenMirror,
+            Verb::Use => match d.what {
+                Use::Vend => {
+                    if self.me().coins < 2.0 {
+                        return Then::Say("It wants two coins.".into());
+                    }
+                    self.me().coins -= 2.0;
+                    let k = *self.rng.pick(&[p::BOTTLE, p::NOODLES, p::PASTRY, p::GLASS_CUP]);
+                    self.give(Stack::new(goods(k), 1));
+                    self.events.push(Event::Sound { name: "coin", at, loud: 0.5 });
+                    Then::Nothing
+                }
+                Use::Write => Then::OpenBench(ST_DESK),
+                _ => Then::Say("A dial tone, and under it, very faintly, counting.".into()),
+            },
+            Verb::Look => {
+                self.me().need.fun = (self.me().need.fun + 0.04).min(1.0);
+                Then::Say(match d.what { Use::Dread(_) => { self.me().mood.fear = (self.me().mood.fear + 0.2).min(1.0); format!("The {}. You wish you had not looked closely.", d.name) }, _ => format!("A fine {}. Somebody cared about this.", d.name) })
+            }
+            _ => Then::Nothing,
+        }
+    }
+
+    fn with_block(&mut self, v: Verb, c: (i32, i32, i32), s: State) -> Then {
+        let at = Vec3::new(c.0 as f32 + 0.5, c.1 as f32 + 0.5, c.2 as f32 + 0.5);
+        match v {
+            Verb::Open | Verb::Close => {
+                self.swing(c, v == Verb::Open);
+                Then::Nothing
+            }
+            Verb::Knock => {
+                self.events.push(Event::Sound { name: "knock", at, loud: 0.8 });
+                self.noises.push(Noise { at, loud: 16.0, by: PLAYER, dire: false });
+                let inside = self.near(at, 14.0).find(|q| q.kind == Being::Person).map(|q| q.id);
+                if let Some(w) = inside {
+                    if let Some(a) = self.get_mut(w) {
+                        let to = at;
+                        a.plan.push_front(Step::Go { to, ok: 1.4, pace: Pace::Walk });
+                    }
+                }
+                Then::Say(if inside.is_some() { "Footsteps, somewhere inside.".into() } else { "Nobody answers.".into() })
+            }
+            Verb::Pick => {
+                if self.me().bag.count(LOCKPICK) == 0 {
+                    return Then::Say("You would need a lockpick.".into());
+                }
+                let k = self.me().skill(Skill::Stealth);
+                let ok = self.rng.chance(0.35 + 0.6 * k);
+                self.me().practise(Skill::Stealth, 1.0);
+                self.events.push(Event::Sound { name: "click", at, loud: 0.5 });
+                if !ok {
+                    self.me().bag.take(LOCKPICK, 1);
+                    return Then::Say("The pick snaps.".into());
+                }
+                let y0 = if meta(s) & 8 != 0 { c.1 - 1 } else { c.1 };
+                for y in [y0, y0 + 1] {
+                    if let Some(q) = self.store.get(c.0, y, c.2).filter(|q| id(*q) == id(s)) {
+                        space::put(&self.store, c.0, y, c.2, st(id(q), meta(q) & !16));
+                    }
+                }
+                let o = self.landlord(c.0, c.2);
+                if o != 0 {
+                    self.caught(o, 3.0);
+                }
+                Then::Say("It gives.".into())
+            }
+            Verb::Store => Then::OpenBox(match self.soc.land.lot_at(c.0, c.2) { Some((t, l)) if !self.chests.contains_key(&c) => Box_::Lot(t, l), _ => Box_::Chest(c.0, c.1, c.2) }),
+            Verb::Craft => Then::OpenBench(id(s)),
+            Verb::Sleep => Then::SleepAt { at: at - Vec3::Y * 0.5, yaw: -((meta(s) & 3) as f32) * std::f32::consts::FRAC_PI_2, h: 0.45 },
+            Verb::Harvest => {
+                for d in item::drops(s, &mut self.rng) {
+                    self.give(d);
+                }
+                if id(s) != BERRY_BUSH {
+                    // the plot is sown again from the same handful
+                    space::put(&self.store, c.0, c.1, c.2, st(id(s), 0));
+                } else {
+                    space::put(&self.store, c.0, c.1, c.2, AIR);
+                }
+                self.changed(c);
+                self.me().practise(Skill::Farm, 0.4);
+                let o = self.landlord(c.0, c.2);
+                if o != 0 {
+                    self.caught(o, 2.0);
+                }
+                Then::Nothing
+            }
+            Verb::Read => Then::OpenBoard,
+            _ => Then::Nothing,
+        }
+    }
+
+    /// What is written in a book, letter or paper: always the same for the same copy.
+    pub fn text_of(&self, seed: u32, kind: u16) -> (String, String) {
+        let h = &self.soc.land.history;
+        let mut r = crate::rng::Rng::new(hash(self.soc.seed, &[seed as i64, kind as i64]));
+        let town = self.soc.land.town_at(self.you.pos.x as i32, self.you.pos.z as i32).map_or(0, |t| t.place);
+        let c = h.places[town as usize].culture;
+        if kind == p::NEWSPAPER {
+            let mut v: Vec<&super::society::News> = self.soc.notable.iter().rev().take(30).collect();
+            v.truncate(8);
+            return (format!("The {} Crier", h.places[town as usize].name), if v.is_empty() { "Fair weather, and nothing to report.".into() } else { v.iter().map(|n| format!("{}.", n.text)).collect::<Vec<_>>().join("\n\n") });
+        }
+        if kind == p::LETTER {
+            let f = &self.soc.towns[town as usize].folk;
+            if f.len() > 2 {
+                let a = self.soc.p(*r.pick(f));
+                let to = a.ties.iter().max_by(|x, y| (x.like + x.love).total_cmp(&(y.like + y.love))).map(|t| self.soc.p(t.who).given.clone()).unwrap_or("whoever finds this".into());
+                let m = a.memory.iter().max_by(|x, y| x.feel.abs().total_cmp(&y.feel.abs())).map(|m| self.soc.tell(m)).unwrap_or_default();
+                return (format!("A letter from {}", a.given), format!("{to},\n\n{}{}I have been thinking that I would like {}. Do not laugh.\n\nCome and see me when the road is dry.\n\n{}", m, if m.is_empty() { "" } else { ". I think of it more than I say. " }, a.dream, a.given));
+            }
+        }
+        let tales: Vec<_> = h.lore.tales.iter().filter(|t| t.culture == c || r.chance(0.2)).collect();
+        if !tales.is_empty() && r.chance(0.45) {
+            let t = r.pick(&tales);
+            return (t.title.clone(), t.text.clone());
+        }
+        let mine: Vec<_> = h.events.iter().filter(|e| e.cultures.contains(&c) || r.chance(0.12)).collect();
+        if mine.is_empty() {
+            return ("An empty book".into(), "Somebody meant to write in this.".into());
+        }
+        let k = r.below(mine.len());
+        let span: Vec<String> = mine.iter().cycle().skip(k).take(6).map(|e| format!("In the year {}. {}", e.year, e.text)).collect();
+        let title = match r.below(4) { 0 => format!("A Short History of {}", h.places[town as usize].name), 1 => "What the Old People Said".into(), 2 => format!("{} and Its Enemies", crate::civ::style::PEOPLES[c as usize]), _ => "The Chronicle, Abridged".into() };
+        (title, span.join("\n\n"))
+    }
+
+    // ------------------------------------------------------------- making
+
+    /// Everything a bench offers, and whether the bag can supply it.
+    pub fn recipes(&self, bench: block::Id) -> Vec<(usize, bool)> {
+        let bag = &self.soc.p(PLAYER).bag;
+        RECIPES.iter().enumerate().filter(|(_, r)| r.station == bench || r.station == 0 && bench == 0).map(|(i, r)| (i, r.take.iter().all(|(id, n)| bag.count(*id) >= *n as u32))).collect()
+    }
+    pub fn make(&mut self, recipe: usize) -> bool {
+        let Some(r) = RECIPES.get(recipe) else { return false };
+        if !r.take.iter().all(|(id, n)| self.soc.p(PLAYER).bag.count(*id) >= *n as u32) {
+            return false;
+        }
+        for (id, n) in r.take {
+            self.me().bag.take(*id, *n);
+        }
+        let skill = self.me().skill(r.skill);
+        let mut s = Stack::new(r.make.0, r.make.1);
+        if s.def().stack == 1 {
+            // a first knife is rarely a good one
+            s.q = (3.4 - skill * 2.8 + self.rng.normal(0.0, 0.5)).round().clamp(1.0, 5.0) as u8;
+        } else if self.rng.chance(skill * 0.4) {
+            s.n += 1;
+        }
+        self.me().practise(r.skill, r.secs * 0.12);
+        self.give(s);
+        true
+    }
+    /// Lay things on the two-by-two of one's lap and see whether they are anything.
+    pub fn lap(grid: &[Option<Stack>]) -> Option<usize> {
+        let mut have: Vec<(u16, u32)> = vec![];
+        for s in grid.iter().flatten() {
+            match have.iter_mut().find(|h| h.0 == s.id) {
+                Some(h) => h.1 += s.n as u32,
+                None => have.push((s.id, s.n as u32)),
+            }
+        }
+        if have.is_empty() {
+            return None;
+        }
+        RECIPES.iter().position(|r| r.station == 0 && r.take.len() == have.len() && r.take.iter().all(|(i, n)| have.iter().any(|h| h.0 == *i && h.1 >= *n as u32)))
+    }
+
+    /// Cut and sew a garment at a tailor's table.
+    pub fn sew(&mut self, def: u16) -> bool {
+        let (cloth, leather) = item::sewing_cost(def);
+        let b = &self.soc.p(PLAYER).bag;
+        if b.count(CLOTH) < cloth as u32 || b.count(LEATHER) < leather as u32 || b.count(THREAD) < 1 {
+            return false;
+        }
+        for (i, n) in [(CLOTH, cloth), (LEATHER, leather), (THREAD, 1)] {
+            self.me().bag.take(i, n);
+        }
+        let k = self.me().skill(Skill::Craft);
+        let q = (3.2 - k * 2.6 + self.rng.normal(0.0, 0.5)).round().clamp(1.0, 5.0) as u8;
+        let g = crate::body::wardrobe::Garment::make(def, q, &mut self.rng);
+        self.me().practise(Skill::Craft, 1.0);
+        self.give(Stack::garment(g));
+        true
+    }
+
+    // ------------------------------------------------------------- buying and selling
+
+    /// What someone has to sell: from the shelves they mind, or their own pockets.
+    pub fn wares(&self, id: Id) -> Box_ {
+        match self.soc.p(id).post {
+            Some(p) if self.soc.lots.get(&(p.town, p.lot)).is_some_and(|f| folk::sells(f.trade) && (f.owner == id || f.staff.contains(&id))) => Box_::Lot(p.town, p.lot),
+            _ => Box_::Person(id),
+        }
+    }
+    /// What one of these costs to buy from them, or fetches when sold to them.
+    pub fn price(&self, id: Id, s: &Stack, selling: bool) -> f32 {
+        let town = self.soc.p(id).town as usize;
+        let local = self.soc.towns[town].market.price(s.id) / s.def().value.max(0.01);
+        let like = self.soc.p(id).tie(PLAYER).map_or(0.0, |t| t.like);
+        let k = self.soc.p(PLAYER).skill(Skill::Trade);
+        let greed = if self.soc.p(id).has_tag("greedy") { 0.12 } else { 0.0 };
+        let base = s.value() * local.clamp(0.4, 3.5);
+        if selling { (base * (0.52 + 0.22 * k + 0.12 * like - greed)).max(0.1) } else { (base * (1.32 - 0.26 * k - 0.16 * like + greed)).max(0.2) }
+    }
+    /// Swap money for goods. Returns what went wrong, if anything did.
+    pub fn deal(&mut self, id: Id, slot: usize, n: u16, selling: bool) -> Result<f32, String> {
+        let shop = self.wares(id);
+        let (from, to) = if selling { (Box_::Me, shop) } else { (shop, Box_::Me) };
+        let Some(s) = self.open_box(from).slots.get(slot).and_then(|s| s.clone()) else { return Err("There is nothing there.".into()) };
+        let n = n.min(s.n).max(1);
+        let bill = self.price(id, &s, selling) * n as f32;
+        if selling {
+            let purse = match shop { Box_::Lot(t, l) => self.soc.lots.get(&(t, l)).map_or(0.0, |f| f.coins), _ => self.soc.p(id).coins };
+            if purse < bill {
+                return Err(format!("{} cannot afford that.", self.soc.p(id).given));
+            }
+        } else if self.soc.p(PLAYER).coins < bill {
+            return Err("You cannot afford that.".into());
+        }
+        let mut t = s.clone();
+        t.n = n;
+        t.trade();
+        t.owner = 0;
+        {
+            let b = &mut self.open_box(from).slots[slot];
+            if s.n <= n {
+                *b = None;
+            } else if let Some(b) = b {
+                b.n -= n;
+            }
+        }
+        if let Some(left) = self.open_box(to).add(t) {
+            if to == Box_::Me {
+                self.drop_at(left, self.you.pos + Vec3::Y, Vec3::ZERO);
+            }
+        }
+        let sign = if selling { 1.0 } else { -1.0 };
+        self.me().coins += bill * sign;
+        match shop {
+            Box_::Lot(t, l) => {
+                if let Some(f) = self.soc.lots.get_mut(&(t, l)) {
+                    f.coins -= bill * sign;
+                    f.took += (-bill * sign).max(0.0);
+                }
+            }
+            _ => self.soc.p_mut(id).coins -= bill * sign,
+        }
+        let town = self.soc.p(id).town as usize;
+        let g = self.soc.towns[town].market.good(s.id);
+        if selling { g.stock += n as f32 } else { g.want += n as f32 }
+        self.me().practise(Skill::Trade, 0.15);
+        let now = self.soc.clock.t;
+        let t = self.soc.p_mut(id).tie_mut(PLAYER, now);
+        t.trust = (t.trust + 0.01).min(1.0);
+        t.known = (t.known + 0.02).min(1.0);
+        self.events.push(Event::Sound { name: "coin", at: self.you.pos + Vec3::Y, loud: 0.4 });
+        Ok(bill)
+    }
+    /// A present. They remember who gave it and what it was worth.
+    pub fn gift(&mut self, id: Id, slot: usize) -> Option<String> {
+        let s = self.me().bag.slots.get_mut(slot)?.take()?;
+        let mut one = s.clone();
+        one.n = 1;
+        if s.n > 1 {
+            self.me().bag.slots[slot] = Some(Stack { n: s.n - 1, ..s.clone() });
+        }
+        let worth = one.value();
+        let q = self.soc.p_mut(id);
+        let hungry = q.need.food < 0.5 && matches!(one.def().kind, What::Food { .. });
+        let joy = (0.05 + (worth + 1.0).ln() * 0.05 + if hungry { 0.15 } else { 0.0 }).min(0.4);
+        q.mood.joy = (q.mood.joy + joy * 2.0).min(1.0);
+        let name = one.name();
+        let _ = q.bag.add(one);
+        let now = self.soc.clock.t;
+        let t = self.soc.p_mut(id).tie_mut(PLAYER, now);
+        t.like = (t.like + joy).min(1.0);
+        t.trust = (t.trust + joy * 0.4).min(1.0);
+        t.debt -= worth;
+        let town = self.soc.p(id).town;
+        self.soc.p_mut(id).remember(Memory { when: now, act: Deed::Gift, by: PLAYER, to: id, place: town, feel: 0.3 + joy, sure: 1.0, from: 0, note: name.clone() });
+        Some(name)
+    }
+
+    /// Close one's eyes and let the hours go by.
+    pub fn sleep(&mut self, hours: f32) {
+        for i in 0..self.live.len() {
+            if let Some(a) = self.live[i].take() {
+                self.at.remove(&a.id);
+                let id = a.id;
+                self.soc.p_mut(id).at = a.pos.into();
+                if self.soc.p(id).alive() {
+                    self.soc.resume(id);
+                }
+            }
+        }
+        let t = self.soc.clock.t + hours as f64 * 60.0;
+        self.soc.advance(t);
+        let ph = self.me().pheno();
+        super::mind::spend(self.me(), &ph, Goal::Sleep, hours);
+        self.muster();
+    }
+
+    /// The player's own body and needs, once a step.
+    pub fn keep_you(&mut self, dt: f32) {
+        if self.god {
+            let m = self.me();
+            m.need = Needs { food: 1.0, water: 1.0, sleep: 1.0, relief: 1.0, wash: 1.0, company: 1.0, fun: 1.0, comfort: 1.0, safety: 1.0, purpose: 1.0 };
+            m.body = super::med::Body { scars: std::mem::take(&mut m.body.scars), ..Default::default() };
+            m.wanted = 0.0;
+        }
+        if !self.you.here || !self.soc.p(PLAYER).alive() {
+            return;
+        }
+        let hours = dt * self.soc.pace / 60.0;
+        let still = self.you.vel.length() < 0.2;
+        let ph = self.me().pheno();
+        super::mind::spend(self.me(), &ph, if still { Goal::Rest } else { Goal::Guard }, hours);
+        let m = self.me();
+        if still {
+            // standing about is not rest
+            m.need.comfort = (m.need.comfort - 0.6 * hours).max(0.0);
+        }
+        // an empty belly eats the rest of you
+        if m.need.food <= 0.0 {
+            m.body.blood = (m.body.blood - 0.012 * hours).max(0.3);
+            m.muscle = (m.muscle - 0.004 * hours).max(0.02);
+        }
+        if m.need.water <= 0.0 {
+            m.body.blood = (m.body.blood - 0.05 * hours).max(0.3);
+        }
+        if m.need.sleep <= 0.02 {
+            m.body.drowsy = m.body.drowsy.max(0.42);
+        }
+        if m.need.relief <= 0.0 {
+            m.need.relief = 1.0;
+            m.need.wash = 0.0;
+            m.mood.shame = 1.0;
+            self.events.push(Event::Toast("Oh no.".into()));
+        }
+        let (at, yaw) = (self.you.pos.into(), self.you.yaw);
+        let m = self.me();
+        m.wanted = (m.wanted - 0.06 * hours).max(0.0);
+        (m.at, m.yaw) = (at, yaw);
+    }
+}
+
+/// Which of the four winds a yaw points toward.
+pub fn facing(yaw: f32) -> usize {
+    ((-yaw / std::f32::consts::FRAC_PI_2).round() as i32).rem_euclid(4) as usize
+}
+
+/// Names of the shapes a builder can cut, in the order the key steps through them.
+pub const FORMS: [&str; 11] = ["block", "slab", "stair", "half wall", "wall", "fence", "beam", "post", "pane", "plate", "carpet"];
+
+/// Detail bits for a chosen form, given which way the builder faces.
+fn shaped(form: u16, d: usize, top: bool) -> u16 {
+    let d = d as u16;
+    match form {
+        1 => if top { shape::SLAB_TOP } else { shape::SLAB },
+        2 => if top { shape::STAIR_TOP + d } else { shape::STAIR + d },
+        3 => shape::PANEL + d,
+        4 => shape::WALL,
+        5 => shape::FENCE,
+        6 => if d % 2 == 0 { shape::BEAM_Z } else { shape::BEAM_X },
+        7 => shape::POST,
+        8 => shape::PANE,
+        9 => shape::PLATE + d,
+        10 => shape::CARPET,
+        _ => shape::CUBE,
+    }
+}
+
+pub fn dig_sound(s: State) -> &'static str {
+    let q = &fast()[id(s) as usize];
+    if q.flags & f::METAL != 0 { "metal" } else if q.flags & f::ROCK != 0 { "stone" } else if q.flags & f::WOOD != 0 { "wood" } else if q.flags & f::BIO != 0 { "flesh" } else if matches!(q.kind, block::Kind::Glass) { "glass" } else if matches!(q.kind, block::Kind::Leaves | block::Kind::Plant | block::Kind::Crop | block::Kind::Vine) { "leaves" } else { "soil" }
+}

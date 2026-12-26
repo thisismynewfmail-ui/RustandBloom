@@ -125,6 +125,14 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
 
 /// One line from `a` to `b`.
 pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
+    if matches!(t, Topic::Small | Topic::Comfort | Topic::Dream) {
+        // every people has its own way of putting things
+        if let Some(l) = s.land.history.lore.peoples.iter().find(|l| l.culture == s.p(a).culture && !l.sayings.is_empty()) {
+            if r.chance(0.2) {
+                return r.pick(&l.sayings).clone();
+            }
+        }
+    }
     let me = s.p(a);
     let you = s.p(b);
     let tie = me.tie(b);
@@ -282,7 +290,42 @@ pub struct Choice {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Ask {
-    Name, Work, Town, News, Rumour, Trade, Gift, Compliment, Flirt, Marry, Part, Joke, Insult, Threaten, Calm, Apologise, Join, Leave, Heal, Wares, Machines, Rest, Job, Pay, Date, Child, Feelings, Bye,
+    Name, Work, Town, News, Rumour, Trade, Gift, Compliment, Flirt, Marry, Part, Joke, Insult, Threaten, Calm, Apologise, Join, Leave, Heal, Wares, Machines, Rest, Job, Pay, Date, Child, Feelings, Tithe, Bye,
+}
+
+/// What somebody plainly means, when they put it in their own words.
+pub fn meant(t: &str) -> Option<Ask> {
+    let t = format!(" {} ", t.to_lowercase().chars().map(|c| if c.is_alphanumeric() || c == '\'' { c } else { ' ' }).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" "));
+    let has = |v: &[&str]| v.iter().any(|w| t.contains(&format!(" {w} ")));
+    Some(match () {
+        _ if has(&["bye", "goodbye", "farewell", "see you", "i must go", "i have to go"]) => Ask::Bye,
+        _ if has(&["what do you sell", "your wares", "for sale", "show me what you have", "shop"]) => Ask::Wares,
+        _ if has(&["trade", "buy", "sell", "barter"]) => Ask::Trade,
+        _ if has(&["heal me", "i'm hurt", "i am hurt", "doctor", "bandage", "stitch me"]) => Ask::Heal,
+        _ if has(&["a room", "a bed", "the night", "somewhere to sleep"]) => Ask::Rest,
+        _ if has(&["what i owe", "my tithe", "my taxes", "pay my"]) => Ask::Tithe,
+        _ if has(&["calm down", "easy", "put it down", "nobody has to get hurt", "don't shoot", "wait"]) => Ask::Calm,
+        _ if has(&["sorry", "apologise", "apologize", "forgive me"]) => Ask::Apologise,
+        _ if has(&["marry me", "be my wife", "be my husband"]) => Ask::Marry,
+        _ if has(&["come with me", "join me", "follow me", "travel with me"]) => Ask::Join,
+        _ if has(&["go home", "stay here", "part ways"]) => Ask::Leave,
+        _ if has(&["work here", "a job", "hiring", "need a hand", "need help"]) => Ask::Job,
+        _ if has(&["who are you", "your name", "what are you called"]) => Ask::Name,
+        _ if has(&["what do you do", "your work", "your trade", "your job"]) => Ask::Work,
+        _ if has(&["news", "what's new", "what happened"]) => Ask::News,
+        _ if has(&["secret", "rumour", "rumor", "gossip", "rumours", "rumors"]) => Ask::Rumour,
+        _ if has(&["machine", "machines", "the husbandry", "taken", "the works"]) => Ask::Machines,
+        _ if has(&["how are you", "how do you feel", "are you alright", "are you all right"]) => Ask::Feelings,
+        _ if has(&["this place", "this town", "the town", "the village", "the city"]) => Ask::Town,
+        _ if has(&["dinner", "a walk", "go out", "the evening with me", "a date"]) => Ask::Date,
+        _ if has(&["beautiful", "handsome", "pretty", "lovely", "i like you"]) => Ask::Flirt,
+        _ if has(&["well done", "good work", "thank you", "thanks", "you're kind"]) => Ask::Compliment,
+        _ if has(&["joke", "a goose", "funny"]) => Ask::Joke,
+        _ if has(&["your money", "empty your pockets", "or else", "i'll kill you", "hand it over"]) => Ask::Threaten,
+        _ if has(&["idiot", "fool", "stupid", "coward", "liar", "shut up"]) => Ask::Insult,
+        _ if has(&["a gift", "a present", "for you", "brought you"]) => Ask::Gift,
+        _ => return None,
+    })
 }
 
 /// How a conversation with the player is going.
@@ -297,6 +340,14 @@ pub struct Parley {
     pub over: bool,
     /// things the game must now do
     pub acts: Vec<Upshot>,
+    /// a language model has been asked, and has not answered yet
+    #[serde(default)]
+    pub waiting: bool,
+    /// what they will say if it never does
+    #[serde(default)]
+    pub fallback: Option<String>,
+    #[serde(default)]
+    pub phone: bool,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Upshot { OpenTrade, Follow, Unfollow, StandDown, Attack, Healed, Rent(f32), Hired, Wed, Paid(f32), Kiss, Leave, Date }
@@ -354,6 +405,9 @@ impl Parley {
         }
         if matches!(q.role, Role::Medic | Role::Nurse | Role::Apothecary) && me.body.plight() > 0.05 {
             add(Ask::Heal, "I'm hurt. Can you see to it? (8 coins)".into(), None);
+        }
+        if s.owed > 0.0 && matches!(q.role, Role::Mayor | Role::Clerk | Role::Guard | Role::Captain | Role::Ruler | Role::Judge | Role::Banker) {
+            add(Ask::Tithe, format!("I've come to pay what I owe. ({:.0} coins)", s.owed), None);
         }
         if matches!(q.role, Role::Barkeep | Role::Keeper) {
             add(Ask::Rest, "Is there a bed for the night? (6 coins)".into(), None);
@@ -439,7 +493,8 @@ impl Parley {
             Ask::Town => {
                 let q = &s.land.history.places[town as usize];
                 let e = s.land.history.about(town);
-                let past = if e.is_empty() { String::new() } else { format!(" {}", r.pick(&e).text) };
+                let told: Vec<&String> = s.land.history.lore.legends.iter().filter(|l| l.0 == town).map(|l| &l.1).collect();
+                let past = if !told.is_empty() && r.chance(0.6) { format!(" {}", r.pick(&told)) } else if e.is_empty() { String::new() } else { format!(" {}", r.pick(&e).text) };
                 format!("{} has stood since the year {}. There are {} of us.{past}", q.name, q.founded, s.towns[town as usize].folk.len())
             }
             Ask::News => {
@@ -479,6 +534,10 @@ impl Parley {
                     say(s, Topic::Sell, r)
                 }
             }
+            Ask::Tithe => match s.tithe(id) {
+                Some(n) => { feel(s, 0.03, 0.05); format!("{n:.0}. Counted twice. You're square with the seat until the next time.") }
+                None => "Then you've come to talk, not to pay.".into(),
+            },
             Ask::Heal => {
                 if s.p(PLAYER).coins < 8.0 { "Bring me the money, or bring me worse than that.".into() } else {
                     s.p_mut(PLAYER).coins -= 8.0;
@@ -621,6 +680,13 @@ pub fn standing(s: &Society, town: Option<u16>) -> Vec<(&'static str, f32)> {
 mod tests {
     use super::super::society::tests::world;
     use super::*;
+
+    #[test]
+    fn plain_words_are_understood() {
+        for (t, a) in [("Who are you, then?", Some(Ask::Name)), ("Marry me!", Some(Ask::Marry)), ("What do you know about the machines?", Some(Ask::Machines)), ("I must go.", Some(Ask::Bye)), ("The moon is a rumbling cheese.", None)] {
+            assert_eq!(meant(t), a, "{t}");
+        }
+    }
 
     #[test]
     fn people_have_things_to_say() {

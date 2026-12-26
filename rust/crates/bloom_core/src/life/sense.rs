@@ -418,6 +418,12 @@ impl Stage {
                     a.focus = Focus { at: a.eye(), who: from, pull: 1.0, until: self.time + 2.0 };
                 }
             }
+            Msg::Words { from, text } => {
+                if a.react.is_none() {
+                    self.speak(&mut a, from, text, 0.5);
+                    a.focus = Focus { at: a.eye(), who: from, pull: 1.0, until: self.time + 2.0 };
+                }
+            }
             Msg::Felt(f) => self.touched(&mut a, f),
             Msg::Look { at, who, pull } => a.focus = Focus { at, who, pull, until: self.time + 1.5 },
         }
@@ -465,6 +471,26 @@ impl Stage {
                     a.act = Act::None;
                     self.mail.push((c.with, Msg::ChatEnd));
                     self.parting(a, c.with, c.secs);
+                    return;
+                }
+                if c.last.is_none() && (a.pos - self.you.pos).length() < 15.0 {
+                    self.brain.overhear(a.id, c.with);
+                }
+                if let Some((who, words)) = self.brain.scripts.get_mut(&(a.id, c.with)).and_then(|v| v.pop_front()) {
+                    let n = words.chars().count();
+                    if who == a.id {
+                        self.speak(a, c.with, words, 0.5);
+                        a.act = if a.rng.chance(0.6) { Act::Gesture } else { Act::Explain };
+                    } else {
+                        self.mail.push((c.with, Msg::Words { from: a.id, text: words }));
+                        a.act = if a.rng.chance(0.5) { Act::Nod } else { Act::None };
+                    }
+                    a.t = 0.0;
+                    c.next = 1.3 + n as f32 * 0.054;
+                    c.last = Some(Topic::Small);
+                    c.mine = who != a.id;
+                    c.left = c.left.saturating_sub(1).max(1);
+                    a.chat = Some(c);
                     return;
                 }
                 let t = match (&c.last, c.mine) {
@@ -875,15 +901,7 @@ impl Stage {
                 a.stance = Stance::Floor;
                 a.act = if a.heat.fear + self.soc.p(a.id).mood.fear > 0.6 { Act::Cower } else { Act::HugSelf };
             }
-            Stay::Build => {
-                if a.sub <= 0.0 {
-                    a.sub = a.rng.range(4.0, 9.0);
-                    a.act = *a.rng.pick(&[Act::Hammer, Act::Saw, Act::Place, Act::Carry]);
-                    a.hold[1] = tool_for(a.act);
-                    a.tgt = Some(a.pos + dir_of(a.yaw) * 0.8 + Vec3::Y * 1.0);
-                }
-                self.clang(a);
-            }
+            Stay::Build => return self.build_on(a, dt),
             Stay::Beg => {
                 a.stance = Stance::Floor;
                 let me = a.pos;

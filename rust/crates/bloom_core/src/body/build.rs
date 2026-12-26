@@ -14,7 +14,7 @@ use crate::rng::hash01;
 use glam::{Quat, Vec2, Vec3};
 
 /// Everything needed to construct someone's visible body.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct PersonLook {
     pub pheno: Pheno,
     pub cond: Condition,
@@ -25,6 +25,7 @@ pub struct PersonLook {
     pub makeup: f32,
     pub marks: Vec<Mark>,
     /// Bones that have been severed (everything below is gone).
+    #[serde(skip)]
     pub severed: Vec<B>,
 }
 
@@ -44,6 +45,7 @@ pub struct Mark {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum MarkKind { Bullet, Slash, Bruise, Burn, Bite, Shock, Suture, Graft, Tattoo, Barcode }
 
+#[derive(Clone)]
 pub struct PersonMesh {
     pub body: Surf,
     pub face: Surf,

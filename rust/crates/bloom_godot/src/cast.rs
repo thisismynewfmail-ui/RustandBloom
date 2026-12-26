@@ -6,10 +6,14 @@
 use crate::conv;
 use crate::rig::NpcRig;
 use crate::terrain::BloomTerrain;
-use bloom_core::anim::Drive;
+use bloom_core::anim::clip::Act;
+use bloom_core::anim::{Drive, Stance};
 use bloom_core::body::build::{self, PersonLook, PersonMesh};
+use bloom_core::body::skeleton::B;
 use bloom_core::life::item::{self, What};
-use bloom_core::life::person::Id;
+use bloom_core::life::live::{wrap, yaw_of};
+use bloom_core::life::person::{Id, PLAYER};
+use bloom_core::mood::Mood;
 use bloom_core::life::space;
 use bloom_core::life::stage::Puppet;
 use bloom_core::world::chunk::{Reader, Store};
@@ -17,7 +21,7 @@ use bloom_core::world::things;
 use crossbeam_channel::{unbounded, Receiver, Sender};
 use glam::{Affine3A, Quat, Vec3};
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
-use godot::classes::{ArrayMesh, MeshInstance3D};
+use godot::classes::MeshInstance3D;
 use godot::prelude::*;
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
@@ -32,24 +36,80 @@ struct Doll {
     now: Puppet,
     /// when `now` arrived, seconds
     at: f64,
-    hands: [(u16, Option<Gd<MeshInstance3D>>); 2],
+    hands: [Held; 2],
+    lit: Vector4,
     owed: f32,
     beat: u32,
     pub pos: Vec3,
     yaw: f32,
 }
 
+/// Something carried in one hand.
+#[derive(Default)]
+pub struct Held {
+    id: u16,
+    node: Option<Gd<MeshInstance3D>>,
+}
+impl Held {
+    /// Show `id` in a grip of `rig`; 0 empties the hand.
+    #[allow(clippy::too_many_arguments)]
+    pub fn show(&mut self, rig: &mut Gd<NpcRig>, id: u16, grip: &Affine3A, right: bool, terrain: &Gd<BloomTerrain>, light: Vector4, inset: Vector2, layer: u32) {
+        if self.id != id {
+            self.id = id;
+            if let Some(mut m) = self.node.take() {
+                m.queue_free();
+            }
+            if id != 0 {
+                let mut m = MeshInstance3D::new_alloc();
+                m.set_mesh(&terrain.bind().item(id));
+                m.set_instance_shader_parameter("inset", &inset.to_variant());
+                if inset.y > 0.0 {
+                    m.set_cast_shadows_setting(ShadowCastingSetting::OFF);
+                }
+                rig.add_child(&m);
+                self.node = Some(m);
+            }
+        }
+        if let Some(m) = &mut self.node {
+            m.set_layer_mask(layer);
+            m.set_transform(conv::xf(&in_hand(grip, id, right), 1.0 / 32.0));
+            m.set_instance_shader_parameter("cell_light", &light.to_variant());
+        }
+    }
+}
+
+/// How a hand closes on an item: 0 empty, 1 one-handed, 2 both.
+pub fn grip_of(i: u16) -> u8 {
+    if i == 0 { 0 } else if matches!(item::def(i).kind, What::Weapon(a) if a.two) { 2 } else { 1 }
+}
+
+/// Someone the player is face to face with, while the rest of the world holds its breath.
+#[derive(Clone, Debug)]
+pub struct Scene {
+    pub id: Id,
+    /// seconds of speech left
+    pub talk: f32,
+    pub act: Act,
+    pub act_t: f32,
+    pub mood: Mood,
+}
+
 pub struct Cast {
+    pub scene: Option<Scene>,
+    /// whoever is being looked at in a small window of their own
+    pub sitter: Id,
+    pub frozen: bool,
     dolls: FxHashMap<Id, Doll>,
     jobs: Sender<Job>,
     done: Receiver<Done>,
     ready: FxHashMap<Id, (u64, Box<PersonLook>, Box<PersonMesh>)>,
-    items: FxHashMap<(u16, u8), Gd<ArrayMesh>>,
     latest: Vec<Puppet>,
     clock: f64,
     pub wind: Vec3,
     /// footfalls since last asked: where, and how hard
     pub steps: Vec<(Id, Vec3, f32)>,
+    /// the player's own body, when a new one is ready
+    pub mine: Option<(Box<PersonLook>, Box<PersonMesh>)>,
 }
 
 impl Cast {
@@ -67,7 +127,7 @@ impl Cast {
                 }
             });
         }
-        Cast { dolls: Default::default(), jobs, done, ready: Default::default(), items: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, steps: vec![] }
+        Cast { scene: None, sitter: 0, frozen: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, steps: vec![], mine: None }
     }
     pub fn len(&self) -> usize {
         self.dolls.len()
@@ -81,6 +141,20 @@ impl Cast {
     }
     pub fn at(&self, id: Id) -> Option<(Vec3, f32)> {
         self.dolls.get(&id).map(|d| (d.pos, d.now.tall))
+    }
+    /// The head itself, wherever the body has taken it: its middle, and which way is up.
+    pub fn head(&self, id: Id) -> Option<Transform3D> {
+        let d = self.dolls.get(&id)?;
+        let rig = d.rig.bind();
+        let a = rig.anim.as_ref()?;
+        let local = conv::xf(&a.frames.0[B::Head.i()], 1.0 / 32.0);
+        Some(Transform3D::new(Basis::from_axis_angle(Vector3::UP, d.yaw), conv::v3(d.pos)) * local)
+    }
+    pub fn yaw(&self, id: Id) -> Option<f32> {
+        self.dolls.get(&id).map(|d| d.yaw)
+    }
+    pub fn near(&self, at: Vec3, r: f32) -> impl Iterator<Item = (Vec3, Id)> + '_ {
+        self.dolls.iter().filter(move |(_, d)| (d.pos.x - at.x).hypot(d.pos.z - at.z) < r).map(|(i, d)| (d.pos, *i))
     }
     pub fn strike(&mut self, id: Id, part: bloom_core::life::med::Part, dir: Vec3, force: f32) {
         if let Some(d) = self.dolls.get_mut(&id) {
@@ -123,6 +197,10 @@ impl Cast {
     pub fn show(&mut self, dt: f32, cam: Vector3, look: Vector3, parent: &mut Gd<Node3D>, terrain: &Gd<BloomTerrain>, store: &Arc<Store>) {
         self.clock += dt as f64;
         while let Ok((id, key, look, mesh)) = self.done.try_recv() {
+            if id == PLAYER {
+                self.mine = Some((look, mesh));
+                continue;
+            }
             self.ready.insert(id, (key, look, mesh));
         }
         // dress two at most in one frame, nearest first
@@ -142,17 +220,49 @@ impl Cast {
                     rig.bind_mut().dress_defaults();
                     parent.add_child(&rig);
                     rig.bind_mut().wear(*mesh, *look);
-                    self.dolls.insert(id, Doll { rig, key, was: p.clone(), at: self.clock, hands: [(0, None), (0, None)], owed: 0.0, beat: id % 5, pos: p.pos, yaw: p.yaw, now: p });
+                    self.dolls.insert(id, Doll { rig, key, was: p.clone(), at: self.clock, hands: Default::default(), lit: Vector4::new(0.0, 0.0, 0.0, 1.0), owed: 0.0, beat: id % 5, pos: p.pos, yaw: p.yaw, now: p });
                 }
             }
         }
         let mut r = Reader::new(store);
         let eye = conv::g3(look);
+        if let Some(s) = &mut self.scene {
+            s.talk = (s.talk - dt).max(0.0);
+            s.act_t -= dt;
+            if s.act_t <= 0.0 {
+                s.act = Act::None;
+            }
+        }
         for (id, d) in &mut self.dolls {
+            let star = self.scene.as_ref().filter(|s| s.id == *id);
+            if self.frozen && star.is_none() {
+                continue;
+            }
             let k = (((self.clock - d.at) / 0.05) as f32).clamp(0.0, 1.25);
-            let pos = d.was.pos.lerp(d.now.pos, k);
-            let turn = bloom_core::life::live::wrap(d.now.yaw - d.was.yaw);
-            let yaw = d.was.yaw + turn * k.min(1.0);
+            let mut pos = d.was.pos.lerp(d.now.pos, k);
+            let turn = wrap(d.now.yaw - d.was.yaw);
+            let mut yaw = d.was.yaw + turn * k.min(1.0);
+            let mut part = None;
+            if let Some(s) = star {
+                // turn to whoever is speaking and give them one's whole attention
+                let mut p = d.now.clone();
+                pos = p.pos;
+                yaw = d.yaw;
+                if matches!(p.stance, Stance::Stand | Stance::Crouch) {
+                    let t = wrap(yaw_of(c - pos) - d.yaw);
+                    yaw = d.yaw + t * (1.0 - (-dt * 5.0).exp());
+                }
+                p.vel = Vec3::ZERO;
+                p.gaze = c;
+                p.talk = if s.talk > 0.0 { 1.0 } else { 0.0 };
+                if p.stance == Stance::Stand {
+                    p.act = s.act;
+                }
+                for n in Mood::NAMES {
+                    p.mood.add(n, s.mood.get(n) - p.mood.get(n));
+                }
+                part = Some(p);
+            }
             d.pos = pos;
             d.yaw = yaw;
             d.owed += dt;
@@ -167,12 +277,10 @@ impl Cast {
             if d.beat % every != 0 {
                 continue;
             }
-            let p = &d.now;
+            let p = part.as_ref().unwrap_or(&d.now);
             let step = std::mem::take(&mut d.owed).min(0.25);
             let cell = std::cell::RefCell::new(&mut r);
             let ground = |x: f32, z: f32, y: f32| space::footing(&mut cell.borrow_mut(), x, y, z);
-            let two = |i: u16| matches!(item::def(i).kind, What::Weapon(a) if a.two);
-            let grip = |i: u16| if i == 0 { 0 } else if two(i) { 2 } else { 1 };
             let mut rig = d.rig.bind_mut();
             let mut fell = None;
             if let Some(a) = &mut rig.anim {
@@ -193,7 +301,7 @@ impl Cast {
                         shock: p.shock,
                         seat: p.seat,
                         wind: self.wind,
-                        hold: [grip(p.hold[0]), grip(p.hold[1])],
+                        hold: p.hold.map(grip_of),
                         ground: &ground,
                     },
                 );
@@ -205,8 +313,11 @@ impl Cast {
             if d.beat % 6 == 0 || d.beat < 8 {
                 let l = cell.borrow_mut().light(pos.x.floor() as i32, (pos.y + 1.0).floor() as i32, pos.z.floor() as i32);
                 let q = |s: u32| (l >> s & 15) as f32 / 15.0;
-                rig.light([q(8), q(4), q(0)], q(12));
+                d.lit = Vector4::new(q(8), q(4), q(0), q(12));
+                rig.light(d.lit);
             }
+            let layer = if *id == self.sitter { 1 | 8 } else { 1 };
+            rig.layers(layer);
             rig.show(dist < 26.0);
             rig.cast_shadow(if dist < 40.0 { ShadowCastingSetting::ON } else { ShadowCastingSetting::OFF });
             // what is in the hands
@@ -214,21 +325,8 @@ impl Cast {
             drop(rig);
             for s in 0..2 {
                 let want = if dist < 45.0 { p.hold[s] } else { 0 };
-                if d.hands[s].0 != want {
-                    if let Some(mut m) = d.hands[s].1.take() {
-                        m.queue_free();
-                    }
-                    d.hands[s].0 = want;
-                    if want != 0 {
-                        let mesh = self.items.entry((want, 0)).or_insert_with(|| terrain.bind().quads(&things::model(want, 1, 2))).clone();
-                        let mut m = MeshInstance3D::new_alloc();
-                        m.set_mesh(&mesh);
-                        d.rig.add_child(&m);
-                        d.hands[s].1 = Some(m);
-                    }
-                }
-                if let (Some(m), Some(g)) = (&mut d.hands[s].1, &grips) {
-                    m.set_transform(conv::xf(&in_hand(&g[s], want, s == 1), 1.0 / 32.0));
+                if let Some(g) = &grips {
+                    d.hands[s].show(&mut d.rig, want, &g[s], s == 1, terrain, d.lit, Vector2::new(1.0, 0.0), layer);
                 }
             }
         }
@@ -236,7 +334,7 @@ impl Cast {
 }
 
 /// Fit a thing to a grip: its working end along the thumb, its front along the fingers.
-fn in_hand(grip: &Affine3A, id: u16, right: bool) -> Affine3A {
+pub fn in_hand(grip: &Affine3A, id: u16, right: bool) -> Affine3A {
     let up = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
     let hold = things::hold_at(id);
     // round things sit in front of the palm rather than inside it

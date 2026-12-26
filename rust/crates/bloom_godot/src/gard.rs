@@ -1,0 +1,485 @@
+//! The gardener's tools, and the view beneath the skin.
+
+use crate::conv;
+use crate::world::BloomWorld;
+use bloom_core::anim::clip::Act;
+use bloom_core::body::wardrobe;
+use bloom_core::civ::arch;
+use bloom_core::life::garden;
+use bloom_core::life::hands::{facing, Aim};
+use bloom_core::life::item::{self, *};
+use bloom_core::life::live::*;
+use bloom_core::life::med::Part;
+use bloom_core::life::mind::{self, Goal};
+use bloom_core::life::person::{Id, *};
+use bloom_core::life::ropes::End;
+use bloom_core::life::sense;
+use bloom_core::world::block;
+use glam::Vec3;
+use godot::prelude::*;
+
+fn f(d: &VarDictionary, k: &str, e: f64) -> f64 {
+    d.get(k).and_then(|v| v.try_to::<f64>().ok().or_else(|| v.try_to::<i64>().ok().map(|i| i as f64))).unwrap_or(e)
+}
+fn word(d: &VarDictionary, k: &str) -> String {
+    d.get(k).and_then(|v| v.try_to::<GString>().ok()).map(|s| s.to_string()).unwrap_or_default()
+}
+fn part_named(n: &str) -> Part {
+    match n { "ankles" => Part::FootR, "waist" => Part::Hips, "chest" => Part::Chest, _ => Part::HandR }
+}
+fn step_text(s: &Step, st: &bloom_core::life::stage::Stage) -> String {
+    let who = |i: &Id| st.soc.p(*i).given.clone();
+    match s {
+        Step::Go { pace, .. } => format!("go there at a {}", format!("{pace:?}").to_lowercase()),
+        Step::Near { who: w, .. } => format!("come up to {}", who(w)),
+        Step::Face(_) => "turn".into(),
+        Step::Sit { .. } => "sit down".into(),
+        Step::Lie { .. } => "lie down".into(),
+        Step::Up => "get up".into(),
+        Step::Do { act, secs, .. } => format!("{} for {secs:.0} s", act.name().replace('_', " ")),
+        Step::Hold { right, .. } => if *right == 0 { "empty their hands".into() } else { format!("take the {}", item::def(*right).name) },
+        Step::Talk { who: w, turns } => format!("talk with {}, {turns} turns", who(w)),
+        Step::Order { of, .. } => format!("ask {} for something", who(of)),
+        Step::Wait(s) => format!("wait {s:.0} s"),
+        Step::Stay(s) => format!("{}, until it is time to go", format!("{s:?}").to_lowercase()),
+        Step::Lock { shut, .. } => if *shut { "lock the door".into() } else { "unlock the door".into() },
+    }
+}
+
+#[godot_api(secondary)]
+impl BloomWorld {
+    // ------------------------------------------------------------- the gardener
+
+    /// Stop time and weight, or let them go on.
+    #[func]
+    fn garden(&mut self, on: bool) {
+        self.stage(|st| st.frozen = on);
+    }
+    #[func]
+    fn god(&self, on: bool) {
+        self.stage(|st| st.god = on);
+    }
+    #[func]
+    fn is_god(&self) -> bool {
+        self.stage(|st| st.god).unwrap_or(false)
+    }
+
+    /// What a ray from anywhere meets first: `kind at id cell next name`.
+    #[func]
+    fn pick(&mut self, from: Vector3, dir: Vector3, far: f32) -> VarDictionary {
+        let a = self.stage(|st| {
+            let a = st.aim(conv::g3(from), conv::g3(dir), far);
+            let (name, sub) = st.label(&a);
+            (a, name, sub)
+        });
+        let Some((a, name, sub)) = a else { return VarDictionary::new() };
+        let mut d = vdict! { "name" => name.as_str(), "sub" => sub.as_str() };
+        match &a {
+            Aim::Person { id, at, .. } => {
+                d.set("kind", "person");
+                d.set("id", *id as i64);
+                d.set("at", conv::v3(*at));
+            }
+            Aim::Block { cell, next, at, normal, .. } => {
+                d.set("kind", "block");
+                d.set("cell", Vector3i::new(cell.0, cell.1, cell.2));
+                d.set("next", Vector3i::new(next.0, next.1, next.2));
+                d.set("at", conv::v3(*at));
+                d.set("normal", conv::v3(*normal));
+            }
+            Aim::Prop { prop, at, .. } => {
+                d.set("kind", "prop");
+                d.set("id", prop.id as i64);
+                d.set("at", conv::v3(*at));
+            }
+            Aim::Thing { id, .. } => {
+                d.set("kind", "thing");
+                d.set("id", *id as i64);
+            }
+            Aim::Beast { id, at, .. } => {
+                d.set("kind", "beast");
+                d.set("id", *id as i64);
+                d.set("at", conv::v3(*at));
+            }
+            Aim::None => d.set("kind", "none"),
+        }
+        self.play.pointed(a);
+        d
+    }
+    #[func]
+    fn carry(&self, id: i64, at: Vector3) {
+        self.stage(|st| st.carry(id as Id, conv::g3(at)));
+    }
+    #[func]
+    fn let_go(&self, id: i64) {
+        self.stage(|st| st.let_go(id as Id));
+    }
+    #[func]
+    fn feet_of(&self, id: i64) -> Vector3 {
+        self.stage(|st| st.get(id as Id).map(|a| conv::v3(a.pos))).flatten().unwrap_or_default()
+    }
+    #[func]
+    fn turn_person(&self, id: i64, by: f32) {
+        self.stage(|st| if let Some(a) = st.get_mut(id as Id) { a.yaw = wrap(a.yaw + by) });
+    }
+    /// Remove whatever was last pointed at.
+    #[func]
+    fn erase(&self) {
+        let Some(a) = self.play.last_pointed() else { return };
+        self.stage(|st| match a {
+            Aim::Block { cell, .. } => { st.smash(cell, 0, false); }
+            Aim::Prop { prop, .. } => { st.lift(prop.id, (prop.pos[0].floor() as i32) >> 5, (prop.pos[2].floor() as i32) >> 5); }
+            Aim::Thing { id, .. } => st.things.retain(|t| t.id != id),
+            _ => {}
+        });
+    }
+    #[func]
+    fn stances() -> PackedStringArray {
+        garden::STANCES.iter().map(|s| GString::from(s.0)).collect::<Vec<_>>().into()
+    }
+    #[func]
+    fn trades() -> PackedStringArray {
+        garden::roles().iter().map(|s| GString::from(s.0)).collect::<Vec<_>>().into()
+    }
+    /// Set a figure: a stance by name, and an act by name.
+    #[func]
+    fn pose(&self, id: i64, stance: GString, act: GString) {
+        let s = garden::STANCES.iter().find(|s| s.0 == stance.to_string()).map_or(bloom_core::anim::Stance::Stand, |s| s.1);
+        let seat = if s == bloom_core::anim::Stance::Sit { 0.45 } else { 0.0 };
+        self.stage(|st| st.pose(id as Id, s, Act::from_name(&act.to_string()), seat));
+    }
+    #[func]
+    fn waken(&self, id: i64) {
+        self.stage(|st| st.waken(id as Id));
+    }
+    #[func]
+    fn is_posed(&self, id: i64) -> bool {
+        self.stage(|st| st.get(id as Id).is_some_and(|a| a.posed)).unwrap_or(false)
+    }
+    #[func]
+    fn set_age(&self, id: i64, years: f32) {
+        self.stage(|st| {
+            let id = id as Id;
+            st.soc.set_age(id, years);
+            let clock = st.soc.clock;
+            let (key, tall) = {
+                let p = st.soc.p_mut(id);
+                let ph = p.pheno();
+                let s = bloom_core::body::shape::Shape::new(&ph, &bloom_core::body::shape::Condition { age: p.age(&clock), fat: p.fat, muscle: p.muscle, pregnant: 0.0 });
+                (p.look_key() ^ (years * 4.0) as u64, s.h / 32.0)
+            };
+            if let Some(a) = st.get_mut(id) {
+                a.look_key = key;
+                a.tall = tall;
+                a.bulk.h = tall;
+            }
+        });
+    }
+    /// Change something about somebody: any need or feeling by name, or `coins blood
+    /// muscle fat heal kill ill drunk like`.
+    #[func]
+    fn tweak(&self, id: i64, what: GString, v: f32) {
+        let id = id as Id;
+        let w = what.to_string();
+        self.stage(|st| {
+            let now = st.soc.clock.t;
+            match w.as_str() {
+                "coins" => st.soc.p_mut(id).coins = v,
+                "blood" => st.soc.p_mut(id).body.blood = v,
+                "muscle" => st.soc.p_mut(id).muscle = v,
+                "fat" => st.soc.p_mut(id).fat = v,
+                "ill" => st.soc.p_mut(id).body.ill = v,
+                "drunk" => st.soc.p_mut(id).body.drunk = v,
+                "like" => st.soc.p_mut(id).tie_mut(PLAYER, now).like = v * 2.0 - 1.0,
+                "wanted" => st.soc.p_mut(id).wanted = v,
+                "heal" => {
+                    st.soc.p_mut(id).body = Default::default();
+                    if let Some(a) = st.get_mut(id) {
+                        a.react = React::None;
+                        a.stance = bloom_core::anim::Stance::Stand;
+                    }
+                }
+                "kill" => st.kill(id, 0, "an act of god"),
+                n if Needs::NAMES.contains(&n) => { let p = st.soc.p_mut(id); let d = v - p.need.get(n); p.need.add(n, d); }
+                n => { let p = st.soc.p_mut(id); let d = v - p.mood.get(n); p.mood.add(n, d); }
+            }
+            let k = st.soc.p(id).look_key();
+            if let Some(a) = st.get_mut(id) {
+                a.look_key = k;
+            }
+        });
+    }
+    /// Somebody new: `culture male age role`.
+    #[func]
+    fn conjure(&self, o: VarDictionary, at: Vector3) -> i64 {
+        let here = self.land.as_ref().and_then(|l| l.town_at(at.x as i32, at.z as i32)).map_or(0, |t| t.place);
+        let role = garden::roles().into_iter().find(|r| r.0 == word(&o, "role")).map_or(Role::None, |r| r.1);
+        let male = o.get("male").and_then(|v| v.try_to::<bool>().ok()).unwrap_or(false);
+        self.stage(|st| {
+            let id = st.soc.conjure(f(&o, "culture", 0.0) as u8, male, f(&o, "age", 25.0) as f32, here, role, conv::g3(at).into());
+            st.embody(id);
+            if let Some(a) = st.get_mut(id) {
+                a.pos = conv::g3(at);
+                a.was = a.pos;
+            }
+            id as i64
+        })
+        .unwrap_or(0)
+    }
+    /// Every kind of creature there is.
+    #[func]
+    fn creatures() -> PackedStringArray {
+        bloom_core::life::beast::KINDS.iter().map(|k| GString::from(k.name)).collect::<Vec<_>>().into()
+    }
+    #[func]
+    fn loose_beast(&self, kind: i64, at: Vector3) -> i64 {
+        self.stage(|st| { let seed = st.rng.next_u64(); st.spawn(kind as u8, conv::g3(at), seed) as i64 }).unwrap_or(0)
+    }
+    /// Where the nearest machine of a kind is bolted down, and which way it faces.
+    #[func]
+    fn gear_near(&self, what: i64) -> VarDictionary {
+        use bloom_core::civ::canvas::MarkKind;
+        let (Some(land), me) = (&self.land, self.play.pos) else { return VarDictionary::new() };
+        let mut near: Vec<(f32, u16, u16)> = land.towns.iter().flat_map(|t| t.lots.iter().enumerate().filter(|l| l.1.geared && l.1.plot == 0).map(|(i, l)| ((l.stand.x as f32 - me.x).hypot(l.stand.z as f32 - me.z), t.place, i as u16))).collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (_, t, li) in near {
+            let p = land.raise(t, li);
+            let l = &land.towns[t as usize].lots[li as usize];
+            if let Some(m) = p.plan.c.marks.iter().find(|m| m.kind == MarkKind::Machine(what as u8)) {
+                let (x, z) = l.stand.point(m.at.0 as f32 + 0.5, m.at.2 as f32 + 0.5);
+                return vdict! { "at" => Vector3::new(x, (l.stand.y + m.at.1) as f32, z), "dir" => l.stand.dir(m.dir as u8) as i64, "entry" => Vector3::new(l.entry[0] as f32 + 0.5, l.entry[1] as f32, l.entry[2] as f32 + 0.5), "place" => land.history.places[t as usize].name.as_str() };
+            }
+        }
+        VarDictionary::new()
+    }
+    /// Bring the night shift down on the player.
+    #[func]
+    fn raid(&self) -> i64 {
+        let at = self.play.pos;
+        self.stage(|st| st.send_raid(at) as i64).unwrap_or(0)
+    }
+
+    /// The buildings a people puts up: names in the order `raise_house` takes them.
+    #[func]
+    fn designs(culture: i64) -> VarArray {
+        (0..arch::COUNT as u16).filter(|a| arch::builds(culture as u8, *a)).map(|a| vdict! { "arch" => a as i64, "name" => arch::title(a, culture as u8), "least" => arch::ARCHES[a as usize].tier.0 as i64, "most" => arch::ARCHES[a as usize].tier.1 as i64 }.to_variant()).collect()
+    }
+    #[func]
+    fn raise_house(&self, arch_ix: i64, culture: i64, tier: i64, seed: i64, at: Vector3i, turn: i64) -> VarArray {
+        self.stage(|st| {
+            let (c, s) = st.raise_house(arch_ix as u16, culture as u8, tier as u8, seed as u64, (at.x, at.y, at.z), (turn & 3) as u8);
+            varray![Vector3i::new(c.0, c.1, c.2), Vector2i::new(s.0, s.1)]
+        })
+        .unwrap_or_default()
+    }
+    /// How much ground a design would take up, before turning.
+    #[func]
+    fn house_size(arch_ix: i64, culture: i64, tier: i64, seed: i64) -> Vector2i {
+        let (w, d) = bloom_core::civ::plan::footprint(&bloom_core::civ::plan::Order { arch: arch_ix as u16, culture: culture as u8, tier: tier as u8, seed: seed as u64, attached: [false; 4], w: 0, d: 0 });
+        Vector2i::new(w, d)
+    }
+    #[func]
+    fn fill(&self, a: Vector3i, b: Vector3i, name: GString) -> i64 {
+        let s = block::by_name(&name.to_string()).unwrap_or(0);
+        self.stage(|st| st.fill((a.x, a.y, a.z), (b.x, b.y, b.z), s) as i64).unwrap_or(0)
+    }
+    #[func]
+    fn blocks() -> PackedStringArray {
+        block::BLOCKS.iter().filter(|b| matches!(b.kind, block::Kind::Mat | block::Kind::Glass | block::Kind::Liquid | block::Kind::Leaves)).map(|b| GString::from(b.name)).collect::<Vec<_>>().into()
+    }
+    /// Stand a piece of furniture.
+    #[func]
+    fn stand(&self, item_id: i64, at: Vector3, turn: f32, culture: i64, tier: i64) -> bool {
+        let id = item_id as u16;
+        self.stage(|st| match item::prop_of(id) {
+            Some(k) => {
+                let seed = st.rng.next_u64() as u32;
+                st.stand_prop(bloom_core::world::props::Prop { id: 0, kind: k, pos: [at.x, at.y, at.z], yaw: turn, culture: culture as u8, tier: tier as u8, seed, fill: 1.0, owner: 0 })
+            }
+            None => {
+                let mut s = Stack::new(id, 1);
+                if let What::Weapon(a) = s.def().kind {
+                    s.data = a.load as u32;
+                }
+                st.drop_at(s, conv::g3(at) + Vec3::Y * 0.3, Vec3::ZERO);
+                true
+            }
+        })
+        .unwrap_or(false)
+    }
+    /// Which way a yaw faces, 0..3 from north.
+    #[func]
+    fn quarter(yaw: f32) -> i64 {
+        facing(yaw) as i64
+    }
+    #[func]
+    fn undress(&self, id: i64, slot: GString, off: bool) -> bool {
+        let k = wardrobe::ALL_SLOTS.iter().copied().find(|k| format!("{k:?}") == slot.to_string());
+        k.is_some_and(|k| self.stage(|st| st.undress(id as Id, k, off)).unwrap_or(false))
+    }
+
+    // ------------------------------------------------------------- ropes
+
+    /// Tie somebody by `wrists waist chest ankles` to a point. Returns the rope's number.
+    #[func]
+    fn tie(&self, id: i64, part: GString, to: Vector3, len: f32, chain: bool) -> i64 {
+        self.stage(|st| st.tie(End::At(conv::g3(to)), End::Body(id as Id, part_named(&part.to_string())), len, chain) as i64).unwrap_or(0)
+    }
+    #[func]
+    fn rope_length(&self, rope: i64, len: f32) {
+        self.stage(|st| if let Some(r) = st.ropes.iter_mut().find(|r| r.id == rope as u32) { r.len = len.clamp(0.3, 24.0) });
+    }
+    #[func]
+    fn untie(&self, rope: i64) {
+        self.stage(|st| st.untie(rope as u32));
+    }
+    #[func]
+    fn ropes(&self) -> VarArray {
+        let Some(sim) = &self.sim else { return VarArray::new() };
+        let Some(st) = sim.stage.try_lock() else { return VarArray::new() };
+        st.ropes
+            .iter()
+            .map(|r| {
+                let pts: PackedVector3Array = r.pts.iter().map(|p| conv::v3(*p)).collect::<Vec<_>>().into();
+                let who = r.ends.iter().find_map(|e| if let End::Body(i, _) = e { Some(*i as i64) } else { None }).unwrap_or(0);
+                vdict! { "id" => r.id as i64, "pts" => &pts, "chain" => r.chain, "len" => r.len, "strain" => r.strain, "who" => who }.to_variant()
+            })
+            .collect()
+    }
+
+    // ------------------------------------------------------------- under the skin
+
+    /// How the whole machine is running.
+    #[func]
+    fn vitals(&self) -> VarDictionary {
+        let Some(sim) = &self.sim else { return VarDictionary::new() };
+        let ms = sim.out.lock().ms;
+        let Some(st) = sim.stage.try_lock() else { return VarDictionary::new() };
+        let bodies = st.live.iter().flatten().count();
+        let (sites, ropes) = (st.soc.towns.iter().map(|t| t.sites.len()).sum::<usize>(), st.ropes.len());
+        let mut d = vdict! {
+            "ms" => ms, "bodies" => bodies as i64, "souls" => st.soc.count() as i64, "lost" => st.lost as i64, "found" => st.found as i64, "things" => st.things.len() as i64, "ropes" => ropes as i64, "sites" => sites as i64,
+            "pace" => st.soc.pace, "beasts" => st.beasts() as i64, "machines" => st.machines() as i64,
+        };
+        drop(st);
+        if let Some(t) = &self.terrain {
+            let t = t.bind();
+            d.set("columns", t.store.cols.read().len() as i64);
+            d.set("waiting", t.waiting() as i64);
+        }
+        d
+    }
+
+    /// One head, opened: what it senses, how it weighs things, what it means to do.
+    #[func]
+    fn inner(&self, id: i64) -> VarDictionary {
+        let Some(sim) = &self.sim else { return VarDictionary::new() };
+        let Some(st) = sim.stage.try_lock() else { return VarDictionary::new() };
+        let id = id as Id;
+        let s = &st.soc;
+        if id < 2 || id as usize >= s.people.len() {
+            return VarDictionary::new();
+        }
+        let p = s.p(id);
+        let mut d = vdict! { "name" => p.name().as_str(), "status" => s.status(id).as_str() };
+        let m = s.moment(id);
+        if let Some(ph) = &p.pheno {
+            let net = &s.nets[(p.culture as usize).min(s.nets.len() - 1)];
+            let t = net.think(mind::senses(p, ph, &s.clock, &m));
+            let arr = |v: &[f32]| PackedFloat32Array::from(v.to_vec());
+            d.set("x", &arr(&t.x));
+            d.set("h", &arr(&t.h));
+            d.set("y", &arr(&t.y));
+            let (a, b, ..) = net.weights();
+            d.set("a", &arr(a));
+            d.set("b", &arr(b));
+            d.set("learned", net.seen as i64);
+            d.set("surprise", net.surprise);
+            let w: VarArray = mind::weigh(p, ph, &s.clock, &m, &t).into_iter().take(7).map(|(g, v, why)| vdict! { "goal" => g.text(), "v" => v, "why" => why }.to_variant()).collect();
+            d.set("weigh", &w);
+        }
+        let Some(a) = st.get(id) else { return d };
+        d.set("eye", conv::v3(a.eye()));
+        d.set("look", conv::v3(a.look()));
+        d.set("feet", conv::v3(a.pos));
+        d.set("lit", a.lit);
+        d.set("react", format!("{:?}", a.react).split([' ', '{']).next().unwrap_or(""));
+        d.set("stance", format!("{:?}", a.stance).as_str());
+        d.set("act", a.act.name());
+        d.set("focus", conv::v3(a.focus.at));
+        d.set("pull", if a.focus.until > st.time { a.focus.pull } else { 0.0 });
+        let seen: VarArray = a.seen.iter().map(|q| vdict! { "id" => q.id as i64, "name" => if q.id == PLAYER { "you".to_string() } else if (q.id as usize) < s.people.len() { s.p(q.id).given.clone() } else { "something".into() }.as_str(), "at" => conv::v3(q.at), "sure" => q.sure, "clear" => q.clear }.to_variant()).collect();
+        d.set("seen", &seen);
+        let felt: VarArray = a.felt.iter().map(|q| vdict! { "part" => q.part.name(), "kind" => format!("{:?}", q.kind).as_str(), "force" => q.force, "t" => q.t, "at" => conv::v3(a.pos + Vec3::Y * a.tall * part_height(q.part)) }.to_variant()).collect();
+        d.set("felt", &felt);
+        let way: PackedVector3Array = a.way.iter().skip(a.wi).map(|w| conv::v3(w.at)).collect::<Vec<_>>().into();
+        d.set("way", &way);
+        let plan: PackedStringArray = a.plan.iter().take(6).map(|q| GString::from(&step_text(q, &st))).collect::<Vec<_>>().into();
+        d.set("plan", &plan);
+        let eyes = p.body.eyes();
+        d.set("eyes", Vector2::new(eyes[1], eyes[0]));
+        d
+    }
+    /// What is going up near the player: every block still to be laid.
+    #[func]
+    fn building_sites(&self) -> VarArray {
+        let Some(l) = &self.land else { return VarArray::new() };
+        let r = l.rising.read();
+        r.iter()
+            .filter_map(|(k, r)| {
+                let at = r.cells.first()?.0;
+                let d = (at[0] as f32 - self.play.pos.x).hypot(at[2] as f32 - self.play.pos.z);
+                (d < 90.0).then(|| {
+                    let cells: PackedVector3Array = r.cells.iter().zip(&r.laid).filter(|c| !*c.1 && c.0 .1 != block::AIR).take(700).map(|c| Vector3::new(c.0 .0[0] as f32, c.0 .0[1] as f32, c.0 .0[2] as f32)).collect::<Vec<_>>().into();
+                    let done = r.laid.iter().filter(|b| **b).count() as f32 / r.laid.len().max(1) as f32;
+                    vdict! { "lot" => Vector2i::new(k.0 as i32, k.1 as i32), "cells" => &cells, "done" => done }.to_variant()
+                })
+            })
+            .collect()
+    }
+    /// Which builder has which block in mind.
+    #[func]
+    fn build_claims(&self) -> VarArray {
+        let Some(sim) = &self.sim else { return VarArray::new() };
+        let Some(st) = sim.stage.try_lock() else { return VarArray::new() };
+        st.live.iter().flatten().filter_map(|a| a.job.as_ref().map(|j| vdict! { "id" => a.id as i64, "from" => conv::v3(a.pos), "to" => Vector3::new(j.at[0] as f32 + 0.5, j.at[1] as f32 + 0.5, j.at[2] as f32 + 0.5) }.to_variant())).collect()
+    }
+    /// Have the nearest empty plot built on, starting now.
+    #[func]
+    fn break_ground(&self) -> GString {
+        let (x, z) = (self.play.pos.x, self.play.pos.z);
+        self.stage(|st| {
+            let land = st.soc.land.clone();
+            let t = land.town_at(x as i32, z as i32)?;
+            let (_, k) = t.lots.iter().enumerate().filter(|(i, l)| l.plot > 0 && !land.stands((t.place, *i as u16)) && !st.soc.towns[t.place as usize].sites.iter().any(|s| t.lots[s.lot as usize].plot == l.plot)).map(|(i, l)| ((l.stand.x as f32 - x).hypot(l.stand.z as f32 - z), i)).min_by(|a, b| a.0.total_cmp(&b.0))?;
+            st.soc.break_ground(t.place, k as u16, 0.5);
+            Some(GString::from(&format!("a {}", arch::title(t.lots[k].order.arch, t.culture))))
+        })
+        .flatten()
+        .unwrap_or_default()
+    }
+
+    #[func]
+    fn sense_names() -> PackedStringArray {
+        mind::SENSES.iter().map(|s| GString::from(*s)).collect::<Vec<_>>().into()
+    }
+    #[func]
+    fn goal_names() -> PackedStringArray {
+        Goal::ALL.iter().map(|g| GString::from(&format!("{g:?}"))).collect::<Vec<_>>().into()
+    }
+    /// How well something is seen at an angle from the line of sight, and how far.
+    #[func]
+    fn vision(ang: f32) -> Vector2 {
+        Vector2::new(sense::field(ang), sense::SIGHT)
+    }
+    /// People who failed to get where they were going: from, to.
+    #[func]
+    fn woes(&self) -> PackedVector3Array {
+        self.stage(|st| st.woes.iter().flat_map(|w| [conv::v3(w.1), conv::v3(w.2)]).collect::<Vec<_>>()).unwrap_or_default().into()
+    }
+}
+
+/// Where on a standing body a part is, as a share of its height.
+fn part_height(p: Part) -> f32 {
+    match p.region() { 0 => 0.92, 1 => 0.65, 2 | 3 => 0.55, _ => 0.25 }
+}

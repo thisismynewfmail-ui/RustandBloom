@@ -137,7 +137,7 @@ impl Weather {
         }
         while c.t - self.last >= STEP {
             self.last += STEP;
-            let q = Clock { t: self.last, month: c.month };
+            let q = Clock { t: self.last, ..*c };
             self.step(&q);
         }
     }

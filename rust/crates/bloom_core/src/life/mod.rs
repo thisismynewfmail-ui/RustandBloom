@@ -1,12 +1,19 @@
 //! People and everything they do.
+pub mod beast;
+pub mod board;
+pub mod build;
+pub mod estate;
 pub mod fight;
 pub mod folk;
+pub mod garden;
+pub mod hands;
 pub mod item;
 pub mod live;
 pub mod market;
 pub mod med;
 pub mod mind;
 pub mod person;
+pub mod ropes;
 pub mod sense;
 pub mod society;
 pub mod space;

@@ -71,6 +71,9 @@ pub struct BloomTerrain {
     #[export]
     blend: Option<Gd<ShaderMaterial>>,
     #[export]
+    loose: Option<Gd<ShaderMaterial>>,
+    items: std::cell::RefCell<FxHashMap<u16, Gd<ArrayMesh>>>,
+    #[export]
     #[init(val = 10)]
     view: i32,
     pub store: Arc<Store>,
@@ -189,9 +192,9 @@ impl INode3D for BloomTerrain {
 }
 
 impl BloomTerrain {
-    pub fn start(&mut self, mats: [Gd<ShaderMaterial>; 3], far: Gd<ShaderMaterial>, view: i32, gen: Arc<Generator>, store: Arc<Store>) {
-        let [a, b, c] = mats;
-        (self.solid, self.cut, self.blend, self.far_material) = (Some(a), Some(b), Some(c), Some(far));
+    pub fn start(&mut self, mats: [Gd<ShaderMaterial>; 4], far: Gd<ShaderMaterial>, view: i32, gen: Arc<Generator>, store: Arc<Store>) {
+        let [a, b, c, d] = mats;
+        (self.solid, self.cut, self.blend, self.loose, self.far_material) = (Some(a), Some(b), Some(c), Some(d), Some(far));
         self.view = view;
         let (tx, rx) = unbounded();
         let pool = Arc::new(Pool { queue: Mutex::default(), wake: parking_lot::Condvar::new(), lock: Mutex::new(()), stop: AtomicBool::new(false), busy: AtomicI32::new(0) });
@@ -355,14 +358,37 @@ impl BloomTerrain {
         self.mark_far((l, x, z), 255);
     }
 
+    /// Redraw the piece of world round a cell whose light has not changed.
+    pub fn redraw(&mut self, x: i32, y: i32, z: i32) {
+        self.remesh((x >> 5, z >> 5), 1 << (y >> 5).clamp(0, 7));
+        if y & 31 == 31 {
+            self.remesh((x >> 5, z >> 5), 1 << ((y >> 5) + 1).clamp(0, 7));
+        }
+    }
+
     /// Loose quads, lit as if standing in the open.
     pub fn quads(&self, q: &[props::Quad]) -> Gd<ArrayMesh> {
         let m = mesh::loose(q, [0.0, 0.0, 0.0, 15.0]);
         let mut am = ArrayMesh::new_gd();
-        upload(&mut am, &m.solid, &self.solid);
-        upload(&mut am, &m.cut, &self.cut);
-        upload(&mut am, &m.blend, &self.blend);
+        for s in [&m.solid, &m.cut, &m.blend] {
+            upload(&mut am, s, &self.loose);
+        }
         am
+    }
+
+    /// The mesh of any item, made once.
+    pub fn item(&self, id: u16) -> Gd<ArrayMesh> {
+        if let Some(m) = self.items.borrow().get(&id) {
+            return m.clone();
+        }
+        let m = self.quads(&bloom_core::world::things::model(id, 1, 2));
+        self.items.borrow_mut().insert(id, m.clone());
+        m
+    }
+
+    /// Pieces of world still being made or lit.
+    pub fn waiting(&self) -> usize {
+        self.queued.len() + self.backlog.len()
     }
 
     /// Tell the grass where feet are.

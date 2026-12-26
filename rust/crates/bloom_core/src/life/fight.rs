@@ -249,7 +249,7 @@ impl Stage {
     /// A blow lands: on whom, at what height, from whose hand.
     #[allow(clippy::too_many_arguments)]
     pub fn wound(&mut self, who: Id, by: Id, h: f32, side: f32, arm: &Arm, k: f32, dir: Vec3) {
-        if self.wound_other(who, by, arm, k, dir) {
+        if self.wound_other(who, by, arm, k, dir) || who == PLAYER && self.god {
             return;
         }
         let Some(s) = self.shade(who).copied() else { return };
@@ -385,16 +385,30 @@ impl Stage {
         }
     }
 
-    /// Hook for things that are not people: beasts and machines take blows their own way.
-    fn wound_other(&mut self, _who: Id, _by: Id, _arm: &Arm, _k: f32, _dir: Vec3) -> bool {
-        false
+    /// Beasts and machines take blows their own way. True if this was one of them.
+    fn wound_other(&mut self, who: Id, by: Id, arm: &Arm, k: f32, dir: Vec3) -> bool {
+        if !super::beast::is_beast(who) {
+            return false;
+        }
+        let iron = self.beast(who).is_some_and(|c| c.kind().machine);
+        if arm.how == How::Shock {
+            if let Some(c) = self.beast_mut(who) {
+                c.stun = c.stun.max(if iron { 3.5 } else { 2.0 });
+            }
+        }
+        // teeth and knives do little to plate; weight and lead do more
+        let harm = arm.damage * k * match (iron, arm.how) { (true, How::Edge | How::Point | How::Bow) => 0.45, (true, How::Shock) => 1.6, _ => 1.0 };
+        let at = self.beast(who).map(|c| c.pos).unwrap_or_default();
+        self.noises.push(Noise { at, loud: 9.0, by, dire: iron });
+        self.hurt_beast(who, by, harm, dir);
+        true
     }
 }
 
 /// The box a shot has to pass through.
 pub fn hull(s: &Shade) -> (Vec3, Vec3) {
     use crate::anim::Stance;
-    let r = 0.27;
+    let r = s.wide;
     match s.stance {
         Stance::Lie | Stance::Side | Stance::Down => (s.pos - Vec3::new(0.75, 0.0, 0.75), s.pos + Vec3::new(0.75, 0.6 + (s.eye.y - s.pos.y).max(0.0) * 0.6, 0.75)),
         _ => (s.pos - Vec3::new(r, 0.0, r), Vec3::new(s.pos.x + r, s.eye.y + 0.16, s.pos.z + r)),

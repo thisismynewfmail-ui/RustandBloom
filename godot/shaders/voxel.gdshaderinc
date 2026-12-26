@@ -11,6 +11,11 @@ uniform float shadow_far = 150.0;
 // feet that part the grass: xyz position, w radius
 uniform vec4 walkers[12];
 
+#ifdef LOOSE
+// things that move carry their light with them
+instance uniform vec4 cell_light = vec4(0.0, 0.0, 0.0, 1.0);
+instance uniform vec2 inset = vec2(1.0, 0.0);
+#endif
 global uniform vec3 sky_ambient;
 global uniform vec4 weather;  // wetness, snow cover, season 0..4, rain intensity
 global uniform vec4 wind;     // direction xy, strength, clock
@@ -64,7 +69,11 @@ void vertex() {
 	flags = int(CUSTOM0.z * 255.0 + 0.5);
 	ao = CUSTOM0.w;
 	dye = pow(CUSTOM1.rgb, vec3(2.2));
+#ifdef LOOSE
+	cell = cell_light;
+#else
 	cell = COLOR;
+#endif
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	leaf_tint = vec3(1.0);
 	if ((flags & (GRASS | LEAF)) != 0) {
@@ -96,6 +105,11 @@ void vertex() {
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	float dist = length((VIEW_MATRIX * vec4(w, 1.0)).xyz);
 	far_sun = mix(1.0, smoothstep(0.80, 0.99, COLOR.a), smoothstep(shadow_far * 0.75, shadow_far, dist));
+#ifdef LOOSE
+	POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	POSITION.xy *= inset.x;
+	POSITION.z = mix(POSITION.z, POSITION.w, inset.y);
+#endif
 }
 
 // Texture alpha sorts texels: 200 takes the climate tint, 245 shines by itself.

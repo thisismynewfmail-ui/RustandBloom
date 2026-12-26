@@ -2,12 +2,15 @@
 pub mod block;
 pub mod chunk;
 pub mod far;
+pub mod fauna;
 pub mod flora;
+pub mod glyph;
 pub mod gen;
 pub mod light;
 pub mod map;
 pub mod mesh;
 pub mod props;
+pub mod scene;
 pub mod tex;
 pub mod things;
 pub mod weather;

@@ -1,0 +1,500 @@
+//! Keeping a world: one folder to a world, plain text wherever a person might want to
+//! read it, one file to a soul.
+//!
+//! ```text
+//! <world>/world.json      what the title page shows, and the seed
+//!         history.json    six centuries
+//!         society.json    towns, markets, news, minds, who is on what errand
+//!         economy.json    every business and home
+//!         land.bin        ground that somebody has changed
+//!         npcs/<town>/<id> <name>.json
+//! ```
+
+use crate::civ::history::History;
+use crate::civ::land::Land;
+use crate::civ::names;
+use crate::life::beast::Creature;
+use crate::life::folk::{Firm, Lots};
+use crate::life::hands::Thing;
+use crate::life::item::Bag;
+use crate::life::live::Bound;
+use crate::life::mind::{Errand, Net};
+use crate::life::person::{Id, Person, PLAYER};
+use crate::life::ropes::Rope;
+use crate::life::society::{News, Society, TownState};
+use crate::life::stage::Stage;
+use crate::nn::Mlp;
+use crate::rng::hash_str;
+use crate::time::Clock;
+use crate::world::chunk::{Column, Sec, Store, SECTIONS};
+use crate::world::props::Prop;
+use glam::Vec3;
+use rustc_hash::{FxHashMap, FxHashSet};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+pub const VERSION: u32 = 1;
+
+/// The label on the spine.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Card {
+    pub version: u32,
+    pub name: String,
+    pub seed: u64,
+    pub who: String,
+    pub when: String,
+    pub people: usize,
+    #[serde(default)]
+    pub lore: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Books {
+    clock: Clock,
+    nets: Vec<Net>,
+    #[serde(default)]
+    eyes: Vec<Mlp>,
+    #[serde(default)]
+    hand: Option<Mlp>,
+    towns: Vec<TownState>,
+    notable: Vec<News>,
+    known: Vec<(i32, i32)>,
+    trail: Vec<(u32, f32)>,
+    owed: f32,
+    owed_t: f64,
+    gone: Vec<(u16, u16)>,
+    errands: Vec<(Id, Errand)>,
+    chests: Vec<((i32, i32, i32), Bag)>,
+    things: Vec<Thing>,
+    next_thing: u32,
+    next_prop: u32,
+    #[serde(default)]
+    herd: Vec<Creature>,
+    #[serde(default)]
+    pens: Vec<((u16, u16), Vec<Id>)>,
+    #[serde(default)]
+    cells: Vec<(i32, i32)>,
+    #[serde(default)]
+    next_beast: u32,
+    #[serde(default)]
+    culled: Vec<((u16, u16), u8)>,
+    #[serde(default)]
+    ropes: Vec<Rope>,
+    #[serde(default)]
+    bonds: Vec<(Id, Bound)>,
+    #[serde(default)]
+    notices: Vec<crate::life::board::Notice>,
+    #[serde(default)]
+    next_notice: u32,
+    #[serde(default)]
+    kills: Vec<(u8, u32)>,
+    #[serde(default)]
+    offers: Vec<crate::llm::tools::Offer>,
+    #[serde(default)]
+    next_offer: u32,
+    #[serde(default)]
+    messages: Vec<crate::llm::tools::Message>,
+    /// what a language model has written for books and letters
+    #[serde(default)]
+    library: crate::llm::brain::Library,
+}
+
+/// Everything there is to keep, copied out so that life can go on while it is written.
+pub struct Copy_ {
+    pub card: Card,
+    history: Arc<History>,
+    people: Vec<Person>,
+    lots: Vec<((u16, u16), Firm)>,
+    books: Books,
+    land: Vec<Patch>,
+}
+
+/// One column of ground as it is stored.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Patch {
+    at: (i32, i32),
+    sec: Vec<Slab>,
+    props: Vec<Prop>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+enum Slab {
+    Same(u16),
+    /// runs of the same block: how many, and which
+    Runs(Vec<(u16, u16)>),
+}
+
+fn slab(s: &Sec) -> Slab {
+    match s {
+        Sec::Same(v) => Slab::Same(*v),
+        Sec::Full(b) => {
+            let mut r: Vec<(u16, u16)> = vec![];
+            for v in b.iter() {
+                match r.last_mut() {
+                    Some(l) if l.1 == *v && l.0 < u16::MAX => l.0 += 1,
+                    _ => r.push((1, *v)),
+                }
+            }
+            Slab::Runs(r)
+        }
+    }
+}
+fn unslab(s: &Slab) -> Sec {
+    match s {
+        Slab::Same(v) => Sec::Same(*v),
+        Slab::Runs(r) => Sec::Full(r.iter().flat_map(|(n, v)| std::iter::repeat_n(*v, *n as usize)).collect::<Vec<u16>>().into_boxed_slice()),
+    }
+}
+
+/// Copy a running world out of its stage.
+pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
+    let s = &st.soc;
+    let me = s.p(PLAYER);
+    let land = st
+        .store
+        .cols
+        .read()
+        .values()
+        .filter_map(|c| {
+            let c = c.read();
+            c.edited.then(|| Patch { at: (c.cx, c.cz), sec: c.sec.iter().map(slab).collect(), props: c.props.clone() })
+        })
+        .collect();
+    let mut people = s.people.clone();
+    // those in sight are where they are, not where the diary last had them
+    for a in st.live.iter().flatten() {
+        let p = &mut people[a.id as usize];
+        p.at = a.pos.into();
+        p.yaw = a.yaw;
+    }
+    Copy_ {
+        card: Card { version: VERSION, name: name.into(), seed: s.seed, who: if me.alive() { me.name() } else { "nobody, yet".into() }, when: format!("{}, {}", s.clock.date(), s.clock.clock()), people: s.count(), lore },
+        history: s.land.history.clone(),
+        people,
+        lots: s.lots.iter().map(|(k, v)| (*k, v.clone())).collect(),
+        books: Books {
+            clock: s.clock,
+            nets: s.nets.clone(),
+            eyes: s.eyes.clone(),
+            hand: Some(st.crew.hand.clone()),
+            towns: {
+                let mut v = s.towns.clone();
+                let r = s.land.rising.read();
+                for (ti, t) in v.iter_mut().enumerate() {
+                    for q in &mut t.sites {
+                        q.laid = r.get(&(ti as u16, q.lot)).map_or(vec![], |r| r.laid.iter().enumerate().filter(|b| *b.1).map(|b| b.0 as u32).collect());
+                    }
+                }
+                v
+            },
+            notable: s.notable.clone(),
+            known: s.known.iter().copied().collect(),
+            trail: s.trail.iter().enumerate().filter(|t| *t.1 > 0.01).map(|(i, v)| (i as u32, *v)).collect(),
+            owed: s.owed,
+            owed_t: s.owed_t,
+            gone: s.land.gone.lock().iter().copied().collect(),
+            errands: s.errands.iter().enumerate().filter_map(|(i, e)| e.clone().map(|e| (i as Id, e))).collect(),
+            chests: st.chests.iter().map(|(k, v)| (*k, v.clone())).collect(),
+            things: st.things.clone(),
+            next_thing: st.next_thing,
+            next_prop: st.next_prop,
+            herd: st.herd.clone(),
+            pens: st.pens.iter().map(|(k, v)| (*k, v.clone())).collect(),
+            cells: st.cells.iter().copied().collect(),
+            next_beast: st.next_beast,
+            culled: s.culled.iter().map(|(k, v)| (*k, *v)).collect(),
+            ropes: st.ropes.clone(),
+            bonds: st.live.iter().flatten().filter(|a| a.bound != Bound::Free).map(|a| (a.id, a.bound)).chain(st.bonds.iter().map(|(k, v)| (*k, *v))).collect(),
+            notices: s.notices.clone(),
+            next_notice: s.next_notice,
+            kills: s.kills.iter().map(|(k, v)| (*k, *v)).collect(),
+            offers: st.offers.clone(),
+            next_offer: st.next_offer,
+            messages: st.messages.iter().rev().take(300).rev().cloned().collect(),
+            library: st.brain.library.clone(),
+        },
+        land,
+    }
+}
+
+/// Remembers what is already on disk, so that a second save writes only what changed.
+#[derive(Default)]
+pub struct Keeper {
+    pub dir: PathBuf,
+    wrote: FxHashMap<Id, (u64, PathBuf)>,
+    chronicle: u64,
+}
+
+fn write(p: &Path, bytes: &[u8]) -> Result<(), String> {
+    if let Some(d) = p.parent() {
+        fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+    }
+    // written beside, then moved over, so that a power cut leaves the old one whole
+    let t = p.with_extension("part");
+    fs::write(&t, bytes).map_err(|e| format!("{}: {e}", t.display()))?;
+    fs::rename(&t, p).map_err(|e| format!("{}: {e}", p.display()))
+}
+fn text<T: Serialize>(v: &T) -> Result<Vec<u8>, String> {
+    serde_json::to_vec(v).map_err(|e| e.to_string())
+}
+fn tidy(s: &str) -> String {
+    s.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '\'') { c } else { '_' }).collect()
+}
+
+impl Keeper {
+    pub fn new(dir: impl Into<PathBuf>) -> Keeper {
+        Keeper { dir: dir.into(), ..Default::default() }
+    }
+
+    /// Where a person's file belongs. The dead lie apart.
+    fn shelf(&self, h: &History, p: &Person) -> PathBuf {
+        let town = h.places.get(p.town as usize).map_or("nowhere".into(), |t| tidy(&t.name));
+        let d = self.dir.join("npcs").join(format!("{:03} {town}", p.town));
+        let d = if p.alive() { d } else { d.join("graves") };
+        d.join(format!("{} {}.json", p.id, tidy(&names::full(p.culture, &p.given, &p.family))))
+    }
+
+    /// Write a copy out. Returns how many people had changed.
+    pub fn write(&mut self, c: &Copy_) -> Result<usize, String> {
+        fs::create_dir_all(&self.dir).map_err(|e| format!("{}: {e}", self.dir.display()))?;
+        let h = text(&*c.history)?;
+        let k = hash_str(1, &String::from_utf8_lossy(&h));
+        if k != self.chronicle {
+            write(&self.dir.join("history.json"), &h)?;
+            self.chronicle = k;
+        }
+        write(&self.dir.join("society.json"), &text(&c.books)?)?;
+        write(&self.dir.join("economy.json"), &text(&c.lots)?)?;
+        let land = bincode::serialize(&c.land).map_err(|e| e.to_string())?;
+        write(&self.dir.join("land.bin"), &lz4_flex::compress_prepend_size(&land))?;
+        let mut n = 0;
+        for p in &c.people {
+            if p.id == 0 {
+                continue;
+            }
+            let t = serde_json::to_string(p).map_err(|e| e.to_string())?;
+            let k = hash_str(2, &t);
+            let at = self.shelf(&c.history, p);
+            let old = self.wrote.get(&p.id);
+            if old.is_some_and(|o| o.0 == k && o.1 == at) {
+                continue;
+            }
+            write(&at, t.as_bytes())?;
+            if let Some(o) = old.filter(|o| o.1 != at) {
+                let _ = fs::remove_file(&o.1);
+            }
+            self.wrote.insert(p.id, (k, at));
+            n += 1;
+        }
+        // last of all, so that a half-written world never shows on the title page
+        write(&self.dir.join("world.json"), &serde_json::to_vec_pretty(&c.card).map_err(|e| e.to_string())?)?;
+        Ok(n)
+    }
+
+    fn read<T: DeserializeOwned>(&self, name: &str) -> Result<T, String> {
+        let p = self.dir.join(name);
+        let b = fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+        serde_json::from_slice(&b).map_err(|e| format!("{}: {e}", p.display()))
+    }
+    pub fn card(&self) -> Result<Card, String> {
+        self.read("world.json")
+    }
+    pub fn history(&self) -> Result<History, String> {
+        self.read("history.json")
+    }
+
+    /// Everybody, from their own files.
+    fn souls(&mut self) -> Result<Vec<Person>, String> {
+        let mut files = vec![];
+        let root = self.dir.join("npcs");
+        let mut dirs = vec![root];
+        while let Some(d) = dirs.pop() {
+            for e in fs::read_dir(&d).map_err(|e| format!("{}: {e}", d.display()))?.flatten() {
+                let p = e.path();
+                if p.is_dir() { dirs.push(p) } else if p.extension().is_some_and(|x| x == "json") { files.push(p) }
+            }
+        }
+        let n = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(2, 12);
+        let parts: Vec<Result<Vec<(Person, u64, PathBuf)>, String>> = std::thread::scope(|s| {
+            let hs: Vec<_> = files
+                .chunks(files.len().div_ceil(n).max(1))
+                .map(|c| {
+                    s.spawn(move || {
+                        c.iter()
+                            .map(|p| {
+                                let t = fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
+                                let q: Person = serde_json::from_str(&t).map_err(|e| format!("{}: {e}", p.display()))?;
+                                Ok((q, hash_str(2, &t), p.clone()))
+                            })
+                            .collect()
+                    })
+                })
+                .collect();
+            hs.into_iter().map(|h| h.join().unwrap_or(Err("a reader gave up".into()))).collect()
+        });
+        let mut v: Vec<Person> = vec![];
+        for part in parts {
+            for (p, k, at) in part? {
+                self.wrote.insert(p.id, (k, at));
+                v.push(p);
+            }
+        }
+        v.sort_by_key(|p| p.id);
+        // two files for one person: the later one wins, which after sorting is either
+        v.dedup_by_key(|p| p.id);
+        Ok(v)
+    }
+
+    /// Bring a world back onto its stage.
+    pub fn open(&mut self, land: Arc<Land>, store: Arc<Store>) -> Result<Stage, String> {
+        let card = self.card()?;
+        let b: Books = self.read("society.json")?;
+        let lots: Vec<((u16, u16), Firm)> = self.read("economy.json")?;
+        let lots: Lots = lots.into_iter().collect();
+        let souls = self.souls()?;
+        // person nought is nobody, and has no file
+        let last = souls.last().map_or(0, |p| p.id);
+        let mut nobody = souls.first().cloned().ok_or("Nobody lives there.")?;
+        nobody.id = 0;
+        nobody.died = Some(0.0);
+        let mut people = vec![nobody.clone(); last as usize + 1];
+        for (i, p) in people.iter_mut().enumerate() {
+            p.id = i as Id;
+        }
+        for p in souls {
+            let i = p.id as usize;
+            people[i] = p;
+        }
+        // plots built on since the beginning are no longer empty
+        *land.gone.lock() = b.gone.into_iter().collect();
+        let mut soc = Society::restore(land, b.clock, people, lots, card.seed, b.errands);
+        soc.nets = b.nets;
+        if b.eyes.len() == soc.eyes.len() {
+            soc.eyes = b.eyes;
+        }
+        for (t, mut o) in soc.towns.iter_mut().zip(b.towns) {
+            // who lives where is worked out afresh; the rest is as it was
+            (o.folk, o.uses) = (std::mem::take(&mut t.folk), std::mem::take(&mut t.uses));
+            *t = o;
+        }
+        soc.raise_sites();
+        soc.notable = b.notable;
+        soc.known = b.known.into_iter().collect::<FxHashSet<_>>();
+        for (i, v) in b.trail {
+            if let Some(t) = soc.trail.get_mut(i as usize) {
+                *t = v;
+            }
+        }
+        (soc.owed, soc.owed_t) = (b.owed, b.owed_t);
+        soc.culled = b.culled.into_iter().collect();
+        (soc.notices, soc.next_notice, soc.kills) = (b.notices, b.next_notice, b.kills.into_iter().collect());
+        let patches: Vec<Patch> = match fs::read(self.dir.join("land.bin")) {
+            Ok(v) => lz4_flex::decompress_size_prepended(&v).map_err(|e| e.to_string()).and_then(|v| bincode::deserialize(&v).map_err(|e| e.to_string()))?,
+            Err(_) => vec![],
+        };
+        for p in patches {
+            let mut c = Column::empty(p.at.0, p.at.1);
+            for (i, s) in p.sec.iter().take(SECTIONS).enumerate() {
+                c.sec[i] = unslab(s);
+            }
+            c.props = p.props;
+            c.edited = true;
+            c.rebuild_top();
+            store.insert(c);
+        }
+        let mut st = Stage::new(soc, store);
+        st.chests = b.chests.into_iter().collect();
+        st.things = b.things;
+        if let Some(h) = b.hand {
+            st.crew.hand = h;
+        }
+        (st.next_thing, st.next_prop) = (b.next_thing, b.next_prop);
+        // machines do not wait about for anybody to come back
+        st.herd = b.herd.into_iter().filter(|c| !c.kind().machine).collect();
+        for c in &mut st.herd {
+            c.look = c.pos + Vec3::Y;
+        }
+        st.pens = b.pens.into_iter().collect();
+        st.cells = b.cells.into_iter().collect();
+        st.next_beast = b.next_beast;
+        st.ropes = b.ropes;
+        st.bonds = b.bonds.into_iter().collect();
+        (st.offers, st.next_offer, st.messages) = (b.offers, b.next_offer, b.messages);
+        st.brain.library = b.library;
+        Ok(st)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::life::society::tests::world;
+    use crate::world::block::*;
+
+    #[test]
+    fn a_world_kept_and_opened_again() {
+        let dir = std::env::temp_dir().join(format!("bloom-save-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let mut s = world(5);
+        s.advance(s.clock.t + 700.0);
+        let land = s.land.clone();
+        // something half built, and a plot that has been filled
+        let (town, plots) = land.towns.iter().enumerate().find_map(|(i, t)| { let v: Vec<u16> = t.lots.iter().enumerate().filter(|l| l.1.plot > 0).map(|l| l.0 as u16).collect(); (v.len() > 4).then_some((i as u16, v)) }).expect("a town with plots");
+        s.break_ground(town, plots[0], 0.4);
+        s.labour_on(town, Some(plots[0]), 120.0);
+        land.gone.lock().remove(&(town, plots[4]));
+        let store = Arc::new(Store::default());
+        let mut c = Column::empty(3, -4);
+        c.set(5, 70, 6, st(OAK, 3));
+        c.set(6, 70, 6, GLASS);
+        c.edited = true;
+        store.insert(c);
+        store.insert(Column::empty(9, 9));
+        let mut st = Stage::new(s, store);
+        st.chests.insert((1, 2, 3), Bag::sized(27));
+        let cow = st.spawn(crate::life::beast::COW, Vec3::new(100.0, 70.0, -90.0), 7);
+        st.beast_mut(cow).expect("a cow").owner = PLAYER;
+        st.spawn(crate::life::beast::HOUND, Vec3::new(104.0, 70.0, -90.0), 7);
+        st.tie(crate::life::ropes::End::At(Vec3::ZERO), crate::life::ropes::End::At(Vec3::Y), 2.0, true);
+        let t = std::time::Instant::now();
+        let c = copy(&st, "Oakacre", false);
+        eprintln!("copied in {:?}", t.elapsed());
+        let mut k = Keeper::new(&dir);
+        let t = std::time::Instant::now();
+        let n = k.write(&c).expect("written");
+        eprintln!("{n} people written in {:?}", t.elapsed());
+        assert!(n > 10_000);
+        assert_eq!(k.write(&c).expect("again"), 0, "nothing changed, so nothing is written");
+
+        let mut k2 = Keeper::new(&dir);
+        assert_eq!(k2.card().expect("a card"), c.card);
+        let store = Arc::new(Store::default());
+        let t = std::time::Instant::now();
+        let mut s2 = k2.open(land, store.clone()).expect("opened");
+        eprintln!("opened in {:?}", t.elapsed());
+        assert_eq!(s2.soc.people.len(), st.soc.people.len());
+        for id in [2u32, 77, 4000, 9001] {
+            let (a, b) = (st.soc.p(id), s2.soc.p(id));
+            assert_eq!((&a.given, &a.genome, a.born, a.ties.len(), &a.wear, a.memory.len()), (&b.given, &b.genome, b.born, b.ties.len(), &b.wear, b.memory.len()));
+            assert_eq!(st.soc.errands[id as usize], s2.soc.errands[id as usize]);
+        }
+        assert_eq!(store.get(3 * 32 + 5, 70, -4 * 32 + 6), Some(crate::world::block::st(OAK, 3)));
+        assert!(store.col(9, 9).is_none(), "untouched ground is not kept");
+        assert_eq!(s2.chests.len(), 1);
+        assert_eq!(s2.herd.iter().map(|c| (c.id, c.owner)).collect::<Vec<_>>(), [(cow, PLAYER)], "the cow is kept, the machine is not");
+        assert_eq!(s2.herd[0].genes, st.herd[0].genes);
+        assert!(s2.ropes.len() == 1 && s2.ropes[0].chain);
+        s2.swing_ropes(0.05);
+        let site = &s2.soc.towns[town as usize].sites[0];
+        assert!(site.lot == plots[0] && site.done > 0.0);
+        assert_eq!(s2.soc.land.rising.read()[&(town, plots[0])].laid.iter().filter(|b| **b).count(), 120);
+        assert!(s2.soc.land.stands((town, plots[4])) && !s2.soc.land.stands((town, plots[1])));
+        // and life goes on from where it stopped
+        let to = s2.soc.clock.t + 600.0;
+        assert!(s2.soc.advance(to) > 500);
+        assert_eq!(k2.write(&copy(&s2, "Oakacre", false)).map(|n| n > 100), Ok(true));
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

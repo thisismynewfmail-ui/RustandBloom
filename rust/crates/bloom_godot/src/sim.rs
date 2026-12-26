@@ -4,6 +4,7 @@
 //! player does is handed over between steps.
 
 use bloom_core::body::build::PersonLook;
+use bloom_core::life::beast::Shape;
 use bloom_core::life::person::Id;
 use bloom_core::life::stage::{Event, Puppet, Stage, You};
 use bloom_core::time::Clock;
@@ -20,6 +21,7 @@ pub const STEP: f32 = 0.05;
 pub struct Out {
     pub seq: u64,
     pub puppets: Vec<Puppet>,
+    pub beasts: Vec<Shape>,
     pub events: Vec<Event>,
     pub looks: Vec<(Id, u64, PersonLook)>,
     pub clock: Option<Clock>,
@@ -104,6 +106,7 @@ impl Sim {
 
     fn publish(&self, st: &mut Stage, sent: &mut FxHashMap<Id, u64>, t0: Instant) {
         let v = st.puppets();
+        let beasts = st.shapes();
         let clock = st.soc.clock;
         // whoever is new, or has changed, needs a new body
         let mut looks = vec![];
@@ -123,6 +126,7 @@ impl Sim {
         let mut o = self.out.lock();
         o.seq += 1;
         o.puppets = v;
+        o.beasts = beasts;
         o.events.append(&mut st.events);
         if o.events.len() > 600 {
             let n = o.events.len() - 600;

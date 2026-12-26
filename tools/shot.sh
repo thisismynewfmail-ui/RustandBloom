@@ -16,4 +16,4 @@ done
 cp -u "$root/rust/target/debug/libbloom_godot.so" "$root/godot/bin/" 2>/dev/null || true
 export LP_NUM_THREADS="${LP_NUM_THREADS:-4}"
 exec timeout "${SHOT_TIMEOUT:-150}" xvfb-run -a -s "-screen 0 ${w}x${h}x24" \
-  godot --path "$root/godot" --rendering-driver vulkan --resolution "${w}x${h}" "$scene" -- "out=$out" "$@"
+  godot --path "$root/godot" --rendering-driver vulkan --audio-driver Dummy --resolution "${w}x${h}" "$scene" -- "out=$out" "$@"

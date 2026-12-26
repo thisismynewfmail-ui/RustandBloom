@@ -119,7 +119,7 @@ impl Curve {
 }
 
 /// How life, rather than inheritance, has treated this body.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Condition {
     pub age: f32,
     /// 0 starved .. 1 obese

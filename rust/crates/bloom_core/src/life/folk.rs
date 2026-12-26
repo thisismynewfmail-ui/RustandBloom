@@ -40,6 +40,12 @@ pub struct Firm {
     /// taken in and paid out since midnight
     pub took: f32,
     pub paid: f32,
+    /// what a day has lately left over
+    #[serde(default)]
+    pub earn: f32,
+    /// who else has money in it, and how large a part
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shares: Vec<(Id, f32)>,
 }
 impl Firm {
     pub fn is_open(&self, hour: f32) -> bool {
@@ -439,6 +445,7 @@ pub fn newborn(genome: Genome, culture: u8, family: &str, born: f64, town: u16, 
         wanted: 0.0,
         dream: String::new(),
         journal: vec![],
+        plan: vec![],
         favourite: false,
         follows: 0,
         pheno: None,
@@ -456,7 +463,7 @@ struct Home {
 
 fn homes(t: &Town) -> Vec<Home> {
     let mut v: Vec<Home> = vec![];
-    for (li, l) in t.lots.iter().enumerate() {
+    for (li, l) in t.lots.iter().enumerate().filter(|l| l.1.plot == 0) {
         let a = l.arch();
         let mut by: std::collections::BTreeMap<(bool, u16), Home> = Default::default();
         for (si, s) in l.spots.iter().enumerate() {
@@ -541,9 +548,20 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
         h.beds.len() - 1
     };
 
+    // a few houses stand empty, waiting for somebody with money
+    let empty: Vec<u16> = {
+        let mut v: Vec<u16> = t.lots.iter().enumerate().filter(|(_, l)| l.plot == 0 && l.arch().cat == Cat::Home && (1..=10).contains(&l.beds()) && staff_of(l.order.arch).is_empty()).map(|(i, _)| i as u16).collect();
+        v.sort_by_key(|i| hash(seed, &[ti as i64, *i as i64, 0xE397]));
+        let n = if v.len() < 6 { 0 } else { 1 + v.len() / 14 };
+        v.truncate(n);
+        v
+    };
     for (hi, h) in hs.iter().enumerate() {
         if d.p.len() >= target {
             break;
+        }
+        if empty.contains(&h.lot) {
+            continue;
         }
         let cap = h.room as usize;
         if h.bunk {
@@ -747,7 +765,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
     recall(&mut d.p, land, ti, clock, &mut r);
 
     // what each house and shop has in it
-    for (li, l) in t.lots.iter().enumerate() {
+    for (li, l) in t.lots.iter().enumerate().filter(|l| l.1.plot == 0) {
         let a = l.order.arch;
         let f = lots.entry((ti as u16, li as u16)).or_default();
         f.trade = a;
@@ -826,7 +844,7 @@ struct Opening {
 
 fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, lots: &mut Lots, r: &mut Rng) {
     let mut open: Vec<Opening> = vec![];
-    for (li, l) in t.lots.iter().enumerate() {
+    for (li, l) in t.lots.iter().enumerate().filter(|l| l.1.plot == 0) {
         let a = l.order.arch;
         let mid = [(l.stand.x + l.stand.w / 2) as f32, (l.stand.z + l.stand.d / 2) as f32];
         let mut seen: Vec<Role> = vec![];
@@ -921,7 +939,7 @@ fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, 
         people[i].role = if age > 60.0 || r.chance(0.35) { Role::None } else { *r.pick(&[Role::Labourer, Role::Farmer, Role::Hunter, Role::Trader, Role::Wanderer, Role::Beggar, Role::Courier]) };
     }
     // any bench without a hand of its own is the proprietor's; dwellings belong to who lives there
-    for (li, l) in t.lots.iter().enumerate() {
+    for (li, l) in t.lots.iter().enumerate().filter(|l| l.1.plot == 0) {
         let a = l.order.arch;
         let key = (ti, li as u16);
         let resident = people.iter().position(|p| p.home.is_some_and(|h| h.lot == li as u16) && p.age(clock) >= 18.0).map(|i| i as Id + 1);
@@ -1217,12 +1235,8 @@ pub fn story(p: &Person, land: &Land, people: &[Person], clock: &Clock) -> Strin
     let he = if p.male { "He" } else { "She" };
     let place = &land.history.places[p.town as usize];
     let mut s = format!("{}, {}, {} in {}.", p.name(), p.age(clock).floor(), p.role.title(), place.name);
-    let noun = |t: &String| matches!(t.as_str(), "night owl" | "early bird" | "daydreamer" | "homebody" | "gossip" | "joker");
-    let (things, ways): (Vec<String>, Vec<String>) = p.tags.iter().cloned().partition(noun);
-    let mut words = ways;
-    words.extend(things.iter().map(|t| format!("{} {t}", if t.starts_with('e') { "an" } else { "a" })));
-    if !words.is_empty() {
-        s += &format!(" {he} is {}.", list(&words));
+    if !p.tags.is_empty() {
+        s += &format!(" {he} is {}.", traits(&p.tags));
     }
     let who = |i: Id| people.get(i as usize).filter(|q| q.id > 1).map(|q| q.given.clone());
     if let Some(n) = who(p.partner) {
@@ -1239,6 +1253,13 @@ pub fn story(p: &Person, land: &Land, people: &[Person], clock: &Clock) -> Strin
         s += &format!(" {he} hopes {}.", p.dream);
     }
     s
+}
+/// Persona tags as a phrase: "patient, proud and a night owl".
+pub fn traits(tags: &[String]) -> String {
+    let noun = |t: &String| matches!(t.as_str(), "night owl" | "early bird" | "daydreamer" | "homebody" | "gossip" | "joker");
+    let (things, mut words): (Vec<String>, Vec<String>) = tags.iter().cloned().partition(noun);
+    words.extend(things.iter().map(|t| format!("{} {t}", if t.starts_with('e') { "an" } else { "a" })));
+    list(&words)
 }
 pub fn list(v: &[String]) -> String {
     match v.len() {

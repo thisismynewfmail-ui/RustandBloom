@@ -6,6 +6,8 @@ use crate::sim::Sim;
 use crate::sky::BloomSky;
 use crate::terrain::BloomTerrain;
 use bloom_core::life::folk;
+use bloom_core::save::{self, Keeper};
+use bloom_core::world::chunk::Store;
 use bloom_core::life::society::Society;
 use bloom_core::life::stage::{Event, Stage, You};
 use parking_lot::Mutex;
@@ -27,21 +29,32 @@ use std::sync::Arc;
 pub struct BloomWorld {
     base: Base<Node3D>,
     #[var]
-    terrain: Option<Gd<BloomTerrain>>,
+    pub terrain: Option<Gd<BloomTerrain>>,
     #[var]
-    sky: Option<Gd<BloomSky>>,
+    pub sky: Option<Gd<BloomSky>>,
     #[init(val = Clock::new(612, 4))]
-    clock: Clock,
-    weather: Option<Weather>,
+    pub clock: Clock,
+    pub weather: Option<Weather>,
     /// Test hook: pins the local weather to one state.
     pinned: Option<Local>,
     shown: Vec<(String, Vector3, Vector3)>,
     pub land: Option<Arc<Land>>,
     pub sim: Option<Arc<Sim>>,
-    cast: Option<Cast>,
+    pub cast: Option<Cast>,
+    pub herd: crate::herd::Herd,
+    /// something that went less than well in the making, told once
+    slip: Arc<Mutex<String>>,
+    pub engines: crate::herd::Engines,
+    engine_t: f32,
     heard: u64,
-    news: Vec<Event>,
-    making: Option<std::thread::JoinHandle<Fresh>>,
+    pub news: Vec<Event>,
+    pub play: crate::play::Play,
+    pub last_aim: Option<VarDictionary>,
+    making: Option<std::thread::JoinHandle<Result<Fresh, String>>>,
+    /// why the last world could not be made or opened
+    trouble: String,
+    pub keep: Arc<Mutex<Keeper>>,
+    pub keeping: Option<std::thread::JoinHandle<Result<usize, String>>>,
     told: Arc<Mutex<(String, f32)>>,
     opts: VarDictionary,
     #[init(val = Vector3::FORWARD)]
@@ -62,6 +75,8 @@ struct Fresh {
     map: Arc<Map>,
     land: Option<Arc<Land>>,
     soc: Option<Society>,
+    /// a world that was put away: its stage, and the ground people have changed
+    old: Option<(Box<Stage>, Arc<Store>, Keeper)>,
     weather: Weather,
 }
 
@@ -122,6 +137,13 @@ impl BloomWorld {
         let opts = self.opts.clone();
         let int = |k: &str, d: i64| opts.get(k).and_then(|v| v.try_to::<i64>().ok()).unwrap_or(d);
         let map = f.map;
+        let (stage, store) = match f.old {
+            Some((s, c, k)) => {
+                self.keep = Arc::new(Mutex::new(k));
+                (Some(*s), c)
+            }
+            None => (None, Arc::default()),
+        };
         let mut over = self.exhibit(&opts, &map);
         if over.is_none() {
             self.land = f.land.clone();
@@ -130,11 +152,11 @@ impl BloomWorld {
         let mut terrain = BloomTerrain::new_alloc();
         let mut sky = BloomSky::new_alloc();
         self.base_mut().add_child(&sky);
-        let mats = ["solid", "cut", "blend"].map(|n| shader(&format!("res://shaders/voxel_{n}.gdshader")));
+        let mats = ["solid", "cut", "blend", "loose"].map(|n| shader(&format!("res://shaders/voxel_{n}.gdshader")));
         let far = shader("res://shaders/far.gdshader");
         {
             let mut t = terrain.bind_mut();
-            t.start(mats.clone(), far, int("view", 9) as i32, Arc::new(Generator { map: map.clone(), over }), Arc::default());
+            t.start(mats.clone(), far, int("view", 9) as i32, Arc::new(Generator { map: map.clone(), over }), store.clone());
         }
         let tiles = BloomTerrain::textures();
         let climate = terrain.bind().climate();
@@ -156,14 +178,44 @@ impl BloomWorld {
         self.base_mut().add_child(&terrain);
         sky.bind_mut().set_ground(f.weather.picture());
         self.weather = Some(f.weather);
-        if let Some(soc) = f.soc {
-            let store = terrain.bind().store.clone();
-            self.sim = Some(Sim::start(Stage::new(soc, store)));
+        if let Some(st) = stage.or_else(|| f.soc.map(|s| Stage::new(s, store))) {
+            self.clock = st.soc.clock;
+            self.sim = Some(Sim::start(st));
             self.cast = Some(Cast::new());
         }
         self.terrain = Some(terrain);
         self.sky = Some(sky);
         self.roof_age = 99.0;
+    }
+
+    /// Every fixed machine within sight: which, what, where, and the way it faces.
+    fn machinery(&self, c: glam::Vec3) -> Vec<((u16, u16, u16), u8, glam::Vec3, f32)> {
+        use bloom_core::civ::canvas::MarkKind;
+        let Some(land) = &self.land else { return vec![] };
+        let mut v = vec![];
+        for t in &land.towns {
+            let (dx, dz) = ((t.x0 + t.n / 2) as f32 - c.x, (t.z0 + t.n / 2) as f32 - c.z);
+            if dx.hypot(dz) > t.radius + 170.0 {
+                continue;
+            }
+            for (li, l) in t.lots.iter().enumerate() {
+                let (w, d) = l.stand.span();
+                let far = (l.stand.x as f32 + w as f32 * 0.5 - c.x).hypot(l.stand.z as f32 + d as f32 * 0.5 - c.z);
+                if far > 130.0 || !l.geared || !land.stands((t.place, li as u16)) {
+                    continue;
+                }
+                let p = land.raise(t.place, li as u16);
+                for (k, m) in p.plan.c.marks.iter().enumerate() {
+                    if let MarkKind::Machine(n) = m.kind {
+                        let (x, z) = l.stand.point(m.at.0 as f32 + 0.5, m.at.2 as f32 + 0.5);
+                        let yaw = -(l.stand.dir(m.dir as u8) as f32) * std::f32::consts::FRAC_PI_2;
+                        v.push(((t.place, li as u16, k as u16), n, glam::Vec3::new(x, (l.stand.y + m.at.1) as f32 + 0.5, z), yaw));
+                    }
+                }
+            }
+        }
+        v.sort_by(|a, b| (a.2 - c).length_squared().total_cmp(&(b.2 - c).length_squared()));
+        v
     }
 
     /// Take in what the simulation has done and show it.
@@ -183,23 +235,37 @@ impl BloomWorld {
                 }
                 fresh = std::mem::take(&mut o.events);
                 let v = std::mem::take(&mut o.puppets);
+                let b = std::mem::take(&mut o.beasts);
                 drop(o);
                 cast.hear(v);
+                self.herd.hear(b);
             }
         }
         for e in &fresh {
             match e {
                 Event::Block { x, y, z } => terrain.clone().bind_mut().touched(*x, *y, *z),
+                Event::Door { x, y, z } => terrain.clone().bind_mut().redraw(*x, *y, *z),
                 Event::Strike { who, part, dir, force } => cast.strike(*who, *part, *dir, *force),
                 _ => {}
             }
         }
-        self.news.extend(fresh.into_iter().filter(|e| !matches!(e, Event::Block { .. } | Event::Strike { .. })));
+        self.news.extend(fresh.into_iter().filter(|e| !matches!(e, Event::Block { .. } | Event::Door { .. } | Event::Strike { .. })));
         cast.wind = glam::Vec3::new(wind.x, 0.0, wind.y);
         let store = terrain.bind().store.clone();
         let mut me: Gd<Node3D> = self.base().clone().upcast();
         cast.show(dt, cam, look, &mut me, &terrain, &store);
+        let frozen = cast.frozen;
         self.cast = Some(cast);
+        let c = conv::g3(cam);
+        self.herd.show(dt, c, &mut me, &terrain, &store, frozen);
+        self.engine_t -= dt;
+        if self.engine_t <= 0.0 {
+            self.engine_t = 0.4;
+            let marks = self.machinery(c);
+            self.engines.stock(marks, &mut me);
+        }
+        // held still, they are still lit
+        self.engines.show(if frozen { 0.0 } else { dt }, c, wind.length(), self.clock.is_night(), &store);
     }
 }
 
@@ -209,7 +275,7 @@ impl BloomWorld {
     #[func]
     fn open(&mut self, opts: VarDictionary) {
         self.begin(opts);
-        while !self.poll() {
+        while !self.poll() && self.trouble.is_empty() {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
     }
@@ -224,21 +290,47 @@ impl BloomWorld {
         let month = int("month", 4).clamp(1, 30) as u32;
         let pace = opts.get("pace").and_then(|v| v.try_to::<f64>().ok()).unwrap_or(0.6) as f32;
         let told = self.told.clone();
+        let lore = opts.get("lore").and_then(|v| v.try_to::<VarDictionary>().ok()).map(|d| crate::mind::dial(&d));
+        let slip = self.slip.clone();
         self.clock = Clock::new(612, month);
         let clock = self.clock;
+        let from = opts.get("load").and_then(|v| v.try_to::<GString>().ok()).map(|s| s.to_string());
         self.opts = opts;
+        self.trouble.clear();
         self.making = Some(std::thread::spawn(move || {
             let say = |t: &str, f: f32| *told.lock() = (t.to_string(), f);
+            if let Some(dir) = from {
+                let mut k = Keeper::new(dir);
+                let card = k.card()?;
+                say("the ground remembers its shape", 0.05);
+                let map = Arc::new(Map::generate(card.seed));
+                say("the chronicle is opened", 0.35);
+                let land = Arc::new(Land::settle(map.clone(), k.history()?, &say));
+                say("everyone is called by name", 0.80);
+                let store: Arc<Store> = Arc::default();
+                let mut st = k.open(land.clone(), store.clone())?;
+                st.soc.pace = pace;
+                let mut weather = Weather::new(&map);
+                weather.spin_up(&st.soc.clock);
+                say("ready", 1.0);
+                return Ok(Fresh { map, land: Some(land), soc: None, old: Some((Box::new(st), store, k)), weather });
+            }
             say("the plates settle, the first rain falls", 0.02);
             let map = Arc::new(Map::generate(seed));
             let mut weather = Weather::new(&map);
             weather.spin_up(&clock);
             if wild {
                 say("ready", 1.0);
-                return Fresh { map, land: None, soc: None, weather };
+                return Ok(Fresh { map, land: None, soc: None, old: None, weather });
             }
             say("six centuries begin", 0.14);
-            let history = History::write(&map);
+            let mut history = History::write(&map);
+            if let Some(d) = lore {
+                // the reckoning stands whatever the model says, or does not say
+                if let Err(e) = bloom_core::llm::lore::weave(&mut history, &d, &|t, f| say(t, 0.14 + 0.06 * f)) {
+                    *slip.lock() = format!("The language model added nothing to the lore: {e}");
+                }
+            }
             for (i, e) in history.events.iter().enumerate() {
                 if i % 40 == 0 {
                     say(&format!("{}: {}", e.year, e.text), 0.14 + 0.14 * i as f32 / history.events.len() as f32);
@@ -252,7 +344,7 @@ impl BloomWorld {
                 s
             });
             say("ready", 1.0);
-            Fresh { map, land: Some(land), soc, weather }
+            Ok(Fresh { map, land: Some(land), soc, old: None, weather })
         }));
     }
 
@@ -269,9 +361,62 @@ impl BloomWorld {
         if self.making.as_ref().is_none_or(|h| !h.is_finished()) {
             return self.terrain.is_some();
         }
-        let f = self.making.take().expect("checked above").join().expect("the world was made");
-        self.raise(f);
-        true
+        match self.making.take().expect("checked above").join() {
+            Ok(Ok(f)) => {
+                self.raise(f);
+                true
+            }
+            Ok(Err(e)) => {
+                self.trouble = e;
+                false
+            }
+            Err(_) => {
+                self.trouble = "The making of the world went wrong.".into();
+                false
+            }
+        }
+    }
+    /// Something that fell short in the making without spoiling it. Said once.
+    #[func]
+    fn slip(&self) -> GString {
+        GString::from(&std::mem::take(&mut *self.slip.lock()))
+    }
+    /// What went wrong while making or opening a world, if anything did.
+    #[func]
+    fn trouble(&self) -> GString {
+        GString::from(&self.trouble)
+    }
+
+    /// Put the world away while life goes on. `dir` is a real path.
+    #[func]
+    fn save(&mut self, dir: GString, name: GString, lore: bool) {
+        let Some(sim) = self.sim.clone() else { return };
+        if self.keeping.as_ref().is_some_and(|h| !h.is_finished()) {
+            return;
+        }
+        let keep = self.keep.clone();
+        let (dir, name) = (std::path::PathBuf::from(dir.to_string()), name.to_string());
+        self.keeping = Some(std::thread::spawn(move || {
+            let mut k = keep.lock();
+            if k.dir != dir {
+                *k = Keeper::new(dir);
+            }
+            let c = save::copy(&sim.stage.lock(), &name, lore);
+            k.write(&c)
+        }));
+    }
+    /// How saving goes: `busy`, `done`, or what went wrong.
+    #[func]
+    fn saving(&mut self) -> GString {
+        match &self.keeping {
+            None => "idle".into(),
+            Some(h) if !h.is_finished() => "busy".into(),
+            Some(_) => match self.keeping.take().expect("checked above").join() {
+                Ok(Ok(_)) => "done".into(),
+                Ok(Err(e)) => GString::from(&e),
+                Err(_) => "The world could not be written down.".into(),
+            },
+        }
     }
 
     /// Where the exhibited buildings stand: centre and size, for the camera.
@@ -313,6 +458,17 @@ impl BloomWorld {
         }
     }
 
+    /// Move only the hour, on the same day.
+    #[func]
+    fn set_hour(&mut self, hour: f32) {
+        if let Some(sim) = &self.sim {
+            let mut st = sim.stage.lock();
+            let day = (st.soc.clock.t / DAY).floor() * DAY;
+            st.soc.clock.t = day + hour as f64 * HOUR;
+            self.clock = st.soc.clock;
+        }
+    }
+
     /// Hold the weather still: `cloud rain temp wind fog snow wet`.
     #[func]
     fn pin_weather(&mut self, d: VarDictionary) {
@@ -326,6 +482,13 @@ impl BloomWorld {
             s.bind_mut().set_ground([q(l.snow * 1.4), q(l.wet), q(l.cloud), q(l.rain)].repeat(64 * 64));
         }
         self.pinned = Some(l);
+    }
+
+    /// Let the weather go its own way again.
+    #[func]
+    fn free_weather(&mut self) {
+        self.pinned = None;
+        self.ground_age = 99.0;
     }
 
     /// Advance and stream around `cam`. Returns how much is still on its way.
@@ -355,6 +518,9 @@ impl BloomWorld {
                 s.bind_mut().set_ground(w.picture());
             }
             let l = self.pinned.unwrap_or_else(|| w.at(cam.x, cam.y, cam.z, &self.clock));
+            if let Some(sim) = &self.sim {
+                *sim.climate.lock() = (l.rain, 0.3 + (17.0 - l.temp) / 22.0);
+            }
             let inside = tb.store.light(cam.x.floor() as i32, cam.y.floor() as i32, cam.z.floor() as i32);
             let inside = (inside >> 12) as f32 / 15.0;
             let (cx, cz) = ((cam.x / CELL) as i32, (cam.z / CELL) as i32);

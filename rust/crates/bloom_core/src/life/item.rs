@@ -135,6 +135,7 @@ things! {
     AMBER "vat amber" Material, 32 22.0 0.3 (0xF0A030 0x8A4A0A);
     NERVE "nerve cable" Material, 32 30.0 0.2 (0xE8B8B0 0x8A3A40);
     TAG "ear tag" Material, 64 0.1 0.01 (0xE8D040 0x8A7A1E);
+    FEATHER "feather" Material, 64 0.3 0.01 (0xEDE8DE 0x6A6058);
     // ---- tools
     AXE "axe" Use(Tool::Axe), 1 9.0 1.6 (0xB8BEC8 0x8A6238);
     PICKAXE "pickaxe" Use(Tool::Pick), 1 10.0 1.9 (0xB8BEC8 0x8A6238);
@@ -252,6 +253,29 @@ pub fn by_name(n: &str) -> Option<u16> {
 /// Every item there is, tools and goods before raw blocks.
 pub fn all() -> impl Iterator<Item = u16> {
     (0..THINGS.len() as u16).map(|i| THING0 + i).chain((0..props::DEFS.len() as u16).map(|i| PROP0 + i)).chain(1..BLOCKS.len() as u16).chain((0..wardrobe::DEFS.len() as u16).map(|i| WEAR0 + i))
+}
+/// So many of something, as a person would say it: "a fishing rod", "nine loaves of
+/// bread", "four measures of flour".
+pub fn some(n: u16, name: &str) -> String {
+    const WORDS: [&str; 13] = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+    const MASS: &[&str] = &["flour", "salt", "sugar", "honey", "cloth", "thread", "leather", "raw hide", "coal", "grain", "wool", "paper", "parchment", "gunpowder", "plaster", "ink", "soap", "beeswax", "dye", "milk", "wire", "glassware", "scrap metal", "oil", "glass", "healing herbs", "sulphur", "scrap", "ash", "clay", "sand", "marrow"];
+    let count = WORDS.get(n as usize).map_or_else(|| n.to_string(), |w| w.to_string());
+    if MASS.contains(&name) || name.ends_with("planks") {
+        return if n == 1 { format!("a measure of {name}") } else { format!("{count} measures of {name}") };
+    }
+    if n == 1 {
+        return if name.ends_with('s') && !name.ends_with("ss") { format!("some {name}") } else { format!("{} {name}", if name.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" }) };
+    }
+    let (head, rest) = name.split_once(" of ").map_or((name, String::new()), |(a, b)| (a, format!(" of {b}")));
+    let more = match head {
+        h if h.ends_with('s') && !h.ends_with("ss") || h.ends_with("fish") => h.to_string(),
+        h if h.ends_with("fe") => format!("{}ves", &h[..h.len() - 2]),
+        h if h.ends_with("af") || h.ends_with("lf") => format!("{}ves", &h[..h.len() - 1]),
+        h if h.ends_with('y') && !h.ends_with(['a', 'e', 'o', 'u']) && !["ay", "ey", "oy"].iter().any(|e| h.ends_with(e)) => format!("{}ies", &h[..h.len() - 1]),
+        h if h.ends_with("ss") || h.ends_with('x') || h.ends_with("ch") || h.ends_with("sh") || h.ends_with("to") => format!("{h}es"),
+        h => format!("{h}s"),
+    };
+    format!("{count} {more}{rest}")
 }
 pub fn prop_of(id: u16) -> Option<u16> {
     (PROP0..THING0).contains(&id).then(|| id - PROP0).filter(|k| (*k as usize) < props::DEFS.len())
@@ -657,6 +681,12 @@ pub fn drops(s: State, r: &mut Rng) -> Vec<Stack> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn so_many_of_a_thing() {
+        for (n, a, b) in [(1, "fishing rod", "a fishing rod"), (9, "loaf of bread", "nine loaves of bread"), (4, "flour", "four measures of flour"), (2, "knife", "two knives"), (3, "pastry", "three pastries"), (20, "tomato", "20 tomatoes"), (1, "egg", "an egg"), (3, "wolf", "three wolves"), (5, "fish", "five fish")] {
+            assert_eq!(some(n, a), b);
+        }
+    }
     #[test]
     fn items_and_recipes_are_sound() {
         let mut n = 0;

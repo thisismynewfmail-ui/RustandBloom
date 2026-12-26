@@ -1,0 +1,534 @@
+//! Questions the screens ask of the world: where things are, what they cost, who is near.
+
+use crate::conv;
+use crate::play::stack_dict;
+use crate::world::BloomWorld;
+use bloom_core::civ::history::Kind as Size;
+use bloom_core::civ::style::PEOPLES;
+use bloom_core::body::hair::{Back, Beard, Fringe, HairStyle};
+use bloom_core::color::Canvas;
+use bloom_core::life::hands::Aim;
+use bloom_core::life::item::{self, *};
+use bloom_core::life::person::{Id, *};
+use bloom_core::life::society::Society;
+use bloom_core::life::space::{self, Space};
+use bloom_core::life::stage::Stage;
+use bloom_core::world::chunk::Reader;
+use bloom_core::world::map::MAP;
+use bloom_core::civ::land;
+use glam::Vec3;
+use godot::classes::ImageTexture;
+use godot::prelude::*;
+
+const BACKS: [Back; 14] = [Back::Bald, Back::Shaved, Back::Mohawk, Back::Short, Back::Pixie, Back::Curly, Back::Bob, Back::Topknot, Back::Bun, Back::Ponytail, Back::HighTail, Back::Twin, Back::Braid, Back::Long];
+const FRINGES: [Fringe; 6] = [Fringe::None, Fringe::Wispy, Fringe::Swept, Fringe::Blunt, Fringe::Curtain, Fringe::Spiky];
+const BEARDS: [Beard; 6] = [Beard::None, Beard::Stubble, Beard::Moustache, Beard::Goatee, Beard::Full, Beard::Long];
+
+fn place_of(l: Vector2i) -> (u16, u16) {
+    (l.x as u16, l.y as u16)
+}
+
+/// Where somebody is to be found, in words.
+fn whereabouts(s: &Society, id: Id) -> String {
+    let p = s.p(id);
+    let town = &s.land.history.places[p.town as usize].name;
+    if p.home.is_some() { format!("{}, {}", p.role.title(), town) } else { format!("{}, of no fixed home, lately {}", p.role.title(), town) }
+}
+
+impl BloomWorld {
+    pub fn stage<R>(&self, f: impl FnOnce(&mut Stage) -> R) -> Option<R> {
+        self.sim.as_ref().map(|s| f(&mut s.stage.lock()))
+    }
+    pub fn here(&self) -> Option<u16> {
+        self.land.as_ref()?.town_at(self.play.pos.x as i32, self.play.pos.z as i32).map(|t| t.place)
+    }
+}
+
+#[godot_api(secondary)]
+impl BloomWorld {
+    /// How far one can look before something solid is in the way.
+    #[func]
+    fn clear_to(&self, from: Vector3, dir: Vector3, most: f32) -> f32 {
+        let Some(t) = &self.terrain else { return most };
+        let store = t.bind().store.clone();
+        space::cast(&mut Reader::new(&store), conv::g3(from), conv::g3(dir), most, false).map_or(most, |h| h.dist)
+    }
+
+    /// The nearest place to a point where a body can stand up.
+    #[func]
+    fn settle(&self, at: Vector3) -> Vector3 {
+        let Some(t) = &self.terrain else { return at };
+        let store = t.bind().store.clone();
+        let mut sp = Space::default();
+        let p = conv::g3(at);
+        // look for the ground a little above and well below
+        for dy in [0.0, 1.0, -1.0, 2.0, -2.5, 4.0, -4.0, 6.0, -7.0, 9.0, -11.0, 14.0, -16.0, 20.0, -24.0, 28.0] {
+            if let Some(q) = sp.beside(&store, p + Vec3::Y * dy, 3, |q| (q - p).length()) {
+                return conv::v3(q + Vec3::Y * 0.02);
+            }
+        }
+        let g = t.bind();
+        let h = g.gen.as_ref().map_or(p.y, |g| { let (h, w) = g.height(p.x.floor() as i32, p.z.floor() as i32); h.max(w) as f32 + 1.0 });
+        Vector3::new(at.x, h, at.z)
+    }
+
+    /// What the settings page has to say about the world: `aging oldest season day folk
+    /// bright`.
+    #[func]
+    fn prefer(&mut self, d: VarDictionary) {
+        let f = |k: &str, v: f32| d.get(k).and_then(|x| x.try_to::<f64>().ok().or_else(|| x.try_to::<i64>().ok().map(|i| i as f64)).or_else(|| x.try_to::<bool>().ok().map(|b| b as u8 as f64))).map_or(v, |x| x as f32);
+        let hold = f("season", -1.0);
+        self.stage(|st| {
+            st.soc.aging = f("aging", 1.0) > 0.5;
+            st.soc.oldest = f("oldest", 0.0);
+            st.soc.clock.hold = hold;
+            st.soc.pace = 1440.0 / (f("day", 40.0).max(1.0) * 60.0);
+            st.most = f("folk", 120.0) as usize;
+        });
+        self.clock.hold = hold;
+        if let Some(s) = &mut self.sky {
+            s.set("bright_night", &(f("bright", 0.0) > 0.5).to_variant());
+        }
+    }
+
+    /// Somewhere to wake up inside a works.
+    #[func]
+    fn pen_of(&self, works: i64) -> Vector3 {
+        let Some(l) = &self.land else { return Vector3::ZERO };
+        let Some(t) = l.towns.get(works as usize) else { return Vector3::ZERO };
+        let spot = t.lots.iter().flat_map(|q| &q.spots).find(|s| s.room == "pens" || matches!(s.what, bloom_core::civ::town::SpotKind::Bed(_))).map(|s| s.at);
+        spot.map_or_else(|| t.lots.first().map_or(Vector3::ZERO, |q| Vector3::new(q.entry[0] as f32, q.entry[1] as f32, q.entry[2] as f32)), |a| Vector3::new(a[0], a[1] + 0.1, a[2] + 0.8))
+    }
+    /// They keep what one had in one's hands, and leave a number.
+    #[func]
+    fn tagged(&self) {
+        self.stage(|st| {
+            let p = st.me();
+            for s in p.bag.slots.iter_mut() {
+                if s.as_ref().is_some_and(|s| matches!(s.def().kind, What::Weapon(_) | What::Use(_))) {
+                    *s = None;
+                }
+            }
+            p.mood.fear = 1.0;
+            p.bag.give(TAG, 1);
+        });
+    }
+
+    #[func]
+    fn player_yaw(&self) -> f32 {
+        self.stage(|st| st.soc.p(PLAYER).yaw).unwrap_or(0.0)
+    }
+    #[func]
+    fn player_spot(&self) -> Vector3 {
+        conv::v3(self.play.pos)
+    }
+    /// Take up the player's life where it was left.
+    #[func]
+    fn player_resume(&mut self) -> Vector3 {
+        let v = self.stage(|st| {
+            let clock = st.soc.clock;
+            let p = st.me();
+            let ph = p.pheno();
+            let s = bloom_core::body::shape::Shape::new(&ph, &bloom_core::body::shape::Condition { age: p.age(&clock), fat: p.fat, muscle: p.muscle, pregnant: 0.0 });
+            (Vec3::from(p.at), s.h / 32.0)
+        });
+        let Some((at, tall)) = v else { return Vector3::ZERO };
+        self.play.tall = tall;
+        self.player_at(conv::v3(at));
+        conv::v3(at)
+    }
+
+    /// Whoever is in the line of sight, however far.
+    #[func]
+    fn who_ahead(&self, far: f32) -> i64 {
+        self.stage(|st| if let Aim::Person { id, .. } = st.aim(self.play.eye, self.play.look, far) { id as i64 } else { 0 }).unwrap_or(0)
+    }
+    /// The nth nearest person.
+    #[func]
+    fn who_near(&self, n: i64) -> i64 {
+        self.stage(|st| {
+            let mut v: Vec<(f32, Id)> = st.live.iter().flatten().map(|a| ((a.pos - self.play.pos).length(), a.id)).collect();
+            v.sort_by(|a, b| a.0.total_cmp(&b.0));
+            v.get(n as usize).map_or(0, |x| x.1 as i64)
+        })
+        .unwrap_or(0)
+    }
+    /// A spot in front of somebody where one could stand and talk.
+    #[func]
+    fn beside(&self, id: i64, off: f32) -> Vector3 {
+        let Some(t) = &self.terrain else { return Vector3::ZERO };
+        let store = t.bind().store.clone();
+        self.stage(|st| {
+            let (pos, yaw) = st.get(id as Id).map(|a| (a.pos, a.yaw))?;
+            let want = pos + bloom_core::life::live::dir_of(yaw) * off;
+            let mut sp = Space::default();
+            let p = sp.beside(&store, want, 2, |q| (q - want).length() + if (q - pos).length() < 0.8 { 5.0 } else { 0.0 });
+            Some(conv::v3(p.unwrap_or(want)))
+        })
+        .flatten()
+        .unwrap_or_default()
+    }
+
+    /// Things worth a mark on the compass: home, work, company, and the next town.
+    #[func]
+    fn landmarks(&self) -> VarArray {
+        self.stage(|st| {
+            let s = &st.soc;
+            let me = s.p(PLAYER);
+            let mut v = VarArray::new();
+            let mut add = |icon: &str, at: [f32; 3], tone: Color, name: &str| v.push(&vdict! { "icon" => icon, "at" => Vector3::new(at[0], at[1], at[2]), "tone" => tone, "name" => name }.to_variant());
+            if let Some(h) = me.home {
+                add("house", s.entry((h.town, h.lot)), Color::from_rgb(0.95, 0.85, 0.55), "home");
+            }
+            if let Some(h) = me.post {
+                add("hammer", s.entry((h.town, h.lot)), Color::from_rgb(0.8, 0.8, 1.0), "work");
+            }
+            for a in st.live.iter().flatten().filter(|a| s.p(a.id).follows == PLAYER) {
+                add("person", a.pos.into(), Color::from_rgb(0.6, 0.95, 0.6), &s.p(a.id).given);
+            }
+            for a in st.live.iter().flatten().filter(|a| matches!(a.react, bloom_core::life::live::React::Fight { foe: PLAYER, .. })) {
+                add("sword", a.pos.into(), Color::from_rgb(1.0, 0.4, 0.35), "");
+            }
+            if let Some(f) = s.people.iter().skip(2).find(|p| p.favourite && p.alive()) {
+                add("heart", s.whereabouts(f.id), Color::from_rgb(1.0, 0.55, 0.7), &f.given);
+            }
+            let (x, z) = (self.play.pos.x as i32, self.play.pos.z as i32);
+            let away = s.land.town_at(x, z).is_none();
+            if let Some(p) = s.land.history.living().filter(|p| away && !matches!(p.kind, Size::Outpost | Size::Works)).min_by_key(|p| ((p.x - x) as i64).pow(2) + ((p.z - z) as i64).pow(2)) {
+                add("pin", [p.x as f32, 0.0, p.z as f32], Color::from_rgb(1.0, 1.0, 1.0), &p.name);
+            }
+            v
+        })
+        .unwrap_or_default()
+    }
+
+    /// Is the gardener's hand on the world?
+    #[func]
+    fn gardening(&self) -> bool {
+        self.stage(|st| st.frozen).unwrap_or(false)
+    }
+
+    /// Put something in the player's bag by name.
+    #[func]
+    fn gain(&self, name: GString, n: i64) -> bool {
+        let n16 = n.clamp(1, 999) as u16;
+        let Some(id) = item::by_name(&name.to_string()) else { return false };
+        self.stage(|st| {
+            let mut s = Stack::new(id, n16.min(item::def(id).stack));
+            if let What::Weapon(a) = s.def().kind {
+                s.data = a.load as u32;
+            }
+            s.q = 1;
+            st.give(s);
+        });
+        true
+    }
+    /// Every item there is, for the gardener's shelves.
+    #[func]
+    fn all_items(&self) -> VarArray {
+        item::all().map(|id| stack_dict(&Stack::new(id, 1)).to_variant()).collect()
+    }
+
+    /// Lamp and sky light in a cell, as people and loose things are lit by it.
+    #[func]
+    fn light_at(&self, at: Vector3) -> Vector4 {
+        let Some(t) = &self.terrain else { return Vector4::new(0.0, 0.0, 0.0, 1.0) };
+        let l = t.bind().store.light(at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32);
+        let f = |s: u32| (l >> s & 15) as f32 / 15.0;
+        Vector4::new(f(8), f(4), f(0), f(12))
+    }
+
+    // ------------------------------------------------------------- what it sounds like
+
+    /// How high somebody speaks, 1 being the middle of all voices.
+    #[func]
+    fn voice(&self, id: i64) -> f32 {
+        self.stage(|st| {
+            let clock = st.soc.clock;
+            if id < 1 || id as usize >= st.soc.people.len() {
+                return 1.0;
+            }
+            let p = st.soc.p_mut(id as Id);
+            let ph = p.pheno();
+            let age = p.age(&clock);
+            let grown = if p.male { 0.66 } else { 1.12 };
+            let k = if age < 15.0 { 1.62 - age * 0.03 } else { grown * (1.0 + (165.0 - ph.height) * 0.006) };
+            k * if age > 60.0 { 0.94 } else { 1.0 }
+        })
+        .unwrap_or(1.0)
+    }
+    #[func]
+    fn culture_here(&self) -> i64 {
+        self.here().and_then(|t| self.land.as_ref().map(|l| l.history.places[t as usize].culture as i64)).unwrap_or(0)
+    }
+    /// The air around the listener: how open the sky is, wind, rain, insects, voices.
+    #[func]
+    fn air(&self) -> VarDictionary {
+        let (Some(t), Some(w)) = (&self.terrain, &self.weather) else { return VarDictionary::new() };
+        let p = self.play.eye;
+        let open = (t.bind().store.light(p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32) >> 12) as f32 / 15.0;
+        let l = w.at(p.x, p.y, p.z, &self.clock);
+        let h = self.clock.hour();
+        let night = !(5.5..20.0).contains(&h);
+        let warm = l.temp > 9.0 && l.rain < 0.05;
+        let crowd = self.cast.as_ref().map_or(0, |c| c.near(self.play.pos, 11.0).count()) as f32;
+        let works = self.here().and_then(|t| self.land.as_ref().map(|l| l.history.places[t as usize].kind == Size::Works)).unwrap_or(false);
+        let deep = open < 0.05 && p.y < 58.0;
+        let call = if works { "groan" } else if deep { "groan" } else if open < 0.4 { "" } else if night { if self.here().is_none() { "howl" } else { "" } } else if l.rain > 0.2 { "" } else if l.temp < 2.0 { "crow" } else { "bird" };
+        vdict! { "open" => open, "wind" => l.wind.length(), "rain" => if l.snowing { 0.0 } else { l.rain }, "crickets" => if night && warm { 1.0 } else { 0.0 }, "crowd" => (crowd - 2.0).max(0.0), "machine" => if works { 0.7 } else { 0.0 }, "call" => call, "thunder" => l.thunder }
+    }
+    /// Which people's music belongs here now; nothing, most of the time.
+    #[func]
+    fn score(&self) -> GString {
+        let Some(t) = self.here() else { return GString::new() };
+        let Some(l) = &self.land else { return GString::new() };
+        let h = self.clock.hour();
+        let p = &l.history.places[t as usize];
+        // music hangs about places where people gather, after work
+        let gathering = l.lot_at(self.play.pos.x as i32, self.play.pos.z as i32).is_some_and(|(a, b)| {
+            use bloom_core::civ::arch::*;
+            matches!(l.towns[a as usize].lots[b as usize].order.arch, TAVERN | INN | CLUB | CASINO | CAFE | TEAHOUSE | HOTEL | RESTAURANT | MUSIC_HALL | THEATRE | TEMPLE)
+        });
+        if p.kind == Size::Works { "8".into() } else if gathering || (17.0..19.5).contains(&h) || (7.0..8.5).contains(&h) { GString::from(&format!("{}", p.culture)) } else { GString::new() }
+    }
+
+    // ------------------------------------------------------------- the map
+
+    /// The whole world, `n` pixels square, with its roads.
+    #[func]
+    fn map_picture(&self, n: i32) -> Option<Gd<ImageTexture>> {
+        let g = self.terrain.as_ref()?.bind().gen.clone()?;
+        let n = n.clamp(64, 1024);
+        let v = g.map.picture(n);
+        let mut c = Canvas::new(n, n);
+        for (i, p) in v.chunks_exact(3).enumerate() {
+            c.px[i] = [p[0], p[1], p[2], 255];
+        }
+        if let Some(l) = &self.land {
+            let k = n as f32 / (MAP as f32 * 32.0);
+            for (a, bs) in &l.roads.graph {
+                let p = land::node(g.map.seed, *a);
+                for b in bs {
+                    let q = land::node(g.map.seed, *b);
+                    let steps = (((p.0 - q.0).abs().max((p.1 - q.1).abs())) * k).ceil().max(1.0) as i32;
+                    for i in 0..=steps {
+                        let t = i as f32 / steps as f32;
+                        let (x, y) = (((p.0 + (q.0 - p.0) * t) * k) as i32, ((p.1 + (q.1 - p.1) * t) * k) as i32);
+                        c.put(x, y, [92, 66, 48, 255]);
+                    }
+                }
+            }
+        }
+        Some(conv::texture(&c, true))
+    }
+    /// Everywhere with a name.
+    #[func]
+    fn places(&self) -> VarArray {
+        let Some(l) = &self.land else { return VarArray::new() };
+        let folk: Vec<usize> = self.stage(|st| st.soc.towns.iter().map(|t| t.folk.len()).collect()).unwrap_or_default();
+        l.history
+            .places
+            .iter()
+            .map(|p| {
+                vdict! {
+                    "id" => p.id as i64, "name" => p.name.as_str(), "kind" => format!("{:?}", p.kind).as_str(), "culture" => p.culture as i64, "people_name" => PEOPLES[(p.culture as usize).min(9)], "at" => Vector3::new(p.x as f32, 0.0, p.z as f32),
+                    "founded" => p.founded, "gone" => p.ended.is_some(), "folk" => folk.get(p.id as usize).copied().unwrap_or(0) as i64, "wealth" => p.wealth, "purpose" => p.purpose.as_str(),
+                }
+                .to_variant()
+            })
+            .collect()
+    }
+    /// What is remembered of a place, and what has lately happened there.
+    #[func]
+    fn place_story(&self, id: i64) -> VarDictionary {
+        let Some(l) = &self.land else { return VarDictionary::new() };
+        let past: PackedStringArray = l.history.about(id as u16).iter().map(|e| GString::from(&format!("{}. {}", e.year, e.text))).collect::<Vec<_>>().into();
+        let news: PackedStringArray = self.stage(|st| st.soc.towns[id as usize].news.iter().rev().take(8).map(|n| GString::from(n.text.as_str())).collect::<Vec<_>>()).unwrap_or_default().into();
+        let p = &l.history.places[id as usize];
+        vdict! { "past" => &past, "news" => &news, "ruler" => l.history.ruler(p.culture) }
+    }
+
+    // ------------------------------------------------------------- money
+
+    /// The town's prices, its businesses and its empty houses, and what the player owns.
+    #[func]
+    fn market(&self) -> VarDictionary {
+        let here = self.here();
+        self.stage(|st| {
+            let s = &st.soc;
+            let mut d = vdict! { "coins" => s.p(PLAYER).coins, "town" => here.map_or("nowhere in particular", |t| s.land.history.places[t as usize].name.as_str()) };
+            let own: VarArray = s
+                .holdings(PLAYER)
+                .into_iter()
+                .map(|(l, all, part)| {
+                    let f = &s.lots[&l];
+                    vdict! { "lot" => Vector2i::new(l.0 as i32, l.1 as i32), "name" => f.name.as_str(), "town" => s.land.history.places[l.0 as usize].name.as_str(), "own" => all, "part" => part, "value" => s.firm_value(l), "earn" => f.earn, "till" => f.coins }.to_variant()
+                })
+                .collect();
+            d.set("own", &own);
+            let Some(t) = here else { return d };
+            let m = &s.towns[t as usize].market;
+            let index: PackedFloat32Array = m.index.clone().into();
+            d.set("index", &index);
+            let mut goods: Vec<_> = m.goods.iter().filter(|(_, g)| g.stock > 0.5 || g.want > 0.3).collect();
+            goods.sort_by(|a, b| (b.1.want * b.1.price).total_cmp(&(a.1.want * a.1.price)).then(a.0.cmp(b.0)));
+            let goods: VarArray = goods.into_iter().take(160).map(|(id, g)| vdict! { "id" => *id as i64, "name" => item::def(*id).name, "price" => g.price, "usual" => item::def(*id).value, "stock" => g.stock, "want" => g.want }.to_variant()).collect();
+            d.set("goods", &goods);
+            let firms: VarArray = s
+                .firms(t)
+                .into_iter()
+                .map(|l| {
+                    let f = &s.lots[&l];
+                    vdict! { "lot" => Vector2i::new(l.0 as i32, l.1 as i32), "name" => f.name.as_str(), "owner" => if f.owner == 0 { String::new() } else { s.p(f.owner).name() }.as_str(), "mine" => f.owner == PLAYER, "value" => s.firm_value(l), "earn" => f.earn, "staff" => f.staff.len() as i64, "part" => f.shares.iter().find(|x| x.0 == PLAYER).map_or(0.0, |x| x.1), "open" => f.is_open(s.clock.hour()) }.to_variant()
+                })
+                .collect();
+            d.set("firms", &firms);
+            let homes: VarArray = s
+                .homes_for_sale(t)
+                .into_iter()
+                .map(|(l, price)| {
+                    let q = &s.land.towns[t as usize].lots[l as usize];
+                    vdict! { "lot" => Vector2i::new(t as i32, l as i32), "name" => bloom_core::civ::arch::title(q.order.arch, q.order.culture), "price" => price, "beds" => q.beds() as i64, "tier" => q.order.tier as i64, "at" => Vector3::new(q.entry[0] as f32, q.entry[1] as f32, q.entry[2] as f32) }.to_variant()
+                })
+                .collect();
+            d.set("homes", &homes);
+            d
+        })
+        .unwrap_or_default()
+    }
+    /// `invest divest firm home`: returns what went wrong, if anything did.
+    #[func]
+    fn deed(&self, what: GString, lot: Vector2i, coins: f32) -> GString {
+        let l = place_of(lot);
+        let r = self.stage(|st| match what.to_string().as_str() {
+            "invest" => st.soc.invest(PLAYER, l, coins).map(|_| ()),
+            "divest" => { st.soc.divest(PLAYER, l); Ok(()) }
+            "firm" => st.soc.buy_firm(PLAYER, l).map(|_| ()),
+            "home" => st.soc.buy_home(PLAYER, l).map(|_| ()),
+            _ => Err("Nothing of the kind is for sale.".into()),
+        });
+        match r { Some(Err(e)) => GString::from(&e), _ => GString::new() }
+    }
+
+    // ------------------------------------------------------------- the mirror
+
+    /// How the player's hair is worn, each part of it 0..1.
+    #[func]
+    fn grooming(&self) -> VarDictionary {
+        self.stage(|st| {
+            let p = st.soc.p(PLAYER);
+            let at = |i: usize, n: usize| i as f32 / (n - 1) as f32;
+            let mut d = vdict! {
+                "style" => at(BACKS.iter().position(|b| *b == p.hair.back).unwrap_or(0), BACKS.len()), "length" => p.hair.len, "volume" => p.hair.volume,
+                "fringe" => at(FRINGES.iter().position(|b| *b == p.hair.fringe).unwrap_or(0), FRINGES.len()), "part" => p.hair.part * 0.5 + 0.5, "makeup" => p.makeup,
+            };
+            if p.male {
+                d.set("beard", at(BEARDS.iter().position(|b| *b == p.hair.beard).unwrap_or(0), BEARDS.len()));
+            }
+            d
+        })
+        .unwrap_or_default()
+    }
+    #[func]
+    fn groom(&self, what: GString, v: f32) {
+        self.stage(|st| {
+            let clock = st.soc.clock;
+            let p = st.me();
+            let v = v.clamp(0.0, 1.0);
+            let ix = |n: usize| ((v * (n - 1) as f32).round() as usize).min(n - 1);
+            match what.to_string().as_str() {
+                "style" => p.hair.back = BACKS[ix(BACKS.len())],
+                "fringe" => p.hair.fringe = FRINGES[ix(FRINGES.len())],
+                "beard" => p.hair.beard = BEARDS[ix(BEARDS.len())],
+                "length" => p.hair.len = v,
+                "volume" => p.hair.volume = v,
+                "part" => p.hair.part = v * 2.0 - 1.0,
+                "makeup" => p.makeup = v,
+                _ => p.hair = HairStyle::random(p.male, p.age(&clock), &mut bloom_core::rng::Rng::new((v * 1e6) as u64)),
+            }
+            // a change of any of it is a change of look
+            p.hair.seed = p.hair.seed.wrapping_add(1);
+        });
+    }
+
+    // ------------------------------------------------------------- company
+
+    /// Everyone the player knows, dearest first.
+    #[func]
+    fn acquaintances(&self) -> VarArray {
+        self.stage(|st| {
+            let s = &st.soc;
+            let mut v: Vec<(f32, Id)> = s.p(PLAYER).ties.iter().filter(|t| t.who > 1).map(|t| t.who).chain(st.live.iter().flatten().filter(|a| s.p(a.id).tie(PLAYER).is_some_and(|t| t.known > 0.03)).map(|a| a.id)).collect::<std::collections::BTreeSet<_>>().into_iter().map(|id| (s.p(id).tie(PLAYER).map_or(0.0, |t| t.like.abs() + t.love + t.known), id)).collect();
+            v.sort_by(|a, b| b.0.total_cmp(&a.0));
+            v.into_iter()
+                .take(120)
+                .map(|(_, id)| {
+                    let p = s.p(id);
+                    let t = p.tie(PLAYER).copied().unwrap_or(Tie::new(PLAYER, 0.0));
+                    vdict! { "id" => id as i64, "name" => p.name().as_str(), "where" => whereabouts(s, id).as_str(), "status" => s.status(id).as_str(), "like" => t.like, "love" => t.love, "trust" => t.trust, "fear" => t.fear, "known" => t.known, "alive" => p.alive(), "follows" => p.follows == PLAYER, "favourite" => p.favourite, "phone" => p.bag.count(HANDSET) > 0, "partner" => p.partner == PLAYER }.to_variant()
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+    }
+    /// Those walking with the player, and how they are faring.
+    #[func]
+    fn party(&self) -> VarArray {
+        self.stage(|st| {
+            let s = &st.soc;
+            s.people
+                .iter()
+                .skip(2)
+                .filter(|p| p.follows == PLAYER && p.alive())
+                .map(|p| vdict! { "id" => p.id as i64, "name" => p.name().as_str(), "role" => p.role.title(), "blood" => p.body.blood, "food" => p.need.food, "sleep" => p.need.sleep, "mood" => p.mood.top().0, "near" => st.get(p.id).is_some(), "status" => s.status(p.id).as_str(), "like" => p.tie(PLAYER).map_or(0.0, |t| t.like) }.to_variant())
+                .collect()
+        })
+        .unwrap_or_default()
+    }
+    /// Tell a companion what to do: `follow wait home`.
+    #[func]
+    fn order(&self, id: i64, what: GString) {
+        let id = id as Id;
+        self.stage(|st| {
+            use bloom_core::life::live::React;
+            let w = what.to_string();
+            st.soc.p_mut(id).follows = if w == "home" { 0 } else { PLAYER };
+            if let Some(a) = st.get_mut(id) {
+                a.halt();
+                a.react = match w.as_str() { "follow" => React::Follow { who: PLAYER }, "wait" => React::Held { by: PLAYER }, _ => React::None };
+            }
+        });
+    }
+    /// Everything needed to draw somebody again without their world: the favourite waits
+    /// on the title page.
+    #[func]
+    fn likeness(&self, id: i64) -> VarDictionary {
+        self.stage(|st| {
+            let clock = st.soc.clock;
+            let p = st.soc.p_mut(id as Id);
+            let look = p.look(&clock);
+            let text = serde_json::to_string(&look).unwrap_or_default();
+            vdict! { "look" => text.as_str(), "name" => p.name().as_str(), "given" => p.given.as_str(), "mood" => p.mood.top().0, "role" => p.role.title(), "culture" => p.culture as i64 }
+        })
+        .unwrap_or_default()
+    }
+    /// What the law and the lord of the place want of the player.
+    #[func]
+    fn bounty(&self) -> VarDictionary {
+        let here = self.here();
+        self.stage(|st| {
+            let s = &st.soc;
+            let lord = here.map(|t| s.land.history.places[t as usize].culture).map_or("nobody", |c| s.land.history.ruler(c));
+            vdict! { "wanted" => s.p(PLAYER).wanted, "lord" => lord, "owed" => s.owed }
+        })
+        .unwrap_or_default()
+    }
+    #[func]
+    fn favourite(&self, id: i64, on: bool) {
+        self.stage(|st| {
+            for p in &mut st.soc.people {
+                p.favourite = on && p.id == id as Id;
+            }
+        });
+    }
+}

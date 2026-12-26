@@ -15,7 +15,7 @@ use crate::world::flora::{self, Tree};
 use crate::world::gen::Overlay;
 use crate::world::map::*;
 use crate::world::props::{self, Prop};
-use parking_lot::Mutex;
+use parking_lot::{Mutex, RwLock};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
@@ -270,8 +270,16 @@ pub struct Land {
     index: Vec<Vec<u16>>,
     /// raised plans, most recently used last
     plans: Mutex<PlanCache>,
-    /// lots replaced or cleared since the world began
+    /// lots that are not there: cleared away, or still only drawn
     pub gone: Mutex<FxHashSet<(u16, u16)>>,
+    /// lots going up, as far as they have got
+    pub rising: RwLock<FxHashMap<(u16, u16), Rising>>,
+}
+
+/// A building part-built: every block of it in the order it should go up, and which are in.
+pub struct Rising {
+    pub cells: Arc<Vec<([i32; 3], State)>>,
+    pub laid: Vec<bool>,
 }
 
 #[derive(Default)]
@@ -339,7 +347,9 @@ impl Land {
                 }
             }
         }
-        Land { map, history: Arc::new(history), roads, towns, index, plans: Default::default(), gone: Default::default() }
+        // plots stay empty until somebody builds on them
+        let drawn = towns.iter().enumerate().flat_map(|(i, t)| t.lots.iter().enumerate().filter(|l| l.1.plot > 0).map(move |(k, _)| (i as u16, k as u16))).collect();
+        Land { map, history: Arc::new(history), roads, towns, index, plans: Default::default(), gone: Mutex::new(drawn), rising: Default::default() }
     }
 
     fn here(&self, x: i32, z: i32) -> &[u16] {
@@ -357,12 +367,16 @@ impl Land {
         for &i in self.here(x, z) {
             for (k, l) in self.towns[i as usize].lots.iter().enumerate() {
                 let (w, d) = l.stand.span();
-                if x >= l.stand.x && x < l.stand.x + w && z >= l.stand.z && z < l.stand.z + d {
+                if x >= l.stand.x && x < l.stand.x + w && z >= l.stand.z && z < l.stand.z + d && (l.plot == 0 || self.stands((i, k as u16))) {
                     return Some((i, k as u16));
                 }
             }
         }
         None
+    }
+    /// Is this lot really there?
+    pub fn stands(&self, l: (u16, u16)) -> bool {
+        !self.gone.lock().contains(&l)
     }
 
     /// A lot's finished plan, raised again if it has been let go.
@@ -592,10 +606,29 @@ impl Land {
         // ---- buildings
         for (k, l) in t.lots.iter().enumerate() {
             let (w, d) = l.stand.span();
-            if l.stand.x >= ox + CS || l.stand.x + w <= ox || l.stand.z >= oz + CS || l.stand.z + d <= oz || self.gone.lock().contains(&(i, k as u16)) {
+            if l.stand.x >= ox + CS || l.stand.x + w <= ox || l.stand.z >= oz + CS || l.stand.z + d <= oz {
                 continue;
             }
-            self.raise(i, k as u16).stamp(col);
+            if self.stands((i, k as u16)) {
+                self.raise(i, k as u16).stamp(col);
+            } else if let Some(r) = self.rising.read().get(&(i, k as u16)) {
+                for (n, (at, s)) in r.cells.iter().enumerate() {
+                    if r.laid[n] && at[0] >= ox && at[0] < ox + CS && at[2] >= oz && at[2] < oz + CS {
+                        col.set(at[0] - ox, at[1], at[2] - oz, *s);
+                    }
+                }
+            } else if l.plot > 0 && (k == 0 || t.lots[k - 1].plot != l.plot) {
+                // an empty plot is staked out at the corners
+                for (x, z) in [(l.stand.x, l.stand.z), (l.stand.x + w - 1, l.stand.z), (l.stand.x, l.stand.z + d - 1), (l.stand.x + w - 1, l.stand.z + d - 1)] {
+                    let (a, b) = (x - ox, z - oz);
+                    if (0..CS).contains(&a) && (0..CS).contains(&b) {
+                        let y = (l.stand.y + 1).clamp(1, HEIGHT - 2);
+                        if passable(col.get(a, y, b)) {
+                            col.set(a, y, b, st(OAK, shape::POST));
+                        }
+                    }
+                }
+            }
         }
         // ---- things in the street
         for (k, (kind, x, z, face)) in t.kit.iter().enumerate() {
@@ -785,7 +818,10 @@ impl Overlay for Land {
                     if detail == 2 && t.kind != Kind::Capital {
                         continue;
                     }
-                    for l in &t.lots {
+                    for (k, l) in t.lots.iter().enumerate() {
+                        if l.plot > 0 && !self.stands((i, k as u16)) {
+                            continue;
+                        }
                         let (x, z) = (l.stand.x as f32 + 2.0, l.stand.z as f32 + 2.0);
                         if x < x0 || x >= x1 || z < z0 || z >= z1 {
                             continue;

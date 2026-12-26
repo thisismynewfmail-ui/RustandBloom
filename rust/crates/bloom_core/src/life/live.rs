@@ -185,10 +185,14 @@ pub struct Live {
     /// ropes and cuffs
     pub bound: Bound,
     pub air_t: f32,
+    /// set like a figure in a window, with nobody home
+    pub posed: bool,
+    /// the block a builder has in hand
+    pub job: Option<super::build::Job>,
 }
 
 /// How someone is held.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Bound { #[default] Free, Cuffed, Tied, Hung }
 
 impl Live {
@@ -243,6 +247,8 @@ impl Live {
             rng: Rng::new(seed ^ (id as u64) << 20),
             bound: Bound::Free,
             air_t: 0.0,
+            posed: false,
+            job: None,
         }
     }
     pub fn eye(&self) -> Vec3 {
