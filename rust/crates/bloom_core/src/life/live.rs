@@ -32,6 +32,22 @@ pub enum Step {
     /// what the errand was for, until its time is up
     Stay(Stay),
     Lock { cell: (i32, i32, i32), shut: bool },
+    /// fall in with whoever is about, if there is anybody one would care to
+    Mingle { turns: u8 },
+    /// give somebody the news one has come with: the watch, a parent
+    Tell,
+    /// or into a handset, where there is one
+    Call,
+    /// or to everybody, with a bell
+    Toll,
+    /// try a door that will not open, and take it well or badly
+    Vain { door: Vec3 },
+    /// something that was seen lying about: is it still there?
+    Fetch { item: u16, at: Vec3 },
+    /// get somebody out of wherever they are shut in
+    Rescue { who: Id },
+    /// what is felt, done with the whole body
+    Show { act: Act, stance: Stance, secs: f32 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -44,7 +60,7 @@ impl Pace {
 
 /// How the time is spent once there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stay { Bed, Bench, Serve, Seat, Mill, Field, Patrol, Pray, Dance, Watch, Study, Teach, Play, Hide, Build, Beg, Mourn, Still }
+pub enum Stay { Bed, Bench, Serve, Seat, Mill, Field, Patrol, Pray, Dance, Watch, Study, Teach, Play, Hide, Build, Beg, Mourn, Still, /** by oneself */ Alone }
 
 /// Whatever has hold of someone's attention.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -97,6 +113,8 @@ pub struct Chat {
     pub mine: bool,
     pub last: Option<super::talk::Topic>,
     pub secs: f32,
+    /// one of them has said where something is to be found
+    pub told: bool,
 }
 
 /// The body overruling the plan.
@@ -200,11 +218,40 @@ pub struct Live {
     pub posed: bool,
     /// the block a builder has in hand
     pub job: Option<super::build::Job>,
+    // ---- knowing where one is (`aware`)
+    pub scene: super::aware::Scene,
+    pub ploy: super::aware::Ploy,
+    pub ploy_t: f32,
+    /// seconds somebody has been looking at them
+    pub eyed: f32,
+    /// who has been walking behind them, and for how long
+    pub tail: (Id, f32),
+    /// the wall they are breaking somebody out through
+    pub breach: Option<super::aware::Weak>,
+    /// being led out of somewhere, seconds more
+    pub led_out: f32,
+    // ---- company (`presence`)
+    /// somebody standing nearer than they like
+    pub elbow: Option<Vec3>,
+    /// game hours since they saw a face
+    pub alone: f32,
+    pub call_t: f32,
+    // ---- everything else
+    /// game hours of the present errand already lived through on the stage
+    pub lived: f32,
+    /// not to be asked again before then whether something is urgent
+    pub pressed: f32,
+    /// seconds of not knowing which way is up
+    pub dizzy: f32,
+    /// pulled off their feet, seconds more
+    pub stumble: f32,
+    /// when something they feel may next get the better of them
+    pub show_t: f32,
 }
 
 /// How someone is held.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum Bound { #[default] Free, Cuffed, Tied, Hung }
+pub enum Bound { #[default] Free, Cuffed, Tied, Hung, /** on a collar and chain */ Led }
 
 impl Live {
     pub fn new(id: Id, pos: Vec3, yaw: f32, tall: f32, seed: u64) -> Live {
@@ -265,6 +312,21 @@ impl Live {
             air_t: 0.0,
             posed: false,
             job: None,
+            scene: Default::default(),
+            ploy: Default::default(),
+            ploy_t: 0.0,
+            eyed: 0.0,
+            tail: (0, 0.0),
+            breach: None,
+            led_out: 0.0,
+            elbow: None,
+            alone: 0.0,
+            call_t: 6.0,
+            lived: 0.0,
+            pressed: 0.0,
+            dizzy: 0.0,
+            stumble: 0.0,
+            show_t: 6.0,
         }
     }
     pub fn eye(&self) -> Vec3 {

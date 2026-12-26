@@ -6,12 +6,15 @@
 //!         history.json    six centuries
 //!         society.json    towns, markets, news, minds, who is on what errand
 //!         economy.json    every business and home
+//!         towns.lz4       where every street and house was laid out, by name (`civ::atlas`)
 //!         land.bin        ground that somebody has changed
 //!         npcs/<town>/<id> <name>.json
 //! ```
 
 use crate::civ::history::History;
+use crate::civ::atlas;
 use crate::civ::land::Land;
+use crate::civ::town::Town;
 use crate::civ::names;
 use crate::life::beast::Creature;
 use crate::life::folk::{Firm, Lots};
@@ -27,6 +30,7 @@ use crate::nn::Mlp;
 use crate::rng::hash_str;
 use crate::time::Clock;
 use crate::world::chunk::{Column, Sec, Store, SECTIONS};
+use crate::world::map::Map;
 use crate::world::props::Prop;
 use glam::Vec3;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -114,6 +118,18 @@ struct Books {
     /// what a language model has written for books and letters
     #[serde(default)]
     library: crate::llm::brain::Library,
+    #[serde(default)]
+    leashes: Vec<crate::life::leash::Leash>,
+    #[serde(default)]
+    canister: Vec<crate::life::capsule::Capsule>,
+    #[serde(default)]
+    creative: bool,
+    /// switches thrown for everybody
+    #[serde(default)]
+    decree: crate::life::person::Fate,
+    /// what the player has been given for nothing, so that it is not given twice
+    #[serde(default)]
+    gifts: u32,
 }
 
 /// Everything there is to keep, copied out so that life can go on while it is written.
@@ -124,6 +140,7 @@ pub struct Copy_ {
     lots: Vec<((u16, u16), Firm)>,
     books: Books,
     land: Vec<Patch>,
+    towns: Vec<Arc<Town>>,
 }
 
 /// One column of ground as it is stored.
@@ -220,7 +237,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             next_beast: st.next_beast,
             culled: s.culled.iter().map(|(k, v)| (*k, *v)).collect(),
             ropes: st.ropes.clone(),
-            bonds: st.live.iter().flatten().filter(|a| a.bound != Bound::Free).map(|a| (a.id, a.bound)).chain(st.bonds.iter().map(|(k, v)| (*k, *v))).collect(),
+            bonds: st.live.iter().flatten().filter(|a| !matches!(a.bound, Bound::Free | Bound::Led)).map(|a| (a.id, a.bound)).chain(st.bonds.iter().map(|(k, v)| (*k, *v))).collect(),
             premises: s.premises.clone(),
             fresh: s.fresh.clone(),
             next_room: s.next_room,
@@ -235,8 +252,14 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             next_offer: st.next_offer,
             messages: st.messages.iter().rev().take(300).rev().cloned().collect(),
             library: st.brain.library.clone(),
+            leashes: st.leashes.clone(),
+            canister: st.canister.clone(),
+            creative: st.creative,
+            decree: s.decree,
+            gifts: st.gifts,
         },
         land,
+        towns: s.land.towns.clone(),
     }
 }
 
@@ -286,6 +309,11 @@ impl Keeper {
             write(&self.dir.join("history.json"), &h)?;
             self.chronicle = k;
         }
+        // towns do not move: once is enough
+        let atlas = self.dir.join("towns.lz4");
+        if !atlas.exists() {
+            write(&atlas, &atlas::write(c.towns.iter().map(|t| &**t))?)?;
+        }
         write(&self.dir.join("society.json"), &text(&c.books)?)?;
         write(&self.dir.join("economy.json"), &text(&c.lots)?)?;
         let land = bincode::serialize(&c.land).map_err(|e| e.to_string())?;
@@ -324,6 +352,15 @@ impl Keeper {
     }
     pub fn history(&self) -> Result<History, String> {
         self.read("history.json")
+    }
+    /// The land, with its towns as they were when this world began. A world put away before
+    /// they were kept is laid out afresh, by the same planner that made it.
+    pub fn land(&self, map: Arc<Map>, say: &(dyn Fn(&str, f32) + Sync)) -> Result<Land, String> {
+        let h = self.history()?;
+        match fs::read(self.dir.join("towns.lz4")) {
+            Ok(b) => Land::again(map, h, atlas::read(&b)?),
+            Err(_) => Ok(Land::settle(map, h, say)),
+        }
     }
 
     /// Everybody, from their own files.
@@ -392,6 +429,8 @@ impl Keeper {
         *land.gone.lock() = b.gone.into_iter().collect();
         let mut soc = Society::restore(land, b.clock, people, lots, card.seed, b.errands);
         soc.nets = b.nets;
+        // (minds put away before there were as many senses, or as many things to want)
+        soc.nets.iter_mut().for_each(|n| n.fit());
         if b.eyes.len() == soc.eyes.len() {
             soc.eyes = b.eyes;
         }
@@ -448,6 +487,17 @@ impl Keeper {
         st.brain.library = b.library;
         st.grades = b.grades.into_iter().collect();
         (st.sown, st.beds) = (b.sown.into_iter().collect(), b.beds);
+        // those in capsules are nowhere, and the diary is to leave them be
+        for c in &b.canister {
+            st.soc.drop_errand(c.who);
+            st.soc.live.insert(c.who);
+        }
+        for l in &b.leashes {
+            st.bonds.insert(l.who, Bound::Led);
+        }
+        st.soc.decree = b.decree;
+        (st.canister, st.leashes, st.creative, st.gifts) = (b.canister, b.leashes, b.creative, b.gifts);
+        st.welcome();
         Ok(st)
     }
 }
@@ -483,6 +533,24 @@ mod tests {
         st.beast_mut(cow).expect("a cow").owner = PLAYER;
         st.spawn(crate::life::beast::HOUND, Vec3::new(104.0, 70.0, -90.0), 7);
         st.tie(crate::life::ropes::End::At(Vec3::ZERO), crate::life::ropes::End::At(Vec3::Y), 2.0, true);
+        // somebody in a capsule, somebody with a good deal on their mind, and a talk to go back to
+        let kept = 77;
+        let at = st.soc.p(kept).at;
+        st.soc.live.insert(kept);
+        st.soc.drop_errand(kept);
+        st.canister.push(crate::life::capsule::Capsule { who: kept, when: st.soc.clock.t, at, follows: 0 });
+        {
+            use crate::life::{aware::Plight, law::*, person::*};
+            let now = st.soc.clock.t;
+            let p = st.soc.p_mut(4000);
+            p.keep_word(now, Voice::You, "Hello.");
+            p.keep_word(now, Voice::Them, "Hello yourself.");
+            p.plight = Some(Box::new(Plight { sure: 0.7, by: PLAYER, ..Default::default() }));
+            p.word = Some(Word { m: Memory { when: now, act: Deed::Stole, by: 9001, to: 0, place: 0, feel: -0.4, sure: 1.0, from: 0, note: String::new() }, at, ring: false, tried: 1 });
+            p.fate = Fate { deathless: true, ..Default::default() };
+            st.soc.towns[town as usize].book.push(Charge { who: 9001, act: Deed::Stole, to: 0, when: now, at, by: 4000, filed: now, price: 12.0, done: false });
+        }
+        (st.creative, st.soc.decree.sated) = (true, true);
         let t = std::time::Instant::now();
         let c = copy(&st, "Oakacre", false);
         eprintln!("copied in {:?}", t.elapsed());
@@ -511,6 +579,13 @@ mod tests {
         assert_eq!(s2.herd.iter().map(|c| (c.id, c.owner)).collect::<Vec<_>>(), [(cow, PLAYER)], "the cow is kept, the machine is not");
         assert_eq!(s2.herd[0].genes, st.herd[0].genes);
         assert!(s2.ropes.len() == 1 && s2.ropes[0].chain);
+        assert!(s2.kept(kept) && s2.soc.errands[kept as usize].is_none() && s2.creative && s2.soc.decree.sated);
+        {
+            let (a, b) = (st.soc.p(4000), s2.soc.p(4000));
+            assert_eq!((&a.words, &a.word, a.fate, a.plight.as_ref().map(|q| (q.sure, q.by)), a.haunts.len()), (&b.words, &b.word, b.fate, b.plight.as_ref().map(|q| (q.sure, q.by)), b.haunts.len()));
+            assert_eq!(s2.soc.towns[town as usize].book, st.soc.towns[town as usize].book);
+            assert!(!a.haunts.is_empty(), "nobody knows their way about");
+        }
         s2.swing_ropes(0.05);
         let site = &s2.soc.towns[town as usize].sites[0];
         assert!(site.lot == plots[0] && site.done > 0.0);

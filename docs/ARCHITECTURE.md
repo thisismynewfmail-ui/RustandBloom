@@ -33,26 +33,50 @@ and people. The people do not know. Some have started to notice.
 
 ## Rules enforced in the core, not in UI
 * The underskin includes a base garment that no slot, tool or command can remove.
-* `Person::is_adult()` (18+) gates romance, conception, wardrobe toggles, and
-  harvesting. Under-18 bodies use a separate neutral body plan.
-* Conception is an off-screen event and requires both partners to be willing.
+* `Person::adult` (18 and over) gates romance, conception, hugs, collars and cuffs, wardrobe toggles, imported
+  skins, and harvesting. Under-18 bodies use a separate neutral body plan.
+* Conception is an off-screen event and requires both partners to be willing. Nobody who is bound, collared,
+  held or afraid is ever asked for anything of the kind (`Person::at_ease_with`).
+* No guard is spawned or summoned. Somebody has to tell them ([law](systems/law.md)).
+
+## Two halves of one life
+Everybody has a `Person` (what lasts, saved in a file of their own). Within `REACH` metres of the player they also
+have a `Live` (what is true only while watched). `Society` runs the first by arithmetic, `Stage` the second by steps;
+`muster` and `retire` hand people across. Almost every system has a half on each side, and they must agree.
+
+```
+          what they sense, remember, feel, need
+                         |
+     mind::weigh  ->  Goal  ->  Society::arrange  ->  Errand
+                                                    /        \
+                              out of sight: the diary        in sight: Stage::script -> Steps
+                                                    \        /
+                          Society::finish_after: what came of it, and what they learned
+```
 
 ## Where things live in the core
-| Module | What it does |
-|---|---|
-| `genome`, `body`, `anim` | Genes to looks; body, face, hair, clothes and skins (`body/guise.rs`) painted and meshed; every pose worked out from physics and intent, no recorded clips. |
-| `civ` | Six centuries of history, towns, and plans for every building. `civ/ways.rs` walks each finished plan from the street and opens a way into any room that has none. |
-| `life/society.rs` | Everybody out of sight: a diary of errands, needs, work, love, births and deaths. |
-| `life/stage.rs`, `sense.rs`, `mind.rs` | Everybody within about 90 m: bodies, senses, a small neural net that weighs what to do next, reactions. |
-| `life/space.rs` | The rules of walking, climbing, crawling, swimming. Pathfinding and `civ/ways.rs` share them, so a drawing and the world cannot disagree. |
-| `life/market.rs`, `trade.rs`, `estate.rs`, `rooms.rs` | Goods and prices, carters and taxes, what can be owned, and a player's bench becoming a business. |
-| `life/build.rs` | Crews that put a building up block by block, together. |
-| `life/talk.rs`, `patter.rs`, `llm` | What people say without a model, and with one. |
-| `save.rs` | A world as a folder: one JSON file for each person, and the land that was changed. |
+Everything is reached from `bloom_core/src/lib.rs`.
 
-## Checking it
-* `cargo test -p bloom_core`: the whole simulation, no engine needed.
-* `cargo run --release --example years -- 5 48 0`: a year goes by; how people and trades do.
-* `cargo run --release --example floors -- 5 0 capital`: can every bed and bench be reached?
-* `godot --headless --path godot -- play soak=200 seed=5`: a clumsy player presses everything,
-  and saves, leaves and comes back once a minute.
+| Module | What it does | Page |
+|---|---|---|
+| `genome.rs`, `body/` | genes to looks; body, face, hair, clothes and skins | [bodies](systems/bodies.md) |
+| `anim/` | every pose worked out from intent, feeling and terrain; the iron chain | [animation](systems/animation.md), [emotion](systems/emotion.md) |
+| `world/mod.rs` and beside it | blocks, land, light, weather, furniture, textures | [world](systems/world.md) |
+| `civ/mod.rs` and beside it | six centuries of history, towns, and plans for every building | [towns](systems/towns.md) |
+| `life/society.rs`, `life/mind.rs` | everybody out of sight; why anybody does anything | [minds](systems/minds.md) |
+| `life/stage.rs`, `life/live.rs`, `life/sense.rs` | everybody in sight: bodies, senses, reactions | [minds](systems/minds.md), [senses](systems/senses.md) |
+| `life/recall.rs` | what people know of where things are | [memory of places](systems/memory-of-places.md) |
+| `life/law.rs` | how word reaches the watch | [law](systems/law.md) |
+| `life/aware.rs` | noticing that one is held, and trying to get out | [awareness](systems/awareness.md) |
+| `life/presence.rs` | how much company somebody can take, and how little | [company](systems/company.md) |
+| `life/passion.rs` | feelings that get out | [emotion](systems/emotion.md) |
+| `life/leash.rs`, `life/ropes.rs` | the collar and its chain; ropes | [the collar](systems/collar-and-chain.md) |
+| `life/capsule.rs`, `life/garden.rs` | people in jars; the gardener's hand | [creative mode](systems/creative-and-switches.md) |
+| `life/face.rs`, `life/talk.rs`, `life/patter.rs` | hugs, thoughts, words, and the page they are kept on | [talking](systems/talking.md) |
+| `life/space.rs` | walking, climbing, crawling, swimming, finding the way. `civ/ways.rs` walks finished drawings by the same rules, so a drawing and the world cannot disagree | [world](systems/world.md) |
+| `life/market.rs`, `life/trade.rs`, `life/estate.rs`, `life/rooms.rs`, `life/board.rs` | goods, wages, property, a player's business, work wanted | [economy](systems/economy.md) |
+| `life/build.rs` | crews that put a building up block by block, together | [towns](systems/towns.md) |
+| `llm/` | a language model as somebody's voice, or their whole mind | [the language model](systems/language-model.md) |
+| `save.rs`, `ledger.rs` | a world as a folder; what must never be renumbered | [saves](SAVES.md) |
+
+To add to any of it, read [EXTENDING](EXTENDING.md) first. To check it, [TESTING](TESTING.md).

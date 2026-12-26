@@ -1,0 +1,50 @@
+# Creative mode, capsules, and the switches
+
+**Code:** `life/capsule.rs`, `life/garden.rs` (`SWITCHES`, `ordain`), `life/person.rs` (`Fate`),
+`bloom_godot/src/powers.rs`, `godot/scripts/ui/canister.gd`, `godot/scripts/ui/hud.gd` (`_flowered`).
+
+## Creative mode (F4)
+
+`Stage::creative`. The player's needs, blood, breath and wits are full and stay full, and nothing
+wounds them. Nothing else changes: people still see you, remember you, and send for the watch.
+
+## Capsules (J, in creative mode)
+
+`draw_in(id)` takes somebody off the stage; `let_out(k, at, yaw)` puts the `k`th back where the player
+is looking. While they are inside, `Society::live` holds their id, so the diary leaves them alone: they
+do nothing, need nothing and grow no older (`born` moves with the time lost). Whoever saw it happen
+remembers it. When they come out they may not know where they are: how giddy they are depends on how far
+they were moved, how long they were in, whether they know the place, and their nerves; badly enough, and
+they take themselves to have been abducted.
+
+The figures in the jar are the real bodies, floating on a shelf 600 m under the ground, on a layer that
+only the jar's small camera can see (`bloom_godot/src/cast.rs`, `SHELF`).
+
+## The switches (F6)
+
+`Fate` holds what may and may not happen to one person. They are never told, and nothing they feel gives
+it away.
+
+| Switch | Name in code | What it does |
+|---|---|---|
+| God Mode | `deathless` | They can be hurt and act it, but mend one point a second, never drop below one, never faint |
+| Meters paused | `paused` | Needs, crowding and pining stand still. Feelings do not |
+| No hunger or thirst | `sated` | Food and water stay full |
+
+`Stage::ordain(id, name, on)` throws one for a person, or with id 0 for everybody alive and everybody
+still to be born (`Society::decree`).
+
+## Adding to it
+
+**A new switch**
+1. A `bool` in `Fate` with `#[serde(default)]`.
+2. Its name in `SWITCHES`, and in `Fate::get` and `Fate::set`.
+3. Read it where the thing it stops happens. For meters that is `mind::held`.
+4. A line in `SWITCHES` in `godot/scripts/ui/admin.gd`: it then has a button per person and one for
+   everybody.
+
+**A bigger jar:** `ROOM` in `life/capsule.rs`. The jar draws itself as long as it needs to be.
+
+## Tests
+
+`cargo test -p bloom_core life::garden life::capsule life::med life::mind`.

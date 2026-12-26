@@ -19,6 +19,8 @@ pub fn hold_at(id: u16) -> f32 {
         GREATSWORD | KATANA => 4.0,
         BOW => 16.0,
         BATON | PROD | CUDGEL | MACE => 3.0,
+        COLLAR => 5.0,
+        CHAIN_END => 0.0,
         ROD => 4.0,
         _ if item::prop_of(id).is_some() => {
             let d = &props::DEFS[(id - PROP0) as usize];
@@ -30,6 +32,49 @@ pub fn hold_at(id: u16) -> f32 {
 
 fn hue(v: u32) -> Rgb {
     Rgb::hex(v)
+}
+
+/// The free end of a chain that is round somebody's neck: what the fist closes on. Not a
+/// thing anybody can own, only a way of showing one.
+pub const CHAIN_END: u16 = WEAR0 - 1;
+
+/// An iron collar as it sits round a neck so many texels thick: level, about the origin, its
+/// ring to the front.
+pub fn collar(neck: f32) -> Vec<Quad> {
+    let mut m = M::fresh(0, 2, 3);
+    hoop(&mut m, neck, 0.0);
+    m.q
+}
+/// Where the ring at the front of it hangs.
+pub fn collar_ring(neck: f32) -> Vec3 {
+    Vec3::new(0.0, -1.0, -(neck + 1.9))
+}
+fn hoop(m: &mut M, neck: f32, y: f32) {
+    let r = neck + 0.62;
+    const N: usize = 14;
+    let side = 2.0 * r * (std::f32::consts::PI / N as f32).tan() + 0.16;
+    for i in 0..N {
+        let a = i as f32 / N as f32 * 360.0;
+        let (s, c) = a.to_radians().sin_cos();
+        m.r(-s * r, y, -c * r, side, 1.9, 0.62, [0.0, a, 0.0], "steel_dark", W);
+        // a rolled edge above and below, so that it does not cut (or not at once)
+        for e in [-1.0, 1.0] {
+            m.r(-s * (r + 0.10), y + e * 1.02, -c * (r + 0.10), side + 0.06, 0.36, 0.86, [0.0, a, 0.0], "steel", W);
+        }
+        if i % 7 == 3 || i % 7 == 4 {
+            m.r(-s * (r + 0.42), y, -c * (r + 0.42), 0.62, 0.62, 0.40, [0.0, a, 0.0], "brass", W);
+        }
+    }
+    // hinge behind, lock in front, and the ring under it
+    m.r(0.0, y, r + 0.45, 0.9, 2.7, 0.8, [0.0; 3], "steel", W);
+    m.r(0.0, y, -(r + 0.48), 2.3, 2.3, 0.7, [0.0; 3], "steel", W);
+    m.r(0.0, y - 0.1, -(r + 0.86), 0.42, 0.9, 0.12, [0.0; 3], "steel_dark", hue(0x18181C));
+    let z = -(r + 1.15);
+    for q in [-1.0, 1.0] {
+        m.r(q * 0.78, y - 1.45, z, 0.36, 1.5, 0.36, [0.0; 3], "steel", W);
+    }
+    m.r(0.0, y - 2.1, z, 1.92, 0.36, 0.36, [0.0; 3], "steel", W);
+    m.r(0.0, y - 0.85, z + 0.2, 1.92, 0.36, 0.7, [0.0; 3], "steel", W);
 }
 
 /// The shape of a thing that is neither block, furniture nor clothing.
@@ -217,6 +262,31 @@ fn thing(id: u16, m: &mut M) {
             m.t(0.0, 0.0, 0.0, 11.0, 0.5, 8.0, "paper", a);
             m.t(-2.0, 0.5, 0.6, 4.0, 0.2, 3.6, "plaster_white", b);
             m.t(3.0, 0.5, -1.4, 2.6, 0.2, 2.6, "plaster_white", hue(0x4A7AB0));
+        }
+        COLLAR => {
+            hoop(m, 2.9, 5.4);
+            for k in 0..5 {
+                let flat = k % 2 == 0;
+                m.r(0.0, 2.4 - k as f32 * 1.35, -4.6, if flat { 1.3 } else { 0.42 }, 1.8, if flat { 0.42 } else { 1.3 }, [0.0; 3], "steel", W);
+            }
+        }
+        CHAIN_END => {
+            // wound twice round the fist, link by link
+            const N: usize = 10;
+            for i in 0..2 * N {
+                let a = i as f32 / N as f32 * std::f32::consts::TAU;
+                let (s, c) = a.sin_cos();
+                let (out, along) = (Vec3::new(s, c, 0.0), Vec3::new(c, -s, 0.0));
+                let at = Vec3::new(s * 1.85, c * 2.15, i as f32 / N as f32 * 1.05 - 1.05);
+                let flat = i % 2 == 0;
+                let across = if flat { Vec3::Z } else { out };
+                for e in [-1.0, 1.0] {
+                    let (p, q) = (at + across * 0.36 * e, at + along * 0.58 * e);
+                    let turn = [0.0, 0.0, -a.to_degrees()];
+                    m.r(p.x, p.y, p.z, 1.36, 0.25, 0.25, turn, "steel", W);
+                    m.r(q.x, q.y, q.z, 0.25, if flat { 0.25 } else { 0.95 }, if flat { 0.95 } else { 0.25 }, turn, "steel", W);
+                }
+            }
         }
         CUFFS => {
             for q in [-1.0, 1.0] {

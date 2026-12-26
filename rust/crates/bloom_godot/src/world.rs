@@ -45,6 +45,10 @@ pub struct BloomWorld {
     /// something that went less than well in the making, told once
     slip: Arc<Mutex<String>>,
     pub engines: crate::herd::Engines,
+    /// chains, link by link
+    pub iron: crate::iron::Iron,
+    /// the player's end of them, and the capsules
+    pub grip: crate::powers::Grip,
     marks: crate::marks::Marks,
     /// frames that words have been kept waiting
     pub late: u8,
@@ -239,7 +243,10 @@ impl BloomWorld {
                 fresh = std::mem::take(&mut o.events);
                 let v = std::mem::take(&mut o.puppets);
                 let b = std::mem::take(&mut o.beasts);
+                self.grip.tethers.clone_from(&o.tethers);
+                cast.kept.clone_from(&o.kept);
                 drop(o);
+                cast.sucked.extend(fresh.iter().filter_map(|e| if let Event::Sucked { who, .. } = e { Some(*who) } else { None }));
                 cast.hear(v);
                 self.herd.hear(b);
             }
@@ -249,6 +256,10 @@ impl BloomWorld {
                 Event::Block { x, z, .. } => terrain.clone().bind_mut().touched(*x, *z),
                 Event::Door { x, y, z } => terrain.clone().bind_mut().redraw(*x, *y, *z),
                 Event::Strike { who, part, dir, force } => cast.strike(*who, *part, *dir, *force),
+                Event::Tugged { dir, force } => {
+                    self.grip.jerk += *dir * *force;
+                    self.grip.strain = 1.0;
+                }
                 _ => {}
             }
         }
@@ -256,8 +267,12 @@ impl BloomWorld {
         cast.wind = glam::Vec3::new(wind.x, 0.0, wind.y);
         let store = terrain.bind().store.clone();
         let mut me: Gd<Node3D> = self.base().clone().upcast();
+        cast.palm = self.grip.palm;
+        cast.shackled = self.grip.tethers.iter().map(|t| t.who).collect();
         cast.show(dt, cam, look, &mut me, &terrain, &store);
         let frozen = cast.frozen;
+        let you = crate::powers::trunk(self.play.pos, self.play.tall, self.play.vel);
+        self.iron.show(if frozen { 0.0 } else { dt }, &self.grip.tethers, self.grip.palm, you, &cast, &mut me, &store, cast.wind);
         self.cast = Some(cast);
         let c = conv::g3(cam);
         self.herd.show(dt, c, &mut me, &terrain, &store, frozen);
@@ -315,7 +330,7 @@ impl BloomWorld {
                 say("the ground remembers its shape", 0.05);
                 let map = Arc::new(Map::generate(card.seed));
                 say("the chronicle is opened", 0.35);
-                let land = Arc::new(Land::settle(map.clone(), k.history()?, &say));
+                let land = Arc::new(k.land(map.clone(), &say)?);
                 say("everyone is called by name", 0.80);
                 let store: Arc<Store> = Arc::default();
                 let mut st = k.open(land.clone(), store.clone())?;

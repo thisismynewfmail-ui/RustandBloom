@@ -1,107 +1,146 @@
 extends Screen
-## Face to face: what can be done, what is said, and what passes between two people
-## while it is.
+## Face to face. Everything that has ever been said between you is on the page; under it
+## there is somewhere to say more; beside it, how they are and what your hands might do.
 
-const FEEL := [["Likes you", "like"], ["Trusts you", "trust"], ["Fears you", "fear"], ["Loves you", "love"], ["Knows you", "known"]]
-const MENU := [["Talk", "chat"], ["Trade", "coin"], ["Give something", "gift"], ["Look into them", "eye"], ["Come with me", "people"], ["Tend wounds", "bandage"], ["Comfort", "heart"], ["Shove", "hand"], ["Bind", "rope"], ["Search", "search"], ["Set free", "cuffs"]]
+const W := 1162.0
+const H := 288.0
+const ROW := 19.0
+const PX := 16
+
+## What can be asked, by what it is called in `talk.rs`: a few words for the chip.
+const ASK := {
+	"Calm": "Easy, now", "Apologise": "Apologise", "Threaten": "Threaten", "Pay": "Pay them off", "Name": "Who are you?", "Work": "Your work", "Town": "This place", "News": "Any news?", "Rumour": "Secrets", "Machines": "The machines",
+	"Feelings": "How are you?", "Heal": "Treat me", "Rest": "A bed", "Tithe": "What I owe", "Job": "Work for me?", "Date": "An evening out", "Marry": "Marry me", "Child": "A child?", "Part": "Break it off", "Joke": "A joke", "Bye": "Goodbye",
+}
+## The buttons: name, icon, its colour, hostile or not, and what is said when it cannot be done.
+const DO := [
+	["trade", "TRADE", "scales", Color("dcae5c"), false, "They have nothing to trade with."],
+	["give", "GIVE HELD ITEM", "gift", Color("4fc3a8"), false, "Your hand is empty."],
+	["hire", "HIRE...", "hand", Color("e9b48c"), false, "First you need a bench of your own, in four walls of your own, with nobody at it."],
+	["compliment", "COMPLIMENT", "leaf", Color("7dbf62"), false, "Once is kind. Twice is odd."],
+	["insult", "INSULT", "shield", Color("d08a4a"), true, "They heard you the first time."],
+	["flirt", "FLIRT", "heart", Color("e4526c"), false, "Not with them, or not now."],
+	["join", "ASK TO JOIN", "people", Color("e9a45c"), false, "They would not go anywhere with you just now."],
+	["hug", "HUG", "heart", Color("f0748a"), false, "Only with somebody grown, who is free to step back."],
+	["arm", "TOUCH ARM", "hand", Color("e9b48c"), false, "Only with somebody grown, who is free to step back."],
+	["push", "PUSH", "hand", Color("f0c49c"), true, ""],
+	["strike", "ATTACK", "swords", Color("d9dde2"), true, ""],
+	["thoughts", "READ THOUGHTS", "cloud", Color("f2f2ee"), false, "One thought at a time."],
+	["inspect", "INSPECT", "search", Color("8fc7e6"), false, ""],
+	["favour", "FAVOURITE", "star", Color("f0c24c"), false, ""],
+	["tend", "TEND WOUNDS", "bandage", Color("f0dcc0"), false, ""],
+	["search", "SEARCH", "bag", Color("d6b072"), true, ""],
+	["bind", "BIND", "cuffs", Color("c9ced6"), true, ""],
+	["free", "SET FREE", "lock", Color("f0c24c"), false, ""],
+]
 
 var id := 0
-var mode := "menu"  # menu, talk, trade, gift
+var mode := ""  # "", trade, gift
 var who := {}
 var talk := {}
 var goods := {}
-var face: Mirror
 var shown := {}  # eased meters
-var count := 1
-var _t := 0.0
-var _said_at := 0.0
-var _told := 0
-var _gone := false
 var words := ""
 var phone := false
 var asks := []  # what they have put to us
 var hand := {}  # work of theirs we have finished
+var log := []
+
+var _rows := []  # what the page looks like, line by line
+var _back := 0  # how many lines up from the end one has scrolled
+var _telling := 0.0  # how much of the newest line has been said
+var _new := 0  # letters in it
+var _t := 0.0
+var _musing := false
+var _verbs := PackedStringArray()
+var _moves := PackedStringArray()
+var _first := 0  # which chip the row begins with
+var _purse := 0.0
+var _eager := true
+var _off := ""
 
 
 func begin(o: Dictionary) -> void:
 	stops = true
+	keeps_dials = true
 	id = o["id"]
 	phone = o.get("phone", false)
-	face = Mirror.new(Vector2i(300, 300), false)
-	add_child(face)
 	who = world.person(id)
 	if who.is_empty():
 		close.call_deferred()
 		return
 	world.hold(id, true)
-	world.sitter(id)
+	_look()
+	if phone or "Talk" in _verbs:
+		talk = world.talk_open(id, phone)
+	_fetch(true)
 	if o.has("trade"):
-		_trade()
-	elif o.has("talk"):
-		_talk()
+		_counter_open("trade")
 
 
 func finish() -> void:
-	if mode == "talk":
+	_counter_shut()
+	if not talk.is_empty():
 		world.talk_close()
 	world.hold(id, false)
-	world.sitter(0)
+
+
+## Take another look at them, and at what could be done.
+func _look() -> void:
+	var w: Dictionary = world.person(id)
+	if not w.is_empty():
+		who = w
+	_verbs = world.verbs_for(id) if not phone else PackedStringArray()
+	_moves = world.gestures(id) if not phone else PackedStringArray()
+	asks = world.offers(id)
+	hand = {}
+	for q in world.board().get("mine", []):
+		if q["who"] == id and q["ready"]:
+			hand = q
 
 
 func key(e: InputEventKey) -> bool:
 	if typing():
 		return false
 	var n := e.keycode - KEY_1
-	if mode == "menu" and e.is_action("use"):
-		_talk()
+	if n >= 0 and n < 9 and mode == "":
+		var v := _chips()
+		if _first + n < v.size():
+			_say(v[_first + n]["at"])
+			return true
+	if e.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_T]:
+		write_in("say")
 		return true
-	if n >= 0 and n < 9:
-		if mode == "menu":
-			var v := _offers()
-			if n < v.size():
-				_do(v[n][0])
-				return true
-		elif mode == "talk":
-			var c: Array = talk.get("choices", [])
-			if n < c.size():
-				_say(n)
-				return true
 	return false
 
 
 func _process(dt: float) -> void:
 	super(dt)
-	_said_at += dt
+	_telling += dt * 52.0
 	_t -= dt
 	if _t <= 0.0:
 		_t = 0.4
-		var w: Dictionary = world.person(id)
-		if not w.is_empty():
-			who = w
-		asks = world.offers(id)
-		hand = {}
-		for q in world.board().get("mine", []):
-			if q["who"] == id and q["ready"]:
-				hand = q
+		_look()
+		if _musing:
+			_musing = world.musing()
+			_fetch()
 	if talk.get("waiting", false):
 		var d: Dictionary = world.talk_poll()
 		if not d.is_empty():
 			_answered(d)
+	if _eager and age > 0.25 and not Input.is_action_pressed("use") and _fields.has("say"):
+		_eager = false
+		write_in("say")
 	var h: Vector3 = world.face_of(id)
-	if h != Vector3.ZERO:
-		face.face(h, world.yaw_of(id), 1.12, 0.0, 0.30, 34.0, dt)
-		# give them one's whole attention
-		var eye: Vector3 = game.player.cam.global_position
-		var d := h - eye
-		if d.length() < 6.0 and mode != "trade":
+	if h != Vector3.ZERO and not phone:
+		# give them one's whole attention, and keep their face where nothing covers it
+		var d: Vector3 = h - game.player.cam.global_position
+		if d.length() < 6.0:
 			var k := 1.0 - exp(-dt * 7.0)
-			# leave their face where no panel covers it
-			var off := Vector2(-0.14, -0.27) if mode == "talk" else Vector2(-0.30, -0.02)
-			game.player.yaw = lerp_angle(game.player.yaw, atan2(-d.x, -d.z) + off.x, k)
-			game.player.pitch = lerpf(game.player.pitch, atan2(d.y, Vector2(d.x, d.z).length()) + off.y, k)
-	for f in FEEL:
-		var v: float = _tie(f[1])
-		shown[f[1]] = lerpf(shown.get(f[1], 0.0), v, 1.0 - exp(-dt * 3.0))
+			game.player.yaw = lerp_angle(game.player.yaw, atan2(-d.x, -d.z), k)
+			game.player.pitch = lerpf(game.player.pitch, atan2(d.y, Vector2(d.x, d.z).length()) - 0.17, k)
+	for f in ["like", "trust", "fear", "known"]:
+		shown[f] = lerpf(shown.get(f, 0.0), _tie(f), 1.0 - exp(-dt * 4.0))
 
 
 func _tie(k: String) -> float:
@@ -113,295 +152,557 @@ func _tie(k: String) -> float:
 	return 0.0
 
 
+# ------------------------------------------------------------- the page
+
+## Read the log again. What is new is spelled out as it is spoken.
+func _fetch(first := false) -> void:
+	var v: Array = world.talk_log(id)
+	var had := log.size()
+	if not first and v.size() == had and (had == 0 or v[-1]["text"] == log[-1]["text"]):
+		return
+	log = v
+	_rows.clear()
+	var given: String = who["name"]
+	var wide := _page().size.x - 26.0
+	var last := -1.0
+	for i in log.size():
+		var e: Dictionary = log[i]
+		var d: float = e["days"]
+		if last >= 0.0 and last - d > 0.2 or last < 0.0 and d > 0.2:
+			_rows.append({"text": "today" if d < 0.5 else ("yesterday" if d < 1.5 else "%d days ago" % roundi(d)), "when": true})
+		last = d
+		var s: String = e["text"]
+		var look := ["body", Brass.CREAM]
+		match e["by"]:
+			"you": s = "You: %s" % s
+			"them":
+				s = "%s: %s" % [given, s]
+				look[1] = Brass.CYAN
+			"mind":
+				s = "(%s is thinking: \"%s\")" % [given, s]
+				look = ["slant", Brass.TAN]
+			"deed": look = ["slant", Brass.LEAF]
+		for l in Screen.fold(s, Brass.font(look[0]), PX, wide):
+			_rows.append({"text": l, "font": look[0], "tone": look[1], "i": i})
+	_new = 0
+	_telling = 0.0
+	if log.size() > 0 and log[-1]["by"] == "them" and not first:
+		for r in _rows:
+			if r.get("i", -1) == log.size() - 1:
+				_new += String(r["text"]).length()
+	_back = 0
+
+
+func _box() -> Rect2:
+	var w := minf(W, size.x - 24.0)
+	var t := 1.0 - pow(1.0 - clampf(age / 0.24, 0.0, 1.0), 3.0)
+	return Rect2((size.x - w) * 0.5, size.y - H - 14.0 + (1.0 - t) * 40.0, w, H)
+
+
+func _page() -> Rect2:
+	var r := _box()
+	return Rect2(r.position + Vector2(20, 61), Vector2((r.size.x - 40.0) * 0.52, 139))
+
+
 func paint() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.03, 0.08, 0.22))
 	if who.is_empty():
 		return
-	_card_of(Rect2(size.x - 372, 74, 336, 596))
-	match mode:
-		"menu": _menu()
-		"talk": _speech()
-		_: _counter()
+	modulate.a = clampf(age / 0.14, 0.0, 1.0)
+	var r := _box()
+	hot("window", r, Callable())
+	Brass.window(self, r, "phone" if phone else "speech", who["name"])
+	var q := r.position + Vector2(r.size.x - 33, 27)
+	Brass.plate(self, "round", Rect2(q - Vector2(14, 14), Vector2(28, 28)), Color.WHITE.lerp(Color(1.4, 1.35, 1.2), warm("shut")))
+	UI.icon(self, q, "cross", 13, Brass.CREAM)
+	hot("shut", Rect2(q - Vector2(15, 15), Vector2(30, 30)), close, "Leave it there")
+	_said(_page())
+	_talk_row(r)
+	_beside(Rect2(_page().end.x + 18, r.position.y + 61, r.end.x - _page().end.x - 40, 212))
+	if mode != "":
+		_counter(Rect2(r.position.x, r.position.y - 352, r.size.x, 340))
+	elif _tip == "" and _off != "":
+		_tip = _off
+	_off = ""
 
 
-# ------------------------------------------------------------- the animated card
-
-func _card_of(r: Rect2) -> void:
-	r.position.x += (1.0 - clampf(age / 0.2, 0.0, 1.0)) * 60.0
-	UI.panel(self, r, 20)
-	hot("card", r, Callable())
-	var known := _tie("known") > 0.05
-	UI.pill(self, Rect2(r.position + Vector2(18, -16), Vector2(r.size.x - 36, 36)), UI.DEEP)
-	UI.text(self, Vector2(r.get_center().x, r.position.y + 10), who["name"] if known else String(who["role"]).capitalize(), 24, UI.PAPER, "title", 1)
-	var p := Rect2(r.position + Vector2(18, 32), Vector2(150, 150))
-	draw_style_box(UI.box(UI.DEEP, UI.INK, 3, 14), p.grow(4))
-	draw_texture_rect(face.get_texture(), p, false)
-	draw_style_box(UI.box(Color.TRANSPARENT, UI.BRASS, 3, 10), p.grow(2))
-	# how they are, as thermometer and words
-	var x := p.end.x + 14
-	var w: float = who["wellbeing"]
-	var tube := Rect2(x, p.position.y, 22, 150)
-	draw_style_box(UI.box(UI.NIGHT, UI.INK, 2, 11), tube)
-	var hh := 142.0 * clampf(w, 0.02, 1.0) * clampf(age / 0.5, 0.0, 1.0)
-	draw_style_box(UI.box(UI.mood(w), Color.TRANSPARENT, 0, 8), Rect2(x + 4, tube.end.y - 4 - hh, 14, hh))
-	UI.icon(self, Vector2(x + 11, tube.position.y - 2), "joy" if w > 0.6 else ("sad" if w < 0.38 else "mind"), 26)
-	var tx := x + 32
-	UI.text(self, Vector2(tx, p.position.y + 16), String(who["role"]).capitalize(), 15, UI.PALE, "bold", 0, r.end.x - tx - 8)
-	UI.text(self, Vector2(tx, p.position.y + 38), "%d years" % int(who["age"]), 15)
-	UI.text(self, Vector2(tx, p.position.y + 60), String(who["mood"]), 17, UI.BLOOM if who["mood"] in ["love", "joy"] else UI.SUN, "round")
-	para(Vector2(tx, p.position.y + 66), ", ".join(who["tags"].slice(0, 4)), r.end.x - tx - 12, 13, UI.PALE, 4)
-	para(Vector2(r.position.x + 20, p.end.y + 4), who["status"], r.size.x - 40, 14, UI.PALE, 2)
-	# what they feel about you
-	var y := p.end.y + 60
-	for f in FEEL:
-		var v: float = shown.get(f[1], 0.0)
-		UI.text(self, Vector2(r.position.x + 20, y + 13), f[0], 14, UI.PAPER, "bold")
-		var b := Rect2(r.position.x + 122, y, r.size.x - 144, 16)
-		draw_style_box(UI.box(UI.NIGHT, UI.INK, 2, 8), b)
-		if f[1] in ["like", "trust"]:
-			# these can be less than nothing
-			var mid := b.get_center().x
-			var k := v * (b.size.x * 0.5 - 4)
-			draw_rect(Rect2(minf(mid, mid + k), b.position.y + 4, absf(k), 8), UI.LEAF if v >= 0 else UI.BLOOD)
-			draw_line(Vector2(mid, b.position.y + 2), Vector2(mid, b.end.y - 2), UI.PALE, 1.5)
+func _said(r: Rect2) -> void:
+	Brass.plate(self, "log", r)
+	_hot.append([r, "page", Callable(), Callable(), ""])
+	var fit := int((r.size.y - 12.0) / ROW)
+	_back = clampi(_back, 0, maxi(_rows.size() - fit, 0))
+	var from := maxi(_rows.size() - fit - _back, 0)
+	var waiting: bool = talk.get("waiting", false) or _musing
+	if waiting and _back == 0 and _rows.size() >= fit:
+		from += 1
+	var y := r.position.y + 21.0
+	var left := int(_telling) if _new > 0 and _telling < _new else 1 << 30
+	for i in range(from, mini(from + fit, _rows.size())):
+		var e: Dictionary = _rows[i]
+		if e.has("when"):
+			var w := Brass.width(e["text"], 12, "caps")
+			var c := r.get_center().x
+			for s in [-1.0, 1.0]:
+				draw_line(Vector2(c + s * (w * 0.5 + 8), y - 5), Vector2(c + s * (w * 0.5 + 90), y - 5), Color(Brass.DIM, 0.35), 1.0)
+			Brass.text(self, Vector2(c, y - 1), e["text"], 12, Brass.DIM, "caps", 1)
 		else:
-			UI.tube(self, b, v, {"fear": UI.SUN, "love": UI.BLOOM, "known": UI.SKY}[f[1]])
-		y += 24
-	y += 4
-	for i in 6:
-		var n: Dictionary = who["needs"][i]
-		var q := Vector2(r.position.x + 20 + (i % 3) * 102, y + (i / 3) * 30)
-		UI.icon(self, q + Vector2(10, 9), Hud.NEEDS[i][1], 20)
-		UI.tube(self, Rect2(q + Vector2(24, 3), Vector2(66, 12)), n["v"], UI.mood(n["v"]))
-	y += 66
-	var hurts: PackedStringArray = who["hurts"]
-	para(Vector2(r.position.x + 20, y), ", ".join(hurts) if hurts.size() > 0 else "In good health.", r.size.x - 40, 14, UI.SUN if hurts.size() > 0 else UI.PALE, 2)
+			var s: String = e["text"]
+			if e["i"] == log.size() - 1 and left < 1 << 30:
+				var n := s.length()
+				s = s.substr(0, maxi(left, 0))
+				left -= n
+			Brass.text(self, Vector2(r.position.x + 12, y), s, PX, e["tone"], e["font"])
+		y += ROW
+	if _rows.is_empty():
+		Brass.text(self, r.position + Vector2(12, 22), "%s cannot answer you." % who["given"] if talk.is_empty() else "%s looks at you, and waits." % who["given"], PX, Brass.TAN, "slant")
+		y += ROW
+	if waiting:
+		for i in 3:
+			var k := maxf(sin(age * 6.0 - i * 0.9), 0.0)
+			draw_circle(Vector2(r.position.x + 18 + i * 11, y - 5 - 3.0 * k), 2.6, Color(Brass.CYAN, 0.45 + 0.55 * k), true, -1, true)
+	if _rows.size() > fit:
+		var t := Rect2(r.end.x - 9, r.position.y + 10, 4, r.size.y - 20)
+		draw_style_box(UI.box(Color(0, 0, 0, 0.5), Color.TRANSPARENT, 0, 2), t)
+		var k := maxf(t.size.y * fit / _rows.size(), 14.0)
+		draw_style_box(UI.box(Color("8d7a4e"), Color.TRANSPARENT, 0, 2), Rect2(t.position.x, t.position.y + (t.size.y - k) * (1.0 - float(_back) / (_rows.size() - fit)), 4, k))
 
 
-# ------------------------------------------------------------- what can be done
+func wheel(d: int) -> void:
+	if _page().has_point(mouse):
+		_back -= d * 2
+	elif Rect2(_page().position.x, _page().end.y, _page().size.x, 32).has_point(mouse):
+		_first = maxi(_first + d, 0)
 
-func _offers() -> Array:
+
+# ------------------------------------------------------------- something to say
+
+## The things one might bring up, that have no button of their own.
+func _chips() -> Array:
 	var v := []
-	var verbs: PackedStringArray = world.verbs_for(id)
-	for m in MENU:
-		var ok: bool = {"Talk": "Talk" in verbs, "Trade": "Trade" in verbs, "Give something": "Talk" in verbs, "Look into them": true, "Come with me": "Talk" in verbs and who["adult"] and not who["follows"], "Tend wounds": "Tend wounds" in verbs,
-			"Comfort": "Put a hand on their shoulder" in verbs, "Shove": "Shove" in verbs, "Bind": "Bind" in verbs, "Search": "Search" in verbs, "Set free": "Set free" in verbs}[m[0]]
-		if ok:
-			v.append(m)
+	var c: Array = talk.get("choices", [])
+	for i in c.size():
+		if ASK.has(c[i]["ask"]):
+			var s: String = ASK[c[i]["ask"]]
+			if c[i]["odds"] >= 0.0:
+				s += "  %d%%" % int(c[i]["odds"] * 100)
+			v.append({"text": s, "tip": c[i]["text"], "at": i, "hard": c[i]["ask"] in ["Calm", "Apologise", "Threaten", "Pay"]})
 	return v
 
 
-func _menu() -> void:
-	var v := _offers()
-	var c := Vector2(size.x * 0.5 - 60, size.y * 0.5 - v.size() * 23.0)
-	for i in v.size():
-		var t := clampf((age - i * 0.025) / 0.16, 0.0, 1.0)
-		var r := Rect2(c + Vector2(-40.0 * (1.0 - t) + 10, i * 46), Vector2(250, 38))
-		button("m%d" % i, r, v[i][0], _do.bind(v[i][0]), {"icon": v[i][1]})
-		UI.text(self, r.position + Vector2(-16, 25), str(i + 1), 14, UI.PALE, "bold", 1)
+func _talk_row(r: Rect2) -> void:
+	var p := _page()
+	var y := p.end.y + 6.0
+	var over_: bool = talk.get("over", false)
+	var v := _chips() if not over_ else []
+	_first = clampi(_first, 0, maxi(v.size() - 1, 0))
+	var x := p.position.x
+	var shut_at := v.size()
+	for i in range(_first, v.size()):
+		var w := Brass.width(v[i]["text"], 13, "strong") + 22.0
+		if x + w > p.end.x - (26.0 if i < v.size() - 1 else 0.0):
+			shut_at = i
+			break
+		var k := "c%d" % v[i]["at"]
+		var b := Rect2(x, y, w, 22)
+		Brass.plate(self, "chip_hot" if warm(k) > 0.3 else ("chip_warm" if v[i]["hard"] else "chip"), b)
+		Brass.text(self, Vector2(b.get_center().x, y + 15.5), v[i]["text"], 13, Color("dff0e2"), "strong", 1)
+		hot(k, b, _say.bind(v[i]["at"]), v[i]["tip"])
+		x += w + 5.0
+	if shut_at < v.size() or _first > 0:
+		var b := Rect2(p.end.x - 22, y, 22, 22)
+		Brass.plate(self, "chip_hot" if warm("more") > 0.3 else "chip", b)
+		UI.icon(self, b.get_center(), "arrow" if shut_at < v.size() else "back", 13, Color("dff0e2"))
+		hot("more", b, func(): _first = shut_at if shut_at < v.size() else 0, "More to ask" if shut_at < v.size() else "Back to the first of them")
+	var f := Rect2(p.position.x, y + 28, p.size.x - 86, 29)
+	if talk.is_empty() or over_:
+		Brass.plate(self, "line", f)
+		Brass.text(self, f.position + Vector2(12, 19), "That is all there is to say, for now." if over_ else "They cannot hear you.", 13, Brass.DIM, "type")
+	else:
+		var on := typing()
+		Brass.plate(self, "line_on" if on else "line", f)
+		field("say", Rect2(f.position + Vector2(2, 1), f.size - Vector2(4, 2)), words, func(t): words = t, "Say something to %s..." % who["name"], false, _type, {"bare": true, "font": Brass.font("type"), "size": 13, "tone": Brass.CREAM, "faint": Brass.DIM})
+	var say := Rect2(f.end.x + 9, f.position.y, 77, 29)
+	if over_:
+		_press("say_it", say, "LEAVE", "door", Color("fbffee"), close, "green")
+	else:
+		_press("say_it", say, "SAY", "speech", Color("fbffee"), _type, "green", talk.is_empty() or talk.get("waiting", false))
 
 
-func _do(what: String) -> void:
-	match what:
-		"Talk": _talk()
-		"Trade": _trade()
-		"Give something": _gift()
-		"Look into them":
-			var i := id
-			close()
-			game.open("person", {"id": i})
-		"Come with me":
-			_talk()
-			var ch: Array = talk.get("choices", [])
-			for k in ch.size():
-				if ch[k]["text"] == "Come with me.":
-					_say(k)
-					break
-		_:
-			var verb: String = {"Comfort": "Put a hand on their shoulder"}.get(what, what)
-			var g := game
-			var i := id
-			close()
-			g.outcome(world.do_to(i, verb))
-
-
-# ------------------------------------------------------------- talk
-
-func _talk() -> void:
-	mode = "talk"
-	talk = world.talk_open(id, phone)
-	_told = 0
-	_said_at = 0.0
+## A pill to press on.
+func _press(k: String, r: Rect2, label: String, icon: String, tone: Color, fn: Callable, plate := "pill", off := false, tip := "") -> void:
+	var w := warm(k)
+	var kind := "pill_off" if off else (plate + "_hot" if w > 0.3 else plate)
+	var q := r
+	if _down == k and not off:
+		q.position.y += 1.0
+	draw_style_box(UI.box(Color(0, 0, 0, 0.35), Color.TRANSPARENT, 0, 12, 3), q.grow(-1))
+	Brass.plate(self, kind, q)
+	var a := 0.38 if off else 1.0
+	var px := q.size.y * 0.66
+	if icon != "":
+		UI.icon(self, q.position + Vector2(9 + px * 0.5, q.size.y * 0.5), icon, px, Color(tone, a))
+	Brass.text(self, q.position + Vector2(13.0 + px, q.size.y * 0.5 + 4.7), label, 13 if q.size.y < 26 else 15, Color(Brass.CREAM, a), "caps")
+	if off:
+		hot(k, r, Callable(), tip)
+	else:
+		hot(k, r, fn, tip)
 
 
 func _say(n: int) -> void:
 	if talk.get("over", false):
 		close()
-		return
-	if not talk.get("waiting", false):
+	elif not talk.get("waiting", false):
 		_answered(world.talk_say(n))
 
 
 func _type() -> void:
-	if words.strip_edges() == "" or talk.get("waiting", false) or talk.get("over", false):
+	if words.strip_edges() == "" or talk.is_empty() or talk.get("waiting", false) or talk.get("over", false):
 		return
 	var w := words
 	words = ""
 	_answered(world.talk_type(w))
 
 
+## Say the first thing there is of a sort.
+func _put(asks_: Array) -> bool:
+	var c: Array = talk.get("choices", [])
+	for i in c.size():
+		if c[i]["ask"] in asks_:
+			_say(i)
+			return true
+	return false
+
+
+func _can(asks_: Array) -> bool:
+	return talk.get("choices", []).any(func(c): return c["ask"] in asks_) and not talk.get("waiting", false) and not talk.get("over", false)
+
+
 ## Something has been said, by us or by them.
 func _answered(d: Dictionary) -> void:
 	talk = d
-	_told = maxi(talk["said"].size() - 1, 0)
-	_said_at = 0.0
-	if talk["said"].size() > 0 and not talk["said"][-1]["me"]:
-		game.ears.speak({"who": id, "text": talk["said"][-1]["text"], "at": world.head_of(id) if not phone else game.player.cam.global_position, "loud": 1.0})
+	_fetch()
+	_voice()
 	if talk.has("trade"):
-		_trade()
+		_counter_open("gift" if log.size() > 1 and log[-2]["text"] == "I brought you something." else "trade")
 	elif talk.has("rent"):
 		game.shut(self)
 		game.open("sleep", {"rent": true})
+		return
 	if talk.has("say"):
 		game.hud.toast(talk["say"], "hammer")
 	if talk.has("paid"):
 		game.hud.toast("%.0f coins change hands." % talk["paid"], "coin")
-	asks = world.offers(id)
+	_look()
 
 
-func _speech() -> void:
-	var w := minf(size.x - 460.0, 1000.0)
-	var r := Rect2(36, size.y - 430, w, 400)
-	UI.panel(self, r, 20, UI.ENAMEL.darkened(0.12))
-	hot("talk", r, Callable())
-	var said: Array = talk.get("said", [])
-	# the last few things said
-	var y := r.position.y + 14
-	var from := maxi(said.size() - 3, 0)
-	for i in range(from, said.size()):
-		var s: Dictionary = said[i]
-		var txt: String = s["text"]
-		if i == said.size() - 1 and not s["me"]:
-			txt = txt.substr(0, int(_said_at * 52.0))
-		var last := i >= said.size() - 2
-		var name: String = "You" if s["me"] else String(talk["name"]).split(" ")[0].capitalize()
-		UI.text(self, Vector2(r.position.x + 24, y + 22), name, 16, UI.SUN if s["me"] else UI.BLOOM, "round")
-		y += para(Vector2(r.position.x + 130, y + 0), txt, w - 160, 18, Color(UI.PAPER, 1.0 if last else 0.55), 3) + 8
-	if said.is_empty():
-		UI.text(self, Vector2(r.position.x + 24, y + 24), "%s looks at you, and waits." % String(talk.get("name", "")).capitalize(), 18, UI.PALE)
-	if talk.get("waiting", false):
-		# they are thinking about it
-		for i in 3:
-			draw_circle(Vector2(r.position.x + 138 + i * 16, y + 16 - 4.0 * maxf(sin(age * 6.0 - i * 0.9), 0.0)), 4.0, Color(UI.BLOOM, 0.5 + 0.5 * maxf(sin(age * 6.0 - i * 0.9), 0.0)), true, -1, true)
-	var top := r.position.y + 150
-	draw_line(Vector2(r.position.x + 20, top - 6), Vector2(r.end.x - 20, top - 6), Color(UI.INK, 0.5), 2.0)
-	var ch: Array = talk.get("choices", [])
-	if talk.get("over", false):
-		button("done", Rect2(r.position.x + 24, top + 8, 220, 40), "Leave it there", close, {"icon": "door"})
-		return
-	# anything at all may be said
-	field("say", Rect2(r.position.x + 22, r.end.y - 48, w - 176, 34), words, func(t): words = t, "Say something of your own...", false, _type)
-	button("speak", Rect2(r.end.x - 144, r.end.y - 48, 122, 34), "Say it", _type, {"icon": "chat", "off": talk.get("waiting", false)})
-	for o in asks:
-		UI.pill(self, Rect2(r.position.x + 20, top, w - 40, 30), UI.LEAF.darkened(0.45))
-		UI.text(self, Vector2(r.position.x + 34, top + 21), o["text"], 15, UI.PAPER, "bold", 0, w - 260)
-		button("yes%d" % o["id"], Rect2(r.end.x - 214, top + 1, 92, 28), "Agree", _settle.bind(o["id"], true), {"icon": "check"})
-		button("no%d" % o["id"], Rect2(r.end.x - 116, top + 1, 92, 28), "Refuse", _settle.bind(o["id"], false), {"tone": UI.RUST})
-		top += 36
-	if not hand.is_empty():
-		button("hand", Rect2(r.position.x + 20, top, w - 40, 30), "%s. That's done. (%.0f coins)" % [hand["terms"], hand["pay"]], _hand_over, {"icon": "gift", "left": true})
-		top += 36
-	rows("choices", Rect2(r.position.x + 20, top, w - 40, r.end.y - top - 58), ch.size(), 33.0, func(i: int, b: Rect2):
-		var c: Dictionary = ch[i]
-		var k := "c%d" % i
-		var hotness := snappedf(warm(k), 0.25)
-		draw_style_box(UI.box(UI.DEEP.lerp(UI.ENAMEL, hotness), UI.BRASS if hotness > 0.0 else UI.INK, 2, 9), b.grow_individual(0, 0, -6, -4))
-		if i < 9:
-			UI.text(self, b.position + Vector2(18, 21), str(i + 1), 13, UI.PALE, "bold", 1)
-		UI.text(self, b.position + Vector2(36, 21), c["text"], 16)
-		if c["odds"] >= 0.0:
-			var t := "%s %d%%" % [c["skill"], int(c["odds"] * 100)]
-			UI.text(self, Vector2(b.end.x - 18, b.position.y + 21), t, 14, UI.mood(c["odds"] * 1.2), "bold", 2)
-		hot(k, b, _say.bind(i)))
+## Hear the last of it, if it was they who spoke.
+func _voice() -> void:
+	if log.size() > 0 and log[-1]["by"] == "them":
+		game.ears.speak({"who": id, "text": log[-1]["text"], "at": world.head_of(id) if not phone else game.player.cam.global_position, "loud": 1.0})
+
+
+# ------------------------------------------------------------- how they are, and what one can do
+
+func _beside(r: Rect2) -> void:
+	var s: String = who["status"]
+	s = s.capitalize() if s.length() < 34 else s.substr(0, 1).to_upper() + s.substr(1)
+	Brass.text(self, r.position + Vector2(0, 13), s, 15, Brass.TAN, "body", 0, r.size.x)
+	var half := (r.size.x - 18.0) * 0.5
+	var i := 0
+	for f in [["LIKING", "like", true, Color("8fc46a") if shown.get("like", 0.0) >= 0.0 else Color("d2583a")], ["TRUST", "trust", true, Brass.TEAL if shown.get("trust", 0.0) >= 0.0 else Color("d2583a")], ["FAMILIAR", "known", false, Color("d6a24c")], ["FEAR", "fear", false, Color("b58ad8")]]:
+		var at := r.position + Vector2((i % 2) * (half + 18.0), 24 + (i / 2) * 18)
+		Brass.text(self, at + Vector2(0, 10), f[0], 12, Brass.TAN, "caps")
+		Brass.bar(self, Rect2(at + Vector2(64, 1), Vector2(half - 98, 10)), shown.get(f[1], 0.0), f[3], f[2])
+		Brass.text(self, at + Vector2(half, 10), str(roundi(shown.get(f[1], 0.0) * 100.0)), 13, Brass.CREAM, "strong", 2)
+		i += 1
+	# whatever is uppermost in them
+	var x := r.position.x
+	var y := r.position.y + 63.0
+	for c in _uppermost():
+		var w := Brass.width(c[0], 13, "strong") + 20.0
+		if x + w > r.end.x:
+			break
+		Brass.plate(self, "chip_warm" if c[1] else "chip", Rect2(x, y, w, 20))
+		Brass.text(self, Vector2(x + w * 0.5, y + 14.5), c[0], 13, Color("eaf3ea"), "strong", 1)
+		x += w + 4.0
+	_note(Rect2(r.position.x, r.position.y + 90, r.size.x, 27))
+	_buttons(Rect2(r.position.x, r.position.y + 126, r.size.x, 86))
+
+
+## Feelings with their strength, the three strongest; then anything else one would notice.
+func _uppermost() -> Array:
+	var v := []
+	var m: Array = who["moods"].duplicate()
+	m.append({"name": "affection", "v": _tie("love")})
+	m.sort_custom(func(a, b): return a["v"] > b["v"])
+	for q in m.slice(0, 3):
+		if q["v"] > 0.045:
+			v.append(["%s %d" % [q["name"], roundi(q["v"] * 100.0)], q["name"] in ["anger", "fear", "grief", "pain", "disgust"]])
+	if v.is_empty():
+		v.append(["calm", false])
+	var held: Dictionary = who.get("plight", {})
+	if held.get("sure", 0.0) > 0.4:
+		v.append(["knows they are being held" if held["sure"] > 0.7 else "suspects something", true])
+	if who["crowded"] > 0.65:
+		v.append(["wants to be left alone", true])
+	elif who["needs"][5]["v"] < 0.25:
+		v.append(["lonely", true])
+	if who["collared"]:
+		v.append(["on your chain", true])
+	if who["hurts"].size() > 0:
+		v.append(["hurt", true])
+	return v
+
+
+## One line of what matters most just now: an offer, work done, a warning, or only that the
+## world is waiting.
+func _note(r: Rect2) -> void:
+	Brass.plate(self, "note", r)
+	var icon := "watch"
+	var s := "Everything stands still while you talk."
+	var tone := Color("d9ceb2")
+	var room := r.size.x - 44.0
+	if asks.size() > 0:
+		var o: Dictionary = asks[0]
+		icon = "coin"
+		s = o["text"]
+		room -= 150.0
+		_press("yes", Rect2(r.end.x - 146, r.position.y + 3, 70, 21), "AGREE", "", Brass.CREAM, _settle.bind(o["id"], true), "green")
+		_press("no", Rect2(r.end.x - 73, r.position.y + 3, 70, 21), "REFUSE", "", Brass.CREAM, _settle.bind(o["id"], false), "red")
+	elif not hand.is_empty():
+		icon = "check"
+		s = hand["terms"]
+		room -= 120.0
+		_press("done", Rect2(r.end.x - 113, r.position.y + 3, 110, 21), "DONE (%.0f)" % hand["pay"], "coin", Color("f0c24c"), _hand_over, "green")
+	elif talk.get("hostile", false):
+		icon = "warn"
+		tone = Color("f0a080")
+		s = "They mean to hurt you. Talk them round, or get ready."
+	elif talk.is_empty():
+		icon = "skull" if not who["alive"] else "moon"
+		s = "%s is dead: %s." % [who["given"], who["cause"]] if not who["alive"] else "%s does not know you are there." % who["given"]
+	UI.icon(self, r.position + Vector2(18, r.size.y * 0.5), icon, 16, Color("e9dcc0") if tone == Color("d9ceb2") else tone)
+	Brass.text(self, r.position + Vector2(34, r.size.y * 0.5 + 5), s, 15, tone, "body", 0, room)
+
+
+func _buttons(r: Rect2) -> void:
+	var v := []
+	for d in DO:
+		var st := _state(d[0])
+		if st >= 0:
+			v.append([d, st == 1])
+	# how many rows would they make? Fit them in whatever room there is
+	var x := r.position.x
+	var n := 1
+	var wide := func(d: Array) -> float: return Brass.width(_label(d), 13, "caps") + 37.0
+	for q in v:
+		var w: float = wide.call(q[0])
+		if x + w > r.end.x:
+			x = r.position.x
+			n += 1
+		x += w + 4.0
+	var pitch := minf(r.size.y / n, 29.0)
+	var h := minf(pitch - 4.0, 23.0)
+	x = r.position.x
+	var y := r.position.y
+	for q in v:
+		var d: Array = q[0]
+		var w: float = wide.call(d)
+		if x + w > r.end.x:
+			x = r.position.x
+			y += pitch
+		var on: bool = d[0] == "favour" and who["favourite"]
+		_press("do_" + d[0], Rect2(x, y, w, h), _label(d), d[2], d[3], _do.bind(d[0]), "red" if d[4] else ("pill_on" if on else "pill"), not q[1], d[5] if not q[1] else "")
+		x += w + 4.0
+
+
+func _label(d: Array) -> String:
+	match d[0]:
+		"give": return "GIVE HELD ITEM" if _held() is Dictionary else "GIVE..."
+		"join": return "PART WAYS" if who["follows"] else "ASK TO JOIN"
+	return d[1]
+
+
+func _held() -> Variant:
+	var b: Array = game.hud.me.get("belt", [])
+	return b[int(game.hud.me.get("slot", 0))] if b.size() == 9 else null
+
+
+## Can this be done? 1 yes, 0 not now, -1 it is not even a question.
+func _state(k: String) -> int:
+	var up: bool = not talk.is_empty() and not talk.get("hostile", false)
+	var grown: bool = who["adult"]
+	match k:
+		"trade": return -1 if phone or not up else (1 if _can(["Trade", "Wares"]) or "Trade" in _verbs else 0)
+		"give": return -1 if phone or talk.is_empty() else 1
+		"hire": return -1 if not grown or talk.is_empty() else (1 if _can(["Hire"]) else 0)
+		"compliment": return -1 if talk.is_empty() else (1 if _can(["Compliment"]) else 0)
+		"insult": return -1 if not grown or talk.is_empty() else (1 if _can(["Insult"]) else 0)
+		"flirt": return -1 if not grown or talk.is_empty() else (1 if _can(["Flirt"]) else 0)
+		"join": return -1 if not grown or talk.is_empty() else (1 if _can(["Join", "Leave"]) else 0)
+		"hug", "arm": return -1 if phone or not grown or talk.is_empty() else (1 if k in _moves else 0)
+		"push", "strike": return 1 if k in _moves and not phone else -1
+		"thoughts": return -1 if talk.is_empty() else (0 if _musing else 1)
+		"inspect", "favour": return 1
+		"tend": return 1 if "Tend wounds" in _verbs else -1
+		"search": return 1 if "Search" in _verbs else -1
+		"bind": return 1 if "Bind" in _verbs else -1
+		"free": return 1 if "Set free" in _verbs else -1
+	return -1
+
+
+func _do(k: String) -> void:
+	match k:
+		"trade":
+			if not _put(["Trade", "Wares"]):
+				_counter_open("trade")
+		"give":
+			if _held() is Dictionary:
+				_give(int(game.hud.me.get("slot", 0)))
+			else:
+				_counter_open("gift")
+		"hire": _put(["Hire"])
+		"compliment": _put(["Compliment"])
+		"insult": _put(["Insult"])
+		"flirt": _put(["Flirt"])
+		"join": _put(["Join", "Leave"])
+		"hug", "arm":
+			var d: Dictionary = world.reach_out(id, k)
+			if d.has("said"):
+				game.sound("leaves_step" if d["well"] else "swish", 0.5)
+				talk = world.talk_now()
+				_fetch()
+				_voice()
+				_look()
+		"push":
+			world.note_deed(id, "You push %s." % who["given"])
+			_leave_to(func(g, i): g.outcome(g.world.do_to(i, "Shove")))
+		"strike":
+			world.note_deed(id, "You go for %s." % who["given"])
+			_leave_to(func(g, i): g.world.lunge(i))
+		"thoughts":
+			world.read_thoughts(id)
+			_musing = world.musing()
+			_fetch()
+		"inspect":
+			game.open("person", {"id": id})
+		"favour":
+			who["favourite"] = world.favour(id)
+			game.sound("pop", 0.5)
+		"tend": _leave_to(func(g, i): g.outcome(g.world.do_to(i, "Tend wounds")))
+		"search": _leave_to(func(g, i): g.outcome(g.world.do_to(i, "Search")))
+		"bind": _leave_to(func(g, i): g.outcome(g.world.do_to(i, "Bind")))
+		"free": _leave_to(func(g, i): g.outcome(g.world.do_to(i, "Set free")))
+
+
+## Some things are answered by the world and not across a table: let it go on, then do them.
+func _leave_to(f: Callable) -> void:
+	var g := game
+	var i := id
+	close()
+	f.call(g, i)
 
 
 func _settle(o: int, yes: bool) -> void:
 	var t: String = world.answer_offer(o, yes)
+	world.note_deed(id, "You agree." if yes else "You turn it down.")
 	if t != "":
 		game.hud.toast(t, "coin")
 	game.sound("coin" if yes else "click", 0.6)
-	asks = world.offers(id)
+	_look()
+	_fetch()
 
 
 func _hand_over() -> void:
 	var n: float = world.hand_in(hand["id"])
 	if n > 0.0:
+		world.note_deed(id, "Work done, and %.0f coins for it." % n)
 		game.hud.toast("%.0f coins, as agreed." % n, "coin")
 		game.sound("coin", 0.8)
 	hand = {}
+	_fetch()
 
 
 # ------------------------------------------------------------- trade and gifts
 
-func _trade() -> void:
-	if mode == "talk":
-		world.talk_close()
-		world.hold(id, true)
-	mode = "trade"
+func _counter_open(m: String) -> void:
+	if mode == m:
+		return
+	mode = m
 	goods = world.wares(id)
+	_purse = goods.get("coins", 0.0)
 
 
-func _gift() -> void:
-	mode = "gift"
-	goods = world.wares(id)
-
-
-func _counter() -> void:
-	var r := Rect2(36, 90, size.x - 460, 620)
-	var q := sheet(r, goods.get("name", "Trade") if mode == "trade" else "A present for %s" % who["given"], "coin" if mode == "trade" else "gift")
-	var half := (q.size.x - 30) * 0.5
+func _counter_shut() -> void:
 	if mode == "trade":
-		UI.text(self, q.position + Vector2(0, 14), "%s has %.0f coins" % [goods.get("who", ""), goods.get("purse", 0.0)], 16, UI.PALE, "bold")
-		_shelf(Rect2(q.position + Vector2(0, 26), Vector2(half, q.size.y - 76)), goods.get("theirs", []), false)
-		UI.text(self, q.position + Vector2(half + 30, 14), "You have %.1f coins" % goods.get("coins", 0.0), 16, UI.SUN, "bold")
-		_shelf(Rect2(q.position + Vector2(half + 30, 26), Vector2(half, q.size.y - 76)), goods.get("mine", []), true)
-		UI.text(self, Vector2(q.position.x, q.end.y - 8), "Click to buy or sell one. Right-click for the lot. Everything second-hand loses a grade.", 14, UI.PALE)
+		var d: float = world.wares(id).get("coins", _purse) - _purse
+		if absf(d) > 0.05:
+			world.note_deed(id, "You did business, and %s %.1f coins." % ["made" if d > 0.0 else "spent", absf(d)])
+	mode = ""
+
+
+func _give(slot: int) -> void:
+	var g: String = world.gift(id, slot)
+	if g == "":
+		game.hud.toast("You cannot give that away.", "gift")
+		return
+	game.sound("pop", 0.6)
+	goods = world.wares(id)
+	_fetch()
+	_voice()
+	_look()
+
+
+func _counter(r: Rect2) -> void:
+	hot("counter", r, Callable())
+	Brass.window(self, r, "scales" if mode == "trade" else "gift", goods.get("name", "Trade") if mode == "trade" else "A present for %s" % who["given"])
+	var q := r.position + Vector2(r.size.x - 33, 27)
+	Brass.plate(self, "round", Rect2(q - Vector2(14, 14), Vector2(28, 28)), Color.WHITE.lerp(Color(1.4, 1.35, 1.2), warm("back")))
+	UI.icon(self, q, "cross", 13, Brass.CREAM)
+	hot("back", Rect2(q - Vector2(15, 15), Vector2(30, 30)), func(): _counter_shut(); _fetch(), "Put it all away")
+	var half := (r.size.x - 58.0) * 0.5
+	var y := r.position.y + 62.0
+	if mode == "trade":
+		Brass.text(self, Vector2(r.position.x + 22, y + 12), "%s HAS %.0f COINS" % [String(goods.get("who", "")).to_upper(), goods.get("purse", 0.0)], 12, Brass.TAN, "caps")
+		_shelf(Rect2(r.position.x + 20, y + 20, half, r.end.y - y - 48), goods.get("theirs", []), false)
+		Brass.text(self, Vector2(r.position.x + 40 + half, y + 12), "YOU HAVE %.1f COINS" % goods.get("coins", 0.0), 12, Brass.GOLD, "caps")
+		_shelf(Rect2(r.position.x + 38 + half, y + 20, half, r.end.y - y - 48), goods.get("mine", []), true)
+		Brass.text(self, Vector2(r.position.x + 22, r.end.y - 14), "Click to buy or sell one, right-click for the lot. Second-hand loses a grade.", 13, Brass.DIM)
 	else:
-		_shelf(Rect2(q.position + Vector2(0, 10), Vector2(q.size.x, q.size.y - 60)), goods.get("mine", []), true)
-		UI.text(self, Vector2(q.position.x, q.end.y - 8), "Choose what to give. They will remember what it was worth, and whether they needed it.", 14, UI.PALE)
+		_shelf(Rect2(r.position.x + 20, y, r.size.x - 40, r.end.y - y - 28), goods.get("mine", []), true)
+		Brass.text(self, Vector2(r.position.x + 22, r.end.y - 14), "They will remember what it was worth, and whether they needed it.", 13, Brass.DIM)
 
 
 func _shelf(r: Rect2, v: Array, mine: bool) -> void:
-	var px := 62.0
-	var cols := int(r.size.x / (px + 6))
-	var n := 0
+	Brass.plate(self, "log", r)
+	var px := 48.0
+	var cols := int((r.size.x - 16) / (px + 6))
+	var full := []
 	for i in v.size():
-		if not v[i] is Dictionary:
-			continue
-		var b := Rect2(r.position + Vector2((n % cols) * (px + 6), (n / cols) * (px + 22)), Vector2(px, px))
-		n += 1
-		if b.end.y > r.end.y:
-			break
-		var k := "%s/%d" % ["mine" if mine else "theirs", i]
-		UI.slot(self, b, false, warm(k) > 0.3)
-		UI.stack(self, b, v[i], world)
-		if mode == "trade":
-			var ok: bool = v[i]["price"] <= (goods["purse"] if mine else goods["coins"])
-			UI.text(self, Vector2(b.get_center().x, b.end.y + 14), "%.1f" % v[i]["price"], 13, UI.SUN if ok else UI.BLOOD.lightened(0.2), "bold", 1)
-		if over == k:
-			_card = [v[i], ""]
-		hot(k, b, _swap.bind(i, mine, 1), "", _swap.bind(i, mine, 999))
-	if n == 0:
-		UI.text(self, r.position + Vector2(4, 40), "Nothing at all.", 16, UI.PALE)
+		if v[i] is Dictionary:
+			full.append(i)
+	rows("mine" if mine else "theirs", r.grow_individual(-9, -8, -4, -4), ceili(full.size() / float(cols)), px + 20.0, func(row: int, b: Rect2):
+		for j in cols:
+			var n := row * cols + j
+			if n >= full.size():
+				break
+			var i: int = full[n]
+			var q := Rect2(b.position + Vector2(j * (px + 6), 0), Vector2(px, px))
+			var k := "%s/%d" % ["mine" if mine else "theirs", i]
+			Brass.plate(self, "line_on" if warm(k) > 0.3 else "line", q)
+			UI.stack(self, q, v[i], world)
+			if mode == "trade":
+				var ok: bool = v[i]["price"] <= (goods["purse"] if mine else goods["coins"])
+				Brass.text(self, Vector2(q.get_center().x, q.end.y + 13), "%.1f" % v[i]["price"], 13, Brass.GOLD if ok else Brass.RED, "strong", 1)
+			if over == k:
+				_card = [v[i], ""]
+			hot(k, q, _swap.bind(i, mine, 1), "", _swap.bind(i, mine, 999)))
+	if full.is_empty():
+		Brass.text(self, r.position + Vector2(14, 24), "Nothing at all.", PX, Brass.DIM, "slant")
 
 
 func _swap(i: int, mine: bool, n: int) -> void:
 	if mode == "gift":
-		var g: String = world.gift(id, i)
-		if g != "":
-			game.hud.toast("You give %s the %s." % [who["given"], g], "gift")
-			game.sound("pop", 0.6)
-		goods = world.wares(id)
+		_give(i)
 		return
 	var e: String = world.deal(id, i, n, mine)
 	if e != "":

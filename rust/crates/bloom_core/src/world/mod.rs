@@ -9,6 +9,7 @@ pub mod gen;
 pub mod light;
 pub mod map;
 pub mod mesh;
+pub mod plate;
 pub mod props;
 pub mod scene;
 pub mod tex;

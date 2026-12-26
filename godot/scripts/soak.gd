@@ -21,6 +21,8 @@ var tally := {}
 var _before := {}
 var _back := 0
 var _out := 0.0
+var _plan := []  # things to do one after another: what, and how long to wait after it
+var _was := [0, 0]  # who was on the chain, and how many in the jar
 
 
 func _ready() -> void:
@@ -55,6 +57,7 @@ func _process(dt: float) -> void:
 	if _next > 0.0:
 		return
 	_compare()
+	_progress()
 	if left < _out:
 		# once a minute, put it all away and come back
 		_out = left - 60.0
@@ -69,10 +72,16 @@ func _process(dt: float) -> void:
 		_hold = ""
 	var w: BloomWorld = game.world
 	if game.screen:
+		_plan.clear()
 		_press(game.screen)
 		return
+	if not _plan.is_empty():
+		var q: Array = _plan.pop_front()
+		_next = q[1]
+		q[0].call()
+		return
 	var p: Player = game.player
-	match r.randi_range(0, 13):
+	match r.randi_range(0, 17):
 		0, 1, 2, 3:
 			_hold = WALKS[r.randi_range(0, WALKS.size() - 1)]
 			Input.action_press(_hold)
@@ -112,6 +121,70 @@ func _process(dt: float) -> void:
 				_next = 4.0
 			else:
 				w.set_time(r.randf_range(0, 24), r.randf_range(0, 4))
+		14, 15:
+			# cold iron: on, away with them, hauled, jerked, dropped, picked up, and off again
+			var id := _somebody()
+			if id > 1:
+				_plan = [[_up_to.bind(id), 0.3], [_tap.bind("slot8"), 0.2], [_up_to.bind(id), 0.2], [_tap.bind("alt"), 0.8], [_turn.bind(PI), 0.1], [_stride, 1.6], [_tap.bind("attack"), 0.05], [_turn.bind(PI), 0.1], [_tap.bind("attack"), 1.8], [_tap.bind("drop"), 0.8], [_tap.bind("drop"), 0.5]]
+				if r.randf() < 0.7:
+					_plan.append_array([[_up_to.bind(id), 0.3], [_tap.bind("alt"), 0.5]])
+				note("went for somebody with a collar")
+		16:
+			# into the jar with them, and out again somewhere else
+			var id := _somebody()
+			if id > 1:
+				_plan = [[_flower.bind(true), 0.2], [_up_to.bind(id), 0.3], [_tap.bind("capsule"), 1.2], [_stride, 1.0], [_tap.bind("capsule"), 0.8]]
+				if r.randf() < 0.4:
+					_plan.insert(4, [game.shut_all, 6.0])
+				if r.randf() < 0.6:
+					_plan.append([_flower.bind(false), 0.1])
+				note("went for somebody with a capsule")
+		17:
+			# a wall round somebody
+			var id := _somebody()
+			if id > 1 and r.randf() < 0.4:
+				w.show_cell(id, ["oak planks", "cobblestone", "glass", "iron plate"][r.randi_range(0, 3)])
+				note("walled somebody in")
+
+
+## Did any of it come to anything?
+func _progress() -> void:
+	var on: int = game.world.chained()
+	var jar: int = game.world.canister().size()
+	if on != _was[0] and on > 0:
+		note("HAS somebody on a chain")
+	if jar > _was[1]:
+		note("HAS somebody in the jar")
+	elif jar < _was[1]:
+		note("HAS set somebody down")
+	_was = [on, jar]
+
+
+func _somebody() -> int:
+	return game.world.who_near(r.randi_range(0, 4))
+
+
+func _up_to(id: int) -> void:
+	var w: BloomWorld = game.world
+	if w.head_of(id) == Vector3.ZERO:
+		return
+	if w.head_of(id).distance_to(game.player.cam.global_position) > 2.2:
+		w.player_at(w.beside(id, 1.4))
+	game.player.look_at_point(w.head_of(id) - Vector3(0, 0.2, 0))
+
+
+func _turn(by: float) -> void:
+	game.player.yaw += by
+
+
+func _stride() -> void:
+	_hold = "forward"
+	Input.action_press(_hold)
+
+
+func _flower(on: bool) -> void:
+	if game.world.is_creative() != on:
+		_tap("creative")
 
 
 ## What was put away is what came back.
@@ -119,7 +192,7 @@ func _compare() -> void:
 	var me: Dictionary = game.world.me()
 	if me.is_empty():
 		return
-	var now := {"name": me["name"], "coins": "%.2f" % me["coins"], "bag": game.world.slots(null).map(func(s): return [s["id"], s["n"]] if s else null), "souls": game.world.vitals().get("souls", 0)}
+	var now := {"name": me["name"], "coins": "%.2f" % me["coins"], "bag": game.world.slots(null).map(func(s): return [s["id"], s["n"]] if s else null), "souls": game.world.vitals().get("souls", 0), "in the jar": game.world.canister().size(), "on the chain": game.world.chained(), "switches": game.world.decrees()}
 	if _back != tally.get("came back", 0):
 		_back = tally["came back"]
 		for k in now:
@@ -141,6 +214,17 @@ func _tap(a: String) -> void:
 func _press(s: Screen) -> void:
 	if r.randf() < 0.10 or s.age > 14.0:
 		game.shut_all()
+		return
+	if s.name.begins_with("meet") and r.randf() < 0.08:
+		s.words = ["hello there", "where can I find water?", "I'm sorry", "who are you?", "come with me", "are you hungry?"][r.randi_range(0, 5)]
+		s._type()
+		note("said something")
+		return
+	if s.name.begins_with("admin") and r.randf() < 0.12:
+		var id := _somebody()
+		if id > 0:
+			s._choose(id)
+			note("chose somebody")
 		return
 	var v: Array = s._hot.filter(func(h): return h[2].is_valid() and not NOT.any(func(n): return h[1].get_slice("/", 0) == n or h[1].get_slice("/", 1) == n))
 	if v.is_empty():

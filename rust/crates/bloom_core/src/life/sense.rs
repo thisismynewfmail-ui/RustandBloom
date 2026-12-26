@@ -5,6 +5,7 @@ use super::item::{self, *};
 use super::live::*;
 use super::mind::Goal;
 use super::person::{Id, *};
+use super::recall::{About, Haunt};
 use super::space;
 use super::stage::*;
 use super::talk::{self, Topic};
@@ -85,6 +86,13 @@ impl Stage {
             }
             let d = (n.at - a.pos).length();
             let heard = n.loud / (1.0 + d * d * 0.05) * if asleep { 0.25 } else { 1.0 };
+            if n.plea != Plea::None && heard > 0.30 && !asleep && a.react.is_none() && a.chat.is_none() && !a.busy_with_you && self.soc.p(n.by).alive() {
+                match n.plea {
+                    Plea::Company if a.rng.chance(0.55) => self.heed(a, n),
+                    Plea::Help => self.heed_help(a, n),
+                    _ => {}
+                }
+            }
             if heard > 0.35 && !a.react.urgent() {
                 if heard > a.focus.pull {
                     a.focus = Focus { at: n.at, who: n.by, pull: heard.min(1.6), until: self.time + 1.6 };
@@ -142,6 +150,60 @@ impl Stage {
             }
         }
         self.attend(a, dt, asleep);
+        // ---- and, once a second or so, what it all amounts to
+        if (tick + a.id) % 20 == 0 {
+            self.take_stock(a, 1.0, asleep);
+        }
+    }
+
+    /// Where one is, who is about, and how that sits with one. `secs` since last time.
+    fn take_stock(&mut self, a: &mut Live, secs: f32, asleep: bool) {
+        a.led_out = (a.led_out - secs).max(0.0);
+        if a.stance == Stance::Down || a.posed {
+            return;
+        }
+        if self.time >= a.scene.due && self.surveys > 0 && !asleep {
+            self.surveys -= 1;
+            self.look_round(a);
+        }
+        if !asleep {
+            self.mix(a, secs);
+            self.judge(a, secs);
+            self.wariness(a, secs);
+            self.overflow(a, secs);
+            self.moved_by(a);
+            self.look_about(a);
+        }
+    }
+
+    /// Doorways, faces and things left lying: what is worth keeping of what is in view.
+    fn look_about(&mut self, a: &mut Live) {
+        let (id, me) = (a.id, a.pos);
+        // the building one is in, or walking past
+        let ahead = me + dir_of(a.yaw + a.head) * 9.0;
+        let beside = me + dir_of(a.yaw + if a.rng.chance(0.5) { 1.4 } else { -1.4 }) * 7.0;
+        for (p, by) in [(me, 0.10), (ahead, 0.05), (beside, 0.05)] {
+            if let Some(l) = self.soc.land.lot_at(p.x as i32, p.z as i32) {
+                self.soc.pass_by(id, l, by);
+            }
+        }
+        // faces
+        let v: Vec<(Id, Vec3)> = a.seen.iter().filter(|s| s.sure > 0.6 && s.t < 1.2 && !super::beast::is_beast(s.id)).map(|s| (s.id, s.at)).collect();
+        for (w, at) in v {
+            let l = self.soc.land.lot_at(at.x as i32, at.z as i32);
+            self.soc.sighted(id, w, l, at.into(), 0.35);
+        }
+        // something somebody has dropped
+        if self.things.is_empty() || a.rng.chance(0.4) {
+            return;
+        }
+        let (eye, look) = (a.eye(), a.look());
+        let found = self.things.iter().filter(|t| t.age > 6.0 && (t.pos - me).length() < 14.0 && field(look.angle_between(t.pos - eye)) > 0.3).map(|t| (t.stack.id, t.stack.value() * t.stack.n as f32, t.pos)).max_by(|x, y| x.1.total_cmp(&y.1));
+        if let Some((item, worth, at)) = found {
+            let now = self.soc.clock.t;
+            let h = Haunt { worth: (worth / 40.0).clamp(0.05, 1.0), ..Haunt::new(About::Thing(item), None, at.into(), now) };
+            self.soc.p_mut(id).impress(h, 0.6).worth = h.worth;
+        }
     }
 
     /// Choose what to look at, and look at it.
@@ -329,6 +391,11 @@ impl Stage {
                 a.feel("fear", 0.9);
                 a.feel("surprise", 0.8);
                 self.utter(a, 0, &Topic::Alarm);
+                // heard by whoever is near; for the rest there is the bell
+                let m = Memory { when: now, act: Deed::Machine, by: 0, to: 0, place: self.soc.p(a.id).town, feel: -1.0, sure: 1.0, from: 0, note: String::new() };
+                if grown && (brave > 0.05 || role.law()) {
+                    self.soc.cry_danger(a.id, &m, s.pos.into());
+                }
                 a.react = if brave > 0.7 && role.armed() { React::Fight { foe: s.id, t: 0.0 } } else { React::Flee { from: s.pos, t: 14.0 } };
                 return;
             }
@@ -345,14 +412,25 @@ impl Stage {
             }
             self.utter(a, 0, &Topic::Shock);
             a.react = if !dead && me.temper.empathy > -0.4 && grown { React::Help { who: s.id, t: 0.0 } } else { React::Gawk { at: s.pos, who: s.id, t: 3.5 } };
-            if role.law() {
-                let town = self.soc.p(a.id).town;
-                self.soc.towns[town as usize].alarm = (self.soc.towns[town as usize].alarm + 0.2).min(1.0);
-            }
             return;
         }
-        let wanted = self.soc.p(s.id).wanted;
-        if role.law() && wanted > 8.0 && !busy {
+        // somebody being led about by the neck
+        if self.get(s.id).is_some_and(|l| l.bound == Bound::Led) && !busy {
+            let known = self.soc.p(a.id).memory.iter().any(|m| m.act == Deed::Seized && m.to == s.id);
+            if !known {
+                a.feel("surprise", 0.7);
+                a.feel("fear", 0.2);
+                let m = Memory { when: now, act: Deed::Seized, by: PLAYER, to: s.id, place: self.soc.p(a.id).town, feel: -0.9, sure: 1.0, from: 0, note: String::new() };
+                self.soc.hear(a.id, &m, PLAYER);
+                self.soc.take_up(a.id, &m, s.pos.into(), 1);
+                self.utter(a, 0, &Topic::Shock);
+                if !role.law() {
+                    a.react = React::Gawk { at: s.pos, who: s.id, t: 2.6 };
+                    return;
+                }
+            }
+        }
+        if role.law() && !busy && self.soc.holds_against(a.id, s.id) > super::law::MINOR && self.soc.p(a.id).tie(s.id).is_none_or(|t| t.like < 0.7) {
             self.utter(a, s.id, &Topic::Halt);
             a.react = React::Arrest { who: s.id, t: 0.0 };
             return;
@@ -446,7 +524,7 @@ impl Stage {
             Msg::Chat { from, turns } => {
                 let free = a.react.is_none() && a.chat.is_none() && !a.busy_with_you && !matches!(a.plan.front(), Some(Step::Stay(Stay::Bed)));
                 if free && self.soc.p(to).alive() {
-                    a.chat = Some(Chat { with: from, lead: false, left: turns, next: 0.0, mine: false, last: None, secs: 0.0 });
+                    a.chat = Some(Chat { with: from, lead: false, left: turns, next: 0.0, mine: false, last: None, secs: 0.0, told: false });
                     a.halt();
                 } else {
                     self.mail.push((from, Msg::ChatEnd));
@@ -465,12 +543,55 @@ impl Stage {
                     a.focus = Focus { at: a.eye(), who: from, pull: 1.0, until: self.time + 2.0 };
                 }
             }
+            Msg::Word { from, word } => {
+                // told to their face. They take it in, say so, and go
+                self.utter(&mut a, from, &Topic::Coming);
+                a.focus = Focus { at: a.eye(), who: from, pull: 1.3, until: self.time + 1.4 };
+                self.live[i] = Some(a);
+                self.told(to, from, &word);
+                return;
+            }
             Msg::Felt(f) => self.touched(&mut a, f),
             Msg::Look { at, who, pull } => a.focus = Focus { at, who, pull, until: self.time + 1.5 },
         }
         self.live[i] = Some(a);
     }
 
+    /// One of the watch has been told something. Whoever goes, goes from where they are.
+    pub(super) fn told(&mut self, guard: Id, from: Id, w: &super::law::Word) {
+        self.soc.tell_watch(from, guard, w);
+        for g in self.soc.answer_call(guard, w) {
+            self.rouse(g);
+        }
+        // and if whoever did it is standing there
+        let Some(i) = self.at.get(&guard).copied() else { return };
+        let Some(mut a) = self.live[i].take() else { return };
+        let v: Vec<Id> = a.seen.iter().filter(|s| s.sure > 0.5 && s.t < 1.5).map(|s| s.id).collect();
+        for s in v {
+            if let Some(q) = self.shade(s).copied() {
+                if q.id == w.m.by {
+                    self.appraise(&mut a, &q);
+                }
+            }
+        }
+        self.live[i] = Some(a);
+    }
+    /// They have a new errand and are to start on it now.
+    pub(super) fn rouse(&mut self, id: Id) {
+        let Some(i) = self.at.get(&id).copied() else { return };
+        let Some(mut a) = self.live[i].take() else { return };
+        self.dismount(&mut a);
+        a.chat = None;
+        a.lived = 0.0;
+        self.script(&mut a, false);
+        self.live[i] = Some(a);
+    }
+
+    /// The same, at so many decibels.
+    pub fn utter_at(&mut self, a: &mut Live, to: Id, t: &Topic, loud: f32) {
+        let text = self.soc.small_talk(a.id, to, t, &mut a.rng);
+        self.speak(a, to, text, loud);
+    }
     /// Say something aloud.
     pub fn utter(&mut self, a: &mut Live, to: Id, t: &Topic) {
         let text = self.soc.small_talk(a.id, to, t, &mut a.rng);
@@ -480,9 +601,13 @@ impl Stage {
     pub fn speak(&mut self, a: &mut Live, to: Id, text: String, loud: f32) {
         let secs = 0.9 + text.chars().count() as f32 * 0.052;
         a.say = Some(Line { text: text.clone(), to, t: 0.0, secs, loud });
+        if to == PLAYER {
+            let now = self.soc.clock.t;
+            self.soc.p_mut(a.id).keep_word(now, Voice::Them, text.clone());
+        }
         self.events.push(Event::Say { who: a.id, to, text, secs, loud });
         if loud > 0.8 {
-            self.noises.push(Noise { at: a.pos, loud: 14.0, by: a.id, dire: false });
+            self.noises.push(Noise { at: a.pos, loud: 14.0, by: a.id, dire: false, plea: Plea::None });
         }
     }
 
@@ -537,7 +662,15 @@ impl Stage {
                     (Some(l), true) => if a.rng.chance(0.5) { talk::topic(&self.soc, a.id, c.with, &mut a.rng) } else { talk::reply(&self.soc, a.id, c.with, l, &mut a.rng) },
                     (Some(l), false) => talk::reply(&self.soc, c.with, a.id, l, &mut a.rng),
                 };
-                let t = if c.left == 1 { Topic::Bye } else { t };
+                let mut t = if c.left == 1 { Topic::Bye } else { t };
+                // somewhere in the middle of it: "if it's water you want..."
+                if !c.told && c.left > 1 && c.last.is_some() && a.rng.chance(0.3) {
+                    let (from, to) = if c.mine { (a.id, c.with) } else { (c.with, a.id) };
+                    if let Some(tip) = self.soc.share(from, to) {
+                        t = self.soc.put(&tip, a.pos.into());
+                        c.told = true;
+                    }
+                }
                 let text = if c.mine {
                     let x = self.soc.small_talk(a.id, c.with, &t, &mut a.rng);
                     let n = x.chars().count();
@@ -846,6 +979,9 @@ impl Stage {
             }
             Stay::Mill | Stay::Patrol | Stay::Field => {
                 let field = k == Stay::Field;
+                if !field && self.give_room(a) {
+                    return want;
+                }
                 if a.sub <= 0.0 && a.goal.is_none() {
                     let e = self.soc.errands[a.id as usize].clone();
                     let home = e.as_ref().map_or(a.pos, |e| Vec3::from(e.to));
@@ -853,7 +989,11 @@ impl Stage {
                     let w = a.rng.f32() * std::f32::consts::TAU;
                     let d = a.rng.range(2.0, r);
                     let to = home + Vec3::new(w.cos(), 0.0, w.sin()) * d;
-                    if let Some(q) = self.step_off(Vec3::new(to.x, home.y, to.z), 2, |q| (q - to).length()) {
+                    // not into the thick of it, unless that is what they like
+                    let warm = self.soc.social(a.id).warm;
+                    let all: Vec<Vec3> = self.near(to, 5.0).filter(|s| s.id != a.id).map(|s| s.pos).collect();
+                    let press = |q: Vec3| all.iter().map(|p| (1.0 - (*p - q).length() / 3.0).max(0.0)).sum::<f32>() * (1.4 - 1.5 * warm).max(0.15);
+                    if let Some(q) = self.step_off(Vec3::new(to.x, home.y, to.z), 2, |q| (q - to).length() + press(q) * 2.0) {
                         a.far.clear();
                         a.goal = None;
                         a.tgt = None;
@@ -962,14 +1102,41 @@ impl Stage {
                     a.act = if a.rng.chance(g) { Act::Cry } else { *a.rng.pick(&[Act::None, Act::Pray, Act::HugSelf]) };
                 }
             }
-            Stay::Still => self.fidget(a, dt),
+            Stay::Still => {
+                if !self.give_room(a) {
+                    self.fidget(a, dt);
+                }
+            }
+            Stay::Alone => {
+                a.stance = Stance::Floor;
+                if a.sub <= 0.0 {
+                    a.sub = a.rng.range(6.0, 16.0);
+                    let bookish = self.soc.p(a.id).has_tag("bookish");
+                    a.act = *a.rng.pick(if bookish { &[Act::Read, Act::Read, Act::None, Act::Think] } else { &[Act::None, Act::Think, Act::HugSelf, Act::LookAround, Act::Sigh] });
+                    a.hold[1] = if a.act == Act::Read { goods(p::BOOK) } else { 0 };
+                }
+                // found again. Up, and somewhere else
+                let me = a.pos;
+                if a.t > 5.0 && self.near(me, 7.0).any(|s| s.id != a.id && matches!(s.kind, Being::Person | Being::You) && a.seen.iter().any(|q| q.id == s.id && q.t < 1.0)) && self.soc.p(a.id).crowded > 0.45 && a.rng.chance(dt * 0.4) {
+                    a.feel("anger", 0.15);
+                    a.hold = [0; 2];
+                    if let Some(q) = self.hideaway(a, me) {
+                        a.stance = Stance::Stand;
+                        a.act = Act::None;
+                        a.plan.push_front(Step::Go { to: q, ok: 0.8, pace: Pace::Walk });
+                        a.t = 0.0;
+                    }
+                }
+            }
         }
         want
     }
 
     /// Now and then, someone with time on their hands speaks to whoever is standing near.
     fn strike_up(&mut self, a: &mut Live, chance: f32) {
-        if a.chat.is_some() || !a.rng.chance(chance) || self.soc.p(a.id).need.company > 0.92 {
+        // whoever has had enough of people does not go looking for another
+        let q = self.soc.p(a.id);
+        if a.chat.is_some() || !a.rng.chance(chance * (1.5 - 1.6 * q.crowded).max(0.0) * (1.3 - q.need.company)) || q.need.company > 0.92 {
             return;
         }
         let me = a.pos;
@@ -1051,10 +1218,11 @@ fn gesture(t: &Topic, r: &mut crate::rng::Rng) -> Act {
         Topic::Laugh | Topic::Joke => Act::Laugh,
         Topic::Feeling | Topic::Need => *r.pick(&[Act::Shrug, Act::HugSelf, Act::Gesture]),
         Topic::Refuse => Act::ShakeHead,
-        Topic::Agree | Topic::Thanks => Act::Nod,
+        Topic::Agree | Topic::Thanks | Topic::Noted(_) => Act::Nod,
         Topic::Flirt => *r.pick(&[Act::FixHair, Act::Giggle, Act::Gesture]),
         Topic::Comfort => Act::HoldHands,
         Topic::Dream | Topic::Tale(_) => Act::Explain,
+        Topic::Where(..) | Topic::Avoid(_) => Act::Point,
         _ => *r.pick(&[Act::Gesture, Act::Explain, Act::HandOnHip, Act::Gesture]),
     }
 }

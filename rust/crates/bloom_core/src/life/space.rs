@@ -293,10 +293,12 @@ pub struct Legs {
     pub haul: f32,
     /// will climb over the furniture if there is no other way
     pub squeeze: bool,
+    /// only wants to know where it is possible to go, not how
+    pub scout: bool,
 }
 impl Default for Legs {
     fn default() -> Self {
-        Legs { tall: 1.7, swim: true, crawl: true, jump: true, drop: 3.0, key: false, keys: [[0; 4]; 4], haul: 1.15, squeeze: false }
+        Legs { tall: 1.7, swim: true, crawl: true, jump: true, drop: 3.0, key: false, keys: [[0; 4]; 4], haul: 1.15, squeeze: false, scout: false }
     }
 }
 
@@ -597,6 +599,10 @@ impl Space {
                 }
             }
         }
+        if legs.scout {
+            self.g = g;
+            return (vec![], done.is_some());
+        }
         let goal = done.unwrap_or(best.1);
         let mut out = vec![];
         let mut k = goal;
@@ -621,6 +627,14 @@ impl Space {
             return (out, done.is_some());
         }
         (self.straighten(store, from, out), done.is_some())
+    }
+
+    /// Everywhere one could get to from here on foot, giving up after so many squares. None
+    /// when one is not standing on anything.
+    pub fn roam(&mut self, store: &Store, from: Vec3, legs: &Legs, most: usize) -> Option<Vec<(i32, i32, i32)>> {
+        self.g.clear();
+        self.path(store, from, from + Vec3::X * 4000.0, 0.5, &Legs { scout: true, ..*legs }, most);
+        (!self.g.is_empty()).then(|| self.visited().collect())
     }
 
     /// Everywhere the last search went, as feet positions.

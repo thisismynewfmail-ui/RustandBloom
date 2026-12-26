@@ -79,6 +79,7 @@ impl Society {
         p.role = if years < 18.0 { Role::Child } else { role };
         p.skills[p.role.skill() as usize] = r.range(0.3, 0.8);
         p.at = at;
+        p.fate = self.decree;
         folk::clothe(&mut p, &c, 0.3, &mut r);
         self.people.push(p);
         self.grow();
@@ -88,7 +89,47 @@ impl Society {
     }
 }
 
+/// The switches there are to throw, by the name the gardener's page calls them.
+pub const SWITCHES: [&str; 3] = ["god", "paused", "sated"];
+
+impl Fate {
+    pub fn get(&self, name: &str) -> bool {
+        match name { "god" => self.deathless, "paused" => self.paused, "sated" => self.sated, _ => false }
+    }
+    pub fn set(&mut self, name: &str, on: bool) {
+        match name { "god" => self.deathless = on, "paused" => self.paused = on, "sated" => self.sated = on, _ => {} }
+    }
+}
+
 impl Stage {
+    /// Throw a switch for one person, or (0) for everybody there is and will be. They are not
+    /// told, and nothing in how they feel gives it away.
+    pub fn ordain(&mut self, who: Id, name: &str, on: bool) {
+        if who != 0 {
+            self.soc.p_mut(who).fate.set(name, on);
+        } else {
+            self.soc.decree.set(name, on);
+            for p in self.soc.people.iter_mut().skip(2) {
+                p.fate.set(name, on);
+            }
+        }
+        if on && name == "god" {
+            // whoever is lying in the road gets up
+            for i in 0..self.live.len() {
+                let Some(id) = self.live[i].as_ref().map(|a| a.id).filter(|i| who == 0 || *i == who) else { continue };
+                if !self.soc.p(id).alive() {
+                    continue;
+                }
+                let b = &mut self.soc.p_mut(id).body;
+                b.endure(b.health(), 0.0);
+                if let Some(a) = self.get_mut(id).filter(|a| matches!(a.react, React::Down { .. })) {
+                    a.react = React::None;
+                    a.stance = Stance::Stand;
+                }
+            }
+        }
+    }
+
     /// Hold somebody in the air, or put them down where they are.
     pub fn carry(&mut self, id: Id, to: Vec3) {
         if let Some(a) = self.get_mut(id) {
@@ -103,7 +144,12 @@ impl Stage {
         }
     }
     pub fn let_go(&mut self, id: Id) {
+        // picked up and put down by nothing they could see
+        if self.get(id).is_some_and(|a| !a.posed && (a.pos - a.was).length() > 3.0) {
+            self.taken(id, 0);
+        }
         if let Some(a) = self.get_mut(id) {
+            a.scene.due = 0.0;
             if !a.posed {
                 a.stance = Stance::Stand;
             }
@@ -154,6 +200,8 @@ impl Stage {
         if off {
             p.wear.off.push(slot);
         }
+        // not their doing, and they will notice
+        p.dressed = p.outfit_key();
         let k = p.look_key();
         if let Some(a) = self.get_mut(id) {
             a.look_key = k;
@@ -176,6 +224,7 @@ impl Stage {
             }
         }
         p.guise = g;
+        p.dressed = p.outfit_key();
         let k = p.look_key();
         if let Some(a) = self.get_mut(id) {
             a.look_key = k;
@@ -259,6 +308,51 @@ pub fn dice(st: &mut Stage) -> Rng {
 mod tests {
     use super::*;
     use crate::life::society::tests::world;
+
+    /// A switch is thrown for one, or for all of them and whoever comes after.
+    #[test]
+    fn switches() {
+        let mut st = Stage::new(world(5), Default::default());
+        st.ordain(40, "god", true);
+        assert!(st.soc.p(40).fate.deathless && !st.soc.p(41).fate.deathless);
+        st.kill(40, 0, "an act of god");
+        st.soc.die(40, "old age", 0);
+        assert!(st.soc.p(40).alive(), "there is no other way of being deathless");
+        st.ordain(0, "sated", true);
+        let new = st.soc.conjure(3, true, 40.0, 0, Role::Smith, [0.0; 3]);
+        assert!(st.soc.p(41).fate.sated && st.soc.p(new).fate.sated && st.soc.p(40).fate.deathless);
+        st.ordain(0, "sated", false);
+        assert!(!st.soc.p(41).fate.sated && st.soc.p(40).fate.deathless);
+    }
+
+    /// God Mode is for getting hurt in: it all lands, it all shows, and it all mends, a point
+    /// a second, and nobody lies down over it.
+    #[test]
+    fn hurt_and_not_harmed() {
+        use super::super::item::{Arm, How};
+        let mut st = Stage::new(world(5), super::super::ropes::tests::floor());
+        let c = st.soc.clock;
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
+        st.live.push(Some(Box::new(Live::new(id, Vec3::new(5.0, 64.0, 5.0), 0.0, 1.7, 3))));
+        st.at.insert(id, 0);
+        st.soc.live.insert(id);
+        st.ordain(id, "god", true);
+        let arm = Arm { how: How::Edge, damage: 60.0, reach: 2.0, pace: 0.5, ammo: 0, load: 0, spread: 0.0, pellets: 1, two: false, noise: 4.0 };
+        for k in 0..40 {
+            st.wound(id, 0, 0.3 + 0.016 * k as f32, 0.1, &arm, 1.0, Vec3::Z);
+            st.tick(0.05);
+            let p = st.soc.p(id);
+            assert!(p.alive() && p.body.conscious() && p.body.health() >= 1.0, "blow {k}: {} left", p.body.health());
+            assert!(!st.get(id).is_some_and(|a| matches!(a.react, React::Down { .. }) || a.stance == Stance::Down), "blow {k}: down");
+        }
+        let low = st.soc.p(id).body.health();
+        assert!(low < 60.0, "it did not hurt at all: {low}");
+        for _ in 0..400 {
+            st.tick(0.05);
+        }
+        let now = st.soc.p(id).body.health();
+        assert!((now - low - 20.0).abs() < 1.0, "twenty seconds took it from {low} to {now}");
+    }
 
     #[test]
     fn the_young_are_let_be() {

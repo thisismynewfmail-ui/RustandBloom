@@ -1,0 +1,36 @@
+# Items, hands and crafting
+
+**Code:** `life/item.rs` (what there is, recipes, bags), `life/hands.rs` (what the player's hands do), `world/things.rs`
+(shapes and pictures); the bridge, `bloom_godot/src/play.rs`; the keys, `godot/scripts/player.gd`; the bag,
+`godot/scripts/ui/bag.gd`.
+
+## Numbers
+
+One number names any item: blocks keep their own, furniture is 1000 and up, things 2000 and up, clothing 3000 and up. They
+are what is saved: [the ledger](../SAVES.md).
+
+A `Stack` is some of one thing: how many, its grade (1 fine to 5 ruined), `data` (rounds in a gun, fill of a cup, seed of a
+flower, whose neck a collar is round), a garment, words written on it, and whose it was before it was stolen. A stack that
+is `locked` cannot leave the bag.
+
+## Pointing and doing
+
+`Stage::aim` says what a line of sight meets (`Aim`). `verbs` lists what could be done with it, best first; `enact` does it
+and leaves a `Then` for the interface (open a box, sit, sleep, read). `place` in `bloom_godot/src/play.rs` is the other button:
+use what is in the hand on what is under the crosshair.
+
+## Adding to it
+
+* **An item, a recipe, a gift for new players:** the recipes in [EXTENDING](../EXTENDING.md).
+* **Something to do with something:** a `Verb` with its words, when it is offered in `verbs`, what it does in `with_person`,
+  `with_prop`, `with_block` or `with_beast`, and a gesture for the arms in `act` in `bloom_godot/src/play.rs`.
+* **A tool that is held down** (like hauling a chain): the button in `_hands` in `godot/scripts/player.gd`, a `#[func]` to say so,
+  and a field in `You` for the simulation to read each step.
+
+## Do not
+
+* move a `Stack` by hand between two places. `shift`, `give`, `drop_at` and `deal` keep theft, weight and locks straight.
+
+## Tests
+
+`cargo test -p bloom_core life::item life::hands`.

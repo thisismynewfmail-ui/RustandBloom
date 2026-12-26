@@ -16,6 +16,7 @@ var ears: Sounds
 var screen: Screen
 var under := []  # screens waiting beneath the open one
 var layer := CanvasLayer.new()
+var under_layer: CanvasLayer
 var senses := ColorRect.new()
 var overlay: Control
 var args := {}
@@ -36,7 +37,7 @@ func _ready() -> void:
 		var kv := a.split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	get_tree().auto_accept_quit = false
-	var under_layer := CanvasLayer.new()
+	under_layer = CanvasLayer.new()
 	under_layer.layer = 0
 	add_child(under_layer)
 	senses.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -56,6 +57,8 @@ func _ready() -> void:
 		_photograph_title()
 	elif args.has("play") or args.has("shot"):
 		Prefs.quiet = args.has("shot")
+		if args.has("shot"):
+			_blind(true)
 		var opts := {"seed": int(args.get("seed", "5")), "view": int(args.get("view", "5"))}
 		if args.has("mind"):
 			# talk to a model at this address, for this run only
@@ -182,7 +185,29 @@ func drop_world() -> void:
 	senses.visible = false
 
 
+## Draw nothing of the world until there is something to photograph. (Frames still go by: an
+## engine that draws none at all never gets back what it uploads with, and waits every time.)
+func _blind(on: bool) -> void:
+	get_viewport().disable_3d = on
+	layer.visible = not on
+	under_layer.visible = not on
+
+
+## Let that many seconds go by, and as many more as the land needs to be there.
+func _linger(secs: float) -> void:
+	var t := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t < secs * 1000.0 or world.frame(0.0, player.cam.global_position) > 0 and Time.get_ticks_msec() - t < secs * 1000.0 + 40000.0:
+		await get_tree().process_frame
+
+
+## While being photographed: how long everything took.
+func _tick(what: String) -> void:
+	if args.has("shot"):
+		print("%5.1f s  %s" % [Time.get_ticks_msec() * 0.001, what])
+
+
 func _arrive() -> void:
+	_tick("the world is made")
 	making = false
 	world.sky.shadow_distance(float(Prefs.v["shadows"]))
 	hud = Hud.new()
@@ -217,6 +242,7 @@ func _arrive() -> void:
 		if world.player_ready() and (left < 60 or Time.get_ticks_msec() - t0 > 25000):
 			break
 		await get_tree().process_frame
+	_tick("there is ground to stand on")
 	world.player_at(world.settle(at))
 	world.budget_ms = 3.0
 	hud.visible = true
@@ -395,6 +421,10 @@ func _input(e: InputEvent) -> void:
 			hud.toast("Nobody there to look into.", "eye")
 	elif e.is_action("debug"):
 		_debug()
+	elif e.is_action("creative"):
+		creative(not hud.me.get("creative", false))
+	elif e.is_action("capsule") and hud.me.get("creative", false):
+		capsule(e.shift_pressed)
 	elif e.is_action("view"):
 		player.third = (player.third + 1) % 3
 	elif e.is_action("photo"):
@@ -432,6 +462,28 @@ func taken(works: int) -> void:
 	if busy():
 		shut_all()
 	open("sleep", {"taken": works})
+
+
+## The flower on, or off: with it, nothing one has to look after ever runs down.
+func creative(on: bool) -> void:
+	world.creative(on)
+	hud.me["creative"] = on
+	sound("open" if on else "close", 0.7)
+	hud.toast("Creative mode. Nothing runs down and nothing harms you. %s draws whoever you look at into a capsule." % Prefs.hint("capsule") if on else "You are flesh and blood again.", "bloom" if on else "heart")
+
+
+## Whoever is looked at goes into the canister; look anywhere else and they come out there.
+func capsule(next := false) -> void:
+	if next:
+		world.capsule_next()
+		sound("tick", 0.4)
+		return
+	var d: Dictionary = world.capsule()
+	if d.has("say"):
+		hud.toast(d["say"], "flask")
+		sound("click", 0.4)
+	elif d.has("in"):
+		hud.kept_t = 1.0
 
 
 func meet(id: int) -> void:
@@ -505,7 +557,6 @@ func _photograph() -> void:
 	if args.has("slot"):
 		world.belt(int(args["slot"]))
 	var t := Time.get_ticks_msec()
-	RenderingServer.render_loop_enabled = false
 	world.budget_ms = 60.0
 	# stand where a machine is bolted down, and look at it
 	var gear: Dictionary = world.gear_near(int(args["gear"])) if args.has("gear") else {}
@@ -538,6 +589,7 @@ func _photograph() -> void:
 			world.player_at(stand)
 			player.look_at_point(gear["at"] + Vector3(0, float(args.get("gl", "0")), 0))
 		await get_tree().process_frame
+	_tick("the land is drawn")
 	if args.has("trip") and not newborn.is_empty():
 		# there and back: keep the world, forget it, and open it again
 		folder = "review"
@@ -587,8 +639,7 @@ func _photograph() -> void:
 	if args.has("garden"):
 		# a bed of flowers, crossed and crossed again
 		world.show_garden(player.look_dir() * Vector3(1, 0, 1), int(args["garden"]))
-		for i in 40:
-			await get_tree().process_frame
+		await _linger(1.5)
 	if args.has("zoo"):
 		var v: PackedStringArray = BloomWorld.creatures()
 		var names := String(args["zoo"]).split(",")
@@ -601,12 +652,18 @@ func _photograph() -> void:
 		world.god(true)
 		if not args.has("wild"):
 			world.garden(true)
-		for i in 70:
-			await get_tree().process_frame
+		await _linger(2.5)
 	var met := 0
 	if args.has("near"):
 		# walk up to somebody
 		var id: int = world.who_near(int(args["near"]))
+		if args.has("collar") or args.has("grown"):
+			# somebody grown, and standing up
+			for k in range(int(args["near"]), 30):
+				var w: Dictionary = world.person(world.who_near(k))
+				if w.get("adult", false) and w.get("alive", false):
+					id = world.who_near(k)
+					break
 		met = id
 		var at: Vector3 = world.head_of(id)
 		var t1 := Time.get_ticks_msec()
@@ -620,9 +677,34 @@ func _photograph() -> void:
 			var d := at - (q + Vector3(0, 1.55, 0))
 			player.yaw = atan2(-d.x, -d.z)
 			player.pitch = atan2(d.y - 0.1, Vector2(d.x, d.z).length())
-		for i in 40:
-			await get_tree().process_frame
+		await _linger(1.5)
+		_tick("met somebody")
 		print("walked up to ", world.person(id).get("role", "nobody"), " ", id, ", ", snappedf(world.head_of(id).distance_to(player.cam.global_position), 0.1), " m away")
+	if args.has("creative"):
+		creative(true)
+	if args.has("capsules"):
+		print("in the jar: ", world.show_capsules(int(args["capsules"])))
+	if args.has("cell") and met > 0:
+		world.show_cell(met, String(args["cell"]).replace("_", " "))
+	if args.has("collar") and met > 0:
+		# iron round somebody's neck, and a step or two back to look at it
+		world.belt(7)
+		print("collared: ", world.show_collar(met))
+		var back := float(args.get("back", "1.6"))
+		for k in 3:
+			var h: Vector3 = world.head_of(met)
+			var from: Vector3 = world.player_spot()
+			var d := (from - h) * Vector3(1, 0, 1)
+			world.player_at(world.settle(h * Vector3(1, 0, 1) + d.normalized().rotated(Vector3.UP, 0.25) * (1.0 + back * (k + 1) / 3.0) + Vector3(0, from.y, 0)))
+			player.look_at_point(h - Vector3(0, float(args.get("low", "0.35")), 0))
+			await _linger(0.8)
+	if args.has("wait"):
+		# let it run: `wait=4` seconds of life
+		var g0 := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - g0 < float(args["wait"]) * 1000.0:
+			if met > 0 and world.head_of(met) != Vector3.ZERO:
+				player.look_at_point(world.head_of(met) - Vector3(0, float(args.get("low", "0.35")), 0))
+			await get_tree().process_frame
 	if args.has("tour"):
 		await _tour()
 		return
@@ -639,12 +721,16 @@ func _photograph() -> void:
 		open(args["screen"], o)
 	if args.has("debug"):
 		_debug()
+	_tick("ready")
 	t = Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t < 1500:
 		await get_tree().process_frame
-	RenderingServer.render_loop_enabled = true
-	for i in 4:
+	if args.has("bare"):
+		hud.visible = false
+	_blind(false)
+	for i in 5:
 		await RenderingServer.frame_post_draw
+	_tick("drawn")
 	if args.has("bolt"):
 		fx.strike(player.look_dir() * Vector3(1, 0, 1) * float(args["bolt"]), 60.0)
 		await RenderingServer.frame_post_draw
@@ -707,10 +793,10 @@ func _tour() -> void:
 			t0 = Time.get_ticks_msec()
 			while Time.get_ticks_msec() - t0 < int(o.get("wait", 5000)):
 				await get_tree().process_frame
-		RenderingServer.render_loop_enabled = true
+		_blind(false)
 		for i in 3:
 			await RenderingServer.frame_post_draw
-		RenderingServer.render_loop_enabled = false
+		_blind(true)
 		get_viewport().get_texture().get_image().save_png(String(args["shot"]).replace(".png", "_%s.png" % t.replace(":", "-").replace("~", "")))
 		if n == "debug":
 			_debug()

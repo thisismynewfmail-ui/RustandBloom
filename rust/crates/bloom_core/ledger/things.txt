@@ -1,0 +1,116 @@
+coin
+stick
+charcoal
+coal
+iron ingot
+steel ingot
+copper ingot
+silver ingot
+gold ingot
+ruby
+sapphire
+lump of clay
+raw hide
+leather
+wool
+thread
+cloth
+paper
+parchment
+ink
+dye
+beeswax
+honey
+soap
+plaster
+flour
+grain
+sugar
+milk
+egg
+bone
+glue
+nails
+gear
+spring
+wire
+circuit board
+power cell
+oil
+gunpowder
+sulfur
+salt
+rope
+scrap metal
+rubber
+marrow resin
+vat amber
+nerve cable
+ear tag
+feather
+axe
+pickaxe
+shovel
+hoe
+hammer
+saw
+sickle
+shears
+needle and thread
+fishing rod
+lockpick
+flint and steel
+compass
+map
+handcuffs
+handset
+knife
+cleaver
+scalpel
+sword
+curved sword
+greatsword
+mace
+cudgel
+spear
+shock baton
+herding prod
+bow
+crossbow
+pistol
+revolver
+rifle
+carbine
+shotgun
+arrow
+cartridge
+shotgun shell
+bandage
+splint
+tourniquet
+suture kit
+antiseptic
+painkillers
+morphine
+antibiotics
+bag of blood
+antidote
+healing herbs
+burn salve
+stimulant
+sedative
+poison
+wheat seed
+carrot seed
+maize seed
+tomato seed
+flower seed
+cut flower
+carrot
+ear of maize
+tomato
+berries
+mushroom
+travel ration
+nutrient slurry
+NPC collar

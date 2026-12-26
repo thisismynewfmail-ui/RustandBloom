@@ -8,6 +8,7 @@ use crate::life::beast;
 use crate::life::board::{How, Task};
 use crate::life::folk;
 use crate::life::item::{self, *};
+use crate::life::law;
 use crate::life::live::*;
 use crate::life::mind::Goal;
 use crate::life::person::{Id, *};
@@ -596,19 +597,22 @@ impl Stage {
                 }
                 let why = text(c, "why").to_string();
                 let at = self.get(who).map_or(Vec3::ZERO, |a| a.pos);
-                // the watch wants more than a word: it matters what else is known of them
-                let k = if grown(self, i) { 7.0 } else { 0.0 };
-                self.soc.p_mut(i).wanted += k;
-                let _ = self.tell(who, i, "Guards! Here! Guards!");
-                let law: Vec<Id> = self.near(at, 60.0).filter(|s| s.id > PLAYER && s.id < beast::BEAST0 && !s.down).map(|s| s.id).filter(|g| self.soc.p(*g).role.law() && *g != i).collect();
-                let wanted = self.soc.p(i).wanted > 6.0;
-                for g in &law {
-                    self.soc.p_mut(*g).note(now, format!("Somebody shouted for us: {why}"), 0.4, vec![who, i]);
-                    if let Some(a) = self.get_mut(*g).filter(|a| wanted && a.react.is_none()) {
-                        a.react = React::Arrest { who: i, t: 0.0 };
-                    }
+                // what do they actually have to say? The worst they know, or only that there
+                // was trouble; the watch will make of it what it is worth
+                let worst = self.soc.p(who).memory.iter().filter(|m| m.by == i && m.when > self.soc.p(i).squared).max_by(|a, b| law::price(a).total_cmp(&law::price(b))).cloned().filter(|m| law::price(m) > 0.0);
+                let town = self.soc.p(who).town;
+                let m = worst.unwrap_or(Memory { when: now, act: Deed::Trespass, by: i, to: who, place: town, feel: -0.3, sure: if grown(self, i) { 0.8 } else { 0.1 }, from: 0, note: why.clone() });
+                let n = prompt::called(&self.soc, who, i);
+                self.soc.p_mut(who).note(now, format!("I am going to the watch about {n}: {why}"), 0.6, vec![i]);
+                self.soc.p_mut(who).word = Some(law::Word { m, at: at.into(), ring: false, tried: 0 });
+                if let Some(p) = &mut talk { p.over = true; }
+                let law_near = self.near(at, 26.0).any(|s| s.id > PLAYER && s.id < beast::BEAST0 && !s.down && self.soc.p(s.id).role.law() && s.id != i);
+                let phone = self.soc.p(who).bag.count(HANDSET) > 0;
+                if let Some(a) = self.get_mut(who) {
+                    a.pressed = 0.0;
+                    if matches!(a.react, React::Held { .. }) { a.react = React::None }
                 }
-                if law.is_empty() { "You shout. No guard is near enough to come.".into() } else { "They are coming.".into() }
+                if law_near { "You go straight to the guard you can see.".into() } else if phone { "You take out your handset and ring them. Somebody may answer.".into() } else if self.soc.find_help(who).is_some() { "You set off to find one of them. It will take as long as the walk takes.".into() } else { "You do not know where the watch is. You will have to ask.".into() }
             }
             "write" => {
                 let t = text(c, "text").to_string();

@@ -486,7 +486,7 @@ impl Stage {
         let entry = Vec3::from(self.soc.entry((town, lot)));
         for (k, i) in crew.iter().enumerate() {
             self.soc.drop_errand(*i);
-            self.soc.errands[*i as usize] = Some(super::mind::Errand { goal: super::mind::Goal::Build, lot: Some((town, lot)), spot: u16::MAX, with: 0, set_out: clock.t, arrive: clock.t, until: clock.t + 9.0 * crate::time::HOUR, from: entry.into(), to: entry.into(), why: "there is a wall to put up".into(), task: 0 });
+            self.soc.errands[*i as usize] = Some(super::mind::Errand { goal: super::mind::Goal::Build, lot: Some((town, lot)), spot: u16::MAX, with: 0, set_out: clock.t, arrive: clock.t, until: clock.t + 9.0 * crate::time::HOUR, from: entry.into(), to: entry.into(), why: "there is a wall to put up".into(), task: 0, haste: false });
             self.embody(*i);
             let store = self.store.clone();
             let at = self.space.beside(&store, entry, 3, |q| (q - entry).length() + k as f32 * 0.1).unwrap_or(entry);

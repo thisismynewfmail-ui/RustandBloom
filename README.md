@@ -33,13 +33,48 @@ Everything can be rebound, with two keys each, in Settings.
 | Left mouse | strike, dig, fire | N, P | prices and shares, handset |
 | Right mouse | place, eat, aim | F2 | look into the person you are facing |
 | F | second thing to do with it | F5, F12 | see yourself, take a picture |
-| R, T | reload or change block shape, turn it | **F6** | the gardener's view (admin) |
-| 1 to 9, Q | belt, drop | **F7** | under the skin (debug) |
+| R, T | reload or change block shape, turn it | **F4** | creative mode |
+| 1 to 9, Q | belt, drop | **F6**, **F7** | the gardener's view (admin), under the skin (debug) |
+
+**Talking.** E on somebody opens the talk window: the page of everything you have said to one
+another (it is kept, and saved with the world), topics, a line to type on, and what you can do.
+What is offered depends on them: nobody lets a stranger, or somebody who frightens them, hug them.
+
+**F4, creative mode.** Hunger, thirst, stamina, health and the rest stay full. **J** draws the
+person you look at into a capsule in the jar on the right (Shift+J picks another capsule), and J
+again sets them down where you point. They will want to know what happened.
+
+**The NPC collar** is in slot 8. Right mouse on a grown person closes it round their neck; the
+chain runs to your hand. Hold the left button to haul, tap it to jerk, Q lets go of the end or
+picks it up, and right mouse on them again takes it off. What they do about it, then and
+afterwards, is up to them. Other people have eyes.
 
 **F6** stops time and looks down from above: drag people about, pose them, tie ropes and
 chains, set ages and moods, dress them, raise buildings, lay blocks, change the hour and the
-weather. **F7** shows how the simulation is running; press it again for the full view, with
+weather. Each person has three switches there, and there is one of each for everybody:
+
+* **God Mode**: they are hurt like anybody and mend a point a second, never fall below one, and never faint.
+* **Paused**: their meters stand still. Nothing else about them changes, and they do not know.
+* **No hunger**: food and water stop running down, and nothing else does.
+
+**F7** shows how the simulation is running; press it again for the full view, with
 each person's nerves, plans and cone of sight.
+
+## What they do by themselves
+
+None of this is scripted. Each is something people sense, remember or feel, weighed with the rest:
+
+* They **remember where things are**: water, work, shops, friends, places something bad happened.
+  What they go back to they know better; what they do not use, they forget; they tell each other.
+* A crime is only known to **whoever saw it**. Somebody has to find a guard and say so, or ring if
+  their people have handsets, and until then nobody comes.
+* They can work out that they are **being held**: no way out, a small room, walls somebody has just
+  put up, others in the same clothes, how long it has been. Then they look for a way, call, try the door,
+  dig if it can be dug, and lose hope or do not.
+* They can have **too much company, or too little**. How fast depends on who they are. After a day
+  alone most will go looking for somebody, and some will shout.
+* What they feel **shows**, in posture, walk, face and gesture, from dancing on the spot to going
+  down on all fours.
 
 ## A language model
 
@@ -64,16 +99,20 @@ grown-ups, and F6 can also put a mirror wherever you like.
 
 Install [Rust](https://rustup.rs), then run `tools/build.sh` (or `tools\build.bat`). The
 simulation is in `rust/`, the Godot project in `godot/`, and the scripts that made the
-machines are in `tools/blender/`. `docs/ARCHITECTURE.md` explains how it fits together. Tests:
-`cd rust && cargo test -p bloom_core`.
+machines are in `tools/blender/`. Tests: `cd rust && cargo test -p bloom_core`.
+
+**To add to it, start at [`docs/README.md`](docs/README.md).** There is a page for every system, a
+recipe for every kind of thing you might add, and the rules that keep saved worlds working.
 
 ## What was left out
 
 * **No sexual content or nudity.** Everybody has an under-layer that does not come off, and
   there are no scenes built on sexual touching or humiliation. Romance, marriage and children
   exist; what happens in between is off screen, between willing adults.
-* **Under-18s** take no part in romance, clothing toggles, imported skins or the harvest
-  horror. The simulation itself enforces this, not the menus.
+* **Under-18s** take no part in romance, hugs, collars, clothing toggles, imported skins or the
+  harvest horror. The simulation itself enforces this, not the menus.
+* **Romance ends where fear or a chain begins.** Nobody who is bound, collared, held or afraid
+  can be courted, hugged or asked for children.
 * **Androids.** This repository had no android code to connect to, so nothing was added or
   changed.
 

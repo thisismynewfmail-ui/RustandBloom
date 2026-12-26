@@ -7,6 +7,7 @@ pub mod civ;
 pub mod color;
 pub mod crew;
 pub mod genome;
+pub mod ledger;
 pub mod life;
 pub mod llm;
 pub mod mood;

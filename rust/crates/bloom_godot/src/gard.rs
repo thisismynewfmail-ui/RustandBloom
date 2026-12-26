@@ -47,6 +47,14 @@ fn step_text(s: &Step, st: &bloom_core::life::stage::Stage) -> String {
         Step::Wait(s) => format!("wait {s:.0} s"),
         Step::Stay(s) => format!("{}, until it is time to go", format!("{s:?}").to_lowercase()),
         Step::Lock { shut, .. } => if *shut { "lock the door".into() } else { "unlock the door".into() },
+        Step::Mingle { .. } => "fall in with somebody".into(),
+        Step::Tell => "tell the watch, or whoever ought to know".into(),
+        Step::Call => "ring for help".into(),
+        Step::Toll => "ring the bell".into(),
+        Step::Vain { .. } => "tries a door that will not open".into(),
+        Step::Fetch { item: i, .. } => format!("see whether the {} is still there", item::def(*i).name),
+        Step::Rescue { who: w } => format!("get {} out of there", who(w)),
+        Step::Show { act, secs, .. } => format!("let it out: {} for {secs:.0} s", act.name().replace('_', " ")),
     }
 }
 
@@ -204,8 +212,19 @@ impl BloomWorld {
                     }
                 }
                 "kill" => st.kill(id, 0, "an act of god"),
+                "crowded" => st.soc.p_mut(id).crowded = v.clamp(0.0, 1.0),
                 n if Needs::NAMES.contains(&n) => { let p = st.soc.p_mut(id); let d = v - p.need.get(n); p.need.add(n, d); }
-                n => { let p = st.soc.p_mut(id); let d = v - p.mood.get(n); p.mood.add(n, d); }
+                n => {
+                    let p = st.soc.p_mut(id);
+                    let d = v - p.mood.get(n);
+                    p.mood.add(n, d);
+                    // felt now, not only in general: it shows at once
+                    if let Some(a) = st.get_mut(id) {
+                        let d = v - a.heat.get(n);
+                        a.heat.add(n, d);
+                        a.show_t = a.show_t.min(0.6);
+                    }
+                }
             }
             let k = st.soc.p(id).look_key();
             if let Some(a) = st.get_mut(id) {
@@ -568,6 +587,21 @@ impl BloomWorld {
         d.set("plan", &plan);
         let eyes = p.body.eyes();
         d.set("eyes", Vector2::new(eyes[1], eyes[0]));
+        // ---- where they take themselves to be
+        d.set("room", a.scene.room as i64);
+        d.set("free", a.scene.free);
+        d.set("doors", a.scene.doors.len() as i64);
+        d.set("alike", a.scene.alike as i64);
+        d.set("crowded", p.crowded);
+        d.set("ploy", format!("{:?}", a.ploy).split([' ', '(', '{']).next().unwrap_or("").to_lowercase().as_str());
+        let held = p.plight.as_deref();
+        d.set("sure", held.map_or(0.0, |q| q.sure));
+        d.set("hope", held.map_or(1.0, |q| q.hope));
+        let mut signs: Vec<_> = held.map(|q| q.signs.clone()).unwrap_or_default();
+        signs.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));
+        let signs: VarArray = signs.iter().map(|(k, v)| vdict! { "text" => k.text(), "v" => *v }.to_variant()).collect();
+        d.set("signs", &signs);
+        d.set("word", p.word.as_ref().map_or(String::new(), |w| s.tell(&w.m)).as_str());
         d
     }
     /// What is going up near the player: every block still to be laid.

@@ -98,6 +98,15 @@ pub fn persona(t: &Temper, r: &mut Rng) -> Vec<String> {
     v.sort_by(|a, b| b.0.total_cmp(&a.0));
     let mut out: Vec<String> = v.iter().take(4).filter(|x| x.0 > 0.45).map(|x| x.1.to_string()).collect();
     out.push(if t.chrono > 0.62 { "night owl" } else if t.chrono < 0.25 { "early bird" } else { "daydreamer" }.into());
+    // what they are like in a room full of people, when that is what one notices first
+    let sour = -t.extra + 0.5 * t.neuro - 0.3 * t.agree;
+    if t.extra > 1.15 {
+        out.push("life of the party".into());
+    } else if t.extra < -1.1 {
+        out.push(if r.chance(0.3) { "goth" } else { "loner" }.into());
+    } else if sour > 0.95 {
+        out.push(if r.chance(0.4) { "goth" } else { "gloomy" }.into());
+    }
     out.push(r.pick(&["bookish", "sporty", "musical", "devout", "sceptical", "vain", "thrifty", "generous", "gossip", "tidy", "messy", "superstitious", "joker", "preppy", "tomboyish", "dreamy", "stubborn", "greedy", "honest", "sly", "brave", "squeamish"]).to_string());
     out
 }
@@ -145,7 +154,7 @@ pub fn style_tags(p: &Person, wealth: f32, adult: bool, on_duty: bool) -> Vec<(&
     if on_duty {
         return v;
     }
-    for (tag, wear) in [("outgoing", "extra"), ("sporty", "sport"), ("preppy", "preppy"), ("romantic", "soft"), ("gentle", "soft"), ("kind", "soft"), ("night owl", "night"), ("hot-tempered", "thug"), ("adventurous", "explorer"), ("bookish", "scholar"), ("vain", "rich"), ("tomboyish", "maker"), ("musical", "musician"), ("clever", "scholar")] {
+    for (tag, wear) in [("outgoing", "extra"), ("sporty", "sport"), ("preppy", "preppy"), ("romantic", "soft"), ("gentle", "soft"), ("kind", "soft"), ("night owl", "night"), ("goth", "night"), ("hot-tempered", "thug"), ("adventurous", "explorer"), ("bookish", "scholar"), ("vain", "rich"), ("tomboyish", "maker"), ("musical", "musician"), ("clever", "scholar")] {
         if p.has_tag(tag) && (adult || !matches!(wear, "extra" | "night" | "thug")) {
             v.push((wear, 0.7));
         }
@@ -449,6 +458,15 @@ pub fn newborn(genome: Genome, culture: u8, family: &str, born: f64, town: u16, 
         plan: vec![],
         favourite: false,
         follows: 0,
+        haunts: vec![],
+        crowded: 0.0,
+        fate: Default::default(),
+        word: None,
+        read: 0.0,
+        squared: 0.0,
+        plight: None,
+        words: vec![],
+        dressed: 0,
         pheno: None,
     }
 }

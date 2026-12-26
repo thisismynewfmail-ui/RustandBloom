@@ -294,37 +294,16 @@ impl Body {
     /// Returns true if this is the moment of death.
     pub fn live(&mut self, dt: f32, effort: f32, ambient: f32, med: &Constitution, r: &mut Rng) -> bool {
         let min = dt / 60.0;
-        let hr = min / 60.0 * 60.0 / 60.0;
+        let hr = min / 60.0;
         let mut loss = 0.0;
         for w in &mut self.wounds {
-            w.age += hr;
             let hold = match (w.cinched, w.sewn, w.bound) { (true, ..) => 0.02, (_, true, _) => 0.04, (_, _, true) => 0.22, _ => 1.0 };
             loss += w.bleed * hold * (1.0 + effort * 0.8);
             // clotting: minutes for a scratch, never for an artery
             w.bleed = (w.bleed - 0.010 * med.clot * min * if w.bound { 2.4 } else { 1.0 }).max(0.0);
-            let open = !matches!(w.kind, Hurt::Bruise | Hurt::Break | Hurt::Shock);
-            if open && !w.clean && w.age > 1.5 {
-                w.fester = (w.fester + 0.010 * hr * w.depth * (1.4 - med.immune).max(0.2) * if w.bound { 0.5 } else { 1.0 }).min(1.0);
-            } else if w.clean || w.fester > 0.0 {
-                w.fester = (w.fester - 0.02 * hr * med.immune).max(0.0);
-            }
-            let mend = match w.kind { Hurt::Break => 0.0022 * if w.set { 1.0 } else { 0.25 }, Hurt::Bruise | Hurt::Shock => 0.022, Hurt::Graft => 0.006, _ => 0.010 * if w.sewn { 1.6 } else { 1.0 } };
-            if w.fester < 0.35 {
-                w.depth -= mend * hr;
-            }
         }
-        // healed wounds leave their mark
-        let scars = &mut self.scars;
-        self.wounds.retain(|w| {
-            if w.depth > 0.02 {
-                return true;
-            }
-            if w.kind != Hurt::Bruise && w.kind != Hurt::Break && scars.len() < 24 {
-                scars.push(mark_of(w, 1.0));
-            }
-            false
-        });
-        self.blood = (self.blood - loss * min + 0.0009 * min * 60.0 / 60.0).clamp(0.0, 1.0);
+        self.knit(hr, med);
+        self.blood = (self.blood - loss * min + 0.0009 * min).clamp(0.0, 1.0);
         self.feel(med);
         // drugs and drink wear off
         self.drunk = (self.drunk - 0.0042 * min * med.alcohol.max(0.2)).max(0.0);
@@ -358,6 +337,90 @@ impl Body {
             self.wits = 0.0;
         }
         gone
+    }
+
+    /// Wounds age, fester or close over so many hours.
+    pub fn knit(&mut self, hr: f32, med: &Constitution) {
+        if hr <= 0.0 || self.wounds.is_empty() {
+            return;
+        }
+        for w in &mut self.wounds {
+            w.age += hr;
+            let open = !matches!(w.kind, Hurt::Bruise | Hurt::Break | Hurt::Shock);
+            if open && !w.clean && w.age > 1.5 {
+                w.fester = (w.fester + 0.010 * hr * w.depth * (1.4 - med.immune).max(0.2) * if w.bound { 0.5 } else { 1.0 }).min(1.0);
+            } else if w.clean || w.fester > 0.0 {
+                w.fester = (w.fester - 0.02 * hr * med.immune).max(0.0);
+            }
+            let mend = match w.kind { Hurt::Break => 0.0022 * if w.set { 1.0 } else { 0.25 }, Hurt::Bruise | Hurt::Shock => 0.022, Hurt::Graft => 0.006, _ => 0.010 * if w.sewn { 1.6 } else { 1.0 } };
+            if w.fester < 0.35 {
+                w.depth -= mend * hr;
+            }
+        }
+        self.close();
+    }
+    /// Healed wounds leave their mark.
+    fn close(&mut self) {
+        let scars = &mut self.scars;
+        self.wounds.retain(|w| {
+            if w.depth > 0.02 {
+                return true;
+            }
+            if w.kind != Hurt::Bruise && w.kind != Hurt::Break && scars.len() < 24 {
+                scars.push(mark_of(w, 1.0));
+            }
+            false
+        });
+    }
+
+    /// The whole of it as one number, a hundred for a body with nothing wrong and nought for
+    /// one that is finished.
+    pub fn health(&self) -> f32 {
+        100.0 - self.harmed()
+    }
+    fn harmed(&self) -> f32 {
+        let w: f32 = self.wounds.iter().map(|w| { let (_, _, vital) = w.part.weight(); w.depth * (12.0 + 38.0 * vital) }).sum();
+        ((1.0 - self.blood) / 0.64 * 100.0 + w + self.toxin * 60.0 + self.ill * 40.0).max(0.0)
+    }
+    /// Everything wrong with them, less by the same share.
+    fn ease(&mut self, k: f32) {
+        self.blood = 1.0 - (1.0 - self.blood) * k;
+        self.toxin *= k;
+        self.ill *= k;
+        for w in &mut self.wounds {
+            w.depth *= k;
+            w.bleed *= k;
+            w.fester *= k;
+        }
+        self.close();
+        if self.ill <= 0.01 {
+            self.illness.clear();
+        }
+    }
+    /// For those who are not allowed to die: a point of health back for every second, never
+    /// below one, and never out of their senses, whatever is done to them. It hurts all the
+    /// same.
+    /// `was` is how they were before their body had its last few moments of bleeding and
+    /// fever, so that a point a second is what it comes to after all that.
+    pub fn endure(&mut self, was: f32, secs: f32) {
+        let d = self.harmed();
+        let to = (100.0 - was.max(1.0) - secs).clamp(0.0, 99.0);
+        if d > to {
+            self.ease(to / d);
+            // a cut that closes is gone all at once, and the last of it would come back as
+            // more than its second's worth: the worst of the others keeps that much
+            let over = to - self.harmed();
+            if let Some(w) = self.wounds.iter_mut().max_by(|a, b| a.depth.total_cmp(&b.depth)).filter(|_| over > 0.0) {
+                w.depth += over / (12.0 + 38.0 * w.part.weight().2);
+            }
+        }
+        self.wits = self.wits.max(0.55);
+        self.shock = self.shock.min(0.6);
+        self.air = self.air.max(0.7);
+        self.drowsy = self.drowsy.min(0.3);
+        self.heat = self.heat.clamp(33.0, 40.0);
+        self.nausea = self.nausea.min(0.8);
+        self.wind = self.wind.max(0.08);
     }
 
     pub fn conscious(&self) -> bool {
@@ -575,6 +638,37 @@ fn mark_of(w: &Wound, heal: f32) -> Mark {
 
 #[cfg(test)]
 mod tests {
+    /// Shot, stabbed and beaten without end, somebody who may not die is hurt, stays on their
+    /// feet, never comes to nothing, and is whole again at a point a second.
+    #[test]
+    fn some_may_not_die() {
+        let mut r = Rng::new(9);
+        let med = crate::genome::Pheno::of(&crate::life::folk::founder(crate::civ::style::HEARTH, true, 5, &mut r)).med;
+        let mut b = Body::default();
+        let mut low: f32 = 100.0;
+        for i in 0..200 {
+            let part = Part::ALL[i % PARTS];
+            b.strike(part, [How::Gun, How::Edge, How::Point, How::Blunt][i % 4], 60.0, 0.0, &med, &mut r);
+            let was = b.health();
+            let _ = b.live(0.25, 1.0, 17.0, &med, &mut r);
+            b.endure(was, 0.25);
+            assert!(b.conscious() && b.health() >= 0.99, "blow {i}: health {}, wits {}", b.health(), b.wits);
+            low = low.min(b.health());
+        }
+        assert!(low < 30.0, "it did them no harm at all: {low}");
+        // left alone, the points come back one to the second, bleeding or not
+        let mut mend = |b: &mut Body, n: i32| for _ in 0..n {
+            let was = b.health();
+            let _ = b.live(0.25, 0.0, 17.0, &med, &mut r);
+            b.endure(was, 0.25);
+        };
+        let was = b.health();
+        mend(&mut b, 40);
+        assert!((b.health() - was - 10.0).abs() < 0.6, "{was} to {} in ten seconds", b.health());
+        mend(&mut b, 500);
+        assert!(b.health() > 99.5 && b.wounds.is_empty());
+    }
+
     use super::*;
     use crate::genome::{Genome, Pheno, Population, HUMAN};
 

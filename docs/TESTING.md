@@ -1,0 +1,71 @@
+# Checking that it still works
+
+Everything here runs without a graphics card.
+
+## Tests
+
+```bash
+cd rust && cargo test -p bloom_core
+```
+
+About 150 tests; three or four minutes. They need no engine. Name a part to run only that:
+`cargo test -p bloom_core life::law`. A change to anything people do should also survive
+`life::society life::board life::trade`, which live through days at a time.
+
+The rule for a new system: a test for the plain case, one for the case where it must *not* happen, and one
+that would have caught the bug you just fixed.
+
+## Watching the numbers
+
+`cargo run --release -p bloom_core --example <name> -- <args>`
+
+| Example | Arguments | Look for |
+|---|---|---|
+| `hearts` | seed, culture, kind, minutes, hour | nearest neighbour about 6 m or more; nobody in a press except in church, at an inn, at play; *think they may be shut in* near nought |
+| `street` | seed, culture, kind, minutes, hour | journeys found against lost; milliseconds a step |
+| `years` | seed, days, culture | purses and stomachs steady; births about match deaths; crimes reported |
+| `floors` | seed, culture, kind | every bed and bench can be reached |
+| `ledger` | | see [saves](SAVES.md) |
+
+Cultures are numbered 0 hearth, 1 crown, 2 metro, 3 kuro, 4 grau, 5 yuki, 6 deep, 7 salt, 8 ossu.
+
+## Budgets
+
+| | Average | Worst, now and then |
+|---|---|---|
+| A step of the simulation (there are 20 a second, on its own thread) | under 1 ms | 30 ms |
+| Everything the main thread does for the simulation in a frame | under 2 ms | 6 ms |
+
+F7 shows both, chore by chore. The main thread never waits: calls made every frame use `try_lock` and do
+without if the simulation is busy.
+
+## Pictures
+
+```bash
+tools/shot.sh out.png 1600x900 -- mode=strip set=despair      # a gesture, nine moments of it
+tools/shot.sh out.png 1600x900 -- mode=moods                  # faces
+tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 near=1 screen=meet
+```
+
+The last one starts a world, walks up to somebody and opens a screen. Other things it knows: `hour=22`,
+`lot=tavern back=9`, `collar=1`, `capsules=4`, `creative=1`, `cell=stone`, `tour=bag,map,person:tab~2`, `bare=1`
+(no dials), `view=2` (see less, and be ready sooner). They are all in `_photograph` in
+`godot/scripts/game.gd`: add your own beside them. It takes some 25 seconds without a graphics card and says
+where they went. Wait with `_linger(seconds)`, not by counting frames, and leave the engine's frames running:
+one that draws none never gets back the memory it uploads with, and then everything takes ten times as long.
+
+## A clumsy player
+
+```bash
+godot --headless --path godot -- play soak=200 seed=5
+```
+
+presses everything at random for 200 seconds, and saves, leaves and comes back once a minute. It puts people
+on chains and in capsules, walls them in, and throws the gardener's switches. It should end without an error
+in the output, and every line after *going back in* should say `same`. Run it for three cultures after changing
+anything the player can touch, and teach it (`godot/scripts/soak.gd`) to use what you have added.
+
+## The library in the repository
+
+`godot/bin/` holds release builds for Linux and Windows. Build with `tools/build.sh`, which puts them there.
+Do not commit a debug build; it is ten times the size.

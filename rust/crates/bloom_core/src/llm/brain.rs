@@ -35,6 +35,8 @@ pub enum Aim {
     /// what to carry away from a conversation
     Reflect { with: Id },
     Write { key: (u32, u16) },
+    /// what goes through a head, for somebody who can hear it
+    Muse,
 }
 
 #[derive(Clone)]
@@ -81,7 +83,7 @@ impl Pool {
             };
             self.busy.fetch_add(1, Relaxed);
             let d = self.dial.read().clone();
-            let secs = if job.aim == Aim::Talk { 90 } else { 180 };
+            let secs = if matches!(job.aim, Aim::Talk | Aim::Muse) { 90 } else { 180 };
             let r = wire::chat(&d, &fit(&job.turns, &d), &job.kit, secs);
             self.done.lock().push((job, r));
             self.busy.fetch_sub(1, Relaxed);
@@ -231,12 +233,12 @@ impl Brain {
         self.waiting.insert(j.id, (aim.clone(), who));
         let mut q = p.queue.lock();
         // the player is never kept waiting behind somebody's daydream
-        if aim == Aim::Talk { q.push_front(j) } else { q.push_back(j) }
+        if matches!(aim, Aim::Talk | Aim::Muse) { q.push_front(j) } else { q.push_back(j) }
         p.bell.notify_one();
     }
 
     fn note_down(&mut self, j: &Job, r: &Result<Reply, String>, name: &str) {
-        let what = match &j.aim { Aim::Talk => format!("{name}, to you"), Aim::Chat { .. } => format!("{name}, overheard"), Aim::Think => format!("{name}, thinking"), Aim::Reflect { .. } => format!("{name}, looking back"), Aim::Write { .. } => "something written".into() };
+        let what = match &j.aim { Aim::Talk => format!("{name}, to you"), Aim::Chat { .. } => format!("{name}, overheard"), Aim::Think => format!("{name}, thinking"), Aim::Reflect { .. } => format!("{name}, looking back"), Aim::Write { .. } => "something written".into(), Aim::Muse => format!("{name}, to themselves") };
         let (came, used) = match r {
             Ok(r) => {
                 let mut v: Vec<String> = r.calls.iter().map(|c| format!("{}({})", c.name, c.args.as_object().map_or(String::new(), |m| m.values().map(|v| v.as_str().map_or(v.to_string(), str::to_string)).collect::<Vec<_>>().join(", ")))).collect();
@@ -354,6 +356,14 @@ impl Stage {
             }
             if j.aim == Aim::Talk {
                 self.brain.ready = Some((j, r));
+            } else if j.aim == Aim::Muse {
+                let t = r.map_or(String::new(), |r| clean(&r.text, &name));
+                if t.is_empty() {
+                    self.plain_thought(j.who);
+                } else {
+                    let now = self.soc.clock.t;
+                    self.soc.p_mut(j.who).keep_word(now, Voice::Mind, t);
+                }
             } else if let Ok(r) = r {
                 self.digest(j, r);
             }
@@ -434,6 +444,10 @@ impl Stage {
             sys += " You were a breath away from violence. They can still talk you out of it, if what they say deserves it.";
         }
         sys += &format!("\n\nAnswer with only the words you say aloud, one to three sentences. {}", if self.brain.whole { TOOLSMITH } else { "You may also call tools to show a feeling or remember something." });
+        let before: Vec<String> = s.p(who).words.iter().rev().skip(t.said.len().min(t.kept)).filter(|w| w.by != Voice::Mind).take(14).map(|w| match w.by { Voice::You => format!("They said: {}", w.text), Voice::Them => format!("You said: {}", w.text), _ => format!("({})", w.text.replace("You ", "They ")) }).collect();
+        if !before.is_empty() {
+            sys += &format!("\n\nWhat has passed between the two of you before, oldest first:\n{}", before.into_iter().rev().collect::<Vec<_>>().join("\n"));
+        }
         let mut v = vec![Turn::new(Who::System, sys), Turn::new(Who::User, if t.phone { "(Your handset rings. It is them.)" } else { "(They come up to you.)" })];
         for (mine, x) in &t.said {
             let role = if *mine { Who::User } else { Who::Assistant };
@@ -526,7 +540,7 @@ impl Stage {
                 }
                 self.brain.asked.remove(&key);
             }
-            Aim::Talk => {}
+            Aim::Talk | Aim::Muse => {}
         }
     }
 
@@ -550,6 +564,28 @@ impl Stage {
     }
 
     // ------------------------------------------------------------- speaking with the player
+
+    /// Have somebody think out loud, once, to whoever can hear it. The words turn up among
+    /// everything else that has passed between them (`Person::words`).
+    pub fn ask_thought(&mut self, who: Id) -> bool {
+        if !self.brain.up() {
+            return false;
+        }
+        let you = prompt::called(&self.soc, who, PLAYER);
+        let sys = self.mind(who, &[PLAYER], "", 8);
+        let ask = format!("{you} is standing in front of you. Nobody can hear what you think. What is going through your head at this moment? One short sentence, in the first person, exactly as you would think it. Do not say it to anybody.");
+        self.brain.send(Aim::Muse, who, vec![Turn::new(Who::System, sys), Turn::new(Who::User, ask)], vec![], 0, Instant::now());
+        true
+    }
+    /// Take in whatever has been answered while the world stands still. True while there is
+    /// a thought still to come.
+    pub fn listen(&mut self) -> bool {
+        if !self.brain.waiting.values().any(|w| w.0 == Aim::Muse) {
+            return false;
+        }
+        self.gather_answers();
+        self.brain.waiting.values().any(|w| w.0 == Aim::Muse)
+    }
 
     /// Put what has been said to whoever is being spoken to. With `decided`, only the
     /// words are theirs to choose.

@@ -1,0 +1,193 @@
+stool
+chair
+bar stool
+armchair
+sofa
+bench
+pew
+throne
+floor cushion
+rocking chair
+table
+long table
+low table
+side table
+writing desk
+wardrobe
+chest of drawers
+bookcase
+wall shelf
+cabinet
+barrel
+crate
+sack of grain
+basket
+travelling trunk
+coat stand
+weapon rack
+locker
+filing cabinet
+safe
+wine rack
+bed
+double bed
+bunk bed
+straw pallet
+cradle
+refrigerator
+sink
+kitchen counter
+range
+kettle
+cooking pot
+frying pan
+chopping board
+toaster
+coffee machine
+mug of coffee
+cup of tea
+glass of water
+tankard of beer
+goblet of wine
+bottle
+teapot
+plate
+loaf of bread
+cake
+pie
+pastry
+wheel of cheese
+apple
+bowl of fruit
+hot meal
+bowl of noodles
+sushi board
+cut of meat
+hanging ham
+fish
+preserve jar
+toilet
+privy bench
+bathtub
+shower
+washbasin
+mirror
+bucket
+table lamp
+floor lamp
+chandelier
+pendant light
+candelabra
+brazier
+fireplace
+campfire
+painting
+wall clock
+longcase clock
+vase of flowers
+flower
+potted plant
+bonsai
+rug
+banner
+statue
+bust
+globe
+book
+stack of books
+letter
+newspaper
+wooden toy
+chess set
+trophy
+piano
+guitar
+drum
+radio
+television
+computer
+telephone
+loudspeaker
+arcade cabinet
+jukebox
+vending machine
+cash machine
+typewriter
+easel
+tailor's dummy
+broom
+toolbox
+watering can
+scales
+glassware
+microscope
+drip stand
+examination bed
+waste bin
+post box
+bicycle
+handcart
+motor car
+hydrant
+traffic cone
+signpost
+gravestone
+scarecrow
+haystack
+tent
+bedroll
+well
+fountain
+display case
+shelf of goods
+clothes rail
+service counter
+queue post
+tower clock
+bell
+clinic cross
+barber's pole
+parasol
+flag
+satellite dish
+weathervane
+washing line
+hanging sign
+anchor
+drying net
+milk churn
+wheelbarrow
+blackboard
+school desk
+slide
+swings
+suit of armour
+archery target
+punchbag
+weight bench
+billiard table
+slot machine
+card table
+mixing decks
+harp
+telescope
+coffin
+stack of bullion
+spinning wheel
+bale of cloth
+log pile
+mine cart
+street lamp
+road sign
+traffic light
+tram shelter
+rowing boat
+meat hook
+sorted bones
+bin of ear tags
+specimen jar
+crate of parts
+holding cage
+restraint chair
+feeding nozzle
+herding bell

@@ -830,14 +830,14 @@ fn hat_mesh(b: &mut Builder, s: &Shape, g: &Garment) {
         }
         Form::WideBrim | Form::Straw | Form::Fedora => {
             let (bw, h) = if d.form == Form::Fedora { (18.5, 4.8) } else { (24.0, 4.2) };
-            b.slab(at(0.0, 13.0 + h * 0.5 - 1.0, 0.0), sz(12.6, h, 12.6), id, Vec2::splat(1.12), a, WHITE, &w);
+            b.slab(at(0.0, 13.0 + h * 0.5 - 1.0, 0.0), sz(13.6, h, 13.6), id, Vec2::splat(1.06), a, WHITE, &w);
             b.slab(at(0.0, 12.4, 0.0), sz(14.3, 1.3, 14.3), id, Vec2::ONE, sec, WHITE, &w);
             b.slab(at(0.0, 11.6, 0.0), sz(bw, 0.8, bw), id, Vec2::ONE, a_l, WHITE, &w);
             b.slab(at(0.0, 11.6, 0.0), sz(bw, 0.8, bw), Quat::from_rotation_y(0.785), Vec2::ONE, a, [238; 4], &w);
         }
         Form::TopHat => {
-            b.slab(at(0.0, 16.6, 0.0), sz(12.0, 9.0, 12.0), id, Vec2::splat(0.95), a, WHITE, &w);
-            b.slab(at(0.0, 13.0, 0.0), sz(12.6, 1.6, 12.6), id, Vec2::ONE, sec, WHITE, &w);
+            b.slab(at(0.0, 16.6, 0.0), sz(13.6, 9.0, 13.6), id, Vec2::splat(0.95), a, WHITE, &w);
+            b.slab(at(0.0, 13.0, 0.0), sz(14.2, 1.8, 14.2), id, Vec2::ONE, sec, WHITE, &w);
             b.slab(at(0.0, 11.9, 0.0), sz(17.6, 0.8, 17.6), id, Vec2::ONE, a_d, WHITE, &w);
         }
         Form::Helmet => {
@@ -860,12 +860,14 @@ fn hat_mesh(b: &mut Builder, s: &Shape, g: &Garment) {
             b.slab(at(0.0, 7.0, 8.4), sz(13.0, 7.0, 1.0), Quat::from_rotation_x(-0.35), Vec2::ONE, a_d, WHITE, &w);
         }
         Form::Beret => {
-            b.slab(at(1.2, 13.6, 0.4), sz(15.6, 2.4, 14.8), Quat::from_rotation_z(-0.16), Vec2::splat(0.86), a, WHITE, &w);
-            b.slab(at(1.6, 15.1, 0.4), sz(1.0, 1.2, 1.0), id, Vec2::ONE, a_d, WHITE, &w);
+            // a band round the head, and the rest of it pulled over to one side
+            b.slab(at(0.0, 12.9, 0.0), sz(15.2, 1.5, 15.2), Quat::from_rotation_z(-0.07), Vec2::ONE, a_d, WHITE, &w);
+            b.slab(at(1.3, 14.5, 0.3), sz(17.4, 2.4, 16.6), Quat::from_rotation_z(-0.13), Vec2::splat(0.84), a, WHITE, &w);
+            b.slab(at(1.7, 16.0, 0.3), sz(1.0, 1.2, 1.0), id, Vec2::ONE, a_d, WHITE, &w);
         }
         Form::Bonnet | Form::Coif | Form::HoodUp => {
             let keep = |i: usize, r: f32| i > 1 || r < 1.6;
-            shell(b, 11.5, if d.form == Form::HoodUp { 1.8 } else { 1.2 }, a, Some(&keep));
+            shell(b, 11.5, if d.form == Form::HoodUp { 2.3 } else { 1.9 }, a, Some(&keep));
         }
         Form::Crown => {
             for i in 0..12 {

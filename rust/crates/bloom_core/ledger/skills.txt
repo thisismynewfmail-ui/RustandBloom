@@ -1,0 +1,16 @@
+craft
+metalwork
+cooking
+farming
+medicine
+trade
+talk
+fighting
+marksmanship
+stealth
+science
+art
+building
+animals
+faith
+endurance

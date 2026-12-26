@@ -179,8 +179,45 @@ pub fn scene(st: &Stage, id: Id) -> String {
     if t.alarm > 0.4 {
         o += " The town is on edge; the bell has been ringing.";
     }
+    o += &straits(st, id);
     if !q.plan.is_empty() {
         o += &format!("\nYou have been meaning to: {}.", q.plan.iter().take(5).map(|p| format!("{} ({})", p.goal.text(), p.why)).collect::<Vec<_>>().join("; "));
+    }
+    o
+}
+
+/// Whatever their own senses have told them about the spot they are in, and what they know
+/// of the town: the same knowledge they act on without a model.
+fn straits(st: &Stage, id: Id) -> String {
+    let s = &st.soc;
+    let q = s.p(id);
+    let now = s.clock.t;
+    let mut o = String::new();
+    if let Some(p) = q.plight.as_ref().filter(|p| p.sure > 0.25) {
+        let why: Vec<String> = p.signs.iter().filter(|x| x.1 > 0.15).take(5).map(|x| x.0.text().to_string()).collect();
+        let by = if p.by > 0 { format!(" You believe {} is behind it.", called(s, id, p.by)) } else { String::new() };
+        o += &format!("\nYou {} that you are being held against your will: {}.{by} {}", match p.sure { x if x > 0.75 => "are certain", x if x > 0.5 => "are nearly sure", _ => "have an uneasy feeling" }, if why.is_empty() { "you cannot get out".into() } else { folk::list(&why) }, match p.hope { x if x > 0.6 => "You still expect to get out.", x if x > 0.25 => "You are losing hope.", _ => "You have all but given up." });
+    }
+    if let Some(l) = st.leash(id) {
+        o += &format!("\nThere is an iron collar locked round your neck and {} holds the chain.", if l.held { called(s, id, PLAYER) } else { "nobody".into() });
+    } else if st.get(id).is_some_and(|a| a.bound != crate::life::live::Bound::Free) {
+        o += "\nYour hands are bound.";
+    }
+    if q.crowded > 0.6 {
+        o += "\nYou have had more than enough of other people for now, and want to be left alone.";
+    }
+    if let Some(w) = &q.word {
+        o += &format!("\nYou have something urgent to tell {}: {}", if w.ring { "everybody" } else { "the watch" }, s.tell(&w.m));
+    }
+    let mut v: Vec<_> = q.haunts.iter().filter(|h| h.what == crate::life::recall::About::Place && h.firm(now) > 0.35 && Some((h.lot.map_or(0, |l| l.0), h.lot.map_or(0, |l| l.1))) != q.home.map(|h| (h.town, h.lot))).collect();
+    v.sort_by(|a, b| b.firm(now).total_cmp(&a.firm(now)));
+    let known: Vec<String> = v.iter().take(7).filter_map(|h| Some(format!("{} ({})", s.lots.get(&h.lot?)?.name, s.whereabouts_of(h, q.at)))).filter(|n| !n.starts_with(" (")).collect();
+    if !known.is_empty() {
+        o += &format!("\nPlaces you know well: {}.", known.join("; "));
+    }
+    let dread: Vec<String> = q.haunts.iter().filter(|h| h.what == crate::life::recall::About::Dread && h.firm(now) > 0.35).take(3).map(|h| s.whereabouts_of(h, q.at)).collect();
+    if !dread.is_empty() {
+        o += &format!(" You keep away from somewhere {}.", dread.join(", and from somewhere "));
     }
     o
 }

@@ -7,6 +7,7 @@
 use super::patter;
 use super::folk;
 use super::item::Skill;
+use super::leash::Bearing;
 use super::person::{Id, *};
 use super::society::Society;
 use crate::civ::history::Kind as Size;
@@ -18,6 +19,21 @@ use serde::{Deserialize, Serialize};
 pub enum Topic {
     Greet, Bye, Weather, Work, Tale(Memory), Need, Feeling, Compliment, Insult, Flirt, Thanks, Refuse, Fear, Threat, Order(String), Price(String, f32), Small, Joke, Dream, Town, Family, Alarm,
     Pain, Yield, Sorry, Calm, Beg, Pray, Sell, Closed, Halt, Shock, Naked, Blood, Lost, Agree, Laugh, Comfort, Hunger,
+    // ---- alone, or not alone enough
+    Lonely, Mutter, Answer, Hush, Space, Stare, Tail, Leave,
+    // ---- held somewhere: how sure they are of it, 1 to 3
+    Held(u8), Shut, Plea, Confer, Beseech, Freed, Whoses, Safe, Hold, Fetching, Collared(Bearing), Loosed(u8), Adrift,
+    // ---- fetching help
+    Report(String), Coming, NoAnswer, WhereWatch, Bell,
+    /// somewhere worth knowing: its name, what for, and which way
+    Where(String, &'static str, String),
+    Avoid(String), Nobody, Found(String), Gone,
+    /// taken in, what one was just told; was it a warning
+    Noted(bool),
+    /// a feeling getting out: which, and is it at its worst
+    Burst(&'static str, bool),
+    /// held, or touched on the arm; and were they glad of it
+    Touched(bool, bool),
 }
 
 type Lines = &'static [&'static str];
@@ -119,6 +135,117 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
         Topic::Blood => add(&["You're bleeding!", "Is that yours?", "Sit down before you fall down."]),
         Topic::Lost => add(&["Have you seen {kin}?", "They can't just be gone."]),
         Topic::Laugh => add(&["Ha!", "Stop, stop, I can't breathe.", "You're terrible."]),
+        Topic::Lonely => {
+            add(&["Hello? Is anybody there?", "Is there anybody at home?", "Hello!", "Anybody? Anybody at all?"]);
+            if has("outgoing") || has("life of the party") { add(&["Oi! Somebody! I'm dying of boredom out here!", "HELLO! Where IS everybody?", "First one to come and talk to me gets a drink!"]) }
+            if has("hot-tempered") || has("blunt") { add(&["Oh, come ON! Somebody!", "Is this whole place dead?"]) }
+            if has("anxious") { add(&["Where has everybody gone? This isn't funny.", "Please, somebody say something."]) }
+        }
+        Topic::Mutter => {
+            add(&["Just me, then.", "Talking to myself now. Wonderful.", "It's very quiet.", "I could swear there were people here.", "Not a soul."]);
+            if has("shy") || has("reserved") { add(&["I should go and find somebody. In a minute.", "What would I even say?"]) }
+            if has("gloomy") || has("loner") || has("goth") { add(&["Even I have had enough of me.", "Fine. I admit it. It's too quiet."]) }
+        }
+        Topic::Answer => add(&["Over here!", "Hold on, I'm coming!", "Who's that?", "I hear you!", "All right, all right. What is it?"]),
+        Topic::Hush => add(&["Some of us are enjoying the quiet!", "Keep it down!", "Go and shout at a wall!"]),
+        Topic::Space => add(&["Excuse me. Could I get through?", "Give me some room, would you?", "Can everybody just... step back?"]),
+        Topic::Leave => {
+            add(&["I'm going to get some air.", "I've had enough of people for one day.", "Excuse me. I need a minute."]);
+            if has("gloomy") || has("goth") || has("loner") { add(&["Ugh. People.", "I'm leaving. Don't follow me.", "Everybody is so loud."]) }
+            if has("blunt") || has("hot-tempered") { add(&["If one more person talks to me I'll scream."]) }
+        }
+        Topic::Stare => {
+            add(&["Can I help you?", "Is there something on my face?", "Do I know you?"]);
+            if has("hot-tempered") || has("blunt") { add(&["What are you looking at?", "Take a picture. It'll last longer."]) }
+            if has("anxious") || has("shy") { v = vec!["Um. Why are you looking at me?", "Please don't stare."] }
+        }
+        Topic::Tail => {
+            add(&["Are you following me?", "Why are you walking behind me?", "Go on ahead, if you're in a hurry."]);
+            if has("hot-tempered") || has("brave") { add(&["Take one more step and find out what happens."]) }
+        }
+        Topic::Held(1) => add(&["Hang on. Where's the way out?", "Something's not right here.", "This is... where did the door go?", "How do I get out of here?", "I don't like this."]),
+        Topic::Held(2) => {
+            add(&["I'm locked in. Somebody's locked me in.", "They're keeping me here.", "This isn't a mistake. Somebody did this.", "There's no way out. There's no way out of here."]);
+            if has("clever") || has("sceptical") { add(&["No door, no window. Nobody builds that by accident."]) }
+        }
+        Topic::Held(_) => {
+            add(&["Let me out! LET ME OUT!", "No, no, no, no, no.", "I can't breathe in here. I can't breathe!", "I have to get out. I have to get out right now."]);
+            if has("steady") || has("disciplined") { v = vec!["All right. All right. Think. There's always a way out.", "Don't panic. Count the walls. Think."] }
+        }
+        Topic::Shut => add(&["Locked.", "It won't budge.", "Come on. Open!", "No good. It's bolted."]),
+        Topic::Plea => {
+            add(&["Help! Is anybody there?", "Somebody! I'm shut in here!", "Can anybody hear me? HELP!", "Please! In here!"]);
+            if a.has_tag("hot-tempered") { add(&["Open this door or I'll tear it off!", "I can hear you out there! OPEN UP!"]) }
+        }
+        Topic::Confer => add(&["Keep your voice down. How long have they had you?", "Listen. The two of us could do it together.", "Have you tried the walls? Some of it's loose.", "Do you know who's doing this?", "We're getting out of here. Do you hear me?", "What did they do with your things?"]),
+        Topic::Beseech => {
+            add(&["Please. Whatever you want, just let me go.", "I won't say a word to anybody. I swear.", "What did I ever do to you?", "There are people waiting for me. Please.", "I can pay you. I can find the money."]);
+            if has("hot-tempered") || has("brave") || has("stubborn") { add(&["You're making a mistake. A bad one.", "When I get out of here, you'd better be a long way off."]) }
+            if has("sly") || has("clever") { add(&["Let's talk about this like sensible people. What is it you need?"]) }
+        }
+        Topic::Freed => add(&["I'm out. I'm out!", "Oh, thank God. Air.", "Run. Just run.", "Never again. Never, never again."]),
+        Topic::Whoses => add(&["Hello? Is there somebody in there?", "Who's that? Where are you?", "Hold on! I can hear you!"]),
+        Topic::Safe => add(&["It's all right. I've got you.", "Come on. Quickly. Stay behind me.", "You're out. You're safe now."]),
+        Topic::Hold => add(&["Stand back from the wall!", "There's no door. I'll have to break it.", "Hang on, I'm coming through!"]),
+        Topic::Fetching => add(&["I can't shift it! I'll get help!", "Stay there. I'm going for the watch!", "Don't give up. I'll be back with somebody."]),
+        Topic::Collared(b) => match b {
+            Bearing::Stunned => add(&["What... what is this? What have you put on me?", "Is this a joke?", "Get it off. Get it OFF."]),
+            Bearing::Meek => add(&["All right. I'm coming. Don't pull.", "Where are we going?", "I'm keeping up. I'm keeping up.", "Please don't hurt me."]),
+            Bearing::Stiff => add(&["I can walk by myself.", "People are looking.", "You'll answer for this.", "I hope you're proud of yourself."]),
+            Bearing::Balk => add(&["No.", "I'm not taking another step.", "Drag me, then.", "You'll have to try harder than that."]),
+            Bearing::Haul => add(&["Let GO of it!", "Come here, then! Come HERE!", "I'll have that chain out of your hand!"]),
+            Bearing::Plead => add(&["Please take it off. Please.", "I'll go where you like. Just take it off.", "It's cold. It hurts. Please."]),
+            Bearing::Bolt => add(&["Get away from me!", "Help! Somebody!"]),
+            Bearing::Drop => add(&["I'm staying here.", "I can't. I can't any more.", "Leave me alone."]),
+            Bearing::Jest => add(&["Very funny. Are you going to give me a biscuit?", "I've had worse necklaces.", "You do know you look ridiculous?"]),
+        },
+        Topic::Loosed(0) => add(&["Stay away from me!", "Don't touch me. Don't you touch me!"]),
+        Topic::Loosed(1) => add(&["You put that near me again and I'll break your arm.", "What is WRONG with you?", "Everybody is going to hear about this."]),
+        Topic::Loosed(_) => add(&["You're lucky I like you.", "Never do that again. I mean it.", "Next time, ask."]),
+        Topic::Adrift => add(&["Where... where am I?", "I was just... How did I get here?", "Everything's spinning.", "What time is it? What DAY is it?", "This isn't where I was."]),
+        Topic::Report(_) => {}
+        Topic::Coming => add(&["Show me where.", "Stay behind me. Where was this?", "Right. We're on our way.", "Slow down. Who did what?"]),
+        Topic::NoAnswer => add(&["Nobody's picking up.", "Come on, answer. Answer!", "Nobody there. I'll have to go myself."]),
+        Topic::WhereWatch => add(&["Have you seen the watch?", "Which way's the watch house?", "I need a guard. Quickly!"]),
+        Topic::Bell => add(&["To arms! Everybody inside!", "They're coming! Ring it! Ring it!"]),
+        Topic::Where(..) => add(&["If you want {what}, there's {place}, {way}.", "Do you know {place}? It's {way}. Best {what} I know of.", "{place}, that's the place for {what}. It's {way}."]),
+        Topic::Avoid(_) => add(&["Keep away from {way}. I mean it.", "I wouldn't go {way}, if I were you.", "Something happened to me, {way}. Don't go there."]),
+        Topic::Noted(false) => add(&["Is there? I'll try it.", "I'll remember that.", "I must have walked past it a dozen times.", "That's good to know.", "Is it any good? I'll go and see."]),
+        Topic::Noted(true) => add(&["I'll keep away, then.", "Why, what happened there?", "I never liked the look of it.", "Thank you for telling me."]),
+        Topic::Nobody => add(&["Nobody in.", "Shut. Of course it is.", "I came all this way."]),
+        Topic::Found(_) => add(&["There it is.", "Still here, then. Mine now.", "Somebody will miss this. Not me."]),
+        Topic::Gone => add(&["It was right here.", "Somebody's had it.", "I'm sure I saw it here."]),
+        Topic::Burst(f, worst) => match (*f, *worst) {
+            ("joy", true) => add(&["YES! Yes, yes, YES!", "Ha HA! I can't believe it!", "This is the best day of my life!", "Woooo!"]),
+            ("joy", _) => add(&["Oh, this is lovely.", "I could dance!", "Ha! Did you see that?", "What a day."]),
+            ("love", _) => add(&["Oh, {love}...", "I'm hopeless. Completely hopeless.", "Did they look at me? They looked at me."]),
+            ("pride", _) => add(&["I did that. Me.", "Not bad, if I say so myself.", "And they said it couldn't be done."]),
+            ("sadness", true) => add(&["Why? Why does it always...", "I can't. I can't do this any more.", "Leave me. Just leave me here."]),
+            ("sadness", _) => add(&["What's the point.", "It's fine. I'm fine."]),
+            ("grief", true) => add(&["No! No, no, bring them back!", "It should have been me!", "Why them? WHY?"]),
+            ("grief", _) => add(&["I miss you so much.", "I still set two cups out."]),
+            ("anger", true) => add(&["AAARGH!", "I'll KILL them! I will!", "Enough! ENOUGH!", "Every time! Every single TIME!"]),
+            ("anger", _) => add(&["Unbelievable.", "Of all the stupid...", "I'm counting to ten. One. Two."]),
+            ("fear", true) => add(&["Stay away! Stay AWAY from me!", "It's coming. It's coming, it's coming.", "Please, please, please."]),
+            ("fear", _) => add(&["What was that?", "I don't like this. I don't like this at all.", "Somebody's there."]),
+            ("disgust", _) => add(&["Ugh! What IS that?", "Oh, that's foul.", "Get it away from me."]),
+            ("surprise", _) => add(&["Oh!", "What the...!", "Good grief!"]),
+            ("shame", _) => add(&["Don't look at me.", "I want the ground to swallow me.", "Oh, no. Oh, no, no."]),
+            ("pain", _) => add(&["It hurts!", "Ahh! Ah..."]),
+            ("boredom", _) => add(&["I'm so BORED.", "Is it always like this?", "Somebody do something."]),
+            _ => add(&["Hm."]),
+        },
+        Topic::Touched(true, true) => {
+            add(&["Oh. Thank you. I needed that.", "Come here, you.", "Don't let go just yet.", "You're warm."]);
+            if a.mood.sadness.max(a.mood.grief) > 0.35 { v = vec!["I'm sorry. I'm getting your collar wet.", "I'm all right. No, I'm not. Stay a minute."] }
+        }
+        Topic::Touched(true, false) => {
+            add(&["Whoa. No.", "What are you doing?", "I don't do that. Not with people I don't know.", "Hands to yourself, please."]);
+            if has("goth") || has("gloomy") || has("loner") { add(&["Ew. No.", "Do I look like I hug?"]) }
+            if has("shy") || has("anxious") { v = vec!["Um. Please don't.", "I'd rather you didn't."] }
+        }
+        Topic::Touched(false, true) => add(&["Thank you.", "That's kind.", "I'm all right. Really.", "Mm. Thanks."]),
+        Topic::Touched(false, false) => add(&["Don't touch me.", "Do you mind?", "My arm's fine where it was."]),
         Topic::Greet => {}
     }
     if warm < -0.3 && matches!(t, Topic::Work | Topic::Weather | Topic::Small | Topic::Town) {
@@ -160,11 +287,15 @@ pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
     if age < 4.0 {
         return if matches!(t, Topic::Fear | Topic::Pain | Topic::Alarm | Topic::Shock | Topic::Threat) { "Waaah!".into() } else { r.pick(patter::babble()).to_string() };
     }
+    if let Topic::Report(l) = t {
+        return l.clone();
+    }
     if age < 13.0 {
         let stranger = s.p(a).tie(b).is_none_or(|t| t.known < 0.15);
         match t {
             Topic::Greet if stranger && s.p(b).adult(&s.clock) => return r.pick(patter::small_hello()).to_string(),
             Topic::Small | Topic::Work | Topic::Town if r.chance(0.8) => return r.pick(patter::young()).to_string(),
+            Topic::Held(_) | Topic::Plea | Topic::Beseech | Topic::Lonely | Topic::Adrift => return r.pick(&["Mum? Dad? Where are you?", "I want to go home!", "Hello? Please, I'm in here!", "I'm not crying. I'm not."]).to_string(),
             _ => {}
         }
     }
@@ -214,6 +345,12 @@ pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
     }
     if let Topic::Order(x) = t {
         o = o.replace("{thing}", x);
+    }
+    if let Topic::Where(x, what, way) = t {
+        o = o.replace("{place}", x).replace("{what}", what).replace("{way}", way);
+    }
+    if let Topic::Avoid(way) = t {
+        o = o.replace("{way}", way);
     }
     if let Topic::Price(_, p) = t {
         o = o.replace("{price}", &format!("{:.0} coins", p.ceil()));
@@ -327,6 +464,8 @@ pub fn reply(s: &Society, a: Id, b: Id, to: &Topic, r: &mut Rng) -> Topic {
         Topic::Bye => Topic::Bye,
         Topic::Joke if like > -0.2 => Topic::Laugh,
         Topic::Compliment => Topic::Thanks,
+        Topic::Where(..) => Topic::Noted(false),
+        Topic::Avoid(_) => Topic::Noted(true),
         Topic::Insult => if like < -0.1 || s.p(a).has_tag("hot-tempered") { Topic::Insult } else { Topic::Refuse },
         Topic::Flirt => if s.p(a).tie(b).is_some_and(|t| t.love > 0.2) { Topic::Flirt } else { Topic::Refuse },
         Topic::Tale(m) if m.feel < -0.6 => if r.chance(0.6) { Topic::Shock } else { Topic::Feeling },
@@ -405,6 +544,9 @@ pub struct Parley {
     pub fallback: Option<String>,
     #[serde(default)]
     pub phone: bool,
+    /// how many of the lines have been written down with the person (`Stage::jot`)
+    #[serde(default)]
+    pub kept: usize,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Upshot { OpenTrade, Follow, Unfollow, StandDown, Attack, Healed, Rent(f32), Hired, Wed, Paid(f32), Kiss, Leave, Date, TakenOn }
@@ -498,7 +640,7 @@ impl Parley {
         if grown {
             if q.follows == PLAYER {
                 add(Ask::Leave, "This is where we part. For now.".into(), None);
-            } else {
+            } else if q.at_ease_with(PLAYER) {
                 add(Ask::Join, "Come with me.".into(), Some((Skill::Talk, odds(s, self.with, 0.05, Skill::Talk, t.like * 0.4 + t.trust * 0.3 + if q.post.is_none() { 0.2 } else { -0.1 } + if q.has_tag("adventurous") { 0.2 } else { 0.0 }))));
             }
         }
@@ -509,7 +651,10 @@ impl Parley {
         add(Ask::Gift, "I brought you something.".into(), None);
         add(Ask::Compliment, "You've a good way about you.".into(), Some((Skill::Talk, odds(s, self.with, 0.55, Skill::Talk, 0.0))));
         add(Ask::Joke, "A priest, a goose and a machine walk into a bar.".into(), Some((Skill::Talk, odds(s, self.with, 0.42, Skill::Talk, 0.0))));
-        let could = grown && folk::drawn_to(q, me) && !folk::akin(q, me);
+        // nobody who is being kept somewhere, or is frightened of one, is asked for anything
+        // they could not refuse
+        let at_ease = q.at_ease_with(PLAYER);
+        let could = grown && at_ease && folk::drawn_to(q, me) && !folk::akin(q, me);
         if could && q.partner != PLAYER {
             add(Ask::Flirt, "I keep finding reasons to walk past here.".into(), Some((Skill::Talk, odds(s, self.with, 0.22, Skill::Talk, t.love * 0.6 - if q.partner != 0 { 0.35 } else { 0.0 }))));
             if t.love > 0.3 {
@@ -519,7 +664,7 @@ impl Parley {
                 add(Ask::Marry, "Marry me.".into(), Some((Skill::Talk, odds(s, self.with, 0.02, Skill::Talk, t.love * 0.7))));
             }
         }
-        if q.partner == PLAYER {
+        if q.partner == PLAYER && at_ease {
             add(Ask::Date, "Come out with me tonight.".into(), None);
             if could && q.male != me.male && q.expecting.is_none() && me.expecting.is_none() {
                 add(Ask::Child, "Do you ever think about having a child?".into(), Some((Skill::Talk, odds(s, self.with, 0.25, Skill::Talk, t.love * 0.5))));
@@ -687,15 +832,16 @@ impl Parley {
                 let n = (s.p(id).coins * r.range(0.3, 0.8)).floor();
                 s.p_mut(id).coins -= n;
                 s.p_mut(PLAYER).coins += n;
-                s.p_mut(PLAYER).wanted += 18.0;
-                s.deed(Deed::Stole, PLAYER, id, town, None, String::new());
+                let at = s.p(PLAYER).at;
+                s.deed(Deed::Robbed, PLAYER, id, town, None, String::new());
+                s.wrong(Deed::Robbed, PLAYER, id, -0.6, at, &[]);
                 let t = s.p_mut(id).tie_mut(PLAYER, now);
                 t.fear = (t.fear + 0.5).min(1.0);
                 self.acts.push(Upshot::Paid(n));
                 self.over = true;
                 say(s, Topic::Yield, r)
             }
-            Ask::Threaten => { feel(s, -0.35, -0.4); s.p_mut(PLAYER).wanted += 6.0; self.hostile = true; if s.p(id).role.armed() { self.acts.push(Upshot::Attack); self.over = true; } say(s, Topic::Threat, r) }
+            Ask::Threaten => { feel(s, -0.35, -0.4); let at = s.p(PLAYER).at; s.wrong(Deed::Trespass, PLAYER, id, -0.4, at, &[]); self.hostile = true; if s.p(id).role.armed() { self.acts.push(Upshot::Attack); self.over = true; } say(s, Topic::Threat, r) }
             Ask::Calm | Ask::Apologise if won => { feel(s, 0.10, 0.06); self.settle(s, true); "Fine. Fine! Just... stay where I can see you.".into() }
             Ask::Calm | Ask::Apologise => { s.p_mut(id).mood.anger = (s.p(id).mood.anger + 0.05).min(1.0); r.pick(&["Too late for that.", "Words.", "You should have said that before."]).to_string() }
             Ask::Pay if won => { s.p_mut(PLAYER).coins -= 15.0; s.p_mut(id).coins += 15.0; self.settle(s, true); "I never saw you.".into() }

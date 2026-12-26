@@ -84,6 +84,14 @@ impl Tie {
 pub enum Deed {
     Met, Talked, Kind, Insult, Gift, Traded, Cheated, Stole, Hit, Shot, Killed, Saved, Healed, Kissed, Courted, Refused, Wed, Parted, Born, Died, Worked, Fired, Built, Found,
     Arrested, Fled, Fought, Won, Lost, Vanished, Machine, Trespass, Begged, Danced, Prayed, Drunk, Confided, Lied, Joined, Paid, Praised, Shocked, Explored, Wonder, Nightmare,
+    /// put in irons, walled in, taken where they did not want to go
+    Seized,
+    /// got away from whoever held them
+    Escaped,
+    /// told the watch about it
+    Told,
+    /// robbed to their face
+    Robbed,
 }
 impl Deed {
     /// How it leaves people feeling about whoever did it, and how much it is worth telling.
@@ -107,6 +115,10 @@ impl Deed {
             Deed::Kissed | Deed::Courted | Deed::Danced => (0.05, 0.4),
             Deed::Parted | Deed::Refused => (0.0, 0.4),
             Deed::Wonder | Deed::Nightmare => (0.0, 0.5),
+            Deed::Seized => (-0.9, 0.95),
+            Deed::Robbed => (-0.6, 0.7),
+            Deed::Escaped => (0.0, 0.8),
+            Deed::Told => (-0.05, 0.2),
             _ => (0.02, 0.08),
         }
     }
@@ -119,7 +131,7 @@ impl Deed {
             Deed::Fled => "ran from", Deed::Fought => "fought", Deed::Won => "beat", Deed::Lost => "lost to", Deed::Vanished => "was the last to see", Deed::Machine => "saw a machine take",
             Deed::Trespass => "broke in on", Deed::Begged => "begged from", Deed::Danced => "danced with", Deed::Prayed => "prayed for", Deed::Drunk => "drank with", Deed::Confided => "confided in",
             Deed::Lied => "lied to", Deed::Joined => "went off with", Deed::Paid => "paid", Deed::Praised => "praised", Deed::Shocked => "used a baton on", Deed::Explored => "explored with",
-            Deed::Wonder => "marvelled with", Deed::Nightmare => "dreamed of",
+            Deed::Wonder => "marvelled with", Deed::Nightmare => "dreamed of", Deed::Seized => "held captive", Deed::Escaped => "got away from", Deed::Told => "told the watch about", Deed::Robbed => "robbed",
         }
     }
 }
@@ -292,6 +304,43 @@ impl Doing {
     }
 }
 
+/// Switches the gardener has thrown for one person. They are not told.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Fate {
+    /// hurt like anybody, but never faints and never dies: heals a point a second, and is
+    /// never below one
+    pub deathless: bool,
+    /// what they need stands still. What they feel does not
+    pub paused: bool,
+    /// neither hungry nor thirsty, ever
+    pub sated: bool,
+}
+impl Fate {
+    pub fn is_plain(&self) -> bool {
+        *self == Fate::default()
+    }
+}
+
+/// One line of a conversation with the player, as it is kept.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Said {
+    pub when: f64,
+    pub by: Voice,
+    pub text: String,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Voice {
+    You,
+    Them,
+    /// what went through their head, for whoever can read it
+    Mind,
+    /// what was done rather than said
+    Deed,
+}
+/// How many lines of talk are kept with one person.
+pub const TALK_KEPT: usize = 240;
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Person {
     pub id: Id,
@@ -360,6 +409,33 @@ pub struct Person {
     /// name of the animal or person they walk with, if any
     #[serde(default)]
     pub follows: Id,
+    /// places, things and people they could find again
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub haunts: Vec<super::recall::Haunt>,
+    /// 0 glad of a face .. 1 cannot bear another minute of anybody
+    #[serde(default)]
+    pub crowded: f32,
+    /// what the gardener has decided about them, which they cannot know
+    #[serde(default, skip_serializing_if = "Fate::is_plain")]
+    pub fate: Fate,
+    /// something seen that the watch ought to hear of, on its way there
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub word: Option<super::law::Word>,
+    /// when one of the watch last read through what has been reported
+    #[serde(default)]
+    pub read: f64,
+    /// when they last answered for everything they had done
+    #[serde(default)]
+    pub squared: f64,
+    /// shut in somewhere, and what they make of it
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plight: Option<Box<super::aware::Plight>>,
+    /// everything that has passed between them and the player, oldest first
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub words: Vec<Said>,
+    /// what they last chose to have on: anything else is somebody else's doing
+    #[serde(default)]
+    pub dressed: u64,
     #[serde(skip)]
     pub pheno: Option<Arc<Pheno>>,
 }
@@ -373,6 +449,10 @@ impl Person {
     }
     pub fn adult(&self, c: &Clock) -> bool {
         self.age(c) >= 18.0
+    }
+    /// Free to go, and not afraid: a person whose yes would mean something.
+    pub fn at_ease_with(&self, who: Id) -> bool {
+        self.plight.as_ref().is_none_or(|q| q.sure < 0.3 && !q.taken) && self.tie(who).is_none_or(|t| t.fear < 0.45) && self.role != Role::Stock
     }
     pub fn alive(&self) -> bool {
         self.died.is_none()
@@ -428,6 +508,28 @@ impl Person {
                 self.journal.remove(k);
             }
         }
+    }
+    /// Keep a line of what passes between them and the player.
+    pub fn keep_word(&mut self, when: f64, by: Voice, text: impl Into<String>) {
+        let text = text.into();
+        if text.trim().is_empty() {
+            return;
+        }
+        self.words.push(Said { when, by, text });
+        if self.words.len() > TALK_KEPT {
+            let n = self.words.len() - TALK_KEPT;
+            self.words.drain(..n);
+        }
+    }
+    /// A number for what they have on, the same for the same clothes.
+    pub fn outfit_key(&self) -> u64 {
+        let mut k = 7u64;
+        for g in &self.wear.items {
+            if !self.wear.off.contains(&g.slot()) {
+                k = crate::rng::splitmix(k ^ (g.def as u64) << 8 ^ (g.seed as u64) << 24);
+            }
+        }
+        k ^ self.guise.as_ref().map_or(0, |g| g.id)
     }
     pub fn skill(&self, s: Skill) -> f32 {
         self.skills[s as usize]

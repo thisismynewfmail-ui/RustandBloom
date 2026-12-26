@@ -1,9 +1,11 @@
 //! The animator: turns intent, feeling and terrain into a moving body.
 
+pub mod affect;
 pub mod chain;
 pub mod clip;
 pub mod expr;
 pub mod ik;
+pub mod links;
 
 use crate::body::face::FaceState;
 use crate::body::shape::Shape;
@@ -177,9 +179,18 @@ pub struct Animator {
     talk_t: f32,
     clock: f32,
     chains: Chains,
+    /// is there cloth hanging from the hips?
+    pub skirt: bool,
     last_vel: Vec3,
     rng: Rng,
     fs: FaceState,
+    /// how they feel, laid over how they are made
+    aff: affect::Affect,
+    gait: Style,
+    /// what they feel, as slowly as a body takes it up
+    mood: Mood,
+    /// off the ground: texels
+    air: Follow<f32>,
 }
 
 fn deg(v: f32) -> f32 {
@@ -271,8 +282,13 @@ impl Animator {
             talk_t: rng.f32() * 9.0,
             clock: rng.f32() * 100.0,
             chains,
+            skirt,
             last_vel: Vec3::ZERO,
             rng,
+            aff: Default::default(),
+            gait: style,
+            mood: Mood::default(),
+            air: Follow::default(),
             rest,
             shape,
         }
@@ -388,6 +404,10 @@ impl Animator {
 
         let mut pose = Pose::default();
         let speed = Vec3::new(d.vel.x, 0.0, d.vel.z).length();
+        // a face changes in a moment, a back takes a second or so
+        self.mood.toward(&d.mood, 1.0 - (-dt / 0.35).exp());
+        self.gait = affect::gait(self.style, &self.mood);
+        self.aff = if d.signs.dead { Default::default() } else { affect::of(&self.mood, self.clock, (1.0 - speed / 0.7).clamp(0.0, 1.0)) };
         self.advance_phase(speed, dt, d);
         if w < 0.995 {
             self.upright(&mut pose, dt, d, speed);
@@ -422,7 +442,7 @@ impl Animator {
         let leg = (self.shape.hip / 32.0).max(0.2);
         let walk = 0.96 * (v / 1.35).max(0.05).powf(0.45);
         let runf = 1.34 * (v / 3.5).max(0.05).powf(0.3);
-        let mut f = (walk + (runf - walk) * run) * (0.85 / leg).sqrt() / self.style.stride;
+        let mut f = (walk + (runf - walk) * run) * (0.85 / leg).sqrt() / self.gait.stride;
         // An injured leg is hurried off the ground, the sound one lingers.
         let limp = d.hurt[4] - d.hurt[5];
         if limp.abs() > 0.15 {
@@ -480,10 +500,11 @@ impl Animator {
         self.shift_t -= dt;
         if self.shift_t < 0.0 {
             self.shift_goal = if self.shift_goal > 0.0 { -1.0 } else { 1.0 } * (0.45 + 0.55 * self.rng.f32());
-            self.shift_t = 4.0 + 9.0 * self.rng.f32() * (1.4 - self.style.fidget);
+            self.shift_t = 4.0 + 9.0 * self.rng.f32() * (1.4 - self.gait.fidget);
         }
         let sway = self.shift.to(self.shift_goal * still * (1.0 - sit) * (1.0 - crouch), 0.45, dt);
-        let st = self.style;
+        let st = self.gait;
+        let af = self.aff;
         // left foot leads the phase, so the body rides over it in the first half
         let side_wave = (ph - 0.35).sin();
         let x_walk = -side_wave * walk * (0.75 * st.sway) * k * (1.0 - 0.5 * run);
@@ -492,14 +513,36 @@ impl Animator {
         let thigh = (self.rest.at(B::ThighL) - self.rest.at(B::ShinL)).length();
         let shin = (self.rest.at(B::ShinL) - self.rest.at(B::FootL)).length();
         let hip_rest = self.rest.at(B::Pelvis).y;
-        let slump = 0.35 * m.sadness.max(m.grief) + 0.25 * d.signs.tired;
+        let slump = 0.25 * d.signs.tired;
         let squat = self.squat.to(self.squat_goal, 0.12, dt);
-        let mut drop = squat + crouch * 10.5 * k + bk.drop * k * (1.0 - sit) + (0.25 + 0.35 * run + 0.4 * slump + 0.6 * m.fear) * k + still * 0.18 * sway.abs() * k;
+        let mut drop = squat + crouch * 10.5 * k + bk.drop * k * (1.0 - sit) + (0.25 + 0.35 * run + 0.4 * slump + af.sag * (1.0 - 0.6 * run) - 0.8 * af.toes) * k + still * 0.18 * sway.abs() * k;
         let limp = (d.hurt[4].max(d.hurt[5])).clamp(0.0, 1.0);
         drop += limp * 0.9 * k;
 
+        // what the clip does with the feet, and how far the whole of them is off the ground
+        let mut kick = [[0.0f32; 4]; 2];
+        {
+            let mut add = |a: Act, t: f32, w: f32| {
+                let (r, l) = clip::step(a, t);
+                for n in 0..4 {
+                    kick[0][n] += l[n] * w;
+                    kick[1][n] += r[n] * w;
+                }
+            };
+            add(self.act, self.act_t, self.act_w);
+            if let Some((a, t, w)) = self.old {
+                add(a, t, w);
+            }
+        }
+        let kick = kick.map(|q| q.map(|v| v * (1.0 - sit)));
+        let high = {
+            let g = (d.ground)(d.pos.x, d.pos.z, d.pos.y + 0.3).0;
+            let h = (d.pos.y - g) * 32.0;
+            self.air.to(if h > 2.5 && d.vel.y.abs() > 0.5 && d.stance == Stance::Stand { h } else { 0.0 }, 0.03, dt).max(0.0)
+        };
+        let toes = |i: usize| Vec3::new(if i == 0 { -kick[0][0] } else { kick[1][0] } * k, kick[i][1] * k + high + 0.3 * (high > 1.0) as i32 as f32, -kick[i][2] * k);
         // average the two soles, then never let a planted leg overstretch
-        let fl = [local(self.feet[0].pos), local(self.feet[1].pos)];
+        let fl = [local(self.feet[0].pos) + toes(0), local(self.feet[1].pos) + toes(1)];
         let base = (fl[0].y + fl[1].y) * 0.5;
         let lowest = fl[0].y.min(fl[1].y);
         let mut py = base.min(lowest + 5.0 * k) + hip_rest - drop + bob;
@@ -512,7 +555,7 @@ impl Animator {
             let dx = f.x - hip.x - sway * k;
             let dz = f.z;
             let up = (reach * reach - dx * dx - dz * dz).max(1.0).sqrt();
-            let heel = (self.feet[i].pitch.max(0.0)).sin() * s.foot_len * 0.42;
+            let heel = (self.feet[i].pitch.max(kick[i][3]).max(af.toes * 0.45)).max(0.0).sin() * s.foot_len * 0.42;
             py = py.min(f.y + s.ankle + heel + up + (hip_rest - s.hip));
         }
         let seat = match d.stance {
@@ -546,9 +589,9 @@ impl Animator {
             _ => 0.0,
         };
         let pel = euler([
-            lean.x * 0.42 + bk.pel[0] * (1.0 - 0.6 * sit) + sit_pitch * sit,
+            lean.x * 0.42 + bk.pel[0] * (1.0 - 0.6 * sit) + sit_pitch * sit - af.hips * (1.0 - sit),
             yaw_walk + bk.pel[1],
-            roll_walk + 4.2 * sway * st.sway + limp_roll + bk.pel[2],
+            roll_walk + 4.2 * sway * st.sway + limp_roll + bk.pel[2] + af.roll * (1.0 - sit),
         ]);
         pose.rot[B::Pelvis.i()] = pel;
         pose.shift = Vec3::new(x_walk + sway * 1.05 * k * st.sway.max(0.5), py - hip_rest, -bk.fwd * k + crouch * 0.6 * k + sit * if d.stance == Stance::Sit { 1.0 * k } else { 0.0 });
@@ -556,13 +599,15 @@ impl Animator {
         // ---- spine ----
         self.breath += dt * TAU * (0.22 + 0.55 * d.signs.exertion + 0.35 * m.arousal());
         let br = self.breath.sin() * (0.8 + 1.8 * d.signs.exertion + 0.8 * m.fear);
-        let post = st.slouch * 5.0 + 13.0 * m.sadness.max(m.grief) + 9.0 * m.shame + 10.0 * m.fear + 6.0 * d.signs.tired - 5.0 * m.pride - 2.5 * m.joy + 8.0 * m.pain + d.hurt[1] * 16.0;
+        // (a clip with a shape of its own is not bent out of it by the mood it is for)
+        let mild = 1.0 - 0.6 * self.act_w * (bk.spine[0].abs() + bk.pel[0].abs() > 9.0) as i32 as f32;
+        let post = st.slouch * 5.0 + af.curl * mild + 6.0 * d.signs.tired + d.hurt[1] * 16.0;
         let flin = self.spine_w.step(2.6, 0.42, dt);
         let hflin = self.head_w.step(3.4, 0.40, dt);
         let sp = euler([
             lean.x * 0.58 + post + bk.spine[0] - br * 0.7,
-            -yaw_walk * 1.35 + bk.spine[1],
-            -(roll_walk * 0.95 + 5.0 * sway * st.sway) - limp_roll * 0.7 + bk.spine[2] - lean.z * 0.4,
+            -yaw_walk * 1.35 + bk.spine[1] + af.twist * mild,
+            -(roll_walk * 0.95 + 5.0 * sway * st.sway) - limp_roll * 0.7 + bk.spine[2] - lean.z * 0.4 + (af.list - af.roll * 0.8) * mild,
         ]);
         let bow = self.bow.to(self.bow_goal, 0.11, dt);
         let sp = rx(-bow) * sp;
@@ -570,9 +615,9 @@ impl Animator {
         let fl_q = Quat::from_scaled_axis(flin * 0.5);
         pose.rot[B::Spine.i()] = fl_q * half;
         pose.rot[B::Chest.i()] = fl_q * half;
-        let shrug = 5.0 * m.fear + 2.0 * m.anger + br * 0.5;
-        pose.rot[B::ClavL.i()] = rz(-shrug);
-        pose.rot[B::ClavR.i()] = rz(shrug);
+        let shrug = af.shrug + br * 0.5;
+        pose.rot[B::ClavL.i()] = ry(-af.open) * rz(-shrug);
+        pose.rot[B::ClavR.i()] = ry(af.open) * rz(shrug);
 
         // ---- legs ----
         let mut fr = Frames::solve(&self.rest, pose);
@@ -581,9 +626,9 @@ impl Animator {
             let [th, sh, ft, to] = B::leg(side);
             let hip = fr.pos(th);
             let f = self.feet[i];
-            let mut sole = local(f.pos);
+            let mut sole = local(f.pos) + toes(i);
             let fyaw = wrap(f.yaw - d.yaw);
-            let mut pitch = f.pitch;
+            let mut pitch = f.pitch + kick[i][3] + af.toes * 0.45 * (1.0 - sit) * (1.0 - walk) + 0.6 * (high / 6.0).min(1.0);
             let mut knee_dir = Quat::from_rotation_y(fyaw) * Vec3::new(side * (0.10 * st.width + 0.5 * crouch + 0.045 * bk.drop), 0.0, -1.0);
             if sit > 0.01 {
                 let (spos, sp, kd) = match d.stance {
@@ -643,20 +688,34 @@ impl Animator {
             let sw = (ph + if i == 0 { PI } else { 0.0 } + 0.15).cos();
             let hurt = d.hurt[2 + i].clamp(0.0, 1.0);
             let amp = walk * (17.0 + 19.0 * run) * st.swing * (1.0 - 0.85 * hurt) * (1.0 - 0.6 * crouch);
-            let abd = 8.5 + 1.8 * (1.0 - run) + 3.0 * crouch + 5.0 * m.joy * walk - 3.0 * m.fear + s.torso(17.0).hw / k * 0.35;
-            let elbow = 9.0 + 5.0 * walk + (74.0 * run) + 34.0 * crouch + 14.0 * m.fear + 10.0 * m.anger + 6.0 * sw.max(0.0) * walk + br * 0.4;
-            let fwd = -2.0 + sw * amp + 12.0 * crouch + 3.0 * run - lean.x * 0.55 + br * 0.3;
+            let abd = 8.5 + 1.8 * (1.0 - run) + 3.0 * crouch + af.out + s.torso(17.0).hw / k * 0.35;
+            let elbow = (9.0 + af.elbow) * (1.0 - 0.8 * af.limp) + 5.0 * walk + (74.0 * run) + 34.0 * crouch + 6.0 * sw.max(0.0) * walk + br * 0.4;
+            let fwd = -2.0 + sw * amp + 12.0 * crouch + 3.0 * run - lean.x * 0.55 + br * 0.3 + af.curl.max(0.0) * 0.7 * af.limp;
             pose.rot[ua.i()] = rz(side * abd) * rx(fwd) * ry(side * (6.0 + 10.0 * run));
             pose.rot[fa.i()] = rx(elbow * (1.0 - 0.7 * hurt)) * rz(side * -3.0);
             pose.rot[ha.i()] = rz(side * -5.0);
-            let curl = 16.0 + 30.0 * run + 55.0 * m.anger + 22.0 * m.fear;
+            let curl = (16.0 + 30.0 * run + 62.0 * af.fist + 22.0 * m.fear) * (1.0 - 0.6 * af.limp);
             let hold = d.hold[i] > 0;
             pose.rot[fi.i()] = rz(-side * if hold { 78.0 } else { curl });
             pose.rot[tb.i()] = rz(-side * if hold { 38.0 } else { 6.0 }) * ry(side * if hold { 35.0 } else { 0.0 });
         }
         fr = Frames::solve(&self.rest, pose);
-        self.look(pose, &fr, dt, d, bk.head, hflin, crouch);
+        // the clip has the head, and what is felt has whatever the clip leaves
+        let hush = 1.0 - 0.7 * self.act_w * (bk.head.iter().map(|v| v.abs()).sum::<f32>() > 12.0) as i32 as f32;
+        let nod = [bk.head[0] + af.nod * hush, bk.head[1] + af.shake * hush, bk.head[2] + af.tilt * hush];
+        self.look(pose, &fr, dt, d, nod, hflin);
         fr = Frames::solve(&self.rest, pose);
+        // frightened, and with nothing for the hands to do: they come up of themselves
+        let idle = (1.0 - self.act_w) * af.guard * (1.0 - 0.5 * sit);
+        if idle > 0.02 {
+            for i in 0..2 {
+                if d.hold[i] == 0 && d.hurt[2 + i] < 0.7 {
+                    let side = if i == 0 { -1.0f32 } else { 1.0 };
+                    let p = self.anchor(A::Heart, [if i == 0 { -1.6 } else { -0.6 }, if i == 0 { 0.6 } else { 2.2 }, 0.7], side, &fr, d, &local);
+                    self.reach(pose, &mut fr, side, p, idle, P::In, 0.75, A::Heart);
+                }
+            }
+        }
         self.hands(pose, &mut fr, d, &local);
     }
 
@@ -666,7 +725,7 @@ impl Animator {
         let k = s.s / 32.0;
         let yawq = Quat::from_rotation_y(d.yaw);
         let fwd = if v > 0.05 { Vec3::new(d.vel.x, 0.0, d.vel.z) / v } else { yawq * Vec3::NEG_Z };
-        let half = (s.leg(1.0, 24.0).cx / 32.0) * self.style.width.max(0.7);
+        let half = (s.leg(1.0, 24.0).cx / 32.0) * self.gait.width.max(0.7);
         let g = |p: Vec3, y: f32| (d.ground)(p.x, p.z, y);
         let rest_at = |i: usize| -> Vec3 {
             let side = if i == 0 { -1.0f32 } else { 1.0 };
@@ -694,7 +753,7 @@ impl Animator {
             let leg = (s.hip / 32.0).max(0.2);
             let w = 0.96 * (v.max(0.12) / 1.35).powf(0.45);
             let r = 1.34 * (v.max(0.12) / 3.5).powf(0.3);
-            self.style.stride / ((w + (r - w) * run) * (0.85 / leg).sqrt())
+            self.gait.stride / ((w + (r - w) * run) * (0.85 / leg).sqrt())
         };
         let reach = v * duty * period * 0.5;
         for i in 0..2 {
@@ -738,7 +797,7 @@ impl Animator {
                     }
                     let tl = (1.0 - u) * (1.0 - duty) * period;
                     let ahead = reach * (1.0 - 0.25 * run);
-                    let w = half * (1.0 - 0.45 * run) * if self.style.sway > 0.7 { 0.62 } else { 1.0 };
+                    let w = half * (1.0 - 0.45 * run) * if self.gait.sway > 0.7 { 0.62 } else { 1.0 };
                     let mut land = d.pos + d.vel * tl + fwd * ahead + yawq * Vec3::new(side * w, 0.0, 0.0);
                     land.y = g(land, d.pos.y + 0.75).0;
                     let f = &mut self.feet[i];
@@ -802,7 +861,7 @@ impl Animator {
     /// Aim head, neck and eyes. Eyes jump first, the head follows, and past the
     /// neck's limit the body is asked to turn.
     #[allow(clippy::too_many_arguments)]
-    fn look(&mut self, pose: &mut Pose, fr: &Frames, dt: f32, d: &Drive, clip: [f32; 3], flinch: Vec3, crouch: f32) {
+    fn look(&mut self, pose: &mut Pose, fr: &Frames, dt: f32, d: &Drive, clip: [f32; 3], flinch: Vec3) {
         let inv = Quat::from_rotation_y(d.yaw).inverse();
         let head = fr.pos(B::Head) + Vec3::new(0.0, 3.4 * self.shape.head_h / 13.0, 0.0);
         self.wander_t -= dt;
@@ -814,7 +873,7 @@ impl Animator {
         }
         let mut dir = match d.gaze {
             Some(w) => (inv * (w - d.pos) * 32.0 - head).normalize_or(Vec3::NEG_Z),
-            None => Vec3::new(0.0, -0.04 - 0.35 * d.mood.sadness - 0.2 * crouch * 0.0, -1.0).normalize(),
+            None => Vec3::new(0.0, -0.04 - 0.35 * d.mood.sadness, -1.0).normalize(),
         };
         // shame cannot meet anyone's eye
         if d.mood.shame > 0.4 {
@@ -1046,12 +1105,17 @@ impl Animator {
         };
         match st {
             Stance::Crawl => {
+                // on hands and knees with the head hanging: not going anywhere
+                let low = if self.act == Act::Despair { self.act_w } else { 0.0 };
+                let sob = (self.act_t * TAU / 1.3).sin().max(0.0).powi(2) * low;
+                // they hold themselves up on their arms; then the arms give, and then they try again
+                let give = (0.5 - 0.5 * ((self.act_t - 1.2).max(0.0) * TAU / 6.4).cos()).powf(1.5) * low;
                 // back level, thighs vertical, everything under one block
-                let h = thigh * 0.93 + 1.9 * k;
+                let h = (thigh * 0.93 + 1.9 * k) * (1.0 - 0.06 * give);
                 q.shift = Vec3::new(ph.sin() * 0.5 * k * mv, h - hip_rest, 4.6 * k);
-                q.rot[B::Pelvis.i()] = euler([80.0, 5.0 * ph.cos() * mv, 4.0 * ph.sin() * mv]);
-                q.rot[B::Spine.i()] = euler([4.0, -5.0 * ph.cos() * mv, 0.0]);
-                q.rot[B::Chest.i()] = euler([3.0 - br, -4.0 * ph.cos() * mv, 0.0]);
+                q.rot[B::Pelvis.i()] = euler([80.0 - 14.0 * low + 10.0 * give, 5.0 * ph.cos() * mv, 4.0 * ph.sin() * mv]);
+                q.rot[B::Spine.i()] = euler([4.0 + 9.0 * low + 7.0 * give + 4.0 * sob, -5.0 * ph.cos() * mv, 0.0]);
+                q.rot[B::Chest.i()] = euler([3.0 - br + 9.0 * low + 5.0 * give + 5.0 * sob, -4.0 * ph.cos() * mv, 0.0]);
                 for i in 0..2 {
                     let side = if i == 0 { -1.0f32 } else { 1.0 };
                     let [th, sh, ft, _] = B::leg(side);
@@ -1071,12 +1135,43 @@ impl Animator {
                         let w = d.pos + Quat::from_rotation_y(d.yaw) * Vec3::new(sp.x, 0.0, sp.z - 2.0 * k) / 32.0;
                         ((d.ground)(w.x, w.z, d.pos.y + 0.5).0 - d.pos.y).clamp(-0.5, 0.5) * 32.0
                     };
-                    let goal = Vec3::new(sp.x + side * 0.6 * k, gy + (0.9 + y * mv) * k, sp.z - 1.4 * k - z * mv * k);
-                    self.reach(q, &mut fr, side, goal, 1.0, P::Down, 0.0, A::Floor);
+                    let mut goal = Vec3::new(sp.x + side * (0.6 + 1.6 * low) * k, gy + (0.9 + y * mv) * k, sp.z - (1.4 + 3.4 * give) * k - z * mv * k);
+                    // while the arms have given, one fist comes down on the ground, and again
+                    let beat = if i == 1 { (self.act_t / 1.3 * TAU).sin().max(0.0) * give } else { 0.0 };
+                    goal.y += 6.5 * k * beat;
+                    self.reach(q, &mut fr, side, goal, 1.0, P::Down, if i == 1 { give } else { 0.0 }, A::Floor);
                 }
                 fr = Frames::solve(&self.rest, q);
                 // chin up to see where we're going, but below the ceiling
-                self.look(q, &fr, dt, d, [-10.0, 0.0, 0.0], Vec3::ZERO, 1.0);
+                self.look(q, &fr, dt, d, [-10.0, 0.0, 0.0], Vec3::ZERO);
+                if low > 0.01 {
+                    // and not looking at anything: it hangs as far as the ground lets it
+                    let (neck, head) = (q.rot[B::Neck.i()], q.rot[B::Head.i()]);
+                    let shake = 6.0 * (self.act_t * 2.1).sin() * (1.0 - give);
+                    let hang = |q: &mut Pose, u: f32| {
+                        q.rot[B::Neck.i()] = neck.slerp(rx(-34.0 + 46.0 * u), low);
+                        q.rot[B::Head.i()] = head.slerp(euler([-26.0 + 62.0 * u + 5.0 * sob, shake, 0.0]), low);
+                    };
+                    let (hh, hw) = (s.head_h, s.head_w * 0.5);
+                    let clear = |q: &Pose, rest: &Rest| {
+                        let m = Frames::solve(rest, q).0[B::Head.i()];
+                        let mut y = f32::MAX;
+                        for c in [[-hw, hw, -hw], [hw, hw, -hw], [-hw, hw, hw], [hw, hw, hw]] {
+                            y = y.min(m.transform_point3(Vec3::new(c[0], hh, c[2])).y).min(m.transform_point3(Vec3::new(c[0], 0.6, c[2])).y);
+                        }
+                        y
+                    };
+                    let (mut up, mut down) = (0.0f32, 1.0f32);
+                    hang(q, down);
+                    if clear(q, &self.rest) < 0.3 * k {
+                        for _ in 0..6 {
+                            let mid = (up + down) * 0.5;
+                            hang(q, mid);
+                            if clear(q, &self.rest) < 0.3 * k { down = mid } else { up = mid }
+                        }
+                        hang(q, up);
+                    }
+                }
             }
             Stance::Climb => {
                 // the ladder drives the cycle, so hands really land on rungs
@@ -1098,7 +1193,7 @@ impl Animator {
                     q.rot[ft.i()] = l.lower.inverse() * rx(-6.0);
                 }
                 fr = Frames::solve(&self.rest, q);
-                self.look(q, &fr, dt, d, [-12.0, 0.0, 0.0], Vec3::ZERO, 0.0);
+                self.look(q, &fr, dt, d, [-12.0, 0.0, 0.0], Vec3::ZERO);
             }
             Stance::Swim => {
                 let t = self.clock * (2.2 + 1.6 * mv);
@@ -1184,7 +1279,7 @@ impl Animator {
                     q.rot[ft.i()] = rx(-24.0);
                 }
                 let fr = Frames::solve(&self.rest, q);
-                self.look(q, &fr, dt, d, [14.0, 0.0, 0.0], Vec3::ZERO, 0.0);
+                self.look(q, &fr, dt, d, [14.0, 0.0, 0.0], Vec3::ZERO);
             }
             Stance::Hang => {
                 // weight on the wrists: ribs lift, legs search for the floor
@@ -1209,7 +1304,7 @@ impl Animator {
                     self.reach(q, &mut fr, side, Vec3::from(WRISTS_UP) * Vec3::new(side, 1.0, 1.0) * s.h, 1.0, P::In, 0.85, A::Tgt);
                 }
                 fr = Frames::solve(&self.rest, q);
-                self.look(q, &fr, dt, d, [if tug { -6.0 } else { 20.0 }, 0.0, 0.0], Vec3::ZERO, 0.0);
+                self.look(q, &fr, dt, d, [if tug { -6.0 } else { 20.0 }, 0.0, 0.0], Vec3::ZERO);
             }
             _ => {}
         }
@@ -1253,7 +1348,7 @@ impl Animator {
         }
         g.open = g.open.max(self.mouth);
         match self.act {
-            Act::Laugh | Act::Cheer => {
+            Act::Laugh | Act::Cheer | Act::Leap | Act::Bounce | Act::FistPump => {
                 g.open = g.open.max(0.75);
                 g.smile = 0.9;
                 g.wide = 0.75;
@@ -1279,9 +1374,29 @@ impl Animator {
                 g.lid = [0.12; 2];
                 g.squint = [0.8; 2];
             }
-            Act::CallHelp => {
+            Act::CallHelp | Act::Rage | Act::Wail => {
                 g.open = 0.95;
                 g.wide = 0.5;
+                if self.act == Act::Wail {
+                    g.lid = [0.05; 2];
+                    g.tears = 1.0;
+                }
+            }
+            Act::Despair | Act::WipeTears | Act::HideFace | Act::HoldHead => {
+                g.lid = [0.08; 2];
+                g.tears = g.tears.max(0.7);
+                if self.act == Act::Despair {
+                    g.open = g.open.max(0.35 + 0.4 * (self.act_t * TAU / 1.3).sin().max(0.0));
+                }
+            }
+            Act::Gasp => {
+                g.open = g.open.max(0.8);
+                g.lid = [1.3; 2];
+            }
+            Act::Retch => {
+                g.open = g.open.max(0.6);
+                g.squint = [0.9; 2];
+                g.lid = [0.2; 2];
             }
             Act::Pray => g.lid = [0.0; 2],
             _ => {}
@@ -1442,6 +1557,61 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// However low somebody is brought, the ground is where they stop.
+    #[test]
+    fn no_feeling_puts_anybody_through_the_floor() {
+        let g = |_: f32, _: f32, _: f32| (0.0, Vec3::Y);
+        let mut bad = vec![];
+        for s in crate::life::passion::SHOWS {
+            let mut a = someone();
+            let mut d = drive(&g);
+            d.mood.add(s.feel, 1.0);
+            for _ in 0..30 {
+                a.update(1.0 / 30.0, &d);
+            }
+            (d.act, d.stance) = (s.act, s.stance);
+            let (hh, hw) = (a.shape.head_h, a.shape.head_w * 0.5);
+            // how deep, and when, for the head and for each hand
+            let mut low = [(9.0f32, 0.0f32); 3];
+            for f in 0..(s.secs.1.min(8.0) * 30.0) as i32 {
+                a.update(1.0 / 30.0, &d);
+                let t = f as f32 / 30.0;
+                let m = a.frames.0[B::Head.i()];
+                let head = [0.6, hh].into_iter().flat_map(|y| [-hw, hw].into_iter().flat_map(move |x| [-hw, hw].map(|z| Vec3::new(x, y, z)))).map(|c| m.transform_point3(c).y).fold(99.0, f32::min);
+                let hands = [a.grip(false), a.grip(true)].map(|m| m.translation.y);
+                for (l, y) in low.iter_mut().zip([head, hands[0], hands[1]]) {
+                    if y < l.0 {
+                        *l = (y, t);
+                    }
+                }
+            }
+            if low[0].0 < -0.6 || low[1].0 < -1.0 || low[2].0 < -1.0 {
+                bad.push(format!("{:?} {:?} ({}): head {:.1} at {:.1} s, hands {:.1} and {:.1}", s.act, s.stance, s.feel, low[0].0, low[0].1, low[1].0, low[2].0));
+            }
+        }
+        assert!(bad.is_empty(), "in texels, 32 to the metre:\n  {}", bad.join("\n  "));
+    }
+
+    /// Long hair hangs off a hanging head, and does not stand up from it like a flag.
+    #[test]
+    fn hair_falls_when_they_bend_over() {
+        let g = |_: f32, _: f32, _: f32| (0.0, Vec3::Y);
+        let mut a = someone();
+        let mut d = drive(&g);
+        for _ in 0..60 {
+            a.update(1.0 / 60.0, &d);
+        }
+        let tail = |a: &Animator| [B::Tail1, B::Tail2, B::Tail3, B::Tail4].map(|b| a.frames.pos(b));
+        let up = tail(&a);
+        assert!(up[3].y < up[0].y - 4.0, "standing, it hangs: {up:?}");
+        (d.act, d.stance) = (Act::Despair, Stance::Crawl);
+        for _ in 0..240 {
+            a.update(1.0 / 60.0, &d);
+        }
+        let low = tail(&a);
+        assert!(low[3].y < low[0].y + 1.0, "bent over, the end of it is {:.1} texels above where it is tied: {low:?}", low[3].y - low[0].y);
     }
 
     #[test]

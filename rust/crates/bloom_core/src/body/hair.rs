@@ -136,12 +136,30 @@ fn head(_: Vec3) -> W {
     W::one(B::Head)
 }
 
+/// What a hat hides, on a head thirteen texels high: how far the roots of the fringe go down
+/// to be under its edge, where hair begins to show round the sides, and whether it grips the
+/// skull so closely that hair beneath it must lie flat.
+fn hidden(hat: Option<Form>) -> Option<(f32, f32, bool)> {
+    Some(match hat? {
+        Form::Headset | Form::Crown => return None,
+        // sits on top, and tilts
+        Form::Beret => (1.6, 0.0, false),
+        // everything above the brim is inside the hat
+        Form::WideBrim | Form::Straw | Form::Fedora | Form::Tricorn | Form::TopHat => (2.8, 1.6, false),
+        Form::Beanie => (4.5, 2.8, true),
+        // round the sides and the back, and open in front
+        Form::Bonnet | Form::Coif | Form::HoodUp => (1.6, 0.6, true),
+        _ => (3.4, 2.0, true),
+    })
+}
+
 pub fn build(b: &mut Builder, s: &Shape, h: &HairStyle, curl: f32, hat: Option<Form>) {
     let mut m = HairKit::new(b, s, h.seed);
     let k = m.k;
-    let covered = hat.is_some_and(|f| !matches!(f, Form::Headset | Form::Crown));
+    let under = hidden(hat);
+    let covered = under.is_some();
     if h.back != Back::Bald {
-        cap(&mut m, h, covered);
+        cap(&mut m, h, under);
     }
     let vol = 0.75 + 0.5 * h.volume;
     // part side: the sweep crosses toward +x when `p` is positive
@@ -149,7 +167,7 @@ pub fn build(b: &mut Builder, s: &Shape, h: &HairStyle, curl: f32, hat: Option<F
     let front = Vec3::new(0.0, 0.10, -1.0);
 
     let crowned = !covered && !matches!(h.back, Back::Shaved | Back::Bald);
-    let lift = if covered { -3.4 } else { 0.0 };
+    let lift = -under.map_or(0.0, |u| u.0);
     match h.fringe {
         Fringe::Swept => {
             // the big sweep: root at the parting, down past the brow, clear of the cheek
@@ -161,22 +179,22 @@ pub fn build(b: &mut Builder, s: &Shape, h: &HairStyle, curl: f32, hat: Option<F
             ];
             m.lock(&pts, front + Vec3::X * 0.18 * p, 4.7 * k * vol, 3.4 * k * vol, 1.5 * k, 1.0, &head);
             // a thinner lock tucked under it
-            let pts = [m.at(-0.2 * p, 12.6 + lift, -6.9), m.at(3.0 * p, 9.2, -7.1), m.at(4.9 * p, 6.3, -6.9)];
+            let pts = [m.at(-0.2 * p, 12.6 + lift, -6.9), m.at(3.0 * p, 9.2f32.min(11.6 + lift), -7.1), m.at(4.9 * p, 6.3, -6.9)];
             m.lock(&pts, front, 2.6 * k, 1.7 * k, 0.9 * k, 0.84, &head);
             // stepped mass at the temple
             let side = Vec3::new(p, 0.0, -0.35);
             for (x, y0, y1, z, w) in [(6.4, 13.4, 9.6, -4.4, 4.4), (7.1, 10.8, 6.6, -4.9, 4.2), (7.5, 7.6, 3.4, -4.6, 3.6)] {
-                m.seg(m.at(x * p, y0 + lift * 0.5, z), m.at((x + 0.25) * p, y1, z - 0.2), side, w * k, 0.92, 1.7 * k * vol, 0.93, &head);
+                m.seg(m.at(x * p, (y0 + lift).max(y1 + 0.6).min(y0), z), m.at((x + 0.25) * p, y1.min(13.0 + lift), z - 0.2), side, w * k, 0.92, 1.7 * k * vol, 0.93, &head);
             }
             // the short side of the parting
-            let pts = [m.at(-0.9 * p, 14.2 + lift, -5.8), m.at(-3.7 * p, 12.6 + lift, -7.1), m.at(-6.1 * p, 9.9, -7.0)];
+            let pts = [m.at(-0.9 * p, 14.2 + lift, -5.8), m.at(-3.7 * p, 12.6 + lift, -7.1), m.at(-6.1 * p, 9.9f32.min(11.2 + lift), -7.0)];
             m.lock(&pts, front - Vec3::X * 0.25 * p, 3.9 * k * vol, 3.3 * k, 1.3 * k, 0.97, &head);
             // stray wisps at the hairline
-            m.seg(m.at(-0.6 * p, 12.4 + lift, -6.75), m.at(-0.1 * p, 9.9, -6.85), front, 1.1 * k, 0.8, 0.45 * k, 1.05, &head);
+            m.seg(m.at(-0.6 * p, 12.4 + lift, -6.75), m.at(-0.1 * p, 9.9f32.min(11.4 + lift), -6.85), front, 1.1 * k, 0.8, 0.45 * k, 1.05, &head);
         }
         Fringe::Curtain => {
             for q in [1.0f32, -1.0] {
-                let pts = [m.at(0.5 * q, 14.5 + lift, -5.6), m.at(3.0 * q, 11.9 + lift, -7.4), m.at(5.3 * q, 8.6, -7.6), m.at(6.7 * q, 5.0, -6.9)];
+                let pts = [m.at(0.5 * q, 14.5 + lift, -5.6), m.at(3.0 * q, 11.9 + lift, -7.4), m.at(5.3 * q, 8.6f32.min(10.9 + lift), -7.6), m.at(6.7 * q, 5.0, -6.9)];
                 m.lock(&pts, front + Vec3::X * 0.2 * q, 4.2 * k * vol, 2.6 * k, 1.35 * k, if q == p { 1.0 } else { 0.94 }, &head);
             }
         }
@@ -236,18 +254,19 @@ pub fn build(b: &mut Builder, s: &Shape, h: &HairStyle, curl: f32, hat: Option<F
 }
 
 /// Painted shell over the skull. Its texture is cut to a hairline.
-fn cap(m: &mut HairKit, h: &HairStyle, covered: bool) {
+fn cap(m: &mut HairKit, h: &HairStyle, under: Option<(f32, f32, bool)>) {
     // under a hat the crown disappears and only the lower shell shows
+    let (from, flat) = under.map_or((0.0, false), |u| (u.1, u.2));
     let s = m.s;
     let k = m.k;
     let shaved = matches!(h.back, Back::Shaved | Back::Mohawk);
-    let t = if shaved { 0.10 } else { 0.62 + 0.25 * h.volume } * k * if covered { 0.35 } else { 1.0 };
+    let t = if shaved { 0.10 } else { 0.62 + 0.25 * h.volume } * k * if flat { 0.35 } else { 1.0 };
     let uv = Layer::Bottom.uv(HEAD);
     let bw = |_: f32, _: Vec3| W::one(B::Head);
-    m.b.loft(&rows(if covered { 2.0 } else { 0.0 }, 13.0, 1.0), &|r| s.head(r).lifted(r, t), &|_| t, &bw, uv, None);
+    m.b.loft(&rows(from, 13.0, 1.0), &|r| s.head(r).lifted(r, t), &|_| t, &bw, uv, None);
     let (ox, oy) = Layer::Bottom.at();
     let v = |p: (i32, i32)| Vec2::new((ox + p.0) as f32, (oy + p.1) as f32);
-    if !covered {
+    if under.is_none() {
         m.b.cap(&s.head(0.0).lifted(0.0, t), t, true, W::one(B::Head), v(HEAD_TOP), Vec2::splat(13.0));
     }
     if !shaved {

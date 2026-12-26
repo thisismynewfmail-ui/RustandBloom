@@ -93,6 +93,7 @@ impl BloomWorld {
     pub fn after(&mut self, mut p: Parley) -> VarDictionary {
         let id = p.with;
         let acts = std::mem::take(&mut p.acts);
+        self.stage(|st| st.jot(&mut p));
         self.stage_scene(id, if p.waiting { 0.0 } else { p.said.last().filter(|s| !s.0).map_or(0.0, |s| s.1.len() as f32 * 0.052) });
         self.play.parley = Some(p);
         let extra = self.upshot(id, acts);
