@@ -499,6 +499,10 @@ func _photograph() -> void:
 		return
 	if args.has("trip"):
 		print("opened: standing at ", world.player_spot(), " at ", hud.me["time"], ", rope ", world.carries("rope"))
+	if args.has("skin"):
+		for k in Skins.all():
+			if k["name"] == args["skin"]:
+				print("skin: ", k["name"], " ", Skins.wear(world, 1, k))
 	if args.has("hut"):
 		# four walls round a bench, and whatever that makes of them
 		var made: bool = world.show_hut(String(args["hut"]).replace("_", " "))
@@ -577,7 +581,7 @@ func _tour() -> void:
 		var o := {}
 		for i in range(1, p.size()):
 			var kv := p[i].split("~")
-			o[kv[0]] = (int(kv[1]) if kv[1].is_valid_int() else kv[1]) if kv.size() > 1 else true
+			o[kv[0]] = (int(kv[1]) if kv[1].is_valid_int() else kv[1]) if kv.size() > 1 and kv[1] != "true" else true
 		if n in ["meet", "person"] and not o.has("id"):
 			o["id"] = id
 		if o.has("give"):

@@ -88,6 +88,8 @@ struct Books {
     #[serde(default)]
     premises: Vec<crate::life::rooms::Premises>,
     #[serde(default)]
+    fresh: Vec<((u16, u16), f64)>,
+    #[serde(default)]
     next_room: u32,
     #[serde(default)]
     grades: Vec<((i32, i32, i32), u8)>,
@@ -220,6 +222,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             ropes: st.ropes.clone(),
             bonds: st.live.iter().flatten().filter(|a| a.bound != Bound::Free).map(|a| (a.id, a.bound)).chain(st.bonds.iter().map(|(k, v)| (*k, *v))).collect(),
             premises: s.premises.clone(),
+            fresh: s.fresh.clone(),
             next_room: s.next_room,
             grades: st.grades.iter().map(|(k, v)| (*k, *v)).collect(),
             strains: s.strains.clone(),
@@ -408,7 +411,7 @@ impl Keeper {
         (soc.owed, soc.owed_t) = (b.owed, b.owed_t);
         soc.culled = b.culled.into_iter().collect();
         soc.strains = b.strains;
-        (soc.premises, soc.next_room) = (b.premises, b.next_room);
+        (soc.premises, soc.next_room, soc.fresh) = (b.premises, b.next_room, b.fresh);
         (soc.notices, soc.next_notice, soc.kills) = (b.notices, b.next_notice, b.kills.into_iter().collect());
         let patches: Vec<Patch> = match fs::read(self.dir.join("land.bin")) {
             Ok(v) => lz4_flex::decompress_size_prepended(&v).map_err(|e| e.to_string()).and_then(|v| bincode::deserialize(&v).map_err(|e| e.to_string()))?,

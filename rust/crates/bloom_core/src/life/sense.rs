@@ -25,6 +25,15 @@ pub fn field(ang: f32) -> f32 {
 /// Metres at which a grown person in daylight becomes a smudge.
 pub const SIGHT: f32 = 44.0;
 
+/// How well a pair of eyes, right then left, serves so far round to the left. Straight
+/// ahead either will do; out to the side each sees what the nose hides from the other.
+pub fn by_eyes(eyes: [f32; 2], left: f32) -> f32 {
+    let best = eyes[0].max(eyes[1]);
+    let near = eyes[(left > 0.0) as usize];
+    let out = ((left.abs() - 0.62) / 0.35).clamp(0.0, 1.0);
+    best + (near - best) * out
+}
+
 impl Stage {
     /// How clearly `a` can make out `s` this instant.
     pub fn clarity(&self, r: &mut Reader, eye: Vec3, look: Vec3, s: &Shade) -> f32 {
@@ -103,12 +112,12 @@ impl Stage {
         if (tick + a.id) % 5 == 0 && !asleep && a.stance != Stance::Down {
             let (eye, look) = (a.eye(), a.look());
             let eyes = self.soc.p(a.id).body.eyes();
-            let acuity = eyes[0].max(eyes[1]);
+            let ahead = yaw_of(look);
             let store = self.store.clone();
             let mut r = Reader::new(&store);
             let v: Vec<Shade> = self.near(a.pos, 34.0).filter(|s| s.id != a.id).copied().collect();
             for s in v {
-                let c = self.clarity(&mut r, eye, look, &s) * acuity;
+                let c = self.clarity(&mut r, eye, look, &s) * by_eyes(eyes, wrap(yaw_of(s.eye - eye) - ahead));
                 if c <= 0.02 {
                     continue;
                 }
@@ -151,6 +160,8 @@ impl Stage {
                 best = Focus { at: t, who: 0, pull: 0.62, until: self.time + a.rng.range(0.5, 1.4) };
             } else if speed > 0.4 {
                 best.at = a.eye() + a.vel.normalize_or_zero() * 5.0 - Vec3::Y * a.rng.range(0.2, 0.9);
+            } else if let Some(at) = self.novelty(a) {
+                best = Focus { at, who: 0, pull: 0.55, until: self.time + a.rng.range(1.2, 2.6) };
             } else if a.rng.chance(0.5) {
                 let w = a.yaw + a.rng.range(-1.1, 1.1);
                 best.at = a.eye() + dir_of(w) * a.rng.range(3.0, 14.0) + Vec3::Y * a.rng.range(-0.8, 1.2);
@@ -213,6 +224,36 @@ impl Stage {
             }
         }
         a.head = off.clamp(-1.2, 1.2);
+    }
+
+    /// Something in this street that was not here last week. The first good look at it
+    /// settles what one thinks of it, and the town's taste shifts by a hair.
+    fn novelty(&mut self, a: &mut Live) -> Option<Vec3> {
+        if self.soc.fresh.is_empty() || !a.rng.chance(0.3) {
+            return None;
+        }
+        let ahead = dir_of(a.yaw);
+        let (l, at) = self.soc.fresh.iter().find_map(|(l, _)| {
+            let q = &self.soc.land.towns[l.0 as usize].lots[l.1 as usize].stand;
+            let (w, d) = q.span();
+            let at = Vec3::new(q.x as f32 + w as f32 * 0.5, q.y as f32 + 4.0, q.z as f32 + d as f32 * 0.5);
+            let to = Vec3::new(at.x - a.pos.x, 0.0, at.z - a.pos.z);
+            (to.length() < 24.0 && to.length() > w.max(d) as f32 * 0.6 && to.normalize_or_zero().dot(ahead) > 0.3).then_some((*l, at))
+        })?;
+        if self.judged.insert((a.id, l)) {
+            let liked = self.soc.admire(a.id, l);
+            if liked > 0.60 {
+                a.feel("joy", 0.18);
+            } else if liked < 0.38 {
+                a.feel("disgust", 0.12);
+            }
+            if a.chat.is_none() && a.say.is_none() && a.rng.chance(0.4) {
+                let t = ["What an eyesore.", "They could have asked somebody first.", "Hm. It'll do.", "Now that's new.", "That's a handsome thing.", "Somebody took their time over that."];
+                let k = if liked < 0.38 { 0 } else if liked < 0.60 { 2 } else { 4 } + a.rng.below(2);
+                self.speak(a, 0, t[k].into(), 0.4);
+            }
+        }
+        Some(at)
     }
 
     pub fn wake(&mut self, a: &mut Live) {

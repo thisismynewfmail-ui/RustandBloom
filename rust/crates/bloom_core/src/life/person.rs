@@ -334,6 +334,9 @@ pub struct Person {
     pub habit: Vec<f32>,
     pub hair: HairStyle,
     pub makeup: f32,
+    /// an imported player skin, worn instead of ordinary clothes
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guise: Option<std::sync::Arc<crate::body::guise::Guise>>,
     pub ink: Vec<Mark>,
     pub fat: f32,
     pub muscle: f32,
@@ -447,10 +450,18 @@ impl Person {
         });
         let mut marks = self.body.marks();
         marks.extend(self.ink.iter().copied());
+        let (mut pheno, mut hair) = ((*ph).clone(), self.hair.clone());
+        if let Some(g) = &self.guise {
+            // what the picture says of living things, the living parts take on
+            pheno.skin = g.tone.unwrap_or(pheno.skin);
+            pheno.form = if g.slim { crate::genome::BodyForm::Slim } else { crate::genome::BodyForm::Classic };
+            hair.dye = g.hair.or(hair.dye);
+        }
         PersonLook {
-            pheno: (*ph).clone(),
+            pheno,
             cond: Condition { age, fat: self.fat, muscle: self.muscle, pregnant: term },
-            hair: self.hair.clone(),
+            hair,
+            guise: self.guise.clone(),
             outfit: self.wear.clone(),
             seed: self.genome.dev,
             makeup: self.makeup,
@@ -475,6 +486,7 @@ impl Person {
         for g in &self.wear.items {
             k = crate::rng::splitmix(k ^ g.def as u64 ^ (g.seed as u64) << 16 ^ (g.quality as u64) << 48 ^ ((g.blood * 4.0) as u64) << 52);
         }
+        k ^= self.guise.as_ref().map_or(0, |g| g.id);
         k ^ (self.wear.off.len() as u64) << 8 ^ ((self.fat * 12.0) as u64) << 40 ^ self.hair.seed ^ (self.expecting.is_some() as u64) << 60
     }
     /// How comfortable they are about being seen as they are: 0 easy .. 1 mortified.

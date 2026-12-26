@@ -14,13 +14,14 @@ use super::talk::Topic;
 use crate::anim::clip::Act;
 use crate::anim::Stance;
 use crate::civ::arch::*;
+use super::build::Place;
 use crate::civ::town::{SpotKind, LOT, ROAD, WALL_T, WILD};
 use crate::rng::{hash, Rng};
 use crate::world::block::{self, *};
 use crate::world::chunk::{Reader, Store};
 use crate::world::props::{self, p, Use};
 use glam::Vec3;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::VecDeque;
 use std::sync::Arc;
 
@@ -187,6 +188,8 @@ pub struct Stage {
     pub flood: super::water::Flood,
     /// how good each improved bench has been made
     pub grades: FxHashMap<super::water::Cell, u8>,
+    /// who has already made up their mind about which new building
+    pub judged: FxHashSet<(Id, Place)>,
     /// the bench the player is standing at
     pub at_bench: Option<super::water::Cell>,
     /// crops and saplings on their way up
@@ -269,6 +272,7 @@ impl Stage {
             brain: Default::default(),
             flood: Default::default(),
             grades: Default::default(),
+            judged: Default::default(),
             at_bench: None,
             sown: Default::default(),
             beds: vec![],

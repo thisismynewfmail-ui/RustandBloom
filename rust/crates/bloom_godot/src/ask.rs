@@ -7,6 +7,7 @@ use bloom_core::civ::history::Kind as Size;
 use bloom_core::civ::style::PEOPLES;
 use bloom_core::body::hair::{Back, Beard, Fringe, HairStyle};
 use bloom_core::color::Canvas;
+use bloom_core::body::guise::Guise;
 use bloom_core::life::hands::Aim;
 use bloom_core::life::item::{self, *};
 use bloom_core::life::person::{Id, *};
@@ -449,6 +450,29 @@ impl BloomWorld {
             // a change of any of it is a change of look
             p.hair.seed = p.hair.seed.wrapping_add(1);
         });
+    }
+
+    /// Dress somebody in a player skin: a 64x64 picture, or a multiple of one, as RGBA
+    /// bytes. Says what is wrong with it if it will not do.
+    #[func]
+    fn wear_skin(&self, id: i64, name: GString, w: i64, h: i64, px: PackedByteArray) -> GString {
+        let g = match Guise::new(&name.to_string(), w.max(0) as usize, h.max(0) as usize, px.as_slice()) {
+            Ok(g) => std::sync::Arc::new(g),
+            Err(e) => return GString::from(e),
+        };
+        match self.stage(|st| st.disguise(id as Id, Some(g))) {
+            Some(true) => GString::new(),
+            _ => GString::from("That would not fit them."),
+        }
+    }
+    #[func]
+    fn drop_skin(&self, id: i64) {
+        self.stage(|st| st.disguise(id as Id, None));
+    }
+    /// The name of the skin somebody has on, if they have one on.
+    #[func]
+    fn skin_of(&self, id: i64) -> GString {
+        self.stage(|st| st.soc.people.get(id as usize).and_then(|p| p.guise.as_ref()).map(|g| GString::from(&g.name))).flatten().unwrap_or_default()
     }
 
     // ------------------------------------------------------------- company

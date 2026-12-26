@@ -478,6 +478,9 @@ func _inspect(r: Rect2) -> void:
 			UI.slot(self, b, not g["off"], warm(k) > 0.3)
 			UI.stack(self, b, g["item"], world, g["off"])
 			hot(k, b, _wear.bind(g["slot"], not g["off"]) if not base else Callable(), "%s%s" % [g["item"]["name"], ", stays on" if base else ""])
+		y += ceili(n / 6.0) * 52 + 14
+		if y < size.y - 150:
+			skins("skin", Rect2(x, y, w, 0), chosen, func(): who = world.person(chosen))
 
 
 func _wear(slot: String, off: bool) -> void:

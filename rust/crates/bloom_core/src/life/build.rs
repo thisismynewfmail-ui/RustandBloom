@@ -25,7 +25,7 @@ use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-type Place = (u16, u16);
+pub type Place = (u16, u16);
 
 /// Something going up.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -308,6 +308,9 @@ impl Society {
         self.towns[ti].sites.retain(|s| s.lot != l.1);
         self.land.rising.write().remove(&l);
         self.land.gone.lock().remove(&l);
+        self.fresh.push((l, self.clock.t));
+        let now = self.clock.t;
+        self.fresh.retain(|f| now - f.1 < 14.0 * crate::time::DAY);
         let a = self.arch(l);
         for g in serves(a) {
             self.towns[ti].uses[*g as usize].push(l.1);
@@ -367,12 +370,21 @@ impl Society {
         }
     }
 
-    /// Somebody has walked past and formed a view. The people's eye learns from it.
-    pub fn admire(&mut self, l: Place, liked: f32) {
+    /// Somebody has walked past and formed a view, 0 hideous .. 1 lovely. The people's
+    /// eye learns from it, and so does whoever they talk to about it.
+    pub fn admire(&mut self, who: Id, l: Place) -> f32 {
         let p = self.land.raise(l.0, l.1);
         let x = regard(&p.plan, &neighbourhood(self, l));
         let c = (self.land.towns[l.0 as usize].culture as usize).min(9);
+        let t = self.p_mut(who).pheno().temper;
+        // the curious like something different; the careful like what they know
+        let own = 0.35 + 0.22 * t.open * (x[2] + x[3] - x[8]) + 0.12 * x[4] + 0.12 * x[8] + 0.10 * x[0];
+        let liked = (self.eyes[c].run(&x) * 0.6 + own * 0.4 + self.rng.normal(0.0, 0.07)).clamp(0.0, 1.0);
         self.eyes[c].teach(&x, liked, 0.01);
+        let (name, now) = (arch::title(self.arch(l), c as u8), self.clock.t);
+        let note = format!("the new {name}, which is {}", if liked < 0.38 { "an eyesore" } else if liked < 0.60 { "no worse than the rest" } else { "a credit to the street" });
+        self.p_mut(who).remember(Memory { when: now, act: Deed::Wonder, by: 0, to: 0, place: l.0, feel: liked * 1.6 - 0.8, sure: 1.0, from: 0, note });
+        liked
     }
 }
 

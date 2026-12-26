@@ -146,6 +146,12 @@ pub struct Animator {
     placed: bool,
     pel_y: Follow<f32>,
     lean: Follow<Vec3>,
+    /// bending at the waist, degrees, to put a hand on something just out of reach
+    bow: Follow<f32>,
+    bow_goal: f32,
+    /// and at the knees, texels, when it is low as well
+    squat: Follow<f32>,
+    squat_goal: f32,
     head: Follow<Vec3>,
     chest_yaw: Follow<f32>,
     crouch: Follow<f32>,
@@ -232,6 +238,10 @@ impl Animator {
             placed: false,
             pel_y: Follow::default(),
             lean: Follow::default(),
+            bow: Follow::default(),
+            bow_goal: 0.0,
+            squat: Follow::default(),
+            squat_goal: 0.0,
             head: Follow::default(),
             chest_yaw: Follow::default(),
             crouch: Follow::default(),
@@ -479,7 +489,8 @@ impl Animator {
         let shin = (self.rest.at(B::ShinL) - self.rest.at(B::FootL)).length();
         let hip_rest = self.rest.at(B::Pelvis).y;
         let slump = 0.35 * m.sadness.max(m.grief) + 0.25 * d.signs.tired;
-        let mut drop = crouch * 10.5 * k + bk.drop * k * (1.0 - sit) + (0.25 + 0.35 * run + 0.4 * slump + 0.6 * m.fear) * k + still * 0.18 * sway.abs() * k;
+        let squat = self.squat.to(self.squat_goal, 0.12, dt);
+        let mut drop = squat + crouch * 10.5 * k + bk.drop * k * (1.0 - sit) + (0.25 + 0.35 * run + 0.4 * slump + 0.6 * m.fear) * k + still * 0.18 * sway.abs() * k;
         let limp = (d.hurt[4].max(d.hurt[5])).clamp(0.0, 1.0);
         drop += limp * 0.9 * k;
 
@@ -549,6 +560,8 @@ impl Animator {
             -yaw_walk * 1.35 + bk.spine[1],
             -(roll_walk * 0.95 + 5.0 * sway * st.sway) - limp_roll * 0.7 + bk.spine[2] - lean.z * 0.4,
         ]);
+        let bow = self.bow.to(self.bow_goal, 0.11, dt);
+        let sp = rx(-bow) * sp;
         let half = Quat::IDENTITY.slerp(sp, 0.5);
         let fl_q = Quat::from_scaled_axis(flin * 0.5);
         pose.rot[B::Spine.i()] = fl_q * half;
@@ -580,6 +593,27 @@ impl Animator {
                 sole = sole.lerp(spos, sit);
                 pitch += (sp - pitch) * sit;
                 knee_dir = knee_dir.lerp(kd, sit);
+            }
+            if i == 1 && self.act == Act::Kick {
+                let t = self.act_t;
+                let up = Vec3::new(1.5 * k, 11.0 * k, 3.0 * k);
+                let far = (thigh + shin) * 0.94;
+                let aim = d.tgt.map_or(Vec3::new(0.0, 15.0 * k, -26.0 * k), local);
+                let hit = hip + (aim - hip).normalize_or(Vec3::NEG_Z) * far.min((aim - hip).length());
+                let home = sole;
+                let (p, q) = if t < 0.17 {
+                    (home.lerp(up, ease(t / 0.17)), 0.5 * t / 0.17)
+                } else if t < 0.40 {
+                    let e = ease((t - 0.17) / 0.13);
+                    (up.lerp(hit, e), 0.5 - 1.5 * e)
+                } else {
+                    let e = ease((t - 0.40) / 0.36);
+                    (hit.lerp(home, e), -1.0 + 1.0 * e)
+                };
+                let w = self.act_w;
+                sole = sole.lerp(p, w);
+                pitch += (q - pitch) * w;
+                knee_dir = knee_dir.lerp(Vec3::new(side * 0.15, 0.7, -1.0), w);
             }
             // roll over the toes when the heel lifts, over the heel when it strikes
             let slope = clamp_rot(Quat::from_rotation_arc(Vec3::Y, (inv * f.nrm).normalize_or(Vec3::Y)), 0.7 * (1.0 - sit));
@@ -863,6 +897,7 @@ impl Animator {
     }
 
     fn hands(&mut self, pose: &mut Pose, fr: &mut Frames, d: &Drive, local: &dyn Fn(Vec3) -> Vec3) {
+        let (mut bow, mut squat) = (0.0f32, 0.0f32);
         for i in 0..2 {
             let side = if i == 0 { -1.0f32 } else { 1.0 };
             // position, weight, palm, grip from the clip; the outgoing clip fades under it
@@ -906,8 +941,23 @@ impl Animator {
             if w < 0.01 {
                 continue;
             }
+            if a == A::Tgt && w > 0.25 && d.tgt.is_some() {
+                // short of it? the back bends by just as much as is missing
+                let [_, ua, fa, ha, ..] = B::arm(side);
+                let arm = (self.rest.at(fa) - self.rest.at(ua)).length() + (self.rest.at(ha) - self.rest.at(fa)).length() + self.shape.hand_len * 0.42;
+                let sh = fr.pos(ua);
+                let up = (sh - fr.pos(B::Pelvis)).length().max(1.0);
+                let ahead = (-(p - sh).normalize_or(Vec3::Y).z).max(0.2);
+                let short = (p - sh).length() - arm * 0.97;
+                bow = bow.max((self.bow.x + (short / (up * ahead)).to_degrees() * 0.8).clamp(0.0, 46.0));
+                if self.bow.x > 26.0 {
+                    squat = squat.max((self.squat.x + (sh.y - p.y - arm * 0.45) * 0.6).clamp(0.0, 12.0 * self.shape.s));
+                }
+            }
             self.reach(pose, fr, side, p, w, palm, grip, a);
         }
+        let up = self.crouch.x < 0.3;
+        (self.bow_goal, self.squat_goal) = if up { (bow, squat) } else { (0.0, 0.0) };
     }
 
     /// Put a hand somewhere, with a believable elbow and wrist.
@@ -1437,6 +1487,48 @@ mod tests {
         }
         let h: Vec3 = a.grip(true).translation.into();
         assert!((h / 32.0 - d.tgt.unwrap()).length() < 0.06, "{}", (h / 32.0 - d.tgt.unwrap()).length());
+    }
+
+    /// A shelf a little too far off is reached by bending, not by a longer arm.
+    #[test]
+    fn they_lean_in_to_reach() {
+        let g = |_: f32, _: f32, _: f32| (0.0, Vec3::Y);
+        for tgt in [Vec3::new(0.1, 0.9, -0.52), Vec3::new(0.1, 0.5, -0.48), Vec3::new(0.0, 1.0, -0.55)] {
+            let mut a = someone();
+            let mut d = drive(&g);
+            d.act = Act::HoldHands;
+            d.tgt = Some(tgt);
+            let mut last = 0.0;
+            for f in 0..200 {
+                a.update(1.0 / 60.0, &d);
+                if f > 150 {
+                    assert!((a.bow.x - last).abs() < 0.25, "swaying: {} then {}", last, a.bow.x);
+                }
+                last = a.bow.x;
+            }
+            let h: Vec3 = a.grip(true).translation.into();
+            assert!((h / 32.0 - tgt).length() < 0.09, "{tgt} missed by {} bent {}", (h / 32.0 - tgt).length(), a.bow.x);
+            assert!(a.bow.x > 4.0, "{tgt}");
+        }
+    }
+
+    #[test]
+    fn a_kick_uses_the_foot() {
+        let g = |_: f32, _: f32, _: f32| (0.0, Vec3::Y);
+        let mut a = someone();
+        let mut d = drive(&g);
+        for _ in 0..30 {
+            a.update(1.0 / 60.0, &d);
+        }
+        d.act = Act::Kick;
+        d.tgt = Some(Vec3::new(0.0, 0.5, -0.9));
+        let (mut far, mut other) = (0.0f32, 0.0f32);
+        for _ in 0..26 {
+            a.update(1.0 / 60.0, &d);
+            far = far.max(-a.frames.pos(B::FootR).z);
+            other = other.max(-a.frames.pos(B::FootL).z);
+        }
+        assert!(far > 14.0 && other < 6.0, "foot went {far:.1} texels, the other {other:.1}");
     }
 
     #[test]

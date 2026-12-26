@@ -292,7 +292,9 @@ func _groom(r: Rect2) -> void:
 		slider("g" + k[0], Rect2(r.position.x, y + 12, r.size.x - 20, 30), g[k[0]], 0.0, 1.0, func(v): world.groom(k[0], v))
 		y += 58
 	button("roll", Rect2(r.position.x, y + 8, r.size.x, 40), "Something else entirely", func(): world.groom("any", randf()), {"icon": "swap"})
-	para(Vector2(r.position.x, y + 60), "Colour is what you were born with. Everything else is a matter of scissors.", r.size.x, 15, UI.PALE)
+	y += 62
+	UI.text(self, Vector2(r.position.x, y + 8), "Skins", 15, UI.PALE, "bold")
+	skins("skin", Rect2(r.position.x, y + 16, r.size.x, 0), 1, refresh)
 
 
 func finish() -> void:

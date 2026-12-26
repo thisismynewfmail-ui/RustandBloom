@@ -109,6 +109,8 @@ pub struct Society {
     /// places the player has built and put to use
     pub premises: Vec<super::rooms::Premises>,
     pub next_room: u32,
+    /// buildings finished in the last fortnight, and when
+    pub fresh: Vec<(super::build::Place, f64)>,
     /// lines for the player from their own shops
     pub ledger: Vec<String>,
     /// every flower anybody has raised or found
@@ -229,6 +231,7 @@ impl Society {
             culled: Default::default(),
             premises: vec![],
             next_room: 0,
+            fresh: vec![],
             ledger: vec![],
             strains: vec![],
             notices: vec![],
