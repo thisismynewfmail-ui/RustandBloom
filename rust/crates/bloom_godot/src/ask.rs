@@ -244,19 +244,7 @@ impl BloomWorld {
     /// How high somebody speaks, 1 being the middle of all voices.
     #[func]
     fn voice(&self, id: i64) -> f32 {
-        self.stage(|st| {
-            let clock = st.soc.clock;
-            if id < 1 || id as usize >= st.soc.people.len() {
-                return 1.0;
-            }
-            let p = st.soc.p_mut(id as Id);
-            let ph = p.pheno();
-            let age = p.age(&clock);
-            let grown = if p.male { 0.66 } else { 1.12 };
-            let k = if age < 15.0 { 1.62 - age * 0.03 } else { grown * (1.0 + (165.0 - ph.height) * 0.006) };
-            k * if age > 60.0 { 0.94 } else { 1.0 }
-        })
-        .unwrap_or(1.0)
+        self.stage(|st| crate::play::voice_of(st, id.max(0) as Id)).unwrap_or(1.0)
     }
     #[func]
     fn culture_here(&self) -> i64 {

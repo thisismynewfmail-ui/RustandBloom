@@ -46,6 +46,8 @@ pub struct BloomWorld {
     slip: Arc<Mutex<String>>,
     pub engines: crate::herd::Engines,
     marks: crate::marks::Marks,
+    /// frames that words have been kept waiting
+    pub late: u8,
     engine_t: f32,
     heard: u64,
     pub news: Vec<Event>,

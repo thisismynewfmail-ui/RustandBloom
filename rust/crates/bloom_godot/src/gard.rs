@@ -16,6 +16,7 @@ use bloom_core::life::plant;
 use bloom_core::life::ropes::End;
 use bloom_core::life::sense;
 use bloom_core::life::space;
+use bloom_core::life::stage::CHORES;
 use bloom_core::world::block;
 use bloom_core::world::chunk::Reader;
 use glam::Vec3;
@@ -487,6 +488,8 @@ impl BloomWorld {
             "ms" => ms, "bodies" => bodies as i64, "souls" => st.soc.count() as i64, "lost" => st.lost as i64, "found" => st.found as i64, "things" => st.things.len() as i64, "ropes" => ropes as i64, "sites" => sites as i64,
             "pace" => st.soc.pace, "beasts" => st.beasts() as i64, "machines" => st.machines() as i64,
         };
+        let chores: VarArray = CHORES.iter().zip(st.laps.now.iter().zip(&st.laps.worst)).map(|(n, (a, b))| vdict! { "name" => *n, "now" => *a, "worst" => *b }.to_variant()).collect();
+        d.set("chores", &chores);
         drop(st);
         if let Some(t) = &self.terrain {
             let t = t.bind();

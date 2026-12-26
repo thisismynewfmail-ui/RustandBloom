@@ -105,12 +105,27 @@ func _draw() -> void:
 		for i in _trace.size():
 			pts.append(Vector2(g.position.x + i * g.size.x / 119.0, g.end.y - clampf(_trace[i] / 20.0, 0.0, 1.0) * g.size.y))
 		draw_polyline(pts, HI, 1.5, true)
+	if not full:
+		_chores(Rect2(282, 60, 250, 26 + 17 * _v.get("chores", []).size()))
 	var m: Dictionary = world.mind_state() if Prefs.v["llm_on"] or Prefs.v["llm_all"] else {}
 	if not m.is_empty() and not full:
 		_model(m, Rect2(12, 306, 560, 40 + 34 * mini(m["log"].size(), 9)))
 	if full and not _d.is_empty():
 		_mind(Rect2(size.x - 606, 60, 594, minf(size.y - 260, 640)))
 		_plans(Rect2(12, 306, 300, minf(size.y - 520, 400)))
+
+
+## What each step of the simulation goes on: now, and the worst lately.
+func _chores(r: Rect2) -> void:
+	draw_style_box(UI.box(Color(0.03, 0.07, 0.09, 0.78), Color(HI, 0.4), 1, 8), r)
+	_say(r.position + Vector2(r.size.x - 12, 18), "ms now, and at worst", 11, Color(HI, 0.6), 2)
+	var y := r.position.y + 35
+	for c in _v.get("chores", []):
+		_say(Vector2(r.position.x + 12, y), c["name"], 12)
+		var k := clampf(log(1.0 + c["worst"] * 4.0) / log(80.0), 0.0, 1.0)
+		draw_rect(Rect2(r.position.x + 128, y - 8, 44 * k, 7), Color(UI.BLOOM if c["worst"] > 12.0 else HI, 0.5))
+		_say(Vector2(r.end.x - 12, y), "%.2f  %.1f" % [c["now"], c["worst"]], 12, HI, 2)
+		y += 17
 
 
 ## What the language model has been asked, and what it said.

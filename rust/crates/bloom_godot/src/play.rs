@@ -20,7 +20,7 @@ use bloom_core::life::mind::wellbeing;
 use bloom_core::life::person::{Id, *};
 use bloom_core::life::rooms;
 use bloom_core::life::space::{self, Bulk, Solid, Space, Touch};
-use bloom_core::life::stage::{signs, Event, You};
+use bloom_core::life::stage::{signs, Event, Stage, You};
 use bloom_core::life::talk::{self, Parley, Upshot};
 use bloom_core::mood::Mood;
 use bloom_core::rng::Rng;
@@ -145,6 +145,20 @@ fn box_to(b: Box_) -> Variant {
         Box_::Person(i) => (i as i64).to_variant(),
         Box_::Room(i) => Vector4i::new(i as i32, 0, 0, 0).to_variant(),
     }
+}
+
+/// How high somebody speaks, 1 being the middle of all voices.
+pub fn voice_of(st: &mut Stage, id: Id) -> f32 {
+    let clock = st.soc.clock;
+    if id < 1 || id as usize >= st.soc.people.len() {
+        return 1.0;
+    }
+    let p = st.soc.p_mut(id);
+    let ph = p.pheno();
+    let age = p.age(&clock);
+    let grown = if p.male { 0.66 } else { 1.12 };
+    let k = if age < 15.0 { 1.62 - age * 0.03 } else { grown * (1.0 + (165.0 - ph.height) * 0.006) };
+    k * if age > 60.0 { 0.94 } else { 1.0 }
 }
 
 pub fn stack_dict(s: &Stack) -> VarDictionary {
@@ -1142,6 +1156,30 @@ impl BloomWorld {
     /// What is said aloud and by whom, since last asked; and everything else that happened.
     #[func]
     fn happenings(&mut self) -> VarArray {
+        // names and voices come from the living. If they are busy the words can wait a frame
+        let talk = self.news.iter().any(|e| matches!(e, Event::Say { .. }));
+        let mut heard: FxHashMap<Id, (String, f32)> = FxHashMap::default();
+        if talk {
+            match self.sim.as_ref().and_then(|s| s.stage.try_lock()) {
+                Some(mut st) => {
+                    self.late = 0;
+                    for e in &self.news {
+                        if let Event::Say { who, .. } = e {
+                            heard.entry(*who).or_insert_with(|| {
+                                let pitch = voice_of(&mut st, *who);
+                                let p = st.soc.p(*who);
+                                (if p.tie(PLAYER).is_some_and(|t| t.known > 0.05) { p.given.clone() } else { p.role.title().to_string() }, pitch)
+                            });
+                        }
+                    }
+                }
+                None if self.late < 6 => {
+                    self.late += 1;
+                    return VarArray::new();
+                }
+                None => {}
+            }
+        }
         let v = std::mem::take(&mut self.news);
         let steps = self.cast.as_mut().map(|c| std::mem::take(&mut c.steps)).unwrap_or_default();
         let place = |c: &Option<Cast>, id: Id| c.as_ref().and_then(|c| c.at(id)).map_or(Vector3::ZERO, |(p, h)| conv::v3(p + Vec3::Y * h));
@@ -1150,11 +1188,8 @@ impl BloomWorld {
             .filter_map(|e| {
                 Some(match e {
                     Event::Say { who, to, text, secs, loud } => {
-                        let name = self.sim.as_ref().and_then(|s| s.stage.try_lock().map(|st| {
-                            let p = st.soc.p(who);
-                            if p.tie(PLAYER).is_some_and(|t| t.known > 0.05) { p.given.clone() } else { p.role.title().to_string() }
-                        })).unwrap_or_default();
-                        vdict! { "kind" => "say", "who" => who as i64, "to" => to as i64, "name" => name.as_str(), "text" => text.as_str(), "secs" => secs, "loud" => loud, "at" => place(&self.cast, who) }
+                        let (name, pitch) = heard.get(&who).cloned().unwrap_or((String::new(), 1.0));
+                        vdict! { "kind" => "say", "pitch" => pitch, "who" => who as i64, "to" => to as i64, "name" => name.as_str(), "text" => text.as_str(), "secs" => secs, "loud" => loud, "at" => place(&self.cast, who) }
                     }
                     Event::Sound { name, at, loud } => vdict! { "kind" => "sound", "name" => name, "at" => conv::v3(at), "loud" => loud },
                     Event::Blood { at, dir, amount } => {
