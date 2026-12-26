@@ -485,6 +485,11 @@ func _photograph() -> void:
 		return
 	if args.has("trip"):
 		print("opened: standing at ", world.player_spot(), " at ", hud.me["time"], ", rope ", world.carries("rope"))
+	if args.has("garden"):
+		# a bed of flowers, crossed and crossed again
+		world.show_garden(player.look_dir() * Vector3(1, 0, 1), int(args["garden"]))
+		for i in 40:
+			await get_tree().process_frame
 	if args.has("zoo"):
 		var v: PackedStringArray = BloomWorld.creatures()
 		var names := String(args["zoo"]).split(",")

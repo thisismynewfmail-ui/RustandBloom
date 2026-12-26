@@ -64,6 +64,9 @@ pub struct TownState {
     pub wed: u32,
     /// what is being built here
     pub sites: Vec<super::build::Site>,
+    /// flowers its gardeners have in hand
+    #[serde(default)]
+    pub strains: Vec<u32>,
 }
 
 pub struct Society {
@@ -103,6 +106,8 @@ pub struct Society {
     pub laid: Vec<([i32; 3], crate::world::block::State)>,
     /// each people's eye for a building
     pub eyes: Vec<crate::nn::Mlp>,
+    /// every flower anybody has raised or found
+    pub strains: Vec<super::plant::Strain>,
     /// everything anyone is asking for, in every town
     pub notices: Vec<super::board::Notice>,
     pub next_notice: u32,
@@ -217,6 +222,7 @@ impl Society {
             rain: 0.0,
             cold: 0.3,
             culled: Default::default(),
+            strains: vec![],
             notices: vec![],
             next_notice: 0,
             kills: Default::default(),
@@ -740,7 +746,7 @@ impl Society {
             let d = (lot.entry[0] as f32 - at[0]).hypot(lot.entry[2] as f32 - at[2]);
             let friends = self.here.get(&l).map_or(0, |v| v.iter().filter(|x| q.tie(**x).is_some_and(|t| t.like > 0.25)).count()) as f32;
             let crowd = self.here.get(&l).map_or(0, |v| v.len()) as f32;
-            let s = self.rng.f32() * 0.5 - d / 130.0 - (lot.order.tier as f32 - class).abs() * 0.18 + friends.min(3.0) * 0.35 + if matches!(g, Goal::Drinkup | Goal::Fun | Goal::Chat) { (crowd * 0.06).min(0.5) } else { -(crowd * 0.02) };
+            let s = self.rng.f32() * 0.5 - d / 130.0 - (lot.order.tier as f32 - class).abs() * 0.18 + friends.min(3.0) * 0.35 + match g { Goal::Drinkup | Goal::Fun | Goal::Chat => (crowd * 0.06).min(0.5), Goal::Relieve | Goal::Wash => -crowd * 0.4, _ => -(crowd * 0.02) };
             if best.is_none_or(|b| s > b.0) {
                 best = Some((s, l));
             }
@@ -1642,6 +1648,7 @@ impl Society {
             }
             self.vacancies(ti);
             self.works(ti);
+            self.gardens(ti as u16);
             if (self.today + ti as i64) % 2 == 0 {
                 self.pin_up(ti as u16);
             }

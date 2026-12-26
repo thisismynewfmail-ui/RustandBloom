@@ -164,8 +164,8 @@ pub struct Stage {
     /// how often people have failed to get where they were going, for the overlay
     pub lost: u32,
     pub found: u32,
-    /// the latest of them: who, from where, to where
-    pub woes: VecDeque<(Id, Vec3, Vec3)>,
+    /// the latest of them: who, from where, to where, and what stopped them
+    pub woes: VecDeque<(Id, Vec3, Vec3, String)>,
     pub things: Vec<super::hands::Thing>,
     pub chests: FxHashMap<(i32, i32, i32), item::Bag>,
     pub ropes: Vec<super::ropes::Rope>,
@@ -179,8 +179,18 @@ pub struct Stage {
     pub cells: rustc_hash::FxHashSet<(i32, i32)>,
     pub next_beast: u32,
     pub(super) stock_t: f32,
+    doors_t: f32,
+    /// the street door of every lot that has been looked at
+    fronts: FxHashMap<(u16, u16), Option<(i32, i32, i32)>>,
     pub(super) raid_t: f32,
     pub brain: crate::llm::brain::Brain,
+    pub flood: super::water::Flood,
+    /// crops and saplings on their way up
+    pub sown: FxHashMap<super::water::Cell, super::plant::Sown>,
+    pub beds: Vec<super::plant::Bed>,
+    /// what is on the player's fingertip: from which plant, of which strain
+    pub pollen: Option<(u32, u32)>,
+    pub(super) grow_t: f32,
     /// put to the player and not yet answered
     pub offers: Vec<crate::llm::tools::Offer>,
     pub next_offer: u32,
@@ -249,8 +259,15 @@ impl Stage {
             cells: Default::default(),
             next_beast: 0,
             stock_t: 0.0,
+            doors_t: 1.0,
+            fronts: FxHashMap::default(),
             raid_t: 30.0,
             brain: Default::default(),
+            flood: Default::default(),
+            sown: Default::default(),
+            beds: vec![],
+            pollen: None,
+            grow_t: 0.0,
             offers: vec![],
             next_offer: 0,
             messages: vec![],
@@ -296,10 +313,17 @@ impl Stage {
         }
         self.roam(dt);
         self.catch_up(dt);
+        self.run_water(dt);
+        self.grow_things(dt);
         self.swing_ropes(dt);
         self.bodies(dt);
         self.loose(dt);
         self.keep_you(dt);
+        self.doors_t -= dt;
+        if self.doors_t <= 0.0 {
+            self.doors_t = 5.0;
+            self.mind_doors();
+        }
         self.stir_witnesses();
         self.ponder(dt);
     }
@@ -591,9 +615,13 @@ impl Stage {
     fn free_seat(&self, at: Vec3) -> bool {
         !self.near(at, 0.6).any(|s| matches!(s.stance, Stance::Sit | Stance::Lie | Stance::Side) && (s.pos.y - at.y).abs() < 1.0)
     }
+    /// Free, and nobody on their way to it.
+    fn unspoken(&self, at: Vec3) -> bool {
+        self.free_seat(at) && !self.live.iter().flatten().any(|a| a.plan.iter().any(|s| matches!(s, Step::Sit { at: q, .. } | Step::Lie { at: q, .. } if (*q - at).length_squared() < 0.16)))
+    }
 
     fn seat_step(&mut self, at: Vec3, r: f32) -> Option<(Vec3, Step)> {
-        let q = self.find_prop(at, r, |q| matches!(props::DEFS[q.kind as usize].what, Use::Sit(_)) && self.free_seat(Vec3::from(q.pos)))?;
+        let q = self.find_prop(at, r, |q| matches!(props::DEFS[q.kind as usize].what, Use::Sit(_)) && self.unspoken(Vec3::from(q.pos)))?;
         let h = props::rest_height(q.kind, q.culture, q.tier);
         let mut pos = Vec3::from(q.pos);
         // long seats take whoever comes, side by side
@@ -949,7 +977,10 @@ impl Stage {
                 Reach::Cannot => {
                     // there is no way: think of something else to do
                     self.lost += 1;
-                    self.woes.push_back((a.id, a.pos, *to));
+                    let crowd = self.near(a.pos, 1.0).filter(|s| s.id != a.id).count();
+                    let next = a.way.get(a.wi).map_or("no way".into(), |w| format!("next {:?} {:.1} {:.1} {:.1}{}", w.gait, w.at.x - a.pos.x, w.at.y - a.pos.y, w.at.z - a.pos.z, if w.door { " door" } else { "" }));
+                    let why = format!("{next}, wall {:.0} {:.0}, {crowd} close by, {} bends left, {:?}", a.touch.wall.x, a.touch.wall.z, a.far.len(), a.react);
+                    self.woes.push_back((a.id, a.pos, *to, why));
                     if self.woes.len() > 64 {
                         self.woes.pop_front();
                     }
@@ -1056,9 +1087,8 @@ impl Stage {
                 }
             }
             Step::Lock { cell, shut } => {
-                if let Some(s) = self.store.get(cell.0, cell.1, cell.2).filter(|s| fast()[id(*s) as usize].kind == block::Kind::Door) {
-                    let m = if *shut { meta(s) | 16 } else { meta(s) & !16 };
-                    space::put(&self.store, cell.0, cell.1, cell.2, st(id(s), m));
+                if space::latch(&self.store, cell.0, cell.1, cell.2, *shut) {
+                    self.events.push(Event::Sound { name: "click", at: Vec3::new(cell.0 as f32 + 0.5, cell.1 as f32 + 1.0, cell.2 as f32 + 0.5), loud: 0.5 });
                 }
                 done = true;
             }
@@ -1140,6 +1170,44 @@ impl Stage {
             a.plan.push_front(Step::Go { to: Vec3::from(e), ok: 1.2, pace: Pace::Walk });
         }
     }
+    /// The hour comes when shops are shut and houses bolted, whether or not anyone is
+    /// there to see the key turned.
+    fn mind_doors(&mut self) {
+        let c = self.you.pos;
+        let hour = self.soc.clock.hour();
+        let night = !(6.0..22.0).contains(&hour);
+        let Some(t) = self.soc.land.town_at(c.x as i32, c.z as i32).cloned() else { return };
+        for (li, l) in t.lots.iter().enumerate() {
+            let e = Vec3::new(l.entry[0] as f32 + 0.5, l.entry[1] as f32, l.entry[2] as f32 + 0.5);
+            let key = (t.place, li as u16);
+            let a = l.order.arch;
+            if (e.x - c.x).hypot(e.z - c.z) > 80.0 || super::sense::public(a) || !self.soc.land.stands(key) || !self.store.loaded(l.entry[0], l.entry[2]) {
+                continue;
+            }
+            let up = |i: Id| self.soc.errands[i as usize].as_ref().is_some_and(|e| e.goal != Goal::Sleep && e.arrive <= self.soc.clock.t);
+            let bolt = if ARCHES[a as usize].cat == Cat::Home {
+                // an empty house, or one where everybody is abed
+                !self.soc.present(key).any(up) && (night || self.soc.present(key).next().is_none())
+            } else {
+                self.soc.lots.get(&key).is_some_and(|f| !f.is_open(hour)) && !self.soc.present(key).any(|i| self.soc.errands[i as usize].as_ref().is_some_and(|e| e.goal == Goal::Work && e.arrive <= self.soc.clock.t))
+            };
+            let door = *self.fronts.entry(key).or_insert(None);
+            let Some(d) = door.or_else(|| self.door_near(e, 3)) else { continue };
+            self.fronts.insert(key, Some(d));
+            // nobody has a door locked in their face
+            if self.near(Vec3::new(d.0 as f32 + 0.5, d.1 as f32, d.2 as f32 + 0.5), 2.4).next().is_some() {
+                continue;
+            }
+            let Some(s) = self.store.get(d.0, d.1, d.2) else { continue };
+            if (meta(s) & 16 != 0) != bolt {
+                if bolt && meta(s) & 4 != 0 {
+                    self.swing(d, false);
+                }
+                space::latch(&self.store, d.0, d.1, d.2, bolt);
+            }
+        }
+    }
+
     fn door_near(&self, at: Vec3, r: i32) -> Option<(i32, i32, i32)> {
         let c = at.floor().as_ivec3();
         let mut rd = Reader::new(&self.store);
@@ -1178,7 +1246,18 @@ impl Stage {
     fn legs(&self, a: &Live) -> Legs {
         let b = &self.soc.p(a.id).body;
         let sound = b.gait() > 0.5;
-        Legs { tall: a.tall, swim: true, crawl: sound, jump: sound && a.bound == Bound::Free, drop: 2.4 + a.dare, key: true }
+        let q = self.soc.p(a.id);
+        // one's own door, one's place of work, and wherever one is expected
+        let e = self.soc.errands[a.id as usize].as_ref();
+        let guest = e.filter(|e| matches!(e.goal, Goal::Visit | Goal::Court | Goal::Steal | Goal::Work | Goal::Guard | Goal::Sleep | Goal::Heal | Goal::Build)).and_then(|e| e.lot);
+        let mut keys = [[0; 4]; 3];
+        for (k, l) in keys.iter_mut().zip([q.home.map(|h| (h.town, h.lot)), q.post.map(|h| (h.town, h.lot)), guest]) {
+            if let Some(l) = l.and_then(|l| self.soc.land.towns.get(l.0 as usize)?.lots.get(l.1 as usize)) {
+                let (w, d) = l.stand.span();
+                *k = [l.stand.x - 2, l.stand.z - 2, l.stand.x + w + 2, l.stand.z + d + 2];
+            }
+        }
+        Legs { tall: a.tall, swim: true, crawl: sound, jump: sound && a.bound == Bound::Free, drop: 2.4 + a.dare, key: q.role.law(), keys, squeeze: false }
     }
 
     /// Make for a place. Long ways follow the streets.
@@ -1192,6 +1271,7 @@ impl Stage {
         }
         if a.goal.is_none_or(|g| (g - to).length() > 0.6) {
             a.halt();
+            a.queue = 0.0;
             a.goal = Some(to);
         }
         if a.wi >= a.way.len() {
@@ -1209,7 +1289,13 @@ impl Stage {
             let (at, near) = match a.far.front() { Some(f) => (*f, 3.0), None => (to, ok) };
             let legs = self.legs(a);
             let last = a.far.is_empty();
-            let (way, good) = self.space.path(&self.store, a.pos, at, near, &legs, if last { 9000 } else { 4500 });
+            let most = if last { 9000 } else { 4500 };
+            let (mut way, mut good) = self.space.path(&self.store, a.pos, at, near, &legs, most);
+            if way.is_empty() && !good {
+                // hemmed in by tables: over the top, then
+                (way, good) = self.space.path(&self.store, a.pos, at, near, &Legs { squeeze: true, ..legs }, most);
+                a.over = self.time + 4.0;
+            }
             a.way = way;
             a.wi = 0;
             if !good {
@@ -1292,21 +1378,32 @@ impl Stage {
             let e = flat(n.at - a.pos).normalize_or_zero();
             dir = (dir + e * (0.8 - dist) * 0.7).normalize_or(dir);
         }
-        // step round people
+        // somebody is standing just where we are bound: wait our turn
         let me = a.pos;
+        if last && a.far.is_empty() && dist < 2.2 && a.queue < 24.0 {
+            let there = flat(to);
+            if self.near(to, 1.1).any(|s| s.id != a.id && s.kind == Being::Person && flat(s.pos - to).length() < 0.62 && s.vel.length() < 0.25 && (s.pos.y - to.y).abs() < 1.2) {
+                a.queue += dt;
+                a.stuck = 0.0;
+                self.turn(a, yaw_of(there - flat(me)), dt);
+                return Reach::Going(Vec3::ZERO);
+            }
+        }
+        // step round people, or when it is too tight for that, edge past them
+        let ease = (1.15 - a.stuck * 1.3).clamp(0.10, 1.0);
         let mut push = Vec3::ZERO;
         for s in self.near(me, 1.7).filter(|s| s.id != a.id && !matches!(s.stance, Stance::Sit | Stance::Lie | Stance::Side) && (s.pos.y - me.y).abs() < 1.2) {
             let r = flat(me - s.pos);
             let q = r.length().max(0.05);
             let ahead = -r.dot(dir) / q;
             if q < 0.62 {
-                push += r / q * (0.62 - q) * 2.6;
+                push += r / q * (0.62 - q) * 2.6 * ease;
             } else if ahead > 0.6 {
                 // keep to the right
                 let right = Vec3::new(-dir.z, 0.0, dir.x);
-                push += right * (1.7 - q) * 0.45;
+                push += right * (1.7 - q) * 0.45 * ease;
                 if q < 0.95 && s.vel.dot(dir) < 0.3 {
-                    v *= 0.7;
+                    v *= 1.0 - 0.3 * ease;
                 }
             }
         }
@@ -1336,6 +1433,24 @@ impl Stage {
         let need = 1.0 - l.iter().copied().fold(1.0, f32::min);
         let t = q.pheno.as_ref().map_or((0.0, 0.0), |p| (p.temper.neuro, p.temper.novelty));
         need * 1.3 + q.mood.boredom * 0.4 + a.heat.fear * 0.8 + 0.15 * t.1 - 0.25 * t.0 - 0.45 - a.dare * 0.11
+    }
+
+    /// Where a journey breaks down, hop by hop: for whoever is mending the streets.
+    pub fn explain(&mut self, id: Id, from: Vec3, to: Vec3, ok: f32) -> String {
+        let v = self.streets(id, from, to);
+        let legs = Legs { key: true, ..Default::default() };
+        let mut at = from;
+        let mut out = format!("{} bends", v.len());
+        for (k, (p, near, most)) in v.iter().map(|p| (*p, 3.0, 4500)).chain([(to, ok, 9000)]).enumerate() {
+            let (w, good) = self.space.path(&self.store, at, p, near, &legs, most);
+            let end = w.last().map_or(at, |w| w.at);
+            if !good {
+                let more = self.space.path(&self.store, at, p, near, &legs, 60000);
+                out += &format!("; hop {k} {at:.0}->{p:.0} fails at {end:.0} ({:.0} m short), with patience {} in {} legs", (end - p).length(), more.1, more.0.len());
+            }
+            at = end;
+        }
+        out
     }
 
     /// The way through town by street, as a handful of bends.
@@ -1457,7 +1572,7 @@ impl Stage {
         let spans = self.space.spans(&self.store, (a.pos.x.floor() as i32) >> 5, (a.pos.z.floor() as i32) >> 5);
         let store = self.store.clone();
         let mut r = Reader::new(&store);
-        self.sol.gather(&mut r, spans.as_ref(), lo, hi);
+        self.sol.gather(&mut r, spans.as_ref().filter(|_| a.over < self.time), lo, hi);
         let step = if a.touch.ground || a.stance == Stance::Climb { 0.62 } else { 0.35 };
         let mut t = Touch::default();
         // small steps so that nobody is ever inside a wall

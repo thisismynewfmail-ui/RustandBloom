@@ -27,6 +27,14 @@ pub const COVER: u16 = 128;
 pub const STAIR: u16 = 256;
 /// which way a stair climbs, two bits
 const RISES: u16 = 9;
+/// Something narrow stands between the middle of this cell and the next one north, east,
+/// south or west: four bits.
+const BAR: u16 = 11;
+/// Something stands at a corner: no cutting across.
+const POST: u16 = 1 << 15;
+const BARRED: u16 = 15 << BAR | POST;
+/// Half a body's width, and a finger more.
+const GIRTH: f32 = 0.22;
 
 /// One surface a person could stand on.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -70,22 +78,30 @@ pub fn prop_box(q: &props::Prop) -> [f32; 6] {
 }
 
 impl Spans {
-    pub fn build(c: &Column) -> Spans {
+    /// `over`: furniture next door that reaches across the line.
+    pub fn build(c: &Column, over: &[[f32; 6]]) -> Spans {
         let mut furn = vec![];
         for q in &c.props {
             if props::DEFS[q.kind as usize].solid {
                 furn.push((prop_box(q), q.id));
             }
         }
+        let mine = furn.len();
+        furn.extend(over.iter().map(|b| (*b, 0)));
         let mut start = Box::new([0u16; 1025]);
         let mut v = Vec::with_capacity(2600);
         // tops of each section that hold anything but one see-through or solid block
         let busy: Vec<i32> = (0..SECTIONS as i32).filter(|s| !matches!(&c.sec[*s as usize], Sec::Same(a) if *a == AIR)).collect();
         let hi = busy.last().map_or(0, |s| (s + 1) * 32);
+        let mut close: Vec<[f32; 6]> = vec![];
         for z in 0..32 {
             for x in 0..32 {
                 let i = (z << 5 | x) as usize;
                 start[i] = v.len() as u16;
+                let (fx, fz) = ((c.cx * 32 + x) as f32 + 0.5, (c.cz * 32 + z) as f32 + 0.5);
+                const R: f32 = 1.0 + GIRTH;
+                close.clear();
+                close.extend(furn.iter().map(|f| f.0).filter(|b| fx + R > b[0] && fx - R < b[3] && fz + R > b[2] && fz - R < b[5]));
                 let mut y = 1;
                 let mut below = c.get(x, 0, z);
                 while y <= hi.min(HEIGHT - 1) {
@@ -147,10 +163,22 @@ impl Spans {
                         }
                         let clear = ((ceil - top) * 8.0) as i32;
                         if clear >= 7 {
-                            let (fx, fz) = ((c.cx * 32 + x) as f32 + 0.5, (c.cz * 32 + z) as f32 + 0.5);
-                            // the middle of the cell must be free of tables
-                            if furn.iter().any(|(b, _)| fx + 0.21 > b[0] && fx - 0.21 < b[3] && fz + 0.21 > b[2] && fz - 0.21 < b[5] && b[1] < top + 1.3 && b[4] > top + 0.3) {
-                                flags |= FURN;
+                            for b in close.iter().filter(|b| b[1] < top + 1.3 && b[4] > top + 0.3) {
+                                let hit = |x0: f32, z0: f32, x1: f32, z1: f32| x1 + GIRTH > b[0] && x0 - GIRTH < b[3] && z1 + GIRTH > b[2] && z0 - GIRTH < b[5];
+                                // the middle of the cell must be free of tables
+                                if hit(fx, fz, fx, fz) {
+                                    flags |= FURN;
+                                }
+                                // and so must the way out of it
+                                for (d, (dx, dz)) in DIR.iter().enumerate() {
+                                    let (tx, tz) = (fx + *dx as f32, fz + *dz as f32);
+                                    if hit(fx.min(tx), fz.min(tz), fx.max(tx), fz.max(tz)) {
+                                        flags |= 1 << (BAR + d as u16);
+                                    }
+                                }
+                                if [(0.5, 0.5), (0.5, -0.5), (-0.5, 0.5), (-0.5, -0.5)].iter().any(|(a, q)| hit(fx + a, fz + q, fx + a, fz + q)) {
+                                    flags |= POST;
+                                }
                             }
                             let cell = if top.fract() > 0.97 { top.ceil() } else { top.floor() };
                             v.push(Span { y: cell as u8, lift: ((top - cell).max(0.0) * 16.0) as u8, clear: clear.min(31) as u8, flags });
@@ -168,6 +196,7 @@ impl Spans {
             }
         }
         start[1024] = v.len() as u16;
+        furn.truncate(mine);
         Spans { ver: c.ground, start, v, furn }
     }
 }
@@ -240,12 +269,22 @@ pub struct Legs {
     pub jump: bool,
     /// longest drop they would take, metres
     pub drop: f32,
-    /// has the key to doors that are locked
+    /// has the key to every door there is
     pub key: bool,
+    /// or only to those within these bounds: x0 z0 x1 z1
+    pub keys: [[i32; 4]; 3],
+    /// will climb over the furniture if there is no other way
+    pub squeeze: bool,
 }
 impl Default for Legs {
     fn default() -> Self {
-        Legs { tall: 1.7, swim: true, crawl: true, jump: true, drop: 3.0, key: false }
+        Legs { tall: 1.7, swim: true, crawl: true, jump: true, drop: 3.0, key: false, keys: [[0; 4]; 3], squeeze: false }
+    }
+}
+
+impl Legs {
+    pub fn opens(&self, x: i32, z: i32) -> bool {
+        self.key || self.keys.iter().any(|k| x >= k[0] && z >= k[1] && x < k[2] && z < k[3])
     }
 }
 
@@ -274,7 +313,15 @@ impl Space {
                 return Some(s.clone());
             }
         }
-        let s = Arc::new(Spans::build(&c));
+        let (x0, z0) = ((cx * 32) as f32, (cz * 32) as f32);
+        let mut over = vec![];
+        for (dx, dz) in [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] {
+            // whoever is changing the ground next door can be waited for another time
+            let Some(n) = store.col(cx + dx, cz + dz) else { continue };
+            let Some(n) = n.try_read() else { continue };
+            over.extend(n.props.iter().filter(|q| props::DEFS[q.kind as usize].solid && q.pos[0] > x0 - 3.0 && q.pos[0] < x0 + 35.0 && q.pos[2] > z0 - 3.0 && q.pos[2] < z0 + 35.0).map(prop_box).filter(|b| b[3] > x0 - 1.0 && b[0] < x0 + 33.0 && b[5] > z0 - 1.0 && b[2] < z0 + 33.0));
+        }
+        let s = Arc::new(Spans::build(&c, &over));
         self.spans.insert((cx, cz), s.clone());
         Some(s)
     }
@@ -333,6 +380,9 @@ impl Space {
                 first = self.stand(store, p);
             }
         }
+        if first.is_none() && legs.squeeze {
+            first = self.spans(store, sx >> 5, sz >> 5).and_then(|s| s.at(sx, sz).iter().filter(|s| (s.height() - from.y).abs() < 1.3).min_by(|a, b| (a.height() - from.y).abs().total_cmp(&(b.height() - from.y).abs())).copied());
+        }
         let Some(first) = first else { return (vec![], false) };
         let tall = ((legs.tall * 8.0) as u8).max(8);
         let h = |x: i32, y: f32, z: i32| {
@@ -389,11 +439,14 @@ impl Space {
                 if d >= 4 && !([(N, E), (E, S), (S, W), (W, N)][d - 4].0 < 4 && side[[N, E, S, W][d - 4]] && side[[E, S, W, N][d - 4]]) {
                     continue;
                 }
+                if !legs.squeeze && (d < 4 && me.flags >> BAR >> d & 1 == 1 || d >= 4 && me.flags & POST != 0) {
+                    continue;
+                }
                 let (tx, tz) = (x + dx, z + dz);
                 let Some(tp) = self.here(store, &mut last, tx, tz).cloned() else { continue };
                 let step = if d < 4 { 1.0 } else { 1.414 };
                 for t in tp.at(tx, tz) {
-                    if t.flags & (FURN | HOT) != 0 || (t.flags & LOCKED != 0 && !legs.key) {
+                    if t.flags & HOT != 0 || t.flags & FURN != 0 && !legs.squeeze || t.flags & LOCKED != 0 && !legs.opens(tx, tz) {
                         continue;
                     }
                     let rise = t.height() - me.height();
@@ -407,8 +460,8 @@ impl Space {
                             continue;
                         }
                     }
-                    let clear = t.clear;
-                    let mut c = step;
+
+                    let mut c = step + if t.flags & FURN != 0 { 4.0 } else { 0.0 };
                     let mut gait = Gait::Walk;
                     if t.flags & DEEP != 0 {
                         if !legs.swim {
@@ -428,8 +481,9 @@ impl Space {
                         }
                     }
                     // the gap must also be tall enough at the threshold between levels
-                    let gap = (clear as f32 / 8.0).min(me.height() + me.clear as f32 / 8.0 - t.height()).min(clear as f32 / 8.0);
-                    let gap = if me.clear == 31 { clear as f32 / 8.0 } else { gap };
+                    // (whoever steps down goes under the lintel at the height they came from)
+                    let ceil = |s: &Span| if s.clear >= 31 { s.height() + 9.0 } else { s.height() + s.clear as f32 / 8.0 };
+                    let gap = ceil(&me).min(ceil(t)) - me.height().max(t.height());
                     if gap * 8.0 + 0.5 < tall as f32 {
                         if !legs.crawl || gap < 0.86 || gait == Gait::Swim {
                             continue;
@@ -528,6 +582,7 @@ impl Space {
         }
         let side = Vec3::new(-d.z, 0.0, d.x) / len * 0.32;
         let n = (len / 0.35).ceil() as i32;
+        let mut narrow: Vec<Arc<Spans>> = vec![];
         for s in [side, -side] {
             let mut y = a.y;
             let mut last = (i32::MIN, 0);
@@ -543,6 +598,9 @@ impl Space {
                 if q.flags & (FURN | HOT | DOOR | WET | DEEP | CLIMB | STAIR) != 0 || q.clear < 14 {
                     return false;
                 }
+                if q.flags & BARRED != 0 && !narrow.iter().any(|x| Arc::ptr_eq(x, &sp)) {
+                    narrow.push(sp.clone());
+                }
                 y = q.height();
             }
             // the same floor all the way, not the one below
@@ -550,7 +608,19 @@ impl Space {
                 return false;
             }
         }
-        true
+        // squeezing past something narrow: look at the thing itself
+        let (lo, hi) = (a.y.min(b.y), a.y.max(b.y));
+        let inv = Vec3::new(1.0 / if d.x.abs() < 1e-5 { 1e-5 } else { d.x }, 0.0, 1.0 / if d.z.abs() < 1e-5 { 1e-5 } else { d.z });
+        !narrow.iter().flat_map(|s| s.furn.iter()).any(|(q, _)| {
+            if q[1] > hi + 1.3 || q[4] < lo + 0.3 {
+                return false;
+            }
+            const M: f32 = GIRTH + 0.03;
+            let (x0, x1) = ((q[0] - M - a.x) * inv.x, (q[3] + M - a.x) * inv.x);
+            let (z0, z1) = ((q[2] - M - a.z) * inv.z, (q[5] + M - a.z) * inv.z);
+            let (t0, t1) = (x0.min(x1).max(z0.min(z1)), x0.max(x1).min(z0.max(z1)));
+            t0 < t1 && t1 > 0.0 && t0 < 1.0
+        })
     }
 }
 
@@ -940,6 +1010,22 @@ pub fn put(store: &Store, x: i32, y: i32, z: i32, s: State) -> Option<State> {
 }
 
 /// Swing a door, both halves of it.
+/// Turn the key in a door, both halves of it. True if that changed anything.
+pub fn latch(store: &Store, x: i32, y: i32, z: i32, shut: bool) -> bool {
+    let Some(s) = store.get(x, y, z).filter(|s| fast()[id(*s) as usize].kind == Kind::Door) else { return false };
+    let y0 = if meta(s) & 8 != 0 { y - 1 } else { y };
+    let mut did = false;
+    for y in [y0, y0 + 1] {
+        if let Some(q) = store.get(x, y, z).filter(|q| id(*q) == id(s)) {
+            let m = if shut { meta(q) | 16 } else { meta(q) & !16 };
+            if m != meta(q) {
+                put(store, x, y, z, st(id(q), m));
+                did = true;
+            }
+        }
+    }
+    did
+}
 pub fn swing(store: &Store, x: i32, y: i32, z: i32, open: bool) -> bool {
     let Some(s) = store.get(x, y, z) else { return false };
     if fast()[id(s) as usize].kind != Kind::Door || (meta(s) & 4 != 0) == open {

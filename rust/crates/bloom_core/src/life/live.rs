@@ -150,6 +150,10 @@ pub struct Live {
     pub far: VecDeque<Vec3>,
     pub stuck: f32,
     pub tries: u8,
+    /// how long they have been waiting their turn for the place they want
+    pub queue: f32,
+    /// until when they are clambering over the furniture
+    pub over: f32,
     pub was: Vec3,
     pub dare: f32,
     pub doors: Vec<((i32, i32, i32), f32)>,
@@ -218,6 +222,8 @@ impl Live {
             far: VecDeque::new(),
             stuck: 0.0,
             tries: 0,
+            queue: 0.0,
+            over: 0.0,
             was: pos,
             dare: 0.0,
             doors: vec![],

@@ -64,8 +64,8 @@ fn main() {
                 }
             }
         }
-        for (w, f, t) in st.woes.drain(..) {
-            let g = st.soc.errands[w as usize].as_ref().map(|e| format!("{:?}", e.goal)).unwrap_or_default();
+        for (w, f, t, why) in st.woes.drain(..) {
+            let g = why;
             let e = woes.entry((w, (t.x as i32, t.y as i32, t.z as i32))).or_insert((0u32, f, t, g));
             e.0 += 1;
         }
@@ -85,8 +85,8 @@ fn main() {
             }
         }
     }
-    let live: Vec<&Live> = st.live.iter().flatten().map(|b| &**b).collect();
-    println!("{} ({:?}): {} on stage, {:.2} ms a step on average, {worst:.1} worst; reached {} of {} places; {} badly placed; {}", s.name, s.kind, live.len(), sum / n as f32, st.found, st.found + st.lost, inside, st.soc.clock.clock());
+    let on = st.live.iter().flatten().count();
+    println!("{} ({:?}): {} on stage, {:.2} ms a step on average, {worst:.1} worst; reached {} of {} places; {} badly placed; {}", s.name, s.kind, on, sum / n as f32, st.found, st.found + st.lost, inside, st.soc.clock.clock());
     println!("{} lines spoken, e.g.", said.len());
     for (w, t) in said.iter().step_by((said.len() / 14).max(1)).take(14) {
         println!("   {}: {t}", st.soc.p(*w).given);
@@ -94,7 +94,7 @@ fn main() {
     println!("sounds {sounds:?}");
     let mut w: Vec<_> = woes.into_iter().collect();
     w.sort_by_key(|x| std::cmp::Reverse(x.1 .0));
-    for ((id, _), (n, f, t, g)) in w.iter().take(8) {
+    for ((id, _), (n, f, t, g)) in w.iter().take(14) {
         let near = st.space.stand(&st.store, *f);
         let (way, ok) = st.space.path(&st.store, *f, *t, 1.0, &bloom_core::life::space::Legs { key: true, ..Default::default() }, 30000);
         if std::env::var("LOOK").is_ok() {
@@ -111,11 +111,12 @@ fn main() {
             }
         }
         println!("   {n:5}x {} wanted ({g}) {f:.1} -> {t:.1}; stands on {near:?}; from there {ok} in {} legs, ends {:?}", st.soc.p(*id).given, way.len(), way.last().map(|w| w.at));
+        println!("           {}", st.explain(*id, *f, *t, 1.0));
     }
     let mut v: Vec<_> = acts.into_iter().collect();
     v.sort_by_key(|x| std::cmp::Reverse(x.1));
     println!("bodies {}", v.iter().take(26).map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", "));
-    for a in live.iter().take(12) {
+    for a in st.live.iter().flatten().take(12) {
         println!("   {:22} {}; {:?}", st.soc.p(a.id).name(), st.soc.status(a.id), a.plan.front());
     }
 }

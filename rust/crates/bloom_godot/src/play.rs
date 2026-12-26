@@ -149,7 +149,7 @@ pub fn stack_dict(s: &Stack) -> VarDictionary {
         What::Block => "block", What::Goods => "goods", What::Material => "material", What::Food { .. } => "food", What::Use(_) => "tool", What::Weapon(_) => "weapon", What::Ammo => "ammo",
         What::Heal(_) => "medicine", What::Seed(_) => "seed", What::Wear => "clothing", What::Coin => "coin",
     };
-    let look = s.wear.as_ref().map_or(0, |g| g.seed as u64 ^ (g.quality as u64) << 32 ^ (g.def as u64) << 40);
+    let look = s.wear.as_ref().map_or(if matches!(s.id, FLOWER_SEED | CUT_FLOWER) { s.data as u64 } else { 0 }, |g| g.seed as u64 ^ (g.quality as u64) << 32 ^ (g.def as u64) << 40);
     let info = match d.kind {
         What::Food { food, water, drunk, .. } => format!("feeds {:.0}, quenches {:.0}{}", food * 100.0, water * 100.0, if drunk > 0.0 { ", strong" } else { "" }),
         What::Weapon(a) if a.ammo != 0 => format!("harm {:.0}, {} in it", a.damage * a.pellets as f32, s.data),
@@ -706,7 +706,23 @@ impl BloomWorld {
         let mut out = VarDictionary::new();
         let mut used = false;
         match s.def().kind {
-            What::Block => used = st.build(&a, s.id, self.play.form, turn),
+            What::Block => {
+                used = st.build(&a, s.id, self.play.form, turn);
+                if used && s.id == SAPLING {
+                    if let Aim::Block { cell, next, .. } = &a {
+                        let c = if st.store.get(cell.0, cell.1, cell.2).is_some_and(|b| id(b) == SAPLING) { *cell } else { *next };
+                        st.sow(c, s.data);
+                    }
+                }
+            }
+            What::Material if s.id == FLOWER_SEED => {
+                if let Aim::Block { at, normal, .. } = &a {
+                    used = normal.y > 0.5 && st.bed_out(*at, s.data);
+                    if !used {
+                        out.set("say", "It wants open ground.");
+                    }
+                }
+            }
             What::Food { .. } | What::Heal(_) => {
                 if let Some(m) = st.consume(slot) {
                     out.set("say", m.as_str());
@@ -728,6 +744,7 @@ impl BloomWorld {
                     if id(*state) == FARMLAND && st.store.get(cell.0, cell.1 + 1, cell.2) == Some(AIR) {
                         space::put(&st.store, cell.0, cell.1 + 1, cell.2, st_of(crop, 0));
                         st.changed((cell.0, cell.1 + 1, cell.2));
+                        st.sow((cell.0, cell.1 + 1, cell.2), 0);
                         st.me().practise(Skill::Farm, 0.1);
                         used = true;
                     } else {
@@ -1063,6 +1080,9 @@ impl BloomWorld {
                 mine.or_else(|| st.live.iter().flatten().flat_map(|a| st.soc.p(a.id).wear.items.iter()).find(|g| hit(g)).cloned()).or_else(|| st.soc.lots.values().flat_map(|f| f.stock.iter().filter_map(|s| s.wear.as_ref())).find(|g| hit(g)).cloned())
             });
             g.map_or_else(|| things::icon(id, 1, 48), |g| things::wear_icon(&g, 48))
+        } else if matches!(id, FLOWER_SEED | CUT_FLOWER) {
+            let l = self.stage(|st| st.soc.strain(look as u32).map(|s| s.look)).flatten();
+            things::flower_icon(id == FLOWER_SEED, l.unwrap_or(things::ANY_FLOWER), 48)
         } else {
             things::icon(id, 1, 48)
         };

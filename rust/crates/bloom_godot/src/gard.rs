@@ -14,7 +14,9 @@ use bloom_core::life::mind::{self, Goal};
 use bloom_core::life::person::{Id, *};
 use bloom_core::life::ropes::End;
 use bloom_core::life::sense;
+use bloom_core::life::space;
 use bloom_core::world::block;
+use bloom_core::world::chunk::Reader;
 use glam::Vec3;
 use godot::prelude::*;
 
@@ -251,6 +253,30 @@ impl BloomWorld {
             }
         }
         VarDictionary::new()
+    }
+    /// Bed out a row of flowers before the player, each crossed from the last, full grown.
+    #[func]
+    fn show_garden(&self, ahead: Vector3, n: i64) {
+        let (at, dir) = (self.play.pos, conv::g3(ahead).normalize_or(Vec3::NEG_Z));
+        let side = Vec3::new(-dir.z, 0.0, dir.x);
+        self.stage(|st| {
+            let mut have = vec![st.soc.wildflower(100, 100), st.soc.wildflower(9000, 200), st.soc.wildflower(200, 9000)];
+            for i in 0..n.clamp(1, 60) {
+                let (a, b) = (have[st.rng.below(have.len())], have[st.rng.below(have.len())]);
+                if let Some(x) = st.soc.cross(a, b, PLAYER) {
+                    have.push(x);
+                }
+                let p = at + dir * (1.4 + (i / 9) as f32 * 0.7) + side * ((i % 9) as f32 - 4.0) * 0.45;
+                let y = space::footing(&mut Reader::new(&st.store), p.x, p.y + 1.2, p.z).0;
+                let x = *have.last().expect("three to begin with");
+                if st.bed_out(Vec3::new(p.x, y, p.z), x) {
+                    if let Some(b) = st.beds.last_mut() {
+                        b.since -= bloom_core::time::DAY * 30.0;
+                    }
+                }
+            }
+            st.grow_things(9.0);
+        });
     }
     /// Bring the night shift down on the player.
     #[func]
