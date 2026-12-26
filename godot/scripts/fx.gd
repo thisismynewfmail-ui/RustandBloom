@@ -213,7 +213,7 @@ func _ropes() -> void:
 	var all: Array = world.ropes()
 	var n := [0, 0]
 	for r in all:
-		n[1 if r["chain"] else 0] += r["pts"].size() - 1
+		n[1 if r["chain"] else 0] += r["pts"].size() - 1 + r["tails"].size() / 2 * TAIL
 	for k in 2:
 		if _cords[k].multimesh.instance_count < n[k]:
 			_cords[k].multimesh.instance_count = n[k] + 32
@@ -223,13 +223,25 @@ func _ropes() -> void:
 		var k := 1 if r["chain"] else 0
 		var p: PackedVector3Array = r["pts"]
 		for i in p.size() - 1:
-			var d := p[i + 1] - p[i]
-			var l := maxf(d.length(), 0.001)
-			var b := Basis.looking_at(d / l, Vector3.UP if absf(d.y / l) < 0.98 else Vector3.RIGHT)
-			if k == 1 and i % 2 == 1:
-				b = b.rotated(d / l, PI * 0.5)
-			_cords[k].multimesh.set_instance_transform(at[k], Transform3D(b.scaled_local(Vector3(1, 1, l * 1.06)), (p[i] + p[i + 1]) * 0.5))
-			at[k] += 1
+			_link(k, at, p[i], p[i + 1], i)
+		# split at the end, one tail to each wrist
+		var q: PackedVector3Array = r["tails"]
+		for j in q.size() / 2:
+			for i in TAIL:
+				_link(k, at, q[j * 2].lerp(q[j * 2 + 1], float(i) / TAIL), q[j * 2].lerp(q[j * 2 + 1], float(i + 1) / TAIL), i)
+
+
+const TAIL := 3
+
+
+func _link(k: int, at: Array, a: Vector3, b: Vector3, i: int) -> void:
+	var d := b - a
+	var l := maxf(d.length(), 0.001)
+	var t := Basis.looking_at(d / l, Vector3.UP if absf(d.y / l) < 0.98 else Vector3.RIGHT)
+	if k == 1 and i % 2 == 1:
+		t = t.rotated(d / l, PI * 0.5)
+	_cords[k].multimesh.set_instance_transform(at[k], Transform3D(t.scaled_local(Vector3(1, 1, l * 1.06)), (a + b) * 0.5))
+	at[k] += 1
 
 
 # ------------------------------------------------------------- storms

@@ -56,9 +56,20 @@ func _ready() -> void:
 		_photograph_title()
 	elif args.has("play") or args.has("shot"):
 		var opts := {"seed": int(args.get("seed", "5")), "view": int(args.get("view", "5"))}
+		if args.has("mind"):
+			# talk to a model at this address, for this run only
+			for k in ["llm_on", "llm_all"]:
+				Prefs.v[k] = true
+			Prefs.v["llm_url"] = args["mind"]
 		if args.has("lore"):
-			Prefs.v["llm_url"] = args.get("mind", Prefs.v["llm_url"])
 			opts["lore"] = 1
+		if args.has("soak"):
+			var k: Node = load("res://scripts/soak.gd").new()
+			k.game = self
+			k.left = float(args["soak"])
+			args["name"] = Worlds.free_name("Soak %d" % opts["seed"])
+			opts["name"] = args["name"]
+			add_child(k)
 		start(opts, {"culture": int(args.get("culture", "0")), "male": args.has("male"), "given": "Ash", "place": args.get("place", "")})
 	else:
 		open("title")
@@ -476,11 +487,6 @@ func _photograph_title() -> void:
 
 
 func _photograph() -> void:
-	if args.has("mind"):
-		for k in ["llm_on", "llm_all"]:
-			Prefs.v[k] = true
-		Prefs.v["llm_url"] = args["mind"]
-		world.mind_set(Prefs.mind())
 	if args.has("hour"):
 		world.set_time(float(args["hour"]), float(args.get("season", "0.8")))
 	if args.has("cloud") or args.has("rain"):
@@ -653,6 +659,10 @@ func _tour() -> void:
 			o["id"] = id
 		if o.has("give"):
 			world.gain(o["give"], 8)
+		if o.has("send"):
+			# a few words to whoever is nearest, and their thread
+			world.text_to(id, String(o["send"]).replace("_", " "))
+			o["with"] = id
 		if n == "debug":
 			_debug()
 			overlay.full = true
@@ -661,6 +671,14 @@ func _tour() -> void:
 		var t0 := Time.get_ticks_msec()
 		while Time.get_ticks_msec() - t0 < 1300 + int(o.get("hold", 0)):
 			await get_tree().process_frame
+		for b in String(o.get("press", "")).split("+", false):
+			for h in screen._hot:
+				if h[1] == b and h[2].is_valid():
+					h[2].call()
+					break
+			t0 = Time.get_ticks_msec()
+			while Time.get_ticks_msec() - t0 < 500:
+				await get_tree().process_frame
 		if o.has("tool"):
 			screen.tool = o["tool"]
 			if n == "admin":

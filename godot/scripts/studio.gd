@@ -143,7 +143,7 @@ const STRIPS := {
 	"hurt": [{"strike": "Chest", "dir": Vector3(0.2, 0, 1), "force": 40.0, "span": 1.2, "view": 35.0, "mood": {"pain": 0.8}}, {"strike": "Head", "dir": Vector3(0.1, 0, 1), "force": 26.0, "span": 1.2, "view": 35.0, "mood": {"pain": 0.9}, "ruined_r": 1.0}, {"speed": 0.8, "hurt_lleg": 0.8, "span": 1.3, "view": 40.0, "mood": {"pain": 0.6}}],
 	"rest": [{"stance": "sit", "view": 60.0, "span": 3.0}, {"stance": "floor", "view": 60.0, "span": 3.0}, {"stance": "side", "seat": 0.0, "view": 60.0, "span": 3.0}],
 	"air": [{"stance": "swim", "speed": 1.0, "view": 80.0, "span": 1.6, "lift": 0.6}, {"stance": "hang", "view": 30.0, "span": 2.4, "lift": 0.5}, {"stance": "fall", "view": 40.0, "span": 1.4, "lift": 0.6}],
-	"down": [{"stance": "kneel", "view": 50.0, "span": 3.0}, {"stance": "lie", "seat": 0.0, "view": 60.0, "span": 3.0}, {"stance": "down", "view": 60.0, "span": 3.0}],
+	"down": [{"stance": "kneel", "view": 50.0, "span": 3.0}, {"stance": "lie", "seat": 0.0, "view": 60.0, "span": 3.0}, {"stance": "down", "seat": 0.0, "view": 60.0, "span": 3.0}],
 }
 
 

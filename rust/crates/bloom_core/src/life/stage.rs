@@ -1000,6 +1000,12 @@ impl Stage {
         a.anchored = true;
         a.halt();
     }
+    /// Nobody stays on a chair without meaning to. (In a bed is another matter.)
+    pub fn slump(&mut self, a: &mut Live) {
+        if a.stance == Stance::Sit {
+            self.dismount(a);
+        }
+    }
     /// Get off whatever one is on, onto the floor beside it.
     pub fn dismount(&mut self, a: &mut Live) {
         if !a.anchored {
@@ -1030,6 +1036,7 @@ impl Stage {
         a.heat.fade(k);
         let mut want = Vec3::ZERO;
         if !self.soc.p(a.id).alive() {
+            self.slump(a);
             a.stance = Stance::Down;
             a.act = Act::None;
             self.drift(a, want, dt);

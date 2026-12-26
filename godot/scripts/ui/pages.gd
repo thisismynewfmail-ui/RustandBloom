@@ -101,7 +101,7 @@ func _book() -> void:
 					draw_string(UI.font(), p.position + Vector2(44, 52 + i * 25), lines[from + i], HORIZONTAL_ALIGNMENT_LEFT, 410, 17, ink)
 		draw_string(UI.font("bold"), p.position + Vector2(0, 598), str(leaf * 2 + s + 1), HORIZONTAL_ALIGNMENT_CENTER, 490, 13, Color(ink, 0.6))
 	if leaf > 0:
-		knob("back", r.position + Vector2(-26, 310), 20, "arrow", func(): leaf -= 1; game.sound("leaves", 0.4))
+		knob("back", r.position + Vector2(-26, 310), 20, "back", func(): leaf -= 1; game.sound("leaves", 0.4))
 	if 13 + (leaf * 2 + 1) * per < lines.size():
 		knob("next", r.position + Vector2(1006, 310), 20, "arrow", func(): leaf += 1; game.sound("leaves", 0.4))
 	knob("close", r.position + Vector2(985, -6), 15, "cross", close, false, "Close", UI.RUST)
@@ -204,7 +204,9 @@ func _thread(q: Rect2, on: Color) -> void:
 	for p in data:
 		if p["id"] == with:
 			name = p["name"]
-	knob("back", q.position + Vector2(30, 66), 14, "arrow", func(): with = 0; _load(), false, "Back", Color("16424f"))
+	if name == "":
+		name = world.person(with).get("name", "")
+	knob("back", q.position + Vector2(30, 66), 14, "back", func(): with = 0; _load(), false, "Back", Color("16424f"))
 	draw_string(UI.font("round"), q.position + Vector2(54, 72), name, HORIZONTAL_ALIGNMENT_LEFT, 220, 18, on)
 	knob("ring", Vector2(q.end.x - 30, q.position.y + 66), 15, "phone", _ring.bind(with), false, "Ring them", Color("1f8a5a"))
 	# newest at the bottom, as many as fit
@@ -253,7 +255,7 @@ func _board() -> void:
 	knob("close", r.position + Vector2(r.size.x - 6, 6), 15, "cross", close, false, "Close", UI.RUST)
 	UI.pill(self, Rect2(r.position + Vector2(24, -18), Vector2(430, 42)), UI.DEEP)
 	UI.text(self, r.position + Vector2(44, 12), "Wanted in %s" % d.get("town", "these parts"), 28, UI.PAPER, "title")
-	button("own", Rect2(r.end.x - 300, r.position.y + 14, 260, 34), "Pin up something of your own" if not writing else "Back to the board", func(): writing = not writing, {"icon": "pen" if not writing else "arrow"})
+	button("own", Rect2(r.end.x - 300, r.position.y + 14, 260, 34), "Pin up something of your own" if not writing else "Back to the board", func(): writing = not writing, {"icon": "pen" if not writing else "back"})
 	if writing:
 		_pin(Rect2(r.position + Vector2(40, 80), Vector2(620, 520)))
 	else:

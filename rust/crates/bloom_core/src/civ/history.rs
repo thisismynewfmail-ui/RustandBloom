@@ -130,6 +130,20 @@ fn suits(m: &Map, c: u8, x: i32, z: i32) -> f32 {
         SALT => coast * 3.0 + like(&[Beach, Marsh, PalmCoast]) * 0.6,
         _ => like(&[Desert, Badlands]) * 2.2 + like(&[Steppe, PalmCoast]) * 0.7 + water * 1.2,
     };
+    // nobody grows long suppers in the permafrost: the yearly mean each people is used to
+    let (lo, hi) = match c {
+        HEARTH => (7.0, 16.0),
+        CROWN => (6.0, 17.0),
+        METRO => (5.0, 21.0),
+        KURO => (8.0, 26.0),
+        GRAU => (-6.0, 9.0),
+        YUKI => (-10.0, 4.0),
+        DEEP => (-14.0, 12.0),
+        SALT => (4.0, 26.0),
+        _ => (15.0, 40.0),
+    };
+    let t = crate::world::weather::celsius(m.temp[i]);
+    let s = s - ((lo - t).max(t - hi).max(0.0) * 0.22).min(3.0);
     // room to grow: a town needs dry ground around it, harbour towns a little less
     let mut wet = 0;
     for b in (-6..=6).step_by(2) {

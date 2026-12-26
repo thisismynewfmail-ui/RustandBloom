@@ -63,7 +63,7 @@ impl Pool {
         let p = Arc::new(Pool { queue: Mutex::default(), bell: Condvar::new(), done: Mutex::default(), dial: RwLock::new(dial), open: AtomicBool::new(true), busy: AtomicUsize::new(0) });
         for _ in 0..n {
             let q = p.clone();
-            let _ = std::thread::Builder::new().name("mind".into()).spawn(move || q.serve());
+            crate::crew::run("mind", move || q.serve());
         }
         p
     }

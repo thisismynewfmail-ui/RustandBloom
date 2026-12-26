@@ -216,6 +216,10 @@ fn is_special(s: Stance) -> bool {
     matches!(s, Stance::Crawl | Stance::Climb | Stance::Swim | Stance::Lie | Stance::Side | Stance::Fall | Stance::Hang | Stance::Down)
 }
 
+/// Where the wrists of somebody hung by them are, right hand (mirror it for the left), as
+/// a share of their height: out past the head on either side.
+pub const WRISTS_UP: [f32; 3] = [0.25, 0.93, -0.03];
+
 impl Animator {
     pub fn new(shape: Shape, style: Style, skirt: bool, tail: bool, seed: u64) -> Animator {
         let rest = Rest::new(&shape);
@@ -1126,15 +1130,24 @@ impl Animator {
                 q.rot[B::Neck.i()] = euler([if down { 2.0 } else { 9.0 }, if down { 24.0 } else { 7.0 }, 5.0]);
                 for i in 0..2 {
                     let side = if i == 0 { -1.0f32 } else { 1.0 };
-                    let [_, ua, fa, _, fi, _] = B::arm(side);
                     let [th, sh, ft, _] = B::leg(side);
-                    let x = if down { [48.0, 26.0][i] } else { 17.0 };
-                    q.rot[ua.i()] = rz(side * x) * rx(if down { -4.0 } else { 6.0 });
-                    q.rot[fa.i()] = rx(if down { [54.0, 18.0][i] } else { 40.0 }) * rz(side * -20.0);
-                    q.rot[fi.i()] = rz(-side * 26.0);
                     q.rot[th.i()] = rz(side * if down { [13.0, 5.0][i] } else { 4.0 }) * rx(if down { [16.0, 2.0][i] } else { 3.0 });
                     q.rot[sh.i()] = rx(if down { [-34.0, -6.0][i] } else { -6.0 });
                     q.rot[ft.i()] = rx(-28.0) * ry(side * -16.0);
+                }
+                // arms lie where they fall, or a sleeper's hand lies on the belly
+                let mut fr = Frames::solve(&self.rest, q);
+                let bed = d.seat * 32.0 + 1.0 * k;
+                for i in 0..2 {
+                    let side = if i == 0 { -1.0f32 } else { 1.0 };
+                    let at = if !down && i == 0 {
+                        self.anchor(A::Belly, [0.0, 0.0, -0.6], side, &fr, d, &|p| p)
+                    } else {
+                        let o = if !down { [3.0, -14.5] } else if i == 0 { [12.5, 5.0] } else { [9.0, -11.5] };
+                        let p = fr.pos(B::arm(side)[1]) + fr.rot(B::Chest) * Vec3::new(side * o[0], o[1], 0.0) * k;
+                        Vec3::new(p.x, bed, p.z)
+                    };
+                    self.reach(q, &mut fr, side, at, 1.0, if down { P::Up } else if i == 0 { P::Me } else { P::Down }, 0.25, if !down && i == 0 { A::Belly } else { A::Tgt });
                 }
             }
             Stance::Side => {
@@ -1192,10 +1205,8 @@ impl Animator {
                     q.rot[ft.i()] = rx(-34.0);
                 }
                 let mut fr = Frames::solve(&self.rest, q);
-                let inv = Quat::from_rotation_y(d.yaw).inverse();
-                let c = d.tgt.map_or(Vec3::new(0.0, s.shoulder + 21.0 * k, 0.0), |w| inv * (w - d.pos) * 32.0);
                 for side in [-1.0f32, 1.0] {
-                    self.reach(q, &mut fr, side, c + Vec3::new(side * 2.0 * k, 0.0, 0.0), 1.0, P::In, 0.85, A::Tgt);
+                    self.reach(q, &mut fr, side, Vec3::from(WRISTS_UP) * Vec3::new(side, 1.0, 1.0) * s.h, 1.0, P::In, 0.85, A::Tgt);
                 }
                 fr = Frames::solve(&self.rest, q);
                 self.look(q, &fr, dt, d, [if tug { -6.0 } else { 20.0 }, 0.0, 0.0], Vec3::ZERO, 0.0);

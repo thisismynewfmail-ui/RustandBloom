@@ -101,8 +101,12 @@ static func text(c: CanvasItem, p: Vector2, s: String, size := 16, col := PAPER,
 	c.draw_string(f, q, s, a, width, size, col)
 
 
+## (`back` is the arrow, turned round.)
 static func icon(c: CanvasItem, p: Vector2, n: String, px: float, tint := Color.WHITE) -> void:
-	c.draw_texture_rect(glyph(n), Rect2(p - Vector2(px, px) * 0.5, Vector2(px, px)), false, tint)
+	var r := Rect2(p - Vector2(px, px) * 0.5, Vector2(px, px))
+	if n == "back":
+		r.size.x = -px
+	c.draw_texture_rect(glyph("arrow" if n == "back" else n), r, false, tint)
 
 
 ## Green when all is well, through yellow, to red.

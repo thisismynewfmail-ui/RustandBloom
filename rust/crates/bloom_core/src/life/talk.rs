@@ -4,6 +4,7 @@
 //! When a language model is connected it speaks for them instead; this is what it falls
 //! back to, and what most of the town uses.
 
+use super::patter;
 use super::folk;
 use super::item::Skill;
 use super::person::{Id, *};
@@ -45,12 +46,12 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
     let mut add = |l: Lines| v.extend_from_slice(l);
     match t {
         Topic::Bye => add(&["Well. I should get on.", "See you, {you}.", "Mind how you go.", "I've kept you long enough.", "Until next time."]),
-        Topic::Weather => add(&["{sky}", "{sky} My knees knew yesterday.", "{sky} It'll turn, it always does.", "Did you see the clouds this morning? {sky}"]),
+        Topic::Weather => add(&["{sky}", "{sky} My knees knew yesterday.", "{sky} It'll turn, it always does.", "{sky} I've the washing out, too.", "{sky} You'd think somebody was in charge of it."]),
         Topic::Work => {
-            add(&["Busy? I'm always busy. It's what being {role} is.", "Long day at it already.", "I'm getting better at it. Slowly.", "You'd think a {role} would be paid more."]);
+            add(patter::trade(a.role));
+            if a.post.is_some() { add(&["Long day at it already.", "I'm getting better at it. Slowly.", "You'd think a {role} would be paid more."]) }
             if has("diligent") { add(&["I like it best when it's finished and right.", "Nobody notices good work. That's how you know it's good."]) }
             if has("careless") { add(&["Nobody checks, you know.", "It'll hold. Probably."]) }
-            if a.post.is_none() { add(&["I'm between things.", "If you hear of work, you'll tell me?"]) }
         }
         Topic::Tale(m) => {
             if m.sure > 0.85 { add(&["I was there. {tale}.", "I saw it. {tale}.", "You haven't heard? {tale}."]) } else if m.sure > 0.5 { add(&["They say {tale}.", "Have you heard? {tale}.", "I had it from {from}: {tale}."]) } else { add(&["I don't know that I believe it, but {tale}.", "People will say anything. {tale}, supposedly.", "There's a story going round that {tale}."]) }
@@ -68,10 +69,10 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
                 ("love", _) => add(&["I can't stop thinking about {love}.", "Is it obvious? It's obvious.", "I've been walking into doors."]),
                 ("boredom", _) => add(&["Nothing ever happens here. Thank God.", "I'd give anything for something to happen."]),
                 ("pain", _) => add(&["It only hurts when I move.", "I'm fine. It's fine. Ow."]),
-                _ => add(&["Can't complain.", "Same as ever.", "I'm well enough."]),
+                _ => add(&["Can't complain.", "Same as ever.", "I'm well enough.", "Getting by. Isn't that what we say?", "Better for seeing you.", "Up and down. Mostly along."]),
             }
         }
-        Topic::Compliment => add(&["That colour suits you.", "You've a good face, you know that?", "You always know what to say.", "I like talking to you."]),
+        Topic::Compliment => add(&["That colour suits you.", "You've a good face, you know that?", "You always know what to say.", "I like talking to you.", "I tell people about you, you know. Good things.", "You make it look easy.", "I'm glad it's you."]),
         Topic::Insult => {
             add(&["I've scraped better off my boot.", "Were you born this dull, or did you practise?", "I'd explain, but I'd have to draw it.", "Go and be useful somewhere else."]);
             if has("gentle") || has("kind") { v = vec!["I don't think I want to talk to you.", "That was unkind. You know it was."] }
@@ -90,17 +91,20 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
         Topic::Sell => add(&["Have a look. Everything's as good as it looks.", "What can I get you?", "Fresh today.", "See anything you like?"]),
         Topic::Closed => add(&["We're shut. Come back in the morning.", "I'm locking up.", "Sorry, that's it for today."]),
         Topic::Small => {
-            add(&["Is it me, or was the bell late this morning?", "I found a coin in the street. I've been waiting for someone to ask for it.", "Did you ever finish that thing you were making?", "The bread's better at the other place. Don't tell them I said so.", "Somebody's cat has adopted me."]);
+            add(patter::idle());
+            // the ways of one's own people come to mind more often than anybody's cat
+            add(patter::folkways(a.culture));
+            add(patter::folkways(a.culture));
             if has("curious") { add(&["Do you ever wonder who built the first of it? The very first wall?", "I've been counting. The machines never come on the same day twice."]) }
             if has("superstitious") { add(&["I saw three crows and none of them would look at me.", "Never whistle at the ground. It learns the tune."]) }
             if has("gossip") { add(&["Now, you didn't hear this from me.", "Sit down, you'll want to be sitting."]) }
             if has("bookish") { add(&["I read a whole book about bridges. I cried."]) }
             if has("clever") { add(&["Every town on the map is the same distance from water. Doesn't that bother you?"]) }
         }
-        Topic::Joke => add(&["A miner, a priest and a goose walk into the {place}. The goose pays.", "I told my {kin} I'd be late. That was Tuesday.", "What's grey and can't climb? The new wall."]),
+        Topic::Joke => add(&["A miner, a priest and a goose walk into the {place}. The goose pays.", "I told {kin} I'd be late. That was Wellday.", "What's grey and can't climb? The new wall.", "Why did the machine cross the road? It was following you.", "My cooking's so bad the flies mended the screen.", "I asked the doctor for something for wind. He gave me a kite.", "Two ghosts at the {place}. One says, is it me or is it dead in here?"]),
         Topic::Dream => add(&["Do you know what I want? {dream}.", "I've only ever wanted {dream}.", "One day. {dream}. You'll see."]),
         Topic::Town => add(&["{town} was better before. Everyone says so. Everyone always did.", "I've never slept a night outside {town}.", "Have you been up to the {place}? You should.", "They say {town} was built over something older."]),
-        Topic::Family => add(&["{kin} asks after you.", "{kin} is well. Mostly.", "I worry about {kin}.", "You should come by. {kin} would be glad."]),
+        Topic::Family => add(&["{kin} asks after you.", "{kin} is well. Mostly.", "I worry about {kin}.", "You should come by. {kin} would be glad.", "{kin} has started humming at breakfast. I don't know the tune.", "I see more of my mother in the mirror every year.", "We had words, me and {kin}. We'll have some more tonight.", "{kin} is walking about at night again."]),
         Topic::Alarm => add(&["Inside! Get inside!", "They're here! They're here!", "Run!", "Put out the lights!"]),
         Topic::Pain => add(&["Agh!", "I'm hit!", "It hurts. God, it hurts.", "Help me. Please."]),
         Topic::Yield => add(&["Enough! Enough. I yield.", "Don't. Please. Look, my hands are empty.", "Take it! Take whatever you want!"]),
@@ -123,6 +127,25 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
     v
 }
 
+impl Society {
+    /// The same, but not what somebody within earshot has only just said.
+    pub fn small_talk(&mut self, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
+        let sum = |l: &str| l.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, c| (h ^ c as u64).wrapping_mul(0x100_0000_01b3));
+        let mut l = line(self, a, b, t, r);
+        for _ in 0..5 {
+            if !self.said.contains(&sum(&l)) {
+                break;
+            }
+            l = line(self, a, b, t, r);
+        }
+        self.said.push_back(sum(&l));
+        if self.said.len() > 60 {
+            self.said.pop_front();
+        }
+        l
+    }
+}
+
 /// One line from `a` to `b`.
 pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
     if matches!(t, Topic::Small | Topic::Comfort | Topic::Dream) {
@@ -131,6 +154,14 @@ pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
             if r.chance(0.2) {
                 return r.pick(&l.sayings).clone();
             }
+        }
+    }
+    if matches!(t, Topic::Small | Topic::Work | Topic::Town) && !s.p(a).adult(&s.clock) && s.p(a).age(&s.clock) < 13.0 && r.chance(0.8) {
+        return r.pick(patter::young()).to_string();
+    }
+    if *t == Topic::Town && s.p(a).tie(b).is_none_or(|t| t.like > -0.3) && r.chance(0.7) {
+        if let Some(l) = patter::abroad(s, a, b, r) {
+            return tone(l, s.p(a), r);
         }
     }
     let me = s.p(a);
@@ -193,7 +224,24 @@ pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
 }
 
 fn sky(s: &Society, r: &mut Rng) -> &'static str {
-    let v: Lines = if s.rain > 0.5 { &["Rain like that gets into the walls.", "I've never seen it come down so hard."] } else if s.rain > 0.08 { &["It's only a bit of wet.", "Good for the fields, they say."] } else if s.cold > 0.65 { &["You can hear the frost.", "Cold enough to crack a cup."] } else if s.cold < 0.2 { &["Too hot to think.", "Even the flies are lying down."] } else if s.clock.is_night() { &["Clear night. You can see the old lights.", "Quiet out."] } else { &["Lovely day.", "You couldn't ask for better."] };
+    let v: Lines = if s.rain > 0.5 {
+        &["Rain like that gets into the walls.", "I've never seen it come down so hard.", "The gutters are singing.", "I saw a hen go past. Floating."]
+    } else if s.rain > 0.08 {
+        &["It's only a bit of wet.", "Good for the fields, they say.", "Soft weather.", "Not enough to stay in for, too much to go out in."]
+    } else if s.cold > 0.65 {
+        &["You can hear the frost.", "Cold enough to crack a cup.", "My breath's freezing to my scarf.", "The pump's solid again."]
+    } else if s.cold < 0.2 {
+        &["Too hot to think.", "Even the flies are lying down.", "You could fry an egg on that step. Somebody has.", "The tar's gone soft."]
+    } else if s.clock.is_night() {
+        &["Clear night. You can see the old lights.", "Quiet out.", "That star wasn't there last month.", "Good night for it, whatever it is."]
+    } else {
+        match (s.clock.season() + 0.5) as usize % 4 {
+            0 => &["Lovely day.", "You can smell things growing.", "Everything's out at once this year.", "First day without a coat."],
+            1 => &["Lovely day.", "You couldn't ask for better.", "Not a cloud. It makes me nervous.", "It'll be light till ten."],
+            2 => &["There's a nip in it.", "The leaves went all in one night.", "Good apple weather.", "You can feel the year turning over."],
+            _ => &["Bright, for the time of year.", "It gets dark so early. You forget, every year.", "The sun's only for show today.", "Snow on the way. I can taste it."],
+        }
+    };
     v[r.below(v.len())]
 }
 
@@ -700,11 +748,12 @@ mod tests {
         let mut r = Rng::new(3);
         s.advance(s.clock.t + 300.0);
         let mut seen = std::collections::HashSet::new();
+        let mut often: std::collections::BTreeMap<String, u32> = Default::default();
         for i in (20..2000).step_by(7) {
             let a = i as Id;
             let Some(b) = s.p(a).ties.iter().map(|t| t.who).find(|b| *b > 1) else { continue };
             let t = topic(&s, a, b, &mut r);
-            let l = line(&s, a, b, &t, &mut r);
+            let l = s.small_talk(a, b, &t, &mut r);
             assert!(!l.contains('{') && !l.is_empty(), "{t:?}: {l}");
             let k = reply(&s, b, a, &t, &mut r);
             let l2 = line(&s, b, a, &k, &mut r);
@@ -712,9 +761,22 @@ mod tests {
             if seen.len() < 9 && i % 91 == 6 || matches!(t, Topic::Tale(_)) && seen.len() < 9 {
                 eprintln!("{} ({}): {l}\n    {} ({}): {l2}", s.p(a).given, s.p(a).role.title(), s.p(b).given, s.p(b).role.title());
             }
+            *often.entry(l.clone()).or_default() += 1;
             seen.insert(l);
         }
-        assert!(seen.len() > 120, "only {} different lines", seen.len());
+        let mut v: Vec<_> = often.into_iter().collect();
+        v.sort_by_key(|x| std::cmp::Reverse(x.1));
+        eprintln!("{} different lines; said most: {:?}", seen.len(), &v[..3]);
+        assert!(seen.len() > 170 && v[0].1 < 9, "only {} different lines", seen.len());
+        // and what they say of their town is something true, in whole words
+        for i in (30..3000).step_by(53) {
+            let a = i as Id;
+            let l = line(&s, a, 0, &Topic::Town, &mut r);
+            assert!(!l.contains('{') && !l.contains("  "), "{l}");
+            if i % 159 < 53 {
+                eprintln!("{} ({}, {}): {l}", s.p(a).given, s.p(a).role.title(), s.land.history.places[s.p(a).town as usize].name);
+            }
+        }
     }
 
     #[test]

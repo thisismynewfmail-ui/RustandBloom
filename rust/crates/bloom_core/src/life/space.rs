@@ -35,6 +35,7 @@ const POST: u16 = 1 << 15;
 const BARRED: u16 = 15 << BAR | POST;
 /// Half a body's width, and a finger more.
 const GIRTH: f32 = 0.22;
+pub(crate) const BODY: f32 = GIRTH;
 
 /// One surface a person could stand on.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -102,106 +103,13 @@ impl Spans {
                 const R: f32 = 1.0 + GIRTH;
                 close.clear();
                 close.extend(furn.iter().map(|f| f.0).filter(|b| fx + R > b[0] && fx - R < b[3] && fz + R > b[2] && fz - R < b[5]));
-                let mut y = 1;
-                let mut below = c.get(x, 0, z);
-                while y <= hi.min(HEIGHT - 1) {
-                    if y & 31 == 0 {
-                        // skip through solid rock and empty sky a section at a time
-                        if let Sec::Same(a) = &c.sec[(y >> 5) as usize] {
-                            if full_opaque(*a) || (*a == AIR && !surface(below)) {
-                                below = *a;
-                                y += 32;
-                                continue;
-                            }
-                        }
-                    }
-                    let s = c.get(x, y, z);
-                    if let Some(lift) = foothold(below, s) {
-                        let k = fast()[id(s) as usize].kind;
-                        let mut top = y as f32 + lift;
-                        // headroom
-                        let mut q = y + (lift >= 1.0) as i32;
-                        let mut ceil = top;
-                        while ceil - top < 3.8 && q < HEIGHT {
-                            match overhead(c.get(x, q, z), q == y) {
-                                Some(h) => {
-                                    ceil = q as f32 + h;
-                                    if h < 1.0 {
-                                        break;
-                                    }
-                                }
-                                None => break,
-                            }
-                            q += 1;
-                        }
-                        let mut flags = 0;
-                        match k {
-                            Kind::Liquid => {
-                                flags |= if id(s) == LAVA { HOT } else { WET };
-                                let mut d = y;
-                                while fast()[id(c.get(x, d + 1, z)) as usize].kind == Kind::Liquid {
-                                    d += 1;
-                                }
-                                // people swim at the top of deep water
-                                if d > y {
-                                    flags |= DEEP;
-                                    top = d as f32 + 0.1;
-                                    // open sky, or the underside of a bridge
-                                    ceil = d as f32 + 1.0;
-                                    for q in d + 1..(d + 5).min(HEIGHT) {
-                                        let Some(h) = overhead(c.get(x, q, z), false) else { break };
-                                        ceil = q as f32 + h;
-                                        if h < 1.0 {
-                                            break;
-                                        }
-                                    }
-                                    y = d;
-                                }
-                            }
-                            // a door is gone through the way it faces, never past the edge of the leaf
-                            Kind::Door => flags |= DOOR | (meta(s) & 1) << RISES | if meta(s) & 16 != 0 { LOCKED } else { 0 },
-                            Kind::Ladder | Kind::Vine => flags |= CLIMB,
-                            Kind::Mat if (shape::STAIR..=6).contains(&(meta(s) & 31)) => flags |= STAIR | (meta(s) & 31).wrapping_sub(shape::STAIR) << RISES,
-                            _ => {}
-                        }
-                        if fast()[id(s) as usize].flags & f::COVER != 0 {
-                            flags |= COVER;
-                        }
-                        if id(s) == FIRE || id(below) == LAVA {
-                            flags |= HOT;
-                        }
-                        let clear = ((ceil - top) * 8.0) as i32;
-                        if clear >= 7 {
-                            for b in close.iter().filter(|b| b[1] < top + 1.3 && b[4] > top + 0.3) {
-                                let hit = |x0: f32, z0: f32, x1: f32, z1: f32| x1 + GIRTH > b[0] && x0 - GIRTH < b[3] && z1 + GIRTH > b[2] && z0 - GIRTH < b[5];
-                                // the middle of the cell must be free of tables
-                                if hit(fx, fz, fx, fz) {
-                                    flags |= FURN;
-                                }
-                                // and so must the way out of it
-                                for (d, (dx, dz)) in DIR.iter().enumerate() {
-                                    let (tx, tz) = (fx + *dx as f32, fz + *dz as f32);
-                                    if hit(fx.min(tx), fz.min(tz), fx.max(tx), fz.max(tz)) {
-                                        flags |= 1 << (BAR + d as u16);
-                                    }
-                                }
-                                if [(0.5, 0.5), (0.5, -0.5), (-0.5, 0.5), (-0.5, -0.5)].iter().any(|(a, q)| hit(fx + a, fz + q, fx + a, fz + q)) {
-                                    flags |= POST;
-                                }
-                            }
-                            let cell = if top.fract() > 0.97 { top.ceil() } else { top.floor() };
-                            v.push(Span { y: cell as u8, lift: ((top - cell).max(0.0) * 16.0) as u8, clear: clear.min(31) as u8, flags });
-                        }
-                    } else if matches!(fast()[id(s) as usize].kind, Kind::Ladder | Kind::Vine) {
-                        // hanging on a ladder with nothing underfoot
-                        let clear = (0..3).take_while(|d| overhead(c.get(x, y + d, z), false).is_some_and(|h| h >= 1.0)).count() as u8 * 8;
-                        if clear >= 8 {
-                            v.push(Span { y: y as u8, lift: 0, clear: clear.min(31), flags: CLIMB });
-                        }
-                    }
-                    below = c.get(x, y, z);
-                    y += 1;
-                }
+                // solid rock and empty sky are skipped a section at a time
+                let skip = |y: i32, below: State| match &c.sec[(y >> 5) as usize] {
+                    _ if y & 31 != 0 => None,
+                    Sec::Same(a) if full_opaque(*a) || (*a == AIR && !surface(below)) => Some((y + 32, *a)),
+                    _ => None,
+                };
+                shaft(|y| c.get(x, y, z), skip, hi.min(HEIGHT - 1), (fx, fz), &close, &mut v);
             }
         }
         start[1024] = v.len() as u16;
@@ -210,7 +118,106 @@ impl Spans {
     }
 }
 
-fn surface(s: State) -> bool {
+/// Every surface in a shaft one cell wide, from the bottom up to `hi`. `skip` may jump over
+/// stretches where there can be none; `close` is the furniture within reach of `at`.
+pub(crate) fn shaft(get: impl Fn(i32) -> State, skip: impl Fn(i32, State) -> Option<(i32, State)>, hi: i32, (fx, fz): (f32, f32), close: &[[f32; 6]], v: &mut Vec<Span>) {
+    let mut y = 1;
+    let mut below = get(0);
+    while y <= hi {
+        if let Some((to, a)) = skip(y, below) {
+            (y, below) = (to, a);
+            continue;
+        }
+        let s = get(y);
+        if let Some(lift) = foothold(below, s) {
+            let k = fast()[id(s) as usize].kind;
+            let mut top = y as f32 + lift;
+            // headroom
+            let mut q = y + (lift >= 1.0) as i32;
+            let mut ceil = top;
+            while ceil - top < 3.8 && q < HEIGHT {
+                match overhead(get(q), q == y) {
+                    Some(h) => {
+                        ceil = q as f32 + h;
+                        if h < 1.0 {
+                            break;
+                        }
+                    }
+                    None => break,
+                }
+                q += 1;
+            }
+            let mut flags = 0;
+            match k {
+                Kind::Liquid => {
+                    flags |= if id(s) == LAVA { HOT } else { WET };
+                    let mut d = y;
+                    while fast()[id(get(d + 1)) as usize].kind == Kind::Liquid {
+                        d += 1;
+                    }
+                    // people swim at the top of deep water
+                    if d > y {
+                        flags |= DEEP;
+                        top = d as f32 + 0.1;
+                        // open sky, or the underside of a bridge
+                        ceil = d as f32 + 1.0;
+                        for q in d + 1..(d + 5).min(HEIGHT) {
+                            let Some(h) = overhead(get(q), false) else { break };
+                            ceil = q as f32 + h;
+                            if h < 1.0 {
+                                break;
+                            }
+                        }
+                        y = d;
+                    }
+                }
+                // a door is gone through the way it faces, never past the edge of the leaf
+                Kind::Door => flags |= DOOR | (meta(s) & 1) << RISES | if meta(s) & 16 != 0 { LOCKED } else { 0 },
+                Kind::Ladder | Kind::Vine => flags |= CLIMB,
+                Kind::Mat if (shape::STAIR..=6).contains(&(meta(s) & 31)) => flags |= STAIR | (meta(s) & 31).wrapping_sub(shape::STAIR) << RISES,
+                _ => {}
+            }
+            if fast()[id(s) as usize].flags & f::COVER != 0 {
+                flags |= COVER;
+            }
+            if id(s) == FIRE || id(below) == LAVA {
+                flags |= HOT;
+            }
+            let clear = ((ceil - top) * 8.0) as i32;
+            if clear >= 7 {
+                for b in close.iter().filter(|b| b[1] < top + 1.3 && b[4] > top + 0.3) {
+                    let hit = |x0: f32, z0: f32, x1: f32, z1: f32| x1 + GIRTH > b[0] && x0 - GIRTH < b[3] && z1 + GIRTH > b[2] && z0 - GIRTH < b[5];
+                    // the middle of the cell must be free of tables
+                    if hit(fx, fz, fx, fz) {
+                        flags |= FURN;
+                    }
+                    // and so must the way out of it
+                    for (d, (dx, dz)) in DIR.iter().enumerate() {
+                        let (tx, tz) = (fx + *dx as f32, fz + *dz as f32);
+                        if hit(fx.min(tx), fz.min(tz), fx.max(tx), fz.max(tz)) {
+                            flags |= 1 << (BAR + d as u16);
+                        }
+                    }
+                    if [(0.5, 0.5), (0.5, -0.5), (-0.5, 0.5), (-0.5, -0.5)].iter().any(|(a, q)| hit(fx + a, fz + q, fx + a, fz + q)) {
+                        flags |= POST;
+                    }
+                }
+                let cell = if top.fract() > 0.97 { top.ceil() } else { top.floor() };
+                v.push(Span { y: cell as u8, lift: ((top - cell).max(0.0) * 16.0) as u8, clear: clear.min(31) as u8, flags });
+            }
+        } else if matches!(fast()[id(s) as usize].kind, Kind::Ladder | Kind::Vine) {
+            // hanging on a ladder with nothing underfoot
+            let clear = (0..3).take_while(|d| overhead(get(y + d), false).is_some_and(|h| h >= 1.0)).count() as u8 * 8;
+            if clear >= 8 {
+                v.push(Span { y: y as u8, lift: 0, clear: clear.min(31), flags: CLIMB });
+            }
+        }
+        below = get(y);
+        y += 1;
+    }
+}
+
+pub(crate) fn surface(s: State) -> bool {
     stand_height(s).is_some_and(|h| h >= 0.94)
 }
 
@@ -297,6 +304,95 @@ impl Legs {
     pub fn opens(&self, x: i32, z: i32) -> bool {
         self.key || self.keys.iter().any(|k| x >= k[0] && z >= k[1] && x < k[2] && z < k[3])
     }
+}
+
+impl Span {
+    /// Can one leave this spot in direction `d` (four sides, then four corners) at all?
+    #[inline]
+    pub(crate) fn lets_out(&self, d: usize, squeeze: bool) -> bool {
+        (squeeze || !(d < 4 && self.flags >> BAR >> d & 1 == 1 || d >= 4 && self.flags & POST != 0)) && self.through(d)
+    }
+    /// Doors are gone through the way they face.
+    #[inline]
+    fn through(&self, d: usize) -> bool {
+        self.flags & DOOR == 0 || d < 4 && (self.flags >> RISES & 1) as usize == d % 2
+    }
+}
+
+/// From one surface to the next in direction `d`: what it costs and how it is done, if it
+/// can be. The rules everyone lives by, whether walking the world or checking a drawing.
+/// (Keys, and what stands around where one starts, are the caller's business.)
+#[inline]
+pub(crate) fn step(me: &Span, t: &Span, d: usize, legs: &Legs) -> Option<(f32, Gait)> {
+    if !t.through(d) || t.flags & HOT != 0 || t.flags & FURN != 0 && !legs.squeeze {
+        return None;
+    }
+    let rise = t.height() - me.height();
+    // out of the water one hauls oneself up by the arms
+    if rise > if me.flags & DEEP != 0 { legs.haul.max(2.3) } else { legs.haul } || rise < -legs.drop || (d >= 4 && rise.abs() > 0.6) {
+        return None;
+    }
+    // headroom is only measured so far: beyond that it is open sky
+    let ceil = |s: &Span| if s.clear >= 31 { s.height() + 9.0 } else { s.height() + s.clear as f32 / 8.0 };
+    // nothing may roof the way down
+    if rise < -1.2 && me.flags & CLIMB == 0 && ceil(t) < me.height() + 1.2 {
+        return None;
+    }
+    let mut c = if d < 4 { 1.0 } else { 1.414 } + if t.flags & FURN != 0 { 4.0 } else { 0.0 };
+    let mut gait = Gait::Walk;
+    if t.flags & DEEP != 0 {
+        if !legs.swim {
+            return None;
+        }
+        c *= 5.0;
+        gait = Gait::Swim;
+    } else if t.flags & WET != 0 {
+        c *= 2.2;
+    }
+    // stairs are taken head on, or side by side with others climbing the same way
+    if (me.flags | t.flags) & STAIR != 0 {
+        let along = |s: &Span| s.flags & STAIR == 0 || (s.flags >> RISES & 3) as usize % 2 == d % 2;
+        let abreast = me.flags & t.flags & STAIR != 0 && me.flags >> RISES & 3 == t.flags >> RISES & 3 && me.y == t.y;
+        if d >= 4 || !(along(me) && along(t) || abreast) {
+            return None;
+        }
+    }
+    // the gap must also be tall enough at the threshold between levels
+    // (whoever steps down goes under the lintel at the height they came from)
+    let gap = ceil(me).min(ceil(t)) - me.height().max(t.height());
+    if gap < legs.tall {
+        if !legs.crawl || gap < 0.86 || gait == Gait::Swim {
+            return None;
+        }
+        if gap >= stoop(legs.tall) {
+            gait = Gait::Crouch;
+            c *= 2.0;
+        } else {
+            gait = Gait::Crawl;
+            c *= 4.0;
+        }
+        if rise.abs() > 0.6 {
+            return None;
+        }
+    } else if rise > 0.62 && (me.flags | t.flags) & STAIR == 0 {
+        if !legs.jump && me.flags & CLIMB == 0 || ceil(me) - me.height() < legs.tall + rise - 0.1 {
+            return None;
+        }
+        gait = if me.flags & (CLIMB | DEEP) != 0 || rise > 1.15 { Gait::Climb } else { Gait::Jump };
+        c += 1.4 * rise.max(1.0).powi(2);
+    } else if rise < -1.2 {
+        gait = Gait::Drop;
+        c += 1.0 + rise.abs() * 1.6;
+    } else if rise.abs() > 0.1 {
+        c += 0.12;
+    }
+    if t.flags & DOOR != 0 {
+        if d >= 4 {
+            return None;
+        }
+        c += 0.8;
+    }
+    Some((c, gait))
 }
 
 /// Reached by a drop or a swim: there may be no going back.
@@ -482,86 +578,17 @@ impl Space {
                 if d >= 4 && !([(N, E), (E, S), (S, W), (W, N)][d - 4].0 < 4 && side[[N, E, S, W][d - 4]] && side[[E, S, W, N][d - 4]]) {
                     continue;
                 }
-                if !legs.squeeze && (d < 4 && me.flags >> BAR >> d & 1 == 1 || d >= 4 && me.flags & POST != 0) {
-                    continue;
-                }
-                let through = |s: &Span| s.flags & DOOR == 0 || d < 4 && (s.flags >> RISES & 1) as usize == d % 2;
-                if !through(&me) {
+                if !me.lets_out(d, legs.squeeze) {
                     continue;
                 }
                 let (tx, tz) = (x + dx, z + dz);
                 let Some(tp) = self.here(store, &mut last, tx, tz).cloned() else { continue };
-                let step = if d < 4 { 1.0 } else { 1.414 };
                 for t in tp.at(tx, tz) {
-                    if !through(t) || t.flags & HOT != 0 || t.flags & FURN != 0 && !legs.squeeze || t.flags & LOCKED != 0 && !legs.opens(tx, tz) {
+                    if t.flags & LOCKED != 0 && !legs.opens(tx, tz) {
                         continue;
                     }
+                    let Some((c, gait)) = step(&me, t, d, legs) else { continue };
                     let rise = t.height() - me.height();
-                    // out of the water one hauls oneself up by the arms
-                    if rise > if me.flags & DEEP != 0 { legs.haul.max(2.3) } else { legs.haul } || rise < -legs.drop || (d >= 4 && rise.abs() > 0.6) {
-                        continue;
-                    }
-                    // headroom is only measured so far: beyond that it is open sky
-                    let ceil = |s: &Span| if s.clear >= 31 { s.height() + 9.0 } else { s.height() + s.clear as f32 / 8.0 };
-                    // nothing may roof the way down
-                    if rise < -1.2 && me.flags & CLIMB == 0 && ceil(t) < me.height() + 1.2 {
-                        continue;
-                    }
-
-                    let mut c = step + if t.flags & FURN != 0 { 4.0 } else { 0.0 };
-                    let mut gait = Gait::Walk;
-                    if t.flags & DEEP != 0 {
-                        if !legs.swim {
-                            continue;
-                        }
-                        c *= 5.0;
-                        gait = Gait::Swim;
-                    } else if t.flags & WET != 0 {
-                        c *= 2.2;
-                    }
-                    // stairs are taken head on, or side by side with others climbing the same way
-                    if (me.flags | t.flags) & STAIR != 0 {
-                        let along = |s: &Span| s.flags & STAIR == 0 || (s.flags >> RISES & 3) as usize % 2 == d % 2;
-                        let abreast = me.flags & t.flags & STAIR != 0 && me.flags >> RISES & 3 == t.flags >> RISES & 3 && me.y == t.y;
-                        if d >= 4 || !(along(&me) && along(t) || abreast) {
-                            continue;
-                        }
-                    }
-                    // the gap must also be tall enough at the threshold between levels
-                    // (whoever steps down goes under the lintel at the height they came from)
-                    let gap = ceil(&me).min(ceil(t)) - me.height().max(t.height());
-                    if gap < legs.tall {
-                        if !legs.crawl || gap < 0.86 || gait == Gait::Swim {
-                            continue;
-                        }
-                        if gap >= stoop(legs.tall) {
-                            gait = Gait::Crouch;
-                            c *= 2.0;
-                        } else {
-                            gait = Gait::Crawl;
-                            c *= 4.0;
-                        }
-                        if rise.abs() > 0.6 {
-                            continue;
-                        }
-                    } else if rise > 0.62 && (me.flags | t.flags) & STAIR == 0 {
-                        if !legs.jump && me.flags & CLIMB == 0 || ceil(&me) - me.height() < legs.tall + rise - 0.1 {
-                            continue;
-                        }
-                        gait = if me.flags & (CLIMB | DEEP) != 0 || rise > 1.15 { Gait::Climb } else { Gait::Jump };
-                        c += 1.4 * rise.max(1.0).powi(2);
-                    } else if rise < -1.2 {
-                        gait = Gait::Drop;
-                        c += 1.0 + rise.abs() * 1.6;
-                    } else if rise.abs() > 0.1 {
-                        c += 0.12;
-                    }
-                    if t.flags & DOOR != 0 {
-                        if d >= 4 {
-                            continue;
-                        }
-                        c += 0.8;
-                    }
                     if d < 4 {
                         side[d] |= rise.abs() <= 0.62 && gait == Gait::Walk && (me.flags | t.flags) & (DOOR | STAIR) == 0;
                     }

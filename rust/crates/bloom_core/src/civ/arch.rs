@@ -392,6 +392,25 @@ pub fn recipe(room: &str) -> &'static str {
 }
 
 /// How each people names a place, where it differs from the plain word.
+/// What goes over the door after somebody's name: a carpenter keeps a carpentry.
+pub fn over_the_door(a: u16, culture: u8) -> &'static str {
+    match a {
+        JOINERY => "carpentry",
+        TAILOR => "tailoring",
+        BARBER => "barbershop",
+        JEWELLER => "jewellery",
+        GROCER => "grocery",
+        BUTCHER => "butchery",
+        FLORIST => "flowers",
+        TOOLSHOP => "ironmongery",
+        COBBLER => "leather goods",
+        PAWN => "pawn shop",
+        ARMS => "arms",
+        ELECTRONICS => "electronics",
+        FURNITURE => "furniture",
+        _ => title(a, culture),
+    }
+}
 pub fn title(a: u16, culture: u8) -> &'static str {
     match (a, culture) {
         (WATCH_HOUSE, METRO) => "police precinct",

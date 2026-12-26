@@ -429,6 +429,11 @@ impl BloomWorld {
     fn blocks() -> PackedStringArray {
         block::BLOCKS.iter().filter(|b| matches!(b.kind, block::Kind::Mat | block::Kind::Glass | block::Kind::Liquid | block::Kind::Leaves)).map(|b| GString::from(b.name)).collect::<Vec<_>>().into()
     }
+    /// The number of a block, which is also the number of the item one lays it with.
+    #[func]
+    fn block_id(name: GString) -> i64 {
+        block::by_name(&name.to_string()).map_or(0, |s| block::id(s) as i64)
+    }
     /// Stand a piece of furniture.
     #[func]
     fn stand(&self, item_id: i64, at: Vector3, turn: f32, culture: i64, tier: i64) -> bool {
@@ -484,7 +489,8 @@ impl BloomWorld {
             .map(|r| {
                 let pts: PackedVector3Array = r.pts.iter().map(|p| conv::v3(*p)).collect::<Vec<_>>().into();
                 let who = r.ends.iter().find_map(|e| if let End::Body(i, _) = e { Some(*i as i64) } else { None }).unwrap_or(0);
-                vdict! { "id" => r.id as i64, "pts" => &pts, "chain" => r.chain, "len" => r.len, "strain" => r.strain, "who" => who }.to_variant()
+                let tails: PackedVector3Array = r.tails(&st).into_iter().flatten().map(conv::v3).collect::<Vec<_>>().into();
+                vdict! { "id" => r.id as i64, "pts" => &pts, "tails" => &tails, "chain" => r.chain, "len" => r.len, "strain" => r.strain, "who" => who }.to_variant()
             })
             .collect()
     }

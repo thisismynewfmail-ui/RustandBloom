@@ -159,7 +159,7 @@ static DONE: Mutex<BTreeMap<String, Work>> = Mutex::new(BTreeMap::new());
 
 fn begin(ticket: &str, f: impl FnOnce() -> Work + Send + 'static) {
     let t = ticket.to_string();
-    std::thread::spawn(move || {
+    bloom_core::crew::run("artist", move || {
         let w = f();
         DONE.lock().insert(t, w);
     });

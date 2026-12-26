@@ -12,6 +12,7 @@ pub mod shell;
 pub mod special;
 pub mod style;
 pub mod town;
+pub mod ways;
 
 #[cfg(test)]
 mod tests {

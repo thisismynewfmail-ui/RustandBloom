@@ -52,7 +52,7 @@ impl Sim {
             climate: Mutex::new((0.0, 0.3)),
         });
         let t = s.clone();
-        std::thread::Builder::new().name("life".into()).stack_size(8 << 20).spawn(move || t.run()).expect("a thread for the living");
+        bloom_core::crew::deep("life", 8 << 20, move || t.run());
         s
     }
     pub fn set_speed(&self, v: f32) {

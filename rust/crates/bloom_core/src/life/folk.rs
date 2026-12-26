@@ -316,7 +316,7 @@ pub fn sells(a: u16) -> bool {
     matches!(d.cat, Cat::Shop | Cat::Table) || matches!(a, POTTERY | GLASSWORKS | SOAPWORKS | DAIRY | WINERY | FISHERY | SMITHY | JOINERY | CLUB | CASINO | PHARMACY | BINDERY | CAMP | MEGA_HULK)
 }
 
-fn arms_for(c: u8, role: Role, r: &mut Rng) -> &'static [u16] {
+pub fn arms_for(c: u8, role: Role, r: &mut Rng) -> &'static [u16] {
     let v: &[&'static [u16]] = match (c, role) {
         (METRO, _) => &[&[PISTOL, ROUND], &[BATON, CELL], &[CARBINE, ROUND]],
         (KURO, _) => &[&[BATON, CELL], &[PISTOL, ROUND], &[CARBINE, ROUND], &[KATANA]],
@@ -785,14 +785,8 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
             }
         }
         if matches!(a, TAILOR | COBBLER | DEPARTMENT) {
-            let w = [0.25, 0.45, 0.65, 0.85, 1.0][l.order.tier as usize];
             for _ in 0..if a == DEPARTMENT { 4 } else { 2 } {
-                let o = wardrobe::dress(r.chance(0.4), true, &[(CULTURE_TAG[s.culture as usize], 1.0)], w, r.f32(), cold, &mut r);
-                for mut g in o.items {
-                    if (a == COBBLER) != matches!(g.slot(), Slot::FeetOuter) || matches!(g.slot(), Slot::InnerBottom) {
-                        continue;
-                    }
-                    g.quality = 1;
+                for g in super::trade::rail(a, s.culture, l.order.tier, cold, &mut r) {
                     let _ = f.stock.add(Stack::garment(g));
                 }
             }
@@ -979,7 +973,7 @@ fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, 
             match f.owner.checked_sub(1) {
                 Some(i) => {
                     let p = &people[i as usize];
-                    format!("{}'s {}", p.family, arch::title(a, culture))
+                    format!("{}'s {}", p.family, arch::over_the_door(a, culture))
                 }
                 None => arch::title(a, culture).to_string(),
             }

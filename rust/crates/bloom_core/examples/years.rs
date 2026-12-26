@@ -62,6 +62,28 @@ fn main() {
                 avg(&|p| p.ties.len() as f32) as i32, avg(&|p| p.memory.len() as f32), st.soc.notices.len(), st.soc.strains.len(), st.soc.towns.iter().map(|t| t.sites.len()).sum::<usize>(), st.found, st.lost, t0.elapsed().as_secs_f32()
             );
         }
+        if d % 8 == 7 {
+            // the trades, best earning first: how many, a day's profit, the till, what is on the shelf
+            let mut m: std::collections::BTreeMap<&str, Vec<(f32, f32, f32)>> = Default::default();
+            for f in st.soc.lots.values().filter(|f| !f.staff.is_empty()) {
+                let k = bloom_core::civ::arch::ARCHES[f.trade as usize].name;
+                m.entry(k).or_default().push((f.earn, f.coins, f.stock.worth()));
+            }
+            let mut v: Vec<_> = m.into_iter().map(|(k, v)| { let n = v.len() as f32; (k, v.len(), v.iter().map(|x| x.0).sum::<f32>() / n, v.iter().filter(|x| x.0 < 0.0).count(), v.iter().map(|x| x.1).sum::<f32>() / n, v.iter().map(|x| x.2).sum::<f32>() / n) }).collect();
+            v.sort_by(|a, b| b.2.total_cmp(&a.2));
+            for (k, n, e, bad, c, w) in v {
+                println!("    {k:20} {n:4}  {e:+7.2} a day, {bad} losing, {c:7.1} in the till, {w:7.0} on the shelf");
+            }
+            let tr: f32 = st.soc.towns.iter().map(|t| t.treasury).sum::<f32>() / st.soc.towns.len() as f32;
+            let poor = st.soc.towns.iter().filter(|t| !t.folk.is_empty() && t.treasury < 5.0).count();
+            println!("    treasuries hold {tr:.0} on average, {poor} of {} empty", st.soc.towns.len());
+            let mut cls = [0usize; 5];
+            for p in st.soc.people.iter().skip(2).filter(|p| p.alive() && p.adult(&st.soc.clock)) {
+                cls[p.class() as usize] += 1;
+            }
+            let ix: Vec<f32> = st.soc.towns.iter().filter_map(|t| t.market.index.last().copied()).collect();
+            println!("    adults by means, destitute to rich: {cls:?}; prices at {:.2} of usual", ix.iter().sum::<f32>() / ix.len().max(1) as f32);
+        }
         assert!(st.soc.clock.t < (NOW as f64 * 48.0 + 1000.0) * DAY);
     }
     // where people keep failing to get out of

@@ -604,5 +604,12 @@ impl INode3D for BloomWorld {
         if let Some(s) = self.sim.take() {
             s.stop.store(true, std::sync::atomic::Ordering::Relaxed);
         }
+        // a world half written down is finished first; one half made is nobody's any more
+        if let Some(h) = self.keeping.take() {
+            let _ = h.join();
+        }
+        if let Some(h) = self.making.take() {
+            bloom_core::crew::watch(h);
+        }
     }
 }

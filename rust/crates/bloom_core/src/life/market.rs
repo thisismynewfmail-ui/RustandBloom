@@ -55,6 +55,10 @@ impl Market {
             let short = ((g.want * 4.0 + 1.0) / (g.stock + 1.0)).powf(0.45).clamp(0.4, 3.5);
             g.price += (base * short - g.price) * 0.35;
             g.want *= 0.85;
+            // what is dear here is worth somebody's while to bring from far away
+            if g.price > base * 1.5 {
+                g.stock += (g.want * 1.2).min(16.0);
+            }
             // things spoil, rust and are carried off
             g.stock *= if matches!(item::def(*id).kind, What::Food { .. }) { 0.86 } else { 0.975 };
             a += g.price / base;
@@ -97,6 +101,7 @@ impl super::society::Society {
                 t.market.settle();
             }
         }
+        self.open_books();
     }
 }
 
@@ -177,6 +182,7 @@ pub fn labour(role: Role, bench: block::Id, skill: f32, hours: f32, season: f32,
         }
         let Some((_, bill, q)) = best else { break };
         f.coins -= bill;
+        f.paid += bill;
         for (i, n) in q.take {
             let k = lack(f, *i, *n);
             if k > 0 {
@@ -202,7 +208,9 @@ fn keep(f: &mut Firm, m: &mut Market, id: u16, n: u16) {
         f.stock.give(id, k);
     }
     if n > k {
-        f.coins += m.sell(id, (n - k) as f32);
+        let got = m.sell(id, (n - k) as f32);
+        f.coins += got;
+        f.took += got;
     }
 }
 
