@@ -172,6 +172,35 @@ pub struct Prop {
     pub owner: u32,
 }
 
+/// What `fill` says when it does not say how much is left. A tap that runs, a drawer that is out,
+/// a wheel that goes round (under a half is always "in use"; this much, that it stops by itself):
+pub const GOING: f32 = 0.3125;
+/// a cup that is empty and has been washed (0 is empty, with the dregs in it),
+pub const CLEAN: f32 = -1.0;
+/// and whatever somebody has picked up and will put back.
+pub const AWAY: f32 = -2.0;
+
+impl Prop {
+    /// As it will be found again: taps shut, drawers in, cups back on the table.
+    pub fn at_rest(&self) -> Prop {
+        Prop { fill: if self.fill == GOING || self.fill == AWAY { 1.0 } else { self.fill }, ..self.clone() }
+    }
+    pub fn def(&self) -> &'static Def {
+        &DEFS[self.kind as usize]
+    }
+    /// What it is called now that there is nothing in it.
+    pub fn called(&self) -> String {
+        match self.def().what {
+            Use::Drink(..) | Use::Eat(_) if self.fill <= 0.0 => empty(self.def().name),
+            _ => self.def().name.to_string(),
+        }
+    }
+}
+/// "mug of coffee", drunk up.
+pub fn empty(name: &str) -> String {
+    format!("empty {}", name.split(" of ").next().unwrap_or(name))
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Quad {
     pub p: [Vec3; 4],
@@ -1218,6 +1247,9 @@ props! {
 }
 
 fn piece(kind: u16, culture: u8, tier: u8, seed: u32, fill: f32) -> (Vec<Quad>, Vec<Part>) {
+    if fill <= AWAY {
+        return (vec![], vec![]);
+    }
     let d = &DEFS[kind as usize];
     let mut m = M::fresh(culture, tier, seed);
     let s = m.s.clone();
@@ -1289,14 +1321,20 @@ pub fn known_as(tag: &str) -> &'static [u16] {
 /// Something of that sort that these people would have, and that is not among those `used`.
 /// What only they have, and only people as rich as they are, comes first to hand.
 pub fn choose(tag: &str, culture: u8, tier: u8, used: &[u16], r: &mut Rng, ok: &dyn Fn(u16) -> bool) -> Option<u16> {
-    let v: Vec<u16> = known_as(tag).iter().copied().filter(|k| fits(*k, culture, tier) && !used.contains(k) && ok(*k)).collect();
+    let mut v: Vec<u16> = known_as(tag).iter().copied().filter(|k| fits(*k, culture, tier) && !used.contains(k) && ok(*k)).collect();
+    // now and then, and never for want of anything better, it is nothing that anybody chose
+    let odd = |k: &u16| DEFS[*k as usize].tags.contains(&"odd");
+    if tag != "odd" && v.iter().any(odd) {
+        let strange = r.chance(0.0025);
+        v.retain(|k| odd(k) == strange);
+    }
     let w: Vec<f32> = v
         .iter()
         .map(|k| {
             let d = &DEFS[*k as usize];
             let own = match (d.who & who::ALL).count_ones() { 0..=2 => 3.0, 3..=5 => 1.7, _ => 1.0 };
             let sort = match d.tier.1 - d.tier.0 { 0 => 2.2, 1 | 2 => 1.5, _ => 1.0 };
-            own * sort * if d.tags.contains(&"odd") { 0.0025 } else { 1.0 }
+            own * sort
         })
         .collect();
     (!v.is_empty()).then(|| v[r.weighted(&w)])
@@ -1386,6 +1424,40 @@ pub fn station(b: Id, culture: u8, seed: u32) -> Vec<Quad> {
         _ => { m.b(0.0, 0.0, 0.0, 30.0, 26.0, 30.0, "crate"); }
     }
     m.finish(true).0
+}
+
+/// Whose make it is, and how good, when only the maker of such things could have made it.
+pub fn proper(kind: u16, culture: u8, tier: u8) -> (u8, u8) {
+    let d = &DEFS[kind as usize];
+    (if d.who >> culture & 1 == 1 { culture } else { d.who.trailing_zeros() as u8 }, tier.clamp(d.tier.0, d.tier.1))
+}
+/// How many can sleep in it.
+pub fn sleeps(kind: u16) -> u8 {
+    if kind == p::BUNK || DEFS[kind as usize].tags.contains(&"double") { 2 } else { 1 }
+}
+/// How far to either side of the middle one may sit on it: long seats take whoever comes.
+pub fn elbow_room(kind: u16) -> f32 {
+    let r = DEFS[kind as usize].size[0] / 64.0 - 0.32;
+    if r > 0.15 { r } else { 0.0 }
+}
+/// Would a blow leave it in pieces?
+pub fn brittle(kind: u16) -> bool {
+    let d = &DEFS[kind as usize];
+    const SOFT: [&str; 9] = ["coffee to go", "tin of", "beaker", "can of", "horn of", "tankard", "wooden", "pewter", "bulb"];
+    const HARD: [&str; 16] = ["glass", "mirror", "vase", "jar", "bottle", "bowl", "lamp", "lantern", "clock", "pots", "bust", "aquarium", "chandelier", "urn", "canopic", "television"];
+    if SOFT.iter().any(|w| d.name.contains(w)) {
+        return false;
+    }
+    d.carry && matches!(d.what, Use::Drink(..) | Use::Dish) || HARD.iter().any(|w| d.name.contains(w)) && !matches!(d.what, Use::Cook(_) | Use::Store(_) | Use::Bench(_) | Use::Bin | Use::Brew)
+}
+/// For grown people only: strong drink, tobacco, and what was made to hurt somebody.
+pub fn grown(kind: u16) -> bool {
+    match DEFS[kind as usize].what {
+        Use::Smoke(_) => true,
+        Use::Drink(_, _, a) => a > 0.05,
+        Use::Dread(_) => true,
+        _ => matches!(kind, p::SLOTS | p::CARD_TABLE),
+    }
 }
 
 /// Height of the seat or mattress, metres: the top of whatever is under the middle.

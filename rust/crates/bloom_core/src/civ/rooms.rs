@@ -1519,11 +1519,22 @@ impl Floor<'_> {
         let any = |_: u16| true;
         // the same service for everybody, where there is one
         let laid: Vec<Option<u16>> = small.laid.iter().map(|i| if i.meant_for(&st) { self.pick(&i.goods, r, &any) } else { None }).map(|w| match w { Some(What::Prop(k)) => Some(k), _ => None }).collect();
-        let list: Vec<&Item> = small.about.iter().filter(|i| i.meant_for(&st)).collect();
+        let (cloth, list): (Vec<&Item>, Vec<&Item>) = small.about.iter().filter(|i| i.meant_for(&st)).partition(|i| i.goods[0] == What::Any("cloth"));
         for i in from..self.tops.len() {
             let Top { at: c, half, face, .. } = self.tops[i];
             let seats = std::mem::take(&mut self.tops[i].seats);
             let mut put: Vec<(f32, f32, f32)> = vec![];
+            // a cloth goes on before the rest, and everything else stands on it
+            if let Some(it) = cloth.first().filter(|it| half[0].min(half[1]) > 0.33 && r.chance(it.chance)) {
+                if let Some(What::Prop(k)) = self.pick(&it.goods, r, &any) {
+                    let (n, made) = (if half[0].max(half[1]) > 0.8 { 2 } else { 1 }, r.next_u64() as u32);
+                    for j in 0..n {
+                        let t = (j as f32 + 0.5 - n as f32 * 0.5) * 0.72;
+                        let (x, z) = if half[0] >= half[1] { (c[0] + t, c[2]) } else { (c[0], c[2] + t) };
+                        self.c.prop(k, x, c[1], z, 0.0, st.culture, st.tier, made);
+                    }
+                }
+            }
             // where a thing of this size would stand wholly on it, and clear of the rest
             let spot = |put: &[(f32, f32, f32)], k: u16, x: f32, z: f32| {
                 let d = &props::DEFS[k as usize];
@@ -1541,7 +1552,7 @@ impl Floor<'_> {
                     // whoever has nothing matching has this today and that tomorrow
                     let k = if st.tier <= 1 && small.laid[j].meant_for(&st) { match self.pick(&small.laid[j].goods, r, &any) { Some(What::Prop(k)) => Some(k), _ => None } } else { *k };
                     let Some(k) = k else { continue };
-                    if r.chance([0.45, 0.25, 0.12, 0.06, 0.04][st.tier.min(4) as usize]) {
+                    if !r.chance(small.laid[j].chance) || r.chance([0.45, 0.25, 0.12, 0.06, 0.04][st.tier.min(4) as usize]) {
                         continue;
                     }
                     // the plate before them, the glass at the right hand

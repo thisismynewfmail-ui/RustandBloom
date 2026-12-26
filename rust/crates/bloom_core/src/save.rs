@@ -190,7 +190,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
         .values()
         .filter_map(|c| {
             let c = c.read();
-            c.edited.then(|| Patch { at: (c.cx, c.cz), sec: c.sec.iter().map(slab).collect(), props: c.props.clone() })
+            c.edited.then(|| Patch { at: (c.cx, c.cz), sec: c.sec.iter().map(slab).collect(), props: c.props.iter().map(|q| q.at_rest()).collect() })
         })
         .collect();
     let mut people = s.people.clone();

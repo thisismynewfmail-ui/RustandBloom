@@ -48,6 +48,10 @@ pub enum Step {
     Rescue { who: Id },
     /// what is felt, done with the whole body
     Show { act: Act, stance: Stance, secs: f32 },
+    /// use a thing that stands here, as one uses such things (`pastime`)
+    Handle { id: u32, kind: u16, at: Vec3, yaw: f32 },
+    /// pick one up, and keep it in the hand
+    Grab { id: u32, kind: u16, at: Vec3 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -249,6 +253,8 @@ pub struct Live {
     pub stumble: f32,
     /// when something they feel may next get the better of them
     pub show_t: f32,
+    /// what they last took up to pass the time, and before that
+    pub whim: [u16; 2],
 }
 
 /// How someone is held.
@@ -331,6 +337,7 @@ impl Live {
             dizzy: 0.0,
             stumble: 0.0,
             show_t: 6.0,
+            whim: [u16::MAX; 2],
         }
     }
     pub fn eye(&self) -> Vec3 {

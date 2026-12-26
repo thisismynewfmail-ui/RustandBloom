@@ -1321,7 +1321,7 @@ pub fn inspect(o: &Order, stand: Stand) -> Lot {
     let room_of = |x: i32, y: i32, z: i32| p.c.rooms.iter().rev().find(|r| x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1 && (r.y - y).abs() <= 1).map_or(("yard", 0), |r| (r.kind, r.unit));
     for q in &p.c.props {
         let what = match props::DEFS[q.kind as usize].what {
-            Use::Sleep(_) => SpotKind::Bed(match q.kind { props::p::DOUBLE_BED | props::p::BUNK => 2, _ => 1 }),
+            Use::Sleep(_) => SpotKind::Bed(props::sleeps(q.kind)),
             Use::Sit(_) => SpotKind::Seat,
             _ => continue,
         };

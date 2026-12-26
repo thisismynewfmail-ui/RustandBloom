@@ -808,6 +808,9 @@ impl M {
         });
         if f > 0.04 {
             self.drum(x, y + h * 0.2, z, r - wall * 0.9, h * 0.68 * f.min(1.0), what, what, W);
+        } else if f == 0.0 && what != "steel_dark" {
+            // the dregs, until somebody washes it
+            self.drum(x, y + h * 0.2, z, r - wall * 1.4, h * 0.05, what, what, Rgb(150, 140, 130));
         }
     }
     /// A handle on the right of something round.

@@ -50,10 +50,14 @@ pub struct You {
     pub hand: Vec3,
     /// hauling in a chain
     pub reel: bool,
+    /// which place on the belt is in the hand
+    pub slot: usize,
+    /// what the weather is doing where they are, for whatever tells it
+    pub sky: crate::world::weather::Local,
 }
 impl Default for You {
     fn default() -> Self {
-        You { pos: Vec3::ZERO, eye: Vec3::Y * 1.6, vel: Vec3::ZERO, yaw: 0.0, look: Vec3::NEG_Z, crouch: false, tall: 1.7, held: 0, drawn: false, lit: 1.0, in_talk: false, here: false, noise: 0.0, hand: Vec3::Y, reel: false }
+        You { pos: Vec3::ZERO, eye: Vec3::Y * 1.6, vel: Vec3::ZERO, yaw: 0.0, look: Vec3::NEG_Z, crouch: false, tall: 1.7, held: 0, drawn: false, lit: 1.0, in_talk: false, here: false, noise: 0.0, hand: Vec3::Y, reel: false, slot: 0, sky: Default::default() }
     }
 }
 
@@ -238,6 +242,12 @@ pub struct Stage {
     pub next_thing: u32,
     /// props made since the world began count from here
     pub next_prop: u32,
+    /// taps, drawers, wheels, and cups in people's hands (`handle`)
+    pub(super) going: Vec<super::handle::Going>,
+    /// what the player is sitting on, or lying in
+    pub(super) nook: Option<(u16, Vec3)>,
+    /// when the player last had anything out of a certain thing
+    pub(super) had: FxHashMap<u32, f64>,
 }
 
 /// What a body's state does to its face.
@@ -348,6 +358,9 @@ impl Stage {
             creative: false,
             gifts: 0,
             next_thing: 0,
+            going: vec![],
+            nook: None,
+            had: FxHashMap::default(),
             next_prop: 1 << 31,
         }
     }
@@ -403,6 +416,7 @@ impl Stage {
         t.lap(5);
         self.bodies(dt);
         self.loose(dt);
+        self.wind_down();
         self.keep_you(dt);
         t.lap(6);
         self.doors_t -= dt;
@@ -507,7 +521,7 @@ impl Stage {
                 bare: q.wear.exposure(),
                 foe: 0,
                 down: !q.body.conscious(),
-                lit: y.lit,
+                lit: if self.hidden() { 0.0 } else { y.lit },
                 kind: Being::You,
                 wide: 0.27,
             });
@@ -784,7 +798,7 @@ impl Stage {
     }
 
     /// Is somebody already there?
-    fn free_seat(&self, at: Vec3) -> bool {
+    pub(super) fn free_seat(&self, at: Vec3) -> bool {
         !self.near(at, 0.6).any(|s| matches!(s.stance, Stance::Sit | Stance::Lie | Stance::Side) && (s.pos.y - at.y).abs() < 1.0)
     }
     /// Free, and nobody on their way to it.
@@ -797,9 +811,10 @@ impl Stage {
         let h = props::rest_height(q.kind, q.culture, q.tier);
         let mut pos = Vec3::from(q.pos);
         // long seats take whoever comes, side by side
-        if matches!(q.kind, p::SOFA | p::BENCH | p::PEW) {
+        let room = props::elbow_room(q.kind);
+        if room > 0.0 {
             let side = Vec3::new(q.yaw.cos(), 0.0, -q.yaw.sin());
-            pos += side * self.rng.range(-0.45, 0.45);
+            pos += side * self.rng.range(-room, room);
         }
         Some((pos, Step::Sit { at: pos, yaw: q.yaw, h }))
     }
@@ -888,13 +903,18 @@ impl Stage {
                         Some(q) => (props::rest_height(q.kind, q.culture, q.tier), q.yaw, Vec3::from(q.pos)),
                         None => (0.5, -(sp.dir as f32) * std::f32::consts::FRAC_PI_2, to),
                     };
-                    let wide = bed.as_ref().is_some_and(|q| q.kind == p::DOUBLE_BED);
+                    let wide = bed.as_ref().is_some_and(|q| q.kind != p::BUNK && props::sleeps(q.kind) == 2);
                     if wide {
                         // each has a side
                         let side = Vec3::new(yaw.cos(), 0.0, -yaw.sin()) * 0.38;
                         at += if self.soc.p(a.id).partner > a.id { side } else { -side };
                     }
                     s.push_back(Step::Go { to: at, ok: 1.7, pace: brisk });
+                    // the last thing one does is put out the lamp, unless somebody is up
+                    let lamp = self.find_prop(at, 3.6, |q| matches!(props::DEFS[q.kind as usize].what, Use::Light) && q.fill > 0.5);
+                    if let Some(q) = lamp.filter(|_| !self.near(at, 5.0).any(|o| o.id != a.id && matches!(o.stance, Stance::Stand | Stance::Sit))) {
+                        s.push_back(Self::use_it(&q));
+                    }
                     s.push_back(Step::Lie { at, yaw, h });
                     s.push_back(Step::Stay(Stay::Bed));
                 }
@@ -970,7 +990,9 @@ impl Stage {
             }
             Goal::Eat | Goal::Drink | Goal::Drinkup => {
                 let out = e.lot != home;
-                let what = if e.goal == Goal::Eat { *self.rng.pick(&[p::MEAL, p::BREAD, p::PIE, p::NOODLES, p::APPLE]) } else { *self.rng.pick(if self.soc.p(a.id).adult(&self.soc.clock) && e.goal == Goal::Drinkup { &[p::TANKARD, p::GOBLET, p::TANKARD] } else { &[p::MUG, p::TEACUP, p::GLASS_CUP] }) };
+                let what = self.fare(a.id, e.goal, e.lot);
+                // what is standing on the table already, before one goes to the larder
+                let laid = if out { None } else { self.laid_out(a.id, e.goal, to) };
                 if out {
                     if let Some((at, of)) = e.lot.and_then(|l| self.counter(l)) {
                         s.push_back(Step::Go { to: at, ok: 0.7, pace: brisk });
@@ -979,12 +1001,17 @@ impl Stage {
                         }
                         s.push_back(Step::Do { act: Act::PickUp, secs: 1.2, at: None });
                     }
+                } else if let Some(q) = &laid {
+                    s.push_back(Step::Go { to: q.pos.into(), ok: 1.35, pace: brisk });
+                    s.push_back(Step::Grab { id: q.id, kind: q.kind, at: q.pos.into() });
                 } else if let Some(q) = self.find_prop(to, 9.0, |q| matches!(props::DEFS[q.kind as usize].what, Use::Cook(_) | Use::Store(_))) {
                     s.push_back(Step::Go { to: q.pos.into(), ok: 1.35, pace: brisk });
                     s.push_back(Step::Face(q.pos.into()));
                     s.push_back(Step::Do { act: Act::Open, secs: 1.0, at: Some(Vec3::from(q.pos) + Vec3::Y * 0.9) });
                 }
-                s.push_back(Step::Hold { right: goods(what), left: 0 });
+                if laid.is_none() {
+                    s.push_back(Step::Hold { right: goods(what), left: 0 });
+                }
                 self.settle(&mut s, to, spot.is_some_and(|q| q.what == SpotKind::Seat), brisk);
                 s.push_back(Step::Stay(Stay::Seat));
             }
@@ -994,7 +1021,10 @@ impl Stage {
                 let at = q.as_ref().map_or(to, |q| q.pos.into());
                 s.push_back(Step::Go { to: at, ok: 1.2, pace: Pace::Brisk });
                 s.push_back(Step::Face(at));
-                s.push_back(Step::Do { act: if bath { Act::Scrub } else { Act::None }, secs: if bath { 9.0 } else { 6.0 }, at: Some(at + Vec3::Y * 0.95) });
+                s.push_back(match &q {
+                    Some(q) => Self::use_it(q),
+                    None => Step::Do { act: if bath { Act::Scrub } else { Act::None }, secs: if bath { 9.0 } else { 6.0 }, at: Some(at + Vec3::Y * 0.95) },
+                });
                 s.push_back(Step::Stay(Stay::Still));
             }
             Goal::Chat | Goal::Visit | Goal::Court => {
@@ -1017,11 +1047,14 @@ impl Stage {
             }
             Goal::Rest | Goal::Read => {
                 if e.goal == Goal::Read {
-                    if let Some(q) = self.find_prop(to, 10.0, |q| matches!(q.kind, p::BOOKCASE | p::BOOK_STACK | p::SHELF)) {
+                    let q = self.find_prop(to, 10.0, |q| matches!(props::DEFS[q.kind as usize].what, Use::Read(v) if v >= 0.4) && q.fill > props::AWAY);
+                    if let Some(q) = &q {
                         s.push_back(Step::Go { to: q.pos.into(), ok: 1.4, pace: Pace::Walk });
-                        s.push_back(Step::Do { act: Act::PickUp, secs: 1.2, at: Some(Vec3::from(q.pos) + Vec3::Y) });
+                        s.push_back(if props::DEFS[q.kind as usize].carry { Step::Grab { id: q.id, kind: q.kind, at: q.pos.into() } } else { Step::Do { act: Act::PickUp, secs: 1.2, at: Some(Vec3::from(q.pos) + Vec3::Y) } });
                     }
-                    s.push_back(Step::Hold { right: goods(p::BOOK), left: 0 });
+                    if q.is_none_or(|q| !props::DEFS[q.kind as usize].carry) {
+                        s.push_back(Step::Hold { right: goods(p::BOOK), left: 0 });
+                    }
                 }
                 self.settle(&mut s, to, true, Pace::Walk);
                 s.push_back(Step::Stay(Stay::Seat));
@@ -1108,6 +1141,7 @@ impl Stage {
                         self.mount(a, at, yaw, h, st);
                     }
                     Step::Hold { right, left } => a.hold = [left, right],
+                    Step::Grab { kind, .. } => a.hold = [0, goods(kind)],
                     Step::Go { to, .. } => a.pos = to,
                     Step::Face(at) => a.yaw = yaw_of(at - a.pos),
                     Step::Stay(_) => keep.push_back(q),
@@ -1159,7 +1193,7 @@ impl Stage {
         best
     }
 
-    fn mount(&mut self, a: &mut Live, at: Vec3, yaw: f32, h: f32, st: Stance) {
+    pub(super) fn mount(&mut self, a: &mut Live, at: Vec3, yaw: f32, h: f32, st: Stance) {
         a.pos = at;
         a.yaw = yaw;
         a.vel = Vec3::ZERO;
@@ -1401,6 +1435,8 @@ impl Stage {
                 a.hold = [*left, *right];
                 done = true;
             }
+            Step::Handle { id, kind, at, yaw } => done = self.handling(a, *id, *kind, *at, *yaw, dt),
+            Step::Grab { id, kind, at } => done = self.grab(a, *id, *kind, *at, dt),
             Step::Wait(s) => done = a.t > *s,
             Step::Talk { who, turns } => {
                 self.arrive(a);

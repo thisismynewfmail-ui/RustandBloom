@@ -8,6 +8,7 @@ use super::mind::Goal;
 use super::person::{Id, *};
 use super::space::{self, Solid};
 use super::stage::*;
+use crate::anim::clip::Act;
 use crate::rng::hash;
 use crate::world::block::{self, *};
 use crate::world::chunk::Reader;
@@ -46,7 +47,10 @@ pub struct Thing {
 pub enum Box_ { Me, Lot(u16, u16), Chest(i32, i32, i32), Person(Id), Room(u32) }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, Play, Wash, Relieve, Cook, Open, Close, Knock, Pick, Store, Switch, Take, Craft, Groom, Look, Harvest, Bind, Shove, Comfort, Steal, Pet, Feed, Gather, Use, Pull, Raise, Lower, Cross }
+pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, Play, Wash, Relieve, Cook, Open, Close, Knock, Pick, Store, Switch, Take, Craft, Groom, Look, Harvest, Bind, Shove, Comfort, Steal, Pet, Feed, Gather, Use, Pull, Raise, Lower, Cross,
+    // what is done with furniture and goods (`handle`)
+    SwitchOn, SwitchOff, Kindle, Douse, Warm, Clear, Wipe, Rinse, Serve, Call, Buy, Bank, Write, Hide, Wear, Dress, Throw, Rummage, Post, Collect, Rock, Kick, Right, Hook, Unhook, Push, Turn, Fill, Tip, Brew,
+    Work, Train, Study, Tell, Weigh, Paint, Hang, Water, Pray, Smoke, Smell, Breathe, Keep, Ring, Dose, Listen }
 impl Verb {
     pub fn text(self) -> &'static str {
         match self {
@@ -56,13 +60,44 @@ impl Verb {
             Verb::Groom => "Look in the mirror", Verb::Look => "Look closely", Verb::Harvest => "Harvest", Verb::Bind => "Bind", Verb::Shove => "Shove", Verb::Comfort => "Put a hand on their shoulder",
             Verb::Steal => "Steal", Verb::Pet => "Pet", Verb::Feed => "Feed", Verb::Gather => "Milk, shear or skin", Verb::Use => "Use",
             Verb::Pull => "Pull the lever", Verb::Raise => "Raise the gate", Verb::Lower => "Let the gate down", Verb::Cross => "Cross with pollen",
+            Verb::SwitchOn => "Switch on", Verb::SwitchOff => "Switch off", Verb::Kindle => "Light it", Verb::Douse => "Put it out", Verb::Warm => "Warm yourself", Verb::Clear => "Clear away", Verb::Wipe => "Wipe it down",
+            Verb::Rinse => "Wash up", Verb::Serve => "Put food on it", Verb::Call => "Make a call", Verb::Buy => "Put money in", Verb::Bank => "Put your palm on it", Verb::Write => "Write", Verb::Hide => "Hide in it",
+            Verb::Wear => "Try it on", Verb::Dress => "Dress it", Verb::Throw => "Throw it away", Verb::Rummage => "Go through it", Verb::Post => "Post a letter", Verb::Collect => "Look for letters", Verb::Rock => "Rock it",
+            Verb::Kick => "Kick it", Verb::Right => "Stand it up", Verb::Hook => "Fasten", Verb::Unhook => "Undo", Verb::Push => "Push it down", Verb::Turn => "Turn the valve", Verb::Fill => "Fill it", Verb::Tip => "Tip it out",
+            Verb::Brew => "Put it on to boil", Verb::Work => "Set to", Verb::Train => "Train", Verb::Study => "Look through it", Verb::Tell => "Read it", Verb::Weigh => "Weigh", Verb::Paint => "Paint", Verb::Hang => "See to the washing",
+            Verb::Water => "Water what grows here", Verb::Pray => "Pray", Verb::Smoke => "Smoke", Verb::Smell => "Breathe it in", Verb::Breathe => "Put your face to it", Verb::Keep => "Keep it company", Verb::Ring => "Ring",
+            Verb::Dose => "Take the cure", Verb::Listen => "Listen",
         }
+    }
+    /// What the arms do meanwhile, and for how many seconds.
+    pub fn gesture(self) -> Option<(Act, f32)> {
+        Some(match self {
+            Verb::Take | Verb::Steal | Verb::Harvest | Verb::Open | Verb::Close | Verb::Switch | Verb::SwitchOn | Verb::SwitchOff | Verb::Comfort | Verb::Pick | Verb::Store | Verb::Clear | Verb::Collect | Verb::Rummage | Verb::Hook | Verb::Unhook | Verb::Buy => (Act::PickUp, 0.6),
+            Verb::Eat => (Act::Eat, 1.2),
+            Verb::Drink => (Act::Drink, 1.6),
+            Verb::Shove | Verb::Push | Verb::Rock => (Act::Push, 0.6),
+            Verb::Tend | Verb::Dose => (Act::Sew, 1.6),
+            Verb::Play | Verb::Work | Verb::Turn | Verb::Use | Verb::Craft | Verb::Cook => (Act::Operate, 1.6),
+            Verb::Wash | Verb::Wipe | Verb::Rinse | Verb::Hang => (Act::Scrub, 1.6),
+            Verb::Kindle | Verb::Serve | Verb::Throw | Verb::Post | Verb::Right | Verb::Dress | Verb::Weigh | Verb::Bank => (Act::Place, 0.6),
+            Verb::Brew | Verb::Tip | Verb::Fill => (Act::Pour, 1.6),
+            Verb::Water => (Act::Water, 2.0),
+            Verb::Warm => (Act::WarmHands, 2.4),
+            Verb::Paint => (Act::Paint, 2.0),
+            Verb::Write => (Act::Write, 1.0),
+            Verb::Pray => (Act::Pray, 3.0),
+            Verb::Kick => (Act::Kick, 0.6),
+            Verb::Train => (Act::Punch, 1.2),
+            Verb::Ring => (Act::Wave, 0.8),
+            Verb::Groom | Verb::Wear | Verb::Smell | Verb::Breathe | Verb::Smoke => (Act::FixHair, 1.4),
+            _ => return None,
+        })
     }
 }
 
 /// What a use of the hands leaves for the interface to do.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Then { Nothing, Say(String), OpenBox(Box_), OpenBench(block::Id), OpenTalk(Id), OpenTrade(Id), OpenMirror, OpenBook { title: String, text: String, key: Option<(u32, u16)> }, OpenBoard, SitAt { at: Vec3, yaw: f32, h: f32 }, SleepAt { at: Vec3, yaw: f32, h: f32 }, Tune(&'static str) }
+pub enum Then { Nothing, Say(String), OpenBox(Box_), OpenBench(block::Id), OpenTalk(Id), OpenTrade(Id), OpenMirror, OpenBook { title: String, text: String, key: Option<(u32, u16)> }, OpenBoard, SitAt { at: Vec3, yaw: f32, h: f32 }, SleepAt { at: Vec3, yaw: f32, h: f32 }, Tune(&'static str), OpenPhone }
 
 /// What the player starts out with, by slot on the belt. Whoever began before something was
 /// thought of is given it when they come back. (A bit of `Stage::gifts` for each, in order:
@@ -229,31 +264,7 @@ impl Stage {
                 }
                 v.push(Verb::Look);
             }
-            Aim::Prop { prop, dist, .. } if near(*dist) => {
-                let d = &props::DEFS[prop.kind as usize];
-                v.extend(match d.what {
-                    Use::Sit(_) => Some(Verb::Sit),
-                    Use::Sleep(_) => Some(Verb::Sleep),
-                    Use::Eat(_) if prop.fill > 0.0 => Some(Verb::Eat),
-                    Use::Drink(..) if prop.fill > 0.0 => Some(Verb::Drink),
-                    Use::Read(_) => Some(Verb::Read),
-                    Use::Play(_) | Use::Music(_) => Some(Verb::Play),
-                    Use::Wash(_) => Some(Verb::Wash),
-                    Use::Relieve => Some(Verb::Relieve),
-                    Use::Cook(_) => Some(Verb::Cook),
-                    Use::Store(_) => Some(Verb::Store),
-                    Use::Light | Use::Warm(_) => Some(Verb::Switch),
-                    Use::Groom(_) => Some(Verb::Groom),
-                    Use::Vend | Use::Phone | Use::Write => Some(Verb::Use),
-                    Use::Admire(_) | Use::Dread(_) => Some(Verb::Look),
-                    _ => None,
-                });
-                if d.carry {
-                    v.push(if self.landlord(prop.pos[0] as i32, prop.pos[2] as i32) != 0 { Verb::Steal } else { Verb::Take });
-                } else if self.landlord(prop.pos[0] as i32, prop.pos[2] as i32) == 0 {
-                    v.push(Verb::Take);
-                }
-            }
+            Aim::Prop { prop, dist, .. } if near(*dist) => v = self.uses(prop),
             Aim::Thing { .. } => v.push(Verb::Take),
             Aim::Beast { id, dist, .. } if near(*dist) => {
                 if let Some(c) = self.beast(*id) {
@@ -309,8 +320,8 @@ impl Stage {
                 (s.map_or("flower".into(), |s| s.name.clone()), if prop.fill < 0.95 { "not open yet".into() } else { String::new() })
             }
             Aim::Prop { prop, .. } => {
-                let o = self.landlord(prop.pos[0] as i32, prop.pos[2] as i32);
-                (props::DEFS[prop.kind as usize].name.to_string(), if o != 0 { format!("belongs to {}", self.soc.p(o).given) } else { String::new() })
+                let o = self.whose(prop);
+                (prop.called(), if o != 0 { format!("belongs to {}", self.soc.p(o).given) } else { String::new() })
             }
             Aim::Block { state, cell, .. } => {
                 let b = &BLOCKS[(id(*state) as usize).min(BLOCKS.len() - 1)];
@@ -380,7 +391,7 @@ impl Stage {
         let max = part.def().stack;
         let mut over = 0;
         match &mut b.slots[to.1] {
-            Some(t) if t.id == part.id && t.q == part.q && t.wear == part.wear && t.text == part.text && t.data == part.data && max > 1 => {
+            Some(t) if t.id == part.id && t.q == part.q && t.wear == part.wear && t.text == part.text && t.data == part.data && t.make == part.make && max > 1 => {
                 let room = (max - t.n.min(max)).min(part.n);
                 t.n += room;
                 over = part.n - room;
@@ -718,7 +729,7 @@ impl Stage {
         self.changed((q.pos[0].floor() as i32, q.pos[1].floor() as i32, q.pos[2].floor() as i32));
         Some(q)
     }
-    fn refill(&mut self, q: &Prop, fill: f32) {
+    pub(super) fn refill(&mut self, q: &Prop, fill: f32) {
         let (cx, cz) = ((q.pos[0].floor() as i32) >> 5, (q.pos[2].floor() as i32) >> 5);
         if let Some(c) = self.store.col(cx, cz) {
             let mut c = c.write();
@@ -737,18 +748,33 @@ impl Stage {
     pub fn consume(&mut self, slot: usize) -> Option<String> {
         let s = self.me().bag.slots.get(slot)?.clone()?;
         let msg = match s.def().kind {
+            What::Food { .. } if s.drained() => return Some(format!("There is nothing left in the {}.", s.name().trim_start_matches("empty "))),
             What::Food { food, water, wake, drunk } => {
+                // what comes in a cup or on a plate goes down in two halves
+                let dish = item::prop_of(s.id);
+                let k = if dish.is_some() { s.data.min(50) as f32 / 100.0 } else { 1.0 };
                 let q = self.me();
-                q.need.food = (q.need.food + food).min(1.0);
-                q.need.water = (q.need.water + water).min(1.0);
-                q.need.sleep = (q.need.sleep + wake * 0.4).min(1.0);
+                q.need.food = (q.need.food + food * k).min(1.0);
+                q.need.water = (q.need.water + water * k).min(1.0);
+                q.need.sleep = (q.need.sleep + wake * 0.4 * k).clamp(0.0, 1.0);
                 let grown = q.pheno().med.alcohol;
-                q.body.drunk = (q.body.drunk + drunk * grown).clamp(0.0, 1.0);
-                q.mood.joy = (q.mood.joy + 0.08).min(1.0);
+                q.body.drunk = (q.body.drunk + drunk * grown * k).clamp(0.0, 1.0);
+                q.mood.joy = (q.mood.joy + 0.08 * k).min(1.0);
                 if s.q >= 4 {
-                    q.body.toxin += 0.12;
+                    q.body.toxin += 0.12 * k;
                 }
                 self.events.push(Event::Sound { name: if water > food { "drink" } else { "eat" }, at: self.you.pos + Vec3::Y * 1.5, loud: 0.4 });
+                let left = s.data.saturating_sub(50);
+                if let Some(d) = dish {
+                    let cup = matches!(props::DEFS[d as usize].what, Use::Drink(..));
+                    let rest = if left > 0 || cup { Some(Stack { n: 1, data: left, ..s.clone() }) } else { props::DEFS[d as usize].tags.contains(&"dish").then(|| Stack { data: 1, make: s.make, ..Stack::new(goods(p::PLATE), 1) }) };
+                    self.take_from(slot);
+                    if let Some(r) = rest {
+                        let b = &mut self.me().bag.slots[slot];
+                        if b.is_none() { *b = Some(r) } else { self.give(r) }
+                    }
+                    return Some(format!("{} {} the {}", if water > food { "Drank" } else { "Ate" }, if left > 0 { "half" } else { "the last of" }, s.name()));
+                }
                 format!("{} the {}", if water > food { "Drank" } else { "Ate" }, s.name())
             }
             What::Heal(m) => {
@@ -938,17 +964,10 @@ impl Stage {
         }
         match v {
             Verb::Take | Verb::Steal => {
-                let owner = self.landlord(q.pos[0] as i32, q.pos[2] as i32);
+                let owner = self.whose(q);
                 if let Some(q) = self.lift(q.id, cx, cz) {
-                    let mut s = Stack::new(goods(q.kind), 1);
-                    s.owner = owner;
-                    if matches!(s.def().kind, What::Food { .. }) {
-                        s.data = (q.fill * 100.0) as u32;
-                        if q.fill <= 0.0 {
-                            // an empty cup is still a cup
-                            s = Stack::new(goods(p::PLATE), 1);
-                        }
-                    }
+                    // (an empty cup is still a cup, and a gilt one is still gilt)
+                    let s = self.bagged(&q);
                     let worth = s.value();
                     self.give(s);
                     self.events.push(Event::Sound { name: "pop", at, loud: 0.4 });
@@ -958,95 +977,45 @@ impl Stage {
                 }
                 Then::Nothing
             }
-            Verb::Sit => Then::SitAt { at, yaw: q.yaw, h: h() },
-            Verb::Sleep => Then::SleepAt { at, yaw: q.yaw, h: h() },
+            Verb::Sit if matches!(d.what, Use::Sit(_)) => {
+                self.nook = Some((q.kind, at));
+                Then::SitAt { at, yaw: q.yaw, h: h() }
+            }
+            Verb::Sleep => {
+                self.nook = Some((q.kind, at));
+                Then::SleepAt { at, yaw: q.yaw, h: h() }
+            }
             Verb::Eat | Verb::Drink => {
-                let (food, water, wake, drunk) = match d.what { Use::Eat(f) => (f, 0.02, 0.0, 0.0), Use::Drink(w, k, a) => (0.02, w, k, a), _ => return Then::Nothing };
-                let bite = q.fill.min(0.5);
-                let owner = self.landlord(q.pos[0] as i32, q.pos[2] as i32);
+                let (food, water, wake, drunk) = match d.what { Use::Eat(f) => (f, 0.02, 0.0, 0.0), Use::Drink(w, k, a) => (0.02, w, k, a), _ => return self.handle(v, q) };
+                let owner = self.whose(q);
+                // out of a cup in two swallows; a well does not get any emptier
+                let bite = if d.carry { q.fill.min(0.5) } else { 0.5 };
                 let m = self.me();
                 m.need.food = (m.need.food + food * bite).min(1.0);
                 m.need.water = (m.need.water + water * bite).min(1.0);
-                m.need.sleep = (m.need.sleep + wake * bite * 0.4).min(1.0);
-                m.body.drunk = (m.body.drunk + drunk * bite).min(1.0);
+                m.need.sleep = (m.need.sleep + wake * bite * 0.4).clamp(0.0, 1.0);
+                let grown = m.pheno().med.alcohol;
+                m.body.drunk = (m.body.drunk + drunk * bite * grown).min(1.0);
+                m.mood.joy = (m.mood.joy + 0.04).min(1.0);
                 let left = q.fill - bite;
                 self.events.push(Event::Sound { name: if v == Verb::Eat { "eat" } else { "drink" }, at, loud: 0.5 });
-                if left <= 0.01 && v == Verb::Eat {
-                    self.lift(q.id, cx, cz);
-                } else {
-                    self.refill(q, left.max(0.0));
+                match d.what {
+                    Use::Drink(..) if !d.carry => self.start(q, 4.0),
+                    // what came on a plate leaves the plate
+                    Use::Eat(_) if left <= 0.01 && d.carry => {
+                        if let Some(q) = self.lift(q.id, cx, cz).filter(|_| d.tags.contains(&"dish")) {
+                            let k = props::choose("plate", q.culture, q.tier, &[], &mut self.rng.fork("plate"), &|_| true).unwrap_or(p::PLATE);
+                            self.stand_prop(Prop { id: 0, kind: k, fill: 0.0, ..q });
+                        }
+                    }
+                    _ => self.refill(q, if left <= 0.01 { 0.0 } else { left }),
                 }
                 if owner != 0 {
                     self.caught(owner, 1.0);
                 }
                 Then::Nothing
             }
-            Verb::Read => {
-                let (title, text) = self.page(q.seed, q.kind).unwrap_or_else(|| self.text_of(q.seed, q.kind));
-                self.me().need.fun = (self.me().need.fun + 0.1).min(1.0);
-                self.me().practise(Skill::Science, 0.4);
-                Then::OpenBook { title, text, key: self.page_due(q.seed, q.kind).then_some((q.seed, q.kind)) }
-            }
-            Verb::Play => {
-                self.me().need.fun = (self.me().need.fun + 0.18).min(1.0);
-                self.noises.push(Noise { at, loud: 10.0, by: PLAYER, dire: false, plea: Plea::None });
-                if q.kind == p::BELL {
-                    // it does not matter who rings it, or why: people come out and look
-                    if let Some(t) = self.soc.land.town_at(q.pos[0] as i32, q.pos[2] as i32).map(|t| t.place) {
-                        self.soc.toll(t, PLAYER);
-                    }
-                }
-                if matches!(d.what, Use::Music(_)) {
-                    self.me().practise(Skill::Art, 0.6);
-                    for i in 0..self.live.len() {
-                        if let Some(a) = &mut self.live[i] {
-                            if (a.pos - at).length() < 14.0 {
-                                a.feel("joy", 0.25);
-                            }
-                        }
-                    }
-                }
-                Then::Tune(match q.kind { p::PIANO => "piano", p::GUITAR => "guitar", p::DRUM => "drum", p::HARP => "harp", p::RADIO | p::JUKEBOX | p::SPEAKER => "radio", p::ARCADE => "arcade", _ => "play" })
-            }
-            Verb::Wash => {
-                let m = self.me();
-                m.need.wash = 1.0;
-                m.need.comfort = (m.need.comfort + 0.2).min(1.0);
-                m.wear.items.iter_mut().for_each(|g| g.blood *= 0.3);
-                self.events.push(Event::Sound { name: "splash", at, loud: 0.4 });
-                Then::Say("Clean again.".into())
-            }
-            Verb::Relieve => {
-                self.me().need.relief = 1.0;
-                Then::Say("Much better.".into())
-            }
-            Verb::Cook => Then::OpenBench(ST_STOVE),
-            Verb::Store => Then::OpenBox(match self.soc.land.lot_at(q.pos[0] as i32, q.pos[2] as i32) { Some((t, l)) => Box_::Lot(t, l), None => Box_::Chest(q.pos[0].floor() as i32, q.pos[1].floor() as i32, q.pos[2].floor() as i32) }),
-            Verb::Switch => {
-                self.refill(q, if q.fill > 0.0 { 0.0 } else { 1.0 });
-                self.events.push(Event::Sound { name: "click", at, loud: 0.4 });
-                Then::Nothing
-            }
-            Verb::Groom => Then::OpenMirror,
-            Verb::Use => match d.what {
-                Use::Vend => {
-                    if self.me().coins < 2.0 {
-                        return Then::Say("It wants two coins.".into());
-                    }
-                    self.me().coins -= 2.0;
-                    let k = *self.rng.pick(&[p::BOTTLE, p::NOODLES, p::PASTRY, p::GLASS_CUP]);
-                    self.give(Stack::new(goods(k), 1));
-                    self.events.push(Event::Sound { name: "coin", at, loud: 0.5 });
-                    Then::Nothing
-                }
-                Use::Write => Then::OpenBench(ST_DESK),
-                _ => Then::Say("A dial tone, and under it, very faintly, counting.".into()),
-            },
-            Verb::Look => {
-                self.me().need.fun = (self.me().need.fun + 0.04).min(1.0);
-                Then::Say(match d.what { Use::Dread(_) => { self.me().mood.fear = (self.me().mood.fear + 0.2).min(1.0); format!("The {}. You wish you had not looked closely.", d.name) }, _ => format!("A fine {}. Somebody cared about this.", d.name) })
-            }
-            _ => Then::Nothing,
+            _ => self.handle(v, q),
         }
     }
 
@@ -1358,6 +1327,12 @@ impl Stage {
         self.soc.advance(t);
         let ph = self.me().pheno();
         super::mind::spend(self.me(), &ph, Goal::Sleep, hours);
+        // a good bed is worth an hour or two; a heap of rags costs them
+        if let Some(Use::Sleep(v)) = self.nook.map(|n| props::DEFS[n.0 as usize].what) {
+            let n = &mut self.me().need;
+            n.add("sleep", (v - 0.55) * 0.02 * hours);
+            n.add("comfort", (v - 0.35) * 0.08 * hours);
+        }
         self.muster();
     }
 
@@ -1375,6 +1350,7 @@ impl Stage {
         let still = self.you.vel.length() < 0.2;
         let ph = self.me().pheno();
         super::mind::spend(self.me(), &ph, if still { Goal::Rest } else { Goal::Guard }, hours);
+        self.settle_in(hours);
         let m = self.me();
         if still {
             // standing about is not rest
