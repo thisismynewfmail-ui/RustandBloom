@@ -3,6 +3,7 @@ pub mod chauffeur;
 pub mod fleet;
 pub mod makes;
 pub mod motion;
+pub mod ride;
 pub mod road;
 pub mod roll;
 pub mod trip;
@@ -12,6 +13,7 @@ pub use chauffeur::Auto;
 pub use fleet::*;
 pub use makes::*;
 pub use motion::*;
+pub use ride::Side;
 pub use roll::Sweep;
 pub use trip::{cruise, Trip};
 

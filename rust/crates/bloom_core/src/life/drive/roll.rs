@@ -292,7 +292,10 @@ impl Stage {
             self.yard();
         }
         self.sweeps.clear();
-        let ids: Vec<Vid> = self.soc.fleet.near.iter().copied().filter(|id| self.soc.fleet.get(*id).is_some_and(|v| v.placed && (!v.m.asleep || v.crew != [0; 6] || v.open != v.ajar || v.horn > 0.0))).collect();
+        if self.soc.fleet.mine.is_some() && (!self.soc.p(PLAYER).alive() || !self.you.here) {
+            self.unseat_you();
+        }
+        let ids: Vec<Vid> = self.soc.fleet.near.iter().copied().filter(|id| self.soc.fleet.get(*id).is_some_and(|v| v.placed && (!v.m.asleep || v.crew != [0; 6] || v.open != v.ajar || v.horn > 0.0 || v.back_t > 0.0))).collect();
         if ids.is_empty() {
             return;
         }
@@ -305,6 +308,14 @@ impl Stage {
                 *o += (*a - *o).clamp(-dt * 2.6, dt * 2.6);
             }
             v.horn = (v.horn - dt).max(0.0);
+            if v.back_t > 0.0 {
+                v.back_t -= dt;
+                if v.back_t <= 0.0 {
+                    v.ajar[4] = 0.0;
+                }
+                v.news = true;
+            }
+            v.news |= v.open != v.ajar;
             v.hush = (v.hush - dt).max(0.0);
             // ---- hands and feet
             let who = v.crew[0];
@@ -755,6 +766,12 @@ impl Stage {
                 // whoever is already in front of it does better to keep going
                 && s.meets(p).is_none_or(|(_, x)| x.abs() > s.half.x + 0.35)
         })
+    }
+
+    /// Where the player would stand if they got out now, for the books.
+    pub fn beside_you(&self) -> Option<Vec3> {
+        let (id, seat) = self.ridden()?;
+        way_out(&mut space::Space::default(), &self.store, self.soc.fleet.get(id)?, seat)
     }
 
     /// What the player sits in: which vehicle, which seat.

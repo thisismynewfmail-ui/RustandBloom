@@ -381,7 +381,7 @@ pub static ROOMS: &[(&str, &str)] = &[
     ("guardpost", "w:weapon rack w:stool*2 c:table w:barrel w:bed?5 h:lamp T:chess set,tankard of beer"),
     ("keeper", "w:bed w:range w:writing desk w:barrel w:cabinet c:table+ h:lamp T:book,hot meal"),
     ("ticket", "f:#till|service counter|#till w:bench*4 a:wall clock*2 k:potted plant*2 k:vending machine^m h:chandelier@2 h:lamp*3 T:newspaper"),
-    ("garage", "c:motor car*2 w:#workbench*2 w:toolbox w:locker*2 w:barrel w:crate h:lamp*2"),
+    ("garage", "c:motor car*2 w:fuel pump w:charging post w:#workbench*2 w:toolbox w:locker*2 w:barrel w:crate h:lamp*2"),
     ("signal", "w:#terminal*2^m w:#clerk's desk^o w:filing cabinet a:wall clock w:#generator h:lamp T:radio,telephone"),
     ("observatory", "c:telescope w:bookcase*3 w:writing desk k:globe w:cabinet h:lamp T:book,letter"),
     ("studio", "c:easel*3 w:table*2 a:painting*4 w:cabinet w:stool*2 k:floor lamp h:lamp T:vase of flowers,bottle"),

@@ -61,6 +61,9 @@ pub struct Vehicle {
     /// taken by somebody without leave
     #[serde(default, skip_serializing_if = "none")]
     pub thief: Id,
+    /// who may have it, and until when
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lent: Option<(Id, f64)>,
     /// metres
     #[serde(default, skip_serializing_if = "nought")]
     pub far: f32,
@@ -92,6 +95,9 @@ pub struct Vehicle {
     pub open: [f32; 6],
     #[serde(skip)]
     pub ajar: [f32; 6],
+    /// seconds until the back falls shut again
+    #[serde(skip)]
+    pub back_t: f32,
     #[serde(skip)]
     pub horn: f32,
     /// lights flash: 1 left, 2 right, 3 both
@@ -140,7 +146,7 @@ impl Vehicle {
         let harm = Harm { front: if h(1) < worn { h(2) * 0.4 } else { 0.0 }, left: if h(3) < worn { h(4) * 0.4 } else { 0.0 }, right: if h(5) < worn { h(6) * 0.35 } else { 0.0 }, rear: if h(7) < worn { h(8) * 0.35 } else { 0.0 }, works: h(9) * worn * 0.6, lamps: (h(10) < worn * 0.4) as u8, ..Harm::default() };
         Vehicle {
             id, make, culture, tier, seed, pos, yaw, owner: 0, house: None, fuel: 0.25 + 0.7 * h(11), harm, dirt: 0.05 + 0.3 * h(12) * (1.0 - tier as f32 * 0.18), blood: 0.0, locked: false, lit: false, boot: Bag::default(),
-            spot: (pos, yaw), thief: 0, far: 0.0, down: false, horses: make.spec().team as u8, touched: false, placed: false, m: Motion::default(), crew: [0; 6], team: vec![], want: Want::default(), on: false, open: [0.0; 6], ajar: [0.0; 6], horn: 0.0,
+            spot: (pos, yaw), thief: 0, lent: None, back_t: 0.0, far: 0.0, down: false, horses: make.spec().team as u8, touched: false, placed: false, m: Motion::default(), crew: [0; 6], team: vec![], want: Want::default(), on: false, open: [0.0; 6], ajar: [0.0; 6], horn: 0.0,
             blink: 0, beacon: false, told: vec![], news: true, auto: None, hush: 0.0,
         }
     }
@@ -698,15 +704,41 @@ impl Fleet {
         Some(self.put(v))
     }
 
-    /// Everything there is, to be written down.
+    /// Everything there is, to be written down. Whoever is driving in sight of the player will have
+    /// got there by the time anybody looks again.
     pub fn ledger(&self) -> Ledger {
+        let put = |v: &Vehicle| {
+            let mut v = Vehicle { told: vec![], team: vec![], crew: [0; 6], auto: None, ..v.clone() };
+            if let Some(a) = self.get(v.id).and_then(|v| v.auto.as_ref()) {
+                (v.pos, v.yaw) = a.end;
+                v.arrive(a.left(Vec2::new(v.pos.x, v.pos.z)));
+            }
+            v
+        };
         Ledger {
-            all: self.all.values().map(|v| Vehicle { told: vec![], auto: None, ..(**v).clone() }).collect(),
+            all: self.all.values().map(|v| put(v)).collect(),
             gone: self.gone.iter().copied().collect(),
-            trips: self.trips.iter().map(|t| (*t.0, t.1.clone())).collect(),
+            trips: self.trips.iter().filter(|t| self.get(t.1.id).is_some_and(|v| v.auto.is_none())).map(|t| (*t.0, t.1.clone())).collect(),
             next: self.next,
             stocked: true,
         }
+    }
+    /// Somebody goes by another number from now on.
+    pub fn rename(&mut self, re: impl Fn(&mut Id)) {
+        for v in self.all.values_mut() {
+            re(&mut v.owner);
+            re(&mut v.thief);
+            if let Some(l) = &mut v.lent {
+                re(&mut l.0);
+            }
+            v.crew.iter_mut().for_each(&re);
+            if let Some(a) = &mut v.auto {
+                re(&mut a.who);
+            }
+        }
+        self.owns = std::mem::take(&mut self.owns).into_iter().map(|(mut k, v)| { re(&mut k); (k, v) }).collect();
+        self.trips = std::mem::take(&mut self.trips).into_iter().map(|(mut k, v)| { re(&mut k); (k, v) }).collect();
+        self.owns.remove(&0);
     }
     pub fn restore(k: Ledger) -> Fleet {
         let mut f = Fleet { gone: k.gone.into_iter().collect(), trips: k.trips.into_iter().collect(), next: k.next, ..Default::default() };

@@ -28,6 +28,7 @@ pub enum Aim {
     Person { id: Id, at: Vec3, dist: f32, h: f32, side: f32 },
     Thing { id: u32, dist: f32 },
     Beast { id: Id, at: Vec3, dist: f32 },
+    Wheels { id: u32, side: super::drive::Side, at: Vec3, dist: f32 },
 }
 
 /// Something lying about, small enough to fall.
@@ -43,10 +44,10 @@ pub struct Thing {
 
 /// Anywhere items can be kept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Box_ { Me, Lot(u16, u16), Chest(i32, i32, i32), Person(Id), Room(u32) }
+pub enum Box_ { Me, Lot(u16, u16), Chest(i32, i32, i32), Person(Id), Room(u32), /** the back of a vehicle */ Boot(u32) }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, Play, Wash, Relieve, Cook, Open, Close, Knock, Pick, Store, Switch, Take, Craft, Groom, Look, Harvest, Bind, Shove, Comfort, Steal, Pet, Feed, Gather, Use, Pull, Raise, Lower, Cross }
+pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, Play, Wash, Relieve, Cook, Open, Close, Knock, Pick, Store, Switch, Take, Craft, Groom, Look, Harvest, Bind, Shove, Comfort, Steal, Pet, Feed, Gather, Use, Pull, Raise, Lower, Cross, Board, Mount, Shafts, Haul, Force, Back, Lock, Unlock, Fill, Mend, Right, Launch, Harness, Strip }
 impl Verb {
     pub fn text(self) -> &'static str {
         match self {
@@ -56,6 +57,9 @@ impl Verb {
             Verb::Groom => "Look in the mirror", Verb::Look => "Look closely", Verb::Harvest => "Harvest", Verb::Bind => "Bind", Verb::Shove => "Shove", Verb::Comfort => "Put a hand on their shoulder",
             Verb::Steal => "Steal", Verb::Pet => "Pet", Verb::Feed => "Feed", Verb::Gather => "Milk, shear or skin", Verb::Use => "Use",
             Verb::Pull => "Pull the lever", Verb::Raise => "Raise the gate", Verb::Lower => "Let the gate down", Verb::Cross => "Cross with pollen",
+            Verb::Board => "Get in", Verb::Mount => "Get on", Verb::Shafts => "Take the shafts", Verb::Haul => "Drag them out", Verb::Force => "Break the window", Verb::Back => "Open the back",
+            Verb::Lock => "Lock it", Verb::Unlock => "Unlock it", Verb::Fill => "Fill it up", Verb::Mend => "Mend it", Verb::Right => "Stand it up", Verb::Launch => "Push it off",
+            Verb::Harness => "Harness", Verb::Strip => "Take it apart",
         }
     }
 }
@@ -132,6 +136,10 @@ impl Stage {
                 }
             }
         }
+        if let Some((id, side, at, d)) = self.aim_wheels(eye, dir, far) {
+            far = d;
+            best = Aim::Wheels { id, side, at, dist: d };
+        }
         for t in &self.things {
             let h = Vec3::splat(0.17);
             if let Some((d, _)) = space::ray_box(eye, inv, t.pos - h, t.pos + h) {
@@ -141,8 +149,13 @@ impl Stage {
                 }
             }
         }
+        // (somebody behind a windscreen is not to be had by the sleeve)
+        let within = |id: Id, far: f32, best: &Aim| matches!(best, Aim::Wheels { id: v, dist, .. } if *dist <= far && self.get(id).is_some_and(|a| a.ride.is_some_and(|r| r.0 == *v)));
         for s in self.shades.iter().filter(|s| s.id != PLAYER) {
             let (lo, hi) = super::fight::hull(s);
+            if within(s.id, far, &best) {
+                continue;
+            }
             if let Some((d, _)) = space::ray_box(eye, inv, lo, hi) {
                 if d < far {
                     far = d;
@@ -172,6 +185,7 @@ impl Stage {
                 Some((Vec3::new(b[0], b[1], b[2]), Vec3::new(b[3], b[4], b[5])))
             }
             Aim::Thing { id, .. } => self.things.iter().find(|t| t.id == *id).map(|t| (t.pos - Vec3::splat(0.17), t.pos + Vec3::splat(0.17))),
+            Aim::Wheels { id, .. } => self.soc.fleet.get(*id).map(|v| { let b = super::drive::bounds(v.make, &v.place()); (Vec3::new(b[0], b[1], b[2]), Vec3::new(b[3], b[4], b[5])) }),
             Aim::Person { id, .. } | Aim::Beast { id, .. } => self.shades.iter().find(|s| s.id == *id).map(super::fight::hull),
         }
     }
@@ -255,6 +269,7 @@ impl Stage {
                 }
             }
             Aim::Thing { .. } => v.push(Verb::Take),
+            Aim::Wheels { id, side, dist, .. } if near(*dist) => v.extend(self.wheel_verbs(*id, *side)),
             Aim::Beast { id, dist, .. } if near(*dist) => {
                 if let Some(c) = self.beast(*id) {
                     if !c.alive() {
@@ -328,6 +343,7 @@ impl Stage {
                 (n, how)
             }),
             Aim::Thing { id, .. } => self.things.iter().find(|t| t.id == *id).map_or_else(Default::default, |t| (t.stack.name(), if t.stack.n > 1 { format!("{}", t.stack.n) } else { String::new() })),
+            Aim::Wheels { id, side, .. } => self.wheel_label(*id, *side),
             Aim::None => Default::default(),
         }
     }
@@ -351,6 +367,12 @@ impl Stage {
                 &mut f.stock
             }
             Box_::Chest(x, y, z) => self.chests.entry((x, y, z)).or_insert_with(|| Bag::sized(27)),
+            Box_::Boot(i) => {
+                // (it stays open for as long as somebody is rummaging in it)
+                let Some(v) = self.soc.fleet.all.get_mut(&i) else { return &mut self.soc.people[PLAYER as usize].bag };
+                (v.back_t, v.touched) = (1.0, true);
+                v.unpack()
+            }
             Box_::Room(i) => match self.soc.premises.iter().position(|q| q.id == i) {
                 Some(k) => &mut self.soc.premises[k].firm.stock,
                 None => &mut self.soc.p_mut(PLAYER).bag,
@@ -417,6 +439,7 @@ impl Stage {
                 let s = &self.soc.land.towns[t as usize].lots[l as usize].stand;
                 self.landlord(s.x + s.w / 2, s.z + s.d / 2)
             }
+            Box_::Boot(i) => self.soc.fleet.get(i).filter(|v| !self.leave_to(v) && v.thief != PLAYER).map_or(0, |v| v.owner),
             Box_::Person(id) => if self.soc.p(id).alive() && self.soc.p(id).follows != PLAYER && self.soc.p(id).partner != PLAYER { id } else { 0 },
             _ => 0,
         }
@@ -693,6 +716,13 @@ impl Stage {
             q.id = self.next_prop;
         }
         let at = q.pos;
+        if super::drive::is_vehicle(q.kind) {
+            // set down as furniture, it stands on its own wheels from then on
+            c.write().wheels.push(q);
+            c.write().edited = true;
+            self.yard_t = 0.0;
+            return true;
+        }
         {
             let mut c = c.write();
             c.props.push(q);
@@ -777,6 +807,7 @@ impl Stage {
             }
             Aim::Block { cell, state, .. } => self.with_block(v, *cell, *state),
             Aim::Beast { id, .. } => self.with_beast(v, *id),
+            Aim::Wheels { id, side, .. } => self.with_vehicle(v, *id, *side),
             Aim::None => Then::Nothing,
         }
     }
@@ -910,6 +941,9 @@ impl Stage {
     }
 
     fn with_prop(&mut self, v: Verb, q: &Prop) -> Then {
+        if v == Verb::Use && matches!(q.kind, p::FUEL_PUMP | p::CHARGER) {
+            return self.at_the_pump(q);
+        }
         let d = &props::DEFS[q.kind as usize];
         let (cx, cz) = ((q.pos[0].floor() as i32) >> 5, (q.pos[2].floor() as i32) >> 5);
         let at = Vec3::from(q.pos);

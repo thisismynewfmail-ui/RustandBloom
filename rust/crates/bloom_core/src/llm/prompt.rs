@@ -87,6 +87,9 @@ pub fn card(s: &Society, id: Id) -> String {
             o += &format!(" You {} {}, from {:.0}:00 to {:.0}:00.", if f.owner == id { "own and run" } else { "work at" }, f.name, a % 24.0, b % 24.0);
         }
     }
+    if let Some(v) = s.fleet.of(id).iter().filter_map(|v| s.fleet.get(*v)).max_by(|a, b| a.spec().price.total_cmp(&b.spec().price)) {
+        o += &format!(" You own a {}{}.", v.title(), if v.wear() > 0.35 { ", what is left of it" } else { "" });
+    }
     let class = ["You have next to nothing", "Money is tight", "You get by", "You are comfortable", "You are rich"][q.class() as usize];
     o += &format!(" {class}: {:.0} coins.", q.coins);
     let mut ties: Vec<&Tie> = q.ties.iter().filter(|t| t.who > PLAYER && s.p(t.who).alive()).collect();
@@ -151,6 +154,10 @@ pub fn scene(st: &Stage, id: Id) -> String {
         _ => " You are out in the open country.".into(),
     };
     o += &format!(" You are {}.", s.status(id));
+    if let Some(v) = st.get(id).and_then(|a| a.ride).and_then(|r| s.fleet.get(r.0).map(|v| (v, r.1))) {
+        let with: Vec<String> = v.0.aboard().filter(|c| c.1 != id).map(|c| if c.1 == PLAYER { "the traveller".to_string() } else { s.p(c.1).given.clone() }).collect();
+        o += &format!(" You are {} a {}{}.", if v.1 == 0 { "at the wheel of" } else { "riding in" }, v.0.title(), if with.is_empty() { String::new() } else { format!(", with {}", with.join(" and ")) });
+    }
     // ---- who is here
     let mut near: Vec<_> = st.near(at, 16.0).filter(|x| x.id != id).collect();
     near.sort_by(|a, b| (a.pos - at).length_squared().total_cmp(&(b.pos - at).length_squared()));

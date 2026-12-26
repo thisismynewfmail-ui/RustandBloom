@@ -145,6 +145,12 @@ impl Society {
         let mine = v.owner == id || v.owner != 0 && v.owner == p.partner || v.house.is_some_and(|h| p.post.is_some_and(|w| (w.town, w.lot) == h));
         mine && self.fit_to_drive(id, v.make) && v.thief == 0
     }
+    /// What somebody has that could be asked for: it stands not far from where they are.
+    pub fn lendable(&self, id: Id) -> Option<&'static str> {
+        let at = Vec3::from(self.whereabouts(id));
+        self.fleet.of(id).iter().filter_map(|v| self.fleet.get(*v)).find(|v| (v.pos - at).length() < 90.0 && v.crew == [0; 6] && v.lent.is_none() && v.runs_dry()).map(|v| v.spec().name)
+    }
+
     /// How far somebody thinks nothing of going, metres.
     pub(crate) fn reach(&self, id: Id) -> f32 {
         let at = Vec3::from(self.p(id).at);

@@ -1101,6 +1101,12 @@ pub fn still(d: &Dress) -> Vec<Quad> {
         .collect()
 }
 
+/// What a car, cart, bicycle or boat among the furniture is a picture of, when there is no yard to
+/// stand it in.
+pub fn kerbside(kind: u16, culture: u8, tier: u8, seed: u32, fill: f32) -> Vec<Quad> {
+    still(&Dress { make: crate::life::drive::make_of(kind, culture, tier, seed), culture, tier, seed, harm: Harm::default(), load: fill * 0.5 })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
