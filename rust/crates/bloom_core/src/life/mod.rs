@@ -21,4 +21,5 @@ pub mod society;
 pub mod space;
 pub mod stage;
 pub mod talk;
+pub mod trade;
 pub mod water;

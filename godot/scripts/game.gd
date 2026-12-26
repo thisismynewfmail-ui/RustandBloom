@@ -659,6 +659,10 @@ func _tour() -> void:
 			o["id"] = id
 		if o.has("give"):
 			world.gain(o["give"], 8)
+		if o.has("send"):
+			# a few words to whoever is nearest, and their thread
+			world.text_to(id, String(o["send"]).replace("_", " "))
+			o["with"] = id
 		if n == "debug":
 			_debug()
 			overlay.full = true
@@ -667,6 +671,14 @@ func _tour() -> void:
 		var t0 := Time.get_ticks_msec()
 		while Time.get_ticks_msec() - t0 < 1300 + int(o.get("hold", 0)):
 			await get_tree().process_frame
+		for b in String(o.get("press", "")).split("+", false):
+			for h in screen._hot:
+				if h[1] == b and h[2].is_valid():
+					h[2].call()
+					break
+			t0 = Time.get_ticks_msec()
+			while Time.get_ticks_msec() - t0 < 500:
+				await get_tree().process_frame
 		if o.has("tool"):
 			screen.tool = o["tool"]
 			if n == "admin":

@@ -10,6 +10,7 @@ use super::market::{labour, Market};
 use super::item::Med as Dose;
 use super::mind::*;
 use super::person::{Id, *};
+use super::trade;
 use crate::civ::arch::{self, Cat, *};
 use crate::civ::history::Kind as Size;
 use crate::civ::land::Land;
@@ -96,6 +97,8 @@ pub struct Society {
     /// nobody grows older than this; nought for no limit
     pub oldest: f32,
     today: i64,
+    /// the last hour the carters have been through
+    pub(super) carted: i64,
     /// since last asked: things a player might be told
     pub notable: Vec<News>,
     pub rain: f32,
@@ -228,6 +231,7 @@ impl Society {
             aging: true,
             oldest: 0.0,
             today: clock.day(),
+            carted: (clock.t / HOUR) as i64,
             notable: vec![],
             rain: 0.0,
             cold: 0.3,
@@ -440,6 +444,7 @@ impl Society {
             self.today += 1;
             self.midnight();
         }
+        self.carters();
     }
 
     /// Put someone back in the diary after they have been in sight.
@@ -857,7 +862,8 @@ impl Society {
             Goal::Shop => self.shop(id, e.lot),
             Goal::Chat | Goal::Visit | Goal::Court | Goal::Drinkup | Goal::Fun | Goal::Play | Goal::Learn | Goal::Worship => {
                 if matches!(e.goal, Goal::Drinkup | Goal::Fun) {
-                    self.pay(id, e.lot, if e.goal == Goal::Drinkup { 2.2 } else { 1.6 });
+                    let n = if e.goal == Goal::Drinkup { 2.2 } else { e.lot.map_or(0.0, |l| trade::fee(self.arch(l))) };
+                    self.pay(id, e.lot, n);
                 }
                 if e.goal == Goal::Drinkup {
                     let p = &mut self.people[i];
@@ -977,19 +983,20 @@ impl Society {
         let k = role.skill();
         let skill = self.people[i].skill(k);
         let season = self.clock.season();
-        let public = matches!(role, Role::Guard | Role::Captain | Role::Soldier | Role::Teacher | Role::Librarian | Role::Judge | Role::Mayor | Role::Ruler | Role::Priest | Role::Monk | Role::Nurse | Role::Medic | Role::Firefighter | Role::Clerk | Role::Scholar | Role::Gravedigger);
         let wage = role.wage() * hours / 8.0 * (0.6 + 0.8 * skill);
+        let brisk = self.lots.get(&l).map(|f| f.trade).map_or(0.0, |a| self.passing(a, hours));
         if let Some(f) = self.lots.get_mut(&l) {
             labour(role, bench, skill, hours, season, f, &mut self.towns[town as usize].market, &mut self.rng);
-            // passing trade that nobody in particular is behind
-            let brisk = if folk::sells(f.trade) { hours * self.rng.range(0.4, 1.8) } else { 0.0 };
             f.coins += brisk;
             f.took += brisk;
             let own = f.owner == id;
-            let from = if public { &mut self.towns[town as usize].treasury } else { &mut f.coins };
-            let n = if own { ((*from - 25.0) * 0.12).clamp(0.0, wage * 3.0) } else { wage.min(from.max(0.0)) };
+            // the town pays for what the town keeps, and a household for its own servants
+            let public = trade::civic(f.trade) || role.law();
+            let house = !public && role == Role::Servant && f.owner != 0 && !own;
+            let from = if public { &mut self.towns[town as usize].treasury } else if house { &mut self.people[f.owner as usize].coins } else { &mut f.coins };
+            let n = if own && !public { ((*from - 25.0) * 0.12).clamp(0.0, wage * 3.0) } else { wage.min(from.max(0.0)) };
             *from -= n;
-            if !public {
+            if !public && !house {
                 f.paid += n;
             }
             let p = &mut self.people[i];
@@ -1019,7 +1026,8 @@ impl Society {
         let mut purse = self.people[i].coins * 0.45;
         for k in 0..f.stock.slots.len() {
             let Some(s) = &f.stock.slots[k] else { continue };
-            let price = s.value() * 1.15;
+            let dear = self.towns[l.0 as usize].market.price(s.id) / s.def().value.max(0.01);
+            let price = s.value() * dear.clamp(0.5, 3.0) * 1.2;
             if price > purse || bought.len() >= 5 {
                 continue;
             }
@@ -1654,9 +1662,7 @@ impl Society {
             }
             self.towns[ti].market.settle();
             self.towns[ti].alarm *= 0.72;
-            let n = self.towns[ti].folk.len() as f32;
-            // the mint, the harvest tithe, the toll on the road
-            self.towns[ti].treasury += n * 2.6;
+            self.tax(ti);
             let folk = self.towns[ti].folk.clone();
             for id in folk {
                 if self.live.contains(&id) || !self.p(id).alive() {

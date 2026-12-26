@@ -4,7 +4,7 @@ use super::arch::*;
 use super::canvas::*;
 use super::shell::*;
 use super::style::*;
-use super::{rooms, special};
+use super::{rooms, special, ways};
 use crate::color::Rgb;
 use crate::rng::Rng;
 use crate::world::block::*;
@@ -100,7 +100,11 @@ pub fn build(o: &Order) -> Plan {
     let body = (m[3], m[0], lw - m[1] - 1, ld - m[2] - 1);
     let mass = a.mass[r.below(a.mass.len())];
     if mass == Mass::Special {
-        let (c, storeys, bulk) = special::raise(o, &st, lw, ld, body, floors, &mut r);
+        let (mut c, storeys, bulk) = special::raise(o, &st, lw, ld, body, floors, &mut r);
+        // the machines do not care who can get out of their rooms, and a ruin is a ruin
+        if a.cat != Cat::Husk && o.arch != RUIN {
+            ways::open_up(&mut c);
+        }
         return Plan { order: *o, c, bulk, storeys };
     }
     let mut wings = masses(a, o, mass, &st, body, floors, &mut r);
@@ -140,6 +144,7 @@ pub fn build(o: &Order) -> Plan {
     raise_shell(&mut c, &mut sh, &mut r);
     rooms::furnish(&mut c, &sh, a.ground, a.upper, &mut r);
     yard(&mut c, &sh, o, body, &mut r);
+    ways::open_up(&mut c);
     let bulk = bulk_of(&sh);
     Plan { order: *o, c, bulk, storeys: n }
 }
