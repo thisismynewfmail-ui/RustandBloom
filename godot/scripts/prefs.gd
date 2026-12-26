@@ -130,6 +130,7 @@ func apply() -> void:
 	if OS.get_cmdline_user_args().is_empty():
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if v["fullscreen"] else DisplayServer.WINDOW_MODE_WINDOWED)
 	get_viewport().scaling_3d_scale = clampf(v["scale"], 0.5, 1.5)
+	get_window().content_scale_factor = clampf(v["ui"], 0.75, 1.2)
 	for b in [["Master", "master"], ["Voices", "voices"], ["World", "world"], ["Music", "music"]]:
 		var i := AudioServer.get_bus_index(b[0])
 		if i < 0:

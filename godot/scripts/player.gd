@@ -150,7 +150,7 @@ func _process(dt: float) -> void:
 		wish = Basis(Vector3.UP, yaw) * Vector3(i.x, 0, i.y)
 		if fly:
 			wish = Basis.from_euler(Vector3(pitch, yaw, 0)) * Vector3(i.x, 0, i.y)
-		jump = Input.is_action_pressed("jump")
+		jump = Input.is_action_pressed("jump") or (Prefs.v["auto_jump"] and wish.length() > 0.5 and move.get("ground", false) and world.ledge(wish))
 		run = Input.is_action_pressed("sprint") and i.y < 0.3 and i.length() > 0.2
 		if Prefs.v["hold_crouch"]:
 			_low = Input.is_action_pressed("crouch")

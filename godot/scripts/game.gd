@@ -81,14 +81,50 @@ func keep(wait := false) -> void:
 		await get_tree().process_frame
 	var dir := ProjectSettings.globalize_path("%s/%s" % [Worlds.ROOT, folder])
 	DirAccess.make_dir_recursive_absolute(dir)
-	var i := get_viewport().get_texture().get_image()
-	i.resize(480, int(480.0 * i.get_height() / i.get_width()), Image.INTERPOLATE_BILINEAR)
-	i.save_png(dir + "/picture.png")
 	world.save(dir, folder, lore)
 	_keeping = true
+	var i := await view_of(Vector2i(480, 270))
+	if i:
+		i.save_png(dir + "/picture.png")
 	_kept = 0.0
 	while wait and world.saving() == "busy":
 		await get_tree().process_frame
+
+
+func _photo() -> void:
+	DirAccess.make_dir_recursive_absolute("user://photos")
+	var i := await view_of(get_window().size)
+	if i:
+		i.save_png("user://photos/%d.png" % Time.get_unix_time_from_system())
+		sound("tick", 0.6)
+		hud.toast("Kept a picture, in the photos folder.", "camera")
+
+
+## What the player sees, without the interface in front of it.
+func view_of(px: Vector2i) -> Image:
+	if player == null or DisplayServer.get_name() == "headless":
+		return null
+	var v := SubViewport.new()
+	v.size = px
+	v.msaa_3d = Viewport.MSAA_4X
+	v.world_3d = get_viewport().world_3d
+	v.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var c := Camera3D.new()
+	var from := player.cam
+	c.fov = from.fov
+	c.near = from.near
+	c.far = from.far
+	c.cull_mask = from.cull_mask
+	c.environment = from.environment
+	c.attributes = from.attributes
+	v.add_child(c)
+	add_child(v)
+	c.global_transform = from.global_transform
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var i := v.get_texture().get_image()
+	v.queue_free()
+	return i
 
 
 ## Open a world that was put away.
@@ -346,9 +382,7 @@ func _input(e: InputEvent) -> void:
 	elif e.is_action("view"):
 		player.third = (player.third + 1) % 3
 	elif e.is_action("photo"):
-		var p := "user://photo_%d.png" % Time.get_unix_time_from_system()
-		get_viewport().get_texture().get_image().save_png(p)
-		hud.toast("Kept a picture.", "camera")
+		_photo()
 	else:
 		for k in KEYS:
 			if e.is_action(k):
@@ -499,6 +533,9 @@ func _photograph() -> void:
 		return
 	if args.has("trip"):
 		print("opened: standing at ", world.player_spot(), " at ", hud.me["time"], ", rope ", world.carries("rope"))
+	if args.has("ui"):
+		Prefs.v["ui"] = float(args["ui"])
+		Prefs.apply()
 	if args.has("skin"):
 		for k in Skins.all():
 			if k["name"] == args["skin"]:

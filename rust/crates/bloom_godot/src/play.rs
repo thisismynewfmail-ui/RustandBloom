@@ -447,6 +447,19 @@ impl BloomWorld {
         })
     }
 
+    /// Is one walking into a single block one could simply hop onto?
+    #[func]
+    fn ledge(&self, wish: Vector3) -> bool {
+        let Some(t) = &self.terrain else { return false };
+        let (q, w) = (&self.play, conv::g3(wish).normalize_or_zero());
+        if !q.touch.ground || q.touch.wall.dot(w) > -0.4 {
+            return false;
+        }
+        let store = t.bind().store.clone();
+        let open = |p: Vec3| store.get(p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32).is_none_or(block::passable);
+        let (here, there) = (q.pos + Vec3::Y * 0.1, q.pos + w * 0.6 + Vec3::Y * 0.1);
+        !open(there) && open(there + Vec3::Y) && open(there + Vec3::Y * 2.0) && open(here + Vec3::Y * 2.0)
+    }
     /// Move the body. `wish` is where the feet want to go in world space, length up to
     /// one; `mode` 0 walk 1 run 2 crouch 3 fly.
     #[func]
