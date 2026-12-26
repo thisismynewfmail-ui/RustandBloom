@@ -473,7 +473,7 @@ impl Stage {
 
     /// Say something aloud.
     pub fn utter(&mut self, a: &mut Live, to: Id, t: &Topic) {
-        let text = talk::line(&self.soc, a.id, to, t, &mut a.rng);
+        let text = self.soc.small_talk(a.id, to, t, &mut a.rng);
         let loud = match t { Topic::Alarm | Topic::Fear | Topic::Halt | Topic::Threat | Topic::Pain => 1.0, Topic::Pray => 0.2, _ => 0.5 };
         self.speak(a, to, text, loud);
     }
@@ -541,7 +541,7 @@ impl Stage {
                 };
                 let t = if c.left == 1 { Topic::Bye } else { t };
                 let text = if c.mine {
-                    let x = talk::line(&self.soc, a.id, c.with, &t, &mut a.rng);
+                    let x = self.soc.small_talk(a.id, c.with, &t, &mut a.rng);
                     let n = x.chars().count();
                     self.speak(a, c.with, x, 0.5);
                     a.act = gesture(&t, &mut a.rng);

@@ -99,6 +99,8 @@ pub struct Society {
     today: i64,
     /// the last hour the carters have been through
     pub(super) carted: i64,
+    /// what has been said lately, so that it is not said again at once
+    pub said: std::collections::VecDeque<u64>,
     /// since last asked: things a player might be told
     pub notable: Vec<News>,
     pub rain: f32,
@@ -232,6 +234,7 @@ impl Society {
             oldest: 0.0,
             today: clock.day(),
             carted: (clock.t / HOUR) as i64,
+            said: Default::default(),
             notable: vec![],
             rain: 0.0,
             cold: 0.3,

@@ -973,7 +973,7 @@ fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, 
             match f.owner.checked_sub(1) {
                 Some(i) => {
                     let p = &people[i as usize];
-                    format!("{}'s {}", p.family, arch::title(a, culture))
+                    format!("{}'s {}", p.family, arch::over_the_door(a, culture))
                 }
                 None => arch::title(a, culture).to_string(),
             }

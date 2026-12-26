@@ -12,6 +12,7 @@ pub mod live;
 pub mod market;
 pub mod med;
 pub mod mind;
+pub mod patter;
 pub mod person;
 pub mod plant;
 pub mod rooms;
