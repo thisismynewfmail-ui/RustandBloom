@@ -1,8 +1,9 @@
 //! Furniture and goods on one sheet, or their sizes in a list.
-//! `cargo run --example goods -- sheet.ppm [people] [class] [word|first-last|new|forms:name,name] [cell] [columns] [fill] [turn]`
+//! `cargo run --example goods -- sheet.ppm [people] [class] [word|first-last|new|list:name,name|forms:name,name] [cell] [columns] [fill] [turn]`
 //! `cargo run --example goods -- sizes`
+//! `cargo run --example goods -- same`: those that look no different when they are in use
 //!
-//! `forms:` shows each of the things named as every class has it, a class to a column.
+//! `list:` shows the things named, `forms:` each of them as every class has it, a class to a column.
 use bloom_core::world::props::{self, COUNT_P, DEFS};
 use bloom_core::world::things;
 use glam::Vec3;
@@ -33,12 +34,22 @@ fn main() {
         }
         return;
     }
+    if a[1] == "same" {
+        for (k, d) in DEFS.iter().enumerate() {
+            let look = |t: u8, f: f32| props::posed(k as u16, d.who.trailing_zeros() as u8, t, 7, f).iter().map(|q| (q.p.map(|p| (p * 20.0).as_ivec3()), q.layer, q.flags, q.tint)).collect::<Vec<_>>();
+            if (d.tier.0..=d.tier.1).any(|t| look(t, 1.0) == look(t, 0.3)) {
+                println!("{k}\t{}\t{:?}\t{}", d.name, d.what, props::lively(k as u16) as u8);
+            }
+        }
+        return;
+    }
     let n = |i: usize, v: f32| a.get(i).and_then(|v| v.parse().ok()).unwrap_or(v);
     let (culture, tier) = (n(2, 0.0) as u8, n(3, 2.0) as u8);
     let which = a.get(4).map_or("fits", |s| s.as_str());
     let (cell, cols, fill, turn) = (n(5, 150.0) as i32, n(6, 10.0) as i32, n(7, 1.0), n(8, 0.55));
     let forms: Vec<(u16, u8)> = which.strip_prefix("forms:").map_or(vec![], |v| v.split(',').filter_map(props::kind).flat_map(|k| (0..5).map(move |t| (k, t))).collect());
-    let some: Vec<(u16, u8)> = if !forms.is_empty() { forms } else { (0..COUNT_P as u16)
+    let named = |v: &str| v.split(',').filter_map(props::kind).map(|k| (k, tier)).collect::<Vec<_>>();
+    let some: Vec<(u16, u8)> = if !forms.is_empty() { forms } else if let Some(v) = which.strip_prefix("list:") { named(v) } else { (0..COUNT_P as u16)
         .filter(|k| {
             let d = &DEFS[*k as usize];
             match which {
