@@ -12,6 +12,7 @@ use bloom_core::life::live::*;
 use bloom_core::life::med::Part;
 use bloom_core::life::mind::{self, Goal};
 use bloom_core::life::person::{Id, *};
+use bloom_core::life::plant;
 use bloom_core::life::ropes::End;
 use bloom_core::life::sense;
 use bloom_core::life::space;
@@ -327,6 +328,54 @@ impl BloomWorld {
                 }
             }
             st.grow_things(9.0);
+        });
+    }
+    /// A brick tank of water ahead with a floodgate in its face, held shut or let go.
+    #[func]
+    fn show_flood(&self, ahead: Vector3, open: bool) {
+        let (at, dir) = (self.play.pos, conv::g3(ahead).normalize_or(Vec3::NEG_Z));
+        // square it up with the grid
+        let d = if dir.x.abs() > dir.z.abs() { (dir.x.signum() as i32, 0) } else { (0, dir.z.signum() as i32) };
+        let s = (-d.1, d.0);
+        let o = at.floor().as_ivec3();
+        self.stage(|st| {
+            let cell = |f: i32, r: i32, y: i32| (o.x + d.0 * f + s.0 * r, o.y + y, o.z + d.1 * f + s.1 * r);
+            for f in 7..=11 {
+                for r in -2i32..=2 {
+                    for y in 0..5 {
+                        let edge = f == 7 || f == 11 || r.abs() == 2;
+                        let b = if edge && y < 4 { if f == 7 && r == 0 && y == 1 { block::SLUICE } else { block::DARK_BRICK } } else if y == 0 { block::DARK_BRICK } else if y < 4 { block::WATER } else { block::AIR };
+                        let c = cell(f, r, y);
+                        space::put(&st.store, c.0, c.1, c.2, b);
+                        st.changed(c);
+                    }
+                }
+            }
+            if open {
+                st.work_gate(cell(7, 0, 1));
+            }
+        });
+    }
+    /// A row of saplings that took years ago: one of each cross.
+    #[func]
+    fn show_grove(&self, ahead: Vector3, n: i64) {
+        let (at, dir) = (self.play.pos, conv::g3(ahead).normalize_or(Vec3::NEG_Z));
+        let side = Vec3::new(-dir.z, 0.0, dir.x);
+        self.stage(|st| {
+            for i in 0..n.clamp(1, 12) as i32 {
+                let p = at + dir * (13.0 + (i % 2) as f32 * 7.0) + side * (i as f32 - (n - 1) as f32 * 0.5) * 8.0;
+                let y = space::footing(&mut Reader::new(&st.store), p.x, p.y + 3.0, p.z).0;
+                let c = (p.x.floor() as i32, y.floor() as i32, p.z.floor() as i32);
+                let k = plant::Kin { form: (i as u8 * 3 + 1) % plant::KINDS.len() as u8, leaf: (i as u8 * 5 + 2) % plant::KINDS.len() as u8, vigour: 8 + i as u8 % 8 };
+                space::put(&st.store, c.0, c.1, c.2, block::SAPLING);
+                st.sow(c, k.pack());
+                if let Some(s) = st.sown.get_mut(&c) {
+                    s.since -= bloom_core::time::DAY * 400.0;
+                }
+            }
+            for _ in 0..n * 40 {
+                st.grow_things(9.0);
+            }
         });
     }
     /// Bring the night shift down on the player.

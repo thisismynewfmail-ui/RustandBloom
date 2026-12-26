@@ -159,7 +159,7 @@ impl Society {
 
 // ------------------------------------------------------------- trees
 
-const KINDS: [(Tree, u16); 7] = [(Tree::Oak, LEAVES_OAK), (Tree::Birch, LEAVES_BIRCH), (Tree::Spruce, LEAVES_SPRUCE), (Tree::Cherry, LEAVES_CHERRY), (Tree::Maple, LEAVES_MAPLE), (Tree::Palm, LEAVES_PALM), (Tree::GreatOak, LEAVES_OAK)];
+pub const KINDS: [(Tree, u16); 7] = [(Tree::Oak, LEAVES_OAK), (Tree::Birch, LEAVES_BIRCH), (Tree::Spruce, LEAVES_SPRUCE), (Tree::Cherry, LEAVES_CHERRY), (Tree::Maple, LEAVES_MAPLE), (Tree::Palm, LEAVES_PALM), (Tree::GreatOak, LEAVES_OAK)];
 
 /// A sapling's blood: what shape it takes, whose leaves it wears, how strongly it grows.
 #[derive(Clone, Copy, Debug, PartialEq)]
