@@ -6,7 +6,7 @@
 //! a floor was left without one.
 
 use super::canvas::*;
-use crate::life::space::{prop_box, shaft, step, surface, Legs, Span, BODY, CLIMB, FURN};
+use crate::life::space::{leaves, prop_box, shaft, step, surface, Legs, Span, BODY, CLIMB, FURN};
 use crate::world::block::*;
 use crate::world::props::{self, Prop, Use};
 use std::cmp::Reverse;
@@ -190,6 +190,11 @@ fn unhinged(c: &Canvas, a: Cell, b: Cell, d: usize) -> f32 {
     [a, b].into_iter().filter(|p| hinge(c, *p).is_some_and(|k| k as usize != d % 2)).count() as f32 * 3.0
 }
 
+/// Boards, shutters and wallpaper hung across the line between two cells: the ones a body would go through.
+fn hung(c: &Canvas, a: Cell, b: Cell, d: usize) -> impl Iterator<Item = Cell> + '_ {
+    [(a, d), (b, (d + 2) % 4)].into_iter().flat_map(move |(p, side)| (0..2).map(move |h| ((p.0, p.1 + h, p.2), side))).filter(|(p, side)| leaves(real(c, p.0, p.1, p.2)) >> side & 1 == 1).map(|(p, _)| p)
+}
+
 /// Furniture that stops somebody going from the middle of one cell to the middle of another.
 fn in_the_way(q: &Prop, a: (i32, i32, i32), b: (i32, i32, i32)) -> bool {
     if !props::DEFS[q.kind as usize].solid {
@@ -273,9 +278,13 @@ fn dig(c: &Canvas, k: &Walk, to: Cell, own: Option<usize>, most: f32) -> Option<
                 if !inside(t) || !floored(c, t.0, t.1, t.2) || ladder && dy != 0 || !head_on(c, p, t, d) {
                     continue;
                 }
+                // (a block and a half is a wall, and coming down it is a fall)
+                if (dy as f32 + lifted(c, t) - lifted(c, p)).abs() > 1.1 {
+                    continue;
+                }
                 // whoever is lower needs headroom to step up
                 let head = if dy > 0 { body(c, p, 1, |_, _| ()) - body(c, p, 0, |_, _| ()) } else { 0.0 };
-                go(t, false, 1.0 + dy.abs() as f32 * 0.6 + body(c, t, (dy < 0) as i32, |_, _| ()) + head + bulky(p, t) + unhinged(c, p, t, d));
+                go(t, false, 1.0 + dy.abs() as f32 * 0.6 + body(c, t, (dy < 0) as i32, |_, _| ()) + head + bulky(p, t) + unhinged(c, p, t, d) + hung(c, p, t, d).count() as f32);
             }
         }
     }
@@ -323,6 +332,13 @@ fn cut(c: &mut Canvas, way: &[(Cell, bool)], own: Option<usize>) {
         body(c, *p, up, |h, _| out.push(h));
         for h in out {
             c.put(x, h, z, AIR);
+        }
+        if let Some(q) = after.filter(|q| q.0 != x || q.2 != z) {
+            if let Some(d) = DIR.iter().position(|d| *d == (q.0 - x, q.2 - z)) {
+                for p in hung(c, *p, q, d).collect::<Vec<_>>() {
+                    c.put(p.0, p.1, p.2, AIR);
+                }
+            }
         }
         // straight through a wall: hang a door in it
         if let (true, Some(a), Some(b), Some(leaf)) = (was, before, after, leaf) {
@@ -519,7 +535,7 @@ mod tests {
         }
         let loose = loose.into_inner();
         assert!(loose.is_empty(), "things are left hanging in {loose:?}");
-        assert!((bad as f32) < n as f32 * 0.002);
+        assert!(bad * 5000 < n, "too many places nobody can get to");
     }
 
     /// ONE=arch,culture,tier,seed,west,east,behind : where one drawing goes wrong.

@@ -242,7 +242,7 @@ fn low(s: State) -> bool {
 }
 
 /// Which sides of a cell a thin leaf in it closes: a bit each for north, east, south, west.
-fn leaves(s: State) -> u16 {
+pub(crate) fn leaves(s: State) -> u16 {
     if !matches!(fast()[id(s) as usize].kind, Kind::Mat | Kind::Glass) {
         return 0;
     }

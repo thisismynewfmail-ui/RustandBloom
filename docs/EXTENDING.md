@@ -80,8 +80,10 @@ building for every people and walks into every room.
 **A room.** An arm in `fit` in `civ/rooms.rs`: what goes along the walls, in the corners, in the middle. Name it
 in a plan. If it has a bench nobody works at yet, see *a trade*.
 
-**A people.** The largest job there is: palette and habits in `civ/style.rs`, names in `civ/names.rs`, where they
-settle in `civ/history.rs`, looks and genes in `life/folk.rs`, a voice in `VOICE` in `llm/prompt.rs`, greetings
+**A way to dress a wall:** [facades](systems/facades.md).
+
+**A people.** The largest job there is: palette and habits in `civ/style.rs`, outsides in `civ/face/mod.rs`, names in
+`civ/names.rs`, where they settle in `civ/history.rs`, looks and genes in `life/folk.rs`, a voice in `VOICE` in `llm/prompt.rs`, greetings
 and folkways in `life/talk.rs` and `life/patter.rs`, manners in `life/passion.rs`, wardrobe tags, music in
 `sound.rs`. Search for `KURO` to find every place one is mentioned.
 

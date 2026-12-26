@@ -417,8 +417,8 @@ pub fn top(c: &mut Canvas, sh: &Shell, arch: u16, r: &mut Rng) {
         if n == 0 {
             let (a, b) = if gw >= gd { ((g.x0 - s.eave, (g.z0 + g.z1) / 2), (g.x1 + s.eave, (g.z0 + g.z1) / 2)) } else { (((g.x0 + g.x1) / 2, g.z0 - s.eave), ((g.x0 + g.x1) / 2, g.z1 + s.eave)) };
             for (x, z) in [a, b] {
-                if let Some(p) = peak(c, x, z).filter(|p| *p > y + 1) {
-                    c.put(x, p + 1, z, st(s.trim, shape::THIN));
+                if let Some(p) = seat(c, x, z).filter(|p| *p > y + 2) {
+                    c.put(x, p, z, st(s.trim, shape::THIN));
                 }
             }
         }

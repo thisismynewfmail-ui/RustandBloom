@@ -167,7 +167,8 @@ impl Canvas {
                         continue;
                     }
                     let above = inside(x, z, y + 1);
-                    let edge = DIR.iter().any(|(a, b)| !inside(x + a, z + b, y));
+                    // solid too behind a half tile, or one could see in past it
+                    let edge = DIR.iter().any(|(a, b)| !inside(x + a, z + b, y) || !inside(x + a, z + b, y + 1));
                     if above && !edge {
                         continue; // hollow
                     }

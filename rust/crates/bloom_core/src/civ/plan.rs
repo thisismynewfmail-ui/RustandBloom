@@ -123,6 +123,7 @@ pub fn build(o: &Order) -> Plan {
         (Front::House, CROWN | GRAU | METRO) if o.tier >= 3 => 1,
         _ => 0,
     };
+    let raise = raise.max(super::face::lift(&st, a.front));
     let mut ys = vec![raise, raise + a.tall + 1];
     for f in 1..n {
         let h = if f >= floors { 6 } else if o.tier >= 4 && n <= 4 { 5 } else { st.storey };

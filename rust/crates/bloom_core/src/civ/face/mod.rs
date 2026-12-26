@@ -17,14 +17,28 @@ use crate::rng::Rng;
 use crate::world::block::*;
 
 pub mod crown;
+pub mod deep;
+pub mod grau;
 pub mod hearth;
+pub mod kuro;
 pub mod letters;
+pub mod metro;
+pub mod ossu;
+pub mod salt;
+pub mod yuki;
 
 /// How many families a people has. `Order::look` counts from one; nought leaves it to the building.
 pub fn families(culture: u8) -> &'static [&'static str] {
     match culture {
         CROWN => crown::FAMILIES,
         HEARTH => hearth::FAMILIES,
+        METRO => metro::FAMILIES,
+        KURO => kuro::FAMILIES,
+        GRAU => grau::FAMILIES,
+        YUKI => yuki::FAMILIES,
+        DEEP => deep::FAMILIES,
+        SALT => salt::FAMILIES,
+        OSSU => ossu::FAMILIES,
         _ => &["plain"],
     }
 }
@@ -36,6 +50,13 @@ pub fn kit(s: &mut Style, look: u8, r: &mut Rng) {
     match s.culture {
         CROWN => crown::kit(s, want, r),
         HEARTH => hearth::kit(s, want, r),
+        METRO => metro::kit(s, want, r),
+        KURO => kuro::kit(s, want, r),
+        GRAU => grau::kit(s, want, r),
+        YUKI => yuki::kit(s, want, r),
+        DEEP => deep::kit(s, want, r),
+        SALT => salt::kit(s, want, r),
+        OSSU => ossu::kit(s, want, r),
         _ => {}
     }
 }
@@ -45,9 +66,21 @@ pub fn dress(w: &mut Wall, r: &mut Rng) -> bool {
     match w.s.culture {
         CROWN => crown::wall(w, r),
         HEARTH => hearth::wall(w, r),
+        METRO => metro::wall(w, r),
+        KURO => kuro::wall(w, r),
+        GRAU => grau::wall(w, r),
+        YUKI => yuki::wall(w, r),
+        DEEP => deep::wall(w, r),
+        SALT => salt::wall(w, r),
+        OSSU => ossu::wall(w, r),
         _ => return false,
     }
     true
+}
+
+/// How far off the ground a building of this kind stands, if its people have reasons.
+pub fn lift(s: &Style, front: Front) -> i32 {
+    if s.culture == SALT && s.fam == salt::STILTS && matches!(front, Front::House | Front::Shop) { 3 } else { 0 }
 }
 
 /// What goes on once the roofs are up: dormers, crests, letters, stacks.
@@ -55,6 +88,13 @@ pub fn crown_it(c: &mut Canvas, sh: &Shell, arch: u16, r: &mut Rng) {
     match sh.st.culture {
         CROWN => crown::top(c, sh, arch, r),
         HEARTH => hearth::top(c, sh, arch, r),
+        METRO => metro::top(c, sh, arch, r),
+        KURO => kuro::top(c, sh, arch, r),
+        GRAU => grau::top(c, sh, arch, r),
+        YUKI => yuki::top(c, sh, arch, r),
+        DEEP => deep::top(c, sh, arch, r),
+        SALT => salt::top(c, sh, arch, r),
+        OSSU => ossu::top(c, sh, arch, r),
         _ => {}
     }
 }
@@ -254,6 +294,59 @@ impl Wall<'_> {
         let (x, y, z) = self.spot(i, k, far);
         self.c.mark(MarkKind::Sign, x, y, z, self.q.dir);
     }
+    /// A skin of masonry one block in front of the wall, open where the windows are.
+    pub fn skin(&mut self, b: &[(i32, i32)], sill: i32, head: i32, m: impl Fn(i32, i32) -> State) {
+        let ch = self.ch();
+        let inside = |i: i32| b.iter().any(|q| i >= q.0 && i <= q.1);
+        let foot = if self.q.f == 0 { -self.y } else { 0 };
+        for i in self.round() {
+            for k in foot..=ch {
+                if !(inside(i) && k >= sill && k <= head) {
+                    let v = m(i, k);
+                    if v != KEEP {
+                        self.out(i, k, 1, v);
+                    }
+                }
+            }
+        }
+    }
+    /// The great cornice that closes a stone front at the top, and the balustrade on it.
+    pub fn cornice(&mut self, dentil: Id, m: Id, balus: Option<Id>) {
+        let k = self.ch() + 1;
+        for i in self.round() {
+            self.out(i, k, 1, dentil);
+            self.corbel(i, k, 2, m);
+            self.out(i, k + 1, 1, st(m, shape::SLAB));
+            self.out(i, k + 1, 2, st(m, shape::SLAB));
+            if let Some(b) = balus {
+                self.over(i, k + 1, 1, if i.rem_euclid(5) == 2 { m } else { b });
+            }
+        }
+        for i in [-1, self.len()] {
+            // the turned corner of the overhang
+            if self.round().contains(&i) {
+                let j = if i < 0 { -2 } else { i + 1 };
+                self.out(j, k, 2, st(m, shape::SLAB_TOP));
+                self.out(j, k + 1, 2, st(m, shape::SLAB));
+            }
+        }
+    }
+    /// A course of one thing right round the building at height `k`.
+    pub fn band(&mut self, k: i32, far: i32, v: State) {
+        for i in self.round() {
+            self.out(i, k, far, v);
+        }
+    }
+    /// Plain wall between here and there, inside and out, and room for a door in the middle of it.
+    pub fn doorway(&mut self, (a, b): (i32, i32), m: Id, far: i32) {
+        let ch = self.ch();
+        for i in a - 1..=b + 1 {
+            for k in 1..=ch {
+                self.set(i, k, if (a..=b).contains(&i) && k <= 2 { AIR } else { m });
+            }
+        }
+        self.clear((a - 1, b + 1), 1, 3, far);
+    }
     pub fn kind(&self) -> &'static Arch {
         &ARCHES[self.arch as usize]
     }
@@ -266,6 +359,16 @@ impl Wall<'_> {
 /// Highest block of a column of the drawing.
 pub fn peak(c: &Canvas, x: i32, z: i32) -> Option<i32> {
     (0..c.h).rev().find(|y| !matches!(c.get(x, *y, z), KEEP | AIR))
+}
+
+/// Where something may stand on top of a roof: half tiles are made whole under it, so that it does not float.
+pub fn seat(c: &mut Canvas, x: i32, z: i32) -> Option<i32> {
+    let p = peak(c, x, z)?;
+    let v = c.get(x, p, z);
+    if meta(v) & 31 == shape::SLAB && fast()[id(v) as usize].kind == Kind::Mat {
+        c.put(x, p, z, id(v));
+    }
+    Some(p + 1)
 }
 
 /// A window standing up out of a roof, over the outer wall at `(x, z)`, looking toward `dir`: `wide` is 1

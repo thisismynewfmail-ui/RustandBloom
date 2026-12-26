@@ -1207,7 +1207,8 @@ fn crown_piece(c: &mut Canvas, sh: &Shell, g: &Wing, top: i32, _r: &mut Rng) {
         }
         Roof::Dome => {
             let drum = (rad * 0.35).round().max(1.0) as i32;
-            c.turn(cx, top + 1, cz, drum, 1.0, |_| rad - 0.2, s.trim_solid(), None);
+            // (a course too many, which the dome then covers: the last one is laid in half tiles)
+            c.turn(cx, top + 1, cz, drum + 1, 1.0, |_| rad - 0.2, s.trim_solid(), None);
             let h = (rad * 0.98).ceil() as i32;
             c.turn(cx, top + 1 + drum, cz, h, 1.0, |y| ((rad + 0.1).powi(2) - (y / 0.98).powi(2)).max(0.0).sqrt(), s.roof, None);
             for k in 0..3 {
@@ -1217,7 +1218,7 @@ fn crown_piece(c: &mut Canvas, sh: &Shell, g: &Wing, top: i32, _r: &mut Rng) {
         _ => {
             // onion: a waist, a belly and a point
             let h = (rad * 2.4).max(5.0);
-            c.turn(cx, top + 1, cz, 2, 1.0, |_| rad - 0.6, s.trim_solid(), None);
+            c.turn(cx, top + 1, cz, 3, 1.0, |_| rad - 0.6, s.trim_solid(), None);
             c.turn(cx, top + 3, cz, h as i32, 1.0, move |y| {
                 let t = y / h;
                 (rad + 0.6) * if t < 0.35 { 0.74 + 0.26 * (t / 0.35 * 1.571).sin() } else { ((1.0 - t) / 0.65).powf(1.35) }

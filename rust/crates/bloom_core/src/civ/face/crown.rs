@@ -117,47 +117,6 @@ pub fn wall(w: &mut Wall, r: &mut Rng) {
     }
 }
 
-/// A skin of masonry one block in front of the wall, open where the windows are.
-fn skin(w: &mut Wall, b: &[(i32, i32)], sill: i32, head: i32, m: impl Fn(i32, i32) -> State) {
-    let ch = w.ch();
-    let inside = |i: i32| b.iter().any(|q| i >= q.0 && i <= q.1);
-    let foot = if w.q.f == 0 { -w.y } else { 0 };
-    for i in w.round() {
-        for k in foot..=ch {
-            if !(inside(i) && k >= sill && k <= head) {
-                let v = m(i, k);
-                w.out(i, k, 1, v);
-            }
-        }
-    }
-}
-
-/// The great cornice that closes a stone front at the top, and the balustrade on it.
-fn cornice(w: &mut Wall, dentil: Id, m: Id, balus: Option<Id>) {
-    let k = w.ch() + 1;
-    for i in w.round() {
-        w.out(i, k, 1, dentil);
-        w.corbel(i, k, 2, m);
-        w.out(i, k + 1, 1, st(m, shape::SLAB));
-        w.out(i, k + 1, 2, st(m, shape::SLAB));
-        if let Some(b) = balus {
-            if i.rem_euclid(5) == 2 {
-                w.over(i, k + 1, 1, m);
-            } else {
-                w.over(i, k + 1, 1, b);
-            }
-        }
-    }
-    for i in [-1, w.len()] {
-        // the turned corner of the overhang
-        if w.round().contains(&i) {
-            let j = if i < 0 { -2 } else { i + 1 };
-            w.out(j, k, 2, st(m, shape::SLAB_TOP));
-            w.out(j, k + 1, 2, st(m, shape::SLAB));
-        }
-    }
-}
-
 fn stone(w: &mut Wall, r: &mut Rng) {
     let (l, ch, f) = (w.len(), w.ch(), w.q.f);
     if l < 4 {
@@ -177,7 +136,7 @@ fn stone(w: &mut Wall, r: &mut Rng) {
         } else {
             let g = w.s.glass;
             let head = ch;
-            skin(w, &b, 2, head, |i, k| if k <= 0 && i % 2 == 0 { base } else { base });
+            w.skin(&b, 2, head, |i, k| if k <= 0 && i % 2 == 0 { base } else { base });
             for q in &b {
                 w.glaze(*q, 2, head, g);
                 w.arch(*q, head, base);
@@ -193,7 +152,7 @@ fn stone(w: &mut Wall, r: &mut Rng) {
     } else {
         let head = ch.min(if ch >= 4 { 4 } else { 3 });
         let g = w.s.glass;
-        skin(w, &b, 1, head, |_, k| if k == 0 { trim } else { m });
+        w.skin(&b, 1, head, |_, k| if k == 0 { trim } else { m });
         for q in &b {
             w.glaze(*q, 1, head, g);
             for i in q.0..=q.1 {
@@ -242,7 +201,7 @@ fn stone(w: &mut Wall, r: &mut Rng) {
     }
     if w.last {
         let bal = if matches!(w.s.roofs[0], Roof::Mansard) && rich { Some(BALUSTER) } else { None };
-        cornice(w, if m == ASHLAR_WHITE { DENTIL_WHITE } else { DENTIL }, m, bal);
+        w.cornice(if m == ASHLAR_WHITE { DENTIL_WHITE } else { DENTIL }, m, bal);
     } else if f == 0 {
         for i in w.round() {
             w.out(i, ch + 1, 1, FRIEZE);
@@ -256,7 +215,7 @@ fn thin(w: &mut Wall) {
     let (m, ch, f) = (if w.q.f == 0 { w.s.base } else { w.s.upper }, w.ch(), w.q.f);
     let b: Vec<(i32, i32)> = if w.len() == 3 && !w.sh.sealed { vec![(1, 1)] } else { vec![] };
     let lo = if f == 0 { 2 } else { 1 };
-    skin(w, &b, lo, ch.min(4), |_, _| m);
+    w.skin(&b, lo, ch.min(4), |_, _| m);
     let g = w.s.glass;
     for q in &b {
         w.glaze(*q, lo, ch.min(4), g);
@@ -265,7 +224,7 @@ fn thin(w: &mut Wall) {
         }
     }
     if w.last {
-        cornice(w, DENTIL, m, None);
+        w.cornice(DENTIL, m, None);
     } else {
         for i in w.round() {
             w.out(i, ch + 1, 1, m);
@@ -397,7 +356,7 @@ fn brick(w: &mut Wall, r: &mut Rng) {
         let near = |i: i32| b.iter().any(|q| i == q.0 - 1 || i == q.1 + 1);
         // brick, laced with stone at the corners and round every opening
         let quoin = |i: i32, k: i32| (i <= 0 || i >= l - 1) && (k.rem_euclid(3) != 1 || i < 0 || i >= l);
-        skin(w, &b, if f == 0 { 2 } else { 1 }, head, |i, k| if f == 0 && k <= 1 { base } else if quoin(i, k) || near(i) && k <= head && k % 2 == 1 || k == 0 { trim } else { m });
+        w.skin(&b, if f == 0 { 2 } else { 1 }, head, |i, k| if f == 0 && k <= 1 { base } else if quoin(i, k) || near(i) && k <= head && k % 2 == 1 || k == 0 { trim } else { m });
         for q in &b {
             w.glaze(*q, if f == 0 { 2 } else { 1 }, head, g);
             for i in q.0 - 1..=q.1 + 1 {
@@ -415,7 +374,7 @@ fn brick(w: &mut Wall, r: &mut Rng) {
         }
     }
     if w.last {
-        cornice(w, DENTIL, trim, None);
+        w.cornice(DENTIL, trim, None);
     } else {
         for i in w.round() {
             w.out(i, ch + 1, 1, trim);
@@ -438,7 +397,7 @@ fn tiled(w: &mut Wall, r: &mut Rng) {
             shopfront(w, base, r);
         } else {
             let g = w.s.glass;
-            skin(w, &b, 2, ch, |_, _| base);
+            w.skin(&b, 2, ch, |_, _| base);
             for q in &b {
                 w.glaze(*q, 2, ch, g);
                 w.arch(*q, ch, base);
@@ -452,7 +411,7 @@ fn tiled(w: &mut Wall, r: &mut Rng) {
         }
     } else {
         let head = ch;
-        skin(w, &b, 1, head, |i, k| if k == 0 { base } else if (i + k) % 7 == 0 { base } else { m });
+        w.skin(&b, 1, head, |i, k| if k == 0 { base } else if (i + k) % 7 == 0 { base } else { m });
         let g = w.s.glass;
         for q in &b {
             w.glaze(*q, 1, head, g);
@@ -681,9 +640,9 @@ fn crest(c: &mut Canvas, sh: &Shell, x0: i32, z0: i32, x1: i32, z1: i32) {
     for z in z0 + IN..=z1 - IN {
         for x in x0 + IN..=x1 - IN {
             if x == x0 + IN || x == x1 - IN || z == z0 + IN || z == z1 - IN {
-                if let Some(p) = peak(c, x, z) {
-                    if !sh.mask(sh.storeys(), x, z) && fast()[id(c.get(x, p, z)) as usize].flags & f::ROOF != 0 {
-                        c.put(x, p + 1, z, st(WROUGHT, shape::PANE));
+                if let Some(p) = seat(c, x, z) {
+                    if !sh.mask(sh.storeys(), x, z) && fast()[id(c.get(x, p - 1, z)) as usize].flags & f::ROOF != 0 {
+                        c.put(x, p, z, st(WROUGHT, shape::PANE));
                     }
                 }
             }
