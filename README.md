@@ -10,7 +10,7 @@ lives a whole life whether you are watching or not. Something is farming them.
 
 ## Play
 
-Get the whole repository (it is about 350 MB), then:
+Get the whole repository (about 400 MB on disk), then:
 
 * **Windows:** double-click `godot_editor_files\run_windows.bat`
 * **Linux:** `./godot_editor_files/run_linux.sh`

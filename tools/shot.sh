@@ -13,7 +13,8 @@ while [[ $# -gt 0 && "$1" != "--" ]]; do
   shift
 done
 [[ $# -gt 0 ]] && shift
-cp -u "$root/rust/target/debug/libbloom_godot.so" "$root/godot/bin/" 2>/dev/null || true
+# BLOOM_DEBUG=1 tries the debug library (do not commit it: the one in godot/bin is the release)
+[[ -n "${BLOOM_DEBUG:-}" ]] && cp -u "$root/rust/target/debug/libbloom_godot.so" "$root/godot/bin/"
 export LP_NUM_THREADS="${LP_NUM_THREADS:-4}"
 exec timeout "${SHOT_TIMEOUT:-150}" xvfb-run -a -s "-screen 0 ${w}x${h}x24" \
   godot --path "$root/godot" --rendering-driver vulkan --audio-driver Dummy --resolution "${w}x${h}" "$scene" -- "out=$out" "$@"

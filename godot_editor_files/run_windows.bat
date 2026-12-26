@@ -20,7 +20,7 @@ rem anything new since the last import? then import again
 powershell -NoProfile -Command "$s='..\godot\.godot\imported.stamp'; if (!(Test-Path $s)) { exit 1 }; $t=(Get-Item $s).LastWriteTime; if (Get-ChildItem ..\godot -Recurse -File -Include *.png,*.glb,*.ttf,*.gd,*.gdshader,*.gdshaderinc,*.tscn | Where-Object { $_.LastWriteTime -gt $t } | Select-Object -First 1) { exit 1 }"
 if errorlevel 1 (
   echo Getting everything ready. This happens once, and after updates.
-  "%EXE%" --headless --path "..\godot" --import
+  start "" /wait "%EXE%" --headless --path "..\godot" --import
   echo done> "..\godot\.godot\imported.stamp"
 )
 start "" "%EXE%" --path "..\godot" %*

@@ -57,12 +57,9 @@ impl NpcRig {
 
     /// The materials everyone is drawn with.
     pub fn dress_defaults(&mut self) {
-        thread_local! {
-            static M: std::cell::OnceCell<[Gd<ShaderMaterial>; 2]> = const { std::cell::OnceCell::new() };
-        }
-        let [a, b] = M.with(|m| {
-            m.get_or_init(|| {
-                [0.30, 0.72].map(|relief| {
+        let mut v = crate::kept::materials("person", || {
+            [0.30, 0.72]
+                .map(|relief| {
                     let mut m = ShaderMaterial::new_gd();
                     if let Some(s) = godot::classes::ResourceLoader::singleton().load("res://shaders/person.gdshader").and_then(|r| r.try_cast::<godot::classes::Shader>().ok()) {
                         m.set_shader(&s);
@@ -70,9 +67,9 @@ impl NpcRig {
                     m.set_shader_parameter("shadow_relief", &relief.to_variant());
                     m
                 })
-            })
-            .clone()
+                .to_vec()
         });
+        let (b, a) = (v.remove(1), v.remove(0));
         self.body_material = Some(a);
         self.face_material = Some(b);
     }
