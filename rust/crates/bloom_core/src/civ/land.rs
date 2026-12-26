@@ -48,6 +48,17 @@ pub fn node(seed: u64, i: usize) -> (f32, f32) {
     (((i as i32 % MAP) as f32 + 0.5) * CELL + j(1), ((i as i32 / MAP) as f32 + 0.5) * CELL + j(2))
 }
 
+/// Where on the ground a point of the straight lines between nodes comes to lie: `Roads::at` bends
+/// the world a little before it looks, and this bends it back.
+pub fn unbend(seed: u64, x: f32, z: f32) -> (f32, f32) {
+    let s = seed as u32;
+    let (mut a, mut b) = (x, z);
+    for _ in 0..4 {
+        (a, b) = (x - perlin2(s ^ 0xB1, a * 0.027, b * 0.027) * 6.5, z - perlin2(s ^ 0xB2, a * 0.027, b * 0.027) * 6.5);
+    }
+    (a, b)
+}
+
 #[derive(PartialEq)]
 struct Step(f32, usize);
 impl Eq for Step {}

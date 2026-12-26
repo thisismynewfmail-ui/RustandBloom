@@ -15,6 +15,7 @@ mod rig;
 mod sim;
 mod sky;
 mod terrain;
+mod wheels;
 mod world;
 
 use godot::prelude::*;

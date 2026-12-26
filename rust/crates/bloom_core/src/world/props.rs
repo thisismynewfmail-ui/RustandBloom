@@ -190,6 +190,10 @@ impl M {
         face(Vec3::Y, Vec3::NEG_X, Vec3::Z, ids[0], ft);
         face(Vec3::NEG_Y, Vec3::NEG_X, Vec3::NEG_Z, ids[2], fb);
     }
+    /// What a wheelwright of this people and purse works in: frame, boards, iron and cloth.
+    pub(crate) fn stock(&self) -> (&'static str, &'static str, &'static str, Rgb) {
+        (self.s.wood, self.s.wood2, self.s.metal, self.s.cloth)
+    }
     /// Box by bottom centre.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn b(&mut self, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, t: &str) {

@@ -4,6 +4,7 @@ pub mod beast;
 pub mod board;
 pub mod build;
 pub mod capsule;
+pub mod drive;
 pub mod estate;
 pub mod face;
 pub mod fight;

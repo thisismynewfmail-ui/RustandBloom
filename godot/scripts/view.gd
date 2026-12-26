@@ -51,6 +51,8 @@ func _ready() -> void:
 	cam.current = true
 	if args.has("exhibit"):
 		_frame_exhibit(w, cam)
+	if args.has("wheels"):
+		_frame_wheels(w, cam)
 	var t0 := Time.get_ticks_msec()
 	RenderingServer.render_loop_enabled = false # nothing to look at until the ground exists
 	var left := 1
@@ -171,6 +173,26 @@ func _count(w: BloomWorld) -> void:
 	var bare: int = await prims.call()
 	print("total %dk | shadows %dk | horizon %dk | sky %dk | near %dk" % [all, all - flat, flat - near, near - bare, bare])
 	w.sky.visible = true
+
+
+## `wheels=1` parks one of every vehicle before the exhibit: see `BloomWorld.line_up` for the words
+## that go with it, and `dist`, `rise`, `swing`, `aim` for the camera.
+func _frame_wheels(w: BloomWorld, cam: Camera3D) -> void:
+	var opts := {}
+	for k: String in args:
+		opts[k] = float(args[k]) if String(args[k]).is_valid_float() else args[k]
+	var front: Dictionary = w.exhibits()[0]
+	var from: Vector3 = front["at"] + Vector3(num("ox", -11.0), 0.0, front["size"].z * 0.5 + num("oz", 8.0))
+	var all := w.line_up(from, opts)
+	var mid := Vector3.ZERO
+	for v in all:
+		mid += v["at"]
+	mid /= maxf(all.size(), 1.0)
+	var a := deg_to_rad(num("swing", 0.0))
+	var d := num("dist", 16.0)
+	cam.position = mid + Vector3(sin(a) * d, num("rise", 5.0), cos(a) * d)
+	cam.look_at(mid + Vector3(0, num("aim", 0.8), 0))
+	print("%d vehicles before %s, from %s" % [all.size(), front, cam.position])
 
 
 ## Look at the exhibition, or at one building in it.
