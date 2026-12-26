@@ -511,6 +511,27 @@ impl History {
                 }
             }
         }
+        // the largest towns have what the capital had no room for, and it is what they are known by
+        for c in 0..9u8 {
+            let works = super::site::great_works(c, map.seed);
+            let mut towns: Vec<(u32, u16)> = self.places.iter().filter(|p| p.culture == c && p.kind == Kind::Town && p.ended.is_none()).map(|p| (p.people, p.id)).collect();
+            towns.sort_by_key(|t| (std::cmp::Reverse(t.0), t.1));
+            let seat = self.capital(c).map(|p| (0, p.id));
+            for (k, (_, id)) in seat.into_iter().chain(seat).chain(towns).take(works.len()).enumerate() {
+                let p = &mut self.places[id as usize];
+                if k >= 2 {
+                    p.purpose = format!("great:{k}");
+                    p.people = p.people.max(110);
+                }
+                let (name, since) = (p.name.clone(), p.founded);
+                let what = super::arch::title(works[k], c);
+                let what = if what.starts_with("the ") || what.starts_with(char::is_uppercase) { what.to_string() } else { format!("the {what}") };
+                let who = self.person(c, r);
+                let year = (since + (NOW - since) * r.int(40, 92) as i64 / 100).max(since + 20).min(NOW - 2);
+                let how = r.pick(&["It took three generations, and the first of them never saw the roof", "Nobody has counted what it cost, and nobody asks", "It was meant to be half the size", "The builders were paid in bread and buried under it", "They say it was finished in the dark, and that not all the hands were theirs"]);
+                self.tell(year, Deed::Wonder, &[c], Some(id), vec![who.clone()], format!("{who} finished {what} at {name}. {how}."));
+            }
+        }
         // the Husbandry keeps its works away from roads and near where towns went missing
         let ruins: Vec<Settlement> = self.places.iter().filter(|p| p.kind == Kind::Ruin).cloned().collect();
         let far = |s: &Self, x: i32, z: i32, d: i32| s.places.iter().all(|p| (p.x / 32 - x).pow(2) + (p.z / 32 - z).pow(2) > d * d);

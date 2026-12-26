@@ -1,0 +1,74 @@
+# What only one people builds
+
+**Code:** `civ/own/mod.rs` (the tables, and how to write a line of one), `civ/own/kit.rs` (the tools), a file for each
+people: `civ/own/hearth.rs`, `civ/own/crown.rs`, `civ/own/metro.rs`, `civ/own/kuro.rs`, `civ/own/grau.rs`,
+`civ/own/yuki.rs`, `civ/own/deep.rs`, `civ/own/salt.rs`, `civ/own/ossu.rs`; parts that move, `civ/mover.rs`; finding
+ground for them, `civ/site.rs`.
+**Seen in the game:** every town has some; a capital has all of them. F6, *Raise a building*.
+
+## The idea
+
+Everybody has bakeries, and the same bakery in nine coats is still one bakery. These are the places that make a town
+theirs: a lane one stove wide, a chapel roofed with ribs, a stair down to water. A structure here is a function that
+draws it, and a line in a table that says what the rest of the world needs to know.
+
+## A line of the table
+
+```
+LIGHT_TOWER "tower of lights" Faith (17, 17) (18, 18) (10, 10) (1, 4) "one:crypt", "gravedigger,priest", "", GRAVEYARD (70, 400) Middle columbarium;
+```
+
+constant, name, category, width, depth, storeys, tiers; what its first room is, staff without a bench of their own, yard
+features (only `bell` means anything here); then **what it counts as** when somebody asks what it is good for
+(`arch::kin`: its goals, wares, hours and trades are those of that common kind); how many people a place has before it
+wants one, and one more for every so many; **where it stands**; and who draws it.
+
+Where: `Centre`, `Inner`, `Middle`, `Outer` along a street, `Land` beyond the last houses, `Shore` with the water in
+sight, `Quay` with its first six rows on the bank and the rest over water, `Height` on the highest ground, `Crown` for
+the great works (category `Mega`): one at the head of the square, one in a precinct of its own, one more to each of the
+people's largest towns. Which is which differs from world to world (`site::great_works`).
+
+## Drawing one
+
+`fn alley(k: &mut Work)`. Call `k.sheet(high, deep)` first; the ground is y = 0, the front is z = 0, the street is
+beyond it. What is left `KEEP` is whatever the land has there. Then, as needed:
+
+| | |
+| --- | --- |
+| whole buildings | `house`, `house_with`, `block`, `family` (which way of building), `roof` on nothing |
+| ground | `floor`, `walls`, `hollow`, `footing`, `pool`, `meadow`, `tree`, `native` |
+| ways | `door`, `flight`, `switchback`, `winding`, `ladder`, `deck`, `rail`, `gap`, `entry` |
+| round | `disc`, `ring`, `drum`, `about`, `cone`, `dome`, `turned` |
+| sculpture | `limb`, `limb_of`, `ball`, `curve`, `carve`: whatever is grown, cast or was once alive |
+| frames | `post`, `column`, `strut`, `lattice`, `arcade`, `garland`, `hang` |
+| use | `room` furnishes a space by its name in `arch::ROOMS`; `place` only names it; `bench`, `prop`, `focus`, `smoke`, `sign`, `word` |
+| motion | `mover`, `gear`, `hands`; how a thing moves is a `Motion` |
+| from afar | `far`, or nothing, and it is guessed |
+
+## What it has to be
+
+* **Walked through.** Ceilings three clear blocks or more, doors and lanes that lead somewhere, stairs rather than
+  ladders wherever there is room. Every bed, seat and bench is walked to by a test.
+* **Used.** Somebody works there: benches (`ST_…`) with a trade behind them (`folk::role_at`), rooms with names, things
+  to pick up. A façade with nothing behind it is not a building.
+* **Theirs.** Recognisable by outline alone, from three streets away, as that people's and as that kind of place.
+* **Lit** at night, and it has something that moves if there is any excuse for it. Movers are out of reach: nobody can
+  stand on one.
+* **Never the same twice.** Use `k.r` for sizes, colours and what is in the windows, and the tier for what it is built of.
+* Built inside its own plot: x from 0 to `k.w - 1`, z from 0 to `k.d - 1`, with the way in at the front.
+
+## Looking at one
+
+`cargo run --profile quick -p bloom_core --example look -- out.ppm arch=tower_of_lights culture=3 tier=2`; `cut=z9` to look
+inside, `hour=21` for the lamps, `at=8,2,3 yaw=0 pitch=10` to stand in it, `t=30` for what has moved by then.
+
+## Do not
+
+* change the size of one that is already in the game: saved towns keep their plots. Add another.
+* put `N` somewhere it means a number. In these files it is north.
+* fill a room with `KEEP`. That is the hillside, not air.
+
+## Tests
+
+`cargo test -p bloom_core civ::ways` walks to every bed, bench and chair of every structure, three of each;
+`civ::tests::everything_can_be_built` raises them all; `civ::mover` turns the wheels.

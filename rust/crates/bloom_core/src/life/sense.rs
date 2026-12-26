@@ -1304,5 +1304,5 @@ fn tool_for(a: Act) -> u16 {
 
 /// Buildings whose doors are open to anyone at any hour.
 pub fn public(a: u16) -> bool {
-    matches!(a, PARK | GRAVEYARD | WELLHOUSE | MONUMENT | PLAYGROUND | SHRINE | CHAPEL | CATHEDRAL | TEMPLE | STATION | GATEHOUSE | TOILETS | WATCH_HOUSE | HOSPITAL | CLINIC)
+    matches!(kin(a), PARK | GRAVEYARD | WELLHOUSE | MONUMENT | PLAYGROUND | SHRINE | CHAPEL | CATHEDRAL | TEMPLE | STATION | GATEHOUSE | TOILETS | WATCH_HOUSE | HOSPITAL | CLINIC)
 }

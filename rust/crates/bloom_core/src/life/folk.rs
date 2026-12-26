@@ -186,6 +186,7 @@ pub fn clothe(p: &mut Person, clock: &Clock, cold: f32, r: &mut Rng) {
 
 /// Which trade a bench belongs to, given the building it stands in.
 pub fn role_at(bench: block::Id, a: u16) -> Role {
+    let a = arch::kin(a);
     match bench {
         ST_WORKBENCH => match a {
             JOINERY | FURNITURE | TOYSHOP | LOFT => Role::Carpenter,
@@ -253,7 +254,7 @@ fn staff_of(a: u16) -> Vec<Role> {
             "labourer" => Role::Labourer, "foreman" | "engineer" => Role::Engineer, "smelter" => Role::Smith, "mason" => Role::Mason, "shipwright" => Role::Shipwright, "groom" | "herder" => Role::Herder,
             "miller" => Role::Miller, "beekeeper" => Role::Beekeeper, "vintner" | "brewer" => Role::Brewer, "fisher" => Role::Fisher, "mechanic" => Role::Mechanic, "miner" => Role::Miner,
             "sailor" => Role::Sailor, "wanderer" => Role::Wanderer,
-            "apprentice" => match a { SMITHY => Role::Smith, JOINERY => Role::Carpenter, POTTERY => Role::Potter, GLASSWORKS => Role::Glazier, _ => Role::Chandler },
+            "apprentice" => match arch::kin(a) { SMITHY => Role::Smith, JOINERY => Role::Carpenter, POTTERY => Role::Potter, GLASSWORKS => Role::Glazier, _ => Role::Chandler },
             _ => Role::Labourer,
         };
         for _ in 0..k {
@@ -265,7 +266,7 @@ fn staff_of(a: u16) -> Vec<Role> {
 
 /// What stands on the shelves of each trade, by name.
 pub fn wares(a: u16) -> &'static [(&'static str, u16)] {
-    match a {
+    match arch::kin(a) {
         BAKERY => &[("loaf of bread", 14), ("pie", 5), ("cake", 3), ("pastry", 10), ("flour", 20)],
         BUTCHER => &[("cut of meat", 14), ("hanging ham", 4), ("salt", 8), ("bone", 6)],
         GROCER => &[("apple", 20), ("carrot", 18), ("tomato", 16), ("ear of maize", 12), ("egg", 16), ("milk", 10), ("wheel of cheese", 5), ("sugar", 8), ("honey", 4), ("preserve jar", 6)],
@@ -321,6 +322,7 @@ pub fn wares(a: u16) -> &'static [(&'static str, u16)] {
 
 /// Does the place sell to whoever walks in?
 pub fn sells(a: u16) -> bool {
+    let a = arch::kin(a);
     let d = &ARCHES[a as usize];
     matches!(d.cat, Cat::Shop | Cat::Table) || matches!(a, POTTERY | GLASSWORKS | SOAPWORKS | DAIRY | WINERY | FISHERY | SMITHY | JOINERY | CLUB | CASINO | PHARMACY | BINDERY | CAMP | MEGA_HULK)
 }
@@ -790,7 +792,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
     for (li, l) in t.lots.iter().enumerate().filter(|l| l.1.plot == 0) {
         let a = l.order.arch;
         let f = lots.entry((ti as u16, li as u16)).or_default();
-        f.trade = a;
+        f.trade = arch::kin(a);
         if f.stock.slots.is_empty() {
             f.stock = Bag::sized(if ARCHES[a as usize].cat == Cat::Home { 18 } else { 36 });
         }
@@ -798,7 +800,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
             let Some(id) = item::by_name(n) else { continue };
             f.stock.give(id, ((*k as f32 * r.range(0.5, 1.3)).round() as u16).max(1));
         }
-        if a == ARMS || a == BARRACKS || a == WATCH_HOUSE {
+        if matches!(arch::kin(a), ARMS | BARRACKS | WATCH_HOUSE) {
             for _ in 0..3 {
                 for i in arms_for(s.culture, Role::Guard, &mut r) {
                     f.stock.give(*i, if matches!(item::def(*i).kind, What::Ammo) { 40 } else { 1 });
@@ -879,7 +881,7 @@ fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, 
             }
             // one pair of hands runs a whole small shop; a second bench of the same kind waits for custom
             let again = seen.iter().filter(|x| **x == role).count() as u8;
-            open.push(Opening { role, lot: li as u16, spot: si as u16, rank: if role == Role::Keeper && maker { 2 } else { rank.min(3) } + again * 2 + (a == SHRINE) as u8 * 3, at: mid });
+            open.push(Opening { role, lot: li as u16, spot: si as u16, rank: if role == Role::Keeper && maker { 2 } else { rank.min(3) } + again * 2 + (arch::kin(a) == SHRINE) as u8 * 3, at: mid });
             seen.push(role);
             rank += (role != Role::Keeper || !maker) as u8;
         }
@@ -972,7 +974,7 @@ fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, 
         }
         let lead = f.owner.checked_sub(1).map_or(Role::None, |i| people[i as usize].role);
         let (o, c) = if sells(a) { lead.shift() } else { (8.0, 17.5) };
-        f.open = match a {
+        f.open = match arch::kin(a) {
             TAVERN | INN | HOTEL => (11.0, 25.5),
             CLUB | CASINO => (19.0, 28.0),
             THEATRE | MUSIC_HALL => (17.0, 24.0),
@@ -986,7 +988,7 @@ fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, 
             _ => (o, c),
         };
         let mut n = r.fork(&format!("sign {li}"));
-        let kind = match a { TAVERN | CLUB | WINERY | BREWERY => "drink", CAFE | RESTAURANT | NOODLES | TEAHOUSE | STREETFOOD => "food", INN | HOTEL | LODGING => "sleep", _ => "shop" };
+        let kind = match arch::kin(a) { TAVERN | CLUB | WINERY | BREWERY => "drink", CAFE | RESTAURANT | NOODLES | TEAHOUSE | STREETFOOD => "food", INN | HOTEL | LODGING => "sleep", _ => "shop" };
         let d = &ARCHES[a as usize];
         f.name = if kind != "shop" {
             names::sign(culture, kind, &mut n)

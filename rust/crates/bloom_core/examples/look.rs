@@ -7,7 +7,7 @@
 //! `arch` one or several names (underscores for blanks), side by side; `culture` and `tier` may be lists too, and then
 //! every combination stands in the row. `yaw pitch zoom` move the eye, `hour` the sun; `cut=y` takes the roof off at that
 //! height, `cut=z` slices the front away to that depth; `size=960x600`; `ground=grass|paved|sand|snow`; `row=1` builds
-//! them as a street, wall to wall, and `look=3` in the third family their people have; `at=x,y,z` puts the eye there and looks along `yaw pitch`, inside a room for instance.
+//! them as a street, wall to wall, and `look=3` in the third family their people have; `t` is the moment, for what moves; `at=x,y,z` puts the eye there and looks along `yaw pitch`, inside a room for instance.
 use bloom_core::civ::{arch::*, canvas::KEEP, plan};
 use bloom_core::world::{block::*, props, tex};
 use glam::{Quat, Vec3};
@@ -33,7 +33,9 @@ impl World {
         }
     }
     fn model(&mut self, v: &[props::Quad], at: Vec3, yaw: f32) {
-        let r = Quat::from_rotation_y(yaw);
+        self.turned(v, at, Quat::from_rotation_y(yaw));
+    }
+    fn turned(&mut self, v: &[props::Quad], at: Vec3, r: Quat) {
         for q in v {
             let mut q = *q;
             q.p = q.p.map(|p| at + r * (p / 32.0));
@@ -246,7 +248,9 @@ fn main() {
     let plans: Vec<plan::Plan> = plans.iter().rev().map(|(_, o)| plan::build(o)).collect();
     if plans.is_empty() { return }
     const EDGE: i32 = 10;
-    const G: i32 = 5;
+    // (as much earth as the deepest cellar needs)
+    #[allow(non_snake_case)]
+    let G: i32 = plans.iter().map(|p| p.c.below).max().unwrap_or(0).max(4) + 1;
     let gap = if row { 0 } else { num("gap", 5.0) as i32 };
     let front = plans.iter().map(|p| p.c.d).max().unwrap_or(1);
     let n = [EDGE * 2 + plans.iter().map(|p| p.c.w + gap).sum::<i32>(), G + plans.iter().map(|p| p.c.h).max().unwrap_or(1), EDGE * 2 + front + 6];
@@ -274,6 +278,10 @@ fn main() {
         for q in &p.c.props {
             let v = props::model(q.kind, q.culture, q.tier, q.seed, q.fill);
             w.model(&v, Vec3::new(x0 as f32 + q.pos[0], G as f32 + q.pos[1], (EDGE + 6) as f32 + q.pos[2]), q.yaw);
+        }
+        for m in &p.c.movers {
+            let (off, turn) = m.pose(num("t", 7.0), 4.0, num("hour", 10.0));
+            w.turned(&m.quads(), Vec3::new(x0 as f32 + m.at[0], G as f32 + m.at[1], (EDGE + 6) as f32 + m.at[2]) + off, turn);
         }
         eprintln!("{} ({}, tier {}): {} x {} x {}, {} storeys, {} props, {} rooms", ARCHES[p.order.arch as usize].name, p.order.culture, p.order.tier, p.c.w, p.c.d, p.c.h, p.storeys, p.c.props.len(), p.c.rooms.len());
         x0 += p.c.w + gap;

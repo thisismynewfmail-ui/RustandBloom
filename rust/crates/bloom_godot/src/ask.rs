@@ -274,7 +274,7 @@ impl BloomWorld {
         // music hangs about places where people gather, after work
         let gathering = l.lot_at(self.play.pos.x as i32, self.play.pos.z as i32).is_some_and(|(a, b)| {
             use bloom_core::civ::arch::*;
-            matches!(l.towns[a as usize].lots[b as usize].order.arch, TAVERN | INN | CLUB | CASINO | CAFE | TEAHOUSE | HOTEL | RESTAURANT | MUSIC_HALL | THEATRE | TEMPLE)
+            matches!(kin(l.towns[a as usize].lots[b as usize].order.arch), TAVERN | INN | CLUB | CASINO | CAFE | TEAHOUSE | HOTEL | RESTAURANT | MUSIC_HALL | THEATRE | TEMPLE)
         });
         if p.kind == Size::Works { "8".into() } else if gathering || (17.0..19.5).contains(&h) || (7.0..8.5).contains(&h) { GString::from(&format!("{}", p.culture)) } else { GString::new() }
     }

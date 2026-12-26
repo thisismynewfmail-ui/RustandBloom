@@ -143,11 +143,11 @@ const NEEDS: &[Need] = &[
 /// A stretch of street to build along: facing, line, from, to, pavement, how central.
 type Front = (usize, i32, i32, i32, i32, f32);
 
-struct Planner<'a> {
-    map: &'a Map,
-    s: &'a Settlement,
-    t: Town,
-    r: Rng,
+pub(super) struct Planner<'a> {
+    pub(super) map: &'a Map,
+    pub(super) s: &'a Settlement,
+    pub(super) t: Town,
+    pub(super) r: Rng,
     good: (f32, f32),
 }
 
@@ -186,14 +186,14 @@ pub fn plan_town(map: &Map, s: &Settlement, ways: &[(f32, f32)]) -> Town {
 
 impl Planner<'_> {
     #[inline]
-    fn i(&self, x: i32, z: i32) -> Option<usize> {
+    pub(super) fn i(&self, x: i32, z: i32) -> Option<usize> {
         let (a, b) = (x - self.t.x0, z - self.t.z0);
         (a >= 0 && b >= 0 && a < self.t.n && b < self.t.n).then_some((b * self.t.n + a) as usize)
     }
     fn at(&self, x: i32, z: i32) -> u8 {
         self.i(x, z).map_or(255, |i| self.t.tile[i])
     }
-    fn dist(&self, x: f32, z: f32) -> f32 {
+    pub(super) fn dist(&self, x: f32, z: f32) -> f32 {
         ((x - self.s.x as f32).powi(2) + (z - self.s.z as f32).powi(2)).sqrt()
     }
 
@@ -288,7 +288,7 @@ impl Planner<'_> {
 
     // ------------------------------------------------------------ streets
 
-    fn street(&mut self, a: (f32, f32), b: (f32, f32), half: f32, walk: f32) {
+    pub(super) fn street(&mut self, a: (f32, f32), b: (f32, f32), half: f32, walk: f32) {
         // nobody bridges a lake for the sake of a side street
         let len = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
         let most = if half >= 3.0 { 34.0 } else { 14.0 };
@@ -586,7 +586,7 @@ impl Planner<'_> {
     }
 
     /// Take the ground, raise the plan once to learn what is inside, and move on.
-    fn claim(&mut self, o: &Order, stand: Stand) {
+    pub(super) fn claim(&mut self, o: &Order, stand: Stand) {
         let (sw, sd) = stand.span();
         for z in stand.z..stand.z + sd {
             for x in stand.x..stand.x + sw {
@@ -599,7 +599,7 @@ impl Planner<'_> {
         self.t.lots.push(inspect(o, stand));
     }
 
-    fn order(&mut self, arch: u16, tier: f32) -> Order {
+    pub(super) fn order(&mut self, arch: u16, tier: f32) -> Order {
         let a = &ARCHES[arch as usize];
         Order { arch, culture: self.s.culture, tier: (tier.round().clamp(0.0, 4.0) as u8).clamp(a.tier.0, a.tier.1), seed: self.r.next_u64(), attached: [false; 4], w: 0, d: 0, look: 0 }
     }
@@ -642,6 +642,21 @@ impl Planner<'_> {
         if self.walled() {
             self.wall(ways);
         }
+        // what else they are known for, while there is still room to choose from
+        for a in super::site::great_works_of(self.s, self.map.seed).into_iter().skip((self.s.kind == Kind::Capital) as usize) {
+            if ARCHES[a as usize].own.is_some_and(|o| o.site == Site::Quay) {
+                self.by_water(a, true, false);
+            } else {
+                self.precinct(a);
+            }
+        }
+        let (own, odd) = self.specialities();
+        for (a, site) in odd {
+            match site {
+                Site::Height => self.on_a_height(a),
+                _ => self.by_water(a, site == Site::Quay, false),
+            };
+        }
         let fronts = self.fronts();
         // ---- the programme
         let mut jobs: Vec<(u16, u8)> = vec![];
@@ -658,9 +673,10 @@ impl Planner<'_> {
                 jobs.push((*a, *zone));
             }
         }
+        jobs.extend(own);
         if self.s.kind == Kind::Capital {
             // a capital has at least one of everything its people know how to make
-            for a in 0..COUNT as u16 {
+            for a in 0..PLAIN as u16 {
                 let k = &ARCHES[a as usize];
                 let shore = matches!(a, WHARF | BOATYARD | FISHERY | LIGHTHOUSE);
                 if builds(c, a) && !matches!(k.cat, Cat::Mega | Cat::Husk | Cat::Home) && !matches!(a, RUIN | CAMP | QUARRY | GATEHOUSE | WELLHOUSE | WATERMILL) && !(shore && !self.s.coast) && !jobs.iter().any(|j| j.0 == a) {
@@ -886,7 +902,7 @@ impl Planner<'_> {
         if self.s.kind != Kind::Capital {
             return;
         }
-        let mega = match c { GRAU => MEGA_KEEP, CROWN => MEGA_DOME, METRO | KURO => MEGA_SPIRE, HEARTH => MEGA_HALL, YUKI => MEGA_TEMPLE, DEEP => MEGA_PIT, SALT => MEGA_HULK, _ => MEGA_ZIGGURAT };
+        let mega = super::site::great_works(c, self.map.seed)[0];
         let o = self.order(mega, 4.0);
         let (w, d) = plan::footprint(&o);
         // stand it at the head of the square, on whichever side is driest and flattest
@@ -1043,66 +1059,14 @@ impl Planner<'_> {
             list.extend([WHARF, WHARF]);
         }
         for a in list {
-            if !builds(c, a) {
-                continue;
-            }
-            let o = self.order(a, self.s.wealth);
-            let (w, d) = plan::footprint(&o);
-            let mut best: Option<(f32, Stand)> = None;
-            for _ in 0..700 {
-                let f = self.r.below(4);
-                let (sw, sd) = if f % 2 == 0 { (w, d) } else { (d, w) };
-                let k = self.t.n / 2 - 4;
-                let (x, z) = (self.s.x + self.r.int(-k, k - sw), self.s.z + self.r.int(-k, k - sd));
-                let s = Stand { x, y: 0, z, rot: f as u8, w, d };
-                // front rows on land, the rest over water (except the light, which likes a point)
-                let (mut good, mut bad, mut taken) = (0, 0, false);
-                let mut level = 0;
-                // (every third row will do, and the last)
-                for v in (0..d).step_by(3).chain([d - 1]) {
-                    for u in (0..w).step_by(3).chain([w - 1]) {
-                        let (px, pz) = s.cell(u, v);
-                        let Some(i) = self.i(px, pz) else { taken = true; continue };
-                        taken |= !matches!(self.t.tile[i], WILD | WALK);
-                        let dry = !self.t.wet[i];
-                        let wants_dry = a != WHARF || v < 6;
-                        if dry == wants_dry { good += 1 } else { bad += 1 }
-                        if dry && v < 4 {
-                            level = level.max(self.t.h2[i]);
-                        }
-                    }
-                }
-                if taken || good < bad * 5 {
-                    continue;
-                }
-                let shore = if a == WHARF { 0.0 } else {
-                    // others only want the sea in sight
-                    let near = (0..16).any(|k| {
-                        let t = k as f32 * 0.3927;
-                        self.i(x + sw / 2 + (t.cos() * 26.0) as i32, z + sd / 2 + (t.sin() * 26.0) as i32).is_some_and(|i| self.t.wet[i])
-                    });
-                    if near { 0.0 } else { -60.0 }
-                };
-                let q = shore - self.dist((x + sw / 2) as f32, (z + sd / 2) as f32) * if a == LIGHTHOUSE { -0.3 } else { 0.5 };
-                if best.as_ref().is_none_or(|b| q > b.0) {
-                    let y = if a == WHARF { crate::world::map::SEA as i32 + 1 } else { (level as i32).div_euclid(2).max(crate::world::map::SEA as i32 + 1) };
-                    best = Some((q, Stand { y, ..s }));
-                }
-            }
-            if let Some((q, s)) = best {
-                if q > -200.0 {
-                    let (sw, sd) = s.span();
-                    let (dx, dz) = DIR[s.rot as usize];
-                    let e = (s.x + sw / 2 + dx * (sw / 2 + 1), s.z + sd / 2 + dz * (sd / 2 + 1));
-                    self.lane_to(e);
-                    self.claim(&o, s);
-                }
+            if builds(c, a) {
+                self.by_water(a, a == WHARF, a == LIGHTHOUSE);
             }
         }
     }
 
     /// Join a plot that stands apart to the nearest street.
-    fn lane_to(&mut self, e: (i32, i32)) {
+    pub(super) fn lane_to(&mut self, e: (i32, i32)) {
         let mut best = (f32::MAX, (self.s.x as f32, self.s.z as f32));
         for s in &self.t.streets {
             for k in 0..=8 {

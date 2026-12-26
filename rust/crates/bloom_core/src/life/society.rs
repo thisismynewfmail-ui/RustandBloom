@@ -142,7 +142,7 @@ pub struct Society {
 /// What each kind of place is good for.
 pub fn serves(a: u16) -> &'static [Goal] {
     use Goal::*;
-    match a {
+    match arch::kin(a) {
         BAKERY | STREETFOOD | NOODLES | MARKET_HALL => &[Eat, Shop],
         CAFE | TEAHOUSE => &[Eat, Drink, Chat, Court, Rest, Read],
         TAVERN | INN | MEGA_HULK => &[Eat, Drink, Drinkup, Chat, Court],
@@ -354,7 +354,12 @@ impl Society {
     pub fn spot(&self, l: (u16, u16), s: u16) -> Option<&Spot> {
         self.land.towns.get(l.0 as usize)?.lots.get(l.1 as usize)?.spots.get(s as usize)
     }
+    /// What kind of place that is, as far as anybody using it is concerned.
     pub fn arch(&self, l: (u16, u16)) -> u16 {
+        arch::kin(self.drawn(l))
+    }
+    /// What it is called, and drawn as: a structure of one people's own is not the common kind it stands in for.
+    pub fn drawn(&self, l: (u16, u16)) -> u16 {
         self.land.towns[l.0 as usize].lots[l.1 as usize].order.arch
     }
     pub fn entry(&self, l: (u16, u16)) -> [f32; 3] {

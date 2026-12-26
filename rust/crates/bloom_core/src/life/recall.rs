@@ -178,7 +178,7 @@ impl Person {
 
 /// The hours anybody would guess such a place keeps, never having been.
 fn custom(a: u16) -> (f32, f32) {
-    match a {
+    match crate::civ::arch::kin(a) {
         TAVERN | INN | HOTEL | CLUB | CASINO => (17.0, 25.0),
         THEATRE | MUSIC_HALL => (18.0, 23.0),
         RESTAURANT | NOODLES | STREETFOOD => (11.5, 22.0),

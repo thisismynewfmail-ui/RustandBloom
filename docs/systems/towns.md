@@ -3,7 +3,7 @@
 **Code:** `civ/mod.rs`; `civ/history.rs`, `civ/land.rs` (roads, and everything built), `civ/town.rs` (streets and plots),
 `civ/arch.rs` (what there is to build), `civ/plan.rs`, `civ/shell.rs` (walls and roofs), `civ/rooms.rs` (interiors),
 `civ/special.rs` and `civ/husk.rs` (what has a shape of its own), `civ/style.rs` (how each people builds),
-[facades](facades.md) (the outsides), `civ/canvas.rs`, `civ/place.rs`, `civ/ways.rs`, `civ/names.rs`, `civ/atlas.rs`
+[facades](facades.md) (the outsides), [own structures](own-structures.md) (what only one people builds), `civ/canvas.rs`, `civ/place.rs`, `civ/ways.rs`, `civ/names.rs`, `civ/atlas.rs`
 (keeping them). Builders at work:
 `life/build.rs`; a player's own rooms: `life/rooms.rs`.
 **Seen in the game:** everywhere; M for the map; F6, *Raise a building*.

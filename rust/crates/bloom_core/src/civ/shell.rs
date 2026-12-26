@@ -820,7 +820,7 @@ struct Tile {
     fill: Id,
 }
 
-fn roofs(c: &mut Canvas, sh: &Shell, r: &mut Rng) {
+pub(super) fn roofs(c: &mut Canvas, sh: &Shell, r: &mut Rng) {
     let (w, d) = (c.w, c.d);
     let mut field: Vec<Option<Tile>> = vec![None; (w * d) as usize];
     for g in &sh.wings {

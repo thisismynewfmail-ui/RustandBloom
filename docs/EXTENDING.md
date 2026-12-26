@@ -82,6 +82,8 @@ in a plan. If it has a bench nobody works at yet, see *a trade*.
 
 **A way to dress a wall:** [facades](systems/facades.md).
 
+**A structure only one people builds:** [own structures](systems/own-structures.md).
+
 **A people.** The largest job there is: palette and habits in `civ/style.rs`, outsides in `civ/face/mod.rs`, names in
 `civ/names.rs`, where they settle in `civ/history.rs`, looks and genes in `life/folk.rs`, a voice in `VOICE` in `llm/prompt.rs`, greetings
 and folkways in `life/talk.rs` and `life/patter.rs`, manners in `life/passion.rs`, wardrobe tags, music in

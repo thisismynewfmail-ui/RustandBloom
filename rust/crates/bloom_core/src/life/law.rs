@@ -68,7 +68,7 @@ pub const MINOR: f32 = 5.0;
 
 /// Buildings with a bell in them that anybody may ring.
 pub fn has_bell(a: u16) -> bool {
-    matches!(a, CATHEDRAL | TEMPLE | PAGODA) || ARCHES[a as usize].feat.split(',').any(|f| f == "bell")
+    matches!(crate::civ::arch::kin(a), CATHEDRAL | TEMPLE | PAGODA) || ARCHES[a as usize].feat.split(',').any(|f| f == "bell")
 }
 
 impl Society {

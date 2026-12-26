@@ -15,6 +15,7 @@ pub enum Cat { Home, Shop, Table, Civic, Faith, Craft, Farm, Works, Play, Mega, 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Mass { Box, Ell, Tee, You, Pavilions, Cross, Court, Tower, Corner, Round, Oct, Hall, Step, Twin, Stack, Row, Special }
 
+#[derive(Clone, Copy)]
 pub struct Arch {
     pub name: &'static str,
     pub cat: Cat,
@@ -36,6 +37,39 @@ pub struct Arch {
     pub yard: (i32, i32, i32),
     /// cultures that build it, one bit each
     pub who: u16,
+    /// drawn by hand, by the only people who build it (`own`)
+    pub own: Option<Own>,
+}
+
+/// Where in a town a structure belongs.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Site {
+    /// along a street: at the square, close to it, further out, by the edge
+    Centre,
+    Inner,
+    Middle,
+    Outer,
+    /// beyond the last houses
+    Land,
+    /// on dry ground with the water in sight
+    Shore,
+    /// its first six rows on the bank, and the rest out over the water
+    Quay,
+    /// the highest ground there is
+    Height,
+    /// the head of the square in a capital: one of these to a people's first city, by its own choice
+    Crown,
+}
+
+/// What goes with a structure that one people alone builds.
+#[derive(Clone, Copy)]
+pub struct Own {
+    /// the kind everybody knows, that it counts as when somebody asks what it is good for
+    pub like: u16,
+    /// how many people a place has before it wants one, and one more for every so many after that
+    pub want: (u32, u32),
+    pub site: Site,
+    pub draw: fn(&mut super::own::Work),
 }
 
 pub const ALL: u16 = 0b01_1111_1111;
@@ -59,14 +93,42 @@ macro_rules! arch {
         #[repr(u16)]
         enum Ax { $($id),*, COUNT }
         $(pub const $id: u16 = Ax::$id as u16;)*
-        pub const COUNT: usize = Ax::COUNT as usize;
-        pub static ARCHES: [Arch; COUNT] = [$(Arch {
+        /// How many kinds there are that anybody might build.
+        pub const PLAIN: usize = Ax::COUNT as usize;
+        const COMMON: [Arch; PLAIN] = [$(Arch {
             name: $n, cat: Cat::$cat, w: $w, d: $d, floors: $f, tier: $t, mass: &[$(Mass::$m),*], front: Front::$fr, tall: $tall,
-            roof: $roof, ground: $g, upper: $u, staff: $staff, feat: $feat, yard: $yard, who: $who,
+            roof: $roof, ground: $g, upper: $u, staff: $staff, feat: $feat, yard: $yard, who: $who, own: None,
         }),*];
     };
 }
 const R0: Option<Roof> = None;
+
+/// How many kinds of structure there are, everybody's and each people's own.
+pub const COUNT: usize = PLAIN + super::own::COUNT;
+pub static ARCHES: [Arch; COUNT] = {
+    let mut v = [COMMON[0]; COUNT];
+    let mut n = 0;
+    while n < PLAIN {
+        v[n] = COMMON[n];
+        n += 1;
+    }
+    let mut t = 0;
+    while t < super::own::TABLES.len() {
+        let mut k = 0;
+        while k < super::own::TABLES[t].len() {
+            v[n] = super::own::TABLES[t][k];
+            n += 1;
+            k += 1;
+        }
+        t += 1;
+    }
+    v
+};
+/// What a structure counts as, when somebody asks what it is good for: itself, or the common
+/// kind it stands in for.
+pub fn kin(a: u16) -> u16 {
+    ARCHES.get(a as usize).and_then(|q| q.own).map_or(a, |o| o.like)
+}
 
 arch! {
     // ---- homes, from the bottom up

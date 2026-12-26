@@ -1,0 +1,260 @@
+//! Finding ground for what does not simply stand in a row: great works, quays and lights, whatever wants
+//! to be on a hill, and how much of what is their own a people builds in one town.
+
+use super::arch::*;
+use super::canvas::Stand;
+use super::history::Kind;
+use super::plan;
+use super::style::*;
+use super::town::{Planner, Street, LOT, PLAZA_T, ROAD, WALK, WILD};
+use crate::rng::{hash, Rng};
+use crate::world::block::DIR;
+use crate::world::map::SEA;
+
+/// The largest things a people knows how to build, beginning with the one that stands at the head of the
+/// square in its capital in this world.
+pub fn great_works(c: u8, seed: u64) -> Vec<u16> {
+    let mut v = vec![match c { GRAU => MEGA_KEEP, CROWN => MEGA_DOME, METRO | KURO => MEGA_SPIRE, HEARTH => MEGA_HALL, YUKI => MEGA_TEMPLE, DEEP => MEGA_PIT, SALT => MEGA_HULK, _ => MEGA_ZIGGURAT }];
+    v.extend((PLAIN as u16..COUNT as u16).filter(|a| builds(c, *a) && ARCHES[*a as usize].cat == Cat::Mega));
+    let k = hash(seed, &[0x6EA7, c as i64]) as usize % v.len();
+    v.rotate_left(k);
+    // what stands in the sea cannot stand on the square
+    if let Some(k) = v.iter().position(|a| ARCHES[*a as usize].own.is_none_or(|o| o.site == Site::Crown)) {
+        v.swap(0, k);
+    }
+    v
+}
+
+/// Which of its people's great works a town has, if any. A capital has two; the next few towns have one
+/// each, which is written into their history as `great:2` and so on.
+pub fn great_works_of(s: &super::history::Settlement, seed: u64) -> Vec<u16> {
+    let v = great_works(s.culture, seed);
+    match s.kind {
+        Kind::Capital => v.into_iter().take(2).collect(),
+        Kind::Town => s.purpose.strip_prefix("great:").and_then(|k| k.parse::<usize>().ok()).and_then(|k| v.get(k).copied()).into_iter().collect(),
+        _ => vec![],
+    }
+}
+
+impl Planner<'_> {
+    /// What only these people build and this place has a use for: along the streets as `(kind, how far
+    /// out)`, and by water or on a height as `(kind, where)`.
+    pub(super) fn specialities(&mut self) -> (Vec<(u16, u8)>, Vec<(u16, Site)>) {
+        let (c, people, capital) = (self.s.culture, self.s.people, self.s.kind == Kind::Capital);
+        let (mut rows, mut odd) = (vec![], vec![]);
+        // (its own dice: whatever is added to a table later does not move the rest of the town)
+        for a in PLAIN as u16..COUNT as u16 {
+            let q = &ARCHES[a as usize];
+            let Some(own) = q.own.filter(|_| builds(c, a) && q.cat != Cat::Mega) else { continue };
+            let mut dice = Rng::new(self.s.seed).fork(q.name);
+            let (from, per) = own.want;
+            // a capital has one of each; elsewhere a place is known for some of them and not for others
+            let n = if people >= from && (capital || dice.chance(0.62)) { (1 + (people - from) / per.max(1)).min(4) } else { capital as u32 };
+            for _ in 0..n {
+                match own.site {
+                    Site::Centre | Site::Crown => rows.push((a, 0)),
+                    Site::Inner => rows.push((a, 1)),
+                    Site::Middle => rows.push((a, 2)),
+                    Site::Outer => rows.push((a, 3)),
+                    Site::Land => rows.push((a, 4)),
+                    Site::Shore | Site::Quay if !self.s.coast && !self.t.wet.iter().any(|w| *w) => {}
+                    s => odd.push((a, s)),
+                }
+            }
+        }
+        (rows, odd)
+    }
+
+    /// Room for something huge away from the square. The streets that ran through there stop at a new
+    /// road round the edge of it.
+    pub(super) fn precinct(&mut self, a: u16) -> bool {
+        let o = self.order(a, 4.0);
+        let (w, d) = plan::footprint(&o);
+        let (cx, cz, rad) = (self.s.x, self.s.z, self.t.radius);
+        const PAD: i32 = 5;
+        let turn = self.r.f32() * std::f32::consts::TAU;
+        let mut best: Option<(f32, Stand)> = None;
+        for k in 0..28 {
+            let t = turn + k as f32 / 28.0 * std::f32::consts::TAU;
+            for far in [0.44, 0.54, 0.64, 0.74, 0.84, 0.94] {
+                let (mx, mz) = (cx + (t.cos() * far * rad) as i32, cz + (t.sin() * far * rad) as i32);
+                // it looks toward the middle of town
+                let (dx, dz) = (cx - mx, cz - mz);
+                let f = if dx.abs() > dz.abs() { if dx > 0 { 1 } else { 3 } } else if dz > 0 { 2 } else { 0 };
+                let (sw, sd) = if f % 2 == 0 { (w, d) } else { (d, w) };
+                let (x, z) = (mx - sw / 2, mz - sd / 2);
+                let (mut wet, mut lo, mut hi, mut road, mut ok) = (0, i16::MAX, i16::MIN, 0, true);
+                'ground: for b in (-PAD..sd + PAD).step_by(3) {
+                    for q in (-PAD..sw + PAD).step_by(3) {
+                        let Some(i) = self.i(x + q, z + b) else { ok = false; break 'ground };
+                        if matches!(self.t.tile[i], LOT | PLAZA_T) {
+                            ok = false;
+                            break 'ground;
+                        }
+                        wet += self.t.wet[i] as i32;
+                        road += (self.t.tile[i] == ROAD) as i32;
+                        lo = lo.min(self.t.h2[i]);
+                        hi = hi.max(self.t.h2[i]);
+                    }
+                }
+                if !ok || wet > 6 || hi - lo > 24 {
+                    continue;
+                }
+                let score = -(wet as f32) * 5.0 - (hi - lo) as f32 * 1.6 - road as f32 * 0.35 - (far - 0.66).abs() * 14.0;
+                if best.as_ref().is_none_or(|b| score > b.0) {
+                    best = Some((score, Stand { x, y: (lo as i32 + hi as i32) / 4, z, rot: f as u8, w, d }));
+                }
+            }
+        }
+        let Some((_, mut s)) = best else { return false };
+        let (sw, sd) = s.span();
+        let (x0, z0, x1, z1) = (s.x - PAD, s.z - PAD, s.x + sw + PAD - 1, s.z + sd + PAD - 1);
+        self.cut_streets((x0 as f32, z0 as f32, x1 as f32, z1 as f32));
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                if let Some(i) = self.i(x, z) {
+                    self.t.tile[i] = WILD;
+                    self.t.wet[i] = false;
+                }
+            }
+        }
+        let (a0, b0, a1, b1) = (x0 as f32 + 2.0, z0 as f32 + 2.0, x1 as f32 - 1.0, z1 as f32 - 1.0);
+        for (p, q) in [((a0, b0), (a1, b0)), ((a1, b0), (a1, b1)), ((a1, b1), (a0, b1)), ((a0, b1), (a0, b0))] {
+            self.street(p, q, 2.4, 1.0);
+        }
+        // level with the road at its door
+        let (dx, dz) = DIR[s.rot as usize];
+        let door = (s.x + sw / 2 + dx * (sw / 2 + 2), s.z + sd / 2 + dz * (sd / 2 + 2));
+        if let Some(i) = self.i(door.0, door.1) {
+            s.y = (self.t.h2[i] as i32).div_euclid(2);
+        }
+        self.claim(&o, s);
+        true
+    }
+
+    /// Take away whatever part of any street lies within a rectangle.
+    fn cut_streets(&mut self, (x0, z0, x1, z1): (f32, f32, f32, f32)) {
+        let old = std::mem::take(&mut self.t.streets);
+        for s in old {
+            let (dx, dz) = (s.b[0] - s.a[0], s.b[1] - s.a[1]);
+            let len = dx.hypot(dz);
+            // the stretch of it inside, as shares of its length
+            let (mut t0, mut t1) = (0.0f32, 1.0f32);
+            for (p, q, lo, hi) in [(s.a[0], dx, x0, x1), (s.a[1], dz, z0, z1)] {
+                if q.abs() < 1e-3 {
+                    if p < lo || p > hi {
+                        (t0, t1) = (1.0, 0.0);
+                    }
+                } else {
+                    let (u, v) = ((lo - p) / q, (hi - p) / q);
+                    t0 = t0.max(u.min(v));
+                    t1 = t1.min(u.max(v));
+                }
+            }
+            if t0 >= t1 {
+                self.t.streets.push(s);
+                continue;
+            }
+            let at = |t: f32| [s.a[0] + dx * t, s.a[1] + dz * t];
+            if t0 * len > 7.0 {
+                self.t.streets.push(Street { b: at(t0), ..s.clone() });
+            }
+            if (1.0 - t1) * len > 7.0 {
+                self.t.streets.push(Street { a: at(t1), ..s });
+            }
+        }
+    }
+
+    /// Stand something where land meets water. A quay has its first rows on the bank and the rest over the
+    /// water; anything else keeps its feet dry and the water in sight. `point`: as far out as may be.
+    pub(super) fn by_water(&mut self, a: u16, quay: bool, point: bool) -> bool {
+        let o = self.order(a, self.s.wealth);
+        let (w, d) = plan::footprint(&o);
+        let k = self.t.n / 2 - 4;
+        if w.max(d) > k {
+            return false;
+        }
+        let mut best: Option<(f32, Stand)> = None;
+        for _ in 0..if d > 40 { 2200 } else { 700 } {
+            let f = self.r.below(4);
+            let (sw, sd) = if f % 2 == 0 { (w, d) } else { (d, w) };
+            let (x, z) = (self.s.x + self.r.int(-k, k - sw), self.s.z + self.r.int(-k, k - sd));
+            let s = Stand { x, y: 0, z, rot: f as u8, w, d };
+            let (mut good, mut bad, mut taken) = (0, 0, false);
+            let mut level = 0;
+            // (every third row will do, and the last)
+            'ground: for v in (0..d).step_by(3).chain([d - 1]) {
+                for u in (0..w).step_by(3).chain([w - 1]) {
+                    let (px, pz) = s.cell(u, v);
+                    let Some(i) = self.i(px, pz).filter(|i| matches!(self.t.tile[*i], WILD | WALK)) else { taken = true; break 'ground };
+                    let dry = !self.t.wet[i];
+                    if dry == (!quay || v < 6) { good += 1 } else { bad += 1 }
+                    if dry && v < 4 {
+                        level = level.max(self.t.h2[i]);
+                    }
+                }
+            }
+            if taken || good < bad * 5 {
+                continue;
+            }
+            let shore = if quay { 0.0 } else {
+                let near = (0..16).any(|k| {
+                    let t = k as f32 * 0.3927;
+                    let r = 14.0 + w.max(d) as f32 * 0.8;
+                    self.i(x + sw / 2 + (t.cos() * r) as i32, z + sd / 2 + (t.sin() * r) as i32).is_some_and(|i| self.t.wet[i])
+                });
+                if near { 0.0 } else { -60.0 }
+            };
+            let q = shore - self.dist((x + sw / 2) as f32, (z + sd / 2) as f32) * if point { -0.3 } else { 0.5 };
+            if best.as_ref().is_none_or(|b| q > b.0) {
+                let y = if quay { SEA as i32 + 1 } else { (level as i32).div_euclid(2).max(SEA as i32 + 1) };
+                best = Some((q, Stand { y, ..s }));
+            }
+        }
+        let Some((_, s)) = best.filter(|b| b.0 > -200.0) else { return false };
+        self.settle(&o, s);
+        true
+    }
+
+    /// Stand something on the highest dry ground within reach, looking out from the town.
+    pub(super) fn on_a_height(&mut self, a: u16) -> bool {
+        let o = self.order(a, self.s.wealth);
+        let (w, d) = plan::footprint(&o);
+        let k = (self.t.radius + 18.0) as i32;
+        let mut best: Option<(f32, Stand)> = None;
+        for _ in 0..900 {
+            let f = self.r.below(4);
+            let (sw, sd) = if f % 2 == 0 { (w, d) } else { (d, w) };
+            let (x, z) = (self.s.x + self.r.int(-k, k - sw), self.s.z + self.r.int(-k, k - sd));
+            let s = Stand { x, y: 0, z, rot: f as u8, w, d };
+            let (mut lo, mut hi, mut ok) = (i16::MAX, i16::MIN, true);
+            'ground: for v in (0..d).step_by(3).chain([d - 1]) {
+                for u in (0..w).step_by(3).chain([w - 1]) {
+                    let (px, pz) = s.cell(u, v);
+                    let Some(i) = self.i(px, pz).filter(|i| matches!(self.t.tile[*i], WILD | WALK) && !self.t.wet[*i]) else { ok = false; break 'ground };
+                    lo = lo.min(self.t.h2[i]);
+                    hi = hi.max(self.t.h2[i]);
+                }
+            }
+            if !ok || hi - lo > 16 {
+                continue;
+            }
+            let far = self.dist((x + sw / 2) as f32, (z + sd / 2) as f32);
+            let q = (lo + hi) as f32 * 0.5 - (hi - lo) as f32 * 0.8 - (far - self.t.radius * 0.7).max(0.0) * 0.15;
+            if best.as_ref().is_none_or(|b| q > b.0) {
+                best = Some((q, Stand { y: (lo as i32 + hi as i32).div_euclid(4), ..s }));
+            }
+        }
+        let Some((_, s)) = best else { return false };
+        self.settle(&o, s);
+        true
+    }
+
+    /// Give a plot that stands apart its lane, and take the ground.
+    fn settle(&mut self, o: &plan::Order, s: Stand) {
+        let (sw, sd) = s.span();
+        let (dx, dz) = DIR[s.rot as usize];
+        self.lane_to((s.x + sw / 2 + dx * (sw / 2 + 1), s.z + sd / 2 + dz * (sd / 2 + 1)));
+        self.claim(o, s);
+    }
+}
