@@ -118,7 +118,7 @@ impl Cast {
         let (tx, done) = unbounded::<Done>();
         for _ in 0..2 {
             let (rx, tx) = (rx.clone(), tx.clone());
-            std::thread::spawn(move || {
+            bloom_core::crew::run("tailor", move || {
                 while let Ok((id, key, look)) = rx.recv() {
                     let m = build::build(&look);
                     if tx.send((id, key, look, Box::new(m))).is_err() {

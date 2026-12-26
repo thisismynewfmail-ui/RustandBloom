@@ -202,7 +202,7 @@ impl BloomTerrain {
         let n = std::thread::available_parallelism().map_or(4, |n| n.get()).saturating_sub(2).clamp(1, 10);
         for i in 0..n {
             let (p, s, g, t) = (pool.clone(), store.clone(), gen.clone(), tx.clone());
-            std::thread::Builder::new().name(format!("bloom-chunk-{i}")).spawn(move || worker(p, s, g, t)).expect("spawn worker");
+            bloom_core::crew::run(&format!("ground {i}"), move || worker(p, s, g, t));
         }
         self.mask = vec![0; 64 * 64 * 4];
         self.mask_tex = Image::create_from_data(64, 64, false, Format::RGBA8, &PackedByteArray::from(self.mask.clone())).and_then(|i| ImageTexture::create_from_image(&i));

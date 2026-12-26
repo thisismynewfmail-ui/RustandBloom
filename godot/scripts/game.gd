@@ -59,6 +59,11 @@ func _ready() -> void:
 		if args.has("lore"):
 			Prefs.v["llm_url"] = args.get("mind", Prefs.v["llm_url"])
 			opts["lore"] = 1
+		if args.has("soak"):
+			var k: Node = load("res://scripts/soak.gd").new()
+			k.game = self
+			k.left = float(args["soak"])
+			add_child(k)
 		start(opts, {"culture": int(args.get("culture", "0")), "male": args.has("male"), "given": "Ash", "place": args.get("place", "")})
 	else:
 		open("title")
