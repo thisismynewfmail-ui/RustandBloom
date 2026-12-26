@@ -1194,3 +1194,66 @@ pub fn rubbish(m: &mut M, s: &Look, _: f32) {
         m.quick(Motion::Swim { by: 4.0 + k * 1.6, every: 1.9 + 0.5 * k, at: k * 0.4 }, [0.0, 7.6 + k * 1.4, 0.0], |m| m.b(4.0 + k * 1.6, 7.6 + k * 1.4, 0.0, 0.5, 0.45, 0.8, "steel_dark"));
     }
 }
+
+// -------------------------------------------------------------------- where people come to eat
+
+pub fn tablecloth(m: &mut M, s: &Look, _: f32) {
+    let (t, c) = match s.tier { 0 => ("sackcloth", W), 1 | 2 => ("gingham", s.one(1, &[W, hx(0xB0C8FF), hx(0xC8F0B0)])), _ => ("damask", hx(0xF6F0E4)) };
+    m.r(0.0, 0.16, 0.0, 21.0, 0.32, 21.0, [0.0, if s.tier <= 1 { 5.0 } else { 0.0 }, 0.0], t, c);
+    if s.tier == 0 {
+        m.r(5.0, 0.36, -4.0, 5.0, 0.12, 4.0, [0.0, 20.0, 0.0], "tea", W);
+    }
+    if s.tier >= 3 {
+        for q in LR {
+            m.b(q * 10.2, 0.2, 0.0, 0.7, 0.3, 21.0, "gold");
+            m.b(0.0, 0.21, q * 10.2, 21.0, 0.3, 0.7, "gold");
+        }
+    }
+}
+pub fn garland(m: &mut M, s: &Look, _: f32) {
+    let c = [hx(0xF0C840), hx(0xE87090), hx(0x60B0E0), hx(0x80C870), hx(0xF4F0E8)];
+    for q in LR {
+        m.b(q * 28.0, 9.0, 0.6, 1.0, 1.0, 1.0, "steel_dark");
+    }
+    for q in LR {
+        m.swag([q * 28.0, 9.4, 0.0], [0.0, 8.6, 0.0], 3.4, 0.35, "rope", W);
+    }
+    m.b(0.0, 8.2, 0.5, 1.0, 1.0, 1.0, "steel_dark");
+    for i in 0..11 {
+        let x = -25.0 + i as f32 * 5.0;
+        let k = (x / 28.0).abs() * 2.0 - 1.0;
+        let y = 9.0 - 3.4 * (1.0 - k * k) - 2.6;
+        // a star is two squares
+        for a in [0.0, 45.0] {
+            m.r(x, y, -0.2 - a * 0.002, 2.9, 2.9, 0.35, [0.0, 0.0, a + s.h(i) * 20.0], if s.tier >= 3 { "gold" } else { "paper" }, if s.tier >= 3 { W } else { c[i as usize % 5] });
+        }
+        m.b(x, y + 1.0, 0.0, 0.2, 2.4, 0.2, "rope");
+    }
+}
+pub fn price_slate(m: &mut M, s: &Look, _: f32) {
+    // what there is today, and what it costs; the last line has been rubbed out
+    let frame = s.trim.unwrap_or(s.wood);
+    m.b(0.0, 0.0, 0.6, 24.0, 30.0, 1.0, "deepstone");
+    for q in LR {
+        m.b(q * 11.4, 0.0, 0.2, 1.8, 30.0, 1.8, frame);
+        m.b(0.0, if q > 0.0 { 28.4 } else { 0.0 }, 0.3, 21.0, 1.6, 1.6, frame);
+        m.bar([q * 7.0, 29.6, 0.6], [0.0, 34.0, 0.8], 0.4, "rope", W);
+    }
+    m.b(0.0, 33.4, 1.0, 1.0, 1.0, 1.0, "steel_dark");
+    m.b(0.0, 24.6, 0.0, 12.0, 1.8, 0.3, "fruit_yellow");
+    m.r(-7.6, 25.4, 0.0, 1.8, 1.8, 0.3, [0.0, 0.0, 45.0], "fruit_red", W);
+    m.r(7.6, 25.4, 0.0, 1.8, 1.8, 0.3, [0.0, 0.0, 45.0], "fruit_red", W);
+    for i in 0..6 {
+        let y = 21.0 - i as f32 * 3.0;
+        let w = 7.0 + s.h(i) * 5.0;
+        if i == 5 {
+            m.r(-2.0, y + 0.4, 0.05, 14.0, 2.2, 0.2, [0.0, 0.0, 3.0], "chalk", hx(0x707478));
+            continue;
+        }
+        m.b(-9.4 + w * 0.5, y, 0.0, w, 0.9, 0.3, "chalk");
+        m.b(7.4, y, 0.0, 2.6 - s.h(9 + i), 0.9, 0.3, "chalk");
+    }
+    if s.tier <= 1 {
+        m.patch(6.0, 1.0, 0.0, 9.0, 1.6, 40.0);
+    }
+}

@@ -154,6 +154,28 @@ pub fn futon(m: &mut M, s: &Look, _: f32) {
     }
 }
 
+pub fn wide_futon(m: &mut M, s: &Look, _: f32) {
+    m.b(0.0, 0.0, 0.0, 48.0, 1.0, 62.0, "tatami");
+    for q in LR {
+        // two pushed together, and one quilt over both
+        m.t(q * 11.0, 1.0, 0.0, 21.6, 3.6, 57.0 - (q + 1.0) * 0.6, "cloth", hx(0xF0EADC));
+        m.tube([q * 11.0 - 6.0, 6.0, 22.0], [q * 11.0 + 6.0, 6.0, 22.0], 1.8, "ticking", "ticking", W);
+    }
+    m.t(0.0, 3.0, -8.4, 45.0, 3.8, 41.0, "cloth", s.cloth);
+    m.t(0.0, 3.4, 12.4, 45.4, 3.8, 5.0, "cloth", hx(0xF4EEE2));
+    for i in 0..9 {
+        let h = |k: i64| s.h(i * 3 + k);
+        // cranes, or something that flies
+        let (x, z) = ((h(0) - 0.5) * 36.0, -24.0 + h(1) * 30.0);
+        for q in LR {
+            m.r(x + q * 1.2, 6.9, z, 3.0, 0.14, 1.0, [0.0, q * 24.0, 0.0], "cloth", s.cloth2);
+        }
+    }
+    if s.tier <= 1 {
+        m.r(13.0, 6.9, -18.0, 8.0, 0.2, 7.0, [0.0, 12.0, 0.0], "patchwork", W);
+    }
+}
+
 pub fn silk_futon(m: &mut M, s: &Look, _: f32) {
     m.b(0.0, 0.0, 0.0, 54.0, 1.2, 64.0, "tatami");
     for q in LR {

@@ -11,7 +11,7 @@ fn real(k: usize) -> ([f32; 3], [f32; 6]) {
     let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
     for c in (0..10u8).filter(|c| d.who >> c & 1 == 1) {
         for t in d.tier.0..=d.tier.1 {
-            for q in props::model(k as u16, c, t, 7, 1.0) {
+            for q in props::posed(k as u16, c, t, 7, 1.0) {
                 for p in q.p {
                     lo = lo.min(p);
                     hi = hi.max(p);

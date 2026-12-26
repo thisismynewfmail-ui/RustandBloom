@@ -1844,4 +1844,59 @@ mod tests {
             }
         }
     }
+
+    /// Everything a room of theirs may be furnished with, and everything that was in the
+    /// buildings when some were built: so many kinds, and so many looks of them.
+    #[test]
+    fn every_people_and_class_can_furnish_with_a_hundred_things() {
+        use super::super::arch::{builds, Cat, ARCHES, COUNT, RUIN};
+        use super::super::plan::{build, Order};
+        use std::collections::{BTreeMap, BTreeSet};
+        let look = |k: u16, c: u8, t: u8, seed: u32| {
+            props::model(k, c, t, seed, 1.0).iter().fold(k as u64, |h, q| {
+                let v = q.p[0];
+                crate::rng::splitmix(h ^ q.layer as u64 ^ (q.tint[0] as u64) << 16 ^ (q.tint[1] as u64) << 24 ^ (q.tint[2] as u64) << 32 ^ (((v.x * 8.0) as i64 * 31 + (v.y * 8.0) as i64 * 1009 + (v.z * 8.0) as i64 * 9176) as u64) << 40)
+            })
+        };
+        let may = |c: u8, t: u8| -> BTreeSet<u16> {
+            let st = style(c, t, 1);
+            arch::ROOMS
+                .iter()
+                .flat_map(|(n, _)| compiled(n).iter().chain(small_things(n).into_iter().flat_map(|s| s.laid.iter().chain(&s.about))))
+                .filter(|i| i.meant_for(&st))
+                .flat_map(|i| i.goods.iter())
+                .flat_map(|w| match w { What::Prop(k) => vec![*k], What::Any(tag) => props::known_as(tag).iter().copied().filter(|k| props::fits(*k, c, t)).collect(), _ => vec![] })
+                .collect()
+        };
+        let jobs: Vec<(u8, u8)> = (0..9).flat_map(|c| (0..5).map(move |t| (c, t))).collect();
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let sum = parking_lot::Mutex::new(BTreeMap::new());
+        std::thread::scope(|sc| {
+            for _ in 0..3 {
+                sc.spawn(|| loop {
+                    let Some(&(c, t)) = jobs.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) else { return };
+                    let may = may(c, t);
+                    let looks: usize = may.iter().map(|k| (0..6).map(|s| look(*k, c, t, 40 + s * 7)).collect::<BTreeSet<_>>().len()).sum();
+                    let (mut seen, mut faces, mut odd) = (BTreeSet::new(), BTreeSet::new(), 0);
+                    for a in (0..COUNT as u16).filter(|a| builds(c, *a) && *a != RUIN && !matches!(ARCHES[*a as usize].cat, Cat::Husk | Cat::Mega) && (ARCHES[*a as usize].tier.0..=ARCHES[*a as usize].tier.1).contains(&t)) {
+                        for seed in 0..2 {
+                            for q in build(&Order { arch: a, culture: c, tier: t, seed: 77 + seed * 31 + a as u64, attached: [false; 4], w: 0, d: 0 }).c.props {
+                                seen.insert(q.kind);
+                                faces.insert(look(q.kind, q.culture, q.tier, q.seed));
+                                odd += props::DEFS[q.kind as usize].tags.contains(&"odd") as usize;
+                            }
+                        }
+                    }
+                    sum.lock().insert((c, t), (may.len(), looks, seen.len(), faces.len(), odd));
+                });
+            }
+        });
+        eprintln!("people class | kinds a room may hold, their looks | kinds found in two of every building, their looks | nobody bought");
+        for ((c, t), v) in sum.lock().iter() {
+            eprintln!("{:<6} {t}     | {:>5} {:>6} | {:>5} {:>6} | {:>3}", props::CULTURES[*c as usize], v.0, v.1, v.2, v.3, v.4);
+        }
+        for ((c, t), v) in sum.lock().iter() {
+            assert!(v.0 >= 100 && v.2 >= 100, "{} {t}: rooms may hold {} kinds of thing, and held {}", props::CULTURES[*c as usize], v.0, v.2);
+        }
+    }
 }

@@ -277,7 +277,7 @@ pub fn screen_wall(m: &mut M, s: &Look, f: f32) {
             m.moves(i % 3 == 1, Motion::Flicker { on: 0.93 }, [x, y, z - 1.1], |m| m.lit(x, y + 0.6, z - 1.1, w - 1.2, h - 1.2, [0.0; 3], t, W));
         }
     }
-    m.b(0.0, 0.0, 2.6, 44.0, 30.0, 0.8, "circuit");
+    m.b(0.0, 0.0, 2.1, 44.0, 30.0, 2.0, "circuit");
     for i in 0..4 {
         let x = -16.0 + i as f32 * 10.0;
         m.swag([x, 1.0, 1.0], [x + 9.0, 1.4, 1.0], 3.0 + s.h(20 + i) * 3.0, 0.6, "steel_dark", W);
