@@ -44,6 +44,8 @@ pub enum Joint {
     Rod,
     /// the front axle of a cart, with the shafts on it
     Shafts,
+    /// only there when somebody holds them and something is at the other end
+    Reins,
 }
 
 /// One rigid piece. `at` is where its joint sits, `tilt` how far that leans, radians: a fork leans
@@ -596,7 +598,9 @@ fn car(k: &mut Shop, d: &Dress) {
     }
     // ---- the wheel, and the needles behind it
     let (x, z) = (drv * s.seats[0].at[0].abs(), s.seats[0].at[2]);
-    k.part(Joint::Steer, [x, floor + 22.0, z - 16.2], if big { -0.85 } else { -0.50 }, |m| helm(m, if big { 8.0 } else { 6.4 }, d));
+    if let Some((at, tilt, r)) = helm_at(d.make, d.culture) {
+        k.part(Joint::Steer, at.into(), tilt, |m| helm(m, r, d));
+    }
     let face = z - 21.4;
     for (j, dx) in [(Joint::Speed, -3.4), (Joint::Fuel, 3.6)] {
         k.part(j, [x + dx, floor + 23.6, face + 0.35], 0.0, |m| m.mark(INSIDE | Q_GLOW, |m| m.t(0.0, -0.3, 0.0, 0.34, if j == Joint::Speed { 2.5 } else { 1.7 }, 0.2, "plastic", hue(0xFF5A2A))));
@@ -653,6 +657,20 @@ pub(super) fn wheel(m: &mut M, r: f32, wide: f32, rim: Rim, out: f32, twin: bool
         }
     }
     m.disc(r * 0.2, o(0.8), 8, t, t, c);
+}
+
+/// Where that is: its middle, how far it leans, how big it is.
+pub fn helm_at(make: Make, culture: u8) -> Option<(Vec3, f32, f32)> {
+    let s = make.spec();
+    let q = s.seat(0, culture).at;
+    match s.power {
+        Power::Steam => Some((Vec3::new(q[0], 50.0, -13.0), -0.80, 9.0)),
+        Power::Motor if !s.leans() => {
+            let big = matches!(make, Make::Lorry | Make::FireEngine);
+            Some((Vec3::new(q[0], q[1] + 22.0, q[2] - 16.2), if big { -0.85 } else { -0.50 }, if big { 8.0 } else { 6.4 }))
+        }
+        _ => None,
+    }
 }
 
 /// What the driver has in their hands: twelve short pieces and three spokes.
@@ -1129,7 +1147,8 @@ mod tests {
                 let has = |j: Joint| v.iter().any(|p| p.joint == j);
                 assert!(has(Joint::Body));
                 if s.axle[3] > 0.0 && s.power != Power::Hands {
-                    assert!(has(Joint::Wheel(0)) && has(Joint::Wheel(2)), "{} has no wheels", s.name);
+                    // (a cart with one axle has a horse where the other would be)
+                    assert!((has(Joint::Wheel(0)) || s.team == 1) && has(Joint::Wheel(2)), "{} has no wheels", s.name);
                 }
                 if s.power == Power::Motor {
                     let lit = |l: Lamp| v.iter().flat_map(|p| &p.quads).any(|q| q.flags >> LAMP & 7 == l as u8 && q.flags & Q_BLEND == 0);

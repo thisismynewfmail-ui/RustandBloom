@@ -39,6 +39,8 @@ pub struct Shape {
     pub rolled: [f32; 2],
     /// how far each wheel hangs below where it rests, metres
     pub sag: [f32; 4],
+    /// the ground under the front wheels, above that under the middle
+    pub front: f32,
     /// four doors, the back, the hood: 0 shut .. 1 open
     pub open: [f32; 6],
     /// headlamps, tail lamps, which side flashes, reversing and beacon; as the shader takes them
@@ -60,4 +62,10 @@ pub struct Shape {
     pub oars: [f32; 2],
     /// nobody has moved it for a while
     pub still: bool,
+    /// somebody has the reins, and something is pulling on them
+    pub reins: bool,
+    /// blue light and siren
+    pub siren: bool,
+    /// it is being sounded just now
+    pub horn: bool,
 }

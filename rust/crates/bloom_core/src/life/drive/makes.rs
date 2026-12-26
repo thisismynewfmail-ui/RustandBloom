@@ -193,6 +193,22 @@ impl Spec {
     pub fn floats(&self) -> bool {
         self.power == Power::Oars
     }
+    /// A seat, on the side people of that country sit.
+    pub fn seat(&self, i: usize, culture: u8) -> Seat {
+        let mut s = self.seats[i.min(self.seats.len() - 1)];
+        if crate::world::wheels::keeps_left(culture) && self.power == Power::Motor {
+            s.at[0] = -s.at[0];
+        }
+        s
+    }
+    /// What is in front of it when there is something to pull it, as solid as the rest.
+    pub fn beasts(&self) -> Option<[f32; 6]> {
+        match self.team {
+            0 => None,
+            1 => Some([-10.0, 6.0, self.axle[0] - 30.0, 10.0, 52.0, self.axle[0] + 32.0]),
+            _ => Some([-24.0, 6.0, self.axle[0] - 95.0, 24.0, 52.0, self.axle[0] - 30.0]),
+        }
+    }
     /// Has something in it that drinks fuel.
     pub fn motor(&self) -> bool {
         matches!(self.power, Power::Motor | Power::Steam)

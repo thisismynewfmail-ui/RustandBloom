@@ -86,7 +86,7 @@ fn aimed_at(st: &Stage, eye: Vec3, look: Vec3, far: f32) -> Aim {
 fn room_at(st: &mut Stage, a: &Aim) -> Option<Vec3> {
     let p = match a {
         Aim::Block { at, normal, .. } => *at + *normal * 0.32,
-        Aim::Prop { at, .. } | Aim::Person { at, .. } | Aim::Beast { at, .. } => *at,
+        Aim::Prop { at, .. } | Aim::Person { at, .. } | Aim::Beast { at, .. } | Aim::Wheels { at, .. } => *at,
         Aim::Thing { .. } | Aim::None => st.before_you(),
     };
     st.room_for(p)

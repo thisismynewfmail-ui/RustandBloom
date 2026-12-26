@@ -253,7 +253,12 @@ impl BloomWorld {
                 let b = std::mem::take(&mut o.beasts);
                 self.grip.tethers.clone_from(&o.tethers);
                 cast.kept.clone_from(&o.kept);
+                let w: Vec<_> = o.wheels.drain().map(|w| w.1).collect();
+                let (all, ride) = (std::mem::take(&mut o.yard), o.ride);
                 drop(o);
+                self.yard.hear(w, Some(all));
+                self.play.rides(ride);
+                self.yard.mine = ride.map_or(0, |r| r.0);
                 cast.sucked.extend(fresh.iter().filter_map(|e| if let Event::Sucked { who, .. } = e { Some(*who) } else { None }));
                 cast.hear(v);
                 self.herd.hear(b);
@@ -277,8 +282,11 @@ impl BloomWorld {
         let mut me: Gd<Node3D> = self.base().clone().upcast();
         cast.palm = self.grip.palm;
         cast.shackled = self.grip.tethers.iter().map(|t| t.who).collect();
-        cast.show(dt, cam, look, &mut me, &terrain, &store);
+        let night = (0.12 - self.clock.sun_height() * 1.6).clamp(0.0, 1.0);
         let frozen = cast.frozen;
+        // (whoever sits in something is drawn where that is, so it goes first)
+        self.yard.show(if frozen { 0.0 } else { dt }, conv::g3(cam), night, &mut me, &store, false);
+        cast.show(dt, cam, look, &mut me, &terrain, &store, &self.yard);
         let you = crate::powers::trunk(self.play.pos, self.play.tall, self.play.vel);
         self.iron.show(if frozen { 0.0 } else { dt }, &self.grip.tethers, self.grip.palm, you, &cast, &mut me, &store, cast.wind);
         self.cast = Some(cast);
@@ -474,9 +482,9 @@ impl BloomWorld {
             let h = Harm { front: harm, left: harm * 0.7, rear: harm * 0.4, glass: (harm > 0.6) as u8 * 5, lamps: (harm > 0.5) as u8, ..Default::default() };
             let dress = Dress { make, culture, tier, seed: seed * 7919 + i as u32 * 131, harm: h, load: num("load", 0.6) };
             v.push(Shape {
-                id: 2 + i as u32 * 2, dress, pos, yaw: num("turn", 0.5), pitch: 0.0, roll: 0.0, vel: glam::Vec3::ZERO, steer: num("steer", 0.0), rolled: [0.3; 2], sag: [0.0; 4],
+                id: 2 + i as u32 * 2, dress, pos, yaw: num("turn", 0.5), pitch: 0.0, roll: 0.0, vel: glam::Vec3::ZERO, steer: num("steer", 0.0), rolled: [0.3; 2], sag: [0.0; 4], front: 0.0,
                 open: [num("open", 0.0); 6], lamps: [night * 1.0, night * 0.45, 0.0, if num("beacon", 0.0) > 0.0 { 2.0 } else { 0.0 }], worn: [dress.rust(), num("dirt", 0.12), num("blood", 0.0)],
-                revs: 0.0, gas: 0.0, running: false, fuel: 0.7, smoke: 0.0, skid: 0.0, turns: 0.1, oars: [0.0; 2], still: true,
+                revs: 0.0, gas: 0.0, running: false, fuel: 0.7, smoke: 0.0, skid: 0.0, turns: 0.1, oars: [0.0; 2], still: true, reins: false, siren: false, horn: false,
             });
             out.push(&vdict! { "name" => make.spec().name, "at" => conv::v3(pos) }.to_variant());
         }

@@ -159,11 +159,7 @@ impl Vehicle {
     }
     /// A seat, on the side people of that country sit.
     pub fn seat(&self, i: usize) -> Seat {
-        let mut s = self.spec().seats[i.min(self.spec().seats.len() - 1)];
-        if keeps_left(self.culture) && self.spec().power == Power::Motor {
-            s.at[0] = -s.at[0];
-        }
-        s
+        self.spec().seat(i, self.culture)
     }
     /// A point of it, given in texels, in the world.
     pub fn point(&self, p: [f32; 3]) -> Vec3 {
@@ -291,11 +287,11 @@ impl Vehicle {
         let back = self.want.gas < -0.05 && !braking && self.on;
         let lit = self.lit && (self.fuel > 0.0 || !motor);
         Shape {
-            id: self.id, dress: self.dress(), pos: self.pos, yaw: self.yaw, pitch: m.pitch, roll: m.roll, vel: m.vel, steer: m.steer, rolled: m.rolled, sag: m.sag, open: self.open,
+            id: self.id, dress: self.dress(), pos: self.pos, yaw: self.yaw, pitch: m.pitch, roll: m.roll, vel: m.vel, steer: m.steer, rolled: m.rolled, sag: m.sag, open: self.open, front: if m.feel[0] > 0.0 { (m.feel[0] + m.feel[1]) * 0.5 - self.pos.y } else { 0.0 },
             lamps: [if lit { 1.0 } else { 0.0 }, if braking && self.crew[0] != 0 { 1.0 } else if lit { 0.42 } else { 0.0 }, self.blink as f32, back as u8 as f32 + 2.0 * self.beacon as u8 as f32],
             worn: [self.dress().rust(), self.dirt, self.blood], revs: m.revs, gas: self.want.gas.abs(), running: self.on, fuel: self.fuel,
             smoke: if self.spec().motor() { ((self.harm.works - 0.45) * 1.9).clamp(0.0, 1.0) * (self.on || self.harm.works > 0.9) as u8 as f32 } else { 0.0 },
-            skid: m.skid, turns: m.turns, oars: m.oars, still: m.asleep && self.crew[0] == 0,
+            skid: m.skid, turns: m.turns, oars: m.oars, still: m.asleep && self.crew[0] == 0, reins: self.crew[0] != 0 && !self.team.is_empty(), siren: self.beacon && self.on, horn: self.horn > 0.0,
         }
     }
     /// The first look anybody takes into the back of it.

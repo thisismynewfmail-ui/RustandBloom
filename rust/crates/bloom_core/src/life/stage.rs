@@ -115,6 +115,8 @@ pub struct Puppet {
     pub bearing: f32,
     pub hold: [u16; 2],
     pub tall: f32,
+    /// what they sit in, and where in it
+    pub ride: Option<(u32, u8)>,
 }
 
 /// Everybody at a glance, taken at the start of each step.
@@ -572,6 +574,7 @@ impl Stage {
             bearing: a.bearing,
             hold: a.hold,
             tall: a.tall,
+            ride: a.ride,
         }
     }
 

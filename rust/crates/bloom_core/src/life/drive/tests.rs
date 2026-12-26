@@ -134,7 +134,7 @@ fn no_wall_is_gone_through() {
             t.go(gas(1.0), 3.0, |t| {
                 // the foremost corner of it
                 let f = heading(t.p.yaw);
-                let least = s.hull.iter().flat_map(|h| [(h[0], h[2]), (h[3], h[2]), (h[0], h[5]), (h[3], h[5])]).map(|(x, z)| t.p.pos.z + (f.x * x - f.y * z) / 32.0).fold(f32::MAX, f32::min);
+                let least = s.hull.iter().copied().chain(s.beasts()).flat_map(|h| [(h[0], h[2]), (h[3], h[2]), (h[0], h[5]), (h[3], h[5])]).map(|(x, z)| t.p.pos.z + (f.x * x - f.y * z) / 32.0).fold(f32::MAX, f32::min);
                 assert!(least > -29.06, "{} at {:?} is {least} in the wall", s.name, t.p)
             });
             assert!(t.bangs.iter().any(|b| matches!(b, Bang::Wall { speed, .. } if *speed > 6.0)), "{} never noticed", s.name);
@@ -145,7 +145,7 @@ fn no_wall_is_gone_through() {
                 // (a horse does not care to go backwards, but it can be led round)
                 t.go(Want { gas: 1.0, turn: if yaw < 0.0 { -1.0 } else { 1.0 }, hand: false }, 4.0, |_| {});
             }
-            assert!((t.p.pos - at).length() > 1.0, "{} is stuck in the wall from {yaw}: {at} then {}", s.name, t.p.pos);
+            assert!((t.p.pos - at).length() > if s.power == Power::Beast { 0.4 } else { 1.0 }, "{} is stuck in the wall from {yaw}: {at} then {}", s.name, t.p.pos);
         }
     }
 }

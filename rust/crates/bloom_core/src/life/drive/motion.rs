@@ -705,7 +705,7 @@ impl Motion {
         let (front, rear) = ((self.feel[0] + self.feel[1]) * 0.5 - p.pos.y, (self.feel[2] + self.feel[3]) * 0.5 - p.pos.y);
         let slope = if spec.floats() || self.air > 0.0 { 0.0 } else { (front - rear) / spec.base().max(0.3) };
         let level = move |along: f32| if spec.floats() { 0.0 } else { (rear + (along + z1) * slope).min(1.2) };
-        for part_of in spec.hull {
+        for part_of in spec.hull.iter().copied().chain(spec.beasts().filter(|_| b.power > 0.0 || b.held)) {
             let f = heading(p.yaw);
             let r = Vec2::new(-f.y, f.x);
             let q = part_of.map(|v| v / 32.0);

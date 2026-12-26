@@ -5,7 +5,8 @@
 //! nobody near is drawn in one piece.
 
 use crate::conv;
-use bloom_core::life::drive::{Make, Power, Shape, Vid};
+use bloom_core::anim::{Animator, Stance};
+use bloom_core::life::drive::{How, Make, Power, Shape, Vid};
 use bloom_core::life::live::wrap;
 use bloom_core::world::chunk::{Reader, Store};
 use bloom_core::world::props::{Quad, Q_BLEND};
@@ -122,13 +123,40 @@ struct Doll {
     turn: Quat,
 }
 
-/// Where everything is just now, between two words from the simulation.
-#[derive(Clone, Copy)]
-pub struct Seen {
+/// How somebody sits in one of them at this instant.
+pub struct Perch {
+    /// the body's own space, in the world
+    pub node: Transform3D,
     pub pos: Vec3,
+    pub yaw: f32,
     pub turn: Quat,
-    pub steer: f32,
-    pub speed: f32,
+    pub stance: Stance,
+    pub seat: f32,
+    /// where the hands go, left and right, and how tightly they close; in texels of that space
+    hands: Option<([Vec3; 2], f32)>,
+    feet: Option<[Vec3; 2]>,
+    bow: f32,
+    pub how: How,
+}
+impl Perch {
+    /// Put hands and feet where they belong, after everything else has had its say.
+    pub fn hold(&self, a: &mut Animator) {
+        if self.bow != 0.0 {
+            a.stoop(self.bow);
+        }
+        if let Some((h, grip)) = self.hands {
+            a.present(false, h[0], 1.0, grip);
+            a.present(true, h[1], 1.0, grip);
+        }
+        if let Some(f) = self.feet {
+            a.tread(false, f[0], 1.0);
+            a.tread(true, f[1], 1.0);
+        }
+    }
+    /// The floor under the feet, whatever is under the wheels.
+    pub fn floor(&self) -> (f32, Vec3) {
+        (self.pos.y, Vec3::Y)
+    }
 }
 
 #[derive(Default)]
@@ -174,7 +202,7 @@ impl Doll {
         let half = self.half();
         if whole {
             let mut all = vec![];
-            for p in v {
+            for p in v.into_iter().filter(|p| p.joint != Joint::Reins) {
                 let t = Quat::from_rotation_x(p.tilt);
                 all.extend(p.quads.into_iter().map(|mut q| {
                     q.p.iter_mut().for_each(|v| *v = p.at + t * *v);
@@ -260,6 +288,10 @@ impl Doll {
                 Joint::Fly => (p.at, Quat::from_rotation_x(-turns * TAU)),
                 Joint::Rod => (p.at + Vec3::new(0.0, (turns * TAU).cos() - 1.0, (turns * TAU).sin()) * 0.16, Quat::IDENTITY),
                 Joint::Shafts => (p.at, Quat::from_rotation_y(steer)),
+                Joint::Reins => {
+                    p.node.set_visible(b.reins);
+                    (p.at, Quat::IDENTITY)
+                }
             };
             p.node.set_transform(transform(at, q));
         }
@@ -397,11 +429,115 @@ impl Yard {
         }
     }
 
-    /// Where one of them is on screen at this moment.
-    pub fn seen(&self, id: Vid) -> Option<Seen> {
+    /// How somebody in one of its seats sits at this moment.
+    pub fn perch(&self, id: Vid, seat: usize) -> Option<Perch> {
         let d = self.dolls.get(&id)?;
         let k = (((self.clock - d.at) / 0.05) as f32).clamp(0.0, 1.0);
-        Some(Seen { pos: d.pos, turn: d.turn, steer: d.was.steer + (d.now.steer - d.was.steer) * k, speed: d.was.vel.length() + (d.now.vel.length() - d.was.vel.length()) * k })
+        let mix = |a: f32, b: f32| a + (b - a) * k;
+        let (make, culture) = (d.dress.make, d.dress.culture);
+        let spec = make.spec();
+        let s = spec.seat(seat, culture);
+        let (steer, turns) = (mix(d.was.steer, d.now.steer), mix(d.was.turns, d.now.turns));
+        let own = if s.back { std::f32::consts::PI } else { 0.0 };
+        let at = Vec3::from(s.at) + Vec3::Y * 0.5;
+        let (turn, pos) = if s.how == How::Shafts {
+            // on their own feet, upright whatever the cart does
+            let yaw = d.was.yaw + wrap(d.now.yaw - d.was.yaw) * k;
+            let q = Quat::from_rotation_y(yaw);
+            let p = d.pos + q * at / 32.0;
+            (q, Vec3::new(p.x, d.pos.y + mix(d.was.front, d.now.front), p.z))
+        } else {
+            (d.turn * Quat::from_rotation_y(own), d.pos + d.turn * at / 32.0)
+        };
+        let (fwd, yaw) = { let f = turn * Vec3::NEG_Z; (f, bloom_core::life::live::yaw_of(Vec3::new(f.x, 0.0, f.z))) };
+        let _ = fwd;
+        // from the vehicle's texels into the body's
+        let here = |p: Vec3| Quat::from_rotation_y(-own) * (p - at);
+        let (stem, lean) = bloom_core::world::carts::stem_of(make);
+        let bars = |make: Make| {
+            let g = bloom_core::world::carts::grips(make);
+            [-1.0f32, 1.0].map(|q| here(stem + Quat::from_rotation_x(lean) * Quat::from_rotation_y(steer) * Vec3::new(q * (g.x + 0.8), g.y, g.z)))
+        };
+        let (mut hands, mut feet, mut bow) = (None, None, 0.0);
+        let mut stance = Stance::Sit;
+        match s.how {
+            How::Wheel => {
+                if let Some((c, tilt, r)) = wheels::helm_at(make, culture) {
+                    // hand over hand: they never go further round than is comfortable
+                    let a = (steer * 3.0).clamp(-0.8, 0.8);
+                    let on = |t: f32| here(c + Quat::from_rotation_x(tilt) * Quat::from_rotation_z(a) * Vec3::new(t.sin() * r, t.cos() * r, 1.4));
+                    hands = Some(([on(-1.25), on(1.25)], 0.85));
+                }
+            }
+            How::Bars => {
+                hands = Some((bars(make), 0.9));
+                feet = Some(if make == Make::Motorbike { [Vec3::new(-6.6, 9.4, 4.0), Vec3::new(6.6, 9.4, 4.0)] } else { [Vec3::new(-3.6, 8.2, -4.0), Vec3::new(3.6, 8.2, -4.0)] }.map(here));
+                bow = if make == Make::Motorbike { 20.0 } else { 6.0 };
+            }
+            How::Pedals => {
+                hands = Some((bars(make), 0.9));
+                let bb = Vec3::new(0.0, 10.0, 0.0);
+                let q = Quat::from_rotation_x(-turns * TAU);
+                feet = Some([-1.0f32, 1.0].map(|e| here(bb + q * Vec3::new(e * 4.8, e * 6.4, 0.0) + Vec3::new(0.0, 0.7, 1.6))));
+                bow = 14.0;
+            }
+            How::Pillion => {
+                hands = Some(([Vec3::new(-5.0, s.h + 13.0, -9.0), Vec3::new(5.0, s.h + 13.0, -9.0)], 0.5));
+                feet = Some([-1.0f32, 1.0].map(|e| here(Vec3::new(e * 6.4, s.at[1] + 3.0, s.at[2] - 2.0))));
+                bow = 8.0;
+            }
+            How::Oars => {
+                let on = |i: usize| {
+                    let q = if i == 0 { -1.0 } else { 1.0 };
+                    let l = bloom_core::world::carts::LOCK;
+                    let (sweep, dip, _) = stroke(turns, mix(d.was.oars[i], d.now.oars[i]));
+                    here(Vec3::new(q * l[0], l[1] + 1.0, l[2]) + Quat::from_rotation_y(-q * sweep) * Quat::from_rotation_z(-q * dip) * Vec3::new(-q * (bloom_core::world::carts::LOOM[0] - 3.0), 0.0, 0.0))
+                };
+                // (facing aft, the left oar is in the right hand)
+                hands = Some(([on(1), on(0)], 0.9));
+                let pull = (mix(d.was.oars[0], d.now.oars[0]).abs()).max(mix(d.was.oars[1], d.now.oars[1]).abs());
+                bow = 10.0 + 16.0 * (turns.fract() * TAU).cos() * pull;
+            }
+            How::Reins => {
+                let give = (turns * 0.0 + self.clock as f32 * 2.1).sin() * 0.4;
+                hands = Some((if make == Make::Coach { [here(Vec3::new(-11.6, 63.0 + give, -55.0)), here(Vec3::new(-6.4, 63.0 - give, -55.0))] } else { [here(Vec3::new(-11.6, 46.5 + give, -45.0)), here(Vec3::new(-6.4, 46.5 - give, -45.0))] }, 0.9));
+            }
+            How::Shafts => {
+                stance = Stance::Stand;
+                let lift = (mix(d.was.front, d.now.front)) * 32.0;
+                hands = Some(([Vec3::new(-9.0, 26.0 - lift, -6.5), Vec3::new(9.0, 26.0 - lift, -6.5)], 1.0));
+            }
+            How::Laid => stance = Stance::Lie,
+            How::Along | How::Boards => {}
+        }
+        Some(Perch { node: transform(pos, turn), pos, yaw, turn, stance, seat: s.h / 32.0, hands, feet, bow, how: s.how })
+    }
+    /// Out of the way of whatever moves: how far, and which way, somebody standing here is pushed.
+    /// (What stands is part of the ground already.)
+    pub fn shoulder(&self, at: Vec3, swims: bool) -> Vec3 {
+        let mut by = Vec3::ZERO;
+        for d in self.dolls.values().filter(|d| !d.now.still && (d.pos - at).length() < 9.0) {
+            let spec = d.dress.make.spec();
+            let half = spec.half();
+            let q = Quat::from_rotation_y(-d.now.yaw) * (at - d.pos);
+            if q.y > half.y - 0.3 || q.y < -1.7 || swims && spec.floats() {
+                continue;
+            }
+            let h = spec.hull[0].map(|v| v / 32.0);
+            let (a, b) = (spec.hull.iter().map(|h| h[2]).fold(f32::MAX, f32::min) / 32.0, spec.hull.iter().map(|h| h[5]).fold(f32::MIN, f32::max) / 32.0);
+            const R: f32 = 0.27;
+            let (ex, ez) = (h[3] + R - q.x.abs(), if q.z < (a + b) * 0.5 { q.z - a + R } else { b + R - q.z });
+            if ex <= 0.0 || ez <= 0.0 {
+                continue;
+            }
+            let out = if ex < ez { Vec3::X * ex * q.x.signum() } else { Vec3::Z * ez * if q.z < (a + b) * 0.5 { -1.0 } else { 1.0 } };
+            by += Quat::from_rotation_y(d.now.yaw) * out;
+        }
+        by.clamp_length_max(0.4)
+    }
+    /// Which way it points, and leans, on screen.
+    pub fn stands(&self, id: Vid) -> Option<(Vec3, Quat)> {
+        self.dolls.get(&id).map(|d| (d.pos, d.turn))
     }
     pub fn shape(&self, id: Vid) -> Option<&Shape> {
         self.latest.get(&id)

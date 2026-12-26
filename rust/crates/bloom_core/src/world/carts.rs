@@ -501,8 +501,22 @@ fn hung(m: &mut M, d: &Dress, at: Vec3, s: f32) {
     }
 }
 
+/// From the driver's hands along the backs of the beasts.
+fn reins(k: &mut Shop, hands: Vec3, backs: &[f32], far: f32) {
+    k.part(Joint::Reins, [0.0; 3], 0.0, |m| {
+        for x in backs {
+            for q in [-1.0f32, 1.0] {
+                let mid = v(x + q * 6.0, 50.0, hands.z - (hands.z - far) * 0.62);
+                m.bar(hands + v(q * 2.6, 0.0, 0.0), mid, 0.6, "leather", hue(0x8A6A50));
+                m.bar(mid, v(x + q * 4.0, 52.0, far), 0.6, "leather", hue(0x8A6A50));
+            }
+        }
+    });
+}
+
 fn wain(k: &mut Shop, d: &Dress) {
     let s = d.make.spec();
+    reins(k, v(-9.0, 46.5, -45.0), &[0.0], -118.0);
     let zr = s.axle[1];
     let (y, a, b, half) = (22.0, -42.0, 50.0, 18.5);
     // the ones who can afford it keep the rain off
@@ -694,6 +708,7 @@ fn coach(k: &mut Shop, d: &Dress) {
             m.mark(INSIDE, |m| m.t(-q * 1.3, 24.0, long * 0.5, 0.4, 22.0, long - 1.0, "leather", hue(0xE8787C)));
         });
     }
+    reins(k, v(-9.0, 63.0, -55.0), &[-13.7, 13.7], -132.0);
     k.old(d, Joint::Shafts, [0.0, rf, zf], |m| {
         let (wood, _, iron, _) = m.stock();
         m.b(0.0, -1.4, 0.0, 40.0, 2.8, 2.8, iron);
@@ -856,7 +871,9 @@ fn steam(k: &mut Shop, d: &Dress) {
             m.b(q * 28.0, 13.0, 1.4, 2.0, 3.0, 2.0, iron);
         }
     });
-    k.part(Joint::Steer, [s.seats[0].at[0], 50.0, -13.0], -0.80, |m| helm(m, 9.0, d));
+    if let Some((at, tilt, r)) = helm_at(d.make, d.culture) {
+        k.part(Joint::Steer, at.into(), tilt, |m| helm(m, r, d));
+    }
     k.part(Joint::Speed, [0.0, 50.0, -17.4], 0.0, |m| m.t(0.0, -0.4, 0.0, 0.5, 3.0, 0.2, "plastic", hue(0xB82A1E)));
     k.part(Joint::Fuel, [-7.0, 48.0, -17.4], 0.0, |m| m.t(0.0, -0.4, 0.0, 0.5, 2.4, 0.2, "plastic", DARK));
     k.part(Joint::Fly, [18.6, 53.0, -40.0], 0.0, |m| {
