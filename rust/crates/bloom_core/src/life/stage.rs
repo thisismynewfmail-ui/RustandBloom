@@ -609,6 +609,14 @@ impl Stage {
             }
         }
         v.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // whoever comes driving into sight is on the stage before anybody else, and over the number
+        v.retain(|(_, id)| {
+            let drives = self.soc.fleet.trips.get(id).is_some_and(|t| t.gone);
+            if drives {
+                self.embody(*id);
+            }
+            !drives
+        });
         let room = self.most.saturating_sub(self.at.len());
         // (for some there is no room where they say they are: they do not keep the others out)
         let mut left = room.min(12);

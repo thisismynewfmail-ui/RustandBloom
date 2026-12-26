@@ -382,7 +382,7 @@ impl Net {
     }
 
     /// Lengths of the ways from a place on the net, along with how one came.
-    fn search(&self, from: (u32, f32), facing: Vec2, to: (u32, f32, Option<Vec2>)) -> Option<Vec<(u32, bool)>> {
+    fn search(&self, from: (u32, f32), (facing, round): (Vec2, f32), to: (u32, f32, Option<Vec2>)) -> Option<Vec<(u32, bool)>> {
         // a state is a link and the way one goes along it: true from a to b
         let id = |l: u32, fwd: bool| (l as usize) * 2 + fwd as usize;
         let dir = |l: u32| { let k = &self.links[l as usize]; (self.nodes[k.b as usize] - self.nodes[k.a as usize]) / k.long.max(0.01) };
@@ -392,7 +392,11 @@ impl Net {
         let mut heap = BinaryHeap::new();
         let key = |c: f32| Reverse((c * 100.0) as u64);
         for fwd in [true, false] {
-            let turn = if (dir(from.0).dot(facing) >= 0.0) == fwd { 0.0 } else { 45.0 };
+            let turn = if (dir(from.0).dot(facing) >= 0.0) == fwd { 0.0 } else { round };
+            if turn > 105.0 {
+                // (a lorry does not turn in a street at all)
+                continue;
+            }
             let ahead = if fwd { to.1 - from.1 } else { from.1 - to.1 };
             if goal(from.0, fwd) && ahead > 7.0 {
                 heap.push((key(turn + ahead), u32::MAX, id(from.0, fwd) as u32, true));
@@ -431,7 +435,7 @@ impl Net {
                 let e = dir(m) * if go { 1.0 } else { -1.0 };
                 let bend = d.dot(e);
                 // turning round in the road is a last resort
-                let turn = if m == l || bend < -0.85 { 40.0 } else { (1.0 - bend) * 5.0 };
+                let turn = if m == l || bend < -0.85 { round } else { (1.0 - bend) * 5.0 };
                 let slow = 8.0 / pace(q.half);
                 let t = id(m, go);
                 if goal(m, go) {
@@ -455,7 +459,8 @@ impl Net {
     }
 
     /// The line to drive from where one stands to a kerb: corners, and the pace for each stretch.
-    pub fn route(&self, from: Vec2, facing: Vec2, to: &Slot) -> Option<Vec<(Vec2, f32)>> {
+    /// `facing` comes with how far one would rather go than turn round in the road.
+    pub fn route(&self, from: Vec2, facing: (Vec2, f32), to: &Slot) -> Option<Vec<(Vec2, f32)>> {
         let mut out = self.lanes(from, facing, to.link, to.u, Some(to.dir))?;
         // in to the kerb over the last few metres
         let end = out.pop()?;
@@ -469,12 +474,12 @@ impl Net {
         Some(out)
     }
     /// The same to where a street passes nearest to some other place.
-    pub fn across(&self, from: Vec2, facing: Vec2, to: Vec2) -> Option<Vec<(Vec2, f32)>> {
+    pub fn across(&self, from: Vec2, facing: (Vec2, f32), to: Vec2) -> Option<Vec<(Vec2, f32)>> {
         let (l, u, _) = self.near(to)?;
         self.lanes(from, facing, l, u, None)
     }
 
-    fn lanes(&self, from: Vec2, facing: Vec2, link: u32, to: f32, dir: Option<Vec2>) -> Option<Vec<(Vec2, f32)>> {
+    fn lanes(&self, from: Vec2, facing: (Vec2, f32), link: u32, to: f32, dir: Option<Vec2>) -> Option<Vec<(Vec2, f32)>> {
         let (l0, u0, _) = self.near(from)?;
         let legs = self.search((l0, u0), facing, (link, to, dir))?;
         let side = if self.left { -1.0 } else { 1.0 };

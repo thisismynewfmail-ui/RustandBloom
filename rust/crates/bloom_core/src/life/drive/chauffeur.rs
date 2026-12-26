@@ -14,6 +14,8 @@ use crate::life::live::{wrap, yaw_of, Bound, Live, Pace, React, Step};
 use crate::life::mind::Goal;
 use crate::life::person::{Id, PLAYER};
 use crate::life::stage::{Event, Stage};
+use crate::world::block::passable;
+use crate::world::chunk::Reader;
 use glam::Vec2;
 
 /// Not more than so many drive about where the player can see them.
@@ -33,15 +35,14 @@ pub struct Auto {
     /// what they are waiting for
     pub why: &'static str,
     /// how far to the right of the line they keep just now, and mean to
-    shift: f32,
-    aim: f32,
+    pub shift: f32,
+    pub aim: f32,
     look_t: f32,
     /// what is ahead allows no more than this
-    limit: f32,
+    pub limit: f32,
     stuck: f32,
     back: f32,
     tries: u8,
-    again: u8,
     pub done: bool,
 }
 
@@ -53,7 +54,14 @@ impl Auto {
     fn ahead(&self, from: Vec2, step: f32, n: usize) -> Vec<(f32, Vec2, Vec2)> {
         let mut out = Vec::with_capacity(n);
         let mut i = self.i;
-        let mut a = from;
+        // back onto the line, not straight for the next corner from wherever one has strayed to
+        let mut a = match (self.i.checked_sub(1).and_then(|k| self.line.get(k)), self.line.get(self.i)) {
+            (Some((p, _)), Some((q, _))) => {
+                let d = *q - *p;
+                *p + d * ((from - *p).dot(d) / d.length_squared().max(0.01)).clamp(0.0, 1.0)
+            }
+            _ => from,
+        };
         let mut at = 0.0;
         let mut next = step;
         while out.len() < n {
@@ -165,13 +173,29 @@ impl Stage {
         let off = wrap(yaw_of(Vec3::new(to.x, 0.0, to.y)) - v.yaw);
         let need = (2.0 * spec.base() * off.sin() / to.length().max(0.8)).atan();
         let mut turn = (need / v.m.reach(spec)).clamp(-1.0, 1.0);
-        // facing quite the other way: round, in as many goes as it takes
-        if off.abs() > 1.75 && a.back <= 0.0 {
+        // facing quite the other way: round, in as many goes as it takes, and not over the kerb
+        if off.abs() > 0.8 {
+            go = go.min(if off.abs() > 1.3 { 2.2 } else { 3.2 });
+            let town = self.soc.land.town_at(p.x as i32, p.y as i32).cloned();
+            let road = |q: Vec2| town.as_ref().is_none_or(|t| matches!(t.tile_at(q.x.floor() as i32, q.y.floor() as i32), ROAD | PLAZA_T));
+            let long = spec.half().z;
+            if road(p) && !spec.leans() {
+                if a.back <= 0.0 && off.abs() > 1.0 && !road(p + f * (long + 0.5)) && along < 1.4 {
+                    a.back = 2.4;
+                } else if a.back > 0.0 && !road(p - f * (long + 0.5)) {
+                    a.back = 0.0;
+                }
+            }
+        }
+        if off.abs() > 1.75 {
             turn = off.signum();
-            go = go.min(2.6);
         }
         v.blink = if last && left < 14.0 || a.i <= 1 && along < 3.0 { if keeps_left(v.culture) { 1 } else { 2 } } else if off > 0.5 { 1 } else if off < -0.5 { 2 } else { 0 };
         // ---- stuck?
+        if a.back > 0.0 && self.near(Vec3::new(p.x - f.x * (spec.half().z + 1.4), v.pos.y, p.y - f.y * (spec.half().z + 1.4)), 1.7).any(|s| !v.crew.contains(&s.id)) {
+            // somebody is standing behind it
+            a.back = 0.0;
+        }
         if a.back > 0.0 {
             a.back -= dt;
             a.why = "backing out";
@@ -194,12 +218,13 @@ impl Stage {
             if a.stuck > 0.9 && v.horn <= 0.0 && spec.motor() && (self.time * 0.5) as u32 % 4 == v.id / 2 % 4 {
                 self.toot(v);
             }
-            if a.stuck > 3.2 {
-                (a.stuck, a.back) = (0.0, 1.2);
+            let patience = if a.why == "the way is blocked" { 0.35 } else { 3.2 };
+            if a.stuck > patience {
+                (a.stuck, a.back) = (0.0, 1.5);
                 a.tries += 1;
             }
         }
-        if a.tries > 5 {
+        if a.tries > 7 {
             // it is quicker on foot
             a.done = true;
             a.why = "gave it up";
@@ -236,7 +261,7 @@ impl Stage {
     }
 
     /// What is on the road between here and as far as it takes to stop.
-    fn look_out(&self, v: &Vehicle, a: &mut Auto, p: Vec2, along: f32) {
+    fn look_out(&mut self, v: &Vehicle, a: &mut Auto, p: Vec2, along: f32) {
         let spec = v.spec();
         let half = spec.half();
         let (w, l) = (spec.hull[0][3] / 32.0, half.z);
@@ -254,10 +279,30 @@ impl Stage {
             Vec2::new(x.max(0.0), z.max(0.0)).length() + x.max(z).min(0.0)
         };
         let still = |o: &Other| o.vel.length_squared() < 0.6;
-        let clear = |s: f32| -> f32 {
+        // lamp posts, benches, whatever somebody has put down or built
+        let store = self.store.clone();
+        let (y, tall) = (v.pos.y, half.y);
+        let mut posts: Vec<[f32; 4]> = vec![];
+        let (lo, hi) = pts.iter().fold((p, p), |b, q| (b.0.min(q.1), b.1.max(q.1)));
+        for cz in ((lo.y - 4.0).floor() as i32) >> 5..=((hi.y + 4.0).floor() as i32) >> 5 {
+            for cx in ((lo.x - 4.0).floor() as i32) >> 5..=((hi.x + 4.0).floor() as i32) >> 5 {
+                let Some(s) = self.space.spans(&store, cx, cz) else { continue };
+                posts.extend(s.furn.iter().map(|f| f.0).filter(|b| b[3] > lo.x - 4.0 && b[0] < hi.x + 4.0 && b[5] > lo.y - 4.0 && b[2] < hi.y + 4.0 && b[4] > y + CLIMB && b[1] < y + tall + 0.6).map(|b| [b[0], b[2], b[3], b[5]]));
+            }
+        }
+        let mut r = Reader::new(&store);
+        let land = self.soc.land.clone();
+        let mut clear = |s: f32| -> f32 {
             for (d, c, dir) in &pts {
                 let q = *c + road::right(*dir) * s;
                 if *d > l * 0.4 && near.iter().filter(|o| still(o)).any(|o| gap(q, o) < w + 0.28) {
+                    return *d;
+                }
+                if posts.iter().any(|b| (q.x - q.x.clamp(b[0], b[2])).hypot(q.y - q.y.clamp(b[1], b[3])) < w + 0.16) {
+                    return *d;
+                }
+                let up = (land.level(q.x, q.y).clamp(y - 3.0, y + 3.0) + 0.75).floor() as i32;
+                if [-w, 0.0, w].iter().any(|k| { let e = q + road::right(*dir) * *k; !passable(r.get(e.x.floor() as i32, up, e.y.floor() as i32)) }) {
                     return *d;
                 }
                 // off the street is no way round
@@ -283,9 +328,17 @@ impl Stage {
             }
         }
         a.aim = best.1;
+        // still beside the line one means to take, with something standing just ahead: gently
+        if let Some((_, c, dir)) = pts.first() {
+            let beside = (p - *c).dot(road::right(*dir)) - best.1;
+            let nose = p + heading(v.yaw) * (l + 1.4);
+            if beside.abs() > 0.7 && near.iter().filter(|o| still(o)).any(|o| gap(nose, o) < w) {
+                a.limit = a.limit.min(1.5);
+            }
+        }
         if best.2 < reach {
             let room = (best.2 - l - 0.9).max(0.0);
-            a.limit = (2.0 * 2.4 * room).sqrt();
+            a.limit = a.limit.min((2.0 * 2.4 * room).sqrt());
             if room < 0.5 {
                 a.why = "the way is blocked";
             }
@@ -334,7 +387,8 @@ impl Stage {
                     continue;
                 }
                 let room = (*d - l - 1.1).max(0.0);
-                let wide = w + s.wide + 0.30;
+                // (whoever stands beside it is not in front of it)
+                let wide = if *d < l + 0.2 { w + s.wide * 0.4 } else { w + s.wide + 0.30 };
                 let coming = x.abs() < wide + 1.3 && vel.dot(r) * x < -0.3;
                 if x.abs() < wide {
                     a.limit = a.limit.min(if a.haste && !s.down { (2.0 * 4.0 * room).sqrt().max(2.2) } else { (2.0 * 3.2 * room).sqrt() });

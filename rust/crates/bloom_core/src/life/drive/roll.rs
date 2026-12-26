@@ -102,7 +102,8 @@ impl Stage {
                 }
             }
         }
-        // ---- who is near
+        // ---- who is near. (What the sums are driving is not to be seen until somebody drives it)
+        let away: rustc_hash::FxHashSet<Vid> = self.soc.fleet.trips.values().filter(|t| t.gone).map(|t| t.id).collect();
         let was = std::mem::take(&mut self.soc.fleet.near);
         let mut near: Vec<(f32, Vid)> = self
             .soc
@@ -111,7 +112,7 @@ impl Stage {
             .values()
             .filter_map(|v| {
                 let d = (v.pos.x - c.x).hypot(v.pos.z - c.z);
-                (d < NEAR && store.loaded(v.pos.x.floor() as i32, v.pos.z.floor() as i32)).then_some((d, v.id))
+                (d < NEAR && (v.crew[0] != 0 || !away.contains(&v.id)) && store.loaded(v.pos.x.floor() as i32, v.pos.z.floor() as i32)).then_some((d, v.id))
             })
             .collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -360,6 +361,11 @@ impl Stage {
                     let o = v.other();
                     self.sweeps.push(Sweep { id, at: o.mid, dir: o.vel.normalize_or(o.fwd), half: o.half, speed, y: v.pos.y });
                 }
+                if v.horn > 0.0 && speed < 2.7 {
+                    // whoever is being hooted at had better not wait to find out
+                    let o = v.other();
+                    self.sweeps.push(Sweep { id, at: o.mid, dir: o.fwd, half: o.half, speed: 3.0, y: v.pos.y });
+                }
                 v.news = true;
             }
             if v.on && v.fuel <= 0.0 && v.spec().motor() {
@@ -593,7 +599,7 @@ impl Stage {
             let u = Vec2::new(v.m.vel.x, v.m.vel.z) + Vec2::new(v.m.spin * k.y, -v.m.spin * k.x) - Vec2::new(vel.x, vel.z);
             let into = u.dot(n);
             let out = Vec3::new(n.x, 0.0, n.y);
-            if into < 2.3 || speed < 2.0 {
+            if into < 3.3 || speed < 2.4 {
                 // a shove with the wing
                 if id == PLAYER {
                     continue; // (they see to that themselves)
@@ -682,6 +688,16 @@ impl Stage {
         }
         let list = self.sweeps.clone();
         let now = self.time;
+        // a cat has more sense than to wait and see
+        for b in self.herd.iter_mut().filter(|b| b.alive() && b.hitch == 0 && !b.kind().machine && b.grab == 0) {
+            let p = Vec2::new(b.pos.x, b.pos.z);
+            if let Some((s, _, x)) = list.iter().filter(|s| (s.y - b.pos.y).abs() < 2.5).find_map(|s| s.meets(p).filter(|(t, x)| *t < 2.0 && x.abs() < s.half.x + 0.8).map(|(t, x)| (*s, t, x))) {
+                let d = road::right(s.dir) * if x < 0.0 { -1.0 } else { 1.0 };
+                b.goal = Some(b.pos + Vec3::new(d.x, 0.0, d.y) * 4.5);
+                b.urge = crate::life::beast::Urge::Roam;
+                b.vel += Vec3::new(d.x, 0.0, d.y) * b.kind().run.min(6.0) * 0.35;
+            }
+        }
         for i in 0..self.live.len() {
             let Some(a) = &self.live[i] else { continue };
             if a.ride.is_some() || a.anchored || now < a.leap_t || a.bound != Bound::Free || !matches!(a.react, React::None | React::Gawk { .. } | React::Startle { .. } | React::Follow { .. } | React::Flee { .. }) {

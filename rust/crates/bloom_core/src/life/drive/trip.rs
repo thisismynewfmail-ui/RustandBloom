@@ -48,12 +48,12 @@ fn apart(a: [f32; 3], b: [f32; 3]) -> f32 {
 pub fn worth(m: Make) -> f32 {
     let s = m.spec();
     match s.power {
-        Power::Legs => 42.0,
+        Power::Legs => 38.0,
         Power::Hands => 25.0,
         Power::Beast | Power::Steam => 90.0,
         Power::Oars => f32::MAX,
-        Power::Motor if s.leans() => 60.0,
-        Power::Motor => 75.0,
+        Power::Motor if s.leans() => 50.0,
+        Power::Motor => 62.0,
     }
 }
 
@@ -129,7 +129,8 @@ impl Society {
         let (at, f) = t.at(self.clock.t);
         let town = land.town_at(at.x as i32, at.y as i32).map(|t| t.place);
         let full = self.fleet.about(at, 60.0, t.id);
-        let slot = town.and_then(|n| self.fleet.roads(&land, n).kerbs(at, 50.0).into_iter().find(|s| full.iter().all(|p| (*p - s.at).length() > 5.6)));
+        let long = self.fleet.get(t.id).map_or(2.0, |v| v.spec().half().z);
+        let slot = town.and_then(|n| self.fleet.roads(&land, n).kerbs(at, 50.0).into_iter().find(|s| Fleet::room(&full, s.at, long)));
         let (p, d) = slot.map_or((at, f), |s| (s.at, s.dir));
         if let Some(v) = self.fleet.get_mut(t.id) {
             (v.pos, v.yaw) = (Vec3::new(p.x, land.level(p.x, p.y), p.y), yaw_of(Vec3::new(d.x, 0.0, d.y)));
@@ -144,6 +145,34 @@ impl Society {
         let mine = v.owner == id || v.owner != 0 && v.owner == p.partner || v.house.is_some_and(|h| p.post.is_some_and(|w| (w.town, w.lot) == h));
         mine && self.fit_to_drive(id, v.make) && v.thief == 0
     }
+    /// How far somebody thinks nothing of going, metres.
+    pub(crate) fn reach(&self, id: Id) -> f32 {
+        let at = Vec3::from(self.p(id).at);
+        self.fleet.of(id).iter().filter_map(|v| self.fleet.get(*v)).filter(|v| (v.pos - at).length() < 70.0 && v.runs_dry()).map(|v| match v.spec().power { Power::Motor => 340.0, Power::Legs => 210.0, _ => 130.0 }).fold(130.0, f32::max)
+    }
+
+    /// Whoever earns their bread at the wheel is out on a round as often as not: a fare across town,
+    /// a parcel, something that has to be fetched.
+    pub(crate) fn round(&mut self, id: Id) -> Option<(u16, u16)> {
+        let p = self.p(id);
+        let (town, at, post) = (p.town, p.at, p.post.map(|w| (w.town, w.lot)));
+        let trade = matches!(p.role, Role::Courier | Role::Porter | Role::Mechanic | Role::Trader);
+        let mine = self.fleet.of(id).iter().chain(post.filter(|_| trade).map_or(&[][..], |h| self.fleet.house(h)).iter());
+        let ok = mine.filter_map(|v| self.fleet.get(*v)).any(|v| (v.make == Make::Taxi || trade && v.spec().motor()) && v.crew == [0; 6] && v.runs_dry() && apart(v.pos.into(), at) < 70.0);
+        if !ok || !self.rng.chance(0.8) {
+            return None;
+        }
+        let n = self.land.towns[town as usize].lots.len();
+        for _ in 0..6 {
+            let l = self.rng.below(n) as u16;
+            let e = self.entry((town, l));
+            if (90.0..420.0).contains(&apart(e, at)) && self.land.stands((town, l)) {
+                return Some((town, l));
+            }
+        }
+        None
+    }
+
     /// Old enough, awake enough and in one piece. Nobody under eighteen is let near an engine.
     pub fn fit_to_drive(&self, id: Id, make: Make) -> bool {
         let p = self.p(id);
@@ -162,7 +191,7 @@ impl Society {
         // on duty and in a hurry they take what the house has; otherwise their own
         let p = self.p(id);
         let post = p.post.map(|w| (w.town, w.lot));
-        let duty = matches!(p.role, Role::Guard | Role::Captain) && haste || matches!(p.role, Role::Medic | Role::Nurse | Role::Firefighter) && haste || matches!(p.role, Role::Courier | Role::Mechanic | Role::Porter) && g == Goal::Work;
+        let duty = matches!(p.role, Role::Guard | Role::Captain) && (haste || g == Goal::Guard) || matches!(p.role, Role::Medic | Role::Nurse | Role::Firefighter) && haste || matches!(p.role, Role::Courier | Role::Mechanic | Role::Porter) && g == Goal::Work;
         let mut have: Vec<Vid> = self.fleet.of(id).to_vec();
         if p.partner != 0 {
             have.extend(self.fleet.of(p.partner));
@@ -215,18 +244,22 @@ impl Society {
         let (pos, yaw) = self.fleet.get(vid).map(|v| (v.pos, v.yaw))?;
         let here = Vec2::new(pos.x, pos.z);
         let land = self.land.clone();
+        let spec = self.fleet.get(vid)?.spec();
+        let round = if spec.leans() { 15.0 } else { 30.0 + spec.base() * 26.0 };
+        let facing = (heading(yaw), round);
         let (ta, tb) = (land.town_at(pos.x as i32, pos.z as i32).map(|t| t.place), land.town_at(to[0] as i32, to[2] as i32).map(|t| t.place));
         let door = flat(to);
         if let (Some(a), Some(b)) = (ta, tb) {
             if a == b {
                 let net = self.fleet.roads(&land, a);
                 let small = self.fleet.get(vid)?.spec().leans();
-                let full = self.fleet.about(door, 70.0, vid);
+                let full = self.fleet.about(door, 74.0, vid);
+                let long = self.fleet.get(vid)?.spec().half().z;
                 for s in net.kerbs(door, if small { 40.0 } else { 62.0 }) {
-                    if full.iter().any(|p| (*p - s.at).length() < 5.6) {
+                    if !Fleet::room(&full, s.at, long) {
                         continue;
                     }
-                    let Some(line) = net.route(here, heading(yaw), &s) else { continue };
+                    let Some(line) = net.route(here, facing, &s) else { continue };
                     return Some((line, (Vec3::new(s.at.x, land.level(s.at.x, s.at.y), s.at.y), yaw_of(Vec3::new(s.dir.x, 0.0, s.dir.y)))));
                 }
                 return None;
@@ -238,15 +271,16 @@ impl Society {
             let cut = |net: &road::Net, p: Vec2| net.near(p).map(|n| n.2).unwrap_or(f32::MAX);
             let from = mid.iter().rposition(|p| cut(&first, *p) < 5.0).unwrap_or(0);
             let till = mid.iter().position(|p| cut(&last, *p) < 5.0).unwrap_or(mid.len() - 1).max(from + 1).min(mid.len() - 1);
-            line.extend(first.across(here, heading(yaw), mid[from]).unwrap_or_default());
+            line.extend(first.across(here, facing, mid[from]).unwrap_or_default());
             line.extend(mid[from..=till].iter().map(|p| (*p, 6.0)));
             let came = (mid[till] - mid[till.max(1) - 1]).normalize_or(Vec2::NEG_Y);
-            let full = self.fleet.about(door, 78.0, vid);
+            let full = self.fleet.about(door, 82.0, vid);
+            let long = self.fleet.get(vid)?.spec().half().z;
             for s in last.kerbs(door, 70.0) {
-                if full.iter().any(|p| (*p - s.at).length() < 5.6) {
+                if !Fleet::room(&full, s.at, long) {
                     continue;
                 }
-                let Some(l) = last.route(mid[till], came, &s) else { continue };
+                let Some(l) = last.route(mid[till], (came, round), &s) else { continue };
                 line.extend(l);
                 return Some((line, (Vec3::new(s.at.x, land.level(s.at.x, s.at.y), s.at.y), yaw_of(Vec3::new(s.dir.x, 0.0, s.dir.y)))));
             }
@@ -310,7 +344,21 @@ impl Society {
             if t.gone {
                 // where it is now, so that a map or a passer-by may say so
                 let (at, f) = t.at(now);
-                let done = now >= t.due;
+                let mut done = now >= t.due;
+                if done && self.fleet.eye.is_some_and(|e| (e - t.to.0).length() < 100.0) {
+                    // not out of thin air in front of the player: round the block once more, until
+                    // they are seen to come or are not looked for
+                    done = false;
+                    if let Some(q) = self.fleet.trips.get_mut(&who) {
+                        q.due = now + 0.6;
+                        let more = q.arrive.max(now + 0.8);
+                        q.arrive = more;
+                        if let Some(e) = &mut self.errands[who as usize] {
+                            let len = (e.until - e.arrive).max(5.0);
+                            (e.arrive, e.until) = (more, more + len);
+                        }
+                    }
+                }
                 let y = land.level(at.x, at.y);
                 if let Some(v) = self.fleet.get_mut(t.id) {
                     (v.pos, v.yaw) = if done { t.to } else { (Vec3::new(at.x, y, at.y), yaw_of(Vec3::new(f.x, 0.0, f.y))) };

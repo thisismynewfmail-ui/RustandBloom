@@ -496,10 +496,19 @@ impl Fleet {
     pub fn watched(&self, id: Vid) -> bool {
         self.eye.is_some_and(|e| self.get(id).is_some_and(|v| (v.pos - e).length() < SIGHT))
     }
-    /// Everything that stands, or is about to stand, within reach of a place.
-    pub fn about(&self, at: Vec2, r: f32, but: Vid) -> Vec<Vec2> {
+    /// Everything that stands, or is about to stand, within reach of a place: where, and half its
+    /// length.
+    pub fn about(&self, at: Vec2, r: f32, but: Vid) -> Vec<(Vec2, f32)> {
         let near = |p: Vec3| { let q = Vec2::new(p.x, p.z); (q - at).length_squared() < r * r };
-        self.all.values().filter(|v| v.id != but && near(v.pos)).map(|v| v.pos).chain(self.trips.values().filter(|t| t.id != but && near(t.to.0)).map(|t| t.to.0)).chain(self.all.values().filter_map(|v| v.auto.as_ref()).filter(|a| near(a.end.0)).map(|a| a.end.0)).map(|p| Vec2::new(p.x, p.z)).collect()
+        let long = |i: Vid| self.get(i).map_or(2.0, |v| v.spec().half().z);
+        let here = self.all.values().filter(|v| v.id != but && near(v.pos)).map(|v| (v.pos, v.spec().half().z));
+        let bound = self.trips.values().filter(|t| t.id != but && near(t.to.0)).map(|t| (t.to.0, long(t.id)));
+        let coming = self.all.values().filter(|v| v.id != but).filter_map(|v| v.auto.as_ref().map(|a| (a.end.0, v.spec().half().z))).filter(|a| near(a.0));
+        here.chain(bound).chain(coming).map(|(p, l)| (Vec2::new(p.x, p.z), l)).collect()
+    }
+    /// Is a kerb long enough, with those about it, to get something so long in and out again?
+    pub fn room(full: &[(Vec2, f32)], at: Vec2, half: f32) -> bool {
+        full.iter().all(|(p, h)| (*p - at).length() > h + half + 0.62 * half)
     }
     pub fn stands(&self, at: Vec2, r: f32, but: Vid) -> bool {
         !self.about(at, r, but).is_empty()
@@ -595,7 +604,7 @@ impl Fleet {
             return;
         }
         // ---- the watch, the hospital, the fire house and the post have their own
-        let taken = |f: &Fleet, at: Vec2, r: f32| f.all.range(..).any(|(_, v)| (Vec2::new(v.pos.x, v.pos.z) - at).length() < r);
+        let taken = |f: &Fleet, at: Vec2, m: Make| !Fleet::room(&f.about(at, 9.0, 0), at, m.spec().half().z);
         for (l, lot) in t.lots.iter().enumerate() {
             let what: &[Make] = match lot.order.arch {
                 arch::WATCH_HOUSE => &[Make::Cruiser, Make::Cruiser],
@@ -611,7 +620,7 @@ impl Fleet {
                 continue;
             }
             for (n, make) in what.iter().enumerate() {
-                let Some(s) = net.kerbs(door(l), 60.0).into_iter().find(|s| !taken(self, s.at, 6.4)) else { break };
+                let Some(s) = net.kerbs(door(l), 60.0).into_iter().find(|s| !taken(self, s.at, *make)) else { break };
                 let id = self.number();
                 let y = land.level(s.at.x, s.at.y);
                 let mut v = Vehicle::new(id, *make, t.culture, 2 + (t.wealth > 0.6) as u8, hash(t.seed, &[l as i64, n as i64, 0xCA2]) as u32, Vec3::new(s.at.x, y, s.at.y), yaw_of(Vec3::new(s.dir.x, 0.0, s.dir.y)));
@@ -633,14 +642,14 @@ impl Fleet {
                 if has.contains(id) || hash01(*id as u64 ^ 0x0CA2, &[]) > [0.05, 0.14, 0.28, 0.42, 0.55][c as usize] {
                     continue;
                 }
-                let Some(s) = net.kerbs(door(l), 48.0).into_iter().find(|s| !taken(self, s.at, 6.4)) else { continue };
-                let k = self.number();
                 let make = match (p.role, make_of(props::p::CAR, t.culture, c, hash(*id as u64, &[3]) as u32)) {
                     // a taxi is a trade
                     (_, Make::Taxi) if hash01(*id as u64, &[5]) < 0.5 => Make::City,
                     (Role::Trader | Role::Builder | Role::Mason | Role::Farmer, _) => Make::Pickup,
                     (_, m) => m,
                 };
+                let Some(s) = net.kerbs(door(l), 48.0).into_iter().find(|s| !taken(self, s.at, make)) else { continue };
+                let k = self.number();
                 let y = land.level(s.at.x, s.at.y);
                 let mut v = Vehicle::new(k, make, t.culture, c, hash(*id as u64, &[0xCA2]) as u32, Vec3::new(s.at.x, y, s.at.y), yaw_of(Vec3::new(s.dir.x, 0.0, s.dir.y)));
                 (v.owner, v.locked) = (*id, hash01(k as u64, &[0x10C]) < 0.55 + 0.1 * c as f32);

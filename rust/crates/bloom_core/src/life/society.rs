@@ -586,6 +586,7 @@ impl Society {
     pub fn arrange(&mut self, id: Id, g: Goal, why: &str) -> Option<Errand> {
         let now = self.clock.t;
         let hour = self.clock.hour();
+        let round = if g == Goal::Work { self.round(id) } else { None };
         let q = &self.people[id as usize];
         let (town, home, at) = (q.town, q.home, q.at);
         let homely = home.map(|h| (h.town, h.lot));
@@ -603,6 +604,10 @@ impl Society {
                 span = if asleep_hours(hour, (bed, up)) { left.max(1.0) } else { span.min(3.0) };
                 let h = home?;
                 place = Some(((h.town, h.lot), h.spot));
+            }
+            Goal::Work if round.is_some() => {
+                span = 0.1;
+                place = round.map(|l| (l, u16::MAX));
             }
             Goal::Work => {
                 let w = q.post?;
@@ -839,6 +844,8 @@ impl Society {
         // so many heads a place is likely to have in it, and whether that is what they want
         let taste = (social.warm - 0.42) * 0.11 - q.crowded * 0.12;
         let lively = matches!(g, Goal::Drinkup | Goal::Fun | Goal::Chat | Goal::Play);
+        // (the town is smaller for whoever has a car at the door)
+        let reach = self.reach(id);
         let mut best: Option<(f32, (u16, u16))> = None;
         for h in q.haunts.iter().filter(|h| h.what == super::recall::About::Place) {
             let Some(l) = h.lot.filter(|l| l.0 == town) else { continue };
@@ -854,7 +861,7 @@ impl Society {
             let friends = q.haunts.iter().filter(|o| matches!(o.what, super::recall::About::Soul(_)) && o.lot == Some(l) && o.worth > 0.2 && now - o.when < 2.0 * DAY).count() as f32;
             let heads = h.heads.min(9.0) * if matches!(g, Goal::Relieve | Goal::Wash) { -0.12 } else if lively { taste } else { taste.min(0.0) };
             let r = crate::rng::hash01(id as u64, &[l.1 as i64, now as i64 / 30]) * 0.5;
-            let s = r - d / 130.0 - (lot.order.tier as f32 - class).abs() * 0.18 + friends.min(3.0) * 0.30 * social.warm * 1.6 + heads + h.worth * 0.75 + (firm - 0.6) * 0.3 - self.thinks_shut(h, hour) * 1.7 - q.dreads(self.entry(l), now) * 1.8;
+            let s = r - d / reach - (lot.order.tier as f32 - class).abs() * 0.18 + friends.min(3.0) * 0.30 * social.warm * 1.6 + heads + h.worth * 0.75 + (firm - 0.6) * 0.3 - self.thinks_shut(h, hour) * 1.7 - q.dreads(self.entry(l), now) * 1.8;
             if best.is_none_or(|b| s > b.0) {
                 best = Some((s, l));
             }
