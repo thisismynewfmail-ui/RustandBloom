@@ -1,0 +1,188 @@
+extends Node3D
+## Turntable and contact-sheet renderer for judging characters.
+## Run: godot --path godot res://scenes/studio.tscn -- mode=turn out=/tmp/x.png
+
+const Strip := preload("res://scripts/studio_strip.gd")
+
+var args := {}
+var shots := 0
+
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		var kv := a.split("=", true, 1)
+		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	_stage()
+	match args.get("mode", "turn"):
+		"turn": _turn()
+		"crowd": _crowd()
+		"face": _face()
+		"match": _match()
+		"strip": _strip()
+		"acts": _acts()
+		"moods": _moods()
+	for i in 6:
+		await get_tree().process_frame
+	if args.has("out"):
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(args["out"])
+		get_tree().quit()
+
+
+func _stage() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.67, 0.79, 0.98)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.ssao_enabled = true
+	env.ssao_radius = 0.35
+	env.ssao_intensity = 1.6
+	env.ssao_light_affect = 0.4
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-46, float(args.get("sun", "152")), 0)
+	sun.light_energy = 0.72
+	sun.light_color = Color(1.0, 0.96, 0.88)
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 30
+	add_child(sun)
+	var g := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(60, 60)
+	g.mesh = pm
+	var gm := ShaderMaterial.new()
+	gm.shader = load("res://shaders/ground_test.gdshader")
+	g.material_override = gm
+	add_child(g)
+
+
+func _rig() -> NpcRig:
+	var r := NpcRig.new()
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/person.gdshader")
+	m.set_shader_parameter("shadow_relief", 0.30)
+	r.body_material = m
+	var f: ShaderMaterial = m.duplicate()
+	f.set_shader_parameter("shadow_relief", 0.72)
+	r.face_material = f
+	add_child(r)
+	return r
+
+
+func _camera(pos: Vector3, look: Vector3, fov: float) -> void:
+	var c := Camera3D.new()
+	add_child(c)
+	c.fov = fov
+	c.look_at_from_position(pos, look)
+	c.current = true
+
+
+## Front, three-quarter, side and back of the reference woman.
+func _turn() -> void:
+	var angles := [0.0, 38.0, 90.0, 180.0]
+	for i in angles.size():
+		var r := _rig()
+		r.build_reference()
+		r.rest_pose(0.16)
+		r.position = Vector3((i - 1.5) * 1.02, 0, 0)
+		# rigs face -Z; the camera sits at -Z looking back
+		r.rotation_degrees.y = angles[i]
+		if i == 0:
+			print("triangles: ", r.triangles())
+	var z := float(args.get("zoom", "1"))
+	if args.has("head"):
+		_camera(Vector3(0.0, 1.50, -4.6), Vector3(0, 1.36, 0), 17.0 if not args.has("narrow") else 9.0)
+	else:
+		_camera(Vector3(0, 1.35, -5.6 / z), Vector3(0, 0.86, 0), 26.0)
+
+
+## Same framing as NPC_refs/front495.png and sides.jpg, for overlaying.
+func _match() -> void:
+	for i in 3:
+		var r := _rig()
+		r.build_reference()
+		r.rest_pose(0.16)
+		r.position.x = (1 - i) * 1.55
+		r.rotation_degrees.y = [0.0, -90.0, 180.0][i]
+	_camera(Vector3(0, 2.15, -5.4), Vector3(0, 0.80, 0), 24.0)
+
+
+## Portraits: one face, many moods.
+func _face() -> void:
+	var r := _rig()
+	r.build_reference()
+	r.rest_pose(0.16)
+	r.rotation_degrees.y = float(args.get("yaw", "0"))
+	_camera(Vector3(0, 1.45, -3.0), Vector3(0, 1.40, 0), 14.0)
+
+
+func _crowd() -> void:
+	var tags := ["hearth", "crown", "metro", "kuro", "grau", "yuki", "deep", "salt", "ossu"]
+	var s := int(args.get("seed", "1"))
+	for i in 18:
+		var r := _rig()
+		var col := i % 9
+		var row := i / 9
+		var t: String = args.get("tag", tags[col])
+		r.build_random(s * 100 + i, row == 1, t, randf_range(0.1, 0.95) if not args.has("wealth") else float(args["wealth"]), 20.0 + (i * 13) % 45)
+		r.rest_pose(0.16)
+		r.position = Vector3((col - 4) * 1.0, 0, row * 2.3)
+		r.rotation_degrees.y = -14.0 + (i * 37) % 28
+	_camera(Vector3(0, 2.3, -7.4), Vector3(0, 0.92, 0.6), 40.0)
+
+
+const STRIPS := {
+	"walk": [{"speed": 1.35, "span": 1.05, "view": 90.0}, {"speed": 1.35, "span": 1.05, "view": 0.0}, {"speed": 1.35, "span": 1.05, "view": 180.0}],
+	"run": [{"speed": 4.2, "span": 0.72, "view": 90.0}, {"speed": 4.2, "span": 0.72, "view": 25.0}, {"speed": 4.2, "span": 0.72, "view": 180.0}],
+	"low": [{"stance": "crouch", "speed": 0.9, "span": 1.1, "view": 70.0}, {"stance": "crawl", "speed": 0.7, "span": 1.1, "view": 70.0}, {"stance": "climb", "span": 1.3, "view": 140.0, "warm": 1.5}],
+	"hurt": [{"strike": "Chest", "dir": Vector3(0.2, 0, 1), "force": 40.0, "span": 1.2, "view": 35.0, "mood": {"pain": 0.8}}, {"strike": "Head", "dir": Vector3(0.1, 0, 1), "force": 26.0, "span": 1.2, "view": 35.0, "mood": {"pain": 0.9}, "ruined_r": 1.0}, {"speed": 0.8, "hurt_lleg": 0.8, "span": 1.3, "view": 40.0, "mood": {"pain": 0.6}}],
+	"rest": [{"stance": "sit", "view": 60.0, "span": 3.0}, {"stance": "floor", "view": 60.0, "span": 3.0}, {"stance": "side", "seat": 0.0, "view": 60.0, "span": 3.0}],
+}
+
+
+func _strip() -> void:
+	var rows: Array = STRIPS[args.get("set", "walk")]
+	var n := 9
+	for j in rows.size():
+		var rigs := []
+		for i in n:
+			var r := _rig()
+			r.build_reference()
+			rigs.append(r)
+		Strip.fill(rigs, rows[j], 1.12, j * 3.4)
+	_camera(Vector3(0, 5.2, -11.0), Vector3(0, 0.25, 2.4), 30.0)
+
+
+## Every action mid-performance.
+func _acts() -> void:
+	var names := NpcRig.acts()
+	var per := 13
+	var from := int(args.get("from", "0"))
+	for i in range(from, mini(names.size(), from + per * 3)):
+		var r := _rig()
+		r.build_reference()
+		var c := (i - from) % per
+		var row := (i - from) / per
+		Strip.fill([r], {"act": names[i], "warm": float(args.get("t", "0.75")), "reach": Vector3(0.05, 0.95, -0.5), "look": Vector3(0.0, 1.2, -2.0)}, 1.0, 0.0)
+		r.position = Vector3((c - per * 0.5 + 0.5) * 1.12, 0, row * 2.7)
+		r.rotation.y = deg_to_rad(-28)
+	_camera(Vector3(0, 5.0, -13.6), Vector3(0, 0.45, 2.0), 33.0)
+
+
+func _moods() -> void:
+	var moods := [{}, {"joy": 0.9}, {"love": 0.9}, {"sadness": 0.95}, {"anger": 0.95}, {"fear": 0.95}, {"surprise": 0.95}, {"disgust": 0.9}, {"shame": 0.95}, {"pain": 0.95}]
+	for i in moods.size():
+		var r := _rig()
+		r.build_reference()
+		Strip.fill([r], {"mood": moods[i], "warm": 1.25}, 1.0, 0.0)
+		r.position = Vector3((i % 5 - 2) * 0.72, (1 - i / 5) * 0.86, 0)
+		r.rotation.y = deg_to_rad(-8)
+		_mask_below(r, 0.62)
+	_camera(Vector3(0, 1.88, -6.2), Vector3(0, 1.83, 0), 21.0)
+
+
+func _mask_below(_r: NpcRig, _y: float) -> void:
+	pass

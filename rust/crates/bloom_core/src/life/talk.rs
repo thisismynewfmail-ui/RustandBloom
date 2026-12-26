@@ -1,0 +1,686 @@
+//! What people say to one another, and to you.
+//!
+//! Lines are built from who is speaking, to whom, how they feel and what they remember.
+//! When a language model is connected it speaks for them instead; this is what it falls
+//! back to, and what most of the town uses.
+
+use super::folk;
+use super::item::Skill;
+use super::person::{Id, *};
+use super::society::Society;
+use crate::civ::history::Kind as Size;
+use crate::civ::style::*;
+use crate::rng::Rng;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Topic {
+    Greet, Bye, Weather, Work, Tale(Memory), Need, Feeling, Compliment, Insult, Flirt, Thanks, Refuse, Fear, Threat, Order(String), Price(String, f32), Small, Joke, Dream, Town, Family, Alarm,
+    Pain, Yield, Sorry, Calm, Beg, Pray, Sell, Closed, Halt, Shock, Naked, Blood, Lost, Agree, Laugh, Comfort, Hunger,
+}
+
+type Lines = &'static [&'static str];
+
+fn greeting(c: u8, hour: f32) -> Lines {
+    let early = hour < 11.0;
+    let late = hour > 18.0;
+    match c {
+        CROWN => if late { &["Good evening, {you}.", "Ah, {you}. A fine evening for it.", "{you}! Do sit."] } else { &["Good day, {you}.", "{you}, how well you look.", "Ah, good morning."] },
+        METRO => &["Hey, {you}.", "Hi! How's it going?", "{you}. Long time.", "Hey, what's up?"],
+        KURO => &["Yo.", "{you}. You're still alive, then.", "Hey. Keep walking with me.", "Evening. If it is evening."],
+        GRAU => &["Well met, {you}.", "God keep you, {you}.", "Hail.", "You walk late, {you}."],
+        YUKI => if early { &["Good morning, {you}.", "Cold this morning, isn't it?"] } else { &["{you}. Please, come in out of the wind.", "Good evening, {you}.", "Ah, {you}."] },
+        DEEP => &["Mind your head, {you}.", "Morning. Or whatever it is up there.", "Oi, {you}.", "Still breathing? Good."],
+        SALT => &["Ahoy, {you}!", "{you}, you old gull.", "There you are.", "Watch the boards, they're slick."],
+        OSSU => &["Peace on your house, {you}.", "The sun finds you well, {you}.", "Sit, sit. You are welcome."],
+        _ => if early { &["Morning, {you}!", "You're up with the hens, {you}.", "Morning, love."] } else if late { &["Evening, {you}.", "Long day?", "Evening, {you}. Kettle's on."] } else { &["Hello, {you}!", "Oh, it's you, {you}.", "Hello there."] },
+    }
+}
+
+/// Slots: {you} given name or a polite nothing, {me}, {role}, {place}, {town}, {tale},
+/// {thing}, {price}, {need}, {dream}, {kin}, {sky}.
+fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
+    let has = |x: &str| a.has_tag(x);
+    let mut v: Vec<&'static str> = vec![];
+    let mut add = |l: Lines| v.extend_from_slice(l);
+    match t {
+        Topic::Bye => add(&["Well. I should get on.", "See you, {you}.", "Mind how you go.", "I've kept you long enough.", "Until next time."]),
+        Topic::Weather => add(&["{sky}", "{sky} My knees knew yesterday.", "{sky} It'll turn, it always does.", "Did you see the clouds this morning? {sky}"]),
+        Topic::Work => {
+            add(&["Busy? I'm always busy. It's what being {role} is.", "Long day at it already.", "I'm getting better at it. Slowly.", "You'd think a {role} would be paid more."]);
+            if has("diligent") { add(&["I like it best when it's finished and right.", "Nobody notices good work. That's how you know it's good."]) }
+            if has("careless") { add(&["Nobody checks, you know.", "It'll hold. Probably."]) }
+            if a.post.is_none() { add(&["I'm between things.", "If you hear of work, you'll tell me?"]) }
+        }
+        Topic::Tale(m) => {
+            if m.sure > 0.85 { add(&["I was there. {tale}.", "I saw it. {tale}.", "You haven't heard? {tale}."]) } else if m.sure > 0.5 { add(&["They say {tale}.", "Have you heard? {tale}.", "I had it from {from}: {tale}."]) } else { add(&["I don't know that I believe it, but {tale}.", "People will say anything. {tale}, supposedly.", "There's a story going round that {tale}."]) }
+        }
+        Topic::Need => add(&["I could sleep standing up.", "I haven't sat down since dawn.", "{need}"]),
+        Topic::Hunger => add(&["I'd give a week's pay for something hot.", "My stomach thinks my throat's been cut.", "Is that bread I smell?"]),
+        Topic::Feeling => {
+            let (m, x) = a.mood.top();
+            match (m, x > 0.45) {
+                ("joy", _) => add(&["I'm happy today. Don't ask me why.", "Things are all right, aren't they?", "I woke up smiling. Imagine."]),
+                ("sadness", _) => add(&["I'm all right. No, I'm not, really.", "Some days are heavier.", "Don't mind me."]),
+                ("grief", _) => add(&["I keep laying a place for them.", "It's quiet at home now.", "People tell me it gets smaller. It doesn't. You get bigger round it."]),
+                ("anger", _) => add(&["I could put my fist through something.", "Don't. Not today.", "Do you know what they did?"]),
+                ("fear", _) => add(&["Did you hear something?", "I don't like being out after dark now.", "I count the children twice."]),
+                ("love", _) => add(&["I can't stop thinking about {love}.", "Is it obvious? It's obvious.", "I've been walking into doors."]),
+                ("boredom", _) => add(&["Nothing ever happens here. Thank God.", "I'd give anything for something to happen."]),
+                ("pain", _) => add(&["It only hurts when I move.", "I'm fine. It's fine. Ow."]),
+                _ => add(&["Can't complain.", "Same as ever.", "I'm well enough."]),
+            }
+        }
+        Topic::Compliment => add(&["That colour suits you.", "You've a good face, you know that?", "You always know what to say.", "I like talking to you."]),
+        Topic::Insult => {
+            add(&["I've scraped better off my boot.", "Were you born this dull, or did you practise?", "I'd explain, but I'd have to draw it.", "Go and be useful somewhere else."]);
+            if has("gentle") || has("kind") { v = vec!["I don't think I want to talk to you.", "That was unkind. You know it was."] }
+        }
+        Topic::Flirt => {
+            add(&["You've something on your face. No, leave it. It's just your smile.", "Walk with me? The long way.", "I saved you a seat. I've been saving it for weeks.", "Were you always this distracting?"]);
+            if has("shy") { v = vec!["I, um. You look nice. That's all.", "I practised something to say and it's gone."] }
+        }
+        Topic::Thanks => add(&["Thank you. Truly.", "You didn't have to do that.", "I won't forget it.", "That's good of you, {you}."]),
+        Topic::Refuse => add(&["No. Sorry.", "I'd rather not.", "Ask me something else.", "I don't think so."]),
+        Topic::Agree => add(&["All right.", "Yes, go on then.", "I'd like that.", "You've talked me into it."]),
+        Topic::Fear => add(&["Stay back!", "Please, I haven't done anything!", "Somebody!", "Oh God. Oh God."]),
+        Topic::Threat => add(&["Try it. Go on.", "You picked the wrong {role}.", "I'll put you in the ground.", "Last chance to walk away."]),
+        Topic::Order(_) => add(&["I'll have {thing}, please.", "{thing}, if there's any left.", "The usual. {thing}."]),
+        Topic::Price(..) => add(&["{price} for that.", "That's {price}, and I'm robbing myself.", "Call it {price}."]),
+        Topic::Sell => add(&["Have a look. Everything's as good as it looks.", "What can I get you?", "Fresh today.", "See anything you like?"]),
+        Topic::Closed => add(&["We're shut. Come back in the morning.", "I'm locking up.", "Sorry, that's it for today."]),
+        Topic::Small => {
+            add(&["Is it me, or was the bell late this morning?", "I found a coin in the street. I've been waiting for someone to ask for it.", "Did you ever finish that thing you were making?", "The bread's better at the other place. Don't tell them I said so.", "Somebody's cat has adopted me."]);
+            if has("curious") { add(&["Do you ever wonder who built the first of it? The very first wall?", "I've been counting. The machines never come on the same day twice."]) }
+            if has("superstitious") { add(&["I saw three crows and none of them would look at me.", "Never whistle at the ground. It learns the tune."]) }
+            if has("gossip") { add(&["Now, you didn't hear this from me.", "Sit down, you'll want to be sitting."]) }
+            if has("bookish") { add(&["I read a whole book about bridges. I cried."]) }
+            if has("clever") { add(&["Every town on the map is the same distance from water. Doesn't that bother you?"]) }
+        }
+        Topic::Joke => add(&["A miner, a priest and a goose walk into the {place}. The goose pays.", "I told my {kin} I'd be late. That was Tuesday.", "What's grey and can't climb? The new wall."]),
+        Topic::Dream => add(&["Do you know what I want? {dream}.", "I've only ever wanted {dream}.", "One day. {dream}. You'll see."]),
+        Topic::Town => add(&["{town} was better before. Everyone says so. Everyone always did.", "I've never slept a night outside {town}.", "Have you been up to the {place}? You should.", "They say {town} was built over something older."]),
+        Topic::Family => add(&["{kin} asks after you.", "{kin} is well. Mostly.", "I worry about {kin}.", "You should come by. {kin} would be glad."]),
+        Topic::Alarm => add(&["Inside! Get inside!", "They're here! They're here!", "Run!", "Put out the lights!"]),
+        Topic::Pain => add(&["Agh!", "I'm hit!", "It hurts. God, it hurts.", "Help me. Please."]),
+        Topic::Yield => add(&["Enough! Enough. I yield.", "Don't. Please. Look, my hands are empty.", "Take it! Take whatever you want!"]),
+        Topic::Sorry => add(&["I'm sorry. I didn't mean it.", "That was wrong of me.", "Forgive me?"]),
+        Topic::Calm => add(&["Easy. Nobody needs to get hurt.", "Put it down and we'll talk.", "Breathe."]),
+        Topic::Comfort => add(&["Come here.", "I know. I know.", "You don't have to say anything.", "It's not your fault, {you}."]),
+        Topic::Beg => add(&["Spare a coin?", "Anything at all. I've not eaten.", "God bless you, spare something."]),
+        Topic::Pray => add(&["Keep them safe. Keep me honest.", "Let the count be wrong tonight.", "Thank you for the bread, and the wall."]),
+        Topic::Halt => add(&["Stop there!", "You! Hands where I can see them!", "Don't make me run."]),
+        Topic::Shock => add(&["What in the...", "Did you see that?", "No. No, no, no."]),
+        Topic::Naked => add(&["You'll catch your death!", "Where are your clothes?", "Oh! I'll just, um. Look over there."]),
+        Topic::Blood => add(&["You're bleeding!", "Is that yours?", "Sit down before you fall down."]),
+        Topic::Lost => add(&["Have you seen {kin}?", "They can't just be gone."]),
+        Topic::Laugh => add(&["Ha!", "Stop, stop, I can't breathe.", "You're terrible."]),
+        Topic::Greet => {}
+    }
+    if warm < -0.3 && matches!(t, Topic::Work | Topic::Weather | Topic::Small | Topic::Town) {
+        v = vec!["What do you want?", "I've nothing to say to you.", "Hm.", "Is there something you need?"];
+    }
+    v
+}
+
+/// One line from `a` to `b`.
+pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
+    let me = s.p(a);
+    let you = s.p(b);
+    let tie = me.tie(b);
+    let warm = tie.map_or(0.0, |t| t.like);
+    let known = tie.map_or(0.0, |t| t.known);
+    let l: Vec<&'static str> = if *t == Topic::Greet {
+        if warm < -0.35 { vec!["Oh. You.", "What do you want?", "Not today, {you}."] } else if known < 0.08 { vec!["Hello. I don't think we've met.", "Can I help you?", "You're not from {town}, are you?"] } else { greeting(me.culture, s.clock.hour()).to_vec() }
+    } else {
+        pool(t, me, warm)
+    };
+    let mut o = if l.is_empty() { "...".to_string() } else { r.pick(&l).to_string() };
+    if !o.contains('{') {
+        return tone(o, me, r);
+    }
+    let name = if known > 0.08 || b == PLAYER && known > 0.0 { you.given.clone() } else { ["friend", "stranger", "you"][r.below(3)].to_string() };
+    let town = &s.land.history.places[me.town as usize];
+    let place = {
+        let v: Vec<&String> = s.towns[me.town as usize].uses.get(super::mind::Goal::Drinkup as usize).into_iter().flatten().filter_map(|l| s.lots.get(&(me.town, *l))).map(|f| &f.name).collect();
+        if v.is_empty() { "square".to_string() } else { r.pick(&v).trim_start_matches("The ").to_string() }
+    };
+    let kin = me.ties.iter().filter(|t| matches!(t.kin, Kin::Spouse | Kin::Child | Kin::Parent | Kin::Sibling) && t.who != b && t.who > 1).map(|t| s.p(t.who)).find(|p| p.alive());
+    let kin = kin.map_or("my cousin".to_string(), |p| p.given.clone());
+    let love = me.ties.iter().max_by(|a, b| a.love.total_cmp(&b.love)).filter(|t| t.love > 0.2 && t.who > 1).map_or("someone".into(), |t| s.p(t.who).given.clone());
+    let need = {
+        let n = me.need;
+        if n.sleep < 0.4 { "I could sleep on a fence." } else if n.food < 0.4 { "I haven't eaten since yesterday." } else if n.company < 0.4 { "It's good to talk. I don't, much." } else if n.fun < 0.4 { "I need a night out." } else { "I need a holiday." }
+    };
+    if o.contains("{tale}") {
+        if let Topic::Tale(m) = t {
+            let mut q = s.tell(m);
+            // a sentence dropped into the middle of another
+            if !matches!(m.act, Deed::Wonder) && q.starts_with("the ") || q.starts_with("The ") {
+                q = q[..1].to_lowercase() + &q[1..];
+            }
+            let q = q.trim_end_matches('.').to_string();
+            let from = if m.from > 1 { s.p(m.from).given.clone() } else { "someone".into() };
+            o = o.replace("{tale}", &q).replace("{from}", &from);
+        }
+    }
+    if let Topic::Order(x) = t {
+        o = o.replace("{thing}", x);
+    }
+    if let Topic::Price(_, p) = t {
+        o = o.replace("{price}", &format!("{:.0} coins", p.ceil()));
+    }
+    let o = o
+        .replace("{you}", &name)
+        .replace("{me}", &me.given)
+        .replace("{role}", me.role.title())
+        .replace("{place}", &place)
+        .replace("{town}", &town.name)
+        .replace("{dream}", &me.dream)
+        .replace("{kin}", &kin)
+        .replace("{love}", &love)
+        .replace("{need}", need)
+        .replace("{sky}", sky(s, r));
+    tone(o, me, r)
+}
+
+fn sky(s: &Society, r: &mut Rng) -> &'static str {
+    let v: Lines = if s.rain > 0.5 { &["Rain like that gets into the walls.", "I've never seen it come down so hard."] } else if s.rain > 0.08 { &["It's only a bit of wet.", "Good for the fields, they say."] } else if s.cold > 0.65 { &["You can hear the frost.", "Cold enough to crack a cup."] } else if s.cold < 0.2 { &["Too hot to think.", "Even the flies are lying down."] } else if s.clock.is_night() { &["Clear night. You can see the old lights.", "Quiet out."] } else { &["Lovely day.", "You couldn't ask for better."] };
+    v[r.below(v.len())]
+}
+
+/// The same words in a different mouth.
+fn tone(o: String, p: &Person, r: &mut Rng) -> String {
+    let mut o = o;
+    if p.body.drunk > 0.45 {
+        o = o.replace("st", "sht").replace(". ", "... ");
+    }
+    if (p.mood.fear > 0.6 || p.has_tag("shy")) && r.chance(0.35) {
+        if let Some(c) = o.chars().next().filter(|c| c.is_alphabetic()) {
+            o = format!("{c}-{}", c.to_lowercase().collect::<String>() + &o[c.len_utf8()..]);
+        }
+    }
+    if p.mood.anger > 0.6 && o.ends_with('.') {
+        o.pop();
+        o.push('!');
+    }
+    // sentences begin with capitals, whatever was dropped into them
+    let mut out = String::with_capacity(o.len());
+    let mut start = true;
+    for c in o.chars() {
+        if start && c.is_alphabetic() {
+            out.extend(c.to_uppercase());
+            start = false;
+        } else {
+            out.push(c);
+            start = matches!(c, '.' | '!' | '?') || start && !c.is_alphanumeric();
+        }
+    }
+    out
+}
+
+/// What two people would talk about just now.
+pub fn topic(s: &Society, a: Id, b: Id, r: &mut Rng) -> Topic {
+    let (x, y) = (s.p(a), s.p(b));
+    let t = x.tie(b).copied().unwrap_or(Tie::new(b, 0.0));
+    if y.mood.grief > 0.4 && t.like > 0.2 && r.chance(0.5) {
+        return Topic::Comfort;
+    }
+    let minors = !x.adult(&s.clock) || !y.adult(&s.clock);
+    let flirt = !minors && folk::drawn_to(x, y) && !folk::akin(x, y) && t.love > 0.25;
+    let now = s.clock.t;
+    let tale = x.memory.iter().filter(|m| m.by != b && m.act.weigh().1 >= 0.2 && m.vivid(now) > 0.12 && !y.memory.iter().any(|o| o.act == m.act && o.by == m.by && o.to == m.to)).max_by(|p, q| p.vivid(now).total_cmp(&q.vivid(now)));
+    let w = [
+        (Topic::Weather, 0.7),
+        (Topic::Work, 0.9),
+        (Topic::Feeling, 0.3 + x.mood.top().1 * 1.6 * (0.4 + t.trust.max(0.0))),
+        (Topic::Small, 1.2),
+        (Topic::Joke, if x.has_tag("joker") { 1.6 } else { 0.3 }),
+        (Topic::Dream, 0.25 * (1.0 + t.known)),
+        (Topic::Town, 0.5),
+        (Topic::Family, 0.5 * t.known),
+        (Topic::Compliment, 0.35 * t.like.max(0.0) + 0.05),
+        (Topic::Insult, if t.like < -0.3 { 1.4 } else { 0.0 }),
+        (Topic::Flirt, if flirt { 2.2 * t.love } else { 0.0 }),
+        (Topic::Hunger, if x.need.food < 0.35 { 1.2 } else { 0.0 }),
+        (Topic::Need, if x.need.sleep < 0.4 { 0.9 } else { 0.1 }),
+    ];
+    if let Some(m) = tale {
+        if r.chance(0.45 + if x.has_tag("gossip") { 0.3 } else { 0.0 }) {
+            return Topic::Tale(m.clone());
+        }
+    }
+    let k: Vec<f32> = w.iter().map(|x| x.1).collect();
+    w[r.weighted(&k)].0.clone()
+}
+
+/// A small thing to say back.
+pub fn reply(s: &Society, a: Id, b: Id, to: &Topic, r: &mut Rng) -> Topic {
+    let like = s.p(a).tie(b).map_or(0.0, |t| t.like);
+    match to {
+        Topic::Greet => Topic::Greet,
+        Topic::Bye => Topic::Bye,
+        Topic::Joke if like > -0.2 => Topic::Laugh,
+        Topic::Compliment => Topic::Thanks,
+        Topic::Insult => if like < -0.1 || s.p(a).has_tag("hot-tempered") { Topic::Insult } else { Topic::Refuse },
+        Topic::Flirt => if s.p(a).tie(b).is_some_and(|t| t.love > 0.2) { Topic::Flirt } else { Topic::Refuse },
+        Topic::Tale(m) if m.feel < -0.6 => if r.chance(0.6) { Topic::Shock } else { Topic::Feeling },
+        Topic::Feeling if s.p(b).mood.sadness > 0.35 || s.p(b).mood.grief > 0.3 => Topic::Comfort,
+        _ => topic(s, a, b, r),
+    }
+}
+
+// ------------------------------------------------------------- talking with the player
+
+/// Something the player can say.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Choice {
+    pub ask: Ask,
+    pub text: String,
+    /// skill it leans on and the odds, when it can fail
+    pub check: Option<(Skill, f32)>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Ask {
+    Name, Work, Town, News, Rumour, Trade, Gift, Compliment, Flirt, Marry, Part, Joke, Insult, Threaten, Calm, Apologise, Join, Leave, Heal, Wares, Machines, Rest, Job, Pay, Date, Child, Feelings, Bye,
+}
+
+/// How a conversation with the player is going.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Parley {
+    pub with: Id,
+    pub said: Vec<(bool, String)>,
+    pub used: Vec<Ask>,
+    /// they were about to use violence when it began
+    pub hostile: bool,
+    pub calmed: bool,
+    pub over: bool,
+    /// things the game must now do
+    pub acts: Vec<Upshot>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Upshot { OpenTrade, Follow, Unfollow, StandDown, Attack, Healed, Rent(f32), Hired, Wed, Paid(f32), Kiss, Leave, Date }
+
+fn odds(s: &Society, who: Id, base: f32, k: Skill, lean: f32) -> f32 {
+    let t = s.p(who).tie(PLAYER).copied().unwrap_or(Tie::new(PLAYER, 0.0));
+    (base + s.p(PLAYER).skill(k) * 0.45 + t.like * 0.3 + t.trust * 0.15 + lean).clamp(0.03, 0.97)
+}
+
+impl Parley {
+    pub fn open(s: &Society, with: Id, hostile: bool, r: &mut Rng) -> Parley {
+        let t = if hostile { Topic::Threat } else { Topic::Greet };
+        Parley { with, said: vec![(false, line(s, with, PLAYER, &t, r))], hostile, ..Default::default() }
+    }
+
+    /// Everything it would make sense to say next.
+    pub fn choices(&self, s: &Society) -> Vec<Choice> {
+        let q = s.p(self.with);
+        let me = s.p(PLAYER);
+        let t = q.tie(PLAYER).copied().unwrap_or(Tie::new(PLAYER, 0.0));
+        let ph = q.pheno.clone();
+        let temper = ph.as_ref().map(|p| p.temper.clone());
+        let (agree, control, aggro) = temper.as_ref().map_or((0.0, 0.0, 0.0), |t| (t.agree, t.self_control, t.aggro));
+        let mut v: Vec<Choice> = vec![];
+        let mut add = |ask: Ask, text: String, check: Option<(Skill, f32)>| {
+            if !self.used.contains(&ask) || matches!(ask, Ask::Trade | Ask::Bye | Ask::Wares | Ask::Gift) {
+                v.push(Choice { ask, text, check });
+            }
+        };
+        let grown = q.adult(&s.clock) && me.adult(&s.clock);
+        if self.hostile && !self.calmed {
+            let heat = q.mood.anger * 0.3 + q.wanted.min(1.0) * 0.05 + aggro * 0.08 - control * 0.08;
+            add(Ask::Calm, "Easy. Nobody has to get hurt here.".into(), Some((Skill::Talk, odds(s, self.with, 0.34, Skill::Talk, -heat + agree * 0.05))));
+            add(Ask::Apologise, "You're right to be angry. I'm sorry.".into(), Some((Skill::Talk, odds(s, self.with, 0.30, Skill::Talk, agree * 0.12 - heat * 0.6))));
+            add(Ask::Threaten, "Look at me. Now look at the door.".into(), Some((Skill::Fight, odds(s, self.with, 0.16, Skill::Fight, t.fear * 0.5 - aggro * 0.1 + q.body.plight() * 0.4))));
+            if me.coins >= 15.0 {
+                add(Ask::Pay, "What would it cost for you to forget this? (15 coins)".into(), Some((Skill::Trade, odds(s, self.with, 0.42, Skill::Trade, if q.has_tag("greedy") { 0.3 } else { 0.0 } - if q.has_tag("honest") { 0.25 } else { 0.0 }))));
+            }
+            add(Ask::Bye, "Then come and try.".into(), None);
+            return v;
+        }
+        if t.known < 0.1 {
+            add(Ask::Name, "I don't think we've met. Who are you?".into(), None);
+        }
+        add(Ask::Work, "What do you do here?".into(), None);
+        add(Ask::Town, "Tell me about this place.".into(), None);
+        add(Ask::News, "Any news?".into(), None);
+        add(Ask::Rumour, "And the things people don't say out loud?".into(), Some((Skill::Talk, odds(s, self.with, 0.30, Skill::Talk, t.trust * 0.3))));
+        add(Ask::Machines, "What do you know about the machines?".into(), None);
+        add(Ask::Feelings, "How are you, really?".into(), None);
+        if q.post.is_some() && matches!(q.role, Role::Keeper | Role::Baker | Role::Butcher | Role::Barkeep | Role::Barista | Role::Smith | Role::Tailor | Role::Tanner | Role::Potter | Role::Glazier | Role::Jeweller | Role::Apothecary | Role::Carpenter | Role::Trader | Role::Cook | Role::Fisher | Role::Dairy | Role::Chandler | Role::Printer) || q.role == Role::Trader {
+            add(Ask::Wares, "Show me what you have.".into(), None);
+        } else {
+            add(Ask::Trade, "Care to trade?".into(), None);
+        }
+        if matches!(q.role, Role::Medic | Role::Nurse | Role::Apothecary) && me.body.plight() > 0.05 {
+            add(Ask::Heal, "I'm hurt. Can you see to it? (8 coins)".into(), None);
+        }
+        if matches!(q.role, Role::Barkeep | Role::Keeper) {
+            add(Ask::Rest, "Is there a bed for the night? (6 coins)".into(), None);
+        }
+        if q.post.is_some_and(|p| s.lots.get(&(p.town, p.lot)).is_some_and(|f| f.owner == q.id)) && me.post.is_none() {
+            add(Ask::Job, "Do you need another pair of hands?".into(), Some((Skill::Craft, odds(s, self.with, 0.38, q.role.skill(), 0.0))));
+        }
+        if grown {
+            if q.follows == PLAYER {
+                add(Ask::Leave, "This is where we part. For now.".into(), None);
+            } else {
+                add(Ask::Join, "Come with me.".into(), Some((Skill::Talk, odds(s, self.with, 0.05, Skill::Talk, t.like * 0.4 + t.trust * 0.3 + if q.post.is_none() { 0.2 } else { -0.1 } + if q.has_tag("adventurous") { 0.2 } else { 0.0 }))));
+            }
+        }
+        add(Ask::Gift, "I brought you something.".into(), None);
+        add(Ask::Compliment, "You've a good way about you.".into(), Some((Skill::Talk, odds(s, self.with, 0.55, Skill::Talk, 0.0))));
+        add(Ask::Joke, "A priest, a goose and a machine walk into a bar.".into(), Some((Skill::Talk, odds(s, self.with, 0.42, Skill::Talk, 0.0))));
+        let could = grown && folk::drawn_to(q, me) && !folk::akin(q, me);
+        if could && q.partner != PLAYER {
+            add(Ask::Flirt, "I keep finding reasons to walk past here.".into(), Some((Skill::Talk, odds(s, self.with, 0.22, Skill::Talk, t.love * 0.6 - if q.partner != 0 { 0.35 } else { 0.0 }))));
+            if t.love > 0.3 {
+                add(Ask::Date, "Spend the evening with me.".into(), Some((Skill::Talk, odds(s, self.with, 0.25, Skill::Talk, t.love * 0.6 - if q.partner != 0 { 0.4 } else { 0.0 }))));
+            }
+            if t.love > 0.6 && t.known > 0.4 && q.partner == 0 && me.partner == 0 {
+                add(Ask::Marry, "Marry me.".into(), Some((Skill::Talk, odds(s, self.with, 0.02, Skill::Talk, t.love * 0.7))));
+            }
+        }
+        if q.partner == PLAYER {
+            add(Ask::Date, "Come out with me tonight.".into(), None);
+            if could && q.male != me.male && q.expecting.is_none() && me.expecting.is_none() {
+                add(Ask::Child, "Do you ever think about having a child?".into(), Some((Skill::Talk, odds(s, self.with, 0.25, Skill::Talk, t.love * 0.5))));
+            }
+            add(Ask::Part, "This isn't working.".into(), None);
+        }
+        add(Ask::Insult, "You're a waste of good boots.".into(), None);
+        add(Ask::Threaten, "Empty your pockets.".into(), Some((Skill::Fight, odds(s, self.with, 0.12, Skill::Fight, t.fear * 0.4 - aggro * 0.1))));
+        add(Ask::Bye, "Goodbye.".into(), None);
+        v
+    }
+
+    /// The player says it. Rolls, answers, and changes what they think of you.
+    pub fn say(&mut self, s: &mut Society, c: &Choice, r: &mut Rng) {
+        let id = self.with;
+        let now = s.clock.t;
+        self.said.push((true, c.text.clone()));
+        self.used.push(c.ask);
+        let won = c.check.is_none_or(|(_, o)| r.chance(o));
+        if let Some((k, _)) = c.check {
+            s.p_mut(PLAYER).practise(k, if won { 0.7 } else { 0.35 });
+        }
+        let town = s.p(id).town;
+        let feel = |s: &mut Society, like: f32, trust: f32| {
+            let t = s.p_mut(id).tie_mut(PLAYER, now);
+            t.like = (t.like + like).clamp(-1.0, 1.0);
+            t.trust = (t.trust + trust).clamp(-1.0, 1.0);
+            t.last = now;
+        };
+        // a proper introduction is worth something
+        {
+            let t = s.p_mut(id).tie_mut(PLAYER, now);
+            t.known = (t.known + 0.05 * (1.0 - t.known)).min(1.0);
+        }
+        s.p_mut(id).need.company = (s.p(id).need.company + 0.04).min(1.0);
+        let say = |s: &Society, t: Topic, r: &mut Rng| line(s, id, PLAYER, &t, r);
+        let role = s.p(id).role;
+        let text = match c.ask {
+            Ask::Name => {
+                let p = s.p(id);
+                let t = format!("{}. {} here, if you hadn't guessed.", p.name(), if matches!(role, Role::None) { "Nobody in particular".into() } else { cap(role.title()) });
+                s.p_mut(id).tie_mut(PLAYER, now).known += 0.12;
+                t
+            }
+            Ask::Work => match (role, s.p(id).post) {
+                (Role::None, _) => "Nothing, at the moment. I'm open to offers.".into(),
+                (_, Some(p)) => {
+                    let f = s.lots.get(&(p.town, p.lot)).map_or("the place".into(), |f| f.name.clone());
+                    let mine = s.lots.get(&(p.town, p.lot)).is_some_and(|f| f.owner == id);
+                    let (a, b) = role.shift();
+                    format!("{} {} from {} until {}. {}", if mine { "I keep" } else { "I work at" }, f, clock(a), clock(b), say(s, Topic::Work, r))
+                }
+                _ => format!("I'm a {}. {}", role.title(), say(s, Topic::Work, r)),
+            },
+            Ask::Town => {
+                let q = &s.land.history.places[town as usize];
+                let e = s.land.history.about(town);
+                let past = if e.is_empty() { String::new() } else { format!(" {}", r.pick(&e).text) };
+                format!("{} has stood since the year {}. There are {} of us.{past}", q.name, q.founded, s.towns[town as usize].folk.len())
+            }
+            Ask::News => {
+                let v: Vec<Memory> = s.p(id).memory.iter().filter(|m| m.act.weigh().1 >= 0.3 && !s.p(PLAYER).memory.iter().any(|o| o.act == m.act && o.by == m.by && o.to == m.to)).cloned().collect();
+                match v.iter().max_by(|a, b| a.vivid(now).total_cmp(&b.vivid(now))) {
+                    Some(m) => {
+                        let m = m.clone();
+                        s.p_mut(PLAYER).remember(Memory { sure: m.sure * 0.85, from: id, ..m.clone() });
+                        say(s, Topic::Tale(m), r)
+                    }
+                    None => "Nothing worth the breath. Quiet's good.".into(),
+                }
+            }
+            Ask::Rumour if won => {
+                let v: Vec<Memory> = s.p(id).memory.iter().filter(|m| m.feel < -0.3).cloned().collect();
+                if v.is_empty() {
+                    "If there's a secret in this town nobody has trusted me with it.".into()
+                } else {
+                    let m = r.pick(&v).clone();
+                    s.p_mut(PLAYER).remember(Memory { sure: m.sure * 0.85, from: id, ..m.clone() });
+                    format!("Not so loud. {}", say(s, Topic::Tale(m), r))
+                }
+            }
+            Ask::Rumour => { feel(s, -0.02, -0.04); "I don't know what you mean.".into() }
+            Ask::Machines => {
+                let w = s.land.history.places.iter().filter(|p| p.kind == Size::Works).min_by_key(|p| (p.x - s.land.history.places[town as usize].x).abs() + (p.z - s.land.history.places[town as usize].z).abs());
+                let dir = w.map_or("out there", |w| compass(w.x - s.land.history.places[town as usize].x, w.z - s.land.history.places[town as usize].z));
+                let lost = s.p(id).memory.iter().any(|m| matches!(m.act, Deed::Vanished | Deed::Machine));
+                if lost { format!("They took someone from me. The tracks went {dir}. Nobody followed them. Nobody follows them.") } else { r.pick(&["They come at night and they count us.", "They don't hate us. A farmer doesn't hate wheat.", "Rust on the outside. You don't want to know about the inside.", "Ring the bell, put out the lamps, and don't be the one furthest from the wall."]).to_string() + &format!(" They come from the {dir}.") }
+            }
+            Ask::Feelings => { feel(s, 0.03, 0.05); say(s, Topic::Feeling, r) }
+            Ask::Wares | Ask::Trade => {
+                if s.p(id).tie(PLAYER).is_some_and(|t| t.like < -0.5) {
+                    "Not with you.".into()
+                } else {
+                    self.acts.push(Upshot::OpenTrade);
+                    say(s, Topic::Sell, r)
+                }
+            }
+            Ask::Heal => {
+                if s.p(PLAYER).coins < 8.0 { "Bring me the money, or bring me worse than that.".into() } else {
+                    s.p_mut(PLAYER).coins -= 8.0;
+                    s.p_mut(id).coins += 8.0;
+                    self.acts.push(Upshot::Healed);
+                    "Hold still. This is going to sting.".into()
+                }
+            }
+            Ask::Rest => {
+                if s.p(PLAYER).coins < 6.0 { "Six coins. When you have them.".into() } else {
+                    s.p_mut(PLAYER).coins -= 6.0;
+                    s.p_mut(id).coins += 6.0;
+                    self.acts.push(Upshot::Rent(6.0));
+                    "Up the stairs, any door that's open. Don't mind the noise.".into()
+                }
+            }
+            Ask::Job if won => { self.acts.push(Upshot::Hired); "Can you start now? Good. Don't touch anything until I show you.".into() }
+            Ask::Job => "I've barely enough for myself. Try me in a month.".into(),
+            Ask::Join if won => { self.acts.push(Upshot::Follow); feel(s, 0.05, 0.05); "Let me get my coat. No. Never mind the coat.".into() }
+            Ask::Join => say(s, Topic::Refuse, r),
+            Ask::Leave => { self.acts.push(Upshot::Unfollow); "You know where I'll be.".into() }
+            Ask::Gift => { self.acts.push(Upshot::OpenTrade); "For me? What is it?".into() }
+            Ask::Compliment if won => { feel(s, 0.07, 0.02); s.p_mut(id).mood.joy = (s.p(id).mood.joy + 0.2).min(1.0); say(s, Topic::Thanks, r) }
+            Ask::Compliment => "Hm. What do you want?".into(),
+            Ask::Joke if won => { feel(s, 0.06, 0.01); s.p_mut(id).mood.joy = (s.p(id).mood.joy + 0.3).min(1.0); say(s, Topic::Laugh, r) }
+            Ask::Joke => "I don't get it.".into(),
+            Ask::Flirt if won => {
+                feel(s, 0.05, 0.02);
+                let t = s.p_mut(id).tie_mut(PLAYER, now);
+                t.love = (t.love + 0.14).min(1.0);
+                s.p_mut(id).mood.love = (s.p(id).mood.love + 0.35).min(1.0);
+                say(s, Topic::Flirt, r)
+            }
+            Ask::Flirt => { feel(s, -0.04, 0.0); if s.p(id).partner != 0 { "I'm married. You knew that.".into() } else { "That's... no.".into() } }
+            Ask::Date if won => { self.acts.push(Upshot::Date); let t = s.p_mut(id).tie_mut(PLAYER, now); t.love = (t.love + 0.10).min(1.0); feel(s, 0.06, 0.04); "Yes. Give me a moment to look like I meant to look like this.".into() }
+            Ask::Date => "Not tonight.".into(),
+            Ask::Marry if won => { self.acts.push(Upshot::Wed); "Yes. Yes, you idiot, yes.".into() }
+            Ask::Marry => { feel(s, -0.03, 0.02); "Ask me again when I've stopped being frightened of the question.".into() }
+            Ask::Child if won => { self.acts.push(Upshot::Kiss); "I do. I didn't know how to say it.".into() }
+            Ask::Child => "Not yet. Ask me when the bell's been quiet for a year.".into(),
+            Ask::Part => { s.part(id, PLAYER); self.over = true; "I know. I've known for a while.".into() }
+            Ask::Insult => {
+                feel(s, -0.18, -0.08);
+                s.p_mut(id).mood.anger = (s.p(id).mood.anger + 0.4).min(1.0);
+                let hot = s.p_mut(id).pheno().temper.aggro + s.p(id).mood.anger > 1.1;
+                if hot && s.p(id).adult(&s.clock) { self.hostile = true; self.calmed = false; say(s, Topic::Threat, r) } else { say(s, Topic::Insult, r) }
+            }
+            Ask::Threaten if self.hostile => {
+                if won { self.settle(s, false); say(s, Topic::Yield, r) } else { feel(s, -0.1, -0.1); self.acts.push(Upshot::Attack); self.over = true; say(s, Topic::Threat, r) }
+            }
+            Ask::Threaten if won => {
+                let n = (s.p(id).coins * r.range(0.3, 0.8)).floor();
+                s.p_mut(id).coins -= n;
+                s.p_mut(PLAYER).coins += n;
+                s.p_mut(PLAYER).wanted += 18.0;
+                s.deed(Deed::Stole, PLAYER, id, town, None, String::new());
+                let t = s.p_mut(id).tie_mut(PLAYER, now);
+                t.fear = (t.fear + 0.5).min(1.0);
+                self.acts.push(Upshot::Paid(n));
+                self.over = true;
+                say(s, Topic::Yield, r)
+            }
+            Ask::Threaten => { feel(s, -0.35, -0.4); s.p_mut(PLAYER).wanted += 6.0; self.hostile = true; if s.p(id).role.armed() { self.acts.push(Upshot::Attack); self.over = true; } say(s, Topic::Threat, r) }
+            Ask::Calm | Ask::Apologise if won => { feel(s, 0.10, 0.06); self.settle(s, true); "Fine. Fine! Just... stay where I can see you.".into() }
+            Ask::Calm | Ask::Apologise => { s.p_mut(id).mood.anger = (s.p(id).mood.anger + 0.05).min(1.0); r.pick(&["Too late for that.", "Words.", "You should have said that before."]).to_string() }
+            Ask::Pay if won => { s.p_mut(PLAYER).coins -= 15.0; s.p_mut(id).coins += 15.0; self.settle(s, true); "I never saw you.".into() }
+            Ask::Pay => { feel(s, -0.05, -0.1); "You think that's what this is about?".into() }
+            Ask::Bye => {
+                self.over = true;
+                if self.hostile && !self.calmed { self.acts.push(Upshot::Attack); say(s, Topic::Threat, r) } else { self.acts.push(Upshot::Leave); say(s, Topic::Bye, r) }
+            }
+        };
+        self.said.push((false, text));
+        if self.used.len() == 1 && !self.hostile {
+            s.p_mut(id).remember(Memory { when: now, act: Deed::Talked, by: PLAYER, to: id, place: town, feel: 0.1, sure: 1.0, from: 0, note: String::new() });
+        }
+    }
+
+    fn settle(&mut self, s: &mut Society, willing: bool) {
+        self.calmed = true;
+        self.acts.push(Upshot::StandDown);
+        let p = s.p_mut(self.with);
+        p.mood.anger *= 0.25;
+        if !willing {
+            p.mood.fear = (p.mood.fear + 0.4).min(1.0);
+        }
+    }
+}
+
+fn cap(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
+}
+fn clock(h: f32) -> String {
+    let h = h % 24.0;
+    match h.round() as i32 { 0 | 24 => "midnight".into(), 12 => "noon".into(), n if n < 12 => format!("{n} in the morning"), n if n < 18 => format!("{} in the afternoon", n - 12), n => format!("{} at night", n - 12) }
+}
+pub fn compass(dx: i32, dz: i32) -> &'static str {
+    let a = (dx as f32).atan2(-dz as f32).to_degrees().rem_euclid(360.0);
+    ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"][((a + 22.5) / 45.0) as usize % 8]
+}
+
+/// What the player has come to be known as, in a town or in the world at large.
+pub fn standing(s: &Society, town: Option<u16>) -> Vec<(&'static str, f32)> {
+    let folk: Vec<&Person> = match town {
+        Some(t) => s.towns[t as usize].folk.iter().map(|i| s.p(*i)).collect(),
+        None => s.people.iter().skip(2).filter(|p| p.alive()).collect(),
+    };
+    let n = folk.len().max(1) as f32;
+    let (mut like, mut fear, mut love, mut known) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+    for t in folk.iter().filter_map(|p| p.tie(PLAYER)) {
+        like += t.like;
+        fear += t.fear;
+        love += t.love;
+        known += 1.0;
+    }
+    let me = s.p(PLAYER);
+    let count = |a: Deed| me.memory.iter().filter(|m| m.act == a && m.by == PLAYER).count() as f32;
+    let k = known.max(1.0);
+    let mut v = vec![
+        ("hero", (count(Deed::Saved) * 0.35 + count(Deed::Healed) * 0.12).min(1.0)),
+        ("murderer", (count(Deed::Killed) * 0.4).min(1.0)),
+        ("thief", (count(Deed::Stole) * 0.25).min(1.0)),
+        ("thug", (count(Deed::Hit) * 0.12 + count(Deed::Shocked) * 0.10 + count(Deed::Shot) * 0.2).min(1.0)),
+        ("heartbreaker", (love / k * 1.5 + count(Deed::Parted) * 0.2).min(1.0)),
+        ("wayfarer", (count(Deed::Explored) * 0.1).min(1.0)),
+        ("master builder", (count(Deed::Built) * 0.2).min(1.0)),
+        ("well liked", (like / k).max(0.0)),
+        ("despised", (-like / k).max(0.0)),
+        ("feared", (fear / k).min(1.0)),
+        ("wealthy", ((me.coins - 300.0) / 2000.0).clamp(0.0, 1.0)),
+        ("stranger", (1.0 - known / n * 3.0).max(0.0)),
+    ];
+    v.retain(|x| x.1 > 0.12);
+    v.sort_by(|a, b| b.1.total_cmp(&a.1));
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::society::tests::world;
+    use super::*;
+
+    #[test]
+    fn people_have_things_to_say() {
+        let mut s = world(5);
+        let mut r = Rng::new(3);
+        s.advance(s.clock.t + 300.0);
+        let mut seen = std::collections::HashSet::new();
+        for i in (20..2000).step_by(7) {
+            let a = i as Id;
+            let Some(b) = s.p(a).ties.iter().map(|t| t.who).find(|b| *b > 1) else { continue };
+            let t = topic(&s, a, b, &mut r);
+            let l = line(&s, a, b, &t, &mut r);
+            assert!(!l.contains('{') && !l.is_empty(), "{t:?}: {l}");
+            let k = reply(&s, b, a, &t, &mut r);
+            let l2 = line(&s, b, a, &k, &mut r);
+            assert!(!l2.contains('{'), "{k:?}: {l2}");
+            if seen.len() < 9 && i % 91 == 6 || matches!(t, Topic::Tale(_)) && seen.len() < 9 {
+                eprintln!("{} ({}): {l}\n    {} ({}): {l2}", s.p(a).given, s.p(a).role.title(), s.p(b).given, s.p(b).role.title());
+            }
+            seen.insert(l);
+        }
+        assert!(seen.len() > 120, "only {} different lines", seen.len());
+    }
+
+    #[test]
+    fn an_angry_man_can_be_talked_down() {
+        let mut s = world(5);
+        let mut r = Rng::new(8);
+        s.people[1].died = None;
+        s.people[1].given = "Ash".into();
+        s.people[1].born = s.clock.t - 25.0 * 48.0 * 1440.0;
+        s.people[1].skills[Skill::Talk as usize] = 0.7;
+        let id = (20..4000).find(|i| s.p(*i).adult(&s.clock) && s.p(*i).role == Role::Guard).expect("a guard");
+        let (mut calm, mut blows) = (0, 0);
+        for _ in 0..200 {
+            s.p_mut(id).ties.retain(|t| t.who != PLAYER);
+            s.p_mut(id).mood.anger = 0.6;
+            let mut p = Parley::open(&s, id, true, &mut r);
+            for _ in 0..3 {
+                let v = p.choices(&s);
+                assert!(v.iter().all(|c| c.check.is_none_or(|(_, o)| (0.0..=1.0).contains(&o))));
+                let c = v[0].clone();
+                p.say(&mut s, &c, &mut r);
+                if p.over || p.calmed {
+                    break;
+                }
+            }
+            if p.calmed { calm += 1 } else { blows += 1 }
+            assert_eq!(p.calmed, p.acts.contains(&Upshot::StandDown));
+        }
+        eprintln!("talked down {calm}, not {blows}");
+        assert!(calm > 60 && blows > 5);
+        // and an ordinary chat has plenty to offer
+        let p = Parley::open(&s, id, false, &mut r);
+        let v = p.choices(&s);
+        assert!(v.len() > 9);
+        eprintln!("{:?}", v.iter().map(|c| c.text.as_str()).collect::<Vec<_>>());
+        // no child is ever offered romance
+        let kid = (20..9000).find(|i| { let a = s.p(*i).age(&s.clock); s.p(*i).alive() && a > 8.0 && a < 17.0 }).expect("a child");
+        let k = Parley::open(&s, kid, false, &mut r);
+        assert!(k.choices(&s).iter().all(|c| !matches!(c.ask, Ask::Flirt | Ask::Date | Ask::Marry | Ask::Child | Ask::Join)));
+    }
+}

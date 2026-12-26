@@ -1,0 +1,2098 @@
+//! Everyone at once: errands, meetings, gossip, love, money, birth and burial.
+//!
+//! Nobody is ever switched off. Someone out of sight lives by appointments: they decide,
+//! set out, arrive and finish at known times, so eleven thousand lives cost a few
+//! milliseconds a second. Anyone near the player keeps the same errand and walks it.
+
+use super::folk::{self, Firm, Lots};
+use super::item::{self, *};
+use super::market::{labour, Market};
+use super::item::Med as Dose;
+use super::mind::*;
+use super::person::{Id, *};
+use crate::civ::arch::{self, Cat, *};
+use crate::civ::history::Kind as Size;
+use crate::civ::land::Land;
+use crate::civ::town::{Spot, SpotKind};
+use crate::genome::{Genome, HUMAN};
+use crate::rng::{hash, Rng};
+use crate::time::{Clock, DAY, HOUR};
+use crate::world::block::*;
+use crate::world::map::{mi, Biome, CELL, MAP};
+use crate::world::props::p;
+use rustc_hash::{FxHashMap, FxHashSet};
+use serde::{Deserialize, Serialize};
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+use std::sync::Arc;
+
+/// Something worth telling.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct News {
+    pub t: f64,
+    pub town: u16,
+    pub act: Deed,
+    pub by: Id,
+    pub to: Id,
+    pub text: String,
+}
+
+/// A place someone has walked to and come back from.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Find {
+    pub cell: (i32, i32),
+    pub what: String,
+    pub worth: f32,
+    pub by: Id,
+    pub t: f64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct TownState {
+    pub market: Market,
+    pub folk: Vec<Id>,
+    /// lots that serve each goal
+    #[serde(skip)]
+    pub uses: Vec<Vec<u16>>,
+    pub alarm: f32,
+    pub treasury: f32,
+    pub finds: Vec<Find>,
+    pub news: Vec<News>,
+    /// births, deaths, weddings since the story began
+    pub born: u32,
+    pub died: u32,
+    pub wed: u32,
+    /// lots under construction, with how far along they are
+    pub sites: Vec<(u16, f32)>,
+}
+
+pub struct Society {
+    pub seed: u64,
+    pub clock: Clock,
+    pub land: Arc<Land>,
+    pub people: Vec<Person>,
+    pub lots: Lots,
+    pub towns: Vec<TownState>,
+    /// one network to a people, and one for the taken
+    pub nets: Vec<Net>,
+    pub errands: Vec<Option<Errand>>,
+    thoughts: Vec<Option<Box<(Thought, f32)>>>,
+    queue: BinaryHeap<Reverse<(u64, Id)>>,
+    /// who has business where
+    here: FxHashMap<(u16, u16), Vec<Id>>,
+    taken: FxHashSet<(u16, u16, u16)>,
+    /// people the player can see, stepped elsewhere
+    pub live: FxHashSet<Id>,
+    /// where explorers' feet have been worth following; fades
+    pub trail: Vec<f32>,
+    pub known: FxHashSet<(i32, i32)>,
+    pub rng: Rng,
+    /// game minutes to a real second
+    pub pace: f32,
+    pub aging: bool,
+    today: i64,
+    /// since last asked: things a player might be told
+    pub notable: Vec<News>,
+    pub rain: f32,
+    pub cold: f32,
+}
+
+/// What each kind of place is good for.
+pub fn serves(a: u16) -> &'static [Goal] {
+    use Goal::*;
+    match a {
+        BAKERY | STREETFOOD | NOODLES | MARKET_HALL => &[Eat, Shop],
+        CAFE | TEAHOUSE => &[Eat, Drink, Chat, Court, Rest, Read],
+        TAVERN | INN | MEGA_HULK => &[Eat, Drink, Drinkup, Chat, Court],
+        RESTAURANT | HOTEL => &[Eat, Court, Drinkup],
+        CLUB | CASINO => &[Drinkup, Fun],
+        THEATRE | MUSIC_HALL | ARCADE | GYM | ARENA => &[Fun, Court],
+        BATHHOUSE => &[Wash, Fun, Chat, Rest],
+        BANDSTAND | MONUMENT | OBSERVATORY | ARCH | WHARF | LIGHTHOUSE => &[Stroll, Court, Fun],
+        PARK => &[Stroll, Court, Play, Rest, Chat, Read],
+        PLAYGROUND => &[Play],
+        WELLHOUSE => &[Drink, Chat, Stroll],
+        TOILETS => &[Relieve],
+        LIBRARY | MUSEUM => &[Read, Fun, Stroll],
+        BOOKSHOP => &[Shop, Read],
+        SCHOOL | ORPHANAGE | ACADEMY => &[Learn],
+        CHAPEL | CATHEDRAL | TEMPLE | SHRINE | MONASTERY | PAGODA | MEGA_TEMPLE | MEGA_ZIGGURAT => &[Worship, Mourn],
+        GRAVEYARD => &[Mourn, Stroll],
+        HOSPITAL | CLINIC => &[Heal],
+        PHARMACY => &[Heal, Shop],
+        WATCH_HOUSE | BARRACKS | GATEHOUSE | WATCHTOWER => &[Guard],
+        GROCER | GENERAL | BUTCHER | TAILOR | COBBLER | MART | DEPARTMENT | FLORIST | TOYSHOP | JEWELLER | TOOLSHOP | FURNITURE | ELECTRONICS | FISHERY | DAIRY | SOAPWORKS => &[Shop],
+        MEGA_DOME | MEGA_SPIRE | MEGA_KEEP | MEGA_HALL | MEGA_PIT => &[Stroll, Fun],
+        ORCHARD | FIELD => &[Stroll, Forage],
+        _ => &[],
+    }
+}
+
+fn ticks(t: f64) -> u64 {
+    (t.max(0.0) * 64.0) as u64
+}
+
+/// What came of two people spending time together.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Meeting {
+    /// how much warmer or cooler the first feels about the second, and the reverse
+    pub warm: [f32; 2],
+    /// index of the memory the first told the second, if any
+    pub told: Option<Memory2>,
+    pub quarrel: bool,
+    pub engaged: bool,
+    pub kiss: bool,
+}
+/// A memory without its note, small enough to pass about.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Memory2 {
+    pub act: Deed,
+    pub by: Id,
+    pub to: Id,
+    pub place: u16,
+    pub when: f64,
+    pub sure: f32,
+}
+
+impl Society {
+    pub fn new(land: Arc<Land>, clock: Clock, people: Vec<Person>, lots: Lots, seed: u64) -> Society {
+        let n = people.len();
+        let towns: Vec<TownState> = land
+            .towns
+            .iter()
+            .map(|t| TownState { treasury: 120.0 + 260.0 * t.wealth, ..Default::default() })
+            .collect();
+        let mut s = Society {
+            seed,
+            clock,
+            people,
+            lots,
+            towns,
+            nets: (0..10).map(|c| Net::new(hash(seed, &[c, 0x4E7]))).collect(),
+            errands: vec![None; n],
+            thoughts: (0..n).map(|_| None).collect(),
+            queue: BinaryHeap::new(),
+            here: Default::default(),
+            taken: Default::default(),
+            live: Default::default(),
+            trail: vec![0.0; (MAP * MAP) as usize],
+            known: Default::default(),
+            rng: Rng::new(hash(seed, &[0x50C])),
+            pace: 0.6,
+            aging: true,
+            today: clock.day(),
+            notable: vec![],
+            rain: 0.0,
+            cold: 0.3,
+            land,
+        };
+        s.index();
+        for i in 2..n as Id {
+            if s.people[i as usize].alive() {
+                s.first(i);
+            }
+        }
+        s
+    }
+
+    /// Work out who lives where and what each building is for. Also after loading.
+    pub fn index(&mut self) {
+        for t in &mut self.towns {
+            t.folk.clear();
+            t.uses = vec![vec![]; NG];
+        }
+        for p in self.people.iter().skip(2).filter(|p| p.alive()) {
+            self.towns[p.town as usize].folk.push(p.id);
+        }
+        for (ti, t) in self.land.towns.iter().enumerate() {
+            for (li, l) in t.lots.iter().enumerate() {
+                for g in serves(l.order.arch) {
+                    self.towns[ti].uses[*g as usize].push(li as u16);
+                }
+                self.known.insert((l.stand.x >> 5, l.stand.z >> 5));
+            }
+        }
+        self.errands.resize(self.people.len(), None);
+        self.thoughts.resize_with(self.people.len(), || None);
+        // errands that survived a save go back into the diary
+        self.here.clear();
+        self.queue.clear();
+        self.taken.clear();
+        for (i, e) in self.errands.iter().enumerate() {
+            if let Some(e) = e {
+                self.queue.push(Reverse((ticks(e.until), i as Id)));
+                if let Some(l) = e.lot {
+                    self.here.entry(l).or_default().push(i as Id);
+                    if e.spot != u16::MAX {
+                        self.taken.insert((l.0, l.1, e.spot));
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn p(&self, id: Id) -> &Person {
+        &self.people[id as usize]
+    }
+    pub fn p_mut(&mut self, id: Id) -> &mut Person {
+        &mut self.people[id as usize]
+    }
+    pub fn pair(&mut self, a: Id, b: Id) -> (&mut Person, &mut Person) {
+        assert_ne!(a, b);
+        let (lo, hi) = (a.min(b) as usize, a.max(b) as usize);
+        let (x, y) = self.people.split_at_mut(hi);
+        if a < b { (&mut x[lo], &mut y[0]) } else { (&mut y[0], &mut x[lo]) }
+    }
+    pub fn spot(&self, l: (u16, u16), s: u16) -> Option<&Spot> {
+        self.land.towns.get(l.0 as usize)?.lots.get(l.1 as usize)?.spots.get(s as usize)
+    }
+    pub fn arch(&self, l: (u16, u16)) -> u16 {
+        self.land.towns[l.0 as usize].lots[l.1 as usize].order.arch
+    }
+    pub fn entry(&self, l: (u16, u16)) -> [f32; 3] {
+        let e = self.land.towns[l.0 as usize].lots[l.1 as usize].entry;
+        [e[0] as f32 + 0.5, e[1] as f32, e[2] as f32 + 0.5]
+    }
+    /// Those at a place who have actually arrived.
+    pub fn present(&self, l: (u16, u16)) -> impl Iterator<Item = Id> + '_ {
+        let now = self.clock.t;
+        self.here.get(&l).into_iter().flatten().copied().filter(move |i| self.errands[*i as usize].as_ref().is_some_and(|e| e.arrive <= now))
+    }
+    pub fn owner(&self, l: (u16, u16), spot: u16) -> Id {
+        self.lots.get(&l).and_then(|f| f.benches.iter().find(|b| b.0 == spot)).map_or(0, |b| b.1)
+    }
+
+    // ------------------------------------------------------------- the diary
+
+    /// The story opens at seven in the morning: most are abed.
+    fn first(&mut self, id: Id) {
+        let ph = self.people[id as usize].pheno();
+        let q = &self.people[id as usize];
+        let up = bedtime(q, &ph, q.age(&self.clock));
+        let h = self.clock.hour();
+        if q.role == Role::Stock {
+            let until = self.clock.t + self.rng.range(2.0, 9.0) as f64 * HOUR;
+            let at = q.at;
+            let t = q.town;
+            let spots: Vec<[f32; 3]> = self.land.towns[t as usize].lots.iter().flat_map(|l| l.spots.iter()).filter(|s| matches!(s.what, SpotKind::Bed(_)) || s.room == "pens").map(|s| s.at).collect();
+            let to = if spots.is_empty() { let s = &self.land.history.places[t as usize]; [s.x as f32, at[1], s.z as f32] } else { *self.rng.pick(&spots) };
+            self.people[id as usize].at = to;
+            self.set(id, Errand { goal: Goal::Rest, lot: None, spot: u16::MAX, with: 0, set_out: self.clock.t, arrive: self.clock.t, until, from: to, to, why: "the gate does not open from inside".into() });
+            return;
+        }
+        if asleep_hours(h, up) {
+            let left = (up.1 - 24.0 - h).max(0.05) + self.rng.f32() * 0.4;
+            if let Some(mut e) = self.arrange(id, Goal::Sleep, "it is late") {
+                e.arrive = self.clock.t;
+                e.until = self.clock.t + left as f64 * HOUR;
+                e.from = e.to;
+                self.people[id as usize].at = e.to;
+                self.set(id, e);
+                return;
+            }
+        }
+        self.next(id);
+    }
+
+    fn set(&mut self, id: Id, e: Errand) {
+        self.queue.push(Reverse((ticks(e.until), id)));
+        if let Some(l) = e.lot {
+            self.here.entry(l).or_default().push(id);
+            if e.spot != u16::MAX {
+                self.taken.insert((l.0, l.1, e.spot));
+            }
+        }
+        self.people[id as usize].doing = doing(e.goal);
+        self.errands[id as usize] = Some(e);
+    }
+
+    /// Lay an errand aside, done or not.
+    pub fn drop_errand(&mut self, id: Id) -> Option<Errand> {
+        let e = self.errands[id as usize].take()?;
+        if let Some(l) = e.lot {
+            if let Some(v) = self.here.get_mut(&l) {
+                v.retain(|x| *x != id);
+            }
+            if e.spot != u16::MAX {
+                self.taken.remove(&(l.0, l.1, e.spot));
+            }
+        }
+        Some(e)
+    }
+
+    /// Carry the world forward. Returns how many appointments came due.
+    pub fn advance(&mut self, to: f64) -> usize {
+        let mut n = 0;
+        while let Some(Reverse((t, id))) = self.queue.peek().copied() {
+            let t = t as f64 / 64.0;
+            if t > to {
+                break;
+            }
+            self.queue.pop();
+            if t > self.clock.t {
+                self.pass(t);
+            }
+            // someone in sight finishes in their own time
+            if self.live.contains(&id) || !self.people[id as usize].alive() {
+                continue;
+            }
+            if self.errands[id as usize].as_ref().is_some_and(|e| ticks(e.until) <= ticks(t) + 1) {
+                self.finish(id);
+                if self.people[id as usize].alive() {
+                    self.next(id);
+                }
+                n += 1;
+            }
+        }
+        self.pass(to);
+        n
+    }
+
+    fn pass(&mut self, t: f64) {
+        self.clock.t = self.clock.t.max(t);
+        while self.clock.day() > self.today {
+            self.today += 1;
+            self.midnight();
+        }
+    }
+
+    /// Put someone back in the diary after they have been in sight.
+    pub fn resume(&mut self, id: Id) {
+        if self.live.remove(&id) && self.people[id as usize].alive() {
+            match &mut self.errands[id as usize] {
+                Some(e) => {
+                    // the remaining walk is taken from where they stand
+                    let at = self.people[id as usize].at;
+                    let d = (at[0] - e.to[0]).hypot(at[2] - e.to[2]);
+                    let len = e.until - e.arrive;
+                    if self.clock.t < e.arrive || d > 6.0 {
+                        e.from = at;
+                        e.set_out = self.clock.t;
+                        e.arrive = self.clock.t + (d * 1.25 / 1.4 * self.pace) as f64;
+                        e.until = e.arrive + len.max(5.0);
+                    }
+                    e.until = e.until.max(self.clock.t + 1.0);
+                    self.queue.push(Reverse((ticks(e.until), id)));
+                }
+                None => self.next(id),
+            }
+        }
+    }
+
+    /// Where someone out of sight is just now.
+    pub fn whereabouts(&self, id: Id) -> [f32; 3] {
+        let p = &self.people[id as usize];
+        let Some(e) = &self.errands[id as usize] else { return p.at };
+        if self.live.contains(&id) || e.arrive <= e.set_out {
+            return p.at;
+        }
+        let k = ((self.clock.t - e.set_out) / (e.arrive - e.set_out)).clamp(0.0, 1.0) as f32;
+        [e.from[0] + (e.to[0] - e.from[0]) * k, e.from[1] + (e.to[1] - e.from[1]) * k, e.from[2] + (e.to[2] - e.from[2]) * k]
+    }
+
+    pub fn moment(&self, id: Id) -> Moment {
+        let p = &self.people[id as usize];
+        let t = &self.towns[p.town as usize];
+        let up = |i: Id| self.people.get(i as usize).is_some_and(|q| q.alive() && q.town == p.town) && self.errands[i as usize].as_ref().is_some_and(|e| !matches!(e.goal, Goal::Sleep | Goal::Work | Goal::Explore | Goal::Trade));
+        let dear = p.ties.iter().filter(|t| t.love > 0.35 || t.kin == Kin::Spouse).any(|t| up(t.who));
+        let friend = p.ties.iter().filter(|t| t.like > 0.35 && t.kin != Kin::Spouse).take(6).any(|t| up(t.who));
+        Moment {
+            hour: self.clock.hour(),
+            weekday: self.clock.weekday(),
+            rain: self.rain,
+            cold: self.cold,
+            dark: self.clock.is_night(),
+            sweetheart: dear,
+            friend,
+            alarm: t.alarm,
+            sites: !t.sites.is_empty(),
+        }
+    }
+
+    /// Decide what to do now and set about it.
+    pub fn next(&mut self, id: Id) {
+        let i = id as usize;
+        if self.people[i].role == Role::Stock {
+            self.first(id);
+            return;
+        }
+        let ph = self.people[i].pheno();
+        let m = self.moment(id);
+        let net = &self.nets[(self.people[i].culture as usize).min(9)];
+        let t = net.think(senses(&self.people[i], &ph, &self.clock, &m));
+        let list = weigh(&self.people[i], &ph, &self.clock, &m, &t);
+        let before = wellbeing(&self.people[i].need, &self.people[i].mood);
+        self.thoughts[i] = Some(Box::new((t, before)));
+        for (g, _, why) in list.iter().take(9) {
+            if let Some(e) = self.arrange(id, *g, why) {
+                self.set(id, e);
+                return;
+            }
+        }
+        let at = self.people[i].at;
+        let now = self.clock.t;
+        self.set(id, Errand { goal: Goal::Rest, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive: now, until: now + 40.0, from: at, to: at, why: "nothing better to do".into() });
+    }
+
+    /// The network's view of someone's present choice, for whoever is looking inside.
+    pub fn thought(&self, id: Id) -> Option<&Thought> {
+        self.thoughts[id as usize].as_ref().map(|t| &t.0)
+    }
+
+    fn walk(&self, a: [f32; 3], b: [f32; 3]) -> f64 {
+        ((a[0] - b[0]).hypot(a[2] - b[2]) * 1.25 / 1.4 * self.pace) as f64
+    }
+
+    /// Turn a wish into a place, a time and perhaps a companion.
+    pub fn arrange(&mut self, id: Id, g: Goal, why: &str) -> Option<Errand> {
+        let now = self.clock.t;
+        let hour = self.clock.hour();
+        let q = &self.people[id as usize];
+        let (town, home, at) = (q.town, q.home, q.at);
+        let homely = home.map(|h| (h.town, h.lot));
+        let (lo, hi) = g.hours();
+        let mut span = self.rng.range(lo, hi);
+        let mut with = 0;
+        let mut place: Option<((u16, u16), u16)> = None;
+        let mut to: Option<[f32; 3]> = None;
+        match g {
+            Goal::Sleep => {
+                let ph = self.people[id as usize].pheno();
+                let q = &self.people[id as usize];
+                let (bed, up) = bedtime(q, &ph, q.age(&self.clock));
+                let left = (up - hour).rem_euclid(24.0);
+                span = if asleep_hours(hour, (bed, up)) { left.max(1.0) } else { span.min(3.0) };
+                let h = home?;
+                place = Some(((h.town, h.lot), h.spot));
+            }
+            Goal::Work => {
+                let w = q.post?;
+                if w.town != town {
+                    return None;
+                }
+                let (_, end) = q.role.shift();
+                let h = if hour + 24.0 < end { hour + 24.0 } else { hour };
+                span = span.min((end - h).max(0.6));
+                place = Some(((w.town, w.lot), w.spot));
+            }
+            Goal::Learn => {
+                span = (q.role.shift().1 - hour).clamp(1.0, 5.0);
+                place = self.pick_place(id, g).map(|l| (l, self.seat(l)));
+            }
+            Goal::Guard => {
+                // half the watch sits at the desk, half walks
+                let desk = q.post;
+                if let Some(w) = desk.filter(|_| crate::rng::hash01(id as u64, &[now as i64]) < 0.4) {
+                    place = Some(((w.town, w.lot), w.spot));
+                } else {
+                    let l = self.pick_any(town)?;
+                    place = Some((l, u16::MAX));
+                    span = span.min(1.2);
+                }
+            }
+            Goal::Build => {
+                let (l, _) = *self.towns[town as usize].sites.first()?;
+                place = Some(((town, l), u16::MAX));
+            }
+            Goal::Visit => {
+                let mut v: Vec<(f32, Id)> = q
+                    .ties
+                    .iter()
+                    .filter(|t| t.like > 0.2 && t.kin != Kin::Spouse && t.who != 0)
+                    .filter(|t| self.people[t.who as usize].town == town && self.people[t.who as usize].alive() && self.people[t.who as usize].home.map(|h| (h.town, h.lot)) != homely)
+                    .map(|t| (t.like + ((now - t.last) / DAY).min(8.0) as f32 * 0.1, t.who))
+                    .collect();
+                v.sort_by(|a, b| b.0.total_cmp(&a.0));
+                let host = v.iter().map(|x| x.1).find(|i| {
+                    let p = &self.people[*i as usize];
+                    self.errands[*i as usize].as_ref().is_some_and(|e| e.lot.is_some() && e.lot == p.home.map(|h| (h.town, h.lot)) && e.goal != Goal::Sleep && e.arrive <= now)
+                })?;
+                with = host;
+                let h = self.people[host as usize].home?;
+                let l = (h.town, h.lot);
+                place = Some((l, self.seat(l)));
+                // the host stays in for them
+                if let Some(e) = &mut self.errands[host as usize] {
+                    let t = now + span as f64 * HOUR * 0.8;
+                    if e.until < t && !self.live.contains(&host) {
+                        e.until = t;
+                        self.queue.push(Reverse((ticks(t), host)));
+                    }
+                }
+            }
+            Goal::Court => {
+                with = self.dearest(id)?;
+                if self.people[with as usize].town != town || !self.free_for(with, id) {
+                    return None;
+                }
+                let l = self.pick_place(id, g)?;
+                let s = self.seat(l);
+                place = Some((l, s));
+                // they set out to meet them
+                if !self.live.contains(&with) {
+                    self.finish(with);
+                    let from = self.people[with as usize].at;
+                    let to = self.entry(l);
+                    let arrive = now + self.walk(from, to);
+                    let e = Errand { goal: g, lot: Some(l), spot: u16::MAX, with: id, set_out: now, arrive, until: arrive.max(now) + span as f64 * HOUR, from, to, why: "asked them to come".into() };
+                    self.set(with, e);
+                }
+            }
+            Goal::Explore => {
+                let (cell, far) = self.frontier(id)?;
+                let x = (cell.0 as f32 + 0.5) * CELL as f32;
+                let z = (cell.1 as f32 + 0.5) * CELL as f32;
+                let y = self.land.map.ground(x, z).0;
+                to = Some([x, y, z]);
+                // a day or two out there, with a fire at night
+                span = far / 1.4 * self.pace / 60.0 + self.rng.range(9.0, 40.0);
+                // the wise do not go alone
+                with = self.companion(id).unwrap_or(0);
+            }
+            Goal::Trade => {
+                let t = self.trade_partner(town)?;
+                let l = self.pick_any(t)?;
+                place = Some((l, u16::MAX));
+                span = self.rng.range(3.0, 8.0);
+            }
+            Goal::Forage => {
+                let a = self.rng.f32() * std::f32::consts::TAU;
+                let d = self.land.towns[town as usize].radius + self.rng.range(20.0, 140.0);
+                let s = &self.land.history.places[town as usize];
+                let (x, z) = (s.x as f32 + a.cos() * d, s.z as f32 + a.sin() * d);
+                let (h, w) = self.land.map.ground(x, z);
+                if w > h {
+                    return None;
+                }
+                to = Some([x, h, z]);
+            }
+            Goal::Steal => {
+                let l = self.mark(id)?;
+                place = Some((l, u16::MAX));
+            }
+            Goal::Hide => {
+                place = homely.map(|l| (l, u16::MAX));
+            }
+            Goal::Beg => {
+                let l = self.pick_place(id, Goal::Stroll).or_else(|| self.pick_any(town))?;
+                place = Some((l, u16::MAX));
+            }
+            Goal::Eat => {
+                // home if there is anything in the house, out if there is money
+                let hungry_house = homely.and_then(|l| self.lots.get(&l)).is_none_or(|f| !f.stock.iter().any(|s| matches!(s.def().kind, What::Food { food, .. } if food > 0.05)));
+                let out = q.coins > 4.0 && (hungry_house || self.rng.chance(0.15 + 0.08 * q.class() as f32));
+                if out {
+                    place = self.pick_place(id, g).map(|l| (l, self.seat(l)));
+                }
+                place = place.or_else(|| homely.map(|l| (l, self.seat(l))));
+            }
+            Goal::Drink | Goal::Relieve | Goal::Wash | Goal::Rest | Goal::Read | Goal::Chat | Goal::Play => {
+                let near = homely.map(|l| self.entry(l)).map_or(999.0, |e| (e[0] - at[0]).hypot(e[2] - at[2]));
+                let away = near > 90.0 || matches!(g, Goal::Chat | Goal::Play) || (matches!(g, Goal::Wash | Goal::Read) && self.rng.chance(0.2));
+                if away {
+                    place = self.pick_place(id, g).map(|l| (l, self.seat(l)));
+                }
+                if g == Goal::Chat {
+                    // whoever is about will do
+                    let l = place.map(|p| p.0).or(homely)?;
+                    with = self.present(l).filter(|i| *i != id).max_by(|a, b| self.fond(id, *a).total_cmp(&self.fond(id, *b))).unwrap_or(0);
+                }
+                place = place.or_else(|| homely.map(|l| (l, self.seat(l))));
+            }
+            _ => place = self.pick_place(id, g).map(|l| (l, self.seat(l))),
+        }
+        let (lot, spot) = match place {
+            Some((l, s)) => (Some(l), s),
+            None => (None, u16::MAX),
+        };
+        let to = match (to, lot) {
+            (Some(t), _) => t,
+            (None, Some(l)) => self.spot(l, spot).map(|s| s.at).unwrap_or_else(|| self.entry(l)),
+            _ => return None,
+        };
+        let arrive = now + self.walk(at, to);
+        let until = if g == Goal::Work || g == Goal::Learn || g == Goal::Sleep { (now + span as f64 * HOUR).max(arrive + 20.0) } else { arrive + span as f64 * HOUR };
+        Some(Errand { goal: g, lot, spot, with, set_out: now, arrive, until, from: at, to, why: why.to_string() })
+    }
+
+    fn fond(&self, a: Id, b: Id) -> f32 {
+        self.people[a as usize].tie(b).map_or(0.0, |t| t.like + t.known * 0.3 + t.love)
+    }
+    fn dearest(&self, id: Id) -> Option<Id> {
+        let p = &self.people[id as usize];
+        if p.partner != 0 && self.people[p.partner as usize].alive() {
+            return Some(p.partner);
+        }
+        p.ties.iter().filter(|t| t.love > 0.3 && self.people[t.who as usize].alive() && t.who != PLAYER).max_by(|a, b| a.love.total_cmp(&b.love)).map(|t| t.who)
+    }
+    /// Would they drop what they are doing for this person?
+    fn free_for(&self, who: Id, by: Id) -> bool {
+        let Some(e) = &self.errands[who as usize] else { return true };
+        !matches!(e.goal, Goal::Sleep | Goal::Work | Goal::Explore | Goal::Trade | Goal::Heal | Goal::Guard | Goal::Court) && self.fond(who, by) > 0.25
+    }
+
+    /// A chair nobody has claimed, or nowhere in particular.
+    fn seat(&mut self, l: (u16, u16)) -> u16 {
+        let Some(lot) = self.land.towns[l.0 as usize].lots.get(l.1 as usize) else { return u16::MAX };
+        let n = lot.spots.len();
+        if n == 0 {
+            return u16::MAX;
+        }
+        let k = self.rng.below(n);
+        (0..n).map(|i| (i + k) % n).find(|i| matches!(lot.spots[*i].what, SpotKind::Seat) && !self.taken.contains(&(l.0, l.1, *i as u16))).map_or(u16::MAX, |i| i as u16)
+    }
+
+    fn pick_any(&mut self, town: u16) -> Option<(u16, u16)> {
+        let n = self.land.towns[town as usize].lots.len();
+        (n > 0).then(|| (town, self.rng.below(n) as u16))
+    }
+
+    /// The best place in town for something: open, near, one's own sort, with friends in.
+    fn pick_place(&mut self, id: Id, g: Goal) -> Option<(u16, u16)> {
+        let q = &self.people[id as usize];
+        let town = q.town;
+        let list = &self.towns[town as usize].uses[g as usize];
+        if list.is_empty() {
+            return None;
+        }
+        let (at, class, hour) = (q.at, q.class() as f32, self.clock.hour());
+        let n = list.len();
+        let k = self.rng.below(n);
+        let mut best: Option<(f32, (u16, u16))> = None;
+        for i in 0..n.min(14) {
+            let li = list[(i + k) % n];
+            let l = (town, li);
+            let lot = &self.land.towns[town as usize].lots[li as usize];
+            let f = self.lots.get(&l);
+            if f.is_some_and(|f| !f.is_open(hour) || (arch::ARCHES[lot.order.arch as usize].cat != Cat::Play && folk::sells(lot.order.arch) && f.staff.is_empty())) {
+                continue;
+            }
+            let d = (lot.entry[0] as f32 - at[0]).hypot(lot.entry[2] as f32 - at[2]);
+            let friends = self.here.get(&l).map_or(0, |v| v.iter().filter(|x| q.tie(**x).is_some_and(|t| t.like > 0.25)).count()) as f32;
+            let crowd = self.here.get(&l).map_or(0, |v| v.len()) as f32;
+            let s = self.rng.f32() * 0.5 - d / 130.0 - (lot.order.tier as f32 - class).abs() * 0.18 + friends.min(3.0) * 0.35 + if matches!(g, Goal::Drinkup | Goal::Fun | Goal::Chat) { (crowd * 0.06).min(0.5) } else { -(crowd * 0.02) };
+            if best.is_none_or(|b| s > b.0) {
+                best = Some((s, l));
+            }
+        }
+        best.map(|b| b.1)
+    }
+
+    /// Somewhere worth robbing: shut, or empty, and not one's own.
+    fn mark(&mut self, id: Id) -> Option<(u16, u16)> {
+        let town = self.people[id as usize].town;
+        let hour = self.clock.hour();
+        for _ in 0..10 {
+            let l = self.pick_any(town)?;
+            if let Some(f) = self.lots.get(&l) {
+                if f.owner != id && !f.staff.contains(&id) && !f.is_open(hour) && f.stock.worth() > 6.0 && self.present(l).count() == 0 {
+                    return Some(l);
+                }
+            }
+        }
+        None
+    }
+
+    // ------------------------------------------------------------- outcomes
+
+    /// Whatever they were about is over: take what came of it.
+    pub fn finish(&mut self, id: Id) {
+        let i = id as usize;
+        let now = self.clock.t;
+        let Some(e) = self.errands[i].clone() else { return };
+        // those present are still present while it is settled
+        let walked = ((now.min(e.arrive) - e.set_out).max(0.0) / HOUR) as f32;
+        let hours = ((now.min(e.until) - e.arrive).max(0.0) / HOUR) as f32;
+        let ph = self.people[i].pheno();
+        {
+            let p = &mut self.people[i];
+            spend(p, &ph, Goal::Shop, walked);
+            spend(p, &ph, e.goal, hours);
+            p.at = e.to;
+            // a body in one piece needs no watching
+            if p.body != Default::default() {
+                let mut left = (walked + hours) * 3600.0;
+                while left > 0.0 {
+                    let dt = left.min(120.0);
+                    left -= dt;
+                    if p.body.live(dt, 0.2, 17.0, &ph.med, &mut self.rng) {
+                        let cause = if !p.body.illness.is_empty() { p.body.illness.clone() } else { "their wounds".into() };
+                        self.drop_errand(id);
+                        self.die(id, &cause, 0);
+                        return;
+                    }
+                }
+            }
+        }
+        if hours > 0.02 {
+            self.outcome(id, &e, hours);
+        }
+        if !self.people[i].alive() {
+            self.drop_errand(id);
+            return;
+        }
+        if let Some(t) = self.thoughts[i].take() {
+            let c = (self.people[i].culture as usize).min(9);
+            reflect(&mut self.people[i], &ph, &mut self.nets[c], &t.0, e.goal, t.1);
+        }
+        self.drop_errand(id);
+    }
+
+    fn outcome(&mut self, id: Id, e: &Errand, hours: f32) {
+        let i = id as usize;
+        let town = self.people[i].town;
+        match e.goal {
+            Goal::Eat => {
+                let got = self.dine(id, e.lot);
+                if got < 0.9 {
+                    // nothing on the plate after all
+                    let gain = 1.2 * hours * (1.0 - got);
+                    self.people[i].need.food = (self.people[i].need.food - gain).max(0.0);
+                }
+                self.company(id, e, hours);
+            }
+            Goal::Work | Goal::Guard => {
+                self.toil(id, e, hours);
+                if self.rng.chance(0.5) {
+                    self.company(id, e, hours * 0.3);
+                }
+            }
+            Goal::Shop => self.shop(id, e.lot),
+            Goal::Chat | Goal::Visit | Goal::Court | Goal::Drinkup | Goal::Fun | Goal::Play | Goal::Learn | Goal::Worship => {
+                if matches!(e.goal, Goal::Drinkup | Goal::Fun) {
+                    self.pay(id, e.lot, if e.goal == Goal::Drinkup { 2.2 } else { 1.6 });
+                }
+                if e.goal == Goal::Drinkup {
+                    let p = &mut self.people[i];
+                    let ph = p.pheno();
+                    p.body.drunk = (p.body.drunk + 0.12 * hours * (1.0 - 0.3 * ph.temper.self_control)).clamp(0.0, 0.85);
+                }
+                if e.goal == Goal::Learn {
+                    let k = [Skill::Science, Skill::Craft, Skill::Talk, Skill::Art][self.rng.below(4)];
+                    self.people[i].practise(k, hours);
+                }
+                self.company(id, e, hours);
+            }
+            Goal::Explore => self.explored(id, e),
+            Goal::Trade => self.traded(id, e),
+            Goal::Forage => {
+                let season = self.clock.season();
+                let role = if self.people[i].role == Role::Hunter { Role::Hunter } else { Role::Explorer };
+                let skill = self.people[i].skill(role.skill());
+                let mut f = Firm { stock: Bag::sized(8), ..Default::default() };
+                let _ = labour(role, 0, skill, hours, season, &mut f, &mut self.towns[town as usize].market, &mut self.rng);
+                let p = &mut self.people[i];
+                p.coins += f.coins;
+                for s in f.stock.slots.into_iter().flatten() {
+                    let _ = p.bag.add(s);
+                }
+                p.practise(role.skill(), hours);
+            }
+            Goal::Build => {
+                let k = self.people[i].skill(Skill::Build);
+                if let Some(s) = self.towns[town as usize].sites.first_mut() {
+                    s.1 += hours * (0.010 + 0.02 * k);
+                }
+                self.people[i].practise(Skill::Build, hours);
+                self.people[i].coins += Role::Builder.wage() * hours / 8.0;
+            }
+            Goal::Beg => {
+                let n = self.rng.range(0.4, 3.0) * (0.5 + self.land.towns[town as usize].wealth * 0.4);
+                let p = &mut self.people[i];
+                p.coins += n;
+                p.mood.shame = (p.mood.shame + 0.15).min(1.0);
+            }
+            Goal::Steal => self.stolen(id, e),
+            Goal::Heal => {
+                let who = e.lot.map(|l| self.present(l).filter(|x| matches!(self.people[*x as usize].role, Role::Medic | Role::Nurse | Role::Apothecary)).collect::<Vec<_>>()).unwrap_or_default();
+                let medic = who.first().copied().unwrap_or(0);
+                let k = if medic != 0 { self.people[medic as usize].skill(Skill::Medicine) } else { 0.15 };
+                self.mend(id, medic, k);
+            }
+            Goal::Wash => {
+                let p = &mut self.people[i];
+                p.wear.items.iter_mut().for_each(|g| g.blood *= 0.4);
+            }
+            _ => {}
+        }
+    }
+
+    /// Eat what there is. Returns how full the plate was.
+    fn dine(&mut self, id: Id, lot: Option<(u16, u16)>) -> f32 {
+        let i = id as usize;
+        let home = self.people[i].home.map(|h| (h.town, h.lot));
+        let feeds = |s: &Stack| matches!(s.def().kind, What::Food { food, .. } if food > 0.04);
+        if let Some(l) = lot.filter(|l| Some(*l) != home) {
+            // out: someone cooks, someone pays
+            if let Some(f) = self.lots.get_mut(&l) {
+                if let Some(k) = f.stock.find(feeds) {
+                    let s = f.stock.slots[k].as_mut().expect("found above");
+                    let price = s.def().value * 1.3;
+                    if self.people[i].coins >= price {
+                        s.n -= 1;
+                        if s.n == 0 {
+                            f.stock.slots[k] = None;
+                        }
+                        f.coins += price;
+                        f.took += price;
+                        self.people[i].coins -= price;
+                        return 1.0;
+                    }
+                }
+            }
+        }
+        if let Some(k) = self.people[i].bag.find(feeds) {
+            let id = self.people[i].bag.slots[k].as_ref().expect("found above").id;
+            self.people[i].bag.take(id, 1);
+            return 0.9;
+        }
+        if let Some(f) = home.and_then(|l| self.lots.get_mut(&l)) {
+            if let Some(k) = f.stock.find(feeds) {
+                let id = f.stock.slots[k].as_ref().expect("found above").id;
+                f.stock.take(id, 1);
+                return 1.0;
+            }
+        }
+        // the parish pot
+        let t = &mut self.towns[self.people[i].town as usize];
+        if t.treasury > 1.0 {
+            t.treasury -= 0.6;
+            return 0.7;
+        }
+        0.15
+    }
+
+    fn pay(&mut self, id: Id, lot: Option<(u16, u16)>, price: f32) {
+        let p = &mut self.people[id as usize];
+        let n = price.min(p.coins);
+        p.coins -= n;
+        if let Some(f) = lot.and_then(|l| self.lots.get_mut(&l)) {
+            f.coins += n;
+            f.took += n;
+        }
+    }
+
+    fn toil(&mut self, id: Id, e: &Errand, hours: f32) {
+        let i = id as usize;
+        let (role, town) = (self.people[i].role, self.people[i].town);
+        let Some(l) = e.lot else { return };
+        let bench = self.spot(l, e.spot).map_or(0, |s| if let SpotKind::Bench(b) = s.what { b } else { 0 });
+        let k = role.skill();
+        let skill = self.people[i].skill(k);
+        let season = self.clock.season();
+        let public = matches!(role, Role::Guard | Role::Captain | Role::Soldier | Role::Teacher | Role::Librarian | Role::Judge | Role::Mayor | Role::Ruler | Role::Priest | Role::Monk | Role::Nurse | Role::Medic | Role::Firefighter | Role::Clerk | Role::Scholar | Role::Gravedigger);
+        let wage = role.wage() * hours / 8.0 * (0.6 + 0.8 * skill);
+        if let Some(f) = self.lots.get_mut(&l) {
+            let (worth, _) = labour(role, bench, skill, hours, season, f, &mut self.towns[town as usize].market, &mut self.rng);
+            // passing trade that nobody in particular is behind
+            let brisk = if folk::sells(f.trade) { hours * self.rng.range(0.4, 1.8) } else { 0.0 };
+            f.coins += brisk;
+            f.took += brisk + worth * 0.0;
+            let own = f.owner == id;
+            let from = if public { &mut self.towns[town as usize].treasury } else { &mut f.coins };
+            let n = if own { ((*from - 25.0) * 0.12).clamp(0.0, wage * 3.0) } else { wage.min(from.max(0.0)) };
+            *from -= n;
+            if !public {
+                f.paid += n;
+            }
+            let p = &mut self.people[i];
+            p.coins += n;
+            if n < wage * 0.4 && !own {
+                p.mood.anger = (p.mood.anger + 0.12).min(1.0);
+            }
+        }
+        self.people[i].practise(k, hours);
+        if role.law() {
+            self.towns[town as usize].alarm = (self.towns[town as usize].alarm - 0.02 * hours).max(0.0);
+        }
+    }
+
+    fn shop(&mut self, id: Id, lot: Option<(u16, u16)>) {
+        let i = id as usize;
+        let Some(l) = lot else { return };
+        let home = self.people[i].home.map(|h| (h.town, h.lot));
+        // what the house is short of
+        let have = home.and_then(|h| self.lots.get(&h)).map_or(0.0, |f| f.stock.iter().map(|s| if let What::Food { food, .. } = s.def().kind { food * s.n as f32 } else { 0.0 }).sum::<f32>());
+        let household = home.map_or(1, |h| self.people.iter().skip(2).filter(|p| p.home.is_some_and(|q| (q.town, q.lot) == h)).take(12).count()) as f32;
+        let mut want = (household * 1.6 - have).max(0.0);
+        let shabby: Vec<(crate::body::wardrobe::Slot, u8)> = self.people[i].wear.items.iter().filter(|g| g.quality >= 4).map(|g| (g.slot(), g.quality)).collect();
+        let (adult, male) = (self.people[i].adult(&self.clock), self.people[i].male);
+        let Some(f) = self.lots.get_mut(&l) else { return };
+        let mut bought: Vec<Stack> = vec![];
+        let mut purse = self.people[i].coins * 0.45;
+        for k in 0..f.stock.slots.len() {
+            let Some(s) = &f.stock.slots[k] else { continue };
+            let price = s.value() * 1.15;
+            if price > purse || bought.len() >= 5 {
+                continue;
+            }
+            let n = match (&s.def().kind, &s.wear) {
+                (What::Food { food, .. }, _) if want > 0.0 && *food > 0.03 => {
+                    let n = ((want / food).ceil() as u16).clamp(1, 4).min(s.n).min((purse / price) as u16).max(1);
+                    want -= n as f32 * food;
+                    n
+                }
+                (_, Some(g)) if shabby.iter().any(|x| x.0 == g.slot() && x.1 > g.quality + 1) && (adult || g.def().for_minors()) && !matches!((g.def().sex, male), (crate::body::wardrobe::Sex::F, true) | (crate::body::wardrobe::Sex::M, false)) => 1,
+                (What::Goods | What::Material, _) if self.rng.chance(0.04) => 1,
+                _ => 0,
+            };
+            if n == 0 {
+                continue;
+            }
+            let mut t = s.clone();
+            t.n = n;
+            purse -= price * n as f32;
+            self.people[i].coins -= price * n as f32;
+            f.coins += price * n as f32;
+            f.took += price * n as f32;
+            if f.stock.slots[k].as_ref().is_some_and(|s| s.n <= n) {
+                f.stock.slots[k] = None;
+            } else if let Some(s) = &mut f.stock.slots[k] {
+                s.n -= n;
+            }
+            t.trade();
+            bought.push(t);
+        }
+        if self.towns[l.0 as usize].treasury < 4000.0 {
+            self.towns[l.0 as usize].treasury += bought.iter().map(|s| s.value() * s.n as f32).sum::<f32>() * 0.08;
+        }
+        let glad = !bought.is_empty();
+        for s in bought {
+            if let Some(g) = s.wear.clone() {
+                if self.people[i].wear.items.iter().any(|w| w.slot() == g.slot() && w.quality > g.quality) {
+                    self.people[i].wear.put(g);
+                    continue;
+                }
+            }
+            let left = match home.and_then(|h| self.lots.get_mut(&h)) {
+                Some(f) => f.stock.add(s),
+                None => Some(s),
+            };
+            if let Some(s) = left {
+                let _ = self.people[i].bag.add(s);
+            }
+        }
+        if glad {
+            self.people[i].mood.joy = (self.people[i].mood.joy + 0.08).min(1.0);
+        }
+        // a word with whoever keeps the shop
+        let keeper = self.present(l).find(|x| *x != id && self.lots[&l].staff.contains(x));
+        if let Some(k) = keeper {
+            self.meet(id, k, 0.15);
+        }
+    }
+
+    fn stolen(&mut self, id: Id, e: &Errand) {
+        let Some(l) = e.lot else { return };
+        let i = id as usize;
+        let sneak = self.people[i].skill(Skill::Stealth);
+        let watch = self.present(l).filter(|x| *x != id).count() as f32;
+        let law = self.towns[l.0 as usize].folk.iter().filter(|x| self.people[**x as usize].role.law()).count() as f32;
+        let seen = self.rng.chance((0.18 + 0.25 * watch + 0.01 * law - 0.3 * sneak).clamp(0.02, 0.95));
+        let owner = self.lots.get(&l).map_or(0, |f| f.owner);
+        if let Some(f) = self.lots.get_mut(&l) {
+            let n = (f.coins * self.rng.range(0.1, 0.4)).min(40.0);
+            f.coins -= n;
+            self.people[i].coins += n;
+            let k = self.rng.below(f.stock.slots.len().max(1));
+            if let Some(s) = f.stock.slots.get_mut(k).and_then(|s| s.take()) {
+                let _ = self.people[i].bag.add(Stack { owner, ..s });
+            }
+        }
+        self.people[i].practise(Skill::Stealth, 1.0);
+        self.people[i].mood.shame = (self.people[i].mood.shame + 0.2).min(1.0);
+        if seen {
+            self.people[i].wanted += 14.0;
+            self.deed(Deed::Stole, id, owner, l.0, Some(l), String::new());
+        } else if owner != 0 {
+            let now = self.clock.t;
+            self.people[owner as usize].remember(Memory { when: now, act: Deed::Stole, by: 0, to: owner, place: l.0, feel: -0.5, sure: 1.0, from: 0, note: "whoever it was knew the locks".into() });
+        }
+    }
+
+    /// Someone with a needle and a steady hand, or somebody's grandmother.
+    pub fn mend(&mut self, id: Id, by: Id, skill: f32) {
+        let i = id as usize;
+        for d in [Dose::Tourniquet, Dose::Antiseptic, Dose::Suture, Dose::Suture, Dose::Bandage, Dose::Bandage, Dose::Splint, Dose::Antibiotic] {
+            if skill > 0.3 || matches!(d, Dose::Bandage | Dose::Antiseptic) {
+                self.people[i].body.treat(d, skill, None, None);
+            }
+        }
+        if by != 0 {
+            let fee = 6.0f32.min(self.people[i].coins);
+            self.people[i].coins -= fee;
+            self.people[by as usize].coins += fee;
+            let town = self.people[i].town;
+            self.deed(Deed::Healed, by, id, town, None, String::new());
+            self.people[by as usize].practise(Skill::Medicine, 1.0);
+        }
+    }
+
+    // ------------------------------------------------------------- company
+
+    /// Spend time with whoever is there.
+    fn company(&mut self, id: Id, e: &Errand, hours: f32) {
+        let mut who = vec![];
+        if e.with != 0 && self.people[e.with as usize].alive() {
+            who.push(e.with);
+        }
+        if let Some(l) = e.lot {
+            let mut v: Vec<Id> = self.present(l).filter(|x| *x != id && *x != e.with).collect();
+            self.rng.shuffle(&mut v);
+            // friends first, then strangers
+            v.sort_by(|a, b| self.fond(id, *b).total_cmp(&self.fond(id, *a)));
+            who.extend(v.into_iter().take(1 + (hours > 0.8) as usize));
+        }
+        if who.is_empty() {
+            // an evening alone is not company
+            let p = &mut self.people[id as usize];
+            p.need.company = (p.need.company - 0.35 * hours).max(0.0);
+            return;
+        }
+        for w in who {
+            self.meet(id, w, hours);
+        }
+    }
+
+    /// Two people, some hours, and everything that can come of it.
+    pub fn meet(&mut self, a: Id, b: Id, hours: f32) -> Meeting {
+        let mut out = Meeting::default();
+        if a == b || a < 2 || b < 2 || !self.p(a).alive() || !self.p(b).alive() {
+            return out;
+        }
+        let now = self.clock.t;
+        let clock = self.clock;
+        let (x, y) = (self.p_mut(a).pheno(), self.p_mut(b).pheno());
+        let alike = 1.0 - ((x.temper.open - y.temper.open).abs() + (x.temper.extra - y.temper.extra).abs() * 0.7 + (x.temper.agree - y.temper.agree).abs()) / 5.5;
+        let grown = self.p(a).adult(&clock) && self.p(b).adult(&clock);
+        let may = grown && folk::drawn_to(self.p(a), self.p(b)) && folk::drawn_to(self.p(b), self.p(a)) && !folk::akin(self.p(a), self.p(b));
+        let g = [self.rng.gauss() * 0.04, self.rng.gauss() * 0.04];
+        for (k, (i, j, me, them)) in [(a, b, &x, &y), (b, a, &y, &x)].into_iter().enumerate() {
+            let mood = self.p(j).mood;
+            let p = self.p_mut(i);
+            let sour = p.mood.anger * 0.10 * (1.0 + me.temper.aggro.max(0.0));
+            let t = p.tie_mut(j, now);
+            let d = (0.05 * (alike - 0.42) + 0.02 * them.temper.agree - 0.015 * them.temper.aggro.max(0.0) + 0.02 * mood.joy - sour * 0.4 + g[k]) * hours.min(2.0).sqrt() * (1.0 - t.like.abs() * 0.5);
+            t.like = (t.like + d).clamp(-1.0, 1.0);
+            t.trust = (t.trust + d * 0.6 + 0.004).clamp(-1.0, 1.0);
+            t.known = (t.known + 0.05 * hours.min(3.0) * (1.0 - t.known)).min(1.0);
+            t.last = now;
+            out.warm[k] = d;
+            if t.kin == Kin::None && t.like > 0.45 && t.known > 0.4 {
+                t.kin = Kin::Friend;
+            } else if matches!(t.kin, Kin::None | Kin::Friend) && t.like < -0.45 {
+                t.kin = Kin::Rival;
+            }
+            // moods are catching
+            p.mood.joy += (mood.joy - p.mood.joy) * 0.12 * (1.0 + 0.4 * me.temper.empathy).max(0.2);
+            p.mood.fear += (mood.fear - p.mood.fear) * 0.10;
+            p.mood.sadness += (mood.sadness - p.mood.sadness) * 0.06 * (1.0 + me.temper.empathy).max(0.2);
+            p.mood.clamp();
+        }
+        // coughs travel with company
+        for (i, j, im) in [(a, b, y.med.immune), (b, a, x.med.immune)] {
+            if self.p(i).body.ill > 0.12 && self.p(i).body.illness != "blood poisoning" && self.p(j).body.ill == 0.0 {
+                let name = self.p(i).body.illness.clone();
+                if self.rng.chance(0.04 * hours.min(3.0) * (1.6 - im).max(0.2)) {
+                    let q = self.p_mut(j);
+                    q.body.ill = 0.15;
+                    q.body.illness = name;
+                }
+            }
+        }
+        let (ta, tb) = (*self.p_mut(a).tie_mut(b, now), *self.p_mut(b).tie_mut(a, now));
+        if may {
+            self.warm_to(a, b, hours, &mut out);
+        }
+        if ta.like < -0.25 || tb.like < -0.25 {
+            let heat = (x.temper.aggro.max(0.0) + y.temper.aggro.max(0.0)) * 0.08 + self.p(a).body.drunk * 0.15 + (self.p(a).mood.anger + self.p(b).mood.anger) * 0.1;
+            if self.rng.chance(heat * (0.3 - ta.like.min(tb.like))) {
+                out.quarrel = true;
+                self.quarrel(a, b);
+                return out;
+            }
+        }
+        out.told = self.gossip(a, b).or_else(|| self.gossip(b, a));
+        out
+    }
+
+    /// Attraction grows out of liking, familiarity and looks, or it does not.
+    fn warm_to(&mut self, a: Id, b: Id, hours: f32, out: &mut Meeting) {
+        let now = self.clock.t;
+        let mut both = [0.0f32; 2];
+        for (k, (i, j)) in [(a, b), (b, a)].into_iter().enumerate() {
+            let me = self.p_mut(i).pheno();
+            let them = self.p_mut(j).pheno();
+            // everyone's taste is their own, and stays so
+            let taste = crate::rng::hash01(self.p(i).genome.dev, &[(them.eumelanin * 5.0) as i64, (them.height / 8.0) as i64, (them.temper.extra * 2.0) as i64]) - 0.45;
+            let (taken, theirs) = (self.p(i).partner, self.p(j).partner);
+            let faithful = if taken != 0 && taken != j { 0.5 + 0.35 * me.temper.self_control + 0.3 * me.temper.bond } else { 0.0 };
+            let gap = (self.p(i).age(&self.clock) - self.p(j).age(&self.clock)).abs();
+            let p = self.p_mut(i);
+            let drunk = p.body.drunk;
+            let t = p.tie_mut(j, now);
+            let pull = 0.10 * taste + 0.09 * (t.like - 0.15) + 0.03 * me.temper.passion + 0.04 * drunk - (gap - 9.0).max(0.0) * 0.012 - faithful * 0.12 - if theirs != 0 && theirs != i { 0.05 } else { 0.0 };
+            t.love = (t.love + pull * hours.min(2.0) * (1.0 - t.love * 0.6)).clamp(0.0, 1.0);
+            both[k] = t.love;
+            if t.love > 0.2 {
+                let l = t.love;
+                p.mood.love = (p.mood.love + 0.25 * l).min(1.0);
+            }
+        }
+        let free = self.p(a).partner == 0 && self.p(b).partner == 0;
+        let low = both[0].min(both[1]);
+        if low > 0.45 {
+            out.kiss = true;
+            if free {
+                for (i, j) in [(a, b), (b, a)] {
+                    let t = self.p_mut(i).tie_mut(j, now);
+                    if !matches!(t.kin, Kin::Spouse) {
+                        t.kin = Kin::Sweetheart;
+                    }
+                }
+            }
+        }
+        let known = self.p(a).tie(b).map_or(0.0, |t| t.known);
+        if free && low > 0.72 && known > 0.62 && self.rng.chance(0.012) {
+            out.engaged = true;
+            self.wed(a, b);
+        } else if free && both[0].max(both[1]) > 0.6 && low < 0.12 && self.rng.chance(0.08) {
+            // somebody had to say it
+            let (i, j) = if both[0] > both[1] { (a, b) } else { (b, a) };
+            let place = self.p(i).town;
+            let p = self.p_mut(i);
+            p.mood.sadness = (p.mood.sadness + 0.4).min(1.0);
+            p.tie_mut(j, now).love *= 0.4;
+            p.remember(Memory { when: now, act: Deed::Refused, by: j, to: i, place, feel: -0.6, sure: 1.0, from: 0, note: String::new() });
+        }
+    }
+
+    pub fn wed(&mut self, a: Id, b: Id) {
+        // nobody marries but two grown people who both want it
+        if !(self.p(a).adult(&self.clock) && self.p(b).adult(&self.clock)) {
+            return;
+        }
+        let now = self.clock.t;
+        let town = self.p(a).town;
+        for (i, j) in [(a, b), (b, a)] {
+            let p = self.p_mut(i);
+            p.partner = j;
+            p.mood.joy = 1.0;
+            p.mood.love = 1.0;
+            p.tie_mut(j, now).kin = Kin::Spouse;
+        }
+        // the smaller household moves in with the larger bed, where there is one
+        let roomy = |s: &Society, i: Id| s.p(i).home.map(|h| (h, s.spot((h.town, h.lot), h.spot).map_or(1, |q| if let SpotKind::Bed(n) = q.what { n } else { 1 })));
+        let home = match (roomy(self, a), roomy(self, b)) { (Some(x), Some(y)) => if x.1 >= y.1 { Some(x.0) } else { Some(y.0) }, (x, y) => x.or(y).map(|x| x.0) };
+        for i in [a, b] {
+            self.p_mut(i).home = home;
+        }
+        self.towns[town as usize].wed += 1;
+        self.deed(Deed::Wed, a, b, town, None, String::new());
+    }
+
+    pub fn part(&mut self, a: Id, b: Id) {
+        let now = self.clock.t;
+        let town = self.p(a).town;
+        for (i, j) in [(a, b), (b, a)] {
+            let p = self.p_mut(i);
+            p.partner = 0;
+            p.mood.sadness = (p.mood.sadness + 0.35).min(1.0);
+            let t = p.tie_mut(j, now);
+            t.kin = Kin::Ex;
+            t.love *= 0.3;
+        }
+        self.deed(Deed::Parted, a, b, town, None, String::new());
+    }
+
+    fn quarrel(&mut self, a: Id, b: Id) {
+        let town = self.p(a).town;
+        let now = self.clock.t;
+        let x = self.p_mut(a).pheno();
+        let heat = x.temper.aggro + self.p(a).mood.anger + self.p(a).body.drunk - x.temper.self_control * 0.8;
+        if self.p(a).partner == b && self.p(a).tie(b).is_some_and(|t| t.like < -0.35) && self.rng.chance(0.25) {
+            self.part(a, b);
+            return;
+        }
+        let blows = heat > 0.55 && self.p(a).adult(&self.clock) && self.p(b).adult(&self.clock) && self.rng.chance(0.4);
+        for i in [a, b] {
+            self.p_mut(i).mood.anger = (self.p(i).mood.anger + 0.3).min(1.0);
+        }
+        if blows {
+            use super::med::Part;
+            let part = [Part::Head, Part::Chest, Part::Belly, Part::UpArmL][self.rng.below(4)];
+            let y = self.p_mut(b).pheno();
+            let force = 9.0 + 10.0 * self.p(a).muscle;
+            let hit = self.people[b as usize].body.strike(part, How::Blunt, force, 0.0, &y.med, &mut self.rng);
+            self.p_mut(a).wanted += 6.0;
+            self.deed(Deed::Hit, a, b, town, None, String::new());
+            if hit.killed {
+                self.die(b, "a blow to the head", a);
+            }
+        } else {
+            for (i, j) in [(a, b), (b, a)] {
+                let p = self.p_mut(i);
+                let t = p.tie_mut(j, now);
+                t.like = (t.like - 0.12).max(-1.0);
+                p.remember(Memory { when: now, act: Deed::Insult, by: j, to: i, place: town, feel: -0.35, sure: 1.0, from: 0, note: String::new() });
+            }
+        }
+    }
+
+    /// Tell them something they have not heard. This is how the world gets its stories.
+    pub fn gossip(&mut self, a: Id, b: Id) -> Option<Memory2> {
+        let now = self.clock.t;
+        let (pa, pb) = (self.p(a), self.p(b));
+        let trust = pa.tie(b).map_or(0.0, |t| t.trust);
+        let mut best: Option<(f32, usize)> = None;
+        for (i, m) in pa.memory.iter().enumerate() {
+            let (feel, tell) = m.act.weigh();
+            // not to their face, and not one's own shame
+            if m.by == b || tell < 0.2 || m.sure < 0.12 || (m.by == a && feel < -0.1) || (m.act == Deed::Confided && trust < 0.6) {
+                continue;
+            }
+            if pb.memory.iter().any(|o| o.act == m.act && o.by == m.by && o.to == m.to && (o.when - m.when).abs() < 90.0) {
+                continue;
+            }
+            let about = pb.tie(m.by).is_some() as u8 as f32 * 0.25 + pb.tie(m.to).is_some() as u8 as f32 * 0.25;
+            let s = m.vivid(now) + tell * 0.3 + about;
+            if best.is_none_or(|b| s > b.0) {
+                best = Some((s, i));
+            }
+        }
+        let (s, i) = best?;
+        if s < 0.25 {
+            return None;
+        }
+        let m = self.p(a).memory[i].clone();
+        let told = Memory { sure: m.sure * 0.84, from: a, feel: m.feel * 0.6, ..m.clone() };
+        self.hear(b, &told, a);
+        Some(Memory2 { act: m.act, by: m.by, to: m.to, place: m.place, when: m.when, sure: m.sure })
+    }
+
+    /// Take in a story and think the worse or better of those in it.
+    pub fn hear(&mut self, who: Id, m: &Memory, from: Id) {
+        let now = self.clock.t;
+        let trust = self.p(who).tie(from).map_or(0.3, |t| 0.5 + 0.5 * t.trust);
+        let care = self.p(who).tie(m.to).map_or(0.0, |t| t.like);
+        let (feel, _) = m.act.weigh();
+        if m.by != 0 && m.by != who {
+            let d = feel * m.sure * trust * (0.16 + 0.5 * care) * if care < -0.2 { -0.4 } else { 1.0 };
+            let t = self.p_mut(who).tie_mut(m.by, now);
+            t.like = (t.like + d).clamp(-1.0, 1.0);
+            if matches!(m.act, Deed::Killed | Deed::Shot | Deed::Shocked | Deed::Hit) {
+                t.fear = (t.fear + 0.25 * m.sure).min(1.0);
+            }
+        }
+        let p = self.p_mut(who);
+        match m.act {
+            Deed::Machine | Deed::Vanished => {
+                p.mood.fear = (p.mood.fear + 0.35 * m.sure).min(1.0);
+                p.need.safety = (p.need.safety - 0.15 * m.sure).max(0.0);
+            }
+            Deed::Died | Deed::Killed if care > 0.3 => p.mood.grief = (p.mood.grief + care * 0.7).min(1.0),
+            Deed::Wed | Deed::Born if care > 0.2 => p.mood.joy = (p.mood.joy + 0.2).min(1.0),
+            _ => {}
+        }
+        p.remember(m.clone());
+    }
+
+    /// Something happened. Those it happened to know; those who were there saw.
+    pub fn deed(&mut self, act: Deed, by: Id, to: Id, town: u16, at: Option<(u16, u16)>, note: String) {
+        let now = self.clock.t;
+        let (feel, tell) = act.weigh();
+        let m = Memory { when: now, act, by, to, place: town, feel, sure: 1.0, from: 0, note: note.clone() };
+        let there: Vec<Id> = at.map(|l| self.present(l).filter(|i| *i != by && *i != to).collect()).unwrap_or_default();
+        for i in [by, to] {
+            if i > 1 && self.p(i).alive() {
+                let f = if i == by { feel * 0.4 } else { feel };
+                self.p_mut(i).remember(Memory { feel: f, ..m.clone() });
+            }
+        }
+        if to > 1 && by != 0 && by != to {
+            let t = self.p_mut(to).tie_mut(by, now);
+            t.like = (t.like + feel * 0.5).clamp(-1.0, 1.0);
+            t.trust = (t.trust + feel * 0.4).clamp(-1.0, 1.0);
+            if feel < -0.4 {
+                t.fear = (t.fear + 0.3).min(1.0);
+            }
+        }
+        for i in there {
+            self.hear(i, &m, by);
+        }
+        if tell >= 0.45 {
+            let text = self.tell(&m);
+            let n = News { t: now, town, act, by, to, text };
+            let v = &mut self.towns[town as usize].news;
+            v.push(n.clone());
+            if v.len() > 60 {
+                v.remove(0);
+            }
+            self.notable.push(n);
+        }
+    }
+
+    pub fn name(&self, id: Id) -> String {
+        match id { 0 => "someone".into(), _ => self.p(id).name() }
+    }
+    /// A memory as a sentence.
+    pub fn tell(&self, m: &Memory) -> String {
+        let place = &self.land.history.places[m.place as usize].name;
+        let (a, b) = (self.name(m.by), self.name(m.to));
+        match m.act {
+            Deed::Born => format!("{a} and {} have had a child, {}", self.name(self.p(m.by).partner), if m.to != 0 { self.p(m.to).given.clone() } else { "not yet named".into() }),
+            Deed::Wed => format!("{a} and {b} were married in {place}"),
+            Deed::Parted => format!("{a} and {b} have parted"),
+            Deed::Died => format!("{b} died in {place}{}", if m.note.is_empty() { String::new() } else { format!(" of {}", m.note) }),
+            Deed::Killed if m.by == 0 => format!("{b} was killed in {place}"),
+            Deed::Vanished => format!("{b} went out one night near {place} and has not been seen since"),
+            Deed::Machine => format!("the machines came to {place} and took {b}"),
+            Deed::Stole => format!("{a} was caught stealing from {b} in {place}"),
+            Deed::Found => format!("{a} found {}", m.note),
+            Deed::Arrested => format!("{b} was arrested in {place}"),
+            Deed::Built => format!("{} has been finished in {place}", m.note),
+            Deed::Wonder => m.note.clone(),
+            Deed::Explored => format!("{a} came back to {place} with news of {}", m.note),
+            _ => format!("{a} {} {b} in {place}", m.act.verb()),
+        }
+    }
+
+    // ------------------------------------------------------------- the wider world
+
+    /// The likeliest unexplored ground: near what is known, off the beaten track,
+    /// downwind of anything that proved worthwhile.
+    fn frontier(&mut self, id: Id) -> Option<((i32, i32), f32)> {
+        let at = self.people[id as usize].at;
+        let (cx, cz) = {
+            let s = &self.land.history.places[self.people[id as usize].town as usize];
+            (s.x >> 5, s.z >> 5)
+        };
+        let bold = 1.0 + self.people[id as usize].pheno().temper.novelty.clamp(-0.8, 2.0) * 0.4;
+        let mut best: Option<(f32, (i32, i32))> = None;
+        for _ in 0..60 {
+            let a = self.rng.f32() * std::f32::consts::TAU;
+            let d = self.rng.range(6.0, 34.0) * bold;
+            let c = (cx + (a.cos() * d) as i32, cz + (a.sin() * d) as i32);
+            if !(4..MAP - 4).contains(&c.0) || !(4..MAP - 4).contains(&c.1) {
+                continue;
+            }
+            let i = mi(c.0, c.1);
+            if self.land.map.h[i] <= 62.5 {
+                continue;
+            }
+            let fresh = !self.known.contains(&c) as u8 as f32;
+            let score = fresh * 1.2 + self.trail[i] * 0.8 + self.land.map.rough[i] * 0.3 - d * 0.02 + self.rng.f32() * 0.4;
+            if best.is_none_or(|b| score > b.0) {
+                best = Some((score, c));
+            }
+        }
+        let c = best?.1;
+        let d = ((c.0 * 32 + 16) as f32 - at[0]).hypot((c.1 * 32 + 16) as f32 - at[2]);
+        Some((c, d))
+    }
+
+    /// A friend with itchy feet and nothing better to do.
+    fn companion(&mut self, id: Id) -> Option<Id> {
+        let town = self.people[id as usize].town;
+        let clock = self.clock;
+        let c: Vec<Id> = self.people[id as usize]
+            .ties
+            .iter()
+            .filter(|t| t.like > 0.3)
+            .map(|t| t.who)
+            .filter(|w| *w > 1 && {
+                let p = &self.people[*w as usize];
+                p.alive() && p.town == town && p.adult(&clock) && !self.live.contains(w) && matches!(p.role, Role::Explorer | Role::None | Role::Hunter | Role::Wanderer) && self.free_for(*w, id)
+            })
+            .collect();
+        if c.is_empty() {
+            return None;
+        }
+        let w = *self.rng.pick(&c);
+        self.finish(w);
+        self.people[w as usize].alive().then_some(w)
+    }
+
+    fn explored(&mut self, id: Id, e: &Errand) {
+        let (cx, cz) = ((e.to[0] as i32) >> 5, (e.to[2] as i32) >> 5);
+        let i = mi(cx.clamp(0, MAP - 1), cz.clamp(0, MAP - 1));
+        let fresh = self.known.insert((cx, cz));
+        for (a, b) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            self.known.insert((cx + a, cz + b));
+        }
+        let town = self.people[id as usize].town;
+        let b = Biome::from_u8(self.land.map.biome[i]);
+        // is somebody already there?
+        let near = self.land.history.places.iter().filter(|s| (s.x >> 5).abs_diff(cx) < 4 && (s.z >> 5).abs_diff(cz) < 4 && s.id != town).map(|s| (s.id, s.kind, s.name.clone())).next();
+        let r = &mut self.rng;
+        let (what, worth) = match near {
+            Some((_, Size::Works, _)) => ("a place where the ground hums and nothing grows".to_string(), -0.8),
+            Some((_, Size::Ruin, n)) => (format!("the ruins of {n}"), 0.6),
+            Some((_, _, n)) => (format!("the road to {n}"), 0.4),
+            None => {
+                let v: &[(&str, f32)] = match b {
+                    Biome::Alpine | Biome::Badlands => &[("a seam of iron in the cliffs", 0.8), ("copper staining the rocks", 0.7), ("a cave that breathes", 0.5), ("nothing but wind", 0.05)],
+                    Biome::Desert | Biome::Beach => &[("sulphur springs", 0.5), ("bones too large to name", 0.4), ("nothing but sand", 0.05), ("a dry well with steps going down", 0.6)],
+                    Biome::Marsh => &[("reeds thick enough to roof a town", 0.4), ("lights over the water", 0.3), ("clay fit for the kiln", 0.6)],
+                    Biome::Taiga | Biome::SnowTaiga => &[("good timber, and wolves in it", 0.6), ("tracks of something that walks on three feet", -0.3), ("a frozen lake full of fish", 0.5)],
+                    _ => &[("deer beyond counting", 0.6), ("a meadow thick with healing herbs", 0.7), ("wild bees", 0.5), ("old foundations under the grass", 0.4), ("a good place to camp", 0.2)],
+                };
+                let x = r.pick(v);
+                (x.0.to_string(), x.1)
+            }
+        };
+        // the wild takes its share
+        let ph = self.people[id as usize].pheno();
+        if worth < 0.0 && self.rng.chance(0.10) || self.rng.chance(0.006) {
+            use super::med::Part;
+            let part = *self.rng.pick(&[Part::ShinL, Part::ShinR, Part::ForeArmR, Part::Belly]);
+            let force = self.rng.range(8.0, 34.0);
+            let hit = self.people[id as usize].body.strike(part, How::Point, force, 0.0, &ph.med, &mut self.rng);
+            if hit.killed {
+                self.die(id, "something in the wild", 0);
+                return;
+            }
+        }
+        // a trail worth following grows stronger, one that is not fades
+        for (a, b) in [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)] {
+            let j = mi((cx + a).clamp(0, MAP - 1), (cz + b).clamp(0, MAP - 1));
+            self.trail[j] = (self.trail[j] + worth * 0.5).clamp(-1.0, 3.0);
+        }
+        let p = &mut self.people[id as usize];
+        p.practise(Skill::Endure, 6.0);
+        p.need.purpose = (p.need.purpose + 0.3 * worth.max(0.0)).min(1.0);
+        p.mood.pride = (p.mood.pride + 0.3 * worth.max(0.0)).min(1.0);
+        if worth > 0.3 {
+            for (i, n) in [(HERBS, 3), (HIDE, 1), (BERRIES, 4)] {
+                p.bag.give(i, n);
+            }
+        }
+        let t = &mut self.towns[town as usize];
+        t.finds.push(Find { cell: (cx, cz), what: what.clone(), worth, by: id, t: self.clock.t });
+        if t.finds.len() > 40 {
+            t.finds.remove(0);
+        }
+        if worth < -0.5 {
+            t.alarm = (t.alarm + 0.15).min(1.0);
+        } else if worth > 0.6 {
+            // good news sets others moving: hands to the harvest, goods to market
+            let id = if what.contains("iron") { ORE_IRON } else if what.contains("copper") { ORE_COPPER } else if what.contains("herb") { HERBS } else if what.contains("timber") { SPRUCE_LOG } else { item::goods(p::MEAT) };
+            t.market.good(id).stock += 24.0;
+        }
+        if fresh && worth.abs() > 0.55 {
+            self.deed(Deed::Explored, id, 0, town, None, what);
+        }
+    }
+
+    /// The neighbour worth the walk.
+    fn trade_partner(&mut self, town: u16) -> Option<u16> {
+        let c = self.land.history.places[town as usize].culture as usize;
+        let v: Vec<u16> = self
+            .land
+            .roads
+            .links
+            .iter()
+            .filter_map(|l| if l.a == town as usize { Some(l.b as u16) } else if l.b == town as usize { Some(l.a as u16) } else { None })
+            .filter(|t| {
+                let s = &self.land.history.places[*t as usize];
+                s.ended.is_none() && s.people > 4 && s.culture < 9 && (s.culture as usize == c || self.land.history.ties[c][s.culture as usize] > -0.4)
+            })
+            .collect();
+        (!v.is_empty()).then(|| *self.rng.pick(&v))
+    }
+
+    fn traded(&mut self, id: Id, e: &Errand) {
+        let Some((there, _)) = e.lot else { return };
+        let home = self.people[id as usize].town;
+        if there == home {
+            return;
+        }
+        // whatever is dearest there and cheapest here crosses the hills
+        let mut v: Vec<(f32, u16)> = self.towns[home as usize].market.goods.iter().filter(|(_, g)| g.stock > 8.0).map(|(i, g)| (self.towns[there as usize].market.price(*i) / g.price.max(0.01), *i)).collect();
+        v.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        let mut profit = 0.0;
+        for (_, i) in v.into_iter().take(4).filter(|x| x.0 > 1.05) {
+            let n = (self.towns[home as usize].market.goods[&i].stock * 0.3).floor().min(24.0);
+            let cost = self.towns[home as usize].market.buy(i, n).unwrap_or(0.0);
+            profit += self.towns[there as usize].market.sell(i, n) - cost * 0.6;
+        }
+        let p = &mut self.people[id as usize];
+        p.coins = (p.coins + profit.clamp(-20.0, 160.0)).max(0.0);
+        p.practise(Skill::Trade, 5.0);
+        // and so does what they heard on the road
+        let folk: Vec<Id> = self.towns[there as usize].folk.clone();
+        for _ in 0..3 {
+            if folk.is_empty() {
+                break;
+            }
+            let w = *self.rng.pick(&folk);
+            self.meet(id, w, 0.4);
+            let _ = self.gossip(w, id);
+        }
+        // the walk back
+        let s = &self.land.history.places[home as usize];
+        self.people[id as usize].at = [s.x as f32, e.from[1], s.z as f32];
+    }
+
+    // ------------------------------------------------------------- the turning of days
+
+    fn midnight(&mut self) {
+        let year = self.clock.year_days() as f32;
+        for t in &mut self.trail {
+            *t *= 0.96;
+        }
+        for ti in 0..self.towns.len() {
+            if self.towns[ti].folk.is_empty() {
+                continue;
+            }
+            self.towns[ti].market.settle();
+            self.towns[ti].alarm *= 0.72;
+            let n = self.towns[ti].folk.len() as f32;
+            // the mint, the harvest tithe, the toll on the road
+            self.towns[ti].treasury += n * 2.6;
+            let folk = self.towns[ti].folk.clone();
+            for id in folk {
+                if self.live.contains(&id) || !self.p(id).alive() {
+                    continue;
+                }
+                self.overnight(id, year);
+            }
+            self.vacancies(ti);
+            self.works(ti);
+        }
+        for f in self.lots.values_mut() {
+            f.took = 0.0;
+            f.paid = 0.0;
+            // a shop with nothing in the till borrows
+            f.coins = f.coins.max(4.0);
+        }
+        self.raids();
+    }
+
+    fn overnight(&mut self, id: Id, year: f32) {
+        let i = id as usize;
+        let now = self.clock.t;
+        let age = self.people[i].age(&self.clock);
+        let ph = self.people[i].pheno();
+        if let Some((due, father)) = self.people[i].expecting {
+            if now >= due {
+                self.birth(id, father);
+            }
+        }
+        // old age is a hazard, not an appointment
+        if self.aging {
+            let span = 71.0 + 7.0 * ph.med.lifespan;
+            let yearly = 0.0015 + (0.105 * (age - span)).exp() * 0.16 + self.people[i].body.ill * 0.25;
+            if self.rng.chance((yearly / year).min(0.5)) {
+                let how = if self.people[i].body.ill > 0.3 { self.people[i].body.illness.clone() } else if age > 58.0 { "old age".into() } else { "a weak heart".into() };
+                self.drop_errand(id);
+                self.die(id, &how, 0);
+                return;
+            }
+        }
+        // winter fevers
+        let damp = if self.clock.season() > 2.5 { 2.2 } else { 1.0 };
+        if self.people[i].body.ill == 0.0 && self.rng.chance(0.0016 * damp * (1.7 - ph.med.immune).max(0.2)) {
+            let name = *self.rng.pick(&["winter fever", "the red cough", "the shakes", "marsh lung", "grey throat"]);
+            let p = &mut self.people[i];
+            p.body.ill = self.rng.range(0.12, 0.4);
+            p.body.illness = name.into();
+        } else if self.people[i].body.ill > 0.0 {
+            let p = &mut self.people[i];
+            // it gets worse before it gets better
+            let turn = self.rng.normal(0.02, 0.09) - 0.05 * ph.med.immune;
+            p.body.ill = (p.body.ill + turn).clamp(0.0, 1.0);
+            if p.body.ill <= 0.02 {
+                p.body.ill = 0.0;
+                p.body.illness.clear();
+            }
+            if p.body.ill >= 0.97 {
+                let how = p.body.illness.clone();
+                self.drop_errand(id);
+                self.die(id, &how, 0);
+                return;
+            }
+        }
+        // a first day of work
+        if age >= 18.0 && self.people[i].role == Role::Child {
+            self.people[i].role = Role::None;
+        }
+        // hair greys, waists thicken, muscles follow the work
+        let hard = matches!(self.people[i].role, Role::Smith | Role::Miner | Role::Mason | Role::Woodcutter | Role::Labourer | Role::Builder | Role::Farmer | Role::Soldier | Role::Gladiator);
+        let p = &mut self.people[i];
+        let want = (0.15 + 0.5 * ph.muscle + if hard { 0.18 } else { 0.0 } - (age - 58.0).max(0.0) * 0.008).clamp(0.05, 0.95);
+        p.muscle += (want - p.muscle) * 0.04;
+        p.fat = (p.fat + (p.need.food - 0.45) * 0.004 * ph.med.metab.recip()).clamp(0.01, 0.95);
+        // clothes wear out
+        for g in &mut p.wear.items {
+            if self.rng.chance(if hard { 0.02 } else { 0.010 }) {
+                g.quality = (g.quality + 1).min(5);
+            }
+        }
+        // a debt to the law
+        if self.people[i].wanted > 5.0 && self.rng.chance(0.25) {
+            let town = self.people[i].town;
+            let guard = self.towns[town as usize].folk.iter().copied().find(|g| self.people[*g as usize].role.law());
+            if let Some(g) = guard {
+                let fine = self.people[i].wanted.min(self.people[i].coins);
+                self.people[i].coins -= fine;
+                self.towns[town as usize].treasury += fine;
+                self.people[i].wanted = 0.0;
+                self.people[i].mood.shame = 0.6;
+                self.deed(Deed::Arrested, g, id, town, None, String::new());
+            }
+        }
+        // two who are content together
+        let q = &self.people[i];
+        if !q.male && q.expecting.is_none() && q.partner > 1 && (19.0..45.0).contains(&age) && q.children.len() < 6 {
+            let f = &self.people[q.partner as usize];
+            if f.male && f.alive() && f.adult(&self.clock) && f.town == q.town {
+                let young = q.children.iter().map(|c| self.people[*c as usize].age(&self.clock)).fold(99.0, f32::min);
+                let warm = q.tie(f.id).map_or(0.0, |t| t.like + t.love).clamp(0.0, 1.6);
+                let roomy = 1.0 / (1.0 + q.children.len() as f32 * 0.7);
+                let fert = (1.0 - ((age - 27.0) / 19.0).powi(2)).max(0.0);
+                if young > 1.4 && self.rng.chance(0.50 / year * warm * roomy * fert) {
+                    let due = now + DAY * self.clock.month as f64 * 9.0;
+                    let father = f.id;
+                    self.people[i].expecting = Some((due, father));
+                    self.people[i].mood.joy = (self.people[i].mood.joy + 0.3).min(1.0);
+                }
+            }
+        }
+    }
+
+    /// Nine months on, a new person with two people's genes and nobody's memories.
+    pub fn birth(&mut self, mother: Id, father: Id) -> Id {
+        let now = self.clock.t;
+        let (mo, fa) = (mother as usize, father as usize);
+        self.people[mo].expecting = None;
+        let g = Genome::cross(&HUMAN, &self.people[mo].genome, &self.people[fa].genome, &mut self.rng);
+        let c = if self.rng.chance(0.5) { self.people[mo].culture } else { self.people[fa].culture };
+        let (fam, town, home) = (self.people[fa].family.clone(), self.people[mo].town, self.people[mo].home);
+        let mut k = folk::newborn(g, c, &fam, now, town, &mut self.rng);
+        let id = self.people.len() as Id;
+        k.id = id;
+        k.home = home;
+        k.mother = mother;
+        k.father = father;
+        k.role = Role::Child;
+        k.at = self.people[mo].at;
+        let ph = k.pheno();
+        k.tags = folk::persona(&ph.temper, &mut self.rng);
+        k.tags.retain(|t| t != "romantic" && t != "vain");
+        k.hair = crate::body::hair::HairStyle::random(k.male, 1.0, &mut self.rng);
+        k.fat = 0.2;
+        k.muscle = 0.2;
+        k.wear = crate::body::wardrobe::dress(k.male, false, &[(folk::CULTURE_TAG[c as usize], 1.0)], 0.5, 0.2, 0.4, &mut self.rng);
+        let brothers: Vec<Id> = self.people[mo].children.clone();
+        for (who, kin, back) in [(mother, Kin::Parent, Kin::Child), (father, Kin::Parent, Kin::Child)].into_iter().chain(brothers.into_iter().map(|b| (b, Kin::Sibling, Kin::Sibling))) {
+            k.ties.push(Tie { like: 0.7, trust: 0.9, known: 0.8, kin, ..Tie::new(who, now) });
+            if self.people[who as usize].alive() {
+                let t = self.people[who as usize].tie_mut(id, now);
+                (t.like, t.trust, t.known, t.kin) = (0.8, 0.8, 0.8, back);
+            }
+        }
+        self.people.push(k);
+        self.errands.push(None);
+        self.thoughts.push(None);
+        for i in [mo, fa] {
+            self.people[i].children.push(id);
+            self.people[i].mood.joy = 1.0;
+        }
+        self.towns[town as usize].folk.push(id);
+        self.towns[town as usize].born += 1;
+        self.deed(Deed::Born, mother, id, town, None, String::new());
+        self.next(id);
+        id
+    }
+
+    /// The end of someone, and what it does to the rest.
+    pub fn die(&mut self, id: Id, cause: &str, by: Id) {
+        let i = id as usize;
+        if !self.people[i].alive() {
+            return;
+        }
+        let now = self.clock.t;
+        let town = self.people[i].town;
+        self.drop_errand(id);
+        let p = &mut self.people[i];
+        p.died = Some(now);
+        p.cause = cause.to_string();
+        p.doing = Doing::Dead;
+        p.expecting = None;
+        let ties: Vec<Tie> = p.ties.clone();
+        let (partner, kids, coins, boss) = (p.partner, p.children.clone(), p.coins, p.post);
+        p.coins = 0.0;
+        let t = &mut self.towns[town as usize];
+        t.folk.retain(|x| *x != id);
+        t.died += 1;
+        // those who loved them hear first
+        let m = Memory { when: now, act: if by != 0 { Deed::Killed } else { Deed::Died }, by, to: id, place: town, feel: -0.9, sure: 1.0, from: 0, note: cause.to_string() };
+        for t in ties.iter().filter(|t| t.like > 0.3 || matches!(t.kin, Kin::Spouse | Kin::Parent | Kin::Child | Kin::Sibling)) {
+            let w = t.who as usize;
+            if t.who > 1 && self.people[w].alive() {
+                let care = self.people[w].tie(id).map_or(0.3, |t| t.like).max(0.2);
+                self.people[w].mood.grief = (self.people[w].mood.grief + care).min(1.0);
+                self.people[w].remember(m.clone());
+                if by > 1 || by == PLAYER {
+                    let q = self.people[w].tie_mut(by, now);
+                    q.like = (q.like - 0.9 * care).max(-1.0);
+                    q.fear = (q.fear + 0.4).min(1.0);
+                }
+            }
+        }
+        // what they leave behind goes to whoever is left
+        let heirs: Vec<Id> = std::iter::once(partner).chain(kids).filter(|h| *h > 1 && self.people[*h as usize].alive()).collect();
+        if let Some(h) = heirs.first().copied() {
+            self.people[h as usize].coins += coins;
+        } else {
+            self.towns[town as usize].treasury += coins;
+        }
+        if partner > 1 {
+            self.people[partner as usize].partner = 0;
+        }
+        let grown = heirs.iter().copied().find(|h| self.people[*h as usize].adult(&self.clock));
+        for f in self.lots.iter_mut().filter(|(k, f)| k.0 == town && (f.owner == id || f.staff.contains(&id))).map(|x| x.1) {
+            f.staff.retain(|x| *x != id);
+            let new = grown.or(f.staff.first().copied()).unwrap_or(0);
+            f.benches.iter_mut().filter(|b| b.1 == id).for_each(|b| b.1 = new);
+            if f.owner == id {
+                f.owner = new;
+            }
+        }
+        if let (Some(h), Some(b)) = (grown, boss) {
+            // the trade stays in the family if anyone there needs one
+            if self.people[h as usize].post.is_none() && self.people[h as usize].age(&self.clock) < 66.0 {
+                self.people[h as usize].post = Some(b);
+                self.people[h as usize].role = self.people[i].role;
+                if let Some(f) = self.lots.get_mut(&(b.town, b.lot)) {
+                    f.staff.push(h);
+                }
+            }
+        }
+        if self.people[i].role == Role::Ruler {
+            self.succeed(id, town);
+        }
+        let act = if by != 0 { Deed::Killed } else { Deed::Died };
+        let who = self.present_any(town, &m);
+        for w in who {
+            self.hear(w, &m, 0);
+        }
+        let text = self.tell(&m);
+        let n = News { t: now, town, act, by, to: id, text };
+        self.towns[town as usize].news.push(n.clone());
+        self.notable.push(n);
+    }
+    /// A few neighbours who would hear of it the same day.
+    fn present_any(&mut self, town: u16, m: &Memory) -> Vec<Id> {
+        let f = self.towns[town as usize].folk.clone();
+        (0..5).filter_map(|_| (!f.is_empty()).then(|| *self.rng.pick(&f))).filter(|i| *i != m.by && *i != m.to).collect()
+    }
+
+    /// The crown passes to a grown child, or to whoever the town thinks best of.
+    fn succeed(&mut self, id: Id, town: u16) {
+        let clock = self.clock;
+        let child = self.p(id).children.iter().copied().find(|c| self.p(*c).alive() && self.p(*c).adult(&clock));
+        let new = child.or_else(|| {
+            self.towns[town as usize].folk.iter().copied().filter(|i| self.p(*i).adult(&clock) && self.p(*i).age(&clock) < 70.0).max_by(|a, b| {
+                let s = |i: Id| self.p(i).coins.max(1.0).ln() + self.p(i).skill(Skill::Talk) * 4.0;
+                s(*a).total_cmp(&s(*b))
+            })
+        });
+        let Some(n) = new else { return };
+        let post = self.p(id).post;
+        self.leave_post(n);
+        let p = self.p_mut(n);
+        p.role = Role::Ruler;
+        p.post = post;
+        p.mood.pride = 1.0;
+        if let Some(f) = post.and_then(|b| self.lots.get_mut(&(b.town, b.lot))) {
+            f.owner = n;
+            f.staff.push(n);
+        }
+        let mut r = self.rng.fork("regalia");
+        let c = self.clock;
+        folk::clothe(self.p_mut(n), &c, 0.3, &mut r);
+        let text = format!("{} now rules in {}", self.name(n), self.land.history.places[town as usize].name);
+        self.notable.push(News { t: self.clock.t, town, act: Deed::Won, by: n, to: id, text });
+    }
+
+    fn leave_post(&mut self, id: Id) {
+        if let Some(b) = self.p(id).post {
+            if let Some(f) = self.lots.get_mut(&(b.town, b.lot)) {
+                f.staff.retain(|x| *x != id);
+                let o = f.owner;
+                if o == id {
+                    f.owner = f.staff.first().copied().unwrap_or(0);
+                }
+                let o = f.owner;
+                f.benches.iter_mut().filter(|x| x.1 == id).for_each(|x| x.1 = o);
+            }
+        }
+        self.p_mut(id).post = None;
+    }
+
+    /// Benches without a hand find one, if anyone is idle.
+    fn vacancies(&mut self, ti: usize) {
+        let clock = self.clock;
+        let idle: Vec<Id> = self.towns[ti].folk.iter().copied().filter(|i| {
+            let p = self.p(*i);
+            p.post.is_none() && matches!(p.role, Role::None | Role::Labourer | Role::Beggar | Role::Wanderer) && (18.0..64.0).contains(&p.age(&clock))
+        }).collect();
+        if idle.is_empty() {
+            return;
+        }
+        let n = self.land.towns[ti].lots.len();
+        let mut hired = 0;
+        let k = self.rng.below(n.max(1));
+        for j in 0..n {
+            let li = ((j + k) % n) as u16;
+            let key = (ti as u16, li);
+            let Some(f) = self.lots.get(&key) else { continue };
+            let a = f.trade;
+            if ARCHES[a as usize].cat == Cat::Home || !f.staff.is_empty() {
+                continue;
+            }
+            let spots = &self.land.towns[ti].lots[li as usize].spots;
+            let Some((si, role)) = spots.iter().enumerate().find_map(|(si, s)| if let SpotKind::Bench(b) = s.what { let r = folk::role_at(b, a); (r != Role::None).then_some((si as u16, r)) } else { None }) else { continue };
+            let Some(who) = idle.get(hired).copied() else { return };
+            hired += 1;
+            let p = self.p_mut(who);
+            p.role = role;
+            p.post = Some(Post { town: ti as u16, lot: li, spot: si });
+            let coins = p.coins;
+            let f = self.lots.get_mut(&key).expect("seen above");
+            f.staff.push(who);
+            f.owner = who;
+            f.coins += (coins * 0.2).min(20.0);
+            f.benches.iter_mut().for_each(|b| b.1 = who);
+            if hired >= 3 {
+                return;
+            }
+        }
+    }
+
+    /// A town that is short of beds begins a house; one that has finished moves in.
+    fn works(&mut self, ti: usize) {
+        if let Some(k) = self.towns[ti].sites.iter().position(|s| s.1 >= 1.0) {
+            let (lot, _) = self.towns[ti].sites.remove(k);
+            let a = self.arch((ti as u16, lot));
+            let what = format!("the {}", arch::title(a, self.land.towns[ti].culture));
+            let by = self.towns[ti].folk.iter().copied().find(|i| self.p(*i).role == Role::Builder).unwrap_or(0);
+            self.deed(Deed::Built, by, 0, ti as u16, None, what);
+        }
+    }
+
+    /// Some nights the Husbandry comes to take stock.
+    fn raids(&mut self) {
+        let places = self.land.history.places.clone();
+        for w in places.iter().filter(|p| p.kind == Size::Works && p.ended.is_none()) {
+            if !self.rng.chance(if w.purpose == "heart" { 0.14 } else { 0.05 }) {
+                continue;
+            }
+            let near: Vec<u16> = places.iter().filter(|q| q.culture < 9 && q.ended.is_none() && !self.towns[q.id as usize].folk.is_empty() && (q.x - w.x).hypot2(q.z - w.z) < 1900.0).map(|q| q.id).collect();
+            if near.is_empty() {
+                continue;
+            }
+            let t = *self.rng.pick(&near);
+            self.raid(w.id, t);
+        }
+    }
+
+    /// Those nearest the edge, in the dark, alone. Never anyone under age.
+    pub fn raid(&mut self, works: u16, town: u16) -> Vec<Id> {
+        let clock = self.clock;
+        let s = self.land.history.places[town as usize].clone();
+        let mut out: Vec<(f32, Id)> = self.towns[town as usize].folk.iter().copied().filter(|i| !self.live.contains(i) && self.p(*i).adult(&clock)).map(|i| { let a = self.whereabouts(i); ((a[0] - s.x as f32).hypot(a[2] - s.z as f32), i) }).collect();
+        out.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        out.truncate(24);
+        let arms = self.towns[town as usize].folk.iter().filter(|i| self.p(**i).role.law()).count() as f32;
+        let n = (self.rng.int(1, 3) as f32 - arms * 0.12).max(0.0).round() as usize;
+        let mut taken = vec![];
+        for _ in 0..n {
+            if out.is_empty() {
+                break;
+            }
+            let k = self.rng.below(out.len());
+            let (_, id) = out.swap_remove(k);
+            self.seize(id, works);
+            taken.push(id);
+        }
+        self.towns[town as usize].alarm = 1.0;
+        for i in self.towns[town as usize].folk.clone() {
+            self.p_mut(i).need.safety = (self.p(i).need.safety - 0.35).max(0.0);
+        }
+        taken
+    }
+
+    /// Tagged, weighed, entered in the ledger.
+    pub fn seize(&mut self, id: Id, works: u16) {
+        if !self.p(id).adult(&self.clock) || self.p(id).role == Role::Stock {
+            return;
+        }
+        let from = self.p(id).town;
+        self.deed(Deed::Machine, 0, id, from, None, "it knew my weight".into());
+        self.drop_errand(id);
+        self.leave_post(id);
+        self.towns[from as usize].folk.retain(|x| *x != id);
+        self.towns[works as usize].folk.push(id);
+        let mut r = self.rng.fork("smock");
+        let p = self.p_mut(id);
+        p.town = works;
+        p.role = Role::Stock;
+        p.home = None;
+        p.mood.fear = 1.0;
+        if let Some(d) = crate::body::wardrobe::def("paperstock") {
+            p.wear.put(crate::body::wardrobe::Garment::make(d, 3, &mut r));
+        }
+        p.ink.push(crate::body::build::Mark { part: 5, x: 2, y: 1, kind: crate::body::build::MarkKind::Barcode, size: 2.0, heal: 1.0, seed: r.next_u64() as u32 });
+        self.first(id);
+    }
+
+    /// Out of the pens and home again.
+    pub fn free(&mut self, id: Id, by: Id) {
+        if self.p(id).role != Role::Stock {
+            return;
+        }
+        let here = self.p(id).town;
+        // where the people who miss them live
+        let home = self.p(id).ties.iter().filter(|t| t.who > 1 && t.like > 0.3).map(|t| self.p(t.who)).find(|q| q.alive() && q.role != Role::Stock).map(|q| (q.town, q.home));
+        let Some((town, bed)) = home.or_else(|| self.land.history.living().find(|s| s.culture == self.p(id).culture).map(|s| (s.id, None))) else { return };
+        self.drop_errand(id);
+        self.towns[here as usize].folk.retain(|x| *x != id);
+        self.towns[town as usize].folk.push(id);
+        let p = self.p_mut(id);
+        p.town = town;
+        p.home = bed;
+        p.role = Role::None;
+        p.mood.fear = 0.4;
+        p.mood.joy = 0.8;
+        self.deed(Deed::Saved, by, id, town, None, String::new());
+    }
+
+    /// One line on what somebody is doing and why.
+    pub fn status(&self, id: Id) -> String {
+        let p = self.p(id);
+        if !p.alive() {
+            return format!("dead of {}", p.cause);
+        }
+        let Some(e) = &self.errands[id as usize] else { return p.doing.text().into() };
+        let place = e.lot.and_then(|l| self.lots.get(&l)).map(|f| if f.name.starts_with(char::is_lowercase) { format!("the {}", f.name) } else { f.name.clone() }).filter(|n| !n.is_empty());
+        let going = self.clock.t < e.arrive;
+        let what = if going { e.goal.text() } else { doing(e.goal).text() };
+        let at = if e.lot.is_some() && e.lot == p.home.map(|h| (h.town, h.lot)) { " at home".to_string() } else { place.map_or(String::new(), |n| format!(" at {n}")) };
+        let who = if e.with > 1 { format!(" with {}", self.p(e.with).given) } else { String::new() };
+        format!("{}{what}{at}{who}: {}", if going { "on the way to " } else { "" }, e.why)
+    }
+    pub fn count(&self) -> usize {
+        self.towns.iter().map(|t| t.folk.len()).sum()
+    }
+}
+
+trait Hyp {
+    fn hypot2(self, o: Self) -> f64;
+}
+impl Hyp for i32 {
+    fn hypot2(self, o: i32) -> f64 {
+        (self as f64).hypot(o as f64)
+    }
+}
+
+fn doing(g: Goal) -> Doing {
+    match g {
+        Goal::Sleep => Doing::Sleeping,
+        Goal::Eat => Doing::Eating,
+        Goal::Drink | Goal::Drinkup => Doing::Drinking,
+        Goal::Relieve | Goal::Wash => Doing::Washing,
+        Goal::Work => Doing::Working,
+        Goal::Rest => Doing::Resting,
+        Goal::Chat => Doing::Talking,
+        Goal::Fun | Goal::Play => Doing::Playing,
+        Goal::Read => Doing::Reading,
+        Goal::Worship => Doing::Praying,
+        Goal::Learn => Doing::Learning,
+        Goal::Court => Doing::Courting,
+        Goal::Visit => Doing::Visiting,
+        Goal::Shop => Doing::Shopping,
+        Goal::Stroll => Doing::Walking,
+        Goal::Explore | Goal::Forage => Doing::Exploring,
+        Goal::Build => Doing::Building,
+        Goal::Beg => Doing::Begging,
+        Goal::Steal => Doing::Stealing,
+        Goal::Mourn => Doing::Mourning,
+        Goal::Heal => Doing::Resting,
+        Goal::Guard => Doing::Guarding,
+        Goal::Trade => Doing::Travelling,
+        Goal::Hide => Doing::Hiding,
+    }
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+    use crate::civ::history::{History, NOW};
+    use crate::world::map::Map;
+
+    pub fn world(seed: u64) -> Society {
+        let m = Arc::new(Map::generate(seed));
+        let h = History::write(&m);
+        let land = Arc::new(Land::settle(m, h, &|_, _| {}));
+        let clock = Clock::new(NOW, 4);
+        let (people, lots) = folk::populate(&land, &clock, seed, &|_, _| {});
+        Society::new(land, clock, people, lots, seed)
+    }
+
+    #[test]
+    fn days_in_the_world() {
+        let mut s = world(5);
+        let n0 = s.count();
+        let start = s.clock.t;
+        let days: usize = std::env::var("DAYS").ok().and_then(|d| d.parse().ok()).unwrap_or(2);
+        let t = std::time::Instant::now();
+        let mut done = 0;
+        let mut noon = std::collections::BTreeMap::new();
+        let mut late = std::collections::BTreeMap::new();
+        for h in 0..24 * days {
+            done += s.advance(start + (h + 1) as f64 * HOUR);
+            let m = match s.clock.hour() as i32 { 11 => &mut noon, 2 => &mut late, _ => continue };
+            for e in s.errands.iter().flatten() {
+                *m.entry(format!("{:?}", e.goal)).or_insert(0usize) += 1;
+            }
+        }
+        let ms = t.elapsed().as_millis();
+        eprintln!("{n0} people, {done} errands in {days} days, {ms} ms, {:.2} ms a game hour", ms as f32 / days as f32 / 24.0);
+        let top = |m: &std::collections::BTreeMap<String, usize>| {
+            let sum: usize = m.values().sum();
+            let mut v: Vec<_> = m.iter().collect();
+            v.sort_by_key(|x| Reverse(x.1));
+            v.iter().take(9).map(|(k, n)| format!("{k} {:.0}%", **n as f32 * 100.0 / sum as f32)).collect::<Vec<_>>().join(", ")
+        };
+        eprintln!("at eleven: {}", top(&noon));
+        eprintln!("at two in the night: {}", top(&late));
+        let (b, d, w) = s.towns.iter().fold((0, 0, 0), |a, t| (a.0 + t.born, a.1 + t.died, a.2 + t.wed));
+        let hearsay = s.people.iter().map(|p| p.memory.iter().filter(|m| m.from != 0).count()).sum::<usize>();
+        let happy = s.people.iter().skip(2).filter(|p| p.alive()).map(|p| wellbeing(&p.need, &p.mood)).sum::<f32>() / s.count() as f32;
+        let food = s.people.iter().skip(2).filter(|p| p.alive() && p.role != Role::Stock).map(|p| p.need.food).sum::<f32>() / s.count() as f32;
+        eprintln!("{b} births, {d} deaths, {w} weddings; {hearsay} stories heard second hand; wellbeing {happy:.2}, food {food:.2}; {} known cells", s.known.len());
+        let mut acts = std::collections::BTreeMap::new();
+        for n in &s.notable {
+            *acts.entry(format!("{:?}", n.act)).or_insert(0) += 1;
+        }
+        eprintln!("news: {acts:?}");
+        for n in s.notable.iter().rev().step_by((s.notable.len() / 12).max(1)).take(12) {
+            eprintln!("  {}", n.text);
+        }
+        for i in [40, 400, 4000] {
+            eprintln!("  {} is {}", s.p(i).name(), s.status(i));
+        }
+        assert!(happy > 0.45 && food > 0.4, "{happy} {food}");
+        assert!(noon["Work"] * 100 / noon.values().sum::<usize>() > 25);
+        assert!(late["Sleep"] * 100 / late.values().sum::<usize>() > 60);
+        assert!(hearsay > 900 && s.count() > n0 * 9 / 10);
+        for p in s.people.iter().skip(2).filter(|p| p.alive()) {
+            if !p.adult(&s.clock) {
+                assert!(p.partner == 0 && p.expecting.is_none() && p.role != Role::Stock && p.ties.iter().all(|t| t.love == 0.0));
+            }
+        }
+    }
+}

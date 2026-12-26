@@ -1,0 +1,429 @@
+//! One person: where they came from, what they want, whom they know.
+
+use super::item::{Bag, Skill, Stack};
+use super::med::Body;
+use crate::body::build::{Mark, PersonLook};
+use crate::body::hair::HairStyle;
+use crate::body::shape::Condition;
+use crate::body::skeleton::B;
+use crate::body::wardrobe::{Garment, Outfit};
+use crate::civ::names;
+use crate::genome::{Genome, Pheno};
+use crate::mood::Mood;
+use crate::time::Clock;
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+
+pub type Id = u32;
+/// The player's place among people.
+pub const PLAYER: Id = 1;
+
+/// A bed, bench or door: settlement, lot, and which spot within it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Post {
+    pub town: u16,
+    pub lot: u16,
+    /// index into the lot's spots; `u16::MAX` for the place as a whole
+    pub spot: u16,
+}
+
+macro_rules! needs {
+    ($($f:ident $d:literal $rate:literal),*) => {
+        /// 1 satisfied .. 0 desperate.
+        #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+        pub struct Needs { $(pub $f: f32),* }
+        impl Default for Needs { fn default() -> Self { Needs { $($f: $d),* } } }
+        impl Needs {
+            pub const NAMES: &'static [&'static str] = &[$(stringify!($f)),*];
+            /// How much each falls in an hour, awake and idle.
+            pub const RATES: &'static [f32] = &[$($rate),*];
+            pub fn list(&self) -> [f32; 10] { [$(self.$f),*] }
+            pub fn get(&self, n: &str) -> f32 { match n { $(stringify!($f) => self.$f,)* _ => 1.0 } }
+            pub fn add(&mut self, n: &str, v: f32) { match n { $(stringify!($f) => self.$f = (self.$f + v).clamp(0.0, 1.0),)* _ => {} } }
+            pub fn drain(&mut self, hours: f32, k: &[f32; 10]) {
+                let mut i = 0;
+                $(self.$f = (self.$f - $rate * hours * k[i]).clamp(0.0, 1.0); i += 1;)*
+                let _ = i;
+            }
+        }
+    };
+}
+needs! {
+    food 0.8 0.042, water 0.8 0.060, sleep 0.9 0.056, relief 0.8 0.085, wash 0.8 0.030,
+    company 0.7 0.040, fun 0.7 0.045, comfort 0.8 0.050, safety 1.0 0.0, purpose 0.7 0.020
+}
+
+/// How one person stands toward another.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Tie {
+    pub who: Id,
+    /// -1 loathing .. 1 devotion
+    pub like: f32,
+    pub trust: f32,
+    /// romantic, only ever between adults who could both choose it
+    pub love: f32,
+    pub fear: f32,
+    /// how well they are known, 0 a face .. 1 by heart
+    pub known: f32,
+    /// favours owed (positive: they owe me)
+    pub debt: f32,
+    pub last: f64,
+    pub kin: Kin,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Kin { #[default] None, Parent, Child, Sibling, Spouse, Sweetheart, Ex, Friend, Rival, Boss, Colleague }
+
+impl Tie {
+    pub fn new(who: Id, now: f64) -> Tie {
+        Tie { who, like: 0.0, trust: 0.0, love: 0.0, fear: 0.0, known: 0.0, debt: 0.0, last: now, kin: Kin::None }
+    }
+}
+
+/// What happened, to whom, and how sure anyone is of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Deed {
+    Met, Talked, Kind, Insult, Gift, Traded, Cheated, Stole, Hit, Shot, Killed, Saved, Healed, Kissed, Courted, Refused, Wed, Parted, Born, Died, Worked, Fired, Built, Found,
+    Arrested, Fled, Fought, Won, Lost, Vanished, Machine, Trespass, Begged, Danced, Prayed, Drunk, Confided, Lied, Joined, Paid, Praised, Shocked, Explored, Wonder, Nightmare,
+}
+impl Deed {
+    /// How it leaves people feeling about whoever did it, and how much it is worth telling.
+    pub fn weigh(self) -> (f32, f32) {
+        match self {
+            Deed::Killed => (-1.0, 1.0),
+            Deed::Shot => (-0.8, 0.9),
+            Deed::Hit | Deed::Shocked => (-0.5, 0.6),
+            Deed::Stole => (-0.45, 0.6),
+            Deed::Cheated | Deed::Lied => (-0.35, 0.45),
+            Deed::Insult => (-0.18, 0.25),
+            Deed::Trespass => (-0.2, 0.3),
+            Deed::Saved => (0.8, 0.9),
+            Deed::Healed => (0.5, 0.5),
+            Deed::Gift | Deed::Kind | Deed::Praised => (0.25, 0.2),
+            Deed::Won | Deed::Built | Deed::Explored | Deed::Found => (0.12, 0.45),
+            Deed::Wed | Deed::Born => (0.2, 0.55),
+            Deed::Died | Deed::Vanished => (0.0, 0.85),
+            Deed::Machine => (0.0, 1.0),
+            Deed::Arrested => (-0.25, 0.55),
+            Deed::Kissed | Deed::Courted | Deed::Danced => (0.05, 0.4),
+            Deed::Parted | Deed::Refused => (0.0, 0.4),
+            Deed::Wonder | Deed::Nightmare => (0.0, 0.5),
+            _ => (0.02, 0.08),
+        }
+    }
+    pub fn verb(self) -> &'static str {
+        match self {
+            Deed::Met => "met", Deed::Talked => "talked with", Deed::Kind => "was good to", Deed::Insult => "insulted", Deed::Gift => "gave something to", Deed::Traded => "traded with",
+            Deed::Cheated => "cheated", Deed::Stole => "stole from", Deed::Hit => "struck", Deed::Shot => "shot", Deed::Killed => "killed", Deed::Saved => "saved", Deed::Healed => "tended",
+            Deed::Kissed => "kissed", Deed::Courted => "courted", Deed::Refused => "turned down", Deed::Wed => "married", Deed::Parted => "left", Deed::Born => "had a child with",
+            Deed::Died => "buried", Deed::Worked => "worked beside", Deed::Fired => "dismissed", Deed::Built => "built something for", Deed::Found => "found", Deed::Arrested => "arrested",
+            Deed::Fled => "ran from", Deed::Fought => "fought", Deed::Won => "beat", Deed::Lost => "lost to", Deed::Vanished => "was the last to see", Deed::Machine => "saw a machine take",
+            Deed::Trespass => "broke in on", Deed::Begged => "begged from", Deed::Danced => "danced with", Deed::Prayed => "prayed for", Deed::Drunk => "drank with", Deed::Confided => "confided in",
+            Deed::Lied => "lied to", Deed::Joined => "went off with", Deed::Paid => "paid", Deed::Praised => "praised", Deed::Shocked => "used a baton on", Deed::Explored => "explored with",
+            Deed::Wonder => "marvelled with", Deed::Nightmare => "dreamed of",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Memory {
+    pub when: f64,
+    pub act: Deed,
+    /// who did it, and to whom; 0 is nobody in particular
+    pub by: Id,
+    pub to: Id,
+    pub place: u16,
+    /// -1 dreadful .. 1 treasured
+    pub feel: f32,
+    /// 1 seen with their own eyes, falling with every retelling
+    pub sure: f32,
+    /// who told them, when it is hearsay
+    #[serde(default)]
+    pub from: Id,
+    /// anything more: a thing's name, a line remembered
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
+}
+impl Memory {
+    /// How brightly it still burns.
+    pub fn vivid(&self, now: f64) -> f32 {
+        let days = ((now - self.when) / crate::time::DAY).max(0.0) as f32;
+        let (_, tell) = self.act.weigh();
+        (self.feel.abs() * 0.6 + tell * 0.5) * self.sure * (-days / (6.0 + 60.0 * self.feel.abs())).exp()
+    }
+}
+
+/// What someone is for, in the town's reckoning.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Role {
+    None, Child, Smith, Baker, Cook, Butcher, Keeper, Barkeep, Barista, Weaver, Tailor, Tanner, Potter, Carpenter, Miller, Brewer, Dairy, Chandler, Glazier, Printer, Jeweller,
+    Barber, Apothecary, Medic, Nurse, Scientist, Teacher, Scholar, Librarian, Scribe, Clerk, Banker, Mayor, Ruler, Guard, Captain, Soldier, Judge, Priest, Monk, Minstrel, Actor,
+    Dancer, Waiter, Porter, Servant, Farmer, Herder, Beekeeper, Gardener, Miner, Mason, Woodcutter, Fisher, Sailor, Shipwright, Labourer, Engineer, Mechanic, Courier, Trader, Hunter,
+    Explorer, Builder, Caretaker, Gravedigger, Painter, Gladiator, Trainer, Dealer, Reporter, Firefighter, Wanderer, Raider, Beggar, Stock,
+}
+impl Role {
+    pub fn title(self) -> &'static str {
+        match self {
+            Role::None => "out of work", Role::Child => "child", Role::Smith => "smith", Role::Baker => "baker", Role::Cook => "cook", Role::Butcher => "butcher", Role::Keeper => "shopkeeper",
+            Role::Barkeep => "barkeep", Role::Barista => "barista", Role::Weaver => "weaver", Role::Tailor => "tailor", Role::Tanner => "leatherworker", Role::Potter => "potter",
+            Role::Carpenter => "carpenter", Role::Miller => "miller", Role::Brewer => "brewer", Role::Dairy => "cheesemaker", Role::Chandler => "chandler", Role::Glazier => "glassblower",
+            Role::Printer => "printer", Role::Jeweller => "jeweller", Role::Barber => "barber", Role::Apothecary => "apothecary", Role::Medic => "surgeon", Role::Nurse => "nurse",
+            Role::Scientist => "scientist", Role::Teacher => "teacher", Role::Scholar => "scholar", Role::Librarian => "librarian", Role::Scribe => "scribe", Role::Clerk => "clerk",
+            Role::Banker => "banker", Role::Mayor => "mayor", Role::Ruler => "ruler", Role::Guard => "guard", Role::Captain => "captain of the watch", Role::Soldier => "soldier",
+            Role::Judge => "judge", Role::Priest => "priest", Role::Monk => "monk", Role::Minstrel => "minstrel", Role::Actor => "actor", Role::Dancer => "dancer", Role::Waiter => "waiter",
+            Role::Porter => "porter", Role::Servant => "servant", Role::Farmer => "farmer", Role::Herder => "herder", Role::Beekeeper => "beekeeper", Role::Gardener => "gardener",
+            Role::Miner => "miner", Role::Mason => "mason", Role::Woodcutter => "woodcutter", Role::Fisher => "fisher", Role::Sailor => "sailor", Role::Shipwright => "shipwright",
+            Role::Labourer => "labourer", Role::Engineer => "engineer", Role::Mechanic => "mechanic", Role::Courier => "courier", Role::Trader => "trader", Role::Hunter => "hunter",
+            Role::Explorer => "explorer", Role::Builder => "builder", Role::Caretaker => "caretaker", Role::Gravedigger => "gravedigger", Role::Painter => "painter",
+            Role::Gladiator => "gladiator", Role::Trainer => "trainer", Role::Dealer => "croupier", Role::Reporter => "reporter", Role::Firefighter => "firefighter", Role::Wanderer => "wanderer", Role::Raider => "raider",
+            Role::Beggar => "beggar", Role::Stock => "tagged",
+        }
+    }
+    /// Hours on duty; the end may pass midnight.
+    pub fn shift(self) -> (f32, f32) {
+        match self {
+            Role::Baker => (4.5, 13.0),
+            Role::Barkeep | Role::Minstrel => (15.0, 24.5),
+            Role::Dancer | Role::Dealer => (19.0, 28.0),
+            Role::Waiter | Role::Cook => (10.0, 21.5),
+            Role::Actor => (14.0, 23.0),
+            Role::Farmer | Role::Herder | Role::Dairy | Role::Fisher | Role::Gardener => (6.0, 16.5),
+            Role::Miner | Role::Labourer | Role::Woodcutter | Role::Mason => (7.0, 17.0),
+            Role::Priest | Role::Monk => (6.0, 19.0),
+            Role::Barista => (6.5, 17.5),
+            Role::Child => (8.5, 14.5),
+            Role::Keeper | Role::Tailor | Role::Barber | Role::Jeweller => (9.0, 18.5),
+            Role::Courier => (7.0, 16.0),
+            Role::Wanderer | Role::Explorer | Role::None | Role::Beggar | Role::Stock | Role::Hunter | Role::Raider => (7.0, 18.0),
+            _ => (8.0, 17.5),
+        }
+    }
+    pub fn skill(self) -> Skill {
+        match self {
+            Role::Smith | Role::Jeweller | Role::Mechanic | Role::Engineer => Skill::Metal,
+            Role::Baker | Role::Cook | Role::Butcher | Role::Barkeep | Role::Barista | Role::Brewer | Role::Dairy => Skill::Cook,
+            Role::Farmer | Role::Gardener | Role::Miller => Skill::Farm,
+            Role::Herder | Role::Beekeeper | Role::Fisher | Role::Hunter => Skill::Animals,
+            Role::Medic | Role::Nurse | Role::Apothecary | Role::Barber => Skill::Medicine,
+            Role::Keeper | Role::Trader | Role::Banker | Role::Dealer | Role::Clerk => Skill::Trade,
+            Role::Mayor | Role::Ruler | Role::Judge | Role::Waiter | Role::Reporter | Role::Courier | Role::Servant | Role::Porter => Skill::Talk,
+            Role::Guard | Role::Soldier | Role::Gladiator | Role::Raider | Role::Captain | Role::Trainer => Skill::Fight,
+            Role::Scientist | Role::Teacher | Role::Scholar | Role::Librarian | Role::Scribe | Role::Printer => Skill::Science,
+            Role::Priest | Role::Monk | Role::Gravedigger => Skill::Faith,
+            Role::Minstrel | Role::Actor | Role::Dancer | Role::Painter | Role::Potter => Skill::Art,
+            Role::Mason | Role::Builder | Role::Shipwright | Role::Labourer => Skill::Build,
+            Role::Explorer | Role::Wanderer | Role::Miner | Role::Woodcutter | Role::Sailor => Skill::Endure,
+            _ => Skill::Craft,
+        }
+    }
+    /// What the work pays by the day before skill is counted.
+    pub fn wage(self) -> f32 {
+        match self {
+            Role::Ruler => 90.0,
+            Role::Mayor | Role::Judge | Role::Banker => 46.0,
+            Role::Medic | Role::Scientist | Role::Captain | Role::Engineer | Role::Jeweller => 34.0,
+            Role::Keeper | Role::Teacher | Role::Scholar | Role::Priest | Role::Smith | Role::Trader => 22.0,
+            Role::None | Role::Child | Role::Beggar | Role::Stock | Role::Wanderer => 0.0,
+            Role::Servant | Role::Porter | Role::Labourer | Role::Waiter | Role::Caretaker | Role::Gravedigger => 9.0,
+            _ => 15.0,
+        }
+    }
+    pub fn armed(self) -> bool {
+        matches!(self, Role::Guard | Role::Captain | Role::Soldier | Role::Hunter | Role::Raider | Role::Explorer | Role::Gladiator)
+    }
+    pub fn law(self) -> bool {
+        matches!(self, Role::Guard | Role::Captain | Role::Soldier)
+    }
+}
+
+/// What somebody is about, as an outsider would put it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Doing {
+    Idle, Sleeping, Eating, Drinking, Working, Walking, Travelling, Talking, Shopping, Washing, Resting, Reading, Playing, Praying, Learning, Dancing, Visiting, Courting, Exploring,
+    Building, Tending, Fighting, Fleeing, Hiding, Helping, Guarding, Arresting, Mourning, Begging, Stealing, Following, Captive, Dead, Unconscious,
+}
+impl Doing {
+    pub fn text(self) -> &'static str {
+        match self {
+            Doing::Idle => "idling", Doing::Sleeping => "sleeping", Doing::Eating => "eating", Doing::Drinking => "having a drink", Doing::Working => "working", Doing::Walking => "walking",
+            Doing::Travelling => "travelling", Doing::Talking => "talking", Doing::Shopping => "shopping", Doing::Washing => "washing", Doing::Resting => "resting", Doing::Reading => "reading",
+            Doing::Playing => "enjoying themselves", Doing::Praying => "praying", Doing::Learning => "learning", Doing::Dancing => "dancing", Doing::Visiting => "visiting",
+            Doing::Courting => "courting", Doing::Exploring => "exploring", Doing::Building => "building", Doing::Tending => "tending", Doing::Fighting => "fighting", Doing::Fleeing => "running away",
+            Doing::Hiding => "hiding", Doing::Helping => "helping", Doing::Guarding => "on watch", Doing::Arresting => "making an arrest", Doing::Mourning => "mourning", Doing::Begging => "begging",
+            Doing::Stealing => "up to no good", Doing::Following => "following", Doing::Captive => "held captive", Doing::Dead => "dead", Doing::Unconscious => "unconscious",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Person {
+    pub id: Id,
+    pub given: String,
+    pub family: String,
+    pub male: bool,
+    pub culture: u8,
+    /// world time of birth
+    pub born: f64,
+    pub died: Option<f64>,
+    #[serde(default)]
+    pub cause: String,
+    /// persona, in words anyone could use of them
+    pub tags: Vec<String>,
+    pub role: Role,
+    pub town: u16,
+    pub home: Option<Post>,
+    pub post: Option<Post>,
+    pub mother: Id,
+    pub father: Id,
+    pub partner: Id,
+    /// drawn to men (1), women (2), or both
+    pub drawn: u8,
+    pub children: Vec<Id>,
+    /// due time and the other parent
+    pub expecting: Option<(f64, Id)>,
+    pub coins: f32,
+    pub skills: [f32; 16],
+    pub need: Needs,
+    pub mood: Mood,
+    pub body: Body,
+    pub bag: Bag,
+    pub hand: Option<Stack>,
+    pub wear: Outfit,
+    /// what they put on to go to work, or to go out, when it is not what they have on
+    pub closet: Vec<Garment>,
+    pub ties: Vec<Tie>,
+    pub memory: Vec<Memory>,
+    /// learned leanings, one per kind of plan (see `mind`)
+    pub habit: Vec<f32>,
+    pub hair: HairStyle,
+    pub makeup: f32,
+    pub ink: Vec<Mark>,
+    pub fat: f32,
+    pub muscle: f32,
+    pub genome: Genome,
+    pub at: [f32; 3],
+    pub yaw: f32,
+    pub doing: Doing,
+    /// price on their head
+    pub wanted: f32,
+    /// what they hope to do with their life, in one line
+    #[serde(default)]
+    pub dream: String,
+    /// private notes from the language model, when it is their mind
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub journal: Vec<String>,
+    #[serde(default)]
+    pub favourite: bool,
+    /// name of the animal or person they walk with, if any
+    #[serde(default)]
+    pub follows: Id,
+    #[serde(skip)]
+    pub pheno: Option<Arc<Pheno>>,
+}
+
+impl Person {
+    pub fn name(&self) -> String {
+        names::full(self.culture, &self.given, &self.family)
+    }
+    pub fn age(&self, c: &Clock) -> f32 {
+        c.age(self.born)
+    }
+    pub fn adult(&self, c: &Clock) -> bool {
+        self.age(c) >= 18.0
+    }
+    pub fn alive(&self) -> bool {
+        self.died.is_none()
+    }
+    pub fn pheno(&mut self) -> Arc<Pheno> {
+        self.pheno.get_or_insert_with(|| Arc::new(Pheno::of(&self.genome))).clone()
+    }
+    pub fn has_tag(&self, t: &str) -> bool {
+        self.tags.iter().any(|x| x == t)
+    }
+    pub fn tie(&self, who: Id) -> Option<&Tie> {
+        self.ties.iter().find(|t| t.who == who)
+    }
+    pub fn tie_mut(&mut self, who: Id, now: f64) -> &mut Tie {
+        if let Some(i) = self.ties.iter().position(|t| t.who == who) {
+            return &mut self.ties[i];
+        }
+        // strangers fade to make room, kin never do
+        if self.ties.len() >= 90 {
+            if let Some(i) = self.ties.iter().enumerate().filter(|t| t.1.kin == Kin::None).min_by(|a, b| (a.1.known + a.1.like.abs()).total_cmp(&(b.1.known + b.1.like.abs()))).map(|t| t.0) {
+                self.ties.swap_remove(i);
+            }
+        }
+        self.ties.push(Tie::new(who, now));
+        self.ties.last_mut().expect("just pushed")
+    }
+    pub fn remember(&mut self, m: Memory) {
+        // one memory per deed: the surer account wins
+        if let Some(o) = self.memory.iter_mut().find(|o| o.act == m.act && o.by == m.by && o.to == m.to && (o.when - m.when).abs() < 90.0) {
+            if m.sure > o.sure {
+                *o = m;
+            }
+            return;
+        }
+        self.memory.push(m);
+        if self.memory.len() > 48 {
+            let now = self.memory.iter().map(|m| m.when).fold(0.0, f64::max);
+            if let Some(i) = self.memory.iter().enumerate().min_by(|a, b| a.1.vivid(now).total_cmp(&b.1.vivid(now))).map(|m| m.0) {
+                self.memory.remove(i);
+            }
+        }
+    }
+    pub fn skill(&self, s: Skill) -> f32 {
+        self.skills[s as usize]
+    }
+    pub fn practise(&mut self, s: Skill, hours: f32) {
+        let k = &mut self.skills[s as usize];
+        *k = (*k + 0.012 * hours * (1.05 - *k)).min(1.0);
+    }
+    /// 0 destitute .. 4 rich, from what they own.
+    pub fn class(&self) -> u8 {
+        let w = self.coins + self.bag.worth() * 0.3;
+        if w < 12.0 { 0 } else if w < 60.0 { 1 } else if w < 240.0 { 2 } else if w < 900.0 { 3 } else { 4 }
+    }
+    pub fn look(&mut self, c: &Clock) -> PersonLook {
+        let ph = self.pheno();
+        let age = self.age(c);
+        let term = self.expecting.map_or(0.0, |(due, _)| {
+            let span = crate::time::DAY * c.month as f64 * 9.0;
+            (1.0 - (due - c.t) / span).clamp(0.0, 1.0) as f32
+        });
+        let mut marks = self.body.marks();
+        marks.extend(self.ink.iter().copied());
+        PersonLook {
+            pheno: (*ph).clone(),
+            cond: Condition { age, fat: self.fat, muscle: self.muscle, pregnant: term },
+            hair: self.hair.clone(),
+            outfit: self.wear.clone(),
+            seed: self.genome.dev,
+            makeup: self.makeup,
+            marks,
+            severed: self.severed(),
+        }
+    }
+    pub fn severed(&self) -> Vec<B> {
+        use super::med::Part;
+        let gone = |p: Part| self.body.lost >> p as u32 & 1 == 1 && self.body.grafted >> p as u32 & 1 == 0;
+        let mut v = vec![];
+        for chain in [[Part::UpArmR, Part::ForeArmR, Part::HandR], [Part::UpArmL, Part::ForeArmL, Part::HandL], [Part::ThighR, Part::ShinR, Part::FootR], [Part::ThighL, Part::ShinL, Part::FootL]] {
+            if let Some(p) = chain.iter().find(|p| gone(**p)) {
+                v.push(p.bone());
+            }
+        }
+        v
+    }
+    /// Changes when the visible body has to be rebuilt.
+    pub fn look_key(&self) -> u64 {
+        let mut k = self.body.look_key() ^ self.genome.dev;
+        for g in &self.wear.items {
+            k = crate::rng::splitmix(k ^ g.def as u64 ^ (g.seed as u64) << 16 ^ (g.quality as u64) << 48 ^ ((g.blood * 4.0) as u64) << 52);
+        }
+        k ^ (self.wear.off.len() as u64) << 8 ^ ((self.fat * 12.0) as u64) << 40 ^ self.hair.seed ^ (self.expecting.is_some() as u64) << 60
+    }
+    /// How comfortable they are about being seen as they are: 0 easy .. 1 mortified.
+    pub fn modesty(&self) -> f32 {
+        self.wear.exposure()
+    }
+}

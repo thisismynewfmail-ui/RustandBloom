@@ -1,0 +1,1341 @@
+//! Streets, squares, districts and plots.
+//!
+//! A town is planned around the roads that reach it. The pattern belongs to its people:
+//! Meridian lays grids, the Crownlands draw boulevards, Hearthvale lets the cows decide.
+//! Buildings are then dealt out along the street fronts, the ones everybody needs first
+//! and nearest the middle, the rest wherever their trade and their purse put them.
+
+use super::arch::*;
+use super::canvas::{MarkKind, Stand};
+use super::history::{Kind, Settlement};
+use super::place::Placed;
+use super::plan::{self, Order};
+use super::style::*;
+use crate::noise::fbm2;
+use crate::rng::{hash, Rng};
+use crate::world::block::{fast, id, Id, DIR};
+use crate::world::far::Mass;
+use crate::world::map::Map;
+use crate::world::props::{self, Use};
+
+pub const WILD: u8 = 0;
+pub const ROAD: u8 = 1;
+pub const WALK: u8 = 2;
+pub const PLAZA_T: u8 = 3;
+pub const LOT: u8 = 4;
+pub const WALL_T: u8 = 5;
+pub const GREEN: u8 = 6;
+
+/// Somewhere inside a building that matters to the people who use it.
+#[derive(Clone, Copy, Debug)]
+pub struct Spot {
+    /// world position of the thing itself
+    pub at: [f32; 3],
+    pub dir: u8,
+    pub what: SpotKind,
+    pub room: &'static str,
+    /// storey, or a flat's own number (64 and up) where a corridor divides a floor
+    pub unit: u16,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SpotKind {
+    /// how many can sleep here
+    Bed(u8),
+    /// a profession's own bench
+    Bench(Id),
+    Seat,
+}
+
+#[derive(Clone)]
+pub struct Lot {
+    pub order: Order,
+    pub stand: Stand,
+    pub spots: Vec<Spot>,
+    /// world cell just outside the door
+    pub entry: [i32; 3],
+    /// its shape on the horizon
+    pub mass: Vec<Mass>,
+}
+impl Lot {
+    pub fn beds(&self) -> u32 {
+        self.spots.iter().map(|s| if let SpotKind::Bed(n) = s.what { n as u32 } else { 0 }).sum()
+    }
+    pub fn arch(&self) -> &'static Arch {
+        &ARCHES[self.order.arch as usize]
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Street {
+    pub a: [f32; 2],
+    pub b: [f32; 2],
+    pub half: f32,
+    pub walk: f32,
+}
+
+pub struct Town {
+    pub place: u16,
+    pub culture: u8,
+    pub wealth: f32,
+    pub kind: Kind,
+    /// grid corner in the world, and its side
+    pub x0: i32,
+    pub z0: i32,
+    pub n: i32,
+    pub tile: Vec<u8>,
+    /// ground in half-blocks
+    pub h2: Vec<i16>,
+    /// how strongly the land is levelled here, 0..255
+    pub hold: Vec<u8>,
+    pub wet: Vec<bool>,
+    pub lots: Vec<Lot>,
+    pub streets: Vec<Street>,
+    /// furniture of the street: kind, x, z, facing
+    pub kit: Vec<(u16, f32, f32, f32)>,
+    pub trees: Vec<(i32, i32)>,
+    pub radius: f32,
+    pub seed: u64,
+}
+
+fn radius(s: &Settlement) -> f32 {
+    match s.kind {
+        Kind::Capital => if matches!(s.culture, METRO | KURO) { 205.0 } else { 220.0 },
+        Kind::Town => 128.0,
+        Kind::Village => 80.0,
+        Kind::Hamlet => 48.0,
+        Kind::Works => if s.purpose == "heart" { 70.0 } else { 42.0 },
+        _ => 30.0,
+    }
+}
+
+/// One line of the building programme: what, from how many people, one per how many
+/// more, and how far out it belongs (0 centre .. 4 outside).
+type Need = (u16, u32, u32, u8);
+const NEEDS: &[Need] = &[
+    (TOWN_HALL, 60, 900, 0), (TAVERN, 12, 80, 0), (TEMPLE, 90, 220, 0), (CHAPEL, 26, 170, 1), (SHRINE, 14, 150, 2), (CATHEDRAL, 280, 900, 0),
+    (GENERAL, 18, 110, 1), (BAKERY, 28, 90, 1), (WATCH_HOUSE, 28, 170, 1), (CLINIC, 34, 170, 1), (SMITHY, 20, 130, 2), (SCHOOL, 40, 190, 2),
+    (INN, 40, 190, 1), (GROCER, 45, 120, 1), (BUTCHER, 42, 130, 1), (JOINERY, 34, 150, 2), (MARKET_HALL, 80, 320, 0), (CAFE, 58, 90, 0),
+    (NOODLES, 24, 70, 1), (TEAHOUSE, 40, 110, 1), (RESTAURANT, 84, 140, 0), (MART, 24, 80, 1), (ELECTRONICS, 76, 160, 1),
+    (HOSPITAL, 150, 340, 1), (LIBRARY, 78, 300, 0), (BANK, 88, 260, 0), (POST_OFFICE, 60, 300, 0), (GUILDHALL, 86, 320, 0), (BATHHOUSE, 60, 220, 1),
+    (TAILOR, 56, 150, 1), (COBBLER, 58, 190, 1), (BARBER, 66, 150, 1), (PHARMACY, 60, 180, 1), (BOOKSHOP, 88, 200, 1), (FLORIST, 88, 210, 1),
+    (JEWELLER, 96, 210, 0), (TOYSHOP, 118, 270, 1), (FURNITURE, 108, 250, 1), (TOOLSHOP, 58, 190, 2), (ARMS, 76, 230, 1), (PAWN, 100, 250, 2),
+    (DEPARTMENT, 200, 500, 0), (THEATRE, 118, 320, 0), (MUSIC_HALL, 100, 300, 1), (CLUB, 100, 200, 1), (CASINO, 170, 500, 1), (ARCADE, 66, 200, 1),
+    (GYM, 100, 260, 2), (HOTEL, 140, 320, 0), (STREETFOOD, 76, 190, 1), (COURTHOUSE, 200, 900, 0), (PRISON, 200, 900, 3), (MUSEUM, 250, 900, 0),
+    (ACADEMY, 250, 900, 1), (FIRE_STATION, 100, 320, 2), (BARRACKS, 118, 320, 2), (PRESS_HOUSE, 118, 420, 1), (ORPHANAGE, 108, 420, 2),
+    (EMBASSY, 260, 900, 1), (OBSERVATORY, 200, 900, 3), (CLOCK_TOWER, 100, 500, 0), (PAGODA, 88, 320, 1), (MONASTERY, 220, 900, 3), (ARENA, 280, 900, 3),
+    (PARK, 80, 160, 1), (PLAYGROUND, 56, 190, 2), (BANDSTAND, 90, 420, 1), (MONUMENT, 70, 220, 0), (ARCH, 150, 900, 0), (TOILETS, 90, 260, 1),
+    (POTTERY, 48, 210, 2), (WEAVER, 48, 190, 2), (TANNERY, 60, 230, 3), (SAWMILL, 36, 260, 3), (MASON, 66, 260, 3), (SOAPWORKS, 66, 260, 2),
+    (GLASSWORKS, 118, 420, 2), (BINDERY, 108, 420, 2), (LABORATORY, 118, 320, 2), (FACTORY, 100, 180, 3), (FOUNDRY, 118, 320, 3), (WAREHOUSE, 66, 180, 3),
+    (GENERATOR, 80, 420, 3), (BREWERY, 58, 260, 3), (WINERY, 58, 320, 3), (SMOKEHOUSE, 40, 260, 3), (DAIRY, 38, 220, 3), (GRANARY, 22, 150, 3),
+    (GARAGE, 58, 200, 2), (CARPARK, 150, 420, 2), (STATION, 118, 900, 3), (WATER_TOWER, 58, 420, 3), (RADIO_MAST, 88, 900, 3), (WATCHTOWER, 58, 220, 3),
+    (TRAM_STOP, 118, 130, 1), (GREENHOUSE, 76, 260, 3), (MINE_HEAD, 30, 260, 3),
+    (STABLE, 22, 140, 3), (BARN, 10, 60, 4), (COOP, 10, 90, 4), (WINDMILL, 24, 180, 4), (GRAVEYARD, 28, 420, 4), (APIARY, 30, 220, 4),
+    (FIELD, 6, 14, 4), (PASTURE, 18, 60, 4), (ORCHARD, 22, 90, 4),
+];
+
+struct Planner<'a> {
+    map: &'a Map,
+    s: &'a Settlement,
+    t: Town,
+    r: Rng,
+    good: (f32, f32),
+}
+
+/// `ways` are unit vectors toward the roads that arrive here.
+pub fn plan_town(map: &Map, s: &Settlement, ways: &[(f32, f32)]) -> Town {
+    let rad = radius(s);
+    let n = (rad as i32 + 36) * 2 + 1;
+    let cells = (n * n) as usize;
+    let seed = s.seed;
+    let mut r = Rng::new(seed);
+    let a = r.f32() * std::f32::consts::TAU;
+    let mut p = Planner {
+        map,
+        s,
+        t: Town {
+            place: s.id, culture: s.culture, wealth: s.wealth, kind: s.kind, x0: s.x - n / 2, z0: s.z - n / 2, n, tile: vec![WILD; cells], h2: vec![0; cells],
+            hold: vec![0; cells], wet: vec![false; cells], lots: vec![], streets: vec![], kit: vec![], trees: vec![], radius: rad, seed,
+        },
+        r,
+        good: (a.cos(), a.sin()),
+    };
+    p.survey();
+    match s.kind {
+        Kind::Works => p.works(),
+        Kind::Outpost | Kind::Ruin => p.lonely(),
+        _ => {
+            p.streets(ways);
+            p.square();
+            p.build(ways);
+            p.dress();
+        }
+    }
+    p.settle_edges();
+    p.t
+}
+
+impl Planner<'_> {
+    #[inline]
+    fn i(&self, x: i32, z: i32) -> Option<usize> {
+        let (a, b) = (x - self.t.x0, z - self.t.z0);
+        (a >= 0 && b >= 0 && a < self.t.n && b < self.t.n).then_some((b * self.t.n + a) as usize)
+    }
+    fn at(&self, x: i32, z: i32) -> u8 {
+        self.i(x, z).map_or(255, |i| self.t.tile[i])
+    }
+    fn dist(&self, x: f32, z: f32) -> f32 {
+        ((x - self.s.x as f32).powi(2) + (z - self.s.z as f32).powi(2)).sqrt()
+    }
+
+    /// Read the land and decide how level it can be made.
+    fn survey(&mut self) {
+        let n = self.t.n;
+        let step = 4;
+        let m = n / step + 2;
+        let mut g = vec![0.0f32; (m * m) as usize];
+        for b in 0..m {
+            for a in 0..m {
+                let (h, w) = self.map.ground((self.t.x0 + a * step) as f32, (self.t.z0 + b * step) as f32);
+                g[(b * m + a) as usize] = h.max(w + 1.0);
+            }
+        }
+        // broad smoothing: towns sit on terraces, not on every bump
+        let reach = if self.s.kind == Kind::Capital { 9 } else if self.s.kind == Kind::Town { 7 } else { 5 };
+        for _ in 0..3 {
+            for along in [true, false] {
+                let src = g.clone();
+                for b in 0..m {
+                    for a in 0..m {
+                        let (mut s, mut k) = (0.0, 0.0);
+                        for q in -reach..=reach {
+                            let (x, z) = if along { (a + q, b) } else { (a, b + q) };
+                            s += src[(z.clamp(0, m - 1) * m + x.clamp(0, m - 1)) as usize];
+                            k += 1.0;
+                        }
+                        g[(b * m + a) as usize] = s / k;
+                    }
+                }
+            }
+        }
+        for z in 0..n {
+            for x in 0..n {
+                let (fx, fz) = (x as f32 / step as f32, z as f32 / step as f32);
+                let (a, b) = (fx as i32, fz as i32);
+                let q = |a: i32, b: i32| g[(b.min(m - 1) * m + a.min(m - 1)) as usize];
+                let (u, v) = (fx.fract(), fz.fract());
+                let h = (q(a, b) * (1.0 - u) + q(a + 1, b) * u) * (1.0 - v) + (q(a, b + 1) * (1.0 - u) + q(a + 1, b + 1) * u) * v;
+                self.t.h2[(z * n + x) as usize] = (h * 2.0).round() as i16;
+            }
+        }
+        // where the water really is, at half resolution
+        for z in (0..n).step_by(2) {
+            for x in (0..n).step_by(2) {
+                let (h, w) = self.map.ground((self.t.x0 + x) as f32 + 0.5, (self.t.z0 + z) as f32 + 0.5);
+                if w > 0.0 && h < w {
+                    for (a, b) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                        if x + a < n && z + b < n {
+                            self.t.wet[((z + b) * n + x + a) as usize] = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ streets
+
+    fn street(&mut self, a: (f32, f32), b: (f32, f32), half: f32, walk: f32) {
+        // nobody bridges a lake for the sake of a side street
+        let len = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
+        let most = if half >= 3.0 { 34.0 } else { 14.0 };
+        let (mut b, mut len) = (b, len);
+        let (mut run, mut k) = (0.0, 0.0);
+        while k < len {
+            let (x, z) = (a.0 + (b.0 - a.0) * k / len, a.1 + (b.1 - a.1) * k / len);
+            if self.i(x as i32, z as i32).is_some_and(|i| self.t.wet[i]) { run += 2.0 } else { run = 0.0 }
+            let ends_wet = k + 2.0 >= len && run > 3.0;
+            if run > most || ends_wet {
+                let stop = (k - run - 1.0).max(0.0);
+                b = (a.0 + (b.0 - a.0) * stop / len, a.1 + (b.1 - a.1) * stop / len);
+                len = stop;
+                break;
+            }
+            k += 2.0;
+        }
+        if len < 4.0 {
+            return;
+        }
+        self.t.streets.push(Street { a: [a.0, a.1], b: [b.0, b.1], half, walk });
+        let r = half + walk;
+        let (x0, x1) = ((a.0.min(b.0) - r) as i32, (a.0.max(b.0) + r) as i32 + 1);
+        let (z0, z1) = ((a.1.min(b.1) - r) as i32, (a.1.max(b.1) + r) as i32 + 1);
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                let (px, pz) = (x as f32 + 0.5 - a.0, z as f32 + 0.5 - a.1);
+                let t = ((px * (b.0 - a.0) + pz * (b.1 - a.1)) / (len * len)).clamp(0.0, 1.0);
+                let d = ((px - (b.0 - a.0) * t).powi(2) + (pz - (b.1 - a.1) * t).powi(2)).sqrt();
+                let Some(i) = self.i(x, z) else { continue };
+                if self.t.tile[i] == LOT {
+                    continue; // what is built stays built
+                }
+                if d <= half {
+                    self.t.tile[i] = ROAD;
+                } else if d <= r && self.t.tile[i] == WILD {
+                    self.t.tile[i] = WALK;
+                }
+            }
+        }
+    }
+
+    /// Widths of arterial, street and lane, with their pavements.
+    fn widths(&self) -> [(f32, f32); 3] {
+        let big = matches!(self.s.kind, Kind::Capital | Kind::Town);
+        match self.s.culture {
+            METRO => if big { [(5.5, 4.0), (3.5, 3.0), (2.0, 1.0)] } else { [(3.5, 3.0), (3.0, 2.0), (1.5, 1.0)] },
+            KURO => if big { [(5.0, 4.0), (3.0, 3.0), (1.5, 1.0)] } else { [(3.0, 3.0), (2.5, 2.0), (1.5, 1.0)] },
+            CROWN => if big { [(4.5, 3.5), (3.0, 2.0), (1.5, 1.0)] } else { [(3.0, 2.0), (2.5, 1.0), (1.5, 0.0)] },
+            OSSU | GRAU => [(3.5, 1.0), (2.5, 1.0), (1.5, 0.0)],
+            YUKI => [(3.5, 1.0), (2.0, 0.0), (1.5, 0.0)],
+            _ => [(2.5, 0.0), (2.0, 0.0), (1.4, 0.0)],
+        }
+    }
+
+    fn streets(&mut self, ways: &[(f32, f32)]) {
+        let (cx, cz) = (self.s.x as f32, self.s.z as f32);
+        let rad = self.t.radius;
+        let [main, side, lane] = self.widths();
+        let grid = matches!(self.s.culture, METRO | KURO);
+        let formal = matches!(self.s.culture, YUKI | OSSU) && self.s.kind != Kind::Hamlet;
+        let walled = self.walled();
+        // every road that arrives runs to the middle; there are always at least two ways out
+        let mut out: Vec<(f32, f32)> = vec![];
+        for w in ways {
+            let q = if grid || formal || walled { axis(*w) } else { *w };
+            if out.iter().all(|o| o.0 * q.0 + o.1 * q.1 < 0.8) {
+                out.push(q);
+            }
+        }
+        for d in 0..4 {
+            let q = (DIR[d].0 as f32, DIR[d].1 as f32);
+            let need = if grid || formal { 4 } else { 2 };
+            if out.len() < need && out.iter().all(|o| o.0 * q.0 + o.1 * q.1 < 0.5) {
+                out.push(q);
+            }
+        }
+        if self.s.culture == CROWN && self.s.kind != Kind::Hamlet {
+            // boulevards from a star
+            for k in 0..8 {
+                let a = k as f32 * std::f32::consts::FRAC_PI_4;
+                let d = (a.cos(), a.sin());
+                let arterial = k % 2 == 0;
+                if self.s.kind == Kind::Village && !arterial {
+                    continue;
+                }
+                let e = rad * if arterial { 1.0 } else { 0.86 };
+                let w = if arterial { main } else { side };
+                self.street((cx, cz), (cx + d.0 * e, cz + d.1 * e), w.0, w.1);
+            }
+            let mut q = 44.0;
+            while q < rad * 0.84 {
+                let c = q * 0.42; // clipped corners keep the ring round
+                let p = [(q - c, -q), (q, -q + c), (q, q - c), (q - c, q), (-q + c, q), (-q, q - c), (-q, -q + c), (-q + c, -q)];
+                for k in 0..8 {
+                    let (a, b) = (p[k], p[(k + 1) % 8]);
+                    self.street((cx + a.0, cz + a.1), (cx + b.0, cz + b.1), side.0, side.1);
+                }
+                q += 43.0;
+            }
+        } else if grid || formal {
+            let (bx, bz) = match self.s.culture { METRO => (58.0, 50.0), KURO => (50.0, 46.0), OSSU => (48.0, 48.0), _ => (46.0, 50.0) };
+            let lines = |step: f32, r: &mut Rng| -> Vec<f32> {
+                let mut v = vec![0.0];
+                let mut p = step * 0.92;
+                while p < rad * 0.94 {
+                    v.push(p + r.range(-3.0, 3.0));
+                    v.push(-p + r.range(-3.0, 3.0));
+                    p += step;
+                }
+                v
+            };
+            let xs = lines(bx, &mut self.r);
+            let zs = lines(bz, &mut self.r);
+            for (k, x) in xs.iter().enumerate() {
+                let e = (rad * rad - x * x).max(0.0).sqrt();
+                let w = if k == 0 { main } else if k % 3 == 0 && grid { main } else { side };
+                self.street((cx + x, cz - e), (cx + x, cz + e), w.0, w.1);
+            }
+            for (k, z) in zs.iter().enumerate() {
+                let e = (rad * rad - z * z).max(0.0).sqrt();
+                let w = if k == 0 { main } else { side };
+                self.street((cx - e, cz + z), (cx + e, cz + z), w.0, w.1);
+            }
+        } else {
+            // paths that became streets
+            let count = if walled { out.len().max(4) } else { out.len() };
+            for k in 0..count {
+                let d = if k < out.len() { out[k] } else { (DIR[k % 4].0 as f32, DIR[k % 4].1 as f32) };
+                let mut p = (cx, cz);
+                let mut turn = 0.0f32;
+                let steps = (rad / 15.0) as i32;
+                let mut pts = vec![p];
+                for _ in 0..steps {
+                    turn = (turn + self.r.range(-0.20, 0.20)).clamp(-0.42, 0.42) * if walled { 0.35 } else { 1.0 };
+                    let (c, s) = (turn.cos(), turn.sin());
+                    let q = (d.0 * c - d.1 * s, d.0 * s + d.1 * c);
+                    p = (p.0 + q.0 * 15.0, p.1 + q.1 * 15.0);
+                    pts.push(p);
+                }
+                for w in pts.windows(2) {
+                    self.street(w[0], w[1], main.0, main.1);
+                }
+                // side lanes, squarer than the street they leave
+                let every = if self.s.kind == Kind::Hamlet { 99 } else { 3 };
+                let large = matches!(self.s.kind, Kind::Capital | Kind::Town);
+                for (j, q) in pts.iter().enumerate().skip(2) {
+                    if (j + k) % every != 0 {
+                        continue;
+                    }
+                    let ax = axis((-d.1, d.0));
+                    for sgn in [-1.0, 1.0] {
+                        let reach = rad * if large { self.r.range(0.50, 0.92) } else { self.r.range(0.34, 0.66) } * (1.0 - self.dist(q.0, q.1) / rad * 0.4);
+                        let mut e = *q;
+                        let mut left = reach;
+                        let mut hop = 0;
+                        while left > 0.0 {
+                            let l = 18.0f32.min(left);
+                            let j = self.r.range(-2.6, 2.6);
+                            let nx = (e.0 + ax.0 * sgn * l + ax.1 * j, e.1 + ax.1 * sgn * l + ax.0 * j);
+                            if self.dist(nx.0, nx.1) > rad || self.i(nx.0 as i32, nx.1 as i32).is_none_or(|i| self.t.wet[i]) {
+                                break;
+                            }
+                            self.street(e, nx, side.0, side.1);
+                            // back lanes run beside the main street, a plot's depth away
+                            if large && hop % 3 == 2 {
+                                for q in [-1.0, 1.0] {
+                                    if self.r.chance(0.72) {
+                                        let l2 = self.r.range(26.0, 44.0) * q;
+                                        self.street(nx, (nx.0 + ax.1 * l2, nx.1 + ax.0 * l2), lane.0, lane.1);
+                                    }
+                                }
+                            }
+                            e = nx;
+                            left -= l;
+                            hop += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn walled(&self) -> bool {
+        match self.s.culture {
+            GRAU | OSSU => matches!(self.s.kind, Kind::Capital | Kind::Town),
+            YUKI | CROWN => self.s.kind == Kind::Capital,
+            _ => false,
+        }
+    }
+
+    fn square(&mut self) {
+        let r = match self.s.kind { Kind::Capital => 21, Kind::Town => 15, Kind::Village => 10, _ => 7 };
+        let round = self.s.culture == CROWN;
+        for dz in -r..=r {
+            for dx in -r..=r {
+                if round && dx * dx + dz * dz > r * r {
+                    continue;
+                }
+                if let Some(i) = self.i(self.s.x + dx, self.s.z + dz) {
+                    self.t.tile[i] = PLAZA_T;
+                }
+            }
+        }
+        let _ = GREEN;
+    }
+
+    // ------------------------------------------------------------ plots
+
+    /// How well-off this corner of town is.
+    fn tier_at(&mut self, x: f32, z: f32) -> f32 {
+        let rad = self.t.radius;
+        let (dx, dz) = ((x - self.s.x as f32) / rad, (z - self.s.z as f32) / rad);
+        let side = dx * self.good.0 + dz * self.good.1;
+        let near = 0.55 - (dx * dx + dz * dz).sqrt();
+        let patch = fbm2(self.s.seed as u32, x * 0.018, z * 0.018, 2);
+        let spread = if matches!(self.s.kind, Kind::Capital | Kind::Town) { 1.0 } else { 0.6 };
+        self.s.wealth + (side * 1.35 + near * 1.1 + patch * 0.9) * spread + self.r.range(-0.35, 0.35)
+    }
+
+    /// Try to stand a plot against the street at `u` along it. `f` is the way it faces.
+    #[allow(clippy::too_many_arguments)]
+    fn place(&mut self, o: &Order, f: usize, u: i32, line: i32, reach: i32, limit: f32) -> Option<(i32, i32)> {
+        let (w, d) = plan::footprint(o);
+        // v grows away from the street
+        let cell = |u: i32, v: i32| -> (i32, i32) {
+            match f {
+                0 => (u, line + v),
+                2 => (u, line - v),
+                3 => (line + v, u),
+                _ => (line - v, u),
+            }
+        };
+        let mut front = 0;
+        let mut least = i32::MAX;
+        for a in 0..w {
+            // first free cell past the pavement
+            let mut v = 0;
+            loop {
+                let (x, z) = cell(u + a, v);
+                match self.at(x, z) {
+                    WILD => break,
+                    LOT | WALL_T | 255 => return None,
+                    _ => {}
+                }
+                v += 1;
+                if v > reach + 5 {
+                    return None;
+                }
+            }
+            front = front.max(v);
+            least = least.min(v);
+        }
+        if front - least > 5 {
+            return None;
+        }
+        let (mut lo, mut hi) = (i16::MAX, i16::MIN);
+        for v in front..front + d {
+            for a in 0..w {
+                let (x, z) = cell(u + a, v);
+                let i = self.i(x, z)?;
+                if self.t.tile[i] != WILD || self.t.wet[i] {
+                    return None;
+                }
+                lo = lo.min(self.t.h2[i]);
+                hi = hi.max(self.t.h2[i]);
+            }
+        }
+        if hi - lo > 14 {
+            return None;
+        }
+        let (cx, cz) = cell(u + w / 2, front + d / 2);
+        if self.dist(cx as f32, cz as f32) > limit {
+            return None;
+        }
+        let ((ax, az), (bx, bz)) = (cell(u, front), cell(u + w - 1, front + d - 1));
+        let (x, z) = (ax.min(bx), az.min(bz));
+        // sit level with the street at the door
+        let (sx, sz) = cell(u + w / 2, front - 1);
+        let y = (self.i(sx, sz).map_or(lo, |i| self.t.h2[i]) as i32).div_euclid(2);
+        let stand = Stand { x, y, z, rot: f as u8, w, d };
+        // pave the gap between front and street
+        for a in 0..w {
+            for v in 0..front {
+                let (x, z) = cell(u + a, v);
+                if let Some(i) = self.i(x, z) {
+                    if self.t.tile[i] == WILD {
+                        self.t.tile[i] = WALK;
+                    }
+                }
+            }
+        }
+        self.claim(o, stand);
+        Some((w, front))
+    }
+
+    /// Take the ground, raise the plan once to learn what is inside, and move on.
+    fn claim(&mut self, o: &Order, stand: Stand) {
+        let (sw, sd) = stand.span();
+        for z in stand.z..stand.z + sd {
+            for x in stand.x..stand.x + sw {
+                if let Some(i) = self.i(x, z) {
+                    self.t.tile[i] = LOT;
+                    self.t.h2[i] = (stand.y * 2) as i16;
+                }
+            }
+        }
+        self.t.lots.push(inspect(o, stand));
+    }
+
+    fn order(&mut self, arch: u16, tier: f32) -> Order {
+        let a = &ARCHES[arch as usize];
+        Order { arch, culture: self.s.culture, tier: (tier.round().clamp(0.0, 4.0) as u8).clamp(a.tier.0, a.tier.1), seed: self.r.next_u64(), attached: [false; 4], w: 0, d: 0 }
+    }
+
+    /// All the street fronts, nearest the middle first: facing, line, range, reach.
+    fn fronts(&self) -> Vec<(usize, i32, i32, i32, i32, f32)> {
+        let mut v = vec![];
+        for s in &self.t.streets {
+            let (dx, dz) = (s.b[0] - s.a[0], s.b[1] - s.a[1]);
+            let along_x = dx.abs() >= dz.abs();
+            let r = (s.half + s.walk).ceil() as i32;
+            let (u0, u1) = if along_x { (s.a[0].min(s.b[0]), s.a[0].max(s.b[0])) } else { (s.a[1].min(s.b[1]), s.a[1].max(s.b[1])) };
+            // long and slanting streets are taken in pieces so the front can follow them
+            let pieces = ((u1 - u0) / if dx.abs().min(dz.abs()) > 3.0 { 14.0 } else { 60.0 }).ceil().max(1.0) as i32;
+            for k in 0..pieces {
+                let (a, b) = (u0 + (u1 - u0) * k as f32 / pieces as f32, u0 + (u1 - u0) * (k + 1) as f32 / pieces as f32);
+                let m = (a + b) * 0.5;
+                let line = if along_x { s.a[1] + dz / dx * (m - s.a[0]) } else { s.a[0] + dx / dz * (m - s.a[1]) };
+                let (mx, mz) = if along_x { (m, line) } else { (line, m) };
+                let d = self.dist(mx, mz);
+                for f in if along_x { [0usize, 2] } else { [3, 1] } {
+                    v.push((f, line as i32, a as i32, b as i32, r, d));
+                }
+            }
+        }
+        // and the sides of the square
+        let q = match self.s.kind { Kind::Capital => 21, Kind::Town => 15, Kind::Village => 10, _ => 7 };
+        for (f, line) in [(0usize, self.s.z + q - 1), (2, self.s.z - q + 1), (3, self.s.x + q - 1), (1, self.s.x - q + 1)] {
+            let c = if f % 2 == 0 { self.s.x } else { self.s.z };
+            v.push((f, line, c - q - 4, c + q + 4, 3, q as f32));
+        }
+        v.sort_by(|a, b| a.5.total_cmp(&b.5));
+        v
+    }
+
+    fn build(&mut self, ways: &[(f32, f32)]) {
+        let c = self.s.culture;
+        let people = self.s.people;
+        self.centrepiece();
+        if self.walled() {
+            self.wall(ways);
+        }
+        let fronts = self.fronts();
+        // ---- the programme
+        let mut jobs: Vec<(u16, u8)> = vec![];
+        for (a, from, per, zone) in NEEDS {
+            if !builds(c, *a) || people < *from {
+                continue;
+            }
+            if *a == MINE_HEAD && c != DEEP {
+                continue;
+            }
+            let n = 1 + (people - from) / per;
+            let n = match *a { FIELD => n.min(14), PASTURE | ORCHARD => n.min(5), _ => n.min(9) };
+            for _ in 0..n {
+                jobs.push((*a, *zone));
+            }
+        }
+        if self.s.kind == Kind::Capital {
+            // a capital has at least one of everything its people know how to make
+            for a in 0..COUNT as u16 {
+                let k = &ARCHES[a as usize];
+                let shore = matches!(a, WHARF | BOATYARD | FISHERY | LIGHTHOUSE);
+                if builds(c, a) && !matches!(k.cat, Cat::Mega | Cat::Husk | Cat::Home) && !matches!(a, RUIN | CAMP | QUARRY | GATEHOUSE | WELLHOUSE | WATERMILL) && !(shore && !self.s.coast) && !jobs.iter().any(|j| j.0 == a) {
+                    jobs.push((a, 3));
+                }
+            }
+        }
+        if self.s.coast {
+            self.shore();
+        }
+        // the first of every trade, then roofs over heads, then more of the same, then the
+        // fields; and whatever room is left goes to those still without a bed
+        let mut seen = std::collections::HashSet::new();
+        let (mut first, mut more, mut land) = (vec![], vec![], vec![]);
+        for j in jobs {
+            if j.1 == 4 { land.push(j) } else if seen.insert(j.0) { first.push(j) } else { more.push(j) }
+        }
+        let small = matches!(self.s.kind, Kind::Hamlet | Kind::Village);
+        if small {
+            // a village is mostly houses: put the first few round the green
+            self.deal(&first[..first.len().min(3)], &fronts);
+            self.homes(&fronts, 0.6);
+            self.deal(&first[first.len().min(3)..], &fronts);
+        } else {
+            let head = first.len() / 3;
+            self.deal(&first[..head], &fronts);
+            self.homes(&fronts, 0.35);
+            self.deal(&first[head..], &fronts);
+        }
+        self.homes(&fronts, 1.0);
+        self.deal(&more, &fronts);
+        self.deal(&land, &fronts);
+        self.homes(&fronts, 1.0);
+        // where the streets are full or the ground was poor, houses stand back from the road
+        let (x, z, rad) = (self.s.x, self.s.z, self.t.radius);
+        let back: Vec<_> = (-4..=4i32)
+            .flat_map(|k| {
+                let at = k * 22 + 11;
+                let d = at.abs() as f32;
+                [(0usize, z + at, x - rad as i32, x + rad as i32, 2, d), (3, x + at, z - rad as i32, z + rad as i32, 2, d)]
+            })
+            .filter(|f| f.5 < rad)
+            .collect();
+        self.homes(&back, 0.95);
+    }
+
+    /// Give each trade in the list the best address still free.
+    fn deal(&mut self, jobs: &[(u16, u8)], fronts: &[(usize, i32, i32, i32, i32, f32)]) {
+        let rad = self.t.radius;
+        for (a, zone) in jobs {
+            let zone = *zone;
+            // look for the best address for this trade
+            let want = [0.0, 0.26, 0.52, 0.86, 1.12][zone as usize] * rad;
+            let limit = if zone == 4 { rad + 30.0 } else { rad };
+            let mut order: Vec<usize> = (0..fronts.len()).collect();
+            let jitter: Vec<f32> = fronts.iter().map(|_| self.r.range(-10.0, 10.0)).collect();
+            order.sort_by(|i, j| ((fronts[*i].5 - want).abs() + jitter[*i]).total_cmp(&((fronts[*j].5 - want).abs() + jitter[*j])));
+            let mut done = false;
+            for i in order.into_iter().take(if zone == 0 { 60 } else { 40 }) {
+                let (f, line, u0, u1, reach, _) = fronts[i];
+                let (mx, mz) = if f % 2 == 0 { ((u0 + u1) as f32 * 0.5, line as f32) } else { (line as f32, (u0 + u1) as f32 * 0.5) };
+                let t = self.tier_at(mx, mz) + if zone == 0 { 0.5 } else { 0.0 };
+                let o = self.order(*a, t);
+                let w = plan::footprint(&o).0;
+                let from = u0 - 2;
+                let to = u1 + 2 - w;
+                if to < from {
+                    if self.place(&o, f, (u0 + u1 - w) / 2, line, reach, limit).is_some() {
+                        done = true;
+                        break;
+                    }
+                    continue;
+                }
+                let start = self.r.int(from, to);
+                let hit = (start..=to).chain(from..start).step_by(3).any(|u| self.place(&o, f, u, line, reach, limit).is_some());
+                if hit {
+                    done = true;
+                    break;
+                }
+            }
+            if !done && self.s.kind == Kind::Capital {
+                // squeeze it in somewhere
+                let o = self.order(*a, self.s.wealth);
+                let w = plan::footprint(&o).0;
+                'all: for (f, line, u0, u1, reach, _) in fronts {
+                    for u in (*u0 - 4..=*u1 + 4 - w).step_by(4) {
+                        if self.place(&o, *f, u, *line, *reach, rad + 24.0).is_some() {
+                            break 'all;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Fill what is left with places to live until everyone has a bed.
+    fn homes(&mut self, fronts: &[(usize, i32, i32, i32, i32, f32)], share: f32) {
+        let c = self.s.culture;
+        let rad = self.t.radius;
+        let mut beds: u32 = self.t.lots.iter().map(|l| l.beds_for_locals()).sum();
+        let want = ((self.s.people + self.s.people / 12 + 2) as f32 * share) as u32;
+        let dense = matches!(c, METRO | KURO | CROWN | GRAU) && matches!(self.s.kind, Kind::Capital | Kind::Town);
+        for pass in 0..2 {
+            for (f, line, u0, u1, reach, dist) in fronts {
+                let mut u = *u0 + 1;
+                let mut row: Option<usize> = None;
+                while u < *u1 {
+                    if beds >= want {
+                        return;
+                    }
+                    let (mx, mz) = if f % 2 == 0 { (u as f32, *line as f32) } else { (*line as f32, u as f32) };
+                    let t = self.tier_at(mx, mz);
+                    let inner = dist / rad < 0.6;
+                    let a = self.home_for(t, inner, pass);
+                    let mut o = self.order(a, t);
+                    let terrace = dense && inner && matches!(a, ROW_HOUSE | TOWNHOUSE | APARTMENTS | TENEMENT);
+                    if terrace {
+                        // share a wall with the last one if it is right there
+                        let near = row.is_some();
+                        let low = matches!(f, 0 | 1); // the building's left hand is toward smaller u
+                        o.attached = if near { if low { [false, false, false, true] } else { [false, true, false, false] } } else { [false; 4] };
+                    }
+                    if let Some((w, _)) = self.place(&o, *f, u, *line, *reach, rad + 4.0) {
+                        beds += self.t.lots.last().map_or(0, |l| l.beds_for_locals());
+                        u += w;
+                        row = terrace.then(|| self.t.lots.len() - 1);
+                    } else {
+                        u += 3;
+                        row = None;
+                    }
+                }
+            }
+        }
+    }
+
+    fn home_for(&mut self, t: f32, inner: bool, pass: i32) -> u16 {
+        let c = self.s.culture;
+        let t = (t + self.r.range(-0.3, 0.3)).round().clamp(0.0, 4.0) as i32;
+        let big = matches!(self.s.kind, Kind::Capital | Kind::Town);
+        let list: &[u16] = match (c, t) {
+            (METRO, 0..=1) => &[TENEMENT, APARTMENTS, ROW_HOUSE],
+            (METRO, 2) => &[APARTMENTS, APARTMENTS, TOWNHOUSE, SKYSCRAPER],
+            (METRO, 3) => &[SKYSCRAPER, APARTMENTS, TOWNHOUSE],
+            (METRO, _) => &[VILLA, SKYSCRAPER, MANSION],
+            (KURO, 0..=1) => &[CAPSULE, TENEMENT, LODGING],
+            (KURO, 2) => &[CAPSULE, APARTMENTS, ROW_HOUSE],
+            (KURO, 3) => &[SKYSCRAPER, APARTMENTS],
+            (KURO, _) => &[SKYSCRAPER, VILLA],
+            (CROWN, 0) => &[TENEMENT, LODGING, ROW_HOUSE],
+            (CROWN, 1..=2) => &[ROW_HOUSE, TOWNHOUSE, APARTMENTS],
+            (CROWN, 3) => &[TOWNHOUSE, APARTMENTS, LOFT],
+            (CROWN, _) => &[VILLA, MANSION, APARTMENTS],
+            (_, 0) => &[SHACK, COTTAGE, LODGING, LONGHOUSE],
+            (_, 1) => &[COTTAGE, ROW_HOUSE, COTTAGE, LODGING],
+            (_, 2) => &[TOWNHOUSE, FARMHOUSE, ROW_HOUSE, COTTAGE],
+            (_, 3) => &[TOWNHOUSE, VILLA, FARMHOUSE],
+            _ => &[VILLA, MANSION, TOWNHOUSE],
+        };
+        let mut a = list[self.r.below(list.len())];
+        // large blocks do not stand in villages, nor in what is left over on the second pass
+        if (!big || pass > 0) && matches!(a, APARTMENTS | SKYSCRAPER | MANSION | TENEMENT | CAPSULE) {
+            a = if matches!(c, METRO | KURO) { ROW_HOUSE } else { COTTAGE };
+        }
+        if !builds(c, a) {
+            a = if builds(c, COTTAGE) { COTTAGE } else { ROW_HOUSE };
+        }
+        if inner && a == FARMHOUSE && big {
+            a = TOWNHOUSE;
+        }
+        a
+    }
+
+    /// The thing in the middle of the square; in capitals, the thing beside it.
+    fn centrepiece(&mut self) {
+        let (cx, cz) = (self.s.x, self.s.z);
+        let c = self.s.culture;
+        let a = if matches!(self.s.kind, Kind::Hamlet | Kind::Village) && !matches!(c, METRO | KURO) { WELLHOUSE } else { MONUMENT };
+        let o = self.order(a, self.s.wealth);
+        let (w, d) = plan::footprint(&o);
+        let y = (self.i(cx, cz).map_or(160, |i| self.t.h2[i]) as i32).div_euclid(2);
+        self.claim(&o, Stand { x: cx - w / 2, y, z: cz - d / 2, rot: 2, w, d });
+        if self.s.kind != Kind::Capital {
+            return;
+        }
+        let mega = match c { GRAU => MEGA_KEEP, CROWN => MEGA_DOME, METRO | KURO => MEGA_SPIRE, HEARTH => MEGA_HALL, YUKI => MEGA_TEMPLE, DEEP => MEGA_PIT, SALT => MEGA_HULK, _ => MEGA_ZIGGURAT };
+        let o = self.order(mega, 4.0);
+        let (w, d) = plan::footprint(&o);
+        // stand it at the head of the square, on whichever side is driest and flattest
+        let mut best: Option<(f32, Stand)> = None;
+        for f in 0..4usize {
+            for off in [24, 30, 40, 54] {
+                for slide in [0, -18, 18, -36, 36] {
+                    // facing `f` means standing on the opposite side of the square
+                    let (sw, sd) = if f % 2 == 0 { (w, d) } else { (d, w) };
+                    let (x, z) = match f {
+                        0 => (cx - sw / 2 + slide, cz + off),
+                        2 => (cx - sw / 2 + slide, cz - off - sd + 1),
+                        3 => (cx + off, cz - sd / 2 + slide),
+                        _ => (cx - off - sw + 1, cz - sd / 2 + slide),
+                    };
+                    let (mut wet, mut lo, mut hi, mut road) = (0, i16::MAX, i16::MIN, 0);
+                    let mut inside = true;
+                    for b in (0..sd).step_by(3) {
+                        for a in (0..sw).step_by(3) {
+                            match self.i(x + a, z + b) {
+                                None => inside = false,
+                                Some(i) => {
+                                    wet += self.t.wet[i] as i32;
+                                    lo = lo.min(self.t.h2[i]);
+                                    hi = hi.max(self.t.h2[i]);
+                                    road += matches!(self.t.tile[i], LOT | PLAZA_T) as i32 * 9;
+                                }
+                            }
+                        }
+                    }
+                    if !inside {
+                        continue;
+                    }
+                    let score = -(wet as f32) * 4.0 - (hi - lo) as f32 * 1.2 - road as f32 - off as f32 * 0.4 - (slide as f32).abs() * 0.15;
+                    if best.as_ref().is_none_or(|b| score > b.0) {
+                        let y = (self.i(cx, cz).map_or(160, |i| self.t.h2[i]) as i32).div_euclid(2).max((lo as i32 + hi as i32) / 4);
+                        best = Some((score, Stand { x, y, z, rot: f as u8, w, d }));
+                    }
+                }
+            }
+        }
+        if let Some((_, s)) = best {
+            // an approach from the square to its door
+            let (sw, sd) = s.span();
+            let (mx, mz) = (s.x + sw / 2, s.z + sd / 2);
+            let (dx, dz) = DIR[s.rot as usize];
+            let edge = (mx + dx * (sw / 2 + 1), mz + dz * (sd / 2 + 1));
+            self.street((edge.0 as f32, edge.1 as f32), (cx as f32, cz as f32), 5.0, 2.0);
+            // nothing else may use the ground it stands on
+            for z in s.z - 2..s.z + sd + 2 {
+                for x in s.x - 2..s.x + sw + 2 {
+                    if let Some(i) = self.i(x, z) {
+                        if matches!(self.t.tile[i], ROAD | WALK | WILD) {
+                            self.t.tile[i] = WALK;
+                            self.t.wet[i] = false;
+                            self.t.h2[i] = (s.y * 2) as i16;
+                        }
+                    }
+                }
+            }
+            self.claim(&o, s);
+        }
+    }
+
+    /// A ring of wall with a gatehouse on each way out.
+    fn wall(&mut self, _ways: &[(f32, f32)]) {
+        let (cx, cz) = (self.s.x, self.s.z);
+        let rw = self.t.radius + 3.0;
+        // gates first: the four axes always leave through one
+        for f in 0..4usize {
+            let (dx, dz) = DIR[f];
+            let o = self.order(GATEHOUSE, self.s.wealth);
+            let (w, d) = plan::footprint(&o);
+            let (gx, gz) = (cx + dx * rw as i32, cz + dz * rw as i32);
+            if self.i(gx, gz).is_none_or(|i| self.t.wet[i]) {
+                continue;
+            }
+            self.street((cx as f32, cz as f32), ((gx + dx * 14) as f32, (gz + dz * 14) as f32), 3.0, 1.0);
+            let (sw, sd) = if f % 2 == 0 { (w, d) } else { (d, w) };
+            let y = (self.i(gx, gz).map_or(160, |i| self.t.h2[i]) as i32).div_euclid(2);
+            self.claim(&o, Stand { x: gx - sw / 2, y, z: gz - sd / 2, rot: f as u8, w, d });
+        }
+        let n = self.t.n;
+        for b in 0..n {
+            for a in 0..n {
+                let (dx, dz) = ((self.t.x0 + a - cx) as f32, (self.t.z0 + b - cz) as f32);
+                // a squircle: straighter sides than a circle, no weak corners
+                let q = (dx.abs().powf(3.2) + dz.abs().powf(3.2)).powf(1.0 / 3.2);
+                let i = (b * n + a) as usize;
+                if (q - rw).abs() <= 1.6 && !self.t.wet[i] && self.t.tile[i] != LOT {
+                    self.t.tile[i] = WALL_T;
+                }
+            }
+        }
+    }
+
+    /// Quays, boatyards and the light, where land meets water.
+    fn shore(&mut self) {
+        let c = self.s.culture;
+        let mut list = vec![WHARF];
+        if self.s.people > 40 {
+            list.extend([FISHERY, BOATYARD]);
+        }
+        if self.s.people > 70 {
+            list.extend([WHARF, LIGHTHOUSE]);
+        }
+        if self.s.kind == Kind::Capital {
+            list.extend([WHARF, WHARF]);
+        }
+        for a in list {
+            if !builds(c, a) {
+                continue;
+            }
+            let o = self.order(a, self.s.wealth);
+            let (w, d) = plan::footprint(&o);
+            let mut best: Option<(f32, Stand)> = None;
+            for _ in 0..700 {
+                let f = self.r.below(4);
+                let (sw, sd) = if f % 2 == 0 { (w, d) } else { (d, w) };
+                let k = self.t.n / 2 - 4;
+                let (x, z) = (self.s.x + self.r.int(-k, k - sw), self.s.z + self.r.int(-k, k - sd));
+                let s = Stand { x, y: 0, z, rot: f as u8, w, d };
+                // front rows on land, the rest over water (except the light, which likes a point)
+                let (mut good, mut bad, mut taken) = (0, 0, false);
+                let mut level = 0;
+                for v in (0..d).step_by(3) {
+                    for u in (0..w).step_by(3) {
+                        let (px, pz) = s.cell(u, v);
+                        let Some(i) = self.i(px, pz) else { taken = true; continue };
+                        taken |= !matches!(self.t.tile[i], WILD | WALK);
+                        let dry = !self.t.wet[i];
+                        let wants_dry = a != WHARF || v < 6;
+                        if dry == wants_dry { good += 1 } else { bad += 1 }
+                        if dry && v < 4 {
+                            level = level.max(self.t.h2[i]);
+                        }
+                    }
+                }
+                if taken || good < bad * 5 {
+                    continue;
+                }
+                let shore = if a == WHARF { 0.0 } else {
+                    // others only want the sea in sight
+                    let near = (0..16).any(|k| {
+                        let t = k as f32 * 0.3927;
+                        self.i(x + sw / 2 + (t.cos() * 26.0) as i32, z + sd / 2 + (t.sin() * 26.0) as i32).is_some_and(|i| self.t.wet[i])
+                    });
+                    if near { 0.0 } else { -60.0 }
+                };
+                let q = shore - self.dist((x + sw / 2) as f32, (z + sd / 2) as f32) * if a == LIGHTHOUSE { -0.3 } else { 0.5 };
+                if best.as_ref().is_none_or(|b| q > b.0) {
+                    let y = if a == WHARF { crate::world::map::SEA as i32 + 1 } else { (level as i32).div_euclid(2).max(crate::world::map::SEA as i32 + 1) };
+                    best = Some((q, Stand { y, ..s }));
+                }
+            }
+            if let Some((q, s)) = best {
+                if q > -200.0 {
+                    let (sw, sd) = s.span();
+                    let (dx, dz) = DIR[s.rot as usize];
+                    let e = (s.x + sw / 2 + dx * (sw / 2 + 1), s.z + sd / 2 + dz * (sd / 2 + 1));
+                    self.lane_to(e);
+                    self.claim(&o, s);
+                }
+            }
+        }
+    }
+
+    /// Join a plot that stands apart to the nearest street.
+    fn lane_to(&mut self, e: (i32, i32)) {
+        let mut best = (f32::MAX, (self.s.x as f32, self.s.z as f32));
+        for s in &self.t.streets {
+            for k in 0..=8 {
+                let t = k as f32 / 8.0;
+                let p = (s.a[0] + (s.b[0] - s.a[0]) * t, s.a[1] + (s.b[1] - s.a[1]) * t);
+                let d = (p.0 - e.0 as f32).hypot(p.1 - e.1 as f32);
+                if d < best.0 {
+                    best = (d, p);
+                }
+            }
+        }
+        if best.0 < 90.0 {
+            self.street((e.0 as f32, e.1 as f32), best.1, 1.6, 0.0);
+        }
+    }
+
+    // ------------------------------------------------------------ street furniture
+
+    fn dress(&mut self) {
+        let c = self.s.culture;
+        let modern = matches!(c, METRO | KURO);
+        let paved = self.widths()[1].1 > 0.0;
+        let streets = self.t.streets.clone();
+        let mut put: Vec<(f32, f32)> = vec![];
+        let mut kit = vec![];
+        let clear = |put: &[(f32, f32)], x: f32, z: f32, d: f32| put.iter().all(|p| (p.0 - x).abs() + (p.1 - z).abs() > d);
+        for s in &streets {
+            let (dx, dz) = (s.b[0] - s.a[0], s.b[1] - s.a[1]);
+            let len = dx.hypot(dz);
+            let (ux, uz) = (dx / len, dz / len);
+            let edge = s.half + if s.walk >= 1.0 { 0.9 } else { 0.8 };
+            let every = if self.s.kind == Kind::Hamlet { 22.0 } else { 15.0 };
+            let mut t = 6.0;
+            let mut k = 0;
+            while t < len - 2.0 {
+                for side in [-1.0f32, 1.0] {
+                    if side > 0.0 && s.half < 3.0 {
+                        continue;
+                    }
+                    let (x, z) = (s.a[0] + ux * t - uz * edge * side, s.a[1] + uz * t + ux * edge * side);
+                    let tile = self.at(x.floor() as i32, z.floor() as i32);
+                    if !(tile == WALK || (!paved && tile == WILD)) || !clear(&put, x, z, 7.0) {
+                        continue;
+                    }
+                    // the lamp's arm reaches over the road
+                    let face = if ux.abs() > uz.abs() { if side > 0.0 { 0.0 } else { 2.0 } } else if side > 0.0 { 1.0 } else { 3.0 };
+                    let item = match (k + (side > 0.0) as i32) % 4 {
+                        0 | 2 => props::p::STREET_LAMP,
+                        1 if s.half >= 3.0 && s.walk >= 2.0 => 9999,
+                        _ => {
+                            let v: &[u16] = if modern { &[props::p::TRASH, props::p::HYDRANT, props::p::ROAD_SIGN, props::p::VENDING, props::p::BICYCLE, props::p::BENCH] } else { &[props::p::BENCH, props::p::BARREL, props::p::SIGNPOST, props::p::POT_PLANT, props::p::CART] };
+                            v[self.r.below(v.len())]
+                        }
+                    };
+                    put.push((x, z));
+                    if item == 9999 {
+                        self.t.trees.push((x.floor() as i32, z.floor() as i32));
+                    } else if item == props::p::STREET_LAMP || paved || self.r.chance(0.4) {
+                        kit.push((item, x, z, face));
+                    }
+                }
+                t += every * 0.5;
+                k += 1;
+            }
+            if modern && s.half >= 3.0 {
+                // something parked at the kerb
+                let mut t = 12.0;
+                while t < len - 8.0 {
+                    if self.r.chance(0.16) {
+                        let side = if self.r.chance(0.5) { 1.0 } else { -1.0 };
+                        let off = s.half - 1.2;
+                        let (x, z) = (s.a[0] + ux * t - uz * off * side, s.a[1] + uz * t + ux * off * side);
+                        if self.at(x as i32, z as i32) == ROAD && clear(&put, x, z, 6.0) {
+                            put.push((x, z));
+                            kit.push((props::p::CAR, x, z, if ux.abs() > uz.abs() { 1.0 } else { 0.0 }));
+                        }
+                    }
+                    t += 9.0;
+                }
+            }
+        }
+        // the square: stalls, seats, a board for notices
+        let q = match self.s.kind { Kind::Capital => 21, Kind::Town => 15, Kind::Village => 10, _ => 7 } as f32;
+        let (cx, cz) = (self.s.x as f32 + 0.5, self.s.z as f32 + 0.5);
+        let n = match self.s.kind { Kind::Capital => 16, Kind::Town => 10, Kind::Village => 6, _ => 2 };
+        for k in 0..n {
+            let a = k as f32 / n as f32 * std::f32::consts::TAU + 0.2;
+            let (x, z) = (cx + a.cos() * (q - 2.4), cz + a.sin() * (q - 2.4));
+            if self.at(x as i32, z as i32) != PLAZA_T || !clear(&put, x, z, 3.0) {
+                continue;
+            }
+            let item = [props::p::BENCH, props::p::STREET_LAMP, props::p::POT_PLANT, props::p::STREET_LAMP][k % 4];
+            let face = if a.cos().abs() > a.sin().abs() { if a.cos() > 0.0 { 3.0 } else { 1.0 } } else if a.sin() > 0.0 { 0.0 } else { 2.0 };
+            put.push((x, z));
+            kit.push((item, x, z, face));
+        }
+        self.t.kit = kit;
+    }
+
+    // ------------------------------------------------------------ the rest
+
+    fn works(&mut self) {
+        let list: &[u16] = match self.s.purpose.as_str() {
+            "heart" => &[HUSK_HEART],
+            "pens" => &[HUSK_PEN, HUSK_PEN],
+            "line" => &[HUSK_LINE, HUSK_PEN],
+            "vats" => &[HUSK_VATS, HUSK_ARCHIVE],
+            "render" => &[HUSK_RENDER, HUSK_SCRAP],
+            "ledger" => &[HUSK_ARCHIVE, HUSK_PEN],
+            _ => &[HUSK_SCRAP, HUSK_RENDER],
+        };
+        let (cx, cz) = (self.s.x, self.s.z);
+        self.street((cx as f32, (cz - 34) as f32), (cx as f32, (cz + 34) as f32), 3.0, 0.0);
+        for (k, a) in list.iter().enumerate() {
+            let o = self.order(*a, 2.0);
+            let (w, d) = plan::footprint(&o);
+            let y = (self.i(cx, cz).map_or(160, |i| self.t.h2[i]) as i32).div_euclid(2);
+            let s = if *a == HUSK_HEART {
+                Stand { x: cx - w / 2, y, z: cz - d / 2, rot: 0, w, d }
+            } else if k == 0 {
+                Stand { x: cx + 4, y, z: cz - w / 2, rot: 3, w, d }
+            } else {
+                Stand { x: cx - 4 - d + 1, y, z: cz - w / 2, rot: 1, w, d }
+            };
+            self.claim(&o, s);
+        }
+        // the soil around is already theirs
+        let n = self.t.n;
+        for b in 0..n {
+            for a in 0..n {
+                let i = (b * n + a) as usize;
+                let (x, z) = (self.t.x0 + a, self.t.z0 + b);
+                let d = self.dist(x as f32, z as f32) + fbm2(9, x as f32 * 0.06, z as f32 * 0.06, 2) * 14.0;
+                if self.t.tile[i] == WILD && d < self.t.radius && !self.t.wet[i] {
+                    self.t.tile[i] = GREEN;
+                }
+            }
+        }
+    }
+
+    fn lonely(&mut self) {
+        let p = self.s.purpose.clone();
+        let list: &[u16] = if self.s.kind == Kind::Ruin {
+            &[RUIN, RUIN, RUIN, RUIN, GRAVEYARD]
+        } else {
+            match p.as_str() {
+                "mine" => &[MINE_HEAD, LODGING],
+                "shrine" => &[SHRINE],
+                "lighthouse" => &[LIGHTHOUSE],
+                "camp" => &[CAMP],
+                "watch" => &[WATCHTOWER, CAMP],
+                "observatory" => &[OBSERVATORY],
+                "monastery" => &[MONASTERY],
+                "mast" => &[RADIO_MAST],
+                "quarry" => &[QUARRY, SHACK],
+                "monument" => &[MONUMENT],
+                "mill" => &[WINDMILL, FIELD],
+                "graveyard" => &[GRAVEYARD],
+                _ => &[RUIN],
+            }
+        };
+        let (cx, cz) = (self.s.x, self.s.z);
+        self.street((cx as f32, cz as f32 - 26.0), (cx as f32, cz as f32 + 26.0), 1.6, 0.0);
+        if list.len() > 1 {
+            self.street((cx as f32 - 26.0, cz as f32), (cx as f32 + 26.0, cz as f32), 1.6, 0.0);
+        }
+        let fronts = self.fronts();
+        for a in list {
+            // what a people cannot build, travellers from elsewhere have
+            let mut o = self.order(*a, self.s.wealth);
+            if !builds(self.s.culture, *a) {
+                o.culture = (0..9).find(|c| builds(*c, *a)).unwrap_or(0);
+            }
+            let w = plan::footprint(&o).0;
+            'put: for (f, line, u0, u1, reach, _) in &fronts {
+                for u in (*u0 - w / 2..=*u1 + 6).step_by(2) {
+                    if self.place(&o, *f, u, *line, *reach, 60.0).is_some() {
+                        break 'put;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Feather the levelled ground into the land around it.
+    fn settle_edges(&mut self) {
+        let n = self.t.n;
+        const REACH: i32 = 12;
+        let mut near: Vec<(i32, i16)> = vec![(i32::MAX, 0); (n * n) as usize];
+        let mut queue = std::collections::VecDeque::new();
+        for i in 0..(n * n) as usize {
+            let t = self.t.tile[i];
+            if t == WILD {
+                continue;
+            }
+            if self.t.wet[i] && t != LOT {
+                continue; // bridges leave the water alone
+            }
+            self.t.hold[i] = 255;
+            near[i] = (0, self.t.h2[i]);
+            queue.push_back(i);
+        }
+        while let Some(i) = queue.pop_front() {
+            let (d, h) = near[i];
+            if d >= REACH {
+                continue;
+            }
+            let (x, z) = (i as i32 % n, i as i32 / n);
+            for (dx, dz) in DIR {
+                let (a, b) = (x + dx, z + dz);
+                if a < 0 || b < 0 || a >= n || b >= n {
+                    continue;
+                }
+                let j = (b * n + a) as usize;
+                if near[j].0 > d + 1 {
+                    near[j] = (d + 1, h);
+                    queue.push_back(j);
+                }
+            }
+        }
+        // the leftover middles of city blocks are kept, one way or another
+        let kept = matches!(self.s.culture, METRO | KURO | CROWN) && matches!(self.s.kind, Kind::Capital | Kind::Town);
+        for i in 0..(n * n) as usize {
+            let (d, h) = near[i];
+            if kept && d > 0 && d <= 9 && !self.t.wet[i] && self.t.tile[i] == WILD {
+                let (x, z) = (self.t.x0 + i as i32 % n, self.t.z0 + i as i32 / n);
+                if self.dist(x as f32, z as f32) < self.t.radius {
+                    self.t.tile[i] = GREEN;
+                }
+            }
+            if d > 0 && d <= REACH && !self.t.wet[i] {
+                let k = 1.0 - d as f32 / (REACH + 1) as f32;
+                self.t.hold[i] = (k * k * (3.0 - 2.0 * k) * 255.0) as u8;
+                self.t.h2[i] = h;
+            }
+        }
+    }
+}
+
+impl Lot {
+    /// Beds somebody could call their own: not a cell, a ward or a hotel room.
+    pub fn beds_for_locals(&self) -> u32 {
+        self.spots.iter().map(|s| if let SpotKind::Bed(n) = s.what { if matches!(s.room, "cell" | "ward" | "guestroom" | "furniture" | "department" | "pens") { 0 } else { n as u32 } } else { 0 }).sum()
+    }
+}
+
+/// Raise a plan and note everything in it that people will need to find.
+pub fn inspect(o: &Order, stand: Stand) -> Lot {
+    let p = plan::build(o);
+    let mut spots = vec![];
+    let room_of = |x: i32, y: i32, z: i32| p.c.rooms.iter().rev().find(|r| x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1 && (r.y - y).abs() <= 1).map_or(("yard", 0), |r| (r.kind, r.unit));
+    for q in &p.c.props {
+        let what = match props::DEFS[q.kind as usize].what {
+            Use::Sleep(_) => SpotKind::Bed(match q.kind { props::p::DOUBLE_BED | props::p::BUNK => 2, _ => 1 }),
+            Use::Sit(_) => SpotKind::Seat,
+            _ => continue,
+        };
+        let (x, z) = stand.point(q.pos[0], q.pos[2]);
+        let turn = ((-stand.yaw(q.yaw) / std::f32::consts::FRAC_PI_2).round() as i32).rem_euclid(4) as u8;
+        let (room, unit) = room_of(q.pos[0] as i32, q.pos[1].round() as i32, q.pos[2] as i32);
+        spots.push(Spot { at: [x, q.pos[1] + stand.y as f32, z], dir: turn, what, room, unit });
+    }
+    for y in -p.c.below..p.c.h {
+        for z in 0..p.c.d {
+            for x in 0..p.c.w {
+                let s = p.c.get(x, y, z);
+                if s == super::canvas::KEEP || fast()[id(s) as usize].kind != crate::world::block::Kind::Model {
+                    continue;
+                }
+                let (wx, wz) = stand.cell(x, z);
+                let d = stand.dir((crate::world::block::meta(s) & 3) as u8);
+                let what = if id(s) == crate::world::block::ST_BED { SpotKind::Bed(1) } else { SpotKind::Bench(id(s)) };
+                let (room, unit) = room_of(x, y, z);
+                spots.push(Spot { at: [wx as f32 + 0.5, (y + stand.y) as f32, wz as f32 + 0.5], dir: d, what, room, unit });
+            }
+        }
+    }
+    let e = p.c.marks.iter().find(|m| m.kind == MarkKind::Entry).map_or((p.c.w / 2, 1, 0), |m| m.at);
+    let (ex, ez) = stand.cell(e.0, e.2.max(0));
+    let placed = Placed { stand, plan: std::sync::Arc::new(p) };
+    let mut mass = vec![];
+    placed.masses(&mut mass);
+    Lot { order: *o, stand, spots, entry: [ex, stand.y + e.1, ez], mass }
+}
+
+fn axis(d: (f32, f32)) -> (f32, f32) {
+    if d.0.abs() > d.1.abs() { (d.0.signum(), 0.0) } else { (0.0, d.1.signum()) }
+}
+
+impl Town {
+    #[inline]
+    pub fn ix(&self, x: i32, z: i32) -> Option<usize> {
+        let (a, b) = (x - self.x0, z - self.z0);
+        (a >= 0 && b >= 0 && a < self.n && b < self.n).then_some((b * self.n + a) as usize)
+    }
+    pub fn tile_at(&self, x: i32, z: i32) -> u8 {
+        self.ix(x, z).map_or(WILD, |i| self.tile[i])
+    }
+    /// A letter for each tile, two metres to a character.
+    pub fn sketch(&self) -> String {
+        let mut s = String::new();
+        for b in (0..self.n).step_by(4) {
+            for a in (0..self.n).step_by(2) {
+                let i = (b * self.n + a) as usize;
+                s.push(match self.tile[i] { ROAD => '.', WALK => ',', PLAZA_T => 'o', LOT => '#', WALL_T => 'W', GREEN => '"', _ => if self.wet[i] { '~' } else { ' ' } });
+            }
+            s.push('\n');
+        }
+        s
+    }
+    pub fn stamp_seed(&self, x: i32, z: i32) -> u64 {
+        hash(self.seed, &[x as i64, z as i64])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::history::History;
+    use super::*;
+    #[test]
+    fn towns_house_and_feed_their_people() {
+        let m = Map::generate(5);
+        let h = History::write(&m);
+        let mut kinds = std::collections::BTreeMap::new();
+        for p in h.living() {
+            kinds.entry((p.culture, p.kind as u8)).or_insert(p.clone());
+        }
+        let t0 = std::time::Instant::now();
+        let mut n = 0;
+        let mut worst = (0.0f32, String::new());
+        for ((c, _), s) in &kinds {
+            let t1 = std::time::Instant::now();
+            let t = plan_town(&m, s, &[(1.0, 0.0), (0.0, -1.0)]);
+            let ms = t1.elapsed().as_secs_f32() * 1e3;
+            if ms > worst.0 {
+                worst = (ms, s.name.clone());
+            }
+            n += 1;
+            let beds: u32 = t.lots.iter().map(|l| l.beds_for_locals()).sum();
+            let benches: usize = t.lots.iter().map(|l| l.spots.iter().filter(|s| matches!(s.what, SpotKind::Bench(_))).count()).sum();
+            let types: std::collections::HashSet<u16> = t.lots.iter().map(|l| l.order.arch).collect();
+            if matches!(s.kind, Kind::Capital) {
+                eprintln!("{:16} {:?} {:4} people: {:3} lots, {:3} kinds, {beds} beds, {benches} benches, {:.0} ms", s.name, s.kind, s.people, t.lots.len(), types.len(), ms);
+            }
+            if std::env::var("SKETCH").is_ok_and(|v| v == format!("{c}{:?}", s.kind)) {
+                eprintln!("{}", t.sketch());
+            }
+            if *c < 9 && matches!(s.kind, Kind::Hamlet | Kind::Village | Kind::Town | Kind::Capital) {
+                assert!(beds as f32 >= s.people as f32 * 0.5, "{} ({:?}, {}): {} beds for {} people, {} lots", s.name, s.kind, PEOPLES[*c as usize], beds, s.people, t.lots.len());
+            }
+            if s.kind == Kind::Capital {
+                assert!(types.len() >= 55, "{} has only {} kinds of building", s.name, types.len());
+            }
+            // plots never overlap
+            for (i, a) in t.lots.iter().enumerate() {
+                for b in &t.lots[..i] {
+                    let ((aw, ad), (bw, bd)) = (a.stand.span(), b.stand.span());
+                    let hit = a.stand.x < b.stand.x + bw && b.stand.x < a.stand.x + aw && a.stand.z < b.stand.z + bd && b.stand.z < a.stand.z + ad;
+                    assert!(!hit, "{}: {} on {}", s.name, a.arch().name, b.arch().name);
+                }
+            }
+        }
+        eprintln!("{n} towns in {:.0} ms, slowest {} at {:.0} ms", t0.elapsed().as_secs_f32() * 1e3, worst.1, worst.0);
+        if let Some(s) = kinds.get(&(0, Kind::Village as u8)) {
+            eprintln!("{}\n{}", s.name, plan_town(&m, s, &[(1.0, 0.1), (-0.2, -1.0)]).sketch());
+        }
+    }
+}

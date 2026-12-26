@@ -1,0 +1,905 @@
+//! From "a bakery, middling, in Yukimori" to a finished lot.
+
+use super::arch::*;
+use super::canvas::*;
+use super::shell::*;
+use super::style::*;
+use super::{rooms, special};
+use crate::color::Rgb;
+use crate::rng::Rng;
+use crate::world::block::*;
+use crate::world::props::p;
+use crate::world::tex;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Order {
+    pub arch: u16,
+    pub culture: u8,
+    pub tier: u8,
+    pub seed: u64,
+    /// sides that share a wall with a neighbour, seen from the building: N E S W
+    pub attached: [bool; 4],
+    /// lot width and depth to fit; 0 chooses freely
+    pub w: i32,
+    pub d: i32,
+}
+
+/// A mass on the skyline: corner, size, how much the top narrows.
+#[derive(Clone, Copy, Debug)]
+pub struct Bulk {
+    pub lo: [i32; 3],
+    pub hi: [i32; 3],
+    pub taper: f32,
+    pub wall: Rgb,
+    pub roof: Rgb,
+    pub windows: bool,
+}
+
+pub struct Plan {
+    pub order: Order,
+    pub c: Canvas,
+    pub bulk: Vec<Bulk>,
+    pub storeys: i32,
+}
+
+fn seeded(o: &Order) -> Rng {
+    Rng::new(o.seed ^ (o.arch as u64) << 40 ^ (o.culture as u64) << 52)
+}
+
+fn pick(r: &mut Rng, (a, b): (i32, i32), tier: u8) -> i32 {
+    // richer owners build toward the top of the range
+    let t = (r.f32() * 0.6 + tier as f32 / 4.0 * 0.4).clamp(0.0, 1.0);
+    a + ((b - a) as f32 * t).round() as i32
+}
+
+/// Space around the walls: N E S W.
+fn margins(o: &Order) -> [i32; 4] {
+    let y = ARCHES[o.arch as usize].yard;
+    let m = |i: usize, extra: i32| if o.attached[i] { 0 } else { MARGIN + extra };
+    if ARCHES[o.arch as usize].mass[0] == Mass::Special {
+        return [y.0, y.1, y.2, y.1];
+    }
+    [m(0, y.0), m(1, y.1), m(2, y.2), m(3, y.1)]
+}
+
+/// Size of the lot this order needs, `(frontage, depth)`.
+pub fn footprint(o: &Order) -> (i32, i32) {
+    let a = &ARCHES[o.arch as usize];
+    let mut r = seeded(o);
+    let m = margins(o);
+    let (w, d) = (pick(&mut r, a.w, o.tier), pick(&mut r, a.d, o.tier));
+    let fit = |want: i32, given: i32, (lo, hi): (i32, i32), pad: i32| if given > 0 { (given - pad).clamp(lo.min(want), hi.max(want)) } else { want };
+    let (w, d) = (fit(w, o.w, (a.w.0, a.w.1 + 3), m[1] + m[3]), fit(d, o.d, (a.d.0, a.d.1 + 3), m[0] + m[2]));
+    (w + m[1] + m[3], d + m[0] + m[2])
+}
+
+pub fn build(o: &Order) -> Plan {
+    let a = &ARCHES[o.arch as usize];
+    let (lw, ld) = footprint(o);
+    let m = margins(o);
+    let mut r = seeded(o).fork("body");
+    let mut st = style(o.culture, o.tier, r.next_u64());
+    adapt(&mut st, o.arch, &mut r);
+    let floors = pick(&mut r, a.floors, o.tier).max(1);
+    // glass from slab to slab belongs to towers; lower buildings have walls
+    if floors < 6 && fast()[st.upper as usize].kind == Kind::Glass && o.arch != GREENHOUSE {
+        let (u, w) = if o.culture == KURO {
+            ([CLAD_BLACK, CONCRETE_PANEL, BLACK_BRICK, STEEL_DARK, CLAD_RED][r.below(5)], [Win::Ribbon, Win::Pod, Win::Grid][r.below(3)])
+        } else {
+            ([WHITE_BRICK, CONCRETE_PANEL, CLAD_WHITE, RED_BRICK, DARK_BRICK, YELLOW_BRICK, CONCRETE_WHITE][r.below(7)], [Win::Ribbon, Win::Grid, Win::Grid][r.below(3)])
+        };
+        st.upper = u;
+        st.gable = u;
+        st.win = w;
+        st.glass = if o.culture == KURO { GLASS_DARK } else { GLASS };
+        st.cornice = true;
+        if st.trim == BRASS && r.chance(0.6) {
+            st.trim = CONCRETE_WHITE;
+        }
+    }
+    let body = (m[3], m[0], lw - m[1] - 1, ld - m[2] - 1);
+    let mass = a.mass[r.below(a.mass.len())];
+    if mass == Mass::Special {
+        let (c, storeys, bulk) = special::raise(o, &st, lw, ld, body, floors, &mut r);
+        return Plan { order: *o, c, bulk, storeys };
+    }
+    let mut wings = masses(a, o, mass, &st, body, floors, &mut r);
+    if a.feat.contains("steeple") {
+        let mx = (body.0 + body.2) / 2;
+        wings.push(Wing { from: 0, to: floors + 1, ..Wing::new(mx - 2, body.1 - 1, mx + 2, body.1 + 3, floors + 1, Roof::Spire) });
+    }
+    let n = wings.iter().map(|w| w.to).max().unwrap_or(1);
+    let raise = match (a.front, o.culture) {
+        (Front::Open | Front::Bay, _) => 0,
+        (Front::Grand, c) if o.tier >= 3 && c != YUKI => 2,
+        (Front::Grand, _) => 1,
+        (Front::House, YUKI) => 1,
+        (Front::House, CROWN | GRAU | METRO) if o.tier >= 3 => 1,
+        _ => 0,
+    };
+    let mut ys = vec![raise, raise + a.tall + 1];
+    for f in 1..n {
+        let h = if f >= floors { 6 } else if o.tier >= 4 && n <= 4 { 5 } else { st.storey };
+        ys.push(ys[f as usize] + h);
+    }
+    let span = (body.2 - body.0).max(body.3 - body.1) + 1;
+    let top = ys[n as usize];
+    let c = Canvas::new(lw, ld, top + span * 5 / 4 + 22, 4);
+    let mut c = c;
+    let mut sh = Shell::new(st, wings, ys, a.front);
+    sh.attached = o.attached;
+    sh.sealed = matches!(o.arch, PRISON | CLUB | WAREHOUSE | BARN | FOUNDRY | GENERATOR | GRANARY | SMOKEHOUSE);
+    if a.cat == Cat::Faith || o.arch == LIBRARY && o.tier >= 3 {
+        sh.special_glass = Some(if o.culture == YUKI { SHOJI } else { STAINED });
+    }
+    if o.arch == GREENHOUSE {
+        sh.lined = false;
+    }
+    sh.back_door = !matches!(a.front, Front::Blank) && lw > 9;
+    raise_shell(&mut c, &mut sh, &mut r);
+    rooms::furnish(&mut c, &sh, a.ground, a.upper, &mut r);
+    yard(&mut c, &sh, o, body, &mut r);
+    let bulk = bulk_of(&sh);
+    Plan { order: *o, c, bulk, storeys: n }
+}
+
+fn raise_shell(c: &mut Canvas, sh: &mut Shell, r: &mut Rng) {
+    super::shell::raise(c, sh, r);
+}
+
+pub fn bulk_of(sh: &Shell) -> Vec<Bulk> {
+    let s = &sh.st;
+    let col = |i: Id| tex::mean(fast()[i as usize].layers[1]);
+    let (wall, roof) = (col(if sh.storeys() > 1 { s.upper } else { s.wall }), col(s.roof));
+    let mut v = vec![];
+    for w in &sh.wings {
+        let (y0, y1) = (sh.ys[w.from as usize], sh.ys[w.to as usize] + 1);
+        let i = if w.round || w.cut > 1 { 1 } else { 0 };
+        v.push(Bulk { lo: [w.x0 + i, y0.min(0), w.z0 + i], hi: [w.x1 + 1 - i, y1, w.z1 + 1 - i], taper: 0.0, wall, roof, windows: true });
+        let (gw, gd) = w.size();
+        let half = gw.min(gd) as f32 * 0.5;
+        let (h, t) = match w.roof {
+            Roof::Gable | Roof::Hip | Roof::Swept | Roof::Barn => (half, 0.8),
+            Roof::Steep => (half * 1.9, 0.9),
+            Roof::Low | Roof::Mansard | Roof::Vault | Roof::Saw => (half * 0.6, 0.6),
+            Roof::Spire => (half * 4.0, 1.0),
+            Roof::Dome => (half * 1.2, 0.55),
+            Roof::Onion => (half * 2.2, 0.8),
+            _ => (1.0, 0.0),
+        };
+        let e = if h > 1.5 { 1 } else { 0 };
+        v.push(Bulk { lo: [w.x0 - e, y1, w.z0 - e], hi: [w.x1 + 1 + e, y1 + h.round().max(1.0) as i32, w.z1 + 1 + e], taper: t, wall: roof, roof, windows: false });
+    }
+    v
+}
+
+/// Some places choose their own materials whatever the street looks like.
+fn adapt(s: &mut Style, a: u16, r: &mut Rng) {
+    let old = !matches!(s.culture, METRO | KURO | OSSU | HUSK);
+    match a {
+        BARN | STABLE | COOP if old => {
+            let w = match s.culture { HEARTH if s.tier >= 1 => [RED_LACQUER, SPRUCE, OAK][r.below(3)], CROWN => BROWN_BRICK, YUKI | GRAU => DARK_OAK, _ => GREY_WOOD };
+            (s.wall, s.upper, s.gable) = (w, w, w);
+            s.frame = if w == RED_LACQUER { PLASTER_WHITE } else { s.frame };
+            s.trim = if w == RED_LACQUER { PLASTER_WHITE } else { s.trim };
+            s.inner = SPRUCE;
+        }
+        FACTORY | FOUNDRY | WAREHOUSE | GENERATOR | BREWERY | SAWMILL if s.culture != OSSU => {
+            let w = match (s.culture, s.tier) { (KURO, _) => CORRUGATED, (SALT, _) => CORRUGATED_RUST, (YUKI, _) => SPRUCE, (_, 0) => CORRUGATED_RUST, (DEEP, _) => DARK_BRICK, _ => [RED_BRICK, BROWN_BRICK, DARK_BRICK][r.below(3)] };
+            (s.wall, s.upper, s.gable) = (w, w, w);
+            s.win = Win::Grid;
+            s.edge = Edge::Quoin;
+            s.frame = if s.culture == KURO { STEEL_DARK } else { CONCRETE };
+            s.shutter = AIR;
+            if s.culture != YUKI {
+                s.roof = if s.culture == CROWN { ROOF_SLATE } else { CORRUGATED };
+            }
+        }
+        HOSPITAL | CLINIC if s.tier >= 1 && s.culture != OSSU => {
+            let w = if matches!(s.culture, METRO | KURO) { CLAD_WHITE } else { PLASTER_WHITE };
+            s.wall = w;
+            if fast()[s.upper as usize].kind != Kind::Glass && !matches!(s.upper, FRAME | FRAME_CROSS | FRAME_DIAG) {
+                s.upper = w;
+            }
+            s.inner = PLASTER_WHITE;
+            s.floor = TILE_WHITE;
+            s.floor_up = TILE_WHITE;
+        }
+        SCHOOL if old => {
+            s.wall = if s.culture == CROWN || s.culture == HEARTH { RED_BRICK } else { s.wall };
+        }
+        FIRE_STATION => {
+            s.wall = if s.culture == KURO { CLAD_RED } else { RED_BRICK };
+            if fast()[s.upper as usize].kind != Kind::Glass {
+                s.upper = s.wall;
+            }
+        }
+        CAFE | RESTAURANT | TAVERN | INN => {
+            // rooms people choose to sit in are warmer than the ones they live in
+            s.inner = match s.culture { KURO => CLAD_BLACK, METRO => [BRICK_IN, PLASTER_RED, PLASTER_GREEN][r.below(3)], OSSU => PLASTER_RED, YUKI => s.inner, _ => [PLASTER_RED, PANEL_OAK, PANEL_DARK, WAINSCOT][r.below(4)] };
+            s.floor = match s.culture { METRO | CROWN => [OAK, PARQUET, TILE_CHECK][r.below(3)], KURO => TERRAZZO, OSSU | YUKI => s.floor, _ => if s.tier >= 2 { DARK_OAK } else { s.floor } };
+            s.lamp_in = if matches!(s.culture, METRO | KURO) { st(LAMP_WARM, shape::CEIL) } else { s.lamp_in };
+        }
+        GREENHOUSE => {
+            s.wall = GLASS;
+            s.upper = GLASS;
+            s.glass = GLASS;
+            s.roof = GLASS;
+            s.gable = GLASS;
+            s.edge = Edge::Quoin;
+            s.frame = if old { IRON } else { STEEL_DARK };
+            s.trim = s.frame;
+            s.win = Win::Ribbon;
+            s.floor = PATH;
+            s.vines = 0.0;
+        }
+        BANK | COURTHOUSE | MUSEUM | LIBRARY | TOWN_HALL | GUILDHALL | THEATRE if s.tier >= 1 => {
+            if s.culture == CROWN {
+                s.wall = [LIMESTONE_BRICK, MARBLE_BRICK, YELLOW_BRICK][r.below(3)];
+                s.roof = [ROOF_COPPER, ROOF_SLATE, ROOF_RED][r.below(3)];
+            }
+            s.inner = match s.culture { CROWN | METRO => PANEL_WHITE, KURO => CLAD_WHITE, OSSU | YUKI => s.inner, _ => PANEL_DARK };
+            s.floor = match s.culture { YUKI => s.floor, KURO => TERRAZZO, OSSU => TILE_MOSAIC, _ => [MARBLE, TILE_CHECK][r.below(2)] };
+        }
+        CLUB | CASINO | ARCADE => {
+            s.inner = if s.culture == KURO { CLAD_BLACK } else { PLASTER_RED };
+            s.floor = if s.culture == KURO || s.culture == METRO { BLACK_MARBLE } else { CARPET_RED };
+            s.lamp_in = st([NEON_BAR_PINK, NEON_BAR_VIOLET, NEON_BAR_CYAN][r.below(3)], shape::CEIL);
+        }
+        BATHHOUSE => {
+            s.inner = if s.culture == YUKI { s.inner } else { TILE_TEAL };
+            s.floor = s.wet;
+        }
+        PRISON | WATCH_HOUSE | BARRACKS if s.tier <= 2 => {
+            s.wall = match s.culture { METRO | KURO => CONCRETE_DARK, OSSU => SANDSTONE_BRICK, YUKI => s.wall, _ => STONE_BRICK };
+            s.shutter = AIR;
+        }
+        _ => {}
+    }
+}
+const BRICK_IN: Id = BROWN_BRICK;
+
+type Body = (i32, i32, i32, i32);
+
+fn masses(a: &Arch, o: &Order, m: Mass, st: &Style, b: Body, floors: i32, r: &mut Rng) -> Vec<Wing> {
+    let (x0, z0, x1, z1) = b;
+    let (w, d) = (x1 - x0 + 1, z1 - z0 + 1);
+    let roof = a.roof.unwrap_or_else(|| {
+        let v = st.roofs[r.below(3)];
+        // a pitched roof on a tower block looks lost
+        if floors >= 5 && matches!(v, Roof::Gable | Roof::Steep | Roof::Barn | Roof::Low) { if st.culture == CROWN { Roof::Mansard } else { Roof::Hip } } else { v }
+    });
+    let flat = matches!(roof, Roof::Flat | Roof::Crown);
+    let tip = match st.culture { CROWN => [Roof::Dome, Roof::Spire, Roof::Onion][r.below(3)], OSSU => Roof::Dome, METRO | KURO => Roof::Flat, YUKI => Roof::Swept, _ => Roof::Spire };
+    let full = Wing::new(x0, z0, x1, z1, floors, roof);
+    let side = r.chance(0.5);
+    let mut v = vec![];
+    match m {
+        Mass::Box | Mass::Row | Mass::Hall | Mass::Special => {
+            v.push(full);
+            // upper storeys leaning out over the street
+            if floors >= 2 && matches!(st.culture, HEARTH | GRAU) && st.tier <= 2 && a.front != Front::Grand && !o.attached[0] && r.chance(0.5) {
+                v[0].to = 1;
+                v[0].roof = Roof::None;
+                v.push(Wing { from: 1, ..Wing::new(x0, z0 - 1, x1, z1, floors, roof) });
+            } else if w >= 9 && d >= 8 && matches!(roof, Roof::Gable | Roof::Steep) && a.front != Front::Shop && r.chance(0.6) {
+                // a cross gable facing the street
+                let c = (x0 + x1) / 2 + r.int(-1, 1);
+                let half = if w >= 13 { 3 } else { 2 };
+                v.push(Wing::new(c - half, z0 - 1, c + half, (z0 + z1) / 2 + 1, floors, roof));
+            }
+        }
+        Mass::Ell => {
+            let dd = (d * 3 / 5).max(7).min(d);
+            let ww = (w / 2).max(6).min(w);
+            v.push(Wing::new(x0, z0, x1, z0 + dd - 1, floors, roof));
+            if d - dd >= 3 {
+                let (a0, a1) = if side { (x0, x0 + ww - 1) } else { (x1 - ww + 1, x1) };
+                v.push(Wing::new(a0, z0 + 1, a1, z1, (floors - r.int(0, 1)).max(1), roof));
+            }
+        }
+        Mass::Tee => {
+            let dd = (d * 3 / 5).max(7).min(d);
+            let c = (x0 + x1) / 2;
+            let half = (w / 5).max(3);
+            v.push(Wing::new(x0, z0, x1, z0 + dd - 1, floors, roof));
+            if d - dd >= 3 {
+                v.push(Wing::new(c - half, z0 + 1, c + half, z1, floors, roof));
+            }
+        }
+        Mass::You => {
+            let t = (w / 3).max(6).min(w / 2);
+            let back = (d / 2).max(6);
+            if w >= 14 && d >= 11 {
+                v.push(Wing::new(x0, z1 - back + 1, x1, z1, floors, roof));
+                v.push(Wing::new(x0, z0, x0 + t - 1, z1 - 1, floors, roof));
+                v.push(Wing::new(x1 - t + 1, z0, x1, z1 - 1, floors, roof));
+            } else {
+                v.push(full);
+            }
+        }
+        Mass::Pavilions => {
+            let t = (w / 5).clamp(5, 8);
+            v.push(Wing::new(x0, z0 + 1, x1, z1 - 1, floors, roof));
+            let top = if flat { Roof::Flat } else if st.culture == CROWN && r.chance(0.5) { tip } else { Roof::Hip };
+            let up = if floors >= 2 { 1 } else { 0 };
+            v.push(Wing::new(x0, z0, x0 + t - 1, z1, floors + up, top));
+            v.push(Wing::new(x1 - t + 1, z0, x1, z1, floors + up, top));
+            if w >= 22 {
+                let c = (x0 + x1) / 2;
+                v.push(Wing::new(c - 4, z0, c + 4, z1 - 1, floors + up, if st.culture == CROWN || st.culture == OSSU { Roof::Dome } else { top }));
+            }
+        }
+        Mass::Cross => {
+            let (cx, cz) = ((x0 + x1) / 2, (z0 + z1) / 2);
+            let (hx, hz) = ((w / 4).max(3), (d / 5).max(3));
+            v.push(Wing::new(cx - hx, z0, cx + hx, z1, floors, roof));
+            v.push(Wing::new(x0, cz - hz, x1, cz + hz, floors, roof));
+        }
+        Mass::Court => {
+            let t = (w.min(d) / 3).clamp(5, 8);
+            if w >= t * 2 + 5 && d >= t * 2 + 5 {
+                v.push(Wing::new(x0, z0, x1, z0 + t - 1, floors, roof));
+                v.push(Wing::new(x0, z1 - t + 1, x1, z1, floors, roof));
+                v.push(Wing::new(x0, z0 + 1, x0 + t - 1, z1 - 1, floors, roof));
+                v.push(Wing::new(x1 - t + 1, z0 + 1, x1, z1 - 1, floors, roof));
+            } else {
+                v.push(full);
+            }
+        }
+        Mass::Tower => {
+            // podium, shaft, then two setbacks
+            let base = (floors / 6).clamp(1, 3);
+            let mid = base + (floors - base) * 3 / 5;
+            v.push(Wing::new(x0, z0, x1, z1, base, Roof::Flat));
+            let i = if w >= 16 { 2 } else { 1 };
+            v.push(Wing { from: base, ..Wing::new(x0 + i, z0 + i, x1 - i, z1 - i, mid, Roof::Flat) });
+            let j = i + if w >= 18 { 2 } else { 1 };
+            v.push(Wing { from: mid, ..Wing::new(x0 + j, z0 + j, x1 - j, z1 - j, floors, if st.culture == CROWN { tip } else { Roof::Flat }) });
+        }
+        Mass::Twin => {
+            let base = (floors / 6).clamp(1, 3);
+            let t = (w - 4) / 2;
+            if t >= 7 {
+                v.push(Wing::new(x0, z0, x1, z1, base, Roof::Flat));
+                v.push(Wing { from: base, ..Wing::new(x0, z0 + 1, x0 + t - 1, z1 - 1, floors, Roof::Flat) });
+                v.push(Wing { from: base, ..Wing::new(x1 - t + 1, z0 + 1, x1, z1 - 1, (floors * 4 / 5).max(base + 1), Roof::Flat) });
+            } else {
+                v.push(full);
+            }
+        }
+        Mass::Corner => {
+            v.push(full);
+            let t = if w >= 14 { 6 } else { 4 };
+            let round = matches!(st.culture, CROWN | OSSU) && r.chance(0.5);
+            let (a0, a1) = if side { (x0 - 1, x0 + t - 1) } else { (x1 - t + 1, x1 + 1) };
+            v.push(Wing { round, ..Wing::new(a0, z0 - 1, a1, z0 + t - 1, floors + 1, tip) });
+        }
+        Mass::Round => v.push(Wing { round: true, roof: if flat || matches!(roof, Roof::Crown) { roof } else { tip }, ..full }),
+        Mass::Oct => {
+            let cut = (w.min(d) / 4).max(2);
+            v.push(Wing { cut, roof: if matches!(roof, Roof::Gable | Roof::Steep | Roof::Barn) { Roof::Hip } else { roof }, ..full });
+        }
+        Mass::Step => {
+            for f in 0..floors.max(3) {
+                let i = f * 2;
+                if w - i * 2 < 6 || d - i * 2 < 6 {
+                    break;
+                }
+                let last = f + 1 >= floors.max(3) || w - (i + 2) * 2 < 6 || d - (i + 2) * 2 < 6;
+                v.push(Wing { from: f, ..Wing::new(x0 + i, z0 + i, x1 - i, z1 - i, f + 1, if last { tip } else { Roof::Flat }) });
+            }
+        }
+        Mass::Stack => {
+            // pods piled a little carelessly
+            v.push(Wing::new(x0, z0, x1, z1, 1, Roof::Flat));
+            for f in 1..floors {
+                let (a, b, c, e) = (r.int(0, 2), r.int(0, 2), r.int(0, 2), r.int(0, 2));
+                v.push(Wing { from: f, ..Wing::new(x0 + a, z0 + b, x1 - c, z1 - e, f + 1, Roof::Flat) });
+            }
+        }
+    }
+    v
+}
+
+// ------------------------------------------------------------------ the lot
+
+struct Lot<'a> {
+    c: &'a mut Canvas,
+    sh: &'a Shell,
+    o: &'a Order,
+    b: Body,
+}
+
+impl Lot<'_> {
+    fn free(&self, x: i32, z: i32) -> bool {
+        self.c.inside(x, 1, z) && !self.sh.mask(0, x, z) && self.c.get(x, 1, z) == KEEP && matches!(self.c.get(x, 0, z), KEEP)
+    }
+    fn prop(&mut self, k: u16, x: f32, y: f32, z: f32, dir: f32, r: &mut Rng) {
+        let (c, t) = (self.o.culture, self.o.tier);
+        self.c.prop(k, x, y, z, dir, c, t, r.next_u64() as u32);
+    }
+    /// An open patch of yard of the given size, nearest to `(tx, tz)`.
+    fn patch(&self, w: i32, d: i32, tx: i32, tz: i32) -> Option<(i32, i32)> {
+        let mut best = None;
+        for z in 0..=self.c.d - d {
+            for x in 0..=self.c.w - w {
+                if (0..d).all(|b| (0..w).all(|a| self.free(x + a, z + b))) {
+                    let q = (x + w / 2 - tx).abs() + (z + d / 2 - tz).abs();
+                    if best.is_none_or(|(s, _, _)| q < s) {
+                        best = Some((q, x, z));
+                    }
+                }
+            }
+        }
+        best.map(|b| (b.1, b.2))
+    }
+    /// Put something solid in the yard and claim the ground under it.
+    #[allow(clippy::too_many_arguments)]
+    fn lay(&mut self, k: u16, w: i32, d: i32, tx: i32, tz: i32, dir: f32, r: &mut Rng) -> bool {
+        let Some((x, z)) = self.patch(w, d, tx, tz) else { return false };
+        self.prop(k, x as f32 + w as f32 * 0.5, 1.0, z as f32 + d as f32 * 0.5, dir, r);
+        for b in 0..d {
+            for a in 0..w {
+                self.c.put(x + a, 1, z + b, AIR);
+            }
+        }
+        true
+    }
+}
+
+fn yard(c: &mut Canvas, sh: &Shell, o: &Order, b: Body, r: &mut Rng) {
+    let a = &ARCHES[o.arch as usize];
+    let sy = &sh.st;
+    let entry = c.marks.iter().find(|m| m.kind == MarkKind::Entry).map(|m| m.at).unwrap_or(((b.0 + b.2) / 2, 1, b.1 - 1));
+    let (w, d) = (c.w, c.d);
+    let mut l = Lot { c, sh, o, b };
+    // the way in
+    let wide = if a.front == Front::Grand { 2 } else if matches!(a.front, Front::Bay) { 2 } else { 0 };
+    for z in 0..entry.2.max(1) {
+        for x in entry.0 - wide..=entry.0 + wide {
+            if l.c.get(x, 0, z) == KEEP {
+                l.c.put(x, 0, z, sy.path);
+            }
+        }
+    }
+    let feats: Vec<&str> = a.feat.split(',').collect();
+    let green = !matches!(o.culture, OSSU | HUSK) || o.tier >= 3;
+    let has = |f: &str| feats.contains(&f);
+    let (cx, back) = ((b.0 + b.2) / 2, b.3 + 3);
+    let old = !matches!(o.culture, METRO | KURO);
+    // enclosure
+    let deep = l.b.1 >= 4 || d - 1 - l.b.3 >= 5;
+    if deep && (has("garden") || has("hedge") || has("paddock") || has("graves") || has("playground")) && o.tier >= 1 || has("paddock") {
+        let hedge = has("hedge") && green;
+        let from = if l.b.1 >= 4 && !has("paddock") { 0 } else { l.b.3 };
+        for z in from..d {
+            for x in [0, w - 1] {
+                if l.free(x, z) {
+                    l.c.put(x, 1, z, if hedge { HEDGE } else { sy.fence });
+                }
+            }
+        }
+        for x in 0..w {
+            for z in [from, d - 1] {
+                if (x - entry.0).abs() > wide + 1 && l.free(x, z) && (z != from || from == 0) {
+                    l.c.put(x, 1, z, if hedge { HEDGE } else { sy.fence });
+                }
+            }
+        }
+    }
+    // the door is flanked by whatever says what this place is
+    let door = (entry.0, entry.1, entry.2);
+    let face = b.1;
+    let wall_y = |k: f32| door.1 as f32 + k;
+    for f in &feats {
+        match *f {
+            "sign" if old || o.culture == METRO => {
+                let x = if door.0 + 2 <= b.2 { door.0 + 2 } else { door.0 - 2 };
+                l.prop(p::HANG_SIGN, x as f32 + 0.5, wall_y(1.6), face as f32 - 0.5, 1.0, r);
+            }
+            "pole" => {
+                l.prop(p::BARBER_POLE, door.0 as f32 - 0.8, wall_y(0.9), face as f32 - 0.25, 0.0, r);
+            }
+            "cross" => {
+                let y = if sh.storeys() > 1 { sh.ys[1] as f32 + 1.4 } else { wall_y(2.4) };
+                l.prop(p::CLINIC_SIGN, door.0 as f32 + 0.5, y, face as f32 - 0.35, 0.0, r);
+            }
+            "bluelamps" => {
+                for x in [door.0 - 1, door.0 + 1] {
+                    l.c.put(x, door.1 + 1, face - 1, st(POLICE_LAMP, shape::POST));
+                }
+            }
+            "garden" if green => {
+                for z in 0..d {
+                    for x in 0..w {
+                        if l.free(x, z) && !sh.mask(0, x, z) {
+                            l.c.put(x, 0, z, GRASS);
+                            let k = r.f32();
+                            let near = (0..4).any(|q| sh.mask(0, x + DIR[q].0, z + DIR[q].1));
+                            if near && k < 0.5 || k < 0.10 {
+                                let v = match o.culture { YUKI => [MOSS, FERN, TULIP, REED], GRAU => [POPPY, FERN, SHORT_GRASS, CORNFLOWER], CROWN => [TULIP, LAVENDER, DAISY, POPPY], SALT => [DRY_GRASS, REED, DAISY, GOLDENROD], _ => [DAISY, POPPY, SUNFLOWER, CORNFLOWER] }[r.below(4)];
+                                if v == MOSS { l.c.put(x, 0, z, MOSS) } else { l.c.put(x, 1, z, v) }
+                            }
+                        }
+                    }
+                }
+                if o.tier <= 2 && old {
+                    // a few rows for the kitchen
+                    if let Some((x, z)) = {
+                        // plants are soft; look for ground rather than emptiness
+                        (b.3 + 2 < d - 2).then_some((2, b.3 + 3))
+                    } {
+                        for q in z..(z + 3).min(d - 1) {
+                            for p in x..(x + 5).min(w - 1) {
+                                if !sh.mask(0, p, q) && !matches!(fast()[id(l.c.get(p, 1, q)) as usize].kind, Kind::Mat) || l.c.get(p, 1, q) == KEEP {
+                                    l.c.put(p, 0, q, FARMLAND);
+                                    l.c.put(p, 1, q, st([CARROT, TOMATO, WHEAT][(q - z) as usize % 3], r.int(3, 7) as u16));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            "flowers" => {
+                for x in [door.0 - 2, door.0 + 2] {
+                    if l.free(x, face - 1) {
+                        l.prop(p::VASE, x as f32 + 0.5, 1.0, face as f32 - 0.5, 0.0, r);
+                    }
+                }
+            }
+            "planters" => {
+                for x in [door.0 - 2 - wide, door.0 + 2 + wide] {
+                    if l.free(x, face - 1) {
+                        l.prop(p::POT_PLANT, x as f32 + 0.5, 1.0, face as f32 - 0.5, 0.0, r);
+                    }
+                }
+            }
+            "tables" => {
+                for i in 0..3 {
+                    let tx = door.0 + [-3, 3, 0][i];
+                    if let Some((x, z)) = l.patch(3, 2, tx, 1).filter(|q| q.1 < face) {
+                        l.prop(p::TABLE, x as f32 + 1.5, 1.0, z as f32 + 1.0, 0.0, r);
+                        l.prop(p::CHAIR, x as f32 + 0.5, 1.0, z as f32 + 1.0, 1.0, r);
+                        l.prop(p::CHAIR, x as f32 + 2.5, 1.0, z as f32 + 1.0, 3.0, r);
+                        for a in 0..3 {
+                            for b in 0..2 {
+                                l.c.put(x + a, 1, z + b, AIR);
+                            }
+                        }
+                        if o.tier >= 1 {
+                            // parasol
+                            for a in 0..3 {
+                                for b in -1..=1 {
+                                    if l.c.get(x + a, 4, z + b) == KEEP {
+                                        l.c.put(x + a, 4, z + b, st(sy.awning, shape::CARPET));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            "crates" => for i in 0..r.int(2, 4) { l.lay(p::CRATE_S, 1, 1, if i % 2 == 0 { b.0 } else { b.2 }, back, r.int(0, 3) as f32, r); },
+            "barrels" => for _ in 0..r.int(2, 4) { l.lay(p::BARREL, 1, 1, b.2, back, 0.0, r); },
+            "sacks" => for _ in 0..3 { l.lay(p::SACK, 1, 1, door.0 + 2, face - 1, r.f32() * 4.0, r); },
+            "baskets" => for i in 0..4 { l.lay(p::BASKET, 1, 1, door.0 + [-2, 2, -3, 3][i], face - 1, 0.0, r); },
+            "churns" => for _ in 0..3 { l.lay(p::CHURN, 1, 1, door.0 + 2, face - 1, 0.0, r); },
+            "logs" => { l.lay(p::LOG_PILE, 2, 1, b.0, back, 0.0, r); }
+            "carts" => { l.lay(p::CART, 2, 2, b.2, face - 2, r.int(0, 3) as f32, r); }
+            "blocks" => for _ in 0..4 {
+                if let Some((x, z)) = l.patch(1, 1, cx + r.int(-4, 4), back) {
+                    let m = [MARBLE, LIMESTONE, GRANITE, SANDSTONE][r.below(4)];
+                    l.c.put(x, 1, z, m);
+                }
+            },
+            "racks" => for i in 0..2 {
+                if let Some((x, z)) = l.patch(1, 1, cx + i * 3 - 1, back) {
+                    l.c.put(x, 1, z, st(ST_TANNER, N as u16 | (o.culture as u16) << 2));
+                }
+            },
+            "laundry" => { l.lay(p::LAUNDRY, 3, 1, cx, back, 0.0, r); }
+            "bins" => for _ in 0..2 { l.lay(p::TRASH, 1, 1, b.0, face - 1, 0.0, r); },
+            "vending" => { l.lay(p::VENDING, 1, 1, b.2, face - 1, 0.0, r); }
+            "mailbox" => { l.lay(p::MAILBOX, 1, 1, door.0 - 2, face - 1, 0.0, r); }
+            "stools" => for i in 0..3 { l.lay(p::STOOL, 1, 1, door.0 - 2 + i * 2, face - 1, 0.0, r); },
+            "targets" => { l.lay(p::TARGET, 2, 1, b.0 + 2, back + 2, 0.0, r); }
+            "weapons" => { l.lay(p::WEAPON_RACK, 2, 1, b.2 - 2, back, 0.0, r); }
+            "nets" => { l.lay(p::NET, 2, 1, b.0, face - 1, 0.0, r); }
+            "anchor" => { l.lay(p::ANCHOR, 1, 1, b.2, face - 1, 0.0, r); }
+            "boats" => { l.lay(p::BOAT, 2, 4, cx, back, 0.0, r); }
+            "statues" => for x in [door.0 - 3 - wide, door.0 + 3 + wide] { l.lay(p::STATUE, 1, 1, x, face - 3, 0.0, r); },
+            "fountain" => { l.lay(p::FOUNTAIN, 3, 3, door.0, 2, 0.0, r); }
+            "flags" => for x in [door.0 - 4 - wide, door.0 + 4 + wide] { l.lay(p::FLAG, 1, 1, x, face - 2, 0.0, r); },
+            "lanterns" => for z in (1..face - 1).step_by(3) {
+                for x in [door.0 - 2, door.0 + 2] {
+                    if l.free(x, z) {
+                        l.c.put(x, 1, z, st(if o.culture == YUKI { STONE_BRICK } else { sy.frame }, shape::WALL));
+                        l.c.put(x, 2, z, id(sy.lamp));
+                    }
+                }
+            },
+            "braziers" => for x in [door.0 - 3, door.0 + 3] { l.lay(p::BRAZIER, 1, 1, x, face - 2, 0.0, r); },
+            "torii" if o.culture == YUKI && face >= 5 => {
+                for x in [door.0 - 2, door.0 + 2] {
+                    for y in 1..=5 {
+                        l.c.put(x, y, 1, st(RED_LACQUER, shape::POST));
+                    }
+                }
+                for x in door.0 - 3..=door.0 + 3 {
+                    l.c.put(x, 6, 1, RED_LACQUER);
+                    l.c.put(x, 7, 1, st(ROOF_BLACK, if x == door.0 - 3 { shape::STAIR + E as u16 } else if x == door.0 + 3 { shape::STAIR + W as u16 } else { shape::SLAB }));
+                    if (x - door.0).abs() < 2 {
+                        l.c.put(x, 4, 1, st(RED_LACQUER, shape::BEAM_X));
+                    }
+                }
+            }
+            "pond" => if let Some((x, z)) = l.patch(3, 2, b.0, back) {
+                for a in 0..3 {
+                    for q in 0..2 {
+                        l.c.put(x + a, 0, z + q, WATER);
+                        l.c.put(x + a, -1, z + q, SAND);
+                    }
+                }
+                l.c.put(x, 1, z, LILY);
+            },
+            "pool" if o.tier >= 3 => if let Some((x, z)) = l.patch(6, 3, cx, d - 3) {
+                for a in 0..6 {
+                    for q in 0..3 {
+                        let rim = a == 0 || a == 5 || q == 0 || q == 2;
+                        l.c.put(x + a, 0, z + q, if rim { TILE_WHITE } else { WATER });
+                        l.c.put(x + a, -1, z + q, TILE_TEAL);
+                        l.c.put(x + a, 1, z + q, AIR);
+                    }
+                }
+            },
+            "playground" => {
+                l.lay(p::SLIDE, 1, 3, b.0 + 3, back + 1, 0.0, r);
+                l.lay(p::SWING, 3, 2, b.2 - 3, back + 1, 0.0, r);
+            }
+            "graves" => for z in (b.3 + 2..d - 1).step_by(2) {
+                for x in (1..w - 1).step_by(2) {
+                    if l.free(x, z) && r.chance(0.7) {
+                        l.prop(p::TOMBSTONE, x as f32 + 0.5, 1.0, z as f32 + 0.5, 0.0, r);
+                        l.c.put(x, 1, z, AIR);
+                    }
+                }
+            },
+            "paddock" => {
+                if let Some((x, z)) = l.patch(1, 1, cx, d - 3) {
+                    l.c.put(x, 1, z, st(ST_TROUGH, N as u16 | (o.culture as u16) << 2));
+                }
+                l.lay(p::HAY_PILE, 1, 1, b.0 + 1, d - 3, 0.0, r);
+            }
+            "vines" => for z in (b.3 + 3..d - 1).step_by(2) {
+                for x in 1..w - 1 {
+                    if l.free(x, z) {
+                        l.c.put(x, 0, z, FARMLAND);
+                        l.c.put(x, 1, z, st(TOMATO, 7));
+                    }
+                }
+            },
+            "trees" => {}
+            "dish" => {
+                if let Some(g) = sh.wings.iter().max_by_key(|g| g.to) {
+                    if matches!(g.roof, Roof::Flat) {
+                        l.prop(p::DISH, g.x1 as f32 - 1.5, sh.ys[g.to as usize] as f32 + 1.0, g.z1 as f32 - 1.5, 2.0, r);
+                    }
+                }
+            }
+            "vane" => {
+                let g = sh.wings[0];
+                let (x, z) = ((g.x0 + g.x1) / 2, (g.z0 + g.z1) / 2);
+                let top = (0..l.c.h).rev().find(|y| !matches!(l.c.get(x, *y, z), KEEP | AIR));
+                if let Some(t) = top {
+                    l.prop(p::VANE, x as f32 + 0.5, t as f32 + 0.6, z as f32 + 0.5, 0.0, r);
+                }
+            }
+            "tank" => if let Some((x, z)) = l.patch(4, 4, b.2, back).or_else(|| l.patch(3, 3, b.2, back)) {
+                let m = if o.culture == DEEP { COPPER } else { STEEL };
+                let h = 5;
+                l.c.turn(x as f32 + 1.0, 1, z as f32 + 1.0, h, 1.0, |_| 1.5, m, None);
+                l.c.put(x + 1, 1 + h, z + 1, st(m, shape::SLAB));
+            },
+            "stack" => stack(&mut l, sy, r),
+            "clock" => clock(&mut l, r),
+            "bell" => bell(&mut l, sy, r),
+            "neon" => neon(&mut l, r),
+            "marquee" => {
+                for x in door.0 - 4..=door.0 + 4 {
+                    for z in face - 2..face {
+                        if matches!(l.c.get(x, door.1 + 3, z), KEEP | AIR) {
+                            l.c.put(x, door.1 + 3, z, if (x + z) % 2 == 0 { st(LAMP_WARM, shape::SLAB) } else { st(sy.trim_solid(), shape::SLAB) });
+                        }
+                    }
+                }
+            }
+            "escape" => escape(&mut l),
+            "cables" => {
+                for y in 1..sh.ys[sh.storeys() as usize] {
+                    let (x, z) = (b.2 + 1, b.3 - 2);
+                    if matches!(l.c.get(x, y, z), KEEP | AIR) {
+                        l.c.put(x, y, z, st(PIPES, shape::PANEL + W as u16));
+                    }
+                }
+            }
+            "watchtowers" => {
+                for (x, z) in [(1, 1), (w - 4, 1), (1, d - 4), (w - 4, d - 4)] {
+                    for (a, q) in [(0, 0), (2, 0), (0, 2), (2, 2)] {
+                        for y in 1..=6 {
+                            l.c.put(x + a, y, z + q, st(sy.frame, shape::POST));
+                        }
+                    }
+                    for a in 0..3 {
+                        for q in 0..3 {
+                            l.c.put(x + a, 7, z + q, sy.floor_up);
+                            l.c.put(x + a, 11, z + q, st(sy.roof, shape::SLAB));
+                            if a != 1 || q != 1 {
+                                l.c.put(x + a, 8, z + q, sy.fence);
+                            }
+                        }
+                    }
+                    for (a, q) in [(0, 0), (2, 0), (0, 2), (2, 2)] {
+                        for y in 9..=10 {
+                            l.c.put(x + a, y, z + q, st(sy.frame, shape::POST));
+                        }
+                    }
+                    l.c.put(x + 1, 10, z + 1, sy.lamp_in);
+                }
+            }
+            "wire" => {
+                for x in 0..w {
+                    for z in 0..d {
+                        if (x == 0 || z == 0 || x == w - 1 || z == d - 1) && (x - door.0).abs() > 2 {
+                            for y in 1..=3 {
+                                if l.c.get(x, y, z) == KEEP {
+                                    l.c.put(x, y, z, if y < 3 { sy.wall_solid() } else { st(BARS, shape::PANE) });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            "wheel" => {
+                // the race runs along the east wall; the wheel itself is animated
+                let x = b.2 + 2;
+                for z in 0..d {
+                    for a in 0..2 {
+                        if x + a < w {
+                            l.c.put(x + a, 0, z, WATER);
+                            l.c.put(x + a, -1, z, WATER);
+                            l.c.put(x + a, -2, z, COBBLE);
+                            for y in 1..=3 {
+                                l.c.put(x + a, y, z, AIR);
+                            }
+                        }
+                    }
+                }
+                l.c.mark(MarkKind::Machine(1), x, 2, (b.1 + b.3) / 2, E);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn stack(l: &mut Lot, s: &Style, r: &mut Rng) {
+    let big = matches!(ARCHES[l.o.arch as usize].cat, Cat::Craft | Cat::Works) && l.c.w >= 18;
+    let m = match s.culture { KURO | METRO => CONCRETE, DEEP => DARK_BRICK, OSSU => SANDSTONE_BRICK, _ => RED_BRICK };
+    let top = l.sh.ys[l.sh.storeys() as usize] + if big { 15 } else { 7 };
+    let (x, z) = if r.chance(0.5) { (l.b.2 - 2, l.b.3 - 2) } else { (l.b.0 + 2, l.b.3 - 2) };
+    // start at the first storey the stack can pass without stopping a stair
+    let from = l.sh.ys[l.sh.storeys() as usize];
+    if big {
+        l.c.turn(x as f32, from, z as f32, top - from, 1.0, move |y| 1.75 - y * 0.012, m, None);
+        for y in [top - 1, top - 5] {
+            for (dx, dz) in DIR {
+                l.c.put(x + dx * 2, y, z + dz * 2, st(if s.culture == KURO { HAZARD } else { LIMESTONE_BRICK }, shape::SLAB));
+            }
+        }
+        l.c.put(x, top, z, AIR);
+    } else {
+        for y in from..top {
+            l.c.put(x, y, z, m);
+        }
+        l.c.put(x, top, z, st(m, shape::WALL));
+    }
+    l.c.mark(MarkKind::Smoke, x, top + 1, z, 0);
+}
+
+fn clock(l: &mut Lot, r: &mut Rng) {
+    // on the tallest wing, looking at the street
+    let sh = l.sh;
+    let Some(g) = sh.wings.iter().max_by_key(|g| (g.to, g.size().0 < 9)) else { return };
+    let y = sh.ys[g.to as usize] - 4;
+    let (cx, z) = ((g.x0 + g.x1 + 1) as f32 * 0.5, g.z0);
+    for x in cx as i32 - 1..=cx as i32 + 1 {
+        for k in 0..3 {
+            if l.c.get(x, y + k, z) != KEEP {
+                l.c.put(x, y + k, z, sh.st.upper_solid());
+                l.c.put(x, y + k, z - 1, AIR);
+            }
+        }
+    }
+    l.prop(p::TOWER_CLOCK, cx, y as f32, z as f32 - 0.12, 0.0, r);
+}
+
+fn bell(l: &mut Lot, s: &Style, r: &mut Rng) {
+    let g = l.sh.wings[0];
+    let (x, z) = ((g.x0 + g.x1) / 2, (g.z0 + g.z1) / 2);
+    let Some(t) = (0..l.c.h).rev().find(|y| !matches!(l.c.get(x, *y, z), KEEP | AIR)) else { return };
+    let m = s.trim_solid();
+    for (a, b) in [(-1, -1), (1, -1), (-1, 1), (1, 1)] {
+        for y in t - 1..=t + 3 {
+            l.c.put(x + a, y, z + b, st(m, shape::POST));
+        }
+    }
+    for a in -1..=1 {
+        for b in -1..=1 {
+            l.c.put(x + a, t, z + b, m);
+        }
+    }
+    l.c.turn(x as f32, t + 4, z as f32, 4, 0.0, |y| 2.4 * (1.0 - y / 4.4), s.roof, Some(st(GOLD, shape::THIN)));
+    l.prop(p::BELL, x as f32 + 0.5, t as f32 + 2.2, z as f32 + 0.5, 0.0, r);
+}
+
+fn neon(l: &mut Lot, r: &mut Rng) {
+    let sh = l.sh;
+    let top = sh.ys[sh.storeys() as usize];
+    let m = [NEON_BAR_PINK, NEON_BAR_CYAN, NEON_BAR_VIOLET][r.below(3)];
+    let z = l.b.1 - 1;
+    for x in l.b.0..=l.b.2 {
+        for y in [top, sh.ys[1]] {
+            if matches!(l.c.get(x, y, z), KEEP | AIR) || fast()[id(l.c.get(x, y, z)) as usize].kind == Kind::Mat {
+                l.c.put(x, y, z, st(m, shape::PLATE + S as u16));
+            }
+        }
+    }
+    for y in 1..top {
+        for x in [l.b.0, l.b.2] {
+            if matches!(l.c.get(x, y, z), KEEP | AIR) {
+                l.c.put(x, y, z, st(m, shape::PLATE + S as u16));
+            }
+        }
+    }
+    // the name in lights
+    let cx = (l.b.0 + l.b.2) / 2;
+    let big = [NEON_PINK, NEON_CYAN, NEON_YELLOW, NEON_FRAME][r.below(4)];
+    if sh.storeys() > 1 || top >= 6 {
+        for x in cx - 2..=cx + 2 {
+            for y in top - 2..top {
+                l.c.put(x, y, z, st(big, shape::PANEL + S as u16));
+            }
+        }
+    }
+}
+
+/// Iron landings and ladders down the side wall.
+fn escape(l: &mut Lot) {
+    let sh = l.sh;
+    let x = l.b.2 + 1;
+    let z = (l.b.1 + l.b.3) / 2;
+    if x + 1 >= l.c.w || sh.attached[E] {
+        return;
+    }
+    for f in 1..sh.storeys() {
+        let y = sh.ys[f as usize];
+        for a in 0..2 {
+            for b in -2..=2 {
+                if matches!(l.c.get(x + a, y, z + b), KEEP | AIR) {
+                    l.c.put(x + a, y, z + b, st(GRATE, shape::SLAB_TOP));
+                }
+                if a == 1 && l.c.get(x + a, y + 1, z + b) == KEEP {
+                    l.c.put(x + a, y + 1, z + b, st(BARS, shape::PANE));
+                }
+            }
+        }
+        for k in sh.ys[f as usize - 1] + 1..=y {
+            l.c.put(x, k, z + 2, st(LADDER, W as u16));
+        }
+        l.c.put(x - 1, y + 1, z, st(sh.st.door, E as u16));
+        l.c.put(x - 1, y + 2, z, st(sh.st.door, E as u16 | 8));
+        for h in 1..=2 {
+            l.c.put(x, y + h, z, AIR);
+        }
+    }
+}

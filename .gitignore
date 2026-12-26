@@ -1,0 +1,11 @@
+/rust/target/
+/godot/.godot/
+/godot/bin/*
+!/godot/bin/.gdkeep
+*.import.tmp
+/shots/
+__pycache__/
+*.blend1
+/godot_editor_files/Godot_v4.8-stable_win64.exe
+/godot_editor_files/Godot_v4.8-stable_win64_console.exe
+/godot_editor_files/Godot_v4.8-stable_linux.x86_64

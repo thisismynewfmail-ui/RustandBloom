@@ -1,0 +1,445 @@
+//! What there is to build: a hundred-odd kinds of place, and what goes in them.
+//!
+//! Floor plans are written in a small notation. `split:a/5,b/3` divides a storey into
+//! rooms by weight, `hall:a;b` runs a corridor between a front room and as many `b` as
+//! fit, `one:a` leaves it whole. Rooms are furnished from recipes: `w` along a wall,
+//! `k` in a corner, `c` in the middle, `f` a counter line, `a` hung on a wall,
+//! `h` from the ceiling, `r` in rows, `T` small things for the tops of tables.
+
+use super::shell::Front;
+use super::style::*;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Cat { Home, Shop, Table, Civic, Faith, Craft, Farm, Works, Play, Mega, Husk }
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Mass { Box, Ell, Tee, You, Pavilions, Cross, Court, Tower, Corner, Round, Oct, Hall, Step, Twin, Stack, Row, Special }
+
+pub struct Arch {
+    pub name: &'static str,
+    pub cat: Cat,
+    pub w: (i32, i32),
+    pub d: (i32, i32),
+    pub floors: (i32, i32),
+    pub tier: (u8, u8),
+    pub mass: &'static [Mass],
+    pub front: Front,
+    /// clear height of the ground storey
+    pub tall: i32,
+    pub roof: Option<Roof>,
+    pub ground: &'static str,
+    pub upper: &'static str,
+    /// working roles that have no bench of their own
+    pub staff: &'static str,
+    pub feat: &'static str,
+    /// yard in front, at the sides, behind
+    pub yard: (i32, i32, i32),
+    /// cultures that build it, one bit each
+    pub who: u16,
+}
+
+pub const ALL: u16 = 0b01_1111_1111;
+pub const MOD: u16 = 1 << METRO | 1 << KURO;
+pub const OLD: u16 = ALL & !MOD;
+const fn no(c: &[u8]) -> u16 {
+    let (mut v, mut i) = (ALL, 0);
+    while i < c.len() {
+        v &= !(1 << c[i]);
+        i += 1;
+    }
+    v
+}
+const HOME: &str = "split:living/5,kitchen/4,bath/2";
+const BEDS: &str = "split:bedroom/5,nursery/4,bath/2";
+const FLAT: &str = "split:living/4,kitchen/3,bedroom/4,bath/2";
+
+macro_rules! arch {
+    ($($id:ident $n:literal $cat:ident $w:tt $d:tt $f:tt $t:tt [$($m:ident)*] $fr:ident $tall:literal $roof:expr, $g:expr, $u:expr, $staff:literal, $feat:literal, $yard:tt $who:expr;)*) => {
+        #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
+        #[repr(u16)]
+        enum Ax { $($id),*, COUNT }
+        $(pub const $id: u16 = Ax::$id as u16;)*
+        pub const COUNT: usize = Ax::COUNT as usize;
+        pub static ARCHES: [Arch; COUNT] = [$(Arch {
+            name: $n, cat: Cat::$cat, w: $w, d: $d, floors: $f, tier: $t, mass: &[$(Mass::$m),*], front: Front::$fr, tall: $tall,
+            roof: $roof, ground: $g, upper: $u, staff: $staff, feat: $feat, yard: $yard, who: $who,
+        }),*];
+    };
+}
+const R0: Option<Roof> = None;
+
+arch! {
+    // ---- homes, from the bottom up
+    SHACK "shack" Home (5, 7) (5, 7) (1, 1) (0, 0) [Box] Blank 3 Some(Roof::Shed), "one:garret", "", "", "crates,laundry", (0, 0, 2) no(&[OSSU]);
+    COTTAGE "cottage" Home (7, 10) (7, 9) (1, 1) (0, 2) [Box Ell] House 3 R0, "split:living/5,bedroom/4", "", "", "garden", (2, 1, 4) no(&[METRO, KURO]);
+    FARMHOUSE "farmhouse" Home (10, 14) (8, 11) (2, 2) (1, 3) [Box Ell Tee] House 3 R0, HOME, BEDS, "farmhand", "garden,laundry,logs", (3, 2, 6) no(&[METRO, KURO]);
+    ROW_HOUSE "row house" Home (6, 8) (9, 12) (2, 3) (1, 3) [Row] House 3 R0, HOME, BEDS, "", "flowers", (0, 0, 3) ALL;
+    TOWNHOUSE "town house" Home (8, 11) (9, 12) (2, 3) (2, 3) [Box Corner Ell] House 3 R0, "split:hall/2,living/5,kitchen/4,dining/4", BEDS, "", "garden", (2, 1, 4) ALL;
+    TENEMENT "tenement" Home (12, 18) (11, 14) (4, 6) (0, 1) [Box Ell] Blank 3 R0, "hall:hall;flat", "hall:hall;flat", "caretaker", "laundry,escape,bins", (0, 0, 2) no(&[HEARTH, SALT, YUKI]);
+    APARTMENTS "apartment house" Home (14, 22) (12, 16) (4, 8) (1, 3) [Box You Pavilions Court] Grand 4 R0, "hall:lobby;flat", "hall:hall;flat", "caretaker", "garden,dish", (1, 0, 2) no(&[HEARTH, SALT, YUKI, DEEP]);
+    VILLA "villa" Home (13, 18) (11, 15) (2, 2) (3, 4) [Ell Tee You Corner] House 4 R0, "split:hall/3,living/6,dining/5,kitchen/4,study/4", "split:bedroom/6,bedroom/5,study/4,bath/3,nursery/4", "servant", "garden,hedge,pool", (4, 3, 6) ALL;
+    MANSION "mansion" Home (20, 28) (14, 18) (2, 3) (4, 4) [Pavilions You Court] Grand 5 R0, "split:lobby/6,living/6,dining/6,kitchen/4,study/5,gallery/5", "split:bedroom/6,bedroom/6,study/5,bath/3,bath/3,nursery/5", "servant*3,guard*2", "garden,hedge,statues,fountain", (6, 4, 6) ALL;
+    PALACE "palace" Home (30, 40) (22, 28) (3, 4) (4, 4) [Court Pavilions] Grand 6 R0, "split:throne/9,guild/6,dining/6,kitchen/5,gallery/6,study/5", "split:bedroom/7,bedroom/6,study/6,library/6,bath/3,living/6", "servant*4,guard*4,ruler", "hedge,statues,flags,fountain", (6, 3, 4) ALL;
+    LODGING "lodging house" Home (11, 15) (10, 13) (2, 4) (0, 2) [Box Ell] House 3 R0, "split:dining/5,kitchen/3,living/4", "hall:hall;garret", "landlord", "laundry,bins", (0, 0, 2) ALL;
+    LONGHOUSE "longhouse" Home (9, 11) (16, 22) (1, 1) (0, 2) [Hall] House 4 R0, "split:dining/6,dorm/7,kitchen/3", "", "", "logs,barrels", (1, 1, 3) no(&[METRO, KURO, CROWN]);
+    LOFT "artist's loft" Home (9, 12) (9, 12) (3, 4) (1, 3) [Box Oct] House 4 R0, "split:gallery/6,store/3", "split:studio/6,living/4,bath/2", "painter", "flowers", (0, 0, 2) no(&[HEARTH, DEEP]);
+    CAPSULE "capsule block" Home (10, 14) (10, 13) (6, 12) (0, 2) [Stack Tower] Blank 3 R0, "hall:lobby;pod", "hall:hall;pod", "caretaker", "dish,vending,cables", (0, 0, 1) 1 << KURO;
+    SKYSCRAPER "residential tower" Home (16, 22) (16, 22) (14, 26) (2, 4) [Tower Twin Oct] Grand 6 R0, "hall:lobby;flat", "hall:hall;flat", "caretaker*2,guard", "dish,planters", (2, 1, 2) MOD;
+
+    // ---- shops
+    BAKERY "bakery" Shop (8, 11) (10, 13) (2, 2) (1, 3) [Box Corner Ell] Shop 4 R0, "split:bakery/6,bakehouse/5", FLAT, "seller", "sign,stack,tables", (1, 0, 2) ALL;
+    BUTCHER "butcher" Shop (7, 10) (9, 12) (2, 2) (1, 3) [Box Row] Shop 4 R0, "split:butcher/6,coldroom/4", FLAT, "", "sign,barrels", (0, 0, 2) ALL;
+    GROCER "grocer" Shop (8, 11) (9, 12) (2, 3) (1, 3) [Box Row] Shop 4 R0, "split:grocer/6,store/3", FLAT, "seller", "sign,crates,baskets", (1, 0, 2) ALL;
+    GENERAL "general store" Shop (10, 14) (10, 13) (1, 2) (0, 2) [Box Ell] Shop 4 R0, "split:general/7,store/3", FLAT, "seller", "sign,barrels,crates", (1, 0, 3) ALL;
+    TAILOR "tailor" Shop (7, 10) (10, 12) (2, 3) (1, 4) [Box Row Corner] Shop 4 R0, "split:tailor/5,sewing/5", FLAT, "seller", "sign,flowers", (0, 0, 2) ALL;
+    COBBLER "leatherworker" Shop (7, 10) (9, 12) (1, 2) (0, 2) [Box] Shop 4 R0, "split:cobbler/6,store/3", FLAT, "", "sign,barrels", (0, 0, 2) ALL;
+    JEWELLER "jeweller" Shop (7, 9) (9, 11) (2, 3) (2, 4) [Box Row Oct] Shop 4 R0, "split:jeweller/6,study/3", FLAT, "guard", "sign,planters", (0, 0, 1) ALL;
+    BOOKSHOP "bookshop" Shop (8, 11) (9, 12) (2, 3) (1, 4) [Box Corner Row] Shop 4 R0, "split:books/7,bindery/4", FLAT, "seller", "sign,planters", (0, 0, 1) no(&[SALT]);
+    FLORIST "florist" Shop (7, 9) (8, 10) (1, 2) (1, 3) [Box] Shop 4 R0, "one:florist", FLAT, "", "sign,flowers,planters", (1, 0, 2) no(&[DEEP, OSSU]);
+    BARBER "barber" Shop (7, 9) (8, 11) (2, 2) (0, 3) [Box Row] Shop 4 R0, "one:barber", FLAT, "", "pole,flowers", (0, 0, 1) ALL;
+    PHARMACY "apothecary" Shop (8, 10) (9, 12) (2, 3) (1, 4) [Box Corner] Shop 4 R0, "split:apothecary/6,lab/4", FLAT, "seller", "cross,planters", (0, 0, 1) ALL;
+    TOYSHOP "toy shop" Shop (7, 10) (8, 11) (2, 2) (1, 4) [Box Corner] Shop 4 R0, "split:toys/6,joinery/4", FLAT, "seller", "sign,flowers", (0, 0, 1) no(&[DEEP, OSSU, SALT]);
+    FURNITURE "furnisher" Shop (11, 15) (10, 13) (2, 3) (1, 4) [Box Row] Shop 4 R0, "split:furniture/7,joinery/4", "one:furniture", "seller", "sign,crates", (0, 0, 2) no(&[SALT]);
+    TOOLSHOP "ironmonger" Shop (8, 11) (9, 12) (1, 2) (0, 3) [Box Ell] Shop 4 R0, "split:tools/6,store/3", FLAT, "seller", "sign,barrels", (0, 0, 2) ALL;
+    ARMS "arms dealer" Shop (8, 11) (9, 12) (1, 2) (0, 4) [Box Corner] Shop 4 R0, "split:arms/6,armoury/4", FLAT, "guard", "sign,barrels", (0, 0, 1) ALL;
+    PAWN "pawnbroker" Shop (7, 9) (9, 11) (2, 3) (0, 2) [Box Row] Shop 4 R0, "split:pawn/6,strongroom/3", FLAT, "", "sign,bins", (0, 0, 1) no(&[HEARTH, YUKI]);
+    MART "all-night store" Shop (10, 14) (9, 12) (1, 3) (1, 3) [Box Row] Shop 4 R0, "split:mart/7,store/3", FLAT, "seller", "vending,bins,cables", (1, 0, 1) MOD;
+    ELECTRONICS "electronics store" Shop (9, 12) (9, 12) (2, 4) (1, 4) [Box Stack] Shop 4 R0, "split:electronics/7,workshop/4", "one:electronics", "seller*2", "dish,cables,vending", (0, 0, 1) MOD;
+    DEPARTMENT "department store" Shop (20, 28) (16, 20) (4, 6) (2, 4) [Box Pavilions Court] Grand 5 R0, "split:department/8,perfumer/5,cafe/5", "one:department", "seller*5,guard", "flags,planters", (1, 0, 1) 1 << CROWN | MOD;
+    MARKET_HALL "market hall" Shop (16, 22) (18, 26) (1, 1) (1, 3) [Hall] Open 7 Some(Roof::Vault), "one:market", "", "seller*3", "crates,barrels,flags", (2, 1, 1) no(&[KURO]);
+
+    // ---- food and drink
+    CAFE "cafe" Table (9, 13) (10, 13) (2, 3) (1, 4) [Box Corner Oct] Shop 4 R0, "split:cafe/8,scullery/3", FLAT, "waiter*2", "sign,tables,planters", (3, 0, 1) no(&[DEEP]);
+    TAVERN "tavern" Table (11, 15) (11, 14) (2, 2) (0, 3) [Box Ell Tee] House 4 R0, "split:tavern/8,scullery/3", "hall:hall;guestroom", "waiter*2,minstrel", "sign,barrels,tables", (2, 0, 3) ALL;
+    INN "inn" Table (13, 18) (12, 15) (2, 3) (1, 3) [Ell You Tee] House 4 R0, "split:lobby/4,tavern/7,scullery/3", "hall:hall;guestroom", "waiter,porter", "sign,garden,carts", (2, 1, 4) no(&[KURO]);
+    HOTEL "grand hotel" Table (20, 28) (16, 20) (4, 9) (2, 4) [Pavilions Box You Tower] Grand 5 R0, "split:lobby/6,restaurant/7,scullery/4", "hall:hall;guestroom", "waiter*2,porter*2,guard", "flags,planters,statues", (2, 0, 2) 1 << CROWN | MOD | 1 << YUKI | 1 << OSSU;
+    RESTAURANT "restaurant" Table (10, 14) (11, 14) (1, 3) (2, 4) [Box Ell Corner] Shop 4 R0, "split:restaurant/7,scullery/4", FLAT, "waiter*2", "sign,tables,planters", (2, 0, 1) ALL;
+    NOODLES "noodle bar" Table (6, 9) (8, 11) (1, 2) (0, 3) [Box Row] Shop 3 R0, "one:noodle", FLAT, "waiter", "sign,lanterns,stools", (1, 0, 1) 1 << KURO | 1 << YUKI | 1 << METRO;
+    TEAHOUSE "tea house" Table (9, 12) (9, 12) (1, 2) (1, 4) [Box Oct] House 3 R0, "split:tearoom/7,scullery/3", "one:tearoom", "hostess", "garden,lanterns,pond", (3, 2, 3) no(&[METRO, DEEP, GRAU]);
+    STREETFOOD "food court" Table (12, 16) (10, 14) (1, 1) (0, 2) [Hall] Open 4 Some(Roof::Low), "one:foodcourt", "", "cook,waiter", "lanterns,crates,stools", (1, 0, 0) no(&[GRAU, CROWN]);
+
+    // ---- night
+    CLUB "nightclub" Play (13, 18) (14, 18) (1, 3) (1, 4) [Box Stack Oct] Blank 5 R0, "split:club/9,lounge/3", "split:lounge/6,office/3", "dancer*2,guard*2,waiter", "neon,bins,vending", (0, 0, 1) no(&[HEARTH, YUKI, GRAU]);
+    CASINO "gaming house" Play (14, 20) (14, 18) (2, 3) (2, 4) [Box Pavilions Oct] Grand 5 R0, "split:casino/9,strongroom/2,lounge/3", "split:casino/7,office/3", "dealer*3,guard*2,waiter", "neon,flags,planters", (1, 0, 1) no(&[HEARTH, YUKI]);
+    THEATRE "theatre" Play (15, 20) (20, 26) (2, 2) (2, 4) [Hall] Grand 7 R0, "split:auditorium/9,backstage/3", "one:lounge", "actor*3,usher", "marquee,flags", (1, 0, 1) no(&[HEARTH, SALT, DEEP]);
+    MUSIC_HALL "music hall" Play (12, 16) (14, 18) (1, 2) (1, 3) [Box Oct] Grand 6 R0, "split:concert/8,lounge/3", "one:lounge", "minstrel*3,waiter", "marquee,sign", (1, 0, 1) ALL;
+    ARCADE "amusement arcade" Play (10, 14) (11, 14) (1, 3) (0, 3) [Box Stack] Shop 4 R0, "one:arcade", "one:arcade", "attendant", "neon,vending,cables", (0, 0, 1) MOD;
+    BATHHOUSE "bath house" Play (12, 17) (13, 17) (1, 2) (1, 4) [Box Court Oct] House 5 R0, "split:lobby/3,bathhall/8,changing/3", "one:lounge", "attendant*2", "stack,garden,lanterns", (2, 1, 2) no(&[HEARTH]);
+    GYM "gymnasium" Play (12, 16) (13, 17) (1, 2) (1, 3) [Hall Box] Bay 5 R0, "split:gym/8,changing/3", "one:gym", "trainer", "sign,targets", (0, 0, 2) ALL;
+    BANDSTAND "bandstand" Play (9, 11) (9, 11) (1, 1) (1, 4) [Special] Open 4 R0, "one:stage", "", "minstrel*2", "flowers", (2, 2, 2) no(&[DEEP, KURO]);
+    ARENA "arena" Play (36, 44) (36, 44) (1, 1) (1, 4) [Special] Open 6 R0, "one:arena", "", "gladiator*4,guard*2,usher*2", "flags", (2, 2, 2) no(&[HEARTH, YUKI]);
+    PLAYGROUND "playground" Play (12, 16) (12, 16) (1, 1) (1, 4) [Special] Open 3 R0, "one:play", "", "", "trees", (0, 0, 0) ALL;
+    PARK "park" Play (18, 28) (18, 26) (1, 1) (1, 4) [Special] Open 3 R0, "one:park", "", "gardener", "trees", (0, 0, 0) ALL;
+
+    // ---- civic
+    TOWN_HALL "town hall" Civic (15, 21) (13, 17) (2, 3) (1, 4) [Corner Pavilions Tee] Grand 5 R0, "split:lobby/5,council/7,offices/5", "hall:hall;office", "mayor,guard*2,clerk", "clock,flags,planters", (2, 1, 2) ALL;
+    WATCH_HOUSE "watch house" Civic (12, 16) (12, 16) (2, 3) (1, 3) [Box Ell Corner] House 4 R0, "split:police/6,cells/5,armoury/3", "split:barracks/6,office/4,interrogation/3", "guard*4,captain", "bluelamps,flags,targets", (1, 0, 3) ALL;
+    PRISON "prison" Civic (20, 26) (18, 24) (2, 4) (0, 2) [Court Box] Blank 4 R0, "split:police/4,cells/9,armoury/3", "one:cells", "guard*5,warden", "watchtowers,wire", (2, 2, 2) no(&[HEARTH, YUKI]);
+    COURTHOUSE "courthouse" Civic (16, 22) (16, 20) (2, 2) (2, 4) [Box Pavilions] Grand 6 R0, "split:court/8,offices/4", "hall:hall;office", "judge,clerk*2,guard*2", "statues,flags", (2, 0, 1) no(&[HEARTH, SALT, DEEP]);
+    LIBRARY "library" Civic (14, 20) (15, 20) (2, 3) (1, 4) [Box Oct Cross Pavilions] Grand 6 R0, "split:library/9,study/3", "one:library", "librarian*2,scribe", "statues,planters", (2, 0, 1) ALL;
+    SCHOOL "school" Civic (16, 22) (12, 16) (2, 2) (1, 3) [Ell You Pavilions] House 4 R0, "hall:lobby;classroom", "hall:hall;classroom", "teacher*3,caretaker", "bell,playground,flags", (2, 0, 9) ALL;
+    ACADEMY "academy" Civic (24, 32) (22, 28) (3, 4) (2, 4) [Court Pavilions] Grand 5 R0, "split:lobby/4,lecture/7,library/7,lab/5", "hall:hall;classroom", "teacher*4,scholar*3,librarian", "clock,statues,hedge", (3, 1, 2) no(&[HEARTH, SALT]);
+    HOSPITAL "hospital" Civic (18, 26) (15, 20) (3, 6) (1, 4) [Tee Cross You Box] Grand 4 R0, "split:reception/5,surgery/5,ward/7,apothecary/4", "hall:hall;ward", "medic*3,nurse*4", "cross,planters", (2, 0, 2) no(&[HEARTH]);
+    CLINIC "healer's house" Civic (10, 13) (10, 13) (1, 2) (0, 3) [Box Ell] House 4 R0, "split:reception/4,ward/5,surgery/4", FLAT, "medic,nurse", "cross,flowers", (1, 0, 2) ALL;
+    POST_OFFICE "post office" Civic (10, 14) (10, 13) (1, 2) (1, 3) [Box Corner] Shop 4 R0, "split:post/6,sorting/4", FLAT, "courier*2", "sign,mailbox,flags", (1, 0, 1) no(&[OSSU]);
+    BANK "bank" Civic (12, 17) (13, 17) (2, 3) (2, 4) [Box Oct] Grand 6 R0, "split:bankhall/7,strongroom/4", "hall:hall;office", "banker*2,guard*2", "statues,flags", (1, 0, 1) ALL;
+    MUSEUM "museum" Civic (20, 26) (16, 22) (2, 2) (2, 4) [Pavilions Cross Court] Grand 7 R0, "split:gallery/6,gallery/6,museum/6,lobby/4", "split:gallery/6,museum/6", "curator,guard*2,usher", "statues,flags,fountain", (3, 0, 1) no(&[HEARTH, SALT, DEEP]);
+    GUILDHALL "guildhall" Civic (14, 19) (15, 20) (2, 3) (1, 4) [Hall Tee Corner] Grand 6 R0, "split:guild/8,offices/4", "hall:hall;office", "guildmaster,clerk", "flags,statues", (1, 0, 1) ALL;
+    FIRE_STATION "fire house" Civic (12, 16) (13, 16) (2, 2) (1, 3) [Corner] Bay 5 R0, "split:enginebay/7,store/3", "split:barracks/6,living/4,kitchen/3", "firefighter*4", "bell,flags,tank", (2, 0, 1) no(&[OSSU]);
+    BARRACKS "barracks" Civic (14, 20) (14, 18) (2, 3) (1, 3) [Court You Box] Blank 4 R0, "split:armoury/4,barracks/7,messhall/5", "one:barracks", "soldier*6,captain", "flags,targets,weapons", (3, 1, 4) ALL;
+    PRESS_HOUSE "news office" Civic (11, 15) (11, 14) (2, 3) (1, 3) [Box Row] Shop 4 R0, "split:press/6,offices/4", "one:offices", "reporter*2", "sign,crates", (0, 0, 1) no(&[HEARTH, SALT, YUKI, OSSU]);
+    ORPHANAGE "foundling home" Civic (13, 18) (12, 15) (2, 3) (0, 2) [Ell Box] House 4 R0, "split:dining/5,kitchen/3,classroom/5", "one:dorm", "matron,nurse", "playground,laundry", (2, 0, 8) ALL;
+    EMBASSY "embassy" Civic (13, 17) (12, 15) (2, 3) (3, 4) [Pavilions Box] Grand 5 R0, "split:lobby/5,council/6,study/4", "hall:hall;office", "envoy,clerk,guard*2", "flags,hedge", (3, 2, 2) no(&[HEARTH, SALT, DEEP]);
+    TOILETS "public conveniences" Civic (6, 9) (6, 8) (1, 1) (0, 3) [Box] Blank 3 R0, "one:toilets", "", "", "bins", (0, 0, 0) ALL;
+
+    // ---- faith
+    CHAPEL "chapel" Faith (9, 11) (15, 20) (1, 1) (0, 3) [Hall Cross] Grand 7 Some(Roof::Steep), "one:chapel", "", "priest", "steeple,graves", (2, 2, 5) no(&[YUKI, OSSU, METRO, KURO]);
+    CATHEDRAL "cathedral" Faith (26, 32) (44, 54) (2, 2) (3, 4) [Special] Grand 9 Some(Roof::Steep), "one:nave", "", "priest*3,choir*3", "statues", (4, 2, 3) 1 << CROWN | 1 << GRAU;
+    TEMPLE "temple" Faith (18, 24) (18, 24) (1, 2) (2, 4) [Oct Cross Step Hall] Grand 7 R0, "split:temple/9,study/3", "one:study", "priest*2,acolyte*2", "statues,braziers,fountain", (4, 2, 3) no(&[HEARTH, METRO, KURO]);
+    SHRINE "shrine" Faith (7, 10) (8, 11) (1, 1) (0, 4) [Box Oct] Grand 4 R0, "one:shrine", "", "priest", "lanterns,torii,flowers", (5, 2, 2) ALL;
+    GRAVEYARD "graveyard" Faith (18, 26) (18, 26) (1, 1) (0, 4) [Special] Open 3 R0, "one:crypt", "", "gravedigger", "graves,trees", (0, 0, 0) ALL;
+    MONASTERY "monastery" Faith (24, 30) (24, 30) (2, 2) (1, 3) [Court] Grand 5 R0, "split:chapel/7,library/6,dining/5,kitchen/4", "hall:hall;monkcell", "priest,monk*5,scribe*2", "bell,garden,graves", (3, 2, 4) no(&[METRO, KURO]);
+    PAGODA "pagoda" Faith (11, 15) (11, 15) (4, 6) (2, 4) [Special] Grand 4 Some(Roof::Swept), "one:shrine", "one:shrine", "priest,acolyte", "lanterns,statues", (3, 3, 3) 1 << YUKI | 1 << KURO;
+
+    // ---- making things
+    SMITHY "smithy" Craft (9, 12) (9, 12) (1, 2) (0, 3) [Box Ell] Open 4 R0, "split:smithy/7,store/3", FLAT, "apprentice", "stack,barrels,sign,logs", (1, 0, 2) no(&[METRO]);
+    JOINERY "carpenter" Craft (10, 14) (11, 14) (1, 2) (0, 3) [Box Ell] Bay 4 R0, "split:joinery/7,store/3", FLAT, "apprentice", "logs,crates,sign", (1, 0, 3) ALL;
+    SAWMILL "sawmill" Craft (12, 16) (16, 22) (1, 1) (0, 2) [Hall] Open 5 R0, "one:sawmill", "", "woodcutter*3", "logs,logs,crates", (2, 1, 3) no(&[METRO, KURO, OSSU]);
+    POTTERY "pottery" Craft (9, 12) (10, 13) (1, 2) (0, 3) [Box Ell] Shop 4 R0, "split:pottery/6,kilnroom/4", FLAT, "apprentice", "stack,barrels,sign", (0, 0, 2) no(&[METRO, KURO]);
+    WEAVER "weaving shed" Craft (11, 15) (12, 16) (1, 2) (0, 3) [Box Hall] House 4 R0, "split:weaving/8,store/3", "one:weaving", "weaver*2", "laundry,crates", (0, 0, 3) no(&[KURO]);
+    TANNERY "tannery" Craft (10, 14) (11, 14) (1, 1) (0, 2) [Ell Box] Open 4 R0, "split:tannery/8,store/3", "", "tanner", "barrels,racks", (0, 0, 5) ALL;
+    FACTORY "manufactory" Craft (20, 28) (20, 28) (1, 2) (0, 3) [Hall Ell] Bay 6 Some(Roof::Saw), "split:factory/9,offices/3,store/3", "one:factory", "labourer*6,foreman", "stack,stack,crates,tank", (2, 1, 2) no(&[HEARTH, YUKI, OSSU]);
+    FOUNDRY "foundry" Craft (18, 24) (18, 24) (1, 1) (0, 3) [Hall Tee] Bay 8 R0, "split:foundry/9,store/3", "", "smelter*4,foreman", "stack,stack,carts,tank", (2, 1, 2) no(&[HEARTH, YUKI]);
+    WAREHOUSE "warehouse" Craft (14, 22) (16, 24) (1, 2) (0, 3) [Hall Box] Bay 6 R0, "one:warehouse", "one:warehouse", "porter*3", "crates,barrels,carts", (1, 0, 1) ALL;
+    GLASSWORKS "glassworks" Craft (11, 15) (12, 15) (1, 2) (1, 3) [Box Ell] Shop 5 R0, "split:glassworks/7,store/3", FLAT, "apprentice", "stack,crates,sign", (0, 0, 2) no(&[YUKI]);
+    BINDERY "papermill" Craft (11, 14) (11, 14) (1, 2) (1, 3) [Box Ell] House 4 R0, "split:papermill/6,bindery/5", FLAT, "scribe", "racks,barrels,sign", (0, 0, 3) no(&[KURO, SALT]);
+    MASON "mason's yard" Craft (10, 13) (9, 12) (1, 1) (0, 3) [Ell Box] Open 4 R0, "one:masonry", "", "mason*2", "statues,blocks,carts", (1, 1, 5) ALL;
+    SOAPWORKS "chandlery" Craft (9, 12) (10, 12) (1, 2) (0, 3) [Box] Shop 4 R0, "split:chandlery/7,store/3", FLAT, "apprentice", "stack,barrels,sign", (0, 0, 2) no(&[KURO, METRO]);
+    LABORATORY "laboratory" Craft (13, 18) (13, 17) (2, 4) (2, 4) [Box Oct Stack] Blank 4 R0, "split:lab/6,lab/5,offices/4", "hall:hall;lab", "scholar*3,guard", "tank,dish,cables", (1, 0, 1) no(&[HEARTH, SALT, YUKI]);
+    BOATYARD "boatyard" Craft (12, 16) (16, 20) (1, 1) (0, 3) [Hall] Open 6 R0, "one:boatshop", "", "shipwright*3", "nets,anchor,barrels,boats", (1, 1, 3) 1 << SALT | 1 << CROWN | 1 << YUKI | 1 << HEARTH | 1 << METRO;
+    GENERATOR "power house" Works (14, 20) (14, 18) (1, 2) (0, 3) [Hall Box] Blank 7 R0, "split:boiler/8,control/3", "", "engineer*2", "stack,stack,tank,cables", (1, 1, 2) MOD | 1 << DEEP;
+
+    // ---- the land
+    BARN "barn" Farm (11, 14) (14, 19) (1, 1) (0, 3) [Hall] Bay 5 Some(Roof::Barn), "one:barn", "", "farmhand*2", "paddock,logs,vane", (1, 2, 3) no(&[METRO, KURO, OSSU]);
+    STABLE "stable" Farm (9, 12) (13, 18) (1, 1) (0, 3) [Hall Ell] Open 4 R0, "one:stable", "", "groom", "paddock,barrels", (1, 1, 6) no(&[METRO, KURO]);
+    COOP "hen house" Farm (6, 8) (6, 9) (1, 1) (0, 2) [Box] Blank 3 R0, "one:coop", "", "farmhand", "paddock", (0, 1, 5) no(&[METRO, KURO]);
+    GRANARY "granary" Farm (8, 11) (8, 11) (2, 2) (0, 3) [Box Round Oct] Blank 4 R0, "one:granary", "one:granary", "porter", "carts,sacks", (1, 0, 1) no(&[METRO, KURO]);
+    WINDMILL "windmill" Farm (9, 11) (9, 11) (4, 4) (0, 3) [Special] House 4 R0, "one:millroom", "one:store", "miller", "sails,sacks,carts", (2, 2, 2) no(&[METRO, KURO, OSSU]);
+    WATERMILL "water mill" Farm (10, 13) (10, 13) (2, 2) (0, 3) [Box Ell] House 4 R0, "split:millroom/6,store/3", FLAT, "miller", "wheel,sacks,logs", (1, 2, 2) no(&[METRO, KURO, OSSU]);
+    GREENHOUSE "glasshouse" Farm (9, 12) (14, 20) (1, 1) (1, 4) [Hall] House 5 Some(Roof::Vault), "one:greenhouse", "", "gardener*2", "planters,barrels", (1, 1, 1) ALL;
+    APIARY "apiary" Farm (10, 14) (10, 14) (1, 1) (0, 3) [Special] Open 3 R0, "one:apiary", "", "beekeeper", "flowers", (0, 0, 0) no(&[METRO, KURO, OSSU]);
+    DAIRY "dairy" Farm (10, 13) (10, 13) (1, 2) (1, 3) [Box Ell] House 4 R0, "split:dairy/7,coldroom/3", FLAT, "farmhand", "churns,sign,paddock", (1, 0, 4) no(&[KURO, OSSU]);
+    WINERY "winery" Farm (12, 16) (12, 16) (1, 2) (1, 4) [Ell Box] Grand 4 R0, "split:winery/7,cellar/5", FLAT, "vintner", "barrels,vines,sign", (1, 0, 6) no(&[KURO, YUKI, DEEP]);
+    FISHERY "fish market" Farm (12, 16) (10, 14) (1, 1) (0, 2) [Hall Box] Open 4 R0, "one:fishery", "", "fisher*3", "nets,barrels,crates", (1, 0, 2) no(&[OSSU, GRAU, DEEP]);
+    SMOKEHOUSE "smokehouse" Farm (6, 8) (7, 9) (1, 1) (0, 2) [Box] Blank 4 R0, "one:smokehouse", "", "cook", "stack,logs,barrels", (0, 0, 2) no(&[METRO]);
+    BREWERY "brewery" Farm (13, 18) (14, 18) (1, 2) (1, 3) [Ell Box Tee] Bay 6 R0, "split:brewhouse/8,cellar/4", "one:store", "brewer*2", "stack,barrels,sign,carts", (1, 0, 2) no(&[OSSU]);
+    ORCHARD "orchard" Farm (18, 26) (18, 26) (1, 1) (0, 4) [Special] Open 3 R0, "one:orchard", "", "farmhand*2", "", (0, 0, 0) no(&[METRO, KURO, DEEP]);
+    FIELD "field" Farm (20, 30) (18, 28) (1, 1) (0, 4) [Special] Open 3 R0, "one:field", "", "farmhand*2", "", (0, 0, 0) no(&[METRO, KURO]);
+    PASTURE "pasture" Farm (20, 28) (20, 28) (1, 1) (0, 3) [Special] Open 3 R0, "one:pasture", "", "herder", "", (0, 0, 0) no(&[METRO, KURO]);
+
+    // ---- works and ways
+    WATCHTOWER "watchtower" Works (6, 8) (6, 8) (4, 6) (0, 3) [Round Box Oct] Blank 4 Some(Roof::Crown), "one:guardpost", "one:guardpost", "guard*2", "flags,braziers", (0, 0, 0) ALL;
+    GATEHOUSE "gatehouse" Works (17, 21) (9, 11) (3, 3) (1, 4) [Special] Open 6 Some(Roof::Crown), "one:gate", "one:guardpost", "guard*3", "flags,braziers", (0, 0, 0) no(&[METRO, KURO]);
+    LIGHTHOUSE "lighthouse" Works (9, 11) (9, 11) (7, 9) (0, 4) [Special] House 4 R0, "one:keeper", "one:store", "keeper", "barrels", (1, 1, 1) 1 << SALT | 1 << CROWN | 1 << YUKI | 1 << METRO | 1 << HEARTH;
+    STATION "railway station" Works (26, 34) (16, 20) (2, 2) (1, 4) [Special] Grand 6 R0, "split:ticket/7,cafe/4,offices/4", "hall:hall;office", "porter*2,stationmaster", "clock,flags", (2, 0, 8) no(&[HEARTH, OSSU, YUKI]);
+    GARAGE "motor garage" Works (12, 16) (11, 15) (1, 2) (0, 3) [Box] Bay 5 R0, "split:garage/8,office/3", FLAT, "mechanic", "bins,tank,cables", (2, 0, 1) MOD;
+    CARPARK "parking tower" Works (18, 24) (18, 24) (4, 7) (0, 3) [Special] Open 4 R0, "one:parking", "one:parking", "attendant", "cables", (1, 0, 0) MOD;
+    RADIO_MAST "radio mast" Works (9, 11) (9, 11) (1, 1) (1, 4) [Special] Blank 4 R0, "one:signal", "", "engineer", "cables", (1, 1, 1) MOD | 1 << DEEP | 1 << CROWN | 1 << SALT;
+    OBSERVATORY "observatory" Works (13, 17) (13, 17) (2, 2) (2, 4) [Round Oct] Grand 5 Some(Roof::Dome), "split:library/6,study/4", "one:observatory", "scholar*2", "statues", (2, 1, 1) ALL;
+    CLOCK_TOWER "clock tower" Works (7, 9) (7, 9) (6, 8) (1, 4) [Special] House 4 Some(Roof::Spire), "one:store", "one:store", "caretaker", "clock,flags", (1, 1, 1) no(&[DEEP, SALT]);
+    WATER_TOWER "water tower" Works (9, 11) (9, 11) (1, 1) (0, 3) [Special] Open 4 R0, "one:tank", "", "engineer", "", (0, 0, 0) ALL;
+    MINE_HEAD "mine head" Works (13, 17) (13, 17) (1, 2) (0, 3) [Special] Open 6 R0, "one:minehead", "", "miner*6,foreman", "carts,logs,crates,tank", (1, 1, 2) no(&[METRO, YUKI]);
+    QUARRY "quarry" Works (26, 34) (26, 34) (1, 1) (0, 3) [Special] Open 3 R0, "one:quarry", "", "miner*4,mason", "carts", (0, 0, 0) no(&[METRO, KURO]);
+    WELLHOUSE "well square" Works (9, 12) (9, 12) (1, 1) (0, 4) [Special] Open 3 R0, "one:wellyard", "", "", "", (0, 0, 0) ALL;
+    ARCH "memorial arch" Works (15, 19) (8, 10) (1, 1) (2, 4) [Special] Open 9 R0, "one:monument", "", "", "flags", (1, 1, 1) no(&[HEARTH, DEEP]);
+    MONUMENT "monument" Works (9, 13) (9, 13) (1, 1) (1, 4) [Special] Open 3 R0, "one:monument", "", "", "", (0, 0, 0) ALL;
+    TRAM_STOP "tram stop" Works (7, 9) (5, 6) (1, 1) (0, 4) [Special] Open 3 R0, "one:stop", "", "", "", (0, 0, 0) MOD | 1 << CROWN | 1 << DEEP;
+    WHARF "wharf" Works (14, 20) (18, 26) (1, 1) (0, 3) [Special] Open 4 R0, "one:wharf", "", "sailor*3,porter", "crates,barrels,nets,boats", (0, 0, 0) no(&[OSSU, DEEP, GRAU]);
+    CAMP "camp" Works (14, 18) (14, 18) (1, 1) (0, 2) [Special] Open 3 R0, "one:camp", "", "wanderer*2", "", (0, 0, 0) ALL;
+    RUIN "ruin" Works (12, 20) (12, 18) (1, 3) (0, 4) [Special] Open 4 R0, "one:ruin", "", "", "", (0, 0, 0) ALL;
+
+    // ---- the largest things people have made
+    MEGA_KEEP "great keep" Mega (72, 72) (72, 72) (1, 1) (4, 4) [Special] Grand 9 R0, "one:throne", "", "ruler,guard*10,servant*6,priest*2", "", (0, 0, 0) 1 << GRAU;
+    MEGA_DOME "assembly dome" Mega (64, 64) (64, 64) (1, 1) (4, 4) [Special] Grand 9 R0, "one:council", "", "ruler,clerk*6,guard*6", "", (0, 0, 0) 1 << CROWN;
+    MEGA_SPIRE "arcology" Mega (56, 56) (56, 56) (1, 1) (4, 4) [Special] Grand 9 R0, "one:lobby", "", "ruler,guard*8,engineer*4,clerk*8", "", (0, 0, 0) MOD;
+    MEGA_HALL "harvest hall" Mega (40, 40) (70, 70) (1, 1) (3, 4) [Special] Grand 9 R0, "one:guild", "", "ruler,cook*4,farmhand*6", "", (0, 0, 0) 1 << HEARTH;
+    MEGA_TEMPLE "mountain temple" Mega (64, 64) (70, 70) (1, 1) (4, 4) [Special] Grand 9 R0, "one:temple", "", "ruler,priest*6,acolyte*6", "", (0, 0, 0) 1 << YUKI;
+    MEGA_PIT "the great shaft" Mega (72, 72) (72, 72) (1, 1) (3, 4) [Special] Grand 9 R0, "one:minehead", "", "ruler,miner*12,engineer*6", "", (0, 0, 0) 1 << DEEP;
+    MEGA_HULK "the grounded leviathan" Mega (44, 44) (92, 92) (1, 1) (3, 4) [Special] Grand 9 R0, "one:tavern", "", "ruler,sailor*10,shipwright*4", "", (0, 0, 0) 1 << SALT;
+    MEGA_ZIGGURAT "ziggurat" Mega (76, 76) (76, 76) (1, 1) (4, 4) [Special] Grand 9 R0, "one:temple", "", "ruler,priest*8,guard*6", "", (0, 0, 0) 1 << OSSU;
+
+    // ---- the Husbandry
+    HUSK_PEN "holding pens" Husk (22, 30) (20, 28) (1, 1) (0, 4) [Special] Bay 6 R0, "one:pens", "", "", "", (1, 1, 1) 1 << HUSK;
+    HUSK_LINE "disassembly line" Husk (20, 26) (30, 38) (1, 1) (0, 4) [Special] Bay 8 R0, "one:line", "", "", "", (1, 1, 1) 1 << HUSK;
+    HUSK_VATS "gestation hall" Husk (22, 28) (22, 28) (1, 1) (0, 4) [Special] Bay 8 R0, "one:vats", "", "", "", (1, 1, 1) 1 << HUSK;
+    HUSK_RENDER "rendering works" Husk (18, 24) (18, 24) (1, 1) (0, 4) [Special] Bay 8 R0, "one:render", "", "", "", (1, 1, 1) 1 << HUSK;
+    HUSK_ARCHIVE "ledger house" Husk (14, 18) (14, 18) (2, 3) (0, 4) [Special] Bay 6 R0, "one:ledger", "", "", "", (1, 1, 1) 1 << HUSK;
+    HUSK_SCRAP "scrap farm" Husk (28, 36) (28, 36) (1, 1) (0, 4) [Special] Open 4 R0, "one:scrap", "", "", "", (0, 0, 0) 1 << HUSK;
+    HUSK_HEART "the Granary" Husk (84, 84) (84, 84) (1, 1) (4, 4) [Special] Bay 12 R0, "one:heart", "", "", "", (0, 0, 0) 1 << HUSK;
+}
+
+pub fn builds(culture: u8, a: u16) -> bool {
+    ARCHES[a as usize].who >> culture & 1 == 1
+}
+pub fn find(name: &str) -> Option<u16> {
+    ARCHES.iter().position(|a| a.name == name).map(|i| i as u16)
+}
+
+/// Rooms and what stands in them.
+pub static ROOMS: &[(&str, &str)] = &[
+    // home
+    ("hall", "a:mirror w:coat stand w:side table@1 k:potted plant@2 c:rug@3 h:lamp"),
+    ("living", "w:fireplace^o w:television^m w:sofa@1 w:bench<0 w:armchair@1 c:low table a:painting@1 a:painting@2 w:bookcase@2 k:floor lamp@1 k:potted plant@2 w:piano?3@3 w:spinning wheel?3^o<2 h:lamp T:book,mug of coffee,chess set,newspaper"),
+    ("kitchen", "w:range w:sink w:kitchen counter*2 w:refrigerator^m w:cabinet@1 w:barrel^o a:wall shelf@1 c:table+ h:lamp T:loaf of bread,bowl of fruit,kettle,cooking pot,chopping board,toaster^m,preserve jar"),
+    ("bedroom", "w:double bed@2 w:bed*2<1 w:side table w:wardrobe@1 w:chest of drawers a:painting@2 a:mirror@1 w:writing desk?5@2 k:floor lamp@3 h:lamp T:table lamp,book,vase of flowers"),
+    ("nursery", "w:bed w:bed w:cradle?4 w:chest of drawers c:wooden toy*2 a:painting h:lamp w:bookcase?4@2"),
+    ("bath", "w:bathtub@1 w:shower?4^m w:toilet^m w:privy bench^o w:washbasin a:mirror h:lamp w:bucket"),
+    ("study", "w:writing desk w:bookcase*3 c:globe@2 w:armchair@2 a:painting k:bust@3 h:lamp T:table lamp,book,letter,typewriter"),
+    ("dining", "c:long table+*2 w:cabinet w:cabinet@2 a:painting*2 k:longcase clock@3 h:chandelier@3 h:lamp<2 T:hot meal,goblet of wine,candelabra,loaf of bread,plate,glass of water"),
+    ("store", "w:crate*3 w:barrel*3 w:sack of grain*2 w:#chest k:broom w:shelf of goods h:lamp"),
+    ("garret", "w:straw pallet<0 w:bed@1 w:travelling trunk w:stool c:low table<0 a:wall shelf h:lamp T:bucket,glass of water,candelabra"),
+    ("flat", "w:bed w:kitchen counter w:range w:sink w:wardrobe c:table+ a:painting w:television?6^m w:bookcase?4 h:lamp T:mug of coffee,hot meal,book"),
+    ("pod", "w:bed w:writing desk w:television w:refrigerator?5 h:lamp T:computer,mug of coffee,bowl of noodles"),
+    ("dorm", "w:bunk bed* w:travelling trunk*2 c:table+ h:lamp*2 T:wooden toy,book"),
+    ("servants", "w:bed*3 w:travelling trunk*2 h:lamp"),
+    ("lobby", "f:#clerk's desk w:sofa@1 w:bench<1 k:potted plant*2 a:painting*2 a:wall clock h:chandelier@3 h:lamp*2 w:armchair@2 T:newspaper,vase of flowers"),
+    ("guestroom", "w:double bed w:side table w:wardrobe w:washbasin a:painting w:travelling trunk?6 k:floor lamp@2 h:lamp T:table lamp,glass of water"),
+    ("lounge", "w:sofa*3 c:low table*2 w:armchair*2 a:painting*3 k:potted plant*2 w:jukebox?5^m w:harp?3@3 h:lamp*2 T:goblet of wine,bottle,chess set"),
+    ("office", "w:writing desk w:filing cabinet*2 w:bookcase a:wall clock a:painting w:armchair?5 k:potted plant h:lamp T:letter,telephone,typewriter^o,computer^m,mug of coffee"),
+    ("offices", "c:#clerk's desk*2 w:filing cabinet*3 w:writing desk a:wall clock w:bookcase k:potted plant h:lamp*2 T:letter,telephone,newspaper"),
+    // shops
+    ("bakery", "f:#till|display case|display case w:shelf of goods*2 a:wall shelf*2 c:table+?5 k:potted plant h:lamp*2 T:cake,pie,pastry,loaf of bread"),
+    ("bakehouse", "w:#baker's oven*2 w:kitchen counter*2 w:sack of grain*3 w:barrel c:table w:sink h:lamp T:loaf of bread,pie,chopping board"),
+    ("butcher", "f:#butcher's block|display case|#till h:hanging ham*3 a:wall shelf w:barrel w:refrigerator^m h:lamp T:cut of meat,hanging ham"),
+    ("coldroom", "w:barrel*2 w:crate*2 h:hanging ham*3 w:shelf of goods w:refrigerator*2^m h:lamp"),
+    ("grocer", "f:#till|#shop counter w:shelf of goods*4 c:basket*4 w:crate*2 w:barrel h:lamp*2 T:apple,preserve jar,bowl of fruit,scales"),
+    ("general", "f:#till|#shop counter|#shop counter w:shelf of goods*5 w:barrel*2 w:crate c:crate*2 a:wall clock h:lamp*2 T:bottle,preserve jar,scales,kettle"),
+    ("tailor", "f:#till|#shop counter w:clothes rail*3 c:tailor's dummy*2 a:mirror w:bale of cloth*2 w:chair h:lamp*2"),
+    ("sewing", "w:#tailor's table*2 w:#loom w:bale of cloth*3 w:spinning wheel^o c:tailor's dummy h:lamp"),
+    ("cobbler", "f:#till|#shop counter w:#workbench w:#tanning rack w:shelf of goods*2 w:chair w:barrel h:lamp"),
+    ("jeweller", "f:display case|#till|display case w:#jeweller's bench w:safe a:wall clock a:mirror k:potted plant h:chandelier@3 h:lamp<2 T:goblet of wine,scales,trophy"),
+    ("books", "w:bookcase* f:#till c:table c:bookcase*2 w:armchair k:globe h:lamp*2 T:book,stack of books"),
+    ("florist", "f:#till w:potted plant*4 c:vase of flowers*4 w:shelf of goods w:barrel h:lamp T:vase of flowers,bonsai,watering can"),
+    ("barber", "w:#barber's chair*2 a:mirror*3 w:chair*3 f:#till w:cabinet h:lamp*2 T:bottle,newspaper"),
+    ("apothecary", "f:#till|#shop counter w:#apothecary bench w:cabinet*2 w:shelf of goods*2 h:lamp*2 T:glassware,preserve jar,scales,bottle"),
+    ("toys", "f:#till w:shelf of goods*3 c:table*2 c:wooden toy*4 h:lamp*2 T:wooden toy,globe,chess set"),
+    ("furniture", "w:wardrobe w:sofa w:bookcase w:armchair*2 w:chest of drawers c:table+ w:double bed k:floor lamp*2 f:#till h:lamp*2 T:table lamp,vase of flowers"),
+    ("tools", "f:#till|#shop counter w:#workbench w:weapon rack w:shelf of goods*2 w:barrel w:crate*2 h:lamp T:toolbox,bucket,watering can"),
+    ("arms", "f:#till|#shop counter w:weapon rack*4 k:suit of armour*2 c:display case w:crate h:lamp*2"),
+    ("pawn", "f:#till|display case w:shelf of goods*2 w:longcase clock w:guitar w:harp?3 a:painting*2 a:wall clock w:chest of drawers w:safe h:lamp T:trophy,radio,telephone"),
+    ("mart", "f:#till|service counter w:refrigerator*3 c:shelf of goods*4 w:vending machine a:wall clock h:lamp*3 T:bottle,newspaper"),
+    ("electronics", "f:#till|display case w:television*3 c:display case*2 w:shelf of goods*2 w:arcade cabinet?4 h:lamp*2 T:telephone,radio,computer"),
+    ("department", "f:#till|service counter|#till w:clothes rail*3 c:tailor's dummy*2 c:display case*3 w:shelf of goods*3 k:potted plant*2 a:mirror*2 h:chandelier@3 h:lamp*3 T:vase of flowers,bottle"),
+    ("perfumer", "w:cabinet*3 c:display case*2 f:#till a:mirror*2 h:lamp*2 T:glassware,vase of flowers"),
+    ("market", "r:#market stall w:crate*4 w:barrel*4 w:basket*4 h:lamp*4"),
+    // tables
+    ("cafe", "f:#coffee bar|display case|#till w:sofa*2 c:table+*3 a:painting*4 a:wall clock k:potted plant*2 w:jukebox^m w:piano?4@2 h:pendant light*3 T:mug of coffee,cake,pastry,hot meal,cup of tea"),
+    ("tavern", "f:#tavern bar|#tavern bar|#till w:fireplace^o w:jukebox^m c:table+*4 w:barrel*2 a:painting*2 w:billiard table?5@1 k:drum?4 h:lamp*3 T:tankard of beer,hot meal,bottle,candelabra"),
+    ("scullery", "w:#stove w:sink w:kitchen counter*3 w:barrel w:refrigerator^m w:cabinet h:hanging ham*2 h:lamp T:cooking pot,frying pan,chopping board,plate"),
+    ("restaurant", "f:#till c:table+*6 a:painting*3 k:potted plant*2 w:piano?4@2 w:wine rack h:chandelier@3 h:lamp*2 T:hot meal,goblet of wine,candelabra,vase of flowers"),
+    ("noodle", "f:#stove|#shop counter|#till c:table+*2 w:refrigerator a:banner*2 h:lamp*2 T:bowl of noodles,cup of tea,sushi board"),
+    ("tearoom", "c:low table~*3 a:banner*2 k:bonsai*2 k:potted plant w:cabinet h:lamp*2 T:teapot,cup of tea,pastry"),
+    ("foodcourt", "w:#stove*2 w:#market stall*2 c:table+*5 h:lamp*4 T:bowl of noodles,hot meal,bottle,tankard of beer"),
+    ("messhall", "c:long table+*3 w:#stove w:barrel*2 w:cabinet h:lamp*2 T:hot meal,loaf of bread,tankard of beer"),
+    // night and play
+    ("club", "f:#tavern bar|#tavern bar|#till k:loudspeaker*2 w:mixing decks w:sofa*3 c:low table*2 h:lamp*2 T:bottle,goblet of wine"),
+    ("casino", "f:#till|service counter c:card table*3 w:slot machine* k:potted plant*2 a:painting*2 h:chandelier*2 h:lamp T:goblet of wine,bottle"),
+    ("auditorium", "!stage r:chair h:chandelier*2 h:lamp*2 a:banner*4"),
+    ("backstage", "w:wardrobe*2 w:clothes rail*2 a:mirror*2 w:crate c:tailor's dummy h:lamp T:guitar,bottle"),
+    ("concert", "!stage r:chair w:piano k:drum k:harp a:banner*3 h:chandelier@2 h:lamp*2"),
+    ("arcade", "w:arcade cabinet* c:arcade cabinet*4 k:vending machine f:#till h:lamp*2"),
+    ("bathhall", "!pool w:bench*3 k:potted plant*3 w:statue?5@2 h:lamp*3"),
+    ("changing", "w:locker*4 w:bench w:shower*2^m w:washbasin a:mirror h:lamp"),
+    ("gym", "c:weight bench*3 h:punchbag*2 w:locker*3 w:bench a:mirror*2 w:archery target^o h:lamp*2"),
+    // civic
+    ("council", "c:long table+*2 !dais w:bookcase*2 a:banner*3 k:flag^x h:chandelier@2 h:lamp*2 T:letter,goblet of wine,globe"),
+    ("police", "f:#duty desk|service counter w:bench*2 w:filing cabinet*3 c:#clerk's desk*2 w:locker*2 a:wall clock a:painting w:weapon rack k:#notice board k:potted plant h:lamp*2 T:telephone,letter,mug of coffee"),
+    ("cells", "!cells h:lamp*2"),
+    ("interrogation", "c:table+ w:filing cabinet a:mirror h:lamp T:letter"),
+    ("armoury", "w:weapon rack*3 w:locker*3 c:crate*2 w:#workbench k:suit of armour^o h:lamp"),
+    ("court", "!dais r:bench w:bookcase a:banner*2 a:wall clock h:lamp*3"),
+    ("library", "f:#clerk's desk w:bookcase* c:bookcase*4 c:table+*2 k:globe w:#lectern k:bust*2@2 w:armchair*2 h:lamp*3 T:book,stack of books,table lamp"),
+    ("classroom", "a:blackboard!n k:#lectern r:school desk w:bookcase k:globe h:lamp*2 T:book,globe"),
+    ("lecture", "!dais a:blackboard!n r:bench w:bookcase*2 h:lamp*3"),
+    ("lab", "w:#laboratory bench*3 c:#laboratory bench w:cabinet*2 a:blackboard w:refrigerator?3^m w:sink h:lamp*2 T:microscope,glassware"),
+    ("reception", "f:#clerk's desk w:bench*2 k:potted plant*2 a:wall clock w:filing cabinet h:lamp*2 T:newspaper,telephone"),
+    ("ward", "w:examination bed* w:cabinet w:washbasin k:drip stand*2 h:lamp*2 T:glassware"),
+    ("surgery", "c:#operating table w:cabinet*2 w:sink k:drip stand*2 w:#apothecary bench h:lamp*2 T:glassware"),
+    ("post", "f:#till|#clerk's desk w:filing cabinet*3 w:bench a:wall clock k:post box h:lamp*2 T:letter,scales"),
+    ("sorting", "c:table*2 w:filing cabinet*3 w:sack of grain*2 w:crate h:lamp T:letter"),
+    ("bankhall", "f:#till|service counter|#till|service counter c:queue post*3 k:potted plant*2 a:wall clock w:bench w:#clerk's desk h:chandelier@3 h:lamp*2 T:scales,letter"),
+    ("strongroom", "w:#vault*2 w:safe*2 c:stack of bullion@2 h:lamp"),
+    ("gallery", "a:painting* c:statue c:display case*2 w:bench k:bust*2 h:lamp*2 T:trophy,vase of flowers"),
+    ("museum", "c:display case*4 k:suit of armour*2 c:globe w:statue a:painting*3 w:bench k:queue post*2 h:lamp*3 T:trophy,book"),
+    ("guild", "c:long table+*2 w:fireplace^o a:banner*4 k:suit of armour*2 w:cabinet w:barrel*2 h:chandelier*2 T:hot meal,goblet of wine,candelabra,trophy"),
+    ("enginebay", "c:handcart^o c:motor car^m w:locker*4 w:barrel*2 w:toolbox w:bucket*3 h:lamp*2"),
+    ("barracks", "w:bunk bed* w:locker*3 w:weapon rack c:table+ h:lamp*2 T:hot meal,chess set"),
+    ("press", "c:#printing press*2 w:#clerk's desk w:crate*2 w:filing cabinet a:wall clock h:lamp*2 T:newspaper,letter"),
+    ("toilets", "w:toilet*3^m w:privy bench*2^o w:washbasin*2 a:mirror*2 h:lamp"),
+    ("throne", "!throne c:rug a:banner*6 k:suit of armour*4 w:bench*2 h:chandelier*2 w:brazier*2"),
+    // faith
+    ("chapel", "!altar r:pew a:banner*2 k:candelabra*2 h:chandelier k:statue w:#lectern"),
+    ("nave", "!altar r:pew a:banner*6 k:candelabra*4 h:chandelier*4 w:statue*4 w:#lectern w:harp"),
+    ("temple", "!altar c:floor cushion*6 w:statue*2 w:brazier*2 a:banner*4 w:drum h:lamp*3"),
+    ("shrine", "!altar c:floor cushion*3 k:candelabra*2 a:banner h:lamp T:bonsai"),
+    ("crypt", "w:coffin*4 k:candelabra*2 w:statue h:lamp"),
+    ("monkcell", "w:bed w:writing desk w:travelling trunk a:wall shelf h:lamp T:book,candelabra"),
+    // craft
+    ("smithy", "w:#forge c:#anvil w:#workbench w:weapon rack w:barrel*2 w:crate w:log pile h:lamp"),
+    ("joinery", "c:#saw table w:#workbench*2 w:log pile w:crate w:chair*2 w:chest of drawers h:lamp T:toolbox"),
+    ("sawmill", "c:#saw table*2 w:log pile*4 w:#workbench w:crate*2 h:lamp*2"),
+    ("pottery", "f:#till|#shop counter w:#potter's wheel*2 w:shelf of goods*3 h:lamp T:vase of flowers,plate,teapot"),
+    ("kilnroom", "w:#kiln*2 w:log pile w:barrel*2 w:crate h:lamp"),
+    ("weaving", "w:#loom*3 w:spinning wheel*2 w:bale of cloth*3 c:table h:lamp*2"),
+    ("tannery", "c:#tanning rack*3 w:barrel*4 w:#workbench w:crate h:lamp"),
+    ("workshop", "w:#workbench*2 w:toolbox w:shelf of goods*2 w:crate c:table h:lamp T:toolbox,radio,computer^m"),
+    ("factory", "c:#workbench*3 c:#tailor's table*3 w:#generator w:crate*4 w:locker*3 w:barrel*2 h:lamp*4 T:toolbox"),
+    ("foundry", "w:#forge*3 c:#anvil*3 w:mine cart*2 w:crate*2 w:#workbench w:locker*2 h:lamp*3"),
+    ("warehouse", "c:crate*10 w:crate*6 w:barrel*5 w:bale of cloth*3 w:shelf of goods*3 w:#clerk's desk w:handcart h:lamp*3"),
+    ("glassworks", "w:#kiln*2 w:#workbench f:#till|display case w:shelf of goods*2 w:crate h:lamp*2 T:goblet of wine,glassware,vase of flowers"),
+    ("papermill", "w:barrel*3 w:#workbench w:bale of cloth c:table*2 w:log pile h:lamp T:letter,newspaper"),
+    ("bindery", "w:#printing press w:#workbench w:bookcase*2 c:table h:lamp T:book,stack of books"),
+    ("masonry", "w:#workbench*2 c:statue*2 w:bust w:crate h:lamp T:toolbox"),
+    ("chandlery", "f:#till|#shop counter w:#brewing copper w:#beehive?4 w:shelf of goods*2 w:barrel*2 h:lamp T:candelabra,preserve jar"),
+    ("boatshop", "c:rowing boat*2 w:#workbench*2 w:barrel*2 w:log pile w:anchor h:lamp*2"),
+    ("boiler", "c:#generator*3 w:locker*2 w:crate*2 w:toolbox h:lamp*2"),
+    ("control", "w:#terminal*3 w:chair*2 a:wall clock w:filing cabinet h:lamp"),
+    // land
+    ("barn", "w:haystack*3 w:#trough*3 w:sack of grain*4 w:handcart w:wheelbarrow k:milk churn w:barrel*2 h:lamp*2"),
+    ("stable", "w:#trough*5 w:haystack*2 w:barrel w:bucket*2 w:sack of grain*2 h:lamp*2"),
+    ("coop", "w:#nest box*5 w:sack of grain w:bucket h:lamp"),
+    ("granary", "w:sack of grain*8 w:crate*3 w:barrel*2 c:sack of grain*4 h:lamp"),
+    ("millroom", "c:#millstone w:sack of grain*4 w:barrel w:crate h:lamp"),
+    ("greenhouse", "!beds w:watering can*2 w:barrel w:#compost bin h:lamp*2"),
+    ("dairy", "w:#cheese press*2 w:milk churn*3 w:shelf of goods w:kitchen counter f:#till h:lamp T:wheel of cheese,bucket"),
+    ("winery", "f:#till|#tavern bar w:#brewing copper w:wine rack*3 c:table+*2 w:barrel*3 h:lamp*2 T:bottle,goblet of wine,wheel of cheese"),
+    ("cellar", "w:barrel*6 w:wine rack*2 w:crate*2 h:lamp T:bottle"),
+    ("fishery", "w:#butcher's block*2 r:#market stall w:barrel*4 w:crate*3 h:lamp*2 T:fish"),
+    ("smokehouse", "h:hanging ham*6 c:brazier w:barrel w:log pile h:lamp"),
+    ("brewhouse", "c:#brewing copper*3 w:barrel*6 w:sack of grain*3 w:crate h:lamp*2"),
+    // works
+    ("guardpost", "w:weapon rack w:stool*2 c:table w:barrel w:bed?5 h:lamp T:chess set,tankard of beer"),
+    ("keeper", "w:bed w:range w:writing desk w:barrel w:cabinet c:table+ h:lamp T:book,hot meal"),
+    ("ticket", "f:#till|service counter|#till w:bench*4 a:wall clock*2 k:potted plant*2 k:vending machine^m h:chandelier@2 h:lamp*3 T:newspaper"),
+    ("garage", "c:motor car*2 w:#workbench*2 w:toolbox w:locker*2 w:barrel w:crate h:lamp*2"),
+    ("signal", "w:#terminal*2^m w:#clerk's desk^o w:filing cabinet a:wall clock w:#generator h:lamp T:radio,telephone"),
+    ("observatory", "c:telescope w:bookcase*3 w:writing desk k:globe w:cabinet h:lamp T:book,letter"),
+    ("studio", "c:easel*3 w:table*2 a:painting*4 w:cabinet w:stool*2 k:floor lamp h:lamp T:vase of flowers,bottle"),
+];
+
+pub fn recipe(room: &str) -> &'static str {
+    ROOMS.iter().find(|r| r.0 == room).map_or("h:lamp", |r| r.1)
+}
+
+/// How each people names a place, where it differs from the plain word.
+pub fn title(a: u16, culture: u8) -> &'static str {
+    match (a, culture) {
+        (WATCH_HOUSE, METRO) => "police precinct",
+        (WATCH_HOUSE, KURO) => "security koban",
+        (WATCH_HOUSE, GRAU) => "garrison house",
+        (WATCH_HOUSE, OSSU) => "house of wardens",
+        (WATCH_HOUSE, CROWN) => "gendarmerie",
+        (TOWN_HALL, YUKI) => "elders' hall",
+        (TOWN_HALL, OSSU) => "house of measures",
+        (TOWN_HALL, METRO) => "city hall",
+        (TOWN_HALL, KURO) => "district office",
+        (TOWN_HALL, SALT) => "captains' hall",
+        (TOWN_HALL, DEEP) => "shift hall",
+        (TAVERN, METRO) => "bar",
+        (TAVERN, KURO) => "izakaya",
+        (TAVERN, YUKI) => "sake house",
+        (TAVERN, OSSU) => "wine court",
+        (INN, YUKI) => "ryokan",
+        (INN, OSSU) => "caravanserai",
+        (CLINIC, METRO | KURO) => "clinic",
+        (PHARMACY, METRO | KURO) => "pharmacy",
+        (BATHHOUSE, YUKI) => "onsen",
+        (BATHHOUSE, OSSU) => "cistern baths",
+        (SHRINE, HEARTH) => "wayside altar",
+        (SHRINE, METRO) => "chapel of rest",
+        (CLUB, CROWN) => "cabaret",
+        (FACTORY, METRO | KURO) => "factory",
+        (LODGING, KURO) => "capsule hostel",
+        (GENERAL, METRO) => "corner store",
+        (BARRACKS, KURO) => "security compound",
+        (SCHOOL, YUKI) => "terakoya",
+        (THEATRE, METRO | KURO) => "cinema",
+        (THEATRE, YUKI) => "noh stage",
+        (MEGA_SPIRE, METRO) => "Meridian Spire",
+        (MEGA_SPIRE, KURO) => "the Kurogane Needle",
+        _ => ARCHES[a as usize].name,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn every_people_builds_at_least_eighty_things() {
+        for c in 0..9u8 {
+            let n = (0..COUNT as u16).filter(|a| builds(c, *a)).count();
+            eprintln!("{:14} {n}", PEOPLES[c as usize]);
+            assert!(n >= 80, "{} only {n}", PEOPLES[c as usize]);
+        }
+    }
+}
