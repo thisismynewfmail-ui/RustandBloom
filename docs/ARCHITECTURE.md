@@ -14,7 +14,7 @@ and people. The people do not know. Some have started to notice.
 | Simulation | `rust/crates/bloom_core` | No engine types. Deterministic from a seed. Unit tested. |
 | Binding | `rust/crates/bloom_godot` | Thin. Converts core data to Godot meshes, textures, events. |
 | Presentation | `godot/` | Input, camera, UI, shaders, sound. Never owns game state. |
-| Hero assets | `blender/` | Python scripts that build the Husbandry's machines and export GLB. |
+| Hero assets | `tools/blender/` | Python scripts that build the Husbandry's machines and export GLB. |
 
 ### Threads
 * **Sim thread** owns all minds, towns, economy and history. 20 Hz near the player,
@@ -36,3 +36,23 @@ and people. The people do not know. Some have started to notice.
 * `Person::is_adult()` (18+) gates romance, conception, wardrobe toggles, and
   harvesting. Under-18 bodies use a separate neutral body plan.
 * Conception is an off-screen event and requires both partners to be willing.
+
+## Where things live in the core
+| Module | What it does |
+|---|---|
+| `genome`, `body`, `anim` | Genes to looks; body, face, hair, clothes and skins (`body/guise.rs`) painted and meshed; every pose worked out from physics and intent, no recorded clips. |
+| `civ` | Six centuries of history, towns, and plans for every building. `civ/ways.rs` walks each finished plan from the street and opens a way into any room that has none. |
+| `life/society.rs` | Everybody out of sight: a diary of errands, needs, work, love, births and deaths. |
+| `life/stage.rs`, `sense.rs`, `mind.rs` | Everybody within about 90 m: bodies, senses, a small neural net that weighs what to do next, reactions. |
+| `life/space.rs` | The rules of walking, climbing, crawling, swimming. Pathfinding and `civ/ways.rs` share them, so a drawing and the world cannot disagree. |
+| `life/market.rs`, `trade.rs`, `estate.rs`, `rooms.rs` | Goods and prices, carters and taxes, what can be owned, and a player's bench becoming a business. |
+| `life/build.rs` | Crews that put a building up block by block, together. |
+| `life/talk.rs`, `patter.rs`, `llm` | What people say without a model, and with one. |
+| `save.rs` | A world as a folder: one JSON file for each person, and the land that was changed. |
+
+## Checking it
+* `cargo test -p bloom_core`: the whole simulation, no engine needed.
+* `cargo run --release --example years -- 5 48 0`: a year goes by; how people and trades do.
+* `cargo run --release --example floors -- 5 0 capital`: can every bed and bench be reached?
+* `godot --headless --path godot -- play soak=200 seed=5`: a clumsy player presses everything,
+  and saves, leaves and comes back once a minute.

@@ -2,6 +2,8 @@
 /godot/.godot/
 /godot/bin/*
 !/godot/bin/.gdkeep
+!/godot/bin/libbloom_godot.so
+!/godot/bin/bloom_godot.dll
 *.import.tmp
 /shots/
 __pycache__/
