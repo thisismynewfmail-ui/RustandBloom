@@ -784,7 +784,7 @@ fn steam(k: &mut Shop, d: &Dress) {
             m.mark(PAINT, |m| m.t(q * 24.0, 17.0, -34.0, 15.0, 17.0, 22.0, "plastic", c));
             m.b(q * 24.0, 34.0, -34.0, 4.0, 1.6, 4.0, trim);
         }
-        // ---- chimney, dome, whistle, and pipes to and fro
+        // ---- chimney, dome, whistle, and pipes to and fro (`CHIMNEY` is the top of it)
         m.drum(0.0, 51.0, -74.0, 5.0, 34.0, "steel_dark", "steel_dark", DARK.mix(W, 0.2));
         m.drum(0.0, 84.0, -74.0, 7.0, 6.0, "steel_dark", trim, W);
         m.b(0.0, 89.6, -74.0, 7.0, 1.0, 7.0, "plastic");
@@ -904,6 +904,8 @@ fn steam(k: &mut Shop, d: &Dress) {
 // ------------------------------------------------------------- water
 
 /// Where an oar is held in the side, and how much of it is within and without.
+/// Where the smoke of a steam wagon comes out.
+pub const CHIMNEY: [f32; 3] = [0.0, 91.0, -74.0];
 pub const LOCK: [f32; 3] = [19.4, 19.0, -5.0];
 pub const LOOM: [f32; 2] = [17.0, 50.0];
 

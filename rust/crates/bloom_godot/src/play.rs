@@ -83,9 +83,9 @@ pub struct Play {
     /// what one sits in, and in which seat
     pub ride: Option<(u32, usize)>,
     /// out of it already, whatever the last word from the simulation was
-    left: f32,
+    pub left: f32,
     /// where the feet, hands and wheel have got to: pedal, wheel, hand brake
-    drive: (f32, f32, bool),
+    pub drive: (f32, f32, bool),
 }
 
 /// The arms are seen through a longer lens than the world, or they would stretch.
@@ -844,67 +844,6 @@ impl BloomWorld {
         self.then(t)
     }
 
-    /// Hands and feet of whoever is at the wheel. The keys are on or off; feet and hands are not.
-    #[func]
-    fn player_drive(&mut self, dt: f32, gas: f32, turn: f32, hand: bool) {
-        let v = self.play.ride.and_then(|r| self.yard.shape(r.0)).map_or(0.0, |s| s.vel.length());
-        let q = &mut self.play.drive;
-        let to = |a: f32, b: f32, up: f32, down: f32| {
-            let r = if b == 0.0 || a * b < 0.0 { down } else { up };
-            a + (b - a).clamp(-r * dt, r * dt)
-        };
-        q.0 = to(q.0, gas.clamp(-1.0, 1.0), if gas < 0.0 { 4.5 } else { 2.6 }, 6.0);
-        // the faster it goes the more carefully the wheel is turned
-        q.1 = to(q.1, turn.clamp(-1.0, 1.0), 3.4 / (1.0 + v * 0.055), 4.6);
-        q.2 = hand;
-    }
-    /// Out. Where one stands then; the same place if there is no room to get out.
-    #[func]
-    fn player_leave(&mut self) -> VarDictionary {
-        let Some(sim) = self.sim.clone() else { return VarDictionary::new() };
-        if self.play.ride.is_none() {
-            return VarDictionary::new();
-        }
-        let speed = self.play.vel.length();
-        if speed > 7.0 {
-            return vdict! { "say" => "Not at this speed." };
-        }
-        let out = sim.stage.lock().you_out();
-        let Some(at) = out else { return vdict! { "say" => "There is no room to get out here." } };
-        let q = &mut self.play;
-        (q.ride, q.left) = (None, 0.4);
-        q.pos = at;
-        q.vel = if speed > 2.5 { q.vel * 0.4 } else { Vec3::ZERO };
-        q.eye = at + Vec3::Y * q.tall * 0.925;
-        self.yard.mine = 0;
-        vdict! { "out" => conv::v3(at) }
-    }
-    #[func]
-    fn player_horn(&mut self) {
-        self.stage(|st| st.your_horn());
-    }
-    /// The lamps, or the blue one on the roof. Something to say about it, now and then.
-    #[func]
-    fn player_lamps(&mut self, beacon: bool) -> GString {
-        self.stage(|st| st.your_lamps(beacon)).flatten().unwrap_or_default().into()
-    }
-    /// What the dashboard says.
-    #[func]
-    fn dash(&self) -> VarDictionary {
-        use bloom_core::life::drive::Power;
-        let Some((id, seat)) = self.play.ride else { return VarDictionary::new() };
-        let Some(s) = self.yard.shape(id) else { return VarDictionary::new() };
-        let spec = s.dress.make.spec();
-        let sort = match spec.power { Power::Motor => "motor", Power::Steam => "steam", Power::Legs => "legs", Power::Hands => "hands", Power::Beast => "beast", Power::Oars => "oars" };
-        let h = s.dress.harm;
-        let along = s.vel.dot(bloom_core::life::live::dir_of(s.yaw));
-        vdict! {
-            "name" => spec.name, "sort" => sort, "seat" => seat as i64, "speed" => s.vel.length() * 3.6, "back" => along < -0.3, "top" => spec.top[0] * 3.6 * 1.15, "fuel" => s.fuel, "running" => s.running, "revs" => s.revs,
-            "front" => h.front, "rear" => h.rear, "left" => h.left, "right" => h.right, "smoke" => s.smoke, "lit" => s.lamps[0] > 0.0, "beacon" => s.siren, "has_beacon" => matches!(s.dress.make, bloom_core::life::drive::Make::Cruiser | bloom_core::life::drive::Make::Ambulance | bloom_core::life::drive::Make::FireEngine),
-            "plate" => bloom_core::world::wheels::plate(s.dress.culture, s.dress.seed).as_str(), "blink" => s.lamps[2] as i64, "skid" => s.skid, "wear" => s.worn[0],
-        }
-    }
-
     #[func]
     fn belt(&mut self, slot: i32) {
         self.play.slot = slot.clamp(0, BELT as i32 - 1) as usize;
@@ -1558,6 +1497,9 @@ impl BloomWorld {
             out.push(&vdict! { "kind" => "sound", "name" => name, "at" => conv::v3(at), "loud" => v }.to_variant());
         }
         for (name, at, v) in std::mem::take(&mut self.iron.noise).into_iter().take(4) {
+            out.push(&vdict! { "kind" => "sound", "name" => name, "at" => conv::v3(at), "loud" => v }.to_variant());
+        }
+        for (name, at, v) in std::mem::take(&mut self.yard.noise).into_iter().take(6) {
             out.push(&vdict! { "kind" => "sound", "name" => name, "at" => conv::v3(at), "loud" => v }.to_variant());
         }
         for (id, at, v) in steps.into_iter().take(12) {

@@ -15,6 +15,7 @@ func _ready() -> void:
 		_check("the world opens", false)
 	else:
 		await _wait(3.0)
+		await _wheels()
 		await _iron()
 		await _jar()
 		await _words()
@@ -25,6 +26,63 @@ func _ready() -> void:
 
 
 # ------------------------------------------------------------- what is checked
+
+## A thing to drive, and everything one does with it.
+func _wheels() -> void:
+	var w: BloomWorld = game.world
+	var p: Player = game.player
+	var c: int = int(game.args.get("culture", "0"))
+	var kind: String = ["cart", "coach", "city car", "kei van", "cart", "handcart", "steam wagon", "handcart", "cart", "handcart"][c]
+	# somewhere with room for it: the first clear spot round about
+	var from: Vector3 = w.player_spot()
+	var id := 0
+	for go in 16:
+		var a := go * 0.79
+		var at: Vector3 = w.settle(from + Vector3(cos(a), 0, sin(a)) * (4.0 + go * 0.7))
+		id = w.loose_wheels(kind, at, a, c, 2, 77 + go)
+		if await _until(func(): return int(w.wheels_near(at, kind).get("id", 0)) == id, 3.0):
+			break
+	var car: Dictionary = w.wheels_near(from, kind)
+	if not _check("a %s stands there" % kind, id > 0 and not car.is_empty()):
+		return
+	var look := func() -> void:
+		car = w.wheels_near(w.player_spot(), kind)
+		w.player_at(w.settle(car["door"]))
+		await _wait(0.25)
+		p.look_at_point(car["sill"])
+		await _wait(0.25)
+	await look.call()
+	_check("one can point at it: %s" % p.aimed.get("name", "nothing"), p.aimed.get("kind", "") == "wheels")
+	await _press("use")
+	if not _check("E gets in", await _until(func(): return p.move.get("riding", false), 2.0)):
+		print("        it offers ", p.aimed.get("verbs", []), " and says ", game.hud.toasts)
+		return
+	await _wait(0.4)
+	_check("and there is a dashboard", p.ride.get("seat", 9) == 0 and game.hud.dash.shown() > 0.9)
+	var was: Vector3 = w.player_spot()
+	var got := 0.0
+	# forwards, and if there is a wall there, backwards
+	for k in ["forward", "back"]:
+		await _press(k, 2.6)
+		got = maxf(got, was.distance_to(w.player_spot()))
+	_check("W and S drive it (%.1f m)" % got, got > 1.0)
+	await _press("jump", 1.2)
+	_check("Space holds it", await _until(func(): return p.move.get("speed", 9.0) < 0.4, 4.0))
+	if p.ride.get("sort", "") in ["motor", "steam", "beast"]:
+		var lit: bool = p.ride["lit"]
+		await _press("lamps")
+		_check("L is the lamps", await _until(func(): return p.ride["lit"] != lit, 1.0))
+	await _press("horn")
+	await _press("chase")
+	_check("V looks on from behind", p.third == 1 and p.cam.global_position.distance_to(p.move["eye"]) > 1.0)
+	await _press("chase")
+	await _press("use")
+	if _check("E gets out again", await _until(func(): return not p.move.get("riding", false), 2.0)):
+		await _wait(0.4)
+		var here: Vector3 = w.player_spot()
+		_check("beside it, and not in a wall", here.distance_to(w.settle(here)) < 0.8 and here.distance_to(w.wheels_near(here, kind)["at"]) < 5.0)
+	_check("and it stays where it was left", w.wheels_near(w.player_spot(), kind).get("id", 0) == id)
+
 
 func _iron() -> void:
 	var w: BloomWorld = game.world

@@ -140,6 +140,26 @@ impl Tape {
         self.s.truncate(len);
         self
     }
+    /// An engine turning over: so many explosions a second, each cylinder with a voice of its own,
+    /// in a pipe that rings at `pipe`. `grit` is what gets out past the silencer, `tick` the valves.
+    fn motor(&mut self, hz: f32, cyl: &[f32], pipe: f32, grit: f32, tick: f32) {
+        let (mut low, mut band, mut last) = (0.0f32, 0.0f32, 0.0f32);
+        let k = 2.0 * (PI * pipe / RATE).sin();
+        for i in 0..self.s.len() {
+            let t = i as f32 / RATE * hz;
+            let (n, p) = (t.floor(), t.fract());
+            let g = cyl[n as usize % cyl.len()];
+            let noise = self.r.range(-1.0, 1.0);
+            // a push, and then the pipe has it
+            let push = g * ((p * 9.0).min(1.0) * (-p * 7.0).exp() * (1.0 + grit * noise) - 0.10);
+            low += k * band;
+            band += k * (push - low - 0.55 * band);
+            let edge = noise - last;
+            last = noise;
+            let q = (t * 2.0 + 0.3).fract();
+            self.s[i] += low * 0.8 + push * 0.9 + edge * tick * (-q * 26.0).exp() * (0.6 + 0.4 * g);
+        }
+    }
     /// Level it and hand it over.
     fn done(self, peak: f32) -> Vec<i16> {
         let m = self.s.iter().fold(1e-4f32, |m, v| m.max(v.abs()));
@@ -148,7 +168,19 @@ impl Tape {
 }
 
 /// Sounds that go on until told to stop.
-pub const LOOPS: &[&str] = &["wind", "rain", "crickets", "fire", "machine", "murmur", "heart", "water"];
+pub const LOOPS: &[&str] = &[
+    "wind", "rain", "crickets", "fire", "machine", "murmur", "heart", "water", "engine", "engine_big", "engine_bike", "engine_small", "electric", "chuff", "tyres", "ironshod", "freewheel", "skid", "siren", "siren_two",
+];
+
+/// Keep it up at full strength until `secs`, against the falling away that is built into every tone.
+fn hold(a: &mut Tape, secs: f32) {
+    let whole = a.s.len() as f32 / RATE;
+    for i in 0..a.s.len() {
+        let t = i as f32 / RATE;
+        let fell = (1.0 - t / whole).max(0.02).powf(1.4);
+        a.s[i] *= if t < secs { 1.0 / fell } else { (1.0 / (1.0 - secs / whole).max(0.02).powf(1.4)) * (1.0 - (t - secs) / (whole - secs)).max(0.0) };
+    }
+}
 
 /// Make a sound by name. `take` gives each playing its own accidents.
 pub fn make(name: &str, take: u32) -> Vec<i16> {
@@ -232,6 +264,99 @@ pub fn make(name: &str, take: u32) -> Vec<i16> {
         "groan" => { let mut a = t(3.0); a.slide(0.0, 2.6, v(60.0, 80.0), v(38.0, 52.0), 0.9, 0.5, 0.9); a.hiss(0.0, 2.6, 240.0, 120.0, 0.25, 0.6, 0.5); a.dull(700.0); a.room(1.0, 0.8); a.done(0.6) }
         "servo" => { let mut a = t(0.5); a.slide(0.0, 0.42, v(320.0, 420.0), v(520.0, 700.0), 0.55, 0.04, 0.6); a.hiss(0.0, 0.42, 2800.0, 3600.0, 0.3, 0.04, 0.25); a.dull(3800.0); a.done(0.35) }
         "scream" => { let mut a = t(1.3); let f = v(620.0, 820.0); a.slide(0.0, 1.1, f, f * 0.72, 0.6, 0.05, 0.7); a.slide(0.0, 1.1, f * 1.98, f * 1.5, 0.4, 0.05, 0.3); a.hiss(0.0, 1.1, 2200.0, 1500.0, 0.4, 0.04, 0.5); a.dull(3600.0); a.room(0.7, 0.4); a.done(0.6) }
+        // ---- on wheels, and on the water
+        "horn" => { let mut a = t(0.62); for f in [408.0, 512.0] { a.slide(0.0, 0.60, f, f * 0.998, 0.9, 0.012, 0.5); a.slide(0.0, 0.60, f * 2.0, f * 1.996, 0.7, 0.012, 0.22); } a.dull(3400.0); hold(&mut a, 0.50); a.done(0.7) }
+        "horn_low" => { let mut a = t(1.05); for f in [146.0, 185.0, 220.0] { a.slide(0.0, 1.0, f * 0.97, f, 0.95, 0.05, 0.5); } a.hiss(0.0, 1.0, 900.0, 800.0, 0.5, 0.04, 0.25); a.dull(1900.0); hold(&mut a, 0.80); a.done(0.85) }
+        "beep" => { let mut a = t(0.36); a.slide(0.0, 0.34, 540.0, 536.0, 0.85, 0.008, 0.6); a.slide(0.0, 0.34, 1620.0, 1610.0, 0.5, 0.008, 0.2); a.dull(3000.0); hold(&mut a, 0.26); a.done(0.5) }
+        "whistle" => { let mut a = t(1.7); for (f, g) in [(622.0, 0.6), (784.0, 0.5), (988.0, 0.4)] { a.slide(0.0, 1.5, f * 0.94, f, 0.10, 0.10, g); a.slide(0.03, 1.4, f * 2.0, f * 2.004, 0.0, 0.12, g * 0.25); } a.hiss(0.0, 1.6, 2600.0, 1900.0, 0.4, 0.05, 0.9); hold(&mut a, 1.2); a.room(0.7, 0.4); a.done(0.7) }
+        "bikebell" => { let mut a = t(1.0); for h in 0..9 { let x = h as f32 * 0.034 + if h > 4 { 0.10 } else { 0.0 }; for (f, d) in [(2637.0, 0.10), (4210.0, 0.05), (6890.0, 0.03)] { a.ring(x, f * v(0.996, 1.004), d, 0.35); } } a.done(0.4) }
+        "cardoor" => { let mut a = t(0.42); a.ring(0.0, v(1700.0, 2100.0), 0.010, 0.4); a.slide(0.035, 0.13, 118.0, 62.0, 0.1, 0.002, 1.0); a.hiss(0.035, 0.07, 900.0, 260.0, 0.8, 0.001, 0.9); for f in [212.0, 337.0, 561.0] { a.ring(0.037, f * v(0.95, 1.05), v(0.02, 0.05), 0.35); } a.done(0.65) }
+        "crash" => {
+            let mut a = t(1.5);
+            a.slide(0.0, 0.22, 140.0, 40.0, 0.2, 0.001, 1.3);
+            a.hiss(0.0, 0.35, 2600.0, 300.0, 0.9, 0.001, 1.6);
+            for f in [187.0, 291.0, 463.0, 719.0, 1108.0] { a.ring(0.004, f * v(0.92, 1.08), v(0.05, 0.16), 0.55); }
+            // folding metal, and then what falls off
+            for _ in 0..9 { a.hiss(v(0.02, 0.32), v(0.02, 0.07), v(900.0, 3400.0), 400.0, 0.7, 0.001, v(0.3, 0.9)); }
+            for _ in 0..14 { a.ring(v(0.10, 1.0), v(2100.0, 6400.0), v(0.015, 0.06), v(0.05, 0.22)); }
+            a.room(0.3, 0.3);
+            a.done(0.95)
+        }
+        "bump" => { let mut a = t(0.35); a.slide(0.0, 0.12, 105.0, 52.0, 0.1, 0.002, 1.0); a.hiss(0.0, 0.06, 700.0, 260.0, 0.8, 0.002, 0.7); a.ring(0.006, v(240.0, 330.0), 0.04, 0.4); a.ring(0.02, v(900.0, 1300.0), 0.02, 0.15); a.done(0.6) }
+        "start" => {
+            let mut a = t(1.25);
+            let n = 3 + (take % 3) as usize;
+            for i in 0..n { let x = i as f32 * 0.135; a.slide(x, 0.12, 92.0, 128.0, 0.9, 0.01, 0.55); a.hiss(x, 0.10, 1500.0, 900.0, 0.6, 0.01, 0.35); }
+            let x = n as f32 * 0.135;
+            for i in 0..18 { let y = x + (i as f32).powf(1.12) * 0.026; a.slide(y, 0.05, 120.0, 55.0, 0.4, 0.002, 1.1 - i as f32 * 0.045); a.hiss(y, 0.03, 700.0, 300.0, 0.8, 0.002, 0.6 - i as f32 * 0.025); }
+            a.dull(2600.0);
+            a.done(0.65)
+        }
+        "cough" => { let mut a = t(1.15); for i in 0..6 { let x = i as f32 * 0.155 + v(0.0, 0.02); let k = 1.0 - i as f32 * 0.09; a.slide(x, 0.13, 88.0 * k, 118.0 * k, 0.9, 0.01, 0.55 * k); a.hiss(x, 0.10, 1400.0, 800.0, 0.6, 0.01, 0.35 * k); } a.ring(1.0, 640.0, 0.02, 0.3); a.dull(2600.0); a.done(0.5) }
+        "stall" => { let mut a = t(1.0); let mut x = 0.0; for i in 0..9 { a.slide(x, 0.07, 95.0 - i as f32 * 5.0, 42.0, 0.4, 0.002, 1.0 - i as f32 * 0.08); a.hiss(x, 0.05, 600.0, 240.0, 0.7, 0.002, 0.6 - i as f32 * 0.05); x += 0.045 + i as f32 * 0.012; } a.hiss(0.62, 0.34, 3000.0, 1700.0, 0.4, 0.05, 0.25); a.done(0.6) }
+        "whirr" => { let mut a = t(0.9); a.slide(0.0, 0.8, 190.0, 720.0, 0.25, 0.12, 0.6); a.slide(0.0, 0.8, 381.0, 1446.0, 0.0, 0.12, 0.3); a.ring(0.70, 1318.0, 0.06, 0.35); a.done(0.35) }
+        "steam" => { let mut a = t(1.5); a.hiss(0.0, 1.35, 3800.0, 2300.0, 0.7, 0.03, 1.0); a.ring(0.0, 310.0, 0.05, 0.5); for i in 0..3 { a.hiss(0.3 + i as f32 * 0.34, 0.22, 520.0, 240.0, 0.6, 0.02, 0.9); } a.done(0.5) }
+        "glug" => { let mut a = t(1.6); for i in 0..7 { let x = i as f32 * 0.20 + v(0.0, 0.03); a.slide(x, 0.13, v(170.0, 210.0) + i as f32 * 14.0, v(330.0, 400.0) + i as f32 * 26.0, 0.05, 0.02, 0.9); a.hiss(x, 0.14, 700.0, 1100.0, 0.4, 0.03, 0.4); } a.done(0.4) }
+        "oar" => { let mut a = t(1.1); for i in 0..5 { a.slide(i as f32 * 0.035, 0.04, v(230.0, 300.0), v(200.0, 340.0), 0.7, 0.006, 0.18); } a.hiss(0.10, 0.75, 900.0, 420.0, 0.5, 0.12, 0.9); for _ in 0..7 { a.slide(v(0.5, 0.95), 0.05, v(600.0, 1000.0), v(1000.0, 1700.0), 0.0, 0.004, v(0.04, 0.16)); } a.done(0.4) }
+        // (these are played faster the faster it turns: each is one speed of it, and its length is a
+        // whole number of turns)
+        "engine" => { let mut a = t(2.16); a.motor(50.0, &[1.0, 0.82, 0.94, 0.76], 118.0, 0.5, 0.05); a.dull(2400.0); a.looped(0.16).done(0.5) }
+        "engine_big" => { let mut a = t(2.4); a.motor(30.0, &[1.0, 0.7, 0.9, 0.62, 0.96, 0.78], 74.0, 0.9, 0.16); a.dull(2100.0); a.looped(0.4).done(0.62) }
+        "engine_bike" => { let mut a = t(2.4); a.motor(40.0, &[1.0, 0.25, 0.85, 0.05], 96.0, 0.8, 0.07); a.dull(3200.0); a.looped(0.4).done(0.6) }
+        "engine_small" => { let mut a = t(2.2); a.motor(50.0, &[1.0, 0.94], 240.0, 0.7, 0.10); a.dull(3600.0); a.looped(0.2).done(0.42) }
+        "electric" => {
+            let mut a = t(2.2);
+            for (f, g) in [(200.0, 0.5), (400.0, 0.35), (1205.0, 0.16), (2410.0, 0.05)] { let (n0, n1) = a.span(0.0, 2.2); for i in n0..n1 { let x = i as f32 / RATE; a.s[i] += (x * f * TAU + (x * 5.0 * TAU).sin() * 0.12).sin() * g; } }
+            a.looped(0.2).done(0.22)
+        }
+        "chuff" => {
+            let mut a = t(2.5);
+            for i in 0..10 { let x = i as f32 * 0.25; let k = if i % 2 == 0 { 1.0 } else { 0.72 }; a.hiss(x, 0.23, 760.0, 300.0, 0.6, 0.012, 1.1 * k); a.hiss(x, 0.10, 2600.0, 1300.0, 0.6, 0.008, 0.45 * k); a.ring(x + 0.12, 208.0, 0.03, 0.18); if i % 4 == 0 { a.ring(x + 0.05, 1180.0, 0.03, 0.10); } }
+            a.looped(0.5).done(0.6)
+        }
+        "tyres" => {
+            let mut a = t(3.0);
+            for i in 0..a.s.len() { a.s[i] = a.r.range(-1.0, 1.0); }
+            a.dull(900.0);
+            for i in 0..a.s.len() { let x = i as f32 / RATE; a.s[i] *= 1.0 + 0.16 * (x * TAU * 4.0).sin(); }
+            a.looped(0.5).done(0.35)
+        }
+        "ironshod" => {
+            let mut a = t(3.0);
+            for i in 0..a.s.len() { a.s[i] = a.r.range(-1.0, 1.0) * 0.5; }
+            a.dull(260.0);
+            for _ in 0..58 { let x = v(0.0, 2.9); a.hiss(x, 0.05, v(300.0, 900.0), 200.0, 0.8, 0.002, v(0.15, 0.6)); a.ring(x, v(150.0, 420.0), 0.02, v(0.05, 0.28)); }
+            for i in 0..4 { a.slide(i as f32 * 0.75 + 0.2, 0.18, v(330.0, 420.0), v(300.0, 460.0), 0.5, 0.04, 0.10); }
+            a.looped(0.5).done(0.5)
+        }
+        "freewheel" => { let mut a = t(1.6); for i in 0..16 { a.ring(i as f32 * 0.1, v(2900.0, 3300.0), 0.004, 0.6); a.hiss(i as f32 * 0.1, 0.006, 5200.0, 3000.0, 0.8, 0.0006, 0.4); } a.looped(0.1).done(0.16) }
+        "skid" => {
+            let mut a = t(2.4);
+            let (mut p, mut q, mut w) = (0.0f32, 0.0f32, 0.0f32);
+            for i in 0..a.s.len() {
+                w += (a.r.range(-1.0, 1.0) - w) * 0.004;
+                p = (p + 930.0 * (1.0 + w * 1.3) / RATE).fract();
+                q = (q + 1388.0 * (1.0 + w * 1.1) / RATE).fract();
+                a.s[i] = (1.0 - 2.0 * p) * 0.35 + (1.0 - 2.0 * q) * 0.25 + a.r.range(-0.35, 0.35);
+            }
+            a.dull(2600.0);
+            a.looped(0.4).done(0.4)
+        }
+        "siren" | "siren_two" => {
+            let two = name == "siren_two";
+            let long = if two { 1.3 } else { 3.2 };
+            let mut a = t(long);
+            let hz = |i: usize| { let x = i as f32 / RATE / long; if two { if x < 0.5 { 960.0 } else { 770.0 } } else { 620.0 * 2.1f32.powf(0.5 - 0.5 * (x * TAU).cos()) } };
+            // (a whole number of turns of it, so that the end meets the beginning)
+            let all: f32 = (0..a.s.len()).map(|i| hz(i) / RATE).sum();
+            let fit = all.round() / all;
+            let mut p = 0.0f32;
+            for i in 0..a.s.len() {
+                p = (p + hz(i) * fit / RATE).fract();
+                a.s[i] = (p * TAU).sin() * 0.6 + (p * TAU * 2.0).sin() * 0.22 + (p * TAU * 3.0).sin() * 0.10;
+            }
+            a.done(0.42)
+        }
         // ---- beds of sound that go round
         "wind" => {
             let mut a = t(13.0);
@@ -466,7 +591,7 @@ mod tests {
 
     #[test]
     fn sounds_are_heard_and_end() {
-        for n in ["soil_step", "stone_step", "wood_step", "metal", "glass", "door_open", "door_shut", "pistol", "shotgun", "zap", "coin", "thunder", "bell", "bird", "wind", "rain", "fire", "machine", "heart", "murmur", "chain", "chain_taut", "collar", "door_rattle", "capsule_in", "capsule_out", "ding", "sob", "laugh", "gasp"] {
+        for n in ["soil_step", "stone_step", "wood_step", "metal", "glass", "door_open", "door_shut", "pistol", "shotgun", "zap", "coin", "thunder", "bell", "bird", "wind", "rain", "fire", "machine", "heart", "murmur", "chain", "chain_taut", "collar", "door_rattle", "capsule_in", "capsule_out", "ding", "sob", "laugh", "gasp", "horn", "horn_low", "beep", "whistle", "bikebell", "cardoor", "crash", "bump", "start", "cough", "stall", "whirr", "steam", "glug", "oar", "engine", "engine_big", "engine_bike", "engine_small", "electric", "chuff", "tyres", "ironshod", "freewheel", "skid", "siren", "siren_two"] {
             let v = make(n, 1);
             let rms = (v.iter().map(|x| (*x as f64).powi(2)).sum::<f64>() / v.len() as f64).sqrt();
             assert!(rms > 60.0, "{n} is silent: {rms}");

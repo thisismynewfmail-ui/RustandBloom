@@ -400,7 +400,8 @@ impl Motion {
         let mut out = vec![];
         let half = spec.half();
         let ahead = self.vel * dt;
-        let reach = half.x.hypot(half.z) + 0.3;
+        let team = spec.beasts().filter(|_| b.power > 0.0 || b.held);
+        let reach = half.x.hypot(half.z).max(team.map_or(0.0, |q| 0.4 - q[2] / 32.0)) + 0.3;
         let (a, c) = (p.pos.min(p.pos + ahead), p.pos.max(p.pos + ahead));
         let e = if spec.floats() { 0.2 } else { BALL - 0.5 };
         if !lie.look(r, furn, a - Vec3::new(reach + e, 1.6, reach + e), c + Vec3::new(reach + e, half.y + 0.2, reach + e), p.pos.y, own) {
@@ -705,9 +706,20 @@ impl Motion {
         let (front, rear) = ((self.feel[0] + self.feel[1]) * 0.5 - p.pos.y, (self.feel[2] + self.feel[3]) * 0.5 - p.pos.y);
         let slope = if spec.floats() || self.air > 0.0 { 0.0 } else { (front - rear) / spec.base().max(0.3) };
         let level = move |along: f32| if spec.floats() { 0.0 } else { (rear + (along + z1) * slope).min(1.2) };
-        for part_of in spec.hull.iter().copied().chain(spec.beasts().filter(|_| b.power > 0.0 || b.held)) {
+        for (i, part_of) in spec.hull.iter().copied().chain(spec.beasts().filter(|_| b.power > 0.0 || b.held)).enumerate() {
             let f = heading(p.yaw);
             let r = Vec2::new(-f.y, f.x);
+            // horses step up by themselves, as far ahead as they go
+            let team = (i == spec.hull.len()).then(|| {
+                let (mut up, mut z) = (front, -spec.axle[0] / 32.0);
+                while z < -part_of[2] / 32.0 {
+                    z += 0.4;
+                    if let Some(h) = lie.feel(flat(p.pos) + f * z, f, 0.2, 0.1, p.pos.y + up + CLIMB) {
+                        up = h - p.pos.y;
+                    }
+                }
+                up
+            });
             let q = part_of.map(|v| v / 32.0);
             let ah = Vec2::new((q[3] - q[0]) * 0.5, (q[5] - q[2]) * 0.5);
             let off = Vec2::new((q[3] + q[0]) * 0.5, (q[5] + q[2]) * 0.5);
@@ -724,7 +736,7 @@ impl Motion {
                 let d = bm - flat(p.pos);
                 let lean = if spec.leans() { 0.0 } else { d.dot(r).clamp(-half.x, half.x) * self.roll.sin() };
                 let along = d.dot(f).clamp(-half.z, half.z);
-                let here = (along * self.pitch.sin()).max(level(along)) + lean;
+                let here = team.unwrap_or_else(|| (along * self.pitch.sin()).max(level(along)) + lean);
                 if w[4] < p.pos.y + here + climb || w[1] > hi + here || w[4] < lo + here {
                     continue;
                 }

@@ -64,6 +64,8 @@ pub struct Shape {
     pub still: bool,
     /// somebody has the reins, and something is pulling on them
     pub reins: bool,
+    /// a battery and not a tank
+    pub electric: bool,
     /// blue light and siren
     pub siren: bool,
     /// it is being sounded just now

@@ -435,6 +435,8 @@ func _input(e: InputEvent) -> void:
 		capsule(e.shift_pressed)
 	elif e.is_action("view"):
 		player.third = (player.third + 1) % 3
+	elif e.is_action("chase"):
+		player.chase()
 	elif e.is_action("photo"):
 		_photo()
 	else:

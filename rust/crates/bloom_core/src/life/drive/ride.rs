@@ -17,7 +17,7 @@ use crate::time::DAY;
 use crate::world::block;
 use crate::world::chunk::Reader;
 use crate::world::props;
-use glam::Quat;
+use glam::{Quat, Vec2};
 
 /// Which bit of it one is standing at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -131,6 +131,40 @@ impl Stage {
         if v.blood > 0.25 { say.push("blood on it".into()) }
         if v.spec().team > 0 && v.team.is_empty() { say.push("nothing to pull it".into()) }
         (v.title(), say.join(", "))
+    }
+
+    /// Everything there is to know about one, for whoever is looking under the skin of the world.
+    pub fn bonnet(&self, id: Vid) -> Option<(String, Vec<(&'static str, String)>)> {
+        let v = self.soc.fleet.get(id)?;
+        let s = v.spec();
+        let who = |i: Id| if i == 0 { "nobody".to_string() } else if i == PLAYER { "you".into() } else { self.soc.p(i).name() };
+        let of = |h: (u16, u16)| self.soc.lots.get(&h).map(|f| f.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| crate::civ::arch::title(self.soc.arch(h), self.soc.land.towns[h.0 as usize].culture).to_string());
+        let mut out = vec![("whose", if v.owner != 0 { who(v.owner) } else { v.house.map_or("nobody's".into(), of) }), ("at the wheel", who(v.crew[0]))];
+        if v.thief != 0 {
+            out.push(("taken by", who(v.thief)));
+        }
+        let trip = self.soc.fleet.trips.values().find(|t| t.id == id);
+        let where_to = |p: Vec3| self.soc.land.lot_at(p.x as i32, p.z as i32).map(of).or_else(|| self.soc.land.town_at(p.x as i32, p.z as i32).map(|t| self.soc.land.history.places[t.place as usize].name.clone())).unwrap_or_else(|| "the country".into());
+        if let Some(a) = &v.auto {
+            let end = a.end.0;
+            out.push(("going to", format!("by {}, {:.0} m", where_to(end), a.left(Vec2::new(v.pos.x, v.pos.z)))));
+            out.push(("corner", format!("{} of {}, no faster than {:.0}", a.i + 1, a.line.len(), a.limit.min(30.0) * 3.6)));
+            out.push(("held up by", if a.why.is_empty() { "nothing".into() } else { a.why.to_string() }));
+        } else if let Some(t) = trip {
+            out.push(("due", format!("by {} in {:.0} min", where_to(t.to.0), (t.due - self.soc.clock.t) / 60.0)));
+        }
+        out.push(("speed", format!("{:.1} km/h, {:.0}% of its revs", v.m.speed() * 3.6, v.m.revs * 100.0)));
+        out.push(("pedals", format!("{:+.2}, wheel {:+.2}{}", v.want.gas, v.want.turn, if v.want.hand { ", hand brake" } else { "" })));
+        if s.motor() {
+            out.push(("in the tank", format!("{:.0}%{}", v.fuel * 100.0, if v.electric() { ", a battery" } else if s.power == Power::Steam { ", of coal" } else { "" })));
+        } else if s.team > 0 {
+            out.push(("in front", if v.team.is_empty() { format!("{} not here", v.horses) } else { v.team.iter().filter_map(|b| self.beast(*b)).map(|b| if b.name.is_empty() { format!("a {}", crate::life::beast::KINDS[b.kind as usize].name) } else { b.name.clone() }).collect::<Vec<_>>().join(", ") }));
+        }
+        out.push(("under the wheels", format!("{:.2} {:.2} {:.2} {:.2}, slides {:.2}", v.m.load[0], v.m.load[1], v.m.load[2], v.m.load[3], v.m.skid)));
+        out.push(("knocks", format!("front {:.2} rear {:.2} left {:.2} right {:.2}, engine {:.2}", v.harm.front, v.harm.rear, v.harm.left, v.harm.right, v.harm.works)));
+        out.push(("in the back", format!("{} things, {} km behind it", v.boot.slots.iter().flatten().count(), (v.far / 1000.0).round())));
+        out.push(("state", if v.m.asleep { "at rest".into() } else if v.m.afloat { "afloat".into() } else if v.m.air > 0.05 { "in the air".into() } else { "rolling".into() }));
+        Some((format!("{} {}{}", v.title(), v.plate(), if v.locked { ", locked" } else { "" }), out))
     }
 
     fn friendly(&self, id: Id) -> bool {

@@ -291,7 +291,7 @@ impl Vehicle {
             lamps: [if lit { 1.0 } else { 0.0 }, if braking && self.crew[0] != 0 { 1.0 } else if lit { 0.42 } else { 0.0 }, self.blink as f32, back as u8 as f32 + 2.0 * self.beacon as u8 as f32],
             worn: [self.dress().rust(), self.dirt, self.blood], revs: m.revs, gas: self.want.gas.abs(), running: self.on, fuel: self.fuel,
             smoke: if self.spec().motor() { ((self.harm.works - 0.45) * 1.9).clamp(0.0, 1.0) * (self.on || self.harm.works > 0.9) as u8 as f32 } else { 0.0 },
-            skid: m.skid, turns: m.turns, oars: m.oars, still: m.asleep && self.crew[0] == 0, reins: self.crew[0] != 0 && !self.team.is_empty(), siren: self.beacon && self.on, horn: self.horn > 0.0,
+            skid: m.skid, turns: m.turns, oars: m.oars, still: m.asleep && self.crew[0] == 0, reins: self.crew[0] != 0 && !self.team.is_empty(), electric: self.electric(), siren: self.beacon && self.on, horn: self.horn > 0.0,
         }
     }
     /// The first look anybody takes into the back of it.
@@ -372,6 +372,13 @@ pub fn make_of(kind: u16, culture: u8, tier: u8, id: u32) -> Make {
             METRO | KURO => Make::HandCart,
             _ => pick(&[(4.0, Make::Wain), (6.0, Make::HandCart)]),
         }
+    }
+}
+
+impl Vehicle {
+    /// What such a prop is a picture of, standing where it was put, and nobody's.
+    pub fn laid(q: &Prop) -> Vehicle {
+        Vehicle::new(q.id, make_of(q.kind, q.culture, q.tier, q.id), q.culture, q.tier, q.seed, Vec3::from(q.pos), q.yaw)
     }
 }
 

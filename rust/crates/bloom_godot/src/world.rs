@@ -46,6 +46,9 @@ pub struct BloomWorld {
     slip: Arc<Mutex<String>>,
     pub engines: crate::herd::Engines,
     pub yard: crate::wheels::Yard,
+    /// rain and frost where the camera is
+    wet: f32,
+    chill: f32,
     /// chains, link by link
     pub iron: crate::iron::Iron,
     /// the player's end of them, and the capsules
@@ -231,8 +234,9 @@ impl BloomWorld {
         if let (None, Some(t)) = (&self.sim, &self.terrain) {
             let (store, night) = (t.bind().store.clone(), self.clock.is_night() as u8 as f32);
             let mut me: Gd<Node3D> = self.base().clone().upcast();
+            self.yard.exhibit(&store, conv::g3(cam));
             for _ in 0..24 {
-                self.yard.show(dt / 24.0, conv::g3(cam), night, &mut me, &store, false);
+                self.yard.show(dt / 24.0, conv::g3(cam), night, Default::default(), &mut me, &store, false);
             }
         }
         let (Some(sim), Some(terrain)) = (self.sim.clone(), self.terrain.clone()) else { return };
@@ -285,7 +289,8 @@ impl BloomWorld {
         let night = (0.12 - self.clock.sun_height() * 1.6).clamp(0.0, 1.0);
         let frozen = cast.frozen;
         // (whoever sits in something is drawn where that is, so it goes first)
-        self.yard.show(if frozen { 0.0 } else { dt }, conv::g3(cam), night, &mut me, &store, false);
+        let air = crate::wheels::Air { wind: cast.wind, rain: self.wet, cold: self.chill };
+        self.yard.show(if frozen { 0.0 } else { dt }, conv::g3(cam), night, air, &mut me, &store, false);
         cast.show(dt, cam, look, &mut me, &terrain, &store, &self.yard);
         let you = crate::powers::trunk(self.play.pos, self.play.tall, self.play.vel);
         self.iron.show(if frozen { 0.0 } else { dt }, &self.grip.tethers, self.grip.palm, you, &cast, &mut me, &store, cast.wind);
@@ -484,7 +489,7 @@ impl BloomWorld {
             v.push(Shape {
                 id: 2 + i as u32 * 2, dress, pos, yaw: num("turn", 0.5), pitch: 0.0, roll: 0.0, vel: glam::Vec3::ZERO, steer: num("steer", 0.0), rolled: [0.3; 2], sag: [0.0; 4], front: 0.0,
                 open: [num("open", 0.0); 6], lamps: [night * 1.0, night * 0.45, 0.0, if num("beacon", 0.0) > 0.0 { 2.0 } else { 0.0 }], worn: [dress.rust(), num("dirt", 0.12), num("blood", 0.0)],
-                revs: 0.0, gas: 0.0, running: false, fuel: 0.7, smoke: 0.0, skid: 0.0, turns: 0.1, oars: [0.0; 2], still: true, reins: false, siren: false, horn: false,
+                revs: 0.0, gas: 0.0, running: false, fuel: 0.7, smoke: 0.0, skid: 0.0, turns: 0.1, oars: [0.0; 2], still: true, reins: false, electric: false, siren: false, horn: false,
             });
             out.push(&vdict! { "name" => make.spec().name, "at" => conv::v3(pos) }.to_variant());
         }
@@ -591,6 +596,7 @@ impl BloomWorld {
                 s.bind_mut().set_ground(w.picture());
             }
             let l = self.pinned.unwrap_or_else(|| w.at(cam.x, cam.y, cam.z, &self.clock));
+            (self.wet, self.chill) = (if l.snowing { 0.0 } else { l.rain }, ((6.0 - l.temp) / 12.0).clamp(0.0, 1.0));
             if let Some(sim) = &self.sim {
                 *sim.climate.lock() = (l.rain, 0.3 + (17.0 - l.temp) / 22.0);
             }

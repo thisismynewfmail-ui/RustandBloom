@@ -118,6 +118,12 @@ struct Doll {
     told: [Vector4; 3],
     snow: f32,
     beat: u32,
+    /// puffs due: exhaust, chimney or bonnet, and whatever the wheels throw up
+    owed: [f32; 3],
+    /// the colour of the ground behind it, and how loose that is
+    under: ([f32; 3], f32),
+    /// the last stroke of the oars that was heard
+    stroke: f32,
     /// where it was drawn last
     pos: Vec3,
     turn: Quat,
@@ -159,11 +165,35 @@ impl Perch {
     }
 }
 
+/// What there is to hear of one: which, where, and each sound with its pitch and how loud.
+pub struct Heard {
+    pub id: Vid,
+    pub at: Vec3,
+    pub loud: f32,
+    pub v: Vec<(&'static str, f32, f32)>,
+}
+
+/// What the weather is doing round them.
+#[derive(Clone, Copy, Default)]
+pub struct Air {
+    pub wind: Vec3,
+    pub rain: f32,
+    /// 0 mild .. 1 breath freezes
+    pub cold: f32,
+}
+
 #[derive(Default)]
 pub struct Yard {
     dolls: FxHashMap<Vid, Doll>,
     latest: FxHashMap<Vid, Shape>,
+    fumes: crate::fumes::Fumes,
+    /// one-off noises since last asked: which, where, how loud
+    pub noise: Vec<(&'static str, Vec3, f32)>,
     clock: f64,
+    /// when the last word came, when it was due, and how far apart they come
+    word: f64,
+    due: f64,
+    gap: f32,
     /// the one with the player in it is never drawn in one piece
     pub mine: Vid,
 }
@@ -180,7 +210,7 @@ fn back(make: Make) -> f32 {
 impl Doll {
     fn new(s: &Shape) -> Doll {
         let node = Node3D::new_alloc();
-        let mut d = Doll { node, dress: s.dress, parts: vec![], whole: None, apart: false, beams: None, was: s.clone(), now: s.clone(), at: 0.0, told: [Vector4::new(9.0, 9.0, 9.0, 9.0); 3], snow: -1.0, beat: s.id % 8, pos: s.pos, turn: Quat::IDENTITY };
+        let mut d = Doll { node, dress: s.dress, parts: vec![], whole: None, apart: false, beams: None, was: s.clone(), now: s.clone(), at: 0.0, told: [Vector4::new(9.0, 9.0, 9.0, 9.0); 3], snow: -1.0, owed: [0.0; 3], under: ([0.5; 3], 0.0), stroke: -1.0, beat: s.id % 8, pos: s.pos, turn: Quat::IDENTITY };
         d.build(true);
         d
     }
@@ -314,6 +344,16 @@ pub fn stroke(turns: f32, pull: f32) -> (f32, f32, f32) {
 impl Yard {
     /// `v` is whoever moved or changed; `all` everybody there is, when that has been counted again.
     pub fn hear(&mut self, v: Vec<Shape>, all: Option<Vec<Vid>>) {
+        // words come twenty times a second, but not to the beat. What is on screen keeps it, or
+        // everything fast would tremble
+        let since = (self.clock - self.word) as f32;
+        self.word = self.clock;
+        if self.gap == 0.0 {
+            self.gap = 0.05;
+        }
+        self.gap += (since.clamp(0.02, 0.25) - self.gap) * 0.12;
+        let due = self.due + self.gap as f64;
+        self.due = if (self.clock - due).abs() < 0.045 { due + (self.clock - due) * 0.15 } else { self.clock };
         for s in v {
             if let Some(d) = self.dolls.get_mut(&s.id) {
                 let far = (s.pos - d.now.pos).length() > 6.0;
@@ -321,7 +361,7 @@ impl Yard {
                 if far {
                     d.was = d.now.clone();
                 }
-                d.at = self.clock;
+                d.at = self.due;
             }
             self.latest.insert(s.id, s);
         }
@@ -338,7 +378,29 @@ impl Yard {
         }
     }
 
-    pub fn show(&mut self, dt: f32, cam: Vec3, night: f32, parent: &mut Gd<Node3D>, store: &Arc<Store>, frozen: bool) {
+    /// Where nobody lives and nothing happens, what the builders left standing can be looked at all
+    /// the same.
+    pub fn exhibit(&mut self, store: &Store, cam: Vec3) {
+        let (cx, cz) = ((cam.x.floor() as i32) >> 5, (cam.z.floor() as i32) >> 5);
+        let mut fresh = vec![];
+        for z in cz - 4..=cz + 4 {
+            for x in cx - 4..=cx + 4 {
+                let Some(c) = store.col(x, z) else { continue };
+                let Some(c) = c.try_read() else { continue };
+                fresh.extend(c.wheels.iter().filter(|q| !self.latest.contains_key(&q.id)).map(|q| bloom_core::life::drive::Vehicle::laid(q).shape()));
+            }
+        }
+        if !fresh.is_empty() {
+            self.hear(fresh, None);
+        }
+    }
+
+    /// How far along between the last two words it is now.
+    fn along(&self, d: &Doll) -> f32 {
+        (((self.clock - d.at) as f32) / self.gap.max(0.02)).clamp(0.0, if d.now.still { 1.0 } else { 1.2 })
+    }
+
+    pub fn show(&mut self, dt: f32, cam: Vec3, night: f32, air: Air, parent: &mut Gd<Node3D>, store: &Arc<Store>, frozen: bool) {
         self.clock += dt as f64;
         // one new body a frame is plenty
         let new = self.latest.values().filter(|s| !self.dolls.contains_key(&s.id)).min_by(|a, b| (a.pos - cam).length_squared().total_cmp(&(b.pos - cam).length_squared())).cloned();
@@ -356,7 +418,7 @@ impl Yard {
         let mut built = false;
         for (id, d) in &mut self.dolls {
             let mine = *id == self.mine;
-            let k = (((self.clock - d.at) / 0.05) as f32).clamp(0.0, 1.0);
+            let k = (((self.clock - d.at) as f32) / self.gap.max(0.02)).clamp(0.0, if d.now.still { 1.0 } else { 1.2 });
             let now = d.now.clone();
             let pos = d.was.pos.lerp(now.pos, k);
             let far = (pos - cam).length();
@@ -398,6 +460,24 @@ impl Yard {
                     d.meshes().for_each(|m| m.set_instance_shader_parameter("stood", &snow.to_variant()));
                 }
             }
+            // ---- what is under it, and what comes out of it
+            if far < 70.0 {
+                if d.beat % 8 == 2 {
+                    let p = pos + q * Vec3::new(0.0, 0.0, d.dress.make.spec().axle[1] / 32.0);
+                    d.under = r.known(p.x.floor() as i32, (p.y - 0.3).floor() as i32, p.z.floor() as i32).map_or(([0.5; 3], 0.0), |s| {
+                        let b = &bloom_core::world::block::fast()[bloom_core::world::block::id(s) as usize];
+                        let c = bloom_core::world::tex::mean(b.layers[0]);
+                        ([c.0, c.1, c.2].map(|v| v as f32 / 255.0), bloom_core::life::drive::skin(s).soft)
+                    });
+                }
+                trail(d, dt, air, &mut self.fumes);
+                // the blades go in at the beginning of every stroke
+                let pull = now.oars[0].abs().max(now.oars[1].abs());
+                if pull > 0.2 && now.turns.floor() != d.was.turns.floor() && d.stroke != now.turns.floor() {
+                    d.stroke = now.turns.floor();
+                    self.noise.push(("oar", pos, 0.35 + 0.3 * pull));
+                }
+            }
             let [h, t, s, b] = now.lamps;
             d.tell(1, "lamps", Vector4::new(h, t, s, b));
             // ---- what the lamps throw on the road
@@ -427,12 +507,13 @@ impl Yard {
                 }
             }
         }
+        self.fumes.show(dt, air.wind, parent);
     }
 
     /// How somebody in one of its seats sits at this moment.
     pub fn perch(&self, id: Vid, seat: usize) -> Option<Perch> {
         let d = self.dolls.get(&id)?;
-        let k = (((self.clock - d.at) / 0.05) as f32).clamp(0.0, 1.0);
+        let k = self.along(d);
         let mix = |a: f32, b: f32| a + (b - a) * k;
         let (make, culture) = (d.dress.make, d.dress.culture);
         let spec = make.spec();
@@ -449,8 +530,8 @@ impl Yard {
         } else {
             (d.turn * Quat::from_rotation_y(own), d.pos + d.turn * at / 32.0)
         };
-        let (fwd, yaw) = { let f = turn * Vec3::NEG_Z; (f, bloom_core::life::live::yaw_of(Vec3::new(f.x, 0.0, f.z))) };
-        let _ = fwd;
+        let f = turn * Vec3::NEG_Z;
+        let yaw = bloom_core::life::live::yaw_of(Vec3::new(f.x, 0.0, f.z));
         // from the vehicle's texels into the body's
         let here = |p: Vec3| Quat::from_rotation_y(-own) * (p - at);
         let (stem, lean) = bloom_core::world::carts::stem_of(make);
@@ -499,8 +580,10 @@ impl Yard {
                 bow = 10.0 + 16.0 * (turns.fract() * TAU).cos() * pull;
             }
             How::Reins => {
-                let give = (turns * 0.0 + self.clock as f32 * 2.1).sin() * 0.4;
-                hands = Some((if make == Make::Coach { [here(Vec3::new(-11.6, 63.0 + give, -55.0)), here(Vec3::new(-6.4, 63.0 - give, -55.0))] } else { [here(Vec3::new(-11.6, 46.5 + give, -45.0)), here(Vec3::new(-6.4, 46.5 - give, -45.0))] }, 0.9));
+                // the mouths at the other end are never quite still
+                let give = (self.clock as f32 * 2.1).sin() * 0.4;
+                let (y, z) = if make == Make::Coach { (63.0, -55.0) } else { (46.5, -45.0) };
+                hands = Some(([here(Vec3::new(-11.6, y + give, z)), here(Vec3::new(-6.4, y - give, z))], 0.9));
             }
             How::Shafts => {
                 stance = Stance::Stand;
@@ -535,18 +618,129 @@ impl Yard {
         }
         by.clamp_length_max(0.4)
     }
-    /// Which way it points, and leans, on screen.
-    pub fn stands(&self, id: Vid) -> Option<(Vec3, Quat)> {
-        self.dolls.get(&id).map(|d| (d.pos, d.turn))
+    /// Where one of them is on screen.
+    pub fn stands(&self, id: Vid) -> Option<Vec3> {
+        self.dolls.get(&id).map(|d| d.pos)
     }
     pub fn shape(&self, id: Vid) -> Option<&Shape> {
         self.latest.get(&id)
     }
-    pub fn shapes(&self) -> impl Iterator<Item = &Shape> {
-        self.latest.values()
+    /// The nearest to a point that is any of these, or of any sort at all.
+    pub fn nearest(&self, at: Vec3, sort: &str) -> Option<&Shape> {
+        let far = |s: &Shape| (s.pos - at).length_squared();
+        self.latest.values().filter(|s| sort.is_empty() || s.dress.make.spec().name == sort).min_by(|a, b| far(a).total_cmp(&far(b)))
     }
-    pub fn clear(&mut self) {
-        self.dolls.drain().for_each(|(_, mut d)| d.node.queue_free());
-        self.latest.clear();
+
+    /// What can be heard of them from here, loudest first.
+    pub fn heard(&self, ear: Vec3) -> Vec<Heard> {
+        let mut out: Vec<Heard> = vec![];
+        for d in self.dolls.values() {
+            let s = &d.now;
+            let far = (d.pos - ear).length();
+            if far > 90.0 || s.still && !s.running {
+                continue;
+            }
+            let spec = s.dress.make.spec();
+            let speed = s.vel.length();
+            let mut v: Vec<(&'static str, f32, f32)> = vec![];
+            if s.running && spec.power == Power::Motor {
+                let load = 0.20 + 0.30 * s.revs + 0.34 * s.gas.min(1.0);
+                v.push(match s.dress.make {
+                    _ if s.electric => ("electric", 0.45 + 1.5 * (speed / spec.top[0]).min(1.2), 0.10 + 0.34 * (speed / spec.top[0]).min(1.0) + 0.14 * s.gas),
+                    Make::Motorbike => ("engine_bike", 0.50 + 1.9 * s.revs, load * 1.25),
+                    Make::Scooter => ("engine_small", 0.62 + 1.5 * s.revs, load * 0.9),
+                    Make::Lorry | Make::FireEngine | Make::Ambulance => ("engine_big", 0.62 + 1.35 * s.revs, load * 1.3),
+                    Make::Kei => ("engine", 0.72 + 1.8 * s.revs, load * 0.8),
+                    _ => ("engine", 0.52 + 1.6 * s.revs, load),
+                });
+            }
+            if s.running && spec.power == Power::Steam {
+                v.push(("chuff", (0.45 + 1.6 * s.revs).min(2.0), 0.16 + 0.75 * s.revs));
+            }
+            if speed > 0.4 {
+                let loose = d.under.1;
+                match spec.power {
+                    Power::Motor => v.push(("tyres", 0.55 + 0.032 * speed, (speed / 24.0).min(1.0) * (0.50 + 0.35 * loose))),
+                    Power::Legs => {
+                        if s.gas < 0.05 { v.push(("freewheel", (speed * 0.26).clamp(0.3, 2.2), 0.30)) }
+                        v.push(("tyres", 0.8 + 0.03 * speed, (speed / 40.0).min(0.2)));
+                    }
+                    Power::Oars => {}
+                    _ => v.push(("ironshod", 0.62 + 0.10 * speed, (speed * 0.17).min(0.85) * (1.0 - 0.6 * loose))),
+                }
+            }
+            if s.skid > 0.12 && spec.motor() && d.under.1 < 0.5 {
+                v.push(("skid", 0.86 + 0.02 * speed, (s.skid * 0.8).min(0.8)));
+            }
+            if s.siren {
+                v.push((if s.dress.culture == 3 && s.dress.make != Make::Cruiser { "siren_two" } else { "siren" }, 1.0, 1.1));
+            }
+            let loud = v.iter().map(|x| x.2).sum::<f32>() / (1.0 + far * far * 0.02);
+            if loud > 0.004 {
+                out.push(Heard { id: s.id, at: d.pos + Vec3::Y * 0.6, loud, v });
+            }
+        }
+        out.sort_by(|a, b| b.loud.total_cmp(&a.loud));
+        out
+    }
+}
+
+/// What it leaves behind it in the air.
+fn trail(d: &mut Doll, dt: f32, air: Air, out: &mut crate::fumes::Fumes) {
+    use crate::fumes::*;
+    let s = &d.now;
+    let spec = d.dress.make.spec();
+    let (half, speed) = (spec.half(), s.vel.length());
+    let (pos, turn) = (d.pos, d.turn);
+    let at = |p: Vec3| pos + turn * p;
+    let mut due = |k: usize, rate: f32| {
+        d.owed[k] += rate * dt;
+        let n = d.owed[k].floor().min(3.0);
+        d.owed[k] = d.owed[k].fract();
+        n as usize
+    };
+    // ---- the exhaust: hardly to be seen, except when it is pushed, or cold
+    if s.running && spec.power == Power::Motor && !s.electric {
+        for _ in 0..due(0, 2.0 + 5.0 * s.gas + 7.0 * air.cold) {
+            let mut e = EXHAUST;
+            e.a *= 0.45 + 0.8 * s.gas + 1.7 * air.cold;
+            let low = Vec3::new(-half.x * 0.55, if spec.leans() { 0.34 } else { 0.25 }, half.z + 0.02);
+            out.puff(e, at(low), turn * Vec3::Z * 1.2 + s.vel * 0.35);
+        }
+    }
+    // ---- a chimney breathes with the pistons; a sick engine smokes
+    if s.running && spec.power == Power::Steam {
+        for _ in 0..due(1, 1.6 + 7.0 * s.revs) {
+            let mut e = if s.revs > 0.3 && d.beat % 3 != 0 { SMOKE } else { STEAM };
+            e.a *= 0.7 + 0.5 * s.revs;
+            out.puff(e, at(Vec3::from(bloom_core::world::carts::CHIMNEY) / 32.0), Vec3::Y * (2.2 + 2.0 * s.revs) + s.vel * 0.4);
+        }
+    } else if s.smoke > 0.02 {
+        for _ in 0..due(1, 2.0 + 9.0 * s.smoke) {
+            let mut e = if s.smoke > 0.55 { SMOKE } else { STEAM };
+            e.a *= 0.5 + 0.7 * s.smoke;
+            let front = spec.hull[0];
+            out.puff(e, at(Vec3::new(0.0, front[4] / 32.0, front[2] / 32.0 * 0.75)), Vec3::Y * 1.4 + s.vel * 0.5);
+        }
+    }
+    // ---- and the wheels
+    if spec.floats() {
+        return;
+    }
+    let (tone, loose) = d.under;
+    let slides = (s.skid - 0.12).max(0.0);
+    let wet = air.rain.max(0.0);
+    let (sort, rate) = if loose > 0.3 && wet < 0.25 {
+        (Sort { tone, ..DUST }, loose * ((speed - 2.5).max(0.0) * 0.9 + slides * 16.0))
+    } else if wet > 0.12 && speed > 4.0 {
+        (SPRAY, wet * speed * 1.1)
+    } else if slides > 0.0 && spec.motor() {
+        (RUBBER, slides * 26.0)
+    } else {
+        (DUST, 0.0)
+    };
+    for i in 0..due(2, rate.min(26.0)) {
+        let [x, z] = spec.wheel(2 + i % 2).map(|v| v / 32.0);
+        out.puff(sort, at(Vec3::new(x, 0.10, z + 0.12)), s.vel * 0.25 + Vec3::Y * 0.3);
     }
 }
