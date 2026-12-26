@@ -576,7 +576,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
             heads.push(fb);
             let widowed = cap < 2 || r.chance((age - 52.0) / 60.0);
             if widowed {
-                d.p[fb].memory.push(Memory { when: clock.t - r.range(1.0, 12.0) as f64 * year, act: Act::Died, by: 0, to: 0, place: ti as u16, feel: -0.9, sure: 1.0, from: 0, note: format!("{}, my husband", m.given) });
+                d.p[fb].memory.push(Memory { when: clock.t - r.range(1.0, 12.0) as f64 * year, act: Deed::Died, by: 0, to: 0, place: ti as u16, feel: -0.9, sure: 1.0, from: 0, note: format!("{}, my husband", m.given) });
             } else {
                 heads.push(push(&mut d, m, h, 0));
             }
@@ -656,7 +656,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
             d.p[b].partner = a as Id + 1;
             let when = clock.t - r.range(1.0, 20.0).min(d.p[a].age(clock).min(d.p[b].age(clock)) - 18.0).max(0.3) as f64 * year;
             for (x, y) in [(a, b), (b, a)] {
-                d.p[x].memory.push(Memory { when, act: Act::Wed, by: x as Id + 1, to: y as Id + 1, place: ti as u16, feel: 0.8, sure: 1.0, from: 0, note: String::new() });
+                d.p[x].memory.push(Memory { when, act: Deed::Wed, by: x as Id + 1, to: y as Id + 1, place: ti as u16, feel: 0.8, sure: 1.0, from: 0, note: String::new() });
             }
         }
         // lodgers fill what is left of a big house
@@ -682,7 +682,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
                 d.p[q].children.push(i as Id + 1);
                 if r.chance(0.5) {
                     let (when, name) = (d.p[i].born, d.p[i].given.clone());
-                    d.p[q].memory.push(Memory { when, act: Act::Born, by: q as Id + 1, to: i as Id + 1, place: ti as u16, feel: 0.85, sure: 1.0, from: 0, note: name });
+                    d.p[q].memory.push(Memory { when, act: Deed::Born, by: q as Id + 1, to: i as Id + 1, place: ti as u16, feel: 0.85, sure: 1.0, from: 0, note: name });
                 }
             }
         }
@@ -1064,11 +1064,11 @@ fn recall(people: &mut [Person], land: &Land, ti: usize, clock: &Clock, r: &mut 
     for p in people.iter_mut() {
         let age = p.age(clock) as i64;
         for e in here.iter().filter(|e| now - e.year < age - 6).take(2) {
-            p.memory.push(Memory { when: clock.t - (now - e.year) as f64 * year, act: Act::Wonder, by: 0, to: 0, place: ti as u16, feel: -0.3, sure: 1.0, from: 0, note: e.text.clone() });
+            p.memory.push(Memory { when: clock.t - (now - e.year) as f64 * year, act: Deed::Wonder, by: 0, to: 0, place: ti as u16, feel: -0.3, sure: 1.0, from: 0, note: e.text.clone() });
         }
         if !wide.is_empty() && r.chance(0.5) && age > 14 {
             let e = r.pick(&wide);
-            p.memory.push(Memory { when: clock.t - (now - e.year) as f64 * year, act: Act::Wonder, by: 0, to: 0, place: e.place.unwrap_or(ti as u16), feel: -0.1, sure: if now - e.year < age - 8 { 0.9 } else { 0.4 }, from: 0, note: e.text.clone() });
+            p.memory.push(Memory { when: clock.t - (now - e.year) as f64 * year, act: Deed::Wonder, by: 0, to: 0, place: e.place.unwrap_or(ti as u16), feel: -0.1, sure: if now - e.year < age - 8 { 0.9 } else { 0.4 }, from: 0, note: e.text.clone() });
         }
     }
 }
@@ -1203,10 +1203,10 @@ fn taken(land: &Land, all: &mut Vec<Person>, clock: &Clock, seed: u64) {
             let when = clock.t - r.range(2.0, 60.0) as f64 * DAY;
             let k = if r.chance(0.5) { Kin::Sibling } else { Kin::Friend };
             p.ties.push(Tie { who: kin, like: 0.8, trust: 0.8, love: 0.0, fear: 0.0, known: 0.9, debt: 0.0, last: when, kin: k });
-            p.memory.push(Memory { when, act: Act::Machine, by: 0, to: id, place: from, feel: -1.0, sure: 1.0, from: 0, note: "it knew my weight".into() });
+            p.memory.push(Memory { when, act: Deed::Machine, by: 0, to: id, place: from, feel: -1.0, sure: 1.0, from: 0, note: "it knew my weight".into() });
             let q = &mut all[kin as usize];
             q.ties.push(Tie { who: id, like: 0.8, trust: 0.7, love: 0.0, fear: 0.0, known: 0.9, debt: 0.0, last: when, kin: k });
-            q.memory.push(Memory { when, act: Act::Vanished, by: 0, to: id, place: from, feel: -0.95, sure: 0.9, from: 0, note: String::new() });
+            q.memory.push(Memory { when, act: Deed::Vanished, by: 0, to: id, place: from, feel: -0.95, sure: 0.9, from: 0, note: String::new() });
             all.push(p);
         }
     }

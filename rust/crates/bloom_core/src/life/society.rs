@@ -31,7 +31,7 @@ use std::sync::Arc;
 pub struct News {
     pub t: f64,
     pub town: u16,
-    pub act: Act,
+    pub act: Deed,
     pub by: Id,
     pub to: Id,
     pub text: String,
@@ -146,7 +146,7 @@ pub struct Meeting {
 /// A memory without its note, small enough to pass about.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Memory2 {
-    pub act: Act,
+    pub act: Deed,
     pub by: Id,
     pub to: Id,
     pub place: u16,
@@ -1003,10 +1003,10 @@ impl Society {
         self.people[i].mood.shame = (self.people[i].mood.shame + 0.2).min(1.0);
         if seen {
             self.people[i].wanted += 14.0;
-            self.deed(Act::Stole, id, owner, l.0, Some(l), String::new());
+            self.deed(Deed::Stole, id, owner, l.0, Some(l), String::new());
         } else if owner != 0 {
             let now = self.clock.t;
-            self.people[owner as usize].remember(Memory { when: now, act: Act::Stole, by: 0, to: owner, place: l.0, feel: -0.5, sure: 1.0, from: 0, note: "whoever it was knew the locks".into() });
+            self.people[owner as usize].remember(Memory { when: now, act: Deed::Stole, by: 0, to: owner, place: l.0, feel: -0.5, sure: 1.0, from: 0, note: "whoever it was knew the locks".into() });
         }
     }
 
@@ -1023,7 +1023,7 @@ impl Society {
             self.people[i].coins -= fee;
             self.people[by as usize].coins += fee;
             let town = self.people[i].town;
-            self.deed(Act::Healed, by, id, town, None, String::new());
+            self.deed(Deed::Healed, by, id, town, None, String::new());
             self.people[by as usize].practise(Skill::Medicine, 1.0);
         }
     }
@@ -1163,7 +1163,7 @@ impl Society {
             let p = self.p_mut(i);
             p.mood.sadness = (p.mood.sadness + 0.4).min(1.0);
             p.tie_mut(j, now).love *= 0.4;
-            p.remember(Memory { when: now, act: Act::Refused, by: j, to: i, place, feel: -0.6, sure: 1.0, from: 0, note: String::new() });
+            p.remember(Memory { when: now, act: Deed::Refused, by: j, to: i, place, feel: -0.6, sure: 1.0, from: 0, note: String::new() });
         }
     }
 
@@ -1188,7 +1188,7 @@ impl Society {
             self.p_mut(i).home = home;
         }
         self.towns[town as usize].wed += 1;
-        self.deed(Act::Wed, a, b, town, None, String::new());
+        self.deed(Deed::Wed, a, b, town, None, String::new());
     }
 
     pub fn part(&mut self, a: Id, b: Id) {
@@ -1202,7 +1202,7 @@ impl Society {
             t.kin = Kin::Ex;
             t.love *= 0.3;
         }
-        self.deed(Act::Parted, a, b, town, None, String::new());
+        self.deed(Deed::Parted, a, b, town, None, String::new());
     }
 
     fn quarrel(&mut self, a: Id, b: Id) {
@@ -1225,7 +1225,7 @@ impl Society {
             let force = 9.0 + 10.0 * self.p(a).muscle;
             let hit = self.people[b as usize].body.strike(part, How::Blunt, force, 0.0, &y.med, &mut self.rng);
             self.p_mut(a).wanted += 6.0;
-            self.deed(Act::Hit, a, b, town, None, String::new());
+            self.deed(Deed::Hit, a, b, town, None, String::new());
             if hit.killed {
                 self.die(b, "a blow to the head", a);
             }
@@ -1234,7 +1234,7 @@ impl Society {
                 let p = self.p_mut(i);
                 let t = p.tie_mut(j, now);
                 t.like = (t.like - 0.12).max(-1.0);
-                p.remember(Memory { when: now, act: Act::Insult, by: j, to: i, place: town, feel: -0.35, sure: 1.0, from: 0, note: String::new() });
+                p.remember(Memory { when: now, act: Deed::Insult, by: j, to: i, place: town, feel: -0.35, sure: 1.0, from: 0, note: String::new() });
             }
         }
     }
@@ -1248,7 +1248,7 @@ impl Society {
         for (i, m) in pa.memory.iter().enumerate() {
             let (feel, tell) = m.act.weigh();
             // not to their face, and not one's own shame
-            if m.by == b || tell < 0.2 || m.sure < 0.12 || (m.by == a && feel < -0.1) || (m.act == Act::Confided && trust < 0.6) {
+            if m.by == b || tell < 0.2 || m.sure < 0.12 || (m.by == a && feel < -0.1) || (m.act == Deed::Confided && trust < 0.6) {
                 continue;
             }
             if pb.memory.iter().any(|o| o.act == m.act && o.by == m.by && o.to == m.to && (o.when - m.when).abs() < 90.0) {
@@ -1280,25 +1280,25 @@ impl Society {
             let d = feel * m.sure * trust * (0.16 + 0.5 * care) * if care < -0.2 { -0.4 } else { 1.0 };
             let t = self.p_mut(who).tie_mut(m.by, now);
             t.like = (t.like + d).clamp(-1.0, 1.0);
-            if matches!(m.act, Act::Killed | Act::Shot | Act::Shocked | Act::Hit) {
+            if matches!(m.act, Deed::Killed | Deed::Shot | Deed::Shocked | Deed::Hit) {
                 t.fear = (t.fear + 0.25 * m.sure).min(1.0);
             }
         }
         let p = self.p_mut(who);
         match m.act {
-            Act::Machine | Act::Vanished => {
+            Deed::Machine | Deed::Vanished => {
                 p.mood.fear = (p.mood.fear + 0.35 * m.sure).min(1.0);
                 p.need.safety = (p.need.safety - 0.15 * m.sure).max(0.0);
             }
-            Act::Died | Act::Killed if care > 0.3 => p.mood.grief = (p.mood.grief + care * 0.7).min(1.0),
-            Act::Wed | Act::Born if care > 0.2 => p.mood.joy = (p.mood.joy + 0.2).min(1.0),
+            Deed::Died | Deed::Killed if care > 0.3 => p.mood.grief = (p.mood.grief + care * 0.7).min(1.0),
+            Deed::Wed | Deed::Born if care > 0.2 => p.mood.joy = (p.mood.joy + 0.2).min(1.0),
             _ => {}
         }
         p.remember(m.clone());
     }
 
     /// Something happened. Those it happened to know; those who were there saw.
-    pub fn deed(&mut self, act: Act, by: Id, to: Id, town: u16, at: Option<(u16, u16)>, note: String) {
+    pub fn deed(&mut self, act: Deed, by: Id, to: Id, town: u16, at: Option<(u16, u16)>, note: String) {
         let now = self.clock.t;
         let (feel, tell) = act.weigh();
         let m = Memory { when: now, act, by, to, place: town, feel, sure: 1.0, from: 0, note: note.clone() };
@@ -1340,19 +1340,19 @@ impl Society {
         let place = &self.land.history.places[m.place as usize].name;
         let (a, b) = (self.name(m.by), self.name(m.to));
         match m.act {
-            Act::Born => format!("{a} and {} have had a child, {}", self.name(self.p(m.by).partner), if m.to != 0 { self.p(m.to).given.clone() } else { "not yet named".into() }),
-            Act::Wed => format!("{a} and {b} were married in {place}"),
-            Act::Parted => format!("{a} and {b} have parted"),
-            Act::Died => format!("{b} died in {place}{}", if m.note.is_empty() { String::new() } else { format!(" of {}", m.note) }),
-            Act::Killed if m.by == 0 => format!("{b} was killed in {place}"),
-            Act::Vanished => format!("{b} went out one night near {place} and has not been seen since"),
-            Act::Machine => format!("the machines came to {place} and took {b}"),
-            Act::Stole => format!("{a} was caught stealing from {b} in {place}"),
-            Act::Found => format!("{a} found {}", m.note),
-            Act::Arrested => format!("{b} was arrested in {place}"),
-            Act::Built => format!("{} has been finished in {place}", m.note),
-            Act::Wonder => m.note.clone(),
-            Act::Explored => format!("{a} came back to {place} with news of {}", m.note),
+            Deed::Born => format!("{a} and {} have had a child, {}", self.name(self.p(m.by).partner), if m.to != 0 { self.p(m.to).given.clone() } else { "not yet named".into() }),
+            Deed::Wed => format!("{a} and {b} were married in {place}"),
+            Deed::Parted => format!("{a} and {b} have parted"),
+            Deed::Died => format!("{b} died in {place}{}", if m.note.is_empty() { String::new() } else { format!(" of {}", m.note) }),
+            Deed::Killed if m.by == 0 => format!("{b} was killed in {place}"),
+            Deed::Vanished => format!("{b} went out one night near {place} and has not been seen since"),
+            Deed::Machine => format!("the machines came to {place} and took {b}"),
+            Deed::Stole => format!("{a} was caught stealing from {b} in {place}"),
+            Deed::Found => format!("{a} found {}", m.note),
+            Deed::Arrested => format!("{b} was arrested in {place}"),
+            Deed::Built => format!("{} has been finished in {place}", m.note),
+            Deed::Wonder => m.note.clone(),
+            Deed::Explored => format!("{a} came back to {place} with news of {}", m.note),
             _ => format!("{a} {} {b} in {place}", m.act.verb()),
         }
     }
@@ -1480,7 +1480,7 @@ impl Society {
             t.market.good(id).stock += 24.0;
         }
         if fresh && worth.abs() > 0.55 {
-            self.deed(Act::Explored, id, 0, town, None, what);
+            self.deed(Deed::Explored, id, 0, town, None, what);
         }
     }
 
@@ -1639,7 +1639,7 @@ impl Society {
                 self.towns[town as usize].treasury += fine;
                 self.people[i].wanted = 0.0;
                 self.people[i].mood.shame = 0.6;
-                self.deed(Act::Arrested, g, id, town, None, String::new());
+                self.deed(Deed::Arrested, g, id, town, None, String::new());
             }
         }
         // two who are content together
@@ -1701,7 +1701,7 @@ impl Society {
         }
         self.towns[town as usize].folk.push(id);
         self.towns[town as usize].born += 1;
-        self.deed(Act::Born, mother, id, town, None, String::new());
+        self.deed(Deed::Born, mother, id, town, None, String::new());
         self.next(id);
         id
     }
@@ -1727,7 +1727,7 @@ impl Society {
         t.folk.retain(|x| *x != id);
         t.died += 1;
         // those who loved them hear first
-        let m = Memory { when: now, act: if by != 0 { Act::Killed } else { Act::Died }, by, to: id, place: town, feel: -0.9, sure: 1.0, from: 0, note: cause.to_string() };
+        let m = Memory { when: now, act: if by != 0 { Deed::Killed } else { Deed::Died }, by, to: id, place: town, feel: -0.9, sure: 1.0, from: 0, note: cause.to_string() };
         for t in ties.iter().filter(|t| t.like > 0.3 || matches!(t.kin, Kin::Spouse | Kin::Parent | Kin::Child | Kin::Sibling)) {
             let w = t.who as usize;
             if t.who > 1 && self.people[w].alive() {
@@ -1773,7 +1773,7 @@ impl Society {
         if self.people[i].role == Role::Ruler {
             self.succeed(id, town);
         }
-        let act = if by != 0 { Act::Killed } else { Act::Died };
+        let act = if by != 0 { Deed::Killed } else { Deed::Died };
         let who = self.present_any(town, &m);
         for w in who {
             self.hear(w, &m, 0);
@@ -1814,7 +1814,7 @@ impl Society {
         let c = self.clock;
         folk::clothe(self.p_mut(n), &c, 0.3, &mut r);
         let text = format!("{} now rules in {}", self.name(n), self.land.history.places[town as usize].name);
-        self.notable.push(News { t: self.clock.t, town, act: Act::Won, by: n, to: id, text });
+        self.notable.push(News { t: self.clock.t, town, act: Deed::Won, by: n, to: id, text });
     }
 
     fn leave_post(&mut self, id: Id) {
@@ -1879,7 +1879,7 @@ impl Society {
             let a = self.arch((ti as u16, lot));
             let what = format!("the {}", arch::title(a, self.land.towns[ti].culture));
             let by = self.towns[ti].folk.iter().copied().find(|i| self.p(*i).role == Role::Builder).unwrap_or(0);
-            self.deed(Act::Built, by, 0, ti as u16, None, what);
+            self.deed(Deed::Built, by, 0, ti as u16, None, what);
         }
     }
 
@@ -1931,7 +1931,7 @@ impl Society {
             return;
         }
         let from = self.p(id).town;
-        self.deed(Act::Machine, 0, id, from, None, "it knew my weight".into());
+        self.deed(Deed::Machine, 0, id, from, None, "it knew my weight".into());
         self.drop_errand(id);
         self.leave_post(id);
         self.towns[from as usize].folk.retain(|x| *x != id);
@@ -1967,7 +1967,7 @@ impl Society {
         p.role = Role::None;
         p.mood.fear = 0.4;
         p.mood.joy = 0.8;
-        self.deed(Act::Saved, by, id, town, None, String::new());
+        self.deed(Deed::Saved, by, id, town, None, String::new());
     }
 
     /// One line on what somebody is doing and why.

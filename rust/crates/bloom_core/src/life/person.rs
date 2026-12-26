@@ -81,45 +81,45 @@ impl Tie {
 
 /// What happened, to whom, and how sure anyone is of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Act {
+pub enum Deed {
     Met, Talked, Kind, Insult, Gift, Traded, Cheated, Stole, Hit, Shot, Killed, Saved, Healed, Kissed, Courted, Refused, Wed, Parted, Born, Died, Worked, Fired, Built, Found,
     Arrested, Fled, Fought, Won, Lost, Vanished, Machine, Trespass, Begged, Danced, Prayed, Drunk, Confided, Lied, Joined, Paid, Praised, Shocked, Explored, Wonder, Nightmare,
 }
-impl Act {
+impl Deed {
     /// How it leaves people feeling about whoever did it, and how much it is worth telling.
     pub fn weigh(self) -> (f32, f32) {
         match self {
-            Act::Killed => (-1.0, 1.0),
-            Act::Shot => (-0.8, 0.9),
-            Act::Hit | Act::Shocked => (-0.5, 0.6),
-            Act::Stole => (-0.45, 0.6),
-            Act::Cheated | Act::Lied => (-0.35, 0.45),
-            Act::Insult => (-0.18, 0.25),
-            Act::Trespass => (-0.2, 0.3),
-            Act::Saved => (0.8, 0.9),
-            Act::Healed => (0.5, 0.5),
-            Act::Gift | Act::Kind | Act::Praised => (0.25, 0.2),
-            Act::Won | Act::Built | Act::Explored | Act::Found => (0.12, 0.45),
-            Act::Wed | Act::Born => (0.2, 0.55),
-            Act::Died | Act::Vanished => (0.0, 0.85),
-            Act::Machine => (0.0, 1.0),
-            Act::Arrested => (-0.25, 0.55),
-            Act::Kissed | Act::Courted | Act::Danced => (0.05, 0.4),
-            Act::Parted | Act::Refused => (0.0, 0.4),
-            Act::Wonder | Act::Nightmare => (0.0, 0.5),
+            Deed::Killed => (-1.0, 1.0),
+            Deed::Shot => (-0.8, 0.9),
+            Deed::Hit | Deed::Shocked => (-0.5, 0.6),
+            Deed::Stole => (-0.45, 0.6),
+            Deed::Cheated | Deed::Lied => (-0.35, 0.45),
+            Deed::Insult => (-0.18, 0.25),
+            Deed::Trespass => (-0.2, 0.3),
+            Deed::Saved => (0.8, 0.9),
+            Deed::Healed => (0.5, 0.5),
+            Deed::Gift | Deed::Kind | Deed::Praised => (0.25, 0.2),
+            Deed::Won | Deed::Built | Deed::Explored | Deed::Found => (0.12, 0.45),
+            Deed::Wed | Deed::Born => (0.2, 0.55),
+            Deed::Died | Deed::Vanished => (0.0, 0.85),
+            Deed::Machine => (0.0, 1.0),
+            Deed::Arrested => (-0.25, 0.55),
+            Deed::Kissed | Deed::Courted | Deed::Danced => (0.05, 0.4),
+            Deed::Parted | Deed::Refused => (0.0, 0.4),
+            Deed::Wonder | Deed::Nightmare => (0.0, 0.5),
             _ => (0.02, 0.08),
         }
     }
     pub fn verb(self) -> &'static str {
         match self {
-            Act::Met => "met", Act::Talked => "talked with", Act::Kind => "was good to", Act::Insult => "insulted", Act::Gift => "gave something to", Act::Traded => "traded with",
-            Act::Cheated => "cheated", Act::Stole => "stole from", Act::Hit => "struck", Act::Shot => "shot", Act::Killed => "killed", Act::Saved => "saved", Act::Healed => "tended",
-            Act::Kissed => "kissed", Act::Courted => "courted", Act::Refused => "turned down", Act::Wed => "married", Act::Parted => "left", Act::Born => "had a child with",
-            Act::Died => "buried", Act::Worked => "worked beside", Act::Fired => "dismissed", Act::Built => "built something for", Act::Found => "found", Act::Arrested => "arrested",
-            Act::Fled => "ran from", Act::Fought => "fought", Act::Won => "beat", Act::Lost => "lost to", Act::Vanished => "was the last to see", Act::Machine => "saw a machine take",
-            Act::Trespass => "broke in on", Act::Begged => "begged from", Act::Danced => "danced with", Act::Prayed => "prayed for", Act::Drunk => "drank with", Act::Confided => "confided in",
-            Act::Lied => "lied to", Act::Joined => "went off with", Act::Paid => "paid", Act::Praised => "praised", Act::Shocked => "used a baton on", Act::Explored => "explored with",
-            Act::Wonder => "marvelled with", Act::Nightmare => "dreamed of",
+            Deed::Met => "met", Deed::Talked => "talked with", Deed::Kind => "was good to", Deed::Insult => "insulted", Deed::Gift => "gave something to", Deed::Traded => "traded with",
+            Deed::Cheated => "cheated", Deed::Stole => "stole from", Deed::Hit => "struck", Deed::Shot => "shot", Deed::Killed => "killed", Deed::Saved => "saved", Deed::Healed => "tended",
+            Deed::Kissed => "kissed", Deed::Courted => "courted", Deed::Refused => "turned down", Deed::Wed => "married", Deed::Parted => "left", Deed::Born => "had a child with",
+            Deed::Died => "buried", Deed::Worked => "worked beside", Deed::Fired => "dismissed", Deed::Built => "built something for", Deed::Found => "found", Deed::Arrested => "arrested",
+            Deed::Fled => "ran from", Deed::Fought => "fought", Deed::Won => "beat", Deed::Lost => "lost to", Deed::Vanished => "was the last to see", Deed::Machine => "saw a machine take",
+            Deed::Trespass => "broke in on", Deed::Begged => "begged from", Deed::Danced => "danced with", Deed::Prayed => "prayed for", Deed::Drunk => "drank with", Deed::Confided => "confided in",
+            Deed::Lied => "lied to", Deed::Joined => "went off with", Deed::Paid => "paid", Deed::Praised => "praised", Deed::Shocked => "used a baton on", Deed::Explored => "explored with",
+            Deed::Wonder => "marvelled with", Deed::Nightmare => "dreamed of",
         }
     }
 }
@@ -127,7 +127,7 @@ impl Act {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Memory {
     pub when: f64,
-    pub act: Act,
+    pub act: Deed,
     /// who did it, and to whom; 0 is nobody in particular
     pub by: Id,
     pub to: Id,

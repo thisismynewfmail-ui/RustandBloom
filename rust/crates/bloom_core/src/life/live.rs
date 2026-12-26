@@ -1,0 +1,292 @@
+//! A person in the flesh: where they stand, what their hands are doing, what they mean
+//! to do next.
+
+use super::med::Part;
+use super::person::Id;
+use super::space::{Bulk, Touch, Way};
+use crate::anim::clip::Act;
+use crate::anim::Stance;
+use crate::mood::Mood;
+use crate::rng::Rng;
+use glam::Vec3;
+use rustc_hash::FxHashMap;
+use std::collections::VecDeque;
+
+/// One thing to do, in order.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Step {
+    Go { to: Vec3, ok: f32, pace: Pace },
+    /// come up to someone and stop at a civil distance
+    Near { who: Id, gap: f32, pace: Pace },
+    Face(Vec3),
+    Sit { at: Vec3, yaw: f32, h: f32 },
+    Lie { at: Vec3, yaw: f32, h: f32 },
+    Up,
+    Do { act: Act, secs: f32, at: Option<Vec3> },
+    Hold { right: u16, left: u16 },
+    /// talk with someone until it is talked out
+    Talk { who: Id, turns: u8 },
+    /// ask for something over a counter
+    Order { of: Id, what: u16 },
+    Wait(f32),
+    /// what the errand was for, until its time is up
+    Stay(Stay),
+    Lock { cell: (i32, i32, i32), shut: bool },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Pace { #[default] Walk, Stroll, Brisk, Run, Sneak }
+impl Pace {
+    pub fn speed(self) -> f32 {
+        match self { Pace::Walk => 1.38, Pace::Stroll => 0.95, Pace::Brisk => 1.9, Pace::Run => 4.6, Pace::Sneak => 0.75 }
+    }
+}
+
+/// How the time is spent once there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stay { Bed, Bench, Serve, Seat, Mill, Field, Patrol, Pray, Dance, Watch, Study, Teach, Play, Hide, Build, Beg, Mourn, Still }
+
+/// Whatever has hold of someone's attention.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Focus {
+    pub at: Vec3,
+    pub who: Id,
+    pub pull: f32,
+    pub until: f32,
+}
+
+/// Someone noticed, and how sure one is of it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Seen {
+    pub id: Id,
+    pub at: Vec3,
+    /// 0 a flicker .. 1 certain
+    pub sure: f32,
+    /// clarity of the last look
+    pub clear: f32,
+    pub t: f32,
+}
+
+/// Feeling that arrives through the skin.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Felt {
+    pub part: Part,
+    pub by: Id,
+    pub force: f32,
+    pub t: f32,
+    pub kind: Feel,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Feel { Bump, Pat, Grab, Blow, Current, Heat }
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Line {
+    pub text: String,
+    pub to: Id,
+    pub t: f32,
+    pub secs: f32,
+    pub loud: f32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Chat {
+    pub with: Id,
+    pub lead: bool,
+    pub left: u8,
+    pub next: f32,
+    pub mine: bool,
+    pub last: Option<super::talk::Topic>,
+    pub secs: f32,
+}
+
+/// The body overruling the plan.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum React {
+    #[default]
+    None,
+    Startle { t: f32 },
+    Gawk { at: Vec3, who: Id, t: f32 },
+    Flee { from: Vec3, t: f32 },
+    Cower { t: f32 },
+    Yield { to: Id, t: f32 },
+    Fight { foe: Id, t: f32 },
+    Arrest { who: Id, t: f32 },
+    Help { who: Id, t: f32 },
+    /// knocked down or out
+    Down { t: f32 },
+    /// somebody is speaking to them: stand still and listen
+    Held { by: Id },
+    Follow { who: Id },
+}
+impl React {
+    pub fn is_none(&self) -> bool {
+        *self == React::None
+    }
+    pub fn urgent(&self) -> bool {
+        matches!(self, React::Flee { .. } | React::Cower { .. } | React::Fight { .. } | React::Yield { .. } | React::Down { .. } | React::Arrest { .. })
+    }
+}
+
+pub struct Live {
+    pub id: Id,
+    pub pos: Vec3,
+    pub vel: Vec3,
+    pub yaw: f32,
+    pub stance: Stance,
+    pub act: Act,
+    pub rate: f32,
+    pub tgt: Option<Vec3>,
+    pub seat: f32,
+    /// item ids in the hands: left, right
+    pub hold: [u16; 2],
+    pub bulk: Bulk,
+    pub tall: f32,
+    pub touch: Touch,
+    pub anchored: bool,
+    // ---- going somewhere
+    pub way: Vec<Way>,
+    pub wi: usize,
+    pub goal: Option<Vec3>,
+    pub far: VecDeque<Vec3>,
+    pub stuck: f32,
+    pub tries: u8,
+    pub was: Vec3,
+    pub dare: f32,
+    pub doors: Vec<((i32, i32, i32), f32)>,
+    // ---- meaning to
+    pub plan: VecDeque<Step>,
+    pub t: f32,
+    pub sub: f32,
+    pub arrived: bool,
+    pub idle: f32,
+    // ---- noticing
+    pub seen: Vec<Seen>,
+    pub felt: Vec<Felt>,
+    pub focus: Focus,
+    pub gaze: Vec3,
+    /// where the head points relative to the body, radians
+    pub head: f32,
+    pub heat: Mood,
+    pub react: React,
+    pub met: FxHashMap<Id, f64>,
+    // ---- speaking
+    pub say: Option<Line>,
+    pub chat: Option<Chat>,
+    pub busy_with_you: bool,
+    // ---- fighting
+    pub cool: f32,
+    pub aim: f32,
+    pub drawn: bool,
+    pub load: u32,
+    pub blood_t: f32,
+    pub lit: f32,
+    pub look_key: u64,
+    pub rng: Rng,
+    /// ropes and cuffs
+    pub bound: Bound,
+    pub air_t: f32,
+}
+
+/// How someone is held.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Bound { #[default] Free, Cuffed, Tied, Hung }
+
+impl Live {
+    pub fn new(id: Id, pos: Vec3, yaw: f32, tall: f32, seed: u64) -> Live {
+        Live {
+            id,
+            pos,
+            vel: Vec3::ZERO,
+            yaw,
+            stance: Stance::Stand,
+            act: Act::None,
+            rate: 1.0,
+            tgt: None,
+            seat: 0.0,
+            hold: [0; 2],
+            bulk: Bulk { r: 0.24, h: tall },
+            tall,
+            touch: Touch::default(),
+            anchored: false,
+            way: vec![],
+            wi: 0,
+            goal: None,
+            far: VecDeque::new(),
+            stuck: 0.0,
+            tries: 0,
+            was: pos,
+            dare: 0.0,
+            doors: vec![],
+            plan: VecDeque::new(),
+            t: 0.0,
+            sub: 0.0,
+            arrived: false,
+            idle: 0.0,
+            seen: vec![],
+            felt: vec![],
+            focus: Focus::default(),
+            gaze: pos + dir_of(yaw) * 4.0 + Vec3::Y * tall * 0.93,
+            head: 0.0,
+            heat: Mood::default(),
+            react: React::None,
+            met: FxHashMap::default(),
+            say: None,
+            chat: None,
+            busy_with_you: false,
+            cool: 0.0,
+            aim: 0.0,
+            drawn: false,
+            load: 0,
+            blood_t: 0.0,
+            lit: 1.0,
+            look_key: 0,
+            rng: Rng::new(seed ^ (id as u64) << 20),
+            bound: Bound::Free,
+            air_t: 0.0,
+        }
+    }
+    pub fn eye(&self) -> Vec3 {
+        let h = match self.stance {
+            Stance::Sit => self.seat + self.tall * 0.44,
+            Stance::Floor => self.tall * 0.44,
+            Stance::Kneel => self.tall * 0.68,
+            Stance::Lie | Stance::Side | Stance::Down => self.seat + 0.2,
+            Stance::Crouch => self.tall * 0.70,
+            Stance::Crawl => self.tall * 0.42,
+            Stance::Swim => 0.1,
+            _ => self.tall * 0.925,
+        };
+        self.pos + Vec3::Y * h
+    }
+    /// Which way the eyes point.
+    pub fn look(&self) -> Vec3 {
+        (self.gaze - self.eye()).normalize_or(dir_of(self.yaw + self.head))
+    }
+    /// Forget the way there, not the reason for going.
+    pub fn halt(&mut self) {
+        self.way.clear();
+        self.wi = 0;
+        self.goal = None;
+        self.far.clear();
+        self.stuck = 0.0;
+        self.tries = 0;
+    }
+    pub fn play(&mut self, act: Act, secs: f32) {
+        self.plan.push_front(Step::Do { act, secs, at: None });
+    }
+    pub fn feel(&mut self, n: &str, v: f32) {
+        self.heat.add(n, v);
+    }
+}
+
+/// Unit vector for a yaw: forward is -Z at zero.
+pub fn dir_of(yaw: f32) -> Vec3 {
+    Vec3::new(-yaw.sin(), 0.0, -yaw.cos())
+}
+pub fn yaw_of(d: Vec3) -> f32 {
+    (-d.x).atan2(-d.z)
+}
+pub fn wrap(a: f32) -> f32 {
+    let t = std::f32::consts::TAU;
+    (a + t * 0.5).rem_euclid(t) - t * 0.5
+}

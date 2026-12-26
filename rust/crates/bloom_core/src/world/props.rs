@@ -598,6 +598,36 @@ pub fn station(b: Id, culture: u8, seed: u32) -> Vec<Quad> {
     m.q
 }
 
+/// Height of the seat or mattress, metres: the top of whatever is under the middle.
+pub fn rest_height(k: u16, culture: u8, tier: u8) -> f32 {
+    type Cache = std::sync::Mutex<rustc_hash::FxHashMap<(u16, u8, u8), f32>>;
+    static C: std::sync::OnceLock<Cache> = std::sync::OnceLock::new();
+    let c = C.get_or_init(Default::default);
+    if let Some(h) = c.lock().expect("never poisoned").get(&(k, culture, tier)) {
+        return *h;
+    }
+    let sleep = matches!(DEFS[k as usize].what, Use::Sleep(_));
+    let mut best: Option<f32> = Option::None;
+    for q in model(k, culture, tier, 3, 1.0) {
+        if q.n.y < 0.8 {
+            continue;
+        }
+        let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+        for p in q.p {
+            lo = lo.min(p / 32.0);
+            hi = hi.max(p / 32.0);
+        }
+        let y = hi.y;
+        if lo.x < 0.04 && hi.x > -0.04 && lo.z < 0.06 && hi.z > -0.06 && y > 0.04 && y < 0.85 {
+            // the lowest bunk, but the top of a cushion
+            best = Some(match best { Some(b) if sleep => if y - b > 0.35 { b } else { b.max(y) }, Some(b) => b.max(y), Option::None => y });
+        }
+    }
+    let h = best.unwrap_or(if sleep { 0.5 } else { 0.45 });
+    c.lock().expect("never poisoned").insert((k, culture, tier), h);
+    h
+}
+
 pub fn kind(name: &str) -> Option<u16> {
     DEFS.iter().position(|d| d.name == name).map(|i| i as u16)
 }
@@ -605,6 +635,18 @@ pub fn kind(name: &str) -> Option<u16> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn seats_are_at_sitting_height() {
+        for (k, d) in DEFS.iter().enumerate() {
+            let h = |c| rest_height(k as u16, c, 2);
+            match d.what {
+                Use::Sit(_) => assert!((0.08..0.85).contains(&h(0)), "{} {}", d.name, h(0)),
+                Use::Sleep(_) => assert!((0.05..0.75).contains(&h(1)), "{} {}", d.name, h(1)),
+                _ => {}
+            }
+        }
+        eprintln!("chair {} sofa {} bed {} double {} bunk {} cot {}", rest_height(p::CHAIR, 0, 2), rest_height(p::SOFA, 0, 2), rest_height(p::BED, 0, 2), rest_height(p::DOUBLE_BED, 1, 3), rest_height(p::BUNK, 4, 1), rest_height(p::COT, 0, 0));
+    }
     #[test]
     fn every_culture_and_class_has_its_own_hundred() {
         assert!(COUNT_P >= 100, "{COUNT_P}");

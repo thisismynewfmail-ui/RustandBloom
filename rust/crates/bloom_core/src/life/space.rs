@@ -25,6 +25,8 @@ pub const DEEP: u16 = 64;
 pub const COVER: u16 = 128;
 /// A stair: half a block at a time, in stride.
 pub const STAIR: u16 = 256;
+/// which way a stair climbs, two bits
+const RISES: u16 = 9;
 
 /// One surface a person could stand on.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -134,7 +136,7 @@ impl Spans {
                             }
                             Kind::Door => flags |= DOOR | if meta(s) & 16 != 0 { LOCKED } else { 0 },
                             Kind::Ladder | Kind::Vine => flags |= CLIMB,
-                            Kind::Mat if (shape::STAIR..=6).contains(&(meta(s) & 31)) => flags |= STAIR,
+                            Kind::Mat if (shape::STAIR..=6).contains(&(meta(s) & 31)) => flags |= STAIR | (meta(s) & 31).wrapping_sub(shape::STAIR) << RISES,
                             _ => {}
                         }
                         if fast()[id(s) as usize].flags & f::COVER != 0 {
@@ -174,6 +176,11 @@ fn surface(s: State) -> bool {
     stand_height(s).is_some_and(|h| h >= 0.94)
 }
 
+/// The tops of fences and garden walls, which are for cats.
+fn thin(s: State) -> bool {
+    matches!(fast()[id(s) as usize].kind, Kind::Mat | Kind::Glass) && matches!(meta(s) & 31, shape::WALL | shape::FENCE | shape::PANE | shape::POST | shape::THIN | shape::BEAM_X | shape::BEAM_Z)
+}
+
 /// Feet height inside cell `s` given what lies beneath it.
 fn foothold(below: State, s: State) -> Option<f32> {
     let q = &fast()[id(s) as usize];
@@ -186,6 +193,7 @@ fn foothold(below: State, s: State) -> Option<f32> {
             _ => {}
         },
         Kind::Layer => return Some((((meta(s) & 7) + 1) as f32 / 8.0).min(0.94)),
+        _ if thin(below) => return None,
         Kind::Liquid => return (surface(below) || full_opaque(below)).then_some(0.0),
         _ if !passable(s) => return None,
         _ => {}
@@ -316,8 +324,16 @@ impl Space {
     /// whether it arrives.
     pub fn path(&mut self, store: &Store, from: Vec3, to: Vec3, ok: f32, legs: &Legs, most: usize) -> (Vec<Way>, bool) {
         let mut last: Vec<((i32, i32), Option<Arc<Spans>>)> = Vec::with_capacity(16);
-        let Some(first) = self.stand(store, from) else { return (vec![], false) };
-        let (sx, sz) = (from.x.floor() as i32, from.z.floor() as i32);
+        let (mut sx, mut sz) = (from.x.floor() as i32, from.z.floor() as i32);
+        let mut first = self.stand(store, from).filter(|s| (s.height() - from.y).abs() < 1.3);
+        if first.is_none() {
+            // half off a kerb or squeezed against a table: begin from the nearest sound footing
+            if let Some(p) = self.beside(store, from, 1, |q| (q - from).length()) {
+                (sx, sz) = (p.x.floor() as i32, p.z.floor() as i32);
+                first = self.stand(store, p);
+            }
+        }
+        let Some(first) = first else { return (vec![], false) };
         let tall = ((legs.tall * 8.0) as u8).max(8);
         let h = |x: i32, y: f32, z: i32| {
             let (dx, dz) = ((x as f32 + 0.5 - to.x).abs(), (z as f32 + 0.5 - to.z).abs());
@@ -402,6 +418,14 @@ impl Space {
                         gait = Gait::Swim;
                     } else if t.flags & WET != 0 {
                         c *= 2.2;
+                    }
+                    // stairs are taken head on, or side by side with others climbing the same way
+                    if (me.flags | t.flags) & STAIR != 0 {
+                        let along = |s: &Span| s.flags & STAIR == 0 || (s.flags >> RISES & 3) as usize % 2 == d % 2;
+                        let abreast = me.flags & t.flags & STAIR != 0 && me.flags >> RISES & 3 == t.flags >> RISES & 3 && me.y == t.y;
+                        if d >= 4 || !(along(&me) && along(t) || abreast) {
+                            continue;
+                        }
                     }
                     // the gap must also be tall enough at the threshold between levels
                     let gap = (clear as f32 / 8.0).min(me.height() + me.clear as f32 / 8.0 - t.height()).min(clear as f32 / 8.0);
@@ -500,7 +524,7 @@ impl Space {
         let d = b - a;
         let len = d.x.hypot(d.z);
         if len < 0.01 {
-            return true;
+            return d.y.abs() < 0.6;
         }
         let side = Vec3::new(-d.z, 0.0, d.x) / len * 0.32;
         let n = (len / 0.35).ceil() as i32;
@@ -520,6 +544,10 @@ impl Space {
                     return false;
                 }
                 y = q.height();
+            }
+            // the same floor all the way, not the one below
+            if (y - b.y).abs() > 0.6 {
+                return false;
             }
         }
         true
@@ -632,8 +660,11 @@ fn overlap(b: &[f32; 6], p: Vec3, k: Bulk) -> bool {
 }
 
 /// Move a body through the world for one step: walls stop it, low steps lift it.
-pub fn slide(sol: &Solid, r: &mut Reader, pos: &mut Vec3, vel: &mut Vec3, k: Bulk, dt: f32, step: f32) -> Touch {
+pub fn slide(sol: &mut Solid, r: &mut Reader, pos: &mut Vec3, vel: &mut Vec3, k: Bulk, dt: f32, step: f32) -> Touch {
     let mut t = Touch::default();
+    // whatever one is already inside of does not hold one there
+    let at = *pos;
+    sol.b.retain(|b| !overlap(b, at, k) || b[4] - at.y < 0.05);
     let was = vel.y;
     let mut d = *vel * dt;
     // vertical first so that walking off a kerb feels like walking
@@ -697,16 +728,6 @@ pub fn slide(sol: &Solid, r: &mut Reader, pos: &mut Vec3, vel: &mut Vec3, k: Bul
             t.wall.z = -d.z.signum();
             vel.z = 0.0;
             d.z = 0.0;
-        }
-    }
-    // caught inside something, such as a block placed on top of them: pop upward
-    if sol.hits(*pos, k) {
-        for i in 1..=8 {
-            let up = *pos + Vec3::Y * (i as f32 * 0.25);
-            if !sol.hits(up, k) {
-                *pos = up;
-                break;
-            }
         }
     }
     t.ground |= was <= 0.0 && sol.hits(*pos - Vec3::Y * 0.03, k);
@@ -995,7 +1016,7 @@ mod tests {
                 vel.z = v.z;
                 vel.y -= 24.0 / 60.0;
                 sol.gather(&mut r, None, p - Vec3::splat(1.0), p + Vec3::new(1.0, 3.0, 1.0));
-                t = slide(&sol, &mut r, &mut p, &mut vel, k, 1.0 / 60.0, 0.6);
+                t = slide(&mut sol, &mut r, &mut p, &mut vel, k, 1.0 / 60.0, 0.6);
             }
             (p, t)
         };

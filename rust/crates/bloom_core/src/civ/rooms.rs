@@ -269,6 +269,10 @@ fn stairwell(sh: &Shell, lo: i32, hi: i32, taken: &[Well], here: &dyn Fn(i32, i3
                 if !(rect.z0..=rect.z1).all(|b| (rect.x0..=rect.x1).all(|a| inside(a, b))) || taken.iter().any(|w| w.rect.hits(&rect)) {
                     continue;
                 }
+                // nobody should open the front door onto the side of a staircase
+                if lo == 0 && sh.doors.iter().any(|(x, z, d)| (1..=2).any(|k| rect.has(x - DIR[*d].0 * k, z - DIR[*d].1 * k))) {
+                    continue;
+                }
                 for low in [true, false] {
                     // hug a wall on the flight's side, stay away from the front door
                     let wall = if along_z { if low { x == x0 } else { x + 1 == x1 } } else if low { z == z0 } else { z + 1 == z1 };

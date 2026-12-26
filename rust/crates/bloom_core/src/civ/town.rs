@@ -27,7 +27,7 @@ pub const WALL_T: u8 = 5;
 pub const GREEN: u8 = 6;
 
 /// Somewhere inside a building that matters to the people who use it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 pub struct Spot {
     /// world position of the thing itself
     pub at: [f32; 3],

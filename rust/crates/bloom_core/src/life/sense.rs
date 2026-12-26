@@ -1,0 +1,1077 @@
+//! The nervous system: eyes with a real field of view, ears, skin, attention, and what
+//! each of them does to a person's heart before the mind has caught up.
+
+use super::item::{self, *};
+use super::live::*;
+use super::mind::Goal;
+use super::person::{Id, *};
+use super::space;
+use super::stage::*;
+use super::talk::{self, Topic};
+use crate::anim::clip::Act;
+use crate::anim::Stance;
+use crate::civ::arch::*;
+use crate::civ::town::SpotKind;
+use crate::world::block::*;
+use crate::world::chunk::Reader;
+use crate::world::props::{self, p, Use};
+use glam::Vec3;
+
+/// How well something at an angle from the line of sight is seen, 0..1. The sharp
+/// middle is some thirty degrees across; the corner of the eye reaches past ninety.
+pub fn field(ang: f32) -> f32 {
+    if ang < 0.5 { 1.0 } else if ang < 1.05 { 1.0 - (ang - 0.5) / 0.55 * 0.6 } else if ang < 1.75 { 0.4 - (ang - 1.05) / 0.7 * 0.36 } else { 0.0 }
+}
+/// Metres at which a grown person in daylight becomes a smudge.
+pub const SIGHT: f32 = 44.0;
+
+impl Stage {
+    /// How clearly `a` can make out `s` this instant.
+    pub fn clarity(&self, r: &mut Reader, eye: Vec3, look: Vec3, s: &Shade) -> f32 {
+        let to = s.eye - eye;
+        let d = to.length();
+        let f = field(look.angle_between(to));
+        if f <= 0.0 {
+            return 0.0;
+        }
+        let range = SIGHT * (0.22 + 0.78 * s.lit) * (0.6 + 0.4 * s.tall / 1.65);
+        if d > range {
+            return 0.0;
+        }
+        let mut v = f * (1.0 - d / range).powf(0.7) * (1.0 + (s.vel.length() * 0.18).min(0.5));
+        if s.sneak {
+            v *= 0.5;
+            // crouched in tall grass one is mostly grass
+            let c = s.pos.floor().as_ivec3();
+            if fast()[id(r.get(c.x, c.y, c.z)) as usize].flags & f::COVER != 0 {
+                v *= 0.3;
+            }
+        }
+        if v < 0.02 {
+            return 0.0;
+        }
+        let chest = s.pos + (s.eye - s.pos) * 0.72;
+        v * space::sight(r, eye, s.eye).max(space::sight(r, eye, chest) * 0.8)
+    }
+
+    /// Everything that reaches someone from outside, and where it draws their eyes.
+    pub fn notice(&mut self, a: &mut Live, noises: &[Noise], dt: f32) {
+        if !self.soc.p(a.id).alive() {
+            return;
+        }
+        for s in &mut a.seen {
+            s.sure -= dt * 0.07;
+            s.t += dt;
+        }
+        a.seen.retain(|s| s.sure > 0.02);
+        for f in &mut a.felt {
+            f.t += dt;
+        }
+        a.felt.retain(|f| f.t < 6.0);
+        let asleep = matches!(a.plan.front(), Some(Step::Stay(Stay::Bed))) && a.anchored;
+        // ---- ears
+        for n in noises {
+            if n.by == a.id {
+                continue;
+            }
+            let d = (n.at - a.pos).length();
+            let heard = n.loud / (1.0 + d * d * 0.05) * if asleep { 0.25 } else { 1.0 };
+            if heard > 0.35 && !a.react.urgent() {
+                if heard > a.focus.pull {
+                    a.focus = Focus { at: n.at, who: n.by, pull: heard.min(1.6), until: self.time + 1.6 };
+                }
+                if asleep && heard > 0.9 {
+                    self.wake(a);
+                }
+                if n.dire && a.react.is_none() {
+                    self.alarmed(a, n.at, n.by, heard);
+                }
+            }
+        }
+        let tick = (self.time * 20.0) as u32;
+        // ---- skin
+        if (tick + a.id) % 2 == 0 && !a.anchored {
+            let me = a.pos;
+            let hit = self.near(me, 0.55).find(|s| s.id != a.id && (s.pos.y - me.y).abs() < 1.4 && s.vel.length() > 0.5).copied();
+            if let Some(s) = hit {
+                if !a.felt.iter().any(|f| f.by == s.id && f.t < 1.5) {
+                    self.touched(a, Felt { part: side_part(a, s.pos), by: s.id, force: s.vel.length(), t: 0.0, kind: Feel::Bump });
+                }
+            }
+        }
+        // ---- eyes
+        if (tick + a.id) % 5 == 0 && !asleep && a.stance != Stance::Down {
+            let (eye, look) = (a.eye(), a.look());
+            let eyes = self.soc.p(a.id).body.eyes();
+            let acuity = eyes[0].max(eyes[1]);
+            let store = self.store.clone();
+            let mut r = Reader::new(&store);
+            let v: Vec<Shade> = self.near(a.pos, 34.0).filter(|s| s.id != a.id).copied().collect();
+            for s in v {
+                let c = self.clarity(&mut r, eye, look, &s) * acuity;
+                if c <= 0.02 {
+                    continue;
+                }
+                let gain = c * 0.25 * 3.2;
+                let fresh = match a.seen.iter_mut().find(|q| q.id == s.id) {
+                    Some(q) => {
+                        let was = q.sure;
+                        q.sure = (q.sure + gain).min(1.0);
+                        q.at = s.eye;
+                        q.clear = c;
+                        q.t = 0.0;
+                        was < 0.5 && q.sure >= 0.5
+                    }
+                    None => {
+                        a.seen.push(Seen { id: s.id, at: s.eye, sure: gain.min(1.0), clear: c, t: 0.0 });
+                        gain >= 0.5
+                    }
+                };
+                if fresh && !a.react.urgent() {
+                    self.appraise(a, &s);
+                }
+            }
+        }
+        self.attend(a, dt, asleep);
+    }
+
+    /// Choose what to look at, and look at it.
+    fn attend(&mut self, a: &mut Live, dt: f32, asleep: bool) {
+        let ahead = a.eye() + dir_of(a.yaw) * 6.0 - Vec3::Y * 0.25;
+        if asleep || a.stance == Stance::Down {
+            a.gaze = ahead;
+            a.head = 0.0;
+            return;
+        }
+        if self.time > a.focus.until {
+            // weigh everything in view against everything else
+            let mut best = Focus { at: ahead, who: 0, pull: 0.30, until: self.time + a.rng.range(0.7, 2.2) };
+            let speed = a.vel.length();
+            if let Some(t) = a.tgt {
+                best = Focus { at: t, who: 0, pull: 0.62, until: self.time + a.rng.range(0.5, 1.4) };
+            } else if speed > 0.4 {
+                best.at = a.eye() + a.vel.normalize_or_zero() * 5.0 - Vec3::Y * a.rng.range(0.2, 0.9);
+            } else if a.rng.chance(0.5) {
+                let w = a.yaw + a.rng.range(-1.1, 1.1);
+                best.at = a.eye() + dir_of(w) * a.rng.range(3.0, 14.0) + Vec3::Y * a.rng.range(-0.8, 1.2);
+                best.pull = 0.24;
+            }
+            let was = a.focus.who;
+            let chatty = a.chat.as_ref().map(|c| c.with);
+            for s in &a.seen {
+                if s.sure < 0.25 || s.t > 0.6 {
+                    continue;
+                }
+                let t = self.soc.p(a.id).tie(s.id).copied();
+                let (like, love, fear, known) = t.map_or((0.0, 0.0, 0.0, 0.0), |t| (t.like, t.love, t.fear, t.known));
+                let d = (s.at - a.pos).length();
+                let mut w = 0.16 + like.abs() * 0.22 + love * 0.5 + fear * 0.6 + (1.0 - known) * 0.10 - d * 0.012 + a.rng.f32() * 0.25;
+                if s.id == PLAYER {
+                    w += 0.12;
+                }
+                if chatty == Some(s.id) {
+                    w += 0.9;
+                }
+                if was == s.id && chatty != Some(s.id) {
+                    // one looks away before it becomes staring
+                    w -= 0.35 - love * 0.3;
+                }
+                if w > best.pull {
+                    best = Focus { at: s.at, who: s.id, pull: w, until: self.time + a.rng.range(0.6, 1.8) * (1.0 + love) };
+                }
+            }
+            if let React::Held { by } | React::Follow { who: by } = a.react {
+                if let Some(s) = self.shade(by) {
+                    if matches!(a.react, React::Held { .. }) || a.rng.chance(0.4) {
+                        best = Focus { at: s.eye, who: by, pull: 1.0, until: self.time + a.rng.range(1.0, 2.4) };
+                    }
+                }
+            }
+            a.focus = best;
+        }
+        if a.focus.who != 0 {
+            if let Some(s) = self.shade(a.focus.who) {
+                a.focus.at = s.eye;
+            }
+        }
+        // the eyes jump; what they rest on wanders a little
+        let j = 0.05 * (a.focus.at - a.eye()).length().min(4.0);
+        let n = |k: f32| ((self.time * 0.9 + k + a.id as f32).sin() * 1.7 + (self.time * 2.3 + k * 3.0).sin()) * 0.3;
+        let goal = a.focus.at + Vec3::new(n(0.0), n(1.3) * 0.6, n(2.1)) * j;
+        let k = 1.0 - (-dt * 16.0).exp();
+        a.gaze += (goal - a.gaze) * k;
+        let d = a.gaze - a.eye();
+        let off = wrap(yaw_of(d) - a.yaw);
+        if off.abs() > 1.28 {
+            // the neck has turned as far as it goes: bring the body round, or let it be
+            let idle = a.vel.length() < 0.2 && !a.anchored && a.tgt.is_none();
+            if idle && a.focus.pull > 0.36 {
+                let y = yaw_of(d);
+                self.turn(a, y, dt * 0.6);
+            } else if off.abs() > 1.7 {
+                a.focus.until = 0.0;
+            }
+        }
+        a.head = off.clamp(-1.2, 1.2);
+    }
+
+    pub fn wake(&mut self, a: &mut Live) {
+        if matches!(a.plan.front(), Some(Step::Stay(Stay::Bed))) {
+            a.feel("surprise", 0.5);
+            a.stance = Stance::Sit;
+            a.plan.push_front(Step::Wait(2.5));
+        }
+    }
+
+    /// Something touched them. Who, where and how decide what it means.
+    pub fn touched(&mut self, a: &mut Live, f: Felt) {
+        let t = self.soc.p(a.id).tie(f.by).copied().unwrap_or(Tie::new(f.by, 0.0));
+        let ph = self.soc.p_mut(a.id).pheno();
+        let shy = 0.4 + 0.25 * ph.temper.neuro;
+        let grown = self.soc.p(a.id).adult(&self.soc.clock);
+        match f.kind {
+            Feel::Bump => {
+                if f.force > 2.6 {
+                    a.feel("surprise", 0.35);
+                    a.feel("anger", 0.12 * (1.0 + ph.temper.aggro.max(0.0)) * (1.0 - t.like.max(0.0)));
+                    if a.react.is_none() && a.chat.is_none() {
+                        a.react = React::Startle { t: 0.5 };
+                    }
+                    if f.by == PLAYER && a.rng.chance(0.5) {
+                        let now = self.soc.clock.t;
+                        let q = self.soc.p_mut(a.id).tie_mut(PLAYER, now);
+                        q.like = (q.like - 0.02).max(-1.0);
+                    }
+                }
+                if f.by == PLAYER || a.rng.chance(0.1) {
+                    a.focus = Focus { at: a.eye(), who: f.by, pull: 0.9, until: self.time + 1.1 };
+                }
+            }
+            Feel::Pat => {
+                if t.like > 0.25 {
+                    a.feel("joy", 0.25);
+                    if t.love > 0.3 && grown {
+                        a.feel("love", 0.3);
+                    }
+                } else {
+                    a.feel("surprise", 0.3);
+                    a.feel("shame", shy * 0.2);
+                }
+                a.focus = Focus { at: a.eye(), who: f.by, pull: 1.0, until: self.time + 1.6 };
+            }
+            Feel::Grab => {
+                a.feel("fear", (0.45 - t.trust * 0.4).max(0.05));
+                a.feel("anger", (0.3 - t.like * 0.3).max(0.0));
+                a.focus = Focus { at: a.eye(), who: f.by, pull: 1.3, until: self.time + 1.5 };
+            }
+            Feel::Blow | Feel::Current | Feel::Heat => {
+                a.feel("pain", (f.force * ph.med.pain).min(1.0));
+                a.feel("fear", 0.3);
+            }
+        }
+        a.felt.push(f);
+    }
+
+    /// The first moment of recognition.
+    fn appraise(&mut self, a: &mut Live, s: &Shade) {
+        let now = self.soc.clock.t;
+        let me = self.soc.p_mut(a.id).pheno();
+        let q = self.soc.p(a.id);
+        let grown = q.adult(&self.soc.clock);
+        let role = q.role;
+        let t = q.tie(s.id).copied();
+        let like = t.map_or(0.0, |t| t.like);
+        let brave = 0.35 * me.temper.aggro + 0.25 * me.temper.self_control - 0.35 * me.temper.neuro + if role.armed() { 0.9 } else { 0.0 };
+        let busy = a.chat.is_some() || a.busy_with_you;
+        match s.kind {
+            Being::Machine => {
+                a.feel("fear", 0.9);
+                a.feel("surprise", 0.8);
+                self.utter(a, 0, &Topic::Alarm);
+                a.react = if brave > 0.7 && role.armed() { React::Fight { foe: s.id, t: 0.0 } } else { React::Flee { from: s.pos, t: 14.0 } };
+                return;
+            }
+            Being::Beast => return,
+            _ => {}
+        }
+        if s.down {
+            // somebody on the ground
+            a.feel("surprise", 0.6);
+            a.feel("fear", 0.35);
+            let dead = !self.soc.p(s.id).alive();
+            if like > 0.3 && dead {
+                a.feel("grief", 0.8);
+            }
+            self.utter(a, 0, &Topic::Shock);
+            a.react = if !dead && me.temper.empathy > -0.4 && grown { React::Help { who: s.id, t: 0.0 } } else { React::Gawk { at: s.pos, who: s.id, t: 3.5 } };
+            if role.law() {
+                let town = self.soc.p(a.id).town;
+                self.soc.towns[town as usize].alarm = (self.soc.towns[town as usize].alarm + 0.2).min(1.0);
+            }
+            return;
+        }
+        let wanted = self.soc.p(s.id).wanted;
+        if role.law() && wanted > 8.0 && !busy {
+            self.utter(a, s.id, &Topic::Halt);
+            a.react = React::Arrest { who: s.id, t: 0.0 };
+            return;
+        }
+        if s.drawn && !self.soc.p(s.id).role.law() && like < 0.5 {
+            a.feel("fear", (0.35 - brave * 0.3).clamp(0.0, 0.8));
+            if role.law() {
+                self.utter(a, s.id, &Topic::Halt);
+                a.react = React::Gawk { at: s.pos, who: s.id, t: 3.0 };
+            } else if brave < 0.0 && a.rng.chance(0.5) && !busy {
+                a.react = React::Flee { from: s.pos, t: 6.0 };
+            } else {
+                a.focus = Focus { at: s.eye, who: s.id, pull: 1.1, until: self.time + 3.0 };
+            }
+            return;
+        }
+        if s.foe != 0 && !role.armed() {
+            a.feel("fear", 0.25);
+            a.react = if brave > -0.1 { React::Gawk { at: s.pos, who: s.id, t: 4.0 } } else { React::Flee { from: s.pos, t: 5.0 } };
+            return;
+        }
+        if (s.blood > 0.03 || s.hurt > 0.45) && grown && me.temper.empathy > -0.2 && !busy && like > -0.4 {
+            self.utter(a, s.id, &Topic::Blood);
+            if a.rng.chance(0.5 + like * 0.4) || matches!(role, Role::Medic | Role::Nurse) {
+                a.react = React::Help { who: s.id, t: 0.0 };
+            }
+            return;
+        }
+        if s.bare > 0.75 && !busy && s.kind != Being::Beast {
+            a.feel("surprise", 0.6);
+            a.feel("shame", 0.2);
+            if a.rng.chance(0.6) {
+                self.utter(a, s.id, &Topic::Naked);
+            }
+            // and look away again, as one does
+            a.focus = Focus { at: s.eye, who: s.id, pull: 1.0, until: self.time + 0.9 };
+            return;
+        }
+        let d = (s.pos - a.pos).length();
+        if let Some(t) = t {
+            if t.love > 0.4 {
+                a.feel("love", 0.4 * t.love);
+                a.feel("joy", 0.25);
+                a.focus = Focus { at: s.eye, who: s.id, pull: 1.0, until: self.time + 2.5 };
+            } else if t.like < -0.35 {
+                a.feel("anger", 0.2);
+            } else if t.fear > 0.4 {
+                a.feel("fear", t.fear * 0.5);
+                if t.fear > 0.6 && brave < 0.3 && !busy && d < 12.0 {
+                    a.react = React::Flee { from: s.pos, t: 5.0 };
+                    return;
+                }
+            }
+            let last = a.met.get(&s.id).copied().unwrap_or(-1e9);
+            if t.known > 0.12 && t.like > -0.1 && d < 9.0 && now - last > 90.0 && !busy && !a.anchored && a.act == Act::None {
+                a.met.insert(s.id, now);
+                a.feel("joy", 0.08 + 0.2 * t.like.max(0.0));
+                a.plan.push_front(Step::Do { act: if t.like > 0.35 { Act::Wave } else { Act::Nod }, secs: 1.0, at: None });
+                a.t = 0.0;
+                if d < 6.0 && a.rng.chance(0.6) {
+                    self.utter(a, s.id, &Topic::Greet);
+                }
+            }
+        }
+    }
+
+    /// A gunshot, a scream, the bell.
+    fn alarmed(&mut self, a: &mut Live, at: Vec3, by: Id, loud: f32) {
+        let me = self.soc.p_mut(a.id).pheno();
+        let role = self.soc.p(a.id).role;
+        a.feel("surprise", 0.7);
+        a.feel("fear", (0.3 + loud * 0.2 + 0.15 * me.temper.neuro).clamp(0.0, 0.9));
+        a.chat = None;
+        a.react = if role.law() {
+            React::Gawk { at, who: by, t: 2.0 }
+        } else if (at - a.pos).length() < 26.0 && a.rng.f32() < 0.55 + 0.2 * me.temper.neuro {
+            React::Flee { from: at, t: 9.0 }
+        } else {
+            React::Startle { t: 0.8 }
+        };
+        if role.law() {
+            a.plan.push_front(Step::Go { to: at, ok: 5.0, pace: Pace::Run });
+            a.t = 0.0;
+        }
+    }
+
+    pub fn deliver(&mut self, to: Id, m: Msg) {
+        let Some(i) = self.at.get(&to).copied() else { return };
+        let Some(mut a) = self.live[i].take() else { return };
+        match m {
+            Msg::Chat { from, turns } => {
+                let free = a.react.is_none() && a.chat.is_none() && !a.busy_with_you && !matches!(a.plan.front(), Some(Step::Stay(Stay::Bed)));
+                if free && self.soc.p(to).alive() {
+                    a.chat = Some(Chat { with: from, lead: false, left: turns, next: 0.0, mine: false, last: None, secs: 0.0 });
+                    a.halt();
+                } else {
+                    self.mail.push((from, Msg::ChatEnd));
+                }
+            }
+            Msg::ChatEnd => a.chat = None,
+            Msg::Say { from, topic, .. } => {
+                if a.say.is_none() && a.react.is_none() {
+                    self.utter(&mut a, from, &topic);
+                    a.focus = Focus { at: a.eye(), who: from, pull: 1.0, until: self.time + 2.0 };
+                }
+            }
+            Msg::Felt(f) => self.touched(&mut a, f),
+            Msg::Look { at, who, pull } => a.focus = Focus { at, who, pull, until: self.time + 1.5 },
+        }
+        self.live[i] = Some(a);
+    }
+
+    /// Say something aloud.
+    pub fn utter(&mut self, a: &mut Live, to: Id, t: &Topic) {
+        let text = talk::line(&self.soc, a.id, to, t, &mut a.rng);
+        let loud = match t { Topic::Alarm | Topic::Fear | Topic::Halt | Topic::Threat | Topic::Pain => 1.0, Topic::Pray => 0.2, _ => 0.5 };
+        self.speak(a, to, text, loud);
+    }
+    pub fn speak(&mut self, a: &mut Live, to: Id, text: String, loud: f32) {
+        let secs = 0.9 + text.chars().count() as f32 * 0.052;
+        a.say = Some(Line { text: text.clone(), to, t: 0.0, secs, loud });
+        self.events.push(Event::Say { who: a.id, to, text, secs, loud });
+        if loud > 0.8 {
+            self.noises.push(Noise { at: a.pos, loud: 14.0, by: a.id, dire: false });
+        }
+    }
+
+    /// Taking turns.
+    pub fn converse(&mut self, a: &mut Live, dt: f32) {
+        let Some(mut c) = a.chat.clone() else { return };
+        c.secs += dt;
+        let Some(s) = self.shade(c.with).copied().filter(|s| (s.pos - a.pos).length() < 7.0 && !s.down) else {
+            a.chat = None;
+            a.act = Act::None;
+            return;
+        };
+        if !a.anchored {
+            self.turn(a, yaw_of(s.pos - a.pos), dt);
+        }
+        a.focus = Focus { at: s.eye, who: s.id, pull: 0.95, until: self.time + 0.3 };
+        // speaking hands, listening heads
+        if a.say.is_none() && a.act != Act::None && a.t > 2.2 {
+            a.act = Act::None;
+        }
+        a.t += dt;
+        if c.lead {
+            c.next -= dt;
+            if c.next <= 0.0 {
+                if c.left == 0 || c.secs > 75.0 {
+                    a.chat = None;
+                    a.act = Act::None;
+                    self.mail.push((c.with, Msg::ChatEnd));
+                    self.parting(a, c.with, c.secs);
+                    return;
+                }
+                let t = match (&c.last, c.mine) {
+                    (None, _) => Topic::Greet,
+                    (Some(l), true) => if a.rng.chance(0.5) { talk::topic(&self.soc, a.id, c.with, &mut a.rng) } else { talk::reply(&self.soc, a.id, c.with, l, &mut a.rng) },
+                    (Some(l), false) => talk::reply(&self.soc, c.with, a.id, l, &mut a.rng),
+                };
+                let t = if c.left == 1 { Topic::Bye } else { t };
+                let text = if c.mine {
+                    let x = talk::line(&self.soc, a.id, c.with, &t, &mut a.rng);
+                    let n = x.chars().count();
+                    self.speak(a, c.with, x, 0.5);
+                    a.act = gesture(&t, &mut a.rng);
+                    a.t = 0.0;
+                    n
+                } else {
+                    self.mail.push((c.with, Msg::Say { from: a.id, topic: t.clone(), secs: 0.0 }));
+                    a.act = if a.rng.chance(0.55) { listen(&t, &mut a.rng) } else { Act::None };
+                    a.t = 0.0;
+                    34
+                };
+                c.next = 1.3 + text as f32 * 0.054;
+                c.last = Some(t);
+                c.mine = !c.mine;
+                c.left -= 1;
+            }
+        } else if a.say.is_some() && a.act == Act::None {
+            a.act = if a.rng.chance(0.5) { Act::Gesture } else { Act::Explain };
+            a.t = 0.0;
+        }
+        a.chat = Some(c);
+    }
+
+    /// How it ends depends on how it went.
+    fn parting(&mut self, a: &mut Live, with: Id, secs: f32) {
+        let m = self.soc.meet(a.id, with, (secs * self.soc.pace / 60.0 * 2.0).max(0.2));
+        let grown = self.soc.p(a.id).adult(&self.soc.clock) && self.soc.p(with).adult(&self.soc.clock);
+        let near = self.shade(with).map(|s| s.pos);
+        if m.quarrel {
+            a.feel("anger", 0.5);
+            a.play(Act::Point, 1.4);
+            self.utter(a, with, &Topic::Insult);
+            self.mail.push((with, Msg::Say { from: a.id, topic: Topic::Insult, secs: 0.0 }));
+            let hot = self.soc.p_mut(a.id).pheno().temper.aggro + a.heat.anger > 1.2;
+            if hot && grown {
+                a.react = React::Fight { foe: with, t: 0.0 };
+            }
+        } else if (m.engaged || m.kiss) && grown {
+            a.feel("love", 0.6);
+            a.feel("joy", 0.5);
+            a.plan.push_front(Step::Do { act: Act::Hug, secs: 3.0, at: near.map(|p| p + Vec3::Y * 1.1) });
+            a.t = 0.0;
+        } else if m.warm[0] > 0.02 {
+            a.feel("joy", 0.2);
+            a.play(if m.warm[0] > 0.05 { Act::Wave } else { Act::Nod }, 1.0);
+            a.t = 0.0;
+        }
+    }
+
+    // ------------------------------------------------------------- the body overrules
+
+    pub fn respond(&mut self, a: &mut Live, dt: f32) -> Vec3 {
+        let mut want = Vec3::ZERO;
+        match a.react {
+            React::None => {}
+            React::Startle { t } => {
+                a.act = Act::Recoil;
+                a.react = if t - dt <= 0.0 { a.act = Act::None; React::None } else { React::Startle { t: t - dt } };
+            }
+            React::Gawk { at, who, t } => {
+                let at = self.shade(who).map_or(at, |s| s.pos);
+                if !a.anchored {
+                    self.turn(a, yaw_of(at - a.pos), dt);
+                }
+                a.focus = Focus { at: at + Vec3::Y, who, pull: 1.2, until: self.time + 0.3 };
+                a.act = if a.heat.fear > 0.5 { Act::CoverUp } else { Act::None };
+                a.react = if t - dt <= 0.0 { a.act = Act::None; React::None } else { React::Gawk { at, who, t: t - dt } };
+            }
+            React::Flee { from, t } => {
+                let from = self.near(from, 6.0).find(|s| s.kind == Being::Machine || s.drawn).map_or(from, |s| s.pos);
+                a.act = Act::None;
+                a.hold = [0; 2];
+                let away = a.pos - from;
+                let d = away.length();
+                if t - dt <= 0.0 || d > 42.0 {
+                    a.react = if a.heat.fear > 0.55 && a.rng.chance(0.5) { React::Cower { t: 5.0 } } else { React::None };
+                    a.halt();
+                    return want;
+                }
+                // home if it is that way, else simply away
+                let home = self.soc.p(a.id).home.map(|h| Vec3::from(self.soc.entry((h.town, h.lot))));
+                let to = home.filter(|h| (*h - from).length() > (a.pos - from).length() + 4.0 && (*h - a.pos).length() < 70.0).unwrap_or_else(|| {
+                    let k = (self.time / 3.0).floor() + a.id as f32;
+                    let side = (k * 2.4).sin() * 0.6;
+                    let v = Vec3::new(away.x, 0.0, away.z).normalize_or(Vec3::X);
+                    a.pos + (v + Vec3::new(-v.z, 0.0, v.x) * side) * 16.0
+                });
+                match self.go(a, to, 2.0, Pace::Run, dt) {
+                    Reach::Going(v) => {
+                        want = v;
+                        a.react = React::Flee { from, t: t - dt };
+                    }
+                    Reach::There => a.react = React::Cower { t: 4.0 },
+                    Reach::Cannot => {
+                        a.halt();
+                        a.react = React::Cower { t: 4.0 };
+                    }
+                }
+            }
+            React::Cower { t } => {
+                a.stance = Stance::Floor;
+                a.act = Act::Cower;
+                if t - dt <= 0.0 {
+                    a.stance = Stance::Stand;
+                    a.act = Act::None;
+                    a.react = React::None;
+                } else {
+                    a.react = React::Cower { t: t - dt };
+                }
+            }
+            React::Yield { to, t } => {
+                a.act = Act::HandsUp;
+                a.drawn = false;
+                if let Some(s) = self.shade(to) {
+                    let y = yaw_of(s.pos - a.pos);
+                    self.turn(a, y, dt);
+                }
+                a.react = if t - dt <= 0.0 { a.act = Act::None; React::Flee { from: self.shade(to).map_or(a.pos, |s| s.pos), t: 6.0 } } else { React::Yield { to, t: t - dt } };
+            }
+            React::Fight { foe, t } => want = self.fight(a, foe, t, dt, false),
+            React::Arrest { who, t } => want = self.fight(a, who, t, dt, true),
+            React::Help { who, t } => {
+                let Some(s) = self.shade(who).copied() else {
+                    a.react = React::None;
+                    return want;
+                };
+                let d = s.pos - a.pos;
+                if d.length() > 1.15 {
+                    match self.go(a, s.pos, 1.0, Pace::Run, dt) {
+                        Reach::Going(v) => want = v,
+                        Reach::There => {}
+                        Reach::Cannot => a.react = React::None,
+                    }
+                    if t > 14.0 {
+                        a.react = React::None;
+                    }
+                } else {
+                    a.halt();
+                    self.turn(a, yaw_of(d), dt);
+                    a.stance = if s.down { Stance::Kneel } else { Stance::Stand };
+                    a.act = Act::Sew;
+                    a.tgt = Some(s.pos + Vec3::Y * if s.down { 0.3 } else { 1.0 });
+                    a.sub += dt;
+                    if a.sub > 5.0 {
+                        a.sub = 0.0;
+                        let k = self.soc.p(a.id).skill(Skill::Medicine) + if matches!(self.soc.p(a.id).role, Role::Medic | Role::Nurse) { 0.2 } else { 0.0 };
+                        self.soc.mend(who, a.id, k);
+                        a.stance = Stance::Stand;
+                        a.act = Act::None;
+                        a.tgt = None;
+                        a.react = React::None;
+                    }
+                }
+                if let React::Help { who, .. } = a.react {
+                    a.react = React::Help { who, t: t + dt };
+                }
+            }
+            React::Down { t } => {
+                a.stance = Stance::Down;
+                a.act = Act::None;
+                a.hold = [0; 2];
+                a.drawn = false;
+                let ok = self.soc.p(a.id).body.conscious();
+                a.react = if t - dt <= 0.0 && ok { a.stance = Stance::Stand; React::Startle { t: 0.6 } } else { React::Down { t: (t - dt).max(0.0) } };
+            }
+            React::Held { by } => {
+                if let Some(s) = self.shade(by).copied() {
+                    if !a.anchored {
+                        self.turn(a, yaw_of(s.pos - a.pos), dt);
+                    }
+                }
+                if a.say.is_none() && matches!(a.act, Act::Gesture | Act::Explain) {
+                    a.act = Act::None;
+                }
+            }
+            React::Follow { who } => {
+                let Some(s) = self.shade(who).copied() else { return want };
+                let d = s.pos - a.pos;
+                let l = Vec3::new(d.x, 0.0, d.z).length();
+                // take up whatever fight the one they follow is in
+                let foe = self.near(s.pos, 18.0).find(|q| q.foe == who || q.kind == Being::Machine).map(|q| q.id);
+                if let Some(f) = foe.filter(|f| *f != a.id) {
+                    if self.soc.p(a.id).skill(Skill::Fight) > 0.2 {
+                        want = self.fight(a, f, 1.0, dt, false);
+                        a.react = React::Follow { who };
+                        return want;
+                    }
+                }
+                a.act = Act::None;
+                if l > 2.6 {
+                    let pace = if l > 9.0 || s.vel.length() > 2.6 { Pace::Run } else if l > 4.5 { Pace::Brisk } else { Pace::Walk };
+                    match self.go(a, s.pos - d.normalize_or_zero() * 1.7, 0.8, if s.sneak && l < 9.0 { Pace::Sneak } else { pace }, dt) {
+                        Reach::Going(v) => want = v,
+                        _ => a.halt(),
+                    }
+                } else {
+                    a.stance = if s.sneak { Stance::Crouch } else { Stance::Stand };
+                    self.fidget(a, dt);
+                }
+            }
+        }
+        want
+    }
+
+    // ------------------------------------------------------------- being there
+
+    /// Spend the time an errand is for.
+    pub fn stay(&mut self, a: &mut Live, k: Stay, dt: f32) -> Vec3 {
+        let mut want = Vec3::ZERO;
+        a.sub -= dt;
+        match k {
+            Stay::Bed => {
+                a.act = Act::None;
+                if a.stance == Stance::Sit {
+                    a.stance = Stance::Lie;
+                }
+                if a.sub <= 0.0 {
+                    a.sub = a.rng.range(25.0, 70.0);
+                    a.stance = if a.rng.chance(0.5) { Stance::Side } else { Stance::Lie };
+                }
+            }
+            Stay::Bench => {
+                let e = self.soc.errands[a.id as usize].clone();
+                let spot = e.as_ref().and_then(|e| e.lot.and_then(|l| self.soc.spot(l, e.spot)).copied());
+                if a.sub <= 0.0 {
+                    let bench = spot.map_or(0, |s| if let SpotKind::Bench(b) = s.what { b } else { 0 });
+                    if a.act != Act::None && a.rng.chance(0.35) {
+                        a.act = Act::None;
+                        a.tgt = None;
+                        a.sub = a.rng.range(1.2, 3.0);
+                        if a.rng.chance(0.25) {
+                            a.act = Act::WipeBrow;
+                            a.sub = 1.5;
+                        }
+                    } else {
+                        a.act = labour_act(bench, self.soc.p(a.id).role, &mut a.rng);
+                        a.tgt = spot.map(|s| Vec3::from(s.at) + Vec3::Y * 0.98);
+                        a.sub = a.rng.range(5.0, 14.0);
+                        a.rate = a.rng.range(0.85, 1.15);
+                        a.hold[1] = tool_for(a.act);
+                    }
+                }
+                if let Some(s) = spot {
+                    self.turn(a, yaw_of(Vec3::from(s.at) - a.pos), dt);
+                }
+                self.clang(a);
+            }
+            Stay::Serve => {
+                let e = self.soc.errands[a.id as usize].clone();
+                let spot = e.and_then(|e| e.lot.and_then(|l| self.soc.spot(l, e.spot)).copied());
+                // eyes on the door, a word for whoever comes
+                let me = a.pos;
+                let guest = self.near(me, 4.2).filter(|s| s.id != a.id && s.vel.length() < 0.6 && !matches!(s.stance, Stance::Sit | Stance::Lie)).min_by(|x, y| (x.pos - me).length().total_cmp(&(y.pos - me).length())).copied();
+                if let Some(g) = guest {
+                    self.turn(a, yaw_of(g.pos - a.pos), dt);
+                    let now = self.soc.clock.t;
+                    if a.say.is_none() && now - a.met.get(&g.id).copied().unwrap_or(-1e9) > 45.0 {
+                        a.met.insert(g.id, now);
+                        self.utter(a, g.id, &Topic::Sell);
+                        a.act = Act::Gesture;
+                        a.sub = 2.2;
+                    }
+                } else if let Some(s) = spot {
+                    self.turn(a, yaw_of(Vec3::from(s.at) - a.pos), dt);
+                }
+                if a.sub <= 0.0 {
+                    a.sub = a.rng.range(3.0, 9.0);
+                    a.act = *a.rng.pick(&[Act::None, Act::None, Act::Scrub, Act::LookAround, Act::HandsOnHips, Act::Write, Act::CrossArms, Act::Pour]);
+                    a.tgt = spot.filter(|_| matches!(a.act, Act::Scrub | Act::Write | Act::Pour)).map(|s| Vec3::from(s.at) + Vec3::Y);
+                }
+            }
+            Stay::Seat => {
+                let item = a.hold[1];
+                let kind = item::prop_of(item).map(|k| props::DEFS[k as usize].what);
+                if a.sub <= 0.0 {
+                    a.sub = a.rng.range(4.0, 11.0);
+                    a.act = match kind {
+                        Some(Use::Eat(_)) => Act::Eat,
+                        Some(Use::Drink(..)) => if a.rng.chance(0.55) { Act::Drink } else { Act::None },
+                        Some(Use::Read(_)) => Act::Read,
+                        _ => *a.rng.pick(&[Act::None, Act::None, Act::Think, Act::LookAround, Act::Yawn]),
+                    };
+                    if a.act == Act::Drink {
+                        a.sub = 2.6;
+                    }
+                    // plates empty in the end
+                    if matches!(kind, Some(Use::Eat(_))) && a.t > 40.0 {
+                        a.hold[1] = 0;
+                    }
+                    // company at the table
+                    if a.act == Act::None && a.rng.chance(0.4) {
+                        let me = a.pos;
+                        let w = self.near(me, 2.4).find(|s| s.id != a.id && s.id != PLAYER && s.kind == Being::Person && s.stance == Stance::Sit).map(|s| s.id);
+                        if let Some(w) = w {
+                            a.plan.push_front(Step::Talk { who: w, turns: 4 });
+                            a.t = 0.0;
+                        }
+                    }
+                }
+            }
+            Stay::Mill | Stay::Patrol | Stay::Field => {
+                let field = k == Stay::Field;
+                if a.sub <= 0.0 && a.goal.is_none() {
+                    let e = self.soc.errands[a.id as usize].clone();
+                    let home = e.as_ref().map_or(a.pos, |e| Vec3::from(e.to));
+                    let r = if k == Stay::Patrol { 34.0 } else if field { 9.0 } else { 6.0 };
+                    let w = a.rng.f32() * std::f32::consts::TAU;
+                    let d = a.rng.range(2.0, r);
+                    let to = home + Vec3::new(w.cos(), 0.0, w.sin()) * d;
+                    if let Some(q) = self.space.beside(&self.store, Vec3::new(to.x, home.y, to.z), 2, |q| (q - to).length()) {
+                        a.far.clear();
+                        a.goal = None;
+                        a.tgt = None;
+                        a.act = Act::None;
+                        a.felt.retain(|f| f.t < 3.0);
+                        a.plan.push_front(Step::Go { to: q, ok: 0.7, pace: if k == Stay::Patrol { Pace::Walk } else { Pace::Stroll } });
+                        a.t = 0.0;
+                    }
+                    a.sub = a.rng.range(6.0, 16.0);
+                } else if field {
+                    if a.act == Act::None {
+                        let role = self.soc.p(a.id).role;
+                        a.act = labour_act(0, role, &mut a.rng);
+                        a.hold[1] = tool_for(a.act);
+                        a.tgt = Some(a.pos + dir_of(a.yaw) * 0.7);
+                    }
+                    self.clang(a);
+                } else {
+                    self.fidget(a, dt);
+                    self.strike_up(a, 0.012);
+                }
+            }
+            Stay::Pray => {
+                a.stance = Stance::Kneel;
+                a.act = Act::Pray;
+                if a.sub <= 0.0 {
+                    a.sub = a.rng.range(12.0, 30.0);
+                    if a.rng.chance(0.3) {
+                        self.utter(a, 0, &Topic::Pray);
+                    }
+                }
+            }
+            Stay::Dance => {
+                if a.sub <= 0.0 {
+                    a.sub = a.rng.range(6.0, 16.0);
+                    a.act = *a.rng.pick(&[Act::Dance, Act::Groove, Act::Dance, Act::Clap, Act::Cheer]);
+                    a.yaw += a.rng.range(-0.8, 0.8);
+                    a.feel("joy", 0.2);
+                }
+            }
+            Stay::Watch => {
+                if a.sub <= 0.0 {
+                    a.sub = a.rng.range(3.0, 9.0);
+                    a.act = *a.rng.pick(&[Act::None, Act::None, Act::None, Act::Clap, Act::Laugh]);
+                }
+            }
+            Stay::Study => {
+                if a.sub <= 0.0 {
+                    a.sub = a.rng.range(5.0, 12.0);
+                    a.act = *a.rng.pick(&[Act::Write, Act::Read, Act::Think, Act::None, Act::Yawn]);
+                    a.hold[1] = if a.act == Act::Read { goods(p::BOOK) } else { 0 };
+                }
+            }
+            Stay::Teach => {
+                if a.sub <= 0.0 {
+                    a.sub = a.rng.range(4.0, 10.0);
+                    let role = self.soc.p(a.id).role;
+                    a.act = match role { Role::Minstrel => Act::Strum, Role::Actor => *a.rng.pick(&[Act::Bow, Act::Gesture, Act::Explain, Act::Point]), Role::Priest => *a.rng.pick(&[Act::Pray, Act::Explain, Act::Read]), _ => *a.rng.pick(&[Act::Explain, Act::Point, Act::Read, Act::Gesture]) };
+                    a.hold[1] = match a.act { Act::Strum => goods(p::GUITAR), Act::Read => goods(p::BOOK), _ => 0 };
+                }
+            }
+            Stay::Play => {
+                // tag: run at whoever is nearest, then away
+                let me = a.pos;
+                if a.sub <= 0.0 {
+                    a.sub = a.rng.range(2.0, 5.0);
+                    a.halt();
+                    a.act = Act::None;
+                    if a.rng.chance(0.3) {
+                        a.act = *a.rng.pick(&[Act::Cheer, Act::Laugh, Act::Clap, Act::Wave]);
+                    }
+                    let e = self.soc.errands[a.id as usize].as_ref().map_or(me, |e| Vec3::from(e.to));
+                    let mate = self.near(me, 14.0).filter(|s| s.id != a.id && s.tall < 1.5).map(|s| s.pos).next();
+                    let w = a.rng.f32() * std::f32::consts::TAU;
+                    a.goal = None;
+                    a.tgt = Some(mate.filter(|_| a.rng.chance(0.6)).unwrap_or(e + Vec3::new(w.cos(), 0.0, w.sin()) * a.rng.range(2.0, 8.0)));
+                }
+                if a.act == Act::None {
+                    if let Some(t) = a.tgt {
+                        match self.go(a, t, 1.0, Pace::Run, dt) {
+                            Reach::Going(v) => want = v * 0.85,
+                            _ => a.sub = a.sub.min(0.4),
+                        }
+                    }
+                }
+            }
+            Stay::Hide => {
+                a.stance = Stance::Floor;
+                a.act = if a.heat.fear + self.soc.p(a.id).mood.fear > 0.6 { Act::Cower } else { Act::HugSelf };
+            }
+            Stay::Build => {
+                if a.sub <= 0.0 {
+                    a.sub = a.rng.range(4.0, 9.0);
+                    a.act = *a.rng.pick(&[Act::Hammer, Act::Saw, Act::Place, Act::Carry]);
+                    a.hold[1] = tool_for(a.act);
+                    a.tgt = Some(a.pos + dir_of(a.yaw) * 0.8 + Vec3::Y * 1.0);
+                }
+                self.clang(a);
+            }
+            Stay::Beg => {
+                a.stance = Stance::Floor;
+                let me = a.pos;
+                let by = self.near(me, 5.0).find(|s| s.id != a.id && s.vel.length() > 0.4).map(|s| s.id);
+                a.act = if by.is_some() { Act::Gesture } else { Act::HugSelf };
+                if let Some(b) = by.filter(|_| a.sub <= 0.0) {
+                    a.sub = a.rng.range(7.0, 16.0);
+                    self.utter(a, b, &Topic::Beg);
+                }
+            }
+            Stay::Mourn => {
+                if a.sub <= 0.0 {
+                    a.sub = a.rng.range(6.0, 14.0);
+                    let g = self.soc.p(a.id).mood.grief;
+                    a.act = if a.rng.chance(g) { Act::Cry } else { *a.rng.pick(&[Act::None, Act::Pray, Act::HugSelf]) };
+                }
+            }
+            Stay::Still => self.fidget(a, dt),
+        }
+        want
+    }
+
+    /// Now and then, someone with time on their hands speaks to whoever is standing near.
+    fn strike_up(&mut self, a: &mut Live, chance: f32) {
+        if a.chat.is_some() || !a.rng.chance(chance) || self.soc.p(a.id).need.company > 0.92 {
+            return;
+        }
+        let me = a.pos;
+        let c: Vec<Id> = self.near(me, 7.0).filter(|s| s.id != a.id && s.kind == Being::Person && s.vel.length() < 1.0 && !s.down).map(|s| s.id).collect();
+        let w = c.into_iter().filter(|i| self.soc.p(a.id).tie(*i).map_or(a.rng.chance(0.2), |t| t.like > -0.1)).next();
+        if let Some(w) = w {
+            a.plan.push_front(Step::Talk { who: w, turns: 4 + a.rng.below(5) as u8 });
+            a.t = 0.0;
+        }
+    }
+
+    /// The small business of having a body with nothing to do.
+    fn fidget(&mut self, a: &mut Live, _dt: f32) {
+        if a.sub > 0.0 {
+            return;
+        }
+        a.sub = a.rng.range(2.5, 7.0);
+        if a.act != Act::None {
+            a.act = Act::None;
+            return;
+        }
+        let q = self.soc.p(a.id);
+        let ill = q.body.ill;
+        let m = &q.mood;
+        let w: [(Act, f32); 16] = [
+            (Act::None, 3.0),
+            (Act::LookAround, 1.4),
+            (Act::HandOnHip, if q.male { 0.3 } else { 1.0 }),
+            (Act::HandsOnHips, 0.6),
+            (Act::CrossArms, 0.6 + m.anger),
+            (Act::Think, 0.5),
+            (Act::FixHair, 0.5),
+            (Act::CheckNails, if q.has_tag("vain") { 1.2 } else { 0.15 }),
+            (Act::ScratchHead, 0.4),
+            (Act::Stretch, 0.35 + (0.4 - q.need.comfort).max(0.0) * 2.0),
+            (Act::Yawn, (0.5 - q.need.sleep).max(0.0) * 4.0),
+            (Act::HugSelf, (self.soc.cold - 0.55).max(0.0) * 5.0 + m.sadness),
+            (Act::WipeBrow, (0.2 - self.soc.cold).max(0.0) * 6.0),
+            (Act::Cough, ill * 5.0),
+            (Act::Phone, if q.bag.count(HANDSET) > 0 { 1.2 } else { 0.0 }),
+            (Act::Shade, if self.soc.clock.sun_height() > 0.7 && self.soc.rain < 0.1 { 0.4 } else { 0.0 }),
+        ];
+        let k: Vec<f32> = w.iter().map(|x| x.1).collect();
+        a.act = w[a.rng.weighted(&k)].0;
+        a.hold[1] = if a.act == Act::Phone { HANDSET } else { 0 };
+    }
+
+    /// Work can be heard down the street.
+    fn clang(&mut self, a: &mut Live) {
+        let n = match a.act { Act::Hammer => "hammer", Act::Saw => "saw", Act::Mine => "pick", Act::Dig | Act::Hoe => "dig", Act::Swing => "chop", Act::Chop => "knife", _ => return };
+        let beat = match a.act { Act::Hammer | Act::Saw => 0.9, Act::Chop => 0.56, _ => 1.25 };
+        a.air_t += 0.05;
+        if a.air_t >= beat {
+            a.air_t = 0.0;
+            self.events.push(Event::Sound { name: n, at: a.pos + Vec3::Y, loud: 0.5 });
+        }
+    }
+
+    /// Is there anywhere at all this person can be from here? For the overlay.
+    pub fn goal_of(&self, id: Id) -> Option<Goal> {
+        self.soc.errands.get(id as usize)?.as_ref().map(|e| e.goal)
+    }
+}
+
+/// Which side of someone a touch came from.
+fn side_part(a: &Live, from: Vec3) -> super::med::Part {
+    use super::med::Part;
+    let d = from - a.pos;
+    let right = Vec3::new(a.yaw.cos(), 0.0, -a.yaw.sin());
+    let s = d.dot(right);
+    if s > 0.12 { Part::UpArmR } else if s < -0.12 { Part::UpArmL } else { Part::Chest }
+}
+
+fn gesture(t: &Topic, r: &mut crate::rng::Rng) -> Act {
+    match t {
+        Topic::Greet => Act::Wave,
+        Topic::Bye => Act::Wave,
+        Topic::Insult | Topic::Threat => Act::Point,
+        Topic::Laugh | Topic::Joke => Act::Laugh,
+        Topic::Feeling | Topic::Need => *r.pick(&[Act::Shrug, Act::HugSelf, Act::Gesture]),
+        Topic::Refuse => Act::ShakeHead,
+        Topic::Agree | Topic::Thanks => Act::Nod,
+        Topic::Flirt => *r.pick(&[Act::FixHair, Act::Giggle, Act::Gesture]),
+        Topic::Comfort => Act::HoldHands,
+        Topic::Dream | Topic::Tale(_) => Act::Explain,
+        _ => *r.pick(&[Act::Gesture, Act::Explain, Act::HandOnHip, Act::Gesture]),
+    }
+}
+fn listen(t: &Topic, r: &mut crate::rng::Rng) -> Act {
+    match t {
+        Topic::Joke => Act::Laugh,
+        Topic::Tale(m) if m.feel < -0.5 => Act::ShakeHead,
+        Topic::Insult => Act::CrossArms,
+        _ => *r.pick(&[Act::Nod, Act::Nod, Act::Think, Act::CrossArms, Act::HandOnHip]),
+    }
+}
+
+/// What the hands do at each bench.
+pub fn labour_act(bench: Id16, role: Role, r: &mut crate::rng::Rng) -> Act {
+    let v: &[Act] = match bench {
+        ST_WORKBENCH => &[Act::Hammer, Act::Saw, Act::Operate],
+        ST_FORGE => &[Act::Operate, Act::Push, Act::Hammer],
+        ST_ANVIL => &[Act::Hammer],
+        ST_OVEN => &[Act::Knead, Act::Place, Act::Knead],
+        ST_STOVE => &[Act::Stir, Act::Chop, Act::Pour],
+        ST_BUTCHER => &[Act::Chop],
+        ST_LOOM => &[Act::Operate, Act::Sew],
+        ST_SEWING | ST_JEWELER | ST_BARBER | ST_SURGERY => &[Act::Sew],
+        ST_WHEEL => &[Act::Knead],
+        ST_KILN => &[Act::Place, Act::Operate],
+        ST_SAW => &[Act::Saw],
+        ST_TANNER => &[Act::Scrub],
+        ST_BREWER => &[Act::Stir, Act::Pour],
+        ST_CHEESE | ST_MILL => &[Act::Push, Act::Operate],
+        ST_APOTHECARY | ST_LAB => &[Act::Stir, Act::Pour, Act::Write],
+        ST_DESK | ST_GUARD => &[Act::Write],
+        ST_TERMINAL => &[Act::Type],
+        ST_LECTERN => &[Act::Explain, Act::Read],
+        ST_ALTAR => &[Act::Pray],
+        ST_STAGE => &[Act::Strum],
+        ST_BEEHIVE | ST_COOP => &[Act::Gather],
+        ST_TROUGH => &[Act::Pour, Act::Milk],
+        ST_COMPOST => &[Act::Dig],
+        ST_PRESS | ST_GENERATOR | ST_VAULT | ST_LEVER => &[Act::Operate],
+        _ => match role {
+            Role::Farmer => &[Act::Hoe, Act::Sow, Act::Gather, Act::Water],
+            Role::Miner => &[Act::Mine, Act::Dig],
+            Role::Woodcutter => &[Act::Swing],
+            Role::Mason => &[Act::Hammer, Act::Mine],
+            Role::Gardener => &[Act::Water, Act::Gather, Act::Dig],
+            Role::Fisher | Role::Sailor => &[Act::Fish],
+            Role::Herder => &[Act::Milk, Act::Gather, Act::Pour],
+            Role::Gravedigger => &[Act::Dig],
+            Role::Caretaker | Role::Servant | Role::Waiter | Role::Porter => &[Act::Sweep, Act::Scrub, Act::Carry],
+            Role::Painter => &[Act::Paint],
+            Role::Gladiator | Role::Trainer | Role::Soldier => &[Act::Punch, Act::Guard, Act::Slash],
+            Role::Hunter | Role::Explorer | Role::Wanderer => &[Act::Gather, Act::LookAround],
+            _ => &[Act::Operate, Act::LookAround],
+        },
+    };
+    *r.pick(v)
+}
+type Id16 = crate::world::block::Id;
+
+fn tool_for(a: Act) -> u16 {
+    match a {
+        Act::Hammer => HAMMER,
+        Act::Saw => SAW,
+        Act::Mine => PICKAXE,
+        Act::Dig => SHOVEL,
+        Act::Hoe => HOE,
+        Act::Swing => AXE,
+        Act::Chop => CLEAVER,
+        Act::Fish => ROD,
+        Act::Sew => NEEDLE,
+        Act::Sweep => goods(p::BROOM),
+        Act::Water => goods(p::WATERING_CAN),
+        Act::Strum => goods(p::GUITAR),
+        _ => 0,
+    }
+}
+
+/// Buildings whose doors are open to anyone at any hour.
+pub fn public(a: u16) -> bool {
+    matches!(a, PARK | GRAVEYARD | WELLHOUSE | MONUMENT | PLAYGROUND | SHRINE | CHAPEL | CATHEDRAL | TEMPLE | STATION | GATEHOUSE | TOILETS | WATCH_HOUSE | HOSPITAL | CLINIC)
+}
