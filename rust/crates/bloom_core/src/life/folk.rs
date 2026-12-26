@@ -728,6 +728,11 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
         p.makeup = if p.male || !p.adult(clock) { 0.0 } else { (r.f32() * 0.5 + 0.1 * tier + if p.has_tag("vain") { 0.4 } else { 0.0 }).min(1.0) };
         clothe(p, clock, cold, &mut r);
         pockets(p, &mut r);
+        // some of the young couples already have news
+        if !p.male && p.partner != 0 && (19.0..42.0).contains(&p.age(clock)) && r.chance(0.16) {
+            let term = DAY * clock.month as f64 * 9.0;
+            p.expecting = Some((clock.t + term * r.f32() as f64, p.partner));
+        }
         if let Some(h) = p.home {
             p.at = t.lots[h.lot as usize].spots[h.spot as usize].at;
         } else {
@@ -1119,6 +1124,9 @@ pub fn populate(land: &Land, clock: &Clock, seed: u64, say: &(dyn Fn(&str, f32) 
                 // kin were recorded by position, everyone else by local id
                 t.who += if matches!(t.kin, Kin::Spouse | Kin::Parent | Kin::Child | Kin::Sibling) { base + 1 } else { base };
             }
+            if let Some(e) = &mut p.expecting {
+                shift(&mut e.1);
+            }
             for m in &mut p.memory {
                 shift(&mut m.by);
                 shift(&mut m.to);
@@ -1220,9 +1228,12 @@ pub fn story(p: &Person, land: &Land, people: &[Person], clock: &Clock) -> Strin
     if let Some(n) = who(p.partner) {
         s += &format!(" Married to {n}.");
     }
-    let kids: Vec<String> = p.children.iter().filter_map(|k| who(*k)).collect();
-    if !kids.is_empty() {
-        s += &format!(" Raising {}.", list(&kids));
+    let (young, grown): (Vec<Id>, Vec<Id>) = p.children.iter().copied().partition(|k| people.get(*k as usize).is_some_and(|q| q.age(clock) < 18.0));
+    for (v, word) in [(young, "Raising"), (grown, "Raised")] {
+        let v: Vec<String> = v.into_iter().filter_map(who).collect();
+        if !v.is_empty() {
+            s += &format!(" {word} {}.", list(&v));
+        }
     }
     if !p.dream.is_empty() {
         s += &format!(" {he} hopes {}.", p.dream);

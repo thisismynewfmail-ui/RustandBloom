@@ -364,7 +364,7 @@ impl Person {
             return;
         }
         self.memory.push(m);
-        if self.memory.len() > 70 {
+        if self.memory.len() > 48 {
             let now = self.memory.iter().map(|m| m.when).fold(0.0, f64::max);
             if let Some(i) = self.memory.iter().enumerate().min_by(|a, b| a.1.vivid(now).total_cmp(&b.1.vivid(now))).map(|m| m.0) {
                 self.memory.remove(i);
