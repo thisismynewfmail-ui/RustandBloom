@@ -74,7 +74,37 @@ func _ready() -> void:
 	if args.has("budget"):
 		await _count(w)
 	get_viewport().get_texture().get_image().save_png(args.get("out", "user://view.png"))
+	if args.has("shots"):
+		await _more(w, cam, at)
 	get_tree().quit()
+
+
+## Several pictures of one place: `shots=<file>:dx,up,dz,yaw,pitch[,hour];<file>:...`. The files go
+## beside `out`, and the ground is only waited for once.
+func _more(w: BloomWorld, cam: Camera3D, at: Vector3) -> void:
+	var dir := String(args.get("out", "user://view.png")).get_base_dir()
+	for s in String(args["shots"]).split(";", false):
+		var kv := s.split(":")
+		var v := kv[1].split_floats(",")
+		if v.size() > 5:
+			w.set_time(v[5], num("season", 0.8))
+		var p := at + Vector3(v[0], 0, v[2])
+		if args.has("hug"):
+			p.y = maxf(w.terrain.ground_height(p.x, p.z), p.y)
+		cam.position = p + Vector3(0, v[1], 0)
+		cam.rotation_degrees = Vector3(v[4], v[3], 0)
+		RenderingServer.render_loop_enabled = false
+		var calm := 0
+		var t0 := Time.get_ticks_msec()
+		while calm < 3 and Time.get_ticks_msec() - t0 < 60000:
+			calm = calm + 1 if w.frame(0.016, cam.position) == 0 else 0
+			await get_tree().process_frame
+		RenderingServer.render_loop_enabled = true
+		for i in 4:
+			w.frame(1.3, cam.position)
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join(kv[0] + ".png"))
 
 
 ## People the stage: `folk=<seconds to rehearse>`, `near=<n>` to stand before the nth nearest,
