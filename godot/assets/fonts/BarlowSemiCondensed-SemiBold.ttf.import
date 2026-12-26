@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://w4nwpa4h8gje"
-path="res://.godot/imported/Fredoka-400.ttf-5618905bffe2857f583cc902c05e5de7.fontdata"
+uid="uid://rr1bxucjmtao"
+path="res://.godot/imported/BarlowSemiCondensed-SemiBold.ttf-e79ec7f1d230b8965ff67b034540816e.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/Fredoka-400.ttf"
-dest_files=["res://.godot/imported/Fredoka-400.ttf-5618905bffe2857f583cc902c05e5de7.fontdata"]
+source_file="res://assets/fonts/BarlowSemiCondensed-SemiBold.ttf"
+dest_files=["res://.godot/imported/BarlowSemiCondensed-SemiBold.ttf-e79ec7f1d230b8965ff67b034540816e.fontdata"]
 
 [params]
 

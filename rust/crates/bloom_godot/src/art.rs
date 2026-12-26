@@ -23,17 +23,43 @@ pub struct BloomArt {
 
 #[godot_api]
 impl BloomArt {
-    /// An interface pictogram, white with a dark rim.
+    /// A pictogram of the interface (`glyph.rs`): flat and white (0), milled out of metal (1),
+    /// or only the light it sheds (2).
     #[func]
-    fn glyph(name: GString, size: i32) -> Gd<ImageTexture> {
-        conv::texture(&glyph::draw(&name.to_string(), size.clamp(8, 256)), true)
+    fn glyph(name: GString, size: i32, how: i32) -> Gd<ImageTexture> {
+        let (n, size) = (name.to_string(), size.clamp(6, 512));
+        if !glyph::known(&n) {
+            godot_error!("no pictogram is called {n}");
+        }
+        conv::texture(&match how { 1 => glyph::stamp(&n, size), 2 => glyph::halo(&n, size), _ => glyph::draw(&n, size) }, false)
     }
 
-    /// A brass-rimmed plate (`window log line pill red green chip ...`), so many units
-    /// across, at so many pixels to the unit, with a margin of one unit all round.
+    /// A piece of metalwork (`plate.rs`), so many units across, at so many pixels to the unit.
     #[func]
-    fn plate(kind: GString, w: f32, h: f32, px: f32) -> Gd<ImageTexture> {
-        conv::texture(&plate::draw(&kind.to_string(), w.clamp(2.0, 2400.0), h.clamp(2.0, 1400.0), px.clamp(0.5, 4.0)), false)
+    fn plate(kind: GString, w: f32, h: f32, t: f32, px: f32) -> Gd<ImageTexture> {
+        conv::texture(&plate::draw(&kind.to_string(), w.clamp(2.0, 2400.0), h.clamp(2.0, 1400.0), t, px.clamp(0.5, 4.0)), false)
+    }
+
+    /// The frame of a window in the four strips it is drawn in, above, below, left and right, each
+    /// with where it goes; and last, where the lamp in its side is (nothing if it has none).
+    #[func]
+    fn frame(w: f32, h: f32, t: f32, px: f32) -> VarArray {
+        let [l, up, r, dn, _] = plate::FRAME;
+        let snap = |v: f32| (v * px).ceil() / px;
+        let (l, up, r, dn) = (snap(l + 1.0), snap(up + 1.0), snap(r + 1.0), snap(dn + 1.0));
+        let mut out = VarArray::new();
+        for (x, y, pw, ph) in [(0.0, 0.0, w, up), (0.0, h - dn, w, dn), (0.0, up, l, h - up - dn), (w - r, up, r, h - up - dn)] {
+            let t = conv::texture(&plate::part("window", w, h, t, x, y, pw, ph, px), false);
+            out.push(&varray![Rect2::new(Vector2::new(x, y), Vector2::new(pw, ph)), &t].to_variant());
+        }
+        out.push(&plate::lamp_slot(h, t).map_or(Variant::nil(), |(a, b)| Vector2::new(a, b).to_variant()));
+        out
+    }
+
+    /// The ghost of a circuit board, to be laid under a chart.
+    #[func]
+    fn circuit(size: i32) -> Gd<ImageTexture> {
+        conv::texture(&plate::circuit(size.clamp(64, 1024)), false)
     }
 
     /// A name for a world.

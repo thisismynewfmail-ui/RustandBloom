@@ -5,7 +5,8 @@ use super::person::*;
 use super::society::Society;
 use super::trade::civic;
 use crate::civ::arch::{ARCHES, Cat};
-use crate::civ::town::SpotKind;
+use crate::civ::town::{Spot, SpotKind};
+use rustc_hash::FxHashMap;
 
 pub type Place = (u16, u16);
 
@@ -282,6 +283,75 @@ impl Society {
         v.sort_by(|a, b| self.lots[b].earn.total_cmp(&self.lots[a].earn).then(a.cmp(b)));
         v
     }
+
+    /// A world put away before the builders changed their minds about a room: whoever finds
+    /// something else where their bed or their bench was takes the nearest thing to it in the
+    /// same house. Says how many had to.
+    pub fn mend_places(&mut self) -> usize {
+        let land = self.land.clone();
+        let spots = |l: Place| land.towns.get(l.0 as usize).and_then(|t| t.lots.get(l.1 as usize)).map_or(&[][..], |l| &l.spots[..]);
+        let nearest = |v: &[Spot], from: u16, ok: &dyn Fn(usize, &Spot) -> bool| {
+            let at = v.get(from as usize).or(v.last()).map_or([0.0; 3], |s| s.at);
+            let far = |s: &Spot| (s.at[0] - at[0]).hypot(s.at[2] - at[2]) + (s.at[1] - at[1]).abs() * 3.0;
+            v.iter().enumerate().filter(|(i, s)| ok(*i, s)).min_by(|a, b| far(a.1).total_cmp(&far(b.1))).map(|(i, _)| i as u16)
+        };
+        let mut n = 0;
+        // ---- beds, and how many sleep in each
+        let mut slept: FxHashMap<Post, u8> = Default::default();
+        let is_bed = |h: &Post| matches!(spots((h.town, h.lot)).get(h.spot as usize), Some(Spot { what: SpotKind::Bed(_), .. }));
+        let mut lost = vec![];
+        for p in self.people.iter().skip(1).filter(|p| p.alive()) {
+            match &p.home {
+                Some(h) if h.spot != u16::MAX && is_bed(h) => *slept.entry(*h).or_default() += 1,
+                Some(h) if h.spot != u16::MAX => lost.push((p.id, *h)),
+                _ => {}
+            }
+        }
+        for (id, h) in lost {
+            let v = spots((h.town, h.lot));
+            let room = |full: bool| nearest(v, h.spot, &|i, s| matches!(s.what, SpotKind::Bed(k) if full || slept.get(&Post { spot: i as u16, ..h }).copied().unwrap_or(0) < k));
+            let home = Post { spot: room(false).or(room(true)).unwrap_or(u16::MAX), ..h };
+            *slept.entry(home).or_default() += 1;
+            self.people[id as usize].home = Some(home);
+            n += 1;
+        }
+        // ---- benches
+        let mut places: Vec<Place> = self.lots.keys().copied().collect();
+        places.sort_unstable();
+        for l in places {
+            let v = spots(l);
+            let Some(f) = self.lots.get(&l) else { continue };
+            let arch = land.towns.get(l.0 as usize).and_then(|t| t.lots.get(l.1 as usize)).map_or(f.trade, |l| l.order.arch);
+            // is that still a bench, and one for somebody of their trade?
+            let fits = |spot: u16, who: Id| match v.get(spot as usize).map(|s| s.what) {
+                Some(SpotKind::Bench(b)) => who == 0 || who == f.owner || self.people.get(who as usize).is_none_or(|p| p.post.is_none_or(|h| (h.town, h.lot, h.spot) != (l.0, l.1, spot)) || folk::role_at(b, arch) == p.role),
+                _ => false,
+            };
+            if f.benches.iter().all(|(s, who)| fits(*s, *who)) {
+                continue;
+            }
+            let (mut kept, moved): (Vec<_>, Vec<_>) = f.benches.iter().copied().partition(|(s, who)| fits(*s, *who));
+            for (spot, who) in moved.into_iter().filter(|m| m.1 != 0) {
+                let role = self.people.get(who as usize).map_or(Role::None, |p| p.role);
+                let to = nearest(v, spot, &|i, s| matches!(s.what, SpotKind::Bench(b) if folk::role_at(b, arch) == role) && !kept.iter().any(|k| k.0 == i as u16));
+                if let Some(h) = self.people.get_mut(who as usize).and_then(|p| p.post.as_mut()).filter(|h| (h.town, h.lot) == l) {
+                    h.spot = to.unwrap_or(u16::MAX);
+                    n += 1;
+                }
+                kept.extend(to.map(|t| (t, who)));
+            }
+            // whatever is left over stands empty until somebody asks for work
+            for (i, _) in v.iter().enumerate().filter(|(_, s)| matches!(s.what, SpotKind::Bench(_))) {
+                if !kept.iter().any(|k| k.0 == i as u16) {
+                    kept.push((i as u16, 0));
+                }
+            }
+            if let Some(f) = self.lots.get_mut(&l) {
+                f.benches = kept;
+            }
+        }
+        n
+    }
 }
 
 #[cfg(test)]
@@ -323,5 +393,29 @@ mod tests {
         assert_eq!(s.p(spouse).partner, PLAYER);
         assert!(s.p(PLAYER).alive() && !s.p(id).alive());
         s.advance(s.clock.t + 600.0);
+    }
+
+    /// The builders have had another idea, and what was a bed is a chair.
+    #[test]
+    fn beds_and_benches_are_found_again() {
+        let mut s = world(5);
+        assert_eq!(s.mend_places(), 0, "a new world needs no mending");
+        let land = s.land.clone();
+        let spots = |h: &Post| &land.towns[h.town as usize].lots[h.lot as usize].spots;
+        let sleeper = (20..9000).find(|i| s.p(*i).alive() && s.p(*i).home.is_some_and(|h| h.spot != u16::MAX && spots(&h).iter().any(|s| s.what == SpotKind::Seat))).expect("somebody with a chair at home");
+        let h = s.p(sleeper).home.expect("a home");
+        let chair = spots(&h).iter().position(|s| s.what == SpotKind::Seat).expect("a chair") as u16;
+        s.p_mut(sleeper).home = Some(Post { spot: chair, ..h });
+        let baker = (20..9000).find(|i| s.p(*i).alive() && s.p(*i).role == Role::Baker && s.p(*i).post.is_some_and(|h| h.spot != u16::MAX && spots(&h).iter().any(|s| s.what == SpotKind::Seat))).expect("a baker");
+        let q = s.p(baker).post.expect("a bench");
+        let seat = spots(&q).iter().position(|s| s.what == SpotKind::Seat).expect("a seat") as u16;
+        s.p_mut(baker).post = Some(Post { spot: seat, ..q });
+        s.lots.get_mut(&(q.town, q.lot)).expect("a firm").benches.iter_mut().filter(|b| b.1 == baker).for_each(|b| b.0 = seat);
+        assert_eq!(s.mend_places(), 2);
+        let (h, q) = (s.p(sleeper).home.expect("a home"), s.p(baker).post.expect("a post"));
+        assert!(matches!(spots(&h)[h.spot as usize].what, SpotKind::Bed(_)));
+        assert!(matches!(spots(&q)[q.spot as usize].what, SpotKind::Bench(b) if folk::role_at(b, s.arch((q.town, q.lot))) == Role::Baker));
+        assert!(s.lots[&(q.town, q.lot)].benches.contains(&(q.spot, baker)));
+        assert_eq!(s.mend_places(), 0, "and once is enough");
     }
 }

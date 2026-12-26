@@ -33,7 +33,10 @@ void fragment() {
 	vec3 amb = sky_ambient * cell_light.a + cell_light.rgb * 1.25;
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
-	float glow = step(0.9, t.a) * step(t.a, 0.985);
+	// what shines by itself is marked in alpha. From the picture at its full size: in a smaller
+	// one any texel beside an empty one may come out at the same value, and edges light up
+	float mark = textureLod(atlas, UV, 0.0).a;
+	float glow = step(0.9, mark) * step(mark, 0.985);
 	EMISSION = c * amb * face + c * glow * 2.6;
 }
 

@@ -7,8 +7,8 @@ the talk window. **With a language model:** `straits` in `llm/prompt.rs` tells i
 
 Every two to five seconds `Stage::look_round` fills in a `Scene` for each person near the player:
 
-* how much floor they could walk over from here (`Space::roam`, up to `ROAM` squares; reaching
-  that many means `free`), whether there is sky, which doors will not open for them, and where
+* how much floor they could get to from here, over the furniture if need be (`Space::roam`, up to `ROAM`
+  squares; a search that gave up with more still ahead, `spent`, means `free`), whether there is sky, which doors will not open for them, and where
   the walls would give soonest (`edges`, using `effort`: seconds to get through a block with what
   is in their pockets; iron does not notice fingernails);
 * who is within arm's reach, at talking distance, in the room, in sight; how many of them are
@@ -47,6 +47,10 @@ Captive`).
 ## Do not
 
 * look round more often than `Scene::due` says. It is the dearest thing a person does.
+* take "I counted fewer than so many squares" for "there is no way out". The search says itself whether it ran
+  out of floor or out of patience.
+* let *not knowing* count as *held*. Somebody in the water or in mid-air has no floor to count, and somebody who has
+  just come into view has not looked round yet: both are free until they have.
 * make somebody a captive by writing to `plight`. Call `Stage::taken(id, by)` when they are moved
   against their will, and let the signs do the rest.
 
@@ -54,5 +58,6 @@ Captive`).
 
 `cargo test -p bloom_core life::aware`: a room with no door (they realise, and most get out of a
 wooden one); steel, where nobody does and hope runs down; an open field, where nothing happens;
-three strangers in the same smock; being heard through the wall. In the game: F6, lay a floor
-plan of blocks round somebody, and press F7 twice.
+three strangers in the same smock; being heard through the wall; open ground on many levels, where nobody
+may think it; and a swim in a lake. Then `--example lost` for three towns: *think they are held* should name nobody
+who is not. In the game: F6, lay a floor plan of blocks round somebody, and press F7 twice.

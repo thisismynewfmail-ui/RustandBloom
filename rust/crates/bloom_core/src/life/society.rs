@@ -380,10 +380,9 @@ impl Society {
         let h = self.clock.hour();
         if q.role == Role::Stock {
             let until = self.clock.t + self.rng.range(2.0, 9.0) as f64 * HOUR;
-            let at = q.at;
             let t = q.town;
             let spots: Vec<[f32; 3]> = self.land.towns[t as usize].lots.iter().flat_map(|l| l.spots.iter()).filter(|s| matches!(s.what, SpotKind::Bed(_)) || s.room == "pens").map(|s| s.at).collect();
-            let to = if spots.is_empty() { let s = &self.land.history.places[t as usize]; [s.x as f32, at[1], s.z as f32] } else { *self.rng.pick(&spots) };
+            let to = if spots.is_empty() { self.middle(t) } else { *self.rng.pick(&spots) };
             self.people[id as usize].at = to;
             self.set(id, Errand { goal: Goal::Rest, lot: None, spot: u16::MAX, with: 0, set_out: self.clock.t, arrive: self.clock.t, until, from: to, to, why: "the gate does not open from inside".into(), task: 0, haste: false });
             return;
@@ -669,7 +668,7 @@ impl Society {
                 let (cell, far) = self.frontier(id)?;
                 let x = (cell.0 as f32 + 0.5) * CELL as f32;
                 let z = (cell.1 as f32 + 0.5) * CELL as f32;
-                let y = self.land.map.ground(x, z).0;
+                let y = self.land.level(x, z);
                 to = Some([x, y, z]);
                 // a day or two out there, with a fire at night
                 span = far / 1.4 * self.pace / 60.0 + self.rng.range(9.0, 40.0);
@@ -698,28 +697,14 @@ impl Society {
                 match alone.or(quiet) {
                     Some(l) => place = Some((l, u16::MAX)),
                     None => {
-                        let a = self.rng.f32() * std::f32::consts::TAU;
-                        let d = self.rng.range(24.0, 70.0);
-                        let (x, z) = (at[0] + a.cos() * d, at[2] + a.sin() * d);
-                        let (h, w) = self.land.map.ground(x, z);
-                        if w > h {
-                            return None;
-                        }
-                        let y = self.land.towns[town as usize].ix(x as i32, z as i32).map_or(h, |i| self.land.towns[town as usize].h2[i] as f32 * 0.5 + 1.0);
-                        to = Some([x, y, z]);
+                        to = Some(self.open_country([at[0], at[2]], 24.0, 70.0)?);
                     }
                 }
             }
             Goal::Forage => {
-                let a = self.rng.f32() * std::f32::consts::TAU;
-                let d = self.land.towns[town as usize].radius + self.rng.range(20.0, 140.0);
-                let s = &self.land.history.places[town as usize];
-                let (x, z) = (s.x as f32 + a.cos() * d, s.z as f32 + a.sin() * d);
-                let (h, w) = self.land.map.ground(x, z);
-                if w > h {
-                    return None;
-                }
-                to = Some([x, h, z]);
+                let (r, s) = (self.land.towns[town as usize].radius, &self.land.history.places[town as usize]);
+                let c = [s.x as f32, s.z as f32];
+                to = Some(self.open_country(c, r + 20.0, r + 140.0)?);
             }
             Goal::Steal => {
                 let l = self.mark(id)?;
@@ -744,6 +729,8 @@ impl Society {
                 place = place.or_else(|| homely.map(|l| (l, self.seat(l))));
             }
             Goal::Drink | Goal::Relieve | Goal::Wash | Goal::Rest | Goal::Read | Goal::Chat | Goal::Play => {
+                // (home is no use to somebody who has just found they cannot get in)
+                let homely = homely.filter(|l| self.dead_ends.get(&(id, *l)).is_none_or(|t| now > *t));
                 let near = homely.map(|l| self.entry(l)).map_or(999.0, |e| (e[0] - at[0]).hypot(e[2] - at[2]));
                 let away = near > 90.0 || matches!(g, Goal::Chat | Goal::Play) || (matches!(g, Goal::Wash | Goal::Read) && self.rng.chance(0.2));
                 if away {
@@ -755,6 +742,10 @@ impl Society {
                     with = self.people[id as usize].haunts.iter().filter(|h| h.lot == Some(l) && now - h.when < 0.5 * HOUR).filter_map(|h| if let super::recall::About::Soul(w) = h.what { Some(w) } else { None }).filter(|w| self.fond(id, *w) > 0.1).max_by(|a, b| self.fond(id, *a).total_cmp(&self.fond(id, *b))).unwrap_or(0);
                 }
                 place = place.or_else(|| homely.map(|l| (l, self.seat(l))));
+                if place.is_none() && g == Goal::Relieve {
+                    // behind a hedge, then
+                    to = self.open_country([at[0], at[2]], 5.0, 24.0);
+                }
             }
             _ => place = self.pick_place(id, g).map(|l| (l, self.seat(l))),
         }
@@ -1035,6 +1026,26 @@ impl Society {
             }
             _ => {}
         }
+    }
+
+    /// The street in the middle of a settlement.
+    pub fn middle(&self, town: u16) -> [f32; 3] {
+        let s = &self.land.history.places[town as usize];
+        self.land.street_by(s.x as i32, s.z as i32).unwrap_or_else(|| [s.x as f32 + 0.5, self.land.level(s.x as f32, s.z as f32), s.z as f32 + 0.5])
+    }
+
+    /// Somewhere under the sky at such a distance from a point, dry, and nobody's yard.
+    fn open_country(&mut self, c: [f32; 2], near: f32, far: f32) -> Option<[f32; 3]> {
+        for _ in 0..8 {
+            let (a, d) = (self.rng.f32() * std::f32::consts::TAU, self.rng.range(near, far));
+            let (x, z) = (c[0] + a.cos() * d, c[1] + a.sin() * d);
+            let (h, w) = self.land.map.ground(x, z);
+            if w > h || self.land.lot_at(x.floor() as i32, z.floor() as i32).is_some() {
+                continue;
+            }
+            return Some([x, self.land.level(x, z), z]);
+        }
+        None
     }
 
     /// Eat what there is. Returns how full the plate was.
@@ -1762,8 +1773,7 @@ impl Society {
             let _ = self.gossip(w, id);
         }
         // the walk back
-        let s = &self.land.history.places[home as usize];
-        self.people[id as usize].at = [s.x as f32, e.from[1], s.z as f32];
+        self.people[id as usize].at = self.middle(home);
     }
 
     // ------------------------------------------------------------- the turning of days
@@ -2249,6 +2259,11 @@ impl Society {
         if !p.alive() {
             return format!("dead of {}", p.cause);
         }
+        if let Some(q) = p.plight.as_ref().filter(|q| q.sure > 0.55) {
+            // whatever they had meant to do today, it is not that
+            let by = if q.by > 0 { format!(" by {}", if q.by == PLAYER { "you".into() } else { self.p(q.by).given.clone() }) } else { String::new() };
+            return if q.hope > 0.55 { format!("being held{by}, and looking for a way out") } else if q.hope > 0.25 { format!("being held{by}, and running out of ideas") } else { format!("being held{by}, and past hoping") };
+        }
         let Some(e) = &self.errands[id as usize] else { return p.doing.text().into() };
         let place = e.lot.and_then(|l| self.lots.get(&l)).map(|f| if f.name.starts_with(char::is_lowercase) { format!("the {}", f.name) } else { f.name.clone() }).filter(|n| !n.is_empty());
         let going = self.clock.t < e.arrive;
@@ -2369,6 +2384,21 @@ pub mod tests {
             if !p.adult(&s.clock) {
                 assert!(p.partner == 0 && p.expecting.is_none() && p.role != Role::Stock && p.ties.iter().all(|t| t.love == 0.0));
             }
+        }
+    }
+
+    /// Nobody, wherever they live and whatever they do, is put inside a hill or up in the air.
+    #[test]
+    fn everybody_has_ground_under_them() {
+        let s = world(5);
+        for t in (0..s.towns.len() as u16).filter(|t| !s.towns[*t as usize].folk.is_empty()) {
+            let m = s.middle(t);
+            let h = s.land.level(m[0], m[2]);
+            assert!((m[1] - h).abs() < 0.1, "the middle of {t} is at {m:?}, and the ground at {h}");
+        }
+        for p in s.people.iter().skip(2).filter(|p| p.alive() && p.home.is_none()) {
+            let h = s.land.level(p.at[0], p.at[2]);
+            assert!((p.at[1] - h).abs() < 1.1, "{} is at {:?}, and the ground at {h}", p.name(), p.at);
         }
     }
 }

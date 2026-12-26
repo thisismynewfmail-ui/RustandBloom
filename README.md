@@ -39,15 +39,28 @@ Everything can be rebound, with two keys each, in Settings.
 **Talking.** E on somebody opens the talk window: the page of everything you have said to one
 another (it is kept, and saved with the world), topics, a line to type on, and what you can do.
 What is offered depends on them: nobody lets a stranger, or somebody who frightens them, hug them.
+The bubbles over people's heads can be switched off in Settings, *Play*.
+
+![The talk window](docs/img/talk.jpg)
+
+**On the screen.** What you need is round the dial on the left: green is well, amber is getting
+low, red is trouble. On the right is your body, part by part; what is wrong with it is spelled
+out above. The face in the dial shows how you look and feel, not where you are standing.
+
+![The bag, the map, the market and somebody's file](docs/img/interface.jpg)
 
 **F4, creative mode.** Hunger, thirst, stamina, health and the rest stay full. **J** draws the
 person you look at into a capsule in the jar on the right (Shift+J picks another capsule), and J
 again sets them down where you point. They will want to know what happened.
 
+![Creative mode, with four people in the jar](docs/img/creative.jpg)
+
 **The NPC collar** is in slot 8. Right mouse on a grown person closes it round their neck; the
 chain runs to your hand. Hold the left button to haul, tap it to jerk, Q lets go of the end or
 picks it up, and right mouse on them again takes it off. What they do about it, then and
 afterwards, is up to them. Other people have eyes.
+
+![The collar and its chain](docs/img/chain.jpg)
 
 **F6** stops time and looks down from above: drag people about, pose them, tie ropes and
 chains, set ages and moods, dress them, raise buildings, lay blocks, change the hour and the
@@ -118,6 +131,7 @@ recipe for every kind of thing you might add, and the rules that keep saved worl
 
 ## Not yet tried
 
-It was built and tested on a machine without a graphics card. It has never run on a real GPU,
-on Windows or on a Mac, and the language model features were tested against a stand-in server,
-not a real model.
+The latest changes were built and tested on a machine without a graphics card: how fast they
+run on a real one is not known, and the Windows library was compiled but not started. The
+language model features were tested against a stand-in server, not a real model. There is no
+ready-made library for Macs; `tools/build.sh` should make one, but nobody has tried.

@@ -1,7 +1,7 @@
 extends Screen
 ## Everything a careful observer could write down about somebody (F2).
 
-const TABS := [["Pockets", "bag"], ["Life", "book"], ["Mind", "mind"], ["Body", "body"], ["Ties", "people"], ["Skills", "star"], ["Memory", "eye"], ["Places", "map"], ["Journal", "pen"]]
+const TABS := [["Pockets", "pack"], ["Life", "book"], ["Mind", "mind"], ["Body", "body"], ["Ties", "people"], ["Skills", "chip"], ["Memory", "disk"], ["Places", "map"], ["Journal", "pen"]]
 
 var id := 0
 var tab := 0
@@ -14,7 +14,7 @@ var _t := 0.0
 func begin(o: Dictionary) -> void:
 	id = o["id"]
 	tab = clampi(int(o.get("tab", 0)), 0, TABS.size() - 1)
-	face = Mirror.new(Vector2i(300, 470), false)
+	face = Mirror.new(Vector2i(450, 705), false)
 	add_child(face)
 	world.sitter(id)
 	who = world.person(id)
@@ -44,27 +44,35 @@ func paint() -> void:
 	dim(0.25)
 	if who.is_empty():
 		return
-	var r := Rect2((size - Vector2(1160, 640)) * 0.5, Vector2(1160, 640))
-	var q := sheet(r, who["name"], "eye")
-	var p := Rect2(q.position, Vector2(300, 470))
-	draw_style_box(UI.box(UI.DEEP, UI.INK, 3, 14), p.grow(3))
-	draw_texture_rect(face.get_texture(), p, false)
-	draw_style_box(UI.box(Color.TRANSPARENT, UI.BRASS, 3, 10), p.grow(2))
+	var r := Rect2((size - Vector2(1270, 716)) * 0.5, Vector2(1270, 716))
+	var q := sheet(r, who["name"], "search", "lamp_green" if who["alive"] else "lamp_red")
+	var p := Rect2(q.position, Vector2(310, 486))
+	draw_rect(p, Color("021712"))
+	for i in 11:
+		UI.hair(self, Rect2(p.position.x, p.position.y + 22 + i * 44.0, p.size.x, 1), Color(UI.GLOW, 0.06))
+	for i in 7:
+		UI.hair(self, Rect2(p.position.x + 22 + i * 44.0, p.position.y, 1, p.size.y), Color(UI.GLOW, 0.05))
+	draw_texture_rect(face.get_texture(), Rect2(p.position + Vector2(0, 0), Vector2(310, 486)), false)
+	UI.scan(self, p, 0.8)
+	UI.frame(self, p, UI.EDGE)
+	UI.brackets(self, p.grow(-7), UI.DIM, 16.0, 1.5)
 	hot("spin", p, Callable(), "Drag to turn")
 	if _down == "spin":
 		turn += (mouse.x - _down_at.x) * 0.01
 		_down_at = mouse
-	var y := p.end.y + 6
-	UI.text(self, Vector2(p.position.x, y + 18), "%s, %d, of %s" % [String(who["role"]).capitalize(), int(who["age"]), who["town"]], 17, UI.PAPER, "round")
-	y += 22
-	y += para(Vector2(p.position.x, y), who["status"], 300, 14, UI.PALE, 3)
-	para(Vector2(p.position.x, y + 2), ", ".join(who["tags"]), 300, 14, UI.SUN, 2)
-	# tabs down the side
+	# who it is
+	var c := Rect2(p.position.x, p.end.y + 10, p.size.x, q.end.y - p.end.y - 10)
+	UI.card(self, c)
+	UI.lit(self, c.position + Vector2(12, 26), who["name"], 19, UI.GLOW, "label", 0, c.size.x - 24)
+	UI.text(self, c.position + Vector2(12, 47), "%s, %d, of %s" % [String(who["role"]).capitalize(), int(who["age"]), who["town"]], 16, Color("b4ffe8"), "text", 0, c.size.x - 24)
+	var y := c.position.y + 50
+	y += para(Vector2(c.position.x + 12, y), sentence(who["status"]), c.size.x - 24, 15, UI.TEXT, 2)
+	para(Vector2(c.position.x + 12, y + 1), ", ".join(who["tags"]), c.size.x - 24, 15, UI.AMBER, 2)
+	# the pages, down the side
 	for i in TABS.size():
-		var b := Rect2(q.position.x + 322, q.position.y + i * 50, 132, 42)
-		button("t%d" % i, b, TABS[i][0], func(): tab = i, {"icon": TABS[i][1], "on": i == tab})
-	var z := Rect2(q.position.x + 474, q.position.y, q.size.x - 474, q.size.y)
-	UI.well(self, z, 14, UI.DEEP)
+		button("t%d" % i, Rect2(q.position.x + 326, q.position.y + i * 56, 150, 48), TABS[i][0], func(): tab = i, {"icon": TABS[i][1], "on": i == tab, "left": true, "size": 16})
+	var z := Rect2(q.position.x + 490, q.position.y, q.size.x - 490, q.size.y)
+	UI.card(self, z, UI.ROW_LOW, UI.EDGE)
 	z = z.grow(-16)
 	match tab:
 		0: _pockets(z)
@@ -79,78 +87,82 @@ func paint() -> void:
 
 
 func _pockets(r: Rect2) -> void:
-	UI.text(self, r.position + Vector2(0, 14), "Carries, with %.0f coins" % who["coins"], 16, UI.PALE, "bold")
+	var y := r.position.y
+	y += UI.heading(self, Vector2(r.position.x, y), "Carries, with %.0f coins" % who["coins"], r.size.x)
 	# those who trust you, or cannot stop you, let you help yourself
 	var open: bool = who["follows"] or not who["alive"] or game.args.has("god") or world.gardening()
+	var px := (r.size.x - 4.0) / 9.0 - UI.GAP
 	if open:
-		grid(id, r.position + Vector2(0, 24), 0, 24, 8, 62.0, "me")
+		grid(id, Vector2(r.position.x + 2, y + 2), 0, 24, 9, px, "me")
 	else:
 		var v: Array = who["bag"]
-		for i in mini(v.size(), 24):
-			var b := Rect2(r.position + Vector2((i % 8) * 67, 24 + (i / 8) * 67), Vector2(62, 62))
-			UI.slot(self, b)
-			UI.stack(self, b, v[i], world)
-			if v[i] is Dictionary and b.has_point(mouse):
-				_card = [v[i], "belongs to %s" % who["given"]]
-	var y := r.position.y + 246
-	UI.text(self, Vector2(r.position.x, y), "Wears", 16, UI.PALE, "bold")
+		for i in 24:
+			var b := Rect2(Vector2(r.position.x + 2 + (i % 9) * (px + UI.GAP), y + 2 + (i / 9) * (px + UI.GAP)), Vector2(px, px))
+			var it = v[i] if i < v.size() else null
+			UI.slot(self, b, false, it is Dictionary and b.has_point(mouse))
+			UI.stack(self, b, it, world)
+			if it is Dictionary and b.has_point(mouse):
+				_card = [it, "It belongs to %s." % who["given"]]
+	for i in 3:
+		UI.stud(self, Rect2(Vector2(r.position.x + 2 + (6 + i) * (px + UI.GAP), y + 2 + 2 * (px + UI.GAP)), Vector2(px, px)))
+	y += 3 * (px + UI.GAP) + 14
+	y += UI.heading(self, Vector2(r.position.x, y), "Wears", r.size.x)
 	var n := 0
 	for w in who["wear"]:
 		if not w.has("item"):
 			continue
-		var b := Rect2(r.position.x + (n % 8) * 67, y + 10 + (n / 8) * 84, 62, 62)
+		var b := Rect2(r.position.x + 2 + (n % 9) * (px + UI.GAP), y + 2 + (n / 9) * (px + 20), px, px)
 		n += 1
-		UI.slot(self, b)
+		UI.slot(self, b, false, b.has_point(mouse))
 		UI.stack(self, b, w["item"], world, w["off"])
-		UI.text(self, Vector2(b.get_center().x, b.end.y + 13), String(w["slot"]).to_lower(), 11, UI.PALE, "text", 1)
+		var word: String = {"InnerTop": "vest", "OuterTop": "top", "InnerBottom": "pants", "OuterBottom": "legs", "FeetInner": "socks", "FeetOuter": "shoes"}.get(w["slot"], String(w["slot"]).to_lower())
+		UI.text(self, Vector2(b.get_center().x, b.end.y + 14), word, 12, UI.DIM, "text", 1)
 		if b.has_point(mouse):
 			_card = [w["item"], ""]
 	if open:
-		UI.text(self, Vector2(r.position.x, r.end.y - 4), "Shift-click to pass things across.", 14, UI.PALE)
-		grid("me", Vector2(r.position.x, r.end.y - 70), 0, 9, 9, 44.0, id)
+		var h := r.end.y - 88
+		UI.heading(self, Vector2(r.position.x, h), "What you carry: shift-click to pass things across", r.size.x)
+		grid("me", Vector2(r.position.x + 2, h + 27), 0, 9, 9, minf(px, 58.0), id)
 
 
 func _life(r: Rect2) -> void:
 	var y := r.position.y
-	y += para(r.position, who["story"], r.size.x, 17) + 12
-	UI.text(self, Vector2(r.position.x, y + 14), "Hopes to", 15, UI.PALE, "bold")
-	y += 18
-	y += para(Vector2(r.position.x, y), who["dream"], r.size.x, 17, UI.BLOOM) + 12
-	if who["partner"] != "":
-		y += para(Vector2(r.position.x, y), "Married to %s." % who["partner"], r.size.x, 16)
-	if who["expecting"]:
-		y += para(Vector2(r.position.x, y), "Expecting a child.", r.size.x, 16, UI.BLOOM)
-	if who["wanted"] > 0.5:
-		para(Vector2(r.position.x, y), "Wanted, for %.0f coins." % who["wanted"], r.size.x, 16, UI.SUN)
+	y += UI.heading(self, r.position, "What there is to tell", r.size.x)
+	y += para(Vector2(r.position.x + 2, y - 4), who["story"], r.size.x - 4, 17) + 16
+	y += UI.heading(self, Vector2(r.position.x, y), "Hopes to", r.size.x, UI.ROSE)
+	y += para(Vector2(r.position.x + 2, y - 4), who["dream"], r.size.x - 4, 17, Color("ffc4d8")) + 14
+	for l in [["heart", "Married to %s." % who["partner"], who["partner"] != "", UI.ROSE], ["baby", "Expecting a child.", who["expecting"], UI.ROSE], ["cuffs", "Wanted, for %.0f coins." % who["wanted"], who["wanted"] > 0.5, UI.AMBER]]:
+		if l[2]:
+			UI.icon(self, Vector2(r.position.x + 13, y + 14), l[0], 21, l[3])
+			UI.text(self, Vector2(r.position.x + 34, y + 20), l[1], 17, l[3])
+			y += 32
 
 
 func _mind(r: Rect2) -> void:
 	var fate: Dictionary = who["fate"]
-	var held := "" if not (fate["paused"] or fate["sated"] or fate["god"]) else "   (%s)" % ", ".join([["god", "in God Mode"], ["paused", "meters paused"], ["sated", "never hungry or thirsty"]].filter(func(q): return fate[q[0]]).map(func(q): return q[1]))
-	UI.text(self, r.position + Vector2(0, 14), "Needs" + held, 16, UI.PALE, "bold")
-	var h := meters(r.position + Vector2(0, 22), who["needs"], r.size.x * 0.5 - 14)
-	var y := r.position.y + 22 + h + 8
-	UI.text(self, Vector2(r.position.x, y + 14), "Feelings, now mostly %s" % who["mood"], 16, UI.PALE, "bold")
+	var held := "" if not (fate["paused"] or fate["sated"] or fate["god"]) else " (%s)" % ", ".join([["god", "in God Mode"], ["paused", "meters paused"], ["sated", "never hungry or thirsty"]].filter(func(q): return fate[q[0]]).map(func(q): return q[1]))
+	var w := r.size.x * 0.5 - 12
+	var y := r.position.y
+	y += UI.heading(self, r.position, "Needs" + held, r.size.x)
+	y += meters(Vector2(r.position.x, y - 4), who["needs"], w) + 8
+	y += UI.heading(self, Vector2(r.position.x, y), "Feelings, now mostly %s" % who["mood"], r.size.x)
 	var v: Array = who["moods"].duplicate()
 	for m in v:
-		m["tone"] = UI.BLOOM if m["name"] in ["joy", "love", "calm", "pride"] else UI.SUN
-	y += 26 + meters(Vector2(r.position.x, y + 26), v, r.size.x * 0.5 - 14) + 12
+		m["tone"] = "green" if m["name"] in ["joy", "love", "calm", "pride"] else ("red" if m["name"] in ["anger", "fear", "pain", "grief"] else "amber")
+	y += meters(Vector2(r.position.x, y - 4), v, w) + 8
 	# company, both ways
-	UI.text(self, Vector2(r.position.x, y + 14), "Company", 16, UI.PALE, "bold")
-	meters(Vector2(r.position.x, y + 24), [{"name": "had enough", "v": who["crowded"], "tone": UI.SUN.lerp(UI.BLOOD, who["crowded"])}, {"name": "sociable", "v": who["warm"], "tone": UI.BLOOM}], r.size.x * 0.5 - 14)
-	y += 24 + 40
+	y += UI.heading(self, Vector2(r.position.x, y), "Company", r.size.x)
+	y += meters(Vector2(r.position.x, y - 4), [{"name": "had enough", "v": who["crowded"], "tone": "red" if who["crowded"] > 0.6 else "amber"}, {"name": "sociable", "v": who["warm"], "tone": "ice"}], w) + 8
 	var p: Dictionary = who["plight"]
 	if p.is_empty() or p["sure"] < 0.05:
 		return
-	UI.text(self, Vector2(r.position.x, y + 14), "Thinks they are being held", 16, UI.SUN, "bold")
-	UI.tube(self, Rect2(r.position.x + 210, y + 3, 150, 14), p["sure"], UI.BLOOD)
-	UI.text(self, Vector2(r.position.x + 376, y + 14), "hope", 14, UI.PALE)
-	UI.tube(self, Rect2(r.position.x + 416, y + 3, 100, 14), p["hope"], UI.LEAF)
+	y += UI.heading(self, Vector2(r.position.x, y), "Thinks they are being held", r.size.x, UI.RED)
+	y += meters(Vector2(r.position.x, y - 4), [{"name": "sure of it", "v": p["sure"], "tone": "red"}, {"name": "hope", "v": p["hope"], "tone": "green"}], w)
 	var why := []
 	for q in p["signs"]:
 		if absf(q["v"]) > 0.12:
 			why.append("%s%s (%+.1f)" % ["" if q["v"] > 0.0 else "but ", q["text"], q["v"]])
-	para(Vector2(r.position.x, y + 18), "; ".join(why) + (". They blame %s." % p["by"] if p["by"] != "" else "."), r.size.x, 14, UI.PAPER, 3)
+	para(Vector2(r.position.x + 2, y - 2), "; ".join(why) + (". They blame %s." % p["by"] if p["by"] != "" else "."), r.size.x - 4, 15, Color("ffc2cc"), 3)
 
 
 ## What they could find again: where, what for, how well they know it, and who told them.
@@ -160,67 +172,88 @@ func _places(r: Rect2) -> void:
 		q["dread"] = true
 		v.push_front(q)
 	if v.is_empty():
-		para(r.position, "They could not find their way to anything.", r.size.x, 16, UI.PALE)
-	UI.text(self, r.position + Vector2(0, 14), "What they know of where things are. Going over it again makes it firmer; leaving it wears it away.", 13, UI.PALE)
-	rows("places", Rect2(r.position + Vector2(0, 24), r.size - Vector2(0, 24)), v.size(), 46.0, func(i: int, b: Rect2):
+		nothing(r, "map", "They could not find their way to anything.")
+		return
+	UI.text(self, r.position + Vector2(2, 14), "What they know of where things are. Going over it again makes it firmer; leaving it wears it away.", 14, UI.DIM, "text", 0, r.size.x)
+	rows("places", Rect2(r.position + Vector2(0, 26), r.size - Vector2(0, 26)), v.size(), 48.0, func(i: int, b: Rect2):
 		var q: Dictionary = v[i]
 		var bad: bool = q.has("dread")
-		draw_style_box(UI.box(UI.NIGHT if not bad else UI.NIGHT.lerp(UI.BLOOD, 0.18), UI.INK, 1, 8), b.grow_individual(0, 0, -4, -5))
-		UI.icon(self, b.position + Vector2(18, 20), "warn" if bad else ("people" if String(q["what"]).begins_with("last seen") else "house"), 22, UI.BLOOD.lightened(0.2) if bad else Color.WHITE)
-		UI.text(self, b.position + Vector2(38, 17), q["name"], 15, UI.PAPER, "round", 0, 250)
-		UI.text(self, b.position + Vector2(38, 34), "%s, %s" % [q["what"], q["way"]] if q["what"] != "" else q["way"], 12, UI.PALE, "text", 0, 300)
-		UI.tube(self, Rect2(b.position.x + 350, b.position.y + 14, 90, 12), q["firm"], UI.SKY)
-		UI.text(self, b.position + Vector2(450, 25), "%s%s" % ["%d times" % q["times"] if q["times"] > 1 else "once", ", from %s" % q["from"] if q["from"] != "" else ""], 12, UI.PALE, "text", 0, 160)
-		if Rect2(b.position.x + 350, b.position.y + 8, 90, 24).has_point(mouse):
+		UI.row(self, b, i)
+		if bad:
+			draw_rect(b, Color(UI.WINE, 0.7))
+		UI.icon(self, b.position + Vector2(22, 24), "warn" if bad else ("people" if String(q["what"]).begins_with("last seen") else "house"), 21, UI.RED if bad else UI.GLOW)
+		UI.text(self, b.position + Vector2(44, 21), q["name"], 16, UI.GLOW if not bad else Color("ffb0bc"), "label", 0, 320)
+		UI.text(self, b.position + Vector2(44, 40), "%s, %s" % [q["what"], q["way"]] if q["what"] != "" else q["way"], 14, UI.DIM, "text", 0, 320)
+		var g := Rect2(b.position.x + 376, b.position.y + 16, 100, 15)
+		UI.bar(self, g, q["firm"], "ice")
+		UI.text(self, b.position + Vector2(488, 29), "%s%s" % ["%d times" % q["times"] if q["times"] > 1 else "once", ", from %s" % q["from"] if q["from"] != "" else ""], 14, UI.TEXT, "text", 0, b.size.x - 496)
+		if g.grow(6).has_point(mouse):
 			_tip = "how sure they are of it: %d%%" % int(q["firm"] * 100))
 
 
 func _flesh(r: Rect2) -> void:
-	var v := [{"name": "blood", "v": who["blood"], "tone": UI.BLOOD}, {"name": "breath", "v": who["wind"], "tone": UI.SKY}, {"name": "wits", "v": who["wits"], "tone": UI.PALE}, {"name": "pain", "v": who["pain"], "tone": UI.SUN},
-		{"name": "poison", "v": who["toxin"], "tone": UI.LEAF}, {"name": "drink", "v": who["drunk"], "tone": UI.BRASS}, {"name": "illness", "v": who["ill"], "tone": UI.LEAF}, {"name": "warmth", "v": clampf((who["heat"] - 30.0) / 10.0, 0, 1), "tone": UI.BLOOM}]
-	var h := meters(r.position, v, r.size.x * 0.5 - 14)
-	var y := r.position.y + h + 24
-	UI.text(self, Vector2(r.position.x, y), "%.0f cm tall, %.1f degrees" % [who["height"], who["heat"]], 15, UI.PALE)
-	y += 10
+	var v := [{"name": "blood", "v": who["blood"], "tone": "red"}, {"name": "breath", "v": who["wind"], "tone": "ice"}, {"name": "wits", "v": who["wits"], "tone": "green"}, {"name": "pain", "v": who["pain"], "tone": "amber"},
+		{"name": "poison", "v": who["toxin"], "tone": "amber"}, {"name": "drink", "v": who["drunk"], "tone": "amber"}, {"name": "illness", "v": who["ill"], "tone": "red"}, {"name": "warmth", "v": clampf((who["heat"] - 30.0) / 10.0, 0, 1), "tone": "green"}]
+	var y := r.position.y
+	y += UI.heading(self, r.position, "Signs of life", r.size.x)
+	y += meters(Vector2(r.position.x, y - 4), v, r.size.x * 0.5 - 12) + 6
+	UI.text(self, Vector2(r.position.x + 2, y + 14), "%.0f cm tall, %.1f degrees" % [who["height"], who["heat"]], 16, UI.TEXT)
+	y += 32
+	y += UI.heading(self, Vector2(r.position.x, y), "What is wrong with them", r.size.x, UI.AMBER)
 	var hurts: PackedStringArray = who["hurts"]
 	if hurts.is_empty():
-		para(Vector2(r.position.x, y), "Not a mark on them.", r.size.x, 17)
+		UI.text(self, Vector2(r.position.x + 2, y + 14), "Not a mark on them.", 17, UI.TEXT)
 	for i in hurts.size():
-		UI.icon(self, Vector2(r.position.x + 12, y + 18 + i * 28), "bandage", 22)
-		UI.text(self, Vector2(r.position.x + 32, y + 24 + i * 28), hurts[i], 16, UI.SUN)
+		if y + i * 34 + 34 > r.end.y:
+			break
+		var b := Rect2(r.position.x, y + i * 34, r.size.x, 34)
+		UI.row(self, b, i)
+		UI.icon(self, b.position + Vector2(20, 17), "bandage", 20, UI.AMBER)
+		UI.text(self, b.position + Vector2(42, 23), hurts[i], 16, Color("ffd9a0"), "text", 0, r.size.x - 50)
 
 
 func _ties(r: Rect2) -> void:
 	var v: Array = who["ties"]
-	rows("ties", r, v.size(), 44.0, func(i: int, b: Rect2):
+	if v.is_empty():
+		nothing(r, "people", "Nobody at all.")
+		return
+	for j in 4:
+		UI.text(self, r.position + Vector2(322 + j * 88, 14), ["LIKES", "TRUSTS", "LOVES", "FEARS"][j], 12, UI.DIM, "label")
+	rows("ties", Rect2(r.position + Vector2(0, 21), r.size - Vector2(0, 21)), v.size(), 42.0, func(i: int, b: Rect2):
 		var t: Dictionary = v[i]
 		var k := "tie%d" % i
-		draw_style_box(UI.box(UI.NIGHT.lerp(UI.ENAMEL, 0.3 * snappedf(warm(k), 0.25)), UI.INK, 1, 8), b.grow_individual(0, 0, -4, -5))
-		UI.text(self, b.position + Vector2(12, 25), t["name"], 16, UI.PAPER if t["alive"] else Color(UI.PALE, 0.5), "round")
-		UI.text(self, b.position + Vector2(210, 25), "" if t["kin"] == "None" else String(t["kin"]).to_lower(), 14, UI.PALE)
+		UI.row(self, b, i, false, warm(k) > 0.3)
+		UI.text(self, b.position + Vector2(14, 27), t["name"], 16, UI.GLOW if t["alive"] else UI.DIM, "label", 0, 200)
+		UI.text(self, b.position + Vector2(220, 27), "" if t["kin"] == "None" else String(t["kin"]).to_lower(), 15, UI.TEXT, "text", 0, 96)
 		for j in 4:
 			var c: float = t[["like", "trust", "love", "fear"][j]]
-			var q := Rect2(b.position.x + 300 + j * 68, b.position.y + 13, 58, 12)
-			UI.tube(self, q, (c + 1.0) * 0.5 if j < 2 else c, [UI.mood((c + 1.0) * 0.5), UI.SKY, UI.BLOOM, UI.SUN][j])
+			var n := (c + 1.0) * 0.5 if j < 2 else c
+			var q := Rect2(b.position.x + 322 + j * 88, b.position.y + 13, 78, 15)
+			UI.bar(self, q, n, [UI.tone(n), "ice", "red", "amber"][j])
 			if q.has_point(mouse):
-				_tip = ["likes", "trusts", "loves", "fears"][j]
+				_tip = "%s: %d%%" % [["likes", "trusts", "loves", "fears"][j], int(c * 100.0)]
 		hot(k, b, func(): id = t["id"]; who = world.person(id); world.sitter(id)))
 
 
 func _skills(r: Rect2) -> void:
-	meters(r.position, who["skills"].map(func(s): return {"name": s["name"], "v": s["v"], "tone": UI.SKY}), r.size.x * 0.5 - 14)
+	var h := UI.heading(self, r.position, "What they are good at", r.size.x)
+	meters(r.position + Vector2(0, h - 4), who["skills"].map(func(s): return {"name": s["name"], "v": s["v"], "tone": "ice"}), r.size.x * 0.5 - 12)
 
 
 func _memory(r: Rect2) -> void:
 	var v: Array = who["memory"]
 	if v.is_empty():
-		para(r.position, "Nothing worth keeping, or nothing they will admit to.", r.size.x, 16, UI.PALE)
-	rows("mem", r, v.size(), 50.0, func(i: int, b: Rect2):
+		nothing(r, "disk", "Nothing worth keeping, or nothing they will admit to.")
+		return
+	rows("mem", r, v.size(), 60.0, func(i: int, b: Rect2):
 		var m: Dictionary = v[i]
-		UI.icon(self, b.position + Vector2(14, 20), "joy" if m["feel"] > 0.2 else ("sad" if m["feel"] < -0.2 else "mind"), 24)
-		para(b.position + Vector2(34, -2), m["text"], b.size.x - 40, 14, UI.PAPER.darkened(0.4 * (1.0 - m["sure"])), 2)
+		UI.row(self, b, i)
+		var good: bool = m["feel"] > 0.2
+		var bad: bool = m["feel"] < -0.2
+		UI.icon(self, b.position + Vector2(24, 29), "joy" if good else ("sad" if bad else "mind"), 25, UI.GLOW if good else (UI.RED if bad else UI.DIM))
+		para(b.position + Vector2(48, -1), m["text"], b.size.x - 60, 15, UI.TEXT.darkened(0.45 * (1.0 - m["sure"])), 2)
 		var when := "today" if m["days"] < 1.0 else ("%d days ago" % int(m["days"]) if m["days"] < 60.0 else "%d years ago" % maxi(int(m["days"] / 48.0), 1))
-		UI.text(self, b.position + Vector2(b.size.x - 8, 44), when + (", from %s" % m["from"] if m["from"] != "" else ""), 12, UI.PALE, "text", 2))
+		UI.text(self, b.position + Vector2(b.size.x - 10, 54), when + (", from %s" % m["from"] if m["from"] != "" else ""), 13, UI.DIM, "text", 2))
 
 
 ## Only what they have told themselves: a mind of their own writes here.
@@ -229,17 +262,18 @@ func _journal(r: Rect2) -> void:
 	var y := r.position.y
 	var plan: Array = j.get("plan", [])
 	if plan.size() > 0:
-		UI.text(self, Vector2(r.position.x, y + 14), "Means to", 16, UI.PALE, "bold")
-		y += 20
+		y += UI.heading(self, Vector2(r.position.x, y), "Means to", r.size.x)
 		for i in mini(plan.size(), 5):
-			UI.icon(self, Vector2(r.position.x + 12, y + 12), "arrow", 18)
-			y += maxf(para(Vector2(r.position.x + 28, y), plan[i], r.size.x - 34, 15, UI.BLOOM, 2), 20) + 4
+			UI.icon(self, Vector2(r.position.x + 13, y + 11), "arrow", 15, UI.AMBER)
+			y += maxf(para(Vector2(r.position.x + 30, y - 2), plan[i], r.size.x - 34, 16, Color("ffd9a0"), 2), 20) + 5
 		y += 8
 	var v: Array = j.get("notes", [])
 	if v.is_empty():
-		para(Vector2(r.position.x, y), "An empty book. People write in it when a language model does their thinking, or when somebody says something worth keeping.", r.size.x, 16, UI.PALE)
-	rows("jot", Rect2(r.position.x, y, r.size.x, r.end.y - y), v.size(), 58.0, func(i: int, b: Rect2):
+		nothing(Rect2(r.position.x, y, r.size.x, r.end.y - y), "pen", "An empty book. People write in it when a language model does their thinking, or when somebody says something worth keeping.")
+		return
+	rows("jot", Rect2(r.position.x, y, r.size.x, r.end.y - y), v.size(), 62.0, func(i: int, b: Rect2):
 		var m: Dictionary = v[i]
-		draw_rect(Rect2(b.position + Vector2(0, 5), Vector2(4, 44)), UI.SUN.lerp(UI.PALE, 1.0 - m["weight"]))
-		para(b.position + Vector2(14, -2), m["text"], b.size.x - 22, 14, UI.PAPER, 2)
-		UI.text(self, b.position + Vector2(b.size.x - 8, 50), "today" if m["days"] < 1.0 else "%d days ago" % int(m["days"]), 12, UI.PALE, "text", 2))
+		UI.row(self, b, i)
+		draw_rect(Rect2(b.position, Vector2(4, b.size.y)), UI.AMBER.lerp(UI.FAINT, 1.0 - m["weight"]))
+		para(b.position + Vector2(16, 0), m["text"], b.size.x - 28, 15, UI.TEXT, 2)
+		UI.text(self, b.position + Vector2(b.size.x - 10, 56), "today" if m["days"] < 1.0 else "%d days ago" % int(m["days"]), 13, UI.DIM, "text", 2))

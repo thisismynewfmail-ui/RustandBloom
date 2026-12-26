@@ -9,6 +9,7 @@ use super::item::COLLAR;
 use super::live::*;
 use super::med::Part;
 use super::person::{Id, *};
+use super::space;
 use super::stage::*;
 use super::talk::Topic;
 use crate::anim::clip::Act;
@@ -328,6 +329,11 @@ impl Stage {
         if self.leashes.is_empty() {
             return;
         }
+        // (a hand is never further off than an arm is long, whatever we have been told)
+        let chest = self.you.pos + Vec3::Y * self.you.tall * 0.66;
+        if self.you.hand.distance_squared(chest) > 9.0 {
+            self.you.hand = chest;
+        }
         let you = self.you.clone();
         // a dead hand holds nothing
         let gone = !self.soc.p(PLAYER).alive();
@@ -387,6 +393,12 @@ impl Stage {
                     if along < v {
                         a.vel += flat * (v - along) * 0.75;
                     }
+                    // come to a step, they scramble up it, willing or not
+                    if a.touch.ground && a.touch.wall.dot(flat) < -0.3 {
+                        if let Some(rise) = self.ledge(a.pos + flat * 0.55, a.tall) {
+                            a.vel.y = (2.0 * 22.0 * (rise + 0.18)).sqrt();
+                        }
+                    }
                     if over > 0.35 {
                         // no chain stretches
                         let step = (dir * (over - 0.35)).clamp_length_max(0.45);
@@ -437,6 +449,13 @@ impl Stage {
             self.unleash(w, true);
             self.events.push(Event::Toast(format!("{} has got out of the collar.", self.soc.p(w).given)));
         }
+    }
+
+    /// How high the step is that lies there, if a body can get up it.
+    fn ledge(&mut self, at: Vec3, tall: f32) -> Option<f32> {
+        let (x, z) = (at.x.floor() as i32, at.z.floor() as i32);
+        let s = self.space.spans(&self.store, x >> 5, z >> 5)?;
+        s.at(x, z).iter().filter(|s| s.flags & (space::DEEP | space::HOT) == 0 && s.clear as f32 / 8.0 >= space::stoop(tall)).map(|s| s.height() - at.y).filter(|r| (0.55..1.4).contains(r)).min_by(f32::total_cmp)
     }
 
     /// What somebody does of their own accord, on the end of it.
@@ -671,6 +690,24 @@ mod tests {
         }
     }
 
+    /// Somebody is set down in another place, chain in hand, and for a moment nobody knows where
+    /// the hand has got to.
+    #[test]
+    fn it_does_not_slip_by_itself() {
+        let (mut st, id) = led(true);
+        st.collar(id).expect("closed");
+        for i in 0..200 {
+            st.you.hand = if i % 7 == 3 { Vec3::Y } else { st.you.pos + Vec3::Y };
+            st.sit_in(0.05);
+            assert!(st.leashes.first().is_some_and(|l| l.held), "it was let go of at step {i}");
+        }
+        // but nobody holds on to somebody who really is out of reach
+        st.you.pos.x += 40.0;
+        st.you.hand.x += 40.0;
+        st.sit_in(0.05);
+        assert!(st.leashes.first().is_some_and(|l| !l.held));
+    }
+
     #[test]
     fn put_on_and_taken_off() {
         let (mut st, id) = led(true);
@@ -694,5 +731,42 @@ mod tests {
         assert_eq!(st.soc.errands[id as usize].as_ref().map(|e| (e.goal, e.lot)), Some((was.goal, was.lot)), "back to what they were doing");
         let p = st.soc.p(id);
         assert!(p.tie(PLAYER).is_some_and(|t| t.like < 0.0 && t.trust < 0.0) && p.memory.iter().any(|m| m.act == Deed::Seized), "and they have not forgotten");
+    }
+
+    /// A chain leads up a step as well as along the flat. The willing climb it on their own two
+    /// feet, with the chain slack; the others are dragged up it.
+    #[test]
+    fn up_the_step_after_you() {
+        for (k, bearing) in [Bearing::Meek, Bearing::Jest, Bearing::Meek, Bearing::Balk, Bearing::Bolt].into_iter().enumerate() {
+            let (mut st, id) = led(true);
+            for x in -10..20 {
+                for z in 16..60 {
+                    space::put(&st.store, x, 64, z, crate::world::block::STONE);
+                }
+            }
+            st.get_mut(id).expect("there").rng = crate::rng::Rng::new(k as u64 * 31 + 5);
+            st.collar(id).expect("closed");
+            let (mut most, mut pull): (f32, f32) = (0.0, 0.0);
+            for i in 0..320 {
+                (st.leashes[0].bearing, st.leashes[0].bearing_t) = (bearing, 9.0);
+                // a stroll, so that nobody has to be hurried
+                st.you.vel = Vec3::new(0.0, 0.0, 1.6);
+                st.you.pos.z = (st.you.pos.z + 0.08).min(30.0);
+                st.you.pos.y = if st.you.pos.z > 15.7 { 65.0 } else { 64.0 };
+                st.you.hand = st.you.pos + Vec3::Y * 1.0;
+                st.sit_in(0.05);
+                most = most.max((st.you.hand - st.get(id).expect("there").neck()).length());
+                if i > 20 {
+                    pull = pull.max(st.leashes[0].pull);
+                }
+            }
+            let a = st.get(id).expect("there");
+            eprintln!("{bearing:?}: at {:.1}, at most {most:.1} m away, and {pull:.0} N on the chain", a.pos);
+            assert!(a.pos.y > 64.9 && a.pos.z > 24.0, "{bearing:?}: left at the foot of it, {}", a.pos);
+            assert!(most < LONG + 1.4, "{bearing:?}: {most} m of chain");
+            if matches!(bearing, Bearing::Meek | Bearing::Jest) {
+                assert!(pull < 250.0, "{bearing:?}: up by the neck, with {pull} N");
+            }
+        }
     }
 }

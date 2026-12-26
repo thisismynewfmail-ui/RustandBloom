@@ -208,7 +208,8 @@ impl Stage {
     /// Take stock of the place and the people in it.
     pub(super) fn look_round(&mut self, a: &mut Live) {
         let store = self.store.clone();
-        let legs = Legs { haul: 1.15, ..self.legs(a) };
+        // (a table is not a wall: whoever is hemmed in by chairs knows what to do about it)
+        let legs = Legs { haul: 1.15, squeeze: true, ..self.legs(a) };
         let from = if a.anchored { let at = a.pos; self.step_off(at, 1, |q| (q - at).length()).unwrap_or(at) } else { a.pos };
         let mut s = Scene { due: self.time + a.rng.range(2.6, 4.4), ..Default::default() };
         let cells = self.space.roam(&store, from, &legs, ROAM);
@@ -218,7 +219,8 @@ impl Stage {
             return;
         };
         s.room = cells.len() as f32;
-        s.free = cells.len() >= ROAM;
+        // there was more of it than they could take in
+        s.free = self.space.spent;
         let mut rd = Reader::new(&store);
         let c = a.pos.floor().as_ivec3();
         s.sky = rd.top(c.x, c.z).is_some_and(|t| t as f32 <= a.pos.y + 0.6);
@@ -1185,6 +1187,27 @@ mod tests {
         assert!(said > 4, "and nobody raised their voice: {said}");
     }
 
+    /// A big place on many levels is not a small one, however roundabout the way through it.
+    #[test]
+    fn the_open_is_open() {
+        let (mut st, id) = boxed(crate::world::block::AIR, 2, false, 1);
+        let mut r = crate::rng::Rng::new(4);
+        for x in -6..=16 {
+            for z in -6..=16 {
+                if (x - 5i32).abs().max((z - 5i32).abs()) > 1 && r.chance(0.45) {
+                    // steps, kerbs and flower beds: up, down and round about
+                    space::put(&st.store, x, 64, z, if r.chance(0.6) { block::st(OAK, block::shape::SLAB) } else { OAK });
+                }
+            }
+        }
+        let i = st.at[&id];
+        let mut a = st.live[i].take().expect("somebody");
+        a.touch.ground = true;
+        st.look_round(&mut a);
+        assert!(a.scene.free, "{} squares, and they think that is all there is", a.scene.room);
+        assert!(a.scene.room < ROAM as f32, "nothing here was gone over twice, so this proves nothing: {}", a.scene.room);
+    }
+
     /// Where there is truly no way out they go on knowing it, and hope runs down.
     #[test]
     fn nobody_scratches_through_steel() {
@@ -1202,6 +1225,30 @@ mod tests {
         st.soc.advance(to);
         let now = Vec3::from(st.soc.whereabouts(id));
         assert!((now - at).length() < 1.0 && st.soc.p(id).plight.is_some(), "they were at {at} and are at {now}, {}, {:?}", st.soc.status(id), st.soc.p(id).plight);
+    }
+
+    /// Out in a lake there is no floor to count. That is a swim, and not a prison.
+    #[test]
+    fn a_swimmer_is_not_a_prisoner() {
+        let (mut st, id) = boxed(AIR, 2, false, 1);
+        for x in -30..40 {
+            for z in -30..40 {
+                for y in 64..68 {
+                    space::put(&st.store, x, y, z, crate::world::block::WATER);
+                }
+            }
+        }
+        let i = st.at[&id];
+        // as they are when they first come into view
+        let (at, yaw, tall) = st.live[i].as_ref().map(|a| (a.pos, a.yaw, a.tall)).expect("somebody");
+        st.live[i] = Some(Box::new(Live::new(id, Vec3::new(at.x, 67.0, at.z), yaw, tall, 3)));
+        let mut wet = 0;
+        for _ in 0..600 {
+            st.tick(0.05);
+            wet += st.get(id).is_some_and(|a| a.touch.water > 0.4) as u32;
+        }
+        assert!(wet > 200, "they were in the water for {wet} steps");
+        assert!(st.soc.p(id).plight.is_none(), "and thought: {:?}", st.soc.p(id).plight);
     }
 
     /// The same floor with nothing round it troubles nobody.

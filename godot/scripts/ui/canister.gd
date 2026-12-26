@@ -61,14 +61,15 @@ func paint(c: CanvasItem, x: float, y: float, clock: float, aim_kind: String, cr
 	var w := PX + 20.0
 	var h := PX * _room
 	var r := Rect2(x - w + (1.0 - k) * (w + 60.0), y - h * 0.5, w, h)
-	# the glass, and what little light there is in it
-	c.draw_style_box(UI.box(UI.INK, UI.INK, 0, 26, 9), r.grow(5))
-	c.draw_style_box(UI.box(Color("16302f"), UI.RUST, 3, 24), r.grow(3))
-	c.draw_style_box(UI.box(Color(0.35, 0.85, 0.75, 0.16), Color.TRANSPARENT, 0, 20), r.grow(-3))
+	# a cylinder of glass between two caps, and what little light there is in it
+	var whole := r.grow_individual(6, 16, 6, 16)
+	c.draw_rect(Rect2(whole.position + Vector2(4, 8), whole.size), Color(0, 0, 0, 0.30))
+	UI.plate(c, "tube", whole)
+	c.draw_rect(r.grow(-2.0), Color(0.0, 0.36, 0.28, 0.30))
 	for i in 9:
 		var f := fposmod(clock * (0.05 + 0.017 * (i % 4)) + i * 0.37, 1.0)
 		var p := Vector2(r.position.x + w * (0.2 + 0.6 * fposmod(i * 0.618, 1.0)) + sin(clock * 1.3 + i) * 3.0, r.end.y - 8.0 - f * (h - 16.0))
-		c.draw_circle(p, 1.4 + (i % 3) * 0.8, Color(0.7, 1.0, 0.93, 0.28 * sin(f * PI)), true, -1, true)
+		c.draw_circle(p, 1.4 + (i % 3) * 0.8, Color(0.6, 1.0, 0.9, 0.28 * sin(f * PI)), true, -1, true)
 	var t := get_texture()
 	for i in _room:
 		var q := Rect2(r.position + Vector2(10, i * PX), Vector2(PX, PX))
@@ -77,34 +78,32 @@ func paint(c: CanvasItem, x: float, y: float, clock: float, aim_kind: String, cr
 			var grow := 1.0
 			if i == inside.size() - 1 and pulse > 0.0:
 				grow = 1.0 - pulse * pulse * 0.7
-				c.draw_circle(q.get_center(), PX * (0.35 + 0.5 * (1.0 - pulse)), Color(0.7, 1.0, 0.9, 0.35 * pulse), true, -1, true)
+				c.draw_circle(q.get_center(), PX * (0.35 + 0.5 * (1.0 - pulse)), Color(0.4, 1.0, 0.85, 0.35 * pulse), true, -1, true)
 			var b := Rect2(q.get_center() - q.size * grow * 0.5, q.size * grow)
 			c.draw_texture_rect_region(t, b, Rect2(0, i * 120, 120, 120))
 			if e["next"]:
-				c.draw_style_box(UI.box(Color.TRANSPARENT, UI.BRASS, 2, 14), q.grow(2))
+				UI.brackets(c, q.grow(1), UI.AMBER, 10.0, 2.0)
+		else:
+			UI.icon(c, q.get_center(), "person", 26, Color(UI.GLOW, 0.13))
 		if i > 0:
-			# a brass ring between one and the next
-			c.draw_rect(Rect2(r.position.x + 3, q.position.y - 1.5, w - 6, 3), Color(UI.BRASS.darkened(0.25), 0.7))
-			UI.rivet(c, Vector2(r.position.x + 5, q.position.y), 1.8)
-			UI.rivet(c, Vector2(r.end.x - 5, q.position.y), 1.8)
+			# a hoop between one and the next
+			c.draw_rect(Rect2(r.position.x - 4, q.position.y - 2.5, w + 8, 5), Color("2c2e35"))
+			UI.hair(c, Rect2(r.position.x - 4, q.position.y - 2.5, w + 8, 1.2), Color("8d90a0"))
 	# where the light catches it
-	c.draw_style_box(UI.box(Color(1, 1, 1, 0.17), Color.TRANSPARENT, 0, 4), Rect2(r.position + Vector2(7, 18), Vector2(5, h - 60)))
-	c.draw_style_box(UI.box(Color(1, 1, 1, 0.09), Color.TRANSPARENT, 0, 3), Rect2(r.position + Vector2(w - 12, 40), Vector2(3, h - 110)))
-	for p in [r.position.y - 13, r.end.y - 5]:
-		var cap := Rect2(r.position.x - 7, p, w + 14, 18)
-		c.draw_style_box(UI.box(UI.BRASS.darkened(0.12), UI.INK, 2, 7, 3), cap)
-		c.draw_style_box(UI.box(Color(1, 1, 1, 0.25), Color.TRANSPARENT, 0, 3), Rect2(cap.position + Vector2(5, 3), Vector2(cap.size.x - 10, 4)))
-		UI.rivet(c, cap.position + Vector2(9, 9), 2.4)
-		UI.rivet(c, cap.position + Vector2(cap.size.x - 9, 9), 2.4)
-	UI.icon(c, Vector2(r.get_center().x, r.position.y - 24), "bloom", 30, Color.WHITE if creative else Color(1, 1, 1, 0.5))
+	c.draw_rect(Rect2(r.position + Vector2(5, 6), Vector2(4, h - 12)), Color(0.8, 1, 0.95, 0.16))
+	c.draw_rect(Rect2(r.position + Vector2(w - 9, 6), Vector2(2, h - 12)), Color(0.8, 1, 0.95, 0.09))
+	UI.scan(c, r.grow(-1.0))
+	var lid := Rect2(r.position.x - 9, r.position.y - 17, w + 18, 17)
+	var foot := Rect2(r.position.x - 9, r.end.y, w + 18, 17)
+	for q in [lid, foot]:
+		UI.plate(c, "slab", q)
+	UI.plate(c, "lamp_green" if creative else "lamp", Rect2(lid.position + Vector2(16, 7), Vector2(lid.size.x - 32, 3)))
+	UI.beacon(c, Vector2(r.get_center().x, lid.position.y - 15), "bloom", 22, UI.ROSE if creative else Color(UI.ROSE, 0.5), 0.6 if creative else 0.2)
 	for i in inside.size():
 		if inside[i]["next"]:
-			UI.text(c, Vector2(r.position.x - 14, r.position.y + (i + 0.5) * PX + 5), inside[i]["name"], 16, UI.PAPER, "round", 2)
+			UI.over(c, Vector2(r.position.x - 17, r.position.y + (i + 0.5) * PX + 5), inside[i]["name"], 15, UI.GLOW, "label", 2)
 	if creative:
 		var s := "take in" if aim_kind == "person" else ("set down" if inside.size() > 0 else "")
 		if s != "":
-			var key := Prefs.hint("capsule")
-			var b := Rect2(r.position.x - 4, r.end.y + 20, 24, 22)
-			c.draw_style_box(UI.box(UI.PAPER, UI.INK, 2, 6, 2), b)
-			c.draw_string(UI.font("bold"), b.position + Vector2(0, 16), key, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 13, UI.INK)
-			UI.text(c, Vector2(b.end.x + 6, b.position.y + 17), s, 14, UI.PAPER, "bold")
+			Hud.cap(c, Rect2(r.position.x - 4, r.end.y + 26, 24, 23), Prefs.hint("capsule"), 13)
+			UI.over(c, Vector2(r.position.x + 27, r.end.y + 43), s, 14, UI.TEXT, "label")

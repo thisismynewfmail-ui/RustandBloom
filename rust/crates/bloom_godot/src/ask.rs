@@ -6,7 +6,6 @@ use crate::world::BloomWorld;
 use bloom_core::civ::history::Kind as Size;
 use bloom_core::civ::style::PEOPLES;
 use bloom_core::body::hair::{Back, Beard, Fringe, HairStyle};
-use bloom_core::color::Canvas;
 use bloom_core::body::guise::Guise;
 use bloom_core::life::hands::Aim;
 use bloom_core::life::item::{self, *};
@@ -15,7 +14,6 @@ use bloom_core::life::society::Society;
 use bloom_core::life::space::{self, Space};
 use bloom_core::life::stage::Stage;
 use bloom_core::world::chunk::Reader;
-use bloom_core::world::map::MAP;
 use bloom_core::civ::land;
 use glam::Vec3;
 use godot::classes::ImageTexture;
@@ -283,32 +281,62 @@ impl BloomWorld {
 
     // ------------------------------------------------------------- the map
 
-    /// The whole world, `n` pixels square, with its roads.
+    /// The chart of a part of the world: from `x`, `z` on, `step` metres to a pixel, `w` by `h`
+    /// pixels.
     #[func]
-    fn map_picture(&self, n: i32) -> Option<Gd<ImageTexture>> {
+    fn map_chart(&self, x: f32, z: f32, step: f32, w: i32, h: i32) -> Option<Gd<ImageTexture>> {
+        use bloom_core::world::chart::{self, View};
         let g = self.terrain.as_ref()?.bind().gen.clone()?;
-        let n = n.clamp(64, 1024);
-        let v = g.map.picture(n);
-        let mut c = Canvas::new(n, n);
-        for (i, p) in v.chunks_exact(3).enumerate() {
-            c.px[i] = [p[0], p[1], p[2], 255];
-        }
+        let mut roads = vec![];
         if let Some(l) = &self.land {
-            let k = n as f32 / (MAP as f32 * 32.0);
-            for (a, bs) in &l.roads.graph {
-                let p = land::node(g.map.seed, *a);
-                for b in bs {
-                    let q = land::node(g.map.seed, *b);
-                    let steps = (((p.0 - q.0).abs().max((p.1 - q.1).abs())) * k).ceil().max(1.0) as i32;
-                    for i in 0..=steps {
-                        let t = i as f32 / steps as f32;
-                        let (x, y) = (((p.0 + (q.0 - p.0) * t) * k) as i32, ((p.1 + (q.1 - p.1) * t) * k) as i32);
-                        c.put(x, y, [92, 66, 48, 255]);
-                    }
-                }
-            }
+            let at = |i: usize| { let p = land::node(g.map.seed, i); [p.0, p.1] };
+            roads = l.roads.graph.iter().flat_map(|(a, bs)| bs.iter().filter(move |b| **b > *a).map(move |b| (at(*a), at(*b)))).collect();
         }
-        Some(conv::texture(&c, true))
+        Some(conv::texture(&chart::draw(&g.map, &View { x, z, step: step.max(0.05), w: w.clamp(8, 4096), h: h.clamp(8, 4096) }, &roads), false))
+    }
+    /// The ground plan of a settlement: `houses` (four numbers each: where its corner is, how wide
+    /// and how deep), `names` and `signs` to go with them, and `streets` (five each: from where to
+    /// where, and how wide).
+    #[func]
+    fn town_plan(&self, id: i64) -> VarDictionary {
+        use bloom_core::civ::arch::Cat;
+        let Some(t) = self.land.as_ref().and_then(|l| l.towns.get(id as usize)) else { return VarDictionary::new() };
+        let (mut houses, mut names, mut signs) = (PackedFloat32Array::new(), PackedStringArray::new(), PackedStringArray::new());
+        let called: Vec<String> = self.stage(|st| (0..t.lots.len()).map(|i| st.soc.lots.get(&(t.place, i as u16)).map_or(String::new(), |f| f.name.clone())).collect()).unwrap_or_default();
+        for (i, l) in t.lots.iter().enumerate().filter(|l| l.1.plot == 0) {
+            let (w, d) = l.stand.span();
+            for v in [l.stand.x as f32, l.stand.z as f32, w as f32, d as f32] {
+                houses.push(v);
+            }
+            let a = l.arch();
+            let n = called.get(i).filter(|n| !n.is_empty()).map_or_else(|| a.name.to_string(), |n| format!("{n}, {}", a.name));
+            names.push(&GString::from(&n));
+            let sign = match (a.cat, a.name) {
+                (_, "bakery" | "grocer" | "butcher" | "fishmonger" | "greengrocer") => "food",
+                (_, "apothecary" | "clinic" | "hospital" | "surgery") => "bandage",
+                (_, "tailor") => "shirt",
+                (_, "bookshop" | "library" | "school" | "university") => "book",
+                (_, "gunsmith" | "armourer" | "barracks") => "gun",
+                (_, "smithy" | "blacksmith" | "forge") => "hammer",
+                (_, "jail" | "prison" | "constabulary" | "police station") => "cuffs",
+                (_, "florist") => "bloom",
+                (_, "bank") => "coin",
+                (Cat::Home, _) => "",
+                (Cat::Shop, _) => "bag",
+                (Cat::Table, _) => "food",
+                (Cat::Civic, _) => "crown",
+                (Cat::Faith, _) => "star",
+                (Cat::Craft, _) => "hammer",
+                (Cat::Farm, _) => "grow",
+                (Cat::Works, _) => "gear",
+                (Cat::Play, _) => "music",
+                (Cat::Mega, _) => "globe",
+                (Cat::Husk, _) => "hook",
+            };
+            signs.push(sign);
+        }
+        let streets: PackedFloat32Array = t.streets.iter().flat_map(|s| [s.a[0], s.a[1], s.b[0], s.b[1], s.half * 2.0]).collect::<Vec<_>>().into();
+        vdict! { "houses" => &houses, "names" => &names, "signs" => &signs, "streets" => &streets, "at" => Vector2::new(t.x0 as f32, t.z0 as f32), "wide" => t.n as f32 }
     }
     /// Everywhere with a name.
     #[func]

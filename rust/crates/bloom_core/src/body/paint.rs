@@ -626,7 +626,9 @@ impl Cloth<'_> {
                 let (lx, ly) = (x.rem_euclid(7), y.rem_euclid(7));
                 if (1..6).contains(&lx) && (1..6).contains(&ly) {
                     let rim = lx == 1 || lx == 5 || ly == 1 || ly == 5;
-                    c = if rim && (lx + ly) % 2 == 0 { Rgb::hex(0xCBBE9E) } else { self.b.at(2).mix(c, 0.25) };
+                    // (thread close to the colour of the cloth: a pale stitch by itself, where the
+                    // rest of the patch is round a corner, looks like a hole)
+                    c = if rim && (lx + ly) % 2 == 0 { c.mix(Rgb::hex(0xCBBE9E), 0.34) } else { self.b.at(2).mix(c, 0.25) };
                 }
             }
         }

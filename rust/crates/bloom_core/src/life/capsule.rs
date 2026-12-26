@@ -7,6 +7,7 @@
 use super::live::*;
 use super::person::{Id, *};
 use super::recall::About;
+use super::space;
 use super::stage::*;
 use super::talk::Topic;
 use crate::anim::clip::Act;
@@ -89,7 +90,7 @@ impl Stage {
             q.yaw = yaw;
         }
         self.soc.next(id);
-        self.embody(id);
+        self.put_here(id, at);
         let Some(i) = self.at.get(&id).copied() else { return Some(id) };
         let Some(mut a) = self.live[i].take() else { return Some(id) };
         a.anchored = false;
@@ -127,6 +128,28 @@ impl Stage {
         self.events.push(Event::Popped { who: id, at });
         self.events.push(Event::Sound { name: "capsule_out", at, loud: 0.9 });
         Some(id)
+    }
+
+    /// Somewhere to set somebody down, at a point or as near as can be: floor of any height,
+    /// with room for a body over it, and not halfway into a wall.
+    pub fn room_for(&mut self, p: Vec3) -> Option<Vec3> {
+        let store = self.store.clone();
+        let mut free = |x: f32, z: f32| self.space.stand(&store, Vec3::new(x, p.y, z)).filter(|s| (s.height() - p.y).abs() < 1.6 && s.clear >= 13 && s.flags & (space::HOT | space::DEEP | space::CLIMB) == 0).map(|s| s.height());
+        if let Some(y) = free(p.x, p.z) {
+            let near = |y: f32, h: Option<f32>| h.is_some_and(|h| (h - y).abs() < 0.6);
+            let (mut x, mut z) = (p.x, p.z);
+            let (fx, fz) = (p.x.floor(), p.z.floor());
+            for (d, edge) in [(-1.0f32, 0.32f32), (1.0, 0.68)] {
+                if (x - fx - edge) * d > 0.0 && !near(y, free(fx + 0.5 + d, p.z)) {
+                    x = fx + edge;
+                }
+                if (z - fz - edge) * d > 0.0 && !near(y, free(p.x, fz + 0.5 + d)) {
+                    z = fz + edge;
+                }
+            }
+            return Some(Vec3::new(x, y + 0.02, z));
+        }
+        self.step_off(p, 2, |q| (q - p).length()).or_else(|| self.space.beside(&store, p, 2, |q| (q - p).length())).map(|q| q + Vec3::Y * 0.02)
     }
 }
 
@@ -177,6 +200,32 @@ mod tests {
             st.tick(0.05);
         }
         assert!(st.soc.errands[id as usize].is_some() && st.soc.p(id).alive());
+    }
+
+    /// On paving half a block high, up against a wall, in a corner; and nowhere at all.
+    #[test]
+    fn there_is_nearly_always_room() {
+        use crate::world::block::{shape, st as cut, OAK};
+        let mut st = Stage::new(world(5), floor());
+        let half = cut(OAK, shape::SLAB);
+        for x in 0..16 {
+            for z in 0..12 {
+                space::put(&st.store, x, 64, z, half);
+                if x > 6 {
+                    for y in 64..68 {
+                        space::put(&st.store, x, y, z, OAK);
+                    }
+                }
+            }
+        }
+        let on = st.room_for(Vec3::new(3.2, 64.5, 4.7)).expect("on half a block");
+        assert!((on - Vec3::new(3.2, 64.52, 4.7)).length() < 0.02, "{on}");
+        let wall = st.room_for(Vec3::new(6.95, 64.5, 4.5)).expect("against a wall");
+        assert!((wall.x - 6.68).abs() < 0.01 && (wall.y - 64.52).abs() < 0.01, "{wall}");
+        // looking at the wall itself, a stride up it: beside it, on the floor
+        let up = st.room_for(Vec3::new(7.1, 65.4, 4.5)).expect("beside the wall");
+        assert!(up.x < 7.0 && (up.y - 64.52).abs() < 0.01, "{up}");
+        assert!(st.room_for(Vec3::new(10.5, 65.0, 6.5)).is_none(), "inside solid oak");
     }
 
     #[test]

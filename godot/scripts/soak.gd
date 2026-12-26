@@ -61,6 +61,10 @@ func _process(dt: float) -> void:
 	if left < _out:
 		# once a minute, put it all away and come back
 		_out = left - 60.0
+		# (a button still held down would be the first thing done in the world one comes back to)
+		if _hold != "":
+			_key(_hold, false)
+			_hold = ""
 		game.shut_all()
 		game.open("pause")
 		_next = 8.0
@@ -68,7 +72,7 @@ func _process(dt: float) -> void:
 		return
 	_next = r.randf_range(0.05, 0.4)
 	if _hold != "":
-		Input.action_release(_hold)
+		_key(_hold, false)
 		_hold = ""
 	var w: BloomWorld = game.world
 	if game.screen:
@@ -84,7 +88,7 @@ func _process(dt: float) -> void:
 	match r.randi_range(0, 17):
 		0, 1, 2, 3:
 			_hold = WALKS[r.randi_range(0, WALKS.size() - 1)]
-			Input.action_press(_hold)
+			_key(_hold, true)
 			_next = r.randf_range(0.4, 2.0)
 			note("walked")
 		4:
@@ -179,7 +183,7 @@ func _turn(by: float) -> void:
 
 func _stride() -> void:
 	_hold = "forward"
-	Input.action_press(_hold)
+	_key(_hold, true)
 
 
 func _flower(on: bool) -> void:
@@ -192,7 +196,7 @@ func _compare() -> void:
 	var me: Dictionary = game.world.me()
 	if me.is_empty():
 		return
-	var now := {"name": me["name"], "coins": "%.2f" % me["coins"], "bag": game.world.slots(null).map(func(s): return [s["id"], s["n"]] if s else null), "souls": game.world.vitals().get("souls", 0), "in the jar": game.world.canister().size(), "on the chain": game.world.chained(), "switches": game.world.decrees()}
+	var now := {"name": me["name"], "coins": "%.2f" % me["coins"], "bag": game.world.slots(null).map(func(s): return [s["id"], s["n"]] if s else null), "wearing": game.world.person(1).get("wear", []).filter(func(q): return q.has("item")).map(func(q): return q["item"]["id"]), "souls": game.world.vitals().get("souls", 0), "in the jar": game.world.canister().size(), "on the chain": game.world.chained(), "switches": game.world.decrees()}
 	if _back != tally.get("came back", 0):
 		_back = tally["came back"]
 		for k in now:
@@ -200,14 +204,19 @@ func _compare() -> void:
 	_before = now
 
 
+## The key or button itself, down now and up again at the next thing done.
 func _tap(a: String) -> void:
-	var e := InputEventAction.new()
-	e.action = a
-	e.pressed = true
-	Input.parse_input_event(e)
-	Input.action_press(a)
+	_key(a, true)
 	_hold = a
 	note("pressed " + a)
+
+
+func _key(a: String, down: bool) -> void:
+	var e: InputEvent = InputMap.action_get_events(a)[0].duplicate()
+	e.pressed = down
+	if e is InputEventMouse:
+		e.position = get_viewport().get_visible_rect().size * 0.5
+	Input.parse_input_event(e)
 
 
 ## Press something at random on whatever is open.

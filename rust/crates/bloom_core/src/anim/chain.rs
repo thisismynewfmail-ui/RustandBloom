@@ -1,4 +1,5 @@
-//! Hair and cloth: position-based chains that lag, swing and collide.
+//! Hair, sashes and shirt tails: position-based chains that lag, swing and collide. (What hangs
+//! from the hips all the way round is a net: `cloth`.)
 
 use crate::body::skeleton::{Frames, Pose, Rest, B, NB, PARENT};
 use glam::{Quat, Vec3};
@@ -38,8 +39,7 @@ pub struct Chains {
 }
 
 impl Chains {
-    /// `skirt`: someone wearing cloth that hangs from the hips.
-    pub fn new(rest: &Rest, skirt: bool, tail: bool, k: f32) -> Chains {
+    pub fn new(rest: &Rest, tail: bool, k: f32) -> Chains {
         let mut list = vec![];
         let mut add = |bones: &[B], tip: Vec3, stiff: f32, drag: f32, gravity: f32| {
             let mut seg: Vec<Vec3> = bones.windows(2).map(|w| rest.at(w[1]) - rest.at(w[0])).collect();
@@ -56,12 +56,6 @@ impl Chains {
         add(&[B::Sash1, B::Sash2], Vec3::new(0.0, -3.4 * k, 0.0), 0.07, 0.95, 1.0);
         add(&[B::FlapF], Vec3::new(0.0, -4.0 * k, 0.0), 0.14, 0.94, 0.9);
         add(&[B::FlapB], Vec3::new(0.0, -4.0 * k, 0.0), 0.14, 0.94, 0.9);
-        if skirt {
-            for i in 0..8 {
-                let d = rest.at(B::skirt(i, 2)) - rest.at(B::skirt(i, 1));
-                add(&[B::skirt(i, 0), B::skirt(i, 1), B::skirt(i, 2)], d, 0.085, 0.95, 1.0);
-            }
-        }
         Chains { list, ready: false }
     }
 

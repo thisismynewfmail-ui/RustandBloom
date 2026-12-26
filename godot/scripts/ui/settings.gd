@@ -1,7 +1,7 @@
 extends Screen
 ## Everything that can be made otherwise.
 
-const TABS := [["Play", "hand"], ["Picture", "eye"], ["Sound", "ear"], ["World", "sun"], ["Keys", "gear"], ["Language model", "mind"]]
+const TABS := [["Play", "hand"], ["Picture", "eye"], ["Sound", "music"], ["World", "globe"], ["Keys", "grid"], ["Language model", "chip"]]
 
 var tab := 0
 var waiting := []  # command, which
@@ -42,13 +42,13 @@ func _gui_input(e: InputEvent) -> void:
 
 func paint() -> void:
 	dim(0.55)
-	var r := Rect2((size - Vector2(1120, 690)) * 0.5, Vector2(1120, 690))
+	var r := Rect2((size - Vector2(1190, 710)) * 0.5, Vector2(1190, 710))
 	var q := sheet(r, "Settings", "gear")
 	for i in TABS.size():
-		button("t%d" % i, Rect2(q.position.x, q.position.y + 6 + i * 54, 200, 44), TABS[i][0], func(): tab = i, {"icon": TABS[i][1], "on": i == tab})
-	var z := Rect2(q.position + Vector2(224, 0), q.size - Vector2(224, 0))
-	UI.well(self, z, 14, UI.DEEP)
-	z = z.grow(-22)
+		button("t%d" % i, Rect2(q.position.x, q.position.y + i * 60, 214, 52), TABS[i][0], func(): tab = i, {"icon": TABS[i][1], "on": i == tab, "left": true, "size": 16})
+	var z := Rect2(q.position + Vector2(230, 0), q.size - Vector2(230, 0))
+	UI.card(self, z, UI.ROW_LOW, UI.EDGE)
+	z = z.grow_individual(-20, -16, -20, -16)
 	match tab:
 		0: _play(z)
 		1: _picture(z)
@@ -58,27 +58,34 @@ func paint() -> void:
 		5: _model(z)
 
 
+## The darker and lighter lines things are written on.
+func _line(z: Rect2, y: float, h: float) -> void:
+	draw_rect(Rect2(z.position.x - 12, z.position.y + y, z.size.x + 24, h), UI.ROW)
+
+
 func _row(z: Rect2, y: float, name: String, k: String, lo: float, hi: float, fmt: String, step := 0.0) -> void:
-	UI.text(self, z.position + Vector2(0, y + 21), name, 17, UI.PAPER, "bold")
-	slider(k, Rect2(z.position + Vector2(230, y), Vector2(340, 30)), Prefs.v[k], lo, hi, func(v): _put(k, v), fmt % Prefs.v[k], step)
+	_line(z, y - 4, 38)
+	UI.text(self, z.position + Vector2(0, y + 21), name, 17, UI.TEXT, "bold")
+	slider(k, Rect2(z.position + Vector2(230, y), Vector2(360, 30)), Prefs.v[k], lo, hi, func(v): _put(k, v), fmt % Prefs.v[k], step)
 
 
 func _switch(z: Rect2, y: float, k: String, name: String, tip := "") -> void:
-	toggle(k, Rect2(z.position + Vector2(0, y), Vector2(560, 30)), name, Prefs.v[k], func(v): _put(k, v), tip)
+	toggle(k, Rect2(z.position + Vector2(0, y), Vector2(620, 30)), name, Prefs.v[k], func(v): _put(k, v), tip)
 
 
 func _play(z: Rect2) -> void:
 	_row(z, 4, "Field of view", "fov", 60.0, 120.0, "%d degrees", 1.0)
 	_row(z, 48, "Mouse speed", "sensitivity", 0.05, 1.5, "%.2f")
 	_row(z, 92, "Head movement", "bob", 0.0, 1.5, "%.2f")
-	_switch(z, 140, "invert", "Upside-down mouse")
-	_switch(z, 178, "hold_crouch", "Hold to crouch, rather than press")
-	_switch(z, 216, "auto_jump", "Hop up single blocks when walking into them")
-	_switch(z, 252, "sway", "Hands lag behind the eye")
-	_switch(z, 288, "crosshair", "Crosshair")
-	_switch(z, 324, "subtitles", "Subtitles")
-	_row(z, 362, "Blood", "blood", 0.0, 2.0, "%.1f", 0.1)
-	_row(z, 402, "Size of the interface", "ui", 0.75, 1.2, "%.2f", 0.05)
+	_row(z, 136, "Blood", "blood", 0.0, 2.0, "%.1f", 0.1)
+	_row(z, 180, "Size of the interface", "ui", 0.75, 1.2, "%.2f", 0.05)
+	_switch(z, 236, "bubbles", "Speech bubbles over people's heads", "What people say, over the head of whoever says it")
+	_switch(z, 276, "subtitles", "Subtitles for what is said to you", "Below the crosshair, with the speaker's name")
+	_switch(z, 316, "crosshair", "Crosshair")
+	_switch(z, 356, "sway", "Hands lag behind the eye")
+	_switch(z, 396, "invert", "Upside-down mouse")
+	_switch(z, 436, "hold_crouch", "Hold to crouch, rather than press")
+	_switch(z, 476, "auto_jump", "Hop up single blocks when walking into them")
 
 
 func _picture(z: Rect2) -> void:
@@ -86,9 +93,9 @@ func _picture(z: Rect2) -> void:
 	_row(z, 48, "Shadows reach", "shadows", 40.0, 260.0, "%d m", 5.0)
 	_row(z, 92, "People drawn", "folk", 30.0, 220.0, "%d", 5.0)
 	_row(z, 136, "Sharpness", "scale", 0.5, 1.5, "%.2f", 0.05)
-	_switch(z, 190, "vsync", "Wait for the screen")
-	_switch(z, 230, "fullscreen", "Whole screen")
-	para(z.position + Vector2(0, 290), "Near distance is the world in full; beyond it the land is drawn from memory all the way to the horizon. If the picture stutters, bring sharpness down first, then shadows.", z.size.x, 16, UI.PALE)
+	_switch(z, 192, "vsync", "Wait for the screen")
+	_switch(z, 232, "fullscreen", "Whole screen")
+	para(z.position + Vector2(0, 290), "Near distance is the world in full; beyond it the land is drawn from memory all the way to the horizon. If the picture stutters, bring sharpness down first, then shadows.", z.size.x, 16, UI.DIM)
 
 
 func _sound(z: Rect2) -> void:
@@ -98,63 +105,72 @@ func _sound(z: Rect2) -> void:
 
 func _world_tab(z: Rect2) -> void:
 	_row(z, 4, "Length of a day", "day", 8.0, 240.0, "%d minutes", 1.0)
-	_switch(z, 56, "bright_night", "Bright nights", "The sun still sets; it is only easier to see")
-	_switch(z, 96, "aging", "People grow old and die of it")
-	UI.text(self, z.position + Vector2(0, 156), "Nobody ages past", 17, UI.PAPER, "bold")
+	_switch(z, 58, "bright_night", "Bright nights", "The sun still sets; it is only easier to see")
+	_switch(z, 98, "aging", "People grow old and die of it")
+	UI.text(self, z.position + Vector2(0, 166), "Nobody ages past", 17, UI.TEXT, "bold")
 	for i in 3:
 		var n: int = [0, 25, 40][i]
-		button("a%d" % n, Rect2(z.position + Vector2(230 + i * 130, 134), Vector2(120, 34)), ["no limit", "25", "40"][i], func(): _put("stop_aging", n), {"on": int(Prefs.v["stop_aging"]) == n})
-	UI.text(self, z.position + Vector2(0, 212), "Season", 17, UI.PAPER, "bold")
+		button("a%d" % n, Rect2(z.position + Vector2(230 + i * 134, 142), Vector2(126, 38)), ["no limit", "25", "40"][i], func(): _put("stop_aging", n), {"on": int(Prefs.v["stop_aging"]) == n})
+	UI.text(self, z.position + Vector2(0, 222), "Season", 17, UI.TEXT, "bold")
 	for i in 5:
-		button("s%d" % i, Rect2(z.position + Vector2(230 + i * 112, 190), Vector2(104, 34)), ["turning", "spring", "summer", "autumn", "winter"][i], func(): _put("season", i - 1), {"on": int(Prefs.v["season"]) == i - 1})
-	para(z.position + Vector2(0, 250), "Holding a season holds it for everyone: crops, weather, and the length of the evenings.", z.size.x, 15, UI.PALE)
+		button("s%d" % i, Rect2(z.position + Vector2(230 + i * 116, 198), Vector2(108, 38)), ["turning", "spring", "summer", "autumn", "winter"][i], func(): _put("season", i - 1), {"on": int(Prefs.v["season"]) == i - 1})
+	para(z.position + Vector2(0, 262), "Holding a season holds it for everyone: crops, weather, and the length of the evenings.", z.size.x, 15, UI.DIM)
 
 
 func _keys(z: Rect2) -> void:
-	UI.text(self, z.position + Vector2(0, 14), "Press a box, then a key or a mouse button. Delete empties it.", 15, UI.PALE)
-	button("reset", Rect2(z.end.x - 180, z.position.y - 8, 180, 32), "As they were", func(): Prefs.reset_keys())
+	UI.text(self, z.position + Vector2(0, 18), "Press a box, then a key or a mouse button. Delete empties it.", 15, UI.DIM)
+	button("reset", Rect2(z.end.x - 180, z.position.y - 4, 180, 34), "As they were", func(): Prefs.reset_keys(), {"tone": "metal", "icon": "swap"})
 	var v := Prefs.COMMANDS
-	rows("keys", Rect2(z.position + Vector2(0, 34), z.size - Vector2(0, 34)), v.size(), 38.0, func(i: int, b: Rect2):
-		UI.text(self, b.position + Vector2(4, 24), v[i][1], 16)
+	rows("keys", Rect2(z.position + Vector2(-8, 42), z.size - Vector2(-16, 42)), v.size(), 38.0, func(i: int, b: Rect2):
+		UI.row(self, b, i)
+		UI.text(self, b.position + Vector2(12, 25), v[i][1], 16)
 		for j in 2:
 			var on: bool = waiting.size() == 2 and waiting[0] == v[i][0] and waiting[1] == j
 			var k: String = Prefs.keys[v[i][0]][j]
-			button("k%d%d" % [i, j], Rect2(b.position.x + 390 + j * 200, b.position.y + 2, 190, 31), "press something" if on else (k if k != "" else "-"), func(): waiting = [v[i][0], j], {"on": on}))
+			button("k%d%d" % [i, j], Rect2(b.end.x - 416 + j * 208, b.position.y + 3, 200, 32), "press something" if on else (k if k != "" else "-"), func(): waiting = [v[i][0], j], {"tone": "amber" if on else "metal", "size": 14}))
 
 
 # ------------------------------------------------------------- the language model
 
 func _model(z: Rect2) -> void:
 	var y := z.position.y
-	toggle("llm_on", Rect2(z.position, Vector2(400, 28)), "Let a language model speak for people", Prefs.v["llm_on"], func(v): _put("llm_on", v), "Conversations, letters, books and signs")
-	toggle("llm_all", Rect2(z.position + Vector2(430, 0), Vector2(300, 28)), "True LLM Mode", Prefs.v["llm_all"], func(v): _put("llm_all", v), "It also decides what they do: plans, errands, deals, hiring, crimes")
+	toggle("llm_on", Rect2(z.position, Vector2(420, 28)), "Let a language model speak for people", Prefs.v["llm_on"], func(v): _put("llm_on", v), "Conversations, letters, books and signs")
+	toggle("llm_all", Rect2(z.position + Vector2(450, 0), Vector2(300, 28)), "True LLM Mode", Prefs.v["llm_all"], func(v): _put("llm_all", v), "It also decides what they do: plans, errands, deals, hiring, crimes")
 	y += 44
-	UI.text(self, Vector2(z.position.x, y + 23), "Address", 16, UI.PALE, "bold")
-	field("url", Rect2(z.position.x + 90, y, 430, 34), Prefs.v["llm_url"], func(t): _put("llm_url", t))
-	button("ask", Rect2(z.position.x + 534, y, 150, 34), "Asking..." if asking else "Connect", _ask, {"icon": "swap", "off": asking})
-	y += 44
-	UI.text(self, Vector2(z.position.x, y + 23), "Model", 16, UI.PALE, "bold")
-	field("model", Rect2(z.position.x + 90, y, 300, 34), Prefs.v["llm_model"], func(t): _put("llm_model", t), "whatever it is serving")
-	UI.text(self, Vector2(z.position.x + 404, y + 23), "Key", 16, UI.PALE, "bold")
-	field("key", Rect2(z.position.x + 446, y, 238, 34), Prefs.v["llm_key"], func(t): _put("llm_key", t), "if it wants one", true)
-	y += 46
+	UI.text(self, Vector2(z.position.x, y + 24), "Address", 16, UI.TEXT, "bold")
+	field("url", Rect2(z.position.x + 90, y, 460, 36), Prefs.v["llm_url"], func(t): _put("llm_url", t))
+	button("ask", Rect2(z.position.x + 564, y - 1, 190, 38), "Asking..." if asking else "Connect", _ask, {"icon": "signal", "off": asking, "tone": "amber"})
+	y += 48
+	UI.text(self, Vector2(z.position.x, y + 24), "Model", 16, UI.TEXT, "bold")
+	field("model", Rect2(z.position.x + 90, y, 320, 36), Prefs.v["llm_model"], func(t): _put("llm_model", t), "whatever it is serving")
+	UI.text(self, Vector2(z.position.x + 430, y + 24), "Key", 16, UI.TEXT, "bold")
+	field("key", Rect2(z.position.x + 474, y, 280, 36), Prefs.v["llm_key"], func(t): _put("llm_key", t), "if it wants one", true)
+	y += 54
+	var n := 0
 	for s in [["llm_context", "Context", 1024.0, 131072.0, "%d", 256.0], ["llm_max", "Longest answer", 64.0, 4096.0, "%d", 16.0], ["llm_temp", "Temperature", 0.0, 2.0, "%.2f", 0.05], ["llm_top_p", "Top-p", 0.05, 1.0, "%.2f", 0.01], ["llm_top_k", "Top-k", 0.0, 200.0, "%d", 1.0], ["llm_min_p", "Min-p", 0.0, 0.5, "%.2f", 0.01], ["llm_repeat", "Repetition", 1.0, 1.5, "%.2f", 0.01], ["llm_abreast", "Asked at once", 1.0, 8.0, "%d", 1.0]]:
-		UI.text(self, Vector2(z.position.x, y + 19), s[1], 15, UI.PAPER, "bold")
-		slider(s[0], Rect2(z.position.x + 130, y, 210, 26), Prefs.v[s[0]], s[2], s[3], func(v): _put(s[0], v), s[4] % Prefs.v[s[0]], s[5])
-		y += 30
-	UI.text(self, Vector2(z.position.x, y + 22), "Thinking", 15, UI.PAPER, "bold")
+		if n % 2 == 0:
+			draw_rect(Rect2(z.position.x - 12, y - 3, 460, 32), UI.ROW)
+		UI.text(self, Vector2(z.position.x, y + 18), s[1], 15, UI.TEXT, "bold")
+		slider(s[0], Rect2(z.position.x + 130, y, 216, 26), Prefs.v[s[0]], s[2], s[3], func(v): _put(s[0], v), s[4] % Prefs.v[s[0]], s[5])
+		y += 32
+		n += 1
+	y += 4
+	UI.text(self, Vector2(z.position.x, y + 24), "Thinking", 15, UI.TEXT, "bold")
 	for i in 4:
-		button("th%d" % i, Rect2(z.position.x + 130 + i * 74, y + 2, 68, 30), ["off", "low", "mid", "high"][i], func(): _put("llm_think", i), {"on": int(Prefs.v["llm_think"]) == i})
+		button("th%d" % i, Rect2(z.position.x + 130 + i * 78, y + 2, 72, 34), ["off", "low", "mid", "high"][i], func(): _put("llm_think", i), {"on": int(Prefs.v["llm_think"]) == i})
 	if server.has("sampling"):
-		button("take", Rect2(z.position.x, y + 44, 300, 32), "Use the server's own settings", _adopt, {"icon": "check"})
+		button("take", Rect2(z.position.x, y + 46, 436, 36), "Use the server's own settings", _adopt, {"icon": "check"})
 	# what it says about itself
-	var b := Rect2(z.position.x + 450, z.position.y + 136, z.size.x - 450, z.size.y - 136)
-	UI.well(self, b, 10, UI.NIGHT)
+	var b := Rect2(z.position.x + 468, z.position.y + 146, z.size.x - 468, z.size.y - 146)
+	UI.card(self, b, UI.CARD_LOW, UI.EDGE)
 	if server.has("template") and server["template"] != "":
-		UI.text(self, b.position + Vector2(12, 22), "How it hears us (its chat template)", 14, UI.PALE, "bold")
-		para(b.position + Vector2(12, 28), server["template"], b.size.x - 24, 12, UI.PAPER.darkened(0.1), int((b.size.y - 40) / 16.6))
+		UI.heading(self, b.position + Vector2(12, 10), "How it hears us", b.size.x - 24)
+		var v := UI.flow(server["template"], 13, b.size.x - 24, "mono")
+		for i in mini(v.size(), int((b.size.y - 46) / 16.0)):
+			UI.text(self, b.position + Vector2(12, 48 + i * 16), v[i], 13, UI.TEXT, "mono")
 	else:
-		para(b.position + Vector2(12, 10), said if said != "" else "Any server that speaks the OpenAI chat protocol will do: llama.cpp, vLLM, Ollama, LM Studio. Connect to read its model, context length, sampling defaults and chat template.", b.size.x - 24, 15, UI.PALE)
+		UI.heading(self, b.position + Vector2(12, 10), "Signal", b.size.x - 24)
+		para(b.position + Vector2(12, 30), said if said != "" else "Any server that speaks the OpenAI chat protocol will do: llama.cpp, vLLM, Ollama, LM Studio. Connect to read its model, context length, sampling defaults and chat template.", b.size.x - 24, 15, UI.DIM if said == "" else UI.TEXT)
 
 
 func _ask() -> void:

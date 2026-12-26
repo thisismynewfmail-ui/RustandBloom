@@ -17,6 +17,8 @@ var aimed := {}
 var hold := {}
 var move := {}
 var portrait := SubViewport.new()
+var studio := World3D.new()  # where one's double stands for the portrait, and for the bag
+var nudge := Vector3.ZERO  # a step one takes while a window has the floor
 
 var _face_cam := Camera3D.new()
 var _stride := 0.0
@@ -49,22 +51,32 @@ func _ready() -> void:
 	cam.cull_mask = 1 | 4
 	cam.add_child(hand)
 	cam.current = true
-	# a small camera that never looks away from one's face
-	portrait.size = Vector2i(144, 144)
+	# a picture of how one is, and not of where: one's double stands in a room of its own, so
+	# that crouching, falling or lying in bed never take it out of the frame
+	portrait.size = Vector2i(256, 256)
 	portrait.transparent_bg = true
+	portrait.world_3d = studio
 	portrait.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	portrait.msaa_3d = Viewport.MSAA_4X
 	portrait.positional_shadow_atlas_size = 0
 	add_child(portrait)
 	portrait.add_child(_face_cam)
 	_face_cam.cull_mask = 2
-	_face_cam.fov = 28.0
+	_face_cam.fov = 24.0
 	_face_cam.near = 0.1
-	_face_cam.far = 6.0
+	_face_cam.far = 9.0
 	var env := Environment.new()
 	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	_face_cam.environment = env
+	# a lamp in front, and the cold light of the screen at one's back
+	for l in [[Vector3(-32, 150, 0), Color("fff4e4"), 0.92], [Vector3(-18, -40, 0), Color("28e6b4"), 0.55]]:
+		var lamp := DirectionalLight3D.new()
+		lamp.rotation_degrees = l[0]
+		lamp.light_color = l[1]
+		lamp.light_energy = l[2]
+		lamp.light_cull_mask = 2
+		portrait.add_child(lamp)
 	# the edge of whatever one is about to dig
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -104,6 +116,7 @@ func inhabit(w: BloomWorld) -> void:
 	hand.add_child(rigs[0])
 	w.add_child(rigs[1])
 	w.add_child(rigs[2])
+	portrait.add_child(rigs[3])
 	alive = true
 
 
@@ -158,6 +171,8 @@ func _process(dt: float) -> void:
 			_low = Input.is_action_pressed("crouch")
 		elif Input.is_action_just_pressed("crouch"):
 			_low = not _low
+	elif up:
+		wish = nudge
 	var drunk: float = me.get("drunk", 0.0)
 	if drunk > 0.2 and wish.length() > 0.1:
 		# the road moves about a bit
@@ -267,12 +282,13 @@ func _dress(dt: float) -> void:
 	hand.position = at
 	hand.rotation = Vector3(s.y * 0.9, -s.x * 0.9, -s.x * 0.6)
 	hand.visible = third == 0 and not hovering and not fly and game.hud.me.get("alive", true)
-	if hold.has("head"):
-		var f: Transform3D = hold["head"]
-		var o := f.basis.orthonormalized()
-		var mid := f.origin + o.y * 0.19
-		var at2 := mid + o * Vector3(0.26, 0.05, -1.16)
-		_face_cam.global_transform = _face_cam.global_transform.interpolate_with(Transform3D(Basis.IDENTITY, at2).looking_at(mid + o.y * -0.02, Vector3.UP), 1.0 - exp(-dt * 7.0)) if _face_cam.global_position.distance_to(at2) < 2.0 else Transform3D(Basis.IDENTITY, at2).looking_at(mid, Vector3.UP)
+	if hold.has("bust"):
+		# always the same picture: from the top of the hat to the waist
+		var b: Vector2 = hold["bust"]
+		var span := (b.x - b.y) * 1.10
+		var mid := Vector3(0, (b.x + b.y) * 0.5, 0)
+		var d := span * 0.5 / tan(deg_to_rad(_face_cam.fov * 0.5))
+		_face_cam.global_transform = Transform3D(Basis.IDENTITY, mid + Vector3(sin(0.2) * d, 0.02 * d, -cos(0.2) * d)).looking_at(mid, Vector3.UP)
 		if Engine.get_process_frames() % 2 == 0:
 			portrait.render_target_update_mode = SubViewport.UPDATE_ONCE
 	game.hud.spread = clampf(move["speed"] * 0.25 + hold.get("kick", 0.0) * 20.0, 0.0, 2.5) * (1.0 - _raise * 0.7)

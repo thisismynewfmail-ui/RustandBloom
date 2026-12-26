@@ -473,51 +473,6 @@ impl Map {
         }
         (h.clamp(4.0, 236.0), water)
     }
-
-    /// Small top-down picture for the world screen: RGB, `n` cells square.
-    pub fn picture(&self, n: i32) -> Vec<u8> {
-        let mut out = Vec::with_capacity((n * n * 3) as usize);
-        let k = MAP as f32 / n as f32;
-        for z in 0..n {
-            for x in 0..n {
-                let (cx, cz) = ((x as f32 * k) as i32, (z as f32 * k) as i32);
-                let i = mi(cx, cz);
-                let h = self.h[i];
-                let c = if h <= SEA {
-                    crate::color::Rgb::hex(0x16324A).lerp(crate::color::Rgb::hex(0x3E7AA0), ((h - 20.0) / 42.0).clamp(0.0, 1.0))
-                } else if self.lake[i] > 0.0 || self.flow[i] > 150.0 {
-                    crate::color::Rgb::hex(0x4A86AE)
-                } else {
-                    let b = Biome::from_u8(self.biome[i]);
-                    let base = crate::color::Rgb::hex(match b {
-                        Biome::Beach | Biome::PalmCoast => 0xE0D09A,
-                        Biome::Meadow => 0x8FB45A,
-                        Biome::Lavender => 0x9C92B4,
-                        Biome::Steppe => 0xC2AE58,
-                        Biome::Desert => 0xDCC284,
-                        Biome::Badlands => 0xB86A40,
-                        Biome::Oakwood => 0x5E8A3C,
-                        Biome::Birchwood => 0x7BA34E,
-                        Biome::Darkwood => 0x3C5E34,
-                        Biome::CherryGrove => 0xE0A0B8,
-                        Biome::MapleWood => 0xC47A38,
-                        Biome::Taiga => 0x4A6E50,
-                        Biome::SnowTaiga => 0xA8BEB8,
-                        Biome::Tundra => 0xD8DEDC,
-                        Biome::Marsh => 0x5C7048,
-                        Biome::Alpine => 0x8C9080,
-                        Biome::Peaks => 0xF2F6FA,
-                        Biome::Blight => 0x6E2E34,
-                        Biome::Ocean => 0x2A5A80,
-                    });
-                    let lit = 1.0 + (self.h[mi(cx, cz)] - self.h[mi(cx + 1, cz + 1)]).clamp(-14.0, 14.0) * 0.022;
-                    base.scale(lit)
-                };
-                out.extend_from_slice(&[c.0, c.1, c.2]);
-            }
-        }
-        out
-    }
 }
 
 #[cfg(test)]

@@ -20,6 +20,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [memory of places](systems/memory-of-places.md) ·
 [memory of people and events](systems/memory-of-events.md) ·
 [senses](systems/senses.md) ·
+[walking and finding the way](systems/walking.md) ·
 [noticing one is held](systems/awareness.md) ·
 [company and solitude](systems/company.md) ·
 [feelings and showing them](systems/emotion.md) ·
@@ -30,6 +31,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 **Bodies**
 [genes, bodies, clothes and faces](systems/bodies.md) ·
 [animation](systems/animation.md) ·
+[skirts, robes and capes](systems/cloth.md) ·
 [wounds, sickness and fighting](systems/health-and-fighting.md)
 
 **The world**
@@ -43,6 +45,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [items, hands and crafting](systems/items-and-hands.md) ·
 [creative mode, capsules and the switches](systems/creative-and-switches.md) ·
 [the collar, the chain and ropes](systems/collar-and-chain.md) ·
+[how the interface looks: metal, glass and pictograms](systems/interface.md) ·
 [screens, keys, sounds and the bridge to the engine](systems/screens-and-bridge.md)
 
 ## How each page is laid out

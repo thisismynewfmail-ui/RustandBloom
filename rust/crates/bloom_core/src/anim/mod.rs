@@ -3,6 +3,7 @@
 pub mod affect;
 pub mod chain;
 pub mod clip;
+pub mod cloth;
 pub mod expr;
 pub mod ik;
 pub mod links;
@@ -15,6 +16,7 @@ use crate::rng::Rng;
 use chain::{Cap, Chains};
 pub use clip::Act;
 use clip::{A, P};
+use cloth::{Cloth, Under};
 use expr::Signs;
 use glam::{Quat, Vec3};
 use ik::*;
@@ -179,8 +181,8 @@ pub struct Animator {
     talk_t: f32,
     clock: f32,
     chains: Chains,
-    /// is there cloth hanging from the hips?
-    pub skirt: bool,
+    /// what hangs from the hips, if anything does
+    pub cloth: Option<Cloth>,
     last_vel: Vec3,
     rng: Rng,
     fs: FaceState,
@@ -232,13 +234,14 @@ fn is_special(s: Stance) -> bool {
 pub const WRISTS_UP: [f32; 3] = [0.25, 0.93, -0.03];
 
 impl Animator {
-    pub fn new(shape: Shape, style: Style, skirt: bool, tail: bool, seed: u64) -> Animator {
+    pub fn new(shape: Shape, style: Style, tail: bool, seed: u64) -> Animator {
         let rest = Rest::new(&shape);
         let pose = Pose::default();
         let frames = Frames::solve(&rest, &pose);
         let f = Foot { pos: Vec3::ZERO, yaw: 0.0, from: Vec3::ZERO, from_yaw: 0.0, t: 1.0, dur: 0.3, swing: false, pitch: 0.0, nrm: Vec3::Y };
         let mut rng = Rng::new(seed);
-        let chains = Chains::new(&rest, skirt, tail, shape.s);
+        let chains = Chains::new(&rest, tail, shape.s);
+        let cloth = Cloth::new(&shape, &rest);
         Animator {
             style,
             pose,
@@ -282,7 +285,7 @@ impl Animator {
             talk_t: rng.f32() * 9.0,
             clock: rng.f32() * 100.0,
             chains,
-            skirt,
+            cloth,
             last_vel: Vec3::ZERO,
             rng,
             aff: Default::default(),
@@ -337,6 +340,9 @@ impl Animator {
     pub fn teleport(&mut self) {
         self.placed = false;
         self.chains.reset();
+        if let Some(c) = &mut self.cloth {
+            c.reset();
+        }
     }
 
     pub fn set_act(&mut self, a: Act) {
@@ -357,6 +363,39 @@ impl Animator {
     pub fn grip(&self, right: bool) -> glam::Affine3A {
         let h = if right { B::HandR } else { B::HandL };
         self.frames.0[h.i()] * glam::Affine3A::from_translation(Vec3::new(0.0, -self.shape.hand_len * 0.45, 0.0))
+    }
+
+    /// Is a point of model space inside the head, or within `room` of it?
+    fn in_head(&self, p: Vec3, room: f32) -> bool {
+        let s = &self.shape;
+        // where it would be if the head were held straight
+        let q = self.frames.skin(&self.rest, B::Head.i()).inverse().transform_point3(p);
+        let c = s.head(9.0);
+        q.y > s.chin - room && q.y < s.chin + s.head_h && q.x.abs() < c.hw + room && q.z > c.cz - c.hf - room && q.z < c.cz + c.hb
+    }
+
+    /// Something hangs at the front of the neck, at `at` in the neck's own frame. Under a bowed
+    /// head it slides down the breastbone until the chin is clear of it. Model space texels.
+    pub fn below_chin(&self, at: Vec3) -> Vec3 {
+        const ROOM: f32 = 0.9;
+        let s = &self.shape;
+        let mut last = self.frames.0[B::Neck.i()].transform_point3(at);
+        if !self.in_head(last, ROOM) {
+            return last;
+        }
+        let chest = self.frames.skin(&self.rest, B::Chest.i());
+        for row in 1..=7 {
+            let q = s.torso(row as f32);
+            let next = chest.transform_point3(Vec3::new(0.0, q.y, q.cz - q.hf - 1.6 * s.s));
+            for i in 1..=8 {
+                let p = last.lerp(next, i as f32 / 8.0);
+                if !self.in_head(p, ROOM) {
+                    return p;
+                }
+            }
+            last = next;
+        }
+        last
     }
 
     pub fn eye_pos(&self) -> Vec3 {
@@ -407,6 +446,9 @@ impl Animator {
         // a face changes in a moment, a back takes a second or so
         self.mood.toward(&d.mood, 1.0 - (-dt / 0.35).exp());
         self.gait = affect::gait(self.style, &self.mood);
+        if let Some(q) = &self.shape.drape {
+            self.gait.stride *= q.stride();
+        }
         self.aff = if d.signs.dead { Default::default() } else { affect::of(&self.mood, self.clock, (1.0 - speed / 0.7).clamp(0.0, 1.0)) };
         self.advance_phase(speed, dt, d);
         if w < 0.995 {
@@ -1329,6 +1371,18 @@ impl Animator {
         let yaw = Quat::from_rotation_y(d.yaw);
         let (rest, pose, frames) = (&self.rest, &mut self.pose, &mut self.frames);
         self.chains.step(rest, pose, frames, d.pos, yaw, &caps, d.wind, dt);
+        if let Some(c) = &mut self.cloth {
+            let bed = d.seat * 32.0;
+            let on = match d.stance {
+                Stance::Sit if self.sit.x > 0.5 => Under { floor: 0.0, seat: Some((bed, frames.pos(B::ShinL).z.max(frames.pos(B::ShinR).z) + 5.0 * k, 9.0 * k)), laid: 1.0 },
+                Stance::Floor => Under { laid: 1.0, ..Default::default() },
+                Stance::Lie => Under { floor: bed, laid: 1.0, seat: None },
+                Stance::Side | Stance::Down => Under { floor: bed, ..Default::default() },
+                Stance::Climb | Stance::Swim | Stance::Fall | Stance::Hang => Under { floor: -999.0, ..Default::default() },
+                _ => Under::default(),
+            };
+            c.step(rest, frames, &on, d.pos, yaw, d.vel, d.wind, dt);
+        }
     }
 
     /// Settle the face: emotion, speech, blinks.
@@ -1461,7 +1515,7 @@ mod tests {
     fn someone() -> Animator {
         let mut r = Rng::new(3);
         let p = Pheno::of(&Genome::founder(&HUMAN, &Population::default(), false, &mut r));
-        Animator::new(Shape::new(&p, &Condition::natural(&p, 25.0)), Style::default(), true, true, 1)
+        Animator::new(Shape::new(&p, &Condition::natural(&p, 25.0)), Style::default(), true, 1)
     }
     fn drive<'a>(g: Ground<'a>) -> Drive<'a> {
         Drive {
@@ -1469,6 +1523,30 @@ mod tests {
             mood: Mood::default(), signs: Signs { light: 1.0, ..Default::default() }, talk: 0.0, hurt: [0.0; 6], shock: 0.0, seat: 0.45,
             wind: Vec3::ZERO, hold: [0, 0], ground: g,
         }
+    }
+
+    #[test]
+    fn a_chain_comes_out_from_under_the_chin() {
+        let mut a = someone();
+        let r = a.shape.neck_r;
+        let ring = Vec3::Y * 0.55 * r + crate::world::things::collar_ring(r);
+        let mut was = None::<Vec3>;
+        let mut inside = 0;
+        for deg in 0..=60 {
+            a.pose.rot[B::Head.i()] = Quat::from_rotation_x(-(deg as f32).to_radians());
+            a.frames = Frames::solve(&a.rest, &a.pose);
+            let plain = a.frames.0[B::Neck.i()].transform_point3(ring);
+            let p = a.below_chin(ring);
+            inside += a.in_head(plain, 0.0) as i32;
+            assert!(!a.in_head(p, 0.0), "head bowed by {deg}: it is inside the head");
+            // in front of the body, and no further down than it has to be
+            assert!(p.z < -a.shape.torso(3.0).hf && p.y > a.shape.waist, "head bowed by {deg}: {p:?}");
+            if let Some(w) = was {
+                assert!((p - w).length() < 1.0, "it jumps when the head is bowed by {deg}: {w:?} to {p:?}");
+            }
+            was = Some(p);
+        }
+        assert!(inside > 10, "a bowed head did come down over it");
     }
 
     #[test]

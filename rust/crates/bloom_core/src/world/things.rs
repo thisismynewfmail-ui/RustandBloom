@@ -705,13 +705,26 @@ pub fn portrait(quads: &[Quad], size: i32, yaw: f32, pitch: f32) -> Canvas {
     e.c
 }
 
-/// A dark edge makes small pictures readable on any ground.
+/// A dark edge sets small pictures off from whatever is behind them. What is nearly black itself
+/// (coal, a crow's feather, mourning clothes) is lifted a little and gets a pale edge instead,
+/// or it would be lost on the black glass of a slot.
 fn outline(c: &mut Canvas) {
+    let solid: Vec<f32> = c.px.iter().filter(|p| p[3] > 200).map(|p| p[0] as f32 * 0.30 + p[1] as f32 * 0.59 + p[2] as f32 * 0.11).collect();
+    let mean = solid.iter().sum::<f32>() / solid.len().max(1) as f32;
+    let k = ((62.0 - mean) / 34.0).clamp(0.0, 1.0);
+    if k > 0.0 {
+        for p in c.px.iter_mut().filter(|p| p[3] > 0) {
+            for (i, lift) in [9.0, 12.0, 14.0].iter().enumerate() {
+                p[i] = (p[i] as f32 * (1.0 + 0.75 * k) + lift * k).min(255.0) as u8;
+            }
+        }
+    }
+    let edge = [(16.0, 78.0), (11.0, 98.0), (14.0, 102.0)].map(|(a, b): (f32, f32)| (a + (b - a) * k) as u8);
     let was = c.clone();
     for y in 0..c.h {
         for x in 0..c.w {
             if was.get(x, y)[3] == 0 && [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(a, b)| was.inside(x + a, y + b) && was.get(x + a, y + b)[3] > 0) {
-                c.put(x, y, [16, 11, 14, 235]);
+                c.put(x, y, [edge[0], edge[1], edge[2], 235]);
             }
         }
     }

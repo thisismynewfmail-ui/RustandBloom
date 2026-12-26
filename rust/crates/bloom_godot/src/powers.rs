@@ -15,7 +15,6 @@ use bloom_core::life::leash::Tether;
 use bloom_core::life::person::{Id, *};
 use bloom_core::life::space;
 use bloom_core::life::stage::Stage;
-use bloom_core::world::chunk::Reader;
 use glam::Vec3;
 use godot::prelude::*;
 
@@ -90,17 +89,7 @@ fn room_at(st: &mut Stage, a: &Aim) -> Option<Vec3> {
         Aim::Prop { at, .. } | Aim::Person { at, .. } | Aim::Beast { at, .. } => *at,
         Aim::Thing { .. } | Aim::None => st.before_you(),
     };
-    let store = st.store.clone();
-    let mut r = Reader::new(&store);
-    for dy in [0.0f32, 1.0, -1.0, -2.0] {
-        let y = space::footing(&mut r, p.x, p.y + dy, p.z).0;
-        let c = Vec3::new(p.x, y + 0.02, p.z);
-        let open = |h: f32| { let q = (c + Vec3::Y * h).floor().as_ivec3(); store.get(q.x, q.y, q.z).is_none_or(bloom_core::world::block::passable) };
-        if (y - p.y).abs() < 3.2 && open(0.3) && open(1.4) {
-            return Some(c);
-        }
-    }
-    None
+    st.room_for(p)
 }
 
 #[godot_api(secondary)]

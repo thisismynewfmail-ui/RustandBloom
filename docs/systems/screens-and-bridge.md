@@ -27,8 +27,9 @@ To add something for scripts to call: a `#[func]` in the file it belongs to (a n
 
 ## Screens
 
-**Code:** `godot/scripts/ui/screen.gd` (the kit), `godot/scripts/ui/ui.gd` (enamel and rust), `godot/scripts/ui/brass.gd` (the
-talk window's brass), `godot/scripts/game.gd` (which screen is open).
+**Code:** `godot/scripts/ui/screen.gd` (the kit), `godot/scripts/ui/ui.gd` (what it is painted with),
+`godot/scripts/game.gd` (which screen is open). How it looks, and everything the kit has to offer:
+[the interface](interface.md).
 
 A screen paints itself every frame and says, while painting, what can be pressed:
 
@@ -39,17 +40,17 @@ func begin(o: Dictionary) -> void:
 	stops = true            # the world stands still
 
 func paint() -> void:
-	var r := sheet(Rect2(400, 200, 800, 500), "Letters", "letter")
-	button("send", Rect2(r.position, Vector2(140, 36)), "Send", _send, {"icon": "pen"})
+	var at := (size - Vector2(800, 500)) * 0.5
+	var glass := sheet(Rect2(at, Vector2(800, 500)), "Letters", "letter")
+	button("send", Rect2(glass.position, Vector2(140, 36)), "Send", _send, {"icon": "pen", "tone": "amber"})
 ```
 
-`begin(o)` gets whatever opened it; `finish()` is called once at the end; `key(e)` returns true to swallow a key. The kit has
-`button`, `knob`, `slider`, `toggle`, `field`, `rows` (a scrolling list), `grid` (a bag), `para`, `meters`, `hot` (anything
-pressable) and `warm` (0 to 1, for how long the mouse has been on it). Set `keeps_dials` to leave the two round dials in the
-corners. Then its name in `SCREENS`, and in `KEYS` if a key opens it.
+`begin(o)` gets whatever opened it; `finish()` is called once at the end; `key(e)` returns true to swallow a key. Anything
+can be made pressable with `hot`, and `warm` says (0 to 1) how long the mouse has been on it. Set `keeps_dials` to leave the
+two round ones in the corners. Then its name in `SCREENS`, and in `KEYS` if a key opens it.
 
-The heads-up display is `godot/scripts/ui/hud.gd`; the jar, `godot/scripts/ui/canister.gd`. Nothing is written under the crosshair for a
-block; a brass ring says it can be used.
+While a window that `stops` the world is open, the player stands still too; `Player.nudge` moves them anyway. The talk window
+takes half a step back with it when somebody is nose to nose with one.
 
 ## Sounds
 

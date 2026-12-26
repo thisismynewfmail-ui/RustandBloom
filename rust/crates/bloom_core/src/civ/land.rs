@@ -375,6 +375,26 @@ impl Land {
     pub fn town_at(&self, x: i32, z: i32) -> Option<&Arc<Town>> {
         self.here(x, z).iter().map(|i| &self.towns[*i as usize]).find(|t| t.ix(x, z).is_some_and(|i| t.hold[i] > 200))
     }
+    /// The settlement whose map has this spot on it, built up or not. Not everybody one meets in
+    /// a town lives there: ask this, and not where they are from.
+    pub fn map_at(&self, x: i32, z: i32) -> Option<&Arc<Town>> {
+        self.here(x, z).iter().map(|i| &self.towns[*i as usize]).find(|t| t.ix(x, z).is_some())
+    }
+    /// How high one stands out of doors at a spot: as the builders levelled it, or as it grew.
+    pub fn level(&self, x: f32, z: f32) -> f32 {
+        let (i, k) = (x.floor() as i32, z.floor() as i32);
+        self.map_at(i, k).and_then(|t| Some(t.h2[t.ix(i, k)?] as f32 * 0.5 + 1.0)).unwrap_or_else(|| self.map.ground(x, z).0)
+    }
+    /// The nearest dry bit of street to a spot in a town, and how high it lies: where anybody
+    /// is who is somewhere in the streets and nobody has been watching.
+    pub fn street_by(&self, x: i32, z: i32) -> Option<[f32; 3]> {
+        let t = self.map_at(x, z)?;
+        let round = |r: i32| [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)].map(move |(a, b)| (x + a * r, z + b * r));
+        (0..40).flat_map(round).find_map(|(x, z)| {
+            let i = t.ix(x, z)?;
+            (!t.wet[i] && matches!(t.tile[i], super::town::ROAD | super::town::WALK)).then(|| [x as f32 + 0.5, t.h2[i] as f32 * 0.5 + 1.0, z as f32 + 0.5])
+        })
+    }
     /// The settlement and lot standing on this spot.
     pub fn lot_at(&self, x: i32, z: i32) -> Option<(u16, u16)> {
         for &i in self.here(x, z) {

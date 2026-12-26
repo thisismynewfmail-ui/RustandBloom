@@ -6,6 +6,7 @@ use super::hair::{self, Beard, HairStyle};
 use super::mesh::*;
 use super::paint::{self, Layer, Part, SkinLook, Sw, ATLAS};
 use super::shape::*;
+use super::drape::{self, Drape};
 use super::skeleton::*;
 use super::tone;
 use super::wardrobe::*;
@@ -110,6 +111,30 @@ impl Ctx<'_> {
         }
     }
 
+    /// A section of what is worn under a skirt, or of the body itself: a little slimmer where the
+    /// skirt hides it.
+    fn under(&self, mut q: Sec) -> Sec {
+        if let Some(d) = &self.s.drape {
+            let k = d.hides(self.s, q.y);
+            q.hw *= 1.0 - 0.05 * k;
+            q.hf *= 1.0 - 0.08 * k;
+            q.hb *= 1.0 - 0.08 * k;
+        }
+        q
+    }
+
+    /// A leg under a skirt. Its upper end sits inside the hips, and turns out of them sideways
+    /// when somebody squats.
+    fn under_leg(&self, side: f32, r: f32) -> Sec {
+        let mut q = self.under(self.s.leg(side, r));
+        if self.s.drape.is_some() {
+            let t = ((4.2 - r) / 3.0).clamp(0.0, 1.0);
+            let k = 1.0 - 0.35 * t * t * (3.0 - 2.0 * t);
+            (q.hw, q.hf, q.hb) = (q.hw * k, q.hf * k, q.hb * k);
+        }
+        q
+    }
+
     /// Torso section as clothed: loose cloth hangs from the widest point above it.
     fn torso_cloth(&self, r: f32, ease: f32) -> Sec {
         let mut q = self.s.torso(r);
@@ -178,7 +203,8 @@ fn thickness(d: &Def, s: f32) -> f32 {
 }
 
 pub fn build(p: &PersonLook) -> PersonMesh {
-    let s = Shape::new(&p.pheno, &p.cond);
+    let mut s = Shape::new(&p.pheno, &p.cond);
+    s.drape = Drape::of(|x| p.shown(x), &s);
     let rest = Rest::new(&s);
     let cx = Ctx { s: &s, rest: &rest };
     let k = s.s;
@@ -189,9 +215,9 @@ pub fn build(p: &PersonLook) -> PersonMesh {
     // --- skin --------------------------------------------------------------
     let skin = Layer::Skin;
     let zero = |_: f32| 0.0;
-    b.loft(&rows(0.0, 20.0, 1.0), &|r| s.torso(r), &zero, &|_, v| cx.w_torso(v), skin.uv(paint::TORSO), None);
+    b.loft(&rows(0.0, 20.0, 1.0), &|r| cx.under(s.torso(r)), &zero, &|_, v| cx.w_torso(v), skin.uv(paint::TORSO), None);
     b.cap(&s.torso(0.0), 0.0, true, W::one(B::Chest), Sw::Main.uv(skin), Vec2::splat(6.0));
-    b.cap(&s.torso(20.0), 0.0, false, W::one(B::Pelvis), Sw::Second.uv(skin), Vec2::splat(6.0));
+    b.cap(&cx.under(s.torso(20.0)), 0.0, false, W::one(B::Pelvis), Sw::Second.uv(skin), Vec2::splat(6.0));
     b.loft(&rows(0.0, 4.0, 1.0), &|r| s.neck(r), &zero, &|r, _| W::mix(B::Neck, B::Chest, (r - 2.0) / 2.0), skin.uv(paint::NECK), None);
     for sd in [1i8, -1] {
         let side = side_of(sd);
@@ -210,7 +236,7 @@ pub fn build(p: &PersonLook) -> PersonMesh {
         }
         if !gone(B::leg(side)[0]) {
             let end = if gone(B::leg(side)[1]) { 12.5 } else { 26.0 };
-            b.loft(&rows(0.0, end, 1.0), &|r| s.leg(side, r), &zero, &|r, _| cx.w_leg(side, r), skin.uv(paint::unwrap(Part::Leg(sd))), None);
+            b.loft(&rows(0.0, end, 1.0), &|r| cx.under_leg(side, r), &zero, &|r, _| cx.w_leg(side, r), skin.uv(paint::unwrap(Part::Leg(sd))), None);
             if end < 26.0 || gone(foot) {
                 b.cap(&s.leg(side, end), 0.0, false, cx.w_leg(side, end), Sw::Red.uv(skin), Vec2::splat(5.0));
             }
@@ -388,7 +414,7 @@ fn wear(b: &mut Builder, cx: &Ctx, g: &Garment, l: Layer, gone: &dyn Fn(B) -> bo
             let hem = q.hem.max(q.top + 1.0);
             if q.top >= 0.0 {
                 let ease = q.ease;
-                let sec = |r: f32| cx.torso_cloth(r, if d.slot == Slot::OuterBottom { 0.0 } else { ease }).lifted(r, t);
+                let sec = |r: f32| if d.slot == Slot::OuterBottom { cx.under(cx.torso_cloth(r, 0.0)) } else { cx.torso_cloth(r, ease) }.lifted(r, t);
                 let top = q.top.floor();
                 let flare = move |r: f32| t + if d.slot != Slot::OuterBottom { ease * 0.5 * k * ((r - 9.0) / 5.0).clamp(0.0, 1.0) } else { 0.0 };
                 let lo = if bib { 0.0 } else { top };
@@ -427,7 +453,7 @@ fn wear(b: &mut Builder, cx: &Ctx, g: &Garment, l: Layer, gone: &dyn Fn(B) -> bo
                         let ga = (1.0 - ((r - 13.0) / 1.2).abs()).max(0.0) * 0.16 + (1.0 - ((r - 23.0) / 2.0).abs()).max(0.0) * 0.18;
                         t + (q.ease * (0.35 + 0.45 * (r / 25.0)) + ga * (q.ease * 2.0).min(1.0)) * k + q.flare * 1.4 * k * ((r - 13.0) / 12.0).clamp(0.0, 1.0)
                     };
-                    b.loft(&rows(0.0, end.ceil(), 1.0), &|r| s.leg(side, r), &th, &|r, _| cx.w_leg(side, r), l.uv(paint::unwrap(Part::Leg(sd))), None);
+                    b.loft(&rows(0.0, end.ceil(), 1.0), &|r| cx.under_leg(side, r), &th, &|r, _| cx.w_leg(side, r), l.uv(paint::unwrap(Part::Leg(sd))), None);
                 }
             }
             if q.skirt > 0.0 {
@@ -477,62 +503,64 @@ fn collar(b: &mut Builder, cx: &Ctx, l: Layer, n: Neckline, t: f32) {
     b.slab(Vec3::new(0.0, y + 0.05 * k, s.neck_r + 0.75 * k), Vec3::new(4.6, 1.05, 0.55) * k, Quat::from_rotation_x(-0.15), Vec2::ONE, sw, [226; 4], &w);
 }
 
-/// A hanging shell of cloth from the hips, skinned to the simulated chains.
+/// A hanging shell of cloth from the hips, carried by the net that hangs there.
 fn skirt(b: &mut Builder, cx: &Ctx, from: f32, len: f32, flare: f32, t: f32, l: Layer) {
     let s = cx.s;
-    let k = s.s;
-    let a = s.torso(from);
-    let hipr = s.torso(17.5);
-    let row = (s.hip - s.ankle) / 25.0;
+    let cut = Drape { from, len, flare, ..Drape::default() };
+    let net = s.drape.unwrap_or(cut);
     let uv = l.uv(paint::SKIRT);
     const N: usize = 24;
-    let anchor = s.torso(12.5).y;
-    let drop = (anchor - s.knee) / 3.0;
-    let ring = |r: f32| -> Vec<Vec3> {
-        let e = (r / 4.5).min(1.0);
-        let open = flare * r * 0.36 * k;
-        let hw = a.hw + (hipr.hw.max(a.hw) - a.hw) * e + t + open + 0.25 * k * e;
-        let hf = a.hf + (hipr.hf.max(a.hf) - a.hf) * e + t + open + 0.25 * k * e;
-        let hb = a.hb + (hipr.hb.max(a.hb) - a.hb) * e + t + open;
-        (0..N)
-            .map(|i| {
-                let f = i as f32 / N as f32 * std::f32::consts::TAU;
-                let (sx, cz) = (-f.sin(), -f.cos());
-                let pw = 0.62; // boxy, not round
-                let x = sx.signum() * sx.abs().powf(pw) * hw;
-                let z = cz.signum() * cz.abs().powf(pw) * if cz < 0.0 { hf } else { hb };
-                Vec3::new(x, a.y - r * row, z)
-            })
-            .collect()
-    };
-    let weight = |i: usize, y: f32| -> W {
-        let c = (N - i) as f32 / N as f32 * 8.0;
-        let (c0, cf) = ((c.floor() as usize) % 8, c.fract());
-        let c1 = (c0 + 1) % 8;
-        let v = ((anchor - y) / drop).clamp(-0.5, 2.999);
-        if v < 0.15 {
-            let h = ((v + 0.5) / 0.65).clamp(0.0, 1.0);
-            return W::four([(B::Pelvis, 1.0 - h), (B::skirt(c0, 0), h * (1.0 - cf)), (B::skirt(c1, 0), h * cf), (B::Pelvis, 0.0)]);
+    // (the picture on it runs the other way about)
+    let round = |i: usize| (N - i) as f32 / N as f32;
+    let weight = |i: usize, p: Vec3| -> W {
+        let (seam, mut v) = net.carry(s, round(i), p.y);
+        if seam > 0.0 {
+            // the first of it goes with the waistband
+            v[0] = (B::Pelvis, seam);
+            v[1].1 = 0.0;
         }
-        let j = (v as usize).min(2);
-        let n = (j + 1).min(2);
-        let vf = ((v - j as f32) * 1.6 - 0.6).clamp(0.0, 1.0);
-        W::four([
-            (B::skirt(c0, j), (1.0 - cf) * (1.0 - vf)),
-            (B::skirt(c1, j), cf * (1.0 - vf)),
-            (B::skirt(c0, n), (1.0 - cf) * vf),
-            (B::skirt(c1, n), cf * vf),
-        ])
+        W::four(v)
     };
-    let rs = rows(0.0, len.ceil(), 2.0);
-    let rings: Vec<(Vec<Vec3>, f32)> = rs.iter().map(|r| (ring(*r), *r)).collect();
+    let rs = rows(0.0, len.ceil(), 1.5);
+    let rings: Vec<(Vec<Vec3>, f32)> = rs.iter().map(|r| { let q = cut.ring(s, *r, t); ((0..N).map(|i| Drape::at(&q, round(i))).collect(), *r) }).collect();
     for w in rings.windows(2) {
         let ((p, r0), (q, r1)) = (&w[0], &w[1]);
         for i in 0..N {
             let j = (i + 1) % N;
             let (u0, u1) = (i as f32 / N as f32 * 64.0, (i + 1) as f32 / N as f32 * 64.0);
-            let m = |v: Vec3, u: f32, r: f32, c: usize| V { p: v, uv: Vec2::new(uv.x + u.clamp(0.1, 63.9), uv.y + r), w: weight(c, v.y), c: WHITE };
+            let m = |v: Vec3, u: f32, r: f32, c: usize| V { p: v, uv: Vec2::new(uv.x + u.clamp(0.1, 63.9), uv.y + r), w: weight(c, v), c: WHITE };
             b.quad(m(p[i], u0, *r0, i), m(q[i], u0, *r1, i), m(q[j], u1, *r1, j), m(p[j], u1, *r0, j));
+        }
+    }
+}
+
+/// A piece lying on what hangs from the hips, and carried by it: an apron, a shirt tail, the end
+/// of a sash. `mid` is how far from the middle it is and `half` half its width; `y` its upper
+/// edge, `h` how long it is; `t` how far out it lies.
+#[allow(clippy::too_many_arguments)]
+fn patch(b: &mut Builder, cx: &Ctx, net: &Drape, back: bool, mid: f32, half: f32, y: f32, h: f32, t: f32, sw: Vec2, shade: u8) {
+    let s = cx.s;
+    let from = s.torso(net.from).y;
+    let (r0, r1) = (((from - y) / drape::row(s)).max(0.0), ((from - y + h) / drape::row(s)).min(net.len * 0.96));
+    let n = (half / (1.1 * s.s)).ceil().clamp(1.0, 5.0) as i32;
+    let rs = rows(r0, r1.max(r0 + 0.5), 1.5);
+    let c = [shade, shade, shade, 255];
+    let at = |i: i32, r: f32| {
+        let q = net.ring(s, r, t);
+        let f = Drape::round(&q, mid + half * i as f32 / n as f32, back);
+        let p = Drape::at(&q, f.rem_euclid(1.0));
+        let (seam, mut v) = net.carry(s, f, p.y);
+        if seam > 0.0 {
+            v[0] = (B::Pelvis, seam);
+            v[1].1 = 0.0;
+        }
+        let u = Vec2::new((i + n) as f32 / (2 * n) as f32, (r - r0) / (r1 - r0).max(0.1));
+        V { p, uv: sw + u * 5.0, w: W::four(v), c }
+    };
+    for w in rs.windows(2) {
+        for i in -n..n {
+            let (l, r) = if back { (i, i + 1) } else { (i + 1, i) };
+            b.quad(at(l, w[0]), at(l, w[1]), at(r, w[1]), at(r, w[0]));
         }
     }
 }
@@ -587,6 +615,16 @@ fn extra(b: &mut Builder, cx: &Ctx, e: Extra, l: Layer, t: f32, show: bool) {
             let sw = Sw::Second.uv(l);
             b.slab(Vec3::new(x, y - 0.1 * k, z), Vec3::new(1.9, 1.8, 1.1) * k, Quat::from_rotation_z(0.35), Vec2::ONE, sw, WHITE, &flap(B::Pelvis));
             b.slab(Vec3::new(x - 1.5 * k, y + 0.5 * k, z + 0.1), Vec3::new(2.1, 1.15, 0.6) * k, Quat::from_rotation_z(0.62), Vec2::ONE, sw, [214; 4], &flap(B::Pelvis));
+            if let Some(net) = &s.drape {
+                // over a skirt it lies on the skirt
+                for (dx, len, half) in [(-0.85f32, 5.6f32, 0.65f32), (0.75, 4.7, 0.6)] {
+                    patch(b, cx, net, false, x + dx * k, half * k, y - 0.5 * k, len * k, t + 0.75 * k, sw, 236);
+                }
+                let (w, h) = (s.torso(13.0).hw * 0.75, 3.9 * k);
+                patch(b, cx, net, false, 0.5 * k, w, s.torso(12.9).y, h, t + 0.35 * k, Sw::Main.uv(l), 206);
+                patch(b, cx, net, true, 0.0, w, s.torso(12.9).y, h, t + 0.35 * k, Sw::Main.uv(l), 206);
+                return;
+            }
             let sway = |v: Vec3| W::mix(B::Sash1, B::Sash2, ((y - 2.6 * k - v.y) / (1.6 * k)).clamp(0.0, 1.0));
             for (dx, len, a) in [(-0.85f32, 5.6f32, 0.20f32), (0.75, 4.7, -0.10)] {
                 b.slab(Vec3::new(x + dx * k, y - (0.5 + len * 0.25) * k, z - 0.05), Vec3::new(1.25, len * 0.5, 0.4) * k, Quat::from_rotation_z(-a), Vec2::ONE, sw, WHITE, &sway);
@@ -660,6 +698,11 @@ fn extra(b: &mut Builder, cx: &Ctx, e: Extra, l: Layer, t: f32, show: bool) {
             band(b, cx, 11.0, 11.9, t + 0.34 * k, Sw::White.uv(l));
             let q = s.torso(14.0);
             let h = 9.5 * k;
+            if let Some(net) = &s.drape {
+                let long = net.len * drape::row(s) * 0.86;
+                patch(b, cx, net, false, 0.0, 5.0 * k, q.y + 0.2 * k, h.min(long), t + 0.42 * k, Sw::White.uv(l), 255);
+                return;
+            }
             b.slab(Vec3::new(0.0, q.y - h * 0.5, -q.hf - t - 0.75 * k), Vec3::new(10.2 * k, h, 0.3 * k), Quat::from_rotation_x(0.10), Vec2::new(1.12, 1.0), Sw::White.uv(l), WHITE, &flap(B::FlapF));
         }
         Extra::Pack => {
@@ -713,8 +756,8 @@ fn cape(b: &mut Builder, cx: &Ctx, l: Layer, t: f32) {
     let s = cx.s;
     let k = s.s;
     const N: usize = 14;
-    let anchor = s.torso(12.5).y;
-    let drop = (anchor - s.knee) / 3.0;
+    let net = s.drape.unwrap_or_default();
+    let anchor = s.torso(net.from).y;
     let y0 = s.shoulder + 0.4 * k;
     let y1 = s.knee - 4.0 * k;
     let pt = |i: usize, v: f32| -> Vec3 {
@@ -728,17 +771,13 @@ fn cape(b: &mut Builder, cx: &Ctx, l: Layer, t: f32) {
         Vec3::new(x.signum() * x.abs().powf(0.7) * hw, y, z.signum() * z.abs().powf(0.75) * hd)
     };
     let weight = |i: usize, y: f32| -> W {
-        if y > anchor + 2.0 * k {
-            return W::one(B::Chest);
+        // it hangs from the shoulders; below the hips it is part of what hangs there
+        let up = ((anchor + 3.0 * k - y) / (3.0 * k)).clamp(0.0, 1.0);
+        if up < 1.0 {
+            return W::mix(B::Chest, B::Pelvis, up);
         }
-        let a = -2.35 + 4.7 * i as f32 / N as f32; // 0 is straight back, chain 4
-        let c = (4.0 - a / std::f32::consts::TAU * 8.0).rem_euclid(8.0);
-        let c0 = c.floor() as usize % 8;
-        let c1 = (c0 + 1) % 8;
-        let v = ((anchor - y) / drop).clamp(0.0, 2.99);
-        let j = v as usize;
-        let up = ((anchor + 2.0 * k - y) / (2.0 * k)).clamp(0.0, 1.0);
-        W::four([(B::Chest, 1.0 - up), (B::skirt(c0, j), up * (1.0 - c.fract())), (B::skirt(c1, j), up * c.fract()), (B::Chest, 0.0)])
+        let a = -2.35 + 4.7 * i as f32 / N as f32; // 0 is straight back
+        W::four(net.carry(s, 0.5 - a / std::f32::consts::TAU, y).1)
     };
     let sw = Sw::Main.uv(l);
     let vs = [0.0f32, 0.05, 0.12, 0.22, 0.36, 0.5, 0.64, 0.78, 0.9, 1.0];

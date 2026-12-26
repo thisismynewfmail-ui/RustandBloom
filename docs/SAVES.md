@@ -62,7 +62,9 @@ the planner as before, and written down at its next save. You may therefore add 
 table. If you take one out that a world still uses, it says which, and does not open.
 
 The inside of a building nobody has touched is drawn afresh each time from its plan. Change a room recipe
-and old worlds get the new furniture too, except where the player has built.
+and old worlds get the new furniture too, except where the player has built. People's own beds and benches are kept
+by their number in the building, and those may shift when you do: `Society::mend_places` runs whenever a world is
+opened, and gives anybody whose bed has become a chair the nearest bed in the same house.
 
 ## `land.bin`
 
@@ -72,6 +74,8 @@ under the prop's `id`, as `chests` and `beds` do.
 
 ## When you have changed something
 
-1. `cargo test -p bloom_core save ledger civ::atlas`. The first puts a world away and opens it again, and
+1. `cargo test -p bloom_core save ledger civ::atlas life::estate`. The first puts a world away and opens it again, and
    looks at everything in turn. **Add your new field to what it checks.**
-2. Open a world that was saved before your change.
+2. Keep a world saved before your change (they are in the worlds folder of Godot's user directory), and look at it:
+   `cargo run --release -p bloom_core --example reopen -- "<folder>"` says whether towns, beds and benches are where they
+   were; `godot --headless --path godot -- play open="<its name>" drill` plays in it.

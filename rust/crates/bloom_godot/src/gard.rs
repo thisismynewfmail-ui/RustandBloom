@@ -240,11 +240,7 @@ impl BloomWorld {
         let male = o.get("male").and_then(|v| v.try_to::<bool>().ok()).unwrap_or(false);
         self.stage(|st| {
             let id = st.soc.conjure(f(&o, "culture", 0.0) as u8, male, f(&o, "age", 25.0) as f32, here, role, conv::g3(at).into());
-            st.embody(id);
-            if let Some(a) = st.get_mut(id) {
-                a.pos = conv::g3(at);
-                a.was = a.pos;
-            }
+            st.put_here(id, conv::g3(at));
             id as i64
         })
         .unwrap_or(0)

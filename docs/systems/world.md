@@ -40,6 +40,10 @@ as somebody's; the second tells the mesher, the pathfinder, the water and the pe
 * hold a column's lock while asking for another's.
 * change `Map` or `gen` lightly: ground nobody has touched is made afresh, so old worlds change shape under people's
   houses. New things on the surface are safe; new heights are not.
+* trust a mark in alpha (`GLOW`, `TINT`) that was read from a mipmap. In the smaller versions of a picture two
+  ordinary texels average to anything, also to the mark: people had burning edges, and far hillsides glittered at night.
+  `godot/shaders/person.gdshader` reads it with `textureLod(.., 0.0)`; block textures have it cleaned out by `unlit` in
+  `bloom_godot/src/terrain.rs`, which costs nothing while drawing.
 
 ## Tests
 

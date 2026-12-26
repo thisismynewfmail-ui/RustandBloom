@@ -174,6 +174,8 @@ pub struct Live {
     pub queue: f32,
     /// until when they are clambering over the furniture
     pub over: f32,
+    /// when they last pulled themselves up something, stage seconds
+    pub clung: f32,
     pub was: Vec3,
     pub dare: f32,
     /// where they last stood and asked for a way that did not exist, to where, and until
@@ -279,6 +281,7 @@ impl Live {
             tries: 0,
             queue: 0.0,
             over: 0.0,
+            clung: 0.0,
             was: pos,
             dare: 0.0,
             haul: 1.15,
@@ -312,7 +315,8 @@ impl Live {
             air_t: 0.0,
             posed: false,
             job: None,
-            scene: Default::default(),
+            // (until they have looked round, nobody takes themselves for a prisoner)
+            scene: super::aware::Scene { free: true, ..Default::default() },
             ploy: Default::default(),
             ploy_t: 0.0,
             eyed: 0.0,
