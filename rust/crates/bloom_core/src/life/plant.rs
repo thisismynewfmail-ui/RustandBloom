@@ -428,10 +428,12 @@ mod tests {
         let mut best = vec![];
         for _ in 0..500 {
             s.gardens(ti);
-            best.push(s.towns[ti as usize].strains.iter().filter_map(|n| s.strain(*n)).map(|x| rarity(&Bloom::of(&x.genes))).fold(0.0, f32::max));
+            let v: Vec<f32> = s.towns[ti as usize].strains.iter().filter_map(|n| s.strain(*n)).map(|x| rarity(&Bloom::of(&x.genes))).collect();
+            best.push(v.iter().sum::<f32>() / v.len().max(1) as f32);
         }
         let news: Vec<&News> = s.towns[ti as usize].news.iter().filter(|n| n.text.contains("raised")).collect();
-        eprintln!("rarest {:.2} then {:.2}; {} strains; {:?}", best[8], best[499], s.strains.len(), news.last().map(|n| &n.text));
+        // one lucky seed proves nothing: the whole bed has to be better than it was
+        eprintln!("on the whole {:.2} then {:.2}; {} strains; {:?}", best[8], best[499], s.strains.len(), news.last().map(|n| &n.text));
         assert!(best[499] > best[8] && !news.is_empty());
     }
 }

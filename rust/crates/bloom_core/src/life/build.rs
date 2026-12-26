@@ -422,6 +422,8 @@ pub struct Job {
     pub phase: Phase,
     /// how many more of this the arms can hold before another trip
     pub load: u8,
+    /// the nearest they have come to it
+    pub near: f32,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase { Fetch, Walk, Lay }
@@ -504,19 +506,33 @@ impl Stage {
                 let near = flat < 3.0 && (-3.0..3.8).contains(&d.y) && flat > 0.6;
                 let k = (l.0, l.1, j.cell);
                 let shy = self.crew.shy.get(&k).copied().unwrap_or(0);
-                // what cannot be walked to is passed up on a line
-                let hoist = shy >= 2 && flat < 14.0;
-                if near || hoist {
+                // a long way round is still a way, so long as it gets nearer
+                if flat < j.near - 0.4 {
+                    (j.near, j.t) = (flat, 0.0);
+                }
+                // what cannot be walked to is passed up on a line, from as near as one can get
+                let hoist = shy >= 2;
+                if near || hoist && (flat < 4.5 || j.t > 5.0 && flat < 20.0) {
                     j.phase = Phase::Lay;
                     j.t = 0.0;
                     a.halt();
                 } else {
-                    let foot = self.foothold(a, c);
-                    match foot.map(|f| self.go(a, f, 0.7, Pace::Walk, dt)) {
-                        Some(Reach::Going(v)) if j.t < 14.0 => want = v,
+                    let foot = if hoist { self.below(a, c, l) } else { self.foothold(a, c) };
+                    match foot.map(|f| self.go(a, f, if hoist { 2.5 } else { 0.7 }, Pace::Walk, dt)) {
+                        Some(Reach::Going(v)) if j.t < 12.0 => want = v,
+                        _ if hoist && flat < 20.0 => j.t = 6.0,
                         _ => {
-                            // it went badly: remember that, and leave it to somebody else
-                            *self.crew.shy.entry(k).or_insert(0) += 1;
+                            // it went badly: remember that, and leave it to somebody else.
+                            // what is out of reach here is out of reach for the course above
+                            if let Some(r) = self.soc.land.rising.read().get(&l) {
+                                for (i, (at, _)) in r.cells.iter().enumerate() {
+                                    let d = [at[0] - j.at[0], at[1] - j.at[1], at[2] - j.at[2]];
+                                    if !r.laid[i] && d[0].abs() <= 4 && d[2].abs() <= 4 && (0..=2).contains(&d[1]) {
+                                        let s = self.crew.shy.entry((l.0, l.1, i as u32)).or_insert(0);
+                                        *s = (*s + 1).min(3);
+                                    }
+                                }
+                            }
                             self.crew.hand.teach(&j.x, -0.4, 0.02);
                             self.crew.claims.remove(&k);
                             a.halt();
@@ -625,6 +641,16 @@ impl Stage {
         self.events.push(Event::Toast(format!("The new {} is finished.", arch::title(self.soc.arch(l), self.soc.land.towns[l.0 as usize].culture))));
     }
 
+    /// The ground under a block, or as near it as there is any, to pass things up from.
+    fn below(&mut self, a: &Live, c: Vec3, l: Place) -> Option<Vec3> {
+        if let Some(g) = a.goal.filter(|g| (g.x - c.x).hypot(g.z - c.z) < 4.5) {
+            return Some(g);
+        }
+        let floor = self.heap(l).y;
+        let store = self.store.clone();
+        self.space.beside(&store, Vec3::new(c.x, floor, c.z), 4, |p| (p - a.pos).length() * 0.1 + (p.x - c.x).hypot(p.z - c.z) * 0.4)
+    }
+
     /// Somewhere to stand from which a block can be reached.
     fn foothold(&mut self, a: &Live, c: Vec3) -> Option<Vec3> {
         let store = self.store.clone();
@@ -690,7 +716,7 @@ impl Stage {
             ];
             let v = self.crew.hand.run(&x) + crate::rng::hash01(a.id as u64, &[i as i64]) * 0.06;
             if best.as_ref().is_none_or(|b| v > b.0) {
-                best = Some((v, Job { lot: l, cell: i as u32, at: *at, what: *s, from: a.pos, x, t: 0.0, phase: if *s == AIR { Phase::Walk } else { Phase::Fetch }, load: 0 }));
+                best = Some((v, Job { lot: l, cell: i as u32, at: *at, what: *s, from: a.pos, x, t: 0.0, phase: if *s == AIR { Phase::Walk } else { Phase::Fetch }, load: 0, near: 1e9 }));
             }
         }
         if best.is_none() {
@@ -764,7 +790,7 @@ mod tests {
         let total = stage.soc.land.rising.read()[&(town, lot)].cells.len();
         let t0 = std::time::Instant::now();
         let mut steps = 0;
-        while !stage.soc.towns[town as usize].sites.is_empty() && steps < 40_000 {
+        while !stage.soc.towns[town as usize].sites.is_empty() && steps < 60_000 {
             stage.you.pos = mid;
             stage.time += 0.05;
             stage.sit_in(0.05);

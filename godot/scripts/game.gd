@@ -633,7 +633,7 @@ func _tour() -> void:
 		elif n != "none":
 			open(n, o)
 		var t0 := Time.get_ticks_msec()
-		while Time.get_ticks_msec() - t0 < 1300:
+		while Time.get_ticks_msec() - t0 < 1300 + int(o.get("hold", 0)):
 			await get_tree().process_frame
 		if o.has("tool"):
 			screen.tool = o["tool"]

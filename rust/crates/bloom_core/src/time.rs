@@ -105,14 +105,17 @@ mod tests {
     use super::*;
     #[test]
     fn calendar_turns_over() {
+        // the story opens on the first of Blossom, in spring
         let mut c = Clock::new(600, 4);
-        assert_eq!((c.year(), c.month_index(), c.month_day()), (600, 0, 1));
-        assert_eq!(c.season_name(), "spring", "the thaw opens the year");
-        c.t += DAY * 4.0;
-        assert_eq!(c.month_index(), 1);
+        assert_eq!((c.year(), c.month_index(), c.month_day()), (600, 2, 1));
         assert_eq!(c.season_name(), "spring");
-        c.t += DAY * 44.0;
+        c.t += DAY * 4.0;
+        assert_eq!((c.month_index(), c.month_day()), (3, 1));
+        c.t += DAY * 8.0;
+        assert_eq!(c.season_name(), "summer");
+        c.t += DAY * 28.0;
         assert_eq!((c.year(), c.month_index()), (601, 0));
+        assert_eq!(c.season_name(), "spring", "the thaw opens the year");
         assert!((c.age(c.t - DAY * 48.0 * 20.0) - 20.0).abs() < 1e-3);
         assert!(sun_height(12.0, 1.0) > sun_height(12.0, 3.0));
     }

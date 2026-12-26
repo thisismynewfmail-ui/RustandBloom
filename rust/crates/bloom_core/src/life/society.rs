@@ -192,6 +192,7 @@ impl Society {
             }
         }
         // the boards have been filling up since before you came
+        s.open_markets();
         for t in 0..s.towns.len() as u16 {
             s.pin_up(t);
         }
