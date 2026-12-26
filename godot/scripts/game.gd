@@ -769,7 +769,7 @@ func _tour() -> void:
 			o["with"] = id
 		if n == "debug":
 			_debug()
-			overlay.full = true
+			overlay.full = not o.has("half")
 		elif n != "none":
 			open(n, o)
 		var t0 := Time.get_ticks_msec()

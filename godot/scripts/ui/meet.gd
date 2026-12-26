@@ -7,6 +7,7 @@ const H := 306.0
 const ROW := 19.6
 const PX := 16
 const NEAR := 1.35  # no nearer than this, in metres
+const SIDES := [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5]  # ways to step back
 
 ## What can be asked, by what it is called in `talk.rs`: a few words for the chip.
 const ASK := {
@@ -58,6 +59,9 @@ var _moves := PackedStringArray()
 var _first := 0  # which chip the row begins with
 var _purse := 0.0
 var _eager := true
+var _side := 0
+var _side_t := 0.0
+var _side_far := 0.0
 var _off := ""
 
 
@@ -145,18 +149,34 @@ func _process(dt: float) -> void:
 			var above := atan((H + 12.0) / size.y / cam.get_camera_projection().y.y)
 			game.player.yaw = lerp_angle(game.player.yaw, atan2(-d.x, -d.z), k)
 			game.player.pitch = lerpf(game.player.pitch, atan2(d.y, far) - above, k)
-			if age < 1.5 and far < NEAR:
-				_step_back(Vector3(-d.x, 0, -d.z).normalized(), NEAR - far)
+			if age < 3.0 and far < NEAR:
+				_step_back(Vector3(-d.x, 0, -d.z).normalized(), far, dt)
 	for f in ["like", "trust", "fear", "known"]:
 		shown[f] = lerpf(shown.get(f, 0.0), _tie(f), 1.0 - exp(-dt * 4.0))
 
 
-## Nose to nose one sees nothing of anybody: half a step back, if there is ground to take it on.
-func _step_back(way: Vector3, far: float) -> void:
-	var to: Vector3 = world.player_spot() + way * (far + 0.35) + Vector3(0, 0.6, 0)
-	var ground: float = world.clear_to(to, Vector3.DOWN, 1.6)
-	if ground > 0.05 and ground < 1.2:
-		game.player.nudge = way * clampf(far * 2.0, 0.12, 0.7)
+## Nose to nose one sees nothing of anybody: half a step back; or, with a wall or a table behind
+## one, to whichever side gets one furthest from them.
+func _step_back(back: Vector3, far: float, dt: float) -> void:
+	_side_t += dt
+	if _side_t > 0.3:
+		if far < _side_far + 0.05:
+			_side += 1  # that way it does not get any further
+		_side_far = far
+		_side_t = 0.0
+	var from: Vector3 = world.player_spot()
+	var ways := []
+	for a: float in SIDES:
+		var way := back.rotated(Vector3.UP, a)
+		var room := NEAR
+		for y: float in [0.4, 1.0, 1.6]:
+			room = minf(room, world.clear_to(from + Vector3(0, y, 0), way, NEAR + 0.32) - 0.32)
+		var ground: float = world.clear_to(from + way * maxf(room, 0.0) + Vector3(0, 0.6, 0), Vector3.DOWN, 1.6)
+		if room > 0.06 and ground > 0.05 and ground < 1.2:
+			ways.append([(back * far + way * room).length() - absf(a) * 0.06, way])
+	ways.sort_custom(func(p, q): return p[0] > q[0])
+	if ways.size() > 0 and ways[_side % ways.size()][0] > far + 0.04:
+		game.player.nudge = ways[_side % ways.size()][1] * clampf((NEAR - far) * 2.0, 0.2, 0.7)
 
 
 func _tie(k: String) -> float:

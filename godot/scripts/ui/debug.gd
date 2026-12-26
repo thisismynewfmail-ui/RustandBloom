@@ -135,7 +135,7 @@ func _draw() -> void:
 		_chores(Rect2(362, 56, 330, 44 + 18 * _v.get("chores", []).size()))
 	var m: Dictionary = world.mind_state() if Prefs.v["llm_on"] or Prefs.v["llm_all"] else {}
 	if not m.is_empty() and not full:
-		_model(m, Rect2(14, 336, 678, 62 + 38 * mini(m["log"].size(), 8)))
+		_model(m, Rect2(14, 336, 678, 62 + 38 * mini(m["log"].size(), 7)))
 	if full and not _d.is_empty():
 		_mind(Rect2(size.x - 654, 56, 640, minf(size.y - 260, 640)))
 		_plans(Rect2(14, 336, 376, minf(size.y - 556, 480)))
@@ -162,7 +162,7 @@ func _model(m: Dictionary, r: Rect2) -> void:
 	var q := _pane(r, "Language model: %s" % how, "terminal")
 	_say(q.position + Vector2(0, 13), "%d thinking, %d waiting; %dk words in, %dk out" % [m["busy"], m["queued"], m["in"] / 1300, m["out"] / 1300], 15, UI.TEXT if m["up"] else UI.AMBER)
 	var y := q.position.y + 34
-	for l in m["log"].slice(0, 8):
+	for l in m["log"].slice(0, 7):
 		UI.text(self, Vector2(q.position.x, y), "> %s (%.1fs)" % [l["what"], l["secs"]], 14, UI.AMBER, "mono", 0, q.size.x)
 		UI.text(self, Vector2(q.position.x + 14, y + 17), String(l["came"]).replace("\n", " "), 14, UI.TEXT, "mono", 0, q.size.x - 14)
 		y += 38
