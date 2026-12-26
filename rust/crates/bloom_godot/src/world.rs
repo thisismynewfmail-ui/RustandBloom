@@ -41,6 +41,9 @@ pub struct BloomWorld {
     pub land: Option<Arc<Land>>,
     pub sim: Option<Arc<Sim>>,
     pub cast: Option<Cast>,
+    pub herd: crate::herd::Herd,
+    pub engines: crate::herd::Engines,
+    engine_t: f32,
     heard: u64,
     pub news: Vec<Event>,
     pub play: crate::play::Play,
@@ -183,6 +186,36 @@ impl BloomWorld {
         self.roof_age = 99.0;
     }
 
+    /// Every fixed machine within sight: which, what, where, and the way it faces.
+    fn machinery(&self, c: glam::Vec3) -> Vec<((u16, u16, u16), u8, glam::Vec3, f32)> {
+        use bloom_core::civ::canvas::MarkKind;
+        let Some(land) = &self.land else { return vec![] };
+        let mut v = vec![];
+        for t in &land.towns {
+            let (dx, dz) = ((t.x0 + t.n / 2) as f32 - c.x, (t.z0 + t.n / 2) as f32 - c.z);
+            if dx.hypot(dz) > t.radius + 170.0 {
+                continue;
+            }
+            for (li, l) in t.lots.iter().enumerate() {
+                let (w, d) = l.stand.span();
+                let far = (l.stand.x as f32 + w as f32 * 0.5 - c.x).hypot(l.stand.z as f32 + d as f32 * 0.5 - c.z);
+                if far > 130.0 || !l.geared || !land.stands((t.place, li as u16)) {
+                    continue;
+                }
+                let p = land.raise(t.place, li as u16);
+                for (k, m) in p.plan.c.marks.iter().enumerate() {
+                    if let MarkKind::Machine(n) = m.kind {
+                        let (x, z) = l.stand.point(m.at.0 as f32 + 0.5, m.at.2 as f32 + 0.5);
+                        let yaw = -(l.stand.dir(m.dir as u8) as f32) * std::f32::consts::FRAC_PI_2;
+                        v.push(((t.place, li as u16, k as u16), n, glam::Vec3::new(x, (l.stand.y + m.at.1) as f32 + 0.5, z), yaw));
+                    }
+                }
+            }
+        }
+        v.sort_by(|a, b| (a.2 - c).length_squared().total_cmp(&(b.2 - c).length_squared()));
+        v
+    }
+
     /// Take in what the simulation has done and show it.
     fn show_life(&mut self, dt: f32, cam: Vector3, look: Vector3, wind: glam::Vec2) {
         let (Some(sim), Some(terrain)) = (self.sim.clone(), self.terrain.clone()) else { return };
@@ -200,8 +233,10 @@ impl BloomWorld {
                 }
                 fresh = std::mem::take(&mut o.events);
                 let v = std::mem::take(&mut o.puppets);
+                let b = std::mem::take(&mut o.beasts);
                 drop(o);
                 cast.hear(v);
+                self.herd.hear(b);
             }
         }
         for e in &fresh {
@@ -217,7 +252,19 @@ impl BloomWorld {
         let store = terrain.bind().store.clone();
         let mut me: Gd<Node3D> = self.base().clone().upcast();
         cast.show(dt, cam, look, &mut me, &terrain, &store);
+        let frozen = cast.frozen;
         self.cast = Some(cast);
+        let c = conv::g3(cam);
+        self.herd.show(dt, c, &mut me, &terrain, &store, frozen);
+        self.engine_t -= dt;
+        if self.engine_t <= 0.0 {
+            self.engine_t = 0.4;
+            let marks = self.machinery(c);
+            self.engines.stock(marks, &mut me);
+        }
+        if !frozen {
+            self.engines.show(dt, c, wind.length(), self.clock.is_night(), &store);
+        }
     }
 }
 

@@ -58,6 +58,8 @@ pub struct Lot {
     /// Nought for what stands when the story opens. Otherwise the number of an empty
     /// plot: every design that might one day fill it carries the same one.
     pub plot: u8,
+    /// has machinery of its own that somebody must draw
+    pub geared: bool,
 }
 impl Lot {
     pub fn beds(&self) -> u32 {
@@ -1295,10 +1297,11 @@ pub fn inspect(o: &Order, stand: Stand) -> Lot {
     }
     let e = p.c.marks.iter().find(|m| m.kind == MarkKind::Entry).map_or((p.c.w / 2, 1, 0), |m| m.at);
     let (ex, ez) = stand.cell(e.0, e.2.max(0));
+    let geared = p.c.marks.iter().any(|m| matches!(m.kind, MarkKind::Machine(_)));
     let placed = Placed { stand, plan: std::sync::Arc::new(p) };
     let mut mass = vec![];
     placed.masses(&mut mass);
-    Lot { order: *o, stand, spots, entry: [ex, stand.y + e.1, ez], mass, plot: 0 }
+    Lot { order: *o, stand, spots, entry: [ex, stand.y + e.1, ez], mass, plot: 0, geared }
 }
 
 fn axis(d: (f32, f32)) -> (f32, f32) {

@@ -363,6 +363,13 @@ func _debug() -> void:
 	layer.add_child(overlay)
 
 
+## Carried off. One wakes in a pen, tagged, some hours later.
+func taken(works: int) -> void:
+	if busy():
+		shut_all()
+	open("sleep", {"taken": works})
+
+
 func meet(id: int) -> void:
 	open("meet", {"id": id})
 
@@ -448,6 +455,20 @@ func _photograph() -> void:
 		return
 	if args.has("trip"):
 		print("opened: standing at ", world.player_spot(), " at ", hud.me["time"], ", rope ", world.carries("rope"))
+	if args.has("zoo"):
+		var v: PackedStringArray = BloomWorld.creatures()
+		var names := String(args["zoo"]).split(",")
+		var ahead := player.look_dir() * Vector3(1, 0, 1)
+		var side := ahead.normalized().cross(Vector3.UP)
+		for i in names.size():
+			var gap := float(args.get("gap", "2.4"))
+			var at: Vector3 = world.player_spot() + ahead.normalized() * float(args.get("off", "6")) + side * (i - (names.size() - 1) * 0.5) * gap
+			world.loose_beast(v.find(names[i]), world.settle(at))
+		world.god(true)
+		if not args.has("wild"):
+			world.garden(true)
+		for i in 70:
+			await get_tree().process_frame
 	if args.has("near"):
 		# walk up to somebody
 		var id: int = world.who_near(int(args["near"]))

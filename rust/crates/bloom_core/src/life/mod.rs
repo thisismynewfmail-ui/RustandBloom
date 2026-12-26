@@ -1,4 +1,5 @@
 //! People and everything they do.
+pub mod beast;
 pub mod build;
 pub mod estate;
 pub mod fight;

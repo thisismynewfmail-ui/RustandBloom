@@ -93,7 +93,8 @@ impl Stage {
         let store = self.store.clone();
         let mut rd = Reader::new(&store);
         // a rope whose end has walked off the stage goes with them
-        ropes.retain(|r| r.ends.iter().all(|e| self.end_at(*e).is_some()));
+        // (but one that was saved waits for its body to be back on it)
+        ropes.retain(|r| r.ends.iter().all(|e| self.end_at(*e).is_some() || matches!(e, End::Body(id, _) if self.bonds.contains_key(id))));
         for r in &mut ropes {
             let (Some(a), Some(b)) = (self.end_at(r.ends[0]), self.end_at(r.ends[1])) else { continue };
             if r.was.len() != r.pts.len() {

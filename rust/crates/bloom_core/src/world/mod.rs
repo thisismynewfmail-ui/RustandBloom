@@ -2,6 +2,7 @@
 pub mod block;
 pub mod chunk;
 pub mod far;
+pub mod fauna;
 pub mod flora;
 pub mod glyph;
 pub mod gen;

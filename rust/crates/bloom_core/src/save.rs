@@ -13,11 +13,14 @@
 use crate::civ::history::History;
 use crate::civ::land::Land;
 use crate::civ::names;
+use crate::life::beast::Creature;
 use crate::life::folk::{Firm, Lots};
 use crate::life::hands::Thing;
 use crate::life::item::Bag;
+use crate::life::live::Bound;
 use crate::life::mind::{Errand, Net};
 use crate::life::person::{Id, Person, PLAYER};
+use crate::life::ropes::Rope;
 use crate::life::society::{News, Society, TownState};
 use crate::life::stage::Stage;
 use crate::nn::Mlp;
@@ -25,6 +28,7 @@ use crate::rng::hash_str;
 use crate::time::Clock;
 use crate::world::chunk::{Column, Sec, Store, SECTIONS};
 use crate::world::props::Prop;
+use glam::Vec3;
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -67,6 +71,20 @@ struct Books {
     things: Vec<Thing>,
     next_thing: u32,
     next_prop: u32,
+    #[serde(default)]
+    herd: Vec<Creature>,
+    #[serde(default)]
+    pens: Vec<((u16, u16), Vec<Id>)>,
+    #[serde(default)]
+    cells: Vec<(i32, i32)>,
+    #[serde(default)]
+    next_beast: u32,
+    #[serde(default)]
+    culled: Vec<((u16, u16), u8)>,
+    #[serde(default)]
+    ropes: Vec<Rope>,
+    #[serde(default)]
+    bonds: Vec<(Id, Bound)>,
 }
 
 /// Everything there is to keep, copied out so that life can go on while it is written.
@@ -167,6 +185,13 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             things: st.things.clone(),
             next_thing: st.next_thing,
             next_prop: st.next_prop,
+            herd: st.herd.clone(),
+            pens: st.pens.iter().map(|(k, v)| (*k, v.clone())).collect(),
+            cells: st.cells.iter().copied().collect(),
+            next_beast: st.next_beast,
+            culled: s.culled.iter().map(|(k, v)| (*k, *v)).collect(),
+            ropes: st.ropes.clone(),
+            bonds: st.live.iter().flatten().filter(|a| a.bound != Bound::Free).map(|a| (a.id, a.bound)).chain(st.bonds.iter().map(|(k, v)| (*k, *v))).collect(),
         },
         land,
     }
@@ -341,6 +366,7 @@ impl Keeper {
             }
         }
         (soc.owed, soc.owed_t) = (b.owed, b.owed_t);
+        soc.culled = b.culled.into_iter().collect();
         let patches: Vec<Patch> = match fs::read(self.dir.join("land.bin")) {
             Ok(v) => lz4_flex::decompress_size_prepended(&v).map_err(|e| e.to_string()).and_then(|v| bincode::deserialize(&v).map_err(|e| e.to_string()))?,
             Err(_) => vec![],
@@ -362,6 +388,16 @@ impl Keeper {
             st.crew.hand = h;
         }
         (st.next_thing, st.next_prop) = (b.next_thing, b.next_prop);
+        // machines do not wait about for anybody to come back
+        st.herd = b.herd.into_iter().filter(|c| !c.kind().machine).collect();
+        for c in &mut st.herd {
+            c.look = c.pos + Vec3::Y;
+        }
+        st.pens = b.pens.into_iter().collect();
+        st.cells = b.cells.into_iter().collect();
+        st.next_beast = b.next_beast;
+        st.ropes = b.ropes;
+        st.bonds = b.bonds.into_iter().collect();
         Ok(st)
     }
 }
@@ -393,6 +429,10 @@ mod tests {
         store.insert(Column::empty(9, 9));
         let mut st = Stage::new(s, store);
         st.chests.insert((1, 2, 3), Bag::sized(27));
+        let cow = st.spawn(crate::life::beast::COW, Vec3::new(100.0, 70.0, -90.0), 7);
+        st.beast_mut(cow).expect("a cow").owner = PLAYER;
+        st.spawn(crate::life::beast::HOUND, Vec3::new(104.0, 70.0, -90.0), 7);
+        st.tie(crate::life::ropes::End::At(Vec3::ZERO), crate::life::ropes::End::At(Vec3::Y), 2.0, true);
         let t = std::time::Instant::now();
         let c = copy(&st, "Oakacre", false);
         eprintln!("copied in {:?}", t.elapsed());
@@ -418,6 +458,10 @@ mod tests {
         assert_eq!(store.get(3 * 32 + 5, 70, -4 * 32 + 6), Some(crate::world::block::st(OAK, 3)));
         assert!(store.col(9, 9).is_none(), "untouched ground is not kept");
         assert_eq!(s2.chests.len(), 1);
+        assert_eq!(s2.herd.iter().map(|c| (c.id, c.owner)).collect::<Vec<_>>(), [(cow, PLAYER)], "the cow is kept, the machine is not");
+        assert_eq!(s2.herd[0].genes, st.herd[0].genes);
+        assert!(s2.ropes.len() == 1 && s2.ropes[0].chain);
+        s2.swing_ropes(0.05);
         let site = &s2.soc.towns[town as usize].sites[0];
         assert!(site.lot == plots[0] && site.done > 0.0);
         assert_eq!(s2.soc.land.rising.read()[&(town, plots[0])].laid.iter().filter(|b| **b).count(), 120);

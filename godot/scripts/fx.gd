@@ -115,6 +115,8 @@ func take(v: Array) -> void:
 				burst(e["at"], Vector3.UP, 9, Color(1.0, 0.8, 0.4), 4.0, 0.3, 0.6)
 			"toast":
 				game.hud.toast(e["text"])
+			"taken":
+				game.taken(e["works"])
 			"hurt":
 				game.hud.hurt(0.3 + e["force"])
 				game.sound("flesh", 0.7)

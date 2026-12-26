@@ -91,6 +91,29 @@ impl BloomWorld {
         }
     }
 
+    /// Somewhere to wake up inside a works.
+    #[func]
+    fn pen_of(&self, works: i64) -> Vector3 {
+        let Some(l) = &self.land else { return Vector3::ZERO };
+        let Some(t) = l.towns.get(works as usize) else { return Vector3::ZERO };
+        let spot = t.lots.iter().flat_map(|q| &q.spots).find(|s| s.room == "pens" || matches!(s.what, bloom_core::civ::town::SpotKind::Bed(_))).map(|s| s.at);
+        spot.map_or_else(|| t.lots.first().map_or(Vector3::ZERO, |q| Vector3::new(q.entry[0] as f32, q.entry[1] as f32, q.entry[2] as f32)), |a| Vector3::new(a[0], a[1] + 0.1, a[2] + 0.8))
+    }
+    /// They keep what one had in one's hands, and leave a number.
+    #[func]
+    fn tagged(&self) {
+        self.stage(|st| {
+            let p = st.me();
+            for s in p.bag.slots.iter_mut() {
+                if s.as_ref().is_some_and(|s| matches!(s.def().kind, What::Weapon(_) | What::Use(_))) {
+                    *s = None;
+                }
+            }
+            p.mood.fear = 1.0;
+            p.bag.give(TAG, 1);
+        });
+    }
+
     #[func]
     fn player_yaw(&self) -> f32 {
         self.stage(|st| st.soc.p(PLAYER).yaw).unwrap_or(0.0)

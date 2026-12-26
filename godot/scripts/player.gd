@@ -167,6 +167,16 @@ func _process(dt: float) -> void:
 	if _aim_t <= 0.0 and free:
 		_aim_t = 0.05
 		aimed = world.aim(4.6)
+	if move.get("held", false) and up:
+		# something has you off the ground
+		game.hud.mode = "%s to struggle" % Prefs.hint("jump")
+		if Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("attack"):
+			game.sound("thud", 0.6)
+			_land = 0.05
+			if world.struggle():
+				game.hud.mode = ""
+	elif game.hud.mode != "":
+		game.hud.mode = ""
 	if free:
 		_hands(dt)
 	else:
@@ -283,7 +293,7 @@ func _hands(dt: float) -> void:
 	if Input.is_action_just_pressed("turn"):
 		_turn += PI * 0.25
 	# left hand: break or strike
-	var arm: bool = hold.get("gun", false) or kind == "person" or _weapon()
+	var arm: bool = hold.get("gun", false) or kind in ["person", "beast"] or _weapon()
 	if arm and Input.is_action_pressed("attack"):
 		_stop_digging()
 		if world.attack(_raise > 0.5) >= 0.0 and hold.get("gun", false):

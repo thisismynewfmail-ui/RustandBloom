@@ -4,6 +4,7 @@ extends Screen
 var hours := 8.0
 var going := -1.0
 var rent := false
+var works := -1
 
 
 func begin(o: Dictionary) -> void:
@@ -11,6 +12,10 @@ func begin(o: Dictionary) -> void:
 	stops = true
 	var h: float = game.hud.me.get("hour", 22.0)
 	hours = clampf(7.0 - h if h < 7.0 else 31.0 - h, 1.0, 12.0)
+	if o.has("taken"):
+		works = o["taken"]
+		hours = 5.0
+		going = 0.0
 
 
 func _process(dt: float) -> void:
@@ -18,9 +23,13 @@ func _process(dt: float) -> void:
 	if going >= 0.0:
 		going += dt
 		if going > 1.4 and going - dt <= 1.4:
+			if works >= 0:
+				var at: Vector3 = world.pen_of(works)
+				world.player_at(at)
+				world.tagged()
 			world.sleep(hours)
 		if going > 2.6:
-			game.hud.toast("You wake at %s." % world.me().get("time", ""), "moon")
+			game.hud.toast("You wake at %s." % world.me().get("time", "") if works < 0 else "You wake on straw, with a number in your ear.", "moon" if works < 0 else "warn")
 			close()
 
 

@@ -96,6 +96,11 @@ impl BloomWorld {
                 d.set("kind", "thing");
                 d.set("id", *id as i64);
             }
+            Aim::Beast { id, at, .. } => {
+                d.set("kind", "beast");
+                d.set("id", *id as i64);
+                d.set("at", conv::v3(*at));
+            }
             Aim::None => d.set("kind", "none"),
         }
         self.play.pointed(a);
@@ -221,6 +226,22 @@ impl BloomWorld {
         })
         .unwrap_or(0)
     }
+    /// Every kind of creature there is.
+    #[func]
+    fn creatures() -> PackedStringArray {
+        bloom_core::life::beast::KINDS.iter().map(|k| GString::from(k.name)).collect::<Vec<_>>().into()
+    }
+    #[func]
+    fn loose_beast(&self, kind: i64, at: Vector3) -> i64 {
+        self.stage(|st| { let seed = st.rng.next_u64(); st.spawn(kind as u8, conv::g3(at), seed) as i64 }).unwrap_or(0)
+    }
+    /// Bring the night shift down on the player.
+    #[func]
+    fn raid(&self) -> i64 {
+        let at = self.play.pos;
+        self.stage(|st| st.send_raid(at) as i64).unwrap_or(0)
+    }
+
     /// The buildings a people puts up: names in the order `raise_house` takes them.
     #[func]
     fn designs(culture: i64) -> VarArray {

@@ -4,6 +4,7 @@ mod ask;
 mod cast;
 mod conv;
 mod gard;
+mod herd;
 mod play;
 mod rig;
 mod sim;

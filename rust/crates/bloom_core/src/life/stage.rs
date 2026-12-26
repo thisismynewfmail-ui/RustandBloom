@@ -67,6 +67,10 @@ pub enum Event {
     /// a body jolted by a blow, for whoever is drawing it
     Strike { who: Id, part: Part, dir: Vec3, force: f32 },
     Died { who: Id },
+    /// the player is held in the air by something, here
+    Carried { at: Vec3 },
+    /// and has been taken all the way back with it
+    Taken { works: u16 },
 }
 
 /// All that the screen needs to know to show one person this instant.
@@ -112,6 +116,8 @@ pub struct Shade {
     pub down: bool,
     pub lit: f32,
     pub kind: Being,
+    /// half the width of whatever a blow has to miss
+    pub wide: f32,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Being { Person, You, Beast, Machine }
@@ -162,7 +168,17 @@ pub struct Stage {
     pub things: Vec<super::hands::Thing>,
     pub chests: FxHashMap<(i32, i32, i32), item::Bag>,
     pub ropes: Vec<super::ropes::Rope>,
+    /// how people were held when the world was put away, until they are back in it
+    pub bonds: FxHashMap<Id, Bound>,
     pub crew: super::build::Crew,
+    pub herd: Vec<super::beast::Creature>,
+    /// who lives in which byre
+    pub pens: FxHashMap<(u16, u16), Vec<Id>>,
+    /// squares of country already given their animals
+    pub cells: rustc_hash::FxHashSet<(i32, i32)>,
+    pub next_beast: u32,
+    pub(super) stock_t: f32,
+    pub(super) raid_t: f32,
     /// the player cannot be hurt, and wants for nothing
     pub god: bool,
     pub next_thing: u32,
@@ -219,7 +235,14 @@ impl Stage {
             things: vec![],
             chests: FxHashMap::default(),
             ropes: vec![],
+            bonds: FxHashMap::default(),
             crew: super::build::Crew::new(seed),
+            herd: vec![],
+            pens: FxHashMap::default(),
+            cells: Default::default(),
+            next_beast: 0,
+            stock_t: 0.0,
+            raid_t: 30.0,
             god: false,
             next_thing: 0,
             next_prop: 1 << 31,
@@ -260,6 +283,7 @@ impl Stage {
             self.live_one(&mut a, dt);
             self.live[i] = Some(a);
         }
+        self.roam(dt);
         self.catch_up(dt);
         self.swing_ropes(dt);
         self.bodies(dt);
@@ -276,6 +300,7 @@ impl Stage {
             self.live_one(&mut a, dt);
             self.live[i] = Some(a);
         }
+        self.roam(dt);
         self.events.clear();
     }
 
@@ -302,6 +327,7 @@ impl Stage {
                 down: matches!(a.react, React::Down { .. }) || !q.alive(),
                 lit: a.lit,
                 kind: Being::Person,
+                wide: 0.27,
             });
         }
         if self.you.here {
@@ -324,8 +350,10 @@ impl Stage {
                 down: !q.body.conscious(),
                 lit: y.lit,
                 kind: Being::You,
+                wide: 0.27,
             });
         }
+        self.shade_beasts();
         for (i, s) in self.shades.iter().enumerate() {
             self.grid.entry(((s.pos.x / 8.0).floor() as i32, (s.pos.z / 8.0).floor() as i32)).or_default().push(i as u16);
         }
@@ -459,6 +487,9 @@ impl Stage {
         let w = Vec3::from(self.soc.whereabouts(id));
         let there = self.soc.errands[id as usize].as_ref().is_some_and(|e| e.arrive <= clock.t);
         let mut a = Live::new(id, w, self.soc.p(id).yaw, tall, self.soc.seed);
+        if let Some(b) = self.bonds.remove(&id) {
+            a.bound = b;
+        }
         if !there {
             // on the way: put them on the nearest ground a walker might use
             // (somewhere between an upper floor and the street is nowhere at all)

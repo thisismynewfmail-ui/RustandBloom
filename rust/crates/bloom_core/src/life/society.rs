@@ -97,6 +97,8 @@ pub struct Society {
     pub notable: Vec<News>,
     pub rain: f32,
     pub cold: f32,
+    /// animals lost from each farm, until they are bred back
+    pub culled: FxHashMap<(u16, u16), u8>,
     /// blocks laid since the stage last looked: where, and what
     pub laid: Vec<([i32; 3], crate::world::block::State)>,
     /// each people's eye for a building
@@ -205,6 +207,7 @@ impl Society {
             notable: vec![],
             rain: 0.0,
             cold: 0.3,
+            culled: Default::default(),
             laid: vec![],
             eyes: (0..10).map(|c| super::build::eye(hash(seed, &[c, 0xE7E]))).collect(),
             owed: 0.0,
@@ -279,11 +282,13 @@ impl Society {
         }
     }
 
+    /// Somebody. Numbers that belong to no person give nobody, who is long dead.
     pub fn p(&self, id: Id) -> &Person {
-        &self.people[id as usize]
+        self.people.get(id as usize).unwrap_or(&self.people[0])
     }
     pub fn p_mut(&mut self, id: Id) -> &mut Person {
-        &mut self.people[id as usize]
+        let i = if (id as usize) < self.people.len() { id as usize } else { 0 };
+        &mut self.people[i]
     }
     pub fn pair(&mut self, a: Id, b: Id) -> (&mut Person, &mut Person) {
         assert_ne!(a, b);
@@ -1617,6 +1622,9 @@ impl Society {
             }
             self.vacancies(ti);
             self.works(ti);
+        }
+        if self.today % 3 == 0 {
+            self.culled.retain(|_, n| { *n -= 1; *n > 0 });
         }
         self.share_out();
         self.levy();

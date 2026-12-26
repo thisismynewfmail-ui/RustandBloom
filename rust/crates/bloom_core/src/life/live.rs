@@ -192,7 +192,7 @@ pub struct Live {
 }
 
 /// How someone is held.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Bound { #[default] Free, Cuffed, Tied, Hung }
 
 impl Live {

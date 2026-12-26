@@ -27,6 +27,7 @@ pub enum Aim {
     Prop { prop: Box<Prop>, at: Vec3, dist: f32 },
     Person { id: Id, at: Vec3, dist: f32, h: f32, side: f32 },
     Thing { id: u32, dist: f32 },
+    Beast { id: Id, at: Vec3, dist: f32 },
 }
 
 /// Something lying about, small enough to fall.
@@ -45,7 +46,7 @@ pub struct Thing {
 pub enum Box_ { Me, Lot(u16, u16), Chest(i32, i32, i32), Person(Id) }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, Play, Wash, Relieve, Cook, Open, Close, Knock, Pick, Store, Switch, Take, Craft, Groom, Look, Harvest, Bind, Shove, Comfort, Steal, Pet, Use }
+pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, Play, Wash, Relieve, Cook, Open, Close, Knock, Pick, Store, Switch, Take, Craft, Groom, Look, Harvest, Bind, Shove, Comfort, Steal, Pet, Feed, Gather, Use }
 impl Verb {
     pub fn text(self) -> &'static str {
         match self {
@@ -53,7 +54,7 @@ impl Verb {
             Verb::Eat => "Eat", Verb::Drink => "Drink", Verb::Read => "Read", Verb::Play => "Play", Verb::Wash => "Wash", Verb::Relieve => "Use", Verb::Cook => "Cook", Verb::Open => "Open",
             Verb::Close => "Close", Verb::Knock => "Knock", Verb::Pick => "Pick the lock", Verb::Store => "Look inside", Verb::Switch => "Switch", Verb::Take => "Pick up", Verb::Craft => "Work at",
             Verb::Groom => "Look in the mirror", Verb::Look => "Look closely", Verb::Harvest => "Harvest", Verb::Bind => "Bind", Verb::Shove => "Shove", Verb::Comfort => "Put a hand on their shoulder",
-            Verb::Steal => "Steal", Verb::Pet => "Pet", Verb::Use => "Use",
+            Verb::Steal => "Steal", Verb::Pet => "Pet", Verb::Feed => "Feed", Verb::Gather => "Milk, shear or skin", Verb::Use => "Use",
         }
     }
 }
@@ -115,6 +116,10 @@ impl Stage {
                 if d < far {
                     far = d;
                     let at = eye + dir * d;
+                    if super::beast::is_beast(s.id) {
+                        best = Aim::Beast { id: s.id, at, dist: d };
+                        continue;
+                    }
                     let right = Vec3::new(s.yaw.cos(), 0.0, -s.yaw.sin());
                     best = Aim::Person { id: s.id, at, dist: d, h: ((at.y - s.pos.y) / s.tall.max(0.4)).clamp(0.02, 0.99), side: ((at - s.pos).dot(right) / 0.26).clamp(-1.0, 1.0) };
                 }
@@ -193,6 +198,22 @@ impl Stage {
                 }
             }
             Aim::Thing { .. } => v.push(Verb::Take),
+            Aim::Beast { id, dist, .. } if near(*dist) => {
+                if let Some(c) = self.beast(*id) {
+                    if !c.alive() {
+                        v.push(Verb::Gather);
+                    } else if !c.kind().machine {
+                        let food = self.soc.p(PLAYER).bag.iter().any(|s| matches!(s.def().kind, What::Food { .. }));
+                        if food {
+                            v.push(Verb::Feed);
+                        }
+                        v.push(Verb::Pet);
+                        if c.owner != 0 {
+                            v.push(Verb::Gather);
+                        }
+                    }
+                }
+            }
             Aim::Block { state, dist, .. } if near(*dist) => {
                 let k = fast()[id(*state) as usize].kind;
                 match k {
@@ -237,6 +258,11 @@ impl Stage {
                     (b.name.to_string(), String::new())
                 }
             }
+            Aim::Beast { id, .. } => self.beast(*id).map_or_else(Default::default, |c| {
+                let n = if c.name.is_empty() { c.kind().name.to_string() } else { c.name.clone() };
+                let how = if !c.alive() { "dead".to_string() } else if c.owner == PLAYER { "yours".into() } else if c.owner > 1 { format!("{}'s", self.soc.p(c.owner).given) } else { String::new() };
+                (n, how)
+            }),
             Aim::Thing { id, .. } => self.things.iter().find(|t| t.id == *id).map_or_else(Default::default, |t| (t.stack.name(), if t.stack.n > 1 { format!("{}", t.stack.n) } else { String::new() })),
             Aim::None => Default::default(),
         }
@@ -699,8 +725,41 @@ impl Stage {
                 Then::Nothing
             }
             Aim::Block { cell, state, .. } => self.with_block(v, *cell, *state),
+            Aim::Beast { id, .. } => self.with_beast(v, *id),
             Aim::None => Then::Nothing,
         }
+    }
+
+    fn with_beast(&mut self, v: Verb, id: Id) -> Then {
+        let said = match v {
+            Verb::Gather => self.gather_from(id),
+            Verb::Feed => {
+                let food = self.soc.p(PLAYER).bag.iter().map(|s| s.id).filter(|i| matches!(item::def(*i).kind, What::Food { .. })).collect::<Vec<_>>();
+                // offer what it will eat, if there is any of that
+                let diet = self.beast(id).map(|c| c.kind().diet);
+                let meat = |i: u16| i == goods(p::MEAT) || i == goods(p::FISH) || i == goods(p::HAM);
+                let best = food.iter().copied().find(|i| meat(*i) == (diet == Some(super::beast::Diet::Meat))).or(food.first().copied());
+                let Some(i) = best else { return Then::Nothing };
+                let before = self.beast(id).map_or(0.0, |c| c.fed);
+                let said = self.feed(id, i);
+                if self.beast(id).is_some_and(|c| c.fed != before) {
+                    self.me().bag.take(i, 1);
+                    self.events.push(Event::Sound { name: "eat", at: self.you.pos + Vec3::Y * 0.6, loud: 0.5 });
+                }
+                self.me().practise(Skill::Animals, 0.5);
+                said
+            }
+            _ => {
+                self.me().need.comfort = (self.me().need.comfort + 0.05).min(1.0);
+                self.me().need.company = (self.me().need.company + 0.05).min(1.0);
+                self.beast_mut(id).map(|c| {
+                    let shy = c.trust < 0.25 && c.owner != PLAYER;
+                    if shy { c.trust = (c.trust - 0.02).max(0.0) } else { c.trust = (c.trust + 0.05).min(1.0) }
+                    if shy { format!("The {} shies away.", c.kind().name) } else { format!("The {} leans into it.", c.kind().name) }
+                })
+            }
+        };
+        said.map_or(Then::Nothing, Then::Say)
     }
 
     fn with_person(&mut self, v: Verb, id: Id) -> Then {

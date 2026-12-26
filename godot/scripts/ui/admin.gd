@@ -1,7 +1,7 @@
 extends Screen
 ## The gardener's view (F6): the world held still under the hand, seen from above.
 
-const TOOLS := [["hand", "hand", "Move people"], ["pose", "person", "Set a figure"], ["rope", "rope", "Ropes and chains"], ["people", "plus", "Somebody new"], ["house", "house", "Raise a building"], ["blocks", "hammer", "Lay blocks"], ["items", "crate", "Furniture and things"], ["erase", "bin", "Take away"], ["sky", "sun", "Hour and weather"]]
+const TOOLS := [["hand", "hand", "Move people"], ["pose", "person", "Set a figure"], ["rope", "rope", "Ropes and chains"], ["people", "plus", "Somebody new"], ["beasts", "ghost", "Animals and machines"], ["house", "house", "Raise a building"], ["blocks", "hammer", "Lay blocks"], ["items", "crate", "Furniture and things"], ["erase", "bin", "Take away"], ["sky", "sun", "Hour and weather"]]
 const FOLK := ["Hearth", "Crown", "Metro", "Kuro", "Grau", "Yuki", "Deep", "Salt", "Ossu"]
 const PARTS := ["wrists", "waist", "chest", "ankles"]
 
@@ -32,6 +32,7 @@ var block := 0
 var high := 1.0
 var items := []
 var item := 0
+var beast := 0
 var find := ""
 var stance := 0
 var act := 0
@@ -162,7 +163,7 @@ func _show_ghost() -> void:
 			_ghost.visible = true
 			_ghost.scale = (hi - lo) + Vector3.ONE * 0.02
 			_ghost.global_position = (lo + hi) * 0.5
-		"people", "items":
+		"people", "items", "beasts":
 			_ghost.visible = true
 			_ghost.scale = Vector3(0.5, 1.7, 0.5) if tool == "people" else Vector3(0.4, 0.4, 0.4)
 			_ghost.global_position = p + Vector3(0, _ghost.scale.y * 0.5, 0)
@@ -240,6 +241,9 @@ func _press() -> void:
 			var id: int = world.conjure({"culture": culture, "male": male, "age": years, "role": BloomWorld.trades()[trade]}, world.settle(_point()))
 			_choose(id)
 			game.sound("pop", 0.7)
+		"beasts":
+			world.loose_beast(beast, world.settle(_point()))
+			game.sound("pop", 0.7)
 		"house":
 			if designs.size() > 0:
 				var p := _point()
@@ -303,7 +307,7 @@ func paint() -> void:
 	_panel(Rect2(126, 14, 300, 0))
 	if chosen > 0 and tool in ["hand", "pose", "rope", "people"] and not who.is_empty():
 		_inspect(Rect2(size.x - 356, 14, 342, size.y - 28))
-	var tip := {"hand": "Drag people about. Shift leaves them hanging in the air.", "pose": "Choose somebody, then a stance.", "rope": "Choose somebody, then a place to tie them to.", "people": "Press the ground.", "house": "Press the ground. R turns it.", "blocks": "Drag out a floor plan.", "items": "Press where it should stand. R turns it.", "erase": "Press what should go.", "sky": ""}[tool] as String
+	var tip := {"hand": "Drag people about. Shift leaves them hanging in the air.", "pose": "Choose somebody, then a stance.", "rope": "Choose somebody, then a place to tie them to.", "people": "Press the ground.", "beasts": "Press the ground. They wake when time does.", "house": "Press the ground. R turns it.", "blocks": "Drag out a floor plan.", "items": "Press where it should stand. R turns it.", "erase": "Press what should go.", "sky": ""}[tool] as String
 	UI.text(self, Vector2(size.x * 0.5, size.y - 18), tip + "   Right-drag turns the view, scroll comes closer, walking keys move it.", 15, UI.PALE, "text", 1)
 
 
@@ -322,7 +326,7 @@ func _cultures(at: Vector2, w: float) -> float:
 func _panel(r: Rect2) -> void:
 	if tool in ["hand", "erase"]:
 		return
-	var h: float = {"pose": 470.0, "rope": 250.0, "people": 400.0, "house": 600.0, "blocks": 520.0, "items": 640.0, "sky": 420.0}[tool]
+	var h: float = {"pose": 470.0, "rope": 250.0, "people": 400.0, "beasts": 420.0, "house": 600.0, "blocks": 520.0, "items": 640.0, "sky": 420.0}[tool]
 	r.size.y = minf(h, size.y - 60)
 	UI.panel(self, r, 18)
 	hot("panel", r, Callable())
@@ -357,6 +361,10 @@ func _panel(r: Rect2) -> void:
 			UI.text(self, Vector2(x, y + 62), "Trade", 15, UI.PALE, "bold")
 			var v := BloomWorld.trades()
 			rows("tr", Rect2(x, y + 70, w, r.end.y - y - 84), v.size(), 29.0, func(i, b): button("t%d" % i, b.grow_individual(0, 0, -4, -4), v[i], func(): trade = i, {"on": trade == i}))
+		"beasts":
+			var v := BloomWorld.creatures()
+			rows("be", Rect2(x, y, w, r.end.y - y - 60), v.size(), 29.0, func(i, b): button("e%d" % i, b.grow_individual(0, 0, -4, -4), v[i], func(): beast = i, {"on": beast == i}))
+			button("raid", Rect2(x, r.end.y - 46, w, 32), "Ring the bell for them", func(): world.raid(), {"icon": "bell", "tone": UI.RUST})
 		"house":
 			y += _cultures(Vector2(x, y), w)
 			slider("tier", Rect2(x, y + 4, 130, 30), tier, 0.0, 4.0, func(v): tier = int(v), ["hovel", "plain", "decent", "handsome", "grand"][tier], 1.0)

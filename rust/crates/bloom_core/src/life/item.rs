@@ -135,6 +135,7 @@ things! {
     AMBER "vat amber" Material, 32 22.0 0.3 (0xF0A030 0x8A4A0A);
     NERVE "nerve cable" Material, 32 30.0 0.2 (0xE8B8B0 0x8A3A40);
     TAG "ear tag" Material, 64 0.1 0.01 (0xE8D040 0x8A7A1E);
+    FEATHER "feather" Material, 64 0.3 0.01 (0xEDE8DE 0x6A6058);
     // ---- tools
     AXE "axe" Use(Tool::Axe), 1 9.0 1.6 (0xB8BEC8 0x8A6238);
     PICKAXE "pickaxe" Use(Tool::Pick), 1 10.0 1.9 (0xB8BEC8 0x8A6238);

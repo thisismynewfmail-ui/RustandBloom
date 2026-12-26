@@ -819,6 +819,9 @@ textures! {
     "awning_indigo" => |p| p.paint(|p, x, y| if (x % 16 - 8).pow(2) + (y % 16 - 8).pow(2) < 14 { hx(0xE8E4D8) } else { hx(0x2C3F6E) }.scale(0.94 + 0.08 * p.h(x / 2, y / 2, 1)));
     "awning_ochre" => |p| p.paint(|p, x, _| if x % 16 < 8 { hx(0xC08A34) } else { hx(0x5E3A2A) }.scale(0.94 + 0.08 * p.h(x / 2, 0, 1)));
     "awning_green" => |p| p.paint(|p, x, _| if x % 16 < 8 { hx(0x3E7A4E) } else { hx(0xEFE6D6) }.scale(0.95 + 0.06 * p.h(x / 2, 0, 1)));
+    "fur" => |p| p.each(|p, x, y| { let k = 0.84 + (p.n(x, y, 3, 5) - 0.5) * 0.22 + if p.h(x, y / 3, 11) > 0.72 { -0.10 } else { 0.0 } + if p.h(x, y / 2, 12) > 0.86 { 0.08 } else { 0.0 }; hx(0xFFFFFF).scale(k).a(255) });
+    "fleece" => |p| p.each(|p, x, y| { let (a, b) = ((x as f32 * 0.9 + (y as f32 * 0.7).sin() * 1.6).sin(), (y as f32 * 0.95 + (x as f32 * 0.6).cos() * 1.5).sin()); hx(0xFFFFFF).scale(0.88 + 0.07 * a * b + (p.h(x, y, 3) - 0.5) * 0.07).a(255) });
+    "plume" => |p| p.each(|p, x, y| { let r = y / 5; let o = if r % 2 == 0 { 0 } else { 3 }; let q = (x + o) % 6; let edge = y % 5 == 4 || (q == 0 && y % 5 > 1); hx(0xFFFFFF).scale(if edge { 0.70 } else { 0.92 + (p.h(x, y, 2) - 0.5) * 0.08 }).a(255) });
     "leather" => |p| { p.soil(hx(0x7A4E32), 0.5, 0.02); p.over(|p, x, y, c| if (p.n(x, y, 7, 4) - 0.5).abs() < 0.02 { c.scale(0.75) } else { c }) };
     "wax" => |p| p.plaster(hx(0xF0E2B8), 0.7);
     "wool" => |p| p.each(|p, x, y| { let (e, _, ox, oy) = p.cell(x, y, 8, 0.0); let v = ((0.86 - (ox + oy) * 0.12 - if e < 0.12 { 0.14 } else { 0.0 }) * 255.0) as u8; [v, v, v, 255] });

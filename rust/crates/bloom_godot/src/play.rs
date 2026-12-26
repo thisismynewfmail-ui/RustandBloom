@@ -66,6 +66,8 @@ pub struct Play {
     hurt: [f32; 6],
     act: Option<(Act, f32)>,
     carry: f32,
+    /// held in the air at a point, for a little longer
+    lifted: Option<(Vec3, f32)>,
     kick: f32,
     stride: f32,
     rng: Option<Rng>,
@@ -455,6 +457,13 @@ impl BloomWorld {
                 return vdict! { "pos" => conv::v3(q.pos), "eye" => conv::v3(q.eye), "sitting" => true, "yaw" => yaw, "speed" => 0.0, "ground" => true, "water" => 0.0 };
             }
         }
+        if let Some((at, left)) = q.lifted {
+            q.pos += (at - q.pos) * (1.0 - (-dt * 9.0).exp());
+            q.vel = Vec3::ZERO;
+            q.eye = q.pos + Vec3::Y * q.tall * 0.925;
+            q.lifted = (left > dt).then_some((at, left - dt));
+            return vdict! { "pos" => conv::v3(q.pos), "eye" => conv::v3(q.eye), "speed" => 0.0, "vel" => Vector3::ZERO, "ground" => false, "water" => 0.0, "ladder" => false, "fell" => 0.0, "step" => false, "floor" => "soil", "crouch" => false, "wall" => Vector3::ZERO, "held" => true };
+        }
         let mut r = Reader::new(&store);
         let spans = q.space.spans(&store, (q.pos.x.floor() as i32) >> 5, (q.pos.z.floor() as i32) >> 5);
         let gather = |sol: &mut Solid, r: &mut Reader, p: Vec3, v: Vec3, h: f32| {
@@ -594,7 +603,7 @@ impl BloomWorld {
         let verbs = st.verbs(&a);
         let (name, sub) = st.label(&a);
         drop(st);
-        let kind = match &a { Aim::None => "none", Aim::Block { .. } => "block", Aim::Prop { .. } => "prop", Aim::Person { .. } => "person", Aim::Thing { .. } => "thing" };
+        let kind = match &a { Aim::Beast { .. } => "beast", Aim::None => "none", Aim::Block { .. } => "block", Aim::Prop { .. } => "prop", Aim::Person { .. } => "person", Aim::Thing { .. } => "thing" };
         let v: PackedStringArray = verbs.iter().map(|v| GString::from(v.text())).collect::<Vec<_>>().into();
         let mut d = vdict! { "kind" => kind, "name" => name.as_str(), "sub" => sub.as_str(), "verbs" => &v };
         match &a {
@@ -602,7 +611,7 @@ impl BloomWorld {
                 d.set("cell", Vector3i::new(cell.0, cell.1, cell.2));
                 d.set("dist", *dist);
             }
-            Aim::Prop { dist, .. } | Aim::Thing { dist, .. } => d.set("dist", *dist),
+            Aim::Prop { dist, .. } | Aim::Thing { dist, .. } | Aim::Beast { dist, .. } => d.set("dist", *dist),
             Aim::Person { id, dist, .. } => {
                 d.set("id", *id as i64);
                 d.set("dist", *dist);
@@ -612,6 +621,17 @@ impl BloomWorld {
         self.play.aimed = Some(a);
         self.last_aim = Some(d.clone());
         d
+    }
+
+    /// Fight whatever has hold of one. True when free.
+    #[func]
+    fn struggle(&mut self) -> bool {
+        let k = self.stage(|st| 0.05 + 0.10 * st.soc.p(PLAYER).muscle).unwrap_or(0.1);
+        let free = self.stage(|st| st.struggle(k)).unwrap_or(true);
+        if free {
+            self.play.lifted = None;
+        }
+        free
     }
 
     /// Do the nth thing that can be done with what is under the crosshair.
@@ -799,6 +819,11 @@ impl BloomWorld {
                 Aim::Person { id, h, side, dist, .. } if dist < arm.reach + 0.5 => {
                     let k = 0.75 + 0.5 * muscle + 0.35 * skill;
                     st.wound(id, PLAYER, h, side, &arm, k, look);
+                    st.me().practise(Skill::Fight, 0.2);
+                }
+                Aim::Beast { id, dist, .. } if dist < arm.reach + 0.8 => {
+                    let k = 0.75 + 0.5 * muscle + 0.35 * skill;
+                    st.wound(id, PLAYER, 0.5, 0.0, &arm, k, look);
                     st.me().practise(Skill::Fight, 0.2);
                 }
                 _ => st.events.push(Event::Sound { name: "swish", at: eye, loud: 0.4 }),
@@ -1109,11 +1134,19 @@ impl BloomWorld {
                     Event::Spark { at } => vdict! { "kind" => "spark", "at" => conv::v3(at) },
                     Event::Toast(t) => vdict! { "kind" => "toast", "text" => t.as_str() },
                     Event::Hurt { part, force } => vdict! { "kind" => "hurt", "part" => part.name(), "force" => force },
+                    Event::Carried { at } => { self.play.lifted = Some((at, 0.2)); return None }
+                    Event::Taken { works } => vdict! { "kind" => "taken", "works" => works as i64 },
                     Event::Died { who } => vdict! { "kind" => "died", "who" => who as i64 },
                     _ => return None,
                 }.to_variant())
             })
             .collect();
+        for (at, v, iron) in std::mem::take(&mut self.herd.steps).into_iter().take(10) {
+            out.push(&vdict! { "kind" => "sound", "name" => if iron { "metal_step" } else { "soil_step" }, "at" => conv::v3(at), "loud" => v }.to_variant());
+        }
+        for (name, at, v) in std::mem::take(&mut self.engines.noise).into_iter().take(6) {
+            out.push(&vdict! { "kind" => "sound", "name" => name, "at" => conv::v3(at), "loud" => v }.to_variant());
+        }
         for (id, at, v) in steps.into_iter().take(12) {
             out.push(&vdict! { "kind" => "step", "who" => id as i64, "at" => conv::v3(at), "loud" => v }.to_variant());
         }

@@ -68,7 +68,7 @@ void sky() {
 			float cur = noise(vec2(x * 3.0 + clock * 0.03, clock * 0.02)) * 2.0 - 1.0;
 			float y = h - 0.22 - cur * 0.14;
 			float ray = 0.5 + 0.5 * noise(vec2(floor(x * 46.0) + floor(cur * 9.0), clock * 0.4));
-			float v = smoothstep(0.0, 0.04, y) * exp(-max(y, 0.0) * 6.5) * ray * step(0.0, -e.z);
+			float v = smoothstep(0.0, 0.04, y) * exp(-max(y, 0.0) * 6.5) * ray * smoothstep(0.02, 0.45, -e.z);
 			c += mix(vec3(0.10, 0.85, 0.45), vec3(0.55, 0.15, 0.80), clamp(y * 3.0, 0.0, 1.0)) * v * aurora * (1.0 - overcast);
 		}
 		float hide = 1.0 - overcast * 0.96;
