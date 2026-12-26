@@ -40,6 +40,12 @@ pub struct Firm {
     /// taken in and paid out since midnight
     pub took: f32,
     pub paid: f32,
+    /// what a day has lately left over
+    #[serde(default)]
+    pub earn: f32,
+    /// who else has money in it, and how large a part
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shares: Vec<(Id, f32)>,
 }
 impl Firm {
     pub fn is_open(&self, hour: f32) -> bool {
@@ -541,9 +547,20 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
         h.beds.len() - 1
     };
 
+    // a few houses stand empty, waiting for somebody with money
+    let empty: Vec<u16> = {
+        let mut v: Vec<u16> = t.lots.iter().enumerate().filter(|(_, l)| l.arch().cat == Cat::Home && (1..=10).contains(&l.beds()) && staff_of(l.order.arch).is_empty()).map(|(i, _)| i as u16).collect();
+        v.sort_by_key(|i| hash(seed, &[ti as i64, *i as i64, 0xE397]));
+        let n = if v.len() < 6 { 0 } else { 1 + v.len() / 14 };
+        v.truncate(n);
+        v
+    };
     for (hi, h) in hs.iter().enumerate() {
         if d.p.len() >= target {
             break;
+        }
+        if empty.contains(&h.lot) {
+            continue;
         }
         let cap = h.room as usize;
         if h.bunk {

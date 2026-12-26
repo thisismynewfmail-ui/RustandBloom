@@ -282,7 +282,7 @@ pub struct Choice {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Ask {
-    Name, Work, Town, News, Rumour, Trade, Gift, Compliment, Flirt, Marry, Part, Joke, Insult, Threaten, Calm, Apologise, Join, Leave, Heal, Wares, Machines, Rest, Job, Pay, Date, Child, Feelings, Bye,
+    Name, Work, Town, News, Rumour, Trade, Gift, Compliment, Flirt, Marry, Part, Joke, Insult, Threaten, Calm, Apologise, Join, Leave, Heal, Wares, Machines, Rest, Job, Pay, Date, Child, Feelings, Tithe, Bye,
 }
 
 /// How a conversation with the player is going.
@@ -354,6 +354,9 @@ impl Parley {
         }
         if matches!(q.role, Role::Medic | Role::Nurse | Role::Apothecary) && me.body.plight() > 0.05 {
             add(Ask::Heal, "I'm hurt. Can you see to it? (8 coins)".into(), None);
+        }
+        if s.owed > 0.0 && matches!(q.role, Role::Mayor | Role::Clerk | Role::Guard | Role::Captain | Role::Ruler | Role::Judge | Role::Banker) {
+            add(Ask::Tithe, format!("I've come to pay what I owe. ({:.0} coins)", s.owed), None);
         }
         if matches!(q.role, Role::Barkeep | Role::Keeper) {
             add(Ask::Rest, "Is there a bed for the night? (6 coins)".into(), None);
@@ -479,6 +482,10 @@ impl Parley {
                     say(s, Topic::Sell, r)
                 }
             }
+            Ask::Tithe => match s.tithe(id) {
+                Some(n) => { feel(s, 0.03, 0.05); format!("{n:.0}. Counted twice. You're square with the seat until the next time.") }
+                None => "Then you've come to talk, not to pay.".into(),
+            },
             Ask::Heal => {
                 if s.p(PLAYER).coins < 8.0 { "Bring me the money, or bring me worse than that.".into() } else {
                     s.p_mut(PLAYER).coins -= 8.0;

@@ -1,6 +1,8 @@
 //! People and everything they do.
+pub mod estate;
 pub mod fight;
 pub mod folk;
+pub mod hands;
 pub mod item;
 pub mod live;
 pub mod market;

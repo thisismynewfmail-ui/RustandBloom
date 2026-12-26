@@ -1,0 +1,453 @@
+class_name Game
+extends Node
+## What the program is doing right now: the title, a world being made, or a life.
+
+const SCREENS := {
+	"title": "res://scripts/ui/title.gd", "bag": "res://scripts/ui/bag.gd", "meet": "res://scripts/ui/meet.gd", "person": "res://scripts/ui/person.gd", "pages": "res://scripts/ui/pages.gd",
+	"pause": "res://scripts/ui/pause.gd", "settings": "res://scripts/ui/settings.gd", "map": "res://scripts/ui/map.gd", "market": "res://scripts/ui/market.gd", "admin": "res://scripts/ui/admin.gd",
+	"sleep": "res://scripts/ui/rest.gd", "death": "res://scripts/ui/death.gd",
+}
+
+var world: BloomWorld
+var player: Player
+var hud: Hud
+var fx: Fx
+var ears: Sounds
+var screen: Screen
+var under := []  # screens waiting beneath the open one
+var layer := CanvasLayer.new()
+var senses := ColorRect.new()
+var overlay: Control
+var args := {}
+var making := false
+var playing := false
+var newborn := {}
+var _marks := []
+var _marks_t := 0.0
+
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		var kv := a.split("=", true, 1)
+		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	get_tree().auto_accept_quit = false
+	var under_layer := CanvasLayer.new()
+	under_layer.layer = 0
+	add_child(under_layer)
+	senses.set_anchors_preset(Control.PRESET_FULL_RECT)
+	senses.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/senses.gdshader")
+	senses.material = m
+	senses.visible = false
+	under_layer.add_child(senses)
+	layer.layer = 2
+	add_child(layer)
+	ears = Sounds.new()
+	ears.game = self
+	add_child(ears)
+	if args.has("title"):
+		open("title")
+		_photograph_title()
+	elif args.has("play") or args.has("shot"):
+		start({"seed": int(args.get("seed", "5")), "view": int(args.get("view", "5"))}, {"culture": int(args.get("culture", "0")), "male": args.has("male"), "given": "Ash", "place": args.get("place", "")})
+	else:
+		open("title")
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		leave()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and playing and not busy() and not args.has("shot"):
+		open("pause")
+
+
+func leave() -> void:
+	if playing and world.has_method("save_now"):
+		world.save_now()
+	get_tree().quit()
+
+
+# ------------------------------------------------------------- worlds
+
+## Make a world in the background, then step into it as somebody.
+func start(opts: Dictionary, who: Dictionary) -> void:
+	drop_world()
+	newborn = who
+	world = BloomWorld.new()
+	add_child(world)
+	move_child(world, 0)
+	opts["view"] = opts.get("view", int(Prefs.v["view"]))
+	opts["pace"] = 1440.0 / (maxf(Prefs.v["day"], 1.0) * 60.0)
+	world.begin(opts)
+	making = true
+
+
+func drop_world() -> void:
+	playing = false
+	making = false
+	for n in [player, hud, fx, world]:
+		if n:
+			n.queue_free()
+	player = null
+	hud = null
+	fx = null
+	world = null
+	senses.visible = false
+
+
+func _arrive() -> void:
+	making = false
+	world.sky.shadow_distance(float(Prefs.v["shadows"]))
+	hud = Hud.new()
+	hud.game = self
+	hud.world = world
+	player = Player.new()
+	player.game = self
+	add_child(player)
+	fx = Fx.new()
+	fx.game = self
+	fx.world = world
+	add_child(fx)
+	layer.add_child(hud)
+	layer.move_child(hud, 0)
+	hud.visible = false
+	var at: Vector3
+	if newborn.is_empty():
+		at = world.player_resume()
+	else:
+		at = world.player_make(newborn)
+	player.inhabit(world)
+	hud.portrait = player.portrait.get_texture()
+	# wait for ground to stand on
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 90000:
+		world.budget_ms = 40.0
+		var left: int = world.frame(0.016, at)
+		if world.player_ready() and (left < 60 or Time.get_ticks_msec() - t0 > 25000):
+			break
+		await get_tree().process_frame
+	world.player_at(world.settle(at))
+	world.budget_ms = 3.0
+	hud.visible = true
+	playing = true
+	senses.visible = true
+	while screen:
+		shut(screen)
+	world.life(true)
+	free_mouse(false)
+	if args.has("shot"):
+		_photograph()
+
+
+func _process(dt: float) -> void:
+	if making and world.poll():
+		_arrive()
+	if not playing:
+		return
+	world.frame(dt, player.cam.global_position)
+	fx.take(world.happenings())
+	_senses(dt)
+	_marks_t -= dt
+	if _marks_t <= 0.0:
+		_marks_t = 1.0
+		_marks = world.landmarks()
+	if not hud.me.get("alive", true) and screen == null and not args.has("shot"):
+		open("death")
+
+
+## The body's troubles, laid over the picture.
+func _senses(dt: float) -> void:
+	var me := hud.me
+	if me.is_empty():
+		return
+	var m: ShaderMaterial = senses.material
+	var ease := 1.0 - exp(-dt * 4.0)
+	var put := func(k: String, v: float) -> void:
+		var o = m.get_shader_parameter(k)
+		m.set_shader_parameter(k, lerpf(o if o != null else 0.0, v, ease))
+	put.call("pale", clampf((0.80 - me["blood"]) * 2.4, 0.0, 1.0))
+	put.call("pain", clampf(me["pain"] * 0.8, 0.0, 1.0))
+	put.call("drunk", me["drunk"] + me["nausea"] * 0.5)
+	put.call("faint", clampf(1.0 - me["wits"], 0.0, 1.0) if me["alive"] else 1.0)
+	put.call("shock", me["shock"])
+	put.call("cold", clampf((35.8 - me["heat"]) * 0.4, 0.0, 1.0))
+	put.call("sleepy", clampf((0.12 - me["needs"][2]) * 7.0, 0.0, 1.0))
+	put.call("fear", clampf(me["foes"] * 0.35, 0.0, 1.0))
+	var eyes: Vector2 = me["eyes"]
+	put.call("left_eye", eyes.x)
+	put.call("right_eye", eyes.y)
+
+
+func marks() -> Array:
+	return _marks
+
+
+# ------------------------------------------------------------- screens
+
+func busy() -> bool:
+	return screen != null
+
+
+func open(n: String, o := {}) -> void:
+	var s: Screen = load(SCREENS[n]).new()
+	s.name = n
+	s.game = self
+	s.world = world
+	if screen:
+		screen.visible = false
+		screen.set_process(false)
+		under.append(screen)
+	screen = s
+	layer.add_child(s)
+	s.begin(o)
+	free_mouse(s.frees)
+	if world and playing:
+		world.life(not s.stops)
+	sound("open", 0.5)
+
+
+func shut(s: Screen) -> void:
+	s.finish()
+	s.queue_free()
+	if s != screen:
+		under.erase(s)
+		return
+	screen = under.pop_back() if under.size() > 0 else null
+	if screen:
+		screen.visible = true
+		screen.set_process(true)
+		free_mouse(screen.frees)
+	else:
+		free_mouse(not playing)
+	if world and playing:
+		world.life(screen == null or not screen.stops)
+	sound("close", 0.4)
+
+
+func shut_all() -> void:
+	while screen:
+		shut(screen)
+
+
+func free_mouse(on: bool) -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
+
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and playing and not busy() and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		free_mouse(false)
+		get_viewport().set_input_as_handled()
+		return
+	if not (e is InputEventKey and e.pressed and not e.echo):
+		return
+	if screen:
+		var typing := get_viewport().gui_get_focus_owner() is LineEdit
+		if screen.key(e):
+			get_viewport().set_input_as_handled()
+			return
+		if e.is_action("menu") and screen.name != "title" and screen.name != "death":
+			shut(screen)
+			get_viewport().set_input_as_handled()
+			return
+		if typing:
+			return
+		for k in KEYS:
+			if e.is_action(k) and String(screen.name) == KEYS[k][0] and KEYS[k][1].get("page", "") == screen.get("page"):
+				shut(screen)
+				get_viewport().set_input_as_handled()
+				return
+		return
+	if not playing:
+		return
+	if e.is_action("menu"):
+		open("pause")
+	elif e.is_action("inspect"):
+		var id: int = player.aimed.get("id", 0) if player.aimed.get("kind", "") == "person" else 0
+		if id == 0:
+			id = world.who_ahead(30.0)
+		if id > 0:
+			open("person", {"id": id})
+		else:
+			hud.toast("Nobody there to look into.", "eye")
+	elif e.is_action("debug"):
+		_debug()
+	elif e.is_action("view"):
+		player.third = (player.third + 1) % 3
+	elif e.is_action("photo"):
+		var p := "user://photo_%d.png" % Time.get_unix_time_from_system()
+		get_viewport().get_texture().get_image().save_png(p)
+		hud.toast("Kept a picture.", "camera")
+	else:
+		for k in KEYS:
+			if e.is_action(k):
+				open(KEYS[k][0], KEYS[k][1])
+				break
+
+
+const KEYS := {
+	"bag": ["bag", {}], "people": ["pages", {"page": "people"}], "map": ["map", {}], "standing": ["pages", {"page": "standing"}], "market": ["market", {}], "phone": ["pages", {"page": "phone"}],
+	"party": ["pages", {"page": "party"}], "admin": ["admin", {}],
+}
+
+
+func _debug() -> void:
+	if overlay:
+		overlay.queue_free()
+		overlay = null
+		return
+	overlay = load("res://scripts/ui/debug.gd").new()
+	overlay.game = self
+	overlay.world = world
+	layer.add_child(overlay)
+
+
+func meet(id: int) -> void:
+	open("meet", {"id": id})
+
+
+## Whatever came of using something.
+func outcome(d: Dictionary) -> void:
+	if d.is_empty():
+		return
+	if d.has("say"):
+		hud.toast(d["say"])
+	if d.has("box"):
+		open("bag", {"box": d["box"]})
+	elif d.has("bench"):
+		open("bag", {"bench": d["bench"], "name": d["name"]})
+	elif d.has("mirror"):
+		open("bag", {"mirror": true})
+	elif d.has("book"):
+		open("pages", {"page": "book", "title": d["book"], "text": d["text"]})
+	elif d.has("talk"):
+		open("meet", {"id": d["talk"], "talk": true})
+	elif d.has("trade"):
+		open("meet", {"id": d["trade"], "trade": true})
+	elif d.has("sleep"):
+		open("sleep")
+	elif d.has("map"):
+		open("map")
+	elif d.has("phone"):
+		open("pages", {"page": "phone"})
+	elif d.has("tune"):
+		ears.tune(d["tune"], player.cam.global_position + player.look_dir())
+
+
+func sound(n: String, v := 1.0) -> void:
+	ears.flat(n, v)
+
+
+# ------------------------------------------------------------- pictures for review
+
+func _photograph_title() -> void:
+	screen.page = args.get("page", "")
+	if screen.page == "new":
+		screen._sketch()
+	if args.has("screen"):
+		open(args["screen"], {"tab": int(args.get("tab", "0"))})
+	for i in 90:
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(args["shot"])
+	get_tree().quit()
+
+
+func _photograph() -> void:
+	if args.has("hour"):
+		world.set_time(float(args["hour"]), float(args.get("season", "0.8")))
+	if args.has("cloud") or args.has("rain"):
+		world.pin_weather({"cloud": float(args.get("cloud", "0.3")), "rain": float(args.get("rain", "0")), "temp": 14.0, "wind": 4.0})
+	if args.has("give"):
+		for g in String(args["give"]).split(","):
+			var kv := g.split(":")
+			world.gain(kv[0].replace("_", " "), int(kv[1]) if kv.size() > 1 else 1)
+	if args.has("third"):
+		player.third = int(args["third"])
+	player.yaw = deg_to_rad(float(args.get("yaw", "0")))
+	player.pitch = deg_to_rad(float(args.get("pitch", "-4")))
+	if args.has("dx") or args.has("dz"):
+		world.player_at(world.settle(world.player_spot() + Vector3(float(args.get("dx", "0")), 0, float(args.get("dz", "0")))))
+	if args.has("slot"):
+		world.belt(int(args["slot"]))
+	var t := Time.get_ticks_msec()
+	RenderingServer.render_loop_enabled = false
+	world.budget_ms = 60.0
+	while Time.get_ticks_msec() - t < float(args.get("after", "8")) * 1000.0:
+		await get_tree().process_frame
+	while world.frame(0.0, player.cam.global_position) > 0 and Time.get_ticks_msec() - t < 90000:
+		await get_tree().process_frame
+	if args.has("near"):
+		# walk up to somebody
+		var id: int = world.who_near(int(args["near"]))
+		var at: Vector3 = world.head_of(id)
+		if at != Vector3.ZERO:
+			var q: Vector3 = world.beside(id, float(args.get("off", "1.6")))
+			world.player_at(q)
+			var d := at - (q + Vector3(0, 1.55, 0))
+			player.yaw = atan2(-d.x, -d.z)
+			player.pitch = atan2(d.y - 0.1, Vector2(d.x, d.z).length())
+		for i in 40:
+			await get_tree().process_frame
+	if args.has("tour"):
+		await _tour()
+		return
+	if args.has("screen"):
+		var o := {}
+		for k in ["page", "tab", "bench", "id"]:
+			if args.has(k):
+				o[k] = int(args[k]) if String(args[k]).is_valid_int() else args[k]
+		if args.has("near") and not o.has("id"):
+			o["id"] = world.who_near(int(args["near"]))
+		for k in ["talk", "trade", "mirror"]:
+			if args.has(k):
+				o[k] = true
+		open(args["screen"], o)
+	if args.has("debug"):
+		_debug()
+	t = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t < 1500:
+		await get_tree().process_frame
+	RenderingServer.render_loop_enabled = true
+	for i in 4:
+		await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(args["shot"])
+	print("photographed; %d people on screen" % world.cast_size().x)
+	get_tree().quit()
+
+
+## Many screens in one go: `tour=bag,meet,talk,...`, each saved beside the first.
+func _tour() -> void:
+	var id: int = world.who_near(int(args.get("near", "0")))
+	for t in String(args["tour"]).split(","):
+		var p := t.split(":")
+		var n := p[0]
+		var o := {}
+		for i in range(1, p.size()):
+			var kv := p[i].split("~")
+			o[kv[0]] = (int(kv[1]) if kv[1].is_valid_int() else kv[1]) if kv.size() > 1 else true
+		if n in ["meet", "person"] and not o.has("id"):
+			o["id"] = id
+		if o.has("give"):
+			world.gain(o["give"], 8)
+		if n == "debug":
+			_debug()
+		elif n != "none":
+			open(n, o)
+		var t0 := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t0 < 1300:
+			await get_tree().process_frame
+		if o.has("say"):
+			screen._say(int(o["say"]))
+			t0 = Time.get_ticks_msec()
+			while Time.get_ticks_msec() - t0 < 1500:
+				await get_tree().process_frame
+		RenderingServer.render_loop_enabled = true
+		for i in 3:
+			await RenderingServer.frame_post_draw
+		RenderingServer.render_loop_enabled = false
+		get_viewport().get_texture().get_image().save_png(String(args["shot"]).replace(".png", "_%s.png" % t.replace(":", "-").replace("~", "")))
+		if n == "debug":
+			_debug()
+		shut_all()
+	get_tree().quit()

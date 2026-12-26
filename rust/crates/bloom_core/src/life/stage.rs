@@ -57,7 +57,8 @@ pub enum Event {
     Say { who: Id, to: Id, text: String, secs: f32, loud: f32 },
     Sound { name: &'static str, at: Vec3, loud: f32 },
     Block { x: i32, y: i32, z: i32 },
-    Props { cx: i32, cz: i32 },
+    /// a door moved: the light is the same but the picture is not
+    Door { x: i32, y: i32, z: i32 },
     Blood { at: Vec3, dir: Vec3, amount: f32 },
     Shot { from: Vec3, to: Vec3, by: Id },
     Spark { at: Vec3 },
@@ -158,6 +159,32 @@ pub struct Stage {
     pub found: u32,
     /// the latest of them: who, from where, to where
     pub woes: VecDeque<(Id, Vec3, Vec3)>,
+    pub things: Vec<super::hands::Thing>,
+    pub chests: FxHashMap<(i32, i32, i32), item::Bag>,
+    pub next_thing: u32,
+    /// props made since the world began count from here
+    pub next_prop: u32,
+}
+
+/// What a body's state does to its face.
+pub fn signs(q: &Person, lit: f32) -> crate::anim::expr::Signs {
+    let b = &q.body;
+    let eyes = b.eyes();
+    crate::anim::expr::Signs {
+        tired: (0.55 - q.need.sleep).max(0.0) * 1.6 + b.drowsy * 0.6,
+        blood_loss: ((0.95 - b.blood) * 2.4).clamp(0.0, 1.0),
+        hypoxia: 1.0 - b.air,
+        exertion: 1.0 - b.wind,
+        dirt: (0.4 - q.need.wash).max(0.0) * 1.4,
+        bruise: [0, 1].map(|k: usize| b.wounds.iter().filter(|w| w.part == [Part::EyeR, Part::EyeL][k] || w.part == Part::Head).map(|w| w.depth).sum::<f32>().min(1.0)),
+        ruined: eyes.map(|e| 1.0 - e),
+        nosebleed: b.wounds.iter().filter(|w| w.part == Part::Head && w.bleed > 0.0).map(|w| w.depth).sum::<f32>().min(1.0),
+        mouth_blood: ((0.6 - b.blood).max(0.0) * 2.0).min(1.0),
+        dazed: (1.0 - b.wits).max(b.drunk * 0.8),
+        dead: !q.alive(),
+        light: lit,
+        ..Default::default()
+    }
 }
 
 impl Stage {
@@ -185,6 +212,10 @@ impl Stage {
             lost: 0,
             found: 0,
             woes: VecDeque::new(),
+            things: vec![],
+            chests: FxHashMap::default(),
+            next_thing: 0,
+            next_prop: 1 << 31,
         }
     }
 
@@ -219,6 +250,9 @@ impl Stage {
             self.live_one(&mut a, dt);
             self.live[i] = Some(a);
         }
+        self.bodies(dt);
+        self.loose(dt);
+        self.keep_you(dt);
     }
 
     /// Take stock of who is where.
@@ -293,7 +327,6 @@ impl Stage {
             let v = mood.get(n) * 0.62;
             mood.add(n, v - mood.get(n) + a.heat.get(n));
         }
-        let eyes = b.eyes();
         let talk = a.say.as_ref().map_or(0.0, |l| if l.t < l.secs - 0.25 { l.loud } else { 0.0 });
         Puppet {
             id: a.id,
@@ -307,21 +340,7 @@ impl Stage {
             tgt: a.tgt,
             gaze: a.gaze,
             mood,
-            signs: crate::anim::expr::Signs {
-                tired: (0.55 - q.need.sleep).max(0.0) * 1.6 + b.drowsy * 0.6,
-                blood_loss: ((0.95 - b.blood) * 2.4).clamp(0.0, 1.0),
-                hypoxia: 1.0 - b.air,
-                exertion: 1.0 - b.wind,
-                dirt: (0.4 - q.need.wash).max(0.0) * 1.4,
-                bruise: [0, 1].map(|k: usize| b.wounds.iter().filter(|w| w.part == [Part::EyeR, Part::EyeL][k] || w.part == Part::Head).map(|w| w.depth).sum::<f32>().min(1.0)),
-                ruined: eyes.map(|e| 1.0 - e),
-                nosebleed: b.wounds.iter().filter(|w| w.part == Part::Head && w.bleed > 0.0).map(|w| w.depth).sum::<f32>().min(1.0),
-                mouth_blood: ((0.6 - b.blood).max(0.0) * 2.0).min(1.0),
-                dazed: (1.0 - b.wits).max(b.drunk * 0.8),
-                dead: !q.alive(),
-                light: a.lit,
-                ..Default::default()
-            },
+            signs: signs(q, a.lit),
             talk,
             hurt: b.harm(),
             shock: b.shock,
@@ -371,6 +390,15 @@ impl Stage {
         }
         if self.time as i32 % 8 == 0 {
             self.space.forget_far(c.x, c.z, 260.0);
+        }
+    }
+
+    /// Send somebody off the stage at once.
+    pub fn dismiss(&mut self, id: Id) {
+        if let Some(i) = self.at.remove(&id) {
+            if let Some(a) = self.live[i].take() {
+                self.retire(*a);
+            }
         }
     }
 
@@ -462,7 +490,7 @@ impl Stage {
 
     pub fn swing(&mut self, c: (i32, i32, i32), open: bool) {
         if space::swing(&self.store, c.0, c.1, c.2, open) {
-            self.events.push(Event::Block { x: c.0, y: c.1, z: c.2 });
+            self.events.push(Event::Door { x: c.0, y: c.1, z: c.2 });
             let at = Vec3::new(c.0 as f32 + 0.5, c.1 as f32 + 1.0, c.2 as f32 + 0.5);
             self.events.push(Event::Sound { name: if open { "door_open" } else { "door_shut" }, at, loud: 0.5 });
             self.noises.push(Noise { at, loud: 5.0, by: 0, dire: false });

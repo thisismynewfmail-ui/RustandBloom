@@ -1,0 +1,7 @@
+Fredoka   (c) The Fredoka Project Authors (github.com/hafontia/Fredoka-One)
+Nunito    (c) The Nunito Project Authors (github.com/googlefonts/nunito)
+Pirata One (c) Rodrigo Fuenzalida and Nicolas Massi, with Reserved Font Name "Pirata"
+
+All three are used unmodified under the SIL Open Font License, Version 1.1. The
+licence travels inside each file's own name table and is also at
+https://openfontlicense.org

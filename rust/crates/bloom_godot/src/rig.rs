@@ -31,6 +31,10 @@ pub struct NpcRig {
     pub face: FaceState,
     pub anim: Option<Animator>,
     shadow: Option<godot::classes::geometry_instance_3d::ShadowCastingSetting>,
+    #[init(val = 1)]
+    pub layer: u32,
+    #[init(val = Vector2::new(1.0, 0.0))]
+    pub inset: Vector2,
     #[export]
     body_material: Option<Gd<ShaderMaterial>>,
     #[export]
@@ -77,7 +81,9 @@ impl NpcRig {
     pub fn wear(&mut self, p: PersonMesh, look: PersonLook) {
         let mut mesh = ArrayMesh::new_gd();
         conv::add_skinned(&mut mesh, &p.body);
-        conv::add_skinned(&mut mesh, &p.face);
+        if !p.face.idx.is_empty() {
+            conv::add_skinned(&mut mesh, &p.face);
+        }
 
         let mut rs = RenderingServer::singleton();
         let skel = *self.skel.get_or_insert_with(|| {
@@ -86,7 +92,12 @@ impl NpcRig {
             s
         });
         if self.inst.is_none() {
-            let node = MeshInstance3D::new_alloc();
+            let mut node = MeshInstance3D::new_alloc();
+            node.set_layer_mask(self.layer);
+            node.set_instance_shader_parameter("inset", &self.inset.to_variant());
+            if let Some(s) = self.shadow {
+                node.set_cast_shadows_setting(s);
+            }
             self.base_mut().add_child(&node);
             self.inst = Some(node);
         }
@@ -103,7 +114,7 @@ impl NpcRig {
             inst.set_surface_override_material(0, &m);
         }
         let ft = conv::texture(&face::paint(&p.look, &self.face), true);
-        if let Some(m) = &self.face_material {
+        if let Some(m) = self.face_material.as_ref().filter(|_| !p.face.idx.is_empty()) {
             let mut m = m.duplicate_resource();
             m.set_shader_parameter("atlas", &ft.to_variant());
             inst.set_surface_override_material(1, &m);
@@ -128,6 +139,19 @@ impl NpcRig {
         self.apply();
     }
 
+    /// Keep only the parts moved by some of the bones: the arms one sees of oneself, or
+    /// everything but the head.
+    pub fn trim(p: &mut PersonMesh, keep: impl Fn(B) -> bool) {
+        for s in [&mut p.body, &mut p.face] {
+            let own = |i: u32| {
+                let (b, w) = (s.bone[i as usize], s.wgt[i as usize]);
+                let k = (0..4).max_by(|x, y| w[*x].total_cmp(&w[*y])).unwrap_or(0);
+                B::from_index(b[k] as usize)
+            };
+            s.idx = s.idx.chunks_exact(3).filter(|t| t.iter().all(|i| keep(own(*i)))).flatten().copied().collect();
+        }
+    }
+
     pub fn cast_shadow(&mut self, s: godot::classes::geometry_instance_3d::ShadowCastingSetting) {
         if self.shadow != Some(s) {
             self.shadow = Some(s);
@@ -138,9 +162,29 @@ impl NpcRig {
     }
 
     /// Lamplight and daylight where they stand, 0..1.
-    pub fn light(&mut self, rgb: [f32; 3], sky: f32) {
+    pub fn light(&mut self, v: Vector4) {
         if let Some(i) = &mut self.inst {
-            i.set_instance_shader_parameter("cell_light", &Vector4::new(rgb[0], rgb[1], rgb[2], sky).to_variant());
+            i.set_instance_shader_parameter("cell_light", &v.to_variant());
+        }
+    }
+
+    /// Which cameras see this body.
+    pub fn layers(&mut self, m: u32) {
+        if self.layer != m {
+            self.layer = m;
+            if let Some(i) = &mut self.inst {
+                i.set_layer_mask(m);
+            }
+        }
+    }
+
+    /// Take the pose of another body of the same build.
+    pub fn mimic(&mut self, fr: &Frames) {
+        if let (Some(p), Some(s)) = (&self.person, self.skel) {
+            let mut rs = RenderingServer::singleton();
+            for i in 0..NB {
+                rs.skeleton_bone_set_transform(s, i as i32, conv::xf(&fr.skin(&p.rest, i), 1.0 / 32.0));
+            }
         }
     }
 
@@ -201,6 +245,17 @@ impl NpcRig {
         ph.hetero = false;
         self.face.glint = Glint::Heart;
         self.set_look(PersonLook::reference(ph));
+    }
+
+    /// Become somebody from a saved likeness. False if it cannot be read.
+    #[func]
+    fn wear_likeness(&mut self, text: GString) -> bool {
+        let Ok(look) = serde_json::from_str::<PersonLook>(&text.to_string()) else { return false };
+        if self.body_material.is_none() {
+            self.dress_defaults();
+        }
+        self.set_look(look);
+        true
     }
 
     #[func]

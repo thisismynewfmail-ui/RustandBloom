@@ -467,7 +467,26 @@ pub fn model(id: u16, culture: u8, tier: u8) -> Vec<Quad> {
     let b = &BLOCKS[(id as usize).min(BLOCKS.len() - 1)];
     match b.kind {
         block::Kind::Model => props::station(id, culture, 3),
-        block::Kind::Plant | block::Kind::Crop | block::Kind::Torch | block::Kind::Ladder | block::Kind::Vine | block::Kind::Chain | block::Kind::Rail | block::Kind::Flat | block::Kind::Lantern | block::Kind::Door => {
+        block::Kind::Torch => {
+            let candle = id == block::CANDLE;
+            let h = if candle { 7.0 } else { 13.0 };
+            m.t(0.0, 0.0, 0.0, 2.2, h, 2.2, if candle { "plaster_white" } else { "oak_log" }, W);
+            if !candle {
+                m.b(0.0, h - 2.0, 0.0, 3.0, 2.6, 3.0, "ember");
+            }
+            m.glow(0.0, h, 0.0, 3.6, 5.0, 0.4, "fire", W);
+            m.glow(0.0, h, 0.0, 0.4, 5.0, 3.6, "fire", W);
+            m.q
+        }
+        block::Kind::Lantern => {
+            let metal = if b.tex[0].is_empty() { "steel_dark" } else { b.tex[0] };
+            m.b(0.0, 0.0, 0.0, 8.0, 1.6, 8.0, metal);
+            m.glow(0.0, 1.6, 0.0, 6.4, 8.4, 6.4, b.tex[1], W);
+            m.b(0.0, 10.0, 0.0, 8.0, 1.8, 8.0, metal);
+            m.b(0.0, 11.8, 0.0, 1.2, 3.0, 1.2, metal);
+            m.q
+        }
+        block::Kind::Plant | block::Kind::Crop | block::Kind::Ladder | block::Kind::Vine | block::Kind::Chain | block::Kind::Rail | block::Kind::Flat | block::Kind::Door => {
             // flat things are shown flat
             let mut q = Vec::new();
             card(&mut q, tex::id(b.tex[1]), 0.0);
@@ -609,7 +628,7 @@ pub fn icon(id: u16, culture: u8, size: i32) -> Canvas {
         return wear_icon(&Garment::make(d as u16, 1, &mut r), size);
     }
     let q = model(id, culture, 2);
-    let flat = id != 0 && id < PROP0 && matches!(BLOCKS[(id as usize).min(BLOCKS.len() - 1)].kind, block::Kind::Plant | block::Kind::Crop | block::Kind::Torch | block::Kind::Ladder | block::Kind::Vine | block::Kind::Chain | block::Kind::Rail | block::Kind::Flat | block::Kind::Lantern | block::Kind::Door);
+    let flat = id != 0 && id < PROP0 && matches!(BLOCKS[(id as usize).min(BLOCKS.len() - 1)].kind, block::Kind::Plant | block::Kind::Crop | block::Kind::Ladder | block::Kind::Vine | block::Kind::Chain | block::Kind::Rail | block::Kind::Flat | block::Kind::Door);
     let tall = {
         let (lo, hi) = q.iter().flat_map(|q| q.p).fold((f32::MAX, f32::MIN), |a, p| (a.0.min(p.y), a.1.max(p.y)));
         let w = q.iter().flat_map(|q| q.p).fold(0.0f32, |a, p| a.max(p.x.abs()));

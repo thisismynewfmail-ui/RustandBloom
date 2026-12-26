@@ -1,0 +1,189 @@
+class_name Fx
+extends Node3D
+## What happens, made visible: blood, sparks, tracers, things lying about.
+
+var game: Node
+var world: BloomWorld
+
+var _bits: Array[CPUParticles3D] = []
+var _next := 0
+var _stains := []
+var _lines := []
+var _loose := {}
+var _loose_t := 0.0
+var _light := OmniLight3D.new()
+var _light_t := 0.0
+var _stain_mat := ShaderMaterial.new()
+var _quad := QuadMesh.new()
+var _line_mat := StandardMaterial3D.new()
+
+
+func _ready() -> void:
+	_stain_mat.shader = load("res://shaders/stain.gdshader")
+	_quad.size = Vector2.ONE
+	_quad.material = _stain_mat
+	_line_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_line_mat.albedo_color = Color(1.0, 0.86, 0.5, 0.8)
+	_line_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_line_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	for i in 10:
+		var p := CPUParticles3D.new()
+		p.emitting = false
+		p.one_shot = true
+		p.local_coords = false
+		var m := BoxMesh.new()
+		m.size = Vector3.ONE * 0.035
+		var q := StandardMaterial3D.new()
+		q.vertex_color_use_as_albedo = true
+		q.roughness = 1.0
+		m.material = q
+		p.mesh = m
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(p)
+		_bits.append(p)
+	_light.visible = false
+	_light.omni_range = 9.0
+	_light.light_color = Color(1.0, 0.75, 0.4)
+	add_child(_light)
+
+
+## A handful of cubes thrown from a point.
+func burst(at: Vector3, dir: Vector3, n: int, col: Color, speed := 3.0, life := 0.7, grain := 1.0) -> void:
+	var p := _bits[_next]
+	_next = (_next + 1) % _bits.size()
+	p.emitting = false
+	p.global_position = at
+	p.amount = maxi(n, 1)
+	p.lifetime = life
+	p.explosiveness = 0.95
+	p.direction = dir if dir.length() > 0.01 else Vector3.UP
+	p.spread = 48.0
+	p.initial_velocity_min = speed * 0.4
+	p.initial_velocity_max = speed
+	p.gravity = Vector3(0, -12, 0)
+	p.scale_amount_min = 0.5 * grain
+	p.scale_amount_max = 1.5 * grain
+	p.color = col
+	p.restart()
+
+
+func flash(at: Vector3) -> void:
+	_light.global_position = at
+	_light.light_energy = 5.0
+	_light.visible = true
+	_light_t = 0.06
+
+
+func take(v: Array) -> void:
+	for e in v:
+		match e["kind"]:
+			"say":
+				game.hud.said(e)
+				game.ears.speak(e)
+			"sound":
+				game.ears.at(e["name"], e["at"], e["loud"])
+				if e["name"] in ["soil", "stone", "wood", "metal", "glass", "leaves", "flesh"]:
+					burst(e["at"], Vector3.UP, 14, TINTS[e["name"]], 2.6, 0.6, 2.0)
+			"step":
+				game.ears.at("stone_step", e["at"], clampf(e["loud"], 0.1, 0.6) * 0.5)
+			"blood":
+				var k: float = Prefs.v["blood"]
+				if k > 0.0:
+					burst(e["at"], e["dir"], int((4 + 26 * e["amount"]) * k), Color(0.48, 0.01, 0.02), 2.0 + 2.5 * e["amount"], 0.8)
+					for l in e["lands"]:
+						_stain(l["at"], l["normal"], l["size"], l["seed"])
+			"shot":
+				_tracer(e["from"], e["to"])
+				if e["by"] != 1:
+					flash(e["from"])
+			"spark":
+				burst(e["at"], Vector3.UP, 9, Color(1.0, 0.8, 0.4), 4.0, 0.3, 0.6)
+			"toast":
+				game.hud.toast(e["text"])
+			"hurt":
+				game.hud.hurt(0.3 + e["force"])
+				game.sound("flesh", 0.7)
+
+
+const TINTS := {
+	"soil": Color(0.42, 0.28, 0.17), "stone": Color(0.52, 0.52, 0.55), "wood": Color(0.62, 0.44, 0.25), "metal": Color(0.60, 0.42, 0.30), "glass": Color(0.80, 0.92, 0.96), "leaves": Color(0.33, 0.55, 0.24),
+	"flesh": Color(0.62, 0.18, 0.2),
+}
+
+
+func _stain(at: Vector3, n: Vector3, s: float, seed_value: float) -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = _quad
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(m)
+	var up := Vector3.FORWARD if absf(n.y) > 0.9 else Vector3.UP
+	m.global_transform = Transform3D(Basis.looking_at(-n, up).rotated(n, seed_value * TAU).scaled(Vector3.ONE * s), at + n * (0.006 + 0.004 * seed_value))
+	m.set_instance_shader_parameter("seed", seed_value)
+	m.set_instance_shader_parameter("cell_light", world.light_at(at + n * 0.3))
+	_stains.append([m, 0.0])
+	if _stains.size() > 160:
+		_stains.pop_front()[0].queue_free()
+
+
+func _tracer(a: Vector3, b: Vector3) -> void:
+	var d := b - a
+	if d.length() < 0.5:
+		return
+	var m := MeshInstance3D.new()
+	var c := BoxMesh.new()
+	c.size = Vector3(0.018, 0.018, d.length())
+	c.material = _line_mat
+	m.mesh = c
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(m)
+	m.global_transform = Transform3D(Basis.looking_at(d.normalized(), Vector3.UP if absf(d.normalized().y) < 0.95 else Vector3.RIGHT), (a + b) * 0.5)
+	_lines.append([m, 0.05])
+
+
+func _process(dt: float) -> void:
+	_light_t -= dt
+	if _light_t <= 0.0:
+		_light.visible = false
+	for l in _lines:
+		l[1] -= dt
+		if l[1] <= 0.0:
+			l[0].queue_free()
+	_lines = _lines.filter(func(l): return l[1] > 0.0)
+	var i := 0
+	for s in _stains:
+		s[1] += dt
+		if (Engine.get_process_frames() + i) % 40 == 0:
+			s[0].set_instance_shader_parameter("age", s[1])
+		i += 1
+	_loose_t -= dt
+	if _loose_t <= 0.0:
+		_loose_t = 0.05
+		_things()
+	var t := Time.get_ticks_msec() * 0.001
+	for k in _loose:
+		var q: Dictionary = _loose[k]
+		var n: MeshInstance3D = q["node"]
+		q["at"] = (q["at"] as Vector3).lerp(q["to"], 1.0 - exp(-dt * 18.0))
+		n.global_position = q["at"] + Vector3(0, 0.05 + 0.05 * sin(t * 2.4 + k), 0)
+		n.rotation.y = t * 1.1 + k
+
+
+## Loose items turn slowly where they lie.
+func _things() -> void:
+	var here := {}
+	for e in world.loose_things():
+		here[e["id"]] = true
+		if _loose.has(e["id"]):
+			_loose[e["id"]]["to"] = e["at"]
+			continue
+		var m := MeshInstance3D.new()
+		m.mesh = world.item_mesh(e["item"])
+		add_child(m)
+		var big := m.mesh.get_aabb().get_longest_axis_size()
+		m.scale = Vector3.ONE * (0.30 / maxf(big, 0.30))
+		m.set_instance_shader_parameter("cell_light", world.light_at(e["at"]))
+		_loose[e["id"]] = {"node": m, "at": e["at"], "to": e["at"]}
+	for k in _loose.keys():
+		if not here.has(k):
+			_loose[k]["node"].queue_free()
+			_loose.erase(k)

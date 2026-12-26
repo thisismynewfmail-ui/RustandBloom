@@ -1,0 +1,1421 @@
+//! The player's side of the glass: a body that collides, eyes that aim, and every
+//! question the interface asks of the world.
+
+use crate::cast::{Cast, Held, Scene};
+use crate::conv;
+use crate::rig::NpcRig;
+use crate::world::BloomWorld;
+use bloom_core::anim::clip::Act;
+use bloom_core::anim::expr::Signs;
+use bloom_core::anim::{Drive, Stance};
+use bloom_core::body::build;
+use bloom_core::body::skeleton::B;
+use bloom_core::body::wardrobe::{self, Slot};
+use bloom_core::civ::history::Kind as Size;
+use bloom_core::life::folk;
+use bloom_core::life::hands::*;
+use bloom_core::life::item::{self, *};
+use bloom_core::life::live::{dir_of, React};
+use bloom_core::life::mind::wellbeing;
+use bloom_core::life::person::{Id, *};
+use bloom_core::life::space::{self, Bulk, Solid, Space, Touch};
+use bloom_core::life::stage::{signs, Event, You};
+use bloom_core::life::talk::{self, Parley, Upshot};
+use bloom_core::mood::Mood;
+use bloom_core::rng::Rng;
+use bloom_core::time::{Clock, DAY};
+use bloom_core::world::block::{self, *};
+use bloom_core::world::chunk::Reader;
+use bloom_core::world::things;
+use glam::Vec3;
+use godot::classes::ImageTexture;
+use godot::prelude::*;
+use rustc_hash::FxHashMap;
+use std::sync::atomic::Ordering::Relaxed;
+
+#[derive(Default)]
+pub struct Play {
+    pub on: bool,
+    pub pos: Vec3,
+    pub vel: Vec3,
+    pub touch: Touch,
+    pub tall: f32,
+    pub yaw: f32,
+    pub look: Vec3,
+    pub eye: Vec3,
+    pub crouch: bool,
+    pub drawn: bool,
+    pub slot: usize,
+    pub form: u16,
+    seat: Option<(Vec3, f32, f32)>,
+    sol: Solid,
+    space: Space,
+    aimed: Option<Aim>,
+    dig: Option<((i32, i32, i32), f32)>,
+    cool: f32,
+    parley: Option<Parley>,
+    icons: FxHashMap<(u16, u64), Gd<ImageTexture>>,
+    gait: f32,
+    /// arms, legs, and the whole
+    rigs: Vec<Gd<NpcRig>>,
+    held: [Held; 2],
+    key: u64,
+    body: f32,
+    mood: Mood,
+    signs: Signs,
+    hurt: [f32; 6],
+    act: Option<(Act, f32)>,
+    carry: f32,
+    kick: f32,
+    stride: f32,
+    rng: Option<Rng>,
+    /// what the hand holds, and how much is left in it
+    item: Option<(u16, u32)>,
+}
+
+/// The arms are seen through a longer lens than the world, or they would stretch.
+const ARM_LENS: f32 = 1.45;
+
+fn named(d: &VarDictionary, k: &str) -> String {
+    d.get(k).and_then(|v| v.try_to::<GString>().ok()).map(|s| s.to_string()).unwrap_or_default()
+}
+fn number(d: &VarDictionary, k: &str, e: f64) -> f64 {
+    d.get(k).and_then(|v| v.try_to::<f64>().ok().or_else(|| v.try_to::<i64>().ok().map(|i| i as f64))).unwrap_or(e)
+}
+
+/// Somebody new, as the title page describes them: `given family male culture age seed`.
+fn draft(o: &VarDictionary, clock: &Clock, town: u16) -> (Person, Rng) {
+    let seed = number(o, "seed", 7.0) as u64;
+    let mut r = Rng::new(seed ^ 0x91A7);
+    let culture = number(o, "culture", 0.0).clamp(0.0, 8.0) as u8;
+    let male = o.get("male").and_then(|v| v.try_to::<bool>().ok()).unwrap_or(false);
+    let age = (number(o, "age", 24.0) as f32).max(18.0);
+    let year = clock.year_days() as f64 * DAY;
+    let (given, family) = (named(o, "given"), named(o, "family"));
+    let fam = if family.is_empty() { bloom_core::civ::names::family(culture, &mut r).to_string() } else { family };
+    let mut p = folk::newborn(folk::founder(culture, male, seed, &mut r), culture, &fam, clock.t - age as f64 * year, town, &mut r);
+    p.id = PLAYER;
+    if !given.is_empty() {
+        p.given = given;
+    }
+    p.coins = 24.0;
+    p.role = Role::Wanderer;
+    let ph = p.pheno();
+    p.tags = folk::persona(&ph.temper, &mut r);
+    p.hair = bloom_core::body::hair::HairStyle::random(male, age, &mut r);
+    p.fat = 0.10 + 0.5 * ph.fat_set;
+    p.muscle = 0.2 + 0.5 * ph.muscle;
+    p.skills = [0.08; 16];
+    folk::clothe(&mut p, clock, 0.35, &mut r);
+    (p, r)
+}
+
+/// `"me"`, a lot as `Vector2i`, a chest as `Vector3i`, a person as a number.
+fn box_of(v: &Variant) -> Box_ {
+    if let Ok(l) = v.try_to::<Vector2i>() {
+        Box_::Lot(l.x as u16, l.y as u16)
+    } else if let Ok(c) = v.try_to::<Vector3i>() {
+        Box_::Chest(c.x, c.y, c.z)
+    } else if let Ok(i) = v.try_to::<i64>() {
+        Box_::Person(i as Id)
+    } else {
+        Box_::Me
+    }
+}
+fn box_to(b: Box_) -> Variant {
+    match b {
+        Box_::Me => "me".to_variant(),
+        Box_::Lot(t, l) => Vector2i::new(t as i32, l as i32).to_variant(),
+        Box_::Chest(x, y, z) => Vector3i::new(x, y, z).to_variant(),
+        Box_::Person(i) => (i as i64).to_variant(),
+    }
+}
+
+pub fn stack_dict(s: &Stack) -> VarDictionary {
+    let d = s.def();
+    let kind = match d.kind {
+        What::Block => "block", What::Goods => "goods", What::Material => "material", What::Food { .. } => "food", What::Use(_) => "tool", What::Weapon(_) => "weapon", What::Ammo => "ammo",
+        What::Heal(_) => "medicine", What::Seed(_) => "seed", What::Wear => "clothing", What::Coin => "coin",
+    };
+    let look = s.wear.as_ref().map_or(0, |g| g.seed as u64 ^ (g.quality as u64) << 32 ^ (g.def as u64) << 40);
+    let info = match d.kind {
+        What::Food { food, water, drunk, .. } => format!("feeds {:.0}, quenches {:.0}{}", food * 100.0, water * 100.0, if drunk > 0.0 { ", strong" } else { "" }),
+        What::Weapon(a) if a.ammo != 0 => format!("harm {:.0}, {} in it", a.damage * a.pellets as f32, s.data),
+        What::Weapon(a) => format!("harm {:.0}, reach {:.1} m", a.damage, a.reach),
+        What::Wear => { let g = &wardrobe::DEFS[(s.id - WEAR0) as usize]; format!("warmth {:.0}, protection {:.0}", g.warm * 100.0, g.armor * 100.0) }
+        _ => String::new(),
+    };
+    vdict! { "id" => s.id as i64, "name" => s.name().as_str(), "n" => s.n as i64, "q" => s.q as i64, "kind" => kind, "value" => s.value(), "weight" => d.weight * s.n as f32, "max" => d.stack as i64, "look" => look as i64, "cut" => s.id < PROP0 && matches!(BLOCKS[s.id as usize].kind, block::Kind::Mat | block::Kind::Glass), "info" => info.as_str(), "stolen" => s.owner != 0 }
+}
+
+impl BloomWorld {
+    /// Put somebody centre stage, speaking for a while.
+    fn stage_scene(&mut self, id: Id, talk: f32) {
+        let mood = self.stage(|st| st.soc.p(id).mood).unwrap_or_default();
+        let Some(c) = &mut self.cast else { return };
+        let n = (talk * 10.0) as usize;
+        let act = if talk > 0.0 { [Act::Gesture, Act::Explain, Act::None, Act::HandOnHip, Act::Shrug][n % 5] } else { Act::None };
+        c.scene = Some(Scene { id, talk, act, act_t: talk, mood });
+    }
+    fn then(&mut self, t: Then) -> VarDictionary {
+        match t {
+            Then::Nothing => VarDictionary::new(),
+            Then::Say(s) => vdict! { "say" => s.as_str() },
+            Then::OpenBox(b) => vdict! { "box" => &box_to(b) },
+            Then::OpenBench(b) => vdict! { "bench" => b as i64, "name" => BLOCKS[b as usize].name },
+            Then::OpenTalk(i) => vdict! { "talk" => i as i64 },
+            Then::OpenTrade(i) => vdict! { "trade" => i as i64 },
+            Then::OpenMirror => vdict! { "mirror" => true },
+            Then::OpenBook { title, text } => vdict! { "book" => title.as_str(), "text" => text.as_str() },
+            Then::SitAt { at, yaw, h } => {
+                self.play.seat = Some((at, yaw, h));
+                vdict! { "sit" => true }
+            }
+            Then::SleepAt { at, .. } => vdict! { "sleep" => conv::v3(at) },
+            Then::Tune(n) => vdict! { "tune" => n },
+        }
+    }
+
+    /// Everything about someone that a careful observer could write down.
+    pub fn dossier(&self, id: Id) -> Option<VarDictionary> {
+        let sim = self.sim.as_ref()?;
+        let st = sim.stage.lock();
+        let s = &st.soc;
+        if id as usize >= s.people.len() || id == 0 {
+            return None;
+        }
+        let p = s.p(id);
+        let clock = &s.clock;
+        let who = |i: Id| if i == PLAYER { "you".to_string() } else { s.p(i).name() };
+        let mut ties: Vec<&Tie> = p.ties.iter().collect();
+        ties.sort_by(|a, b| (b.like.abs() + b.known + b.love).total_cmp(&(a.like.abs() + a.known + a.love)));
+        let ties: VarArray = ties
+            .iter()
+            .take(24)
+            .map(|t| vdict! { "id" => t.who as i64, "name" => who(t.who).as_str(), "kin" => format!("{:?}", t.kin).as_str(), "like" => t.like, "trust" => t.trust, "love" => t.love, "fear" => t.fear, "known" => t.known, "alive" => s.p(t.who).alive() }.to_variant())
+            .collect();
+        let mut mem: Vec<&Memory> = p.memory.iter().collect();
+        mem.sort_by(|a, b| b.when.total_cmp(&a.when));
+        let mem: VarArray = mem.iter().take(24).map(|m| vdict! { "text" => s.tell(m).as_str(), "days" => (clock.t - m.when) / DAY, "sure" => m.sure, "feel" => m.feel, "from" => if m.from > 0 { who(m.from) } else { String::new() }.as_str() }.to_variant()).collect();
+        let skills: VarArray = Skill::ALL.iter().map(|k| vdict! { "name" => k.name(), "v" => p.skill(*k) }.to_variant()).collect();
+        let needs: VarArray = Needs::NAMES.iter().zip(p.need.list()).map(|(n, v)| vdict! { "name" => *n, "v" => v }.to_variant()).collect();
+        let moods: VarArray = bloom_core::mood::Mood::NAMES.iter().zip(p.mood.list()).map(|(n, v)| vdict! { "name" => *n, "v" => v }.to_variant()).collect();
+        let bag: VarArray = p.bag.slots.iter().map(|x| x.as_ref().map_or(Variant::nil(), |x| stack_dict(x).to_variant())).collect();
+        let wear: VarArray = wardrobe::ALL_SLOTS
+            .iter()
+            .map(|k| {
+                let g = p.wear.items.iter().find(|g| g.slot() == *k);
+                let mut d = vdict! { "slot" => format!("{k:?}").as_str(), "off" => p.wear.off.contains(k) };
+                if let Some(g) = g {
+                    d.set("item", &stack_dict(&Stack::garment(g.clone())));
+                }
+                d.to_variant()
+            })
+            .collect();
+        let story = folk::story(p, &s.land, &s.people, clock);
+        let tags: PackedStringArray = p.tags.iter().map(GString::from).collect::<Vec<_>>().into();
+        let hurts: PackedStringArray = p.body.describe().iter().map(GString::from).collect::<Vec<_>>().into();
+        let g = p.pheno.as_ref();
+        Some(vdict! {
+            "id" => id as i64, "name" => p.name().as_str(), "given" => p.given.as_str(), "male" => p.male, "age" => p.age(clock), "adult" => p.adult(clock), "alive" => p.alive(), "cause" => p.cause.as_str(),
+            "role" => p.role.title(), "culture" => p.culture as i64, "town" => s.land.history.places[p.town as usize].name.as_str(), "coins" => p.coins, "class" => p.class() as i64,
+            "status" => s.status(id).as_str(), "story" => story.as_str(), "dream" => p.dream.as_str(), "tags" => &tags, "hurts" => &hurts,
+            "blood" => p.body.blood, "pain" => p.body.pain, "wits" => p.body.wits, "wind" => p.body.wind, "heat" => p.body.heat, "drunk" => p.body.drunk, "ill" => p.body.ill, "toxin" => p.body.toxin,
+            "wellbeing" => wellbeing(&p.need, &p.mood), "mood" => p.mood.top().0, "expecting" => p.expecting.is_some(), "partner" => if p.partner > 0 { who(p.partner) } else { String::new() }.as_str(),
+            "blood_type" => g.map_or(String::new(), |_| "".into()).as_str(), "height" => g.map_or(0.0, |g| g.height), "wanted" => p.wanted, "favourite" => p.favourite, "follows" => p.follows == PLAYER,
+            "ties" => &ties, "memory" => &mem, "skills" => &skills, "needs" => &needs, "moods" => &moods, "bag" => &bag, "wear" => &wear, "standing" => p.tie(PLAYER).map_or(0.0, |t| t.like), "love" => p.tie(PLAYER).map_or(0.0, |t| t.love),
+        })
+    }
+
+    /// Take the consequences of a conversation.
+    fn upshot(&mut self, id: Id, v: Vec<Upshot>) -> VarDictionary {
+        let mut out = VarDictionary::new();
+        let Some(sim) = self.sim.clone() else { return out };
+        let mut st = sim.stage.lock();
+        for u in v {
+            match u {
+                Upshot::OpenTrade => out.set("trade", id as i64),
+                Upshot::Follow => {
+                    st.soc.p_mut(id).follows = PLAYER;
+                    if let Some(a) = st.get_mut(id) {
+                        a.react = React::Follow { who: PLAYER };
+                    }
+                }
+                Upshot::Unfollow => {
+                    st.soc.p_mut(id).follows = 0;
+                    if let Some(a) = st.get_mut(id) {
+                        a.react = React::None;
+                    }
+                }
+                Upshot::StandDown => {
+                    // the word goes round: whoever had taken a side lets it go
+                    let near: Vec<Id> = st.near(self.play.pos, 30.0).map(|s| s.id).collect();
+                    for i in near {
+                        if let Some(a) = st.get_mut(i) {
+                            if matches!(a.react, React::Fight { foe: PLAYER, .. } | React::Arrest { who: PLAYER, .. }) {
+                                a.react = React::None;
+                                a.drawn = false;
+                                a.act = Act::None;
+                                a.hold = [0; 2];
+                                a.heat.anger *= 0.3;
+                                a.halt();
+                            }
+                        }
+                    }
+                    let me = st.me();
+                    me.wanted *= 0.3;
+                }
+                Upshot::Attack => {
+                    if let Some(a) = st.get_mut(id) {
+                        a.react = React::Fight { foe: PLAYER, t: 0.01 };
+                    }
+                }
+                Upshot::Healed => {
+                    let k = st.soc.p(id).skill(Skill::Medicine).max(0.5);
+                    st.soc.mend(PLAYER, id, k);
+                }
+                Upshot::Rent(_) => out.set("rent", true),
+                Upshot::Hired => {
+                    let (post, role) = (st.soc.p(id).post, st.soc.p(id).role);
+                    let me = st.me();
+                    me.post = post.map(|p| Post { spot: u16::MAX, ..p });
+                    me.role = role;
+                }
+                Upshot::Wed => st.soc.wed(id, PLAYER),
+                Upshot::Paid(n) => out.set("paid", n),
+                Upshot::Kiss | Upshot::Date => {
+                    let now = st.soc.clock.t;
+                    if u == Upshot::Date {
+                        st.soc.p_mut(id).follows = PLAYER;
+                        if let Some(a) = st.get_mut(id) {
+                            a.react = React::Follow { who: PLAYER };
+                        }
+                    } else {
+                        // what follows is nobody's business but theirs
+                        let (mother, father) = if st.soc.p(id).male { (PLAYER, id) } else { (id, PLAYER) };
+                        let month = st.soc.clock.month as f64;
+                        st.soc.p_mut(mother).expecting = Some((now + DAY * month * 9.0, father));
+                    }
+                    let t = st.soc.p_mut(id).tie_mut(PLAYER, now);
+                    t.love = (t.love + 0.05).min(1.0);
+                    out.set("close", true);
+                }
+                Upshot::Leave => {}
+            }
+        }
+        out
+    }
+}
+
+#[godot_api(secondary)]
+impl BloomWorld {
+    // ------------------------------------------------------------- being someone
+
+    /// How somebody described on the title page would look.
+    #[func]
+    fn sketch(o: VarDictionary) -> GString {
+        let clock = Clock::new(612, 4);
+        let (mut p, _) = draft(&o, &clock, 0);
+        GString::from(&serde_json::to_string(&p.look(&clock)).unwrap_or_default())
+    }
+
+    /// After a death: wake as somebody else who was near. Returns where they are.
+    #[func]
+    fn player_next(&mut self) -> Vector3 {
+        let at = self.play.pos;
+        let v = self.stage(|st| {
+            let clock = st.soc.clock;
+            let town = st.soc.p(PLAYER).town;
+            // someone dear if there is anyone, else whoever is closest
+            let dear = st.soc.p(PLAYER).ties.iter().filter(|t| t.like + t.love > 0.2).map(|t| t.who).filter(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) && p.role != Role::Stock }).max_by(|a, b| { let v = |i: &Id| st.soc.p(PLAYER).tie(*i).map_or(0.0, |t| t.like + t.love); v(a).total_cmp(&v(b)) });
+            let id = dear.or_else(|| {
+                let d = |i: &Id| { let w = st.soc.whereabouts(*i); (w[0] - at.x).hypot(w[2] - at.z) };
+                st.soc.towns[town as usize].folk.iter().copied().filter(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) }).min_by(|a, b| d(a).total_cmp(&d(b)))
+            })?;
+            let w = Vec3::from(st.soc.whereabouts(id));
+            st.dismiss(id);
+            st.soc.inhabit(id);
+            let p = st.me();
+            p.bag.slots.resize(BAG, None);
+            p.at = w.into();
+            let ph = p.pheno();
+            let s = bloom_core::body::shape::Shape::new(&ph, &bloom_core::body::shape::Condition { age: p.age(&clock), fat: p.fat, muscle: p.muscle, pregnant: 0.0 });
+            Some((w, s.h / 32.0))
+        });
+        let Some((w, tall)) = v.flatten() else { return conv::v3(at) };
+        self.play.tall = tall;
+        self.play.key = 0;
+        conv::v3(w)
+    }
+
+    /// Step into the world as somebody. `given family male culture age seed place`.
+    #[func]
+    fn player_make(&mut self, o: VarDictionary) -> Vector3 {
+        let Some(sim) = self.sim.clone() else { return Vector3::ZERO };
+        let mut st = sim.stage.lock();
+        let culture = number(&o, "culture", 0.0).clamp(0.0, 8.0) as u8;
+        let clock = st.soc.clock;
+        let land = st.soc.land.clone();
+        // begin at the edge of a village of one's own people
+        let kind = named(&o, "place");
+        let town = land
+            .history
+            .living()
+            .filter(|p| p.culture == culture && if kind.is_empty() { matches!(p.kind, Size::Village) } else { format!("{:?}", p.kind).eq_ignore_ascii_case(&kind) })
+            .max_by_key(|p| p.people)
+            .or_else(|| land.history.capital(culture))
+            .map_or(0, |p| p.id);
+        let (mut p, r) = draft(&o, &clock, town);
+        let (ph, age) = (p.pheno(), p.age(&clock));
+        p.bag = Bag::sized(BAG);
+        for (i, n) in [(KNIFE, 1), (goods(bloom_core::world::props::p::BREAD), 3), (TORCH, 8), (BANDAGE, 2), (MAP, 1), (LIGHTER, 1)] {
+            p.bag.give(i, n);
+        }
+        p.drawn = 3;
+        p.doing = Doing::Idle;
+        let s = &land.history.places[town as usize];
+        let t = &land.towns[town as usize];
+        // the first dry stretch of street from the middle outward
+        let mut at = Vec3::new(s.x as f32 + 0.5, 80.0, s.z as f32 + 0.5);
+        'out: for d in 6..60 {
+            for a in 0..24 {
+                let w = a as f32 * 0.2618;
+                let (x, z) = (s.x + (w.cos() * d as f32) as i32, s.z + (w.sin() * d as f32) as i32);
+                if let Some(i) = t.ix(x, z) {
+                    if matches!(t.tile[i], bloom_core::civ::town::ROAD | bloom_core::civ::town::WALK | bloom_core::civ::town::PLAZA_T) && !t.wet[i] {
+                        at = Vec3::new(x as f32 + 0.5, t.h2[i] as f32 * 0.5 + 1.5, z as f32 + 0.5);
+                        break 'out;
+                    }
+                }
+            }
+        }
+        p.at = at.into();
+        let shape = bloom_core::body::shape::Shape::new(&ph, &bloom_core::body::shape::Condition { age, fat: p.fat, muscle: p.muscle, pregnant: 0.0 });
+        st.soc.people[PLAYER as usize] = p;
+        drop(st);
+        self.play.tall = shape.h / 32.0;
+        self.play.rng = Some(r);
+        self.player_at(conv::v3(at));
+        conv::v3(at)
+    }
+
+    /// Put the player somewhere.
+    #[func]
+    pub fn player_at(&mut self, at: Vector3) {
+        self.play.on = true;
+        self.play.pos = conv::g3(at);
+        self.play.vel = Vec3::ZERO;
+        if self.play.tall < 0.5 {
+            self.play.tall = 1.66;
+        }
+        self.play.eye = self.play.pos + Vec3::Y * self.play.tall * 0.925;
+        self.play.look = Vec3::NEG_Z;
+        if let Some(s) = &self.sim {
+            *s.you.lock() = You { pos: self.play.pos, eye: self.play.eye, here: true, tall: self.play.tall, ..Default::default() };
+        }
+    }
+
+    /// Is there ground to stand on yet?
+    #[func]
+    fn player_ready(&self) -> bool {
+        self.terrain.as_ref().is_some_and(|t| {
+            let t = t.bind();
+            let p = self.play.pos;
+            (-1..=1).all(|a| (-1..=1).all(|b| t.store.loaded(p.x as i32 + a * 24, p.z as i32 + b * 24)))
+        })
+    }
+
+    /// Move the body. `wish` is where the feet want to go in world space, length up to
+    /// one; `mode` 0 walk 1 run 2 crouch 3 fly.
+    #[func]
+    fn player_move(&mut self, dt: f32, wish: Vector3, jump: bool, mode: i32) -> VarDictionary {
+        let Some(t) = self.terrain.clone() else { return VarDictionary::new() };
+        let store = t.bind().store.clone();
+        let q = &mut self.play;
+        let mut wish = conv::g3(wish).clamp_length_max(1.0);
+        let dt = dt.clamp(0.0, 0.1);
+        if let Some((at, yaw, h)) = q.seat {
+            if wish.length() > 0.3 || jump {
+                q.seat = None;
+                q.pos = at + dir_of(yaw) * 0.75;
+            } else {
+                q.pos = at;
+                q.vel = Vec3::ZERO;
+                q.eye = at + Vec3::Y * (h + q.tall * 0.44);
+                return vdict! { "pos" => conv::v3(q.pos), "eye" => conv::v3(q.eye), "sitting" => true, "yaw" => yaw, "speed" => 0.0, "ground" => true, "water" => 0.0 };
+            }
+        }
+        let mut r = Reader::new(&store);
+        let spans = q.space.spans(&store, (q.pos.x.floor() as i32) >> 5, (q.pos.z.floor() as i32) >> 5);
+        let gather = |sol: &mut Solid, r: &mut Reader, p: Vec3, v: Vec3, h: f32| {
+            let m = Vec3::new(0.8, 0.8, 0.8) + v.abs() * dt;
+            sol.gather(r, spans.as_ref(), p - m, p + m + Vec3::Y * h);
+        };
+        let fly = mode == 3;
+        // stand up only where there is room to
+        let mut crouch = mode == 2;
+        if !crouch && q.crouch && !fly {
+            gather(&mut q.sol, &mut r, q.pos, Vec3::ZERO, q.tall);
+            let mut p = q.pos;
+            let mut v = Vec3::Y * 0.6 / dt.max(0.001);
+            let low = q.tall * 0.62;
+            let hit = space::slide(&mut q.sol, &mut r, &mut p, &mut v, Bulk { r: 0.27, h: low }, dt.max(0.001), 0.0);
+            crouch = hit.head;
+        }
+        q.crouch = crouch;
+        let h = if crouch { (q.tall * 0.62).min(0.98) } else { q.tall };
+        let wet = q.touch.water > 0.45;
+        let gait = if q.gait > 0.0 { q.gait } else { 1.0 };
+        let speed = match mode { 3 => 16.0, _ if crouch => 1.5, 1 => 5.4, _ => 3.1 } * if fly { 1.0 } else { gait } * if wet { 0.62 } else { 1.0 };
+        if fly {
+            q.vel = wish * speed + Vec3::Y * if jump { 8.0 } else { 0.0 };
+            q.pos += q.vel * dt;
+            q.touch = Touch::default();
+        } else {
+            wish.y = 0.0;
+            let grip = if q.touch.ground { 13.0 } else if wet { 5.0 } else { 2.2 };
+            let k = 1.0 - (-dt * grip).exp();
+            let want = wish * speed;
+            q.vel.x += (want.x - q.vel.x) * k;
+            q.vel.z += (want.z - q.vel.z) * k;
+            if wet {
+                q.vel.y += ((q.touch.water - 0.70) * 16.0 - q.vel.y * 2.6) * dt;
+                if jump {
+                    q.vel.y += 16.0 * dt;
+                }
+                if mode == 2 {
+                    q.vel.y -= 14.0 * dt;
+                }
+            } else if q.touch.ladder {
+                q.vel.y = if jump || wish.length() > 0.3 && q.look.y > -0.2 { 2.6 } else if mode == 2 { 0.0 } else if wish.length() > 0.3 { -2.6 } else { q.vel.y.max(-1.2) - 6.0 * dt };
+            } else {
+                q.vel.y -= 22.0 * dt;
+                if jump && q.touch.ground {
+                    q.vel.y = 7.35 * gait.sqrt();
+                    q.touch.ground = false;
+                }
+            }
+            let n = ((q.vel.length() * dt) / 0.3).ceil().clamp(1.0, 12.0) as i32;
+            let mut fell = 0.0f32;
+            let mut touch = Touch::default();
+            for _ in 0..n {
+                gather(&mut q.sol, &mut r, q.pos, q.vel, h);
+                let step = if q.touch.ground { 0.62 } else { 0.3 };
+                touch = space::slide(&mut q.sol, &mut r, &mut q.pos, &mut q.vel, Bulk { r: 0.27, h }, dt / n as f32, step);
+                fell = fell.max(touch.fell);
+            }
+            touch.fell = fell;
+            q.touch = touch;
+        }
+        // people are solid too, though they give a little
+        if let Some(c) = &self.cast {
+            for (at, _) in c.near(q.pos, 0.52) {
+                let d = Vec3::new(q.pos.x - at.x, 0.0, q.pos.z - at.z);
+                let l = d.length().max(0.02);
+                if (q.pos.y - at.y).abs() < 1.5 {
+                    q.pos += d / l * (0.52 - l) * 0.5;
+                }
+            }
+        }
+        let flat = Vec3::new(q.vel.x, 0.0, q.vel.z).length();
+        // footsteps fall by distance, not by time
+        let mut step = false;
+        if q.touch.ground && flat > 0.4 {
+            q.stride += flat * dt;
+            if q.stride > if mode == 1 { 1.75 } else { 1.25 } {
+                q.stride = 0.0;
+                step = true;
+            }
+        }
+        let floor = dig_sound(q.touch.floor);
+        let target = q.pos + Vec3::Y * if crouch { h - 0.16 } else { q.tall * 0.925 };
+        let ease = 1.0 - (-dt * 16.0).exp();
+        q.eye = Vec3::new(q.pos.x, q.eye.y + (target.y - q.eye.y) * ease, q.pos.z);
+        if (q.eye.y - target.y).abs() > 0.8 {
+            q.eye.y = target.y;
+        }
+        let fell = q.touch.fell;
+        if fell > 9.5 {
+            if let Some(sim) = &self.sim {
+                let mut st = sim.stage.lock();
+                let ph = st.me().pheno();
+                let force = (fell - 9.5) * 4.4;
+                let part = if fell > 17.0 { bloom_core::life::med::Part::Hips } else { bloom_core::life::med::Part::ShinL };
+                let mut r = self.play.rng.take().unwrap_or(Rng::new(3));
+                let b = st.me().body.strike(part, How::Blunt, force, 0.0, &ph.med, &mut r);
+                self.play.rng = Some(r);
+                self.news.push(Event::Hurt { part, force: b.depth });
+            }
+        }
+        let q = &self.play;
+        vdict! {
+            "pos" => conv::v3(q.pos), "eye" => conv::v3(q.eye), "speed" => flat, "vel" => conv::v3(q.vel), "ground" => q.touch.ground, "water" => q.touch.water, "ladder" => q.touch.ladder, "fell" => fell,
+            "step" => step, "floor" => floor, "crouch" => q.crouch, "wall" => conv::v3(q.touch.wall),
+        }
+    }
+
+    /// Tell everyone where the player is and what they appear to be doing.
+    #[func]
+    fn player_tell(&mut self, look: Vector3, drawn: bool, frozen: bool) {
+        let q = &mut self.play;
+        q.look = conv::g3(look).normalize_or(Vec3::NEG_Z);
+        q.yaw = bloom_core::life::live::yaw_of(q.look);
+        q.drawn = drawn;
+        let Some(sim) = &self.sim else { return };
+        let lit = self.terrain.as_ref().map_or(1.0, |t| {
+            let l = t.bind().store.light(q.pos.x.floor() as i32, (q.pos.y + 1.0) as i32, q.pos.z.floor() as i32);
+            let sun = self.clock.sun_height().clamp(0.03, 1.0);
+            let lamp = ((l >> 8 & 15).max(l >> 4 & 15).max(l & 15)) as f32 / 15.0;
+            ((l >> 12) as f32 / 15.0 * sun).max(lamp)
+        });
+        let mut y = sim.you.lock();
+        *y = You { pos: q.pos, eye: q.eye, vel: q.vel, yaw: q.yaw, look: q.look, crouch: q.crouch, tall: q.tall, held: if drawn { q.item.map_or(0, |i| i.0) } else { 0 }, drawn, lit, in_talk: frozen, here: q.on, noise: 0.0 };
+    }
+
+    // ------------------------------------------------------------- hands
+
+    /// What is under the crosshair: `kind name sub verbs dist`.
+    #[func]
+    fn aim(&mut self, reach: f32) -> VarDictionary {
+        let Some(sim) = self.sim.clone() else { return VarDictionary::new() };
+        // mid-step, what was true a moment ago will do
+        let Some(st) = sim.stage.try_lock() else { return self.last_aim.clone().unwrap_or_default() };
+        let a = st.aim(self.play.eye, self.play.look, reach);
+        let verbs = st.verbs(&a);
+        let (name, sub) = st.label(&a);
+        drop(st);
+        let kind = match &a { Aim::None => "none", Aim::Block { .. } => "block", Aim::Prop { .. } => "prop", Aim::Person { .. } => "person", Aim::Thing { .. } => "thing" };
+        let v: PackedStringArray = verbs.iter().map(|v| GString::from(v.text())).collect::<Vec<_>>().into();
+        let mut d = vdict! { "kind" => kind, "name" => name.as_str(), "sub" => sub.as_str(), "verbs" => &v };
+        match &a {
+            Aim::Block { cell, dist, .. } => {
+                d.set("cell", Vector3i::new(cell.0, cell.1, cell.2));
+                d.set("dist", *dist);
+            }
+            Aim::Prop { dist, .. } | Aim::Thing { dist, .. } => d.set("dist", *dist),
+            Aim::Person { id, dist, .. } => {
+                d.set("id", *id as i64);
+                d.set("dist", *dist);
+            }
+            Aim::None => {}
+        }
+        self.play.aimed = Some(a);
+        self.last_aim = Some(d.clone());
+        d
+    }
+
+    /// Do the nth thing that can be done with what is under the crosshair.
+    #[func]
+    fn act(&mut self, n: i32) -> VarDictionary {
+        let (Some(sim), Some(a)) = (self.sim.clone(), self.play.aimed.clone()) else { return VarDictionary::new() };
+        let mut st = sim.stage.lock();
+        let v = st.verbs(&a);
+        let Some(verb) = v.get(n.max(0) as usize).copied() else { return VarDictionary::new() };
+        let t = st.enact(verb, &a);
+        drop(st);
+        self.play.act = match verb {
+            Verb::Take | Verb::Steal | Verb::Harvest | Verb::Open | Verb::Close | Verb::Switch | Verb::Comfort | Verb::Pick => Some((Act::PickUp, 0.5)),
+            Verb::Eat => Some((Act::Eat, 1.2)),
+            Verb::Drink => Some((Act::Drink, 1.6)),
+            Verb::Shove => Some((Act::Push, 0.4)),
+            Verb::Tend => Some((Act::Sew, 1.6)),
+            _ => None,
+        };
+        self.then(t)
+    }
+
+    #[func]
+    fn belt(&mut self, slot: i32) {
+        self.play.slot = slot.clamp(0, BELT as i32 - 1) as usize;
+        self.play.dig = None;
+    }
+    #[func]
+    fn set_form(&mut self, f: i32) -> GString {
+        self.play.form = f.rem_euclid(FORMS.len() as i32) as u16;
+        FORMS[self.play.form as usize].into()
+    }
+
+    /// Keep at a block. Returns how far along, or -1 when there is nothing to break.
+    #[func]
+    fn dig(&mut self, dt: f32) -> f32 {
+        let Some(Aim::Block { cell, state, dist, .. }) = &self.play.aimed else { self.play.dig = None; return -1.0 };
+        let (cell, state) = (*cell, *state);
+        if *dist > 4.6 {
+            return -1.0;
+        }
+        let Some(sim) = self.sim.clone() else { return -1.0 };
+        let mut st = sim.stage.lock();
+        let tool = st.soc.p(PLAYER).bag.slots.get(self.play.slot).cloned().flatten();
+        let need = st.toughness(state, tool.as_ref());
+        let was = match self.play.dig { Some((c, t)) if c == cell => t, _ => 0.0 };
+        let now = was + dt / need;
+        if now >= 1.0 {
+            st.smash(cell, PLAYER, true);
+            self.play.dig = None;
+            self.play.aimed = None;
+            return 1.0;
+        }
+        self.play.dig = Some((cell, now));
+        self.play.act = Some((if matches!(tool.map(|t| t.id), Some(PICKAXE)) { Act::Mine } else { Act::Swing }, 0.3));
+        now
+    }
+    #[func]
+    fn dig_stop(&mut self) {
+        self.play.dig = None;
+    }
+
+    /// Use what is in the hand on what is under the crosshair: build, set down, sow, eat.
+    #[func]
+    fn place(&mut self, turn: f32) -> VarDictionary {
+        let Some(sim) = self.sim.clone() else { return VarDictionary::new() };
+        let a = self.play.aimed.clone().unwrap_or(Aim::None);
+        let slot = self.play.slot;
+        let mut st = sim.stage.lock();
+        let Some(s) = st.soc.p(PLAYER).bag.slots.get(slot).cloned().flatten() else { return VarDictionary::new() };
+        let mut out = VarDictionary::new();
+        let mut used = false;
+        match s.def().kind {
+            What::Block => used = st.build(&a, s.id, self.play.form, turn),
+            What::Food { .. } | What::Heal(_) => {
+                if let Some(m) = st.consume(slot) {
+                    out.set("say", m.as_str());
+                    self.play.act = Some((if matches!(s.def().kind, What::Heal(_)) { Act::Sew } else { Act::Eat }, 1.0));
+                }
+                return out;
+            }
+            What::Goods => {
+                if let Aim::Block { at, normal, .. } = &a {
+                    if normal.y > 0.5 {
+                        let k = item::prop_of(s.id).expect("goods are props");
+                        let culture = st.soc.p(PLAYER).culture;
+                        used = st.stand_prop(bloom_core::world::props::Prop { id: 0, kind: k, pos: [(at.x * 4.0).round() / 4.0, at.y, (at.z * 4.0).round() / 4.0], yaw: (turn / 0.2618).round() * 0.2618, culture, tier: 2, seed: s.data, fill: 1.0, owner: PLAYER });
+                    }
+                }
+            }
+            What::Seed(crop) => {
+                if let Aim::Block { cell, state, .. } = &a {
+                    if id(*state) == FARMLAND && st.store.get(cell.0, cell.1 + 1, cell.2) == Some(AIR) {
+                        space::put(&st.store, cell.0, cell.1 + 1, cell.2, st_of(crop, 0));
+                        st.changed((cell.0, cell.1 + 1, cell.2));
+                        st.me().practise(Skill::Farm, 0.1);
+                        used = true;
+                    } else {
+                        out.set("say", "Seed wants tilled earth.");
+                    }
+                }
+            }
+            What::Use(Tool::Hoe) => {
+                if let Aim::Block { cell, state, .. } = &a {
+                    if fast()[id(*state) as usize].flags & block::f::SOIL != 0 && id(*state) != FARMLAND {
+                        space::put(&st.store, cell.0, cell.1, cell.2, FARMLAND);
+                        st.changed(*cell);
+                        self.play.act = Some((Act::Hoe, 0.6));
+                    }
+                }
+            }
+            What::Use(Tool::Lighter) => {
+                if let Aim::Block { next, .. } = &a {
+                    if st.store.get(next.0, next.1, next.2) == Some(AIR) {
+                        space::put(&st.store, next.0, next.1, next.2, FIRE);
+                        st.changed(*next);
+                    }
+                }
+            }
+            What::Use(Tool::Map) => out.set("map", true),
+            What::Use(Tool::Phone) => out.set("phone", true),
+            What::Wear => {
+                if let Some(g) = s.wear.clone() {
+                    let old = st.me().wear.put(g);
+                    st.me().bag.slots[slot] = old.map(Stack::garment);
+                    out.set("worn", true);
+                }
+                return out;
+            }
+            _ => {}
+        }
+        if used {
+            st.me().bag.take(s.id, 1);
+            self.play.act = Some((Act::Place, 0.4));
+            out.set("done", true);
+        }
+        out
+    }
+
+    /// Strike, stab, or pull the trigger. Returns seconds until the next, or -1.
+    #[func]
+    fn attack(&mut self, aiming: bool) -> f32 {
+        if self.play.cool > 0.0 {
+            return -1.0;
+        }
+        let Some(sim) = self.sim.clone() else { return -1.0 };
+        let mut st = sim.stage.lock();
+        let slot = self.play.slot;
+        let held = st.soc.p(PLAYER).bag.slots.get(slot).cloned().flatten();
+        let muscle = st.soc.p(PLAYER).muscle;
+        let arm = match held.as_ref().map(|s| s.def().kind) {
+            Some(What::Weapon(a)) => a,
+            Some(What::Use(_)) => Arm { how: How::Blunt, damage: 14.0, reach: 1.7, pace: 0.7, ammo: 0, load: 0, spread: 0.0, pellets: 1, two: false, noise: 4.0 },
+            _ => Arm { how: How::Blunt, damage: 7.0 + 8.0 * muscle, reach: 1.5, pace: 0.5, ammo: 0, load: 0, spread: 0.0, pellets: 1, two: false, noise: 3.0 },
+        };
+        let (eye, look) = (self.play.eye, self.play.look);
+        let skill = st.soc.p(PLAYER).skill(if matches!(arm.how, How::Gun | How::Bow) { Skill::Aim } else { Skill::Fight });
+        if matches!(arm.how, How::Gun | How::Bow) {
+            let Some(s) = st.me().bag.slots.get_mut(slot).and_then(|s| s.as_mut()) else { return -1.0 };
+            if s.data == 0 {
+                st.events.push(Event::Sound { name: "click", at: eye, loud: 0.4 });
+                drop(st);
+                return self.reload();
+            }
+            s.data -= 1;
+            let moving = self.play.vel.length().min(5.0) * 0.5;
+            let spread = arm.spread * if aiming { 0.55 } else { 1.5 } + moving + 3.2 * (1.0 - skill) * if aiming { 0.5 } else { 1.0 };
+            let from = eye + look * 0.35 - Vec3::Y * 0.05;
+            st.shoot(PLAYER, from, look, &arm, spread);
+            st.me().practise(Skill::Aim, 0.08);
+            self.play.act = Some((Act::Fire, 0.16));
+            self.play.kick += 0.02 + arm.damage * arm.pellets as f32 * 0.0006;
+        } else {
+            if arm.how == How::Shock {
+                let ok = st.me().bag.slots.get_mut(slot).and_then(|s| s.as_mut()).is_some_and(|s| if s.data > 0 { s.data -= 1; true } else { false });
+                if !ok {
+                    drop(st);
+                    return self.reload();
+                }
+            }
+            let mut rng = self.play.rng.take().unwrap_or(Rng::new(9));
+            self.play.act = Some((match arm.how { How::Edge => Act::Slash, How::Point | How::Shock => Act::Stab, _ if held.is_some() => Act::Swing, _ => if rng.chance(0.2) { Act::Kick } else { Act::Punch } }, arm.pace * 0.9));
+            self.play.rng = Some(rng);
+            match st.aim(eye, look, arm.reach + 0.5) {
+                Aim::Person { id, h, side, dist, .. } if dist < arm.reach + 0.5 => {
+                    let k = 0.75 + 0.5 * muscle + 0.35 * skill;
+                    st.wound(id, PLAYER, h, side, &arm, k, look);
+                    st.me().practise(Skill::Fight, 0.2);
+                }
+                _ => st.events.push(Event::Sound { name: "swish", at: eye, loud: 0.4 }),
+            }
+            let w = &mut st.me().body.wind;
+            *w = (*w - 0.05).max(0.0);
+        }
+        self.play.cool = arm.pace;
+        arm.pace
+    }
+
+    #[func]
+    fn reload(&mut self) -> f32 {
+        let Some(sim) = self.sim.clone() else { return -1.0 };
+        let mut st = sim.stage.lock();
+        let slot = self.play.slot;
+        let Some(s) = st.soc.p(PLAYER).bag.slots.get(slot).cloned().flatten() else { return -1.0 };
+        let What::Weapon(a) = s.def().kind else { return -1.0 };
+        if a.load == 0 || s.data >= a.load as u32 {
+            return -1.0;
+        }
+        let need = if a.how == How::Shock { 1 } else { (a.load as u32 - s.data) as u16 };
+        let got = st.me().bag.take(a.ammo, need);
+        if got == 0 {
+            return -1.0;
+        }
+        if let Some(s) = st.me().bag.slots.get_mut(slot).and_then(|s| s.as_mut()) {
+            s.data = if a.how == How::Shock { a.load as u32 } else { s.data + got as u32 };
+        }
+        st.events.push(Event::Sound { name: "reload", at: self.play.eye, loud: 0.5 });
+        self.play.act = Some((Act::Reload, 1.6));
+        self.play.cool = 1.7;
+        1.7
+    }
+
+    /// Let go of what is in the hand.
+    #[func]
+    fn throw(&mut self, all: bool) {
+        self.throw_from(self.play.slot as i64, if all { 9999 } else { 1 });
+    }
+    /// Throw some of what is in any pocket.
+    #[func]
+    fn throw_from(&mut self, slot: i64, n: i64) {
+        let Some(sim) = self.sim.clone() else { return };
+        let mut st = sim.stage.lock();
+        let Some(s) = st.me().bag.slots.get_mut(slot as usize).and_then(|s| s.take()) else { return };
+        let n = (n.clamp(1, 9999) as u16).min(s.n);
+        if s.n > n {
+            st.me().bag.slots[slot as usize] = Some(Stack { n: s.n - n, ..s.clone() });
+        }
+        st.drop_at(Stack { n, ..s }, self.play.eye - Vec3::Y * 0.25 + self.play.look * 0.4, self.play.look * 5.5 + Vec3::Y * 1.2);
+        self.play.act = Some((Act::Throw, 0.4));
+    }
+
+    // ------------------------------------------------------------- the player's own body
+
+    /// Three bodies in one: the arms one sees, the rest one sees looking down, and the
+    /// whole of it for shadows, mirrors and the portrait. The caller finds them a parent.
+    #[func]
+    fn player_rigs(&mut self) -> Array<Gd<NpcRig>> {
+        use godot::classes::geometry_instance_3d::ShadowCastingSetting as S;
+        if self.play.rigs.is_empty() {
+            for (layer, inset, shadow) in [(1, Vector2::new(ARM_LENS, 0.92), S::OFF), (1, Vector2::new(1.0, 0.0), S::OFF), (2, Vector2::new(1.0, 0.0), S::ON)] {
+                let mut r = NpcRig::new_alloc();
+                {
+                    let mut r = r.bind_mut();
+                    r.dress_defaults();
+                    r.layer = layer;
+                    r.inset = inset;
+                    r.cast_shadow(shadow);
+                }
+                self.play.rigs.push(r);
+            }
+        }
+        self.play.rigs.iter().cloned().collect()
+    }
+
+    /// Pose all of it. `raise` 0 relaxed .. 1 aiming down the sights; `third` when the
+    /// camera stands outside the body.
+    #[func]
+    fn player_frame(&mut self, dt: f32, raise: f32, third: bool) -> VarDictionary {
+        let (Some(sim), Some(terrain)) = (self.sim.clone(), self.terrain.clone()) else { return VarDictionary::new() };
+        let q = &mut self.play;
+        let [arms, low, full] = q.rigs.as_mut_slice() else { return VarDictionary::new() };
+        q.cool = (q.cool - dt).max(0.0);
+        q.kick *= (-dt * 9.0).exp();
+        if let Some(mut st) = sim.stage.try_lock() {
+            let clock = st.soc.clock;
+            let p = st.soc.p(PLAYER);
+            q.gait = p.body.gait() * if p.body.wind < 0.03 { 0.8 } else { 1.0 };
+            q.item = p.bag.slots.get(q.slot).and_then(|s| s.as_ref().map(|s| (s.id, s.data)));
+            q.signs = signs(p, 1.0);
+            q.mood = p.mood;
+            q.hurt = p.body.harm();
+            let key = p.look_key();
+            if key != q.key {
+                q.key = key;
+                let look = st.me().look(&clock);
+                if let Some(c) = &self.cast {
+                    c.order(PLAYER, key, look);
+                }
+            }
+        }
+        if let Some((look, mesh)) = self.cast.as_mut().and_then(|c| c.mine.take()) {
+            let arm = |b: B| [B::FArmL, B::FArmR, B::UArmL, B::UArmR].iter().any(|r| build::descends(b, *r));
+            let (mut a, mut b) = ((*mesh).clone(), (*mesh).clone());
+            NpcRig::trim(&mut a, arm);
+            NpcRig::trim(&mut b, |x| !arm(x) && !build::descends(x, B::Neck));
+            arms.bind_mut().wear(a, (*look).clone());
+            low.bind_mut().wear(b, (*look).clone());
+            full.bind_mut().wear(*mesh, *look);
+        }
+        let store = terrain.bind().store.clone();
+        let mut r = Reader::new(&store);
+        let l = r.light(q.pos.x.floor() as i32, (q.pos.y + 1.0).floor() as i32, q.pos.z.floor() as i32);
+        let f = |s: u32| (l >> s & 15) as f32 / 15.0;
+        let light = Vector4::new(f(8), f(4), f(0), f(12));
+        let id = q.item.map_or(0, |s| s.0);
+        let weapon = if let What::Weapon(a) = item::def(id.max(1)).kind { (id != 0).then_some(a) } else { None };
+        let idle = match weapon { Some(a) if a.how == How::Bow => Act::DrawBow, Some(a) if a.how == How::Gun && a.two => Act::AimRifle, Some(a) if a.how == How::Gun => Act::AimPistol, _ => Act::None };
+        if let Some((_, t)) = &mut q.act {
+            *t -= dt;
+            if *t <= 0.0 {
+                q.act = None;
+            }
+        }
+        let act = q.act.map_or(idle, |a| a.0);
+        let grip = crate::cast::grip_of(id);
+        let flat = Vec3::new(q.vel.x, 0.0, q.vel.z);
+        let mut out = vdict! { "item" => id as i64, "load" => q.item.map_or(0, |s| s.1) as i64, "kick" => q.kick, "busy" => q.act.is_some(), "gun" => weapon.is_some_and(|a| a.load > 0), "ammo" => weapon.map_or(0, |a| a.ammo) as i64, "raised" => idle != Act::None, "gait" => q.gait };
+
+        // ---- the arms, in a space of their own below the eye
+        {
+            let mut rig = arms.bind_mut();
+            if let Some(a) = &mut rig.anim {
+                let ground = |_: f32, _: f32, _: f32| (0.0, Vec3::Y);
+                let ahead = Vec3::new(0.0, a.shape.h / 32.0 * 0.86, -2.4);
+                a.update(dt, &Drive {
+                    pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::new(0.0, 0.0, -flat.length().min(2.4) * (1.0 - raise)), stance: Stance::Stand, act, rate: 1.0, tgt: Some(ahead), gaze: Some(ahead * Vec3::new(1.0, 1.0, 3.0)),
+                    mood: Default::default(), signs: Default::default(), talk: 0.0, hurt: [0.0; 6], shock: 0.0, seat: 0.0, wind: Vec3::ZERO, hold: [if grip == 2 { 2 } else { 0 }, grip], ground: &ground,
+                });
+                // nothing going on: hold what one holds where it can be seen
+                let free = q.act.is_none() && idle == Act::None;
+                q.carry += (if free { 1.0 } else { 0.0 } - q.carry) * (1.0 - (-dt * if free { 9.0 } else { 26.0 }).exp());
+                if q.carry > 0.01 {
+                    let h = a.shape.h * 0.925;
+                    let k = a.shape.h / 53.0;
+                    let run = (flat.length() / 5.0).min(1.0);
+                    let sw = (q.stride * 2.4).sin() * run * 2.0;
+                    if id != 0 {
+                        a.present(true, Vec3::new(9.4 * k, h - 7.4 * k, -19.5 * k), q.carry, 1.0);
+                    } else {
+                        a.present(true, Vec3::new(8.6 * k, h - (14.5 - 3.0 * run) * k, (-13.0 + sw) * k), q.carry, 0.35);
+                    }
+                    if grip == 2 {
+                        a.present(false, Vec3::new(1.0 * k, h - 8.5 * k, -20.0 * k), q.carry, 1.0);
+                    } else {
+                        a.present(false, Vec3::new(-8.6 * k, h - (15.0 - 3.0 * run) * k, (-13.0 - sw) * k), q.carry * 0.9, 0.35);
+                    }
+                }
+                out.set("eye", a.shape.h / 32.0 * 0.925);
+            }
+            rig.light(light);
+            rig.apply();
+        }
+        let g = arms.bind().anim.as_ref().map(|a| a.grip(true));
+        if let Some(g) = g {
+            out.set("grip", conv::xf(&g, 1.0 / 32.0));
+            q.held[0].show(arms, id, &g, true, &terrain, light, Vector2::new(ARM_LENS, 0.92), 1);
+        }
+
+        // ---- the body in the world: it turns after the head, as anyone's does
+        let turn = bloom_core::life::live::wrap(q.yaw - q.body);
+        let ease = if flat.length() > 0.4 { 10.0 } else if turn.abs() > 0.75 { 5.0 } else { 0.0 };
+        q.body = bloom_core::life::live::wrap(q.body + turn * (1.0 - (-dt * ease).exp()));
+        let mut stance = if q.touch.ladder && !q.touch.ground { Stance::Climb } else if q.touch.water > 0.9 { Stance::Swim } else if !q.touch.ground && q.vel.y < -6.0 { Stance::Fall } else if q.crouch { Stance::Crouch } else { Stance::Stand };
+        let (mut yaw, mut seat) = (q.body, 0.0);
+        if let Some((_, y, h)) = q.seat {
+            (stance, yaw, seat) = (Stance::Sit, y, h);
+        }
+        let back = if third || q.seat.is_some() { Vec3::ZERO } else { -dir_of(yaw) * 0.17 };
+        let pos = q.pos + back;
+        let cell = std::cell::RefCell::new(&mut r);
+        let ground = |x: f32, z: f32, y: f32| space::footing(&mut cell.borrow_mut(), x, y, z);
+        let mut frames = None;
+        {
+            let mut rig = full.bind_mut();
+            if let Some(a) = &mut rig.anim {
+                a.update(dt, &Drive {
+                    pos, yaw, vel: q.vel, stance, act, rate: 1.0, tgt: Some(q.eye + q.look * 2.4), gaze: Some(q.eye + q.look * 6.0), mood: q.mood, signs: q.signs, talk: 0.0, hurt: q.hurt, shock: 0.0, seat, wind: Vec3::ZERO,
+                    hold: [if grip == 2 { 2 } else { 0 }, grip], ground: &ground,
+                });
+                frames = Some((a.frames.clone(), a.grip(true)));
+            }
+            rig.light(if third { light } else { Vector4::new(0.55, 0.50, 0.46, 0.55) });
+            rig.show(true);
+        }
+        let at = Transform3D::new(Basis::from_axis_angle(Vector3::UP, yaw), conv::v3(pos));
+        full.set_transform(at);
+        low.set_transform(at);
+        low.set_visible(!third);
+        if let Some((fr, g)) = frames {
+            let mut rig = low.bind_mut();
+            rig.light(light);
+            rig.mimic(&fr);
+            drop(rig);
+            out.set("head", at * conv::xf(&fr.0[B::Head.i()], 1.0 / 32.0));
+            q.held[1].show(full, id, &g, true, &terrain, light, Vector2::new(1.0, 0.0), 2);
+        }
+        out
+    }
+
+    /// A mesh for any item, for hands, floors and shop windows.
+    #[func]
+    fn item_mesh(&self, id: i64) -> Option<Gd<godot::classes::ArrayMesh>> {
+        Some(self.terrain.as_ref()?.bind().item(id as u16))
+    }
+    /// The picture of an item. `look` picks out a particular garment.
+    #[func]
+    fn icon(&mut self, id: i64, look: i64) -> Option<Gd<ImageTexture>> {
+        let id = id as u16;
+        if !item::exists(id) {
+            return None;
+        }
+        let k = (id, look as u64);
+        if let Some(t) = self.play.icons.get(&k) {
+            return Some(t.clone());
+        }
+        let c = if id >= WEAR0 && look != 0 {
+            // colours follow from the garment's own seed
+            let g = self.sim.as_ref().and_then(|s| {
+                let st = s.stage.lock();
+                let hit = |g: &wardrobe::Garment| g.def == id - WEAR0 && (g.seed as u64 ^ (g.quality as u64) << 32 ^ (g.def as u64) << 40) == look as u64;
+                let me = st.soc.p(PLAYER);
+                let mine = me.wear.items.iter().chain(me.bag.iter().filter_map(|s| s.wear.as_ref())).find(|g| hit(g)).cloned();
+                mine.or_else(|| st.live.iter().flatten().flat_map(|a| st.soc.p(a.id).wear.items.iter()).find(|g| hit(g)).cloned()).or_else(|| st.soc.lots.values().flat_map(|f| f.stock.iter().filter_map(|s| s.wear.as_ref())).find(|g| hit(g)).cloned())
+            });
+            g.map_or_else(|| things::icon(id, 1, 48), |g| things::wear_icon(&g, 48))
+        } else {
+            things::icon(id, 1, 48)
+        };
+        let t = conv::texture(&c, false);
+        self.play.icons.insert(k, t.clone());
+        Some(t)
+    }
+
+    // ------------------------------------------------------------- what the interface asks
+
+    /// The player at a glance, cheap enough to ask every frame.
+    #[func]
+    fn me(&self) -> VarDictionary {
+        let Some(sim) = &self.sim else { return VarDictionary::new() };
+        let Some(st) = sim.stage.try_lock() else { return VarDictionary::new() };
+        let p = st.soc.p(PLAYER);
+        let b = &p.body;
+        let needs: PackedFloat32Array = p.need.list().to_vec().into();
+        let belt: VarArray = (0..BELT).map(|i| p.bag.slots.get(i).and_then(|s| s.as_ref()).map_or(Variant::nil(), |s| stack_dict(s).to_variant())).collect();
+        let town = st.soc.land.town_at(self.play.pos.x as i32, self.play.pos.z as i32).map_or("the wild", |t| st.soc.land.history.places[t.place as usize].name.as_str());
+        let alarm = st.soc.land.town_at(self.play.pos.x as i32, self.play.pos.z as i32).map_or(0.0, |t| st.soc.towns[t.place as usize].alarm);
+        let foes = st.live.iter().flatten().filter(|a| matches!(a.react, React::Fight { foe: PLAYER, .. } | React::Arrest { who: PLAYER, .. })).count();
+        let seen = st.live.iter().flatten().map(|a| a.seen.iter().find(|s| s.id == PLAYER && s.t < 0.6).map_or(0.0, |s| s.sure)).fold(0.0f32, f32::max);
+        vdict! {
+            "needs" => &needs, "belt" => &belt, "slot" => self.play.slot as i64, "coins" => p.coins, "blood" => b.blood, "pain" => b.pain, "wits" => b.wits, "wind" => b.wind, "shock" => b.shock, "drunk" => b.drunk, "heat" => b.heat,
+            "ill" => b.ill, "toxin" => b.toxin, "nausea" => b.nausea, "bleeding" => b.bleeding(), "harm" => &b.harm().iter().map(|v| v.to_variant()).collect::<VarArray>(), "alive" => p.alive(), "awake" => b.conscious(), "eyes" => Vector2::new(b.eyes()[1], b.eyes()[0]), "wanted" => p.wanted, "mood" => p.mood.top().0,
+            "date" => st.soc.clock.date().as_str(), "time" => st.soc.clock.clock().as_str(), "hour" => st.soc.clock.hour(), "season" => st.soc.clock.season(), "town" => town, "alarm" => alarm, "foes" => foes as i64, "seen" => seen, "lit" => sim.you.lock().lit, "crouch" => self.play.crouch,
+            "name" => p.given.as_str(), "form" => FORMS[self.play.form as usize], "cause" => p.cause.as_str(),
+        }
+    }
+    #[func]
+    fn person(&self, id: i64) -> VarDictionary {
+        self.dossier(id as Id).unwrap_or_default()
+    }
+    /// What is said aloud and by whom, since last asked; and everything else that happened.
+    #[func]
+    fn happenings(&mut self) -> VarArray {
+        let v = std::mem::take(&mut self.news);
+        let steps = self.cast.as_mut().map(|c| std::mem::take(&mut c.steps)).unwrap_or_default();
+        let place = |c: &Option<Cast>, id: Id| c.as_ref().and_then(|c| c.at(id)).map_or(Vector3::ZERO, |(p, h)| conv::v3(p + Vec3::Y * h));
+        let mut out: VarArray = v
+            .into_iter()
+            .filter_map(|e| {
+                Some(match e {
+                    Event::Say { who, to, text, secs, loud } => {
+                        let name = self.sim.as_ref().and_then(|s| s.stage.try_lock().map(|st| {
+                            let p = st.soc.p(who);
+                            if p.tie(PLAYER).is_some_and(|t| t.known > 0.05) { p.given.clone() } else { p.role.title().to_string() }
+                        })).unwrap_or_default();
+                        vdict! { "kind" => "say", "who" => who as i64, "to" => to as i64, "name" => name.as_str(), "text" => text.as_str(), "secs" => secs, "loud" => loud, "at" => place(&self.cast, who) }
+                    }
+                    Event::Sound { name, at, loud } => vdict! { "kind" => "sound", "name" => name, "at" => conv::v3(at), "loud" => loud },
+                    Event::Blood { at, dir, amount } => {
+                        // follow a few drops to whatever they land on
+                        let mut lands = VarArray::new();
+                        if let Some(t) = &self.terrain {
+                            let store = t.bind().store.clone();
+                            let mut rd = Reader::new(&store);
+                            let mut g = Rng::new((at.x * 97.0) as u64 ^ (at.z * 131.0) as u64);
+                            for _ in 0..(1 + (amount * 4.0) as i32).min(5) {
+                                let d = (dir * 0.9 + Vec3::new(g.range(-0.5, 0.5), g.range(-1.1, -0.2), g.range(-0.5, 0.5))).normalize_or(Vec3::NEG_Y);
+                                if let Some(h) = space::cast(&mut rd, at, d, 3.2, false) {
+                                    lands.push(&vdict! { "at" => conv::v3(h.at), "normal" => conv::v3(h.normal), "size" => g.range(0.25, 0.6) * (0.6 + amount), "seed" => g.f32() }.to_variant());
+                                }
+                            }
+                        }
+                        vdict! { "kind" => "blood", "at" => conv::v3(at), "dir" => conv::v3(dir), "amount" => amount, "lands" => &lands }
+                    }
+                    Event::Shot { from, to, by } => vdict! { "kind" => "shot", "from" => conv::v3(from), "to" => conv::v3(to), "by" => by as i64 },
+                    Event::Spark { at } => vdict! { "kind" => "spark", "at" => conv::v3(at) },
+                    Event::Toast(t) => vdict! { "kind" => "toast", "text" => t.as_str() },
+                    Event::Hurt { part, force } => vdict! { "kind" => "hurt", "part" => part.name(), "force" => force },
+                    Event::Died { who } => vdict! { "kind" => "died", "who" => who as i64 },
+                    _ => return None,
+                }.to_variant())
+            })
+            .collect();
+        for (id, at, v) in steps.into_iter().take(12) {
+            out.push(&vdict! { "kind" => "step", "who" => id as i64, "at" => conv::v3(at), "loud" => v }.to_variant());
+        }
+        out
+    }
+    /// Where someone's head is, for the words above it.
+    #[func]
+    fn head_of(&self, id: i64) -> Vector3 {
+        self.cast.as_ref().and_then(|c| c.head(id as Id)).map_or(Vector3::ZERO, |t| t.origin + t.basis.col_b() * 0.46)
+    }
+    /// The middle of somebody's face, for a camera to find.
+    #[func]
+    fn face_of(&self, id: i64) -> Vector3 {
+        self.cast.as_ref().and_then(|c| c.head(id as Id)).map_or(Vector3::ZERO, |t| t.origin + t.basis.col_b() * 0.18)
+    }
+    /// Let the small window's camera see one person and nobody else.
+    #[func]
+    fn sitter(&mut self, id: i64) {
+        if let Some(c) = &mut self.cast {
+            c.sitter = id as Id;
+        }
+    }
+    #[func]
+    fn loose_things(&self) -> VarArray {
+        let Some(sim) = &self.sim else { return VarArray::new() };
+        let Some(st) = sim.stage.try_lock() else { return VarArray::new() };
+        st.things.iter().filter(|t| (t.pos - self.play.pos).length() < 40.0).map(|t| vdict! { "id" => t.id as i64, "item" => t.stack.id as i64, "at" => conv::v3(t.pos), "age" => t.age }.to_variant()).collect()
+    }
+
+    // ------------------------------------------------------------- bags and benches
+
+    #[func]
+    fn slots(&self, b: Variant) -> VarArray {
+        let Some(sim) = &self.sim else { return VarArray::new() };
+        let mut st = sim.stage.lock();
+        st.open_box(box_of(&b)).slots.iter().map(|x| x.as_ref().map_or(Variant::nil(), |x| stack_dict(x).to_variant())).collect()
+    }
+    #[func]
+    fn box_name(&self, b: Variant) -> GString {
+        let Some(sim) = &self.sim else { return GString::new() };
+        let st = sim.stage.lock();
+        let n = match box_of(&b) { Box_::Me => "Your things".to_string(), Box_::Lot(t, l) => st.soc.lots.get(&(t, l)).map_or("Stores".into(), |f| f.name.clone()), Box_::Chest(..) => "Chest".into(), Box_::Person(i) => format!("{}'s pockets", st.soc.p(i).given) };
+        GString::from(&n)
+    }
+    #[func]
+    fn move_item(&self, from: Variant, i: i64, to: Variant, j: i64, n: i64) -> bool {
+        self.sim.as_ref().is_some_and(|s| s.stage.lock().shift((box_of(&from), i as usize), (box_of(&to), j as usize), n.clamp(1, 9999) as u16))
+    }
+    /// Send a stack across to wherever it fits.
+    #[func]
+    fn send_item(&self, from: Variant, i: i64, to: Variant) -> bool {
+        let Some(sim) = &self.sim else { return false };
+        let mut st = sim.stage.lock();
+        let (a, b) = (box_of(&from), box_of(&to));
+        let Some(s) = st.open_box(a).slots.get(i as usize).cloned().flatten() else { return false };
+        let max = s.def().stack;
+        let t = st.open_box(b);
+        let j = t.slots.iter().position(|x| x.as_ref().is_some_and(|x| x.id == s.id && x.q == s.q && x.n < max && x.wear.is_none())).or_else(|| t.slots.iter().position(|x| x.is_none()));
+        j.is_some_and(|j| st.shift((a, i as usize), (b, j), s.n))
+    }
+    /// Put on what is in a slot, or take off what is worn.
+    #[func]
+    fn wear(&self, who: i64, slot: GString, from: i64) -> bool {
+        let Some(sim) = &self.sim else { return false };
+        let mut st = sim.stage.lock();
+        let id = who as Id;
+        let clock = st.soc.clock;
+        let k = wardrobe::ALL_SLOTS.iter().copied().find(|k| format!("{k:?}") == slot.to_string());
+        let adult = st.soc.p(id).adult(&clock);
+        let p = st.soc.p_mut(id);
+        if from >= 0 {
+            let Some(s) = p.bag.slots.get_mut(from as usize).and_then(|s| s.take()) else { return false };
+            match s.wear.clone() {
+                Some(g) if adult || g.def().for_minors() => {
+                    let old = p.wear.put(g);
+                    p.bag.slots[from as usize] = old.map(Stack::garment);
+                }
+                _ => {
+                    p.bag.slots[from as usize] = Some(s);
+                    return false;
+                }
+            }
+        } else if let Some(k) = k {
+            // only grown people's clothes come off, and never the last layer
+            if !adult || matches!(k, Slot::InnerTop | Slot::InnerBottom) {
+                return false;
+            }
+            if let Some(g) = p.wear.take(k) {
+                if let Some(back) = p.bag.add(Stack::garment(g)) {
+                    p.wear.put(back.wear.expect("just put in"));
+                    return false;
+                }
+            }
+        }
+        let key = st.soc.p(id).look_key();
+        if let Some(a) = st.get_mut(id) {
+            a.look_key = key;
+        }
+        true
+    }
+    #[func]
+    fn recipes(&self, bench: i64) -> VarArray {
+        let Some(sim) = &self.sim else { return VarArray::new() };
+        let st = sim.stage.lock();
+        let bag = &st.soc.p(PLAYER).bag;
+        if bench as u16 == ST_SEWING {
+            return wardrobe::DEFS
+                .iter()
+                .enumerate()
+                .filter(|(_, d)| !d.tags.contains(&"stock"))
+                .map(|(i, d)| {
+                    let (c, l) = item::sewing_cost(i as u16);
+                    let need: VarArray = [(CLOTH, c), (THREAD, 1), (LEATHER, l)].iter().filter(|x| x.1 > 0).map(|(i, n)| vdict! { "id" => *i as i64, "n" => *n as i64, "name" => item::def(*i).name, "have" => bag.count(*i) as i64 }.to_variant()).collect();
+                    let can = bag.count(CLOTH) >= c as u32 && bag.count(LEATHER) >= l as u32 && bag.count(THREAD) > 0;
+                    vdict! { "index" => -(i as i64) - 1, "id" => (WEAR0 + i as u16) as i64, "name" => d.name, "n" => 1, "need" => &need, "can" => can, "secs" => 6.0, "skill" => "craft" }.to_variant()
+                })
+                .collect();
+        }
+        st.recipes(bench as u16)
+            .into_iter()
+            .map(|(i, can)| {
+                let r = &RECIPES[i];
+                let need: VarArray = r.take.iter().map(|(id, n)| vdict! { "id" => *id as i64, "n" => *n as i64, "name" => item::def(*id).name, "have" => bag.count(*id) as i64 }.to_variant()).collect();
+                vdict! { "index" => i as i64, "id" => r.make.0 as i64, "name" => item::def(r.make.0).name, "n" => r.make.1 as i64, "need" => &need, "can" => can, "secs" => r.secs, "skill" => r.skill.name() }.to_variant()
+            })
+            .collect()
+    }
+    #[func]
+    fn make(&self, index: i64) -> bool {
+        self.sim.as_ref().is_some_and(|s| {
+            let mut st = s.stage.lock();
+            if index < 0 { st.sew((-index - 1) as u16) } else { st.make(index as usize) }
+        })
+    }
+    /// What the four squares of the lap would make: a recipe index or -1.
+    #[func]
+    fn lap(&self, cells: VarArray) -> i64 {
+        let g: Vec<Option<Stack>> = cells
+            .iter_shared()
+            .map(|c| c.try_to::<VarDictionary>().ok().and_then(|d| Some(Stack::new(d.get("id")?.try_to::<i64>().ok()? as u16, d.get("n")?.try_to::<i64>().ok()? as u16))))
+            .collect();
+        bloom_core::life::stage::Stage::lap(&g).map_or(-1, |i| i as i64)
+    }
+
+    // ------------------------------------------------------------- talk and trade
+
+    #[func]
+    fn talk_open(&mut self, id: i64) -> VarDictionary {
+        let Some(sim) = self.sim.clone() else { return VarDictionary::new() };
+        let mut st = sim.stage.lock();
+        let id = id as Id;
+        let hostile = st.get(id).is_some_and(|a| matches!(a.react, React::Fight { foe: PLAYER, .. } | React::Arrest { who: PLAYER, .. }));
+        let mut r = st.rng.fork("parley");
+        let p = Parley::open(&st.soc, id, hostile, &mut r);
+        let now = st.soc.clock.t;
+        if let Some(a) = st.get_mut(id) {
+            if !hostile {
+                a.react = React::Held { by: PLAYER };
+            }
+            a.chat = None;
+            a.busy_with_you = true;
+            a.halt();
+        }
+        st.me().tie_mut(id, now).known += 0.03;
+        drop(st);
+        self.play.parley = Some(p);
+        self.stage_scene(id, 0.0);
+        self.talk_now()
+    }
+    /// The conversation as it stands.
+    #[func]
+    fn talk_now(&self) -> VarDictionary {
+        let (Some(sim), Some(p)) = (&self.sim, &self.play.parley) else { return VarDictionary::new() };
+        let st = sim.stage.lock();
+        let q = st.soc.p(p.with);
+        let t = q.tie(PLAYER).copied().unwrap_or(Tie::new(PLAYER, 0.0));
+        let ch: VarArray = p.choices(&st.soc).iter().map(|c| vdict! { "text" => c.text.as_str(), "skill" => c.check.map_or("", |k| k.0.name()), "odds" => c.check.map_or(-1.0, |k| k.1) }.to_variant()).collect();
+        let said: VarArray = p.said.iter().map(|(me, s)| vdict! { "me" => *me, "text" => s.as_str() }.to_variant()).collect();
+        vdict! {
+            "id" => p.with as i64, "name" => if t.known > 0.05 { q.name() } else { q.role.title().to_string() }.as_str(), "role" => q.role.title(), "said" => &said, "choices" => &ch, "over" => p.over, "hostile" => p.hostile && !p.calmed,
+            "like" => t.like, "trust" => t.trust, "love" => t.love, "fear" => t.fear, "known" => t.known, "mood" => q.mood.top().0,
+        }
+    }
+    #[func]
+    fn talk_say(&mut self, n: i64) -> VarDictionary {
+        let (Some(sim), Some(mut p)) = (self.sim.clone(), self.play.parley.take()) else { return VarDictionary::new() };
+        let id = p.with;
+        {
+            let mut st = sim.stage.lock();
+            let ch = p.choices(&st.soc);
+            if let Some(c) = ch.get(n.max(0) as usize) {
+                let mut r = st.rng.fork("answer");
+                p.say(&mut st.soc, c, &mut r);
+            }
+        }
+        let acts = std::mem::take(&mut p.acts);
+        self.stage_scene(id, p.said.last().map_or(0.0, |s| s.1.len() as f32 * 0.052));
+        self.play.parley = Some(p);
+        let extra = self.upshot(id, acts);
+        let mut d = self.talk_now();
+        d.extend_dictionary(&extra, true);
+        d
+    }
+    #[func]
+    fn talk_close(&mut self) {
+        let Some(p) = self.play.parley.take() else { return };
+        let Some(sim) = &self.sim else { return };
+        let mut st = sim.stage.lock();
+        let follows = st.soc.p(p.with).follows == PLAYER;
+        let still = p.hostile && !p.calmed;
+        if let Some(a) = st.get_mut(p.with) {
+            a.busy_with_you = false;
+            a.act = Act::None;
+            a.react = if still { React::Fight { foe: PLAYER, t: 0.01 } } else if follows { React::Follow { who: PLAYER } } else { React::None };
+        }
+    }
+    #[func]
+    fn wares(&self, id: i64) -> VarDictionary {
+        let Some(sim) = &self.sim else { return VarDictionary::new() };
+        let mut st = sim.stage.lock();
+        let id = id as Id;
+        let b = st.wares(id);
+        let v = st.open_box(b).slots.clone();
+        let theirs: VarArray = v.iter().map(|x| x.as_ref().map_or(Variant::nil(), |x| { let mut d = stack_dict(x); d.set("price", st.price(id, x, false)); d.to_variant() })).collect();
+        let v = st.me().bag.slots.clone();
+        let mine: VarArray = v.iter().map(|x| x.as_ref().map_or(Variant::nil(), |x| { let mut d = stack_dict(x); d.set("price", st.price(id, x, true)); d.to_variant() })).collect();
+        let purse = match b { Box_::Lot(t, l) => st.soc.lots.get(&(t, l)).map_or(0.0, |f| f.coins), _ => st.soc.p(id).coins };
+        let name = match b { Box_::Lot(t, l) => st.soc.lots.get(&(t, l)).map_or(String::new(), |f| f.name.clone()), _ => st.soc.p(id).name() };
+        vdict! { "theirs" => &theirs, "mine" => &mine, "purse" => purse, "coins" => st.soc.p(PLAYER).coins, "name" => name.as_str(), "who" => st.soc.p(id).given.as_str() }
+    }
+    #[func]
+    fn deal(&self, id: i64, slot: i64, n: i64, selling: bool) -> GString {
+        let Some(sim) = &self.sim else { return GString::new() };
+        match sim.stage.lock().deal(id as Id, slot as usize, n as u16, selling) { Ok(_) => GString::new(), Err(e) => GString::from(&e) }
+    }
+    #[func]
+    fn gift(&self, id: i64, slot: i64) -> GString {
+        self.sim.as_ref().and_then(|s| s.stage.lock().gift(id as Id, slot as usize)).map_or(GString::new(), |s| GString::from(&s))
+    }
+    #[func]
+    fn sleep(&mut self, hours: f32) {
+        if let Some(s) = &self.sim {
+            s.stage.lock().sleep(hours);
+        }
+    }
+    /// How people speak of the player here, and at large.
+    #[func]
+    fn standing(&self, here: bool) -> VarArray {
+        let Some(sim) = &self.sim else { return VarArray::new() };
+        let st = sim.stage.lock();
+        let t = here.then(|| st.soc.land.town_at(self.play.pos.x as i32, self.play.pos.z as i32).map(|t| t.place)).flatten();
+        talk::standing(&st.soc, t).iter().map(|(n, v)| vdict! { "name" => *n, "v" => *v }.to_variant()).collect()
+    }
+    #[func]
+    fn life(&mut self, on: bool) {
+        if let Some(s) = &self.sim {
+            s.paused.store(!on, Relaxed);
+        }
+        if let Some(c) = &mut self.cast {
+            c.frozen = !on;
+        }
+    }
+    /// Have somebody stop and attend to the player, or let them go again.
+    #[func]
+    fn hold(&mut self, id: i64, on: bool) {
+        let id = id as Id;
+        if on {
+            self.stage_scene(id, 0.0);
+        } else {
+            let yaw = self.cast.as_ref().and_then(|c| c.yaw(id));
+            if let Some(c) = &mut self.cast {
+                c.scene = None;
+            }
+            self.stage(|st| {
+                if let (Some(a), Some(y)) = (st.get_mut(id), yaw) {
+                    if !a.anchored {
+                        a.yaw = y;
+                    }
+                }
+            });
+        }
+    }
+    #[func]
+    fn yaw_of(&self, id: i64) -> f32 {
+        self.cast.as_ref().and_then(|c| c.yaw(id as Id)).unwrap_or(0.0)
+    }
+    /// What could be done to somebody standing within reach.
+    #[func]
+    fn verbs_for(&self, id: i64) -> PackedStringArray {
+        self.stage(|st| {
+            let a = Aim::Person { id: id as Id, at: self.play.pos, dist: 1.0, h: 0.5, side: 0.0 };
+            st.verbs(&a).iter().map(|v| GString::from(v.text())).collect::<Vec<_>>()
+        })
+        .unwrap_or_default()
+        .into()
+    }
+    #[func]
+    fn do_to(&mut self, id: i64, what: GString) -> VarDictionary {
+        let w = what.to_string();
+        let t = self.stage(|st| {
+            let a = Aim::Person { id: id as Id, at: self.play.pos, dist: 1.0, h: 0.5, side: 0.0 };
+            st.verbs(&a).into_iter().find(|v| v.text() == w).map(|v| st.enact(v, &a))
+        });
+        self.play.act = match w.as_str() { "Shove" => Some((Act::Push, 0.4)), "Tend wounds" => Some((Act::Sew, 1.6)), _ => Some((Act::PickUp, 0.5)) };
+        t.flatten().map_or_else(VarDictionary::new, |t| self.then(t))
+    }
+    #[func]
+    fn carries(&self, name: GString) -> bool {
+        item::by_name(&name.to_string()).is_some_and(|i| self.stage(|st| st.soc.p(PLAYER).bag.count(i) > 0).unwrap_or(false))
+    }
+}
+
+const fn st_of(i: block::Id, m: u16) -> State {
+    block::st(i, m)
+}

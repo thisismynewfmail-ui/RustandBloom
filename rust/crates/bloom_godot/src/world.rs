@@ -27,20 +27,22 @@ use std::sync::Arc;
 pub struct BloomWorld {
     base: Base<Node3D>,
     #[var]
-    terrain: Option<Gd<BloomTerrain>>,
+    pub terrain: Option<Gd<BloomTerrain>>,
     #[var]
-    sky: Option<Gd<BloomSky>>,
+    pub sky: Option<Gd<BloomSky>>,
     #[init(val = Clock::new(612, 4))]
-    clock: Clock,
-    weather: Option<Weather>,
+    pub clock: Clock,
+    pub weather: Option<Weather>,
     /// Test hook: pins the local weather to one state.
     pinned: Option<Local>,
     shown: Vec<(String, Vector3, Vector3)>,
     pub land: Option<Arc<Land>>,
     pub sim: Option<Arc<Sim>>,
-    cast: Option<Cast>,
+    pub cast: Option<Cast>,
     heard: u64,
-    news: Vec<Event>,
+    pub news: Vec<Event>,
+    pub play: crate::play::Play,
+    pub last_aim: Option<VarDictionary>,
     making: Option<std::thread::JoinHandle<Fresh>>,
     told: Arc<Mutex<(String, f32)>>,
     opts: VarDictionary,
@@ -130,7 +132,7 @@ impl BloomWorld {
         let mut terrain = BloomTerrain::new_alloc();
         let mut sky = BloomSky::new_alloc();
         self.base_mut().add_child(&sky);
-        let mats = ["solid", "cut", "blend"].map(|n| shader(&format!("res://shaders/voxel_{n}.gdshader")));
+        let mats = ["solid", "cut", "blend", "loose"].map(|n| shader(&format!("res://shaders/voxel_{n}.gdshader")));
         let far = shader("res://shaders/far.gdshader");
         {
             let mut t = terrain.bind_mut();
@@ -190,11 +192,12 @@ impl BloomWorld {
         for e in &fresh {
             match e {
                 Event::Block { x, y, z } => terrain.clone().bind_mut().touched(*x, *y, *z),
+                Event::Door { x, y, z } => terrain.clone().bind_mut().redraw(*x, *y, *z),
                 Event::Strike { who, part, dir, force } => cast.strike(*who, *part, *dir, *force),
                 _ => {}
             }
         }
-        self.news.extend(fresh.into_iter().filter(|e| !matches!(e, Event::Block { .. } | Event::Strike { .. })));
+        self.news.extend(fresh.into_iter().filter(|e| !matches!(e, Event::Block { .. } | Event::Door { .. } | Event::Strike { .. })));
         cast.wind = glam::Vec3::new(wind.x, 0.0, wind.y);
         let store = terrain.bind().store.clone();
         let mut me: Gd<Node3D> = self.base().clone().upcast();
@@ -355,6 +358,9 @@ impl BloomWorld {
                 s.bind_mut().set_ground(w.picture());
             }
             let l = self.pinned.unwrap_or_else(|| w.at(cam.x, cam.y, cam.z, &self.clock));
+            if let Some(sim) = &self.sim {
+                *sim.climate.lock() = (l.rain, 0.3 + (17.0 - l.temp) / 22.0);
+            }
             let inside = tb.store.light(cam.x.floor() as i32, cam.y.floor() as i32, cam.z.floor() as i32);
             let inside = (inside >> 12) as f32 / 15.0;
             let (cx, cz) = ((cam.x / CELL) as i32, (cam.z / CELL) as i32);

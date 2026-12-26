@@ -95,6 +95,9 @@ pub struct Society {
     pub notable: Vec<News>,
     pub rain: f32,
     pub cold: f32,
+    /// what the lord of the place wants of the player, and since when
+    pub owed: f32,
+    pub owed_t: f64,
 }
 
 /// What each kind of place is good for.
@@ -184,6 +187,8 @@ impl Society {
             notable: vec![],
             rain: 0.0,
             cold: 0.3,
+            owed: 0.0,
+            owed_t: 0.0,
             land,
         };
         s.index();
@@ -193,6 +198,13 @@ impl Society {
             }
         }
         s
+    }
+
+    /// Make room in the books for people added since.
+    pub fn grow(&mut self) {
+        let n = self.people.len();
+        self.errands.resize(n, None);
+        self.thoughts.resize_with(n, || None);
     }
 
     /// Work out who lives where and what each building is for. Also after loading.
@@ -883,11 +895,11 @@ impl Society {
         let public = matches!(role, Role::Guard | Role::Captain | Role::Soldier | Role::Teacher | Role::Librarian | Role::Judge | Role::Mayor | Role::Ruler | Role::Priest | Role::Monk | Role::Nurse | Role::Medic | Role::Firefighter | Role::Clerk | Role::Scholar | Role::Gravedigger);
         let wage = role.wage() * hours / 8.0 * (0.6 + 0.8 * skill);
         if let Some(f) = self.lots.get_mut(&l) {
-            let (worth, _) = labour(role, bench, skill, hours, season, f, &mut self.towns[town as usize].market, &mut self.rng);
+            labour(role, bench, skill, hours, season, f, &mut self.towns[town as usize].market, &mut self.rng);
             // passing trade that nobody in particular is behind
             let brisk = if folk::sells(f.trade) { hours * self.rng.range(0.4, 1.8) } else { 0.0 };
             f.coins += brisk;
-            f.took += brisk + worth * 0.0;
+            f.took += brisk;
             let own = f.owner == id;
             let from = if public { &mut self.towns[town as usize].treasury } else { &mut f.coins };
             let n = if own { ((*from - 25.0) * 0.12).clamp(0.0, wage * 3.0) } else { wage.min(from.max(0.0)) };
@@ -1560,12 +1572,8 @@ impl Society {
             self.vacancies(ti);
             self.works(ti);
         }
-        for f in self.lots.values_mut() {
-            f.took = 0.0;
-            f.paid = 0.0;
-            // a shop with nothing in the till borrows
-            f.coins = f.coins.max(4.0);
-        }
+        self.share_out();
+        self.levy();
         self.raids();
     }
 

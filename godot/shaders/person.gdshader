@@ -9,12 +9,17 @@ uniform float shadow_relief : hint_range(0.0, 1.0) = 0.0;
 // Light where this person stands: rgb from lamps, a from the sky.
 instance uniform vec4 cell_light = vec4(0.0, 0.0, 0.0, 1.0);
 instance uniform vec4 wash = vec4(0.0);  // rgb tint, a amount: wet, hurt, scanned
+// One's own arms: x narrows the lens on them, y brings them in front of the world.
+instance uniform vec2 inset = vec2(1.0, 0.0);
 global uniform vec3 sky_ambient;
 
 varying vec3 world_n;
 
 void vertex() {
 	world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	POSITION.xy *= inset.x;
+	POSITION.z = mix(POSITION.z, POSITION.w, inset.y);
 }
 
 void fragment() {
