@@ -86,7 +86,7 @@ func _firms(r: Rect2) -> void:
 		UI.text(self, b.position + Vector2(14, 20), String(f["name"]).capitalize(), 17, UI.PAPER, "round", 0, 330)
 		UI.text(self, b.position + Vector2(14, 39), "%s, %d at work%s" % [("yours" if f["mine"] else ("kept by %s" % f["owner"] if f["owner"] != "" else "nobody's")), f["staff"], "" if f["open"] else ", shut"], 13, UI.PALE, "text", 0, 330)
 		UI.text(self, b.position + Vector2(470, 28), "worth %.0f" % f["value"], 15, UI.SUN, "bold", 2)
-		UI.text(self, b.position + Vector2(490, 28), "%+.1f a day" % f["earn"], 15, UI.LEAF.lightened(0.2) if f["earn"] > 0 else UI.BLOOD.lightened(0.3), "bold")
+		UI.text(self, b.position + Vector2(490, 28), "%+.1f a day" % f["earn"], 15, _tone(f["earn"]), "bold")
 		if f["part"] > 0.0:
 			UI.text(self, b.position + Vector2(640, 28), "%.1f%% yours" % (f["part"] * 100.0), 14, UI.BLOOM, "bold")
 		if not f["mine"]:
@@ -119,7 +119,7 @@ func _own(r: Rect2) -> void:
 		UI.text(self, b.position + Vector2(14, 20), String(f["name"]).capitalize(), 17, UI.PAPER, "round")
 		UI.text(self, b.position + Vector2(14, 39), f["town"], 13, UI.PALE)
 		UI.text(self, b.position + Vector2(520, 28), "all of it" if f["own"] else "%.1f%% of %.0f" % [f["part"] * 100.0, f["value"]], 15, UI.SUN, "bold", 2)
-		UI.text(self, b.position + Vector2(540, 28), "%+.1f a day" % f["earn"], 15, UI.LEAF.lightened(0.2) if f["earn"] > 0 else UI.BLOOD.lightened(0.3), "bold")
+		UI.text(self, b.position + Vector2(540, 28), "%+.1f a day" % f["earn"], 15, _tone(f["earn"]), "bold")
 		if f["part"] > 0.0:
 			button("out%d" % i, Rect2(b.end.x - 170, b.position.y + 8, 156, 31), "Take it out", _deed.bind("divest", f["lot"], 0.0)))
 
@@ -128,3 +128,8 @@ func _deed(what: String, lot: Vector2i, n: float) -> void:
 	word = world.deed(what, lot, n)
 	game.sound("coin" if word == "" else "click", 0.6)
 	d = world.market()
+
+
+## Good days green, bad days red, and nothing much either way in between.
+func _tone(v: float) -> Color:
+	return UI.PALE if absf(v) < 0.05 else (UI.LEAF.lightened(0.2) if v > 0.0 else UI.BLOOD.lightened(0.3))

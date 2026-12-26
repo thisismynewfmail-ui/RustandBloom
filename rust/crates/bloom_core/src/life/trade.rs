@@ -73,7 +73,8 @@ impl Society {
         let s = &land.history.places[ti];
         let cold = folk::chill(&land, s.x, s.z);
         let n = land.towns[ti].lots.len() as u16;
-        let m = &mut self.towns[ti].market;
+        let t = &mut self.towns[ti];
+        let (m, purse) = (&mut t.market, &mut t.treasury);
         // first everybody loads what they have too much of
         for li in 0..n {
             let Some(f) = self.lots.get_mut(&(ti as u16, li)) else { continue };
@@ -93,8 +94,12 @@ impl Society {
                 let over = (f.stock.count(id) as u16).saturating_sub(keep);
                 if over > 0 {
                     let got = m.sell(id, f.stock.take(id, over) as f32);
-                    f.coins += got;
-                    f.took += got;
+                    if civic(f.trade) {
+                        *purse += got;
+                    } else {
+                        f.coins += got;
+                        f.took += got;
+                    }
                 }
             }
         }
@@ -112,12 +117,17 @@ impl Society {
                 let g = m.good(*id);
                 let price = g.price * 0.85;
                 g.want += (u - have) as f32 * 0.1;
-                let k = (u - have).min(g.stock as u16).min((f.coins * 0.35 / price.max(0.01)) as u16);
+                let town = civic(f.trade);
+                let k = (u - have).min(g.stock as u16).min((if town { *purse * 0.05 } else { f.coins * 0.35 } / price.max(0.01)) as u16);
                 if k > 0 {
                     g.stock -= k as f32;
                     f.stock.give(*id, k);
-                    f.coins -= price * k as f32;
-                    f.paid += price * k as f32;
+                    if town {
+                        *purse -= price * k as f32;
+                    } else {
+                        f.coins -= price * k as f32;
+                        f.paid += price * k as f32;
+                    }
                 }
             }
             if matches!(f.trade, TAILOR | COBBLER | DEPARTMENT) && f.stock.iter().filter(|s| s.wear.is_some()).count() < 7 {
@@ -191,5 +201,43 @@ impl Society {
                 _ => r.range(-1.0, 1.6),
             };
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::society::tests::world;
+    use super::*;
+    use crate::time::DAY;
+
+    /// Rob every shop in the world, and see whether a week puts it right.
+    #[test]
+    fn shelves_fill_again() {
+        let mut s = world(5);
+        let shops: Vec<_> = s.lots.iter().filter(|(_, f)| matches!(f.trade, GROCER | BAKERY | BUTCHER | GENERAL) && !f.staff.is_empty()).map(|(l, _)| *l).collect();
+        assert!(shops.len() > 40);
+        for l in &shops {
+            s.lots.get_mut(l).expect("listed above").stock.slots.iter_mut().for_each(|x| *x = None);
+        }
+        let mean = |s: &Society| s.people.iter().skip(2).filter(|p| p.alive()).map(|p| p.coins).sum::<f32>() / s.count() as f32;
+        let before = mean(&s);
+        s.advance(s.clock.t + 7.0 * DAY);
+        let full = shops.iter().filter(|l| s.lots[*l].stock.iter().map(|x| x.n as u32).sum::<u32>() >= 12).count();
+        eprintln!("{full} of {} shops have something to sell; a purse holds {before:.0} then {:.0}", shops.len(), mean(&s));
+        assert!(full * 10 >= shops.len() * 7);
+        assert!((0.6..1.6).contains(&(mean(&s) / before)));
+        // what the town keeps, the town pays for
+        assert!(s.lots.values().filter(|f| civic(f.trade)).all(|f| f.paid == 0.0));
+        assert!(s.towns.iter().filter(|t| t.folk.len() > 20 && t.treasury < 1.0).count() * 20 < s.towns.len());
+    }
+
+    #[test]
+    fn nobody_buys_the_watch() {
+        let mut s = world(5);
+        s.people[1].died = None;
+        s.people[1].coins = 1e6;
+        let l = *s.lots.iter().find(|(_, f)| f.trade == WATCH_HOUSE).expect("somebody keeps the peace").0;
+        assert!(s.buy_firm(PLAYER, l).is_err() && s.invest(PLAYER, l, 50.0).is_err());
+        assert!(!s.firms(l.0).contains(&l));
     }
 }

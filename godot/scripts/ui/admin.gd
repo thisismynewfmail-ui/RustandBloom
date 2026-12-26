@@ -382,7 +382,7 @@ func _panel(r: Rect2) -> void:
 					ix.append(i)
 			rows("bl", Rect2(x, y + 78, w, r.end.y - y - 94), ix.size(), 34.0, func(i, b):
 				button("b%d" % i, b.grow_individual(-36, 0, -4, -4), blocks[ix[i]], func(): block = ix[i], {"on": block == ix[i]})
-				var t: Texture2D = world.icon(ix[i], 0) if ix[i] > 0 else null
+				var t: Texture2D = world.icon(BloomWorld.block_id(blocks[ix[i]]), 0)
 				if t:
 					draw_texture_rect(t, Rect2(b.position, Vector2(30, 30)), false))
 		"items":

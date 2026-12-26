@@ -3,6 +3,7 @@
 use super::folk;
 use super::person::*;
 use super::society::Society;
+use super::trade::civic;
 use crate::civ::arch::{ARCHES, Cat};
 use crate::civ::town::SpotKind;
 
@@ -66,6 +67,9 @@ impl Society {
     /// Buy somebody out of their business altogether.
     pub fn buy_firm(&mut self, who: Id, l: Place) -> Result<f32, String> {
         let owner = self.lots.get(&l).map_or(0, |f| f.owner);
+        if self.lots.get(&l).is_some_and(|f| civic(f.trade)) {
+            return Err("That belongs to the town.".into());
+        }
         if owner == who {
             return Err("It is already yours.".into());
         }
@@ -95,6 +99,9 @@ impl Society {
     pub fn invest(&mut self, who: Id, l: Place, coins: f32) -> Result<f32, String> {
         if coins < 1.0 || self.p(who).coins < coins {
             return Err("You have not got that much.".into());
+        }
+        if self.lots.get(&l).is_some_and(|f| civic(f.trade)) {
+            return Err("That belongs to the town.".into());
         }
         let value = self.firm_value(l);
         let sold: f32 = self.lots.get(&l).map_or(0.0, |f| f.shares.iter().map(|s| s.1).sum());
@@ -247,9 +254,9 @@ impl Society {
         v.sort_by_key(|x| x.0);
         v
     }
-    /// The businesses of a town, busiest first.
+    /// The businesses of a town, busiest first. (The watch house is not a business.)
     pub fn firms(&self, town: u16) -> Vec<Place> {
-        let mut v: Vec<Place> = self.lots.iter().filter(|(l, f)| l.0 == town && (folk::sells(f.trade) || !f.staff.is_empty() && !f.benches.is_empty())).map(|(l, _)| *l).collect();
+        let mut v: Vec<Place> = self.lots.iter().filter(|(l, f)| l.0 == town && !civic(f.trade) && (folk::sells(f.trade) || !f.staff.is_empty() && !f.benches.is_empty())).map(|(l, _)| *l).collect();
         v.sort_by(|a, b| self.lots[b].earn.total_cmp(&self.lots[a].earn).then(a.cmp(b)));
         v
     }

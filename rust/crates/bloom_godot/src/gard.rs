@@ -429,6 +429,11 @@ impl BloomWorld {
     fn blocks() -> PackedStringArray {
         block::BLOCKS.iter().filter(|b| matches!(b.kind, block::Kind::Mat | block::Kind::Glass | block::Kind::Liquid | block::Kind::Leaves)).map(|b| GString::from(b.name)).collect::<Vec<_>>().into()
     }
+    /// The number of a block, which is also the number of the item one lays it with.
+    #[func]
+    fn block_id(name: GString) -> i64 {
+        block::by_name(&name.to_string()).map_or(0, |s| block::id(s) as i64)
+    }
     /// Stand a piece of furniture.
     #[func]
     fn stand(&self, item_id: i64, at: Vector3, turn: f32, culture: i64, tier: i64) -> bool {

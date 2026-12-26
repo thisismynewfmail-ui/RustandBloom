@@ -269,7 +269,7 @@ func _box(r: Rect2) -> void:
 	var px := 60.0
 	grid(box, r.position + Vector2(0, 20), 0, mini(v.size(), 35), 5, px, "me")
 	if bench > 0:
-		button("back", Rect2(r.position.x, r.end.y - 94, r.size.x, 38), "Back to the bench", func(): box = null; refresh(), {"icon": "arrow"})
+		button("back", Rect2(r.position.x, r.end.y - 94, r.size.x, 38), "Back to the bench", func(): box = null; refresh(), {"icon": "back"})
 	button("all", Rect2(r.position.x, r.end.y - 48, r.size.x, 40), "Take everything", _take_all, {"icon": "hand"})
 
 
