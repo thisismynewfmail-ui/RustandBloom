@@ -64,7 +64,8 @@ seconds, skill.
 
 **A garment.** A line at the end of `defs!` in `body/wardrobe.rs`: slot, form, cut, cloth, colours, patterns,
 who wears it, tags, formality, warmth, protection, price. The cut fits every body; people reach for it by its
-tags. Never remove or loosen the inner slots.
+tags. A length for `skirt` in its cut is all it takes to make it hang: [cloth](systems/cloth.md). Never remove or
+loosen the inner slots.
 
 **A creature.** A line at the end of `kinds!` in `life/beast.rs`, its body in `world/fauna.rs` (`build`), and
 where it lives in `Stage::stock`. A machine also needs a model: see [beasts](systems/beasts.md).
@@ -117,15 +118,16 @@ ought to be told. Gossip, journals, news and the language model take it from the
 
 **A screen.** A script that `extends Screen`, with `begin`, `paint` and perhaps `finish` and `key`; its name in
 `SCREENS` in `godot/scripts/game.gd`; `game.open("name", {...})`. [Screens](systems/screens-and-bridge.md)
-explains the kit.
+has the recipe, and [the interface](systems/interface.md) the kit and what the colours mean.
 
 **Something handed to every player at the start.** A pair in `WELCOME` in `life/hands.rs`, at the end. Players who
 began earlier get it when they come back.
 
 **A switch in F6:** [switches](systems/creative-and-switches.md).
 **A sound.** An arm in `make` in `sound.rs`, and its name in `Event::Sound { name: "yours", .. }`. A test fails if
-the simulation asks for one nobody has made. **An icon.** An arm in `shape` in `world/glyph.rs`, and its name in
-`NAMES`. **A plate, pill or frame.** A line in `KINDS` in `world/plate.rs`.
+the simulation asks for one nobody has made. **A pictogram.** A line in `SHAPES` in `world/glyph.rs`. **A key, a frame,
+any piece of metal.** An arm in `sheets` in `world/plate.rs`, and its name in `KINDS`. Both are explained under
+[the interface](systems/interface.md).
 
 ### The language model
 

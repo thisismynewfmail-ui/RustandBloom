@@ -61,18 +61,23 @@ func failed(why: String) -> void:
 
 func paint() -> void:
 	var a := clampf(age / 0.8, 0.0, 1.0)
-	var dark := Color(0.04, 0.02, 0.06, 0.55 * a)
-	draw_polygon([Vector2.ZERO, Vector2(760, 0), Vector2(620, size.y), Vector2(0, size.y)], [dark, Color(dark, 0), Color(dark, 0), dark])
-	# the name, half in iron and half in flower
-	var p := Vector2(64, 150)
-	UI.text(self, p + Vector2(4, 6), "Rust", 116, Color(0, 0, 0, 0.5 * a), "title")
-	UI.text(self, p, "Rust", 116, Color(UI.RUST.lightened(0.18), a), "title")
-	var w := UI.font("title").get_string_size("Rust", HORIZONTAL_ALIGNMENT_LEFT, -1, 116).x
-	UI.text(self, p + Vector2(w + 22, 0), "&", 74, Color(UI.PAPER, a), "title")
-	UI.text(self, p + Vector2(w + 84, 0), "Bloom", 116, Color(UI.BLOOM, a), "title")
-	UI.sprig(self, p + Vector2(w + 300, -86), 1.0, 1.7)
-	UI.sprig(self, p + Vector2(40, 22), -1.0, 1.0)
-	UI.text(self, p + Vector2(6, 36), "everything here was planted", 19, Color(UI.PALE, a), "light")
+	var dark := Color(0.0, 0.03, 0.035, 0.86 * a)
+	draw_polygon([Vector2.ZERO, Vector2(900, 0), Vector2(700, size.y), Vector2(0, size.y)], [dark, Color(dark, 0), Color(dark, 0), dark])
+	if page == "" or making:
+		_wires(a)
+	# the name: half of it in old iron, half of it in light
+	var p := Vector2(70, 142)
+	var px := 80
+	UI.shadow(self, Rect2(p + Vector2(0, -50), Vector2(820, 36)), 60, 0.22)
+	UI.emboss(self, p + Vector2(1.5, 2.5), "RUST", px, 0, -1.0, Color("4a2417", a))
+	UI.emboss(self, p, "RUST", px, 0, -1.0, Color("b7795a", a))
+	var w := UI.width("RUST", px, "head")
+	UI.lit(self, p + Vector2(w + 24, -4), "&", 50, Color(UI.SILVER, a), "head")
+	var x := p.x + w + 24 + UI.width("&", 50, "head") + 24
+	UI.lit(self, Vector2(x, p.y), "BLOOM", px, Color(UI.GLOW, a), "head")
+	UI.vine(self, Vector2(x + UI.width("BLOOM", px, "head") * 0.72, p.y - 62), 1.0, 1.7)
+	draw_rect(Rect2(p + Vector2(2, 18), Vector2(minf(age * 900.0, x + UI.width("BLOOM", px, "head") - p.x - 4), 2)), Color(UI.EDGE, a))
+	UI.text(self, p + Vector2(3, 44), "> everything here was planted" + ("_" if fmod(age, 1.0) < 0.5 else ""), 19, Color(UI.CYAN, a), "mono")
 	if making:
 		_making()
 		return
@@ -80,28 +85,90 @@ func paint() -> void:
 		"new": _new()
 		"load": _load()
 		_: _front()
-	UI.text(self, Vector2(size.x - 20, size.y - 16), "For adults. Contains horror, violence and gore.", 14, Color(UI.PALE, 0.7), "text", 2)
+	UI.over(self, Vector2(size.x - 20, size.y - 16), "For adults. Contains horror, violence and gore.", 14, Color(UI.TEXT, 0.8), "text", 2)
+
+
+## Roots, or wires: they come out of the dark and go into the panel.
+func _wires(a: float) -> void:
+	var sway := func(i: int) -> Vector2: return Vector2(sin(age * 0.31 + i * 1.7) * 7.0, cos(age * 0.23 + i * 2.3) * 5.0)
+	var low := size.y
+	var set := [
+		[Vector2(-30, 60), Vector2(240, 30), Vector2(150, 330), Vector2(-60, -190), 24.0, Color("12463a")],
+		[Vector2(-30, 240), Vector2(130, -30), Vector2(110, 420), Vector2(-150, -50), 15.0, Color("2b3a40")],
+		[Vector2(-30, low - 190), Vector2(240, -60), Vector2(330, low - 230), Vector2(20, 170), 20.0, Color("0f5a46")],
+		[Vector2(-30, low - 60), Vector2(330, 40), Vector2(480, low - 270), Vector2(30, 260), 28.0, Color("2a2f34")],
+		[Vector2(120, low + 30), Vector2(40, -170), Vector2(420, low - 250), Vector2(0, 120), 11.0, Color("1d8a4a")],
+		[Vector2(430, low + 30), Vector2(-60, -190), Vector2(560, low - 300), Vector2(-20, 170), 17.0, Color("184f42")],
+		[Vector2(700, low + 30), Vector2(-30, -200), Vector2(590, low - 340), Vector2(120, 120), 9.0, Color("3a3f45")],
+	]
+	for i in set.size():
+		var s: Array = set[i]
+		var j: Vector2 = sway.call(i)
+		UI.cable(self, UI.curve(s[0], s[1] + j, s[2], s[3] - j), s[4], Color(s[5], a))
+
+
+## A sheet of glass with a terminal on it, leaning away. Returns the space inside.
+func _terminal(at: Vector2, s: Vector2) -> Rect2:
+	slant(Transform2D(Vector2(1.0, -0.085), Vector2(0.0, 1.0), at))
+	var r := Rect2(Vector2.ZERO, s)
+	draw_rect(r.grow(9.0), Color(0.0, 0.01, 0.01, 0.55))
+	draw_rect(r.grow(5.0), Color("26241f"))
+	draw_rect(r, Color("141310"))
+	UI.scan(self, r)
+	UI.frame(self, r, UI.WIRE, 1.6)
+	UI.frame(self, r.grow(2.5), Color(UI.WIRE, 0.18), 2.5)
+	hot("sheet", r, Callable())
+	return r.grow_individual(-18, -14, -18, -14)
 
 
 func _front() -> void:
 	var v := []
 	if worlds.size() > 0:
-		v.append(["Continue", "play", func(): _open(worlds[0])])
-	v.append(["New world", "grow", func(): page = "new"; _sketch()])
+		v.append(["Continue", "<%s>" % worlds[0]["name"], func(): _open(worlds[0])])
+	v.append(["New world", "<%s>" % o["name"], func(): page = "new"; _sketch()])
 	if worlds.size() > 0:
-		v.append(["Saved worlds", "book", func(): page = "load"])
-	v.append(["Settings", "gear", func(): game.open("settings")])
-	v.append(["Quit", "door", func(): game.leave()])
+		v.append(["Saved worlds", "<%d>" % worlds.size(), func(): page = "load"])
+	v.append(["Settings", "<adjust>", func(): game.open("settings")])
+	v.append(["Quit", "<sleep>", func(): game.leave()])
+	var q := _terminal(Vector2(74, 262), Vector2(600, 74 + v.size() * 56))
+	UI.lit(self, q.position + Vector2(0, 20), ">MAIN MENU", 25, UI.CYAN, "mono")
 	for i in v.size():
-		var t := clampf((age - 0.25 - i * 0.06) / 0.3, 0.0, 1.0)
-		button("f%d" % i, Rect2(64 - (1.0 - t) * 60.0, 250 + i * 72, 330, 56), v[i][0], v[i][2], {"icon": v[i][1], "size": 25})
+		var t := clampf((age - 0.25 - i * 0.08) / 0.3, 0.0, 1.0)
+		var k := "f%d" % i
+		var b := Rect2(q.position.x - 8, q.position.y + 40 + i * 56, q.size.x + 16, 50)
+		var on := warm(k)
+		if on > 0.0:
+			draw_rect(b, Color(UI.WIRE, 0.20 * on))
+			draw_rect(Rect2(b.position, Vector2(4, b.size.y)), Color(UI.CYAN, on))
+		var y := b.get_center().y + 9
+		var col := UI.CYAN.lerp(Color.WHITE, on * 0.7)
+		# it types itself
+		var s := "[%s]" % v[i][0]
+		s = s.left(int(s.length() * t))
+		UI.lit(self, Vector2(b.position.x + 16, y), s, 27, col, "mono")
+		if t >= 1.0:
+			var rest := UI.fit(v[i][1], 21, "mono", 230.0)
+			var x0 := b.position.x + 30 + UI.width(s, 27, "mono")
+			var x1 := b.end.x - 14 - UI.width(rest, 21, "mono")
+			var dot := x0
+			while dot < x1 - 14.0:
+				draw_rect(Rect2(dot, y - 3, 2.5, 2.5), Color(UI.CYAN, 0.45))
+				dot += 13.0
+			UI.text(self, Vector2(x1, y - 1), rest, 21, Color(col, 0.85), "mono")
+		hot(k, b, v[i][2])
+	slant()
 	if worlds.size() > 0:
-		UI.text(self, Vector2(410, 285), "%s, %s" % [worlds[0]["name"], worlds[0].get("when", "")], 15, UI.PALE)
+		UI.over(self, Vector2(86, 262 + 74 + v.size() * 56 + 32), "%s, %s" % [worlds[0]["name"], worlds[0].get("when", "")], 15, UI.TEXT)
 	if word != "":
-		para(Vector2(64, size.y - 120), word, 640, 16, UI.SUN)
+		para(Vector2(74, size.y - 120), word, 640, 16, UI.AMBER)
 	var fav: Dictionary = Prefs.v["favourite"]
 	if fav.has("name"):
-		UI.text(self, Vector2(size.x - 260, size.y - 52), "%s, %s" % [fav["name"], fav.get("role", "")], 22, UI.PAPER, "title", 1)
+		var s := "%s, %s" % [fav["name"], fav.get("role", "")]
+		var w := UI.width(s, 17, "label") + 44
+		var b := Rect2(size.x - 260 - w * 0.5, size.y - 78, w, 36)
+		UI.shadow(self, b, 8)
+		UI.plate(self, "strip", b)
+		UI.lit(self, Vector2(b.get_center().x, b.position.y + 24), s, 17, UI.GLOW, "label", 1)
 
 
 # ------------------------------------------------------------- beginning
@@ -111,43 +178,52 @@ func _sketch() -> void:
 
 
 func _new() -> void:
-	var r := Rect2(56, 212, 700, size.y - 246)
-	UI.panel(self, r, 20, UI.ENAMEL.darkened(0.08))
+	var r := Rect2(56, 208, 800, size.y - 232)
 	hot("sheet", r, Callable())
-	var x := r.position.x + 26
-	var y := r.position.y + 22
-	UI.text(self, Vector2(x, y + 14), "The world", 21, UI.SUN, "round")
-	y += 26
-	UI.text(self, Vector2(x, y + 24), "Name", 16, UI.PALE, "bold")
-	field("name", Rect2(x + 74, y, 250, 34), o["name"], func(t): o["name"] = t)
-	UI.text(self, Vector2(x + 344, y + 24), "Seed", 16, UI.PALE, "bold")
-	field("seed", Rect2(x + 396, y, 160, 34), str(o["seed"]), func(t): o["seed"] = int(t) if String(t).is_valid_int() else String(t).hash())
-	knob("dice", Vector2(x + 588, y + 17), 17, "swap", func(): o["seed"] = randi() % 1000000; o["name"] = BloomArt.word(o["seed"]), false, "Another world")
-	y += 44
-	toggle("lore", Rect2(x, y, 310, 30), "Language model writes the lore", o["lore"], func(v): o["lore"] = v, "Histories, books and names are told by the model in Settings, on top of the world's own reckoning")
-	toggle("mind", Rect2(x + 330, y, 310, 30), "True LLM Mode", o["mind"], func(v): o["mind"] = v, "The model is everyone's mind. Slow, and strange.")
+	var q := _window(r, "New world", "grow")
+	var x := q.position.x
+	var y := q.position.y
+	var wide := q.size.x
+	y += UI.heading(self, Vector2(x, y), "The world", wide)
+	UI.text(self, Vector2(x, y + 24), "Name", 16, UI.TEXT, "bold")
+	field("name", Rect2(x + 60, y, 276, 36), o["name"], func(t): o["name"] = t)
+	UI.text(self, Vector2(x + 358, y + 24), "Seed", 16, UI.TEXT, "bold")
+	field("seed", Rect2(x + 408, y, 180, 36), str(o["seed"]), func(t): o["seed"] = int(t) if String(t).is_valid_int() else String(t).hash())
+	knob("dice", Vector2(x + 622, y + 18), 19, "swap", func(): o["seed"] = randi() % 1000000; o["name"] = BloomArt.word(o["seed"]), false, "Another world")
 	y += 46
-	draw_line(Vector2(x, y - 6), Vector2(r.end.x - 26, y - 6), Color(UI.INK, 0.4), 2.0)
-	UI.text(self, Vector2(x, y + 20), "You", 21, UI.SUN, "round")
-	y += 32
-	field("given", Rect2(x, y, 210, 34), me["given"], func(t): me["given"] = t, "Given name")
-	field("family", Rect2(x + 222, y, 210, 34), me["family"], func(t): me["family"] = t, "Family name")
-	button("sex", Rect2(x + 446, y, 100, 34), "Man" if me["male"] else "Woman", func(): me["male"] = not me["male"]; _sketch())
-	knob("face", Vector2(x + 588, y + 17), 17, "swap", func(): me["seed"] = randi() % 1000000; _sketch(), false, "Another face")
+	toggle("lore", Rect2(x, y, 330, 30), "Language model writes the lore", o["lore"], func(v): o["lore"] = v, "Histories, books and names are told by the model in Settings, on top of the world's own reckoning")
+	toggle("mind", Rect2(x + 358, y, 310, 30), "True LLM Mode", o["mind"], func(v): o["mind"] = v, "The model is everyone's mind. Slow, and strange.")
+	y += 44
+	y += UI.heading(self, Vector2(x, y), "You", wide)
+	field("given", Rect2(x, y, 226, 36), me["given"], func(t): me["given"] = t, "Given name")
+	field("family", Rect2(x + 238, y, 226, 36), me["family"], func(t): me["family"] = t, "Family name")
+	button("sex", Rect2(x + 476, y - 1, 118, 38), "Man" if me["male"] else "Woman", func(): me["male"] = not me["male"]; _sketch(), {"icon": "person"})
+	knob("face", Vector2(x + 622, y + 18), 19, "swap", func(): me["seed"] = randi() % 1000000; _sketch(), false, "Another face")
 	y += 48
-	UI.text(self, Vector2(x, y + 22), "Age", 16, UI.PALE, "bold")
-	slider("age", Rect2(x + 54, y, 360, 30), me["age"], 18.0, 75.0, _age, "%d" % int(me["age"]), 1.0)
-	y += 42
-	UI.text(self, Vector2(x, y + 16), "Of the people of", 16, UI.PALE, "bold")
+	UI.text(self, Vector2(x, y + 22), "Age", 16, UI.TEXT, "bold")
+	slider("age", Rect2(x + 60, y, 404, 30), me["age"], 18.0, 75.0, _age, "%d" % int(me["age"]), 1.0)
+	y += 44
+	UI.text(self, Vector2(x, y + 14), "Of the people of", 16, UI.TEXT, "bold")
 	y += 24
+	var cw := (wide - 16.0) / 3.0
 	for i in FOLK.size():
-		button("c%d" % i, Rect2(x + (i % 3) * 216, y + (i / 3) * 42, 206, 35), FOLK[i], func(): me["culture"] = i; _sketch(), {"on": me["culture"] == i, "tip": ABOUT[i]})
-	y += 134
-	UI.text(self, Vector2(x, y + 24), "Waking in a", 16, UI.PALE, "bold")
+		button("c%d" % i, Rect2(x + (i % 3) * (cw + 8), y + (i / 3) * 44, cw, 39), FOLK[i], func(): me["culture"] = i; _sketch(), {"on": me["culture"] == i, "tip": ABOUT[i], "icon": "crest%d" % i, "left": true, "size": 16})
+	y += 142
+	UI.text(self, Vector2(x, y + 25), "Waking in a", 16, UI.TEXT, "bold")
 	for i in 3:
-		button("p%d" % i, Rect2(x + 110 + i * 130, y, 120, 35), PLACES[i], func(): me["place"] = PLACES[i].to_lower(), {"on": me["place"] == PLACES[i].to_lower()})
-	button("go", Rect2(r.end.x - 226, r.end.y - 66, 200, 50), "Begin", _begin, {"icon": "grow", "size": 24, "tone": UI.RUST})
-	button("back", Rect2(x, r.end.y - 66, 140, 50), "Back", func(): page = ""; stage.recast(Prefs.v["favourite"]), {"icon": "door"})
+		button("p%d" % i, Rect2(x + 110 + i * 142, y, 134, 38), PLACES[i], func(): me["place"] = PLACES[i].to_lower(), {"on": me["place"] == PLACES[i].to_lower()})
+	button("back", Rect2(x, q.end.y - 52, 160, 52), "Back", func(): page = ""; stage.recast(Prefs.v["favourite"]), {"icon": "back", "tone": "metal", "size": 18})
+	button("go", Rect2(x + wide - 260, q.end.y - 52, 260, 52), "Begin", _begin, {"icon": "grow", "size": 23, "tone": "amber"})
+
+
+## A frame at the left of the page, with a key that leads back.
+func _window(r: Rect2, title: String, icon: String) -> Rect2:
+	var q := UI.window(self, r, title, icon, "lamp", 0.86 + 0.14 * sin(age * 2.1))
+	var x := Rect2(r.end.x - 38.4, r.position.y + 9.0, 31, 31)
+	UI.plate(self, "lkey_hot" if warm("close") > 0.4 else "lkey", x)
+	UI.stamp(self, x.get_center(), "close", 20.0)
+	hot("close", x, func(): page = ""; stage.recast(Prefs.v["favourite"]), "Back")
+	return q
 
 
 func _age(v: float) -> void:
@@ -172,34 +248,44 @@ func _begin() -> void:
 
 
 func _making() -> void:
-	var r := Rect2(56, size.y - 330, minf(size.x - 112, 900), 280)
-	UI.panel(self, r, 20, UI.NIGHT)
+	var at := Vector2(70, size.y - 352)
+	var q := _terminal(at + Vector2(0, 60), Vector2(minf(size.x - 180, 940), 250))
+	UI.lit(self, q.position + Vector2(0, 18), ">GENESIS  %d%%" % int(done * 100.0), 23, UI.CYAN, "mono")
 	for i in told.size():
-		var a := 1.0 - (told.size() - 1 - i) * 0.12
-		UI.text(self, r.position + Vector2(26, 40 + i * 23), told[i], 16, Color(UI.PAPER if i == told.size() - 1 else UI.PALE, a), "text", 0, r.size.x - 50)
-	UI.tube(self, Rect2(r.position.x + 24, r.end.y - 38, r.size.x - 48, 20), done, UI.BLOOM.lerp(UI.RUST, 0.3))
-	UI.text(self, Vector2(r.position.x + 26, r.position.y - 14), HINTS[int(age / 7.0) % HINTS.size()], 17, UI.PALE, "light")
+		var a := 1.0 - (told.size() - 1 - i) * 0.10
+		var last := i == told.size() - 1
+		UI.text(self, q.position + Vector2(0, 44 + i * 19), ("> " if last else "  ") + String(told[i]) + ("_" if last and fmod(age, 0.6) < 0.3 else ""), 17, Color(UI.CYAN if last else UI.WIRE, a), "mono", 0, q.size.x)
+	UI.bar(self, Rect2(q.position.x, q.end.y - 14, q.size.x, 22), done, "ice")
+	slant()
+	UI.over(self, Vector2(74, size.y - 18), HINTS[int(age / 7.0) % HINTS.size()], 17, UI.TEXT)
 
 
 # ------------------------------------------------------------- going back
 
 func _load() -> void:
-	var r := Rect2(56, 212, 760, size.y - 246)
-	UI.panel(self, r, 20, UI.ENAMEL.darkened(0.08))
+	var r := Rect2(56, 208, 840, size.y - 232)
 	hot("sheet", r, Callable())
-	rows("w", Rect2(r.position + Vector2(20, 18), r.size - Vector2(40, 96)), worlds.size(), 100.0, func(i: int, b: Rect2):
+	var q := _window(r, "Saved worlds", "disk")
+	rows("w", Rect2(q.position, q.size - Vector2(0, 66)), worlds.size(), 104.0, func(i: int, b: Rect2):
 		var w: Dictionary = worlds[i]
 		var k := "w%d" % i
-		draw_style_box(UI.box(UI.DEEP.lerp(UI.ENAMEL, snappedf(warm(k), 0.25)), UI.INK, 2, 12), b.grow_individual(0, 0, -6, -8))
+		var c := b.grow_individual(0, 0, -4, -8)
+		UI.card(self, c, UI.CARD if warm(k) < 0.4 else UI.CARD_HIGH, UI.EDGE if warm(k) < 0.4 else UI.ICE)
 		var t: Texture2D = w.get("pic")
+		var f := Rect2(c.position + Vector2(9, 9), Vector2(138, 78))
+		draw_rect(f.grow(1.5), Color("000806"))
 		if t:
-			draw_texture_rect(t, Rect2(b.position + Vector2(8, 8), Vector2(134, 76)), false)
-		UI.text(self, b.position + Vector2(158, 34), w["name"], 28, UI.PAPER, "title")
-		UI.text(self, b.position + Vector2(158, 56), w.get("who", ""), 15, UI.PALE)
-		UI.text(self, b.position + Vector2(158, 76), w.get("when", ""), 14, UI.PALE)
-		hot(k, b, _open.bind(w))
-		knob("x%d" % i, Vector2(b.end.x - 34, b.position.y + 46), 15, "bin", _burn.bind(w), false, "Press twice to destroy this world", UI.RUST))
-	button("back", Rect2(r.position.x + 24, r.end.y - 66, 140, 50), "Back", func(): page = "", {"icon": "door"})
+			draw_texture_rect(t, f, false, Color(0.86, 1.0, 0.96))
+			UI.scan(self, f)
+		else:
+			UI.icon(self, f.get_center() - Vector2(0, 8), "globe", 30, UI.FAINT)
+			UI.text(self, f.get_center() + Vector2(0, 26), "no picture", 12, UI.FAINT, "mono", 1)
+		UI.lit(self, c.position + Vector2(164, 35), w["name"], 23, UI.GLOW, "label", 0, c.size.x - 230)
+		UI.text(self, c.position + Vector2(164, 59), w.get("who", ""), 16, UI.TEXT, "text", 0, c.size.x - 230)
+		UI.text(self, c.position + Vector2(164, 80), w.get("when", ""), 15, UI.DIM, "text", 0, c.size.x - 230)
+		hot(k, c, _open.bind(w))
+		knob("x%d" % i, Vector2(c.end.x - 32, c.get_center().y), 18, "bin", _burn.bind(w), _doomed == w["folder"], "Press twice to destroy this world", UI.RED))
+	button("back", Rect2(q.position.x, q.end.y - 52, 160, 52), "Back", func(): page = "", {"icon": "back", "tone": "metal", "size": 18})
 
 
 var _doomed := ""

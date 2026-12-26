@@ -7,7 +7,6 @@ use crate::conv;
 use bloom_core::anim::{Act, Animator, Drive, Stance, Style};
 use bloom_core::anim::expr::Signs;
 use bloom_core::body::build::{self, Mark, MarkKind, PersonLook, PersonMesh};
-use bloom_core::body::wardrobe::{Extra, Slot};
 use bloom_core::mood::Mood;
 use bloom_core::body::face::{self, FaceState, Glint};
 use bloom_core::body::skeleton::*;
@@ -31,6 +30,8 @@ pub struct NpcRig {
     pub face: FaceState,
     pub anim: Option<Animator>,
     shadow: Option<godot::classes::geometry_instance_3d::ShadowCastingSetting>,
+    /// how high the top of them is when they stand, hat and all, in blocks
+    pub top: f32,
     #[init(val = 1)]
     pub layer: u32,
     #[init(val = Vector2::new(1.0, 0.0))]
@@ -116,13 +117,9 @@ impl NpcRig {
             m.set_shader_parameter("atlas", &ft.to_variant());
             inst.set_surface_override_material(1, &m);
         }
-        let hangs = [Slot::OuterTop, Slot::OuterBottom, Slot::Jacket]
-            .iter()
-            .filter_map(|s| look.outfit.get(*s))
-            .any(|g| g.def().cut.skirt > 0.0 || g.def().cut.extra == Extra::Cape);
         let style = Style::of(look.pheno.male, look.pheno.temper.extra, look.pheno.temper.neuro, 0.6);
         let old = self.anim.take();
-        let mut anim = Animator::new(p.shape.clone(), style, hangs, true, look.seed);
+        let mut anim = Animator::new(p.shape.clone(), style, true, look.seed);
         if let Some(o) = old {
             // a change of coat should not break one's stride
             anim.pose = o.pose;
@@ -131,6 +128,7 @@ impl NpcRig {
         self.anim = Some(anim);
         self.face_tex = Some(ft);
         self.face_key = self.face.key();
+        self.top = p.body.pos.iter().map(|q| q[1]).fold(0.0, f32::max);
         self.person = Some(p);
         self.look = Some(look);
         self.apply();
@@ -278,6 +276,21 @@ impl NpcRig {
         let (f, b) = [(Fringe::Swept, Back::Ponytail), (Fringe::Curtain, Back::Long), (Fringe::Blunt, Back::Bob), (Fringe::Wispy, Back::Curly), (Fringe::Spiky, Back::Short)][cut.rem_euclid(5) as usize];
         (l.hair.fringe, l.hair.back) = (f, b);
         l.outfit.put(wardrobe::Garment::named(&hat.to_string(), 0x7A2230, 0x202028, wardrobe::Pattern::Solid, 1));
+        self.set_look(l);
+    }
+
+    /// The standard character in other clothes, by what `wardrobe` calls them: for seeing how
+    /// they hang. `worn` is how good they are, 1 new .. 5 rags.
+    #[func]
+    fn build_dressed(&mut self, what: PackedStringArray, tone: Color, worn: i32) {
+        use bloom_core::body::wardrobe::{Garment, Pattern, Slot};
+        self.build_reference();
+        let Some(mut l) = self.look.clone() else { return };
+        l.outfit.items.retain(|g| !matches!(g.slot(), Slot::OuterTop | Slot::OuterBottom | Slot::Jacket));
+        let hex = |c: Color| (((c.r * 255.0) as u32) << 16) | (((c.g * 255.0) as u32) << 8) | (c.b * 255.0) as u32;
+        for n in what.as_slice() {
+            l.outfit.put(Garment::named(&n.to_string(), hex(tone), hex(tone.darkened(0.55)), Pattern::Solid, worn.clamp(1, 5) as u8));
+        }
         self.set_look(l);
     }
 

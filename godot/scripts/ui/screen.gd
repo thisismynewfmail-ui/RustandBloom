@@ -1,7 +1,7 @@
 class_name Screen
 extends Control
-## A sheet of enamel with things to press on it. Screens paint themselves every frame
-## and say, while painting, what can be pressed.
+## A window: black glass in a metal frame, with things to press on it. Screens paint themselves
+## every frame and say, while painting, what can be pressed.
 
 var _skins := []
 var game: Node
@@ -26,12 +26,14 @@ var _used := {}
 var _rolls := {}
 var _boxes := {}
 var _fresh := 0.0
+var _slant := Transform2D.IDENTITY  # how what is being drawn now lies on the page
 
 
 func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 
 
 ## Override: draw everything.
@@ -70,8 +72,10 @@ func _process(dt: float) -> void:
 
 
 func _draw() -> void:
+	UI.tune(self)
 	_hot.clear()
 	_used.clear()
+	_slant = Transform2D.IDENTITY
 	_tip = ""
 	_card = null
 	mouse = get_local_mouse_position()
@@ -83,7 +87,7 @@ func _draw() -> void:
 	# whatever is topmost under the mouse
 	over = ""
 	for i in range(_hot.size() - 1, -1, -1):
-		if _hot[i][0].has_point(mouse):
+		if _under(_hot[i], mouse):
 			over = _hot[i][1]
 			if _hot[i][4] != "":
 				_tip = _hot[i][4]
@@ -94,15 +98,12 @@ func _draw() -> void:
 		var r := Rect2(mouse - Vector2(27, 27), Vector2(54, 54))
 		var s: Dictionary = held["item"].duplicate()
 		s["n"] = held["n"]
+		UI.brackets(self, r.grow(4), UI.GLOW, 8.0)
 		UI.stack(self, r, s, world)
 	elif _card != null:
-		UI.card(self, mouse, _card[0], _card[1])
+		UI.explain(self, mouse, _card[0], _card[1])
 	elif _tip != "":
-		var w := UI.font().get_string_size(_tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-		var r := Rect2(mouse + Vector2(16, 18), Vector2(w + 22, 28))
-		r.position = r.position.min(size - r.size - Vector2(8, 8))
-		draw_style_box(UI.box(UI.NIGHT, UI.BRASS, 1, 9, 5), r)
-		UI.text(self, r.position + Vector2(11, 19), _tip, 15)
+		UI.hint(self, mouse, _tip)
 
 
 ## 0 cold .. 1 the mouse is on it.
@@ -112,79 +113,146 @@ func warm(id: String) -> float:
 
 
 func hot(id: String, r: Rect2, fn: Callable, tip := "", alt := Callable()) -> void:
-	_hot.append([r, id, fn, alt, tip])
+	_hot.append([r, id, fn, alt, tip, _slant.affine_inverse()])
 
 
+static func _under(h: Array, p: Vector2) -> bool:
+	return h[0].has_point(h[5] * p)
+
+
+## What follows lies on the page like this, and so does what can be pressed in it.
+func slant(t := Transform2D.IDENTITY) -> void:
+	_slant = t
+	draw_set_transform_matrix(t)
+
+
+## A key with a word on it. `o`: `tone` (green, amber, red, metal), `on`, `off`, `icon`, `size`,
+## `left` (the word starts at the left), `tip`, and `alt` for the other mouse button.
 func button(id: String, r: Rect2, label: String, fn: Callable, o := {}) -> void:
 	var off: bool = o.get("off", false)
 	var on: bool = o.get("on", false)
-	var w := snappedf(warm(id), 0.25) if not off else 0.0
-	var tone: Color = UI.LEAF.darkened(0.25) if on else o.get("tone", UI.ENAMEL)
-	if off:
-		tone = Color("5c5b78")
+	var tone: String = o.get("tone", "green")
+	var hover := warm(id) > 0.4 and not off
 	var q := r
 	if _down == id:
-		q.position.y += 1.5
-	var k: int = o.get("radius", mini(int(r.size.y * 0.42), 14))
-	draw_style_box(UI.box(UI.INK, UI.INK, 0, k + 3, 4), r.grow(3))
-	draw_style_box(UI.box(tone.lerp(UI.PALE, w * 0.6), UI.BRASS if on or w > 0.0 else UI.RUST, 2, k), q)
-	draw_style_box(UI.box(Color(1, 1, 1, 0.12 + 0.05 * w), Color.TRANSPARENT, 0, maxi(k - 4, 2)), Rect2(q.position + Vector2(5, 4), Vector2(q.size.x - 10, q.size.y * 0.36)))
-	var fs: int = o.get("size", clampi(int(r.size.y * 0.44), 13, 26))
-	var col := Color("b8b6c8") if off else UI.PAPER
+		q.position.y += 1.0
+	var kind := {"green": "gkey", "amber": "akey", "red": "rkey", "metal": "mkey"}.get(tone, "gkey") as String
+	var ink: Color = {"green": UI.GLOW, "amber": Color("fff0d0"), "red": Color("ffd4da"), "metal": UI.SILVER}.get(tone, UI.GLOW)
+	if off:
+		kind = "mkey_off" if tone == "metal" else "gkey_off"
+		ink = Color("2c7a64") if tone != "metal" else Color("6b6e7a")
+	elif on:
+		kind = "mkey_on" if tone == "metal" else "gkey_on"
+		ink = UI.GLOW if tone == "metal" else Color("00221a")
+	elif hover:
+		kind += "_hot"
+		if tone == "green":
+			ink = Color("d6f4ff")
+	UI.plate(self, kind, q)
 	var icon: String = o.get("icon", "")
-	var x := 12.0
+	var px := clampf(r.size.y * 0.52, 12.0, 30.0)
+	var fs: int = o.get("size", clampi(int(r.size.y * 0.42), 13, 24))
+	var room := r.size.x - 18.0 - (px + 7.0 if icon != "" and label != "" else 0.0)
+	while label != "" and UI.width(label, fs, "label") > room and fs > 12:
+		fs -= 1
+	var tw := minf(UI.width(label, fs, "label"), room) if label != "" else 0.0
+	var x := q.position.x + (10.0 if o.get("left", false) else (r.size.x - tw - (px + 7.0 if icon != "" and label != "" else 0.0)) * 0.5)
 	if icon != "":
-		var px := minf(r.size.y * 0.72, 40.0)
-		UI.icon(self, q.position + Vector2(8 + px * 0.5, r.size.y * 0.5) if label != "" else q.get_center(), icon, px, Color(1, 1, 1, 0.5 if off else 1.0))
-		x = px + 14.0
+		var at := Vector2(x + px * 0.5, q.get_center().y) if label != "" else q.get_center()
+		if tone == "metal" and not on:
+			UI.stamp(self, at, icon, px, Color(1, 1, 1, 0.4 if off else 1.0))
+		else:
+			UI.icon(self, at, icon, px, ink)
+		x += px + 7.0
 	if label != "":
-		var f := UI.font("round")
-		var tw := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		while tw > r.size.x - x - 8.0 and fs > 11:
-			fs -= 1
-			tw = f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var px: float = x if o.get("left", icon != "") else (r.size.x - tw) * 0.5
-		UI.text(self, q.position + Vector2(px, r.size.y * 0.5 + fs * 0.36), label, fs, col, "round")
+		var y := q.get_center().y + fs * 0.36
+		if tone == "metal" and not on:
+			UI.emboss(self, Vector2(x, y), label, fs, 0, room, ink, "label")
+		else:
+			UI.text(self, Vector2(x, y), label, fs, ink, "label", 0, room)
 	if not off:
 		hot(id, r, fn, o.get("tip", ""), o.get("alt", Callable()))
 	elif o.get("tip", "") != "":
 		hot(id, r, Callable(), o["tip"])
 
 
-func knob(id: String, p: Vector2, r: float, icon: String, fn: Callable, on := false, tip := "", tone := UI.ENAMEL) -> void:
-	var w := warm(id)
-	UI.button(self, p + Vector2(0, 1.5 if _down == id else 0.0), r * (1.0 + 0.06 * w), icon, on, w > 0.5, tone)
+## A square key with a pictogram, `r` from its middle to its sides.
+func knob(id: String, p: Vector2, r: float, icon: String, fn: Callable, on := false, tip := "", light := UI.GLOW) -> void:
+	var q := Rect2(p - Vector2(r, r) + Vector2(0, 1.0 if _down == id else 0.0), Vector2(r, r) * 2.0)
+	UI.key(self, q, icon, 2 if on else (1 if warm(id) > 0.4 else 0), light)
 	hot(id, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), fn, tip)
+
+
+## The pages of a window, side by side. `names`: [what it says, its pictogram].
+func tabs(id: String, r: Rect2, names: Array, at: int, fn: Callable) -> void:
+	var each := r.size.x / names.size()
+	draw_rect(Rect2(r.position.x, r.end.y - 2.0, r.size.x, 2.0), UI.EDGE)
+	for i in names.size():
+		var q := Rect2(r.position.x + i * each, r.position.y, each - 4.0, r.size.y - 2.0)
+		var k := "%s%d" % [id, i]
+		var on := i == at
+		var warmth := warm(k) > 0.4
+		UI.plate(self, "tab_on" if on else ("tab_hot" if warmth else "tab"), q)
+		var s: String = names[i][0]
+		var g: String = names[i][1] if names[i].size() > 1 else ""
+		var px := 17.0
+		var room := each - 20.0 - (px + 6.0 if g != "" else 0.0)
+		var fs := 15
+		while UI.width(s, fs, "label") > room and fs > 12:
+			fs -= 1
+		var tw := minf(UI.width(s, fs, "label"), room)
+		var x := q.get_center().x - (tw + (px + 6.0 if g != "" else 0.0)) * 0.5
+		if g != "":
+			if on:
+				UI.icon(self, Vector2(x + px * 0.5, q.get_center().y + 1), g, px)
+			else:
+				UI.stamp(self, Vector2(x + px * 0.5, q.get_center().y + 1), g, px, Color(1, 1, 1, 1.0 if warmth else 0.75))
+			x += px + 6.0
+		if on:
+			UI.lit(self, Vector2(x, q.get_center().y + fs * 0.36 + 1), s, fs, UI.GLOW, "label", 0, room)
+		else:
+			UI.emboss(self, Vector2(x, q.get_center().y + fs * 0.36 + 1), s, fs, 0, room, UI.SILVER if warmth else UI.STEEL, "label")
+		hot(k, q, fn.bind(i))
 
 
 func slider(id: String, r: Rect2, v: float, lo: float, hi: float, fn: Callable, label := "", step := 0.0) -> void:
 	var t := clampf((v - lo) / (hi - lo), 0.0, 1.0)
-	var bar := Rect2(r.position + Vector2(0, r.size.y * 0.5 - 6), Vector2(r.size.x, 12))
-	UI.tube(self, bar, t, UI.SKY)
-	var p := Vector2(bar.position.x + bar.size.x * t, bar.get_center().y)
-	draw_circle(p, 11.5, UI.INK, true, -1, true)
-	draw_circle(p, 9.5, UI.BRASS.lerp(Color.WHITE, 0.4 * warm(id)), true, -1, true)
-	draw_circle(p - Vector2(2, 3), 3.0, Color(1, 1, 1, 0.6), true, -1, true)
+	var bar := Rect2(r.position + Vector2(0, r.size.y * 0.5 - 8), Vector2(r.size.x, 16))
+	UI.inset(self, bar)
+	var x := bar.position.x + 9.0 + (bar.size.x - 18.0) * t
+	for i in 11:
+		var m := bar.position.x + 9.0 + (bar.size.x - 18.0) * i / 10.0
+		UI.hair(self, Rect2(m - 0.5, bar.end.y + 2.0, 1.0, 3.0), UI.FAINT)
+	var lit := Rect2(bar.position + Vector2(2, 3), Vector2(maxf(x - bar.position.x - 2.0, 0.0), 10))
+	UI.column(self, Rect2(lit.position, lit.size), 1.0, UI.GLOW.darkened(0.25))
+	UI.hair(self, Rect2(lit.position.x, bar.get_center().y - 0.7, lit.size.x, 1.4), Color("b8fff0"))
+	var h := Rect2(x - 8, bar.get_center().y - 13, 16, 26)
+	UI.plate(self, "lkey_hot" if warm(id) > 0.4 or _down == id else "lkey", h)
+	for i in 3:
+		UI.hair(self, Rect2(h.position.x + 4.5, h.get_center().y - 4.5 + i * 4.0, 7.0, 1.2), Color(0.1, 0.1, 0.13, 0.8))
 	if label != "":
-		UI.text(self, r.position + Vector2(r.size.x + 14, r.size.y * 0.5 + 6), label, 16)
+		var q := Rect2(r.position + Vector2(r.size.x + 14, r.size.y * 0.5 - 13), Vector2(maxf(UI.width(label, 16, "label") + 18.0, 70.0), 26))
+		UI.inset(self, q)
+		UI.lit(self, Vector2(q.end.x - 9, q.get_center().y + 6), label, 16, UI.GLOW, "label", 2)
 	hot(id, r.grow_individual(10, 4, 10, 4), Callable())
 	if _down == id:
-		var x := lo + (hi - lo) * clampf((mouse.x - bar.position.x) / bar.size.x, 0.0, 1.0)
+		var y := lo + (hi - lo) * clampf((mouse.x - bar.position.x - 9.0) / (bar.size.x - 18.0), 0.0, 1.0)
 		if step > 0.0:
-			x = snappedf(x, step)
-		if absf(x - v) > (hi - lo) * 0.0005:
-			fn.call(x)
+			y = snappedf(y, step)
+		if absf(y - v) > (hi - lo) * 0.0005:
+			fn.call(y)
 
 
 func toggle(id: String, r: Rect2, label: String, on: bool, fn: Callable, tip := "") -> void:
-	var w := 46.0
-	var bar := Rect2(r.position + Vector2(0, r.size.y * 0.5 - 12), Vector2(w, 24))
-	draw_style_box(UI.box(UI.INK, UI.INK, 0, 14, 3), bar.grow(2))
-	draw_style_box(UI.box(UI.LEAF.darkened(0.2) if on else UI.NIGHT, UI.RUST, 2, 12), bar)
-	var p := bar.position + Vector2(w - 12 if on else 12.0, 12)
-	draw_circle(p, 10.0, UI.INK, true, -1, true)
-	draw_circle(p, 8.4, UI.PAPER.lerp(Color.WHITE, warm(id)), true, -1, true)
-	UI.text(self, r.position + Vector2(w + 12, r.size.y * 0.5 + 6), label, 16)
+	var w := 50.0
+	var bar := Rect2(r.position + Vector2(0, r.size.y * 0.5 - 11), Vector2(w, 22))
+	UI.inset(self, bar)
+	var hover := warm(id) > 0.4
+	var glow := Rect2(bar.position + Vector2(3, 3), Vector2(w - 28, 16)) if on else Rect2(bar.position + Vector2(25, 3), Vector2(w - 28, 16))
+	draw_rect(glow, UI.CARD_HIGH if on else Color("1a0710"))
+	draw_rect(Rect2(glow.get_center() - Vector2(5, 1.5), Vector2(10, 3)) if not on else Rect2(glow.get_center() - Vector2(1.5, 5), Vector2(3, 10)), UI.GLOW if on else Color("8c2338"))
+	UI.plate(self, "lkey_hot" if hover else "lkey", Rect2(bar.position + Vector2(w - 25 if on else 1.0, -1), Vector2(24, 24)))
+	UI.text(self, r.position + Vector2(w + 13, r.size.y * 0.5 + 6), label, 16, UI.GLOW if hover else UI.TEXT, "text", 0, r.size.x - w - 13)
 	hot(id, r, fn.bind(not on), tip)
 
 
@@ -206,7 +274,8 @@ func typing() -> bool:
 ## `look`: another `font`, `size` or `bare`, when whoever asks draws the frame themselves.
 func field(id: String, r: Rect2, text: String, fn: Callable, hint := "", secret := false, enter := Callable(), look := {}) -> void:
 	if not look.get("bare", false):
-		UI.well(self, r, 8)
+		var on: bool = _fields.has(id) and _fields[id].has_focus()
+		UI.card(self, r, UI.CARD_LOW, UI.GLOW if on else UI.EDGE)
 	_used[id] = true
 	var e: LineEdit
 	if _fields.has(id):
@@ -218,11 +287,12 @@ func field(id: String, r: Rect2, text: String, fn: Callable, hint := "", secret 
 		e.secret = secret
 		for k in ["normal", "focus", "read_only"]:
 			e.add_theme_stylebox_override(k, StyleBoxEmpty.new())
-		e.add_theme_font_override("font", look.get("font", UI.font()))
-		e.add_theme_font_size_override("font_size", look.get("size", 17))
-		e.add_theme_color_override("font_color", look.get("tone", UI.PAPER))
-		e.add_theme_color_override("caret_color", UI.BRASS)
-		e.add_theme_color_override("font_placeholder_color", look.get("faint", Color(UI.PALE, 0.45)))
+		e.add_theme_font_override("font", look.get("font", UI.font("label")))
+		e.add_theme_font_size_override("font_size", look.get("size", 16))
+		e.add_theme_color_override("font_color", look.get("tone", UI.GLOW))
+		e.add_theme_color_override("caret_color", UI.AMBER)
+		e.add_theme_color_override("selection_color", UI.CARD_HIGH)
+		e.add_theme_color_override("font_placeholder_color", look.get("faint", UI.FAINT))
 		e.text_changed.connect(fn)
 		if enter.is_valid():
 			e.keep_editing_on_text_submit = true
@@ -242,14 +312,28 @@ func rows(id: String, r: Rect2, n: int, h: float, row: Callable) -> void:
 	var fit := maxi(int(r.size.y / h), 1)
 	var top: int = clampi(_rolls.get(id, 0), 0, maxi(n - fit, 0))
 	_rolls[id] = top
-	_hot.append([r, "roll:" + id, Callable(), Callable(), ""])
+	_hot.append([r, "roll:" + id, Callable(), Callable(), "", _slant.affine_inverse()])
 	for i in range(top, mini(top + fit, n)):
-		row.call(i, Rect2(r.position + Vector2(0, (i - top) * h), Vector2(r.size.x - (14 if n > fit else 0), h)))
+		row.call(i, Rect2(r.position + Vector2(0, (i - top) * h), Vector2(r.size.x - (15 if n > fit else 0), h)))
 	if n > fit:
-		var t := Rect2(r.end.x - 8, r.position.y, 7, r.size.y)
-		draw_style_box(UI.box(UI.NIGHT, UI.INK, 1, 3), t)
-		var k := r.size.y * fit / n
-		draw_style_box(UI.box(UI.BRASS, UI.INK, 1, 3), Rect2(t.position.x, t.position.y + (r.size.y - k) * top / (n - fit), 7, k))
+		var t := Rect2(r.end.x - 9, r.position.y, 8, r.size.y)
+		UI.inset(self, t)
+		var k := maxf(r.size.y * fit / n, 18.0)
+		UI.plate(self, "cap", Rect2(t.position.x, t.position.y + (r.size.y - k) * top / (n - fit), 8, k))
+
+
+## Keys in the side of the window that turn the list `id`, as on any reader. `r` is the window.
+func pager(id: String, r: Rect2, page := 6) -> void:
+	var x := r.end.x - UI.FRAME[4] - 27.0
+	var y := r.end.y - UI.FRAME[3] - 136.0
+	var step := func(d: int) -> void: _rolls[id] = _rolls.get(id, 0) + d
+	for v in [["up2", -page], ["up", -1], ["down", 1], ["down2", page]]:
+		var q := Rect2(x, y, 24, 28 if String(v[0]).ends_with("2") else 24)
+		var k := "turn:%s:%s" % [id, v[0]]
+		UI.plate(self, "gkey_hot" if warm(k) > 0.4 else "gkey", q)
+		UI.icon(self, q.get_center(), v[0], 13.0, UI.ICE if warm(k) > 0.4 else UI.GLOW)
+		hot(k, q, step.bind(v[1]))
+		y += q.size.y + 5.0
 
 
 func roll_to(id: String, i: int) -> void:
@@ -279,7 +363,7 @@ func grid(b: Variant, at: Vector2, first: int, count: int, cols: int, px: float,
 		var j := first + i
 		if j >= v.size():
 			break
-		var r := Rect2(at + Vector2(i % cols, i / cols) * (px + 5), Vector2(px, px))
+		var r := Rect2(at + Vector2(i % cols, i / cols) * (px + UI.GAP), Vector2(px, px))
 		var id := "%s/%d" % [b, j]
 		UI.slot(self, r, j == mark, warm(id) > 0.3)
 		var s = v[j]
@@ -320,14 +404,14 @@ func _gui_input(e: InputEvent) -> void:
 		mouse = e.position
 		var hit = null
 		for i in range(_hot.size() - 1, -1, -1):
-			if _hot[i][0].has_point(mouse):
+			if _under(_hot[i], mouse):
 				hit = _hot[i]
 				break
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP or e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			if e.pressed:
 				var d := -1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1
 				for h in _hot:
-					if String(h[1]).begins_with("roll:") and h[0].has_point(mouse):
+					if String(h[1]).begins_with("roll:") and _under(h, mouse):
 						var k := String(h[1]).substr(5)
 						_rolls[k] = _rolls.get(k, 0) + d * 2
 				wheel(d)
@@ -371,39 +455,82 @@ func wheel(_d: int) -> void:
 
 # ------------------------------------------------------------- common furniture
 
-## A framed sheet that swings in. Returns the space inside.
-func sheet(r: Rect2, title: String, icon := "", tone := UI.ENAMEL) -> Rect2:
-	var t := 1.0 - pow(1.0 - clampf(age / 0.22, 0.0, 1.0), 3.0)
-	r.position.y += (1.0 - t) * 26.0
-	modulate.a = clampf(age / 0.14, 0.0, 1.0)
-	UI.panel(self, r, 20, tone)
-	var bar := Rect2(r.position + Vector2(18, -18), Vector2(UI.font("title").get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x + (92 if icon != "" else 44), 40))
-	UI.pill(self, bar, UI.DEEP)
-	if icon != "":
-		UI.icon(self, bar.position + Vector2(30, 20), icon, 30)
-	UI.text(self, bar.position + Vector2(56 if icon != "" else 20, 30), title, 30, UI.PAPER, "title")
-	UI.sprig(self, r.position + Vector2(r.size.x - 74, 2), 1.0, 0.8)
+## The window itself, which slides in. Returns the glass inside. `lamp`: which light burns in its
+## side (`lamp`, `lamp_red`, `lamp_green`, `lamp_ice`).
+func sheet(r: Rect2, title: String, icon := "", lamp := "lamp") -> Rect2:
+	var t := 1.0 - pow(1.0 - clampf(age / 0.20, 0.0, 1.0), 3.0)
+	r.position.y += (1.0 - t) * 22.0
+	modulate.a = clampf(age / 0.12, 0.0, 1.0)
+	r = UI.snap(r)
+	var q := UI.window(self, r, title, icon, lamp, 0.86 + 0.14 * sin(age * 2.1))
 	hot("sheet", r, Callable())
-	knob("close", r.position + Vector2(r.size.x - 10, 10), 15, "cross", close, false, "Close", UI.RUST)
-	return Rect2(r.position + Vector2(22, 34), r.size - Vector2(44, 54))
+	shut_key("close", r, close)
+	if age < 0.16:
+		# the tube warms up
+		draw_rect(q.grow(9.0), Color(UI.GLOW, 0.16 * (1.0 - age / 0.16)))
+	return q
 
 
-## Meters in two columns, as people like to read them.
+## The key above a window's title, that puts it away.
+func shut_key(id: String, r: Rect2, fn: Callable, tip := "Close") -> void:
+	var b := Rect2(r.end.x - 38.4, r.position.y + 9.0, 31, 31)
+	var q := Rect2(b.position + Vector2(0, 1.0 if _down == id else 0.0), b.size)
+	UI.plate(self, "lkey_hot" if warm(id) > 0.4 else "lkey", q)
+	UI.stamp(self, q.get_center(), "close", 20.0)
+	hot(id, b, fn, tip)
+
+
+## One of several windows on the same page. With no `fn` it cannot be shut. Returns the glass.
+func pane(id: String, r: Rect2, title: String, icon := "", fn := Callable(), tip := "Close", lamp := "lamp") -> Rect2:
+	r = UI.snap(r)
+	hot(id, r, Callable())
+	var q := UI.window(self, r, title, icon, lamp, 0.86 + 0.14 * sin(age * 2.1))
+	if fn.is_valid():
+		shut_key(id + ":shut", r, fn, tip)
+	else:
+		UI.plate(self, "stud", Rect2(r.end.x - 38.4, r.position.y + 9.0, 31, 31))
+	return q
+
+
+## One line of a list to choose from.
+func choice(id: String, r: Rect2, i: int, s: String, on: bool, fn: Callable, left := 12.0) -> void:
+	var hover := warm(id) > 0.3
+	UI.row(self, r, i, on, hover)
+	UI.text(self, r.position + Vector2(left, r.size.y * 0.5 + 5.5), s, 15, UI.GLOW if on or hover else UI.TEXT, "bold" if on else "text", 0, r.size.x - left - 6.0)
+	hot(id, r, fn)
+
+
+## Gauges in columns, as people like to read them.
 func meters(at: Vector2, v: Array, w: float, cols := 2) -> float:
 	var per := ceili(v.size() / float(cols))
 	for i in v.size():
-		var p := at + Vector2((i / per) * (w + 20.0), (i % per) * 30.0)
-		UI.text(self, p + Vector2(0, 12), String(v[i]["name"]).capitalize(), 14, UI.PAPER, "bold")
+		var p := at + Vector2((i / per) * (w + 20.0), (i % per) * 28.0)
+		UI.text(self, p + Vector2(0, 15), String(v[i]["name"]).capitalize(), 15, UI.TEXT, "text", 0, w * 0.40)
 		var x: float = v[i]["v"] * clampf((age - 0.1 - i * 0.02) / 0.35, 0.0, 1.0)
-		UI.tube(self, Rect2(p + Vector2(w * 0.42, 1), Vector2(w * 0.58, 14)), x, v[i].get("tone", UI.mood(v[i]["v"])))
-	return per * 30.0
+		UI.bar(self, Rect2(p + Vector2(w * 0.42, 2), Vector2(w * 0.58, 17)), x, v[i].get("tone", UI.tone(v[i]["v"])))
+	return per * 28.0
 
 
-func para(at: Vector2, s: String, width: float, px := 16, col := UI.PAPER, most := 99) -> float:
-	var v := UI.wrap(s, px, width)
+func para(at: Vector2, s: String, width: float, px := 16, col := UI.TEXT, most := 99) -> float:
+	var v := UI.flow(s, px, width)
 	for i in mini(v.size(), most):
 		UI.text(self, at + Vector2(0, (i + 1) * px * 1.38), v[i], px, col)
 	return mini(v.size(), most) * px * 1.38
+
+
+## A screen with nothing to show says so.
+func nothing(r: Rect2, icon: String, s: String) -> void:
+	var c := r.get_center() - Vector2(0, 24)
+	UI.brackets(self, Rect2(c - Vector2(66, 66), Vector2(132, 132)), UI.FAINT, 20.0, 2.0)
+	UI.beacon(self, c, icon, 74, Color(UI.GLOW, 0.26 + 0.05 * sin(age * 1.8)), 0.4)
+	var v := UI.flow(s, 17, minf(r.size.x - 40.0, 460.0))
+	for i in v.size():
+		UI.text(self, Vector2(c.x, c.y + 104 + i * 23), v[i], 17, UI.DIM, "text", 1)
+
+
+## With a capital where a sentence begins.
+static func sentence(s: String) -> String:
+	return s.left(1).to_upper() + s.substr(1)
 
 
 ## Cut into lines no wider than there is room for, in any typeface.
@@ -422,7 +549,7 @@ static func fold(s: String, f: Font, px: int, wide: float) -> PackedStringArray:
 
 
 func dim(a := 0.55) -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.03, 0.08, a * clampf(age / 0.2, 0.0, 1.0)))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.035, 0.04, a * clampf(age / 0.2, 0.0, 1.0)))
 
 
 ## A shelf of player skins to put on somebody. Returns the height it took.
@@ -451,6 +578,6 @@ func skins(id: String, r: Rect2, who: int, done: Callable) -> float:
 			game.sound("leaves", 0.5)
 			done.call(), "%s%s" % [String(v[i]["name"]).capitalize(), ": take it off" if worn else ""])
 	var h := ceilf(v.size() / float(n)) * 78.0
-	button(id + "/dir", Rect2(r.position.x, r.position.y + h + 2, r.size.x - 44, 30), "Add your own", Skins.open_folder, {"size": 14, "tip": "Any 64 by 64 skin put in this folder can be worn, slim or classic"})
+	button(id + "/dir", Rect2(r.position.x, r.position.y + h + 2, r.size.x - 44, 30), "Add your own", Skins.open_folder, {"size": 14, "icon": "plus", "tip": "Any 64 by 64 skin put in this folder can be worn, slim or classic"})
 	button(id + "/re", Rect2(r.end.x - 38, r.position.y + h + 2, 38, 30), "", func(): _skins = Skins.all(), {"icon": "swap", "tip": "Look again"})
 	return h + 38.0

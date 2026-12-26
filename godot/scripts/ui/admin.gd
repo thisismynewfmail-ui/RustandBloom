@@ -1,9 +1,13 @@
 extends Screen
 ## The gardener's view (F6): the world held still under the hand, seen from above.
 
-const TOOLS := [["hand", "hand", "Move people"], ["pose", "person", "Set a figure"], ["rope", "rope", "Ropes and chains"], ["people", "plus", "Somebody new"], ["beasts", "ghost", "Animals and machines"], ["house", "house", "Raise a building"], ["blocks", "hammer", "Lay blocks"], ["items", "crate", "Furniture and things"], ["erase", "bin", "Take away"], ["sky", "sun", "Hour and weather"]]
+const TOOLS := [
+	["hand", "hand", "Move people", ""], ["pose", "person", "Set a figure", "Stance"], ["rope", "rope", "Ropes and chains", "Ropes"], ["people", "people", "Somebody new", "Newcomer"], ["beasts", "ghost", "Animals and machines", "Beasts"],
+	["house", "house", "Raise a building", "Building"], ["blocks", "wall", "Lay blocks", "Blocks"], ["items", "crate", "Furniture and things", "Things"], ["erase", "bin", "Take away", ""], ["sky", "sun", "Hour and weather", "Weather"],
+]
 const FOLK := ["Hearth", "Crown", "Metro", "Kuro", "Grau", "Yuki", "Deep", "Salt", "Ossu"]
 const PARTS := ["wrists", "waist", "chest", "ankles"]
+const TIERS := ["hovel", "plain", "decent", "handsome", "grand"]
 ## Switches that decide what may happen to people: what the world calls them, what the page
 ## calls them, a picture, and what they do. (`garden::SWITCHES`)
 const SWITCHES := [
@@ -54,10 +58,10 @@ var _from = null
 var _spin := false
 var _slide := false
 var _t := 0.0
-var _under := {}
+var _aim := {}
 
 
-func begin(_o: Dictionary) -> void:
+func begin(o: Dictionary) -> void:
 	var p: Player = game.player
 	focus = world.player_spot()
 	turn = p.yaw
@@ -73,13 +77,16 @@ func begin(_o: Dictionary) -> void:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(0.95, 0.52, 0.68, 0.30)
+	m.albedo_color = Color(UI.GLOW, 0.15)
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_ghost.mesh = BoxMesh.new()
 	_ghost.material_override = m
 	_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ghost.visible = false
 	world.add_child(_ghost)
+	tool = o.get("tool", tool)
+	if o.get("id", 0) > 0:
+		_choose(o["id"])
 
 
 func finish() -> void:
@@ -232,17 +239,17 @@ func _gui_input(e: InputEvent) -> void:
 
 func _press() -> void:
 	var r := _ray()
-	_under = world.pick(r[0], r[1], 260.0)
-	var kind: String = _under.get("kind", "none")
+	_aim = world.pick(r[0], r[1], 260.0)
+	var kind: String = _aim.get("kind", "none")
 	match tool:
 		"hand", "pose", "rope":
 			if kind == "person":
-				_choose(_under["id"])
+				_choose(_aim["id"])
 				if tool == "hand":
 					held_id = chosen
 					game.sound("pop", 0.5)
 			elif tool == "rope" and chosen > 0 and kind == "block":
-				var knot: Vector3 = _under["at"]
+				var knot: Vector3 = _aim["at"]
 				var d := knot.distance_to(world.feet_of(chosen) + Vector3(0, 1.0, 0))
 				world.tie(chosen, PARTS[part], knot, maxf(d, 0.6), chain)
 				game.sound("knife", 0.6)
@@ -298,33 +305,56 @@ func _found() -> Array:
 	return items.filter(func(i): return find.to_lower() in String(i["name"]))
 
 
-# ------------------------------------------------------------- the toolbar
+# ------------------------------------------------------------- the toolbox
+
+const LEFT := 184.0
 
 func paint() -> void:
 	modulate.a = clampf(age / 0.15, 0.0, 1.0)
-	var bar := Rect2(14, 14, 100, TOOLS.size() / 2 * 48 + 232)
-	UI.panel(self, bar, 18)
-	hot("bar", bar, Callable())
+	var bar := Rect2(12, 12, LEFT, 488)
+	var q := pane("bar", bar, "Garden", "globe", close, "Back into your own eyes", "lamp_green")
+	var each := (q.size.x + 4.0) * 0.5
 	for i in TOOLS.size():
 		var t: Array = TOOLS[i]
-		knob("tool" + t[0], bar.position + Vector2(28 + (i % 2) * 44, 32 + (i / 2) * 46), 18, t[1], func(): tool = t[0]; _from = null, tool == t[0], t[2])
-	var row := 32 + (TOOLS.size() / 2) * 46
-	knob("god", bar.position + Vector2(28, row), 18, "crown", func(): god = not god; world.god(god), god, "Your own God Mode: nothing hurts, nothing is wanted, everything breaks", UI.BRASS)
-	knob("flower", bar.position + Vector2(72, row), 18, "bloom", func(): game.creative(not game.hud.me.get("creative", false)), game.hud.me.get("creative", false), "Creative mode (%s)" % Prefs.hint("creative"), UI.BLOOM.darkened(0.2))
+		_tool("tool" + t[0], Rect2(q.position + Vector2((i % 2) * each, (i / 2) * 50.0), Vector2(each - 4.0, 46)), t[1], func(): tool = t[0]; _from = null; find = "", tool == t[0], t[2])
+	var y := q.position.y + (TOOLS.size() / 2) * 50.0 + 6.0
+	y += UI.heading(self, Vector2(q.position.x, y), "You", q.size.x, UI.TEXT, 12)
+	_tool("god", Rect2(q.position.x, y - 4, each - 4.0, 42), "crown", func(): god = not god; world.god(god), god, "Your own God Mode: nothing hurts, nothing is wanted, everything breaks", UI.AMBER)
+	_tool("flower", Rect2(q.position.x + each, y - 4, each - 4.0, 42), "bloom", func(): game.creative(not game.hud.me.get("creative", false)), game.hud.me.get("creative", false), "Creative mode (%s)" % Prefs.hint("creative"), UI.ROSE)
+	y += 46.0
 	# and the same three for everybody there is
-	UI.text(self, bar.position + Vector2(50, row + 40), "Everybody", 13, UI.PALE, "bold", 1)
+	y += UI.heading(self, Vector2(q.position.x, y), "Everybody", q.size.x, UI.TEXT, 12)
+	var third := (q.size.x + 3.0) / 3.0
 	for i in SWITCHES.size():
-		var q: Array = SWITCHES[i]
-		knob("all" + q[0], bar.position + Vector2(20 + i * 30, row + 58), 12, q[2], _ordain.bind(0, q[0]), decrees.get(q[0], false), "%s, for everybody alive and to come: %s" % [q[1], q[3].substr(0, 1).to_lower() + q[3].substr(1)], UI.BRASS if i == 0 else UI.ENAMEL)
-	var y := bar.position.y + 46 + (TOOLS.size() / 2 + 1) * 46 + 50
+		var w: Array = SWITCHES[i]
+		_tool("all" + w[0], Rect2(q.position.x + i * third, y - 4, third - 3.0, 34), w[2], _ordain.bind(0, w[0]), decrees.get(w[0], false), "%s, for everybody alive and to come: %s" % [w[1], w[3].substr(0, 1).to_lower() + w[3].substr(1)], UI.AMBER)
+	y += 38.0
+	y += UI.heading(self, Vector2(q.position.x, y), "Time", q.size.x, UI.TEXT, 12)
 	for i in 3:
-		knob("run%d" % i, bar.position + Vector2(20 + i * 30, y + 10), 12, ["pause", "play", "faster"][i], _run.bind(i), run == i, ["Held still, and weightless", "Let it live", "Five times as fast"][i])
-	knob("shut", bar.position + Vector2(50, y + 44), 14, "door", close, false, "Back into your own eyes", UI.RUST)
-	_panel(Rect2(126, 14, 300, 0))
+		_tool("run%d" % i, Rect2(q.position.x + i * third, y - 4, third - 3.0, 34), ["pause", "play", "faster"][i], _run.bind(i), run == i, ["Held still, and weightless", "Let it live", "Five times as fast"][i])
+	_panel(Rect2(12 + LEFT + 6, 12, 388, 0))
 	if chosen > 0 and tool in ["hand", "pose", "rope", "people"] and not who.is_empty():
-		_inspect(Rect2(size.x - 356, 14, 342, size.y - 28))
+		_inspect(Rect2(size.x - 446, 12, 434, size.y - 24))
 	var tip := {"hand": "Drag people about. Shift leaves them hanging in the air.", "pose": "Choose somebody, then a stance.", "rope": "Choose somebody, then a place to tie them to.", "people": "Press the ground.", "beasts": "Press the ground. They wake when time does.", "house": "Press the ground. R turns it.", "blocks": "Drag out a floor plan.", "items": "Press where it should stand. R turns it.", "erase": "Press what should go.", "sky": ""}[tool] as String
-	UI.text(self, Vector2(size.x * 0.5, size.y - 18), tip + "   Right-drag turns the view, scroll comes closer, walking keys move it.", 15, UI.PALE, "text", 1)
+	# along the bottom, between whatever windows stand there
+	var a := 12.0 + LEFT + 14.0
+	var b := size.x - (460.0 if chosen > 0 and tool in ["hand", "pose", "rope", "people"] else 14.0)
+	var lines := UI.flow(tip + "   Right-drag turns the view, scroll comes closer, walking keys move it." if tip != "" else "Right-drag turns the view, scroll comes closer, walking keys move it.", 16, b - a - 60.0)
+	var w := 0.0
+	for l in lines:
+		w = maxf(w, UI.width(l, 16))
+	var c := Rect2((a + b - w) * 0.5 - 30.0, size.y - 20.0 - lines.size() * 21.0, w + 44.0, lines.size() * 21.0 + 10.0)
+	draw_rect(c, Color(0, 0, 0, 0.72))
+	UI.frame(self, c, UI.EDGE)
+	UI.icon(self, c.position + Vector2(16, 16), "help", 14, UI.DIM)
+	for i in lines.size():
+		UI.text(self, c.position + Vector2(30, 21 + i * 21), lines[i], 16, UI.TEXT)
+
+
+## A key in the toolbox.
+func _tool(k: String, r: Rect2, icon: String, fn: Callable, on: bool, tip: String, light := UI.GLOW) -> void:
+	UI.key(self, Rect2(r.position + Vector2(0, 1.0 if _down == k else 0.0), r.size), icon, 2 if on else (1 if warm(k) > 0.4 else 0), light)
+	hot(k, r, fn, tip)
 
 
 func _run(i: int) -> void:
@@ -334,96 +364,116 @@ func _run(i: int) -> void:
 
 
 func _cultures(at: Vector2, w: float) -> float:
+	var h := UI.heading(self, at, "Whose people", w)
 	for i in FOLK.size():
-		button("cu%d" % i, Rect2(at + Vector2((i % 3) * (w / 3.0), (i / 3) * 32), Vector2(w / 3.0 - 6, 26)), FOLK[i], func(): culture = i; designs = BloomWorld.designs(i); design = 0, {"on": culture == i})
-	return 98.0
+		button("cu%d" % i, Rect2(at + Vector2((i % 3) * (w + 5.0) / 3.0, h + (i / 3) * 33), Vector2((w - 10.0) / 3.0, 29)), FOLK[i], func(): culture = i; designs = BloomWorld.designs(i); design = 0, {"on": culture == i, "size": 14})
+	return h + 107.0
 
 
 func _panel(r: Rect2) -> void:
 	if tool in ["hand", "erase"]:
 		return
-	var h: float = {"pose": 470.0, "rope": 250.0, "people": 400.0, "beasts": 420.0, "house": 600.0, "blocks": 520.0, "items": 640.0, "sky": 420.0}[tool]
+	var h: float = {"pose": 610.0, "rope": 344.0, "people": 600.0, "beasts": 560.0, "house": 760.0, "blocks": 700.0, "items": 760.0, "sky": 440.0}[tool]
 	r.size.y = minf(h, size.y - 60)
-	UI.panel(self, r, 18)
-	hot("panel", r, Callable())
-	var x := r.position.x + 18
-	var y := r.position.y + 18
-	var w := r.size.x - 36
+	var name := ""
+	var icon := ""
+	for t in TOOLS:
+		if t[0] == tool:
+			icon = t[1]
+			name = t[3]
+	var q := pane("panel", r, name, icon)
+	var x := q.position.x
+	var y := q.position.y
+	var w := q.size.x
 	match tool:
 		"pose":
-			UI.text(self, Vector2(x, y + 12), "Stance", 15, UI.PALE, "bold")
+			y += UI.heading(self, q.position, "Stance", w)
 			var v := BloomWorld.stances()
-			rows("st", Rect2(x, y + 18, w, 192), v.size(), 32.0, func(i, b): button("s%d" % i, b.grow_individual(0, 0, -4, -5), v[i], _pose.bind(i, act), {"on": stance == i}))
-			UI.text(self, Vector2(x, y + 230), "Gesture", 15, UI.PALE, "bold")
-			rows("ac", Rect2(x, y + 236, w, 196), acts.size(), 28.0, func(i, b): button("a%d" % i, b.grow_individual(0, 0, -4, -4), acts[i].replace("_", " "), _pose.bind(stance, i), {"on": act == i}))
+			rows("st", Rect2(x, y, w, 224), v.size(), 32.0, func(i, b): choice("s%d" % i, b, i, String(v[i]).capitalize(), stance == i, _pose.bind(i, act)))
+			y += 236.0
+			y += UI.heading(self, Vector2(x, y), "Gesture", w)
+			rows("ac", Rect2(x, y, w, q.end.y - y), acts.size(), 29.0, func(i, b): choice("a%d" % i, b, i, acts[i].replace("_", " ").capitalize(), act == i, _pose.bind(stance, i)))
 		"rope":
-			UI.text(self, Vector2(x, y + 12), "Held by", 15, UI.PALE, "bold")
+			y += UI.heading(self, q.position, "Held by", w)
 			for i in 4:
-				button("pt%d" % i, Rect2(x + (i % 2) * (w * 0.5), y + 20 + (i / 2) * 36, w * 0.5 - 8, 29), PARTS[i], func(): part = i, {"on": part == i})
-			toggle("chain", Rect2(x, y + 98, w, 28), "Chain rather than rope", chain, func(v): chain = v)
+				button("pt%d" % i, Rect2(x + (i % 2) * (w * 0.5 + 3), y + (i / 2) * 38, w * 0.5 - 3, 33), PARTS[i].capitalize(), func(): part = i, {"on": part == i, "size": 15})
+			toggle("chain", Rect2(x, y + 84, w, 30), "Chain rather than rope", chain, func(v): chain = v)
 			var all: Array = world.ropes()
-			UI.text(self, Vector2(x, y + 146), "Tied: %d" % all.size(), 14, UI.PALE)
+			y += 128.0
+			y += UI.heading(self, Vector2(x, y), "Tied: %d" % all.size(), w)
 			var k := 0
-			for q in all:
-				if q["who"] != chosen or k > 1:
+			for n in all:
+				if n["who"] != chosen or k > 1:
 					continue
-				slider("len%d" % q["id"], Rect2(x, y + 154 + k * 34, 150, 26), q["len"], 0.4, 12.0, func(v): world.rope_length(q["id"], v), "%.1f m" % q["len"])
-				knob("un%d" % q["id"], Vector2(x + w - 14, y + 167 + k * 34), 12, "cross", func(): world.untie(q["id"]), false, "Untie", UI.RUST)
+				slider("len%d" % n["id"], Rect2(x, y + k * 40, w - 124, 32), n["len"], 0.4, 12.0, func(v): world.rope_length(n["id"], v), "%.1f m" % n["len"])
+				button("un%d" % n["id"], Rect2(x + w - 32, y + 2 + k * 40, 32, 28), "", func(): world.untie(n["id"]), {"icon": "cross", "tone": "red", "tip": "Untie"})
 				k += 1
+			if k == 0:
+				UI.text(self, Vector2(x + 2, y + 14), "Nothing holds whoever is chosen.", 15, UI.DIM)
 		"people":
-			y += _cultures(Vector2(x, y), w)
-			button("sex", Rect2(x, y + 6, 110, 32), "Man" if male else "Woman", func(): male = not male)
-			slider("ag", Rect2(x + 124, y + 6, 100, 32), years, 1.0, 90.0, func(v): years = v, "%d" % int(years), 1.0)
-			UI.text(self, Vector2(x, y + 62), "Trade", 15, UI.PALE, "bold")
+			y += _cultures(q.position, w)
+			button("sex", Rect2(x, y, 112, 34), "Man" if male else "Woman", func(): male = not male, {"icon": "person", "size": 15})
+			slider("ag", Rect2(x + 124, y + 1, w - 208, 32), years, 1.0, 90.0, func(v): years = v, "%d" % int(years), 1.0)
+			y += 46.0
+			y += UI.heading(self, Vector2(x, y), "Trade", w)
 			var v := BloomWorld.trades()
-			rows("tr", Rect2(x, y + 70, w, r.end.y - y - 84), v.size(), 29.0, func(i, b): button("t%d" % i, b.grow_individual(0, 0, -4, -4), v[i], func(): trade = i, {"on": trade == i}))
+			rows("tr", Rect2(x, y, w, q.end.y - y), v.size(), 30.0, func(i, b): choice("t%d" % i, b, i, String(v[i]).capitalize(), trade == i, func(): trade = i))
 		"beasts":
 			var v := BloomWorld.creatures()
-			rows("be", Rect2(x, y, w, r.end.y - y - 60), v.size(), 29.0, func(i, b): button("e%d" % i, b.grow_individual(0, 0, -4, -4), v[i], func(): beast = i, {"on": beast == i}))
-			button("raid", Rect2(x, r.end.y - 46, w, 32), "Send for the night shift", func(): world.raid(), {"icon": "bell", "tone": UI.RUST})
+			y += UI.heading(self, q.position, "What to let loose", w)
+			rows("be", Rect2(x, y, w, q.end.y - y - 48), v.size(), 30.0, func(i, b): choice("e%d" % i, b, i, String(v[i]).capitalize(), beast == i, func(): beast = i))
+			button("raid", Rect2(x, q.end.y - 38, w, 38), "Send for the night shift", func(): world.raid(), {"icon": "bell", "tone": "red", "size": 16})
 		"house":
-			y += _cultures(Vector2(x, y), w)
-			slider("tier", Rect2(x, y + 4, 130, 30), tier, 0.0, 4.0, func(v): tier = int(v), ["hovel", "plain", "decent", "handsome", "grand"][tier], 1.0)
-			knob("dice", Vector2(x + w - 16, y + 19), 15, "swap", func(): seed_value = randi() % 100000, false, "Another of the same")
-			field("find", Rect2(x, y + 42, w, 30), find, func(t): find = t, "look for")
+			y += _cultures(q.position, w)
+			slider("tier", Rect2(x, y, w - 160, 32), tier, 0.0, 4.0, func(v): tier = int(v), TIERS[tier], 1.0)
+			button("dice", Rect2(x + w - 34, y, 34, 32), "", func(): seed_value = randi() % 100000, {"icon": "swap", "tip": "Another of the same"})
+			y += 42.0
+			field("find", Rect2(x, y, w, 32), find, func(t): find = t, "look for")
 			var v := designs.filter(func(d): return find == "" or find.to_lower() in String(d["name"]).to_lower())
-			button("crew", Rect2(x, r.end.y - 44, w, 32), "Have a crew build the nearest plot", _crew, {"icon": "hammer", "size": 14, "tip": "The town's own builders, one block at a time"})
-			rows("ds", Rect2(x, y + 82, w, r.end.y - y - 138), v.size(), 29.0, func(i, b): button("d%d" % i, b.grow_individual(0, 0, -4, -4), v[i]["name"], func(): design = designs.find(v[i]); tier = clampi(tier, v[i]["least"], v[i]["most"]), {"on": designs.find(v[i]) == design}))
+			y += 40.0
+			rows("ds", Rect2(x, y, w, q.end.y - y - 48), v.size(), 29.0, func(i, b): choice("d%d" % i, b, i, String(v[i]["name"]).capitalize(), designs.find(v[i]) == design, func(): design = designs.find(v[i]); tier = clampi(tier, v[i]["least"], v[i]["most"])))
+			button("crew", Rect2(x, q.end.y - 38, w, 38), "Have a crew build the nearest plot", _crew, {"icon": "hammer", "size": 14, "tone": "amber", "tip": "The town's own builders, one block at a time"})
 		"blocks":
-			slider("high", Rect2(x, y, 170, 30), high, 1.0, 24.0, func(v): high = v, "%d high" % int(high), 1.0)
-			field("find", Rect2(x, y + 38, w, 30), find, func(t): find = t, "look for")
+			slider("high", Rect2(x, y, w - 96, 32), high, 1.0, 24.0, func(v): high = v, "%d high" % int(high), 1.0)
+			field("find", Rect2(x, y + 42, w, 32), find, func(t): find = t, "look for")
 			var ix := []
 			for i in blocks.size():
 				if find == "" or find.to_lower() in blocks[i]:
 					ix.append(i)
-			rows("bl", Rect2(x, y + 78, w, r.end.y - y - 94), ix.size(), 34.0, func(i, b):
-				button("b%d" % i, b.grow_individual(-36, 0, -4, -4), blocks[ix[i]], func(): block = ix[i], {"on": block == ix[i]})
+			y += 82.0
+			rows("bl", Rect2(x, y, w, q.end.y - y), ix.size(), 36.0, func(i, b):
+				choice("b%d" % i, b, i, String(blocks[ix[i]]).capitalize(), block == ix[i], func(): block = ix[i], 48.0)
 				var t: Texture2D = world.icon(BloomWorld.block_id(blocks[ix[i]]), 0)
 				if t:
-					draw_texture_rect(t, Rect2(b.position, Vector2(30, 30)), false))
+					draw_texture_rect(t, Rect2(b.position + Vector2(9, 2), Vector2(32, 32)), false))
 		"items":
-			field("find", Rect2(x, y, w, 30), find, func(t): find = t; item = 0, "look for")
+			field("find", Rect2(x, y, w, 32), find, func(t): find = t; item = 0, "look for")
 			var v := _found()
-			var cols := 5
-			rows("it", Rect2(x, y + 40, w, r.end.y - y - 86), ceili(v.size() / float(cols)), 52.0, func(i, b):
+			var cols := 6
+			var px := (w - 15.0) / cols - UI.GAP
+			y += 42.0
+			rows("it", Rect2(x, y, w, q.end.y - y - 48), ceili(v.size() / float(cols)), px + UI.GAP, func(i, b):
 				for j in cols:
 					var n: int = i * cols + j
 					if n >= v.size():
 						break
-					var q := Rect2(b.position + Vector2(j * 51, 0), Vector2(47, 47))
+					var c := Rect2(b.position + Vector2(2 + j * (px + UI.GAP), 2), Vector2(px, px))
 					var id := "i%d" % n
-					UI.slot(self, q, n == item, warm(id) > 0.3)
-					UI.stack(self, q, v[n], world)
-					hot(id, q, func(): item = n, v[n]["name"]))
+					UI.slot(self, c, n == item, warm(id) > 0.3)
+					UI.stack(self, c, v[n], world)
+					hot(id, c, func(): item = n, String(v[n]["name"]).capitalize()))
 			if v.size() > 0:
-				button("mine", Rect2(x, r.end.y - 42, w, 30), "Put one in my bag", func(): world.gain(v[mini(item, v.size() - 1)]["name"], 1), {"icon": "bag"})
+				button("mine", Rect2(x, q.end.y - 38, w, 38), "Put one in my bag", func(): world.gain(v[mini(item, v.size() - 1)]["name"], 1), {"icon": "pack", "size": 16})
 		"sky":
 			var k := 0
-			for q in [["hour", "Hour", 0.0, 23.9, "%.1f"], ["cloud", "Cloud", 0.0, 1.0, "%.2f"], ["rain", "Rain", 0.0, 1.0, "%.2f"], ["wind", "Wind", 0.0, 26.0, "%.0f m/s"], ["temp", "Warmth", -20.0, 38.0, "%.0f C"], ["fog", "Fog", 0.0, 1.0, "%.2f"], ["snow", "Lying snow", 0.0, 1.0, "%.2f"]]:
-				UI.text(self, Vector2(x, y + 20 + k * 40), q[1], 15, UI.PAPER, "bold")
-				slider("w" + q[0], Rect2(x + 84, y + 2 + k * 40, 110, 28), sky[q[0]], q[2], q[3], _sky.bind(q[0]), q[4] % sky[q[0]])
+			for n in [["hour", "clock", "Hour", 0.0, 23.9, "%.1f"], ["cloud", "cloud", "Cloud", 0.0, 1.0, "%.2f"], ["rain", "rain", "Rain", 0.0, 1.0, "%.2f"], ["wind", "wind", "Wind", 0.0, 26.0, "%.0f m/s"], ["temp", "heat", "Warmth", -20.0, 38.0, "%.0f C"], ["fog", "fog", "Fog", 0.0, 1.0, "%.2f"], ["snow", "snow", "Snow", 0.0, 1.0, "%.2f"]]:
+				var b := Rect2(x, y + k * 46, w, 46)
+				UI.row(self, b, k)
+				UI.icon(self, b.position + Vector2(17, 23), n[1], 19)
+				UI.text(self, b.position + Vector2(33, 28), n[2], 15, UI.TEXT, "text", 0, 66)
+				slider("w" + n[0], Rect2(x + 98, b.position.y + 8, w - 194, 30), sky[n[0]], n[3], n[4], _sky.bind(n[0]), n[5] % sky[n[0]])
 				k += 1
-			button("free", Rect2(x, r.end.y - 50, w, 34), "Let the weather go its own way", func(): world.free_weather(); pinned = false, {"off": not pinned})
+			button("free", Rect2(x, q.end.y - 38, w, 38), "Let the weather go its own way", func(): world.free_weather(); pinned = false, {"off": not pinned, "size": 15, "icon": "wind"})
 
 
 func _sky(v: float, k: String) -> void:
@@ -445,72 +495,77 @@ func _pose(s: int, a: int) -> void:
 # ------------------------------------------------------------- whoever is chosen
 
 func _inspect(r: Rect2) -> void:
-	UI.panel(self, r, 18)
-	hot("who", r, Callable())
-	var x := r.position.x + 18
-	var y := r.position.y + 16
-	var w := r.size.x - 36
-	UI.text(self, Vector2(x, y + 20), who["name"], 25, UI.PAPER, "title")
-	knob("bye", Vector2(r.end.x - 24, y + 12), 13, "cross", func(): chosen = 0, false, "Let them be", UI.RUST)
-	y += 28
-	y += para(Vector2(x, y), "%s. %s" % [String(who["role"]).capitalize(), who["status"]], w, 13, UI.PALE, 2) + 8
+	var q := pane("who", r, who["name"], "person", func(): chosen = 0, "Let them be", "lamp_green" if who["alive"] else "lamp_red")
+	var x := q.position.x
+	var y := q.position.y
+	var w := q.size.x
+	var c := Rect2(x, y, w, 72)
+	UI.card(self, c)
+	UI.lit(self, c.position + Vector2(12, 26), who["name"], 20, UI.GLOW, "label", 0, w - 24)
+	para(c.position + Vector2(12, 28), "%s. %s." % [String(who["role"]).capitalize(), sentence(who["status"])], w - 24, 14, UI.TEXT, 2)
+	y += 82
 	# an age is a number somebody types
-	UI.text(self, Vector2(x, y + 21), "Age", 15, UI.PALE, "bold")
-	field("age", Rect2(x + 44, y, 70, 30), age_text, func(t): age_text = t)
-	button("apply", Rect2(x + 122, y, 80, 30), "Apply", func():
+	UI.text(self, Vector2(x + 2, y + 22), "Age", 15, UI.TEXT, "bold")
+	field("age", Rect2(x + 40, y, 76, 33), age_text, func(t): age_text = t)
+	button("apply", Rect2(x + 122, y, 84, 33), "Apply", func():
 		if age_text.is_valid_float():
 			world.set_age(chosen, float(age_text))
-			who = world.person(chosen), {"off": not age_text.is_valid_float()})
-	button("look", Rect2(x + 212, y, w - 212, 30), "Look in", func(): var i := chosen; game.open("person", {"id": i}))
+			who = world.person(chosen), {"off": not age_text.is_valid_float(), "size": 15})
+	button("look", Rect2(x + 212, y, w - 212, 33), "Look in", func(): var i := chosen; game.open("person", {"id": i}), {"icon": "search", "size": 15})
 	y += 40
 	var posed: bool = world.is_posed(chosen)
-	button("wake", Rect2(x, y, w, 32), "Give them back their mind" if posed else "They are themselves", func(): world.waken(chosen), {"icon": "mind", "off": not posed, "tone": UI.BLOOM.darkened(0.3)})
-	y += 40
+	button("wake", Rect2(x, y, w, 34), "Give them back their mind" if posed else "They are themselves", func(): world.waken(chosen), {"icon": "mind", "off": not posed, "tone": "amber", "size": 16})
+	y += 41
 	# side by side: what may happen to this one
 	var fate: Dictionary = who["fate"]
 	for i in SWITCHES.size():
-		var q: Array = SWITCHES[i]
-		button("sw%d" % i, Rect2(x + i * (w / 3.0), y, w / 3.0 - 6, 32), q[1], _ordain.bind(chosen, q[0]), {"on": fate[q[0]], "icon": q[2], "size": 13, "tip": q[3]})
-	y += 40
+		var n: Array = SWITCHES[i]
+		button("sw%d" % i, Rect2(x + i * (w + 5.0) / 3.0, y, (w - 10.0) / 3.0, 34), n[1], _ordain.bind(chosen, n[0]), {"on": fate[n[0]], "icon": n[2], "size": 13, "tip": n[3]})
+	y += 41
 	for i in 4:
-		button("do%d" % i, Rect2(x + i * (w / 4.0), y, w / 4.0 - 6, 30), ["Heal", "Kill", "Follow", "Enrich"][i], _act_on.bind(i), {"tone": UI.RUST if i == 1 else UI.ENAMEL})
+		button("do%d" % i, Rect2(x + i * (w + 5.0) / 4.0, y, (w - 15.0) / 4.0, 32), ["Heal", "Kill", "Follow", "Enrich"][i], _act_on.bind(i), {"tone": "red" if i == 1 else "metal", "size": 15})
 	y += 42
+	y += UI.heading(self, Vector2(x, y), "Needs", w)
+	var half := w * 0.5
 	var needs: Array = who["needs"]
 	for i in needs.size():
-		var p := Vector2(x + (i % 2) * (w * 0.5), y + (i / 2) * 27)
-		UI.icon(self, p + Vector2(9, 12), Hud.NEEDS[i][1], 19)
-		slider("n%d" % i, Rect2(p + Vector2(26, 0), Vector2(w * 0.5 - 50, 24)), needs[i]["v"], 0.0, 1.0, _need.bind(needs[i]["name"]))
-		hot("nt%d" % i, Rect2(p, Vector2(22, 24)), Callable(), String(needs[i]["name"]).capitalize())
-	y += 139
+		var p := Vector2(x + (i % 2) * (half + 4), y + (i / 2) * 28 - 5)
+		var v: float = needs[i]["v"]
+		UI.icon(self, p + Vector2(10, 13), Hud.NEEDS[i][1], 18, UI.mood(v))
+		slider("n%d" % i, Rect2(p + Vector2(26, 0), Vector2(half - 40, 26)), v, 0.0, 1.0, _need.bind(needs[i]["name"]))
+		hot("nt%d" % i, Rect2(p, Vector2(22, 26)), Callable(), "%s: %d%%" % [String(needs[i]["name"]).capitalize(), roundi(v * 100.0)])
+	y += ceili(needs.size() / 2.0) * 28
 	# the other half of company: how much of it they have had
-	UI.icon(self, Vector2(x + 9, y + 12), "people", 19)
-	slider("crowd", Rect2(x + 26, y, w * 0.5 - 50, 24), who["crowded"], 0.0, 1.0, _need.bind("crowded"))
-	UI.text(self, Vector2(x + w * 0.5, y + 17), "tired of people" if who["crowded"] > 0.6 else ("pining for them" if needs[5]["v"] < 0.3 else "easy in company"), 13, UI.PALE)
-	hot("ct", Rect2(x, y, 22, 24), Callable(), "How much of other people they have had: it wears off alone. %s" % _sociable(who["warm"]))
-	y += 30
+	UI.icon(self, Vector2(x + 10, y + 8), "people", 18, UI.mood(1.0 - who["crowded"]))
+	slider("crowd", Rect2(x + 26, y - 5, half - 40, 26), who["crowded"], 0.0, 1.0, _need.bind("crowded"))
+	UI.text(self, Vector2(x + half + 6, y + 13), "tired of people" if who["crowded"] > 0.6 else ("pining for them" if needs[5]["v"] < 0.3 else "easy in company"), 15, UI.TEXT)
+	hot("ct", Rect2(x, y - 5, 22, 26), Callable(), "How much of other people they have had: it wears off alone. %s" % _sociable(who["warm"]))
+	y += 28
+	y += UI.heading(self, Vector2(x, y), "Feelings", w)
 	var moods: Array = who["moods"]
 	for i in moods.size():
-		var p := Vector2(x + (i % 2) * (w * 0.5), y + (i / 2) * 27)
-		UI.text(self, p + Vector2(0, 17), moods[i]["name"], 13, UI.PALE)
-		slider("m%d" % i, Rect2(p + Vector2(62, 0), Vector2(w * 0.5 - 86, 24)), moods[i]["v"], 0.0, 1.0, _need.bind(moods[i]["name"]))
-	y += ceili(moods.size() / 2.0) * 27 + 10
+		var p := Vector2(x + (i % 2) * (half + 4), y + (i / 2) * 26 - 5)
+		UI.text(self, p + Vector2(1, 18), String(moods[i]["name"]).capitalize(), 14, UI.TEXT)
+		slider("m%d" % i, Rect2(p + Vector2(66, 0), Vector2(half - 80, 26)), moods[i]["v"], 0.0, 1.0, _need.bind(moods[i]["name"]))
+	y += ceili(moods.size() / 2.0) * 26 + 4
 	if who["adult"]:
-		UI.text(self, Vector2(x, y + 12), "Wearing", 15, UI.PALE, "bold")
-		y += 20
+		y += UI.heading(self, Vector2(x, y), "Wearing", w)
+		var cols := 7
+		var px := (w - 4.0) / cols - UI.GAP
 		var n := 0
 		for g in who["wear"]:
 			if not g.has("item"):
 				continue
-			var b := Rect2(x + (n % 6) * 51, y + (n / 6) * 52, 46, 46)
+			var b := Rect2(x + 2 + (n % cols) * (px + UI.GAP), y + (n / cols) * (px + UI.GAP), px, px)
 			var k := "g%d" % n
 			n += 1
 			var base: bool = g["slot"] in ["InnerTop", "InnerBottom"]
 			UI.slot(self, b, not g["off"], warm(k) > 0.3)
 			UI.stack(self, b, g["item"], world, g["off"])
-			hot(k, b, _wear.bind(g["slot"], not g["off"]) if not base else Callable(), "%s%s" % [g["item"]["name"], ", stays on" if base else ""])
-		y += ceili(n / 6.0) * 52 + 14
-		if y < size.y - 150:
-			skins("skin", Rect2(x, y, w, 0), chosen, func(): who = world.person(chosen))
+			hot(k, b, _wear.bind(g["slot"], not g["off"]) if not base else Callable(), "%s%s" % [String(g["item"]["name"]).capitalize(), ", stays on" if base else ""])
+		y += ceili(n / float(cols)) * (px + UI.GAP) + 8
+		if y < q.end.y - 104:
+			skins("skin", Rect2(x + 1, y + 1, w, 0), chosen, func(): who = world.person(chosen))
 
 
 func _crew() -> void:

@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://h2cud3mwxunh"
-path="res://.godot/imported/Nunito-800.ttf-78289c7d1ca217d789c2b6989e91188b.fontdata"
+uid="uid://br68xdhygfee3"
+path="res://.godot/imported/Terminal.ttf-8a60d4bb1e242ea2726697c62d0d7d27.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/Nunito-800.ttf"
-dest_files=["res://.godot/imported/Nunito-800.ttf-78289c7d1ca217d789c2b6989e91188b.fontdata"]
+source_file="res://assets/fonts/Terminal.ttf"
+dest_files=["res://.godot/imported/Terminal.ttf-8a60d4bb1e242ea2726697c62d0d7d27.fontdata"]
 
 [params]
 

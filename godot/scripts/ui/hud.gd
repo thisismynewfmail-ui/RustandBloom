@@ -1,12 +1,23 @@
 class_name Hud
 extends Control
 ## What one knows without asking: needs round the dial on the left, the body on the
-## right, the belt between them, and whatever is under the crosshair.
+## right, the belt between them, and whatever is under the crosshair. All of it is set in
+## metal (`UI`, `world/plate.rs`); nothing here decides anything.
 
 const NEEDS := [["food", "food"], ["water", "drop"], ["sleep", "moon"], ["relief", "relief"], ["wash", "soap"], ["company", "chat"], ["fun", "joy"], ["comfort", "sofa"], ["safety", "shield"], ["purpose", "star"]]
 const SEASONS := ["bloom", "sun", "leaf", "snow"]
-const SEASON_TONES := [Color("f6a3c4"), Color("f2d95c"), Color("e39a4a"), Color("a9dcf2")]
-const PLATES := {"head": Vector2(0, -40), "torso": Vector2(0, -12), "arm_l": Vector2(-17, -12), "arm_r": Vector2(17, -12), "leg_l": Vector2(-7, 22), "leg_r": Vector2(7, 22)}
+const SEASON_TONES := [Color("ff8db4"), Color("ffd23e"), Color("ff9a3e"), Color("9adcf2")]
+const DIAL := 101.0  # how big the dial is, from its middle to its corners
+## The figure on the screen at the right, part by part, on a field 60 wide and 100 high: head,
+## trunk, arms and legs, as `harm` counts them.
+const FIGURE := [
+	[[Vector2(-6, -46), Vector2(6, -46), Vector2(9, -43), Vector2(9, -34), Vector2(5, -29), Vector2(-5, -29), Vector2(-9, -34), Vector2(-9, -43)]],
+	[[Vector2(-12, -26), Vector2(12, -26), Vector2(14, -21), Vector2(11, -6), Vector2(-11, -6), Vector2(-14, -21)], [Vector2(-10, -4), Vector2(10, -4), Vector2(12, 5), Vector2(-12, 5)]],
+	[[Vector2(-15, -26), Vector2(-16, -20), Vector2(-17, -8), Vector2(-22, -8), Vector2(-21, -23)], [Vector2(-17, -6), Vector2(-16, 9), Vector2(-21, 9), Vector2(-22, -6)]],
+	[[Vector2(15, -26), Vector2(21, -23), Vector2(22, -8), Vector2(17, -8), Vector2(16, -20)], [Vector2(17, -6), Vector2(22, -6), Vector2(21, 9), Vector2(16, 9)]],
+	[[Vector2(-12, 7), Vector2(-1.5, 7), Vector2(-2, 24), Vector2(-10, 24)], [Vector2(-10, 26), Vector2(-2, 26), Vector2(-3, 45), Vector2(-9, 45)]],
+	[[Vector2(1.5, 7), Vector2(12, 7), Vector2(10, 24), Vector2(2, 24)], [Vector2(2, 26), Vector2(10, 26), Vector2(9, 45), Vector2(3, 45)]],
+]
 
 var game: Node
 var world: BloomWorld
@@ -36,12 +47,15 @@ var _hurt := 0.0
 var _beat := 0.0
 var _clock := 0.0
 var _quiet := 0.0  # 1 while a screen has the floor
+var _seen := Rect2()  # what is looked at, as it lies on the screen
+var _seen_t := 0.0
 
 
 func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 
 
 func _ready() -> void:
@@ -101,13 +115,41 @@ func _process(dt: float) -> void:
 		_town_t = 5.0
 	jar.step(dt, me["creative"])
 	_flower = move_toward(_flower, 1.0 if me["creative"] else 0.0, dt * 4.0)
+	_look(dt)
 	_beat += dt * (1.1 + 1.6 * (1.0 - me["wind"]) + 1.2 * me["pain"] + (1.0 if me["foes"] > 0 else 0.0))
 	queue_redraw()
+
+
+## Follow what is under the crosshair with a frame round it.
+func _look(dt: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	var on: bool = aim.has("box") and cam != null and aim.get("name", "") != "" and not hold.get("raised", false) and (aim["kind"] != "block" or aim["verbs"].size() > 0)
+	_seen_t = move_toward(_seen_t, 1.0 if on else 0.0, dt * 9.0)
+	if not on:
+		return
+	var b: AABB = aim["box"]
+	var lo := Vector2.INF
+	var hi := -Vector2.INF
+	var s: Vector2 = size / get_viewport().get_visible_rect().size
+	for i in 8:
+		var p := b.get_endpoint(i)
+		if cam.is_position_behind(p):
+			return
+		var q := cam.unproject_position(p) * s
+		lo = lo.min(q)
+		hi = hi.max(q)
+	var r := Rect2(lo, hi - lo).grow(7.0).intersection(Rect2(Vector2(20, 20), size - Vector2(40, 40)))
+	if r.size.x < 1.0 or r.size.y < 1.0:
+		return
+	# it jumps to a new thing, and then keeps up with it
+	var k := 1.0 - exp(-dt * (30.0 if _seen_t > 0.9 else 14.0))
+	_seen = r.grow(26.0) if _seen_t < 0.12 else Rect2(_seen.position.lerp(r.position, k), _seen.size.lerp(r.size, k))
 
 
 func _draw() -> void:
 	if me.is_empty():
 		return
+	UI.tune(self)
 	_words()
 	_notes()
 	if _quiet > 0.98 and not (game.busy() and game.screen.keeps_dials):
@@ -135,140 +177,177 @@ func _draw() -> void:
 # ------------------------------------------------------------- left: who, when, how one does
 
 func _dial(c: Vector2, alone := 0.0) -> void:
-	UI.sprig(self, c + Vector2(48, -78), 1.0, 1.1)
-	# the clock lives in a pill that grows out of the dial
+	# the clock is a bar that runs out of the side of the dial
 	if alone < 0.5:
 		_time(c)
-	draw_circle(c + Vector2(0, 3), 92, Color(0, 0, 0, 0.35), true, -1, true)
-	draw_circle(c, 90, UI.INK, true, -1, true)
-	draw_circle(c, 87.5, UI.RUST, true, -1, true)
-	draw_circle(c, 84, UI.BRASS.darkened(0.15), true, -1, true)
-	draw_circle(c, 82.5, UI.INK, true, -1, true)
-	draw_circle(c, 80.5, UI.DEEP, true, -1, true)
-	# a ring of ten needs, each its own piece of glass
-	for i in NEEDS.size():
-		var v: float = _shown.get(NEEDS[i][0], 0.0)
-		var a := -PI * 0.5 + TAU * (i / 10.0) + 0.05
-		var b := a + TAU / 10.0 - 0.10
-		UI.arc(self, c, 71.5, a, b, 11.0, UI.INK)
-		UI.arc(self, c, 71.5, a + 0.015, b - 0.015, 8.0, UI.NIGHT)
-		if v > 0.02:
-			UI.arc(self, c, 71.5, a + 0.015, a + 0.015 + (b - a - 0.03) * v, 8.0, UI.mood(v))
-	# the portrait
-	draw_circle(c, 62, UI.INK, true, -1, true)
-	draw_circle(c, 60, UI.ENAMEL.darkened(0.12), true, -1, true)
+	UI.vine(self, c + Vector2(50, -84), 1.0, 1.15)
+	draw_circle(c + Vector2(3, 6), DIAL, Color(0, 0, 0, 0.32), true, -1, true)
+	# the portrait, on a screen of its own
+	var glass := DIAL * 0.60
+	draw_circle(c, glass, Color("021a16"), true, -1, true)
+	for i in 5:
+		draw_line(c + Vector2(-glass, -36 + i * 18.0), c + Vector2(glass, -36 + i * 18.0), Color(UI.GLOW, 0.06), 1.0)
 	if portrait:
 		var pts := PackedVector2Array()
 		var uvs := PackedVector2Array()
-		for i in 40:
-			var d := Vector2.from_angle(i * TAU / 40.0)
-			pts.append(c + d * 59.0)
+		for i in 48:
+			var d := Vector2.from_angle(i * TAU / 48.0)
+			pts.append(c + d * glass)
 			uvs.append(Vector2(0.5, 0.5) + d * 0.5)
 		draw_colored_polygon(pts, Color.WHITE, uvs, portrait)
-	draw_arc(c, 59.5, 0, TAU, 64, UI.INK, 2.0, true)
-	draw_arc(c - Vector2(0, 1), 57, PI * 1.12, PI * 1.62, 20, Color(1, 1, 1, 0.35), 3.0, true)
+	_tube(c, glass)
+	if _flower > 0.0:
+		_flowered(c, glass)
+	UI.plate(self, "dial", Rect2(c - Vector2(DIAL, DIAL), Vector2(DIAL, DIAL) * 2.0))
+	# ten sides, ten needs: each a bar of light with its sign outside it
 	for i in NEEDS.size():
 		var v: float = _shown.get(NEEDS[i][0], 0.0)
 		var m := -PI * 0.5 + TAU * ((i + 0.5) / 10.0)
 		var low := clampf((0.32 - v) / 0.25, 0.0, 1.0)
-		var j := sin(_clock * 9.0) * 0.12 * low
-		UI.button(self, c + Vector2.from_angle(m) * 87.0, 10.5 * (1.0 + 0.28 * low + j), NEEDS[i][1], false, false, UI.ENAMEL.lerp(UI.BLOOD, low))
-	if _flower > 0.0:
-		_flowered(c)
+		var throb := 0.5 + 0.5 * sin(_clock * 7.0)
+		_gauge(c, m, v, low * throb)
+		var p := c + Vector2.from_angle(m) * (DIAL * 0.945)
+		var px := 23.0 + 3.0 * low * throb
+		var q := Rect2(p - Vector2(px, px) * 0.5, Vector2(px, px))
+		draw_rect(Rect2(q.position + Vector2(1, 2), q.size), Color(0, 0, 0, 0.4))
+		UI.plate(self, "mkey", q, 0.0, Color.WHITE, Vector2(23, 23))
+		if low > 0.0:
+			draw_rect(q.grow(-3.0), Color(UI.RED.darkened(0.45), low * (0.45 + 0.45 * throb)))
+		UI.icon(self, p, NEEDS[i][1], 14.5 + 1.5 * low * throb, UI.SILVER.lerp(UI.mood(v), 0.75) if low < 0.5 else Color("ffd8de"))
+
+
+## The glass of a round screen: lines, darkness towards the rim, and the light of a window on it.
+func _tube(c: Vector2, r: float) -> void:
+	var y := -r + 1.0
+	while y < r:
+		var w := sqrt(maxf(r * r - y * y, 0.0))
+		UI.hair(self, Rect2(c.x - w, c.y + y, w * 2.0, 1.0), Color(0, 0.03, 0.02, 0.24))
+		y += 3.0
+	for i in 4:
+		draw_arc(c, r - 1.5 - i * 3.0, 0, TAU, 48, Color(0, 0.05, 0.04, 0.34 - i * 0.08), 3.2, true)
+	draw_arc(c, r * 0.86, PI * 1.12, PI * 1.45, 16, Color(0.8, 1, 0.95, 0.20), 3.0, true)
+
+
+## The bar in one side of the dial, filling clockwise.
+func _gauge(c: Vector2, m: float, v: float, alarm: float) -> void:
+	# (where the slots are: `DIAL` in `plate.rs`)
+	var at := c + Vector2.from_angle(m) * DIAL * 0.755
+	var along := Vector2.from_angle(m + PI * 0.5)
+	var out := Vector2.from_angle(m)
+	var half := DIAL * 0.185 - 0.6
+	var thick := DIAL * 0.052 - 0.6
+	var col := UI.mood(v)
+	if alarm > 0.0:
+		var a := at - along * half
+		draw_colored_polygon([a - out * thick, a + along * half * 2.0 - out * thick, a + along * half * 2.0 + out * thick, a + out * thick], Color(UI.RED, 0.30 * alarm))
+	if v < 0.01:
+		return
+	var a0 := at - along * half
+	var a1 := a0 + along * half * 2.0 * clampf(v, 0.0, 1.0)
+	var dark := col.darkened(0.70)
+	var end := col.darkened(0.16)
+	for s in [-1.0, 1.0]:
+		draw_polygon(PackedVector2Array([a0, a1, a1 + out * thick * s, a0 + out * thick * s]), PackedColorArray([col.lightened(0.12), end, dark, dark]))
+	draw_line(a0, a1, col.lightened(0.62), 1.3, true)
+	draw_line(a1 - out * thick, a1 + out * thick, Color(1, 1, 1, 0.55), 1.2, true)
 
 
 func _time(c: Vector2) -> void:
 	var p := Rect2(c + Vector2(66, 34), Vector2(228, 36))
-	UI.pill(self, p, UI.DEEP)
-	UI.text(self, p.position + Vector2(48, 25), me["time"], 21, UI.PAPER, "round")
+	UI.shadow(self, p, 8)
+	UI.plate(self, "strip", p)
+	UI.scan(self, p.grow(-5.0))
+	UI.lit(self, p.position + Vector2(42, 25), me["time"], 19, UI.GLOW, "label")
+	draw_rect(Rect2(p.position + Vector2(104, 8), Vector2(1, 20)), UI.FAINT)
 	var s: float = me["season"]
 	var k := int(floor(s + 0.5)) % 4
-	UI.icon(self, p.position + Vector2(122, 18), SEASONS[k], 24, SEASON_TONES[k])
-	UI.text(self, p.position + Vector2(140, 24), "%.0f" % me["coins"], 17, UI.SUN, "bold")
-	UI.icon(self, p.position + Vector2(208, 18), "coin", 24, UI.SUN)
-	UI.text(self, p.position + Vector2(48, 56), me["date"], 14, UI.PALE)
+	UI.beacon(self, p.position + Vector2(121, 18), SEASONS[k], 18, SEASON_TONES[k], 0.5)
+	draw_rect(Rect2(p.position + Vector2(138, 8), Vector2(1, 20)), UI.FAINT)
+	UI.icon(self, p.position + Vector2(155, 18), "coin", 18, UI.AMBER)
+	UI.lit(self, p.position + Vector2(218, 24), "%.0f" % me["coins"], 17, UI.AMBER, "label", 2, 50)
+	UI.over(self, p.position + Vector2(42, 53), me["date"], 14, UI.TEXT, "label")
 
 
 ## Creative mode: a flower where the face was, and the word for it.
-func _flowered(c: Vector2) -> void:
+func _flowered(c: Vector2, r: float) -> void:
 	var a := _flower * _flower * (3.0 - 2.0 * _flower)
-	draw_circle(c, 59.5, Color(UI.NIGHT, 0.62 * a), true, -1, true)
-	for i in 28:
-		# stitches round the rim, going slowly about
-		var w := i * TAU / 28.0 + _clock * 0.12
-		var d := Vector2.from_angle(w)
-		draw_line(c + d * 52.0, c + d * 55.5, Color(UI.BLOOM, 0.75 * a), 2.0, true)
-	UI.icon(self, c + Vector2(0, -7), "bloom", (58.0 + 2.0 * sin(_clock * 1.7)) * a)
-	var f := UI.font("bold")
-	var s := "CREATIVE"
-	var w := 0.0
-	for ch in s:
-		w += f.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 2.0
-	var x := c.x - w * 0.5 + 1.0
-	for ch in s:
-		UI.text(self, Vector2(x, c.y + 40), ch, 12, Color(UI.PAPER, a), "bold")
-		x += f.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 2.0
-	var b := c + Vector2.from_angle(-PI * 0.30) * 112.0
-	UI.button(self, b, 14.0 * a, "bloom", true)
-	UI.text(self, b + Vector2(0, 31), Prefs.hint("creative"), 12, Color(UI.PAPER, a), "bold", 1)
+	draw_circle(c, r, Color(0.0, 0.07, 0.055, 0.72 * a), true, -1, true)
+	for i in 36:
+		var d := Vector2.from_angle(i * TAU / 36.0 + _clock * 0.12)
+		draw_line(c + d * (r - 9.0), c + d * (r - (5.0 if i % 3 else 3.0)), Color(UI.ROSE, 0.8 * a), 1.6, true)
+	UI.beacon(self, c + Vector2(0, -8), "bloom", (50.0 + 2.0 * sin(_clock * 1.7)) * a, UI.ROSE)
+	UI.lit(self, c + Vector2(0, 38), "CREATIVE", 11, Color(UI.GLOW, a), "head", 1)
+	UI.over(self, c + Vector2(0, 52), Prefs.hint("creative"), 11, Color(UI.TEXT, a), "label", 1)
 
 
 # ------------------------------------------------------------- right: the state of the body
 
 func _body(c: Vector2) -> void:
 	var beat := pow(absf(sin(_beat * PI)), 6.0)
-	draw_circle(c + Vector2(0, 3), 80, Color(0, 0, 0, 0.35), true, -1, true)
-	draw_circle(c, 78, UI.INK, true, -1, true)
-	draw_circle(c, 75.5, UI.RUST, true, -1, true)
-	draw_circle(c, 72, UI.BRASS.darkened(0.15), true, -1, true)
-	draw_circle(c, 70.5, UI.INK, true, -1, true)
-	draw_circle(c, 68.5, UI.DEEP.lerp(UI.BLOOD.darkened(0.45), clampf(me["bleeding"] * 3.0 + _hurt * 0.6, 0.0, 0.9)), true, -1, true)
-	# blood on the left of the ring, breath on the right
+	var w := 82.0
+	var bad := clampf(me["bleeding"] * 3.0 + _hurt * 0.6, 0.0, 0.9)
+	draw_circle(c + Vector2(3, 6), w * 1.04, Color(0, 0, 0, 0.32), true, -1, true)
+	# (the measures of the plate: `SCOPE` in `plate.rs`)
+	var glass := Rect2(c - Vector2(w * 0.53, w * 0.76), Vector2(w * 1.06, w * 1.52))
+	draw_rect(glass, Color("02120e").lerp(Color("3a0612"), bad))
+	for i in 7:
+		UI.hair(self, Rect2(glass.position.x, glass.position.y + 9 + i * 18.0, glass.size.x, 1), Color(UI.GLOW, 0.07))
+	for i in 5:
+		UI.hair(self, Rect2(glass.position.x + 7 + i * 18.0, glass.position.y, 1, glass.size.y), Color(UI.GLOW, 0.05))
+	_figure(c + Vector2(0, 1), beat)
+	# a line that goes down it, looking for trouble
+	var sweep := fposmod(_clock * 0.42, 1.35)
+	if sweep < 1.0:
+		var y := glass.position.y + glass.size.y * sweep
+		UI.hair(self, Rect2(glass.position.x, y, glass.size.x, 1.2), Color(UI.GLOW, 0.45))
+		draw_rect(Rect2(glass.position.x, y - 9.0, glass.size.x, 9.0), Color(UI.GLOW, 0.05))
+	UI.scan(self, glass)
+	UI.plate(self, "scope", Rect2(c - Vector2(w, w), Vector2(w, w) * 2.0))
+	# blood in the slot on the left, breath in the one on the right
 	var blood: float = clampf((me["blood"] - 0.35) / 0.65, 0.0, 1.0)
-	_half(c, 60.0, blood, UI.BLOOD.lightened(0.10 * beat), true)
-	_half(c, 60.0, me["wind"], UI.SKY, false)
-	var h: Array = me.get("harm", [0, 0, 0, 0, 0, 0])
-	var o := c + Vector2(0, 4)
-	var tint := func(v: float) -> Color: return Color("e9e4ff").lerp(UI.SUN, clampf(v * 3.0, 0.0, 1.0)).lerp(UI.BLOOD, clampf(v * 1.7 - 0.25, 0.0, 1.0))
-	var bits := [[Rect2(-9, -46, 18, 17), 0], [Rect2(-11, -27, 22, 30), 1], [Rect2(-20, -27, 7, 28), 2], [Rect2(13, -27, 7, 28), 3], [Rect2(-11, 5, 10, 32), 4], [Rect2(1, 5, 10, 32), 5]]
-	var up := 1.0 if beat < 0.5 else 0.0
-	for b in bits:
-		var r: Rect2 = b[0]
-		r.position += o - Vector2(0, up if b[1] < 4 else 0.0)
-		draw_style_box(UI.box(UI.INK, UI.INK, 0, 4), r.grow(2.5))
-	for b in bits:
-		var r: Rect2 = b[0]
-		r.position += o - Vector2(0, up if b[1] < 4 else 0.0)
-		draw_rect(r, tint.call(float(h[b[1]])))
-		draw_rect(Rect2(r.position, Vector2(r.size.x, 3)), Color(1, 1, 1, 0.35))
-	UI.icon(self, c + Vector2(-50, -58), "blood", 26 + 4 * beat, UI.BLOOD.lightened(0.35))
-	UI.icon(self, c + Vector2(50, -58), "wind", 26, UI.SKY)
-	# what is wrong, as badges up the edge of the screen
+	var slot := Vector2(w * 0.15, w * 0.84) - Vector2(1.2, 1.2)
+	UI.column(self, Rect2(c + Vector2(-w * 0.74, 0) - slot * 0.5, slot), blood, UI.RED.lightened(0.14 * beat))
+	UI.column(self, Rect2(c + Vector2(w * 0.74, 0) - slot * 0.5, slot), me["wind"], UI.ICE.darkened(0.1))
+	UI.stamp(self, c + Vector2(-w * 0.70, -w * 0.535), "blood", 14 + 1.6 * beat, Color("ffb0bc"))
+	UI.stamp(self, c + Vector2(w * 0.70, -w * 0.535), "wind", 14, Color("cdeeff"))
+	# what is wrong, as keys up the edge of the screen
 	var y := c.y - 112.0
 	var gone := (Canister.PX + 58.0) * jar.shown()
 	for b in _wrongs():
 		var t: float = _badges.get(b[0], 0.0)
 		t = minf(t + 0.06, 1.0)
 		_badges[b[0]] = t
-		var e: float = 1.0 + 0.5 * sin(t * PI) + 0.05 * sin(_clock * 6.0 + y) * b[2]
-		UI.button(self, Vector2(size.x - 34 - gone + (1.0 - t) * 60.0, y), 17.0 * e, b[0], false, false, UI.SUN.darkened(0.15).lerp(UI.BLOOD, b[2]))
-		UI.text(self, Vector2(size.x - 62 - gone + (1.0 - t) * 60.0, y + 5), b[1], 14, UI.PAPER, "bold", 2)
-		y -= 45.0
+		var x: float = size.x - 34 - gone + (1.0 - t) * 60.0
+		var col: Color = UI.AMBER.lerp(UI.RED, b[2])
+		var px: float = 33.0 * (1.0 + 0.4 * sin(t * PI))
+		var q := Rect2(Vector2(x, y) - Vector2(px, px) * 0.5, Vector2(px, px))
+		var tw := UI.width(b[1], 14, "label")
+		draw_rect(Rect2(q.position.x - tw - 22, y - 11, tw + 22, 22), Color(0.01, 0.03, 0.03, 0.72))
+		draw_rect(Rect2(q.position.x - tw - 22, y - 11, 2, 22), col)
+		UI.text(self, Vector2(q.position.x - 9, y + 5), b[1], 14, col.lightened(0.35), "label", 2)
+		UI.plate(self, "mkey", q, 0.0, Color.WHITE, Vector2(33, 33))
+		draw_rect(q.grow(-5.0), Color(col.darkened(0.72), 0.75 + 0.25 * sin(_clock * 6.0 + y) * b[2]))
+		UI.beacon(self, q.get_center(), b[0], 19, col.lightened(0.12), 0.6 + 0.4 * sin(_clock * 6.0 + y) * b[2])
+		y -= 43.0
 
 
-func _half(c: Vector2, r: float, v: float, col: Color, left: bool) -> void:
-	var a := PI * 0.62
-	var b := PI * 1.38
-	if left:
-		UI.arc(self, c, r, a, b, 11.0, UI.INK)
-		UI.arc(self, c, r, a + 0.03, b - 0.03, 7.5, UI.NIGHT)
-		if v > 0.01:
-			UI.arc(self, c, r, a + 0.03, a + 0.03 + (b - a - 0.06) * v, 7.5, col)
-	else:
-		UI.arc(self, c, r, -PI * 0.38, PI * 0.38, 11.0, UI.INK)
-		UI.arc(self, c, r, -PI * 0.38 + 0.03, PI * 0.38 - 0.03, 7.5, UI.NIGHT)
-		if v > 0.01:
-			UI.arc(self, c, r, PI * 0.38 - 0.03 - (PI * 0.76 - 0.06) * v, PI * 0.38 - 0.03, 7.5, col)
+## The body as the scanner sees it: green where it is whole, then amber, then red.
+func _figure(c: Vector2, beat: float) -> void:
+	var h: Array = me.get("harm", [0, 0, 0, 0, 0, 0])
+	var up := Vector2(0, -0.8) if beat < 0.5 else Vector2.ZERO
+	for i in FIGURE.size():
+		var v := float(h[i])
+		var col := UI.GLOW.lerp(UI.AMBER, clampf(v * 3.0, 0.0, 1.0)).lerp(UI.RED, clampf(v * 1.8 - 0.3, 0.0, 1.0))
+		var blink := 1.0 if v < 0.55 else 0.65 + 0.35 * sin(_clock * 8.0)
+		for q in FIGURE[i]:
+			var p := PackedVector2Array()
+			for a in q:
+				p.append(c + a * 1.13 + (up if i < 4 else Vector2.ZERO))
+			draw_colored_polygon(p, Color(col, (0.30 + 0.25 * clampf(v * 2.0, 0.0, 1.0)) * blink))
+			p.append(p[0])
+			draw_polyline(p, Color(col, 0.95 * blink), 1.3, true)
+	# where the heart is
+	draw_circle(c + Vector2(3.5, -19), 1.6 + 1.8 * beat, Color(UI.RED, 0.9), true, -1, true)
 
 
 func _wrongs() -> Array:
@@ -279,14 +358,14 @@ func _wrongs() -> Array:
 	add.call("blood", "bleeding", me["bleeding"] * 4.0)
 	add.call("warn", "in pain", (me["pain"] - 0.15) * 1.6)
 	add.call("skull", "poisoned", me["toxin"] * 1.6)
-	add.call("eyedrop", "ill", (me["ill"] - 0.08) * 1.5)
+	add.call("syringe", "ill", (me["ill"] - 0.08) * 1.5)
 	add.call("flask", "drunk", (me["drunk"] - 0.12) * 1.4)
 	add.call("snow", "cold", (36.2 - me["heat"]) * 0.5)
 	add.call("fire", "fever" if me["ill"] > 0.1 else "too hot", (me["heat"] - 37.9) * 0.6)
 	add.call("moon", "worn out", (0.18 - me["needs"][2]) * 5.0)
 	add.call("mind", "dazed", (0.75 - me["wits"]) * 1.8)
 	add.call("cuffs", "wanted", me["wanted"] * 0.05)
-	add.call("sword", "%d after you" % me["foes"], me["foes"] * 0.5)
+	add.call("swords", "%d after you" % me["foes"], me["foes"] * 0.5)
 	add.call("bell", "alarm", me["alarm"])
 	for k in _badges.keys():
 		if not v.any(func(b): return b[0] == k):
@@ -301,74 +380,86 @@ func _belt_draw() -> void:
 	var gap := 6.0
 	var w := 9 * px + 8 * gap
 	var at := Vector2((size.x - w) * 0.5, size.y - px - 22)
-	var r := Rect2(at - Vector2(16, 12), Vector2(w + 32, px + 24))
-	UI.panel(self, r, 18, UI.ENAMEL.darkened(0.08))
-	UI.sprig(self, r.position + Vector2(r.size.x - 86, 0), 1.0, 0.8)
-	UI.sprig(self, r.position + Vector2(86, 0), -1.0, 0.8)
+	var r := Rect2(at - Vector2(18, 21), Vector2(w + 36, px + 34))
+	UI.shadow(self, r.grow_individual(-4, -12, -4, -2), 12)
+	UI.plate(self, "belt", r)
+	UI.plate(self, "lamp", Rect2(r.position.x + 20, r.position.y + 4.2, 84, 3.4))
+	UI.plate(self, "lamp", Rect2(r.end.x - 104, r.position.y + 4.2, 84, 3.4))
 	var v: Array = me["belt"]
 	for i in 9:
 		var t: float = _belt[i]
 		var pop := t * (1.0 + 0.18 * sin(minf(_name_t, 0.35) / 0.35 * PI) if i == _slot else 1.0)
-		var q := Rect2(at + Vector2(i * (px + gap), -12.0 * pop), Vector2(px, px)).grow(4.0 * pop)
+		var q := Rect2(at + Vector2(i * (px + gap), -10.0 * pop), Vector2(px, px)).grow(3.0 * pop)
 		if t > 0.05:
-			draw_style_box(UI.box(Color(0, 0, 0, 0.4), Color.TRANSPARENT, 0, 10), Rect2(q.position + Vector2(3, 8), q.size))
+			draw_rect(Rect2(q.position + Vector2(2, 9), q.size), Color(0, 0, 0, 0.45))
+			UI.plate(self, "slab", q.grow(5.0), 0.0, Color(1, 1, 1, t), Vector2(74, 74))
 		UI.slot(self, q, i == _slot, false)
 		UI.stack(self, q, v[i], world)
-		UI.text(self, q.position + Vector2(7, 16), str(i + 1), 12, UI.PALE, "bold")
+		UI.text(self, q.position + Vector2(5, 14), str(i + 1), 12, UI.GLOW if i == _slot else UI.DIM, "label")
 	var it = v[_slot]
 	if it is Dictionary:
 		if _name_t > 0.0:
-			UI.text(self, Vector2(size.x * 0.5, r.position.y - 24), String(it["name"]).capitalize(), 21, Color(UI.PAPER, clampf(_name_t * 2.0, 0.0, 1.0)), "round", 1)
+			var a := clampf(_name_t * 2.0, 0.0, 1.0)
+			UI.over(self, Vector2(size.x * 0.5, r.position.y - 20), String(it["name"]).capitalize(), 20, Color(UI.GLOW, a), "label", 1)
 		if hold.get("gun", false):
-			var a := Vector2(r.end.x + 20, r.end.y - 40)
-			UI.icon(self, a + Vector2(12, 0), "gun", 34)
-			UI.text(self, a + Vector2(36, 11), str(hold["load"]), 32, UI.PAPER, "round")
+			# what is in the magazine, on a counter of its own
+			var q := Rect2(r.end.x + 12, r.end.y - 52, 104, 42)
+			UI.plate(self, "strip", q)
+			UI.icon(self, q.position + Vector2(25, 21), "gun", 25, UI.AMBER)
+			UI.lit(self, q.position + Vector2(92, 31), str(hold["load"]), 26, UI.AMBER, "label", 2)
 		elif it["cut"]:
-			UI.text(self, Vector2(r.end.x + 18, r.end.y - 18), "%s  [%s]" % [me["form"], Prefs.hint("shape")], 15, UI.PALE, "bold")
+			UI.over(self, Vector2(r.end.x + 16, r.end.y - 18), "%s  [%s]" % [me["form"], Prefs.hint("shape")], 15, UI.TEXT, "label")
 
 
 # ------------------------------------------------------------- the middle of things
 
 func _cross() -> void:
 	var c := size * 0.5
+	if _seen_t > 0.02:
+		var kind: String = aim.get("kind", "")
+		UI.brackets(self, _seen.grow(1.0), Color(0, 0.05, 0.04, 0.55 * _seen_t), 15.0, 4.0)
+		UI.brackets(self, _seen, Color(UI.ROSE if kind == "person" else UI.GLOW, 0.95 * _seen_t), 14.0, 2.0)
 	if Prefs.v["crosshair"]:
 		var kind: String = aim.get("kind", "none")
-		var col := UI.PAPER if kind != "person" else UI.BLOOM
+		var col := UI.GLOW if kind != "person" else UI.ROSE
 		var s := 5.0 + spread * 9.0
 		if hold.get("raised", false):
 			for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-				draw_line(c + d * s, c + d * (s + 7.0), UI.INK, 4.0)
-				draw_line(c + d * s, c + d * (s + 7.0), col, 2.0)
+				draw_line(c + d * s, c + d * (s + 8.0), Color(0, 0.05, 0.04, 0.8), 4.0)
+				draw_line(c + d * s, c + d * (s + 8.0), col, 1.8)
+			draw_rect(Rect2(c - Vector2.ONE, Vector2(2, 2)), col)
 		else:
-			draw_circle(c, 4.2, Color(UI.INK, 0.7), true, -1, true)
-			draw_circle(c, 2.4, col, true, -1, true)
+			# a small cross with a gap in it
+			for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+				draw_line(c + d * 3.0, c + d * 8.0, Color(0, 0.05, 0.04, 0.7), 3.4)
+				draw_line(c + d * 3.5, c + d * 7.5, Color(col, 0.95), 1.4)
 			if kind == "block" and aim["verbs"].size() > 0 and dig < 0.0:
-				UI.arc(self, c, 11.0, 0.0, TAU, 4.5, Color(UI.INK, 0.6))
-				UI.arc(self, c, 11.0, 0.0, TAU, 2.0, UI.BRASS)
+				UI.brackets(self, Rect2(c - Vector2(13, 13), Vector2(26, 26)), UI.GLOW, 6.0, 1.6)
 	if dig >= 0.0:
-		UI.arc(self, c, 19, -PI * 0.5, PI * 1.5, 8.0, Color(UI.INK, 0.8))
-		if dig > 0.01:
-			UI.arc(self, c, 19, -PI * 0.5, -PI * 0.5 + TAU * dig, 5.0, UI.BRASS)
+		var q := Rect2(c + Vector2(-34, 20), Vector2(68, 9))
+		UI.inset(self, q)
+		UI.column(self, Rect2(q.position, Vector2(maxf(q.size.x * dig, 0.5), q.size.y)), 1.0, UI.AMBER)
 	if aim.get("name", "") != "" and aim["kind"] != "block" and not hold.get("raised", false):
 		var y := c.y + 44.0
 		if aim["kind"] == "person":
 			# a name is worth a plate of its own
-			var nw := UI.font("round").get_string_size(aim["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
-			draw_style_box(UI.box(Color(0.07, 0.06, 0.05, 0.82), UI.BRASS.darkened(0.2), 1, 13), Rect2(c.x - nw * 0.5 - 14, y - 18, nw + 28, 26))
-			UI.text(self, Vector2(c.x, y), aim["name"], 17, UI.PAPER, "round", 1)
-			y += 5
+			var nw := UI.width(aim["name"], 16, "label")
+			var q := Rect2(c.x - nw * 0.5 - 16, y - 19, nw + 32, 28)
+			UI.plate(self, "strip", q)
+			UI.lit(self, Vector2(c.x, y), aim["name"], 16, UI.GLOW, "label", 1)
+			y += 6
 		else:
-			UI.text(self, Vector2(c.x, y), String(aim["name"]).capitalize(), 18, UI.PAPER, "round", 1)
+			UI.over(self, Vector2(c.x, y), String(aim["name"]).capitalize(), 17, UI.GLOW, "label", 1)
 		if aim["sub"] != "":
 			y += 20
-			UI.text(self, Vector2(c.x, y), aim["sub"], 14, UI.PALE, "text", 1)
+			UI.over(self, Vector2(c.x, y), aim["sub"], 14, UI.TEXT, "text", 1)
 		var verbs: PackedStringArray = aim["verbs"]
 		var bits := []
 		for i in mini(verbs.size(), 2):
 			bits.append([Prefs.hint(["use", "other"][i]), verbs[i]])
-		_keys(Vector2(c.x, y + 24), bits, 16)
+		_keys(Vector2(c.x, y + 25), bits, 16)
 	if mode != "":
-		UI.text(self, c + Vector2(0, -34), mode, 15, UI.PALE, "text", 1)
+		UI.over(self, c + Vector2(0, -34), mode, 15, UI.AMBER, "label", 1)
 	var it = me["belt"][_slot] if me.has("belt") and me["belt"].size() == 9 else null
 	if it is Dictionary and it["name"] == "NPC collar" and dig < 0.0:
 		var tips := []
@@ -385,21 +476,28 @@ func _cross() -> void:
 func _keys(c: Vector2, bits: Array, px: int) -> void:
 	if bits.is_empty():
 		return
-	var gap := 22.0
+	var gap := 20.0
 	var w := -gap
 	var wide := []
 	for b in bits:
-		var kw := maxf(UI.font("bold").get_string_size(b[0], HORIZONTAL_ALIGNMENT_LEFT, -1, px - 2).x + 12, 24.0)
-		wide.append([kw, UI.font().get_string_size(b[1], HORIZONTAL_ALIGNMENT_LEFT, -1, px).x])
+		var kw := maxf(UI.width(b[0], px - 3, "label") + 14, 24.0)
+		wide.append([kw, UI.width(b[1], px)])
 		w += kw + 8 + wide[-1][1] + gap
-	draw_style_box(UI.box(Color(0.07, 0.06, 0.05, 0.58), Color(0, 0, 0, 0), 0, 15), Rect2(c.x - w * 0.5 - 10, c.y - 16, w + 24, 32))
+	var strip := Rect2(c.x - w * 0.5 - 9, c.y - 16, w + 18, 32)
+	draw_rect(strip, Color(0.01, 0.03, 0.03, 0.70))
+	UI.hair(self, Rect2(strip.position, Vector2(strip.size.x, 1)), Color(UI.EDGE, 0.9))
+	UI.hair(self, Rect2(strip.position.x, strip.end.y - 1, strip.size.x, 1), Color(UI.EDGE, 0.9))
 	var x := c.x - w * 0.5
 	for i in bits.size():
-		var r := Rect2(x, c.y - 12, wide[i][0], 24)
-		draw_style_box(UI.box(UI.PAPER, UI.INK, 2, 6, 2), r)
-		draw_string(UI.font("bold"), r.position + Vector2(0, 17), bits[i][0], HORIZONTAL_ALIGNMENT_CENTER, wide[i][0], px - 2, UI.INK)
-		UI.text(self, Vector2(x + wide[i][0] + 8, c.y + 6), bits[i][1], px)
+		cap(self, Rect2(x, c.y - 12, wide[i][0], 24), bits[i][0], px - 3)
+		UI.text(self, Vector2(x + wide[i][0] + 8, c.y + 6), bits[i][1], px, UI.TEXT)
 		x += wide[i][0] + 8 + wide[i][1] + gap
+
+
+## One key of the keyboard.
+static func cap(c: CanvasItem, r: Rect2, s: String, px := 13) -> void:
+	UI.plate(c, "cap", r)
+	UI.emboss(c, Vector2(r.get_center().x, r.get_center().y + px * 0.36), s, px, 1, -1.0, UI.SILVER, "label")
 
 
 ## Speech over heads, and subtitles for what is meant for you.
@@ -417,12 +515,20 @@ func _words() -> void:
 		var d := cam.global_position.distance_to(at)
 		var a := clampf(l["t"] * 6.0, 0.0, 1.0) * clampf((l["secs"] + 0.6 - l["t"]) * 2.5, 0.0, 1.0)
 		if l["to"] == 1 and Prefs.v["subtitles"]:
-			var v := UI.wrap("%s: %s" % [l["name"], l["text"]], 20, 820)
+			var who := String(l["name"]) + ":  "
+			var v := UI.flow(who + String(l["text"]), 20, 820)
 			for i in v.size():
-				UI.text(self, Vector2(size.x * 0.5, low - (v.size() - 1 - i) * 26), v[i], 20, Color(UI.PAPER, a), "text", 1)
+				var y: float = low - (v.size() - 1 - i) * 26
+				var x: float = size.x * 0.5 - UI.width(v[i], 20) * 0.5
+				if i == 0:
+					# the name in front, brighter than what is said
+					UI.over(self, Vector2(x, y), who, 20, Color(UI.GLOW, a))
+					UI.over(self, Vector2(x + UI.width(who, 20), y), v[0].substr(who.length()), 20, Color(Color("d8fff2"), a))
+				else:
+					UI.over(self, Vector2(x, y), v[i], 20, Color(Color("d8fff2"), a))
 			low -= v.size() * 26 + 6
 			continue
-		if d > 13.0 * maxf(l["loud"], 0.6) or cam.is_position_behind(at):
+		if not Prefs.v["bubbles"] or d > 13.0 * maxf(l["loud"], 0.6) or cam.is_position_behind(at):
 			continue
 		var p := cam.unproject_position(at) / (get_viewport().get_visible_rect().size / size)
 		if not Rect2(Vector2.ZERO, size).grow(400).has_point(p):
@@ -431,20 +537,32 @@ func _words() -> void:
 		# words come one after another, as they are said
 		var full: String = l["text"]
 		var n := int(full.length() * clampf(l["t"] / maxf(l["secs"] * 0.7, 0.3), 0.0, 1.0))
-		var v := UI.wrap(full, px, 250.0)
+		var v := UI.flow(full, px, 250.0)
 		var w := 0.0
 		for s in v:
-			w = maxf(w, UI.font().get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x)
+			w = maxf(w, UI.width(s, px))
 		var h := v.size() * px * 1.28
-		var r := Rect2(p - Vector2(w * 0.5 + 11, h + 26), Vector2(w + 22, h + 13))
 		var fade := a * clampf((13.0 - d) / 4.0 + 0.4, 0.0, 1.0)
-		draw_style_box(UI.box(Color(UI.PAPER, snappedf(0.94 * fade, 0.1)), Color(UI.INK, snappedf(fade, 0.1)), 2, 11), r)
-		draw_colored_polygon([Vector2(p.x - 7, r.end.y - 2), Vector2(p.x + 7, r.end.y - 2), Vector2(p.x, r.end.y + 10)], Color(UI.PAPER, 0.94 * fade))
+		_bubble(Rect2(p - Vector2(w * 0.5 + 12, h + 27), Vector2(w + 24, h + 14)), p, fade)
 		var used := 0
 		for i in v.size():
 			var part := v[i].substr(0, maxi(n - used, 0))
 			used += v[i].length() + 1
-			draw_string(UI.font(), r.position + Vector2(11, 6 + (i + 0.78) * px * 1.28), part, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(UI.INK, fade))
+			draw_string(UI.font(), p + Vector2(-w * 0.5, -h - 20 + (i + 0.78) * px * 1.28), part, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(Color("b4ffe8"), fade))
+
+
+## A sheet of dark glass with its corners cut off, and a point towards whoever is speaking.
+func _bubble(r: Rect2, p: Vector2, a: float) -> void:
+	var c := 6.0
+	var b := r.end.y
+	var pts := PackedVector2Array([
+		Vector2(r.position.x + c, r.position.y), Vector2(r.end.x - c, r.position.y), Vector2(r.end.x, r.position.y + c), Vector2(r.end.x, b - c), Vector2(r.end.x - c, b),
+		Vector2(p.x + 7, b), Vector2(p.x, b + 10), Vector2(p.x - 7, b), Vector2(r.position.x + c, b), Vector2(r.position.x, b - c), Vector2(r.position.x, r.position.y + c),
+	])
+	draw_colored_polygon(pts, Color(0.0, 0.085, 0.065, 0.86 * a))
+	pts.append(pts[0])
+	draw_polyline(pts, Color(0, 0.03, 0.03, 0.5 * a), 3.4, true)
+	draw_polyline(pts, Color(UI.EDGE.lightened(0.15), 0.95 * a), 1.4, true)
 
 
 # ------------------------------------------------------------- round the edges
@@ -453,51 +571,72 @@ func _words() -> void:
 func _bar() -> void:
 	var w := 460.0
 	var r := Rect2((size.x - w) * 0.5, 12, w, 30)
-	UI.pill(self, r, UI.DEEP)
+	UI.shadow(self, r, 8)
+	UI.plate(self, "strip", r)
+	UI.scan(self, r.grow(-5.0))
 	var names := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
-	for i in 24:
-		var a := wrapf(i * TAU / 24.0 - compass, -PI, PI)
+	for i in 48:
+		var a := wrapf(i * TAU / 48.0 - compass, -PI, PI)
 		if absf(a) > 1.25:
 			continue
-		var x := r.get_center().x + a / 1.25 * (w * 0.5 - 20)
+		var x := r.get_center().x + a / 1.25 * (w * 0.5 - 22)
 		var f := 1.0 - pow(absf(a) / 1.25, 3.0)
-		if i % 3 == 0:
-			UI.text(self, Vector2(x, r.position.y + 22), names[i / 3], 17 if i % 6 == 0 else 13, Color(UI.SUN if i == 0 else UI.PAPER, f), "bold", 1)
+		if i % 6 == 0:
+			var main := i % 12 == 0
+			UI.lit(self, Vector2(x, r.position.y + (21 if main else 20)), names[i / 6], 15 if main else 11, Color(UI.AMBER if i == 0 else UI.GLOW, f), "label", 1)
 		else:
-			draw_line(Vector2(x, r.position.y + 11), Vector2(x, r.position.y + 19), Color(UI.PALE, 0.6 * f), 2.0)
+			var tall := 9.0 if i % 2 == 0 else 5.0
+			UI.hair(self, Rect2(x - 0.6, r.position.y + 15 - tall * 0.5, 1.2, tall), Color(UI.DIM, 0.9 * f))
 	for m in game.marks():
 		var d: Vector3 = m["at"] - game.player.global_position
 		var a := wrapf(atan2(d.x, -d.z) - compass, -PI, PI)
 		if absf(a) < 1.25:
-			UI.icon(self, Vector2(r.get_center().x + a / 1.25 * (w * 0.5 - 20), r.end.y + 9), m["icon"], 22, m.get("tone", Color.WHITE))
-	draw_colored_polygon([Vector2(size.x * 0.5 - 6, r.position.y - 5), Vector2(size.x * 0.5 + 6, r.position.y - 5), Vector2(size.x * 0.5, r.position.y + 5)], UI.BRASS)
+			var p := Vector2(r.get_center().x + a / 1.25 * (w * 0.5 - 22), r.end.y + 13)
+			draw_rect(Rect2(p - Vector2(12, 11), Vector2(24, 23)), Color(0, 0.03, 0.03, 0.6))
+			UI.hair(self, Rect2(p.x - 0.7, r.end.y - 6, 1.4, 8), m.get("tone", UI.GLOW))
+			UI.icon(self, p, m["icon"], 17, m.get("tone", UI.GLOW))
+	var c := Vector2(size.x * 0.5, r.position.y)
+	draw_colored_polygon([c + Vector2(-7, -5), c + Vector2(7, -5), c + Vector2(0, 7)], Color("0c0d10"))
+	draw_colored_polygon([c + Vector2(-5, -4), c + Vector2(5, -4), c + Vector2(0, 5)], UI.AMBER)
 	if _town_t > 0.0:
 		var a := clampf((5.0 - _town_t) * 1.5, 0.0, 1.0) * clampf(_town_t, 0.0, 1.0)
-		UI.text(self, Vector2(size.x * 0.5, 118), _town.capitalize() if _town == "the wild" else _town, 52, Color(UI.PAPER, a), "title", 1)
+		var s := (_town.capitalize() if _town == "the wild" else _town).to_upper()
+		var tw := UI.width(s, 34, "head")
+		var open := clampf((5.0 - _town_t) * 2.2, 0.0, 1.0)
+		UI.over(self, Vector2(size.x * 0.5, 116), s, 34, Color(UI.GLOW, a), "head", 1)
+		for side in [-1.0, 1.0]:
+			UI.hair(self, Rect2(size.x * 0.5 + side * (tw * 0.5 + 18.0) - (110.0 * open if side < 0.0 else 0.0), 103, 110.0 * open, 1.5), Color(UI.GLOW, 0.6 * a))
 
 
 ## How well one is hidden, while hiding.
 func _side() -> void:
 	if not me["crouch"]:
 		return
-	var c := Vector2(size.x * 0.5, size.y - 176)
+	var c := Vector2(size.x * 0.5, size.y - 178)
 	var s: float = me["seen"]
-	UI.icon(self, c, "eye", 40, Color(1, 1, 1, 0.35).lerp(UI.BLOOD, s) if s > 0.05 else Color(1, 1, 1, 0.35))
-	UI.tube(self, Rect2(c + Vector2(-60, 20), Vector2(120, 9)), 1.0 - me["lit"], UI.PALE)
+	UI.beacon(self, c, "eye", 34, Color(UI.TEXT, 0.55).lerp(UI.RED, s) if s > 0.05 else Color(UI.TEXT, 0.45), 0.4)
+	UI.bar(self, Rect2(c + Vector2(-60, 21), Vector2(120, 11)), 1.0 - me["lit"], "ice")
 
 
+## What has just happened, in small windows at the upper right.
 func _notes() -> void:
 	var y := 26.0
 	for i in range(toasts.size() - 1, -1, -1):
 		var t: Dictionary = toasts[i]
 		var a := clampf(t["t"] * 5.0, 0.0, 1.0) * clampf((5.0 - t["t"]) * 1.5, 0.0, 1.0)
-		var v := UI.wrap(t["text"], 16, 330)
+		var v := UI.flow(t["text"], 16, 330)
 		var w := 0.0
 		for s in v:
-			w = maxf(w, UI.font().get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x)
-		var h := v.size() * 21.0 + 16
-		var r := Rect2(size.x - w - 44 + (1.0 - a) * 40.0, y, w + 28, h)
-		draw_style_box(UI.box(Color(UI.NIGHT, snappedf(0.86 * a, 0.1)), Color(UI.RUST, snappedf(a, 0.1)), 2, 10), r)
+			w = maxf(w, UI.width(s, 16))
+		var pic: String = t["icon"] if t["icon"] != "" else "signal"
+		var h := v.size() * 20.0 + 15
+		var r := Rect2(size.x - w - 74 + (1.0 - a) * 40.0, y, w + 58, h)
+		draw_rect(r.grow(3.0), Color(0, 0, 0, 0.42 * a))
+		draw_rect(r.grow(1.6), Color(Color("7c7f8d"), a))
+		draw_rect(r.grow(0.6), Color(Color("24252c"), a))
+		draw_rect(r, Color(UI.ROW_LOW, 0.96 * a))
+		draw_rect(Rect2(r.position, Vector2(34, r.size.y)), Color(UI.CARD, a))
+		UI.icon(self, r.position + Vector2(17, h * 0.5), pic, 19, Color(UI.GLOW, a))
 		for k in v.size():
-			UI.text(self, r.position + Vector2(14, 24 + k * 21), v[k], 16, Color(UI.PAPER, a))
-		y += (h + 8) * a
+			UI.text(self, r.position + Vector2(45, 21 + k * 20), v[k], 16, Color(UI.TEXT, a))
+		y += (h + 10) * a

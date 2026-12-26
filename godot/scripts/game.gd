@@ -363,6 +363,9 @@ func open(n: String, o := {}) -> void:
 
 func shut(s: Screen) -> void:
 	s.finish()
+	# (it is there until the end of the frame, and what it shows may be gone before that)
+	s.visible = false
+	s.set_process(false)
 	s.queue_free()
 	if s != screen:
 		under.erase(s)
@@ -557,6 +560,7 @@ func _photograph() -> void:
 		player.third = int(args["third"])
 	player.yaw = deg_to_rad(float(args.get("yaw", "0")))
 	player.pitch = deg_to_rad(float(args.get("pitch", "-4")))
+	player._low = args.has("crouch")
 	if args.has("dx") or args.has("dz"):
 		world.player_at(world.settle(world.player_spot() + Vector3(float(args.get("dx", "0")), 0, float(args.get("dz", "0")))))
 	if args.has("slot"):

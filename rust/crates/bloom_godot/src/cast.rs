@@ -10,6 +10,7 @@ use bloom_core::anim::clip::Act;
 use bloom_core::anim::links::Round;
 use bloom_core::anim::{Drive, Stance};
 use bloom_core::body::build::{self, PersonLook, PersonMesh};
+use bloom_core::body::drape::{COLS, ROWS};
 use bloom_core::body::skeleton::B;
 use bloom_core::life::item::{self, What};
 use bloom_core::life::live::{wrap, yaw_of, SWIVEL};
@@ -164,16 +165,14 @@ impl Cast {
         Cast { scene: None, sitter: 0, frozen: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, steps: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, shackled: vec![], hoops: Default::default() }
     }
 
-    fn place(&self, id: Id, bone: B, at: Vec3) -> Option<Vec3> {
+    /// The ring at the front of somebody's collar, wherever their neck has got to and however
+    /// their head hangs over it.
+    pub fn ring(&self, id: Id) -> Option<Vec3> {
         let d = self.dolls.get(&id)?;
         let rig = d.rig.bind();
         let a = rig.anim.as_ref()?;
-        Some(d.pos + Quat::from_rotation_y(d.yaw) * a.frames.0[bone.i()].transform_point3(at) / 32.0)
-    }
-    /// The ring at the front of somebody's collar, wherever their neck has got to.
-    pub fn ring(&self, id: Id) -> Option<Vec3> {
-        let r = self.dolls.get(&id)?.rig.bind().anim.as_ref()?.shape.neck_r;
-        self.place(id, B::Neck, Vec3::Y * NECK * r + things::collar_ring(r))
+        let r = a.shape.neck_r;
+        Some(d.pos + Quat::from_rotation_y(d.yaw) * a.below_chin(Vec3::Y * NECK * r + things::collar_ring(r)) / 32.0)
     }
     /// The solid parts of a body, for a chain to lie against.
     pub fn limbs(&self, id: Id) -> Vec<Round> {
@@ -217,13 +216,12 @@ impl Cast {
             add(at(t), at(k), thick(s.leg(side, 6.0)));
             add(at(k), at(f), thick(s.leg(side, 17.0)));
         }
-        if a.skirt {
+        if a.cloth.is_some() {
             // and cloth holds a chain off the legs beneath it
-            for i in 0..8 {
-                let j = (i + 1) % 8;
-                let (x, y) = (at(B::skirt(i, 0)).lerp(at(B::skirt(j, 0)), 0.5), at(B::skirt(i, 2)).lerp(at(B::skirt(j, 2)), 0.5));
-                add(x, y + (y - x) * 0.4, 1.0);
-                add(at(B::skirt(i, 0)), at(B::skirt(i, 2)) + (at(B::skirt(i, 2)) - at(B::skirt(i, 0))) * 0.4, 1.0);
+            for c in 0..COLS {
+                let k = [1, 3, ROWS].map(|r| at(B::knot(c, r)));
+                add(k[0], k[1], 1.0);
+                add(k[1], k[2], 1.0);
             }
         }
         v

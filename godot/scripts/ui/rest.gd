@@ -36,12 +36,14 @@ func _process(dt: float) -> void:
 func paint() -> void:
 	if going >= 0.0:
 		var a := clampf(going / 1.2, 0.0, 1.0) * clampf((2.6 - going) / 0.8, 0.0, 1.0)
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.01, 0.04, a))
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.015, 0.02, a))
 		return
 	dim(0.55)
-	var r := Rect2((size - Vector2(520, 250)) * 0.5, Vector2(520, 250))
-	var q := sheet(r, "A bed for the night" if rent else "Rest", "moon")
-	UI.text(self, q.position + Vector2(0, 30), "It is %s. Sleep for how long?" % game.hud.me.get("time", ""), 19)
-	slider("h", Rect2(q.position + Vector2(0, 52), Vector2(330, 34)), hours, 1.0, 14.0, func(v): hours = v, "%d hours" % int(hours), 1.0)
-	button("go", Rect2(q.position + Vector2(0, 116), Vector2(220, 46)), "Close your eyes", func(): going = 0.0, {"icon": "moon"})
-	button("no", Rect2(q.position + Vector2(240, 116), Vector2(160, 46)), "Get up", close)
+	var r := Rect2((size - Vector2(620, 300)) * 0.5, Vector2(620, 300))
+	var q := sheet(r, "A bed for the night" if rent else "Rest", "moon", "lamp_ice")
+	UI.prompt(self, Rect2(q.position, Vector2(q.size.x, 40)), "It is %s. Sleep for how long?" % game.hud.me.get("time", ""), UI.GLOW, 18)
+	slider("h", Rect2(q.position + Vector2(4, 64), Vector2(q.size.x - 134, 34)), hours, 1.0, 14.0, func(v): hours = v, "%d hours" % int(hours), 1.0)
+	var wake := fposmod(float(game.hud.me.get("hour", 22.0)) + hours, 24.0)
+	UI.text(self, q.position + Vector2(4, 128), "You would get up at %02d:%02d." % [int(wake), int(fposmod(wake, 1.0) * 60.0)], 16, UI.DIM)
+	button("go", Rect2(q.position + Vector2(0, 160), Vector2(q.size.x * 0.58, 56)), "Close your eyes", func(): going = 0.0, {"icon": "moon", "size": 18})
+	button("no", Rect2(q.position + Vector2(q.size.x * 0.58 + 10, 160), Vector2(q.size.x * 0.42 - 10, 56)), "Get up", close, {"tone": "metal", "size": 18})

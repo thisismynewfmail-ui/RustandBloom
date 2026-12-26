@@ -21,7 +21,7 @@ const COMMANDS := [
 
 var v := {
 	"fov": 90.0, "sensitivity": 0.30, "invert": false, "view": 9, "shadows": 120.0, "folk": 120, "bob": 0.7, "sway": true, "blood": 1.0, "ui": 1.0,
-	"vsync": true, "fullscreen": false, "scale": 1.0, "master": 0.8, "voices": 0.8, "world": 0.9, "music": 0.5, "subtitles": true, "crosshair": true,
+	"vsync": true, "fullscreen": false, "scale": 1.0, "master": 0.8, "voices": 0.8, "world": 0.9, "music": 0.5, "subtitles": true, "bubbles": true, "crosshair": true,
 	"bright_night": false, "aging": true, "stop_aging": 0, "season": -1, "day": 40.0, "hold_crouch": true, "auto_jump": false,
 	"llm_on": false, "llm_all": false, "llm_url": "http://10.0.0.125:5080/v1", "llm_model": "", "llm_key": "", "llm_context": 8192, "llm_temp": 0.8, "llm_top_p": 0.95,
 	"llm_top_k": 40, "llm_min_p": 0.05, "llm_repeat": 1.05, "llm_think": 0, "llm_max": 400, "llm_abreast": 2,

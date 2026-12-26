@@ -39,8 +39,15 @@ Everything can be rebound, with two keys each, in Settings.
 **Talking.** E on somebody opens the talk window: the page of everything you have said to one
 another (it is kept, and saved with the world), topics, a line to type on, and what you can do.
 What is offered depends on them: nobody lets a stranger, or somebody who frightens them, hug them.
+The bubbles over people's heads can be switched off in Settings, *Play*.
 
 ![The talk window](docs/img/talk.jpg)
+
+**On the screen.** What you need is round the dial on the left: green is well, amber is getting
+low, red is trouble. On the right is your body, part by part; what is wrong with it is spelled
+out above. The face in the dial shows how you look and feel, not where you are standing.
+
+![The bag, the map, the market and somebody's file](docs/img/interface.jpg)
 
 **F4, creative mode.** Hunger, thirst, stamina, health and the rest stay full. **J** draws the
 person you look at into a capsule in the jar on the right (Shift+J picks another capsule), and J

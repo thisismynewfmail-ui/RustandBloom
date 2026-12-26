@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://lxhfvfyjx318"
-path="res://.godot/imported/Carlito-Bold.ttf-3890e14af4e0a213892bfc585fcb41de.fontdata"
+uid="uid://bon6aar8xqp80"
+path="res://.godot/imported/Signal.ttf-541c18d5278df6648f91fae40db44097.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/Carlito-Bold.ttf"
-dest_files=["res://.godot/imported/Carlito-Bold.ttf-3890e14af4e0a213892bfc585fcb41de.fontdata"]
+source_file="res://assets/fonts/Signal.ttf"
+dest_files=["res://.godot/imported/Signal.ttf-541c18d5278df6648f91fae40db44097.fontdata"]
 
 [params]
 

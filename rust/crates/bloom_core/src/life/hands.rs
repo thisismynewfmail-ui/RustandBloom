@@ -159,6 +159,23 @@ impl Stage {
         best
     }
 
+    /// How much room what is aimed at takes up: from its lowest corner to its highest.
+    pub fn extent(&self, a: &Aim) -> Option<(Vec3, Vec3)> {
+        match a {
+            Aim::None => None,
+            Aim::Block { cell, .. } => {
+                let lo = Vec3::new(cell.0 as f32, cell.1 as f32, cell.2 as f32);
+                Some((lo, lo + Vec3::ONE))
+            }
+            Aim::Prop { prop, .. } => {
+                let b = space::prop_box(prop);
+                Some((Vec3::new(b[0], b[1], b[2]), Vec3::new(b[3], b[4], b[5])))
+            }
+            Aim::Thing { id, .. } => self.things.iter().find(|t| t.id == *id).map(|t| (t.pos - Vec3::splat(0.17), t.pos + Vec3::splat(0.17))),
+            Aim::Person { id, .. } | Aim::Beast { id, .. } => self.shades.iter().find(|s| s.id == *id).map(super::fight::hull),
+        }
+    }
+
     /// Who does this spot belong to, if not the player or everyone?
     pub fn landlord(&self, x: i32, z: i32) -> Id {
         let Some(l) = self.soc.land.lot_at(x, z) else { return 0 };

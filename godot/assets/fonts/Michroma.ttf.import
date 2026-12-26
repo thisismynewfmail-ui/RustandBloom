@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://dn5kvdd58ek1p"
-path="res://.godot/imported/Carlito-Regular.ttf-ca0e02d4cc6d66ebf95f60ceae385108.fontdata"
+uid="uid://c3xlpuuenc4du"
+path="res://.godot/imported/Michroma.ttf-075a57c32ca2f0b7d96de72465ec9e3e.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/Carlito-Regular.ttf"
-dest_files=["res://.godot/imported/Carlito-Regular.ttf-ca0e02d4cc6d66ebf95f60ceae385108.fontdata"]
+source_file="res://assets/fonts/Michroma.ttf"
+dest_files=["res://.godot/imported/Michroma.ttf-075a57c32ca2f0b7d96de72465ec9e3e.fontdata"]
 
 [params]
 

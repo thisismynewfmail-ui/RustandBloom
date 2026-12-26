@@ -25,6 +25,19 @@ pub const ALL_SLOTS: [Slot; 13] = [
 pub enum Fabric {
     Cotton, Linen, Wool, Knit, Denim, Leather, Silk, Synthetic, Stretch, Fur, Canvas, Mail, Plate, Rubber, Straw, Carapace,
 }
+impl Fabric {
+    /// How much a cloth holds its own shape: 0 silk .. 1 felt.
+    pub fn body(self) -> f32 {
+        match self {
+            Fabric::Silk => 0.05,
+            Fabric::Linen | Fabric::Synthetic => 0.25,
+            Fabric::Cotton | Fabric::Knit | Fabric::Stretch => 0.35,
+            Fabric::Wool | Fabric::Denim | Fabric::Mail => 0.55,
+            Fabric::Leather | Fabric::Fur | Fabric::Canvas | Fabric::Rubber | Fabric::Straw => 0.75,
+            Fabric::Plate | Fabric::Carapace => 1.0,
+        }
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Pattern {
     Solid, StripeH, StripeV, Plaid, Check, Dots, Floral, Camo, Chevron, Circuit, Brocade, Panel, Yoke, Ribs, Quilt, Hazard,

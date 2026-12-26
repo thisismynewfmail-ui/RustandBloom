@@ -2,8 +2,9 @@ extends Control
 ## Under the skin (F7). Once for how the machine runs; twice to open the head of
 ## whoever is nearest the crosshair: their senses, their nerves, their plans.
 
-const HI := Color("7ff2e2")
-const LO := Color("16323a")
+const HI := UI.GLOW
+const LO := Color("03251c")
+const NO := UI.RED  # what holds back, what is late, what hurts
 
 var game: Node
 var world: BloomWorld
@@ -75,76 +76,101 @@ func _process(dt: float) -> void:
 	queue_redraw()
 
 
-func _say(p: Vector2, s: String, px := 14, col := HI, align := 0) -> void:
-	UI.text(self, p, s, px, col, "text", align)
+func _say(p: Vector2, s: String, px := 15, col := UI.TEXT, align := 0, wide := -1.0) -> void:
+	UI.text(self, p, s, px, col, "text", align, wide)
+
+
+## A sheet of dark glass held up over the world, and what it is about. Returns the room under
+## its heading.
+func _pane(r: Rect2, title: String, icon: String, note := "") -> Rect2:
+	draw_rect(r.grow(2.0), Color("17181e"))
+	UI.frame(self, r.grow(2.0), UI.IRON, 1.5)
+	draw_rect(r, Color(0.0, 0.035, 0.028, 0.90))
+	UI.scan(self, r)
+	var h := Rect2(r.position, Vector2(r.size.x, 26))
+	UI.card(self, h)
+	UI.icon(self, h.position + Vector2(15, 13), icon, 15)
+	UI.lit(self, h.position + Vector2(29, 18), title.to_upper(), 14, UI.GLOW, "label", 0, r.size.x - 40)
+	if note != "":
+		_say(Vector2(h.end.x - 9, h.position.y + 18), note, 13, UI.TEXT, 2)
+	return Rect2(r.position + Vector2(12, 32), r.size - Vector2(24, 40))
 
 
 func _draw() -> void:
-	var r := Rect2(12, 60, 296, 236)
-	draw_style_box(UI.box(Color(0.03, 0.07, 0.09, 0.78), Color(HI, 0.4), 1, 8), r)
-	var y := r.position.y + 22
-	var ram := Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0
-	var lines := [
-		"%d frames a second, %.1f ms" % [Engine.get_frames_per_second(), 1000.0 / maxf(Engine.get_frames_per_second(), 1.0)],
-		"life takes %.2f of every 50 ms" % _v.get("ms", 0.0),
-		"%d bodies here, %d souls in all" % [_v.get("bodies", 0), _v.get("souls", 0)],
-		"%d beasts, %d machines" % [_v.get("beasts", 0), _v.get("machines", 0)],
-		"%d ways found, %d lost" % [_v.get("found", 0), _v.get("lost", 0)],
-		"%d columns, %d on their way" % [_v.get("columns", 0), _v.get("waiting", 0)],
-		"%d draws, %dk triangles, %d MB" % [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000, int(ram)],
-		"%d building sites, %d ropes, %d loose things" % [_v.get("sites", 0), _v.get("ropes", 0), _v.get("things", 0)],
-	]
-	for l in lines:
-		_say(Vector2(24, y), l, 14)
-		y += 20
+	UI.tune(self)
+	var fps := Engine.get_frames_per_second()
+	var q := _pane(Rect2(14, 56, 336, 268), "The machine", "chip", "F7")
+	var seen := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+	var tris := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000
+	var y := q.position.y
+	for l in [
+		["Frames a second", "%d" % fps, "%.1f ms" % (1000.0 / maxf(fps, 1.0)), fps < 30],
+		["Life, of every 50 ms", "%.2f" % _v.get("ms", 0.0), "ms", _v.get("ms", 0.0) > 30.0],
+		["Bodies here, souls in all", "%d" % _v.get("bodies", 0), "%d" % _v.get("souls", 0), false],
+		["Beasts, machines", "%d" % _v.get("beasts", 0), "%d" % _v.get("machines", 0), false],
+		["Ways found, lost", "%d" % _v.get("found", 0), "%d" % _v.get("lost", 0), false],
+		["Columns, on their way", "%d" % _v.get("columns", 0), "%d" % _v.get("waiting", 0), false],
+		["Draws, triangles", "%d" % seen, "%dk" % tris, false],
+		["Sites, ropes, things", "%d" % _v.get("sites", 0), "%d, %d" % [_v.get("ropes", 0), _v.get("things", 0)], false],
+	]:
+		_say(Vector2(q.position.x, y + 13), l[0])
+		UI.text(self, Vector2(q.end.x - 92, y + 13), l[1], 14, NO if l[3] else HI, "label", 2)
+		UI.text(self, Vector2(q.end.x, y + 13), l[2], 14, UI.DIM, "label", 2)
+		y += 20.5
 	# the pulse of the simulation
-	var g := Rect2(24, y - 4, 272, 40)
-	draw_rect(g, Color(HI, 0.07))
+	var g := Rect2(q.position.x, y + 4, q.size.x, 50)
+	draw_rect(g, Color("001a13"))
+	for i in 13:
+		UI.hair(self, Rect2(g.position.x + i * g.size.x / 12.0, g.position.y, 1, g.size.y), Color(HI, 0.09))
+	for i in 3:
+		UI.hair(self, Rect2(g.position.x, g.position.y + i * g.size.y * 0.5, g.size.x, 1), Color(HI, 0.09))
 	if _trace.size() > 1:
 		var pts := PackedVector2Array()
 		for i in _trace.size():
-			pts.append(Vector2(g.position.x + i * g.size.x / 119.0, g.end.y - clampf(_trace[i] / 20.0, 0.0, 1.0) * g.size.y))
+			pts.append(Vector2(g.position.x + i * g.size.x / 119.0, g.end.y - 2.0 - clampf(_trace[i] / 20.0, 0.0, 1.0) * (g.size.y - 4.0)))
+		draw_polyline(pts, Color(HI, 0.16), 6.0, true)
 		draw_polyline(pts, HI, 1.5, true)
+	_say(g.position + Vector2(5, 13), "%d MB" % int(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0), 12, UI.DIM)
 	if not full:
-		_chores(Rect2(316, 60, 256, 26 + 17 * _v.get("chores", []).size()))
+		_chores(Rect2(362, 56, 330, 44 + 18 * _v.get("chores", []).size()))
 	var m: Dictionary = world.mind_state() if Prefs.v["llm_on"] or Prefs.v["llm_all"] else {}
 	if not m.is_empty() and not full:
-		_model(m, Rect2(12, 306, 560, 40 + 34 * mini(m["log"].size(), 9)))
+		_model(m, Rect2(14, 336, 678, 62 + 38 * mini(m["log"].size(), 8)))
 	if full and not _d.is_empty():
-		_mind(Rect2(size.x - 606, 60, 594, minf(size.y - 260, 640)))
-		_plans(Rect2(12, 306, 340, minf(size.y - 520, 460)))
+		_mind(Rect2(size.x - 654, 56, 640, minf(size.y - 260, 640)))
+		_plans(Rect2(14, 336, 376, minf(size.y - 556, 480)))
 
 
 ## What each step of the simulation goes on: now, and the worst lately.
 func _chores(r: Rect2) -> void:
-	draw_style_box(UI.box(Color(0.03, 0.07, 0.09, 0.78), Color(HI, 0.4), 1, 8), r)
-	_say(r.position + Vector2(r.size.x - 12, 18), "ms now, and at worst", 11, Color(HI, 0.6), 2)
-	var y := r.position.y + 35
+	var q := _pane(r, "Where the time goes", "clock", "ms now, at worst")
+	var y := q.position.y + 12
 	for c in _v.get("chores", []):
-		_say(Vector2(r.position.x + 12, y), c["name"], 12)
+		var late: bool = c["worst"] > 12.0
+		_say(Vector2(q.position.x, y), c["name"], 14, UI.TEXT, 0, 120)
 		var k := clampf(log(1.0 + c["worst"] * 4.0) / log(80.0), 0.0, 1.0)
-		draw_rect(Rect2(r.position.x + 128, y - 8, 44 * k, 7), Color(UI.BLOOM if c["worst"] > 12.0 else HI, 0.5))
-		_say(Vector2(r.end.x - 12, y), "%.2f  %.1f" % [c["now"], c["worst"]], 12, HI, 2)
-		y += 17
+		draw_rect(Rect2(q.position.x + 128, y - 9, 80, 8), Color(0, 0, 0, 0.6))
+		draw_rect(Rect2(q.position.x + 128, y - 9, 80 * k, 8), UI.AMBER if late else UI.CARD_HIGH.lightened(0.12))
+		UI.text(self, Vector2(q.end.x - 44, y), "%.2f" % c["now"], 13, HI, "label", 2)
+		UI.text(self, Vector2(q.end.x, y), "%.1f" % c["worst"], 13, UI.AMBER if late else UI.DIM, "label", 2)
+		y += 18
 
 
 ## What the language model has been asked, and what it said.
 func _model(m: Dictionary, r: Rect2) -> void:
-	draw_style_box(UI.box(Color(0.03, 0.07, 0.09, 0.78), Color(HI, 0.4), 1, 8), r)
 	var how := "answering" if m["up"] else "silent, trying again in %ds" % int(m["quiet"])
-	_say(r.position + Vector2(12, 21), "Model: %s; %d thinking, %d waiting; %dk words in, %dk out" % [how, m["busy"], m["queued"], m["in"] / 1300, m["out"] / 1300], 13)
-	var y := r.position.y + 42
-	for l in m["log"].slice(0, 9):
-		_say(Vector2(24, y), "%s (%.1fs)" % [l["what"], l["secs"]], 12, Color(UI.BLOOM, 0.9))
-		_say(Vector2(24, y + 15), String(l["came"]).left(96), 12, Color(HI, 0.75))
-		y += 34
+	var q := _pane(r, "Language model: %s" % how, "terminal")
+	_say(q.position + Vector2(0, 13), "%d thinking, %d waiting; %dk words in, %dk out" % [m["busy"], m["queued"], m["in"] / 1300, m["out"] / 1300], 15, UI.TEXT if m["up"] else UI.AMBER)
+	var y := q.position.y + 34
+	for l in m["log"].slice(0, 8):
+		UI.text(self, Vector2(q.position.x, y), "> %s (%.1fs)" % [l["what"], l["secs"]], 14, UI.AMBER, "mono", 0, q.size.x)
+		UI.text(self, Vector2(q.position.x + 14, y + 17), String(l["came"]).replace("\n", " "), 14, UI.TEXT, "mono", 0, q.size.x - 14)
+		y += 38
 
 
 ## The network: every sense, what lies between, and a leaning to each goal.
 func _mind(r: Rect2) -> void:
-	draw_style_box(UI.box(Color(0.03, 0.07, 0.09, 0.80), Color(HI, 0.4), 1, 8), r)
-	_say(r.position + Vector2(14, 22), "%s" % _d["name"], 17)
-	_say(r.position + Vector2(r.size.x - 14, 22), "learned from %d choices, surprise %.2f" % [_d.get("learned", 0), _d.get("surprise", 0.0)], 12, Color(HI, 0.7), 2)
+	var q := _pane(r, _d["name"], "mind", "learned from %d choices, surprise %.2f" % [_d.get("learned", 0), _d.get("surprise", 0.0)])
 	if not _d.has("x"):
 		return
 	var x: PackedFloat32Array = _d["x"]
@@ -152,11 +178,13 @@ func _mind(r: Rect2) -> void:
 	var o: PackedFloat32Array = _d["y"]
 	var a: PackedFloat32Array = _d["a"]
 	var b: PackedFloat32Array = _d["b"]
-	var top := r.position.y + 40
-	var tall := r.size.y - 54
-	var px := func(i: int) -> Vector2: return Vector2(r.position.x + 108, top + (i + 0.5) * tall / x.size())
-	var ph := func(i: int) -> Vector2: return Vector2(r.position.x + 300, top + (i + 0.5) * tall / h.size())
-	var po := func(i: int) -> Vector2: return Vector2(r.position.x + 480, top + (i + 0.5) * tall / o.size())
+	var top := q.position.y
+	var tall := q.size.y
+	var left := q.position.x + 118.0
+	var right := q.end.x - 116.0
+	var px := func(i: int) -> Vector2: return Vector2(left, top + (i + 0.5) * tall / x.size())
+	var ph := func(i: int) -> Vector2: return Vector2((left + right) * 0.5, top + (i + 0.5) * tall / h.size())
+	var po := func(i: int) -> Vector2: return Vector2(right, top + (i + 0.5) * tall / o.size())
 	var ni := x.size()
 	var nh := h.size()
 	# only the wires that carry something
@@ -164,71 +192,74 @@ func _mind(r: Rect2) -> void:
 		for i in ni:
 			var w := x[i] * a[mini(j * (ni + 1) + i, a.size() - 1)]
 			if absf(w) > 0.16:
-				draw_line(px.call(i), ph.call(j), Color(HI if w > 0 else UI.BLOOM, clampf(absf(w) * 0.55, 0.05, 0.7)), 1.0)
+				draw_line(px.call(i), ph.call(j), Color(HI if w > 0 else NO, clampf(absf(w) * 0.55, 0.05, 0.7)), 1.0)
 	for k in o.size():
 		for j in nh:
 			var w := h[j] * b[mini(k * (nh + 1) + j, b.size() - 1)]
 			if absf(w) > 0.13:
-				draw_line(ph.call(j), po.call(k), Color(HI if w > 0 else UI.BLOOM, clampf(absf(w) * 0.7, 0.05, 0.8)), 1.0)
+				draw_line(ph.call(j), po.call(k), Color(HI if w > 0 else NO, clampf(absf(w) * 0.7, 0.05, 0.8)), 1.0)
 	var node := func(p: Vector2, v: float) -> void:
-		draw_circle(p, 5.0, LO)
-		draw_circle(p, 4.0, (HI if v >= 0.0 else UI.BLOOM) * Color(1, 1, 1, clampf(absf(v), 0.12, 1.0)))
+		draw_rect(Rect2(p - Vector2(5, 5), Vector2(10, 10)), Color("35a485"))
+		draw_rect(Rect2(p - Vector2(4, 4), Vector2(8, 8)), LO)
+		draw_rect(Rect2(p - Vector2(3, 3), Vector2(6, 6)), Color(HI if v >= 0.0 else NO, clampf(absf(v), 0.10, 1.0)))
 	for i in ni:
 		node.call(px.call(i), x[i])
-		draw_string(UI.font(), px.call(i) + Vector2(-98, 4), _senses[i], HORIZONTAL_ALIGNMENT_RIGHT, 88, 11, Color(HI, 0.4 + 0.6 * clampf(absf(x[i]), 0.0, 1.0)))
+		_say(px.call(i) + Vector2(-10, 4), _senses[i], 12, Color(UI.TEXT, 0.45 + 0.55 * clampf(absf(x[i]), 0.0, 1.0)), 2, 108)
 	for j in nh:
 		node.call(ph.call(j), h[j])
 	for k in o.size():
 		node.call(po.call(k), o[k])
-		draw_string(UI.font(), po.call(k) + Vector2(10, 4), _goals[k].to_lower(), HORIZONTAL_ALIGNMENT_LEFT, 100, 11, Color(HI, 0.4 + 0.6 * clampf(absf(o[k]), 0.0, 1.0)))
+		_say(po.call(k) + Vector2(11, 4), _goals[k].to_lower(), 12, Color(UI.TEXT, 0.45 + 0.55 * clampf(absf(o[k]), 0.0, 1.0)), 0, 104)
 
 
 func _plans(r: Rect2) -> void:
-	draw_style_box(UI.box(Color(0.03, 0.07, 0.09, 0.80), Color(HI, 0.4), 1, 8), r)
-	var y := r.position.y + 20
-	for l in UI.wrap(_d["status"], 13, r.size.x - 24).slice(0, 3):
-		_say(Vector2(r.position.x + 12, y), l, 13, UI.PAPER)
-		y += 17
-	y += 6
+	var q := _pane(r, "What they mean to do", "target")
+	var x := q.position.x
+	var y := q.position.y + 13
+	for l in UI.flow(_d["status"], 15, q.size.x).slice(0, 3):
+		_say(Vector2(x, y), l, 15, HI)
+		y += 19
+	y += 4
 	for w in _d.get("weigh", []):
-		_say(Vector2(r.position.x + 12, y), w["goal"], 12)
+		_say(Vector2(x, y), w["goal"], 14)
 		var k := clampf(w["v"] / 2.0, 0.0, 1.0)
-		draw_rect(Rect2(r.end.x - 110, y - 9, 96 * k, 8), Color(HI, 0.8))
-		_say(Vector2(r.end.x - 12, y), "", 12)
-		y += 16
-	y += 6
+		draw_rect(Rect2(q.end.x - 130, y - 10, 130, 10), Color(0, 0, 0, 0.6))
+		draw_rect(Rect2(q.end.x - 130, y - 10, 130 * k, 10), UI.CARD_HIGH.lightened(0.12))
+		y += 18
+	y += 4
 	for s in _d.get("plan", PackedStringArray()):
-		_say(Vector2(r.position.x + 12, y), "> " + s, 12, UI.SUN)
-		y += 15
-	y += 6
-	if _d.has("eye"):
-		_say(Vector2(r.position.x + 12, y), "%s, %s, %s, light %.2f" % [_d["stance"], _d["act"], _d["react"], _d["lit"]], 12, Color(HI, 0.8))
+		UI.text(self, Vector2(x, y), "> " + s, 14, UI.AMBER, "mono", 0, q.size.x)
 		y += 17
+	y += 4
+	if _d.has("eye"):
+		_say(Vector2(x, y), "%s, %s, %s, light %.2f" % [_d["stance"], _d["act"], _d["react"], _d["lit"]], 14, UI.TEXT, 0, q.size.x)
+		y += 18
 	if _d.has("room"):
 		var where := "free to go" if _d["free"] else "%d squares, %d doors shut to them" % [_d["room"], _d["doors"]]
-		_say(Vector2(r.position.x + 12, y), "%s; %d alike, %.0f%% had enough" % [where, _d["alike"], _d["crowded"] * 100.0], 12, Color(HI, 0.8))
-		y += 15
+		_say(Vector2(x, y), "%s; %d alike, %.0f%% had enough" % [where, _d["alike"], _d["crowded"] * 100.0], 14, UI.TEXT, 0, q.size.x)
+		y += 17
 		if _d["sure"] > 0.05:
-			_say(Vector2(r.position.x + 12, y), "held? %.0f%%, hope %.0f%%, trying: %s" % [_d["sure"] * 100.0, _d["hope"] * 100.0, _d["ploy"]], 12, UI.BLOOM)
-			y += 15
-			for q in _d["signs"].slice(0, 4):
-				_say(Vector2(r.position.x + 22, y), "%+.1f %s" % [q["v"], q["text"]], 11, Color(HI, 0.7))
-				y += 14
+			_say(Vector2(x, y), "held? %.0f%%, hope %.0f%%, trying: %s" % [_d["sure"] * 100.0, _d["hope"] * 100.0, _d["ploy"]], 14, NO, 0, q.size.x)
+			y += 17
+			for n in _d["signs"].slice(0, 4):
+				_say(Vector2(x + 12, y), "%+.1f %s" % [n["v"], n["text"]], 13, UI.DIM, 0, q.size.x - 12)
+				y += 15
 		if _d["word"] != "":
-			for l in UI.wrap("must tell: " + _d["word"], 12, r.size.x - 24).slice(0, 2):
-				_say(Vector2(r.position.x + 12, y), l, 12, UI.SUN)
-				y += 14
+			for l in UI.flow("must tell: " + _d["word"], 14, q.size.x).slice(0, 2):
+				_say(Vector2(x, y), l, 14, UI.AMBER)
+				y += 16
 	for s in _d.get("seen", []):
-		if y > r.end.y - 12:
+		if y > q.end.y:
 			break
-		_say(Vector2(r.position.x + 12, y), "sees %s" % s["name"], 12)
-		draw_rect(Rect2(r.end.x - 98, y - 9, 84 * clampf(s["sure"], 0, 1), 8), Color(UI.LEAF, 0.8))
-		y += 15
+		_say(Vector2(x, y), "sees %s" % s["name"], 14, UI.TEXT, 0, q.size.x - 120)
+		draw_rect(Rect2(q.end.x - 110, y - 10, 110, 10), Color(0, 0, 0, 0.6))
+		draw_rect(Rect2(q.end.x - 110, y - 10, 110 * clampf(s["sure"], 0, 1), 10), Color(UI.ICE, 0.75))
+		y += 17
 	for s in _d.get("felt", []):
-		if y > r.end.y - 12:
+		if y > q.end.y:
 			break
-		_say(Vector2(r.position.x + 12, y), "felt a %s on the %s" % [String(s["kind"]).to_lower(), s["part"]], 12, UI.BLOOM)
-		y += 15
+		_say(Vector2(x, y), "felt a %s on the %s" % [String(s["kind"]).to_lower(), s["part"]], 14, UI.ROSE, 0, q.size.x)
+		y += 17
 
 
 # ------------------------------------------------------------- in the world itself

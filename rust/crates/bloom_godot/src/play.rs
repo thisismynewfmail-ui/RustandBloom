@@ -61,6 +61,8 @@ pub struct Play {
     gait: f32,
     /// arms, legs, and the whole
     rigs: Vec<Gd<NpcRig>>,
+    /// where the double's eyes are: aside, up, and which way one faced a moment ago
+    glance: (f32, f32, f32),
     held: [Held; 2],
     key: u64,
     body: f32,
@@ -102,7 +104,7 @@ impl Play {
     /// lens than everything else (`person.gdshader`), so in the first person the hand is not
     /// quite where the bones are.
     pub fn fist(&self, cam: Transform3D, arms: Transform3D, right: bool, third: bool) -> Option<Vec3> {
-        let [near, _, full] = self.rigs.as_slice() else { return None };
+        let [near, _, full, _] = self.rigs.as_slice() else { return None };
         if third {
             let g = full.bind().anim.as_ref()?.grip(right);
             return Some(conv::g3(full.get_transform() * conv::v3(Vec3::from(g.translation) / 32.0)));
@@ -719,7 +721,7 @@ impl BloomWorld {
 
     // ------------------------------------------------------------- hands
 
-    /// What is under the crosshair: `kind name sub verbs dist`.
+    /// What is under the crosshair: `kind name sub verbs dist`, and the room it takes up, `box`.
     #[func]
     fn aim(&mut self, reach: f32) -> VarDictionary {
         let Some(sim) = self.sim.clone() else { return VarDictionary::new() };
@@ -728,10 +730,14 @@ impl BloomWorld {
         let a = st.aim(self.play.eye, self.play.look, reach);
         let verbs = st.verbs(&a);
         let (name, sub) = st.label(&a);
+        let room = st.extent(&a);
         drop(st);
         let kind = match &a { Aim::Beast { .. } => "beast", Aim::None => "none", Aim::Block { .. } => "block", Aim::Prop { .. } => "prop", Aim::Person { .. } => "person", Aim::Thing { .. } => "thing" };
         let v: PackedStringArray = verbs.iter().map(|v| GString::from(v.text())).collect::<Vec<_>>().into();
         let mut d = vdict! { "kind" => kind, "name" => name.as_str(), "sub" => sub.as_str(), "verbs" => &v };
+        if let Some((lo, hi)) = room {
+            d.set("box", Aabb::new(conv::v3(lo), conv::v3(hi - lo)));
+        }
         match &a {
             Aim::Block { cell, dist, .. } => {
                 d.set("cell", Vector3i::new(cell.0, cell.1, cell.2));
@@ -1052,11 +1058,13 @@ impl BloomWorld {
 
     /// Three bodies in one: the arms one sees, the rest one sees looking down, and the
     /// whole of it for shadows, mirrors and the portrait. The caller finds them a parent.
+    /// One's arms, the rest of one's body as one sees it, all of it as others do, and a double
+    /// who sits for the portrait.
     #[func]
     fn player_rigs(&mut self) -> Array<Gd<NpcRig>> {
         use godot::classes::geometry_instance_3d::ShadowCastingSetting as S;
         if self.play.rigs.is_empty() {
-            for (layer, inset, shadow) in [(1, Vector2::new(ARM_LENS, 0.92), S::OFF), (1, Vector2::new(1.0, 0.0), S::OFF), (2, Vector2::new(1.0, 0.0), S::ON)] {
+            for (layer, inset, shadow) in [(1, Vector2::new(ARM_LENS, 0.92), S::OFF), (1, Vector2::new(1.0, 0.0), S::OFF), (2, Vector2::new(1.0, 0.0), S::ON), (2, Vector2::new(1.0, 0.0), S::OFF)] {
                 let mut r = NpcRig::new_alloc();
                 {
                     let mut r = r.bind_mut();
@@ -1077,7 +1085,7 @@ impl BloomWorld {
     fn player_frame(&mut self, dt: f32, raise: f32, third: bool) -> VarDictionary {
         let (Some(sim), Some(terrain)) = (self.sim.clone(), self.terrain.clone()) else { return VarDictionary::new() };
         let q = &mut self.play;
-        let [arms, low, full] = q.rigs.as_mut_slice() else { return VarDictionary::new() };
+        let [arms, low, full, sits] = q.rigs.as_mut_slice() else { return VarDictionary::new() };
         q.cool = (q.cool - dt).max(0.0);
         q.kick *= (-dt * 9.0).exp();
         if let Some(mut st) = sim.stage.try_lock() {
@@ -1105,6 +1113,7 @@ impl BloomWorld {
             NpcRig::trim(&mut b, |x| !arm(x) && !build::descends(x, B::Neck));
             arms.bind_mut().wear(a, (*look).clone());
             low.bind_mut().wear(b, (*look).clone());
+            sits.bind_mut().wear((*mesh).clone(), (*look).clone());
             full.bind_mut().wear(*mesh, *look);
         }
         let store = terrain.bind().store.clone();
@@ -1121,7 +1130,7 @@ impl BloomWorld {
         self.grip.reel_t += dt * if self.grip.reel { 4.2 } else { 0.0 };
         let (strain, haul) = (self.grip.strain, self.grip.reel.then_some(self.grip.reel_t));
         let q = &mut self.play;
-        let [arms, low, full] = q.rigs.as_mut_slice() else { return VarDictionary::new() };
+        let [arms, low, full, sits] = q.rigs.as_mut_slice() else { return VarDictionary::new() };
         // (a collar that is round somebody's neck is not also in the hand)
         let id = if on_chain { things::CHAIN_END } else { q.item.filter(|s| s.0 != COLLAR || s.1 == 0).map_or(0, |s| s.0) };
         let weapon = if on_chain { None } else if let What::Weapon(a) = item::def(id.max(1)).kind { (id != 0).then_some(a) } else { None };
@@ -1232,6 +1241,31 @@ impl BloomWorld {
             drop(rig);
             out.set("head", at * conv::xf(&fr.0[B::Head.i()], 1.0 / 32.0));
             q.held[1].show(full, id, &g, true, &terrain, light, Vector2::new(1.0, 0.0), 2);
+        }
+
+        // ---- the double: whatever the body is doing, it stands and faces whoever looks at it,
+        // in the same clothes, with the same wounds and the same face
+        {
+            let turned = bloom_core::life::live::wrap(q.yaw - q.glance.2);
+            q.glance.2 = q.yaw;
+            let quick = |x: f32| (x / dt.max(1e-3) * 0.16).clamp(-0.7, 0.7);
+            let ease = 1.0 - (-dt * 7.0).exp();
+            q.glance.0 += (quick(-turned) - q.glance.0) * ease;
+            q.glance.1 += ((q.look.y * 0.5).clamp(-0.45, 0.45) - q.glance.1) * ease;
+            let mut rig = sits.bind_mut();
+            let flat = |_: f32, _: f32, _: f32| (0.0, Vec3::Y);
+            let top = rig.top;
+            if let Some(a) = &mut rig.anim {
+                let eye = a.shape.h / 32.0 * 0.90;
+                a.update(dt, &Drive {
+                    pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Stand, act: Act::None, rate: 1.0, tgt: None, gaze: Some(Vec3::new(q.glance.0 * 1.6, eye + q.glance.1, -2.2)), mood: q.mood, signs: q.signs, talk: 0.0,
+                    hurt: [q.hurt[0], q.hurt[1], q.hurt[2], q.hurt[3], 0.0, 0.0], shock: 0.0, seat: 0.0, wind: Vec3::ZERO, hold: [0, 0], ground: &flat,
+                });
+                // from the crown of the hat to the waist
+                out.set("bust", Vector2::new(top, a.shape.torso(10.5).y / 32.0));
+            }
+            rig.light(Vector4::new(0.46, 0.47, 0.50, 0.0));
+            rig.show(true);
         }
         out
     }

@@ -161,6 +161,8 @@ pub struct Shape {
     pub jaw: f32,
     /// Forward stoop of the very old, radians.
     pub stoop: f32,
+    /// What hangs from the hips, when anything does.
+    pub drape: Option<super::drape::Drape>,
     torso: [Curve; 3],
     leg: [Curve; 4],
     arm: [Curve; 2],
@@ -366,6 +368,7 @@ impl Shape {
             neck_r: (if p.male && adult { 2.75 } else { 2.25 } + 0.5 * dm + fat(0.6)) * k,
             jaw: (0.5 + 0.18 * p.jaw + if p.male && adult { 0.28 } else { 0.0 }).clamp(0.0, 1.0),
             stoop: 0.30 * smooth(62.0, 92.0, c.age),
+            drape: None,
             torso,
             leg,
             arm,

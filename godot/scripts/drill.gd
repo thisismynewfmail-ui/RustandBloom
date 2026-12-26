@@ -19,6 +19,7 @@ func _ready() -> void:
 		await _jar()
 		await _words()
 		await _gardener()
+		await _glass()
 	print("drilled: %d failed" % bad)
 	get_tree().quit(1 if bad > 0 else 0)
 
@@ -136,7 +137,63 @@ func _gardener() -> void:
 	await _wait(0.4)
 
 
+## What is on the screen: the face in the dial, every window and every page of it, a switch.
+func _glass() -> void:
+	var p: Player = game.player
+	await _wait(0.5)
+	var bust: Vector2 = p.hold.get("bust", Vector2.ZERO)
+	var eye: float = p.cam.global_position.y - game.world.player_spot().y
+	_key("crouch", true)
+	await _wait(1.0)
+	var ducked: Vector2 = p.hold.get("bust", Vector2.INF)
+	var low: float = p.cam.global_position.y - game.world.player_spot().y
+	_key("crouch", false)
+	await _wait(0.4)
+	if p._low:
+		await _press("crouch")
+	_check("ducking, one's eyes go down (%.2f m)" % (eye - low), eye - low > 0.2)
+	_check("and the face in the dial stays in the middle of it (%.3f m)" % bust.distance_to(ducked), bust.x > 0.4 and bust.distance_to(ducked) < 0.05)
+	var id: int = await _find()
+	var bare := []
+	var n := 0
+	for s: Array in [["bag", {}], ["map", {}], ["market", {}], ["settings", {}], ["pause", {}], ["sleep", {}], ["person", {"id": id}], ["admin", {}], ["pages", {"page": "book", "title": "On bread", "text": "Flour, water, salt and time."}]] + ["people", "party", "phone", "board", "standing"].map(func(q): return ["pages", {"page": q}]):
+		game.open(s[0], s[1])
+		await _wait(0.35)
+		var v: Screen = game.screen
+		# its first page, and then whatever its tabs lead to
+		var tabs := v._hot.filter(func(h): return h[2].is_valid() and (String(h[1]).begins_with("t") and String(h[1]).substr(1).is_valid_int() or String(h[1]).begins_with("tool"))).map(func(h): return h[1])
+		for t in [""] + tabs:
+			if t != "":
+				_push(t)
+				await _wait(0.2)
+			n += 1
+			if game.screen != v or v._hot.size() < 2:
+				bare.append("%s %s" % [s[0], t])
+		game.shut_all()
+		await _wait(0.2)
+	_check("every window opens, turns its pages and shuts (%d of them) %s" % [n, ", ".join(bare)], bare.is_empty() and n > 30 and game.screen == null)
+	game.open("settings", {"tab": 0})
+	await _wait(0.4)
+	var was: bool = Prefs.v["bubbles"]
+	_push("bubbles")
+	await _wait(0.2)
+	_check("speech bubbles can be switched off", Prefs.v["bubbles"] != was)
+	_push("bubbles")
+	await _wait(0.2)
+	_check("and on again", Prefs.v["bubbles"] == was)
+	game.shut_all()
+	await _wait(0.4)
+
+
 # ------------------------------------------------------------- hands and eyes
+
+## Press whatever is called that on the open window.
+func _push(k: String) -> void:
+	for h in game.screen._hot:
+		if h[1] == k and h[2].is_valid():
+			h[2].call()
+			return
+
 
 func _check(what: String, ok: bool) -> bool:
 	print("%s %s" % ["ok     " if ok else "FAILED ", what])
@@ -159,13 +216,18 @@ func _until(f: Callable, secs: float) -> bool:
 
 ## The very key or button that is bound to it, down and up again.
 func _press(a: String, secs := 0.08) -> void:
-	for down in [true, false]:
-		var e: InputEvent = InputMap.action_get_events(a)[0].duplicate()
-		e.pressed = down
-		if e is InputEventMouse:
-			e.position = get_viewport().get_visible_rect().size * 0.5
-		Input.parse_input_event(e)
-		await _wait(secs if down else 0.15)
+	_key(a, true)
+	await _wait(secs)
+	_key(a, false)
+	await _wait(0.15)
+
+
+func _key(a: String, down: bool) -> void:
+	var e: InputEvent = InputMap.action_get_events(a)[0].duplicate()
+	e.pressed = down
+	if e is InputEventMouse:
+		e.position = get_viewport().get_visible_rect().size * 0.5
+	Input.parse_input_event(e)
 
 
 func _gap(id: int) -> float:

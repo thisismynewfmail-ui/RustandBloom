@@ -61,6 +61,10 @@ func _process(dt: float) -> void:
 	if left < _out:
 		# once a minute, put it all away and come back
 		_out = left - 60.0
+		# (a button still held down would be the first thing done in the world one comes back to)
+		if _hold != "":
+			_key(_hold, false)
+			_hold = ""
 		game.shut_all()
 		game.open("pause")
 		_next = 8.0
@@ -192,7 +196,7 @@ func _compare() -> void:
 	var me: Dictionary = game.world.me()
 	if me.is_empty():
 		return
-	var now := {"name": me["name"], "coins": "%.2f" % me["coins"], "bag": game.world.slots(null).map(func(s): return [s["id"], s["n"]] if s else null), "souls": game.world.vitals().get("souls", 0), "in the jar": game.world.canister().size(), "on the chain": game.world.chained(), "switches": game.world.decrees()}
+	var now := {"name": me["name"], "coins": "%.2f" % me["coins"], "bag": game.world.slots(null).map(func(s): return [s["id"], s["n"]] if s else null), "wearing": game.world.person(1).get("wear", []).filter(func(q): return q.has("item")).map(func(q): return q["item"]["id"]), "souls": game.world.vitals().get("souls", 0), "in the jar": game.world.canister().size(), "on the chain": game.world.chained(), "switches": game.world.decrees()}
 	if _back != tally.get("came back", 0):
 		_back = tally["came back"]
 		for k in now:

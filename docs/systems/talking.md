@@ -2,7 +2,7 @@
 
 **Code:** what is said, `life/talk.rs` and `life/patter.rs`; what the hands do and what is going through
 their head, `life/face.rs`; with a model, [the language model](language-model.md); the window,
-`godot/scripts/ui/meet.gd`, drawn with `godot/scripts/ui/brass.gd` and `world/plate.rs`.
+`godot/scripts/ui/meet.gd`, built from [the same parts](interface.md) as every other.
 
 ## The page
 
@@ -40,7 +40,8 @@ second time.
 * **Something new to do with the hands:** a `Move`, its deed and threshold in `reach_out`, a button in
   `DO`, and its rule in `_state`. If it is a kind of closeness, keep it behind `may`.
 * **Something new in their thoughts:** an `add(weight, "...")` in `on_their_mind`.
-* **Another sort of plate:** a line in `KINDS` in `world/plate.rs`.
+* **How the window looks:** [the interface](interface.md). `NEAR` in `godot/scripts/ui/meet.gd` is how close one stands; their face is
+  kept in the middle of what the window leaves free.
 
 ## Tests
 

@@ -24,6 +24,7 @@ func _ready() -> void:
 		"moods": _moods()
 		"ages": _ages()
 		"marks": _marks()
+		"dresses": _dresses()
 	for i in 6:
 		await get_tree().process_frame
 	if args.has("out"):
@@ -241,3 +242,41 @@ func _marks() -> void:
 		r.position = Vector3((1.5 - i) * 1.05, 0, 0)
 		r.rotation_degrees.y = -12
 	_camera(Vector3(0, 1.35, -5.4), Vector3(0, 0.84, 0), 26.0)
+
+
+## Everything that hangs from the hips. `how=stand` shows all of it from the front, the side and
+## behind; any other of `HOW` shows it moving, or sat upon.
+const DRESSES := [["blouse", "pleated"], ["blouse", "longskirt"], ["blouse", "pencil"], ["sundress"], ["gown"], ["maiddress"], ["kimono"], ["robe"], ["tshirt", "slacks", "longcoat"]]
+const HOW := {
+	"stand": [{"view": 0.0}, {"view": 50.0}, {"view": 180.0}],
+	"walk": [{"speed": 1.35, "view": 90.0}, {"speed": 1.35, "view": 20.0}, {"speed": 1.35, "view": 180.0}],
+	"run": [{"speed": 4.0, "view": 90.0}, {"speed": 4.0, "view": 20.0}, {"speed": 4.0, "view": 180.0}],
+	"sit": [{"stance": "sit", "view": 60.0}, {"stance": "floor", "view": 50.0}, {"stance": "kneel", "view": 50.0}],
+	"low": [{"stance": "crouch", "view": 50.0}, {"stance": "crawl", "speed": 0.6, "view": 70.0}, {"stance": "lie", "seat": 0.0, "view": 60.0}],
+	"lively": [{"act": "Dance", "view": 20.0}, {"act": "Twirl", "warm": 0.6, "view": 20.0}, {"view": 0.0, "wind": Vector3(7, 0, 0)}],
+}
+
+
+func _dresses() -> void:
+	var tones := [Color("a03a48"), Color("4a5a8c"), Color("3a3a44"), Color("d8a050"), Color("6a2f6e"), Color("2c3a4a"), Color("b8505c"), Color("7a6a4a"), Color("4a5248")]
+	var how: Array = HOW[args.get("how", "stand")]
+	# `pick=3` follows one of them through a stride, closer to; `round` shows one moment of it
+	# from six sides
+	var pick := int(args.get("pick", "-1"))
+	var row := int(args.get("row", "0"))
+	for j in how.size() if pick < 0 else 1:
+		for i in DRESSES.size() if pick < 0 else 6:
+			var r := _rig()
+			var k := i if pick < 0 else pick
+			r.build_dressed(PackedStringArray(DRESSES[k]), tones[k], int(args.get("worn", "1")))
+			var spec: Dictionary = how[j if pick < 0 else row].duplicate()
+			if args.has("round"):
+				spec["view"] = i * 60.0
+			spec["warm"] = float(spec.get("warm", 2.0)) + (0.0 if args.has("round") else i * (0.09 if pick < 0 else float(args.get("every", "0.17"))))
+			spec["span"] = 0.0
+			Strip.fill([r], spec, 1.0, 0.0)
+			r.position = Vector3((i - (4.0 if pick < 0 else 2.5)) * 1.16, 0, j * 3.4)
+	if pick < 0:
+		_camera(Vector3(0, 5.2, -11.0), Vector3(0, 0.25, 2.4), 30.0)
+	else:
+		_camera(Vector3(0, 0.95, -7.0), Vector3(0, 0.62, 0), 34.0)

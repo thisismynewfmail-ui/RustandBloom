@@ -2,6 +2,7 @@
 
 **Code:** `genome.rs`; `body/shape.rs` (proportions), `body/skeleton.rs`, `body/mesh.rs`, `body/build.rs` (putting it
 together), `body/paint.rs` and `body/tone.rs` (skin and cloth), `body/face.rs`, `body/hair.rs`, `body/wardrobe.rs`,
+`body/drape.rs` (the cut of what hangs from the hips: [cloth](cloth.md)),
 `body/guise.rs` (player skins), `body/mod.rs`, `color.rs`.
 **Seen in the game:** any mirror, F2, F6. In the studio: `tools/shot.sh out.png -- mode=turn`, `crowd`, `ages`, `marks`.
 
@@ -23,7 +24,7 @@ eighteen have a body plan of their own.
 * **A gene:** a row in the `loci!` table in `genome.rs`, and where `Pheno::of` reads it. Genomes are saved as strings of
   alleles by position: add at the end of a chromosome's list.
 * **A hair style:** a `Fringe`, `Back` or `Beard`, drawn in `build` in `body/hair.rs` as slabs.
-* **A garment:** the recipe in [EXTENDING](../EXTENDING.md).
+* **A garment:** the recipe in [EXTENDING](../EXTENDING.md). If it hangs from the hips, [cloth](cloth.md) as well.
 * **A hat:** a `Form` drawn in `hat_mesh` in `body/build.rs`, and its line in `hidden` in `body/hair.rs`: how
   far down it hides the fringe, where hair shows round the sides, and whether hair must lie flat
   under it. Leave that out and there will be a bald strip, or hair growing through felt. Look at

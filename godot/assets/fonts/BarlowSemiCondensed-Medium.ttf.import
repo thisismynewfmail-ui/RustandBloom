@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://bxuqxcupedefv"
-path="res://.godot/imported/Carlito-Italic.ttf-0b2e83f8b545c39e4efd9a1759944cdf.fontdata"
+uid="uid://c156nkdp87bii"
+path="res://.godot/imported/BarlowSemiCondensed-Medium.ttf-5acc7e30aac2c436189ecffeecb4cff6.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/Carlito-Italic.ttf"
-dest_files=["res://.godot/imported/Carlito-Italic.ttf-0b2e83f8b545c39e4efd9a1759944cdf.fontdata"]
+source_file="res://assets/fonts/BarlowSemiCondensed-Medium.ttf"
+dest_files=["res://.godot/imported/BarlowSemiCondensed-Medium.ttf-5acc7e30aac2c436189ecffeecb4cff6.fontdata"]
 
 [params]
 

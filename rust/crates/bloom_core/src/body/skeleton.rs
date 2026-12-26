@@ -1,5 +1,6 @@
 //! Bones. Rest pose has no rotations, so a pose is just local quaternions.
 
+use super::drape::{COLS, ROWS};
 use super::shape::Shape;
 use glam::{Affine3A, Quat, Vec3};
 
@@ -23,15 +24,19 @@ bones! {
     // hair, simulated
     Tail1 Head, Tail2 Tail1, Tail3 Tail2, Tail4 Tail3,
     LockL1 Head, LockL2 LockL1, LockR1 Head, LockR2 LockR1, Ahoge Head,
-    // cloth, simulated: eight chains of three around the hips
-    Sk00 Pelvis, Sk01 Sk00, Sk02 Sk01,
-    Sk10 Pelvis, Sk11 Sk10, Sk12 Sk11,
-    Sk20 Pelvis, Sk21 Sk20, Sk22 Sk21,
-    Sk30 Pelvis, Sk31 Sk30, Sk32 Sk31,
-    Sk40 Pelvis, Sk41 Sk40, Sk42 Sk41,
-    Sk50 Pelvis, Sk51 Sk50, Sk52 Sk51,
-    Sk60 Pelvis, Sk61 Sk60, Sk62 Sk61,
-    Sk70 Pelvis, Sk71 Sk70, Sk72 Sk71,
+    // cloth, simulated: a net of knots round the hips, twelve round and five down (`drape`)
+    K001 Pelvis, K002 Pelvis, K003 Pelvis, K004 Pelvis, K005 Pelvis,
+    K011 Pelvis, K012 Pelvis, K013 Pelvis, K014 Pelvis, K015 Pelvis,
+    K021 Pelvis, K022 Pelvis, K023 Pelvis, K024 Pelvis, K025 Pelvis,
+    K031 Pelvis, K032 Pelvis, K033 Pelvis, K034 Pelvis, K035 Pelvis,
+    K041 Pelvis, K042 Pelvis, K043 Pelvis, K044 Pelvis, K045 Pelvis,
+    K051 Pelvis, K052 Pelvis, K053 Pelvis, K054 Pelvis, K055 Pelvis,
+    K061 Pelvis, K062 Pelvis, K063 Pelvis, K064 Pelvis, K065 Pelvis,
+    K071 Pelvis, K072 Pelvis, K073 Pelvis, K074 Pelvis, K075 Pelvis,
+    K081 Pelvis, K082 Pelvis, K083 Pelvis, K084 Pelvis, K085 Pelvis,
+    K091 Pelvis, K092 Pelvis, K093 Pelvis, K094 Pelvis, K095 Pelvis,
+    K101 Pelvis, K102 Pelvis, K103 Pelvis, K104 Pelvis, K105 Pelvis,
+    K111 Pelvis, K112 Pelvis, K113 Pelvis, K114 Pelvis, K115 Pelvis,
     Sash1 Pelvis, Sash2 Sash1,
     FlapF Pelvis, FlapB Pelvis,
 }
@@ -62,20 +67,17 @@ impl B {
             [B::ThighR, B::ShinR, B::FootR, B::ToeR]
         }
     }
-    pub fn skirt(chain: usize, seg: usize) -> B {
-        B::from_index(B::Sk00.i() + chain * 3 + seg)
+    /// A knot of the net that hangs from the hips. Rows count from one: nought is the seam, and
+    /// moves with the pelvis.
+    pub fn knot(col: usize, row: usize) -> B {
+        debug_assert!(col < COLS && (1..=ROWS).contains(&row));
+        B::from_index(B::K001.i() + col * ROWS + row - 1)
     }
 }
 
 /// Joint positions in texels, model space.
 #[derive(Clone, Debug)]
 pub struct Rest(pub [Vec3; NB]);
-
-/// Direction of skirt chain `i`, counted clockwise from the front.
-pub fn skirt_dir(i: usize) -> Vec3 {
-    let a = i as f32 / 8.0 * std::f32::consts::TAU;
-    Vec3::new(a.sin(), 0.0, -a.cos())
-}
 
 impl Rest {
     pub fn new(s: &Shape) -> Rest {
@@ -115,15 +117,11 @@ impl Rest {
             set(b, side * (s.head_w * 0.5 + 0.4), hy - 0.5 * hh, 0.4 * hh);
         }
         set(B::Ahoge, 0.6 * hh, hy + s.head_h, -1.0 * hh);
-        // skirt chains hang from the hip line
-        let q = s.torso(12.5);
-        let drop = (q.y - s.knee) / 3.0;
-        for i in 0..8 {
-            let d = skirt_dir(i);
-            let dep = if d.z < 0.0 { q.hf } else { q.hb };
-            for j in 0..3 {
-                let out = 1.0 + 0.10 * j as f32;
-                set(B::skirt(i, j), d.x * q.hw * out, q.y - drop * j as f32, d.z * dep * out);
+        let d = s.drape.unwrap_or_default();
+        for c in 0..COLS {
+            for r in 1..=ROWS {
+                let q = d.knot(s, c, r);
+                set(B::knot(c, r), q.x, q.y, q.z);
             }
         }
         let w = s.torso(11.5);
@@ -213,7 +211,8 @@ mod tests {
     #[test]
     fn parents_come_first() {
         assert_eq!(PARENT.len(), NB);
-        assert!(NB <= 64);
+        assert!(NB <= 128);
+        assert_eq!(B::knot(COLS - 1, ROWS).i() + 1, B::Sash1.i(), "as many names as there are knots");
         for (i, p) in PARENT.iter().enumerate().skip(1) {
             assert!(p.i() < i, "{}", NAMES[i]);
         }

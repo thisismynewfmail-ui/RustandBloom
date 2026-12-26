@@ -3,7 +3,8 @@ extends SubViewport
 ## A small live window onto one body.
 
 var cam := Camera3D.new()
-var _first := true
+var _at := Vector3.INF
+var _yaw := 0.0
 
 
 func _init(px := Vector2i(300, 460), own := true) -> void:
@@ -22,12 +23,14 @@ func _init(px := Vector2i(300, 460), own := true) -> void:
 	cam.environment = env
 
 
-## Stand `d` metres in front of whoever faces `yaw` at `at`, looking at height `h`.
+## Stand `d` metres in front of whoever faces `yaw` at `at`, looking at height `h`. Whoever walks
+## stays in the middle of the glass; only their turning and their bobbing are followed at leisure.
 func face(at: Vector3, yaw: float, d: float, h: float, turn := 0.0, fov := 30.0, dt := 0.016) -> void:
+	var k := 1.0 - exp(-dt * 7.0)
+	var fresh := not _at.is_finite() or _at.distance_to(at) > 4.0
+	_yaw = yaw if fresh else lerp_angle(_yaw, yaw, k)
+	_at = at if fresh else Vector3(at.x, lerpf(_at.y, at.y, k), at.z)
 	cam.fov = fov
-	var a := yaw + turn
-	var mid := at + Vector3(0, h, 0)
-	var eye := mid + Vector3(-sin(a) * d, 0.06 * d, -cos(a) * d)
-	var t := Transform3D(Basis.IDENTITY, eye).looking_at(mid, Vector3.UP)
-	cam.global_transform = t if _first else cam.global_transform.interpolate_with(t, 1.0 - exp(-dt * 8.0))
-	_first = false
+	var a := _yaw + turn
+	var mid := _at + Vector3(0, h, 0)
+	cam.global_transform = Transform3D(Basis.IDENTITY, mid + Vector3(-sin(a) * d, 0.06 * d, -cos(a) * d)).looking_at(mid, Vector3.UP)
