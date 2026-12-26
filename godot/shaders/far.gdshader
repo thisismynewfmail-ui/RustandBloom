@@ -28,16 +28,16 @@ float hash12(vec2 p) {
 
 vec3 foliage(vec4 c, bool grass, float season) {
 	float t = c.r, r = c.g;
-	vec3 lush = mix(vec3(0.25, 0.46, 0.24), vec3(0.33, 0.53, 0.14), smoothstep(0.12, 0.62, t));
-	vec3 dry = mix(vec3(0.38, 0.50, 0.19), vec3(0.74, 0.58, 0.20), smoothstep(0.38, 0.78, t));
+	vec3 lush = mix(vec3(0.18, 0.36, 0.19), vec3(0.25, 0.42, 0.10), smoothstep(0.12, 0.62, t));
+	vec3 dry = mix(vec3(0.29, 0.43, 0.13), vec3(0.62, 0.48, 0.15), smoothstep(0.38, 0.78, t));
 	vec3 g = mix(dry, lush, smoothstep(0.18, 0.50, r));
 	float spring = max(0.0, 1.0 - min(abs(season), abs(season - 4.0)));
 	float autumn = max(0.0, 1.0 - abs(season - 2.0));
 	float winter = max(0.0, 1.0 - abs(season - 3.0));
 	float mild = 1.0 - smoothstep(0.62, 0.86, t);
 	g = mix(g, g * vec3(0.98, 1.12, 0.86), spring * mild);
-	g = mix(g, grass ? vec3(0.66, 0.58, 0.26) : vec3(0.80, 0.42, 0.12), autumn * mild * (grass ? 0.55 : 0.78));
-	g = mix(g, grass ? vec3(0.56, 0.54, 0.36) : vec3(0.52, 0.44, 0.30), winter * mild * 0.62);
+	g = mix(g, grass ? vec3(0.56, 0.47, 0.16) : vec3(0.76, 0.33, 0.07), autumn * mild * (grass ? 0.55 : 0.78));
+	g = mix(g, grass ? vec3(0.44, 0.42, 0.26) : vec3(0.42, 0.34, 0.21), winter * mild * 0.62);
 	return mix(g, vec3(0.42, 0.13, 0.12), c.a);
 }
 

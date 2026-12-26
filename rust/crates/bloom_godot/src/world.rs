@@ -165,11 +165,14 @@ impl BloomWorld {
             let mut t = terrain.bind_mut();
             t.start(mats.clone(), far, int("view", 9) as i32, Arc::new(Generator { map: map.clone(), over }), store.clone());
         }
-        let tiles = BloomTerrain::textures();
+        let (tiles, relief) = (BloomTerrain::textures(), BloomTerrain::reliefs());
         let climate = terrain.bind().climate();
         for mut m in mats {
             if let Some(t) = &tiles {
                 m.set_shader_parameter("tiles", &t.to_variant());
+            }
+            if let Some(t) = &relief {
+                m.set_shader_parameter("relief", &t.to_variant());
             }
             if let Some(c) = &climate {
                 m.set_shader_parameter("climate", &c.to_variant());

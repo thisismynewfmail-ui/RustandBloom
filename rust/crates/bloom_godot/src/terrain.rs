@@ -532,6 +532,14 @@ impl BloomTerrain {
         Some(t)
     }
 
+    /// The lie of every texel, layer for layer with `textures`.
+    pub fn reliefs() -> Option<Gd<Texture2DArray>> {
+        let v: Array<Gd<Image>> = tex::relief().iter().map(|c| crate::conv::image(c, true)).collect();
+        let mut t = Texture2DArray::new_gd();
+        t.create_from_images(&v);
+        Some(t)
+    }
+
     /// Climate at map resolution: temperature, rain, biome, blight. Tints foliage.
     #[func]
     pub fn climate(&self) -> Option<Gd<ImageTexture>> {

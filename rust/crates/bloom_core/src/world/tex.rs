@@ -1030,6 +1030,95 @@ pub fn all() -> &'static Vec<Canvas> {
     })
 }
 
+/// What a painted surface is like to touch: how deep its relief goes, how rough, how much metal.
+/// Matched by name so that a new texture is something from the first day: rough and dull unless
+/// it says otherwise.
+fn feel(name: &str) -> (f32, f32, f32) {
+    let is = |v: &[&str]| v.iter().any(|k| name.starts_with(k));
+    if is(&["glass", "ice", "water", "bio_membrane", "ichor"]) {
+        (0.5, 0.10, 0.0)
+    } else if is(&["gold", "brass", "coin", "roof_gold"]) {
+        (1.3, 0.30, 1.0)
+    } else if is(&["brushed", "steel", "iron", "copper", "dial", "burner", "bars", "grate", "chain", "ledger_brass"]) {
+        (1.5, 0.44, 0.9)
+    } else if is(&["verdigris", "roof_copper", "corrugated_rust", "rust_"]) {
+        (1.9, 0.78, 0.35)
+    } else if is(&["corrugated", "vent", "pipes", "hazard", "circuit", "screen", "cladding_black", "cladding_red"]) {
+        (1.7, 0.46, 0.55)
+    } else if is(&["marble", "black_marble", "terrazzo", "tile_", "ceramic", "piano"]) && !name.ends_with("brick") {
+        (0.8, 0.20, 0.0)
+    } else if is(&["red_lacquer", "parquet", "cladding", "plastic", "wax", "wainscot", "panel_"]) {
+        (1.2, 0.40, 0.0)
+    } else if is(&["bio_", "meat", "hide", "skull", "ore_marrow"]) {
+        (2.2, 0.34, 0.12)
+    } else if is(&["crystal"]) {
+        (2.4, 0.16, 0.2)
+    } else if is(&["roof_", "leather", "terracotta", "door_"]) {
+        (2.2, 0.62, 0.0)
+    } else if is(&["cobble", "mossy_cobble", "deep_cobble", "field_stone", "gravel", "bark"]) || name.ends_with("_log") {
+        (2.6, 0.84, 0.0)
+    } else if name.contains("brick") || is(&["paver", "plaza", "curb", "sandstone_glyph", "gothic_trim", "stone_trim", "column", "concrete_panel"]) {
+        (2.2, 0.76, 0.0)
+    } else if name.ends_with("_planks") || is(&["beam", "crate", "barrel", "frame", "sign", "books"]) {
+        (1.8, 0.70, 0.0)
+    } else if is(&["snow"]) {
+        (0.7, 0.88, 0.0)
+    } else if is(&["cloth", "wool", "fur", "fleece", "carpet", "gingham", "awning", "plume", "thatch", "hay", "tatami", "leaves", "hedge", "moss"]) {
+        (1.4, 0.97, 0.0)
+    } else {
+        (1.8, 0.92, 0.0)
+    }
+}
+
+/// Pictures without joints or grain running through them: neighbouring blocks may show different
+/// parts of one, and then nothing repeats across a hillside or a long wall.
+pub fn shuffles(layer: u16) -> bool {
+    static M: OnceLock<Vec<bool>> = OnceLock::new();
+    M.get_or_init(|| {
+        let set = [
+            "grass_top", "grass_side", "dirt", "coarse_dirt", "mud", "sand", "red_sand", "clay", "moss", "snow", "stone", "deepstone", "granite", "basalt", "limestone",
+            "chalk", "marble", "black_marble", "concrete", "concrete_dark", "concrete_white", "asphalt", "terrazzo", "carpet_office", "hedge", "bio_flesh", "bio_vein", "bio_bone",
+        ];
+        names().map(|n| set.contains(&n) || n.starts_with("plaster_") || n.starts_with("leaves_") || n.starts_with("ore_")).collect()
+    })[layer as usize]
+}
+
+/// The relief of every texture, layer for layer: which way each texel leans (right and down, 128
+/// is level), how rough it is, how much of a metal. Read out of the painting itself: what is
+/// painted lighter stands higher, which is how masonry, planks and tiles are painted here.
+pub fn relief() -> Vec<Canvas> {
+    LIST.iter()
+        .zip(all())
+        .map(|((name, _), c)| {
+            let (deep, rough, metal) = feel(name);
+            let lum = |x: i32, y: i32| {
+                let p = c.get(wrap(x), wrap(y));
+                if p[3] == 0 { return 0.0 }
+                Rgb(p[0], p[1], p[2]).lum()
+            };
+            let mean = (0..N * N).map(|i| lum(i % N, i / N)).sum::<f32>() / (N * N) as f32;
+            let mut out = Canvas::new(N, N);
+            for y in 0..N {
+                for x in 0..N {
+                    let p = c.get(x, y);
+                    let glows = p[3] == GLOW;
+                    let k = if glows { 0.0 } else { deep };
+                    // half from the next texel, half from the one after: edges stay sharp, slopes read
+                    let sx = (lum(x + 1, y) - lum(x - 1, y)) * 0.62 + (lum(x + 2, y) - lum(x - 2, y)) * 0.19;
+                    let sy = (lum(x, y + 1) - lum(x, y - 1)) * 0.62 + (lum(x, y + 2) - lum(x, y - 2)) * 0.19;
+                    let e = |v: f32| (128.0 + (-v * k * 2.6).clamp(-0.85, 0.85) * 127.0) as u8;
+                    // joints and hollows are where the dust lies
+                    let low = (mean - lum(x, y)).max(0.0) * 1.8;
+                    let r = (rough + low * (1.0 - rough)).clamp(0.03, 1.0);
+                    let m = metal * (1.0 - (low * 0.8).min(0.7));
+                    out.put(x, y, [e(sx), e(sy), (r * 255.0) as u8, (m * 255.0) as u8]);
+                }
+            }
+            out
+        })
+        .collect()
+}
+
 pub fn names() -> impl Iterator<Item = &'static str> {
     LIST.iter().map(|x| x.0)
 }
@@ -1073,6 +1162,13 @@ mod tests {
         for (n, c) in names().zip(a) {
             assert!(seen.insert(n), "duplicate {n}");
             assert!(c.px.iter().any(|p| p[3] > 0), "{n} is empty");
+        }
+        // a relief for each, level on the whole
+        let r = relief();
+        assert_eq!(r.len(), a.len());
+        for (n, c) in names().zip(&r) {
+            let lean = c.px.iter().map(|p| p[0] as f32 - 128.0).sum::<f32>() / c.px.len() as f32;
+            assert!(lean.abs() < 9.0, "{n} leans by {lean}");
         }
     }
 }

@@ -31,6 +31,7 @@ func _ready() -> void:
 		w.pin_weather({"cloud": num("cloud", 0.35), "rain": num("rain", 0.0), "temp": num("temp", 14.0), "wind": num("wind", 5.0),
 			"fog": num("fog", 0.0), "snow": num("snow", 0.0), "wet": num("wet", 0.0), "thunder": num("thunder", 0.0)})
 	w.sky.shadow_distance(num("shadow", 150.0))
+	w.sky.dress(int(num("finery", 2)))
 	var at: Vector3
 	if args.has("place"):
 		# place=capital culture=1 dx=.. dz=..
@@ -79,8 +80,8 @@ func _ready() -> void:
 	get_tree().quit()
 
 
-## Several pictures of one place: `shots=<file>:dx,up,dz,yaw,pitch[,hour];<file>:...`. The files go
-## beside `out`, and the ground is only waited for once.
+## Several pictures of one place: `shots=<file>:dx,up,dz,yaw,pitch[,hour[,cloud,rain,temp,snow,wet,fog]];<file>:...`.
+## The files go beside `out`, and the ground is only waited for once.
 func _more(w: BloomWorld, cam: Camera3D, at: Vector3) -> void:
 	var dir := String(args.get("out", "user://view.png")).get_base_dir()
 	for s in String(args["shots"]).split(";", false):
@@ -88,6 +89,9 @@ func _more(w: BloomWorld, cam: Camera3D, at: Vector3) -> void:
 		var v := kv[1].split_floats(",")
 		if v.size() > 5:
 			w.set_time(v[5], num("season", 0.8))
+		if v.size() > 6:
+			v.resize(12)
+			w.pin_weather({"cloud": v[6], "rain": v[7], "temp": v[8], "wind": num("wind", 5.0), "snow": v[9], "wet": v[10], "fog": v[11], "thunder": 0.0})
 		var p := at + Vector3(v[0], 0, v[2])
 		if args.has("hug"):
 			p.y = maxf(w.terrain.ground_height(p.x, p.z), p.y)

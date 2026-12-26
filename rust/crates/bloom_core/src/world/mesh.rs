@@ -19,6 +19,8 @@ pub const F_SWAY: u8 = 16;
 pub const F_MODEL: u8 = 32;
 /// Part of a tree's crown: stirs rather than sways.
 pub const F_CROWN: u8 = 64;
+/// Every block shows a different part of its picture (`tex::shuffles`).
+pub const F_SHUFFLE: u8 = 128;
 
 #[derive(Default, Clone)]
 pub struct Mesh {
@@ -191,6 +193,9 @@ fn vflags(q: &Fast) -> u8 {
     }
     if q.flags & f::WATER != 0 {
         v |= F_WATER;
+    }
+    if matches!(q.kind, Kind::Mat | Kind::Leaves) && super::tex::shuffles(q.layers[1]) {
+        v |= F_SHUFFLE;
     }
     v
 }

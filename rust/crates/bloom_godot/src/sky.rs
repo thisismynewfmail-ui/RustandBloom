@@ -27,15 +27,19 @@ struct Key {
     stars: f32,
 }
 #[rustfmt::skip]
-const KEYS: [Key; 7] = [
-    Key { e: -0.95, zenith: [0.010, 0.016, 0.042], horizon: [0.030, 0.045, 0.095], glow: [0.10, 0.10, 0.22], glow_amt: 0.0, sun: [0.55, 0.66, 1.0], sun_e: 0.17, amb: [0.040, 0.052, 0.098], stars: 1.0 },
-    Key { e: -0.30, zenith: [0.012, 0.020, 0.052], horizon: [0.045, 0.060, 0.125], glow: [0.20, 0.12, 0.26], glow_amt: 0.10, sun: [0.55, 0.66, 1.0], sun_e: 0.14, amb: [0.046, 0.058, 0.108], stars: 0.95 },
-    Key { e: -0.10, zenith: [0.050, 0.075, 0.190], horizon: [0.300, 0.190, 0.300], glow: [0.86, 0.30, 0.22], glow_amt: 0.55, sun: [1.0, 0.45, 0.30], sun_e: 0.0, amb: [0.105, 0.108, 0.180], stars: 0.35 },
-    Key { e: 0.02, zenith: [0.120, 0.180, 0.400], horizon: [0.720, 0.440, 0.360], glow: [1.0, 0.46, 0.18], glow_amt: 0.90, sun: [1.0, 0.50, 0.24], sun_e: 0.34, amb: [0.215, 0.205, 0.270], stars: 0.02 },
-    Key { e: 0.18, zenith: [0.150, 0.300, 0.620], horizon: [0.820, 0.660, 0.480], glow: [1.0, 0.68, 0.34], glow_amt: 0.55, sun: [1.0, 0.76, 0.48], sun_e: 0.82, amb: [0.330, 0.340, 0.410], stars: 0.0 },
-    Key { e: 0.45, zenith: [0.130, 0.330, 0.740], horizon: [0.560, 0.740, 0.920], glow: [1.0, 0.86, 0.60], glow_amt: 0.16, sun: [1.0, 0.94, 0.82], sun_e: 1.12, amb: [0.400, 0.450, 0.560], stars: 0.0 },
-    Key { e: 1.10, zenith: [0.110, 0.320, 0.760], horizon: [0.520, 0.740, 0.940], glow: [1.0, 0.92, 0.76], glow_amt: 0.08, sun: [1.0, 0.97, 0.90], sun_e: 1.22, amb: [0.430, 0.485, 0.600], stars: 0.0 },
+const KEYS: [Key; 8] = [
+    Key { e: -0.95, zenith: [0.006, 0.012, 0.038], horizon: [0.022, 0.036, 0.084], glow: [0.10, 0.10, 0.22], glow_amt: 0.0, sun: [0.52, 0.66, 1.0], sun_e: 0.30, amb: [0.026, 0.038, 0.082], stars: 1.0 },
+    Key { e: -0.30, zenith: [0.008, 0.016, 0.048], horizon: [0.036, 0.050, 0.112], glow: [0.20, 0.12, 0.26], glow_amt: 0.10, sun: [0.52, 0.66, 1.0], sun_e: 0.25, amb: [0.030, 0.043, 0.092], stars: 0.95 },
+    Key { e: -0.10, zenith: [0.036, 0.058, 0.180], horizon: [0.260, 0.150, 0.270], glow: [0.90, 0.26, 0.18], glow_amt: 0.62, sun: [1.0, 0.42, 0.26], sun_e: 0.0, amb: [0.074, 0.078, 0.152], stars: 0.35 },
+    Key { e: 0.02, zenith: [0.080, 0.130, 0.360], horizon: [0.680, 0.340, 0.270], glow: [1.0, 0.40, 0.12], glow_amt: 1.00, sun: [1.0, 0.42, 0.16], sun_e: 0.80, amb: [0.140, 0.138, 0.230], stars: 0.02 },
+    Key { e: 0.10, zenith: [0.092, 0.190, 0.480], horizon: [0.800, 0.520, 0.330], glow: [1.0, 0.54, 0.20], glow_amt: 0.80, sun: [1.0, 0.58, 0.28], sun_e: 1.45, amb: [0.180, 0.196, 0.300], stars: 0.0 },
+    Key { e: 0.24, zenith: [0.086, 0.230, 0.580], horizon: [0.700, 0.660, 0.580], glow: [1.0, 0.72, 0.40], glow_amt: 0.40, sun: [1.0, 0.78, 0.52], sun_e: 1.85, amb: [0.220, 0.258, 0.370], stars: 0.0 },
+    Key { e: 0.50, zenith: [0.058, 0.210, 0.600], horizon: [0.460, 0.660, 0.860], glow: [1.0, 0.86, 0.60], glow_amt: 0.14, sun: [1.0, 0.92, 0.78], sun_e: 2.05, amb: [0.250, 0.315, 0.450], stars: 0.0 },
+    Key { e: 1.10, zenith: [0.044, 0.186, 0.580], horizon: [0.420, 0.650, 0.880], glow: [1.0, 0.92, 0.76], glow_amt: 0.06, sun: [1.0, 0.96, 0.88], sun_e: 2.10, amb: [0.270, 0.340, 0.480], stars: 0.0 },
 ];
+
+/// How high the clouds ride.
+const DECK: f32 = 272.0;
 
 fn l3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
@@ -86,6 +90,9 @@ pub struct BloomSky {
     #[init(val = 1.0)]
     brightness: f32,
     smooth_sky: f32,
+    /// 0 plain, 1 relief and sheen, 2 mirrors in water and puddles, 3 also light standing in the air
+    #[init(val = 2)]
+    finery: i32,
     /// What the shaders were last told, for the HUD and people.
     pub ambient: Vector3,
 }
@@ -139,19 +146,19 @@ impl INode3D for BloomSky {
         env.set_sky(&sky);
         env.set_ambient_source(AmbientSource::DISABLED);
         env.set_reflection_source(ReflectionSource::DISABLED);
-        env.set_tonemapper(ToneMapper::FILMIC);
-        env.set_tonemap_white(2.6);
+        env.set_tonemapper(ToneMapper::ACES);
+        env.set_tonemap_white(7.0);
         env.set_tonemap_exposure(1.0);
         env.set_fog_enabled(true);
         env.set_fog_mode(FogMode::EXPONENTIAL);
         env.set_fog_sky_affect(0.0);
         env.set_glow_enabled(true);
-        env.set_glow_intensity(0.55);
-        env.set_glow_bloom(0.02);
-        env.set_glow_hdr_bleed_threshold(1.15);
+        env.set_glow_intensity(0.62);
+        env.set_glow_bloom(0.015);
+        env.set_glow_hdr_bleed_threshold(1.35);
         env.set_adjustment_enabled(true);
-        env.set_adjustment_saturation(1.10);
-        env.set_adjustment_contrast(1.05);
+        env.set_adjustment_saturation(1.08);
+        env.set_adjustment_contrast(1.02);
         let mut we = WorldEnvironment::new_alloc();
         we.set_environment(&env);
         let mut sun = DirectionalLight3D::new_alloc();
@@ -186,7 +193,7 @@ impl INode3D for BloomSky {
         self.ground = blank.and_then(|i| ImageTexture::create_from_image(&i));
         let open = Image::create_from_data(64, 64, false, Format::RF, &PackedByteArray::from(vec![0u8; 64 * 64 * 4]));
         self.roof = open.and_then(|i| ImageTexture::create_from_image(&i));
-        for (count, slot) in [(5200usize, 0), (420, 1)] {
+        for (count, slot) in [(9000usize, 0), (420, 1)] {
             let m = material("res://shaders/fall.gdshader");
             let mut n = MeshInstance3D::new_alloc();
             n.set_mesh(&swarm(count));
@@ -301,7 +308,10 @@ impl BloomSky {
         rs.global_shader_parameter_set("sky_ambient", &self.ambient.to_variant());
         rs.global_shader_parameter_set("sky_horizon", &vec(hor).to_variant());
         rs.global_shader_parameter_set("sky_zenith", &vec(zen).to_variant());
-        rs.global_shader_parameter_set("weather", &Vector4::new(0.0, 0.0, c.season(), l.rain).to_variant());
+        rs.global_shader_parameter_set("weather", &Vector4::new(0.0, 0.0, c.season(), if l.snowing { 0.0 } else { l.rain }).to_variant());
+        rs.global_shader_parameter_set("sun_state", &Vector4::new(dir.x, dir.y, dir.z, energy).to_variant());
+        rs.global_shader_parameter_set("sun_colour", &vec(l3(a.sun, b.sun, t)).to_variant());
+        rs.global_shader_parameter_set("cloud_state", &Vector4::new(self.drift.x, self.drift.y, self.clock * 0.05, DECK).to_variant());
 
         // the wind breathes
         let speed = l.wind.length();
@@ -319,8 +329,16 @@ impl BloomSky {
             env.set_fog_light_color(col(hor));
             // indoors and underground the air is not full of daylight
             env.set_fog_light_energy(0.12 + 0.88 * smooth(0.0, 0.55, self.smooth_sky));
-            env.set_fog_sun_scatter(0.10 * (1.0 - over));
-            env.set_tonemap_exposure(1.05);
+            env.set_fog_sun_scatter(0.16 * (1.0 - over));
+            // mist lies in the low places, thickest at dawn
+            env.set_fog_height(bloom_core::world::map::SEA + 9.0);
+            env.set_fog_height_density(0.018 * l.fog + 0.004 * l.humid * (1.0 - day));
+            // the eye opens in the dark: indoors by day, and at night
+            env.set_tonemap_exposure(1.04 + 0.40 * day * (1.0 - smooth(0.05, 0.75, self.smooth_sky)) + 0.34 * (1.0 - day));
+            if self.finery >= 3 {
+                env.set_volumetric_fog_density(0.0030 + 0.010 * l.humid * over + 0.045 * l.fog + 0.012 * l.rain);
+                env.set_volumetric_fog_albedo(col(l3([0.92, 0.95, 1.0], hor, 0.35)));
+            }
         }
         if let Some(m) = &mut self.sky {
             m.set_shader_parameter("zenith", &col(zen).to_variant());
@@ -339,9 +357,14 @@ impl BloomSky {
             m.set_shader_parameter("clock", &self.clock.to_variant());
             m.set_shader_parameter("aurora", &(smooth(4.0, -10.0, l.temp) * smooth(-0.2, -0.5, e) * 0.8).to_variant());
         }
-        let sunset = 1.0 - smooth(0.0, 0.4, e.abs());
-        let lit = l3([1.02 * lum, 1.03 * lum, 1.06 * lum], [1.12 * lum, 0.80 * lum, 0.62 * lum], sunset * 0.8);
-        let dimc = l3([0.60 * lum, 0.67 * lum, 0.80 * lum], [0.52 * lum, 0.40 * lum, 0.50 * lum], sunset * 0.8);
+        // by day white on blue-grey, at the ends of the day fire on violet, at night what the moon allows
+        let sunset = 1.0 - smooth(0.02, 0.34, (e - 0.01).abs());
+        let moonlight = 0.030 + 0.075 * moonlit;
+        let lit = l3([moonlight * 0.80, moonlight * 0.95, moonlight * 1.30], [1.06, 1.05, 1.03], day);
+        let dimc = l3([0.010, 0.014, 0.028], [0.44, 0.52, 0.66], day);
+        let lit = l3(lit, [1.15 * lum, 0.60 * lum, 0.34 * lum], sunset * 0.92);
+        let dimc = l3(dimc, [0.30 * lum, 0.20 * lum, 0.34 * lum], sunset * 0.88);
+        let lit = l3(lit, grey, over * 0.30);
         for d in &mut self.decks {
             d.set_shader_parameter("drift", &self.drift.to_variant());
             d.set_shader_parameter("evolve", &(self.clock * 0.05).to_variant());
@@ -351,6 +374,7 @@ impl BloomSky {
             d.set_shader_parameter("sun_dir", &(if night { moon_dir } else { sun_dir }).to_variant());
             d.set_shader_parameter("rim", &col(l3(a.sun, b.sun, t).map(|v| v * energy)).to_variant());
             d.set_shader_parameter("flash", &self.flash.to_variant());
+            d.set_shader_parameter("deck", &DECK.to_variant());
         }
         for f in &mut self.far {
             f.set_shader_parameter("night", &(1.0 - day).to_variant());
@@ -435,6 +459,21 @@ impl BloomSky {
     pub fn listen_far(&mut self, m: Gd<ShaderMaterial>) {
         self.listen(m.clone());
         self.far.push(m);
+    }
+    /// How much trouble to take over the picture: see `finery`.
+    #[func]
+    pub fn dress(&mut self, much: i32) {
+        self.finery = much.clamp(0, 3);
+        RenderingServer::singleton().global_shader_parameter_set("finery", &(self.finery.min(2) as f32).to_variant());
+        if let Some(env) = &mut self.env {
+            let air = self.finery >= 3;
+            env.set_volumetric_fog_enabled(air);
+            env.set_volumetric_fog_length(110.0);
+            env.set_volumetric_fog_anisotropy(0.62);
+            env.set_volumetric_fog_ambient_inject(0.0);
+            env.set_volumetric_fog_sky_affect(0.0);
+            env.set_glow_enabled(self.finery >= 1);
+        }
     }
     #[func]
     pub fn shadow_distance(&mut self, d: f32) {
