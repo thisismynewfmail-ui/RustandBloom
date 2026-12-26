@@ -8,7 +8,7 @@
 use super::*;
 use crate::civ::arch;
 use crate::civ::land::Land;
-use crate::civ::place::*;
+use crate::civ::style::*;
 use crate::life::folk::Lots;
 use crate::life::item::{self, Bag, Stack};
 use crate::life::live::yaw_of;
@@ -36,39 +36,39 @@ pub struct Vehicle {
     pub pos: Vec3,
     pub yaw: f32,
     /// nobody's is 0
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "none")]
     pub owner: Id,
     /// goes with a trade and not with a person: whoever works there may take it
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub house: Option<House>,
     /// share of a full tank, bunker or battery
     #[serde(default)]
     pub fuel: f32,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "unhurt")]
     pub harm: Harm,
     #[serde(default)]
     pub dirt: f32,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "nought")]
     pub blood: f32,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "no")]
     pub locked: bool,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "no")]
     pub lit: bool,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "empty")]
     pub boot: Bag,
     /// where its people leave it
     pub spot: (Vec3, f32),
     /// taken by somebody without leave
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "none")]
     pub thief: Id,
     /// metres
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "nought")]
     pub far: f32,
     /// lies on its side
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "no")]
     pub down: bool,
-    /// moved, used or changed since the world was made: worth writing down
-    #[serde(default)]
+    /// moved, used or changed since the world was made
+    #[serde(default, skip_serializing_if = "no")]
     pub touched: bool,
     /// whoever built the ground under it has been asked whether it fits there
     #[serde(skip)]
@@ -102,12 +102,29 @@ pub struct Vehicle {
     /// something about it has changed since the screen was last told
     #[serde(skip)]
     pub news: bool,
-    /// why it is not moving, for whoever looks over the driver's shoulder
+    /// where somebody is taking it, and how they mean to get there
     #[serde(skip)]
-    pub why: &'static str,
+    pub auto: Option<Box<Auto>>,
     /// time since the last sound of each sort
     #[serde(skip)]
     pub hush: f32,
+}
+
+// (what need not be written down)
+fn none(i: &u32) -> bool {
+    *i == 0
+}
+fn nought(f: &f32) -> bool {
+    *f == 0.0
+}
+fn no(b: &bool) -> bool {
+    !*b
+}
+fn empty(b: &Bag) -> bool {
+    b.slots.is_empty()
+}
+fn unhurt(h: &Harm) -> bool {
+    *h == Harm::default()
 }
 
 impl Vehicle {
@@ -118,7 +135,7 @@ impl Vehicle {
         Vehicle {
             id, make, culture, tier, seed, pos, yaw, owner: 0, house: None, fuel: 0.25 + 0.7 * h(11), harm, dirt: 0.05 + 0.3 * h(12) * (1.0 - tier as f32 * 0.18), blood: 0.0, locked: false, lit: false, boot: Bag::default(),
             spot: (pos, yaw), thief: 0, far: 0.0, down: false, touched: false, placed: false, m: Motion::default(), crew: [0; 6], team: vec![], want: Want::default(), on: false, open: [0.0; 6], ajar: [0.0; 6], horn: 0.0,
-            blink: 0, beacon: false, told: vec![], news: true, why: "", hush: 0.0,
+            blink: 0, beacon: false, told: vec![], news: true, auto: None, hush: 0.0,
         }
     }
     pub fn spec(&self) -> &'static Spec {
@@ -186,10 +203,8 @@ impl Vehicle {
     /// What it is seen as by another that is about to run into it.
     pub fn other(&self) -> Other {
         let s = self.spec();
-        let half = s.half();
         let f = heading(self.yaw);
         let hull = s.hull[0].map(|v| v / 32.0);
-        let _ = half;
         // the whole length of it, at the width of its body
         let (a, b) = (s.hull.iter().map(|h| h[2]).fold(f32::MAX, f32::min) / 32.0, s.hull.iter().map(|h| h[5]).fold(f32::MIN, f32::max) / 32.0);
         Other { id: self.id, mid: Vec2::new(self.pos.x, self.pos.z) - f * (a + b) * 0.5, fwd: f, half: Vec2::new(hull[3], (b - a) * 0.5), lo: self.pos.y + 0.1, hi: self.pos.y + s.half().y, mass: s.mass * self.laden(), vel: Vec2::new(self.m.vel.x, self.m.vel.z), spin: self.m.spin, pos: Vec2::new(self.pos.x, self.pos.z) }
@@ -242,6 +257,10 @@ impl Vehicle {
         let m = crate::world::wheels::marque(self.make, self.culture, self.seed);
         let n = self.spec().name;
         if m.is_empty() { n.to_string() } else { format!("{m} {n}") }
+    }
+    /// A set of keys to it, with a tag.
+    pub fn keys(&self) -> Stack {
+        Stack { data: self.id, text: Some(format!("the {}, {}", self.title(), self.plate())), ..Stack::new(item::KEYS, 1) }
     }
     pub fn plate(&self) -> String {
         crate::world::wheels::plate(self.culture, self.seed)
@@ -318,7 +337,7 @@ fn stowed(v: &Vehicle) -> Vec<Stack> {
 
 /// The four props that are not props.
 pub fn is_vehicle(kind: u16) -> bool {
-    kind == props::CAR || kind == props::BICYCLE || kind == props::CART || kind == props::BOAT
+    kind == props::p::CAR || kind == props::p::BICYCLE || kind == props::p::CART || kind == props::p::BOAT
 }
 
 /// What one of those props is, there.
@@ -329,14 +348,14 @@ pub fn make_of(kind: u16, culture: u8, tier: u8, id: u32) -> Make {
         t.iter().find(|q| { a -= q.0; a <= 0.0 }).unwrap_or(&t[0]).1
     };
     let rich = tier as f32 / 4.0;
-    if kind == props::CAR {
+    if kind == props::p::CAR {
         match culture {
             KURO => pick(&[(26.0, Make::Kei), (20.0, Make::City), (8.0 + 10.0 * rich, Make::Estate), (11.0, Make::Taxi), (12.0, Make::Motorbike), (14.0, Make::Scooter), (4.0, Make::Pickup), (3.0, Make::Lorry)]),
             _ => pick(&[(32.0, Make::City), (14.0 + 12.0 * rich, Make::Estate), (18.0 - 10.0 * rich, Make::Pickup), (10.0, Make::Taxi), (7.0, Make::Motorbike), (6.0, Make::Scooter), (4.0, Make::Lorry)]),
         }
-    } else if kind == props::BICYCLE {
+    } else if kind == props::p::BICYCLE {
         Make::Bicycle
-    } else if kind == props::BOAT {
+    } else if kind == props::p::BOAT {
         Make::Rowboat
     } else {
         match culture {
@@ -358,14 +377,15 @@ pub struct Fleet {
     pub all: BTreeMap<Vid, Box<Vehicle>>,
     /// broken up, sunk or burnt out: what stood there once does not come back
     pub gone: FxHashSet<Vid>,
-    /// whoever has been told something is theirs, for props nobody has seen yet
-    pub deeds: FxHashMap<Vid, Id>,
     owns: FxHashMap<Id, Vec<Vid>>,
+    houses: FxHashMap<House, Vec<Vid>>,
     /// journeys under way that nobody is watching
-    pub trips: FxHashMap<Id, super::Trip>,
+    pub trips: FxHashMap<Id, Trip>,
     /// within sight of the player
     pub near: Vec<Vid>,
-    nets: FxHashMap<u16, Arc<road::Net>>,
+    /// where the player stands, once there is one
+    pub eye: Option<Vec3>,
+    nets: FxHashMap<u16, (Arc<road::Net>, bool)>,
     /// for whatever was never a prop: always even
     pub next: u32,
 }
@@ -376,12 +396,14 @@ pub struct Fleet {
 pub struct Ledger {
     pub all: Vec<Vehicle>,
     pub gone: Vec<Vid>,
-    pub deeds: Vec<(Vid, Id)>,
-    pub trips: Vec<(Id, super::Trip)>,
+    pub trips: Vec<(Id, Trip)>,
     pub next: u32,
     /// the yards have been filled: a world from before there were any is filled when it is opened
     pub stocked: bool,
 }
+
+/// How far off the player may still notice that a car has gone.
+const SIGHT: f32 = 104.0;
 
 impl Fleet {
     pub fn get(&self, id: Vid) -> Option<&Vehicle> {
@@ -393,10 +415,19 @@ impl Fleet {
     pub fn of(&self, who: Id) -> &[Vid] {
         self.owns.get(&who).map_or(&[], |v| v)
     }
+    pub fn house(&self, h: House) -> &[Vid] {
+        self.houses.get(&h).map_or(&[], |v| v)
+    }
     pub fn put(&mut self, v: Vehicle) -> Vid {
         let id = v.id;
         if v.owner != 0 {
             let o = self.owns.entry(v.owner).or_default();
+            if !o.contains(&id) {
+                o.push(id);
+            }
+        }
+        if let Some(h) = v.house {
+            let o = self.houses.entry(h).or_default();
             if !o.contains(&id) {
                 o.push(id);
             }
@@ -421,26 +452,53 @@ impl Fleet {
         }
         (v.owner, v.thief, v.touched, v.news) = (to, 0, true, true);
         if to != 0 {
-            v.house = None;
+            if let Some(o) = v.house.take().and_then(|h| self.houses.get_mut(&h)) {
+                o.retain(|i| *i != id);
+            }
             self.owns.entry(to).or_default().push(id);
         }
     }
     /// It is no more.
     pub fn scrap(&mut self, id: Vid) -> Option<Box<Vehicle>> {
         let v = self.all.remove(&id)?;
-        if let Some(o) = self.owns.get_mut(&v.owner) {
+        for o in self.owns.get_mut(&v.owner).into_iter().chain(v.house.and_then(|h| self.houses.get_mut(&h))) {
             o.retain(|i| *i != id);
         }
         self.near.retain(|i| *i != id);
+        self.trips.retain(|_, t| t.id != id);
         self.gone.insert(id);
         Some(v)
     }
-    pub fn net(&mut self, land: &Land, town: u16) -> Arc<road::Net> {
-        self.nets.entry(town).or_insert_with(|| Arc::new(road::Net::of(&land.towns[town as usize]))).clone()
+    /// The streets of a town as laid out; and `roads`, with every corner of it joined up, for
+    /// whoever means to drive there.
+    fn net(&mut self, land: &Land, town: u16) -> Arc<road::Net> {
+        self.nets.entry(town).or_insert_with(|| (Arc::new(road::Net::of(&land.towns[town as usize])), false)).0.clone()
+    }
+    pub fn roads(&mut self, land: &Land, town: u16) -> Arc<road::Net> {
+        self.net(land, town);
+        let n = self.nets.get_mut(&town).expect("just laid");
+        if !n.1 {
+            let mut k = road::Net::of(&land.towns[town as usize]);
+            k.tie(&land.towns[town as usize]);
+            *n = (Arc::new(k), true);
+        }
+        n.0.clone()
+    }
+    /// Would the player notice if it were suddenly somewhere else?
+    pub fn watched(&self, id: Vid) -> bool {
+        self.eye.is_some_and(|e| self.get(id).is_some_and(|v| (v.pos - e).length() < SIGHT))
+    }
+    /// Everything that stands, or is about to stand, within reach of a place.
+    pub fn about(&self, at: Vec2, r: f32, but: Vid) -> Vec<Vec2> {
+        let near = |p: Vec3| { let q = Vec2::new(p.x, p.z); (q - at).length_squared() < r * r };
+        self.all.values().filter(|v| v.id != but && near(v.pos)).map(|v| v.pos).chain(self.trips.values().filter(|t| t.id != but && near(t.to.0)).map(|t| t.to.0)).chain(self.all.values().filter_map(|v| v.auto.as_ref()).filter(|a| near(a.end.0)).map(|a| a.end.0)).map(|p| Vec2::new(p.x, p.z)).collect()
+    }
+    pub fn stands(&self, at: Vec2, r: f32, but: Vid) -> bool {
+        !self.about(at, r, but).is_empty()
     }
 
     /// Fill the yards and the kerbs of a new world. `houses` says who lives where.
-    pub fn stock(&mut self, land: &Land, people: &mut [Person], lots: &Lots, clock: &Clock) {
+    pub fn stock(&mut self, land: &Land, people: &mut [Person], clock: &Clock) {
         let mut homes: FxHashMap<House, Vec<Id>> = FxHashMap::default();
         for p in people.iter().filter(|p| p.alive() && p.id > PLAYER && p.role != Role::Stock) {
             if let Some(h) = p.home {
@@ -448,17 +506,17 @@ impl Fleet {
             }
         }
         for t in 0..land.towns.len() as u16 {
-            self.stock_town(land, t, people, lots, clock, &homes);
+            self.stock_town(land, t, people, clock, &homes);
         }
         // whoever has an engine has a key to it
         for v in self.all.values().filter(|v| v.owner > PLAYER && v.spec().motor()) {
-            if let (Some(k), Some(p)) = (item::by_name("keys"), people.get_mut(v.owner as usize)) {
-                let _ = p.bag.add(Stack { data: v.id, ..Stack::new(k, 1) });
+            if let Some(p) = people.get_mut(v.owner as usize) {
+                let _ = p.bag.add(v.keys());
             }
         }
     }
 
-    fn stock_town(&mut self, land: &Land, ti: u16, people: &[Person], lots: &Lots, clock: &Clock, homes: &FxHashMap<House, Vec<Id>>) {
+    fn stock_town(&mut self, land: &Land, ti: u16, people: &[Person], clock: &Clock, homes: &FxHashMap<House, Vec<Id>>) {
         let t = &land.towns[ti as usize];
         let net = self.net(land, ti);
         let modern = matches!(t.culture, METRO | KURO);
@@ -495,9 +553,9 @@ impl Fleet {
             let at = Vec2::new(*x, *z);
             let old = !modern;
             let owner = match *kind {
-                k if k == props::CAR => whose(at, &has, id as u64, &|p| p.adult(clock) && p.class() >= 1),
-                k if k == props::BICYCLE => whose(at, &has, id as u64, &|p| p.age(clock) > 9.0 && p.age(clock) < 70.0),
-                k if k == props::CART => whose(at, &has, id as u64, &|p| p.adult(clock) && matches!(p.role, Role::Trader | Role::Porter | Role::Farmer | Role::Miller | Role::Labourer | Role::Mason | Role::Woodcutter | Role::Miner | Role::Keeper | Role::Smith) || old && p.adult(clock) && p.class() >= 3),
+                k if k == props::p::CAR => whose(at, &has, id as u64, &|p| p.adult(clock) && p.class() >= 1),
+                k if k == props::p::BICYCLE => whose(at, &has, id as u64, &|p| p.age(clock) > 9.0 && p.age(clock) < 70.0),
+                k if k == props::p::CART => whose(at, &has, id as u64, &|p| p.adult(clock) && matches!(p.role, Role::Trader | Role::Porter | Role::Farmer | Role::Miller | Role::Labourer | Role::Mason | Role::Woodcutter | Role::Miner | Role::Keeper | Role::Smith) || old && p.adult(clock) && p.class() >= 3),
                 _ => 0,
             };
             let tier = if owner != 0 { people[owner as usize].class() } else { (t.wealth * 4.0) as u8 };
@@ -520,7 +578,7 @@ impl Fleet {
             if owner != 0 {
                 has.insert(owner);
             }
-            if *kind == props::CAR {
+            if *kind == props::p::CAR {
                 cars.push(id);
             }
             self.put(v);
@@ -569,7 +627,7 @@ impl Fleet {
                 }
                 let Some(s) = net.kerbs(door(l), 48.0).into_iter().find(|s| !taken(self, s.at, 6.4)) else { continue };
                 let k = self.number();
-                let make = match (p.role, make_of(props::CAR, t.culture, c, hash(*id as u64, &[3]) as u32)) {
+                let make = match (p.role, make_of(props::p::CAR, t.culture, c, hash(*id as u64, &[3]) as u32)) {
                     // a taxi is a trade
                     (_, Make::Taxi) if hash01(*id as u64, &[5]) < 0.5 => Make::City,
                     (Role::Trader | Role::Builder | Role::Mason | Role::Farmer, _) => Make::Pickup,
@@ -583,7 +641,6 @@ impl Fleet {
                 self.put(v);
             }
         }
-        let _ = lots;
     }
 
     /// A prop seen for the first time: which vehicle that is. Nothing if it is one no longer.
@@ -597,16 +654,16 @@ impl Fleet {
         let house = land.lot_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32);
         let arch = house.map(|(t, l)| land.towns[t as usize].lots[l as usize].order.arch);
         let mut make = make_of(q.kind, q.culture, q.tier, q.id);
-        if q.kind == props::CAR && arch == Some(arch::FIRE_STATION) {
+        if q.kind == props::p::CAR && arch == Some(arch::FIRE_STATION) {
             make = Make::FireEngine;
         }
         // whoever left it here: the keeper of the house, a customer, somebody parked for the day
-        let owner = self.deeds.get(&q.id).copied().or((q.owner != 0).then_some(q.owner)).unwrap_or_else(|| {
+        let owner = (q.owner != 0).then_some(q.owner).unwrap_or_else(|| {
             let Some((t, l)) = house else { return 0 };
             let firm = lots.get(&(t, l));
             match arch {
                 Some(arch::FIRE_STATION) => 0,
-                _ if matches!(q.kind, k if k == props::BOAT || k == props::CART) => firm.map_or(0, |f| f.staff.iter().copied().find(|i| *i > PLAYER).unwrap_or(f.owner)),
+                _ if matches!(q.kind, k if k == props::p::BOAT || k == props::p::CART) => firm.map_or(0, |f| f.staff.iter().copied().find(|i| *i > PLAYER).unwrap_or(f.owner)),
                 _ => {
                     let v: Vec<Id> = people.iter().filter(|p| p.town == t && p.alive() && p.id > PLAYER && p.adult(clock) && p.class() >= 1 && p.role != Role::Stock && self.of(p.id).is_empty()).map(|p| p.id).collect();
                     if v.is_empty() { 0 } else { v[(hash(q.id as u64, &[9]) % v.len() as u64) as usize] }
@@ -624,44 +681,21 @@ impl Fleet {
         Some(self.put(v))
     }
 
-    /// Everything worth writing down.
+    /// Everything there is, to be written down.
     pub fn ledger(&self) -> Ledger {
         Ledger {
-            all: self.all.values().filter(|v| v.touched).map(|v| Vehicle { told: vec![], team: vec![], ..(**v).clone() }).collect(),
+            all: self.all.values().map(|v| Vehicle { told: vec![], auto: None, ..(**v).clone() }).collect(),
             gone: self.gone.iter().copied().collect(),
-            deeds: self.all.values().filter(|v| !v.touched && v.owner != 0).map(|v| (v.id, v.owner)).chain(self.deeds.iter().filter(|d| !self.all.contains_key(d.0)).map(|d| (*d.0, *d.1))).collect(),
             trips: self.trips.iter().map(|t| (*t.0, t.1.clone())).collect(),
             next: self.next,
             stocked: true,
         }
     }
-    /// The same again from what was written. The yards are filled as on the first day, and then
-    /// put right.
-    pub fn restore(k: Ledger, land: &Land, people: &mut [Person], lots: &Lots, clock: &Clock) -> Fleet {
-        let mut f = Fleet { gone: k.gone.into_iter().collect(), ..Default::default() };
-        if !k.stocked {
-            f.stock(land, people, lots, clock);
-            return f;
-        }
-        f.stock_again(land, clock);
-        f.deeds = k.deeds.into_iter().collect();
-        let all: Vec<Vid> = f.all.keys().copied().collect();
-        for id in all {
-            let to = f.deeds.get(&id).copied().unwrap_or(0);
-            if let Some(v) = f.all.get_mut(&id) {
-                v.owner = to;
-            }
-        }
+    pub fn restore(k: Ledger) -> Fleet {
+        let mut f = Fleet { gone: k.gone.into_iter().collect(), trips: k.trips.into_iter().collect(), next: k.next, ..Default::default() };
         for v in k.all {
-            f.all.insert(v.id, Box::new(v));
+            f.put(v);
         }
-        f.owns.clear();
-        for v in f.all.values() {
-            if v.owner != 0 {
-                f.owns.entry(v.owner).or_default().push(v.id);
-            }
-        }
-        (f.next, f.trips) = (k.next, k.trips.into_iter().collect());
         f
     }
 }

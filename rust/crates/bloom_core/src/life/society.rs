@@ -137,6 +137,8 @@ pub struct Society {
     pub tolled: Vec<(u16, Id)>,
     /// switches thrown for everybody: whoever is new is born under them
     pub decree: Fate,
+    /// everything with wheels, and the boats
+    pub fleet: super::drive::Fleet,
 }
 
 /// What each kind of place is good for.
@@ -201,6 +203,7 @@ pub struct Memory2 {
 impl Society {
     pub fn new(land: Arc<Land>, clock: Clock, people: Vec<Person>, lots: Lots, seed: u64) -> Society {
         let mut s = Society::bare(land, clock, people, lots, seed);
+        s.fleet.stock(&s.land, &mut s.people, &s.clock);
         s.index();
         // they have lived here all their lives, and know where the baker is
         s.settle_everybody();
@@ -265,6 +268,7 @@ impl Society {
             owed_t: 0.0,
             tolled: vec![],
             decree: Fate::default(),
+            fleet: Default::default(),
             land,
         }
     }
@@ -462,6 +466,7 @@ impl Society {
             self.midnight();
         }
         self.carters();
+        self.roll_on();
     }
 
     /// Put someone back in the diary after they have been in sight.
@@ -498,6 +503,9 @@ impl Society {
         let Some(e) = &self.errands[id as usize] else { return p.at };
         if self.live.contains(&id) || e.arrive <= e.set_out {
             return p.at;
+        }
+        if let Some(t) = self.fleet.trips.get(&id).filter(|t| t.set_out == e.set_out) {
+            return t.whereabouts(self.clock.t);
         }
         let k = ((self.clock.t - e.set_out) / (e.arrive - e.set_out)).clamp(0.0, 1.0) as f32;
         [e.from[0] + (e.to[0] - e.from[0]) * k, e.from[1] + (e.to[1] - e.from[1]) * k, e.from[2] + (e.to[2] - e.from[2]) * k]
@@ -659,7 +667,7 @@ impl Society {
                     self.finish(with);
                     let from = self.people[with as usize].at;
                     let to = self.entry(l);
-                    let arrive = now + self.walk(from, to);
+                    let arrive = now + self.journey(with, from, to, g, false);
                     let e = Errand { goal: g, lot: Some(l), spot: u16::MAX, with: id, set_out: now, arrive, until: arrive.max(now) + span as f64 * HOUR, from, to, why: "asked them to come".into(), task: 0, haste: false };
                     self.set(with, e);
                 }
@@ -758,7 +766,7 @@ impl Society {
             (None, Some(l)) => self.spot(l, spot).map(|s| s.at).unwrap_or_else(|| self.entry(l)),
             _ => return None,
         };
-        let arrive = now + self.walk(at, to);
+        let arrive = now + self.journey(id, at, to, g, false);
         // nobody waits long outside a locked shop, or in an empty parlour
         let vain = self.in_vain(id, g, lot, with, arrive);
         if g == Goal::Report {
@@ -1817,6 +1825,7 @@ impl Society {
         if self.today % 3 == 0 {
             self.culled.retain(|_, n| { *n -= 1; *n > 0 });
         }
+        self.garage_night();
         self.keep_shop();
         self.share_out();
         self.levy();

@@ -308,7 +308,8 @@ fn draw_the_nets() {
     let dir = std::env::var("OUT").unwrap_or("/tmp".into());
     for (i, t) in s.land.towns.iter().enumerate() {
         let t0 = std::time::Instant::now();
-        let net = road::Net::of(t);
+        let mut net = road::Net::of(t);
+        net.tie(t);
         let took = t0.elapsed().as_secs_f64() * 1000.0;
         // how much of it hangs together
         let mut seen = vec![false; net.nodes.len()];
@@ -346,4 +347,47 @@ fn draw_the_nets() {
         f.extend(px);
         std::fs::write(format!("{dir}/town{i}.ppm"), f).expect("written");
     }
+}
+
+/// A day in the motor towns, with nobody looking.
+#[test]
+fn people_own_cars_and_go_about_in_them() {
+    use crate::civ::style::*;
+    use crate::time::HOUR;
+    let mut s = crate::life::society::tests::world(5);
+    let modern = |t: u16| matches!(s.land.towns[t as usize].culture, METRO | KURO);
+    let n = s.fleet.all.len();
+    let cars = s.fleet.all.values().filter(|v| v.spec().motor()).count();
+    println!("{n} vehicles, {cars} with an engine, {} with an owner, {} trips under way", s.fleet.all.values().filter(|v| v.owner != 0).count(), s.fleet.trips.len());
+    assert!(cars > 150 && n > cars);
+    for v in s.fleet.all.values() {
+        assert!(v.owner == 0 || !v.spec().grown || s.p(v.owner).adult(&s.clock), "a child owns a {}", v.title());
+        assert!(v.owner == 0 || !v.spec().motor() || s.p(v.owner).bag.iter().any(|k| k.data == v.id && k.id == crate::life::item::KEYS), "no key to {}", v.title());
+    }
+    // no two of them in one place
+    let mut at: Vec<(Vec3, Vid)> = s.fleet.all.values().map(|v| (v.pos, v.id)).collect();
+    at.sort_by(|a, b| a.0.x.total_cmp(&b.0.x));
+    let near = at.windows(2).filter(|w| (w[0].0 - w[1].0).length() < 1.0).count();
+    assert!(near * 100 <= n, "{near} stand in one another");
+    let _ = modern;
+    let was: std::collections::BTreeMap<Vid, Vec3> = s.fleet.all.values().map(|v| (v.id, v.pos)).collect();
+    let (mut trips, mut most, mut quick) = (std::collections::BTreeSet::new(), 0, vec![]);
+    let t0 = std::time::Instant::now();
+    for _ in 0..96 {
+        s.advance(s.clock.t + 0.25 * HOUR);
+        most = most.max(s.fleet.trips.values().filter(|t| t.gone).count());
+        for (who, t) in &s.fleet.trips {
+            if trips.insert((*who, t.id, t.set_out as i64)) {
+                let v = s.fleet.get(t.id).expect("it exists");
+                assert!(!v.spec().grown || s.p(*who).adult(&s.clock), "{} drives at {}", s.p(*who).name(), s.p(*who).age(&s.clock));
+                quick.push(((t.arrive - t.set_out) / s.walk(t.feet[0], t.feet[1])) as f32);
+            }
+        }
+    }
+    let moved = s.fleet.all.values().filter(|v| (v.pos - was[&v.id]).length() > 5.0).count();
+    let mean = quick.iter().sum::<f32>() / quick.len().max(1) as f32;
+    println!("a day took {:.2} s: {} trips, at most {most} at once, {moved} stand elsewhere, they take {mean:.2} of the walk", t0.elapsed().as_secs_f32(), trips.len());
+    assert!(trips.len() > 60 && moved > 25, "{} trips, {moved} moved", trips.len());
+    assert!(mean < 0.8);
+    assert!(s.fleet.all.values().all(|v| (0.0..=1.0).contains(&v.fuel) && v.pos.is_finite()));
 }

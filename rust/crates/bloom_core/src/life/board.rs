@@ -243,20 +243,20 @@ impl Society {
         let at = self.p(id).at;
         let span = |g: Goal| { let (a, b) = g.hours(); (a + (b - a) * 0.6) as f64 * HOUR };
         if let Some(to) = s.at {
-            let arrive = now + self.walk(at, to);
+            let arrive = now + self.journey(id, at, to, s.goal, false);
             return Some(Errand { goal: s.goal, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive, until: arrive + 8.5 * HOUR, from: at, to, why: s.why.clone(), task: 0, haste: false });
         }
         let mut e = if s.who != 0 && s.who != id && self.p(s.who).alive() {
             let to = if s.who == PLAYER { self.p(PLAYER).at } else { self.whereabouts(s.who) };
             let lot = self.errands.get(s.who as usize).and_then(|e| e.as_ref()).filter(|e| e.arrive <= now && s.who != PLAYER).and_then(|e| e.lot);
             let goal = match s.goal { Goal::Chat | Goal::Visit | Goal::Court | Goal::Drinkup | Goal::Fun | Goal::Stroll | Goal::Eat => s.goal, _ => Goal::Chat };
-            let arrive = now + self.walk(at, to);
+            let arrive = now + self.journey(id, at, to, goal, false);
             Errand { goal, lot, spot: u16::MAX, with: s.who, set_out: now, arrive, until: arrive + span(goal), from: at, to, why: s.why.clone(), task: s.task, haste: false }
         } else if let Some(l) = s.lot.filter(|l| self.land.towns.get(l.0 as usize).is_some_and(|t| t.lots.len() > l.1 as usize)) {
             let own = self.p(id).post.filter(|p| (p.town, p.lot) == l && s.goal == Goal::Work).map(|p| p.spot);
             let spot = own.unwrap_or_else(|| self.seat(l));
             let to = self.spot(l, spot).map_or_else(|| self.entry(l), |s| s.at);
-            let arrive = now + self.walk(at, to);
+            let arrive = now + self.journey(id, at, to, s.goal, false);
             Errand { goal: s.goal, lot: Some(l), spot, with: 0, set_out: now, arrive, until: arrive + span(s.goal), from: at, to, why: s.why.clone(), task: s.task, haste: false }
         } else {
             let mut e = self.arrange(id, s.goal, &s.why)?;
@@ -272,7 +272,7 @@ impl Society {
         if let Some((x, z)) = goal {
             e.to = [x, self.land.level(x, z), z];
             e.lot = None;
-            e.arrive = now + self.walk(at, e.to);
+            e.arrive = now + self.journey(id, at, e.to, e.goal, false);
             e.until = e.arrive + self.rng.range(2.0, 6.0) as f64 * HOUR;
         }
         Some(e)

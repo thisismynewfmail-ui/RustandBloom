@@ -618,7 +618,7 @@ impl Motion {
                 let fore = if held || want.hand && k == 1 {
                     -u.dot(d) * give(d)
                 } else if stop > 0.0 {
-                    let left = spec.stop * stop * dt * n - braked[i];
+                    let left = (spec.stop * stop * dt * n - braked[i]).max(0.0);
                     let j = (-u.dot(d) * give(d)).clamp(-left, left);
                     braked[i] += j.abs();
                     j

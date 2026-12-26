@@ -45,19 +45,29 @@ pub fn right(f: Vec2) -> Vec2 {
 
 /// How far from the middle of a street one drives.
 pub fn lane(half: f32) -> f32 {
-    if half >= 2.9 { (half * 0.40).min(1.9) } else { 0.35 }
+    if half >= 2.9 { (half * 0.40).min(1.9) } else if half < TRACK + 0.1 { 0.0 } else { 0.35 }
 }
 
 /// How fast people go down a street of that width.
 pub fn pace(half: f32) -> f32 {
-    if half >= 4.0 { 9.5 } else if half >= 2.9 { 8.0 } else { 5.0 }
+    if half >= 4.0 { 9.5 } else if half >= 2.9 { 8.0 } else if half < TRACK + 0.1 { 3.4 } else { 5.0 }
+}
+
+/// Half the width of a way that is no street: over the grass, across the pavement.
+const TRACK: f32 = 1.45;
+
+/// Ground in half-blocks, as it is built.
+fn height(t: &Town, i: usize) -> i32 {
+    let h = t.h2[i] as i32;
+    if t.wet[i] { h.div_euclid(2) * 2 } else { h }
 }
 
 impl Net {
     pub fn of(t: &Town) -> Net {
         let mut n = Net { left: keeps_left(t.culture), nodes: vec![], links: vec![], from: vec![], slots: vec![] };
-        let open = |p: Vec2| t.ix(p.x.floor() as i32, p.y.floor() as i32).is_some_and(|i| matches!(t.tile[i], ROAD | PLAZA_T) && !t.wet[i]);
-        let high = |p: Vec2| t.ix(p.x.floor() as i32, p.y.floor() as i32).map_or(0, |i| t.h2[i] as i32);
+        // (a street goes over water on a deck, which has no half steps in it)
+        let open = |p: Vec2| t.ix(p.x.floor() as i32, p.y.floor() as i32).is_some_and(|i| t.tile[i] == ROAD || t.tile[i] == PLAZA_T && !t.wet[i]);
+        let high = |p: Vec2| t.ix(p.x.floor() as i32, p.y.floor() as i32).map_or(0, |i| height(t, i));
         let ends: Vec<(Vec2, Vec2)> = t.streets.iter().map(|s| (Vec2::from(s.a), Vec2::from(s.b))).collect();
         // ---- a ring round the square, when there is room for one
         let mid = Vec2::new((t.x0 + t.n / 2) as f32, (t.z0 + t.n / 2) as f32);
@@ -186,6 +196,177 @@ impl Net {
         n
     }
 
+    /// Join what the streets leave apart, over grass and pavement if need be, the way drivers do.
+    pub fn tie(&mut self, t: &Town) {
+        // two metres to a cell: what it costs to cross, nought where nobody can
+        let n = (t.n / 2) as usize;
+        let mut cost = vec![0u8; n * n];
+        for (k, c) in cost.iter_mut().enumerate() {
+            let (x, z) = ((k % n) as i32 * 2, (k / n) as i32 * 2);
+            let mut worst = 0u8;
+            let (mut lo, mut hi) = (i32::MAX, i32::MIN);
+            for (a, b) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                let Some(i) = t.ix(t.x0 + x + a, t.z0 + z + b) else { worst = 255; break };
+                worst = worst.max(match t.tile[i] { ROAD => 2, _ if t.wet[i] => 255, PLAZA_T => 3, WALK => 6, crate::civ::town::GREEN => 11, WILD if t.hold[i] > 40 => 15, _ => 255 });
+                (lo, hi) = (lo.min(height(t, i)), hi.max(height(t, i)));
+            }
+            *c = if worst == 255 || hi - lo > 1 { 0 } else { worst };
+        }
+        for (x, z) in &t.trees {
+            let (a, b) = ((x - t.x0) / 2, (z - t.z0) / 2);
+            if a >= 0 && b >= 0 && (a as usize) < n && (b as usize) < n {
+                cost[b as usize * n + a as usize] = 0;
+            }
+        }
+        let cell = |p: Vec2| { let (a, b) = (((p.x - t.x0 as f32) * 0.5) as i32, ((p.y - t.z0 as f32) * 0.5) as i32); (a >= 0 && b >= 0 && (a as usize) < n && (b as usize) < n).then(|| b as usize * n + a as usize) };
+        let spot = |k: usize| Vec2::new(t.x0 as f32 + (k % n) as f32 * 2.0 + 1.0, t.z0 as f32 + (k / n) as f32 * 2.0 + 1.0);
+        for _ in 0..12 {
+            // the pieces
+            let mut piece = vec![u32::MAX; self.nodes.len()];
+            let mut size = vec![];
+            for k in 0..self.nodes.len() {
+                if piece[k] != u32::MAX {
+                    continue;
+                }
+                let me = size.len() as u32;
+                let (mut open, mut long) = (vec![k as u32], 0.0);
+                while let Some(q) = open.pop() {
+                    if piece[q as usize] != u32::MAX {
+                        continue;
+                    }
+                    piece[q as usize] = me;
+                    for l in &self.from[q as usize] {
+                        let l = &self.links[*l as usize];
+                        long += l.long;
+                        open.push(if l.a == q { l.b } else { l.a });
+                    }
+                }
+                size.push(long);
+            }
+            let Some(main) = (0..size.len()).max_by(|a, b| size[*a].total_cmp(&size[*b])) else { return };
+            if size.iter().enumerate().all(|(i, s)| i == main || *s < 24.0) {
+                return;
+            }
+            // whose cell is whose
+            let mut whose = vec![0u32; n * n];
+            for l in &self.links {
+                let (a, b) = (self.nodes[l.a as usize], self.nodes[l.b as usize]);
+                let p = piece[l.a as usize];
+                if p as usize != main && size[p as usize] < 24.0 {
+                    continue;
+                }
+                for k in 0..=(l.long as i32) {
+                    if let Some(c) = cell(a.lerp(b, k as f32 / l.long.max(1.0))) {
+                        whose[c] = p + 1;
+                    }
+                }
+            }
+            let mut best = vec![u32::MAX; n * n];
+            let mut came = vec![u32::MAX; n * n];
+            let mut heap = BinaryHeap::new();
+            for (k, w) in whose.iter().enumerate() {
+                if *w == main as u32 + 1 {
+                    best[k] = 0;
+                    heap.push((Reverse(0u32), k as u32));
+                }
+            }
+            let mut found = None;
+            while let Some((Reverse(c), k)) = heap.pop() {
+                let k = k as usize;
+                if c > best[k] {
+                    continue;
+                }
+                if whose[k] != 0 && whose[k] != main as u32 + 1 {
+                    found = Some(k);
+                    break;
+                }
+                if c > 2600 {
+                    break;
+                }
+                let (x, z) = ((k % n) as i32, (k / n) as i32);
+                for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
+                    let (a, b) = (x + dx, z + dz);
+                    if a < 0 || b < 0 || a >= n as i32 || b >= n as i32 {
+                        continue;
+                    }
+                    let m = b as usize * n + a as usize;
+                    if cost[m] == 0 || dx != 0 && dz != 0 && (cost[z as usize * n + a as usize] == 0 || cost[b as usize * n + x as usize] == 0) {
+                        continue;
+                    }
+                    let (i, j) = (t.ix(t.x0 + x * 2, t.z0 + z * 2), t.ix(t.x0 + a * 2, t.z0 + b * 2));
+                    if i.zip(j).is_none_or(|(i, j)| (height(t, i) - height(t, j)).abs() > 2) {
+                        continue;
+                    }
+                    // close to a wall is no place for a car
+                    let tight = (0..4).filter(|q| { let (c, d) = [(a + 1, b), (a - 1, b), (a, b + 1), (a, b - 1)][*q]; c < 0 || d < 0 || c >= n as i32 || d >= n as i32 || cost[d as usize * n + c as usize] == 0 }).count() as u32;
+                    let c = c + (cost[m] as u32 + tight * 9) * if dx != 0 && dz != 0 { 3 } else { 2 };
+                    if c < best[m] {
+                        best[m] = c;
+                        came[m] = k as u32;
+                        heap.push((Reverse(c), m as u32));
+                    }
+                }
+            }
+            let Some(mut k) = found else { return };
+            let mut way = vec![k];
+            while came[k] != u32::MAX {
+                k = came[k] as usize;
+                way.push(k);
+            }
+            // pulled straight where there is nothing in between
+            let clear = |a: usize, b: usize| { let (p, q) = (spot(a), spot(b)); let m = (p - q).length().ceil().max(1.0) as i32; (0..=m).all(|i| { let o = p.lerp(q, i as f32 / m as f32); let s = right((q - p).normalize_or_zero()) * 1.0; [o, o + s, o - s].iter().all(|o| cell(*o).is_some_and(|c| cost[c] != 0 && cost[c] <= cost[a].max(cost[b]).max(6))) }) };
+            let mut line = vec![way[0]];
+            let mut i = 0;
+            while i + 1 < way.len() {
+                let j = (i + 1..way.len()).rev().find(|j| *j == i + 1 || clear(way[i], way[*j])).unwrap_or(i + 1);
+                line.push(way[j]);
+                i = j;
+            }
+            // on to the streets at either end
+            let (first, last) = (self.near(spot(line[0])), self.near(spot(line[line.len() - 1])));
+            let ends = [first.map(|n| self.split(n.0, n.1)), None];
+            let mut at = ends[0].unwrap_or(0);
+            for (i, k) in line.iter().enumerate() {
+                let end = i + 1 == line.len();
+                let to = if end { last.and_then(|_| self.near(spot(*k))).map(|n| self.split(n.0, n.1)).unwrap_or(at) } else { self.nodes.push(spot(*k)); self.from.push(vec![]); self.nodes.len() as u32 - 1 };
+                if to != at {
+                    self.link(at, to, TRACK);
+                }
+                at = to;
+            }
+        }
+    }
+    fn link(&mut self, a: u32, b: u32, half: f32) {
+        let long = (self.nodes[a as usize] - self.nodes[b as usize]).length();
+        self.links.push(Link { a, b, half, long });
+        let i = self.links.len() as u32 - 1;
+        self.from[a as usize].push(i);
+        self.from[b as usize].push(i);
+    }
+    /// A node on a link, so far along it. The kerbs further on move over to the new half.
+    fn split(&mut self, l: u32, u: f32) -> u32 {
+        let k = &self.links[l as usize];
+        let (a, b, half, long) = (k.a, k.b, k.half, k.long);
+        if u < 1.5 {
+            return a;
+        }
+        if u > long - 1.5 {
+            return b;
+        }
+        self.nodes.push(self.nodes[a as usize].lerp(self.nodes[b as usize], u / long));
+        self.from.push(vec![l]);
+        let m = self.nodes.len() as u32 - 1;
+        self.from[b as usize].retain(|i| *i != l);
+        let k = &mut self.links[l as usize];
+        (k.b, k.long) = (m, u);
+        self.link(m, b, half);
+        let new = self.links.len() as u32 - 1;
+        for s in self.slots.iter_mut().filter(|s| s.link == l && s.u > u) {
+            (s.link, s.u) = (new, s.u - u);
+        }
+        m
+    }
+
     /// The street somebody is on: which link, how far along, and how far off the middle.
     pub fn near(&self, p: Vec2) -> Option<(u32, f32, f32)> {
         self.links
@@ -273,11 +454,29 @@ impl Net {
         None
     }
 
-    /// The line to drive from where one stands to a kerb, or to a point on a street: corners and
-    /// the pace for each stretch.
+    /// The line to drive from where one stands to a kerb: corners, and the pace for each stretch.
     pub fn route(&self, from: Vec2, facing: Vec2, to: &Slot) -> Option<Vec<(Vec2, f32)>> {
+        let mut out = self.lanes(from, facing, to.link, to.u, Some(to.dir))?;
+        // in to the kerb over the last few metres
+        let end = out.pop()?;
+        let d = out.last().map_or(to.dir, |p| (end.0 - p.0).normalize_or(to.dir));
+        if out.last().is_none_or(|p| (end.0 - p.0).length() > 11.0) {
+            out.push((end.0 - d * 10.0, end.1));
+        }
+        out.push((to.at - to.dir * 4.2, 3.0));
+        out.push((to.at, 1.4));
+        out.dedup_by(|b, a| (b.0 - a.0).length_squared() < 0.6);
+        Some(out)
+    }
+    /// The same to where a street passes nearest to some other place.
+    pub fn across(&self, from: Vec2, facing: Vec2, to: Vec2) -> Option<Vec<(Vec2, f32)>> {
+        let (l, u, _) = self.near(to)?;
+        self.lanes(from, facing, l, u, None)
+    }
+
+    fn lanes(&self, from: Vec2, facing: Vec2, link: u32, to: f32, dir: Option<Vec2>) -> Option<Vec<(Vec2, f32)>> {
         let (l0, u0, _) = self.near(from)?;
-        let legs = self.search((l0, u0), facing, (to.link, to.u, Some(to.dir)))?;
+        let legs = self.search((l0, u0), facing, (link, to, dir))?;
         let side = if self.left { -1.0 } else { 1.0 };
         let mut lines: Vec<(Vec2, Vec2, f32)> = vec![];
         for (i, (l, fwd)) in legs.iter().enumerate() {
@@ -288,7 +487,7 @@ impl Net {
                 if *fwd { a += d * u0 } else { b = a + d * u0 }
             }
             if i + 1 == legs.len() {
-                if *fwd { b = self.nodes[k.a as usize] + d * to.u } else { a = self.nodes[k.a as usize] + d * to.u }
+                if *fwd { b = self.nodes[k.a as usize] + d * to } else { a = self.nodes[k.a as usize] + d * to }
             }
             if !fwd {
                 std::mem::swap(&mut a, &mut b);
@@ -315,15 +514,8 @@ impl Net {
                 out.push((c, 2.5));
             }
         }
-        // in to the kerb over the last few metres
-        let (a, b, p) = lines[lines.len() - 1];
-        let d = (b - a).normalize_or(to.dir);
-        let long = (b - a).length();
-        if long > 10.0 {
-            out.push((b - d * 10.0, p));
-        }
-        out.push((to.at - d * 4.2, 3.0));
-        out.push((to.at, 1.4));
+        let (_, b, p) = lines[lines.len() - 1];
+        out.push((b, p));
         out.dedup_by(|b, a| (b.0 - a.0).length_squared() < 0.6);
         Some(out)
     }

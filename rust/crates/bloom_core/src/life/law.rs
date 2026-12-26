@@ -276,7 +276,7 @@ impl Society {
         }
         self.drop_errand(guard);
         let from = self.p(guard).at;
-        let arrive = now + self.walk(from, at) * 0.45;
+        let arrive = now + self.journey(guard, from, at, Goal::Guard, true);
         self.set(guard, Errand { goal: Goal::Guard, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive, until: arrive + 25.0, from, to: at, why, task: 0, haste: true });
     }
     /// How many of those who heard would go: one for a purse, more for a body.
