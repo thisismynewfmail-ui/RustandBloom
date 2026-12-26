@@ -254,6 +254,41 @@ impl BloomWorld {
         }
         VarDictionary::new()
     }
+    /// Put up a hut round the player with a bench in it, as anybody might with an
+    /// afternoon and some planks.
+    #[func]
+    fn show_hut(&self, bench: GString) -> bool {
+        let Some(k) = block::by_name(&bench.to_string()) else { return false };
+        let c = self.play.pos.floor().as_ivec3();
+        self.stage(|st| {
+            for y in -1..4 {
+                for x in -3..=3 {
+                    for z in -3..=3 {
+                        let edge = x == -3 || x == 3 || z == -3 || z == 3;
+                        let b = match y { -1 => block::BIRCH, 3 => block::ROOF_WOOD, _ if edge => if y == 1 && (x == 0) != (z == 0) && x != 0 { block::WINDOW } else { block::OAK }, _ => block::AIR };
+                        space::put(&st.store, c.x + x, c.y + y, c.z + z, b);
+                    }
+                }
+            }
+            for (y, m) in [(0, 2), (1, 10)] {
+                space::put(&st.store, c.x, c.y + y, c.z + 3, block::st(block::DOOR_OAK, m));
+            }
+            space::put(&st.store, c.x, c.y, c.z - 2, block::st(k, 0));
+            for x in -3..=3 {
+                for z in -3..=3 {
+                    if let Some(q) = st.store.col((c.x + x) >> 5, (c.z + z) >> 5) { q.write().rebuild_top() }
+                    st.changed((c.x + x, c.y + 1, c.z + z));
+                }
+            }
+            st.at_bench = Some((c.x, c.y, c.z - 2));
+            if let Some(t) = st.reckon((c.x, c.y, c.z - 2)) {
+                st.events.push(bloom_core::life::stage::Event::Toast(t));
+                return true;
+            }
+            false
+        })
+        .unwrap_or(false)
+    }
     /// Bed out a row of flowers before the player, each crossed from the last, full grown.
     #[func]
     fn show_garden(&self, ahead: Vector3, n: i64) {

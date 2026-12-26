@@ -14,6 +14,7 @@ pub mod med;
 pub mod mind;
 pub mod person;
 pub mod plant;
+pub mod rooms;
 pub mod ropes;
 pub mod sense;
 pub mod society;

@@ -86,6 +86,12 @@ struct Books {
     #[serde(default)]
     bonds: Vec<(Id, Bound)>,
     #[serde(default)]
+    premises: Vec<crate::life::rooms::Premises>,
+    #[serde(default)]
+    next_room: u32,
+    #[serde(default)]
+    grades: Vec<((i32, i32, i32), u8)>,
+    #[serde(default)]
     strains: Vec<crate::life::plant::Strain>,
     #[serde(default)]
     sown: Vec<((i32, i32, i32), crate::life::plant::Sown)>,
@@ -213,6 +219,9 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             culled: s.culled.iter().map(|(k, v)| (*k, *v)).collect(),
             ropes: st.ropes.clone(),
             bonds: st.live.iter().flatten().filter(|a| a.bound != Bound::Free).map(|a| (a.id, a.bound)).chain(st.bonds.iter().map(|(k, v)| (*k, *v))).collect(),
+            premises: s.premises.clone(),
+            next_room: s.next_room,
+            grades: st.grades.iter().map(|(k, v)| (*k, *v)).collect(),
             strains: s.strains.clone(),
             sown: st.sown.iter().map(|(k, v)| (*k, *v)).collect(),
             beds: st.beds.clone(),
@@ -399,6 +408,7 @@ impl Keeper {
         (soc.owed, soc.owed_t) = (b.owed, b.owed_t);
         soc.culled = b.culled.into_iter().collect();
         soc.strains = b.strains;
+        (soc.premises, soc.next_room) = (b.premises, b.next_room);
         (soc.notices, soc.next_notice, soc.kills) = (b.notices, b.next_notice, b.kills.into_iter().collect());
         let patches: Vec<Patch> = match fs::read(self.dir.join("land.bin")) {
             Ok(v) => lz4_flex::decompress_size_prepended(&v).map_err(|e| e.to_string()).and_then(|v| bincode::deserialize(&v).map_err(|e| e.to_string()))?,
@@ -433,6 +443,7 @@ impl Keeper {
         st.bonds = b.bonds.into_iter().collect();
         (st.offers, st.next_offer, st.messages) = (b.offers, b.next_offer, b.messages);
         st.brain.library = b.library;
+        st.grades = b.grades.into_iter().collect();
         (st.sown, st.beds) = (b.sown.into_iter().collect(), b.beds);
         Ok(st)
     }

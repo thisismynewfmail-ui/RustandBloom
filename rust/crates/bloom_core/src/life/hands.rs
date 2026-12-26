@@ -43,7 +43,7 @@ pub struct Thing {
 
 /// Anywhere items can be kept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Box_ { Me, Lot(u16, u16), Chest(i32, i32, i32), Person(Id) }
+pub enum Box_ { Me, Lot(u16, u16), Chest(i32, i32, i32), Person(Id), Room(u32) }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, Play, Wash, Relieve, Cook, Open, Close, Knock, Pick, Store, Switch, Take, Craft, Groom, Look, Harvest, Bind, Shove, Comfort, Steal, Pet, Feed, Gather, Use, Pull, Raise, Lower, Cross }
@@ -304,6 +304,10 @@ impl Stage {
                 &mut f.stock
             }
             Box_::Chest(x, y, z) => self.chests.entry((x, y, z)).or_insert_with(|| Bag::sized(27)),
+            Box_::Room(i) => match self.soc.premises.iter().position(|q| q.id == i) {
+                Some(k) => &mut self.soc.premises[k].firm.stock,
+                None => &mut self.soc.p_mut(PLAYER).bag,
+            },
         }
     }
 
@@ -1026,7 +1030,13 @@ impl Stage {
                 Then::Say("It gives.".into())
             }
             Verb::Store => Then::OpenBox(match self.soc.land.lot_at(c.0, c.2) { Some((t, l)) if !self.chests.contains_key(&c) => Box_::Lot(t, l), _ => Box_::Chest(c.0, c.1, c.2) }),
-            Verb::Craft => Then::OpenBench(id(s)),
+            Verb::Craft => {
+                self.at_bench = Some(c);
+                if let Some(t) = self.reckon(c) {
+                    self.events.push(Event::Toast(t));
+                }
+                Then::OpenBench(id(s))
+            }
             Verb::Sleep => Then::SleepAt { at: at - Vec3::Y * 0.5, yaw: -((meta(s) & 3) as f32) * std::f32::consts::FRAC_PI_2, h: 0.45 },
             Verb::Harvest => {
                 for d in item::drops(s, &mut self.rng) {
@@ -1111,11 +1121,12 @@ impl Stage {
             self.me().bag.take(*id, *n);
         }
         let skill = self.me().skill(r.skill);
+        let g = if r.station == 0 { 0.0 } else { self.at_bench.map_or(0, |c| self.grade(c)) as f32 };
         let mut s = Stack::new(r.make.0, r.make.1);
         if s.def().stack == 1 {
-            // a first knife is rarely a good one
-            s.q = (3.4 - skill * 2.8 + self.rng.normal(0.0, 0.5)).round().clamp(1.0, 5.0) as u8;
-        } else if self.rng.chance(skill * 0.4) {
+            // a first knife is rarely a good one, but a good bench forgives a lot
+            s.q = (3.4 - skill * 2.8 - g * 0.55 + self.rng.normal(0.0, 0.5)).round().clamp(1.0, 5.0) as u8;
+        } else if self.rng.chance(skill * 0.4 + g * 0.15) {
             s.n += 1;
         }
         self.me().practise(r.skill, r.secs * 0.12);

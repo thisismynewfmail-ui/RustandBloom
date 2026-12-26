@@ -407,7 +407,7 @@ impl Stage {
                 }
                 let hour = num(c, "hour").map_or(-1.0, |h| h.rem_euclid(24.0));
                 let why = if text(c, "why").is_empty() { "they made up their mind to".to_string() } else { text(c, "why").to_string() };
-                let step = Intent { goal: g, lot, who: with, hour, why, task: 0 };
+                let step = Intent { goal: g, lot, who: with, hour, why, task: 0, at: None };
                 let q = self.soc.p_mut(who);
                 if q.plan.len() >= 8 {
                     q.plan.remove(0);

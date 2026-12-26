@@ -724,7 +724,12 @@ impl Stage {
             }
             Stay::Bench => {
                 let e = self.soc.errands[a.id as usize].clone();
-                let spot = e.as_ref().and_then(|e| e.lot.and_then(|l| self.soc.spot(l, e.spot)).copied());
+                let mut spot = e.as_ref().and_then(|e| e.lot.and_then(|l| self.soc.spot(l, e.spot)).copied());
+                if let Some(e) = e.as_ref().filter(|e| e.lot.is_none() && e.goal == Goal::Work) {
+                    let c = Vec3::from(e.to).floor().as_ivec3();
+                    let b = self.store.get(c.x, c.y, c.z).map_or(0, crate::world::block::id);
+                    spot = Some(crate::civ::town::Spot { at: e.to, dir: 0, what: SpotKind::Bench(b), room: "workshop", unit: 0 });
+                }
                 if a.sub <= 0.0 {
                     let bench = spot.map_or(0, |s| if let SpotKind::Bench(b) = s.what { b } else { 0 });
                     if a.act != Act::None && a.rng.chance(0.35) {

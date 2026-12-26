@@ -36,7 +36,7 @@ pub fn dial(d: &VarDictionary) -> Dial {
 
 /// Things that go by the world's rules whoever is doing the talking.
 fn fixed(a: Ask) -> bool {
-    matches!(a, Ask::Trade | Ask::Wares | Ask::Gift | Ask::Rest | Ask::Tithe | Ask::Heal | Ask::Pay | Ask::Bye | Ask::Part | Ask::Child | Ask::Leave)
+    matches!(a, Ask::Trade | Ask::Wares | Ask::Gift | Ask::Rest | Ask::Tithe | Ask::Heal | Ask::Pay | Ask::Bye | Ask::Part | Ask::Child | Ask::Leave | Ask::Hire)
 }
 
 fn sheet(s: &Society, n: &bloom_core::life::board::Notice) -> VarDictionary {

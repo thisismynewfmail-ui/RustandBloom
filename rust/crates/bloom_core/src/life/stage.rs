@@ -185,6 +185,10 @@ pub struct Stage {
     pub(super) raid_t: f32,
     pub brain: crate::llm::brain::Brain,
     pub flood: super::water::Flood,
+    /// how good each improved bench has been made
+    pub grades: FxHashMap<super::water::Cell, u8>,
+    /// the bench the player is standing at
+    pub at_bench: Option<super::water::Cell>,
     /// crops and saplings on their way up
     pub sown: FxHashMap<super::water::Cell, super::plant::Sown>,
     pub beds: Vec<super::plant::Bed>,
@@ -264,6 +268,8 @@ impl Stage {
             raid_t: 30.0,
             brain: Default::default(),
             flood: Default::default(),
+            grades: Default::default(),
+            at_bench: None,
             sown: Default::default(),
             beds: vec![],
             pollen: None,
@@ -323,6 +329,7 @@ impl Stage {
         if self.doors_t <= 0.0 {
             self.doors_t = 5.0;
             self.mind_doors();
+            self.read_ledger();
         }
         self.stir_witnesses();
         self.ponder(dt);
@@ -683,6 +690,12 @@ impl Stage {
                         s.push_back(Step::Go { to: at, ok: 0.45, pace: brisk });
                         s.push_back(Step::Face(to));
                         s.push_back(Step::Stay(if matches!(role, Role::Teacher | Role::Scholar | Role::Priest) && !serve { Stay::Teach } else if serve { Stay::Serve } else { Stay::Bench }));
+                    }
+                    // a bench in somebody's own four walls
+                    None if e.lot.is_none() => {
+                        s.push_back(Step::Go { to, ok: 1.25, pace: brisk });
+                        s.push_back(Step::Face(to));
+                        s.push_back(Step::Stay(Stay::Bench));
                     }
                     None => {
                         s.push_back(Step::Go { to, ok: 2.0, pace: brisk });

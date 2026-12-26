@@ -485,6 +485,13 @@ func _photograph() -> void:
 		return
 	if args.has("trip"):
 		print("opened: standing at ", world.player_spot(), " at ", hud.me["time"], ", rope ", world.carries("rope"))
+	if args.has("hut"):
+		# four walls round a bench, and whatever that makes of them
+		var made: bool = world.show_hut(String(args["hut"]).replace("_", " "))
+		print("a place of business: ", made)
+		var b0 := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - b0 < 3000 or world.frame(0.0, player.cam.global_position) > 0:
+			await get_tree().process_frame
 	if args.has("garden"):
 		# a bed of flowers, crossed and crossed again
 		world.show_garden(player.look_dir() * Vector3(1, 0, 1), int(args["garden"]))

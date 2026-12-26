@@ -18,6 +18,7 @@ use bloom_core::life::item::{self, *};
 use bloom_core::life::live::{dir_of, React};
 use bloom_core::life::mind::wellbeing;
 use bloom_core::life::person::{Id, *};
+use bloom_core::life::rooms;
 use bloom_core::life::space::{self, Bulk, Solid, Space, Touch};
 use bloom_core::life::stage::{signs, Event, You};
 use bloom_core::life::talk::{self, Parley, Upshot};
@@ -124,7 +125,9 @@ fn draft(o: &VarDictionary, clock: &Clock, town: u16) -> (Person, Rng) {
 
 /// `"me"`, a lot as `Vector2i`, a chest as `Vector3i`, a person as a number.
 fn box_of(v: &Variant) -> Box_ {
-    if let Ok(l) = v.try_to::<Vector2i>() {
+    if let Ok(r) = v.try_to::<Vector4i>() {
+        Box_::Room(r.x as u32)
+    } else if let Ok(l) = v.try_to::<Vector2i>() {
         Box_::Lot(l.x as u16, l.y as u16)
     } else if let Ok(c) = v.try_to::<Vector3i>() {
         Box_::Chest(c.x, c.y, c.z)
@@ -140,6 +143,7 @@ fn box_to(b: Box_) -> Variant {
         Box_::Lot(t, l) => Vector2i::new(t as i32, l as i32).to_variant(),
         Box_::Chest(x, y, z) => Vector3i::new(x, y, z).to_variant(),
         Box_::Person(i) => (i as i64).to_variant(),
+        Box_::Room(i) => Vector4i::new(i as i32, 0, 0, 0).to_variant(),
     }
 }
 
@@ -312,6 +316,11 @@ impl BloomWorld {
                     let t = st.soc.p_mut(id).tie_mut(PLAYER, now);
                     t.love = (t.love + 0.05).min(1.0);
                     out.set("close", true);
+                }
+                Upshot::TakenOn => {
+                    if let Some(name) = st.soc.take_hand(id) {
+                        out.set("say", format!("{} will be at {name} by eight tomorrow.", st.soc.p(id).given).as_str());
+                    }
                 }
                 Upshot::Leave => {}
             }
@@ -1205,11 +1214,39 @@ impl BloomWorld {
         let mut st = sim.stage.lock();
         st.open_box(box_of(&b)).slots.iter().map(|x| x.as_ref().map_or(Variant::nil(), |x| stack_dict(x).to_variant())).collect()
     }
+    /// The bench one is standing at: how good it is, what would make it better, and whose
+    /// four walls it stands in.
+    #[func]
+    fn bench_info(&self) -> VarDictionary {
+        self.stage(|st| {
+            let Some(c) = st.at_bench else { return VarDictionary::new() };
+            let g = st.grade(c);
+            let need: VarArray = rooms::upgrade(g).unwrap_or(&[]).iter().map(|(i, n)| vdict! { "id" => *i as i64, "n" => *n as i64, "have" => st.soc.p(PLAYER).bag.count(*i) as i64, "name" => item::def(*i).name }.to_variant()).collect();
+            let mut d = vdict! { "grade" => rooms::GRADES[g as usize], "need" => &need, "top" => rooms::upgrade(g).is_none() };
+            if let Some(q) = st.soc.premises.iter().find(|q| q.owner == PLAYER && q.holds(c)) {
+                let hands: PackedStringArray = q.hands.iter().map(|h| GString::from(&format!("{}, {}", st.soc.p(*h).given, st.soc.p(*h).role.title()))).collect::<Vec<_>>().into();
+                let want = st.soc.want_hand().filter(|w| w.0 == q.id).map_or("", |w| w.2.title());
+                d.extend_dictionary(&vdict! { "room" => q.id as i64, "name" => q.firm.name.as_str(), "till" => q.firm.coins, "earn" => q.firm.earn, "looks" => q.looks, "hands" => &hands, "want" => want, "stock" => q.firm.stock.iter().map(|s| s.n as i64).sum::<i64>(), "box" => &box_to(Box_::Room(q.id)) }, true);
+            }
+            d
+        })
+        .unwrap_or_default()
+    }
+    #[func]
+    fn improve_bench(&self) -> GString {
+        self.stage(|st| st.at_bench.map_or(Err("There is no bench here.".into()), |c| st.improve(c))).map_or(GString::new(), |r| GString::from(&r.err().unwrap_or_default()))
+    }
+    /// Coins into one's own till, or out of it.
+    #[func]
+    fn till(&self, room: i64, put: f32) -> f32 {
+        self.stage(|st| st.till(room as u32, put)).unwrap_or(0.0)
+    }
+
     #[func]
     fn box_name(&self, b: Variant) -> GString {
         let Some(sim) = &self.sim else { return GString::new() };
         let st = sim.stage.lock();
-        let n = match box_of(&b) { Box_::Me => "Your things".to_string(), Box_::Lot(t, l) => st.soc.lots.get(&(t, l)).map_or("Stores".into(), |f| f.name.clone()), Box_::Chest(..) => "Chest".into(), Box_::Person(i) => format!("{}'s pockets", st.soc.p(i).given) };
+        let n = match box_of(&b) { Box_::Me => "Your things".to_string(), Box_::Lot(t, l) => st.soc.lots.get(&(t, l)).map_or("Stores".into(), |f| f.name.clone()), Box_::Chest(..) => "Chest".into(), Box_::Person(i) => format!("{}'s pockets", st.soc.p(i).given), Box_::Room(i) => st.soc.room(i).map_or("Stores".into(), |q| q.firm.name.clone()) };
         GString::from(&n)
     }
     #[func]

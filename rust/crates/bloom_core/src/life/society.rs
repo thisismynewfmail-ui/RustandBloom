@@ -106,6 +106,11 @@ pub struct Society {
     pub laid: Vec<([i32; 3], crate::world::block::State)>,
     /// each people's eye for a building
     pub eyes: Vec<crate::nn::Mlp>,
+    /// places the player has built and put to use
+    pub premises: Vec<super::rooms::Premises>,
+    pub next_room: u32,
+    /// lines for the player from their own shops
+    pub ledger: Vec<String>,
     /// every flower anybody has raised or found
     pub strains: Vec<super::plant::Strain>,
     /// everything anyone is asking for, in every town
@@ -222,6 +227,9 @@ impl Society {
             rain: 0.0,
             cold: 0.3,
             culled: Default::default(),
+            premises: vec![],
+            next_room: 0,
+            ledger: vec![],
             strains: vec![],
             notices: vec![],
             next_notice: 0,
@@ -1656,6 +1664,7 @@ impl Society {
         if self.today % 3 == 0 {
             self.culled.retain(|_, n| { *n -= 1; *n > 0 });
         }
+        self.keep_shop();
         self.share_out();
         self.levy();
         self.raids();

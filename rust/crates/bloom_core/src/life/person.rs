@@ -185,6 +185,9 @@ pub struct Intent {
     /// the notice it answers, if it answers one
     #[serde(default)]
     pub task: u32,
+    /// a particular spot, when it is nobody's address
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<[f32; 3]>,
 }
 
 /// What someone is for, in the town's reckoning.
