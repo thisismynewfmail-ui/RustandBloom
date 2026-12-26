@@ -270,7 +270,7 @@ pub fn screen_wall(m: &mut M, s: &Look, f: f32) {
     let n = if s.tier >= 4 { 7 } else { 5 };
     let all = [(-14.0, 14.0, 15.0, 11.0), (3.0, 16.0, 17.0, 13.0), (17.0, 10.0, 10.0, 8.0), (-15.0, 2.0, 12.0, 10.0), (0.0, 1.0, 15.0, 13.0), (15.0, 20.0, 9.0, 8.0), (15.0, 0.0, 12.0, 9.0)];
     for (i, (x, y, w, h)) in all.into_iter().take(n).enumerate() {
-        let z = 1.0 - (i % 3) as f32 * 0.7;
+        let z = 1.0 - (i % 3) as f32 * 0.4;
         m.b(x, y, z, w, h, 2.0, "steel_dark");
         let t = ["oled", "screen", "poster_neon", "oled"][(s.h(i as i64) * 4.0) as usize % 4];
         if on {

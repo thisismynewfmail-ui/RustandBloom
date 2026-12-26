@@ -1,9 +1,10 @@
 //! What furniture is put together from: legs, tops, doors, cushions, curtains, candles.
 //!
-//! The pieces themselves are in the files beside this one, a function to a piece: `purse.rs`
-//! and `small.rs` hold what the poor, the middling and the rich have for the same need, the nine
-//! after them what only one people has, `odd.rs` what nobody remembers buying. What each of
-//! them is for, and who has it, stands in the table in `world/props.rs`.
+//! The pieces themselves are in the files beside this one, a function to a piece. `plain.rs` has
+//! what is in every house, in a form for each class; `purse.rs` and `small.rs` what the poor, the
+//! middling and the rich have for the same need; the nine after them what only one people has;
+//! `odd.rs` what nobody remembers buying. What each of them is for, and who has it, stands in the
+//! table in `world/props.rs`.
 //!
 //! Lengths are texels, 32 to the metre. A piece stands on y = 0 about its own middle and looks
 //! towards -z; behind it, at +z, is the wall. No two faces may lie in one plane, and nothing may
@@ -24,6 +25,7 @@ pub mod kuro;
 pub mod metro;
 pub mod odd;
 pub mod ossu;
+pub mod plain;
 pub mod purse;
 pub mod salt;
 pub mod small;

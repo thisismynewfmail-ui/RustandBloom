@@ -1,6 +1,8 @@
 //! Furniture and goods on one sheet, or their sizes in a list.
-//! `cargo run --example goods -- sheet.ppm [people] [class] [word|first-last|new] [cell] [columns] [fill] [turn]`
+//! `cargo run --example goods -- sheet.ppm [people] [class] [word|first-last|new|forms:name,name] [cell] [columns] [fill] [turn]`
 //! `cargo run --example goods -- sizes`
+//!
+//! `forms:` shows each of the things named as every class has it, a class to a column.
 use bloom_core::world::props::{self, COUNT_P, DEFS};
 use bloom_core::world::things;
 use glam::Vec3;
@@ -35,7 +37,8 @@ fn main() {
     let (culture, tier) = (n(2, 0.0) as u8, n(3, 2.0) as u8);
     let which = a.get(4).map_or("fits", |s| s.as_str());
     let (cell, cols, fill, turn) = (n(5, 150.0) as i32, n(6, 10.0) as i32, n(7, 1.0), n(8, 0.55));
-    let some: Vec<u16> = (0..COUNT_P as u16)
+    let forms: Vec<(u16, u8)> = which.strip_prefix("forms:").map_or(vec![], |v| v.split(',').filter_map(props::kind).flat_map(|k| (0..5).map(move |t| (k, t))).collect());
+    let some: Vec<(u16, u8)> = if !forms.is_empty() { forms } else { (0..COUNT_P as u16)
         .filter(|k| {
             let d = &DEFS[*k as usize];
             match which {
@@ -48,17 +51,18 @@ fn main() {
                 w => props::fits(*k, culture, tier) && (d.tags.contains(&w) || d.name == w),
             }
         })
-        .collect();
+        .map(|k| (k, tier))
+        .collect() };
     let rows = (some.len() as i32 + cols - 1) / cols;
     let tall = cell + 14;
     let (w, h) = (cols * cell, rows * tall);
     let mut px = vec![[78u8, 74, 82]; (w * h) as usize];
     let mut names = String::new();
-    for (i, k) in some.iter().enumerate() {
+    for (i, (k, tier)) in some.iter().enumerate() {
         let d = &DEFS[*k as usize];
         // shown to whoever has it, when a run of numbers was asked for
         let c = if d.who >> culture & 1 == 1 { culture } else { d.who.trailing_zeros() as u8 };
-        let t = tier.clamp(d.tier.0, d.tier.1);
+        let t = (*tier).clamp(d.tier.0, d.tier.1);
         let pic = things::portrait(&props::posed(*k, c, t, 7 + i as u32, fill), cell - 8, std::f32::consts::PI + turn, 0.42);
         let (ox, oy) = ((i as i32 % cols) * cell + 4, (i as i32 / cols) * tall + 4);
         for y in 0..cell - 8 {
