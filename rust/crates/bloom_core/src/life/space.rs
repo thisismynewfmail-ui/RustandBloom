@@ -146,7 +146,15 @@ impl Spans {
                                 if d > y {
                                     flags |= DEEP;
                                     top = d as f32 + 0.1;
-                                    ceil = top + 3.0;
+                                    // open sky, or the underside of a bridge
+                                    ceil = d as f32 + 1.0;
+                                    for q in d + 1..(d + 5).min(HEIGHT) {
+                                        let Some(h) = overhead(c.get(x, q, z), false) else { break };
+                                        ceil = q as f32 + h;
+                                        if h < 1.0 {
+                                            break;
+                                        }
+                                    }
                                     y = d;
                                 }
                             }
@@ -272,13 +280,15 @@ pub struct Legs {
     /// has the key to every door there is
     pub key: bool,
     /// or only to those within these bounds: x0 z0 x1 z1
-    pub keys: [[i32; 4]; 3],
+    pub keys: [[i32; 4]; 4],
+    /// how high they will pull themselves up by the arms, when there is no other way
+    pub haul: f32,
     /// will climb over the furniture if there is no other way
     pub squeeze: bool,
 }
 impl Default for Legs {
     fn default() -> Self {
-        Legs { tall: 1.7, swim: true, crawl: true, jump: true, drop: 3.0, key: false, keys: [[0; 4]; 3], squeeze: false }
+        Legs { tall: 1.7, swim: true, crawl: true, jump: true, drop: 3.0, key: false, keys: [[0; 4]; 4], haul: 1.15, squeeze: false }
     }
 }
 
@@ -286,6 +296,14 @@ impl Legs {
     pub fn opens(&self, x: i32, z: i32) -> bool {
         self.key || self.keys.iter().any(|k| x >= k[0] && z >= k[1] && x < k[2] && z < k[3])
     }
+}
+
+/// Reached by a drop or a swim: there may be no going back.
+const SUNK: u8 = 64;
+
+/// How tall somebody is with their knees bent.
+pub fn stoop(tall: f32) -> f32 {
+    (tall * 0.74).min(1.4)
 }
 
 /// Cached surfaces around whoever is awake.
@@ -383,8 +401,27 @@ impl Space {
         if first.is_none() && legs.squeeze {
             first = self.spans(store, sx >> 5, sz >> 5).and_then(|s| s.at(sx, sz).iter().filter(|s| (s.height() - from.y).abs() < 1.3).min_by(|a, b| (a.height() - from.y).abs().total_cmp(&(b.height() - from.y).abs())).copied());
         }
+        // balanced on top of a wall: the first thing is to get down off it
+        let mut down = false;
+        if first.is_none() {
+            let mut near: Option<(f32, (i32, i32), Span)> = None;
+            for (dx, dz) in (-1..=1).flat_map(|a| (-1..=1).map(move |b| (a, b))) {
+                let (x, z) = (from.x.floor() as i32 + dx, from.z.floor() as i32 + dz);
+                let Some(sp) = self.spans(store, x >> 5, z >> 5) else { continue };
+                for s in sp.at(x, z).iter().filter(|s| s.flags & (FURN | HOT) == 0 && (-4.5..0.6).contains(&(s.height() - from.y)) && s.height() + s.clear as f32 / 8.0 > from.y) {
+                    let v = (x as f32 + 0.5 - from.x).hypot(z as f32 + 0.5 - from.z) + (from.y - s.height()).max(0.0) * 0.4;
+                    if near.as_ref().is_none_or(|n| v < n.0) {
+                        near = Some((v, (x, z), *s));
+                    }
+                }
+            }
+            if let Some((_, at, s)) = near {
+                (sx, sz) = at;
+                first = Some(s);
+                down = true;
+            }
+        }
         let Some(first) = first else { return (vec![], false) };
-        let tall = ((legs.tall * 8.0) as u8).max(8);
         let h = |x: i32, y: f32, z: i32| {
             let (dx, dz) = ((x as f32 + 0.5 - to.x).abs(), (z as f32 + 0.5 - to.z).abs());
             let (a, b) = if dx > dz { (dx, dz) } else { (dz, dx) };
@@ -410,8 +447,10 @@ impl Space {
             let (x, y, z) = unkey(k);
             let Some(sp) = self.here(store, &mut last, x, z).cloned() else { continue };
             let Some(me) = sp.at(x, z).iter().find(|s| s.y as i32 == y).copied() else { continue };
+            // half a way is only worth going if one could come back from the end of it
+            let sunk = mode & SUNK != 0;
             let left = h(x, me.height(), z);
-            if left < best.0 {
+            if left < best.0 && !(sunk && first.flags & DEEP == 0) {
                 best = (left, k);
             }
             let flat = (x as f32 + 0.5 - to.x).hypot(z as f32 + 0.5 - to.z);
@@ -428,7 +467,7 @@ impl Space {
                 for t in sp.at(x, z) {
                     let d = t.y as i32 - y;
                     if d.abs() == 1 {
-                        relax(&mut g, &mut open, k, key(x, t.y as i32, z), cost + 1.6, Gait::Climb, q(h(x, t.height(), z)));
+                        relax(&mut g, &mut open, k, key(x, t.y as i32, z), cost + 1.6, Gait::Climb as u8 | mode & SUNK, q(h(x, t.height(), z)));
                     }
                 }
             }
@@ -450,15 +489,15 @@ impl Space {
                         continue;
                     }
                     let rise = t.height() - me.height();
-                    if rise > 1.15 || rise < -legs.drop || (d >= 4 && rise.abs() > 0.6) {
+                    // out of the water one hauls oneself up by the arms
+                    if rise > if me.flags & DEEP != 0 { legs.haul.max(2.3) } else { legs.haul } || rise < -legs.drop || (d >= 4 && rise.abs() > 0.6) {
                         continue;
                     }
-                    if rise < -1.2 && me.flags & CLIMB == 0 {
-                        // nothing may roof the way down
-                        let head = me.height() + 1.2;
-                        if t.height() + t.clear as f32 / 8.0 < head {
-                            continue;
-                        }
+                    // headroom is only measured so far: beyond that it is open sky
+                    let ceil = |s: &Span| if s.clear >= 31 { s.height() + 9.0 } else { s.height() + s.clear as f32 / 8.0 };
+                    // nothing may roof the way down
+                    if rise < -1.2 && me.flags & CLIMB == 0 && ceil(t) < me.height() + 1.2 {
+                        continue;
                     }
 
                     let mut c = step + if t.flags & FURN != 0 { 4.0 } else { 0.0 };
@@ -482,13 +521,12 @@ impl Space {
                     }
                     // the gap must also be tall enough at the threshold between levels
                     // (whoever steps down goes under the lintel at the height they came from)
-                    let ceil = |s: &Span| if s.clear >= 31 { s.height() + 9.0 } else { s.height() + s.clear as f32 / 8.0 };
                     let gap = ceil(&me).min(ceil(t)) - me.height().max(t.height());
-                    if gap * 8.0 + 0.5 < tall as f32 {
+                    if gap < legs.tall {
                         if !legs.crawl || gap < 0.86 || gait == Gait::Swim {
                             continue;
                         }
-                        if gap >= 1.25 {
+                        if gap >= stoop(legs.tall) {
                             gait = Gait::Crouch;
                             c *= 2.0;
                         } else {
@@ -499,11 +537,11 @@ impl Space {
                             continue;
                         }
                     } else if rise > 0.62 && (me.flags | t.flags) & STAIR == 0 {
-                        if !legs.jump && me.flags & CLIMB == 0 || (me.clear as f32 / 8.0) < legs.tall + rise - 0.1 {
+                        if !legs.jump && me.flags & CLIMB == 0 || ceil(&me) - me.height() < legs.tall + rise - 0.1 {
                             continue;
                         }
-                        gait = if me.flags & (CLIMB | DEEP) != 0 { Gait::Climb } else { Gait::Jump };
-                        c += 1.4;
+                        gait = if me.flags & (CLIMB | DEEP) != 0 || rise > 1.15 { Gait::Climb } else { Gait::Jump };
+                        c += 1.4 * rise.max(1.0).powi(2);
                     } else if rise < -1.2 {
                         gait = Gait::Drop;
                         c += 1.0 + rise.abs() * 1.6;
@@ -519,7 +557,8 @@ impl Space {
                     if d < 4 {
                         side[d] |= rise.abs() <= 0.62 && gait == Gait::Walk && (me.flags | t.flags) & (DOOR | STAIR) == 0;
                     }
-                    relax(&mut g, &mut open, k, key(tx, t.y as i32, tz), cost + c, gait, q(h(tx, t.height(), tz)));
+                    let sink = if sunk || t.flags & DEEP != 0 || rise < -1.2 && me.flags & CLIMB == 0 || rise > 1.2 { SUNK } else { 0 };
+                    relax(&mut g, &mut open, k, key(tx, t.y as i32, tz), cost + c, gait as u8 | sink, q(h(tx, t.height(), tz)));
                 }
             }
         }
@@ -531,11 +570,16 @@ impl Space {
             let (x, y, z) = unkey(k);
             let s = self.here(store, &mut last, x, z).and_then(|s| s.at(x, z).iter().find(|s| s.y as i32 == y).copied());
             let Some(s) = s else { break };
-            out.push(Way { at: Vec3::new(x as f32 + 0.5, s.height(), z as f32 + 0.5), gait: GAITS[(m & 127) as usize], door: s.flags & DOOR != 0 });
+            out.push(Way { at: Vec3::new(x as f32 + 0.5, s.height(), z as f32 + 0.5), gait: GAITS[(m & 63) as usize], door: s.flags & DOOR != 0 });
             k = p;
         }
         out.reverse();
         self.g = g;
+        if down {
+            // no short cuts from up here
+            out.insert(0, Way { at: Vec3::new(sx as f32 + 0.5, first.height(), sz as f32 + 0.5), gait: Gait::Drop, door: false });
+            return (out, done.is_some());
+        }
         (self.straighten(store, from, out), done.is_some())
     }
 
@@ -626,13 +670,13 @@ impl Space {
 
 const GAITS: [Gait; 7] = [Gait::Walk, Gait::Jump, Gait::Drop, Gait::Crouch, Gait::Crawl, Gait::Climb, Gait::Swim];
 
-fn relax(g: &mut FxHashMap<u64, (f32, u64, u8)>, open: &mut BinaryHeap<Reverse<(u32, u64)>>, from: u64, to: u64, cost: f32, gait: Gait, h: u32) {
+fn relax(g: &mut FxHashMap<u64, (f32, u64, u8)>, open: &mut BinaryHeap<Reverse<(u32, u64)>>, from: u64, to: u64, cost: f32, mode: u8, h: u32) {
     if let Some(e) = g.get(&to) {
         if e.0 <= cost + 1e-4 {
             return;
         }
     }
-    g.insert(to, (cost, from, gait as u8));
+    g.insert(to, (cost, from, mode));
     open.push(Reverse(((cost * 64.0) as u32 + h, to)));
 }
 

@@ -652,6 +652,10 @@ impl Land {
             let s = hash(t.seed ^ 0x7EE, &[*x as i64, *z as i64]);
             let kind = match c { KURO => Tree::Cherry, YUKI => Tree::Cherry, OSSU | SALT => Tree::Palm, GRAU => Tree::Maple, METRO => Tree::Birch, _ => Tree::Oak };
             flora::grow(kind, s, false, &mut |dx, dy, dz, v| {
+                // street trees are pruned high enough to walk under with a hat on
+                if dy < 3 && (dx, dz) != (0, 0) {
+                    return;
+                }
                 let (a, b, h) = (x + dx - ox, z + dz - oz, y + 1 + dy);
                 if (0..CS).contains(&a) && (0..CS).contains(&b) && (1..HEIGHT).contains(&h) {
                     let was = col.get(a, h, b);

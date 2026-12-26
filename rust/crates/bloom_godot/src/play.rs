@@ -542,7 +542,7 @@ impl BloomWorld {
             let mut touch = Touch::default();
             for _ in 0..n {
                 gather(&mut q.sol, &mut r, q.pos, q.vel, h);
-                let step = if q.touch.ground { 0.62 } else { 0.3 };
+                let step = if q.touch.water > 0.45 { 0.8 } else if q.touch.ground { 0.62 } else { 0.3 };
                 touch = space::slide(&mut q.sol, &mut r, &mut q.pos, &mut q.vel, Bulk { r: 0.27, h }, dt / n as f32, step);
                 fell = fell.max(touch.fell);
             }

@@ -58,6 +58,9 @@ impl Job<'_> {
             let (x, y, z) = (x + dx, 1 + dy, z + dz);
             let g = c.get(x, y, z);
             let leaf = fast()[id(v) as usize].kind != Kind::Mat;
+            if leaf && dy < 3 {
+                return;
+            }
             if g == KEEP || (!leaf && fast()[id(g) as usize].kind == Kind::Leaves) {
                 c.put(x, y, z, v);
             }

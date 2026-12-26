@@ -109,6 +109,8 @@ pub struct Society {
     /// places the player has built and put to use
     pub premises: Vec<super::rooms::Premises>,
     pub next_room: u32,
+    /// places somebody set out for and could not get to, and until when they will not try
+    pub dead_ends: FxHashMap<(Id, super::build::Place), f64>,
     /// buildings finished in the last fortnight, and when
     pub fresh: Vec<(super::build::Place, f64)>,
     /// lines for the player from their own shops
@@ -232,6 +234,7 @@ impl Society {
             culled: Default::default(),
             premises: vec![],
             next_room: 0,
+            dead_ends: Default::default(),
             fresh: vec![],
             ledger: vec![],
             strains: vec![],
@@ -750,6 +753,9 @@ impl Society {
         for i in 0..n.min(14) {
             let li = list[(i + k) % n];
             let l = (town, li);
+            if self.dead_ends.get(&(id, l)).is_some_and(|t| self.clock.t < *t) {
+                continue;
+            }
             let lot = &self.land.towns[town as usize].lots[li as usize];
             let f = self.lots.get(&l);
             if f.is_some_and(|f| !f.is_open(hour) || (arch::ARCHES[lot.order.arch as usize].cat != Cat::Play && folk::sells(lot.order.arch) && f.staff.is_empty())) {

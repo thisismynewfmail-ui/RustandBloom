@@ -15,7 +15,7 @@ use crate::anim::clip::Act;
 use crate::anim::Stance;
 use crate::civ::arch::*;
 use super::build::Place;
-use crate::civ::town::{SpotKind, LOT, ROAD, WALL_T, WILD};
+use crate::civ::town::{SpotKind, LOT, ROAD, WALK, WALL_T, WILD};
 use crate::rng::{hash, Rng};
 use crate::world::block::{self, *};
 use crate::world::chunk::{Reader, Store};
@@ -190,6 +190,7 @@ pub struct Stage {
     pub grades: FxHashMap<super::water::Cell, u8>,
     /// who has already made up their mind about which new building
     pub judged: FxHashSet<(Id, Place)>,
+    pub laps: Laps,
     /// the bench the player is standing at
     pub at_bench: Option<super::water::Cell>,
     /// crops and saplings on their way up
@@ -228,6 +229,35 @@ pub fn signs(q: &Person, lit: f32) -> crate::anim::expr::Signs {
         dead: !q.alive(),
         light: lit,
         ..Default::default()
+    }
+}
+
+/// What a step is spent on.
+pub const CHORES: [&str; 9] = ["the diary", "comings and goings", "letters", "people", "beasts", "water and growth", "bodies", "doors", "thinking"];
+
+/// Milliseconds spent on each chore: this step, and the worst lately.
+#[derive(Clone, Debug, Default)]
+pub struct Laps {
+    pub now: [f32; 9],
+    pub worst: [f32; 9],
+}
+struct Stopwatch {
+    l: Laps,
+    at: std::time::Instant,
+}
+impl Stopwatch {
+    fn new(l: Laps) -> Stopwatch {
+        Stopwatch { l, at: std::time::Instant::now() }
+    }
+    fn lap(&mut self, i: usize) {
+        let t = std::time::Instant::now();
+        let ms = (t - self.at).as_secs_f32() * 1e3;
+        self.at = t;
+        self.l.now[i] = ms;
+        self.l.worst[i] = (self.l.worst[i] * 0.998).max(ms);
+    }
+    fn done(self) -> Laps {
+        self.l
     }
 }
 
@@ -273,6 +303,7 @@ impl Stage {
             flood: Default::default(),
             grades: Default::default(),
             judged: Default::default(),
+            laps: Default::default(),
             at_bench: None,
             sown: Default::default(),
             beds: vec![],
@@ -302,18 +333,22 @@ impl Stage {
             self.glance();
             return;
         }
+        let mut t = Stopwatch::new(std::mem::take(&mut self.laps));
         self.time += dt;
         self.soc.advance(self.soc.clock.t + (dt * self.soc.pace) as f64);
+        t.lap(0);
         self.muster_t -= dt;
         if self.muster_t <= 0.0 {
             self.muster_t = 0.5;
             self.muster();
         }
+        t.lap(1);
         self.glance();
         self.paths = 5;
         for (to, m) in std::mem::take(&mut self.mail) {
             self.deliver(to, m);
         }
+        t.lap(2);
         let noises = std::mem::take(&mut self.noises);
         for i in 0..self.live.len() {
             let Some(mut a) = self.live[i].take() else { continue };
@@ -321,22 +356,29 @@ impl Stage {
             self.live_one(&mut a, dt);
             self.live[i] = Some(a);
         }
+        t.lap(3);
         self.roam(dt);
+        t.lap(4);
         self.catch_up(dt);
         self.run_water(dt);
         self.grow_things(dt);
         self.swing_ropes(dt);
+        t.lap(5);
         self.bodies(dt);
         self.loose(dt);
         self.keep_you(dt);
+        t.lap(6);
         self.doors_t -= dt;
         if self.doors_t <= 0.0 {
             self.doors_t = 5.0;
             self.mind_doors();
             self.read_ledger();
         }
+        t.lap(7);
         self.stir_witnesses();
         self.ponder(dt);
+        t.lap(8);
+        self.laps = t.done();
     }
 
     /// A step for those on stage and nobody else: no diary, no comings and goings.
@@ -547,7 +589,13 @@ impl Stage {
                 Some(i) => t.h2[i] as f32 * 0.5 + 1.0,
                 None => Reader::new(&self.store).top(w.x as i32, w.z as i32).map_or(w.y, |t| t as f32),
             };
-            let w = Vec3::new(w.x, y, w.z);
+            // a straight line may cross a river: they will have come by the bank
+            let dry = |x: i32, z: i32| t.ix(x, z).is_some_and(|i| !t.wet[i] && matches!(t.tile[i], ROAD | WALK));
+            let near = (0..40).flat_map(|r| [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)].map(|(a, b)| (w.x as i32 + a * r, w.z as i32 + b * r))).find(|(x, z)| dry(*x, *z));
+            let w = match near.and_then(|(x, z)| Some((x, z, t.h2[t.ix(x, z)?]))) {
+                Some((x, z, h)) => Vec3::new(x as f32 + 0.5, h as f32 * 0.5 + 1.0, z as f32 + 0.5),
+                None => Vec3::new(w.x, y, w.z),
+            };
             let soc = &self.soc;
             let p = self.space.beside(&self.store, w, 9, |q| {
                 let t = soc.land.towns[town].tile_at(q.x as i32, q.z as i32);
@@ -643,10 +691,34 @@ impl Stage {
         Some((pos, Step::Sit { at: pos, yaw: q.yaw, h }))
     }
 
+    /// A free bit of floor well inside a building, near something people use.
+    fn floor_in(&mut self, l: Place) -> Option<Vec3> {
+        let e = Vec3::from(self.soc.entry(l));
+        let near: Vec<Vec3> = self.soc.land.towns[l.0 as usize].lots[l.1 as usize].spots.iter().map(|s| Vec3::from(s.at)).filter(|p| (p.y - e.y).abs() < 1.6 && (p.x - e.x).hypot(p.z - e.z) > 2.6).collect();
+        if near.is_empty() {
+            return None;
+        }
+        let store = self.store.clone();
+        for _ in 0..5 {
+            let at = near[self.rng.below(near.len())];
+            let taken: Vec<Vec3> = self.near(at, 4.0).map(|s| s.pos).chain(self.live.iter().flatten().filter_map(|a| a.goal)).collect();
+            let k = self.rng.f32() * 6.0;
+            let q = self.space.beside(&store, at, 2, |p| {
+                let crowd = taken.iter().filter(|t| (**t - p).length_squared() < 0.8).count() as f32;
+                crowd * 3.0 + if (p - e).length() < 2.6 { 9.0 } else { 0.0 } + ((p.x * 3.7 + p.z * 5.3 + k).sin() + 1.0) * 0.6
+            });
+            if q.is_some_and(|q| (q - e).length() > 2.4) {
+                return q;
+            }
+        }
+        None
+    }
+
     /// Work out what an errand means in steps.
     pub fn script(&mut self, a: &mut Live, there: bool) {
         a.plan.clear();
         a.halt();
+        a.haul = 1.15;
         a.arrived = false;
         a.t = 0.0;
         a.sub = 0.0;
@@ -657,6 +729,8 @@ impl Stage {
         let spot = e.lot.and_then(|l| self.soc.spot(l, e.spot)).copied();
         let arch = e.lot.map(|l| self.soc.arch(l));
         let home = self.soc.p(a.id).home.map(|h| (h.town, h.lot));
+        // nothing in particular to go to in there: anywhere but the doorway
+        let to = if spot.is_none() && matches!(e.goal, Goal::Eat | Goal::Drink | Goal::Drinkup | Goal::Fun | Goal::Rest | Goal::Read | Goal::Worship | Goal::Learn | Goal::Shop) { e.lot.and_then(|l| self.floor_in(l)).unwrap_or(to) } else { to };
         let mut s: VecDeque<Step> = VecDeque::new();
         let front = |sp: &crate::civ::town::Spot| {
             let d = DIR[sp.dir as usize % 4];
@@ -1004,6 +1078,10 @@ impl Stage {
                     if let Some(e) = &mut self.soc.errands[a.id as usize] {
                         e.arrive = now;
                         e.until = now;
+                        if let Some(l) = e.lot {
+                            self.soc.dead_ends.retain(|_, t| *t > now);
+                            self.soc.dead_ends.insert((a.id, l), now + 4.0 * crate::time::HOUR);
+                        }
                     }
                     a.arrived = true;
                     self.turn_page(a);
@@ -1067,13 +1145,16 @@ impl Stage {
                     Some(s) if (s.pos - a.pos).length() < 14.0 => {
                         let gap = self.gap(a.id, *who);
                         let d = s.pos - a.pos;
-                        if d.length() > gap + 0.35 && !a.anchored {
+                        let mut close = d.length() <= gap + 0.35 || a.anchored;
+                        if !close {
                             match self.go(a, s.pos - d.normalize_or_zero() * gap, 0.4, Pace::Walk, dt) {
                                 Reach::Going(v) => want = v,
-                                Reach::There => {}
+                                // across a table will do; across a room will not
+                                Reach::There => (close, done) = (d.length() < gap + 2.4, d.length() >= gap + 2.4),
                                 Reach::Cannot => done = true,
                             }
-                        } else {
+                        }
+                        if close {
                             a.halt();
                             self.turn(a, yaw_of(d), dt);
                             a.chat = Some(Chat { with: *who, lead: true, left: *turns, next: 0.4, mine: true, last: None, secs: 0.0 });
@@ -1212,7 +1293,7 @@ impl Stage {
             let Some(d) = door.or_else(|| self.door_near(e, 3)) else { continue };
             self.fronts.insert(key, Some(d));
             // nobody has a door locked in their face
-            if self.near(Vec3::new(d.0 as f32 + 0.5, d.1 as f32, d.2 as f32 + 0.5), 2.4).next().is_some() {
+            if bolt && self.near(Vec3::new(d.0 as f32 + 0.5, d.1 as f32, d.2 as f32 + 0.5), 2.4).next().is_some() {
                 continue;
             }
             let Some(s) = self.store.get(d.0, d.1, d.2) else { continue };
@@ -1267,14 +1348,16 @@ impl Stage {
         // one's own door, one's place of work, and wherever one is expected
         let e = self.soc.errands[a.id as usize].as_ref();
         let guest = e.filter(|e| matches!(e.goal, Goal::Visit | Goal::Court | Goal::Steal | Goal::Work | Goal::Guard | Goal::Sleep | Goal::Heal | Goal::Build)).and_then(|e| e.lot);
-        let mut keys = [[0; 4]; 3];
-        for (k, l) in keys.iter_mut().zip([q.home.map(|h| (h.town, h.lot)), q.post.map(|h| (h.town, h.lot)), guest]) {
+        // a bolt keeps people out, not in: whoever is inside can let themselves out
+        let inside = self.soc.land.lot_at(a.pos.x.floor() as i32, a.pos.z.floor() as i32);
+        let mut keys = [[0; 4]; 4];
+        for (k, l) in keys.iter_mut().zip([q.home.map(|h| (h.town, h.lot)), q.post.map(|h| (h.town, h.lot)), guest, inside]) {
             if let Some(l) = l.and_then(|l| self.soc.land.towns.get(l.0 as usize)?.lots.get(l.1 as usize)) {
                 let (w, d) = l.stand.span();
                 *k = [l.stand.x - 2, l.stand.z - 2, l.stand.x + w + 2, l.stand.z + d + 2];
             }
         }
-        Legs { tall: a.tall, swim: true, crawl: sound, jump: sound && a.bound == Bound::Free, drop: 2.4 + a.dare, key: q.role.law(), keys, squeeze: false }
+        Legs { tall: a.tall, swim: true, crawl: sound, jump: sound && a.bound == Bound::Free, drop: 3.3 + a.dare, key: q.role.law(), keys, haul: a.haul, squeeze: false }
     }
 
     /// Make for a place. Long ways follow the streets.
@@ -1292,6 +1375,10 @@ impl Stage {
             a.goal = Some(to);
         }
         if a.wi >= a.way.len() {
+            // asked a moment ago, from this very spot: the answer has not changed
+            if a.vain.is_some_and(|(p, q, t)| self.time < t && (p - a.pos).length_squared() < 0.02 && (q - to).length_squared() < 0.1) {
+                return if flat(to - a.pos).length() < ok + 1.8 && (to.y - a.pos.y).abs() < 1.6 { Reach::There } else { Reach::Going(Vec3::ZERO) };
+            }
             if self.paths <= 0 {
                 return Reach::Going(Vec3::ZERO);
             }
@@ -1306,7 +1393,7 @@ impl Stage {
             let (at, near) = match a.far.front() { Some(f) => (*f, 3.0), None => (to, ok) };
             let legs = self.legs(a);
             let last = a.far.is_empty();
-            let most = if last { 9000 } else { 4500 };
+            let most = match (last, a.tries) { (true, 0..=3) => 9000, (true, _) => 20_000, _ => 4500 };
             let (mut way, mut good) = self.space.path(&self.store, a.pos, at, near, &legs, most);
             if way.is_empty() && !good {
                 // hemmed in by tables: over the top, then
@@ -1315,13 +1402,24 @@ impl Stage {
             }
             a.way = way;
             a.wi = 0;
+            a.vain = a.way.is_empty().then_some((a.pos, to, self.time + 0.5));
             if !good {
                 if !last {
                     // a dead end: try the bend after it
                     a.far.pop_front();
                 }
                 a.tries += 1;
+                // as near as the furniture allows is near enough
+                if last && a.way.is_empty() && flat(to - a.pos).length() < ok + 1.8 && (to.y - a.pos.y).abs() < 1.6 {
+                    return Reach::There;
+                }
                 if a.way.is_empty() || a.tries > 5 {
+                    // in a ditch, or a yard with no gate: up and over the side
+                    if a.haul < 4.0 {
+                        a.haul += 1.3;
+                        a.tries = 4;
+                        return Reach::Going(Vec3::ZERO);
+                    }
                     // boxed in. How badly do they want to be elsewhere?
                     if a.dare < 7.0 && self.nerve(a) > 0.0 {
                         a.dare += 2.0;
@@ -1382,11 +1480,16 @@ impl Stage {
             a.act = Act::None;
             a.tgt = None;
         }
-        if w.gait == Gait::Jump && a.touch.ground && dist < 1.25 && w.at.y > a.pos.y + 0.5 {
+        if w.gait == Gait::Drop && w.at.y > a.pos.y - 3.4 {
+            // hanging from the edge by the hands first takes the worst off a fall
+            a.vel.y = a.vel.y.max(-8.0);
+        }
+        if w.gait == Gait::Jump && (a.touch.ground || a.touch.water > 0.15) && dist < 1.25 && w.at.y > a.pos.y + 0.5 {
             a.vel.y = (2.0 * 22.0 * (w.at.y - a.pos.y + 0.18)).sqrt();
         }
         if w.gait == Gait::Climb || a.touch.ladder && w.at.y > a.pos.y + 0.6 {
-            a.vel.y = (w.at.y - a.pos.y).clamp(-1.0, 1.0) * 2.2;
+            // a little higher than the lip, or the toes catch on it
+            a.vel.y = (w.at.y + if w.at.y > a.pos.y { 0.14 } else { 0.0 } - a.pos.y).clamp(-1.0, 1.0) * 2.2;
             v = v.min(0.9);
         }
         let mut dir = d / dist.max(0.01);
@@ -1562,6 +1665,10 @@ impl Stage {
         a.vel.x += (want.x - a.vel.x) * k;
         a.vel.z += (want.z - a.vel.z) * k;
         let wet = a.touch.water > 0.45;
+        // nobody hangs on a wall they are no longer climbing
+        if a.stance == Stance::Climb && !a.touch.ladder && a.way.get(a.wi).is_none_or(|w| w.gait != Gait::Climb) {
+            a.stance = Stance::Stand;
+        }
         if a.stance == Stance::Climb || a.touch.ladder && a.vel.y.abs() < 2.5 && !a.touch.ground {
             if a.stance != Stance::Climb {
                 a.vel.y = a.vel.y.max(-1.5);
@@ -1577,7 +1684,7 @@ impl Stage {
             let v = a.vel;
             self.turn(a, yaw_of(v), dt);
         }
-        a.bulk = Bulk { r: 0.20, h: match a.stance { Stance::Crouch => (a.tall * 0.74).min(1.4), Stance::Crawl | Stance::Down => 0.8, Stance::Swim => 0.9, _ => a.tall } };
+        a.bulk = Bulk { r: 0.20, h: match a.stance { Stance::Crouch => space::stoop(a.tall), Stance::Crawl | Stance::Down => 0.8, Stance::Swim => 0.9, _ => a.tall } };
         // still, and standing on something: nothing to work out
         let rest = speed < 0.02 && a.touch.ground && !wet && want == Vec3::ZERO && a.vel.y > -2.0 && (self.time * 20.0) as u32 % 16 != a.id % 16;
         if rest {
@@ -1590,7 +1697,8 @@ impl Stage {
         let store = self.store.clone();
         let mut r = Reader::new(&store);
         self.sol.gather(&mut r, spans.as_ref().filter(|_| a.over < self.time), lo, hi);
-        let step = if a.touch.ground || a.stance == Stance::Climb { 0.62 } else { 0.35 };
+        // a swimmer finds the shallows with their knees
+        let step = if wet { 0.8 } else if a.touch.ground || a.stance == Stance::Climb { 0.62 } else { 0.35 };
         let mut t = Touch::default();
         // small steps so that nobody is ever inside a wall
         let n = ((a.vel.length() * dt) / 0.35).ceil().clamp(1.0, 8.0) as i32;
@@ -1659,3 +1767,54 @@ impl Stage {
 }
 
 pub enum Reach { Going(Vec3), There, Cannot }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A canal with walls two blocks above the water. Nobody wades into it on the way to
+    /// somewhere else, and whoever falls in can get out.
+    #[test]
+    fn out_of_the_canal() {
+        use super::super::ropes::tests::floor;
+        use super::super::society::tests::world;
+        let store = floor();
+        // the ground stands at 66; a channel five wide runs across it, water to 64
+        for x in -60..60 {
+            for z in -20..30 {
+                let canal = (8..13).contains(&z);
+                for y in 63..66 {
+                    space::put(&store, x, y, z, if canal { if y < 65 { WATER } else { AIR } } else { STONE });
+                }
+                space::put(&store, x, 62, z, STONE);
+            }
+        }
+        let mut st = Stage::new(world(5), store);
+        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
+        let from = Vec3::new(4.5, 66.0, 2.5);
+        // the far bank cannot be reached without a swim; a cage beyond it cannot be reached at all
+        for (x, z) in (19..24).flat_map(|z| [(2, z), (7, z)]).chain((2..8).flat_map(|x| [(x, 19), (x, 23)])) {
+            for y in 66..70 {
+                space::put(&st.store, x, y, z, STONE);
+            }
+        }
+        let legs = Legs { tall: 1.6, ..Default::default() };
+        let store = st.store.clone();
+        let (w, good) = st.space.path(&store, from, Vec3::new(4.5, 66.0, 21.5), 0.6, &legs, 20_000);
+        assert!(!good && w.last().is_none_or(|w| w.at.y > 65.5), "half a way into the water: {:?}", w.last());
+        let (w, good) = st.space.path(&store, from, Vec3::new(4.5, 66.0, 16.5), 0.6, &legs, 20_000);
+        assert!(good && w.iter().any(|w| w.gait == Gait::Climb), "across and out: {w:?}");
+        // and in the flesh
+        st.live.push(Some(Box::new(Live::new(id, Vec3::new(4.5, 64.2, 10.5), 0.0, 1.6, 3))));
+        st.at.insert(id, 0);
+        let mut a = st.live[0].take().expect("just put there");
+        let to = Vec3::new(4.5, 66.0, 16.5);
+        for _ in 0..1200 {
+            st.time += 0.05;
+            st.paths = 5;
+            let v = match st.go(&mut a, to, 0.6, Pace::Walk, 0.05) { Reach::Going(v) => v, Reach::There => break, Reach::Cannot => Vec3::ZERO };
+            st.drift(&mut a, v, 0.05);
+        }
+        assert!((a.pos - to).length() < 1.5, "still at {} in {:?}, water {}", a.pos, a.stance, a.touch.water);
+    }
+}
