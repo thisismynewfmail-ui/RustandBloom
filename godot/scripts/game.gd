@@ -56,13 +56,19 @@ func _ready() -> void:
 		_photograph_title()
 	elif args.has("play") or args.has("shot"):
 		var opts := {"seed": int(args.get("seed", "5")), "view": int(args.get("view", "5"))}
+		if args.has("mind"):
+			# talk to a model at this address, for this run only
+			for k in ["llm_on", "llm_all"]:
+				Prefs.v[k] = true
+			Prefs.v["llm_url"] = args["mind"]
 		if args.has("lore"):
-			Prefs.v["llm_url"] = args.get("mind", Prefs.v["llm_url"])
 			opts["lore"] = 1
 		if args.has("soak"):
 			var k: Node = load("res://scripts/soak.gd").new()
 			k.game = self
 			k.left = float(args["soak"])
+			args["name"] = Worlds.free_name("Soak %d" % opts["seed"])
+			opts["name"] = args["name"]
 			add_child(k)
 		start(opts, {"culture": int(args.get("culture", "0")), "male": args.has("male"), "given": "Ash", "place": args.get("place", "")})
 	else:
@@ -481,11 +487,6 @@ func _photograph_title() -> void:
 
 
 func _photograph() -> void:
-	if args.has("mind"):
-		for k in ["llm_on", "llm_all"]:
-			Prefs.v[k] = true
-		Prefs.v["llm_url"] = args["mind"]
-		world.mind_set(Prefs.mind())
 	if args.has("hour"):
 		world.set_time(float(args["hour"]), float(args.get("season", "0.8")))
 	if args.has("cloud") or args.has("rain"):

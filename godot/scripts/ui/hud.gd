@@ -352,6 +352,8 @@ func _words() -> void:
 		if d > 13.0 * maxf(l["loud"], 0.6) or cam.is_position_behind(at):
 			continue
 		var p := cam.unproject_position(at) / (get_viewport().get_visible_rect().size / size)
+		if not Rect2(Vector2.ZERO, size).grow(400).has_point(p):
+			continue
 		var px := int(clampf(20.0 - d * 0.75, 11.0, 18.0))
 		# words come one after another, as they are said
 		var full: String = l["text"]

@@ -18,19 +18,31 @@ var r := RandomNumberGenerator.new()
 var _next := 0.0
 var _hold := ""
 var tally := {}
+var _before := {}
+var _back := 0
+var _out := 0.0
 
 
 func _ready() -> void:
 	r.seed = int(game.args.get("soak_seed", "1"))
+	_out = left - 30.0
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 
 func note(k: String) -> void:
 	tally[k] = tally.get(k, 0) + 1
+	if game.args.has("tell"):
+		print("%.1f %s" % [left, k])
 
 
 func _process(dt: float) -> void:
 	if not game.playing:
+		# the door was found: go back in by it
+		if game.screen and game.screen.name == "title" and not game.making and not game.screen.making and not tally.is_empty():
+			var w: Array = Worlds.all().filter(func(q): return q["folder"] == game.args["name"])
+			print("left by the front door; going back in")
+			note("came back")
+			game.screen._open(w[0])
 		return
 	left -= dt
 	if left <= 0.0:
@@ -40,6 +52,15 @@ func _process(dt: float) -> void:
 		return
 	_next -= dt
 	if _next > 0.0:
+		return
+	_compare()
+	if left < _out:
+		# once a minute, put it all away and come back
+		_out = left - 60.0
+		game.shut_all()
+		game.open("pause")
+		_next = 8.0
+		game.screen._leave()
 		return
 	_next = r.randf_range(0.05, 0.4)
 	if _hold != "":
@@ -90,6 +111,19 @@ func _process(dt: float) -> void:
 				_next = 4.0
 			else:
 				w.set_time(r.randf_range(0, 24), r.randf_range(0, 4))
+
+
+## What was put away is what came back.
+func _compare() -> void:
+	var me: Dictionary = game.world.me()
+	if me.is_empty():
+		return
+	var now := {"name": me["name"], "coins": "%.2f" % me["coins"], "bag": game.world.slots(null).map(func(s): return [s["id"], s["n"]] if s else null), "souls": game.world.vitals().get("souls", 0)}
+	if _back != tally.get("came back", 0):
+		_back = tally["came back"]
+		for k in now:
+			print("  %s %s: %s%s" % ["same" if str(now[k]) == str(_before[k]) else "CHANGED", k, _before[k], "" if str(now[k]) == str(_before[k]) else " -> %s" % str(now[k])])
+	_before = now
 
 
 func _tap(a: String) -> void:
