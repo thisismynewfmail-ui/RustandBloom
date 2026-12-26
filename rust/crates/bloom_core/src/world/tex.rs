@@ -1114,21 +1114,26 @@ pub fn relief() -> Vec<Canvas> {
                 Rgb(p[0], p[1], p[2]).lum()
             };
             let mean = (0..N * N).map(|i| lum(i % N, i / N)).sum::<f32>() / (N * N) as f32;
+            // half from the next texel, half from the one after: edges stay sharp, slopes read
+            let tilt = |x: i32, y: i32| {
+                let k = if c.get(x, y)[3] == GLOW { 0.0 } else { deep * 2.6 };
+                let sx = (lum(x + 1, y) - lum(x - 1, y)) * 0.62 + (lum(x + 2, y) - lum(x - 2, y)) * 0.19;
+                let sy = (lum(x, y + 1) - lum(x, y - 1)) * 0.62 + (lum(x, y + 2) - lum(x, y - 2)) * 0.19;
+                ((-sx * k).clamp(-0.85, 0.85), (-sy * k).clamp(-0.85, 0.85))
+            };
+            // facets that all lean one way would tip a whole wall: the picture lies level on average
+            let all = (0..N * N).map(|i| tilt(i % N, i / N)).fold((0.0, 0.0), |a, t| (a.0 + t.0, a.1 + t.1));
+            let (mx, my) = (all.0 / (N * N) as f32, all.1 / (N * N) as f32);
             let mut out = Canvas::new(N, N);
             for y in 0..N {
                 for x in 0..N {
-                    let p = c.get(x, y);
-                    let glows = p[3] == GLOW;
-                    let k = if glows { 0.0 } else { deep };
-                    // half from the next texel, half from the one after: edges stay sharp, slopes read
-                    let sx = (lum(x + 1, y) - lum(x - 1, y)) * 0.62 + (lum(x + 2, y) - lum(x - 2, y)) * 0.19;
-                    let sy = (lum(x, y + 1) - lum(x, y - 1)) * 0.62 + (lum(x, y + 2) - lum(x, y - 2)) * 0.19;
-                    let e = |v: f32| (128.0 + (-v * k * 2.6).clamp(-0.85, 0.85) * 127.0) as u8;
+                    let (sx, sy) = tilt(x, y);
+                    let e = |v: f32| (128.0 + v.clamp(-0.92, 0.92) * 127.0) as u8;
                     // joints and hollows are where the dust lies
                     let low = (mean - lum(x, y)).max(0.0) * 1.8;
                     let r = (rough + low * (1.0 - rough)).clamp(0.03, 1.0);
                     let m = metal * (1.0 - (low * 0.8).min(0.7));
-                    out.put(x, y, [e(sx), e(sy), (r * 255.0) as u8, (m * 255.0) as u8]);
+                    out.put(x, y, [e(sx - mx), e(sy - my), (r * 255.0) as u8, (m * 255.0) as u8]);
                 }
             }
             out

@@ -9,6 +9,7 @@ use bloom_core::world::gen::Generator;
 use bloom_core::world::map::{CELL, MAP};
 use bloom_core::world::mesh::{self, Mesh, SectionMesh};
 use bloom_core::world::far::{self, FarMesh, LEVELS};
+use bloom_core::world::weather::Drifts;
 use bloom_core::world::{light, props, tex};
 use crossbeam_channel::{unbounded, Receiver, Sender};
 use godot::classes::image::Format;
@@ -24,6 +25,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 type Key = (i32, i32);
+/// Side of the picture that tells the horizon what stands in front of it: columns wrap round it, and
+/// it holds exactly the whole map in the finest far tiles.
+const WRAP: i32 = 128;
 
 #[derive(PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
 enum Job {
@@ -57,7 +61,7 @@ struct Slot {
     want: u32,
     nodes: [Option<Gd<MeshInstance3D>>; SECTIONS],
     plants: [Option<Gd<MeshInstance3D>>; SECTIONS],
-    pending: u8,
+    pending: u16,
 }
 
 #[derive(GodotClass)]
@@ -96,6 +100,7 @@ pub struct BloomTerrain {
     mask_tex: Option<Gd<ImageTexture>>,
     mask_dirty: bool,
     far_at: Key,
+    drifts: Drifts,
     /// Whoever is walking near the viewer: position and reach.
     pub feet: Vec<Vector4>,
     #[export]
@@ -204,8 +209,8 @@ impl BloomTerrain {
             let (p, s, g, t) = (pool.clone(), store.clone(), gen.clone(), tx.clone());
             bloom_core::crew::run(&format!("ground {i}"), move || worker(p, s, g, t));
         }
-        self.mask = vec![0; 64 * 64 * 4];
-        self.mask_tex = Image::create_from_data(64, 64, false, Format::RGBA8, &PackedByteArray::from(self.mask.clone())).and_then(|i| ImageTexture::create_from_image(&i));
+        self.mask = vec![0; (WRAP * WRAP * 4) as usize];
+        self.mask_tex = Image::create_from_data(WRAP, WRAP, false, Format::RGBA8, &PackedByteArray::from(self.mask.clone())).and_then(|i| ImageTexture::create_from_image(&i));
         self.far_mats.clear();
         if let Some(m) = &self.far_material {
             for l in 0..LEVELS.len() {
@@ -229,6 +234,37 @@ impl BloomTerrain {
         if let Some(p) = &self.pool {
             p.queue.lock().push(Reverse((pri, job)));
             p.wake.notify_one();
+        }
+    }
+    /// Let the lying snow follow the weather: a few columns at a time, nearest first, so that it comes
+    /// on in patches while it is falling, and goes the same way.
+    pub fn whiten(&mut self, d: Drifts) {
+        let mut late: Vec<(i32, Key, u8)> = vec![];
+        for (k, s) in &self.slots {
+            if !s.lit || s.pending != 0 {
+                continue;
+            }
+            let Some(c) = self.store.col(k.0, k.1) else { continue };
+            let c = c.read();
+            let want = d.at((k.0 * 32 + 16) as f32, c.max_top() as f32, (k.1 * 32 + 16) as f32);
+            // (each has a will of its own about when, or a whole hillside would jump at once)
+            let j = (k.0 * 7 + k.1 * 13) & 1;
+            if (want as i32 - c.white as i32).abs() > j || (want == 0) != (c.white == 0) {
+                late.push((self.pri(*k), *k, want));
+            }
+        }
+        self.drifts = d;
+        late.sort_unstable();
+        let some = if late.len() > 60 { 14 } else { 5 };
+        for (_, k, want) in late.into_iter().take(some) {
+            let Some(c) = self.store.col(k.0, k.1) else { continue };
+            let (lo, hi) = {
+                let mut c = c.write();
+                c.white = want;
+                (c.top.iter().copied().min().unwrap_or(0) as i32, c.max_top())
+            };
+            let mask = (((lo - 1).max(0) >> 5)..=(hi >> 5)).fold(0u16, |a, s| a | 1 << s);
+            self.remesh(k, mask);
         }
     }
     fn pri(&self, k: Key) -> i32 {
@@ -263,12 +299,13 @@ impl BloomTerrain {
                     .iter()
                     .all(|(a, b)| self.slots.get(&(c.0 + a, c.1 + b)).is_some_and(|s| s.lit));
                 if ready && self.slots[&c].want == 0 {
-                    self.remesh(c, 0xFF);
+                    self.remesh(c, u16::MAX);
                 }
             }
         }
     }
-    fn remesh(&mut self, k: Key, sections: u8) {
+    fn remesh(&mut self, k: Key, sections: u16) {
+        let sections = sections & ((1 << SECTIONS) - 1);
         let Some(c) = self.store.col(k.0, k.1) else { return };
         let v = c.read().version;
         let p = self.pri(k);
@@ -328,7 +365,7 @@ impl BloomTerrain {
         let s = LEVELS[l as usize].0 / 256;
         for b in 0..s {
             for a in 0..s {
-                let i = ((((z * s + b) & 63) << 6 | ((x * s + a) & 63)) * 4) as usize;
+                let i = ((((z * s + b) & (WRAP - 1)) * WRAP + ((x * s + a) & (WRAP - 1))) * 4) as usize;
                 self.mask[i + 1 + l as usize] = v;
             }
         }
@@ -360,9 +397,9 @@ impl BloomTerrain {
 
     /// Redraw the piece of world round a cell whose light has not changed.
     pub fn redraw(&mut self, x: i32, y: i32, z: i32) {
-        self.remesh((x >> 5, z >> 5), 1 << (y >> 5).clamp(0, 7));
+        self.remesh((x >> 5, z >> 5), 1 << (y >> 5).clamp(0, SECTIONS as i32 - 1));
         if y & 31 == 31 {
-            self.remesh((x >> 5, z >> 5), 1 << ((y >> 5) + 1).clamp(0, 7));
+            self.remesh((x >> 5, z >> 5), 1 << ((y >> 5) + 1).clamp(0, SECTIONS as i32 - 1));
         }
     }
 
@@ -437,7 +474,7 @@ impl BloomTerrain {
         let Some(slot) = self.slots.get_mut(&k) else { return };
         slot.pending &= !(1 << s);
         if slot.pending == 0 {
-            let i = (((k.1 & 63) << 6 | (k.0 & 63)) * 4) as usize;
+            let i = (((k.1 & (WRAP - 1)) * WRAP + (k.0 & (WRAP - 1))) * 4) as usize;
             self.mask[i] = 255;
             self.mask_dirty = true;
         }
@@ -546,7 +583,7 @@ impl BloomTerrain {
         let m = &self.gen.as_ref()?.map;
         let mut b = Vec::with_capacity((MAP * MAP * 4) as usize);
         for i in 0..(MAP * MAP) as usize {
-            b.extend_from_slice(&[(m.temp[i] * 255.0) as u8, (m.rain[i] * 255.0) as u8, m.biome[i] * 8, if m.biome[i] == 19 { 255 } else { 0 }]);
+            b.extend_from_slice(&[(m.temp[i] * 255.0) as u8, (m.rain[i] * 255.0) as u8, m.biome[i] * 7, if m.biome[i] == bloom_core::world::map::Biome::Blight as u8 { 255 } else { 0 }]);
         }
         let i = Image::create_from_data(MAP, MAP, false, Format::RGBA8, &PackedByteArray::from(b))?;
         ImageTexture::create_from_image(&i)
@@ -577,7 +614,7 @@ impl BloomTerrain {
             let far = (self.view + 4).pow(2);
             let gone: Vec<Key> = self.slots.keys().filter(|k| (k.0 - c.0).pow(2) + (k.1 - c.1).pow(2) > far).copied().collect();
             for k in gone {
-                let i = (((k.1 & 63) << 6 | (k.0 & 63)) * 4) as usize;
+                let i = (((k.1 & (WRAP - 1)) * WRAP + (k.0 & (WRAP - 1))) * 4) as usize;
                 self.mask[i] = 0;
                 self.mask_dirty = true;
                 if let Some(s) = self.slots.remove(&k) {
@@ -599,6 +636,10 @@ impl BloomTerrain {
             match d {
                 Done::Generated(k) => {
                     self.queued.remove(&k);
+                    if let Some(c) = self.store.col(k.0, k.1) {
+                        let mut c = c.write();
+                        c.white = self.drifts.at((k.0 * 32 + 16) as f32, c.max_top() as f32, (k.1 * 32 + 16) as f32);
+                    }
                     self.try_light(k);
                 }
                 Done::Lit(k) => {
@@ -628,7 +669,7 @@ impl BloomTerrain {
         }
         if self.mask_dirty {
             self.mask_dirty = false;
-            if let (Some(t), Some(i)) = (&mut self.mask_tex, Image::create_from_data(64, 64, false, Format::RGBA8, &PackedByteArray::from(self.mask.clone()))) {
+            if let (Some(t), Some(i)) = (&mut self.mask_tex, Image::create_from_data(WRAP, WRAP, false, Format::RGBA8, &PackedByteArray::from(self.mask.clone()))) {
                 t.update(&i);
             }
         }
@@ -691,6 +732,15 @@ impl BloomTerrain {
         }
         best.1.y = self.ground_height(best.1.x, best.1.z);
         best.1
+    }
+
+    /// Where a landmark of some kind stands, the nearest to the middle of the map.
+    #[func]
+    fn find_sight(&self, what: GString) -> Vector3 {
+        let Some(g) = &self.gen else { return Vector3::ZERO };
+        let n = what.to_string();
+        let mid = MAP * CELL as i32 / 2;
+        g.map.wonders.iter().filter(|w| w.kind.what() == n).min_by_key(|w| (w.x - mid).abs().max((w.z - mid).abs())).map_or(Vector3::ZERO, |w| Vector3::new(w.x as f32, w.y as f32 + 1.0, w.z as f32))
     }
 
     #[func]

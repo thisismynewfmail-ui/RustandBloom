@@ -28,8 +28,28 @@ that would have caught the bug you just fixed.
 | `lost` | seed, days, culture | none lost, or a handful in thousands; nobody who thinks they are held and is not; see [walking](systems/walking.md) |
 | `ledger` | | see [saves](SAVES.md) |
 
-Three more make a picture and stop, for looking at without starting the game: `looks -- out.ppm` (every key, frame and dial of
-the interface), `glyphs -- out.ppm` (every pictogram), `map 42 out.ppm` (the chart of a world).
+Four more make a picture and stop, for looking at without starting the game: `looks -- out.ppm` (every key, frame and dial of
+the interface), `glyphs -- out.ppm` (every pictogram), `tiles -- out.ppm 0 200` (block textures, as they lie on a wall),
+`map 42 out.ppm` (the chart of a world).
+
+### Looking at buildings
+
+`look` traces rays through the real blocks, textures and furniture. It takes seconds, so it is the way to draw a facade:
+
+```bash
+cargo run --profile quick -p bloom_core --example look -- out.ppm arch=bakery,tavern,watch_house culture=1 tier=3 row=1
+```
+
+`arch`, `culture`, `tier` and `seed` take lists, and every combination stands in the row; `row=1` builds them wall to wall as a street.
+`yaw pitch zoom hour size=1280x720` as one would expect. `cut=y4` lifts everything above four metres off, to see the rooms;
+`cut=z6` slices the front away; `at=x,y,z` stands inside. Only the last look belongs in the engine itself
+(`tools/shot.sh out.png 1280x720 res://scenes/view.tscn -- exhibit=1 only=bakery`).
+
+### Looking at places
+
+`tools/shot.sh out.png 1280x720 res://scenes/view.tscn -- biome=redwood_forest up=3` shows a country, `sight=natural_arch dx=-40 dz=40` a
+landmark, `place=capital culture=4` a town; `shots=name:dx,up,dz,yaw,pitch,hour,cloud,rain,temp,snow,wet,fog;...` takes several pictures
+of one place. The head of `godot/scripts/view.gd` has the rest.
 
 Cultures are numbered 0 hearth, 1 crown, 2 metro, 3 kuro, 4 grau, 5 yuki, 6 deep, 7 salt, 8 ossu.
 

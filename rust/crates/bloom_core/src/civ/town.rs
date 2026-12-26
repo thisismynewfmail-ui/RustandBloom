@@ -250,6 +250,40 @@ impl Planner<'_> {
                 }
             }
         }
+        self.drain();
+    }
+
+    /// A pond in the way of a street is filled in; only a lake, a river or the sea is let be.
+    fn drain(&mut self) {
+        let n = self.t.n;
+        let mut seen = vec![false; (n * n) as usize];
+        for from in 0..(n * n) as usize {
+            if !self.t.wet[from] || seen[from] {
+                continue;
+            }
+            let (mut all, mut edge) = (vec![from], false);
+            seen[from] = true;
+            let mut k = 0;
+            while k < all.len() {
+                let (x, z) = (all[k] as i32 % n, all[k] as i32 / n);
+                for (dx, dz) in DIR {
+                    let (a, b) = (x + dx, z + dz);
+                    if a < 0 || b < 0 || a >= n || b >= n {
+                        edge = true;
+                        continue;
+                    }
+                    let j = (b * n + a) as usize;
+                    if self.t.wet[j] && !seen[j] {
+                        seen[j] = true;
+                        all.push(j);
+                    }
+                }
+                k += 1;
+            }
+            if all.len() < if edge { 260 } else { 1100 } {
+                all.into_iter().for_each(|i| self.t.wet[i] = false);
+            }
+        }
     }
 
     // ------------------------------------------------------------ streets
@@ -522,7 +556,8 @@ impl Planner<'_> {
                 hi = hi.max(self.t.h2[i]);
             }
         }
-        if hi - lo > 14 {
+        // a mountain village cuts its terraces deep; a city has flatter ground to choose from
+        if hi - lo > if matches!(self.s.kind, Kind::Capital | Kind::Town) { 15 } else { 26 } {
             return None;
         }
         let (cx, cz) = cell(u + w / 2, front + d / 2);
@@ -1418,7 +1453,7 @@ mod tests {
                 eprintln!("{}", t.sketch());
             }
             if *c < 9 && matches!(s.kind, Kind::Hamlet | Kind::Village | Kind::Town | Kind::Capital) {
-                assert!(beds as f32 >= s.people as f32 * 0.5, "{} ({:?}, {}): {} beds for {} people, {} lots", s.name, s.kind, PEOPLES[*c as usize], beds, s.people, t.lots.len());
+                assert!(beds as f32 >= s.people as f32 * 0.5, "{} ({:?}, {}): {} beds for {} people, {} lots\n{}", s.name, s.kind, PEOPLES[*c as usize], beds, s.people, t.lots.len(), t.sketch());
             }
             if s.kind == Kind::Capital {
                 assert!(types.len() >= 55, "{} has only {} kinds of building", s.name, types.len());

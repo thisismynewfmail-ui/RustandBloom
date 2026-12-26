@@ -7,7 +7,7 @@ uniform sampler2DArray tiles : source_color, filter_nearest_mipmap, repeat_enabl
 uniform sampler2DArray relief : filter_nearest_mipmap, repeat_enable; // tilt xy, roughness, metal
 uniform sampler2D climate : filter_linear, repeat_disable; // temperature, rain, biome, blight
 uniform sampler2D ground_state : filter_linear, repeat_disable; // snow, wet, cloud, rain
-uniform float map_size = 16384.0;
+uniform float map_size = 32768.0;
 uniform float shadow_far = 150.0;
 // feet that part the grass: xyz position, w radius
 uniform vec4 walkers[12];
@@ -58,7 +58,8 @@ float hash12(vec2 p) {
 
 // Colour that living things take from climate and season. Textures carry only value.
 vec3 foliage(vec4 c, bool grass, float season) {
-	float t = c.r, r = c.g;
+	// (roots go deeper than grass: a tree in dry country keeps its green)
+	float t = c.r, r = grass ? c.g : max(c.g, 0.36);
 	vec3 lush = mix(vec3(0.18, 0.36, 0.19), vec3(0.25, 0.42, 0.10), smoothstep(0.12, 0.62, t));
 	vec3 dry = mix(vec3(0.29, 0.43, 0.13), vec3(0.62, 0.48, 0.15), smoothstep(0.38, 0.78, t));
 	vec3 g = mix(dry, lush, smoothstep(0.18, 0.50, r));
@@ -199,7 +200,8 @@ Skin skin(vec2 uv, vec3 n) {
 vec3 light_around(vec3 m, vec3 n, vec3 lamp_dir) {
 	vec3 a = m * m;
 	float face = a.x * 0.74 + a.z * 0.88 + a.y * (m.y > 0.0 ? 1.04 : 0.50);
-	float s = cell.a * cell.a * (0.35 + 0.65 * cell.a);
+	// (a wood is dim, but never a cellar: what comes through the leaves counts for more than its square)
+	float s = mix(cell.a * cell.a, cell.a, 0.45);
 	vec3 lamp = vec3(lamp_curve(cell.r), lamp_curve(cell.g), lamp_curve(cell.b));
 	// the eye adapts: a lantern that fills a night street is a pale thing at noon
 	lamp /= 1.0 + dot(sky_ambient, vec3(1.0)) * s * 2.4;
@@ -207,7 +209,7 @@ vec3 light_around(vec3 m, vec3 n, vec3 lamp_dir) {
 	lamp *= (0.70 + 0.30 * face) * mix(1.0, lean, 0.75);
 	vec3 thrown = sun_colour * sun_state.w * max(sun_state.y, 0.0) * (0.50 - 0.50 * m.y) * 0.15 * cloud_now;
 	// corners keep more of their dark from the sky than from a lamp in the same room
-	return sky_ambient * (s * 0.94 + 0.06 * cell.a) * face * ao * (0.58 + 0.42 * ao) + thrown * s * ao + lamp * 1.12 * ao + vec3(0.010, 0.011, 0.015) * face * ao;
+	return sky_ambient * (s * 0.94 + 0.06 * cell.a) * face * ao * (0.58 + 0.42 * ao) + thrown * s * ao + lamp * 1.12 * ao + vec3(0.013, 0.015, 0.021) * face * ao;
 }
 vec3 room_light(vec3 n) {
 	return light_around(n, n, n);

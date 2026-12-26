@@ -58,7 +58,7 @@ void vertex() {
 	vec2 off = abs(mid - cam);
 	float edge = float(side) * cell * 0.5;
 	float r = length(mid - cam);
-	vec4 w = textureLod(ground_state, mid / 16384.0, 0.0);
+	vec4 w = textureLod(ground_state, mid / 32768.0, 0.0);
 	vec2 q = id * cell / 210.0;
 	float cover = clamp(w.b, 0.0, 1.0);
 	float storm = clamp(w.a * 1.4 - 0.1, 0.0, 1.0);
@@ -110,6 +110,8 @@ void fragment() {
 	}
 	bright += (own.w - 0.5) * 0.045;
 	vec3 c = mix(dim, lit, clamp(bright, 0.0, 1.15));
+	// from below one sees into their shade, the deeper the thicker they stand
+	if (n.y < -0.5) c *= mix(0.94, 0.70, cover_shade) * (0.96 + 0.08 * own.w);
 	c *= mix(1.0, 0.40 + 0.35 * clamp(bright, 0.0, 1.0), own.z);
 	vec3 e = normalize(wp - CAMERA_POSITION_WORLD);
 	float into = max(dot(e, sun_dir), 0.0);

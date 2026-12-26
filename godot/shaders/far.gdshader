@@ -4,10 +4,10 @@ render_mode cull_disabled, specular_disabled, ambient_light_disabled, shadows_di
 
 uniform sampler2D climate : filter_linear, repeat_disable;
 uniform sampler2D ground_state : filter_linear, repeat_disable; // snow, wet, cloud, rain
-// r: loaded columns (wraps every 64), g: fine far tiles, b: middle far tiles
+// r: loaded columns (wraps every 128), g: fine far tiles, b: middle far tiles
 uniform sampler2D loaded : filter_nearest, repeat_enable;
 uniform int level = 0;
-uniform float map_size = 16384.0;
+uniform float map_size = 32768.0;
 uniform float night = 0.0;
 uniform float hour = 12.0;
 
@@ -27,7 +27,7 @@ float hash12(vec2 p) {
 }
 
 vec3 foliage(vec4 c, bool grass, float season) {
-	float t = c.r, r = c.g;
+	float t = c.r, r = grass ? c.g : max(c.g, 0.36);
 	vec3 lush = mix(vec3(0.18, 0.36, 0.19), vec3(0.25, 0.42, 0.10), smoothstep(0.12, 0.62, t));
 	vec3 dry = mix(vec3(0.29, 0.43, 0.13), vec3(0.62, 0.48, 0.15), smoothstep(0.38, 0.78, t));
 	vec3 g = mix(dry, lush, smoothstep(0.18, 0.50, r));
@@ -48,12 +48,12 @@ void vertex() {
 }
 
 void fragment() {
-	ivec2 col = ivec2(mod(floor(wpos.xz / 32.0), 64.0));
+	ivec2 col = ivec2(mod(floor(wpos.xz / 32.0), 128.0));
 	vec4 m = texelFetch(loaded, col, 0);
 	vec3 cam = CAMERA_POSITION_WORLD;
 	if (m.r > 0.5 && length(wpos.xz - cam.xz) < 900.0) discard;
 	if (level > 0) {
-		vec4 f = texelFetch(loaded, ivec2(clamp(floor(wpos.xz / 256.0), 0.0, 63.0)), 0);
+		vec4 f = texelFetch(loaded, ivec2(clamp(floor(wpos.xz / 256.0), 0.0, 127.0)), 0);
 		if (f.g > 0.5) discard;
 		if (level > 1 && f.b > 0.5) discard;
 	}

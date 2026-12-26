@@ -451,7 +451,7 @@ black door
 white door
 gilded door
 shop door
-slate
+slate rock
 mossy rock
 lichened rock
 red mesa rock

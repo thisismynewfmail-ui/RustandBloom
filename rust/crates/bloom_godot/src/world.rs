@@ -19,7 +19,7 @@ use bloom_core::civ::place::Exhibit;
 use bloom_core::civ::plan::Order;
 use bloom_core::world::gen::{Generator, Overlay};
 use bloom_core::world::map::{mi, Biome, Map, CELL, MAP};
-use bloom_core::world::weather::{Local, Weather};
+use bloom_core::world::weather::{Drifts, Local, Weather};
 use godot::classes::{ResourceLoader, Shader, ShaderMaterial};
 use godot::prelude::*;
 use std::sync::Arc;
@@ -187,6 +187,7 @@ impl BloomWorld {
         }
         self.base_mut().add_child(&terrain);
         sky.bind_mut().set_ground(f.weather.picture());
+        terrain.bind_mut().whiten(f.weather.drifts());
         self.weather = Some(f.weather);
         if let Some(st) = stage.or_else(|| f.soc.map(|s| Stage::new(s, store))) {
             self.clock = st.soc.clock;
@@ -331,15 +332,18 @@ impl BloomWorld {
                 let mut k = Keeper::new(dir);
                 let card = k.card()?;
                 say("the ground remembers its shape", 0.05);
-                let map = Arc::new(Map::generate(card.seed));
+                let map = Arc::new(Map::of(card.seed, card.version));
                 say("the chronicle is opened", 0.35);
                 let land = Arc::new(k.land(map.clone(), &say)?);
                 say("everyone is called by name", 0.80);
                 let store: Arc<Store> = Arc::default();
                 let mut st = k.open(land.clone(), store.clone())?;
                 st.soc.pace = pace;
-                let mut weather = Weather::new(&map);
-                weather.spin_up(&st.soc.clock);
+                let weather = k.weather().unwrap_or_else(|| {
+                    let mut w = Weather::new(&map);
+                    w.spin_up(&st.soc.clock);
+                    w
+                });
                 say("ready", 1.0);
                 return Ok(Fresh { map, land: Some(land), soc: None, old: Some((Box::new(st), store, k)), weather });
             }
@@ -424,12 +428,14 @@ impl BloomWorld {
         }
         let keep = self.keep.clone();
         let (dir, name) = (std::path::PathBuf::from(dir.to_string()), name.to_string());
+        let weather = self.weather.clone();
         self.keeping = Some(std::thread::spawn(move || {
             let mut k = keep.lock();
             if k.dir != dir {
                 *k = Keeper::new(dir);
             }
-            let c = save::copy(&sim.stage.lock(), &name, lore);
+            let mut c = save::copy(&sim.stage.lock(), &name, lore);
+            c.weather = weather;
             k.write(&c)
         }));
     }
@@ -509,6 +515,9 @@ impl BloomWorld {
         if let Some(s) = &mut self.sky {
             s.bind_mut().set_ground([q(l.snow * 1.4), q(l.wet), q(l.cloud), q(l.rain)].repeat(64 * 64));
         }
+        if let Some(t) = &mut self.terrain {
+            t.bind_mut().whiten(Drifts::even(l.snow));
+        }
         self.pinned = Some(l);
     }
 
@@ -541,9 +550,12 @@ impl BloomWorld {
         }
         if let Some(w) = &mut self.weather {
             w.advance(&self.clock);
-            if self.ground_age > 1.0 && self.pinned.is_none() {
+            if self.ground_age > 1.0 {
                 self.ground_age = 0.0;
-                s.bind_mut().set_ground(w.picture());
+                if self.pinned.is_none() {
+                    s.bind_mut().set_ground(w.picture());
+                }
+                tb.whiten(self.pinned.map_or_else(|| w.drifts(), |l| Drifts::even(l.snow)));
             }
             let l = self.pinned.unwrap_or_else(|| w.at(cam.x, cam.y, cam.z, &self.clock));
             if let Some(sim) = &self.sim {

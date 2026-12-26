@@ -82,7 +82,7 @@ impl Roads {
             let take = match a.kind { Kind::Capital => 3, Kind::Town => 2, Kind::Village => 1 + (a.id % 3 == 0) as usize, _ => 1 };
             let half = match a.kind { Kind::Capital => 3.5, Kind::Town => 3.0, Kind::Village => 2.3, _ => 1.4 };
             for (d, j) in c.into_iter().take(take) {
-                if d < 7000.0 {
+                if d < 16000.0 {
                     pairs.push((i, j, half));
                 }
             }
@@ -106,8 +106,8 @@ impl Roads {
                     break;
                 }
                 tries += 1;
-                if tries > 60_000 || f > cost[k] + guess(k) + 0.01 {
-                    if tries > 60_000 { break }
+                if tries > 420_000 || f > cost[k] + guess(k) + 0.01 {
+                    if tries > 420_000 { break }
                     continue;
                 }
                 let (x, z) = (k as i32 % MAP, k as i32 / MAP);
@@ -121,6 +121,12 @@ impl Roads {
                     let wet = map.h[m] <= SEA || map.lake[m] > 0.0;
                     let climb = (map.h[m].max(SEA) - map.h[k].max(SEA)).abs();
                     let mut c = run * (1.0 + (climb * 0.16).powi(2) + map.rough[m] * 0.8) + if wet { 7.0 } else { 0.0 } + if map.flow[m] > 160.0 { 1.0 } else { 0.0 };
+                    if !map.wonders.is_empty() && map.sight_at(a * 32 + 16, b * 32 + 16, 34).is_some() {
+                        // round a landmark, not through it; and nobody lays a road through the Blight who can help it
+                        c += 30.0;
+                    } else if map.biome[m] == Biome::Blight as u8 {
+                        c += 3.0;
+                    }
                     if road[m] > 0 && road[k] > 0 {
                         c *= 0.44;
                     }
@@ -134,6 +140,16 @@ impl Roads {
                 }
             }
             if seen[t] != round || (from[t] == usize::MAX && t != s) {
+                continue;
+            }
+            // nobody builds a mile of bridge to an island with six houses on it: those go by boat
+            let (mut k, mut span, mut most) = (t, 0, 0);
+            while from[k] != usize::MAX && k != s {
+                span = if map.h[k] <= SEA { span + 1 } else { 0 };
+                most = most.max(span);
+                k = from[k];
+            }
+            if !map.old && most > if *half >= 3.0 { 90 } else { 26 } {
                 continue;
             }
             let mut k = t;

@@ -614,7 +614,7 @@ blocks! {
     DOOR_GILT "gilded door" Door ["door_gilt_up" "door_gilt" "door_gilt"] D 2.2 WOOD|FINE, 0.85 20.0;
     DOOR_PANE "shop door" Door ["door_pane_up" "door_pane" "door_pane"] D 2.2 METAL, 0.35 4.6;
     // ---- rock and ground
-    SLATE_ROCK "slate" Mat ["slate_rock" "slate_rock" "slate_rock"] D 4.0 OPAQUE|ROCK|NATURAL, 0.05 1.2;
+    SLATE_ROCK "slate rock" Mat ["slate_rock" "slate_rock" "slate_rock"] D 4.0 OPAQUE|ROCK|NATURAL, 0.05 1.2;
     MOSS_ROCK "mossy rock" Mat ["moss_rock" "moss_rock" "moss_rock"] D 4.0 OPAQUE|ROCK|NATURAL, 0.25 1.0;
     LICHEN_ROCK "lichened rock" Mat ["lichen_rock" "lichen_rock" "lichen_rock"] D 4.0 OPAQUE|ROCK|NATURAL, 0.15 1.0;
     MESA_RED "red mesa rock" Mat ["mesa_red" "mesa_red" "mesa_red"] D 3.0 OPAQUE|ROCK|NATURAL, 0.25 1.0;

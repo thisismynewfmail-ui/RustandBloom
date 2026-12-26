@@ -3,6 +3,7 @@
 use super::block::*;
 use super::chunk::*;
 use super::props::{self, Quad, Q_BLEND, Q_CUT, Q_GLOW};
+use crate::noise::perlin2;
 use crate::rng::hash01;
 use glam::{Quat, Vec3};
 use parking_lot::Mutex;
@@ -91,7 +92,7 @@ impl Pad {
                 return None;
             }
             if full_opaque(v) {
-                let up = sy == 7 || matches!(g[4].sec[sy as usize + 1], Sec::Same(u) if full_opaque(u));
+                let up = sy as usize == SECTIONS - 1 || matches!(g[4].sec[sy as usize + 1], Sec::Same(u) if full_opaque(u));
                 let dn = sy == 0 || matches!(g[4].sec[sy as usize - 1], Sec::Same(u) if full_opaque(u));
                 let sides = [1usize, 3, 5, 7].iter().all(|i| matches!(g[*i].sec[sy as usize], Sec::Same(u) if full_opaque(u)));
                 if up && dn && sides {
@@ -102,6 +103,7 @@ impl Pad {
         let n = (P * P * P) as usize;
         let mut p = Pad { s: vec![AIR; n], l: vec![0xF000; n] };
         let y0 = sy * 32;
+        let ft = fast();
         for z in -1..33 {
             for x in -1..33 {
                 let (wx, wz) = (x + 32, z + 32);
@@ -111,6 +113,29 @@ impl Pad {
                     let i = px(x, y, z);
                     p.s[i] = c.get(lx, y0 + y, lz);
                     p.l[i] = c.light_at(lx, y0 + y, lz);
+                }
+                if c.white > 0 {
+                    // what has fallen since: on whatever lies open to the sky and is not kept warm
+                    let drift = perlin2(9, (c.cx * 32 + lx) as f32 * 0.09, (c.cz * 32 + lz) as f32 * 0.09) + hash01(9, &[(c.cx * 32 + lx) as i64, (c.cz * 32 + lz) as i64]) * 0.8 - 0.4;
+                    for y in 0..33 {
+                        let i = px(x, y, z);
+                        let l = p.l[i];
+                        if l >> 12 != 15 || (l & 15).max(l >> 4 & 15).max(l >> 8 & 15) > 9 || !(p.s[i] == AIR || id(p.s[i]) == SNOW_LAYER) {
+                            continue;
+                        }
+                        let b = p.s[px(x, y - 1, z)];
+                        let q = &ft[id(b) as usize];
+                        if !(full_opaque(b) || q.kind == Kind::Leaves) || q.flags & f::GLOW != 0 {
+                            continue;
+                        }
+                        // people tread it away where they walk
+                        let trodden = q.kind != Kind::Leaves && q.flags & (f::NATURAL | f::ROOF) == 0;
+                        let deep = c.white as f32 * 0.5 + drift - if trodden { 1.0 } else { 0.0 };
+                        if deep > 0.5 {
+                            let have = if p.s[i] == AIR { 0 } else { meta(p.s[i]) & 7 };
+                            p.s[i] = st(SNOW_LAYER, ((deep - 0.5) as u16).min(4).max(have));
+                        }
+                    }
                 }
             }
         }

@@ -2,7 +2,7 @@ extends Screen
 ## The world on black glass: a chart (`chart.rs`) that is drawn afresh for wherever one looks, names
 ## on plates, and close to, the ground plan of a town.
 
-const WORLD := 16384.0
+const WORLD := 32768.0
 const CLOSEST := 64.0
 ## What stands for what, and how big it is written: the kinds of places there are.
 const KINDS := {"Capital": 4, "Town": 3, "Works": 2, "Village": 2, "Ruin": 1, "Hamlet": 1, "Outpost": 1}

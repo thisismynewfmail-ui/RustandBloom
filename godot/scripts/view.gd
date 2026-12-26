@@ -40,6 +40,8 @@ func _ready() -> void:
 		var p := String(args["at"]).split(",")
 		at = Vector3(float(p[0]), 0, float(p[1]))
 		at.y = w.terrain.ground_height(at.x, at.z)
+	elif args.has("sight"):
+		at = w.terrain.find_sight(String(args["sight"]).replace("_", " ")) + Vector3(num("dx", 0), 0, num("dz", 0))
 	else:
 		at = w.terrain.find_biome(String(args.get("biome", "meadow")).replace("_", " "))
 	var cam := Camera3D.new()
