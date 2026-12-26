@@ -262,9 +262,8 @@ impl BloomWorld {
             let marks = self.machinery(c);
             self.engines.stock(marks, &mut me);
         }
-        if !frozen {
-            self.engines.show(dt, c, wind.length(), self.clock.is_night(), &store);
-        }
+        // held still, they are still lit
+        self.engines.show(if frozen { 0.0 } else { dt }, c, wind.length(), self.clock.is_night(), &store);
     }
 }
 

@@ -400,6 +400,68 @@ def wheel():
     return [r]
 
 
+def winder():
+    """The wheels at the head of a shaft, and the cage they let down."""
+    base = Part("base", (0, 0, 0))
+    for s in (-1, 1):
+        base.tube([(s * 0.9, -1.4, -2.6), (s * 0.55, -0.2, 0.0)], 0.12, "rust", 5)
+        base.tube([(s * 0.9, 1.4, -2.6), (s * 0.55, 0.2, 0.0)], 0.12, "rust", 5)
+        base.box((s * 0.55, 0, 0), (0.24, 0.5, 0.3), "plate")
+    base.box((0, 0, -2.6), (2.4, 3.2, 0.16), "plate")
+    w = Part("rotor", (0, 0, 0), "base")
+    w.tube([(-0.7, 0, 0), (0.7, 0, 0)], 0.10, "chrome", 8)
+    for x in (-0.28, 0.28):
+        w.tube([(x, p[1], p[2]) for p in arc((0, 0, 0), 1.7, 0, 360, 16)], 0.09, "rust", 5, False)
+        for i in range(8):
+            a = math.tau * i / 8
+            w.tube([(x * 0.5, 0, 0), (x, math.cos(a) * 1.7, math.sin(a) * 1.7)], 0.045, "plate", 4)
+    for i in range(16):
+        a = math.tau * i / 16
+        w.box((0, math.cos(a) * 1.66, math.sin(a) * 1.66), (0.56, 0.3, 0.05), "cable", (math.degrees(a) + 90, 0, 0))
+    cage = Part("cage", (0, 0, -5.0), "base")
+    for s in (-1, 1):
+        for t in (-1, 1):
+            cage.tube([(s * 0.7, t * 0.7, -1.1), (s * 0.7, t * 0.7, 1.0), (0, 0, 1.5)], 0.05, "rust", 4)
+    cage.box((0, 0, -1.12), (1.6, 1.6, 0.1), "plate")
+    cage.box((0, 0, 1.02), (1.6, 1.6, 0.08), "rust")
+    cage.tube([(0, 0, 1.45), (0, 0, 4.4)], 0.04, "cable", 4)
+    cage.box((0.74, 0, -0.3), (0.05, 1.4, 1.0), "conduit")
+    cage.tube([(0, 0, 0.94), (0, 0, 0.78)], [0.08, 0.05], "amber", 6)
+    return [base, w, cage]
+
+
+def drill():
+    """It has been going down for longer than anyone has been counting."""
+    base = Part("base", (0, 0, 0))
+    base.tube([(0, 0, 0.6), (0, 0, 0.0), (0, 0, -0.8)], [2.2, 2.4, 1.5], "plate", 12)
+    for i in range(6):
+        a = math.tau * i / 6
+        c, s = math.cos(a), math.sin(a)
+        base.tube([(c * 2.2, s * 2.2, 0.2), (c * 2.6, s * 2.6, -2.0), (c * 1.8, s * 1.8, -4.2)], [0.16, 0.2, 0.12], "conduit" if i % 2 else "bone", 6)
+    turn = Part("rotor", (0, 0, -0.8), "base")
+    turn.tube([(0, 0, 0), (0, 0, -9.0)], 0.62, "chrome", 10)
+    for i in range(10):
+        turn.tube([(0, 0, -0.6 - i * 0.85), (0, 0, -0.86 - i * 0.85)], [0.74, 0.70], "brass" if i % 3 == 0 else "rust", 10)
+    for k in range(3):
+        a0 = math.tau * k / 3
+        pts = []
+        for i in range(22):
+            a = a0 + i * 0.52
+            r = 0.7 + min(i, 10) * 0.10
+            pts.append((math.cos(a) * r, math.sin(a) * r, -8.6 - i * 0.30))
+        turn.tube(pts, [0.22] * 18 + [0.19, 0.15, 0.10, 0.03], "rust", 5)
+        for p in pts[2::3]:
+            turn.box(p, (0.34, 0.34, 0.42), "teeth")
+    turn.tube([(0, 0, -9.0), (0, 0, -12.0), (0, 0, -15.4)], [0.62, 0.9, 0.06], "plate", 8)
+    for i in range(8):
+        a = math.tau * i / 8
+        turn.tube([(math.cos(a) * 0.95, math.sin(a) * 0.95, -11.6), (math.cos(a + 0.5) * 0.9, math.sin(a + 0.5) * 0.9, -12.8), (math.cos(a + 1.0) * 0.35, math.sin(a + 1.0) * 0.35, -14.6)], [0.05, 0.12, 0.03], "bone", 4)
+    for i in range(4):
+        a = math.tau * i / 4
+        turn.box((math.cos(a) * 0.64, math.sin(a) * 0.64, -2.0), (0.14, 0.14, 0.4), "ember", (0, 0, math.degrees(a)))
+    return [base, turn]
+
+
 def lens():
     """What a lighthouse keeps burning."""
     r = Part("rotor", (0, 0, 0))
@@ -463,7 +525,7 @@ def engine():
     return parts
 
 
-ALL = {f.__name__: f for f in (shepherd, thresher, counter, suture, heart, arm, gantry, maw, crane, sails, wheel, lens, engine)}
+ALL = {f.__name__: f for f in (shepherd, thresher, counter, suture, heart, arm, gantry, maw, crane, sails, wheel, winder, drill, lens, engine)}
 
 
 def main():

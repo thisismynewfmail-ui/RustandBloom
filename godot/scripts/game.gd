@@ -441,9 +441,18 @@ func _photograph() -> void:
 	var t := Time.get_ticks_msec()
 	RenderingServer.render_loop_enabled = false
 	world.budget_ms = 60.0
-	while Time.get_ticks_msec() - t < float(args.get("after", "8")) * 1000.0:
-		await get_tree().process_frame
-	while world.frame(0.0, player.cam.global_position) > 0 and Time.get_ticks_msec() - t < 90000:
+	# stand where a machine is bolted down, and look at it
+	var gear: Dictionary = world.gear_near(int(args["gear"])) if args.has("gear") else {}
+	var stand := Vector3.ZERO
+	if not gear.is_empty():
+		print("gear ", args["gear"], " at ", gear["at"], " in ", gear["place"], ", door ", gear["entry"])
+		stand = gear["at"] + Vector3(float(args.get("gx", "0")), float(args.get("gy", "0")), float(args.get("gz", "6")))
+		world.garden(true)
+		world.god(true)
+	while Time.get_ticks_msec() - t < float(args.get("after", "8")) * 1000.0 or world.frame(0.0, player.cam.global_position) > 0 and Time.get_ticks_msec() - t < 150000:
+		if stand != Vector3.ZERO:
+			world.player_at(stand)
+			player.look_at_point(gear["at"] + Vector3(0, float(args.get("gl", "0")), 0))
 		await get_tree().process_frame
 	if args.has("trip") and not newborn.is_empty():
 		# there and back: keep the world, forget it, and open it again

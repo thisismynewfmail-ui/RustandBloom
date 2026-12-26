@@ -124,6 +124,13 @@ func _unhandled_input(e: InputEvent) -> void:
 			game.sound("tick", 0.3)
 
 
+## Turn to face a point at once.
+func look_at_point(p: Vector3) -> void:
+	var d := p - cam.global_position
+	yaw = atan2(-d.x, -d.z)
+	pitch = clampf(atan2(d.y, Vector2(d.x, d.z).length()), -1.5, 1.5)
+
+
 func look_dir() -> Vector3:
 	return Basis.from_euler(Vector3(pitch, yaw, 0)) * Vector3.FORWARD
 

@@ -235,6 +235,23 @@ impl BloomWorld {
     fn loose_beast(&self, kind: i64, at: Vector3) -> i64 {
         self.stage(|st| { let seed = st.rng.next_u64(); st.spawn(kind as u8, conv::g3(at), seed) as i64 }).unwrap_or(0)
     }
+    /// Where the nearest machine of a kind is bolted down, and which way it faces.
+    #[func]
+    fn gear_near(&self, what: i64) -> VarDictionary {
+        use bloom_core::civ::canvas::MarkKind;
+        let (Some(land), me) = (&self.land, self.play.pos) else { return VarDictionary::new() };
+        let mut near: Vec<(f32, u16, u16)> = land.towns.iter().flat_map(|t| t.lots.iter().enumerate().filter(|l| l.1.geared && l.1.plot == 0).map(|(i, l)| ((l.stand.x as f32 - me.x).hypot(l.stand.z as f32 - me.z), t.place, i as u16))).collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (_, t, li) in near {
+            let p = land.raise(t, li);
+            let l = &land.towns[t as usize].lots[li as usize];
+            if let Some(m) = p.plan.c.marks.iter().find(|m| m.kind == MarkKind::Machine(what as u8)) {
+                let (x, z) = l.stand.point(m.at.0 as f32 + 0.5, m.at.2 as f32 + 0.5);
+                return vdict! { "at" => Vector3::new(x, (l.stand.y + m.at.1) as f32, z), "dir" => l.stand.dir(m.dir as u8) as i64, "entry" => Vector3::new(l.entry[0] as f32 + 0.5, l.entry[1] as f32, l.entry[2] as f32 + 0.5), "place" => land.history.places[t as usize].name.as_str() };
+            }
+        }
+        VarDictionary::new()
+    }
     /// Bring the night shift down on the player.
     #[func]
     fn raid(&self) -> i64 {

@@ -489,7 +489,7 @@ impl Engines {
             if self.all.contains_key(&k) {
                 continue;
             }
-            let name = match what { 0 => "sails", 1 => "wheel", 3 => "arm", 4 => "gantry", 5 => "maw", 6 => "heart", 7 => "crane", 8 => "lens", 9 => "engine", _ => continue };
+            let name = match what { 0 => "sails", 1 => "wheel", 2 => "winder", 3 => "arm", 4 => "gantry", 5 => "maw", 6 => "heart", 7 => "crane", 8 => "lens", 9 => "engine", 10 => "drill", _ => continue };
             let Some(mut rig) = Rig::load(name) else { continue };
             rig.node.set_transform(place(at, Quat::from_rotation_y(yaw), 1.0));
             parent.add_child(&rig.node);
@@ -519,6 +519,28 @@ impl Engines {
                     g.turn("rotor", Quat::from_rotation_z(e.was));
                 }
                 1 => g.turn("rotor", Quat::from_rotation_z(s * 0.7)),
+                2 => {
+                    // down for a while, and up again with whatever was found
+                    let k = (s * 0.045).fract();
+                    let deep = if k < 0.4 { k / 0.4 } else if k < 0.5 { 1.0 } else if k < 0.9 { 1.0 - (k - 0.5) / 0.4 } else { 0.0 };
+                    let deep = deep * deep * (3.0 - 2.0 * deep);
+                    g.slide("cage", Vec3::NEG_Y * deep * 7.0);
+                    g.turn("rotor", Quat::from_rotation_x(deep * 7.0 / 1.7));
+                    if (deep - e.was).abs() > 0.0 && (deep * 9.0).floor() != (e.was * 9.0).floor() {
+                        self.noise.push(("servo", e.at, 0.35));
+                    }
+                    e.was = deep;
+                }
+                10 => {
+                    let k = (s * 0.11).sin();
+                    e.was += dt * (1.6 + k * 0.9);
+                    g.turn("rotor", Quat::from_rotation_y(e.was));
+                    g.slide("rotor", Vec3::new((s * 23.0).sin() * 0.02, k * 0.9, (s * 19.0).cos() * 0.02));
+                    beat = 0.5 + 0.5 * k;
+                    if (s * 1.4).fract() < dt * 1.4 {
+                        self.noise.push(("metal", e.at, 0.7));
+                    }
+                }
                 8 => {
                     g.turn("rotor", Quat::from_rotation_y(s * 0.8));
                     beat = if night { 2.5 } else { 0.0 };
