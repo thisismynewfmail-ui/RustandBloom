@@ -456,7 +456,7 @@ fn yard(c: &mut Canvas, sh: &Shell, o: &Order, b: Body, r: &mut Rng) {
     let (w, d) = (c.w, c.d);
     let mut l = Lot { c, sh, o, b };
     // the way in
-    let wide = if a.front == Front::Grand { 2 } else if matches!(a.front, Front::Bay) { 2 } else { 0 };
+    let wide = if matches!(a.front, Front::Grand | Front::Bay) { 2 } else { 0 };
     for z in 0..entry.2.max(1) {
         for x in entry.0 - wide..=entry.0 + wide {
             if l.c.get(x, 0, z) == KEEP {

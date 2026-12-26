@@ -455,7 +455,7 @@ impl P {
         let r = Ramp::hard(frame);
         self.each(|_, x, y| {
             let (lx, ly) = (x % w, y % h);
-            if lx < fw || ly < fw || lx >= w - fw + 1 || ly >= h - fw + 1 {
+            if lx < fw || ly < fw || lx > w - fw || ly > h - fw {
                 return r.at(if lx == 0 || ly == 0 { 4 } else { 2 }).a(255);
             }
             let s = (lx + ly * 2) % (w + 5);
@@ -858,7 +858,7 @@ textures! {
     "crust" => |p| { p.soil(hx(0xC08A48), 0.7, 0.05); };
     "crumb" => |p| p.soil(hx(0xEED9A8), 0.5, 0.06);
     "cake" => |p| p.paint(|p, x, y| if y < 9 + (p.h(x / 3, 0, 1) * 5.0) as i32 { hx(0xF6D6DC) } else if (18..21).contains(&y) { hx(0xF2EAD6) } else { hx(0x8A5434) });
-    "cheese" => |p| { p.plaster(hx(0xEBC14E), 0.6); p.over(|p, x, y, c| { let (e, id, ox, oy) = p.cell(x, y, 5, 0.0); let _ = e; if id > 0.45 && ox.hypot(oy) < 0.26 { c.scale(0.78) } else { c } }) };
+    "cheese" => |p| { p.plaster(hx(0xEBC14E), 0.6); p.over(|p, x, y, c| { let (_, id, ox, oy) = p.cell(x, y, 5, 0.0); if id > 0.45 && ox.hypot(oy) < 0.26 { c.scale(0.78) } else { c } }) };
     "meat" => |p| { p.flesh(hx(0xB04840), 0.0); p.over(|p, x, y, c| if (p.n(x, y, 4, 8) - 0.5).abs() < 0.05 { hx(0xEBCFC0) } else { c }) };
     "cooked" => |p| p.soil(hx(0x8A5230), 0.8, 0.04);
     "fish" => |p| p.shingle(hx(0x8FA8B4), 4, 4, true);

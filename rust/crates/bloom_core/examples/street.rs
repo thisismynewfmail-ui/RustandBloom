@@ -171,7 +171,7 @@ fn main() {
             }
         }
         println!("   {n:5}x {} wanted ({g}) {f:.1} -> {t:.1}; stands on {near:?}; from there {ok} in {} legs, ends {:?}", st.soc.p(*id).given, way.len(), way.last().map(|w| w.at));
-        println!("           {}", st.explain(*id, *f, *t, 1.0));
+        println!("           {}", st.explain(*f, *t, 1.0));
     }
     let mut v: Vec<_> = acts.into_iter().collect();
     v.sort_by_key(|x| std::cmp::Reverse(x.1));

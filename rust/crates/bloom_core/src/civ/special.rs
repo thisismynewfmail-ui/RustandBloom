@@ -1458,14 +1458,13 @@ fn quarry(j: &mut Job) -> Out {
         // each ramp hugs one side
         let i = 1 + k * 2;
         for a in 0..6 {
-            let (x, z, up) = match k % 4 { 0 => (i + 4 + a, i + 1, W), 1 => (w - 2 - i, i + 4 + a, N), 2 => (w - 6 - i - a, d - 2 - i, E), _ => (i + 1, d - 6 - i - a, S) };
+            let (x, z) = match k % 4 { 0 => (i + 4 + a, i + 1), 1 => (w - 2 - i, i + 4 + a), 2 => (w - 6 - i - a, d - 2 - i), _ => (i + 1, d - 6 - i - a) };
             let y = -k * 3 - a / 2;
             if a / 2 < 3 {
                 c.put(x, y, z, if a % 2 == 0 { STONE } else { st(STONE, shape::SLAB) });
                 c.put(x, y - 1, z, STONE);
                 c.put(x, y - 2, z, STONE);
             }
-            let _ = up;
         }
     }
     j.prop(&mut c, p::CART, 3.0, 1.0, 1.5, 1.0);

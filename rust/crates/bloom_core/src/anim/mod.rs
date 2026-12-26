@@ -651,7 +651,7 @@ impl Animator {
             pose.rot[tb.i()] = rz(-side * if hold { 38.0 } else { 6.0 }) * ry(side * if hold { 35.0 } else { 0.0 });
         }
         fr = Frames::solve(&self.rest, pose);
-        self.look(pose, &fr, dt, d, bk.head, yaw_walk, hflin, crouch);
+        self.look(pose, &fr, dt, d, bk.head, hflin, crouch);
         fr = Frames::solve(&self.rest, pose);
         self.hands(pose, &mut fr, d, &local);
     }
@@ -798,7 +798,7 @@ impl Animator {
     /// Aim head, neck and eyes. Eyes jump first, the head follows, and past the
     /// neck's limit the body is asked to turn.
     #[allow(clippy::too_many_arguments)]
-    fn look(&mut self, pose: &mut Pose, fr: &Frames, dt: f32, d: &Drive, clip: [f32; 3], yaw_walk: f32, flinch: Vec3, crouch: f32) {
+    fn look(&mut self, pose: &mut Pose, fr: &Frames, dt: f32, d: &Drive, clip: [f32; 3], flinch: Vec3, crouch: f32) {
         let inv = Quat::from_rotation_y(d.yaw).inverse();
         let head = fr.pos(B::Head) + Vec3::new(0.0, 3.4 * self.shape.head_h / 13.0, 0.0);
         self.wander_t -= dt;
@@ -828,7 +828,6 @@ impl Animator {
         // cancel the body's motion so the head rides level
         let body = fr.rot(B::Chest) * Quat::from_rotation_y(cy);
         let level = Quat::IDENTITY.slerp(body.inverse(), 0.80);
-        let _ = yaw_walk;
         let tilt = 3.0 * self.shift.x + 5.0 * d.mood.love - 4.0 * d.mood.sadness;
         let aim = Quat::from_rotation_y(h.y) * Quat::from_rotation_x(h.x) * rz(-tilt) * euler(clip) * Quat::from_scaled_axis(flinch);
         let q = clamp_rot(level * aim, 1.5);
@@ -1073,7 +1072,7 @@ impl Animator {
                 }
                 fr = Frames::solve(&self.rest, q);
                 // chin up to see where we're going, but below the ceiling
-                self.look(q, &fr, dt, d, [-10.0, 0.0, 0.0], 0.0, Vec3::ZERO, 1.0);
+                self.look(q, &fr, dt, d, [-10.0, 0.0, 0.0], Vec3::ZERO, 1.0);
             }
             Stance::Climb => {
                 // the ladder drives the cycle, so hands really land on rungs
@@ -1095,7 +1094,7 @@ impl Animator {
                     q.rot[ft.i()] = l.lower.inverse() * rx(-6.0);
                 }
                 fr = Frames::solve(&self.rest, q);
-                self.look(q, &fr, dt, d, [-12.0, 0.0, 0.0], 0.0, Vec3::ZERO, 0.0);
+                self.look(q, &fr, dt, d, [-12.0, 0.0, 0.0], Vec3::ZERO, 0.0);
             }
             Stance::Swim => {
                 let t = self.clock * (2.2 + 1.6 * mv);
@@ -1172,7 +1171,7 @@ impl Animator {
                     q.rot[ft.i()] = rx(-24.0);
                 }
                 let fr = Frames::solve(&self.rest, q);
-                self.look(q, &fr, dt, d, [14.0, 0.0, 0.0], 0.0, Vec3::ZERO, 0.0);
+                self.look(q, &fr, dt, d, [14.0, 0.0, 0.0], Vec3::ZERO, 0.0);
             }
             Stance::Hang => {
                 // weight on the wrists: ribs lift, legs search for the floor
@@ -1199,7 +1198,7 @@ impl Animator {
                     self.reach(q, &mut fr, side, c + Vec3::new(side * 2.0 * k, 0.0, 0.0), 1.0, P::In, 0.85, A::Tgt);
                 }
                 fr = Frames::solve(&self.rest, q);
-                self.look(q, &fr, dt, d, [if tug { -6.0 } else { 20.0 }, 0.0, 0.0], 0.0, Vec3::ZERO, 0.0);
+                self.look(q, &fr, dt, d, [if tug { -6.0 } else { 20.0 }, 0.0, 0.0], Vec3::ZERO, 0.0);
             }
             _ => {}
         }

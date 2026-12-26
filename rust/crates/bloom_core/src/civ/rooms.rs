@@ -1130,7 +1130,7 @@ impl Floor<'_> {
             What::Prop(k) => {
                 let s = props::DEFS[k as usize].size;
                 let wide = ((s[0] - 8.0) / 32.0).ceil().max(1.0) as i32;
-                let step = if s[2] > 24.0 || k == p::PEW { 2 } else { 2 };
+                let step = 2;
                 let aisle = (q.x0 + q.x1) / 2;
                 let end = q.z1 - (q.d() / 4).clamp(3, 6) - 1;
                 for z in (q.z0 + 2..=end).step_by(step) {

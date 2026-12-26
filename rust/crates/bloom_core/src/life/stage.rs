@@ -809,7 +809,7 @@ impl Stage {
                     s.push_back(Step::Do { act: Act::Open, secs: 1.0, at: Some(Vec3::from(q.pos) + Vec3::Y * 0.9) });
                 }
                 s.push_back(Step::Hold { right: goods(what), left: 0 });
-                self.settle(a, &mut s, to, spot.is_some_and(|q| q.what == SpotKind::Seat), brisk);
+                self.settle(&mut s, to, spot.is_some_and(|q| q.what == SpotKind::Seat), brisk);
                 s.push_back(Step::Stay(Stay::Seat));
             }
             Goal::Relieve | Goal::Wash => {
@@ -833,7 +833,7 @@ impl Stage {
                 let stay = match a0 { THEATRE | MUSIC_HALL | BANDSTAND | ARENA => Stay::Watch, CLUB => Stay::Dance, GYM | ARCADE => Stay::Bench, _ => Stay::Mill };
                 s.push_back(Step::Go { to, ok: 1.6, pace: Pace::Walk });
                 if stay == Stay::Watch || a0 == CASINO {
-                    self.settle(a, &mut s, to, true, Pace::Walk);
+                    self.settle(&mut s, to, true, Pace::Walk);
                 }
                 s.push_back(Step::Stay(stay));
             }
@@ -845,7 +845,7 @@ impl Stage {
                     }
                     s.push_back(Step::Hold { right: goods(p::BOOK), left: 0 });
                 }
-                self.settle(a, &mut s, to, true, Pace::Walk);
+                self.settle(&mut s, to, true, Pace::Walk);
                 s.push_back(Step::Stay(Stay::Seat));
             }
             Goal::Worship => {
@@ -853,7 +853,7 @@ impl Stage {
                 s.push_back(Step::Stay(Stay::Pray));
             }
             Goal::Learn => {
-                self.settle(a, &mut s, to, true, Pace::Walk);
+                self.settle(&mut s, to, true, Pace::Walk);
                 s.push_back(Step::Stay(Stay::Study));
             }
             Goal::Play => {
@@ -949,8 +949,7 @@ impl Stage {
     }
 
     /// Find a chair and sit, or stand about if there is none.
-    fn settle(&mut self, a: &mut Live, s: &mut VecDeque<Step>, to: Vec3, chair: bool, pace: Pace) {
-        let _ = a;
+    fn settle(&mut self, s: &mut VecDeque<Step>, to: Vec3, chair: bool, pace: Pace) {
         if let Some((at, sit)) = self.seat_step(to, if chair { 4.0 } else { 9.0 }) {
             s.push_back(Step::Go { to: at, ok: 1.3, pace });
             s.push_back(sit);
@@ -1384,7 +1383,7 @@ impl Stage {
             }
             self.paths -= 1;
             if a.far.is_empty() && flat(to - a.pos).length() > 40.0 && a.tries == 0 {
-                a.far = self.streets(a.id, a.pos, to).into();
+                a.far = self.streets(a.pos, to).into();
             }
             // the next bend in the street, or the thing itself
             while a.far.front().is_some_and(|f| flat(*f - a.pos).length() < 5.0) {
@@ -1556,8 +1555,8 @@ impl Stage {
     }
 
     /// Where a journey breaks down, hop by hop: for whoever is mending the streets.
-    pub fn explain(&mut self, id: Id, from: Vec3, to: Vec3, ok: f32) -> String {
-        let v = self.streets(id, from, to);
+    pub fn explain(&mut self, from: Vec3, to: Vec3, ok: f32) -> String {
+        let v = self.streets(from, to);
         let legs = Legs { key: true, ..Default::default() };
         let mut at = from;
         let mut out = format!("{} bends", v.len());
@@ -1574,9 +1573,8 @@ impl Stage {
     }
 
     /// The way through town by street, as a handful of bends.
-    fn streets(&mut self, who: Id, from: Vec3, to: Vec3) -> Vec<Vec3> {
+    fn streets(&mut self, from: Vec3, to: Vec3) -> Vec<Vec3> {
         use std::cmp::Reverse;
-        let _ = who;
         let Some(t) = self.soc.land.town_at(from.x as i32, from.z as i32).or_else(|| self.soc.land.town_at(to.x as i32, to.z as i32)).cloned() else {
             // open country: straight on, a field at a time
             let d = to - from;

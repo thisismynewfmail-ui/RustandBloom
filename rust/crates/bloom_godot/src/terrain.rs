@@ -488,8 +488,7 @@ impl BloomTerrain {
     }
 
     /// Recompute light and meshes after blocks changed.
-    pub fn touched(&mut self, x: i32, y: i32, z: i32) {
-        let _ = y;
+    pub fn touched(&mut self, x: i32, z: i32) {
         // light reaches 15 blocks, so up to four columns are affected
         let mut seen = FxHashSet::default();
         for (dx, dz) in [(0, 0), (-15, 0), (15, 0), (0, -15), (0, 15), (-15, -15), (15, 15), (-15, 15), (15, -15)] {
@@ -684,7 +683,7 @@ impl BloomTerrain {
             c.rebuild_top();
             was
         };
-        self.touched(x, y, z);
+        self.touched(x, z);
         was as i32
     }
     #[func]

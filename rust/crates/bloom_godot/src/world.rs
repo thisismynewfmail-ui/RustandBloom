@@ -246,7 +246,7 @@ impl BloomWorld {
         }
         for e in &fresh {
             match e {
-                Event::Block { x, y, z } => terrain.clone().bind_mut().touched(*x, *y, *z),
+                Event::Block { x, z, .. } => terrain.clone().bind_mut().touched(*x, *z),
                 Event::Door { x, y, z } => terrain.clone().bind_mut().redraw(*x, *y, *z),
                 Event::Strike { who, part, dir, force } => cast.strike(*who, *part, *dir, *force),
                 _ => {}

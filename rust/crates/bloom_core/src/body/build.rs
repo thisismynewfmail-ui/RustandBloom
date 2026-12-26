@@ -931,8 +931,6 @@ fn face_wear(b: &mut Builder, s: &Shape, g: &Garment) {
                 b.slab(at(3.2 * q, 9.3, -0.7), sz(4.6, 3.8, 1.6), id, Vec2::ONE, Sw::Metal.uv(l), WHITE, &w);
                 b.slab(at(3.2 * q, 9.3, -1.6), sz(3.4, 2.7, 0.3), id, Vec2::ONE, Sw::Glass.uv(l), WHITE, &w);
             }
-            let h = s.head(3.6);
-            let _ = h;
             for (x, zz, sx, szz) in [(0.0f32, 7.0f32, 14.4f32, 0.5f32), (7.0, 0.0, 0.5, 14.0), (-7.0, 0.0, 0.5, 14.0)] {
                 b.slab(Vec3::new(x * k, s.chin + 9.3 * k, (zz - 0.35) * k), sz(sx, 1.4, szz), id, Vec2::ONE, white, c, &w);
             }

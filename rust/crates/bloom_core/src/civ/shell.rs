@@ -296,10 +296,8 @@ fn facade(c: &mut Canvas, sh: &mut Shell, q: &Run, y: i32, top: i32, front: bool
     let s = sh.st.clone();
     let (dx, dz) = q.out();
     let into = into_wall(q.dir);
-    let ch = top - y - 1;
     let attached = sh.attached[q.dir];
     let clear = |c: &Canvas, x: i32, k: i32, z: i32| matches!(c.get(x + dx, k, z + dz), KEEP | AIR);
-    let wood = |i: Id| fast()[i as usize].flags & f::WOOD != 0;
 
     // ---- corners and the belt between storeys
     for i in [0, q.len - 1] {
@@ -349,7 +347,6 @@ fn facade(c: &mut Canvas, sh: &mut Shell, q: &Run, y: i32, top: i32, front: bool
     windows(c, sh, q, y, top, r);
 
     // ---- what weather and poverty add
-    let _ = wood;
     for i in 0..q.len {
         let (x, z) = q.at(i);
         for k in y + 1..top {
@@ -372,7 +369,6 @@ fn facade(c: &mut Canvas, sh: &mut Shell, q: &Run, y: i32, top: i32, front: bool
             }
         }
     }
-    let _ = ch;
 }
 fn q_dir(d: u16) -> u16 {
     (d + 2) % 4
@@ -495,9 +491,6 @@ fn windows(c: &mut Canvas, sh: &Shell, q: &Run, y: i32, top: i32, r: &mut Rng) {
             Win::Lancet => {
                 if w == 2 {
                     // a pointed head out of two leaning stones
-                    let (lean, _) = if first { ((q.dir + 3) % 4, 0) } else { ((q.dir + 1) % 4, 0) };
-                    let lean = if q.dir == S || q.dir == W { (lean + 2) % 4 } else { lean };
-                    let _ = lean;
                     let side = if q.dir % 2 == 0 { if first { W } else { E } } else if first { N } else { S };
                     c.put(x, y + head, z, st(s.trim, shape::STAIR_TOP + side as u16));
                 }
