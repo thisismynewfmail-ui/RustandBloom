@@ -614,7 +614,7 @@ impl Stage {
         if there && !a.anchored {
             let to = Vec3::from(self.soc.errands[id as usize].as_ref().expect("checked").to);
             let me = a.pos;
-            let q = self.space.beside(&self.store, to, 2, |q| (q - me).length() * 0.2 + (q - to).length());
+            let q = self.step_off(to, 2, |q| (q - me).length() * 0.2 + (q - to).length());
             a.pos = q.unwrap_or(to);
         }
         a.was = a.pos;
@@ -689,6 +689,16 @@ impl Stage {
             pos += side * self.rng.range(-0.45, 0.45);
         }
         Some((pos, Step::Sit { at: pos, yaw: q.yaw, h }))
+    }
+
+    /// The nearest floor to step down onto from somewhere: on this side of the wall, not
+    /// out on the window ledge.
+    pub fn step_off(&mut self, at: Vec3, reach: i32, mut score: impl FnMut(Vec3) -> f32) -> Option<Vec3> {
+        let store = self.store.clone();
+        let mut r = Reader::new(&store);
+        let from = at + Vec3::Y * 1.3;
+        let q = self.space.beside(&store, at, reach, |q| score(q) + if space::sight(&mut r, from, q + Vec3::Y * 1.3) < 0.3 { 100.0 } else { 0.0 })?;
+        (space::sight(&mut Reader::new(&store), from, q + Vec3::Y * 1.3) >= 0.3).then_some(q)
     }
 
     /// A free bit of floor well inside a building, near something people use.
@@ -999,7 +1009,7 @@ impl Stage {
         a.stance = Stance::Stand;
         let f = a.pos + dir_of(a.yaw) * 0.7;
         let at = a.pos;
-        if let Some(p) = self.space.beside(&self.store, at, 2, |q| (q - f).length()) {
+        if let Some(p) = self.step_off(at, 2, |q| (q - f).length()) {
             a.pos = p;
         }
         a.seat = 0.0;
@@ -1540,6 +1550,10 @@ impl Stage {
             if a.tries > 6 {
                 return Reach::Cannot;
             }
+            if a.tries > 2 {
+                // caught on the corner of something: step over it
+                a.over = self.time + 2.5;
+            }
             push += Vec3::new(a.rng.range(-1.0, 1.0), 0.0, a.rng.range(-1.0, 1.0));
         }
         Reach::Going((dir * v + push).clamp_length_max(v.max(0.8)))
@@ -1700,6 +1714,7 @@ impl Stage {
         let spans = self.space.spans(&self.store, (a.pos.x.floor() as i32) >> 5, (a.pos.z.floor() as i32) >> 5);
         let store = self.store.clone();
         let mut r = Reader::new(&store);
+        self.sol.over = a.over >= self.time;
         self.sol.gather(&mut r, spans.as_ref().filter(|_| a.over < self.time), lo, hi);
         // a swimmer finds the shallows with their knees
         let step = if wet { 0.8 } else if a.touch.ground || a.stance == Stance::Climb { 0.62 } else { 0.35 };

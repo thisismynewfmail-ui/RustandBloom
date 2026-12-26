@@ -391,12 +391,15 @@ impl Space {
     pub fn path(&mut self, store: &Store, from: Vec3, to: Vec3, ok: f32, legs: &Legs, most: usize) -> (Vec<Way>, bool) {
         let mut last: Vec<((i32, i32), Option<Arc<Spans>>)> = Vec::with_capacity(16);
         let (mut sx, mut sz) = (from.x.floor() as i32, from.z.floor() as i32);
-        let mut first = self.stand(store, from).filter(|s| (s.height() - from.y).abs() < 1.3);
+        // (somebody pressed against a fence shares its square, but is not on top of it)
+        let mut aside = false;
+        let mut first = self.stand(store, from).filter(|s| (s.height() - from.y).abs() < 0.7);
         if first.is_none() {
             // half off a kerb or squeezed against a table: begin from the nearest sound footing
             if let Some(p) = self.beside(store, from, 1, |q| (q - from).length()) {
                 (sx, sz) = (p.x.floor() as i32, p.z.floor() as i32);
                 first = self.stand(store, p);
+                aside = true;
             }
         }
         if first.is_none() && legs.squeeze {
@@ -580,6 +583,11 @@ impl Space {
         }
         out.reverse();
         self.g = g;
+        if aside {
+            // clear of whatever they were pressed against, before anything else
+            out.insert(0, Way { at: Vec3::new(sx as f32 + 0.5, first.height(), sz as f32 + 0.5), gait: Gait::Walk, door: false });
+            return (out, done.is_some());
+        }
         if down {
             // no short cuts from up here
             out.insert(0, Way { at: Vec3::new(sx as f32 + 0.5, first.height(), sz as f32 + 0.5), gait: Gait::Drop, door: false });
@@ -713,6 +721,8 @@ pub struct Touch {
 #[derive(Default)]
 pub struct Solid {
     pub b: Vec<[f32; 6]>,
+    /// swinging a leg over: fences and low walls are no obstacle just now
+    pub over: bool,
     tmp: Vec<[f32; 6]>,
 }
 
@@ -742,7 +752,7 @@ impl Solid {
                     if s == AIR || matches!(k, Kind::Air | Kind::Plant | Kind::Crop | Kind::Liquid | Kind::Torch | Kind::Rail | Kind::Flat | Kind::Vine | Kind::Lantern | Kind::Chain | Kind::Ladder) {
                         continue;
                     }
-                    if matches!(k, Kind::Mat | Kind::Glass) && matches!(meta(s) & 31, shape::CARPET | 22..=25 | 28..=31) {
+                    if matches!(k, Kind::Mat | Kind::Glass) && matches!(meta(s) & 31, shape::CARPET | 22..=25 | 28..=31) || self.over && k == Kind::Mat && matches!(meta(s) & 31, shape::FENCE | shape::WALL) {
                         continue;
                     }
                     let c = links(s, r, x, y, z);

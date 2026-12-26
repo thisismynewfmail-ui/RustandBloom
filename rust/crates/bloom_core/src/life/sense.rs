@@ -856,7 +856,7 @@ impl Stage {
                     let w = a.rng.f32() * std::f32::consts::TAU;
                     let d = a.rng.range(2.0, r);
                     let to = home + Vec3::new(w.cos(), 0.0, w.sin()) * d;
-                    if let Some(q) = self.space.beside(&self.store, Vec3::new(to.x, home.y, to.z), 2, |q| (q - to).length()) {
+                    if let Some(q) = self.step_off(Vec3::new(to.x, home.y, to.z), 2, |q| (q - to).length()) {
                         a.far.clear();
                         a.goal = None;
                         a.tgt = None;
