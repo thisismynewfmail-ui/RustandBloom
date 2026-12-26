@@ -1387,7 +1387,7 @@ fn mine_head(j: &mut Job) -> Out {
     let h = 18;
     for q in [-1, 1] {
         for p in [-1, 1] {
-            c.line((cx + q * 5, 1, cz + p * 4), (cx + q * 2, h, cz + p), f);
+            c.strut((cx + q * 5, 1, cz + p * 4), (cx + q * 2, h, cz + p), f);
         }
     }
     for y in [6, 11] {
@@ -1833,7 +1833,7 @@ fn great_hall(j: &mut Job) -> Out {
     let ridge = eave + 1 + rise(half);
     for z in [z0 - 3, z1 + 3] {
         for q in [-1, 1] {
-            c.line((cx + q * 6, ridge - 7, z), (cx - q * 4, ridge + 5, z), s.frame);
+            c.strut((cx + q * 6, ridge - 7, z), (cx - q * 4, ridge + 5, z), s.frame);
         }
     }
     for z in z0 - 3..=z1 + 3 {
@@ -1846,8 +1846,8 @@ fn great_hall(j: &mut Job) -> Out {
             for y in 1..=22 {
                 c.put(x, y, z, s.frame);
             }
-            c.line((x, 18, z), (cx + q * 2, 23, z), s.frame);
-            c.line((x, 14, z), (cx + q * 12, 17, z), s.frame);
+            c.strut((x, 18, z), (cx + q * 2, 23, z), s.frame);
+            c.strut((x, 14, z), (cx + q * 12, 17, z), s.frame);
         }
         for x in cx - 7..=cx + 7 {
             c.put(x, 13, z, st(s.frame, shape::BEAM_X));
@@ -2095,7 +2095,7 @@ fn pit(j: &mut Job) -> Out {
     for q in [-1, 1] {
         for p in [-1, 1] {
             for k in 0..3 {
-                c.line((cx + q * 27, 1 + k, cz + p * 18), (cx + q * 5, h - 2 + k, cz + p * 4), STEEL_DARK);
+                c.strut((cx + q * 27, 1 + k, cz + p * 18), (cx + q * 5, h - 2 + k, cz + p * 4), STEEL_DARK);
             }
         }
         for y in [10, 18, 26] {

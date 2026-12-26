@@ -502,6 +502,10 @@ func _photograph() -> void:
 	if not gear.is_empty():
 		print("gear ", args["gear"], " at ", gear["at"], " in ", gear["place"], ", door ", gear["entry"])
 		stand = gear["at"] + Vector3(float(args.get("gx", "0")), float(args.get("gy", "0")), float(args.get("gz", "6")))
+		if args.has("gb"):
+			# in front of it: `gb` out, `gs` to the side
+			var f: Vector3 = [Vector3.FORWARD, Vector3.RIGHT, Vector3.BACK, Vector3.LEFT][gear["dir"]]
+			stand = gear["at"] + f * float(args["gb"]) + f.cross(Vector3.UP) * float(args.get("gs", "0")) + Vector3(0, float(args.get("gy", "0")), 0)
 		world.garden(true)
 		world.god(true)
 	# or outside a building: `lot=bakery back=9 up=2 side=0`; `in` steps inside

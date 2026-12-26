@@ -636,6 +636,7 @@ impl Planner<'_> {
         if self.s.coast {
             self.shore();
         }
+        self.mill();
         // the first of every trade, then roofs over heads, then more of the same, then the
         // fields; and whatever room is left goes to those still without a bed
         let mut seen = std::collections::HashSet::new();
@@ -947,6 +948,52 @@ impl Planner<'_> {
         }
     }
 
+    /// A water mill, if there is a bank to put one on: dry underneath, and the race
+    /// along its side close enough to the river to be fed by it.
+    fn mill(&mut self) {
+        if !builds(self.s.culture, WATERMILL) || self.s.people < 20 || !self.t.wet.iter().any(|w| *w) {
+            return;
+        }
+        for _ in 0..1 + (self.s.people > 160) as i32 {
+            let o = self.order(WATERMILL, self.s.wealth);
+            let (w, d) = plan::footprint(&o);
+            let mut best: Option<(f32, Stand)> = None;
+            for _ in 0..1400 {
+                let f = self.r.below(4);
+                let (sw, sd) = if f % 2 == 0 { (w, d) } else { (d, w) };
+                let k = self.t.n / 2 - 4;
+                let (x, z) = (self.s.x + self.r.int(-k, k - sw), self.s.z + self.r.int(-k, k - sd));
+                let s = Stand { x, y: 0, z, rot: f as u8, w, d };
+                let (mut lo, mut hi, mut ok) = (i16::MAX, i16::MIN, true);
+                'ground: for v in (0..d).step_by(2) {
+                    for u in (0..w).step_by(2) {
+                        let (px, pz) = s.cell(u, v);
+                        let Some(i) = self.i(px, pz).filter(|i| matches!(self.t.tile[*i], WILD | WALK) && !self.t.wet[*i]) else { ok = false; break 'ground };
+                        lo = lo.min(self.t.h2[i]);
+                        hi = hi.max(self.t.h2[i]);
+                    }
+                }
+                if !ok || hi - lo > 9 {
+                    continue;
+                }
+                // how much of the bank lies along the wheel's side
+                let wet = (0..d).filter(|v| (0..5).any(|k| { let (px, pz) = s.cell(w + k, *v); self.i(px, pz).is_some_and(|i| self.t.wet[i]) })).count() as f32 / d as f32;
+                if wet < 0.4 {
+                    continue;
+                }
+                let q = wet * 40.0 - (hi - lo) as f32 * 1.5 - self.dist((x + sw / 2) as f32, (z + sd / 2) as f32) * 0.3;
+                if best.as_ref().is_none_or(|b| q > b.0) {
+                    best = Some((q, Stand { y: (lo as i32).div_euclid(2), ..s }));
+                }
+            }
+            let Some((_, s)) = best else { return };
+            let (sw, sd) = s.span();
+            let (dx, dz) = DIR[s.rot as usize];
+            self.lane_to((s.x + sw / 2 + dx * (sw / 2 + 1), s.z + sd / 2 + dz * (sd / 2 + 1)));
+            self.claim(&o, s);
+        }
+    }
+
     /// Quays, boatyards and the light, where land meets water.
     fn shore(&mut self) {
         let c = self.s.culture;
@@ -1176,7 +1223,7 @@ impl Planner<'_> {
                 "mast" => &[RADIO_MAST],
                 "quarry" => &[QUARRY, SHACK],
                 "monument" => &[MONUMENT],
-                "mill" => &[WINDMILL, FIELD],
+                "mill" => &[WINDMILL, WATERMILL, FIELD],
                 "graveyard" => &[GRAVEYARD],
                 _ => &[RUIN],
             }

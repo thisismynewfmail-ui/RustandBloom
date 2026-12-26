@@ -402,11 +402,30 @@ impl BloomTerrain {
     /// Height of whatever is overhead in a 64 m square around `at`, for rain.
     pub fn roofs(&self, x0: i32, z0: i32) -> Vec<f32> {
         let mut v = vec![0.0; 64 * 64];
-        for z in 0..64 {
-            for x in 0..64 {
-                let (wx, wz) = (x0 + x, z0 + z);
-                if let Some(c) = self.store.col(wx >> 5, wz >> 5) {
-                    v[(z * 64 + x) as usize] = c.read().top[((wz & 31) << 5 | (wx & 31)) as usize] as f32;
+        for cz in z0 >> 5..=(z0 + 63) >> 5 {
+            for cx in x0 >> 5..=(x0 + 63) >> 5 {
+                let Some(c) = self.store.col(cx, cz) else { continue };
+                let c = c.read();
+                for wz in (cz << 5).max(z0)..((cz + 1) << 5).min(z0 + 64) {
+                    for wx in (cx << 5).max(x0)..((cx + 1) << 5).min(x0 + 64) {
+                        // light comes in through a glass roof; the rain does not
+                        let (x, z) = (wx & 31, wz & 31);
+                        let mut h = c.top[(z << 5 | x) as usize] as i32;
+                        let mut y = h;
+                        while y < HEIGHT {
+                            if let Sec::Same(s) = c.sec[(y >> 5) as usize] {
+                                if block::passable(s) {
+                                    y = (y | 31) + 1;
+                                    continue;
+                                }
+                            }
+                            if !block::passable(c.get(x, y, z)) {
+                                h = y + 1;
+                            }
+                            y += 1;
+                        }
+                        v[((wz - z0) * 64 + wx - x0) as usize] = h as f32;
+                    }
                 }
             }
         }
