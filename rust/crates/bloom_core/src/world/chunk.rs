@@ -60,6 +60,10 @@ pub struct Column {
     /// first y above the highest light-stopping block
     pub top: Box<[u8; 1024]>,
     pub props: Vec<Prop>,
+    /// cars, carts, bicycles and boats among them: set aside, for `life/drive` has them now
+    pub wheels: Vec<Prop>,
+    /// boxes of whatever stands here for the time being and is nobody's furniture, and whose
+    pub guests: Vec<(u32, [f32; 6])>,
     /// Changed by someone since generation, so it must be saved.
     pub edited: bool,
     /// Bumped on every change; meshes remember which version they show.
@@ -78,6 +82,8 @@ impl Column {
             lit: false,
             top: Box::new([0; 1024]),
             props: vec![],
+            wheels: vec![],
+            guests: vec![],
             edited: false,
             version: 1,
             ground: 1,
@@ -146,8 +152,12 @@ impl Store {
     pub fn col(&self, cx: i32, cz: i32) -> Option<ColRef> {
         self.cols.read().get(&(cx, cz)).cloned()
     }
-    pub fn insert(&self, c: Column) -> ColRef {
+    pub fn insert(&self, mut c: Column) -> ColRef {
         let k = (c.cx, c.cz);
+        if c.props.iter().any(|q| crate::life::drive::is_vehicle(q.kind)) {
+            let (w, p) = std::mem::take(&mut c.props).into_iter().partition(|q| crate::life::drive::is_vehicle(q.kind));
+            (c.wheels, c.props) = (w, p);
+        }
         let r = Arc::new(RwLock::new(c));
         self.cols.write().insert(k, r.clone());
         r

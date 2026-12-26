@@ -463,12 +463,18 @@ impl Motion {
         out
     }
 
+    /// How far the front wheels can sensibly be turned at this speed, radians.
+    pub fn reach(&self, spec: &Spec) -> f32 {
+        let v = self.speed();
+        let lock = spec.lock.to_radians().max(0.05);
+        let grip = if spec.leans() { 5.5 } else { 9.0 } * self.hold.max(0.25);
+        if v > 2.0 { lock.min((spec.base() * grip / (v * v)).atan() * 1.25 + 0.015) } else { lock }
+    }
+
     /// Hands on the wheel: quick when slow, slow when quick.
     fn wheel(&mut self, spec: &Spec, want: Want, dt: f32) {
         let v = self.speed();
-        let lock = spec.lock.to_radians();
-        let grip = if spec.leans() { 5.5 } else { 9.0 } * self.hold.max(0.25);
-        let most = if v > 2.0 { lock.min((spec.base() * grip / (v * v)).atan() * 1.25 + 0.015) } else { lock };
+        let most = self.reach(spec);
         let goal = want.turn.clamp(-1.0, 1.0) * most;
         let rate = (3.4 / (1.0 + v * 0.10)) * if goal.abs() < self.steer.abs() { 1.5 } else { 1.0 };
         self.steer += (goal - self.steer).clamp(-rate * dt, rate * dt);
@@ -872,6 +878,23 @@ pub fn bounds(make: Make, p: &Place) -> [f32; 6] {
     // a little less than it needs, or people could not pass between two at a slant
     let (w, l) = (half.x * c.abs() + half.z * s.abs(), half.x * s.abs() + half.z * c.abs());
     [p.pos.x - w, p.pos.y, p.pos.z - l, p.pos.x + w, p.pos.y + half.y, p.pos.z + l]
+}
+
+/// The height it would stand at here now, itself not counted among what is there.
+pub fn under(store: &Store, furn: Furniture, make: Make, p: &Place, lie: &mut Lie, own: &[[f32; 6]]) -> Option<f32> {
+    let half = make.spec().half();
+    let mut r = Reader::new(store);
+    let reach = half.x.max(half.z) + BALL;
+    if !lie.look(&mut r, furn, p.pos - Vec3::new(reach, 1.6, reach), p.pos + Vec3::new(reach, half.y, reach), p.pos.y, None) {
+        return Some(p.pos.y);
+    }
+    let mine = |b: [f32; 5]| own.iter().any(|o| o[0] == b[0] && o[2] == b[1] && o[3] == b[2] && o[5] == b[3]);
+    lie.tops.retain(|t| !mine(*t));
+    lie.flat = None;
+    let mut at = *p;
+    let mut m = Motion::default();
+    m.pose(&Body { make, laden: 1.0, power: 0.0, top: 0.0, held: false, down: false }, &mut at, lie);
+    m.felt.then_some(at.pos.y)
 }
 
 /// Room to stand it here: nothing in the way, and floor under every wheel.

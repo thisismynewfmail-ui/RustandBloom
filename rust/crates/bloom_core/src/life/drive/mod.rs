@@ -1,15 +1,19 @@
 //! Everything with wheels, and the boats.
+pub mod chauffeur;
 pub mod fleet;
 pub mod makes;
 pub mod motion;
 pub mod road;
+pub mod roll;
 pub mod trip;
 #[cfg(test)]
 mod tests;
+pub use chauffeur::Auto;
 pub use fleet::*;
 pub use makes::*;
 pub use motion::*;
-pub use trip::Trip;
+pub use roll::Sweep;
+pub use trip::{cruise, Trip};
 
 use crate::world::wheels::{keeps_left, Dress};
 use glam::Vec3;
@@ -54,11 +58,4 @@ pub struct Shape {
     pub oars: [f32; 2],
     /// nobody has moved it for a while
     pub still: bool,
-}
-
-/// Somebody is driving it somewhere.
-#[derive(Clone, Debug, Default)]
-pub struct Auto {
-    /// where it is to be left, and facing which way
-    pub end: (Vec3, f32),
 }

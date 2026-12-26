@@ -140,9 +140,11 @@ fn no_wall_is_gone_through() {
             assert!(t.bangs.iter().any(|b| matches!(b, Bang::Wall { speed, .. } if *speed > 6.0)), "{} never noticed", s.name);
             // it can back out again
             let at = t.p.pos;
-            // (a horse will not push a cart backwards, but it can be led round)
-            let out = if s.power == Power::Beast { Want { gas: 1.0, turn: if yaw < 0.0 { -1.0 } else { 1.0 }, hand: false } } else { gas(-1.0) };
-            t.go(out, 4.0, |_| {});
+            t.go(gas(-1.0), 4.0, |_| {});
+            if s.power == Power::Beast {
+                // (a horse does not care to go backwards, but it can be led round)
+                t.go(Want { gas: 1.0, turn: if yaw < 0.0 { -1.0 } else { 1.0 }, hand: false }, 4.0, |_| {});
+            }
             assert!((t.p.pos - at).length() > 1.0, "{} is stuck in the wall from {yaw}: {at} then {}", s.name, t.p.pos);
         }
     }
@@ -328,7 +330,7 @@ fn draw_the_nets() {
         let n = t.n as usize;
         let k = 3usize;
         let mut px = vec![0u8; n * k * n * k * 3];
-        let mut dot = |x: f32, z: f32, c: [u8; 3], px: &mut Vec<u8>| {
+        let dot = |x: f32, z: f32, c: [u8; 3], px: &mut Vec<u8>| {
             let (a, b) = (((x - t.x0 as f32) * k as f32) as i32, ((z - t.z0 as f32) * k as f32) as i32);
             if a >= 0 && b >= 0 && a < (n * k) as i32 && b < (n * k) as i32 { let i = (b as usize * n * k + a as usize) * 3; px[i..i + 3].copy_from_slice(&c) }
         };

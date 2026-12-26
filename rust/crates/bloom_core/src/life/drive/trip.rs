@@ -254,6 +254,18 @@ impl Society {
         None
     }
 
+    /// They have driven out of sight: the rest of the way is reckoned.
+    pub(crate) fn carry_on(&mut self, id: Id, mut t: Trip) {
+        if let Some(e) = &mut self.errands[id as usize] {
+            let len = (e.until - e.arrive).max(5.0);
+            t.set_out = e.set_out;
+            (e.arrive, e.until) = (t.arrive, t.arrive + len);
+            let until = e.until;
+            self.fleet.trips.insert(id, t);
+            self.expect(id, until);
+        }
+    }
+
     /// Whatever has got somewhere since last time stands there now. Once in a while is enough.
     pub fn roll_on(&mut self) {
         let now = self.clock.t;

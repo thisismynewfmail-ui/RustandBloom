@@ -67,6 +67,9 @@ pub struct Vehicle {
     /// lies on its side
     #[serde(default, skip_serializing_if = "no")]
     pub down: bool,
+    /// how many it has to pull it, when it is of the sort that is pulled
+    #[serde(default, skip_serializing_if = "none8")]
+    pub horses: u8,
     /// moved, used or changed since the world was made
     #[serde(default, skip_serializing_if = "no")]
     pub touched: bool,
@@ -114,6 +117,9 @@ pub struct Vehicle {
 fn none(i: &u32) -> bool {
     *i == 0
 }
+fn none8(i: &u8) -> bool {
+    *i == 0
+}
 fn nought(f: &f32) -> bool {
     *f == 0.0
 }
@@ -134,7 +140,7 @@ impl Vehicle {
         let harm = Harm { front: if h(1) < worn { h(2) * 0.4 } else { 0.0 }, left: if h(3) < worn { h(4) * 0.4 } else { 0.0 }, right: if h(5) < worn { h(6) * 0.35 } else { 0.0 }, rear: if h(7) < worn { h(8) * 0.35 } else { 0.0 }, works: h(9) * worn * 0.6, lamps: (h(10) < worn * 0.4) as u8, ..Harm::default() };
         Vehicle {
             id, make, culture, tier, seed, pos, yaw, owner: 0, house: None, fuel: 0.25 + 0.7 * h(11), harm, dirt: 0.05 + 0.3 * h(12) * (1.0 - tier as f32 * 0.18), blood: 0.0, locked: false, lit: false, boot: Bag::default(),
-            spot: (pos, yaw), thief: 0, far: 0.0, down: false, touched: false, placed: false, m: Motion::default(), crew: [0; 6], team: vec![], want: Want::default(), on: false, open: [0.0; 6], ajar: [0.0; 6], horn: 0.0,
+            spot: (pos, yaw), thief: 0, far: 0.0, down: false, horses: make.spec().team as u8, touched: false, placed: false, m: Motion::default(), crew: [0; 6], team: vec![], want: Want::default(), on: false, open: [0.0; 6], ajar: [0.0; 6], horn: 0.0,
             blink: 0, beacon: false, told: vec![], news: true, auto: None, hush: 0.0,
         }
     }
@@ -385,6 +391,8 @@ pub struct Fleet {
     pub near: Vec<Vid>,
     /// where the player stands, once there is one
     pub eye: Option<Vec3>,
+    /// what the player sits in
+    pub mine: Option<Vid>,
     nets: FxHashMap<u16, (Arc<road::Net>, bool)>,
     /// for whatever was never a prop: always even
     pub next: u32,

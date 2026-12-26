@@ -48,6 +48,10 @@ pub enum Step {
     Rescue { who: Id },
     /// what is felt, done with the whole body
     Show { act: Act, stance: Stance, secs: f32 },
+    /// into the driver's seat of whatever one is standing beside
+    Board(u32),
+    /// and off, to the kerb nearest to where the errand is
+    Drive(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -249,6 +253,13 @@ pub struct Live {
     pub stumble: f32,
     /// when something they feel may next get the better of them
     pub show_t: f32,
+    // ---- wheels (`drive`)
+    /// sitting in something: which, and in which seat
+    pub ride: Option<(u32, u8)>,
+    /// jumping out of the way: how fast, and until when
+    pub leap: Option<(Vec3, f32)>,
+    /// when they will next look out for traffic
+    pub leap_t: f32,
 }
 
 /// How someone is held.
@@ -331,6 +342,9 @@ impl Live {
             dizzy: 0.0,
             stumble: 0.0,
             show_t: 6.0,
+            ride: None,
+            leap: None,
+            leap_t: 0.0,
         }
     }
     pub fn eye(&self) -> Vec3 {

@@ -50,10 +50,12 @@ pub struct You {
     pub hand: Vec3,
     /// hauling in a chain
     pub reel: bool,
+    /// hands and feet, when they are at the wheel of something
+    pub drive: Option<super::drive::Want>,
 }
 impl Default for You {
     fn default() -> Self {
-        You { pos: Vec3::ZERO, eye: Vec3::Y * 1.6, vel: Vec3::ZERO, yaw: 0.0, look: Vec3::NEG_Z, crouch: false, tall: 1.7, held: 0, drawn: false, lit: 1.0, in_talk: false, here: false, noise: 0.0, hand: Vec3::Y, reel: false }
+        You { pos: Vec3::ZERO, eye: Vec3::Y * 1.6, vel: Vec3::ZERO, yaw: 0.0, look: Vec3::NEG_Z, crouch: false, tall: 1.7, held: 0, drawn: false, lit: 1.0, in_talk: false, here: false, noise: 0.0, hand: Vec3::Y, reel: false, drive: None }
     }
 }
 
@@ -83,6 +85,10 @@ pub enum Event {
     Popped { who: Id, at: Vec3 },
     /// the player's own arm, jerked by whoever is on the other end of the chain
     Tugged { dir: Vec3, force: f32 },
+    /// the player has been knocked off their feet, or out of a saddle, and flies
+    Thrown { at: Vec3, vel: Vec3 },
+    /// what the player sits in has hit something
+    Jolt { force: f32 },
 }
 
 /// All that the screen needs to know to show one person this instant.
@@ -238,6 +244,11 @@ pub struct Stage {
     pub next_thing: u32,
     /// props made since the world began count from here
     pub next_prop: u32,
+    pub(super) yard_t: f32,
+    /// the ground round whichever vehicle is being thought about
+    pub(super) lie: super::drive::Lie,
+    /// stretches of road with something coming along them
+    pub(super) sweeps: Vec<super::drive::Sweep>,
 }
 
 /// What a body's state does to its face.
@@ -262,13 +273,13 @@ pub fn signs(q: &Person, lit: f32) -> crate::anim::expr::Signs {
 }
 
 /// What a step is spent on.
-pub const CHORES: [&str; 9] = ["the diary", "comings and goings", "letters", "people", "beasts", "water and growth", "bodies", "doors", "thinking"];
+pub const CHORES: [&str; 10] = ["the diary", "comings and goings", "letters", "people", "beasts", "water and growth", "bodies", "doors", "thinking", "wheels"];
 
 /// Milliseconds spent on each chore: this step, and the worst lately.
 #[derive(Clone, Debug, Default)]
 pub struct Laps {
-    pub now: [f32; 9],
-    pub worst: [f32; 9],
+    pub now: [f32; 10],
+    pub worst: [f32; 10],
 }
 struct Stopwatch {
     l: Laps,
@@ -349,6 +360,9 @@ impl Stage {
             gifts: 0,
             next_thing: 0,
             next_prop: 1 << 31,
+            yard_t: 0.0,
+            lie: Default::default(),
+            sweeps: vec![],
         }
     }
 
@@ -394,6 +408,8 @@ impl Stage {
         t.lap(3);
         self.roam(dt);
         t.lap(4);
+        self.roll(dt);
+        t.lap(9);
         self.catch_up(dt);
         self.run_water(dt);
         self.grow_things(dt);
@@ -429,6 +445,7 @@ impl Stage {
         }
         self.pull_chains(dt);
         self.roam(dt);
+        self.roll(dt);
         self.events.clear();
     }
 
@@ -620,6 +637,7 @@ impl Stage {
         for (c, _) in a.doors.drain(..) {
             self.swing(c, false);
         }
+        let trip = self.drive_out(&mut a);
         let q = self.soc.p_mut(a.id);
         q.at = a.pos.into();
         q.yaw = a.yaw;
@@ -639,6 +657,9 @@ impl Stage {
                 m.add(n, heat.get(n) * 0.3);
             }
             self.soc.resume(a.id);
+            if let Some(t) = trip {
+                self.soc.carry_on(a.id, t);
+            }
         }
     }
 
@@ -652,8 +673,18 @@ impl Stage {
         let there = self.soc.errands[id as usize].as_ref().is_some_and(|e| e.arrive <= clock.t);
         // (somebody who only wonders whether they are held goes about their day like anybody)
         let kept = self.soc.p(id).plight.is_some() && self.soc.errands[id as usize].as_ref().is_none_or(|e| e.goal == Goal::Captive);
+        let drives = if there || kept { None } else { self.drive_in(id) };
+        if drives == Some(false) {
+            return;
+        }
         let mut a = self.body_of(id, w);
-        if !there && !kept {
+        if drives.is_some() {
+            let v = self.soc.fleet.trips.get(&id).map_or(0, |t| t.id);
+            (a.ride, a.anchored) = (Some((v, 0)), true);
+            if let Some(v) = self.soc.fleet.get(v) {
+                (a.pos, a.yaw) = v.sits(0);
+            }
+        } else if !there && !kept {
             // on the way: put them on the nearest street, for halfway between an upper floor and
             // the road is nowhere at all, and a straight line may cross a river
             let (x, z) = (w.x.floor() as i32, w.z.floor() as i32);
@@ -849,6 +880,13 @@ impl Stage {
 
     /// Work out what an errand means in steps.
     pub fn script(&mut self, a: &mut Live, there: bool) {
+        self.plot(a, there);
+        if !there {
+            // and what to get there in, if it is far
+            self.by_car(a);
+        }
+    }
+    fn plot(&mut self, a: &mut Live, there: bool) {
         a.plan.clear();
         a.halt();
         a.haul = 1.15;
@@ -1215,6 +1253,11 @@ impl Stage {
         if a.posed {
             return;
         }
+        if a.ride.is_some() {
+            self.riding(a, dt);
+            self.live_through(a, dt);
+            return;
+        }
         if a.bound == Bound::Hung && a.stance == Stance::Hang {
             // nothing to do but hang there, and now and then to fight it
             if a.rng.chance(dt * 0.35) {
@@ -1222,6 +1265,15 @@ impl Stage {
             }
             self.drift(a, want, dt);
             return;
+        }
+        if let Some((v, till)) = a.leap {
+            // in mid-air, or as good as
+            if self.time < till {
+                a.act = Act::None;
+                self.drift(a, v, dt);
+                return;
+            }
+            a.leap = None;
         }
         let react = a.react;
         if a.bound == Bound::Led && !matches!(react, React::Held { .. } | React::Down { .. } | React::Fight { .. }) {
@@ -1329,6 +1381,12 @@ impl Stage {
             Step::Go { to, ok, pace } => match self.go(a, *to, *ok, *pace, dt) {
                 Reach::Going(v) => want = v,
                 Reach::There => done = true,
+                Reach::Cannot if a.plan.iter().any(|s| matches!(s, Step::Board(_))) => {
+                    // the car cannot be got at: then without it
+                    a.plan.pop_front();
+                    self.on_foot(a);
+                    return Vec3::ZERO;
+                }
                 Reach::Cannot => {
                     // there is no way: think of something else to do
                     self.lost += 1;
@@ -1457,6 +1515,12 @@ impl Stage {
             Step::Stay(k) => {
                 self.arrive(a);
                 want = self.stay(a, *k, dt);
+            }
+            Step::Board(id) => done = self.board(a, *id),
+            Step::Drive(_) => {
+                // (one does that sitting in it)
+                self.on_foot(a);
+                return Vec3::ZERO;
             }
             Step::Show { act, stance, secs } => {
                 (a.act, a.stance, a.rate, a.tgt) = (*act, *stance, 1.0, None);
@@ -2000,6 +2064,11 @@ impl Stage {
                 self.turn(a, yaw_of(there - flat(me)), dt);
                 return Reach::Going(Vec3::ZERO);
             }
+        }
+        // nobody steps out in front of a lorry who has seen it
+        if !matches!(a.react, React::Flee { .. } | React::Fight { .. }) && self.traffic(me, dir) {
+            a.stuck = 0.0;
+            return Reach::Going(Vec3::ZERO);
         }
         // step round people, or when it is too tight for that, edge past them
         let ease = (1.15 - a.stuck * 1.3).clamp(0.10, 1.0);

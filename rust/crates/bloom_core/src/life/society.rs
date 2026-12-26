@@ -469,6 +469,11 @@ impl Society {
         self.roll_on();
     }
 
+    /// Look in on them again at such a time.
+    pub(super) fn expect(&mut self, id: Id, at: f64) {
+        self.queue.push(Reverse((ticks(at), id)));
+    }
+
     /// Put someone back in the diary after they have been in sight.
     pub fn resume(&mut self, id: Id) {
         if self.live.remove(&id) && self.people[id as usize].alive() {
