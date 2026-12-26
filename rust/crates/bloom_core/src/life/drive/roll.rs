@@ -317,6 +317,16 @@ impl Stage {
             }
             v.news |= v.open != v.ajar;
             v.hush = (v.hush - dt).max(0.0);
+            // whoever has been lifted out of it by some other hand is not in it any more
+            for i in 0..v.crew.len() {
+                let c = v.crew[i];
+                if c > PLAYER && self.get(c).is_none_or(|a| a.ride.is_none_or(|r| r.0 != id)) {
+                    v.crew[i] = 0;
+                    if i == 0 {
+                        (v.auto, v.on, v.beacon, v.blink) = (None, false, false, 0);
+                    }
+                }
+            }
             // ---- hands and feet
             let who = v.crew[0];
             v.want = match who {

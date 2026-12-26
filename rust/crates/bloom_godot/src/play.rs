@@ -342,7 +342,7 @@ impl BloomWorld {
             "wellbeing" => wellbeing(&p.need, &p.mood), "mood" => p.mood.top().0, "expecting" => p.expecting.is_some(), "partner" => if p.partner > 0 { who(p.partner) } else { String::new() }.as_str(),
             "blood_type" => g.map_or(String::new(), |_| "".into()).as_str(), "height" => g.map_or(0.0, |g| g.height), "wanted" => p.wanted, "favourite" => p.favourite, "follows" => p.follows == PLAYER,
             "ties" => &ties, "memory" => &mem, "skills" => &skills, "needs" => &needs, "moods" => &moods, "bag" => &bag, "wear" => &wear, "standing" => p.tie(PLAYER).map_or(0.0, |t| t.like), "love" => p.tie(PLAYER).map_or(0.0, |t| t.love),
-            "crowded" => p.crowded, "collared" => st.leash(id).is_some(), "plight" => &plight, "places" => &places, "dreads" => &dreads, "seen" => &seen, "fate" => &fate, "word" => word.as_str(), "warm" => social.map_or(0.5, |s| s.warm), "loud" => social.map_or(0.3, |s| s.loud),
+            "crowded" => p.crowded, "collared" => st.leash(id).is_some(), "riding" => st.get(id).is_some_and(|a| a.ride.is_some()), "plight" => &plight, "places" => &places, "dreads" => &dreads, "seen" => &seen, "fate" => &fate, "word" => word.as_str(), "warm" => social.map_or(0.5, |s| s.warm), "loud" => social.map_or(0.3, |s| s.loud),
         })
     }
 

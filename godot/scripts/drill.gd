@@ -301,7 +301,7 @@ func _find(grown := true) -> int:
 			if id < 2:
 				break
 			var p: Dictionary = game.world.person(id)
-			if p.get("adult", false) == grown and p.get("alive", false) and not p["collared"] and "Talk" in game.world.verbs_for(id) and game.world.head_of(id) != Vector3.ZERO:
+			if p.get("adult", false) == grown and p.get("alive", false) and not p["collared"] and not p.get("riding", false) and "Talk" in game.world.verbs_for(id) and game.world.head_of(id) != Vector3.ZERO:
 				return id
 		await _wait(0.5)
 	return 0

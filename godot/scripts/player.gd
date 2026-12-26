@@ -124,6 +124,7 @@ func inhabit(w: BloomWorld) -> void:
 	hand.add_child(rigs[0])
 	w.add_child(rigs[1])
 	w.add_child(rigs[2])
+	w.add_child(rigs[4])
 	portrait.add_child(rigs[3])
 	alive = true
 

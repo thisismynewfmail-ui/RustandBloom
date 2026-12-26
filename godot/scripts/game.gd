@@ -709,6 +709,8 @@ func _photograph() -> void:
 			world.player_at(world.settle(h * Vector3(1, 0, 1) + d.normalized().rotated(Vector3.UP, 0.25) * (1.0 + back * (k + 1) / 3.0) + Vector3(0, from.y, 0)))
 			player.look_at_point(h - Vector3(0, float(args.get("low", "0.35")), 0))
 			await _linger(0.8)
+	if args.has("drive"):
+		await _behind_the_wheel()
 	if args.has("wait"):
 		# let it run: `wait=4` seconds of life
 		var g0 := Time.get_ticks_msec()
@@ -749,6 +751,29 @@ func _photograph() -> void:
 	get_viewport().get_texture().get_image().save_png(args["shot"])
 	print("photographed; %d people on screen" % world.cast_size().x)
 	get_tree().quit()
+
+
+## A seat in something: `drive=city_car` (or `like` whatever people have here), `lamps`, `go=2` seconds of
+## the pedal, `chase` to see it from behind, `side=30` to look so far to the left.
+func _behind_the_wheel() -> void:
+	var at: Vector3 = world.settle(world.player_spot())
+	var make: String = String(args["drive"]).replace("_", " ")
+	var id: int = world.loose_wheels(make, at, player.yaw, int(args.get("culture", "0")), int(args.get("tier", "2")), int(args.get("paint", "7")))
+	await _linger(1.0)
+	print("in it: ", world.climb_in(id, int(args.get("seat", "0"))), ", at ", world.wheels_near(at, "").get("at", Vector3.ZERO))
+	await _linger(1.0)
+	if args.has("lamps"):
+		world.player_lamps(false)
+	if args.has("chase"):
+		player.third = int(args["chase"])
+	if args.has("go"):
+		Input.action_press("forward")
+		await get_tree().create_timer(float(args["go"])).timeout
+		Input.action_release("forward")
+	if args.has("turn"):
+		Input.action_press("left" if float(args["turn"]) > 0.0 else "right")
+	player.yaw += deg_to_rad(float(args.get("side", "0")))
+	player.pitch = deg_to_rad(float(args.get("pitch", "-4")))
 
 
 ## Many screens in one go: `tour=bag,meet,talk,...`, each saved beside the first.
