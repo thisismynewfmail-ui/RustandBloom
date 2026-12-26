@@ -21,6 +21,8 @@ func _ready() -> void:
 		"strip": _strip()
 		"acts": _acts()
 		"moods": _moods()
+		"ages": _ages()
+		"marks": _marks()
 	for i in 6:
 		await get_tree().process_frame
 	if args.has("out"):
@@ -140,6 +142,8 @@ const STRIPS := {
 	"low": [{"stance": "crouch", "speed": 0.9, "span": 1.1, "view": 70.0}, {"stance": "crawl", "speed": 0.7, "span": 1.1, "view": 70.0}, {"stance": "climb", "span": 1.3, "view": 140.0, "warm": 1.5}],
 	"hurt": [{"strike": "Chest", "dir": Vector3(0.2, 0, 1), "force": 40.0, "span": 1.2, "view": 35.0, "mood": {"pain": 0.8}}, {"strike": "Head", "dir": Vector3(0.1, 0, 1), "force": 26.0, "span": 1.2, "view": 35.0, "mood": {"pain": 0.9}, "ruined_r": 1.0}, {"speed": 0.8, "hurt_lleg": 0.8, "span": 1.3, "view": 40.0, "mood": {"pain": 0.6}}],
 	"rest": [{"stance": "sit", "view": 60.0, "span": 3.0}, {"stance": "floor", "view": 60.0, "span": 3.0}, {"stance": "side", "seat": 0.0, "view": 60.0, "span": 3.0}],
+	"air": [{"stance": "swim", "speed": 1.0, "view": 80.0, "span": 1.6, "lift": 0.6}, {"stance": "hang", "view": 30.0, "span": 2.4, "lift": 0.5}, {"stance": "fall", "view": 40.0, "span": 1.4, "lift": 0.6}],
+	"down": [{"stance": "kneel", "view": 50.0, "span": 3.0}, {"stance": "lie", "seat": 0.0, "view": 60.0, "span": 3.0}, {"stance": "down", "view": 60.0, "span": 3.0}],
 }
 
 
@@ -180,9 +184,28 @@ func _moods() -> void:
 		Strip.fill([r], {"mood": moods[i], "warm": 1.25}, 1.0, 0.0)
 		r.position = Vector3((i % 5 - 2) * 0.72, (1 - i / 5) * 0.86, 0)
 		r.rotation.y = deg_to_rad(-8)
-		_mask_below(r, 0.62)
 	_camera(Vector3(0, 1.88, -6.2), Vector3(0, 1.83, 0), 21.0)
 
 
-func _mask_below(_r: NpcRig, _y: float) -> void:
-	pass
+## The same two people from the cradle to the end.
+func _ages() -> void:
+	var years := [3.0, 6.0, 9.0, 12.0, 15.0, 18.0, 28.0, 45.0, 62.0, 80.0]
+	for row in 2:
+		for i in years.size():
+			var r := _rig()
+			r.build_random(int(args.get("seed", "4")) + row, row == 1, args.get("tag", "hearth"), 0.5, years[i])
+			r.rest_pose(0.16)
+			r.position = Vector3((4.5 - i) * 0.95, 0, row * 2.4)
+			r.rotation_degrees.y = -10
+	_camera(Vector3(0, 2.6, -8.4), Vector3(0, 0.85, 0.7), 38.0)
+
+
+## Every kind of wound, through clothes and on skin, fresh and healed.
+func _marks() -> void:
+	for i in 4:
+		var r := _rig()
+		r.build_marked(0.0 if i < 2 else 0.9, i % 2 == 1)
+		r.rest_pose(0.16)
+		r.position = Vector3((1.5 - i) * 1.05, 0, 0)
+		r.rotation_degrees.y = -12
+	_camera(Vector3(0, 1.35, -5.4), Vector3(0, 0.84, 0), 26.0)

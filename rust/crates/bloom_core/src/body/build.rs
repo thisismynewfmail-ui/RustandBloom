@@ -30,7 +30,7 @@ pub struct PersonLook {
     #[serde(skip)]
     pub severed: Vec<B>,
     /// An imported player skin, worn in place of shirt, trousers and shoes.
-    #[serde(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guise: Option<Arc<Guise>>,
 }
 impl PersonLook {
