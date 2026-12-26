@@ -119,6 +119,24 @@ impl Canvas {
             self.put(f(a.0, b.0), f(a.1, b.1), f(a.2, b.2), s);
         }
     }
+    /// A timber or girder at a slant: every block of it touches the last face to face, so
+    /// it could stand.
+    pub fn strut(&mut self, a: (i32, i32, i32), b: (i32, i32, i32), s: State) {
+        let n = (b.0 - a.0).abs().max((b.1 - a.1).abs()).max((b.2 - a.2).abs()).max(1);
+        let mut at = a;
+        self.put(at.0, at.1, at.2, s);
+        for i in 1..=n {
+            let f = |p: i32, q: i32| ((p * (n - i) + q * i) as f32 / n as f32).round() as i32;
+            let to = (f(a.0, b.0), f(a.1, b.1), f(a.2, b.2));
+            // up first, then across
+            for step in [(at.0, to.1, at.2), (to.0, to.1, at.2), to] {
+                if step != at {
+                    self.put(step.0, step.1, step.2, s);
+                    at = step;
+                }
+            }
+        }
+    }
     pub fn is_solid(&self, x: i32, y: i32, z: i32) -> bool {
         let g = self.get(x, y, z);
         g != KEEP && full_opaque(g)

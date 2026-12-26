@@ -43,10 +43,10 @@ pub struct Thing {
 
 /// Anywhere items can be kept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Box_ { Me, Lot(u16, u16), Chest(i32, i32, i32), Person(Id) }
+pub enum Box_ { Me, Lot(u16, u16), Chest(i32, i32, i32), Person(Id), Room(u32) }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, Play, Wash, Relieve, Cook, Open, Close, Knock, Pick, Store, Switch, Take, Craft, Groom, Look, Harvest, Bind, Shove, Comfort, Steal, Pet, Feed, Gather, Use }
+pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, Play, Wash, Relieve, Cook, Open, Close, Knock, Pick, Store, Switch, Take, Craft, Groom, Look, Harvest, Bind, Shove, Comfort, Steal, Pet, Feed, Gather, Use, Pull, Raise, Lower, Cross }
 impl Verb {
     pub fn text(self) -> &'static str {
         match self {
@@ -55,6 +55,7 @@ impl Verb {
             Verb::Close => "Close", Verb::Knock => "Knock", Verb::Pick => "Pick the lock", Verb::Store => "Look inside", Verb::Switch => "Switch", Verb::Take => "Pick up", Verb::Craft => "Work at",
             Verb::Groom => "Look in the mirror", Verb::Look => "Look closely", Verb::Harvest => "Harvest", Verb::Bind => "Bind", Verb::Shove => "Shove", Verb::Comfort => "Put a hand on their shoulder",
             Verb::Steal => "Steal", Verb::Pet => "Pet", Verb::Feed => "Feed", Verb::Gather => "Milk, shear or skin", Verb::Use => "Use",
+            Verb::Pull => "Pull the lever", Verb::Raise => "Raise the gate", Verb::Lower => "Let the gate down", Verb::Cross => "Cross with pollen",
         }
     }
 }
@@ -172,6 +173,15 @@ impl Stage {
                     }
                 }
             }
+            Aim::Prop { prop, dist, .. } if near(*dist) && prop.kind == p::BLOSSOM => {
+                if self.bed(prop.id).is_some() {
+                    if prop.fill >= 0.95 {
+                        v.push(Verb::Cross);
+                        v.push(Verb::Take);
+                    }
+                }
+                v.push(Verb::Look);
+            }
             Aim::Prop { prop, dist, .. } if near(*dist) => {
                 let d = &props::DEFS[prop.kind as usize];
                 v.extend(match d.what {
@@ -224,6 +234,9 @@ impl Stage {
                     block::Kind::Model if id(*state) == ST_CHEST => v.push(Verb::Store),
                     block::Kind::Model if id(*state) == ST_BED => v.push(Verb::Sleep),
                     block::Kind::Model if id(*state) == ST_BOARD => v.push(Verb::Read),
+                    block::Kind::Model if id(*state) == ST_LEVER => v.extend([Verb::Pull, Verb::Craft]),
+                    _ if id(*state) == SLUICE => v.push(Verb::Raise),
+                    _ if id(*state) == SLUICE_UP => v.push(Verb::Lower),
                     block::Kind::Model => v.push(Verb::Craft),
                     block::Kind::Crop if meta(*state) & 7 >= 6 => v.push(Verb::Harvest),
                     _ if id(*state) == BERRY_BUSH => v.push(Verb::Harvest),
@@ -243,6 +256,10 @@ impl Stage {
                 let known = q.tie(PLAYER).map_or(0.0, |t| t.known) > 0.08 || self.soc.p(PLAYER).tie(*id).is_some_and(|t| t.known > 0.08);
                 let what = if !q.alive() { "dead".to_string() } else { q.role.title().to_string() };
                 if known { (q.name(), what) } else { (what, String::new()) }
+            }
+            Aim::Prop { prop, .. } if prop.kind == p::BLOSSOM => {
+                let s = self.bed(prop.id).and_then(|b| self.soc.strain(b.strain));
+                (s.map_or("flower".into(), |s| s.name.clone()), if prop.fill < 0.95 { "not open yet".into() } else { String::new() })
             }
             Aim::Prop { prop, .. } => {
                 let o = self.landlord(prop.pos[0] as i32, prop.pos[2] as i32);
@@ -287,6 +304,10 @@ impl Stage {
                 &mut f.stock
             }
             Box_::Chest(x, y, z) => self.chests.entry((x, y, z)).or_insert_with(|| Bag::sized(27)),
+            Box_::Room(i) => match self.soc.premises.iter().position(|q| q.id == i) {
+                Some(k) => &mut self.soc.premises[k].firm.stock,
+                None => &mut self.soc.p_mut(PLAYER).bag,
+            },
         }
     }
 
@@ -476,7 +497,14 @@ impl Stage {
         self.events.push(Event::Sound { name: dig_sound(s), at, loud: 0.7 });
         self.noises.push(Noise { at, loud: 7.0, by, dire: false });
         if keep {
-            for d in item::drops(s, &mut self.rng) {
+            for mut d in item::drops(s, &mut self.rng) {
+                // seed is seed of something in particular
+                if d.id == FLOWER_SEED {
+                    let n = self.soc.wildflower(c.0, c.2);
+                    d = self.soc.seed_packet(n, d.n);
+                } else if d.id == SAPLING && fast()[id(s) as usize].kind == block::Kind::Leaves {
+                    d = self.seedling(id(s), c);
+                }
                 let v = Vec3::new(self.rng.range(-1.0, 1.0), 2.4, self.rng.range(-1.0, 1.0));
                 self.drop_at(d, at, v);
             }
@@ -505,7 +533,6 @@ impl Stage {
             }
         }
         self.settle_props(c);
-        self.pour(c);
         if by == PLAYER {
             let o = self.landlord(c.0, c.2);
             if o != 0 && !matches!(fast()[id(s) as usize].kind, block::Kind::Plant) {
@@ -534,34 +561,6 @@ impl Stage {
         }
     }
 
-    /// Water finds its way into a hole beside or beneath it.
-    pub fn pour(&mut self, c: (i32, i32, i32)) {
-        let wet = |s: &Stage, q: (i32, i32, i32)| s.store.get(q.0, q.1, q.2).is_some_and(|b| id(b) == WATER);
-        let mut open = std::collections::VecDeque::from([(c, 0)]);
-        let mut n = 0;
-        while let Some((q, far)) = open.pop_front() {
-            let Some(s) = self.store.get(q.0, q.1, q.2) else { continue };
-            if !matches!(fast()[id(s) as usize].kind, block::Kind::Air | block::Kind::Plant) || far > 14 || n > 700 {
-                continue;
-            }
-            let above = wet(self, (q.0, q.1 + 1, q.2));
-            let beside = DIR.iter().any(|(a, b)| wet(self, (q.0 + a, q.1, q.2 + b)));
-            if !above && !beside {
-                continue;
-            }
-            space::put(&self.store, q.0, q.1, q.2, WATER);
-            self.changed(q);
-            n += 1;
-            open.push_front(((q.0, q.1 - 1, q.2), 0));
-            for (a, b) in DIR {
-                open.push_back(((q.0 + a, q.1, q.2 + b), far + 1));
-            }
-        }
-        if n > 0 {
-            self.events.push(Event::Sound { name: "splash", at: Vec3::new(c.0 as f32, c.1 as f32, c.2 as f32), loud: 0.6 });
-        }
-    }
-
     /// Furniture whose floor has gone comes down to the next one.
     fn settle_props(&mut self, c: (i32, i32, i32)) {
         let store = self.store.clone();
@@ -579,6 +578,7 @@ impl Stage {
 
     pub fn changed(&mut self, c: (i32, i32, i32)) {
         self.events.push(Event::Block { x: c.0, y: c.1, z: c.2 });
+        self.wake_water(c);
     }
 
     /// Put a block from the hand into the world. `turn` is the yaw of whoever places it.
@@ -856,6 +856,28 @@ impl Stage {
         let (cx, cz) = ((q.pos[0].floor() as i32) >> 5, (q.pos[2].floor() as i32) >> 5);
         let at = Vec3::from(q.pos);
         let h = || props::rest_height(q.kind, q.culture, q.tier);
+        if q.kind == p::BLOSSOM {
+            return match v {
+                Verb::Cross => Then::Say(self.pollinate(q.id)),
+                Verb::Take => {
+                    if let Some(s) = self.cut(q.id) {
+                        self.events.push(Event::Sound { name: "leaves", at, loud: 0.5 });
+                        self.give(s);
+                    }
+                    Then::Nothing
+                }
+                _ => {
+                    self.me().need.fun = (self.me().need.fun + 0.04).min(1.0);
+                    let s = self.bed(q.id).and_then(|b| self.soc.strain(b.strain)).cloned();
+                    Then::Say(s.map_or("A flower somebody planted, and lost track of.".into(), |s| {
+                        let b = crate::genome::Bloom::of(&s.genes);
+                        let scent = ["no scent at all", "a faint scent", "a scent that carries"][(b.scent * 2.9) as usize];
+                        let from = if s.from[0] != 0 { format!(" Raised from {} and {}.", self.soc.strain(s.from[0]).map_or("", |x| &x.name), self.soc.strain(s.from[1]).map_or("", |x| &x.name)) } else { " Wild stock.".into() };
+                        format!("{}, with {scent}.{from}", s.name)
+                    }))
+                }
+            };
+        }
         match v {
             Verb::Take | Verb::Steal => {
                 let owner = self.landlord(q.pos[0] as i32, q.pos[2] as i32);
@@ -974,10 +996,15 @@ impl Stage {
             Verb::Knock => {
                 self.events.push(Event::Sound { name: "knock", at, loud: 0.8 });
                 self.noises.push(Noise { at, loud: 16.0, by: PLAYER, dire: false });
+                let eye = self.you.eye;
                 let inside = self.near(at, 14.0).find(|q| q.kind == Being::Person).map(|q| q.id);
                 if let Some(w) = inside {
                     if let Some(a) = self.get_mut(w) {
                         let to = at;
+                        // they come down, turn the key, and see who it is
+                        a.plan.push_front(Step::Wait(3.0));
+                        a.plan.push_front(Step::Face(eye));
+                        a.plan.push_front(Step::Lock { cell: c, shut: false });
                         a.plan.push_front(Step::Go { to, ok: 1.4, pace: Pace::Walk });
                     }
                 }
@@ -995,12 +1022,7 @@ impl Stage {
                     self.me().bag.take(LOCKPICK, 1);
                     return Then::Say("The pick snaps.".into());
                 }
-                let y0 = if meta(s) & 8 != 0 { c.1 - 1 } else { c.1 };
-                for y in [y0, y0 + 1] {
-                    if let Some(q) = self.store.get(c.0, y, c.2).filter(|q| id(*q) == id(s)) {
-                        space::put(&self.store, c.0, y, c.2, st(id(q), meta(q) & !16));
-                    }
-                }
+                space::latch(&self.store, c.0, c.1, c.2, false);
                 let o = self.landlord(c.0, c.2);
                 if o != 0 {
                     self.caught(o, 3.0);
@@ -1008,7 +1030,13 @@ impl Stage {
                 Then::Say("It gives.".into())
             }
             Verb::Store => Then::OpenBox(match self.soc.land.lot_at(c.0, c.2) { Some((t, l)) if !self.chests.contains_key(&c) => Box_::Lot(t, l), _ => Box_::Chest(c.0, c.1, c.2) }),
-            Verb::Craft => Then::OpenBench(id(s)),
+            Verb::Craft => {
+                self.at_bench = Some(c);
+                if let Some(t) = self.reckon(c) {
+                    self.events.push(Event::Toast(t));
+                }
+                Then::OpenBench(id(s))
+            }
             Verb::Sleep => Then::SleepAt { at: at - Vec3::Y * 0.5, yaw: -((meta(s) & 3) as f32) * std::f32::consts::FRAC_PI_2, h: 0.45 },
             Verb::Harvest => {
                 for d in item::drops(s, &mut self.rng) {
@@ -1017,6 +1045,7 @@ impl Stage {
                 if id(s) != BERRY_BUSH {
                     // the plot is sown again from the same handful
                     space::put(&self.store, c.0, c.1, c.2, st(id(s), 0));
+                    self.sow(c, 0);
                 } else {
                     space::put(&self.store, c.0, c.1, c.2, AIR);
                 }
@@ -1029,6 +1058,14 @@ impl Stage {
                 Then::Nothing
             }
             Verb::Read => Then::OpenBoard,
+            Verb::Raise | Verb::Lower => {
+                self.work_gate(c);
+                Then::Nothing
+            }
+            Verb::Pull => {
+                self.events.push(Event::Sound { name: "click", at, loud: 0.8 });
+                Then::Say(if self.pull_lever(c) > 0 { "Something heavy moves.".into() } else { "It clunks. Nothing near enough was listening.".into() })
+            }
             _ => Then::Nothing,
         }
     }
@@ -1084,11 +1121,12 @@ impl Stage {
             self.me().bag.take(*id, *n);
         }
         let skill = self.me().skill(r.skill);
+        let g = if r.station == 0 { 0.0 } else { self.at_bench.map_or(0, |c| self.grade(c)) as f32 };
         let mut s = Stack::new(r.make.0, r.make.1);
         if s.def().stack == 1 {
-            // a first knife is rarely a good one
-            s.q = (3.4 - skill * 2.8 + self.rng.normal(0.0, 0.5)).round().clamp(1.0, 5.0) as u8;
-        } else if self.rng.chance(skill * 0.4) {
+            // a first knife is rarely a good one, but a good bench forgives a lot
+            s.q = (3.4 - skill * 2.8 - g * 0.55 + self.rng.normal(0.0, 0.5)).round().clamp(1.0, 5.0) as u8;
+        } else if self.rng.chance(skill * 0.4 + g * 0.15) {
             s.n += 1;
         }
         self.me().practise(r.skill, r.secs * 0.12);

@@ -45,6 +45,9 @@ pub struct BloomWorld {
     /// something that went less than well in the making, told once
     slip: Arc<Mutex<String>>,
     pub engines: crate::herd::Engines,
+    marks: crate::marks::Marks,
+    /// frames that words have been kept waiting
+    pub late: u8,
     engine_t: f32,
     heard: u64,
     pub news: Vec<Event>,
@@ -243,7 +246,7 @@ impl BloomWorld {
         }
         for e in &fresh {
             match e {
-                Event::Block { x, y, z } => terrain.clone().bind_mut().touched(*x, *y, *z),
+                Event::Block { x, z, .. } => terrain.clone().bind_mut().touched(*x, *z),
                 Event::Door { x, y, z } => terrain.clone().bind_mut().redraw(*x, *y, *z),
                 Event::Strike { who, part, dir, force } => cast.strike(*who, *part, *dir, *force),
                 _ => {}
@@ -258,6 +261,13 @@ impl BloomWorld {
         self.cast = Some(cast);
         let c = conv::g3(cam);
         self.herd.show(dt, c, &mut me, &terrain, &store, frozen);
+        if let Some(land) = self.land.clone() {
+            let sim = self.sim.clone();
+            let amb = self.sky.as_ref().map_or(Vector3::ONE, |s| s.bind().ambient);
+            // whoever is thinking can finish the thought: the smoke will wait
+            let st = sim.as_ref().and_then(|s| s.stage.try_lock());
+            self.marks.show(if frozen { 0.0 } else { dt }, c, glam::Vec3::new(wind.x, 0.0, wind.y), amb, &mut me, &land, st.as_deref());
+        }
         self.engine_t -= dt;
         if self.engine_t <= 0.0 {
             self.engine_t = 0.4;

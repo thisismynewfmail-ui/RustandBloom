@@ -12,7 +12,8 @@ func paint() -> void:
 	var a := clampf((age - 0.8) / 1.5, 0.0, 1.0)
 	UI.text(self, Vector2(size.x * 0.5, size.y * 0.36), "You are dead", 84, Color(UI.PAPER, a), "title", 1)
 	var me: Dictionary = game.hud.me
-	UI.text(self, Vector2(size.x * 0.5, size.y * 0.36 + 44), "%s, of %s. The world has already moved on." % [me.get("name", ""), me.get("cause", "")], 20, Color(UI.PALE, a), "text", 1)
+	var why: String = me.get("cause", "")
+	UI.text(self, Vector2(size.x * 0.5, size.y * 0.36 + 44), "%s, of %s. The world has already moved on." % [me.get("name", ""), why if why != "" else "something nobody wrote down"], 20, Color(UI.PALE, a), "text", 1)
 	if age < 2.2:
 		return
 	var c := Vector2(size.x * 0.5 - 170, size.y * 0.52)

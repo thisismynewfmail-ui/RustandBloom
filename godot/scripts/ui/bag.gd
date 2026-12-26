@@ -17,6 +17,7 @@ var made := {}
 var only := false  # hide what cannot be made
 var _t := 0.0
 var _look := {}
+var place := {}  # the bench, and the business round it
 
 
 func begin(o: Dictionary) -> void:
@@ -33,6 +34,7 @@ func refresh() -> void:
 	recipes = world.recipes(maxi(bench, 0))
 	recipes.sort_custom(func(a, b): return a["can"] and not b["can"])
 	_look = world.person(1)
+	place = world.bench_info() if bench > 0 else {}
 	stale()
 
 
@@ -163,6 +165,8 @@ func _craft(r: Rect2) -> void:
 					UI.stack(self, out, {"id": c["id"], "n": c["n"], "max": 99, "q": 1}, world)
 					hot("lap/out", out, _make.bind(c), "Make %s" % c["name"])
 		top += 168
+	elif not place.is_empty():
+		top += _premises(r)
 	var h := r.end.y - top - 118
 	toggle("only", Rect2(r.position.x, top - 6, r.size.x, 26), "Only what I can make", only, func(v): only = v)
 	var v := recipes.filter(func(c): return c["can"] or not only)
@@ -196,6 +200,44 @@ func _craft(r: Rect2) -> void:
 		button("make", Rect2(r.position.x, r.end.y - 48, r.size.x, 40), "Make it", _make.bind(c), {"icon": "hammer", "off": not c["can"]})
 
 
+## Whose bench it is, how good it is, and how trade goes. Returns the height it took.
+func _premises(r: Rect2) -> float:
+	var y := r.position.y
+	UI.text(self, Vector2(r.position.x, y + 12), "A %s bench" % place["grade"], 15, UI.PALE, "bold")
+	if place["top"]:
+		UI.text(self, Vector2(r.end.x, y + 12), "nothing left to improve", 13, UI.PALE, "text", 2)
+	else:
+		var can := true
+		var x := r.position.x + 118.0
+		for n in place["need"]:
+			can = can and n["have"] >= n["n"]
+			var t: Texture2D = world.icon(n["id"], 0)
+			if t:
+				draw_texture_rect(t, Rect2(x, y - 4, 24, 24), false)
+			UI.text(self, Vector2(x + 24, y + 13), "%d/%d" % [n["have"], n["n"]], 12, UI.LEAF.lightened(0.3) if n["have"] >= n["n"] else UI.BLOOD.lightened(0.3), "bold")
+			if Rect2(x, y - 4, 56, 24).has_point(mouse):
+				_tip = n["name"]
+			x += 58
+		button("better", Rect2(r.end.x - 34, y - 6, 34, 28), "", func():
+			var e: String = world.improve_bench()
+			game.hud.toast(e if e != "" else "That will make better work.", "hammer")
+			refresh(), {"icon": "grow", "off": not can, "tip": "Improve the bench"})
+	y += 24
+	if not place.has("room"):
+		return 40.0
+	var b := Rect2(r.position.x, y, r.size.x, 96)
+	UI.well(self, b, 10, UI.DEEP)
+	UI.text(self, b.position + Vector2(10, 20), place["name"], 16, UI.SUN, "round", 0, r.size.x - 20)
+	UI.text(self, b.position + Vector2(10, 40), "%.0f coins in the till, %d on the shelves" % [place["till"], place["stock"]], 13, UI.PAPER)
+	var who := ", ".join(place["hands"])
+	UI.text(self, b.position + Vector2(10, 58), who if who != "" else ("Wants a %s: ask somebody" % place["want"] if place["want"] != "" else "Nobody works here"), 12, UI.PALE, "text", 0, r.size.x - 20)
+	var id: int = place["room"]
+	button("shelf", Rect2(b.position.x + 8, b.end.y - 30, 82, 24), "Shelves", func(): box = place["box"]; stale(), {"size": 13})
+	button("in", Rect2(b.position.x + 96, b.end.y - 30, 92, 24), "Put in 20", func(): world.till(id, 20.0); refresh(), {"size": 13, "tip": "Flour has to be bought before bread can be sold"})
+	button("out", Rect2(b.position.x + 194, b.end.y - 30, 92, 24), "Take all", func(): world.till(id, -1e9); game.sound("coin", 0.7); refresh(), {"size": 13})
+	return 40.0 + 100.0
+
+
 func _lay(i: int, n: int) -> void:
 	if held.is_empty():
 		if n < 0 and cells[i]:
@@ -226,6 +268,8 @@ func _box(r: Rect2) -> void:
 	UI.text(self, r.position + Vector2(0, 12), world.box_name(box), 16, UI.PALE, "bold")
 	var px := 60.0
 	grid(box, r.position + Vector2(0, 20), 0, mini(v.size(), 35), 5, px, "me")
+	if bench > 0:
+		button("back", Rect2(r.position.x, r.end.y - 94, r.size.x, 38), "Back to the bench", func(): box = null; refresh(), {"icon": "arrow"})
 	button("all", Rect2(r.position.x, r.end.y - 48, r.size.x, 40), "Take everything", _take_all, {"icon": "hand"})
 
 
@@ -248,7 +292,9 @@ func _groom(r: Rect2) -> void:
 		slider("g" + k[0], Rect2(r.position.x, y + 12, r.size.x - 20, 30), g[k[0]], 0.0, 1.0, func(v): world.groom(k[0], v))
 		y += 58
 	button("roll", Rect2(r.position.x, y + 8, r.size.x, 40), "Something else entirely", func(): world.groom("any", randf()), {"icon": "swap"})
-	para(Vector2(r.position.x, y + 60), "Colour is what you were born with. Everything else is a matter of scissors.", r.size.x, 15, UI.PALE)
+	y += 62
+	UI.text(self, Vector2(r.position.x, y + 8), "Skins", 15, UI.PALE, "bold")
+	skins("skin", Rect2(r.position.x, y + 16, r.size.x, 0), 1, refresh)
 
 
 func finish() -> void:

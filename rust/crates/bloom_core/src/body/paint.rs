@@ -60,6 +60,8 @@ pub const HEAD_BOT: (i32, i32) = (65, 46);
 pub const SKIRT_ROWS: f32 = 28.0;
 /// Flat 8x8 swatches for straps, buckles, soles and the like.
 pub const SWATCH: (i32, i32) = (64, 60);
+/// The same again for whatever is on the head, on the Top layer.
+pub const HAT: (i32, i32) = (64, 80);
 /// Hair strata, on the Bottom layer: 48 wide, 40 tall, crown to tips.
 pub const HAIR: (i32, i32, i32, i32) = (0, 88, 48, 40);
 
@@ -73,6 +75,9 @@ impl Sw {
         let (x, y) = l.at();
         let i = self as i32;
         glam::Vec2::new((x + SWATCH.0 + (i % 8) * 8) as f32 + 0.5, (y + SWATCH.1 + (i / 8) * 8) as f32 + 0.5)
+    }
+    pub fn hat(self) -> glam::Vec2 {
+        self.uv(Layer::Top) + glam::Vec2::new((HAT.0 - SWATCH.0) as f32, (HAT.1 - SWATCH.1) as f32)
     }
 }
 
@@ -244,7 +249,7 @@ pub fn skin(c: &mut Canvas, k: &SkinLook) {
     for (ox, oy) in [HEAD_TOP, HEAD_BOT] {
         c.rect(ox, oy, 13, 13, sk.at(if oy == HEAD_TOP.1 && ox == HEAD_TOP.0 { 3 } else { 2 }));
     }
-    swatches(c, Layer::Skin, &Ramp::soft(k.skin), &Ramp::soft(k.base), Rgb::hex(0xFFFFFF));
+    swatches(c, Layer::Skin, SWATCH, &Ramp::soft(k.skin), &Ramp::soft(k.base), Rgb::hex(0xFFFFFF));
 
     // The base garment. Deliberately not a wardrobe item: nothing can remove it.
     let br = Ramp::soft(k.base);
@@ -267,7 +272,7 @@ pub fn skin(c: &mut Canvas, k: &SkinLook) {
     }
 }
 
-fn swatches(c: &mut Canvas, l: Layer, a: &Ramp, b: &Ramp, glow: Rgb) {
+fn swatches(c: &mut Canvas, l: Layer, at: (i32, i32), a: &Ramp, b: &Ramp, glow: Rgb) {
     let (ox, oy) = l.at();
     let lea = Ramp::hard(Rgb::hex(0x6A4730));
     let met = Ramp::hard(Rgb::hex(0x9AA1A8));
@@ -278,7 +283,7 @@ fn swatches(c: &mut Canvas, l: Layer, a: &Ramp, b: &Ramp, glow: Rgb) {
         (Rgb::hex(0xEDE9E0), Rgb::hex(0xDCD6CA)), (Rgb::hex(0x1C1B20), Rgb::hex(0x27262C)), (Rgb::hex(0x9FC4D6), Rgb::hex(0xCDE6F0)), (Rgb::hex(0xA7262B), Rgb::hex(0x8A1C22)),
     ];
     for (i, (m, n)) in cols.iter().enumerate() {
-        let (x0, y0) = (ox + SWATCH.0 + (i as i32 % 8) * 8, oy + SWATCH.1 + (i as i32 / 8) * 8);
+        let (x0, y0) = (ox + at.0 + (i as i32 % 8) * 8, oy + at.1 + (i as i32 / 8) * 8);
         for y in 0..8 {
             for x in 0..8 {
                 let col = if hash01(i as u64, &[(x / 2) as i64, (y / 2) as i64]) < 0.35 { *n } else { *m };
@@ -680,8 +685,14 @@ pub fn garment(c: &mut Canvas, l: Layer, g: &Garment) {
             a.0[5] = g.a.shift(0.135, 0.86, 0.06);
             a.0[4] = g.a.shift(0.10, 0.88, 0.06);
         }
-        swatches(c, l, &a, &k.b, g.b);
+        swatches(c, l, SWATCH, &a, &k.b, g.b);
     }
+}
+
+/// A hat's colours, whatever else is being worn.
+pub fn hat(c: &mut Canvas, g: &Garment) {
+    let hard = matches!(g.def().fabric, Fabric::Plate | Fabric::Mail | Fabric::Leather | Fabric::Rubber | Fabric::Silk);
+    swatches(c, Layer::Top, HAT, &if hard { Ramp::hard(g.a) } else { Ramp::new(g.a, 0.052, 0.45) }, &Ramp::new(g.b, 0.052, 0.45), g.b);
 }
 
 /// Hair strata: sunlit crown, a highlight band, then deeper and redder to the tips.

@@ -290,7 +290,7 @@ pub struct Choice {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Ask {
-    Name, Work, Town, News, Rumour, Trade, Gift, Compliment, Flirt, Marry, Part, Joke, Insult, Threaten, Calm, Apologise, Join, Leave, Heal, Wares, Machines, Rest, Job, Pay, Date, Child, Feelings, Tithe, Bye,
+    Name, Work, Town, News, Rumour, Trade, Gift, Compliment, Flirt, Marry, Part, Joke, Insult, Threaten, Calm, Apologise, Join, Leave, Heal, Wares, Machines, Rest, Job, Pay, Date, Child, Feelings, Tithe, Hire, Bye,
 }
 
 /// What somebody plainly means, when they put it in their own words.
@@ -350,7 +350,7 @@ pub struct Parley {
     pub phone: bool,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub enum Upshot { OpenTrade, Follow, Unfollow, StandDown, Attack, Healed, Rent(f32), Hired, Wed, Paid(f32), Kiss, Leave, Date }
+pub enum Upshot { OpenTrade, Follow, Unfollow, StandDown, Attack, Healed, Rent(f32), Hired, Wed, Paid(f32), Kiss, Leave, Date, TakenOn }
 
 fn odds(s: &Society, who: Id, base: f32, k: Skill, lean: f32) -> f32 {
     let t = s.p(who).tie(PLAYER).copied().unwrap_or(Tie::new(PLAYER, 0.0));
@@ -421,6 +421,10 @@ impl Parley {
             } else {
                 add(Ask::Join, "Come with me.".into(), Some((Skill::Talk, odds(s, self.with, 0.05, Skill::Talk, t.like * 0.4 + t.trust * 0.3 + if q.post.is_none() { 0.2 } else { -0.1 } + if q.has_tag("adventurous") { 0.2 } else { 0.0 }))));
             }
+        }
+        if let Some((_, _, role)) = s.want_hand().filter(|_| grown && q.role != Role::Stock && s.premises.iter().all(|p| !p.hands.contains(&self.with))) {
+            let lean = if q.post.is_none() { 0.35 } else { -0.35 } + (0.5 - q.class() as f32 * 0.12) * 0.4;
+            add(Ask::Hire, format!("I need a {} at {}. Come and work for me.", role.title(), s.premises.iter().find(|p| p.owner == PLAYER).map_or("my place", |p| &p.firm.name)), Some((Skill::Trade, odds(s, self.with, 0.30 + lean, Skill::Trade, 0.0))));
         }
         add(Ask::Gift, "I brought you something.".into(), None);
         add(Ask::Compliment, "You've a good way about you.".into(), Some((Skill::Talk, odds(s, self.with, 0.55, Skill::Talk, 0.0))));
@@ -558,6 +562,8 @@ impl Parley {
             Ask::Job => "I've barely enough for myself. Try me in a month.".into(),
             Ask::Join if won => { self.acts.push(Upshot::Follow); feel(s, 0.05, 0.05); "Let me get my coat. No. Never mind the coat.".into() }
             Ask::Join => say(s, Topic::Refuse, r),
+            Ask::Hire if won => { self.acts.push(Upshot::TakenOn); feel(s, 0.06, 0.08); "Eight in the morning, then. I'll want paying at the end of every day, not the end of every month.".into() }
+            Ask::Hire => if s.p(id).post.is_some() { "I have a place already, and it pays when it says it will.".into() } else { "I'd sooner starve on my own time.".into() },
             Ask::Leave => { self.acts.push(Upshot::Unfollow); "You know where I'll be.".into() }
             Ask::Gift => { self.acts.push(Upshot::OpenTrade); "For me? What is it?".into() }
             Ask::Compliment if won => { feel(s, 0.07, 0.02); s.p_mut(id).mood.joy = (s.p(id).mood.joy + 0.2).min(1.0); say(s, Topic::Thanks, r) }

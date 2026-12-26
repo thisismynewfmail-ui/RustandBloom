@@ -81,7 +81,7 @@ func flat(n: String, v := 1.0) -> void:
 
 ## Speech is babble with the right length, tune and mood.
 func speak(e: Dictionary) -> void:
-	_speech.append({"who": e["who"], "text": e["text"], "i": 0, "t": 0.0, "at": e["at"], "loud": e["loud"], "pitch": game.world.voice(e["who"])})
+	_speech.append({"who": e["who"], "text": e["text"], "i": 0, "t": 0.0, "at": e["at"], "loud": e["loud"], "pitch": e["pitch"] if e.has("pitch") else game.world.voice(e["who"])})
 	if _speech.size() > 8:
 		_speech.pop_front()
 

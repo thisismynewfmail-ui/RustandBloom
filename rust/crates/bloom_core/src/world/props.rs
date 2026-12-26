@@ -428,6 +428,40 @@ props! {
     CLOCK "wall clock" Admire(0.1), false false [14.0 14.0 2.0] 14.0 0.25 ["wall" "office" "station" "cafe"] |m, s, f| { m.raw(Vec3::new(0.0, 7.0, 0.0), Vec3::new(14.0, 14.0, 1.6), Quat::IDENTITY, ["oak_planks", "clock", "oak_planks"], W); for q in m.q.iter_mut().take(2) { for v in &mut q.uv { *v = Vec2::new(if v.x > 0.36 { 0.999 } else { 0.0 }, if v.y > 0.3 { 0.999 } else { 0.0 }); } } }
     LONGCASE "longcase clock" Admire(0.4), false true [16.0 62.0 12.0] 90.0 0.6 ["hall" "noble" "study"] |m, s, f| { m.b(0.0, 0.0, 0.0, 16.0, 10.0, 12.0, s.panel); m.b(0.0, 10.0, 0.0, 11.0, 34.0, 9.0, s.wood); m.b(0.0, 14.0, -4.6, 7.0, 26.0, 0.6, "glass"); m.b(0.0, 18.0, -3.6, 3.0, 3.0, 0.8, "brass"); m.b(0.0, 21.0, -3.4, 0.6, 18.0, 0.5, "brass"); m.b(0.0, 44.0, 0.0, 15.0, 15.0, 11.0, s.wood); m.b(0.0, 46.0, -5.8, 11.0, 11.0, 0.6, "clock"); m.b(0.0, 59.0, 0.0, 17.0, 3.0, 12.6, s.trim.unwrap_or(s.wood2)); }
     VASE "vase of flowers" Admire(0.4), true false [9.0 20.0 9.0] 12.0 0.6 ["living" "dining" "cafe" "bedroom"] |m, s, f| { m.t(0.0, 0.0, 0.0, 5.0, 7.0, 5.0, "ceramic", s.cloth); m.t(0.0, 7.0, 0.0, 3.4, 1.6, 3.4, "ceramic", s.cloth2); let c = ["fruit_red", "fruit_yellow", "fruit_purple", "milk"][(s.h(11) * 4.0) as usize % 4]; for (x, z, h) in [(0.0, 0.0, 9.0), (2.6, 1.0, 7.0), (-2.4, -1.4, 7.6), (0.6, -2.8, 6.0), (-1.0, 2.8, 6.4)] { m.b(x * 0.6, 8.0, z * 0.6, 0.6, h - 1.0, 0.6, "fruit_green"); m.b(x, 7.0 + h, z, 2.8, 2.4, 2.8, c); m.b(x, 9.0 + h, z, 1.2, 0.6, 1.2, "fruit_yellow"); } }
+    BLOSSOM "flower" Admire(0.3), false false [8.0 20.0 8.0] 4.0 0.7 ["garden"] |m, s, f| {
+        // everything about it is in the number: see life::plant::encode
+        let b = |at: u32, n: u32| s.seed >> at & ((1 << n) - 1);
+        let ch = |v: u32| (v * 255 / 31) as u8;
+        let petal = Rgb(ch(b(0, 5)), ch(b(5, 5)), ch(b(10, 5)));
+        let (n, big, tall) = (4 + b(15, 2).min(2), 2.5 + b(18, 2) as f32 * 0.55, 9.0 + b(20, 2) as f32 * 3.2);
+        let heart = if b(27, 1) == 1 { Rgb::hex(0x6A3216) } else { Rgb::hex(0xF0C040) };
+        let grown = 0.25 + 0.75 * f.clamp(0.0, 1.0);
+        let h = tall * grown;
+        let green = Rgb::hex(0x5E9A3E);
+        m.t(0.0, 0.0, 0.0, 0.7, h, 0.7, "fur", green);
+        for i in 0..3 { let a = i as f32 * 120.0 + 20.0; let l = (2.2 + big) * grown; m.r(a.to_radians().sin() * l * 0.5, h * (0.22 + 0.13 * i as f32), a.to_radians().cos() * l * 0.5, 1.7 * grown, 0.4, l, [-24.0, a, 0.0], "fur", green.scale(0.9)); }
+        let open = ((f - 0.45) / 0.5).clamp(0.0, 1.0);
+        if open <= 0.0 { m.t(0.0, h, 0.0, 1.3, 1.8 * grown, 1.3, "fur", green.scale(1.1)); } else {
+            let glow = b(25, 1) == 1;
+            for ring in 0..1 + b(17, 1) {
+                for i in 0..n {
+                    let a = (i as f32 + ring as f32 * 0.5) * 360.0 / n as f32;
+                    let l = big * (1.0 - ring as f32 * 0.32) * (0.4 + 0.6 * open);
+                    let tilt = 28.0 + ring as f32 * 26.0 + (1.0 - open) * 46.0;
+                    let (sx, cx) = a.to_radians().sin_cos();
+                    let (y, r) = (h + 0.4 + tilt.to_radians().sin() * l * 0.5, tilt.to_radians().cos() * l * 0.5 + 0.4);
+                    let w = l * if b(26, 1) == 1 { 0.62 } else { 0.95 };
+                    let tone = petal.scale(if (i + ring) % 2 == 0 { 1.0 } else { 0.92 });
+                    if glow { m.glow(sx * r, y - 0.3, cx * r, w * 0.8, 0.6, w * 0.8, "fur", petal); }
+                    m.r(sx * r, y, cx * r, w, 0.45, l, [-tilt, a, 0.0], "fur", tone);
+                    if b(22, 1) == 1 { let q = tilt.to_radians(); m.r(sx * (r + q.cos() * l * 0.46), y + q.sin() * l * 0.46, cx * (r + q.cos() * l * 0.46), w * 1.03, 0.55, l * 0.18, [-tilt, a, 0.0], "fur", Rgb::hex(0xFAF6EC)); }
+                    if b(23, 1) == 1 { m.r(sx * r, y + 0.12, cx * r, w * 0.14, 0.5, l * 0.9, [-tilt, a, 0.0], "fur", petal.scale(0.55)); }
+                    if b(24, 1) == 1 { let k = 0.5 * l; m.r(sx * (r + 0.1 * k), y + 0.12, cx * (r + 0.1 * k), w * 0.3, 0.5, l * 0.25, [-tilt, a, 0.0], "fur", petal.scale(0.45)); }
+                }
+            }
+            m.t(0.0, h + 0.2, 0.0, 1.2 + big * 0.18, 0.9, 1.2 + big * 0.18, "fur", heart);
+        }
+    }
     POT_PLANT "potted plant" Admire(0.3), false true [16.0 34.0 16.0] 12.0 0.5 ["living" "office" "cafe" "shop"] |m, s, f| { m.k(0.0, 0.0, 0.0, 12.0, 10.0, 12.0, "coarse_dirt", "terracotta"); m.b(0.0, 8.6, 0.0, 13.6, 2.6, 13.6, "terracotta"); m.t(0.0, 11.0, 0.0, 1.6, 9.0, 1.6, "dark_planks", W); for i in 0..5 { let a = i as f32 * 72.0; m.r((a.to_radians()).sin() * 5.0, 20.0 + (i % 2) as f32 * 5.0, (a.to_radians()).cos() * 5.0, 5.0, 1.0, 13.0, [-34.0, a, 0.0], "veg_leaf", W); } m.b(0.0, 20.0, 0.0, 7.0, 9.0, 7.0, "veg_leaf"); }
     BONSAI "bonsai" Admire(0.6), true false [15.0 14.0 10.0] 45.0 0.8 ["tea" "living" "shrine"] |m, s, f| { m.k(0.0, 0.0, 0.0, 13.0, 3.0, 8.0, "moss", "red_lacquer"); m.r(-0.6, 6.0, 0.0, 1.8, 7.0, 1.8, [0.0, 0.0, 16.0], "dark_log", W); m.r(1.6, 8.6, 0.0, 1.4, 5.0, 1.4, [0.0, 0.0, -44.0], "dark_log", W); m.t(-2.0, 9.4, 0.0, 7.0, 3.0, 6.0, "veg_leaf", Rgb::hex(0xA8D088)); m.t(4.0, 9.0, 0.6, 5.6, 2.4, 5.0, "veg_leaf", Rgb::hex(0xA8D088)); m.t(-0.6, 12.0, -0.4, 4.6, 2.0, 4.0, "veg_leaf", Rgb::hex(0xC0E0A0)); }
     RUG "rug" Admire(0.2), false false [62.0 0.8 44.0] 24.0 0.45 ["living" "bedroom" "hall"] |m, s, f| { let t = ["carpet_red", "carpet_blue", "carpet_brown"][(s.h(12) * 3.0) as usize % 3]; m.b(0.0, 0.0, 0.0, 62.0, 0.7, 42.0, t); for q in [-1.0, 1.0] { m.t(q * 31.6, 0.0, 0.0, 1.4, 0.5, 42.0, "cloth_rib", s.cloth2); } }
@@ -493,6 +527,24 @@ props! {
     BELL "bell" Music(0.3), false false [30.0 34.0 30.0] 80.0 0.5 ["tower" "temple"] |m, s, f| { m.b(0.0, 30.0, 0.0, 34.0, 4.0, 4.0, "dark_planks"); m.b(0.0, 24.0, 0.0, 6.0, 6.0, 6.0, "brass"); m.drum(0.0, 14.0, 0.0, 8.0, 11.0, "brass", "brass", W); m.drum(0.0, 6.0, 0.0, 10.5, 8.0, "brass", "brass", W); m.drum(0.0, 3.0, 0.0, 13.0, 3.0, "brass", "brass", W); m.b(0.0, 0.0, 0.0, 4.0, 5.0, 4.0, "steel_dark"); }
     CLINIC_SIGN "clinic cross" Light, false false [40.0 40.0 5.0] 26.0 0.2 ["clinic" "sign"] |m, s, f| { let c = if matches!(s.culture, 2 | 3) { Rgb::hex(0x5CFF9A) } else { Rgb::hex(0xE03838) }; m.b(0.0, 1.0, 1.0, 38.0, 38.0, 2.0, "plastic"); m.glow(0.0, 7.0, -0.8, 9.0, 26.0, 1.6, "lamp_white", c); m.glow(0.0, 15.5, -0.8, 26.0, 9.0, 1.6, "lamp_white", c); }
     BARBER_POLE "barber's pole" Admire(0.1), false false [8.0 30.0 8.0] 12.0 0.3 ["barber" "sign"] |m, s, f| { m.b(0.0, 0.0, 0.0, 7.0, 3.0, 7.0, "brass"); for i in 0..6 { m.t(0.0, 3.0 + i as f32 * 4.0, 0.0, 5.0, 4.0, 5.0, "plastic", [Rgb::hex(0xD83A3A), W, Rgb::hex(0x3A5AC8)][i % 3]); } m.b(0.0, 27.0, 0.0, 7.0, 3.0, 7.0, "brass"); }
+    PARASOL "parasol" Admire(0.2), false false [6.0 84.0 6.0] 16.0 0.4 ["cafe" "garden"] |m, s, f| {
+        m.b(0.0, 0.0, 0.0, 13.0, 2.0, 13.0, s.metal);
+        m.b(0.0, 2.0, 0.0, 2.2, 84.0, 2.2, s.wood);
+        // the canopy steps up to its finial in turns of colour
+        for (i, w) in [82.0, 62.0, 42.0, 22.0].into_iter().enumerate() {
+            m.t(0.0, 78.0 + i as f32 * 3.0, 0.0, w, 3.2, w, "cloth", if i % 2 == 0 { s.cloth } else { s.cloth2 });
+        }
+        m.b(0.0, 90.0, 0.0, 3.4, 4.0, 3.4, s.trim.unwrap_or(s.wood));
+        // and a scalloped edge
+        for i in 0..6 {
+            let x = -34.2 + i as f32 * 13.7;
+            let (h, c) = if i % 2 == 0 { (8.0, s.cloth) } else { (6.5, s.cloth2) };
+            for q in [-1.0, 1.0] {
+                m.t(x, 78.4 - h, q * 40.6, 13.7, h, 0.8, "cloth", c);
+                m.t(q * 40.6, 78.4 - h, x, 0.8, h, 13.7, "cloth", c);
+            }
+        }
+    }
     FLAG "flag" Admire(0.2), false false [44.0 150.0 6.0] 14.0 0.4 ["civic" "tower"] |m, s, f| { m.b(-20.0, 0.0, 0.0, 2.4, 150.0, 2.4, s.metal); m.b(-20.0, 150.0, 0.0, 4.0, 4.0, 4.0, "gold"); for i in 0..5 { m.t(-15.0 + i as f32 * 8.0, 118.0 - (i % 2) as f32 * 1.6, (i % 2) as f32 * 2.0 - 1.0, 8.2, 26.0, 0.8, "cloth", s.cloth); m.t(-15.0 + i as f32 * 8.0, 127.0 - (i % 2) as f32 * 1.6, (i % 2) as f32 * 2.0 - 1.0, 8.3, 8.0, 1.0, "cloth", s.cloth2); } }
     DISH "satellite dish" Tool, false false [26.0 30.0 22.0] 24.0 -0.1 ["modern" "roof"] |m, s, f| { m.b(0.0, 0.0, 4.0, 3.0, 14.0, 3.0, "steel_dark"); m.r(0.0, 18.0, 0.0, 24.0, 24.0, 2.0, [-34.0, 0.0, 0.0], "ceramic", W); m.r(0.0, 20.0, -7.0, 1.4, 1.4, 14.0, [-34.0, 0.0, 0.0], "steel_dark", W); }
     VANE "weathervane" Admire(0.2), false false [26.0 32.0 4.0] 12.0 0.4 ["roof" "farm"] |m, s, f| { m.b(0.0, 0.0, 0.0, 1.6, 26.0, 1.6, "steel_dark"); m.b(0.0, 12.0, 0.0, 14.0, 1.2, 1.2, "steel_dark"); m.b(0.0, 12.0, 0.0, 1.2, 1.2, 14.0, "steel_dark"); m.b(0.0, 22.0, 0.0, 24.0, 1.4, 1.2, "brass"); m.r(12.0, 22.6, 0.0, 5.0, 5.0, 1.2, [0.0, 0.0, 45.0], "brass", W); m.b(-2.0, 24.0, 0.0, 8.0, 5.0, 1.2, "brass"); m.b(2.0, 28.0, 0.0, 3.4, 3.4, 1.2, "brass"); }

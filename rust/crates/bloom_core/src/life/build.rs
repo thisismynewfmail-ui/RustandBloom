@@ -25,7 +25,7 @@ use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-type Place = (u16, u16);
+pub type Place = (u16, u16);
 
 /// Something going up.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -308,6 +308,9 @@ impl Society {
         self.towns[ti].sites.retain(|s| s.lot != l.1);
         self.land.rising.write().remove(&l);
         self.land.gone.lock().remove(&l);
+        self.fresh.push((l, self.clock.t));
+        let now = self.clock.t;
+        self.fresh.retain(|f| now - f.1 < 14.0 * crate::time::DAY);
         let a = self.arch(l);
         for g in serves(a) {
             self.towns[ti].uses[*g as usize].push(l.1);
@@ -367,12 +370,21 @@ impl Society {
         }
     }
 
-    /// Somebody has walked past and formed a view. The people's eye learns from it.
-    pub fn admire(&mut self, l: Place, liked: f32) {
+    /// Somebody has walked past and formed a view, 0 hideous .. 1 lovely. The people's
+    /// eye learns from it, and so does whoever they talk to about it.
+    pub fn admire(&mut self, who: Id, l: Place) -> f32 {
         let p = self.land.raise(l.0, l.1);
         let x = regard(&p.plan, &neighbourhood(self, l));
         let c = (self.land.towns[l.0 as usize].culture as usize).min(9);
+        let t = self.p_mut(who).pheno().temper;
+        // the curious like something different; the careful like what they know
+        let own = 0.35 + 0.22 * t.open * (x[2] + x[3] - x[8]) + 0.12 * x[4] + 0.12 * x[8] + 0.10 * x[0];
+        let liked = (self.eyes[c].run(&x) * 0.6 + own * 0.4 + self.rng.normal(0.0, 0.07)).clamp(0.0, 1.0);
         self.eyes[c].teach(&x, liked, 0.01);
+        let (name, now) = (arch::title(self.arch(l), c as u8), self.clock.t);
+        let note = format!("the new {name}, which is {}", if liked < 0.38 { "an eyesore" } else if liked < 0.60 { "no worse than the rest" } else { "a credit to the street" });
+        self.p_mut(who).remember(Memory { when: now, act: Deed::Wonder, by: 0, to: 0, place: l.0, feel: liked * 1.6 - 0.8, sure: 1.0, from: 0, note });
+        liked
     }
 }
 
@@ -410,6 +422,8 @@ pub struct Job {
     pub phase: Phase,
     /// how many more of this the arms can hold before another trip
     pub load: u8,
+    /// the nearest they have come to it
+    pub near: f32,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase { Fetch, Walk, Lay }
@@ -449,6 +463,41 @@ impl Stage {
     /// Where the materials are heaped: beside the way in.
     fn heap(&self, l: Place) -> Vec3 {
         Vec3::from(self.soc.entry(l))
+    }
+
+    /// Send for builders: ground is broken on the nearest free plot, if nothing is being
+    /// built already, and so many hands are put to work on it. Says where.
+    pub fn call_crew(&mut self, near: Vec3, hands: usize) -> Option<Place> {
+        let far = |x: i32, z: i32| (x as f32 - near.x).hypot(z as f32 - near.z);
+        let t = self.soc.land.towns.iter().filter(|t| !self.soc.towns[t.place as usize].folk.is_empty()).min_by(|a, b| far(a.x0 + a.n / 2, a.z0 + a.n / 2).total_cmp(&far(b.x0 + b.n / 2, b.z0 + b.n / 2)))?.clone();
+        let town = t.place;
+        let site = self.soc.towns[town as usize].sites.first().map(|s| s.lot);
+        let lot = site.or_else(|| {
+            let v = t.lots.iter().enumerate().filter(|(i, l)| l.plot > 0 && !t.lots.iter().enumerate().any(|(k, q)| q.plot == l.plot && self.soc.land.stands((town, k as u16))) && !self.soc.land.stands((town, *i as u16)));
+            v.min_by(|a, b| far(a.1.stand.x, a.1.stand.z).total_cmp(&far(b.1.stand.x, b.1.stand.z))).map(|l| l.0 as u16)
+        })?;
+        if site.is_none() {
+            self.soc.break_ground(town, lot, 0.5);
+        }
+        let clock = self.soc.clock;
+        let mut crew: Vec<Id> = self.soc.towns[town as usize].folk.iter().copied().filter(|i| { let p = self.soc.p(*i); *i != PLAYER && p.adult(&clock) && p.alive() && p.follows == 0 && p.body.gait() > 0.6 }).collect();
+        crew.sort_by_key(|i| { let p = self.soc.p(*i); (p.role != Role::Builder, p.post.is_some(), (p.skill(Skill::Build) * -100.0) as i32) });
+        crew.truncate(hands);
+        let entry = Vec3::from(self.soc.entry((town, lot)));
+        for (k, i) in crew.iter().enumerate() {
+            self.soc.drop_errand(*i);
+            self.soc.errands[*i as usize] = Some(super::mind::Errand { goal: super::mind::Goal::Build, lot: Some((town, lot)), spot: u16::MAX, with: 0, set_out: clock.t, arrive: clock.t, until: clock.t + 9.0 * crate::time::HOUR, from: entry.into(), to: entry.into(), why: "there is a wall to put up".into(), task: 0 });
+            self.embody(*i);
+            let store = self.store.clone();
+            let at = self.space.beside(&store, entry, 3, |q| (q - entry).length() + k as f32 * 0.1).unwrap_or(entry);
+            if let Some(a) = self.get_mut(*i) {
+                a.anchored = false;
+                a.pos = at + Vec3::X * 0.1 * k as f32;
+                a.plan.clear();
+                a.plan.push_back(Step::Stay(Stay::Build));
+            }
+        }
+        Some((town, lot))
     }
 
     /// One step in the day of a builder. Returns where the feet want to go.
@@ -492,19 +541,33 @@ impl Stage {
                 let near = flat < 3.0 && (-3.0..3.8).contains(&d.y) && flat > 0.6;
                 let k = (l.0, l.1, j.cell);
                 let shy = self.crew.shy.get(&k).copied().unwrap_or(0);
-                // what cannot be walked to is passed up on a line
-                let hoist = shy >= 2 && flat < 14.0;
-                if near || hoist {
+                // a long way round is still a way, so long as it gets nearer
+                if flat < j.near - 0.4 {
+                    (j.near, j.t) = (flat, 0.0);
+                }
+                // what cannot be walked to is passed up on a line, from as near as one can get
+                let hoist = shy >= 2;
+                if near || hoist && (flat < 4.5 || j.t > 5.0 && flat < 20.0) {
                     j.phase = Phase::Lay;
                     j.t = 0.0;
                     a.halt();
                 } else {
-                    let foot = self.foothold(a, c);
-                    match foot.map(|f| self.go(a, f, 0.7, Pace::Walk, dt)) {
-                        Some(Reach::Going(v)) if j.t < 14.0 => want = v,
+                    let foot = if hoist { self.below(a, c, l) } else { self.foothold(a, c) };
+                    match foot.map(|f| self.go(a, f, if hoist { 2.5 } else { 0.7 }, Pace::Walk, dt)) {
+                        Some(Reach::Going(v)) if j.t < 12.0 => want = v,
+                        _ if hoist && flat < 20.0 => j.t = 6.0,
                         _ => {
-                            // it went badly: remember that, and leave it to somebody else
-                            *self.crew.shy.entry(k).or_insert(0) += 1;
+                            // it went badly: remember that, and leave it to somebody else.
+                            // what is out of reach here is out of reach for the course above
+                            if let Some(r) = self.soc.land.rising.read().get(&l) {
+                                for (i, (at, _)) in r.cells.iter().enumerate() {
+                                    let d = [at[0] - j.at[0], at[1] - j.at[1], at[2] - j.at[2]];
+                                    if !r.laid[i] && d[0].abs() <= 4 && d[2].abs() <= 4 && (0..=2).contains(&d[1]) {
+                                        let s = self.crew.shy.entry((l.0, l.1, i as u32)).or_insert(0);
+                                        *s = (*s + 1).min(3);
+                                    }
+                                }
+                            }
                             self.crew.hand.teach(&j.x, -0.4, 0.02);
                             self.crew.claims.remove(&k);
                             a.halt();
@@ -613,6 +676,16 @@ impl Stage {
         self.events.push(Event::Toast(format!("The new {} is finished.", arch::title(self.soc.arch(l), self.soc.land.towns[l.0 as usize].culture))));
     }
 
+    /// The ground under a block, or as near it as there is any, to pass things up from.
+    fn below(&mut self, a: &Live, c: Vec3, l: Place) -> Option<Vec3> {
+        if let Some(g) = a.goal.filter(|g| (g.x - c.x).hypot(g.z - c.z) < 4.5) {
+            return Some(g);
+        }
+        let floor = self.heap(l).y;
+        let store = self.store.clone();
+        self.space.beside(&store, Vec3::new(c.x, floor, c.z), 4, |p| (p - a.pos).length() * 0.1 + (p.x - c.x).hypot(p.z - c.z) * 0.4)
+    }
+
     /// Somewhere to stand from which a block can be reached.
     fn foothold(&mut self, a: &Live, c: Vec3) -> Option<Vec3> {
         let store = self.store.clone();
@@ -678,7 +751,7 @@ impl Stage {
             ];
             let v = self.crew.hand.run(&x) + crate::rng::hash01(a.id as u64, &[i as i64]) * 0.06;
             if best.as_ref().is_none_or(|b| v > b.0) {
-                best = Some((v, Job { lot: l, cell: i as u32, at: *at, what: *s, from: a.pos, x, t: 0.0, phase: if *s == AIR { Phase::Walk } else { Phase::Fetch }, load: 0 }));
+                best = Some((v, Job { lot: l, cell: i as u32, at: *at, what: *s, from: a.pos, x, t: 0.0, phase: if *s == AIR { Phase::Walk } else { Phase::Fetch }, load: 0, near: 1e9 }));
             }
         }
         if best.is_none() {
@@ -729,30 +802,14 @@ mod tests {
                 store.insert(gen.column(cx, cz));
             }
         }
-        let crew: Vec<Id> = s.towns[town as usize].folk.iter().copied().filter(|i| s.p(*i).adult(&s.clock)).take(5).collect();
-        for i in &crew {
-            s.p_mut(*i).role = Role::Builder;
-        }
         let mut stage = Stage::new(s, store);
         stage.most = 5;
-        let entry = Vec3::from(stage.soc.entry((town, lot)));
-        for (k, i) in crew.iter().enumerate() {
-            stage.soc.drop_errand(*i);
-            stage.embody(*i);
-            let e = super::super::mind::Errand { goal: super::super::mind::Goal::Build, lot: Some((town, lot)), spot: u16::MAX, with: 0, set_out: 0.0, arrive: 0.0, until: 1e12, from: entry.into(), to: entry.into(), why: "a test".into(), task: 0 };
-            stage.soc.errands[*i as usize] = Some(e);
-            let at = stage.space.beside(&stage.store.clone(), entry, 3, |q| (q - entry).length() + k as f32 * 0.1).unwrap_or(entry);
-            if let Some(a) = stage.get_mut(*i) {
-                a.pos = at + Vec3::X * 0.1 * k as f32;
-                a.plan.clear();
-                a.plan.push_back(Step::Stay(Stay::Build));
-            }
-        }
+        assert_eq!(stage.call_crew(mid, 5), Some((town, lot)));
         assert!(!stage.live.is_empty());
         let total = stage.soc.land.rising.read()[&(town, lot)].cells.len();
         let t0 = std::time::Instant::now();
         let mut steps = 0;
-        while !stage.soc.towns[town as usize].sites.is_empty() && steps < 40_000 {
+        while !stage.soc.towns[town as usize].sites.is_empty() && steps < 60_000 {
             stage.you.pos = mid;
             stage.time += 0.05;
             stage.sit_in(0.05);

@@ -55,7 +55,11 @@ func _ready() -> void:
 		open("title")
 		_photograph_title()
 	elif args.has("play") or args.has("shot"):
-		start({"seed": int(args.get("seed", "5")), "view": int(args.get("view", "5"))}, {"culture": int(args.get("culture", "0")), "male": args.has("male"), "given": "Ash", "place": args.get("place", "")})
+		var opts := {"seed": int(args.get("seed", "5")), "view": int(args.get("view", "5"))}
+		if args.has("lore"):
+			Prefs.v["llm_url"] = args.get("mind", Prefs.v["llm_url"])
+			opts["lore"] = 1
+		start(opts, {"culture": int(args.get("culture", "0")), "male": args.has("male"), "given": "Ash", "place": args.get("place", "")})
 	else:
 		open("title")
 
@@ -81,14 +85,50 @@ func keep(wait := false) -> void:
 		await get_tree().process_frame
 	var dir := ProjectSettings.globalize_path("%s/%s" % [Worlds.ROOT, folder])
 	DirAccess.make_dir_recursive_absolute(dir)
-	var i := get_viewport().get_texture().get_image()
-	i.resize(480, int(480.0 * i.get_height() / i.get_width()), Image.INTERPOLATE_BILINEAR)
-	i.save_png(dir + "/picture.png")
 	world.save(dir, folder, lore)
 	_keeping = true
+	var i := await view_of(Vector2i(480, 270))
+	if i:
+		i.save_png(dir + "/picture.png")
 	_kept = 0.0
 	while wait and world.saving() == "busy":
 		await get_tree().process_frame
+
+
+func _photo() -> void:
+	DirAccess.make_dir_recursive_absolute("user://photos")
+	var i := await view_of(get_window().size)
+	if i:
+		i.save_png("user://photos/%d.png" % Time.get_unix_time_from_system())
+		sound("tick", 0.6)
+		hud.toast("Kept a picture, in the photos folder.", "camera")
+
+
+## What the player sees, without the interface in front of it.
+func view_of(px: Vector2i) -> Image:
+	if player == null or DisplayServer.get_name() == "headless":
+		return null
+	var v := SubViewport.new()
+	v.size = px
+	v.msaa_3d = Viewport.MSAA_4X
+	v.world_3d = get_viewport().world_3d
+	v.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var c := Camera3D.new()
+	var from := player.cam
+	c.fov = from.fov
+	c.near = from.near
+	c.far = from.far
+	c.cull_mask = from.cull_mask
+	c.environment = from.environment
+	c.attributes = from.attributes
+	v.add_child(c)
+	add_child(v)
+	c.global_transform = from.global_transform
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var i := v.get_texture().get_image()
+	v.queue_free()
+	return i
 
 
 ## Open a world that was put away.
@@ -346,9 +386,7 @@ func _input(e: InputEvent) -> void:
 	elif e.is_action("view"):
 		player.third = (player.third + 1) % 3
 	elif e.is_action("photo"):
-		var p := "user://photo_%d.png" % Time.get_unix_time_from_system()
-		get_viewport().get_texture().get_image().save_png(p)
-		hud.toast("Kept a picture.", "camera")
+		_photo()
 	else:
 		for k in KEYS:
 			if e.is_action(k):
@@ -446,7 +484,7 @@ func _photograph() -> void:
 	if args.has("hour"):
 		world.set_time(float(args["hour"]), float(args.get("season", "0.8")))
 	if args.has("cloud") or args.has("rain"):
-		world.pin_weather({"cloud": float(args.get("cloud", "0.3")), "rain": float(args.get("rain", "0")), "temp": 14.0, "wind": 4.0})
+		world.pin_weather({"cloud": float(args.get("cloud", "0.3")), "rain": float(args.get("rain", "0")), "temp": 14.0, "wind": 4.0, "thunder": float(args.get("thunder", "0"))})
 	if args.has("give"):
 		for g in String(args["give"]).split(","):
 			var kv := g.split(":")
@@ -468,8 +506,26 @@ func _photograph() -> void:
 	if not gear.is_empty():
 		print("gear ", args["gear"], " at ", gear["at"], " in ", gear["place"], ", door ", gear["entry"])
 		stand = gear["at"] + Vector3(float(args.get("gx", "0")), float(args.get("gy", "0")), float(args.get("gz", "6")))
+		if args.has("gb"):
+			# in front of it: `gb` out, `gs` to the side
+			var f: Vector3 = [Vector3.FORWARD, Vector3.RIGHT, Vector3.BACK, Vector3.LEFT][gear["dir"]]
+			stand = gear["at"] + f * float(args["gb"]) + f.cross(Vector3.UP) * float(args.get("gs", "0")) + Vector3(0, float(args.get("gy", "0")), 0)
 		world.garden(true)
 		world.god(true)
+	# or outside a building: `lot=bakery back=9 up=2 side=0`; `in` steps inside
+	if args.has("lot"):
+		var l: Dictionary = world.lot_near(String(args["lot"]).replace("_", " "), int(args.get("of", "-1")))
+		if not l.is_empty():
+			var out: Vector3 = l["entry"] - l["mid"]
+			out.y = 0.0
+			# straight out from the door, not from the middle
+			out = Vector3(signf(out.x), 0, 0) if absf(out.x) / l["size"].x > absf(out.z) / l["size"].y else Vector3(0, 0, signf(out.z))
+			print("lot ", args["lot"], " \"", l["name"], "\" in ", l["place"], " ", l["size"])
+			var back := float(args.get("back", "9"))
+			stand = l["entry"] + out * back + out.cross(Vector3.UP) * float(args.get("side", "0")) + Vector3(0, float(args.get("up", "0.6")), 0)
+			gear = {"at": l["entry"] + Vector3(0, float(args.get("gl", "2.4")), 0) - out * (2.0 if back > 0.0 else 12.0)}
+			world.garden(not args.has("live"))
+			world.god(true)
 	while Time.get_ticks_msec() - t < float(args.get("after", "8")) * 1000.0 or world.frame(0.0, player.cam.global_position) > 0 and Time.get_ticks_msec() - t < 150000:
 		if stand != Vector3.ZERO:
 			world.player_at(stand)
@@ -485,6 +541,47 @@ func _photograph() -> void:
 		return
 	if args.has("trip"):
 		print("opened: standing at ", world.player_spot(), " at ", hud.me["time"], ", rope ", world.carries("rope"))
+	if args.has("ui"):
+		Prefs.v["ui"] = float(args["ui"])
+		Prefs.apply()
+	if args.has("skin"):
+		for k in Skins.all():
+			if k["name"] == args["skin"]:
+				print("skin: ", k["name"], " ", Skins.wear(world, 1, k))
+	if args.has("hut"):
+		# four walls round a bench, and whatever that makes of them
+		var made: bool = world.show_hut(String(args["hut"]).replace("_", " "))
+		print("a place of business: ", made)
+		var b0 := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - b0 < 3000 or world.frame(0.0, player.cam.global_position) > 0:
+			await get_tree().process_frame
+	if args.has("crew"):
+		# builders at work: `crew=6 for=40 back=12`, time running at ten times life
+		var door: Vector3 = world.call_crew(world.player_spot(), int(args["crew"]))
+		print("a crew at ", door)
+		var s0 := Time.get_ticks_msec()
+		world.live(true, 10.0)
+		world.god(true)
+		var eye := door + Vector3(float(args.get("gx", "0")), float(args.get("up", "7")), 0) + Vector3(0, 0, float(args.get("back", "-14")))
+		while Time.get_ticks_msec() - s0 < float(args.get("for", "30")) * 1000.0:
+			world.player_at(eye)
+			player.look_at_point(door + Vector3(0, 2, 6 * signf(-float(args.get("back", "-14")))))
+			await get_tree().process_frame
+		world.live(true, 1.0)
+		print("built so far: ", world.site_near(door))
+	if args.has("flood") or args.has("grove"):
+		if args.has("flood"):
+			world.show_flood(player.look_dir(), args["flood"] == "open")
+		else:
+			world.show_grove(player.look_dir(), int(args["grove"]))
+		var w0 := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - w0 < 9000 or world.frame(0.0, player.cam.global_position) > 0 and Time.get_ticks_msec() - w0 < 60000:
+			await get_tree().process_frame
+	if args.has("garden"):
+		# a bed of flowers, crossed and crossed again
+		world.show_garden(player.look_dir() * Vector3(1, 0, 1), int(args["garden"]))
+		for i in 40:
+			await get_tree().process_frame
 	if args.has("zoo"):
 		var v: PackedStringArray = BloomWorld.creatures()
 		var names := String(args["zoo"]).split(",")
@@ -533,6 +630,10 @@ func _photograph() -> void:
 	RenderingServer.render_loop_enabled = true
 	for i in 4:
 		await RenderingServer.frame_post_draw
+	if args.has("bolt"):
+		fx.strike(player.look_dir() * Vector3(1, 0, 1) * float(args["bolt"]), 60.0)
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(args["shot"])
 	print("photographed; %d people on screen" % world.cast_size().x)
 	get_tree().quit()
@@ -547,7 +648,7 @@ func _tour() -> void:
 		var o := {}
 		for i in range(1, p.size()):
 			var kv := p[i].split("~")
-			o[kv[0]] = (int(kv[1]) if kv[1].is_valid_int() else kv[1]) if kv.size() > 1 else true
+			o[kv[0]] = (int(kv[1]) if kv[1].is_valid_int() else kv[1]) if kv.size() > 1 and kv[1] != "true" else true
 		if n in ["meet", "person"] and not o.has("id"):
 			o["id"] = id
 		if o.has("give"):
@@ -558,7 +659,7 @@ func _tour() -> void:
 		elif n != "none":
 			open(n, o)
 		var t0 := Time.get_ticks_msec()
-		while Time.get_ticks_msec() - t0 < 1300:
+		while Time.get_ticks_msec() - t0 < 1300 + int(o.get("hold", 0)):
 			await get_tree().process_frame
 		if o.has("tool"):
 			screen.tool = o["tool"]

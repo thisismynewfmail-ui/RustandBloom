@@ -3,6 +3,7 @@ extends Control
 ## A sheet of enamel with things to press on it. Screens paint themselves every frame
 ## and say, while painting, what can be pressed.
 
+var _skins := []
 var game: Node
 var world: BloomWorld
 var age := 0.0
@@ -396,3 +397,34 @@ func para(at: Vector2, s: String, width: float, px := 16, col := UI.PAPER, most 
 
 func dim(a := 0.55) -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.03, 0.08, a * clampf(age / 0.2, 0.0, 1.0)))
+
+
+## A shelf of player skins to put on somebody. Returns the height it took.
+func skins(id: String, r: Rect2, who: int, done: Callable) -> float:
+	var v: Array = _skins
+	if v.is_empty():
+		_skins = Skins.all()
+		v = _skins
+	var on: String = world.skin_of(who)
+	var n := int(r.size.x / 46.0)
+	for i in v.size():
+		var b := Rect2(r.position + Vector2((i % n) * 46.0, (i / n) * 78.0), Vector2(42, 74))
+		var k := "%s/%d" % [id, i]
+		var worn: bool = on == v[i]["name"]
+		UI.slot(self, b, worn, warm(k) > 0.3)
+		var t := Skins.thumb(v[i]["path"])
+		if t:
+			draw_texture_rect(t, Rect2(b.position + Vector2(5, 5), Vector2(32, 64)), false)
+		hot(k, b, func():
+			if worn:
+				world.drop_skin(who)
+			else:
+				var e := Skins.wear(world, who, v[i])
+				if e != "":
+					game.hud.toast(e)
+			game.sound("leaves", 0.5)
+			done.call(), "%s%s" % [String(v[i]["name"]).capitalize(), ": take it off" if worn else ""])
+	var h := ceilf(v.size() / float(n)) * 78.0
+	button(id + "/dir", Rect2(r.position.x, r.position.y + h + 2, r.size.x - 44, 30), "Add your own", Skins.open_folder, {"size": 14, "tip": "Any 64 by 64 skin put in this folder can be worn, slim or classic"})
+	button(id + "/re", Rect2(r.end.x - 38, r.position.y + h + 2, 38, 30), "", func(): _skins = Skins.all(), {"icon": "swap", "tip": "Look again"})
+	return h + 38.0

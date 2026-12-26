@@ -69,6 +69,37 @@ impl Market {
     }
 }
 
+impl super::society::Society {
+    /// The markets were open before the story began: what the shops hold is what can be
+    /// had, and a fortnight of prices has already gone by.
+    pub fn open_markets(&mut self) {
+        let mut r = self.rng.fork("market");
+        for (l, f) in &self.lots {
+            let m = &mut self.towns[l.0 as usize].market;
+            for s in f.stock.iter().filter(|s| s.wear.is_none()) {
+                let g = m.good(s.id);
+                g.stock += s.n as f32 * 0.5;
+                g.want += (s.n as f32 * 0.10).min(5.0);
+            }
+        }
+        for t in &mut self.towns {
+            let mut usual: Vec<(u16, f32, f32)> = t.market.goods.iter().map(|(i, g)| (*i, g.stock, g.want)).collect();
+            usual.sort_unstable_by_key(|u| u.0);
+            // good weeks and bad ones, for the town as a whole
+            let mut tide = 0.0f32;
+            for _ in 0..14 {
+                tide = tide * 0.8 + r.normal(0.0, 0.10);
+                for (i, stock, want) in &usual {
+                    let g = t.market.good(*i);
+                    g.stock = stock * r.range(0.75, 1.3);
+                    g.want = want * (r.range(0.7, 1.35) + tide).max(0.2);
+                }
+                t.market.settle();
+            }
+        }
+    }
+}
+
 const APPLES: u16 = item::goods(p::APPLE);
 const MEAT_CUT: u16 = item::goods(p::MEAT);
 const FISHES: u16 = item::goods(p::FISH);

@@ -196,6 +196,8 @@ things! {
     CARROT_SEED "carrot seed" Seed(block::CARROT), 64 0.4 0.01 (0xB07A3A 0x6A4A20);
     CORN_SEED "maize seed" Seed(CORN), 64 0.4 0.01 (0xF0C83A 0xB08A1E);
     TOMATO_SEED "tomato seed" Seed(TOMATO), 64 0.4 0.01 (0xE8D8A0 0xB05A3A);
+    FLOWER_SEED "flower seed" Material, 64 3.0 0.01 (0xC8A0C0 0x6A5A3A);
+    CUT_FLOWER "cut flower" Material, 16 4.0 0.03 (0xE070A0 0x4A8A3A);
     CARROT_ROOT "carrot" Food { food: 0.12, water: 0.04, wake: 0.0, drunk: 0.0 }, 64 0.6 0.1 (0xF08A2A 0x4A9A3A);
     MAIZE "ear of maize" Food { food: 0.16, water: 0.03, wake: 0.0, drunk: 0.0 }, 64 0.7 0.2 (0xF4D04A 0x5A9A3A);
     TOMATO_FRUIT "tomato" Food { food: 0.09, water: 0.08, wake: 0.0, drunk: 0.0 }, 64 0.6 0.1 (0xE03A2E 0x4A9A3A);
@@ -479,6 +481,8 @@ recipes! {
     ST_WORKBENCH, [STICK => 3, THREAD => 2] -> ROD => 1, 5.0 Craft;
     ST_WORKBENCH, [STICK => 4, NAILS => 1] -> ARROW => 12, 5.0 Craft;
     ST_WORKBENCH, [OAK => 8] -> ST_CHEST => 1, 6.0 Craft;
+    ST_WORKBENCH, [OAK => 4, IRON_INGOT => 1] -> SLUICE => 2, 7.0 Build;
+    ST_ANVIL, [IRON_INGOT => 2, GEAR => 1] -> ST_LEVER => 1, 7.0 Metal;
     ST_WORKBENCH, [OAK => 6] -> DOOR_OAK => 2, 5.0 Craft;
     ST_WORKBENCH, [STICK => 7] -> LADDER => 3, 3.0 Craft;
     ST_WORKBENCH, [OAK => 3] -> g(p::STOOL) => 1, 5.0 Craft;
@@ -654,7 +658,7 @@ pub fn drops(s: State, r: &mut Rng) -> Vec<Stack> {
         CLAY => one(CLAY_LUMP, 4),
         GLASS | WINDOW | GLASS_DARK | LATTICE | CURTAIN_WALL | STAINED | ICE | WATER | LAVA | ICHOR | FIRE | AIR => vec![],
         SHORT_GRASS | TALL_GRASS => if r.chance(0.12) { one([WHEAT_SEED, CARROT_SEED, CORN_SEED, TOMATO_SEED][r.below(4)], 1) } else if r.chance(0.05) { one(HERBS, 1) } else { vec![] },
-        FERN | LAVENDER | CORNFLOWER | GOLDENROD | DAISY | POPPY | TULIP | SUNFLOWER => if r.chance(0.5) { one(HERBS, 1) } else { one(i, 1) },
+        FERN | LAVENDER | CORNFLOWER | GOLDENROD | DAISY | POPPY | TULIP | SUNFLOWER => if i != FERN && r.chance(0.35) { one(FLOWER_SEED, 1) } else if r.chance(0.5) { one(HERBS, 1) } else { one(i, 1) },
         DRY_GRASS | REED | DEAD_BUSH => if r.chance(0.4) { one(STICK, 1) } else { vec![] },
         BERRY_BUSH => one(BERRIES, r.int(1, 4) as u16),
         MUSHROOM | GLOWCAP => one(MUSHROOM_CAP, 1),

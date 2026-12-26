@@ -149,10 +149,6 @@ pub struct Herd {
 }
 
 impl Herd {
-    pub fn at(&self, id: Id) -> Option<Vec3> {
-        self.dolls.get(&id).map(|d| d.pos)
-    }
-
     pub fn hear(&mut self, v: Vec<Shape>) {
         let here: rustc_hash::FxHashSet<Id> = v.iter().map(|s| s.id).collect();
         for s in &v {
@@ -507,8 +503,10 @@ impl Engines {
             if (e.at - cam).length() > 150.0 {
                 continue;
             }
-            let l = r.light(e.at.x.floor() as i32, e.at.y.floor() as i32, e.at.z.floor() as i32);
-            let q = |s: u32| (l >> s & 15) as f32 / 15.0;
+            // its foot may be buried in what it stands on: take the best light up its height
+            let c = e.at.floor().as_ivec3();
+            let v = [0, 2, 5].map(|k| r.light(c.x, c.y + k, c.z));
+            let q = |s: u32| v.iter().map(|l| l >> s & 15).max().unwrap_or(0) as f32 / 15.0;
             let s = t + e.seed;
             let g = &mut e.rig;
             let mut beat = 0.0;

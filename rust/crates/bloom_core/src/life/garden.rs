@@ -161,6 +161,28 @@ impl Stage {
         true
     }
 
+    /// Put an imported skin on somebody grown, in place of their clothes, or take it off.
+    pub fn disguise(&mut self, id: Id, g: Option<Arc<crate::body::guise::Guise>>) -> bool {
+        let c = self.soc.clock;
+        let p = self.soc.p_mut(id);
+        if !p.adult(&c) {
+            return false;
+        }
+        // whatever would hide it comes off, and can go back on over it
+        for s in [Slot::Jacket, Slot::Hands, Slot::Neck] {
+            p.wear.off.retain(|o| *o != s);
+            if g.is_some() {
+                p.wear.off.push(s);
+            }
+        }
+        p.guise = g;
+        let k = p.look_key();
+        if let Some(a) = self.get_mut(id) {
+            a.look_key = k;
+        }
+        true
+    }
+
     /// Put up a whole building with its middle front at a point. Returns its corner and size.
     #[allow(clippy::too_many_arguments)]
     pub fn raise_house(&mut self, arch: u16, culture: u8, tier: u8, seed: u64, at: (i32, i32, i32), rot: u8) -> ((i32, i32, i32), (i32, i32)) {

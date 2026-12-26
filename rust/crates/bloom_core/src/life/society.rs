@@ -64,6 +64,9 @@ pub struct TownState {
     pub wed: u32,
     /// what is being built here
     pub sites: Vec<super::build::Site>,
+    /// flowers its gardeners have in hand
+    #[serde(default)]
+    pub strains: Vec<u32>,
 }
 
 pub struct Society {
@@ -103,6 +106,17 @@ pub struct Society {
     pub laid: Vec<([i32; 3], crate::world::block::State)>,
     /// each people's eye for a building
     pub eyes: Vec<crate::nn::Mlp>,
+    /// places the player has built and put to use
+    pub premises: Vec<super::rooms::Premises>,
+    pub next_room: u32,
+    /// places somebody set out for and could not get to, and until when they will not try
+    pub dead_ends: FxHashMap<(Id, super::build::Place), f64>,
+    /// buildings finished in the last fortnight, and when
+    pub fresh: Vec<(super::build::Place, f64)>,
+    /// lines for the player from their own shops
+    pub ledger: Vec<String>,
+    /// every flower anybody has raised or found
+    pub strains: Vec<super::plant::Strain>,
     /// everything anyone is asking for, in every town
     pub notices: Vec<super::board::Notice>,
     pub next_notice: u32,
@@ -180,6 +194,7 @@ impl Society {
             }
         }
         // the boards have been filling up since before you came
+        s.open_markets();
         for t in 0..s.towns.len() as u16 {
             s.pin_up(t);
         }
@@ -217,6 +232,12 @@ impl Society {
             rain: 0.0,
             cold: 0.3,
             culled: Default::default(),
+            premises: vec![],
+            next_room: 0,
+            dead_ends: Default::default(),
+            fresh: vec![],
+            ledger: vec![],
+            strains: vec![],
             notices: vec![],
             next_notice: 0,
             kills: Default::default(),
@@ -732,6 +753,9 @@ impl Society {
         for i in 0..n.min(14) {
             let li = list[(i + k) % n];
             let l = (town, li);
+            if self.dead_ends.get(&(id, l)).is_some_and(|t| self.clock.t < *t) {
+                continue;
+            }
             let lot = &self.land.towns[town as usize].lots[li as usize];
             let f = self.lots.get(&l);
             if f.is_some_and(|f| !f.is_open(hour) || (arch::ARCHES[lot.order.arch as usize].cat != Cat::Play && folk::sells(lot.order.arch) && f.staff.is_empty())) {
@@ -740,7 +764,7 @@ impl Society {
             let d = (lot.entry[0] as f32 - at[0]).hypot(lot.entry[2] as f32 - at[2]);
             let friends = self.here.get(&l).map_or(0, |v| v.iter().filter(|x| q.tie(**x).is_some_and(|t| t.like > 0.25)).count()) as f32;
             let crowd = self.here.get(&l).map_or(0, |v| v.len()) as f32;
-            let s = self.rng.f32() * 0.5 - d / 130.0 - (lot.order.tier as f32 - class).abs() * 0.18 + friends.min(3.0) * 0.35 + if matches!(g, Goal::Drinkup | Goal::Fun | Goal::Chat) { (crowd * 0.06).min(0.5) } else { -(crowd * 0.02) };
+            let s = self.rng.f32() * 0.5 - d / 130.0 - (lot.order.tier as f32 - class).abs() * 0.18 + friends.min(3.0) * 0.35 + match g { Goal::Drinkup | Goal::Fun | Goal::Chat => (crowd * 0.06).min(0.5), Goal::Relieve | Goal::Wash => -crowd * 0.4, _ => -(crowd * 0.02) };
             if best.is_none_or(|b| s > b.0) {
                 best = Some((s, l));
             }
@@ -1642,6 +1666,7 @@ impl Society {
             }
             self.vacancies(ti);
             self.works(ti);
+            self.gardens(ti as u16);
             if (self.today + ti as i64) % 2 == 0 {
                 self.pin_up(ti as u16);
             }
@@ -1649,6 +1674,7 @@ impl Society {
         if self.today % 3 == 0 {
             self.culled.retain(|_, n| { *n -= 1; *n > 0 });
         }
+        self.keep_shop();
         self.share_out();
         self.levy();
         self.raids();

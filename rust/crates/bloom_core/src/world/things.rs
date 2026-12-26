@@ -400,6 +400,10 @@ fn thing(id: u16, m: &mut M) {
             m.t(0.0, 1.6, 0.0, 2.8, 1.2, 1.6, "cloth_rib", hue(0xC8A264));
         }
         // ---- the garden
+        FLOWER_SEED => {
+            m.b(0.0, 0.0, 0.0, 6.0, 8.0, 0.8, "paper");
+            m.t(0.0, 2.4, -0.5, 3.0, 3.0, 0.3, "fur", a);
+        }
         WHEAT_SEED | CARROT_SEED | CORN_SEED | TOMATO_SEED => {
             m.t(0.0, 0.0, 0.0, 5.0, 6.6, 0.9, "paper", hue(0xE8DCC0));
             m.t(0.0, 2.4, -0.5, 3.4, 3.2, 0.2, "plaster_white", a);
@@ -449,7 +453,30 @@ fn thing(id: u16, m: &mut M) {
 }
 
 /// Quads for any item but clothing, in texels.
+/// A flower of no particular breeding, for when nobody has said which.
+pub const ANY_FLOWER: u32 = 28 | 12 << 5 | 20 << 10 | 1 << 15 | 2 << 18 | 1 << 20;
+
+/// A bred flower as itself, or printed on the packet its seed comes in.
+pub fn flower_icon(packet: bool, look: u32, size: i32) -> Canvas {
+    let q = props::model(props::p::BLOSSOM, 0, 2, look, 1.0);
+    if !packet {
+        return portrait(&q, size, 2.55, 0.62);
+    }
+    let mut m = M::fresh(0, 2, 3);
+    m.b(0.0, 0.0, 0.0, 15.0, 20.0, 1.6, "paper");
+    m.b(0.0, 17.0, 0.0, 15.4, 3.4, 2.0, "awning_ochre");
+    let top = q.iter().flat_map(|q| q.p).map(|p| p.y).fold(0.0f32, f32::max).max(0.01);
+    // the head of the flower, laid flat against the paper
+    let r = Mat3::from_rotation_x(1.2);
+    let mut v = m.q;
+    v.extend(q.into_iter().filter(|q| q.p.iter().all(|p| p.y > top * 0.72)).map(|q| Quad { p: q.p.map(|p| r * (p - Vec3::Y * top * 0.86) + Vec3::new(0.0, 0.26, -0.10)), n: r * q.n, ..q }));
+    portrait(&v, size, 0.18, 0.10)
+}
+
 pub fn model(id: u16, culture: u8, tier: u8) -> Vec<Quad> {
+    if id == CUT_FLOWER {
+        return props::model(props::p::BLOSSOM, 0, 2, ANY_FLOWER, 1.0);
+    }
     if let Some(k) = item::prop_of(id) {
         return props::model(k, culture, tier, 3, 1.0);
     }

@@ -262,6 +262,8 @@ func _answered(d: Dictionary) -> void:
 	elif talk.has("rent"):
 		game.shut(self)
 		game.open("sleep", {"rent": true})
+	if talk.has("say"):
+		game.hud.toast(talk["say"], "hammer")
 	if talk.has("paid"):
 		game.hud.toast("%.0f coins change hands." % talk["paid"], "coin")
 	asks = world.offers(id)

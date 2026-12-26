@@ -7,6 +7,7 @@ use bloom_core::civ::history::Kind as Size;
 use bloom_core::civ::style::PEOPLES;
 use bloom_core::body::hair::{Back, Beard, Fringe, HairStyle};
 use bloom_core::color::Canvas;
+use bloom_core::body::guise::Guise;
 use bloom_core::life::hands::Aim;
 use bloom_core::life::item::{self, *};
 use bloom_core::life::person::{Id, *};
@@ -243,19 +244,7 @@ impl BloomWorld {
     /// How high somebody speaks, 1 being the middle of all voices.
     #[func]
     fn voice(&self, id: i64) -> f32 {
-        self.stage(|st| {
-            let clock = st.soc.clock;
-            if id < 1 || id as usize >= st.soc.people.len() {
-                return 1.0;
-            }
-            let p = st.soc.p_mut(id as Id);
-            let ph = p.pheno();
-            let age = p.age(&clock);
-            let grown = if p.male { 0.66 } else { 1.12 };
-            let k = if age < 15.0 { 1.62 - age * 0.03 } else { grown * (1.0 + (165.0 - ph.height) * 0.006) };
-            k * if age > 60.0 { 0.94 } else { 1.0 }
-        })
-        .unwrap_or(1.0)
+        self.stage(|st| crate::play::voice_of(st, id.max(0) as Id)).unwrap_or(1.0)
     }
     #[func]
     fn culture_here(&self) -> i64 {
@@ -345,7 +334,11 @@ impl BloomWorld {
         let past: PackedStringArray = l.history.about(id as u16).iter().map(|e| GString::from(&format!("{}. {}", e.year, e.text))).collect::<Vec<_>>().into();
         let news: PackedStringArray = self.stage(|st| st.soc.towns[id as usize].news.iter().rev().take(8).map(|n| GString::from(n.text.as_str())).collect::<Vec<_>>()).unwrap_or_default().into();
         let p = &l.history.places[id as usize];
-        vdict! { "past" => &past, "news" => &news, "ruler" => l.history.ruler(p.culture) }
+        // what a storyteller added, if one was asked to
+        let w = &l.history.lore;
+        let said: PackedStringArray = w.legends.iter().filter(|q| q.0 == id as u16).map(|q| GString::from(q.1.as_str())).collect::<Vec<_>>().into();
+        let folk: PackedStringArray = w.peoples.iter().filter(|q| q.culture == p.culture).flat_map(|q| q.lines()).map(|s| GString::from(&s)).collect::<Vec<_>>().into();
+        vdict! { "past" => &past, "news" => &news, "said" => &said, "folk" => &folk, "ruler" => l.history.ruler(p.culture) }
     }
 
     // ------------------------------------------------------------- money
@@ -449,6 +442,29 @@ impl BloomWorld {
             // a change of any of it is a change of look
             p.hair.seed = p.hair.seed.wrapping_add(1);
         });
+    }
+
+    /// Dress somebody in a player skin: a 64x64 picture, or a multiple of one, as RGBA
+    /// bytes. Says what is wrong with it if it will not do.
+    #[func]
+    fn wear_skin(&self, id: i64, name: GString, w: i64, h: i64, px: PackedByteArray) -> GString {
+        let g = match Guise::new(&name.to_string(), w.max(0) as usize, h.max(0) as usize, px.as_slice()) {
+            Ok(g) => std::sync::Arc::new(g),
+            Err(e) => return GString::from(e),
+        };
+        match self.stage(|st| st.disguise(id as Id, Some(g))) {
+            Some(true) => GString::new(),
+            _ => GString::from("That would not fit them."),
+        }
+    }
+    #[func]
+    fn drop_skin(&self, id: i64) {
+        self.stage(|st| st.disguise(id as Id, None));
+    }
+    /// The name of the skin somebody has on, if they have one on.
+    #[func]
+    fn skin_of(&self, id: i64) -> GString {
+        self.stage(|st| st.soc.people.get(id as usize).and_then(|p| p.guise.as_ref()).map(|g| GString::from(&g.name))).flatten().unwrap_or_default()
     }
 
     // ------------------------------------------------------------- company

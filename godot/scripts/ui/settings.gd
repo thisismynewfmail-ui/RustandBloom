@@ -72,12 +72,13 @@ func _play(z: Rect2) -> void:
 	_row(z, 48, "Mouse speed", "sensitivity", 0.05, 1.5, "%.2f")
 	_row(z, 92, "Head movement", "bob", 0.0, 1.5, "%.2f")
 	_switch(z, 140, "invert", "Upside-down mouse")
-	_switch(z, 180, "hold_crouch", "Hold to crouch, rather than press")
-	_switch(z, 220, "sway", "Hands lag behind the eye")
-	_switch(z, 260, "crosshair", "Crosshair")
-	_switch(z, 300, "subtitles", "Subtitles")
-	_row(z, 350, "Blood", "blood", 0.0, 2.0, "%.1f", 0.1)
-	_row(z, 394, "Size of the interface", "ui", 0.75, 1.4, "%.2f", 0.05)
+	_switch(z, 178, "hold_crouch", "Hold to crouch, rather than press")
+	_switch(z, 216, "auto_jump", "Hop up single blocks when walking into them")
+	_switch(z, 252, "sway", "Hands lag behind the eye")
+	_switch(z, 288, "crosshair", "Crosshair")
+	_switch(z, 324, "subtitles", "Subtitles")
+	_row(z, 362, "Blood", "blood", 0.0, 2.0, "%.1f", 0.1)
+	_row(z, 402, "Size of the interface", "ui", 0.75, 1.2, "%.2f", 0.05)
 
 
 func _picture(z: Rect2) -> void:

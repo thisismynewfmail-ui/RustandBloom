@@ -146,6 +146,12 @@ pub struct Animator {
     placed: bool,
     pel_y: Follow<f32>,
     lean: Follow<Vec3>,
+    /// bending at the waist, degrees, to put a hand on something just out of reach
+    bow: Follow<f32>,
+    bow_goal: f32,
+    /// and at the knees, texels, when it is low as well
+    squat: Follow<f32>,
+    squat_goal: f32,
     head: Follow<Vec3>,
     chest_yaw: Follow<f32>,
     crouch: Follow<f32>,
@@ -232,6 +238,10 @@ impl Animator {
             placed: false,
             pel_y: Follow::default(),
             lean: Follow::default(),
+            bow: Follow::default(),
+            bow_goal: 0.0,
+            squat: Follow::default(),
+            squat_goal: 0.0,
             head: Follow::default(),
             chest_yaw: Follow::default(),
             crouch: Follow::default(),
@@ -479,7 +489,8 @@ impl Animator {
         let shin = (self.rest.at(B::ShinL) - self.rest.at(B::FootL)).length();
         let hip_rest = self.rest.at(B::Pelvis).y;
         let slump = 0.35 * m.sadness.max(m.grief) + 0.25 * d.signs.tired;
-        let mut drop = crouch * 10.5 * k + bk.drop * k * (1.0 - sit) + (0.25 + 0.35 * run + 0.4 * slump + 0.6 * m.fear) * k + still * 0.18 * sway.abs() * k;
+        let squat = self.squat.to(self.squat_goal, 0.12, dt);
+        let mut drop = squat + crouch * 10.5 * k + bk.drop * k * (1.0 - sit) + (0.25 + 0.35 * run + 0.4 * slump + 0.6 * m.fear) * k + still * 0.18 * sway.abs() * k;
         let limp = (d.hurt[4].max(d.hurt[5])).clamp(0.0, 1.0);
         drop += limp * 0.9 * k;
 
@@ -549,6 +560,8 @@ impl Animator {
             -yaw_walk * 1.35 + bk.spine[1],
             -(roll_walk * 0.95 + 5.0 * sway * st.sway) - limp_roll * 0.7 + bk.spine[2] - lean.z * 0.4,
         ]);
+        let bow = self.bow.to(self.bow_goal, 0.11, dt);
+        let sp = rx(-bow) * sp;
         let half = Quat::IDENTITY.slerp(sp, 0.5);
         let fl_q = Quat::from_scaled_axis(flin * 0.5);
         pose.rot[B::Spine.i()] = fl_q * half;
@@ -580,6 +593,27 @@ impl Animator {
                 sole = sole.lerp(spos, sit);
                 pitch += (sp - pitch) * sit;
                 knee_dir = knee_dir.lerp(kd, sit);
+            }
+            if i == 1 && self.act == Act::Kick {
+                let t = self.act_t;
+                let up = Vec3::new(1.5 * k, 11.0 * k, 3.0 * k);
+                let far = (thigh + shin) * 0.94;
+                let aim = d.tgt.map_or(Vec3::new(0.0, 15.0 * k, -26.0 * k), local);
+                let hit = hip + (aim - hip).normalize_or(Vec3::NEG_Z) * far.min((aim - hip).length());
+                let home = sole;
+                let (p, q) = if t < 0.17 {
+                    (home.lerp(up, ease(t / 0.17)), 0.5 * t / 0.17)
+                } else if t < 0.40 {
+                    let e = ease((t - 0.17) / 0.13);
+                    (up.lerp(hit, e), 0.5 - 1.5 * e)
+                } else {
+                    let e = ease((t - 0.40) / 0.36);
+                    (hit.lerp(home, e), -1.0 + 1.0 * e)
+                };
+                let w = self.act_w;
+                sole = sole.lerp(p, w);
+                pitch += (q - pitch) * w;
+                knee_dir = knee_dir.lerp(Vec3::new(side * 0.15, 0.7, -1.0), w);
             }
             // roll over the toes when the heel lifts, over the heel when it strikes
             let slope = clamp_rot(Quat::from_rotation_arc(Vec3::Y, (inv * f.nrm).normalize_or(Vec3::Y)), 0.7 * (1.0 - sit));
@@ -617,7 +651,7 @@ impl Animator {
             pose.rot[tb.i()] = rz(-side * if hold { 38.0 } else { 6.0 }) * ry(side * if hold { 35.0 } else { 0.0 });
         }
         fr = Frames::solve(&self.rest, pose);
-        self.look(pose, &fr, dt, d, bk.head, yaw_walk, hflin, crouch);
+        self.look(pose, &fr, dt, d, bk.head, hflin, crouch);
         fr = Frames::solve(&self.rest, pose);
         self.hands(pose, &mut fr, d, &local);
     }
@@ -649,20 +683,35 @@ impl Animator {
             self.placed = true;
             return;
         }
+        // left behind by a long frame, or picked up and put down elsewhere: the feet are
+        // simply where they would have been by now, not where they last were
+        let duty = 0.62 - 0.27 * run - 0.05 * ease((v - 1.2) / 0.8);
+        let period = {
+            let leg = (s.hip / 32.0).max(0.2);
+            let w = 0.96 * (v.max(0.12) / 1.35).powf(0.45);
+            let r = 1.34 * (v.max(0.12) / 3.5).powf(0.3);
+            self.style.stride / ((w + (r - w) * run) * (0.85 / leg).sqrt())
+        };
+        let reach = v * duty * period * 0.5;
+        for i in 0..2 {
+            let mut p = rest_at(i);
+            let e = self.feet[i].pos - p;
+            if Vec3::new(e.x, 0.0, e.z).length() > (0.56 * s.hip / 32.0).max(reach * (1.0 + 0.25 * run) * 1.08 + 0.05) || e.y.abs() > 0.75 {
+                if v > 0.12 {
+                    let q = (self.phase + 0.5 * i as f32).fract() / duty;
+                    p += fwd * reach * (1.0 - 0.25 * run - 2.0 * q.min(1.0));
+                    p.y = g(p, d.pos.y + 0.55).0;
+                }
+                let f = &mut self.feet[i];
+                (f.pos, f.from, f.yaw, f.from_yaw) = (p, p, d.yaw, d.yaw);
+            }
+        }
         for f in &mut self.feet {
             let n = g(f.pos, f.pos.y + 0.35).1;
             let n = if f.swing { Vec3::Y } else { n };
             f.nrm = f.nrm.lerp(n, 1.0 - (-dt / 0.045).exp()).normalize_or(Vec3::Y);
         }
         if v > 0.12 {
-            let duty = 0.62 - 0.27 * run - 0.05 * ease((v - 1.2) / 0.8);
-            let freq = {
-                let leg = (s.hip / 32.0).max(0.2);
-                let w = 0.96 * (v / 1.35).powf(0.45);
-                let r = 1.34 * (v / 3.5).powf(0.3);
-                (w + (r - w) * run) * (0.85 / leg).sqrt() / self.style.stride
-            };
-            let period = 1.0 / freq;
             for i in 0..2 {
                 let p = (self.phase + 0.5 * i as f32).fract();
                 let side = if i == 0 { -1.0f32 } else { 1.0 };
@@ -676,12 +725,6 @@ impl Animator {
                     let strike = (1.0 - q / 0.14).max(0.0) * -0.30 * (1.0 - run);
                     let peel = ((q - 0.66) / 0.34).max(0.0).powf(1.4) * (0.62 + 0.35 * run);
                     self.feet[i].pitch = strike + peel;
-                    let err = self.feet[i].pos - d.pos;
-                    // a foot left impossibly far behind (shoved, teleported) lets go
-                    if Vec3::new(err.x, 0.0, err.z).length() > 1.25 * s.hip / 32.0 {
-                        self.feet[i].swing = true;
-                        self.feet[i].from = self.feet[i].pos;
-                    }
                 } else {
                     let u = (p - duty) / (1.0 - duty);
                     if !self.feet[i].swing {
@@ -690,7 +733,7 @@ impl Animator {
                         self.feet[i].from_yaw = self.feet[i].yaw;
                     }
                     let tl = (1.0 - u) * (1.0 - duty) * period;
-                    let ahead = v * duty * period * 0.5 * (1.0 - 0.25 * run);
+                    let ahead = reach * (1.0 - 0.25 * run);
                     let w = half * (1.0 - 0.45 * run) * if self.style.sway > 0.7 { 0.62 } else { 1.0 };
                     let mut land = d.pos + d.vel * tl + fwd * ahead + yawq * Vec3::new(side * w, 0.0, 0.0);
                     land.y = g(land, d.pos.y + 0.75).0;
@@ -755,7 +798,7 @@ impl Animator {
     /// Aim head, neck and eyes. Eyes jump first, the head follows, and past the
     /// neck's limit the body is asked to turn.
     #[allow(clippy::too_many_arguments)]
-    fn look(&mut self, pose: &mut Pose, fr: &Frames, dt: f32, d: &Drive, clip: [f32; 3], yaw_walk: f32, flinch: Vec3, crouch: f32) {
+    fn look(&mut self, pose: &mut Pose, fr: &Frames, dt: f32, d: &Drive, clip: [f32; 3], flinch: Vec3, crouch: f32) {
         let inv = Quat::from_rotation_y(d.yaw).inverse();
         let head = fr.pos(B::Head) + Vec3::new(0.0, 3.4 * self.shape.head_h / 13.0, 0.0);
         self.wander_t -= dt;
@@ -785,7 +828,6 @@ impl Animator {
         // cancel the body's motion so the head rides level
         let body = fr.rot(B::Chest) * Quat::from_rotation_y(cy);
         let level = Quat::IDENTITY.slerp(body.inverse(), 0.80);
-        let _ = yaw_walk;
         let tilt = 3.0 * self.shift.x + 5.0 * d.mood.love - 4.0 * d.mood.sadness;
         let aim = Quat::from_rotation_y(h.y) * Quat::from_rotation_x(h.x) * rz(-tilt) * euler(clip) * Quat::from_scaled_axis(flinch);
         let q = clamp_rot(level * aim, 1.5);
@@ -854,6 +896,7 @@ impl Animator {
     }
 
     fn hands(&mut self, pose: &mut Pose, fr: &mut Frames, d: &Drive, local: &dyn Fn(Vec3) -> Vec3) {
+        let (mut bow, mut squat) = (0.0f32, 0.0f32);
         for i in 0..2 {
             let side = if i == 0 { -1.0f32 } else { 1.0 };
             // position, weight, palm, grip from the clip; the outgoing clip fades under it
@@ -897,8 +940,23 @@ impl Animator {
             if w < 0.01 {
                 continue;
             }
+            if a == A::Tgt && w > 0.25 && d.tgt.is_some() {
+                // short of it? the back bends by just as much as is missing
+                let [_, ua, fa, ha, ..] = B::arm(side);
+                let arm = (self.rest.at(fa) - self.rest.at(ua)).length() + (self.rest.at(ha) - self.rest.at(fa)).length() + self.shape.hand_len * 0.42;
+                let sh = fr.pos(ua);
+                let up = (sh - fr.pos(B::Pelvis)).length().max(1.0);
+                let ahead = (-(p - sh).normalize_or(Vec3::Y).z).max(0.2);
+                let short = (p - sh).length() - arm * 0.97;
+                bow = bow.max((self.bow.x + (short / (up * ahead)).to_degrees() * 0.8).clamp(0.0, 46.0));
+                if self.bow.x > 26.0 {
+                    squat = squat.max((self.squat.x + (sh.y - p.y - arm * 0.45) * 0.6).clamp(0.0, 12.0 * self.shape.s));
+                }
+            }
             self.reach(pose, fr, side, p, w, palm, grip, a);
         }
+        let up = self.crouch.x < 0.3;
+        (self.bow_goal, self.squat_goal) = if up { (bow, squat) } else { (0.0, 0.0) };
     }
 
     /// Put a hand somewhere, with a believable elbow and wrist.
@@ -1014,7 +1072,7 @@ impl Animator {
                 }
                 fr = Frames::solve(&self.rest, q);
                 // chin up to see where we're going, but below the ceiling
-                self.look(q, &fr, dt, d, [-10.0, 0.0, 0.0], 0.0, Vec3::ZERO, 1.0);
+                self.look(q, &fr, dt, d, [-10.0, 0.0, 0.0], Vec3::ZERO, 1.0);
             }
             Stance::Climb => {
                 // the ladder drives the cycle, so hands really land on rungs
@@ -1036,7 +1094,7 @@ impl Animator {
                     q.rot[ft.i()] = l.lower.inverse() * rx(-6.0);
                 }
                 fr = Frames::solve(&self.rest, q);
-                self.look(q, &fr, dt, d, [-12.0, 0.0, 0.0], 0.0, Vec3::ZERO, 0.0);
+                self.look(q, &fr, dt, d, [-12.0, 0.0, 0.0], Vec3::ZERO, 0.0);
             }
             Stance::Swim => {
                 let t = self.clock * (2.2 + 1.6 * mv);
@@ -1113,7 +1171,7 @@ impl Animator {
                     q.rot[ft.i()] = rx(-24.0);
                 }
                 let fr = Frames::solve(&self.rest, q);
-                self.look(q, &fr, dt, d, [14.0, 0.0, 0.0], 0.0, Vec3::ZERO, 0.0);
+                self.look(q, &fr, dt, d, [14.0, 0.0, 0.0], Vec3::ZERO, 0.0);
             }
             Stance::Hang => {
                 // weight on the wrists: ribs lift, legs search for the floor
@@ -1140,7 +1198,7 @@ impl Animator {
                     self.reach(q, &mut fr, side, c + Vec3::new(side * 2.0 * k, 0.0, 0.0), 1.0, P::In, 0.85, A::Tgt);
                 }
                 fr = Frames::solve(&self.rest, q);
-                self.look(q, &fr, dt, d, [if tug { -6.0 } else { 20.0 }, 0.0, 0.0], 0.0, Vec3::ZERO, 0.0);
+                self.look(q, &fr, dt, d, [if tug { -6.0 } else { 20.0 }, 0.0, 0.0], Vec3::ZERO, 0.0);
             }
             _ => {}
         }
@@ -1324,6 +1382,35 @@ mod tests {
         }
     }
 
+    /// A stutter, a shove, a gardener's hand: the body must not sag after its own feet.
+    #[test]
+    fn a_long_frame_does_not_drag_the_legs() {
+        let g = |_: f32, _: f32, _: f32| (0.0, Vec3::Y);
+        for (speed, gap) in [(1.3f32, 0.6f32), (1.3, 1.0), (4.5, 0.5), (0.0, 0.3)] {
+            let mut a = someone();
+            let mut d = drive(&g);
+            d.vel = Vec3::new(speed, 0.0, 0.0);
+            d.yaw = -std::f32::consts::FRAC_PI_2;
+            for _ in 0..90 {
+                d.pos += d.vel / 60.0;
+                a.update(1.0 / 60.0, &d);
+            }
+            let mut tall = 99.0f32;
+            for _ in 0..90 {
+                d.pos += d.vel / 60.0;
+                a.update(1.0 / 60.0, &d);
+                tall = tall.min(a.frames.pos(B::Pelvis).y);
+            }
+            let mut low = tall;
+            for f in 0..40 {
+                d.pos += d.vel * gap + if speed == 0.0 && f % 5 == 0 { Vec3::new(0.0, 0.0, 1.5) } else { Vec3::ZERO };
+                a.update(0.25, &d);
+                low = low.min(a.frames.pos(B::Pelvis).y);
+            }
+            assert!(low > tall * 0.88, "at {speed} m/s with {gap} s between frames the hips fall from {tall:.1} to {low:.1}");
+        }
+    }
+
     #[test]
     fn every_action_solves_in_every_stance() {
         let g = |_: f32, _: f32, _: f32| (0.0, Vec3::Y);
@@ -1399,6 +1486,48 @@ mod tests {
         }
         let h: Vec3 = a.grip(true).translation.into();
         assert!((h / 32.0 - d.tgt.unwrap()).length() < 0.06, "{}", (h / 32.0 - d.tgt.unwrap()).length());
+    }
+
+    /// A shelf a little too far off is reached by bending, not by a longer arm.
+    #[test]
+    fn they_lean_in_to_reach() {
+        let g = |_: f32, _: f32, _: f32| (0.0, Vec3::Y);
+        for tgt in [Vec3::new(0.1, 0.9, -0.52), Vec3::new(0.1, 0.5, -0.48), Vec3::new(0.0, 1.0, -0.55)] {
+            let mut a = someone();
+            let mut d = drive(&g);
+            d.act = Act::HoldHands;
+            d.tgt = Some(tgt);
+            let mut last = 0.0;
+            for f in 0..200 {
+                a.update(1.0 / 60.0, &d);
+                if f > 150 {
+                    assert!((a.bow.x - last).abs() < 0.25, "swaying: {} then {}", last, a.bow.x);
+                }
+                last = a.bow.x;
+            }
+            let h: Vec3 = a.grip(true).translation.into();
+            assert!((h / 32.0 - tgt).length() < 0.09, "{tgt} missed by {} bent {}", (h / 32.0 - tgt).length(), a.bow.x);
+            assert!(a.bow.x > 4.0, "{tgt}");
+        }
+    }
+
+    #[test]
+    fn a_kick_uses_the_foot() {
+        let g = |_: f32, _: f32, _: f32| (0.0, Vec3::Y);
+        let mut a = someone();
+        let mut d = drive(&g);
+        for _ in 0..30 {
+            a.update(1.0 / 60.0, &d);
+        }
+        d.act = Act::Kick;
+        d.tgt = Some(Vec3::new(0.0, 0.5, -0.9));
+        let (mut far, mut other) = (0.0f32, 0.0f32);
+        for _ in 0..26 {
+            a.update(1.0 / 60.0, &d);
+            far = far.max(-a.frames.pos(B::FootR).z);
+            other = other.max(-a.frames.pos(B::FootL).z);
+        }
+        assert!(far > 14.0 && other < 6.0, "foot went {far:.1} texels, the other {other:.1}");
     }
 
     #[test]

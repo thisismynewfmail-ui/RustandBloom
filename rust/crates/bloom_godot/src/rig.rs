@@ -6,7 +6,7 @@
 use crate::conv;
 use bloom_core::anim::{Act, Animator, Drive, Stance, Style};
 use bloom_core::anim::expr::Signs;
-use bloom_core::body::build::{self, PersonLook, PersonMesh};
+use bloom_core::body::build::{self, Mark, MarkKind, PersonLook, PersonMesh};
 use bloom_core::body::wardrobe::{Extra, Slot};
 use bloom_core::mood::Mood;
 use bloom_core::body::face::{self, FaceState, Glint};
@@ -268,6 +268,26 @@ impl NpcRig {
         l.hair = bloom_core::body::hair::HairStyle::random(male, age, &mut r);
         l.seed = seed as u64;
         l.makeup = if male { 0.0 } else { r.f32() * wealth };
+        self.set_look(l);
+    }
+
+    /// The standard character after a very bad day: one of every kind of wound, `heal` of
+    /// the way to being a scar.
+    #[func]
+    fn build_marked(&mut self, heal: f32, bare: bool) {
+        self.build_reference();
+        let Some(mut l) = self.look.clone() else { return };
+        let kinds = [MarkKind::Bullet, MarkKind::Slash, MarkKind::Bruise, MarkKind::Burn, MarkKind::Bite, MarkKind::Shock, MarkKind::Suture, MarkKind::Graft, MarkKind::Tattoo, MarkKind::Barcode];
+        for (i, k) in kinds.into_iter().enumerate() {
+            for (j, (part, x, y)) in [(0u8, 3 + (i as i16 * 5) % 9, 3 + (i as i16 * 7) % 12), (3 + i as u8 % 2, 2, 3 + (i as i16 * 5) % 15), (1 + i as u8 % 2, 3, 7 + (i as i16 * 7) % 17)].into_iter().enumerate() {
+                l.marks.push(Mark { part, x, y, kind: k, size: 1.2 + 0.3 * j as f32, heal, seed: (i * 7 + j) as u32 });
+            }
+        }
+        if bare {
+            for s in [wardrobe::Slot::OuterTop, wardrobe::Slot::Jacket, wardrobe::Slot::OuterBottom] {
+                l.outfit.off.push(s);
+            }
+        }
         self.set_look(l);
     }
 

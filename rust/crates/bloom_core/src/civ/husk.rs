@@ -395,7 +395,10 @@ fn heart(_o: &Order, w: i32, d: i32, r: &mut Rng, seed: u64) -> Out {
             let rib = (a * 8.0).cos();
             for y in 0..=(h as i32 + 6) {
                 let t = y as f32 / h;
-                let k = if t >= 1.0 { 0.0 } else { rad * (1.0 - t.powf(2.4)).powf(0.46) };
+                let girth = |t: f32| if t >= 1.0 { 0.0 } else { rad * (1.0 - t.powf(2.4)).powf(0.46) };
+                let k = girth(t);
+                // near the crown each course closes in on the next, until there is no sky left
+                let next = girth((y + 1) as f32 / h);
                 if y == 0 {
                     if q <= rad {
                         let ring = (q as i32) % 9 == 0;
@@ -408,7 +411,7 @@ fn heart(_o: &Order, w: i32, d: i32, r: &mut Rng, seed: u64) -> Out {
                 if k <= 0.0 {
                     continue;
                 }
-                if q <= k - 2.2 {
+                if q <= (k - 2.2).min(next - 0.6) {
                     c.put(x, y, z, AIR);
                 } else if q <= k {
                     let n = fbm3(sd, x as f32 * 0.09, y as f32 * 0.09, z as f32 * 0.09, 3);
@@ -462,8 +465,8 @@ fn heart(_o: &Order, w: i32, d: i32, r: &mut Rng, seed: u64) -> Out {
     for i in 0..4 {
         let a = i as f32 * 1.571 + 0.785;
         let (x, z) = ((cx + a.cos() * 8.4) as i32, (cz + a.sin() * 8.4) as i32);
-        c.line((x, 1, z), ((cx + a.cos() * 3.0) as i32, 26, (cz + a.sin() * 3.0) as i32), BIO_CONDUIT);
-        c.line((x + 1, 1, z), ((cx + a.cos() * 3.0) as i32, 25, (cz + a.sin() * 3.0) as i32), BIO_SPINE);
+        c.strut((x, 1, z), ((cx + a.cos() * 3.0) as i32, 26, (cz + a.sin() * 3.0) as i32), BIO_CONDUIT);
+        c.strut((x + 1, 1, z), ((cx + a.cos() * 3.0) as i32, 25, (cz + a.sin() * 3.0) as i32), BIO_SPINE);
     }
     c.mark(MarkKind::Machine(6), cx as i32, 14, cz as i32, N);
     // around it, in rings: vats, cradles, cages

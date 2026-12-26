@@ -455,7 +455,7 @@ impl P {
         let r = Ramp::hard(frame);
         self.each(|_, x, y| {
             let (lx, ly) = (x % w, y % h);
-            if lx < fw || ly < fw || lx >= w - fw + 1 || ly >= h - fw + 1 {
+            if lx < fw || ly < fw || lx > w - fw || ly > h - fw {
                 return r.at(if lx == 0 || ly == 0 { 4 } else { 2 }).a(255);
             }
             let s = (lx + ly * 2) % (w + 5);
@@ -819,6 +819,16 @@ textures! {
     "awning_indigo" => |p| p.paint(|p, x, y| if (x % 16 - 8).pow(2) + (y % 16 - 8).pow(2) < 14 { hx(0xE8E4D8) } else { hx(0x2C3F6E) }.scale(0.94 + 0.08 * p.h(x / 2, y / 2, 1)));
     "awning_ochre" => |p| p.paint(|p, x, _| if x % 16 < 8 { hx(0xC08A34) } else { hx(0x5E3A2A) }.scale(0.94 + 0.08 * p.h(x / 2, 0, 1)));
     "awning_green" => |p| p.paint(|p, x, _| if x % 16 < 8 { hx(0x3E7A4E) } else { hx(0xEFE6D6) }.scale(0.95 + 0.06 * p.h(x / 2, 0, 1)));
+    "sluice" => |p| p.each(|p, x, y| {
+        let plank = x / 8;
+        let mut k = 0.78 + (p.h(plank, 0, 3) - 0.5) * 0.18 + (p.n(x, y / 3, 4, 7) - 0.5) * 0.22;
+        if x % 8 == 0 { k *= 0.5 }
+        // iron straps, bolted, weeping rust
+        let strap = matches!(y, 4..=8 | 23..=27);
+        if strap { let bolt = x % 8 == 4 && matches!(y, 6 | 25); return hx(if bolt { 0xB8BEC8 } else { 0x4E5460 }).scale(0.9 + (p.h(x, y, 5) - 0.5) * 0.2).a(255) }
+        let weep = matches!(y, 9..=14 | 28..=31) && p.h(x, 1, 9) > 0.6;
+        if weep { hx(0x8A4A28).scale(k * 1.1).a(255) } else { hx(0x7A5A3C).scale(k * 1.15).a(255) }
+    });
     "fur" => |p| p.each(|p, x, y| { let k = 0.84 + (p.n(x, y, 3, 5) - 0.5) * 0.22 + if p.h(x, y / 3, 11) > 0.72 { -0.10 } else { 0.0 } + if p.h(x, y / 2, 12) > 0.86 { 0.08 } else { 0.0 }; hx(0xFFFFFF).scale(k).a(255) });
     "fleece" => |p| p.each(|p, x, y| { let (a, b) = ((x as f32 * 0.9 + (y as f32 * 0.7).sin() * 1.6).sin(), (y as f32 * 0.95 + (x as f32 * 0.6).cos() * 1.5).sin()); hx(0xFFFFFF).scale(0.88 + 0.07 * a * b + (p.h(x, y, 3) - 0.5) * 0.07).a(255) });
     "plume" => |p| p.each(|p, x, y| { let r = y / 5; let o = if r % 2 == 0 { 0 } else { 3 }; let q = (x + o) % 6; let edge = y % 5 == 4 || (q == 0 && y % 5 > 1); hx(0xFFFFFF).scale(if edge { 0.70 } else { 0.92 + (p.h(x, y, 2) - 0.5) * 0.08 }).a(255) });
@@ -848,7 +858,7 @@ textures! {
     "crust" => |p| { p.soil(hx(0xC08A48), 0.7, 0.05); };
     "crumb" => |p| p.soil(hx(0xEED9A8), 0.5, 0.06);
     "cake" => |p| p.paint(|p, x, y| if y < 9 + (p.h(x / 3, 0, 1) * 5.0) as i32 { hx(0xF6D6DC) } else if (18..21).contains(&y) { hx(0xF2EAD6) } else { hx(0x8A5434) });
-    "cheese" => |p| { p.plaster(hx(0xEBC14E), 0.6); p.over(|p, x, y, c| { let (e, id, ox, oy) = p.cell(x, y, 5, 0.0); let _ = e; if id > 0.45 && ox.hypot(oy) < 0.26 { c.scale(0.78) } else { c } }) };
+    "cheese" => |p| { p.plaster(hx(0xEBC14E), 0.6); p.over(|p, x, y, c| { let (_, id, ox, oy) = p.cell(x, y, 5, 0.0); if id > 0.45 && ox.hypot(oy) < 0.26 { c.scale(0.78) } else { c } }) };
     "meat" => |p| { p.flesh(hx(0xB04840), 0.0); p.over(|p, x, y, c| if (p.n(x, y, 4, 8) - 0.5).abs() < 0.05 { hx(0xEBCFC0) } else { c }) };
     "cooked" => |p| p.soil(hx(0x8A5230), 0.8, 0.04);
     "fish" => |p| p.shingle(hx(0x8FA8B4), 4, 4, true);

@@ -442,6 +442,8 @@ blocks! {
     AWNING_INDIGO "indigo awning" Mat ["awning_indigo" "awning_indigo" "awning_indigo"] D 0.8 SOFT, 0.5 1.6;
     AWNING_OCHRE "ochre awning" Mat ["awning_ochre" "awning_ochre" "awning_ochre"] D 0.8 SOFT, 0.4 1.4;
     ST_RENDERER "rendering drum" Model ["bio_flesh" "rust_plate" "rust_heavy"] (6, 2, 1) 7.0 BIO|METAL, -1.0 120.0;
+    SLUICE "floodgate" Mat ["steel_dark" "sluice" "steel_dark"] D 4.0 OPAQUE|WOOD|METAL, 0.0 12.0;
+    SLUICE_UP "raised floodgate" Mat ["sluice" "sluice" "sluice"] D 4.0 WOOD|METAL, 0.0 12.0;
 }
 
 #[inline]

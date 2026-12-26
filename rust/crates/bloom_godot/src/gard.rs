@@ -12,9 +12,13 @@ use bloom_core::life::live::*;
 use bloom_core::life::med::Part;
 use bloom_core::life::mind::{self, Goal};
 use bloom_core::life::person::{Id, *};
+use bloom_core::life::plant;
 use bloom_core::life::ropes::End;
 use bloom_core::life::sense;
+use bloom_core::life::space;
+use bloom_core::life::stage::CHORES;
 use bloom_core::world::block;
+use bloom_core::world::chunk::Reader;
 use glam::Vec3;
 use godot::prelude::*;
 
@@ -235,6 +239,22 @@ impl BloomWorld {
     fn loose_beast(&self, kind: i64, at: Vector3) -> i64 {
         self.stage(|st| { let seed = st.rng.next_u64(); st.spawn(kind as u8, conv::g3(at), seed) as i64 }).unwrap_or(0)
     }
+    /// Where the nearest building of a kind stands, of any people or of one: its door, the
+    /// middle of it, how big it is, and whose it is.
+    #[func]
+    fn lot_near(&self, what: GString, culture: i64) -> VarDictionary {
+        let (Some(land), me, w) = (&self.land, self.play.pos, what.to_string()) else { return VarDictionary::new() };
+        let best = land
+            .towns
+            .iter()
+            .filter(|t| culture < 0 || t.culture as i64 == culture)
+            .flat_map(|t| t.lots.iter().enumerate().filter(|l| l.1.plot == 0 && arch::ARCHES[l.1.order.arch as usize].name == w).map(move |(i, l)| ((l.stand.x as f32 - me.x).hypot(l.stand.z as f32 - me.z), t, i, l)))
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((_, t, i, l)) = best else { return VarDictionary::new() };
+        let (sw, sd) = l.stand.span();
+        let name = self.stage(|st| st.soc.lots.get(&(t.place, i as u16)).map_or(String::new(), |f| f.name.clone())).unwrap_or_default();
+        vdict! { "entry" => Vector3::new(l.entry[0] as f32 + 0.5, l.entry[1] as f32, l.entry[2] as f32 + 0.5), "mid" => Vector3::new(l.stand.x as f32 + sw as f32 * 0.5, l.stand.y as f32, l.stand.z as f32 + sd as f32 * 0.5), "size" => Vector2::new(sw as f32, sd as f32), "name" => name.as_str(), "place" => land.history.places[t.place as usize].name.as_str() }
+    }
     /// Where the nearest machine of a kind is bolted down, and which way it faces.
     #[func]
     fn gear_near(&self, what: i64) -> VarDictionary {
@@ -251,6 +271,128 @@ impl BloomWorld {
             }
         }
         VarDictionary::new()
+    }
+    /// Put up a hut round the player with a bench in it, as anybody might with an
+    /// afternoon and some planks.
+    #[func]
+    fn show_hut(&self, bench: GString) -> bool {
+        let Some(k) = block::by_name(&bench.to_string()) else { return false };
+        let c = self.play.pos.floor().as_ivec3();
+        self.stage(|st| {
+            for y in -1..4 {
+                for x in -3..=3 {
+                    for z in -3..=3 {
+                        let edge = x == -3 || x == 3 || z == -3 || z == 3;
+                        let b = match y { -1 => block::BIRCH, 3 => block::ROOF_WOOD, _ if edge => if y == 1 && (x == 0) != (z == 0) && x != 0 { block::WINDOW } else { block::OAK }, _ => block::AIR };
+                        space::put(&st.store, c.x + x, c.y + y, c.z + z, b);
+                    }
+                }
+            }
+            for (y, m) in [(0, 2), (1, 10)] {
+                space::put(&st.store, c.x, c.y + y, c.z + 3, block::st(block::DOOR_OAK, m));
+            }
+            space::put(&st.store, c.x, c.y, c.z - 2, block::st(k, 0));
+            for x in -3..=3 {
+                for z in -3..=3 {
+                    if let Some(q) = st.store.col((c.x + x) >> 5, (c.z + z) >> 5) { q.write().rebuild_top() }
+                    st.changed((c.x + x, c.y + 1, c.z + z));
+                }
+            }
+            st.at_bench = Some((c.x, c.y, c.z - 2));
+            if let Some(t) = st.reckon((c.x, c.y, c.z - 2)) {
+                st.events.push(bloom_core::life::stage::Event::Toast(t));
+                return true;
+            }
+            false
+        })
+        .unwrap_or(false)
+    }
+    /// Bed out a row of flowers before the player, each crossed from the last, full grown.
+    #[func]
+    fn show_garden(&self, ahead: Vector3, n: i64) {
+        let (at, dir) = (self.play.pos, conv::g3(ahead).normalize_or(Vec3::NEG_Z));
+        let side = Vec3::new(-dir.z, 0.0, dir.x);
+        self.stage(|st| {
+            let mut have = vec![st.soc.wildflower(100, 100), st.soc.wildflower(9000, 200), st.soc.wildflower(200, 9000)];
+            for i in 0..n.clamp(1, 60) {
+                let (a, b) = (have[st.rng.below(have.len())], have[st.rng.below(have.len())]);
+                if let Some(x) = st.soc.cross(a, b, PLAYER) {
+                    have.push(x);
+                }
+                let p = at + dir * (1.4 + (i / 9) as f32 * 0.7) + side * ((i % 9) as f32 - 4.0) * 0.45;
+                let y = space::footing(&mut Reader::new(&st.store), p.x, p.y + 1.2, p.z).0;
+                let x = *have.last().expect("three to begin with");
+                if st.bed_out(Vec3::new(p.x, y, p.z), x) {
+                    if let Some(b) = st.beds.last_mut() {
+                        b.since -= bloom_core::time::DAY * 30.0;
+                    }
+                }
+            }
+            st.grow_things(9.0);
+        });
+    }
+    /// Set so many builders to work on the nearest free plot. Says where its door will be.
+    #[func]
+    fn call_crew(&self, near: Vector3, hands: i64) -> Vector3 {
+        self.stage(|st| st.call_crew(conv::g3(near), hands.clamp(1, 12) as usize).map(|l| Vec3::from(st.soc.entry(l)))).flatten().map_or(Vector3::ZERO, conv::v3)
+    }
+    /// How far along the building site nearest a point is, 0..1; less than nothing if there is none.
+    #[func]
+    fn site_near(&self, near: Vector3) -> f32 {
+        let p = conv::g3(near);
+        self.stage(|st| {
+            let v = st.soc.towns.iter().enumerate().flat_map(|(t, s)| s.sites.iter().map(move |s| ((t as u16, s.lot), s.done)));
+            v.map(|(l, d)| ((Vec3::from(st.soc.entry(l)) - p).length(), d)).min_by(|a, b| a.0.total_cmp(&b.0)).map_or(-1.0, |v| v.1)
+        })
+        .unwrap_or(-1.0)
+    }
+    /// A brick tank of water ahead with a floodgate in its face, held shut or let go.
+    #[func]
+    fn show_flood(&self, ahead: Vector3, open: bool) {
+        let (at, dir) = (self.play.pos, conv::g3(ahead).normalize_or(Vec3::NEG_Z));
+        // square it up with the grid
+        let d = if dir.x.abs() > dir.z.abs() { (dir.x.signum() as i32, 0) } else { (0, dir.z.signum() as i32) };
+        let s = (-d.1, d.0);
+        let o = at.floor().as_ivec3();
+        self.stage(|st| {
+            let cell = |f: i32, r: i32, y: i32| (o.x + d.0 * f + s.0 * r, o.y + y, o.z + d.1 * f + s.1 * r);
+            for f in 7..=11 {
+                for r in -2i32..=2 {
+                    for y in 0..5 {
+                        let edge = f == 7 || f == 11 || r.abs() == 2;
+                        let b = if edge && y < 4 { if f == 7 && r == 0 && y == 1 { block::SLUICE } else { block::DARK_BRICK } } else if y == 0 { block::DARK_BRICK } else if y < 4 { block::WATER } else { block::AIR };
+                        let c = cell(f, r, y);
+                        space::put(&st.store, c.0, c.1, c.2, b);
+                        st.changed(c);
+                    }
+                }
+            }
+            if open {
+                st.work_gate(cell(7, 0, 1));
+            }
+        });
+    }
+    /// A row of saplings that took years ago: one of each cross.
+    #[func]
+    fn show_grove(&self, ahead: Vector3, n: i64) {
+        let (at, dir) = (self.play.pos, conv::g3(ahead).normalize_or(Vec3::NEG_Z));
+        let side = Vec3::new(-dir.z, 0.0, dir.x);
+        self.stage(|st| {
+            for i in 0..n.clamp(1, 12) as i32 {
+                let p = at + dir * (13.0 + (i % 2) as f32 * 7.0) + side * (i as f32 - (n - 1) as f32 * 0.5) * 8.0;
+                let y = space::footing(&mut Reader::new(&st.store), p.x, p.y + 3.0, p.z).0;
+                let c = (p.x.floor() as i32, y.floor() as i32, p.z.floor() as i32);
+                let k = plant::Kin { form: (i as u8 * 3 + 1) % plant::KINDS.len() as u8, leaf: (i as u8 * 5 + 2) % plant::KINDS.len() as u8, vigour: 8 + i as u8 % 8 };
+                space::put(&st.store, c.0, c.1, c.2, block::SAPLING);
+                st.sow(c, k.pack());
+                if let Some(s) = st.sown.get_mut(&c) {
+                    s.since -= bloom_core::time::DAY * 400.0;
+                }
+            }
+            for _ in 0..n * 40 {
+                st.grow_things(9.0);
+            }
+        });
     }
     /// Bring the night shift down on the player.
     #[func]
@@ -361,6 +503,8 @@ impl BloomWorld {
             "ms" => ms, "bodies" => bodies as i64, "souls" => st.soc.count() as i64, "lost" => st.lost as i64, "found" => st.found as i64, "things" => st.things.len() as i64, "ropes" => ropes as i64, "sites" => sites as i64,
             "pace" => st.soc.pace, "beasts" => st.beasts() as i64, "machines" => st.machines() as i64,
         };
+        let chores: VarArray = CHORES.iter().zip(st.laps.now.iter().zip(&st.laps.worst)).map(|(n, (a, b))| vdict! { "name" => *n, "now" => *a, "worst" => *b }.to_variant()).collect();
+        d.set("chores", &chores);
         drop(st);
         if let Some(t) = &self.terrain {
             let t = t.bind();

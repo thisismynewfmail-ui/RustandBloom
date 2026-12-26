@@ -18,8 +18,9 @@ use bloom_core::life::item::{self, *};
 use bloom_core::life::live::{dir_of, React};
 use bloom_core::life::mind::wellbeing;
 use bloom_core::life::person::{Id, *};
+use bloom_core::life::rooms;
 use bloom_core::life::space::{self, Bulk, Solid, Space, Touch};
-use bloom_core::life::stage::{signs, Event, You};
+use bloom_core::life::stage::{signs, Event, Stage, You};
 use bloom_core::life::talk::{self, Parley, Upshot};
 use bloom_core::mood::Mood;
 use bloom_core::rng::Rng;
@@ -124,7 +125,9 @@ fn draft(o: &VarDictionary, clock: &Clock, town: u16) -> (Person, Rng) {
 
 /// `"me"`, a lot as `Vector2i`, a chest as `Vector3i`, a person as a number.
 fn box_of(v: &Variant) -> Box_ {
-    if let Ok(l) = v.try_to::<Vector2i>() {
+    if let Ok(r) = v.try_to::<Vector4i>() {
+        Box_::Room(r.x as u32)
+    } else if let Ok(l) = v.try_to::<Vector2i>() {
         Box_::Lot(l.x as u16, l.y as u16)
     } else if let Ok(c) = v.try_to::<Vector3i>() {
         Box_::Chest(c.x, c.y, c.z)
@@ -140,7 +143,22 @@ fn box_to(b: Box_) -> Variant {
         Box_::Lot(t, l) => Vector2i::new(t as i32, l as i32).to_variant(),
         Box_::Chest(x, y, z) => Vector3i::new(x, y, z).to_variant(),
         Box_::Person(i) => (i as i64).to_variant(),
+        Box_::Room(i) => Vector4i::new(i as i32, 0, 0, 0).to_variant(),
     }
+}
+
+/// How high somebody speaks, 1 being the middle of all voices.
+pub fn voice_of(st: &mut Stage, id: Id) -> f32 {
+    let clock = st.soc.clock;
+    if id < 1 || id as usize >= st.soc.people.len() {
+        return 1.0;
+    }
+    let p = st.soc.p_mut(id);
+    let ph = p.pheno();
+    let age = p.age(&clock);
+    let grown = if p.male { 0.66 } else { 1.12 };
+    let k = if age < 15.0 { 1.62 - age * 0.03 } else { grown * (1.0 + (165.0 - ph.height) * 0.006) };
+    k * if age > 60.0 { 0.94 } else { 1.0 }
 }
 
 pub fn stack_dict(s: &Stack) -> VarDictionary {
@@ -149,7 +167,7 @@ pub fn stack_dict(s: &Stack) -> VarDictionary {
         What::Block => "block", What::Goods => "goods", What::Material => "material", What::Food { .. } => "food", What::Use(_) => "tool", What::Weapon(_) => "weapon", What::Ammo => "ammo",
         What::Heal(_) => "medicine", What::Seed(_) => "seed", What::Wear => "clothing", What::Coin => "coin",
     };
-    let look = s.wear.as_ref().map_or(0, |g| g.seed as u64 ^ (g.quality as u64) << 32 ^ (g.def as u64) << 40);
+    let look = s.wear.as_ref().map_or(if matches!(s.id, FLOWER_SEED | CUT_FLOWER) { s.data as u64 } else { 0 }, |g| g.seed as u64 ^ (g.quality as u64) << 32 ^ (g.def as u64) << 40);
     let info = match d.kind {
         What::Food { food, water, drunk, .. } => format!("feeds {:.0}, quenches {:.0}{}", food * 100.0, water * 100.0, if drunk > 0.0 { ", strong" } else { "" }),
         What::Weapon(a) if a.ammo != 0 => format!("harm {:.0}, {} in it", a.damage * a.pellets as f32, s.data),
@@ -313,6 +331,11 @@ impl BloomWorld {
                     t.love = (t.love + 0.05).min(1.0);
                     out.set("close", true);
                 }
+                Upshot::TakenOn => {
+                    if let Some(name) = st.soc.take_hand(id) {
+                        out.set("say", format!("{} will be at {name} by eight tomorrow.", st.soc.p(id).given).as_str());
+                    }
+                }
                 Upshot::Leave => {}
             }
         }
@@ -438,6 +461,19 @@ impl BloomWorld {
         })
     }
 
+    /// Is one walking into a single block one could simply hop onto?
+    #[func]
+    fn ledge(&self, wish: Vector3) -> bool {
+        let Some(t) = &self.terrain else { return false };
+        let (q, w) = (&self.play, conv::g3(wish).normalize_or_zero());
+        if !q.touch.ground || q.touch.wall.dot(w) > -0.4 {
+            return false;
+        }
+        let store = t.bind().store.clone();
+        let open = |p: Vec3| store.get(p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32).is_none_or(block::passable);
+        let (here, there) = (q.pos + Vec3::Y * 0.1, q.pos + w * 0.6 + Vec3::Y * 0.1);
+        !open(there) && open(there + Vec3::Y) && open(there + Vec3::Y * 2.0) && open(here + Vec3::Y * 2.0)
+    }
     /// Move the body. `wish` is where the feet want to go in world space, length up to
     /// one; `mode` 0 walk 1 run 2 crouch 3 fly.
     #[func]
@@ -520,7 +556,7 @@ impl BloomWorld {
             let mut touch = Touch::default();
             for _ in 0..n {
                 gather(&mut q.sol, &mut r, q.pos, q.vel, h);
-                let step = if q.touch.ground { 0.62 } else { 0.3 };
+                let step = if q.touch.water > 0.45 { 0.8 } else if q.touch.ground { 0.62 } else { 0.3 };
                 touch = space::slide(&mut q.sol, &mut r, &mut q.pos, &mut q.vel, Bulk { r: 0.27, h }, dt / n as f32, step);
                 fell = fell.max(touch.fell);
             }
@@ -706,7 +742,23 @@ impl BloomWorld {
         let mut out = VarDictionary::new();
         let mut used = false;
         match s.def().kind {
-            What::Block => used = st.build(&a, s.id, self.play.form, turn),
+            What::Block => {
+                used = st.build(&a, s.id, self.play.form, turn);
+                if used && s.id == SAPLING {
+                    if let Aim::Block { cell, next, .. } = &a {
+                        let c = if st.store.get(cell.0, cell.1, cell.2).is_some_and(|b| id(b) == SAPLING) { *cell } else { *next };
+                        st.sow(c, s.data);
+                    }
+                }
+            }
+            What::Material if s.id == FLOWER_SEED => {
+                if let Aim::Block { at, normal, .. } = &a {
+                    used = normal.y > 0.5 && st.bed_out(*at, s.data);
+                    if !used {
+                        out.set("say", "It wants open ground.");
+                    }
+                }
+            }
             What::Food { .. } | What::Heal(_) => {
                 if let Some(m) = st.consume(slot) {
                     out.set("say", m.as_str());
@@ -728,6 +780,7 @@ impl BloomWorld {
                     if id(*state) == FARMLAND && st.store.get(cell.0, cell.1 + 1, cell.2) == Some(AIR) {
                         space::put(&st.store, cell.0, cell.1 + 1, cell.2, st_of(crop, 0));
                         st.changed((cell.0, cell.1 + 1, cell.2));
+                        st.sow((cell.0, cell.1 + 1, cell.2), 0);
                         st.me().practise(Skill::Farm, 0.1);
                         used = true;
                     } else {
@@ -1063,6 +1116,9 @@ impl BloomWorld {
                 mine.or_else(|| st.live.iter().flatten().flat_map(|a| st.soc.p(a.id).wear.items.iter()).find(|g| hit(g)).cloned()).or_else(|| st.soc.lots.values().flat_map(|f| f.stock.iter().filter_map(|s| s.wear.as_ref())).find(|g| hit(g)).cloned())
             });
             g.map_or_else(|| things::icon(id, 1, 48), |g| things::wear_icon(&g, 48))
+        } else if matches!(id, FLOWER_SEED | CUT_FLOWER) {
+            let l = self.stage(|st| st.soc.strain(look as u32).map(|s| s.look)).flatten();
+            things::flower_icon(id == FLOWER_SEED, l.unwrap_or(things::ANY_FLOWER), 48)
         } else {
             things::icon(id, 1, 48)
         };
@@ -1100,6 +1156,30 @@ impl BloomWorld {
     /// What is said aloud and by whom, since last asked; and everything else that happened.
     #[func]
     fn happenings(&mut self) -> VarArray {
+        // names and voices come from the living. If they are busy the words can wait a frame
+        let talk = self.news.iter().any(|e| matches!(e, Event::Say { .. }));
+        let mut heard: FxHashMap<Id, (String, f32)> = FxHashMap::default();
+        if talk {
+            match self.sim.as_ref().and_then(|s| s.stage.try_lock()) {
+                Some(mut st) => {
+                    self.late = 0;
+                    for e in &self.news {
+                        if let Event::Say { who, .. } = e {
+                            heard.entry(*who).or_insert_with(|| {
+                                let pitch = voice_of(&mut st, *who);
+                                let p = st.soc.p(*who);
+                                (if p.tie(PLAYER).is_some_and(|t| t.known > 0.05) { p.given.clone() } else { p.role.title().to_string() }, pitch)
+                            });
+                        }
+                    }
+                }
+                None if self.late < 6 => {
+                    self.late += 1;
+                    return VarArray::new();
+                }
+                None => {}
+            }
+        }
         let v = std::mem::take(&mut self.news);
         let steps = self.cast.as_mut().map(|c| std::mem::take(&mut c.steps)).unwrap_or_default();
         let place = |c: &Option<Cast>, id: Id| c.as_ref().and_then(|c| c.at(id)).map_or(Vector3::ZERO, |(p, h)| conv::v3(p + Vec3::Y * h));
@@ -1108,11 +1188,8 @@ impl BloomWorld {
             .filter_map(|e| {
                 Some(match e {
                     Event::Say { who, to, text, secs, loud } => {
-                        let name = self.sim.as_ref().and_then(|s| s.stage.try_lock().map(|st| {
-                            let p = st.soc.p(who);
-                            if p.tie(PLAYER).is_some_and(|t| t.known > 0.05) { p.given.clone() } else { p.role.title().to_string() }
-                        })).unwrap_or_default();
-                        vdict! { "kind" => "say", "who" => who as i64, "to" => to as i64, "name" => name.as_str(), "text" => text.as_str(), "secs" => secs, "loud" => loud, "at" => place(&self.cast, who) }
+                        let (name, pitch) = heard.get(&who).cloned().unwrap_or((String::new(), 1.0));
+                        vdict! { "kind" => "say", "pitch" => pitch, "who" => who as i64, "to" => to as i64, "name" => name.as_str(), "text" => text.as_str(), "secs" => secs, "loud" => loud, "at" => place(&self.cast, who) }
                     }
                     Event::Sound { name, at, loud } => vdict! { "kind" => "sound", "name" => name, "at" => conv::v3(at), "loud" => loud },
                     Event::Blood { at, dir, amount } => {
@@ -1185,11 +1262,39 @@ impl BloomWorld {
         let mut st = sim.stage.lock();
         st.open_box(box_of(&b)).slots.iter().map(|x| x.as_ref().map_or(Variant::nil(), |x| stack_dict(x).to_variant())).collect()
     }
+    /// The bench one is standing at: how good it is, what would make it better, and whose
+    /// four walls it stands in.
+    #[func]
+    fn bench_info(&self) -> VarDictionary {
+        self.stage(|st| {
+            let Some(c) = st.at_bench else { return VarDictionary::new() };
+            let g = st.grade(c);
+            let need: VarArray = rooms::upgrade(g).unwrap_or(&[]).iter().map(|(i, n)| vdict! { "id" => *i as i64, "n" => *n as i64, "have" => st.soc.p(PLAYER).bag.count(*i) as i64, "name" => item::def(*i).name }.to_variant()).collect();
+            let mut d = vdict! { "grade" => rooms::GRADES[g as usize], "need" => &need, "top" => rooms::upgrade(g).is_none() };
+            if let Some(q) = st.soc.premises.iter().find(|q| q.owner == PLAYER && q.holds(c)) {
+                let hands: PackedStringArray = q.hands.iter().map(|h| GString::from(&format!("{}, {}", st.soc.p(*h).given, st.soc.p(*h).role.title()))).collect::<Vec<_>>().into();
+                let want = st.soc.want_hand().filter(|w| w.0 == q.id).map_or("", |w| w.2.title());
+                d.extend_dictionary(&vdict! { "room" => q.id as i64, "name" => q.firm.name.as_str(), "till" => q.firm.coins, "earn" => q.firm.earn, "looks" => q.looks, "hands" => &hands, "want" => want, "stock" => q.firm.stock.iter().map(|s| s.n as i64).sum::<i64>(), "box" => &box_to(Box_::Room(q.id)) }, true);
+            }
+            d
+        })
+        .unwrap_or_default()
+    }
+    #[func]
+    fn improve_bench(&self) -> GString {
+        self.stage(|st| st.at_bench.map_or(Err("There is no bench here.".into()), |c| st.improve(c))).map_or(GString::new(), |r| GString::from(&r.err().unwrap_or_default()))
+    }
+    /// Coins into one's own till, or out of it.
+    #[func]
+    fn till(&self, room: i64, put: f32) -> f32 {
+        self.stage(|st| st.till(room as u32, put)).unwrap_or(0.0)
+    }
+
     #[func]
     fn box_name(&self, b: Variant) -> GString {
         let Some(sim) = &self.sim else { return GString::new() };
         let st = sim.stage.lock();
-        let n = match box_of(&b) { Box_::Me => "Your things".to_string(), Box_::Lot(t, l) => st.soc.lots.get(&(t, l)).map_or("Stores".into(), |f| f.name.clone()), Box_::Chest(..) => "Chest".into(), Box_::Person(i) => format!("{}'s pockets", st.soc.p(i).given) };
+        let n = match box_of(&b) { Box_::Me => "Your things".to_string(), Box_::Lot(t, l) => st.soc.lots.get(&(t, l)).map_or("Stores".into(), |f| f.name.clone()), Box_::Chest(..) => "Chest".into(), Box_::Person(i) => format!("{}'s pockets", st.soc.p(i).given), Box_::Room(i) => st.soc.room(i).map_or("Stores".into(), |q| q.firm.name.clone()) };
         GString::from(&n)
     }
     #[func]

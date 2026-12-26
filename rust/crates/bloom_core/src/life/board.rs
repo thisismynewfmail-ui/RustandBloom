@@ -144,7 +144,7 @@ impl Society {
             _ => {}
         }
         if who != PLAYER {
-            let step = |goal, w, lot| Intent { goal, lot, who: w, hour: -1.0, why: "there is money in it".into(), task: id };
+            let step = |goal, w, lot| Intent { goal, lot, who: w, hour: -1.0, why: "there is money in it".into(), task: id, at: None };
             let v = match n.task {
                 Task::Fetch { .. } => vec![step(Goal::Forage, 0, None), step(Goal::Visit, n.by, None)],
                 Task::Deliver { to } => vec![step(Goal::Visit, to, None)],
@@ -242,6 +242,10 @@ impl Society {
         let now = self.clock.t;
         let at = self.p(id).at;
         let span = |g: Goal| { let (a, b) = g.hours(); (a + (b - a) * 0.6) as f64 * HOUR };
+        if let Some(to) = s.at {
+            let arrive = now + self.walk(at, to);
+            return Some(Errand { goal: s.goal, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive, until: arrive + 8.5 * HOUR, from: at, to, why: s.why.clone(), task: 0 });
+        }
         let mut e = if s.who != 0 && s.who != id && self.p(s.who).alive() {
             let to = if s.who == PLAYER { self.p(PLAYER).at } else { self.whereabouts(s.who) };
             let lot = self.errands.get(s.who as usize).and_then(|e| e.as_ref()).filter(|e| e.arrive <= now && s.who != PLAYER).and_then(|e| e.lot);

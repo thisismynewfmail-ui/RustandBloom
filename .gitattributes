@@ -1,0 +1,10 @@
+*.bat text eol=crlf
+*.sh text eol=lf
+*.png binary
+*.jpg binary
+*.glb binary
+*.ttf binary
+*.zip binary
+*.so binary
+*.dll binary
+*.mp4 binary

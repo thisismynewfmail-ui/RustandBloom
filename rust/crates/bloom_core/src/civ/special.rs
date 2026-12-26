@@ -58,6 +58,9 @@ impl Job<'_> {
             let (x, y, z) = (x + dx, 1 + dy, z + dz);
             let g = c.get(x, y, z);
             let leaf = fast()[id(v) as usize].kind != Kind::Mat;
+            if leaf && dy < 3 {
+                return;
+            }
             if g == KEEP || (!leaf && fast()[id(g) as usize].kind == Kind::Leaves) {
                 c.put(x, y, z, v);
             }
@@ -1387,7 +1390,7 @@ fn mine_head(j: &mut Job) -> Out {
     let h = 18;
     for q in [-1, 1] {
         for p in [-1, 1] {
-            c.line((cx + q * 5, 1, cz + p * 4), (cx + q * 2, h, cz + p), f);
+            c.strut((cx + q * 5, 1, cz + p * 4), (cx + q * 2, h, cz + p), f);
         }
     }
     for y in [6, 11] {
@@ -1455,14 +1458,13 @@ fn quarry(j: &mut Job) -> Out {
         // each ramp hugs one side
         let i = 1 + k * 2;
         for a in 0..6 {
-            let (x, z, up) = match k % 4 { 0 => (i + 4 + a, i + 1, W), 1 => (w - 2 - i, i + 4 + a, N), 2 => (w - 6 - i - a, d - 2 - i, E), _ => (i + 1, d - 6 - i - a, S) };
+            let (x, z) = match k % 4 { 0 => (i + 4 + a, i + 1), 1 => (w - 2 - i, i + 4 + a), 2 => (w - 6 - i - a, d - 2 - i), _ => (i + 1, d - 6 - i - a) };
             let y = -k * 3 - a / 2;
             if a / 2 < 3 {
                 c.put(x, y, z, if a % 2 == 0 { STONE } else { st(STONE, shape::SLAB) });
                 c.put(x, y - 1, z, STONE);
                 c.put(x, y - 2, z, STONE);
             }
-            let _ = up;
         }
     }
     j.prop(&mut c, p::CART, 3.0, 1.0, 1.5, 1.0);
@@ -1833,7 +1835,7 @@ fn great_hall(j: &mut Job) -> Out {
     let ridge = eave + 1 + rise(half);
     for z in [z0 - 3, z1 + 3] {
         for q in [-1, 1] {
-            c.line((cx + q * 6, ridge - 7, z), (cx - q * 4, ridge + 5, z), s.frame);
+            c.strut((cx + q * 6, ridge - 7, z), (cx - q * 4, ridge + 5, z), s.frame);
         }
     }
     for z in z0 - 3..=z1 + 3 {
@@ -1846,8 +1848,8 @@ fn great_hall(j: &mut Job) -> Out {
             for y in 1..=22 {
                 c.put(x, y, z, s.frame);
             }
-            c.line((x, 18, z), (cx + q * 2, 23, z), s.frame);
-            c.line((x, 14, z), (cx + q * 12, 17, z), s.frame);
+            c.strut((x, 18, z), (cx + q * 2, 23, z), s.frame);
+            c.strut((x, 14, z), (cx + q * 12, 17, z), s.frame);
         }
         for x in cx - 7..=cx + 7 {
             c.put(x, 13, z, st(s.frame, shape::BEAM_X));
@@ -2095,7 +2097,7 @@ fn pit(j: &mut Job) -> Out {
     for q in [-1, 1] {
         for p in [-1, 1] {
             for k in 0..3 {
-                c.line((cx + q * 27, 1 + k, cz + p * 18), (cx + q * 5, h - 2 + k, cz + p * 4), STEEL_DARK);
+                c.strut((cx + q * 27, 1 + k, cz + p * 18), (cx + q * 5, h - 2 + k, cz + p * 4), STEEL_DARK);
             }
         }
         for y in [10, 18, 26] {

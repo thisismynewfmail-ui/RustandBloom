@@ -12,9 +12,12 @@ var pick := {}
 var story := {}
 
 
-func begin(_o: Dictionary) -> void:
+func begin(o: Dictionary) -> void:
 	pic = world.map_picture(1024)
 	all = world.places()
+	for p in all:
+		if p["name"] == o.get("pick", ""):
+			_choose(p)
 	var p: Vector3 = world.player_spot()
 	mid = Vector2(p.x, p.z) / WORLD
 	zoom = 3.2
@@ -85,6 +88,14 @@ func paint() -> void:
 		if y > s.end.y - 90:
 			break
 		y += para(Vector2(s.position.x, y), "Lately: %s." % e, s.size.x, 14, UI.BLOOM, 3) + 4
+	for e in story.get("said", []):
+		if y > s.end.y - 90:
+			break
+		y += para(Vector2(s.position.x, y), "They say: %s" % e, s.size.x, 14, UI.SUN, 4) + 4
+	for e in story.get("folk", []):
+		if y > s.end.y - 110:
+			break
+		y += para(Vector2(s.position.x, y), e, s.size.x, 14, UI.PAPER, 4) + 4
 	for e in story.get("past", []):
 		if y > s.end.y - 60:
 			break
