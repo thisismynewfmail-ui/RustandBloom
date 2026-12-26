@@ -551,6 +551,20 @@ func _photograph() -> void:
 		var b0 := Time.get_ticks_msec()
 		while Time.get_ticks_msec() - b0 < 3000 or world.frame(0.0, player.cam.global_position) > 0:
 			await get_tree().process_frame
+	if args.has("crew"):
+		# builders at work: `crew=6 for=40 back=12`, time running at ten times life
+		var door: Vector3 = world.call_crew(world.player_spot(), int(args["crew"]))
+		print("a crew at ", door)
+		var s0 := Time.get_ticks_msec()
+		world.live(true, 10.0)
+		world.god(true)
+		var eye := door + Vector3(float(args.get("gx", "0")), float(args.get("up", "7")), 0) + Vector3(0, 0, float(args.get("back", "-14")))
+		while Time.get_ticks_msec() - s0 < float(args.get("for", "30")) * 1000.0:
+			world.player_at(eye)
+			player.look_at_point(door + Vector3(0, 2, 6 * signf(-float(args.get("back", "-14")))))
+			await get_tree().process_frame
+		world.live(true, 1.0)
+		print("built so far: ", world.site_near(door))
 	if args.has("flood") or args.has("grove"):
 		if args.has("flood"):
 			world.show_flood(player.look_dir(), args["flood"] == "open")

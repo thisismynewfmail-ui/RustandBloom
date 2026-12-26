@@ -371,7 +371,8 @@ func _panel(r: Rect2) -> void:
 			knob("dice", Vector2(x + w - 16, y + 19), 15, "swap", func(): seed_value = randi() % 100000, false, "Another of the same")
 			field("find", Rect2(x, y + 42, w, 30), find, func(t): find = t, "look for")
 			var v := designs.filter(func(d): return find == "" or find.to_lower() in String(d["name"]).to_lower())
-			rows("ds", Rect2(x, y + 82, w, r.end.y - y - 98), v.size(), 29.0, func(i, b): button("d%d" % i, b.grow_individual(0, 0, -4, -4), v[i]["name"], func(): design = designs.find(v[i]); tier = clampi(tier, v[i]["least"], v[i]["most"]), {"on": designs.find(v[i]) == design}))
+			button("crew", Rect2(x, r.end.y - 44, w, 32), "Have a crew build the nearest plot", _crew, {"icon": "hammer", "size": 14, "tip": "The town's own builders, one block at a time"})
+			rows("ds", Rect2(x, y + 82, w, r.end.y - y - 138), v.size(), 29.0, func(i, b): button("d%d" % i, b.grow_individual(0, 0, -4, -4), v[i]["name"], func(): design = designs.find(v[i]); tier = clampi(tier, v[i]["least"], v[i]["most"]), {"on": designs.find(v[i]) == design}))
 		"blocks":
 			slider("high", Rect2(x, y, 170, 30), high, 1.0, 24.0, func(v): high = v, "%d high" % int(high), 1.0)
 			field("find", Rect2(x, y + 38, w, 30), find, func(t): find = t, "look for")
@@ -481,6 +482,15 @@ func _inspect(r: Rect2) -> void:
 		y += ceili(n / 6.0) * 52 + 14
 		if y < size.y - 150:
 			skins("skin", Rect2(x, y, w, 0), chosen, func(): who = world.person(chosen))
+
+
+func _crew() -> void:
+	var at: Vector3 = world.call_crew(focus, 6)
+	if at == Vector3.ZERO:
+		game.hud.toast("No plot stands empty near here.", "hammer")
+		return
+	focus = at
+	game.hud.toast("The builders have been sent for. Let time run to watch them.", "hammer")
 
 
 func _wear(slot: String, off: bool) -> void:

@@ -42,6 +42,12 @@ fn main() {
     soc.advance(t);
     let mut st = Stage::new(soc, store);
     st.you.pos = Vec3::new(s.x as f32, 70.0, s.z as f32);
+    if let Some(n) = std::env::var("CREW").ok().and_then(|n| n.parse().ok()) {
+        let at = st.you.pos;
+        let l = st.call_crew(at, n).expect("a free plot");
+        st.you.pos = Vec3::from(st.soc.entry(l)) + Vec3::Y * 40.0;
+        println!("building {} at {:?}", bloom_core::civ::arch::ARCHES[st.soc.arch(l) as usize].name, st.soc.entry(l));
+    }
     let n = (mins * 60.0 * 20.0) as i32;
     let (mut worst, mut sum) = (0.0f32, 0.0f32);
     let mut slow = 0;

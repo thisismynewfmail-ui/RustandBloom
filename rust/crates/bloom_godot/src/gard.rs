@@ -331,6 +331,21 @@ impl BloomWorld {
             st.grow_things(9.0);
         });
     }
+    /// Set so many builders to work on the nearest free plot. Says where its door will be.
+    #[func]
+    fn call_crew(&self, near: Vector3, hands: i64) -> Vector3 {
+        self.stage(|st| st.call_crew(conv::g3(near), hands.clamp(1, 12) as usize).map(|l| Vec3::from(st.soc.entry(l)))).flatten().map_or(Vector3::ZERO, conv::v3)
+    }
+    /// How far along the building site nearest a point is, 0..1; less than nothing if there is none.
+    #[func]
+    fn site_near(&self, near: Vector3) -> f32 {
+        let p = conv::g3(near);
+        self.stage(|st| {
+            let v = st.soc.towns.iter().enumerate().flat_map(|(t, s)| s.sites.iter().map(move |s| ((t as u16, s.lot), s.done)));
+            v.map(|(l, d)| ((Vec3::from(st.soc.entry(l)) - p).length(), d)).min_by(|a, b| a.0.total_cmp(&b.0)).map_or(-1.0, |v| v.1)
+        })
+        .unwrap_or(-1.0)
+    }
     /// A brick tank of water ahead with a floodgate in its face, held shut or let go.
     #[func]
     fn show_flood(&self, ahead: Vector3, open: bool) {

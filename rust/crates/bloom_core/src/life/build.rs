@@ -465,6 +465,41 @@ impl Stage {
         Vec3::from(self.soc.entry(l))
     }
 
+    /// Send for builders: ground is broken on the nearest free plot, if nothing is being
+    /// built already, and so many hands are put to work on it. Says where.
+    pub fn call_crew(&mut self, near: Vec3, hands: usize) -> Option<Place> {
+        let far = |x: i32, z: i32| (x as f32 - near.x).hypot(z as f32 - near.z);
+        let t = self.soc.land.towns.iter().filter(|t| !self.soc.towns[t.place as usize].folk.is_empty()).min_by(|a, b| far(a.x0 + a.n / 2, a.z0 + a.n / 2).total_cmp(&far(b.x0 + b.n / 2, b.z0 + b.n / 2)))?.clone();
+        let town = t.place;
+        let site = self.soc.towns[town as usize].sites.first().map(|s| s.lot);
+        let lot = site.or_else(|| {
+            let v = t.lots.iter().enumerate().filter(|(i, l)| l.plot > 0 && !t.lots.iter().enumerate().any(|(k, q)| q.plot == l.plot && self.soc.land.stands((town, k as u16))) && !self.soc.land.stands((town, *i as u16)));
+            v.min_by(|a, b| far(a.1.stand.x, a.1.stand.z).total_cmp(&far(b.1.stand.x, b.1.stand.z))).map(|l| l.0 as u16)
+        })?;
+        if site.is_none() {
+            self.soc.break_ground(town, lot, 0.5);
+        }
+        let clock = self.soc.clock;
+        let mut crew: Vec<Id> = self.soc.towns[town as usize].folk.iter().copied().filter(|i| { let p = self.soc.p(*i); *i != PLAYER && p.adult(&clock) && p.alive() && p.follows == 0 && p.body.gait() > 0.6 }).collect();
+        crew.sort_by_key(|i| { let p = self.soc.p(*i); (p.role != Role::Builder, p.post.is_some(), (p.skill(Skill::Build) * -100.0) as i32) });
+        crew.truncate(hands);
+        let entry = Vec3::from(self.soc.entry((town, lot)));
+        for (k, i) in crew.iter().enumerate() {
+            self.soc.drop_errand(*i);
+            self.soc.errands[*i as usize] = Some(super::mind::Errand { goal: super::mind::Goal::Build, lot: Some((town, lot)), spot: u16::MAX, with: 0, set_out: clock.t, arrive: clock.t, until: clock.t + 9.0 * crate::time::HOUR, from: entry.into(), to: entry.into(), why: "there is a wall to put up".into(), task: 0 });
+            self.embody(*i);
+            let store = self.store.clone();
+            let at = self.space.beside(&store, entry, 3, |q| (q - entry).length() + k as f32 * 0.1).unwrap_or(entry);
+            if let Some(a) = self.get_mut(*i) {
+                a.anchored = false;
+                a.pos = at + Vec3::X * 0.1 * k as f32;
+                a.plan.clear();
+                a.plan.push_back(Step::Stay(Stay::Build));
+            }
+        }
+        Some((town, lot))
+    }
+
     /// One step in the day of a builder. Returns where the feet want to go.
     pub fn build_on(&mut self, a: &mut Live, dt: f32) -> Vec3 {
         let Some(l) = self.soc.errands[a.id as usize].as_ref().and_then(|e| e.lot) else { return Vec3::ZERO };
@@ -767,25 +802,9 @@ mod tests {
                 store.insert(gen.column(cx, cz));
             }
         }
-        let crew: Vec<Id> = s.towns[town as usize].folk.iter().copied().filter(|i| s.p(*i).adult(&s.clock)).take(5).collect();
-        for i in &crew {
-            s.p_mut(*i).role = Role::Builder;
-        }
         let mut stage = Stage::new(s, store);
         stage.most = 5;
-        let entry = Vec3::from(stage.soc.entry((town, lot)));
-        for (k, i) in crew.iter().enumerate() {
-            stage.soc.drop_errand(*i);
-            stage.embody(*i);
-            let e = super::super::mind::Errand { goal: super::super::mind::Goal::Build, lot: Some((town, lot)), spot: u16::MAX, with: 0, set_out: 0.0, arrive: 0.0, until: 1e12, from: entry.into(), to: entry.into(), why: "a test".into(), task: 0 };
-            stage.soc.errands[*i as usize] = Some(e);
-            let at = stage.space.beside(&stage.store.clone(), entry, 3, |q| (q - entry).length() + k as f32 * 0.1).unwrap_or(entry);
-            if let Some(a) = stage.get_mut(*i) {
-                a.pos = at + Vec3::X * 0.1 * k as f32;
-                a.plan.clear();
-                a.plan.push_back(Step::Stay(Stay::Build));
-            }
-        }
+        assert_eq!(stage.call_crew(mid, 5), Some((town, lot)));
         assert!(!stage.live.is_empty());
         let total = stage.soc.land.rising.read()[&(town, lot)].cells.len();
         let t0 = std::time::Instant::now();

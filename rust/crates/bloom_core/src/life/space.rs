@@ -158,7 +158,8 @@ impl Spans {
                                     y = d;
                                 }
                             }
-                            Kind::Door => flags |= DOOR | if meta(s) & 16 != 0 { LOCKED } else { 0 },
+                            // a door is gone through the way it faces, never past the edge of the leaf
+                            Kind::Door => flags |= DOOR | (meta(s) & 1) << RISES | if meta(s) & 16 != 0 { LOCKED } else { 0 },
                             Kind::Ladder | Kind::Vine => flags |= CLIMB,
                             Kind::Mat if (shape::STAIR..=6).contains(&(meta(s) & 31)) => flags |= STAIR | (meta(s) & 31).wrapping_sub(shape::STAIR) << RISES,
                             _ => {}
@@ -481,11 +482,15 @@ impl Space {
                 if !legs.squeeze && (d < 4 && me.flags >> BAR >> d & 1 == 1 || d >= 4 && me.flags & POST != 0) {
                     continue;
                 }
+                let through = |s: &Span| s.flags & DOOR == 0 || d < 4 && (s.flags >> RISES & 1) as usize == d % 2;
+                if !through(&me) {
+                    continue;
+                }
                 let (tx, tz) = (x + dx, z + dz);
                 let Some(tp) = self.here(store, &mut last, tx, tz).cloned() else { continue };
                 let step = if d < 4 { 1.0 } else { 1.414 };
                 for t in tp.at(tx, tz) {
-                    if t.flags & HOT != 0 || t.flags & FURN != 0 && !legs.squeeze || t.flags & LOCKED != 0 && !legs.opens(tx, tz) {
+                    if !through(t) || t.flags & HOT != 0 || t.flags & FURN != 0 && !legs.squeeze || t.flags & LOCKED != 0 && !legs.opens(tx, tz) {
                         continue;
                     }
                     let rise = t.height() - me.height();

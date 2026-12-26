@@ -1691,6 +1691,12 @@ impl Stage {
             a.vel = Vec3::ZERO;
             return;
         }
+        // a floor has been laid where they were standing: they stand on it
+        let c = (a.pos + Vec3::Y * 0.02).floor().as_ivec3();
+        if self.store.get(c.x, c.y, c.z).is_some_and(full_opaque) && [1, 2].iter().all(|y| self.store.get(c.x, c.y + y, c.z).is_some_and(passable)) {
+            a.pos.y = c.y as f32 + 1.0;
+            a.vel.y = 0.0;
+        }
         let reach = Vec3::new(0.7 + speed * dt, 0.0, 0.7 + speed * dt);
         let (lo, hi) = (a.pos - reach - Vec3::Y * (0.7 + a.vel.y.abs() * dt), a.pos + reach + Vec3::Y * (a.bulk.h + 0.7));
         let spans = self.space.spans(&self.store, (a.pos.x.floor() as i32) >> 5, (a.pos.z.floor() as i32) >> 5);
