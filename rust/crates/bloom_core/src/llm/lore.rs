@@ -25,6 +25,17 @@ pub struct People {
     pub sayings: Vec<String>,
 }
 impl People {
+    /// The same, a thought at a time, for somebody reading rather than listening.
+    pub fn lines(&self) -> Vec<String> {
+        let mut v = vec![];
+        for (lead, t) in [("", &self.origin), ("They believe ", &self.belief), ("They hold it wrong to ", &self.taboo), ("Remembered above all: ", &self.hero)] {
+            if !t.trim().is_empty() {
+                v.push(format!("{lead}{}", stop(t)));
+            }
+        }
+        v.extend(self.sayings.iter().take(3).map(|s| format!("\u{201C}{}\u{201D}", stop(s.trim_matches('"')))));
+        v
+    }
     pub fn brief(&self) -> String {
         format!("Of {} it is told: {} They believe {} They hold it wrong to {}", PEOPLES[(self.culture as usize).min(9)], stop(&self.origin), stop(&self.belief), stop(&self.taboo))
     }

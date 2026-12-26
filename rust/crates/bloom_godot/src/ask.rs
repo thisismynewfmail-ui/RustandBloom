@@ -334,7 +334,11 @@ impl BloomWorld {
         let past: PackedStringArray = l.history.about(id as u16).iter().map(|e| GString::from(&format!("{}. {}", e.year, e.text))).collect::<Vec<_>>().into();
         let news: PackedStringArray = self.stage(|st| st.soc.towns[id as usize].news.iter().rev().take(8).map(|n| GString::from(n.text.as_str())).collect::<Vec<_>>()).unwrap_or_default().into();
         let p = &l.history.places[id as usize];
-        vdict! { "past" => &past, "news" => &news, "ruler" => l.history.ruler(p.culture) }
+        // what a storyteller added, if one was asked to
+        let w = &l.history.lore;
+        let said: PackedStringArray = w.legends.iter().filter(|q| q.0 == id as u16).map(|q| GString::from(q.1.as_str())).collect::<Vec<_>>().into();
+        let folk: PackedStringArray = w.peoples.iter().filter(|q| q.culture == p.culture).flat_map(|q| q.lines()).map(|s| GString::from(&s)).collect::<Vec<_>>().into();
+        vdict! { "past" => &past, "news" => &news, "said" => &said, "folk" => &folk, "ruler" => l.history.ruler(p.culture) }
     }
 
     // ------------------------------------------------------------- money

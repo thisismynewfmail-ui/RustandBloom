@@ -55,7 +55,11 @@ func _ready() -> void:
 		open("title")
 		_photograph_title()
 	elif args.has("play") or args.has("shot"):
-		start({"seed": int(args.get("seed", "5")), "view": int(args.get("view", "5"))}, {"culture": int(args.get("culture", "0")), "male": args.has("male"), "given": "Ash", "place": args.get("place", "")})
+		var opts := {"seed": int(args.get("seed", "5")), "view": int(args.get("view", "5"))}
+		if args.has("lore"):
+			Prefs.v["llm_url"] = args.get("mind", Prefs.v["llm_url"])
+			opts["lore"] = 1
+		start(opts, {"culture": int(args.get("culture", "0")), "male": args.has("male"), "given": "Ash", "place": args.get("place", "")})
 	else:
 		open("title")
 
