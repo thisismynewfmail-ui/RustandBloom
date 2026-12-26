@@ -29,7 +29,7 @@ pub fn holo_table(m: &mut M, s: &Look, f: f32) {
             let w = 1.2 + h(3) * 1.6;
             m.glow(a.sin() * r, 21.2, a.cos() * r, w, tall, w, "holo", if i % 5 == 0 { hx(0xFF70B0) } else { W });
         }
-        m.glow(0.0, 21.0, 0.0, 18.0, 0.4, 18.0, "holo", W);
+        m.glow(0.0, 20.7, 0.0, 17.0, 0.7, 17.0, "holo", W);
     });
     m.quick(Motion::Swim { by: 8.6, every: 5.0, at: 0.0 }, [0.0, 34.0, 0.0], |m| m.glow(8.6, 34.0, 0.0, 0.8, 0.5, 1.6, "holo", hx(0xFFD060)));
 }
@@ -55,7 +55,7 @@ pub fn capsule_bunk(m: &mut M, s: &Look, f: f32) {
     if f > 0.1 {
         m.lit(0.0, 22.6, 29.6, 11.0, 6.8, [0.0; 3], "oled", W);
     }
-    m.b(-13.4, 20.0, 18.0, 3.6, 1.0, 12.0, "steel_dark");
+    m.b(-13.6, 20.0, 18.0, 4.2, 1.0, 12.0, "steel_dark");
     m.b(-13.4, 21.0, 20.0, 1.8, 4.0, 1.8, "tin");
     m.r(12.0, 19.0, 31.0, 5.0, 7.0, 0.3, [0.0, 0.0, 6.0], "poster_neon", W);
 }
@@ -116,16 +116,14 @@ pub fn drone_dock(m: &mut M, s: &Look, f: f32) {
                 m.b(q * 7.4, 17.2, p * 7.0 - 1.0, 1.4, 1.4, 1.4, "brushed");
             }
             m.b(q * 2.8, 13.0, -1.0, 0.6, 2.4, 6.0, "steel_dark");
+            for p in LR {
+                m.quick(Motion::Spin { axis: Vec3::Y, rate: 5.0 }, [q * 7.4, 18.8, p * 7.0 - 1.0], |m| {
+                    m.b(q * 7.4, 18.6, p * 7.0 - 1.0, 7.4, 0.25, 0.9, "brushed");
+                    m.b(q * 7.4, 18.62, p * 7.0 - 1.0, 0.9, 0.22, 7.4, "brushed");
+                });
+            }
         }
     });
-    for q in LR {
-        for p in LR {
-            m.quick(Motion::Spin { axis: Vec3::Y, rate: 5.0 }, [q * 7.4, 18.8, p * 7.0 - 1.0], |m| {
-                m.b(q * 7.4, 18.7, p * 7.0 - 1.0, 7.4, 0.25, 0.9, "brushed");
-                m.b(q * 7.4, 18.72, p * 7.0 - 1.0, 0.9, 0.22, 7.4, "brushed");
-            });
-        }
-    }
 }
 
 pub fn gacha(m: &mut M, s: &Look, f: f32) {
@@ -144,6 +142,7 @@ pub fn gacha(m: &mut M, s: &Look, f: f32) {
         m.r(x, y + 1.7, z, 2.0, 1.2, 2.0, [h(0) * 60.0, h(1) * 90.0, 0.0], "plastic", hx(0xF4F4F4));
     }
     m.b(0.0, 21.4, 0.0, 16.4, 15.0, 15.4, "glass");
+    m.four(8.0, 7.5, |m, x, z| m.b(x, 21.4, z, 0.9, 15.1, 0.9, "brushed"));
     m.t(0.0, 36.4, 0.0, 17.4, 2.0, 16.4, "plastic", c);
     m.glow(0.0, 38.4, 0.0, 14.0, 4.0, 3.0, "neon_yellow", W);
     // the crank, the chute, the card with what one will not get
@@ -212,8 +211,8 @@ pub fn dive_couch(m: &mut M, s: &Look, f: f32) {
     m.b(0.0, 0.0, 2.0, 14.0, 3.0, 26.0, "steel_dark");
     m.b(0.0, 3.0, 2.0, 8.0, 7.0, 14.0, "cladding_black");
     let c = if s.tier >= 3 { s.cloth } else { hx(0x50505A) };
-    m.r(0.0, 12.4, -4.0, 17.0, 3.4, 18.0, [-6.0, 0.0, 0.0], "leather", c);
-    m.r(0.0, 9.4, -18.0, 15.0, 3.0, 12.0, [22.0, 0.0, 0.0], "leather", c);
+    m.r(0.0, 12.4, -4.0, 17.0, 3.4, 18.0, [6.0, 0.0, 0.0], "leather", c);
+    m.r(0.0, 9.4, -18.0, 15.0, 3.0, 12.0, [-22.0, 0.0, 0.0], "leather", c);
     m.r(0.0, 22.0, 12.0, 17.0, 25.0, 3.6, [38.0, 0.0, 0.0], "leather", c);
     m.r(0.0, 32.4, 20.0, 10.0, 6.0, 3.4, [38.0, 0.0, 0.0], "leather", c.shift(0.06, 1.0, 0.0));
     for q in LR {
@@ -249,7 +248,7 @@ pub fn meat_printer(m: &mut M, s: &Look, f: f32) {
         m.bar([q * 7.0, 42.6, 3.0], [q * 1.4, 36.0, 0.0], 0.7, "bio_conduit", W);
     }
     m.b(0.0, 41.0, 0.0, 25.0, 1.8, 17.0, "steel_dark");
-    m.b(0.0, 22.0, 0.0, 16.0, 1.0, 12.0, "tile_white");
+    m.b(0.0, 21.4, 0.0, 16.0, 1.6, 12.0, "tile_white");
     // tonight's: laid down a thread at a time
     let k = f.clamp(0.2, 1.0);
     m.b(0.0, 23.0, 0.0, 11.0, 3.4 * k, 7.0, "meat");
@@ -275,8 +274,7 @@ pub fn screen_wall(m: &mut M, s: &Look, f: f32) {
         m.b(x, y, z, w, h, 2.0, "steel_dark");
         let t = ["oled", "screen", "poster_neon", "oled"][(s.h(i as i64) * 4.0) as usize % 4];
         if on {
-            let how = if i % 3 == 1 { Motion::Flicker { on: 0.93 } } else { Motion::Bob { to: Vec3::ZERO, every: 9.0 } };
-            m.quick(how, [x, y, z - 1.1], |m| m.lit(x, y + 0.6, z - 1.1, w - 1.2, h - 1.2, [0.0; 3], t, W));
+            m.moves(i % 3 == 1, Motion::Flicker { on: 0.93 }, [x, y, z - 1.1], |m| m.lit(x, y + 0.6, z - 1.1, w - 1.2, h - 1.2, [0.0; 3], t, W));
         }
     }
     m.b(0.0, 0.0, 2.6, 44.0, 30.0, 0.8, "circuit");
@@ -297,9 +295,11 @@ pub fn hover_lamp(m: &mut M, s: &Look, f: f32) {
     };
     if on {
         let g = std::mem::replace(&mut m.glow, true);
-        m.quick(Motion::Bob { to: Vec3::new(0.0, 3.0, 0.0), every: 5.0 }, [0.0, 24.0, 0.0], shell);
-        m.glow = g;
-        m.quick(Motion::Spin { axis: Vec3::Y, rate: 0.2 }, [0.0, 25.4, 0.0], |m| m.ring(8, 7.8, |m, x, z, a| if (a as i32 / 45) % 4 != 0 { m.r(x, 25.4, z, 5.6, 0.7, 0.7, [0.0, a, 0.0], "brushed", W) }));
+        m.quick(Motion::Bob { to: Vec3::new(0.0, 3.0, 0.0), every: 5.0 }, [0.0, 24.0, 0.0], |m| {
+            shell(m);
+            m.glow = g;
+            m.quick(Motion::Spin { axis: Vec3::Y, rate: 0.2 }, [0.0, 25.4, 0.0], |m| m.ring(8, 7.8, |m, x, z, a| if (a as i32 / 45) % 4 != 0 { m.r(x, 25.4, z, 5.6, 0.7, 0.7, [0.0, a, 0.0], "brushed", W) }));
+        });
     } else {
         for (w, d, h, y) in [(9.0, 6.0, 6.0, 2.0), (6.0, 9.0, 6.0, 2.02), (6.6, 6.6, 7.0, 1.6)] {
             m.t(0.0, y, 0.0, w, h, d, "ceramic", hx(0x90A0B0));
@@ -347,7 +347,7 @@ pub fn air_bar(m: &mut M, s: &Look, f: f32) {
         for k in 0..2 {
             m.quick(Motion::Rise { by: 10.0, every: 1.9, at: k as f32 * 0.5 + i as f32 * 0.2 }, [x, 27.0, 2.0], |m| m.b(x, 27.0, 2.0, 0.9, 0.9, 0.9, "milk"));
         }
-        m.bar([x, 40.6, 2.0], [x - 1.0, 36.0, -4.6], 0.8, "bio_conduit", W);
+        m.bar([x, 40.6, 2.0], [x - 1.0, 35.0, -4.8], 0.8, "bio_conduit", W);
         m.r(x - 1.0, 33.4, -5.0, 3.4, 4.0, 2.4, [10.0, 0.0, 0.0], "plastic", hx(0xD0E0E8));
     }
     let _ = s;
@@ -365,7 +365,7 @@ pub fn cup_noodles(m: &mut M, s: &Look, f: f32) {
         m.b(-0.6, 5.1, -0.4, 0.8, 0.4, 0.8, "veg_leaf");
         m.steam(0.0, 5.4, 0.0, 0.9);
     }
-    m.r(0.4, 5.6, 1.9, 4.0, 0.25, 3.6, [-50.0, 0.0, 6.0], "tin", W);
+    m.r(0.0, 6.2, 3.1, 4.0, 0.25, 3.6, [-50.0, 0.0, 4.0], "tin", W);
     m.bar([0.2, 4.6, 0.4], [3.4, 9.0, 1.0], 0.35, "birch_planks", W);
 }
 pub fn black_can(m: &mut M, _: &Look, f: f32) {

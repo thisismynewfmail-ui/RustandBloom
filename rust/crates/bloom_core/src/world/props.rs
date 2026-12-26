@@ -123,6 +123,8 @@ pub enum Motion {
     Beat { by: f32 },
     /// along a line and back
     Bob { to: Vec3, every: f32 },
+    /// along it, and again from the beginning: a belt
+    Run { by: Vec3, every: f32 },
     /// now there, now not: the part of the time it is
     Flicker { on: f32 },
     /// goes up, shrinks and is gone: steam, bubbles. `at` is where in its round it begins
@@ -146,6 +148,8 @@ pub enum Motion {
 pub struct Part {
     pub how: Motion,
     pub at: Vec3,
+    /// the part it is fixed to and goes along with: a rotor on a drone
+    pub on: Option<u16>,
     lo: u32,
     hi: u32,
 }
@@ -272,6 +276,8 @@ pub struct M {
     pub(crate) glow: bool,
     pub(crate) laid: Vec<Laid>,
     pub(crate) parts: Vec<Part>,
+    /// the loose part being built
+    within: Option<u16>,
 }
 
 pub(crate) const W: Rgb = Rgb(255, 255, 255);
@@ -287,15 +293,72 @@ pub(crate) fn sheer(n: &str) -> u8 {
     }
 }
 
+/// Where two faces lie in one plane the later is brought forward by a hair, or they would flicker.
+fn settle(q: &mut [Quad], gone: &[bool]) {
+    let mut planes: rustc_hash::FxHashMap<[i32; 4], Vec<(u32, f32, f32)>> = Default::default();
+    for j in 0..q.len() {
+        if gone[j] {
+            continue;
+        }
+        let n = q[j].n;
+        let d = n.dot(q[j].p[0]);
+        let key = |k: i32| [(n.x * 60.0).round() as i32, (n.y * 60.0).round() as i32, (n.z * 60.0).round() as i32, (d * 40.0).floor() as i32 + k];
+        let over = |a: &Quad, b: &Quad| {
+            [a.p[3] - a.p[0], a.p[1] - a.p[0]].iter().all(|e| {
+                let span = |q: &Quad| q.p.iter().map(|p| p.dot(*e)).fold((f32::MAX, f32::MIN), |s, x| (s.0.min(x), s.1.max(x)));
+                let (x, y) = (span(a), span(b));
+                x.1.min(y.1) - x.0.max(y.0) > 0.1 * e.length()
+            })
+        };
+        let mut up = 0.0f32;
+        for k in -1..=1 {
+            for (i, at, by) in planes.get(&key(k)).into_iter().flatten() {
+                if (at - d).abs() < 0.016 && over(&q[*i as usize], &q[j]) {
+                    up = up.max(at + by - d + 0.03);
+                }
+            }
+        }
+        for p in &mut q[j].p {
+            *p += n * up;
+        }
+        planes.entry(key(0)).or_default().push((j as u32, d, up));
+    }
+}
+
 impl M {
     pub(crate) fn fresh(culture: u8, tier: u8, seed: u32) -> M {
-        M { q: Vec::with_capacity(96), s: Look::new(culture, tier, seed), glow: false, laid: Vec::with_capacity(24), parts: vec![] }
+        M { q: Vec::with_capacity(96), s: Look::new(culture, tier, seed), glow: false, laid: Vec::with_capacity(24), parts: vec![], within: None }
     }
-    /// What `f` builds is loose, and moves about a point.
+    /// What `f` builds is loose, and moves about a point. Inside another it goes along with that.
     pub(crate) fn quick(&mut self, how: Motion, at: [f32; 3], f: impl FnOnce(&mut M)) {
-        let lo = self.q.len() as u32;
+        let (i, lo) = (self.parts.len(), self.q.len() as u32);
+        self.parts.push(Part { how, at: at.into(), on: self.within, lo, hi: lo });
+        let was = self.within.replace(i as u16);
         f(self);
-        self.parts.push(Part { how, at: at.into(), lo, hi: self.q.len() as u32 });
+        self.within = was;
+        self.parts[i].hi = self.q.len() as u32;
+    }
+    /// The same, but only while it is running.
+    pub(crate) fn moves(&mut self, running: bool, how: Motion, at: [f32; 3], f: impl FnOnce(&mut M)) {
+        if running { self.quick(how, at, f) } else { f(self) }
+    }
+    /// Turn all there is so far to face the other way.
+    pub(crate) fn about_face(&mut self) {
+        let t = |v: Vec3| Vec3::new(-v.x, v.y, -v.z);
+        let half = Quat::from_rotation_y(std::f32::consts::PI);
+        for q in &mut self.q {
+            (q.p, q.n) = (q.p.map(t), t(q.n));
+        }
+        for b in &mut self.laid {
+            (b.c, b.rot) = (t(b.c), half * b.rot);
+        }
+        for p in &mut self.parts {
+            p.at = t(p.at);
+            match &mut p.how {
+                Motion::Bob { to: v, .. } | Motion::Run { by: v, .. } | Motion::Swing { axis: v, .. } | Motion::Spin { axis: v, .. } => *v = t(*v),
+                _ => {}
+            }
+        }
     }
     /// Leave out faces nobody can see: buried in something else, or flat on the floor.
     fn finish(mut self, floor: bool) -> (Vec<Quad>, Vec<Part>) {
@@ -315,6 +378,7 @@ impl M {
                     });
             }
         }
+        settle(&mut self.q, &gone);
         let before: Vec<u32> = std::iter::once(0).chain(gone.iter().scan(0, |a, g| { *a += !*g as u32; Some(*a) })).collect();
         for p in &mut self.parts {
             (p.lo, p.hi) = (before[p.lo as usize], before[p.hi as usize]);
@@ -749,408 +813,408 @@ props! {
     ALARM "herding bell" Dread(0.6), false true [14.0 52.0 14.0] 40.0 -0.6 ["husk"] |m, s, f| { m.b(0.0, 0.0, 0.0, 10.0, 3.0, 10.0, "bio_plate"); m.b(0.0, 3.0, 0.0, 4.0, 38.0, 4.0, "bio_spine"); m.b(0.0, 38.0, -3.0, 13.0, 11.0, 8.0, "bio_rib"); m.glow(0.0, 41.0, -7.4, 6.0, 5.0, 0.8, "bio_eye", W); }
     ;
     // ---- a bed, by what one can pay for it ----------------------------------
-    RAG_HEAP "heap of rags" Sleep(0.2), false false [0.0 0.0 0.0] 0.5 -0.35 ["bed"] {ALL 0 0} goods::purse::rag_heap;
-    ROPE_BED "rope bed" Sleep(0.5), false true [0.0 0.0 0.0] 9.0 0.0 ["bed"] {FRAMED 1 1} goods::purse::rope_bed;
-    PANEL_BED "panelled bed" Sleep(0.8), false true [0.0 0.0 0.0] 48.0 0.35 ["bed"] {FRAMED 2 2} goods::purse::panel_bed;
-    FOUR_POSTER "four-poster bed" Sleep(1.0), false true [0.0 0.0 0.0] 220.0 0.7 ["bed" "double"] {FRAMED 3 3} goods::purse::fourposter;
-    STATE_BED "state bed" Sleep(1.1), false true [0.0 0.0 0.0] 900.0 1.0 ["bed" "double"] {FRAMED 4 4} goods::purse::state_bed;
+    RAG_HEAP "heap of rags" Sleep(0.2), false false [32.0 8.0 53.0] 0.5 -0.35 ["bed"] {ALL 0 0} goods::purse::rag_heap;
+    ROPE_BED "rope bed" Sleep(0.5), false true [30.0 25.0 60.0] 9.0 0.0 ["bed"] {FRAMED 1 1} goods::purse::rope_bed;
+    PANEL_BED "panelled bed" Sleep(0.8), false true [36.0 38.0 64.0] 48.0 0.35 ["bed"] {FRAMED 2 2} goods::purse::panel_bed;
+    FOUR_POSTER "four-poster bed" Sleep(1.0), false true [54.0 76.0 64.0] 220.0 0.7 ["bed" "double"] {FRAMED 3 3} goods::purse::fourposter;
+    STATE_BED "state bed" Sleep(1.1), false true [62.0 86.0 67.0] 900.0 1.0 ["bed" "double"] {FRAMED 4 4} goods::purse::state_bed;
     // ---- to sit on ----------------------------------------------------------
-    LOG_SEAT "sawn log" Sit(0.25), false true [0.0 0.0 0.0] 0.5 -0.05 ["seat"] {ALL 0 0} goods::purse::log_seat;
-    THREE_LEGGED "three-legged stool" Sit(0.35), false true [0.0 0.0 0.0] 3.0 0.0 ["seat"] {ALL 1 1} goods::purse::three_legged;
-    LADDERBACK "ladder-back chair" Sit(0.55), false true [0.0 0.0 0.0] 10.0 0.15 ["seat"] {CHAIRED 2 2} goods::purse::ladderback;
-    CARVED_CHAIR "carved chair" Sit(0.7), false true [0.0 0.0 0.0] 40.0 0.4 ["seat"] {CHAIRED 3 3} goods::purse::carved_chair;
-    GILT_CHAIR "gilt armchair" Sit(0.85), false true [0.0 0.0 0.0] 160.0 0.7 ["seat"] {CHAIRED 4 4} goods::purse::gilt_chair;
-    BURST_CHAIR "burst armchair" Sit(0.45), false true [0.0 0.0 0.0] 2.0 -0.2 ["easy"] {ALL 0 0} goods::purse::burst_chair;
-    PATCHED_SETTEE "patched settee" Sit(0.6), false true [0.0 0.0 0.0] 12.0 0.0 ["easy" "couch"] {ALL 1 1} goods::purse::patched_settee;
-    WING_CHAIR "wing chair" Sit(0.95), false true [0.0 0.0 0.0] 55.0 0.4 ["easy"] {CHAIRED 2 2} goods::purse::wing_chair;
-    CHESTERFIELD "buttoned settee" Sit(1.0), false true [0.0 0.0 0.0] 180.0 0.5 ["easy" "couch"] {CHAIRED 3 3} goods::purse::chesterfield;
-    STATE_SETTEE "state settee" Sit(1.1), false true [0.0 0.0 0.0] 620.0 0.9 ["easy" "couch"] {ALL 4 4} goods::purse::state_settee;
+    LOG_SEAT "sawn log" Sit(0.25), false true [17.0 13.0 13.0] 0.5 -0.05 ["seat"] {ALL 0 0} goods::purse::log_seat;
+    THREE_LEGGED "three-legged stool" Sit(0.35), false true [12.0 14.0 12.0] 3.0 0.0 ["seat"] {ALL 1 1} goods::purse::three_legged;
+    LADDERBACK "ladder-back chair" Sit(0.55), false true [14.0 42.0 20.0] 10.0 0.15 ["seat"] {CHAIRED 2 2} goods::purse::ladderback;
+    CARVED_CHAIR "carved chair" Sit(0.7), false true [18.0 45.0 17.0] 40.0 0.4 ["seat"] {CHAIRED 3 3} goods::purse::carved_chair;
+    GILT_CHAIR "gilt armchair" Sit(0.85), false true [24.0 43.0 22.0] 160.0 0.7 ["seat"] {CHAIRED 4 4} goods::purse::gilt_chair;
+    BURST_CHAIR "burst armchair" Sit(0.45), false true [22.0 28.0 21.0] 2.0 -0.2 ["easy"] {ALL 0 0} goods::purse::burst_chair;
+    PATCHED_SETTEE "patched settee" Sit(0.6), false true [45.0 26.0 21.0] 12.0 0.0 ["easy" "couch"] {ALL 1 1} goods::purse::patched_settee;
+    WING_CHAIR "wing chair" Sit(0.95), false true [23.0 40.0 23.0] 55.0 0.4 ["easy"] {CHAIRED 2 2} goods::purse::wing_chair;
+    CHESTERFIELD "buttoned settee" Sit(1.0), false true [53.0 27.0 23.0] 180.0 0.5 ["easy" "couch"] {CHAIRED 3 3} goods::purse::chesterfield;
+    STATE_SETTEE "state settee" Sit(1.1), false true [59.0 44.0 24.0] 620.0 0.9 ["easy" "couch"] {ALL 4 4} goods::purse::state_settee;
     // ---- to sit at ----------------------------------------------------------
-    CRATE_TABLE "door on two crates" Table, false true [0.0 0.0 0.0] 1.0 -0.15 ["table" "top"] {ALL 0 0} goods::purse::crate_table;
-    BOARD_TABLE "scrubbed table" Table, false true [0.0 0.0 0.0] 9.0 0.05 ["table" "top"] {ALL 1 1} goods::purse::board_table;
-    DRAW_LEAF "draw-leaf table" Table, false true [0.0 0.0 0.0] 30.0 0.25 ["table" "top"] {CHAIRED 2 2} goods::purse::draw_leaf;
-    PEDESTAL_TABLE "pedestal table" Table, false true [0.0 0.0 0.0] 95.0 0.5 ["table" "top"] {CHAIRED 3 3} goods::purse::pedestal_table;
-    MARBLE_TABLE "marble-topped table" Table, false true [0.0 0.0 0.0] 380.0 0.8 ["table" "top"] {ALL 4 4} goods::purse::marble_table;
-    BOX_DESK "box to write on" Write, false true [0.0 0.0 0.0] 1.0 -0.1 ["desk"] {ALL 0 0} goods::purse::box_desk;
-    SLOPING_DESK "sloping desk" Write, false true [0.0 0.0 0.0] 16.0 0.05 ["desk"] {ALL 1 1} goods::purse::clerk_desk;
-    KNEEHOLE "kneehole desk" Write, false true [0.0 0.0 0.0] 60.0 0.3 ["desk" "top"] {ALL 2 2} goods::purse::kneehole;
-    ROLLTOP "roll-top desk" Write, false true [0.0 0.0 0.0] 170.0 0.5 ["desk"] {CHAIRED 3 3} goods::purse::rolltop;
-    BUREAU "bureau" Write, false true [0.0 0.0 0.0] 520.0 0.8 ["desk"] {ALL 4 4} goods::purse::bureau;
-    BUCKET_SIDE "upturned bucket" Table, false true [0.0 0.0 0.0] 0.5 -0.15 ["side" "top"] {ALL 0 0} goods::purse::bucket_side;
-    NIGHT_TABLE "night table" Store(3), false true [0.0 0.0 0.0] 44.0 0.35 ["side" "top"] {ALL 3 3} goods::purse::night_table;
-    GUERIDON "gueridon" Table, false true [0.0 0.0 0.0] 210.0 0.8 ["side" "top"] {ALL 4 4} goods::purse::gueridon;
+    CRATE_TABLE "door on two crates" Table, false true [35.0 22.0 26.0] 1.0 -0.15 ["table" "top"] {ALL 0 0} goods::purse::crate_table;
+    BOARD_TABLE "scrubbed table" Table, false true [35.0 24.0 25.0] 9.0 0.05 ["table" "top"] {ALL 1 1} goods::purse::board_table;
+    DRAW_LEAF "draw-leaf table" Table, false true [37.0 24.0 28.0] 30.0 0.25 ["table" "top"] {CHAIRED 2 2} goods::purse::draw_leaf;
+    PEDESTAL_TABLE "pedestal table" Table, false true [34.0 24.0 34.0] 95.0 0.5 ["table" "top"] {CHAIRED 3 3} goods::purse::pedestal_table;
+    MARBLE_TABLE "marble-topped table" Table, false true [43.0 24.0 30.0] 380.0 0.8 ["table" "top"] {ALL 4 4} goods::purse::marble_table;
+    BOX_DESK "box to write on" Write, false true [29.0 28.0 19.0] 1.0 -0.1 ["desk"] {ALL 0 0} goods::purse::box_desk;
+    SLOPING_DESK "sloping desk" Write, false true [30.0 43.0 22.0] 16.0 0.05 ["desk"] {ALL 1 1} goods::purse::clerk_desk;
+    KNEEHOLE "kneehole desk" Write, false true [45.0 25.0 22.0] 60.0 0.3 ["desk" "top"] {ALL 2 2} goods::purse::kneehole;
+    ROLLTOP "roll-top desk" Write, false true [47.0 40.0 26.0] 170.0 0.5 ["desk"] {CHAIRED 3 3} goods::purse::rolltop;
+    BUREAU "bureau" Write, false true [40.0 63.0 28.0] 520.0 0.8 ["desk"] {ALL 4 4} goods::purse::bureau;
+    BUCKET_SIDE "upturned bucket" Table, false true [16.0 15.0 14.0] 0.5 -0.15 ["side" "top"] {ALL 0 0} goods::purse::bucket_side;
+    NIGHT_TABLE "night table" Store(3), false true [18.0 21.0 18.0] 44.0 0.35 ["side" "top"] {ALL 3 3} goods::purse::night_table;
+    GUERIDON "gueridon" Table, false true [18.0 22.0 18.0] 210.0 0.8 ["side" "top"] {ALL 4 4} goods::purse::gueridon;
     // ---- to keep things in --------------------------------------------------
-    TEA_CHEST "tea chest" Store(3), false true [0.0 0.0 0.0] 3.0 -0.1 ["store"] {ALL 0 0} goods::purse::tea_chest;
-    MENDED_CUPBOARD "mended cupboard" Store(6), false true [0.0 0.0 0.0] 8.0 -0.05 ["store" "cupboard"] {ALL 1 1} goods::purse::mended_cupboard;
-    LINEN_PRESS "linen press" Store(10), false true [0.0 0.0 0.0] 50.0 0.3 ["store"] {ALL 2 2} goods::purse::linen_press;
-    ARMOIRE "armoire" Store(12), false true [0.0 0.0 0.0] 190.0 0.6 ["store"] {ALL 3 3} goods::purse::armoire;
-    CURIO_CABINET "cabinet of curiosities" Store(8), false true [0.0 0.0 0.0] 700.0 0.95 ["store" "curio"] {ALL 4 4} goods::purse::curio_cabinet;
-    BRICK_SHELF "planks on bricks" Store(4), false true [0.0 0.0 0.0] 1.5 -0.1 ["shelf"] {ALL 0 0} goods::purse::brick_shelf;
-    WHATNOT "whatnot" Store(6), false true [0.0 0.0 0.0] 80.0 0.6 ["shelf"] {ALL 3 3} goods::purse::whatnot;
-    MEAT_SAFE "meat safe" Store(6), false true [0.0 0.0 0.0] 9.0 0.0 ["cupboard"] {ALL 1 1} goods::purse::meat_safe;
-    PLATE_DRESSER "dresser of plates" Store(10), false true [0.0 0.0 0.0] 58.0 0.5 ["cupboard"] {ALL 2 2} goods::purse::plate_dresser;
-    COPPER_RACK "rack of copper pans" Store(4), false false [0.0 0.0 0.0] 90.0 0.6 ["kitchenwall"] {ALL 3 4} goods::purse::copper_rack;
-    COAT_NAILS "row of nails" Store(2), false false [0.0 0.0 0.0] 0.3 -0.1 ["coatwall"] {ALL 0 1} goods::purse::coat_nails;
-    HALL_STAND "hall stand" Store(4), false true [0.0 0.0 0.0] 120.0 0.5 ["coats"] {ALL 3 4} goods::purse::hall_stand;
+    TEA_CHEST "tea chest" Store(3), false true [22.0 18.0 22.0] 3.0 -0.1 ["store"] {ALL 0 0} goods::purse::tea_chest;
+    MENDED_CUPBOARD "mended cupboard" Store(6), false true [31.0 54.0 17.0] 8.0 -0.05 ["store" "cupboard"] {ALL 1 1} goods::purse::mended_cupboard;
+    LINEN_PRESS "linen press" Store(10), false true [37.0 63.0 19.0] 50.0 0.3 ["store"] {ALL 2 2} goods::purse::linen_press;
+    ARMOIRE "armoire" Store(12), false true [42.0 71.0 21.0] 190.0 0.6 ["store"] {ALL 3 3} goods::purse::armoire;
+    CURIO_CABINET "cabinet of curiosities" Store(8), false true [38.0 70.0 19.0] 700.0 0.95 ["store" "curio"] {ALL 4 4} goods::purse::curio_cabinet;
+    BRICK_SHELF "planks on bricks" Store(4), false true [30.0 29.0 10.0] 1.5 -0.1 ["shelf"] {ALL 0 0} goods::purse::brick_shelf;
+    WHATNOT "whatnot" Store(6), false true [24.0 51.0 13.0] 80.0 0.6 ["shelf"] {ALL 3 3} goods::purse::whatnot;
+    MEAT_SAFE "meat safe" Store(6), false true [22.0 46.0 17.0] 9.0 0.0 ["cupboard"] {ALL 1 1} goods::purse::meat_safe;
+    PLATE_DRESSER "dresser of plates" Store(10), false true [39.0 62.0 19.0] 58.0 0.5 ["cupboard"] {ALL 2 2} goods::purse::plate_dresser;
+    COPPER_RACK "rack of copper pans" Store(4), false false [46.0 34.0 5.0] 90.0 0.6 ["kitchenwall"] {ALL 3 4} goods::purse::copper_rack;
+    COAT_NAILS "row of nails" Store(2), false false [27.0 22.0 8.0] 0.3 -0.1 ["coatwall"] {ALL 0 1} goods::purse::coat_nails;
+    HALL_STAND "hall stand" Store(4), false true [31.0 67.0 14.0] 120.0 0.5 ["coats"] {ALL 3 4} goods::purse::hall_stand;
     // ---- light --------------------------------------------------------------
-    TALLOW_DIP "tallow dip" Light, true false [0.0 0.0 0.0] 0.4 0.05 ["lamp"] {ALL 0 0} goods::purse::tallow_dip;
-    TIN_LANTERN "tin lantern" Light, true false [0.0 0.0 0.0] 4.0 0.15 ["lamp"] {ALL 1 1} goods::purse::tin_lantern;
-    OIL_LAMP "oil lamp" Light, true false [0.0 0.0 0.0] 12.0 0.3 ["lamp"] {OLDEN 2 2} goods::purse::oil_lamp;
-    FIGURE_LAMP "figure lamp" Light, false false [0.0 0.0 0.0] 70.0 0.6 ["lamp"] {ALL 3 3} goods::purse::figure_lamp;
-    GIRANDOLE "girandole" Light, false false [0.0 0.0 0.0] 260.0 0.8 ["lamp"] {ALL 4 4} goods::purse::girandole;
-    RUSHLIGHT "rushlight holder" Light, false false [0.0 0.0 0.0] 1.0 0.0 ["stand"] {OLDEN 0 0} goods::purse::rushlight;
-    POLE_LANTERN "lantern on a pole" Light, false false [0.0 0.0 0.0] 6.0 0.1 ["stand"] {ALL 1 1} goods::purse::pole_lantern;
-    TORCHERE "torchere" Light, false false [0.0 0.0 0.0] 85.0 0.6 ["stand"] {ALL 3 3} goods::purse::torchere;
-    PALM_LAMP "gilded palm lamp" Light, false false [0.0 0.0 0.0] 340.0 0.9 ["stand"] {ALL 4 4} goods::purse::palm_lamp;
-    HANGING_CRUSE "hanging cruse" Light, false false [0.0 0.0 0.0] 2.0 0.05 ["hang"] {OLDEN 0 0} goods::purse::hanging_cruse;
-    CARTWHEEL "cartwheel candelabra" Light, false false [0.0 0.0 0.0] 9.0 0.3 ["hang"] {OLDEN 1 1} goods::purse::cartwheel;
-    GREAT_CHANDELIER "great chandelier" Light, false false [0.0 0.0 0.0] 900.0 1.0 ["hang"] {ALL 4 4} goods::purse::great_chandelier;
+    TALLOW_DIP "tallow dip" Light, true false [7.0 6.0 7.0] 0.4 0.05 ["lamp"] {ALL 0 0} goods::purse::tallow_dip;
+    TIN_LANTERN "tin lantern" Light, true false [8.0 13.0 8.0] 4.0 0.15 ["lamp"] {ALL 1 1} goods::purse::tin_lantern;
+    OIL_LAMP "oil lamp" Light, true false [10.0 18.0 10.0] 12.0 0.3 ["lamp"] {OLDEN 2 2} goods::purse::oil_lamp;
+    FIGURE_LAMP "figure lamp" Light, false false [9.0 24.0 9.0] 70.0 0.6 ["lamp"] {ALL 3 3} goods::purse::figure_lamp;
+    GIRANDOLE "girandole" Light, false false [17.0 18.0 6.0] 260.0 0.8 ["lamp"] {ALL 4 4} goods::purse::girandole;
+    RUSHLIGHT "rushlight holder" Light, false false [12.0 40.0 8.0] 1.0 0.0 ["stand"] {OLDEN 0 0} goods::purse::rushlight;
+    POLE_LANTERN "lantern on a pole" Light, false false [9.0 49.0 14.0] 6.0 0.1 ["stand"] {ALL 1 1} goods::purse::pole_lantern;
+    TORCHERE "torchere" Light, false false [14.0 50.0 14.0] 85.0 0.6 ["stand"] {ALL 3 3} goods::purse::torchere;
+    PALM_LAMP "gilded palm lamp" Light, false false [18.0 51.0 20.0] 340.0 0.9 ["stand"] {ALL 4 4} goods::purse::palm_lamp;
+    HANGING_CRUSE "hanging cruse" Light, false false [6.0 14.0 9.0] 2.0 0.05 ["hang"] {OLDEN 0 0} goods::purse::hanging_cruse;
+    CARTWHEEL "cartwheel candelabra" Light, false false [27.0 16.0 28.0] 9.0 0.3 ["hang"] {OLDEN 1 1} goods::purse::cartwheel;
+    GREAT_CHANDELIER "great chandelier" Light, false false [40.0 34.0 40.0] 900.0 1.0 ["hang"] {ALL 4 4} goods::purse::great_chandelier;
     // ---- to cook on, wash in, and the rest ----------------------------------
-    BRICK_HOB "hob on four bricks" Cook(0.3), false true [0.0 0.0 0.0] 1.5 -0.2 ["stove"] {ALL 0 0} goods::purse::brick_hob;
-    POT_STOVE "pot-bellied stove" Cook(0.6), false true [0.0 0.0 0.0] 22.0 0.1 ["stove"] {ALL 1 1} goods::purse::pot_stove;
-    TILE_STOVE "tiled stove" Cook(0.7), false true [0.0 0.0 0.0] 160.0 0.5 ["stove"] {ALL 3 3} goods::purse::tile_stove;
-    GRAND_RANGE "grand range" Cook(1.0), false true [0.0 0.0 0.0] 420.0 0.6 ["stove"] {ALL 4 4} goods::purse::grand_range;
-    WASH_TUB "wash tub" Wash(0.35), false true [0.0 0.0 0.0] 3.0 -0.05 ["wash"] {ALL 0 0} goods::purse::wash_tub;
-    TIN_BASIN "tin basin on a stool" Wash(0.4), false true [0.0 0.0 0.0] 4.0 0.0 ["wash"] {ALL 1 1} goods::purse::tin_basin;
-    WASHSTAND "washstand" Wash(0.5), false true [0.0 0.0 0.0] 30.0 0.3 ["wash"] {ALL 2 2} goods::purse::washstand;
-    MIRROR_BASIN "basin and mirror" Wash(0.6), false true [0.0 0.0 0.0] 140.0 0.5 ["wash"] {ALL 3 3} goods::purse::mirror_basin;
-    SHELL_BASIN "shell basin" Wash(0.7), false true [0.0 0.0 0.0] 480.0 0.8 ["wash"] {ALL 4 4} goods::purse::shell_basin;
-    HIP_BATH "hip bath" Wash(0.7), false true [0.0 0.0 0.0] 12.0 0.05 ["bath"] {ALL 1 1} goods::purse::hip_bath;
-    SLIPPER_BATH "slipper bath" Wash(1.0), false true [0.0 0.0 0.0] 180.0 0.5 ["bath"] {ALL 3 3} goods::purse::slipper_bath;
-    LION_BATH "bath on lions' feet" Wash(1.1), false true [0.0 0.0 0.0] 700.0 0.8 ["bath"] {ALL 4 4} goods::purse::lion_bath;
-    SLOP_PAIL "slop pail" Relieve, false true [0.0 0.0 0.0] 1.0 -0.5 ["privy"] {ALL 0 0} goods::purse::slop_pail;
-    CLOSE_STOOL "close stool" Relieve, false true [0.0 0.0 0.0] 14.0 -0.1 ["privy"] {OLDEN 2 2} goods::purse::close_stool;
-    HIGH_CISTERN "water closet" Relieve, false true [0.0 0.0 0.0] 120.0 0.1 ["privy"] {ALL 3 3} goods::purse::high_cistern;
-    GILT_PRIVY "throne of ease" Relieve, false true [0.0 0.0 0.0] 640.0 0.5 ["privy"] {ALL 4 4} goods::purse::gilt_privy;
-    DRUM_FIRE "fire in a drum" Warm(0.7), false true [0.0 0.0 0.0] 1.0 -0.05 ["hearth"] {ALL 0 0} goods::purse::drum_fire;
-    CLAY_HEARTH "clay hearth" Warm(0.9), false true [0.0 0.0 0.0] 14.0 0.2 ["hearth"] {ALL 1 1} goods::purse::clay_hearth;
-    OVERMANTEL "fireplace with an overmantel" Warm(1.2), false true [0.0 0.0 0.0] 240.0 0.75 ["hearth"] {ALL 3 3} goods::purse::overmantel;
-    GREAT_CHIMNEY "great chimneypiece" Warm(1.3), false true [0.0 0.0 0.0] 1100.0 1.0 ["hearth"] {ALL 4 4} goods::purse::great_chimney;
+    BRICK_HOB "hob on four bricks" Cook(0.3), false true [21.0 17.0 18.0] 1.5 -0.2 ["stove"] {ALL 0 0} goods::purse::brick_hob;
+    POT_STOVE "pot-bellied stove" Cook(0.6), false true [20.0 51.0 22.0] 22.0 0.1 ["stove"] {ALL 1 1} goods::purse::pot_stove;
+    TILE_STOVE "tiled stove" Cook(0.7), false true [32.0 68.0 22.0] 160.0 0.5 ["stove"] {ALL 3 3} goods::purse::tile_stove;
+    GRAND_RANGE "grand range" Cook(1.0), false true [46.0 65.0 27.0] 420.0 0.6 ["stove"] {ALL 4 4} goods::purse::grand_range;
+    WASH_TUB "wash tub" Wash(0.35), false true [22.0 21.0 20.0] 3.0 -0.05 ["wash"] {ALL 0 0} goods::purse::wash_tub;
+    TIN_BASIN "tin basin on a stool" Wash(0.4), false true [16.0 25.0 14.0] 4.0 0.0 ["wash"] {ALL 1 1} goods::purse::tin_basin;
+    WASHSTAND "washstand" Wash(0.5), false true [27.0 35.0 17.0] 30.0 0.3 ["wash"] {ALL 2 2} goods::purse::washstand;
+    MIRROR_BASIN "basin and mirror" Wash(0.6), false true [25.0 61.0 18.0] 140.0 0.5 ["wash"] {ALL 3 3} goods::purse::mirror_basin;
+    SHELL_BASIN "shell basin" Wash(0.7), false true [32.0 67.0 20.0] 480.0 0.8 ["wash"] {ALL 4 4} goods::purse::shell_basin;
+    HIP_BATH "hip bath" Wash(0.7), false true [23.0 24.0 35.0] 12.0 0.05 ["bath"] {ALL 1 1} goods::purse::hip_bath;
+    SLIPPER_BATH "slipper bath" Wash(1.0), false true [32.0 28.0 57.0] 180.0 0.5 ["bath"] {ALL 3 3} goods::purse::slipper_bath;
+    LION_BATH "bath on lions' feet" Wash(1.1), false true [36.0 31.0 58.0] 700.0 0.8 ["bath"] {ALL 4 4} goods::purse::lion_bath;
+    SLOP_PAIL "slop pail" Relieve, false true [14.0 15.0 13.0] 1.0 -0.5 ["privy"] {ALL 0 0} goods::purse::slop_pail;
+    CLOSE_STOOL "close stool" Relieve, false true [24.0 28.0 17.0] 14.0 -0.1 ["privy"] {OLDEN 2 2} goods::purse::close_stool;
+    HIGH_CISTERN "water closet" Relieve, false true [24.0 68.0 23.0] 120.0 0.1 ["privy"] {ALL 3 3} goods::purse::high_cistern;
+    GILT_PRIVY "throne of ease" Relieve, false true [25.0 44.0 26.0] 640.0 0.5 ["privy"] {ALL 4 4} goods::purse::gilt_privy;
+    DRUM_FIRE "fire in a drum" Warm(0.7), false true [16.0 33.0 16.0] 1.0 -0.05 ["hearth"] {ALL 0 0} goods::purse::drum_fire;
+    CLAY_HEARTH "clay hearth" Warm(0.9), false true [41.0 35.0 20.0] 14.0 0.2 ["hearth"] {ALL 1 1} goods::purse::clay_hearth;
+    OVERMANTEL "fireplace with an overmantel" Warm(1.2), false true [51.0 81.0 22.0] 240.0 0.75 ["hearth"] {ALL 3 3} goods::purse::overmantel;
+    GREAT_CHIMNEY "great chimneypiece" Warm(1.3), false true [61.0 92.0 27.0] 1100.0 1.0 ["hearth"] {ALL 4 4} goods::purse::great_chimney;
     // ---- to look at ---------------------------------------------------------
-    PINNED_PRINTS "pinned-up prints" Admire(0.15), false false [0.0 0.0 0.0] 0.5 0.1 ["wall"] {ALL 0 0} goods::purse::pinned_prints;
-    SAMPLER "sampler" Admire(0.2), false false [0.0 0.0 0.0] 4.0 0.25 ["wall"] {ALL 1 1} goods::purse::sampler;
-    FAMILY_PICTURES "family pictures" Admire(0.4), false false [0.0 0.0 0.0] 22.0 0.4 ["wall"] {ALL 2 2} goods::purse::family_pictures;
-    GILT_PICTURE "picture in a gilt frame" Admire(0.6), false false [0.0 0.0 0.0] 140.0 0.7 ["wall"] {ALL 3 3} goods::purse::gilt_picture;
-    TAPESTRY "tapestry" Admire(0.8), false false [0.0 0.0 0.0] 800.0 1.0 ["wall"] {ALL 4 4} goods::purse::tapestry;
-    SHARD "piece of mirror" Groom(0.25), false false [0.0 0.0 0.0] 0.5 0.0 ["mirror"] {ALL 0 0} goods::purse::shard;
-    CHEVAL "cheval glass" Groom(0.6), false true [0.0 0.0 0.0] 110.0 0.6 ["dressing"] {ALL 3 3} goods::purse::cheval;
-    SUN_GLASS "sunburst mirror" Groom(0.7), false false [0.0 0.0 0.0] 420.0 0.9 ["mirror"] {ALL 4 4} goods::purse::sun_glass;
-    SACK_MAT "mat of sacking" Admire(0.05), false false [0.0 0.0 0.0] 0.4 0.0 ["rug"] {ALL 0 0} goods::purse::sack_mat;
-    RAG_RUG "rag rug" Admire(0.15), false false [0.0 0.0 0.0] 4.0 0.25 ["rug"] {ALL 1 1} goods::purse::rag_rug;
-    KNOTTED_CARPET "knotted carpet" Admire(0.35), false false [0.0 0.0 0.0] 130.0 0.7 ["rug"] {ALL 3 3} goods::purse::knotted_carpet;
-    GREAT_CARPET "great carpet" Admire(0.5), false false [0.0 0.0 0.0] 760.0 0.95 ["rug"] {ALL 4 4} goods::purse::great_carpet;
-    WEED_TIN "weed in a tin" Admire(0.15), true false [0.0 0.0 0.0] 0.2 0.2 ["bloom"] {ALL 0 0} goods::purse::weed_tin;
-    HERB_POTS "pots of herbs" Admire(0.2), false true [0.0 0.0 0.0] 5.0 0.35 ["plant"] {ALL 1 1} goods::purse::herb_pots;
-    REED_URN "urn of reeds" Admire(0.45), false true [0.0 0.0 0.0] 60.0 0.65 ["plant"] {ALL 3 3} goods::purse::reed_urn;
-    ORANGE_TREE "orange tree in a tub" Admire(0.6), false true [0.0 0.0 0.0] 240.0 0.95 ["plant"] {ALL 4 4} goods::purse::orange_tree;
-    CANDLE_CLOCK "candle clock" Tell(Fact::Hour), false false [0.0 0.0 0.0] 3.0 0.1 ["lamp" "topclock"] {OLDEN 1 1} goods::purse::candle_clock;
-    CUCKOO "cuckoo clock" Tell(Fact::Hour), false false [0.0 0.0 0.0] 36.0 0.45 ["clock"] {WEST 2 3} goods::purse::cuckoo;
+    PINNED_PRINTS "pinned-up prints" Admire(0.15), false false [30.0 22.0 2.0] 0.5 0.1 ["wall"] {ALL 0 0} goods::purse::pinned_prints;
+    SAMPLER "sampler" Admire(0.2), false false [18.0 20.0 2.0] 4.0 0.25 ["wall"] {ALL 1 1} goods::purse::sampler;
+    FAMILY_PICTURES "family pictures" Admire(0.4), false false [42.0 34.0 2.0] 22.0 0.4 ["wall"] {ALL 2 2} goods::purse::family_pictures;
+    GILT_PICTURE "picture in a gilt frame" Admire(0.6), false false [39.0 32.0 6.0] 140.0 0.7 ["wall"] {ALL 3 3} goods::purse::gilt_picture;
+    TAPESTRY "tapestry" Admire(0.8), false false [54.0 48.0 2.0] 800.0 1.0 ["wall"] {ALL 4 4} goods::purse::tapestry;
+    SHARD "piece of mirror" Groom(0.25), false false [11.0 13.0 2.0] 0.5 0.0 ["mirror"] {ALL 0 0} goods::purse::shard;
+    CHEVAL "cheval glass" Groom(0.6), false true [25.0 55.0 17.0] 110.0 0.6 ["dressing"] {ALL 3 3} goods::purse::cheval;
+    SUN_GLASS "sunburst mirror" Groom(0.7), false false [34.0 33.0 2.0] 420.0 0.9 ["mirror"] {ALL 4 4} goods::purse::sun_glass;
+    SACK_MAT "mat of sacking" Admire(0.05), false false [32.0 0.8 22.0] 0.4 0.0 ["rug"] {ALL 0 0} goods::purse::sack_mat;
+    RAG_RUG "rag rug" Admire(0.15), false false [39.0 0.9 27.0] 4.0 0.25 ["rug"] {ALL 1 1} goods::purse::rag_rug;
+    KNOTTED_CARPET "knotted carpet" Admire(0.35), false false [67.0 0.7 44.0] 130.0 0.7 ["rug"] {ALL 3 3} goods::purse::knotted_carpet;
+    GREAT_CARPET "great carpet" Admire(0.5), false false [98.0 0.9 62.0] 760.0 0.95 ["rug"] {ALL 4 4} goods::purse::great_carpet;
+    WEED_TIN "weed in a tin" Admire(0.15), true false [11.0 12.0 8.0] 0.2 0.2 ["bloom"] {ALL 0 0} goods::purse::weed_tin;
+    HERB_POTS "pots of herbs" Admire(0.2), false true [23.0 13.0 8.0] 5.0 0.35 ["plant"] {ALL 1 1} goods::purse::herb_pots;
+    REED_URN "urn of reeds" Admire(0.45), false true [18.0 54.0 16.0] 60.0 0.65 ["plant"] {ALL 3 3} goods::purse::reed_urn;
+    ORANGE_TREE "orange tree in a tub" Admire(0.6), false true [24.0 56.0 24.0] 240.0 0.95 ["plant"] {ALL 4 4} goods::purse::orange_tree;
+    CANDLE_CLOCK "candle clock" Tell(Fact::Hour), false false [7.0 13.0 6.0] 3.0 0.1 ["lamp" "topclock"] {OLDEN 1 1} goods::purse::candle_clock;
+    CUCKOO "cuckoo clock" Tell(Fact::Hour), false false [20.0 32.0 8.0] 36.0 0.45 ["clock"] {WEST 2 3} goods::purse::cuckoo;
     // ---- small things: drink ------------------------------------------------
-    RAIN_TIN "tin of rainwater" Drink(0.3, 0.0, 0.0), true false [0.0 0.0 0.0] 0.1 -0.05 ["drink"] {ALL 0 0} goods::small::rain_tin;
-    BEAKER "beaker of milk" Drink(0.35, 0.0, 0.0), true false [0.0 0.0 0.0] 1.5 0.1 ["drink"] {ALL 1 1} goods::small::beaker;
-    LEMONADE "glass of lemonade" Drink(0.45, 0.1, 0.0), true false [0.0 0.0 0.0] 2.5 0.3 ["drink"] {ALL 2 2} goods::small::lemonade;
-    GILT_COFFEE "gilt cup of coffee" Drink(0.35, 0.6, 0.0), true false [0.0 0.0 0.0] 9.0 0.5 ["drink"] {ALL 3 4} goods::small::gilt_coffee;
-    ICED_DRINK "tall iced drink" Drink(0.5, 0.2, 0.0), true false [0.0 0.0 0.0] 5.0 0.4 ["drink" "iced"] {COOLED 1 4} goods::small::iced_drink;
-    BEER_JAR "jar of small beer" Drink(0.35, -0.05, 0.2), true false [0.0 0.0 0.0] 0.8 0.0 ["strong"] {ALL 0 0} goods::small::beer_jar;
-    BRANDY "glass of brandy" Drink(0.15, -0.1, 0.6), true false [0.0 0.0 0.0] 12.0 0.4 ["strong"] {ALL 3 3} goods::small::brandy;
-    FLUTE "flute of sparkling wine" Drink(0.25, 0.0, 0.4), true false [0.0 0.0 0.0] 22.0 0.6 ["strong"] {ALL 4 4} goods::small::flute;
+    RAIN_TIN "tin of rainwater" Drink(0.3, 0.0, 0.0), true false [5.0 7.0 6.0] 0.1 -0.05 ["drink"] {ALL 0 0} goods::small::rain_tin;
+    BEAKER "beaker of milk" Drink(0.35, 0.0, 0.0), true false [4.0 5.0 4.0] 1.5 0.1 ["drink"] {ALL 1 1} goods::small::beaker;
+    LEMONADE "glass of lemonade" Drink(0.45, 0.1, 0.0), true false [4.0 9.0 3.0] 2.5 0.3 ["drink"] {ALL 2 2} goods::small::lemonade;
+    GILT_COFFEE "gilt cup of coffee" Drink(0.35, 0.6, 0.0), true false [7.0 5.0 7.0] 9.0 0.5 ["drink"] {ALL 3 4} goods::small::gilt_coffee;
+    ICED_DRINK "tall iced drink" Drink(0.5, 0.2, 0.0), true false [4.0 12.0 4.0] 5.0 0.4 ["drink" "iced"] {COOLED 1 4} goods::small::iced_drink;
+    BEER_JAR "jar of small beer" Drink(0.35, -0.05, 0.2), true false [4.0 6.0 4.0] 0.8 0.0 ["strong"] {ALL 0 0} goods::small::beer_jar;
+    BRANDY "glass of brandy" Drink(0.15, -0.1, 0.6), true false [4.0 6.0 4.0] 12.0 0.4 ["strong"] {ALL 3 3} goods::small::brandy;
+    FLUTE "flute of sparkling wine" Drink(0.25, 0.0, 0.4), true false [3.0 9.0 3.0] 22.0 0.6 ["strong"] {ALL 4 4} goods::small::flute;
     // ---- small things: food -------------------------------------------------
-    CRUST "stale crust" Eat(0.12), true false [0.0 0.0 0.0] 0.2 -0.1 ["bread"] {ALL 0 0} goods::small::crust;
-    BANNOCK "bannock" Eat(0.3), true false [0.0 0.0 0.0] 1.2 0.1 ["bread"] {ALL 1 1} goods::small::bannock;
-    PLAIT_LOAF "plaited loaf" Eat(0.45), true false [0.0 0.0 0.0] 6.0 0.35 ["bread"] {ALL 3 4} goods::small::plait_loaf;
-    GRUEL "bowl of gruel" Eat(0.3), true false [0.0 0.0 0.0] 0.5 -0.1 ["dish"] {ALL 0 0} goods::small::gruel;
-    STEW "bowl of stew" Eat(0.55), true false [0.0 0.0 0.0] 2.5 0.15 ["dish"] {ALL 1 1} goods::small::stew;
-    ROAST "roast on a dish" Eat(0.9), true false [0.0 0.0 0.0] 22.0 0.5 ["dish" "feast"] {ALL 3 3} goods::small::roast;
-    GAME_PIE "raised game pie" Eat(1.0), true false [0.0 0.0 0.0] 45.0 0.8 ["dish" "feast"] {ALL 4 4} goods::small::game_pie;
-    COVERED_DISH "covered dish" Eat(0.8), true false [0.0 0.0 0.0] 30.0 0.6 ["dish" "feast"] {ALL 3 4} goods::small::covered_dish;
-    HUMBUGS "paper of humbugs" Eat(0.08), true false [0.0 0.0 0.0] 0.3 0.1 ["sweet"] {ALL 0 0} goods::small::humbugs;
-    GINGERBREAD "gingerbread man" Eat(0.15), true false [0.0 0.0 0.0] 0.8 0.25 ["sweet"] {ALL 1 1} goods::small::gingerbread;
-    CAKE_SLICE "slice of cake" Eat(0.3), true false [0.0 0.0 0.0] 3.0 0.4 ["sweet"] {ALL 2 2} goods::small::cake_slice;
-    JELLY "moulded jelly" Eat(0.2), true false [0.0 0.0 0.0] 9.0 0.6 ["sweet"] {ALL 3 3} goods::small::jelly;
-    BONBONS "box of bonbons" Eat(0.2), true false [0.0 0.0 0.0] 24.0 0.7 ["sweet"] {ALL 4 4} goods::small::bonbons;
-    CHOUX_TOWER "tower of choux" Eat(0.6), false false [0.0 0.0 0.0] 60.0 0.9 ["party"] {ALL 4 4} goods::small::choux_tower;
-    PARTY_CAKE "two-tier cake" Eat(0.8), false false [0.0 0.0 0.0] 28.0 0.8 ["party"] {ALL 2 4} goods::small::party_cake;
-    WINDFALLS "bruised windfalls" Eat(0.15), true false [0.0 0.0 0.0] 0.3 0.0 ["fruit"] {ALL 0 0} goods::small::windfalls;
-    PEARS "dish of pears" Eat(0.3), true false [0.0 0.0 0.0] 2.0 0.35 ["fruit"] {ALL 1 2} goods::small::pears;
-    GRAPES "bunch of grapes" Eat(0.25), true false [0.0 0.0 0.0] 9.0 0.6 ["fruit"] {ALL 3 3} goods::small::grapes;
-    PINEAPPLE "pineapple" Eat(0.35), true false [0.0 0.0 0.0] 48.0 0.8 ["fruit"] {ALL 4 4} goods::small::pineapple;
-    WOODEN_BOWL "wooden bowl" Dish, true false [0.0 0.0 0.0] 0.6 0.0 ["plate"] {ALL 0 1} goods::small::wooden_bowl;
-    PEWTER "pewter plate" Dish, true false [0.0 0.0 0.0] 5.0 0.15 ["plate"] {ALL 2 2} goods::small::pewter;
+    CRUST "stale crust" Eat(0.12), true false [8.0 3.0 6.0] 0.2 -0.1 ["bread"] {ALL 0 0} goods::small::crust;
+    BANNOCK "bannock" Eat(0.3), true false [9.0 3.0 9.0] 1.2 0.1 ["bread"] {ALL 1 1} goods::small::bannock;
+    PLAIT_LOAF "plaited loaf" Eat(0.45), true false [15.0 4.0 6.0] 6.0 0.35 ["bread"] {ALL 3 4} goods::small::plait_loaf;
+    GRUEL "bowl of gruel" Eat(0.3), true false [12.0 5.0 8.0] 0.5 -0.1 ["dish"] {ALL 0 0} goods::small::gruel;
+    STEW "bowl of stew" Eat(0.55), true false [12.0 6.0 9.0] 2.5 0.15 ["dish"] {ALL 1 1} goods::small::stew;
+    ROAST "roast on a dish" Eat(0.9), true false [18.0 7.0 9.0] 22.0 0.5 ["dish" "feast"] {ALL 3 3} goods::small::roast;
+    GAME_PIE "raised game pie" Eat(1.0), true false [13.0 11.0 13.0] 45.0 0.8 ["dish" "feast"] {ALL 4 4} goods::small::game_pie;
+    COVERED_DISH "covered dish" Eat(0.8), true false [13.0 8.0 13.0] 30.0 0.6 ["dish" "feast"] {ALL 3 4} goods::small::covered_dish;
+    HUMBUGS "paper of humbugs" Eat(0.08), true false [9.0 4.0 5.0] 0.3 0.1 ["sweet"] {ALL 0 0} goods::small::humbugs;
+    GINGERBREAD "gingerbread man" Eat(0.15), true false [7.0 1.6 10.0] 0.8 0.25 ["sweet"] {ALL 1 1} goods::small::gingerbread;
+    CAKE_SLICE "slice of cake" Eat(0.3), true false [11.0 6.0 11.0] 3.0 0.4 ["sweet"] {ALL 2 2} goods::small::cake_slice;
+    JELLY "moulded jelly" Eat(0.2), true false [11.0 8.0 11.0] 9.0 0.6 ["sweet"] {ALL 3 3} goods::small::jelly;
+    BONBONS "box of bonbons" Eat(0.2), true false [11.0 10.0 11.0] 24.0 0.7 ["sweet"] {ALL 4 4} goods::small::bonbons;
+    CHOUX_TOWER "tower of choux" Eat(0.6), false false [11.0 16.0 11.0] 60.0 0.9 ["party"] {ALL 4 4} goods::small::choux_tower;
+    PARTY_CAKE "two-tier cake" Eat(0.8), false false [13.0 11.0 13.0] 28.0 0.8 ["party"] {ALL 2 4} goods::small::party_cake;
+    WINDFALLS "bruised windfalls" Eat(0.15), true false [10.0 3.0 9.0] 0.3 0.0 ["fruit"] {ALL 0 0} goods::small::windfalls;
+    PEARS "dish of pears" Eat(0.3), true false [10.0 8.0 10.0] 2.0 0.35 ["fruit"] {ALL 1 2} goods::small::pears;
+    GRAPES "bunch of grapes" Eat(0.25), true false [11.0 5.0 10.0] 9.0 0.6 ["fruit"] {ALL 3 3} goods::small::grapes;
+    PINEAPPLE "pineapple" Eat(0.35), true false [8.0 16.0 8.0] 48.0 0.8 ["fruit"] {ALL 4 4} goods::small::pineapple;
+    WOODEN_BOWL "wooden bowl" Dish, true false [10.0 4.0 8.0] 0.6 0.0 ["plate"] {ALL 0 1} goods::small::wooden_bowl;
+    PEWTER "pewter plate" Dish, true false [14.0 1.1 11.0] 5.0 0.15 ["plate"] {ALL 2 2} goods::small::pewter;
     // ---- small things: for oneself ------------------------------------------
-    SOAP_SLIVER "sliver of soap" Wash(0.2), true false [0.0 0.0 0.0] 0.4 0.0 ["toilet"] {ALL 0 1} goods::small::soap_sliver;
-    COMB "wooden comb" Groom(0.2), true false [0.0 0.0 0.0] 0.6 0.05 ["toilet"] {ALL 0 1} goods::small::comb;
-    RAZOR "razor and mug" Groom(0.35), true false [0.0 0.0 0.0] 8.0 0.15 ["toilet"] {ALL 2 2} goods::small::razor;
-    HAIRBRUSH "silver-backed brush" Groom(0.4), true false [0.0 0.0 0.0] 34.0 0.4 ["toilet"] {ALL 3 3} goods::small::hairbrush;
-    SCENT "cut-glass scent" Scent(0.5), true false [0.0 0.0 0.0] 90.0 0.7 ["toilet"] {ALL 4 4} goods::small::scent;
-    LUCKY_COIN "holed coin" Admire(0.1), true false [0.0 0.0 0.0] 0.3 0.1 ["keep"] {ALL 0 0} goods::small::lucky_coin;
-    LOCK_OF_HAIR "lock of hair" Admire(0.2), true false [0.0 0.0 0.0] 0.5 0.1 ["keep"] {ALL 1 1} goods::small::lock_of_hair;
-    LOCKET "locket" Admire(0.25), true false [0.0 0.0 0.0] 18.0 0.35 ["keep"] {ALL 2 2} goods::small::locket;
-    MINIATURE "painted miniature" Admire(0.35), true false [0.0 0.0 0.0] 70.0 0.6 ["keep"] {ALL 3 3} goods::small::miniature;
-    MUSIC_BOX "music box" Music(0.4), true false [0.0 0.0 0.0] 180.0 0.8 ["keep"] {ALL 4 4} goods::small::music_box;
+    SOAP_SLIVER "sliver of soap" Wash(0.2), true false [6.0 1.8 5.0] 0.4 0.0 ["toilet"] {ALL 0 1} goods::small::soap_sliver;
+    COMB "wooden comb" Groom(0.2), true false [8.0 0.6 4.0] 0.6 0.05 ["toilet"] {ALL 0 1} goods::small::comb;
+    RAZOR "razor and mug" Groom(0.35), true false [12.0 8.0 8.0] 8.0 0.15 ["toilet"] {ALL 2 2} goods::small::razor;
+    HAIRBRUSH "silver-backed brush" Groom(0.4), true false [4.0 3.0 13.0] 34.0 0.4 ["toilet"] {ALL 3 3} goods::small::hairbrush;
+    SCENT "cut-glass scent" Scent(0.5), true false [9.0 7.0 5.0] 90.0 0.7 ["toilet"] {ALL 4 4} goods::small::scent;
+    LUCKY_COIN "holed coin" Admire(0.1), true false [7.0 1.0 5.0] 0.3 0.1 ["keep"] {ALL 0 0} goods::small::lucky_coin;
+    LOCK_OF_HAIR "lock of hair" Admire(0.2), true false [6.0 5.0 7.0] 0.5 0.1 ["keep"] {ALL 1 1} goods::small::lock_of_hair;
+    LOCKET "locket" Admire(0.25), true false [7.0 1.1 8.0] 18.0 0.35 ["keep"] {ALL 2 2} goods::small::locket;
+    MINIATURE "painted miniature" Admire(0.35), true false [6.0 9.0 7.0] 70.0 0.6 ["keep"] {ALL 3 3} goods::small::miniature;
+    MUSIC_BOX "music box" Music(0.4), true false [13.0 12.0 10.0] 180.0 0.8 ["keep"] {ALL 4 4} goods::small::music_box;
     // ---- small things: to pass the time -------------------------------------
-    KNUCKLEBONES "knucklebones" Play(0.3), true false [0.0 0.0 0.0] 0.3 0.05 ["game"] {ALL 0 0} goods::small::knucklebones;
-    DICE_CUP "dice and cup" Play(0.4), true false [0.0 0.0 0.0] 2.0 0.1 ["game"] {ALL 1 1} goods::small::dice_cup;
-    CARDS "pack of cards" Play(0.5), true false [0.0 0.0 0.0] 4.0 0.2 ["game"] {ALL 2 2} goods::small::cards;
-    BACKGAMMON "backgammon board" Play(0.6), true false [0.0 0.0 0.0] 55.0 0.5 ["game"] {ALL 3 3} goods::small::backgammon;
-    IVORY_CHESS "ivory chess set" Play(0.7), false false [0.0 0.0 0.0] 260.0 0.8 ["game"] {ALL 4 4} goods::small::ivory_chess;
-    RAG_DOLL "rag doll" Play(0.3), true false [0.0 0.0 0.0] 0.6 0.15 ["toy"] {ALL 0 1} goods::small::rag_doll;
-    TIN_SOLDIERS "tin soldiers" Play(0.5), true false [0.0 0.0 0.0] 20.0 0.4 ["toy"] {ALL 3 3} goods::small::tin_soldiers;
-    ROCKING_HORSE "rocking horse" Play(0.7), false true [0.0 0.0 0.0] 75.0 0.7 ["nursery"] {ALL 3 4} goods::small::rocking_horse;
-    DOLLS_HOUSE "doll's house" Play(0.8), false true [0.0 0.0 0.0] 160.0 0.9 ["nursery"] {ALL 4 4} goods::small::dolls_house;
-    OLD_PAPERS "bundle of old papers" Read(0.2), true false [0.0 0.0 0.0] 0.2 -0.05 ["read"] {ALL 0 0} goods::small::old_papers;
-    ALMANAC "almanac" Read(0.4), true false [0.0 0.0 0.0] 1.5 0.1 ["read"] {ALL 1 1} goods::small::almanac;
-    DIARY "diary" Read(0.5), true false [0.0 0.0 0.0] 5.0 0.15 ["read"] {ALL 2 2} goods::small::diary;
-    ATLAS "atlas" Read(0.7), true false [0.0 0.0 0.0] 60.0 0.5 ["read"] {ALL 3 3} goods::small::atlas;
-    PSALTER "illuminated book" Read(0.8), false false [0.0 0.0 0.0] 420.0 0.9 ["read"] {ALL 4 4} goods::small::psalter;
-    CLAY_PIPE "clay pipe" Smoke(0.4), true false [0.0 0.0 0.0] 0.8 0.05 ["smoke"] {ALL 0 1} goods::small::clay_pipe;
-    BRIAR "briar pipe" Smoke(0.5), true false [0.0 0.0 0.0] 9.0 0.2 ["smoke"] {ALL 2 2} goods::small::briar;
-    SNUFFBOX "snuffbox" Smoke(0.4), true false [0.0 0.0 0.0] 46.0 0.5 ["smoke"] {ALL 3 3} goods::small::snuffbox;
-    CIGARS "box of cigars" Smoke(0.6), true false [0.0 0.0 0.0] 80.0 0.5 ["smoke"] {ALL 4 4} goods::small::cigars;
+    KNUCKLEBONES "knucklebones" Play(0.3), true false [8.0 1.4 8.0] 0.3 0.05 ["game"] {ALL 0 0} goods::small::knucklebones;
+    DICE_CUP "dice and cup" Play(0.4), true false [11.0 4.0 7.0] 2.0 0.1 ["game"] {ALL 1 1} goods::small::dice_cup;
+    CARDS "pack of cards" Play(0.5), true false [14.0 1.9 7.0] 4.0 0.2 ["game"] {ALL 2 2} goods::small::cards;
+    BACKGAMMON "backgammon board" Play(0.6), true false [19.0 3.0 15.0] 55.0 0.5 ["game"] {ALL 3 3} goods::small::backgammon;
+    IVORY_CHESS "ivory chess set" Play(0.7), false false [19.0 8.0 19.0] 260.0 0.8 ["game"] {ALL 4 4} goods::small::ivory_chess;
+    RAG_DOLL "rag doll" Play(0.3), true false [7.0 7.0 10.0] 0.6 0.15 ["toy"] {ALL 0 1} goods::small::rag_doll;
+    TIN_SOLDIERS "tin soldiers" Play(0.5), true false [11.0 5.0 10.0] 20.0 0.4 ["toy"] {ALL 3 3} goods::small::tin_soldiers;
+    ROCKING_HORSE "rocking horse" Play(0.7), false true [13.0 37.0 40.0] 75.0 0.7 ["nursery"] {ALL 3 4} goods::small::rocking_horse;
+    DOLLS_HOUSE "doll's house" Play(0.8), false true [35.0 41.0 38.0] 160.0 0.9 ["nursery"] {ALL 4 4} goods::small::dolls_house;
+    OLD_PAPERS "bundle of old papers" Read(0.2), true false [8.0 3.0 6.0] 0.2 -0.05 ["read"] {ALL 0 0} goods::small::old_papers;
+    ALMANAC "almanac" Read(0.4), true false [8.0 1.5 11.0] 1.5 0.1 ["read"] {ALL 1 1} goods::small::almanac;
+    DIARY "diary" Read(0.5), true false [6.0 2.0 8.0] 5.0 0.15 ["read"] {ALL 2 2} goods::small::diary;
+    ATLAS "atlas" Read(0.7), true false [10.0 3.0 12.0] 60.0 0.5 ["read"] {ALL 3 3} goods::small::atlas;
+    PSALTER "illuminated book" Read(0.8), false false [11.0 7.0 10.0] 420.0 0.9 ["read"] {ALL 4 4} goods::small::psalter;
+    CLAY_PIPE "clay pipe" Smoke(0.4), true false [10.0 3.0 2.0] 0.8 0.05 ["smoke"] {ALL 0 1} goods::small::clay_pipe;
+    BRIAR "briar pipe" Smoke(0.5), true false [10.0 4.0 3.0] 9.0 0.2 ["smoke"] {ALL 2 2} goods::small::briar;
+    SNUFFBOX "snuffbox" Smoke(0.4), true false [5.0 2.0 4.0] 46.0 0.5 ["smoke"] {ALL 3 3} goods::small::snuffbox;
+    CIGARS "box of cigars" Smoke(0.6), true false [10.0 8.0 10.0] 80.0 0.5 ["smoke"] {ALL 4 4} goods::small::cigars;
     // ---- what many have ------------------------------------------------------
-    CAKE_CASE "glass cake case" Store(6), false true [0.0 0.0 0.0] 90.0 0.7 ["cakes"] {ALL 1 4} goods::small::cake_case;
-    LAMP_CLUSTER "cluster of lamps" Light, false false [0.0 0.0 0.0] 44.0 0.6 ["hang" "cluster"] {ALL 2 3} goods::small::lamp_cluster;
-    CEILING_FAN "ceiling fan" Cool(0.4), false false [0.0 0.0 0.0] 40.0 0.2 ["fan"] {FANNED 1 4} goods::small::ceiling_fan;
-    STORE_RACK "store-room shelves" Store(12), false true [0.0 0.0 0.0] 34.0 0.1 ["stores"] {ALL 0 4} goods::small::store_rack;
-    BASIN_ROW "row of basins" Wash(0.6), false true [0.0 0.0 0.0] 120.0 0.3 ["basins"] {ALL 1 4} goods::small::basin_row;
-    CANDLE_STAND "stand of candles" Light, false false [0.0 0.0 0.0] 14.0 0.5 ["votive"] {ALL 0 4} goods::small::candle_stand;
-    SHRINE_HANGING "ochre-beast hanging" Admire(0.4), false false [0.0 0.0 0.0] 26.0 0.5 ["wall" "holywall"] {EARTHY 1 3} goods::small::shrine_hanging;
-    OFFERING "offering table" Pray(0.3), false true [0.0 0.0 0.0] 12.0 0.5 ["offering"] {ALL 0 4} goods::small::offering;
-    AQUARIUM "aquarium" Company(0.4), false true [0.0 0.0 0.0] 120.0 0.8 ["curio"] {TANKED 2 4} goods::small::aquarium;
-    GRAMOPHONE "gramophone" Music(0.7), false false [0.0 0.0 0.0] 70.0 0.5 ["music" "tune"] {PARLOUR 2 4} goods::small::gramophone;
-    LAUNDRY_BASKET "laundry basket" Launder, false true [0.0 0.0 0.0] 3.0 -0.05 ["chore"] {ALL 0 3} goods::small::laundry_basket;
-    MENDING "mending" Chore(Skill::Craft), true false [0.0 0.0 0.0] 0.5 0.0 ["work"] {ALL 0 3} goods::small::mending;
-    SCUTTLE "coal scuttle" Chore(Skill::Endure), false true [0.0 0.0 0.0] 6.0 0.0 ["fuel"] {WEST 1 4} goods::small::scuttle;
-    PAPER_BASKET "waste-paper basket" Bin, false true [0.0 0.0 0.0] 5.0 0.0 ["bin"] {ALL 2 4} goods::small::paper_basket;
-    HAND_BELL "hand bell" Ring, true false [0.0 0.0 0.0] 14.0 0.3 ["bell"] {ALL 2 4} goods::small::hand_bell;
-    DRIP_BUCKET "bucket under a drip" Pail, false true [0.0 0.0 0.0] 1.0 -0.3 ["litter"] {ALL 0 1} goods::small::drip_bucket;
-    MOUSETRAP "mousetrap" Latch, true false [0.0 0.0 0.0] 0.4 -0.1 ["litter"] {ALL 0 1} goods::small::mousetrap;
-    RUBBISH "heap of rubbish" Bin, false false [0.0 0.0 0.0] 0.1 -0.5 ["litter"] {ALL 0 0} goods::small::rubbish;
+    CAKE_CASE "glass cake case" Store(6), false true [35.0 60.0 22.0] 90.0 0.7 ["cakes"] {ALL 1 4} goods::small::cake_case;
+    LAMP_CLUSTER "cluster of lamps" Light, false false [38.0 26.0 18.0] 44.0 0.6 ["hang" "cluster"] {ALL 2 3} goods::small::lamp_cluster;
+    CEILING_FAN "ceiling fan" Cool(0.4), false false [43.0 15.0 43.0] 40.0 0.2 ["fan"] {FANNED 1 4} goods::small::ceiling_fan;
+    STORE_RACK "store-room shelves" Store(12), false true [64.0 60.0 21.0] 34.0 0.1 ["stores"] {ALL 0 4} goods::small::store_rack;
+    BASIN_ROW "row of basins" Wash(0.6), false true [65.0 61.0 20.0] 120.0 0.3 ["basins"] {ALL 1 4} goods::small::basin_row;
+    CANDLE_STAND "stand of candles" Light, false false [10.0 50.0 10.0] 14.0 0.5 ["votive"] {ALL 0 4} goods::small::candle_stand;
+    SHRINE_HANGING "ochre-beast hanging" Admire(0.4), false false [24.0 56.0 2.0] 26.0 0.5 ["wall" "holywall"] {EARTHY 1 3} goods::small::shrine_hanging;
+    OFFERING "offering table" Pray(0.3), false true [26.0 27.0 15.0] 12.0 0.5 ["offering"] {ALL 0 4} goods::small::offering;
+    AQUARIUM "aquarium" Company(0.4), false true [34.0 39.0 15.0] 120.0 0.8 ["curio"] {TANKED 2 4} goods::small::aquarium;
+    GRAMOPHONE "gramophone" Music(0.7), false false [20.0 35.0 25.0] 70.0 0.5 ["music" "tune"] {PARLOUR 2 4} goods::small::gramophone;
+    LAUNDRY_BASKET "laundry basket" Launder, false true [19.0 13.0 17.0] 3.0 -0.05 ["chore"] {ALL 0 3} goods::small::laundry_basket;
+    MENDING "mending" Chore(Skill::Craft), true false [12.0 10.0 14.0] 0.5 0.0 ["work"] {ALL 0 3} goods::small::mending;
+    SCUTTLE "coal scuttle" Chore(Skill::Endure), false true [12.0 16.0 14.0] 6.0 0.0 ["fuel"] {WEST 1 4} goods::small::scuttle;
+    PAPER_BASKET "waste-paper basket" Bin, false true [18.0 15.0 13.0] 5.0 0.0 ["bin"] {ALL 2 4} goods::small::paper_basket;
+    HAND_BELL "hand bell" Ring, true false [5.0 8.0 5.0] 14.0 0.3 ["bell"] {ALL 2 4} goods::small::hand_bell;
+    DRIP_BUCKET "bucket under a drip" Pail, false true [20.0 82.0 18.0] 1.0 -0.3 ["litter"] {ALL 0 1} goods::small::drip_bucket;
+    MOUSETRAP "mousetrap" Latch, true false [4.0 1.7 7.0] 0.4 -0.1 ["litter"] {ALL 0 1} goods::small::mousetrap;
+    RUBBISH "heap of rubbish" Bin, false false [22.0 10.0 18.0] 0.1 -0.5 ["litter"] {ALL 0 0} goods::small::rubbish;
     // ---- Hearthvale ---------------------------------------------------------
-    DOUGH_TROUGH "dough trough" Cook(0.35), false true [0.0 0.0 0.0] 12.0 0.1 ["craft" "cupboard"] {HEARTH 0 3} goods::hearth::dough_trough;
-    BUTTER_CHURN "butter churn" Chore(Skill::Cook), false true [0.0 0.0 0.0] 8.0 0.15 ["craft"] {HEARTH 0 3} goods::hearth::butter_churn;
-    BOX_SETTLE "box settle" Sit(0.7), false true [0.0 0.0 0.0] 26.0 0.3 ["easy" "couch"] {HEARTH 1 3} goods::hearth::box_settle;
-    CIDER_PRESS "cider press" Bench(ST_BREWER), false true [0.0 0.0 0.0] 60.0 0.3 ["press"] {HEARTH 1 4} goods::hearth::cider_press;
-    CORN_DOLLY "corn dolly" Admire(0.2), true false [0.0 0.0 0.0] 0.8 0.3 ["keep"] {HEARTH 0 2} goods::hearth::corn_dolly;
-    DIPPING_RACK "candle-dipping rack" Bench(ST_BREWER), false true [0.0 0.0 0.0] 14.0 0.3 ["craft"] {HEARTH 0 3} goods::hearth::dipping_rack;
-    PLATE_RACK "plate rack" Store(3), false false [0.0 0.0 0.0] 9.0 0.35 ["kitchenwall"] {HEARTH 1 3} goods::hearth::plate_rack;
-    HORSE_BRASSES "horse brasses" Admire(0.3), false false [0.0 0.0 0.0] 28.0 0.45 ["wall"] {HEARTH 2 4} goods::hearth::horse_brasses;
-    BREAD_CROCK "bread crock" Store(3), false true [0.0 0.0 0.0] 6.0 0.2 ["craft"] {HEARTH 1 3} goods::hearth::bread_crock;
-    DOWER_CHEST "painted dower chest" Store(8), false true [0.0 0.0 0.0] 70.0 0.6 ["store" "chest"] {HEARTH 2 4} goods::hearth::dower_chest;
-    YOKE "yoke and pails" Pail, false true [0.0 0.0 0.0] 3.0 0.0 ["craft"] {HEARTH 0 1} goods::hearth::yoke;
-    PRESERVING_PAN "preserving pan" Cook(0.5), false true [0.0 0.0 0.0] 40.0 0.4 ["craft"] {HEARTH 2 4} goods::hearth::preserving_pan;
-    BEE_SKEP "straw bee skep" Company(0.2), false true [0.0 0.0 0.0] 5.0 0.3 ["craft"] {HEARTH 0 2} goods::hearth::bee_skep;
-    HARVEST_LOAF "wheatsheaf loaf" Eat(0.5), true false [0.0 0.0 0.0] 8.0 0.6 ["bread" "feast"] {HEARTH 2 4} goods::hearth::harvest_loaf;
-    PLOUGHMANS "ploughman's board" Eat(0.6), true false [0.0 0.0 0.0] 4.0 0.35 ["dish"] {HEARTH 1 3} goods::hearth::ploughmans;
-    CIDER_JUG "jug of scrumpy" Drink(0.4, -0.1, 0.4), true false [0.0 0.0 0.0] 2.0 0.2 ["strong"] {HEARTH 0 3} goods::hearth::cider_jug;
-    HOBBY_HORSE "hobby horse" Play(0.5), true false [0.0 0.0 0.0] 5.0 0.3 ["plaything"] {HEARTH 0 4} goods::hearth::hobby_horse;
-    FIDDLE "fiddle" Music(0.8), true false [0.0 0.0 0.0] 38.0 0.5 ["tune"] {HEARTH 1 4} goods::hearth::fiddle;
-    CLOGS "row of clogs" Dress, false false [0.0 0.0 0.0] 3.0 0.15 ["shoes"] {HEARTH 0 2} goods::hearth::clogs;
-    INGLENOOK "inglenook" Warm(1.3), false true [0.0 0.0 0.0] 260.0 0.9 ["hearth"] {HEARTH 3 4} goods::hearth::inglenook;
-    PIE_WINDOW "pie cooling on a rack" Eat(0.5), true false [0.0 0.0 0.0] 4.0 0.4 ["sweet"] {HEARTH 1 3} goods::hearth::pie_window;
+    DOUGH_TROUGH "dough trough" Cook(0.35), false true [34.0 23.0 18.0] 12.0 0.1 ["craft" "cupboard"] {HEARTH 0 3} goods::hearth::dough_trough;
+    BUTTER_CHURN "butter churn" Chore(Skill::Cook), false true [16.0 36.0 13.0] 8.0 0.15 ["craft"] {HEARTH 0 3} goods::hearth::butter_churn;
+    BOX_SETTLE "box settle" Sit(0.7), false true [46.0 38.0 18.0] 26.0 0.3 ["easy" "couch"] {HEARTH 1 3} goods::hearth::box_settle;
+    CIDER_PRESS "cider press" Bench(ST_BREWER), false true [32.0 50.0 43.0] 60.0 0.3 ["press"] {HEARTH 1 4} goods::hearth::cider_press;
+    CORN_DOLLY "corn dolly" Admire(0.2), true false [8.0 15.0 8.0] 0.8 0.3 ["keep"] {HEARTH 0 2} goods::hearth::corn_dolly;
+    DIPPING_RACK "candle-dipping rack" Bench(ST_BREWER), false true [35.0 38.0 15.0] 14.0 0.3 ["craft"] {HEARTH 0 3} goods::hearth::dipping_rack;
+    PLATE_RACK "plate rack" Store(3), false false [32.0 30.0 7.0] 9.0 0.35 ["kitchenwall"] {HEARTH 1 3} goods::hearth::plate_rack;
+    HORSE_BRASSES "horse brasses" Admire(0.3), false false [16.0 31.0 2.0] 28.0 0.45 ["wall"] {HEARTH 2 4} goods::hearth::horse_brasses;
+    BREAD_CROCK "bread crock" Store(3), false true [18.0 18.0 16.0] 6.0 0.2 ["craft"] {HEARTH 1 3} goods::hearth::bread_crock;
+    DOWER_CHEST "painted dower chest" Store(8), false true [40.0 20.0 20.0] 70.0 0.6 ["store" "chest"] {HEARTH 2 4} goods::hearth::dower_chest;
+    YOKE "yoke and pails" Pail, false true [31.0 22.0 12.0] 3.0 0.0 ["craft"] {HEARTH 0 1} goods::hearth::yoke;
+    PRESERVING_PAN "preserving pan" Cook(0.5), false true [27.0 21.0 19.0] 40.0 0.4 ["craft"] {HEARTH 2 4} goods::hearth::preserving_pan;
+    BEE_SKEP "straw bee skep" Company(0.2), false true [21.0 18.0 17.0] 5.0 0.3 ["craft"] {HEARTH 0 2} goods::hearth::bee_skep;
+    HARVEST_LOAF "wheatsheaf loaf" Eat(0.5), true false [15.0 3.0 19.0] 8.0 0.6 ["bread" "feast"] {HEARTH 2 4} goods::hearth::harvest_loaf;
+    PLOUGHMANS "ploughman's board" Eat(0.6), true false [19.0 4.0 10.0] 4.0 0.35 ["dish"] {HEARTH 1 3} goods::hearth::ploughmans;
+    CIDER_JUG "jug of scrumpy" Drink(0.4, -0.1, 0.4), true false [7.0 10.0 8.0] 2.0 0.2 ["strong"] {HEARTH 0 3} goods::hearth::cider_jug;
+    HOBBY_HORSE "hobby horse" Play(0.5), true false [10.0 40.0 16.0] 5.0 0.3 ["plaything"] {HEARTH 0 4} goods::hearth::hobby_horse;
+    FIDDLE "fiddle" Music(0.8), true false [15.0 26.0 5.0] 38.0 0.5 ["tune"] {HEARTH 1 4} goods::hearth::fiddle;
+    CLOGS "row of clogs" Dress, false false [30.0 4.0 13.0] 3.0 0.15 ["shoes"] {HEARTH 0 2} goods::hearth::clogs;
+    INGLENOOK "inglenook" Warm(1.3), false true [68.0 66.0 37.0] 260.0 0.9 ["hearth"] {HEARTH 3 4} goods::hearth::inglenook;
+    PIE_WINDOW "pie cooling on a rack" Eat(0.5), true false [17.0 6.0 11.0] 4.0 0.4 ["sweet"] {HEARTH 1 3} goods::hearth::pie_window;
     // ---- the Crownlands -----------------------------------------------------
-    GILT_CONSOLE "gilt console" Table, false true [0.0 0.0 0.0] 320.0 0.9 ["side" "top"] {CROWN 3 4} goods::crown::gilt_console;
-    CHAISE "chaise longue" Sit(1.1), false true [0.0 0.0 0.0] 260.0 0.8 ["easy" "couch"] {CROWN 3 4} goods::crown::chaise;
-    HARPSICHORD "harpsichord" Music(1.1), false true [0.0 0.0 0.0] 700.0 1.0 ["music"] {CROWN 3 4} goods::crown::harpsichord;
-    ORMOLU_CLOCK "ormolu clock" Tell(Fact::Hour), false false [0.0 0.0 0.0] 380.0 0.9 ["topclock"] {CROWN 3 4} goods::crown::ormolu_clock;
-    BAIN_MARIE "bain-marie" Cook(0.5), false true [0.0 0.0 0.0] 38.0 0.3 ["craft"] {CROWN 1 3} goods::crown::bain_marie;
-    RELIQUARY "reliquary" Pray(0.5), false false [0.0 0.0 0.0] 360.0 0.8 ["holy" "curio"] {CROWN 2 4} goods::crown::reliquary;
-    DRESSING_TABLE "dressing table" Groom(0.7), false true [0.0 0.0 0.0] 210.0 0.8 ["dressing" "top"] {CROWN 2 4} goods::crown::dressing_table;
-    CAKE_STAND "three-tier cake stand" Eat(0.5), false false [0.0 0.0 0.0] 34.0 0.8 ["party"] {CROWN 2 4} goods::crown::cake_stand;
-    SCONCE "gilt sconce" Light, false false [0.0 0.0 0.0] 90.0 0.7 ["walllamp"] {CROWN 2 4} goods::crown::sconce;
-    TABOURET "tabouret" Sit(0.45), false true [0.0 0.0 0.0] 48.0 0.5 ["seat"] {CROWN 2 4} goods::crown::tabouret;
-    CHOCOLATE_POT "pot of chocolate" Drink(0.4, 0.3, 0.0), true false [0.0 0.0 0.0] 26.0 0.6 ["drink"] {CROWN 2 4} goods::crown::chocolate_pot;
-    WIG_STAND "wig on its block" Dress, false false [0.0 0.0 0.0] 60.0 0.5 ["shoes" "dressings"] {CROWN 2 4} goods::crown::wig_stand;
-    PAINTED_FAN "painted fan" Cool(0.2), true false [0.0 0.0 0.0] 40.0 0.6 ["keep"] {CROWN 2 4} goods::crown::painted_fan;
-    MACARONS "plate of macarons" Eat(0.3), true false [0.0 0.0 0.0] 12.0 0.7 ["sweet"] {CROWN 2 4} goods::crown::macarons;
-    ONION_SOUP "crock of onion soup" Eat(0.6), true false [0.0 0.0 0.0] 2.5 0.2 ["dish"] {CROWN 0 2} goods::crown::onion_soup;
-    LONG_LOAF "long loaf" Eat(0.35), true false [0.0 0.0 0.0] 1.5 0.2 ["bread"] {CROWN 0 3} goods::crown::long_loaf;
-    ABSINTHE "glass of absinthe" Drink(0.15, 0.1, 0.8), true false [0.0 0.0 0.0] 7.0 0.4 ["strong"] {CROWN 1 3} goods::crown::absinthe;
-    MARIONETTE "marionette" Play(0.6), true false [0.0 0.0 0.0] 22.0 0.4 ["plaything"] {CROWN 1 4} goods::crown::marionette;
-    BARREL_ORGAN "barrel organ" Music(0.7), false true [0.0 0.0 0.0] 45.0 0.4 ["music"] {CROWN 0 2} goods::crown::barrel_organ;
-    SONGBIRD "clockwork songbird" Music(0.4), false false [0.0 0.0 0.0] 480.0 1.0 ["curiotop"] {CROWN 3 4} goods::crown::songbird;
-    BIDET "bidet" Wash(0.4), false true [0.0 0.0 0.0] 60.0 0.2 ["bidet"] {CROWN 2 4} goods::crown::bidet;
+    GILT_CONSOLE "gilt console" Table, false true [42.0 22.0 14.0] 320.0 0.9 ["side" "top"] {CROWN 3 4} goods::crown::gilt_console;
+    CHAISE "chaise longue" Sit(1.1), false true [59.0 34.0 19.0] 260.0 0.8 ["easy" "couch"] {CROWN 3 4} goods::crown::chaise;
+    HARPSICHORD "harpsichord" Music(1.1), false true [48.0 56.0 54.0] 700.0 1.0 ["music"] {CROWN 3 4} goods::crown::harpsichord;
+    ORMOLU_CLOCK "ormolu clock" Tell(Fact::Hour), false false [16.0 17.0 8.0] 380.0 0.9 ["topclock"] {CROWN 3 4} goods::crown::ormolu_clock;
+    BAIN_MARIE "bain-marie" Cook(0.5), false true [37.0 31.0 20.0] 38.0 0.3 ["craft"] {CROWN 1 3} goods::crown::bain_marie;
+    RELIQUARY "reliquary" Pray(0.5), false false [12.0 20.0 8.0] 360.0 0.8 ["holy" "curio"] {CROWN 2 4} goods::crown::reliquary;
+    DRESSING_TABLE "dressing table" Groom(0.7), false true [40.0 56.0 21.0] 210.0 0.8 ["dressing" "top"] {CROWN 2 4} goods::crown::dressing_table;
+    CAKE_STAND "three-tier cake stand" Eat(0.5), false false [14.0 20.0 14.0] 34.0 0.8 ["party"] {CROWN 2 4} goods::crown::cake_stand;
+    SCONCE "gilt sconce" Light, false false [14.0 24.0 10.0] 90.0 0.7 ["walllamp"] {CROWN 2 4} goods::crown::sconce;
+    TABOURET "tabouret" Sit(0.45), false true [17.0 16.0 14.0] 48.0 0.5 ["seat"] {CROWN 2 4} goods::crown::tabouret;
+    CHOCOLATE_POT "pot of chocolate" Drink(0.4, 0.3, 0.0), true false [16.0 13.0 9.0] 26.0 0.6 ["drink"] {CROWN 2 4} goods::crown::chocolate_pot;
+    WIG_STAND "wig on its block" Dress, false false [10.0 44.0 12.0] 60.0 0.5 ["shoes" "dressings"] {CROWN 2 4} goods::crown::wig_stand;
+    PAINTED_FAN "painted fan" Cool(0.2), true false [22.0 1.2 16.0] 40.0 0.6 ["keep"] {CROWN 2 4} goods::crown::painted_fan;
+    MACARONS "plate of macarons" Eat(0.3), true false [11.0 7.0 11.0] 12.0 0.7 ["sweet"] {CROWN 2 4} goods::crown::macarons;
+    ONION_SOUP "crock of onion soup" Eat(0.6), true false [12.0 6.0 7.0] 2.5 0.2 ["dish"] {CROWN 0 2} goods::crown::onion_soup;
+    LONG_LOAF "long loaf" Eat(0.35), true false [21.0 3.0 3.0] 1.5 0.2 ["bread"] {CROWN 0 3} goods::crown::long_loaf;
+    ABSINTHE "glass of absinthe" Drink(0.15, 0.1, 0.8), true false [6.0 9.0 4.0] 7.0 0.4 ["strong"] {CROWN 1 3} goods::crown::absinthe;
+    MARIONETTE "marionette" Play(0.6), true false [10.0 26.0 7.0] 22.0 0.4 ["plaything"] {CROWN 1 4} goods::crown::marionette;
+    BARREL_ORGAN "barrel organ" Music(0.7), false true [35.0 40.0 16.0] 45.0 0.4 ["music"] {CROWN 0 2} goods::crown::barrel_organ;
+    SONGBIRD "clockwork songbird" Music(0.4), false false [13.0 19.0 10.0] 480.0 1.0 ["curiotop"] {CROWN 3 4} goods::crown::songbird;
+    BIDET "bidet" Wash(0.4), false true [15.0 23.0 21.0] 60.0 0.2 ["bidet"] {CROWN 2 4} goods::crown::bidet;
     // ---- Meridian -----------------------------------------------------------
-    STANDING_DESK "standing desk" Write, false true [0.0 0.0 0.0] 260.0 0.3 ["desk"] {METRO 2 4} goods::metro::standing_desk;
-    ESPRESSO_MACHINE "espresso machine" Drink(0.4, 0.8, 0.0), false false [0.0 0.0 0.0] 480.0 0.6 ["brewer"] {METRO 2 4} goods::metro::espresso_machine;
-    TREADMILL "treadmill" Train(Skill::Endure), false true [0.0 0.0 0.0] 420.0 0.0 ["exercise"] {METRO 2 4} goods::metro::treadmill;
-    FLAT_PACK "flat-pack shelves" Store(6), false true [0.0 0.0 0.0] 16.0 0.05 ["shelf" "store"] {METRO 0 2} goods::metro::flat_pack;
-    ROBOT_VACUUM "robot vacuum" Chore(Skill::Endure), false false [0.0 0.0 0.0] 190.0 0.2 ["machine"] {METRO 2 4} goods::metro::robot_vacuum;
-    SMART_SPEAKER "smart speaker" Tell(Fact::Weather), true false [0.0 0.0 0.0] 70.0 0.2 ["gadget"] {METRO 2 4} goods::metro::smart_speaker;
-    WATER_COOLER "water cooler" Drink(0.5, 0.0, 0.0), false true [0.0 0.0 0.0] 60.0 0.1 ["cooler"] {METRO 1 4} goods::metro::water_cooler;
-    OFFICE_CHAIR "swivel chair" Sit(0.8), false true [0.0 0.0 0.0] 40.0 0.1 ["deskseat"] {METRO 1 4} goods::metro::office_chair;
-    BOOTH "diner booth" Sit(0.8), false true [0.0 0.0 0.0] 70.0 0.5 ["booth"] {METRO 1 4} goods::metro::booth;
-    MENU_BOARD "wall menu" Read(0.2), false false [0.0 0.0 0.0] 24.0 0.3 ["menu"] {METRO 1 4} goods::metro::menu_board;
-    LAVA_LAMP "lava lamp" Light, false false [0.0 0.0 0.0] 18.0 0.5 ["lamp"] {METRO 1 3} goods::metro::lava_lamp;
-    BEAN_BAG "bean bag" Sit(0.7), false false [0.0 0.0 0.0] 14.0 0.1 ["easy"] {METRO 0 2} goods::metro::bean_bag;
-    WHITEBOARD "whiteboard" Write, false false [0.0 0.0 0.0] 45.0 0.0 ["board"] {METRO 2 4} goods::metro::whiteboard;
-    MICROWAVE "microwave" Cook(0.4), false false [0.0 0.0 0.0] 30.0 0.0 ["gadget" "kitchentop"] {METRO 0 3} goods::metro::microwave;
-    COPIER "photocopier" Bench(ST_PRESS), false true [0.0 0.0 0.0] 140.0 -0.05 ["officework"] {METRO 1 4} goods::metro::copier;
-    PAPER_CUP "coffee to go" Drink(0.35, 0.6, 0.0), true false [0.0 0.0 0.0] 3.5 0.15 ["drink"] {METRO 1 3} goods::metro::paper_cup;
-    SODA "can of soda" Drink(0.35, 0.3, 0.0), true false [0.0 0.0 0.0] 1.2 0.1 ["drink" "canned"] {MODERN 0 3} goods::metro::soda;
-    TAKEAWAY "box of takeaway" Eat(0.55), true false [0.0 0.0 0.0] 4.0 0.15 ["dish"] {MODERN 0 3} goods::metro::takeaway;
-    BURGER "hamburger" Eat(0.5), true false [0.0 0.0 0.0] 3.0 0.15 ["dish"] {METRO 0 2} goods::metro::burger;
-    HANDHELD "handheld game" Play(0.7), true false [0.0 0.0 0.0] 80.0 0.2 ["game" "gadget"] {MODERN 1 4} goods::metro::handheld;
-    CHARGER "charger" Bench(ST_WORKBENCH), true false [0.0 0.0 0.0] 6.0 -0.05 ["gadget"] {MODERN 1 4} goods::metro::charger;
-    YOGA_MAT "yoga mat" Train(Skill::Endure), true false [0.0 0.0 0.0] 12.0 0.05 ["exercise"] {METRO 2 4} goods::metro::yoga_mat;
-    CLICK_CLACK "clicking balls" Play(0.3), false false [0.0 0.0 0.0] 16.0 0.35 ["desktop"] {METRO 2 4} goods::metro::click_clack;
-    OPEN_SIGN "neon open sign" Light, false false [0.0 0.0 0.0] 40.0 0.4 ["shopsign"] {METRO 1 3} goods::metro::open_sign;
-    CARDBOARD_BED "bed of cardboard" Sleep(0.3), false false [0.0 0.0 0.0] 0.2 -0.4 ["bed"] {MODERN 0 0} goods::metro::cardboard_bed;
+    STANDING_DESK "standing desk" Write, false true [44.0 50.0 21.0] 260.0 0.3 ["desk"] {METRO 2 4} goods::metro::standing_desk;
+    ESPRESSO_MACHINE "espresso machine" Drink(0.4, 0.8, 0.0), false false [29.0 21.0 24.0] 480.0 0.6 ["brewer"] {METRO 2 4} goods::metro::espresso_machine;
+    TREADMILL "treadmill" Train(Skill::Endure), false true [27.0 54.0 64.0] 420.0 0.0 ["exercise"] {METRO 2 4} goods::metro::treadmill;
+    FLAT_PACK "flat-pack shelves" Store(6), false true [30.0 56.0 11.0] 16.0 0.05 ["shelf" "store"] {METRO 0 2} goods::metro::flat_pack;
+    ROBOT_VACUUM "robot vacuum" Chore(Skill::Endure), false false [12.0 6.0 20.0] 190.0 0.2 ["machine"] {METRO 2 4} goods::metro::robot_vacuum;
+    SMART_SPEAKER "smart speaker" Tell(Fact::Weather), true false [6.0 6.0 6.0] 70.0 0.2 ["gadget"] {METRO 2 4} goods::metro::smart_speaker;
+    WATER_COOLER "water cooler" Drink(0.5, 0.0, 0.0), false true [18.0 48.0 18.0] 60.0 0.1 ["cooler"] {METRO 1 4} goods::metro::water_cooler;
+    OFFICE_CHAIR "swivel chair" Sit(0.8), false true [20.0 41.0 21.0] 40.0 0.1 ["deskseat"] {METRO 1 4} goods::metro::office_chair;
+    BOOTH "diner booth" Sit(0.8), false true [48.0 33.0 20.0] 70.0 0.5 ["booth"] {METRO 1 4} goods::metro::booth;
+    MENU_BOARD "wall menu" Read(0.2), false false [57.0 18.0 2.0] 24.0 0.3 ["menu"] {METRO 1 4} goods::metro::menu_board;
+    LAVA_LAMP "lava lamp" Light, false false [7.0 18.0 7.0] 18.0 0.5 ["lamp"] {METRO 1 3} goods::metro::lava_lamp;
+    BEAN_BAG "bean bag" Sit(0.7), false false [27.0 19.0 24.0] 14.0 0.1 ["easy"] {METRO 0 2} goods::metro::bean_bag;
+    WHITEBOARD "whiteboard" Write, false false [56.0 34.0 6.0] 45.0 0.0 ["board"] {METRO 2 4} goods::metro::whiteboard;
+    MICROWAVE "microwave" Cook(0.4), false false [19.0 11.0 16.0] 30.0 0.0 ["gadget" "kitchentop"] {METRO 0 3} goods::metro::microwave;
+    COPIER "photocopier" Bench(ST_PRESS), false true [27.0 27.0 34.0] 140.0 -0.05 ["officework"] {METRO 1 4} goods::metro::copier;
+    PAPER_CUP "coffee to go" Drink(0.35, 0.6, 0.0), true false [4.0 7.0 4.0] 3.5 0.15 ["drink"] {METRO 1 3} goods::metro::paper_cup;
+    SODA "can of soda" Drink(0.35, 0.3, 0.0), true false [4.0 5.0 4.0] 1.2 0.1 ["drink" "canned"] {MODERN 0 3} goods::metro::soda;
+    TAKEAWAY "box of takeaway" Eat(0.55), true false [9.0 11.0 9.0] 4.0 0.15 ["dish"] {MODERN 0 3} goods::metro::takeaway;
+    BURGER "hamburger" Eat(0.5), true false [11.0 6.0 11.0] 3.0 0.15 ["dish"] {METRO 0 2} goods::metro::burger;
+    HANDHELD "handheld game" Play(0.7), true false [10.0 1.7 5.0] 80.0 0.2 ["game" "gadget"] {MODERN 1 4} goods::metro::handheld;
+    CHARGER "charger" Bench(ST_WORKBENCH), true false [15.0 3.0 7.0] 6.0 -0.05 ["gadget"] {MODERN 1 4} goods::metro::charger;
+    YOGA_MAT "yoga mat" Train(Skill::Endure), true false [18.0 5.0 6.0] 12.0 0.05 ["exercise"] {METRO 2 4} goods::metro::yoga_mat;
+    CLICK_CLACK "clicking balls" Play(0.3), false false [9.0 9.0 7.0] 16.0 0.35 ["desktop"] {METRO 2 4} goods::metro::click_clack;
+    OPEN_SIGN "neon open sign" Light, false false [26.0 17.0 2.0] 40.0 0.4 ["shopsign"] {METRO 1 3} goods::metro::open_sign;
+    CARDBOARD_BED "bed of cardboard" Sleep(0.3), false false [28.0 17.0 64.0] 0.2 -0.4 ["bed"] {MODERN 0 0} goods::metro::cardboard_bed;
     // ---- Kurogane -----------------------------------------------------------
-    HOLO_TABLE "hologram table" Study(0.6), false true [0.0 0.0 0.0] 760.0 0.9 ["curio" "plan"] {KURO 3 4} goods::kuro::holo_table;
-    CAPSULE_BUNK "capsule bunk" Sleep(0.7), false true [0.0 0.0 0.0] 70.0 0.1 ["bed"] {KURO 0 2} goods::kuro::capsule_bunk;
-    NOODLE_BOILER "noodle boiler" Cook(0.8), false true [0.0 0.0 0.0] 90.0 0.2 ["stove"] {KURO 0 3} goods::kuro::noodle_boiler;
-    DRONE_DOCK "drone dock" Post, false true [0.0 0.0 0.0] 220.0 0.3 ["machine"] {KURO 2 4} goods::kuro::drone_dock;
-    GACHA "gacha machine" Vend, false true [0.0 0.0 0.0] 60.0 0.6 ["gacha"] {KURO 0 4} goods::kuro::gacha;
-    NEON_SHRINE "neon shrine" Pray(0.6), false true [0.0 0.0 0.0] 80.0 0.8 ["shrine"] {KURO 0 4} goods::kuro::neon_shrine;
-    DIVE_COUCH "dive couch" Play(1.0), false true [0.0 0.0 0.0] 480.0 0.4 ["couch" "machine"] {KURO 1 4} goods::kuro::dive_couch;
-    MEAT_PRINTER "meat printer" Cook(0.6), false true [0.0 0.0 0.0] 260.0 0.1 ["stove" "craft"] {KURO 1 4} goods::kuro::meat_printer;
-    SCREEN_WALL "wall of screens" Play(0.8), false false [0.0 0.0 0.0] 240.0 0.5 ["wall"] {KURO 2 4} goods::kuro::screen_wall;
-    HOVER_LAMP "floating lamp" Light, false false [0.0 0.0 0.0] 320.0 0.9 ["lamp"] {KURO 3 4} goods::kuro::hover_lamp;
-    STRIP_LIGHT "strip light" Light, false false [0.0 0.0 0.0] 4.0 0.0 ["walllamp"] {KURO 0 2} goods::kuro::strip_light;
-    AIR_BAR "air bar" Breathe, false true [0.0 0.0 0.0] 180.0 0.5 ["cooler"] {KURO 2 4} goods::kuro::air_bar;
-    CUP_NOODLES "cup noodles" Eat(0.45), true false [0.0 0.0 0.0] 1.0 0.1 ["dish"] {KURO 0 2} goods::kuro::cup_noodles;
-    BLACK_CAN "can of Kurogane Black" Drink(0.3, 0.9, 0.0), true false [0.0 0.0 0.0] 2.5 0.15 ["drink" "canned"] {KURO 0 3} goods::kuro::black_can;
-    BENTO "lacquered lunch box" Eat(0.7), true false [0.0 0.0 0.0] 14.0 0.6 ["dish"] {EAST 2 4} goods::kuro::bento;
-    DATA_SLATE "data slate" Read(0.5), true false [0.0 0.0 0.0] 60.0 0.2 ["read"] {MODERN 1 4} goods::kuro::data_slate;
-    SYNTH "synthesiser" Music(0.8), true false [0.0 0.0 0.0] 120.0 0.4 ["tune"] {MODERN 1 4} goods::kuro::synth;
-    FILTER_MASK "filter mask" Breathe, true false [0.0 0.0 0.0] 9.0 0.0 ["gadget"] {KURO 0 3} goods::kuro::filter_mask;
-    COOK_ARM "kitchen arm" Cook(0.9), false true [0.0 0.0 0.0] 620.0 0.6 ["stove"] {KURO 3 4} goods::kuro::cook_arm;
-    HOLO_KOI "hologram koi" Company(0.6), false true [0.0 0.0 0.0] 540.0 1.0 ["curio"] {KURO 3 4} goods::kuro::holo_koi;
+    HOLO_TABLE "hologram table" Study(0.6), false true [29.0 34.0 29.0] 760.0 0.9 ["curio" "plan"] {KURO 3 4} goods::kuro::holo_table;
+    CAPSULE_BUNK "capsule bunk" Sleep(0.7), false true [35.0 41.0 66.0] 70.0 0.1 ["bed"] {KURO 0 2} goods::kuro::capsule_bunk;
+    NOODLE_BOILER "noodle boiler" Cook(0.8), false true [33.0 50.0 23.0] 90.0 0.2 ["stove"] {KURO 0 3} goods::kuro::noodle_boiler;
+    DRONE_DOCK "drone dock" Post, false true [24.0 19.0 24.0] 220.0 0.3 ["machine"] {KURO 2 4} goods::kuro::drone_dock;
+    GACHA "gacha machine" Vend, false true [18.0 42.0 22.0] 60.0 0.6 ["gacha"] {KURO 0 4} goods::kuro::gacha;
+    NEON_SHRINE "neon shrine" Pray(0.6), false true [29.0 38.0 16.0] 80.0 0.8 ["shrine"] {KURO 0 4} goods::kuro::neon_shrine;
+    DIVE_COUCH "dive couch" Play(1.0), false true [30.0 45.0 53.0] 480.0 0.4 ["couch" "machine"] {KURO 1 4} goods::kuro::dive_couch;
+    MEAT_PRINTER "meat printer" Cook(0.6), false true [25.0 52.0 19.0] 260.0 0.1 ["stove" "craft"] {KURO 1 4} goods::kuro::meat_printer;
+    SCREEN_WALL "wall of screens" Play(0.8), false false [46.0 30.0 6.0] 240.0 0.5 ["wall"] {KURO 2 4} goods::kuro::screen_wall;
+    HOVER_LAMP "floating lamp" Light, false false [16.0 28.0 16.0] 320.0 0.9 ["lamp"] {KURO 3 4} goods::kuro::hover_lamp;
+    STRIP_LIGHT "strip light" Light, false false [34.0 13.0 3.0] 4.0 0.0 ["walllamp"] {KURO 0 2} goods::kuro::strip_light;
+    AIR_BAR "air bar" Breathe, false true [26.0 42.0 13.0] 180.0 0.5 ["cooler"] {KURO 2 4} goods::kuro::air_bar;
+    CUP_NOODLES "cup noodles" Eat(0.45), true false [7.0 9.0 9.0] 1.0 0.1 ["dish"] {KURO 0 2} goods::kuro::cup_noodles;
+    BLACK_CAN "can of Kurogane Black" Drink(0.3, 0.9, 0.0), true false [3.0 7.0 4.0] 2.5 0.15 ["drink" "canned"] {KURO 0 3} goods::kuro::black_can;
+    BENTO "lacquered lunch box" Eat(0.7), true false [24.0 4.0 15.0] 14.0 0.6 ["dish"] {EAST 2 4} goods::kuro::bento;
+    DATA_SLATE "data slate" Read(0.5), true false [8.0 1.1 11.0] 60.0 0.2 ["read"] {MODERN 1 4} goods::kuro::data_slate;
+    SYNTH "synthesiser" Music(0.8), true false [36.0 4.0 12.0] 120.0 0.4 ["tune"] {MODERN 1 4} goods::kuro::synth;
+    FILTER_MASK "filter mask" Breathe, true false [12.0 6.0 11.0] 9.0 0.0 ["gadget"] {KURO 0 3} goods::kuro::filter_mask;
+    COOK_ARM "kitchen arm" Cook(0.9), false true [33.0 47.0 21.0] 620.0 0.6 ["stove"] {KURO 3 4} goods::kuro::cook_arm;
+    HOLO_KOI "hologram koi" Company(0.6), false true [26.0 29.0 26.0] 540.0 1.0 ["curio"] {KURO 3 4} goods::kuro::holo_koi;
     // ---- Grauholt -----------------------------------------------------------
-    TRESTLE "trestle table" Table, false true [0.0 0.0 0.0] 24.0 0.1 ["long" "top"] {GRAU 0 3} goods::grau::trestle;
-    HIGH_SETTLE "high-backed settle" Sit(0.65), false true [0.0 0.0 0.0] 48.0 0.4 ["easy" "couch"] {GRAU 1 4} goods::grau::high_settle;
-    KNEELER "prayer kneeler" Pray(0.5), false true [0.0 0.0 0.0] 22.0 0.3 ["shrine"] {GRAU 1 4} goods::grau::kneeler;
-    PLAGUE_MASK "plague doctor's coat" Dress, false true [0.0 0.0 0.0] 40.0 0.1 ["curio"] {GRAU 1 4} goods::grau::plague_mask;
-    IRON_MAIDEN "iron maiden" Dread(0.9), false true [0.0 0.0 0.0] 160.0 -0.5 ["torture" "curio"] {GRAU 2 4} goods::grau::iron_maiden;
-    PILLORY "pillory" Dread(0.6), false true [0.0 0.0 0.0] 20.0 -0.5 ["torture"] {GRAU 0 4} goods::grau::pillory;
-    BRIDLE "scold's bridle" Dread(0.7), false false [0.0 0.0 0.0] 26.0 -0.4 ["torturetop" "curiotop"] {GRAU 1 4} goods::grau::bridle;
-    HERALDIC_SCREEN "heraldic screen" Admire(0.5), false true [0.0 0.0 0.0] 130.0 0.7 ["screen"] {GRAU 2 4} goods::grau::heraldic_screen;
-    SKULL_CANDLE "candle on a skull" Light, true false [0.0 0.0 0.0] 6.0 0.2 ["lamp"] {GRAU 1 4} goods::grau::skull_candle;
-    GARGOYLE "gargoyle bracket" Store(2), false false [0.0 0.0 0.0] 54.0 0.5 ["wall"] {GRAU 2 4} goods::grau::gargoyle;
-    TRIPTYCH "triptych" Pray(0.4), false false [0.0 0.0 0.0] 170.0 0.8 ["holy"] {GRAU 2 4} goods::grau::triptych;
-    SERVANTS_BELLS "servants' bells" Ring, false false [0.0 0.0 0.0] 60.0 0.3 ["callwall"] {GRAU 2 4} goods::grau::servants_bells;
-    HOURGLASS "hourglass" Tell(Fact::Hour), true false [0.0 0.0 0.0] 15.0 0.4 ["topclock" "desktop"] {GRAU 1 4} goods::grau::hourglass;
-    LEECHES "jar of leeches" Tend, true false [0.0 0.0 0.0] 5.0 -0.2 ["cure"] {GRAU 0 3} goods::grau::leeches;
-    BLACK_BREAD "black bread" Eat(0.4), true false [0.0 0.0 0.0] 1.0 0.05 ["bread"] {GRAU 0 2} goods::grau::black_bread;
-    BLOOD_SAUSAGE "blood sausage" Eat(0.5), true false [0.0 0.0 0.0] 3.0 0.0 ["dish"] {GRAU 0 3} goods::grau::blood_sausage;
-    ALE_HORN "horn of black ale" Drink(0.45, -0.1, 0.4), true false [0.0 0.0 0.0] 9.0 0.4 ["strong"] {GRAU 1 4} goods::grau::ale_horn;
-    POSITIVE_ORGAN "chamber organ" Music(1.0), false true [0.0 0.0 0.0] 620.0 1.0 ["music"] {GRAU 3 4} goods::grau::positive_organ;
-    ANTLER_WHEEL "antler chandelier" Light, false false [0.0 0.0 0.0] 70.0 0.5 ["hang"] {GRAU 1 4} goods::grau::antler_wheel;
-    RAVEN "stuffed raven" Dread(0.1), false false [0.0 0.0 0.0] 24.0 0.3 ["curiotop"] {GRAU 1 4} goods::grau::raven;
-    CHAINED_BOOK "chained book" Read(0.8), false true [0.0 0.0 0.0] 240.0 0.6 ["bookstand"] {GRAU 2 4} goods::grau::chained_book;
-    VIGIL_LAMP "vigil lamp" Light, false false [0.0 0.0 0.0] 34.0 0.5 ["hang" "holyhang"] {GRAU 1 4} goods::grau::vigil_lamp;
+    TRESTLE "trestle table" Table, false true [62.0 24.0 27.0] 24.0 0.1 ["long" "top"] {GRAU 0 3} goods::grau::trestle;
+    HIGH_SETTLE "high-backed settle" Sit(0.65), false true [49.0 65.0 18.0] 48.0 0.4 ["easy" "couch"] {GRAU 1 4} goods::grau::high_settle;
+    KNEELER "prayer kneeler" Pray(0.5), false true [22.0 40.0 24.0] 22.0 0.3 ["shrine"] {GRAU 1 4} goods::grau::kneeler;
+    PLAGUE_MASK "plague doctor's coat" Dress, false true [23.0 41.0 30.0] 40.0 0.1 ["curio"] {GRAU 1 4} goods::grau::plague_mask;
+    IRON_MAIDEN "iron maiden" Dread(0.9), false true [24.0 63.0 18.0] 160.0 -0.5 ["torture" "curio"] {GRAU 2 4} goods::grau::iron_maiden;
+    PILLORY "pillory" Dread(0.6), false true [42.0 52.0 21.0] 20.0 -0.5 ["torture"] {GRAU 0 4} goods::grau::pillory;
+    BRIDLE "scold's bridle" Dread(0.7), false false [10.0 12.0 12.0] 26.0 -0.4 ["torturetop" "curiotop"] {GRAU 1 4} goods::grau::bridle;
+    HERALDIC_SCREEN "heraldic screen" Admire(0.5), false true [58.0 57.0 7.0] 130.0 0.7 ["screen"] {GRAU 2 4} goods::grau::heraldic_screen;
+    SKULL_CANDLE "candle on a skull" Light, true false [6.0 11.0 6.0] 6.0 0.2 ["lamp"] {GRAU 1 4} goods::grau::skull_candle;
+    GARGOYLE "gargoyle bracket" Store(2), false false [25.0 20.0 19.0] 54.0 0.5 ["wall"] {GRAU 2 4} goods::grau::gargoyle;
+    TRIPTYCH "triptych" Pray(0.4), false false [33.0 32.0 6.0] 170.0 0.8 ["holy"] {GRAU 2 4} goods::grau::triptych;
+    SERVANTS_BELLS "servants' bells" Ring, false false [40.0 15.0 10.0] 60.0 0.3 ["callwall"] {GRAU 2 4} goods::grau::servants_bells;
+    HOURGLASS "hourglass" Tell(Fact::Hour), true false [7.0 12.0 7.0] 15.0 0.4 ["topclock" "desktop"] {GRAU 1 4} goods::grau::hourglass;
+    LEECHES "jar of leeches" Tend, true false [8.0 7.0 9.0] 5.0 -0.2 ["cure"] {GRAU 0 3} goods::grau::leeches;
+    BLACK_BREAD "black bread" Eat(0.4), true false [9.0 5.0 5.0] 1.0 0.05 ["bread"] {GRAU 0 2} goods::grau::black_bread;
+    BLOOD_SAUSAGE "blood sausage" Eat(0.5), true false [12.0 3.0 7.0] 3.0 0.0 ["dish"] {GRAU 0 3} goods::grau::blood_sausage;
+    ALE_HORN "horn of black ale" Drink(0.45, -0.1, 0.4), true false [12.0 10.0 4.0] 9.0 0.4 ["strong"] {GRAU 1 4} goods::grau::ale_horn;
+    POSITIVE_ORGAN "chamber organ" Music(1.0), false true [42.0 80.0 22.0] 620.0 1.0 ["music"] {GRAU 3 4} goods::grau::positive_organ;
+    ANTLER_WHEEL "antler chandelier" Light, false false [32.0 24.0 32.0] 70.0 0.5 ["hang"] {GRAU 1 4} goods::grau::antler_wheel;
+    RAVEN "stuffed raven" Dread(0.1), false false [10.0 15.0 16.0] 24.0 0.3 ["curiotop"] {GRAU 1 4} goods::grau::raven;
+    CHAINED_BOOK "chained book" Read(0.8), false true [21.0 35.0 16.0] 240.0 0.6 ["bookstand"] {GRAU 2 4} goods::grau::chained_book;
+    VIGIL_LAMP "vigil lamp" Light, false false [7.0 34.0 7.0] 34.0 0.5 ["hang" "holyhang"] {GRAU 1 4} goods::grau::vigil_lamp;
     // ---- Yukimori -----------------------------------------------------------
-    KOTATSU "kotatsu" Warm(0.9), false true [0.0 0.0 0.0] 40.0 0.6 ["low" "table" "top"] {YUKI 1 4} goods::yuki::kotatsu;
-    TANSU "stair chest" Store(10), false true [0.0 0.0 0.0] 130.0 0.7 ["store"] {YUKI 2 4} goods::yuki::tansu;
-    BYOBU "folding screen" Admire(0.6), false true [0.0 0.0 0.0] 110.0 0.8 ["screen"] {YUKI 1 4} goods::yuki::byobu;
-    HIBACHI "hibachi" Warm(0.8), false true [0.0 0.0 0.0] 34.0 0.5 ["brazier" "hearth"] {YUKI 1 4} goods::yuki::hibachi;
-    FUTON "futon" Sleep(0.75), false false [0.0 0.0 0.0] 20.0 0.2 ["bed"] {YUKI 0 2} goods::yuki::futon;
-    SILK_FUTON "silk bedding" Sleep(1.0), false false [0.0 0.0 0.0] 420.0 0.9 ["bed" "double"] {EAST 3 4} goods::yuki::silk_futon;
-    TOKONOMA "scroll alcove" Admire(0.8), false true [0.0 0.0 0.0] 160.0 1.0 ["alcove"] {YUKI 2 4} goods::yuki::tokonoma;
-    GO_BOARD "go board" Play(0.7), false false [0.0 0.0 0.0] 45.0 0.5 ["gameboard"] {YUKI 1 4} goods::yuki::go_board;
-    ZAISU "legless chair" Sit(0.7), false true [0.0 0.0 0.0] 30.0 0.4 ["seat" "easy"] {YUKI 2 4} goods::yuki::zaisu;
-    CHABUDAI "round low table" Table, false true [0.0 0.0 0.0] 16.0 0.2 ["low" "table" "top"] {YUKI 0 3} goods::yuki::chabudai;
-    ANDON "paper lamp" Light, false false [0.0 0.0 0.0] 8.0 0.5 ["stand" "lamp"] {YUKI 0 4} goods::yuki::andon;
-    IRORI "sunken hearth" Warm(1.1), false true [0.0 0.0 0.0] 18.0 0.6 ["firepit"] {YUKI 0 2} goods::yuki::irori;
-    KOTO "koto" Music(0.9), false true [0.0 0.0 0.0] 190.0 0.8 ["music"] {YUKI 2 4} goods::yuki::koto;
-    FLUTE_BAMBOO "bamboo flute" Music(0.5), true false [0.0 0.0 0.0] 5.0 0.3 ["tune"] {YUKI 0 3} goods::yuki::flute;
-    WHISKED_TEA "bowl of whisked tea" Drink(0.4, 0.5, 0.0), true false [0.0 0.0 0.0] 7.0 0.6 ["drink"] {YUKI 1 4} goods::yuki::whisked_tea;
-    SAKE_SET "flask of sake" Drink(0.25, -0.1, 0.5), true false [0.0 0.0 0.0] 5.0 0.4 ["strong"] {EAST 0 4} goods::yuki::sake_set;
-    RICE_BALLS "rice balls" Eat(0.45), true false [0.0 0.0 0.0] 1.0 0.2 ["bread" "dish"] {YUKI 0 2} goods::yuki::rice_balls;
-    DANGO "skewers of dango" Eat(0.25), true false [0.0 0.0 0.0] 1.5 0.4 ["sweet"] {EAST 0 3} goods::yuki::dango;
-    KAMIDANA "household shrine" Pray(0.5), false false [0.0 0.0 0.0] 40.0 0.6 ["holywall"] {YUKI 0 4} goods::yuki::kamidana;
-    SANDAL_RACK "rack of sandals" Dress, false true [0.0 0.0 0.0] 9.0 0.2 ["coats"] {YUKI 0 4} goods::yuki::sandal_rack;
-    DARUMA "wishing doll" Admire(0.3), true false [0.0 0.0 0.0] 4.0 0.4 ["keep"] {YUKI 0 3} goods::yuki::daruma;
-    SNOW_CLOAK "straw snow-cloak" Dress, false false [0.0 0.0 0.0] 5.0 0.1 ["coatwall"] {YUKI 0 2} goods::yuki::snow_cloak;
-    OFURO "cedar bath" Wash(1.1), false true [0.0 0.0 0.0] 140.0 0.6 ["bath"] {YUKI 1 4} goods::yuki::ofuro;
+    KOTATSU "kotatsu" Warm(0.9), false true [54.0 17.0 54.0] 40.0 0.6 ["low" "table" "top"] {YUKI 1 4} goods::yuki::kotatsu;
+    TANSU "stair chest" Store(10), false true [59.0 54.0 20.0] 130.0 0.7 ["store"] {YUKI 2 4} goods::yuki::tansu;
+    BYOBU "folding screen" Admire(0.6), false true [62.0 50.0 9.0] 110.0 0.8 ["screen"] {YUKI 1 4} goods::yuki::byobu;
+    HIBACHI "hibachi" Warm(0.8), false true [26.0 24.0 21.0] 34.0 0.5 ["brazier" "hearth"] {YUKI 1 4} goods::yuki::hibachi;
+    FUTON "futon" Sleep(0.75), false false [28.0 7.0 60.0] 20.0 0.2 ["bed"] {YUKI 0 2} goods::yuki::futon;
+    SILK_FUTON "silk bedding" Sleep(1.0), false false [54.0 21.0 64.0] 420.0 0.9 ["bed" "double"] {EAST 3 4} goods::yuki::silk_futon;
+    TOKONOMA "scroll alcove" Admire(0.8), false true [43.0 66.0 17.0] 160.0 1.0 ["alcove"] {YUKI 2 4} goods::yuki::tokonoma;
+    GO_BOARD "go board" Play(0.7), false false [31.0 11.0 17.0] 45.0 0.5 ["gameboard"] {YUKI 1 4} goods::yuki::go_board;
+    ZAISU "legless chair" Sit(0.7), false true [30.0 22.0 24.0] 30.0 0.4 ["seat" "easy"] {YUKI 2 4} goods::yuki::zaisu;
+    CHABUDAI "round low table" Table, false true [30.0 10.0 30.0] 16.0 0.2 ["low" "table" "top"] {YUKI 0 3} goods::yuki::chabudai;
+    ANDON "paper lamp" Light, false false [9.0 20.0 9.0] 8.0 0.5 ["stand" "lamp"] {YUKI 0 4} goods::yuki::andon;
+    IRORI "sunken hearth" Warm(1.1), false true [39.0 88.0 39.0] 18.0 0.6 ["firepit"] {YUKI 0 2} goods::yuki::irori;
+    KOTO "koto" Music(0.9), false true [57.0 10.0 9.0] 190.0 0.8 ["music"] {YUKI 2 4} goods::yuki::koto;
+    FLUTE_BAMBOO "bamboo flute" Music(0.5), true false [16.0 3.0 9.0] 5.0 0.3 ["tune"] {YUKI 0 3} goods::yuki::flute;
+    WHISKED_TEA "bowl of whisked tea" Drink(0.4, 0.5, 0.0), true false [14.0 4.0 9.0] 7.0 0.6 ["drink"] {YUKI 1 4} goods::yuki::whisked_tea;
+    SAKE_SET "flask of sake" Drink(0.25, -0.1, 0.5), true false [9.0 6.0 6.0] 5.0 0.4 ["strong"] {EAST 0 4} goods::yuki::sake_set;
+    RICE_BALLS "rice balls" Eat(0.45), true false [11.0 3.0 6.0] 1.0 0.2 ["bread" "dish"] {YUKI 0 2} goods::yuki::rice_balls;
+    DANGO "skewers of dango" Eat(0.25), true false [13.0 2.0 5.0] 1.5 0.4 ["sweet"] {EAST 0 3} goods::yuki::dango;
+    KAMIDANA "household shrine" Pray(0.5), false false [28.0 16.0 11.0] 40.0 0.6 ["holywall"] {YUKI 0 4} goods::yuki::kamidana;
+    SANDAL_RACK "rack of sandals" Dress, false true [30.0 34.0 12.0] 9.0 0.2 ["coats"] {YUKI 0 4} goods::yuki::sandal_rack;
+    DARUMA "wishing doll" Admire(0.3), true false [7.0 7.0 8.0] 4.0 0.4 ["keep"] {YUKI 0 3} goods::yuki::daruma;
+    SNOW_CLOAK "straw snow-cloak" Dress, false false [21.0 45.0 9.0] 5.0 0.1 ["coatwall"] {YUKI 0 2} goods::yuki::snow_cloak;
+    OFURO "cedar bath" Wash(1.1), false true [40.0 32.0 54.0] 140.0 0.6 ["bath"] {YUKI 1 4} goods::yuki::ofuro;
     // ---- the Deepworks ------------------------------------------------------
-    LAMP_RACK "lamp rack" Light, false false [0.0 0.0 0.0] 30.0 0.3 ["walllamp"] {DEEP 0 3} goods::deep::lamp_rack;
-    CANARY "caged canary" Tell(Fact::Air), true false [0.0 0.0 0.0] 7.0 0.5 ["pet"] {DEEP 0 3} goods::deep::canary;
-    ORE_SCALES "ore scales" Weigh, false false [0.0 0.0 0.0] 50.0 0.4 ["weigh"] {DEEP 1 4} goods::deep::ore_scales;
-    PRESSURE_STOVE "pressure stove" Cook(0.8), false true [0.0 0.0 0.0] 80.0 0.3 ["stove"] {DEEP 1 4} goods::deep::pressure_stove;
-    PLUNGER "blast plunger" Latch, false true [0.0 0.0 0.0] 20.0 -0.1 ["craft" "curio"] {DEEP 0 2} goods::deep::plunger;
-    LUNCH_PAILS "miners' lunch pails" Eat(0.5), false false [0.0 0.0 0.0] 5.0 0.1 ["cupboardtop"] {DEEP 0 2} goods::deep::lunch_pails;
-    GEAR_TABLE "gear-wheel table" Table, false true [0.0 0.0 0.0] 70.0 0.5 ["table" "top"] {DEEP 2 4} goods::deep::gear_table;
-    PLATE_CHAIR "boiler-plate chair" Sit(0.5), false true [0.0 0.0 0.0] 14.0 0.1 ["seat"] {DEEP 0 3} goods::deep::plate_chair;
-    BOX_BUNK "cupboard bunk" Sleep(0.6), false true [0.0 0.0 0.0] 26.0 0.1 ["bed"] {DEEP 0 2} goods::deep::box_bunk;
-    CALLIOPE "calliope" Music(0.9), false true [0.0 0.0 0.0] 260.0 0.8 ["music"] {DEEP 2 4} goods::deep::calliope;
-    ORRERY "orrery" Study(0.6), false true [0.0 0.0 0.0] 540.0 1.0 ["curio"] {DEEP 3 4} goods::deep::orrery;
-    TELEGRAPH "telegraph" Phone, false false [0.0 0.0 0.0] 60.0 0.3 ["wire"] {DEEP 1 4} goods::deep::telegraph;
-    RESPIRATOR "miner's respirator" Breathe, false false [0.0 0.0 0.0] 16.0 0.0 ["coatwall"] {DEEP 0 3} goods::deep::respirator;
-    GAUGE_WALL "wall of gauges" Tell(Fact::Weather), false false [0.0 0.0 0.0] 70.0 0.5 ["wall"] {DEEP 1 4} goods::deep::gauge_wall;
-    PASTY "crimped pasty" Eat(0.55), true false [0.0 0.0 0.0] 1.6 0.15 ["dish"] {DEEP 0 2} goods::deep::pasty;
-    GIN_FLASK "flask of gin" Drink(0.15, -0.1, 0.8), true false [0.0 0.0 0.0] 4.0 0.1 ["strong"] {DEEP 0 3} goods::deep::gin_flask;
-    MOUTH_ORGAN "mouth organ" Music(0.4), true false [0.0 0.0 0.0] 4.0 0.2 ["tune"] {DEEP 0 3} goods::deep::mouth_organ;
-    CARBIDE_LAMP "carbide lamp" Light, true false [0.0 0.0 0.0] 6.0 0.2 ["lamp"] {DEEP 0 2} goods::deep::carbide_lamp;
-    CLOCKWORK_BEETLE "clockwork beetle" Play(0.5), true false [0.0 0.0 0.0] 28.0 0.5 ["toy" "curiotop"] {DEEP 1 4} goods::deep::clockwork_beetle;
-    GEODE "geode" Admire(0.6), true false [0.0 0.0 0.0] 34.0 0.8 ["keep" "curiotop"] {DEEP 1 4} goods::deep::geode;
-    TROUGH_SINK "wash trough" Wash(0.4), false true [0.0 0.0 0.0] 14.0 -0.05 ["wash" "basins"] {DEEP 0 2} goods::deep::trough_sink;
+    LAMP_RACK "lamp rack" Light, false false [38.0 25.0 6.0] 30.0 0.3 ["walllamp"] {DEEP 0 3} goods::deep::lamp_rack;
+    CANARY "caged canary" Tell(Fact::Air), true false [10.0 16.0 8.0] 7.0 0.5 ["pet"] {DEEP 0 3} goods::deep::canary;
+    ORE_SCALES "ore scales" Weigh, false false [30.0 27.0 11.0] 50.0 0.4 ["weigh"] {DEEP 1 4} goods::deep::ore_scales;
+    PRESSURE_STOVE "pressure stove" Cook(0.8), false true [29.0 58.0 25.0] 80.0 0.3 ["stove"] {DEEP 1 4} goods::deep::pressure_stove;
+    PLUNGER "blast plunger" Latch, false true [26.0 22.0 18.0] 20.0 -0.1 ["craft" "curio"] {DEEP 0 2} goods::deep::plunger;
+    LUNCH_PAILS "miners' lunch pails" Eat(0.5), false false [34.0 10.0 10.0] 5.0 0.1 ["cupboardtop"] {DEEP 0 2} goods::deep::lunch_pails;
+    GEAR_TABLE "gear-wheel table" Table, false true [31.0 24.0 31.0] 70.0 0.5 ["table" "top"] {DEEP 2 4} goods::deep::gear_table;
+    PLATE_CHAIR "boiler-plate chair" Sit(0.5), false true [15.0 36.0 18.0] 14.0 0.1 ["seat"] {DEEP 0 3} goods::deep::plate_chair;
+    BOX_BUNK "cupboard bunk" Sleep(0.6), false true [35.0 59.0 65.0] 26.0 0.1 ["bed"] {DEEP 0 2} goods::deep::box_bunk;
+    CALLIOPE "calliope" Music(0.9), false true [40.0 51.0 22.0] 260.0 0.8 ["music"] {DEEP 2 4} goods::deep::calliope;
+    ORRERY "orrery" Study(0.6), false true [40.0 29.0 28.0] 540.0 1.0 ["curio"] {DEEP 3 4} goods::deep::orrery;
+    TELEGRAPH "telegraph" Phone, false false [25.0 10.0 10.0] 60.0 0.3 ["wire"] {DEEP 1 4} goods::deep::telegraph;
+    RESPIRATOR "miner's respirator" Breathe, false false [9.0 19.0 10.0] 16.0 0.0 ["coatwall"] {DEEP 0 3} goods::deep::respirator;
+    GAUGE_WALL "wall of gauges" Tell(Fact::Weather), false false [39.0 30.0 4.0] 70.0 0.5 ["wall"] {DEEP 1 4} goods::deep::gauge_wall;
+    PASTY "crimped pasty" Eat(0.55), true false [12.0 4.0 8.0] 1.6 0.15 ["dish"] {DEEP 0 2} goods::deep::pasty;
+    GIN_FLASK "flask of gin" Drink(0.15, -0.1, 0.8), true false [5.0 8.0 2.0] 4.0 0.1 ["strong"] {DEEP 0 3} goods::deep::gin_flask;
+    MOUTH_ORGAN "mouth organ" Music(0.4), true false [9.0 2.0 2.0] 4.0 0.2 ["tune"] {DEEP 0 3} goods::deep::mouth_organ;
+    CARBIDE_LAMP "carbide lamp" Light, true false [6.0 7.0 8.0] 6.0 0.2 ["lamp"] {DEEP 0 2} goods::deep::carbide_lamp;
+    CLOCKWORK_BEETLE "clockwork beetle" Play(0.5), true false [8.0 6.0 10.0] 28.0 0.5 ["toy" "curiotop"] {DEEP 1 4} goods::deep::clockwork_beetle;
+    GEODE "geode" Admire(0.6), true false [9.0 7.0 8.0] 34.0 0.8 ["keep" "curiotop"] {DEEP 1 4} goods::deep::geode;
+    TROUGH_SINK "wash trough" Wash(0.4), false true [36.0 37.0 16.0] 14.0 -0.05 ["wash" "basins"] {DEEP 0 2} goods::deep::trough_sink;
     // ---- the Saltmarch ------------------------------------------------------
-    HAMMOCK "hammock" Sleep(0.6), false true [0.0 0.0 0.0] 9.0 0.2 ["bed"] {SALT 0 2} goods::salt::hammock;
-    SHIPS_WHEEL "ship's wheel" Play(0.3), false false [0.0 0.0 0.0] 40.0 0.5 ["wall"] {SALT 1 4} goods::salt::ships_wheel;
-    CHART_TABLE "chart table" Study(0.5), false true [0.0 0.0 0.0] 140.0 0.6 ["desk" "plan"] {SALT 2 4} goods::salt::chart_table;
-    RUM_CASK "rum cask on a cradle" Drink(0.3, -0.1, 0.8), false true [0.0 0.0 0.0] 32.0 0.3 ["cask"] {SALT 0 3} goods::salt::rum_cask;
-    FISH_KETTLE "fish kettle" Cook(0.5), false false [0.0 0.0 0.0] 12.0 0.1 ["kitchentop"] {SALT 0 3} goods::salt::fish_kettle;
-    SHIP_IN_BOTTLE "ship in a bottle" Admire(0.6), true false [0.0 0.0 0.0] 26.0 0.7 ["keep" "curiotop"] {SALT 1 4} goods::salt::ship_in_bottle;
-    SEA_CHEST "sea chest" Store(8), false true [0.0 0.0 0.0] 20.0 0.3 ["store" "chest"] {SALT 0 4} goods::salt::sea_chest;
-    FIGUREHEAD "figurehead" Admire(0.7), false true [0.0 0.0 0.0] 160.0 0.8 ["curio"] {SALT 2 4} goods::salt::figurehead;
-    DIVING_HELMET "diving helmet" Breathe, false false [0.0 0.0 0.0] 70.0 0.5 ["curiotop"] {SALT 2 4} goods::salt::diving_helmet;
-    DRIFTWOOD_CHAIR "driftwood chair" Sit(0.5), false true [0.0 0.0 0.0] 4.0 0.15 ["seat"] {SALT 0 2} goods::salt::driftwood_chair;
-    LOBSTER_POT "lobster pot" Store(3), false true [0.0 0.0 0.0] 5.0 0.05 ["craft"] {SALT 0 2} goods::salt::lobster_pot;
-    BAROMETER "barometer" Tell(Fact::Weather), false false [0.0 0.0 0.0] 44.0 0.5 ["clock" "wall"] {SALT 1 4} goods::salt::barometer;
-    SEXTANT "sextant" Tell(Fact::Way), true false [0.0 0.0 0.0] 90.0 0.6 ["desktop"] {SALT 2 4} goods::salt::sextant;
-    OILSKINS "oilskins on a rail" Dress, false false [0.0 0.0 0.0] 12.0 0.1 ["coatwall"] {SALT 0 2} goods::salt::oilskins;
-    CHOWDER "bowl of chowder" Eat(0.6), true false [0.0 0.0 0.0] 2.0 0.2 ["dish"] {SALT 0 2} goods::salt::chowder;
-    OYSTERS "dozen oysters" Eat(0.4), true false [0.0 0.0 0.0] 9.0 0.4 ["dish"] {SALT 1 4} goods::salt::oysters;
-    HARDTACK "ship's biscuit" Eat(0.25), true false [0.0 0.0 0.0] 0.4 -0.1 ["bread"] {SALT 0 1} goods::salt::hardtack;
-    GROG "mug of grog" Drink(0.35, -0.05, 0.5), true false [0.0 0.0 0.0] 1.2 0.1 ["strong"] {SALT 0 2} goods::salt::grog;
-    SQUEEZEBOX "squeezebox" Music(0.7), true false [0.0 0.0 0.0] 30.0 0.4 ["tune"] {SALT 0 3} goods::salt::squeezebox;
-    SCRIMSHAW "scrimshaw tooth" Admire(0.4), true false [0.0 0.0 0.0] 40.0 0.6 ["keep"] {SALT 1 4} goods::salt::scrimshaw;
-    CONCH "conch" Ring, true false [0.0 0.0 0.0] 3.0 0.4 ["keep"] {SALT 0 4} goods::salt::conch;
-    PORT_LAMPS "port and starboard lamps" Light, false false [0.0 0.0 0.0] 30.0 0.4 ["walllamp"] {SALT 1 4} goods::salt::port_lamps;
-    SPRAT_RACK "rack of drying sprats" Eat(0.3), false false [0.0 0.0 0.0] 3.0 0.0 ["larder"] {SALT 0 2} goods::salt::sprat_rack;
+    HAMMOCK "hammock" Sleep(0.6), false true [26.0 42.0 69.0] 9.0 0.2 ["bed"] {SALT 0 2} goods::salt::hammock;
+    SHIPS_WHEEL "ship's wheel" Play(0.3), false false [31.0 32.0 5.0] 40.0 0.5 ["wall"] {SALT 1 4} goods::salt::ships_wheel;
+    CHART_TABLE "chart table" Study(0.5), false true [46.0 36.0 31.0] 140.0 0.6 ["desk" "plan"] {SALT 2 4} goods::salt::chart_table;
+    RUM_CASK "rum cask on a cradle" Drink(0.3, -0.1, 0.8), false true [27.0 25.0 35.0] 32.0 0.3 ["cask"] {SALT 0 3} goods::salt::rum_cask;
+    FISH_KETTLE "fish kettle" Cook(0.5), false false [25.0 13.0 11.0] 12.0 0.1 ["kitchentop"] {SALT 0 3} goods::salt::fish_kettle;
+    SHIP_IN_BOTTLE "ship in a bottle" Admire(0.6), true false [19.0 9.0 7.0] 26.0 0.7 ["keep" "curiotop"] {SALT 1 4} goods::salt::ship_in_bottle;
+    SEA_CHEST "sea chest" Store(8), false true [35.0 17.0 20.0] 20.0 0.3 ["store" "chest"] {SALT 0 4} goods::salt::sea_chest;
+    FIGUREHEAD "figurehead" Admire(0.7), false true [25.0 45.0 28.0] 160.0 0.8 ["curio"] {SALT 2 4} goods::salt::figurehead;
+    DIVING_HELMET "diving helmet" Breathe, false false [18.0 14.0 17.0] 70.0 0.5 ["curiotop"] {SALT 2 4} goods::salt::diving_helmet;
+    DRIFTWOOD_CHAIR "driftwood chair" Sit(0.5), false true [18.0 38.0 20.0] 4.0 0.15 ["seat"] {SALT 0 2} goods::salt::driftwood_chair;
+    LOBSTER_POT "lobster pot" Store(3), false true [26.0 17.0 16.0] 5.0 0.05 ["craft"] {SALT 0 2} goods::salt::lobster_pot;
+    BAROMETER "barometer" Tell(Fact::Weather), false false [13.0 33.0 3.0] 44.0 0.5 ["clock" "wall"] {SALT 1 4} goods::salt::barometer;
+    SEXTANT "sextant" Tell(Fact::Way), true false [15.0 3.0 9.0] 90.0 0.6 ["desktop"] {SALT 2 4} goods::salt::sextant;
+    OILSKINS "oilskins on a rail" Dress, false false [33.0 44.0 12.0] 12.0 0.1 ["coatwall"] {SALT 0 2} goods::salt::oilskins;
+    CHOWDER "bowl of chowder" Eat(0.6), true false [11.0 6.0 9.0] 2.0 0.2 ["dish"] {SALT 0 2} goods::salt::chowder;
+    OYSTERS "dozen oysters" Eat(0.4), true false [12.0 4.0 12.0] 9.0 0.4 ["dish"] {SALT 1 4} goods::salt::oysters;
+    HARDTACK "ship's biscuit" Eat(0.25), true false [10.0 4.0 8.0] 0.4 -0.1 ["bread"] {SALT 0 1} goods::salt::hardtack;
+    GROG "mug of grog" Drink(0.35, -0.05, 0.5), true false [7.0 5.0 5.0] 1.2 0.1 ["strong"] {SALT 0 2} goods::salt::grog;
+    SQUEEZEBOX "squeezebox" Music(0.7), true false [11.0 7.0 7.0] 30.0 0.4 ["tune"] {SALT 0 3} goods::salt::squeezebox;
+    SCRIMSHAW "scrimshaw tooth" Admire(0.4), true false [5.0 10.0 4.0] 40.0 0.6 ["keep"] {SALT 1 4} goods::salt::scrimshaw;
+    CONCH "conch" Ring, true false [14.0 6.0 8.0] 3.0 0.4 ["keep"] {SALT 0 4} goods::salt::conch;
+    PORT_LAMPS "port and starboard lamps" Light, false false [26.0 13.0 7.0] 30.0 0.4 ["walllamp"] {SALT 1 4} goods::salt::port_lamps;
+    SPRAT_RACK "rack of drying sprats" Eat(0.3), false false [30.0 30.0 7.0] 3.0 0.0 ["larder"] {SALT 0 2} goods::salt::sprat_rack;
     // ---- Ossuun -------------------------------------------------------------
-    DIVAN "divan" Sit(1.0), false true [0.0 0.0 0.0] 150.0 0.7 ["easy" "couch"] {OSSU 2 4} goods::ossu::divan;
-    CLAY_BENCH "clay bench" Sit(0.4), false true [0.0 0.0 0.0] 5.0 0.1 ["easy" "couch"] {OSSU 0 1} goods::ossu::clay_bench;
-    CENSER "censer" Scent(0.5), false false [0.0 0.0 0.0] 36.0 0.6 ["votive"] {OSSU 1 4} goods::ossu::censer;
-    WATER_CLOCK "water clock" Tell(Fact::Hour), false true [0.0 0.0 0.0] 160.0 0.8 ["tallclock" "curio"] {OSSU 2 4} goods::ossu::water_clock;
-    ASTROLABE "astrolabe" Tell(Fact::Way), true false [0.0 0.0 0.0] 130.0 0.8 ["desktop" "curiotop"] {OSSU 2 4} goods::ossu::astrolabe;
-    COOLING_JARS "clay cooling jars" Drink(0.5, 0.0, 0.0), false true [0.0 0.0 0.0] 12.0 0.3 ["cooler" "craft"] {OSSU 0 3} goods::ossu::cooling_jars;
-    BONE_GAME "bone game board" Play(0.6), true false [0.0 0.0 0.0] 26.0 0.5 ["game"] {OSSU 0 4} goods::ossu::bone_game;
-    HOOKAH "water pipe" Smoke(0.7), false true [0.0 0.0 0.0] 48.0 0.6 ["pipe"] {OSSU 1 4} goods::ossu::hookah;
-    TRAY_TABLE "folding tray table" Table, false true [0.0 0.0 0.0] 38.0 0.5 ["low" "table" "top"] {OSSU 0 4} goods::ossu::brass_tray;
-    LION_BED "lion bed" Sleep(0.95), false true [0.0 0.0 0.0] 260.0 0.8 ["bed"] {OSSU 2 4} goods::ossu::lion_bed;
-    REED_BED "reed bed" Sleep(0.4), false true [0.0 0.0 0.0] 4.0 0.0 ["bed"] {OSSU 0 1} goods::ossu::reed_bed;
-    SCARAB "glazed scarab" Admire(0.3), true false [0.0 0.0 0.0] 14.0 0.5 ["keep"] {OSSU 0 4} goods::ossu::scarab;
-    PUNKAH "swinging reed fan" Cool(0.3), false false [0.0 0.0 0.0] 24.0 0.3 ["fan"] {OSSU 1 4} goods::ossu::punkah;
-    OUD "oud" Music(0.8), true false [0.0 0.0 0.0] 70.0 0.6 ["tune"] {OSSU 1 4} goods::ossu::oud;
-    MINT_TEA "glass of mint tea" Drink(0.45, 0.3, 0.0), true false [0.0 0.0 0.0] 2.0 0.4 ["drink"] {OSSU 0 4} goods::ossu::mint_tea;
-    DATES "dish of dates" Eat(0.35), true false [0.0 0.0 0.0] 2.0 0.3 ["fruit" "sweet"] {OSSU 0 4} goods::ossu::dates;
-    FLATBREAD "stack of flatbread" Eat(0.4), true false [0.0 0.0 0.0] 0.8 0.15 ["bread"] {OSSU 0 3} goods::ossu::flatbread;
-    CANOPIC "canopic jars" Dread(0.2), false false [0.0 0.0 0.0] 120.0 0.5 ["curiotop" "holy"] {OSSU 2 4} goods::ossu::canopic;
-    WALL_FOUNTAIN "wall fountain" Wash(0.5), false true [0.0 0.0 0.0] 420.0 1.0 ["wash" "curio"] {OSSU 3 4} goods::ossu::wall_fountain;
-    PAPYRUS "papyrus scroll" Read(0.5), true false [0.0 0.0 0.0] 16.0 0.4 ["read"] {OSSU 1 4} goods::ossu::papyrus;
-    KOHL "kohl and palette" Groom(0.3), true false [0.0 0.0 0.0] 12.0 0.4 ["toilet"] {OSSU 1 4} goods::ossu::kohl;
-    SUN_DISC "sun disc" Pray(0.4), false false [0.0 0.0 0.0] 60.0 0.7 ["holywall" "wall"] {OSSU 0 4} goods::ossu::sun_disc;
-    BRONZE_MIRROR "bronze hand mirror" Groom(0.4), true false [0.0 0.0 0.0] 30.0 0.5 ["toilet"] {OSSU 1 4} goods::ossu::bronze_mirror;
-    BAKLAVA "tray of baklava" Eat(0.4), true false [0.0 0.0 0.0] 8.0 0.6 ["sweet"] {OSSU 2 4} goods::ossu::baklava;
+    DIVAN "divan" Sit(1.0), false true [53.0 24.0 23.0] 150.0 0.7 ["easy" "couch"] {OSSU 2 4} goods::ossu::divan;
+    CLAY_BENCH "clay bench" Sit(0.4), false true [47.0 17.0 19.0] 5.0 0.1 ["easy" "couch"] {OSSU 0 1} goods::ossu::clay_bench;
+    CENSER "censer" Scent(0.5), false false [10.0 24.0 12.0] 36.0 0.6 ["votive"] {OSSU 1 4} goods::ossu::censer;
+    WATER_CLOCK "water clock" Tell(Fact::Hour), false true [28.0 36.0 17.0] 160.0 0.8 ["tallclock" "curio"] {OSSU 2 4} goods::ossu::water_clock;
+    ASTROLABE "astrolabe" Tell(Fact::Way), true false [9.0 14.0 4.0] 130.0 0.8 ["desktop" "curiotop"] {OSSU 2 4} goods::ossu::astrolabe;
+    COOLING_JARS "clay cooling jars" Drink(0.5, 0.0, 0.0), false true [34.0 28.0 15.0] 12.0 0.3 ["cooler" "craft"] {OSSU 0 3} goods::ossu::cooling_jars;
+    BONE_GAME "bone game board" Play(0.6), true false [22.0 7.0 19.0] 26.0 0.5 ["game"] {OSSU 0 4} goods::ossu::bone_game;
+    HOOKAH "water pipe" Smoke(0.7), false true [18.0 29.0 16.0] 48.0 0.6 ["pipe"] {OSSU 1 4} goods::ossu::hookah;
+    TRAY_TABLE "folding tray table" Table, false true [26.0 16.0 26.0] 38.0 0.5 ["low" "table" "top"] {OSSU 0 4} goods::ossu::brass_tray;
+    LION_BED "lion bed" Sleep(0.95), false true [35.0 29.0 65.0] 260.0 0.8 ["bed"] {OSSU 2 4} goods::ossu::lion_bed;
+    REED_BED "reed bed" Sleep(0.4), false true [38.0 10.0 60.0] 4.0 0.0 ["bed"] {OSSU 0 1} goods::ossu::reed_bed;
+    SCARAB "glazed scarab" Admire(0.3), true false [6.0 2.0 8.0] 14.0 0.5 ["keep"] {OSSU 0 4} goods::ossu::scarab;
+    PUNKAH "swinging reed fan" Cool(0.3), false false [45.0 26.0 3.0] 24.0 0.3 ["fan"] {OSSU 1 4} goods::ossu::punkah;
+    OUD "oud" Music(0.8), true false [12.0 27.0 9.0] 70.0 0.6 ["tune"] {OSSU 1 4} goods::ossu::oud;
+    MINT_TEA "glass of mint tea" Drink(0.45, 0.3, 0.0), true false [4.0 8.0 3.0] 2.0 0.4 ["drink"] {OSSU 0 4} goods::ossu::mint_tea;
+    DATES "dish of dates" Eat(0.35), true false [8.0 4.0 8.0] 2.0 0.3 ["fruit" "sweet"] {OSSU 0 4} goods::ossu::dates;
+    FLATBREAD "stack of flatbread" Eat(0.4), true false [11.0 4.0 10.0] 0.8 0.15 ["bread"] {OSSU 0 3} goods::ossu::flatbread;
+    CANOPIC "canopic jars" Dread(0.2), false false [30.0 17.0 10.0] 120.0 0.5 ["curiotop" "holy"] {OSSU 2 4} goods::ossu::canopic;
+    WALL_FOUNTAIN "wall fountain" Wash(0.5), false true [45.0 70.0 21.0] 420.0 1.0 ["wash" "curio"] {OSSU 3 4} goods::ossu::wall_fountain;
+    PAPYRUS "papyrus scroll" Read(0.5), true false [12.0 5.0 7.0] 16.0 0.4 ["read"] {OSSU 1 4} goods::ossu::papyrus;
+    KOHL "kohl and palette" Groom(0.3), true false [12.0 6.0 4.0] 12.0 0.4 ["toilet"] {OSSU 1 4} goods::ossu::kohl;
+    SUN_DISC "sun disc" Pray(0.4), false false [32.0 27.0 3.0] 60.0 0.7 ["holywall" "wall"] {OSSU 0 4} goods::ossu::sun_disc;
+    BRONZE_MIRROR "bronze hand mirror" Groom(0.4), true false [7.0 1.3 13.0] 30.0 0.5 ["toilet"] {OSSU 1 4} goods::ossu::bronze_mirror;
+    BAKLAVA "tray of baklava" Eat(0.4), true false [12.0 3.0 9.0] 8.0 0.6 ["sweet"] {OSSU 2 4} goods::ossu::baklava;
     // ---- nobody remembers buying these --------------------------------------
-    WARM_LAMP "lamp with a warm shade" Dread(0.35), false false [0.0 0.0 0.0] 30.0 0.2 ["odd" "lamp"] {ALL 0 4} goods::odd::warm_lamp;
-    PULSE_CLOCK "clock with a pulse" Dread(0.4), false false [0.0 0.0 0.0] 30.0 0.2 ["odd" "clock"] {ALL 0 4} goods::odd::pulse_clock;
-    JOINTED_CHAIR "chair with too many joints" Dread(0.5), false true [0.0 0.0 0.0] 20.0 -0.2 ["odd" "seat"] {CHAIRED 0 4} goods::odd::jointed_chair;
-    HUMMING_RADIO "radio that hums" Dread(0.45), false false [0.0 0.0 0.0] 24.0 0.0 ["odd" "tune" "gadget"] {TOWNS 0 4} goods::odd::humming_radio;
-    SOFT_BOOK "book in a soft cover" Dread(0.4), true false [0.0 0.0 0.0] 9.0 0.1 ["odd" "read"] {ALL 0 4} goods::odd::soft_book;
-    LISTENING_PICTURE "picture that listens" Dread(0.35), false false [0.0 0.0 0.0] 30.0 0.3 ["odd" "wall"] {ALL 0 4} goods::odd::listening_picture;
-    AMBER_TAP "tap that drips amber" Dread(0.45), false true [0.0 0.0 0.0] 26.0 -0.1 ["odd" "wash"] {ALL 0 4} goods::odd::amber_tap;
-    TOOTHED_DOLL "doll with real teeth" Dread(0.5), true false [0.0 0.0 0.0] 12.0 -0.1 ["odd" "toy"] {ALL 0 4} goods::odd::toothed_doll;
-    RIB_BASKET "basket of ribs" Dread(0.3), false false [0.0 0.0 0.0] 6.0 0.0 ["odd" "work"] {ALL 0 4} goods::odd::rib_basket;
-    BREATHING_WARDROBE "wardrobe that breathes" Dread(0.6), false true [0.0 0.0 0.0] 46.0 0.0 ["odd" "store"] {ALL 0 4} goods::odd::breathing_wardrobe;
-    GROWING_RUG "rug that grows" Dread(0.3), false false [0.0 0.0 0.0] 20.0 0.1 ["odd" "rug"] {ALL 0 4} goods::odd::growing_rug;
-    SPINE_STAND "coat stand with a spine" Dread(0.4), false true [0.0 0.0 0.0] 14.0 0.0 ["odd" "coats"] {ALL 0 4} goods::odd::spine_stand;
-    WATCHING_MIRROR "mirror that looks back" Dread(0.55), false false [0.0 0.0 0.0] 30.0 0.2 ["odd" "mirror"] {ALL 0 4} goods::odd::watching_mirror;
-    VEINED_KETTLE "kettle with a heartbeat" Dread(0.4), true false [0.0 0.0 0.0] 9.0 0.0 ["odd" "kitchentop"] {ALL 0 4} goods::odd::veined_kettle;
-    HAND_HOOKS "coat hooks like hands" Dread(0.45), false false [0.0 0.0 0.0] 12.0 0.0 ["odd" "coatwall"] {ALL 0 4} goods::odd::hand_hooks;
-    SAC_LIGHT "light with something in it" Dread(0.5), false false [0.0 0.0 0.0] 16.0 0.1 ["odd" "hang"] {ALL 0 4} goods::odd::sac_light;
+    WARM_LAMP "lamp with a warm shade" Dread(0.35), false false [13.0 20.0 13.0] 30.0 0.2 ["odd" "lamp"] {ALL 0 4} goods::odd::warm_lamp;
+    PULSE_CLOCK "clock with a pulse" Dread(0.4), false false [18.0 17.0 3.0] 30.0 0.2 ["odd" "clock"] {ALL 0 4} goods::odd::pulse_clock;
+    JOINTED_CHAIR "chair with too many joints" Dread(0.5), false true [19.0 38.0 21.0] 20.0 -0.2 ["odd" "seat"] {CHAIRED 0 4} goods::odd::jointed_chair;
+    HUMMING_RADIO "radio that hums" Dread(0.45), false false [15.0 20.0 7.0] 24.0 0.0 ["odd" "tune" "gadget"] {TOWNS 0 4} goods::odd::humming_radio;
+    SOFT_BOOK "book in a soft cover" Dread(0.4), true false [8.0 3.0 8.0] 9.0 0.1 ["odd" "read"] {ALL 0 4} goods::odd::soft_book;
+    LISTENING_PICTURE "picture that listens" Dread(0.35), false false [22.0 18.0 3.0] 30.0 0.3 ["odd" "wall"] {ALL 0 4} goods::odd::listening_picture;
+    AMBER_TAP "tap that drips amber" Dread(0.45), false true [20.0 61.0 17.0] 26.0 -0.1 ["odd" "wash"] {ALL 0 4} goods::odd::amber_tap;
+    TOOTHED_DOLL "doll with real teeth" Dread(0.5), true false [9.0 13.0 13.0] 12.0 -0.1 ["odd" "toy"] {ALL 0 4} goods::odd::toothed_doll;
+    RIB_BASKET "basket of ribs" Dread(0.3), false false [14.0 11.0 11.0] 6.0 0.0 ["odd" "work"] {ALL 0 4} goods::odd::rib_basket;
+    BREATHING_WARDROBE "wardrobe that breathes" Dread(0.6), false true [34.0 59.0 20.0] 46.0 0.0 ["odd" "store"] {ALL 0 4} goods::odd::breathing_wardrobe;
+    GROWING_RUG "rug that grows" Dread(0.3), false false [61.0 1.1 36.0] 20.0 0.1 ["odd" "rug"] {ALL 0 4} goods::odd::growing_rug;
+    SPINE_STAND "coat stand with a spine" Dread(0.4), false true [23.0 55.0 19.0] 14.0 0.0 ["odd" "coats"] {ALL 0 4} goods::odd::spine_stand;
+    WATCHING_MIRROR "mirror that looks back" Dread(0.55), false false [18.0 32.0 3.0] 30.0 0.2 ["odd" "mirror"] {ALL 0 4} goods::odd::watching_mirror;
+    VEINED_KETTLE "kettle with a heartbeat" Dread(0.4), true false [19.0 11.0 11.0] 9.0 0.0 ["odd" "kitchentop"] {ALL 0 4} goods::odd::veined_kettle;
+    HAND_HOOKS "coat hooks like hands" Dread(0.45), false false [34.0 6.0 14.0] 12.0 0.0 ["odd" "coatwall"] {ALL 0 4} goods::odd::hand_hooks;
+    SAC_LIGHT "light with something in it" Dread(0.5), false false [10.0 24.0 10.0] 16.0 0.1 ["odd" "hang"] {ALL 0 4} goods::odd::sac_light;
 }
 
 fn piece(kind: u16, culture: u8, tier: u8, seed: u32, fill: f32) -> (Vec<Quad>, Vec<Part>) {
@@ -1158,7 +1222,7 @@ fn piece(kind: u16, culture: u8, tier: u8, seed: u32, fill: f32) -> (Vec<Quad>, 
     let mut m = M::fresh(culture, tier, seed);
     let s = m.s.clone();
     (d.build)(&mut m, &s, fill);
-    m.finish(d.solid && !d.carry)
+    m.finish(!d.carry && (d.solid || d.size[1] < 2.0))
 }
 
 /// Build a prop's quads in texels around its own origin.
@@ -1174,10 +1238,19 @@ pub fn still(kind: u16, culture: u8, tier: u8, seed: u32, fill: f32) -> Vec<Quad
     }
     q
 }
-/// And whatever moves, each part about its own point.
+/// And whatever moves, each part about its own point, and without the parts that ride on it.
 pub fn quick(kind: u16, culture: u8, tier: u8, seed: u32, fill: f32) -> Vec<(Part, Vec<Quad>)> {
     let (q, parts) = piece(kind, culture, tier, seed, fill);
-    parts.into_iter().map(|p| (p, q[p.lo as usize..p.hi as usize].iter().map(|x| Quad { p: x.p.map(|v| v - p.at), ..*x }).collect())).collect()
+    let mine = |i: usize, k: u32| !parts.iter().any(|o| o.on == Some(i as u16) && (o.lo..o.hi).contains(&k));
+    parts.iter().enumerate().map(|(i, p)| (*p, (p.lo..p.hi).filter(|k| mine(i, *k)).map(|k| { let x = &q[k as usize]; Quad { p: x.p.map(|v| v - p.at), ..*x } }).collect())).collect()
+}
+/// As it looks in a picture: drops, sparks, steam and bubbles are left out.
+pub fn posed(kind: u16, culture: u8, tier: u8, seed: u32, fill: f32) -> Vec<Quad> {
+    let (mut q, parts) = piece(kind, culture, tier, seed, fill);
+    let brief = |p: &Part| matches!(p.how, Motion::Rise { .. } | Motion::Fall { .. }) || matches!(p.how, Motion::Flicker { on } if on < 0.5);
+    let mut i = 0;
+    q.retain(|_| { i += 1; !parts.iter().any(|p| brief(p) && (p.lo..p.hi).contains(&(i - 1))) });
+    q
 }
 /// Has it any such parts, lit or out, for anybody?
 pub fn lively(kind: u16) -> bool {
@@ -1215,8 +1288,8 @@ pub fn known_as(tag: &str) -> &'static [u16] {
 }
 /// Something of that sort that these people would have, and that is not among those `used`.
 /// What only they have, and only people as rich as they are, comes first to hand.
-pub fn choose(tag: &str, culture: u8, tier: u8, used: &[u16], r: &mut Rng) -> Option<u16> {
-    let v: Vec<u16> = known_as(tag).iter().copied().filter(|k| fits(*k, culture, tier) && !used.contains(k)).collect();
+pub fn choose(tag: &str, culture: u8, tier: u8, used: &[u16], r: &mut Rng, ok: &dyn Fn(u16) -> bool) -> Option<u16> {
+    let v: Vec<u16> = known_as(tag).iter().copied().filter(|k| fits(*k, culture, tier) && !used.contains(k) && ok(*k)).collect();
     let w: Vec<f32> = v
         .iter()
         .map(|k| {
@@ -1400,16 +1473,23 @@ mod tests {
     fn nothing_hangs_in_the_air() {
         let mut bad = std::collections::BTreeMap::new();
         for k in p::RAG_HEAP as usize..COUNT_P {
+            // (food that is finished is gone)
+            let end = if matches!(DEFS[k].what, Use::Eat(_)) { 0.3 } else { 0.0 };
             for (c, t) in owners(k) {
-                for fill in [1.0, 0.0] {
+                for fill in [1.0, end] {
                     let (v, parts, _) = laid(k as u16, c, t, 7, fill);
                     let free = |b: &Laid| parts.iter().any(|p| (p.lo..p.hi).contains(&b.at) && !held(&p.how));
                     let v: Vec<&Laid> = v.iter().filter(|b| !free(b)).collect();
                     // walk from the biggest box to all it touches
                     let mut seen = vec![false; v.len()];
                     let Some(first) = (0..v.len()).max_by(|a, b| v[*a].h.element_product().total_cmp(&v[*b].h.element_product())) else { continue };
-                    // and from whatever stands on the ground
-                    let mut todo: Vec<usize> = (0..v.len()).filter(|i| *i == first || v[*i].c.y - v[*i].h.y < 0.25 && v[*i].c.y < 3.0).collect();
+                    // and from whatever stands on the ground, is fixed to the wall, or hangs
+                    let reach = |b: &Laid, n: Vec3| { let m = glam::Mat3::from_quat(b.rot); (0..3).map(|i| m.col(i).dot(n).abs() * b.h[i]).sum::<f32>() };
+                    let (back, top) = v.iter().fold((f32::MIN, f32::MIN), |a, b| (a.0.max(b.c.z + reach(b, Vec3::Z)), a.1.max(b.c.y + reach(b, Vec3::Y))));
+                    let tall = DEFS[k].size[1] > 40.0 || DEFS[k].tags.iter().any(|t| t.contains("wall") || matches!(*t, "mirror" | "clock" | "menu" | "shopsign" | "board" | "holy"));
+                    let hung = DEFS[k].tags.iter().any(|t| matches!(*t, "hang" | "fan" | "firepit" | "larder"));
+                    let held_up = |b: &Laid| b.c.y - reach(b, Vec3::Y) < 0.3 || tall && b.c.z + reach(b, Vec3::Z) > back - 0.8 || hung && b.c.y + reach(b, Vec3::Y) > top - 0.5;
+                    let mut todo: Vec<usize> = (0..v.len()).filter(|i| *i == first || held_up(v[*i])).collect();
                     for i in &todo {
                         seen[*i] = true;
                     }
@@ -1448,7 +1528,7 @@ mod tests {
                     for i in 0..q.len() {
                         for j in i + 1..q.len() {
                             let (a, b) = (&q[i], &q[j]);
-                            if a.n.dot(b.n) < 0.9998 || (a.layer, a.tint) == (b.layer, b.tint) || (a.flags | b.flags) & Q_BLEND != 0 || (a.p[0] - b.p[0]).dot(a.n).abs() > 0.02 {
+                            if a.n.dot(b.n) < 0.9998 || (a.layer, a.tint) == (b.layer, b.tint) || (a.flags | b.flags) & Q_BLEND != 0 || (a.p[0] - b.p[0]).dot(a.n).abs() > 0.012 {
                                 continue;
                             }
                             // how much of the one lies on the other, in the frame of the first

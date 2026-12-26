@@ -25,7 +25,7 @@ pub fn dough_trough(m: &mut M, s: &Look, f: f32) {
     if s.tier >= 2 {
         m.r(4.0, 21.6, 0.0, 20.0, 0.6, 15.0, [3.0, 0.0, -2.0], if s.tier >= 3 { "gingham" } else { "cloth" }, hx(0xF0E8D8));
     }
-    m.b(-13.0, 20.4, -4.0, 2.0, 1.0, 5.0, "birch_planks");
+    m.r(-9.6, 21.2, -1.0, 2.0, 1.0, 5.0, [0.0, 22.0, 2.0], "birch_planks", W);
     m.r(11.6, 21.4, 2.0, 1.4, 1.4, 14.0, [0.0, 16.0, 0.0], "birch_planks", W);
     if f < 0.5 {
         m.ring(5, 3.0, |m, x, z, a| m.r(8.0 + x, 22.0, z, 3.4, 2.8, 3.0, [0.0, a, 0.0], "milk", hx(0xF4E8CC)));
@@ -41,8 +41,7 @@ pub fn butter_churn(m: &mut M, s: &Look, f: f32) {
     }
     m.drum(0.0, 22.8, 0.0, 4.8, 1.2, s.wood2, s.wood2, W);
     m.b(0.0, 24.0, 0.0, 2.4, 1.6, 2.4, s.wood);
-    let how = if f < 0.5 { Motion::Bob { to: Vec3::new(0.0, 7.0, 0.0), every: 1.1 } } else { Motion::Bob { to: Vec3::ZERO, every: 9.0 } };
-    m.quick(how, [0.0, 24.0, 0.0], |m| {
+    m.moves(f < 0.5, Motion::Bob { to: Vec3::new(0.0, 7.0, 0.0), every: 1.1 }, [0.0, 24.0, 0.0], |m| {
         m.b(0.0, 23.0, 0.0, 1.4, 12.0, 1.4, "birch_planks");
         m.b(0.0, 34.6, 0.0, 5.0, 1.4, 1.6, "birch_planks");
     });
@@ -68,7 +67,7 @@ pub fn box_settle(m: &mut M, s: &Look, f: f32) {
         let _ = i;
     });
     if f < 0.5 {
-        m.r(0.0, 17.0, 5.0, 42.0, 10.0, 1.2, [-24.0, 0.0, 0.0], s.wood2, W);
+        m.r(0.0, 17.0, 5.0, 42.0, 10.0, 1.2, [24.0, 0.0, 0.0], s.wood2, W);
         m.b(0.0, 11.6, 0.0, 38.0, 0.9, 12.0, "patchwork");
     } else {
         m.b(0.0, 12.4, 0.0, 44.6, 1.4, 17.4, s.wood2);
@@ -184,9 +183,9 @@ pub fn plate_rack(m: &mut M, s: &Look, _: f32) {
         m.across(5, 27.0, |m, i, x| {
             let c = [W, s.cloth.mix(W, 0.55), hx(0xE8E0C8)][(i + r) % 3];
             if s.tier > 0 || i % 2 == 0 {
-                m.r(x, y + 5.0, 1.2, 5.6, 5.6, 0.6, [-10.0, 0.0, 0.0], "ceramic", c);
-                m.r(x, y + 5.0, 1.24, 5.2, 5.2, 0.6, [-10.0, 0.0, 45.0], "ceramic", c);
-                m.r(x, y + 5.0, 0.8, 2.6, 2.6, 0.5, [-10.0, 0.0, 45.0], if s.tier >= 2 { "porcelain" } else { "ceramic" }, c.scale(0.9));
+                m.r(x, y + 5.0, 1.2, 5.6, 5.6, 0.6, [10.0, 0.0, 0.0], "ceramic", c);
+                m.r(x, y + 5.0, 1.24, 5.2, 5.2, 0.6, [10.0, 0.0, 45.0], "ceramic", c);
+                m.r(x, y + 5.0, 0.8, 2.6, 2.6, 0.5, [10.0, 0.0, 45.0], if s.tier >= 2 { "porcelain" } else { "ceramic" }, c.scale(0.9));
             }
         });
     }
@@ -264,7 +263,7 @@ pub fn dower_chest(m: &mut M, s: &Look, f: f32) {
     }
     if f < 0.5 {
         m.t(0.0, 16.0, 0.0, 34.0, 0.9, 14.0, "patchwork", W);
-        m.r(0.0, 24.6, 9.4, 39.0, 17.0, 1.4, [-12.0, 0.0, 0.0], t, c);
+        m.r(0.0, 24.6, 9.4, 39.0, 17.0, 1.4, [12.0, 0.0, 0.0], t, c);
         m.t(-8.0, 16.6, 0.0, 14.0, 2.6, 11.0, "cloth", hx(0xF4EEE0));
     } else {
         m.t(0.0, 16.8, 0.0, 40.0, 3.0, 18.6, t, c.scale(0.92));
@@ -274,7 +273,9 @@ pub fn dower_chest(m: &mut M, s: &Look, f: f32) {
         m.b(q * 17.6, 4.0, 0.0, 1.8, 13.4, 17.8, s.metal);
         m.b(q * 19.4, 10.0, 0.0, 0.8, 1.2, 6.0, s.metal);
     }
-    m.b(0.0, 14.8, -9.4, 2.4, 3.4, 0.8, "brass");
+    if f >= 0.5 {
+        m.b(0.0, 14.8, -9.4, 2.4, 3.4, 0.8, "brass");
+    }
 }
 
 pub fn yoke(m: &mut M, s: &Look, f: f32) {
@@ -345,9 +346,11 @@ pub fn harvest_loaf(m: &mut M, _: &Look, f: f32) {
         m.r(q * 8.0, 2.0, c * 8.2 - 0.4, 1.8, 1.5, 3.4, [0.0, a, 0.0], "crust", hx(0xF8E0B0));
     }
     m.r(0.0, 2.0, -0.4, 8.0, 1.2, 1.8, [0.0; 3], "crust", hx(0xE0B070));
-    m.r(2.4, 2.8, 2.6, 1.4, 1.0, 2.0, [0.0, 40.0, 0.0], "crust", hx(0xC89058));
-    m.b(2.0, 3.0, 1.4, 0.3, 0.3, 0.3, "steel_dark");
-    m.bar([3.2, 2.6, 3.4], [4.4, 2.4, 5.0], 0.3, "crust", W);
+    if f > 0.6 {
+        m.r(2.4, 2.8, 2.6, 1.4, 1.0, 2.0, [0.0, 40.0, 0.0], "crust", hx(0xC89058));
+        m.b(1.9, 2.9, 1.8, 0.3, 0.3, 0.4, "steel_dark");
+        m.bar([2.8, 2.6, 3.2], [4.4, 2.4, 5.0], 0.3, "crust", W);
+    }
 }
 
 pub fn ploughmans(m: &mut M, s: &Look, f: f32) {
@@ -393,7 +396,7 @@ pub fn hobby_horse(m: &mut M, s: &Look, _: f32) {
     m.b(0.0, 0.0, 0.0, 5.0, 3.6, 1.0, s.wood);
     let t = if s.tier <= 1 { "sackcloth" } else { "fur" };
     m.r(0.0, 32.0, 1.0, 4.4, 9.0, 4.6, [-20.0, 0.0, 0.0], t, c);
-    m.r(0.0, 35.0, -3.0, 4.0, 4.4, 8.6, [22.0, 0.0, 0.0], t, c);
+    m.r(0.0, 35.0, -3.0, 4.0, 4.4, 8.6, [-22.0, 0.0, 0.0], t, c);
     for q in LR {
         m.r(q * 1.5, 39.0, 0.4, 1.2, 2.6, 1.2, [-10.0, 0.0, 0.0], t, c);
         m.b(q * 2.1, 36.0, -2.0, 0.5, 1.2, 1.2, "steel_dark");
@@ -449,7 +452,7 @@ pub fn clogs(m: &mut M, s: &Look, f: f32) {
             let c = [W, hx(0xF0D060), hx(0xD05040), hx(0x90B0C8)][i];
             m.t(x + q * 1.9, 0.6, 0.6, 2.8 * k, 1.8 * k, 7.6 * k, "birch_planks", c);
             m.t(x + q * 1.9, 0.6, -2.4 * k, 3.0 * k, 3.0 * k, 3.6 * k, "birch_planks", c);
-            m.r(x + q * 1.9, 2.6 * k, -4.4 * k, 1.8 * k, 1.6 * k, 1.6 * k, [-20.0, 0.0, 0.0], "birch_planks", c);
+            m.r(x + q * 1.9, 2.6 * k, -4.4 * k, 1.8 * k, 1.6 * k, 1.6 * k, [20.0, 0.0, 0.0], "birch_planks", c);
             m.b(x + q * 1.9, 2.4 * k, 1.4 * k, 1.8 * k, 0.4, 3.8 * k, "steel_dark");
         }
     }
@@ -488,7 +491,7 @@ pub fn inglenook(m: &mut M, s: &Look, f: f32) {
     m.b(0.0, 27.0, 8.4, 9.4, 0.7, 0.7, "steel_dark");
     m.steam(0.0, 27.0, 8.4, 1.8);
     for (x, h) in [(14.0, 9.0), (18.4, 7.0)] {
-        m.b(x, 42.0, 9.0, 0.7, 9.6, 0.7, "rope");
+        m.b(x, 42.0, 9.0, 0.7, 10.2, 0.7, "rope");
         m.b(x, 42.4 - h, 9.0, 4.4, h, 4.0, "cooked");
     }
     // on the shelf: what every one of them has

@@ -40,7 +40,7 @@ fn main() {
             let d = &DEFS[*k as usize];
             match which {
                 "fits" => props::fits(*k, culture, tier),
-                "new" => *k >= 189 && props::fits(*k, culture, tier),
+                "new" => *k >= props::p::RAG_HEAP && props::fits(*k, culture, tier),
                 w if w.contains('-') => {
                     let (x, y) = w.split_once('-').expect("two numbers");
                     (x.parse().unwrap_or(0)..=y.parse().unwrap_or(u16::MAX)).contains(k)
@@ -59,7 +59,7 @@ fn main() {
         // shown to whoever has it, when a run of numbers was asked for
         let c = if d.who >> culture & 1 == 1 { culture } else { d.who.trailing_zeros() as u8 };
         let t = tier.clamp(d.tier.0, d.tier.1);
-        let pic = things::portrait(&props::model(*k, c, t, 7 + i as u32, fill), cell - 8, std::f32::consts::PI + turn, 0.42);
+        let pic = things::portrait(&props::posed(*k, c, t, 7 + i as u32, fill), cell - 8, std::f32::consts::PI + turn, 0.42);
         let (ox, oy) = ((i as i32 % cols) * cell + 4, (i as i32 / cols) * tall + 4);
         for y in 0..cell - 8 {
             for x in 0..cell - 8 {

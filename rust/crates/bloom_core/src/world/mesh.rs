@@ -621,7 +621,7 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
             continue;
         }
         let at = Vec3::new(pr.pos[0] - (cx * 32) as f32, pr.pos[1] - (sy * 32) as f32, pr.pos[2] - (cz * 32) as f32);
-        let quads = props::model(pr.kind, pr.culture, pr.tier, pr.seed, pr.fill);
+        let quads = props::still(pr.kind, pr.culture, pr.tier, pr.seed, pr.fill);
         let light = |v: Vec3| -> [f32; 4] {
             let (x, y, z) = (v.x.floor() as i32, (v.y + 0.02).floor() as i32, v.z.floor() as i32);
             let (x, y, z) = (x.clamp(-1, 32), y.clamp(-1, 32), z.clamp(-1, 32));

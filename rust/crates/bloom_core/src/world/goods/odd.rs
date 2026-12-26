@@ -236,7 +236,7 @@ pub fn breathing_wardrobe(m: &mut M, s: &Look, f: f32) {
     };
     if f < 0.5 {
         for q in LR {
-            m.b(q * 15.4, 5.4, -14.6, 1.0, 48.0, 13.0, s.wood2);
+            m.b(q * 15.4, 5.4, -14.0, 1.0, 48.0, 13.4, s.wood2);
         }
         // coats. One of them has not been taken off the person
         for (i, x) in [-9.0, -4.0, 1.0, 7.0].into_iter().enumerate() {
@@ -247,7 +247,7 @@ pub fn breathing_wardrobe(m: &mut M, s: &Look, f: f32) {
         // in, and out
         m.quick(Motion::Breathe { by: 0.03, every: 6.4 }, [0.0, 29.0, -7.0], |m| for q in LR { door(m, q) });
     }
-    m.b(0.0, 1.6, -8.6, 9.0, 1.8, 1.0, "bio_sinew");
+    m.b(0.0, 1.6, -7.9, 9.0, 1.8, 1.4, "bio_sinew");
 }
 
 pub fn growing_rug(m: &mut M, s: &Look, _: f32) {
@@ -281,7 +281,7 @@ pub fn spine_stand(m: &mut M, s: &Look, _: f32) {
     for (y, r) in [(48.0, 0.0f32), (44.0, 90.0)] {
         let (q, c) = r.to_radians().sin_cos();
         for k in LR {
-            m.bar([k * c * 1.0, y, k * q * 1.0], [k * c * 6.0, y - 1.4, k * q * 6.0], 1.1, "bio_bone", W);
+            m.bar([0.0, y, 0.0], [k * c * 6.0, y - 1.4, k * q * 6.0], 1.1, "bio_bone", W);
             m.bar([k * c * 6.0, y - 1.6, k * q * 6.0], [k * c * 7.4, y + 3.4, k * q * 7.4], 0.9, "bio_bone", W);
         }
     }

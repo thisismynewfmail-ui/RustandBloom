@@ -214,7 +214,7 @@ impl M {
                     m.b(x, h * 0.42, z, t * 1.02, 1.4, t * 1.02, wood);
                 });
                 for q in LR {
-                    self.b(q * x, 2.6, 0.0, 1.3, 1.3, d - t * 2.0, wood);
+                    self.b(q * x, 2.6, 0.0, 1.3, 1.3, d - t * 1.6, wood);
                     self.b(0.0, h - 3.4, q * (z + 0.1), w - t * 2.0, 3.4, 1.0, wood);
                 }
                 self.b(0.0, 2.7, 0.0, w - t * 1.4, 1.1, 1.3, wood);
@@ -615,8 +615,9 @@ impl M {
                     self.b(x + q * w * 0.30, y, z, 1.8, h * 0.9, 1.9, s.wood);
                     self.b(x + q * w * 0.30, y + h * 0.9, z, 0.9, h * 0.4, 0.9, t);
                 }
+                self.b(x, y, z, 1.1, h * 0.96, 1.0, s.wood);
                 self.r(x, y + h * 0.36, z, h * 0.36, h * 0.36, 1.3, [0.0, 0.0, 45.0], t, W);
-                self.b(x, y + h * 0.94, z, 1.0, h * 0.5, 1.0, t);
+                self.b(x, y + h * 0.94, z, 1.0, h * 0.5, 1.1, t);
             }
             5 => {
                 self.b(x, y, z, w * 0.8, h * 0.26, 1.6, s.wood);
@@ -666,7 +667,8 @@ impl M {
         }
     }
 
-    /// A rim, spokes and a hub, standing up and facing the front: a wheel, a cog, a rosette.
+    /// A rim, spokes and a hub, standing up and facing the front: a wheel, a cog. Without spokes it
+    /// is a rim alone, for glass or a face to go in.
     pub(crate) fn wheel(&mut self, at: [f32; 3], r: f32, n: usize, thick: f32, wide: f32, spokes: usize, t: &str) {
         let [x, y, z] = at;
         let side = 2.0 * r * (std::f32::consts::PI / n as f32).tan() + thick * 0.35;
@@ -680,7 +682,9 @@ impl M {
             let (s, c) = a.to_radians().sin_cos();
             self.r(x + s * r * 0.5, y + c * r * 0.5, z, thick * 0.7, r, wide * 0.6, [0.0, 0.0, -a], t, W);
         }
-        self.b(x, y - thick, z, thick * 2.0, thick * 2.0, wide * 1.25, t);
+        if spokes > 0 {
+            self.b(x, y - thick, z, thick * 2.0, thick * 2.0, wide * 1.25, t);
+        }
     }
 
     // ---------------------------------------------------------------- cloth
@@ -832,8 +836,8 @@ impl M {
         let s = self.s.clone();
         // the dark inside, and the leaf edge on
         self.b(hinge + way * w * 0.5, y + 0.6, z + 0.3, w - 1.0, h - 1.2, 0.5, "steel_dark");
-        self.b(hinge - way * 0.1, y, z - w * 0.5 - 0.2, 1.0, h, w - 0.6, s.wood2);
-        self.b(hinge + way * 0.5, y + 1.8, z - w * 0.5 - 0.2, 0.5, h - 3.6, w - 4.2, s.panel);
+        self.b(hinge - way * 0.1, y, z - w * 0.5 + 0.15, 1.0, h, w - 0.2, s.wood2);
+        self.b(hinge + way * 0.5, y + 1.8, z - w * 0.5 + 0.15, 0.5, h - 3.6, w - 4.2, s.panel);
         self.b(hinge - way * 0.8, y + h * 0.5, z - w + 2.0, 0.8, 1.4, 0.9, s.metal);
     }
     /// A drawer: shut, or drawn out so far with things in it.
@@ -852,7 +856,7 @@ impl M {
     /// A fire, crossed sheets of it on a bed of embers, with tongues that come and go.
     pub(crate) fn fire(&mut self, x: f32, y: f32, z: f32, w: f32, h: f32, on: bool) {
         if !on {
-            return self.b(x, y, z, w * 0.8, h * 0.08, w * 0.6, "asphalt");
+            return self.b(x, y - 0.9, z, w * 0.8, h * 0.08 + 0.9, w * 0.6, "asphalt");
         }
         self.glow(x, y, z, w, 1.2, w * 0.66, "ember", W);
         self.quick(Motion::Breathe { by: 0.10, every: 0.62 }, [x, y + 1.0, z], |m| {
