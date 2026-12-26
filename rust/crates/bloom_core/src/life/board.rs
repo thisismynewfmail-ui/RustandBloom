@@ -133,7 +133,7 @@ impl Society {
                 let p = self.p_mut(who);
                 p.role = role;
                 p.post = Some(Post { town: lot.0, lot: lot.1, spot });
-                self.settle_up(&n);
+                self.pay_for(&n);
             }
             Task::Deliver { to } if who == PLAYER => {
                 let mut s = Stack::new(goods(crate::world::props::p::LETTER), 1);
@@ -181,10 +181,10 @@ impl Society {
             let b = match shop { Some(l) => &mut self.lots.get_mut(&l).expect("just seen").stock, None => &mut self.p_mut(n.by).bag };
             b.give(item, k);
         }
-        Ok(self.settle_up(&n))
+        Ok(self.pay_for(&n))
     }
 
-    fn settle_up(&mut self, n: &Notice) -> f32 {
+    fn pay_for(&mut self, n: &Notice) -> f32 {
         self.notices.retain(|x| x.id != n.id);
         self.p_mut(n.taker).coins += n.pay;
         let now = self.clock.t;
@@ -244,20 +244,20 @@ impl Society {
         let span = |g: Goal| { let (a, b) = g.hours(); (a + (b - a) * 0.6) as f64 * HOUR };
         if let Some(to) = s.at {
             let arrive = now + self.walk(at, to);
-            return Some(Errand { goal: s.goal, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive, until: arrive + 8.5 * HOUR, from: at, to, why: s.why.clone(), task: 0 });
+            return Some(Errand { goal: s.goal, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive, until: arrive + 8.5 * HOUR, from: at, to, why: s.why.clone(), task: 0, haste: false });
         }
         let mut e = if s.who != 0 && s.who != id && self.p(s.who).alive() {
             let to = if s.who == PLAYER { self.p(PLAYER).at } else { self.whereabouts(s.who) };
             let lot = self.errands.get(s.who as usize).and_then(|e| e.as_ref()).filter(|e| e.arrive <= now && s.who != PLAYER).and_then(|e| e.lot);
             let goal = match s.goal { Goal::Chat | Goal::Visit | Goal::Court | Goal::Drinkup | Goal::Fun | Goal::Stroll | Goal::Eat => s.goal, _ => Goal::Chat };
             let arrive = now + self.walk(at, to);
-            Errand { goal, lot, spot: u16::MAX, with: s.who, set_out: now, arrive, until: arrive + span(goal), from: at, to, why: s.why.clone(), task: s.task }
+            Errand { goal, lot, spot: u16::MAX, with: s.who, set_out: now, arrive, until: arrive + span(goal), from: at, to, why: s.why.clone(), task: s.task, haste: false }
         } else if let Some(l) = s.lot.filter(|l| self.land.towns.get(l.0 as usize).is_some_and(|t| t.lots.len() > l.1 as usize)) {
             let own = self.p(id).post.filter(|p| (p.town, p.lot) == l && s.goal == Goal::Work).map(|p| p.spot);
             let spot = own.unwrap_or_else(|| self.seat(l));
             let to = self.spot(l, spot).map_or_else(|| self.entry(l), |s| s.at);
             let arrive = now + self.walk(at, to);
-            Errand { goal: s.goal, lot: Some(l), spot, with: 0, set_out: now, arrive, until: arrive + span(s.goal), from: at, to, why: s.why.clone(), task: s.task }
+            Errand { goal: s.goal, lot: Some(l), spot, with: 0, set_out: now, arrive, until: arrive + span(s.goal), from: at, to, why: s.why.clone(), task: s.task, haste: false }
         } else {
             let mut e = self.arrange(id, s.goal, &s.why)?;
             e.task = s.task;
@@ -314,7 +314,7 @@ impl Society {
             Task::Hunt { .. } if e.goal == Goal::Forage => {
                 if self.rng.chance(0.30 + 0.6 * fight) {
                     self.p_mut(id).practise(Skill::Fight, 1.5);
-                    self.settle_up(&n);
+                    self.pay_for(&n);
                     self.p_mut(id).plan.retain(|p| p.task != e.task);
                 } else {
                     let ph = self.p_mut(id).pheno();
@@ -331,7 +331,7 @@ impl Society {
                 let works = self.p(who).town;
                 if self.rng.chance(odds) {
                     self.free(who, id);
-                    self.settle_up(&n);
+                    self.pay_for(&n);
                 } else {
                     give_up(self);
                     if self.rng.chance(0.35) {
@@ -341,9 +341,9 @@ impl Society {
             }
             Task::Scout { cell } => {
                 self.known.insert(cell);
-                self.settle_up(&n);
+                self.pay_for(&n);
             }
-            Task::Deliver { .. } if e.goal != Goal::Forage => { self.settle_up(&n); }
+            Task::Deliver { .. } if e.goal != Goal::Forage => { self.pay_for(&n); }
             Task::Fetch { .. } | Task::Hunt { .. } if e.with == n.by && self.done(&n) => { let _ = self.hand_in(n.id); }
             _ => {}
         }

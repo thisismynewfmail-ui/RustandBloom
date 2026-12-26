@@ -268,6 +268,19 @@ impl NpcRig {
         self.set_look(l);
     }
 
+    /// The standard character in a given hat, to see how hat and hair meet: `cut` picks how
+    /// the hair is worn.
+    #[func]
+    fn build_hatted(&mut self, hat: GString, cut: i32) {
+        use bloom_core::body::hair::{Back, Fringe};
+        self.build_reference();
+        let Some(mut l) = self.look.clone() else { return };
+        let (f, b) = [(Fringe::Swept, Back::Ponytail), (Fringe::Curtain, Back::Long), (Fringe::Blunt, Back::Bob), (Fringe::Wispy, Back::Curly), (Fringe::Spiky, Back::Short)][cut.rem_euclid(5) as usize];
+        (l.hair.fringe, l.hair.back) = (f, b);
+        l.outfit.put(wardrobe::Garment::named(&hat.to_string(), 0x7A2230, 0x202028, wardrobe::Pattern::Solid, 1));
+        self.set_look(l);
+    }
+
     /// The standard character after a very bad day: one of every kind of wound, `heal` of
     /// the way to being a scar.
     #[func]

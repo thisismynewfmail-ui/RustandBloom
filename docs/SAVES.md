@@ -1,0 +1,77 @@
+# Saved worlds, and changing the game without losing them
+
+**Code:** `save.rs`, `civ/atlas.rs`, `ledger.rs`.
+
+A world is a folder. Everything a person might want to read is plain text.
+
+| File | Holds | Read by |
+|---|---|---|
+| `world.json` | the title page's card, the seed, `version` | name |
+| `history.json` | six centuries | name |
+| `society.json` | the `Books`: clock, towns, minds, errands, ropes, leashes, capsules, switches... | name |
+| `economy.json` | every business and home | name |
+| `npcs/<town>/<id> <name>.json` | one person each; the dead lie in `graves` | name |
+| `towns.lz4` | streets, plots and benches as they were first laid out | name |
+| `land.bin` | ground somebody has changed, and its furniture | **position** |
+
+A second save writes only what has changed. Each file is written beside the old one and moved over it.
+
+## The four rules
+
+**1. A new field has a default.** In `Person`, `Books`, `TownState` and everything inside them, write
+
+```rust
+#[serde(default)]
+pub crowded: f32,
+```
+
+and an old world opens with nobody crowded. Without it, no old world opens at all. If nought is not the
+right start, name a function: `#[serde(default = "one")]`.
+
+**2. What is saved by number is added to at the end.** Blocks, furniture, things, garments, beasts,
+skills, goals and senses are written as numbers. Put a new line in the middle of one of those tables and
+every wall, pocket and wardrobe in every saved world turns into its neighbour. `ledger/` holds the lists
+as they were promised, and `ledger::tests::nothing_has_been_renumbered` fails the moment one is broken.
+After adding something:
+
+```bash
+cargo run -p bloom_core --example ledger
+```
+
+Never rename or remove an entry. If nothing should make it any more, stop making it, and leave the line.
+
+**3. Enums that are saved by name keep their names.** `Deed`, `Role`, `Bearing`, `Voice`, `Goal` in an
+errand. Add wherever you like; do not rename without `#[serde(alias = "OldName")]`.
+
+**4. A person's number is not for ever.** When the player dies and takes up another life, two people change
+places (`Society::inhabit` in `life/estate.rs`). Every saved field that holds an `Id` must be passed
+through `re` there. Forget one, and somebody's sworn enemy becomes the player.
+
+## Minds
+
+A people's network is saved as rows of weights. `Net::fit` gives a net from an older game room for senses
+and goals added since: what it had learned it keeps, and of whatever is new it has no opinion. This holds
+only while both lists grow at the end (rule 2).
+
+## Towns
+
+Towns follow from the seed, the history and the town planner, and the planner is code. So that a new kind
+of shop does not move every street in worlds already begun, `civ/atlas.rs` writes the towns down once,
+with buildings, benches and street furniture **by name**. A world saved before that was so is laid out by
+the planner as before, and written down at its next save. You may therefore add buildings anywhere in the
+table. If you take one out that a world still uses, it says which, and does not open.
+
+The inside of a building nobody has touched is drawn afresh each time from its plan. Change a room recipe
+and old worlds get the new furniture too, except where the player has built.
+
+## `land.bin`
+
+The one file read by position (it is big, and mostly blocks). Do not add a field to `Prop`, `Patch` or
+`Slab`. If a piece of furniture needs to remember something, keep it in a table of its own in `Books`,
+under the prop's `id`, as `chests` and `beds` do.
+
+## When you have changed something
+
+1. `cargo test -p bloom_core save ledger civ::atlas`. The first puts a world away and opens it again, and
+   looks at everything in turn. **Add your new field to what it checks.**
+2. Open a world that was saved before your change.

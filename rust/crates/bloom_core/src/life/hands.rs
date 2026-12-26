@@ -64,7 +64,37 @@ impl Verb {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Then { Nothing, Say(String), OpenBox(Box_), OpenBench(block::Id), OpenTalk(Id), OpenTrade(Id), OpenMirror, OpenBook { title: String, text: String, key: Option<(u32, u16)> }, OpenBoard, SitAt { at: Vec3, yaw: f32, h: f32 }, SleepAt { at: Vec3, yaw: f32, h: f32 }, Tune(&'static str) }
 
+/// What the player starts out with, by slot on the belt. Whoever began before something was
+/// thought of is given it when they come back. (A bit of `Stage::gifts` for each, in order:
+/// add to the end.)
+const WELCOME: [(usize, u16); 1] = [(7, COLLAR)];
+
 impl Stage {
+    /// Hand over anything on the list that they have never had.
+    pub fn welcome(&mut self) {
+        if self.soc.p(PLAYER).bag.slots.len() < BAG {
+            return;
+        }
+        for (k, (slot, item)) in WELCOME.iter().enumerate() {
+            if self.gifts >> k & 1 == 1 {
+                continue;
+            }
+            self.gifts |= 1 << k;
+            if self.me().bag.count(*item) > 0 {
+                continue;
+            }
+            let mut s = Stack::new(*item, 1);
+            s.data = 0;
+            let v = &mut self.me().bag.slots;
+            match v.get_mut(*slot) {
+                Some(q) if q.is_none() => *q = Some(s),
+                _ => {
+                    let _ = self.me().bag.add(s);
+                }
+            }
+        }
+    }
+
     pub fn me(&mut self) -> &mut Person {
         self.soc.p_mut(PLAYER)
     }
@@ -317,6 +347,10 @@ impl Stage {
             return false;
         }
         let Some(s) = self.open_box(from.0).slots.get_mut(from.1).and_then(|s| s.take()) else { return false };
+        if s.locked() && to.0 != from.0 {
+            self.open_box(from.0).slots[from.1] = Some(s);
+            return false;
+        }
         let k = n.min(s.n).max(1);
         let mut part = s.clone();
         part.n = k;
@@ -372,18 +406,18 @@ impl Stage {
     }
     /// Did anyone see that?
     pub fn caught(&mut self, owner: Id, worth: f32) {
-        let seen: Vec<Id> = self.live.iter().flatten().filter(|a| a.seen.iter().any(|s| s.id == PLAYER && s.sure > 0.5 && s.t < 1.0)).map(|a| a.id).collect();
+        let seen = self.onlookers(&[PLAYER]);
         self.me().practise(Skill::Stealth, 0.4);
         if seen.is_empty() {
             return;
         }
         let town = self.soc.p(seen[0]).town;
-        self.me().wanted += 3.0 + worth * 0.5;
-        self.soc.deed(Deed::Stole, PLAYER, owner, town, None, String::new());
-        let now = self.soc.clock.t;
-        let m = Memory { when: now, act: Deed::Stole, by: PLAYER, to: owner, place: town, feel: -0.45, sure: 1.0, from: 0, note: String::new() };
+        self.soc.deed(Deed::Stole, PLAYER, 0, town, None, String::new());
+        // a loaf is not a cash box
+        let feel = -(0.10 + (3.0 + worth * 0.5) / 34.0).min(1.0);
+        let at = self.you.pos.into();
+        self.soc.wrong(Deed::Stole, PLAYER, owner, feel, at, &seen);
         for w in &seen {
-            self.soc.hear(*w, &m, PLAYER);
             if let Some(a) = self.get_mut(*w) {
                 a.feel("anger", 0.5);
                 a.focus = Focus { at: a.eye(), who: PLAYER, pull: 1.4, until: 1e9 };
@@ -495,7 +529,7 @@ impl Stage {
         self.changed(c);
         let at = Vec3::new(c.0 as f32 + 0.5, c.1 as f32 + 0.4, c.2 as f32 + 0.5);
         self.events.push(Event::Sound { name: dig_sound(s), at, loud: 0.7 });
-        self.noises.push(Noise { at, loud: 7.0, by, dire: false });
+        self.noises.push(Noise { at, loud: 7.0, by, dire: false, plea: Plea::None });
         if keep {
             for mut d in item::drops(s, &mut self.rng) {
                 // seed is seed of something in particular
@@ -837,13 +871,20 @@ impl Stage {
             }
             Verb::Bind => {
                 let with = if self.me().bag.take(CUFFS, 1) > 0 { Bound::Cuffed } else if self.me().bag.take(ROPE_COIL, 1) > 0 { Bound::Tied } else { return Then::Say("Nothing to bind them with.".into()) };
+                if !self.soc.p(id).adult(&self.soc.clock) {
+                    self.give(Stack::new(if with == Bound::Cuffed { CUFFS } else { ROPE_COIL }, 1));
+                    return Then::Say("No. Not a child.".into());
+                }
+                let at = self.get(id).map_or(self.you.pos, |a| a.pos);
                 if let Some(a) = self.get_mut(id) {
                     a.bound = with;
                     a.react = React::Follow { who: PLAYER };
                     a.feel("fear", 0.4);
                 }
+                self.taken(id, PLAYER);
                 if self.soc.p(id).wanted < 6.0 {
-                    self.me().wanted += 12.0;
+                    let seen = self.onlookers(&[PLAYER, id]);
+                    self.soc.wrong(Deed::Seized, PLAYER, id, -0.9, at.into(), &seen);
                 }
                 Then::Nothing
             }
@@ -931,7 +972,13 @@ impl Stage {
             }
             Verb::Play => {
                 self.me().need.fun = (self.me().need.fun + 0.18).min(1.0);
-                self.noises.push(Noise { at, loud: 10.0, by: PLAYER, dire: false });
+                self.noises.push(Noise { at, loud: 10.0, by: PLAYER, dire: false, plea: Plea::None });
+                if q.kind == p::BELL {
+                    // it does not matter who rings it, or why: people come out and look
+                    if let Some(t) = self.soc.land.town_at(q.pos[0] as i32, q.pos[2] as i32).map(|t| t.place) {
+                        self.soc.toll(t, PLAYER);
+                    }
+                }
                 if matches!(d.what, Use::Music(_)) {
                     self.me().practise(Skill::Art, 0.6);
                     for i in 0..self.live.len() {
@@ -995,7 +1042,7 @@ impl Stage {
             }
             Verb::Knock => {
                 self.events.push(Event::Sound { name: "knock", at, loud: 0.8 });
-                self.noises.push(Noise { at, loud: 16.0, by: PLAYER, dire: false });
+                self.noises.push(Noise { at, loud: 16.0, by: PLAYER, dire: false, plea: Plea::None });
                 let eye = self.you.eye;
                 let inside = self.near(at, 14.0).find(|q| q.kind == Being::Person).map(|q| q.id);
                 if let Some(w) = inside {
@@ -1190,6 +1237,9 @@ impl Stage {
         let shop = self.wares(id);
         let (from, to) = if selling { (Box_::Me, shop) } else { (shop, Box_::Me) };
         let Some(s) = self.open_box(from).slots.get(slot).and_then(|s| s.clone()) else { return Err("There is nothing there.".into()) };
+        if s.locked() {
+            return Err("That is round somebody's neck.".into());
+        }
         let n = n.min(s.n).max(1);
         let bill = self.price(id, &s, selling) * n as f32;
         if selling {
@@ -1241,6 +1291,9 @@ impl Stage {
     }
     /// A present. They remember who gave it and what it was worth.
     pub fn gift(&mut self, id: Id, slot: usize) -> Option<String> {
+        if self.me().bag.slots.get(slot)?.as_ref()?.locked() {
+            return None;
+        }
         let s = self.me().bag.slots.get_mut(slot)?.take()?;
         let mut one = s.clone();
         one.n = 1;
@@ -1261,6 +1314,14 @@ impl Stage {
         t.debt -= worth;
         let town = self.soc.p(id).town;
         self.soc.p_mut(id).remember(Memory { when: now, act: Deed::Gift, by: PLAYER, to: id, place: town, feel: 0.3 + joy, sure: 1.0, from: 0, note: name.clone() });
+        let given = self.soc.p(id).given.clone();
+        let mut r = self.rng.fork("gift");
+        let said = super::talk::line(&self.soc, id, PLAYER, &super::talk::Topic::Thanks, &mut r);
+        let q = self.soc.p_mut(id);
+        q.keep_word(now, Voice::Deed, format!("You give {given} {}.", item::some(1, &name)));
+        if q.body.conscious() {
+            q.keep_word(now, Voice::Them, said);
+        }
         Some(name)
     }
 
@@ -1285,11 +1346,10 @@ impl Stage {
 
     /// The player's own body and needs, once a step.
     pub fn keep_you(&mut self, dt: f32) {
-        if self.god {
+        if self.god || self.creative {
             let m = self.me();
             m.need = Needs { food: 1.0, water: 1.0, sleep: 1.0, relief: 1.0, wash: 1.0, company: 1.0, fun: 1.0, comfort: 1.0, safety: 1.0, purpose: 1.0 };
             m.body = super::med::Body { scars: std::mem::take(&mut m.body.scars), ..Default::default() };
-            m.wanted = 0.0;
         }
         if !self.you.here || !self.soc.p(PLAYER).alive() {
             return;
@@ -1322,7 +1382,6 @@ impl Stage {
         }
         let (at, yaw) = (self.you.pos.into(), self.you.yaw);
         let m = self.me();
-        m.wanted = (m.wanted - 0.06 * hours).max(0.0);
         (m.at, m.yaw) = (at, yaw);
     }
 }

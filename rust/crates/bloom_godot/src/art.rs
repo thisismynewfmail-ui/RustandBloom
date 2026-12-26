@@ -8,7 +8,7 @@ use bloom_core::rng::Rng;
 use bloom_core::sound;
 use bloom_core::world::mesh;
 use bloom_core::world::scene;
-use bloom_core::world::glyph;
+use bloom_core::world::{glyph, plate};
 use godot::classes::audio_stream_wav::{Format, LoopMode};
 use godot::classes::{ArrayMesh, AudioStreamWav, Image, ImageTexture, MeshInstance3D, ResourceLoader, Shader, ShaderMaterial};
 use godot::prelude::*;
@@ -27,6 +27,13 @@ impl BloomArt {
     #[func]
     fn glyph(name: GString, size: i32) -> Gd<ImageTexture> {
         conv::texture(&glyph::draw(&name.to_string(), size.clamp(8, 256)), true)
+    }
+
+    /// A brass-rimmed plate (`window log line pill red green chip ...`), so many units
+    /// across, at so many pixels to the unit, with a margin of one unit all round.
+    #[func]
+    fn plate(kind: GString, w: f32, h: f32, px: f32) -> Gd<ImageTexture> {
+        conv::texture(&plate::draw(&kind.to_string(), w.clamp(2.0, 2400.0), h.clamp(2.0, 1400.0), px.clamp(0.5, 4.0)), false)
     }
 
     /// A name for a world.

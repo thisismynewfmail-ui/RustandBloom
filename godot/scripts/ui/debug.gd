@@ -112,7 +112,7 @@ func _draw() -> void:
 		_model(m, Rect2(12, 306, 560, 40 + 34 * mini(m["log"].size(), 9)))
 	if full and not _d.is_empty():
 		_mind(Rect2(size.x - 606, 60, 594, minf(size.y - 260, 640)))
-		_plans(Rect2(12, 306, 300, minf(size.y - 520, 400)))
+		_plans(Rect2(12, 306, 300, minf(size.y - 520, 460)))
 
 
 ## What each step of the simulation goes on: now, and the worst lately.
@@ -140,7 +140,7 @@ func _model(m: Dictionary, r: Rect2) -> void:
 		y += 34
 
 
-## The network: forty senses, twenty-two in between, one leaning to a goal.
+## The network: every sense, what lies between, and a leaning to each goal.
 func _mind(r: Rect2) -> void:
 	draw_style_box(UI.box(Color(0.03, 0.07, 0.09, 0.80), Color(HI, 0.4), 1, 8), r)
 	_say(r.position + Vector2(14, 22), "%s" % _d["name"], 17)
@@ -204,6 +204,20 @@ func _plans(r: Rect2) -> void:
 	if _d.has("eye"):
 		_say(Vector2(r.position.x + 12, y), "%s, %s, %s, light %.2f" % [_d["stance"], _d["act"], _d["react"], _d["lit"]], 12, Color(HI, 0.8))
 		y += 17
+	if _d.has("room"):
+		var where := "free to go" if _d["free"] else "%d squares, %d doors shut to them" % [_d["room"], _d["doors"]]
+		_say(Vector2(r.position.x + 12, y), "%s; %d alike, %.0f%% had enough" % [where, _d["alike"], _d["crowded"] * 100.0], 12, Color(HI, 0.8))
+		y += 15
+		if _d["sure"] > 0.05:
+			_say(Vector2(r.position.x + 12, y), "held? %.0f%%, hope %.0f%%, trying: %s" % [_d["sure"] * 100.0, _d["hope"] * 100.0, _d["ploy"]], 12, UI.BLOOM)
+			y += 15
+			for q in _d["signs"].slice(0, 4):
+				_say(Vector2(r.position.x + 22, y), "%+.1f %s" % [q["v"], q["text"]], 11, Color(HI, 0.7))
+				y += 14
+		if _d["word"] != "":
+			for l in UI.wrap("must tell: " + _d["word"], 12, r.size.x - 24).slice(0, 2):
+				_say(Vector2(r.position.x + 12, y), l, 12, UI.SUN)
+				y += 14
 	for s in _d.get("seen", []):
 		if y > r.end.y - 12:
 			break

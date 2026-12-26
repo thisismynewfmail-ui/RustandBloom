@@ -1,0 +1,51 @@
+# Documentation
+
+For anybody adding to Rust & Bloom, in any order they like. To play the game, read the
+[README at the top](../README.md) instead.
+
+## Start here
+
+| Page | For |
+|---|---|
+| [ARCHITECTURE](ARCHITECTURE.md) | What the parts are, which may talk to which, what runs on which thread |
+| [EXTENDING](EXTENDING.md) | **The rules that keep things from breaking, and a recipe for each kind of thing you might add** |
+| [SAVES](SAVES.md) | What is written down, and how to change it without losing anybody's world |
+| [TESTING](TESTING.md) | Which tests, pictures and measurements to run, and what they should say |
+| [WRITING DOCS](WRITING_DOCS.md) | How to add a page here, and the test that checks you did |
+
+## The systems
+
+**People**
+[minds, needs and choices](systems/minds.md) ·
+[memory of places](systems/memory-of-places.md) ·
+[memory of people and events](systems/memory-of-events.md) ·
+[senses](systems/senses.md) ·
+[noticing one is held](systems/awareness.md) ·
+[company and solitude](systems/company.md) ·
+[feelings and showing them](systems/emotion.md) ·
+[talking and the page it is kept on](systems/talking.md) ·
+[the language model](systems/language-model.md) ·
+[wrongdoing and the watch](systems/law.md)
+
+**Bodies**
+[genes, bodies, clothes and faces](systems/bodies.md) ·
+[animation](systems/animation.md) ·
+[wounds, sickness and fighting](systems/health-and-fighting.md)
+
+**The world**
+[blocks, land, light and weather](systems/world.md) ·
+[peoples, towns and buildings](systems/towns.md) ·
+[beasts and machines](systems/beasts.md) ·
+[plants and water](systems/plants-and-water.md) ·
+[money, work and property](systems/economy.md)
+
+**The player**
+[items, hands and crafting](systems/items-and-hands.md) ·
+[creative mode, capsules and the switches](systems/creative-and-switches.md) ·
+[the collar, the chain and ropes](systems/collar-and-chain.md) ·
+[screens, keys, sounds and the bridge to the engine](systems/screens-and-bridge.md)
+
+## How each page is laid out
+
+Where the code is and where it can be seen in the game; the idea; how it works; **how to add to it,
+step by step; what not to do, and why**; which tests hold it together.

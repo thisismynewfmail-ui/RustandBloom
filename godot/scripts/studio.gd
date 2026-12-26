@@ -17,6 +17,7 @@ func _ready() -> void:
 		"turn": _turn()
 		"crowd": _crowd()
 		"face": _face()
+		"hats": _hats()
 		"match": _match()
 		"strip": _strip()
 		"acts": _acts()
@@ -121,6 +122,21 @@ func _face() -> void:
 	_camera(Vector3(0, 1.45, -3.0), Vector3(0, 1.40, 0), 14.0)
 
 
+## Every kind of hat over three ways of wearing hair.
+func _hats() -> void:
+	var names := ["beret", "strawhat", "fedora", "tophat", "ballcap", "beanie", "bonnet", "coif", "kettlehelm"]
+	var first := int(args.get("cut", "0"))
+	for i in names.size() * 2:
+		var r := _rig()
+		var col := i % names.size()
+		var row := i / names.size()
+		r.build_hatted(names[col], first + row)
+		r.rest_pose(0.16)
+		r.position = Vector3((col - 4) * 0.62, -row * 0.62, row * 0.0)
+		r.rotation_degrees.y = -18.0
+	_camera(Vector3(0, 1.22, -6.0), Vector3(0, 1.12, 0), 27.0)
+
+
 func _crowd() -> void:
 	var tags := ["hearth", "crown", "metro", "kuro", "grau", "yuki", "deep", "salt", "ossu"]
 	var s := int(args.get("seed", "1"))
@@ -143,6 +159,22 @@ const STRIPS := {
 	"hurt": [{"strike": "Chest", "dir": Vector3(0.2, 0, 1), "force": 40.0, "span": 1.2, "view": 35.0, "mood": {"pain": 0.8}}, {"strike": "Head", "dir": Vector3(0.1, 0, 1), "force": 26.0, "span": 1.2, "view": 35.0, "mood": {"pain": 0.9}, "ruined_r": 1.0}, {"speed": 0.8, "hurt_lleg": 0.8, "span": 1.3, "view": 40.0, "mood": {"pain": 0.6}}],
 	"rest": [{"stance": "sit", "view": 60.0, "span": 3.0}, {"stance": "floor", "view": 60.0, "span": 3.0}, {"stance": "side", "seat": 0.0, "view": 60.0, "span": 3.0}],
 	"air": [{"stance": "swim", "speed": 1.0, "view": 80.0, "span": 1.6, "lift": 0.6}, {"stance": "hang", "view": 30.0, "span": 2.4, "lift": 0.5}, {"stance": "fall", "view": 40.0, "span": 1.4, "lift": 0.6}],
+	# feelings let out with the whole body (`passion.rs`), three to a picture
+	"joy": [{"act": "Bounce", "mood": {"joy": 0.7}, "span": 0.8, "view": 30.0}, {"act": "Leap", "mood": {"joy": 1.0}, "span": 2.3, "view": 30.0, "warm": 0.05}, {"act": "Twirl", "mood": {"joy": 0.8}, "span": 1.5, "view": 20.0, "warm": 0.05}],
+	"love": [{"act": "Coy", "mood": {"love": 0.8}, "span": 3.0, "view": 25.0}, {"act": "Swoon", "mood": {"love": 0.9}, "span": 3.4, "view": 25.0, "warm": 0.05}, {"act": "Preen", "mood": {"pride": 0.8}, "span": 4.0, "view": 25.0}],
+	"sad": [{"act": "Droop", "mood": {"sadness": 0.7}, "span": 4.0, "view": 40.0}, {"act": "WipeTears", "mood": {"sadness": 0.8}, "span": 2.4, "view": 25.0, "warm": 0.05}, {"act": "Wail", "stance": "kneel", "mood": {"grief": 0.9}, "span": 2.6, "view": 40.0}],
+	"despair": [{"act": "Despair", "stance": "crawl", "mood": {"sadness": 1.0}, "span": 3.2, "view": 60.0}, {"act": "HoldHead", "stance": "floor", "mood": {"sadness": 0.9}, "span": 3.0, "view": 40.0}, {"act": "HugSelf", "stance": "side", "seat": 0.0, "mood": {"sadness": 1.0}, "span": 3.0, "view": 60.0}],
+	"rage": [{"act": "Stomp", "mood": {"anger": 0.8}, "span": 2.0, "view": 35.0, "warm": 0.05}, {"act": "Rage", "mood": {"anger": 1.0}, "span": 2.2, "view": 35.0, "warm": 0.05}, {"act": "TearHair", "mood": {"anger": 0.9}, "span": 2.0, "view": 25.0}],
+	"cross": [{"act": "Tap", "mood": {"anger": 0.5}, "span": 1.2, "view": 30.0}, {"act": "Fume", "mood": {"anger": 0.7}, "span": 2.0, "view": 30.0}, {"act": "KickDirt", "mood": {"anger": 0.6}, "span": 1.3, "view": 60.0, "warm": 0.05}],
+	"fear": [{"act": "Tremble", "mood": {"fear": 0.8}, "span": 1.0, "view": 25.0}, {"act": "BackOff", "mood": {"fear": 0.8}, "span": 2.0, "view": 60.0, "warm": 0.05}, {"act": "Rock", "stance": "floor", "mood": {"fear": 1.0}, "span": 2.4, "view": 50.0}],
+	"shame": [{"act": "HideFace", "mood": {"shame": 0.9}, "span": 3.0, "view": 25.0}, {"act": "Gasp", "mood": {"surprise": 1.0}, "span": 1.6, "view": 25.0, "warm": 0.05}, {"act": "Retch", "mood": {"disgust": 0.9}, "span": 2.4, "view": 60.0, "warm": 0.05}],
+	"dull": [{"act": "Slouch", "mood": {"boredom": 0.7}, "span": 6.0, "view": 25.0}, {"act": "Sigh", "mood": {"boredom": 0.6}, "span": 2.8, "view": 25.0, "warm": 0.05}, {"act": "Fidget", "mood": {"shame": 0.5}, "span": 3.0, "view": 25.0}],
+	"glad": [{"act": "FistPump", "mood": {"joy": 0.8, "pride": 0.6}, "span": 1.0, "view": 25.0, "warm": 0.05}, {"act": "Cheer", "mood": {"joy": 0.9}, "span": 1.0, "view": 25.0}, {"act": "Laugh", "mood": {"joy": 0.9}, "span": 0.7, "view": 25.0}],
+	"held": [{"act": "Pound", "mood": {"fear": 0.7}, "span": 1.0, "view": 60.0, "reach": Vector3(0, 1.2, -0.55)}, {"act": "Beg", "stance": "kneel", "mood": {"fear": 0.8}, "span": 2.4, "view": 40.0}, {"act": "Claw", "mood": {"fear": 0.8}, "span": 1.4, "view": 60.0, "reach": Vector3(0, 0.8, -0.5)}],
+	"iron": [{"act": "Collar", "mood": {"surprise": 0.6, "fear": 0.4}, "span": 2.0, "view": 25.0}, {"act": "Heave", "mood": {"anger": 0.7}, "span": 1.4, "view": 60.0, "reach": Vector3(0, 1.15, -0.45)}, {"act": "Dizzy", "mood": {"surprise": 0.4}, "span": 2.4, "view": 25.0}],
+	# the same walk in four states of mind
+	"gait": [{"speed": 1.3, "span": 1.05, "view": 80.0, "mood": {"joy": 0.95}}, {"speed": 0.8, "span": 1.3, "view": 80.0, "mood": {"sadness": 0.95}}, {"speed": 1.7, "span": 0.95, "view": 80.0, "mood": {"anger": 0.95}}],
+	"gait2": [{"speed": 1.2, "span": 1.05, "view": 80.0, "mood": {"fear": 0.95}}, {"speed": 0.9, "span": 1.2, "view": 80.0, "mood": {"shame": 0.95}}, {"speed": 1.2, "span": 1.05, "view": 80.0, "mood": {"pride": 0.95}}],
 	"down": [{"stance": "kneel", "view": 50.0, "span": 3.0}, {"stance": "lie", "seat": 0.0, "view": 60.0, "span": 3.0}, {"stance": "down", "seat": 0.0, "view": 60.0, "span": 3.0}],
 }
 

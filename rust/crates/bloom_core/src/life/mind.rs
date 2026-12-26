@@ -59,6 +59,10 @@ goals! {
     Guard "keep watch" (2.0 5.0) [purpose 0.10];
     Trade "carry goods to another town" (6.0 60.0) [purpose 0.08];
     Hide "stay out of sight" (0.4 2.5) [safety 0.3];
+    // (what comes after here was added later. Add to the end: minds are saved by position)
+    Solitude "get away from everybody" (0.5 2.2) [comfort 0.18, fun 0.10];
+    Report "tell somebody what they saw" (0.1 0.25) [];
+    Captive "wait for a chance" (0.6 1.6) [company 0.02];
 }
 pub const NG: usize = Goal::ALL.len();
 
@@ -81,6 +85,9 @@ pub struct Errand {
     /// the notice this answers, if any
     #[serde(default)]
     pub task: u32,
+    /// at a run
+    #[serde(default)]
+    pub haste: bool,
 }
 
 /// What the moment looks like from inside one head.
@@ -99,10 +106,10 @@ pub struct Moment {
     pub sites: bool,
 }
 
-const NI: usize = 40;
+const NI: usize = 42;
 const NH: usize = 22;
 
-/// Forty senses in, twenty-two hidden, one leaning per goal out.
+/// Forty-two senses in, twenty-two hidden, one leaning per goal out.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Net {
     a: Vec<f32>,
@@ -122,6 +129,25 @@ impl Net {
         let mut r = Rng::new(seed);
         let k = (1.0 / NI as f32).sqrt();
         Net { a: (0..NH * (NI + 1)).map(|_| r.normal(0.0, k)).collect(), b: (0..NG * (NH + 1)).map(|_| r.normal(0.0, 0.04)).collect(), seen: 0, surprise: 0.1 }
+    }
+    /// Make room for senses and goals added since this one was saved. What it had learned it
+    /// keeps; to whatever is new it has no opinion yet. This holds only as long as both lists
+    /// are added to at the end.
+    pub fn fit(&mut self) {
+        let was = self.a.len() / NH;
+        if was != NI + 1 && was > 1 && self.a.len() % NH == 0 {
+            let mut a = Vec::with_capacity(NH * (NI + 1));
+            for row in self.a.chunks(was) {
+                let (w, bias) = row.split_at(was - 1);
+                a.extend((0..NI).map(|i| w.get(i).copied().unwrap_or(0.0)));
+                a.push(bias[0]);
+            }
+            self.a = a;
+        }
+        self.b.resize(NG * (NH + 1), 0.0);
+        if self.a.len() != NH * (NI + 1) {
+            *self = Net::new(self.seen);
+        }
     }
     pub fn think(&self, x: [f32; NI]) -> Thought {
         let mut h = [0.0; NH];
@@ -161,10 +187,10 @@ impl Net {
     }
 }
 
-/// What each of the forty means, for whoever is looking in.
+/// What each of them means, for whoever is looking in.
 pub const SENSES: [&str; NI] = [
     "hunger", "thirst", "tiredness", "bladder", "grime", "loneliness", "dullness", "discomfort", "danger", "aimlessness", "joy", "sadness", "anger", "fear", "grief", "boredom", "love", "shame",
-    "morning", "noon", "on shift", "day off", "rain", "cold", "dark", "alarm", "outgoing", "careful", "curious", "fierce", "night owl", "restraint", "open", "money", "wounds", "drink", "young", "old", "married", "employed",
+    "morning", "noon", "on shift", "day off", "rain", "cold", "dark", "alarm", "outgoing", "careful", "curious", "fierce", "night owl", "restraint", "open", "money", "wounds", "drink", "young", "old", "married", "employed", "crowded", "shut in",
 ];
 
 pub fn senses(p: &Person, ph: &Pheno, c: &Clock, m: &Moment) -> [f32; NI] {
@@ -179,7 +205,7 @@ pub fn senses(p: &Person, ph: &Pheno, c: &Clock, m: &Moment) -> [f32; NI] {
         f.joy, f.sadness, f.anger, f.fear, f.grief, f.boredom, f.love, f.shame,
         a.sin(), a.cos(), b(on_shift(p, m)), b(day_off(p, m.weekday)), m.rain, m.cold, b(m.dark), m.alarm,
         t.extra, t.consc, t.novelty, t.aggro, t.chrono * 2.0 - 1.0, t.self_control, t.open,
-        (p.coins + 1.0).ln() / 8.0, p.body.plight(), p.body.drunk, b(age < 18.0), b(age > 62.0), b(p.partner != 0), b(p.post.is_some()),
+        (p.coins + 1.0).ln() / 8.0, p.body.plight(), p.body.drunk, b(age < 18.0), b(age > 62.0), b(p.partner != 0), b(p.post.is_some()), p.crowded, p.plight.as_ref().map_or(0.0, |q| q.sure),
     ]
 }
 
@@ -234,6 +260,9 @@ pub fn weigh(p: &Person, ph: &Pheno, c: &Clock, m: &Moment, t: &Thought) -> Vec<
     let foul = m.rain * 0.7 + (m.cold - 0.6).max(0.0);
     let poor = (1.0 - p.coins / 14.0).clamp(0.0, 1.0);
     let ill = p.body.plight();
+    // what is left of their patience with other people, and what is over the brim
+    let (full, over) = (p.crowded, (p.crowded - 0.5).max(0.0) * 2.0);
+    let some = |x: f32| x * (1.0 - 0.85 * full) - over * 0.55;
     let mut out: Vec<(Goal, f32, &'static str)> = Vec::with_capacity(NG);
     for g in Goal::ALL.iter().copied() {
         let (u, why): (f32, &'static str) = match g {
@@ -252,9 +281,9 @@ pub fn weigh(p: &Person, ph: &Pheno, c: &Clock, m: &Moment, t: &Thought) -> Vec<
             Goal::Explore if p.role == Role::Explorer => (0.70 + 0.22 * q.novelty - ill * 1.5 - foul * 0.6 - m.dark as u8 as f32 * 0.9, "the edge of the map"),
             Goal::Guard | Goal::Build | Goal::Forage | Goal::Trade | Goal::Explore => continue,
             Goal::Rest => (pang(n.comfort) * 0.7 + (0.4 - p.body.wind).max(0.0) + ill * 0.6 + if age > 62.0 { 0.12 } else { 0.0 }, "tired feet"),
-            Goal::Chat => (pang(n.company) * 0.75 + 0.10 * q.extra + if m.friend { 0.12 } else { 0.0 } + f.surprise * 0.3 + f.fear * 0.15, "wants to talk"),
+            Goal::Chat => (some(pang(n.company) * 0.75 + 0.10 * q.extra + if m.friend { 0.12 } else { 0.0 } + f.surprise * 0.3 + f.fear * 0.15), if n.company < 0.2 { "has not spoken to a soul all day" } else { "wants to talk" }),
             Goal::Drinkup if minor => continue,
-            Goal::Drinkup => (evening * (0.42 + 0.16 * q.extra + pang(n.fun) * 0.5 + pang(n.company) * 0.3 + f.sadness * 0.15) - poor * 0.5 - foul * 0.12 - if shift { 0.6 } else { 0.0 }, "the lamps are lit at the tavern"),
+            Goal::Drinkup => (some(evening * (0.42 + 0.16 * q.extra + pang(n.fun) * 0.5 + pang(n.company) * 0.3 + f.sadness * 0.15)) - poor * 0.5 - foul * 0.12 - if shift { 0.6 } else { 0.0 }, "the lamps are lit at the tavern"),
             Goal::Fun => (pang(n.fun) * 0.75 + f.boredom * 0.35 + evening * 0.12 - poor * 0.15 - if shift { 0.45 } else { 0.0 }, "bored"),
             Goal::Read if age < 7.0 => continue,
             Goal::Read => (pang(n.fun) * 0.4 + 0.12 * q.open + foul * 0.25 + if p.has_tag("bookish") { 0.25 } else { 0.0 } - if shift { 0.4 } else { 0.0 }, "a good book"),
@@ -265,10 +294,10 @@ pub fn weigh(p: &Person, ph: &Pheno, c: &Clock, m: &Moment, t: &Thought) -> Vec<
             Goal::Play => (pang(n.fun) * 0.95 + 0.30 - foul * 0.4 - if shift { 0.5 } else { 0.0 } - m.dark as u8 as f32 * 0.4, "it is more fun than anything"),
             Goal::Court if minor || !m.sweetheart => continue,
             Goal::Court => (0.18 + f.love * 0.5 + 0.12 * q.passion + pang(n.company) * 0.4 + evening * 0.2 - if shift { 0.7 } else { 0.0 }, "cannot stop thinking of them"),
-            Goal::Visit => (pang(n.company) * 0.5 + 0.08 * q.bond + if m.friend { 0.10 } else { -0.2 } - if shift { 0.6 } else { 0.0 } - foul * 0.15, "has not seen them in a while"),
+            Goal::Visit => (some(pang(n.company) * 0.5 + 0.08 * q.bond) + if m.friend { 0.10 } else { -0.2 } - if shift { 0.6 } else { 0.0 } - foul * 0.15, "has not seen them in a while"),
             Goal::Shop if minor => continue,
             Goal::Shop => (0.10 + (0.5 - larder(p)).max(0.0) * 0.8 + shabby(p) * 0.35 - poor * 0.4 - if shift { 0.5 } else { 0.0 } - if (8.5..19.0).contains(&m.hour) { 0.0 } else { 0.6 }, "the cupboard is bare"),
-            Goal::Stroll => (pang(n.fun) * 0.35 + 0.08 + 0.10 * q.novelty + f.boredom * 0.2 - foul * 0.6 - if shift { 0.5 } else { 0.0 } - m.dark as u8 as f32 * 0.25, "a turn about the town"),
+            Goal::Stroll => (pang(n.fun) * 0.35 + 0.08 + 0.10 * q.novelty + f.boredom * 0.2 + over * 0.25 - foul * 0.6 - if shift { 0.5 } else { 0.0 } - m.dark as u8 as f32 * 0.25, "a turn about the town"),
             Goal::Beg if minor || p.coins > 6.0 => continue,
             Goal::Beg => (poor * 0.4 + pang(n.food) * 0.4 + if p.role == Role::Beggar { 0.35 } else { -0.35 } - f.shame * 0.3 - 0.1 * q.consc, "nothing left to sell"),
             Goal::Steal if minor => continue,
@@ -278,6 +307,12 @@ pub fn weigh(p: &Person, ph: &Pheno, c: &Clock, m: &Moment, t: &Thought) -> Vec<
             Goal::Heal if ill < 0.12 => continue,
             Goal::Heal => (ill * 2.4, "hurt"),
             Goal::Hide if m.alarm < 0.1 && n.safety > 0.5 => continue,
+            Goal::Solitude if full < 0.45 => continue,
+            // even at work there comes a point where one has to stand outside for a minute
+            Goal::Solitude => (over * 1.35 + (full - 0.45) * 0.5 + f.anger * 0.2 - pang(n.company) * 0.5 - foul * 0.2 - if shift { 0.65 } else { 0.0 }, if full > 0.85 { "cannot bear another minute of anybody" } else { "has had enough of people for now" }),
+            Goal::Captive => continue,
+            Goal::Report if p.word.is_none() => continue,
+            Goal::Report => (p.word.as_ref().map_or(0.0, |w| 1.7 + (super::law::price(&w.m) / 40.0).min(1.0) * 1.2 + w.ring as u8 as f32 * 2.0 - ((c.t - w.m.when) / crate::time::HOUR) as f32 * 0.05), if p.word.as_ref().is_some_and(|w| w.ring) { "everybody has to be told" } else { "somebody has to be told" }),
             Goal::Hide => ((1.0 - n.safety) * 0.9 + m.alarm * (1.2 - if p.role.armed() { 1.0 } else { 0.0 }) + 0.2 * q.neuro, "it is not safe out there"),
         };
         let habit = p.habit.get(g as usize).copied().unwrap_or(0.0);
@@ -315,8 +350,10 @@ pub fn spend(p: &mut Person, ph: &Pheno, g: Goal, hours: f32) {
         k = [0.45, 0.4, 0.0, 0.35, 0.4, 0.0, 0.0, 0.0, 1.0, 0.0];
     } else {
         k[0] = ph.med.metab.clamp(0.6, 1.5);
-        k[5] = (1.0 + 0.35 * q.extra).clamp(0.4, 1.8);
-        k[6] = (1.0 + 0.25 * q.novelty).clamp(0.5, 1.6);
+        // being alone tells on some sooner than on others (see `presence`)
+        k[5] = super::presence::Social::of(p, ph, 30.0).pine;
+        // too many people is dull, and so is nobody at all
+        k[6] = (1.0 + 0.25 * q.novelty).clamp(0.5, 1.6) * (1.0 + 0.9 * (p.crowded - 0.4).max(0.0) + 1.2 * (0.35 - p.need.company).max(0.0));
         k[9] = (1.0 + 0.25 * q.consc).clamp(0.5, 1.6);
         if matches!(g, Goal::Work | Goal::Build | Goal::Guard | Goal::Forage) {
             k[2] = 1.25;
@@ -324,10 +361,12 @@ pub fn spend(p: &mut Person, ph: &Pheno, g: Goal, hours: f32) {
             k[7] = 1.3;
         }
     }
+    let was = p.need;
     p.need.drain(hours, &k);
     for (n, v) in g.gives() {
         p.need.add(n, v * hours);
     }
+    p.need = held(p.fate, was, p.need);
     let l = p.need.list();
     // feelings settle toward what life is like
     let tired = 1.0 - l[2];
@@ -337,7 +376,8 @@ pub fn spend(p: &mut Person, ph: &Pheno, g: Goal, hours: f32) {
     to.sadness = ((0.42 - l[5]) * 0.8 + (0.35 - l[9]) * 0.5 + 0.08 * q.neuro).clamp(0.0, 0.7);
     to.anger = ((0.3 - l[0]) * 0.8 + tired * 0.15 * (1.0 + q.aggro)).clamp(0.0, 0.5);
     to.fear = ((0.6 - l[8]) * 1.1 + 0.05 * q.neuro).clamp(0.0, 0.9);
-    to.boredom = ((0.4 - l[6]) * 1.2).clamp(0.0, 0.8);
+    to.boredom = ((0.4 - l[6]) * 1.2 + (p.crowded - 0.6).max(0.0) * 0.9 + (0.2 - l[5]).max(0.0) * 1.2).clamp(0.0, 0.8);
+    to.anger = (to.anger + (p.crowded - 0.75).max(0.0) * 0.8 * (1.0 + 0.5 * q.aggro).max(0.2)).min(0.6);
     to.shame = (p.wear.exposure() - 0.3).max(0.0) * 0.8;
     to.pain = p.body.pain.min(1.0) * 0.8;
     to.love = p.mood.love;
@@ -350,6 +390,30 @@ pub fn spend(p: &mut Person, ph: &Pheno, g: Goal, hours: f32) {
     p.mood.grief = keep(p.mood.grief, 9.0);
     p.mood.surprise = keep(p.mood.surprise, 0.02);
     p.mood.disgust = keep(p.mood.disgust, 0.05);
+}
+
+/// An empty belly eats the rest of somebody, and thirst is quicker. It is a long business,
+/// and only those who cannot get out to do anything about it come to the end of it.
+pub fn famine(p: &mut Person, hours: f32) {
+    if p.fate.sated || p.fate.paused || p.plight.as_ref().is_none_or(|q| q.sure < 0.4) {
+        return;
+    }
+    if p.need.water <= 0.0 {
+        p.body.blood = (p.body.blood - 0.014 * hours).max(0.0);
+    }
+    if p.need.food <= 0.0 {
+        p.body.blood = (p.body.blood - 0.004 * hours).max(0.0);
+        p.muscle = (p.muscle - 0.004 * hours).max(0.02);
+        p.fat = (p.fat - 0.006 * hours).max(0.01);
+    }
+}
+
+/// Needs as the gardener's switches leave them. Nobody it is done to can tell.
+pub fn held(f: super::person::Fate, was: Needs, now: Needs) -> Needs {
+    if f.paused {
+        return was;
+    }
+    if f.sated { Needs { food: 1.0, water: 1.0, ..now } } else { now }
 }
 
 /// Compare how it went with how it was expected to go, and be changed by it.
@@ -432,6 +496,44 @@ mod tests {
         let low: f32 = who.iter().map(|p| p.need.list().iter().copied().fold(1.0, f32::min)).sum::<f32>() / who.len() as f32;
         eprintln!("lowest need on average {low:.2}; net saw {} outcomes, surprise {:.3}; {:.0}% of sleep is at night", net.seen, net.surprise, night[1] / (night[0] + night[1]) * 100.0);
         assert!(low > 0.12 && night[1] > night[0] * 2.0);
+    }
+
+    /// A mind saved before there were as many senses or goals goes on where it left off.
+    #[test]
+    fn older_minds_still_fit() {
+        let mut n = Net::new(3);
+        let mut x = [0.0; NI];
+        (x[0], x[7]) = (0.6, 0.3);
+        let (ni, ng) = (NI - 2, NG - 2);
+        let was = n.think(x);
+        // as it would have been written with two fewer of each
+        n.a = n.a.chunks(NI + 1).flat_map(|r| r[..ni].iter().copied().chain([r[NI]]).collect::<Vec<_>>()).collect();
+        n.b.truncate(ng * (NH + 1));
+        n.fit();
+        let now = n.think(x);
+        assert!((0..ng).all(|g| (was.y[g] - now.y[g]).abs() < 1e-6) && now.y[ng..].iter().all(|v| *v == 0.0));
+    }
+
+    /// Paused, nothing they need moves, but the day still leaves its mark on how they feel.
+    #[test]
+    fn a_paused_need_is_not_a_paused_heart() {
+        let clock = Clock::new(612, 4);
+        let mut r = Rng::new(4);
+        let mut p = folk::newborn(folk::founder(HEARTH, true, 5, &mut r), HEARTH, "Test", clock.t - 30.0 * clock.year_days() as f64 * crate::time::DAY, 0, &mut r);
+        let ph = p.pheno();
+        p.need = Needs { food: 0.2, water: 0.3, fun: 0.1, ..Default::default() };
+        p.mood.pride = 0.8;
+        p.fate.paused = true;
+        let was = p.need;
+        let mut free = p.clone();
+        free.fate.paused = false;
+        spend(&mut p, &ph, Goal::Work, 3.0);
+        spend(&mut free, &ph, Goal::Work, 3.0);
+        assert_eq!(p.need, was);
+        assert!(p.mood.boredom > 0.1 && (p.mood.pride - free.mood.pride).abs() < 1e-6, "{:?}", p.mood);
+        p.fate = super::super::person::Fate { sated: true, ..Default::default() };
+        spend(&mut p, &ph, Goal::Work, 3.0);
+        assert!(p.need.food == 1.0 && p.need.water == 1.0 && p.need.sleep < was.sleep);
     }
 
     #[test]

@@ -336,7 +336,20 @@ impl Land {
                 });
             }
         });
-        let towns: Vec<Arc<Town>> = out.into_iter().map(|t| t.into_inner().expect("every town was planned")).collect();
+        let towns = out.into_iter().map(|t| t.into_inner().expect("every town was planned")).collect();
+        Land::of(map, history, roads, towns)
+    }
+
+    /// The same, with towns that were laid out before now (`atlas`).
+    pub fn again(map: Arc<Map>, history: History, towns: Vec<Town>) -> Result<Land, String> {
+        if towns.len() != history.places.len() {
+            return Err(format!("the map shows {} places and the chronicle speaks of {}", towns.len(), history.places.len()));
+        }
+        let roads = Roads::lay(&map, &history);
+        Ok(Land::of(map, history, roads, towns.into_iter().map(Arc::new).collect()))
+    }
+
+    fn of(map: Arc<Map>, history: History, roads: Roads, towns: Vec<Arc<Town>>) -> Land {
         let mut index = vec![vec![]; (MAP * MAP) as usize];
         for (i, t) in towns.iter().enumerate() {
             for cz in t.z0.div_euclid(32)..=(t.z0 + t.n).div_euclid(32) {

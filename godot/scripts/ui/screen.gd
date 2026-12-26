@@ -13,6 +13,7 @@ var held := {}  # box, i, n, item: what the cursor carries
 var frees := true  # does it want the mouse
 var stops := false  # does the world stand still for it
 var keeps_hud := false
+var keeps_dials := false  # the two round ones in the corners stay where they are
 
 var _hot := []
 var _warm := {}
@@ -187,6 +188,12 @@ func toggle(id: String, r: Rect2, label: String, on: bool, fn: Callable, tip := 
 	hot(id, r, fn.bind(not on), tip)
 
 
+## Put the cursor in a field.
+func write_in(id: String) -> void:
+	if _fields.has(id):
+		_fields[id].grab_focus()
+
+
 ## Is anybody typing?
 func typing() -> bool:
 	for k in _fields:
@@ -196,8 +203,10 @@ func typing() -> bool:
 
 
 ## Somewhere to type. `fn` gets the text whenever it changes; `enter` when it is meant.
-func field(id: String, r: Rect2, text: String, fn: Callable, hint := "", secret := false, enter := Callable()) -> void:
-	UI.well(self, r, 8)
+## `look`: another `font`, `size` or `bare`, when whoever asks draws the frame themselves.
+func field(id: String, r: Rect2, text: String, fn: Callable, hint := "", secret := false, enter := Callable(), look := {}) -> void:
+	if not look.get("bare", false):
+		UI.well(self, r, 8)
 	_used[id] = true
 	var e: LineEdit
 	if _fields.has(id):
@@ -209,17 +218,19 @@ func field(id: String, r: Rect2, text: String, fn: Callable, hint := "", secret 
 		e.secret = secret
 		for k in ["normal", "focus", "read_only"]:
 			e.add_theme_stylebox_override(k, StyleBoxEmpty.new())
-		e.add_theme_font_override("font", UI.font())
-		e.add_theme_font_size_override("font_size", 17)
-		e.add_theme_color_override("font_color", UI.PAPER)
+		e.add_theme_font_override("font", look.get("font", UI.font()))
+		e.add_theme_font_size_override("font_size", look.get("size", 17))
+		e.add_theme_color_override("font_color", look.get("tone", UI.PAPER))
 		e.add_theme_color_override("caret_color", UI.BRASS)
-		e.add_theme_color_override("font_placeholder_color", Color(UI.PALE, 0.45))
+		e.add_theme_color_override("font_placeholder_color", look.get("faint", Color(UI.PALE, 0.45)))
 		e.text_changed.connect(fn)
 		if enter.is_valid():
 			e.keep_editing_on_text_submit = true
 			e.text_submitted.connect(func(_t): enter.call())
 		add_child(e)
 		_fields[id] = e
+	if e.placeholder_text != hint:
+		e.placeholder_text = hint
 	if e.text != text and (not e.has_focus() or text == ""):
 		e.text = text
 	e.position = r.position + Vector2(9, 0)
@@ -393,6 +404,21 @@ func para(at: Vector2, s: String, width: float, px := 16, col := UI.PAPER, most 
 	for i in mini(v.size(), most):
 		UI.text(self, at + Vector2(0, (i + 1) * px * 1.38), v[i], px, col)
 	return mini(v.size(), most) * px * 1.38
+
+
+## Cut into lines no wider than there is room for, in any typeface.
+static func fold(s: String, f: Font, px: int, wide: float) -> PackedStringArray:
+	var out := PackedStringArray()
+	var line := ""
+	for w in s.split(" "):
+		var t := w if line == "" else line + " " + w
+		if f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > wide and line != "":
+			out.append(line)
+			line = w
+		else:
+			line = t
+	out.append(line)
+	return out
 
 
 func dim(a := 0.55) -> void:

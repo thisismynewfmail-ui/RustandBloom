@@ -4,6 +4,13 @@ extends Screen
 const TOOLS := [["hand", "hand", "Move people"], ["pose", "person", "Set a figure"], ["rope", "rope", "Ropes and chains"], ["people", "plus", "Somebody new"], ["beasts", "ghost", "Animals and machines"], ["house", "house", "Raise a building"], ["blocks", "hammer", "Lay blocks"], ["items", "crate", "Furniture and things"], ["erase", "bin", "Take away"], ["sky", "sun", "Hour and weather"]]
 const FOLK := ["Hearth", "Crown", "Metro", "Kuro", "Grau", "Yuki", "Deep", "Salt", "Ossu"]
 const PARTS := ["wrists", "waist", "chest", "ankles"]
+## Switches that decide what may happen to people: what the world calls them, what the page
+## calls them, a picture, and what they do. (`garden::SWITCHES`)
+const SWITCHES := [
+	["god", "God Mode", "star", "They can be hurt and will act it, but mend a point a second, never drop below one, and never faint"],
+	["paused", "Paused", "clock", "Their meters are paused: hunger, sleep, company and the rest stand still. They do not know it, and nothing else about them changes"],
+	["sated", "No hunger", "food", "No hunger and no thirst: food and water stay full. Everything else runs as it always does"],
+]
 
 var tool := "hand"
 var focus := Vector3.ZERO
@@ -15,6 +22,7 @@ var chosen := 0
 var who := {}
 var run := 0  # 0 still, 1 life, 2 fast
 var god := false
+var decrees := {}
 
 var culture := 0
 var male := false
@@ -56,6 +64,7 @@ func begin(_o: Dictionary) -> void:
 	p.hovering = true
 	world.garden(true)
 	god = world.is_god()
+	decrees = world.decrees()
 	designs = BloomWorld.designs(culture)
 	blocks = BloomWorld.blocks()
 	items = world.all_items()
@@ -293,14 +302,21 @@ func _found() -> Array:
 
 func paint() -> void:
 	modulate.a = clampf(age / 0.15, 0.0, 1.0)
-	var bar := Rect2(14, 14, 100, TOOLS.size() / 2 * 48 + 160)
+	var bar := Rect2(14, 14, 100, TOOLS.size() / 2 * 48 + 232)
 	UI.panel(self, bar, 18)
 	hot("bar", bar, Callable())
 	for i in TOOLS.size():
 		var t: Array = TOOLS[i]
 		knob("tool" + t[0], bar.position + Vector2(28 + (i % 2) * 44, 32 + (i / 2) * 46), 18, t[1], func(): tool = t[0]; _from = null, tool == t[0], t[2])
-	knob("god", bar.position + Vector2(72, 32 + (TOOLS.size() / 2) * 46), 18, "star", func(): god = not god; world.god(god), god, "God mode: nothing hurts, nothing is wanted, everything breaks", UI.BRASS)
-	var y := bar.position.y + 46 + (TOOLS.size() / 2 + 1) * 46 - 18
+	var row := 32 + (TOOLS.size() / 2) * 46
+	knob("god", bar.position + Vector2(28, row), 18, "crown", func(): god = not god; world.god(god), god, "Your own God Mode: nothing hurts, nothing is wanted, everything breaks", UI.BRASS)
+	knob("flower", bar.position + Vector2(72, row), 18, "bloom", func(): game.creative(not game.hud.me.get("creative", false)), game.hud.me.get("creative", false), "Creative mode (%s)" % Prefs.hint("creative"), UI.BLOOM.darkened(0.2))
+	# and the same three for everybody there is
+	UI.text(self, bar.position + Vector2(50, row + 40), "Everybody", 13, UI.PALE, "bold", 1)
+	for i in SWITCHES.size():
+		var q: Array = SWITCHES[i]
+		knob("all" + q[0], bar.position + Vector2(20 + i * 30, row + 58), 12, q[2], _ordain.bind(0, q[0]), decrees.get(q[0], false), "%s, for everybody alive and to come: %s" % [q[1], q[3].substr(0, 1).to_lower() + q[3].substr(1)], UI.BRASS if i == 0 else UI.ENAMEL)
+	var y := bar.position.y + 46 + (TOOLS.size() / 2 + 1) * 46 + 50
 	for i in 3:
 		knob("run%d" % i, bar.position + Vector2(20 + i * 30, y + 10), 12, ["pause", "play", "faster"][i], _run.bind(i), run == i, ["Held still, and weightless", "Let it live", "Five times as fast"][i])
 	knob("shut", bar.position + Vector2(50, y + 44), 14, "door", close, false, "Back into your own eyes", UI.RUST)
@@ -364,7 +380,7 @@ func _panel(r: Rect2) -> void:
 		"beasts":
 			var v := BloomWorld.creatures()
 			rows("be", Rect2(x, y, w, r.end.y - y - 60), v.size(), 29.0, func(i, b): button("e%d" % i, b.grow_individual(0, 0, -4, -4), v[i], func(): beast = i, {"on": beast == i}))
-			button("raid", Rect2(x, r.end.y - 46, w, 32), "Ring the bell for them", func(): world.raid(), {"icon": "bell", "tone": UI.RUST})
+			button("raid", Rect2(x, r.end.y - 46, w, 32), "Send for the night shift", func(): world.raid(), {"icon": "bell", "tone": UI.RUST})
 		"house":
 			y += _cultures(Vector2(x, y), w)
 			slider("tier", Rect2(x, y + 4, 130, 30), tier, 0.0, 4.0, func(v): tier = int(v), ["hovel", "plain", "decent", "handsome", "grand"][tier], 1.0)
@@ -450,6 +466,12 @@ func _inspect(r: Rect2) -> void:
 	var posed: bool = world.is_posed(chosen)
 	button("wake", Rect2(x, y, w, 32), "Give them back their mind" if posed else "They are themselves", func(): world.waken(chosen), {"icon": "mind", "off": not posed, "tone": UI.BLOOM.darkened(0.3)})
 	y += 40
+	# side by side: what may happen to this one
+	var fate: Dictionary = who["fate"]
+	for i in SWITCHES.size():
+		var q: Array = SWITCHES[i]
+		button("sw%d" % i, Rect2(x + i * (w / 3.0), y, w / 3.0 - 6, 32), q[1], _ordain.bind(chosen, q[0]), {"on": fate[q[0]], "icon": q[2], "size": 13, "tip": q[3]})
+	y += 40
 	for i in 4:
 		button("do%d" % i, Rect2(x + i * (w / 4.0), y, w / 4.0 - 6, 30), ["Heal", "Kill", "Follow", "Enrich"][i], _act_on.bind(i), {"tone": UI.RUST if i == 1 else UI.ENAMEL})
 	y += 42
@@ -458,7 +480,14 @@ func _inspect(r: Rect2) -> void:
 		var p := Vector2(x + (i % 2) * (w * 0.5), y + (i / 2) * 27)
 		UI.icon(self, p + Vector2(9, 12), Hud.NEEDS[i][1], 19)
 		slider("n%d" % i, Rect2(p + Vector2(26, 0), Vector2(w * 0.5 - 50, 24)), needs[i]["v"], 0.0, 1.0, _need.bind(needs[i]["name"]))
-	y += 142
+		hot("nt%d" % i, Rect2(p, Vector2(22, 24)), Callable(), String(needs[i]["name"]).capitalize())
+	y += 139
+	# the other half of company: how much of it they have had
+	UI.icon(self, Vector2(x + 9, y + 12), "people", 19)
+	slider("crowd", Rect2(x + 26, y, w * 0.5 - 50, 24), who["crowded"], 0.0, 1.0, _need.bind("crowded"))
+	UI.text(self, Vector2(x + w * 0.5, y + 17), "tired of people" if who["crowded"] > 0.6 else ("pining for them" if needs[5]["v"] < 0.3 else "easy in company"), 13, UI.PALE)
+	hot("ct", Rect2(x, y, 22, 24), Callable(), "How much of other people they have had: it wears off alone. %s" % _sociable(who["warm"]))
+	y += 30
 	var moods: Array = who["moods"]
 	for i in moods.size():
 		var p := Vector2(x + (i % 2) * (w * 0.5), y + (i / 2) * 27)
@@ -498,8 +527,23 @@ func _wear(slot: String, off: bool) -> void:
 	who = world.person(chosen)
 
 
+## What sort of company they are, in a few words.
+static func _sociable(v: float) -> String:
+	return ["They would sooner have a wall for company.", "A little of anybody goes a long way with them.", "They take people as they come.", "They like a houseful.", "They have never been to a party they wanted to leave."][clampi(int(v * 5.0), 0, 4)]
+
+
+func _ordain(id: int, k: String) -> void:
+	var on: bool = decrees.get(k, false) if id == 0 else who["fate"][k]
+	world.ordain(id, k, not on)
+	decrees = world.decrees()
+	if chosen > 0:
+		who = world.person(chosen)
+
+
 func _need(v: float, k: String) -> void:
 	world.tweak(chosen, k, v)
+	if k == "crowded":
+		who["crowded"] = v
 	for l in [who["needs"], who["moods"]]:
 		for n in l:
 			if n["name"] == k:

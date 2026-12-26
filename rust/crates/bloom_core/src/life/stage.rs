@@ -8,6 +8,7 @@ use super::live::*;
 use super::med::Part;
 use super::mind::Goal;
 use super::person::{Id, *};
+use super::recall::About;
 use super::society::Society;
 use super::space::{self, Bulk, Gait, Legs, Solid, Space, Touch, Way};
 use super::talk::Topic;
@@ -45,14 +46,19 @@ pub struct You {
     pub in_talk: bool,
     pub here: bool,
     pub noise: f32,
+    /// where the hand is, for whatever it has hold of
+    pub hand: Vec3,
+    /// hauling in a chain
+    pub reel: bool,
 }
 impl Default for You {
     fn default() -> Self {
-        You { pos: Vec3::ZERO, eye: Vec3::Y * 1.6, vel: Vec3::ZERO, yaw: 0.0, look: Vec3::NEG_Z, crouch: false, tall: 1.7, held: 0, drawn: false, lit: 1.0, in_talk: false, here: false, noise: 0.0 }
+        You { pos: Vec3::ZERO, eye: Vec3::Y * 1.6, vel: Vec3::ZERO, yaw: 0.0, look: Vec3::NEG_Z, crouch: false, tall: 1.7, held: 0, drawn: false, lit: 1.0, in_talk: false, here: false, noise: 0.0, hand: Vec3::Y, reel: false }
     }
 }
 
-/// What the world tells the screen and the speakers.
+/// What the world tells the screen and the speakers. (Every `Sound` named in here has to be
+/// one that `sound::make` knows; a test sees to it.)
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     Say { who: Id, to: Id, text: String, secs: f32, loud: f32 },
@@ -72,10 +78,15 @@ pub enum Event {
     Carried { at: Vec3 },
     /// and has been taken all the way back with it
     Taken { works: u16 },
+    /// somebody has been drawn into a capsule, or let out of one
+    Sucked { who: Id, at: Vec3 },
+    Popped { who: Id, at: Vec3 },
+    /// the player's own arm, jerked by whoever is on the other end of the chain
+    Tugged { dir: Vec3, force: f32 },
 }
 
 /// All that the screen needs to know to show one person this instant.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Puppet {
     pub id: Id,
     /// changes when the body has to be rebuilt
@@ -134,6 +145,8 @@ pub enum Msg {
     Words { from: Id, text: String },
     Felt(Felt),
     Look { at: Vec3, who: Id, pull: f32 },
+    /// somebody has come to report something
+    Word { from: Id, word: Box<super::law::Word> },
 }
 
 /// A sound with a place, for ears.
@@ -143,7 +156,11 @@ pub struct Noise {
     pub loud: f32,
     pub by: Id,
     pub dire: bool,
+    pub plea: Plea,
 }
+/// What somebody shouting is asking for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Plea { #[default] None, /** anybody at all */ Company, /** to be let out */ Help }
 
 pub struct Stage {
     pub soc: Society,
@@ -172,6 +189,12 @@ pub struct Stage {
     pub things: Vec<super::hands::Thing>,
     pub chests: FxHashMap<(i32, i32, i32), item::Bag>,
     pub ropes: Vec<super::ropes::Rope>,
+    /// collars, and the chains on them
+    pub leashes: Vec<super::leash::Leash>,
+    /// people the player is carrying about in capsules
+    pub canister: Vec<super::capsule::Capsule>,
+    /// how many more people may take stock of the place this step
+    pub(super) surveys: i32,
     /// how people were held when the world was put away, until they are back in it
     pub bonds: FxHashMap<Id, Bound>,
     pub crew: super::build::Crew,
@@ -208,6 +231,10 @@ pub struct Stage {
     pub messages: Vec<crate::llm::tools::Message>,
     /// the player cannot be hurt, and wants for nothing
     pub god: bool,
+    /// all their meters stand at full, and people can be carried about in capsules
+    pub creative: bool,
+    /// what the player has already been given for nothing: a bit for each thing
+    pub gifts: u32,
     pub next_thing: u32,
     /// props made since the world began count from here
     pub next_prop: u32,
@@ -291,6 +318,9 @@ impl Stage {
             things: vec![],
             chests: FxHashMap::default(),
             ropes: vec![],
+            leashes: vec![],
+            canister: vec![],
+            surveys: 0,
             bonds: FxHashMap::default(),
             crew: super::build::Crew::new(seed),
             herd: vec![],
@@ -315,6 +345,8 @@ impl Stage {
             next_offer: 0,
             messages: vec![],
             god: false,
+            creative: false,
+            gifts: 0,
             next_thing: 0,
             next_prop: 1 << 31,
         }
@@ -347,6 +379,7 @@ impl Stage {
         t.lap(1);
         self.glance();
         self.paths = 5;
+        self.surveys = 2;
         for (to, m) in std::mem::take(&mut self.mail) {
             self.deliver(to, m);
         }
@@ -365,6 +398,8 @@ impl Stage {
         self.run_water(dt);
         self.grow_things(dt);
         self.swing_ropes(dt);
+        self.pull_chains(dt);
+        self.hear_bells();
         t.lap(5);
         self.bodies(dt);
         self.loose(dt);
@@ -392,8 +427,40 @@ impl Stage {
             self.live_one(&mut a, dt);
             self.live[i] = Some(a);
         }
+        self.pull_chains(dt);
         self.roam(dt);
         self.events.clear();
+    }
+
+    /// A bell in this town is heard by everybody in it.
+    fn hear_bells(&mut self) {
+        for (town, by) in std::mem::take(&mut self.soc.tolled) {
+            let c = self.you.pos;
+            let at = self.get(by).map(|a| a.pos).or_else(|| (by == PLAYER).then_some(c)).unwrap_or_else(|| self.soc.p(by).at.into());
+            if self.soc.land.town_at(c.x as i32, c.z as i32).is_some_and(|t| t.place == town) {
+                self.events.push(Event::Sound { name: "bell", at: at + Vec3::Y * 9.0, loud: 1.4 });
+                let who = if by == PLAYER { "You ring the bell. Everybody in town hears it.".to_string() } else { "The bell. Somebody has seen them coming.".to_string() };
+                self.events.push(Event::Toast(who));
+            }
+            for i in 0..self.live.len() {
+                let Some(mut a) = self.live[i].take() else { continue };
+                let q = self.soc.p(a.id);
+                if q.town == town && a.id != by && q.alive() && a.react.is_none() && a.bound == Bound::Free {
+                    a.feel("surprise", 0.7);
+                    a.feel("fear", 0.35);
+                    if matches!(a.plan.front(), Some(Step::Stay(Stay::Bed))) && a.anchored {
+                        self.wake(&mut a);
+                    } else if !q.role.law() {
+                        // whatever they were about can wait
+                        a.plan.clear();
+                        if let Some(e) = &mut self.soc.errands[a.id as usize] {
+                            e.until = self.soc.clock.t;
+                        }
+                    }
+                }
+                self.live[i] = Some(a);
+            }
+        }
     }
 
     /// Take stock of who is where.
@@ -466,11 +533,7 @@ impl Stage {
         let q = self.soc.p(a.id);
         let b = &q.body;
         // what is felt now, over what is felt in general
-        let mut mood = q.mood;
-        for n in crate::mood::Mood::NAMES {
-            let v = mood.get(n) * 0.62;
-            mood.add(n, v - mood.get(n) + a.heat.get(n));
-        }
+        let mood = super::passion::felt(q, &a.heat);
         let talk = a.say.as_ref().map_or(0.0, |l| if l.t < l.secs - 0.25 { l.loud } else { 0.0 });
         Puppet {
             id: a.id,
@@ -484,7 +547,7 @@ impl Stage {
             tgt: a.tgt,
             gaze: a.gaze,
             mood,
-            signs: signs(q, a.lit),
+            signs: { let mut s = signs(q, a.lit); s.dazed = s.dazed.max((a.dizzy / 5.0).min(1.0)); s },
             talk,
             hurt: b.harm(),
             shock: b.shock,
@@ -518,7 +581,7 @@ impl Stage {
                 continue;
             }
             for id in &self.soc.towns[ti].folk {
-                if self.at.contains_key(id) {
+                if self.at.contains_key(id) || self.soc.live.contains(id) {
                     continue;
                 }
                 let w = self.soc.whereabouts(*id);
@@ -555,6 +618,14 @@ impl Stage {
         q.at = a.pos.into();
         q.yaw = a.yaw;
         if q.alive() {
+            // whoever cannot leave is still there when nobody is looking
+            if a.scene.free && a.bound == Bound::Free {
+                q.plight = None;
+            }
+            if a.bound != Bound::Free && a.bound != Bound::Led {
+                self.bonds.insert(a.id, a.bound);
+            }
+            let q = self.soc.p_mut(a.id);
             // what was felt in the moment sinks into the mood
             let heat = a.heat;
             let m = &mut q.mood;
@@ -579,11 +650,12 @@ impl Stage {
         };
         let w = Vec3::from(self.soc.whereabouts(id));
         let there = self.soc.errands[id as usize].as_ref().is_some_and(|e| e.arrive <= clock.t);
+        let kept = self.soc.p(id).plight.is_some();
         let mut a = Live::new(id, w, self.soc.p(id).yaw, tall, self.soc.seed);
         if let Some(b) = self.bonds.remove(&id) {
             a.bound = b;
         }
-        if !there {
+        if !there && !kept {
             // on the way: put them on the nearest ground a walker might use
             // (somewhere between an upper floor and the street is nowhere at all)
             let town = self.soc.p(id).town as usize;
@@ -614,7 +686,11 @@ impl Stage {
         }
         self.soc.live.insert(id);
         self.script(&mut a, there);
-        if there && !a.anchored {
+        if kept {
+            // exactly where they were left
+            a.pos = w;
+            a.scene.due = 0.0;
+        } else if there && !a.anchored {
             let to = Vec3::from(self.soc.errands[id as usize].as_ref().expect("checked").to);
             let me = a.pos;
             let q = self.step_off(to, 2, |q| (q - me).length() * 0.2 + (q - to).length());
@@ -647,7 +723,7 @@ impl Stage {
             self.events.push(Event::Door { x: c.0, y: c.1, z: c.2 });
             let at = Vec3::new(c.0 as f32 + 0.5, c.1 as f32 + 1.0, c.2 as f32 + 0.5);
             self.events.push(Event::Sound { name: if open { "door_open" } else { "door_shut" }, at, loud: 0.5 });
-            self.noises.push(Noise { at, loud: 5.0, by: 0, dire: false });
+            self.noises.push(Noise { at, loud: 5.0, by: 0, dire: false, plea: Plea::None });
         }
     }
 
@@ -737,6 +813,7 @@ impl Stage {
         a.sub = 0.0;
         a.hold = [0; 2];
         a.chat = None;
+        a.breach = None;
         let Some(e) = self.soc.errands[a.id as usize].clone() else { return };
         let to = Vec3::from(e.to);
         let spot = e.lot.and_then(|l| self.soc.spot(l, e.spot)).copied();
@@ -750,6 +827,15 @@ impl Stage {
             Vec3::from(sp.at) + Vec3::new(d.0 as f32, 0.0, d.1 as f32)
         };
         let brisk = if self.soc.p(a.id).need.list().iter().any(|n| *n < 0.15) { Pace::Brisk } else { Pace::Walk };
+        if self.soc.in_vain(a.id, e.goal, e.lot, e.with, e.arrive.max(self.soc.clock.t)) {
+            if let Some(l) = e.lot {
+                // they do not know it yet
+                let step = Vec3::from(self.soc.entry(l));
+                let door = self.door_near(step, 3).map_or(step, |c| Vec3::new(c.0 as f32 + 0.5, c.1 as f32, c.2 as f32 + 0.5));
+                a.plan.extend([Step::Go { to: step, ok: 1.3, pace: brisk }, Step::Vain { door }]);
+                return;
+            }
+        }
         match e.goal {
             Goal::Sleep => {
                 if let Some(sp) = spot {
@@ -802,8 +888,41 @@ impl Stage {
                 }
             }
             Goal::Guard => {
-                s.push_back(Step::Go { to, ok: 2.5, pace: Pace::Walk });
+                s.push_back(Step::Go { to, ok: 2.5, pace: if e.haste { Pace::Run } else { Pace::Walk } });
+                if e.haste {
+                    // is that who all the noise was about?
+                    let held = self.live.iter().flatten().filter(|l| l.id != a.id && (l.pos - to).length() < 22.0 && self.soc.p(l.id).plight.as_ref().is_some_and(|q| q.sure > 0.45)).map(|l| l.id).next();
+                    if let Some(who) = held {
+                        s.push_back(Step::Rescue { who });
+                    }
+                    s.push_back(Step::Do { act: Act::LookAround, secs: 3.4, at: None });
+                }
                 s.push_back(Step::Stay(Stay::Patrol));
+            }
+            Goal::Report => {
+                let phone = self.soc.p(a.id).bag.count(HANDSET) > 0;
+                let (ring, grave) = self.soc.p(a.id).word.as_ref().map_or((false, 0.0), |w| (w.ring, super::law::price(&w.m)));
+                let pace = if ring || grave > 15.0 { Pace::Run } else { Pace::Brisk };
+                if phone && !ring {
+                    s.push_back(Step::Hold { right: HANDSET, left: 0 });
+                    s.push_back(Step::Call);
+                    s.push_back(Step::Hold { right: 0, left: 0 });
+                }
+                s.push_back(Step::Go { to, ok: if ring { 1.6 } else { 3.2 }, pace });
+                s.push_back(if ring { Step::Toll } else { Step::Tell });
+                s.push_back(Step::Wait(1.5));
+            }
+            Goal::Solitude => {
+                if a.alone <= 0.0 && a.rng.chance(0.35) {
+                    self.utter_at(a, 0, &Topic::Leave, 0.5);
+                }
+                let from = a.pos;
+                let to = if (to - from).length() < 4.0 { self.hideaway(a, from).unwrap_or(to) } else { to };
+                s.push_back(Step::Go { to, ok: 0.9, pace: Pace::Brisk });
+                s.push_back(Step::Stay(Stay::Alone));
+            }
+            Goal::Captive => {
+                s.push_back(Step::Stay(Stay::Still));
             }
             Goal::Eat | Goal::Drink | Goal::Drinkup => {
                 let out = e.lot != home;
@@ -838,6 +957,8 @@ impl Stage {
                 s.push_back(Step::Go { to, ok: 2.2, pace: Pace::Walk });
                 if e.with > 1 {
                     s.push_back(Step::Talk { who: e.with, turns: if e.goal == Goal::Chat { 6 } else { 9 } });
+                } else {
+                    s.push_back(Step::Mingle { turns: 6 });
                 }
                 s.push_back(Step::Stay(if e.goal == Goal::Chat { Stay::Mill } else { Stay::Seat }));
             }
@@ -1038,6 +1159,7 @@ impl Stage {
         // fast feeling cools to the mood beneath it
         let k = (-dt * 0.22).exp();
         a.heat.fade(k);
+        a.dizzy = (a.dizzy - dt).max(0.0);
         let mut want = Vec3::ZERO;
         if !self.soc.p(a.id).alive() {
             self.slump(a);
@@ -1058,26 +1180,101 @@ impl Stage {
             return;
         }
         let react = a.react;
-        if !react.is_none() {
+        if a.bound == Bound::Led && !matches!(react, React::Held { .. } | React::Down { .. } | React::Fight { .. }) {
+            // on a chain there is only one thing to think about
+            a.react = React::None;
+            want = self.on_the_chain(a, dt);
+        } else if !react.is_none() {
             want = self.respond(a, dt);
         } else if a.chat.is_some() {
             self.converse(a, dt);
+        } else if let Some(v) = self.fret(a, dt) {
+            want = v;
         } else {
             if a.anchored && a.stance == Stance::Sit {
                 self.turn(a, a.bearing, dt * 0.6);
             }
             want = self.follow_plan(a, dt);
         }
+        if a.dizzy > 0.5 && want.length_squared() > 0.01 {
+            // the street will not stay where it is
+            let w = (self.time * 1.9 + a.id as f32).sin() * (a.dizzy / 6.0).min(1.0) * 0.9;
+            want = glam::Quat::from_rotation_y(w) * want * 0.65;
+        }
         self.drift(a, want, dt);
         self.shut_doors(a, dt);
+        self.live_through(a, dt);
+    }
+
+    /// Hours pass on the stage as they do off it, only one at a time.
+    fn live_through(&mut self, a: &mut Live, dt: f32) {
+        a.idle += dt;
+        if a.idle < 1.0 {
+            return;
+        }
+        let secs = std::mem::take(&mut a.idle);
+        let hours = secs * self.soc.pace / 60.0;
+        a.lived += hours;
+        let ph = self.soc.p_mut(a.id).pheno();
+        let there = a.arrived || matches!(a.plan.front(), Some(Step::Stay(_)));
+        let held = self.soc.p(a.id).plight.as_ref().is_some_and(|q| q.sure > 0.45);
+        let goal = self.soc.errands[a.id as usize].as_ref().map_or(Goal::Shop, |e| if held || a.bound != Bound::Free { Goal::Captive } else if there { e.goal } else { Goal::Shop });
+        let p = self.soc.p_mut(a.id);
+        super::mind::spend(p, &ph, goal, hours);
+        super::mind::famine(p, hours);
+        // flesh knits by the calendar; it bleeds by the clock
+        p.body.knit((hours - secs / 3600.0).max(0.0), &ph.med);
+    }
+
+    /// Is there something on their mind that will not wait for the errand to be over?
+    fn pressing(&mut self, a: &mut Live) -> bool {
+        if self.time < a.pressed {
+            return false;
+        }
+        a.pressed = self.time + 2.0;
+        let p = self.soc.p(a.id);
+        let goal = self.soc.errands[a.id as usize].as_ref().map(|e| e.goal);
+        let news = p.word.is_some() && goal != Some(Goal::Report) && !p.role.law();
+        // or simply too many people in the room
+        let full = p.crowded > 0.93 && !matches!(goal, Some(Goal::Solitude | Goal::Report | Goal::Sleep | Goal::Guard | Goal::Hide)) && a.rng.chance(0.25);
+        if news || full {
+            a.pressed = self.time + 25.0;
+        }
+        news || full
+    }
+
+    /// Something remembered lying about, worth the walk now that there is nothing else on.
+    fn tempted(&mut self, a: &mut Live) {
+        let now = self.soc.clock.t;
+        let q = self.soc.p(a.id);
+        let poor = (1.0 - q.coins / 30.0).clamp(0.0, 1.0);
+        let greed = 0.25 * q.has_tag("greedy") as u8 as f32 + 0.2 * q.has_tag("sly") as u8 as f32 + 0.1 * q.has_tag("thrifty") as u8 as f32 - 0.25 * q.has_tag("honest") as u8 as f32;
+        let me = a.pos;
+        let best = q
+            .haunts
+            .iter()
+            .filter_map(|h| if let About::Thing(i) = h.what { Some((h, i)) } else { None })
+            .map(|(h, i)| {
+                let d = (Vec3::from(h.at) - me).length();
+                let use_ = match item::def(i).kind { What::Food { food, water, .. } => ((0.6 - q.need.food).max(0.0) * food * 4.0 + (0.6 - q.need.water).max(0.0) * water * 4.0).min(1.0), What::Heal(_) => q.body.plight(), _ => 0.0 };
+                (h.firm(now) * (use_ + h.worth * (0.4 + poor * 0.8 + greed)) - d * 0.006, i, Vec3::from(h.at), d)
+            })
+            .filter(|v| v.3 < 70.0)
+            .max_by(|x, y| x.0.total_cmp(&y.0));
+        if let Some((v, item, at, _)) = best {
+            if v > 0.16 {
+                a.plan.push_front(Step::Fetch { item, at });
+                a.plan.push_front(Step::Go { to: at, ok: 1.1, pace: Pace::Walk });
+            }
+        }
     }
 
     /// Carry out the plan; when it runs dry the errand is over.
     fn follow_plan(&mut self, a: &mut Live, dt: f32) -> Vec3 {
         a.t += dt;
         let now = self.soc.clock.t;
-        let over = self.soc.errands[a.id as usize].as_ref().is_none_or(|e| now >= e.until && (a.arrived || now >= e.until + 90.0));
-        if over && !matches!(a.plan.front(), Some(Step::Do { .. } | Step::Talk { .. } | Step::Order { .. })) || a.plan.is_empty() {
+        let over = self.soc.errands[a.id as usize].as_ref().is_none_or(|e| now >= e.until && (a.arrived || now >= e.until + 90.0)) || self.pressing(a);
+        if over && !matches!(a.plan.front(), Some(Step::Do { .. } | Step::Talk { .. } | Step::Order { .. } | Step::Show { .. } | Step::Tell | Step::Call | Step::Toll | Step::Rescue { .. })) || a.plan.is_empty() {
             self.turn_page(a);
             return Vec3::ZERO;
         }
@@ -1180,7 +1377,7 @@ impl Stage {
                         if close {
                             a.halt();
                             self.turn(a, yaw_of(d), dt);
-                            a.chat = Some(Chat { with: *who, lead: true, left: *turns, next: 0.4, mine: true, last: None, secs: 0.0 });
+                            a.chat = Some(Chat { with: *who, lead: true, left: *turns, next: 0.4, mine: true, last: None, secs: 0.0, told: false });
                             self.mail.push((*who, Msg::Chat { from: a.id, turns: *turns }));
                             done = true;
                         }
@@ -1216,6 +1413,197 @@ impl Stage {
             Step::Stay(k) => {
                 self.arrive(a);
                 want = self.stay(a, *k, dt);
+            }
+            Step::Show { act, stance, secs } => {
+                (a.act, a.stance, a.rate, a.tgt) = (*act, *stance, 1.0, None);
+                if *act == Act::Twirl {
+                    a.yaw = wrap(a.yaw + dt * 4.6);
+                }
+                if a.t >= *secs {
+                    a.act = Act::None;
+                    a.stance = Stance::Stand;
+                    done = true;
+                }
+            }
+            Step::Mingle { turns } => {
+                let me = a.pos;
+                let v: Vec<Id> = self.near(me, 12.0).filter(|s| s.id != a.id && s.id != PLAYER && s.kind == Being::Person && !s.down && s.vel.length() < 1.2).map(|s| s.id).collect();
+                let who = v.into_iter().filter(|i| self.get(*i).is_some_and(|l| l.react.is_none() && l.chat.is_none())).map(|i| (self.soc.p(a.id).tie(i).map_or(0.05, |t| t.like + 0.4 * t.known + t.love), i)).filter(|v| v.0 > -0.1).max_by(|x, y| x.0.total_cmp(&y.0));
+                done = true;
+                if let Some((_, who)) = who {
+                    a.plan.pop_front();
+                    a.plan.push_front(Step::Talk { who, turns: *turns });
+                    a.t = 0.0;
+                    return want;
+                }
+            }
+            Step::Vain { door } => {
+                if a.t - dt <= 0.0 {
+                    self.arrive(a);
+                    (a.act, a.tgt) = (Act::Open, Some(*door + Vec3::Y));
+                    self.events.push(Event::Sound { name: "door_rattle", at: *door + Vec3::Y, loud: 0.5 });
+                }
+                self.turn(a, yaw_of(*door - a.pos), dt);
+                if a.t > 1.5 && a.act == Act::Open {
+                    // and how they take it is theirs
+                    let hot = self.soc.p(a.id).has_tag("hot-tempered") || self.soc.p(a.id).mood.anger + a.heat.anger > 0.5;
+                    (a.act, a.tgt) = (if hot { Act::KickDirt } else { *a.rng.pick(&[Act::ScratchHead, Act::Sigh, Act::Shrug]) }, None);
+                    a.feel(if hot { "anger" } else { "sadness" }, 0.12);
+                    self.utter_at(a, 0, &Topic::Nobody, 0.4);
+                }
+                if a.t > 3.6 {
+                    a.act = Act::None;
+                    done = true;
+                }
+            }
+            Step::Fetch { item, at } => {
+                let k = self.things.iter().position(|t| t.stack.id == *item && (t.pos - *at).length() < 2.5);
+                if a.t - dt <= 0.0 {
+                    a.act = if k.is_some() { Act::PickUp } else { Act::ScratchHead };
+                    a.tgt = Some(*at);
+                    if k.is_none() {
+                        self.utter_at(a, 0, &Topic::Gone, 0.4);
+                    }
+                }
+                if a.t > 1.2 {
+                    a.act = Act::None;
+                    a.tgt = None;
+                    self.soc.p_mut(a.id).unlearn(About::Thing(*item), (*at).into());
+                    if let Some(k) = k {
+                        let t = self.things.swap_remove(k);
+                        self.events.push(Event::Sound { name: "pop", at: t.pos, loud: 0.4 });
+                        let (owner, worth) = (t.stack.owner, t.stack.value());
+                        self.utter_at(a, 0, &Topic::Found(t.stack.name()), 0.35);
+                        if let Some(left) = self.soc.p_mut(a.id).bag.add(t.stack.clone()) {
+                            self.things.push(super::hands::Thing { stack: left, age: 0.0, ..t });
+                        }
+                        a.feel("joy", (0.08 + worth * 0.004).min(0.4));
+                        if owner != 0 && owner != a.id {
+                            let seen = self.onlookers(&[a.id]);
+                            self.soc.wrong(Deed::Stole, a.id, owner, -(0.15 + worth.min(60.0) / 100.0), a.pos.into(), &seen);
+                        }
+                    }
+                    done = true;
+                }
+            }
+            Step::Rescue { who } => {
+                let (v, over) = self.rescue(a, *who, dt);
+                (want, done) = (v, over);
+            }
+            Step::Toll => {
+                self.arrive(a);
+                (a.act, a.tgt) = (Act::Operate, Some(a.pos + dir_of(a.yaw) * 0.5 + Vec3::Y * 1.6));
+                if a.t > 1.6 {
+                    let town = self.soc.p(a.id).town;
+                    self.soc.p_mut(a.id).word = None;
+                    self.utter_at(a, 0, &Topic::Bell, 1.0);
+                    self.soc.toll(town, a.id);
+                    a.act = Act::None;
+                    a.tgt = None;
+                    done = true;
+                }
+            }
+            Step::Call => {
+                a.act = Act::Call;
+                if a.t - dt <= 0.0 {
+                    if let Some(w) = self.soc.p(a.id).word.clone() {
+                        let l = self.soc.report_line(a.id, &w);
+                        self.speak(a, 0, l, 0.55);
+                    }
+                }
+                if a.t > 3.6 {
+                    a.act = Act::None;
+                    done = true;
+                    let town = self.soc.p(a.id).town;
+                    let word = self.soc.p(a.id).word.clone();
+                    match (word, self.soc.who_answers(town).filter(|g| *g != a.id)) {
+                        (Some(w), Some(g)) => {
+                            // somebody has picked up
+                            self.told(g, a.id, &w);
+                            a.plan.clear();
+                            a.plan.push_back(Step::Hold { right: 0, left: 0 });
+                            a.plan.push_back(Step::Do { act: Act::LookAround, secs: 3.0, at: None });
+                            a.t = 0.0;
+                            self.arrive(a);
+                            if let Some(e) = &mut self.soc.errands[a.id as usize] {
+                                e.until = now;
+                            }
+                            return want;
+                        }
+                        (Some(_), None) => self.utter_at(a, 0, &Topic::NoAnswer, 0.5),
+                        _ => {}
+                    }
+                }
+            }
+            Step::Tell => {
+                let Some(w) = self.soc.p(a.id).word.clone() else {
+                    a.plan.pop_front();
+                    a.t = 0.0;
+                    return want;
+                };
+                let me = a.pos;
+                let small = self.soc.p(a.id).age(&self.soc.clock) < 11.0;
+                let fit = |st: &Stage, i: Id| if small { st.soc.p(i).adult(&st.soc.clock) && st.soc.p(a.id).tie(i).is_some_and(|t| t.trust > 0.1 || t.kin == Kin::Parent) } else { st.soc.p(i).role.law() };
+                let who = self.near(me, 26.0).filter(|s| s.id != a.id && s.id != PLAYER && s.kind == Being::Person && !s.down).filter(|s| (s.pos - me).length() < 6.0 || a.seen.iter().any(|q| q.id == s.id && q.sure > 0.4)).filter(|s| fit(self, s.id)).min_by(|x, y| (x.pos - me).length().total_cmp(&(y.pos - me).length())).map(|s| (s.id, s.pos));
+                match who {
+                    Some((g, at)) if (at - me).length() < 2.6 => {
+                        a.halt();
+                        self.turn(a, yaw_of(at - me), dt);
+                        a.act = Act::Explain;
+                        if a.say.is_none() && a.sub <= 0.0 {
+                            a.sub = 1.0;
+                            let l = self.soc.report_line(a.id, &w);
+                            self.speak(a, g, l, 0.8);
+                            a.t = 0.0;
+                        } else if a.sub > 0.0 && a.t > 2.4 {
+                            a.act = Act::None;
+                            self.arrive(a);
+                            if small {
+                                self.soc.p_mut(a.id).word = None;
+                                let m = Memory { from: a.id, sure: w.m.sure * 0.8, ..w.m.clone() };
+                                self.soc.hear(g, &m, a.id);
+                                self.soc.take_up(g, &m, w.at, 0);
+                                if let Some(l) = self.get_mut(g) {
+                                    l.pressed = 0.0;
+                                }
+                            } else {
+                                self.mail.push((g, Msg::Word { from: a.id, word: Box::new(w) }));
+                                self.soc.p_mut(a.id).word = None;
+                            }
+                            done = true;
+                        }
+                    }
+                    Some((_, at)) => match self.go(a, at, 2.0, Pace::Run, dt) { Reach::Going(v) => want = v, Reach::Cannot => done = true, Reach::There => {} },
+                    None => {
+                        // nobody here. Ask, then: somebody will know
+                        a.act = Act::LookAround;
+                        if a.sub <= 0.0 {
+                            a.sub = 1.0;
+                            self.utter_at(a, 0, &Topic::WhereWatch, 0.8);
+                            let ask: Vec<Id> = self.near(me, 8.0).filter(|s| s.id != a.id && s.kind == Being::Person && !s.down).map(|s| s.id).collect();
+                            let know = ask.into_iter().find_map(|i| self.soc.p(i).haunts.iter().filter(|h| matches!(h.what, About::Soul(g) if self.soc.p(g).role.law()) && now - h.when < 60.0).max_by(|x, y| x.when.total_cmp(&y.when)).copied());
+                            if let Some(h) = know {
+                                self.soc.p_mut(a.id).impress(h, 0.8);
+                                a.plan.push_front(Step::Go { to: h.at.into(), ok: 3.0, pace: Pace::Run });
+                                a.t = 0.0;
+                                a.sub = 0.0;
+                                a.act = Act::None;
+                                return want;
+                            }
+                        }
+                        if a.t > 4.0 {
+                            a.act = Act::None;
+                            self.arrive(a);
+                            if let Some(w) = &mut self.soc.p_mut(a.id).word {
+                                w.tried += 1;
+                                if w.tried > 4 {
+                                    self.soc.p_mut(a.id).word = None;
+                                }
+                            }
+                            done = true;
+                        }
+                    }
+                }
             }
         }
         if done {
@@ -1265,13 +1653,17 @@ impl Stage {
         }
         // the last one out locks up
         let shop = self.soc.errands[a.id as usize].as_ref().filter(|e| e.goal == Goal::Work).and_then(|e| e.lot);
-        self.soc.finish(a.id);
+        self.soc.finish_after(a.id, a.lived);
         self.soc.p_mut(a.id).at = a.pos.into();
         if !self.soc.p(a.id).alive() {
             return;
         }
         self.soc.next(a.id);
+        a.lived = 0.0;
         self.script(a, false);
+        if self.soc.p(a.id).word.is_none() {
+            self.tempted(a);
+        }
         if let Some(l) = shop {
             self.lock_up(a, l);
         }
@@ -1364,7 +1756,7 @@ impl Stage {
 
     // ------------------------------------------------------------- walking
 
-    fn legs(&self, a: &Live) -> Legs {
+    pub(super) fn legs(&self, a: &Live) -> Legs {
         let b = &self.soc.p(a.id).body;
         let sound = b.gait() > 0.5;
         let q = self.soc.p(a.id);
@@ -1380,7 +1772,7 @@ impl Stage {
                 *k = [l.stand.x - 2, l.stand.z - 2, l.stand.x + w + 2, l.stand.z + d + 2];
             }
         }
-        Legs { tall: a.tall, swim: true, crawl: sound, jump: sound && a.bound == Bound::Free, drop: 3.3 + a.dare, key: q.role.law(), keys, haul: a.haul, squeeze: false }
+        Legs { tall: a.tall, swim: true, crawl: sound, jump: sound && a.bound == Bound::Free, drop: 3.3 + a.dare, key: q.role.law(), keys, haul: a.haul, squeeze: false, scout: false }
     }
 
     /// Make for a place. Long ways follow the streets.

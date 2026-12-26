@@ -201,6 +201,19 @@ pub fn make(name: &str, take: u32) -> Vec<i16> {
         "reload" => { let mut a = t(0.9); for (x, f) in [(0.0, 1500.0), (0.32, 900.0), (0.62, 1900.0), (0.70, 1200.0)] { a.ring(x, f * v(0.95, 1.05), 0.018, 0.8); a.hiss(x, 0.03, 3000.0, 1500.0, 0.8, 0.001, 0.8); } a.done(0.5) }
         "zap" => { let mut a = t(0.5); let mut x = 0.0; while x < 0.42 { a.hiss(x, 0.012, v(2500.0, 7000.0), 1500.0, 0.8, 0.0005, v(0.4, 1.2)); x += v(0.006, 0.02); } a.slide(0.0, 0.42, 120.0, 100.0, 1.0, 0.004, 0.35); a.done(0.7) }
         // ---- small things
+        // links knocking together: never twice the same handful
+        "chain" => { let mut a = t(0.42); for i in 0..5 { let x = i as f32 * v(0.018, 0.05); for f in [2350.0, 3720.0, 5480.0] { a.ring(x, f * v(0.9, 1.12), v(0.010, 0.034), 0.34); } a.hiss(x, 0.012, 5200.0, 3000.0, 0.7, 0.0008, 0.30); } a.done(0.36) }
+        "chain_taut" => { let mut a = t(0.8); for i in 0..4 { a.ring(i as f32 * 0.016, v(2600.0, 4800.0), 0.014, 0.35); } for (f, d) in [(610.0, 0.10), (1040.0, 0.13), (1730.0, 0.09), (2880.0, 0.06)] { a.ring(0.07, f * v(0.96, 1.05), d, 0.55); } a.hiss(0.07, 0.05, 3600.0, 900.0, 0.8, 0.0008, 0.8); a.slide(0.10, 0.22, 330.0, v(380.0, 430.0), 0.8, 0.03, 0.10); a.done(0.62) }
+        // the ratchet, and then the lock
+        "collar" => { let mut a = t(0.95); for i in 0..5 { let x = i as f32 * 0.052; a.ring(x, v(1500.0, 1750.0), 0.010, 0.55); a.hiss(x, 0.010, 4200.0, 2500.0, 0.8, 0.0006, 0.45); } for (f, d) in [(286.0, 0.13), (742.0, 0.11), (1265.0, 0.08), (2110.0, 0.05)] { a.ring(0.34, f * v(0.98, 1.03), d, 0.7); } a.hiss(0.34, 0.04, 2600.0, 700.0, 0.8, 0.0008, 0.9); a.ring(0.55, 940.0, 0.016, 0.6); a.done(0.66) }
+        "door_rattle" => { let mut a = t(0.95); for i in 0..4 { let x = i as f32 * v(0.14, 0.19); a.ring(x, v(120.0, 150.0), 0.045, 0.9); a.ring(x + 0.012, v(820.0, 980.0), 0.016, 0.5); a.hiss(x, 0.05, 1300.0, 500.0, 0.8, 0.001, 0.6); } a.done(0.62) }
+        "capsule_in" => { let mut a = t(0.95); a.slide(0.0, 0.42, 170.0, 1500.0, 0.12, 0.06, 0.55); a.hiss(0.0, 0.42, 500.0, 6200.0, 0.5, 0.12, 0.9); a.slide(0.42, 0.06, 900.0, 240.0, 0.0, 0.002, 0.9); a.ring(0.44, 2093.0, 0.16, 0.45); a.ring(0.44, 3140.0, 0.10, 0.25); a.done(0.6) }
+        "capsule_out" => { let mut a = t(0.8); a.slide(0.0, 0.06, 260.0, 1100.0, 0.0, 0.002, 1.0); a.ring(0.0, 1760.0, 0.08, 0.4); a.hiss(0.03, 0.40, 5200.0, 420.0, 0.6, 0.01, 0.8); a.slide(0.03, 0.36, 1250.0, 180.0, 0.12, 0.01, 0.45); a.slide(0.36, 0.12, 120.0, 52.0, 0.0, 0.002, 0.8); a.done(0.6) }
+        "ding" => { let mut a = t(0.8); a.ring(0.0, 1318.5, 0.16, 0.7); a.ring(0.11, 1760.0, 0.22, 0.7); a.done(0.4) }
+        // voices with no words in them
+        "sob" => { let mut a = t(1.7); let f = v(330.0, 520.0); for i in 0..4 { let x = i as f32 * v(0.24, 0.36); a.hiss(x, 0.10, 1500.0, 2300.0, 0.5, 0.03, 0.35); a.slide(x + 0.08, 0.17, f * v(0.95, 1.15), f * 0.82, 0.35, 0.03, 0.6 - 0.09 * i as f32); a.slide(x + 0.08, 0.17, f * 2.02, f * 1.7, 0.3, 0.03, 0.2); } a.dull(3000.0); a.done(0.42) }
+        "laugh" => { let mut a = t(1.3); let f = v(300.0, 470.0); for i in 0..5 { let x = i as f32 * 0.155; a.hiss(x, 0.04, 1900.0, 1300.0, 0.5, 0.008, 0.30); a.slide(x + 0.02, 0.09, f * (1.18 - 0.05 * i as f32), f * (1.0 - 0.05 * i as f32), 0.22, 0.012, 0.7 - 0.08 * i as f32); a.slide(x + 0.02, 0.09, f * 2.3, f * 1.95, 0.2, 0.012, 0.22); } a.dull(3400.0); a.done(0.42) }
+        "gasp" => { let mut a = t(0.5); a.hiss(0.0, 0.32, 900.0, 2700.0, 0.45, 0.09, 1.0); a.slide(0.05, 0.2, v(420.0, 520.0), 640.0, 0.5, 0.06, 0.18); a.done(0.32) }
         "click" => { let mut a = t(0.07); a.ring(0.0, 1250.0, 0.008, 0.8); a.ring(0.0, 520.0, 0.012, 0.6); a.done(0.35) }
         "tick" => { let mut a = t(0.05); a.ring(0.0, v(1700.0, 1900.0), 0.006, 0.8); a.done(0.25) }
         "pop" => { let mut a = t(0.12); a.slide(0.0, 0.09, 330.0, v(760.0, 900.0), 0.0, 0.003, 1.0); a.done(0.35) }
@@ -427,9 +440,33 @@ pub fn tune(culture: u8, seed: u64, kind: &str) -> Vec<i16> {
 mod tests {
     use super::*;
 
+    /// Nothing in the simulation asks for a sound that nobody has made.
+    #[test]
+    fn every_sound_asked_for_exists() {
+        fn walk(d: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(d).expect("source").flatten() {
+                let p = e.path();
+                if p.is_dir() { walk(&p, out) } else if p.extension().is_some_and(|x| x == "rs") { out.push(p) }
+            }
+        }
+        let mut v = vec![];
+        walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut v);
+        let here = include_str!("sound.rs");
+        let mut n = 0;
+        for p in v {
+            let t = std::fs::read_to_string(&p).expect("readable");
+            for q in t.split("Sound { name: \"").skip(1) {
+                let name = q.split('"').next().unwrap_or("");
+                assert!(here.contains(&format!("\"{name}\"")), "{} asks for \"{name}\"", p.display());
+                n += 1;
+            }
+        }
+        assert!(n > 30, "found only {n}");
+    }
+
     #[test]
     fn sounds_are_heard_and_end() {
-        for n in ["soil_step", "stone_step", "wood_step", "metal", "glass", "door_open", "door_shut", "pistol", "shotgun", "zap", "coin", "thunder", "bell", "bird", "wind", "rain", "fire", "machine", "heart", "murmur"] {
+        for n in ["soil_step", "stone_step", "wood_step", "metal", "glass", "door_open", "door_shut", "pistol", "shotgun", "zap", "coin", "thunder", "bell", "bird", "wind", "rain", "fire", "machine", "heart", "murmur", "chain", "chain_taut", "collar", "door_rattle", "capsule_in", "capsule_out", "ding", "sob", "laugh", "gasp"] {
             let v = make(n, 1);
             let rms = (v.iter().map(|x| (*x as f64).powi(2)).sum::<f64>() / v.len() as f64).sqrt();
             assert!(rms > 60.0, "{n} is silent: {rms}");

@@ -19,6 +19,8 @@ struct Chain {
     stiff: f32,
     drag: f32,
     gravity: f32,
+    /// how much of its shape it keeps when turned upside down: hair falls, cloth cut to hang does not
+    limp: f32,
 }
 
 /// Capsule in model-space texels.
@@ -42,7 +44,8 @@ impl Chains {
         let mut add = |bones: &[B], tip: Vec3, stiff: f32, drag: f32, gravity: f32| {
             let mut seg: Vec<Vec3> = bones.windows(2).map(|w| rest.at(w[1]) - rest.at(w[0])).collect();
             seg.push(tip);
-            list.push(Chain { bones: bones.to_vec(), pts: vec![Pt { p: Vec3::ZERO, q: Vec3::ZERO }; seg.len()], seg, stiff, drag, gravity });
+            let limp = match bones[0] { B::Tail1 => 0.05, B::LockL1 | B::LockR1 => 0.25, _ => 1.0 };
+            list.push(Chain { bones: bones.to_vec(), pts: vec![Pt { p: Vec3::ZERO, q: Vec3::ZERO }; seg.len()], seg, stiff, drag, gravity, limp });
         };
         if tail {
             add(&[B::Tail1, B::Tail2, B::Tail3, B::Tail4], Vec3::new(0.0, -3.4 * k, 0.0), 0.06, 0.955, 1.0);
@@ -93,7 +96,6 @@ impl Chains {
             }
             let g = Vec3::new(0.0, -9.8 * c.gravity, 0.0) + wind * 2.2;
             let damp = c.drag.powf(f60);
-            let stiff = 1.0 - (1.0 - c.stiff).powf(f60);
             for _ in 0..sub {
                 let mut prev = anchor;
                 let mut rot = prot;
@@ -103,6 +105,9 @@ impl Chains {
                     pt.p += v.clamp_length_max(0.35) + g * h * h;
                     let len = s.length();
                     let rest_dir = rot * *s;
+                    // the further from hanging, the less there is to hold it
+                    let up = ((rest_dir.y / len.max(1e-3) + 0.75) / 1.1).clamp(0.0, 1.0);
+                    let stiff = 1.0 - (1.0 - c.stiff * (1.0 + (c.limp - 1.0) * up)).powf(f60);
                     let mut m = mp(pt.p);
                     m = m.lerp(prev + rest_dir, stiff);
                     for cp in caps {

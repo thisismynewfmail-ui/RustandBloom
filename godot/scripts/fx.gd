@@ -82,7 +82,62 @@ func burst(at: Vector3, dir: Vector3, n: int, col: Color, speed := 3.0, life := 
 	p.restart()
 
 
+## Motes drawn after somebody into the hand, or thrown out round them.
+func swirl(at: Vector3, inward: bool) -> void:
+	var p := CPUParticles3D.new()
+	var m := BoxMesh.new()
+	m.size = Vector3.ONE * 0.028
+	var q := StandardMaterial3D.new()
+	q.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	q.vertex_color_use_as_albedo = true
+	m.material = q
+	p.mesh = m
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.one_shot = true
+	p.explosiveness = 0.55 if inward else 0.95
+	p.amount = 70
+	p.lifetime = 0.55 if inward else 0.7
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.65 if inward else 0.18
+	p.direction = Vector3.UP
+	p.spread = 180.0
+	p.color_ramp = _petals()
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.7
+	add_child(p)
+	if inward:
+		var to: Vector3 = game.player.cam.global_transform * Vector3(0.22, -0.18, -0.55)
+		p.global_position = at
+		p.gravity = (to - at) * 9.0
+		p.initial_velocity_min = 0.2
+		p.initial_velocity_max = 0.9
+	else:
+		p.global_position = at + Vector3(0, 0.9, 0)
+		p.gravity = Vector3(0, -3.0, 0)
+		p.initial_velocity_min = 1.4
+		p.initial_velocity_max = 4.2
+	p.emitting = true
+	get_tree().create_timer(1.6).timeout.connect(p.queue_free)
+	_light.global_position = at
+	_light.light_color = Color(0.6, 1.0, 0.85)
+	_light.light_energy = 3.0
+	_light.visible = true
+	_light_t = 0.18
+
+
+static var _ramp: Gradient
+
+
+static func _petals() -> Gradient:
+	if _ramp == null:
+		_ramp = Gradient.new()
+		_ramp.set_color(0, Color(0.75, 1.0, 0.92, 1.0))
+		_ramp.set_color(1, Color(0.95, 0.55, 0.72, 1.0))
+	return _ramp
+
+
 func flash(at: Vector3) -> void:
+	_light.light_color = Color(1.0, 0.75, 0.4)
 	_light.global_position = at
 	_light.light_energy = 5.0
 	_light.visible = true
@@ -113,6 +168,10 @@ func take(v: Array) -> void:
 					flash(e["from"])
 			"spark":
 				burst(e["at"], Vector3.UP, 9, Color(1.0, 0.8, 0.4), 4.0, 0.3, 0.6)
+			"sucked":
+				swirl(e["at"], true)
+			"popped":
+				swirl(e["at"], false)
 			"toast":
 				game.hud.toast(e["text"])
 			"taken":

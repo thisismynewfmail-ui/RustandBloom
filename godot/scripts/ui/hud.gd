@@ -21,7 +21,10 @@ var spread := 0.0
 var compass := 0.0
 var mode := ""  # small word under the crosshair
 var scoped := false
+var kept_t := 0.0
+var jar := Canister.new()
 
+var _flower := 0.0  # 1 in creative mode
 var _shown := {}  # eased needs
 var _belt := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 var _name_t := 0.0
@@ -39,6 +42,12 @@ func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+
+
+func _ready() -> void:
+	jar.world = world
+	jar.game = game
+	add_child(jar)
 
 
 func toast(s: String, icon := "") -> void:
@@ -90,6 +99,8 @@ func _process(dt: float) -> void:
 	if me["town"] != _town:
 		_town = me["town"]
 		_town_t = 5.0
+	jar.step(dt, me["creative"])
+	_flower = move_toward(_flower, 1.0 if me["creative"] else 0.0, dt * 4.0)
 	_beat += dt * (1.1 + 1.6 * (1.0 - me["wind"]) + 1.2 * me["pain"] + (1.0 if me["foes"] > 0 else 0.0))
 	queue_redraw()
 
@@ -99,16 +110,19 @@ func _draw() -> void:
 		return
 	_words()
 	_notes()
-	if _quiet > 0.98:
+	if _quiet > 0.98 and not (game.busy() and game.screen.keeps_dials):
 		return
 	if not scoped and _quiet < 0.1:
 		_cross()
 	# everything slides off its own edge when something else wants the room
 	var off := _quiet * _quiet * 220.0
-	draw_set_transform(Vector2(-off * 1.6, 0))
-	_dial(Vector2(116, size.y - 116))
-	draw_set_transform(Vector2(off, 0))
+	var dials: float = 0.0 if game.busy() and game.screen.keeps_dials and size.x > 1500.0 else off
+	draw_set_transform(Vector2(-dials * 1.6, 0))
+	_dial(Vector2(116, size.y - 116), 1.0 if dials < off else 0.0)
+	draw_set_transform(Vector2(dials, 0))
 	_body(Vector2(size.x - 104, size.y - 108))
+	if jar.shown() > 0.0:
+		jar.paint(self, size.x - 26, size.y * 0.5 - 62, _clock, aim.get("kind", ""), me["creative"])
 	draw_set_transform(Vector2(0, off))
 	_belt_draw()
 	draw_set_transform(Vector2.ZERO)
@@ -120,18 +134,11 @@ func _draw() -> void:
 
 # ------------------------------------------------------------- left: who, when, how one does
 
-func _dial(c: Vector2) -> void:
+func _dial(c: Vector2, alone := 0.0) -> void:
 	UI.sprig(self, c + Vector2(48, -78), 1.0, 1.1)
 	# the clock lives in a pill that grows out of the dial
-	var p := Rect2(c + Vector2(66, 34), Vector2(228, 36))
-	UI.pill(self, p, UI.DEEP)
-	UI.text(self, p.position + Vector2(48, 25), me["time"], 21, UI.PAPER, "round")
-	var s: float = me["season"]
-	var k := int(floor(s + 0.5)) % 4
-	UI.icon(self, p.position + Vector2(122, 18), SEASONS[k], 24, SEASON_TONES[k])
-	UI.text(self, p.position + Vector2(140, 24), "%.0f" % me["coins"], 17, UI.SUN, "bold")
-	UI.icon(self, p.position + Vector2(208, 18), "coin", 24, UI.SUN)
-	UI.text(self, p.position + Vector2(48, 56), me["date"], 14, UI.PALE)
+	if alone < 0.5:
+		_time(c)
 	draw_circle(c + Vector2(0, 3), 92, Color(0, 0, 0, 0.35), true, -1, true)
 	draw_circle(c, 90, UI.INK, true, -1, true)
 	draw_circle(c, 87.5, UI.RUST, true, -1, true)
@@ -166,8 +173,44 @@ func _dial(c: Vector2) -> void:
 		var low := clampf((0.32 - v) / 0.25, 0.0, 1.0)
 		var j := sin(_clock * 9.0) * 0.12 * low
 		UI.button(self, c + Vector2.from_angle(m) * 87.0, 10.5 * (1.0 + 0.28 * low + j), NEEDS[i][1], false, false, UI.ENAMEL.lerp(UI.BLOOD, low))
-	for i in [0, 1, 2, 3]:
-		UI.rivet(self, c + Vector2.from_angle(PI * 0.25 + i * PI * 0.5) * 74.0, 0.01)
+	if _flower > 0.0:
+		_flowered(c)
+
+
+func _time(c: Vector2) -> void:
+	var p := Rect2(c + Vector2(66, 34), Vector2(228, 36))
+	UI.pill(self, p, UI.DEEP)
+	UI.text(self, p.position + Vector2(48, 25), me["time"], 21, UI.PAPER, "round")
+	var s: float = me["season"]
+	var k := int(floor(s + 0.5)) % 4
+	UI.icon(self, p.position + Vector2(122, 18), SEASONS[k], 24, SEASON_TONES[k])
+	UI.text(self, p.position + Vector2(140, 24), "%.0f" % me["coins"], 17, UI.SUN, "bold")
+	UI.icon(self, p.position + Vector2(208, 18), "coin", 24, UI.SUN)
+	UI.text(self, p.position + Vector2(48, 56), me["date"], 14, UI.PALE)
+
+
+## Creative mode: a flower where the face was, and the word for it.
+func _flowered(c: Vector2) -> void:
+	var a := _flower * _flower * (3.0 - 2.0 * _flower)
+	draw_circle(c, 59.5, Color(UI.NIGHT, 0.62 * a), true, -1, true)
+	for i in 28:
+		# stitches round the rim, going slowly about
+		var w := i * TAU / 28.0 + _clock * 0.12
+		var d := Vector2.from_angle(w)
+		draw_line(c + d * 52.0, c + d * 55.5, Color(UI.BLOOM, 0.75 * a), 2.0, true)
+	UI.icon(self, c + Vector2(0, -7), "bloom", (58.0 + 2.0 * sin(_clock * 1.7)) * a)
+	var f := UI.font("bold")
+	var s := "CREATIVE"
+	var w := 0.0
+	for ch in s:
+		w += f.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 2.0
+	var x := c.x - w * 0.5 + 1.0
+	for ch in s:
+		UI.text(self, Vector2(x, c.y + 40), ch, 12, Color(UI.PAPER, a), "bold")
+		x += f.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 2.0
+	var b := c + Vector2.from_angle(-PI * 0.30) * 112.0
+	UI.button(self, b, 14.0 * a, "bloom", true)
+	UI.text(self, b + Vector2(0, 31), Prefs.hint("creative"), 12, Color(UI.PAPER, a), "bold", 1)
 
 
 # ------------------------------------------------------------- right: the state of the body
@@ -202,13 +245,14 @@ func _body(c: Vector2) -> void:
 	UI.icon(self, c + Vector2(50, -58), "wind", 26, UI.SKY)
 	# what is wrong, as badges up the edge of the screen
 	var y := c.y - 112.0
+	var gone := (Canister.PX + 58.0) * jar.shown()
 	for b in _wrongs():
 		var t: float = _badges.get(b[0], 0.0)
 		t = minf(t + 0.06, 1.0)
 		_badges[b[0]] = t
 		var e: float = 1.0 + 0.5 * sin(t * PI) + 0.05 * sin(_clock * 6.0 + y) * b[2]
-		UI.button(self, Vector2(size.x - 34 + (1.0 - t) * 60.0, y), 17.0 * e, b[0], false, false, UI.SUN.darkened(0.15).lerp(UI.BLOOD, b[2]))
-		UI.text(self, Vector2(size.x - 62 + (1.0 - t) * 60.0, y + 5), b[1], 14, UI.PAPER, "bold", 2)
+		UI.button(self, Vector2(size.x - 34 - gone + (1.0 - t) * 60.0, y), 17.0 * e, b[0], false, false, UI.SUN.darkened(0.15).lerp(UI.BLOOD, b[2]))
+		UI.text(self, Vector2(size.x - 62 - gone + (1.0 - t) * 60.0, y + 5), b[1], 14, UI.PAPER, "bold", 2)
 		y -= 45.0
 
 
@@ -298,35 +342,64 @@ func _cross() -> void:
 		else:
 			draw_circle(c, 4.2, Color(UI.INK, 0.7), true, -1, true)
 			draw_circle(c, 2.4, col, true, -1, true)
+			if kind == "block" and aim["verbs"].size() > 0 and dig < 0.0:
+				UI.arc(self, c, 11.0, 0.0, TAU, 4.5, Color(UI.INK, 0.6))
+				UI.arc(self, c, 11.0, 0.0, TAU, 2.0, UI.BRASS)
 	if dig >= 0.0:
 		UI.arc(self, c, 19, -PI * 0.5, PI * 1.5, 8.0, Color(UI.INK, 0.8))
 		if dig > 0.01:
 			UI.arc(self, c, 19, -PI * 0.5, -PI * 0.5 + TAU * dig, 5.0, UI.BRASS)
-	if aim.get("name", "") != "" and not hold.get("raised", false):
+	if aim.get("name", "") != "" and aim["kind"] != "block" and not hold.get("raised", false):
 		var y := c.y + 44.0
-		UI.text(self, Vector2(c.x, y), String(aim["name"]).capitalize() if aim["kind"] != "person" else aim["name"], 18, UI.PAPER, "round", 1)
+		if aim["kind"] == "person":
+			# a name is worth a plate of its own
+			var nw := UI.font("round").get_string_size(aim["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+			draw_style_box(UI.box(Color(0.07, 0.06, 0.05, 0.82), UI.BRASS.darkened(0.2), 1, 13), Rect2(c.x - nw * 0.5 - 14, y - 18, nw + 28, 26))
+			UI.text(self, Vector2(c.x, y), aim["name"], 17, UI.PAPER, "round", 1)
+			y += 5
+		else:
+			UI.text(self, Vector2(c.x, y), String(aim["name"]).capitalize(), 18, UI.PAPER, "round", 1)
 		if aim["sub"] != "":
 			y += 20
 			UI.text(self, Vector2(c.x, y), aim["sub"], 14, UI.PALE, "text", 1)
 		var verbs: PackedStringArray = aim["verbs"]
-		var x := c.x
 		var bits := []
-		var w := 0.0
 		for i in mini(verbs.size(), 2):
-			var k: String = Prefs.hint(["use", "other"][i])
-			var tw := UI.font().get_string_size(verbs[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-			var kw := maxf(UI.font("bold").get_string_size(k, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 12, 24.0)
-			bits.append([k, verbs[i], kw, tw])
-			w += kw + tw + 8 + 22
-		x -= (w - 22) * 0.5
-		for b in bits:
-			var r := Rect2(x, y + 12, b[2], 24)
-			draw_style_box(UI.box(UI.PAPER, UI.INK, 2, 6, 2), r)
-			draw_string(UI.font("bold"), r.position + Vector2(0, 17), b[0], HORIZONTAL_ALIGNMENT_CENTER, b[2], 14, UI.INK)
-			UI.text(self, Vector2(x + b[2] + 8, y + 30), b[1], 16)
-			x += b[2] + b[3] + 30
+			bits.append([Prefs.hint(["use", "other"][i]), verbs[i]])
+		_keys(Vector2(c.x, y + 24), bits, 16)
 	if mode != "":
 		UI.text(self, c + Vector2(0, -34), mode, 15, UI.PALE, "text", 1)
+	var it = me["belt"][_slot] if me.has("belt") and me["belt"].size() == 9 else null
+	if it is Dictionary and it["name"] == "NPC collar" and dig < 0.0:
+		var tips := []
+		if me["chain"] != "":
+			tips = [[Prefs.hint("attack"), "jerk it; hold to haul"], [Prefs.hint("alt"), "take the collar off"], [Prefs.hint("drop"), "let go of the end"]]
+		elif it["locked"]:
+			tips = [[Prefs.hint("drop"), "pick up the end of the chain"]]
+		elif aim.get("kind", "") == "person":
+			tips = [[Prefs.hint("alt"), "close it round their neck"]]
+		_keys(Vector2(c.x, size.y - 150.0), tips, 14)
+
+
+## Keys and what they do, in a row on a strip dark enough to read them on anything.
+func _keys(c: Vector2, bits: Array, px: int) -> void:
+	if bits.is_empty():
+		return
+	var gap := 22.0
+	var w := -gap
+	var wide := []
+	for b in bits:
+		var kw := maxf(UI.font("bold").get_string_size(b[0], HORIZONTAL_ALIGNMENT_LEFT, -1, px - 2).x + 12, 24.0)
+		wide.append([kw, UI.font().get_string_size(b[1], HORIZONTAL_ALIGNMENT_LEFT, -1, px).x])
+		w += kw + 8 + wide[-1][1] + gap
+	draw_style_box(UI.box(Color(0.07, 0.06, 0.05, 0.58), Color(0, 0, 0, 0), 0, 15), Rect2(c.x - w * 0.5 - 10, c.y - 16, w + 24, 32))
+	var x := c.x - w * 0.5
+	for i in bits.size():
+		var r := Rect2(x, c.y - 12, wide[i][0], 24)
+		draw_style_box(UI.box(UI.PAPER, UI.INK, 2, 6, 2), r)
+		draw_string(UI.font("bold"), r.position + Vector2(0, 17), bits[i][0], HORIZONTAL_ALIGNMENT_CENTER, wide[i][0], px - 2, UI.INK)
+		UI.text(self, Vector2(x + wide[i][0] + 8, c.y + 6), bits[i][1], px)
+		x += wide[i][0] + 8 + wide[i][1] + gap
 
 
 ## Speech over heads, and subtitles for what is meant for you.

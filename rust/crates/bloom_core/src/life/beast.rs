@@ -742,7 +742,7 @@ impl Stage {
             a.react = React::None;
         }
         self.events.push(Event::Sound { name: "scream", at: c.pos + Vec3::Y * 2.0, loud: 1.0 });
-        self.noises.push(Noise { at: c.pos, loud: 34.0, by: c.id, dire: true });
+        self.noises.push(Noise { at: c.pos, loud: 34.0, by: c.id, dire: true, plea: Plea::None });
     }
 
     /// Gone over the hill with it.
@@ -894,11 +894,7 @@ impl Stage {
                 }
             }
         }
-        if let Some(t) = land.town_at(c.x as i32, c.z as i32) {
-            self.soc.towns[t.place as usize].alarm = 1.0;
-            self.events.push(Event::Sound { name: "bell", at: Vec3::new((t.x0 + t.n / 2) as f32, c.y + 9.0, (t.z0 + t.n / 2) as f32), loud: 1.4 });
-            self.events.push(Event::Toast("The bell. They are coming.".into()));
-        }
+        // nobody is told. If there is to be a bell, somebody has to see them, and run
         n
     }
 

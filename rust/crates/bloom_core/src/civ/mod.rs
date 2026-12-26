@@ -1,5 +1,6 @@
 //! Peoples and what they build.
 pub mod arch;
+pub mod atlas;
 pub mod canvas;
 pub mod history;
 pub mod husk;

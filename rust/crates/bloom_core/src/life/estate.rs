@@ -179,7 +179,10 @@ impl Society {
             let more = self.owed * 0.25;
             self.owed += more;
             self.owed_t = self.clock.t;
-            self.p_mut(PLAYER).wanted += more + 6.0;
+            // the lord's word is as good as a witness
+            let (now, at) = (self.clock.t, self.p(PLAYER).at);
+            self.towns[town as usize].book.push(super::law::Charge { who: PLAYER, act: Deed::Refused, to: 0, when: now, at, by: 0, filed: now, price: more + 6.0, done: false });
+            self.reprice(PLAYER);
             self.notable.push(super::society::News { t: self.clock.t, town, act: Deed::Refused, by: 0, to: PLAYER, text: format!("{lord} has not been paid, and has said so to the watch") });
         } else if day % 7 == 3 {
             let worth: f32 = held.iter().map(|h| self.firm_value(h.0) * if h.1 { 1.0 } else { h.2 }).sum();
@@ -220,6 +223,20 @@ impl Society {
             p.children.iter_mut().for_each(re);
             p.ties.iter_mut().for_each(|t| re(&mut t.who));
             p.memory.iter_mut().for_each(|m| { re(&mut m.by); re(&mut m.to); re(&mut m.from) });
+            for h in &mut p.haunts {
+                re(&mut h.from);
+                if let super::recall::About::Soul(i) = &mut h.what {
+                    re(i);
+                }
+            }
+            if let Some(w) = &mut p.word {
+                [&mut w.m.by, &mut w.m.to, &mut w.m.from].into_iter().for_each(re);
+            }
+            if let Some(q) = &mut p.plight {
+                re(&mut q.by);
+            }
+            // what they said, they said to somebody who is dead
+            p.words.clear();
             if let Some(e) = &mut p.expecting {
                 re(&mut e.1);
             }
@@ -232,6 +249,11 @@ impl Society {
         }
         for t in &mut self.towns {
             t.folk.retain(|x| *x != id);
+            for c in &mut t.book {
+                re(&mut c.who);
+                re(&mut c.to);
+                re(&mut c.by);
+            }
         }
         let new = self.people[id as usize].clone();
         let old = std::mem::replace(&mut self.people[PLAYER as usize], new);

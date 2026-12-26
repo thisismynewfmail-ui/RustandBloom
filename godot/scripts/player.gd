@@ -37,6 +37,8 @@ var _crack_mat := ShaderMaterial.new()
 var _digging := false
 var _sick := 0.0
 var _low_hands := 0.0
+var _drag := Vector2.ZERO  # how far a chain has pulled the view round
+var _pull_t := 0.0  # how long the hauling button has been down
 
 
 func _ready() -> void:
@@ -169,6 +171,7 @@ func _process(dt: float) -> void:
 		_place_camera(dt, me)
 	hold = world.player_frame(dt, _raise, third > 0 or hovering)
 	_dress(dt)
+	world.player_palm(cam.global_transform, hand.transform, third > 0 or hovering)
 	world.player_tell(-cam.global_basis.z if third == 0 else look_dir(), hold.get("raised", false) or (hold.get("gun", false)), game.busy() and game.screen.stops)
 	_aim_t -= dt
 	if _aim_t <= 0.0 and free:
@@ -188,6 +191,8 @@ func _process(dt: float) -> void:
 		_hands(dt)
 	else:
 		_stop_digging()
+		_pull_t = 0.0
+		world.reel(false)
 	_mark()
 	game.hud.aim = aimed if free else {}
 	game.hud.hold = hold
@@ -218,8 +223,13 @@ func _place_camera(dt: float, me: Dictionary) -> void:
 	var t := Time.get_ticks_msec() * 0.001
 	var roll := sin(t * 0.8) * _sick * 0.10 + sin(_stride) * 0.004 * k
 	var shake: float = me.get("shock", 0.0) * 0.05
+	# somebody leaning on the other end of a chain turns one's shoulders, and jerks one's head
+	var pull: Vector4 = world.chain_pull()
+	var side := Vector3(pull.x, pull.y, pull.z) * Basis(Vector3.UP, yaw)
+	_drag = _drag.lerp(Vector2(side.x, side.y + 0.35) * pull.w, 1.0 - exp(-dt * 14.0))
+	shake += pull.w * pull.w * 0.006
 	_kick = lerpf(_kick, hold.get("kick", 0.0), 1.0 - exp(-dt * 30.0))
-	var rot := Vector3(pitch + _kick + sin(t * 1.1) * _sick * 0.04 + randf_range(-shake, shake), yaw + sin(t * 0.7) * _sick * 0.05 + randf_range(-shake, shake), roll)
+	var rot := Vector3(pitch + _kick + sin(t * 1.1) * _sick * 0.04 + _drag.y * 0.035 + randf_range(-shake, shake), yaw + sin(t * 0.7) * _sick * 0.05 - _drag.x * 0.05 + randf_range(-shake, shake), roll - _drag.x * 0.05)
 	if not me.get("alive", true):
 		eye = move["pos"] + Vector3(0, 0.35, 0)
 		rot = Vector3(-0.1, yaw, 1.2)
@@ -287,9 +297,17 @@ func _hands(dt: float) -> void:
 			game.meet(aimed["id"])
 		else:
 			game.outcome(world.act(1))
+	var collar := _holds("NPC collar")
 	if Input.is_action_just_pressed("drop"):
-		world.throw(Input.is_key_pressed(KEY_CTRL))
-		game.sound("swish", 0.4)
+		if collar and _tied():
+			# the end of a chain is let go of, not thrown away
+			var s: String = world.chain_grip()
+			if s != "":
+				game.hud.toast(s, "rope")
+				game.sound("chain", 0.6)
+		else:
+			world.throw(Input.is_key_pressed(KEY_CTRL))
+			game.sound("swish", 0.4)
 	if Input.is_action_just_pressed("shape"):
 		if hold.get("gun", false):
 			if world.reload() < 0.0:
@@ -299,6 +317,24 @@ func _hands(dt: float) -> void:
 			game.hud.toast("Cutting blocks as: %s" % world.set_form(_form), "hammer")
 	if Input.is_action_just_pressed("turn"):
 		_turn += PI * 0.25
+	# a chain in the hand: a tap jerks it, held down it is hauled in
+	var led: int = world.chained() if collar else 0
+	if led > 0:
+		_stop_digging()
+		if Input.is_action_pressed("attack"):
+			_pull_t += dt
+			world.reel(_pull_t > 0.22)
+		else:
+			if Input.is_action_just_released("attack") and _pull_t < 0.22:
+				world.tug()
+				_land = 0.03
+			_pull_t = 0.0
+			world.reel(false)
+		if Input.is_action_just_pressed("alt"):
+			_collar(kind)
+		return
+	_pull_t = 0.0
+	world.reel(false)
 	# left hand: break or strike
 	var arm: bool = hold.get("gun", false) or kind in ["person", "beast"] or _weapon()
 	if arm and Input.is_action_pressed("attack"):
@@ -326,7 +362,10 @@ func _hands(dt: float) -> void:
 	else:
 		_stop_digging()
 	# right hand: put, sow, eat
-	if not hold.get("gun", false):
+	if collar:
+		if Input.is_action_just_pressed("alt"):
+			_collar(kind)
+	elif not hold.get("gun", false):
 		_use_t -= dt
 		if Input.is_action_just_pressed("alt") or (Input.is_action_pressed("alt") and _use_t <= 0.0 and _use_t > -5.0):
 			_use_t = 0.24
@@ -336,13 +375,40 @@ func _hands(dt: float) -> void:
 			_use_t = -9.0
 
 
+## Round a neck, or off it again: once for each press, never by holding on.
+func _collar(kind: String) -> void:
+	if kind != "person" or aimed.get("dist", 9.0) > 3.4:
+		if _tied():
+			game.outcome({"say": world.chain_grip()} if world.chained() == 0 else {})
+		else:
+			game.hud.toast("It wants a neck to go round. Come up close to somebody.", "rope")
+		return
+	var d: Dictionary = world.place(0.0)
+	game.outcome(d)
+	_aim_t = 0.0
+
+
+## What is in the slot that is chosen?
+func _held() -> Dictionary:
+	var b: Array = game.hud.me.get("belt", [])
+	var s = b[int(game.hud.me.get("slot", 0))] if b.size() == 9 else null
+	return s if s is Dictionary else {}
+
+
+func _holds(n: String) -> bool:
+	return _held().get("name", "") == n
+
+
+## Is there somebody on the collar that is in the hand?
+func _tied() -> bool:
+	return _held().get("locked", false)
+
+
 var _form := 0
 
 
 func _weapon() -> bool:
-	var b: Array = game.hud.me.get("belt", [])
-	var s = b[int(game.hud.me.get("slot", 0))] if b.size() == 9 else null
-	return s is Dictionary and s["kind"] == "weapon"
+	return _held().get("kind", "") == "weapon"
 
 
 func _stop_digging() -> void:

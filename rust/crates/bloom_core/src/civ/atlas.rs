@@ -1,0 +1,275 @@
+//! Towns as they were laid out when a world began, kept with it.
+//!
+//! A town follows from the seed, the history and the town planner. The first two are kept
+//! with a world; the third is this program, and it changes. Without this, a new kind of shop
+//! would move every street in every world already begun, and people would wake up in somebody
+//! else's house. So the streets are written down too, once, and buildings, furniture and
+//! benches are written by name: a table may be added to anywhere and the old towns still say
+//! what they meant.
+
+use super::arch::ARCHES;
+use super::canvas::Stand;
+use super::history::Kind;
+use super::plan::Order;
+use super::town::{Lot, Spot, SpotKind, Street, Town};
+use crate::color::Rgb;
+use crate::world::block::{self, BLOCKS};
+use crate::world::far::Mass;
+use crate::world::props;
+use rustc_hash::FxHashMap;
+use serde::{Deserialize, Serialize};
+
+/// Everything here is plain text with names to it, squeezed. A field added later wants
+/// `#[serde(default)]`, and the oldest world will still open.
+#[derive(Serialize, Deserialize)]
+struct Atlas {
+    /// what the numbers in it meant when it was written
+    arches: Vec<String>,
+    props: Vec<String>,
+    blocks: Vec<String>,
+    rooms: Vec<String>,
+    towns: Vec<Sheet>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Sheet {
+    place: u16,
+    culture: u8,
+    wealth: f32,
+    kind: Kind,
+    corner: (i32, i32),
+    n: i32,
+    radius: f32,
+    seed: u64,
+    /// runs of the same value: how many, and which
+    tile: Vec<(u32, i32)>,
+    h2: Vec<(u32, i32)>,
+    hold: Vec<(u32, i32)>,
+    wet: Vec<(u32, i32)>,
+    lots: Vec<Plot>,
+    streets: Vec<([f32; 2], [f32; 2], f32, f32)>,
+    kit: Vec<(u16, f32, f32, f32)>,
+    trees: Vec<(i32, i32)>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Plot {
+    arch: u16,
+    culture: u8,
+    tier: u8,
+    seed: u64,
+    attached: [bool; 4],
+    size: (i32, i32),
+    stand: Stand,
+    entry: [i32; 3],
+    plot: u8,
+    geared: bool,
+    marked: bool,
+    /// place, facing, what (0 bed, 1 bench, 2 seat), how many or which, room, storey
+    spots: Vec<([f32; 3], u8, u8, u16, u16, u16)>,
+    mass: Vec<([f32; 3], [f32; 3], [u8; 3], [u8; 3], f32, bool, bool)>,
+}
+
+fn runs(v: impl Iterator<Item = i32>) -> Vec<(u32, i32)> {
+    let mut r: Vec<(u32, i32)> = vec![];
+    for x in v {
+        match r.last_mut() {
+            Some(l) if l.1 == x => l.0 += 1,
+            _ => r.push((1, x)),
+        }
+    }
+    r
+}
+fn unroll(v: &[(u32, i32)]) -> impl Iterator<Item = i32> + '_ {
+    v.iter().flat_map(|(n, x)| std::iter::repeat_n(*x, *n as usize))
+}
+
+/// Names of rooms live as long as the program does. There are a few dozen of them.
+fn known(n: &str) -> &'static str {
+    use parking_lot::Mutex;
+    static SEEN: Mutex<Vec<&'static str>> = Mutex::new(vec![]);
+    let mut v = SEEN.lock();
+    if let Some(s) = v.iter().find(|s| **s == n) {
+        return s;
+    }
+    let s: &'static str = Box::leak(n.to_string().into_boxed_str());
+    v.push(s);
+    s
+}
+
+/// Write them down.
+pub fn write<'a>(towns: impl Iterator<Item = &'a Town>) -> Result<Vec<u8>, String> {
+    let mut rooms: Vec<String> = vec![];
+    let mut at: FxHashMap<&'static str, u16> = FxHashMap::default();
+    let sheets = towns
+        .map(|t| Sheet {
+            place: t.place,
+            culture: t.culture,
+            wealth: t.wealth,
+            kind: t.kind,
+            corner: (t.x0, t.z0),
+            n: t.n,
+            radius: t.radius,
+            seed: t.seed,
+            tile: runs(t.tile.iter().map(|v| *v as i32)),
+            h2: runs(t.h2.iter().map(|v| *v as i32)),
+            hold: runs(t.hold.iter().map(|v| *v as i32)),
+            wet: runs(t.wet.iter().map(|v| *v as i32)),
+            lots: t
+                .lots
+                .iter()
+                .map(|l| Plot {
+                    arch: l.order.arch,
+                    culture: l.order.culture,
+                    tier: l.order.tier,
+                    seed: l.order.seed,
+                    attached: l.order.attached,
+                    size: (l.order.w, l.order.d),
+                    stand: l.stand,
+                    entry: l.entry,
+                    plot: l.plot,
+                    geared: l.geared,
+                    marked: l.marked,
+                    spots: l
+                        .spots
+                        .iter()
+                        .map(|s| {
+                            let (k, n) = match s.what { SpotKind::Bed(n) => (0, n as u16), SpotKind::Bench(b) => (1, b), SpotKind::Seat => (2, 0) };
+                            let r = *at.entry(s.room).or_insert_with(|| {
+                                rooms.push(s.room.to_string());
+                                rooms.len() as u16 - 1
+                            });
+                            (s.at, s.dir, k, n, r, s.unit)
+                        })
+                        .collect(),
+                    mass: l.mass.iter().map(|m| (m.lo, m.hi, [m.wall.0, m.wall.1, m.wall.2], [m.roof.0, m.roof.1, m.roof.2], m.taper, m.windows, m.glow)).collect(),
+                })
+                .collect(),
+            streets: t.streets.iter().map(|s| (s.a, s.b, s.half, s.walk)).collect(),
+            kit: t.kit.clone(),
+            trees: t.trees.clone(),
+        })
+        .collect();
+    let a = Atlas {
+        arches: ARCHES.iter().map(|a| a.name.to_string()).collect(),
+        props: props::DEFS.iter().map(|d| d.name.to_string()).collect(),
+        blocks: BLOCKS.iter().map(|b| b.name.to_string()).collect(),
+        rooms,
+        towns: sheets,
+    };
+    Ok(lz4_flex::compress_prepend_size(&serde_json::to_vec(&a).map_err(|e| e.to_string())?))
+}
+
+/// And read them again, whatever has been added to the tables since.
+pub fn read(b: &[u8]) -> Result<Vec<Town>, String> {
+    let v = lz4_flex::decompress_size_prepended(b).map_err(|e| format!("the map of the towns cannot be read: {e}"))?;
+    let a: Atlas = serde_json::from_slice(&v).map_err(|e| format!("the map of the towns cannot be read: {e}"))?;
+    let now = |old: &[String], find: &dyn Fn(&str) -> Option<u16>| -> Vec<Option<u16>> { old.iter().map(|n| find(n)).collect() };
+    let arches = now(&a.arches, &|n| ARCHES.iter().position(|x| x.name == n).map(|i| i as u16));
+    let props_ = now(&a.props, &|n| props::DEFS.iter().position(|x| x.name == n).map(|i| i as u16));
+    let blocks = now(&a.blocks, &|n| block::by_name(n).map(block::id));
+    a.towns
+        .into_iter()
+        .map(|t| {
+            let lots = t
+                .lots
+                .into_iter()
+                .map(|l| {
+                    let gone = || format!("this world has a building in it that the game no longer knows: {}", a.arches.get(l.arch as usize).map_or("?", |s| s.as_str()));
+                    let arch = arches.get(l.arch as usize).copied().flatten().ok_or_else(gone)?;
+                    Ok(Lot {
+                        order: Order { arch, culture: l.culture, tier: l.tier, seed: l.seed, attached: l.attached, w: l.size.0, d: l.size.1 },
+                        stand: l.stand,
+                        spots: l
+                            .spots
+                            .iter()
+                            .map(|(at, dir, k, n, r, unit)| Spot {
+                                at: *at,
+                                dir: *dir,
+                                // (a bench of a sort nobody makes any more is somewhere to sit)
+                                what: match k { 0 => SpotKind::Bed(*n as u8), 1 => blocks.get(*n as usize).copied().flatten().map_or(SpotKind::Seat, SpotKind::Bench), _ => SpotKind::Seat },
+                                room: a.rooms.get(*r as usize).map_or("", |s| known(s)),
+                                unit: *unit,
+                            })
+                            .collect(),
+                        entry: l.entry,
+                        mass: l.mass.iter().map(|(lo, hi, w, r, taper, windows, glow)| Mass { lo: *lo, hi: *hi, wall: Rgb(w[0], w[1], w[2]), roof: Rgb(r[0], r[1], r[2]), taper: *taper, windows: *windows, glow: *glow }).collect(),
+                        plot: l.plot,
+                        geared: l.geared,
+                        marked: l.marked,
+                    })
+                })
+                .collect::<Result<Vec<Lot>, String>>()?;
+            Ok(Town {
+                place: t.place,
+                culture: t.culture,
+                wealth: t.wealth,
+                kind: t.kind,
+                x0: t.corner.0,
+                z0: t.corner.1,
+                n: t.n,
+                tile: unroll(&t.tile).map(|v| v as u8).collect(),
+                h2: unroll(&t.h2).map(|v| v as i16).collect(),
+                hold: unroll(&t.hold).map(|v| v as u8).collect(),
+                wet: unroll(&t.wet).map(|v| v != 0).collect(),
+                lots,
+                streets: t.streets.iter().map(|(a, b, half, walk)| Street { a: *a, b: *b, half: *half, walk: *walk }).collect(),
+                kit: t.kit.into_iter().filter_map(|(k, x, z, f)| Some((props_.get(k as usize).copied().flatten()?, x, z, f))).collect(),
+                trees: t.trees,
+                radius: t.radius,
+                seed: t.seed,
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::life::society::tests::world;
+
+    #[test]
+    fn towns_come_back_street_for_street() {
+        let s = world(5);
+        let t0 = std::time::Instant::now();
+        let b = write(s.land.towns.iter().map(|t| &**t)).expect("written");
+        let t1 = std::time::Instant::now();
+        let v = read(&b).expect("read");
+        eprintln!("{} towns in {} KB; {:?} to write, {:?} to read", v.len(), b.len() / 1024, t1 - t0, t1.elapsed());
+        assert_eq!(v.len(), s.land.towns.len());
+        for (a, b) in s.land.towns.iter().zip(&v) {
+            assert!((a.place, a.kind, a.x0, a.z0, a.n, a.seed, a.radius.to_bits()) == (b.place, b.kind, b.x0, b.z0, b.n, b.seed, b.radius.to_bits()));
+            assert!(a.tile == b.tile && a.h2 == b.h2 && a.hold == b.hold && a.wet == b.wet && a.trees == b.trees && a.kit == b.kit && a.streets.len() == b.streets.len());
+            assert_eq!(a.lots.len(), b.lots.len());
+            for (x, y) in a.lots.iter().zip(&b.lots) {
+                assert!(x.order == y.order && x.stand == y.stand && x.entry == y.entry && (x.plot, x.geared, x.marked) == (y.plot, y.geared, y.marked));
+                assert!(x.spots.len() == y.spots.len() && x.spots.iter().zip(&y.spots).all(|(p, q)| p.at == q.at && p.what == q.what && p.room == q.room && p.unit == q.unit && p.dir == q.dir));
+                assert_eq!(x.mass.len(), y.mass.len());
+            }
+        }
+    }
+
+    /// Something new in the middle of a table does not turn a bakery into a gallows.
+    #[test]
+    fn names_and_not_numbers() {
+        let s = world(5);
+        let t = &s.land.towns[0];
+        let b = write(std::iter::once(&**t)).expect("written");
+        let raw = lz4_flex::decompress_size_prepended(&b).expect("squeezed");
+        let mut a: Atlas = serde_json::from_slice(&raw).expect("text");
+        // as it would have been written by a game with one kind of building fewer, near the top
+        let gone = ARCHES.len() as u16 / 3;
+        if a.towns[0].lots.iter().any(|l| l.arch == gone) {
+            return;
+        }
+        a.arches.remove(gone as usize);
+        a.towns[0].lots.iter_mut().filter(|l| l.arch > gone).for_each(|l| l.arch -= 1);
+        let b = lz4_flex::compress_prepend_size(&serde_json::to_vec(&a).expect("text"));
+        let v = read(&b).expect("read");
+        assert!(t.lots.iter().zip(&v[0].lots).all(|(x, y)| x.order.arch == y.order.arch));
+        // and one that has been taken out altogether is named, not guessed at
+        a.arches[a.towns[0].lots[0].arch as usize] = "house of cards".into();
+        let b = lz4_flex::compress_prepend_size(&serde_json::to_vec(&a).expect("text"));
+        assert!(read(&b).err().is_some_and(|e| e.contains("house of cards")));
+    }
+}

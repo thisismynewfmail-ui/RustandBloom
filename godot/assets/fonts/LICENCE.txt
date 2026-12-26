@@ -1,7 +1,11 @@
 Fredoka   (c) The Fredoka Project Authors (github.com/hafontia/Fredoka-One)
 Nunito    (c) The Nunito Project Authors (github.com/googlefonts/nunito)
 Pirata One (c) Rodrigo Fuenzalida and Nicolas Massi, with Reserved Font Name "Pirata"
+Caladea   (c) 2012 The Caladea Project Authors (github.com/huertatipografica/Caladea)
+Carlito   (c) 2010-2013 tyPoland Lukasz Dziedzic, with Reserved Font Name "Carlito"
 
-All three are used unmodified under the SIL Open Font License, Version 1.1. The
-licence travels inside each file's own name table and is also at
-https://openfontlicense.org
+These are used unmodified under the SIL Open Font License, Version 1.1. The licence
+travels inside each file's own name table and is also at https://openfontlicense.org
+
+JetBrains Mono (c) 2020 JetBrains s.r.o. (github.com/JetBrains/JetBrainsMono), used
+unmodified under the Apache License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0

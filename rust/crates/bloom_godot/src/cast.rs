@@ -7,6 +7,7 @@ use crate::conv;
 use crate::rig::NpcRig;
 use crate::terrain::BloomTerrain;
 use bloom_core::anim::clip::Act;
+use bloom_core::anim::links::Round;
 use bloom_core::anim::{Drive, Stance};
 use bloom_core::body::build::{self, PersonLook, PersonMesh};
 use bloom_core::body::skeleton::B;
@@ -42,7 +43,18 @@ struct Doll {
     beat: u32,
     pub pos: Vec3,
     yaw: f32,
+    vel: Vec3,
+    collar: Option<Gd<MeshInstance3D>>,
+    /// swelling out of a capsule: seconds since
+    born: Option<f32>,
 }
+
+/// Where people in capsules are kept: far under the ground, one above another.
+pub const SHELF: Vec3 = Vec3::new(0.0, -600.0, 0.0);
+pub const SHELF_GAP: f32 = 2.1;
+/// Seconds it takes to be drawn into a capsule, and to come out of one.
+const IN: f32 = 0.42;
+const OUT: f32 = 0.55;
 
 /// Something carried in one hand.
 #[derive(Default)]
@@ -51,6 +63,12 @@ pub struct Held {
     node: Option<Gd<MeshInstance3D>>,
 }
 impl Held {
+    fn clear(&mut self) {
+        if let Some(mut m) = self.node.take() {
+            m.queue_free();
+        }
+        self.id = 0;
+    }
     /// Show `id` in a grip of `rig`; 0 empties the hand.
     #[allow(clippy::too_many_arguments)]
     pub fn show(&mut self, rig: &mut Gd<NpcRig>, id: u16, grip: &Affine3A, right: bool, terrain: &Gd<BloomTerrain>, light: Vector4, inset: Vector2, layer: u32) {
@@ -83,6 +101,9 @@ pub fn grip_of(i: u16) -> u8 {
     if i == 0 { 0 } else if matches!(item::def(i).kind, What::Weapon(a) if a.two) { 2 } else { 1 }
 }
 
+/// How far up the neck a collar rides, in neck-widths from where it leaves the shoulders.
+const NECK: f32 = 0.55;
+
 /// Someone the player is face to face with, while the rest of the world holds its breath.
 #[derive(Clone, Debug)]
 pub struct Scene {
@@ -110,6 +131,19 @@ pub struct Cast {
     pub steps: Vec<(Id, Vec3, f32)>,
     /// the player's own body, when a new one is ready
     pub mine: Option<(Box<PersonLook>, Box<PersonMesh>)>,
+    /// people being drawn into capsules, and how far along it is
+    going: Vec<(Doll, f32)>,
+    /// those inside, body and all, so that they can step straight out again
+    inside: FxHashMap<Id, Doll>,
+    /// whoever is to go in when the next word comes from the simulation
+    pub sucked: Vec<Id>,
+    /// who is in the canister, in order
+    pub kept: Vec<Id>,
+    /// where the capsule is: the player's hand
+    pub palm: Vec3,
+    /// who wears iron, and what it looks like round a neck of each thickness
+    pub shackled: Vec<Id>,
+    hoops: FxHashMap<u32, Gd<godot::classes::ArrayMesh>>,
 }
 
 impl Cast {
@@ -127,7 +161,84 @@ impl Cast {
                 }
             });
         }
-        Cast { scene: None, sitter: 0, frozen: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, steps: vec![], mine: None }
+        Cast { scene: None, sitter: 0, frozen: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, steps: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, shackled: vec![], hoops: Default::default() }
+    }
+
+    fn place(&self, id: Id, bone: B, at: Vec3) -> Option<Vec3> {
+        let d = self.dolls.get(&id)?;
+        let rig = d.rig.bind();
+        let a = rig.anim.as_ref()?;
+        Some(d.pos + Quat::from_rotation_y(d.yaw) * a.frames.0[bone.i()].transform_point3(at) / 32.0)
+    }
+    /// The ring at the front of somebody's collar, wherever their neck has got to.
+    pub fn ring(&self, id: Id) -> Option<Vec3> {
+        let r = self.dolls.get(&id)?.rig.bind().anim.as_ref()?.shape.neck_r;
+        self.place(id, B::Neck, Vec3::Y * NECK * r + things::collar_ring(r))
+    }
+    /// The solid parts of a body, for a chain to lie against.
+    pub fn limbs(&self, id: Id) -> Vec<Round> {
+        let Some(d) = self.dolls.get(&id) else { return vec![] };
+        let rig = d.rig.bind();
+        let Some(a) = rig.anim.as_ref() else { return vec![] };
+        let turn = Quat::from_rotation_y(d.yaw);
+        let s = &a.shape;
+        let at = |b: B| d.pos + turn * a.frames.pos(b) / 32.0;
+        let mut v = vec![];
+        let mut add = |x: Vec3, y: Vec3, r: f32| v.push(Round { a: x, b: y, r: r / 32.0, vel: d.vel });
+        // a trunk is wider than it is deep: two columns side by side, as thick as they really
+        // are, and what they have on
+        const WEAR: f32 = 0.9;
+        let trunk = |lo: B, hi: B, rows: [f32; 3], drop: f32| {
+            let (mut deep, mut wide) = (0.0f32, 0.0f32);
+            for r in rows {
+                let q = s.torso(r);
+                (deep, wide) = (deep.max(q.hf.max(q.hb)), wide.max(q.hw));
+            }
+            let r = deep + WEAR;
+            let side = turn * (a.frames.rot(lo) * Vec3::X) * (wide + WEAR - r).max(0.0) / 32.0;
+            let (x, y) = (at(lo), at(hi));
+            let y = y - (y - x).normalize_or_zero() * r * drop / 32.0;
+            [(x - side, y - side, r), (x + side, y + side, r)]
+        };
+        for (lo, hi, rows, drop) in [(B::Pelvis, B::Spine, [12.0, 15.0, 18.0], 0.0), (B::Spine, B::Chest, [7.0, 9.5, 12.0], 0.0), (B::Chest, B::Neck, [1.5, 4.0, 6.0], 0.9)] {
+            for (x, y, r) in trunk(lo, hi, rows, drop) {
+                add(x, y, r);
+            }
+        }
+        let head = at(B::Head);
+        let up = turn * (a.frames.rot(B::Head) * Vec3::Y);
+        add(head + up * 0.12, head + up * 0.26, s.head_w * 0.44);
+        for side in [-1.0f32, 1.0] {
+            let thick = |q: bloom_core::body::shape::Sec| q.hw.max(q.hf).max(q.hb) + 0.7;
+            let [_, ua, fa, ha, ..] = B::arm(side);
+            add(at(ua), at(fa), thick(s.arm(side, 4.0)));
+            add(at(fa), at(ha), thick(s.arm(side, 13.0)));
+            let [t, k, f, _] = B::leg(side);
+            add(at(t), at(k), thick(s.leg(side, 6.0)));
+            add(at(k), at(f), thick(s.leg(side, 17.0)));
+        }
+        if a.skirt {
+            // and cloth holds a chain off the legs beneath it
+            for i in 0..8 {
+                let j = (i + 1) % 8;
+                let (x, y) = (at(B::skirt(i, 0)).lerp(at(B::skirt(j, 0)), 0.5), at(B::skirt(i, 2)).lerp(at(B::skirt(j, 2)), 0.5));
+                add(x, y + (y - x) * 0.4, 1.0);
+                add(at(B::skirt(i, 0)), at(B::skirt(i, 2)) + (at(B::skirt(i, 2)) - at(B::skirt(i, 0))) * 0.4, 1.0);
+            }
+        }
+        v
+    }
+    /// Boxes round whatever solid furniture stands in a space.
+    pub fn furniture(&self, store: &Arc<Store>, lo: Vec3, hi: Vec3) -> Vec<[f32; 6]> {
+        let mut v = vec![];
+        for cx in (lo.x.floor() as i32) >> 5..=(hi.x.floor() as i32) >> 5 {
+            for cz in (lo.z.floor() as i32) >> 5..=(hi.z.floor() as i32) >> 5 {
+                let Some(c) = store.col(cx, cz) else { continue };
+                let Some(c) = c.try_read() else { continue };
+                v.extend(c.props.iter().filter(|q| bloom_core::world::props::DEFS[q.kind as usize].solid).map(space::prop_box).filter(|b| b[0] < hi.x && b[3] > lo.x && b[1] < hi.y && b[4] > lo.y && b[2] < hi.z && b[5] > lo.z).take(24));
+            }
+        }
+        v
     }
     pub fn len(&self) -> usize {
         self.dolls.len()
@@ -183,6 +294,33 @@ impl Cast {
             }
         }
         let here: rustc_hash::FxHashSet<Id> = v.iter().map(|p| p.id).collect();
+        for id in std::mem::take(&mut self.sucked) {
+            if let Some(d) = self.dolls.remove(&id) {
+                self.going.push((d, 0.0));
+            }
+        }
+        self.going.retain_mut(|(d, _)| {
+            let back = here.contains(&d.now.id);
+            if back {
+                // out again before they were all the way in
+                d.rig.queue_free();
+            }
+            !back
+        });
+        // and those who have come out again have a body waiting
+        for p in &v {
+            if let Some(mut d) = self.inside.remove(&p.id) {
+                (d.was, d.now, d.pos, d.yaw) = (p.clone(), p.clone(), p.pos, p.yaw);
+                d.at = self.clock;
+                d.born = Some(0.0);
+                d.rig.set_rotation(Vector3::new(0.0, p.yaw, 0.0));
+                d.rig.set_visible(true);
+                if let Some(a) = &mut d.rig.bind_mut().anim {
+                    a.teleport();
+                }
+                self.dolls.insert(p.id, d);
+            }
+        }
         self.dolls.retain(|id, d| {
             let stay = here.contains(id);
             if !stay {
@@ -190,8 +328,66 @@ impl Cast {
             }
             stay
         });
-        self.ready.retain(|id, _| here.contains(id));
+        let kept = &self.kept;
+        self.ready.retain(|id, _| here.contains(id) || kept.contains(id));
+        self.inside.retain(|id, d| {
+            let stay = kept.contains(id);
+            if !stay {
+                d.rig.queue_free();
+            }
+            stay
+        });
         self.latest = v;
+    }
+
+    /// Whoever is in a capsule hangs in it, turning a little, on a shelf far below the world
+    /// where only the canister's own small camera looks.
+    fn shelve(&mut self, dt: f32, parent: &mut Gd<Node3D>) {
+        for id in self.kept.clone() {
+            if self.inside.contains_key(&id) || self.going.iter().any(|g| g.0.now.id == id) {
+                continue;
+            }
+            // put away with the world, and taken out again with it
+            let Some((key, look, mesh)) = self.ready.remove(&id) else { continue };
+            let mut rig = NpcRig::new_alloc();
+            rig.bind_mut().dress_defaults();
+            parent.add_child(&rig);
+            let tall = mesh.shape.h / 32.0;
+            rig.bind_mut().wear(*mesh, *look);
+            let p = Puppet { id, tall, ..Default::default() };
+            self.inside.insert(id, Doll { rig, key, was: p.clone(), at: self.clock, hands: Default::default(), lit: Vector4::new(0.0, 0.0, 0.0, 1.0), owed: 0.0, beat: 0, pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, collar: None, born: None, now: p });
+        }
+        for (k, id) in self.kept.iter().enumerate() {
+            let Some(d) = self.inside.get_mut(id) else { continue };
+            let t = self.clock as f32 * 0.7 + (*id % 97) as f32;
+            let at = SHELF + Vec3::new(0.0, -(k as f32) * SHELF_GAP, 0.0);
+            let pos = at + Vec3::new((t * 0.6).sin() * 0.05, 0.10 * t.sin() - d.now.tall * 0.5, 0.0);
+            for h in &mut d.hands {
+                h.clear();
+            }
+            let arrived = (d.pos - pos).length() > 3.0;
+            d.pos = pos;
+            let mut rig = d.rig.bind_mut();
+            if let Some(a) = &mut rig.anim {
+                if arrived {
+                    // their feet are still on the street, some way off
+                    a.teleport();
+                }
+                let ground = |_: f32, _: f32, _: f32| (pos.y, Vec3::Y);
+                a.update(dt, &Drive {
+                    pos, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Swim, act: Act::None, rate: 0.55, tgt: None, gaze: None, mood: d.now.mood, signs: d.now.signs, talk: 0.0, hurt: [0.0; 6], shock: 0.0, seat: 0.0, wind: Vec3::ZERO, hold: [0; 2], ground: &ground,
+                });
+            }
+            rig.light(Vector4::new(0.74, 0.86, 0.90, 0.0));
+            rig.layers(16);
+            rig.show(true);
+            rig.cast_shadow(ShadowCastingSetting::OFF);
+            drop(rig);
+            d.rig.set_visible(true);
+            d.rig.set_scale(Vector3::ONE);
+            d.rig.set_position(conv::v3(pos));
+            d.rig.set_rotation(Vector3::new(0.10 * (t * 0.9).sin(), (t * 0.45).sin() * 0.9 + std::f32::consts::PI, 0.16 * (t * 0.7).cos()));
+        }
     }
 
     pub fn show(&mut self, dt: f32, cam: Vector3, look: Vector3, parent: &mut Gd<Node3D>, terrain: &Gd<BloomTerrain>, store: &Arc<Store>) {
@@ -220,10 +416,11 @@ impl Cast {
                     rig.bind_mut().dress_defaults();
                     parent.add_child(&rig);
                     rig.bind_mut().wear(*mesh, *look);
-                    self.dolls.insert(id, Doll { rig, key, was: p.clone(), at: self.clock, hands: Default::default(), lit: Vector4::new(0.0, 0.0, 0.0, 1.0), owed: 0.0, beat: id % 5, pos: p.pos, yaw: p.yaw, now: p });
+                    self.dolls.insert(id, Doll { rig, key, was: p.clone(), at: self.clock, hands: Default::default(), lit: Vector4::new(0.0, 0.0, 0.0, 1.0), owed: 0.0, beat: id % 5, pos: p.pos, yaw: p.yaw, vel: Vec3::ZERO, collar: None, born: None, now: p });
                 }
             }
         }
+        self.shelve(dt, parent);
         let mut r = Reader::new(store);
         let eye = conv::g3(look);
         if let Some(s) = &mut self.scene {
@@ -233,7 +430,44 @@ impl Cast {
                 s.act = Act::None;
             }
         }
+        // drawn in: smaller, longer and faster, all the way to the hand
+        let palm = self.palm;
+        for (mut d, t) in std::mem::take(&mut self.going) {
+            let t = t + dt;
+            if t >= IN || !self.kept.contains(&d.now.id) {
+                d.rig.set_visible(false);
+                d.rig.set_scale(Vector3::ONE);
+                d.born = None;
+                if let Some(c) = d.collar.take() {
+                    c.free();
+                }
+                self.inside.insert(d.now.id, d);
+                continue;
+            }
+            let k = (t / IN).powi(2);
+            let mid = d.pos + Vec3::Y * d.now.tall * 0.5;
+            let at = mid.lerp(palm, k);
+            let s = (1.0 - k).max(0.02);
+            let wob = 1.0 + 0.25 * (t * 40.0).sin() * (1.0 - k);
+            d.rig.set_scale(Vector3::new(s * wob, s * (1.0 + 0.9 * k), s * wob));
+            d.rig.set_rotation(Vector3::new(0.0, d.yaw + k * 9.0, 0.0));
+            d.rig.set_position(conv::v3(at - Vec3::Y * d.now.tall * 0.5 * s));
+            self.going.push((d, t));
+        }
+        let shackled = std::mem::take(&mut self.shackled);
         for (id, d) in &mut self.dolls {
+            if let Some(t) = &mut d.born {
+                *t += dt;
+                // out like a cork, and past the mark, and back
+                let k = (*t / OUT).min(1.0);
+                let s = 1.0 - (1.0 - k).powi(3) * (k * 13.0).cos();
+                let w = 1.0 + (1.0 - k) * 0.35 * (k * 13.0).sin();
+                d.rig.set_scale(Vector3::new((s * w).max(0.03), (s / w.max(0.4)).max(0.03), (s * w).max(0.03)));
+                if k >= 1.0 {
+                    d.born = None;
+                    d.rig.set_scale(Vector3::ONE);
+                }
+            }
             let star = self.scene.as_ref().filter(|s| s.id == *id);
             if self.frozen && star.is_none() {
                 continue;
@@ -269,6 +503,7 @@ impl Cast {
                 }
                 part = Some(p);
             }
+            d.vel = d.vel.lerp((pos - d.pos) / dt.max(1e-3), 0.3).clamp_length_max(8.0);
             d.pos = pos;
             d.yaw = yaw;
             d.owed += dt;
@@ -326,6 +561,25 @@ impl Cast {
             rig.layers(layer);
             rig.show(dist < 26.0);
             rig.cast_shadow(if dist < 40.0 { ShadowCastingSetting::ON } else { ShadowCastingSetting::OFF });
+            // what is round the neck
+            let iron = shackled.contains(id);
+            if iron != d.collar.is_some() {
+                if let Some(c) = d.collar.take() {
+                    c.free();
+                } else if let Some(r) = rig.anim.as_ref().map(|a| a.shape.neck_r) {
+                    let mesh = self.hoops.entry((r * 100.0) as u32).or_insert_with(|| terrain.bind().quads(&things::collar(r))).clone();
+                    let mut m = MeshInstance3D::new_alloc();
+                    m.set_mesh(&mesh);
+                    rig.base_mut().add_child(&m);
+                    d.collar = Some(m);
+                }
+            }
+            if let (Some(c), Some(a)) = (&mut d.collar, rig.anim.as_ref()) {
+                let at = a.frames.0[B::Neck.i()] * Affine3A::from_translation(Vec3::Y * NECK * a.shape.neck_r);
+                c.set_transform(conv::xf(&at, 1.0 / 32.0));
+                c.set_layer_mask(layer);
+                c.set_instance_shader_parameter("cell_light", &d.lit.to_variant());
+            }
             // what is in the hands
             let grips = rig.anim.as_ref().map(|a| [a.grip(false), a.grip(true)]);
             drop(rig);
@@ -345,6 +599,7 @@ pub fn in_hand(grip: &Affine3A, id: u16, right: bool) -> Affine3A {
     let hold = things::hold_at(id);
     // round things sit in front of the palm rather than inside it
     let fat = item::prop_of(id).map_or(0.6, |k| (bloom_core::world::props::DEFS[k as usize].size[0] * 0.32).min(3.0));
+    let fat = if id == things::CHAIN_END { 0.0 } else { fat };
     let palm = Vec3::new(if right { -fat } else { fat }, 0.0, 0.0);
     // models are in texels already, but the mesh is in blocks
     *grip * Affine3A::from_translation(palm) * Affine3A::from_quat(up) * Affine3A::from_translation(Vec3::new(0.0, -hold, 0.0))

@@ -5,6 +5,7 @@
 
 use bloom_core::body::build::PersonLook;
 use bloom_core::life::beast::Shape;
+use bloom_core::life::leash::Tether;
 use bloom_core::life::person::Id;
 use bloom_core::life::stage::{Event, Puppet, Stage, You};
 use bloom_core::time::Clock;
@@ -25,6 +26,10 @@ pub struct Out {
     pub events: Vec<Event>,
     pub looks: Vec<(Id, u64, PersonLook)>,
     pub clock: Option<Clock>,
+    /// who is on a chain, and how hard they are leaning on it
+    pub tethers: Vec<Tether>,
+    /// who is in the canister, in order
+    pub kept: Vec<Id>,
     /// milliseconds the last steps took, smoothed
     pub ms: f32,
 }
@@ -116,11 +121,20 @@ impl Sim {
                 looks.push((p.id, p.key, st.soc.p_mut(p.id).look(&clock)));
             }
         }
+        // whoever was in a capsule when the world was put away has to be made again too
+        let kept: Vec<Id> = st.canister.iter().map(|c| c.who).collect();
+        for id in &kept {
+            if !sent.contains_key(id) {
+                let key = st.soc.p(*id).look_key();
+                sent.insert(*id, key);
+                looks.push((*id, key, st.soc.p_mut(*id).look(&clock)));
+            }
+        }
         if sent.len() > v.len() + 40 {
             let here: rustc_hash::FxHashSet<Id> = v.iter().map(|p| p.id).collect();
-            sent.retain(|k, _| here.contains(k));
+            sent.retain(|k, _| here.contains(k) || kept.contains(k));
         } else {
-            sent.retain(|k, _| st.at.contains_key(k));
+            sent.retain(|k, _| st.at.contains_key(k) || kept.contains(k));
         }
         let ms = t0.elapsed().as_secs_f32() * 1e3;
         let mut o = self.out.lock();
@@ -134,6 +148,8 @@ impl Sim {
         }
         o.looks.extend(looks);
         o.clock = Some(clock);
+        o.tethers = st.tethers();
+        o.kept = kept;
         o.ms += (ms - o.ms) * 0.05;
     }
 }

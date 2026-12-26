@@ -32,7 +32,7 @@ pub enum What {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Tool { Axe, Pick, Shovel, Hoe, Hammer, Saw, Sickle, Shears, Needle, Rod, Lockpick, Lighter, Compass, Map, Cuffs, Rope, Phone, Scanner }
+pub enum Tool { Axe, Pick, Shovel, Hoe, Hammer, Saw, Sickle, Shears, Needle, Rod, Lockpick, Lighter, Compass, Map, Cuffs, Rope, Phone, Scanner, Collar }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Arm {
@@ -205,6 +205,8 @@ things! {
     MUSHROOM_CAP "mushroom" Food { food: 0.06, water: 0.02, wake: 0.0, drunk: 0.0 }, 64 0.7 0.05 (0xC8382E 0xF0E8D8);
     RATION "travel ration" Food { food: 0.42, water: 0.05, wake: 0.02, drunk: 0.0 }, 16 4.0 0.4 (0xB08A5A 0x6A4A2A);
     SLOP "nutrient slurry" Food { food: 0.30, water: 0.18, wake: 0.0, drunk: 0.0 }, 16 0.4 0.5 (0xC0A880 0x7A6A4A);
+    // (add to the end: what is in people's pockets is saved by number)
+    COLLAR "NPC collar" Use(Tool::Collar), 1 30.0 2.6 (0x6E747E 0x3C4048);
 }
 
 fn table() -> &'static HashMap<u16, Def> {
@@ -323,6 +325,10 @@ impl Stack {
     }
     pub fn def(&self) -> &'static Def {
         def(self.id)
+    }
+    /// A collar that is round somebody's neck: the one thing in a bag that cannot leave it.
+    pub fn locked(&self) -> bool {
+        self.id == COLLAR && self.data != 0
     }
     pub fn name(&self) -> String {
         match &self.wear {

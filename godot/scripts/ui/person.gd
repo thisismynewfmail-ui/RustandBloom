@@ -1,7 +1,7 @@
 extends Screen
 ## Everything a careful observer could write down about somebody (F2).
 
-const TABS := [["Pockets", "bag"], ["Life", "book"], ["Mind", "mind"], ["Body", "body"], ["Ties", "people"], ["Skills", "star"], ["Memory", "eye"], ["Journal", "pen"]]
+const TABS := [["Pockets", "bag"], ["Life", "book"], ["Mind", "mind"], ["Body", "body"], ["Ties", "people"], ["Skills", "star"], ["Memory", "eye"], ["Places", "map"], ["Journal", "pen"]]
 
 var id := 0
 var tab := 0
@@ -74,7 +74,8 @@ func paint() -> void:
 		4: _ties(z)
 		5: _skills(z)
 		6: _memory(z)
-		7: _journal(z)
+		7: _places(z)
+		8: _journal(z)
 
 
 func _pockets(r: Rect2) -> void:
@@ -124,14 +125,54 @@ func _life(r: Rect2) -> void:
 
 
 func _mind(r: Rect2) -> void:
-	UI.text(self, r.position + Vector2(0, 14), "Needs", 16, UI.PALE, "bold")
-	var h := meters(r.position + Vector2(0, 26), who["needs"], r.size.x * 0.5 - 14)
-	var y := r.position.y + 26 + h + 14
+	var fate: Dictionary = who["fate"]
+	var held := "" if not (fate["paused"] or fate["sated"] or fate["god"]) else "   (%s)" % ", ".join([["god", "in God Mode"], ["paused", "meters paused"], ["sated", "never hungry or thirsty"]].filter(func(q): return fate[q[0]]).map(func(q): return q[1]))
+	UI.text(self, r.position + Vector2(0, 14), "Needs" + held, 16, UI.PALE, "bold")
+	var h := meters(r.position + Vector2(0, 22), who["needs"], r.size.x * 0.5 - 14)
+	var y := r.position.y + 22 + h + 8
 	UI.text(self, Vector2(r.position.x, y + 14), "Feelings, now mostly %s" % who["mood"], 16, UI.PALE, "bold")
 	var v: Array = who["moods"].duplicate()
 	for m in v:
 		m["tone"] = UI.BLOOM if m["name"] in ["joy", "love", "calm", "pride"] else UI.SUN
-	meters(Vector2(r.position.x, y + 26), v, r.size.x * 0.5 - 14)
+	y += 26 + meters(Vector2(r.position.x, y + 26), v, r.size.x * 0.5 - 14) + 12
+	# company, both ways
+	UI.text(self, Vector2(r.position.x, y + 14), "Company", 16, UI.PALE, "bold")
+	meters(Vector2(r.position.x, y + 24), [{"name": "had enough", "v": who["crowded"], "tone": UI.SUN.lerp(UI.BLOOD, who["crowded"])}, {"name": "sociable", "v": who["warm"], "tone": UI.BLOOM}], r.size.x * 0.5 - 14)
+	y += 24 + 40
+	var p: Dictionary = who["plight"]
+	if p.is_empty() or p["sure"] < 0.05:
+		return
+	UI.text(self, Vector2(r.position.x, y + 14), "Thinks they are being held", 16, UI.SUN, "bold")
+	UI.tube(self, Rect2(r.position.x + 210, y + 3, 150, 14), p["sure"], UI.BLOOD)
+	UI.text(self, Vector2(r.position.x + 376, y + 14), "hope", 14, UI.PALE)
+	UI.tube(self, Rect2(r.position.x + 416, y + 3, 100, 14), p["hope"], UI.LEAF)
+	var why := []
+	for q in p["signs"]:
+		if absf(q["v"]) > 0.12:
+			why.append("%s%s (%+.1f)" % ["" if q["v"] > 0.0 else "but ", q["text"], q["v"]])
+	para(Vector2(r.position.x, y + 18), "; ".join(why) + (". They blame %s." % p["by"] if p["by"] != "" else "."), r.size.x, 14, UI.PAPER, 3)
+
+
+## What they could find again: where, what for, how well they know it, and who told them.
+func _places(r: Rect2) -> void:
+	var v: Array = who["places"] + who["seen"]
+	for q in who["dreads"]:
+		q["dread"] = true
+		v.push_front(q)
+	if v.is_empty():
+		para(r.position, "They could not find their way to anything.", r.size.x, 16, UI.PALE)
+	UI.text(self, r.position + Vector2(0, 14), "What they know of where things are. Going over it again makes it firmer; leaving it wears it away.", 13, UI.PALE)
+	rows("places", Rect2(r.position + Vector2(0, 24), r.size - Vector2(0, 24)), v.size(), 46.0, func(i: int, b: Rect2):
+		var q: Dictionary = v[i]
+		var bad: bool = q.has("dread")
+		draw_style_box(UI.box(UI.NIGHT if not bad else UI.NIGHT.lerp(UI.BLOOD, 0.18), UI.INK, 1, 8), b.grow_individual(0, 0, -4, -5))
+		UI.icon(self, b.position + Vector2(18, 20), "warn" if bad else ("people" if String(q["what"]).begins_with("last seen") else "house"), 22, UI.BLOOD.lightened(0.2) if bad else Color.WHITE)
+		UI.text(self, b.position + Vector2(38, 17), q["name"], 15, UI.PAPER, "round", 0, 250)
+		UI.text(self, b.position + Vector2(38, 34), "%s, %s" % [q["what"], q["way"]] if q["what"] != "" else q["way"], 12, UI.PALE, "text", 0, 300)
+		UI.tube(self, Rect2(b.position.x + 350, b.position.y + 14, 90, 12), q["firm"], UI.SKY)
+		UI.text(self, b.position + Vector2(450, 25), "%s%s" % ["%d times" % q["times"] if q["times"] > 1 else "once", ", from %s" % q["from"] if q["from"] != "" else ""], 12, UI.PALE, "text", 0, 160)
+		if Rect2(b.position.x + 350, b.position.y + 8, 90, 24).has_point(mouse):
+			_tip = "how sure they are of it: %d%%" % int(q["firm"] * 100))
 
 
 func _flesh(r: Rect2) -> void:
