@@ -505,13 +505,27 @@ impl BloomTerrain {
     }
 }
 
+/// What shines by itself is marked in a texture's alpha (`tex::GLOW`). In the smaller versions of
+/// one where nothing does, texels of two other sorts side by side may average to just that, and a
+/// far hillside glitters at night: move those a little to one side.
+fn unlit(i: Gd<Image>) -> Gd<Image> {
+    let mut d = i.get_data();
+    for a in d.as_mut_slice().iter_mut().skip(3).step_by(4) {
+        if a.abs_diff(tex::GLOW) < 3 {
+            *a = tex::GLOW + 4;
+        }
+    }
+    Image::create_from_data(i.get_width(), i.get_height(), i.has_mipmaps(), i.get_format(), &d).unwrap_or(i)
+}
+
 #[godot_api]
 impl BloomTerrain {
     #[func]
     pub fn textures() -> Option<Gd<Texture2DArray>> {
         let mut v: Array<Gd<Image>> = Array::new();
         for c in tex::all() {
-            v.push(&crate::conv::image(c, true));
+            let i = crate::conv::image(c, true);
+            v.push(&if c.px.iter().any(|p| p[3] == tex::GLOW) { i } else { unlit(i) });
         }
         let mut t = Texture2DArray::new_gd();
         t.create_from_images(&v);
