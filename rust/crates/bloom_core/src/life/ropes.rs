@@ -189,7 +189,7 @@ impl Stage {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::life::society::tests::world;
     use crate::world::block::*;

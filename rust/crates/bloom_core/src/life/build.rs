@@ -739,7 +739,7 @@ mod tests {
         for (k, i) in crew.iter().enumerate() {
             stage.soc.drop_errand(*i);
             stage.embody(*i);
-            let e = super::super::mind::Errand { goal: super::super::mind::Goal::Build, lot: Some((town, lot)), spot: u16::MAX, with: 0, set_out: 0.0, arrive: 0.0, until: 1e12, from: entry.into(), to: entry.into(), why: "a test".into() };
+            let e = super::super::mind::Errand { goal: super::super::mind::Goal::Build, lot: Some((town, lot)), spot: u16::MAX, with: 0, set_out: 0.0, arrive: 0.0, until: 1e12, from: entry.into(), to: entry.into(), why: "a test".into(), task: 0 };
             stage.soc.errands[*i as usize] = Some(e);
             let at = stage.space.beside(&stage.store.clone(), entry, 3, |q| (q - entry).length() + k as f32 * 0.1).unwrap_or(entry);
             if let Some(a) = stage.get_mut(*i) {

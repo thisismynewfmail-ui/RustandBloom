@@ -128,6 +128,7 @@ pub enum Msg {
     Chat { from: Id, turns: u8 },
     ChatEnd,
     Say { from: Id, topic: Topic, secs: f32 },
+    Words { from: Id, text: String },
     Felt(Felt),
     Look { at: Vec3, who: Id, pull: f32 },
 }
@@ -179,6 +180,12 @@ pub struct Stage {
     pub next_beast: u32,
     pub(super) stock_t: f32,
     pub(super) raid_t: f32,
+    pub brain: crate::llm::brain::Brain,
+    /// put to the player and not yet answered
+    pub offers: Vec<crate::llm::tools::Offer>,
+    pub next_offer: u32,
+    /// what has passed over the handset
+    pub messages: Vec<crate::llm::tools::Message>,
     /// the player cannot be hurt, and wants for nothing
     pub god: bool,
     pub next_thing: u32,
@@ -243,6 +250,10 @@ impl Stage {
             next_beast: 0,
             stock_t: 0.0,
             raid_t: 30.0,
+            brain: Default::default(),
+            offers: vec![],
+            next_offer: 0,
+            messages: vec![],
             god: false,
             next_thing: 0,
             next_prop: 1 << 31,
@@ -289,6 +300,8 @@ impl Stage {
         self.bodies(dt);
         self.loose(dt);
         self.keep_you(dt);
+        self.stir_witnesses();
+        self.ponder(dt);
     }
 
     /// A step for those on stage and nobody else: no diary, no comings and goings.

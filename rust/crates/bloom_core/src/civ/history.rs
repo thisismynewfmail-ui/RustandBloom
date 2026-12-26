@@ -97,6 +97,9 @@ pub struct History {
     /// -1 blood feud .. 1 friendship
     pub ties: [[f32; 9]; 9],
     pub rulers: Vec<(u8, String, i64)>,
+    /// what a language model has added to it, if one was asked
+    #[serde(default)]
+    pub lore: crate::llm::lore::Lore,
 }
 
 /// How much a people likes the look of a piece of land.
@@ -143,7 +146,7 @@ fn suits(m: &Map, c: u8, x: i32, z: i32) -> f32 {
 impl History {
     pub fn write(map: &Map) -> History {
         let mut r = Rng::new(hash(map.seed, &[0x4157]));
-        let mut h = History { seed: map.seed, places: vec![], events: vec![], crafts: Default::default(), ties: [[0.0; 9]; 9], rulers: vec![] };
+        let mut h = History { seed: map.seed, places: vec![], events: vec![], crafts: Default::default(), ties: [[0.0; 9]; 9], rulers: vec![], lore: Default::default() };
         for a in 0..9 {
             for b in 0..a {
                 let v = r.range(-0.35, 0.45);

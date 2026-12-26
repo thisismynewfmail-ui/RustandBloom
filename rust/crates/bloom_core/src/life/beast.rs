@@ -798,6 +798,9 @@ impl Stage {
             self.set_down(dropped);
         }
         if dead {
+            if by == PLAYER {
+                *self.soc.kills.entry(self.herd[i].kind).or_insert(0) += 1;
+            }
             self.events.push(Event::Sound { name: if q.machine { "metal" } else { "thud" }, at, loud: 1.0 });
             if q.machine {
                 for (item, n) in q.drops {

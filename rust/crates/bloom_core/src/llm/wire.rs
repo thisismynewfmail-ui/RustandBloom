@@ -24,10 +24,16 @@ pub struct Dial {
     pub repeat: f32,
     /// 0 off, 1 low, 2 middling, 3 high
     pub think: u8,
+    /// how many may be asked for at once
+    #[serde(default = "two")]
+    pub abreast: u8,
+}
+fn two() -> u8 {
+    2
 }
 impl Default for Dial {
     fn default() -> Self {
-        Dial { url: "http://10.0.0.125:5080/v1".into(), key: String::new(), model: String::new(), context: 8192, most: 400, temp: 0.8, top_p: 0.95, top_k: 40, min_p: 0.05, repeat: 1.05, think: 0 }
+        Dial { url: "http://10.0.0.125:5080/v1".into(), key: String::new(), model: String::new(), context: 8192, most: 400, temp: 0.8, top_p: 0.95, top_k: 40, min_p: 0.05, repeat: 1.05, think: 0, abreast: 2 }
     }
 }
 
@@ -119,7 +125,7 @@ fn plain(e: ureq::Error) -> String {
 }
 
 /// Ask for the next thing to be said.
-pub fn chat(d: &Dial, turns: &[Turn], tools: &[Tool], secs: u64) -> Result<Reply, String> {
+pub fn chat(d: &Dial, turns: &[Turn], tools: &[&Tool], secs: u64) -> Result<Reply, String> {
     let mut b = json!({
         "messages": turns.iter().map(Turn::wire).collect::<Vec<_>>(),
         "max_tokens": d.most + [0, 512, 2048, 8192][d.think.min(3) as usize],
@@ -134,7 +140,7 @@ pub fn chat(d: &Dial, turns: &[Turn], tools: &[Tool], secs: u64) -> Result<Reply
         b["reasoning_effort"] = json!(["low", "low", "medium", "high"][d.think.min(3) as usize]);
     }
     if !tools.is_empty() {
-        b["tools"] = tools.iter().map(Tool::wire).collect();
+        b["tools"] = tools.iter().map(|t| t.wire()).collect();
         b["tool_choice"] = json!("auto");
     }
     let url = format!("{}/chat/completions", d.url.trim_end_matches('/'));
@@ -322,7 +328,7 @@ pub mod tests {
             (200, json!({ "choices": [{ "message": { "content": "<think>rain again</think>I'm off.", "tool_calls": [{ "id": "a1", "function": { "name": "go", "arguments": "{\"place\":\"the well\"}" } }] } }], "usage": { "prompt_tokens": 40, "completion_tokens": 9 } }))
         });
         let d = Dial { url, think: 2, ..Default::default() };
-        let r = chat(&d, &[Turn::new(Who::System, "You are Wren."), Turn::new(Who::User, "Well?")], T, 5).expect("an answer");
+        let r = chat(&d, &[Turn::new(Who::System, "You are Wren."), Turn::new(Who::User, "Well?")], &[&T[0]], 5).expect("an answer");
         assert_eq!((r.text.as_str(), r.thought.as_str()), ("I'm off.", "rain again"));
         assert_eq!((r.calls[0].name.as_str(), r.calls[0].args["place"].as_str()), ("go", Some("the well")));
         // it was refused once, then asked more simply

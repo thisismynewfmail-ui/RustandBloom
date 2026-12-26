@@ -125,6 +125,14 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
 
 /// One line from `a` to `b`.
 pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
+    if matches!(t, Topic::Small | Topic::Comfort | Topic::Dream) {
+        // every people has its own way of putting things
+        if let Some(l) = s.land.history.lore.peoples.iter().find(|l| l.culture == s.p(a).culture && !l.sayings.is_empty()) {
+            if r.chance(0.2) {
+                return r.pick(&l.sayings).clone();
+            }
+        }
+    }
     let me = s.p(a);
     let you = s.p(b);
     let tie = me.tie(b);
@@ -297,6 +305,14 @@ pub struct Parley {
     pub over: bool,
     /// things the game must now do
     pub acts: Vec<Upshot>,
+    /// a language model has been asked, and has not answered yet
+    #[serde(default)]
+    pub waiting: bool,
+    /// what they will say if it never does
+    #[serde(default)]
+    pub fallback: Option<String>,
+    #[serde(default)]
+    pub phone: bool,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Upshot { OpenTrade, Follow, Unfollow, StandDown, Attack, Healed, Rent(f32), Hired, Wed, Paid(f32), Kiss, Leave, Date }
@@ -442,7 +458,8 @@ impl Parley {
             Ask::Town => {
                 let q = &s.land.history.places[town as usize];
                 let e = s.land.history.about(town);
-                let past = if e.is_empty() { String::new() } else { format!(" {}", r.pick(&e).text) };
+                let told: Vec<&String> = s.land.history.lore.legends.iter().filter(|l| l.0 == town).map(|l| &l.1).collect();
+                let past = if !told.is_empty() && r.chance(0.6) { format!(" {}", r.pick(&told)) } else if e.is_empty() { String::new() } else { format!(" {}", r.pick(&e).text) };
                 format!("{} has stood since the year {}. There are {} of us.{past}", q.name, q.founded, s.towns[town as usize].folk.len())
             }
             Ask::News => {

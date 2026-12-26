@@ -1058,6 +1058,11 @@ impl Stage {
                 return (format!("A letter from {}", a.given), format!("{to},\n\n{}{}I have been thinking that I would like {}. Do not laugh.\n\nCome and see me when the road is dry.\n\n{}", m, if m.is_empty() { "" } else { ". I think of it more than I say. " }, a.dream, a.given));
             }
         }
+        let tales: Vec<_> = h.lore.tales.iter().filter(|t| t.culture == c || r.chance(0.2)).collect();
+        if !tales.is_empty() && r.chance(0.45) {
+            let t = r.pick(&tales);
+            return (t.title.clone(), t.text.clone());
+        }
         let mine: Vec<_> = h.events.iter().filter(|e| e.cultures.contains(&c) || r.chance(0.12)).collect();
         if mine.is_empty() {
             return ("An empty book".into(), "Somebody meant to write in this.".into());

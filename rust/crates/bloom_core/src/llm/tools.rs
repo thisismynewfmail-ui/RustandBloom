@@ -1,0 +1,778 @@
+//! What a mind can do about it. Every tool acts on the real world, and the world has the
+//! last word: nobody gives away what they do not have, or goes where there is no road.
+
+use super::prompt;
+use super::wire::{Call, Tool};
+use crate::civ::arch::ARCHES;
+use crate::life::beast;
+use crate::life::board::{How, Task};
+use crate::life::folk;
+use crate::life::item::{self, *};
+use crate::life::live::*;
+use crate::life::mind::Goal;
+use crate::life::person::{Id, *};
+use crate::life::society::Society;
+use crate::life::stage::{Event, Stage};
+use crate::life::talk::{Parley, Upshot};
+use crate::world::props::p;
+use glam::Vec3;
+use serde::{Deserialize, Serialize};
+
+const GOALS: &str = "sleep|eat|drink|work|rest|talk|go out|have fun|read|pray|visit|shop|stroll|explore|build|gather|steal|mourn|get treated|keep watch|trade|hide|wash";
+fn goal(t: &str) -> Option<Goal> {
+    Some(match t.trim().to_lowercase().as_str() {
+        "sleep" => Goal::Sleep, "eat" => Goal::Eat, "drink" => Goal::Drink, "work" => Goal::Work, "rest" => Goal::Rest, "talk" | "chat" => Goal::Chat, "go out" => Goal::Drinkup,
+        "have fun" | "fun" => Goal::Fun, "read" => Goal::Read, "pray" => Goal::Worship, "visit" => Goal::Visit, "shop" => Goal::Shop, "stroll" | "walk" => Goal::Stroll, "explore" => Goal::Explore,
+        "build" => Goal::Build, "gather" | "forage" => Goal::Forage, "steal" => Goal::Steal, "mourn" => Goal::Mourn, "get treated" => Goal::Heal, "keep watch" | "guard" => Goal::Guard,
+        "trade" => Goal::Trade, "hide" => Goal::Hide, "wash" => Goal::Wash,
+        _ => return None,
+    })
+}
+
+macro_rules! tools {
+    ($($id:ident $name:literal $about:literal [$(($a:literal, $k:expr, $d:literal)),*];)*) => {
+        $(pub static $id: Tool = Tool { name: $name, about: $about, args: &[$(($a, $k, $d)),*] };)*
+        pub static ALL: &[&Tool] = &[$(&$id),*];
+    };
+}
+tools! {
+    REMEMBER "remember" "Keep something in mind for good: a promise, a name, a suspicion, a plan." [("text", "text", "what to remember, in your own words"), ("weight", "number", "how much it matters, 1 to 10")];
+    RECALL "recall" "Search your own memory." [("about", "text", "who or what to think back on")];
+    FEEL "feel" "Let a feeling take hold. It shows on your face." [("emotion", "joy|sadness|anger|fear|disgust|surprise|love|shame|pride|boredom|grief", "which"), ("strength", "number", "0 to 1")];
+    REGARD "regard" "Change what you think of somebody." [("person", "text", "who"), ("like", "number", "change in liking, -1 to 1"), ("trust", "number", "change in trust, -1 to 1"), ("why", "text", "optional, the reason")];
+    LOOK "look" "Look round properly: who is here, what is within reach, what is for sale." [];
+    ABOUT "about" "Everything you know of one person." [("person", "text", "who")];
+    GO "go" "Set out to do something, now or at a set hour. Several in a row make a plan." [("what", GOALS, "what to do"), ("place", "text", "optional, a shop, a building, home, work, or another town"), ("person", "text", "optional, whom to do it with or go to see"), ("hour", "number", "optional, hour of the day 0 to 23; leave out for now"), ("why", "text", "the reason, in a few words")];
+    DROP "forget_plan" "Give up whatever you had been meaning to do." [];
+    SAY "say" "Say something aloud to somebody here, or ring them if you both carry handsets." [("person", "text", "to whom"), ("text", "text", "the words themselves")];
+    GIVE "give" "Hand something over, asking nothing for it." [("person", "text", "to whom"), ("item", "text", "what"), ("count", "number", "how many")];
+    OFFER "offer" "Propose a sale. They may refuse." [("person", "text", "to whom"), ("side", "sell|buy", "whether you are selling to them or buying from them"), ("item", "text", "what"), ("count", "number", "how many"), ("coins", "number", "the price for the lot")];
+    PAY "pay" "Hand over money." [("person", "text", "to whom"), ("coins", "number", "how much"), ("why", "text", "what for")];
+    ASK "hire" "Ask for something to be done, for money put by in advance: pinned on the board, asked in person, or by telephone." [("task", "fetch|deliver|hunt|rescue|scout|work|favour", "fetch an item, deliver a letter, hunt a beast, rescue somebody from the machines, scout the country, work at your bench, or anything else"), ("what", "text", "the item, beast, person or job it concerns"), ("count", "number", "optional, how many"), ("coins", "number", "what you will pay"), ("how", "board|person|phone", "how you ask"), ("person", "text", "optional, whom you ask, unless it goes on the board"), ("text", "text", "the words of the notice")];
+    BOARD "read_board" "Read what is pinned to the town's notice board." [];
+    TAKE "take_work" "Say you will do a piece of work from the board." [("number", "number", "the number on the notice")];
+    FOLLOW "follow" "Go along with somebody wherever they go." [("person", "text", "whom")];
+    LEAVE "stay_behind" "Stop following." [];
+    ATTACK "attack" "Go for somebody. There is no taking it back." [("person", "text", "whom"), ("why", "text", "the reason")];
+    FLEE "flee" "Run." [("from", "text", "whom or what")];
+    YIELD "stand_down" "Let it go: put up your weapon, and make others put up theirs." [];
+    WATCH "call_watch" "Shout for the guards." [("person", "text", "whom they should take"), ("why", "text", "what was done")];
+    WRITE "write" "Write a letter, a note or a book, and keep it on you." [("kind", "letter|note|book", "which"), ("title", "text", "what it is called, or whom it is to"), ("text", "text", "every word of it")];
+    MAKE "make" "Make something at your own bench from what is in stock." [("item", "text", "what")];
+    TREAT "treat" "See to somebody's wounds, if you know how." [("person", "text", "whose")];
+    RAISE "raise" "Have a new building started on an empty plot in your town." [("what", "text", "what sort of building")];
+    COURT "court" "Let somebody know you are fond of them." [("person", "text", "whom")];
+    MARRY "marry" "Marry somebody who has said yes." [("person", "text", "whom")];
+    SHOP "open_shop" "Show the person in front of you what you have to sell." [];
+    END "end_talk" "Finish the conversation and go back to your own business." [];
+}
+
+/// Something put to the player that they may take or leave.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Offer {
+    pub id: u32,
+    pub from: Id,
+    pub item: u16,
+    pub n: u16,
+    pub price: f32,
+    /// they are selling; otherwise they want to buy
+    pub sells: bool,
+    /// a notice they would like answered, instead of goods
+    #[serde(default)]
+    pub work: u32,
+    pub when: f64,
+}
+
+/// A word by telephone.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Message {
+    pub with: Id,
+    pub mine: bool,
+    pub text: String,
+    pub when: f64,
+    pub read: bool,
+}
+
+/// The tools it makes sense to hand somebody now.
+pub fn kit(st: &Stage, who: Id, you: bool, whole: bool) -> Vec<&'static Tool> {
+    let s = &st.soc;
+    let q = s.p(who);
+    let grown = q.adult(&s.clock);
+    let mut v = vec![&REMEMBER, &RECALL, &FEEL, &REGARD];
+    if you {
+        v.push(&END);
+        if q.post.is_some_and(|p| s.lots.get(&(p.town, p.lot)).is_some_and(|f| folk::sells(f.trade))) || q.role == Role::Trader {
+            v.push(&SHOP);
+        }
+    }
+    if !whole {
+        return v;
+    }
+    v.extend([&LOOK, &ABOUT, &GO, &GIVE, &OFFER, &PAY, &SAY, &YIELD, &FLEE, &WATCH, &WRITE]);
+    if q.role != Role::Stock {
+        v.push(&BOARD);
+        v.push(&TAKE);
+        if grown && q.coins > 6.0 {
+            v.push(&ASK);
+        }
+    }
+    if grown {
+        v.push(if q.follows != 0 { &LEAVE } else { &FOLLOW });
+        v.push(&ATTACK);
+        v.push(&COURT);
+        if q.partner == 0 && q.ties.iter().any(|t| t.love > 0.5) {
+            v.push(&MARRY);
+        }
+    }
+    if !q.plan.is_empty() {
+        v.push(&DROP);
+    }
+    if q.skill(Skill::Medicine) > 0.3 {
+        v.push(&TREAT);
+    }
+    if q.post.is_some() {
+        v.push(&MAKE);
+    }
+    if matches!(q.role, Role::Mayor | Role::Ruler | Role::Builder) {
+        v.push(&RAISE);
+    }
+    v
+}
+
+fn text<'a>(c: &'a Call, k: &str) -> &'a str {
+    c.args[k].as_str().unwrap_or("").trim()
+}
+fn num(c: &Call, k: &str) -> Option<f32> {
+    // small models send numbers in quotes
+    c.args[k].as_f64().map(|v| v as f32).or_else(|| c.args[k].as_str().and_then(|s| s.trim().parse().ok())).filter(|v| v.is_finite())
+}
+
+/// Whoever is meant by a name, a trade, or a word like "the traveller".
+pub fn person(st: &Stage, by: Id, name: &str, you: bool) -> Option<Id> {
+    let s = &st.soc;
+    let t = name.trim().trim_start_matches("the ").trim_start_matches("The ").to_lowercase();
+    if t.is_empty() {
+        return you.then_some(PLAYER);
+    }
+    let me = s.p(PLAYER);
+    if matches!(t.as_str(), "traveller" | "traveler" | "stranger" | "player" | "you" | "customer" | "visitor") || t == me.given.to_lowercase() || t == me.name().to_lowercase() || t.starts_with(&format!("{} (", me.name().to_lowercase())) {
+        return Some(PLAYER);
+    }
+    let at: Vec3 = st.get(by).map_or(s.whereabouts(by).into(), |a| a.pos);
+    let mut near: Vec<(f32, Id)> = st.near(at, 40.0).filter(|x| x.id > PLAYER && x.id != by && x.id < beast::BEAST0).map(|x| ((x.pos - at).length(), x.id)).collect();
+    if near.is_empty() {
+        if let Some(l) = s.errands.get(by as usize).and_then(|e| e.as_ref()).and_then(|e| e.lot) {
+            near = s.present(l).filter(|i| *i != by).map(|i| (3.0, i)).collect();
+        }
+    }
+    near.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let full = |q: &Person| t == q.name().to_lowercase() || t == format!("{} {}", q.given, q.family).to_lowercase() || t == format!("{} {}", q.family, q.given).to_lowercase();
+    let first = |q: &Person| t == q.given.to_lowercase() || t.split(|c: char| !c.is_alphanumeric()).next() == Some(q.given.to_lowercase().as_str());
+    let trade = |q: &Person| t.contains(q.role.title());
+    let ties: Vec<Id> = s.p(by).ties.iter().map(|x| x.who).filter(|i| *i > PLAYER).collect();
+    let town = &s.towns[s.p(by).town as usize].folk;
+    let all = || near.iter().map(|x| x.1).chain(ties.iter().copied()).chain(town.iter().copied()).filter(|i| *i != by);
+    all().find(|i| full(s.p(*i))).or_else(|| all().find(|i| first(s.p(*i)))).or_else(|| all().find(|i| trade(s.p(*i)))).or_else(|| all().find(|i| s.p(*i).family.to_lowercase() == t))
+}
+
+/// A lot by the name over its door, what it is, or whose it is.
+fn place(s: &Society, by: Id, name: &str) -> Option<(u16, u16)> {
+    let t = name.trim().trim_start_matches("the ").to_lowercase();
+    let q = s.p(by);
+    match t.as_str() {
+        "" => return None,
+        "home" | "my home" | "my house" => return q.home.map(|h| (h.town, h.lot)),
+        "work" | "my work" | "my shop" => return q.post.map(|h| (h.town, h.lot)),
+        _ => {}
+    }
+    let n = s.land.towns[q.town as usize].lots.len() as u16;
+    let name_of = |l: (u16, u16)| s.lots.get(&l).map_or(String::new(), |f| f.name.to_lowercase());
+    (0..n)
+        .map(|l| (q.town, l))
+        .find(|l| { let n = name_of(*l); !n.is_empty() && (n == t || n.contains(&t) || t.contains(&n)) })
+        .or_else(|| (0..n).map(|l| (q.town, l)).find(|l| s.land.stands(*l) && { let a = ARCHES[s.arch(*l) as usize].name; t.contains(a) || a.contains(t.as_str()) }))
+        .or_else(|| {
+            let p = s.land.history.living().find(|p| p.name.to_lowercase() == t)?;
+            (!s.land.towns[p.id as usize].lots.is_empty()).then_some((p.id, 0))
+        })
+}
+
+/// An item by name, near enough.
+fn thing(name: &str) -> Option<u16> {
+    let t = name.trim().trim_start_matches("a ").trim_start_matches("an ").trim_start_matches("some ").to_lowercase();
+    item::by_name(&t).or_else(|| t.strip_suffix('s').and_then(item::by_name)).or_else(|| item::by_name(&format!("loaf of {t}"))).or_else(|| if t.len() < 4 { None } else { item::all().find(|i| { let n = item::def(*i).name; n.contains(&t) || t.contains(n) && n.len() > 3 }) })
+}
+
+impl Stage {
+    /// Leave off, and take up the next thing that was planned.
+    pub fn set_out(&mut self, id: Id) {
+        match self.at.get(&id).copied() {
+            Some(i) => {
+                if let Some(mut a) = self.live[i].take() {
+                    if a.react.is_none() && a.bound == Bound::Free {
+                        self.turn_page(&mut a);
+                    }
+                    self.live[i] = Some(a);
+                }
+            }
+            None if self.soc.p(id).alive() => {
+                self.soc.finish(id);
+                if self.soc.p(id).alive() {
+                    self.soc.next(id);
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// Words from one person to another, near at hand or down a wire.
+    pub fn tell(&mut self, from: Id, to: Id, words: &str) -> Result<(), String> {
+        let now = self.soc.clock.t;
+        let (a, b) = (self.get(from).map(|a| a.pos), if to == PLAYER { self.you.here.then_some(self.you.pos) } else { self.get(to).map(|b| b.pos) });
+        let close = match (a, b) {
+            (Some(a), Some(b)) => (a - b).length() < 11.0,
+            (None, None) => to != PLAYER && { let l = |i: Id| self.soc.errands[i as usize].as_ref().and_then(|e| e.lot); l(from).is_some() && l(from) == l(to) },
+            _ => false,
+        };
+        let both = |st: &Stage| st.soc.p(from).bag.count(HANDSET) > 0 && st.soc.p(to).bag.count(HANDSET) > 0;
+        if close {
+            if let Some(i) = self.at.get(&from).copied() {
+                if let Some(mut l) = self.live[i].take() {
+                    self.speak(&mut l, to, words.into(), 0.6);
+                    self.live[i] = Some(l);
+                }
+            }
+        } else if both(self) {
+            if to == PLAYER {
+                self.messages.push(Message { with: from, mine: false, text: words.into(), when: now, read: false });
+                let n = self.soc.p(from).given.clone();
+                self.events.push(Event::Sound { name: "ding", at: self.you.pos, loud: 0.7 });
+                self.events.push(Event::Toast(format!("{n}: {words}")));
+            }
+        } else {
+            return Err("They are too far off to hear.".into());
+        }
+        if to != PLAYER {
+            let n = prompt::called(&self.soc, to, from);
+            self.soc.p_mut(to).note(now, format!("{n} said to me: \"{words}\""), 0.35, vec![from]);
+            self.brain.stir(to);
+        }
+        Ok(())
+    }
+
+    /// Give up a number of something to somebody else. Returns what went.
+    fn pass(&mut self, from: Id, to: Id, item: u16, n: u16, sold: bool) -> Option<Stack> {
+        let b = &mut self.soc.p_mut(from).bag;
+        let k = b.find(|s| s.id == item)?;
+        let s = b.slots[k].as_mut()?;
+        let mut t = s.clone();
+        t.n = n.min(s.n);
+        s.n -= t.n;
+        if s.n == 0 {
+            b.slots[k] = None;
+        }
+        if sold {
+            t.trade();
+        }
+        t.owner = 0;
+        if to == PLAYER { self.give(t.clone()) } else { let _ = self.soc.p_mut(to).bag.add(t.clone()); }
+        Some(t)
+    }
+
+    /// What the player does about an offer.
+    pub fn settle_offer(&mut self, id: u32, yes: bool) -> Result<String, String> {
+        let Some(k) = self.offers.iter().position(|o| o.id == id) else { return Err("That offer has gone.".into()) };
+        let o = self.offers.remove(k);
+        let now = self.soc.clock.t;
+        let you = self.soc.p(PLAYER).given.clone();
+        if !yes {
+            self.soc.p_mut(o.from).note(now, format!("{you} turned down my offer."), 0.2, vec![PLAYER]);
+            return Ok(String::new());
+        }
+        if o.work != 0 {
+            self.soc.take_on(PLAYER, o.work)?;
+            self.soc.p_mut(o.from).note(now, format!("{you} said they would do what I asked."), 0.5, vec![PLAYER]);
+            return Ok("You say you will do it.".into());
+        }
+        let (seller, buyer) = if o.sells { (o.from, PLAYER) } else { (PLAYER, o.from) };
+        if self.soc.p(buyer).coins < o.price {
+            return Err("There is not the money for it.".into());
+        }
+        if self.soc.p(seller).bag.count(o.item) < o.n as u32 {
+            return Err("There is not enough of it.".into());
+        }
+        self.pass(seller, buyer, o.item, o.n, true);
+        self.soc.p_mut(buyer).coins -= o.price;
+        self.soc.p_mut(seller).coins += o.price;
+        let t = self.soc.p_mut(o.from).tie_mut(PLAYER, now);
+        (t.like, t.trust) = ((t.like + 0.04).min(1.0), (t.trust + 0.05).min(1.0));
+        self.soc.p_mut(o.from).note(now, format!("I {} {you} {} for {:.0} coins.", if o.sells { "sold" } else { "bought from" }, item::some(o.n, item::def(o.item).name), o.price), 0.3, vec![PLAYER]);
+        Ok(format!("{} for {:.0} coins.", item::some(o.n, item::def(o.item).name), o.price))
+    }
+
+    /// Do what a mind has asked for. Always answers with what came of it.
+    pub fn act_on(&mut self, who: Id, c: &Call, mut talk: Option<&mut Parley>) -> String {
+        let you = talk.is_some();
+        let now = self.soc.clock.t;
+        let clock = self.soc.clock;
+        let grown = |st: &Stage, i: Id| st.soc.p(i).adult(&clock);
+        let near = |st: &Stage, i: Id, r: f32| -> bool {
+            if you && i == PLAYER { return true }
+            let at = |k: Id| if k == PLAYER { Some(st.you.pos) } else { st.get(k).map(|a| a.pos) };
+            match (at(who), at(i)) {
+                (Some(a), Some(b)) => (a - b).length() < r,
+                (None, None) => { let l = |k: Id| st.soc.errands.get(k as usize).and_then(|e| e.as_ref()).and_then(|e| e.lot); l(who).is_some() && l(who) == l(i) }
+                _ => false,
+            }
+        };
+        macro_rules! whom {
+            ($k:literal) => {
+                match person(self, who, text(c, $k), you) { Some(i) if i != who => i, _ => return format!("There is nobody called \"{}\" that you know of.", text(c, $k)) }
+            };
+        }
+        match c.name.as_str() {
+            "remember" => {
+                let w = num(c, "weight").unwrap_or(5.0) / 10.0;
+                let about = if you { vec![PLAYER] } else { vec![] };
+                self.soc.p_mut(who).note(now, text(c, "text"), w, about);
+                "You will remember it.".into()
+            }
+            "recall" => {
+                let t = text(c, "about");
+                let about: Vec<Id> = person(self, who, t, false).into_iter().collect();
+                let v = prompt::recall(&self.soc, who, &about, t, 8);
+                if v.is_empty() { "Nothing comes to mind.".into() } else { v.join("\n") }
+            }
+            "feel" => {
+                let (e, v) = (text(c, "emotion").to_lowercase(), num(c, "strength").unwrap_or(0.5).clamp(0.0, 1.0));
+                if e == "love" && !grown(self, who) {
+                    return "You are too young for that.".into();
+                }
+                self.soc.p_mut(who).mood.add(&e, v * 0.5);
+                if let Some(a) = self.get_mut(who) {
+                    a.feel(&e, v);
+                }
+                "It shows.".into()
+            }
+            "regard" => {
+                let i = whom!("person");
+                let (l, t) = (num(c, "like").unwrap_or(0.0).clamp(-1.0, 1.0) * 0.3, num(c, "trust").unwrap_or(0.0).clamp(-1.0, 1.0) * 0.3);
+                let k = self.soc.p_mut(who).tie_mut(i, now);
+                k.like = (k.like + l).clamp(-1.0, 1.0);
+                k.trust = (k.trust + t).clamp(-1.0, 1.0);
+                k.known = (k.known + 0.03).min(1.0);
+                k.last = now;
+                let how = prompt::feeling(k);
+                let n = prompt::called(&self.soc, who, i);
+                if !text(c, "why").is_empty() {
+                    self.soc.p_mut(who).note(now, format!("What I think of {n}: {}", text(c, "why")), 0.35, vec![i]);
+                }
+                format!("{n}: {how}.")
+            }
+            "look" => {
+                let mut o = prompt::scene(self, who);
+                let at: Vec3 = self.get(who).map_or(self.soc.whereabouts(who).into(), |a| a.pos);
+                if let Some(f) = self.soc.land.lot_at(at.x as i32, at.z as i32).and_then(|l| self.soc.lots.get(&l)) {
+                    let v: Vec<String> = f.stock.iter().take(14).map(|s| item::some(s.n, &s.name())).collect();
+                    if !v.is_empty() {
+                        o += &format!(" On the shelves: {}.", folk::list(&v));
+                    }
+                }
+                o
+            }
+            "about" => {
+                let i = whom!("person");
+                let s = &self.soc;
+                let q = s.p(i);
+                let mut o = format!("{}: {}, about {} years old, in {}.", prompt::called(s, who, i), q.role.title(), (q.age(&clock) / 5.0).round() as i32 * 5, s.land.history.places[q.town as usize].name);
+                match s.p(who).tie(i) {
+                    Some(t) => o += &format!(" {}; {}.", prompt::kin(t.kin), prompt::feeling(t)),
+                    None => o += " You have never spoken.",
+                }
+                let v = prompt::recall(s, who, &[i], &q.given, 6);
+                if !v.is_empty() {
+                    o += &format!("\n{}", v.join("\n"));
+                }
+                o
+            }
+            "go" => {
+                let Some(g) = goal(text(c, "what")) else { return "You cannot think how to begin.".into() };
+                if matches!(g, Goal::Drinkup | Goal::Steal | Goal::Guard) && !grown(self, who) {
+                    return "You are too young for that.".into();
+                }
+                let with = if text(c, "person").is_empty() { 0 } else { whom!("person") };
+                let lot = place(&self.soc, who, text(c, "place"));
+                if lot.is_none() && !text(c, "place").is_empty() && with == 0 {
+                    return format!("You know of no {} here.", text(c, "place"));
+                }
+                let hour = num(c, "hour").map_or(-1.0, |h| h.rem_euclid(24.0));
+                let why = if text(c, "why").is_empty() { "they made up their mind to".to_string() } else { text(c, "why").to_string() };
+                let step = Intent { goal: g, lot, who: with, hour, why, task: 0 };
+                let q = self.soc.p_mut(who);
+                if q.plan.len() >= 8 {
+                    q.plan.remove(0);
+                }
+                let first = q.plan.is_empty();
+                q.plan.push(step);
+                if first && hour < 0.0 && !you {
+                    self.set_out(who);
+                    return format!("You set out: {}.", self.soc.status(who));
+                }
+                "You make up your mind to it.".into()
+            }
+            "forget_plan" => {
+                self.soc.p_mut(who).plan.clear();
+                "You let it go.".into()
+            }
+            "say" => {
+                let i = whom!("person");
+                let t = text(c, "text").trim_matches('"').to_string();
+                if t.is_empty() {
+                    return "You open your mouth, and close it again.".into();
+                }
+                if i == PLAYER {
+                    if let Some(p) = &mut talk {
+                        p.said.push((false, t));
+                        return "You say it.".into();
+                    }
+                }
+                match self.tell(who, i, &t) { Ok(()) => "You say it.".into(), Err(e) => e }
+            }
+            "give" => {
+                let i = whom!("person");
+                let Some(k) = thing(text(c, "item")) else { return format!("There is no such thing as \"{}\".", text(c, "item")) };
+                let n = num(c, "count").unwrap_or(1.0).clamp(1.0, 64.0) as u16;
+                if !near(self, i, 5.0) {
+                    return "They are not close enough to hand anything to.".into();
+                }
+                let Some(s) = self.pass(who, i, k, n, false) else { return format!("You have no {}.", item::def(k).name) };
+                let what = item::some(s.n, &s.name());
+                let worth = s.value() * s.n as f32;
+                let t = self.soc.p_mut(i).tie_mut(who, now);
+                t.like = (t.like + 0.04 + (worth + 1.0).ln() * 0.03).min(1.0);
+                let town = self.soc.p(who).town;
+                if i != PLAYER {
+                    self.soc.p_mut(i).remember(Memory { when: now, act: Deed::Gift, by: who, to: i, place: town, feel: 0.35, sure: 1.0, from: 0, note: what.clone() });
+                } else {
+                    let g = self.soc.p(who).given.clone();
+                    self.events.push(Event::Toast(format!("{g} gives you {what}.")));
+                }
+                format!("You hand over {what}.")
+            }
+            "offer" => {
+                let i = whom!("person");
+                let Some(k) = thing(text(c, "item")) else { return format!("There is no such thing as \"{}\".", text(c, "item")) };
+                let n = num(c, "count").unwrap_or(1.0).clamp(1.0, 64.0) as u16;
+                let price = num(c, "coins").unwrap_or(0.0).clamp(0.0, 1e6).round();
+                let sells = text(c, "side") != "buy";
+                let (seller, buyer) = if sells { (who, i) } else { (i, who) };
+                if self.soc.p(who).bag.count(k) < n as u32 && sells {
+                    return format!("You do not have {}.", item::some(n, item::def(k).name));
+                }
+                if !sells && self.soc.p(who).coins < price {
+                    return "You do not have the money.".into();
+                }
+                let phones = self.soc.p(who).bag.count(HANDSET) > 0 && self.soc.p(i).bag.count(HANDSET) > 0;
+                if !near(self, i, 11.0) && !phones {
+                    return "They are not here to ask.".into();
+                }
+                let what = item::some(n, item::def(k).name);
+                if i == PLAYER {
+                    self.next_offer += 1;
+                    self.offers.retain(|o| o.from != who);
+                    self.offers.push(Offer { id: self.next_offer, from: who, item: k, n, price, sells, work: 0, when: now });
+                    if !you {
+                        let g = self.soc.p(who).given.clone();
+                        let _ = self.tell(who, PLAYER, &format!("{} {what} for {price:.0} coins?", if sells { "Would you take" } else { "Would you let me have" }));
+                        self.events.push(Event::Toast(format!("{g} makes you an offer.")));
+                    }
+                    return "They are thinking about it.".into();
+                }
+                // what it is worth to them
+                let fair = item::def(k).value * n as f32 * self.soc.towns[self.soc.p(i).town as usize].market.price(k) / item::def(k).value.max(0.01);
+                let like = self.soc.p(i).tie(who).map_or(0.0, |t| t.like);
+                let good = if sells { price <= fair * (1.1 + 0.3 * like) && self.soc.p(i).coins >= price * 1.5 } else { price >= fair * (0.9 - 0.3 * like) && self.soc.p(i).bag.count(k) >= n as u32 };
+                if !good {
+                    return format!("{} shakes their head.", self.soc.p(i).given);
+                }
+                self.pass(seller, buyer, k, n, true);
+                self.soc.p_mut(buyer).coins -= price;
+                self.soc.p_mut(seller).coins += price;
+                format!("Done: {what} for {price:.0} coins.")
+            }
+            "pay" => {
+                let i = whom!("person");
+                let n = num(c, "coins").unwrap_or(0.0).clamp(0.0, 1e6).round();
+                if self.soc.p(who).coins < n || n <= 0.0 {
+                    return "You do not have it.".into();
+                }
+                if !near(self, i, 6.0) {
+                    return "They are not here to pay.".into();
+                }
+                self.soc.p_mut(who).coins -= n;
+                self.soc.p_mut(i).coins += n;
+                let t = self.soc.p_mut(i).tie_mut(who, now);
+                (t.like, t.trust) = ((t.like + 0.05).min(1.0), (t.trust + 0.08).min(1.0));
+                if i == PLAYER {
+                    let g = self.soc.p(who).given.clone();
+                    self.events.push(Event::Toast(format!("{g} gives you {n:.0} coins.")));
+                }
+                format!("You pay {n:.0} coins.")
+            }
+            "hire" => self.hire(who, c, you),
+            "read_board" => {
+                let town = self.soc.p(who).town;
+                let v: Vec<String> = self.soc.notices_for(who, Some(town)).iter().map(|n| format!("#{}: \"{}\" ({}, {:.0} coins, asked by {}{})", n.id, n.text, n.terms(&self.soc), n.pay, self.soc.p(n.by).name(), if n.taker == who { "; you have said you will" } else { "" })).collect();
+                if v.is_empty() { "The board is bare.".into() } else { v.join("\n") }
+            }
+            "take_work" => match self.soc.take_on(who, num(c, "number").unwrap_or(0.0) as u32) {
+                Ok(()) => {
+                    if !you {
+                        self.set_out(who);
+                    }
+                    "You take the notice down and put it in your pocket.".into()
+                }
+                Err(e) => e,
+            },
+            "follow" => {
+                let i = whom!("person");
+                if !grown(self, who) || self.soc.p(who).role == Role::Stock && i != PLAYER {
+                    return "You cannot.".into();
+                }
+                self.soc.p_mut(who).follows = i;
+                match &mut talk {
+                    Some(p) if i == PLAYER => p.acts.push(Upshot::Follow),
+                    _ => if let Some(a) = self.get_mut(who) { a.react = React::Follow { who: i } },
+                }
+                "You go along with them.".into()
+            }
+            "stay_behind" => {
+                let was = std::mem::take(&mut self.soc.p_mut(who).follows);
+                match &mut talk {
+                    Some(p) if was == PLAYER => p.acts.push(Upshot::Unfollow),
+                    _ => if let Some(a) = self.get_mut(who) { if matches!(a.react, React::Follow { .. }) { a.react = React::None } },
+                }
+                "You stay where you are.".into()
+            }
+            "attack" => {
+                let i = whom!("person");
+                if !grown(self, who) || !grown(self, i) {
+                    return "No. You would not do that.".into();
+                }
+                let why = text(c, "why").to_string();
+                let n = prompt::called(&self.soc, who, i);
+                self.soc.p_mut(who).note(now, format!("I went for {n}: {why}"), 0.8, vec![i]);
+                match &mut talk {
+                    Some(p) if i == PLAYER => { p.acts.push(Upshot::Attack); p.hostile = true; p.calmed = false; p.over = true; }
+                    _ => {
+                        if !near(self, i, 30.0) {
+                            return "They are not here.".into();
+                        }
+                        if let Some(a) = self.get_mut(who) { a.react = React::Fight { foe: i, t: 0.0 } }
+                    }
+                }
+                "You go for them.".into()
+            }
+            "flee" => {
+                let from = person(self, who, text(c, "from"), you).and_then(|i| if i == PLAYER { Some(self.you.pos) } else { self.get(i).map(|a| a.pos) });
+                if let Some(p) = &mut talk { p.over = true; }
+                match self.get_mut(who) {
+                    Some(a) => { let from = from.unwrap_or(a.pos); a.react = React::Flee { from, t: 12.0 }; "You run.".into() }
+                    None => "You get away from there.".into(),
+                }
+            }
+            "stand_down" => {
+                self.soc.p_mut(who).mood.anger *= 0.3;
+                match &mut talk {
+                    Some(p) => { p.calmed = true; p.acts.push(Upshot::StandDown); }
+                    None => if let Some(a) = self.get_mut(who) { if matches!(a.react, React::Fight { .. }) { a.react = React::None; a.drawn = false; } },
+                }
+                "You let it go.".into()
+            }
+            "call_watch" => {
+                let i = whom!("person");
+                if self.get(who).is_none() {
+                    return "Nobody hears.".into();
+                }
+                let why = text(c, "why").to_string();
+                let at = self.get(who).map_or(Vec3::ZERO, |a| a.pos);
+                // the watch wants more than a word: it matters what else is known of them
+                let k = if grown(self, i) { 7.0 } else { 0.0 };
+                self.soc.p_mut(i).wanted += k;
+                let _ = self.tell(who, i, "Guards! Here! Guards!");
+                let law: Vec<Id> = self.near(at, 60.0).filter(|s| s.id > PLAYER && s.id < beast::BEAST0 && !s.down).map(|s| s.id).filter(|g| self.soc.p(*g).role.law() && *g != i).collect();
+                let wanted = self.soc.p(i).wanted > 6.0;
+                for g in &law {
+                    self.soc.p_mut(*g).note(now, format!("Somebody shouted for us: {why}"), 0.4, vec![who, i]);
+                    if let Some(a) = self.get_mut(*g).filter(|a| wanted && a.react.is_none()) {
+                        a.react = React::Arrest { who: i, t: 0.0 };
+                    }
+                }
+                if law.is_empty() { "You shout. No guard is near enough to come.".into() } else { "They are coming.".into() }
+            }
+            "write" => {
+                let t = text(c, "text").to_string();
+                if t.is_empty() {
+                    return "The page stays empty.".into();
+                }
+                let kind = match text(c, "kind") { "book" => p::BOOK, _ => p::LETTER };
+                let mut s = Stack::new(goods(kind), 1);
+                let by = self.soc.p(who).name();
+                s.text = Some(format!("{}\n\n{t}\n\n{by}", text(c, "title")));
+                let _ = self.soc.p_mut(who).bag.add(s);
+                self.soc.p_mut(who).practise(Skill::Art, 0.5);
+                "It is written, and in your pocket.".into()
+            }
+            "make" => {
+                let Some(k) = thing(text(c, "item")) else { return format!("Nobody has ever made \"{}\".", text(c, "item")) };
+                let Some(l) = self.soc.p(who).post.map(|p| (p.town, p.lot)) else { return "You have no bench.".into() };
+                let stations: Vec<u16> = self.soc.land.towns[l.0 as usize].lots[l.1 as usize].spots.iter().filter_map(|s| if let crate::civ::town::SpotKind::Bench(b) = s.what { Some(b) } else { None }).collect();
+                let Some(r) = RECIPES.iter().find(|r| r.make.0 == k && (r.station == 0 || stations.contains(&r.station))) else { return "Not at your bench.".into() };
+                let have = |st: &Stage, i: u16| st.soc.p(who).bag.count(i) + st.soc.lots.get(&l).map_or(0, |f| f.stock.count(i));
+                if let Some((i, n)) = r.take.iter().find(|(i, n)| have(self, *i) < *n as u32) {
+                    return format!("You are short of {}.", item::some(*n, item::def(*i).name));
+                }
+                for (i, n) in r.take {
+                    let mine = self.soc.p_mut(who).bag.take(*i, *n);
+                    if let Some(f) = self.soc.lots.get_mut(&l).filter(|_| mine < *n) {
+                        f.stock.take(*i, *n - mine);
+                    }
+                }
+                self.soc.p_mut(who).practise(r.skill, 0.6);
+                self.soc.p_mut(who).bag.give(r.make.0, r.make.1);
+                format!("You make {}.", item::some(r.make.1, item::def(r.make.0).name))
+            }
+            "treat" => {
+                let i = whom!("person");
+                let k = self.soc.p(who).skill(Skill::Medicine);
+                if !near(self, i, 5.0) {
+                    return "They are not here.".into();
+                }
+                if self.soc.p(i).body.plight() < 0.02 {
+                    return "There is nothing wrong with them that you can see.".into();
+                }
+                for (m, d) in [(TOURNIQUET, Med::Tourniquet), (ANTISEPTIC, Med::Antiseptic), (SUTURES, Med::Suture), (BANDAGE, Med::Bandage), (SPLINT, Med::Splint)] {
+                    if self.soc.p(who).bag.count(m) > 0 && matches!(item::def(m).kind, What::Heal(_)) && self.soc.p_mut(i).body.treat(d, k, None, None) {
+                        self.soc.p_mut(who).bag.take(m, 1);
+                    }
+                }
+                self.soc.mend(i, who, k);
+                "You do what can be done.".into()
+            }
+            "raise" => {
+                let town = self.soc.p(who).town;
+                let t = text(c, "what").to_lowercase();
+                let lots = &self.soc.land.towns[town as usize].lots;
+                let busy = self.soc.towns[town as usize].sites.len();
+                if busy >= 3 {
+                    return "There is more than enough half-built already.".into();
+                }
+                let pick = lots.iter().enumerate().filter(|(i, l)| l.plot > 0 && !self.soc.land.stands((town, *i as u16)) && !lots.iter().enumerate().any(|(j, o)| o.plot == l.plot && (self.soc.land.stands((town, j as u16)) || self.soc.towns[town as usize].sites.iter().any(|s| s.lot == j as u16)))).map(|(i, l)| (ARCHES[l.order.arch as usize].name.contains(&t) || t.contains(ARCHES[l.order.arch as usize].name), i as u16)).max();
+                match pick {
+                    Some((_, l)) => {
+                        self.soc.break_ground(town, l, 0.5);
+                        format!("Ground is broken for a {}.", ARCHES[self.soc.arch((town, l)) as usize].name)
+                    }
+                    None => "There is no empty plot in town.".into(),
+                }
+            }
+            "court" => {
+                let i = whom!("person");
+                let s = &self.soc;
+                if !grown(self, who) || !grown(self, i) || folk::akin(s.p(who), s.p(i)) || !folk::drawn_to(s.p(who), s.p(i)) {
+                    return "No. Not that.".into();
+                }
+                let t = self.soc.p_mut(who).tie_mut(i, now);
+                t.love = (t.love + 0.08).min(1.0);
+                if i != PLAYER && folk::drawn_to(self.soc.p(i), self.soc.p(who)) {
+                    let like = self.soc.p(i).tie(who).map_or(0.0, |t| t.like);
+                    let single = self.soc.p(i).partner == 0;
+                    let t = self.soc.p_mut(i).tie_mut(who, now);
+                    if like > 0.15 && single {
+                        t.love = (t.love + 0.07).min(1.0);
+                        return "They look pleased.".into();
+                    }
+                    return "They do not seem to have noticed.".into();
+                }
+                "You let it be seen.".into()
+            }
+            "marry" => {
+                let i = whom!("person");
+                let s = &self.soc;
+                let both = s.p(who).tie(i).is_some_and(|t| t.love > 0.5) && (i == PLAYER || s.p(i).tie(who).is_some_and(|t| t.love > 0.5));
+                if !grown(self, who) || !grown(self, i) || s.p(who).partner != 0 || s.p(i).partner != 0 || folk::akin(s.p(who), s.p(i)) || !both {
+                    return "It is not to be, or not yet.".into();
+                }
+                match &mut talk {
+                    Some(p) if i == PLAYER => p.acts.push(Upshot::Wed),
+                    _ if i == PLAYER => return "Ask them to their face.".into(),
+                    _ => self.soc.wed(who, i),
+                }
+                "You are married.".into()
+            }
+            "open_shop" => match &mut talk {
+                Some(p) => { p.acts.push(Upshot::OpenTrade); "You show them.".into() }
+                None => "Nobody is at the counter.".into(),
+            },
+            "end_talk" => {
+                if let Some(p) = &mut talk { p.over = true; p.acts.push(Upshot::Leave); }
+                "You go back to your own business.".into()
+            }
+            n => format!("You do not know how to \"{n}\"."),
+        }
+    }
+
+    fn hire(&mut self, who: Id, c: &Call, you: bool) -> String {
+        let town = self.soc.p(who).town;
+        let what = text(c, "what");
+        let n = num(c, "count").unwrap_or(1.0).clamp(1.0, 64.0) as u16;
+        let pay = num(c, "coins").unwrap_or(0.0).clamp(0.0, 1e5);
+        let how = match text(c, "how") { "phone" => How::Phone, "person" => How::Person, _ => How::Board };
+        let to = if how == How::Board { 0 } else { match person(self, who, text(c, "person"), you) { Some(i) if i != who => i, _ => return "There is nobody by that name to ask.".into() } };
+        let task = match text(c, "task") {
+            "fetch" => match thing(what) { Some(item) => Task::Fetch { item, n }, None => return format!("Nobody would know what you mean by \"{what}\".") },
+            "hunt" => {
+                let t = what.to_lowercase();
+                match beast::KINDS.iter().position(|k| t.contains(k.name) || k.name.contains(t.as_str()) && t.len() > 2) { Some(k) => Task::Hunt { kind: k as u8, n }, None => return format!("There is no such beast as \"{what}\".") }
+            }
+            "rescue" => {
+                // whoever is meant is not in town, that being the trouble
+                let t = what.to_lowercase();
+                match self.soc.p(who).ties.iter().map(|t| t.who).find(|i| self.soc.p(*i).role == Role::Stock && t.contains(&self.soc.p(*i).given.to_lowercase())) { Some(w) => Task::Rescue { who: w }, None => return "They have not been taken, that you know of.".into() }
+            }
+            "deliver" => match person(self, who, what, false) { Some(i) if i > PLAYER => Task::Deliver { to: i }, _ => return "Deliver it to whom?".into() },
+            "scout" => match self.soc.frontier(who) { Some((cell, _)) => Task::Scout { cell }, None => return "There is nothing left to find.".into() },
+            "work" => match self.soc.p(who).post.map(|p| (p.town, p.lot)).and_then(|l| self.soc.opening(l).map(|o| (l, o))) { Some((lot, (spot, role))) => Task::Work { role, lot, spot }, None => return "You have no bench standing empty.".into() },
+            _ => Task::Favour,
+        };
+        let words = if text(c, "text").is_empty() { what.to_string() } else { text(c, "text").to_string() };
+        let Some(id) = self.soc.ask_for(who, town, task, pay, words.clone(), how, to) else { return "You cannot put that much by.".into() };
+        if to == PLAYER {
+            self.next_offer += 1;
+            let when = self.soc.clock.t;
+            self.offers.push(Offer { id: self.next_offer, from: who, item: 0, n: 0, price: pay, sells: false, work: id, when });
+            if !you {
+                let _ = self.tell(who, PLAYER, &words);
+            }
+            return "They are thinking about it.".into();
+        }
+        if to != 0 {
+            let _ = self.tell(who, to, &words);
+            // they weigh the money against the walk, and against who is asking
+            let q = self.soc.p(to);
+            let like = q.tie(who).map_or(0.0, |t| t.like);
+            let need = 1.0 - (q.coins / 90.0).min(1.0);
+            let hard = match task { Task::Rescue { .. } => 60.0, Task::Hunt { n, .. } => 14.0 * n as f32, Task::Scout { .. } => 30.0, Task::Fetch { item, n } => item::def(item).value * n as f32 + 3.0, Task::Work { .. } => 0.0, _ => 6.0 };
+            let yes = pay * (0.8 + need * 0.6 + like * 0.5) > hard && like > -0.35 && q.plan.is_empty() && (q.post.is_none() || !matches!(task, Task::Work { .. }));
+            if yes && self.soc.take_on(to, id).is_ok() {
+                return format!("{} agrees to it.", self.soc.p(to).given);
+            }
+            if let Some(n) = self.soc.notices.iter_mut().find(|n| n.id == id) {
+                // it goes up on the board instead
+                (n.to, n.how) = (0, How::Board);
+            }
+            return format!("{} says no. You pin it to the board instead.", self.soc.p(to).given);
+        }
+        format!("It goes up on the board as #{id}, with {pay:.0} coins put by.")
+    }
+}

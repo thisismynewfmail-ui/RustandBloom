@@ -445,6 +445,7 @@ pub fn newborn(genome: Genome, culture: u8, family: &str, born: f64, town: u16, 
         wanted: 0.0,
         dream: String::new(),
         journal: vec![],
+        plan: vec![],
         favourite: false,
         follows: 0,
         pheno: None,
@@ -1234,12 +1235,8 @@ pub fn story(p: &Person, land: &Land, people: &[Person], clock: &Clock) -> Strin
     let he = if p.male { "He" } else { "She" };
     let place = &land.history.places[p.town as usize];
     let mut s = format!("{}, {}, {} in {}.", p.name(), p.age(clock).floor(), p.role.title(), place.name);
-    let noun = |t: &String| matches!(t.as_str(), "night owl" | "early bird" | "daydreamer" | "homebody" | "gossip" | "joker");
-    let (things, ways): (Vec<String>, Vec<String>) = p.tags.iter().cloned().partition(noun);
-    let mut words = ways;
-    words.extend(things.iter().map(|t| format!("{} {t}", if t.starts_with('e') { "an" } else { "a" })));
-    if !words.is_empty() {
-        s += &format!(" {he} is {}.", list(&words));
+    if !p.tags.is_empty() {
+        s += &format!(" {he} is {}.", traits(&p.tags));
     }
     let who = |i: Id| people.get(i as usize).filter(|q| q.id > 1).map(|q| q.given.clone());
     if let Some(n) = who(p.partner) {
@@ -1256,6 +1253,13 @@ pub fn story(p: &Person, land: &Land, people: &[Person], clock: &Clock) -> Strin
         s += &format!(" {he} hopes {}.", p.dream);
     }
     s
+}
+/// Persona tags as a phrase: "patient, proud and a night owl".
+pub fn traits(tags: &[String]) -> String {
+    let noun = |t: &String| matches!(t.as_str(), "night owl" | "early bird" | "daydreamer" | "homebody" | "gossip" | "joker");
+    let (things, mut words): (Vec<String>, Vec<String>) = tags.iter().cloned().partition(noun);
+    words.extend(things.iter().map(|t| format!("{} {t}", if t.starts_with('e') { "an" } else { "a" })));
+    list(&words)
 }
 pub fn list(v: &[String]) -> String {
     match v.len() {

@@ -78,6 +78,9 @@ pub struct Errand {
     pub to: [f32; 3],
     /// what tipped it, loudest first
     pub why: String,
+    /// the notice this answers, if any
+    #[serde(default)]
+    pub task: u32,
 }
 
 /// What the moment looks like from inside one head.

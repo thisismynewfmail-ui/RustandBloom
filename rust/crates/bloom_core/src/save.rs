@@ -85,6 +85,21 @@ struct Books {
     ropes: Vec<Rope>,
     #[serde(default)]
     bonds: Vec<(Id, Bound)>,
+    #[serde(default)]
+    notices: Vec<crate::life::board::Notice>,
+    #[serde(default)]
+    next_notice: u32,
+    #[serde(default)]
+    kills: Vec<(u8, u32)>,
+    #[serde(default)]
+    offers: Vec<crate::llm::tools::Offer>,
+    #[serde(default)]
+    next_offer: u32,
+    #[serde(default)]
+    messages: Vec<crate::llm::tools::Message>,
+    /// what a language model has written for books and letters
+    #[serde(default)]
+    library: crate::llm::brain::Library,
 }
 
 /// Everything there is to keep, copied out so that life can go on while it is written.
@@ -192,6 +207,13 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             culled: s.culled.iter().map(|(k, v)| (*k, *v)).collect(),
             ropes: st.ropes.clone(),
             bonds: st.live.iter().flatten().filter(|a| a.bound != Bound::Free).map(|a| (a.id, a.bound)).chain(st.bonds.iter().map(|(k, v)| (*k, *v))).collect(),
+            notices: s.notices.clone(),
+            next_notice: s.next_notice,
+            kills: s.kills.iter().map(|(k, v)| (*k, *v)).collect(),
+            offers: st.offers.clone(),
+            next_offer: st.next_offer,
+            messages: st.messages.iter().rev().take(300).rev().cloned().collect(),
+            library: st.brain.library.clone(),
         },
         land,
     }
@@ -367,6 +389,7 @@ impl Keeper {
         }
         (soc.owed, soc.owed_t) = (b.owed, b.owed_t);
         soc.culled = b.culled.into_iter().collect();
+        (soc.notices, soc.next_notice, soc.kills) = (b.notices, b.next_notice, b.kills.into_iter().collect());
         let patches: Vec<Patch> = match fs::read(self.dir.join("land.bin")) {
             Ok(v) => lz4_flex::decompress_size_prepended(&v).map_err(|e| e.to_string()).and_then(|v| bincode::deserialize(&v).map_err(|e| e.to_string()))?,
             Err(_) => vec![],
@@ -398,6 +421,8 @@ impl Keeper {
         st.next_beast = b.next_beast;
         st.ropes = b.ropes;
         st.bonds = b.bonds.into_iter().collect();
+        (st.offers, st.next_offer, st.messages) = (b.offers, b.next_offer, b.messages);
+        st.brain.library = b.library;
         Ok(st)
     }
 }

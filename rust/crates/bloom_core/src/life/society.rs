@@ -103,6 +103,11 @@ pub struct Society {
     pub laid: Vec<([i32; 3], crate::world::block::State)>,
     /// each people's eye for a building
     pub eyes: Vec<crate::nn::Mlp>,
+    /// everything anyone is asking for, in every town
+    pub notices: Vec<super::board::Notice>,
+    pub next_notice: u32,
+    /// what the player has put down, by kind
+    pub kills: FxHashMap<u8, u32>,
     /// what the lord of the place wants of the player, and since when
     pub owed: f32,
     pub owed_t: f64,
@@ -208,6 +213,9 @@ impl Society {
             rain: 0.0,
             cold: 0.3,
             culled: Default::default(),
+            notices: vec![],
+            next_notice: 0,
+            kills: Default::default(),
             laid: vec![],
             eyes: (0..10).map(|c| super::build::eye(hash(seed, &[c, 0xE7E]))).collect(),
             owed: 0.0,
@@ -330,7 +338,7 @@ impl Society {
             let spots: Vec<[f32; 3]> = self.land.towns[t as usize].lots.iter().flat_map(|l| l.spots.iter()).filter(|s| matches!(s.what, SpotKind::Bed(_)) || s.room == "pens").map(|s| s.at).collect();
             let to = if spots.is_empty() { let s = &self.land.history.places[t as usize]; [s.x as f32, at[1], s.z as f32] } else { *self.rng.pick(&spots) };
             self.people[id as usize].at = to;
-            self.set(id, Errand { goal: Goal::Rest, lot: None, spot: u16::MAX, with: 0, set_out: self.clock.t, arrive: self.clock.t, until, from: to, to, why: "the gate does not open from inside".into() });
+            self.set(id, Errand { goal: Goal::Rest, lot: None, spot: u16::MAX, with: 0, set_out: self.clock.t, arrive: self.clock.t, until, from: to, to, why: "the gate does not open from inside".into(), task: 0 });
             return;
         }
         if asleep_hours(h, up) {
@@ -469,6 +477,10 @@ impl Society {
             self.first(id);
             return;
         }
+        if let Some(e) = self.intend(id) {
+            self.set(id, e);
+            return;
+        }
         let ph = self.people[i].pheno();
         let m = self.moment(id);
         let net = &self.nets[(self.people[i].culture as usize).min(9)];
@@ -484,7 +496,7 @@ impl Society {
         }
         let at = self.people[i].at;
         let now = self.clock.t;
-        self.set(id, Errand { goal: Goal::Rest, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive: now, until: now + 40.0, from: at, to: at, why: "nothing better to do".into() });
+        self.set(id, Errand { goal: Goal::Rest, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive: now, until: now + 40.0, from: at, to: at, why: "nothing better to do".into(), task: 0 });
     }
 
     /// The network's view of someone's present choice, for whoever is looking inside.
@@ -492,7 +504,7 @@ impl Society {
         self.thoughts[id as usize].as_ref().map(|t| &t.0)
     }
 
-    fn walk(&self, a: [f32; 3], b: [f32; 3]) -> f64 {
+    pub fn walk(&self, a: [f32; 3], b: [f32; 3]) -> f64 {
         ((a[0] - b[0]).hypot(a[2] - b[2]) * 1.25 / 1.4 * self.pace) as f64
     }
 
@@ -588,7 +600,7 @@ impl Society {
                     let from = self.people[with as usize].at;
                     let to = self.entry(l);
                     let arrive = now + self.walk(from, to);
-                    let e = Errand { goal: g, lot: Some(l), spot: u16::MAX, with: id, set_out: now, arrive, until: arrive.max(now) + span as f64 * HOUR, from, to, why: "asked them to come".into() };
+                    let e = Errand { goal: g, lot: Some(l), spot: u16::MAX, with: id, set_out: now, arrive, until: arrive.max(now) + span as f64 * HOUR, from, to, why: "asked them to come".into(), task: 0 };
                     self.set(with, e);
                 }
             }
@@ -666,7 +678,7 @@ impl Society {
         };
         let arrive = now + self.walk(at, to);
         let until = if g == Goal::Work || g == Goal::Learn || g == Goal::Sleep { (now + span as f64 * HOUR).max(arrive + 20.0) } else { arrive + span as f64 * HOUR };
-        Some(Errand { goal: g, lot, spot, with, set_out: now, arrive, until, from: at, to, why: why.to_string() })
+        Some(Errand { goal: g, lot, spot, with, set_out: now, arrive, until, from: at, to, why: why.to_string(), task: 0 })
     }
 
     fn fond(&self, a: Id, b: Id) -> f32 {
@@ -686,7 +698,7 @@ impl Society {
     }
 
     /// A chair nobody has claimed, or nowhere in particular.
-    fn seat(&mut self, l: (u16, u16)) -> u16 {
+    pub fn seat(&mut self, l: (u16, u16)) -> u16 {
         let Some(lot) = self.land.towns[l.0 as usize].lots.get(l.1 as usize) else { return u16::MAX };
         let n = lot.spots.len();
         if n == 0 {
@@ -780,6 +792,9 @@ impl Society {
         }
         if hours > 0.02 {
             self.outcome(id, &e, hours);
+            if e.task != 0 && self.people[i].alive() {
+                self.answer(id, &e);
+            }
         }
         if !self.people[i].alive() {
             self.drop_errand(id);
@@ -1397,6 +1412,7 @@ impl Society {
             Deed::Born => format!("{a} and {} have had a child, {}", self.name(self.p(m.by).partner), if m.to != 0 { self.p(m.to).given.clone() } else { "not yet named".into() }),
             Deed::Wed => format!("{a} and {b} were married in {place}"),
             Deed::Parted => format!("{a} and {b} have parted"),
+            Deed::Died if m.to == 0 && !m.note.is_empty() => format!("{} died in {place}", m.note),
             Deed::Died => format!("{b} died in {place}{}", if m.note.is_empty() { String::new() } else { format!(" of {}", m.note) }),
             Deed::Killed if m.by == 0 => format!("{b} was killed in {place}"),
             Deed::Vanished => format!("{b} went out one night near {place} and has not been seen since"),
@@ -1415,7 +1431,7 @@ impl Society {
 
     /// The likeliest unexplored ground: near what is known, off the beaten track,
     /// downwind of anything that proved worthwhile.
-    fn frontier(&mut self, id: Id) -> Option<((i32, i32), f32)> {
+    pub fn frontier(&mut self, id: Id) -> Option<((i32, i32), f32)> {
         let at = self.people[id as usize].at;
         let (cx, cz) = {
             let s = &self.land.history.places[self.people[id as usize].town as usize];
@@ -1622,6 +1638,9 @@ impl Society {
             }
             self.vacancies(ti);
             self.works(ti);
+            if (self.today + ti as i64) % 2 == 0 {
+                self.pin_up(ti as u16);
+            }
         }
         if self.today % 3 == 0 {
             self.culled.retain(|_, n| { *n -= 1; *n > 0 });

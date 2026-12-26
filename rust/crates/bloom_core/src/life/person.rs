@@ -152,6 +152,41 @@ impl Memory {
     }
 }
 
+/// Something a mind thought worth writing down.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Note {
+    pub when: f64,
+    pub text: String,
+    /// 0 idle .. 1 never to be forgotten
+    pub weight: f32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub who: Vec<Id>,
+}
+
+impl Note {
+    /// How strongly it still asks to be kept.
+    pub fn keep(&self, now: f64) -> f32 {
+        let days = ((now - self.when) / crate::time::DAY).max(0.0) as f32;
+        self.weight + 0.5 * (-days / (3.0 + 40.0 * self.weight)).exp()
+    }
+}
+
+/// A step of a plan somebody has made for themselves.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Intent {
+    pub goal: super::mind::Goal,
+    #[serde(default)]
+    pub lot: Option<(u16, u16)>,
+    #[serde(default)]
+    pub who: Id,
+    /// hour of the day it is meant for; below nought, as soon as may be
+    pub hour: f32,
+    pub why: String,
+    /// the notice it answers, if it answers one
+    #[serde(default)]
+    pub task: u32,
+}
+
 /// What someone is for, in the town's reckoning.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Role {
@@ -308,9 +343,12 @@ pub struct Person {
     /// what they hope to do with their life, in one line
     #[serde(default)]
     pub dream: String,
-    /// private notes from the language model, when it is their mind
+    /// what they have told themselves, when a language model is their mind
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub journal: Vec<String>,
+    pub journal: Vec<Note>,
+    /// what they mean to do next, in order, when they have thought that far
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plan: Vec<Intent>,
     #[serde(default)]
     pub favourite: bool,
     /// name of the animal or person they walk with, if any
@@ -368,6 +406,20 @@ impl Person {
             let now = self.memory.iter().map(|m| m.when).fold(0.0, f64::max);
             if let Some(i) = self.memory.iter().enumerate().min_by(|a, b| a.1.vivid(now).total_cmp(&b.1.vivid(now))).map(|m| m.0) {
                 self.memory.remove(i);
+            }
+        }
+    }
+    /// Write something down. The least of it is lost when the book is full.
+    pub fn note(&mut self, when: f64, text: impl Into<String>, weight: f32, who: Vec<Id>) {
+        let text = text.into();
+        if text.trim().is_empty() || self.journal.iter().rev().take(6).any(|n| n.text == text) {
+            return;
+        }
+        self.journal.push(Note { when, text, weight: weight.clamp(0.0, 1.0), who });
+        if self.journal.len() > 420 {
+            let k = self.journal.iter().enumerate().min_by(|a, b| a.1.keep(when).total_cmp(&b.1.keep(when))).map(|n| n.0);
+            if let Some(k) = k {
+                self.journal.remove(k);
             }
         }
     }
