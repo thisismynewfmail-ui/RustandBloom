@@ -204,6 +204,13 @@ pub struct Going {
     item: u16,
 }
 
+impl Going {
+    /// Is it in somebody's hand?
+    pub(super) fn held(&self) -> bool {
+        self.who != 0
+    }
+}
+
 /// Recorded, or as good as: one sets it going and it plays by itself.
 fn plays_itself(k: u16) -> bool {
     matches!(k, p::RADIO | p::JUKEBOX | p::SPEAKER | p::GRAMOPHONE | p::MUSIC_BOX | p::BARREL_ORGAN | p::SONGBIRD)
@@ -265,13 +272,12 @@ impl Stage {
         let mut i = 0;
         while i < self.going.len() {
             let g = &self.going[i];
-            let held = g.who != 0 && self.get(g.who).is_some_and(|a| a.hold.contains(&g.item));
-            if if g.who != 0 { held } else { self.time < g.until } {
+            if if g.held() { self.get(g.who).is_some_and(|a| a.hold.contains(&g.item)) } else { self.time < g.until } {
                 i += 1;
                 continue;
             }
             let g = self.going.swap_remove(i);
-            if g.who != 0 {
+            if g.held() {
                 self.put_back(&g);
             }
             self.show_fill(g.id, g.col, g.back);
@@ -378,7 +384,7 @@ impl Stage {
         let (on, me) = (q.fill > 0.5, self.soc.p(PLAYER));
         let mut v = match d.what {
             Use::Eat(_) if q.fill > 0.0 => vec![Verb::Eat],
-            Use::Drink(..) if q.fill > 0.0 => vec![Verb::Drink],
+            Use::Drink(..) if q.fill > 0.0 || !d.carry => vec![Verb::Drink],
             Use::Eat(_) if !d.carry => vec![if self.morsel().is_some() { Verb::Serve } else { Verb::Wipe }],
             Use::Drink(..) | Use::Eat(_) if q.fill == CLEAN => vec![Verb::Wipe],
             Use::Drink(..) | Use::Eat(_) => vec![Verb::Rinse],
@@ -571,7 +577,7 @@ impl Stage {
                 m.body.heat += (36.9 - m.body.heat) * 0.5;
                 m.mood.fear *= 0.8;
                 m.mood.sadness *= 0.9;
-                self.hear("fire", at, 0.3);
+                self.hear("crackle", at, 0.3);
                 Then::Nothing
             }
             Verb::Sit => {
@@ -1200,7 +1206,7 @@ impl Stage {
     /// Something alive, or that behaves as if it were.
     fn keep_company(&mut self, q: &Prop, at: Vec3) -> Then {
         let k = self.enjoy(q);
-        self.hear("water", at, 0.3);
+        self.hear("bubbles", at, 0.3);
         self.start(q, 8.0);
         Then::Say(match q.kind {
             p::BEE_SKEP if k >= 1.0 => {
@@ -1343,6 +1349,35 @@ impl Stage {
         }
     }
 
+    /// The spot where what is in the hand would be set down, if it would be: food goes in the
+    /// mouth, unless there is a table under it, or one stoops to the floor.
+    fn put_where(&self, a: &Aim, s: &Stack, k: u16) -> Option<Vec3> {
+        let food = matches!(s.def().kind, What::Food { .. });
+        let floor = matches!(a, Aim::Block { .. });
+        self.landing(a, k).filter(|_| !food || !floor || self.you.crouch || s.drained())
+    }
+    /// What `by_hand` would do just now, in a word or two.
+    pub fn hand_does(&self, a: &Aim) -> Option<&'static str> {
+        let s = self.in_hand()?;
+        let food = matches!(s.def().kind, What::Food { .. });
+        if !food && s.def().kind != What::Goods {
+            return None;
+        }
+        let Some(k) = item::prop_of(s.id) else { return Some("Eat") };
+        if self.put_where(a, s, k).is_some() {
+            return Some("Put it down");
+        }
+        let d = &props::DEFS[k as usize];
+        if food {
+            return (!s.drained()).then_some(if matches!(d.what, Use::Drink(..)) { "Drink" } else { "Eat" });
+        }
+        if !d.carry {
+            return None;
+        }
+        let q = self.unbagged(s, self.you.pos, 0.0)?;
+        self.uses(&q).first().filter(|v| !waits(**v)).map(|v| v.text())
+    }
+
     /// Use what is in a slot: set it down where one is looking, or eat, drink, read, play, light
     /// or put it on. Nothing for what is not goods or food; those have ways of their own.
     pub fn by_hand(&mut self, slot: usize, a: &Aim, turn: f32) -> Option<Then> {
@@ -1353,10 +1388,7 @@ impl Stage {
         }
         let Some(k) = item::prop_of(s.id) else { return self.consume(slot).map(Then::Say) };
         let d = &props::DEFS[k as usize];
-        // food goes in the mouth, unless there is a table under it, or one stoops to the floor
-        let floor = matches!(a, Aim::Block { .. });
-        let put = self.landing(a, k).filter(|_| !food || !floor || self.you.crouch || s.drained());
-        if let Some(at) = put {
+        if let Some(at) = self.put_where(a, &s, k) {
             let yaw = (turn / 0.2618).round() * 0.2618;
             let Some(mut q) = self.unbagged(&s, at, yaw) else { return Some(Then::Nothing) };
             // (what is stolen is still stolen when it stands on somebody's shelf)
@@ -1385,8 +1417,7 @@ impl Stage {
         let v = self.uses(&q);
         let verb = *v.first()?;
         let t = match verb {
-            Verb::Take | Verb::Steal => Then::Nothing,
-            Verb::Sit | Verb::Sleep | Verb::Kindle | Verb::Douse | Verb::SwitchOff | Verb::Cook | Verb::Kick | Verb::Brew | Verb::Hang => Then::Say(format!("Put the {} down first.", d.name)),
+            v if waits(v) => Then::Say(format!("Put the {} down first.", d.name)),
             Verb::Store => self.unpack(slot, &s),
             _ => self.handle(verb, &q),
         };
@@ -1437,6 +1468,11 @@ pub fn rest_on(t: &Prop, near: Vec3, r: f32) -> Option<Vec3> {
     let l = q.inverse() * (near - Vec3::from(t.pos));
     let fit = |v: f32, lo: f32, hi: f32| if hi - lo < 2.0 * r { (lo + hi) * 0.5 } else { v.clamp(lo + r, hi - r) };
     Some(Vec3::from(t.pos) + q * Vec3::new(fit(l.x, b[0], b[2]), h, fit(l.z, b[1], b[3])))
+}
+
+/// What cannot be done with a thing for as long as one is holding it.
+fn waits(v: Verb) -> bool {
+    matches!(v, Verb::Take | Verb::Steal | Verb::Sit | Verb::Sleep | Verb::Kindle | Verb::Douse | Verb::SwitchOn | Verb::SwitchOff | Verb::Cook | Verb::Kick | Verb::Brew | Verb::Hang | Verb::Wipe | Verb::Serve | Verb::Rinse)
 }
 
 /// Would one throw it away without a thought?
@@ -1490,4 +1526,305 @@ pub(super) fn garment_on(q: &Prop) -> Option<u16> {
     v.sort_by(|a, b| b.0.total_cmp(&a.0));
     v.truncate(v.len().div_ceil(2));
     (!v.is_empty()).then(|| v[q.seed as usize % v.len()].1)
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::super::ropes::tests::floor;
+    use super::super::society::tests::world;
+    use super::*;
+    use crate::world::props::DEFS;
+
+    /// An empty floor, and the player standing on it with a bag.
+    pub fn room() -> Stage {
+        let mut st = Stage::new(world(5), floor());
+        let t = st.soc.clock.t;
+        let m = st.me();
+        (m.died, m.born, m.bag) = (None, t - 30.0 * 48.0 * 1440.0, Bag::sized(BAG));
+        (st.you.here, st.you.pos, st.you.eye) = (true, Vec3::new(4.5, 64.0, 4.5), Vec3::new(4.5, 65.6, 4.5));
+        st
+    }
+    pub fn stand(st: &mut Stage, k: u16, at: Vec3, fill: f32) -> Prop {
+        let (c, t) = props::proper(k, 0, 2);
+        st.stand_prop(Prop { id: 0, kind: k, pos: at.into(), yaw: 0.0, culture: c, tier: t, seed: 9, fill, owner: 0 });
+        now(st, at)
+    }
+    /// The last thing that was stood there, as it is now.
+    pub fn now(st: &Stage, at: Vec3) -> Prop {
+        st.about(at, 3.0, 3.0, |_| true).into_iter().min_by(|a, b| (Vec3::from(a.pos) - at).length().total_cmp(&(Vec3::from(b.pos) - at).length())).expect("something")
+    }
+    pub fn aim(q: &Prop) -> Aim {
+        Aim::Prop { at: Vec3::from(q.pos) + Vec3::Y * 0.1, prop: Box::new(q.clone()), dist: 1.0 }
+    }
+    pub fn clear(st: &mut Stage) {
+        for x in -1..=1 {
+            for z in -1..=1 {
+                st.store.col(x, z).expect("floor").write().props.clear();
+            }
+        }
+        st.things.clear();
+        st.going.clear();
+        st.had.clear();
+        st.nook = None;
+    }
+
+    /// There is no thing that nothing can be done with, and nothing one can do is for show.
+    #[test]
+    fn every_thing_does_something_for_whoever_has_it() {
+        let mut st = room();
+        let at = Vec3::new(4.5, 64.0, 3.5);
+        let state = |st: &Stage| {
+            let q = st.soc.p(PLAYER);
+            (q.need.list(), q.mood.list(), q.body.clone(), q.bag.slots.clone(), q.coins, st.about(Vec3::new(4.5, 64.0, 3.5), 9.0, 4.0, |_| true), st.things.len())
+        };
+        let (mut words, mut idle) = (std::collections::BTreeMap::<&str, usize>::new(), vec![]);
+        for (k, d) in DEFS.iter().enumerate() {
+            for fill in [1.0, 0.0] {
+                let mut n = 1;
+                let mut i = 0;
+                while i < n {
+                    clear(&mut st);
+                    let m = st.me();
+                    (m.need, m.coins) = (Needs { food: 0.4, water: 0.4, sleep: 0.4, relief: 0.4, wash: 0.4, company: 0.4, fun: 0.4, comfort: 0.4, safety: 0.4, purpose: 0.4 }, 50.0);
+                    m.bag = Bag::sized(BAG);
+                    let q = stand(&mut st, k as u16, at, fill);
+                    if fill < 1.0 {
+                        // there is water, and the coat that belongs on the stand
+                        stand(&mut st, p::BASIN, at + Vec3::X * 2.6, 1.0);
+                        if let (Use::Dress, Some(g)) = (d.what, garment_on(&q)) {
+                            let g = Garment::make(g, 1, &mut st.rng);
+                            st.give(Stack::garment(g));
+                        }
+                    }
+                    let a = aim(&q);
+                    let v = st.verbs(&a);
+                    assert!(!v.is_empty(), "there is nothing to be done with the {}", d.name);
+                    assert!(v.iter().all(|v| !v.text().is_empty()));
+                    n = v.len();
+                    let was = state(&st);
+                    let t = st.enact(v[i], &a);
+                    let more = !matches!(t, Then::Nothing | Then::Say(_));
+                    if !more && was == state(&st) {
+                        idle.push(format!("{} ({:?} at {fill})", d.name, v[i]));
+                    }
+                    if i == 0 {
+                        *words.entry(v[0].text()).or_default() += 1;
+                    }
+                    i += 1;
+                }
+            }
+        }
+        eprintln!("{} things; first of what one does with them: {}", DEFS.len(), words.iter().map(|(w, n)| format!("{w} {n}")).collect::<Vec<_>>().join(", "));
+        assert!(idle.is_empty(), "nothing comes of it: {}", idle.join(", "));
+    }
+
+    /// A coffee on a table: picked up, set down again somewhere else, drunk in two swallows,
+    /// washed, drunk from again, and thrown at the wall in the end.
+    #[test]
+    fn a_cup_of_coffee() {
+        let mut st = room();
+        let table = stand(&mut st, p::TABLE, Vec3::new(4.5, 64.0, 3.2), 1.0);
+        let (h, _) = props::top(p::TABLE, table.culture, table.tier).expect("a table has a top");
+        let mug = stand(&mut st, p::MUG, Vec3::new(4.3, 64.0 + h, 3.3), 1.0);
+        assert_eq!(st.verbs(&aim(&mug)), [Verb::Drink, Verb::Take]);
+        // off the table and into the bag
+        st.enact(Verb::Take, &aim(&mug));
+        assert!(st.about(Vec3::from(mug.pos), 2.0, 2.0, |q| q.kind == p::MUG).is_empty());
+        let slot = st.me().bag.find(|s| s.id == goods(p::MUG)).expect("a mug in the bag");
+        // and down again, where one looks, whole and standing on the table
+        st.by_hand(slot, &Aim::Prop { at: Vec3::new(4.8, 64.0 + h, 3.0), prop: Box::new(table.clone()), dist: 1.4 }, 0.3);
+        let q = st.about(table.pos.into(), 2.0, 2.0, |q| q.kind == p::MUG).pop().expect("on the table");
+        assert!((q.pos[1] - 64.0 - h).abs() < 0.01 && (q.pos[0] - 4.8).abs() < 0.05 && (q.pos[2] - 3.0).abs() < 0.05, "{:?}", q.pos);
+        assert_eq!((q.fill, q.culture, q.tier), (1.0, mug.culture, mug.tier));
+        // drunk
+        (st.me().need.water, st.me().need.sleep) = (0.3, 0.3);
+        st.enact(Verb::Drink, &aim(&q));
+        assert!(st.me().need.water > 0.4 && st.me().need.sleep > 0.35);
+        assert_eq!(now(&st, Vec3::from(q.pos)).fill, 0.5);
+        st.enact(Verb::Drink, &aim(&now(&st, Vec3::from(q.pos))));
+        let q = now(&st, Vec3::from(q.pos));
+        assert_eq!((q.fill, q.called().as_str()), (0.0, "empty mug"));
+        // it cannot be washed without water; and with it, it can
+        assert_eq!(st.verbs(&aim(&q))[0], Verb::Rinse);
+        st.enact(Verb::Rinse, &aim(&q));
+        assert_eq!(now(&st, Vec3::from(q.pos)).fill, 0.0);
+        stand(&mut st, p::BASIN, Vec3::new(6.5, 64.0, 3.2), 1.0);
+        st.enact(Verb::Rinse, &aim(&q));
+        let q = now(&st, Vec3::from(q.pos));
+        assert_eq!(q.fill, CLEAN);
+        // an empty cup in the bag gives nobody a drink
+        st.enact(Verb::Take, &aim(&q));
+        let slot = st.me().bag.find(|s| s.id == goods(p::MUG)).expect("a mug in the bag");
+        let was = st.me().need.water;
+        assert!(st.consume(slot).expect("a word about it").contains("nothing left"));
+        assert_eq!(st.me().need.water, was);
+        st.by_hand(slot, &Aim::Prop { at: Vec3::new(4.8, 64.0 + h, 3.0), prop: Box::new(table.clone()), dist: 1.4 }, 0.3);
+        // and broken it is gone
+        let q = st.about(table.pos.into(), 2.0, 2.0, |q| q.kind == p::MUG).pop().expect("on the table");
+        st.events.clear();
+        st.knock(&aim(&q));
+        assert!(st.about(table.pos.into(), 2.0, 2.0, |q| q.kind == p::MUG).is_empty());
+        assert!(st.events.iter().any(|e| matches!(e, Event::Sound { name: "glass", .. })));
+        // a second one, from the hand: half, the rest, and an empty mug
+        st.give(Stack::new(goods(p::MUG), 1));
+        let slot = st.me().bag.find(|s| s.id == goods(p::MUG)).expect("a mug");
+        for left in [50, 0] {
+            st.by_hand(slot, &Aim::None, 0.0);
+            assert_eq!(st.me().bag.slots[slot].as_ref().map(|s| s.data), Some(left));
+        }
+    }
+
+    #[test]
+    fn bread_book_lamp_chair_pipe_and_fiddle() {
+        let mut st = room();
+        let at = Vec3::new(4.5, 64.0, 3.4);
+        // eaten up, and nothing left; what came on a plate leaves the plate, to be washed
+        let q = stand(&mut st, p::BREAD, at, 1.0);
+        st.me().need.food = 0.2;
+        for _ in 0..2 {
+            let q = now(&st, q.pos.into());
+            st.enact(Verb::Eat, &aim(&q));
+        }
+        assert!(st.me().need.food > 0.5 && st.about(at, 2.0, 2.0, |_| true).is_empty());
+        let q = stand(&mut st, p::MEAL, at, 0.5);
+        st.enact(Verb::Eat, &aim(&q));
+        let q = now(&st, at);
+        assert!(matches!(q.def().what, Use::Dish) && st.verbs(&aim(&q))[0] == Verb::Rinse, "{}", q.def().name);
+        clear(&mut st);
+        // a book opens, in the hand too, and says the same there
+        let q = stand(&mut st, p::BOOK, at, 1.0);
+        let Then::OpenBook { title, text, .. } = st.enact(Verb::Read, &aim(&q)) else { panic!("a book is for reading") };
+        assert!(text.len() > 20);
+        st.enact(Verb::Take, &aim(&q));
+        let slot = st.me().bag.find(|s| s.id == goods(p::BOOK)).expect("the book");
+        assert!(matches!(st.by_hand(slot, &Aim::None, 0.0), Some(Then::OpenBook { title: t, text: x, .. }) if t == title && x == text));
+        clear(&mut st);
+        // a lamp goes out, stays out, and is lit again
+        let q = stand(&mut st, p::LAMP_TABLE, at, 1.0);
+        st.enact(st.verbs(&aim(&q))[0], &aim(&q));
+        assert_eq!(now(&st, at).fill, 0.0);
+        let q = now(&st, at);
+        st.enact(st.verbs(&aim(&q))[0], &aim(&q));
+        assert_eq!(now(&st, at).fill, 1.0);
+        clear(&mut st);
+        // one sits at the height of the seat, and is the better for it by the hour
+        let q = stand(&mut st, p::ARMCHAIR, at, 1.0);
+        let Then::SitAt { at: s, h, .. } = st.enact(Verb::Sit, &aim(&q)) else { panic!("a chair is for sitting in") };
+        assert!((0.3..0.7).contains(&h));
+        (st.you.pos, st.me().need.comfort) = (s, 0.3);
+        let mut plain = room();
+        plain.me().need.comfort = 0.3;
+        for s in [&mut st, &mut plain] {
+            s.soc.pace = 6.0;
+            for _ in 0..12 {
+                s.keep_you(1.0);
+            }
+        }
+        assert!(st.me().need.comfort > plain.me().need.comfort + 0.03, "{} {}", st.soc.p(PLAYER).need.comfort, plain.soc.p(PLAYER).need.comfort);
+        clear(&mut st);
+        // smoked
+        let q = stand(&mut st, p::CLAY_PIPE, at, 1.0);
+        (st.me().need.comfort, st.me().mood.fear) = (0.3, 0.8);
+        st.enact(Verb::Smoke, &aim(&q));
+        assert!(st.me().need.comfort > 0.33 && st.me().mood.fear < 0.7);
+        clear(&mut st);
+        // played: a tune of its own, and one gets better at it
+        let q = stand(&mut st, p::FIDDLE, at, 1.0);
+        let was = st.me().skill(Skill::Art);
+        assert_eq!(st.enact(Verb::Play, &aim(&q)), Then::Tune("fiddle"));
+        assert!(st.me().skill(Skill::Art) > was);
+    }
+
+    /// Whatever is set going looks it, and stops by itself, and is at rest when the world is put away.
+    #[test]
+    fn what_is_going_stops() {
+        let mut st = room();
+        let at = Vec3::new(4.5, 64.0, 3.4);
+        let q = stand(&mut st, p::DRESSER, at, 1.0);
+        assert!(matches!(st.enact(Verb::Store, &aim(&q)), Then::OpenBox(_)));
+        assert_eq!(now(&st, at).fill, GOING);
+        assert_eq!(now(&st, at).at_rest().fill, 1.0);
+        let open = props::still(q.kind, q.culture, q.tier, q.seed, GOING);
+        assert_ne!(open.len(), props::still(q.kind, q.culture, q.tier, q.seed, 1.0).len(), "one sees that it is open");
+        st.wind_down();
+        assert_eq!(now(&st, at).fill, GOING);
+        st.time += 60.0;
+        st.wind_down();
+        assert_eq!(now(&st, at).fill, 1.0);
+        // tables are laid and cleared
+        clear(&mut st);
+        let t = stand(&mut st, p::TABLE, at, 1.0);
+        let (h, _) = props::top(p::TABLE, t.culture, t.tier).expect("a top");
+        for x in [-0.2, 0.2] {
+            st.stand_prop(Prop { id: 0, kind: p::MUG, pos: [at.x + x, 64.0 + h, at.z], fill: 0.0, ..t.clone() });
+        }
+        assert_eq!(st.verbs(&aim(&t))[0], Verb::Clear);
+        st.enact(Verb::Clear, &aim(&t));
+        assert_eq!(st.me().bag.count(goods(p::MUG)), 2);
+        assert_ne!(st.verbs(&aim(&t))[0], Verb::Clear);
+        // and wash up with them in the bag
+        let b = stand(&mut st, p::SINK, at + Vec3::X * 2.0, 1.0);
+        st.enact(Verb::Wash, &aim(&b));
+        assert!(st.me().bag.iter().filter(|s| s.id == goods(p::MUG)).all(|s| s.data == WASHED));
+    }
+
+    /// Whatever comes out of somebody's house is theirs, whoever carries it; and what is one's
+    /// own can be picked up again in anybody's.
+    #[test]
+    fn theft_is_theft() {
+        let mut st = room();
+        // somebody's home, and a floor in it
+        let (l, at) = st.soc.land.towns.iter().enumerate().find_map(|(ti, t)| t.lots.iter().enumerate().find_map(|(li, l)| { let k = (ti as u16, li as u16); let f = st.soc.lots.get(&k)?; (crate::civ::arch::ARCHES[l.order.arch as usize].cat == crate::civ::arch::Cat::Home && f.owner > 1).then_some((k, Vec3::new((l.stand.x + l.stand.w / 2) as f32 + 0.5, 64.0, (l.stand.z + l.stand.d / 2) as f32 + 0.5))) })).expect("a home");
+        let mut c = crate::world::chunk::Column::empty((at.x as i32) >> 5, (at.z as i32) >> 5);
+        for i in 0..1024 {
+            c.set(i & 31, 63, i >> 5, STONE);
+        }
+        c.rebuild_top();
+        st.store.insert(c);
+        let owner = st.soc.lots[&l].owner;
+        let q = stand(&mut st, p::GOBLET, at, 1.0);
+        assert_eq!(st.whose(&q), owner);
+        assert_eq!(st.verbs(&aim(&q)), [Verb::Drink, Verb::Steal]);
+        // somebody is looking
+        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && *i != owner).expect("somebody");
+        let mut a = super::super::live::Live::new(id, at + Vec3::X * 2.0, 0.0, 1.6, 3);
+        a.seen.push(super::super::live::Seen { id: PLAYER, at, sure: 1.0, clear: 1.0, t: 0.0 });
+        st.live.push(Some(Box::new(a)));
+        st.at.insert(id, st.live.len() - 1);
+        st.events.clear();
+        st.enact(Verb::Steal, &aim(&q));
+        assert!(st.events.iter().any(|e| matches!(e, Event::Toast(t) if t.contains("saw that"))));
+        let s = st.me().bag.iter().find(|s| s.id == goods(p::GOBLET)).cloned().expect("in the bag");
+        assert_eq!(s.owner, owner);
+        // it is as gilt as it was, on another table
+        let back = st.unbagged(&s, at, 0.0).expect("a goblet");
+        assert_eq!((back.culture, back.tier), (q.culture, q.tier));
+        // what is broken was somebody's as well
+        let v = stand(&mut st, p::VASE, at, 1.0);
+        st.events.clear();
+        st.knock(&aim(&v));
+        assert!(st.events.iter().any(|e| matches!(e, Event::Toast(t) if t.contains("saw that"))));
+        // and nobody minds what one brought oneself
+        st.give(Stack::new(goods(p::BOOK), 1));
+        let slot = st.me().bag.find(|s| s.id == goods(p::BOOK)).expect("a book");
+        st.you.pos = at;
+        st.by_hand(slot, &Aim::Block { cell: (0, 0, 0), next: (0, 0, 0), state: STONE, at, normal: Vec3::Y, dist: 1.0 }, 0.0);
+        let q = st.about(at, 1.5, 1.0, |q| q.kind == p::BOOK).pop().expect("a book on the floor");
+        assert_eq!((st.whose(&q), st.verbs(&aim(&q))), (0, vec![Verb::Read, Verb::Take]));
+    }
+
+    /// The top of a table is where it looks, whichever way the table stands.
+    #[test]
+    fn things_stand_on_tables() {
+        for (k, d) in DEFS.iter().enumerate().filter(|(_, d)| d.tags.contains(&"top")) {
+            for (i, yaw) in [0.0, 0.7, 1.57, 3.9].into_iter().enumerate() {
+                let (c, t) = props::proper(k as u16, i as u8, 2);
+                let q = Prop { id: 1, kind: k as u16, pos: [10.0, 64.0, 10.0], yaw, culture: c, tier: t, seed: 1, fill: 1.0, owner: 0 };
+                let at = rest_on(&q, Vec3::new(14.0, 65.0, 9.0), 0.08).unwrap_or_else(|| panic!("nothing can be put on the {}", d.name));
+                let l = glam::Quat::from_rotation_y(-yaw) * (at - Vec3::from(q.pos));
+                assert!(l.x.abs() < d.size[0] / 64.0 + 0.02 && l.z.abs() < d.size[2] / 64.0 + 0.02, "{}: {l}", d.name);
+                assert!((0.2..1.35).contains(&l.y), "{} is {} high", d.name, l.y);
+            }
+        }
+    }
 }

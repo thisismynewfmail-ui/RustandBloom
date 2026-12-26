@@ -143,6 +143,65 @@ pub enum Motion {
     Watch { by: f32, slow: f32 },
 }
 
+/// What a loose part has to know of the world: seconds, the hour, and which way the wind blows as
+/// the piece itself stands.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Now {
+    pub t: f32,
+    pub hour: f32,
+    pub wind: f32,
+}
+
+impl Motion {
+    /// Where the part is this instant: moved so many texels, turned, and so big. Nothing at all
+    /// when there is nothing to be seen of it. (`Watch` is up to whoever knows who is looking.)
+    pub fn pose(self, n: &Now) -> Option<(Vec3, Quat, f32)> {
+        use std::f32::consts::TAU;
+        let round = |every: f32, at: f32| (n.t / every.max(0.05) + at).rem_euclid(1.0);
+        let still = (Vec3::ZERO, Quat::IDENTITY, 1.0);
+        Some(match self {
+            Motion::Swing { axis, by, every } => (Vec3::ZERO, Quat::from_axis_angle(axis.normalize_or(Vec3::Z), by.to_radians() * (round(every, 0.0) * TAU).sin()), 1.0),
+            Motion::Spin { axis, rate } => (Vec3::ZERO, Quat::from_axis_angle(axis.normalize_or(Vec3::Y), (n.t * rate).rem_euclid(1.0) * TAU), 1.0),
+            // (seen from the front, that is from -z, the hands go the right way round)
+            Motion::Hour => (Vec3::ZERO, Quat::from_rotation_z(n.hour / 12.0 * TAU), 1.0),
+            Motion::Minute => (Vec3::ZERO, Quat::from_rotation_z(n.hour.fract() * TAU), 1.0),
+            Motion::Breathe { by, every } => (Vec3::ZERO, Quat::IDENTITY, 1.0 + by * (0.5 - 0.5 * (round(every, 0.0) * TAU).cos())),
+            Motion::Beat { by } => {
+                let x = round(1.1, 0.0);
+                let bump = |at: f32| (1.0 - ((x - at) / 0.09).abs()).max(0.0);
+                (Vec3::ZERO, Quat::IDENTITY, 1.0 + by * (bump(0.12) + 0.7 * bump(0.36)))
+            }
+            Motion::Bob { to, every } => (to * (0.5 - 0.5 * (round(every, 0.0) * TAU).cos()), Quat::IDENTITY, 1.0),
+            Motion::Run { by, every } => (by * round(every, 0.0), Quat::IDENTITY, 1.0),
+            Motion::Flicker { on } => return (hash01((n.t * 11.0) as u64, &[7]) < on).then_some(still),
+            Motion::Rise { by, every, at } => {
+                let x = round(every, at);
+                (Vec3::new((x * 5.0 + at * 9.0).sin() * 0.05 * by, by * x, 0.0), Quat::IDENTITY, (1.0 - x) * (x * 8.0).min(1.0))
+            }
+            Motion::Fall { by, every, at } => (Vec3::Y * -by * round(every, at).powi(2), Quat::IDENTITY, 1.0),
+            Motion::Hop { by } => {
+                // it sits a while, and then it is somewhere else
+                let (k, x) = ((n.t / 2.3).floor(), (n.t / 2.3).fract());
+                let perch = |k: f32| (hash01(k as i64 as u64, &[31]) * 3.0).floor() - 1.0;
+                let g = (x / 0.14).min(1.0);
+                (Vec3::new(by * (perch(k - 1.0) + (perch(k) - perch(k - 1.0)) * g), (g * std::f32::consts::PI).sin() * by * 0.6, 0.0), Quat::from_rotation_y((hash01(k as i64 as u64, &[32]) - 0.5) * 1.6), 1.0)
+            }
+            Motion::Roam { by, every } => {
+                let a = round(every, 0.0) * TAU;
+                let at = |a: f32| Vec3::new(a.sin(), 0.0, (a * 2.0).sin() * 0.6) * by;
+                let d = at(a + 0.02) - at(a);
+                (at(a), Quat::from_rotation_y((-d.x).atan2(-d.z)), 1.0)
+            }
+            Motion::Swim { by, every, at } => {
+                let a = round(every, at) * TAU;
+                (Vec3::new(a.cos() * by, (a * 3.0).sin() * by * 0.12, a.sin() * by), Quat::from_rotation_y(-a), 1.0)
+            }
+            Motion::Wind => (Vec3::ZERO, Quat::from_rotation_y(n.wind + (n.t * 0.7).sin() * 0.12 + (n.t * 1.9).sin() * 0.05), 1.0),
+            Motion::Watch { .. } => still,
+        })
+    }
+}
+
 /// One loose part: how it goes, about which point, and which of the quads it is.
 #[derive(Clone, Copy, Debug)]
 pub struct Part {
@@ -626,8 +685,8 @@ props! {
     COOKER "range" Cook(0.8), false true [29.0 60.0 25.0] 55.0 0.1 ["stove"] {ALL 2 4} |m, s, f| { goods::works::range(m, s, f); }
     KETTLE "kettle" Brew, true false [16.0 15.0 8.0] 8.0 0.1 ["kitchentop"] |m, s, f| { goods::plain::kettle(m, s, f); }
     POT "cooking pot" Cook(0.3), true false [17.0 13.0 14.0] 9.0 0.05 ["kitchentop"] |m, s, f| { goods::plain::pot(m, s, f); }
-    PAN "frying pan" Cook(0.2), true false [18.0 3.0 10.0] 7.0 0.0 ["kitchentop"] |m, s, f| { m.drum(0.0, 0.0, 0.0, 4.6, 1.8, "steel_dark", "steel_dark", W); m.b(8.0, 0.8, 0.0, 8.0, 1.0, 1.4, "dark_planks"); }
-    BOARD "chopping board" Cook(0.2), true false [14.0 2.0 9.0] 3.0 0.0 ["kitchentop"] |m, s, f| { m.b(0.0, 0.0, 0.0, 14.0, 1.2, 9.0, s.wood2); m.b(2.0, 1.2, 1.0, 6.0, 0.3, 1.8, "brushed"); m.b(-3.0, 1.2, 1.0, 4.0, 0.8, 1.4, "dark_planks"); m.b(-3.0, 1.2, -2.0, 2.4, 1.6, 2.4, "fruit_red"); }
+    PAN "frying pan" Cook(0.2), true false [20.0 3.0 11.0] 7.0 0.0 ["kitchentop"] |m, s, f| { goods::gear::frying_pan(m, s, f); }
+    BOARD "chopping board" Cook(0.2), true false [16.0 3.0 9.0] 3.0 0.0 ["kitchentop"] |m, s, f| { goods::gear::chopping_board(m, s, f); }
     TOASTER "toaster" Cook(0.2), false false [12.0 9.0 6.0] 16.0 0.05 ["kitchentop"] {MODERN 0 4} |m, s, f| { goods::works::toaster(m, s, f); }
     COFFEE_MACHINE "coffee machine" Drink(0.5, 0.6, 0.0), false false [13.0 16.0 12.0] 60.0 0.3 ["brewer" "kitchentop"] {MODERN 1 4} |m, s, f| { goods::works::coffee_machine(m, s, f); }
     // ---- tableware and food ------------------------------------------------
@@ -647,11 +706,11 @@ props! {
     APPLE "apple" Eat(0.12), true false [3.0 4.0 3.0] 0.6 0.1 ["fruit"] |m, s, f| { goods::works::apple(m, s, f); }
     FRUIT_BOWL "bowl of fruit" Eat(0.3), false false [13.0 11.0 13.0] 7.0 0.45 ["fruit"] {ALL 2 4} |m, s, f| { goods::works::fruit_bowl(m, s, f); }
     MEAL "hot meal" Eat(0.7), true false [13.0 6.0 10.0] 6.0 0.3 ["dish"] {ALL 1 4} |m, s, f| { goods::works::meal(m, s, f); }
-    NOODLES "bowl of noodles" Eat(0.65), true false [9.0 6.0 9.0] 5.0 0.3 ["dish"] {NOODLED 0 4} |m, s, f| { m.t(0.0, 0.0, 0.0, 5.0, 1.0, 5.0, "ceramic", s.cloth); m.t(0.0, 1.0, 0.0, 8.0, 3.4, 8.0, "ceramic", s.cloth); if f > 0.05 { m.b(0.0, 4.2, 0.0, 6.8, 0.4, 6.8, "tea"); m.b(-0.6, 4.4, 0.6, 5.0, 0.8, 4.4, "crumb"); m.b(1.8, 4.6, -1.6, 2.2, 0.6, 2.2, "milk"); m.b(-1.8, 4.6, -1.8, 2.4, 0.5, 1.6, "veg_leaf"); } m.r(2.4, 6.0, 1.0, 0.5, 9.0, 0.5, [20.0, 0.0, -34.0], "red_lacquer", W); m.r(3.0, 6.0, 0.4, 0.5, 9.0, 0.5, [16.0, 0.0, -36.0], "red_lacquer", W); }
-    SUSHI "sushi board" Eat(0.5), true false [13.0 4.0 7.0] 11.0 0.5 ["dish"] {NOODLED 2 4} |m, s, f| { m.b(0.0, 1.0, 0.0, 13.0, 0.9, 6.6, "dark_planks"); for q in [-1.0, 1.0] { m.b(q * 4.6, 0.0, 0.0, 1.2, 1.0, 6.0, "dark_planks"); } for i in 0..4 { m.b(-4.6 + i as f32 * 3.0, 1.9, -0.6, 2.2, 1.2, 3.6, "milk"); m.b(-4.6 + i as f32 * 3.0, 3.0, -0.6, 2.3, 0.6, 3.8, ["meat", "fruit_orange", "fish", "fruit_red"][i]); } }
-    MEAT "cut of meat" Eat(0.25), true false [9.0 4.0 6.0] 5.0 0.0 ["meat"] |m, s, f| { m.b(0.0, 0.0, 0.0, 7.6, 2.8, 5.0, "meat"); m.b(4.6, 0.8, 0.0, 3.0, 1.2, 1.2, "bio_bone"); }
+    NOODLES "bowl of noodles" Eat(0.65), true false [10.0 5.0 9.0] 5.0 0.3 ["dish"] {NOODLED 0 4} |m, s, f| { goods::gear::noodles(m, s, f); }
+    SUSHI "sushi board" Eat(0.5), true false [14.0 4.0 7.0] 11.0 0.5 ["dish"] {NOODLED 2 4} |m, s, f| { goods::gear::sushi(m, s, f); }
+    MEAT "cut of meat" Eat(0.25), true false [13.0 4.0 8.0] 5.0 0.0 ["meat"] |m, s, f| { goods::gear::meat(m, s, f); }
     HAM "hanging ham" Eat(0.6), true false [7.0 18.0 6.0] 9.0 0.1 ["hangfood"] {ALL 1 4} |m, s, f| { goods::works::ham(m, s, f); }
-    FISH "fish" Eat(0.3), true false [11.0 3.0 4.0] 4.0 0.0 ["fish"] {ALL 0 4} |m, s, f| { m.b(0.0, 0.0, 0.0, 7.0, 2.2, 2.6, "fish"); m.b(4.6, 0.3, 0.0, 2.4, 1.6, 1.2, "fish"); m.r(6.4, 1.2, 0.0, 1.6, 3.4, 0.6, [0.0, 0.0, 0.0], "fish", W); }
+    FISH "fish" Eat(0.3), true false [14.0 5.0 6.0] 4.0 0.0 ["fish"] {ALL 0 4} |m, s, f| { goods::gear::fish(m, s, f); }
     JAR "preserve jar" Eat(0.2), true false [6.0 8.0 6.0] 3.0 0.15 ["kitchentop" "larder"] |m, s, f| { goods::plain::jar(m, s, f); }
     // ---- washing -----------------------------------------------------------
     TOILET "toilet" Relieve, false true [21.0 27.0 22.0] 30.0 -0.1 ["privy"] {MODERN 0 4} |m, s, f| { goods::works::toilet(m, s, f); }
@@ -713,54 +772,54 @@ props! {
     BONSAI "bonsai" Admire(0.6), true false [15.0 14.0 10.0] 45.0 0.8 ["bloom"] {EAST 1 4} |m, s, f| { m.k(0.0, 0.0, 0.0, 13.0, 3.0, 8.0, "moss", "red_lacquer"); m.r(-0.6, 6.0, 0.0, 1.8, 7.0, 1.8, [0.0, 0.0, 16.0], "dark_log", W); m.r(1.6, 8.6, 0.0, 1.4, 5.0, 1.4, [0.0, 0.0, -44.0], "dark_log", W); m.t(-2.0, 9.4, 0.0, 7.0, 3.0, 6.0, "veg_leaf", Rgb::hex(0xA8D088)); m.t(4.0, 9.0, 0.6, 5.6, 2.4, 5.0, "veg_leaf", Rgb::hex(0xA8D088)); m.t(-0.6, 12.0, -0.4, 4.6, 2.0, 4.0, "veg_leaf", Rgb::hex(0xC0E0A0)); }
     RUG "rug" Admire(0.2), false false [62.0 0.8 44.0] 24.0 0.45 ["rug"] {ALL 2 4} |m, s, f| { let t = ["carpet_red", "carpet_blue", "carpet_brown"][(s.h(12) * 3.0) as usize % 3]; m.b(0.0, 0.0, 0.0, 62.0, 0.7, 42.0, t); for q in [-1.0, 1.0] { m.t(q * 31.6, 0.0, 0.0, 1.4, 0.5, 42.0, "cloth_rib", s.cloth2); } }
     BANNER "banner" Admire(0.3), false false [18.0 44.0 2.0] 14.0 0.4 ["banner"] |m, s, f| { m.b(0.0, 42.0, 0.0, 20.0, 1.6, 1.6, s.metal); m.t(0.0, 8.0, 0.0, 17.0, 34.0, 0.7, "cloth", s.cloth); m.r(0.0, 8.0, 0.0, 12.0, 12.0, 0.68, [0.0, 0.0, 45.0], "cloth", s.cloth); m.r(0.0, 26.0, -0.5, 8.0, 8.0, 0.4, [0.0, 0.0, 45.0], "cloth", s.cloth2); m.t(0.0, 20.0, -0.5, 2.0, 12.0, 0.5, "cloth", s.cloth2); }
-    STATUE "statue" Admire(0.8), false true [18.0 58.0 18.0] 140.0 0.8 ["statue" "curio"] {EVERY 2 4} |m, s, f| { let t = match s.culture { 1 | 8 => "marble", 4 => "gothic_brick", 9 => "bio_bone", _ => "stone" }; m.b(0.0, 0.0, 0.0, 20.0, 5.0, 20.0, "stone_trim"); m.b(0.0, 5.0, 0.0, 15.0, 9.0, 15.0, t); m.b(0.0, 14.0, 0.0, 9.0, 18.0, 7.0, t); m.b(0.0, 32.0, 0.0, 10.0, 12.0, 6.0, t); m.r(-6.4, 39.0, -1.0, 3.0, 13.0, 3.0, [28.0, 0.0, -10.0], t, W); m.r(6.4, 45.0, 0.0, 3.0, 13.0, 3.0, [0.0, 0.0, -150.0], t, W); m.b(0.0, 44.0, 0.0, 6.4, 7.0, 6.4, t); m.b(8.6, 48.0, 0.0, 1.2, 12.0, 1.2, "brass"); }
-    BUST "bust" Admire(0.5), false true [11.0 32.0 11.0] 60.0 0.6 ["bust" "curio"] {ALL 2 4} |m, s, f| { m.b(0.0, 0.0, 0.0, 10.0, 18.0, 10.0, "column"); m.b(0.0, 18.0, 0.0, 9.0, 5.0, 6.0, "marble"); m.b(0.0, 23.0, 0.0, 6.0, 7.0, 6.0, "marble"); m.b(0.0, 29.0, 0.6, 6.6, 2.4, 6.6, "marble"); }
+    STATUE "statue" Admire(0.8), false true [21.0 63.0 19.0] 140.0 0.8 ["statue" "curio"] {EVERY 2 4} |m, s, f| { goods::gear::statue(m, s, f); }
+    BUST "bust" Admire(0.5), false true [11.0 32.0 11.0] 60.0 0.6 ["bust" "curio"] {ALL 2 4} |m, s, f| { goods::gear::bust(m, s, f); }
     GLOBE "globe" Read(0.2), false true [16.0 26.0 16.0] 40.0 0.5 ["globe" "curio"] {ALL 2 4} |m, s, f| { goods::works::globe(m, s, f); }
     BOOK "book" Read(0.6), true false [8.0 3.0 10.0] 6.0 0.15 ["read"] |m, s, f| { goods::plain::book(m, s, f); }
-    BOOK_STACK "stack of books" Read(0.5), false false [8.0 9.0 9.0] 14.0 0.2 ["read"] |m, s, f| { for i in 0..4 { let c = [0x8E2A2E, 0x2E4A7A, 0xC08A34, 0x3E6A46][i]; m.r((i % 2) as f32 * 0.8, 1.1 + i as f32 * 2.2, 0.0, 6.6, 2.0, 8.4, [0.0, s.h(14 + i as i64) * 40.0 - 20.0, 0.0], "leather", Rgb::hex(c)); } }
-    LETTER "letter" Read(0.2), true false [6.0 0.4 4.0] 0.5 0.0 ["paper"] |m, s, f| { m.b(0.0, 0.0, 0.0, 6.0, 0.3, 4.0, "paper"); m.b(0.0, 0.3, 0.0, 1.0, 0.2, 1.0, "fruit_red"); }
-    NEWSPAPER "newspaper" Read(0.4), true false [9.0 0.8 7.0] 1.0 0.0 ["read" "paper"] {TOWNS 0 4} |m, s, f| { m.b(0.0, 0.0, 0.0, 9.0, 0.7, 7.0, "paper"); }
-    TOY "wooden toy" Play(0.4), true false [8.0 7.0 4.0] 4.0 0.3 ["toy"] |m, s, f| { m.t(0.0, 2.0, 0.0, 6.0, 2.4, 2.4, "plastic", s.cloth); m.b(-2.2, 4.0, 0.0, 1.8, 2.6, 2.0, s.wood2); for q in [-1.0, 1.0] { for p in [-1.0, 1.0] { m.b(q * 2.0, 0.0, p * 1.2, 1.4, 2.0, 0.8, "dark_planks"); } } }
+    BOOK_STACK "stack of books" Read(0.5), false false [10.0 10.0 11.0] 14.0 0.2 ["read"] |m, s, f| { goods::gear::book_stack(m, s, f); }
+    LETTER "letter" Read(0.2), true false [7.0 0.8 5.0] 0.5 0.0 ["paper"] |m, s, f| { goods::gear::letter(m, s, f); }
+    NEWSPAPER "newspaper" Read(0.4), true false [10.0 1.1 8.0] 1.0 0.0 ["read" "paper"] {TOWNS 0 4} |m, s, f| { goods::gear::newspaper(m, s, f); }
+    TOY "wooden toy" Play(0.4), true false [12.0 9.0 4.0] 4.0 0.3 ["toy"] |m, s, f| { goods::gear::toy_horse(m, s, f); }
     CHESS "chess set" Play(0.6), false false [16.0 5.0 16.0] 18.0 0.4 ["game"] {ALL 1 4} |m, s, f| { m.b(0.0, 0.0, 0.0, 15.0, 1.4, 15.0, "tile_check"); for i in 0..10 { let (x, z) = (-6.0 + s.h(20 + i) * 12.0, if i % 2 == 0 { -5.4 + s.h(40 + i) * 3.0 } else { 2.4 + s.h(40 + i) * 3.0 }); m.b(x, 1.4, z, 1.2, 1.8 + s.h(60 + i) * 1.8, 1.2, if i % 2 == 0 { "ceramic" } else { "steel_dark" }); } }
-    TROPHY "trophy" Admire(0.4), true false [9.0 13.0 5.0] 40.0 0.5 ["curiotop"] {ALL 2 4} |m, s, f| { m.b(0.0, 0.0, 0.0, 6.0, 3.0, 5.0, "dark_planks"); m.b(0.0, 3.0, 0.0, 1.6, 3.0, 1.6, "gold"); m.b(0.0, 6.0, 0.0, 5.0, 5.6, 4.6, "gold"); for q in [-1.0, 1.0] { m.b(q * 3.6, 7.0, 0.0, 1.0, 3.6, 1.0, "gold"); } }
+    TROPHY "trophy" Admire(0.4), true false [9.0 10.0 6.0] 40.0 0.5 ["curiotop"] {ALL 2 4} |m, s, f| { goods::gear::trophy(m, s, f); }
     // ---- machines and pastimes ---------------------------------------------
     PIANO "piano" Music(1.0), false true [50.0 42.0 24.0] 260.0 0.7 ["music"] {CLOCKED 2 4} |m, s, f| { m.b(0.0, 0.0, 5.0, 50.0, 40.0, 13.0, s.panel); m.b(0.0, 20.0, -5.0, 50.0, 3.4, 9.0, s.wood); m.b(0.0, 23.4, -5.4, 45.0, 1.0, 6.0, "piano"); for q in [-1.0, 1.0] { m.b(q * 22.6, 0.0, -7.6, 3.0, 20.0, 3.0, s.wood); } m.b(0.0, 40.0, 5.0, 52.0, 1.8, 15.0, s.trim.unwrap_or(s.wood2)); m.r(0.0, 32.0, -2.2, 16.0, 9.0, 0.6, [-12.0, 0.0, 0.0], "paper", W); }
-    GUITAR "guitar" Music(0.7), true false [12.0 34.0 5.0] 40.0 0.4 ["tune"] |m, s, f| { m.b(0.0, 0.0, 0.0, 11.0, 7.0, 3.4, "teak_planks"); m.b(0.0, 7.0, 0.0, 8.6, 6.0, 3.4, "teak_planks"); m.b(0.0, 5.6, -1.8, 3.6, 3.6, 0.3, "steel_dark"); m.b(0.0, 12.0, -0.4, 2.0, 16.0, 1.4, "dark_planks"); m.b(0.0, 28.0, 0.0, 3.0, 5.0, 1.2, "dark_planks"); m.b(0.0, 3.0, -2.0, 1.2, 26.0, 0.2, "brushed"); }
-    DRUM "drum" Music(0.6), false true [20.0 18.0 20.0] 26.0 0.3 ["drum" "music"] |m, s, f| { m.drum(0.0, 1.0, 0.0, 8.0, 14.0, "wax", if s.culture == 5 { "red_lacquer" } else { "barrel" }, W); m.drum(0.0, 14.0, 0.0, 8.6, 1.6, "wax", s.metal, W); }
+    GUITAR "guitar" Music(0.7), true false [12.0 34.0 7.0] 40.0 0.4 ["tune"] |m, s, f| { goods::gear::guitar(m, s, f); }
+    DRUM "drum" Music(0.6), false true [17.0 16.0 18.0] 26.0 0.3 ["drum" "music"] |m, s, f| { goods::gear::drum(m, s, f); }
     RADIO "radio" Music(0.4), true false [14.0 16.0 7.0] 24.0 0.2 ["tune" "gadget"] {WIRED 0 4} |m, s, f| { goods::works::radio(m, s, f); }
-    TV "television" Play(0.8), false true [32.0 22.0 9.0] 90.0 0.2 ["telly"] {MODERN 0 4} |m, s, f| { if s.tier >= 2 { m.b(0.0, 0.0, 0.0, 10.0, 1.4, 6.0, "steel_dark"); m.b(0.0, 1.4, 0.0, 32.0, 19.0, 1.8, "steel_dark"); if f > 0.5 { m.screen(0.0, 2.4, -1.0, 30.0, 17.0); } } else { m.b(0.0, 0.0, 1.0, 22.0, 18.0, 14.0, "teak_planks"); if f > 0.5 { m.screen(-2.0, 2.4, -6.2, 15.0, 13.0); } m.b(8.0, 9.0, -6.2, 3.0, 6.0, 0.6, "dial"); } }
-    COMPUTER "computer" Write, false false [20.0 17.0 16.0] 120.0 0.15 ["terminal"] {MODERN 0 4} |m, s, f| { let old = s.tier <= 1; if old { m.t(0.0, 0.0, 3.0, 15.0, 4.0, 13.0, "plastic", Rgb::hex(0xD8D0B8)); m.t(0.0, 4.0, 3.0, 13.0, 12.0, 11.0, "plastic", Rgb::hex(0xD8D0B8)); m.screen(0.0, 6.0, -2.7, 10.0, 8.0); } else { m.b(0.0, 0.0, 3.0, 7.0, 1.0, 5.0, "brushed"); m.b(0.0, 1.0, 4.0, 1.6, 5.0, 1.2, "brushed"); m.b(0.0, 5.0, 3.0, 20.0, 12.0, 1.2, "steel_dark"); m.screen(0.0, 5.6, 2.2, 19.0, 10.8); } m.k(0.0, 0.0, -5.4, 13.0, 1.0, 4.6, "keys", "steel_dark"); m.b(8.6, 0.0, -5.4, 2.0, 1.0, 3.0, "steel_dark"); }
-    PHONE "telephone" Phone, true false [7.0 6.0 6.0] 20.0 0.1 ["phone"] {TOWNS 1 4} |m, s, f| { if s.culture == 3 || s.tier >= 3 { m.b(0.0, 0.0, 0.0, 3.4, 0.6, 6.4, "steel_dark"); m.glow(0.0, 0.6, 0.0, 3.0, 0.1, 5.6, "screen", W); } else { m.t(0.0, 0.0, 0.0, 6.0, 2.6, 5.4, "plastic", s.cloth); m.b(0.0, 2.6, -0.6, 3.4, 0.6, 3.4, "keys"); m.t(0.0, 3.6, 1.0, 7.6, 1.4, 1.6, "plastic", s.cloth); } }
-    SPEAKER "loudspeaker" Music(0.5), false true [14.0 34.0 13.0] 70.0 0.1 ["speaker"] {MODERN 0 4} |m, s, f| { m.b(0.0, 0.0, 0.0, 14.0, 34.0, 12.0, "steel_dark"); for (y, r) in [(9.0, 9.0), (23.0, 6.0)] { m.b(0.0, y - r * 0.5, -6.2, r, r, 0.6, "cloth_rib"); m.glow(0.0, y - 1.0, -6.6, 2.0, 2.0, 0.4, "neon_bar_pink", W); } }
-    ARCADE "arcade cabinet" Play(1.0), false true [20.0 56.0 24.0] 150.0 0.4 ["arcade"] {MODERN 0 4} |m, s, f| { m.t(0.0, 0.0, 0.0, 20.0, 24.0, 22.0, "plastic", s.cloth); m.t(0.0, 24.0, 4.0, 20.0, 30.0, 14.0, "plastic", s.cloth); m.r(0.0, 38.0, -3.4, 16.0, 14.0, 0.6, [-16.0, 0.0, 0.0], "steel_dark", W); m.glow = true; m.r(0.0, 38.0, -3.9, 14.0, 12.0, 0.4, [-16.0, 0.0, 0.0], "screen", W); m.glow = false; m.glow(0.0, 48.0, -3.4, 19.0, 6.0, 0.8, "neon_yellow", W); m.b(0.0, 24.0, -7.0, 20.0, 2.0, 8.0, "steel_dark"); m.b(-5.0, 26.0, -7.0, 1.2, 3.0, 1.2, "brushed"); m.b(-5.0, 29.0, -7.0, 2.2, 2.0, 2.2, "fruit_red"); for i in 0..3 { m.b(2.0 + i as f32 * 2.6, 26.0, -7.0, 1.8, 0.8, 1.8, ["fruit_yellow", "fruit_green", "fruit_red"][i]); } }
-    JUKEBOX "jukebox" Music(0.9), false true [24.0 46.0 18.0] 140.0 0.6 ["juke"] {MODERN 0 4} |m, s, f| { m.b(0.0, 0.0, 0.0, 24.0, 42.0, 16.0, "teak_planks"); m.b(0.0, 42.0, 0.0, 18.0, 4.0, 15.0, "teak_planks"); m.glow(0.0, 24.0, -8.4, 16.0, 14.0, 0.6, "lamp_warm", W); for q in [-1.0, 1.0] { m.glow(q * 10.6, 4.0, -8.4, 1.8, 36.0, 0.8, "neon_bar_pink", W); } m.b(0.0, 6.0, -8.4, 16.0, 14.0, 0.6, "brass"); }
-    VENDING "vending machine" Vend, false true [28.0 60.0 24.0] 130.0 0.2 ["vending"] {MODERN 0 4} |m, s, f| { m.t(0.0, 0.0, 0.0, 28.0, 60.0, 22.0, "plastic", s.cloth); m.glow(-3.0, 24.0, -11.3, 18.0, 32.0, 0.6, "lamp_white", Rgb::hex(0xE8F4FF)); for r in 0..4 { for c in 0..4 { m.t(-9.4 + c as f32 * 4.2, 25.6 + r as f32 * 7.6, -11.9, 2.4, 5.0, 1.0, "plastic", [Rgb::hex(0xD8342E), Rgb::hex(0x3E8E4A), Rgb::hex(0x3A62C8), Rgb::hex(0xE8B42E)][(r + c) % 4]); } } m.b(10.0, 34.0, -11.4, 4.6, 10.0, 0.6, "keys"); m.b(-3.0, 6.0, -11.4, 16.0, 7.0, 0.8, "steel_dark"); }
-    ATM "cash machine" Vend, false true [18.0 48.0 16.0] 180.0 0.0 ["cash"] {MODERN 0 4} |m, s, f| { m.t(0.0, 0.0, 0.0, 18.0, 48.0, 14.0, "plastic", Rgb::hex(0x3E6CB4)); m.screen(0.0, 32.0, -7.2, 11.0, 9.0); m.b(0.0, 26.0, -8.0, 9.0, 1.2, 4.0, "keys"); m.b(0.0, 20.0, -7.3, 10.0, 1.4, 0.5, "steel_dark"); }
-    TYPEWRITER "typewriter" Write, false false [13.0 9.0 12.0] 26.0 0.2 ["typing"] {TOWNS 0 4} |m, s, f| { m.b(0.0, 0.0, 0.0, 13.0, 5.0, 11.0, "steel_dark"); m.k(0.0, 4.0, -3.6, 10.0, 1.4, 4.4, "keys", "steel_dark"); m.b(0.0, 5.0, 3.0, 15.0, 2.4, 2.4, "steel_dark"); m.r(0.0, 10.0, 3.6, 8.0, 7.0, 0.3, [-10.0, 0.0, 0.0], "paper", W); }
+    TV "television" Play(0.8), false true [46.0 30.0 16.0] 90.0 0.2 ["telly"] {MODERN 0 4} |m, s, f| { goods::gear::television(m, s, f); }
+    COMPUTER "computer" Write, false false [27.0 17.0 19.0] 120.0 0.15 ["terminal"] {MODERN 0 4} |m, s, f| { goods::gear::computer(m, s, f); }
+    PHONE "telephone" Phone, true false [9.0 5.0 7.0] 20.0 0.1 ["phone"] {TOWNS 1 4} |m, s, f| { goods::gear::telephone(m, s, f); }
+    SPEAKER "loudspeaker" Music(0.5), false true [14.0 34.0 15.0] 70.0 0.1 ["speaker"] {MODERN 0 4} |m, s, f| { goods::gear::loudspeaker(m, s, f); }
+    ARCADE "arcade cabinet" Play(1.0), false true [22.0 55.0 24.0] 150.0 0.4 ["arcade"] {MODERN 0 4} |m, s, f| { goods::gear::arcade(m, s, f); }
+    JUKEBOX "jukebox" Music(0.9), false true [24.0 45.0 28.0] 140.0 0.6 ["juke"] {MODERN 0 4} |m, s, f| { goods::gear::jukebox(m, s, f); }
+    VENDING "vending machine" Vend, false true [28.0 60.0 26.0] 130.0 0.2 ["vending"] {MODERN 0 4} |m, s, f| { goods::gear::vending(m, s, f); }
+    ATM "cash machine" Vend, false true [18.0 48.0 23.0] 180.0 0.0 ["cash"] {MODERN 0 4} |m, s, f| { goods::gear::cash_machine(m, s, f); }
+    TYPEWRITER "typewriter" Write, false false [19.0 16.0 12.0] 26.0 0.2 ["typing"] {TOWNS 0 4} |m, s, f| { goods::gear::typewriter(m, s, f); }
     EASEL "easel" Paint, false true [22.0 51.0 26.0] 14.0 0.3 ["studio"] |m, s, f| { goods::works::easel(m, s, f); }
     DUMMY "tailor's dummy" Dress, false true [20.0 47.0 13.0] 14.0 0.2 ["tailor"] |m, s, f| { goods::works::dummy(m, s, f); }
     // ---- tools and trade ---------------------------------------------------
     BROOM "broom" Chore(Skill::Endure), true false [8.0 46.0 4.0] 2.0 -0.05 ["broom"] |m, s, f| { m.r(0.0, 26.0, 1.6, 1.4, 42.0, 1.4, [6.0, 0.0, 0.0], "birch_planks", W); m.b(0.0, 0.0, -0.4, 8.0, 8.0, 3.0, "hay"); }
-    TOOLBOX "toolbox" Bench(ST_WORKBENCH), true false [15.0 9.0 7.0] 18.0 0.0 ["tool"] |m, s, f| { m.t(0.0, 0.0, 0.0, 15.0, 6.0, 7.0, "plastic", Rgb::hex(0xC03A2C)); m.b(0.0, 6.0, 0.0, 10.0, 0.8, 1.0, "steel_dark"); m.b(0.0, 8.0, 0.0, 10.0, 1.0, 1.4, "steel_dark"); for q in [-1.0, 1.0] { m.b(q * 4.6, 6.0, 0.0, 0.9, 2.4, 1.0, "steel_dark"); } }
-    WATERING_CAN "watering can" Sprinkle, true false [15.0 10.0 7.0] 6.0 0.1 ["tool" "garden"] |m, s, f| { m.b(0.0, 0.0, 0.0, 7.0, 7.0, 6.0, s.metal); m.r(-6.0, 6.0, 0.0, 8.0, 1.2, 1.2, [0.0, 0.0, -40.0], s.metal, W); m.r(-9.0, 9.0, 0.0, 1.4, 3.6, 3.6, [0.0, 0.0, -40.0], s.metal, W); m.b(4.6, 2.0, 0.0, 1.0, 6.0, 1.2, s.metal); m.b(2.6, 8.0, 0.0, 5.0, 1.0, 1.2, s.metal); }
-    SCALE "scales" Weigh, false false [16.0 13.0 7.0] 20.0 0.2 ["weigh"] |m, s, f| { m.b(0.0, 0.0, 0.0, 6.0, 1.4, 5.0, "brass"); m.b(0.0, 1.4, 0.0, 1.0, 9.0, 1.0, "brass"); m.r(0.0, 10.4, 0.0, 14.0, 0.8, 0.8, [0.0, 0.0, 6.0], "brass", W); for (q, y) in [(-1.0, 4.0), (1.0, 5.4)] { m.b(q * 6.4, y, 0.0, 5.0, 0.8, 5.0, "brass"); m.b(q * 6.4, y + 0.8, 0.0, 0.3, 5.0, 0.3, "brushed"); } }
-    FLASKS "glassware" Bench(ST_APOTHECARY), false false [16.0 12.0 8.0] 30.0 0.3 ["lab"] |m, s, f| { for (x, c, h) in [(-5.0, 0x5ED88A, 6.0), (0.0, 0xD85A9A, 9.0), (5.0, 0x5A9AE8, 5.0)] { m.t(x, 0.4, 0.0, 3.4, h * 0.55, 3.4, "ice", Rgb::hex(c)); m.b(x, 0.0, 0.0, 4.2, h * 0.7, 4.2, "glass"); m.b(x, h * 0.7, 0.0, 1.6, h * 0.45, 1.6, "glass"); } }
-    MICROSCOPE "microscope" Study(0.6), false false [8.0 13.0 10.0] 80.0 0.2 ["lab"] {TOWNS 0 4} |m, s, f| { m.b(0.0, 0.0, 1.0, 7.0, 1.4, 9.0, "steel_dark"); m.b(0.0, 1.4, 4.0, 2.4, 8.0, 2.0, "steel_dark"); m.r(0.0, 8.0, 0.4, 2.4, 9.0, 2.4, [22.0, 0.0, 0.0], "brushed", W); m.b(0.0, 4.0, -0.6, 5.0, 0.8, 5.0, "steel_dark"); }
-    IV_STAND "drip stand" Tend, false false [12.0 54.0 12.0] 24.0 -0.1 ["clinic"] |m, s, f| { m.b(0.0, 0.0, 0.0, 12.0, 1.0, 1.4, "brushed"); m.b(0.0, 0.0, 0.0, 1.4, 1.0, 12.0, "brushed"); m.b(0.0, 1.0, 0.0, 1.0, 51.0, 1.0, "brushed"); m.b(0.0, 51.0, 0.0, 9.0, 0.8, 0.8, "brushed"); m.t(-3.6, 41.0, 0.0, 4.4, 8.0, 1.8, "ice", Rgb::hex(0xC03038)); m.t(3.6, 42.0, 0.0, 4.0, 7.0, 1.8, "ice", Rgb::hex(0xD0E8F0)); }
+    TOOLBOX "toolbox" Bench(ST_WORKBENCH), true false [15.0 9.0 8.0] 18.0 0.0 ["tool"] |m, s, f| { goods::gear::toolbox(m, s, f); }
+    WATERING_CAN "watering can" Sprinkle, true false [18.0 12.0 8.0] 6.0 0.1 ["tool" "garden"] |m, s, f| { goods::gear::watering_can(m, s, f); }
+    SCALE "scales" Weigh, false false [18.0 15.0 7.0] 20.0 0.2 ["weigh"] |m, s, f| { goods::gear::scales(m, s, f); }
+    FLASKS "glassware" Bench(ST_APOTHECARY), false false [17.0 11.0 7.0] 30.0 0.3 ["lab"] |m, s, f| { goods::gear::glassware(m, s, f); }
+    MICROSCOPE "microscope" Study(0.6), false false [7.0 16.0 11.0] 80.0 0.2 ["lab"] {TOWNS 0 4} |m, s, f| { goods::gear::microscope(m, s, f); }
+    IV_STAND "drip stand" Tend, false false [13.0 52.0 14.0] 24.0 -0.1 ["clinic"] |m, s, f| { goods::gear::drip_stand(m, s, f); }
     STRETCHER "examination bed" Sleep(0.3), false true [28.0 26.0 60.0] 50.0 -0.1 ["clinic"] |m, s, f| { m.legs(26.0, 56.0, 17.0, 2.0); m.b(0.0, 17.0, 0.0, 27.0, 2.4, 58.0, "brushed"); m.t(0.0, 19.4, 0.0, 25.0, 3.0, 57.0, "cloth", Rgb::hex(0xDCECE8)); m.t(0.0, 22.0, 22.0, 15.0, 2.6, 9.0, "cloth", W); }
     TRASH "waste bin" Bin, false true [17.0 20.0 15.0] 4.0 -0.2 ["bin"] |m, s, f| { goods::plain::bin(m, s, f); }
-    MAILBOX "post box" Post, false true [12.0 38.0 12.0] 12.0 0.1 ["street"] |m, s, f| { m.b(0.0, 0.0, 0.0, 11.0, 32.0, 11.0, "cladding_red"); m.b(0.0, 32.0, 0.0, 13.0, 3.0, 13.0, "cladding_red"); m.b(0.0, 26.0, -5.8, 7.0, 1.4, 0.6, "steel_dark"); m.b(0.0, 16.0, -5.7, 6.0, 5.0, 0.4, "paper"); }
+    MAILBOX "post box" Post, false true [14.0 37.0 12.0] 12.0 0.1 ["street"] |m, s, f| { goods::gear::postbox(m, s, f); }
     BICYCLE "bicycle" Tool, false false [40.0 26.0 8.0] 40.0 0.2 ["street" "garage" "modern"] |m, s, f| { for q in [-1.0, 1.0] { for i in 0..8 { let a = i as f32 * 0.785; m.r(q * 12.0 + a.cos() * 7.0, 7.6 + a.sin() * 7.0, 0.0, 1.2, 6.0, 1.2, [0.0, 0.0, a.to_degrees()], "steel_dark", W); } m.b(q * 12.0, 6.8, 0.0, 1.6, 1.6, 2.4, "brushed"); } m.r(-4.0, 13.0, 0.0, 14.0, 1.4, 1.4, [0.0, 0.0, -30.0], "plastic", s.cloth); m.r(4.0, 13.0, 0.0, 15.0, 1.4, 1.4, [0.0, 0.0, 36.0], "plastic", s.cloth); m.b(0.0, 17.0, 0.0, 16.0, 1.4, 1.4, "plastic"); m.r(10.6, 15.0, 0.0, 1.4, 16.0, 1.4, [0.0, 0.0, 12.0], "plastic", s.cloth); m.b(-8.0, 20.0, 0.0, 6.0, 1.6, 3.6, "leather"); m.b(9.0, 23.0, 0.0, 1.2, 1.2, 12.0, "steel_dark"); }
     CART "handcart" Store(8), false true [32.0 26.0 52.0] 26.0 0.1 ["farm" "market" "mine" "street"] |m, s, f| { m.b(0.0, 12.0, 4.0, 26.0, 2.0, 36.0, s.wood2); for q in [-1.0, 1.0] { m.b(q * 13.0, 14.0, 4.0, 1.6, 8.0, 36.0, s.wood); m.b(q * 9.0, 14.0, -24.0, 2.0, 2.0, 20.0, s.wood); for i in 0..4 { m.r(q * 15.4, 9.0, 6.0, 1.8, 17.0, 5.0, [i as f32 * 45.0, 0.0, 0.0], s.wood, W); } } m.b(0.0, 14.0, 22.0, 26.0, 8.0, 1.6, s.wood); m.b(0.0, 14.0, -13.0, 26.0, 8.0, 1.6, s.wood); if f > 0.05 { m.b(0.0, 14.0, 4.0, 24.0, 8.0 * f, 34.0, "hay"); } }
     CAR "motor car" Hide, false true [56.0 46.0 116.0] 900.0 0.3 ["street" "garage" "modern"] |m, s, f| { let c = s.cloth; m.t(0.0, 10.0, 0.0, 54.0, 16.0, 114.0, "plastic", c); m.t(0.0, 26.0, 6.0, 48.0, 15.0, 58.0, "plastic", c); m.b(0.0, 27.0, -23.4, 44.0, 12.0, 0.8, "glass_dark"); m.b(0.0, 27.0, 35.4, 44.0, 12.0, 0.8, "glass_dark"); for q in [-1.0, 1.0] { m.b(q * 24.4, 28.0, 6.0, 0.8, 10.0, 50.0, "glass_dark"); for p in [-1.0, 1.0] { m.b(q * 24.0, 0.0, p * 36.0, 8.0, 18.0, 18.0, "steel_dark"); m.b(q * 28.2, 5.0, p * 36.0, 0.6, 8.0, 8.0, "brushed"); } m.glow(q * 19.0, 16.0, -57.4, 9.0, 5.0, 0.6, "lamp_white", W); m.glow(q * 20.0, 16.0, 57.4, 8.0, 4.0, 0.6, "ember", Rgb::hex(0xFF6050)); } m.b(0.0, 11.0, -57.6, 26.0, 7.0, 0.8, "grate"); m.b(0.0, 8.0, 0.0, 56.0, 3.0, 116.0, "steel_dark"); }
     HYDRANT "hydrant" Spout, false true [14.0 23.0 11.0] 10.0 0.0 ["street"] {MODERN 0 4} |m, s, f| { goods::works::hydrant(m, s, f); }
-    CONE "traffic cone" Kick, true false [10.0 16.0 10.0] 2.0 -0.1 ["street"] {MODERN 0 4} |m, s, f| { m.b(0.0, 0.0, 0.0, 10.0, 1.2, 10.0, "steel_dark"); m.b(0.0, 1.2, 0.0, 7.0, 5.0, 7.0, "fruit_orange"); m.b(0.0, 6.0, 0.0, 5.0, 4.0, 5.0, "milk"); m.b(0.0, 10.0, 0.0, 3.0, 5.0, 3.0, "fruit_orange"); }
-    SIGNPOST "signpost" Read(0.1), false true [20.0 44.0 4.0] 6.0 0.0 ["street"] |m, s, f| { m.b(0.0, 0.0, 0.0, 2.6, 42.0, 2.6, s.wood); m.b(2.0, 34.0, -1.6, 20.0, 7.0, 1.2, "sign"); m.b(-2.0, 25.0, -1.6, 17.0, 6.0, 1.2, "sign"); }
-    TOMBSTONE "gravestone" Read(0.1), false true [16.0 26.0 6.0] 20.0 0.0 ["grave"] |m, s, f| { m.b(0.0, 0.0, 0.0, 18.0, 3.0, 9.0, "stone"); m.b(0.0, 3.0, 0.0, 14.0, 18.0, 4.0, "stone"); m.b(0.0, 21.0, 0.0, 9.0, 4.0, 4.0, "stone"); m.b(0.0, 9.0, -2.1, 9.0, 1.0, 0.3, "steel_dark"); m.b(0.0, 13.0, -2.1, 7.0, 1.0, 0.3, "steel_dark"); if s.h(30) > 0.5 { m.b(3.0, 3.0, -4.0, 2.0, 4.0, 2.0, "flower_box"); } }
-    SCARECROW "scarecrow" Dread(0.1), false true [30.0 56.0 8.0] 6.0 0.0 ["farm"] |m, s, f| { m.b(0.0, 0.0, 0.0, 2.6, 50.0, 2.6, "oak_log"); m.b(0.0, 34.0, 0.0, 34.0, 2.2, 2.2, "oak_log"); m.t(0.0, 20.0, 0.0, 13.0, 17.0, 6.0, "cloth_twill", s.cloth); m.b(0.0, 38.0, 0.0, 8.0, 9.0, 8.0, "hay"); m.b(0.0, 46.0, 0.0, 14.0, 1.2, 14.0, "thatch"); m.b(0.0, 47.0, 0.0, 8.0, 4.0, 8.0, "thatch"); for q in [-1.0, 1.0] { m.b(q * 16.0, 30.0, 0.0, 3.0, 6.0, 2.0, "hay"); m.b(q * 1.8, 42.0, -4.1, 1.4, 1.4, 0.4, "steel_dark"); } }
+    CONE "traffic cone" Kick, true false [10.0 16.0 10.0] 2.0 -0.1 ["street"] {MODERN 0 4} |m, s, f| { goods::gear::traffic_cone(m, s, f); }
+    SIGNPOST "signpost" Read(0.1), false true [34.0 50.0 31.0] 6.0 0.0 ["street"] |m, s, f| { goods::gear::signpost(m, s, f); }
+    TOMBSTONE "gravestone" Read(0.1), false true [18.0 26.0 15.0] 20.0 0.0 ["grave"] |m, s, f| { goods::gear::gravestone(m, s, f); }
+    SCARECROW "scarecrow" Dread(0.1), false true [33.0 52.0 13.0] 6.0 0.0 ["farm"] |m, s, f| { goods::gear::scarecrow(m, s, f); }
     HAY_PILE "haystack" Hide, false true [40.0 28.0 40.0] 5.0 0.1 ["farm"] |m, s, f| { m.b(0.0, 0.0, 0.0, 38.0, 12.0, 38.0, "hay"); m.r(0.0, 16.0, 0.0, 29.0, 9.0, 29.0, [0.0, 30.0, 0.0], "hay", W); m.r(0.0, 23.0, 0.0, 17.0, 6.0, 17.0, [0.0, 60.0, 0.0], "hay", W); }
     TENT "tent" Sleep(0.4), false false [52.0 40.0 62.0] 20.0 0.2 ["camp"] |m, s, f| { for q in [-1.0, 1.0] { m.r(q * 12.6, 17.0, 0.0, 1.0, 42.0, 60.0, [0.0, 0.0, q * 37.0], "cloth_twill", s.cloth.mix(Rgb::hex(0xC8B890), 0.4)); } for p in [-1.0, 1.0] { m.b(0.0, 0.0, p * 29.0, 2.0, 35.0, 2.0, "oak_log"); } m.b(0.0, 34.0, 0.0, 2.0, 2.0, 62.0, "oak_log"); }
-    BEDROLL "bedroll" Sleep(0.45), true false [22.0 4.0 56.0] 8.0 0.0 ["camp"] |m, s, f| { m.t(0.0, 0.0, 0.0, 20.0, 2.4, 54.0, "cloth_twill", s.cloth); m.t(0.0, 2.4, 21.0, 16.0, 2.4, 9.0, "cloth", s.cloth2); }
+    BEDROLL "bedroll" Sleep(0.45), true false [22.0 6.0 58.0] 8.0 0.0 ["camp"] |m, s, f| { goods::gear::bedroll(m, s, f); }
     WELL "well" Drink(0.8, 0.0, 0.0), false true [55.0 58.0 44.0] 40.0 0.4 ["street"] |m, s, f| { goods::works::well(m, s, f); }
     FOUNTAIN "fountain" Drink(0.6, 0.0, 0.0), false true [86.0 60.0 86.0] 300.0 1.0 ["street"] |m, s, f| { goods::works::fountain(m, s, f); }
     // ---- shop stock --------------------------------------------------------
@@ -772,8 +831,8 @@ props! {
     // ---- on and around buildings -------------------------------------------
     TOWER_CLOCK "tower clock" Tell(Fact::Hour), false false [96.0 96.0 5.0] 120.0 0.7 ["tower"] |m, s, f| { for (w, h) in [(92.0, 60.0), (60.0, 92.0), (78.0, 78.0)] { m.b(0.0, 48.0 - h * 0.5 - 2.0, 0.0, w + 4.0, h + 4.0, 3.0, s.trim.unwrap_or("brass")); m.t(0.0, 48.0 - h * 0.5, -1.0, w, h, 3.0, "ceramic", Rgb::hex(0xF6EFD8)); } for i in 0..12 { let a = i as f32 * 0.5236; let r = 37.0; m.r(a.sin() * r, 48.0 + a.cos() * r, -2.8, if i % 3 == 0 { 3.4 } else { 2.0 }, 8.0, 0.8, [0.0, 0.0, -a.to_degrees()], "steel_dark", W); } m.r(9.0, 56.0, -3.4, 4.0, 26.0, 0.8, [0.0, 0.0, -48.0], "steel_dark", W); m.r(0.0, 65.0, -3.8, 2.6, 36.0, 0.8, [0.0, 0.0, 0.0], "steel_dark", W); m.b(0.0, 45.5, -4.0, 5.0, 5.0, 1.2, "gold"); }
     BELL "bell" Music(0.3), false false [34.0 37.0 26.0] 80.0 0.5 ["tower"] |m, s, f| { goods::works::great_bell(m, s, f); }
-    CLINIC_SIGN "clinic cross" Light, false false [40.0 40.0 5.0] 26.0 0.2 ["sign"] |m, s, f| { let c = if matches!(s.culture, 2 | 3) { Rgb::hex(0x5CFF9A) } else { Rgb::hex(0xE03838) }; m.b(0.0, 1.0, 1.0, 38.0, 38.0, 2.0, "plastic"); m.glow(0.0, 7.0, -0.8, 9.0, 26.0, 1.6, "lamp_white", c); m.glow(0.0, 15.5, -0.8, 26.0, 9.0, 1.6, "lamp_white", c); }
-    BARBER_POLE "barber's pole" Admire(0.1), false false [8.0 30.0 8.0] 12.0 0.3 ["sign"] |m, s, f| { m.b(0.0, 0.0, 0.0, 7.0, 3.0, 7.0, "brass"); for i in 0..6 { m.t(0.0, 3.0 + i as f32 * 4.0, 0.0, 5.0, 4.0, 5.0, "plastic", [Rgb::hex(0xD83A3A), W, Rgb::hex(0x3A5AC8)][i % 3]); } m.b(0.0, 27.0, 0.0, 7.0, 3.0, 7.0, "brass"); }
+    CLINIC_SIGN "clinic cross" Light, false false [40.0 40.0 4.0] 26.0 0.2 ["sign"] |m, s, f| { goods::gear::clinic_cross(m, s, f); }
+    BARBER_POLE "barber's pole" Admire(0.1), false false [7.0 30.0 11.0] 12.0 0.3 ["sign"] |m, s, f| { goods::gear::barber_pole(m, s, f); }
     PARASOL "parasol" Admire(0.2), false false [6.0 84.0 6.0] 16.0 0.4 ["garden"] |m, s, f| {
         m.b(0.0, 0.0, 0.0, 13.0, 2.0, 13.0, s.metal);
         m.b(0.0, 2.0, 0.0, 2.2, 84.0, 2.2, s.wood);
@@ -793,49 +852,49 @@ props! {
         }
     }
     FLAG "flag" Admire(0.2), false false [44.0 154.0 4.0] 14.0 0.4 ["civic"] |m, s, f| { goods::works::flag(m, s, f); }
-    DISH "satellite dish" Tell(Fact::Weather), false false [26.0 30.0 22.0] 24.0 -0.1 ["roof"] {MODERN 0 4} |m, s, f| { m.b(0.0, 0.0, 4.0, 3.0, 14.0, 3.0, "steel_dark"); m.r(0.0, 18.0, 0.0, 24.0, 24.0, 2.0, [-34.0, 0.0, 0.0], "ceramic", W); m.r(0.0, 20.0, -7.0, 1.4, 1.4, 14.0, [-34.0, 0.0, 0.0], "steel_dark", W); }
+    DISH "satellite dish" Tell(Fact::Weather), false false [27.0 30.0 28.0] 24.0 -0.1 ["roof"] {MODERN 0 4} |m, s, f| { goods::gear::satellite_dish(m, s, f); }
     VANE "weathervane" Tell(Fact::Way), false false [31.0 33.0 16.0] 12.0 0.4 ["roof"] |m, s, f| { goods::works::vane(m, s, f); }
     LAUNDRY "washing line" Launder, false false [92.0 56.0 9.0] 3.0 0.1 ["yard"] |m, s, f| { goods::works::washing_line(m, s, f); }
     HANG_SIGN "hanging sign" Read(0.05), false false [22.0 23.0 2.0] 8.0 0.3 ["sign"] |m, s, f| { goods::works::hang_sign(m, s, f); }
     ANCHOR "anchor" Admire(0.2), false true [28.0 40.0 8.0] 20.0 0.2 ["dock"] |m, s, f| { m.b(0.0, 4.0, 0.0, 4.0, 32.0, 4.0, "rust_plate"); m.b(0.0, 28.0, 0.0, 22.0, 3.0, 3.0, "rust_plate"); m.b(0.0, 35.0, 0.0, 8.0, 5.0, 3.0, "rust_plate"); for q in [-1.0, 1.0] { m.r(q * 8.0, 5.0, 0.0, 16.0, 4.0, 4.0, [0.0, 0.0, q * 32.0], "rust_plate", W); m.r(q * 14.0, 12.0, 0.0, 7.0, 7.0, 2.0, [0.0, 0.0, 45.0], "rust_plate", W); } }
-    NET "drying net" Chore(Skill::Craft), false false [60.0 44.0 6.0] 7.0 0.1 ["dock"] |m, s, f| { for q in [-1.0, 1.0] { m.b(q * 28.0, 0.0, 0.0, 3.0, 44.0, 3.0, "dead_log"); } m.b(0.0, 40.0, 0.0, 58.0, 2.0, 2.0, "dead_log"); m.t(0.0, 8.0, 0.0, 54.0, 32.0, 0.8, "grate", Rgb::hex(0xC8B080)); for i in 0..5 { m.b(-22.0 + i as f32 * 11.0, 6.0, 0.0, 4.0, 4.0, 4.0, "fruit_orange"); } }
-    CHURN "milk churn" Drink(0.6, 0.0, 0.0), false true [13.0 24.0 13.0] 9.0 0.1 ["farm"] |m, s, f| { m.drum(0.0, 0.0, 0.0, 6.0, 15.0, "brushed", "brushed", W); m.drum(0.0, 15.0, 0.0, 4.2, 5.0, "brushed", "brushed", W); m.drum(0.0, 20.0, 0.0, 5.0, 3.0, "brushed", "brushed", W); }
-    BARROW "wheelbarrow" Store(4), false true [20.0 18.0 40.0] 9.0 0.0 ["farm"] |m, s, f| { m.b(0.0, 8.0, 0.0, 17.0, 1.6, 20.0, s.wood2); for q in [-1.0, 1.0] { m.r(q * 9.0, 13.0, 0.0, 1.4, 9.0, 21.0, [0.0, 0.0, q * -12.0], s.wood, W); m.b(q * 7.0, 8.0, 17.0, 1.8, 1.8, 18.0, s.wood); m.b(q * 7.0, 0.0, 9.0, 1.8, 8.0, 1.8, s.wood); } m.b(0.0, 10.0, -10.0, 17.0, 7.0, 1.4, s.wood); m.drum(0.0, 0.0, -14.0, 2.0, 8.0, "steel_dark", "steel_dark", W); if f > 0.05 { m.b(0.0, 9.6, 0.0, 15.0, 5.0, 18.0, "coarse_dirt"); } }
-    BLACKBOARD "blackboard" Read(0.3), false false [60.0 34.0 2.0] 16.0 0.1 ["school"] |m, s, f| { m.b(0.0, 0.0, 0.4, 60.0, 34.0, 1.2, s.wood); m.t(0.0, 2.0, -0.4, 56.0, 30.0, 0.8, "plastic", Rgb::hex(0x3C5A48)); for i in 0..4 { let h = s.h(720 + i); m.b(-16.0 + (i % 2) as f32 * 26.0, 24.0 - i as f32 * 5.0, -0.9, 14.0 + h * 10.0, 1.0, 0.2, "milk"); } m.b(0.0, -1.0, -1.2, 40.0, 1.0, 2.4, s.wood); }
-    SCHOOL_DESK "school desk" Write, false true [26.0 26.0 28.0] 9.0 0.0 ["school"] |m, s, f| { m.b(0.0, 20.0, -5.0, 24.0, 2.0, 14.0, s.wood2); for q in [-1.0, 1.0] { m.b(q * 10.0, 0.0, -5.0, 1.8, 20.0, 1.8, s.metal); m.b(q * 6.0, 0.0, 9.0, 1.6, 12.0, 1.6, s.metal); } m.b(0.0, 12.0, 9.0, 16.0, 1.8, 11.0, s.wood2); m.b(0.0, 14.0, 13.6, 16.0, 12.0, 1.4, s.wood2); m.b(-4.0, 22.0, -4.0, 6.0, 0.4, 8.0, "paper"); }
+    NET "drying net" Chore(Skill::Craft), false false [61.0 44.0 17.0] 7.0 0.1 ["dock"] |m, s, f| { goods::gear::drying_net(m, s, f); }
+    CHURN "milk churn" Drink(0.6, 0.0, 0.0), false true [13.0 23.0 13.0] 9.0 0.1 ["farm"] |m, s, f| { goods::gear::milk_churn(m, s, f); }
+    BARROW "wheelbarrow" Store(4), false true [21.0 25.0 54.0] 9.0 0.0 ["farm"] |m, s, f| { goods::gear::wheelbarrow(m, s, f); }
+    BLACKBOARD "blackboard" Read(0.3), false false [60.0 34.0 5.0] 16.0 0.1 ["school"] |m, s, f| { goods::gear::blackboard(m, s, f); }
+    SCHOOL_DESK "school desk" Write, false true [26.0 28.0 27.0] 9.0 0.0 ["school"] |m, s, f| { goods::gear::school_desk(m, s, f); }
     SLIDE "slide" Play(0.8), false true [22.0 54.0 84.0] 40.0 0.3 ["playground"] |m, s, f| { for q in [-1.0, 1.0] { for z in [22.0, 38.0] { m.b(q * 9.0, 0.0, z, 2.4, 50.0, 2.4, "steel"); } m.r(q * 9.0, 24.0, -8.0, 1.6, 6.0, 74.0, [34.0, 0.0, 0.0], "plastic", s.cloth); } m.b(0.0, 40.0, 30.0, 20.0, 2.0, 18.0, "plastic"); m.r(0.0, 21.0, -8.0, 17.0, 1.6, 74.0, [34.0, 0.0, 0.0], "plastic", s.cloth2); for i in 0..6 { m.b(0.0, 5.0 + i as f32 * 6.4, 39.0, 18.0, 1.6, 2.0, "steel"); } }
     SWING "swings" Play(0.8), false false [79.0 70.0 39.0] 34.0 0.3 ["playground"] |m, s, f| { goods::works::swings(m, s, f); }
-    ARMOUR "suit of armour" Admire(0.5), false true [16.0 60.0 12.0] 90.0 0.5 ["curio" "armour"] {ALL 2 4} |m, s, f| { m.b(0.0, 0.0, 0.0, 18.0, 3.0, 14.0, s.panel); for q in [-1.0, 1.0] { m.b(q * 3.2, 3.0, 0.0, 4.6, 20.0, 5.4, "brushed"); m.b(q * 8.6, 23.0, 0.0, 4.0, 20.0, 5.0, "brushed"); m.b(q * 8.0, 40.0, 0.0, 6.6, 5.0, 7.0, "steel"); } m.b(0.0, 22.0, 0.0, 12.0, 20.0, 7.0, "brushed"); m.b(0.0, 24.0, -3.6, 8.0, 14.0, 0.8, "steel"); m.b(0.0, 44.0, 0.0, 8.0, 9.0, 8.0, "brushed"); m.b(0.0, 48.0, -4.2, 6.0, 1.4, 0.4, "steel_dark"); m.t(0.0, 53.0, 1.0, 2.0, 6.0, 7.0, "cloth", s.cloth); }
-    TARGET "archery target" Train(Skill::Aim), false true [34.0 46.0 14.0] 9.0 0.1 ["yard"] |m, s, f| { for q in [-1.0, 1.0] { m.r(q * 11.0, 22.0, 4.0, 2.0, 46.0, 2.0, [-10.0, 0.0, q * 6.0], s.wood, W); } m.b(0.0, 10.0, 0.0, 30.0, 30.0, 6.0, "hay"); for (i, c) in [0xF4F0E4, 0x2C2C30, 0x3A62C8, 0xD8342E, 0xF0C83A].into_iter().enumerate() { let k = 26.0 - i as f32 * 5.2; m.t(0.0, 25.0 - k * 0.5, -3.0 - i as f32 * 0.25, k, k, 0.6, "plastic", Rgb::hex(c)); } }
+    ARMOUR "suit of armour" Admire(0.5), false true [25.0 57.0 12.0] 90.0 0.5 ["curio" "armour"] {ALL 2 4} |m, s, f| { goods::gear::armour(m, s, f); }
+    TARGET "archery target" Train(Skill::Aim), false true [33.0 46.0 26.0] 9.0 0.1 ["yard"] |m, s, f| { goods::gear::target(m, s, f); }
     PUNCHBAG "punchbag" Train(Skill::Fight), false false [11.0 60.0 12.0] 14.0 0.0 ["gym"] |m, s, f| { goods::works::punchbag(m, s, f); }
-    WEIGHTS "weight bench" Train(Skill::Endure), false true [48.0 34.0 40.0] 30.0 0.0 ["gym"] |m, s, f| { m.t(0.0, 12.0, 4.0, 10.0, 4.0, 36.0, "leather", Rgb::hex(0x4A4A58)); m.b(0.0, 0.0, 18.0, 12.0, 12.0, 2.4, "steel_dark"); m.b(0.0, 0.0, -10.0, 20.0, 12.0, 2.4, "steel_dark"); for q in [-1.0, 1.0] { m.b(q * 9.0, 12.0, -10.0, 2.0, 18.0, 2.0, "steel_dark"); for i in 0..2 { m.b(q * (17.0 + i as f32 * 3.0), 23.0 + i as f32, -11.0, 2.6, 14.0 - i as f32 * 2.0, 14.0 - i as f32 * 2.0, "steel_dark"); } } m.b(0.0, 29.0, -11.0, 46.0, 1.6, 1.6, "brushed"); }
-    POOL_TABLE "billiard table" Play(1.0), false true [52.0 27.0 84.0] 90.0 0.4 ["bigplay"] |m, s, f| { for q in [-1.0, 1.0] { for p in [-1.0, 1.0] { m.b(q * 20.0, 0.0, p * 34.0, 6.0, 19.0, 6.0, s.panel); } m.b(q * 23.6, 19.0, 0.0, 5.0, 8.0, 84.0, s.panel); m.b(0.0, 19.0, q * 39.6, 44.0, 8.0, 5.0, s.panel); } m.t(0.0, 20.0, 0.0, 44.0, 4.4, 76.0, "cloth", Rgb::hex(0x2E8A52)); for i in 0..9 { let h = |k: i64| s.h(740 + i * 5 + k); m.t((h(0) - 0.5) * 34.0, 24.4, (h(1) - 0.5) * 60.0, 2.0, 2.0, 2.0, "ceramic", [Rgb::hex(0xF0C83A), Rgb::hex(0xD83A3A), W, Rgb::hex(0x2A2A30), Rgb::hex(0x3A5AC8)][(i % 5) as usize]); } m.r(10.0, 25.6, 6.0, 1.0, 1.0, 46.0, [0.0, 30.0, 0.0], "birch_planks", W); }
-    SLOTS "slot machine" Play(0.9), false true [22.0 54.0 20.0] 80.0 0.3 ["casino"] {MODERN 0 4} |m, s, f| { m.t(0.0, 0.0, 0.0, 22.0, 22.0, 18.0, "plastic", s.cloth); m.t(0.0, 22.0, 2.0, 22.0, 24.0, 14.0, "plastic", s.cloth); m.b(0.0, 28.0, -5.4, 18.0, 11.0, 0.6, "steel_dark"); for i in 0..3 { m.glow(-5.6 + i as f32 * 5.6, 29.0, -5.9, 4.8, 9.0, 0.4, "lamp_white", [Rgb::hex(0xFFD0D0), Rgb::hex(0xFFF0B0), Rgb::hex(0xD0F0FF)][i]); m.b(-5.6 + i as f32 * 5.6, 32.0, -6.2, 2.6, 3.0, 0.3, ["fruit_red", "fruit_yellow", "fruit_purple"][(s.h(760 + i as i64) * 3.0) as usize % 3]); } m.glow(0.0, 46.0, 0.0, 22.0, 7.0, 12.0, "neon_yellow", W); m.b(12.4, 20.0, 0.0, 2.0, 14.0, 2.0, "brushed"); m.b(12.4, 34.0, 0.0, 4.0, 4.0, 4.0, "fruit_red"); }
-    CARD_TABLE "card table" Play(0.9), false true [56.0 25.0 36.0] 40.0 0.3 ["casino"] |m, s, f| { m.b(0.0, 0.0, 0.0, 14.0, 22.0, 10.0, s.panel); m.b(0.0, 21.0, 0.0, 56.0, 3.0, 34.0, s.panel); m.t(0.0, 23.4, 0.0, 51.0, 1.0, 30.0, "cloth", Rgb::hex(0x24784A)); for i in 0..6 { let h = |k: i64| s.h(780 + i * 4 + k); m.r((h(0) - 0.5) * 40.0, 24.7, (h(1) - 0.5) * 22.0, 3.0, 0.2, 4.4, [0.0, h(2) * 90.0, 0.0], "paper", W); } for i in 0..4 { m.t(-15.0 + i as f32 * 10.0, 24.4, 9.0, 2.6, 2.0 + s.h(800 + i) * 4.0, 2.6, "plastic", [Rgb::hex(0xD83A3A), Rgb::hex(0x3A5AC8), Rgb::hex(0x2A2A30), Rgb::hex(0x3E9A5A)][i as usize]); } }
-    DECKS "mixing decks" Music(1.0), false true [58.0 34.0 26.0] 120.0 0.3 ["night"] {MODERN 0 4} |m, s, f| { m.b(0.0, 0.0, 0.0, 56.0, 28.0, 22.0, "cladding_black"); m.glow(0.0, 6.0, -11.4, 50.0, 14.0, 0.6, "neon_bar_violet", W); m.b(0.0, 28.0, 0.0, 58.0, 2.0, 25.0, "steel_dark"); for q in [-1.0, 1.0] { m.drum(q * 18.0, 30.0, 0.0, 8.0, 1.6, "cladding_black", "steel_dark", W); m.b(q * 18.0, 31.6, 0.0, 3.0, 0.4, 3.0, "fruit_orange"); } m.b(0.0, 30.0, 0.0, 14.0, 2.4, 18.0, "keys"); m.glow(0.0, 32.4, 6.0, 10.0, 0.6, 4.0, "screen", W); }
-    HARP "harp" Music(0.8), false true [28.0 52.0 12.0] 120.0 0.7 ["music"] {ALL 2 4} |m, s, f| { m.b(0.0, 0.0, 0.0, 26.0, 4.0, 11.0, "gold"); m.b(-11.0, 4.0, 0.0, 3.4, 46.0, 3.4, "gold"); m.r(3.0, 25.0, 0.0, 4.0, 46.0, 8.0, [0.0, 0.0, 26.0], "teak_planks", W); m.r(-2.0, 48.0, 0.0, 22.0, 3.6, 3.6, [0.0, 0.0, -12.0], "gold", W); for i in 0..8 { m.b(-8.0 + i as f32 * 2.2, 8.0 + i as f32 * 4.0, 0.0, 0.3, 38.0 - i as f32 * 4.4, 0.3, "brushed"); } }
+    WEIGHTS "weight bench" Train(Skill::Endure), false true [46.0 36.0 44.0] 30.0 0.0 ["gym"] |m, s, f| { goods::gear::weights(m, s, f); }
+    POOL_TABLE "billiard table" Play(1.0), false true [52.0 28.0 84.0] 90.0 0.4 ["bigplay"] |m, s, f| { goods::gear::billiards(m, s, f); }
+    SLOTS "slot machine" Play(0.9), false true [29.0 56.0 22.0] 80.0 0.3 ["casino"] {MODERN 0 4} |m, s, f| { goods::gear::slot_machine(m, s, f); }
+    CARD_TABLE "card table" Play(0.9), false true [55.0 27.0 35.0] 40.0 0.3 ["casino"] |m, s, f| { goods::gear::card_table(m, s, f); }
+    DECKS "mixing decks" Music(1.0), false true [58.0 37.0 27.0] 120.0 0.3 ["night"] {MODERN 0 4} |m, s, f| { goods::gear::decks(m, s, f); }
+    HARP "harp" Music(0.8), false true [26.0 54.0 11.0] 120.0 0.7 ["music"] {ALL 2 4} |m, s, f| { goods::gear::harp(m, s, f); }
     TELESCOPE "telescope" Study(0.7), false true [30.0 60.0 70.0] 160.0 0.6 ["observatory"] |m, s, f| { m.drum(0.0, 0.0, 0.0, 12.0, 6.0, "steel_dark", "steel_dark", W); m.b(0.0, 6.0, 0.0, 8.0, 24.0, 8.0, "steel"); m.b(0.0, 28.0, 0.0, 18.0, 8.0, 10.0, "brass"); m.r(0.0, 38.0, 0.0, 11.0, 11.0, 62.0, [32.0, 0.0, 0.0], "brass", W); m.r(0.0, 56.0, -29.0, 14.0, 14.0, 7.0, [32.0, 0.0, 0.0], "steel_dark", W); m.r(0.0, 20.0, 28.0, 6.0, 6.0, 10.0, [32.0, 0.0, 0.0], "steel_dark", W); }
-    COFFIN "coffin" Dread(0.3), false true [24.0 18.0 62.0] 20.0 -0.3 ["crypt"] |m, s, f| { m.b(0.0, 0.0, 0.0, 22.0, 13.0, 60.0, s.panel); m.b(0.0, 13.0, 0.0, 24.0, 3.0, 62.0, s.wood); m.b(0.0, 16.0, -8.0, 3.0, 0.8, 26.0, "brass"); m.b(0.0, 16.0, -14.0, 13.0, 0.8, 3.0, "brass"); for q in [-1.0, 1.0] { for z in [-18.0, 18.0] { m.b(q * 11.8, 7.0, z, 1.4, 2.0, 7.0, "brass"); } } }
+    COFFIN "coffin" Dread(0.3), false true [24.0 15.0 61.0] 20.0 -0.3 ["crypt"] |m, s, f| { goods::gear::coffin(m, s, f); }
     GOLD_BARS "stack of bullion" Admire(0.8), false true [22.0 12.0 18.0] 900.0 0.8 ["vault"] |m, s, f| { for l in 0..3 { for i in 0..(3 - l) { m.b((i as f32 - (2 - l) as f32 * 0.5) * 7.4, l as f32 * 4.0, 0.0, 6.6, 3.8, 15.0, "gold"); } } }
     SPINNING "spinning wheel" Chore(Skill::Craft), false true [37.0 36.0 23.0] 18.0 0.3 ["craft"] {OLDEN 0 3} |m, s, f| { goods::works::spinning_wheel(m, s, f); }
     WOOL_BALE "bale of cloth" Store(2), true true [20.0 12.0 12.0] 12.0 0.2 ["weaver"] |m, s, f| { m.t(0.0, 0.0, 0.0, 20.0, 11.0, 11.0, "cloth", Rgb::hsv(s.h(820), 0.5, 0.72)); for x in [-6.0, 6.0] { m.b(x, 0.0, 0.0, 1.4, 11.4, 11.4, "hay"); } }
     LOG_PILE "log pile" Store(2), false true [36.0 22.0 26.0] 6.0 0.0 ["fuel" "yard"] |m, s, f| { for l in 0..3 { for i in 0..(4 - l) { m.raw(Vec3::new((i as f32 - (3 - l) as f32 * 0.5) * 8.6, 4.0 + l as f32 * 7.2, 0.0), Vec3::new(8.0, 7.4, 25.0), Quat::IDENTITY, ["oak_log", "oak_log", "oak_log"], W); } } }
     ORE_CART "mine cart" Store(8), false true [24.0 24.0 32.0] 26.0 0.0 ["mine"] |m, s, f| { m.b(0.0, 6.0, 0.0, 22.0, 2.0, 30.0, "rust_plate"); for q in [-1.0, 1.0] { m.b(q * 10.6, 8.0, 0.0, 1.6, 13.0, 31.0, "rust_plate"); m.b(0.0, 8.0, q * 15.0, 22.0, 13.0, 1.6, "rust_plate"); for z in [-10.0, 10.0] { m.b(q * 10.0, 0.0, z, 2.4, 7.0, 7.0, "steel_dark"); } } if f > 0.05 { m.b(0.0, 14.0, 0.0, 19.0, 6.0 * f, 28.0, ["ore_coal", "ore_iron", "ore_copper"][(s.h(830) * 3.0) as usize % 3]); } }
-    STREET_LAMP "street lamp" Light, false false [14.0 118.0 14.0] 20.0 0.3 ["street"] |m, s, f| { let old = !matches!(s.culture, 2 | 3); m.drum(0.0, 0.0, 0.0, 4.0, 5.0, "steel_dark", "steel_dark", W); m.b(0.0, 5.0, 0.0, 3.0, 90.0, 3.0, "steel_dark"); if old { m.b(0.0, 92.0, 0.0, 9.0, 2.0, 9.0, "steel_dark"); m.glow(0.0, 94.0, 0.0, 8.0, 12.0, 8.0, "lamp_warm", W); m.b(0.0, 106.0, 0.0, 11.0, 2.0, 11.0, "steel_dark"); m.b(0.0, 108.0, 0.0, 6.0, 3.0, 6.0, "steel_dark"); } else { m.b(0.0, 95.0, -12.0, 3.0, 3.0, 26.0, "steel_dark"); m.glow(0.0, 92.0, -20.0, 9.0, 3.0, 14.0, "lamp_white", W); } }
+    STREET_LAMP "street lamp" Light, false false [14.0 113.0 58.0] 20.0 0.3 ["street"] |m, s, f| { goods::gear::street_lamp(m, s, f); }
     ROAD_SIGN "road sign" Read(0.05), false false [18.0 72.0 3.0] 6.0 0.0 ["street"] {MODERN 0 4} |m, s, f| { m.b(0.0, 0.0, 0.0, 2.0, 70.0, 2.0, "brushed"); m.t(0.0, 52.0, -1.4, 17.0, 17.0, 0.8, "plastic", [Rgb::hex(0xD83030), Rgb::hex(0x2E62C0), Rgb::hex(0xF0C020)][(s.h(840) * 3.0) as usize % 3]); m.b(0.0, 58.0, -2.0, 11.0, 4.0, 0.6, "plastic"); }
-    TRAFFIC_LIGHT "traffic light" Light, false false [10.0 96.0 10.0] 30.0 0.0 ["street"] {MODERN 0 4} |m, s, f| { m.b(0.0, 0.0, 0.0, 3.4, 70.0, 3.4, "steel_dark"); m.b(0.0, 68.0, 0.0, 9.0, 26.0, 7.0, "steel_dark"); for (i, c) in [0x30E070, 0xF0C020, 0xF03030].into_iter().enumerate() { m.glow(0.0, 70.5 + i as f32 * 8.0, -3.8, 5.6, 5.6, 0.8, "lamp_white", Rgb::hex(c)); } }
+    TRAFFIC_LIGHT "traffic light" Light, false false [13.0 95.0 14.0] 30.0 0.0 ["street"] {MODERN 0 4} |m, s, f| { goods::gear::traffic_light(m, s, f); }
     BUS_SHELTER "tram shelter" Sit(0.3), false true [92.0 74.0 34.0] 40.0 0.1 ["street"] |m, s, f| { for q in [-1.0, 1.0] { m.b(q * 44.0, 0.0, 14.0, 2.4, 70.0, 2.4, s.metal); m.b(q * 44.0, 0.0, -12.0, 2.4, 70.0, 2.4, s.metal); m.b(q * 44.0, 12.0, 1.0, 0.8, 50.0, 24.0, "glass"); } m.b(0.0, 12.0, 14.0, 86.0, 50.0, 0.8, "glass"); m.b(0.0, 70.0, 0.0, 94.0, 3.0, 36.0, s.metal); m.b(-8.0, 13.0, 9.0, 56.0, 2.0, 9.0, s.wood2); for x in [-30.0, 14.0] { m.b(x, 0.0, 9.0, 2.4, 13.0, 7.0, s.metal); } m.b(34.0, 26.0, 13.0, 16.0, 24.0, 0.6, "map"); }
     BOAT "rowing boat" Tool, false true [40.0 20.0 104.0] 40.0 0.3 ["dock"] |m, s, f| { m.b(0.0, 1.0, 0.0, 24.0, 3.0, 78.0, s.wood); for q in [-1.0, 1.0] { m.r(q * 15.0, 9.0, 0.0, 2.4, 15.0, 80.0, [0.0, 0.0, q * -16.0], s.wood2, W); m.r(q * 8.6, 9.0, -44.0, 2.4, 14.0, 24.0, [0.0, q * 32.0, 0.0], s.wood2, W); m.b(q * 17.0, 16.0, 0.0, 3.0, 2.0, 82.0, s.wood); m.r(q * 6.0, 18.0, 6.0, 1.8, 1.8, 58.0, [2.0, q * 6.0, 0.0], "birch_planks", W); } m.b(0.0, 3.0, 40.0, 30.0, 14.0, 2.4, s.wood2); for z in [-18.0, 12.0] { m.b(0.0, 10.0, z, 30.0, 2.0, 9.0, s.wood); } }
     // ---- the Husbandry -----------------------------------------------------
-    HOOK "meat hook" Dread(0.6), false false [6.0 30.0 6.0] 12.0 -0.9 ["hooks"] |m, s, f| { m.b(0.0, 13.0, 0.0, 6.0, 20.0, 0.6, "chain"); m.b(0.0, 8.0, 0.0, 1.8, 6.0, 1.8, "steel_dark"); m.b(0.0, 2.0, -2.0, 1.8, 1.8, 6.0, "steel_dark"); m.b(0.0, 2.0, -4.4, 1.6, 5.0, 1.6, "brushed"); m.b(0.0, 2.0, 0.0, 1.8, 7.0, 1.8, "steel_dark"); }
-    BONE_PILE "sorted bones" Dread(0.7), false true [28.0 14.0 26.0] 4.0 -0.9 ["husk"] {HUSK 0 4} |m, s, f| { for i in 0..14 { let h = |k: i64| s.h(200 + i * 5 + k); m.r((h(0) - 0.5) * 20.0, 1.6 + h(1) * 8.0, (h(2) - 0.5) * 18.0, 2.0, 2.0, 8.0 + h(3) * 7.0, [h(4) * 60.0 - 30.0, h(0) * 360.0, 0.0], "bio_bone", W); } for i in 0..3 { let h = |k: i64| s.h(300 + i * 5 + k); m.r((h(0) - 0.5) * 14.0, 8.0 + h(1) * 3.0, (h(2) - 0.5) * 12.0, 7.0, 6.6, 7.0, [h(3) * 40.0, h(4) * 360.0, 0.0], "bio_bone", W); } }
-    TAG_BIN "bin of ear tags" Dread(0.5), false true [18.0 14.0 18.0] 3.0 -0.8 ["husk"] {HUSK 0 4} |m, s, f| { m.b(0.0, 0.0, 0.0, 17.0, 11.0, 17.0, "rust_plate"); for i in 0..12 { let h = |k: i64| s.h(400 + i * 5 + k); m.r((h(0) - 0.5) * 12.0, 11.4, (h(1) - 0.5) * 12.0, 4.0, 0.5, 3.0, [h(2) * 50.0 - 25.0, h(3) * 360.0, 0.0], "bio_tag", W); } }
-    SPECIMEN "specimen jar" Dread(0.7), false true [18.0 40.0 18.0] 60.0 -0.8 ["husk"] {HUSK 0 4} |m, s, f| { m.b(0.0, 0.0, 0.0, 18.0, 5.0, 18.0, "bio_plate"); m.glow(0.0, 5.0, 0.0, 14.0, 1.0, 14.0, "bio_sac", W); m.b(-1.0, 12.0, 0.0, 7.0, 14.0, 6.0, "bio_flesh"); m.r(3.0, 21.0, -1.0, 3.0, 10.0, 3.0, [18.0, 0.0, 30.0], "bio_bone", W); m.t(0.0, 5.0, 0.0, 16.0, 28.0, 16.0, "bio_membrane", Rgb::hex(0xFFE0B0)); m.b(0.0, 33.0, 0.0, 18.0, 5.0, 18.0, "bio_rib"); m.b(0.0, 38.0, 0.0, 4.0, 14.0, 4.0, "bio_conduit"); }
-    LIMB_CRATE "crate of parts" Dread(0.9), false true [28.0 20.0 20.0] 14.0 -1.0 ["husk"] {HUSK 0 4} |m, s, f| { m.b(0.0, 0.0, 0.0, 27.0, 13.0, 19.0, "rust_heavy"); for i in 0..5 { let h = |k: i64| s.h(500 + i * 5 + k); m.r(-9.0 + i as f32 * 4.4, 14.0 + h(1) * 3.0, (h(2) - 0.5) * 8.0, 4.0, 4.0, 15.0, [h(3) * 50.0 - 70.0, h(4) * 60.0 - 30.0, 0.0], "hide", W); m.b(-9.0 + i as f32 * 4.4, 12.0, 0.0, 3.0, 2.0, 3.0, "meat"); } }
-    CAGE "holding cage" Dread(0.9), false true [42.0 62.0 42.0] 80.0 -1.0 ["husk"] {HUSK 0 4} |m, s, f| { m.b(0.0, 0.0, 0.0, 42.0, 2.4, 42.0, "rust_heavy"); m.b(0.0, 59.0, 0.0, 42.0, 2.4, 42.0, "rust_heavy"); for q in [-1.0, 1.0] { m.b(q * 20.4, 2.4, 0.0, 0.8, 57.0, 41.0, "bars"); m.b(0.0, 2.4, q * 20.4, 41.0, 57.0, 0.8, "bars"); for p in [-1.0, 1.0] { m.b(q * 20.0, 0.0, p * 20.0, 2.6, 61.0, 2.6, "rust_plate"); } } }
-    RESTRAINT "restraint chair" Dread(1.0), false true [24.0 46.0 30.0] 90.0 -1.0 ["husk"] {HUSK 0 4} |m, s, f| { m.b(0.0, 0.0, 0.0, 10.0, 12.0, 10.0, "bio_plate"); m.b(0.0, 12.0, 0.0, 20.0, 3.0, 20.0, "rust_plate"); m.r(0.0, 28.0, 10.0, 20.0, 30.0, 3.0, [-10.0, 0.0, 0.0], "bio_rib", W); m.r(0.0, 45.0, 12.0, 11.0, 6.0, 3.0, [-10.0, 0.0, 0.0], "leather", W); for q in [-1.0, 1.0] { m.b(q * 10.6, 20.0, -1.0, 3.6, 2.4, 19.0, "bio_plate"); m.b(q * 10.6, 22.4, -6.0, 5.0, 2.0, 3.0, "leather"); m.b(q * 5.0, 4.0, -11.0, 5.0, 3.0, 3.0, "leather"); m.r(q * 5.0, 8.0, -11.0, 3.0, 12.0, 3.0, [12.0, 0.0, 0.0], "rust_plate", W); } m.b(7.0, 40.0, 16.0, 2.0, 20.0, 2.0, "bio_conduit"); }
-    FEEDER "feeding nozzle" Dread(0.7), false false [10.0 24.0 14.0] 30.0 -0.9 ["husk"] {HUSK 0 4} |m, s, f| { m.b(0.0, 8.0, 5.0, 10.0, 12.0, 4.0, "bio_plate"); m.r(0.0, 12.0, 0.0, 3.6, 3.6, 12.0, [24.0, 0.0, 0.0], "bio_conduit", W); m.b(0.0, 7.4, -6.0, 5.0, 3.0, 4.0, "bio_flesh"); m.t(0.0, 5.0, -6.0, 1.4, 3.0, 1.4, "bio_membrane", Rgb::hex(0xFFE0A0)); m.b(0.0, 20.0, 5.0, 4.0, 4.0, 4.0, "bio_spine"); }
-    ALARM "herding bell" Dread(0.6), false true [14.0 52.0 14.0] 40.0 -0.6 ["husk"] {HUSK 0 4} |m, s, f| { m.b(0.0, 0.0, 0.0, 10.0, 3.0, 10.0, "bio_plate"); m.b(0.0, 3.0, 0.0, 4.0, 38.0, 4.0, "bio_spine"); m.b(0.0, 38.0, -3.0, 13.0, 11.0, 8.0, "bio_rib"); m.glow(0.0, 41.0, -7.4, 6.0, 5.0, 0.8, "bio_eye", W); }
+    HOOK "meat hook" Dread(0.6), false false [12.0 30.0 3.0] 12.0 -0.9 ["hooks"] |m, s, f| { goods::husk::hook(m, s, f); }
+    BONE_PILE "sorted bones" Dread(0.7), false true [29.0 8.0 27.0] 4.0 -0.9 ["husk"] {HUSK 0 4} |m, s, f| { goods::husk::bones(m, s, f); }
+    TAG_BIN "bin of ear tags" Dread(0.5), false true [20.0 13.0 19.0] 3.0 -0.8 ["husk"] {HUSK 0 4} |m, s, f| { goods::husk::tag_bin(m, s, f); }
+    SPECIMEN "specimen jar" Dread(0.7), false true [17.0 36.0 18.0] 60.0 -0.8 ["husk"] {HUSK 0 4} |m, s, f| { goods::husk::specimen(m, s, f); }
+    LIMB_CRATE "crate of parts" Dread(0.9), false true [28.0 21.0 20.0] 14.0 -1.0 ["husk"] {HUSK 0 4} |m, s, f| { goods::husk::limb_crate(m, s, f); }
+    CAGE "holding cage" Dread(0.9), false true [43.0 61.0 43.0] 80.0 -1.0 ["husk"] {HUSK 0 4} |m, s, f| { goods::husk::cage(m, s, f); }
+    RESTRAINT "restraint chair" Dread(1.0), false true [29.0 52.0 28.0] 90.0 -1.0 ["husk"] {HUSK 0 4} |m, s, f| { goods::husk::restraint(m, s, f); }
+    FEEDER "feeding nozzle" Dread(0.7), false false [10.0 24.0 20.0] 30.0 -0.9 ["husk"] {HUSK 0 4} |m, s, f| { goods::husk::feeder(m, s, f); }
+    ALARM "herding bell" Dread(0.6), false true [13.0 52.0 13.0] 40.0 -0.6 ["husk"] {HUSK 0 4} |m, s, f| { goods::husk::alarm(m, s, f); }
     ;
     // ---- a bed, by what one can pay for it ----------------------------------
     RAG_HEAP "heap of rags" Sleep(0.2), false false [32.0 8.0 53.0] 0.5 -0.35 ["bed"] {ALL 0 0} goods::purse::rag_heap;
@@ -1284,6 +1343,17 @@ pub fn posed(kind: u16, culture: u8, tier: u8, seed: u32, fill: f32) -> Vec<Quad
     q.retain(|_| { i += 1; !parts.iter().any(|p| brief(p) && (p.lo..p.hi).contains(&(i - 1))) });
     q
 }
+/// From how far off one would miss the parts of it that move, metres. Of steam and drops, only
+/// from close by.
+pub fn moves_until(kind: u16) -> f32 {
+    static C: std::sync::OnceLock<Vec<std::sync::OnceLock<f32>>> = std::sync::OnceLock::new();
+    *C.get_or_init(|| (0..COUNT_P).map(|_| Default::default()).collect())[kind as usize].get_or_init(|| {
+        let d = &DEFS[kind as usize];
+        let of = d.who.trailing_zeros() as u8;
+        let big = (d.tier.0..=d.tier.1).flat_map(|t| quick(kind, of, t, 7, 1.0)).filter(|(p, _)| !matches!(p.how, Motion::Rise { .. } | Motion::Fall { .. } | Motion::Flicker { .. })).flat_map(|(p, q)| q.into_iter().flat_map(move |q| q.p.map(|v| (v + p.at).abs().max_element()))).fold(0.0, f32::max) / 32.0;
+        if big <= 0.0 { 13.0 } else { (16.0 + 34.0 * big).min(130.0) }
+    })
+}
 /// Has it any such parts, lit or out, for anybody?
 pub fn lively(kind: u16) -> bool {
     static C: std::sync::OnceLock<Vec<std::sync::atomic::AtomicU8>> = std::sync::OnceLock::new();
@@ -1722,6 +1792,29 @@ mod tests {
         eprintln!("{COUNT_P} archetypes, {} distinct looks", looks.len());
         assert!(looks.len() > 3000, "{}", looks.len());
     }
+    #[test]
+    fn what_moves_keeps_to_its_place() {
+        let mut seen = std::collections::HashSet::new();
+        for (k, d) in DEFS.iter().enumerate() {
+            let of = d.who.trailing_zeros() as u8;
+            for f in [1.0, GOING] {
+                for (p, _) in quick(k as u16, of, d.tier.1, 7, f) {
+                    seen.insert(std::mem::discriminant(&p.how));
+                    for i in 0..60 {
+                        let n = Now { t: i as f32 * 0.37, hour: i as f32 * 0.4, wind: 1.0 };
+                        let Some((o, q, s)) = p.how.pose(&n) else { continue };
+                        assert!(o.is_finite() && o.length() < 80.0 && q.is_normalized() && (0.0..2.0).contains(&s), "{}: {:?} gives {o} {q} {s}", d.name, p.how);
+                    }
+                }
+            }
+            assert!((13.0..=130.0).contains(&moves_until(k as u16)));
+        }
+        assert!(seen.len() >= 15, "only {} sorts of motion are ever used", seen.len());
+        // noon is straight up, three is to the right of whoever stands before the clock (-x)
+        let hand = |h: f32| Motion::Hour.pose(&Now { hour: h, ..Default::default() }).expect("a hand").1 * Vec3::Y;
+        assert!(hand(12.0).y > 0.99 && hand(3.0).x < -0.99 && hand(6.0).y < -0.99);
+    }
+
     #[test]
     fn stations_are_modelled() {
         for (i, b) in BLOCKS.iter().enumerate() {

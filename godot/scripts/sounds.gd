@@ -88,8 +88,8 @@ func speak(e: Dictionary) -> void:
 
 ## Someone has sat down at an instrument.
 func tune(n: String, p: Vector3) -> void:
-	if n in ["play", "drum"]:
-		at("pop" if n == "play" else "thud", p, 0.8)
+	if n == "play":
+		at("pop", p, 0.8)
 		return
 	_song.global_position = p
 	_song.stop()

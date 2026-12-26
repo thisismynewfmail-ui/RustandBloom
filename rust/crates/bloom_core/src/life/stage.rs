@@ -832,8 +832,12 @@ impl Stage {
     /// Could they walk there from where they stand, without going round the houses? For places
     /// picked on a whim: the other side of a wall is near, and is not where anybody strolls to.
     pub(super) fn handy(&mut self, a: &Live, to: Vec3, most: usize) -> bool {
+        self.within_reach(a, to, 0.8, most)
+    }
+    /// The same, when getting so near will do.
+    pub(super) fn within_reach(&mut self, a: &Live, to: Vec3, ok: f32, most: usize) -> bool {
         let legs = self.legs(a);
-        self.space.path(&self.store, a.pos, to, 0.8, &legs, most).1
+        self.space.path(&self.store, a.pos, to, ok, &legs, most).1
     }
 
     /// A free bit of floor well inside a building, near something people use.

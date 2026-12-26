@@ -53,7 +53,7 @@ impl Stage {
         }
         let m = self.me();
         m.mood.fear = (m.mood.fear + 0.1 + how * 0.35).min(1.0);
-        self.events.push(Event::Sound { name: match q.kind { p::HUMMING_RADIO | p::PULSE_CLOCK | p::VEINED_KETTLE => "heart", p::ALARM => "groan", p::RAVEN => "crow", p::CAGE | p::IRON_MAIDEN | p::RESTRAINT | p::HOOK => "chain", _ => "flesh" }, at, loud: 0.4 });
+        self.events.push(Event::Sound { name: match q.kind { p::HUMMING_RADIO | p::PULSE_CLOCK | p::VEINED_KETTLE => "pulse", p::ALARM => "groan", p::RAVEN => "crow", p::CAGE | p::IRON_MAIDEN | p::RESTRAINT | p::HOOK => "chain", _ => "flesh" }, at, loud: 0.4 });
         self.start(q, 8.0);
         let say = |s: &str| Then::Say(s.to_string());
         let mut r = crate::rng::Rng::new(q.seed as u64 ^ 0xD4EAD);

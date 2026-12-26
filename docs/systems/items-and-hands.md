@@ -17,13 +17,14 @@ is `locked` cannot leave the bag.
 
 `Stage::aim` says what a line of sight meets (`Aim`). `verbs` lists what could be done with it, best first; `enact` does it
 and leaves a `Then` for the interface (open a box, sit, sleep, read). `place` in `bloom_godot/src/play.rs` is the other button:
-use what is in the hand on what is under the crosshair.
+use what is in the hand on what is under the crosshair. What furniture and goods are for, with a verb or in the hand, is
+`life/handle.rs`: [props](props.md).
 
 ## Adding to it
 
 * **An item, a recipe, a gift for new players:** the recipes in [EXTENDING](../EXTENDING.md).
 * **Something to do with something:** a `Verb` with its words, when it is offered in `verbs`, what it does in `with_person`,
-  `with_prop`, `with_block` or `with_beast`, and a gesture for the arms in `act` in `bloom_godot/src/play.rs`.
+  `handle`, `with_block` or `with_beast`, and what the arms do in `Verb::gesture`.
 * **A tool that is held down** (like hauling a chain): the button in `_hands` in `godot/scripts/player.gd`, a `#[func]` to say so,
   and a field in `You` for the simulation to read each step.
 

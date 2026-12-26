@@ -42,6 +42,8 @@ pub struct BloomWorld {
     pub sim: Option<Arc<Sim>>,
     pub cast: Option<Cast>,
     pub herd: crate::herd::Herd,
+    /// furniture with something moving in it
+    quick: crate::quick::Quick,
     /// something that went less than well in the making, told once
     slip: Arc<Mutex<String>>,
     pub engines: crate::herd::Engines,
@@ -554,7 +556,14 @@ impl BloomWorld {
         }
         tb.sway(dt as f32);
         drop(tb);
-        let wind = self.pinned.map_or_else(|| self.weather.as_ref().map_or(glam::Vec2::ZERO, |w| w.at(cam.x, cam.y, cam.z, &self.clock).wind), |l| l.wind);
+        let sky = self.pinned.or_else(|| self.weather.as_ref().map(|w| w.at(cam.x, cam.y, cam.z, &self.clock))).unwrap_or_default();
+        self.play.sky = sky;
+        let wind = sky.wind;
+        if let Some(t) = self.terrain.clone() {
+            let store = t.bind().store.clone();
+            let mut me: Gd<Node3D> = self.base().clone().upcast();
+            self.quick.show(dt as f32, conv::g3(cam), conv::g3(self.facing), self.clock.hour(), glam::Vec3::new(wind.x, 0.0, wind.y), &mut me, &t, &store);
+        }
         self.show_life(dt as f32, cam, self.facing, wind);
         left
     }

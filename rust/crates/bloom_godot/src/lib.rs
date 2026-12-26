@@ -11,6 +11,7 @@ mod marks;
 mod mind;
 mod play;
 mod powers;
+mod quick;
 mod rig;
 mod sim;
 mod sky;

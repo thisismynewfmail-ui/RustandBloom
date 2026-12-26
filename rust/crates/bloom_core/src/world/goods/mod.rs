@@ -2,7 +2,8 @@
 //!
 //! The pieces themselves are in the files beside this one, a function to a piece. `plain.rs` has
 //! what is in every house, in a form for each class, and `works.rs` those of them that open, run,
-//! burn or are used up; `purse.rs` and `small.rs` what the poor, the middling and the rich have
+//! burn or are used up; `gear.rs` has tools, machines and what stands in the street, `husk.rs`
+//! what the Husbandry keeps in its sheds; `purse.rs` and `small.rs` what the poor, the middling and the rich have
 //! for the same need; the nine after them what only one people has; `odd.rs` what nobody
 //! remembers buying. What each of them is for, and who has it, stands in the table in
 //! `world/props.rs`.
@@ -20,8 +21,10 @@ pub(crate) use super::props::{sheer, M, W};
 
 pub mod crown;
 pub mod deep;
+pub mod gear;
 pub mod grau;
 pub mod hearth;
+pub mod husk;
 pub mod kuro;
 pub mod metro;
 pub mod odd;

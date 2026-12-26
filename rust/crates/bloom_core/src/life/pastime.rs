@@ -73,9 +73,11 @@ impl Stage {
         }
         v.sort_by(|x, y| y.0.total_cmp(&x.0));
         let taken = |x: &Prop| self.near(x.pos.into(), 0.75).any(|s| s.id != a.id) || self.live.iter().flatten().any(|o| o.plan.iter().any(|s| matches!(s, Step::Handle { id, .. } | Step::Grab { id, .. } if *id == x.id)));
-        let q = v.into_iter().take(6).map(|v| v.1).find(|x| !taken(x))?;
-        let to = self.before(&q);
-        self.handy(a, to, 500).then_some(q)
+        let v: Vec<Prop> = v.into_iter().map(|v| v.1).filter(|x| !taken(x)).take(4).collect();
+        v.into_iter().find(|x| {
+            let to = self.before(x);
+            self.within_reach(a, to, if to == Vec3::from(x.pos) { 1.3 } else { 0.8 }, 500)
+        })
     }
 
     /// Where one stands to use it.
@@ -275,5 +277,142 @@ impl Society {
         if let Use::Dread(v) = u {
             q.mood.fear = (q.mood.fear + 0.1 * v).min(1.0);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::handle::tests::*;
+    use super::super::person::PLAYER;
+    use super::*;
+    use crate::world::props::DEFS;
+
+    fn somebody(st: &mut Stage, adult: bool, at: Vec3) -> Box<Live> {
+        let id = (20..6000).find(|i| { let q = st.soc.p(*i); q.adult(&st.soc.clock) == adult && q.alive() && q.age(&st.soc.clock) > 7.0 && !st.at.contains_key(i) }).expect("somebody");
+        let q = st.soc.p_mut(id);
+        q.need = Needs { food: 0.4, water: 0.4, sleep: 0.5, relief: 0.4, wash: 0.4, company: 0.4, fun: 0.4, comfort: 0.4, safety: 0.6, purpose: 0.4 };
+        Box::new(Live::new(id, at, 0.0, 1.6, 3))
+    }
+
+    /// Nothing in any room is there only to be looked at by the player: people use all of it,
+    /// and it does them good; or, some of it, no good at all.
+    #[test]
+    fn every_thing_is_of_use_to_people() {
+        let mut st = room();
+        let at = Vec3::new(4.5, 64.0, 2.5);
+        for (k, d) in DEFS.iter().enumerate() {
+            assert!(serves(d.what).iter().any(|s| s.1 != 0.0), "the {} is no use to anybody", d.name);
+            clear(&mut st);
+            let q = stand(&mut st, k as u16, at, 1.0);
+            let mut a = somebody(&mut st, true, at + Vec3::new(0.0, 0.0, -0.8));
+            let was = st.soc.p(a.id).need;
+            a.act = Act::None;
+            let mut acted = false;
+            for i in 0..400 {
+                a.t += 0.25;
+                if st.handling(&mut a, q.id, q.kind, at, q.yaw, 0.25) {
+                    break;
+                }
+                acted |= a.act != Act::None || a.anchored;
+                assert!(i < 399, "never done with the {}", d.name);
+            }
+            let is = st.soc.p(a.id).need;
+            assert!(serves(d.what).iter().any(|(n, v)| *v > 0.0 && is.get(n) > was.get(n)), "nobody is the better for the {}", d.name);
+            assert!(acted || gesture(k as u16).0 == Act::None, "nobody can see that they use the {}", d.name);
+            if let Use::Dread(_) = d.what {
+                assert!(is.safety < was.safety && a.heat.fear > 0.0, "the {} frightens nobody", d.name);
+            }
+            // what they had in their hands is back where it was
+            assert_eq!(a.hold, [0; 2]);
+            st.wind_down();
+            assert!(st.going.iter().all(|g| !g.held()), "{} was not put back", d.name);
+        }
+    }
+
+    /// Somebody with an evening to themselves and a room full of things does not stand in the
+    /// middle of it. They go from one to the next, and what they pick up they put down again.
+    #[test]
+    fn an_evening_in() {
+        let mut st = room();
+        let c = Vec3::new(8.5, 64.0, 8.5);
+        for (i, k) in [p::BOOKCASE, p::PIANO, p::CHESS, p::MIRROR, p::HEARTH, p::AQUARIUM].into_iter().enumerate() {
+            let w = i as f32 * std::f32::consts::TAU / 6.0;
+            stand(&mut st, k, c + Vec3::new(w.sin(), 0.0, w.cos()) * 4.0, 1.0);
+        }
+        stand(&mut st, p::ARMCHAIR, c, 1.0);
+        let t = stand(&mut st, p::TABLE, c + Vec3::X * 1.4, 1.0);
+        let h = props::top(t.kind, t.culture, t.tier).expect("a top").0;
+        let mug = stand(&mut st, p::MUG, Vec3::from(t.pos) + Vec3::Y * h, 1.0);
+        let mut a = somebody(&mut st, true, c + Vec3::Z * 1.5);
+        let id = a.id;
+        // at home for the evening
+        let home = st.soc.p(id).home.map(|h| (h.town, h.lot));
+        let now = st.soc.clock.t;
+        st.soc.errands[id as usize] = Some(Errand { goal: Goal::Rest, to: c.into(), lot: home, spot: u16::MAX, with: 0, set_out: now, arrive: now, until: now + 1e6, ..st.soc.errands[id as usize].clone().expect("they were up to something") });
+        a.plan = std::iter::once(Step::Stay(Stay::Mill)).collect();
+        a.arrived = true;
+        st.live.push(Some(a));
+        st.at.insert(id, st.live.len() - 1);
+        let was = st.soc.p(id).need;
+        let mut done: Vec<u16> = vec![];
+        let mut held = false;
+        for i in 0..(20 * 60 * 6) {
+            if i % 600 == 0 && std::env::var("SHOW").is_ok() {
+                let l = st.get(id).expect("still there");
+                eprintln!("{:3} s at {:.1} act {:?} t {:.1} sub {:.1} goal {:?} react {:?} whim {:?} plan {:?}", i / 20, l.pos, l.act, l.t, l.sub, l.goal, l.react, l.whim, l.plan);
+            }
+            st.time += 0.05;
+            st.sit_in(0.05);
+            st.wind_down();
+            let l = st.get(id).expect("still there");
+            held |= l.hold.contains(&goods(p::MUG)) && super::super::handle::tests::now(&st, mug.pos.into()).fill <= AWAY;
+            if let Some(Step::Handle { kind, .. }) = l.plan.front() {
+                if done.last() != Some(kind) {
+                    done.push(*kind);
+                }
+            }
+        }
+        let names: Vec<_> = done.iter().map(|k| DEFS[*k as usize].name).collect();
+        eprintln!("six minutes: {}", names.join(", "));
+        let mut sorts = done.clone();
+        sorts.sort();
+        sorts.dedup();
+        assert!(sorts.len() >= 4, "{names:?}");
+        let is = st.soc.p(id).need;
+        assert!(is.fun > was.fun + 0.1 || is.comfort > was.comfort + 0.1, "{was:?} {is:?}");
+        if sorts.contains(&p::MUG) {
+            assert!(held, "one sees them take it");
+        }
+    }
+
+    /// No drink, no pipe, no cards for money, and nothing made to hurt anybody, for the young.
+    #[test]
+    fn not_for_the_young() {
+        let mut st = room();
+        let c = Vec3::new(4.5, 64.0, 2.5);
+        for (i, (k, _)) in DEFS.iter().enumerate().filter(|(k, _)| props::grown(*k as u16)).enumerate() {
+            stand(&mut st, k as u16, c + Vec3::new((i % 9) as f32 - 4.0, 0.0, (i / 9) as f32 - 3.0), 1.0);
+        }
+        let mut kid = somebody(&mut st, false, c);
+        for _ in 0..40 {
+            assert!(st.diversion(&mut kid, 9.0, |_| true).is_none());
+        }
+        for g in [Goal::Drinkup, Goal::Drink, Goal::Eat] {
+            for _ in 0..60 {
+                let k = st.fare(kid.id, g, None);
+                assert!(!props::grown(k), "{}", DEFS[k as usize].name);
+            }
+        }
+        let mut old = somebody(&mut st, true, c);
+        assert!((0..40).any(|_| st.diversion(&mut old, 9.0, |_| true).is_some()));
+        // out of sight it is no different
+        let e = Errand { goal: Goal::Rest, ..st.soc.errands.iter().flatten().find(|e| e.lot.is_some()).cloned().expect("somebody is somewhere") };
+        for _ in 0..200 {
+            let was = st.soc.p(kid.id).mood.fear;
+            st.soc.dabble(kid.id, &e, 1.0);
+            assert_eq!(st.soc.p(kid.id).mood.fear, was);
+        }
+        assert!(st.soc.p(kid.id).need.comfort + st.soc.p(kid.id).need.fun > 0.9);
+        let _ = PLAYER;
     }
 }
