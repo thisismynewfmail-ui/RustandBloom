@@ -55,6 +55,7 @@ func _ready() -> void:
 		open("title")
 		_photograph_title()
 	elif args.has("play") or args.has("shot"):
+		Prefs.quiet = args.has("shot")
 		var opts := {"seed": int(args.get("seed", "5")), "view": int(args.get("view", "5"))}
 		if args.has("mind"):
 			# talk to a model at this address, for this run only
@@ -602,10 +603,17 @@ func _photograph() -> void:
 			world.garden(true)
 		for i in 70:
 			await get_tree().process_frame
+	var met := 0
 	if args.has("near"):
 		# walk up to somebody
 		var id: int = world.who_near(int(args["near"]))
+		met = id
 		var at: Vector3 = world.head_of(id)
+		var t1 := Time.get_ticks_msec()
+		while at == Vector3.ZERO and Time.get_ticks_msec() - t1 < 25000:
+			# still being made
+			await get_tree().process_frame
+			at = world.head_of(id)
 		if at != Vector3.ZERO:
 			var q: Vector3 = world.beside(id, float(args.get("off", "1.6")))
 			world.player_at(q)
@@ -614,6 +622,7 @@ func _photograph() -> void:
 			player.pitch = atan2(d.y - 0.1, Vector2(d.x, d.z).length())
 		for i in 40:
 			await get_tree().process_frame
+		print("walked up to ", world.person(id).get("role", "nobody"), " ", id, ", ", snappedf(world.head_of(id).distance_to(player.cam.global_position), 0.1), " m away")
 	if args.has("tour"):
 		await _tour()
 		return
@@ -623,7 +632,7 @@ func _photograph() -> void:
 			if args.has(k):
 				o[k] = int(args[k]) if String(args[k]).is_valid_int() else args[k]
 		if args.has("near") and not o.has("id"):
-			o["id"] = world.who_near(int(args["near"]))
+			o["id"] = met
 		for k in ["talk", "trade", "mirror"]:
 			if args.has(k):
 				o[k] = true

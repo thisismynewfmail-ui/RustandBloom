@@ -11,7 +11,7 @@ use bloom_core::anim::{Drive, Stance};
 use bloom_core::body::build::{self, PersonLook, PersonMesh};
 use bloom_core::body::skeleton::B;
 use bloom_core::life::item::{self, What};
-use bloom_core::life::live::{wrap, yaw_of};
+use bloom_core::life::live::{wrap, yaw_of, SWIVEL};
 use bloom_core::life::person::{Id, PLAYER};
 use bloom_core::mood::Mood;
 use bloom_core::life::space;
@@ -248,9 +248,15 @@ impl Cast {
                 let mut p = d.now.clone();
                 pos = p.pos;
                 yaw = d.yaw;
-                if matches!(p.stance, Stance::Stand | Stance::Crouch) {
-                    let t = wrap(yaw_of(c - pos) - d.yaw);
-                    yaw = d.yaw + t * (1.0 - (-dt * 5.0).exp());
+                let ease = 1.0 - (-dt * 5.0).exp();
+                match p.stance {
+                    Stance::Stand | Stance::Crouch | Stance::Floor | Stance::Kneel => yaw = d.yaw + wrap(yaw_of(c - pos) - d.yaw) * ease,
+                    // as far round on the chair as the chair allows, and the neck does the rest
+                    Stance::Sit => {
+                        let to = p.bearing + wrap(yaw_of(c - pos) - p.bearing).clamp(-SWIVEL, SWIVEL);
+                        yaw = d.yaw + wrap(to - d.yaw) * ease;
+                    }
+                    _ => {}
                 }
                 p.vel = Vec3::ZERO;
                 p.gaze = c;

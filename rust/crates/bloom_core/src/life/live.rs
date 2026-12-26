@@ -143,6 +143,8 @@ pub struct Live {
     pub tall: f32,
     pub touch: Touch,
     pub anchored: bool,
+    /// which way the seat faces, for turning back to
+    pub bearing: f32,
     // ---- going somewhere
     pub way: Vec<Way>,
     pub wi: usize,
@@ -221,6 +223,7 @@ impl Live {
             tall,
             touch: Touch::default(),
             anchored: false,
+            bearing: 0.0,
             way: vec![],
             wi: 0,
             goal: None,
@@ -305,6 +308,9 @@ pub fn dir_of(yaw: f32) -> Vec3 {
 pub fn yaw_of(d: Vec3) -> f32 {
     (-d.x).atan2(-d.z)
 }
+/// How far round one turns on a chair, either way.
+pub const SWIVEL: f32 = 0.95;
+
 pub fn wrap(a: f32) -> f32 {
     let t = std::f32::consts::TAU;
     (a + t * 0.5).rem_euclid(t) - t * 0.5

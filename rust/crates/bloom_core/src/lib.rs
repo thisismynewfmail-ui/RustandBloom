@@ -1,4 +1,6 @@
 //! Rust & Bloom simulation core. Knows nothing about Godot.
+// angles in poses and plans are drawn by eye; one that is close to a sixth of pi is not pi
+#![allow(clippy::approx_constant)]
 pub mod anim;
 pub mod body;
 pub mod civ;

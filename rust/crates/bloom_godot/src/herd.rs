@@ -42,23 +42,18 @@ pub struct Rig {
 }
 
 pub fn machine_material() -> Gd<ShaderMaterial> {
-    thread_local! {
-        static M: std::cell::OnceCell<Gd<ShaderMaterial>> = const { std::cell::OnceCell::new() };
-    }
-    M.with(|m| {
-        m.get_or_init(|| {
-            let mut m = ShaderMaterial::new_gd();
-            let mut l = ResourceLoader::singleton();
-            if let Some(s) = l.load("res://shaders/machine.gdshader").and_then(|r| r.try_cast::<Shader>().ok()) {
-                m.set_shader(&s);
-            }
-            if let Some(t) = l.load("res://assets/machines/husk.png").and_then(|r| r.try_cast::<Texture2D>().ok()) {
-                m.set_shader_parameter("atlas", &t.to_variant());
-            }
-            m
-        })
-        .clone()
-    })
+    let v = crate::kept::materials("machine", || {
+        let mut m = ShaderMaterial::new_gd();
+        let mut l = ResourceLoader::singleton();
+        if let Some(s) = l.load("res://shaders/machine.gdshader").and_then(|r| r.try_cast::<Shader>().ok()) {
+            m.set_shader(&s);
+        }
+        if let Some(t) = l.load("res://assets/machines/husk.png").and_then(|r| r.try_cast::<Texture2D>().ok()) {
+            m.set_shader_parameter("atlas", &t.to_variant());
+        }
+        vec![m]
+    });
+    v[0].clone()
 }
 
 impl Rig {

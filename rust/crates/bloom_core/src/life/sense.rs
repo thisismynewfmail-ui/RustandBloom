@@ -495,9 +495,7 @@ impl Stage {
             a.act = Act::None;
             return;
         };
-        if !a.anchored {
-            self.turn(a, yaw_of(s.pos - a.pos), dt);
-        }
+        self.face(a, yaw_of(s.pos - a.pos), dt);
         a.focus = Focus { at: s.eye, who: s.id, pull: 0.95, until: self.time + 0.3 };
         // speaking hands, listening heads
         if a.say.is_none() && a.act != Act::None && a.t > 2.2 {
@@ -603,9 +601,7 @@ impl Stage {
             }
             React::Gawk { at, who, t } => {
                 let at = self.shade(who).map_or(at, |s| s.pos);
-                if !a.anchored {
-                    self.turn(a, yaw_of(at - a.pos), dt);
-                }
+                self.face(a, yaw_of(at - a.pos), dt);
                 a.focus = Focus { at: at + Vec3::Y, who, pull: 1.2, until: self.time + 0.3 };
                 a.act = if a.heat.fear > 0.5 { Act::CoverUp } else { Act::None };
                 a.react = if t - dt <= 0.0 { a.act = Act::None; React::None } else { React::Gawk { at, who, t: t - dt } };

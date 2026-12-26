@@ -94,6 +94,8 @@ pub struct Puppet {
     pub hurt: [f32; 6],
     pub shock: f32,
     pub seat: f32,
+    /// which way the seat faces
+    pub bearing: f32,
     pub hold: [u16; 2],
     pub tall: f32,
 }
@@ -487,6 +489,7 @@ impl Stage {
             hurt: b.harm(),
             shock: b.shock,
             seat: a.seat,
+            bearing: a.bearing,
             hold: a.hold,
             tall: a.tall,
         }
@@ -997,6 +1000,7 @@ impl Stage {
         a.vel = Vec3::ZERO;
         a.seat = h;
         a.stance = st;
+        a.bearing = yaw;
         a.anchored = true;
         a.halt();
     }
@@ -1059,6 +1063,9 @@ impl Stage {
         } else if a.chat.is_some() {
             self.converse(a, dt);
         } else {
+            if a.anchored && a.stance == Stance::Sit {
+                self.turn(a, a.bearing, dt * 0.6);
+            }
             want = self.follow_plan(a, dt);
         }
         self.drift(a, want, dt);
@@ -1673,6 +1680,16 @@ impl Stage {
         d.abs() < 0.12
     }
 
+    /// The same for whoever it is and however they are: on a chair one swivels only so far.
+    pub fn face(&mut self, a: &mut Live, yaw: f32, dt: f32) {
+        if !a.anchored {
+            self.turn(a, yaw, dt);
+        } else if a.stance == Stance::Sit {
+            let to = a.bearing + wrap(yaw - a.bearing).clamp(-SWIVEL, SWIVEL);
+            self.turn(a, to, dt * 0.6);
+        }
+    }
+
     /// Bodies obey the world: walls, gravity, water and each other.
     fn drift(&mut self, a: &mut Live, want: Vec3, dt: f32) {
         if a.anchored {
@@ -1842,5 +1859,31 @@ mod tests {
             st.drift(&mut a, v, 0.05);
         }
         assert!((a.pos - to).length() < 1.5, "still at {} in {:?}, water {}", a.pos, a.stance, a.touch.water);
+    }
+
+    /// Spoken to from behind, one swivels as far as the chair allows, and turns back after.
+    #[test]
+    fn turning_round_on_a_chair() {
+        use super::super::ropes::tests::floor;
+        use super::super::society::tests::world;
+        let mut st = Stage::new(world(5), floor());
+        let mut a = Live::new(30, Vec3::new(4.5, 66.0, 2.5), 0.0, 1.6, 3);
+        st.mount(&mut a, Vec3::new(4.5, 66.0, 2.5), 1.0, 0.45, Stance::Sit);
+        for _ in 0..60 {
+            st.face(&mut a, 1.0 + 2.9, 0.05);
+        }
+        assert!((wrap(a.yaw - 1.0) - SWIVEL).abs() < 0.03, "{}", a.yaw);
+        for _ in 0..60 {
+            let home = a.bearing;
+            st.turn(&mut a, home, 0.03);
+        }
+        assert!(wrap(a.yaw - 1.0).abs() < 0.03 && a.anchored);
+        // on their feet they simply turn
+        a.anchored = false;
+        a.stance = Stance::Stand;
+        for _ in 0..60 {
+            st.face(&mut a, -2.0, 0.05);
+        }
+        assert!(wrap(a.yaw + 2.0).abs() < 0.03);
     }
 }
