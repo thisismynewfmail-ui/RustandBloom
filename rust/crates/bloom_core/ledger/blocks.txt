@@ -290,3 +290,240 @@ ochre awning
 rendering drum
 floodgate
 raised floodgate
+cream ashlar
+white ashlar
+grey ashlar
+rose ashlar
+rusticated stone
+grey rusticated stone
+dark rusticated stone
+dentil course
+white dentil course
+dark dentil course
+carved frieze
+gilt frieze
+dark frieze
+capital
+dark capital
+gilt capital
+stone face
+dark stone face
+stone balustrade
+dark balustrade
+wrought iron
+carved lattice
+blind arcade
+quatrefoil panel
+diapered brick
+banded brick
+long brick
+ivory brick
+green glazed brick
+white glazed brick
+oxblood glazed brick
+lapis glazed brick
+white clapboard
+blue clapboard
+red clapboard
+green clapboard
+yellow clapboard
+teal clapboard
+black clapboard
+peeling clapboard
+dark board and batten
+red board and batten
+tarred board and batten
+pale board and batten
+green shutter
+blue shutter
+red shutter
+white shutter
+brick-filled frame
+curved frame
+coffered ceiling
+white coffered ceiling
+starry coffered ceiling
+red damask
+green damask
+blue damask
+gold damask
+stained wallpaper
+striped wallpaper
+oak herringbone
+dark herringbone
+herringbone brick
+herringbone stone
+star tile
+blue painted tile
+encaustic tile
+octagon tile
+terracotta tile
+slate tile
+woven carpet
+green carpet
+grey carpet
+bordered rug
+tread plate
+clay roof tile
+mossy roof tile
+jade roof tile
+ash-grey roof tile
+zinc roofing
+patinated copper roofing
+fish-scale slate
+red fish-scale tile
+harlequin roof tile
+mossy thatch
+living roof
+solar panel
+travertine
+weathering steel
+board-marked concrete
+ribbed concrete
+steel fins
+timber fins
+planted wall
+blue glass
+bronze glass
+green glass
+plate glass
+curtained window
+draped window
+frosted glass
+amber leaded glass
+lancet window
+rose window
+roller shutter
+tagged shutter
+machine cladding
+pale machine cladding
+rusted machine cladding
+air conditioner
+cable run
+pink sign writing
+pink vertical sign writing
+cyan sign writing
+cyan vertical sign writing
+amber sign writing
+amber vertical sign writing
+red sign writing
+green sign writing
+painted sign writing
+noodle advertisement
+watching advertisement
+drink advertisement
+carp advertisement
+lotus advertisement
+chemist's light
+blue lamp wall
+rose lamp wall
+white lamp wall
+amber light bar
+green light bar
+white light bar
+namako wall
+kumiko screen
+painted screen
+bamboo wall
+black lacquer
+riveted iron
+gauge board
+brass pipework
+pit prop
+tarred planks
+red hull planking
+green hull planking
+driftwood
+barnacled stone
+bale of rope
+sailcloth
+adobe
+limewashed adobe
+glazed beast
+glazed rosettes
+painted writing
+bone inlay
+reed matting
+gilt panel
+plank door
+blue door
+black door
+white door
+gilded door
+shop door
+slate
+mossy rock
+lichened rock
+red mesa rock
+cream mesa rock
+violet mesa rock
+ochre mesa rock
+gneiss
+obsidian
+cinder rock
+red cinder
+dripstone
+cracked magma
+blue crystal
+green crystal
+ash
+cracked earth
+peat
+fallen leaves
+needle litter
+frozen soil
+mycelium
+podzol
+glowing moss
+salt crust
+glacier ice
+red mushroom cap
+blue mushroom cap
+mushroom stem
+redwood log
+pine log
+willow log
+jungle log
+mangrove log
+acacia log
+jacaranda log
+bamboo
+cactus
+willow leaves
+broad leaves
+pine needles
+redwood needles
+acacia leaves
+olive leaves
+jacaranda blossom
+golden leaves
+crimson leaves
+bamboo leaves
+mangrove leaves
+flowering leaves
+heather
+bluebells
+foxglove
+iris
+white lily
+spider lily
+hydrangea
+peony
+wild rose
+thistle
+pampas grass
+clover
+snowdrops
+crocus
+agave
+aloe
+brown mushroom
+bone flower
+eye stalk
+hanging moss
+glowing vine
+kelp
+seagrass
+rose coral
+flame coral
+violet coral

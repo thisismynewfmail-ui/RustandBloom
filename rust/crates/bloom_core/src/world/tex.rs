@@ -10,6 +10,9 @@ use crate::rng::{hash01, hash_str, Rng};
 use rustc_hash::FxHashMap;
 use std::sync::OnceLock;
 
+mod build;
+mod wild;
+
 pub const N: i32 = 32;
 pub const TINT: u8 = 200;
 pub const GLOW: u8 = 245;
@@ -228,6 +231,12 @@ impl P {
             }
             if (x == joint + 2 || x == joint - 2) && (ly == h / 2) {
                 t -= 2.4; // nail
+            }
+            // a knot in every third board, the grain running round it
+            if p.h(piece, 7, 1) < 0.34 && h >= 6 {
+                let k = ((p.h(piece, 8, 1) * 24.0) as i32 + 4, h / 2);
+                let d = (((x - k.0) as f32) * 0.6).hypot((ly - k.1) as f32);
+                t += if d < 1.0 { -2.6 } else if d < 2.0 { 0.9 } else if d < 2.8 { -0.9 } else { 0.0 };
             }
             r.at(t.round() as i32)
         });
@@ -620,7 +629,9 @@ textures! {
     // ---- ground
     "grass_top" => |p| { let r = Ramp::new(hx(0xBDBDBD), 0.052, 0.0); p.each(|p, x, y| {
         let v = p.n(x, y, 7, 1) * 0.5 + p.h(x / 2, y / 2, 2) * 0.5; let b = p.h(x / 2, y / 3, 3);
-        r.at((3.0 + (v - 0.5) * 5.4 + if b > 0.9 { 1.6 } else if b < 0.08 { -1.4 } else { 0.0 }).round() as i32).a(TINT) }) };
+        // tufts: short strokes standing in the lighter patches, a hollow here and there
+        let tuft = p.h(x, y / 4, 5) > 0.80 && v > 0.46; let hollow = p.n(x, y, 9, 6) < 0.24;
+        r.at((3.0 + (v - 0.5) * 5.0 + if tuft { 1.5 } else { 0.0 } - if hollow { 1.5 } else { 0.0 } + if b > 0.92 { 1.4 } else if b < 0.08 { -1.3 } else { 0.0 }).round() as i32).a(TINT) }) };
     "grass_side" => |p| { p.soil(hx(0x82603F), 1.0, 0.05); let r = Ramp::new(hx(0xBDBDBD), 0.055, 0.0); let s = p.s;
         for x in 0..N { let d = 5 + (hash01(s, &[(x / 2) as i64, 31]) * 6.0) as i32; for y in 0..d { let t = 4 - (y * 3 / d) + (hash01(s, &[(x / 2) as i64, (y / 2) as i64]) * 2.0) as i32 - 1; p.c.put(x, y, r.at(t).a(TINT)); } } };
     "dirt" => |p| p.soil(hx(0x82603F), 1.0, 0.05);
@@ -640,16 +651,16 @@ textures! {
     "ichor" => |p| p.each(|p, x, y| { let v = p.n(x, y * 2, 5, 1); let c = hx(0x3A0E14).mix(hx(0x8E1F28), (v * 1.5 - 0.3).clamp(0.0, 1.0)); [c.0, c.1, c.2, 235] });
     "lava" => |p| p.each(|p, x, y| { let v = p.n(x, y, 5, 1) * 0.7 + p.n(x, y, 11, 2) * 0.3; hx(0x7E1A08).mix(hx(0xFFC23A), (v * 1.7 - 0.45).clamp(0.0, 1.0)).a(GLOW) });
     // ---- rock
-    "stone" => |p| p.stone(hx(0x86868A), 1.0);
-    "deepstone" => |p| p.stone(hx(0x4C4E57), 1.0);
+    "stone" => |p| p.facets(hx(0x85868A), 4, 0.72, 0.055);
+    "deepstone" => |p| { p.facets(hx(0x4A4D57), 5, 0.80, 0.06); p.over(|p, x, y, c| if (p.n(x, y * 2, 5, 7) - 0.5).abs() < 0.03 { c.scale(0.8) } else { c }) };
     "granite" => |p| { p.soil(hx(0x9C7466), 0.8, 0.10); };
-    "basalt" => |p| p.stone(hx(0x4A4648), 1.2);
-    "limestone" => |p| p.stone(hx(0xC2B79C), 0.7);
+    "basalt" => |p| { let r = Ramp::new(hx(0x47454A), 0.055, 0.2); p.paint(|p, x, y| { let l = wrap(x + (p.h(0, y / 11, 3) * 2.0) as i32) % 8; r.at(([0, 5, 4, 3, 3, 2, 2, 1][l as usize]) + (p.n(x, y, 7, 1) > 0.6) as i32 - (y % 16 == (x / 8) * 5 % 16) as i32 * 2) }) };
+    "limestone" => |p| { p.facets(hx(0xC4B99E), 4, 0.42, 0.05); p.over(|p, x, y, c| if p.h(x / 2, y / 2, 9) > 0.975 { c.scale(0.80) } else { c }) };
     "sandstone" => |p| { p.stone(hx(0xD8C492), 0.6); p.over(|_, _, y, c| if y % 11 == 0 { c.scale(0.88) } else { c }) };
     "red_sandstone" => |p| { p.stone(hx(0xB86C3E), 0.7); p.over(|_, _, y, c| if y % 9 == 0 { c.scale(0.86) } else { c }) };
     "marble" => |p| { p.plaster(hx(0xE9E6E2), 0.6); p.over(|p, x, y, c| { let v = (p.n(x + y / 2, y, 4, 9) - 0.5).abs(); if v < 0.02 { hx(0xA9A6AE) } else if v < 0.045 { c.scale(0.92) } else { c } }) };
     "black_marble" => |p| { p.plaster(hx(0x2B2A30), 1.0); p.over(|p, x, y, c| { let v = (p.n(x + y / 2, y, 4, 9) - 0.5).abs(); if v < 0.018 { hx(0xC9BFA6) } else { c } }) };
-    "chalk" => |p| p.stone(hx(0xE2DFD4), 0.5);
+    "chalk" => |p| p.facets(hx(0xE2DFD4), 5, 0.30, 0.04);
     "cobble" => |p| p.cobble(hx(0x88888A), hx(0x55555A), 5);
     "mossy_cobble" => |p| { p.cobble(hx(0x82857C), hx(0x4E5648), 5); p.over(|p, x, y, c| if p.n(x, y, 6, 8) > 0.60 { c.mix(hx(0x5C7434), 0.75) } else { c }) };
     "deep_cobble" => |p| p.cobble(hx(0x565862), hx(0x2F3038), 5);
@@ -748,22 +759,22 @@ textures! {
     "log_top" => |p| p.rings(hx(0xB8925C), hx(0x5C4430));
     "dark_top" => |p| p.rings(hx(0x7A5638), hx(0x33251C));
     "beam" => |p| { p.bark(hx(0x5E4028), hx(0x34221A), 0.5); };
-    "door_oak" => |p| p.panel(hx(0xA07848), 2, 2);
-    "door_dark" => |p| p.panel(hx(0x4E3424), 2, 2);
-    "door_red" => |p| p.panel(hx(0x8E2C28), 2, 2);
-    "door_green" => |p| p.panel(hx(0x3E6A52), 2, 2);
+    "door_oak" => |p| p.door(hx(0xA07848), 1, false);
+    "door_dark" => |p| p.door(hx(0x4E3424), 2, false);
+    "door_red" => |p| p.door(hx(0x8E2C28), 1, false);
+    "door_green" => |p| p.door(hx(0x3E6A52), 1, false);
     "panel_oak" => |p| p.panel(hx(0x9C7244), 1, 1);
     "panel_dark" => |p| p.panel(hx(0x5A3A28), 1, 1);
     "panel_white" => |p| p.panel(hx(0xDAD5CB), 1, 1);
     // ---- roofs
-    "roof_red" => |p| p.shingle(hx(0xB04A34), 8, 8, true);
-    "roof_rust" => |p| p.shingle(hx(0x8E4A30), 8, 8, true);
+    "roof_red" => |p| p.barrel_tile(hx(0xAE4632));
+    "roof_rust" => |p| { p.barrel_tile(hx(0x8E4C34)); p.over(|p, x, y, c| if p.n(x, y, 5, 8) > 0.70 { c.mix(hx(0x5E5A3E), 0.45) } else { c }) };
     "roof_brown" => |p| p.shingle(hx(0x7A5236), 8, 11, false);
     "roof_slate" => |p| p.shingle(hx(0x565C68), 8, 11, false);
-    "roof_blue" => |p| p.shingle(hx(0x3E5C84), 8, 8, true);
-    "roof_black" => |p| p.shingle(hx(0x32343C), 8, 8, true);
+    "roof_blue" => |p| p.barrel_tile(hx(0x3A587E));
+    "roof_black" => |p| p.barrel_tile(hx(0x34363F));
     "roof_copper" => |p| p.shingle(hx(0x5CA68E), 8, 16, false);
-    "roof_gold" => |p| p.shingle(hx(0xE0AE2E), 8, 8, true);
+    "roof_gold" => |p| p.barrel_tile(hx(0xE0AE2E));
     "roof_wood" => |p| p.shingle(hx(0x8E7656), 8, 6, false);
     "thatch" => |p| p.straw(hx(0xC0A05A), true);
     "hay" => |p| p.straw(hx(0xD4B24C), false);
@@ -903,12 +914,12 @@ textures! {
     "corn_2" => |p| { p.blades(7, 26.0, 31.0, hx(0x6E9A3C), false, 6.0); for x in [9, 20] { p.c.rect(x, 12, 4, 9, hx(0xEBC43E)); p.c.rect(x + 3, 12, 1, 9, hx(0xB88E2A)); } };
     "vinecrop_2" => |p| { p.blades(10, 16.0, 28.0, hx(0x5A8A36), false, 6.0); for (x, y) in [(6, 14), (14, 20), (22, 12), (18, 25), (9, 24)] { p.c.rect(x, y, 4, 4, hx(0xD8382E)); p.c.set(x, y, hx(0xF08A78)); } };
     // ---- leaves
-    "leaves_oak" => |p| p.leaves(0.24, None, None);
-    "leaves_birch" => |p| p.leaves(0.28, None, None);
-    "leaves_spruce" => |p| p.leaves(0.18, Some(hx(0x2C5748)), Some(hx(0x4E8468)));
-    "leaves_cherry" => |p| p.leaves(0.18, Some(hx(0xEDA8C4)), Some(hx(0xFBE0EA)));
-    "leaves_maple" => |p| p.leaves(0.22, Some(hx(0xD8722A)), Some(hx(0xE8B03A)));
-    "leaves_palm" => |p| p.leaves(0.30, None, None);
+    "leaves_oak" => |p| p.bough(None, 7, 0.24, 0, None);
+    "leaves_birch" => |p| p.bough(None, 8, 0.30, 0, None);
+    "leaves_spruce" => |p| p.bough(Some(hx(0x2E5A4A)), 8, 0.20, 1, Some((hx(0x4E8468), 0.18)));
+    "leaves_cherry" => |p| p.bough(Some(hx(0xEDA2C2)), 7, 0.20, 0, Some((hx(0xFCE6EF), 0.40)));
+    "leaves_maple" => |p| p.bough(Some(hx(0xD26A26)), 7, 0.22, 0, Some((hx(0xEBB03A), 0.28)));
+    "leaves_palm" => |p| p.bough(None, 6, 0.36, 2, None);
     "hedge" => |p| p.leaves(0.0, None, None);
     "flower_box" => |p| p.leaves(0.05, Some(hx(0x5E8E3A)), Some(hx(0xE8485A)));
     // ---- the Husbandry
@@ -1016,11 +1027,16 @@ fn art(p: &mut P, k: i32) {
     });
 }
 
+/// Every painting there is: the first ones here, then what is built with and what grows.
+fn every() -> impl Iterator<Item = &'static (&'static str, Paint)> {
+    LIST.iter().chain(build::LIST).chain(wild::LIST)
+}
+
 /// All textures in layer order.
 pub fn all() -> &'static Vec<Canvas> {
     static A: OnceLock<Vec<Canvas>> = OnceLock::new();
     A.get_or_init(|| {
-        LIST.iter()
+        every()
             .map(|(n, f)| {
                 let mut p = P::new(n);
                 f(&mut p);
@@ -1035,35 +1051,35 @@ pub fn all() -> &'static Vec<Canvas> {
 /// it says otherwise.
 fn feel(name: &str) -> (f32, f32, f32) {
     let is = |v: &[&str]| v.iter().any(|k| name.starts_with(k));
-    if is(&["glass", "ice", "water", "bio_membrane", "ichor"]) {
+    if is(&["glass", "ice", "glacier", "water", "bio_membrane", "ichor"]) {
         (0.5, 0.10, 0.0)
-    } else if is(&["gold", "brass", "coin", "roof_gold"]) {
+    } else if is(&["gold", "gilt", "brass", "coin", "roof_gold", "pipes_brass", "frieze_gold", "capital_gold"]) {
         (1.3, 0.30, 1.0)
-    } else if is(&["brushed", "steel", "iron", "copper", "dial", "burner", "bars", "grate", "chain", "ledger_brass"]) {
+    } else if is(&["brushed", "steel", "iron", "copper", "dial", "burner", "bars", "grate", "chain", "ledger_brass", "fin_steel", "tread_plate", "wrought", "ac_unit"]) {
         (1.5, 0.44, 0.9)
-    } else if is(&["verdigris", "roof_copper", "corrugated_rust", "rust_"]) {
+    } else if is(&["verdigris", "roof_copper", "roof_patina", "corten", "greeble_rust", "riveted", "corrugated_rust", "rust_"]) {
         (1.9, 0.78, 0.35)
-    } else if is(&["corrugated", "vent", "pipes", "hazard", "circuit", "screen", "cladding_black", "cladding_red"]) {
+    } else if is(&["corrugated", "vent", "pipes", "hazard", "circuit", "screen", "cladding_black", "cladding_red", "greeble", "roller", "roof_zinc", "gauges", "cables", "led_", "glyph_", "ad_"]) {
         (1.7, 0.46, 0.55)
-    } else if is(&["marble", "black_marble", "terrazzo", "tile_", "ceramic", "piano"]) && !name.ends_with("brick") {
+    } else if is(&["marble", "black_marble", "terrazzo", "tile_", "ceramic", "piano", "glaze", "solar", "obsidian", "salt_crust"]) && !name.ends_with("brick") {
         (0.8, 0.20, 0.0)
-    } else if is(&["red_lacquer", "parquet", "cladding", "plastic", "wax", "wainscot", "panel_"]) {
+    } else if is(&["red_lacquer", "lacquer", "parquet", "herring_oak", "herring_dark", "bone_inlay", "coffer", "travertine", "cladding", "plastic", "wax", "wainscot", "panel_"]) {
         (1.2, 0.40, 0.0)
     } else if is(&["bio_", "meat", "hide", "skull", "ore_marrow"]) {
         (2.2, 0.34, 0.12)
-    } else if is(&["crystal"]) {
+    } else if is(&["crystal", "shroom_blue"]) {
         (2.4, 0.16, 0.2)
     } else if is(&["roof_", "leather", "terracotta", "door_"]) {
         (2.2, 0.62, 0.0)
-    } else if is(&["cobble", "mossy_cobble", "deep_cobble", "field_stone", "gravel", "bark"]) || name.ends_with("_log") {
+    } else if is(&["cobble", "mossy_cobble", "deep_cobble", "field_stone", "gravel", "bark", "barnacles", "cinder", "moss_rock", "lichen_rock", "slate_rock", "cracked_earth", "rustic", "blind_arch", "quatrefoil"]) || name.ends_with("_log") {
         (2.6, 0.84, 0.0)
-    } else if name.contains("brick") || is(&["paver", "plaza", "curb", "sandstone_glyph", "gothic_trim", "stone_trim", "column", "concrete_panel"]) {
+    } else if name.contains("brick") || is(&["paver", "plaza", "curb", "sandstone_glyph", "gothic_trim", "stone_trim", "column", "concrete_panel", "dressed", "dentil", "frieze", "capital", "medallion", "baluster", "herring_", "namako", "concrete_rib", "board_concrete"]) {
         (2.2, 0.76, 0.0)
-    } else if name.ends_with("_planks") || is(&["beam", "crate", "barrel", "frame", "sign", "books"]) {
+    } else if name.ends_with("_planks") || is(&["beam", "crate", "barrel", "frame", "sign", "books", "siding", "batten", "shutter", "tarred", "hull", "driftwood", "mashrab", "mine_timber", "fin_wood"]) {
         (1.8, 0.70, 0.0)
     } else if is(&["snow"]) {
         (0.7, 0.88, 0.0)
-    } else if is(&["cloth", "wool", "fur", "fleece", "carpet", "gingham", "awning", "plume", "thatch", "hay", "tatami", "leaves", "hedge", "moss"]) {
+    } else if is(&["cloth", "wool", "fur", "fleece", "carpet", "gingham", "awning", "plume", "thatch", "roof_moss", "roof_sedum", "hay", "tatami", "reed_mat", "rug", "damask", "paper", "rope", "sailcloth", "leaves", "hedge", "moss", "green_wall", "litter", "needles"]) {
         (1.4, 0.97, 0.0)
     } else {
         (1.8, 0.92, 0.0)
@@ -1077,7 +1093,8 @@ pub fn shuffles(layer: u16) -> bool {
     M.get_or_init(|| {
         let set = [
             "grass_top", "grass_side", "dirt", "coarse_dirt", "mud", "sand", "red_sand", "clay", "moss", "snow", "stone", "deepstone", "granite", "basalt", "limestone",
-            "chalk", "marble", "black_marble", "concrete", "concrete_dark", "concrete_white", "asphalt", "terrazzo", "carpet_office", "hedge", "bio_flesh", "bio_vein", "bio_bone",
+            "chalk", "marble", "black_marble", "slate_rock", "moss_rock", "lichen_rock", "obsidian", "cinder", "cinder_red", "magma", "ash", "salt_crust", "cracked_earth", "peat", "podzol", "litter",
+            "needles", "glacier", "frost_soil", "glow_moss", "mycelium", "green_wall", "concrete", "concrete_dark", "concrete_white", "asphalt", "terrazzo", "carpet_office", "hedge", "bio_flesh", "bio_vein", "bio_bone",
         ];
         names().map(|n| set.contains(&n) || n.starts_with("plaster_") || n.starts_with("leaves_") || n.starts_with("ore_")).collect()
     })[layer as usize]
@@ -1087,7 +1104,7 @@ pub fn shuffles(layer: u16) -> bool {
 /// is level), how rough it is, how much of a metal. Read out of the painting itself: what is
 /// painted lighter stands higher, which is how masonry, planks and tiles are painted here.
 pub fn relief() -> Vec<Canvas> {
-    LIST.iter()
+    every()
         .zip(all())
         .map(|((name, _), c)| {
             let (deep, rough, metal) = feel(name);
@@ -1120,13 +1137,13 @@ pub fn relief() -> Vec<Canvas> {
 }
 
 pub fn names() -> impl Iterator<Item = &'static str> {
-    LIST.iter().map(|x| x.0)
+    every().map(|x| x.0)
 }
 
 /// Layer index of a texture. Unknown names are a programming error.
 pub fn id(name: &str) -> u16 {
     static M: OnceLock<FxHashMap<&'static str, u16>> = OnceLock::new();
-    let m = M.get_or_init(|| LIST.iter().enumerate().map(|(i, x)| (x.0, i as u16)).collect());
+    let m = M.get_or_init(|| every().enumerate().map(|(i, x)| (x.0, i as u16)).collect());
     *m.get(name).unwrap_or_else(|| panic!("no texture called {name:?}"))
 }
 

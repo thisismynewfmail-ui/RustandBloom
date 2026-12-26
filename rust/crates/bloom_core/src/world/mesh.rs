@@ -464,7 +464,20 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                         let above = ft[id(nb(4)) as usize].kind == Kind::Liquid;
                         let top = if above { 1.0 } else { 0.875 - (m & 7) as f32 * 0.11 };
                         let b = [0.0, 0.0, 0.0, 1.0, top, 1.0];
-                        piece(&mut out.blend, &p, &cell, at, &b, q.layers, fl, [255; 3], |i| {
+                        // a plant that stands under water: the water, and the plant in it
+                        let sunk = q.flags & f::CUT != 0;
+                        let layers = if sunk { [super::tex::id("water"); 3] } else { q.layers };
+                        if sunk {
+                            let a = h(4) * 3.0;
+                            for k in 0..2 {
+                                let q2 = a + k as f32 * std::f32::consts::FRAC_PI_2;
+                                let d = Vec3::new(q2.cos(), 0.0, q2.sin()) * 0.48;
+                                let c = Vec3::new(0.5 + (h(2) - 0.5) * 0.2, 0.0, 0.5 + (h(3) - 0.5) * 0.2);
+                                let v = [c - d + Vec3::Y, c - d, c + d, c + d + Vec3::Y];
+                                out.plant.quad(v.map(|t| t + o), Vec3::Y, [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]], q.layers[0], [F_SWAY, 0, 0, F_SWAY], v.map(|t| cell.at(t.x, t.y, t.z)), [1.0; 4], [255; 3]);
+                            }
+                        }
+                        piece(&mut out.blend, &p, &cell, at, &b, layers, fl, [255; 3], |i| {
                             let n = nb(i);
                             full_opaque(n) || ft[id(n) as usize].kind == Kind::Liquid
                         });
@@ -511,7 +524,9 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                     Kind::Door => {
                         boxes(s, 0, &mut bx);
                         let t = if q.flags & f::CUT != 0 { &mut out.cut } else if id(s) == DOOR_GLASS || id(s) == DOOR_BIO { &mut out.blend } else { &mut out.solid };
-                        piece(t, &p, &cell, at, &bx[0], q.layers, fl | F_MODEL, [255; 3], |_| false);
+                        // the upper half has a face of its own
+                        let face = q.layers[if m & 8 != 0 { 0 } else { 1 }];
+                        piece(t, &p, &cell, at, &bx[0], [face; 3], fl | F_MODEL, [255; 3], |_| false);
                         if m & 8 == 0 {
                             // handle, on the lower half
                             let b = bx[0];
