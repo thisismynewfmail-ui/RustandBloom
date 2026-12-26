@@ -965,8 +965,8 @@ impl Planner<'_> {
                 let (x, z) = (self.s.x + self.r.int(-k, k - sw), self.s.z + self.r.int(-k, k - sd));
                 let s = Stand { x, y: 0, z, rot: f as u8, w, d };
                 let (mut lo, mut hi, mut ok) = (i16::MAX, i16::MIN, true);
-                'ground: for v in (0..d).step_by(2) {
-                    for u in (0..w).step_by(2) {
+                'ground: for v in (0..d).step_by(2).chain([d - 1]) {
+                    for u in (0..w).step_by(2).chain([w - 1]) {
                         let (px, pz) = s.cell(u, v);
                         let Some(i) = self.i(px, pz).filter(|i| matches!(self.t.tile[*i], WILD | WALK) && !self.t.wet[*i]) else { ok = false; break 'ground };
                         lo = lo.min(self.t.h2[i]);
@@ -1023,8 +1023,9 @@ impl Planner<'_> {
                 // front rows on land, the rest over water (except the light, which likes a point)
                 let (mut good, mut bad, mut taken) = (0, 0, false);
                 let mut level = 0;
-                for v in (0..d).step_by(3) {
-                    for u in (0..w).step_by(3) {
+                // (every third row will do, and the last)
+                for v in (0..d).step_by(3).chain([d - 1]) {
+                    for u in (0..w).step_by(3).chain([w - 1]) {
                         let (px, pz) = s.cell(u, v);
                         let Some(i) = self.i(px, pz) else { taken = true; continue };
                         taken |= !matches!(self.t.tile[i], WILD | WALK);
@@ -1434,6 +1435,25 @@ mod tests {
         eprintln!("{n} towns in {:.0} ms, slowest {} at {:.0} ms", t0.elapsed().as_secs_f32() * 1e3, worst.1, worst.0);
         if let Some(s) = kinds.get(&(0, Kind::Village as u8)) {
             eprintln!("{}\n{}", s.name, plan_town(&m, s, &[(1.0, 0.1), (-0.2, -1.0)]).sketch());
+        }
+    }
+
+    /// Every town of the sea people, in three worlds: nothing stands on anything else.
+    #[test]
+    fn harbours_have_room() {
+        for seed in [3u64, 5, 21] {
+            let m = Map::generate(seed);
+            let h = History::write(&m);
+            for s in h.living().filter(|p| p.culture == SALT) {
+                let t = plan_town(&m, s, &[(1.0, 0.0), (0.0, -1.0)]);
+                for (i, a) in t.lots.iter().enumerate() {
+                    for b in t.lots[..i].iter().filter(|b| b.plot == 0 || b.plot != a.plot) {
+                        let ((aw, ad), (bw, bd)) = (a.stand.span(), b.stand.span());
+                        let hit = a.stand.x < b.stand.x + bw && b.stand.x < a.stand.x + aw && a.stand.z < b.stand.z + bd && b.stand.z < a.stand.z + ad;
+                        assert!(!hit, "seed {seed}, {}: {} on {}", s.name, a.arch().name, b.arch().name);
+                    }
+                }
+            }
         }
     }
 }
