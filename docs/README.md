@@ -20,6 +20,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [memory of places](systems/memory-of-places.md) ·
 [memory of people and events](systems/memory-of-events.md) ·
 [senses](systems/senses.md) ·
+[walking and finding the way](systems/walking.md) ·
 [noticing one is held](systems/awareness.md) ·
 [company and solitude](systems/company.md) ·
 [feelings and showing them](systems/emotion.md) ·

@@ -113,7 +113,7 @@ impl Haunt {
 pub fn good_for(g: Goal) -> &'static str {
     match g {
         Goal::Eat => "food", Goal::Drink => "water", Goal::Drinkup => "drink", Goal::Shop => "shopping", Goal::Fun => "fun", Goal::Read => "books", Goal::Wash => "washing", Goal::Heal => "doctoring",
-        Goal::Worship => "quiet prayer", Goal::Rest => "sitting down", Goal::Play => "games", Goal::Stroll => "walking", Goal::Work => "work", Goal::Learn => "learning", Goal::Relieve => "certain needs", Goal::Guard | Goal::Report => "help",
+        Goal::Worship => "quiet prayer", Goal::Rest => "sitting down", Goal::Play => "games", Goal::Stroll => "walking", Goal::Work => "work", Goal::Learn => "learning", Goal::Relieve => "privacy", Goal::Guard | Goal::Report => "help",
         _ => "company",
     }
 }
@@ -472,7 +472,7 @@ impl Society {
         match t.h.lot.filter(|_| t.h.what == About::Place) {
             None => Topic::Avoid(way),
             Some(l) => {
-                let name = self.lots.get(&l).map(|f| f.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| format!("the {}", crate::civ::arch::ARCHES[self.arch(l) as usize].name));
+                let name = self.lots.get(&l).map(|f| if f.name.starts_with(char::is_lowercase) { format!("the {}", f.name) } else { f.name.clone() }).filter(|n| !n.is_empty()).unwrap_or_else(|| format!("the {}", crate::civ::arch::ARCHES[self.arch(l) as usize].name));
                 Topic::Where(name, t.goal.map_or("company", good_for), way)
             }
         }

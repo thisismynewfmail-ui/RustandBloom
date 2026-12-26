@@ -270,7 +270,7 @@ impl Society {
             _ => None,
         };
         if let Some((x, z)) = goal {
-            e.to = [x, self.land.map.ground(x, z).0, z];
+            e.to = [x, self.land.level(x, z), z];
             e.lot = None;
             e.arrive = now + self.walk(at, e.to);
             e.until = e.arrive + self.rng.range(2.0, 6.0) as f64 * HOUR;

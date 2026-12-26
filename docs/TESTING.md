@@ -8,7 +8,7 @@ Everything here runs without a graphics card.
 cd rust && cargo test -p bloom_core
 ```
 
-About 150 tests; three or four minutes. They need no engine. Name a part to run only that:
+About 175 tests; three or four minutes. They need no engine. Name a part to run only that:
 `cargo test -p bloom_core life::law`. A change to anything people do should also survive
 `life::society life::board life::trade`, which live through days at a time.
 
@@ -25,6 +25,7 @@ that would have caught the bug you just fixed.
 | `street` | seed, culture, kind, minutes, hour | journeys found against lost; milliseconds a step |
 | `years` | seed, days, culture | purses and stomachs steady; births about match deaths; crimes reported |
 | `floors` | seed, culture, kind | every bed and bench can be reached |
+| `lost` | seed, days, culture | none lost, or a handful in thousands; nobody who thinks they are held and is not; see [walking](systems/walking.md) |
 | `ledger` | | see [saves](SAVES.md) |
 
 Cultures are numbered 0 hearth, 1 crown, 2 metro, 3 kuro, 4 grau, 5 yuki, 6 deep, 7 salt, 8 ossu.
@@ -54,6 +55,17 @@ The last one starts a world, walks up to somebody and opens a screen. Other thin
 where they went. Wait with `_linger(seconds)`, not by counting frames, and leave the engine's frames running:
 one that draws none never gets back the memory it uploads with, and then everything takes ten times as long.
 
+## An exact player
+
+```bash
+godot --headless --path godot -- play drill seed=5 culture=0
+```
+
+presses the real keys in order and looks at what came of each: collar on, away down the street, hauled, let go,
+picked up, off; into the jar and out; the talk window and its memory; the switches in F6. Half a minute; it ends
+with `drilled: 0 failed`. Run it for all nine peoples (`culture=0` to `8`): their streets differ, and that is
+where things break. **When you add something the player does, add a line for it in `godot/scripts/drill.gd`.**
+
 ## A clumsy player
 
 ```bash
@@ -62,7 +74,7 @@ godot --headless --path godot -- play soak=200 seed=5
 
 presses everything at random for 200 seconds, and saves, leaves and comes back once a minute. It puts people
 on chains and in capsules, walls them in, and throws the gardener's switches. It should end without an error
-in the output, and every line after *going back in* should say `same`. Run it for three cultures after changing
+in the output, and every line after *going back in* should say `same`. Run it for three peoples after changing
 anything the player can touch, and teach it (`godot/scripts/soak.gd`) to use what you have added.
 
 ## The library in the repository

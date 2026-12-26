@@ -16,7 +16,6 @@ var ears: Sounds
 var screen: Screen
 var under := []  # screens waiting beneath the open one
 var layer := CanvasLayer.new()
-var under_layer: CanvasLayer
 var senses := ColorRect.new()
 var overlay: Control
 var args := {}
@@ -37,7 +36,7 @@ func _ready() -> void:
 		var kv := a.split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	get_tree().auto_accept_quit = false
-	under_layer = CanvasLayer.new()
+	var under_layer := CanvasLayer.new()
 	under_layer.layer = 0
 	add_child(under_layer)
 	senses.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -67,6 +66,10 @@ func _ready() -> void:
 			Prefs.v["llm_url"] = args["mind"]
 		if args.has("lore"):
 			opts["lore"] = 1
+		if args.has("drill"):
+			var k: Node = load("res://scripts/drill.gd").new()
+			k.game = self
+			add_child(k)
 		if args.has("soak"):
 			var k: Node = load("res://scripts/soak.gd").new()
 			k.game = self
@@ -74,7 +77,11 @@ func _ready() -> void:
 			args["name"] = Worlds.free_name("Soak %d" % opts["seed"])
 			opts["name"] = args["name"]
 			add_child(k)
-		start(opts, {"culture": int(args.get("culture", "0")), "male": args.has("male"), "given": "Ash", "place": args.get("place", "")})
+		if args.has("open"):
+			# a world put away earlier, by the name of its folder
+			resume(args["open"])
+		else:
+			start(opts, {"culture": int(args.get("culture", "0")), "male": args.has("male"), "given": "Ash", "place": args.get("place", "")})
 	else:
 		open("title")
 
@@ -189,8 +196,6 @@ func drop_world() -> void:
 ## engine that draws none at all never gets back what it uploads with, and waits every time.)
 func _blind(on: bool) -> void:
 	get_viewport().disable_3d = on
-	layer.visible = not on
-	under_layer.visible = not on
 
 
 ## Let that many seconds go by, and as many more as the land needs to be there.

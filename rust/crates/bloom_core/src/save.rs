@@ -440,6 +440,7 @@ impl Keeper {
             *t = o;
         }
         soc.raise_sites();
+        soc.mend_places();
         soc.notable = b.notable;
         soc.known = b.known.into_iter().collect::<FxHashSet<_>>();
         for (i, v) in b.trail {

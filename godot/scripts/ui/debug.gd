@@ -80,7 +80,7 @@ func _say(p: Vector2, s: String, px := 14, col := HI, align := 0) -> void:
 
 
 func _draw() -> void:
-	var r := Rect2(12, 60, 262, 236)
+	var r := Rect2(12, 60, 296, 236)
 	draw_style_box(UI.box(Color(0.03, 0.07, 0.09, 0.78), Color(HI, 0.4), 1, 8), r)
 	var y := r.position.y + 22
 	var ram := Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0
@@ -98,7 +98,7 @@ func _draw() -> void:
 		_say(Vector2(24, y), l, 14)
 		y += 20
 	# the pulse of the simulation
-	var g := Rect2(24, y - 4, 238, 40)
+	var g := Rect2(24, y - 4, 272, 40)
 	draw_rect(g, Color(HI, 0.07))
 	if _trace.size() > 1:
 		var pts := PackedVector2Array()
@@ -106,13 +106,13 @@ func _draw() -> void:
 			pts.append(Vector2(g.position.x + i * g.size.x / 119.0, g.end.y - clampf(_trace[i] / 20.0, 0.0, 1.0) * g.size.y))
 		draw_polyline(pts, HI, 1.5, true)
 	if not full:
-		_chores(Rect2(282, 60, 250, 26 + 17 * _v.get("chores", []).size()))
+		_chores(Rect2(316, 60, 256, 26 + 17 * _v.get("chores", []).size()))
 	var m: Dictionary = world.mind_state() if Prefs.v["llm_on"] or Prefs.v["llm_all"] else {}
 	if not m.is_empty() and not full:
 		_model(m, Rect2(12, 306, 560, 40 + 34 * mini(m["log"].size(), 9)))
 	if full and not _d.is_empty():
 		_mind(Rect2(size.x - 606, 60, 594, minf(size.y - 260, 640)))
-		_plans(Rect2(12, 306, 300, minf(size.y - 520, 460)))
+		_plans(Rect2(12, 306, 340, minf(size.y - 520, 460)))
 
 
 ## What each step of the simulation goes on: now, and the worst lately.
@@ -193,7 +193,7 @@ func _plans(r: Rect2) -> void:
 	for w in _d.get("weigh", []):
 		_say(Vector2(r.position.x + 12, y), w["goal"], 12)
 		var k := clampf(w["v"] / 2.0, 0.0, 1.0)
-		draw_rect(Rect2(r.end.x - 98, y - 9, 84 * k, 8), Color(HI, 0.8))
+		draw_rect(Rect2(r.end.x - 110, y - 9, 96 * k, 8), Color(HI, 0.8))
 		_say(Vector2(r.end.x - 12, y), "", 12)
 		y += 16
 	y += 6

@@ -187,9 +187,10 @@ impl Stage {
                 self.soc.pass_by(id, l, by);
             }
         }
-        // faces
-        let v: Vec<(Id, Vec3)> = a.seen.iter().filter(|s| s.sure > 0.6 && s.t < 1.2 && !super::beast::is_beast(s.id)).map(|s| (s.id, s.at)).collect();
-        for (w, at) in v {
+        // faces: and where they were standing, which is not where their eyes were
+        let v: Vec<Id> = a.seen.iter().filter(|s| s.sure > 0.6 && s.t < 1.2 && !super::beast::is_beast(s.id)).map(|s| s.id).collect();
+        for w in v {
+            let Some(at) = self.shade(w).map(|s| s.pos) else { continue };
             let l = self.soc.land.lot_at(at.x as i32, at.z as i32);
             self.soc.sighted(id, w, l, at.into(), 0.35);
         }
@@ -485,7 +486,7 @@ impl Stage {
                 }
             }
             let last = a.met.get(&s.id).copied().unwrap_or(-1e9);
-            if t.known > 0.12 && t.like > -0.1 && d < 9.0 && now - last > 90.0 && !busy && !a.anchored && a.act == Act::None {
+            if t.known > 0.12 && t.like > -0.1 && d < 9.0 && now - last > 90.0 && !busy && !a.anchored && a.stance == Stance::Stand && a.act == Act::None {
                 a.met.insert(s.id, now);
                 a.feel("joy", 0.08 + 0.2 * t.like.max(0.0));
                 a.plan.push_front(Step::Do { act: if t.like > 0.35 { Act::Wave } else { Act::Nod }, secs: 1.0, at: None });
@@ -993,7 +994,8 @@ impl Stage {
                     let warm = self.soc.social(a.id).warm;
                     let all: Vec<Vec3> = self.near(to, 5.0).filter(|s| s.id != a.id).map(|s| s.pos).collect();
                     let press = |q: Vec3| all.iter().map(|p| (1.0 - (*p - q).length() / 3.0).max(0.0)).sum::<f32>() * (1.4 - 1.5 * warm).max(0.15);
-                    if let Some(q) = self.step_off(Vec3::new(to.x, home.y, to.z), 2, |q| (q - to).length() + press(q) * 2.0) {
+                    let q = self.step_off(Vec3::new(to.x, home.y, to.z), 2, |q| (q - to).length() + press(q) * 2.0);
+                    if let Some(q) = q.filter(|q| self.handy(a, *q, if k == Stay::Patrol { 3000 } else { 500 })) {
                         a.far.clear();
                         a.goal = None;
                         a.tgt = None;

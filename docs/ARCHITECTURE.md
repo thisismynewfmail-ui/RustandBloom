@@ -73,7 +73,7 @@ Everything is reached from `bloom_core/src/lib.rs`.
 | `life/leash.rs`, `life/ropes.rs` | the collar and its chain; ropes | [the collar](systems/collar-and-chain.md) |
 | `life/capsule.rs`, `life/garden.rs` | people in jars; the gardener's hand | [creative mode](systems/creative-and-switches.md) |
 | `life/face.rs`, `life/talk.rs`, `life/patter.rs` | hugs, thoughts, words, and the page they are kept on | [talking](systems/talking.md) |
-| `life/space.rs` | walking, climbing, crawling, swimming, finding the way. `civ/ways.rs` walks finished drawings by the same rules, so a drawing and the world cannot disagree | [world](systems/world.md) |
+| `life/space.rs` | walking, climbing, crawling, swimming, finding the way. `civ/ways.rs` walks finished drawings by the same rules, so a drawing and the world cannot disagree | [walking](systems/walking.md) |
 | `life/market.rs`, `life/trade.rs`, `life/estate.rs`, `life/rooms.rs`, `life/board.rs` | goods, wages, property, a player's business, work wanted | [economy](systems/economy.md) |
 | `life/build.rs` | crews that put a building up block by block, together | [towns](systems/towns.md) |
 | `llm/` | a language model as somebody's voice, or their whole mind | [the language model](systems/language-model.md) |

@@ -555,7 +555,9 @@ impl Cast {
                 let l = cell.borrow_mut().light(pos.x.floor() as i32, (pos.y + 1.0).floor() as i32, pos.z.floor() as i32);
                 let q = |s: u32| (l >> s & 15) as f32 / 15.0;
                 d.lit = Vector4::new(q(8), q(4), q(0), q(12));
-                rig.light(d.lit);
+                // whoever sits for the small window is seen, even at the bottom of a mine
+                let l = d.lit;
+                rig.light(if *id == self.sitter { Vector4::new(l.x.max(0.62), l.y.max(0.60), l.z.max(0.58), l.w) } else { l });
             }
             let layer = if *id == self.sitter { 1 | 8 } else { 1 };
             rig.layers(layer);

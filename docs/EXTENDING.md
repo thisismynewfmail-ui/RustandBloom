@@ -141,4 +141,5 @@ cargo test -p bloom_core
 cargo run --release -p bloom_core --example hearts -- 5 0 town 3 11
 ```
 
-Then a clumsy player for three peoples, and a look at it with your own eyes: [testing](TESTING.md).
+Then the exact player for every people, the clumsy one for three, and a look at it with your own eyes:
+[testing](TESTING.md).

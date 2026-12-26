@@ -17,6 +17,9 @@ remembers it. When they come out they may not know where they are: how giddy the
 they were moved, how long they were in, whether they know the place, and their nerves; badly enough, and
 they take themselves to have been abducted.
 
+Where they are set down is `room_for`: floor of any height at or beside the point one looks at, with room for a body
+over it, and on this side of the wall.
+
 The figures in the jar are the real bodies, floating on a shelf 600 m under the ground, on a layer that
 only the jar's small camera can see (`bloom_godot/src/cast.rs`, `SHELF`).
 
@@ -44,6 +47,13 @@ still to be born (`Society::decree`).
    everybody.
 
 **A bigger jar:** `ROOM` in `life/capsule.rs`. The jar draws itself as long as it needs to be.
+
+## Do not
+
+* let a switch change how anybody feels or what they know. Somebody in God Mode who behaves as if nothing could hurt them
+  has been told.
+* put a person down by writing to `pos`. Ask `room_for`, and take no for an answer.
+* forget `kept` where people are listed: somebody in the jar is alive, has a home, and is not there.
 
 ## Tests
 

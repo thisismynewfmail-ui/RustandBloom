@@ -225,7 +225,7 @@ impl Stage {
                 best = Some((v, p));
             }
         }
-        best.map(|b| b.1)
+        best.map(|b| b.1).filter(|q| self.handy(a, *q, 6000))
     }
 
     /// Somebody is standing too near. A step or two puts it right, and is not remarked on.
@@ -239,7 +239,8 @@ impl Stage {
         let others: Vec<Vec3> = self.near(me, 6.0).filter(|s| s.id != a.id).map(|s| s.pos).collect();
         let to = me + away * a.rng.range(1.1, 2.2);
         let q = self.step_off(to, 2, |q| (q - to).length() * 0.6 - others.iter().map(|p| (*p - q).length().min(3.0)).fold(3.0, f32::min));
-        let Some(q) = q.filter(|q| others.iter().all(|p| (*p - *q).length() > (*p - me).length().min(1.2))) else { return false };
+        let store = self.store.clone();
+        let Some(q) = q.filter(|q| others.iter().all(|p| (*p - *q).length() > (*p - me).length().min(1.2)) && !space::parted(&mut Reader::new(&store), me, *q)) else { return false };
         a.act = Act::None;
         a.plan.push_front(Step::Go { to: q, ok: 0.3, pace: Pace::Stroll });
         a.t = 0.0;

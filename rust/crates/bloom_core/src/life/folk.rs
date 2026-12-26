@@ -747,7 +747,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
 
     // money, clothes and pockets follow the work
     let cold = chill(land, s.x, s.z);
-    let (px, pz) = (s.x as f32, s.z as f32);
+    let square = land.street_by(s.x as i32, s.z as i32).unwrap_or_else(|| [s.x as f32 + 0.5, land.level(s.x as f32, s.z as f32), s.z as f32 + 0.5]);
     for i in 0..d.p.len() {
         let tier = d.p[i].home.map_or(1, |h| t.lots[h.lot as usize].order.tier) as f32;
         let p = &mut d.p[i];
@@ -773,7 +773,10 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
         if let Some(h) = p.home {
             p.at = t.lots[h.lot as usize].spots[h.spot as usize].at;
         } else {
-            p.at = [px, 70.0, pz];
+            // the streets are home to somebody, too. (No dice: the same seed is to go on
+            // giving the same people)
+            let (dx, dz) = ((i * 37 % 49) as i32 - 24, (i * 61 % 49) as i32 - 24);
+            p.at = land.street_by(square[0] as i32 + dx, square[2] as i32 + dz).unwrap_or(square);
         }
         if r.chance(match p.culture { SALT | KURO => 0.35, METRO | DEEP => 0.18, _ => 0.05 }) && p.adult(clock) {
             use crate::body::build::{Mark, MarkKind};

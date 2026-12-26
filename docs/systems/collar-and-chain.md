@@ -16,7 +16,9 @@ a separate, simpler thing: `life/ropes.rs`.
 with: their weight, what is underfoot, how strong they are and whether they mean to
 (`Bearing`). If the pull is stronger they come, a step at a time if they can keep up; if it is not,
 the *player* cannot go any further (`BloomWorld::lean`). A sudden jerk takes them off their feet;
-hours of it bruise.
+hours of it bruise. The collar ties neither hands nor feet: whoever is willing walks, jumps and climbs after you with the
+chain slack; whoever is not is dragged, up a step too (`ledge`). It drags the player by the rules of walking (`nudge`), so
+that nobody is ever pulled into a wall.
 
 **The links** are solved in twelve small steps a frame. Every joint falls, swings, is pushed out of
 blocks, furniture and limbs, drags on what it lies on, and passes the pull along. How much they
@@ -50,6 +52,9 @@ closed may go for the watch: see [law](law.md).
 ## Do not
 
 * let the links decide anything. They run at the speed of somebody's screen; the leash runs the same everywhere.
+* take the player's hand on trust. `You` comes over from the screen's side when it can, and right after somebody has been
+  set down elsewhere it may say little more than where they are. `pull_chains` puts a hand that is out of arm's reach
+  back on the end of the arm; before it did, the chain now and then fell out of it.
 * put a collar on by setting `bound` or pushing a `Leash`. `collar`, `uncollar` and `unleash` also see to the errand,
   the memories, the bystanders and the thing in the bag.
 * move the rule about grown people into the interface. It is in `Stage::collar`, and tested there.
@@ -57,5 +62,5 @@ closed may go for the watch: see [law](law.md).
 ## Tests
 
 `cargo test -p bloom_core life::leash anim::links`: never on a child; never further off than the chain is
-long, whoever they are; the errand comes back; it hangs in the curve a real chain hangs in and does not
+long, whoever they are; up a step with the chain slack if they are willing; the errand comes back; it hangs in the curve a real chain hangs in and does not
 stretch; it stays out of walls; it is quiet when it is still.

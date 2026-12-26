@@ -113,6 +113,19 @@ impl Play {
     }
 }
 
+/// Move the player by something other than their own will: a chain, a shoulder. As far as the
+/// walls allow, and no further.
+fn nudge(q: &mut Play, r: &mut Reader, spans: Option<&std::sync::Arc<space::Spans>>, by: Vec3, h: f32) {
+    if by.length_squared() < 1e-9 {
+        return;
+    }
+    let by = by.clamp_length_max(0.4);
+    let m = Vec3::splat(0.8) + by.abs();
+    q.sol.gather(r, spans, q.pos - m, q.pos + m + Vec3::Y * h);
+    let mut v = by;
+    space::slide(&mut q.sol, r, &mut q.pos, &mut v, Bulk { r: 0.27, h }, 1.0, 0.62);
+}
+
 fn named(d: &VarDictionary, k: &str) -> String {
     d.get(k).and_then(|v| v.try_to::<GString>().ok()).map(|s| s.to_string()).unwrap_or_default()
 }
@@ -507,7 +520,9 @@ impl BloomWorld {
         self.play.eye = self.play.pos + Vec3::Y * self.play.tall * 0.925;
         self.play.look = Vec3::NEG_Z;
         if let Some(s) = &self.sim {
-            *s.you.lock() = You { pos: self.play.pos, eye: self.play.eye, here: true, tall: self.play.tall, ..Default::default() };
+            // the rest of them comes too: a chain in the hand, and which hand
+            let mut y = s.you.lock();
+            *y = You { pos: self.play.pos, eye: self.play.eye, hand: self.grip.palm, vel: Vec3::ZERO, here: true, tall: self.play.tall, ..y.clone() };
         }
     }
 
@@ -629,24 +644,24 @@ impl BloomWorld {
             let (mut pos, mut vel) = (q.pos, q.vel + std::mem::take(&mut self.grip.jerk));
             self.lean(&mut pos, &mut vel, strong, dt);
             let q = &mut self.play;
-            // no further than the wall behind one
-            let there = |p: Vec3| store.get(p.x.floor() as i32, (p.y + 0.7).floor() as i32, p.z.floor() as i32).is_none_or(block::passable);
-            if there(pos) {
-                q.pos = pos;
-            }
+            let by = pos - q.pos;
+            nudge(q, &mut r, spans.as_ref(), by, h);
             q.vel = vel;
         }
-        let q = &mut self.play;
         // people are solid too, though they give a little
-        if let Some(c) = &self.cast {
-            for (at, _) in c.near(q.pos, 0.52) {
-                let d = Vec3::new(q.pos.x - at.x, 0.0, q.pos.z - at.z);
+        let mut shove = Vec3::ZERO;
+        if let Some(c) = self.cast.as_ref().filter(|_| !fly) {
+            let me = self.play.pos;
+            for (at, _) in c.near(me, 0.52) {
+                let d = Vec3::new(me.x - at.x, 0.0, me.z - at.z);
                 let l = d.length().max(0.02);
-                if (q.pos.y - at.y).abs() < 1.5 {
-                    q.pos += d / l * (0.52 - l) * 0.5;
+                if (me.y - at.y).abs() < 1.5 {
+                    shove += d / l * (0.52 - l) * 0.5;
                 }
             }
         }
+        nudge(&mut self.play, &mut r, spans.as_ref(), shove, h);
+        let q = &mut self.play;
         let flat = Vec3::new(q.vel.x, 0.0, q.vel.z).length();
         // footsteps fall by distance, not by time
         let mut step = false;
@@ -1107,7 +1122,8 @@ impl BloomWorld {
         let (strain, haul) = (self.grip.strain, self.grip.reel.then_some(self.grip.reel_t));
         let q = &mut self.play;
         let [arms, low, full] = q.rigs.as_mut_slice() else { return VarDictionary::new() };
-        let id = if on_chain { things::CHAIN_END } else { q.item.map_or(0, |s| s.0) };
+        // (a collar that is round somebody's neck is not also in the hand)
+        let id = if on_chain { things::CHAIN_END } else { q.item.filter(|s| s.0 != COLLAR || s.1 == 0).map_or(0, |s| s.0) };
         let weapon = if on_chain { None } else if let What::Weapon(a) = item::def(id.max(1)).kind { (id != 0).then_some(a) } else { None };
         let idle = match weapon { Some(a) if a.how == How::Bow => Act::DrawBow, Some(a) if a.how == How::Gun && a.two => Act::AimRifle, Some(a) if a.how == How::Gun => Act::AimPistol, _ => Act::None };
         if let Some((_, t)) = &mut q.act {

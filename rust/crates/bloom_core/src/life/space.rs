@@ -180,6 +180,9 @@ pub(crate) fn shaft(get: impl Fn(i32) -> State, skip: impl Fn(i32, State) -> Opt
             if fast()[id(s) as usize].flags & f::COVER != 0 {
                 flags |= COVER;
             }
+            // a railing, a shutter, a sign: too thin to stand on, and nobody walks through it
+            let feet = y + (lift >= 1.0) as i32;
+            flags |= (leaves(get(feet)) | leaves(get((feet + 1).min(HEIGHT - 1)))) << BAR;
             if id(s) == FIRE || id(below) == LAVA {
                 flags |= HOT;
             }
@@ -211,6 +214,13 @@ pub(crate) fn shaft(get: impl Fn(i32) -> State, skip: impl Fn(i32, State) -> Opt
             if clear >= 8 {
                 v.push(Span { y: y as u8, lift: 0, clear: clear.min(31), flags: CLIMB });
             }
+        } else if low(below) {
+            // the top of a fence or a garden wall. Nobody stands there, but like a table it
+            // can be got over by whoever has no other way
+            let clear = (0..3).take_while(|d| overhead(get(y + d), false).is_some_and(|h| h >= 1.0)).count() as u8 * 8;
+            if clear >= 8 {
+                v.push(Span { y: y as u8, lift: 0, clear, flags: FURN });
+            }
         }
         below = get(y);
         y += 1;
@@ -224,6 +234,23 @@ pub(crate) fn surface(s: State) -> bool {
 /// The tops of fences and garden walls, which are for cats.
 fn thin(s: State) -> bool {
     matches!(fast()[id(s) as usize].kind, Kind::Mat | Kind::Glass) && matches!(meta(s) & 31, shape::WALL | shape::FENCE | shape::PANE | shape::POST | shape::THIN | shape::BEAM_X | shape::BEAM_Z)
+}
+
+/// A fence or a garden wall: low enough to swing a leg over.
+fn low(s: State) -> bool {
+    fast()[id(s) as usize].kind == Kind::Mat && matches!(meta(s) & 31, shape::FENCE | shape::WALL)
+}
+
+/// Which sides of a cell a thin leaf in it closes: a bit each for north, east, south, west.
+fn leaves(s: State) -> u16 {
+    if !matches!(fast()[id(s) as usize].kind, Kind::Mat | Kind::Glass) {
+        return 0;
+    }
+    match meta(s) & 31 {
+        m @ shape::PLATE..=25 => 1 << (m - shape::PLATE),
+        m @ shape::PLATE_L..=31 => { let k = m - shape::PLATE_L; 1 << k | 1 << ((k + 1) % 4) }
+        _ => 0,
+    }
 }
 
 /// Feet height inside cell `s` given what lies beneath it.
@@ -274,6 +301,8 @@ pub struct Way {
     pub at: Vec3,
     pub gait: Gait,
     pub door: bool,
+    /// a leg has to be swung over something here: a fence, a bench
+    pub over: bool,
 }
 
 /// What a walker is able and willing to do.
@@ -283,6 +312,8 @@ pub struct Legs {
     pub swim: bool,
     pub crawl: bool,
     pub jump: bool,
+    /// can get up a step on hands and knees, when jumping is out of the question
+    pub arms: bool,
     /// longest drop they would take, metres
     pub drop: f32,
     /// has the key to every door there is
@@ -291,14 +322,14 @@ pub struct Legs {
     pub keys: [[i32; 4]; 4],
     /// how high they will pull themselves up by the arms, when there is no other way
     pub haul: f32,
-    /// will climb over the furniture if there is no other way
+    /// will climb over furniture, fences and garden walls: when there is no other way
     pub squeeze: bool,
     /// only wants to know where it is possible to go, not how
     pub scout: bool,
 }
 impl Default for Legs {
     fn default() -> Self {
-        Legs { tall: 1.7, swim: true, crawl: true, jump: true, drop: 3.0, key: false, keys: [[0; 4]; 4], haul: 1.15, squeeze: false, scout: false }
+        Legs { tall: 1.7, swim: true, crawl: true, jump: true, arms: true, drop: 3.0, key: false, keys: [[0; 4]; 4], haul: 1.15, squeeze: false, scout: false }
     }
 }
 
@@ -327,6 +358,10 @@ impl Span {
 #[inline]
 pub(crate) fn step(me: &Span, t: &Span, d: usize, legs: &Legs) -> Option<(f32, Gait)> {
     if !t.through(d) || t.flags & HOT != 0 || t.flags & FURN != 0 && !legs.squeeze {
+        return None;
+    }
+    // what stands on the far side of the line is as much in the way as what stands on this
+    if d < 4 && !legs.squeeze && t.flags >> BAR >> ((d + 2) % 4) & 1 == 1 {
         return None;
     }
     let rise = t.height() - me.height();
@@ -362,6 +397,10 @@ pub(crate) fn step(me: &Span, t: &Span, d: usize, legs: &Legs) -> Option<(f32, G
     // the gap must also be tall enough at the threshold between levels
     // (whoever steps down goes under the lintel at the height they came from)
     let gap = ceil(me).min(ceil(t)) - me.height().max(t.height());
+    if gap < 1.4 && t.flags & (WET | DEEP) != 0 {
+        // nobody swims in under a low roof: one floats, and there is nowhere for the head
+        return None;
+    }
     if gap < legs.tall {
         if !legs.crawl || gap < 0.86 || gait == Gait::Swim {
             return None;
@@ -377,11 +416,11 @@ pub(crate) fn step(me: &Span, t: &Span, d: usize, legs: &Legs) -> Option<(f32, G
             return None;
         }
     } else if rise > 0.62 && (me.flags | t.flags) & STAIR == 0 {
-        if !legs.jump && me.flags & CLIMB == 0 || ceil(me) - me.height() < legs.tall + rise - 0.1 {
+        if !legs.jump && !legs.arms && me.flags & CLIMB == 0 || ceil(me) - me.height() < legs.tall + rise - 0.1 {
             return None;
         }
-        gait = if me.flags & (CLIMB | DEEP) != 0 || rise > 1.15 { Gait::Climb } else { Gait::Jump };
-        c += 1.4 * rise.max(1.0).powi(2);
+        gait = if me.flags & (CLIMB | DEEP) != 0 || rise > 1.15 || !legs.jump { Gait::Climb } else { Gait::Jump };
+        c += 1.4 * rise.max(1.0).powi(2) * if legs.jump { 1.0 } else { 4.0 };
     } else if rise < -1.2 {
         gait = Gait::Drop;
         c += 1.0 + rise.abs() * 1.6;
@@ -410,6 +449,8 @@ pub fn stoop(tall: f32) -> f32 {
 pub struct Space {
     spans: FxHashMap<(i32, i32), Arc<Spans>>,
     g: FxHashMap<u64, (f32, u64, u8)>,
+    /// did the last search give up, rather than run out of places to go?
+    pub spent: bool,
 }
 
 fn key(x: i32, y: i32, z: i32) -> u64 {
@@ -540,6 +581,7 @@ impl Space {
         let mut best = (f32::MAX, start);
         let mut done = None;
         let mut n = 0;
+        self.spent = false;
         while let Some(Reverse((_, k))) = open.pop() {
             let (cost, from_k, mode) = g[&k];
             if mode & 128 != 0 {
@@ -562,6 +604,7 @@ impl Space {
             }
             n += 1;
             if n > most {
+                self.spent = true;
                 break;
             }
             // up and down a ladder
@@ -591,6 +634,15 @@ impl Space {
                     }
                     let Some((c, gait)) = step(&me, t, d, legs) else { continue };
                     let rise = t.height() - me.height();
+                    // over the edge, then: unless there is a railing on the outside of it, or a
+                    // floor (headroom is only measured so far, and a high ceiling is not the sky)
+                    if rise < -0.9 {
+                        let rail = d < 4 && !legs.squeeze && store.get(tx, me.y as i32, tz).is_some_and(|b| leaves(b) >> ((d + 2) % 4) & 1 == 1);
+                        let open = |b: State| overhead(b, false).is_some_and(|h| h >= 1.0);
+                        if rail || !(t.y as i32 + 1..=me.y as i32 + 1).all(|y| store.get(tx, y, tz).is_none_or(open)) {
+                            continue;
+                        }
+                    }
                     if d < 4 {
                         side[d] |= rise.abs() <= 0.62 && gait == Gait::Walk && (me.flags | t.flags) & (DOOR | STAIR) == 0;
                     }
@@ -611,26 +663,26 @@ impl Space {
             let (x, y, z) = unkey(k);
             let s = self.here(store, &mut last, x, z).and_then(|s| s.at(x, z).iter().find(|s| s.y as i32 == y).copied());
             let Some(s) = s else { break };
-            out.push(Way { at: Vec3::new(x as f32 + 0.5, s.height(), z as f32 + 0.5), gait: GAITS[(m & 63) as usize], door: s.flags & DOOR != 0 });
+            out.push(Way { at: Vec3::new(x as f32 + 0.5, s.height(), z as f32 + 0.5), gait: GAITS[(m & 63) as usize], door: s.flags & DOOR != 0, over: s.flags & FURN != 0 });
             k = p;
         }
         out.reverse();
         self.g = g;
         if aside {
             // clear of whatever they were pressed against, before anything else
-            out.insert(0, Way { at: Vec3::new(sx as f32 + 0.5, first.height(), sz as f32 + 0.5), gait: Gait::Walk, door: false });
+            out.insert(0, Way { at: Vec3::new(sx as f32 + 0.5, first.height(), sz as f32 + 0.5), gait: Gait::Walk, door: false, over: false });
             return (out, done.is_some());
         }
         if down {
             // no short cuts from up here
-            out.insert(0, Way { at: Vec3::new(sx as f32 + 0.5, first.height(), sz as f32 + 0.5), gait: Gait::Drop, door: false });
+            out.insert(0, Way { at: Vec3::new(sx as f32 + 0.5, first.height(), sz as f32 + 0.5), gait: Gait::Drop, door: false, over: false });
             return (out, done.is_some());
         }
         (self.straighten(store, from, out), done.is_some())
     }
 
-    /// Everywhere one could get to from here on foot, giving up after so many squares. None
-    /// when one is not standing on anything.
+    /// Everywhere one could get to from here on foot, giving up after so many squares (and then
+    /// `spent` says so: there was more). None when one is not standing on anything.
     pub fn roam(&mut self, store: &Store, from: Vec3, legs: &Legs, most: usize) -> Option<Vec<(i32, i32, i32)>> {
         self.g.clear();
         self.path(store, from, from + Vec3::X * 4000.0, 0.5, &Legs { scout: true, ..*legs }, most);
@@ -647,7 +699,7 @@ impl Space {
         if w.len() < 3 {
             return w;
         }
-        let plain = |a: &Way| a.gait == Gait::Walk && !a.door;
+        let plain = |a: &Way| a.gait == Gait::Walk && !a.door && !a.over;
         let mut out = Vec::with_capacity(w.len() / 2);
         let mut at = from;
         let mut i = 0;
@@ -793,7 +845,7 @@ impl Solid {
                     if s == AIR || matches!(k, Kind::Air | Kind::Plant | Kind::Crop | Kind::Liquid | Kind::Torch | Kind::Rail | Kind::Flat | Kind::Vine | Kind::Lantern | Kind::Chain | Kind::Ladder) {
                         continue;
                     }
-                    if matches!(k, Kind::Mat | Kind::Glass) && matches!(meta(s) & 31, shape::CARPET | 22..=25 | 28..=31) || self.over && k == Kind::Mat && matches!(meta(s) & 31, shape::FENCE | shape::WALL) {
+                    if matches!(k, Kind::Mat | Kind::Glass) && matches!(meta(s) & 31, shape::CARPET | 22..=25 | 28..=31) || self.over && low(s) {
                         continue;
                     }
                     let c = links(s, r, x, y, z);
@@ -802,7 +854,7 @@ impl Solid {
                         let (fx, fy, fz) = (x as f32, y as f32, z as f32);
                         self.b.push([b[0] + fx, b[1] + fy, b[2] + fz, b[3] + fx, b[4] + fy, b[5] + fz]);
                     }
-                    if matches!(k, Kind::Mat) && matches!(meta(s) & 31, shape::FENCE | shape::WALL) {
+                    if low(s) {
                         // nobody hops a fence by accident
                         if let Some(l) = self.b.last_mut() {
                             l[4] += 0.4;
@@ -827,6 +879,33 @@ impl Solid {
 fn overlap(b: &[f32; 6], p: Vec3, k: Bulk) -> bool {
     const E: f32 = 1e-4;
     p.x + k.r > b[0] + E && p.x - k.r < b[3] - E && p.z + k.r > b[2] + E && p.z - k.r < b[5] - E && p.y + k.h > b[1] + E && p.y < b[4] - E
+}
+
+/// Is there anything between two places near together that one would have to go round: a wall, a
+/// pane, a railing? (Not what is in either of the two squares themselves, and not furniture.)
+pub fn parted(r: &mut Reader, a: Vec3, b: Vec3) -> bool {
+    let d = b - a;
+    let n = (d.length() / 0.12).ceil().max(1.0) as i32;
+    let (from, to) = (a.floor().as_ivec3(), b.floor().as_ivec3());
+    let mut last = from;
+    for i in 0..=n {
+        let p = a + d * (i as f32 / n as f32);
+        for h in [0.45, 1.25] {
+            let c = (p + Vec3::Y * h).floor().as_ivec3();
+            let s = r.get(c.x, c.y, c.z);
+            if (c.x, c.z) != (from.x, from.z) && (c.x, c.z) != (to.x, to.z) && !passable(s) {
+                return true;
+            }
+            // over a line, there may be a leaf on either side of it
+            for (dir, (dx, dz)) in DIR.iter().enumerate() {
+                if (c.x - last.x, c.z - last.z) == (*dx, *dz) && (leaves(s) >> ((dir + 2) % 4) & 1 == 1 || leaves(r.get(last.x, c.y, last.z)) >> dir & 1 == 1) {
+                    return true;
+                }
+            }
+        }
+        last = p.floor().as_ivec3();
+    }
+    false
 }
 
 /// Move a body through the world for one step: walls stop it, low steps lift it.
@@ -857,7 +936,9 @@ pub fn slide(sol: &mut Solid, r: &mut Reader, pos: &mut Vec3, vel: &mut Vec3, k:
         pos.y = y;
     }
     t.fell = if t.ground { (-was).max(0.0) } else { 0.0 };
-    let grounded = t.ground || sol.hits(*pos - Vec3::Y * 0.05, k);
+    // afloat, there is nothing to step up from, and no need: the knees find the shallows
+    let deep = |r: &mut Reader, p: Vec3| fast()[id(r.get(p.x.floor() as i32, (p.y + k.h * 0.35).floor() as i32, p.z.floor() as i32)) as usize].kind == Kind::Liquid;
+    let grounded = t.ground || sol.hits(*pos - Vec3::Y * 0.05, k) || step > 0.0 && deep(r, *pos);
     for axis in 0..2 {
         let m = if axis == 0 { Vec3::new(d.x, 0.0, 0.0) } else { Vec3::new(0.0, 0.0, d.z) };
         if m == Vec3::ZERO {
@@ -1172,6 +1253,88 @@ mod tests {
     }
     fn set(st: &Store, x: i32, y: i32, z: i32, s: State) {
         put(st, x, y, z, s);
+    }
+
+    /// A landing three metres up, a railing along its edge, and a gap at the far end of it. The
+    /// way down is round by the gap, not through the banister; and leaves on the far side of
+    /// the line are as shut as leaves on this.
+    #[test]
+    fn nobody_walks_through_a_railing() {
+        for far_side in [false, true] {
+            let st = yard();
+            let mut sp = Space::default();
+            for x in 13..=26 {
+                for z in 13..=18 {
+                    for y in 10..13 {
+                        set(&st, x, y, z, OAK);
+                    }
+                }
+                if x < 26 {
+                    let rail = if far_side { block::st(OAK, block::shape::PLATE + N as u16) } else { block::st(OAK, block::shape::PLATE + S as u16) };
+                    set(&st, x, 13, if far_side { 19 } else { 18 }, rail);
+                }
+            }
+            let (up, down) = (Vec3::new(18.5, 13.0, 18.5), Vec3::new(18.5, 10.0, 21.5));
+            let (w, ok) = sp.path(&st, up, down, 0.5, &Legs::default(), 9000);
+            assert!(ok, "there is a way");
+            let at = w.windows(2).find(|w| w[0].at.y > 12.5 && w[1].at.y < 12.5).map(|w| w[0].at.x).or(w.first().filter(|w| w.at.y < 12.5).map(|_| 18.5));
+            // off the bare end of it, or through the gap; but not where the railing is
+            assert!(at.is_some_and(|x| !(14.0..25.0).contains(&x)), "leaving it at {at:?}: {w:?}");
+        }
+    }
+
+    /// Under a floor five metres up there is a room, and the way into it is not down through
+    /// the boards, whatever anybody dares.
+    #[test]
+    fn a_high_ceiling_is_not_the_sky() {
+        let st = yard();
+        for x in 14..=24 {
+            for z in 14..=24 {
+                set(&st, x, 15, z, OAK);
+                if x == 14 || z == 14 || x == 24 || z == 24 {
+                    for y in 10..15 {
+                        set(&st, x, y, z, OAK);
+                    }
+                }
+            }
+        }
+        // a hatch in the far corner of it
+        set(&st, 22, 15, 22, AIR);
+        let mut sp = Space::default();
+        let (up, down) = (Vec3::new(17.5, 16.0, 17.5), Vec3::new(17.5, 10.0, 17.5));
+        let bold = Legs { drop: 7.0, ..Default::default() };
+        let (w, ok) = sp.path(&st, up, down, 0.5, &bold, 9000);
+        assert!(ok, "down the hatch");
+        let hop = w.iter().find(|w| w.gait == Gait::Drop).expect("a drop");
+        assert!((hop.at.x - 22.5).abs() < 0.1 && (hop.at.z - 22.5).abs() < 0.1, "through the floor at {hop:?}");
+        set(&st, 22, 15, 22, OAK);
+        assert!(!sp.path(&st, up, down, 0.5, &bold, 9000).1);
+        // nor off the foot of a ladder that goes up from there
+        for y in 16..19 {
+            set(&st, 15, y, 15, block::st(LADDER, 1));
+        }
+        assert!(!sp.path(&st, up, down, 0.5, &bold, 9000).1);
+    }
+
+    /// The nearest free floor is not on the other side of the window.
+    #[test]
+    fn a_window_parts_two_places() {
+        let st = yard();
+        let mut r = Reader::new(&st);
+        let (sofa, inside, outside) = (Vec3::new(13.4, 10.0, 11.5), Vec3::new(13.5, 10.0, 13.5), Vec3::new(13.5, 10.0, 9.5));
+        assert!(!parted(&mut r, sofa, inside) && parted(&mut r, sofa, outside), "a wall");
+        for y in 10..13 {
+            set(&st, 13, y, 10, GLASS);
+        }
+        let mut r = Reader::new(&st);
+        assert!(sight(&mut r, sofa + Vec3::Y * 1.3, outside + Vec3::Y * 1.3) > 0.3, "one can see out");
+        assert!(parted(&mut r, sofa, outside), "and not walk out");
+        for y in 10..13 {
+            set(&st, 13, y, 10, AIR);
+        }
+        assert!(!parted(&mut Reader::new(&st), sofa, outside), "a doorway");
+        set(&st, 13, 10, 10, block::st(OAK, block::shape::PLATE + S as u16));
+        assert!(parted(&mut Reader::new(&st), sofa, outside), "with a railing across it");
     }
 
     #[test]

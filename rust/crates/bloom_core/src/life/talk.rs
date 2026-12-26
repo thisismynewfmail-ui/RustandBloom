@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, PartialEq)]
 pub enum Topic {
     Greet, Bye, Weather, Work, Tale(Memory), Need, Feeling, Compliment, Insult, Flirt, Thanks, Refuse, Fear, Threat, Order(String), Price(String, f32), Small, Joke, Dream, Town, Family, Alarm,
-    Pain, Yield, Sorry, Calm, Beg, Pray, Sell, Closed, Halt, Shock, Naked, Blood, Lost, Agree, Laugh, Comfort, Hunger,
+    Pain, Yield, Sorry, Calm, Beg, Pray, Sell, Barter, Empty, Closed, Halt, Shock, Naked, Blood, Lost, Agree, Laugh, Comfort, Hunger,
     // ---- alone, or not alone enough
     Lonely, Mutter, Answer, Hush, Space, Stare, Tail, Leave,
     // ---- held somewhere: how sure they are of it, 1 to 3
@@ -104,6 +104,8 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
         Topic::Threat => add(&["Try it. Go on.", "You picked the wrong {role}.", "I'll put you in the ground.", "Last chance to walk away."]),
         Topic::Order(_) => add(&["I'll have {thing}, please.", "{thing}, if there's any left.", "The usual. {thing}."]),
         Topic::Price(..) => add(&["{price} for that.", "That's {price}, and I'm robbing myself.", "Call it {price}."]),
+        Topic::Barter => add(&["I'm no shop, but let's see.", "What have you got?", "Depends what you'd want for it.", "I've a few things I could part with."]),
+        Topic::Empty => add(&["I've nothing on me. I might buy, though.", "Empty pockets. What have you got?", "Nothing to sell. Show me yours."]),
         Topic::Sell => add(&["Have a look. Everything's as good as it looks.", "What can I get you?", "Fresh today.", "See anything you like?"]),
         Topic::Closed => add(&["We're shut. Come back in the morning.", "I'm locking up.", "Sorry, that's it for today."]),
         Topic::Small => {
@@ -769,7 +771,8 @@ impl Parley {
                     "Not with you.".into()
                 } else {
                     self.acts.push(Upshot::OpenTrade);
-                    say(s, Topic::Sell, r)
+                    let stall = s.p(id).post.is_some_and(|p| s.lots.get(&(p.town, p.lot)).is_some_and(|f| folk::sells(f.trade) && f.stock.iter().any(|x| x.n > 0) && (f.owner == id || f.staff.contains(&id))));
+                    say(s, if stall { Topic::Sell } else if s.p(id).bag.iter().next().is_some() { Topic::Barter } else { Topic::Empty }, r)
                 }
             }
             Ask::Tithe => match s.tithe(id) {
