@@ -28,6 +28,8 @@ var v := {
 	"favourite": {},
 }
 var keys := {}
+## Set while testing: choices then last only as long as the run.
+var quiet := false
 
 
 func _ready() -> void:
@@ -48,6 +50,8 @@ func _ready() -> void:
 
 
 func save() -> void:
+	if quiet:
+		return
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({"v": v, "keys": keys}, "\t"))

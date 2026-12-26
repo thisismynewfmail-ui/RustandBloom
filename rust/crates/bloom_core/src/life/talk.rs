@@ -156,8 +156,17 @@ pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
             }
         }
     }
-    if matches!(t, Topic::Small | Topic::Work | Topic::Town) && !s.p(a).adult(&s.clock) && s.p(a).age(&s.clock) < 13.0 && r.chance(0.8) {
-        return r.pick(patter::young()).to_string();
+    let age = s.p(a).age(&s.clock);
+    if age < 4.0 {
+        return if matches!(t, Topic::Fear | Topic::Pain | Topic::Alarm | Topic::Shock | Topic::Threat) { "Waaah!".into() } else { r.pick(patter::babble()).to_string() };
+    }
+    if age < 13.0 {
+        let stranger = s.p(a).tie(b).is_none_or(|t| t.known < 0.15);
+        match t {
+            Topic::Greet if stranger && s.p(b).adult(&s.clock) => return r.pick(patter::small_hello()).to_string(),
+            Topic::Small | Topic::Work | Topic::Town if r.chance(0.8) => return r.pick(patter::young()).to_string(),
+            _ => {}
+        }
     }
     if *t == Topic::Town && s.p(a).tie(b).is_none_or(|t| t.like > -0.3) && r.chance(0.7) {
         if let Some(l) = patter::abroad(s, a, b, r) {
@@ -437,6 +446,29 @@ impl Parley {
             add(Ask::Bye, "Then come and try.".into(), None);
             return v;
         }
+        // one does not ask a child what the granary's paying
+        let age = q.age(&s.clock);
+        if age < 4.0 {
+            add(Ask::Joke, "Peekaboo.".into(), None);
+            add(Ask::Gift, "Here. For you.".into(), None);
+            add(Ask::Bye, "Bye-bye.".into(), None);
+            return v;
+        }
+        if age < 13.0 {
+            if t.known < 0.2 {
+                add(Ask::Name, "Hello. What's your name?".into(), None);
+            }
+            add(Ask::Town, "Is this where you live?".into(), None);
+            add(Ask::Feelings, "Are you all right?".into(), None);
+            add(Ask::News, "What's been happening?".into(), None);
+            add(Ask::Rumour, "Do you know any secrets?".into(), None);
+            add(Ask::Machines, "Have you ever seen one of the machines?".into(), None);
+            add(Ask::Joke, "A priest, a goose and a machine walk into a bar.".into(), None);
+            add(Ask::Compliment, "You're very good at that.".into(), None);
+            add(Ask::Gift, "I brought you something.".into(), None);
+            add(Ask::Bye, "Off you go, then.".into(), None);
+            return v;
+        }
         if t.known < 0.1 {
             add(Ask::Name, "I don't think we've met. Who are you?".into(), None);
         }
@@ -523,6 +555,15 @@ impl Parley {
             t.known = (t.known + 0.05 * (1.0 - t.known)).min(1.0);
         }
         s.p_mut(id).need.company = (s.p(id).need.company + 0.04).min(1.0);
+        // some things are not said to children, however they are put
+        if s.p(id).age(&s.clock) < 13.0 && matches!(c.ask, Ask::Insult | Ask::Threaten | Ask::Flirt | Ask::Date | Ask::Marry | Ask::Child | Ask::Join | Ask::Hire | Ask::Job | Ask::Part) {
+            feel(s, -0.25, -0.35);
+            self.said.push((false, r.pick(&["I'm telling.", "I don't like you.", "You're not allowed to say that."]).to_string()));
+            self.acts.push(Upshot::Leave);
+            self.over = true;
+            return;
+        }
+        let little = patter::small_answer(s, id, c.ask, r);
         let say = |s: &Society, t: Topic, r: &mut Rng| line(s, id, PLAYER, &t, r);
         let role = s.p(id).role;
         let text = match c.ask {
@@ -664,7 +705,7 @@ impl Parley {
                 if self.hostile && !self.calmed { self.acts.push(Upshot::Attack); say(s, Topic::Threat, r) } else { self.acts.push(Upshot::Leave); say(s, Topic::Bye, r) }
             }
         };
-        self.said.push((false, text));
+        self.said.push((false, little.unwrap_or(text)));
         if self.used.len() == 1 && !self.hostile {
             s.p_mut(id).remember(Memory { when: now, act: Deed::Talked, by: PLAYER, to: id, place: town, feel: 0.1, sure: 1.0, from: 0, note: String::new() });
         }
@@ -776,6 +817,29 @@ mod tests {
             if i % 159 < 53 {
                 eprintln!("{} ({}, {}): {l}", s.p(a).given, s.p(a).role.title(), s.land.history.places[s.p(a).town as usize].name);
             }
+        }
+    }
+
+    #[test]
+    fn children_are_spoken_to_as_children() {
+        let mut s = world(5);
+        s.people[1].died = None;
+        let mut r = Rng::new(9);
+        let of = |s: &Society, lo: f32, hi: f32| s.people.iter().skip(2).find(|p| p.alive() && (lo..hi).contains(&p.age(&s.clock))).expect("somebody that age").id;
+        for (lo, hi, most) in [(1.0, 4.0, 3), (5.0, 12.0, 10)] {
+            let kid = of(&s, lo, hi);
+            let mut p = Parley::open(&s, kid, false, &mut r);
+            let v = p.choices(&s);
+            assert!(v.len() <= most && v.iter().all(|c| !matches!(c.ask, Ask::Flirt | Ask::Threaten | Ask::Insult | Ask::Trade | Ask::Join)), "{v:?}");
+            for c in v.iter().filter(|c| c.ask != Ask::Bye) {
+                p.say(&mut s, c, &mut r);
+            }
+            eprintln!("{:.0}: {:?}", s.p(kid).age(&s.clock), p.said.iter().map(|x| x.1.as_str()).collect::<Vec<_>>());
+            assert!(!p.over);
+            // typed in one's own words, it gets the answer it deserves
+            let had = s.p(PLAYER).coins;
+            p.say(&mut s, &Choice { ask: Ask::Threaten, text: "Or else.".into(), check: None }, &mut r);
+            assert!(p.over && s.p(PLAYER).coins == had);
         }
     }
 

@@ -112,6 +112,41 @@ pub fn young() -> Lines {
     &["I can hold my breath for a hundred. I did it yesterday.", "Do you want to see a dead beetle?", "I'm not tired.", "When I grow up I'm going to be a wall. Nobody gets past a wall.", "My tooth's coming out. Look. Look!", "There's a hole behind the school and it goes ALL the way.", "I know a secret but I'm not allowed to say it's about the well.", "I drew you. You've got too many arms but it's good.", "If you walk on the cracks they can count you.", "Can I have your hat?"]
 }
 
+/// Under four, one makes do with the words one has.
+pub fn babble() -> Lines {
+    &["Ba!", "Dog?", "Up. Up!", "No.", "Mine.", "More!", "All gone.", "Shoe.", "What that?", "Moon!", "Uh-oh.", "Hat!", "Again!"]
+}
+/// To somebody very tall whom one has never seen before.
+pub fn small_hello() -> Lines {
+    &["Hello. You're big.", "I'm not supposed to talk to you.", "Have you got a horse?", "I like your coat.", "What's in your bag?", "Are you from the other side of the hill?", "My arm's nearly as long as yours."]
+}
+/// What a child says to a grown-up's question, where a grown-up's answer will not do.
+pub fn small_answer(s: &Society, id: Id, ask: super::talk::Ask, r: &mut Rng) -> Option<String> {
+    use super::talk::Ask;
+    let p = s.p(id);
+    let age = p.age(&s.clock);
+    if age >= 13.0 {
+        return None;
+    }
+    if age < 4.0 {
+        return Some(if ask == Ask::Bye { "Bye-bye." } else { r.pick(babble()) }.to_string());
+    }
+    let home = [p.mother, p.father].into_iter().filter(|i| *i > 1).map(|i| s.p(i)).find(|q| q.alive() && q.home.map(|h| (h.town, h.lot)) == p.home.map(|h| (h.town, h.lot))).map_or("my big bed".to_string(), |q| q.given.clone());
+    let v: Vec<String> = match ask {
+        Ask::Name => vec![format!("I'm {}. I'm {}. How old are you?", p.given, age as i32), format!("{}. It's spelt how it sounds.", p.given)],
+        Ask::Town => vec![format!("I live over there. With {home}. And a mouse, but that's a secret."), "That's my street. You can walk on it if you want.".into(), "There's a well, and you're not to lean in it.".into()],
+        Ask::News => vec!["A dog was sick in the square.".into(), "I lost a tooth. I'm going to lose another one.".into(), "Somebody left a glove on the wall and nobody knows whose.".into()],
+        Ask::Rumour => vec![r.pick(young()).to_string()],
+        Ask::Machines => vec!["We're not allowed to say that word.".into(), "They come when you don't eat your crusts. That's what I heard.".into(), "I saw one. It counted me. I counted it back.".into()],
+        Ask::Feelings if p.mood.sadness > 0.4 || p.mood.fear > 0.4 => vec!["I want to go home.".into(), format!("Where's {home}?")],
+        Ask::Feelings => vec!["I'm hungry.".into(), "I'm bored.".into(), "I fell over but I didn't cry.".into(), "Good. Watch this. Are you watching?".into()],
+        Ask::Compliment => vec!["I know.".into(), "I can do it backwards as well.".into()],
+        Ask::Bye => vec!["Bye!".into(), "You forgot to say when you're coming back.".into()],
+        _ => return None,
+    };
+    Some(r.pick(&v).clone())
+}
+
 /// Odds and ends anybody might say.
 pub fn idle() -> Lines {
     &[
@@ -234,7 +269,7 @@ mod tests {
     /// Every trade has something to say for itself, and nobody runs on.
     #[test]
     fn nobody_is_lost_for_words() {
-        let all: Vec<&str> = super::super::garden::roles().into_iter().flat_map(|r| trade(r.1)).chain((0..9).flat_map(folkways)).chain(young()).chain(idle()).copied().collect();
+        let all: Vec<&str> = super::super::garden::roles().into_iter().flat_map(|r| trade(r.1)).chain((0..9).flat_map(folkways)).chain(young()).chain(small_hello()).chain(babble()).chain(idle()).copied().collect();
         assert!(all.iter().all(|l| l.len() < 110 && !l.contains('{') && l.ends_with(['.', '?', '!', '\''])), "{:?}", all.iter().find(|l| l.len() >= 110 || !l.ends_with(['.', '?', '!'])));
         assert!((0..9).all(|c| folkways(c).len() >= 4));
         let n = all.iter().collect::<std::collections::HashSet<_>>().len();

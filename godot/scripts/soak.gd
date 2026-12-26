@@ -27,6 +27,7 @@ func _ready() -> void:
 	r.seed = int(game.args.get("soak_seed", "1"))
 	_out = left - 30.0
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	Prefs.quiet = true
 
 
 func note(k: String) -> void:
