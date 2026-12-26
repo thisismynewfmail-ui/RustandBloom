@@ -204,7 +204,7 @@ impl Live {
             tgt: None,
             seat: 0.0,
             hold: [0; 2],
-            bulk: Bulk { r: 0.24, h: tall },
+            bulk: Bulk { r: 0.20, h: tall },
             tall,
             touch: Touch::default(),
             anchored: false,

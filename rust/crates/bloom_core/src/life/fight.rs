@@ -261,6 +261,7 @@ impl Stage {
         let was = self.soc.p(who).body.conscious();
         let b = self.soc.p_mut(who).body.strike(part, arm.how, arm.damage * k, cover, &ph.med, &mut self.rng);
         let at = s.pos + Vec3::Y * h * s.tall;
+        self.events.push(Event::Strike { who, part, dir, force: b.depth });
         // blood finds its way onto everything
         if !matches!(arm.how, How::Shock | How::Blunt) || b.depth > 0.6 {
             self.events.push(Event::Blood { at, dir, amount: b.depth });

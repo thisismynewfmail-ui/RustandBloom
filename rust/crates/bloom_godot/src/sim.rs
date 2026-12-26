@@ -1,0 +1,135 @@
+//! The simulation, on a thread of its own.
+//!
+//! The screen never waits for it: each step leaves a snapshot behind, and anything the
+//! player does is handed over between steps.
+
+use bloom_core::body::build::PersonLook;
+use bloom_core::life::person::Id;
+use bloom_core::life::stage::{Event, Puppet, Stage, You};
+use bloom_core::time::Clock;
+use parking_lot::Mutex;
+use rustc_hash::FxHashMap;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+pub const STEP: f32 = 0.05;
+
+/// What the last step left for the screen.
+#[derive(Default)]
+pub struct Out {
+    pub seq: u64,
+    pub puppets: Vec<Puppet>,
+    pub events: Vec<Event>,
+    pub looks: Vec<(Id, u64, PersonLook)>,
+    pub clock: Option<Clock>,
+    /// milliseconds the last steps took, smoothed
+    pub ms: f32,
+}
+
+pub struct Sim {
+    pub stage: Mutex<Stage>,
+    pub you: Mutex<You>,
+    pub out: Mutex<Out>,
+    pub stop: AtomicBool,
+    pub paused: AtomicBool,
+    /// how many times faster than life, as bits of an f32
+    speed: AtomicU32,
+    pub climate: Mutex<(f32, f32)>,
+}
+
+impl Sim {
+    pub fn start(stage: Stage) -> Arc<Sim> {
+        let s = Arc::new(Sim {
+            stage: Mutex::new(stage),
+            you: Mutex::default(),
+            out: Mutex::default(),
+            stop: AtomicBool::new(false),
+            paused: AtomicBool::new(true),
+            speed: AtomicU32::new(1f32.to_bits()),
+            climate: Mutex::new((0.0, 0.3)),
+        });
+        let t = s.clone();
+        std::thread::Builder::new().name("life".into()).stack_size(8 << 20).spawn(move || t.run()).expect("a thread for the living");
+        s
+    }
+    pub fn set_speed(&self, v: f32) {
+        self.speed.store(v.clamp(0.0, 40.0).to_bits(), Relaxed);
+    }
+    pub fn speed(&self) -> f32 {
+        f32::from_bits(self.speed.load(Relaxed))
+    }
+
+    fn run(&self) {
+        let mut sent: FxHashMap<Id, u64> = FxHashMap::default();
+        let mut due = Instant::now();
+        while !self.stop.load(Relaxed) {
+            let speed = self.speed();
+            if self.paused.load(Relaxed) || speed <= 0.0 {
+                std::thread::sleep(Duration::from_millis(8));
+                due = Instant::now();
+                continue;
+            }
+            let t0 = Instant::now();
+            {
+                let mut st = self.stage.lock();
+                st.you = self.you.lock().clone();
+                let (rain, cold) = *self.climate.lock();
+                st.soc.rain = rain;
+                st.soc.cold = cold;
+                st.tick(STEP);
+                self.publish(&mut st, &mut sent, t0);
+            }
+            due += Duration::from_secs_f32(STEP / speed);
+            let now = Instant::now();
+            if due > now {
+                std::thread::sleep(due - now);
+            } else if now - due > Duration::from_millis(400) {
+                // too far behind to catch up: let it go
+                due = now;
+            }
+        }
+    }
+
+    /// Step by hand, for photographs and tests.
+    pub fn step(&self, n: i32) {
+        let mut sent = FxHashMap::default();
+        let mut st = self.stage.lock();
+        st.you = self.you.lock().clone();
+        for _ in 0..n {
+            st.tick(STEP);
+        }
+        self.publish(&mut st, &mut sent, Instant::now());
+    }
+
+    fn publish(&self, st: &mut Stage, sent: &mut FxHashMap<Id, u64>, t0: Instant) {
+        let v = st.puppets();
+        let clock = st.soc.clock;
+        // whoever is new, or has changed, needs a new body
+        let mut looks = vec![];
+        for p in &v {
+            if sent.get(&p.id) != Some(&p.key) && looks.len() < 24 {
+                sent.insert(p.id, p.key);
+                looks.push((p.id, p.key, st.soc.p_mut(p.id).look(&clock)));
+            }
+        }
+        if sent.len() > v.len() + 40 {
+            let here: rustc_hash::FxHashSet<Id> = v.iter().map(|p| p.id).collect();
+            sent.retain(|k, _| here.contains(k));
+        } else {
+            sent.retain(|k, _| st.at.contains_key(k));
+        }
+        let ms = t0.elapsed().as_secs_f32() * 1e3;
+        let mut o = self.out.lock();
+        o.seq += 1;
+        o.puppets = v;
+        o.events.append(&mut st.events);
+        if o.events.len() > 600 {
+            let n = o.events.len() - 600;
+            o.events.drain(..n);
+        }
+        o.looks.extend(looks);
+        o.clock = Some(clock);
+        o.ms += (ms - o.ms) * 0.05;
+    }
+}

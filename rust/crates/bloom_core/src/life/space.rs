@@ -149,7 +149,7 @@ impl Spans {
                         if clear >= 7 {
                             let (fx, fz) = ((c.cx * 32 + x) as f32 + 0.5, (c.cz * 32 + z) as f32 + 0.5);
                             // the middle of the cell must be free of tables
-                            if furn.iter().any(|(b, _)| fx + 0.17 > b[0] && fx - 0.17 < b[3] && fz + 0.17 > b[2] && fz - 0.17 < b[5] && b[1] < top + 1.3 && b[4] > top + 0.3) {
+                            if furn.iter().any(|(b, _)| fx + 0.21 > b[0] && fx - 0.21 < b[3] && fz + 0.21 > b[2] && fz - 0.21 < b[5] && b[1] < top + 1.3 && b[4] > top + 0.3) {
                                 flags |= FURN;
                             }
                             let cell = if top.fract() > 0.97 { top.ceil() } else { top.floor() };
@@ -896,6 +896,28 @@ pub fn sight(r: &mut Reader, a: Vec3, b: Vec3) -> f32 {
         }
     }
     v
+}
+
+/// Height of whatever a foot at this point would come down on, and its slope.
+pub fn footing(r: &mut Reader, x: f32, y: f32, z: f32) -> (f32, Vec3) {
+    let (cx, cz) = (x.floor() as i32, z.floor() as i32);
+    let (fx, fz) = (x - cx as f32, z - cz as f32);
+    let top = (y + 0.62).floor() as i32;
+    let mut bs = Vec::new();
+    for cy in (top - 3..=top).rev() {
+        let s = r.get(cx, cy, cz);
+        let k = fast()[id(s) as usize].kind;
+        if s == AIR || matches!(k, Kind::Plant | Kind::Crop | Kind::Liquid | Kind::Torch | Kind::Vine | Kind::Lantern | Kind::Chain | Kind::Ladder | Kind::Door) {
+            continue;
+        }
+        let l = links(s, r, cx, cy, cz);
+        boxes(s, l, &mut bs);
+        let h = bs.iter().filter(|b| fx >= b[0] && fx <= b[3] && fz >= b[2] && fz <= b[5]).map(|b| b[4] + cy as f32).filter(|h| *h <= y + 0.62).fold(f32::MIN, f32::max);
+        if h > f32::MIN {
+            return (h, Vec3::Y);
+        }
+    }
+    (y - 3.0, Vec3::Y)
 }
 
 /// Change a block and tell everyone who cares that the ground is different.

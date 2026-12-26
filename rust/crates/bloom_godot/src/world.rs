@@ -1,7 +1,14 @@
 //! `BloomWorld`: the running game, as the engine sees it.
 
+use crate::cast::Cast;
+use crate::conv;
+use crate::sim::Sim;
 use crate::sky::BloomSky;
 use crate::terrain::BloomTerrain;
+use bloom_core::life::folk;
+use bloom_core::life::society::Society;
+use bloom_core::life::stage::{Event, Stage, You};
+use parking_lot::Mutex;
 use bloom_core::time::{Clock, DAY, HOUR};
 use bloom_core::civ::arch;
 use bloom_core::civ::history::{History, Kind};
@@ -30,6 +37,15 @@ pub struct BloomWorld {
     pinned: Option<Local>,
     shown: Vec<(String, Vector3, Vector3)>,
     pub land: Option<Arc<Land>>,
+    pub sim: Option<Arc<Sim>>,
+    cast: Option<Cast>,
+    heard: u64,
+    news: Vec<Event>,
+    making: Option<std::thread::JoinHandle<Fresh>>,
+    told: Arc<Mutex<(String, f32)>>,
+    opts: VarDictionary,
+    #[init(val = Vector3::FORWARD)]
+    facing: Vector3,
     roof_at: (i32, i32),
     roof_age: f32,
     ground_age: f32,
@@ -39,6 +55,14 @@ pub struct BloomWorld {
     #[export]
     #[init(val = 2.5)]
     budget_ms: f32,
+}
+
+/// A world made but not yet shown.
+struct Fresh {
+    map: Arc<Map>,
+    land: Option<Arc<Land>>,
+    soc: Option<Society>,
+    weather: Weather,
 }
 
 fn shader(path: &str) -> Gd<ShaderMaterial> {
@@ -92,18 +116,16 @@ impl BloomWorld {
     }
 }
 
-#[godot_api]
 impl BloomWorld {
-    /// Raise a world. Options: `seed`, `view`, `horizon`.
-    #[func]
-    fn open(&mut self, opts: VarDictionary) {
+    /// Hand the finished world to the renderer.
+    fn raise(&mut self, f: Fresh) {
+        let opts = self.opts.clone();
         let int = |k: &str, d: i64| opts.get(k).and_then(|v| v.try_to::<i64>().ok()).unwrap_or(d);
-        let map = Arc::new(Map::generate(int("seed", 1) as u64));
+        let map = f.map;
         let mut over = self.exhibit(&opts, &map);
-        if over.is_none() && int("wild", 0) == 0 {
-            let land = Arc::new(Land::settle(map.clone(), History::write(&map), &|_, _| {}));
-            self.land = Some(land.clone());
-            over = Some(land);
+        if over.is_none() {
+            self.land = f.land.clone();
+            over = f.land.map(|l| l as Arc<dyn Overlay>);
         }
         let mut terrain = BloomTerrain::new_alloc();
         let mut sky = BloomSky::new_alloc();
@@ -132,13 +154,124 @@ impl BloomWorld {
             sky.bind_mut().listen_far(m);
         }
         self.base_mut().add_child(&terrain);
-        let mut w = Weather::new(&map);
-        w.spin_up(&self.clock);
-        sky.bind_mut().set_ground(w.picture());
-        self.weather = Some(w);
+        sky.bind_mut().set_ground(f.weather.picture());
+        self.weather = Some(f.weather);
+        if let Some(soc) = f.soc {
+            let store = terrain.bind().store.clone();
+            self.sim = Some(Sim::start(Stage::new(soc, store)));
+            self.cast = Some(Cast::new());
+        }
         self.terrain = Some(terrain);
         self.sky = Some(sky);
         self.roof_age = 99.0;
+    }
+
+    /// Take in what the simulation has done and show it.
+    fn show_life(&mut self, dt: f32, cam: Vector3, look: Vector3, wind: glam::Vec2) {
+        let (Some(sim), Some(terrain)) = (self.sim.clone(), self.terrain.clone()) else { return };
+        let Some(mut cast) = self.cast.take() else { return };
+        let mut fresh = vec![];
+        {
+            let mut o = sim.out.lock();
+            if o.seq != self.heard {
+                self.heard = o.seq;
+                if let Some(c) = o.clock {
+                    self.clock = c;
+                }
+                for (id, key, look) in o.looks.drain(..) {
+                    cast.order(id, key, look);
+                }
+                fresh = std::mem::take(&mut o.events);
+                let v = std::mem::take(&mut o.puppets);
+                drop(o);
+                cast.hear(v);
+            }
+        }
+        for e in &fresh {
+            match e {
+                Event::Block { x, y, z } => terrain.clone().bind_mut().touched(*x, *y, *z),
+                Event::Strike { who, part, dir, force } => cast.strike(*who, *part, *dir, *force),
+                _ => {}
+            }
+        }
+        self.news.extend(fresh.into_iter().filter(|e| !matches!(e, Event::Block { .. } | Event::Strike { .. })));
+        cast.wind = glam::Vec3::new(wind.x, 0.0, wind.y);
+        let store = terrain.bind().store.clone();
+        let mut me: Gd<Node3D> = self.base().clone().upcast();
+        cast.show(dt, cam, look, &mut me, &terrain, &store);
+        self.cast = Some(cast);
+    }
+}
+
+#[godot_api]
+impl BloomWorld {
+    /// Raise a world and wait for it. Options: `seed`, `view`, `wild`, `exhibit`, `empty`.
+    #[func]
+    fn open(&mut self, opts: VarDictionary) {
+        self.begin(opts);
+        while !self.poll() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
+    /// Start making a world in the background; `poll` until it is there.
+    #[func]
+    fn begin(&mut self, opts: VarDictionary) {
+        let int = |k: &str, d: i64| opts.get(k).and_then(|v| v.try_to::<i64>().ok()).unwrap_or(d);
+        let seed = int("seed", 1) as u64;
+        let wild = int("wild", 0) != 0 || opts.contains_key("exhibit");
+        let empty = int("empty", 0) != 0;
+        let month = int("month", 4).clamp(1, 30) as u32;
+        let pace = opts.get("pace").and_then(|v| v.try_to::<f64>().ok()).unwrap_or(0.6) as f32;
+        let told = self.told.clone();
+        self.clock = Clock::new(612, month);
+        let clock = self.clock;
+        self.opts = opts;
+        self.making = Some(std::thread::spawn(move || {
+            let say = |t: &str, f: f32| *told.lock() = (t.to_string(), f);
+            say("the plates settle, the first rain falls", 0.02);
+            let map = Arc::new(Map::generate(seed));
+            let mut weather = Weather::new(&map);
+            weather.spin_up(&clock);
+            if wild {
+                say("ready", 1.0);
+                return Fresh { map, land: None, soc: None, weather };
+            }
+            say("six centuries begin", 0.14);
+            let history = History::write(&map);
+            for (i, e) in history.events.iter().enumerate() {
+                if i % 40 == 0 {
+                    say(&format!("{}: {}", e.year, e.text), 0.14 + 0.14 * i as f32 / history.events.len() as f32);
+                }
+            }
+            let land = Arc::new(Land::settle(map.clone(), history, &say));
+            let soc = (!empty).then(|| {
+                let (people, lots) = folk::populate(&land, &clock, seed, &say);
+                let mut s = Society::new(land.clone(), clock, people, lots, seed);
+                s.pace = pace;
+                s
+            });
+            say("ready", 1.0);
+            Fresh { map, land: Some(land), soc, weather }
+        }));
+    }
+
+    /// How the making goes: a line of history, and how far along.
+    #[func]
+    fn progress(&self) -> VarDictionary {
+        let t = self.told.lock();
+        vdict! { "text" => t.0.as_str(), "done" => t.1 as f64 }
+    }
+
+    /// True once the world stands.
+    #[func]
+    fn poll(&mut self) -> bool {
+        if self.making.as_ref().is_none_or(|h| !h.is_finished()) {
+            return self.terrain.is_some();
+        }
+        let f = self.making.take().expect("checked above").join().expect("the world was made");
+        self.raise(f);
+        true
     }
 
     /// Where the exhibited buildings stand: centre and size, for the camera.
@@ -166,6 +299,14 @@ impl BloomWorld {
         let y = ((season + 0.5) / 4.0).rem_euclid(1.0) as f64;
         let days = (y * self.clock.year_days() as f64).floor();
         self.clock.t = (612.0 * self.clock.year_days() as f64 + days) * DAY + hour as f64 * HOUR;
+        if let Some(sim) = &self.sim {
+            // people live through the hours between; the date itself is only for looks
+            let mut st = sim.stage.lock();
+            let now = st.soc.clock;
+            let ahead = (hour - now.hour()).rem_euclid(24.0) as f64 * HOUR;
+            st.soc.advance(now.t + ahead);
+            self.clock = st.soc.clock;
+        }
         if let (Some(w), Some(s)) = (&mut self.weather, &mut self.sky) {
             w.spin_up(&self.clock);
             s.bind_mut().set_ground(w.picture());
@@ -190,7 +331,9 @@ impl BloomWorld {
     /// Advance and stream around `cam`. Returns how much is still on its way.
     #[func]
     fn frame(&mut self, dt: f64, cam: Vector3) -> i32 {
-        self.clock.t += dt * self.time_scale;
+        if self.sim.is_none() {
+            self.clock.t += dt * self.time_scale;
+        }
         let (Some(t), Some(s)) = (self.terrain.clone(), self.sky.clone()) else { return 0 };
         let (mut t, mut s) = (t, s);
         let left = t.bind_mut().stream(cam, self.budget_ms);
@@ -219,7 +362,56 @@ impl BloomWorld {
             s.bind_mut().drive(dt as f32, &self.clock, &l, inside, b, if b == Biome::Blight as u8 { 1.0 } else { 0.0 });
         }
         tb.sway(dt as f32);
+        drop(tb);
+        let wind = self.pinned.map_or_else(|| self.weather.as_ref().map_or(glam::Vec2::ZERO, |w| w.at(cam.x, cam.y, cam.z, &self.clock).wind), |l| l.wind);
+        self.show_life(dt as f32, cam, self.facing, wind);
         left
+    }
+
+    /// Where the camera looks, so that nobody behind it is animated for nothing.
+    #[func]
+    fn face(&mut self, dir: Vector3) {
+        self.facing = dir;
+    }
+
+    /// Let life run, or hold it still.
+    #[func]
+    fn live(&self, on: bool, speed: f32) {
+        if let Some(s) = &self.sim {
+            s.set_speed(speed);
+            s.paused.store(!on, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    /// For photographs: put the audience here and run the stage by hand.
+    #[func]
+    fn rehearse(&mut self, at: Vector3, seconds: f32) {
+        if let Some(s) = &self.sim {
+            *s.you.lock() = You { pos: conv::g3(at), ..Default::default() };
+            s.step((seconds / crate::sim::STEP) as i32);
+        }
+    }
+
+    /// Everyone on screen: who, where, and what they are about.
+    #[func]
+    fn people(&self) -> VarArray {
+        let (Some(c), Some(sim)) = (&self.cast, &self.sim) else { return VarArray::new() };
+        let st = sim.stage.lock();
+        st.live
+            .iter()
+            .flatten()
+            .filter_map(|a| {
+                let (at, tall) = c.at(a.id)?;
+                let p = st.soc.p(a.id);
+                Some(vdict! { "id" => a.id, "name" => p.name().as_str(), "role" => p.role.title(), "at" => conv::v3(at), "tall" => tall, "yaw" => a.yaw, "status" => st.soc.status(a.id).as_str(), "act" => a.act.name(), "stance" => format!("{:?}", a.stance).as_str() }.to_variant())
+            })
+            .collect()
+    }
+
+    /// Bodies on screen, and bodies still being made.
+    #[func]
+    fn cast_size(&self) -> Vector2i {
+        self.cast.as_ref().map_or(Vector2i::ZERO, |c| Vector2i::new(c.len() as i32, c.waiting() as i32))
     }
 
     #[func]
@@ -227,5 +419,14 @@ impl BloomWorld {
         let Some(w) = &self.weather else { return GString::new() };
         let l = w.at(at.x, at.y, at.z, &self.clock);
         GString::from(&format!("{}  {}  {}, {:.0} C, wind {:.0} m/s", self.clock.date(), self.clock.clock(), l.describe(), l.temp, l.wind.length()))
+    }
+}
+
+#[godot_api]
+impl INode3D for BloomWorld {
+    fn exit_tree(&mut self) {
+        if let Some(s) = self.sim.take() {
+            s.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 }

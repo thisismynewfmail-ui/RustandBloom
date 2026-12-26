@@ -61,9 +61,11 @@ func _ready() -> void:
 		await get_tree().process_frame
 	print("streamed in %d ms, left %d, at %s, %s" % [Time.get_ticks_msec() - t0, left, at, w.weather_text(at)])
 	RenderingServer.render_loop_enabled = true
+	if args.has("folk"):
+		await _folk(w, cam)
 	# let particles and clouds take their places
 	for i in 4:
-		w.frame(1.3, cam.position)
+		w.frame(1.3 if not args.has("folk") else 0.001, cam.position)
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	print("%d draw calls, %d k primitives" % [
@@ -73,6 +75,51 @@ func _ready() -> void:
 		await _count(w)
 	get_viewport().get_texture().get_image().save_png(args.get("out", "user://view.png"))
 	get_tree().quit()
+
+
+## People the stage: `folk=<seconds to rehearse>`, `near=<n>` to stand before the nth nearest,
+## `who=<part of status, act or role>` to look for someone in particular.
+func _folk(w: BloomWorld, cam: Camera3D) -> void:
+	w.face(-cam.global_basis.z)
+	w.rehearse(cam.position, num("folk", 10.0))
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 60000:
+		w.frame(0.02, cam.position)
+		await get_tree().process_frame
+		var c: Vector2i = w.cast_size()
+		if c.y == 0 and c.x > 0:
+			break
+	var all: Array = w.people()
+	all.sort_custom(func(a, b): return a["at"].distance_to(cam.position) < b["at"].distance_to(cam.position))
+	if args.has("who"):
+		var k := String(args["who"]).replace("_", " ")
+		all = all.filter(func(p): return k in p["status"] or k in p["act"] or k in p["role"] or k in p["name"] or k in p["stance"])
+	print("%d people on screen after %d ms" % [w.cast_size().x, Time.get_ticks_msec() - t0])
+	for p in all.slice(0, int(num("list", 6))):
+		print("  %s, %s, %s [%s %s] at %s" % [p["name"], p["role"], p["status"], p["stance"], p["act"], p["at"]])
+	if args.has("near") and all.size() > 0:
+		var p: Dictionary = all[mini(int(num("near", 0)), all.size() - 1)]
+		var a: float = p["yaw"] + deg_to_rad(num("orbit", 25.0))
+		var d := num("off", 2.6)
+		var eye: Vector3 = p["at"] + Vector3(0, p["tall"] * num("eye", 0.8), 0)
+		cam.position = eye + Vector3(-sin(a) * d, num("lift", 0.15), -cos(a) * d)
+		cam.look_at(eye + Vector3(0, num("aim", -0.25), 0))
+		w.face(-cam.global_basis.z)
+	# let everyone find their feet, simulation and animation in step
+	RenderingServer.render_loop_enabled = false
+	for i in 50:
+		w.rehearse(cam.position, 0.05)
+		w.frame(0.05, cam.position)
+		if args.has("near") and all.size() > 0 and i == 49:
+			for p in w.people():
+				if p["id"] == all[mini(int(num("near", 0)), all.size() - 1)]["id"]:
+					var a: float = p["yaw"] + deg_to_rad(num("orbit", 25.0))
+					var d := num("off", 2.6)
+					var eye: Vector3 = p["at"] + Vector3(0, p["tall"] * num("eye", 0.8), 0)
+					cam.position = eye + Vector3(-sin(a) * d, num("lift", 0.15), -cos(a) * d)
+					cam.look_at(eye + Vector3(0, num("aim", -0.25), 0))
+					print("photographing %s, %s [%s %s]" % [p["name"], p["status"], p["stance"], p["act"]])
+	RenderingServer.render_loop_enabled = true
 
 
 ## Where do the triangles go?

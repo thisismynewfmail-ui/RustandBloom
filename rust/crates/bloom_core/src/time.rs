@@ -21,7 +21,7 @@ pub struct Clock {
 impl Clock {
     pub fn new(year: i64, month: u32) -> Clock {
         // start the story on a spring morning
-        Clock { t: (year as f64 * 12.0 * month as f64) * DAY + 7.0 * HOUR, month }
+        Clock { t: ((year as f64 * 12.0 + 2.0) * month as f64) * DAY + 7.0 * HOUR, month }
     }
     pub fn day(&self) -> i64 {
         (self.t / DAY).floor() as i64

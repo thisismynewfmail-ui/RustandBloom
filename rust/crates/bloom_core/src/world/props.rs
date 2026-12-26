@@ -151,9 +151,12 @@ pub struct M {
     glow: bool,
 }
 
-const W: Rgb = Rgb(255, 255, 255);
+pub(crate) const W: Rgb = Rgb(255, 255, 255);
 
 impl M {
+    pub(crate) fn fresh(culture: u8, tier: u8, seed: u32) -> M {
+        M { q: Vec::with_capacity(48), s: Look::new(culture, tier, seed), glow: false }
+    }
     #[allow(clippy::too_many_arguments)]
     fn raw(&mut self, c: Vec3, s: Vec3, rot: Quat, tx: [&str; 3], tint: Rgb) {
         let h = s * 0.5;
@@ -189,33 +192,33 @@ impl M {
     }
     /// Box by bottom centre.
     #[allow(clippy::too_many_arguments)]
-    fn b(&mut self, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, t: &str) {
+    pub(crate) fn b(&mut self, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, t: &str) {
         self.raw(Vec3::new(x, y + h * 0.5, z), Vec3::new(w, h, d), Quat::IDENTITY, [t; 3], W);
     }
     #[allow(clippy::too_many_arguments)]
-    fn t(&mut self, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, t: &str, c: Rgb) {
+    pub(crate) fn t(&mut self, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, t: &str, c: Rgb) {
         self.raw(Vec3::new(x, y + h * 0.5, z), Vec3::new(w, h, d), Quat::IDENTITY, [t; 3], c);
     }
     /// Different top.
     #[allow(clippy::too_many_arguments)]
-    fn k(&mut self, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, top: &str, side: &str) {
+    pub(crate) fn k(&mut self, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, top: &str, side: &str) {
         self.raw(Vec3::new(x, y + h * 0.5, z), Vec3::new(w, h, d), Quat::IDENTITY, [top, side, side], W);
     }
     /// Rotated about its centre, degrees x y z.
     #[allow(clippy::too_many_arguments)]
-    fn r(&mut self, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, e: [f32; 3], t: &str, c: Rgb) {
+    pub(crate) fn r(&mut self, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, e: [f32; 3], t: &str, c: Rgb) {
         let q = Quat::from_euler(glam::EulerRot::YXZ, e[1].to_radians(), e[0].to_radians(), e[2].to_radians());
         self.raw(Vec3::new(x, y, z), Vec3::new(w, h, d), q, [t; 3], c);
     }
     #[allow(clippy::too_many_arguments)]
-    fn glow(&mut self, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, t: &str, c: Rgb) {
+    pub(crate) fn glow(&mut self, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, t: &str, c: Rgb) {
         self.glow = true;
         self.t(x, y, z, w, h, d, t, c);
         self.glow = false;
     }
     /// Eight-sided drum built from two crossed boxes.
     #[allow(clippy::too_many_arguments)]
-    fn drum(&mut self, x: f32, y: f32, z: f32, r: f32, h: f32, top: &str, side: &str, c: Rgb) {
+    pub(crate) fn drum(&mut self, x: f32, y: f32, z: f32, r: f32, h: f32, top: &str, side: &str, c: Rgb) {
         let a = r * 2.0;
         let b = r * 1.42;
         self.raw(Vec3::new(x, y + h * 0.5, z), Vec3::new(a, h, a * 0.62), Quat::IDENTITY, [top, side, side], c);
@@ -538,7 +541,7 @@ props! {
 
 /// Build a prop's quads in texels around its own origin.
 pub fn model(kind: u16, culture: u8, tier: u8, seed: u32, fill: f32) -> Vec<Quad> {
-    let mut m = M { q: Vec::with_capacity(48), s: Look::new(culture, tier, seed), glow: false };
+    let mut m = M::fresh(culture, tier, seed);
     (DEFS[kind as usize].build)(&mut m, fill);
     m.q
 }

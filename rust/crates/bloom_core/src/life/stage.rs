@@ -63,7 +63,33 @@ pub enum Event {
     Spark { at: Vec3 },
     Toast(String),
     Hurt { part: Part, force: f32 },
+    /// a body jolted by a blow, for whoever is drawing it
+    Strike { who: Id, part: Part, dir: Vec3, force: f32 },
     Died { who: Id },
+}
+
+/// All that the screen needs to know to show one person this instant.
+#[derive(Clone, Debug)]
+pub struct Puppet {
+    pub id: Id,
+    /// changes when the body has to be rebuilt
+    pub key: u64,
+    pub pos: Vec3,
+    pub yaw: f32,
+    pub vel: Vec3,
+    pub stance: Stance,
+    pub act: Act,
+    pub rate: f32,
+    pub tgt: Option<Vec3>,
+    pub gaze: Vec3,
+    pub mood: crate::mood::Mood,
+    pub signs: crate::anim::expr::Signs,
+    pub talk: f32,
+    pub hurt: [f32; 6],
+    pub shock: f32,
+    pub seat: f32,
+    pub hold: [u16; 2],
+    pub tall: f32,
 }
 
 /// Everybody at a glance, taken at the start of each step.
@@ -253,6 +279,56 @@ impl Stage {
     }
     pub fn shade(&self, id: Id) -> Option<&Shade> {
         self.shades.iter().find(|s| s.id == id)
+    }
+
+    pub fn puppets(&self) -> Vec<Puppet> {
+        self.live.iter().flatten().map(|a| self.puppet(a)).collect()
+    }
+    fn puppet(&self, a: &Live) -> Puppet {
+        let q = self.soc.p(a.id);
+        let b = &q.body;
+        // what is felt now, over what is felt in general
+        let mut mood = q.mood;
+        for n in crate::mood::Mood::NAMES {
+            let v = mood.get(n) * 0.62;
+            mood.add(n, v - mood.get(n) + a.heat.get(n));
+        }
+        let eyes = b.eyes();
+        let talk = a.say.as_ref().map_or(0.0, |l| if l.t < l.secs - 0.25 { l.loud } else { 0.0 });
+        Puppet {
+            id: a.id,
+            key: a.look_key,
+            pos: a.pos,
+            yaw: a.yaw,
+            vel: a.vel,
+            stance: a.stance,
+            act: a.act,
+            rate: a.rate,
+            tgt: a.tgt,
+            gaze: a.gaze,
+            mood,
+            signs: crate::anim::expr::Signs {
+                tired: (0.55 - q.need.sleep).max(0.0) * 1.6 + b.drowsy * 0.6,
+                blood_loss: ((0.95 - b.blood) * 2.4).clamp(0.0, 1.0),
+                hypoxia: 1.0 - b.air,
+                exertion: 1.0 - b.wind,
+                dirt: (0.4 - q.need.wash).max(0.0) * 1.4,
+                bruise: [0, 1].map(|k: usize| b.wounds.iter().filter(|w| w.part == [Part::EyeR, Part::EyeL][k] || w.part == Part::Head).map(|w| w.depth).sum::<f32>().min(1.0)),
+                ruined: eyes.map(|e| 1.0 - e),
+                nosebleed: b.wounds.iter().filter(|w| w.part == Part::Head && w.bleed > 0.0).map(|w| w.depth).sum::<f32>().min(1.0),
+                mouth_blood: ((0.6 - b.blood).max(0.0) * 2.0).min(1.0),
+                dazed: (1.0 - b.wits).max(b.drunk * 0.8),
+                dead: !q.alive(),
+                light: a.lit,
+                ..Default::default()
+            },
+            talk,
+            hurt: b.harm(),
+            shock: b.shock,
+            seat: a.seat,
+            hold: a.hold,
+            tall: a.tall,
+        }
     }
 
     /// Bring onto the stage whoever has come near, and let the rest go.
@@ -1262,7 +1338,7 @@ impl Stage {
             let v = a.vel;
             self.turn(a, yaw_of(v), dt);
         }
-        a.bulk = Bulk { r: 0.24, h: match a.stance { Stance::Crouch => (a.tall * 0.74).min(1.4), Stance::Crawl | Stance::Down => 0.8, Stance::Swim => 0.9, _ => a.tall } };
+        a.bulk = Bulk { r: 0.20, h: match a.stance { Stance::Crouch => (a.tall * 0.74).min(1.4), Stance::Crawl | Stance::Down => 0.8, Stance::Swim => 0.9, _ => a.tall } };
         // still, and standing on something: nothing to work out
         let rest = speed < 0.02 && a.touch.ground && !wet && want == Vec3::ZERO && a.vel.y > -2.0 && (self.time * 20.0) as u32 % 16 != a.id % 16;
         if rest {

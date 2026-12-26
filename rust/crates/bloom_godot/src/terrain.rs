@@ -6,7 +6,7 @@
 use bloom_core::world::block::{self, State};
 use bloom_core::world::chunk::*;
 use bloom_core::world::gen::Generator;
-use bloom_core::world::map::{Map, CELL, MAP};
+use bloom_core::world::map::{CELL, MAP};
 use bloom_core::world::mesh::{self, Mesh, SectionMesh};
 use bloom_core::world::far::{self, FarMesh, LEVELS};
 use bloom_core::world::{light, props, tex};

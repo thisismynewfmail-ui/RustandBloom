@@ -30,6 +30,7 @@ pub struct NpcRig {
     pub pose: Pose,
     pub face: FaceState,
     pub anim: Option<Animator>,
+    shadow: Option<godot::classes::geometry_instance_3d::ShadowCastingSetting>,
     #[export]
     body_material: Option<Gd<ShaderMaterial>>,
     #[export]
@@ -47,7 +48,33 @@ impl INode3D for NpcRig {
 
 impl NpcRig {
     pub fn set_look(&mut self, look: PersonLook) {
-        let p = build::build(&look);
+        self.wear(build::build(&look), look);
+    }
+
+    /// The materials everyone is drawn with.
+    pub fn dress_defaults(&mut self) {
+        thread_local! {
+            static M: std::cell::OnceCell<[Gd<ShaderMaterial>; 2]> = const { std::cell::OnceCell::new() };
+        }
+        let [a, b] = M.with(|m| {
+            m.get_or_init(|| {
+                [0.30, 0.72].map(|relief| {
+                    let mut m = ShaderMaterial::new_gd();
+                    if let Some(s) = godot::classes::ResourceLoader::singleton().load("res://shaders/person.gdshader").and_then(|r| r.try_cast::<godot::classes::Shader>().ok()) {
+                        m.set_shader(&s);
+                    }
+                    m.set_shader_parameter("shadow_relief", &relief.to_variant());
+                    m
+                })
+            })
+            .clone()
+        });
+        self.body_material = Some(a);
+        self.face_material = Some(b);
+    }
+
+    /// Put on a body that was made elsewhere.
+    pub fn wear(&mut self, p: PersonMesh, look: PersonLook) {
         let mut mesh = ArrayMesh::new_gd();
         conv::add_skinned(&mut mesh, &p.body);
         conv::add_skinned(&mut mesh, &p.face);
@@ -86,11 +113,44 @@ impl NpcRig {
             .filter_map(|s| look.outfit.get(*s))
             .any(|g| g.def().cut.skirt > 0.0 || g.def().cut.extra == Extra::Cape);
         let style = Style::of(look.pheno.male, look.pheno.temper.extra, look.pheno.temper.neuro, 0.6);
-        self.anim = Some(Animator::new(p.shape.clone(), style, hangs, true, look.seed));
+        let old = self.anim.take();
+        let mut anim = Animator::new(p.shape.clone(), style, hangs, true, look.seed);
+        if let Some(o) = old {
+            // a change of coat should not break one's stride
+            anim.pose = o.pose;
+            anim.frames = o.frames;
+        }
+        self.anim = Some(anim);
         self.face_tex = Some(ft);
         self.face_key = self.face.key();
         self.person = Some(p);
         self.look = Some(look);
+        self.apply();
+    }
+
+    pub fn cast_shadow(&mut self, s: godot::classes::geometry_instance_3d::ShadowCastingSetting) {
+        if self.shadow != Some(s) {
+            self.shadow = Some(s);
+            if let Some(i) = &mut self.inst {
+                i.set_cast_shadows_setting(s);
+            }
+        }
+    }
+
+    /// Lamplight and daylight where they stand, 0..1.
+    pub fn light(&mut self, rgb: [f32; 3], sky: f32) {
+        if let Some(i) = &mut self.inst {
+            i.set_instance_shader_parameter("cell_light", &Vector4::new(rgb[0], rgb[1], rgb[2], sky).to_variant());
+        }
+    }
+
+    /// Pose the body; repaint the face only if anyone is close enough to read it.
+    pub fn show(&mut self, close: bool) {
+        if close {
+            if let Some(a) = &self.anim {
+                self.face = a.face;
+            }
+        }
         self.apply();
     }
 

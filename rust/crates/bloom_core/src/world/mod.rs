@@ -9,4 +9,5 @@ pub mod map;
 pub mod mesh;
 pub mod props;
 pub mod tex;
+pub mod things;
 pub mod weather;
