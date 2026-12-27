@@ -3,8 +3,8 @@ extends RefCounted
 ## tools/shot.sh /abs/out.png 1600x900 -- mode=droids class=nandroid model=0 view=round
 ##
 ## `class` is one or several of basic, fembot, nandroid, labor, misc, or `all`; `model` some of the twenty, or none for all of
-## them (`cols=10`); `grade=5..0`; `wear=nanuniform,lobecap` (`plain=1` wears nothing over the shell, otherwise a nandroid has
-## her uniform on); `lose=left_arm`, `mix=torso:labor:0`. `view=round` shows each from in front, a little turned, from the side
+## them (`cols=10`); `grade=5..0`; `wear=nanuniform:4a66c4,lobecap:f2f0ec` (`plain=1` wears nothing over the shell, otherwise a
+## nandroid has her uniform on); `lose=left_arm`, `mix=torso:labor:0`. `view=round` shows each from in front, a little turned, from the side
 ## and from behind, and `view=25` turned so far. `at=head` comes close, `zoom` closer, `up` and `far` move the camera.
 ## `night=1` puts the sun out and leaves a lamp. `do=Curtsy` or any other act, `t` seconds into it, `speed` for walking, `mood=joy`.
 
@@ -32,7 +32,7 @@ static func fill(st: Node3D, args: Dictionary) -> void:
 		var r: NpcRig = st._rig()
 		var c: String = stand[i][0]
 		var o := {"class": c, "model": str(stand[i][1]), "grade": args.get("grade", "5"), "seed": args.get("seed", "1"), "lose": args.get("lose", ""), "mix": args.get("mix", "")}
-		o["wear"] = args.get("wear", "nanuniform,lobecap" if c == "nandroid" and not args.has("plain") else "")
+		o["wear"] = args.get("wear", "nanuniform:4a66c4,lobecap:f2f0ec" if c == "nandroid" and not args.has("plain") else "")
 		var what: Dictionary = r.build_droid(o)
 		if stand.size() <= 24:
 			print(c, " ", stand[i][1], ": ", what)

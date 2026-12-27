@@ -72,7 +72,7 @@ impl Cast {
         c.shift(0.030 * self.wig_light.clamp(-2.0, 2.0), 1.0 + 0.05 * self.wig_hue.abs().min(2.0), 0.085 * self.wig_hue.clamp(-2.2, 2.2))
     }
     pub fn iris(&self, c: Rgb) -> Rgb {
-        c.shift(0.0, 1.0, 0.16 * self.eye_hue.clamp(-2.4, 2.4))
+        c.shift(0.0, 1.0, 0.085 * self.eye_hue.clamp(-2.4, 2.4))
     }
 }
 
