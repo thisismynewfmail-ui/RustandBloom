@@ -308,7 +308,12 @@ pub struct Stack {
     /// Who it belongs to, if that is not whoever holds it.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub owner: u32,
+    /// Of a piece of furniture: whose make, how good, and which copy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub make: Option<[u32; 3]>,
 }
+/// What `data` says of a cup that is empty and clean.
+pub const WASHED: u32 = 999;
 fn one() -> u8 {
     1
 }
@@ -318,10 +323,10 @@ fn is_zero(v: &u32) -> bool {
 impl Stack {
     pub fn new(id: u16, n: u16) -> Stack {
         let data = match def(id).kind { What::Weapon(a) => a.load as u32, What::Food { .. } => 100, _ => 0 };
-        Stack { id, n, q: 1, data, wear: None, text: None, owner: 0 }
+        Stack { id, n, q: 1, data, wear: None, text: None, owner: 0, make: None }
     }
     pub fn garment(g: Garment) -> Stack {
-        Stack { id: WEAR0 + g.def, n: 1, q: g.quality, data: 0, wear: Some(g), text: None, owner: 0 }
+        Stack { id: WEAR0 + g.def, n: 1, q: g.quality, data: 0, wear: Some(g), text: None, owner: 0, make: None }
     }
     pub fn def(&self) -> &'static Def {
         def(self.id)
@@ -333,12 +338,17 @@ impl Stack {
     pub fn name(&self) -> String {
         match &self.wear {
             Some(g) => g.label(),
+            None if self.drained() => props::empty(self.def().name),
             None => self.def().name.to_string(),
         }
     }
+    /// A cup with nothing in it.
+    pub fn drained(&self) -> bool {
+        matches!(self.data, 0 | WASHED) && matches!(self.def().kind, What::Food { .. })
+    }
     pub fn value(&self) -> f32 {
         let worn = [1.0, 0.8, 0.55, 0.3, 0.12][(self.q.clamp(1, 5) - 1) as usize];
-        self.def().value * worn
+        self.def().value * worn * if self.drained() { 0.4 } else { 1.0 }
     }
     /// Goods lose a grade every time they change hands.
     pub fn trade(&mut self) {
@@ -350,7 +360,7 @@ impl Stack {
         }
     }
     fn joins(&self, o: &Stack) -> bool {
-        self.id == o.id && self.q == o.q && self.wear.is_none() && o.wear.is_none() && self.text == o.text && self.owner == o.owner && self.def().stack > 1 && self.data == o.data
+        self.id == o.id && self.q == o.q && self.wear.is_none() && o.wear.is_none() && self.text == o.text && self.owner == o.owner && self.make == o.make && self.def().stack > 1 && self.data == o.data
     }
 }
 

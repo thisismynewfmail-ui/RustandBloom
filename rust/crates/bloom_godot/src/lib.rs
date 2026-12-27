@@ -12,6 +12,7 @@ mod mind;
 mod movers;
 mod play;
 mod powers;
+mod quick;
 mod rig;
 mod sim;
 mod sky;

@@ -405,7 +405,11 @@ impl BloomTerrain {
 
     /// Loose quads, lit as if standing in the open.
     pub fn quads(&self, q: &[props::Quad]) -> Gd<ArrayMesh> {
-        let m = mesh::loose(q, [0.0, 0.0, 0.0, 15.0]);
+        self.quads_by(q, [0.0, 0.0, 0.0, 15.0])
+    }
+    /// Or by the light there is: red, green, blue, sky.
+    pub fn quads_by(&self, q: &[props::Quad], light: [f32; 4]) -> Gd<ArrayMesh> {
+        let m = mesh::loose(q, light);
         let mut am = ArrayMesh::new_gd();
         for s in [&m.solid, &m.cut, &m.blend] {
             upload(&mut am, s, &self.loose);

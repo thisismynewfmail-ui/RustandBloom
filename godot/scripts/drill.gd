@@ -18,6 +18,7 @@ func _ready() -> void:
 		await _iron()
 		await _jar()
 		await _words()
+		await _things()
 		await _gardener()
 		await _glass()
 	print("drilled: %d failed" % bad)
@@ -115,6 +116,101 @@ func _words() -> void:
 	_check("and what was said is still there (%d lines)" % n, w.talk_log(id).size() >= n and game.screen.log.size() >= n)
 	game.shut_all()
 	await _wait(0.4)
+
+
+## Furniture and goods: out of the bag and onto the ground, a cup set on a table, drunk up and
+## broken, a lamp put out, a chair sat in.
+func _things() -> void:
+	var w: BloomWorld = game.world
+	if not _check("there is a bit of ground to furnish", await _ground()):
+		return
+	await _hold_up("table")
+	await _press("alt")
+	_check("right mouse stands a table there", await _sight("table"))
+	_check("and it is out of the bag", not _has("table"))
+	await _hold_up("mug of coffee")
+	_check("over a table a mug would be put down (%s)" % game.player.aimed.get("hand", ""), game.player.aimed.get("hand", "") == "Put it down")
+	await _press("alt")
+	_check("and it stands on it", await _sight("mug of coffee"))
+	await _press("use")
+	await _press("use")
+	_check("E drinks it, in two swallows", await _until(func(): return _at() == "empty mug", 1.5))
+	await _press("attack")
+	_check("and the left button breaks it", not await _sight("empty mug"))
+	await _sight("table")
+	await _hold_up("candelabra")
+	await _press("alt")
+	_check("there is room for a light", await _sight("candelabra"))
+	var was: String = _verb()
+	await _press("use")
+	_check("it is put out (%s, %s)" % [was, _verb()], await _until(func(): return _verb() != was and _verb() != "", 1.5))
+	await _press("other")
+	_check("and picked up again", await _until(func(): return _has("candelabra"), 1.5))
+	game.player.yaw += PI
+	if await _ground():
+		await _hold_up("armchair")
+		await _press("alt")
+		if _check("an armchair goes where one looks", await _sight("armchair")):
+			await _press("use")
+			_check("and one sits down in it", await _until(func(): return w.is_seated(), 1.5))
+			await _press("forward", 0.4)
+			_check("and gets up again", await _until(func(): return not w.is_seated(), 2.0))
+
+
+## Cast about a little until the crosshair is on something of that name.
+func _sight(n: String) -> bool:
+	var p := Vector2(game.player.pitch, game.player.yaw)
+	for go in 40:
+		var r := 0.03 * sqrt(go)
+		game.player.pitch = p.x + 0.04 * minf(go, 6.0) * 0.3 + r * sin(go * 2.4)
+		game.player.yaw = p.y + r * cos(go * 2.4)
+		await _wait(0.1)
+		if _at() == n:
+			return true
+	game.player.pitch = p.x
+	game.player.yaw = p.y
+	return false
+
+
+## What the crosshair is on, and what E would do.
+func _at() -> String:
+	return game.player.aimed.get("name", "")
+
+
+func _verb() -> String:
+	var v: PackedStringArray = game.player.aimed.get("verbs", PackedStringArray())
+	return v[0] if v.size() > 0 else ""
+
+
+func _has(n: String) -> bool:
+	return game.world.me().get("belt", []).any(func(s): return s is Dictionary and s["name"] == n)
+
+
+## Look at open ground a step or two ahead, whichever way there is some.
+func _ground() -> bool:
+	for go in 24:
+		game.player.pitch = -0.85
+		await _wait(0.12)
+		var a: Dictionary = game.player.aimed
+		if a.get("kind", "") == "block" and a.get("dist", 0.0) > 1.2 and a.get("top", false):
+			return true
+		game.player.yaw += 0.5
+		if go % 8 == 7:
+			await _press("back", 0.6)
+	return false
+
+
+## One of these, and in the hand.
+func _hold_up(n: String) -> void:
+	var w: BloomWorld = game.world
+	w.gain(n, 1)
+	await _until(func(): return _has(n), 1.0)
+	var b: Array = w.me().get("belt", [])
+	for i in b.size():
+		if b[i] is Dictionary and b[i]["name"] == n:
+			await _press("slot%d" % (i + 1))
+			break
+	await _wait(0.2)
 
 
 func _gardener() -> void:

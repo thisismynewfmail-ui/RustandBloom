@@ -455,8 +455,8 @@ func _cross() -> void:
 			UI.over(self, Vector2(c.x, y), aim["sub"], 14, UI.TEXT, "text", 1)
 		var verbs: PackedStringArray = aim["verbs"]
 		var bits := []
-		for i in mini(verbs.size(), 2):
-			bits.append([Prefs.hint(["use", "other"][i]), verbs[i]])
+		for i in mini(verbs.size(), 3):
+			bits.append([Prefs.hint(["use", "other", "other"][i]) if i < 2 else "Shift " + Prefs.hint("other"), verbs[i]])
 		_keys(Vector2(c.x, y + 25), bits, 16)
 	if mode != "":
 		UI.over(self, c + Vector2(0, -34), mode, 15, UI.AMBER, "label", 1)
@@ -470,6 +470,9 @@ func _cross() -> void:
 		elif aim.get("kind", "") == "person":
 			tips = [[Prefs.hint("alt"), "close it round their neck"]]
 		_keys(Vector2(c.x, size.y - 150.0), tips, 14)
+	elif it is Dictionary and aim.get("hand", "") != "" and dig < 0.0:
+		# what the thing in the hand is good for, just here
+		_keys(Vector2(c.x, size.y - 150.0), [[Prefs.hint("alt"), aim["hand"]]], 14)
 
 
 ## Keys and what they do, in a row on a strip dark enough to read them on anything.

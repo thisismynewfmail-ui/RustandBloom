@@ -45,6 +45,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 
 **The player**
 [items, hands and crafting](systems/items-and-hands.md) ·
+[furniture, goods and what they are for](systems/props.md) ·
 [creative mode, capsules and the switches](systems/creative-and-switches.md) ·
 [the collar, the chain and ropes](systems/collar-and-chain.md) ·
 [how the interface looks: metal, glass and pictograms](systems/interface.md) ·

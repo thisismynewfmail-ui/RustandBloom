@@ -312,7 +312,8 @@ func _hands(dt: float) -> void:
 		if kind == "person":
 			game.meet(aimed["id"])
 		else:
-			game.outcome(world.act(1))
+			# (furniture has a third thing to it, now and then)
+			game.outcome(world.act(2 if Input.is_key_pressed(KEY_SHIFT) and verbs.size() > 2 else 1))
 	var collar := _holds("NPC collar")
 	if Input.is_action_just_pressed("drop"):
 		if collar and _tied():
@@ -355,6 +356,8 @@ func _hands(dt: float) -> void:
 	var arm: bool = hold.get("gun", false) or kind in ["person", "beast"] or _weapon()
 	if arm and Input.is_action_pressed("attack"):
 		_stop_digging()
+		if kind == "prop" and not hold.get("gun", false) and Input.is_action_just_pressed("attack"):
+			game.outcome(world.knock())
 		if world.attack(_raise > 0.5) >= 0.0 and hold.get("gun", false):
 			game.fx.flash(cam.global_transform * Vector3(0.12, -0.12, -0.9))
 	elif Input.is_action_pressed("attack"):
@@ -374,7 +377,11 @@ func _hands(dt: float) -> void:
 		else:
 			_stop_digging()
 			if Input.is_action_just_pressed("attack"):
-				world.attack(false)
+				# cups break, cones go down the street, and some lamps bleed
+				if kind == "prop":
+					game.outcome(world.knock())
+				else:
+					world.attack(false)
 	else:
 		_stop_digging()
 	# right hand: put, sow, eat
@@ -383,7 +390,9 @@ func _hands(dt: float) -> void:
 			_collar(kind)
 	elif not hold.get("gun", false):
 		_use_t -= dt
-		if Input.is_action_just_pressed("alt") or (Input.is_action_pressed("alt") and _use_t <= 0.0 and _use_t > -5.0):
+		# (blocks and seed go on being laid for as long as the button is held; a cup is lifted once)
+		var on: bool = not _held().get("kind", "") in ["goods", "food"]
+		if Input.is_action_just_pressed("alt") or (on and Input.is_action_pressed("alt") and _use_t <= 0.0 and _use_t > -5.0):
 			_use_t = 0.24
 			game.outcome(world.place(yaw + _turn))
 			_aim_t = 0.0

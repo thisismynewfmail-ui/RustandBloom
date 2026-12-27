@@ -184,6 +184,16 @@ func _count(w: BloomWorld) -> void:
 	w.sky.visible = true
 
 
+func _in_room(cam: Camera3D, b: AABB) -> void:
+	var c := int(num("corner", 0))
+	var q := Vector2(1 if c in [1, 2] else 0, 1 if c in [2, 3] else 0)
+	var m := num("in", 0.35)
+	var from := Vector3(lerpf(b.position.x + m, b.end.x - m, q.x), b.position.y + num("up", 1.95), lerpf(b.position.z + m, b.end.z - m, q.y))
+	var to := Vector3(lerpf(b.end.x - m, b.position.x + m, q.x), b.position.y + num("low", 0.6), lerpf(b.end.z - m, b.position.z + m, q.y))
+	cam.position = from
+	cam.look_at(from.lerp(to, 1.0))
+
+
 ## Look at the exhibition, or at one building in it.
 func _frame_exhibit(w: BloomWorld, cam: Camera3D) -> void:
 	var lo := Vector3.INF
@@ -199,6 +209,24 @@ func _frame_exhibit(w: BloomWorld, cam: Camera3D) -> void:
 		hi = hi.max(e["at"] + Vector3(half.x, e["size"].y, half.z))
 	var mid := (lo + hi) * 0.5
 	var size := hi - lo
+	if args.has("room"):
+		# room=bedroom: from the emptiest corner of it, looking across; or corner=0..3. `nth=1` for the second
+		var n := int(num("nth", 0))
+		for e in all:
+			for r in e["rooms"]:
+				if args["room"] == "list":
+					print(r["kind"], " ", r["box"])
+				elif r["kind"] == String(args["room"]).replace("_", " "):
+					if n == 0:
+						if args.has("corner"):
+							_in_room(cam, r["box"])
+						else:
+							cam.position = r["eye"] + Vector3.UP * num("up", 1.95)
+							cam.look_at(r["to"] + Vector3.UP * num("low", 0.6))
+						return
+					n -= 1
+		push_warning("there is no such room here")
+		return
 	if args.has("inside"):
 		# stand just within the door, or wherever `off` says
 		var o := String(args.get("off", "0,1.6,0")).split(",")

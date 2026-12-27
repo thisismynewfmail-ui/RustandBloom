@@ -955,6 +955,10 @@ impl Society {
     fn outcome(&mut self, id: Id, e: &Errand, hours: f32) {
         let i = id as usize;
         let town = self.people[i].town;
+        // (whoever is in sight has done it with their own hands: `pastime`)
+        if !self.live.contains(&id) {
+            self.dabble(id, e, hours);
+        }
         match e.goal {
             Goal::Eat => {
                 let got = self.dine(id, e.lot);
@@ -1057,7 +1061,7 @@ impl Society {
     fn dine(&mut self, id: Id, lot: Option<(u16, u16)>) -> f32 {
         let i = id as usize;
         let home = self.people[i].home.map(|h| (h.town, h.lot));
-        let feeds = |s: &Stack| matches!(s.def().kind, What::Food { food, .. } if food > 0.04);
+        let feeds = |s: &Stack| matches!(s.def().kind, What::Food { food, .. } if food > 0.04) && !s.drained();
         if let Some(l) = lot.filter(|l| Some(*l) != home) {
             // out: someone cooks, someone pays
             if let Some(f) = self.lots.get_mut(&l) {
