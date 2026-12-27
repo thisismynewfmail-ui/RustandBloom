@@ -1395,6 +1395,11 @@ impl Society {
 
 // ---------------------------------------------------------------------------------------- where it can be seen
 
+/// How whoever has nothing to stand on is told to the screen, as long as nothing has knocked them over: on the end of the neck.
+pub(super) fn upright(pos: Vec3, yaw: f32) -> glam::Affine3A {
+    glam::Affine3A::from_rotation_translation(glam::Quat::from_rotation_y(yaw), pos)
+}
+
 /// Is there a lead to it, or a hole to put one in?
 pub fn has_socket(kind: u16) -> bool {
     matches!(kind, p::CHARGER | p::VENDING | p::ATM | p::COMPUTER | p::TV | p::ROBOT_VACUUM | p::SCREEN_WALL)
@@ -1469,6 +1474,9 @@ impl Stage {
             Berth::Free if !a.anchored => self.drift(a, Vec3::ZERO, dt),
             _ => a.vel = Vec3::ZERO,
         }
+        // (whoever has nothing to stand on is told to the screen by the way their head lies)
+        let prone = self.soc.p(a.id).droid.as_ref().is_some_and(|d| d.go() == droid::Go::Not);
+        a.lie = if !prone { None } else if berth.fixed() { a.lie.or(Some(upright(a.pos, a.yaw))) } else { Some(upright(a.pos, a.yaw)) };
         if dark {
             (a.act, a.tgt, a.chat, a.say, a.react, a.heat) = (Act::None, None, None, None, React::None, Default::default());
             a.gaze = a.eye() + dir_of(a.yaw) * 4.0 - Vec3::Y * 1.2;

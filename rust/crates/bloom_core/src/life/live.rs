@@ -358,6 +358,9 @@ pub struct Live {
     pub quick: f32,
     /// it goes nowhere by itself: it is off, or in somebody's hands, or in a socket, or there is nothing to go on
     pub put: bool,
+    /// and how it lies there, if it is only a head, or a head on a trunk: the space of its head (the end of the neck at
+    /// nought, metres) in the world
+    pub lie: Option<glam::Affine3A>,
 }
 
 /// How someone is held.
@@ -465,6 +468,7 @@ impl Live {
             hands: 2,
             quick: 1.0,
             put: false,
+            lie: None,
         }
     }
     pub fn eye(&self) -> Vec3 {

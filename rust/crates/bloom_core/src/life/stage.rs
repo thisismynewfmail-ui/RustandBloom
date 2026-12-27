@@ -162,6 +162,8 @@ pub struct Puppet {
     /// the latest blow, and all that has not passed off yet
     pub reel: Option<Reel>,
     pub woe: Woe,
+    /// whoever is only a head, or a head on a trunk, and lies, or sits in something, or is held: how (`Live::lie`)
+    pub lie: Option<glam::Affine3A>,
 }
 
 /// Everybody at a glance, taken at the start of each step.
@@ -806,6 +808,7 @@ impl Stage {
             slung: slung(q, a.wield.piece),
             reel: a.reel,
             woe: Woe { cringe: a.cringe(), ..Woe::of(b) },
+            lie: a.lie,
         }
     }
 
