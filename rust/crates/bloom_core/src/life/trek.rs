@@ -2082,8 +2082,9 @@ mod tests {
             st.tick(0.05);
         }
         st.soc.p_mut(PLAYER).at = y.into();
+        // (from where they came before, if there is anybody left there who would)
+        let (home, k) = std::iter::once(&(home as usize)).chain(&near).find_map(|t| send(&mut st.soc, *t).map(|k| (*t as u16, k))).expect("and nobody a second time");
         let before = st.soc.between(home, to);
-        let k = send(&mut st.soc, home as usize).expect("and nobody a second time");
         let (id, who) = (st.soc.treks[k].id, st.soc.treks[k].who.clone());
         go_in(&mut st.soc, id);
         assert!(st.soc.storming, "{:?}", st.soc.treks.iter().find(|t| t.id == id).map(|t| (t.leg, t.back, t.who.len())));

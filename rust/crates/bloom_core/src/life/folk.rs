@@ -248,6 +248,17 @@ pub fn clothe(p: &mut Person, of: u8, clock: &Clock, cold: f32, r: &mut Rng) {
     }
     let formal = if lead { 0.95 } else { (0.25 + 0.4 * w + r.normal(0.0, 0.12)).clamp(0.05, 0.9) };
     p.wear = wardrobe::dress(p.male, adult, &style_tags(p, w, adult, false), w, formal, cold, r);
+    // (a fire coat and a helmet go with the work, and hang where that is done. What they have on instead is thrown with dice
+    // of their own: nobody who is dressed after them is to look any different for it)
+    let lent: Vec<Slot> = p.wear.items.iter().filter(|g| g.def().private()).map(|g| g.slot()).collect();
+    if !lent.is_empty() {
+        let tags: Vec<_> = style_tags(p, w, adult, false).into_iter().filter(|t| t.0 != "fire").collect();
+        let own = wardrobe::dress(p.male, adult, &tags, w, formal, cold, &mut Rng::new(crate::rng::hash(p.born.to_bits(), &[0xF1_2E])));
+        p.wear.items.retain(|g| !g.def().private());
+        for g in own.items.into_iter().filter(|g| lent.contains(&g.slot())) {
+            let _ = p.wear.put(g);
+        }
+    }
     (p.garb, p.trunk) = Default::default();
     if adult {
         p.closet = work_clothes(p, of, cold, r);
