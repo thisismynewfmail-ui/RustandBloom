@@ -337,7 +337,11 @@ func _ride_camera(dt: float, me: Dictionary) -> void:
 			# a rider's head stays nearly level
 			lean = Basis.IDENTITY.slerp(lean.orthonormalized(), 0.45)
 		cam.basis = lean * Basis.from_euler(Vector3(pitch, yaw, 0) + sway)
-		cam.position = move["eye"] + _bump * float(Prefs.v["bob"]) - Vector3(0, _land * 0.4, 0)
+		# (forward and up as far as it likes, but never back and down into one's own collar)
+		var heading := Basis(Vector3.UP, float(move["yaw"]))
+		var b1 := heading.inverse() * _bump * float(Prefs.v["bob"])
+		b1 = Vector3(clampf(b1.x, -0.07, 0.07), clampf(b1.y - _land * 0.15, -0.025, 0.07), clampf(b1.z, -0.11, 0.015))
+		cam.position = move["eye"] + heading * b1
 		fov += rush * 7.0
 	else:
 		var look := Basis.from_euler(Vector3(clampf(pitch - 0.17, -1.45, 1.2), yaw + (PI if third == 2 else 0.0), 0) + sway * 0.5)
