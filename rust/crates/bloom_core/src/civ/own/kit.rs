@@ -17,6 +17,7 @@ use crate::civ::style::*;
 use crate::rng::Rng;
 use crate::world::block::*;
 use crate::world::flora::{self, Tree};
+use crate::world::props;
 use crate::world::tex;
 use glam::Vec3;
 
@@ -184,6 +185,15 @@ impl<'a> Work<'a> {
     pub fn room(&mut self, kind: &'static str, q: Rect, y: i32, top: i32) {
         let s = self.s.clone();
         rooms::fit(&mut self.c, &s, kind, q, y, top, self.r);
+    }
+    /// The same for a space with no door of its own: somebody comes into it at these places. They stay clear, and
+    /// so does a way from there to everything else in it.
+    pub fn room_from(&mut self, kind: &'static str, q: Rect, y: i32, top: i32, at: &[(i32, i32)]) {
+        let was: Vec<State> = at.iter().map(|(x, z)| self.c.get(*x, y, *z)).collect();
+        // (whoever furnishes a room knows to leave the foot of a ladder alone)
+        at.iter().for_each(|(x, z)| self.c.put(*x, y, *z, st(LADDER, 0)));
+        self.room(kind, q, y, top);
+        at.iter().zip(was).for_each(|((x, z), s)| self.c.put(*x, y, *z, s));
     }
     /// Say what a space is for, without putting anything in it.
     pub fn place(&mut self, kind: &'static str, (x0, z0, x1, z1): Rect, y: i32) {
@@ -824,6 +834,277 @@ impl<'a> Work<'a> {
         self.mover(at, Motion::Spin { axis, rate }, b);
     }
 
+    // ---------------------------------------------------------------- hollow things of any shape
+
+    /// A shell round any shape there is: `inside` says which blocks belong to it, `m` what its skin is made of
+    /// there. What lies behind the skin is air. The bottom is left open: lay a floor.
+    pub fn hull(&mut self, a: (i32, i32, i32), b: (i32, i32, i32), inside: impl Fn(i32, i32, i32) -> bool, m: impl Fn(i32, i32, i32) -> State) {
+        for y in a.1..=b.1 {
+            for z in a.2..=b.2 {
+                for x in a.0..=b.0 {
+                    if inside(x, y, z) {
+                        let skin = DIR.iter().any(|(p, q)| !inside(x + p, y, z + q)) || y == b.1 || !inside(x, y + 1, z) || y > a.1 && !inside(x, y - 1, z);
+                        self.c.put(x, y, z, if skin { m(x, y, z) } else { AIR });
+                    }
+                }
+            }
+        }
+    }
+    /// A floor in something hollow: wherever there is air at that height within the rectangle.
+    pub fn level(&mut self, (x0, z0, x1, z1): Rect, y: i32, m: State) {
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                if self.c.get(x, y, z) == AIR {
+                    self.c.put(x, y, z, m);
+                }
+            }
+        }
+    }
+    /// A stair up the outside of something square, clockwise from its north-west corner: the middle, half the
+    /// width of what it goes round, the floor it leaves and the height it may reach, how long the landing at each
+    /// corner is (three, for a door at the end of it). Says where a door could be: the wall beside the last step
+    /// of each landing, its foot, and which way it would open.
+    #[allow(clippy::too_many_arguments)]
+    pub fn round_stair(&mut self, (cx, cz): (i32, i32), half: i32, y0: i32, y1: i32, flat: i32, m: Id, rail: Id) -> Vec<(i32, i32, i32, usize)> {
+        let r = half + 1;
+        let mut doors = vec![];
+        let mut y = y0;
+        'up: loop {
+            for (sx, sz, d) in [(-r, -r, E), (r, -r, S), (r, r, W), (-r, r, N)] {
+                let ((dx, dz), out) = (DIR[d], (d + 3) % 4);
+                let inward = DIR[(d + 1) % 4];
+                for i in 0..2 * r {
+                    let (x, z) = (cx + sx + dx * i, cz + sz + dz * i);
+                    for k in 1..=3 {
+                        self.c.put(x, y + k, z, AIR);
+                    }
+                    if i < flat {
+                        if y > y0 {
+                            self.c.put(x, y, z, m);
+                            self.c.soft(x, y - 1, z, st(m, shape::STAIR_TOP + (d as u16 + 1) % 4));
+                            let v = if i == 0 { shape::PLATE_L + ((d + 2) % 4) as u16 } else { shape::PLATE + out as u16 };
+                            self.c.put(x, y + 1, z, st(rail, v));
+                        }
+                        if i == flat - 1 {
+                            doors.push((x + inward.0, y + 1, z + inward.1, out));
+                        }
+                    } else {
+                        if y >= y1 {
+                            break 'up;
+                        }
+                        self.c.put(x, y + 1, z, st(m, shape::STAIR + d as u16));
+                        self.c.soft(x, y, z, st(m, shape::STAIR_TOP + (d as u16 + 2) % 4));
+                        self.c.put(x, y + 2, z, st(rail, shape::PLATE + out as u16));
+                        self.c.put(x, y + 4, z, AIR);
+                        y += 1;
+                    }
+                }
+                if y >= y1 && flat >= 2 * r {
+                    break 'up;
+                }
+            }
+        }
+        doors
+    }
+    /// A trumpet: a tube along a smooth line, `r0` thick, that opens at its far end into a mouth `r1` wide. One can
+    /// look into it.
+    pub fn horn(&mut self, pts: &[Vec3], r0: f32, r1: f32, m: Id, lip: Id) {
+        let line: Vec<(Vec3, f32)> = pts.iter().map(|q| (*q, 0.0)).collect();
+        let bits = along(&line);
+        let n = bits.len() as f32;
+        for (i, (a, b)) in bits.iter().enumerate() {
+            let dir = (b.0 - a.0).normalize_or_zero();
+            for q in 0..6 {
+                let t = (i as f32 + q as f32 / 6.0) / n;
+                let (at, r) = (a.0.lerp(b.0, q as f32 / 6.0), r0 + (r1 - r0) * ((t - 0.45).max(0.0) / 0.55).powf(2.2));
+                let last = t > 1.0 - 0.75 / n;
+                self.carve(at - r - 1.0, at + r + 1.0, |p| { let e = p - at; e.dot(dir).abs() <= 0.55 && (e - dir * e.dot(dir)).length() <= r + 0.1 }, |p| {
+                    let e = p - at;
+                    let q = (e - dir * e.dot(dir)).length();
+                    if q < r - 0.95 && r > 1.5 { if t > 0.72 { KEEP } else { BASALT } } else if last { lip } else { m }
+                });
+            }
+        }
+    }
+    /// Take the steps out of something sculpted: where two of its faces meet in a corner that is open to the
+    /// weather, half a block of the same is laid into it. Nothing indoors is touched.
+    pub fn soften(&mut self, a: (i32, i32, i32), b: (i32, i32, i32)) {
+        let mut put = vec![];
+        let hard = |c: &Canvas, x: i32, y: i32, z: i32| { let g = c.get(x, y, z); g != KEEP && full_opaque(g) && fast()[id(g) as usize].kind == Kind::Mat && fast()[id(g) as usize].flags & f::GLOW == 0 };
+        for y in a.1..=b.1 {
+            for z in a.2..=b.2 {
+                for x in a.0..=b.0 {
+                    if !self.c.inside(x, y, z) || self.c.get(x, y, z) != KEEP {
+                        continue;
+                    }
+                    let by: Vec<usize> = (0..4).filter(|d| hard(&self.c, x + DIR[*d].0, y, z + DIR[*d].1)).collect();
+                    // (a corner of it only comes near, or it goes round one)
+                    let (d, by) = match by[..] {
+                        [d] => (d, DIR[d]),
+                        [p, q] if (p + q) % 2 == 1 => (p, DIR[p]),
+                        [] => match [(1, -1), (1, 1), (-1, 1), (-1, -1)].into_iter().find(|(p, q)| hard(&self.c, x + p, y, z + q)) { Some(q) => (if q.1 < 0 { N } else { S }, q), None => continue },
+                        _ => continue,
+                    };
+                    let (up, down) = (hard(&self.c, x, y + 1, z), hard(&self.c, x, y - 1, z));
+                    if up != down {
+                        let m = id(self.c.get(x + by.0, y, z + by.1));
+                        put.push((x, y, z, st(m, if down { shape::STAIR } else { shape::STAIR_TOP } + d as u16)));
+                    }
+                }
+            }
+        }
+        for (x, y, z, s) in put {
+            self.c.put(x, y, z, s);
+        }
+    }
+    /// A stair that goes round and round between two radii: from the floor `y0` up to the floor `y1`, `per`
+    /// higher with every turn, clockwise from `at` (a share of the way round from the front), half a step at
+    /// a time. For the inside of a drum, or the outside of a tower.
+    #[allow(clippy::too_many_arguments)]
+    pub fn helix(&mut self, (cx, cz): (f32, f32), (r0, r1): (f32, f32), (y0, y1): (i32, i32), per: f32, at: f32, m: Id, under: State) {
+        self.round(cx, cz, r1, |c, x, z, q| {
+            if q <= r0 + 0.35 {
+                return;
+            }
+            let turn = ((x as f32 - cx).atan2(cz - z as f32) / std::f32::consts::TAU - at).rem_euclid(1.0);
+            for n in 0.. {
+                let h = ((turn + n as f32) * per * 2.0).floor() as i32;
+                if h > (y1 - y0) * 2 {
+                    break;
+                }
+                let y = y0 + 1 + h / 2;
+                for k in 0..=3 {
+                    c.put(x, y + k, z, AIR);
+                }
+                if h % 2 == 1 {
+                    c.put(x, y, z, st(m, shape::SLAB));
+                    if under != KEEP {
+                        c.put(x, y - 1, z, under);
+                    }
+                } else {
+                    c.put(x, y - 1, z, m);
+                }
+            }
+        });
+    }
+    /// A table somebody has set, along x or across it: what kind, its middle, what people sit on down both sides of
+    /// it, and what there is to eat.
+    #[allow(clippy::too_many_arguments)]
+    pub fn supper(&mut self, table: u16, x: f32, y: f32, z: f32, along_x: bool, seat: u16, on: &[u16]) {
+        let [l, h, w] = props::DEFS[table as usize].size.map(|s| s / 32.0);
+        self.prop(table, x, y, z, if along_x { 0.0 } else { 1.0 });
+        let at = |a: f32, b: f32| if along_x { (x + a, z + b) } else { (x - b, z + a) };
+        let n = l.round().max(1.0) as i32;
+        for i in 0..n {
+            let a = ((i as f32 + 0.5) / n as f32 - 0.5) * l;
+            for (side, dir) in [(-1.0, 2.0), (1.0, 0.0)] {
+                let (px, pz) = at(a, side * (w * 0.5 + 0.40));
+                self.prop(seat, px, y, pz, if along_x { dir } else { dir + 1.0 });
+            }
+        }
+        for (i, t) in on.iter().enumerate() {
+            let (px, pz) = at(((i as f32 + 0.5) / on.len() as f32 - 0.5) * (l - 0.2), if i % 2 == 0 { -0.18 } else { 0.18 });
+            let turn = self.r.f32() * 4.0;
+            self.prop(*t, px, y + h, pz, turn);
+        }
+    }
+    /// Paper, panelling or tiles on the inside of the walls of a space, a finger thick. After it is furnished.
+    pub fn paper(&mut self, (x0, z0, x1, z1): Rect, y0: i32, y1: i32, m: Id) {
+        for y in y0..=y1 {
+            for z in z0..=z1 {
+                for x in x0..=x1 {
+                    if self.c.get(x, y, z) != AIR {
+                        continue;
+                    }
+                    let by: Vec<usize> = (0..4).filter(|d| self.c.is_solid(x + DIR[*d].0, y, z + DIR[*d].1)).collect();
+                    let v = match by[..] {
+                        [p, q, ..] if (p + q) % 2 == 1 => shape::PLATE_L + if (p, q) == (0, 3) { 3 } else { p as u16 },
+                        [d, ..] => shape::PLATE + d as u16,
+                        [] => continue,
+                    };
+                    self.c.put(x, y, z, st(m, v));
+                }
+            }
+        }
+    }
+    /// A wheel with boards or buckets on it, standing on edge: its still point, how far out, how many blocks wide,
+    /// which way the axle lies (0 or 2), turns a second. For water to push, or to dig with.
+    #[allow(clippy::too_many_arguments)]
+    pub fn bucket_wheel(&mut self, at: Vec3, r: i32, wide: i32, axis: u8, rate: f32, m: Id, board: State) {
+        let mut b = vec![];
+        let n = (r * 2).max(8);
+        for w in 0..wide {
+            let w0 = w - wide / 2;
+            for a in -r - 1..=r + 1 {
+                for c in -r - 1..=r + 1 {
+                    let q = (a as f32).hypot(c as f32);
+                    let turn = ((c as f32).atan2(a as f32) / std::f32::consts::TAU * n as f32).rem_euclid(1.0);
+                    let face = w == 0 || w == wide - 1;
+                    let s = if q < 0.8 { m } else if q > r as f32 - 0.6 && q <= r as f32 + 0.4 && face { m } else if q > r as f32 - 0.6 && q < r as f32 + 1.3 && (turn < 0.34 || turn > 0.9) { board } else if q <= r as f32 && face && (a == 0 || c == 0 || r > 4 && a.abs() == c.abs()) { m } else { continue };
+                    b.push((if axis == 0 { [w0 as i16, a as i16, c as i16] } else { [a as i16, c as i16, w0 as i16] }, s));
+                }
+            }
+        }
+        self.mover(at, Motion::Spin { axis, rate }, b);
+    }
+
+    /// A flame half so wide, standing on its wick and leaning about.
+    pub fn flame(&mut self, at: Vec3, r: i16) {
+        let mut b = vec![];
+        let h = r * 3 + 1;
+        for y in 0..=h {
+            let q = outline(&[(0.0, 0.3), (0.3, 1.0), (0.55, 0.8), (1.0, 0.0)], y as f32 / h as f32) * r as f32;
+            for x in -r..=r {
+                for z in -r..=r {
+                    let l = (x as f32).hypot(z as f32);
+                    if l <= q + 0.3 {
+                        b.push(([x, y, z], if l > q - 0.6 { FIRE } else { LAMP_WARM }));
+                    }
+                }
+            }
+        }
+        let (every, late) = (self.r.range(2.3, 3.6), self.r.f32());
+        self.mover(at, Motion::Swing { axis: 2, far: 0.07, every, late }, b);
+    }
+    /// A rail wherever the floor at this height ends over a drop: round the hole a stair comes up by, along a broken
+    /// edge. Where the stair itself arrives it stays open.
+    pub fn brink(&mut self, (x0, z0, x1, z1): Rect, y: i32, rail: State) {
+        let mut put = vec![];
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                let drop = |(a, b): &(i32, i32)| self.free(x + a, y, z + b) && self.free(x + a, y - 1, z + b) && self.free(x + a, y + 1, z + b);
+                if full_opaque(self.c.get(x, y, z)) && self.free(x, y + 1, z) && self.free(x, y + 2, z) && DIR.iter().any(drop) {
+                    put.push((x, z));
+                }
+            }
+        }
+        for (x, z) in put {
+            self.c.put(x, y + 1, z, rail);
+        }
+    }
+
+    /// The same where there is no room for posts: thin, on the edge of the floor itself.
+    pub fn hem(&mut self, (x0, z0, x1, z1): Rect, y: i32, rail: Id) {
+        let mut put = vec![];
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                let g = self.c.get(x, y, z);
+                if g == KEEP || meta(g) & 31 != shape::CUBE || !matches!(fast()[id(g) as usize].kind, Kind::Mat | Kind::Glass) || !self.free(x, y + 1, z) {
+                    continue;
+                }
+                let by: Vec<usize> = (0..4).filter(|d| { let (a, b) = (x + DIR[*d].0, z + DIR[*d].1); (-1..=1).all(|q| self.free(a, y + q, b)) }).collect();
+                match by[..] {
+                    [p, q, ..] if (p + q) % 2 == 1 => put.push((x, z, shape::PLATE_L + if (p, q) == (0, 3) { 3 } else { p as u16 })),
+                    [p, ..] => put.push((x, z, shape::PLATE + p as u16)),
+                    [] => {}
+                }
+            }
+        }
+        for (x, z, v) in put {
+            self.c.put(x, y + 1, z, st(rail, v));
+        }
+    }
+
     // ---------------------------------------------------------------- knowing oneself
 
     pub fn culture(&self) -> u8 {
@@ -832,6 +1113,63 @@ impl<'a> Work<'a> {
     pub fn name(&self) -> &'static str {
         ARCHES[self.o.arch as usize].name
     }
+}
+
+/// A line through some points `(how far along, how much)`, read off somewhere between: the outline of a bell,
+/// a hat, a coffin.
+pub fn outline(p: &[(f32, f32)], t: f32) -> f32 {
+    let k = p.iter().position(|q| q.0 >= t).unwrap_or(p.len() - 1);
+    if k == 0 {
+        return p[0].1;
+    }
+    let (a, b) = (p[k - 1], p[k]);
+    a.1 + (b.1 - a.1) * ((t - a.0) / (b.0 - a.0).max(1e-6)).clamp(0.0, 1.0)
+}
+
+/// How far out a place is, if one goes by eight sides instead of round: for `hull`, instead of a radius.
+pub fn oct(x: f32, z: f32) -> f32 {
+    x.abs().max(z.abs()).max((x.abs() + z.abs()) * 0.7072)
+}
+
+/// A bell hanging by its crown from the still point, for something that swings: half the width of its mouth,
+/// what it is cast in, and its tongue, if nobody has taken it out.
+pub fn bell(r: i32, m: Id, tongue: Option<Id>) -> Vec<([i16; 3], State)> {
+    let h = r * 2;
+    let mut b = vec![([0, 0, 0], st(DARK_OAK, shape::BEAM_X))];
+    for y in 0..=h {
+        let t = y as f32 / h as f32;
+        let q = r as f32 * (0.44 + 0.24 * (t * 1.7).min(1.0) + 0.32 * t.powi(5));
+        for x in -r..=r {
+            for z in -r..=r {
+                let l = (x as f32).hypot(z as f32);
+                if l <= q + 0.3 && (y == 0 || l > q - 0.75) {
+                    b.push(([x as i16, -1 - y as i16, z as i16], m));
+                }
+            }
+        }
+    }
+    if let Some(t) = tongue {
+        b.extend((2..=h as i16 + 1).map(|y| ([0, -1 - y, 0], st(t, if y > h as i16 - 1 { shape::POST } else { shape::THIN }))));
+    }
+    b
+}
+
+/// Birds on the wing, for something that turns about an upright axis: where each is as a share of the way
+/// round, how far out, how high.
+pub fn birds(at: &[(f32, f32, i16)], m: Id) -> Vec<([i16; 3], State)> {
+    let mut b = vec![];
+    for (turn, r, y) in at {
+        let a = turn * std::f32::consts::TAU;
+        let (x, z) = ((a.sin() * r).round() as i16, (-a.cos() * r).round() as i16);
+        // it flies along the ring, and its wings lie across it
+        let along_x = a.cos().abs() > a.sin().abs();
+        b.push(([x, *y, z], st(m, if along_x { shape::BEAM_X } else { shape::BEAM_Z })));
+        for q in [-1i16, 1] {
+            b.push((if along_x { [x, *y, z + q] } else { [x + q, *y, z] }, st(m, shape::SLAB)));
+            b.push((if along_x { [x, *y, z + 2 * q] } else { [x + 2 * q, *y, z] }, st(m, shape::CEIL)));
+        }
+    }
+    b
 }
 
 fn wash(i: Id) -> crate::color::Rgb {
