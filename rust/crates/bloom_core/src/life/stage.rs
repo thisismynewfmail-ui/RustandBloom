@@ -225,6 +225,8 @@ pub struct Stage {
     pub canister: Vec<super::capsule::Capsule>,
     /// how many more people may take stock of the place this step
     pub(super) surveys: i32,
+    /// how many more may let their eyes go this step
+    pub(super) looks: i32,
     /// how people were held when the world was put away, until they are back in it
     pub bonds: FxHashMap<Id, Bound>,
     pub crew: super::build::Crew,
@@ -389,6 +391,7 @@ impl Stage {
             leashes: vec![],
             canister: vec![],
             surveys: 0,
+            looks: 0,
             bonds: FxHashMap::default(),
             crew: super::build::Crew::new(seed),
             herd: vec![],
@@ -469,6 +472,7 @@ impl Stage {
         self.glance();
         self.paths = 5;
         self.surveys = 2;
+        self.looks = 4;
         for (to, m) in std::mem::take(&mut self.mail) {
             self.deliver(to, m);
         }
@@ -1271,6 +1275,22 @@ impl Stage {
                     s.push_back(Step::Go { to, ok: 1.8, pace: Pace::Walk });
                 }
                 s.push_back(Step::Stay(Stay::Mill));
+            }
+            Goal::Explore if self.soc.before_them(a.id).is_some() => {
+                // they have stopped for something: up to it, a hand on it, and then whatever they came for
+                let f = self.soc.before_them(a.id).expect("just looked");
+                let c = Vec3::new(f.at[0] as f32 + 0.5, f.at[1] as f32 + 0.5, f.at[2] as f32 + 0.5);
+                let cave = f.sort == super::trek::Sort::Cave;
+                let foot = self.beside_it(a, c, cave).unwrap_or(to);
+                let digs = self.soc.trek_of(a.id).is_some_and(|t| matches!(t.aim, super::trek::Aim::Fetch(_)) && t.way.is_empty() && !t.back);
+                if cave {
+                    s.push_back(Step::Hold { right: TORCH, left: 0 });
+                }
+                s.push_back(Step::Go { to: foot, ok: 1.3, pace: Pace::Walk });
+                s.push_back(Step::Face(c));
+                s.push_back(Step::Do { act: Act::Point, secs: 1.4, at: Some(c) });
+                s.push_back(Step::Do { act: if cave { Act::LookAround } else { Act::PickUp }, secs: 2.6, at: Some(c) });
+                s.push_back(Step::Stay(if digs { Stay::Field } else { Stay::Mill }));
             }
             Goal::Stroll | Goal::Explore | Goal::Trade | Goal::Forage => {
                 s.push_back(Step::Go { to, ok: 2.5, pace: if e.goal == Goal::Stroll { Pace::Stroll } else { Pace::Walk } });

@@ -46,6 +46,8 @@ pub enum Aim {
     Call(u16),
     /// to take what they have
     Raid(u16),
+    /// down a hole somebody found, with torches
+    Under(u32),
 }
 impl Aim {
     pub fn text(self, s: &Society) -> String {
@@ -56,6 +58,7 @@ impl Aim {
             Aim::Fetch(_) => "to bring some of it home".into(),
             Aim::Call(t) => format!("to say good day in {}", place(t)),
             Aim::Raid(t) => format!("to take what they can from {}", place(t)),
+            Aim::Under(_) => "to see how far down it goes".into(),
         }
     }
 }
@@ -76,6 +79,29 @@ pub enum Leg {
 /// What sort of thing was found.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Sort { #[default] Rumour, Ore, Gems, Timber, Plants, Fish, Soil, Cave, Wonder, Ruin, People, Machines, Room }
+impl Sort {
+    /// In the order above.
+    pub const ALL: [Sort; 13] = [Sort::Rumour, Sort::Ore, Sort::Gems, Sort::Timber, Sort::Plants, Sort::Fish, Sort::Soil, Sort::Cave, Sort::Wonder, Sort::Ruin, Sort::People, Sort::Machines, Sort::Room];
+}
+
+/// What a block in a bank is to somebody who knows what they are looking at: in words, how good, which sort, and what
+/// is carried home from it.
+pub fn vein(b: block::Id) -> Option<(&'static str, f32, Sort, u16)> {
+    Some(match b {
+        ORE_COAL => ("coal showing in the bank", 0.55, Sort::Ore, item::COAL),
+        ORE_COPPER => ("copper staining the rocks", 0.7, Sort::Ore, ORE_COPPER),
+        ORE_IRON => ("a seam of iron in the rock", 0.8, Sort::Ore, ORE_IRON),
+        ORE_SILVER => ("silver, a thread of it, in white stone", 0.9, Sort::Gems, ORE_SILVER),
+        ORE_GOLD => ("gold, enough to fall out over", 1.0, Sort::Gems, ORE_GOLD),
+        ORE_RUBY => ("gem-bearing rock, red ones", 1.0, Sort::Gems, ORE_RUBY),
+        ORE_SAPPHIRE => ("gem-bearing rock, blue ones", 1.0, Sort::Gems, ORE_SAPPHIRE),
+        ORE_SALT => ("rock salt one could cut in blocks", 0.5, Sort::Ore, item::SALT_LUMP),
+        ORE_SULFUR => ("sulphur, by the smell before the sight of it", 0.5, Sort::Ore, item::SULFUR),
+        ORE_MARROW => ("a vein in the rock that is not stone", 0.2, Sort::Ore, ORE_MARROW),
+        CRYSTAL | CRYSTAL_BLUE | CRYSTAL_GREEN => ("crystals that hum when one leans on them", 0.95, Sort::Gems, b),
+        _ => return None,
+    })
+}
 
 /// Something seen out there.
 #[derive(Clone, Debug, PartialEq)]
@@ -187,7 +213,7 @@ pub fn spy(c: &Column) -> Vec<Seen> {
                     break;
                 }
                 let b = id(c.get(x, h, z));
-                if matches!(b, ORE_COAL | ORE_COPPER | ORE_IRON | ORE_SILVER | ORE_GOLD | ORE_RUBY | ORE_SAPPHIRE | ORE_SALT | ORE_SULFUR | CRYSTAL | CRYSTAL_BLUE | CRYSTAL_GREEN | ORE_MARROW) {
+                if vein(b).is_some() {
                     let bare = DIR.iter().any(|(a, b2)| c.get(x + a, h, z + b2) == AIR) || c.get(x, h + 1, z) == AIR;
                     if bare || d < 2 {
                         let e = ore.entry(b).or_insert((0, [ox + x, h, oz + z]));
@@ -206,19 +232,7 @@ pub fn spy(c: &Column) -> Vec<Seen> {
     }
     let mut v = vec![];
     for (b, (n, at)) in ore {
-        let (what, worth, sort, item) = match b {
-            ORE_COAL => ("coal showing in the bank", 0.55, Sort::Ore, item::COAL),
-            ORE_COPPER => ("copper staining the rocks", 0.7, Sort::Ore, ORE_COPPER),
-            ORE_IRON => ("a seam of iron in the rock", 0.8, Sort::Ore, ORE_IRON),
-            ORE_SILVER => ("silver, a thread of it, in white stone", 0.9, Sort::Gems, ORE_SILVER),
-            ORE_GOLD => ("gold, enough to fall out over", 1.0, Sort::Gems, ORE_GOLD),
-            ORE_RUBY => ("gem-bearing rock, red ones", 1.0, Sort::Gems, ORE_RUBY),
-            ORE_SAPPHIRE => ("gem-bearing rock, blue ones", 1.0, Sort::Gems, ORE_SAPPHIRE),
-            ORE_SALT => ("rock salt one could cut in blocks", 0.5, Sort::Ore, item::SALT_LUMP),
-            ORE_SULFUR => ("sulphur, by the smell before the sight of it", 0.5, Sort::Ore, item::SULFUR),
-            ORE_MARROW => ("a vein in the rock that is not stone", 0.2, Sort::Ore, ORE_MARROW),
-            _ => ("crystals that hum when one leans on them", 0.95, Sort::Gems, b),
-        };
+        let Some((what, worth, sort, item)) = vein(b) else { continue };
         // (what shows is the least of it)
         v.push(Seen { sort, at, what: what.into(), worth: (worth + (n as f32 * 0.01).min(0.1)).min(1.0), item, left: n as f32 * 9.0, place: 0 });
     }
@@ -231,6 +245,26 @@ pub fn spy(c: &Column) -> Vec<Seen> {
     if herbs > 14 {
         v.push(Seen { sort: Sort::Plants, at: herb_at, what: "a slope thick with healing herbs".into(), worth: 0.5, item: item::HERBS, left: herbs as f32 * 3.0, place: 0 });
     }
+    v.sort_by(|a, b| b.worth.total_cmp(&a.worth).then(a.at.cmp(&b.at)));
+    v
+}
+
+/// The same with a torch, from below: whatever is in the walls of the hollow places well under the grass.
+pub fn inside(c: &Column) -> Vec<Seen> {
+    let (ox, oz) = (c.cx * CS, c.cz * CS);
+    let mut ore: FxHashMap<u16, (u32, [i32; 3])> = FxHashMap::default();
+    for z in 1..CS - 1 {
+        for x in 1..CS - 1 {
+            for y in 4..c.top[(z * CS + x) as usize] as i32 - 8 {
+                let b = id(c.get(x, y, z));
+                if vein(b).is_some() && (c.get(x, y + 1, z) == AIR || DIR.iter().any(|(a, d)| c.get(x + a, y, z + d) == AIR)) {
+                    let e = ore.entry(b).or_insert((0, [ox + x, y, oz + z]));
+                    e.0 += 1;
+                }
+            }
+        }
+    }
+    let mut v: Vec<Seen> = ore.into_iter().filter_map(|(b, (n, at))| vein(b).map(|(what, worth, sort, item)| Seen { sort, at, what: what.into(), worth, item, left: n as f32 * 9.0, place: 0 })).collect();
     v.sort_by(|a, b| b.worth.total_cmp(&a.worth).then(a.at.cmp(&b.at)));
     v
 }
@@ -448,10 +482,12 @@ impl Society {
         let (goal, lot, to, arrive, why) = match t.leg {
             Leg::Pack => (Goal::Rest, home, home.map_or(p.at, |h| self.entry(h)), t.began, format!("packing: bread for {:.0} days, torches, a rope", t.food)),
             Leg::Walk => (Goal::Explore, None, t.to, t.until, if t.back { "home, with something to tell".into() } else { t.aim.text(self) }),
-            Leg::Look => (Goal::Explore, None, t.to, t.began, match t.aim { Aim::Fetch(_) => "as much of it as can be carried".into(), _ => t.finds.last().map_or("something over there".into(), |f| f.what.clone()) }),
+            Leg::Look => (Goal::Explore, None, t.to, t.began, match t.aim { Aim::Fetch(_) if t.way.is_empty() => "as much of it as can be carried".into(), Aim::Under(_) if t.way.is_empty() => "down there, with a torch, and a rope round somebody".into(), _ => t.finds.last().map_or("something over there".into(), |f| f.what.clone()) }),
             Leg::Rest => (Goal::Rest, None, t.to, t.began, "their feet hurt".into()),
             Leg::Camp => (Goal::Sleep, None, t.to, t.began, if t.who.len() > 1 { format!("a fire, and {} to keep the other half of the night", names(self)) } else { "a fire, and nobody for miles".into() }),
         };
+        // what they have stopped for they go up to, and do not look at from the middle of the field
+        let to = if t.leg == Leg::Look { self.before_them(id).map_or(to, |f| [f.at[0] as f32 + 0.5, f.at[1] as f32, f.at[2] as f32 + 0.5]) } else { to };
         // (each beside the others and not on top of them)
         let a = hash01(id as u64, &[t.id as i64]) * std::f32::consts::TAU;
         let to = if lot.is_none() { [to[0] + a.cos() * 1.7, to[1], to[2] + a.sin() * 1.7] } else { to };
@@ -536,11 +572,17 @@ impl Society {
                 }
             }
             Leg::Look => {
-                if let Aim::Fetch(f) = self.treks[k].aim {
-                    if !self.treks[k].back && self.treks[k].way.is_empty() {
+                let there = !self.treks[k].back && self.treks[k].way.is_empty();
+                match self.treks[k].aim {
+                    Aim::Fetch(f) if there => {
                         self.dig_out(k, f, now);
                         self.turn_back(k);
                     }
+                    Aim::Under(f) if there => {
+                        self.go_under(k, f);
+                        self.turn_back(k);
+                    }
+                    _ => {}
                 }
             }
             Leg::Camp => {
@@ -992,11 +1034,10 @@ impl Society {
         self.p_mut(id).practise(Skill::Endure, 6.0);
     }
 
-    /// Everything of note that can be seen from a cell, whoever is standing in it.
-    fn seen_from(&mut self, ti: usize, c: (i32, i32), r: i32) -> Vec<Seen> {
-        let (x, z) = (c.0 * 32 + 16, c.1 * 32 + 16);
+    /// What stands against the sky within so many metres: other people's roofs, or the lack of anybody under them, and whatever the
+    /// land has that nobody would believe.
+    pub(super) fn landmarks(&mut self, ti: usize, x: i32, z: i32, far: f32) -> Vec<Seen> {
         let mut v = vec![];
-        let far = 150.0 + r as f32 * 40.0;
         self.has_met(ti, u16::MAX);
         let met = &self.towns[ti].met;
         // smoke, or a roof line, or the lack of either
@@ -1021,6 +1062,13 @@ impl Society {
                 v.push(Seen { sort: Sort::Wonder, at: [w.x, w.y, w.z], what: w.name(), worth: 0.9, item, left: if item != 0 { 160.0 } else { 0.0 }, place: 0 });
             }
         }
+        v
+    }
+
+    /// Everything of note that can be seen from a cell, whoever is standing in it.
+    fn seen_from(&mut self, ti: usize, c: (i32, i32), r: i32) -> Vec<Seen> {
+        let (x, z) = (c.0 * 32 + 16, c.1 * 32 + 16);
+        let mut v = self.landmarks(ti, x, z, 150.0 + r as f32 * 40.0);
         // and the ground they are standing on, looked at as closely as anybody would. (On the far side of the
         // world, now and then: making ground is not free, and there are hundreds of them out)
         let you = self.p(PLAYER).at;
@@ -1069,7 +1117,7 @@ impl Society {
                 }
                 false
             }
-            Aim::Fetch(_) => {
+            Aim::Fetch(_) | Aim::Under(_) => {
                 let h = self.rng.range(4.0, 8.0) as f64;
                 self.leg(k, Leg::Look, h);
                 true
@@ -1118,6 +1166,53 @@ impl Society {
             self.p_mut(i).practise(Skill::Endure, hours);
             let role = self.p(i).role;
             self.p_mut(i).practise(role.skill(), hours * 0.6);
+        }
+    }
+
+    /// Down with torches as far as anybody dares. What a torch shows down there is there: the ground is made, and looked at from
+    /// the inside.
+    fn go_under(&mut self, k: usize, f: u32) {
+        let ti = self.treks[k].home as usize;
+        let lead = self.treks[k].lead;
+        let Some(q) = self.towns[ti].finds.iter().find(|q| q.id == f).cloned() else { return };
+        // each time they go a little further in
+        let (dx, dz) = [(0, 0), (1, 0), (0, 1), (-1, 0), (0, -1)][q.trips as usize % 5];
+        let g = Generator { map: self.land.map.clone(), over: Some(self.land.clone()) };
+        let mut shown: Vec<Seen> = vec![];
+        for c in [(q.cell.0, q.cell.1), (q.cell.0 + dx, q.cell.1 + dz)].into_iter().collect::<std::collections::BTreeSet<_>>().into_iter().filter(|c| on_map(*c)) {
+            shown.extend(inside(&g.column(c.0, c.1)));
+        }
+        shown.retain(|s| !self.towns[ti].finds.iter().chain(&self.treks[k].finds).any(|o| o.item == s.item && (o.at[0] - s.at[0]).abs().max((o.at[2] - s.at[2]).abs()) < 24));
+        shown.sort_by(|a, b| b.worth.total_cmp(&a.worth).then(a.at.cmp(&b.at)));
+        let line = match shown.into_iter().next() {
+            Some(s) => {
+                // a pocketful, to show that it is true
+                let n = self.rng.range(3.0, 9.0).floor().min(s.left);
+                self.treks[k].load.push((s.item, n));
+                self.next_find += 1;
+                let what = format!("{}, down in the dark", s.what);
+                let line = format!("{}, a long way in. One of us held the rope and one of us held the torch", names::cap(&what));
+                self.treks[k].worth += s.worth;
+                self.treks[k].finds.push(Find { id: self.next_find, cell: (s.at[0] >> 5, s.at[2] >> 5), at: s.at, what, worth: s.worth * 0.9, by: lead, t: self.clock.t, sort: s.sort, item: s.item, left: s.left, place: 0, trips: 0 });
+                line
+            }
+            None => {
+                // there is always something down there
+                let (i, n, l) = [(item::GUANO, 9.0, "It goes down and down. Bats, and six hundred years of them on the floor. We filled two sacks"), (item::MUSHROOM_CAP, 7.0, "It opens out like a church. Nothing in it but mushrooms, and we ate some"), (item::BONE, 5.0, "Something had carried its dinner in there for a long time. We did not wait to be introduced")][self.rng.below(3)];
+                self.treks[k].load.push((i, n));
+                l.into()
+            }
+        };
+        self.note(k, format!("{line}."));
+        if let Some(q) = self.towns[ti].finds.iter_mut().find(|q| q.id == f) {
+            q.trips += 1;
+        }
+        for i in self.treks[k].who.clone() {
+            let p = self.p_mut(i);
+            p.practise(Skill::Endure, 3.0);
+            p.mood.fear = (p.mood.fear + 0.25).min(1.0);
+            p.mood.pride = (p.mood.pride + 0.25).min(1.0);
+            p.bag.take(TORCH, 1);
         }
     }
 
@@ -1257,6 +1352,8 @@ impl Society {
                     let short = match yard::worth(f.item) { Some((s, _)) => (self.towns[ti].yard.want[s as usize] / 80.0).min(1.0), None => 0.2 };
                     v.push(((f.worth * 0.6 + short * 0.4) * fresh + 0.1 * head.consc, Aim::Fetch(f.id), f.cell));
                 }
+                // somebody is going to want to know how far down it goes. Not for ever
+                Sort::Cave if f.trips < 4 => v.push(((0.44 + 0.15 * head.novelty + 0.1 * head.aggro) * fresh / (1.0 + 0.5 * f.trips as f32), Aim::Under(f.id), f.cell)),
                 Sort::People if f.place > 0 => {
                     let o = f.place - 1;
                     if self.pacts.contains_key(&pair(ti as u16, o)) || self.towns[o as usize].folk.is_empty() {
@@ -1321,6 +1418,7 @@ impl Society {
                 let text = match *aim {
                     Aim::Fetch(f) => match t.finds.iter().find(|q| q.id == f) { Some(f) => format!("send people to bring home some of what was found: {}", f.what), None => continue },
                     Aim::Seek(i) => format!("send people to look for {}, who has not come back", s.p(i).name()),
+                    Aim::Under(f) => match t.finds.iter().find(|q| q.id == f) { Some(f) if f.trips > 0 => "send people further down the cave they have been in before".into(), Some(_) => "send people with torches into the cave that was found, to see how far down it goes".into(), None => continue },
                     Aim::Call(o) | Aim::Raid(o) => {
                         let p = &s.land.history.places[o as usize];
                         facts.push(format!("{} is {} place of {} people, of {}. How they stand: {:+.1} of 1.", p.name, if p.culture == q.culture { "a" } else { "a foreign" }, s.towns[o as usize].folk.len(), crate::civ::style::PEOPLES[(p.culture as usize).min(8)], s.between(ti as u16, o)));
@@ -1367,7 +1465,7 @@ impl Society {
     /// Get a party together for something in particular.
     pub fn send(&mut self, ti: usize, aim: Aim, cell: (i32, i32)) -> bool {
         let clock = self.clock;
-        let want = match aim { Aim::Fetch(_) => 3 + self.rng.below(3), Aim::Seek(_) => 3, Aim::Call(_) => 2 + self.rng.below(2), Aim::Raid(_) => 5 + self.rng.below(5), Aim::See => 2 };
+        let want = match aim { Aim::Fetch(_) => 3 + self.rng.below(3), Aim::Seek(_) => 3, Aim::Call(_) => 2 + self.rng.below(2), Aim::Raid(_) => 5 + self.rng.below(5), Aim::Under(_) => 3, Aim::See => 2 };
         let mut v: Vec<(f32, Id)> = vec![];
         for i in self.towns[ti].folk.clone() {
             let p = self.p(i);
@@ -1386,6 +1484,8 @@ impl Society {
                 (Aim::Raid(_), Role::Soldier | Role::Raider | Role::Gladiator) => 1.0,
                 (Aim::Raid(_), Role::Guard | Role::Hunter) => 0.6,
                 (Aim::Raid(_), Role::None | Role::Labourer) if t.aggro > 0.6 => 0.5,
+                (Aim::Under(_), Role::Explorer | Role::Miner) => 0.9,
+                (Aim::Under(_), Role::Hunter | Role::Guard | Role::Wanderer | Role::None) => 0.35 + 0.2 * t.novelty,
                 (Aim::See, Role::Explorer) => 1.0,
                 _ => continue,
             };
@@ -1686,7 +1786,7 @@ impl Stage {
 
 /// The number a venture goes by when it is talked over.
 fn aim_key(a: Aim) -> i64 {
-    match a { Aim::See => 0, Aim::Seek(i) => 1 << 32 | i as i64, Aim::Fetch(f) => 2 << 32 | f as i64, Aim::Call(t) => 3 << 32 | t as i64, Aim::Raid(t) => 4 << 32 | t as i64 }
+    match a { Aim::See => 0, Aim::Seek(i) => 1 << 32 | i as i64, Aim::Fetch(f) => 2 << 32 | f as i64, Aim::Call(t) => 3 << 32 | t as i64, Aim::Raid(t) => 4 << 32 | t as i64, Aim::Under(f) => 6 << 32 | f as i64 }
 }
 const STAY: i64 = 5 << 32;
 
@@ -1733,6 +1833,55 @@ mod tests {
             off += (n.run(&x) - wise(&x)).abs() / 300.0;
         }
         assert!(off < 0.12, "off by {off}");
+    }
+
+    /// A cave is something to go down. What they bring up and what they say is there, is; and the way down is not for ever.
+    #[test]
+    fn a_cave_is_something_to_go_down() {
+        let mut s = world(5);
+        let g = Generator { map: s.land.map.clone(), over: Some(s.land.clone()) };
+        // somewhere with something in the walls of a hollow place, well below the grass
+        let mid = s.land.history.places[0].clone();
+        let (cell, shown) = (0..4000)
+            .map(|i| { let a = i as f32 * 0.61; let r = 6.0 + (i as f32).sqrt() * 1.3; ((mid.x >> 5) + (a.cos() * r) as i32, (mid.z >> 5) + (a.sin() * r) as i32) })
+            .filter(|c| on_map(*c) && s.land.map_at(c.0 * 32 + 16, c.1 * 32 + 16).is_none())
+            .find_map(|c| { let v = inside(&g.column(c.0, c.1)); (!v.is_empty()).then_some((c, v)) })
+            .expect("hollow places with something in them");
+        let ti = (0..s.towns.len()).find(|t| s.towns[*t].folk.len() > 60 && s.land.towns[*t].culture < HUSK).expect("a town");
+        s.next_find += 1;
+        let f = s.next_find;
+        s.towns[ti].finds = vec![Find { id: f, cell, at: [cell.0 * 32 + 16, 60, cell.1 * 32 + 16], what: "a cave that breathes".into(), worth: 0.6, t: s.clock.t, sort: Sort::Cave, ..Default::default() }];
+        // one evening or another somebody is sent
+        let mut sent = false;
+        for _ in 0..120 {
+            s.ventures(ti);
+            if s.treks.iter().any(|t| t.aim == Aim::Under(f)) {
+                sent = true;
+                break;
+            }
+            s.treks.retain(|t| t.home as usize != ti);
+        }
+        assert!(sent, "it breathes, and nobody wants to know");
+        let k = s.treks.iter().position(|t| t.aim == Aim::Under(f)).expect("just seen");
+        assert!(s.treks[k].who.len() >= 2 && s.p(s.treks[k].lead).bag.count(TORCH) > 0, "nobody goes down there alone, or in the dark");
+        s.go_under(k, f);
+        let t = s.treks[k].clone();
+        assert!(!t.load.is_empty(), "they came up with nothing");
+        let q = t.finds.last().expect("something to tell");
+        let b = id(g.column(q.at[0] >> 5, q.at[2] >> 5).get(q.at[0] & 31, q.at[1], q.at[2] & 31));
+        assert_eq!(vein(b).map(|v| v.3), Some(q.item), "they said {} and it is {}", q.what, BLOCKS[b as usize].name);
+        assert!(shown.iter().any(|x| x.item == q.item) || q.cell != cell);
+        eprintln!("{}: {:?}", q.what, t.load);
+        // four times, and then everybody knows how far down it goes
+        for _ in 0..5 {
+            s.go_under(k, f);
+        }
+        s.treks.clear();
+        for _ in 0..60 {
+            s.ventures(ti);
+            assert!(!s.treks.iter().any(|t| t.aim == Aim::Under(f)), "still going down it");
+            s.treks.clear();
+        }
     }
 
     /// Six days of it, all over the world, with nobody looking: they go, they camp, they see things that are

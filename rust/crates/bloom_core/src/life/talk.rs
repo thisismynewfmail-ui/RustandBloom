@@ -57,6 +57,8 @@ pub enum Topic {
     NotLikeThat(&'static str),
     /// an animal: its name; 0 get away from it, 1 look at that, 2 get out of there
     Beast(String, u8),
+    /// something in the ground, or against the sky: what, and which way it is; nothing, if one is standing before it
+    Sight(String, String),
 }
 
 type Lines = &'static [&'static str];
@@ -268,6 +270,8 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
         Topic::NotYours => add(&["I know everybody who wears that. I don't know you.", "Where did you get that uniform?", "That belongs to one of ours. Take it off."]),
         Topic::NotLikeThat(s) => v.push(s),
         Topic::Feast(..) => add(&["It's {feast}! {says}", "Haven't you heard? {feast}. {says}", "{says} That's {feast} for you."]),
+        Topic::Sight(_, w) if w.is_empty() => add(&["Look. {What}.", "Do you see that? {What}.", "There. {What}.", "Well, I'll be. {What}.", "Hold on. {What}.", "Would you look at that. {What}."]),
+        Topic::Sight(..) => add(&["There's {what}, {way}. I stood in front of it.", "I saw something, {way}. {What}.", "{What}, {way}. Don't tell everybody.", "You go out that way, don't you? {What}, {way}."]),
         Topic::Beast(_, 0) => add(&["{Beast}! There's {a_beast}!", "Get back. {A_beast}. Get back from it.", "Don't run. {A_beast}, there. Don't run.", "{A_beast}! Get the children in!", "There. By there. {A_beast}."]),
         Topic::Beast(_, 1) => add(&["Look. {A_beast}.", "There's {a_beast} again.", "Would you look at that. {A_beast}.", "Shh. {A_beast}, over there."]),
         Topic::Beast(..) => add(&["Out of it! Go on! Out!", "That's my dinner you're standing in!", "Hoi! Get out of there!", "Not again. Not the whole row. Hoi!", "Go on! Hup! Off with you!"]),
@@ -407,6 +411,10 @@ pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
     if let Topic::Where(x, what, way) = t {
         o = o.replace("{place}", x).replace("{what}", what).replace("{way}", way);
     }
+    if let Topic::Sight(n, way) = t {
+        let up = n.chars().next().map(|c| c.to_uppercase().collect::<String>() + &n[c.len_utf8()..]).unwrap_or_default();
+        o = o.replace("{What}", &up).replace("{what}", n).replace("{way}", way);
+    }
     if let Topic::Beast(n, _) = t {
         let one = item::some(1, n);
         let up = |w: &str| w.chars().next().map(|c| c.to_uppercase().collect::<String>() + &w[c.len_utf8()..]).unwrap_or_default();
@@ -538,7 +546,7 @@ pub fn reply(s: &Society, a: Id, b: Id, to: &Topic, r: &mut Rng) -> Topic {
         Topic::Bye => Topic::Bye,
         Topic::Joke if like > -0.2 => Topic::Laugh,
         Topic::Compliment => Topic::Thanks,
-        Topic::Where(..) => Topic::Noted(false),
+        Topic::Where(..) | Topic::Sight(..) => Topic::Noted(false),
         Topic::Avoid(_) => Topic::Noted(true),
         Topic::Insult => if like < -0.1 || s.p(a).has_tag("hot-tempered") { Topic::Insult } else { Topic::Refuse },
         Topic::Flirt => if s.p(a).tie(b).is_some_and(|t| t.love > 0.2) { Topic::Flirt } else { Topic::Refuse },

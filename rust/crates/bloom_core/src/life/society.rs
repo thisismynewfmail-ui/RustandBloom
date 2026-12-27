@@ -187,6 +187,8 @@ pub struct Society {
     pub mending: std::collections::VecDeque<(super::build::Place, u8, super::build::Idea)>,
     /// people a long way from home, and those who have not come back
     pub treks: Vec<super::trek::Trek>,
+    /// what somebody has seen out there and has not told the town yet
+    pub unsaid: Vec<(Id, Find)>,
     pub lost: Vec<super::trek::Trek>,
     pub next_trek: u32,
     pub next_find: u32,
@@ -438,6 +440,7 @@ impl Society {
             away: Default::default(),
             mending: Default::default(),
             treks: vec![],
+            unsaid: vec![],
             lost: vec![],
             next_trek: 0,
             next_find: 0,
@@ -789,6 +792,7 @@ impl Society {
     /// Decide what to do now and set about it.
     pub fn next(&mut self, id: Id) {
         let i = id as usize;
+        self.tell_town(id);
         if self.people[i].role == Role::Stock {
             self.first(id);
             return;

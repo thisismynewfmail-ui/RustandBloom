@@ -175,6 +175,8 @@ impl Stage {
             self.overflow(a, secs);
             self.moved_by(a);
             self.look_about(a);
+            self.gaze_over(a);
+            self.soc.tell_town(a.id);
         }
     }
 
@@ -1264,7 +1266,7 @@ fn gesture(t: &Topic, r: &mut crate::rng::Rng) -> Act {
         Topic::Flirt => *r.pick(&[Act::FixHair, Act::Giggle, Act::Gesture]),
         Topic::Comfort => Act::HoldHands,
         Topic::Dream | Topic::Tale(_) => Act::Explain,
-        Topic::Where(..) | Topic::Avoid(_) => Act::Point,
+        Topic::Where(..) | Topic::Avoid(_) | Topic::Sight(..) => Act::Point,
         _ => *r.pick(&[Act::Gesture, Act::Explain, Act::HandOnHip, Act::Gesture]),
     }
 }
