@@ -265,7 +265,7 @@ void settle(inout vec3 c, inout Skin k, vec3 n, vec3 eye) {
 		// long soft waves, and the ripple the wind leaves across them
 		vec2 t = floor(wpos.xz * 16.0) / 16.0;
 		float wave = soft_noise(t * 0.35) * 0.5 + soft_noise(t * vec2(1.1, 2.6) + 4.0) * 0.5;
-		c *= mix(vec3(0.76, 0.81, 0.89), vec3(0.90, 0.92, 0.95), wave);
+		c *= mix(vec3(0.70, 0.755, 0.84), vec3(0.835, 0.86, 0.90), wave);
 	}
 	if (flat_ && open_sky > 0.5) {
 		vec2 t = floor(wpos.xz * 32.0);
@@ -279,7 +279,7 @@ void settle(inout vec3 c, inout Skin k, vec3 n, vec3 eye) {
 		if (cover > 0.01) {
 			// it glitters where the sun finds a crystal, and lies in soft waves
 			float wave = soft_noise(wpos.xz * 0.35) * 0.6 + soft_noise(wpos.xz * 1.3 + 4.0) * 0.4;
-			c = mix(c, mix(vec3(0.70, 0.76, 0.85), vec3(0.88, 0.91, 0.95), 0.25 + 0.55 * wave + 0.20 * mix(hash12(t + 3.0), 0.5, many)), cover);
+			c = mix(c, mix(vec3(0.66, 0.72, 0.81), vec3(0.82, 0.85, 0.89), 0.25 + 0.55 * wave + 0.20 * mix(hash12(t + 3.0), 0.5, many)), cover);
 			k.rough = mix(k.rough, hash12(t + 11.0) > 0.985 + many ? 0.22 : 0.92, cover);
 			k.metal *= 1.0 - cover;
 			k.n = normalize(mix(k.n, n + 0.10 * (1.0 - many) * vec3(hash12(t + 5.0) - 0.5, 0.0, hash12(t + 17.0) - 0.5), cover));

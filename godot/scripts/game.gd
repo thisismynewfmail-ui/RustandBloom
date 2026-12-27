@@ -333,6 +333,7 @@ func prefer() -> void:
 	world.prefer({"aging": Prefs.v["aging"], "oldest": Prefs.v["stop_aging"], "season": Prefs.v["season"], "day": Prefs.v["day"], "folk": Prefs.v["folk"], "bright": Prefs.v["bright_night"]})
 	world.mind_set(Prefs.mind())
 	world.sky.shadow_distance(float(Prefs.v["shadows"]))
+	world.sky.dress(int(Prefs.v["finery"]))
 	world.terrain.view = int(Prefs.v["view"])
 
 
