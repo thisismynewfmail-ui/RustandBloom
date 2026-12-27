@@ -435,7 +435,7 @@ impl Shape {
     pub fn arm_at(&self, side: f32) -> ArmAt {
         match &self.odd {
             Some(o) => o.arm[hand(side)].0,
-            None => ArmAt { s: self.s, x: self.shoulder_x, top: if self.yoke == 1.3 { self.shoulder - 0.15 * self.s } else { self.shoulder_y() + 1.15 * self.s }, joint: self.shoulder_y(), elbow: self.elbow, wrist: self.wrist, hand_len: self.hand_len },
+            None => ArmAt { s: self.s, x: self.shoulder_x, top: self.shoulder_y() + 1.15 * self.s, joint: self.shoulder_y(), elbow: self.elbow, wrist: self.wrist, hand_len: self.hand_len },
         }
     }
     pub fn leg_at(&self, side: f32) -> LegAt {
