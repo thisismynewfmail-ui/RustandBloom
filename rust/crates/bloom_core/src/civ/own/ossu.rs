@@ -108,6 +108,7 @@ fn kiosk(k: &mut Work, x: i32, y: i32, z: i32, post: Id, top: Id) {
         }
     }
     onion(k, v(x as f32 + 0.5, y as f32 + 6.0, z as f32 + 0.5), 2.4, top, false);
+    k.put(x, y + 4, z, st(LANTERN, 1));
 }
 
 fn stepwell(k: &mut Work) {
@@ -1236,6 +1237,7 @@ fn winds(k: &mut Work) {
             }
             if !door {
                 k.prop(p::CUSHION, mx + c as f32, y as f32 + 1.5, z0 as f32 + 0.5, 0.0);
+                k.put(cx + c, y + 3, z0, st(LANTERN, 1));
             }
             // where there is sky above it, a dome no larger than a hat
             if c.abs() + 1 > half(f + 1) {
@@ -1378,6 +1380,7 @@ fn instruments(k: &mut Work) {
     }
     k.floor((cx - 2, back, cx + 2, back + 4), high + 5, |_, _| stone);
     onion(k, v(mx, high as f32 + 6.0, back as f32 + 2.5), 2.6, if k.o.tier >= 3 { TILE_TEAL } else { ADOBE_WHITE }, false);
+    k.put(cx, high + 4, back + 2, st(LANTERN, 1));
     for x in cx - 2..=cx + 2 {
         k.soft(x, high + 1, back + 4, BALUSTER);
     }
@@ -1470,6 +1473,9 @@ fn instruments(k: &mut Work) {
         k.lathe(v(x as f32 + 0.5, 11.0, 1.5), 1, &Line::new(&[(1.3, 0.0), (1.4, 1.0), (0.0, 2.4)]), None, |_| GILT);
     }
     k.fill((cx - 3, 6, 1), (cx + 3, 13, 2), stone);
+    for x in [cx - 2, cx + 2] {
+        k.put(x, 5, 1, st(LANTERN, 1));
+    }
     k.sculpt(v(mx - 5.0, 5.0, -1.0), v(mx + 5.0, 15.0, 1.0), |p| ((p.x - mx).hypot(p.y - 10.0) - 3.8).max(p.z - 1.0).max(0.4 - p.z), |p| { let q = (p.x - mx).hypot(p.y - 10.0); let t = ((p.x - mx).atan2(p.y - 10.0) / std::f32::consts::TAU * 12.0 + 0.5).rem_euclid(1.0); if q > 3.0 { line } else if q > 2.1 && (t - 0.5).abs() < 0.2 { GLAZED_LAPIS } else { MARBLE } });
     k.mover(v(mx, 10.0, 0.2), Motion::Hand { axis: 2, minutes: false }, (0..=2i16).map(|y| ([0, y, 0], st(BLACK_MARBLE, shape::THIN))).collect());
     k.focus(cx, 1, 4, S);
@@ -1677,7 +1683,8 @@ fn glass_furnaces(k: &mut Work) {
     k.lathe(v(bx, 0.0, bz), 1, &Line::new(&[(3.3, 0.0), (3.0, 1.4), (2.2, 2.2)]), None, |_| SANDSTONE_BRICK);
     let (tint, swirl) = [(GLASS_BLUE, GLASS_GREEN), (GLASS_AMBER, STAINED), (GLASS_GREEN, GLASS_BLUE)][k.r.below(3)];
     k.lathe(v(bx, 3.0, bz), 1, &Line::new(&[(1.0, 0.0), (3.0, 1.8), (3.3, 3.8), (2.4, 5.8), (1.0, 7.6), (0.9, 9.0), (1.9, 10.4)]).open(), Some(0.9), move |p| if (((p.z - bz).atan2(p.x - bx) / std::f32::consts::TAU * 3.0 + p.y * 0.22).rem_euclid(1.0)) < 0.3 { swirl } else { tint });
-    k.fill((24, 5, 5), (24, 8, 5), LAMP_WARM);
+    k.fill((23, 5, 4), (25, 6, 6), LAMP_WARM);
+    k.fill((24, 7, 5), (24, 8, 5), LAMP_WARM);
     // the shop: a counter in the shade, and shelves one is asked not to lean on
     let (x0, x1, z0, z1) = (15, 21, 5, 11);
     for (x, z) in [(x0, z0), (x1, z0), (x0, z1), (x1, z1), (x0, 8), (x1, 8)] {

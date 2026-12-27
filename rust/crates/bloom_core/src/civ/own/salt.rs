@@ -374,6 +374,10 @@ fn lifeboat(k: &mut Work) {
         }
     }
     lid(k, (tx - 3, tz - 3, tx + 3, tz + 3), top + 4, Roof::Hip, ROOF_RED);
+    let peak = (top + 5..k.c.h).rev().find(|y| !k.free(tx, *y, tz)).unwrap_or(top + 8);
+    k.put(tx, peak, tz, SIDING_WHITE);
+    k.put(tx, peak + 1, tz, LAMP_WARM);
+    k.put(tx, peak + 2, tz, st(ROOF_RED, shape::SLAB));
     k.put(tx, top + 4, tz, LAMP_WARM);
     k.prop(p::TELESCOPE, tx as f32 + 2.0, top as f32 + 1.0, tz as f32 + 2.2, 2.0);
     k.place("guardpost", (tx - 2, tz - 2, tx + 2, tz + 2), top + 1);
@@ -517,6 +521,9 @@ fn ropewalk(k: &mut Work) {
         }
     }
     k.fill((cx - 3, 0, 1), (cx + 3, 0, 5), COBBLE);
+    for x in [cx - 3, cx + 3] {
+        k.put(x, 6, 3, LANTERN);
+    }
     k.put(cx, 8, 5, st(ROPE_BALE, shape::BEAM_Z));
     k.put(cx, 8, z0, ROPE_BALE);
     // one goes in beside it
@@ -570,6 +577,10 @@ fn pans(k: &mut Work) {
         for z in [2, 11, 19] {
             k.put(x, 0, z, DRIFTWOOD);
         }
+    }
+    for (x, z) in [(1, 2), (19, 2), (1, 19), (19, 11)] {
+        k.post(x, z, 1, 2, st(DEAD_LOG, shape::POST));
+        k.put(x, 3, z, LANTERN);
     }
     // the wind does the lifting
     for (i, (x, z)) in [(10, 11), (28, 4), (28, 13)].into_iter().enumerate() {
@@ -779,6 +790,7 @@ fn towers(k: &mut Work) {
             // a hatch on every floor to haul things in by; only the lowest is for people
             if f == 0 {
                 k.door(cx, 1, z0, N, DOOR_PLANK);
+                k.put(cx + 1, 3, z0 - 1, LANTERN);
             } else {
                 for h in 1..=2 {
                     k.put(cx, y + h, z0, if h == 1 { [HULL_RED, HULL_GREEN, SIDING_BLUE, SIDING_YELLOW][(i + f as usize) % 4] } else { WINDOW });
@@ -1503,9 +1515,9 @@ fn sterncastle(k: &mut Work) {
         for y in h + 1..=h + 2 {
             k.put(x, y, z0 + 1, LAMP_WARM);
         }
-        for (dx, dz) in DIR {
+        for (dx, dz) in [(1, 1), (1, -1), (-1, 1), (-1, -1)] {
             for y in h + 1..=h + 2 {
-                k.put(x + dx, y, z0 + 1 + dz, st(gilt, shape::PLATE + DIR.iter().position(|q| *q == (-dx, -dz)).unwrap_or(0) as u16));
+                k.put(x + dx, y, z0 + 1 + dz, st(gilt, shape::THIN));
             }
         }
         k.cone(x as f32, h + 3, z0 as f32 + 1.0, 1.6, 2, 0.0, gilt, Some(st(gilt, shape::THIN)));
@@ -2021,9 +2033,10 @@ fn tide_bell(k: &mut Work) {
     }
     k.fill((cx - 1, 21, cz - 1), (cx + 1, 21, cz + 1), DARK_OAK);
     k.put(cx, 22, cz, LAMP_WARM);
-    lid(k, (cx - 1, cz - 1, cx + 1, cz + 1), 22, Roof::Hip, ROOF_ASH);
+    k.put(cx, 23, cz, LAMP_WARM);
+    lid(k, (cx - 1, cz - 1, cx + 1, cz + 1), 24, Roof::Hip, ROOF_ASH);
     for (a, b) in [(-1, -1), (1, -1), (-1, 1), (1, 1)] {
-        k.put(cx + a, 22, cz + b, st(DARK_OAK, shape::POST));
+        k.post(cx + a, cz + b, 22, 24, st(DARK_OAK, shape::POST));
     }
     k.bench(ST_ALTAR, cx, 1, cz + 6, N);
     k.prop(p::CANDLES, mx - 1.2, 1.0, mz + 5.4, 0.0);
