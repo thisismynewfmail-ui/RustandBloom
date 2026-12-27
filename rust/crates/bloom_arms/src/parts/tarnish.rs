@@ -26,9 +26,9 @@ fn raise(t: &mut Tile, by: i32) {
     }
 }
 /// On the sheet the front of a metal thing is a good deal lighter than its flank, and the upper side of a barrel is lighter too,
-/// unless it is of something that is light only in its middle (`Mat::belly`): that has it already.
+/// unless it is of something that is light only in its middle (`Mat::belly`): that has it already, and is darker on a flat flank.
 fn favoured(m: &Mat, way: Facing) -> i32 {
-    match way { Facing::End => (m.sheen > 0.3) as i32 + (m.sheen > 0.5) as i32, Facing::Upper | Facing::Lower => (m.belly < 2.0) as i32, _ => 0 }
+    match way { Facing::End => (m.sheen > 0.3) as i32 + (m.sheen > 0.5) as i32, Facing::Upper | Facing::Lower => (m.belly < 2.0) as i32, Facing::Side => -((m.belly > 2.0) as i32), _ => 0 }
 }
 /// So much of something, as it lies there.
 fn sheet(m: Mat, w: i32, h: i32, way: Facing, d: &mut Dice) -> Tile {
@@ -104,7 +104,7 @@ impl Dug for Cut<'_> {
         })
     }
     fn grooved(self) -> Self {
-        self.draw(F::Back, |t, _| for v in (1..t.h.min(8) - 1).step_by(2) { (0..t.w).for_each(|u| t.lift(u, v, -3)) })
+        self.draw(F::Back, |t, _| for v in (1..t.h.min(8) - 1).step_by(2) { (0..t.w).for_each(|u| t.lift(u, v, -2)) })
     }
 }
 
@@ -1061,6 +1061,8 @@ pub fn open_mouthed(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// Stained wood in two storeys to hold it by, shut in by a copper block.
 pub fn storeyed_shroud(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let face = s.face;
+    // (it comes out at the front, however short it was meant to be)
+    s.nose = s.nose.min(face - 8.7 + k.long);
     plain(b, s, k, 2.05, true, true);
     fit(b, |b| {
         let l = b.look;
@@ -1082,6 +1084,7 @@ pub fn storeyed_shroud(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// The barrel runs through a slab of stained wood and out at a copper plate.
 pub fn plated_shroud(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let face = s.face;
+    s.nose = s.nose.min(face - 7.6 + k.long);
     plain(b, s, k, 2.0, true, true);
     fit(b, |b| {
         let l = b.look;
