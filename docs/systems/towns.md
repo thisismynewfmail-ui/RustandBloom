@@ -5,7 +5,8 @@
 `civ/special.rs` and `civ/husk.rs` (what has a shape of its own), `civ/style.rs` (how each people builds),
 `civ/canvas.rs`, `civ/place.rs`, `civ/ways.rs`, `civ/names.rs`, `civ/atlas.rs` (keeping them). Builders at work:
 `life/build.rs`; a player's own rooms: `life/rooms.rs`.
-**Seen in the game:** everywhere; M for the map; F6, *Raise a building*.
+**Seen in the game:** everywhere; M for the map, and the small one, which lay the streets and houses of `Land` on a chart
+([the interface](interface.md)); F6, *Raise a building*. Getting from one town to the next: [travelling](travelling.md).
 
 ## From a seed to a bakery
 

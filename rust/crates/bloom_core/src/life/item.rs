@@ -416,6 +416,33 @@ impl Bag {
         }
         n - left
     }
+    /// Put everything from a slot on in order: like with like, what one reaches for first, and
+    /// half-empty stacks poured together.
+    pub fn tidy(&mut self, from: usize) {
+        let from = from.min(self.slots.len());
+        let mut v: Vec<Stack> = self.slots[from..].iter_mut().filter_map(Option::take).collect();
+        let rank = |w: What| match w {
+            What::Weapon(_) => 0, What::Ammo => 1, What::Use(_) => 2, What::Heal(_) => 3, What::Food { .. } => 4, What::Block => 5, What::Goods => 6, What::Material => 7, What::Seed(_) => 8, What::Wear => 9, What::Coin => 10,
+        };
+        v.sort_by(|a, b| (rank(a.def().kind), a.def().name, a.id, a.q).cmp(&(rank(b.def().kind), b.def().name, b.id, b.q)).then(b.n.cmp(&a.n)));
+        let mut out: Vec<Stack> = vec![];
+        for mut s in v {
+            let max = s.def().stack.max(1);
+            for t in &mut out {
+                if t.joins(&s) && t.n < max {
+                    let k = (max - t.n).min(s.n);
+                    t.n += k;
+                    s.n -= k;
+                }
+            }
+            if s.n > 0 {
+                out.push(s);
+            }
+        }
+        for (t, s) in self.slots[from..].iter_mut().zip(out) {
+            *t = Some(s);
+        }
+    }
     pub fn weight(&self) -> f32 {
         self.iter().map(|s| s.def().weight * s.n as f32).sum()
     }
@@ -696,6 +723,29 @@ mod tests {
         for (n, a, b) in [(1, "fishing rod", "a fishing rod"), (9, "loaf of bread", "nine loaves of bread"), (4, "flour", "four measures of flour"), (2, "knife", "two knives"), (3, "pastry", "three pastries"), (20, "tomato", "20 tomatoes"), (1, "egg", "an egg"), (3, "wolf", "three wolves"), (5, "fish", "five fish")] {
             assert_eq!(some(n, a), b);
         }
+    }
+    /// Sorting a bag loses nothing, pours together what will go together, and leaves the belt alone.
+    #[test]
+    fn a_bag_can_be_tidied() {
+        let (bread, rope) = (by_name("loaf of bread").expect("bread"), by_name("rope").expect("rope"));
+        let mut b = Bag::sized(20);
+        for (i, (id, n, q)) in [(bread, 3, 1), (rope, 1, 1), (bread, 60, 1), (KNIFE, 1, 3), (bread, 2, 2), (bread, 5, 1), (KNIFE, 1, 1)].into_iter().enumerate() {
+            b.slots[[2, 9, 11, 12, 14, 17, 19][i]] = Some(Stack { q, ..Stack::new(id, n) });
+        }
+        let count = |b: &Bag, id| (b.count(id), b.iter().filter(|s| s.id == id && s.q == 2).map(|s| s.n).sum::<u16>());
+        let was = [bread, rope, KNIFE].map(|i| count(&b, i));
+        b.tidy(9);
+        assert_eq!([bread, rope, KNIFE].map(|i| count(&b, i)), was);
+        assert_eq!(b.slots[2], Some(Stack::new(bread, 3)), "the belt is as one left it");
+        let v: Vec<(u16, u16, u8)> = b.slots[9..].iter().flatten().map(|s| (s.id, s.n, s.q)).collect();
+        let max = def(bread).stack;
+        assert_eq!(v[..2], [(KNIFE, 1, 1), (KNIFE, 1, 3)], "what one reaches for first");
+        let loaves: Vec<_> = v.iter().filter(|s| s.0 == bread).collect();
+        assert!(loaves.iter().filter(|s| s.2 == 1 && s.1 < max).count() <= 1 && loaves.last().is_some_and(|s| s.2 == 2), "{v:?}");
+        assert!(b.slots[9 + v.len()..].iter().all(|s| s.is_none()), "no gaps");
+        let once = b.clone();
+        b.tidy(9);
+        assert_eq!(b, once);
     }
     #[test]
     fn items_and_recipes_are_sound() {

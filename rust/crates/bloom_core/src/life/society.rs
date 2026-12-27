@@ -123,6 +123,8 @@ pub struct Society {
     pub fresh: Vec<(super::build::Place, f64)>,
     /// lines for the player from their own shops
     pub ledger: Vec<String>,
+    /// the settlements the player has set foot in
+    pub been: Vec<u16>,
     /// every flower anybody has raised or found
     pub strains: Vec<super::plant::Strain>,
     /// everything anyone is asking for, in every town
@@ -256,6 +258,7 @@ impl Society {
             fresh: vec![],
             ledger: vec![],
             strains: vec![],
+            been: vec![],
             notices: vec![],
             next_notice: 0,
             kills: Default::default(),
@@ -1103,7 +1106,7 @@ impl Society {
         }
     }
 
-    fn toil(&mut self, id: Id, e: &Errand, hours: f32) {
+    pub(super) fn toil(&mut self, id: Id, e: &Errand, hours: f32) {
         let i = id as usize;
         let (role, town) = (self.people[i].role, self.people[i].town);
         let Some(l) = e.lot else { return };
@@ -1925,6 +1928,8 @@ impl Society {
         let (fam, town, home) = (self.people[fa].family.clone(), self.people[mo].town, self.people[mo].home);
         let mut k = folk::newborn(g, c, &fam, now, town, &mut self.rng);
         let id = self.people.len() as Id;
+        let taken: Vec<String> = self.people[mo].children.iter().map(|b| self.p(*b).given.clone()).collect();
+        k.given = crate::civ::names::unlike(k.culture, k.male, &k.given, &taken);
         k.id = id;
         k.home = home;
         k.mother = mother;
@@ -2286,7 +2291,7 @@ impl Hyp for i32 {
     }
 }
 
-fn doing(g: Goal) -> Doing {
+pub(super) fn doing(g: Goal) -> Doing {
     match g {
         Goal::Sleep => Doing::Sleeping,
         Goal::Eat => Doing::Eating,

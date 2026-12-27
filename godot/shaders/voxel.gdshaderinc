@@ -16,6 +16,7 @@ uniform vec4 walkers[12];
 instance uniform vec4 cell_light = vec4(0.0, 0.0, 0.0, 1.0);
 instance uniform vec2 inset = vec2(1.0, 0.0);
 #endif
+#include "res://shaders/lid.gdshaderinc"
 global uniform vec3 sky_ambient;
 global uniform vec4 weather;  // wetness, snow cover, season 0..4, rain intensity
 global uniform vec4 wind;     // direction xy, strength, clock
@@ -115,6 +116,12 @@ void vertex() {
 // Texture alpha sorts texels: 200 takes the climate tint, 245 shines by itself.
 float shines(float a) {
 	return step(abs(a - 0.9608), 0.004);
+}
+
+// Whether the texel at `at` does. Between two of the smaller copies of a texture any value may
+// turn up, that one too, so what seems to shine is looked up in the picture at its full size.
+float lit_texel(float a, vec3 at) {
+	return shines(a) > 0.5 ? shines(textureLod(tiles, at, 0.0).a) : 0.0;
 }
 
 float lamp_curve(float l) {

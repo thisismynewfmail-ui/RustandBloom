@@ -15,7 +15,6 @@ var pin := 0
 var _v := {}
 var _d := {}
 var _t := 0.0
-var _x := PackedFloat32Array()
 var _senses := PackedStringArray()
 var _goals := PackedStringArray()
 var _space := MeshInstance3D.new()

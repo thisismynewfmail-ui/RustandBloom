@@ -2,6 +2,7 @@
 pub mod block;
 pub mod chart;
 pub mod chunk;
+pub mod emblem;
 pub mod far;
 pub mod fauna;
 pub mod flora;

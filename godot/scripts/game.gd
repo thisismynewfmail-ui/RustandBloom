@@ -5,7 +5,7 @@ extends Node
 const SCREENS := {
 	"title": "res://scripts/ui/title.gd", "bag": "res://scripts/ui/bag.gd", "meet": "res://scripts/ui/meet.gd", "person": "res://scripts/ui/person.gd", "pages": "res://scripts/ui/pages.gd",
 	"pause": "res://scripts/ui/pause.gd", "settings": "res://scripts/ui/settings.gd", "map": "res://scripts/ui/map.gd", "market": "res://scripts/ui/market.gd", "admin": "res://scripts/ui/admin.gd",
-	"sleep": "res://scripts/ui/rest.gd", "death": "res://scripts/ui/death.gd",
+	"sleep": "res://scripts/ui/rest.gd", "death": "res://scripts/ui/death.gd", "help": "res://scripts/ui/help.gd", "journey": "res://scripts/ui/journey.gd", "say": "res://scripts/ui/say.gd",
 }
 
 var world: BloomWorld
@@ -123,7 +123,7 @@ func _photo() -> void:
 	if i:
 		i.save_png("user://photos/%d.png" % Time.get_unix_time_from_system())
 		sound("tick", 0.6)
-		hud.toast("Kept a picture, in the photos folder.", "camera")
+		hud.toast("Kept a picture, in the photos folder.", "word", "tick")
 
 
 ## What the player sees, without the interface in front of it.
@@ -281,7 +281,10 @@ func _process(dt: float) -> void:
 		var s: String = world.saving()
 		if s != "busy":
 			_keeping = false
-			hud.toast("The world is written down." if s in ["done", "idle"] else s, "check" if s in ["done", "idle"] else "warn")
+			if s in ["done", "idle"]:
+				hud.toast("The world is written down.", "word", "tick")
+			else:
+				hud.toast(s, "warn")
 	world.frame(dt, player.cam.global_position)
 	fx.take(world.happenings())
 	_senses(dt)
@@ -363,8 +366,10 @@ func open(n: String, o := {}) -> void:
 
 func shut(s: Screen) -> void:
 	s.finish()
-	# (it is there until the end of the frame, and what it shows may be gone before that)
+	# (it is there until the end of the frame, and what it shows may be gone before that; nor may
+	# it keep its name from the next one)
 	s.visible = false
+	s.name = "shut"
 	s.set_process(false)
 	s.queue_free()
 	if s != screen:
@@ -376,7 +381,8 @@ func shut(s: Screen) -> void:
 		screen.set_process(true)
 		free_mouse(screen.frees)
 	else:
-		free_mouse(not playing)
+		# (whoever holds the key for it down still wants the pointer)
+		free_mouse(not playing or Input.is_action_pressed("pointer"))
 	if world and playing:
 		world.life(screen == null or not screen.stops)
 	sound("close", 0.4)
@@ -392,10 +398,19 @@ func free_mouse(on: bool) -> void:
 
 
 func _input(e: InputEvent) -> void:
-	if e is InputEventMouseButton and e.pressed and playing and not busy() and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-		free_mouse(false)
-		get_viewport().set_input_as_handled()
-		return
+	if playing and not busy():
+		if e.is_action("pointer"):
+			# held down, it lends one the pointer: everything at the edges can be pressed
+			if not e.is_echo():
+				free_mouse(e.is_pressed())
+			get_viewport().set_input_as_handled()
+			return
+		if e is InputEventMouseButton and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			var hit: bool = e.button_index == MOUSE_BUTTON_LEFT and hud.press(hud.get_local_mouse_position(), e.pressed)
+			if not hit and e.pressed and not Input.is_action_pressed("pointer"):
+				free_mouse(false)
+			get_viewport().set_input_as_handled()
+			return
 	if not (e is InputEventKey and e.pressed and not e.echo):
 		return
 	if screen:
@@ -410,7 +425,9 @@ func _input(e: InputEvent) -> void:
 		if typing:
 			return
 		for k in KEYS:
-			if e.is_action(k) and String(screen.name) == KEYS[k][0] and KEYS[k][1].get("page", "") == screen.get("page"):
+			# the key that opens a window shuts it too
+			var part = KEYS[k][1].get("page")
+			if e.is_action(k) and String(screen.name) == KEYS[k][0] and (part == null or part == screen.get("page")):
 				shut(screen)
 				get_viewport().set_input_as_handled()
 				return
@@ -426,13 +443,19 @@ func _input(e: InputEvent) -> void:
 		if id > 0:
 			open("person", {"id": id})
 		else:
-			hud.toast("Nobody there to look into.", "eye")
+			hud.toast("Nobody there to look into.", "warn")
 	elif e.is_action("debug"):
 		_debug()
 	elif e.is_action("creative"):
 		creative(not hud.me.get("creative", false))
 	elif e.is_action("capsule") and hud.me.get("creative", false):
 		capsule(e.shift_pressed)
+	elif e.is_action("vitals"):
+		vitals()
+		sound("click", 0.4)
+	elif e.is_action("minimap"):
+		Prefs.put("minimap", not Prefs.v["minimap"])
+		sound("click", 0.4)
 	elif e.is_action("view"):
 		player.third = (player.third + 1) % 3
 	elif e.is_action("photo"):
@@ -446,7 +469,7 @@ func _input(e: InputEvent) -> void:
 
 const KEYS := {
 	"bag": ["bag", {}], "people": ["pages", {"page": "people"}], "map": ["map", {}], "standing": ["pages", {"page": "standing"}], "market": ["market", {}], "phone": ["pages", {"page": "phone"}],
-	"party": ["pages", {"page": "party"}], "admin": ["admin", {}],
+	"party": ["pages", {"page": "party"}], "admin": ["admin", {}], "help": ["help", {}], "say": ["say", {}],
 }
 
 
@@ -472,12 +495,31 @@ func taken(works: int) -> void:
 	open("sleep", {"taken": works})
 
 
+## Hours owed to the law. It goes dark, and comes back at the door of the watch house.
+func jailed(hours: float) -> void:
+	if busy():
+		shut_all()
+	open("sleep", {"cell": hours})
+
+
 ## The flower on, or off: with it, nothing one has to look after ever runs down.
+## The window with what one's body wants: there or not. (In creative mode it wants nothing.)
+func vitals() -> void:
+	if hud.me.get("creative", false):
+		hud.toast("In creative mode your body wants nothing: there is nothing to show.", "word", "cube")
+	else:
+		Prefs.put("vitals", not Prefs.v["vitals"])
+
+
 func creative(on: bool) -> void:
 	world.creative(on)
 	hud.me["creative"] = on
 	sound("open" if on else "close", 0.7)
-	hud.toast("Creative mode. Nothing runs down and nothing harms you. %s draws whoever you look at into a capsule." % Prefs.hint("capsule") if on else "You are flesh and blood again.", "bloom" if on else "heart")
+	if on:
+		hud.toast("Creative mode: your needs and health stay full. Look at someone and press %s to catch them in a capsule; %s again sets them down. Press %s twice to fly." % [Prefs.hint("capsule"), Prefs.hint("capsule"), Prefs.hint("jump")])
+	else:
+		var n: int = hud.me.get("kept", 0)
+		hud.toast("Survival mode: you are flesh and blood again.%s" % (" Whoever is in a capsule stays there until you come back to creative mode." if n > 0 else ""), "word", "pain")
 
 
 ## Whoever is looked at goes into the canister; look anywhere else and they come out there.
@@ -488,10 +530,8 @@ func capsule(next := false) -> void:
 		return
 	var d: Dictionary = world.capsule()
 	if d.has("say"):
-		hud.toast(d["say"], "flask")
+		hud.toast(d["say"], "warn", "capsule")
 		sound("click", 0.4)
-	elif d.has("in"):
-		hud.kept_t = 1.0
 
 
 func meet(id: int) -> void:
@@ -539,6 +579,9 @@ func _photograph_title() -> void:
 	if screen.page == "new":
 		screen._sketch()
 	if args.has("screen"):
+		# (once the page behind it has been drawn)
+		for i in 20:
+			await get_tree().process_frame
 		open(args["screen"], {"tab": int(args.get("tab", "0"))})
 	for i in 90:
 		await get_tree().process_frame
@@ -730,6 +773,14 @@ func _photograph() -> void:
 		open(args["screen"], o)
 	if args.has("debug"):
 		_debug()
+	if args.has("tweak"):
+		# how one is, for the picture: `tweak=relief:0,wanted:60,coins:120`
+		for g in String(args["tweak"]).split(","):
+			world.tweak(1, g.get_slice(":", 0), float(g.get_slice(":", 1)))
+	if args.has("log"):
+		# a line of every sort
+		for l in [["The thug hits you in the left thigh.", "harm"], ["Hazel Thorn came back to %s with news of gem-bearing rock to the east." % hud.me["town"], "news"], ["Mira Vale gives you a loaf of bread.", "gift"], ["Something large passes overhead, quite silent.", "omen"], ["You have not the money for that.", "warn"], ["You have not the money for that.", "warn"], ["Cloverhollow is on your map now.", "word"]]:
+			hud.toast(l[0], l[1])
 	_tick("ready")
 	t = Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t < 1500:

@@ -17,6 +17,7 @@ use bloom_core::life::ropes::End;
 use bloom_core::life::sense;
 use bloom_core::life::space;
 use bloom_core::life::stage::CHORES;
+use bloom_core::life::tidings::Tone;
 use bloom_core::world::block;
 use bloom_core::world::chunk::Reader;
 use glam::Vec3;
@@ -315,7 +316,7 @@ impl BloomWorld {
             }
             st.at_bench = Some((c.x, c.y, c.z - 2));
             if let Some(t) = st.reckon((c.x, c.y, c.z - 2)) {
-                st.events.push(bloom_core::life::stage::Event::Toast(t));
+                st.toast(Tone::Word, t);
                 return true;
             }
             false
@@ -414,6 +415,40 @@ impl BloomWorld {
     fn raid(&self) -> i64 {
         let at = self.play.pos;
         self.stage(|st| st.send_raid(at) as i64).unwrap_or(0)
+    }
+
+    /// Ring the bell of the town a point is in. False where there is none.
+    #[func]
+    fn toll_at(&self, at: Vector3) -> bool {
+        let Some(t) = self.land.as_ref().and_then(|l| l.town_at(at.x as i32, at.z as i32)).map(|t| t.place) else { return false };
+        self.stage(|st| st.soc.toll(t, PLAYER)).is_some()
+    }
+    /// Everybody in the town a point is in feels something all at once. Says how many.
+    #[func]
+    fn stir(&self, at: Vector3, what: GString, v: f32) -> i64 {
+        let Some(t) = self.land.as_ref().and_then(|l| l.town_at(at.x as i32, at.z as i32)).map(|t| t.place) else { return 0 };
+        let who = self.stage(|st| st.soc.towns[t as usize].folk.clone()).unwrap_or_default();
+        let n = who.len() as i64;
+        for id in who {
+            self.tweak(id as i64, what.clone(), v);
+        }
+        n
+    }
+    /// Let the seasons go by so many times as fast as the calendar has them, from the one it is
+    /// now; once is with the calendar again.
+    #[func]
+    fn race(&mut self, times: f32) {
+        if let Some(c) = self.stage(|st| {
+            st.soc.clock.race(times);
+            st.soc.clock
+        }) {
+            self.clock = c;
+        }
+    }
+    /// Bring the night shift down on somewhere else than the player.
+    #[func]
+    fn raid_at(&self, at: Vector3) -> i64 {
+        self.stage(|st| st.send_raid(conv::g3(at)) as i64).unwrap_or(0)
     }
 
     /// The buildings a people puts up: names in the order `raise_house` takes them.

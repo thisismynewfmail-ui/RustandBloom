@@ -563,7 +563,7 @@ impl BloomWorld {
         self.stage(|st| {
             let s = &st.soc;
             let lord = here.map(|t| s.land.history.places[t as usize].culture).map_or("nobody", |c| s.land.history.ruler(c));
-            vdict! { "wanted" => s.p(PLAYER).wanted, "lord" => lord, "owed" => s.owed }
+            vdict! { "wanted" => st.bounty(), "lord" => lord, "owed" => s.owed }
         })
         .unwrap_or_default()
     }

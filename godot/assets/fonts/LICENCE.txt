@@ -2,8 +2,9 @@ Used for the interface:
 
 Michroma              Copyright 2011 The Michroma Project Authors
                       (https://github.com/googlefonts/Michroma-font)
-Barlow Semi Condensed Copyright 2017 The Barlow Project Authors
-                      (https://github.com/jpt/barlow)
+Bloom Text            a subset of, and derived from, a typeface by Omnibus-Type:
+                      Copyright 2016 The Saira Project Authors (omnibus.type@gmail.com),
+                      with Reserved Font Name "Saira"
 Bloom Signal          a subset of, and derived from, a typeface by Cyreal (www.cyreal.org):
                       Copyright (c) 2011, Cyreal, with Reserved Font Name "Electrolize"
 Bloom Terminal        a subset of, and derived from, a typeface by Carrois Type Design:
@@ -17,8 +18,8 @@ Fredoka               Copyright The Fredoka Project Authors
 Pirata One            Copyright Rodrigo Fuenzalida and Nicolas Massi, with Reserved
                       Font Name "Pirata"
 
-"Bloom Signal" and "Bloom Terminal" have been given names of their own because the licence
-reserves the names of the originals. Nothing about the letters has been changed.
+"Bloom Text", "Bloom Signal" and "Bloom Terminal" have been given names of their own because the
+licence reserves the names of the originals. Nothing about the letters has been changed.
 
 All of them are licensed under the SIL Open Font License, Version 1.1, which follows and is
 also available with a FAQ at https://openfontlicense.org

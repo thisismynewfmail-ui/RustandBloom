@@ -16,6 +16,9 @@ var pick := {}
 var story := {}
 var plan := {}  # of the town one is looking at closely, and which that is
 var plan_of := -1
+var been := PackedInt32Array()  # where one has set foot, and can travel to
+var way := {}  # what it would take to go to the place that was pointed at
+var _way_t := 0.0
 
 var _near: Texture2D  # the part one looks at, drawn for just these pixels
 var _near_at := Rect2()
@@ -25,11 +28,13 @@ var _board: Texture2D
 
 
 func begin(o: Dictionary) -> void:
+	keeps = "desk"
 	var k := str(world.get_instance_id())
 	if not _whole.has(k):
 		_whole = {k: world.map_chart(0, 0, WORLD / 1024.0, 1024, 1024)}
 	_board = BloomArt.circuit(256)
 	all = world.places()
+	been = world.been()
 	all.sort_custom(func(a, b): return KINDS.get(a["kind"], 1) > KINDS.get(b["kind"], 1))
 	for p in all:
 		if p["name"] == o.get("pick", ""):
@@ -43,6 +48,14 @@ func _home() -> void:
 	mid = Vector2(p.x, p.z) / WORLD
 
 
+func _process(dt: float) -> void:
+	super(dt)
+	_way_t -= dt
+	if _way_t <= 0.0 and not pick.is_empty():
+		_way_t = 1.0
+		way = world.trip(pick["id"])
+
+
 func wheel(d: int) -> void:
 	_zoom(0.82 if d > 0 else 1.22)
 
@@ -53,8 +66,8 @@ func _zoom(k: float) -> void:
 
 func paint() -> void:
 	dim(0.4)
-	var r := Rect2((size - Vector2(1320, 760)) * 0.5, Vector2(1320, 760))
-	var q := sheet(r, "The known world", "map", "lamp_green")
+	var r := middle(1320, 770)
+	var q := sheet(r, "The known world", "atlas", "lamp_green")
 	var v := UI.snap(Rect2(q.position, Vector2(q.size.x - 336, q.size.y)))
 	hot("map", v, Callable())
 	if _down == "map":
@@ -190,6 +203,8 @@ func _places(v: Rect2, to: Callable) -> void:
 				UI.frame(self, Rect2(c - Vector2(b, b), Vector2(b, b) * 2.0), tone, 1.5)
 				if rank > 2:
 					draw_rect(Rect2(c - Vector2(2, 2), Vector2(4, 4)), tone)
+				if been.has(p["id"]):
+					UI.frame(self, Rect2(c - Vector2(b + 3, b + 3), Vector2(b + 3, b + 3) * 2.0), UI.AMBER, 1.0)
 			taken.append(Rect2(c - Vector2(8, 8), Vector2(16, 16)))
 		hot(id, Rect2(c - Vector2(9, 9), Vector2(18, 18)), _choose.bind(p), "" if rank > 2 or zoom > 4.0 else p["name"])
 		if rank > 2 or zoom >= [0.0, 9.0, 4.2][mini(rank, 2)] or on:
@@ -291,8 +306,8 @@ func _legend(v: Rect2) -> void:
 	draw_string(UI.font("head"), b.position + Vector2(7, 14), "SURVEY CHART", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("00201c"))
 	UI.icon(self, b.position + Vector2(b.size.x - 13, 9.5), "globe", 14, Color("00201c"))
 	var n := 0
-	for k in [["town or city", "box", Color("52e0cc")], ["ruin", "skull", Color("52e0cc")], ["Works", "hook", UI.RED], ["road", "road", UI.AMBER], ["water", "road", Color("58c4e8")], ["you", "play", UI.ROSE]]:
-		var p := b.position + Vector2(8 + (n % 2) * 104, 36 + (n / 2) * 25)
+	for k in [["town or city", "box", Color("52e0cc")], ["ruin", "skull", Color("52e0cc")], ["Works", "hook", UI.RED], ["road", "road", UI.AMBER], ["water", "road", Color("58c4e8")], ["you", "play", UI.ROSE], ["been there", "box", UI.AMBER]]:
+		var p := b.position + Vector2(8 + (n % 2) * 104, 34 + (n / 2) * 21)
 		match k[1]:
 			"box": UI.frame(self, Rect2(p + Vector2(1, -5), Vector2(11, 11)), k[2], 1.5)
 			"road": draw_rect(Rect2(p + Vector2(0, -0.5), Vector2(14, 2)), k[2])
@@ -321,7 +336,16 @@ func _told(s: Rect2, me: Vector3) -> void:
 	UI.text(self, Vector2(x, c.position.y + 97), "Nobody lives here" if pick["gone"] else "%d people" % pick["folk"], 15, UI.TEXT, "text", 0, c.end.x - x - 8)
 	var d := (Vector2(pick["at"].x, pick["at"].z) - Vector2(me.x, me.z)).length()
 	UI.text(self, Vector2(x, c.position.y + 117), "%.1f km away" % (d / 1000.0), 15, UI.AMBER, "label")
-	var y := c.end.y + 10.0
+	var y := c.end.y + 8.0
+	# the way there
+	var can: bool = way.has("hours")
+	button("travel", Rect2(s.position.x, y, s.size.x, 40), "Travel there", _set_out, {"emblem": "atlas", "off": not can, "size": 16})
+	var line: String = way.get("say", "")
+	if can:
+		line = "At once" if way["hours"] <= 0.0 else "%d hours on foot" % maxi(roundi(way["hours"]), 1) if way["hours"] >= 1.5 else "An hour on foot"
+		line += ", with %d beside you" % way["with"] if way["with"] > 0 else ""
+		line += ". The world is saved when you arrive."
+	y += 42.0 + para(Vector2(s.position.x + 2, y + 40), line, s.size.x - 4, 14, UI.DIM) + 8.0
 	if ["news", "said", "folk", "past"].all(func(k): return story.get(k, PackedStringArray()).is_empty()):
 		para(Vector2(s.position.x + 2, y), "Nobody has written anything down about it.", s.size.x - 4, 15, UI.DIM)
 	for part in [["Lately", "news", UI.TEXT], ["They say", "said", UI.AMBER], ["The people", "folk", UI.TEXT], ["What is remembered", "past", UI.DIM]]:
@@ -338,6 +362,14 @@ func _told(s: Rect2, me: Vector3) -> void:
 		y += 7.0
 
 
+func _set_out() -> void:
+	var id: int = pick["id"]
+	game.shut_all()
+	game.open("journey", {"place": id})
+
+
 func _choose(p: Dictionary) -> void:
 	pick = p
+	way = world.trip(p["id"])
+	_way_t = 1.0
 	story = world.place_story(p["id"])

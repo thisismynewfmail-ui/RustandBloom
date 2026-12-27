@@ -20,4 +20,4 @@ levers move it (`work_gate`, `pull_lever`).
 
 ## Tests
 
-`cargo test -p bloom_core life::plant life::water`.
+`cargo test -p bloom_core -- life::plant life::water`.

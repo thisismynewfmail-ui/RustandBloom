@@ -185,6 +185,58 @@ pub fn draw(map: &Map, v: &View, roads: &[([f32; 2], [f32; 2])]) -> Canvas {
     c
 }
 
+/// A house on a ground plan: its corner and how wide and deep it is, where its door is, and
+/// whether it is one that anybody may walk into.
+#[derive(Clone, Copy, Debug)]
+pub struct House {
+    pub at: [f32; 2],
+    pub size: [f32; 2],
+    pub door: [f32; 2],
+    pub open: bool,
+}
+
+/// The ground plan of a town, laid on a chart: streets a little lighter than the ground, houses
+/// as dark rooms with bright walls, doors in orange. `streets`: from where to where, and how wide.
+pub fn plan(c: &mut Canvas, v: &View, streets: &[([f32; 2], [f32; 2], f32)], houses: &[House]) {
+    let (w, h) = (c.w, c.h);
+    let to = |q: [f32; 2]| Vec2::new((q[0] - v.x) / v.step, (q[1] - v.z) / v.step);
+    let mut ways = Lines { w, h, on: vec![0.0; (w * h) as usize] };
+    for (a, b, wide) in streets {
+        line(&mut ways, to(*a), to(*b), (wide / v.step).clamp(1.0, 60.0));
+    }
+    for (p, k) in c.px.iter_mut().zip(&ways.on).filter(|x| *x.1 > 0.0) {
+        over(p, [2.0, 74.0, 60.0], k * 0.62);
+    }
+    for q in houses {
+        let (a, b) = (to(q.at), to([q.at[0] + q.size[0], q.at[1] + q.size[1]]));
+        let (x0, y0, x1, y1) = (a.x.round() as i32, a.y.round() as i32, b.x.round() as i32 - 1, b.y.round() as i32 - 1);
+        if x1 < 0 || y1 < 0 || x0 >= w || y0 >= h {
+            continue;
+        }
+        let wall = if q.open { [120.0, 246.0, 208.0] } else { [34.0, 132.0, 106.0] };
+        for y in y0.max(0)..=y1.min(h - 1) {
+            for x in x0.max(0)..=x1.min(w - 1) {
+                let edge = x == x0 || x == x1 || y == y0 || y == y1;
+                let p = &mut c.px[(y * w + x) as usize];
+                over(p, if edge { wall } else if q.open { [0.0, 34.0, 28.0] } else { [0.0, 12.0, 11.0] }, if edge { 1.0 } else { 0.9 });
+            }
+        }
+        // the door is in whichever wall is nearest to the step in front of it
+        let d = to(q.door);
+        let (dx, dy) = ((d.x.floor() as i32).clamp(x0, x1), (d.y.floor() as i32).clamp(y0, y1));
+        let (l, r, u, n) = (dx - x0, x1 - dx, dy - y0, y1 - dy);
+        let m = l.min(r).min(u).min(n);
+        let (dx, dy, across) = if m == u { (dx, y0, true) } else if m == n { (dx, y1, true) } else if m == l { (x0, dy, false) } else { (x1, dy, false) };
+        let half = ((0.7 / v.step) as i32).max(1);
+        for k in -half..=half {
+            let (x, y) = if across { (dx + k, dy) } else { (dx, dy + k) };
+            if x >= 0 && y >= 0 && x < w && y < h {
+                over(&mut c.px[(y * w + x) as usize], ROAD, 1.0);
+            }
+        }
+    }
+}
+
 fn tint(b: Biome) -> [f32; 3] {
     match b {
         Biome::Blight => [58.0, 10.0, 18.0],
@@ -199,6 +251,20 @@ fn tint(b: Biome) -> [f32; 3] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Walls where the walls are, a door in one of them, and nothing outside the picture.
+    #[test]
+    fn a_town_has_walls_and_doors() {
+        let v = View { x: 100.0, z: 200.0, step: 0.5, w: 120, h: 80 };
+        let mut c = Canvas::filled(120, 80, crate::color::Rgb(0, 20, 16));
+        let house = |x: f32, z: f32, open| House { at: [x, z], size: [12.0, 10.0], door: [x + 6.0, z + 11.5], open };
+        plan(&mut c, &v, &[([90.0, 236.0], [170.0, 236.0], 4.0)], &[house(110.0, 210.0, true), house(150.0, 225.0, false), house(400.0, 10.0, true)]);
+        assert!(c.get(20, 30)[1] > 200, "no wall: {:?}", c.get(20, 30));
+        assert!(c.get(30, 30)[1] < 60, "it is dark inside");
+        assert!(c.get(32, 39)[0] > 200 && c.get(32, 39)[2] < 110, "no door: {:?}", c.get(32, 39));
+        assert!(c.get(10, 72)[1] > c.get(10, 60)[1] + 15, "no street");
+        assert!(c.get(105, 50)[1] < 160, "a private house is not as bright");
+    }
 
     #[test]
     fn a_chart_shows_land_and_lets_the_sea_through() {

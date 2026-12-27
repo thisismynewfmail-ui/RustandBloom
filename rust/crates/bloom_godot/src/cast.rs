@@ -509,7 +509,7 @@ impl Cast {
             let to = pos - c;
             let dist = to.length();
             let behind = dist > 5.0 && to.dot(eye) < 0.0;
-            let every = if behind { 5 } else if dist < 15.0 { 1 } else if dist < 34.0 { 2 } else if dist < 60.0 { 3 } else { 5 };
+            let every = if *id == self.sitter { 1 } else if behind { 5 } else if dist < 15.0 { 1 } else if dist < 34.0 { 2 } else if dist < 60.0 { 3 } else { 5 };
             // the body follows every frame even when the joints do not
             d.rig.set_position(conv::v3(pos));
             d.rig.set_rotation(Vector3::new(0.0, yaw, 0.0));
@@ -517,7 +517,7 @@ impl Cast {
                 continue;
             }
             let p = part.as_ref().unwrap_or(&d.now);
-            let step = std::mem::take(&mut d.owed).min(0.25);
+            let step = std::mem::take(&mut d.owed);
             let cell = std::cell::RefCell::new(&mut r);
             let ground = |x: f32, z: f32, y: f32| space::footing(&mut cell.borrow_mut(), x, y, z);
             let mut rig = d.rig.bind_mut();
@@ -549,7 +549,7 @@ impl Cast {
             if let Some((_, v)) = fell.filter(|_| dist < 24.0) {
                 self.steps.push((*id, pos, v));
             }
-            if d.beat % 6 == 0 || d.beat < 8 {
+            if d.beat % 6 == 0 || d.beat < 8 || *id == self.sitter {
                 let l = cell.borrow_mut().light(pos.x.floor() as i32, (pos.y + 1.0).floor() as i32, pos.z.floor() as i32);
                 let q = |s: u32| (l >> s & 15) as f32 / 15.0;
                 d.lit = Vector4::new(q(8), q(4), q(0), q(12));

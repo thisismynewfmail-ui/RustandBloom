@@ -510,7 +510,8 @@ impl Drafts {
         for (x, y, k) in [(a, b, ab), (b, a, ba)] {
             let like = match k { Kin::Spouse => r.normal(0.62, 0.22), Kin::Parent | Kin::Child => r.normal(0.6, 0.25), _ => r.normal(0.42, 0.3) }.clamp(-0.6, 1.0);
             let love = if k == Kin::Spouse { (like * r.range(0.5, 1.1)).clamp(0.0, 1.0) } else { 0.0 };
-            let id = y as Id;
+            // (by local id, which counts from one, like everything else here)
+            let id = y as Id + 1;
             if self.p[x].tie(id).is_some() {
                 continue;
             }
@@ -709,7 +710,24 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
         }
     }
 
-    // parent and child, brother and sister
+    // brothers and sisters, none of them called after another
+    let mut sibs: FxHashMap<Id, Vec<usize>> = FxHashMap::default();
+    for (i, p) in d.p.iter().enumerate() {
+        if p.mother > 0 {
+            sibs.entry(p.mother).or_default().push(i);
+        }
+    }
+    let mut groups: Vec<Vec<usize>> = sibs.into_values().collect();
+    groups.sort();
+    for g in &groups {
+        for k in 1..g.len() {
+            let taken: Vec<String> = g[..k].iter().map(|i| d.p[*i].given.clone()).collect();
+            let p = &mut d.p[g[k]];
+            p.given = names::unlike(p.culture, p.male, &p.given, &taken);
+        }
+    }
+
+    // parent and child
     let n = d.p.len();
     for i in 0..n {
         for q in [d.p[i].mother, d.p[i].father] {
@@ -724,14 +742,6 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
             }
         }
     }
-    let mut sibs: FxHashMap<Id, Vec<usize>> = FxHashMap::default();
-    for (i, p) in d.p.iter().enumerate() {
-        if p.mother > 0 {
-            sibs.entry(p.mother).or_default().push(i);
-        }
-    }
-    let mut groups: Vec<Vec<usize>> = sibs.into_values().collect();
-    groups.sort();
     for g in groups {
         for a in 0..g.len() {
             for b in a + 1..g.len() {
@@ -1154,10 +1164,7 @@ pub fn populate(land: &Land, clock: &Clock, seed: u64, say: &(dyn Fn(&str, f32) 
                 shift(f);
             }
             p.children.iter_mut().for_each(shift);
-            for t in &mut p.ties {
-                // kin were recorded by position, everyone else by local id
-                t.who += if matches!(t.kin, Kin::Spouse | Kin::Parent | Kin::Child | Kin::Sibling) { base + 1 } else { base };
-            }
+            p.ties.iter_mut().for_each(|t| t.who += base);
             if let Some(e) = &mut p.expecting {
                 shift(&mut e.1);
             }
@@ -1331,9 +1338,13 @@ mod tests {
             if minor {
                 assert!(p.partner == 0 && p.ties.iter().all(|t| t.love == 0.0) && p.wear.items.iter().all(|g| g.def().for_minors()));
             }
-            for t in &p.ties {
+            for (k, t) in p.ties.iter().enumerate() {
                 let q = &v[t.who as usize];
-                assert!(q.id > 1);
+                assert!(q.id > 1 && q.id != p.id);
+                assert!(p.ties[..k].iter().all(|o| o.who != t.who), "{} knows {} twice", p.name(), q.name());
+                if t.kin == Kin::Sibling && p.mother != 0 && p.mother == q.mother && p.male == q.male && p.culture == q.culture {
+                    assert_ne!(p.given, q.given, "two of the {}s", p.family);
+                }
                 if t.kin == Kin::Parent {
                     assert!(p.mother == q.id || p.father == q.id);
                 }

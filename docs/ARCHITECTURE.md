@@ -62,6 +62,7 @@ Everything is reached from `bloom_core/src/lib.rs`.
 | `genome.rs`, `body/` | genes to looks; body, face, hair, clothes and skins | [bodies](systems/bodies.md) |
 | `anim/` | every pose worked out from intent, feeling and terrain; the iron chain | [animation](systems/animation.md), [emotion](systems/emotion.md) |
 | `world/mod.rs` and beside it | blocks, land, light, weather, furniture, textures | [world](systems/world.md) |
+| `world/plate.rs`, `world/emblem.rs`, `world/glyph.rs`, `world/chart.rs` | the metal, the icons and the maps of the interface | [interface](systems/interface.md) |
 | `civ/mod.rs` and beside it | six centuries of history, towns, and plans for every building | [towns](systems/towns.md) |
 | `life/society.rs`, `life/mind.rs` | everybody out of sight; why anybody does anything | [minds](systems/minds.md) |
 | `life/stage.rs`, `life/live.rs`, `life/sense.rs` | everybody in sight: bodies, senses, reactions | [minds](systems/minds.md), [senses](systems/senses.md) |
@@ -71,11 +72,15 @@ Everything is reached from `bloom_core/src/lib.rs`.
 | `life/presence.rs` | how much company somebody can take, and how little | [company](systems/company.md) |
 | `life/passion.rs` | feelings that get out | [emotion](systems/emotion.md) |
 | `life/leash.rs`, `life/ropes.rs` | the collar and its chain; ropes | [the collar](systems/collar-and-chain.md) |
-| `life/capsule.rs`, `life/garden.rs` | people in jars; the gardener's hand | [creative mode](systems/creative-and-switches.md) |
+| `life/capsule.rs`, `life/garden.rs` | people in capsules; the overseer's hand: pose, dress, move, switches | [creative mode](systems/creative-and-switches.md) |
 | `life/face.rs`, `life/talk.rs`, `life/patter.rs` | hugs, thoughts, words, and the page they are kept on | [talking](systems/talking.md) |
 | `life/space.rs` | walking, climbing, crawling, swimming, finding the way. `civ/ways.rs` walks finished drawings by the same rules, so a drawing and the world cannot disagree | [walking](systems/walking.md) |
 | `life/market.rs`, `life/trade.rs`, `life/estate.rs`, `life/rooms.rs`, `life/board.rs` | goods, wages, property, a player's business, work wanted | [economy](systems/economy.md) |
 | `life/build.rs` | crews that put a building up block by block, together | [towns](systems/towns.md) |
+| `life/hands.rs`, `life/item.rs` | what the player's hands do; what there is, recipes, bags | [items](systems/items-and-hands.md) |
+| `life/keep.rs` | the player's own body: warmth, rest, fear, fevers, pay, sleep, the cell | [keeping yourself](systems/keeping-yourself.md) |
+| `life/road.rs` | from one town to the next, and who comes along | [travelling](systems/travelling.md) |
+| `life/tidings.rs` | what the player is told, and what can be read off somebody at a glance | [tidings](systems/tidings.md) |
 | `llm/` | a language model as somebody's voice, or their whole mind | [the language model](systems/language-model.md) |
 | `save.rs`, `ledger.rs` | a world as a folder; what must never be renumbered | [saves](SAVES.md) |
 

@@ -3,6 +3,7 @@ render_mode cull_disabled, specular_disabled, ambient_light_disabled;
 #include "res://shaders/voxel.gdshaderinc"
 
 void fragment() {
+	if (cut_off(wpos, (flags & MODEL) != 0)) discard;
 	vec4 t = texture(tiles, vec3(UV, float(layer)));
 	if (t.a < 0.42) discard;
 	vec3 c = t.rgb * dye;
@@ -17,7 +18,7 @@ void fragment() {
 	} else {
 		settle(c, rough, n, UV);
 	}
-	float shine = max(float(flags & GLOW), shines(t.a));
+	float shine = max(float(flags & GLOW), lit_texel(t.a, vec3(UV, float(layer))));
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	EMISSION = c * room_light(n) + c * shine * 1.9;

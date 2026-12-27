@@ -7,6 +7,7 @@ render_mode cull_disabled, specular_disabled, ambient_light_disabled;
 const float SCREEN[16] = {0.03, 0.53, 0.16, 0.66, 0.78, 0.28, 0.91, 0.41, 0.22, 0.72, 0.09, 0.59, 0.97, 0.47, 0.84, 0.34};
 
 void fragment() {
+	if (cut_off(wpos, true)) discard;
 	vec4 t = texture(tiles, vec3(UV, float(layer)));
 	// glass and liquid thin out texel by texel
 	ivec2 q = ivec2(FRAGCOORD.xy) % 4;
@@ -14,7 +15,7 @@ void fragment() {
 	vec3 c = t.rgb * dye;
 	if ((flags & (GRASS | LEAF)) != 0 && t.a < 0.90) c *= leaf_tint * 1.35;
 	vec3 n = normalize(wnrm);
-	float shine = max(float(flags & GLOW), shines(t.a));
+	float shine = max(float(flags & GLOW), lit_texel(t.a, vec3(UV, float(layer))));
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	EMISSION = c * room_light(n) + c * shine * 1.9;

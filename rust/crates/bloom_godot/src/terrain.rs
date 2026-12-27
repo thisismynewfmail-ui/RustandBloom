@@ -65,7 +65,7 @@ struct Slot {
 pub struct BloomTerrain {
     base: Base<Node3D>,
     #[export]
-    solid: Option<Gd<ShaderMaterial>>,
+    pub solid: Option<Gd<ShaderMaterial>>,
     #[export]
     cut: Option<Gd<ShaderMaterial>>,
     #[export]

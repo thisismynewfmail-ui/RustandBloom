@@ -17,10 +17,11 @@ Where things and people are is a fifth: [memory of places](memory-of-places.md).
 
 ## How a story travels
 
-`deed(act, by, to, ..)` puts it in the heads of those it happened to and those who were there. When two people
-talk, `gossip` passes on the most vivid thing the other has not heard, a little less sure each time; `hear`
-makes them think better or worse of whoever is in it, by how much they trust the teller. What weighs enough
-becomes the town's news, goes in a book, and in time is lore. A murder nobody saw is known to one person.
+`deed(act, by, to, ..)` puts it in the heads of those it happened to and those who were there. When two people talk,
+`gossip` passes on the most vivid thing the other has not heard, a little less sure each time; `hear` makes them think
+better or worse of whoever is in it, by how much they trust the teller. What weighs enough becomes the town's news, goes
+in a book, and in time is lore. A murder nobody saw is known to one person. The player hears the news of the town they are
+standing in, one thing at a time: [tidings](tidings.md).
 
 ## What it changes
 
@@ -42,4 +43,4 @@ help, testify, follow, fall in love; and through `mood`, what they do next.
 
 ## Tests
 
-`cargo test -p bloom_core life::society life::talk`.
+`cargo test -p bloom_core -- life::society life::talk`.

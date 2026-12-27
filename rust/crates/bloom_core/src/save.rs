@@ -100,6 +100,8 @@ struct Books {
     #[serde(default)]
     strains: Vec<crate::life::plant::Strain>,
     #[serde(default)]
+    been: Vec<u16>,
+    #[serde(default)]
     sown: Vec<((i32, i32, i32), crate::life::plant::Sown)>,
     #[serde(default)]
     beds: Vec<crate::life::plant::Bed>,
@@ -243,6 +245,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             next_room: s.next_room,
             grades: st.grades.iter().map(|(k, v)| (*k, *v)).collect(),
             strains: s.strains.clone(),
+            been: s.been.clone(),
             sown: st.sown.iter().map(|(k, v)| (*k, *v)).collect(),
             beds: st.beds.clone(),
             notices: s.notices.clone(),
@@ -421,7 +424,11 @@ impl Keeper {
         for (i, p) in people.iter_mut().enumerate() {
             p.id = i as Id;
         }
-        for p in souls {
+        for mut p in souls {
+            // (in worlds from before, some knew a relative twice over: once as family, and once
+            // again as a friend. Family is what they looked up first, so that is what holds)
+            let mut met = FxHashSet::default();
+            p.ties.retain(|t| met.insert(t.who));
             let i = p.id as usize;
             people[i] = p;
         }
@@ -451,6 +458,7 @@ impl Keeper {
         (soc.owed, soc.owed_t) = (b.owed, b.owed_t);
         soc.culled = b.culled.into_iter().collect();
         soc.strains = b.strains;
+        soc.been = b.been;
         (soc.premises, soc.next_room, soc.fresh) = (b.premises, b.next_room, b.fresh);
         (soc.notices, soc.next_notice, soc.kills) = (b.notices, b.next_notice, b.kills.into_iter().collect());
         let patches: Vec<Patch> = match fs::read(self.dir.join("land.bin")) {
@@ -499,6 +507,11 @@ impl Keeper {
         st.soc.decree = b.decree;
         (st.canister, st.leashes, st.creative, st.gifts) = (b.canister, b.leashes, b.creative, b.gifts);
         st.welcome();
+        if st.soc.been.is_empty() {
+            // begun before anybody kept note of it: they know at least the town they live in
+            let home = st.soc.p(PLAYER).town;
+            st.soc.been.push(home);
+        }
         Ok(st)
     }
 }
@@ -553,6 +566,9 @@ mod tests {
         }
         (st.creative, st.soc.decree.sated) = (true, true);
         let t = std::time::Instant::now();
+        // and one who knows somebody twice, as people did in worlds begun some time ago
+        let twice = { let t = st.soc.p(4000).ties[0]; crate::life::person::Tie { kin: crate::life::person::Kin::Friend, like: -0.9, ..t } };
+        st.soc.p_mut(4000).ties.push(twice);
         let c = copy(&st, "Oakacre", false);
         eprintln!("copied in {:?}", t.elapsed());
         let mut k = Keeper::new(&dir);
@@ -569,6 +585,7 @@ mod tests {
         let mut s2 = k2.open(land, store.clone()).expect("opened");
         eprintln!("opened in {:?}", t.elapsed());
         assert_eq!(s2.soc.people.len(), st.soc.people.len());
+        assert_eq!(st.soc.p_mut(4000).ties.pop(), Some(twice));
         for id in [2u32, 77, 4000, 9001] {
             let (a, b) = (st.soc.p(id), s2.soc.p(id));
             assert_eq!((&a.given, &a.genome, a.born, a.ties.len(), &a.wear, a.memory.len()), (&b.given, &b.genome, b.born, b.ties.len(), &b.wear, b.memory.len()));
@@ -577,6 +594,7 @@ mod tests {
         assert_eq!(store.get(3 * 32 + 5, 70, -4 * 32 + 6), Some(crate::world::block::st(OAK, 3)));
         assert!(store.col(9, 9).is_none(), "untouched ground is not kept");
         assert_eq!(s2.chests.len(), 1);
+        assert_eq!(s2.soc.been, [s2.soc.p(PLAYER).town], "nobody kept note of where they had been; they know where they live");
         assert_eq!(s2.herd.iter().map(|c| (c.id, c.owner)).collect::<Vec<_>>(), [(cow, PLAYER)], "the cow is kept, the machine is not");
         assert_eq!(s2.herd[0].genes, st.herd[0].genes);
         assert!(s2.ropes.len() == 1 && s2.ropes[0].chain);

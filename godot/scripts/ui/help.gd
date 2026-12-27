@@ -1,0 +1,146 @@
+extends Screen
+## The handbook: how one begins, what everything on the screen is, how people are, what a body
+## wants, what there is out there, and every key as it is bound just now. What stands here is so:
+## whoever changes one of these things in the game changes the line about it as well.
+
+## Each page: what it is called, its picture, and what is on it. A line is [picture, heading,
+## text]; {command} in a text is the key for it. A page holds seven cards of two lines each, or
+## eight if some of them need only one.
+const PAGES := [
+	["First steps", "toolbox", [
+		["suit", "You are somebody", "Nobody has sent you, and nobody is waiting for you. The people here have homes, trades and opinions, and get on with their day whether you look or not. They remember what you do."],
+		["lens", "Look at a thing", "What can be used gets corners of light when you look at it, and a strip at the top says what the keys do: {use} is for the first thing, {other} for the second. What gets no corners is only a block."],
+		["food", "Eat, drink, sleep", "Take food in your hand and press {alt}. There are wells and glasses to drink from, beds to sleep in, baths and basins to wash at, and a privy for the rest."],
+		["bricks", "Take apart and build", "With a tool or nothing in your hand, hold {attack} to break a block, and walk over what is left of it to pick it up. Press {alt} to put one down; {shape} changes its shape, {turn} turns it."],
+		["plans", "Make things", "{bag} opens your bag. The list at its right says what you can make by hand, and what is red is missing. Everything else is made at a bench, such as an oven or a forge: press {use} at one."],
+		["coin", "Earn a living", "Notice boards pay for errands. People buy what you have made or found: press TRADE. Ask a shopkeeper for work, be there by day, and you are paid by the hour. A bench of your own in a room with a roof and a door is a business."],
+		["tick", "Nothing is lost", "The world saves itself every five minutes, when you arrive somewhere by the map, and when you leave. {menu} and Save game does it at once."],
+	]],
+	["On the screen", "focus", [
+		["pain", "The left console", "Green is how whole you are, red how much blood is in you, amber your breath. The test tube shows and hides what your body wants ({vitals}). The jar is your money: press it for prices."],
+		["figure", "LIVE, {admin}, {creative}", "Your own eyes; the overseer's view, from above, where you can build, move people about and change the hour; and creative mode, where nothing runs down and nothing harms you."],
+		["box", "The belt", "Nine places: {slot1} to {slot9}, or the wheel. {drop} throws away what is in your hand, one at a time. The screen at the right says what it is, how many there are, and what is left in a gun."],
+		["pda", "The right console", "People you know ({people}), the handset if you have one ({phone}), and your bag ({bag}). In creative mode {capsule} is for capsules instead."],
+		["news", "The lines at the left", "What has just happened. A newspaper is news, a parcel something you are given, a pistol a blow, an eye what nobody can explain, a triangle what went wrong. Below them is what people say."],
+		["aimless", "Compass and small map", "Both show home, work and whoever you keep in your thoughts. The dots are people: green you know, red are after you. The plates below say where you are and what they call you there."],
+		["lens", "The pointer", "Hold {pointer} and the pointer is free: the keys at the edges can be pressed, and everything there says what it is. With a window open it is free anyway."],
+	]],
+	["People", "company", [
+		["talk", "Talk", "Press {use} at somebody, and the world waits while you talk. Press what you want to say, or type it in your own words. A number beside it is your chance that it works."],
+		["company", "Say something in passing", "{say} opens a line to write on. Whoever is in front of you hears it, and answers while life goes on."],
+		["palm", "What you can do", "Beside the talk: trade, give them what you hold, hug, tend a wound, and more. What is dark cannot be done with them just now, and says why."],
+		["purpose", "Company", "Whoever likes you may come along if you ask them to join you. They keep up with you, also on a journey, and those who can fight take your side. {party} lists them, and sends them home."],
+		["wanted", "What you do", "Whoever saw it knows it. If one of them tells the watch, there is a bounty on you, and a guard who takes you by the arm takes it from your purse, and what is missing in hours behind bars. You can try to talk them round. It fades a little every night."],
+		["box", "What is not yours", "Where {use} says steal, the thing is somebody's. If nobody sees you take it, nobody knows."],
+		["alarm", "The bell", "People ring it when they have seen machines: get indoors. You can ring one too, and the whole town hears it."],
+		["lens", "Look into somebody", "{inspect} opens what there is to know about whoever is in front of you: what they carry, need, feel and remember."],
+	]],
+	["The body", "anatomy", [
+		["energy2", "What it wants", "The cards over the left console: amber is running low, red is trouble, and the small arrow says which way it is going. With nothing left in you, hunger costs you blood, and thirst costs more."],
+		["bleeding", "Bleeding", "Hold a bandage and press {alt}: it slows the blood and helps the wound to close. In an arm or a leg a tourniquet nearly stops it; stitches do that anywhere."],
+		["pain", "Broken bones", "A splint sets one, and the limb is of some use again. Painkillers take the pain away and nothing else."],
+		["medkit", "Somebody who knows how", "Medics, nurses and apothecaries see to wounds for 8 coins. Talk to one while you are hurt, and press Treat me."],
+		["sick", "Fever and poison", "A fever is caught from whoever has one, or from the cold. Eat, sleep and keep warm and it goes in a day or so; antibiotics are quicker. An antidote is for poison, and antiseptic cleans wounds."],
+		["cold", "Cold and heat", "The thermometer should say about 37. Warm clothes, a roof and a fire keep it there; rain, rivers and winter nights take it away. In summer a coat is too much. Point at the card to see what the air feels like."],
+		["lonely", "The rest of it", "Fun, comfort, company and a purpose have no card. When one runs low, a small plate over the left console says so. Music and books help against boredom, a chair or a bed against aches, talking against loneliness, a day's work against the feeling that it is all for nothing."],
+	]],
+	["The world", "atlas", [
+		["atlas", "Travel", "Open the map ({map}), press a town you have been to, and then Travel there. The hours go by as they would on foot, and whoever walks with you comes along. The first time, you have to walk."],
+		["hourglass", "Day and night", "A day is over in 40 minutes, unless you change that in Settings, World. Most shops shut for the night and lock up."],
+		["coin", "Money at work", "{market} opens prices, businesses and houses. Buy where a thing is cheap and sell where it is dear, put money into a business for a share of what it makes, or buy a house and move in."],
+		["letter", "The tithe", "If you own a house or a business, whoever rules there asks for something every week. A plate under the small map says how much. Tell a guard, a clerk or the mayor that you have come to pay what you owe."],
+		["cube", "Capsules", "In creative mode ({creative}), look at somebody and press {capsule} to draw them into a capsule. Look at the ground and press it again to set them down. They will want to know what happened."],
+		["wings", "Flying", "In creative mode, press {jump} twice to leave the ground. {jump} takes you up, {crouch} down, and {sprint} is faster. You stand again as soon as you come down to the ground, or fall if you press {jump} twice."],
+		["chained", "The collar", "It is in the eighth place on your belt. Close it round a grown person's neck with {alt}, and the end of the chain is in your hand: hold {attack} to haul, tap it to jerk, {drop} to let go. Other people have eyes."],
+	]],
+	["Dangers", "poison", [
+		["omen", "The Husbandry", "Machines. They come between nine in the evening and half past four, and take whoever is out of doors. If the crickets stop, or something large passes overhead without a sound, go inside."],
+		["cuffs", "If one has you", "Press {jump} or {attack}, again and again, until it lets go. Or hang quite still and look at one spot: it may lose count of you. If it carries you off you wake in a pen, without weapons and tools, and have to find your own way out."],
+		["paw", "Animals", "Most run away. Wolves and bears hunt when they are hungry. A boar leaves you alone until you hurt it."],
+		["foes", "Fighting", "Strike or fire with {attack}. With a gun, hold {alt} to aim and press {shape} to reload. Blows and running cost breath, and out of breath you cannot run."],
+		["hidden", "Hiding", "{crouch} makes you harder to see, and harder still in the dark or in tall grass. Meanwhile a plate over the left console says whether anybody sees you."],
+		["wings", "Falling", "Two blocks down is as far as one can drop without being hurt. The further, the worse."],
+		["heartbreak", "Dying", "The world goes on. You can carry on in it as somebody else: somebody dear to you if there is anybody, and if not, whoever is nearest."],
+	]],
+	["Keys", "sort", []],
+]
+
+var page := 0
+
+
+func begin(o: Dictionary) -> void:
+	keeps = "desk"
+	page = clampi(int(o.get("page", 0)), 0, PAGES.size() - 1)
+
+
+func paint() -> void:
+	var q := sheet(middle(1180, 690), "Handbook", "doc", "lamp_green")
+	for i in PAGES.size():
+		var r := Rect2(q.position.x, q.position.y + i * 58.0, 196, 50)
+		button("page%d" % i, r, PAGES[i][0], func(): page = i, {"on": i == page, "left": true, "size": 16, "emblem": PAGES[i][1]})
+	para(Vector2(q.position.x + 2.0, q.end.y - 92.0), "Every key can be changed: %s, Settings, Keys." % Prefs.hint("menu"), 190.0, 14, UI.DIM)
+	var z := Rect2(q.position + Vector2(214, 0), q.size - Vector2(214, 0))
+	if PAGES[page][2].is_empty():
+		_all_keys(z)
+		return
+	var y := z.position.y
+	var v: Array = PAGES[page][2]
+	# (whoever has given a command a key with a long name may need another line: then the cards
+	# stand closer)
+	var need := -6.0
+	for l in v:
+		need += UI.flow(_filled(l[2]), 16, z.size.x - 108.0).size() * 22.0 + 48.0
+	var less := clampf((need - z.size.y) / v.size(), 0.0, 10.0)
+	for i in v.size():
+		var s := _filled(v[i][2])
+		var h := UI.flow(s, 16, z.size.x - 108.0).size() * 22.0 + 42.0 - less
+		var r := UI.snap(Rect2(z.position.x, y, z.size.x, h))
+		UI.plate(self, "card", r)
+		var c := Rect2(r.position + Vector2(8, 8), Vector2(56, minf(h - 16.0, 56.0)))
+		draw_rect(c, UI.BLACK)
+		UI.emblem(self, c.get_center(), v[i][0], minf(c.size.y - 12.0, 40.0))
+		UI.lit(self, r.position + Vector2(80, 25), _filled(v[i][1]), 17, UI.GLOW, "label")
+		para(r.position + Vector2(80, 27), s, z.size.x - 108.0, 16, UI.TEXT)
+		y += h + 6.0
+
+
+## The keys, where a text only names what they do. The buttons of the mouse have names, and a
+## command that has lost its first key may still have the second.
+static func _filled(s: String) -> String:
+	for c in Prefs.COMMANDS:
+		var at := "{%s}" % c[0]
+		if not s.contains(at):
+			continue
+		var two: Array = Prefs.keys[c[0]]
+		var k: String = two[0] if two[0] != "" else two[1]
+		var word := _called(k) if k != "" else "(no key)"
+		s = s.replace(at, "the %s" % word.to_lower() if k in ["mouse1", "mouse2", "mouse3"] else word)
+	return s
+
+
+## A key as people call it: in the same words as in Settings.
+static func _called(k: String) -> String:
+	if not k.begins_with("mouse"):
+		return k
+	return {"mouse1": "Left button", "mouse2": "Right button", "mouse3": "Middle button"}.get(k, "Button %s" % k.substr(5))
+
+
+func _all_keys(z: Rect2) -> void:
+	var v := Prefs.COMMANDS
+	var per := ceili(v.size() / 2.0)
+	var h := minf((z.size.y - 2.0) / per, 27.0)
+	var w := (z.size.x - 12.0) * 0.5
+	for i in v.size():
+		var r := Rect2(z.position + Vector2((i / per) * (w + 12.0), (i % per) * h), Vector2(w, h))
+		UI.row(self, r, i % per)
+		var x := r.end.x - 6.0
+		for j in [1, 0]:
+			var k: String = Prefs.keys[v[i][0]][j]
+			if k == "":
+				continue
+			k = _called(k)
+			var kw := maxf(UI.width(k, 12, "label") + 14.0, 24.0)
+			x -= kw
+			Hud.cap(self, Rect2(x, r.position.y + (h - 20.0) * 0.5, kw, 20.0), k, 12)
+			x -= 6.0
+		UI.text(self, r.position + Vector2(10, h * 0.5 + 5.0), v[i][1], 14, UI.TEXT, "text", 0, x - r.position.x - 16.0)

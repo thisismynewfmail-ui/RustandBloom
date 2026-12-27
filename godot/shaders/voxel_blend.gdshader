@@ -4,6 +4,7 @@ render_mode cull_disabled, specular_schlick_ggx, ambient_light_disabled, depth_d
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 
 void fragment() {
+	if (cut_off(wpos, (flags & MODEL) != 0)) discard;
 	vec3 n = normalize(wnrm) * (FRONT_FACING ? 1.0 : -1.0);
 	if ((flags & WATER) != 0) {
 		// two sheets of texels sliding across each other, in whole-texel steps

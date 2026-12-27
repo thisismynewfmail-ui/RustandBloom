@@ -673,7 +673,8 @@ impl Stage {
                 self.changed((cx * 32 + 16, p.stand.y + 1, cz * 32 + 16));
             }
         }
-        self.events.push(Event::Toast(format!("The new {} is finished.", arch::title(self.soc.arch(l), self.soc.land.towns[l.0 as usize].culture))));
+        let what = arch::title(self.soc.arch(l), self.soc.land.towns[l.0 as usize].culture);
+        self.toast(super::tidings::Tone::News, format!("The new {what} is finished."));
     }
 
     /// The ground under a block, or as near it as there is any, to pass things up from.

@@ -15,6 +15,7 @@ use crate::life::person::{Id, *};
 use crate::life::society::Society;
 use crate::life::stage::{Event, Stage};
 use crate::life::talk::{Parley, Upshot};
+use crate::life::tidings::Tone;
 use crate::world::props::p;
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
@@ -248,7 +249,7 @@ impl Stage {
                 self.messages.push(Message { with: from, mine: false, text: words.into(), when: now, read: false });
                 let n = self.soc.p(from).given.clone();
                 self.events.push(Event::Sound { name: "ding", at: self.you.pos, loud: 0.7 });
-                self.events.push(Event::Toast(format!("{n}: {words}")));
+                self.toast(Tone::Word, format!("{n}: {words}"));
             }
         } else {
             return Err("They are too far off to hear.".into());
@@ -456,7 +457,7 @@ impl Stage {
                     self.soc.p_mut(i).remember(Memory { when: now, act: Deed::Gift, by: who, to: i, place: town, feel: 0.35, sure: 1.0, from: 0, note: what.clone() });
                 } else {
                     let g = self.soc.p(who).given.clone();
-                    self.events.push(Event::Toast(format!("{g} gives you {what}.")));
+                    self.toast(Tone::Gift, format!("{g} gives you {what}."));
                 }
                 format!("You hand over {what}.")
             }
@@ -485,7 +486,7 @@ impl Stage {
                     if !you {
                         let g = self.soc.p(who).given.clone();
                         let _ = self.tell(who, PLAYER, &format!("{} {what} for {price:.0} coins?", if sells { "Would you take" } else { "Would you let me have" }));
-                        self.events.push(Event::Toast(format!("{g} makes you an offer.")));
+                        self.toast(Tone::Word, format!("{g} makes you an offer."));
                     }
                     return "They are thinking about it.".into();
                 }
@@ -516,7 +517,7 @@ impl Stage {
                 (t.like, t.trust) = ((t.like + 0.05).min(1.0), (t.trust + 0.08).min(1.0));
                 if i == PLAYER {
                     let g = self.soc.p(who).given.clone();
-                    self.events.push(Event::Toast(format!("{g} gives you {n:.0} coins.")));
+                    self.toast(Tone::Gift, format!("{g} gives you {n:.0} coins."));
                 }
                 format!("You pay {n:.0} coins.")
             }
