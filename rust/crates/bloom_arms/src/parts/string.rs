@@ -700,18 +700,24 @@ pub fn flaming_limbs(b: &mut Bench, s: &mut Seat, k: &Spec) {
     apart(b, new);
 }
 
+/// Metal, unless whoever painted the handle had some left over.
+fn tinned(l: &crate::look::Look) -> Mat {
+    if l.wood.weave == Weave::Grain { l.metal } else { l.wood }
+}
+
 /// Four leaves out from under a lorry, the longest behind.
 pub fn spring_limbs(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let new = b.faces.len();
     let (l, long) = (b.look, reach(s, k.long * 0.86));
     let shape = [[0.0, 0.2, 0.0, 3.4, 1.1], [0.24, 0.9, 0.0, 3.4, 1.0], [0.48, 2.9, 0.0, 3.4, 1.0], [0.72, 5.8, 0.0, 3.4, 1.0], [0.93, 8.8, 0.0, 3.3, 1.0], [1.0, 9.2, 0.0, 3.2, 1.6]];
-    let runs = limbs(b, s, k, (&shape, 4, long), (&shape, 4, long), 12.0, l.metal, |_, _| {});
+    let leaf = tinned(&l);
+    let runs = limbs(b, s, k, (&shape, 4, long), (&shape, 4, long), 12.0, leaf, |_, _| {});
     // each of the others is shorter, and lies in front, and has less light on it
     for (j, n) in [(1, 3usize), (2, 2)] {
         for (i, r) in runs.iter().enumerate() {
             let m = if i == 0 { 1.0 } else { -1.0 };
             let v: Vec<Stop> = r[..=n].iter().map(|q| Stop { at: q.at + Vec3::new(0.0, 0.0, -1.02 * j as f32), wide: q.wide - 0.12 * j as f32, deep: 1.0 }).collect();
-            b.on(if i == 0 { Bone::LimbU } else { Bone::LimbD }, |b| chain(b, [-m, 0.0, 0.0], &v, l.metal.toned(1.0 - 0.18 * j as f32, 1.0), |_, _| {}));
+            b.on(if i == 0 { Bone::LimbU } else { Bone::LimbD }, |b| chain(b, [-m, 0.0, 0.0], &v, leaf.toned(1.0 - 0.18 * j as f32, 1.0), |_, _| {}));
         }
     }
     for t in [1.6, 2.7] {
@@ -725,7 +731,8 @@ pub fn conduit_limbs(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let new = b.faces.len();
     let (l, long) = (b.look, reach(s, k.long * 0.9));
     let shape = [[0.0, 0.0, 0.0, 2.0, 2.0], [0.3, 0.6, 0.0, 2.0, 2.0], [0.66, 4.2, 0.0, 1.8, 1.8], [1.0, 8.8, 0.0, 1.8, 1.8]];
-    let runs = limbs(b, s, k, (&shape, 3, long), (&shape, 3, long), 13.0, l.metal, |_, _| {});
+    let pipe = tinned(&l);
+    let runs = limbs(b, s, k, (&shape, 3, long), (&shape, 3, long), 13.0, pipe, |_, _| {});
     for t in [1.0, 2.0] {
         along(b, &runs, t, |b, w, h| {
             b.cube([0.0; 3], [w + 1.0, 2.4, h + 1.0], l.dark);
@@ -743,16 +750,18 @@ pub fn ski_limbs(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let paints = [ODD_FIRE_RED, ODD_ENAMEL_BLUE, ODD_BUS_YELLOW, ODD_PICKET, ODD_LEAF];
     let (p, q) = ((k.whim[0] * 4.99) as usize, (k.whim[1] * 4.99) as usize);
+    let plain = l.skin.iter().all(|q| q.is_none());
     // (on something that has been painted, so have they; and whose they were still shows in the stripes)
-    let own = if l.wood.weave == Weave::Grain { paints[p] } else { l.wood };
+    let own = if l.wood.weave != Weave::Grain || !plain { l.wood } else if l.accent.sheen > 0.1 && l.accent.glow == 0.0 { l.accent.weave(Weave::Plain) } else { paints[p] };
     let other = |i: usize| if paints[i].apart(&own) > 0.15 { paints[i] } else { paints[(i + 1) % 5] };
     let shape = [[0.0, 0.0, 0.0, 3.0, 1.6], [0.2, 0.4, 0.0, 3.2, 1.5], [0.42, 2.0, 0.0, 3.2, 1.3], [0.64, 4.6, 0.0, 3.1, 1.2], [0.82, 7.2, 0.0, 3.0, 1.1], [0.93, 7.6, 0.0, 2.6, 1.0], [1.0, 6.2, 0.0, 1.8, 1.0]];
     let mut n = 0;
     limbs(b, s, k, (&shape, 4, long), (&shape, 4, long * 0.94), 13.0, own, |i, c| {
         let other = other(if n < 6 { q } else { (p + 2) % 5 });
         n += 1;
-        let c = c.inlay(F::Under, 0, ODD_WILLOW);
-        if i == 2 || i == 3 { c.draw(F::Top, |t, d| rows(t, d, 1, 1, other)).band(1, 1, other); }
+        // (the sole is waxed, not painted, and has a groove down the middle of it: that is the side the archer looks at)
+        let c = c.inlay(F::Under, 0, ODD_WILLOW).draw(F::Under, |t, _| (0..t.w).for_each(|u| t.put(u, t.h / 2, ODD_WILLOW.at(0))));
+        if (i == 2 || i == 3) && plain { c.draw(F::Top, |t, d| rows(t, d, 1, 1, other)).band(1, 1, other); }
     });
     apart(b, new);
 }

@@ -113,6 +113,36 @@ fn flank(q: &Spot) -> Option<(i32, i32)> {
         _ => None,
     }
 }
+/// A face that is much higher than it is long: the handle of a bow. What goes along everything else goes up and down there.
+fn stands(q: &Spot) -> bool {
+    q.h > 4 && q.h * 2 > q.w * 3
+}
+/// A limb of a bow. Nothing else is so far above the hand, or below it. It is painted along, from the hand to the tip.
+fn limb(q: &Spot) -> bool {
+    q.t.abs() > 7 && !stands(q)
+}
+/// Where on a flank, as one draws on it: how far along, and how long that is; how far across, and how high.
+fn field(q: &Spot) -> Option<[i32; 4]> {
+    if stands(q) { return Some([q.v, q.h, q.u, q.w]) }
+    if limb(q) { return Some([q.u, q.w, q.v, q.h]) }
+    flank(q).map(|(y, high)| [q.u, q.w, y, high])
+}
+/// Squares along the whole thing, whichever way it is long.
+fn run(q: &Spot) -> i32 {
+    if stands(q) { q.t } else { q.s }
+}
+/// The same, and turning as it goes. (On what is thin it goes straight round, or one would see splinters.)
+fn turn(q: &Spot) -> i32 {
+    if stands(q) || limb(q) { run(q) } else { q.s + round(q) }
+}
+/// Squares from the place that is `at` of the way on. On a bow that is a place on each limb, as far from the hand above as below.
+fn from(q: &Spot, at: f32) -> i32 {
+    if stands(q) || limb(q) { out(q) - 9 - (at * 12.0) as i32 } else { ((q.along - at) * q.s.max(1) as f32 / q.along.max(0.02)).floor() as i32 }
+}
+/// How far from the hand that is.
+fn out(q: &Spot) -> i32 {
+    if stands(q) { q.t.max(-1 - q.t) } else { q.t.abs() + q.v + q.u }
+}
 /// How far round it, so that what winds goes on winding: over the ridge of a bar, and down the other side.
 fn round(q: &Spot) -> i32 {
     match (q.way, q.side < 0) {
@@ -129,6 +159,8 @@ fn letter(rows: &[&str], x: i32, y: i32) -> Ink {
         Some(b'2') => skin::TWO,
         Some(b'3') => Ink(1, 1),
         Some(b'4') => Ink(2, 1),
+        Some(b'5') => Ink(1, 3),
+        Some(b'6') => Ink(1, -2),
         Some(b'+') => Ink(0, 2),
         Some(b'-') => Ink(0, -2),
         _ => skin::LEAVE,
@@ -137,29 +169,29 @@ fn letter(rows: &[&str], x: i32, y: i32) -> Ink {
 /// A row of one drawing along every flank, as many as go on it whole. Every drawing is in `rows` in several sizes, the highest
 /// first and an empty row between them; what is put on is the highest there is room for.
 fn row(k: &Skin, q: &Spot) -> Ink {
-    let Some((y, high)) = flank(q) else { return skin::LEAVE };
+    let Some([u, long, y, high]) = field(q) else { return skin::LEAVE };
     let Some(rows) = k.rows.split(|r| r.is_empty()).find(|r| (r.len() as i32) < high) else { return skin::LEAVE };
     let (w, h) = (rows.iter().map(|r| r.len()).max().unwrap_or(1) as i32, rows.len() as i32);
     let step = w + k.gap as i32;
-    let n = (q.w + k.gap as i32 - 1) / step.max(1);
-    let x = q.u - (q.w - (n * step - k.gap as i32) + 1) / 2;
+    let n = (long + k.gap as i32 - 1) / step.max(1);
+    let x = u - (long - (n * step - k.gap as i32) + 1) / 2;
     let y = y - (high - h) / 2;
     if n < 1 || x < 0 || x >= n * step - k.gap as i32 || y < 0 || x % step >= w { skin::LEAVE } else { letter(rows, x % step, y) }
 }
 /// The same, but every drawing is another one, `size` rows high each. There are twice as many of them as there are colours in
 /// one skin: `at` nought draws the even ones, 1 the odd ones, so that two of these together have four colours.
 fn doodles(k: &Skin, q: &Spot) -> Ink {
-    let Some((y, high)) = flank(q) else { return skin::LEAVE };
+    let Some([u, long, y, high]) = field(q) else { return skin::LEAVE };
     let (w, h) = (k.rows[0].len() as i32, k.size as i32);
     let step = w + 1;
-    let n = q.w / step;
-    let x = q.u - (q.w - n * step + 1) / 2;
+    let n = long / step;
+    let x = u - (long - n * step + 1) / 2;
     let y = y - (high - h) / 2;
     if n < 1 || x < 0 || x >= n * step || x % step >= w || high < h {
         return skin::LEAVE;
     }
     // (counted along the whole weapon, and by a number that both skins know)
-    let at = (q.s - x % step).div_euclid(step);
+    let at = (run(q) - x % step).div_euclid(step);
     if (at + k.lean as i32).rem_euclid(2) != k.at as i32 || y < 0 || y >= h {
         return skin::LEAVE;
     }
@@ -169,7 +201,7 @@ fn doodles(k: &Skin, q: &Spot) -> Ink {
 /// Rings of the first colour that begin at these shares of the way, each `size` squares wide; the second colour lines them.
 fn rings(k: &Skin, q: &Spot) -> Ink {
     let two = k.gap;
-    let n = ((q.along - k.at) * q.s.max(1) as f32 / q.along.max(0.02)).floor() as i32;
+    let n = from(q, k.at);
     let w = k.size as i32;
     let on = |n: i32| if (0..w).contains(&n) { skin::ONE } else if k.lean != 0.0 && (n == -1 || n == w) { skin::TWO } else { skin::LEAVE };
     if two > 0.0 && n >= w + two as i32 - 1 { on(n - w - two as i32) } else { on(n) }
@@ -177,26 +209,38 @@ fn rings(k: &Skin, q: &Spot) -> Ink {
 /// A pole outside a barber's: red, nothing, blue, nothing, and round again.
 fn pole(k: &Skin, q: &Spot) -> Ink {
     let (a, b) = (k.size as i32, k.gap as i32);
-    let x = (q.s + round(q)).rem_euclid((a + b) * 2);
+    let x = turn(q).rem_euclid((a + b) * 2);
     if x < a { skin::ONE } else if (a + b..a * 2 + b).contains(&x) { skin::TWO } else { skin::LEAVE }
+}
+/// Tape: every turn of it as slant as the last, and where one ends its edge is in shadow.
+fn taped(k: &Skin, q: &Spot) -> Ink {
+    let x = turn(q).rem_euclid((k.size + k.gap) as i32);
+    if x >= k.size as i32 { skin::LEAVE } else { Ink(1, if x == 0 { -1 } else { 0 }) }
 }
 /// Canvas in stripes: a broad one, a gap, a narrow one, a gap.
 fn canvas(k: &Skin, q: &Spot) -> Ink {
     let (a, b) = (k.size as i32, k.gap as i32);
-    let x = (q.s + (k.at * 16.0) as i32).rem_euclid(a + b * 2 + 1);
+    let x = (run(q) + (k.at * 16.0) as i32).rem_euclid(a + b * 2 + 1);
     if x < a { skin::ONE } else if x == a + b { skin::TWO } else { skin::LEAVE }
+}
+/// Lino, and a rug: as everybody lays them, but along the limbs of a bow as well as along a board.
+fn lino(k: &Skin, q: &Spot) -> Ink {
+    if stands(q) { skin::one((q.t.div_euclid(2) + q.u.div_euclid(2)) & 1 == 0) } else { skin::chequers(k, q) }
+}
+fn rug(k: &Skin, q: &Spot) -> Ink {
+    if !stands(q) { return skin::tartan(k, q) }
+    match q.t.rem_euclid(8) { 0..=2 => skin::ONE, 5 => skin::TWO, _ => skin::LEAVE }
 }
 /// What grandmothers do of an evening: a line, a row of crosses, a line, some of it plain, and so on until the sleeve is done.
 fn jersey(_: &Skin, q: &Spot) -> Ink {
-    let odd = round(q) & 1;
-    let (x, ink) = (q.s.rem_euclid(11), if q.s.div_euclid(11) & 1 == 0 { skin::ONE } else { skin::TWO });
+    let (odd, s) = (if stands(q) { q.u } else if limb(q) { q.v } else { round(q) } & 1, run(q));
+    let (x, ink) = (s.rem_euclid(11), if s.div_euclid(11) & 1 == 0 { skin::ONE } else { skin::TWO });
     match x { 0 | 5 => skin::ONE, 2 | 3 if x & 1 == odd => ink, _ => skin::LEAVE }
 }
 /// A flex wound round it, and on it, every so often, a little bulb.
 fn lights(k: &Skin, q: &Spot) -> Ink {
-    let y = round(q);
+    let (y, x) = (if stands(q) { q.u } else if limb(q) { q.v } else { round(q) }, turn(q));
     let gap = k.size as i32;
-    let x = q.s + y;
     if x.rem_euclid(gap) != 0 {
         return skin::LEAVE;
     }
@@ -204,20 +248,20 @@ fn lights(k: &Skin, q: &Spot) -> Ink {
 }
 /// Keys, from `at` of the way over `gap` of it: ivory two squares wide, a shadow between, and the black ones where they belong.
 fn keys(k: &Skin, q: &Spot) -> Ink {
-    if !(k.at..k.at + k.gap).contains(&q.along) {
+    if if stands(q) || limb(q) { !(8..29).contains(&out(q)) } else { !(k.at..k.at + k.gap).contains(&q.along) } {
         return skin::LEAVE;
     }
-    let (y, high) = match (flank(q), q.way) { (Some(f), _) => f, (None, Facing::Top) => (0, 4), _ => return skin::LEAVE };
-    let (x, key) = (q.s.rem_euclid(3), q.s.div_euclid(3).rem_euclid(7));
+    let (y, high) = match (field(q), q.way) { (Some(f), _) => (f[2], f[3]), (None, Facing::Top) => (0, 4), _ => return skin::LEAVE };
+    let (x, key) = (run(q).rem_euclid(3), run(q).div_euclid(3).rem_euclid(7));
     if x < 2 { skin::ONE } else if key != 2 && key != 6 && y * 5 < high * 3 { skin::LEAVE } else { Ink(1, -3) }
 }
 /// Whatever came free with something: badges in two colours of four, a row of them down each flank, stuck on over one another.
 /// (`at` says which two; `gap` is a number that both skins know.)
 fn stickers(k: &Skin, q: &Spot) -> Ink {
-    let Some((y, high)) = flank(q) else { return skin::LEAVE };
+    let Some([_, _, y, high]) = field(q) else { return skin::LEAVE };
     let luck = |a: i32, b: i32| crate::dice::at(a, b, k.gap as u64 + 77);
-    let n = (q.s + q.side).div_euclid(5);
-    let (x, tall) = ((q.s + q.side).rem_euclid(5), if high > 5 { 4 } else { 3 });
+    let n = (run(q) + q.side).div_euclid(5);
+    let (x, tall) = ((run(q) + q.side).rem_euclid(5), if high > 5 { 4 } else { 3 });
     let y = y - ((high - tall) as f32 * luck(n, q.side + 5)).round() as i32;
     let hue = (luck(n, q.side) * 4.0) as i32;
     if hue / 2 != k.at as i32 || !(0..tall).contains(&y) || x > 3 || luck(n, q.side + 9) < 0.12 {
@@ -235,22 +279,22 @@ fn stickers(k: &Skin, q: &Spot) -> Ink {
 }
 /// Strokes in fives, the fifth across the other four. Somebody has been counting something.
 fn tally(_: &Skin, q: &Spot) -> Ink {
-    let Some((y, high)) = flank(q) else { return skin::LEAVE };
+    let Some([_, long, y, high]) = field(q) else { return skin::LEAVE };
     // (on something short one would not know that it was meant)
-    if q.w < 9 {
+    if long < 9 {
         return skin::LEAVE;
     }
-    let x = q.s.rem_euclid(11);
+    let x = run(q).rem_euclid(11);
     let (from, to) = ((high - 4).max(0) / 2, high - (high - 4).max(0) / 2);
     if !(from..to).contains(&y) {
         return skin::LEAVE;
     }
     let down = y - from;
-    if x < 8 && x % 2 == 0 || x == down * 2 + 1 && q.s.div_euclid(11) & 1 == 0 { skin::ONE } else { skin::LEAVE }
+    if x < 8 && x % 2 == 0 || x == down * 2 + 1 && run(q).div_euclid(11) & 1 == 0 { skin::ONE } else { skin::LEAVE }
 }
 /// Cracks with something still alight in them, but only from `at` of the way on.
 fn embers(k: &Skin, q: &Spot) -> Ink {
-    if q.along < k.at { skin::LEAVE } else { skin::cracks(k, q) }
+    if if stands(q) || limb(q) { from(q, k.at) < 0 } else { q.along < k.at } { skin::LEAVE } else { skin::cracks(k, q) }
 }
 /// A white board along the top of a door and one along its foot, where there is room for both.
 fn door(_: &Skin, q: &Spot) -> Ink {
@@ -258,8 +302,8 @@ fn door(_: &Skin, q: &Spot) -> Ink {
 }
 /// Four points of dark wood let into pale: `size` squares long, and they begin at `at` of the way.
 fn splices(k: &Skin, q: &Spot) -> Ink {
-    let far = ((q.along - k.at) * q.s.max(1) as f32 / q.along.max(0.02)).floor() as i32;
-    let Some((y, high)) = flank(q) else { return if far < 0 { skin::ONE } else { skin::LEAVE } };
+    let far = from(q, k.at);
+    let Some([_, _, y, high]) = field(q) else { return if far < 0 { skin::ONE } else { skin::LEAVE } };
     // (how far from the middle of the flank, twice)
     let off = (y * 2 + 1 - high).abs();
     let tip = k.size as i32 - (off - 1) * k.size as i32 / high.max(1);
@@ -276,8 +320,8 @@ const FISHES: &[&str] = &["1..11.", ".11121", "1..11.", "", "11"];
 const CHIPS: &[&str] = &["1..1", ".11.", "", "1.", ".1"];
 const LOZENGES: &[&str] = &["..1..", ".1+1.", "1+++1", ".1+1.", "..1..", "", ".1.", "1+1", ".1.", "", "1"];
 /// Roses, as they paint them on the boats: a pale middle, a leaf to either side.
-const ROSES: &[&str] = &[".11..2", "1331.2", "1311.2", ".11.2.", "2.....", "", ".11.", "1331", ".112", "", "13."];
-const ROSEBUDS: &[&str] = &[".11..", "1331.", ".112.", "...2.", "", ".1.", "131", ".12", "", "13.2"];
+const ROSES: &[&str] = &[".11..2", "1551.2", "1561.2", ".66.2.", "", ".11.", "1551", ".662", "", "15.2"];
+const ROSEBUDS: &[&str] = &[".11..", "1551.", ".662.", "...2.", "", ".11.", "1551", ".662", "", "15.2"];
 /// A sun, a house, somebody, a tree, a cat, and a flower.
 const CRAYONS: &[&str] = &[
     "1.1.1", ".111.", "11111", ".111.", "..2..", ".222.", "11111", "1.1.1", ".11..", ".11..", "2222.", ".2.2.",
@@ -287,19 +331,20 @@ const SUMS: &[&str] = &[
     ".1.", "111", ".1.", "...", "111", "...", "1.1", ".1.", "1.1", ".1.", "1.1", ".1.", "...", "111", "...", "1..", ".1.", "1..", "1..", "111", "..1",
 ];
 
-const SMILE: &[&str] = &["x.x", "...", "xxx"];
+const SMILE: &[&str] = &["x#x#x", "xxxxx", "x###x"];
 const GRIN: &[&str] = &["..xxxx..", ".xxxxxx.", "xx#xx#xx", "xxxxxxxx", "x#xxxx#x", ".x####x.", "..xxxx.."];
 const HEART: &[&str] = &["w.w", "www", ".w."];
 const HEART_AND_LETTER: &[&str] = &["ww...ww..", "wwww.www.", "wwfwwwfww", "wwwfwfwww", ".wwwfwww.", "..wwwww..", "...www...", "....w...."];
-const PAW: &[&str] = &["g.g.g", ".ggg.", ".ggg."];
+const PAW: &[&str] = &["g.g.g", ".....", ".ggg.", "ggggg"];
 const SKULL: &[&str] = &[".fffff.", "fffffff", "f##f##f", "fff#fff", ".fffff.", ".f#f#f."];
 const BONES: &[&str] = &["f...f", ".fff.", "f...f"];
-const MINE: &[&str] = &["g.g.g.gg..gg", "ggg.g.g.g.g.", "g.g.g.g.g.gg"];
+const MINE: &[&str] = &["g...g.g.gg..ggg", "gg.gg.g.g.g.gg.", "g.g.g.g.g.g.ggg"];
+const MINE_TOO: &[&str] = &["g...g.g.g..g.ggg", "gg.gg.g.gg.g.g..", "g.g.g.g.g.gg.gg.", "g...g.g.g..g.g..", "g...g.g.g..g.ggg"];
 const NOUGHTS: &[&str] = &["g.g..w.", ".g..w.w", "g.g..w."];
 const COUNT: &[&str] = &["g.g.g.g", "g.g.g.g", "g.g.g.g"];
 const PRICE: &[&str] = &["xxxxxxx", "x#x#x#x", "xxxxxxx"];
 const FISH: &[&str] = &["f..ff.", ".fff#f", "f..ff."];
-const THIS_WAY: &[&str] = &["...w.", "wwwww", "...w."];
+const THIS_WAY: &[&str] = &["....ww.", "wwwwwww", "....ww."];
 const CROWN: &[&str] = &["x.x.x", "xxxxx", "xwxwx"];
 
 /// Half of everybody's is somebody's.
@@ -328,17 +373,20 @@ pub const COAT: Coat = Coat {
     marks: &[
         Stamp::drawn(SMILE).weight(1.4), Stamp::drawn(GRIN), Stamp::drawn(HEART).weight(1.4), Stamp::drawn(HEART_AND_LETTER), Stamp::drawn(PAW), Stamp::drawn(SKULL).weight(1.2),
         Stamp::drawn(BONES), Stamp::drawn(MINE).weight(1.6), Stamp::drawn(NOUGHTS), Stamp::drawn(COUNT), Stamp::drawn(PRICE), Stamp::drawn(FISH).least(1), Stamp::drawn(THIS_WAY), Stamp::drawn(CROWN).least(3),
-        Stamp::number(1, 'f').weight(0.8), Stamp::number(2, 'x').weight(0.8), Stamp::words("MINE", 'g').weight(0.8), Stamp::words("OI", 'w').weight(0.8), Stamp::words("ED", 'f').weight(0.6),
+        Stamp::number(1, 'f').weight(0.8), Stamp::number(2, 'x').weight(0.8), Stamp::drawn(MINE_TOO).weight(0.8), Stamp::words("OI", 'w').weight(0.8), Stamp::words("ED", 'f').weight(0.6),
     ],
     laid: [10, 24, 46, 70, 90, 0],
     marked: [15, 40, 50, 60, 70, 0],
 };
 /// Stripes from `at` of the way on, for the end that is meant for other people.
 fn keep_off(k: &Skin, q: &Spot) -> Ink {
-    if q.along < k.at { skin::LEAVE } else if (q.s + round(q)).rem_euclid(6) < 3 { skin::ONE } else { skin::TWO }
+    if if stands(q) || limb(q) { from(q, k.at) < 0 } else { q.along < k.at } { skin::LEAVE } else if turn(q).rem_euclid(6) < 3 { skin::ONE } else { skin::TWO }
 }
 
 // ------------------------------------------------------------- finishes
+
+/// For whatever is covered in something already: nobody writes on a rug.
+const ENOUGH: Option<Stamp> = Some(Stamp::drawn(&["."]));
 
 /// Three things that were lying about: a board out of a fence, one off a pallet, and a post that somebody had creosoted.
 pub fn as_found(d: &mut Dice) -> Look {
@@ -365,8 +413,8 @@ pub fn wrapped_in_tape(d: &mut Dice) -> Look {
         (ODD_WILLOW, ODD_BLACK_TAPE, ODD_BLACK_TAPE, ODD_RED_TAPE), (ODD_CREOSOTE, DUCT_TAPE, DUCT_TAPE, ODD_BUS_YELLOW),
         (ODD_PALLET, ODD_ENAMEL_BLUE.sheen(0.15), ODD_BLACK_TAPE, ODD_BUS_YELLOW), (ODD_WEATHERED, ODD_RED_TAPE, ODD_RED_TAPE, ODD_PICKET),
     ]);
-    let turns = Skin::new(skin::stripes, tape, tape).size(d.int(2, 4) as f32).gap(d.int(2, 4) as f32).lean(0.5).over(WOOD | METAL);
-    Look { metal: ODD_DUSTBIN.toned(0.74, 1.0), dark: ODD_POT_BLACK, trim: DUCT_TAPE, wood, wrap, blade: EDGE, accent, glow: LAMP, skin: [turns, Skin::none()], ..BARE }
+    let turns = Skin::new(taped, tape, tape).size(d.int(3, 4) as f32).gap(d.int(2, 4) as f32).over(WOOD | METAL);
+    Look { metal: ODD_DUSTBIN.toned(0.74, 1.0), dark: ODD_POT_BLACK, trim: DUCT_TAPE, wood, wrap, blade: EDGE, accent, glow: LAMP, skin: [turns, Skin::none()], mark: ENOUGH, ..BARE }
 }
 /// It was pale, before.
 pub fn bloodied(d: &mut Dice) -> Look {
@@ -388,7 +436,7 @@ pub fn scorched(d: &mut Dice) -> Look {
 pub fn whittled(d: &mut Dice) -> Look {
     let (wood, other) = *d.pick(&[(ODD_HONEY, ODD_PEELED), (ODD_CREOSOTE.toned(1.12, 1.2), ODD_WILLOW), (ODD_WILLOW, ODD_CREOSOTE.toned(1.1, 1.0))]);
     let cut = Skin::new(row, other, other).rows(if d.chance(0.5) { LOZENGES } else { CHIPS }).gap(1.0).over(WOOD);
-    Look { metal: ODD_CUTLERY.toned(0.84, 1.0), dark: ODD_POT_BLACK, trim: BRASS, wood, wrap: LEATHER, blade: ODD_CUTLERY, accent: other, glow: LAMP, skin: [cut, Skin::none()], ..BARE }
+    Look { metal: ODD_CUTLERY.toned(0.84, 1.0), dark: ODD_POT_BLACK, trim: BRASS, wood, wrap: LEATHER, blade: ODD_CUTLERY, accent: other, glow: LAMP, skin: [cut, Skin::none()], mark: ENOUGH, ..BARE }
 }
 /// Roses, and a gold line round them, as on the boats.
 pub fn painted_by_hand(d: &mut Dice) -> Look {
@@ -396,7 +444,7 @@ pub fn painted_by_hand(d: &mut Dice) -> Look {
     let rose = *d.pick(&[ODD_ROSE_PINK, ODD_CAROUSEL_CREAM, ODD_FIRE_RED.toned(1.15, 1.0)]);
     let roses = Skin::new(row, rose, ODD_LEAF.toned(1.1, 1.0)).rows(ROSES).gap(2.0).over(WOOD | METAL);
     let edged = Skin::new(skin::corners, ODD_FAIRGROUND_GOLD, ODD_FAIRGROUND_GOLD).size(2.0).over(WOOD | METAL | DARK);
-    Look { metal: ODD_CUTLERY, dark: ODD_POT_BLACK, trim: ODD_FAIRGROUND_GOLD, wood: ground, wrap: ODD_OATMEAL, blade: SILVER, accent: ODD_BUS_YELLOW, glow: LAMP, skin: [roses, edged], ..BARE }
+    Look { metal: ground.toned(1.7, 0.85), dark: ODD_POT_BLACK, trim: ODD_FAIRGROUND_GOLD, wood: ground, wrap: ODD_OATMEAL, blade: SILVER, accent: ODD_BUS_YELLOW, glow: LAMP, skin: [roses, edged], mark: ENOUGH, ..BARE }
 }
 
 // ---- and more
@@ -415,12 +463,13 @@ pub fn barn_door(d: &mut Dice) -> Look {
 /// Green to the ends, a red line and a price: how they stand in a barrel outside the shop.
 pub fn new_broom(d: &mut Dice) -> Look {
     let line = Skin::new(rings, ODD_FIRE_RED, ODD_BUS_YELLOW).size(2.0).gap(0.0).lean(1.0).at(d.range(0.52, 0.64)).over(WOOD | METAL);
-    Look { metal: ODD_DUSTBIN, dark: ODD_POT_BLACK, trim: ODD_CUTLERY.toned(1.05, 1.0), wood: ODD_GARDEN_GREEN.turned(d.range(-8.0, 8.0)), wrap: ODD_TWINE, blade: ODD_CUTLERY, accent: ODD_FIRE_RED, glow: LAMP, skin: [line, Skin::none()], ..BARE }
+    Look { metal: ODD_GARDEN_GREEN.toned(0.72, 1.0), dark: ODD_POT_BLACK, trim: ODD_CUTLERY.toned(1.05, 1.0), wood: ODD_GARDEN_GREEN.turned(d.range(-8.0, 8.0)), wrap: ODD_TWINE, blade: ODD_CUTLERY, accent: ODD_FIRE_RED, glow: LAMP, skin: [line, Skin::none()], ..BARE }
 }
 /// Nine others are still standing there.
 pub fn tenth_pin(d: &mut Dice) -> Look {
-    let neck = Skin::new(rings, ODD_FIRE_RED, ODD_FIRE_RED).size(d.int(1, 2) as f32).gap(2.0).at(d.range(0.44, 0.58)).over(WOOD | METAL);
-    Look { metal: ODD_DUSTBIN.toned(0.7, 1.0), dark: ODD_POT_BLACK, trim: ODD_CUE_MAPLE, wood: ODD_ALLEY_WHITE, wrap: *d.pick(&[ODD_ALLEY_WHITE.toned(0.86, 1.0), ODD_CUE_MAPLE]), blade: ODD_CUTLERY, accent: ODD_FIRE_RED, glow: LAMP, skin: [neck, Skin::none()], ..BARE }
+    let neck = Skin::new(rings, ODD_FIRE_RED, ODD_FIRE_RED).size(d.int(1, 2) as f32).gap(2.0).at(d.range(0.44, 0.58));
+    let pipe = Skin { mats: [ODD_ALLEY_WHITE; 2], ..neck }.over(METAL);
+    Look { metal: ODD_BARN_RED.toned(0.9, 1.1), dark: ODD_POT_BLACK, trim: ODD_CUE_MAPLE, wood: ODD_ALLEY_WHITE, wrap: *d.pick(&[ODD_ALLEY_WHITE.toned(0.86, 1.0), ODD_CUE_MAPLE]), blade: ODD_CUTLERY, accent: ODD_FIRE_RED, glow: LAMP, skin: [neck.over(WOOD), pipe], ..BARE }
 }
 /// Yellow, a black line down it, and it stops for nobody any more.
 pub fn school_bus(d: &mut Dice) -> Look {
@@ -432,85 +481,85 @@ pub fn school_bus(d: &mut Dice) -> Look {
 pub fn deck_chair(d: &mut Dice) -> Look {
     let (ground, broad, thin) = *d.pick(&[(ODD_PICKET, ODD_SEASIDE_BLUE, ODD_FIRE_RED), (ODD_CAROUSEL_CREAM, ODD_FIRE_RED, ODD_LEAF), (ODD_CAROUSEL_CREAM, ODD_LEAF, ODD_CONE_ORANGE), (ODD_PICKET, ODD_ROSE_PINK, ODD_TURQUOISE)]);
     let stripes = Skin::new(canvas, broad, thin).size(3.0).gap(2.0).at(d.range(0.0, 0.9)).over(WOOD | METAL);
-    Look { metal: ODD_DUSTBIN.toned(0.9, 1.0), dark: ODD_POT_BLACK, trim: ODD_BEECH, wood: ground.sheen(0.05), wrap: ODD_TWINE, blade: EDGE, accent: broad, glow: LAMP, skin: [stripes, Skin::none()], ..BARE }
+    Look { metal: ground.toned(0.84, 1.0), dark: ODD_POT_BLACK, trim: ODD_BEECH, wood: ground.sheen(0.05), wrap: ODD_TWINE, blade: EDGE, accent: broad, glow: LAMP, skin: [stripes, Skin::none()], mark: ENOUGH, ..BARE }
 }
 /// There was no lesson that day, but there were sums on it.
 pub fn chalked_on(d: &mut Dice) -> Look {
     let chalk = if d.chance(0.5) { Skin::new(tally, ODD_SCHOOL_PAPER, ODD_SCHOOL_PAPER) } else { Skin::new(sums, ODD_SCHOOL_PAPER, ODD_ROSE_PINK).rows(SUMS).size(3.0).gap(1.0) };
-    Look { metal: ODD_DUSTBIN, dark: ODD_POT_BLACK, trim: ODD_BEECH, wood: ODD_SLATE_BOARD.toned(d.range(1.0, 1.15), 1.0), wrap: ODD_BEECH.toned(0.8, 0.9), blade: ODD_CUTLERY, accent: ODD_SCHOOL_PAPER, glow: LAMP, skin: [chalk.over(WOOD | METAL), Skin::none()], ..BARE }
+    Look { metal: ODD_SLATE_BOARD.toned(1.75, 0.9), dark: ODD_POT_BLACK, trim: ODD_BEECH, wood: ODD_SLATE_BOARD.toned(d.range(1.0, 1.15), 1.0), wrap: ODD_BEECH.toned(0.8, 0.9), blade: ODD_CUTLERY, accent: ODD_SCHOOL_PAPER, glow: LAMP, skin: [chalk.over(WOOD | METAL), Skin::none()], mark: ENOUGH, ..BARE }
 }
 /// There were ants.
 pub fn picnic_blanket(d: &mut Dice) -> Look {
     let (ground, band, line) = *d.pick(&[(ODD_WOOL_RED, ODD_WOOL_GREEN.toned(0.8, 1.0), ODD_BUS_YELLOW), (ODD_WOOL_GREEN, ODD_DENIM.toned(0.75, 1.0), ODD_OATMEAL), (ODD_DENIM.weave(Weave::Plain), ODD_WOOL_RED, ODD_OATMEAL)]);
-    let check = Skin::new(skin::tartan, band, line.sheen(0.05)).size(3.0).gap(4.0).over(WOOD | METAL);
-    Look { metal: ODD_DUSTBIN, dark: ODD_POT_BLACK, trim: BRASS, wood: ground, wrap: LEATHER, blade: ODD_CUTLERY, accent: line, glow: LAMP, skin: [check, Skin::none()], ..BARE }
+    let check = Skin::new(rug, band, line.sheen(0.05)).size(3.0).gap(4.0).over(WOOD | METAL);
+    Look { metal: ground.toned(0.72, 1.0), dark: ODD_POT_BLACK, trim: BRASS, wood: ground, wrap: LEATHER, blade: ODD_CUTLERY, accent: line, glow: LAMP, skin: [check, Skin::none()], mark: ENOUGH, ..BARE }
 }
 /// She had some wool left over, and it looked cold.
 pub fn knitted_over(d: &mut Dice) -> Look {
     let (ground, one, two) = *d.pick(&[(ODD_WOOL_RED, ODD_OATMEAL, ODD_OATMEAL), (ODD_WOOL_GREEN, ODD_OATMEAL, ODD_WOOL_RED.toned(1.25, 1.0)), (ODD_OATMEAL, ODD_DENIM.weave(Weave::Plain), ODD_WOOL_RED), (ODD_DENIM.weave(Weave::Plain), ODD_OATMEAL, ODD_BUS_YELLOW.sheen(0.05))]);
-    Look { metal: ODD_DUSTBIN, dark: ODD_POT_BLACK, trim: ODD_BEECH, wood: ground, wrap: ground.toned(0.86, 1.0).weave(Weave::Ribs), blade: ODD_CUTLERY, accent: one, glow: LAMP, skin: [Skin::new(jersey, one, two).over(WOOD | METAL), Skin::none()], ..BARE }
+    Look { metal: ground.toned(0.72, 1.0), dark: ODD_POT_BLACK, trim: ODD_BEECH, wood: ground, wrap: ground.toned(0.86, 1.0).weave(Weave::Ribs), blade: ODD_CUTLERY, accent: one, glow: LAMP, skin: [Skin::new(jersey, one, two).over(WOOD | METAL), Skin::none()], mark: ENOUGH, ..BARE }
 }
 /// A sun, a house, the cat. She was four.
 pub fn drawn_on_by_a_child(d: &mut Dice) -> Look {
     let (n, side) = (d.int(0, 5) as f32, d.int(0, 1) as f32);
     let all = |a: Mat, b: Mat, at: f32| Skin::new(doodles, a.sheen(0.05), b.sheen(0.05)).rows(CRAYONS).size(4.0).gap(n + at).lean(side).at(at).over(WOOD | METAL);
-    Look { metal: ODD_DUSTBIN, dark: ODD_POT_BLACK, trim: ODD_BEECH, wood: ODD_SCHOOL_PAPER, wrap: *d.pick(&[ODD_SEASIDE_BLUE, ODD_ROSE_PINK, ODD_BUS_YELLOW]), blade: ODD_CUTLERY, accent: ODD_FIRE_RED, glow: LAMP, skin: [all(ODD_FIRE_RED, ODD_LEAF, 0.0), all(ODD_ENAMEL_BLUE.toned(1.15, 1.0), ODD_CONE_ORANGE, 1.0)], ..BARE }
+    Look { metal: ODD_SCHOOL_PAPER.toned(0.84, 1.0), dark: ODD_POT_BLACK, trim: ODD_BEECH, wood: ODD_SCHOOL_PAPER, wrap: *d.pick(&[ODD_SEASIDE_BLUE, ODD_ROSE_PINK, ODD_BUS_YELLOW]), blade: ODD_CUTLERY, accent: ODD_FIRE_RED, glow: LAMP, skin: [all(ODD_FIRE_RED, ODD_LEAF, 0.0), all(ODD_ENAMEL_BLUE.toned(1.15, 1.0), ODD_CONE_ORANGE, 1.0)], mark: ENOUGH, ..BARE }
 }
 /// Double stitching, copper rivets, and the knee gone.
 pub fn old_jeans(d: &mut Dice) -> Look {
     let seam = Skin::new(row, ODD_ORANGE_THREAD, ODD_ORANGE_THREAD).rows(&["11.", "...", "11.", "", "11."]).gap(0.0).over(WOOD | METAL);
-    Look { metal: ODD_DUSTBIN, dark: ODD_POT_BLACK, trim: COPPER, wood: ODD_DENIM.toned(d.range(0.92, 1.2), 1.0), wrap: LEATHER.toned(1.1, 1.0), blade: ODD_CUTLERY, accent: ODD_ORANGE_THREAD, glow: LAMP, skin: [seam, Skin::none()], ..BARE }
+    Look { metal: ODD_DENIM.toned(0.67, 1.1), dark: ODD_POT_BLACK, trim: COPPER, wood: ODD_DENIM.toned(d.range(0.92, 1.2), 1.0), wrap: LEATHER.toned(1.1, 1.0), blade: ODD_CUTLERY, accent: ODD_ORANGE_THREAD, glow: LAMP, skin: [seam, Skin::none()], mark: ENOUGH, ..BARE }
 }
 /// Short back and sides.
 pub fn barbers_pole(d: &mut Dice) -> Look {
     let turns = Skin::new(pole, ODD_FIRE_RED, ODD_ENAMEL_BLUE.toned(1.1, 1.0)).size(d.int(2, 3) as f32).gap(2.0).over(WOOD | METAL);
-    Look { metal: ODD_CUTLERY.toned(0.9, 1.0), dark: ODD_POT_BLACK, trim: BRASS, wood: ODD_ALLEY_WHITE, wrap: ODD_BLACK_TAPE, blade: SILVER, accent: ODD_FIRE_RED, glow: LAMP, skin: [turns, Skin::none()], ..BARE }
+    Look { metal: ODD_ALLEY_WHITE.toned(0.84, 1.0), dark: ODD_POT_BLACK, trim: BRASS, wood: ODD_ALLEY_WHITE, wrap: ODD_BLACK_TAPE, blade: SILVER, accent: ODD_FIRE_RED, glow: LAMP, skin: [turns, Skin::none()], mark: ENOUGH, ..BARE }
 }
 /// One came free with every packet, and they ate a good many packets.
 pub fn covered_in_stickers(d: &mut Dice) -> Look {
     let n = d.int(0, 900) as f32;
     let some = |a: Mat, b: Mat, at: f32| Skin::new(stickers, a, b).at(at).gap(n).over(WOOD | METAL);
-    Look { metal: ODD_DUSTBIN, dark: ODD_POT_BLACK, trim: ODD_PICKET, wood: ODD_BLACK_TAPE.toned(1.3, 1.0), wrap: ODD_BLACK_TAPE, blade: ODD_CUTLERY, accent: ODD_ROSE_PINK, glow: LAMP, skin: [some(ODD_BUS_YELLOW, ODD_TURQUOISE, 0.0), some(ODD_ROSE_PINK, ODD_PICKET, 1.0)], ..BARE }
+    Look { metal: ODD_POT_BLACK.toned(1.9, 0.9), dark: ODD_POT_BLACK, trim: ODD_PICKET, wood: ODD_BLACK_TAPE.toned(1.3, 1.0), wrap: ODD_BLACK_TAPE, blade: ODD_CUTLERY, accent: ODD_ROSE_PINK, glow: LAMP, skin: [some(ODD_BUS_YELLOW, ODD_TURQUOISE, 0.0), some(ODD_ROSE_PINK, ODD_PICKET, 1.0)], mark: ENOUGH, ..BARE }
 }
 /// From the room that was kept for the vicar.
 pub fn front_room_paper(d: &mut Dice) -> Look {
     let ground = *d.pick(&[ODD_WALLPAPER_GREEN, ODD_CAROUSEL_CREAM.sheen(0.1), ODD_SEASIDE_BLUE.toned(1.22, 0.6).sheen(0.1)]);
     let buds = Skin::new(row, ODD_ROSE_PINK, ODD_LEAF).rows(ROSEBUDS).gap(1.0).over(WOOD | METAL);
-    Look { metal: ODD_CUTLERY.toned(0.7, 1.0), dark: ODD_POT_BLACK, trim: BRASS, wood: ground, wrap: ODD_HONEY, blade: ODD_CUTLERY, accent: ODD_ROSE_PINK, glow: LAMP, skin: [buds, Skin::none()], ..BARE }
+    Look { metal: ground.toned(0.82, 1.0), dark: ODD_POT_BLACK, trim: BRASS, wood: ground, wrap: ODD_HONEY, blade: ODD_CUTLERY, accent: ODD_ROSE_PINK, glow: LAMP, skin: [buds, Skin::none()], mark: ENOUGH, ..BARE }
 }
 /// Red and cream, two squares to a square. One could eat off it, and they did.
 pub fn kitchen_floor(d: &mut Dice) -> Look {
     let (a, b) = *d.pick(&[(ODD_CAROUSEL_CREAM, ODD_FIRE_RED), (ODD_PICKET, ODD_PIANO_BLACK), (ODD_CAROUSEL_CREAM, ODD_LEAF), (ODD_PICKET, ODD_ENAMEL_BLUE)]);
-    Look { metal: ODD_DUSTBIN.toned(0.84, 1.0), dark: ODD_POT_BLACK, trim: ODD_CUTLERY, wood: a, wrap: b.toned(0.92, 1.0), blade: ODD_CUTLERY, accent: b, glow: LAMP, skin: [Skin::new(skin::chequers, b, b).size(2.0).gap(0.0).over(WOOD | METAL), Skin::none()], ..BARE }
+    Look { metal: a.toned(0.86, 1.0), dark: ODD_POT_BLACK, trim: ODD_CUTLERY, wood: a, wrap: b.toned(0.92, 1.0), blade: ODD_CUTLERY, accent: b, glow: LAMP, skin: [Skin::new(lino, b, b).size(2.0).gap(0.0).over(WOOD | METAL), Skin::none()], mark: ENOUGH, ..BARE }
 }
 /// The box said that if one goes out they all go out.
 pub fn fairy_lights(d: &mut Dice) -> Look {
     let string = Skin::new(lights, ODD_BULB_WARM, ODD_BULB_RED).size(d.int(5, 6) as f32).over(WOOD | METAL);
-    Look { metal: ODD_GARDEN_GREEN.toned(1.1, 1.0), dark: ODD_POT_BLACK, trim: ODD_FAIRGROUND_GOLD, wood: ODD_GARDEN_GREEN.toned(0.78, 1.0), wrap: ODD_FIRE_RED.sheen(0.05), blade: SILVER, accent: ODD_FIRE_RED, glow: ODD_BULB_WARM, skin: [string, Skin::none()], ..BARE }
+    Look { metal: ODD_GARDEN_GREEN.toned(1.1, 1.0), dark: ODD_POT_BLACK, trim: ODD_FAIRGROUND_GOLD, wood: ODD_GARDEN_GREEN.toned(0.78, 1.0), wrap: ODD_FIRE_RED.sheen(0.05), blade: SILVER, accent: ODD_FIRE_RED, glow: ODD_BULB_WARM, skin: [string, Skin::none()], mark: ENOUGH, ..BARE }
 }
 /// Four points of ebony let into maple. It was not his to lend.
 pub fn his_good_cue(d: &mut Dice) -> Look {
     let points = Skin::new(splices, ODD_CUE_EBONY, *d.pick(&[ODD_IVORY, ODD_FIRE_RED, ODD_TURQUOISE])).size(d.int(9, 13) as f32).at(d.range(0.3, 0.38)).over(WOOD | METAL);
     let chalk = Skin::new(skin::halves, ODD_SEASIDE_BLUE.sheen(0.05), ODD_IVORY).lean(0.0).at(0.95).over(WOOD | METAL);
-    Look { metal: ODD_CUTLERY.toned(0.86, 1.0), dark: ODD_CUE_EBONY, trim: ODD_IVORY, wood: ODD_CUE_MAPLE, wrap: ODD_WOOL_GREEN, blade: SILVER, accent: ODD_SEASIDE_BLUE, glow: LAMP, skin: [points, chalk], ..BARE }
+    Look { metal: ODD_CUE_MAPLE.toned(0.82, 1.0), dark: ODD_CUE_EBONY, trim: ODD_IVORY, wood: ODD_CUE_MAPLE, wrap: ODD_WOOL_GREEN, blade: SILVER, accent: ODD_SEASIDE_BLUE, glow: LAMP, skin: [points, chalk], ..BARE }
 }
 /// The horse is still going round.
 pub fn off_the_merry_go_round(d: &mut Dice) -> Look {
     let hue = *d.pick(&[ODD_TURQUOISE, ODD_FIRE_RED, ODD_ROSE_PINK]);
-    Look { metal: ODD_FAIRGROUND_GOLD, dark: ODD_BARN_RED.toned(0.7, 1.0), trim: SILVER, wood: ODD_CAROUSEL_CREAM, wrap: hue.sheen(0.4), blade: SILVER, accent: hue, glow: ODD_BULB_WARM, skin: [Skin::new(pole, ODD_FAIRGROUND_GOLD, hue).size(2.0).gap(4.0).over(WOOD), Skin::none()], ..BARE }
+    Look { metal: ODD_FAIRGROUND_GOLD, dark: ODD_BARN_RED.toned(0.7, 1.0), trim: SILVER, wood: ODD_CAROUSEL_CREAM, wrap: hue.sheen(0.4), blade: SILVER, accent: hue, glow: ODD_BULB_WARM, skin: [Skin::new(pole, ODD_FAIRGROUND_GOLD, hue).size(2.0).gap(4.0).over(WOOD), Skin::none()], mark: ENOUGH, ..BARE }
 }
 /// Somewhere there is a tune with a hole in it.
 pub fn a_bit_of_the_piano(d: &mut Dice) -> Look {
     let all = Skin::new(keys, ODD_IVORY, ODD_IVORY).at(d.range(0.32, 0.38)).gap(d.range(0.44, 0.52)).over(WOOD | METAL);
-    Look { metal: ODD_FAIRGROUND_GOLD.toned(0.9, 1.0), dark: ODD_PIANO_BLACK.toned(0.86, 1.0), trim: ODD_IVORY, wood: ODD_PIANO_BLACK, wrap: ODD_BARN_RED.toned(0.8, 1.0).sheen(0.05), blade: SILVER, accent: ODD_BARN_RED, glow: LAMP, skin: [all, Skin::none()], ..BARE }
+    Look { metal: ODD_FAIRGROUND_GOLD.toned(0.9, 1.0), dark: ODD_PIANO_BLACK.toned(0.86, 1.0), trim: ODD_IVORY, wood: ODD_PIANO_BLACK, wrap: ODD_BARN_RED.toned(0.8, 1.0).sheen(0.05), blade: SILVER, accent: ODD_BARN_RED, glow: LAMP, skin: [all, Skin::none()], mark: ENOUGH, ..BARE }
 }
 /// Every sign another one, over the arris of a bar as well as on a board.
 fn sums(k: &Skin, q: &Spot) -> Ink {
-    let Some((y, high)) = flank(q) else { return skin::LEAVE };
-    let (y, x) = (y - (high - 3) / 2, q.s.rem_euclid(5));
-    if !(0..3).contains(&y) || x > 2 || high < 4 || q.w < 7 {
+    let Some([_, long, y, high]) = field(q) else { return skin::LEAVE };
+    let (y, x) = (y - (high - 3) / 2, run(q).rem_euclid(5));
+    if !(0..3).contains(&y) || x > 2 || high < 4 || long < 7 {
         return skin::LEAVE;
     }
-    let sign = (q.luck(q.s.div_euclid(5), 3) * (k.rows.len() / 3) as f32) as usize;
+    let sign = (q.luck(run(q).div_euclid(5), 3) * (k.rows.len() / 3) as f32) as usize;
     letter(&k.rows[sign * 3..], if q.side < 0 { 2 - x } else { x }, y)
 }
