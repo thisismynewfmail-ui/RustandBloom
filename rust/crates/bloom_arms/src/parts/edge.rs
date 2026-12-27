@@ -140,17 +140,19 @@ fn forge(b: &mut Bench, at: P3, thick: f32, mat: Mat, rows: &[&str]) {
     let get = |u: usize, v: usize| g.get(v).and_then(|r| r.get(u)).copied().unwrap_or('.');
     let seed = b.dice.next();
     // whole runs of squares are of one tone, as of steel that was drawn along a stone
-    let noise = |u: i32, v: i32| crate::dice::at((u as f32 / 3.1 + crate::dice::at(v, 3, seed) * 4.0).floor() as i32, v, seed ^ 9) * 0.8 + crate::dice::at(u / 2, v, seed ^ 5) * 0.2;
+    let run = |u: i32, v: i32| crate::dice::at((u as f32 / 3.6 + crate::dice::at(v, 3, seed) * 4.0).floor() as i32, v, seed ^ 9) - 0.5;
     let ink: Vec<String> = (0..h).map(|v| (0..w).map(|u| {
         let c = get(u, v);
         if c == '^' {
-            return char::from(b'B' + (noise(u as i32, v as i32) * 3.99) as u8);
+            // brightest in the middle of its length
+            let q = ((u as f32 + 0.5) / w as f32 - 0.5).abs() * 2.0;
+            return char::from(b'B' + (3.4 * (1.0 - q * q)) as u8);
         }
         if !matches!(c, '@' | '%' | '*' | '-' | '~') {
             return c;
         }
         let q = ((u as f32 + 0.5) / w as f32 - 0.55).abs() * 2.0;
-        let k = 1.9 + 1.9 * (0.75 - q * q * 1.55) + (noise(u as i32, v as i32) - 0.5) * 1.6 + match c { '%' => -1.5, '*' => 1.0, '-' => 1.3, '~' => -1.2, _ => 0.0 };
+        let k = 1.9 + 1.9 * (0.75 - q * q * 1.55) + run(u as i32, v as i32) * 0.9 + match c { '%' => -1.5, '*' => 1.0, '-' => 1.3, '~' => -1.2, _ => 0.0 };
         char::from(b'0' + k.round().clamp(0.0, 5.0) as u8)
     }).collect()).collect();
     // the sheet is only wanted where nothing thicker hides it

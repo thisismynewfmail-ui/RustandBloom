@@ -225,3 +225,20 @@ finishes! {
     // ---- Nobody, more
     // ---- (so much for Nobody)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Finishes are asked for by name. Of two with the same, nobody ever sees the second.
+    #[test]
+    fn no_two_have_the_same_name() {
+        let mut seen = std::collections::BTreeMap::new();
+        let twice: Vec<String> = FINISHES.iter().filter_map(|f| seen.insert(f.id, f.maker).map(|m| format!("\"{}\", of {m:?} and of {:?}", f.id, f.maker))).collect();
+        assert!(twice.is_empty(), "{}", twice.join("\n"));
+        // (and all that are asked for are there)
+        for s in crate::story::STORIES {
+            assert!(no(s.finish).is_some(), "\"{}\" wants \"{}\", and nobody mixes that", s.name, s.finish);
+        }
+    }
+}

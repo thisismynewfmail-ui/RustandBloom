@@ -337,7 +337,8 @@ impl Bench {
         let of = self.extrude(&r, x0, x1, mat, &|q, d| Vec3::new(d, q.y, q.x));
         Cut { b: self, of }
     }
-    /// The same drawn out upward: corners are across, and along the bore.
+    /// The same drawn out upward: corners are across, and along the bore. (What stands is painted lying down: `u` runs from its foot to
+    /// its top, and what looks like the lowest row of a drawing is a column of it.)
     pub fn post(&mut self, ring: &[[f32; 2]], y0: f32, y1: f32, mat: Mat) -> Cut<'_> {
         let r: Vec<Vec2> = ring.iter().map(|p| Vec2::from(*p)).collect();
         let of = self.extrude(&r, y0, y1, mat, &|q, d| Vec3::new(q.x, d, q.y));

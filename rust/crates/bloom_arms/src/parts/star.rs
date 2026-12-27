@@ -64,7 +64,8 @@ fn wire(b: &mut Bench, x: f32, p: &[[f32; 2]], mat: Mat) {
     }
     let (w, h) = line.iter().fold((0, 0), |m, c| (m.0.max(c.0 + 1), m.1.max(c.1 + 1)));
     let mut rows = vec![vec!['.'; w]; h];
-    for (i, c) in line.iter().enumerate() { rows[c.1][c.0] = ['2', '1', '3', '2', '1', '1', '3'][i % 7]; }
+    // light where it goes high, dark where it hangs down
+    for c in &line { rows[c.1][c.0] = if c.1 * 3 < h { '3' } else if c.1 * 3 < h * 2 || h < 3 { '2' } else { '1' }; }
     let rows: Vec<String> = rows.into_iter().map(|r| r.into_iter().collect()).collect();
     let rows: Vec<&str> = rows.iter().map(|r| r.as_str()).collect();
     b.plate(x, y, z, &rows, mat);
@@ -84,7 +85,8 @@ fn aged(b: &mut Bench, k: &Spec, before: usize) {
         if k.maker == Maker::Elder {
             // the gold first: every square of it that could be got at with a knife
             let gold = [2, 3, 4].map(|i| l.trim.at(i));
-            for v in 0..t.h { for u in 0..t.w { if gold.contains(&t.get(u, v)) && dice.chance(much) { t.put(u, v, l.dark.at(dice.int(0, 1))) } } }
+            let (from, long) = (dice.int(0, t.w - 1), (t.w as f32 * much) as i32);
+            for v in 0..t.h { for u in from..(from + long).min(t.w) { if gold.contains(&t.get(u, v)) { t.put(u, v, l.dark.at(1)) } } }
         }
         if !dice.chance(much) { continue }
         let mut u = dice.int(1, t.w - 2);
@@ -94,10 +96,11 @@ fn aged(b: &mut Bench, k: &Spec, before: usize) {
                 for v in from..(from + long).min(t.h) { t.put(u, v, RUST.toned(0.85, 0.8).at(4 - (v - from).min(3))) }
                 u = dice.int(0, t.w - 1);
             },
+            // one crack, from the top down: light in the middle of it, or, in stone, a light edge beside a dark one
             _ => for v in 0..t.h {
-                let c = if k.maker == Maker::Visitor { if dice.chance(0.3) { l.glow.at(3) } else { l.dark.at(0) } } else if dice.chance(0.5) { l.blade.at(4) } else { l.dark.at(0) };
-                t.put(u, v, c);
-                if dice.chance(0.3) { t.put(u + 1, v, c) }
+                let shell = k.maker == Maker::Visitor;
+                t.put(u, v, if shell && v > 0 && v < t.h - 1 { l.glow.at(3) } else { l.dark.at(0) });
+                if !shell { t.put(u + 1, v, l.blade.at(4)) }
                 u = (u + dice.int(-1, 1)).clamp(0, t.w - 1);
                 if v > t.h / 2 && dice.chance(0.2) { break }
             },
@@ -188,7 +191,7 @@ fn blade(b: &mut Bench, x: f32, z: f32, n: usize, back: impl Fn(f32) -> f32, edg
             let (hi, lo) = (back(at(u)), edge(at(u)));
             // it is never quite cut through
             if (y < hi && y > lo) || (y - (hi + lo) * 0.5).abs() <= 0.5 {
-                let q = ((hi - y) / (hi - lo).max(0.5) * ink.len() as f32) as i32 + if b.dice.chance(0.16) { b.dice.int(-1, 1) } else { 0 };
+                let q = ((hi - y) / (hi - lo).max(0.5) * ink.len() as f32) as i32;
                 ink[q.clamp(0, ink.len() as i32 - 1) as usize] as char
             } else { '.' }
         }).collect()
