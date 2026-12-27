@@ -83,7 +83,7 @@ fn urn(k: &mut Kit) {
             }
             continue;
         }
-        k.hose(&[p(s * 3.4, 6.7, 0.2), p(s * 4.5, 7.2, 0.2), p(s * 5.3, 6.4, 0.2), p(s * 5.1, 5.1, 0.2), p(s * 4.2, 4.5, 0.2), p(s * 3.3, 4.7, 0.2)], 0.25 * g, Dab::Joint, &|_| HEAD);
+        cord(k, &[p(s * 3.4, 6.7, 0.2), p(s * 4.5, 7.2, 0.2), p(s * 5.3, 6.4, 0.2), p(s * 5.1, 5.1, 0.2), p(s * 4.2, 4.5, 0.2), p(s * 3.3, 4.7, 0.2)], 0.25 * g, 5, Dab::Joint, &|_| HEAD);
         k.block(p(s * 5.28, 5.9, 0.2), Vec3::new(0.86, 1.7, 0.86) * g, rz(s * 6.0), 0.20 * g, Dab::Second, HEAD);
     }
     // the gauge: a brass ring, six screws, and a white dial behind glass
@@ -98,7 +98,7 @@ fn urn(k: &mut Kit) {
     // and the tap under it, that has dripped since it was new
     k.hub(p(0.0, 1.35, -3.3), Vec3::Z, 0.44 * g, 2.6 * g, 8, Dab::Joint, Dab::Joint, HEAD);
     k.cone(p(0.0, 1.95, -4.7), p(0.0, 0.70, -4.7), 0.52 * g, 0.62 * g, 8, Dab::Joint, Dab::JointDark, HEAD);
-    k.hose(&[p(0.0, 1.3, -5.0), p(0.0, 1.25, -5.6), p(0.0, 0.7, -5.9), p(0.0, 0.1, -5.9)], 0.30 * g, Dab::Joint, &|_| HEAD);
+    cord(k, &[p(0.0, 1.3, -5.0), p(0.0, 1.25, -5.6), p(0.0, 0.7, -5.9), p(0.0, 0.1, -5.9)], 0.30 * g, 5, Dab::Joint, &|_| HEAD);
     k.rod(p(0.0, 2.0, -4.7), p(0.0, 1.8, -4.7), 0.18 * g, Dab::Joint, HEAD);
     k.block(p(0.40, 2.12, -4.7), Vec3::new(1.7, 0.34, 0.42) * g, Quat::IDENTITY, 0.12 * g, Dab::Own, HEAD);
 }
@@ -128,9 +128,9 @@ fn wagon(k: &mut Kit) {
         wheel(k, c, s, c.y, 0.95 * u, Hub::Spokes(10), (Dab::JointDark, Dab::Second, Dab::Joint), w);
         let (c, w) = axle(k, s, TOE);
         castor(k, c, 11.4 * u, c.y, 1.3 * u, Dab::JointDark, w);
-        k.hose(&[p(s * 6.6, 10.4, 0.0), p(s * 6.6, 9.6, 3.4), p(s * 6.6, 10.6, 5.6), p(s * 6.6, 11.8, 4.6)], 0.34 * u, Dab::JointDark, &|_| LEVEL);
-        k.hose(&[p(s * 6.6, 10.4, 0.0), p(s * 6.6, 9.6, -3.4), p(s * 6.6, 10.6, -5.6), p(s * 6.6, 11.8, -4.6)], 0.34 * u, Dab::JointDark, &|_| LEVEL);
-        k.hose(&[p(s * 6.4, 11.4, 8.4), p(s * 6.6, 6.0, 9.4), p(s * 6.8, 1.0, 8.6)], 0.42 * u, Dab::JointDark, &|_| LEVEL);
+        cord(k, &[p(s * 6.6, 10.4, 0.0), p(s * 6.6, 9.6, 3.4), p(s * 6.6, 10.6, 5.6), p(s * 6.6, 11.8, 4.6)], 0.34 * u, 5, Dab::JointDark, &|_| LEVEL);
+        cord(k, &[p(s * 6.6, 10.4, 0.0), p(s * 6.6, 9.6, -3.4), p(s * 6.6, 10.6, -5.6), p(s * 6.6, 11.8, -4.6)], 0.34 * u, 5, Dab::JointDark, &|_| LEVEL);
+        cord(k, &[p(s * 6.4, 11.4, 8.4), p(s * 6.6, 6.0, 9.4), p(s * 6.8, 1.0, 8.6)], 0.42 * u, 5, Dab::JointDark, &|_| LEVEL);
         k.hub(p(s * 6.8, 0.7, 8.6), Vec3::Y, 0.75 * u, 1.3 * u, 8, Dab::Rubber, Dab::Rubber, LEVEL);
     }
     k.rod(p(-9.2, 10.4, 0.0), p(9.2, 10.4, 0.0), 0.62 * u, Dab::JointDark, LEVEL);
@@ -163,7 +163,8 @@ fn wagon(k: &mut Kit) {
     // cups on hooks, as many as there are left
     for (i, (x, z, e)) in [(-5.4f32, -13.0f32, 0.0f32), (-1.8, -13.0, 0.0), (1.8, -13.0, 0.0), (5.4, -13.0, 0.0), (-8.9, -10.6, 1.0), (8.9, -10.6, 1.0), (-8.9, 8.6, 1.0), (8.9, 8.6, 1.0)].into_iter().enumerate() {
         let gone = lost(k, 20 + i as i64, 1.4);
-        k.rod(p(x, 21.2, z), p(x, 20.1, z), 0.16 * u, Dab::Joint, CHEST);
+        k.rod(p(x, 21.2, z), p(x, 19.5, z), 0.17 * u, Dab::Joint, CHEST);
+        k.plate(p(x, 19.45, z), if e > 0.0 { Vec3::new(1.1, 0.30, 0.30) } else { Vec3::new(0.30, 0.30, 1.1) } * u, Quat::IDENTITY, Dab::Joint, CHEST);
         if gone {
             continue;
         }
@@ -171,7 +172,7 @@ fn wagon(k: &mut Kit) {
         let from = k.b.v.len();
         let c = p(x, 18.2, z);
         cup(k, c, 1.35 * u, 2.3 * u, Vec3::Y, false, CHEST);
-        turn(k, from, p(x, 20.0, z), rz(if e > 0.0 { 0.0 } else { 14.0 }) * rx(if e > 0.0 { 14.0 } else { 0.0 }));
+        turn(k, from, p(x, 19.4, z), rz(if e > 0.0 { 0.0 } else { 14.0 }) * rx(if e > 0.0 { 14.0 } else { 0.0 }));
     }
     // ---- the stove. It has a door, and behind that is what she runs on
     let warm = p(0.0, 0.0, 0.0);
@@ -212,14 +213,14 @@ fn scuttle(k: &mut Kit, u: f32) {
     let c = v3(0.6, 12.7, 4.6) * u;
     k.lathe(c, Quat::IDENTITY, &[(6.0, 0.4), (5.6, 1.2), (5.0, 2.2), (3.8, 3.2), (1.2, 3.5), (0.0, 3.2)].map(|(y, r)| (y * u, r * u)), 10, Dab::Joint, CHEST);
     k.rod(c + v3(0.0, 6.0, 0.0) * u, c + v3(0.0, 6.6, 0.0) * u, 0.4 * u, Dab::Second, CHEST);
-    k.hose(&[c + v3(2.4, 1.6, -1.0) * u, c + v3(4.2, 2.6, -1.8) * u, c + v3(4.8, 4.8, -2.1) * u], 0.44 * u, Dab::Joint, &|_| CHEST);
-    k.hose(&[c + v3(-2.0, 4.6, 0.0) * u, c + v3(-1.8, 7.6, 0.0) * u, c + v3(1.8, 7.6, 0.0) * u, c + v3(2.0, 4.6, 0.0) * u], 0.24 * u, Dab::Black, &|_| CHEST);
+    cord(k, &[c + v3(2.4, 1.6, -1.0) * u, c + v3(4.2, 2.6, -1.8) * u, c + v3(4.8, 4.8, -2.1) * u], 0.44 * u, 5, Dab::Joint, &|_| CHEST);
+    cord(k, &[c + v3(-2.0, 4.6, 0.0) * u, c + v3(-1.8, 7.6, 0.0) * u, c + v3(1.8, 7.6, 0.0) * u, c + v3(2.0, 4.6, 0.0) * u], 0.24 * u, 5, Dab::Black, &|_| CHEST);
     polished(k, from, 1);
 }
 /// A teapot of the kind that is given to people when they leave.
 fn pot(k: &mut Kit, c: Vec3, u: f32) {
     k.lathe(c, Quat::IDENTITY, &[(4.5, 0.3), (4.2, 0.5), (3.9, 0.36), (3.6, 1.3), (3.1, 2.0), (1.9, 2.5), (0.8, 2.1), (0.3, 1.3), (0.0, 1.4)].map(|(y, r)| (y * u, r * u)), 10, Dab::Own, CHEST);
-    k.hose(&[c + v3(2.1, 1.4, 0.0) * u, c + v3(3.2, 1.8, 0.0) * u, c + v3(3.7, 3.4, 0.0) * u], 0.40 * u, Dab::Own, &|_| CHEST);
+    cord(k, &[c + v3(2.1, 1.4, 0.0) * u, c + v3(3.2, 1.8, 0.0) * u, c + v3(3.7, 3.4, 0.0) * u], 0.40 * u, 5, Dab::Own, &|_| CHEST);
     for (a, b) in [((-2.1f32, 3.0f32), (-3.6f32, 2.9f32)), ((-3.6, 2.9), (-3.5, 1.4)), ((-3.5, 1.4), (-2.2, 1.1))] {
         strap(k, c + v3(a.0, a.1, 0.0) * u, c + v3(b.0, b.1, 0.0) * u, Vec3::Z, 0.44 * u, 0.44 * u, Dab::Own, CHEST);
     }
@@ -434,7 +435,7 @@ fn cabinet(k: &mut Kit) {
     for s in [1.0f32, -1.0] {
         // what he is lifted by, when he is lifted
         if !lost(k, 1 + s as i64, 2.0) && s > 0.0 {
-            k.hose(&[p(s * 5.4, 6.4, -1.4), p(s * 6.1, 5.6, -1.2), p(s * 6.1, 5.6, 1.2), p(s * 5.4, 6.4, 1.4)], 0.22 * g, Dab::Joint, &|_| HEAD);
+            cord(k, &[p(s * 5.4, 6.4, -1.4), p(s * 6.1, 5.6, -1.2), p(s * 6.1, 5.6, 1.2), p(s * 5.4, 6.4, 1.4)], 0.22 * g, 5, Dab::Joint, &|_| HEAD);
         }
         for z in [-1.4f32, 1.4] {
             k.block(p(s * 5.4, 6.4, z), Vec3::new(0.4, 0.9, 0.7) * g, Quat::IDENTITY, 0.1 * g, Dab::Joint, HEAD);
@@ -443,7 +444,7 @@ fn cabinet(k: &mut Kit) {
     // the lamp: a foot, a stem that bends over, and half a drum of green glass
     if !lost(k, 5, 2.8) {
         k.cone(p(0.0, 10.1, 2.0), p(0.0, 9.6, 2.0), 0.8 * g, 1.4 * g, 10, Dab::Joint, Dab::Joint, HEAD);
-        k.hose(&[p(0.0, 9.9, 2.0), p(0.0, 11.6, 2.6), p(0.0, 13.2, 1.6), p(0.0, 13.6, -1.0)], 0.26 * g, Dab::Joint, &|_| HEAD);
+        cord(k, &[p(0.0, 9.9, 2.0), p(0.0, 11.6, 2.6), p(0.0, 13.2, 1.6), p(0.0, 13.6, -1.0)], 0.26 * g, 5, Dab::Joint, &|_| HEAD);
         shade(k, p(0.0, 12.2, -2.7), 4.8 * g, 2.1 * g, 1.7 * g);
         // the chain that nobody can reach
         k.rod(p(3.0, 11.8, -3.0), p(3.0, 10.4, -3.0), 0.08 * g, Dab::Joint, HEAD);
@@ -451,7 +452,7 @@ fn cabinet(k: &mut Kit) {
     }
     // the trumpet, on the side he hears anything with
     let bell = [p(-5.3, 5.2, 0.4), p(-6.4, 5.0, 0.4), p(-7.2, 5.8, 0.1), p(-7.5, 7.4, -0.5)];
-    k.hose(&bell, 0.34 * g, Dab::Joint, &|_| HEAD);
+    cord(k, &bell, 0.34 * g, 5, Dab::Joint, &|_| HEAD);
     k.hub(p(-5.5, 5.2, 0.4), Vec3::X, 0.9 * g, 0.5 * g, 10, Dab::Joint, Dab::Joint, HEAD);
     if !lost(k, 6, 3.0) {
         let (a, o) = (p(-7.5, 7.2, -0.4), v3(-0.36, 0.72, -0.60).normalize());
@@ -549,7 +550,7 @@ fn truck(k: &mut Kit) {
                     continue;
                 }
                 let q = tilt * ry(-s * 90.0) * rz(s * lean);
-                let foot = p(s * 4.3, y + 0.70, z + t * 0.5) + tilt * v3(s * (3.1 - d * 0.5), 0.0, 0.0) * u;
+                let foot = p(s * 4.3, y + 0.70, z + t * 0.5 + if lean > 0.0 { 1.9 } else { 0.0 }) + tilt * v3(s * (3.1 - d * 0.5), 0.0, 0.0) * u;
                 book(k, foot, q, (t * 0.96 * u, h * u, d * u), n);
                 z += t + if lean > 0.0 { 9.0 } else { 0.0 };
             }
@@ -827,9 +828,9 @@ fn pumps(k: &mut Kit) {
         }
     }
     line.extend([p(-5.7, 3.6, -3.9), p(-5.9, 0.9, -3.4)]);
-    k.hose(&line, 0.29 * g, Dab::Trim, &|_| HEAD);
+    cord(k, &line, 0.29 * g, 5, Dab::Trim, &|_| HEAD);
     for s in [1.0f32, -1.0] {
-        k.hub(p(s * 5.9, 0.7, -3.3), Vec3::Y, 0.56 * g, 1.2 * g, 8, if s > 0.0 { Dab::Trim } else { Dab::Wire }, Dab::Black, HEAD);
+        k.hub(p(s * 5.9, 0.7, -3.3), Vec3::Y, 0.56 * g, 1.2 * g, 8, if s > 0.0 { Dab::Trim } else { Dab::Second }, Dab::Black, HEAD);
         // knobs, for whoever thinks they know better
         k.hub(p(s * 6.2, 7.4, 0.2), Vec3::X, 1.5 * g, 0.9 * g, 10, Dab::Second, Dab::Second, HEAD);
         k.plate(p(s * 6.7, 7.4, 0.2), Vec3::new(0.3, 2.2, 0.5) * g, rx(s * 30.0), Dab::ShellLight, HEAD);
@@ -867,8 +868,8 @@ fn stand(k: &mut Kit) {
     if shell::open(&k.l) {
         cage(k, (5.1 * u, 3.4 * u, 3.4 * u), (20.2 * u, 36.8 * u), 0.5 * u, CHEST);
         k.hub(p(2.2, 27.0, 0.0), Vec3::Y, 2.0 * u, 8.0 * u, 10, Dab::Joint, Dab::JointDark, CHEST);
-        k.hose(&[p(2.2, 31.0, 0.0), p(0.0, 33.6, -1.4), p(-2.6, 31.0, 0.4), p(-1.4, 27.4, 1.8), p(-3.0, 23.8, -0.4), p(0.4, 21.6, 0.0)], 0.5 * u, Dab::Trim, &|_| CHEST);
-        k.hose(&[p(-1.0, 36.0, 1.0), p(-3.4, 32.0, 1.6), p(-0.6, 29.0, -1.8), p(-3.2, 25.0, -1.2), p(-2.0, 21.4, 0.0)], 0.36 * u, Dab::Wire, &|_| CHEST);
+        cord(k, &[p(2.2, 31.0, 0.0), p(0.0, 33.6, -1.4), p(-2.6, 31.0, 0.4), p(-1.4, 27.4, 1.8), p(-3.0, 23.8, -0.4), p(0.4, 21.6, 0.0)], 0.5 * u, 5, Dab::Trim, &|_| CHEST);
+        cord(k, &[p(-1.0, 36.0, 1.0), p(-3.4, 32.0, 1.6), p(-0.6, 29.0, -1.8), p(-3.2, 25.0, -1.2), p(-2.0, 21.4, 0.0)], 0.36 * u, 5, Dab::Wire, &|_| CHEST);
     }
     let top = q(37.4, 5.2, 3.4, 1.3);
     cased(k, CABINET, &[(0.0, top), (1.0, q(36.6, 6.2, 4.3, 1.5)), (18.6, q(21.0, 6.2, 4.3, 1.5)), (20.0, q(19.6, 4.8, 3.2, 1.2))], CHEST);
@@ -884,8 +885,8 @@ fn stand(k: &mut Kit) {
         k.block(c + v3(0.0, s * 2.6, 1.0) * u, Vec3::new(3.8, 1.1, 1.6) * u, Quat::IDENTITY, 0.25 * u, Dab::Second, CHEST);
     }
     // the line, from her to the glass, and from the glass to whoever it is
-    k.hose(&[p(4.6, 37.2, -3.0), p(5.4, 34.4, -5.8), p(1.6, 34.8, -7.0), p(-2.8, 36.6, -6.8), p(-3.5, 34.0, -5.9)], 0.40 * u, Dab::Trim, &|_| CHEST);
-    k.hose(&[p(-3.5, 22.4, -5.9), p(-3.0, 18.2, -6.6), p(1.4, 16.2, -5.8), p(5.2, 18.6, -3.4), p(6.6, 24.0, -1.6), p(6.6, 31.0, -0.6)], 0.40 * u, Dab::Trim, &|_| CHEST);
+    cord(k, &[p(4.6, 37.2, -3.0), p(5.4, 34.4, -5.8), p(1.6, 34.8, -7.0), p(-2.8, 36.6, -6.8), p(-3.5, 34.0, -5.9)], 0.40 * u, 5, Dab::Trim, &|_| CHEST);
+    cord(k, &[p(-3.5, 22.4, -5.9), p(-3.0, 18.2, -6.6), p(1.4, 16.2, -5.8), p(5.2, 18.6, -3.4), p(6.6, 24.0, -1.6), p(6.6, 31.0, -0.6)], 0.40 * u, 5, Dab::Trim, &|_| CHEST);
     // ---- a printer, and what it has to say about how somebody is
     k.block(p(2.6, 25.6, -4.7), Vec3::new(5.0, 2.8, 1.6) * u, Quat::IDENTITY, 0.35 * u, Dab::Second, CHEST);
     k.plate(p(2.6, 25.0, -5.54), Vec3::new(3.8, 0.4, 0.1) * u, Quat::IDENTITY, Dab::Black, CHEST);
@@ -918,7 +919,7 @@ fn stand(k: &mut Kit) {
             pane(k, c + v3(0.0, -0.4 * u, z * 1.24 * u), Vec3::NEG_X * -z, Vec3::Y, (3.9 * u, 6.0 * u), SACKS[i], CHEST);
         }
         k.hub(c - Vec3::Y * 4.4 * u, Vec3::Y, 0.42 * u, 1.4 * u, 8, Dab::Second, Dab::Second, CHEST);
-        k.hose(&[c - Vec3::Y * 5.0 * u, c + v3(-s * 0.4, -8.0, 0.6) * u, c + v3(-s * 2.0, -14.0, 0.8) * u, c + v3(-s * 3.4, -17.4, -1.4) * u, c + v3(-s * 3.2, -17.2, -4.4) * u], 0.24 * u, if i == 0 { Dab::Trim } else { Dab::Own }, &|_| CHEST);
+        cord(k, &[c - Vec3::Y * 5.0 * u, c + v3(-s * 0.4, -8.0, 0.6) * u, c + v3(-s * 2.0, -14.0, 0.8) * u, c + v3(-s * 3.4, -17.4, -1.4) * u, c + v3(-s * 3.2, -17.2, -4.4) * u], 0.24 * u, 5, if i == 0 { Dab::Trim } else { Dab::Own }, &|_| CHEST);
     }
     // a lamp on top of it all, that can be seen from the other end of the ward
     k.hub(p(0.0, 60.0, 7.0), Vec3::Y, 1.1 * u, 0.8 * u, 10, Dab::JointDark, Dab::JointDark, CHEST);
@@ -982,7 +983,7 @@ fn reach(k: &mut Kit) {
     k.hub(a.wrist + Vec3::Y * 0.2 * u, Vec3::Y, 0.95 * u, 0.8 * u, 10, Dab::Second, Dab::Second, W::one(ha));
     // the line: along the outside of it, under two bits of tape
     let o = |v: Vec3, z: f32| v + v3(side * 1.15, 0.0, z) * u;
-    k.hose(&[o(a.shoulder, -0.8), o(a.shoulder.lerp(a.elbow, 0.5), -1.0), o(a.elbow, -1.5), o(a.elbow.lerp(a.wrist, 0.5), -0.6), o(a.wrist, -0.6), a.wrist + v3(side * 0.6, -1.8, -1.3 * fore) * u], 0.30 * u, Dab::Trim, &move |t| if t < 0.38 { W::one(up) } else if t < 0.80 { W::one(fo) } else { W::one(ha) });
+    cord(k, &[o(a.shoulder, -0.8), o(a.shoulder.lerp(a.elbow, 0.5), -1.0), o(a.elbow, -1.5), o(a.elbow.lerp(a.wrist, 0.5), -0.6), o(a.wrist, -0.6), a.wrist + v3(side * 0.6, -1.8, -1.3 * fore) * u], 0.30 * u, 5, Dab::Trim, &move |t| if t < 0.38 { W::one(up) } else if t < 0.80 { W::one(fo) } else { W::one(ha) });
     for (c, w) in [(a.shoulder.lerp(a.elbow, 0.34), up), (a.elbow.lerp(a.wrist, 0.62), fo)] {
         k.block(o(c, -0.7) - Vec3::X * side * 0.2 * u, Vec3::new(0.7, 1.1, 1.8) * u, Quat::IDENTITY, 0.15 * u, Dab::ShellLight, W::one(w));
     }
@@ -1059,7 +1060,7 @@ pub(super) fn kidney_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
                 // the paper has squares on it, and over them goes the line
                 let beat = (y % 10) as f32;
                 let at = 4.5 + if beat == 4.0 { 3.6 } else if beat == 5.0 { -3.0 } else if beat == 8.0 { 1.2 } else { 0.0 };
-                if (x as f32 - at).abs() < 0.8 || beat == 4.0 && x > 4 && x < 9 || beat == 5.0 && x < 5 && x > 0 { black } else if x % 3 == 0 || y % 3 == 0 { Ink::new(Rgb::hex(0xF0C4C0), Stuff::Plastic) } else { white }
+                if (x as f32 - at).abs() < 0.55 || beat == 4.0 && x > 4 && x < 9 || beat == 5.0 && x < 5 && x > 0 { black } else if x % 3 == 0 || y % 3 == 0 { Ink::new(Rgb::hex(0xF0C4C0), Stuff::Plastic) } else { white }
             });
             for (n, s) in SACKS.into_iter().enumerate() {
                 field(c, q, s, 0.0, true, &|x, y| {

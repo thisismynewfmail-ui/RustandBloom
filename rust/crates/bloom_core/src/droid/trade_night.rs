@@ -18,10 +18,10 @@ use std::f32::consts::{PI, TAU};
 
 /// A cabinet as they were cast in the good years, on castors, because the police used to come.
 pub(super) static BANDIT: Mould = Mould {
-    torso: &[[0.0, 7.4, 5.2, 5.2], [1.0, 8.0, 5.8, 5.8], [15.4, 8.0, 5.8, 5.8], [16.6, 8.8, 6.8, 6.6], [20.0, 8.8, 6.8, 6.6]],
+    torso: &[[0.0, 7.2, 5.0, 5.0], [0.8, 7.8, 5.7, 5.7], [12.0, 7.8, 5.7, 5.7], [12.8, 5.2, 4.2, 4.2], [16.6, 5.4, 4.4, 4.4], [17.4, 8.2, 6.3, 6.3], [20.0, 8.4, 6.5, 6.5]],
     arm: &[[0.0, 1.6, 1.9], [4.0, 1.0, 1.1], [16.0, 0.9, 1.0], [20.0, 1.2, 1.3]],
     leg: &[[0.0, 0.8, 0.8, 0.8, 6.4], [12.5, 0.8, 0.8, 0.8, 6.4], [24.0, 0.8, 0.8, 0.8, 6.4], [26.0, 0.8, 0.8, 0.8, 6.4]],
-    head: [16.6, 21.5, 11.0], shoulder: 31.0, hip: 7.6, crotch: 4.0, knee: 2.0, ankle: 6.4, joint: 4.2, elbow: 11.8, wrist: 19.0, hand: 4.4, reach: 10.0, foot: [12.6, 3.0], neck: 1.8,
+    head: [15.4, 20.0, 10.2], shoulder: 31.0, hip: 7.6, crotch: 4.0, knee: 2.0, ankle: 6.4, joint: 4.2, elbow: 11.8, wrist: 19.0, hand: 4.4, reach: 10.0, foot: [12.6, 3.0], neck: 1.8,
 };
 const CARCASS: Unwrap = Unwrap { x: 0.0, y: 20.0, front: 14.0, side: 10.0 };
 const PAYS: Cut = (50, 20, 13, 9);
@@ -93,13 +93,13 @@ fn reels(k: &mut Kit) {
     }
     // ---- a coin on top, as large as a saucer, so that there is no mistaking what she is about
     if !lost(k, 40, 2.5) {
-        let c = p(0.0, 12.6, -1.2);
+        let c = p(0.0, 13.1, -1.2);
         k.hub(c, Vec3::Z, 1.75 * g, 0.7 * g, 14, Dab::Joint, Dab::Joint, HEAD);
         ring(k, c, Vec3::Z, 1.75 * g, 0.24 * g, 0.86 * g, 14, Dab::Joint, HEAD);
         for z in [-1.0f32, 1.0] {
             pane(k, c + Vec3::Z * z * 0.37 * g, Vec3::NEG_X * -z, Vec3::Y, (2.4 * g, 2.4 * g), COIN, HEAD);
         }
-        k.block(p(0.0, 11.3, -1.2), Vec3::new(2.4, 0.8, 1.2) * g, Quat::IDENTITY, 0.2 * g, Dab::Joint, HEAD);
+        k.block(p(0.0, 11.5, -1.2), Vec3::new(2.2, 0.9, 1.1) * g, Quat::IDENTITY, 0.2 * g, Dab::Joint, HEAD);
     }
     // the turntable
     k.hull(o, Quat::IDENTITY, &[[0.9 * g, 4.4 * g, 2.8 * g, 0.0, 0.2 * g], [0.5 * g, 4.6 * g, 3.0 * g, 0.0, 0.2 * g], [0.2 * g, 3.4 * g, 2.6 * g, 0.0, 0.1 * g]], 0.3, Dab::JointDark, &|_| HEAD);
@@ -115,53 +115,58 @@ fn carcass(k: &mut Kit) {
         castor(k, c, 4.4 * u, c.y, 1.4 * u, Dab::JointDark, w);
         castor(k, p(s * 6.4, 1.92, 5.3), 4.4 * u, 1.92 * u, 1.4 * u, Dab::JointDark, LEVEL);
     }
-    // ---- a plinth, black, with a chrome strip to kick
-    k.hull(Vec3::ZERO, Quat::IDENTITY, &[[8.6 * u, 8.2 * u, 6.2 * u, 0.0, 0.0], [8.0 * u, 8.9 * u, 6.9 * u, 0.0, 0.0], [4.8 * u, 8.9 * u, 6.9 * u, 0.0, 0.0], [4.2 * u, 8.4 * u, 6.4 * u, 0.0, 0.0]], 0.22, Dab::Black, &|_| CHEST);
-    k.band(&q(6.2, 8.9, 6.9, 1.5), 0.16 * u, 0.8 * u, Dab::Joint, CHEST);
+    // ---- a plinth to kick, and a stand with a waist to it, so that she is looked in the eye
+    k.hull(Vec3::ZERO, Quat::IDENTITY, &[[7.8 * u, 6.0 * u, 4.8 * u, 0.0, 0.0], [7.0 * u, 8.0 * u, 6.1 * u, 0.0, 0.0], [6.4 * u, 8.4 * u, 6.5 * u, 0.0, 0.0], [4.8 * u, 8.4 * u, 6.5 * u, 0.0, 0.0], [4.2 * u, 7.9 * u, 6.0 * u, 0.0, 0.0]], 0.22, Dab::Black, &|_| CHEST);
+    k.band(&q(5.7, 8.4, 6.5, 1.4), 0.16 * u, 0.7 * u, Dab::Joint, CHEST);
+    k.hull(Vec3::ZERO, Quat::IDENTITY, &[[13.6 * u, 6.6 * u, 5.0 * u, 0.0, 0.0], [12.6 * u, 5.0 * u, 3.9 * u, 0.0, 0.0], [9.4 * u, 4.8 * u, 3.7 * u, 0.0, 0.0], [7.6 * u, 5.8 * u, 4.6 * u, 0.0, 0.0]], 0.22, Dab::Shell, &|_| CHEST);
+    for (y, w, d) in [(12.4f32, 5.05f32, 3.95f32), (11.4, 4.95, 3.85), (10.4, 4.9, 3.8)] {
+        k.band(&q(y, w, d, 0.85), 0.14 * u, 0.34 * u, Dab::Joint, CHEST);
+    }
     // ---- the carcass, and what is in it: a bucket that is never quite full
     if shell::open(&k.l) {
-        cage(k, (7.0 * u, 4.8 * u, 4.8 * u), (8.4 * u, 30.2 * u), 0.6 * u, CHEST);
-        k.lathe(p(0.0, 0.0, 0.6), Quat::IDENTITY, &[(17.6, 4.4), (17.2, 4.2), (10.0, 2.8)].map(|(y, r)| (y * u, r * u)), 10, Dab::Bone, CHEST);
-        k.hub(p(0.0, 17.2, 0.6), Vec3::Y, 4.0 * u, 0.6 * u, 10, Dab::Joint, Dab::Joint, CHEST);
-        for (x, y, r, a) in [(-3.6f32, 24.0f32, 2.6f32, Vec3::Z), (0.6, 25.6, 3.1, Vec3::Z), (4.0, 23.4, 2.2, Vec3::Z)] {
+        cage(k, (6.9 * u, 4.8 * u, 4.8 * u), (13.6 * u, 30.2 * u), 0.6 * u, CHEST);
+        k.lathe(p(0.0, 0.0, 0.6), Quat::IDENTITY, &[(20.4, 4.2), (20.0, 4.0), (14.0, 2.8)].map(|(y, r)| (y * u, r * u)), 10, Dab::Bone, CHEST);
+        k.hub(p(0.0, 20.0, 0.6), Vec3::Y, 3.9 * u, 0.6 * u, 10, Dab::Joint, Dab::Joint, CHEST);
+        for (x, y, r, a) in [(-3.6f32, 25.0f32, 2.4f32, Vec3::Z), (0.6, 26.4, 2.8, Vec3::Z), (4.0, 24.6, 2.1, Vec3::Z)] {
             k.cog(p(x, y, -1.4), a, r * u, 0.8 * u, 10, Dab::JointDark, CHEST);
         }
-        k.coil(p(-5.0, 28.0, 1.0), p(-5.0, 18.6, 1.0), 0.8 * u, 9.0, 0.24 * u, Dab::Bone, CHEST);
+        k.coil(p(-5.0, 28.6, 1.0), p(-5.0, 20.6, 1.0), 0.8 * u, 8.0, 0.24 * u, Dab::Bone, CHEST);
     }
-    let top = q(30.8, 7.2, 5.0, 1.0);
-    cased(k, CARCASS, &[(0.0, top), (0.8, q(30.0, 8.0, 5.8, 1.2)), (20.0, q(8.4, 8.0, 5.8, 1.2))], CHEST);
+    let top = q(30.8, 7.0, 4.9, 1.0);
+    cased(k, CARCASS, &[(0.0, top), (0.8, q(30.0, 7.8, 5.7, 1.2)), (19.2, q(14.2, 7.8, 5.7, 1.2)), (20.0, q(13.4, 6.8, 4.9, 1.0))], CHEST);
     k.lid_of(&top, 0.0, true, Dab::JointDark, CHEST);
+    k.lid_of(&q(13.4, 6.8, 4.9, 1.0), 0.0, false, Dab::ShellDark, CHEST);
     // fins at both corners, that go up like organ pipes
     for s in [1.0f32, -1.0] {
-        for (i, (x, y)) in [(7.6f32, 29.6f32), (6.7, 28.4), (5.8, 27.2)].into_iter().enumerate() {
-            k.hull(p(s * x, 0.0, -5.9 - 0.12 * i as f32), Quat::IDENTITY, &[[y * u, 0.20 * u, 0.24 * u, 0.0, 0.3 * u], [(y - 0.9) * u, 0.36 * u, 0.62 * u, 0.0, 0.0], [8.8 * u, 0.36 * u, 0.62 * u, 0.0, 0.0]], 0.3, Dab::Joint, &|_| CHEST);
+        for (i, (x, y)) in [(7.5f32, 30.6f32), (6.7, 29.6), (5.9, 28.6)].into_iter().enumerate() {
+            k.hull(p(s * x, 0.0, -5.8 - 0.12 * i as f32), Quat::IDENTITY, &[[y * u, 0.18 * u, 0.24 * u, 0.0, 0.3 * u], [(y - 0.9) * u, 0.34 * u, 0.62 * u, 0.0, 0.0], [(14.6 + 0.5 * i as f32) * u, 0.34 * u, 0.62 * u, 0.0, 0.0], [(13.8 + 0.5 * i as f32) * u, 0.18 * u, 0.24 * u, 0.0, 0.3 * u]], 0.3, Dab::Joint, &|_| CHEST);
         }
     }
     // ---- what she pays, and for what
-    k.block(p(0.0, 23.0, -5.9), Vec3::new(10.2, 6.6, 0.8) * u, Quat::IDENTITY, 0.25 * u, Dab::Joint, CHEST);
-    pane(k, p(0.0, 23.0, -6.34), Vec3::NEG_X, Vec3::Y, (9.2 * u, 5.7 * u), PAYS, CHEST);
+    k.block(p(0.0, 23.6, -5.8), Vec3::new(9.8, 5.6, 0.8) * u, Quat::IDENTITY, 0.25 * u, Dab::Joint, CHEST);
+    pane(k, p(0.0, 23.6, -6.24), Vec3::NEG_X, Vec3::Y, (8.9 * u, 4.8 * u), PAYS, CHEST);
     // where it goes in, and a button for when it sticks
-    k.hub(p(-3.2, 28.0, -5.9), Vec3::Z, 1.3 * u, 0.8 * u, 10, Dab::Joint, Dab::Joint, CHEST);
-    k.plate(p(-3.2, 28.0, -6.34), Vec3::new(0.34, 1.7, 0.1) * u, Quat::IDENTITY, Dab::Black, CHEST);
+    k.hub(p(-3.2, 28.2, -5.8), Vec3::Z, 1.2 * u, 0.8 * u, 10, Dab::Joint, Dab::Joint, CHEST);
+    k.plate(p(-3.2, 28.2, -6.24), Vec3::new(0.34, 1.6, 0.1) * u, Quat::IDENTITY, Dab::Black, CHEST);
     for (x, d) in [(0.4f32, Dab::Trim), (3.0, Dab::Glow)] {
-        k.hub(p(x, 28.0, -6.0), Vec3::Z, 0.85 * u, 0.8 * u, 8, Dab::JointDark, d, CHEST);
-        k.hub(p(x, 28.0, -6.4), Vec3::Z, 0.62 * u, 0.4 * u, 8, d, d, CHEST);
+        k.hub(p(x, 28.2, -5.9), Vec3::Z, 0.85 * u, 0.8 * u, 8, Dab::JointDark, d, CHEST);
+        k.hub(p(x, 28.2, -6.3), Vec3::Z, 0.62 * u, 0.4 * u, 8, d, d, CHEST);
     }
     // ---- where it comes out: a cup, polished by hands, with a little left in it that was somebody's
-    k.block(p(0.0, 17.8, -5.8), Vec3::new(7.6, 3.0, 0.9) * u, Quat::IDENTITY, 0.3 * u, Dab::Joint, CHEST);
-    k.block(p(0.0, 17.6, -6.2), Vec3::new(4.6, 1.8, 0.4) * u, Quat::IDENTITY, 0.15 * u, Dab::Black, CHEST);
-    k.hull(p(0.0, 12.6, -7.0), Quat::IDENTITY, &[[2.6 * u, 4.6 * u, 2.6 * u, 0.0, -0.4 * u], [2.2 * u, 4.8 * u, 2.8 * u, 0.0, -0.4 * u], [-0.4 * u, 4.0 * u, 2.0 * u, 0.0, 0.0], [-1.8 * u, 2.4 * u, 1.0 * u, 0.0, 0.6 * u]], 0.34, Dab::Joint, &|_| CHEST);
-    k.hull(p(0.0, 15.24, -7.4), Quat::IDENTITY, &[[0.0, 4.2 * u, 2.2 * u, 0.0, 0.0], [-0.1 * u, 4.2 * u, 2.2 * u, 0.0, 0.0]], 0.34, Dab::Black, &|_| CHEST);
+    k.block(p(0.0, 19.2, -5.7), Vec3::new(7.4, 2.4, 0.9) * u, Quat::IDENTITY, 0.3 * u, Dab::Joint, CHEST);
+    k.block(p(0.0, 19.0, -6.1), Vec3::new(4.6, 1.5, 0.4) * u, Quat::IDENTITY, 0.15 * u, Dab::Black, CHEST);
+    k.hull(p(0.0, 15.0, -6.9), Quat::IDENTITY, &[[2.6 * u, 4.6 * u, 2.6 * u, 0.0, -0.4 * u], [2.2 * u, 4.8 * u, 2.8 * u, 0.0, -0.4 * u], [-0.4 * u, 4.0 * u, 2.0 * u, 0.0, 0.0], [-1.8 * u, 2.4 * u, 1.0 * u, 0.0, 0.6 * u]], 0.34, Dab::Joint, &|_| CHEST);
+    k.hull(p(0.0, 17.64, -7.3), Quat::IDENTITY, &[[0.0, 4.2 * u, 2.2 * u, 0.0, 0.0], [-0.1 * u, 4.2 * u, 2.2 * u, 0.0, 0.0]], 0.34, Dab::Black, &|_| CHEST);
     let n = if lost(k, 50, 1.0) { 2 } else { 7 };
     for i in 0..n {
         let (a, b, t) = (k.r.f32() - 0.5, k.r.f32() - 0.5, k.r.f32());
-        k.hub(p(a * 5.6, 15.4 + 0.22 * i as f32 * 0.6, -7.4 + b * 2.4), v3(a * 0.7, 1.0, b * 0.8), 0.85 * u, 0.26 * u, 8, Dab::Trim, if t < 0.5 { Dab::Trim } else { Dab::Joint }, CHEST);
+        k.hub(p(a * 5.6, 17.8 + 0.13 * i as f32, -7.3 + b * 2.4), v3(a * 0.7, 1.0, b * 0.8), 0.85 * u, 0.26 * u, 8, Dab::Trim, if t < 0.5 { Dab::Trim } else { Dab::Joint }, CHEST);
     }
     // ---- cherries down either side of her, and a door at the back with a good lock
     for s in [1.0f32, -1.0] {
-        pane(k, p(s * 8.05, 17.4, 0.0), Vec3::Z * s, Vec3::Y, (8.4 * u, 13.4 * u), CHERRIES, CHEST);
+        pane(k, p(s * 7.85, 22.0, 0.0), Vec3::Z * s, Vec3::Y, (8.2 * u, 12.8 * u), CHERRIES, CHEST);
     }
-    k.hub(p(4.6, 21.0, 5.9), Vec3::Z, 0.9 * u, 0.6 * u, 8, Dab::Joint, Dab::Black, CHEST);
+    k.hub(p(4.6, 22.0, 5.8), Vec3::Z, 0.9 * u, 0.6 * u, 8, Dab::Joint, Dab::Black, CHEST);
     let y = k.s.chin;
     k.cone(p(0.0, 31.2, 0.2), p(0.0, 30.4, 0.2), 2.6 * u, 3.6 * u, 12, Dab::Joint, Dab::Joint, CHEST);
     if k.bare[0] {
@@ -169,7 +174,7 @@ fn carcass(k: &mut Kit) {
     } else {
         k.hub(v3(0.0, (y + 31.0 * u) * 0.5 + 0.2 * u, 0.2 * u), Vec3::Y, 1.6 * u, y - 30.6 * u + 0.8 * u, 12, Dab::JointDark, Dab::JointDark, W::one(B::Neck));
     }
-    shoulders(k, 7.9 * u, 1.9 * u, Dab::Trim, CHEST);
+    shoulders(k, 7.7 * u, 1.9 * u, Dab::Trim, CHEST);
 }
 
 /// The one everybody knows about: a drum with a ratchet in it, a bar as thick as a thumb, and a red ball that has been held
@@ -194,7 +199,7 @@ fn lever(k: &mut Kit) {
     k.hub(a.wrist - Vec3::Y * 3.95 * g, Vec3::Y, 0.5 * g, 0.4 * g, 8, Dab::Joint, Dab::Joint, W::one(ha));
     // two claws that come out of it, when there is something to be picked up
     for z in [-1.0f32, 1.0] {
-        k.hose(&[a.wrist + v3(0.0, -1.2, z * 1.95) * g, a.wrist + v3(0.0, -2.8, z * 2.45) * g, a.wrist + v3(0.0, -4.2, z * 1.9) * g, a.wrist + v3(0.0, -4.9, z * 0.9) * g], 0.26 * g, Dab::Joint, &|_| W::one(fi));
+        cord(k, &[a.wrist + v3(0.0, -1.2, z * 1.95) * g, a.wrist + v3(0.0, -2.8, z * 2.45) * g, a.wrist + v3(0.0, -4.2, z * 1.9) * g, a.wrist + v3(0.0, -4.9, z * 0.9) * g], 0.26 * g, 5, Dab::Joint, &|_| W::one(fi));
     }
 }
 /// And the other one, that is not an arm at all. It is for your glass, and what you are smoking.
@@ -272,7 +277,7 @@ pub(super) fn nickel_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
             round(c, q, CARCASS, 20, 0.3, &|s| {
                 match s.side {
                     // cream enamel between the fins, and black behind the cup
-                    0 => if s.m.abs() > 8 { red } else if s.y > 22 && s.y < 39 { if (s.m + 40) % 4 == 0 { black.lit(1.6) } else { black } } else { cream },
+                    0 => if s.m.abs() > 8 { red } else if s.y > 24 && s.y < 39 { if (s.m + 40) % 4 == 0 { black.lit(1.6) } else { black } } else { cream },
                     2 => { let d = line(s.m, s.y, (-10, 5, 20, 30)); if shell::written("CASH", s.m + 7, s.y - 12) || shell::written("ONLY", s.m + 7, s.y - 19) { cream } else { black.lit(1.4).seam(d + 0.1) } }
                     _ => red,
                 }
@@ -557,7 +562,7 @@ fn stair(k: &mut Kit) {
     }
     k.rod(p(-5.2, 27.0, 0.0), p(5.2, 27.0, 0.0), 0.75 * u, Dab::Shell, CHEST);
     for s in [1.0f32, -1.0] {
-        k.hose(&[p(s * 1.0, 15.0, 0.2), p(s * 3.6, 16.4, 0.2), p(s * 4.0, 19.8, 0.2), p(s * 1.7, 21.6, 0.2), p(s * 1.4, 24.0, 0.2), p(s * 3.8, 25.4, 0.2), p(s * 4.6, 26.6, 0.2)], 0.38 * u, Dab::Shell, &|_| CHEST);
+        cord(k, &[p(s * 1.0, 15.0, 0.2), p(s * 3.6, 16.4, 0.2), p(s * 4.0, 19.8, 0.2), p(s * 1.7, 21.6, 0.2), p(s * 1.4, 24.0, 0.2), p(s * 3.8, 25.4, 0.2), p(s * 4.6, 26.6, 0.2)], 0.38 * u, 5, Dab::Shell, &|_| CHEST);
         k.ball(p(s * 3.6, 17.9, 0.2), Vec3::splat(0.62 * u), Dab::Shell, CHEST);
     }
     // ---- the box. One coin, one light; and it opens for nobody it has not met
@@ -585,7 +590,7 @@ fn stair(k: &mut Kit) {
     }
     strap(k, p(r, y + 0.3, cz), p(-r, y + 0.3, cz), Vec3::Z, 2.0 * u, 0.5 * u, Dab::Shell, CHEST);
     for s in [1.0f32, -1.0] {
-        k.hose(&[p(s * 1.0, 13.6, -1.4), p(s * 2.6, 13.2, -5.0), p(s * 3.6, 14.4, -8.4), p(s * 3.8, 16.2, -9.6)], 0.40 * u, Dab::Shell, &|_| CHEST);
+        cord(k, &[p(s * 1.0, 13.6, -1.4), p(s * 2.6, 13.2, -5.0), p(s * 3.6, 14.4, -8.4), p(s * 3.8, 16.2, -9.6)], 0.40 * u, 5, Dab::Shell, &|_| CHEST);
     }
     for i in 0..11 {
         let (a, q) = ((i as f32 / 10.0 - 0.5) * 2.7, if i % 2 == 0 { 0.80 } else { 0.50 });
@@ -627,7 +632,7 @@ fn stair(k: &mut Kit) {
         }
         for t in [0.12f32, 0.5, 0.88] {
             let c = at(t);
-            k.hose(&[c - Vec3::Y * 0.2 * u, c * v3(0.86, 1.0, 0.86) - Vec3::Y * 3.0 * u, v3(c.x * 0.34, 13.6 * u, c.z * 0.40)], 0.36 * u, Dab::Shell, &|_| CHEST);
+            cord(k, &[c - Vec3::Y * 0.2 * u, c * v3(0.86, 1.0, 0.86) - Vec3::Y * 3.0 * u, v3(c.x * 0.34, 13.6 * u, c.z * 0.40)], 0.36 * u, 5, Dab::Shell, &|_| CHEST);
         }
     }
     // what it has with it for tomorrow, in a tin at its back
@@ -669,7 +674,7 @@ fn taper(k: &mut Kit) {
     let [_, _, _, ha, fi, th] = a.upper;
     let (w, h) = (a.wrist, W::one(ha));
     // a dish with a ring to it, and in the dish the one that all the others are lit from
-    k.hose(&[w + Vec3::Y * 0.2 * u, w + v3(0.0, -1.6, 0.3) * g, w + v3(0.0, -2.6, -0.8) * g, w + v3(0.0, -2.5, -2.4) * g], 0.42 * g, Dab::Shell, &|_| h);
+    cord(k, &[w + Vec3::Y * 0.2 * u, w + v3(0.0, -1.6, 0.3) * g, w + v3(0.0, -2.6, -0.8) * g, w + v3(0.0, -2.5, -2.4) * g], 0.42 * g, 5, Dab::Shell, &|_| h);
     let c = w + v3(0.0, -2.4, -3.6) * g;
     k.lathe(c, Quat::IDENTITY, &[(0.5, 1.9), (0.3, 2.0), (-0.1, 1.2), (-0.3, 0.8)].map(|(y, r)| (y * g, r * g)), 10, Dab::Joint, h);
     candle(k, c + Vec3::Y * 0.1 * g, 0.52 * g, 3.6 * g, true, h);
@@ -684,7 +689,7 @@ fn snuffer(k: &mut Kit) {
     let (u, g) = (k.k, a.hand / 4.6);
     let [_, _, _, ha, fi, _] = a.upper;
     let (w, h, f) = (a.wrist, W::one(ha), W::one(fi));
-    k.hose(&[w + Vec3::Y * 0.2 * u, w + v3(0.0, -1.4, 0.0) * g, w + v3(0.0, -2.2, -1.0) * g, w + v3(0.0, -1.8, -2.4) * g, w + v3(0.0, -2.4, -3.2) * g], 0.34 * g, Dab::Joint, &|_| h);
+    cord(k, &[w + Vec3::Y * 0.2 * u, w + v3(0.0, -1.4, 0.0) * g, w + v3(0.0, -2.2, -1.0) * g, w + v3(0.0, -1.8, -2.4) * g, w + v3(0.0, -2.4, -3.2) * g], 0.34 * g, 5, Dab::Joint, &|_| h);
     let c = w + v3(0.0, -2.5, -3.2) * g;
     k.hub(c, Vec3::X, 0.45 * g, 1.0 * g, 8, Dab::Joint, Dab::Joint, h);
     // a little bell without a clapper: what it rings for is nothing
@@ -739,7 +744,11 @@ pub(super) fn wick_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
     });
     tones(c, q, seat, 1, 0x9C7A3C);
     if seat == Seat::Torso {
-        swatches(c, q, seat, 2, &[(0xC0242C, Stuff::Lamp), (0x2E5AB0, Stuff::Lamp), (0x4A1E20, Stuff::Glass)]);
+        // glasses: nearest the flame one sees the light in them, and at the foot of them only the colour
+        for (i, (low, high)) in [(0x8E1420u32, 0xFF6A3Cu32), (0x1C3A86, 0x6AA4F0)].into_iter().enumerate() {
+            field(c, q, spare(seat, 2 + i as i32), 0.0, true, &|_, y| Ink::new(Rgb::hex(low).lerp(Rgb::hex(high), (y as f32 / 3.4).min(1.0).powf(1.4)), Stuff::Lamp));
+        }
+        swatches(c, q, seat, 4, &[(0x4A1E20, Stuff::Glass)]);
     }
 }
 

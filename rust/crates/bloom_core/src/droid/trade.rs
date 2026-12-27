@@ -152,6 +152,40 @@ pub(super) fn rail(k: &mut Kit, p: &[Vec3], r: f32, d: Dab, w: W) {
     }
 }
 
+/// A cord through some points, `n` sides to it. (The bench's own hose is pinched wherever it turns from lying to hanging, and
+/// most of what these have on them hangs.) `w` says what carries it, 0 at the beginning .. 1 at the end.
+pub(super) fn cord(k: &mut Kit, p: &[Vec3], r: f32, n: usize, d: Dab, w: &dyn Fn(f32) -> W) {
+    let m = (p.len() - 1) * 3;
+    let at = |t: f32| {
+        let x = t.clamp(0.0, 1.0) * (p.len() - 1) as f32;
+        let i = (x.floor() as usize).min(p.len() - 2);
+        let g = |j: i64| p[j.clamp(0, p.len() as i64 - 1) as usize];
+        let (a, b, c, e, f) = (g(i as i64 - 1), g(i as i64), g(i as i64 + 1), g(i as i64 + 2), x - i as f32);
+        ((b * 2.0) + (c - a) * f + (a * 2.0 - b * 5.0 + c * 4.0 - e) * f * f + (b * 3.0 - a - c * 3.0 + e) * f * f * f) * 0.5
+    };
+    let uv = k.dab(d);
+    let mut side = Vec3::ZERO;
+    let mut rings: Vec<Vec<Vec3>> = Vec::with_capacity(m + 1);
+    for i in 0..=m {
+        let t = i as f32 / m as f32;
+        let dir = (at(t + 0.02) - at(t - 0.02)).normalize_or(Vec3::Y);
+        // (which way its side looked a moment ago, as nearly as that still goes)
+        side = (if i == 0 { dir.any_orthonormal_vector() } else { side - dir * side.dot(dir) }).normalize_or(Vec3::X);
+        let up = side.cross(dir);
+        rings.push((0..n).map(|j| { let a = j as f32 / n as f32 * TAU; at(t) + (side * a.cos() + up * a.sin()) * r }).collect());
+    }
+    for i in 0..m {
+        let (ta, tb) = (i as f32 / m as f32, (i + 1) as f32 / m as f32);
+        let (v0, v1) = ((i % 6) as f32, (i % 6) as f32 + 0.95);
+        for j in 0..n {
+            let e = (j + 1) % n;
+            let (u0, u1) = (j as f32 * 6.6 / n as f32, (j + 1) as f32 * 6.6 / n as f32);
+            let q = |p: Vec3, u: f32, v: f32, t: f32| V { p, uv: uv + Vec2::new(u, v), w: w(t), c: WHITE };
+            k.b.quad(q(rings[i][j], u0, v0, ta), q(rings[i + 1][j], u0, v1, tb), q(rings[i + 1][e], u1, v1, tb), q(rings[i][e], u1, v0, ta));
+        }
+    }
+}
+
 /// What there is between a tyre and what it turns on.
 #[derive(Clone, Copy)]
 pub(super) enum Hub {
@@ -205,7 +239,7 @@ pub(super) fn castor(k: &mut Kit, c: Vec3, top: f32, r: f32, wide: f32, d: Dab, 
         strap(k, c + v3(s * wide * 0.72, r * 1.2, 0.0), c + v3(s * wide * 0.72, -r * 0.1, 0.0), Vec3::X, r * 0.62, wide * 0.18, d, LEVEL);
     }
     k.plate(c + v3(0.0, r * 1.28, 0.0), Vec3::new(wide * 1.62, r * 0.24, r * 0.86), Quat::IDENTITY, d, LEVEL);
-    k.hub(v3(c.x, (c.y + r * 1.3 + top) * 0.5, c.z), Vec3::Y, r * 0.34, (top - c.y - r * 1.3).max(0.1), 8, Dab::JointDark, Dab::JointDark, LEVEL);
+    k.hub(v3(c.x, (c.y + r * 1.3 + top) * 0.5, c.z), Vec3::Y, r * 0.27, (top - c.y - r * 1.3).max(0.1), 8, Dab::JointDark, Dab::JointDark, LEVEL);
 }
 
 /// The living face on something round, or as nearly so as `n` sides go: half as wide and half as high as `r`, its middle
@@ -321,7 +355,8 @@ pub(super) fn tone(q: &Coat, col: u32, r: usize) -> Ink {
     let ([l, a, b], old) = (Rgb::hex(col).lab(), shell::age(q.l));
     let (up, much) = [(0.150f32, 0.78f32), (0.115, 0.92), (0.06, 1.02), (0.0, 1.06), (-0.085, 1.02), (-0.16, 0.95), (-0.235, 0.88), (-0.15, 0.72)][r.min(7)];
     let k = much - 0.05 * old;
-    Ink::new(Rgb::from_lab([(l + up - 0.022 * old).clamp(0.05, 0.97), a * k + if up < 0.0 { 0.012 } else { 0.0 }, b * k]), Stuff::Enamel)
+    // (the lighter, the yellower: it is the red that goes first)
+    Ink::new(Rgb::from_lab([(l + up - 0.022 * old).clamp(0.05, 0.97), a * k * (1.0 - 3.4 * up.max(0.0)) + if up < 0.0 { 0.012 } else { 0.0 }, b * k]), Stuff::Enamel)
 }
 /// All of them in a swatch, for `polished`.
 pub(super) fn tones(c: &mut Canvas, q: &Coat, seat: Seat, i: i32, col: u32) {

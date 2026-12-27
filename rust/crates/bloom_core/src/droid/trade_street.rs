@@ -351,7 +351,7 @@ pub(super) static POST: Mould = Mould {
     head: [13.6, 15.4, 8.0], shoulder: 36.6, hip: 8.0, crotch: 5.0, knee: 2.9, ankle: 4.6, joint: 2.9, elbow: 12.0, wrist: 20.4, hand: 5.4, reach: 8.2, foot: [14.0, 4.0], neck: 2.0,
 };
 const PILLAR: Unwrap = Unwrap { x: 0.0, y: 20.0, front: 12.0, side: 10.0 };
-const SKIRT: Unwrap = Unwrap { x: 44.0, y: 20.0, front: 22.0, side: 20.0 };
+const SKIRT: Cut = (44, 20, 84, 6);
 const FACEPLATE: Unwrap = Unwrap { x: 0.0, y: 46.0, front: 17.0, side: 9.0 };
 
 pub(super) fn plug(k: &mut Kit) {
@@ -394,7 +394,7 @@ fn outlet(k: &mut Kit) {
     // what comes in at the back of it
     k.slots(p(0.0, 8.0, 3.24), Vec3::X, Vec3::Y, 6.0 * g, 3.6 * g, 4, Dab::Black, HEAD);
     k.hub(p(0.0, 3.4, 3.4), Vec3::Z, 1.5 * g, 1.2 * g, 10, Dab::Black, Dab::Joint, HEAD);
-    k.hose(&[p(0.0, 3.4, 3.8), p(0.0, 2.9, 4.7), p(0.0, 1.0, 4.3), p(0.0, 0.0, 2.2)], 0.62 * g, Dab::Rubber, &|_| HEAD);
+    cord(k, &[p(0.0, 3.4, 3.8), p(0.0, 2.9, 4.7), p(0.0, 1.0, 4.3), p(0.0, 0.0, 2.2)], 0.62 * g, 5, Dab::Rubber, &|_| HEAD);
     k.hub(p(0.0, 0.25, 0.3), Vec3::Y, 2.6 * g, 0.9 * g, 12, Dab::Black, Dab::Black, HEAD);
 }
 
@@ -415,10 +415,14 @@ fn post(k: &mut Kit) {
         wheel(k, p(s * 5.6, 1.6, 7.4), s, 1.6 * u, 1.4 * u, Hub::Cap, (Dab::Rubber, Dab::JointDark, Dab::Joint), LEVEL);
     }
     // ---- the skirt
-    let skirt = [(0.0, q(10.2, 6.6, 5.7, 1.6)), (0.8, q(9.3, 8.6, 8.0, 2.8)), (1.6, q(8.2, 10.3, 9.7, 3.6)), (5.0, q(3.0, 11.0, 10.4, 4.0)), (6.0, q(1.9, 10.7, 10.1, 3.9))];
-    cased(k, SKIRT, &skirt, CHEST);
-    k.lid_of(&skirt[4].1, 0.0, false, Dab::Black, CHEST);
-    k.band(&q(5.4, 10.7, 10.1, 3.8), 0.55 * u, 1.5 * u, Dab::Rubber, CHEST);
+    let skirt = [(10.4f32, 6.6f32), (9.4, 8.9), (8.2, 10.6), (5.6, 11.2), (3.0, 11.5), (1.9, 11.2)].map(|(y, r)| (y * u, r * u));
+    k.turned(Vec3::ZERO, ry(15.0), &skirt, 12, (SKIRT.0 as f32, SKIRT.1 as f32), SKIRT.2 as f32, SKIRT.3 as f32, 0.95, CHEST);
+    if shell::open(&k.l) {
+        k.hub(p(0.0, 5.0, 0.0), Vec3::Y, 8.8 * u, 5.6 * u, 12, Dab::Black, Dab::Black, CHEST);
+        cage(k, (7.0 * u, 6.6 * u, 6.6 * u), (2.6 * u, 9.6 * u), 0.7 * u, CHEST);
+    }
+    k.hub(p(0.0, 2.3, 0.0), Vec3::Y, 10.2 * u, 0.6 * u, 12, Dab::Black, Dab::Black, CHEST);
+    ring(k, p(0.0, 5.5, 0.0), Vec3::Y, 11.35 * u, 1.0 * u, 1.5 * u, 12, Dab::Rubber, CHEST);
     // ---- the post, and what is in it
     if shell::open(&k.l) {
         // three coils on one iron core, that hum
@@ -483,9 +487,9 @@ fn flex(k: &mut Kit) {
     k.stencil(if k.made() < 0.0 { "L" } else { "N" }, c + x * 2.02 * u, Vec3::NEG_Z * side, Vec3::Y, 1.5 * u, Dab::Black, W::one(up));
     // what is let off it hangs as it likes, and bends where an arm does
     let (e, w) = (a.elbow, a.wrist);
-    let pts = [c + (x * 0.3 + v3(0.0, -1.6, -2.7)) * u, c.lerp(e, 0.42) + (x * 0.9 + v3(0.0, 0.0, -1.6)) * u, e + x * 0.4 * u, e.lerp(w, 0.55) + (x * 0.2 + v3(0.0, 0.0, 0.3)) * u, w + Vec3::Y * 0.9 * u];
-    let bend = move |t: f32| { let q = ((t - 0.40) / 0.20).clamp(0.0, 1.0); W::mix(up, fo, q * q * (3.0 - 2.0 * q)) };
-    k.hose(&pts, 0.95 * u, Dab::Trim, &bend);
+    let pts = [c + (x * 0.2 + v3(0.0, 0.6, -2.75)) * u, c + (x * 0.5 + v3(0.0, -3.2, -2.75)) * u, c.lerp(e, 0.66) + (x * 0.9 + v3(0.0, 0.0, -1.5)) * u, e + (x * 0.5 - Vec3::Z * 0.2) * u, e.lerp(w, 0.55) + (x * 0.2 + v3(0.0, 0.0, 0.3)) * u, w + Vec3::Y * 0.9 * u];
+    let bend = move |t: f32| { let q = ((t - 0.50) / 0.20).clamp(0.0, 1.0); W::mix(up, fo, q * q * (3.0 - 2.0 * q)) };
+    cord(k, &pts, 0.95 * u, 7, Dab::Trim, &bend);
     if shell::age(&k.l) > 1.7 {
         // mended, more than once, and not by anybody who was paid to
         let from = k.b.v.len();
@@ -565,11 +569,11 @@ pub(super) fn plug_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
                     }
                 }
             });
-            round(c, q, SKIRT, 6, 0.8, &|s| {
+            field(c, q, SKIRT, 0.8, false, &|x, y| {
                 // yellow and black round the hem of it, for whoever is not looking
-                if s.y >= 7 { return if (s.m + s.y + 60).rem_euclid(8) < 4 { sun } else { black } }
-                if s.y == 6 { return blue.seam(0.2) }
-                blue
+                if y >= 7 { return if (x + y).rem_euclid(8) < 4 { sun } else { black } }
+                if y == 6 { return blue.seam(0.2) }
+                if x % 14 == 0 { blue.seam(0.4) } else { blue }
             });
             q.dabs(c, seat, Stuff::Enamel, t.trim);
             swatches(c, q, seat, 1, &[(0xC8281E, Stuff::Plastic)]);
@@ -1009,7 +1013,8 @@ fn maw(k: &mut Kit) {
     k.band(&q(0.45, 7.9, 7.9, 7.4, 1.3), 0.0, 2.0 * g, Dab::Shell, HEAD);
     k.band(&q(1.3, 7.9, 7.9, 7.4, 1.3), 0.28 * g, 0.5 * g, Dab::ShellLight, HEAD);
     k.lid_of(&low, 0.0, false, Dab::Black, HEAD);
-    k.hub(p(0.0, 0.1, 0.2), Vec3::Y, 2.6 * g, 0.7 * g, 10, Dab::JointDark, Dab::Joint, HEAD);
+    k.hub(p(0.0, -0.5, 0.2), Vec3::Y, 2.9 * g, 0.9 * g, 10, Dab::JointDark, Dab::JointDark, HEAD);
+    k.hub(p(0.0, -0.8, 0.2), Vec3::Y, 2.1 * g, 0.5 * g, 10, Dab::Rubber, Dab::Black, HEAD);
     // what is behind it: dark, with the living picture of a mouth across the front
     k.hull(p(0.0, 0.0, 0.0), Quat::IDENTITY, &[[6.4 * g, 6.6 * g, 5.4 * g, 0.0, 0.9 * g], [1.2 * g, 7.4 * g, 6.9 * g, 0.0, 0.0]], 0.22, Dab::Black, &|_| HEAD);
     let e = |x: f32, y: f32| p(x, y, -7.0 + (y - 1.2) * 0.28);
@@ -1152,7 +1157,7 @@ fn fork(k: &mut Kit) {
     strap(k, c + x * 0.9 * u, e + x * 0.9 * u, x, 2.5 * u, 0.9 * u, Dab::Joint, W::one(up));
     strap(k, c - x * 0.7 * u, e - x * 0.7 * u, x, 2.1 * u, 0.6 * u, Dab::JointDark, W::one(up));
     k.piston(c + v3(0.0, -1.6, 1.8) * u, e + v3(0.0, 2.2, 1.6) * u, 0.75 * u, W::one(up), W::one(fo));
-    k.hose(&[c + v3(0.0, 0.4, 1.9) * u, c + v3(side * 1.4, -2.0, 2.9) * u, c + v3(side * 0.8, -4.4, 2.4) * u, c + v3(0.0, -5.4, 1.9) * u], 0.32 * u, Dab::Rubber, &|_| W::one(up));
+    cord(k, &[c + v3(0.0, 0.4, 1.9) * u, c + v3(side * 1.4, -2.0, 2.9) * u, c + v3(side * 0.8, -4.4, 2.4) * u, c + v3(0.0, -5.4, 1.9) * u], 0.32 * u, 5, Dab::Rubber, &|_| W::one(up));
     k.knuckle(e, Vec3::X, 1.5 * u, 3.2 * u, W::one(fo));
     // the upright, painted so that people see it coming
     let g = a.hand / 3.4;
@@ -1337,7 +1342,7 @@ fn horn(k: &mut Kit) {
     hoop(k, o, Vec3::NEG_Z, &[(6.4 * g, 5.95 * g), (6.3 * g, 6.45 * g), (5.5 * g, 6.50 * g), (5.3 * g, 5.95 * g)], 14, Dab::Trim, HEAD);
     // what one sees down the throat of it, and something dark at the back of that
     dial(k, o - Vec3::Z * 5.7 * g, Vec2::splat(5.98 * g), -3.0 * g, 14);
-    k.cone(o - Vec3::Z * 5.5 * g, o - Vec3::Z * 2.3 * g, 5.9 * g, 1.7 * g, 14, Dab::Black, Dab::Black, HEAD);
+    hoop(k, o, Vec3::NEG_Z, &[(5.5 * g, 5.80 * g), (3.1 * g, 3.10 * g), (2.1 * g, 0.1 * g), (3.1 * g, 3.10 * g)], 14, Dab::Black, HEAD);
     // the works, behind: a drum, a knob, and a button that is only for emergencies
     k.lathe(o, back, &[(6.4, 1.5), (6.2, 2.4), (5.2, 2.9), (3.2, 2.9), (2.8, 2.0)].map(|(y, r)| (y * g, r * g)), 12, Dab::Shell, HEAD);
     k.hub(o + v3(0.0, 0.0, 6.5) * g, Vec3::Z, 0.95 * g, 0.7 * g, 10, Dab::Black, Dab::Joint, HEAD);
@@ -1356,7 +1361,7 @@ fn horn(k: &mut Kit) {
         k.block((v[0] + v[1]) * 0.5, Vec3::new(2.0 * g, (v[0] - v[1]).length() * 1.16, t * g), facing(v[0] - v[1], Vec3::NEG_Z), 0.4 * g, Dab::Black, HEAD);
     }
     k.block(p(0.0, 3.1, 1.2), Vec3::new(0.9, 2.2, 0.8) * g, rx(-38.0), 0.2 * g, Dab::Trim, HEAD);
-    k.hose(&[p(0.6, 1.2, 1.9), p(2.0, 1.8, 3.6), p(2.6, 4.0, 4.6), p(2.0, 6.0, 4.6)], 0.24 * g, Dab::Rubber, &|_| HEAD);
+    cord(k, &[p(0.6, 1.2, 1.9), p(2.0, 1.8, 3.6), p(2.6, 4.0, 4.6), p(2.0, 6.0, 4.6)], 0.24 * g, 5, Dab::Rubber, &|_| HEAD);
     k.hub(p(0.0, 0.0, 0.3), Vec3::Y, 2.0 * g, 0.9 * g, 10, Dab::Joint, Dab::Black, HEAD);
 }
 
@@ -1413,10 +1418,10 @@ fn boards(k: &mut Kit) {
         if n == 0 && !lost(k, 3, 2.0) {
             for s in [1.0f32, -1.0] {
                 k.block(p(s * 2.4, 39.9, -5.6), Vec3::new(0.8, 1.2, 1.4) * u, Quat::IDENTITY, 0.2 * u, Dab::JointDark, CHEST);
-                k.rod(p(s * 2.4, 40.0, -5.6), p(s * 2.4, 40.7, -7.4), 0.34 * u, Dab::JointDark, CHEST);
+                k.rod(p(s * 2.4, 40.0, -5.6), p(s * 2.4, 40.3, -7.2), 0.30 * u, Dab::JointDark, CHEST);
             }
-            k.hub(p(0.0, 40.4, -7.5), Vec3::X, 0.80 * u, 6.8 * u, 8, Dab::Trim, Dab::Trim, CHEST);
-            k.plate(p(0.0, 39.75, -7.4), Vec3::new(6.0, 0.3, 0.8) * u, Quat::IDENTITY, Dab::Glow, CHEST);
+            k.hub(p(0.0, 40.1, -7.2), Vec3::X, 0.66 * u, 6.0 * u, 8, Dab::JointDark, Dab::Joint, CHEST);
+            k.plate(p(0.0, 39.55, -7.1), Vec3::new(5.4, 0.3, 0.7) * u, Quat::IDENTITY, Dab::Glow, CHEST);
         }
         for s in [1.0f32, -1.0] {
             let v = [p(s * 4.6, 38.6, z * 5.3), p(s * 4.6, 40.6, z * 3.6), p(s * 4.6, 41.0, 0.0)];
