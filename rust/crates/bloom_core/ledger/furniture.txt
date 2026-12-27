@@ -191,3 +191,388 @@ holding cage
 restraint chair
 feeding nozzle
 herding bell
+heap of rags
+rope bed
+panelled bed
+four-poster bed
+state bed
+sawn log
+three-legged stool
+ladder-back chair
+carved chair
+gilt armchair
+burst armchair
+patched settee
+wing chair
+buttoned settee
+state settee
+door on two crates
+scrubbed table
+draw-leaf table
+pedestal table
+marble-topped table
+box to write on
+sloping desk
+kneehole desk
+roll-top desk
+bureau
+upturned bucket
+night table
+gueridon
+tea chest
+mended cupboard
+linen press
+armoire
+cabinet of curiosities
+planks on bricks
+whatnot
+meat safe
+dresser of plates
+rack of copper pans
+row of nails
+hall stand
+tallow dip
+tin lantern
+oil lamp
+figure lamp
+girandole
+rushlight holder
+lantern on a pole
+torchere
+gilded palm lamp
+hanging cruse
+cartwheel candelabra
+great chandelier
+hob on four bricks
+pot-bellied stove
+tiled stove
+grand range
+wash tub
+tin basin on a stool
+washstand
+basin and mirror
+shell basin
+hip bath
+slipper bath
+bath on lions' feet
+slop pail
+close stool
+water closet
+throne of ease
+fire in a drum
+clay hearth
+fireplace with an overmantel
+great chimneypiece
+pinned-up prints
+sampler
+family pictures
+picture in a gilt frame
+tapestry
+piece of mirror
+cheval glass
+sunburst mirror
+mat of sacking
+rag rug
+knotted carpet
+great carpet
+weed in a tin
+pots of herbs
+urn of reeds
+orange tree in a tub
+candle clock
+cuckoo clock
+tin of rainwater
+beaker of milk
+glass of lemonade
+gilt cup of coffee
+tall iced drink
+jar of small beer
+glass of brandy
+flute of sparkling wine
+stale crust
+bannock
+plaited loaf
+bowl of gruel
+bowl of stew
+roast on a dish
+raised game pie
+covered dish
+paper of humbugs
+gingerbread man
+slice of cake
+moulded jelly
+box of bonbons
+tower of choux
+two-tier cake
+bruised windfalls
+dish of pears
+bunch of grapes
+pineapple
+wooden bowl
+pewter plate
+sliver of soap
+wooden comb
+razor and mug
+silver-backed brush
+cut-glass scent
+holed coin
+lock of hair
+locket
+painted miniature
+music box
+knucklebones
+dice and cup
+pack of cards
+backgammon board
+ivory chess set
+rag doll
+tin soldiers
+rocking horse
+doll's house
+bundle of old papers
+almanac
+diary
+atlas
+illuminated book
+clay pipe
+briar pipe
+snuffbox
+box of cigars
+glass cake case
+cluster of lamps
+ceiling fan
+store-room shelves
+row of basins
+stand of candles
+ochre-beast hanging
+offering table
+aquarium
+gramophone
+laundry basket
+mending
+coal scuttle
+waste-paper basket
+hand bell
+bucket under a drip
+mousetrap
+heap of rubbish
+tablecloth
+garland of paper stars
+slate of prices
+dough trough
+butter churn
+box settle
+cider press
+corn dolly
+candle-dipping rack
+plate rack
+horse brasses
+bread crock
+painted dower chest
+yoke and pails
+preserving pan
+straw bee skep
+wheatsheaf loaf
+ploughman's board
+jug of scrumpy
+hobby horse
+fiddle
+row of clogs
+inglenook
+pie cooling on a rack
+gilt console
+chaise longue
+harpsichord
+ormolu clock
+bain-marie
+reliquary
+dressing table
+three-tier cake stand
+gilt sconce
+tabouret
+pot of chocolate
+wig on its block
+painted fan
+plate of macarons
+crock of onion soup
+long loaf
+glass of absinthe
+marionette
+barrel organ
+clockwork songbird
+bidet
+standing desk
+espresso machine
+treadmill
+flat-pack shelves
+robot vacuum
+smart speaker
+water cooler
+swivel chair
+diner booth
+wall menu
+lava lamp
+bean bag
+whiteboard
+microwave
+photocopier
+coffee to go
+can of soda
+box of takeaway
+hamburger
+handheld game
+charger
+yoga mat
+clicking balls
+neon open sign
+bed of cardboard
+hologram table
+capsule bunk
+noodle boiler
+drone dock
+gacha machine
+neon shrine
+dive couch
+meat printer
+wall of screens
+floating lamp
+buzzing strip light
+air bar
+cup noodles
+can of Kurogane Black
+lacquered lunch box
+data slate
+synthesiser
+filter mask
+kitchen arm
+hologram koi
+trestle table
+high-backed settle
+prayer kneeler
+plague doctor's coat
+iron maiden
+pillory
+scold's bridle
+heraldic screen
+candle on a skull
+gargoyle bracket
+triptych
+servants' bells
+hourglass
+jar of leeches
+black bread
+blood sausage
+horn of black ale
+chamber organ
+antler chandelier
+stuffed raven
+chained book
+vigil lamp
+kotatsu
+stair chest
+folding screen
+hibachi
+futon
+futon for two
+silk bedding
+scroll alcove
+go board
+legless chair
+round low table
+paper lamp
+sunken hearth
+koto
+bamboo flute
+bowl of whisked tea
+flask of sake
+rice balls
+skewers of dango
+household shrine
+rack of sandals
+wishing doll
+straw snow-cloak
+cedar bath
+lamp rack
+caged canary
+ore scales
+pressure stove
+blast plunger
+miners' lunch pails
+gear-wheel table
+boiler-plate chair
+cupboard bunk
+calliope
+orrery
+telegraph
+miner's respirator
+wall of gauges
+crimped pasty
+flask of gin
+mouth organ
+carbide lamp
+clockwork beetle
+geode
+wash trough
+hammock
+ship's wheel
+chart table
+rum cask on a cradle
+fish kettle
+ship in a bottle
+sea chest
+figurehead
+diving helmet
+driftwood chair
+lobster pot
+barometer
+sextant
+oilskins on a rail
+bowl of chowder
+dozen oysters
+ship's biscuit
+mug of grog
+squeezebox
+scrimshaw tooth
+conch
+port and starboard lamps
+rack of drying sprats
+divan
+clay bench
+censer
+water clock
+astrolabe
+clay cooling jars
+bone game board
+water pipe
+folding tray table
+lion bed
+reed bed
+glazed scarab
+swinging reed fan
+oud
+glass of mint tea
+dish of dates
+stack of flatbread
+canopic jars
+wall fountain
+papyrus scroll
+kohl and palette
+sun disc
+bronze hand mirror
+tray of baklava
+lamp with a warm shade
+clock with a pulse
+chair with too many joints
+radio that hums
+book in a soft cover
+picture that listens
+tap that drips amber
+doll with real teeth
+basket of ribs
+wardrobe that breathes
+rug that grows
+coat stand with a spine
+mirror that looks back
+kettle with a heartbeat
+coat hooks like hands
+light with something in it
