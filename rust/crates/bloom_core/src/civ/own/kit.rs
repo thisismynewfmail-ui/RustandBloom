@@ -334,6 +334,27 @@ impl<'a> Work<'a> {
         }
     }
 
+    /// A rail wherever the floor under one's feet at height `y` ends in the air. Where it is only a step down, or a
+    /// stair begins, it stays open.
+    pub fn brink(&mut self, (x0, z0, x1, z1): Rect, y: i32, m: Id) {
+        let gone = |k: &Self, x: i32, h: i32, z: i32| match k.c.get(x, h, z) { AIR => true, KEEP => h > 0, _ => false };
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                if gone(self, x, y - 1, z) || !self.free(x, y, z) {
+                    continue;
+                }
+                let open: Vec<u16> = (0..4).filter(|d| (0..3).all(|q| gone(self, x + DIR[*d].0, y - q, z + DIR[*d].1))).map(|d| d as u16).collect();
+                let s = match open[..] {
+                    [d] => shape::PLATE + d,
+                    [a, b, ..] if b == a + 1 => shape::PLATE_L + a,
+                    [0, 3] => shape::PLATE_L + 3,
+                    _ => continue,
+                };
+                self.c.put(x, y, z, st(m, s));
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- round things
 
     fn round(&mut self, cx: f32, cz: f32, r: f32, mut f: impl FnMut(&mut Canvas, i32, i32, f32)) {
@@ -410,7 +431,7 @@ impl<'a> Work<'a> {
     /// `y0`, `from` so much of the way round from the front, up to the floor `y1`; `rise` blocks to a turn, sunwise if
     /// that is positive. Draw the floors first: it cuts its own way through them, and puts `rail` where there is a drop.
     #[allow(clippy::too_many_arguments)]
-    pub fn spiral(&mut self, (cx, cz): (f32, f32), (r0, r1): (f32, f32), (y0, y1): (i32, i32), from: f32, rise: f32, m: Id, rail: Id) {
+    pub fn snail(&mut self, (cx, cz): (f32, f32), (r0, r1): (f32, f32), (y0, y1): (i32, i32), from: f32, rise: f32, m: Id, rail: Id) {
         let on = |x: i32, z: i32| { let q = (x as f32 - cx).hypot(z as f32 - cz); q > r0 - 0.35 && q <= r1 + 0.35 };
         let (n, foot) = (r1.ceil() as i32 + 1, (y0 + 1) * 2);
         let mut treads = vec![];
@@ -460,7 +481,7 @@ impl<'a> Work<'a> {
     }
     /// A barrel vault a block thick, springing from `y` along both long sides, `rise` higher in the middle. `m` is told
     /// how far along it is and how far across, so that there can be ribs.
-    pub fn vault(&mut self, (x0, z0, x1, z1): Rect, along_x: bool, y: i32, rise: f32, m: impl Fn(i32, i32) -> State) {
+    pub fn barrel_vault(&mut self, (x0, z0, x1, z1): Rect, along_x: bool, y: i32, rise: f32, m: impl Fn(i32, i32) -> State) {
         let (span, long) = if along_x { (z1 - z0, x1 - x0) } else { (x1 - x0, z1 - z0) };
         let up = |c: i32| { let t = (c as f32 * 2.0 - span as f32) / (span as f32 + 1.0); (rise * (1.0 - t * t).max(0.0).sqrt()).round() as i32 };
         for c in 0..=span {

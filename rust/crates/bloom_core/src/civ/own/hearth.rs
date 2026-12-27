@@ -132,7 +132,7 @@ fn moot_oak(k: &mut Work) {
         let (x, z) = spot(fx, fz, i as f32 / 8.0, 8.3);
         k.hang(x, deck - 1, z, 1, st(LANTERN, 1));
     }
-    k.spiral((fx, fz), (4.0, 5.4), (0, deck), 0.06, 11.5, OAK, MASHRAB);
+    k.snail((fx, fz), (4.0, 5.4), (0, deck), 0.06, 11.5, OAK, MASHRAB);
     // a ring of seats below, the counting table, and stones that say who sat there. There is one more stone than seats
     for i in 0..9 {
         let a = 0.1 + i as f32 / 8.0 * 0.8;
@@ -276,7 +276,7 @@ fn dovecote(k: &mut Work) {
         }
     }
     // the way up goes round the outside of it
-    k.spiral((fx, fz), (6.2, 7.5), (0, loft), 0.25, 17.33, OAK, MASHRAB);
+    k.snail((fx, fz), (6.2, 7.5), (0, loft), 0.25, 17.33, OAK, MASHRAB);
     k.floor((cx - 1, cz - 7, cx + 1, cz - 6), loft, |_, _| OAK);
     for x in cx - 1..=cx + 1 {
         k.fill((x, loft + 1, cz - 7), (x, loft + 3, cz - 6), AIR);
@@ -1422,8 +1422,8 @@ fn five_sails(k: &mut Work) {
         k.gap((x + DIR[q].0, 8, cz), q, 1, 2);
     }
     // up through it, against the wall
-    k.spiral((fx, fz), (3.8, 5.1), (0, 7), 0.12, 11.0, OAK, MASHRAB);
-    k.spiral((fx, fz), (2.9, 4.0), (7, 14), 0.3, 8.6, OAK, MASHRAB);
+    k.snail((fx, fz), (3.8, 5.1), (0, 7), 0.12, 11.0, OAK, MASHRAB);
+    k.snail((fx, fz), (2.9, 4.0), (7, 14), 0.3, 8.6, OAK, MASHRAB);
     k.ladder(cx + 2, cz + 1, 15, 20, S);
     k.put(cx + 2, 19, cz + 2, OAK);
     // the cap, like a boat upside down
@@ -1876,7 +1876,7 @@ fn mother_oak(k: &mut Work) {
     for y in floors.into_iter().skip(1) {
         k.disc(fx, fz, 2.6, y, AIR);
     }
-    k.spiral((fx, fz), (3.2, 4.7), (0, 50), 0.55, rise, OAK, MASHRAB);
+    k.snail((fx, fz), (3.2, 4.7), (0, 50), 0.55, rise, OAK, MASHRAB);
     for y in floors.into_iter().skip(1) {
         for z in cz - 4..=cz + 4 {
             for x in cx - 4..=cx + 4 {
@@ -2284,7 +2284,7 @@ fn long_barrow(k: &mut Work) {
     for y in -7..=-1 {
         k.disc(rx, rz, 1.4, y, if y % 3 == 0 { SKULLS } else { STONE_BRICK });
     }
-    k.spiral((rx, rz), (3.0, 4.6), (-8, 0), 0.62, 9.2, STONE_BRICK, BARS);
+    k.snail((rx, rz), (3.0, 4.6), (-8, 0), 0.62, 9.2, STONE_BRICK, BARS);
     for i in 0..8 {
         let a = (i as f32 + 0.5) / 8.0;
         let (x, z) = out(rx + 0.5, rz + 0.5, a, 6.9);
