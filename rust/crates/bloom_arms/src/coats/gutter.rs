@@ -28,7 +28,7 @@ mats! {
     /// where the fire has been under it
     SCORCHED "scorched copper" [0x543529, 0x624634, 0x745442, 0x9F473E, 0xA9514B, 0xA46852], grain(1.0), fall(0.3);
     /// hot rust an hour later, going brown from its edges inward
-    COOLING_RUST "cooling rust" [0x73330D, 0x943301, 0xAE3B00, 0xA95729, 0xC16336, 0xCE794A], fall(0.45), grain(1.3), belly(1.0), fleck((0x9C392C, 0.2)), glow(0.25);
+    COOLING_RUST "cooling rust" [0x692C07, 0x8A3A08, 0xA04708, 0xAE5C2C, 0xC16336, 0xCE794A], fall(0.45), grain(1.3), belly(1.0), fleck((0x9C392C, 0.2)), glow(0.25);
     KILN_WOOD "singed wood" [0x21120C, 0x2B1910, 0x3A1D16, 0x452721, 0x562B22, 0x693125], fall(0.55), grain(0.9), clump(2.2), belly(1.4), fleck((0x3A2A1C, 0.16)), sheen(0.15);
     /// cut out of whatever sheet there was
     TIN_BLADE "a blade out of sheet" [0x433D39, 0x524B48, 0x615B53, 0x756A67, 0x867A74, 0x978A83], fall(0.7), clump(2.2), belly(1.0);
@@ -38,6 +38,8 @@ mats! {
     BED_BRONZE "bedstead bronze" [0x43372D, 0x4D3F39, 0x574A40, 0x655550, 0x77645B, 0x887469], fall(0.6), grain(1.0), clump(1.7), belly(1.0), fleck((0x67625C, 0.28));
     RED_LEAD "red lead" [0x21140E, 0x301712, 0x392018, 0x44271B, 0x4F2E27, 0x5B3629], fall(0.6), grain(0.7), belly(0.4), sheen(0.22);
     GREY_SHEET "grey sheet" [0x443E3A, 0x4F4843, 0x5C5550, 0x6B6662, 0x7B7672, 0x8C8682], fall(0.3), grain(0.9), clump(2.0), belly(0.6), fleck((0x6A584C, 0.16));
+    /// what one sees through the cracks: dark red, and the colour of a coal where it is thin
+    KILN_FIRE "the fire in the kiln" [0x620B04, 0x790C02, 0x8C1408, 0xAA1C02, 0xC23A0A, 0xD8601A], grain(1.2), glow(0.75);
     // ---- iron, and what is as good as iron
     /// pipe that has been in a wall, and hands that have been on the pipe
     HEAP_GAS_PIPE "rubbed gas pipe" [0x3B3331, 0x49403D, 0x574D49, 0x655B55, 0x746A62, 0x827870], fall(0.5), grain(0.7), belly(1.5), fleck((0x5E4A3C, 0.14));
@@ -127,7 +129,7 @@ pub fn as_in_the_picture(l: Look) -> Look {
     } else if same(STOVE_PIPE) {
         Look { metal: STOVE_PIPE, dark: GRATE, trim: LAMP_BRONZE, wood: BOX_WOOD, wrap: chequer(BOX_WOOD), blade: EDGE_DARK, accent: HOT_RUST, ..l }
     } else if same(HEAP_TEMPERED) {
-        Look { metal: KILN_PIPE, dark: KILN_IRON, trim: SCORCHED, wood: KILN_WOOD, wrap: chequer(KILN_WOOD), blade: TIN_BLADE, accent: COOLING_RUST, glow: LAVA, ..l }
+        Look { metal: KILN_PIPE, dark: KILN_IRON, trim: SCORCHED, wood: KILN_WOOD, wrap: chequer(KILN_WOOD), blade: TIN_BLADE, accent: COOLING_RUST, glow: KILN_FIRE, ..l }
     } else if same(HEAP_BEDSTEAD) {
         Look { metal: ANVIL_FACE, dark: ANVIL, trim: BED_BRONZE, wood: CHAIR_LEG, wrap: TAPE, blade: GREY_SHEET, accent: RED_LEAD, ..l }
     } else {
@@ -138,9 +140,6 @@ pub fn as_in_the_picture(l: Look) -> Look {
 
 // ------------------------------------------------------------- drawings
 
-const JAW: &[&str] = &["111.", ".1..", "....", "1...", "11.1"];
-const STRUCK: &[&str] = &["1.11.1.11.", "2222222222", "11.1.11.1."];
-const WASHER: &[&str] = &["111", "1.1", "111"];
 const SCALLOP: &[&str] = &["11111", ".121.", "..1.."];
 
 /// (Most of what they have is a pipe two squares high, or three: these find something to do on that as well.)
@@ -153,27 +152,39 @@ fn fangs(_: &Skin, q: &Spot) -> Ink {
     let x = q.s.rem_euclid(4);
     skin::one(flank(q) && !matches!(q.way, crate::paint::Facing::Lower) && (q.v == 0 && x < 3 || q.v == 1 && x == 1))
 }
-/// Four strokes and one across them, as many times as there is room.
+/// Four strokes and one across them, as many times as there is room. (A thin pipe has none.)
 fn tally(_: &Skin, q: &Spot) -> Ink {
     let (rows, from) = (q.h.min(4), (q.h - q.h.min(4)) / 2);
     let (n, y) = ((q.w + 1) / 11, q.v - from);
     let u = q.u - (q.w - n * 11 + 2) / 2;
-    if !flank(q) || q.h < 3 || n < 1 || u < 0 || u >= n * 11 || !(0..rows).contains(&y) {
+    if !flank(q) || q.h < 3 || matches!(q.way, crate::paint::Facing::Lower) || n < 1 || u < 0 || u >= n * 11 || !(0..rows).contains(&y) {
         return skin::LEAVE;
     }
     let x = u % 11;
-    if (0..2).contains(&(x - (rows - 1 - y) * 6 / (rows - 1).max(1))) { skin::TWO } else { skin::one(x < 7 && x % 2 == 0) }
+    if (0..2).contains(&(x - (rows - 1 - y) * 6 / (rows - 1))) { skin::TWO } else { skin::one(x < 7 && x % 2 == 0) }
 }
 /// Sewn up along the middle, with whatever was in the needle.
 fn stitches(_: &Skin, q: &Spot) -> Ink {
     let mid = (q.h - 1) / 2;
     skin::one(flank(q) && if q.h < 4 { q.v == mid && q.s.rem_euclid(3) != 2 } else { q.v == mid || (q.v - mid).abs() == 1 && q.s.rem_euclid(4) == 0 })
 }
+/// A patch of something else now and then, all the way round, and a row of stitches at either end of it.
+fn patches(k: &Skin, q: &Spot) -> Ink {
+    let x = (q.s + (k.at * 16.0) as i32).rem_euclid((k.size + k.gap) as i32);
+    let n = k.size as i32;
+    if x < n { skin::ONE } else if (x == n || x == (k.size + k.gap) as i32 - 1) && q.t & 1 == 0 { skin::TWO } else { skin::LEAVE }
+}
 /// One line, up and down, from the one end to the other: mind the current.
 fn zigzag(_: &Skin, q: &Spot) -> Ink {
+    if !flank(q) || matches!(q.way, crate::paint::Facing::Lower) {
+        return skin::LEAVE;
+    }
+    if q.h == 2 {
+        return skin::one(q.v == (q.s.rem_euclid(6) < 3) as i32);
+    }
     let n = (q.h - 1).min(3);
-    let x = q.s.rem_euclid((n * 2).max(1));
-    skin::one(flank(q) && q.v - (q.h - 1 - n) / 2 == if x < n { x } else { n * 2 - x })
+    let x = q.s.rem_euclid(n * 2);
+    skin::one(q.v - (q.h - 1 - n) / 2 == if x < n { x } else { n * 2 - x })
 }
 /// A bolt head in every fourth square, and the dark of it underneath.
 fn heads(_: &Skin, q: &Spot) -> Ink {
@@ -255,19 +266,17 @@ const HEART: &[&str] = &["ww.ww", "wxwww", ".www.", "..v.."];
 pub const COAT: Coat = Coat {
     book: &[
         Page { name: "teeth", weight: 1.4, least: 0, skin: |_, _| Skin::new(fangs, HEAP_CANINES, HEAP_CANINES).over(METAL | DARK) },
-        Page { name: "both jaws", weight: 0.6, least: 2, skin: |_, _| Skin::new(skin::frieze, HEAP_CANINES, HEAP_CANINES).rows(JAW).over(METAL | DARK | WOOD) },
         Page { name: "keeping count", weight: 1.2, least: 0, skin: |l, _| Skin::new(tally, HEAP_CANINES, l.accent).over(METAL | DARK | WOOD) },
         Page { name: "stitched up", weight: 1.1, least: 1, skin: |l, _| Skin::new(stitches, l.trim, l.trim).over(METAL | DARK | WOOD) },
+        Page { name: "patched", weight: 1.1, least: 0, skin: |l, d| Skin::new(patches, l.accent, l.trim).size(*d.pick(&[4.0, 5.0, 6.0])).gap(d.range(8.0, 13.0).floor()).at(d.f()).over(METAL | WOOD) },
         Page { name: "mind the current", weight: 1.0, least: 1, skin: |l, _| Skin::new(zigzag, l.accent, l.accent).over(METAL | WOOD) },
-        Page { name: "struck out", weight: 0.6, least: 1, skin: |l, _| Skin::new(skin::frieze, HEAP_CANINES, l.accent).rows(STRUCK).gap(2.0).over(METAL | DARK | WOOD) },
-        Page { name: "washers", weight: 0.6, least: 1, skin: |l, _| Skin::new(skin::frieze, l.trim, l.trim).rows(WASHER).gap(2.0).over(METAL | DARK | WOOD) },
         Page { name: "bolt heads", weight: 1.3, least: 0, skin: |l, _| Skin::new(heads, l.trim, l.trim).over(METAL | DARK) },
         Page { name: "barber's pole", weight: 0.9, least: 0, skin: |l, _| Skin::new(skin::stripes, l.accent, l.accent).size(2.0).gap(3.0).lean(1.0).over(METAL | DARK).only(skin::slot(Slot::Barrel)) },
         Page { name: "ran out of paint", weight: 1.1, least: 0, skin: |l, d| Skin::new(skin::halves, l.accent, l.dark).at(d.range(0.55, 0.75)).lean(d.range(-1.0, 1.0)).over(METAL | TRIM) },
         Page { name: "it dripped", weight: 0.9, least: 0, skin: |l, d| Skin::new(skin::drips, l.accent, l.accent).size(d.range(2.0, 4.0)).over(METAL | WOOD) },
-        Page { name: "flames", weight: 0.9, least: 2, skin: |l, d| Skin::new(skin::flames, l.accent, l.trim).at(d.range(0.45, 0.7)).over(METAL | DARK) },
+        Page { name: "flames", weight: 0.9, least: 2, skin: |l, d| Skin::new(skin::flames, l.accent, l.trim).at(d.range(0.35, 0.55)).over(METAL | DARK) },
         Page { name: "corners", weight: 1.0, least: 1, skin: |l, d| Skin::new(skin::corners, l.trim, l.trim).size(d.range(2.0, 4.0)).over(METAL | DARK | WOOD) },
-        Page { name: "rings", weight: 1.0, least: 0, skin: |l, d| Skin::new(skin::stripes, l.trim, l.trim).size(1.0).gap(*d.pick(&[4.0, 6.0])).over(METAL | DARK).only(skin::slot(Slot::Barrel) | skin::slot(Slot::Muzzle)) },
+        Page { name: "rings", weight: 1.0, least: 0, skin: |l, d| Skin::new(skin::stripes, l.trim, l.trim).size(1.0).gap(*d.pick(&[4.0, 6.0])).over(METAL).only(skin::slot(Slot::Barrel) | skin::slot(Slot::Muzzle)) },
     ],
     marks: &[
         Stamp::drawn(SKULL).weight(1.3), Stamp::drawn(CROWN).weight(1.4), Stamp::drawn(ARROW).weight(0.8), Stamp::drawn(FIVE).weight(1.4), Stamp::drawn(BITE), Stamp::drawn(RAT).weight(0.7), Stamp::drawn(KISS).weight(0.8),
@@ -319,14 +328,14 @@ pub fn chrome_and_teeth(d: &mut Dice) -> Look {
 }
 /// Lined out in gold, as the machine was that made the curtains.
 pub fn black_japan(d: &mut Dice) -> Look {
-    let lined = Skin::new(skin::line, HEAP_GILT, HEAP_GILT).size(1.0).gap(0.0).at(d.range(0.2, 0.45)).over(METAL | DARK);
+    let lined = Skin::new(skin::piping, HEAP_GILT.toned(d.range(0.9, 1.0), 1.0), HEAP_GLOSS_BLACK).over(METAL | DARK);
     Look { metal: HEAP_GLOSS_BLACK, dark: HEAP_JAPAN_RED.turned(d.range(-10.0, 8.0)).toned(0.9, 1.0), trim: HEAP_GILT, wood: REDWOOD.toned(d.range(1.1, 1.3), 1.0), wrap: LEATHER.toned(0.7, 1.0), blade: SILVER, accent: HEAP_FAIR_CREAM, glow: LAMP, skin: [lined, Skin::none()], ..BARE }
 }
 /// A crown is only a matter of what one has round the edges.
 pub fn king_of_the_heap(d: &mut Dice) -> Look {
     let tails = Skin::new(skin::strewn, HEAP_GLOSS_BLACK, HEAP_GLOSS_BLACK).rows(&["1", "1"]).size(2.0).gap(2.0).at(0.8).over(WRAP);
     let robe = *d.pick(&[HEAP_SPRAY_VIOLET.toned(0.62, 0.85), HEAP_FAIR_CRIMSON, HEAP_TUB_BLUE.toned(0.95, 1.2)]);
-    Look { metal: HEAP_GILT, dark: HEAP_GLOSS_BLACK, trim: robe, wood: robe.toned(0.75, 0.9), wrap: HEAP_ERMINE, blade: SILVER, accent: HEAP_PEACOCK.toned(1.15, 1.2), glow: LAMP, skin: [tails, Skin::none()], ..BARE }
+    Look { metal: HEAP_GILT, dark: HEAP_GLOSS_BLACK, trim: robe, wood: robe.toned(0.75, 0.9), wrap: HEAP_ERMINE, blade: SILVER, accent: robe.toned(1.25, 1.05), glow: LAMP, skin: [tails, Skin::none()], ..BARE }
 }
 
 /// Brown, and nothing but brown, and it still works.
@@ -390,7 +399,7 @@ pub fn somebodys_front_door(d: &mut Dice) -> Look {
 }
 /// Several people have been there before, and one of them had violet.
 pub fn under_the_railway_bridge(d: &mut Dice) -> Look {
-    let (a, b) = *d.pick(&[(HEAP_SPRAY_VIOLET, HEAP_SPRAY_LIME), (HEAP_SPRAY_LIME, HEAP_SPRAY_VIOLET), (HEAP_GUMS.toned(1.35, 1.3), HEAP_PEACOCK.toned(1.4, 1.3))]);
+    let (a, b) = *d.pick(&[(HEAP_SPRAY_VIOLET, HEAP_SPRAY_LIME), (HEAP_SPRAY_LIME, HEAP_SPRAY_VIOLET), (HEAP_SIGN_WHITE, HEAP_SPRAY_VIOLET)]);
     let run = Skin::new(skin::drips, a, a).size(d.range(3.0, 5.0)).over(METAL | WOOD);
     Look { metal: HEAP_BRICK_DUST.toned(1.1, 1.0), dark: HEAP_BRICK_DUST.toned(0.72, 0.7), trim: a, wood: HEAP_BRICK_DUST.toned(0.95, 1.2), wrap: TAPE, blade: EDGE_DARK, accent: b, glow: LAMP, skin: [run, Skin::none()], ..BARE }
 }

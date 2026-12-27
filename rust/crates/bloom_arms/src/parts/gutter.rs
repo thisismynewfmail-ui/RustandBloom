@@ -597,7 +597,7 @@ pub fn bare_pipe(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let side = 3.0 + w[1] * 0.5;
     let r = side * 0.707;
     b.bar([0.0, 0.0], side, back, front, l.metal).draw(F::UpR, |t, _| t.rect(2, 1, (t.w - 6).min(8), 1, VOID));
-    nut(b, [0.0, 0.0], r + 0.25, [back + 1.1, back - 0.6], l.trim).draw(F::Back, |t, _| lid(t));
+    nut(b, [0.0, 0.0], r + 0.25, [back + 1.1, back - 0.6], l.trim).draw(F::Back, |t, _| { lid(t); area(t, 2, 2, t.w - 4, t.h - 4, l.dark) });
     b.bar([0.0, 0.0], side + 0.5, front + 1.0, front - 0.35, l.dark);
     let mid = (back + front) * 0.5;
     for z in [back - 2.6 - w[2] * 1.2, mid - 1.6] { clamp(b, [0.0, 0.0], side, z, l.trim) }
@@ -657,20 +657,20 @@ pub fn road_sign(b: &mut Bench, s: &mut Seat, k: &Spec) {
     };
     let says: &[&str] = match (w[1] * 5.0) as i32 {
         // this way
-        0 => &[".....hh...", "hhhhhhhhh.", "gggggggggg", ".....gg..."],
+        0 => &["hhh..hhh....", ".hhh..hhh...", "..hhh..hhh..", "..ggg..ggg..", ".ggg..ggg...", "ggg..ggg...."],
         // no entry
         1 => &["..........", "XXXXXXXXXX", "WWWWWWWWWW", ".........."],
         // bends for some way
         2 => &["hh..hh..hh..", ".hh..hh..hh.", ".gg..gg..gg.", "gg..gg..gg.."],
         // mind your head
-        3 => &["hhhh........", "hhhhhhhh....", "....gggggggg", "........gggg"],
-        // two of something, and it is not known of what
-        _ => &["hh....hh", "hhh..hhh", "ggg..ggg", "gg....gg"],
+        3 => &["hhh...hhh...hh", ".hhh...hhh...h", "..ggg...ggg...", "...ggg...ggg.."],
+        // three of something, and it is not known of what
+        _ => &["..........", "hh..hh..hh", "gg..gg..gg", ".........."],
     };
     b.both(|b| {
         cut_out(b, 1.72, 3.1, 9.4, &rows, l.accent).draw(F::R, |t, _| {
             let n = says[0].len() as i32;
-            t.print(&l, (t.w - n) / 2, 1, says);
+            t.print(&l, (t.w - n) / 2, (6 - says.len() as i32) / 2, says);
             if w[2] > 0.5 {
                 let (u, v) = (if w[2] > 0.75 { 1 } else { t.w - 2 }, 3);
                 for (a, c) in [(-1, 0), (1, 0), (0, -1), (0, 1)] { let c5 = l.accent.at(5); if is_there(t.get(u + a, v + c)) { t.put(u + a, v + c, c5) } }
@@ -949,7 +949,7 @@ pub fn kettle(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let w = k.whim;
     let r = 3.5;
     let enamel = if w[0] < 0.6 { l.accent } else { l.metal };
-    stand(b, [0.0, 0.4], &round_ring(r), [-2.6, 1.9], enamel, |c| { c.draw(F::Round, |t, _| area(t, 0, t.h - 1, t.w, 1, l.trim)); });
+    stand(b, [0.0, 0.4], &round_ring(r), [-2.6, 1.9], enamel, |c| { c.draw(F::Flanks, |t, _| area(t, 0, 0, 1, t.h, l.trim)); });
     b.cube([0.0, -0.4, 0.4], [4.6, 4.2, 4.6], l.dark);
     stand(b, [0.0, 0.4], &round_ring(r + 0.25), [-3.1, -2.5], l.dark, |_| {});
     stand(b, [0.0, 0.4], &round_ring(r - 0.9), [1.8, 2.7], enamel, |_| {});
@@ -1020,7 +1020,7 @@ pub fn engine(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn fuse_box(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let w = k.whim;
-    slab(b, 4.0, [8.0, -3.6], [-2.5, 2.4], l.accent).draw(F::L, |t, _| { let v = (t.h - 5) / 2; t.print(&l, 4, v.max(0), &["..ghh", ".ghh.", "ghhhh", "..hh.", ".hh.."]); for u in [0, t.w - 1] { t.lift(u, 0, -3); t.lift(u, t.h - 1, -3) } });
+    slab(b, 4.0, [8.0, -3.6], [-2.5, 2.4], l.accent).draw(F::L, |t, _| { let v = (t.h - 5) / 2; t.print(&l, 4, v.max(0), &["..hh", ".hh.", "hhhh", ".gg.", "gg.."]); for u in [0, t.w - 1] { t.lift(u, 0, -3); t.lift(u, t.h - 1, -3) } });
     slab(b, 4.4, [-3.2, -4.6], [-2.8, 2.7], l.dark);
     slab(b, 3.4, [9.6, 7.8], [-2.2, 1.9], l.dark).draw(F::Back, |t, _| capped(t, l.trim));
     b.cube([2.05, 0.1, 2.2], [0.3, 3.7, 8.4], l.dark);
@@ -1086,8 +1086,8 @@ pub fn transformer(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn sewing_machine(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let w = k.whim;
-    // flowers, a line, flowers
-    let vine = |t: &mut Tile, v: i32| for u in 1..t.w - 1 { let up = [0, 1, 1, 0][(u % 4) as usize]; let c = l.trim.at(if up == 0 { 4 } else { 3 }); t.put(u, v - up, c) };
+    // a vine, up and down, as somebody painted it who did forty of them a day
+    let vine = |t: &mut Tile, v: i32| for u in 1..t.w - 1 { let up = [0, 1, 0, -1][(u % 4) as usize]; t.put(u, v - up, l.trim.at(3 + up)) };
     // the bed of it, the pillar, and the arm that reaches forward over everything
     slab(b, 5.0, [8.0, -3.2], [-3.4, -1.9], l.wood);
     slab(b, 4.4, [7.8, -3.0], [-2.1, 1.0], l.metal).draw(F::Sides, |t, _| { let v = t.h / 2; vine(t, v) });
@@ -1798,7 +1798,7 @@ pub fn turned_leg(b: &mut Bench, s: &mut Seat, k: &Spec) {
             q += long - 0.05;
         }
         // rubber, where it stood on the floor
-        b.bar([0.0, y], 3.2, q + 1.5, q - 0.2, RUBBER);
+        b.bar([0.0, y], 3.2, q + 1.5, q - 0.2, RUBBER).draw(F::Back, |t, _| lid(t));
         if w[1] > 0.5 { b.bar([0.0, y], 2.3, z + 2.6, z + 1.6, l.trim); }
         b.at.butt = Some(b.spot([0.0, y, q + 1.5]));
     });
@@ -1816,9 +1816,9 @@ pub fn boot_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.bar([0.0, y], 3.1, z + 2.6 + w[1] * 2.0, z + 1.6 + w[1] * 2.0, l.trim);
     // the boot was left, or right
     let e = z + long;
-    slab(b, 3.0, [e + 0.9, e - 0.2], [y - 4.6, y + 2.6], RUBBER.toned(0.9, 1.0));
-    slab(b, 2.6, [e + 0.88, e - 0.18], [y + 2.5, y + 3.4], RUBBER.toned(0.9, 1.0));
-    slab(b, 3.05, [e + 1.7, e + 0.8], [y - 4.7, y - 2.4], RUBBER.toned(0.8, 1.0));
+    slab(b, 3.0, [e + 0.9, e - 0.2], [y - 4.6, y + 2.6], RUBBER.weave(Weave::Plain)).draw(F::Back, |t, _| for v in (0..t.h).step_by(2) { for u in 0..t.w { t.lift(u, v, -2) } });
+    slab(b, 2.6, [e + 0.88, e - 0.18], [y + 2.5, y + 3.4], RUBBER.weave(Weave::Plain));
+    slab(b, 3.05, [e + 1.7, e + 0.8], [y - 4.7, y - 2.4], RUBBER.weave(Weave::Plain).toned(0.85, 1.0));
     slab(b, 2.7, [e - 0.1, e - 0.8], [y - 4.2, y + 2.4], l.wrap);
     b.at.butt = Some([0.0, y - 0.8, e + 1.3].into());
 }
@@ -2045,7 +2045,7 @@ pub fn wound_drum(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.on(Bone::Mag, |b| {
         slab(b, 2.3, [z + 1.8, z - 1.8], [y - 1.0, y + 0.8], l.dark);
         eight(b, c, r, [z + thick * 0.5, z - thick * 0.5], l.dark, |c| {
-            c.draw(F::Ends, |t, _| { let (w, h) = (t.w, t.h); for i in 1..h - 1 { let c = t.mat.at(4); t.put(w / 2, i, c); t.put(i, h / 2, c); } t.put(w / 2, h / 2, VOID); });
+            c.draw(F::Ends, |t, _| lid(t)).draw(F::Round, |t, _| area(t, t.w / 2, 0, 1, t.h, l.trim));
         });
         eight(b, c, r - 1.6, [z - thick * 0.5 + 0.2, z - thick * 0.5 - 0.5], if w[1] < 0.6 { l.trim } else { l.accent }, |_| {});
         b.cube([0.0, c[1], z - thick * 0.5 - 1.0], [2.8, 0.8, 1.0], l.blade);
@@ -2066,7 +2066,7 @@ pub fn sweet_tin(b: &mut Bench, s: &mut Seat, k: &Spec) {
             // a frame, and what it said it was
             let (w, h) = (t.w, t.h);
             area(t, 0, h - 1, w, 1, l.trim);
-            if h > 4 { t.print(&l, w / 2 - 2, (h - 3) / 2, &[".ee.", "eeee", ".dd."]); } else { t.print(&l, w / 2 - 2, 1, &["eeee", "dddd"]); }
+            t.print(&l, (w - 5) / 2, (h - 3) / 2, &["ee.ee", "dd.dd"]);
         });
         slab(b, 4.0, [z + 3.2, z - 3.4], [y - 1.7, y - 0.7], l.metal);
         b.cube([1.95, y - 2.0, z - 0.1], [0.5, 1.0, 1.4], l.trim);
@@ -2173,7 +2173,8 @@ pub fn jam_jars(b: &mut Bench, s: &mut Seat, k: &Spec) {
         for (i, q) in [z + 2.3, z - 2.3].into_iter().enumerate() {
             stand(b, [0.0, q], &round_ring(1.75), [y - 1.7, y - 0.4], l.trim, |_| {});
             let full = if i == 0 { 0.75 } else { 0.3 + k.whim[0] * 0.5 };
-            stand(b, [0.0, q], &round_ring(2.05), [y - 6.4, y - 1.5], glass, |c| { c.draw(F::Flanks, |t, _| { let top = ((1.0 - full) * t.h as f32) as i32; area(t, 0, 0, t.w, top, l.blade); }); });
+            stand(b, [0.0, q], &round_ring(2.05), [y - 6.4, y - 1.5], glass, |c| { c.draw(F::Flanks, |t, _| { // (what stands is painted from its foot up)
+                let top = ((1.0 - full) * t.w as f32) as i32; area(t, t.w - top, 0, top, t.h, l.blade); }); });
             stand(b, [0.0, q], &round_ring(1.8), [y - 6.9, y - 6.2], l.dark, |_| {});
         }
         b.at.mag = Some([0.0, y - 6.8, z].into());
@@ -2189,8 +2190,7 @@ pub fn jerrycan(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let [z, y] = s.well;
     let m = if w[0] < 0.6 { l.metal } else { l.accent };
     b.on(Bone::Mag, |b| {
-        slab(b, 3.9, [z + 3.6, z - 3.6], [y - 8.0, y - 1.0], m).draw(F::Sides, |t, _| { let (w, h) = (t.w, t.h); // (pressed in: every square of it once, however the two arms cross)
-            for v in 1..h - 1 { for u in 1..w - 1 { let a = v * (w - 1) / (h - 1); if u == a || u == w - 1 - a { t.lift(u, v, -2) } } } });
+        slab(b, 3.9, [z + 3.6, z - 3.6], [y - 8.0, y - 1.0], m).draw(F::Sides, |t, _| { let (w, h) = (t.w, t.h); lid(t); if w > 5 && h > 5 { area(t, 2, h / 2, w - 4, 1, l.dark) } });
         slab(b, 4.3, [z + 0.4, z - 0.4], [y - 8.2, y - 0.8], l.trim);
         for q in [2.6, -0.4] { slab(b, 1.2, [z + q + 0.4, z + q - 0.4], [y - 1.1, y + 0.8], l.dark); }
         b.rod([0.0, y - 1.0, z - 2.7], [0.0, y + 0.8, z - 3.4], 1.3, false, l.trim);
@@ -2284,8 +2284,8 @@ pub fn torch_cells(b: &mut Bench, s: &mut Seat, k: &Spec) {
         slab(b, 2.2, [z + 3.8, z - 3.8], [y - 0.8, y + 0.7], l.dark);
         for i in 0..n {
             let q = z + 3.0 - i as f32 * 6.0 / (n - 1) as f32;
-            let m = if i == 1 { l.trim } else { l.accent };
-            stand(b, [0.0, q], &round_ring(0.92), [y - 5.8, y - 0.6], m, |c| { c.draw(F::Flanks, |t, _| { let v = if i == 1 { 0 } else { t.h - 1 }; for u in 0..t.w { let c = l.dark.at(1); t.put(u, v, c); let c = l.blade.at(4); t.put(u, (t.h / 2).max(1), c); } }); });
+            let m = if i == 1 { l.metal } else { l.accent };
+            stand(b, [0.0, q], &round_ring(0.92), [y - 5.8, y - 0.6], m, |c| { c.draw(F::Flanks, |t, _| { area(t, if i == 1 { t.w - 1 } else { 0 }, 0, 1, t.h, l.dark); area(t, t.w / 2, 0, 1, t.h, l.trim); }); });
             b.cube([0.0, y - 6.0, q], [0.8, 0.6, 0.8], BRASS);
         }
         slab(b, 2.5, [z + 4.1, z - 4.1], [y - 3.8, y - 3.0], l.wrap.weave(Weave::Wrap));
@@ -2304,7 +2304,7 @@ pub fn storm_jar(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.on(Bone::Mag, |b| {
         stand(b, [0.0, z], &round_ring(r - 0.3), [y - 1.6, y + 0.7], l.trim, |_| {});
         let glass = l.blade.stained(l.glow.ramp[3], 0.45);
-        stand(b, [0.0, z], &round_ring(r), [y - 7.0 - w[0], y - 1.4], Mat { glow: 0.3, ..glass }, |c| { c.draw(F::Flanks, |t, d| { let mut u = d.int(0, t.w - 1); for v in 0..t.h { t.put(u, v, l.glow.at(5)); u = (u + d.int(-1, 1)).clamp(0, t.w - 1); } }); });
+        stand(b, [0.0, z], &round_ring(r), [y - 7.0 - w[0], y - 1.4], Mat { glow: 0.3, ..glass }, |c| { c.draw(F::Flanks, |t, d| { let mut v = d.int(0, t.h - 1); for u in 0..t.w { t.put(u, v, l.glow.at(5)); v = (v + d.int(-1, 1)).clamp(0, t.h - 1); } }); });
         for q in [y - 2.6, y - 6.2 - w[0]] { stand(b, [0.0, z], &round_ring(r + 0.25), [q - 0.35, q + 0.35], l.dark, |_| {}); }
         stand(b, [0.0, z], &round_ring(r - 0.4), [y - 7.8 - w[0], y - 6.9 - w[0]], l.dark, |_| {});
         b.at.mag = Some([0.0, y - 7.6 - w[0], z].into());
@@ -2712,7 +2712,7 @@ pub fn drip_tin(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.bar([0.0, 0.0], s.bore + 0.7, z + 0.5, z - 0.5, l.dark);
     b.both(|b| { b.rod([r * 0.8, y + 0.7, z], [r * 0.92, y - 2.4, z], 0.45, false, l.blade); });
     stand(b, [0.0, z], &round_ring(r), [y - 2.0 - h, y - 2.0], l.accent, |c| {
-        c.draw(F::Flanks, |t, _| area(t, 0, t.h / 2, t.w, 1, l.trim)).draw(F::Top, |t, _| for v in 1..t.h - 1 { for u in 1..t.w - 1 { let c = fire(&l).at(if u == 1 || v == 1 { 2 } else { 4 }); t.put(u, v, c) } });
+        c.draw(F::Flanks, |t, _| area(t, t.w / 2, 0, 1, t.h, l.trim)).draw(F::Top, |t, _| for v in 1..t.h - 1 { for u in 1..t.w - 1 { let c = fire(&l).at(if u == 1 || v == 1 { 2 } else { 4 }); t.put(u, v, c) } });
     });
     stand(b, [0.0, z], &round_ring(r + 0.25), [y - 2.2 - h, y - 1.6 - h], l.trim, |_| {});
 }
@@ -2829,11 +2829,10 @@ pub fn padlock(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn tally(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [x, y, z] = s.flank;
-    let n = 3 + (k.whim[0] * 2.99) as i32;
+    // four, and the fifth in red, or not yet
+    let rows: &[&str] = if k.whim[0] < 0.6 { &["h.h.h.h.s", "h.h.h.h.s"] } else { &["h.h.h", "h.h.h"] };
     b.turned([x, y, z], [k.whim[1] * 10.0 - 5.0, 0.0, 0.0], |b| {
-        b.cube([x + 0.12, y - 0.1, z], [0.2, 3.0, n as f32 * 2.0 + 1.0], BONE.toned(0.92, 0.8)).draw(F::R, |t, _| {
-            for i in 0..n { t.rect(1 + i * 2, 0, 1, 3, l.dark.at(1)); }
-        });
+        b.cube([x + 0.12, y - 0.1, z], [0.2, 4.0, rows[0].len() as f32 + 2.0], BONE.toned(0.92, 0.8)).draw(F::R, |t, _| t.print(&l, 1, 1, rows));
     });
 }
 
