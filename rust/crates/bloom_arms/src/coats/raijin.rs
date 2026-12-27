@@ -47,7 +47,7 @@ mats! {
     /// the light goes round corners in it
     PIANO_BLACK "piano black" [0x121318, 0x1C1E25, 0x282B34, 0x363A45, 0x464B57, 0x5A5F6D], fall(0.7), grain(0.3), belly(1.6), edge(1.0), sheen(0.5);
     /// the gate at the end of the arcade, repainted every spring
-    GATE_RED "gate red" [0x6B1310, 0x871A13, 0xA42519, 0xBE3622, 0xD14F34, 0xDF6F4F], fall(0.5), grain(0.4), belly(1.1), edge(0.6), sheen(0.45);
+    TOWER_RED "gate red" [0x6B1310, 0x871A13, 0xA42519, 0xBE3622, 0xD14F34, 0xDF6F4F], fall(0.5), grain(0.4), belly(1.1), edge(0.6), sheen(0.45);
     GATE_GOLD "gate gold" [0x7E4E18, 0x9E6820, 0xBC842C, 0xD6A243, 0xE8BF69, 0xF5DA99], fall(0.7), grain(0.5), sheen(0.75);
     THUNDER_WHITE "thunderhead white" [0xA5A9BF, 0xB9BCCE, 0xCCCEDB, 0xDDDEE6, 0xEBECF0, 0xF8F8F8], fall(0.5), grain(0.5), belly(1.2), sheen(0.5);
     CABINET_GREY "lead grey" [0x4A5058, 0x596069, 0x69717A, 0x7A828B, 0x8D959D, 0xA2A9AF], fall(0.35), grain(0.5), sheen(0.3);
@@ -367,7 +367,7 @@ pub fn night_arcade(d: &mut Dice) -> Look {
 /// Red and gold, and on whatever is black the pattern of thunder. Somebody hangs a lantern in front.
 pub fn thunder_gate(d: &mut Dice) -> Look {
     let fret = Skin::new(fitted, GATE_GOLD, GATE_GOLD).gap(0.0).rows(NOODLE).over(WOOD | DARK).only(skin::slot(Slot::Frame) | skin::slot(Slot::Mag) | skin::slot(Slot::Barrel));
-    Look { metal: GATE_RED.turned(d.range(-4.0, 6.0)), dark: PIANO_BLACK, trim: GATE_GOLD, wood: PIANO_BLACK.toned(1.1, 1.0), wrap: RAY, blade: SILVER, accent: CREAM_PRIMER.toned(1.08, 1.0), glow: STANDBY, skin: [fret, Skin::none()], ..BARE }
+    Look { metal: TOWER_RED.turned(d.range(-4.0, 6.0)), dark: PIANO_BLACK, trim: GATE_GOLD, wood: PIANO_BLACK.toned(1.1, 1.0), wrap: RAY, blade: SILVER, accent: CREAM_PRIMER.toned(1.08, 1.0), glow: STANDBY, skin: [fret, Skin::none()], ..BARE }
 }
 /// White, and struck from one end to the other. In gold, of course.
 pub fn white_thunder(d: &mut Dice) -> Look {
@@ -399,7 +399,7 @@ pub fn first_express(d: &mut Dice) -> Look {
 /// It has come up to be fed.
 pub fn koi(d: &mut Dice) -> Look {
     let fish = Skin::new(pond, KOI_ORANGE.turned(d.range(-10.0, 6.0)), PIANO_BLACK).size(d.range(4.0, 6.9)).gap(d.range(0.52, 0.68)).over(METAL);
-    Look { metal: VENDING.stained(0xFFF2DE, 0.35), dark: PIANO_BLACK, trim: GATE_GOLD, wood: KOI_ORANGE.toned(0.96, 1.0), wrap: PIANO_BLACK, blade: SILVER, accent: GATE_RED, glow: STANDBY, skin: [fish, Skin::none()], ..BARE }
+    Look { metal: VENDING.stained(0xFFF2DE, 0.35), dark: PIANO_BLACK, trim: GATE_GOLD, wood: KOI_ORANGE.toned(0.96, 1.0), wrap: PIANO_BLACK, blade: SILVER, accent: TOWER_RED, glow: STANDBY, skin: [fish, Skin::none()], ..BARE }
 }
 /// It comes in from the front, and one can smell it.
 pub fn storm_front(d: &mut Dice) -> Look {

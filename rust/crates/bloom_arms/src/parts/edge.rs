@@ -18,7 +18,7 @@
 use super::*;
 use crate::kit::{Bone, Cut, Face, Palm, F, P3};
 use crate::look::*;
-use crate::paint::{Mat, Tile, Weave};
+use crate::paint::{Mat, Tile, Weave, Role};
 use glam::{Vec2, Vec3};
 
 // ------------------------------------------------------------------ tools of this corner of the shop
@@ -302,6 +302,53 @@ fn sleeve<'a>(b: &'a mut Bench, s: &Seat, k: &Spec, from: f32, to: f32, more: f3
     }
 }
 
+// ------------------------------------------------------------------ how what was lying about is painted
+//
+// (Nobody in particular has no shop, but whoever mends things has habits.)
+
+/// Turns of cloth or tape, `n` squares each: a fold in shadow, and the light on the one that lies over it.
+fn wound(c: Cut<'_>, n: i32) -> Cut<'_> {
+    c.draw(F::Round, |t, _| for v in 0..t.h {
+        for u in 0..t.w {
+            match u.rem_euclid(n) { 0 => t.lift(u, v, -2), 1 => t.lift(u, v, 1), _ => () }
+        }
+    })
+}
+/// Where a saw has gone through: a rim, and the heart of the wood a little to one side of the middle.
+fn sawn(c: Cut<'_>, on: F) -> Cut<'_> {
+    c.draw(on, |t, _| for v in 0..t.h {
+        for u in 0..t.w {
+            let rim = u.min(v).min(t.w - 1 - u).min(t.h - 1 - v) == 0;
+            let heart = u == (t.w - 1) / 2 && v == t.h / 2;
+            t.own(u, v, if heart { 0 } else if rim { 2 } else { 4 });
+        }
+    })
+}
+/// One knot in a board, or two in a long one: a dark eye, and the grain going round it.
+fn knots(c: Cut<'_>, at: f32) -> Cut<'_> {
+    c.draw(F::Flanks, |t, _| if t.w > 7 && t.h > 1 {
+        for i in 0..1 + (t.w > 18) as i32 {
+            let u = 2 + ((t.w - 6) as f32 * (at * 0.45 + 0.5 * i as f32)) as i32;
+            let v = if (at * 97.0) as i32 % 2 == i { 0 } else { t.h - 2 };
+            for (x, y, k) in [(0, 0, -1), (1, 0, -3), (2, 0, -1), (0, 1, 1), (1, 1, -1), (2, 1, 1)] {
+                t.lift(u + x, v + y, k);
+            }
+        }
+    })
+}
+/// The paint of the whole thing, if it has been painted; and if it is bare wood, this.
+fn painted(l: &crate::look::Look, or: Mat) -> Mat {
+    if l.wood.weave == Weave::Grain { or } else { l.wood }
+}
+/// What came to hand on the way out of a bar: wine, beer, milk, and something one had better not have drunk.
+fn bottle(which: f32) -> Mat {
+    if which < 0.42 { ODD_BOTTLE_GREEN } else if which < 0.68 { ODD_BOTTLE_BROWN } else if which < 0.86 { ODD_BOTTLE_CLEAR } else { ODD_BOTTLE_BLUE }
+}
+/// Light goes through it: one bright line down its shoulder, and the side away from it all of one dark.
+fn lit_glass(c: Cut<'_>) -> Cut<'_> {
+    c.draw(F::Upper, |t, _| (0..t.w).for_each(|u| t.own(u, 0, 5))).draw(F::Lower, |t, _| (0..t.w * t.h).for_each(|i| t.own(i % t.w, i / t.w, 1)))
+}
+
 // ------------------------------------------------------------------ hilts: what runs through the hand
 
 /// How long the part of a hilt is that the hand, or both hands, close on.
@@ -385,7 +432,7 @@ pub fn strap_hilt(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = s.tail[0];
     b.cube([0.0, 1.1, z * 0.5], [1.9, 0.9, z + 0.4], l.metal);
     b.cube([0.0, -1.3, z * 0.5 + 0.8], [1.9, 0.9, z - 1.2], l.metal);
-    b.cube([0.0, -0.1, z + 0.2], [1.9, 3.3, 0.9], l.metal);
+    b.cube([0.0, -0.1, z + 0.2], [1.9, 3.3, 0.9], l.metal).print(F::Back, 0, 1, &["ff"]);
     // a bit of wood, wedged in
     b.cube([0.0, -0.1, z * 0.5 + 0.7], [1.3, 1.6, z - 2.0], l.wood);
     b.cube([0.0, 0.0, 0.7], [2.1, 3.2, 1.6], l.dark);
@@ -590,17 +637,22 @@ pub fn surgeons_handle(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// The neck of a bottle, and what is left of the bottle.
 pub fn broken_bottle(b: &mut Bench, s: &mut Seat, k: &Spec) {
+    let l = b.look;
     hilted(b, s, k, 2.6, 2.8);
-    let glass = [GREEN_GLASS, BROWN_GLASS, CLEAR_GLASS][(k.whim[0] * 2.99) as usize];
+    let glass = bottle(k.whim[0]);
     let z = s.tail[0];
-    b.oct([0.0, 0.0], 1.7, z, z - 1.0, glass);
-    b.oct([0.0, 0.0], 1.4, z - 0.9, 3.4, glass);
-    b.oct([0.0, 0.0], 1.9, 3.5, 2.0, glass);
-    b.oct([0.0, 0.0], 2.4, 2.1, 0.6, glass);
+    lit_glass(b.oct([0.0, 0.0], 1.7, z, z - 1.0, glass));
+    lit_glass(b.oct([0.0, 0.0], 1.4, z - 0.9, 3.4, glass));
+    lit_glass(b.oct([0.0, 0.0], 1.9, 3.5, 2.0, glass));
+    lit_glass(b.oct([0.0, 0.0], 2.4, 2.1, 0.6, glass));
+    // whoever holds it had seen what it does to a hand
+    wound(b.oct([0.0, 0.0], 1.75, z - 1.5, 3.7, l.wrap.weave(Weave::Plain)), 3);
     shards(b, 0.8, glass);
-    if k.whim[1] < 0.6 {
+    if k.whim[1] < 0.7 {
         // and some of the label
-        b.turned([0.0; 3], [0.0, 0.0, 90.0], |b| { b.cube([0.0, 2.95, -0.2], [2.2, 0.2, 1.7], PORCELAIN); });
+        for a in [90.0, 270.0] {
+            b.turned([0.0; 3], [0.0, 0.0, a], |b| { b.cube([0.0, 2.95, -0.2], [2.2, 0.2, 1.8], ODD_SCHOOL_PAPER).band(1, 1, l.accent.weave(Weave::Plain)); });
+        }
     }
     b.at.edge = Some([[0.0, 0.0, 0.0].into(), [0.0, 0.0, -7.0].into()]);
     s.nose = -7.0;
@@ -671,7 +723,7 @@ pub fn wooden_scales(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let n = z - a;
     b.both(|b| {
         b.cube([0.95, 0.0, a + n * 0.18], [1.0, 3.4, n * 0.34], l.wood);
-        b.cube([0.9, 0.05, a + n * 0.5], [0.9, 2.9, n * 0.34], l.wood);
+        b.cube([0.9, 0.05, a + n * 0.5], [0.9, 2.9, n * 0.34], l.wood.toned(0.86, 1.0));
         b.cube([0.95, 0.0, a + n * 0.83], [1.0, 3.5, n * 0.36], l.wood);
         for q in [0.16, 0.5, 0.84] {
             b.cube([1.42, 0.1, a + n * q], [0.3, 0.8, 0.8], l.trim);
@@ -806,10 +858,12 @@ pub fn rag_binding(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [a, z, h] = held(b, s, k);
     let mid = z + (a - z) * (0.35 + 0.3 * k.whim[1]);
-    let cloth = if k.whim[2] < 0.5 { l.wrap.weave(Weave::Wrap) } else { l.accent.weave(Weave::Wrap) };
-    sleeve(b, s, k, a - 0.1, mid, 0.8, cloth);
-    sleeve(b, s, k, mid + 0.6, z + 0.1, 0.5, cloth.toned(0.85, 0.9));
-    let end: &[&str] = if k.whim[3] < 0.35 { &["32.", ".32", ".2.", ".1."] } else if k.whim[3] < 0.7 { &["..34", ".32.", "32..", "2..."] } else { &["323"] };
+    let cloth = if k.whim[2] < 0.7 { l.wrap } else { l.accent }.weave(Weave::Plain);
+    // (a knife has nothing else that could have been painted)
+    let first = if k.maker == Maker::Nobody && k.class == Class::Knife { painted(&l, cloth) } else { cloth.toned(0.86, 1.0) };
+    wound(sleeve(b, s, k, a - 0.1, mid, 0.8, cloth), 3);
+    wound(sleeve(b, s, k, mid + 0.6, z + 0.1, 0.5, first), 3);
+    let end: &[&str] = if k.whim[3] < 0.35 { &["34.", ".34", ".3.", ".2."] } else if k.whim[3] < 0.7 { &["..34", ".33.", "33..", "2..."] } else { &["343"] };
     b.plate(0.35, -h - 0.2, mid + 2.0, end, cloth);
     file(b);
 }
@@ -853,10 +907,12 @@ pub fn chequered_scales(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn cord_whipping(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [a, z, _] = held(b, s, k);
+    // (turn beside turn, whatever it is wound with)
     let cord = l.wrap.weave(Weave::Wrap);
+    let last = cord.toned(0.78, 1.0).weave(Weave::Plain);
     sleeve(b, s, k, a, z + 0.1, 0.6, cord);
-    sleeve(b, s, k, a - 1.0, a - 1.9, 0.85, cord.toned(0.8, 1.0));
-    sleeve(b, s, k, z + 2.0, z + 1.1, 0.85, cord.toned(0.8, 1.0));
+    sleeve(b, s, k, a - 1.0, a - 1.9, 0.85, last);
+    sleeve(b, s, k, z + 2.0, z + 1.1, 0.85, last);
     file(b);
 }
 
@@ -864,7 +920,10 @@ pub fn cord_whipping(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn worn_wood(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [a, z, _] = s.crown;
-    sleeve(b, s, k, a - 0.6, z + 0.6, 0.12, l.wood.toned(0.72, 0.9));
+    // (whatever it was painted with, it is not painted there any more)
+    let worn = if k.maker == Maker::Nobody { ODD_HONEY.toned(0.84, 0.9) } else { l.wood.toned(0.72, 0.9) };
+    let worn = if worn.apart(&l.wood) < 0.09 { l.wood.toned(0.68, 0.9).role(Role::Own) } else { worn };
+    sleeve(b, s, k, a - 0.6, z + 0.6, 0.24, worn);
     file(b);
 }
 
@@ -1322,12 +1381,12 @@ pub fn ringed_foot(b: &mut Bench, s: &mut Seat, _: &Spec) {
 }
 
 /// Cut open and pushed on, as they do with the feet of chairs where somebody downstairs has complained.
-pub fn tennis_ball(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn tennis_ball(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let z = s.tail[0];
-    let felt = TAG.turned(-22.0 - 10.0 * k.whim[1]).weave(Weave::Rot).toned(0.95, 0.85);
-    b.oct([0.0, 0.0], 1.6, z + 2.9, z + 2.2, felt);
-    b.oct([0.0, 0.0], 2.3, z + 2.3, z - 0.3, felt).draw(F::Sides, |t, _| { let c = PORCELAIN.at(3); for (u, v) in [(0, 0), (1, 1), (2, 1)] { t.put(u, v, c) } });
-    b.oct([0.0, 0.0], 1.7, z - 0.2, z - 0.9, felt);
+    let seam = |t: &mut Tile, at: &[(i32, i32)]| at.iter().for_each(|(u, v)| t.put(*u, *v, ODD_PICKET.at(4)));
+    b.oct([0.0, 0.0], 1.6, z + 2.9, z + 2.2, ODD_TENNIS).draw(F::Back, |t, _| seam(t, &[(0, 0), (1, 1), (2, 1)]));
+    b.oct([0.0, 0.0], 2.3, z + 2.3, z - 0.3, ODD_TENNIS).draw(F::Sides, |t, _| seam(t, &[(0, 0), (1, 1), (2, 1)])).draw(F::Upper, |t, _| seam(t, &[(0, 1)]));
+    b.oct([0.0, 0.0], 1.7, z - 0.2, z - 0.9, ODD_TENNIS);
     s.tail[0] = z + 2.6;
     file(b);
 }
@@ -1336,10 +1395,10 @@ pub fn tennis_ball(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn taped_foot(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (z, side) = (s.tail[0], foot(s, k));
-    let tape = [TAPE, DUCT_TAPE, l.wrap.weave(Weave::Wrap)][(k.whim[3] * 2.99) as usize];
+    let tape = if k.whim[3] < 0.5 { l.accent } else { l.wrap }.weave(Weave::Plain);
     let long = 2.4 + k.whim[1] * 1.6;
-    b.bar([0.0, 0.0], side + 0.5, z + 0.5, z - long, tape);
-    b.bar([0.0, 0.0], side + 0.8, z - long * 0.3, z - long * 0.3 - 1.1, tape.toned(0.86, 1.0));
+    b.bar([0.0, 0.0], side + 0.5, z + 0.5, z - long, tape).draw(F::Back, |t, _| (0..t.w).for_each(|u| t.lift(u, u, -2)));
+    b.bar([0.0, 0.0], side + 0.8, z - long * 0.3, z - long * 0.3 - 1.1, tape.toned(0.82, 1.0));
     s.tail[0] = z + 0.4;
     file(b);
 }
@@ -1452,21 +1511,25 @@ pub fn string_of_things(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.tail[0] - 0.5;
     dangling(b, [0.0, -0.7, z], |b| {
-        b.cube([0.0, -0.7, z + 1.4], [0.35, 0.35, 3.4], CORD);
-        b.cube([0.3, -0.9, z + 1.5], [0.5, 1.6, 1.4], if k.whim[1] < 0.5 { GOLD } else { l.trim });
-        b.plate(-0.3, -0.4, z + 4.8, &["233", "1.3", "233"], if k.whim[2] < 0.5 { BRASS } else { STEEL });
-        thorn(b, [0.0, -0.7, z + 2.8], [0.3, -1.4, z + 5.0], 1.1, 0.3, BONE);
+        b.cube([0.0, -0.7, z + 1.4], [0.35, 0.35, 3.4], ODD_TWINE.weave(Weave::Plain));
+        b.cube([0.3, -0.9, z + 1.5], [0.5, 1.6, 1.4], if k.whim[1] < 0.5 { l.accent.weave(Weave::Plain) } else { l.trim });
+        // the key: a ring to turn it by, and two teeth
+        b.plate(-0.3, -0.4, z + 4.8, &["44..", "4.44", "44.4"], if k.whim[2] < 0.5 { l.trim } else { l.metal });
+        thorn(b, [0.0, -0.7, z + 2.8], [0.3, -1.4, z + 5.0], 1.1, 0.3, ODD_IVORY);
     });
     file(b);
 }
 
 /// One small cut for each time it mattered.
 pub fn tally_cuts(b: &mut Bench, s: &mut Seat, k: &Spec) {
+    let l = b.look;
     let [x, y, z] = if theirs(k) { [s.bore * 0.36, s.bore * 0.36, b.at.grip.z - 6.0] } else { s.flank };
     let n = 3 + (k.whim[1] * 4.0) as i32;
-    let row: String = (0..n * 2 - 1).map(|i| if i % 2 == 0 { '5' } else { '.' }).collect();
+    let row: String = (0..n * 2 - 1).map(|i| if i % 2 == 0 { '3' } else { '.' }).collect();
     let off = if flat(k.class) { 0.16 } else { 0.36 };
-    b.both(|b| { b.plate(x + off, y + 0.9, z + 1.0, &[&row, &row], ASH); });
+    // pale in dark wood, and burnt into pale
+    let cut = if l.wood.light() > 0.5 { CHARRED } else { ODD_PEELED };
+    b.both(|b| { b.plate(x + off, y + 0.9, z + 1.0, &[&row, &row], cut); });
     file(b);
 }
 
@@ -2859,12 +2922,13 @@ pub fn branch(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let (tail, nose) = hafted(b, s, k, 2.5);
     let (bend, m) = ((k.whim[0] - 0.5) * 1.6, nose + (tail - nose) * 0.42);
     b.rod([0.0, 0.0, tail], [0.0, 0.0, -3.8], 2.5, true, l.wood);
-    b.rod([0.0, 0.0, -3.65], [0.0, bend, m], 2.64, true, l.wood);
-    b.rod([0.0, bend, m + 0.15], [0.0, 0.0, nose], 2.78, true, l.wood);
+    knots(b.rod([0.0, 0.0, -3.65], [0.0, bend, m], 2.64, true, l.wood), k.whim[2]);
+    knots(b.rod([0.0, bend, m + 0.15], [0.0, 0.0, nose], 2.78, true, l.wood), k.whim[3]);
     let z = m + 2.0 - k.whim[1] * 3.0;
-    b.rod([0.4, bend * 0.8 + 0.6, z], [1.4, bend * 0.8 + 3.0, z - 1.8], 1.2, true, l.wood.toned(0.8, 1.0));
+    b.rod([0.4, bend * 0.8 + 0.6, z], [1.4, bend * 0.8 + 3.0, z - 1.8], 1.2, true, l.wood.toned(0.8, 1.0)).inlay(F::Ends, 0, ODD_PEELED);
     b.cube_r([-1.0, bend * 0.4, (z + 4.0).min(-4.6)], [1.1, 1.3, 1.5], [20.0, 0.0, 30.0], l.wood.toned(0.75, 1.0));
-    b.bar([0.0, 0.0], 2.2, tail + 0.5, tail - 0.4, l.wood.toned(1.25, 0.9));
+    // where the saw went through it
+    sawn(b.bar([0.0, 0.0], 2.2, tail + 0.5, tail - 0.4, ODD_PEELED), F::Back);
     file(b);
 }
 
@@ -2874,10 +2938,10 @@ pub fn broomstick(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let (tail, nose) = hafted(b, s, k, 2.2);
     b.bar([0.0, 0.0], 2.2, tail, nose, l.wood);
     let long = tail - nose;
-    let paint = if k.whim[0] < 0.5 { l.accent.weave(Weave::Plain) } else { l.trim };
+    let paint = if k.whim[0] < 0.5 || l.trim.apart(&l.wood) < 0.12 { l.accent.weave(Weave::Plain) } else { l.trim };
     let z = s.crown[1] - 1.0 - k.whim[1] * 3.0;
     b.bar([0.0, 0.0], 2.3, z, z - long * 0.24, paint);
-    b.bar([0.0, 0.0], 2.6, tail + 0.4, tail - 1.6, paint);
+    sawn(b.bar([0.0, 0.0], 2.6, tail + 0.4, tail - 1.6, paint), F::Back);
     as_theirs(s, k);
     file(b);
 }
@@ -2888,12 +2952,14 @@ pub fn chair_leg(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let (tail, nose) = hafted(b, s, k, 2.4);
     let f = s.crown[1];
     let long = f - nose;
+    // (every second ring of it is in shadow, or one would not see that it was turned)
+    let low = l.wood.toned(0.76, 1.0);
     b.bar([0.0, 0.0], 2.4, tail - 0.4, f, l.wood);
-    b.bar([0.0, 0.0], 3.0, tail + 0.8, tail - 0.6, l.wood);
-    let z = lengths(b, f, &[(long * 0.06, 3.1, l.wood), (long * 0.05, 2.2, l.wood), (long * 0.10, 3.3, l.wood), (long * 0.06, 2.3, l.wood), (long * 0.32, 2.8, l.wood), (long * 0.06, 3.5, l.wood), (long * 0.06, 2.6, l.wood)]);
-    // the square part at the top, where the seat was
-    b.cube([0.0, 0.0, (z + nose) * 0.5], [3.6, 3.6, z - nose], l.wood);
-    b.cube([1.9, 0.6, nose + 1.6], [0.5, 1.6, 0.9], l.wood.toned(1.3, 0.9));
+    sawn(b.bar([0.0, 0.0], 3.0, tail + 0.8, tail - 0.6, low), F::Back);
+    let z = lengths(b, f, &[(long * 0.06, 3.1, low), (long * 0.05, 2.2, l.wood), (long * 0.10, 3.3, l.wood), (long * 0.06, 2.3, low), (long * 0.32, 2.8, l.wood), (long * 0.06, 3.5, l.accent.weave(Weave::Plain)), (long * 0.06, 2.6, low)]);
+    // the square part at the top, where the seat was, and what the seat stood in
+    sawn(b.cube([0.0, 0.0, (z + nose) * 0.5], [3.6, 3.6, z - nose], l.wood), F::Front).print(F::Sides, 1, 1, &["444", "4##", "4##"]);
+    b.cube([1.9, 0.6, nose + 1.6], [0.5, 1.6, 0.9], ODD_PEELED);
     b.rod([0.0, 0.8, nose + 2.4], [0.0, 3.2, nose + 1.8], 0.5, false, l.metal);
     club_done(b, s, nose + 8.0, nose, 1.8);
     file(b);
@@ -3055,9 +3121,11 @@ pub fn saw_axe(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn bonnet_axe(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = eye(b, s, l.dark, 0.0);
-    let paint = [LACQUER.weave(Weave::Plain).toned(0.8, 0.9), SLATE, KHAKI, WHITE.toned(0.8, 1.0)][(k.whim[2] * 3.99) as usize];
-    forge(b, [0.0, -1.6, z + 4.6], 0.7, paint, &["..@@@@@@.", ".@@@@@@@@", "@@@@@@@@@", "@@@@@@@@.", ".@@@@@@.."]);
-    b.plate(0.0, -6.4, z + 3.8, &["4454455", ".33434."], l.blade);
+    let paint = [ODD_FIRE_RED, ODD_SEASIDE_BLUE, ODD_CAROUSEL_CREAM, ODD_LEAF][(k.whim[2] * 3.99) as usize];
+    let paint = if l.accent.apart(&l.dark) > 0.2 { l.accent.weave(Weave::Plain) } else { paint };
+    // (with the strip of bright metal along it that everybody wanted that year)
+    forge(b, [0.0, -1.6, z + 4.6], 0.7, paint, &["..@@@@@@.", ".@@@@@@@@", "eeeeeeeee", "@@@@@@@@.", ".@@@@@@.."]);
+    b.plate(0.0, -6.4, z + 3.8, &["4444444", ".55555."], l.blade);
     b.both(|b| for q in [1.4, -1.2] { b.cube([0.6, -2.6, z + q], [0.6, 0.9, 0.9], l.trim); });
     axe_edge(b, z, -7.8, 7.0);
     file(b);
@@ -3087,9 +3155,10 @@ pub fn spanner(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn lashed_stone(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.nose + 2.2;
-    let stone = STEM.toned(0.8, 0.6);
-    b.hull([[-0.5, -5.6, z + 1.8], [0.5, -5.6, z + 1.8], [1.4, 3.0, z + 1.2], [-1.4, 3.0, z + 1.2], [-0.4, -5.2, z - 2.4], [0.4, -5.2, z - 2.4], [1.2, 2.6, z - 1.6], [-1.2, 2.6, z - 1.6]], stone);
-    b.plate(0.0, -5.0, z + 2.2, &["34434", ".434."], stone);
+    b.hull([[-0.5, -5.6, z + 1.8], [0.5, -5.6, z + 1.8], [1.4, 3.0, z + 1.2], [-1.4, 3.0, z + 1.2], [-0.4, -5.2, z - 2.4], [0.4, -5.2, z - 2.4], [1.2, 2.6, z - 1.6], [-1.2, 2.6, z - 1.6]], ODD_FIELDSTONE)
+        // (struck three times, and each time a flake came off)
+        .print(F::Sides, 0, 0, &["....", "++..", "+--.", "+--.", "....", "..++", ".+--", "++--"]);
+    b.plate(0.0, -5.0, z + 2.2, &["44444", ".555."], ODD_FIELDSTONE);
     b.cube_r([0.0, 0.0, z], [3.9, 4.0, 1.4], [32.0 + 10.0 * k.whim[1], 0.0, 0.0], l.wrap);
     b.cube_r([0.0, 0.1, z], [3.8, 4.1, 1.3], [-32.0, 0.0, 0.0], l.wrap);
     s.port = [0.0, 2.8, z];
@@ -3108,7 +3177,8 @@ pub fn ice_skate(b: &mut Bench, s: &mut Seat, k: &Spec) {
         &[".ggggggggggg..", "...gg....gg...", "...gg....gg.--", "@@@@@@@@@@@@@@", ".------------."]
     };
     forge(b, [0.0, -1.0, z + 6.6], 1.0, l.blade, rows);
-    b.cube([0.0, -1.8, z + 1.0], [2.8, 1.0, 10.4], LEATHER.toned(0.7, 0.9));
+    // what is left of the boot is its sole, and that was a good colour
+    b.cube([0.0, -1.8, z + 1.0], [2.8, 1.0, 10.4], l.accent.weave(Weave::Plain));
     for q in [3.6, -1.2] {
         b.bar([0.0, 0.0], s.bore + 0.8, z + q + 0.8, z + q - 0.8, l.wrap);
         b.cube([0.0, -1.2, z + q], [3.2, 2.4, 1.4], l.wrap);
@@ -3425,16 +3495,17 @@ pub fn finned_head(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn concrete_lump(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.nose - 1.0;
-    let grey = STEM.toned(1.1, 0.35).grain(1.4);
     let t = 8.0 * (k.whim[2] - 0.5);
     b.turned([0.0, 0.0, z], [t, t, 0.0], |b| {
-        b.hull([[-2.6, -3.4, z + 3.0], [2.4, -3.0, z + 3.2], [2.7, 2.8, z + 2.8], [-2.4, 3.0, z + 3.3], [-2.2, -2.8, z - 3.6], [2.8, -3.4, z - 3.0], [2.2, 3.2, z - 3.4], [-2.8, 2.4, z - 3.1]], grey);
-        b.cube([0.6, -2.6, z - 1.4], [4.0, 3.0, 3.2], grey.toned(0.85, 1.0));
+        // it is cracked, and the line went across it that one was to stop at
+        b.hull([[-2.6, -3.4, z + 3.0], [2.4, -3.0, z + 3.2], [2.7, 2.8, z + 2.8], [-2.4, 3.0, z + 3.3], [-2.2, -2.8, z - 3.6], [2.8, -3.4, z - 3.0], [2.2, 3.2, z - 3.4], [-2.8, 2.4, z - 3.1]], ODD_CONCRETE)
+            .print(F::Round, 3, 0, &["-...", "--..", ".-..", ".--.", "..-."]).band(1, 1, l.accent.weave(Weave::Plain)).print(F::Back, 1, 1, &["++..", "....", "..--", "...-"]);
+        b.cube([0.6, -2.6, z - 1.4], [4.0, 3.0, 3.2], ODD_CONCRETE.toned(0.85, 1.0));
     });
     // and the iron that is still in it
-    b.rod([1.0, 2.0, z], [1.8, 5.2, z + 1.4], 0.7, false, l.trim);
-    b.rod([1.8, 5.1, z + 1.5], [1.6, 5.4, z + 3.4], 0.7, false, l.trim);
-    b.rod([-1.0, -1.0, z - 2.0], [-1.6, -1.6, z - 5.6], 0.7, false, l.trim);
+    b.rod([1.0, 2.0, z], [1.8, 5.2, z + 1.4], 0.7, false, ODD_YARD_RUST);
+    b.rod([1.8, 5.1, z + 1.5], [1.6, 5.4, z + 3.4], 0.7, false, ODD_YARD_RUST);
+    b.rod([-1.0, -1.0, z - 2.0], [-1.6, -1.6, z - 5.6], 0.7, false, ODD_YARD_RUST);
     mace_done(b, s, z + 3.0, z - 4.0, 3.6);
     file(b);
 }
@@ -3484,12 +3555,13 @@ fn club_done(b: &mut Bench, s: &mut Seat, from: f32, front: f32, r: f32) {
 pub fn root_knob(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.nose;
-    b.bar([0.0, 0.0], 3.1, z + 6.0, z + 2.6, l.wood);
+    let low = l.wood.toned(0.76, 1.0);
+    b.bar([0.0, 0.0], 3.1, z + 6.0, z + 2.6, low);
     b.bar([0.0, 0.1], 4.0, z + 2.7, z - 2.4, l.wood);
-    b.bar([0.0, 0.0], 3.2, z - 2.3, z - 3.4, l.wood);
+    sawn(b.bar([0.0, 0.0], 3.2, z - 2.3, z - 3.4, low), F::Front);
     for (i, (a, q)) in [(20.0, 1.6), (140.0, 0.2), (250.0, 1.0), (75.0, -1.2), (310.0, -0.8)].iter().enumerate() {
         let r = 1.3 + 0.7 * ((k.whim[2] * 5.0 + i as f32 * 0.37).fract());
-        b.turned([0.0; 3], [0.0, 0.0, *a], |b| { b.cube_r([0.0, 2.0, z + q], [r * 1.3, r, r * 1.4], [20.0, 0.0, 25.0], l.wood.toned(0.85, 1.0)); });
+        b.turned([0.0; 3], [0.0, 0.0, *a], |b| { b.cube_r([0.0, 2.0, z + q], [r * 1.3, r, r * 1.4], [20.0, 0.0, 25.0], low); });
     }
     club_done(b, s, z + 6.0, z - 3.4, 2.6);
     file(b);
@@ -3514,7 +3586,7 @@ pub fn hooped_club(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn nailed_club(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.nose + 7.0;
-    b.bar([0.0, 0.0], 3.3, z + 1.0, z - 7.6, l.wood);
+    sawn(b.bar([0.0, 0.0], 3.3, z + 1.0, z - 7.6, l.wood), F::Front).band(0, 1, l.trim);
     for i in 0..9 {
         let a = i as f32 * 137.0 + k.whim[2] * 90.0;
         let q = z - 0.8 - i as f32 * 0.8;
@@ -3531,10 +3603,11 @@ pub fn nailed_club(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn bat_end(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.nose + 12.0;
+    let paint = l.accent.weave(Weave::Plain);
     b.bar([0.0, 0.0], 2.8, z + 2.0, z - 1.0, l.wood);
-    b.bar([0.0, 0.0], 3.2, z - 0.9, z - 4.0, l.wood);
-    b.bar([0.0, 0.0], 3.7, z - 3.9, z - 12.6, l.wood).draw(F::UpR, |t, _| { let c = l.wood.at(0); for (u, v) in [(2, 1), (3, 1), (3, 2), (5, 1), (5, 2), (6, 1)] { t.put(u, v, c) } });
-    b.bar([0.0, 0.0], 3.1, z - 12.5, z - 13.4, l.wood);
+    b.bar([0.0, 0.0], 3.2, z - 0.9, z - 4.0, l.wood).band(0, 1, paint);
+    b.bar([0.0, 0.0], 3.7, z - 3.9, z - 12.6, l.wood).print(F::Upper, 2, 1, &[".vvvv.", "vv##vv", ".vvvv."]);
+    sawn(b.bar([0.0, 0.0], 3.1, z - 12.5, z - 13.4, paint), F::Front);
     if k.whim[2] < 0.55 {
         // wire, with barbs
         for i in 0..4 {
@@ -3559,8 +3632,8 @@ pub fn garden_tap(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.bar([0.0, 0.0], 2.8, z - 0.9, z - 4.4, m);
     // the spout looks down, the handle up
     b.cube([0.0, -1.6, z - 4.6], [2.2, 4.0, 2.2], m);
-    b.cube([0.0, -3.6, z - 4.6], [2.8, 0.9, 2.8], m);
-    b.cube([0.0, 2.2, z - 2.8], [1.0, 2.4, 1.0], m);
+    b.cube([0.0, -3.6, z - 4.6], [2.8, 0.9, 2.8], m).print(F::Under, 1, 1, &["#"]);
+    b.cube([0.0, 2.2, z - 2.8], [1.0, 2.4, 1.0], l.dark);
     b.cube([0.0, 3.6, z - 2.8], [1.0, 1.0, 4.6], l.accent.weave(Weave::Plain));
     b.cube([0.0, 3.6, z - 2.8], [3.6, 0.9, 1.0], l.accent.weave(Weave::Plain));
     club_done(b, s, z + 1.0, z - 5.8, 2.4);
@@ -3574,14 +3647,14 @@ pub fn garden_tap(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn netted_stone(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.nose - 1.6;
-    let stone = STEM.toned(0.9, 0.5);
     b.turned([0.0, 0.0, z], [18.0, 26.0 * k.whim[2], 12.0], |b| {
-        b.cube([0.0, 0.0, z], [4.2, 4.6, 5.2], stone);
-        b.cube([0.3, 0.2, z], [5.0, 3.2, 3.8], stone.toned(0.9, 1.0));
+        b.cube([0.0, 0.0, z], [4.2, 4.6, 5.2], ODD_FIELDSTONE);
+        b.cube([0.3, 0.2, z], [5.0, 3.2, 3.8], ODD_FIELDSTONE.toned(1.15, 1.0));
+        let net = l.wrap.weave(Weave::Plain);
         for (y, q) in [(1.1, 0.0), (-1.1, 0.0), (0.0, 1.4), (0.0, -1.4)] {
-            if q == 0.0 { b.cube([0.0, y, z], [5.4, 0.55, 5.7], l.wrap); } else { b.cube([0.0, 0.0, z + q], [5.5, 5.0, 0.55], l.wrap); }
+            if q == 0.0 { b.cube([0.0, y, z], [5.4, 0.55, 5.7], net); } else { b.cube([0.0, 0.0, z + q], [5.5, 5.0, 0.55], net); }
         }
-        b.cube([0.0, 0.0, z], [0.6, 5.1, 5.8], l.wrap);
+        b.cube([0.0, 0.0, z], [0.6, 5.1, 5.8], net);
     });
     b.bar([0.0, 0.0], 3.1, z + 5.0, z + 2.2, l.wrap);
     club_done(b, s, z + 2.4, z - 3.0, 3.0);
@@ -4005,11 +4078,10 @@ pub fn ground_point(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A stick with the end whittled, and hardened in a fire.
 pub fn whittled_point(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let l = b.look;
     let z = s.nose;
     let n = 6.0 + k.whim[2] * 3.0;
-    thorn(b, [0.0, 0.0, z + 0.2], [0.0, 0.0, z - n * 0.6], s.bore * 1.4, 1.6, ASH);
-    thorn(b, [0.0, 0.0, z - n * 0.6], [0.0, 0.0, z - n], 1.6, 0.2, l.wood.toned(0.35, 0.8));
+    thorn(b, [0.0, 0.0, z + 0.2], [0.0, 0.0, z - n * 0.6], s.bore * 1.4, 1.6, ODD_PEELED);
+    thorn(b, [0.0, 0.0, z - n * 0.6], [0.0, 0.0, z - n], 1.6, 0.2, CHARRED.weave(Weave::Plain));
     spear_done(b, s, z, z - n);
     file(b);
 }
@@ -4018,13 +4090,13 @@ pub fn whittled_point(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn taped_knife(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.nose;
-    let tape = if k.whim[3] < 0.5 { TAPE } else { l.wrap };
+    let tape = if k.whim[3] < 0.5 { l.dark } else { l.wrap }.weave(Weave::Plain);
     b.bar([0.0, 0.0], s.bore + 0.8, z + 6.0, z + 4.2, tape);
     b.bar([0.0, 0.0], s.bore + 1.1, z + 3.4, z + 0.4, tape);
-    b.cube([0.0, 1.9, z + 3.0], [1.5, 1.7, 6.6], l.wood);
+    b.cube([0.0, 1.9, z + 3.0], [1.5, 1.7, 6.6], l.accent.weave(Weave::Plain)).print(F::Sides, 1, 1, &["f..f"]);
     let n = 12 + (k.whim[2] * 3.0) as i32;
     let end = blade(b, z - 0.2, n, 0.6, l.blade, Ground::One, |u| (match n - u { 1 => 1, 2 => 0, _ => 0 }, match n - u { 1..=3 => 2, _ => 3 }));
-    b.plate(0.36, -1.2, z + 3.2, &["32", ".2", ".1"], tape);
+    b.plate(0.36, -1.2, z + 3.2, &["33", ".3", ".2"], tape);
     s.port = [0.0, 1.8, z + 7.0];
     spear_done(b, s, z, end);
     file(b);
@@ -4034,10 +4106,10 @@ pub fn taped_knife(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn bottle_end(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.nose;
-    let glass = if k.whim[2] < 0.5 { GREEN_GLASS } else { BROWN_GLASS };
+    let glass = bottle(k.whim[2]);
     b.bar([0.0, 0.0], s.bore + 0.7, z + 2.6, z + 0.6, l.wrap);
-    b.oct([0.0, 0.0], 1.8, z + 0.7, z - 2.4, glass);
-    b.oct([0.0, 0.0], 2.3, z - 2.3, z - 3.2, glass);
+    lit_glass(b.oct([0.0, 0.0], 1.8, z + 0.7, z - 2.4, glass));
+    lit_glass(b.oct([0.0, 0.0], 2.3, z - 2.3, z - 3.2, glass));
     shards(b, z - 3.0, glass);
     s.port = [0.0, 1.8, z + 4.0];
     spear_done(b, s, z - 3.0, z - 10.0);
@@ -4046,8 +4118,9 @@ pub fn bottle_end(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// What is left of a bottle when one has hit the edge of a bar with it.
 fn shards(b: &mut Bench, z: f32, glass: Mat) {
-    b.oct([0.0, 0.0], 2.9, z, z - 2.0, glass);
-    let cut: [&[&str]; 4] = [&["34454", "4555.", "345..", ".4..."], &["45544", "3455.", "..5.."], &["44543", "5545.", ".454.", "..45."], &["3454.", "445..", "4...."]];
+    lit_glass(b.oct([0.0, 0.0], 2.9, z, z - 2.0, glass));
+    // (dark at the foot, and bright wherever it broke)
+    let cut: [&[&str]; 4] = [&["22223", "3335.", "335..", ".5..."], &["22223", "5333.", "..5.."], &["22223", "5335.", ".535.", "..5.."], &["2223.", "335..", "5...."]];
     for i in 0..8 {
         b.turned([0.0; 3], [0.0, 0.0, i as f32 * 45.0 + 22.5], |b| { b.plate_at([-1.2, 2.72, z - 1.8], [0.48, 0.0, 0.0], [0.0, 0.0, -1.1], cut[(i * 3) as usize % 4], glass); });
     }
@@ -4458,10 +4531,10 @@ pub fn plank(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (tail, nose) = boarded(b, s, k, 1.5, 3.2);
     let z = tail - 13.6;
-    b.cube([0.0, 0.0, (tail + z) * 0.5], [1.5, 3.2, tail - z], l.wood);
-    b.cube([0.0, 0.0, (z + nose) * 0.5 + 0.4], [1.6, 5.0, z - nose - 0.8], l.wood);
-    // broken, not sawn
-    forge(b, [0.0, 2.5, nose + 0.9], 1.4, l.wood, &["@@--", "@-..", "@@@-", "@-..", "@@-."]);
+    sawn(b.cube([0.0, 0.0, (tail + z) * 0.5], [1.5, 3.2, tail - z], l.wood), F::Back);
+    knots(b.cube([0.0, 0.0, (z + nose) * 0.5 + 0.4], [1.6, 5.0, z - nose - 0.8], l.wood), k.whim[2]);
+    // broken, not sawn; and inside it is as pale as it ever was
+    forge(b, [0.0, 2.5, nose + 0.9], 1.4, ODD_WILLOW, &["@@-.", "@-..", "@@@-", "@-..", "@@-."]);
     b.both(|b| for (y, q) in [(1.2, 0.3), (-1.4, 0.34), (0.6, 0.72)] { b.plate(0.87, y, nose + (z - nose) * q, &["#"], l.dark); });
     if k.whim[0] < 0.5 {
         b.cube([0.0, 2.2, z + 1.0], [1.4, 1.2, 1.8], l.wood.toned(0.85, 1.0));
@@ -4474,7 +4547,7 @@ pub fn fence_pale(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (tail, nose) = boarded(b, s, k, 1.4, 4.0);
     let paint = l.wood;
-    b.cube([0.0, 0.0, (tail + nose) * 0.5 + 1.4], [1.4, 4.0, tail - nose - 2.8], paint);
+    knots(b.cube([0.0, 0.0, (tail + nose) * 0.5 + 1.4], [1.4, 4.0, tail - nose - 2.8], paint), k.whim[2]);
     for (h, a, z) in [(3.0, 2.85, 1.9), (2.0, 1.95, 0.95), (1.0, 1.0, 0.0)] {
         b.cube([0.0, 0.0, nose + (a + z) * 0.5], [1.4, h, a - z], paint);
     }
@@ -4485,7 +4558,7 @@ pub fn fence_pale(b: &mut Bench, s: &mut Seat, k: &Spec) {
         b.cube([2.0, y, z], [0.4, 0.7, 0.7], l.metal);
     }
     // it stood in the ground so far
-    b.cube([0.0, 0.0, tail - 1.6], [1.45, 4.05, 3.4], l.wood.toned(0.55, 0.8));
+    sawn(b.cube([0.0, 0.0, tail - 1.6], [1.45, 4.05, 3.4], ODD_CREOSOTE), F::Back);
     file(b);
 }
 
@@ -4493,14 +4566,15 @@ pub fn fence_pale(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn short_oar(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (tail, nose) = boarded(b, s, k, 2.6, 2.6);
-    b.bar([0.0, 0.0], 2.0, tail, nose + 13.0, l.wood);
-    b.bar([0.0, 0.0], 2.6, tail + 0.8, tail - 1.4, l.wood);
-    b.bar([0.0, 0.0], 2.7, -8.4, -11.4, l.wrap);
     let band = l.accent.weave(Weave::Plain);
+    b.bar([0.0, 0.0], 2.0, tail, nose + 13.0, l.wood);
+    sawn(b.bar([0.0, 0.0], 2.6, tail + 0.8, tail - 1.4, l.wood.toned(0.8, 1.0)), F::Back);
+    b.bar([0.0, 0.0], 2.7, -8.4, -11.4, l.wrap);
     b.cube([0.0, 0.0, nose + 11.0], [1.3, 3.6, 5.0], l.wood);
-    b.cube([0.0, 0.0, nose + 5.6], [1.1, 6.0, 6.6], l.wood);
+    // (the loom runs on down the middle of the blade, and dies away)
+    b.cube([0.0, 0.0, nose + 5.6], [1.1, 6.0, 6.6], l.wood).print(F::Sides, 0, 2, &["...---", "...+++"]);
     b.cube([0.0, 0.0, nose + 5.6], [1.15, 6.05, 1.8], band);
-    b.cube([0.0, 0.0, nose + 1.2], [1.0, 5.0, 2.4], l.wood);
+    b.cube([0.0, 0.0, nose + 1.2], [1.0, 5.0, 2.4], band);
     s.bore = 5.0;
     file(b);
 }
@@ -4511,14 +4585,17 @@ pub fn crutch(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let (tail, nose) = boarded(b, s, k, 2.0, 2.2);
     let z = nose + 14.0;
     b.bar([0.0, 0.0], 2.1, tail, z - 1.0, l.wood);
-    b.bar([0.0, 0.0], 2.6, tail + 1.0, tail - 1.8, l.dark);
+    // a rubber foot, with the rings on it that keep it from slipping
+    b.bar([0.0, 0.0], 2.6, tail + 1.0, tail - 1.8, l.dark).draw(F::Back, |t, _| { t.lift(1, 1, 3); });
     for q in [1.0, -1.0] {
         b.rod([0.0, q * 0.6, z + 1.0], [0.0, q * 2.9, z - 6.0], 1.3, false, l.wood);
         b.rod([0.0, q * 2.9, z - 5.6], [0.0, q * 2.9, nose + 1.0], 1.3, false, l.wood);
+        b.both(|b| { b.cube([0.75, q * 2.9, z - 6.4], [0.4, 0.8, 0.8], l.metal); });
     }
-    b.cube([0.0, 0.0, z - 6.4], [1.1, 5.4, 1.2], l.wood);
-    b.cube([0.0, 0.0, nose + 0.6], [2.4, 8.4, 1.8], l.wrap.weave(Weave::Plain));
-    b.cube([0.0, 0.0, nose - 0.4], [1.9, 7.0, 0.8], l.wrap.weave(Weave::Plain).toned(0.85, 1.0));
+    b.cube([0.0, 0.0, z - 6.4], [1.1, 5.4, 1.2], l.trim);
+    let pad = l.wrap.weave(Weave::Plain);
+    wound(b.cube([0.0, 0.0, nose + 0.6], [2.4, 8.4, 1.8], pad), 9);
+    b.cube([0.0, 0.0, nose - 0.4], [1.9, 7.0, 0.8], pad.toned(0.85, 1.0));
     s.bore = 5.6;
     b.at.edge = Some([[0.0, 0.0, z - 6.0].into(), [0.0, 0.0, nose].into()]);
     file(b);
@@ -4621,13 +4698,14 @@ pub fn tied_brick(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.nose + 3.6;
     let h = s.bore * 0.5;
-    let brick = LACQUER.toned(0.72, 0.6).weave(Weave::Rot);
     b.turned([0.0, 0.0, z], [6.0 * (k.whim[2] - 0.5), 0.0, 0.0], |b| {
-        b.cube([0.0, -h - 1.9, z], [3.6, 4.0, 6.8], brick);
+        // the holes that are in it so that it dries, and a grey edge where it was laid
+        b.cube([0.0, -h - 1.9, z], [3.6, 4.0, 6.8], ODD_BRICK).print(F::Sides, 3, 1, &["#", "#"]).inlay(F::Under, 0, ODD_CONCRETE);
+        let string = l.wrap.weave(Weave::Plain);
         for q in [1.6, -1.4] {
-            b.cube([0.0, -1.9, z + q], [3.9, s.bore + 4.6, 0.7], l.wrap);
+            b.cube([0.0, -1.9, z + q], [3.9, s.bore + 4.6, 0.7], string);
         }
-        b.cube([0.0, -1.9, z], [4.0, 0.7, 3.4], l.wrap);
+        b.cube([0.0, -1.9, z], [4.0, 0.7, 3.4], string);
     });
     board_done(b, s, 8.0);
     file(b);
@@ -4639,11 +4717,16 @@ pub fn gate_iron(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let z = s.nose + 5.0;
     b.cube([0.0, 0.0, z], [2.3, s.bore + 0.5, 1.8], l.metal);
     b.cube([0.0, 0.0, z - 3.4], [2.2, s.bore + 0.4, 1.4], l.metal);
-    b.both(|b| { b.cube([1.0, 0.3, z + 2.0], [0.5, 1.4, 10.0], l.metal); });
+    b.both(|b| {
+        b.cube([1.0, 0.3, z + 2.0], [0.5, 1.4, 10.0], l.metal);
+        for q in [6.0, 3.2] {
+            b.cube([1.3, 0.3, z + q], [0.3, 0.8, 0.8], l.dark);
+        }
+    });
     b.on(Bone::Charm, |b| {
         b.cube([1.5, -1.6, z - 0.6], [0.6, 1.0, 0.8], l.metal);
-        b.plate(1.7, -1.0, z + 0.9, &["343", "3.3"], l.trim);
-        b.cube([1.7, -4.2, z - 0.6], [1.5, 2.8, 3.0], l.trim).print(F::Sides, 1, 1, &["#"]);
+        b.plate(1.7, -1.0, z + 0.9, &["343", "3.3"], l.dark);
+        b.cube([1.7, -4.2, z - 0.6], [1.5, 2.8, 3.0], l.trim).print(F::Sides, 1, 1, &["#", "#"]);
     });
     b.swings(Bone::Charm, [1.7, -1.4, z - 0.6], [0.0, 0.0, 1.0], 20.0);
     board_done(b, s, 9.0);
@@ -4656,8 +4739,8 @@ pub fn gate_iron(b: &mut Bench, s: &mut Seat, _: &Spec) {
 pub fn whip_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (tail, nose) = hafted(b, s, k, 2.4);
-    b.bar([0.0, 0.0], 2.4, tail, nose + 2.0, l.wood);
-    b.bar([0.0, 0.0], 2.0, nose + 2.1, nose, l.wood);
+    sawn(b.bar([0.0, 0.0], 2.4, tail, nose + 2.0, l.wood), F::Back);
+    b.bar([0.0, 0.0], 2.0, nose + 2.1, nose, l.dark);
     b.bar([0.0, 0.0], 3.0, s.crown[1] - 0.2, s.crown[1] - 1.4, l.trim);
     b.bar([0.0, 0.0], 2.7, nose + 2.4, nose + 1.4, l.trim);
     b.at.edge = Some([[0.0, 0.0, nose].into(), [0.0, -9.0, nose - 5.0].into()]);
@@ -4682,8 +4765,10 @@ pub fn plaited_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn hose_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (tail, nose) = hafted(b, s, k, 2.4);
-    let skin = [TAPE.weave(Weave::Plain), CAMO.weave(Weave::Plain).toned(0.8, 0.8), OXIDE][(k.whim[0] * 2.99) as usize];
-    b.oct([0.0, 0.0], 1.6, tail, nose, skin);
+    let hose = [ODD_LEAF, ODD_CONE_ORANGE, ODD_SEASIDE_BLUE][(k.whim[0] * 2.99) as usize];
+    let skin = if k.maker == Maker::Nobody { painted(&l, hose) } else { hose };
+    // the line that shows whether it is twisted, and at the end the hole that water came out of
+    b.oct([0.0, 0.0], 1.6, tail, nose, skin).draw(F::Sides, |t, _| (0..t.w).for_each(|u| t.lift(u, 0, 2))).print(F::Back, 1, 1, &["#"]);
     for z in [tail - 0.3, s.crown[1] - 0.4, nose + 1.6] {
         b.oct([0.0, 0.0], 1.95, z, z - 0.9, l.metal);
         b.cube([0.0, 2.1, z - 0.45], [0.9, 0.9, 1.4], l.trim);
@@ -4972,13 +5057,14 @@ pub fn asp_lash(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// A belt, buckle outward.
 pub fn belt_lash(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = s.nose;
-    let hide = LEATHER.toned(0.7, 0.8);
+    let l = b.look;
+    let hide = l.wrap.weave(Weave::Plain);
     lashed(b, z, |b| {
         let way: Vec<[f32; 2]> = fall(z + 1.0, 0.0, 17.0 + k.whim[1] * 5.0, 5.0).iter().map(|p| [p.z, p.y]).collect();
         strap(b, &way, 2.6, 0.5, hide);
         let [ez, ey] = way[way.len() - 1];
-        b.plate_at([-2.0, ey, ez - 0.4], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], &["3443", "4..3", "4443", "4..3", "3443"], BRASS);
-        b.plate_at([-2.0, ey - 0.4, ez - 0.4], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], &["2332", "3..2", "3332", "3..2", "2332"], BRASS);
+        b.plate_at([-2.0, ey, ez - 0.4], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], &["4554", "4..4", "4444", "4..4", "3443"], l.trim);
+        b.plate_at([-2.0, ey - 0.4, ez - 0.4], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], &["3443", "3..3", "3333", "3..3", "2332"], l.trim);
     });
     file(b);
 }
@@ -4986,17 +5072,18 @@ pub fn belt_lash(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// A lead for the mower, plug and all.
 pub fn plugged_lead(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = s.nose;
-    let skin = [LACQUER.weave(Weave::Plain).turned(-24.0).toned(1.3, 1.0), TAPE.weave(Weave::Plain), PORCELAIN][(k.whim[2] * 2.99) as usize];
+    let l = b.look;
+    let skin = [ODD_CONE_ORANGE, ODD_POT_BLACK, ODD_PICKET][(k.whim[2] * 2.99) as usize];
     lashed(b, z, |b| {
         let mut way = fall(z + 1.0, 0.8, 18.0 + k.whim[1] * 4.0, 5.2);
         thong(b, &way, 1.2, 1.1, skin);
         // doubled over, as one does
         way.iter_mut().for_each(|p| { p.y -= 1.6; p.x -= 1.4; });
-        thong(b, &way[1..6], 1.1, 1.1, skin);
+        thong(b, &way[1..6], 1.1, 1.1, skin.toned(0.86, 1.0));
         let e = way[way.len() - 1] + Vec3::new(1.4, 1.6, 0.0);
-        b.cube([e.x, e.y, e.z + 1.4], [2.6, 3.2, 2.8], skin.toned(0.85, 1.0));
+        b.cube([e.x, e.y, e.z + 1.4], [2.6, 3.2, 2.8], skin.toned(0.85, 1.0)).print(F::Sides, 1, 1, &["#"]);
         for q in [0.8, -0.8] {
-            b.cube([e.x, e.y + q, e.z + 3.6], [0.5, 0.6, 2.0], BRASS);
+            b.cube([e.x, e.y + q, e.z + 3.6], [0.5, 0.6, 2.0], l.trim);
         }
     });
     file(b);
@@ -5472,7 +5559,7 @@ pub fn coil_head(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let z = s.nose + 0.4;
     b.bar([0.0, 0.0], 4.8, z, z - 0.9, l.dark);
-    wound(b, 4.3, z - 0.85, 4);
+    coiled(b, 4.3, z - 0.85, 4);
     b.bar([0.0, 0.0], 4.8, z - 4.6, z - 5.5, l.dark);
     b.bar([0.0, 0.0], 5.2, z - 5.4, z - 9.0, l.trim);
     b.bar([0.0, 0.0], 5.7, z - 6.4, z - 7.4, l.dark);
@@ -5481,7 +5568,7 @@ pub fn coil_head(b: &mut Bench, s: &mut Seat, _: &Spec) {
     file(b);
 }
 /// So many turns of wire, one square each: a light one, and one that lies deeper and is darker.
-fn wound(b: &mut Bench, side: f32, z: f32, n: i32) {
+fn coiled(b: &mut Bench, side: f32, z: f32, n: i32) {
     let wire = b.look.trim.turned(3.0).toned(0.96, 1.2);
     b.on(Bone::Coil, |b| for i in 0..n {
         let q = z - i as f32 * 0.95;

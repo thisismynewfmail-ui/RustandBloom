@@ -59,9 +59,9 @@ mats! {
     KITCHEN_CREAM "kitchen enamel" [0xA99D81, 0xB9AE92, 0xC9BFA2, 0xD9D1B5, 0xE8E2CC, 0xF8F4E2], fall(0.45), grain(0.35), edge(0.5), sheen(0.55);
     RIM_BLUE "the blue of the rim" [0x13275A, 0x1A3777, 0x224795, 0x2F5AAB, 0x4270B7, 0x5685C3], fall(0.5), grain(0.35), belly(1.1), sheen(0.55);
     TIN_PLATE "tin plate" [0x606462, 0x737875, 0x878C89, 0x9CA19D, 0xB2B6B1, 0xC8CCC6], fall(0.5), grain(0.6), weave(Weave::Brush), sheen(0.7);
-    ROOF_LEAD "roof lead" [0x363E48, 0x454E59, 0x555F6A, 0x66707B, 0x77818C, 0x8A939D], fall(0.35), belly(1.2), clump(2.2), sheen(0.25);
+    GUTTER_LEAD "roof lead" [0x363E48, 0x454E59, 0x555F6A, 0x66707B, 0x77818C, 0x8A939D], fall(0.35), belly(1.2), clump(2.2), sheen(0.25);
     /// billiard cloth, with one careful repair
-    BAIZE "baize" [0x0A3A20, 0x0E4C2A, 0x135F35, 0x1F7241, 0x31854E, 0x42985B], fall(0.3), grain(0.5), belly(1.1), sheen(0.05);
+    BILLIARD_BAIZE "baize" [0x0A3A20, 0x0E4C2A, 0x135F35, 0x1F7241, 0x31854E, 0x42985B], fall(0.3), grain(0.5), belly(1.1), sheen(0.05);
     /// the colour of the last week of it
     OCTOBER "October" [0x7E3312, 0x984315, 0xB25518, 0xC86B1F, 0xD8862B, 0xE7A136], fall(0.4), grain(0.7), clump(2.0), sheen(0.2);
     TAR "tar" [0x1C1618, 0x261F21, 0x30282A, 0x3A3233, 0x453C3D, 0x504647], fall(0.4), grain(0.8), clump(2.0), sheen(0.3);
@@ -253,7 +253,7 @@ pub fn peacock(d: &mut Dice) -> Look {
 /// The roof went for the lead, and this came with it.
 pub fn off_a_church_roof(d: &mut Dice) -> Look {
     let edged = Skin::new(mounts, DUG_COPPER, SCOURED_COPPER).size(d.range(2.0, 4.0)).over(METAL);
-    Look { metal: VERDIGRIS_BLOOM.turned(d.range(-8.0, 6.0)), dark: STOVE_BLACK, trim: DUG_COPPER, wood: OILED, wrap: OILED, blade: EDGE, accent: ROOF_LEAD, glow: LAMP, bare: DUG_COPPER, skin: [edged, Skin::none()], ..BARE }
+    Look { metal: VERDIGRIS_BLOOM.turned(d.range(-8.0, 6.0)), dark: STOVE_BLACK, trim: DUG_COPPER, wood: OILED, wrap: OILED, blade: EDGE, accent: GUTTER_LEAD, glow: LAMP, bare: DUG_COPPER, skin: [edged, Skin::none()], ..BARE }
 }
 pub fn rubbed_up_and_gilded(d: &mut Dice) -> Look {
     Look { metal: OLD_GILT.toned(d.range(0.95, 1.04), 1.0), dark: TAR, trim: DUG_COPPER.toned(1.05, 1.1), wood: OILED, wrap: LEATHER.toned(0.62, 0.9), blade: SILVER, accent: SALOON_RED.turned(d.range(-4.0, 14.0)).toned(1.05, 1.05), glow: LAMP, bare: SCOURED_COPPER, ..BARE }
@@ -291,14 +291,14 @@ pub fn put_the_kettle_on(d: &mut Dice) -> Look {
 }
 /// Cream, with a blue rim: there was a jug that went with it.
 pub fn part_of_a_set(d: &mut Dice) -> Look {
-    let blue = *d.pick(&[RIM_BLUE, RIM_BLUE, BAIZE, SALOON_RED.toned(1.2, 1.1)]);
+    let blue = *d.pick(&[RIM_BLUE, RIM_BLUE, BILLIARD_BAIZE, SALOON_RED.toned(1.2, 1.1)]);
     let rim = Skin::new(skin::piping, blue, blue).over(METAL);
-    Look { metal: KITCHEN_CREAM, dark: STOVE_BLACK, trim: blue, wood: blue.toned(0.8, 0.9), wrap: STOVE_BLACK.toned(1.2, 0.8), blade: ROOF_LEAD, accent: KITCHEN_CREAM.toned(0.88, 1.15), glow: LAMP, bare: STOVE_BLACK, skin: [rim, Skin::none()], ..BARE }
+    Look { metal: KITCHEN_CREAM, dark: STOVE_BLACK, trim: blue, wood: blue.toned(0.8, 0.9), wrap: STOVE_BLACK.toned(1.2, 0.8), blade: GUTTER_LEAD, accent: KITCHEN_CREAM.toned(0.88, 1.15), glow: LAMP, bare: STOVE_BLACK, skin: [rim, Skin::none()], ..BARE }
 }
 /// So that nobody would see what was underneath. The corners have told.
 pub fn tinned_inside_and_out(d: &mut Dice) -> Look {
     let gone = Skin::new(mounts, SCOURED_COPPER.toned(0.85, 1.0), DUG_COPPER).size(d.range(2.0, 4.0)).over(METAL | ACCENT);
-    Look { metal: TIN_PLATE.toned(d.range(0.92, 1.02), 1.0), dark: STOVE_BLACK, trim: DUG_COPPER, wood: DRIFT.toned(0.62, 1.0), wrap: TAPE.weave(Weave::Plain), blade: ROOF_LEAD, accent: ROOF_LEAD.toned(0.86, 0.9), glow: LAMP, bare: SCOURED_COPPER, skin: [gone, Skin::none()], ..BARE }
+    Look { metal: TIN_PLATE.toned(d.range(0.92, 1.02), 1.0), dark: STOVE_BLACK, trim: DUG_COPPER, wood: DRIFT.toned(0.62, 1.0), wrap: TAPE.weave(Weave::Plain), blade: GUTTER_LEAD, accent: GUTTER_LEAD.toned(0.86, 0.9), glow: LAMP, bare: SCOURED_COPPER, skin: [gone, Skin::none()], ..BARE }
 }
 /// Nobody has ever undone the string, or the sealing wax.
 pub fn still_in_its_paper(d: &mut Dice) -> Look {
@@ -332,7 +332,7 @@ pub fn the_saloon_bar(d: &mut Dice) -> Look {
 /// Mahogany and green cloth, with bone let into the wood. The table was too large to carry.
 pub fn off_a_billiard_table(d: &mut Dice) -> Look {
     let inlay = Skin::new(row, BONE, BONE).rows(DIAMOND).gap(4.0).over(METAL | WOOD);
-    let cloth = BAIZE.turned(d.range(-8.0, 8.0));
+    let cloth = BILLIARD_BAIZE.turned(d.range(-8.0, 8.0));
     Look { metal: ROSEWOOD.toned(d.range(0.95, 1.1), 1.0), dark: TAR, trim: OLD_GILT, wood: EBONY, wrap: cloth, blade: BONE, accent: cloth, glow: LAMP, bare: OLD_GILT, skin: [inlay, Skin::none()], ..BARE }
 }
 pub fn swept_up_in_october(d: &mut Dice) -> Look {
@@ -341,7 +341,7 @@ pub fn swept_up_in_october(d: &mut Dice) -> Look {
 }
 /// Limewash, and a gardener who did not come for some years.
 pub fn the_ivy_had_it_first(d: &mut Dice) -> Look {
-    let vine = Skin::new(row, ROOF_GREEN.toned(0.8, 1.1), BAIZE.turned(d.range(-30.0, 0.0))).rows(IVY).gap(0.0).over(METAL);
+    let vine = Skin::new(row, ROOF_GREEN.toned(0.8, 1.1), BILLIARD_BAIZE.turned(d.range(-30.0, 0.0))).rows(IVY).gap(0.0).over(METAL);
     Look { metal: CHALK, dark: STOVE_BLACK, trim: DUG_COPPER, wood: ROSEWOOD, wrap: ROSEWOOD.toned(0.85, 1.0), blade: STOVE_BLACK.toned(1.2, 1.0), accent: ROOF_GREEN, glow: LAMP, bare: DUG_COPPER, skin: [vine, Skin::none()], ..BARE }
 }
 /// Black, gold and wine, and a price on it that is a joke.

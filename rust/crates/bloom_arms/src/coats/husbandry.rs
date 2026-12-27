@@ -70,7 +70,7 @@ mats! {
     CALF_GOLD "calf gold" [0x905B29, 0xA46D2B, 0xB9812D, 0xC8973E, 0xD4AE5C, 0xE0C579], fall(0.7), grain(0.7), belly(1.0), edge(0.5), sheen(0.75);
     /// what one wears for it
     APRON "rubber apron" [0x202F3F, 0x293B4C, 0x33475A, 0x3D5368, 0x465F76, 0x516C84], fall(0.5), grain(0.5), sheen(0.3);
-    LINEN "linen" [0xAAA497, 0xB7B2A5, 0xC5C0B4, 0xD2CEC3, 0xE0DDD2, 0xEEEBE1], fall(0.4), grain(0.5), sheen(0.05);
+    WARD_LINEN "linen" [0xAAA497, 0xB7B2A5, 0xC5C0B4, 0xD2CEC3, 0xE0DDD2, 0xEEEBE1], fall(0.4), grain(0.5), sheen(0.05);
     HORN "black horn" [0x211C17, 0x2C2720, 0x38322A, 0x443D35, 0x514940, 0x5D554B], fall(0.5), grain(0.8), clump(3.0), belly(1.3), sheen(0.5);
 }
 
@@ -280,7 +280,7 @@ pub fn chipped_enamel(d: &mut Dice) -> Look {
     Look { metal: OLD_ENAMEL.toned(d.range(0.95, 1.04), 1.0), dark: HEAD_BLACK, trim: GALVANISED, wood: HEAD_LEATHER.toned(1.15, 1.1), wrap: RUBBER, blade: HEAD_EDGE, accent: GLAZED_GREEN.turned(d.range(-14.0, 10.0)), glow: MARROW, bare: CHIP, skin: [off, Skin::none()], ..BARE }
 }
 pub fn yard_yellow(d: &mut Dice) -> Look {
-    Look { metal: YARD_YELLOW.turned(d.range(-6.0, 4.0)), dark: HEAD_BLACK, trim: HEAD_GREY.toned(0.95, 0.6), wood: APRON.toned(0.9, 0.7), wrap: RUBBER, blade: HEAD_EDGE, accent: LINEN, glow: MARROW, ..BARE }
+    Look { metal: YARD_YELLOW.turned(d.range(-6.0, 4.0)), dark: HEAD_BLACK, trim: HEAD_GREY.toned(0.95, 0.6), wood: APRON.toned(0.9, 0.7), wrap: RUBBER, blade: HEAD_EDGE, accent: WARD_LINEN, glow: MARROW, ..BARE }
 }
 /// Sewn on wet. The stitches are waxed.
 pub fn raw_hide(d: &mut Dice) -> Look {
@@ -314,7 +314,7 @@ pub fn show_cow(d: &mut Dice) -> Look {
 }
 /// Somebody has looked at it, and it may go through.
 pub fn inspected_pink(d: &mut Dice) -> Look {
-    Look { metal: YARD_SKIN.turned(d.range(-8.0, 6.0)), dark: NIGHT_HIDE, trim: STAINLESS.weave(Weave::Plain).toned(0.8, 1.0), wood: LINEN, wrap: RUBBER, blade: HEAD_EDGE, accent: INSPECTORS, glow: MARROW, mark: Some(Stamp::drawn(OVAL)), ..BARE }
+    Look { metal: YARD_SKIN.turned(d.range(-8.0, 6.0)), dark: NIGHT_HIDE, trim: STAINLESS.weave(Weave::Plain).toned(0.8, 1.0), wood: WARD_LINEN, wrap: RUBBER, blade: HEAD_EDGE, accent: INSPECTORS, glow: MARROW, mark: Some(Stamp::drawn(OVAL)), ..BARE }
 }
 pub fn stainless(d: &mut Dice) -> Look {
     Look { metal: STAINLESS.toned(d.range(0.96, 1.04), 1.0), dark: HEAD_BLACK, trim: HEAD_GREY, wood: RUBBER.toned(1.1, 1.0), wrap: RUBBER, blade: SILVER, accent: CHINA, glow: MARROW, ..BARE }
@@ -335,7 +335,7 @@ pub fn tagged(d: &mut Dice) -> Look {
 /// Up to there it has been made safe.
 pub fn iodine(d: &mut Dice) -> Look {
     let wet = Skin::new(skin::fade, IODINE, IODINE).size(5.0).at(d.range(0.44, 0.62)).over(METAL | TRIM);
-    Look { metal: DAIRY_WHITE.toned(0.98, 0.6), dark: HEAD_BLACK, trim: GALVANISED, wood: LINEN.toned(0.86, 1.0), wrap: LINEN.weave(Weave::Wrap), blade: SILVER, accent: IODINE, glow: MARROW, skin: [wet, Skin::none()], ..BARE }
+    Look { metal: DAIRY_WHITE.toned(0.98, 0.6), dark: HEAD_BLACK, trim: GALVANISED, wood: WARD_LINEN.toned(0.86, 1.0), wrap: WARD_LINEN.weave(Weave::Wrap), blade: SILVER, accent: IODINE, glow: MARROW, skin: [wet, Skin::none()], ..BARE }
 }
 /// Every part of it has a number, and a price.
 pub fn cutting_chart(d: &mut Dice) -> Look {
@@ -345,7 +345,7 @@ pub fn cutting_chart(d: &mut Dice) -> Look {
 /// Twenty-five kilos, net.
 pub fn feed_sack(d: &mut Dice) -> Look {
     let mill = *d.pick(&[SACK_BLUE, SACK_BLUE, AWNING_RED.toned(0.85, 0.8)]);
-    Look { metal: SACKING, dark: IRON, trim: HEAD_GREY, wood: mill, wrap: CORD.toned(0.85, 1.0), blade: HEAD_EDGE, accent: LINEN, glow: MARROW, skin: [Skin::new(milled, mill, mill).gap(d.range(17.0, 23.0)).over(METAL), Skin::none()], ..BARE }
+    Look { metal: SACKING, dark: IRON, trim: HEAD_GREY, wood: mill, wrap: CORD.toned(0.85, 1.0), blade: HEAD_EDGE, accent: WARD_LINEN, glow: MARROW, skin: [Skin::new(milled, mill, mill).gap(d.range(17.0, 23.0)).over(METAL), Skin::none()], ..BARE }
 }
 /// Second, then. There was a word with the judge.
 pub fn blue_ribbon(d: &mut Dice) -> Look {

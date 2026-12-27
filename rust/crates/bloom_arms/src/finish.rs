@@ -194,7 +194,7 @@ finishes! {
     "boiler plate" Cinderlock 0.8 0 (weight 1.03) cinderlock::boiler_plate;
     "not yet cold" Cinderlock 0.4 2 (cool 0.05) cinderlock::not_yet_cold;
     "mother lode" Cinderlock 0.35 4 (value 1.8, cool 0.14) cinderlock::mother_lode;
-    "whitewashed" Cinderlock 0.7 0 (value 0.8) cinderlock::whitewashed;
+    "limewashed" Cinderlock 0.7 0 (value 0.8) cinderlock::whitewashed;
     "only the first coat" Cinderlock 0.7 0 (value 0.85) cinderlock::only_the_first_coat;
     "canteen mug" Cinderlock 0.6 1 (value 1.05) cinderlock::canteen_mug;
     "chalked up" Cinderlock 0.6 1 () cinderlock::chalked_up;
@@ -202,7 +202,7 @@ finishes! {
     "burning blue" Cinderlock 0.5 3 (value 1.5, cool 0.09) cinderlock::burning_blue;
     "salamander" Cinderlock 0.5 3 (value 1.45, cool 0.1) cinderlock::salamander;
     "gala day" Cinderlock 0.5 4 (value 2.0, cool 0.12) cinderlock::gala_day;
-    "malachite" Cinderlock 0.45 4 (value 2.1, cool 0.12) cinderlock::malachite;
+    "malachite and brass" Cinderlock 0.45 4 (value 2.1, cool 0.12) cinderlock::malachite;
     // ---- Hob, more
     "cart blue" Hob 0.8 1 (value 1.05, cool 0.03) hob::cart_blue;
     "barn red" Hob 0.8 0 () hob::barn_red;
@@ -453,7 +453,7 @@ finishes! {
     "blue ribbon" Husbandry 0.4 3 (value 1.7, cool 0.10) husbandry::blue_ribbon;
     "milk and slate" Husbandry 0.55 1 (value 1.05, weight 1.02) husbandry::milk_and_slate;
     "sterile field" Husbandry 0.6 1 (value 1.05) husbandry::sterile_field;
-    "the good china" Husbandry 0.35 3 (value 1.8, cool 0.10) husbandry::the_good_china;
+    "the parlour china" Husbandry 0.35 3 (value 1.8, cool 0.10) husbandry::the_good_china;
     "golden calf" Husbandry 0.25 4 (value 2.4, cool 0.18, weight 1.06) husbandry::golden_calf;
     "brindle" Husbandry 0.55 1 (value 1.1, cool 0.03) husbandry::brindle;
     "not yet hosed" Husbandry 0.6 0 (value 0.7, cool -0.10) husbandry::not_yet_hosed;
@@ -464,7 +464,7 @@ finishes! {
     // ---- Elder, more
     "left out in the rain" Elder 0.7 0 (value 0.8, weight 1.02) elder::left_out_in_the_rain;
     "a copy, in clay" Elder 0.6 0 (value 0.7, weight 0.94) elder::a_copy_in_clay;
-    "whitewashed" Elder 0.6 0 (value 0.8, cool -0.06) elder::whitewashed;
+    "eighty years in a stable" Elder 0.6 0 (value 0.8, cool -0.06) elder::whitewashed;
     "layer on layer" Elder 0.7 0 (value 0.9) elder::layer_on_layer;
     "pillar of salt" Elder 0.5 1 (cool 0.03, value 1.1) elder::pillar_of_salt;
     "bloodstone" Elder 0.5 1 (cool 0.05, value 1.15) elder::bloodstone;
@@ -482,6 +482,25 @@ finishes! {
     "what was left of the sun" Elder 0.25 4 (cool 0.20, value 2.4) elder::what_was_left_of_the_sun;
     // ---- (so much for Elder)
     // ---- Nobody, more
+    "road cone" Nobody 0.55 0 (value 0.85) nobody::road_cone;
+    "barn door" Nobody 0.7 0 () nobody::barn_door;
+    "new broom" Nobody 0.65 0 () nobody::new_broom;
+    "the tenth pin" Nobody 0.55 1 (value 1.1, cool 0.03) nobody::tenth_pin;
+    "school bus" Nobody 0.5 1 (cool 0.02) nobody::school_bus;
+    "deck chair" Nobody 0.6 0 () nobody::deck_chair;
+    "chalked on" Nobody 0.55 0 (value 0.9) nobody::chalked_on;
+    "picnic blanket" Nobody 0.5 1 (value 1.05, cool 0.02) nobody::picnic_blanket;
+    "knitted over" Nobody 0.45 1 (value 1.1, cool -0.04) nobody::knitted_over;
+    "drawn on by a child" Nobody 0.4 1 (cool -0.08) nobody::drawn_on_by_a_child;
+    "old jeans" Nobody 0.55 0 () nobody::old_jeans;
+    "barber's pole" Nobody 0.45 2 (value 1.25, cool 0.05) nobody::barbers_pole;
+    "covered in stickers" Nobody 0.45 2 (value 1.15, cool 0.06) nobody::covered_in_stickers;
+    "front room wallpaper" Nobody 0.45 2 (value 1.2, cool 0.02) nobody::front_room_paper;
+    "kitchen floor" Nobody 0.5 1 (value 1.05) nobody::kitchen_floor;
+    "fairy lights" Nobody 0.4 3 (value 1.5, cool 0.10) nobody::fairy_lights;
+    "his good cue" Nobody 0.4 3 (value 1.6, cool 0.10) nobody::his_good_cue;
+    "off the merry-go-round" Nobody 0.4 4 (value 2.0, cool 0.16) nobody::off_the_merry_go_round;
+    "a bit of the piano" Nobody 0.4 4 (value 2.1, cool 0.18) nobody::a_bit_of_the_piano;
     // ---- (so much for Nobody)
 }
 

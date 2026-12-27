@@ -6,7 +6,7 @@ use super::*;
 use crate::class::{Action, Class, Hold};
 use crate::kit::{Bone, Cut, Palm, F};
 use crate::dice::Dice;
-use crate::look::{Look, ASH, BONE, COPPER, CORD, DRIFT, FLESH, HEAD_BRASS, HEAD_GREY, HEAD_HIDE, HEAD_STUD, HOT, GLASS_CLAMP, GLASS_WINE, HUM_GREEN, LACQUER, LAMP, MOON_BUTT, MOON_GLINT, MOON_JAR, MOON_PALE, MOON_SKIN, RUST, SHELL_PITH, STEM, STEEL, TAPE, WHITE};
+use crate::look::{Look, ASH, BONE, COPPER, CORD, DRIFT, FLESH, HEAD_BRASS, HEAD_GREY, HEAD_HIDE, HEAD_STUD, GLASS_CLAMP, GLASS_WINE, HUM_GREEN, LACQUER, MOON_BUTT, MOON_GLINT, MOON_JAR, MOON_PALE, MOON_SKIN, SHELL_PITH, STEM, STEEL, TAPE};
 use crate::paint::{Facing, Mat, Tile, Weave, Role};
 use glam::Vec3;
 
@@ -83,43 +83,6 @@ fn thread(b: &mut Bench, x: f32, p: &[[f32; 2]], mat: Mat, step: impl Fn(usize, 
     b.plate(x, y, z, &rows, mat);
 }
 
-/// What has happened to it since: nothing to the good ones, more to the poor ones. Whoever calls this has just finished
-/// something, and says how many paintings there were before. Shell cracks, and light comes through; bronze runs with
-/// rust; stone is chipped, and somebody has been at the gold.
-fn aged(b: &mut Bench, k: &Spec, before: usize) {
-    let l = b.look;
-    let much = match k.grade { 0 => 0.6, 1 => 0.25, _ => return };
-    let Bench { faces, tiles, dice, .. } = b;
-    let mut done = vec![false; tiles.len()];
-    for f in faces.iter().filter(|f| !f.two && f.tile as usize >= before) {
-        let Some(t) = tiles.get_mut(f.tile as usize) else { continue };
-        if std::mem::replace(&mut done[f.tile as usize], true) || t.w < 4 || t.h < 3 || t.mat.glow > 0.1 { continue }
-        if k.maker == Maker::Elder {
-            // the gold first: every square of it that could be got at with a knife
-            let gold = [2, 3, 4].map(|i| l.trim.at(i));
-            let (from, long) = (dice.int(0, t.w - 1), (t.w as f32 * much) as i32);
-            for v in 0..t.h { for u in from..(from + long).min(t.w) { if gold.contains(&t.get(u, v)) { t.put(u, v, l.dark.at(1)) } } }
-        }
-        if !dice.chance(much) { continue }
-        let mut u = dice.int(1, t.w - 2);
-        match k.maker {
-            Maker::Husbandry => for _ in 0..1 + t.w / 6 {
-                let (from, long) = (dice.int(0, t.h / 2), dice.int(2, t.h));
-                for v in from..(from + long).min(t.h) { t.put(u, v, RUST.toned(0.85, 0.8).at(4 - (v - from).min(3))) }
-                u = dice.int(0, t.w - 1);
-            },
-            // one crack, from the top down: light in the middle of it, or, in stone, a light edge beside a dark one
-            _ => for v in 0..t.h {
-                let shell = k.maker == Maker::Visitor;
-                t.put(u, v, if shell && v > 0 && v < t.h - 1 { l.glow.at(3) } else { l.dark.at(0) });
-                if !shell { t.put(u + 1, v, l.blade.at(4)) }
-                u = (u + dice.int(-1, 1)).clamp(0, t.w - 1);
-                if v > t.h / 2 && dice.chance(0.2) { break }
-            },
-        }
-    }
-}
-
 /// The same place, or a hair before or behind it, so that none of these ends falls together with an end that is there already.
 fn clear(b: &Bench, z: f32, ends: &[f32]) -> f32 {
     let taken: Vec<f32> = b.faces.iter().filter(|f| !f.two && f.n.z.abs() > 0.99).map(|f| f.p[0].z).collect();
@@ -187,29 +150,6 @@ fn chin(b: &Bench, s: &Seat, long: f32) -> Option<[f32; 2]> {
 /// Where a guard meets the frame again: not too far off, however long the frame is.
 fn before(s: &Seat) -> [f32; 2] {
     [(s.hand[0] - 6.4).max(s.chin[0] - 0.9), s.chin[1] - 0.8]
-}
-
-/// A blade cut out of sheet, so many squares long from `z` forward. `back` and `edge` say how high its two sides are
-/// along the way, from nought at the hilt to one at the tip; the letters run from the back to the edge.
-#[allow(clippy::too_many_arguments)]
-fn blade(b: &mut Bench, x: f32, z: f32, n: usize, back: impl Fn(f32) -> f32, edge: impl Fn(f32) -> f32, ink: &str, mat: Mat) {
-    let n = n.clamp(2, 90);
-    let (ink, at) = (ink.as_bytes(), |u: usize| (u as f32 + 0.5) / n as f32);
-    let (top, low) = (0..n).fold((f32::MIN, f32::MAX), |m, u| (m.0.max(back(at(u))), m.1.min(edge(at(u)))));
-    let top = top.ceil();
-    let rows: Vec<String> = (0..(top - low).ceil().clamp(1.0, 60.0) as usize).map(|v| {
-        let y = top - v as f32 - 0.5;
-        (0..n).map(|u| {
-            let (hi, lo) = (back(at(u)), edge(at(u)));
-            // it is never quite cut through
-            if (y < hi && y > lo) || (y - (hi + lo) * 0.5).abs() <= 0.5 {
-                let q = ((hi - y) / (hi - lo).max(0.5) * ink.len() as f32) as i32;
-                ink[q.clamp(0, ink.len() as i32 - 1) as usize] as char
-            } else { '.' }
-        }).collect()
-    }).collect();
-    let rows: Vec<&str> = rows.iter().map(|r| r.as_str()).collect();
-    b.plate(x, top, z, &rows, mat);
 }
 
 /// The guard before the trigger: along the toe of the grip, and then up to the frame, steeper and steeper.

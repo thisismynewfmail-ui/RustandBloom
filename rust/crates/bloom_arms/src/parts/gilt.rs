@@ -157,13 +157,6 @@ fn any<'a>(v: &'a [&'a [&'a str]], whim: f32) -> &'a [&'a str] {
     v[((whim * v.len() as f32) as usize).min(v.len() - 1)]
 }
 
-/// Gold and brass are for those who pay for them: on plain work the bands and guards are of the same steel as the
-/// rest, only a little lighter.
-fn trim(b: &Bench, k: &Spec) -> Mat {
-    let m = b.look.metal;
-    // lighter than dark steel, darker than bright brass
-    if k.grade > 1 { b.look.trim } else { m.toned(if m.ramp[3] >> 8 & 255 > 100 { 0.76 } else { 1.4 }, 0.85) }
-}
 /// Triggers hanging out of the underside at `y`, the first at `z` and the others in front of it.
 fn triggers(b: &mut Bench, y: f32, z: f32, n: usize, m: Mat) {
     b.on(Bone::Trigger, |b| for i in 0..n { b.plate(0.0, y + 0.25, z - 1.7 * i as f32, if i % 2 == 0 { &["3", "2"] } else { &["4", "3"] }, m); });

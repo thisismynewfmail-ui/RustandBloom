@@ -204,7 +204,7 @@ fn jar(b: &mut Bench) {
     can(b, 2.2, 13.4, 14.8, shell.toned(0.8, 1.0));
     // three fingers that hold the lids on
     for (x, z) in [(4.5, 1.6), (-4.5, 1.6), (0.0, -4.6)] {
-        b.cube([x, 6.8, z], [1.1, 12.6, 1.1], ALIEN_RED);
+        b.cube([x, 6.8, z], [1.1, 12.6, 1.1], HUM_RED);
     }
 }
 /// A red bottle with a tap, a strap and a warning.
