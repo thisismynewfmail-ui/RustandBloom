@@ -1317,8 +1317,9 @@ pub fn wrecker(k: &mut Kit) {
             let h = head_at(k);
             neck_end(k, 3.2);
             h.hull(k, [0.0, 0.0, 0.8], &[[11.2, 3.0, 2.8, 0.0, 0.0], [10.2, 4.4, 4.0, 0.0, 0.0], [4.0, 4.6, 4.3, 0.0, 0.0], [0.4, 3.6, 3.4, 0.0, 0.0]], 0.40, Dab::Shell);
-            h.block(k, [0.0, 6.4, -3.6], [11.4, 1.6, 1.4], 0.4, Dab::Second);
-            for (i, (x, y, r, at)) in [(2.95f32, 8.4f32, 2.75f32, [13.0f32, 13.0f32]), (-2.95, 8.4, 2.75, [39.0, 13.0]), (0.0, 3.5, 2.35, [26.0, 39.0])].into_iter().enumerate() {
+            h.block(k, [0.0, 5.9, -3.4], [11.6, 1.8, 1.4], 0.4, Dab::Second);
+            h.block(k, [0.0, 9.6, -3.2], [2.2, 4.4, 1.2], 0.3, Dab::Second);
+            for (i, (x, y, r, at)) in [(3.05f32, 6.3f32, 2.80f32, [13.0f32, 13.0f32]), (-3.05, 6.3, 2.80, [39.0, 13.0]), (0.0, 11.0, 1.95, [26.0, 39.0])].into_iter().enumerate() {
                 h.cone(k, [x, y, -3.4], [x, y, -5.2], r * 0.72, r * 1.08, 12, Dab::SecondDark, Dab::Black);
                 h.hub(k, [x, y, -5.4], [0.0, 0.0, 1.0], r * 1.16, 0.7, 12, Dab::JointDark, Dab::Black);
                 round_screen(k, h.p([x, y, -5.80]), Vec3::NEG_X, Vec3::Y, r * 0.98 * h.u, at, 12.4, 0.35 * h.u);
@@ -1326,6 +1327,9 @@ pub fn wrecker(k: &mut Kit) {
                     h.to([x, y + r * 0.95, -6.1]).turn(-14.0, 0.0, 0.0).block(k, [0.0, 0.0, 0.0], [r * 1.9, 0.5, 2.0], 0.16, Dab::Shell);
                 }
             }
+            // a jaw like the front of a stove, and it does not move
+            h.hull(k, [0.0, 1.9, -3.4], &[[1.7, 3.4, 1.0, 0.0, 0.0], [1.2, 3.9, 1.7, 0.0, 0.0], [-1.0, 3.5, 1.7, 0.0, 0.0], [-1.7, 2.6, 1.0, 0.0, 0.0]], 0.42, Dab::Second);
+            h.slots(k, [0.0, 2.0, -5.12], On::Front, 4.6, 2.0, 3, Dab::Black);
             let bar = |k: &mut Kit, p: &[P]| h.hose(k, p, 0.42, Dab::Second);
             for m in [-1.0f32, 1.0] {
                 bar(k, &[[m * 4.6, 0.8, 4.6], [m * 6.6, 6.0, 4.4], [m * 5.6, 12.6, 3.0], [m * 5.6, 12.4, -4.2], [m * 6.7, 6.4, -7.4], [m * 4.9, 0.6, -6.2]]);
@@ -1334,8 +1338,8 @@ pub fn wrecker(k: &mut Kit) {
             for (y, z, x) in [(12.7f32, -3.9f32, 5.6f32), (12.8, 2.8, 5.6), (0.9, -6.1, 4.9), (6.0, 4.6, 6.6)] {
                 h.rod(k, [-x, y, z], [x, y, z], 0.42, Dab::Second);
             }
-            bar(k, &[[0.0, 12.7, -3.9], [0.0, 10.4, -7.0], [0.0, 6.9, -8.0]]);
-            bar(k, &[[-6.6, 6.2, -7.2], [-3.0, 6.4, -8.2], [3.0, 6.4, -8.2], [6.6, 6.2, -7.2]]);
+            bar(k, &[[-6.6, 3.2, -6.8], [-3.0, 3.2, -7.9], [3.0, 3.2, -7.9], [6.6, 3.2, -6.8]]);
+            bar(k, &[[-6.0, 9.4, -6.5], [-3.0, 9.4, -7.8], [3.0, 9.4, -7.8], [6.0, 9.4, -6.5]]);
             h.say(k, &k.serial(2), [0.0, 7.0, 5.15], On::Back, 3.2, Dab::Trim);
         }
         Seat::Torso => {
@@ -1460,7 +1464,7 @@ pub fn wrecker_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
     };
     coat(c, q, seat, Stuff::Enamel, (0xA89A88, Stuff::Cloth), &body, &no_pics, &no_cloth);
 }
-/// Two to see with and one to be seen by: the one underneath is the one that talks.
+/// Two to see with and one to be seen by: the one on its brow is the one that talks, and what it says it says by going brighter.
 pub fn wrecker_face(m: &Mask, st: &FaceState) -> Canvas {
     let l = look(m, st);
     let mut c = dark(m, 0x1C1A19);
@@ -1483,13 +1487,12 @@ pub fn wrecker_face(m: &Mask, st: &FaceState) -> Canvas {
                         }
                     }
                 } else {
-                    // the third has a shutter before it, and what comes through the shutter goes up and down with what it says
-                    let u = dx / 0.95;
-                    let dyy = dy - 0.05 - bend(&l, u.clamp(-1.0, 1.0)) * 0.46;
-                    let tall = 0.15 + 0.66 * l.open + if l.teeth > 0.45 { 0.26 } else { 0.0 };
-                    let on = u.abs() < 1.0 && dyy.abs() < tall * (1.0 - 0.55 * u * u).max(0.2);
-                    let grit = l.teeth > 0.45 && (x + 1).rem_euclid(5) == 0;
-                    if on && !grit { light(&mut c, x, y, white.scale(flute), dead.scale(flute), 0.92 * l.power) } else { c.set(x, y, m.tints().second.scale(if y % 4 == 0 { 0.62 } else { 0.92 })) }
+                    let wrath = ((l.slant[0] + l.slant[1]) * 0.5).max(0.0);
+                    let say = 0.45 + 0.20 * l.smile.max(0.0) + 0.5 * l.open * (0.5 + 0.5 * (l.clock * 14.0).sin()) + 0.3 * wrath + 0.3 * l.pain - 0.25 * (-l.slant[0]).max(0.0);
+                    let r = dx.hypot(dy);
+                    // (a smile, or the lack of one, is how much of it is shaded, from under or from over)
+                    let shade = if l.smile >= 0.0 { dy > 1.0 - 0.5 * l.smile } else { dy < -1.0 - 0.7 * l.smile };
+                    light(&mut c, x, y, if r < 0.40 { white } else { Rgb::hex(0xFFA84A).mix(Rgb::hex(0xFF4A2A), wrath) }.scale(flute), Rgb::hex(0x4A3020).scale(flute), if shade { 0.12 } else { say.clamp(0.15, 1.0) * l.power });
                 }
             }
         }

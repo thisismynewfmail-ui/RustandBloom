@@ -187,6 +187,32 @@ pub static PIER: Mould = Mould {
     head: [13.4, 7.4, 7.4], shoulder: 43.4, hip: 21.4, crotch: 19.8, knee: 11.5, ankle: 2.8, joint: 2.10, elbow: 12.0, wrist: 21.0, hand: 5.0, reach: 10.20, foot: [7.8, 5.2], neck: 2.20,
 };
 
+/// Eight feet of post.
+pub static STILT: Mould = Mould {
+    torso: &[
+        [0.0, 4.40, 3.10, 3.10], [5.0, 4.50, 3.20, 3.20], [10.1, 4.40, 3.10, 3.10], [10.3, 1.90, 1.80, 1.80], [12.8, 1.90, 1.80, 1.80],
+        [13.0, 4.10, 2.80, 2.80], [17.2, 3.40, 2.40, 2.50], [18.0, 2.60, 2.00, 2.20], [20.0, 2.40, 1.80, 2.00],
+    ],
+    arm: &[[0.0, 1.25, 1.40], [3.0, 1.25, 1.40], [8.6, 1.20, 1.35], [9.5, 1.05, 1.15], [10.8, 1.30, 1.42], [14.0, 1.30, 1.42], [19.2, 1.15, 1.25], [20.0, 1.00, 1.10]],
+    leg: &[
+        [0.0, 1.45, 1.60, 1.60, 2.10], [2.0, 1.50, 1.65, 1.65, 2.10], [11.5, 1.40, 1.55, 1.50, 2.10], [12.5, 1.25, 1.25, 1.25, 2.10],
+        [14.0, 1.45, 1.50, 1.60, 2.10], [18.0, 1.45, 1.50, 1.65, 2.10], [24.0, 1.30, 1.35, 1.40, 2.10], [24.6, 1.00, 1.00, 1.00, 2.10], [26.0, 1.00, 1.00, 1.00, 2.10],
+    ],
+    head: [9.4, 9.8, 9.0], shoulder: 42.4, hip: 27.4, crotch: 26.0, knee: 14.6, ankle: 2.5, joint: 1.60, elbow: 12.6, wrist: 23.2, hand: 4.6, reach: 6.90, foot: [7.4, 3.9], neck: 1.60,
+};
+/// Room for one.
+pub static RIG: Mould = Mould {
+    torso: &[
+        [0.0, 6.60, 4.40, 4.80], [3.0, 7.00, 4.80, 5.00], [10.0, 6.80, 4.60, 4.80], [15.4, 6.20, 4.20, 4.20], [18.2, 5.00, 3.60, 3.60], [20.0, 3.60, 2.80, 2.80],
+    ],
+    arm: &[[0.0, 2.10, 2.10], [3.0, 2.10, 2.10], [8.8, 2.10, 2.00], [9.5, 1.80, 1.80], [10.8, 2.10, 2.00], [19.6, 1.90, 1.80], [20.0, 1.60, 1.60]],
+    leg: &[
+        [0.0, 2.50, 2.50, 2.50, 3.40], [2.0, 2.60, 2.60, 2.60, 3.40], [11.5, 2.40, 2.40, 2.40, 3.40], [12.5, 2.00, 2.00, 2.00, 3.40],
+        [14.0, 2.40, 2.30, 2.40, 3.40], [19.0, 2.30, 2.20, 2.40, 3.40], [24.2, 2.10, 2.00, 2.10, 3.40], [24.6, 1.40, 1.40, 1.40, 3.40], [26.0, 1.40, 1.40, 1.40, 3.40],
+    ],
+    head: [8.6, 9.0, 8.6], shoulder: 43.0, hip: 23.6, crotch: 22.0, knee: 12.8, ankle: 3.0, joint: 2.00, elbow: 12.4, wrist: 21.8, hand: 6.2, reach: 9.80, foot: [8.4, 5.4], neck: 1.90,
+};
+
 // ---------------------------------------------------------------- the list
 
 /// What they are made of when nobody has said otherwise.
@@ -208,7 +234,7 @@ macro_rules! lab {
 }
 use super::book::Art as Art_;
 
-pub static MODELS: [Model; 12] = [
+pub static MODELS: [Model; 14] = [
     lab!("yellowback" "Yellowback" "Hallam & Rudge" 1900.0 9.0 It "Lifts what four men lift, and does not go home at five. They were painted yellow so that nobody would walk into one, and they are the ones who are walked into."
         ["dutiful" "steady" "gentle" "plain-spoken"] [Labourer Builder Porter] []
         LIFTER Build { tall: 190.0, neck: 0.9, kilos: 260.0, } Paint { shell: 0xDAAE22, livery: Livery::Hazard, badge: Badge::Number, } Can { lift: 4.2, } Mind { empathy: 0.62, }
@@ -268,6 +294,16 @@ pub static MODELS: [Model; 12] = [
         PIER Build { tall: 186.0, neck: 0.5, kilos: 420.0, } Paint { shell: 0x9A5038, second: 0x9A948A, trim: 0x7A5636, joint: 0xA4AAAE, rubber: 0x2A2826, glow: 0xC8E060, livery: Livery::Patchwork, badge: Badge::Number, }
         Can { speed: 0.76, lift: 4.6, deft: 0.76, hit: 3.8, guard: 0.72, } Mind { consc: 0.94, novelty: 0.18, open: 0.36, neuro: 0.28, agree: 0.48, extra: 0.32, }
         relief::grout, relief::grout_paint, relief::grout_face),
+    lab!("palisade" "Palisade" "Frontier Commission" 2600.0 4.0 It "Stands at the edge of things and asks where one is going. The line it was posted to has been moved twice, and it did not see any reason to go with it."
+        ["watchful" "loner" "disciplined" "blunt"] [Guard Soldier Captain] [METRO KURO GRAU SALT]
+        STILT Build { tall: 246.0, neck: 0.9, kilos: 190.0, } Paint { shell: 0xD2D2CA, second: 0xA82C24, trim: 0x2A2C32, joint: 0x9AA2AA, rubber: 0x222328, glow: 0xDDEBFF, livery: Livery::Chevrons, badge: Badge::Word("HALT"), }
+        Can { speed: 1.20, lift: 1.6, deft: 0.70, hit: 2.0, guard: 0.34, sight: 1.9, hearing: 1.4, } Mind { extra: 0.16, self_control: 0.86, novelty: 0.22, agree: 0.40, neuro: 0.44, open: 0.38, }
+        relief::palisade, relief::palisade_paint, relief::palisade_face),
+    lab!("hollow" "Hollow" "Calloway Dynamics" 6100.0 2.0 It "Made for a man to sit in, and to do whatever he did, only more so. Nobody has sat in it for years. It gets up in the morning and goes to work."
+        ["loyal" "gloomy" "dutiful" "patient"] [Porter Labourer Soldier] [METRO KURO]
+        RIG Build { tall: 242.0, neck: 0.9, kilos: 270.0, } Paint { shell: 0x8E9A4E, second: 0x4A4E54, trim: 0xB82C22, joint: 0xA6AEB6, rubber: 0x232428, glow: 0x7CFFA0, livery: Livery::Rivets, badge: Badge::None, }
+        Can { speed: 1.05, lift: 6.0, deft: 0.72, hit: 3.6, guard: 0.30, sight: 1.1, } Mind { bond: 0.94, agree: 0.80, neuro: 0.62, extra: 0.28, novelty: 0.20, passion: 0.50, empathy: 0.70, }
+        relief::hollow, relief::hollow_paint, relief::hollow_face),
 ];
 fn art(l: &super::Limb) -> &'static Art {
     match l.model().art { Art_::Labor(a) => a, _ => match MODELS[0].art { Art_::Labor(a) => a, _ => unreachable!("it is one of these") } }
