@@ -698,7 +698,7 @@ impl Stage {
         let ph = self.soc.p_mut(who).pheno();
         let cover = armour(self.soc.p(who), part);
         let was = self.soc.p(who).body.conscious();
-        let hit = Hit { part, how: arm.how, power: arm.damage * k * if arm.has(Trick::Tame) { 0.6 } else { 1.0 }, cover, place: Some([turn, down_the(part, h)]), touch: arm.reach < 4.5 };
+        let hit = Hit { part, how: arm.how, power: arm.damage * k * if arm.has(Trick::Tame) { 0.6 } else { 1.0 }, cover, place: Some([super::med::round_the(part, turn), down_the(part, h)]), touch: arm.reach < 4.5 };
         let mut b = self.soc.p_mut(who).body.take(&hit, &ph.med, &mut self.rng);
         if let Some((how, share)) = arm.extra {
             // and whatever it was loaded with
@@ -726,6 +726,7 @@ impl Stage {
             whole.endure(whole.health(), 0.0);
         }
         self.events.push(Event::Strike { who, part, dir, force: b.depth, how: arm.how, at });
+        self.holed(who);
         // blood finds its way onto everything
         if arm.how.bleeds() || b.depth > 0.6 && !matches!(arm.how, How::Shock | How::Fire | How::Cold | How::Beam) {
             self.events.push(Event::Blood { at, dir, amount: b.depth });
@@ -755,7 +756,7 @@ impl Stage {
         let force = b.depth.max(if arm.how == How::Shock { (0.25 + k * 0.25).min(1.0) } else { 0.0 });
         if who == PLAYER {
             let n = self.blow.map_or(0, |r| r.n) + 1;
-            self.blow = Some(Reel { part, how: arm.how, force, t: 0.0, dir, n });
+            self.blow = Some(Reel { part, how: arm.how, force, t: 0.0, dir, n, at: self.soc.p(PLAYER).body.place(part) });
             self.events.push(Event::Hurt { part, force: b.depth, how: arm.how });
             if b.killed {
                 self.soc.die(PLAYER, "violence", by);
@@ -785,7 +786,7 @@ impl Stage {
         self.dismount(a);
         a.chat = None;
         let n = a.reel.map_or(0, |r| r.n) + 1;
-        a.reel = Some(Reel { part, how, force, t: 0.0, dir, n });
+        a.reel = Some(Reel { part, how, force, t: 0.0, dir, n, at: self.soc.p(a.id).body.place(part) });
         a.feel("pain", (force * ph.med.pain * if matches!(how, How::Shock | How::Whip | How::Fire | How::Acid) { 1.4 } else { 1.0 }).min(1.0));
         a.feel("fear", (0.35 + 0.5 * dread + if arm.has(Trick::Dread) { 0.3 } else { 0.0 }).min(1.0));
         a.feel("surprise", 0.7);
@@ -817,7 +818,7 @@ impl Stage {
         if b.numbed.is_some_and(|l| l >= 2) {
             a.knee = a.knee.max(1.2 + 1.8 * force);
         }
-        let swept = matches!(how, How::Heavy | How::Blast | How::Force | How::Crush) && b.depth > 0.5 || arm.has(Trick::Knock) && b.depth > 0.35 || how == How::Shock && !part.is_limb() && self.soc.p(a.id).body.shock > 0.7;
+        let swept = matches!(how, How::Heavy | How::Blast | How::Force | How::Crush) && b.depth > 0.5 || how == How::Shot && b.depth > 0.75 || arm.has(Trick::Knock) && b.depth > 0.35 || how == How::Shock && !part.is_limb() && self.soc.p(a.id).body.shock > 0.7;
         let q = self.soc.p(a.id);
         let grown = q.adult(&self.soc.clock);
         let armed = best_slot(q, 5.0, false).is_some_and(|i| q.bag.slots[i].as_ref().is_some_and(|s| s.facts().is_some_and(|f| q.know(&f) > 0.2)));
@@ -866,6 +867,16 @@ impl Stage {
         self.events.push(Event::Died { who });
     }
 
+    /// What has just gone through somebody went through what they have on first, and that keeps the hole. (What a child
+    /// is wearing stays whole.)
+    fn holed(&mut self, who: Id) {
+        let q = self.soc.p(who);
+        let marks: Vec<_> = if q.adult(&self.soc.clock) { q.body.fresh().collect() } else { vec![] };
+        for m in &marks {
+            self.soc.p_mut(who).wear.tear(m);
+        }
+    }
+
     /// Bodies go on bleeding, healing and failing while they are in sight.
     pub fn bodies(&mut self, dt: f32) {
         let ambient = 17.0 - 22.0 * (self.soc.cold - 0.3);
@@ -895,6 +906,13 @@ impl Stage {
             if bleed > 0.02 && self.rng.chance((bleed * 3.0 * dt).min(0.5)) {
                 self.events.push(Event::Blood { at: pos + Vec3::Y * 0.6, dir: Vec3::NEG_Y, amount: bleed.min(0.4) });
             }
+            // (fire goes on making holes in them and in what they have on; and what has closed since, or been dressed,
+            // is there to be seen)
+            self.holed(id);
+            let key = self.soc.p(id).look_key();
+            if let Some(a) = &mut self.live[i] {
+                a.look_key = key;
+            }
             if gone {
                 self.kill(id, 0, "their wounds");
             } else if !self.soc.p(id).body.conscious() && !down {
@@ -911,6 +929,7 @@ impl Stage {
                 self.soc.die(PLAYER, "your wounds", 0);
                 self.events.push(Event::Died { who: PLAYER });
             }
+            self.holed(PLAYER);
         }
     }
 

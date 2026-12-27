@@ -366,6 +366,8 @@ pub fn signs(q: &Person, lit: f32) -> crate::anim::expr::Signs {
         dazed: (1.0 - b.wits).max(b.drunk * 0.8),
         dead: !q.alive(),
         light: lit,
+        current: b.shock,
+        burning: (b.alight * 1.6).min(1.0),
         ..Default::default()
     }
 }
@@ -707,7 +709,19 @@ impl Stage {
             tgt: a.tgt,
             gaze: a.gaze,
             mood,
-            signs: { let mut s = signs(q, a.lit); s.dazed = s.dazed.max((a.dizzy / 5.0).min(1.0)); s },
+            signs: {
+                let mut s = signs(q, a.lit);
+                s.dazed = s.dazed.max((a.dizzy / 5.0).min(1.0));
+                // what is being held up in front of them, and what they make of it: nothing at all, some of them
+                let fear = a.heat.fear;
+                let faced = a.under.0 != 0 && a.under.1 > 0.3;
+                s.dread = if faced { (fear * 1.25 - 0.10).clamp(0.0, 1.0) } else { ((fear - 0.72) * 2.4).clamp(0.0, 0.6) };
+                s.scorn = if faced && fear < 0.16 && a.react.is_none() { 0.9 } else { 0.0 };
+                // and the one they would give a year's wages for, in somebody else's hand
+                let theirs = q.lore.wish.is_some_and(|w| w.whose != 0 && w.whose == a.focus.who && w.want > 0.45) && a.focus.until > self.time;
+                s.awe = if theirs && fear < 0.4 { 0.85 } else { 0.0 };
+                s
+            },
             talk,
             hurt: b.harm(),
             shock: b.shock,

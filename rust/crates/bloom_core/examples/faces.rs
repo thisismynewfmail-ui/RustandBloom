@@ -25,6 +25,7 @@ fn main() {
         lipstick: if k % 6 == 1 { Some(Rgb::hex(0xA3172E)) } else { None },
         stubble: [0.0, 0.0, 0.0, 0.35, 0.0, 0.8][k % 6],
         mole: if k % 6 == 1 { Some((36, 41)) } else { None },
+        marks: vec![],
         seed: k as u64 * 77 + 5,
     };
     let d = FaceState::default();

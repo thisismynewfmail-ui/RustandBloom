@@ -6,12 +6,15 @@
 use crate::conv;
 use bloom_core::anim::{Act, Animator, Drive, Stance, Style};
 use bloom_core::anim::expr::Signs;
+use bloom_core::anim::reel::{Reel, Woe};
 use bloom_core::body::build::{self, Mark, MarkKind, PersonLook, PersonMesh};
 use bloom_core::mood::Mood;
 use bloom_core::body::face::{self, FaceState, Glint};
 use bloom_core::body::skeleton::*;
 use bloom_core::body::{shape::Condition, wardrobe};
 use bloom_core::genome::{Genome, Pheno, Population, HUMAN};
+use bloom_core::life::item::How;
+use bloom_core::life::med::{Body, Hit, Part};
 use bloom_core::rng::Rng;
 use godot::classes::{ArrayMesh, ImageTexture, MeshInstance3D, RenderingServer, ShaderMaterial};
 use godot::prelude::*;
@@ -36,6 +39,8 @@ pub struct NpcRig {
     pub layer: u32,
     #[init(val = Vector2::new(1.0, 0.0))]
     pub inset: Vector2,
+    /// for the studio: a body to be hurt, what has just been done to it, and what goes on after that
+    trial: Option<Box<Trial>>,
     /// for the studio: a weapon to hold, and an eye to hold it up to
     pub armed: Option<bloom_core::anim::wield::Grasp>,
     pub view: Option<bloom_core::anim::wield::View>,
@@ -45,6 +50,19 @@ pub struct NpcRig {
     body_material: Option<Gd<ShaderMaterial>>,
     #[export]
     face_material: Option<Gd<ShaderMaterial>>,
+}
+
+/// Somebody who is hurt in the studio: as `Stage::wound_at` and `shaken` would have it, without anybody in it to run away.
+#[derive(Default)]
+struct Trial {
+    body: Body,
+    reel: Option<Reel>,
+    /// what is told rather than worked out: at least so much of it
+    woe: Woe,
+    knee: f32,
+    down: f32,
+    pos: glam::Vec3,
+    vel: glam::Vec3,
 }
 
 #[godot_api]
@@ -315,14 +333,63 @@ impl NpcRig {
     fn build_marked(&mut self, heal: f32, bare: bool) {
         self.build_reference();
         let Some(mut l) = self.look.clone() else { return };
-        let kinds = [MarkKind::Bullet, MarkKind::Slash, MarkKind::Bruise, MarkKind::Burn, MarkKind::Bite, MarkKind::Shock, MarkKind::Suture, MarkKind::Graft, MarkKind::Tattoo, MarkKind::Barcode];
+        let kinds = [
+            MarkKind::Bullet, MarkKind::Slash, MarkKind::Bruise, MarkKind::Burn, MarkKind::Bite, MarkKind::Shock, MarkKind::Suture, MarkKind::Graft, MarkKind::Tattoo, MarkKind::Barcode, MarkKind::Welt, MarkKind::Prongs, MarkKind::Scorch,
+            MarkKind::Pellets, MarkKind::Exit, MarkKind::Frost, MarkKind::Acid, MarkKind::Bandage,
+        ];
         for (i, k) in kinds.into_iter().enumerate() {
             for (j, (part, x, y)) in [(0u8, 3 + (i as i16 * 5) % 9, 3 + (i as i16 * 7) % 12), (3 + i as u8 % 2, 2, 3 + (i as i16 * 5) % 15), (1 + i as u8 % 2, 3, 7 + (i as i16 * 7) % 17)].into_iter().enumerate() {
                 l.marks.push(Mark { part, x, y, kind: k, size: 1.2 + 0.3 * j as f32, heal, seed: (i * 7 + j) as u32 });
             }
         }
+        if !bare && heal < 1.0 {
+            for m in l.marks.clone() {
+                l.outfit.tear(&m);
+            }
+        }
         if bare {
             for s in [wardrobe::Slot::OuterTop, wardrobe::Slot::Jacket, wardrobe::Slot::OuterBottom] {
+                l.outfit.off.push(s);
+            }
+        }
+        self.set_look(l);
+    }
+
+    /// The standard character with one kind of wound in the middle of the chest, one on the outside of the left arm, one on
+    /// the back and one on the thigh, each as deep as `deep` (0 .. 1). `days` since: 0 it has just happened.
+    #[func]
+    fn build_wounded(&mut self, how: GString, deep: f32, days: f32, bare: bool, male: bool) {
+        self.build_reference();
+        let Some(mut l) = self.look.clone() else { return };
+        if male {
+            let mut r = Rng::new(21);
+            let mut ph = Pheno::of(&Genome::founder(&HUMAN, &Population::default(), true, &mut r));
+            ph.skin = 0.45;
+            l.pheno = ph;
+            l.hair.back = bloom_core::body::hair::Back::Short;
+        }
+        let Some(how) = harm_of(&how.to_string()) else { return };
+        let med = l.pheno.med.clone();
+        let mut b = Body::default();
+        let mut r = Rng::new(5);
+        for (part, u, v) in [(Part::Chest, 0.95, 0.55), (Part::ForeArmL, 0.80, 0.35), (Part::ForeArmR, 0.05, 0.4), (Part::Chest, 0.55, 0.5), (Part::ThighR, 0.02, 0.5), (Part::Head, 0.04, 0.35), (Part::Belly, 0.05, 0.4)] {
+            b.take(&Hit { part, how, power: 62.0 * deep, cover: 0.0, place: Some([u, v]), touch: true }, &med, &mut r);
+            for m in b.fresh().collect::<Vec<_>>() {
+                l.outfit.tear(&m);
+            }
+        }
+        for w in &mut b.wounds {
+            w.clean = true;
+        }
+        for _ in 0..(days * 24.0) as i32 {
+            b.knit(1.0, &med);
+            for w in &mut b.wounds {
+                w.fester = 0.0;
+            }
+        }
+        l.marks = b.marks();
+        if bare {
+            for s in [wardrobe::Slot::OuterTop, wardrobe::Slot::Jacket, wardrobe::Slot::OuterBottom, wardrobe::Slot::InnerTop] {
                 l.outfit.off.push(s);
             }
         }
@@ -379,12 +446,47 @@ impl NpcRig {
         };
         let flat = |_: f32, _: f32, _: f32| (0.0, glam::Vec3::Y);
         let hold = f("hold", 0.0) as u8;
+        // hurt, they go where that takes them
+        let (mut stance, mut pos, mut vel) = (stance, v("pos").unwrap_or_default(), v("vel").unwrap_or_default());
+        let (mut reel, mut woe, mut shock, mut hurt) = (None, Woe::default(), f("shock", 0.0), [f("hurt_head", 0.0), f("hurt_torso", 0.0), f("hurt_larm", 0.0), f("hurt_rarm", 0.0), f("hurt_lleg", 0.0), f("hurt_rleg", 0.0)]);
+        if let Some(q) = &mut self.trial {
+            if let Some(r) = &mut q.reel {
+                r.t += dt;
+            }
+            let med = a_constitution();
+            let _ = q.body.live(dt, 0.0, 17.0, &med, &mut Rng::new((q.pos.x * 1e4) as u64 ^ q.reel.map_or(0, |r| (r.t * 1e3) as u64)));
+            (q.knee, q.down) = (q.knee - dt, q.down - dt);
+            q.vel *= (-6.0 * dt).exp();
+            if q.vel.length() < 0.15 {
+                q.vel = glam::Vec3::ZERO;
+            }
+            q.pos += q.vel * dt;
+            (pos, vel) = (pos + q.pos, vel + q.vel);
+            stance = if q.down > 0.0 { Stance::Down } else if q.knee > 0.0 { Stance::Kneel } else { stance };
+            woe = Woe::of(&q.body);
+            for (l, o) in woe.limp.iter_mut().zip(q.woe.limp) {
+                *l = l.max(o);
+            }
+            woe = Woe { limp: woe.limp, alight: woe.alight.max(q.woe.alight), chill: woe.chill.max(q.woe.chill), acid: woe.acid.max(q.woe.acid), ring: woe.ring.max(q.woe.ring), cringe: q.woe.cringe };
+            (reel, shock) = (q.reel, shock.max(q.body.shock));
+            for (h, o) in hurt.iter_mut().zip(q.body.harm()) {
+                *h = h.max(o);
+            }
+            signs.dead |= q.body.wits <= 0.0;
+        }
+        if self.view.is_some() {
+            // (one's own arms are in a space of their own, and that stays where it is)
+            (stance, pos) = (Stance::Stand, glam::Vec3::ZERO);
+        }
+        signs.dread = f("dread", 0.0);
+        signs.scorn = f("scorn", 0.0);
+        signs.awe = f("awe", 0.0);
         a.update(
             dt,
             &Drive {
-                pos: v("pos").unwrap_or_default(),
+                pos,
                 yaw: f("yaw", 0.0),
-                vel: v("vel").unwrap_or_default(),
+                vel,
                 stance,
                 act: Act::from_name(&st("act")),
                 rate: f("rate", 1.0),
@@ -393,20 +495,68 @@ impl NpcRig {
                 mood,
                 signs,
                 talk: f("talk", 0.0),
-                hurt: [f("hurt_head", 0.0), f("hurt_torso", 0.0), f("hurt_larm", 0.0), f("hurt_rarm", 0.0), f("hurt_lleg", 0.0), f("hurt_rleg", 0.0)],
-                shock: f("shock", 0.0),
+                hurt,
+                shock,
                 seat: f("seat", 0.45),
                 wind: v("wind").unwrap_or_default(),
                 hold: [0, hold],
                 arm: self.armed.as_ref(),
                 view: self.view,
-                reel: None,
-                woe: Default::default(),
+                reel,
+                woe,
                 ground: &flat,
             },
         );
         self.face = a.face;
         self.apply();
+    }
+
+    /// Do something to them: `how` (one of the harms), `part` (`forearm_l`, `chest`, `back`...), `power` as a weapon has it,
+    /// `round` (how far round the part from the middle of the front, by way of their right) and `down` it, 0 .. 1. How hard
+    /// it hit comes back; `puppet` does the rest. With `mark` it can be seen on them from then on.
+    #[func]
+    fn hurt_with(&mut self, d: VarDictionary) -> f32 {
+        let f = |k: &str, or: f32| d.get(k).and_then(|v| v.try_to::<f64>().ok().or_else(|| v.try_to::<i64>().ok().map(|i| i as f64))).map_or(or, |v| v as f32);
+        let st = |k: &str| d.get(k).map(|v| v.to_string()).unwrap_or_default();
+        let (Some(how), Some((part, behind))) = (harm_of(&st("how")), part_of(&st("part"))) else { return 0.0 };
+        let (u, v) = (f("round", if behind { 0.5 } else { 0.0 }), f("down", 0.5));
+        let q = self.trial.get_or_insert_default();
+        let mut r = Rng::new(7 + q.reel.map_or(0, |r| r.n as u64));
+        let b = q.body.take(&Hit { part, how, power: f("power", 30.0), cover: 0.0, place: Some([u, v]), touch: true }, &a_constitution(), &mut r);
+        // (from here on as `Stage::shaken`)
+        let force = b.depth.max(if how == How::Shock { 0.55 } else { 0.0 });
+        let (s, c) = (u * std::f32::consts::TAU).sin_cos();
+        let dir = glam::Vec3::new(-s, 0.0, c);
+        q.reel = Some(Reel { part, how, force, t: 0.0, dir, n: q.reel.map_or(0, |r| r.n) + 1, at: q.body.place(part) });
+        if b.numbed.is_some_and(|l| l >= 2) {
+            q.knee = q.knee.max(1.2 + 1.8 * force);
+        }
+        let swept = matches!(how, How::Heavy | How::Blast | How::Force | How::Crush) && b.depth > 0.5 || how == How::Shot && b.depth > 0.75 || how == How::Shock && !part.is_limb() && q.body.shock > 0.7;
+        if b.downed || b.killed || swept {
+            q.down = if b.downed || b.killed { 3.0 + b.depth * 6.0 } else { 1.4 + b.depth * 2.0 };
+        }
+        let shove = match how { How::Force | How::Blast => 5.5, How::Heavy | How::Shot | How::Crush => 3.4, How::Shock => 0.7, How::Whip => 0.9, _ => 2.2 };
+        q.vel += dir * (0.8 + shove * b.depth.min(1.0));
+        if f("mark", 0.0) > 0.5 {
+            let (marks, fresh) = (q.body.marks(), q.body.fresh().collect::<Vec<_>>());
+            if let Some(mut l) = self.look.clone() {
+                l.marks = marks;
+                fresh.iter().for_each(|m| l.outfit.tear(m));
+                self.set_look(l);
+            }
+        }
+        force
+    }
+    /// What goes on in them whatever has been done to them: `limp` (left arm, right arm, left leg, right leg), `alight`,
+    /// `chill`, `acid`, `ring`, `cringe`, each 0 .. 1.
+    #[func]
+    fn suffer(&mut self, d: VarDictionary) {
+        let f = |k: &str| d.get(k).and_then(|v| v.try_to::<f64>().ok()).map_or(0.0, |v| v as f32);
+        self.trial.get_or_insert_default().woe = Woe { limp: [f("limp_al"), f("limp_ar"), f("limp_ll"), f("limp_lr")], alight: f("alight"), chill: f("chill"), acid: f("acid"), ring: f("ring"), cringe: f("cringe") };
+    }
+    #[func]
+    fn harms() -> PackedStringArray {
+        How::ALL.iter().map(|h| GString::from(&format!("{h:?}").to_lowercase())).collect::<Vec<_>>().into()
     }
 
     /// Give them a weapon: `story` one that is told of, or `maker`, `class`, `grade` and `seed`. Its name comes back.
@@ -423,8 +573,9 @@ impl NpcRig {
     #[func]
     fn wield(&mut self, d: VarDictionary) {
         use bloom_core::anim::wield::Do;
-        let Some(g) = &mut self.armed else { return };
         let f = |k: &str, or: f32| d.get(k).and_then(|v| v.try_to::<f64>().ok().or_else(|| v.try_to::<i64>().ok().map(|i| i as f64))).map_or(or, |v| v as f32);
+        self.view = d.get("eye").and_then(|v| v.try_to::<Vector3>().ok()).map(|e| bloom_core::anim::wield::View { eye: conv::g3(e) * 32.0, sight: f("sight", 0.0), turn: [0.0; 2], run: f("run", 0.0) });
+        let Some(g) = &mut self.armed else { return };
         g.what = match d.get("what").map(|v| v.to_string()).unwrap_or_default().as_str() {
             "draw" => Do::Draw, "stow" => Do::Stow, "ready" => Do::Ready, "aim" => Do::Aim, "fire" => Do::Fire, "load" => Do::Load, "clear" => Do::Clear, "charge" => Do::Charge, "warn" => Do::Warn, "block" => Do::Block,
             "admire" => Do::Admire, "puzzle" => Do::Puzzle, "offer" => Do::Offer, "swing" => Do::Swing(f("n", 0.0) as u8), _ => Do::Carry,
@@ -438,7 +589,6 @@ impl NpcRig {
         (g.manner, g.left) = (f("manner", 0.0) as u8, f("left", 0.0) > 0.5);
         g.shots = f("shots", g.shots as f32) as u32;
         g.blood = f("blood", 0.0);
-        self.view = d.get("eye").and_then(|v| v.try_to::<Vector3>().ok()).map(|e| bloom_core::anim::wield::View { eye: conv::g3(e) * 32.0, sight: f("sight", 0.0), turn: [0.0; 2], run: f("run", 0.0) });
     }
     /// Draw it where the hands have it by now, at once.
     #[func]
@@ -476,7 +626,7 @@ impl NpcRig {
         let f = |k: &str| woe.get(k).and_then(|v| v.try_to::<f64>().ok()).unwrap_or(0.0) as f32;
         let e = Woe { alight: f("alight"), chill: f("chill"), acid: f("acid"), ..Default::default() };
         let how = bloom_core::life::item::How::ALL.get(how as usize).copied();
-        let r = how.map(|how| Reel { part: bloom_core::life::med::Part::Chest, how, force, t, dir: glam::Vec3::Z, n: 1 });
+        let r = how.map(|how| Reel { part: bloom_core::life::med::Part::Chest, how, force, t, dir: glam::Vec3::Z, n: 1, at: [0.0, 0.5] });
         self.wash(crate::blaze::wash(&e, r.as_ref()));
     }
     /// Keep only the arms, seen through a longer lens: one's own.
@@ -513,4 +663,18 @@ impl NpcRig {
     fn triangles(&self) -> i32 {
         self.person.as_ref().map_or(0, |p| (p.body.idx.len() + p.face.idx.len()) as i32 / 3)
     }
+}
+
+fn harm_of(n: &str) -> Option<How> {
+    How::ALL.iter().copied().find(|h| format!("{h:?}").eq_ignore_ascii_case(n))
+}
+/// `forearm_l`, `thigh_r`, `chest`; and what is struck from behind: `back`, `loins`, `seat`, `nape`.
+fn part_of(n: &str) -> Option<(Part, bool)> {
+    let q = n.to_lowercase().replace('_', "").replace("upperarm", "uparm");
+    let behind = match q.as_str() { "back" => Some(Part::Chest), "loins" => Some(Part::Belly), "seat" => Some(Part::Hips), "nape" => Some(Part::Neck), _ => None };
+    behind.map(|p| (p, true)).or_else(|| Part::ALL.iter().copied().find(|p| format!("{p:?}").eq_ignore_ascii_case(&q)).map(|p| (p, false)))
+}
+/// Somebody of middling health, for the studio.
+fn a_constitution() -> bloom_core::genome::Med {
+    Pheno::of(&Genome::founder(&HUMAN, &Population::default(), false, &mut Rng::new(3))).med
 }
