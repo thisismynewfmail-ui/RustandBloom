@@ -427,6 +427,9 @@ func _jar() -> void:
 			break
 	if not _check("J draws them into the jar", w.canister().size() == 1):
 		_because(_view(id))
+	else:
+		# (whoever that is: somebody may have stepped in between)
+		id = w.canister()[0]["id"]
 	_check("and they are not in the street any more", w.who_near(0) != id)
 	await _press("creative")
 	_check("with F4 off the tray is gone, though somebody is still inside", await _until(func(): return jar.shown() == 0.0, 2.0) and w.canister().size() == 1)
@@ -687,9 +690,7 @@ func _things() -> void:
 	await _outside()
 	if not _check("there is a bit of ground to furnish", await _open_ground()):
 		return
-	await _take("table")
-	await _press("alt")
-	_check("right mouse stands a table there", await _sight("table"))
+	_check("right mouse stands a table there", await _set_down("table"))
 	_check("and it is out of the bag", not _has("table"))
 	await _take("mug of coffee")
 	_check("over a table a mug would be put down (%s)" % game.player.aimed.get("hand", ""), game.player.aimed.get("hand", "") == "Put it down")
@@ -711,9 +712,7 @@ func _things() -> void:
 	_check("and picked up again", await _until(func(): return _has("candelabra"), 1.5))
 	game.player.yaw += PI
 	if await _open_ground():
-		await _take("armchair")
-		await _press("alt")
-		if _check("an armchair goes where one looks", await _sight("armchair")):
+		if _check("an armchair goes where one looks", await _set_down("armchair")):
 			await _press("use")
 			_check("and one sits down in it", await _until(func(): return w.is_seated(), 1.5))
 			await _press("forward", 0.4)
@@ -1719,6 +1718,18 @@ func _open_ground() -> bool:
 		game.player.yaw += 0.5
 		if go % 8 == 7:
 			await _press("back", 0.6)
+	return false
+
+
+## Out of the bag, and onto the ground one looks at; somewhere else, if somebody is walking through just there.
+func _set_down(what: String) -> bool:
+	for go in 4:
+		if await _open_ground():
+			await _take(what)
+			await _press("alt")
+			if await _sight(what):
+				return true
+		game.player.yaw += 0.9
 	return false
 
 
