@@ -1175,7 +1175,8 @@ mod tests {
         let mut n = 0;
         for i in (20..s.people.len() as Id).filter(|i| { let q = s.p(*i); q.alive() && q.adult(&s.clock) && matches!(q.culture, CROWN | METRO) && !q.role.law() }).take(700) {
             let mut q = s.p(i).clone();
-            crate::life::folk::clothe(&mut q, &s.clock, 0.3, &mut r);
+            let of = q.culture;
+            crate::life::folk::clothe(&mut q, of, &s.clock, 0.3, &mut r);
             assert!(!worn(&q).posing, "{}, a {}, was dealt a uniform", q.name(), q.role.title());
             n += 1;
         }
