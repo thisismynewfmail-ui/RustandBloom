@@ -1718,7 +1718,7 @@ pub fn twin_needles(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn file_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let n = (k.long + 0.4).round().max(6.0) as usize;
-    let rows: Vec<String> = (0..2).map(|v| (0..n).map(|u| if u + 1 + v >= n { if v == 0 { '-' } else { '.' } } else if u + 3 >= n { '-' } else if (u + v) % 2 == 0 { '%' } else { '@' }).collect()).collect();
+    let rows: Vec<String> = (0..2).map(|v| (0..n).map(|u| if u + 1 + v >= n { if v == 0 { '-' } else { '.' } } else if u + 3 >= n { '-' } else { ['%', '*', '@'][(u + v) % 3] }).collect()).collect();
     let rows: Vec<&str> = rows.iter().map(|r| r.as_str()).collect();
     forge(b, [0.0, 1.0, s.nose], 0.9, l.blade, &rows);
     let end = s.nose - n as f32;

@@ -6,6 +6,7 @@
 //! that no two of them belong together.
 
 use super::*;
+use crate::paint::Facing::*;
 
 mats! {
     // ---- as in the pictures, step for step: for the four that are in one (`as_in_the_picture`), and for whoever likes them
@@ -54,11 +55,13 @@ mats! {
     HEAP_STRAW "straw-coloured iron" [0x845738, 0x96663E, 0xA77643, 0xB5874C, 0xC3995A, 0xCFAB69], fall(0.6), grain(0.6), belly(1.0), sheen(0.6);
     /// rust with the fire still in it
     HEAP_RED_HOT "red-hot rust" [0x952109, 0xAA3305, 0xBC480E, 0xD1590A, 0xE26E16, 0xED8637], fall(0.45), grain(0.9), belly(1.0), fleck((0xB03A20, 0.16)), glow(0.25);
+    /// a stove pipe with the stove still on: red-brown, and in places it has gone orange
+    HEAP_HOT_PIPE "stove pipe, in use" [0x33211C, 0x442B24, 0x55372D, 0x674236, 0x794F40, 0x8B5D4B], fall(0.5), grain(0.7), clump(2.6), belly(1.5), fleck((0x94401A, 0.24)), sheen(0.3);
     HEAP_BEDSTEAD "bedstead brown" [0x664432, 0x76523C, 0x866146, 0x957053, 0xA28163, 0xAF9274], fall(0.65), grain(0.7), belly(1.4), fleck((0x8C6A58, 0.18)), sheen(0.6);
     HEAP_BED_KNOB "bed knob" [0xA07844, 0xB1884D, 0xC19A57, 0xD0AC67, 0xDDBF7D, 0xEAD293], fall(0.7), grain(0.5), belly(0.9), edge(0.5), sheen(0.75);
     /// what mattresses are made of
     HEAP_TICKING "mattress ticking" [0x989186, 0xA69F93, 0xB4AEA1, 0xC2BDAF, 0xD0CBBE, 0xDFDBCE], fall(0.3), grain(0.4), weave(Weave::Ribs), sheen(0.05);
-    HEAP_WASH_TUB "wash tub zinc" [0x676D6F, 0x757C7E, 0x848C8D, 0x949C9D, 0xA4ACAC, 0xB5BCBB], fall(0.4), grain(0.6), weave(Weave::Stone), sheen(0.5);
+    HEAP_WASH_TUB "wash tub zinc" [0x676D6F, 0x757C7E, 0x848C8D, 0x949C9D, 0xA4ACAC, 0xB5BCBB], fall(0.5), grain(0.5), clump(2.8), belly(1.1), sheen(0.5);
     HEAP_TUB_BLUE "enamel rim" [0x1E3663, 0x254577, 0x2B548A, 0x35649B, 0x4374A7, 0x5385B4], fall(0.5), grain(0.4), belly(1.1), edge(0.6), sheen(0.45);
     /// it stood in the garden, and then it stood in the garden all winter
     HEAP_GARDEN_RUST "garden rust" [0x5E2D1E, 0x703923, 0x824526, 0x93532D, 0xA16337, 0xB07343], fall(0.45), grain(0.9), clump(2.2), belly(1.2), fleck((0x8E3A22, 0.18)), sheen(0.05);
@@ -125,7 +128,7 @@ pub fn as_in_the_picture(l: Look) -> Look {
     let chequer = |m: Mat| m.weave(Weave::Check).grain(0.7);
     let p = if same(HEAP_GAS_PIPE) {
         Look { metal: PIPE, dark: SCRAP, trim: LAMP_BRONZE, wood: CHAIR_LEG, wrap: chequer(CHAIR_LEG), blade: EDGE, accent: STEEL, ..l }
-    } else if same(STOVE_PIPE) {
+    } else if same(HEAP_HOT_PIPE) {
         Look { metal: STOVE_PIPE, dark: GRATE, trim: LAMP_BRONZE, wood: BOX_WOOD, wrap: chequer(BOX_WOOD), blade: EDGE_DARK, accent: HOT_RUST, ..l }
     } else if same(HEAP_TEMPERED) {
         Look { metal: KILN_PIPE, dark: KILN_IRON, trim: SCORCHED, wood: KILN_WOOD, wrap: chequer(KILN_WOOD), blade: TIN_BLADE, accent: COOLING_RUST, glow: KILN_FIRE, ..l }
@@ -141,25 +144,32 @@ pub fn as_in_the_picture(l: Look) -> Look {
 
 const SCALLOP: &[&str] = &["11111", ".121.", "..1.."];
 
-/// (Most of what they have is a pipe two squares high, or three: these find something to do on that as well.)
+/// Whatever lies along the weapon. A magazine and a grip stand, and their squares are counted from the foot up: what is drawn for a
+/// barrel comes out on them as squares lying about.
+const LYING: u16 = skin::ALL & !(skin::slot(Slot::Mag) | skin::slot(Slot::Grip));
+
+/// (Most of what they have is a pipe two squares high, or three: these find something to do on that as well. Once along the flank, and
+/// not on every face there is all the way round.)
 fn flank(q: &Spot) -> bool {
-    use crate::paint::Facing::*;
-    q.h > 1 && q.w > 3 && matches!(q.way, Side | Upper | Lower)
+    q.h > 1 && q.w > 3 && matches!(q.way, Side)
 }
-/// Teeth, hanging from the upper edge of everything that has one.
+/// Teeth, hanging from the upper edge of the flank.
 fn fangs(_: &Skin, q: &Spot) -> Ink {
     let x = q.s.rem_euclid(4);
-    skin::one(flank(q) && !matches!(q.way, crate::paint::Facing::Lower) && (q.v == 0 && x < 3 || q.v == 1 && x == 1))
+    skin::one(flank(q) && (q.v == 0 && x < 3 || q.v == 1 && x == 1))
 }
-/// Four strokes and one across them, as many times as there is room. (A thin pipe has none.)
+/// Four strokes and one across them, as many times as there is room. (On a thin pipe they are five in a row, and nothing across.)
 fn tally(_: &Skin, q: &Spot) -> Ink {
     let (rows, from) = (q.h.min(4), (q.h - q.h.min(4)) / 2);
     let (n, y) = ((q.w + 1) / 11, q.v - from);
     let u = q.u - (q.w - n * 11 + 2) / 2;
-    if !flank(q) || q.h < 3 || matches!(q.way, crate::paint::Facing::Lower) || n < 1 || u < 0 || u >= n * 11 || !(0..rows).contains(&y) {
+    if !flank(q) || n < 1 || u < 0 || u >= n * 11 || !(0..rows).contains(&y) {
         return skin::LEAVE;
     }
     let x = u % 11;
+    if q.h < 3 {
+        return skin::one(x < 9 && x % 2 == 0);
+    }
     if (0..2).contains(&(x - (rows - 1 - y) * 6 / (rows - 1))) { skin::TWO } else { skin::one(x < 7 && x % 2 == 0) }
 }
 /// Sewn up along the middle, with whatever was in the needle.
@@ -173,13 +183,10 @@ fn patches(k: &Skin, q: &Spot) -> Ink {
     let n = k.size as i32;
     if x < n { skin::ONE } else if (x == n || x == (k.size + k.gap) as i32 - 1) && q.t & 1 == 0 { skin::TWO } else { skin::LEAVE }
 }
-/// One line, up and down, from the one end to the other: mind the current.
+/// One line, up and down, from the one end to the other: mind the current. (Where there is no room for up and down it goes straight on.)
 fn zigzag(_: &Skin, q: &Spot) -> Ink {
-    if !flank(q) || matches!(q.way, crate::paint::Facing::Lower) {
-        return skin::LEAVE;
-    }
-    if q.h == 2 {
-        return skin::one(q.v == (q.s.rem_euclid(6) < 3) as i32);
+    if !flank(q) || q.h < 3 {
+        return skin::one(flank(q) && q.v == 1);
     }
     let n = (q.h - 1).min(3);
     let x = q.s.rem_euclid(n * 2);
@@ -199,7 +206,7 @@ fn thirds(k: &Skin, q: &Spot) -> Ink {
 fn label(_: &Skin, q: &Spot) -> Ink {
     let (mid, far) = ((q.w - 1) / 2, (q.u - (q.w - 1) / 2).abs());
     let half = if q.w > 14 { 3 } else { 2 };
-    if q.w < 8 || matches!(q.way, crate::paint::Facing::End) || far > half || q.u > mid + half {
+    if q.w < 8 || matches!(q.way, End) || far > half || q.u > mid + half {
         return skin::LEAVE;
     }
     let top = (q.h - 3) / 2;
@@ -216,22 +223,28 @@ fn panels(_: &Skin, q: &Spot) -> Ink {
 }
 /// A mouth, from `at` of the way on: teeth above, teeth below, and gums between.
 fn mouth(k: &Skin, q: &Spot) -> Ink {
-    use crate::paint::Facing::*;
     if q.along < k.at {
         return skin::LEAVE;
     }
     let tooth = |odd: i32| if q.s.rem_euclid(2) == odd { skin::TWO } else { skin::ONE };
-    match q.way {
-        Upper if q.v == q.h - 1 => tooth(0),
-        Lower if q.v == 0 => tooth(1),
-        Side if q.h > 3 => match q.v - (q.h - 1) / 2 { -1 => tooth(0), 0 => skin::ONE, 1 => tooth(1), _ => skin::LEAVE },
-        Side if q.v == q.h / 2 => tooth(0),
+    // (only on the flank: a round thing has faces enough to be all mouth)
+    if !matches!(q.way, Side) {
+        return skin::LEAVE;
+    }
+    match (q.h, q.v - (q.h - 1) / 2) {
+        (1, _) => skin::ONE,
+        // (no room for both rows of them: teeth, and a lip)
+        (2, 0) => if q.s.rem_euclid(3) == 0 { skin::ONE } else { skin::TWO },
+        (2, _) => skin::ONE,
+        (_, -1) => tooth(0),
+        (_, 0) => skin::ONE,
+        (_, 1) => tooth(1),
         _ => skin::LEAVE,
     }
 }
 /// It was leant against something wet: the foot of each larger face is gone, at one of its ends.
 fn rusted_foot(k: &Skin, q: &Spot) -> Ink {
-    if q.w < 6 || q.h < 3 || !matches!(q.way, crate::paint::Facing::Side) {
+    if q.w < 6 || q.h < 3 || !matches!(q.way, Side) {
         return skin::LEAVE;
     }
     let u = if q.luck(q.w, q.h) < 0.5 { q.u } else { q.w - 1 - q.u };
@@ -241,12 +254,68 @@ fn rusted_foot(k: &Skin, q: &Spot) -> Ink {
 }
 /// Black and white squares along the foot of whatever is high enough, as round a counter.
 fn counter(_: &Skin, q: &Spot) -> Ink {
-    if q.h < 4 || q.w < 5 || matches!(q.way, crate::paint::Facing::Top | crate::paint::Facing::Under) || q.v < q.h - 2 { skin::LEAVE } else if (q.s + q.v) & 1 == 0 { skin::ONE } else { skin::TWO }
+    if q.h < 4 || q.w < 5 || matches!(q.way, Top | Under) || q.v < q.h - 2 { skin::LEAVE } else if (q.s + q.v) & 1 == 0 { skin::ONE } else { skin::TWO }
 }
-/// Wound round with it, and every fourth turn is another roll.
+/// Wound round with it, and every fifth turn is another roll.
 fn wound(k: &Skin, q: &Spot) -> Ink {
-    let x = q.s + q.t.div_euclid(2) + (k.at * 16.0) as i32;
+    let x = q.s + (k.at * 16.0) as i32;
     if x.rem_euclid(20) < 3 { skin::ONE } else if x.rem_euclid(4) == 3 { Ink(0, -2) } else { skin::LEAVE }
+}
+/// Two lines along the foot of it, as at the side of a road, on whatever there is.
+fn kerb(_: &Skin, q: &Spot) -> Ink {
+    skin::one(match q.way {
+        Side if q.h < 2 => false,
+        Side if q.h < 4 => q.v == 1,
+        Side => q.v == q.h - 1 - (q.h > 5) as i32 || q.v == q.h - 3 - (q.h > 5) as i32,
+        Upper => q.h == 2 && q.v == 1,
+        _ => false,
+    })
+}
+/// The lower half of a wall is another colour, with a line where it begins.
+fn wainscot(_: &Skin, q: &Spot) -> Ink {
+    let from = (q.h + 1) / 2;
+    match q.way {
+        _ if matches!(q.slot, Slot::Mag | Slot::Grip) => skin::ONE,
+        Lower | Under => skin::ONE,
+        Side | End if q.v >= from => if q.v == from && q.h > 4 { skin::TWO } else { skin::ONE },
+        _ => skin::LEAVE,
+    }
+}
+/// Pale underneath, as fish are.
+fn belly(_: &Skin, q: &Spot) -> Ink {
+    skin::one(match q.way {
+        _ if matches!(q.slot, Slot::Mag | Slot::Grip) => true,
+        Lower | Under => true,
+        Side => q.h > 3 && q.v >= q.h - q.h / 3,
+        _ => false,
+    })
+}
+/// Fire from the muzzle back: tongues two squares high, in front all of it, further back only the longer ones. (Counted in squares: on
+/// a spear half the length of it would be no flame but a yellow spear.)
+fn licks(k: &Skin, q: &Spot) -> Ink {
+    if !LYING & skin::slot(q.slot) != 0 {
+        return skin::LEAVE;
+    }
+    let all = (q.s as f32 + 0.5) / q.along.max(0.02);
+    let x = all - q.s as f32;
+    let n = q.t.div_euclid(2);
+    let tongue = ((k.at * all).min(k.size) * (0.55 + 0.45 * q.luck(n, 13))).round() - (q.t & 1) as f32 * 2.0;
+    if x < tongue - 2.0 { skin::ONE } else if x < tongue { skin::TWO } else { skin::LEAVE }
+}
+/// Somebody has walked along it with a tin: a stretch covered on top, down the flanks it has run in stripes two squares wide, then nothing,
+/// then another stretch.
+fn runs(k: &Skin, q: &Spot) -> Ink {
+    if !LYING & skin::slot(q.slot) != 0 {
+        return skin::LEAVE;
+    }
+    let (n, x) = (q.s.div_euclid(5), q.s.rem_euclid(5));
+    match q.way {
+        _ if n.rem_euclid(3) == (k.at * 3.0) as i32 => skin::LEAVE,
+        Top | Upper => skin::ONE,
+        Side if x < 2 => skin::one(q.v < 1 + (q.luck(n, 17) * k.size) as i32),
+        Side => skin::one(q.v == 0 && q.h > 2),
+        _ => skin::LEAVE,
+    }
 }
 
 const SKULL: &[&str] = &[".WXW.", "W#X#W", "WXXXW", ".W#W.", ".V.V."];
@@ -264,17 +333,17 @@ const HEART: &[&str] = &["ww.ww", "wxwww", ".www.", "..v.."];
 
 pub const COAT: Coat = Coat {
     book: &[
-        Page { name: "teeth", weight: 1.4, least: 0, skin: |_, _| Skin::new(fangs, HEAP_CANINES, HEAP_CANINES).over(METAL | DARK) },
-        Page { name: "keeping count", weight: 1.2, least: 0, skin: |l, _| Skin::new(tally, HEAP_CANINES, l.accent).over(METAL | DARK | WOOD) },
-        Page { name: "stitched up", weight: 1.1, least: 1, skin: |l, _| Skin::new(stitches, l.trim, l.trim).over(METAL | DARK | WOOD) },
-        Page { name: "patched", weight: 1.1, least: 0, skin: |l, d| Skin::new(patches, l.accent, l.trim).size(*d.pick(&[4.0, 5.0, 6.0])).gap(d.range(8.0, 13.0).floor()).at(d.f()).over(METAL | WOOD) },
-        Page { name: "mind the current", weight: 1.0, least: 1, skin: |l, _| Skin::new(zigzag, l.accent, l.accent).over(METAL | WOOD) },
-        Page { name: "bolt heads", weight: 1.3, least: 0, skin: |l, _| Skin::new(heads, l.trim, l.trim).over(METAL | DARK) },
-        Page { name: "barber's pole", weight: 0.9, least: 0, skin: |l, _| Skin::new(skin::stripes, l.accent, l.accent).size(2.0).gap(3.0).lean(1.0).over(METAL | DARK).only(skin::slot(Slot::Barrel)) },
+        Page { name: "teeth", weight: 1.4, least: 0, skin: |_, _| Skin::new(fangs, HEAP_CANINES, HEAP_CANINES).over(METAL | DARK).only(LYING) },
+        Page { name: "keeping count", weight: 1.2, least: 0, skin: |l, _| Skin::new(tally, HEAP_CANINES, l.accent).over(METAL | DARK | WOOD).only(LYING) },
+        Page { name: "stitched up", weight: 1.1, least: 1, skin: |l, _| Skin::new(stitches, l.trim, l.trim).over(METAL | DARK | WOOD).only(LYING) },
+        Page { name: "patched", weight: 1.1, least: 0, skin: |l, d| Skin::new(patches, l.accent, l.trim).size(*d.pick(&[4.0, 5.0, 6.0])).gap(d.range(8.0, 13.0).floor()).at(d.f()).over(METAL | WOOD).only(LYING) },
+        Page { name: "mind the current", weight: 1.0, least: 1, skin: |l, _| Skin::new(zigzag, l.accent, l.accent).over(METAL).only(LYING) },
+        Page { name: "bolt heads", weight: 1.3, least: 0, skin: |l, _| Skin::new(heads, l.trim, l.trim).over(METAL | DARK).only(LYING) },
+        Page { name: "hooped", weight: 0.9, least: 0, skin: |l, d| Skin::new(skin::stripes, l.accent, l.accent).size(3.0).gap(4.0).at(d.f()).over(METAL).only(skin::slot(Slot::Barrel)) },
         Page { name: "ran out of paint", weight: 1.1, least: 0, skin: |l, d| Skin::new(skin::halves, l.accent, l.dark).at(d.range(0.55, 0.75)).lean(d.range(-1.0, 1.0)).over(METAL | TRIM) },
-        Page { name: "it dripped", weight: 0.9, least: 0, skin: |l, d| Skin::new(skin::drips, l.accent, l.accent).size(d.range(2.0, 4.0)).over(METAL | WOOD) },
-        Page { name: "flames", weight: 0.9, least: 2, skin: |l, d| Skin::new(skin::flames, l.accent, l.trim).at(d.range(0.35, 0.55)).over(METAL | DARK) },
-        Page { name: "corners", weight: 1.0, least: 1, skin: |l, d| Skin::new(skin::corners, l.trim, l.trim).size(d.range(2.0, 4.0)).over(METAL | DARK | WOOD) },
+        Page { name: "it dripped", weight: 0.9, least: 0, skin: |l, d| Skin::new(runs, l.accent, l.accent).at(d.range(0.0, 0.99)).size(d.range(3.0, 5.0)).over(METAL) },
+        Page { name: "flames", weight: 0.9, least: 2, skin: |l, d| Skin::new(licks, l.accent, l.trim).at(d.range(0.35, 0.55)).size(26.0).over(METAL | DARK) },
+        Page { name: "corners", weight: 1.0, least: 1, skin: |l, d| Skin::new(skin::corners, l.trim, l.trim).size(d.range(2.0, 4.0)).over(METAL | DARK | WOOD).only(LYING) },
         Page { name: "rings", weight: 1.0, least: 0, skin: |l, d| Skin::new(skin::stripes, l.trim, l.trim).size(1.0).gap(*d.pick(&[4.0, 6.0])).over(METAL).only(skin::slot(Slot::Barrel) | skin::slot(Slot::Muzzle)) },
     ],
     marks: &[
@@ -294,7 +363,7 @@ pub fn black_iron(d: &mut Dice) -> Look {
     Look { metal: HEAP_GAS_PIPE, dark: HEAP_WIPED_BLACK, trim: HEAP_PALE_BRONZE, wood: leg, wrap: leg.weave(Weave::Check).grain(0.7), blade: EDGE, accent: HEAP_BARRIER_RED.toned(d.range(0.72, 0.85), 0.8), glow: LAMP, ..BARE }
 }
 pub fn hot_rust(d: &mut Dice) -> Look {
-    Look { metal: STOVE_PIPE, dark: HEAP_CHARCOAL, trim: HEAP_GARDEN_RUST.toned(d.range(0.98, 1.1), 1.0), wood: BOX_WOOD.toned(1.2, 1.1), wrap: BOX_WOOD.toned(1.1, 1.1).weave(Weave::Check).grain(0.7), blade: EDGE_DARK, accent: HEAP_RED_HOT, glow: LAMP, ..BARE }
+    Look { metal: HEAP_HOT_PIPE, dark: HEAP_CHARCOAL, trim: HEAP_GARDEN_RUST.toned(d.range(0.98, 1.1), 1.0), wood: BOX_WOOD.toned(1.2, 1.1), wrap: BOX_WOOD.toned(1.1, 1.1).weave(Weave::Check).grain(0.7), blade: EDGE_DARK, accent: HEAP_RED_HOT, glow: LAMP, ..BARE }
 }
 /// Violet where it was hottest, straw where it was not, and there is still something going on inside.
 pub fn through_the_fire(_: &mut Dice) -> Look {
@@ -313,7 +382,7 @@ pub fn council_green(d: &mut Dice) -> Look {
 /// The digger, and the thing that was put up to keep people out from under it.
 pub fn road_works(d: &mut Dice) -> Look {
     let bar = Skin::new(skin::stripes, HEAP_BARRIER_RED, HEAP_BARRIER_RED).size(3.0).gap(3.0).over(TRIM);
-    Look { metal: HEAP_DIGGER_YELLOW.turned(d.range(-8.0, 6.0)).toned(d.range(0.94, 1.0), 1.0), dark: HEAP_ASPHALT, trim: HEAP_SIGN_WHITE, wood: HEAP_ASPHALT.toned(1.35, 1.2), wrap: RUBBER, blade: GREY_SHEET, accent: HEAP_BARRIER_RED, glow: LAMP, skin: [bar, Skin::none()], ..BARE }
+    Look { metal: HEAP_DIGGER_YELLOW.turned(d.range(-8.0, 6.0)).toned(d.range(0.94, 1.0), 1.0), dark: HEAP_ASPHALT, trim: HEAP_SIGN_WHITE, wood: HEAP_ASPHALT.toned(1.35, 1.2), wrap: RUBBER, blade: GREY_SHEET, accent: HEAP_BARRIER_RED, glow: RED_EYE, skin: [bar, Skin::none()], ..BARE }
 }
 /// Primrose, avocado, blush: and black wherever something heavy was dropped in it.
 pub fn bath_enamel(d: &mut Dice) -> Look {
@@ -344,7 +413,7 @@ pub fn out_all_winter(d: &mut Dice) -> Look {
 /// Cream above, green below, and a line between them for the trolleys to follow.
 pub fn hospital_corridor(d: &mut Dice) -> Look {
     let low = *d.pick(&[HEAP_PEA_GREEN, HEAP_PEA_GREEN, HEAP_PEA_GREEN.turned(60.0)]);
-    let wall = Skin::new(skin::dip, low, HEAP_WIPED_BLACK).at(d.range(0.50, 0.62)).over(METAL);
+    let wall = Skin::new(wainscot, low, HEAP_WIPED_BLACK).over(METAL);
     Look { metal: HEAP_WARD_CREAM, dark: HEAP_WIPED_BLACK.toned(1.1, 1.0), trim: GREY_SHEET.toned(1.05, 0.5), wood: CHAIR_LEG.toned(1.25, 1.1), wrap: RUBBER, blade: EDGE, accent: HEAP_BARRIER_RED, glow: LAMP, skin: [wall, Skin::none()], ..BARE }
 }
 /// The other coats were going to come later.
@@ -362,13 +431,13 @@ pub fn left_in_the_tins(d: &mut Dice) -> Look {
 /// There is a gun in there.
 pub fn mostly_tape(d: &mut Dice) -> Look {
     let other = *d.pick(&[HEAP_TOY_BLUE.toned(0.9, 0.9), HEAP_BARRIER_RED, HEAP_TOY_YELLOW, HEAP_CHARCOAL]);
-    let roll = Skin::new(wound, other, other).at(d.f()).over(METAL | WOOD);
+    let roll = Skin::new(wound, other, other).at(d.f()).over(METAL | WOOD).only(LYING);
     Look { metal: HEAP_DUCT_TAPE, dark: HEAP_CHARCOAL.toned(1.05, 1.0), trim: HEAP_GAS_PIPE.toned(0.95, 1.0), wood: HEAP_DUCT_TAPE.toned(0.93, 1.0), wrap: TAPE, blade: EDGE, accent: other, glow: LAMP, skin: [roll, Skin::none()], ..BARE }
 }
 /// At any time.
 pub fn double_yellow_lines(d: &mut Dice) -> Look {
-    let kerb = Skin::new(skin::line, HEAP_KERB_YELLOW, HEAP_KERB_YELLOW).size(1.0).gap(1.0).at(d.range(0.55, 0.9)).over(METAL | WOOD);
-    Look { metal: HEAP_ASPHALT.toned(1.15, 1.0), dark: HEAP_ASPHALT.toned(0.76, 0.8), trim: HEAP_GREY_PRIMER.toned(1.2, 1.0), wood: HEAP_GREY_PRIMER.toned(0.82, 1.0).weave(Weave::Stone), wrap: RUBBER.toned(0.9, 1.0), blade: EDGE, accent: HEAP_KERB_YELLOW, glow: LAMP, skin: [kerb, Skin::none()], ..BARE }
+    let kerb = Skin::new(kerb, HEAP_KERB_YELLOW, HEAP_KERB_YELLOW).over(METAL | WOOD).only(skin::ALL & !skin::slot(Slot::Grip));
+    Look { metal: HEAP_ASPHALT.toned(d.range(1.1, 1.25), 1.0), dark: HEAP_ASPHALT.toned(0.70, 0.8), trim: HEAP_GREY_PRIMER.toned(1.2, 1.0), wood: HEAP_GREY_PRIMER.toned(0.82, 1.0).weave(Weave::Stone), wrap: RUBBER.toned(0.9, 1.0), blade: EDGE, accent: HEAP_KERB_YELLOW, glow: LAMP, skin: [kerb, Skin::none()], ..BARE }
 }
 /// It could have been more polite, but it was a sign.
 pub fn it_said_stop(d: &mut Dice) -> Look {
@@ -383,7 +452,7 @@ pub fn chopped_tomatoes(_: &mut Dice) -> Look {
 }
 pub fn refrigerator_white(d: &mut Dice) -> Look {
     let dent = Skin::new(rusted_foot, HEAP_GARDEN_RUST.toned(0.95, 1.1), HEAP_GARDEN_RUST.toned(1.4, 0.9)).size(d.range(4.0, 7.0)).over(METAL);
-    Look { metal: HEAP_FRIDGE_WHITE, dark: HEAP_CHARCOAL, trim: HEAP_BUMPER.toned(0.72, 1.0), wood: HEAP_CHARCOAL.toned(1.25, 1.0), wrap: RUBBER, blade: EDGE, accent: HEAP_TUB_BLUE.toned(1.2, 1.1), glow: LAMP, skin: [dent, Skin::none()], ..BARE }
+    Look { metal: HEAP_FRIDGE_WHITE, dark: HEAP_CHARCOAL, trim: HEAP_BUMPER.toned(0.72, 1.0), wood: HEAP_CHARCOAL.toned(1.25, 1.0), wrap: RUBBER, blade: EDGE, accent: d.pick(&[HEAP_BATHROOM, HEAP_BATHROOM.turned(-70.0)]).toned(1.0, 1.4), glow: LAMP, skin: [dent, Skin::none()], ..BARE }
 }
 /// Whoever it belonged to has grown up, or not.
 pub fn out_of_the_toy_box(d: &mut Dice) -> Look {
@@ -393,26 +462,26 @@ pub fn out_of_the_toy_box(d: &mut Dice) -> Look {
 /// Nobody was in.
 pub fn somebodys_front_door(d: &mut Dice) -> Look {
     let turn = d.range(-8.0, 30.0);
-    let gloss = *d.pick(&[HEAP_DOOR, HEAP_DOOR.turned(turn), HEAP_JAPAN_RED.toned(1.1, 1.25), HEAP_TUB_BLUE.toned(0.78, 1.0)]);
+    let gloss = *d.pick(&[HEAP_DOOR, HEAP_DOOR.turned(turn), HEAP_TUB_BLUE.toned(0.78, 1.0)]);
     Look { metal: gloss, dark: HEAP_GLOSS_BLACK, trim: HEAP_LETTER_BRASS, wood: gloss.toned(0.72, 0.9), wrap: LEATHER.toned(0.75, 0.9), blade: EDGE, accent: HEAP_FAIR_CREAM, glow: LAMP, skin: [Skin::new(panels, gloss, gloss).over(METAL | WOOD), Skin::none()], mark: Some(Stamp::number(2, 'e')), ..BARE }
 }
 /// Several people have been there before, and one of them had violet.
 pub fn under_the_railway_bridge(d: &mut Dice) -> Look {
-    let (a, b) = *d.pick(&[(HEAP_SPRAY_VIOLET, HEAP_SPRAY_LIME), (HEAP_SPRAY_LIME, HEAP_SPRAY_VIOLET), (HEAP_SIGN_WHITE, HEAP_SPRAY_VIOLET)]);
-    let run = Skin::new(skin::drips, a, a).size(d.range(3.0, 5.0)).over(METAL | WOOD);
-    Look { metal: HEAP_BRICK_DUST.toned(1.1, 1.0), dark: HEAP_BRICK_DUST.toned(0.72, 0.7), trim: a, wood: BOX_WOOD.toned(1.25, 1.3), wrap: TAPE, blade: EDGE_DARK, accent: b, glow: LAMP, skin: [run, Skin::none()], ..BARE }
+    let (a, b) = *d.pick(&[(HEAP_SPRAY_VIOLET, HEAP_SPRAY_LIME), (HEAP_SPRAY_LIME, HEAP_SPRAY_VIOLET), (HEAP_SPRAY_VIOLET.turned(-42.0).toned(1.05, 1.1), HEAP_DINER_TURQUOISE.toned(1.1, 1.2))]);
+    let run = Skin::new(runs, a, a).at(d.range(0.0, 0.99)).size(d.range(3.0, 6.0)).over(METAL);
+    Look { metal: HEAP_BRICK_DUST.toned(1.1, 1.0), dark: HEAP_BRICK_DUST.toned(0.72, 0.7), trim: a, wood: HEAP_PLYWOOD.toned(d.range(0.66, 0.78), 1.1), wrap: TAPE, blade: EDGE_DARK, accent: b, glow: LAMP, skin: [run, Skin::none()], ..BARE }
 }
 /// The end with the teeth is the front.
 pub fn it_has_teeth(d: &mut Dice) -> Look {
-    let belly = Skin::new(skin::dip, HEAP_SHARK_BELLY, HEAP_SHARK_BELLY).at(d.range(0.34, 0.46)).over(METAL | WOOD);
-    let bite = Skin::new(mouth, HEAP_GUMS, HEAP_SMALL_TEETH).at(d.range(0.62, 0.74)).over(METAL | DARK | TRIM);
+    let belly = Skin::new(belly, HEAP_SHARK_BELLY, HEAP_SHARK_BELLY).over(METAL);
+    let bite = Skin::new(mouth, HEAP_GUMS, HEAP_SMALL_TEETH).at(d.range(0.62, 0.74)).over(METAL | DARK).only(LYING);
     Look { metal: HEAP_SHARK_BACK.turned(d.range(-14.0, 14.0)), dark: HEAP_SHARK_BACK.toned(0.58, 0.8), trim: HEAP_SHARK_BELLY.toned(0.95, 1.0), wood: HEAP_SHARK_BACK.toned(0.70, 0.9), wrap: RUBBER, blade: SILVER.toned(0.9, 1.0), accent: HEAP_GUMS, glow: RED_EYE, skin: [belly, bite], mark: Some(Stamp::drawn(EYE)), ..BARE }
 }
 /// It is no faster for it.
 pub fn flames_down_the_side(d: &mut Dice) -> Look {
-    let under = *d.pick(&[HEAP_GLOSS_BLACK, HEAP_GLOSS_BLACK, HEAP_FAIR_BLUE.toned(0.7, 1.0), HEAP_CHERRY_VINYL.toned(0.8, 1.0)]);
-    let fire = Skin::new(skin::flames, HEAP_FLAME_YELLOW, HEAP_FLAME_ORANGE).at(d.range(0.55, 0.8)).over(METAL | DARK | WOOD);
-    Look { metal: under, dark: HEAP_WIPED_BLACK.toned(0.78, 0.8), trim: HEAP_BUMPER, wood: CHAIR_LEG.toned(1.3, 1.2), wrap: LEATHER.toned(0.62, 0.8), blade: SILVER, accent: HEAP_FLAME_ORANGE, glow: LAMP, skin: [fire, Skin::none()], ..BARE }
+    let under = *d.pick(&[HEAP_GLOSS_BLACK.toned(1.25, 1.2), HEAP_GLOSS_BLACK.toned(1.25, 1.2), HEAP_FAIR_BLUE.toned(0.7, 1.0), HEAP_CHERRY_VINYL.toned(0.8, 1.0)]);
+    let fire = Skin::new(licks, HEAP_FLAME_YELLOW, HEAP_FLAME_ORANGE).at(d.range(0.4, 0.55)).size(d.range(20.0, 32.0)).over(METAL | DARK | WOOD);
+    Look { metal: under, dark: HEAP_WIPED_BLACK.toned(0.66, 0.8), trim: HEAP_BUMPER, wood: CHAIR_LEG.toned(1.3, 1.2), wrap: LEATHER.toned(0.62, 0.8), blade: SILVER, accent: HEAP_FLAME_ORANGE, glow: LAMP, skin: [fire, Skin::none()], ..BARE }
 }
 /// Coffee, pie, and a jukebox with two songs.
 pub fn all_night_diner(d: &mut Dice) -> Look {
@@ -422,7 +491,8 @@ pub fn all_night_diner(d: &mut Dice) -> Look {
 }
 /// Every one a winner.
 pub fn roll_up_roll_up(d: &mut Dice) -> Look {
-    let (a, b) = *d.pick(&[(HEAP_FAIR_CRIMSON, HEAP_FAIR_BLUE), (HEAP_FAIR_CRIMSON, HEAP_RAILING_GREEN.toned(0.9, 1.2)), (HEAP_FAIR_BLUE, HEAP_FAIR_CRIMSON)]);
-    let edge = Skin::new(skin::frieze, HEAP_FAIR_CREAM, HEAP_GILT.toned(1.1, 1.0)).rows(SCALLOP).over(METAL);
-    Look { metal: a, dark: b.toned(0.85, 1.0), trim: HEAP_GILT.toned(1.06, 1.1), wood: HEAP_FAIR_CREAM.toned(0.92, 1.0), wrap: b.toned(0.7, 0.9).weave(Weave::Wrap), blade: SILVER, accent: HEAP_FAIR_CREAM, glow: LAMP, skin: [edge, Skin::none()], ..BARE }
+    // (what the wagon is, what its wheels are, and what is lined out on it)
+    let (a, b, c) = *d.pick(&[(HEAP_FAIR_CRIMSON, HEAP_FAIR_BLUE, HEAP_FAIR_CREAM), (HEAP_FAIR_CREAM, HEAP_FAIR_CRIMSON, HEAP_FAIR_BLUE), (HEAP_FAIR_BLUE, HEAP_FAIR_CRIMSON, HEAP_FAIR_CREAM)]);
+    let edge = Skin::new(skin::frieze, c, HEAP_GILT.toned(1.1, 1.0)).rows(SCALLOP).over(METAL);
+    Look { metal: a, dark: b.toned(0.85, 1.0), trim: HEAP_GILT.toned(1.06, 1.1), wood: c.toned(0.92, 1.0), wrap: b.toned(0.7, 0.9).weave(Weave::Wrap), blade: SILVER, accent: c, glow: LAMP, skin: [edge, Skin::none()], ..BARE }
 }

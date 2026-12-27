@@ -525,18 +525,13 @@ pub fn canned(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let w = k.whim;
     let r = 2.45;
     let join = 3.0 + (w[0] - 0.5) * 2.0;
-    // the label goes round the middle of it, with a line at either end and a spot for whatever is in it
-    let label = |m: Mat, line: Mat, wide: f32| move |c: Cut| {
-        c.draw(F::Round, |t, _| {
-            let n = (t.w as f32 * wide) as i32;
-            let from = (t.w - n) / 2;
-            area(t, from, 0, 1, t.h, line);
-            area(t, from + n - 1, 0, 1, t.h, line);
-            area(t, from + 1, 0, n - 2, t.h, m);
-        }).draw(F::Ends, |t, _| lid(t));
-    };
-    eight(b, [0.0, 0.0], r, [8.6, join + 0.2], l.metal, label(l.accent, l.trim, 0.8));
-    eight(b, [0.0, 0.0], r, [join - 0.2, -2.0], l.metal, label(l.dark, l.trim, 0.7));
+    // a label round the one behind, and nothing on the other but the rings that are pressed into a tin
+    eight(b, [0.0, 0.0], r, [8.6, join + 0.2], l.metal, |c| {
+        c.draw(F::Round, |t, _| { let n = t.w - 2; area(t, 1, 0, n, t.h, l.accent) }).draw(F::Ends, |t, _| lid(t));
+    });
+    eight(b, [0.0, 0.0], r, [join - 0.2, -2.0], l.metal, |c| {
+        c.draw(F::Round, |t, _| for v in 0..t.h { for u in [1, t.w - 2] { t.lift(u, v, -2) } }).draw(F::Ends, |t, _| lid(t));
+    });
     for z in [join, 8.7, -1.9] { eight(b, [0.0, 0.0], r + 0.22, [z + 0.24, z - 0.24], l.trim, |_| {}); }
     // what they are nailed to
     slab(b, 2.2, [8.0, -1.6], [-3.7, -2.2], l.wood);
@@ -968,7 +963,7 @@ pub fn mangle(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let w = k.whim;
     slab(b, 5.2, [7.4, -2.0], [-3.4, 2.9], l.metal).draw(F::Sides, |t, _| rivets(t, l.trim, 4));
     slab(b, 6.0, [-1.8, -3.4], [-3.8, 3.4], l.dark);
-    eight(b, [0.0, 0.0], 1.9, [11.2, 7.2], l.accent, |c| { c.draw(F::Round, |t, _| { for u in 1..t.w - 1 { let c = l.dark.at(1); if u % 2 == 1 { t.put(u, 0, c) } } }); });
+    eight(b, [0.0, 0.0], 1.9, [11.2, 7.2], l.accent, |c| { c.draw(F::Round, |t, _| for u in 0..t.w { t.lift(u, 0, -2) }); });
     eight(b, [0.0, 0.0], 2.1, [11.8, 11.0], l.dark, |c| { c.draw(F::Back, |t, _| lid(t)); });
     // big wheel in front, small wheel behind, and the chain that goes round both
     let (zb, zs, y) = (0.9, 6.6, 0.4 + w[0] * 0.6);
@@ -2224,7 +2219,7 @@ pub fn oil_drum(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let c = [0.0, y - r - 0.1];
     b.on(Bone::Mag, |b| {
         slab(b, 2.8, [z + 1.8, z - 1.8], [y - 1.0, y + 0.7], l.dark);
-        eight(b, c, r, [z + 3.6, z - 3.6], l.accent, |c| { c.draw(F::Round, |t, _| if w[0] > 0.5 { stripes(t, l.dark, l.accent, 2) }).draw(F::Ends, |t, _| { lid(t); let (u, v) = (t.w / 2, t.h / 2); t.put(u + 1, v - 1, VOID); }); });
+        eight(b, c, r, [z + 3.6, z - 3.6], l.accent, |c| { c.draw(F::Round, |t, _| if w[0] > 0.5 { let n = 1 + t.w % 2; area(t, (t.w - n) / 2, 0, n, t.h, l.dark) }).draw(F::Ends, |t, _| { lid(t); let (u, v) = (t.w / 2, t.h / 2); t.put(u + 1, v - 1, VOID); }); });
         for q in [3.4, 1.1, -1.1, -3.4] { eight(b, c, r + 0.28, [z + q + 0.25, z + q - 0.25], l.metal, |_| {}); }
         b.at.mag = Some([0.0, c[1] - r, z].into());
     });
@@ -2238,7 +2233,7 @@ pub fn chain_box(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let [z, y] = s.well;
     let h = 5.6 + w[0] * 1.4;
     b.on(Bone::Mag, |b| {
-        slab(b, 4.4, [z + 3.9, z - 3.9], [y - 0.4 - h, y - 0.4], l.metal).draw(F::Sides, |t, _| { area(t, 0, t.h / 2, t.w, 1, l.accent); rivets(t, l.trim, 3); });
+        slab(b, 4.4, [z + 3.9, z - 3.9], [y - 0.4 - h, y - 0.4], l.metal).draw(F::Sides, |t, _| { area(t, 0, t.h / 2, t.w, 1, l.accent); let n = t.w - 3; rivets(t, l.trim, n); });
         slab(b, 4.8, [z + 4.1, z - 4.1], [y - 1.4, y - 0.3], l.dark);
         b.cube([2.4, y - 2.0, z + 2.0], [0.5, 1.5, 1.2], l.trim);
         slab(b, 2.2, [z + 1.4, z - 1.4], [y - 0.5, y + 0.8], l.dark);
@@ -2296,8 +2291,11 @@ pub fn storm_jar(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let r = 2.5;
     b.on(Bone::Mag, |b| {
         stand(b, [0.0, z], &round_ring(r - 0.3), [y - 1.6, y + 0.7], l.trim, |_| {});
-        let glass = l.blade.stained(l.glow.ramp[3], 0.45);
-        stand(b, [0.0, z], &round_ring(r), [y - 7.0 - w[0], y - 1.4], Mat { glow: 0.3, ..glass }, |c| { c.draw(F::Flanks, |t, d| { let mut v = d.int(0, t.h - 1); for u in 0..t.w { t.put(u, v, l.glow.at(5)); v = (v + d.int(-1, 1)).clamp(0, t.h - 1); } }); });
+        let glass = l.blade.toned(0.8, 1.0).stained(l.glow.ramp[2], 0.35);
+        stand(b, [0.0, z], &round_ring(r), [y - 7.0 - w[0], y - 1.4], Mat { glow: 0.3, weave: Weave::Plain, ..glass }, |c| {
+            // one flash up the middle of every side it has, and the rest of it is glass
+            c.draw(F::Flanks, |t, _| for u in 1..t.w { t.put(u, t.h / 2, l.glow.at(5)) });
+        });
         for q in [y - 2.6, y - 6.2 - w[0]] { stand(b, [0.0, z], &round_ring(r + 0.25), [q - 0.35, q + 0.35], l.dark, |_| {}); }
         stand(b, [0.0, z], &round_ring(r - 0.4), [y - 7.8 - w[0], y - 6.9 - w[0]], l.dark, |_| {});
         b.at.mag = Some([0.0, y - 7.6 - w[0], z].into());
