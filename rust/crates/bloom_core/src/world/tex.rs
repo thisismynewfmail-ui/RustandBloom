@@ -1287,7 +1287,11 @@ pub fn marks(layer: u16) -> u8 {
                 v
             })
             .collect()
-    })[layer as usize]
+    })
+    // (a lamp that is out has a picture without a name of its own, and nothing in it shines)
+    .get(layer as usize)
+    .copied()
+    .unwrap_or(0)
 }
 
 /// The relief of every texture, layer for layer: which way each texel leans (right and down, 128
@@ -1384,6 +1388,10 @@ mod tests {
         for (n, c) in names().zip(&r) {
             let lean = c.px.iter().map(|p| p[0] as f32 - 128.0).sum::<f32>() / c.px.len() as f32;
             assert!(lean.abs() < 9.0, "{n} leans by {lean}");
+        }
+        // whatever can be asked of a picture can be asked of all of them, with a name or without
+        for k in 0..a.len() as u16 {
+            let _ = (marks(k), shuffles(k), mean(k), out(k));
         }
     }
 }

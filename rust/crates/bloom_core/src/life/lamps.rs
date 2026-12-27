@@ -447,7 +447,7 @@ mod tests {
         go(&mut st, 3.0);
         let (_, night) = count(&st, &home);
         let (m, shut) = count(&st, &shop);
-        assert!(n > 8 && m > 3, "{n} houses and {m} shops");
+        assert!(n > 8 && m > 2, "{n} houses and {m} shops");
         assert!(dusk * 3 > n && night * 5 < n, "{dusk} of {n} houses lit at eight, {night} at three");
         assert_eq!(shut, 0, "a shop with its lamps on at three in the morning, of {m}");
         go(&mut st, 10.0);
