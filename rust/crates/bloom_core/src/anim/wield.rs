@@ -626,7 +626,8 @@ impl Animator {
                 let dir = line(own);
                 match (what, d.view) {
                     (Do::Aim | Do::Charge | Do::Fire, Some(v)) => {
-                        let p = v.eye + v3(2.6 * side, -2.4, -14.5).lerp(v3(1.7 * side, -1.6, -15.5), v.sight);
+                        // (further out than it is, or one would have one's own thumb in one's eye)
+                        let p = v.eye + v3(5.2 * side, -6.6, -20.5).lerp(v3(4.1 * side, -5.9, -21.5), v.sight);
                         spot(p, along(line(p)) * shake * rz(24.0 * side), 1.0, [0.0; 3], [0.0; 3])
                     }
                     (_, Some(v)) => spot(v.eye + v3(4.6 * side, -7.4, -11.5), aimed(-8.0, -16.0 * side, 0.0) * rz(66.0 * side), 1.0, [0.0; 3], [0.0; 3]),

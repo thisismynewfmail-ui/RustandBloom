@@ -8,7 +8,7 @@ what it does to a mind, `life/arms.rs`, `life/awe.rs`; on the screen, `bloom_god
 
 ## The idea
 
-A weapon is a handful of numbers: a `Piece`. Whose make, which of thirty-two kinds, how good, which parts, which finish, what
+A weapon is a handful of numbers: a `Piece`. Whose make, which of thirty-four kinds, how good, which parts, which finish, what
 it is loaded with, which quirks, a seed. Everything else follows from those, the same every time: what it is called, what it
 does, what it is worth, what it looks like down to the last square of paint, where one takes hold of it, and how its works
 move when it is fired and loaded. Nothing of that is saved, and nothing of that is drawn by hand. That is why there can be
@@ -24,7 +24,7 @@ one is making: `cargo run -p bloom_arms --example arms -- story "Shock Stick" ou
 
 | File | What it says |
 |---|---|
-| `bloom_arms/src/class.rs` | the thirty-two kinds (`Class`) with their numbers, the twenty kinds of harm (`Harm`), how each is held (`Hold`) and worked (`Action`) |
+| `bloom_arms/src/class.rs` | the thirty-four kinds (`Class`) with their numbers, the twenty kinds of harm (`Harm`), how each is held (`Hold`) and worked (`Action`) |
 | `bloom_arms/src/maker.rs` | sixteen makers: what each makes, for which people, and what all their work does |
 | `bloom_arms/src/parts/mod.rs` | the table of parts, nine `Slot`s; a file for each group of makers beside it |
 | `bloom_arms/src/kit.rs` | the bench parts are made on: boxes, tapers, plates, joints, and the `Points` hands and eyes want to know of |
@@ -49,6 +49,13 @@ of a chest, the blade over the head. The back turns to suit, and then each hand 
 nobody has seen before is held as a rifle, and one with a longer stock is held further out. What the works want on top of that
 (a kick, a magazine on its way to the belt) comes from `bloom_arms/src/mech.rs` as a `Moment`. In the first person the same thing happens
 round an eye instead of round a chest (`View`).
+
+**The feet** come before the hands: nobody shoots a rifle with their heels together. `footing` says how far apart they are, which of them is ahead and how
+low the hips go, and for a blow which foot steps into it and how far the hips go with it. Whoever has never held one stands like somebody waiting for a coach.
+
+Through a glass one sees with `Piece::glass`, how much nearer that makes things; the hands are out of the picture meanwhile and `godot/scripts/ui/eyeglass.gd` draws what its
+maker has scratched on it. A whip is carried in a coil and unrolls when it is swung (`rolled`, `Piece::lash`); trinkets, tags and bells hang from `Bone::Charm` and are always a
+little late. What is on its way from the belt to the weapon is in the hand (`Cargo`), and looks like what it is (`bloom_arms/src/ammo.rs`).
 
 What somebody carries and does not hold hangs on them for all to see (`stage::slung`, `anim/wield.rs` `stowed`).
 
@@ -80,7 +87,7 @@ All of it is in `Person.lore` (`life/arms.rs`):
 * `worth_taking`: whether one that is lying there is worth bending down for.
 
 `life/awe.rs` is what they do about it: `covered` when one is pointed at them, `looks_it_over` when one is carried past, `eye_arms`, `pick_arm` and `strip` for what is lying
-about, `turn_over` when it is in their hands and they have to make something of it.
+about, `up_again` when they are on their feet again and whoever did it is still there, `turn_over` when it is in their hands and they have to make something of it.
 
 `kit` says who has anything at all. It is worked out from the person, takes nobody's dice, and never gives anything to anybody under eighteen.
 
@@ -93,8 +100,11 @@ about, `turn_over` when it is in their hands and they have to make something of 
   ways of being swung (`Class::swings`) if it is not fired.
 * **A kind of harm:** `Harm`, its row in `way` (`life/med.rs`), its reaction (`anim/reel.rs`), its sound (`thud` in `life/fight.rs`), its look (`godot/scripts/blaze.gd`).
 * **Something people do with a weapon:** a `Do`, its place in `Animator::spot`, and whoever begins it.
-* **To look at one closely:** `tools/shot.sh /abs/out.png -- mode=arms class=rifle do=carry,ready,aim,load@0.8`, one's own with `mode=own`, and `tools/blender/arms.py` for a
-  Blender scene with its parts, joints, painting and movements.
+* **To look at one closely:** `tools/shot.sh /abs/out.png -- mode=arms class=rifle do=carry,ready,aim,load@0.8` (`row=9` for a wall of them), one's own with `mode=own`, and
+  `tools/blender/arms.py` for a Blender scene with its parts, joints, painting and movements.
+* **To see what comes of it:** the range, `godot/scripts/studio_range.gd`: the game itself with somebody to try it on, step by step, however slow the machine is.
+  `SHOT_FPS=20 tools/shot.sh /abs/out.png 960x540 res://scenes/main.tscn -- shot=/abs/out.png play seed=5 culture=2 hour=12 slot=6 range="farmer/0" close=1.35
+  keys=attack:0.25-0.7 for=0.1,0.8,1.0,2.5,4 tell=1` is the Shock Stick and a farmer; `range="soldier/2/carbine/union soldier/6/shotgun/cinderlock" eye=4.6/1.7/35` are two soldiers who do not get on.
 
 ## Do not
 

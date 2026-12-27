@@ -27,6 +27,11 @@ static func run(game: Node, args: Dictionary) -> void:
 		if q.size() > 2 and q[2] != "none":
 			print(id, ": ", world.arm_person(id, {"class": q[2], "maker": q[3] if q.size() > 3 else "", "grade": q[4] if q.size() > 4 else "2", "seed": str(i + 3), "story": q[5].replace("_", " ") if q.size() > 5 else ""}))
 		world.wait_here(id)
+	if args.has("mine"):
+		# `mine=long/union/3` or `mine=///Three_Moons`: what one has in one's own hand
+		var q := String(args["mine"]).split("/")
+		print("mine: ", world.arm_person(1, {"class": q[0], "maker": q[1] if q.size() > 1 else "", "grade": q[2] if q.size() > 2 else "2", "seed": args.get("seed", "1"), "story": q[3].replace("_", " ") if q.size() > 3 else ""}))
+		world.belt(0)
 	await _wait(game, 0.6)
 	if args.has("close"):
 		world.wait_here(folk[0])

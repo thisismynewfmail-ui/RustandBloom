@@ -16,6 +16,25 @@ const LOOK := {
 }
 
 
+static var _dark: GradientTexture2D
+
+
+## Clear in the middle, and hardly anything at the edge.
+static func _rim() -> Texture2D:
+	if _dark == null:
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.70, 0.86, 0.96, 1.0])
+		g.colors = PackedColorArray([Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.16), Color(1, 1, 1, 0.55), Color(1, 1, 1, 0.9)])
+		_dark = GradientTexture2D.new()
+		_dark.gradient = g
+		_dark.width = 256
+		_dark.height = 256
+		_dark.fill = GradientTexture2D.FILL_RADIAL
+		_dark.fill_from = Vector2(0.5, 0.5)
+		_dark.fill_to = Vector2(1.0, 0.5)
+	return _dark
+
+
 ## `near`: how much nearer things look. `t`: any clock. `sway`: how the hand trembles, pixels.
 static func paint(on: CanvasItem, size: Vector2, near: float, maker: int, t: float, sway := Vector2.ZERO, charge := 0.0) -> void:
 	var l: Array = LOOK.get(maker, LOOK[UNION])
@@ -26,8 +45,7 @@ static func paint(on: CanvasItem, size: Vector2, near: float, maker: int, t: flo
 	var r := size.y * 0.455
 	# ---- the glass itself: a little colour, darker toward the rim
 	on.draw_circle(c, r, Color(tint, 0.10))
-	for i in 9:
-		on.draw_arc(c, r * (0.80 + i * 0.024), 0.0, TAU, 96, Color(tint.darkened(0.6), 0.035 + i * 0.030), r * 0.026)
+	on.draw_texture_rect(_rim(), Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), false, tint.darkened(0.6))
 	# a light somewhere behind one's shoulder, twice
 	on.draw_arc(c, r * 0.93, -2.55, -1.95, 24, Color(1, 1, 1, 0.10), r * 0.022, true)
 	on.draw_arc(c, r * 0.88, 0.55, 0.85, 16, Color(1, 1, 1, 0.05), r * 0.016, true)
