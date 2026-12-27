@@ -53,10 +53,16 @@ pub struct You {
     /// how deep in water, 0 dry .. 1 over the head; and whether they are sitting, or lying down
     pub wet: f32,
     pub seat: bool,
+    /// which place on the belt is in the hand
+    pub slot: usize,
+    /// what the weather is doing where they are, for whatever tells it
+    pub sky: crate::world::weather::Local,
+    /// hands and feet, when they are driving something
+    pub drive: Option<super::drive::Want>,
 }
 impl Default for You {
     fn default() -> Self {
-        You { pos: Vec3::ZERO, eye: Vec3::Y * 1.6, vel: Vec3::ZERO, yaw: 0.0, look: Vec3::NEG_Z, crouch: false, tall: 1.7, held: 0, drawn: false, lit: 1.0, in_talk: false, here: false, noise: 0.0, hand: Vec3::Y, reel: false, wet: 0.0, seat: false }
+        You { pos: Vec3::ZERO, eye: Vec3::Y * 1.6, vel: Vec3::ZERO, yaw: 0.0, look: Vec3::NEG_Z, crouch: false, tall: 1.7, held: 0, drawn: false, lit: 1.0, in_talk: false, here: false, noise: 0.0, hand: Vec3::Y, reel: false, wet: 0.0, seat: false, slot: 0, sky: Default::default(), drive: None }
     }
 }
 
@@ -89,6 +95,10 @@ pub enum Event {
     Popped { who: Id, at: Vec3 },
     /// the player's own arm, jerked by whoever is on the other end of the chain
     Tugged { dir: Vec3, force: f32 },
+    /// the player has been knocked off their feet, or out of a saddle, and flies
+    Thrown { at: Vec3, vel: Vec3 },
+    /// what the player sits in has hit something
+    Jolt { force: f32 },
 }
 
 /// All that the screen needs to know to show one person this instant.
@@ -115,6 +125,8 @@ pub struct Puppet {
     pub bearing: f32,
     pub hold: [u16; 2],
     pub tall: f32,
+    /// what they sit in, and where in it
+    pub ride: Option<(u32, u8)>,
 }
 
 /// Everybody at a glance, taken at the start of each step.
@@ -181,7 +193,7 @@ pub struct Stage {
     pub shades: Vec<Shade>,
     pub grid: FxHashMap<(i32, i32), Vec<u16>>,
     pub time: f32,
-    muster_t: f32,
+    pub(super) muster_t: f32,
     paths: i32,
     sol: Solid,
     pub most: usize,
@@ -194,6 +206,18 @@ pub struct Stage {
     pub woes: VecDeque<(Id, Vec3, Vec3, String)>,
     pub things: Vec<super::hands::Thing>,
     pub chests: FxHashMap<(i32, i32, i32), item::Bag>,
+    /// a piece of ground being looked at, before anybody breaks it
+    pub looking: Option<Box<super::groundwork::Look>>,
+    /// the player is on the road, and the world goes by
+    pub trip: Option<Box<super::bearings::Trip>>,
+    about_t: f32,
+    /// what has been put up at each camp near here, and in which column it stands
+    pub pitched: FxHashMap<u32, Vec<(u32, (i32, i32))>>,
+    pub(super) camp_t: f32,
+    /// columns that a new road or a new village has overtaken
+    pub(super) behind: std::collections::VecDeque<(i32, i32)>,
+    /// how long until the hammering is next heard down the street
+    pub(super) call_t: f32,
     pub ropes: Vec<super::ropes::Rope>,
     /// collars, and the chains on them
     pub leashes: Vec<super::leash::Leash>,
@@ -249,6 +273,17 @@ pub struct Stage {
     pub next_thing: u32,
     /// props made since the world began count from here
     pub next_prop: u32,
+    /// taps, drawers, wheels, and cups in people's hands (`handle`)
+    pub(super) going: Vec<super::handle::Going>,
+    /// what the player is sitting on, or lying in
+    pub(super) nook: Option<(u16, Vec3)>,
+    /// when the player last had anything out of a certain thing
+    pub(super) had: FxHashMap<u32, f64>,
+    pub(super) yard_t: f32,
+    /// the ground round whichever vehicle is being thought about
+    pub(super) lie: super::drive::Lie,
+    /// stretches of road with something coming along them
+    pub(super) sweeps: Vec<super::drive::Sweep>,
 }
 
 /// What a body's state does to its face.
@@ -273,13 +308,13 @@ pub fn signs(q: &Person, lit: f32) -> crate::anim::expr::Signs {
 }
 
 /// What a step is spent on.
-pub const CHORES: [&str; 9] = ["the diary", "comings and goings", "letters", "people", "beasts", "water and growth", "bodies", "doors", "thinking"];
+pub const CHORES: [&str; 10] = ["the diary", "comings and goings", "letters", "people", "beasts", "water and growth", "bodies", "doors", "thinking", "wheels"];
 
 /// Milliseconds spent on each chore: this step, and the worst lately.
 #[derive(Clone, Debug, Default)]
 pub struct Laps {
-    pub now: [f32; 9],
-    pub worst: [f32; 9],
+    pub now: [f32; 10],
+    pub worst: [f32; 10],
 }
 struct Stopwatch {
     l: Laps,
@@ -302,8 +337,9 @@ impl Stopwatch {
 }
 
 impl Stage {
-    pub fn new(soc: Society, store: Arc<Store>) -> Stage {
+    pub fn new(mut soc: Society, store: Arc<Store>) -> Stage {
         let seed = soc.seed;
+        soc.staged = true;
         Stage {
             soc,
             store,
@@ -328,6 +364,13 @@ impl Stage {
             woes: VecDeque::new(),
             things: vec![],
             chests: FxHashMap::default(),
+            looking: None,
+            trip: None,
+            about_t: 0.0,
+            pitched: Default::default(),
+            camp_t: 0.0,
+            behind: Default::default(),
+            call_t: 0.0,
             ropes: vec![],
             leashes: vec![],
             canister: vec![],
@@ -362,7 +405,13 @@ impl Stage {
             keep: Default::default(),
             gifts: 0,
             next_thing: 0,
+            going: vec![],
+            nook: None,
+            had: FxHashMap::default(),
             next_prop: 1 << 31,
+            yard_t: 0.0,
+            lie: Default::default(),
+            sweeps: vec![],
         }
     }
 
@@ -379,6 +428,10 @@ impl Stage {
             // nothing moves but what the gardener moves
             self.swing_ropes(dt);
             self.glance();
+            return;
+        }
+        if self.trip.is_some() {
+            self.travel_on();
             return;
         }
         let mut t = Stopwatch::new(std::mem::take(&mut self.laps));
@@ -408,6 +461,8 @@ impl Stage {
         t.lap(3);
         self.roam(dt);
         t.lap(4);
+        self.roll(dt);
+        t.lap(9);
         self.catch_up(dt);
         self.run_water(dt);
         self.grow_things(dt);
@@ -418,8 +473,14 @@ impl Stage {
         t.lap(5);
         self.bodies(dt);
         self.loose(dt);
+        self.wind_down();
         self.keep_you(dt);
         t.lap(6);
+        self.about_t -= dt;
+        if self.about_t <= 0.0 {
+            self.about_t = 1.0;
+            self.get_bearings();
+        }
         self.doors_t -= dt;
         if self.doors_t <= 0.0 {
             self.doors_t = 5.0;
@@ -444,6 +505,7 @@ impl Stage {
         }
         self.pull_chains(dt);
         self.roam(dt);
+        self.roll(dt);
         self.events.clear();
     }
 
@@ -522,7 +584,7 @@ impl Stage {
                 bare: q.wear.exposure(),
                 foe: 0,
                 down: !q.body.conscious(),
-                lit: y.lit,
+                lit: if self.hidden() { 0.0 } else { y.lit },
                 kind: Being::You,
                 wide: 0.27,
             });
@@ -570,6 +632,7 @@ impl Stage {
             bearing: a.bearing,
             hold: a.hold,
             tall: a.tall,
+            ride: a.ride,
         }
     }
 
@@ -616,7 +679,31 @@ impl Stage {
                 }
             }
         }
+        // and whoever is a long way from their own door: explorers, and people looking for somewhere to live
+        let t = self.soc.clock.t;
+        let far = self.soc.treks.iter().map(|k| (k.at(t), &k.who)).chain(self.soc.parties.iter().filter_map(|q| Some((self.soc.whereabouts(*q.who.first()?), &q.who))));
+        for (w, who) in far {
+            let d = (w[0] - c.x).hypot(w[2] - c.z);
+            if d < REACH + 30.0 {
+                for id in who {
+                    if !self.at.contains_key(id) && !self.soc.live.contains(id) && !v.iter().any(|q| q.1 == *id) {
+                        let w = self.soc.whereabouts(*id);
+                        if (w[0] - c.x).hypot(w[2] - c.z) < REACH && self.store.loaded(w[0] as i32, w[2] as i32) {
+                            v.push((d, *id));
+                        }
+                    }
+                }
+            }
+        }
         v.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // whoever comes driving into sight is on the stage before anybody else, and over the number
+        v.retain(|(_, id)| {
+            let drives = self.soc.fleet.trips.get(id).is_some_and(|t| t.gone);
+            if drives {
+                self.embody(*id);
+            }
+            !drives
+        });
         let room = self.most.saturating_sub(self.at.len());
         // (for some there is no room where they say they are: they do not keep the others out)
         let mut left = room.min(12);
@@ -645,6 +732,7 @@ impl Stage {
         for (c, _) in a.doors.drain(..) {
             self.swing(c, false);
         }
+        let trip = self.drive_out(&mut a);
         let q = self.soc.p_mut(a.id);
         q.at = a.pos.into();
         q.yaw = a.yaw;
@@ -664,6 +752,9 @@ impl Stage {
                 m.add(n, heat.get(n) * 0.3);
             }
             self.soc.resume(a.id);
+            if let Some(t) = trip {
+                self.soc.carry_on(a.id, t);
+            }
         }
     }
 
@@ -677,8 +768,18 @@ impl Stage {
         let there = self.soc.errands[id as usize].as_ref().is_some_and(|e| e.arrive <= clock.t);
         // (somebody who only wonders whether they are held goes about their day like anybody)
         let kept = self.soc.p(id).plight.is_some() && self.soc.errands[id as usize].as_ref().is_none_or(|e| e.goal == Goal::Captive);
+        let drives = if there || kept { None } else { self.drive_in(id) };
+        if drives == Some(false) {
+            return;
+        }
         let mut a = self.body_of(id, w);
-        if !there && !kept {
+        if drives.is_some() {
+            let v = self.soc.fleet.trips.get(&id).map_or(0, |t| t.id);
+            (a.ride, a.anchored) = (Some((v, 0)), true);
+            if let Some(v) = self.soc.fleet.get(v) {
+                (a.pos, a.yaw) = v.sits(0);
+            }
+        } else if !there && !kept {
             // on the way: put them on the nearest street, for halfway between an upper floor and
             // the road is nowhere at all, and a straight line may cross a river
             let (x, z) = (w.x.floor() as i32, w.z.floor() as i32);
@@ -813,7 +914,7 @@ impl Stage {
     }
 
     /// Is somebody already there?
-    fn free_seat(&self, at: Vec3) -> bool {
+    pub(super) fn free_seat(&self, at: Vec3) -> bool {
         !self.near(at, 0.6).any(|s| matches!(s.stance, Stance::Sit | Stance::Lie | Stance::Side) && (s.pos.y - at.y).abs() < 1.0)
     }
     /// Free, and nobody on their way to it.
@@ -826,9 +927,10 @@ impl Stage {
         let h = props::rest_height(q.kind, q.culture, q.tier);
         let mut pos = Vec3::from(q.pos);
         // long seats take whoever comes, side by side
-        if matches!(q.kind, p::SOFA | p::BENCH | p::PEW) {
+        let room = props::elbow_room(q.kind);
+        if room > 0.0 {
             let side = Vec3::new(q.yaw.cos(), 0.0, -q.yaw.sin());
-            pos += side * self.rng.range(-0.45, 0.45);
+            pos += side * self.rng.range(-room, room);
         }
         Some((pos, Step::Sit { at: pos, yaw: q.yaw, h }))
     }
@@ -846,8 +948,12 @@ impl Stage {
     /// Could they walk there from where they stand, without going round the houses? For places
     /// picked on a whim: the other side of a wall is near, and is not where anybody strolls to.
     pub(super) fn handy(&mut self, a: &Live, to: Vec3, most: usize) -> bool {
+        self.within_reach(a, to, 0.8, most)
+    }
+    /// The same, when getting so near will do.
+    pub(super) fn within_reach(&mut self, a: &Live, to: Vec3, ok: f32, most: usize) -> bool {
         let legs = self.legs(a);
-        self.space.path(&self.store, a.pos, to, 0.8, &legs, most).1
+        self.space.path(&self.store, a.pos, to, ok, &legs, most).1
     }
 
     /// A free bit of floor well inside a building, near something people use.
@@ -878,6 +984,13 @@ impl Stage {
 
     /// Work out what an errand means in steps.
     pub fn script(&mut self, a: &mut Live, there: bool) {
+        self.plot(a, there);
+        if !there {
+            // and what to get there in, if it is far
+            self.by_cart(a);
+        }
+    }
+    fn plot(&mut self, a: &mut Live, there: bool) {
         a.plan.clear();
         a.halt();
         a.haul = 1.15;
@@ -910,6 +1023,26 @@ impl Stage {
             }
         }
         match e.goal {
+            // under the sky: on a roll of blankets, near the fire, with somebody sitting up
+            Goal::Sleep | Goal::Rest if e.lot.is_none() && self.soc.trek_of(a.id).is_some() => {
+                let camp = e.goal == Goal::Sleep;
+                let first = self.soc.trek_of(a.id).is_some_and(|t| t.who.len() > 1 && t.who[(self.soc.clock.hour() / 4.0) as usize % t.who.len()] == a.id);
+                let fire = self.find_prop(to, 7.0, |q| q.kind == p::CAMPFIRE).map(|q| Vec3::from(q.pos));
+                let mine = self.soc.trek_of(a.id).and_then(|t| t.who.iter().position(|w| *w == a.id)).unwrap_or(0);
+                let beds: Vec<props::Prop> = if camp { self.beds_out(fire.unwrap_or(to), 7.0) } else { vec![] };
+                if let Some(q) = beds.get(mine).filter(|_| !first) {
+                    let at = Vec3::from(q.pos);
+                    s.push_back(Step::Go { to: at, ok: 1.3, pace: Pace::Walk });
+                    s.push_back(Step::Lie { at, yaw: q.yaw, h: props::rest_height(q.kind, q.culture, q.tier) });
+                    s.push_back(Step::Stay(Stay::Bed));
+                } else {
+                    let a0 = mine as f32 * 2.1;
+                    let by = fire.map_or(to, |f| f + Vec3::new(a0.cos() * 1.7, 0.0, a0.sin() * 1.7));
+                    s.push_back(Step::Go { to: by, ok: 0.8, pace: Pace::Stroll });
+                    s.push_back(Step::Face(fire.unwrap_or(to)));
+                    s.push_back(Step::Stay(Stay::Still));
+                }
+            }
             Goal::Sleep => {
                 if let Some(sp) = spot {
                     let bed = self.find_prop(to, 0.8, |q| matches!(props::DEFS[q.kind as usize].what, Use::Sleep(_)));
@@ -917,13 +1050,18 @@ impl Stage {
                         Some(q) => (props::rest_height(q.kind, q.culture, q.tier), q.yaw, Vec3::from(q.pos)),
                         None => (0.5, -(sp.dir as f32) * std::f32::consts::FRAC_PI_2, to),
                     };
-                    let wide = bed.as_ref().is_some_and(|q| q.kind == p::DOUBLE_BED);
+                    let wide = bed.as_ref().is_some_and(|q| q.kind != p::BUNK && props::sleeps(q.kind) == 2);
                     if wide {
                         // each has a side
                         let side = Vec3::new(yaw.cos(), 0.0, -yaw.sin()) * 0.38;
                         at += if self.soc.p(a.id).partner > a.id { side } else { -side };
                     }
                     s.push_back(Step::Go { to: at, ok: 1.7, pace: brisk });
+                    // the last thing one does is put out the lamp, unless somebody is up
+                    let lamp = self.find_prop(at, 3.6, |q| matches!(props::DEFS[q.kind as usize].what, Use::Light) && q.fill > 0.5);
+                    if let Some(q) = lamp.filter(|_| !self.near(at, 5.0).any(|o| o.id != a.id && matches!(o.stance, Stance::Stand | Stance::Sit))) {
+                        s.push_back(Self::use_it(&q));
+                    }
                     s.push_back(Step::Lie { at, yaw, h });
                     s.push_back(Step::Stay(Stay::Bed));
                 }
@@ -999,7 +1137,9 @@ impl Stage {
             }
             Goal::Eat | Goal::Drink | Goal::Drinkup => {
                 let out = e.lot != home;
-                let what = if e.goal == Goal::Eat { *self.rng.pick(&[p::MEAL, p::BREAD, p::PIE, p::NOODLES, p::APPLE]) } else { *self.rng.pick(if self.soc.p(a.id).adult(&self.soc.clock) && e.goal == Goal::Drinkup { &[p::TANKARD, p::GOBLET, p::TANKARD] } else { &[p::MUG, p::TEACUP, p::GLASS_CUP] }) };
+                let what = self.fare(a.id, e.goal, e.lot);
+                // what is standing on the table already, before one goes to the larder
+                let laid = if out { None } else { self.laid_out(a.id, e.goal, to) };
                 if out {
                     if let Some((at, of)) = e.lot.and_then(|l| self.counter(l)) {
                         s.push_back(Step::Go { to: at, ok: 0.7, pace: brisk });
@@ -1008,12 +1148,17 @@ impl Stage {
                         }
                         s.push_back(Step::Do { act: Act::PickUp, secs: 1.2, at: None });
                     }
+                } else if let Some(q) = &laid {
+                    s.push_back(Step::Go { to: q.pos.into(), ok: 1.35, pace: brisk });
+                    s.push_back(Step::Grab { id: q.id, kind: q.kind, at: q.pos.into() });
                 } else if let Some(q) = self.find_prop(to, 9.0, |q| matches!(props::DEFS[q.kind as usize].what, Use::Cook(_) | Use::Store(_))) {
                     s.push_back(Step::Go { to: q.pos.into(), ok: 1.35, pace: brisk });
                     s.push_back(Step::Face(q.pos.into()));
                     s.push_back(Step::Do { act: Act::Open, secs: 1.0, at: Some(Vec3::from(q.pos) + Vec3::Y * 0.9) });
                 }
-                s.push_back(Step::Hold { right: goods(what), left: 0 });
+                if laid.is_none() {
+                    s.push_back(Step::Hold { right: goods(what), left: 0 });
+                }
                 self.settle(&mut s, to, spot.is_some_and(|q| q.what == SpotKind::Seat), brisk);
                 s.push_back(Step::Stay(Stay::Seat));
             }
@@ -1023,7 +1168,10 @@ impl Stage {
                 let at = q.as_ref().map_or(to, |q| q.pos.into());
                 s.push_back(Step::Go { to: at, ok: 1.2, pace: Pace::Brisk });
                 s.push_back(Step::Face(at));
-                s.push_back(Step::Do { act: if bath { Act::Scrub } else { Act::None }, secs: if bath { 9.0 } else { 6.0 }, at: Some(at + Vec3::Y * 0.95) });
+                s.push_back(match &q {
+                    Some(q) => Self::use_it(q),
+                    None => Step::Do { act: if bath { Act::Scrub } else { Act::None }, secs: if bath { 9.0 } else { 6.0 }, at: Some(at + Vec3::Y * 0.95) },
+                });
                 s.push_back(Step::Stay(Stay::Still));
             }
             Goal::Chat | Goal::Visit | Goal::Court => {
@@ -1046,11 +1194,14 @@ impl Stage {
             }
             Goal::Rest | Goal::Read => {
                 if e.goal == Goal::Read {
-                    if let Some(q) = self.find_prop(to, 10.0, |q| matches!(q.kind, p::BOOKCASE | p::BOOK_STACK | p::SHELF)) {
+                    let q = self.find_prop(to, 10.0, |q| matches!(props::DEFS[q.kind as usize].what, Use::Read(v) if v >= 0.4) && q.fill > props::AWAY);
+                    if let Some(q) = &q {
                         s.push_back(Step::Go { to: q.pos.into(), ok: 1.4, pace: Pace::Walk });
-                        s.push_back(Step::Do { act: Act::PickUp, secs: 1.2, at: Some(Vec3::from(q.pos) + Vec3::Y) });
+                        s.push_back(if props::DEFS[q.kind as usize].carry { Step::Grab { id: q.id, kind: q.kind, at: q.pos.into() } } else { Step::Do { act: Act::PickUp, secs: 1.2, at: Some(Vec3::from(q.pos) + Vec3::Y) } });
                     }
-                    s.push_back(Step::Hold { right: goods(p::BOOK), left: 0 });
+                    if q.is_none_or(|q| !props::DEFS[q.kind as usize].carry) {
+                        s.push_back(Step::Hold { right: goods(p::BOOK), left: 0 });
+                    }
                 }
                 self.settle(&mut s, to, true, Pace::Walk);
                 s.push_back(Step::Stay(Stay::Seat));
@@ -1085,7 +1236,8 @@ impl Stage {
             }
             Goal::Stroll | Goal::Explore | Goal::Trade | Goal::Forage => {
                 s.push_back(Step::Go { to, ok: 2.5, pace: if e.goal == Goal::Stroll { Pace::Stroll } else { Pace::Walk } });
-                s.push_back(Step::Stay(if e.goal == Goal::Forage { Stay::Field } else { Stay::Mill }));
+                let work = e.goal == Goal::Forage || self.soc.trek_of(a.id).is_some_and(|t| t.leg == super::trek::Leg::Look && matches!(t.aim, super::trek::Aim::Fetch(_)));
+                s.push_back(Step::Stay(if work { Stay::Field } else { Stay::Mill }));
             }
             Goal::Build => {
                 s.push_back(Step::Go { to, ok: 2.5, pace: Pace::Walk });
@@ -1137,6 +1289,7 @@ impl Stage {
                         self.mount(a, at, yaw, h, st);
                     }
                     Step::Hold { right, left } => a.hold = [left, right],
+                    Step::Grab { kind, .. } => a.hold = [0, goods(kind)],
                     Step::Go { to, .. } => a.pos = to,
                     Step::Face(at) => a.yaw = yaw_of(at - a.pos),
                     Step::Stay(_) => keep.push_back(q),
@@ -1188,7 +1341,7 @@ impl Stage {
         best
     }
 
-    fn mount(&mut self, a: &mut Live, at: Vec3, yaw: f32, h: f32, st: Stance) {
+    pub(super) fn mount(&mut self, a: &mut Live, at: Vec3, yaw: f32, h: f32, st: Stance) {
         a.pos = at;
         a.yaw = yaw;
         a.vel = Vec3::ZERO;
@@ -1244,6 +1397,11 @@ impl Stage {
         if a.posed {
             return;
         }
+        if a.ride.is_some() {
+            self.riding(a, dt);
+            self.live_through(a, dt);
+            return;
+        }
         if a.bound == Bound::Hung && a.stance == Stance::Hang {
             // nothing to do but hang there, and now and then to fight it
             if a.rng.chance(dt * 0.35) {
@@ -1251,6 +1409,19 @@ impl Stage {
             }
             self.drift(a, want, dt);
             return;
+        }
+        if let Some((v, from, till)) = a.leap {
+            // in mid-air, or as good as
+            if self.time >= till {
+                a.leap = None;
+            } else if self.time >= from {
+                if self.time < from + dt {
+                    a.vel.y = 2.4;
+                }
+                a.act = Act::None;
+                self.drift(a, v, dt);
+                return;
+            }
         }
         let react = a.react;
         if a.bound == Bound::Led && !matches!(react, React::Held { .. } | React::Down { .. } | React::Fight { .. }) {
@@ -1358,6 +1529,12 @@ impl Stage {
             Step::Go { to, ok, pace } => match self.go(a, *to, *ok, *pace, dt) {
                 Reach::Going(v) => want = v,
                 Reach::There => done = true,
+                Reach::Cannot if a.plan.iter().any(|s| matches!(s, Step::Board(_))) => {
+                    // the cart cannot be got at: then without it
+                    a.plan.pop_front();
+                    self.on_foot(a);
+                    return Vec3::ZERO;
+                }
                 Reach::Cannot => {
                     // there is no way: think of something else to do
                     self.lost += 1;
@@ -1430,6 +1607,8 @@ impl Stage {
                 a.hold = [*left, *right];
                 done = true;
             }
+            Step::Handle { id, kind, at, yaw } => done = self.handling(a, *id, *kind, *at, *yaw, dt),
+            Step::Grab { id, kind, at } => done = self.grab(a, *id, *kind, *at, dt),
             Step::Wait(s) => done = a.t > *s,
             Step::Talk { who, turns } => {
                 self.arrive(a);
@@ -1486,6 +1665,12 @@ impl Stage {
             Step::Stay(k) => {
                 self.arrive(a);
                 want = self.stay(a, *k, dt);
+            }
+            Step::Board(id) => done = self.board(a, *id),
+            Step::Drive(_) => {
+                // (one does that sitting in it)
+                self.on_foot(a);
+                return Vec3::ZERO;
             }
             Step::Show { act, stance, secs } => {
                 (a.act, a.stance, a.rate, a.tgt) = (*act, *stance, 1.0, None);
@@ -2030,6 +2215,11 @@ impl Stage {
                 return Reach::Going(Vec3::ZERO);
             }
         }
+        // nobody steps out in front of a coach who has seen it
+        if !matches!(a.react, React::Flee { .. } | React::Fight { .. }) && self.passing(me, dir) {
+            a.stuck = 0.0;
+            return Reach::Going(Vec3::ZERO);
+        }
         // step round people, or when it is too tight for that, edge past them
         let ease = (1.15 - a.stuck * 1.3).clamp(0.10, 1.0);
         let mut push = Vec3::ZERO;
@@ -2120,14 +2310,14 @@ impl Stage {
         open.push(Reverse((h(a), a)));
         let walk = |c: (i32, i32)| -> u32 {
             let i = ((c.1 * S + 1) * t.n + c.0 * S + 1) as usize;
-            if t.wet[i] {
+            if t.wet.at(i) {
                 return 90;
             }
             // one's own doorstep is no obstacle
             if (c.0 - a.0).abs().max((c.1 - a.1).abs()) < 5 || (c.0 - b.0).abs().max((c.1 - b.1).abs()) < 5 {
                 return 12;
             }
-            match t.tile[i] { LOT => 70, WALL_T => 200, ROAD => 11, WILD => 20, crate::civ::town::GREEN => 15, _ => 10 }
+            match t.tile.at(i) { LOT => 70, WALL_T => 200, ROAD => 11, WILD => 20, crate::civ::town::GREEN => 15, _ => 10 }
         };
         while let Some(Reverse((_, c))) = open.pop() {
             if c == b {
@@ -2162,7 +2352,7 @@ impl Stage {
             let far = (v[k].0 - last.0).abs().max((v[k].1 - last.1).abs());
             if far > 18 || (turn && far > 9) {
                 last = v[k];
-                let y = t.ix(v[k].0, v[k].1).map_or(from.y, |i| t.h2[i] as f32 * 0.5 + 1.0);
+                let y = t.ix(v[k].0, v[k].1).map_or(from.y, |i| t.h2.at(i) as f32 * 0.5 + 1.0);
                 let y = self.ground(v[k].0 as f32 + 0.5, v[k].1 as f32 + 0.5, y);
                 out.push(Vec3::new(v[k].0 as f32 + 0.5, y, v[k].1 as f32 + 0.5));
             }

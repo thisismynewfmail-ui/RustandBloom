@@ -14,11 +14,15 @@ const COMMANDS := [
 	["bag", "Bag and hand crafting", "Tab", "I"], ["people", "People you know", "J", ""], ["map", "Map", "M", ""], ["standing", "What they say of you", "K", ""], ["market", "Prices and shares", "N", ""],
 	["phone", "Handset", "P", ""], ["party", "Those who walk with you", "O", ""], ["view", "See yourself", "F5", ""],
 	["vitals", "What the body wants: show or hide", "V", ""], ["minimap", "Small map: show or hide", "B", ""], ["pointer", "Free the pointer while held", "Alt", ""], ["help", "What everything is, and every key", "F1", ""], ["say", "Say something aloud", "Y", ""],
+	["bell", "Riding: the bell", "H", ""], ["lantern", "Riding: the lantern", "L", ""], ["chase", "Riding: from the seat, or from behind", "V", ""],
 	["inspect", "Look into someone", "F2", ""], ["creative", "Creative mode", "F4", ""], ["capsule", "Capsule (creative mode): somebody in, or out", "J", ""], ["admin", "The overseer's view", "F6", ""], ["debug", "Under the skin", "F7", ""], ["photo", "Take a picture", "F12", ""],
 	["menu", "Menu", "Escape", ""],
 	["slot1", "First on the belt", "1", ""], ["slot2", "Second", "2", ""], ["slot3", "Third", "3", ""], ["slot4", "Fourth", "4", ""], ["slot5", "Fifth", "5", ""],
 	["slot6", "Sixth", "6", ""], ["slot7", "Seventh", "7", ""], ["slot8", "Eighth", "8", ""], ["slot9", "Ninth", "9", ""],
 ]
+
+## One is on foot or in a saddle; and in creative mode or not.
+const SHARED := [["vitals", "chase"], ["people", "capsule"]]
 
 var v := {
 	"fov": 90.0, "sensitivity": 0.30, "invert": false, "view": 9, "shadows": 120.0, "folk": 120, "bob": 0.7, "sway": true, "blood": 1.0, "ui": 1.0,
@@ -50,7 +54,7 @@ func _ready() -> void:
 			var given: Dictionary = d.get("keys", {})
 			for c in COMMANDS:
 				if not given.has(c[0]):
-					keys[c[0]] = keys[c[0]].map(func(k): return "" if given.values().any(func(q): return q is Array and k in q) else k)
+					keys[c[0]] = keys[c[0]].map(func(k): return "" if given.keys().any(func(o): return not _share(o, c[0]) and given[o] is Array and k in given[o]) else k)
 	bind_all()
 	apply()
 
@@ -70,12 +74,17 @@ func put(k: String, x: Variant) -> void:
 	changed.emit()
 
 
+## Is it never both at once that these two are wanted? Then they may have the same key.
+static func _share(a: String, b: String) -> bool:
+	return SHARED.has([a, b]) or SHARED.has([b, a])
+
+
 func bind(command: String, which: int, key: String) -> void:
 	# one key does one thing
 	if key != "":
 		for c in keys:
 			for i in 2:
-				if keys[c][i] == key:
+				if keys[c][i] == key and not _share(c, command):
 					keys[c][i] = ""
 	keys[command][which] = key
 	bind_all()

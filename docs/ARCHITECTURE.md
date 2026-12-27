@@ -76,11 +76,12 @@ Everything is reached from `bloom_core/src/lib.rs`.
 | `life/face.rs`, `life/talk.rs`, `life/patter.rs` | hugs, thoughts, words, and the page they are kept on | [talking](systems/talking.md) |
 | `life/space.rs` | walking, climbing, crawling, swimming, finding the way. `civ/ways.rs` walks finished drawings by the same rules, so a drawing and the world cannot disagree | [walking](systems/walking.md) |
 | `life/market.rs`, `life/trade.rs`, `life/estate.rs`, `life/rooms.rs`, `life/board.rs` | goods, wages, property, a player's business, work wanted | [economy](systems/economy.md) |
-| `life/build.rs` | crews that put a building up block by block, together | [towns](systems/towns.md) |
 | `life/hands.rs`, `life/item.rs` | what the player's hands do; what there is, recipes, bags | [items](systems/items-and-hands.md) |
 | `life/keep.rs` | the player's own body: warmth, rest, fear, fevers, pay, sleep, the cell | [keeping yourself](systems/keeping-yourself.md) |
-| `life/road.rs` | from one town to the next, and who comes along | [travelling](systems/travelling.md) |
 | `life/tidings.rs` | what the player is told, and what can be read off somebody at a glance | [tidings](systems/tidings.md) |
+| `life/council.rs`, `life/yard.rs`, `life/build.rs`, `life/groundwork.rs`, `life/settle.rs`, `civ/growth.rs` | what a place wants, what it has to build with, the crews that put it up together, and new villages | [settlements](systems/settlements.md) |
+| `life/trek.rs` | explorers: going to see what is there, and telling | [explorers](systems/explorers.md) |
+| `life/bearings.rs`, `world/chart.rs`, `world/seals.rs` | what the player knows of the country; the map; going there | [the map](systems/map.md) |
 | `llm/` | a language model as somebody's voice, or their whole mind | [the language model](systems/language-model.md) |
 | `save.rs`, `ledger.rs` | a world as a folder; what must never be renumbered | [saves](SAVES.md) |
 

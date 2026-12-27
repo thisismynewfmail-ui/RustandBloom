@@ -3,6 +3,7 @@
 use super::block::*;
 use super::chunk::*;
 use super::props::{self, Quad, Q_BLEND, Q_CUT, Q_GLOW};
+use crate::noise::perlin2;
 use crate::rng::hash01;
 use glam::{Quat, Vec3};
 use parking_lot::Mutex;
@@ -19,6 +20,8 @@ pub const F_SWAY: u8 = 16;
 pub const F_MODEL: u8 = 32;
 /// Part of a tree's crown: stirs rather than sways.
 pub const F_CROWN: u8 = 64;
+/// Every block shows a different part of its picture (`tex::shuffles`).
+pub const F_SHUFFLE: u8 = 128;
 
 #[derive(Default, Clone)]
 pub struct Mesh {
@@ -59,7 +62,7 @@ pub struct SectionMesh {
     pub solid: Mesh,
     pub cut: Mesh,
     pub blend: Mesh,
-    /// Grass and flowers: too fine to cast shadows or to be seen from afar.
+    /// Grass and flowers, cups, and furniture under a roof: they cast no shadows and are not seen from afar.
     pub plant: Mesh,
 }
 impl SectionMesh {
@@ -89,7 +92,7 @@ impl Pad {
                 return None;
             }
             if full_opaque(v) {
-                let up = sy == 7 || matches!(g[4].sec[sy as usize + 1], Sec::Same(u) if full_opaque(u));
+                let up = sy as usize == SECTIONS - 1 || matches!(g[4].sec[sy as usize + 1], Sec::Same(u) if full_opaque(u));
                 let dn = sy == 0 || matches!(g[4].sec[sy as usize - 1], Sec::Same(u) if full_opaque(u));
                 let sides = [1usize, 3, 5, 7].iter().all(|i| matches!(g[*i].sec[sy as usize], Sec::Same(u) if full_opaque(u)));
                 if up && dn && sides {
@@ -100,6 +103,7 @@ impl Pad {
         let n = (P * P * P) as usize;
         let mut p = Pad { s: vec![AIR; n], l: vec![0xF000; n] };
         let y0 = sy * 32;
+        let ft = fast();
         for z in -1..33 {
             for x in -1..33 {
                 let (wx, wz) = (x + 32, z + 32);
@@ -109,6 +113,29 @@ impl Pad {
                     let i = px(x, y, z);
                     p.s[i] = c.get(lx, y0 + y, lz);
                     p.l[i] = c.light_at(lx, y0 + y, lz);
+                }
+                if c.white > 0 {
+                    // what has fallen since: on whatever lies open to the sky and is not kept warm
+                    let drift = perlin2(9, (c.cx * 32 + lx) as f32 * 0.09, (c.cz * 32 + lz) as f32 * 0.09) + hash01(9, &[(c.cx * 32 + lx) as i64, (c.cz * 32 + lz) as i64]) * 0.8 - 0.4;
+                    for y in 0..33 {
+                        let i = px(x, y, z);
+                        let l = p.l[i];
+                        if l >> 12 != 15 || (l & 15).max(l >> 4 & 15).max(l >> 8 & 15) > 9 || !(p.s[i] == AIR || id(p.s[i]) == SNOW_LAYER) {
+                            continue;
+                        }
+                        let b = p.s[px(x, y - 1, z)];
+                        let q = &ft[id(b) as usize];
+                        if !(full_opaque(b) || q.kind == Kind::Leaves) || q.flags & f::GLOW != 0 {
+                            continue;
+                        }
+                        // people tread it away where they walk
+                        let trodden = q.kind != Kind::Leaves && q.flags & (f::NATURAL | f::ROOF) == 0;
+                        let deep = c.white as f32 * 0.5 + drift - if trodden { 1.0 } else { 0.0 };
+                        if deep > 0.5 {
+                            let have = if p.s[i] == AIR { 0 } else { meta(p.s[i]) & 7 };
+                            p.s[i] = st(SNOW_LAYER, ((deep - 0.5) as u16).min(4).max(have));
+                        }
+                    }
                 }
             }
         }
@@ -191,6 +218,9 @@ fn vflags(q: &Fast) -> u8 {
     }
     if q.flags & f::WATER != 0 {
         v |= F_WATER;
+    }
+    if matches!(q.kind, Kind::Mat | Kind::Leaves) && super::tex::shuffles(q.layers[1]) {
+        v |= F_SHUFFLE;
     }
     v
 }
@@ -286,13 +316,15 @@ fn station_model(b: Id, culture: u8) -> Arc<Vec<Quad>> {
         .clone()
 }
 
-fn put_model(out: &mut SectionMesh, quads: &[Quad], at: Vec3, yaw: Quat, light: impl Fn(Vec3) -> [f32; 4]) {
+fn put_model(out: &mut SectionMesh, quads: &[Quad], at: Vec3, yaw: Quat, small: bool, light: impl Fn(Vec3) -> [f32; 4]) {
     for q in quads {
         let p = q.p.map(|v| at + yaw * (v / 32.0));
         let n = yaw * q.n;
         let l = p.map(|v| light(v + n * 0.06));
         let m = if q.flags & Q_BLEND != 0 {
             &mut out.blend
+        } else if small {
+            &mut out.plant
         } else if q.flags & Q_CUT != 0 {
             &mut out.cut
         } else {
@@ -307,7 +339,7 @@ fn put_model(out: &mut SectionMesh, quads: &[Quad], at: Vec3, yaw: Quat, light: 
 /// A model on its own, evenly lit.
 pub fn loose(quads: &[Quad], light: [f32; 4]) -> SectionMesh {
     let mut out = SectionMesh::default();
-    put_model(&mut out, quads, Vec3::ZERO, Quat::IDENTITY, |_| light);
+    put_model(&mut out, quads, Vec3::ZERO, Quat::IDENTITY, false, |_| light);
     out
 }
 
@@ -459,7 +491,20 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                         let above = ft[id(nb(4)) as usize].kind == Kind::Liquid;
                         let top = if above { 1.0 } else { 0.875 - (m & 7) as f32 * 0.11 };
                         let b = [0.0, 0.0, 0.0, 1.0, top, 1.0];
-                        piece(&mut out.blend, &p, &cell, at, &b, q.layers, fl, [255; 3], |i| {
+                        // a plant that stands under water: the water, and the plant in it
+                        let sunk = q.flags & f::CUT != 0;
+                        let layers = if sunk { [super::tex::id("water"); 3] } else { q.layers };
+                        if sunk {
+                            let a = h(4) * 3.0;
+                            for k in 0..2 {
+                                let q2 = a + k as f32 * std::f32::consts::FRAC_PI_2;
+                                let d = Vec3::new(q2.cos(), 0.0, q2.sin()) * 0.48;
+                                let c = Vec3::new(0.5 + (h(2) - 0.5) * 0.2, 0.0, 0.5 + (h(3) - 0.5) * 0.2);
+                                let v = [c - d + Vec3::Y, c - d, c + d, c + d + Vec3::Y];
+                                out.plant.quad(v.map(|t| t + o), Vec3::Y, [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]], q.layers[0], [F_SWAY, 0, 0, F_SWAY], v.map(|t| cell.at(t.x, t.y, t.z)), [1.0; 4], [255; 3]);
+                            }
+                        }
+                        piece(&mut out.blend, &p, &cell, at, &b, layers, fl, [255; 3], |i| {
                             let n = nb(i);
                             full_opaque(n) || ft[id(n) as usize].kind == Kind::Liquid
                         });
@@ -506,7 +551,9 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                     Kind::Door => {
                         boxes(s, 0, &mut bx);
                         let t = if q.flags & f::CUT != 0 { &mut out.cut } else if id(s) == DOOR_GLASS || id(s) == DOOR_BIO { &mut out.blend } else { &mut out.solid };
-                        piece(t, &p, &cell, at, &bx[0], q.layers, fl | F_MODEL, [255; 3], |_| false);
+                        // the upper half has a face of its own
+                        let face = q.layers[if m & 8 != 0 { 0 } else { 1 }];
+                        piece(t, &p, &cell, at, &bx[0], [face; 3], fl | F_MODEL, [255; 3], |_| false);
                         if m & 8 == 0 {
                             // handle, on the lower half
                             let b = bx[0];
@@ -606,7 +653,7 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                             let r = v - o;
                             cell.at(r.x, r.y, r.z)
                         };
-                        put_model(&mut out, &quads, o + Vec3::new(0.5, 0.0, 0.5), yaw, l);
+                        put_model(&mut out, &quads, o + Vec3::new(0.5, 0.0, 0.5), yaw, false, l);
                     }
                     Kind::Air | Kind::Leaves => {}
                 }
@@ -621,7 +668,7 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
             continue;
         }
         let at = Vec3::new(pr.pos[0] - (cx * 32) as f32, pr.pos[1] - (sy * 32) as f32, pr.pos[2] - (cz * 32) as f32);
-        let quads = props::model(pr.kind, pr.culture, pr.tier, pr.seed, pr.fill);
+        let quads = props::still(pr.kind, pr.culture, pr.tier, pr.seed, pr.fill);
         let light = |v: Vec3| -> [f32; 4] {
             let (x, y, z) = (v.x.floor() as i32, (v.y + 0.02).floor() as i32, v.z.floor() as i32);
             let (x, y, z) = (x.clamp(-1, 32), y.clamp(-1, 32), z.clamp(-1, 32));
@@ -633,7 +680,11 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
             }
             best
         };
-        put_model(&mut out, &quads, at, Quat::from_rotation_y(pr.yaw), light);
+        // a cup casts no shadow worth having, nor does anything with a roof over it, and nobody sees
+        // either from the next street
+        let d = pr.def();
+        let roofed = light(at + Vec3::Y * 0.3)[3] < 14.5;
+        put_model(&mut out, &quads, at, Quat::from_rotation_y(pr.yaw), roofed || d.carry || d.size.iter().all(|v| *v < 27.0), light);
     }
     Some(out)
 }

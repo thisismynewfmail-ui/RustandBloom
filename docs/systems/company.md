@@ -4,7 +4,7 @@
 **Seen in the game:** F2 page *Mind* (*Sociable*, *Had enough*), and under the needs of whoever is chosen in F6.
 
 This page is about how much of other people somebody can take. Those who walk with the player are on
-[travelling, and who comes along](travelling.md).
+[the map, travelling, and who comes along](map.md).
 
 Two meters pull against each other:
 

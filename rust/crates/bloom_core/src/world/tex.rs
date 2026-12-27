@@ -10,10 +10,24 @@ use crate::rng::{hash01, hash_str, Rng};
 use rustc_hash::FxHashMap;
 use std::sync::OnceLock;
 
+mod build;
+mod wild;
+
 pub const N: i32 = 32;
 pub const TINT: u8 = 200;
 pub const GLOW: u8 = 245;
 
+/// Across a tram rail, a texel at a time from one side of the block to the other.
+fn tram_rail(q: i32, h: f32, c: Rgb) -> Rgb {
+    match q {
+        11 | 21 => c.scale(0.55),
+        12..=14 => hx(0xC4C8CC).scale(0.88 + h * 0.2),
+        15..=17 => hx(0x15161A),
+        18 | 19 => hx(0x8E9298).scale(0.85 + h * 0.2),
+        20 => hx(0x5A4636),
+        _ => c,
+    }
+}
 fn hx(v: u32) -> Rgb {
     Rgb::hex(v)
 }
@@ -228,6 +242,12 @@ impl P {
             }
             if (x == joint + 2 || x == joint - 2) && (ly == h / 2) {
                 t -= 2.4; // nail
+            }
+            // a knot in every third board, the grain running round it
+            if p.h(piece, 7, 1) < 0.34 && h >= 6 {
+                let k = ((p.h(piece, 8, 1) * 24.0) as i32 + 4, h / 2);
+                let d = (((x - k.0) as f32) * 0.6).hypot((ly - k.1) as f32);
+                t += if d < 1.0 { -2.6 } else if d < 2.0 { 0.9 } else if d < 2.8 { -0.9 } else { 0.0 };
             }
             r.at(t.round() as i32)
         });
@@ -620,7 +640,9 @@ textures! {
     // ---- ground
     "grass_top" => |p| { let r = Ramp::new(hx(0xBDBDBD), 0.052, 0.0); p.each(|p, x, y| {
         let v = p.n(x, y, 7, 1) * 0.5 + p.h(x / 2, y / 2, 2) * 0.5; let b = p.h(x / 2, y / 3, 3);
-        r.at((3.0 + (v - 0.5) * 5.4 + if b > 0.9 { 1.6 } else if b < 0.08 { -1.4 } else { 0.0 }).round() as i32).a(TINT) }) };
+        // tufts: short strokes standing in the lighter patches, a hollow here and there
+        let tuft = p.h(x, y / 4, 5) > 0.80 && v > 0.46; let hollow = p.n(x, y, 9, 6) < 0.24;
+        r.at((3.0 + (v - 0.5) * 5.0 + if tuft { 1.5 } else { 0.0 } - if hollow { 1.5 } else { 0.0 } + if b > 0.92 { 1.4 } else if b < 0.08 { -1.3 } else { 0.0 }).round() as i32).a(TINT) }) };
     "grass_side" => |p| { p.soil(hx(0x82603F), 1.0, 0.05); let r = Ramp::new(hx(0xBDBDBD), 0.055, 0.0); let s = p.s;
         for x in 0..N { let d = 5 + (hash01(s, &[(x / 2) as i64, 31]) * 6.0) as i32; for y in 0..d { let t = 4 - (y * 3 / d) + (hash01(s, &[(x / 2) as i64, (y / 2) as i64]) * 2.0) as i32 - 1; p.c.put(x, y, r.at(t).a(TINT)); } } };
     "dirt" => |p| p.soil(hx(0x82603F), 1.0, 0.05);
@@ -640,16 +662,16 @@ textures! {
     "ichor" => |p| p.each(|p, x, y| { let v = p.n(x, y * 2, 5, 1); let c = hx(0x3A0E14).mix(hx(0x8E1F28), (v * 1.5 - 0.3).clamp(0.0, 1.0)); [c.0, c.1, c.2, 235] });
     "lava" => |p| p.each(|p, x, y| { let v = p.n(x, y, 5, 1) * 0.7 + p.n(x, y, 11, 2) * 0.3; hx(0x7E1A08).mix(hx(0xFFC23A), (v * 1.7 - 0.45).clamp(0.0, 1.0)).a(GLOW) });
     // ---- rock
-    "stone" => |p| p.stone(hx(0x86868A), 1.0);
-    "deepstone" => |p| p.stone(hx(0x4C4E57), 1.0);
+    "stone" => |p| p.facets(hx(0x85868A), 4, 0.72, 0.055);
+    "deepstone" => |p| { p.facets(hx(0x4A4D57), 5, 0.80, 0.06); p.over(|p, x, y, c| if (p.n(x, y * 2, 5, 7) - 0.5).abs() < 0.03 { c.scale(0.8) } else { c }) };
     "granite" => |p| { p.soil(hx(0x9C7466), 0.8, 0.10); };
-    "basalt" => |p| p.stone(hx(0x4A4648), 1.2);
-    "limestone" => |p| p.stone(hx(0xC2B79C), 0.7);
+    "basalt" => |p| { let r = Ramp::new(hx(0x47454A), 0.055, 0.2); p.paint(|p, x, y| { let l = wrap(x + (p.h(0, y / 11, 3) * 2.0) as i32) % 8; r.at(([0, 5, 4, 3, 3, 2, 2, 1][l as usize]) + (p.n(x, y, 7, 1) > 0.6) as i32 - (y % 16 == (x / 8) * 5 % 16) as i32 * 2) }) };
+    "limestone" => |p| { p.facets(hx(0xC4B99E), 4, 0.42, 0.05); p.over(|p, x, y, c| if p.h(x / 2, y / 2, 9) > 0.975 { c.scale(0.80) } else { c }) };
     "sandstone" => |p| { p.stone(hx(0xD8C492), 0.6); p.over(|_, _, y, c| if y % 11 == 0 { c.scale(0.88) } else { c }) };
     "red_sandstone" => |p| { p.stone(hx(0xB86C3E), 0.7); p.over(|_, _, y, c| if y % 9 == 0 { c.scale(0.86) } else { c }) };
     "marble" => |p| { p.plaster(hx(0xE9E6E2), 0.6); p.over(|p, x, y, c| { let v = (p.n(x + y / 2, y, 4, 9) - 0.5).abs(); if v < 0.02 { hx(0xA9A6AE) } else if v < 0.045 { c.scale(0.92) } else { c } }) };
     "black_marble" => |p| { p.plaster(hx(0x2B2A30), 1.0); p.over(|p, x, y, c| { let v = (p.n(x + y / 2, y, 4, 9) - 0.5).abs(); if v < 0.018 { hx(0xC9BFA6) } else { c } }) };
-    "chalk" => |p| p.stone(hx(0xE2DFD4), 0.5);
+    "chalk" => |p| p.facets(hx(0xE2DFD4), 5, 0.30, 0.04);
     "cobble" => |p| p.cobble(hx(0x88888A), hx(0x55555A), 5);
     "mossy_cobble" => |p| { p.cobble(hx(0x82857C), hx(0x4E5648), 5); p.over(|p, x, y, c| if p.n(x, y, 6, 8) > 0.60 { c.mix(hx(0x5C7434), 0.75) } else { c }) };
     "deep_cobble" => |p| p.cobble(hx(0x565862), hx(0x2F3038), 5);
@@ -712,6 +734,9 @@ textures! {
     "asphalt" => |p| p.soil(hx(0x46474B), 0.55, 0.06);
     "asphalt_line" => |p| { p.soil(hx(0x46474B), 0.55, 0.06); p.over(|p, x, y, c| if (13..19).contains(&x) && p.h(x / 2, y / 2, 5) > 0.08 { hx(0xE8E4D4) } else { c }) };
     "crosswalk" => |p| { p.soil(hx(0x46474B), 0.55, 0.06); p.over(|p, x, y, c| if x % 16 < 8 && p.h(x / 2, y / 2, 5) > 0.06 { hx(0xE6E4DC) } else { c }) };
+    // a grooved rail let into the setts, worn bright on top and never quite dry in the groove
+    "tram_rail_x" => |p| { p.tiles(hx(0x6A6A70), hx(0x424248), 8, 0.9, false); p.over(|p, x, y, c| tram_rail(y, p.h(x / 3, y, 7), c)) };
+    "tram_rail_z" => |p| { p.tiles(hx(0x6A6A70), hx(0x424248), 8, 0.9, false); p.over(|p, x, y, c| tram_rail(x, p.h(y / 3, x, 7), c)) };
     "paver" => |p| p.tiles(hx(0xB9B6B0), hx(0x86837E), 11, 1.0, false);
     "paver_dark" => |p| p.tiles(hx(0x6A6A70), hx(0x424248), 16, 0.9, false);
     "paver_warm" => |p| p.brick(hx(0xB48C74), hx(0x8E7462), 8, 16, 0.9);
@@ -748,22 +773,22 @@ textures! {
     "log_top" => |p| p.rings(hx(0xB8925C), hx(0x5C4430));
     "dark_top" => |p| p.rings(hx(0x7A5638), hx(0x33251C));
     "beam" => |p| { p.bark(hx(0x5E4028), hx(0x34221A), 0.5); };
-    "door_oak" => |p| p.panel(hx(0xA07848), 2, 2);
-    "door_dark" => |p| p.panel(hx(0x4E3424), 2, 2);
-    "door_red" => |p| p.panel(hx(0x8E2C28), 2, 2);
-    "door_green" => |p| p.panel(hx(0x3E6A52), 2, 2);
+    "door_oak" => |p| p.door(hx(0xA07848), 1, false);
+    "door_dark" => |p| p.door(hx(0x4E3424), 2, false);
+    "door_red" => |p| p.door(hx(0x8E2C28), 1, false);
+    "door_green" => |p| p.door(hx(0x3E6A52), 1, false);
     "panel_oak" => |p| p.panel(hx(0x9C7244), 1, 1);
     "panel_dark" => |p| p.panel(hx(0x5A3A28), 1, 1);
     "panel_white" => |p| p.panel(hx(0xDAD5CB), 1, 1);
     // ---- roofs
-    "roof_red" => |p| p.shingle(hx(0xB04A34), 8, 8, true);
-    "roof_rust" => |p| p.shingle(hx(0x8E4A30), 8, 8, true);
+    "roof_red" => |p| p.barrel_tile(hx(0xAE4632));
+    "roof_rust" => |p| { p.barrel_tile(hx(0x8E4C34)); p.over(|p, x, y, c| if p.n(x, y, 5, 8) > 0.70 { c.mix(hx(0x5E5A3E), 0.45) } else { c }) };
     "roof_brown" => |p| p.shingle(hx(0x7A5236), 8, 11, false);
     "roof_slate" => |p| p.shingle(hx(0x565C68), 8, 11, false);
-    "roof_blue" => |p| p.shingle(hx(0x3E5C84), 8, 8, true);
-    "roof_black" => |p| p.shingle(hx(0x32343C), 8, 8, true);
+    "roof_blue" => |p| p.barrel_tile(hx(0x3A587E));
+    "roof_black" => |p| p.barrel_tile(hx(0x34363F));
     "roof_copper" => |p| p.shingle(hx(0x5CA68E), 8, 16, false);
-    "roof_gold" => |p| p.shingle(hx(0xE0AE2E), 8, 8, true);
+    "roof_gold" => |p| p.barrel_tile(hx(0xE0AE2E));
     "roof_wood" => |p| p.shingle(hx(0x8E7656), 8, 6, false);
     "thatch" => |p| p.straw(hx(0xC0A05A), true);
     "hay" => |p| p.straw(hx(0xD4B24C), false);
@@ -872,6 +897,45 @@ textures! {
     "burner" => |p| p.paint(|_, x, y| { let (dx, dy) = ((x % 16) as f32 - 7.5, (y % 16) as f32 - 7.5); let d = dx.hypot(dy); if (4.0..5.6).contains(&d) { hx(0x17171A) } else if d < 1.6 { hx(0x4A4A50) } else { hx(0x2C2D32) } });
     "dial" => |p| { p.metal(hx(0x9AA0A8), false, 0); p.over(|_, x, y, c| { let (dx, dy) = ((x % 11) as f32 - 5.0, y as f32 - 10.0); let d = dx.hypot(dy); if d < 3.6 { hx(0x24262C) } else if d < 4.4 { hx(0xD0D4DA) } else { c } }) };
     "coin" => |p| p.metal(hx(0xE8BE44), false, 8);
+    // ---- for furniture: cloth first (pale, to be dyed), then what is pictured whole
+    "velvet" => |p| p.each(|p, x, y| { let k = 0.80 + (p.n(x, y, 4, 1) - 0.5) * 0.30 + if p.h(x, y / 3, 2) > 0.80 { 0.06 } else { 0.0 }; hx(0xFFFFFF).scale(k).a(255) });
+    "damask" => |p| p.each(|_, x, y| { let (u, v) = ((x % 16) as f32 - 7.5, (y % 16) as f32 - 7.5); let r = u.hypot(v) * (1.0 + 0.34 * (v.atan2(u) * 4.0).cos()); let on = r < 4.6 || (u.abs() + v.abs() - 12.6).abs() < 1.2; hx(0xFFFFFF).scale(if on { 0.98 } else { 0.76 } + if (x + y) % 2 == 0 { 0.02 } else { 0.0 }).a(255) });
+    "ticking" => |p| p.each(|p, x, y| { let l = x % 8; let c = if l == 1 || l == 3 { hx(0x5E7088) } else { hx(0xE6DCC4) }; c.scale(0.94 + 0.08 * p.h(x / 2, y / 2, 1)).a(255) });
+    "sackcloth" => |p| p.each(|p, x, y| { let w = if (x / 2 + y / 2) % 2 == 0 { 1.0 } else { 0.84 }; hx(0xB49A6C).scale(w * (0.88 + 0.24 * p.n(x, y, 5, 1))).a(255) });
+    "patchwork" => |p| p.each(|p, x, y| { let (gx, gy) = (x / 8, y / 8); let (lx, ly) = (x % 8, y % 8); let c = hx([0x9C4A3E, 0xC79A4E, 0x5A7050, 0x6A7E96, 0xE2D4B4, 0x7A4A56][(p.h(gx, gy, 1) * 6.0) as usize % 6]); if lx == 0 || ly == 0 { return hx(0x4A3A30).mix(c, 0.35).a(255) } let two = p.h(gx, gy, 2) > 0.6 && lx + ly > 8; (if two { c.shift(0.12, 0.8, 0.3) } else if p.h(gx, gy, 3) > 0.6 && (lx + ly) % 3 == 0 { c.scale(0.80) } else { c }).scale(0.94 + 0.1 * p.h(x, y, 4)).a(255) });
+    "knit" => |p| p.each(|_, x, y| { let k = [0.98, 0.86, 0.70, 0.88][((x + if x % 8 < 4 { y } else { 32 - y }) % 4) as usize] - if x % 8 == 7 || x % 8 == 3 { 0.10 } else { 0.0 }; hx(0xFFFFFF).scale(k).a(255) });
+    "wicker" => |p| p.each(|p, x, y| { let (gx, gy) = (x / 4, y / 4); let over = (gx + gy) % 2 == 0; let l = if over { y % 4 } else { x % 4 }; let k = [0.74, 1.0, 0.94, 0.62][l as usize]; hx(0xB98F54).scale(k * (0.88 + 0.22 * p.h(gx, gy, 1))).a(255) });
+    "rush" => |p| p.each(|p, x, y| { let (u, v) = ((x as f32 - 15.5).abs(), (y as f32 - 15.5).abs()); let k = if u > v { y } else { x }; let e = (u - v).abs() < 0.8; hx(0xC2A25C).scale(if e { 0.60 } else { [0.98, 0.86, 0.72][(k % 3) as usize] } * (0.90 + 0.16 * p.h(k, (u > v) as i32, 1))).a(255) });
+    "rope" => |p| p.each(|p, x, y| { let l = (x + y) % 6; hx(0xB89458).scale([0.58, 0.84, 1.0, 1.02, 0.92, 0.76][l as usize] * (0.92 + 0.14 * p.h((x + y) / 6, 0, 1))).a(255) });
+    "hair" => |p| p.each(|p, x, y| { let w = x + ((y as f32 * 0.21 + p.h(x / 5, 0, 3) * 6.0).sin() * 1.5) as i32; hx(0xFFFFFF).scale(0.52 + 0.46 * p.h(wrap(w), y / 13, 1)).a(255) });
+    "peel" => |p| { p.planks(hx(0x9A8468), 4, 0.8); p.over(|p, x, y, c| { let v = p.n(x, y, 5, 7) * 0.65 + p.n(x, y, 11, 8) * 0.35; if v > 0.46 { hx(0xE4E0D4).scale(0.92 + 0.1 * p.h(x / 2, y / 2, 9)) } else if v > 0.43 { c.scale(0.62) } else { c } }) };
+    "crackle" => |p| p.each(|p, x, y| { let (e, id, ..) = p.cell(x, y, 5, 0.4); hx(0xFFFFFF).scale(if e < 0.06 { 0.70 } else { 0.90 + 0.10 * id }).a(255) });
+    "porcelain" => |p| { p.plaster(hx(0xF2F2F2), 0.3); p.over(|p, x, y, c| { let (u, v) = ((x % 16) as f32 - 7.5, (y % 16) as f32 - 7.5); let r = u.hypot(v); let a = v.atan2(u) + p.h(x / 16, y / 16, 1) * 6.0; let leaf = r < 6.6 && (a * 3.0 + r * 0.5).sin() > 0.55 && r > 1.6; if leaf || r < 1.4 { hx(0x2E54A0) } else if y % 16 == 15 { hx(0x4A70B8) } else { c } }) };
+    "delft" => |p| p.each(|p, x, y| { let (lx, ly) = (x % 16, y % 16); if lx == 15 || ly == 15 { return hx(0xA8A294).a(255) } let (u, v) = (lx as f32 - 7.0, ly as f32 - 7.0); let c = (u.abs() + v.abs() > 11.4) as i32; let k = p.h(x / 16, y / 16, 2); let fig = if k < 0.34 { u.abs() < 1.2 && (-4.0..4.0).contains(&v) || v > 1.0 && u.abs() < v } else if k < 0.67 { (u * u + (v + 1.0).powi(2)).sqrt() < 3.4 || u.abs() < 0.8 && v > 0.0 && v < 5.0 } else { (v - (u * 0.8).sin() * 1.6).abs() < 0.9 && u.abs() < 5.5 }; (if fig || c == 1 { hx(0x3A62A8) } else { hx(0xEDEFEE) }).scale(0.95 + 0.06 * p.h(x / 2, y / 2, 1)).a(255) });
+    "zellige" => |p| p.each(|p, x, y| { let (u, v) = (((x % 16) as f32 - 7.5).abs(), ((y % 16) as f32 - 7.5).abs()); let (d, m) = (u + v, u.max(v)); let c = if m < 2.4 && d < 3.4 { hx(0xE8C860) } else if m < 5.0 && d < 7.2 || d < 5.6 { hx(0x2A7E8A) } else if (m - 5.6).abs() < 0.8 || (d - 8.4).abs() < 0.7 { hx(0xF0E6CC) } else if d > 12.2 { hx(0xB04A30) } else { hx(0x24507A) }; c.scale(0.93 + 0.12 * p.h(x / 2, y / 2, 1)).a(255) });
+    "inlay" => |p| p.each(|p, x, y| { let (u, v) = (x % 8, y % 8); let up = u + v < 8; let k = (x / 8 + y / 8) % 2 == 0; let c = match (up, k) { (true, true) => hx(0xEADFC2), (false, true) => hx(0x3A241A), (true, false) => hx(0x8A5230), _ => hx(0xEADFC2) }; (if u == 0 || v == 0 { hx(0x54321E) } else { c }).scale(0.94 + 0.1 * p.h(x / 2, y / 2, 1)).a(255) });
+    "lacquer_gold" => |p| { p.plaster(hx(0x231A1C), 0.5); p.over(|p, x, y, c| { let b = ((x as f32 * 0.33).sin() * 4.0 + 16.0 - y as f32).abs() < 0.9 && x > 3; let (e, id, ox, oy) = p.cell(x, y, 5, 0.0); if b { hx(0xB8893A) } else if id > 0.62 && ox.hypot(oy) < 0.22 && e > 0.05 { hx(0xE0B450) } else { c } }) };
+    "tin" => |p| p.paint(|p, x, y| hx(0xB4BCC2).scale([1.06, 0.98, 0.80, 0.94][(y % 4) as usize] * (0.94 + 0.10 * p.n(x, y, 5, 1)))) ;
+    "label" => |p| p.each(|p, x, y| { let k = if y % 16 < 3 || y % 16 > 12 { 0.72 } else if (4..12).contains(&(x % 16)) && (5..10).contains(&(y % 16)) && p.h(x / 2, y / 2, 1) > 0.35 { 0.42 } else { 1.0 }; hx(0xFFFFFF).scale(k).a(255) });
+    "cork" => |p| p.soil(hx(0xB88A56), 0.8, 0.16);
+    "steam" => |p| p.each(|p, x, y| hx(0xFFFFFF).scale(0.94 + 0.06 * p.h(x / 2, y / 2, 1)).a((70.0 + 70.0 * p.n(x, y, 4, 1)) as u8));
+    "holo" => |p| p.each(|p, x, y| { let on = x % 8 == 0 || y % 8 == 0; (if on { hx(0x9AFFF4) } else { hx(0x2AB8D0) }).a(if on { 190 } else { 40 + (40.0 * p.h(0, y, 1)) as u8 }) });
+    "ledger_page" => |p| { p.plaster(hx(0xE9DFC4), 0.5); p.over(|p, x, y, c| if x == 5 || x == 22 { hx(0xB05A4A) } else if y % 4 == 3 { hx(0x9AA8B8) } else if y % 4 == 2 && ((6..7 + (p.h(y / 4, 1, 1) * 13.0) as i32).contains(&x) || (24..29).contains(&x) && p.h(x, y, 2) > 0.3) { hx(0x3A3236) } else { c }) };
+    "stave" => |p| { p.plaster(hx(0xEFE6CE), 0.5); p.over(|p, x, y, c| { let l = y % 11; if !(2..30).contains(&x) { c } else if x % 3 == 0 && p.h(x, y / 11, 1) > 0.4 && l == 1 + (p.h(x, y / 11, 2) * 7.0) as i32 { hx(0x1E1A1C) } else if l % 2 == 1 && l < 9 { hx(0x8A7E70) } else { c } }) };
+    "sampler" => |p| { p.plaster(hx(0xE6DABA), 0.7); p.over(|p, x, y, c| { let e = x.min(31 - x).min(y).min(31 - y); let red = hx(0xA83A34); if e == 1 && (x + y) % 2 == 0 || e == 2 && (x / 2 + y / 2) % 2 == 0 { return red } if (5..9).contains(&y) && (4..28).contains(&x) && x % 3 != 0 && p.h(x, y, 1) > 0.45 { return hx(0x3E5A86) } let (u, v) = (x - 16, y - 21); if (-5..5).contains(&u) && (-1..5).contains(&v) { return if (-1..1).contains(&u) && v > 1 { hx(0x5A3A24) } else { red } } if v < -1 && v > -6 && u.abs() < 6 + v { return hx(0x4E6A44) } if u.abs() > 7 && u.abs() < 11 && v > -4 && v < 4 && (u + v) % 2 == 0 { return hx(0x4E7A44) } if y == 27 && x % 2 == 0 && e > 3 { return hx(0x4E7A44) } c }) };
+    "tapestry" => |p| { p.each(|p, x, y| { let e = x.min(31 - x).min(y).min(31 - y); if e < 3 { return hx(if e == 1 { 0xC8A04A } else { 0x6A2A2E }).a(255) } let base = hx(0x24443E).scale(0.9 + 0.2 * p.h(x / 2, y / 2, 1)); let (u, v) = (x as f32 - 15.5, y as f32 - 17.0); let body = (u / 6.0).powi(2) + (v / 2.8).powi(2) < 1.0; let neck = (-7.6..-4.6).contains(&u) && (-6.0..0.0).contains(&v); let head = (-10.4..-6.0).contains(&u) && (-7.6..-5.0).contains(&v); let leg = v > 0.0 && v < 7.0 && [-5.0, -3.0, 3.0, 5.0].iter().any(|l| (u - l).abs() < 0.6); let horn = u < -8.0 && v < -7.4 && (u + 10.0 - (v + 7.6) * -0.3).abs() < 0.9; (if horn { hx(0xE8C860) } else if body || neck || head || leg { hx(0xEDE2CC) } else { let (_, id, ox, oy) = p.cell(x, y, 7, 0.0); if id > 0.55 && ox.hypot(oy) < 0.26 { hx([0xC84A3E, 0xE0B450, 0xD88AA0, 0xE8E0D0][(id * 91.0) as usize % 4]) } else { base } }).a(255) }) };
+    "hanging" => |p| { p.each(|p, x, y| { let (u, v) = ((x as f32 - 15.5).abs(), y as f32); let c = hx(0x8A3E20).scale(0.94 + 0.1 * p.h(x / 2, y / 2, 1)); let head = (u / 7.2).powi(2) + ((v - 13.0) / 5.2).powi(2) < 1.0; let ear = u > 3.0 && u < 7.5 && v > 3.0 && v < 10.0 && (u - 3.0) * 1.2 < v - 2.0; let jaw = v > 16.0 && v < 27.0 && u < 5.6 - (v - 16.0) * 0.42; let eye = (u - 3.4).abs() < 1.3 && (v - 12.0).abs() < 1.2; let mouth = (18.0..19.4).contains(&v) && u < 3.2 && (x % 2 == 0); (if eye || mouth { c.scale(0.7) } else if head || ear || jaw { hx(0xE0A22C).scale(0.94 + 0.1 * p.h(x / 2, y / 2, 2)) } else { c }).a(255) }) };
+    "scroll_ink" => |p| { p.plaster(hx(0xE8DEC6), 0.5); p.over(|p, x, y, c| { let (u, v) = (x as f32, y as f32); let ridge = |a: f32, b: f32, h: f32| b - h * (1.0 - ((u - a) / 9.0).powi(2)).max(0.0); let far = v > ridge(9.0, 17.0, 9.0) && v < 18.0; let near = v > ridge(23.0, 23.0, 8.0) && v < 24.0; if (u - 23.0).hypot(v - 6.0) < 3.0 { hx(0xC8483A) } else if near { hx(0x34363C).mix(c, ((v - 15.0) / 9.0).clamp(0.0, 0.85)) } else if far { hx(0x6E7680).mix(c, ((v - 8.0) / 10.0).clamp(0.0, 0.9)) } else if (4..7).contains(&x) && (25..29).contains(&y) { hx(0xB83028) } else if y > 25 && p.h(x / 3, y, 3) > 0.72 && x > 9 { hx(0x9AA0A4) } else { c } }) };
+    "scroll_word" => |p| { p.plaster(hx(0xEAE0C8), 0.5); p.over(|_, x, y, c| { let ink = [(10, 4, 13, 2), (15, 3, 3, 12), (7, 10, 18, 2), (8, 17, 3, 7), (12, 16, 10, 2), (21, 17, 3, 8), (9, 24, 14, 2), (15, 18, 2, 8)].iter().any(|(a, b, w, h)| (*a..a + w).contains(&x) && (*b..b + h).contains(&y)); if ink { hx(0x1C1A1E) } else if (24..28).contains(&x) && (26..30).contains(&y) { hx(0xB83028) } else { c } }) };
+    "saint" => |p| p.each(|p, x, y| { let (u, v) = (x as f32 - 15.5, y as f32 - 12.0); let e = x.min(31 - x).min(y).min(31 - y); let g = hx(0xD8A838).scale(0.92 + 0.14 * p.h(x / 2, y / 2, 1)); let r = u.hypot(v); (if e < 2 { hx(0x6E4420) } else if (u / 3.2).powi(2) + ((v + 0.4) / 4.0).powi(2) < 1.0 { if (v + 0.4).abs() < 0.8 && (u.abs() - 1.5).abs() < 0.7 { hx(0x2A1A14) } else if (1.6..2.4).contains(&v) && u.abs() < 1.0 { hx(0x7A3428) } else { hx(0xC89A74) } } else if r < 5.2 && v < 3.0 { hx(0x4A2C1C) } else if (r - 7.6).abs() < 0.8 { hx(0x8A2A24) } else if r < 7.4 { hx(0xF2CC5A) } else if v > 3.4 && u.abs() < 4.0 + v * 0.55 { if (u - v * 0.3).abs() < 1.2 { hx(0xE0B450) } else { hx(0x7A2430) } } else { g }).a(255) });
+    "seachart" => |p| { p.plaster(hx(0xE0CFA0), 0.7); p.over(|p, x, y, c| { let v = p.n(x, y, 4, 2) * 0.7 + p.n(x, y, 9, 3) * 0.3; let (u, w) = (x as f32 - 23.0, y as f32 - 23.0); let r = u.hypot(w); if r < 5.4 && (u.abs() < 0.7 || w.abs() < 0.7 || (u.abs() - w.abs()).abs() < 0.6 && r < 3.6) { hx(0x8E2A26) } else if (r - 5.4).abs() < 0.5 { hx(0x5A4632) } else if (v - 0.60).abs() < 0.022 { hx(0x4A3626) } else if v > 0.60 { hx(0xC4A868) } else if (x * 2 + y) % 21 == 0 || (x - 2 * y).rem_euclid(23) == 0 { c.scale(0.84) } else { c } }) };
+    "goban" => |p| { p.planks(hx(0xD8A85C), 1, 0.3); p.over(|_, x, y, c| if !(1..31).contains(&x) || !(1..31).contains(&y) { c } else if (x - 1) % 3 == 0 || (y - 1) % 3 == 0 { hx(0x4A3018) } else { c }) };
+    "reel" => |p| p.each(|p, x, y| { let r = (x as f32 - 15.5).hypot(y as f32 - 15.5); (if r > 15.6 { return [0; 4] } else if r < 1.4 { hx(0xE8E4DA) } else if r < 5.0 { hx(0xC23A2E) } else { hx(0x1E1E22).scale(if (r * 1.4) as i32 % 2 == 0 { 1.3 } else { 0.9 } + if ((y as f32 - 15.5).atan2(x as f32 - 15.5) * 2.0).cos() > 0.93 { 0.7 } else { 0.0 } + 0.1 * p.h(x, y, 1)) }).a(255) });
+    "oled" => |p| p.each(|p, x, y| { let e = x.min(31 - x).min(y).min(31 - y); if e < 1 { return hx(0x14151A).a(255) } let bar = y < 5; let g = (p.h(x / 7, y / 6, 1) * 5.0) as i32; let c = if bar { hx(0x2A3A5A) } else if x > 21 && y % 4 != 0 { if ((x - 21) as f32) < p.h(y / 4, 3, 2) * 11.0 { hx(0xFF5A9A) } else { hx(0x1A1E2C) } } else if (y - 18 - ((x as f32 * 0.6).sin() * 5.0 * p.h(x / 5, 0, 4)) as i32).abs() < 1 { hx(0x5AF0D8) } else if g == 0 && x % 7 > 1 && y % 6 > 2 { hx(0x3A6AC8) } else { hx(0x10141E) }; c.a(GLOW) });
+    "poster_neon" => |p| p.each(|p, x, y| { let (u, v) = (x as f32 - 15.5, y as f32 - 14.0); let band = hx(0x2A1040).mix(hx(0xE03A7A), (y as f32 / 31.0).powi(2)); let face = (u / 6.0).powi(2) + (v / 7.6).powi(2) < 1.0; let visor = (v + 1.6).abs() < 1.8 && u.abs() < 6.8; (if visor { hx(0x3AF0E8) } else if face { hx(0xD8C0C8) } else if (u / 8.0).powi(2) + ((v + 1.5) / 8.6).powi(2) < 1.0 && v < 4.0 { hx(0x14101C) } else if y > 24 && y < 30 && (3..29).contains(&x) && p.h(x / 2, y / 2, 3) > 0.4 { hx(0xF8E84A) } else { band }).a(if visor { GLOW } else { 255 }) });
+    "playbill" => |p| { p.plaster(hx(0xDCCBA0), 0.9); p.over(|p, x, y, c| { let l = [(3, 3, 26), (7, 2, 18), (11, 5, 24), (18, 2, 20), (21, 1, 24), (24, 2, 14), (28, 1, 22)].iter().find(|(a, h, _)| (*a..a + h).contains(&y)); match l { Some((a, _, w)) if (16 - w / 2..16 + w / 2).contains(&x) && p.h(x / if *a == 11 { 3 } else { 2 }, *a, 1) > 0.22 => hx(if *a == 11 { 0x9A2A22 } else { 0x2E2420 }), _ => c } }) };
+    "kilim" => |p| p.each(|p, x, y| { let b = y % 16; let u = (x % 8 - 4).abs(); let c = match b { 0 | 15 => hx(0xE4D4AC), 1 | 2 => if x % 4 < 2 { hx(0x2A3E62) } else { hx(0xC8983E) }, 3 | 12 => hx(0x7E2A26), 13 | 14 => if x % 4 < 2 { hx(0xC8983E) } else { hx(0x2A3E62) }, _ => if u + (b - 8).abs() < 4 { hx(0xE4D4AC) } else if u + (b - 8).abs() < 6 { hx(0x2A5E62) } else { hx(0xA83A2C) } }; c.scale(0.90 + 0.14 * p.h(x, y, 1)).a(255) });
+    "medallion" => |p| p.each(|p, x, y| { let (u, v) = ((x as f32 - 15.5).abs(), (y as f32 - 15.5).abs()); let e = x.min(31 - x).min(y).min(31 - y); let (d, r) = (u + v, u.hypot(v)); let c = if e == 0 { hx(0xE0C88C) } else if e < 5 { if e == 1 || e == 4 { hx(0x1E2C4C) } else if (x + y) % 4 < 2 { hx(0xC89A48) } else { hx(0x8E2A2A) } } else if r < 2.6 { hx(0xE8D49A) } else if d < 6.0 { hx(0x1E3A5A) } else if d < 8.0 { hx(0xD8B060) } else if r < 9.6 && ((v.atan2(u) * 6.0).cos() > 0.0) { hx(0x24507A) } else if d > 17.6 { hx(0x24406A) } else { hx(0x9A2C2C) }; c.scale(0.90 + 0.14 * p.h(x, y, 1)).a(255) });
     "barrel" => |p| { p.planks(hx(0x8E6438), 4, 0.6); let s = p.c.clone(); p.each(|_, x, y| { let q = s.get(y, x); if y % 16 < 3 { hx(if y % 16 == 0 { 0x8A9098 } else { 0x545A62 }).a(255) } else { q } }) };
     "crate" => |p| { p.planks(hx(0xA88452), 4, 0.8); p.over(|_, x, y, c| { let e = x.min(31 - x).min(y).min(31 - y); if e < 4 { hx(if e == 0 { 0x5E4428 } else { 0x86643A }) } else if (x - y).abs() < 3 { hx(0x86643A) } else { c } }) };
     // ---- plants (crossed billboards)
@@ -903,12 +967,12 @@ textures! {
     "corn_2" => |p| { p.blades(7, 26.0, 31.0, hx(0x6E9A3C), false, 6.0); for x in [9, 20] { p.c.rect(x, 12, 4, 9, hx(0xEBC43E)); p.c.rect(x + 3, 12, 1, 9, hx(0xB88E2A)); } };
     "vinecrop_2" => |p| { p.blades(10, 16.0, 28.0, hx(0x5A8A36), false, 6.0); for (x, y) in [(6, 14), (14, 20), (22, 12), (18, 25), (9, 24)] { p.c.rect(x, y, 4, 4, hx(0xD8382E)); p.c.set(x, y, hx(0xF08A78)); } };
     // ---- leaves
-    "leaves_oak" => |p| p.leaves(0.24, None, None);
-    "leaves_birch" => |p| p.leaves(0.28, None, None);
-    "leaves_spruce" => |p| p.leaves(0.18, Some(hx(0x2C5748)), Some(hx(0x4E8468)));
-    "leaves_cherry" => |p| p.leaves(0.18, Some(hx(0xEDA8C4)), Some(hx(0xFBE0EA)));
-    "leaves_maple" => |p| p.leaves(0.22, Some(hx(0xD8722A)), Some(hx(0xE8B03A)));
-    "leaves_palm" => |p| p.leaves(0.30, None, None);
+    "leaves_oak" => |p| p.bough(None, 7, 0.24, 0, None);
+    "leaves_birch" => |p| p.bough(None, 8, 0.30, 0, None);
+    "leaves_spruce" => |p| p.bough(Some(hx(0x2E5A4A)), 8, 0.20, 1, Some((hx(0x4E8468), 0.18)));
+    "leaves_cherry" => |p| p.bough(Some(hx(0xEDA2C2)), 7, 0.20, 0, Some((hx(0xFCE6EF), 0.40)));
+    "leaves_maple" => |p| p.bough(Some(hx(0xD26A26)), 7, 0.22, 0, Some((hx(0xEBB03A), 0.28)));
+    "leaves_palm" => |p| p.bough(None, 6, 0.36, 2, None);
     "hedge" => |p| p.leaves(0.0, None, None);
     "flower_box" => |p| p.leaves(0.05, Some(hx(0x5E8E3A)), Some(hx(0xE8485A)));
     // ---- the Husbandry
@@ -929,6 +993,8 @@ textures! {
     "bio_tag" => |p| { p.plaster(hx(0xD8D2BE), 0.6); p.over(|p, x, y, c| if (4..28).contains(&x) && (8..20).contains(&y) && p.h(x, 0, 1) < 0.5 { hx(0x1C1C20) } else if (22..25).contains(&y) && (6..26).contains(&x) && x % 3 != 0 { hx(0x8E1E24) } else { c }) };
     "hide" => |p| { p.flesh(hx(0xD8AE98), 0.5); p.over(|_, x, y, c| if (x == 15 && y % 4 < 2) || (y == 15 && x % 4 < 2) { hx(0x3A2420) } else { c }) };
     "skull" => |p| { p.cobble(hx(0xCDBE9C), hx(0x3E322A), 3); p.over(|p, x, y, c| { let (_, _, ox, oy) = p.cell(x, y, 3, 0.55); if (oy + 0.02).abs() < 0.10 && (ox.abs() - 0.17).abs() < 0.085 { hx(0x1C1412) } else if (0.20..0.30).contains(&oy) && ox.abs() < 0.16 && x % 2 == 0 { hx(0x4A3A30) } else { c } }) };
+    // ---- carts and bicycles
+    "rubber" => |p| p.each(|p, x, y| { let k = (x + if y % 8 < 4 { y % 4 } else { 3 - y % 4 }) % 5; let v = ((if k == 0 { 0.62 } else { 0.90 + 0.08 * p.h(x, y, 1) }) * 255.0) as u8; [v, v, v, 255] });
 }
 
 fn ore(p: &mut P, a: Rgb, b: Rgb) {
@@ -1016,11 +1082,16 @@ fn art(p: &mut P, k: i32) {
     });
 }
 
+/// Every painting there is: the first ones here, then what is built with and what grows.
+fn every() -> impl Iterator<Item = &'static (&'static str, Paint)> {
+    LIST.iter().chain(build::LIST).chain(wild::LIST)
+}
+
 /// All textures in layer order.
 pub fn all() -> &'static Vec<Canvas> {
     static A: OnceLock<Vec<Canvas>> = OnceLock::new();
     A.get_or_init(|| {
-        LIST.iter()
+        every()
             .map(|(n, f)| {
                 let mut p = P::new(n);
                 f(&mut p);
@@ -1030,14 +1101,109 @@ pub fn all() -> &'static Vec<Canvas> {
     })
 }
 
+/// What a painted surface is like to touch: how deep its relief goes, how rough, how much metal.
+/// Matched by name so that a new texture is something from the first day: rough and dull unless
+/// it says otherwise.
+fn feel(name: &str) -> (f32, f32, f32) {
+    let is = |v: &[&str]| v.iter().any(|k| name.starts_with(k));
+    if is(&["glass", "ice", "glacier", "water", "bio_membrane", "ichor"]) {
+        (0.5, 0.10, 0.0)
+    } else if is(&["gold", "gilt", "brass", "coin", "roof_gold", "pipes_brass", "frieze_gold", "capital_gold"]) {
+        (1.3, 0.30, 1.0)
+    } else if is(&["brushed", "steel", "iron", "copper", "dial", "burner", "bars", "grate", "chain", "ledger_brass", "fin_steel", "tread_plate", "wrought", "ac_unit"]) {
+        (1.5, 0.44, 0.9)
+    } else if is(&["verdigris", "roof_copper", "roof_patina", "corten", "greeble_rust", "riveted", "corrugated_rust", "rust_"]) {
+        (1.9, 0.78, 0.35)
+    } else if is(&["corrugated", "vent", "pipes", "hazard", "circuit", "screen", "cladding_black", "cladding_red", "greeble", "roller", "roof_zinc", "gauges", "cables", "led_", "glyph_", "ad_"]) {
+        (1.7, 0.46, 0.55)
+    } else if is(&["marble", "black_marble", "terrazzo", "tile_", "ceramic", "piano", "glaze", "solar", "obsidian", "salt_crust"]) && !name.ends_with("brick") {
+        (0.8, 0.20, 0.0)
+    } else if is(&["red_lacquer", "lacquer", "parquet", "herring_oak", "herring_dark", "bone_inlay", "coffer", "travertine", "cladding", "plastic", "wax", "wainscot", "panel_"]) {
+        (1.2, 0.40, 0.0)
+    } else if is(&["bio_", "meat", "hide", "skull", "ore_marrow"]) {
+        (2.2, 0.34, 0.12)
+    } else if is(&["crystal", "shroom_blue"]) {
+        (2.4, 0.16, 0.2)
+    } else if is(&["roof_", "leather", "terracotta", "door_"]) {
+        (2.2, 0.62, 0.0)
+    } else if is(&["cobble", "mossy_cobble", "deep_cobble", "field_stone", "gravel", "bark", "barnacles", "cinder", "moss_rock", "lichen_rock", "slate_rock", "cracked_earth", "rustic", "blind_arch", "quatrefoil"]) || name.ends_with("_log") {
+        (2.6, 0.84, 0.0)
+    } else if name.contains("brick") || is(&["paver", "plaza", "curb", "sandstone_glyph", "gothic_trim", "stone_trim", "column", "concrete_panel", "dressed", "dentil", "frieze", "capital", "medallion_dark", "stone_face", "baluster", "herring_", "namako", "concrete_rib", "board_concrete"]) {
+        (2.2, 0.76, 0.0)
+    } else if name.ends_with("_planks") || is(&["beam", "crate", "barrel", "frame", "sign", "books", "siding", "batten", "shutter", "tarred", "hull", "driftwood", "mashrab", "mine_timber", "fin_wood"]) {
+        (1.8, 0.70, 0.0)
+    } else if is(&["snow"]) {
+        (0.7, 0.88, 0.0)
+    } else if is(&["cloth", "wool", "fur", "fleece", "carpet", "gingham", "awning", "plume", "thatch", "roof_moss", "roof_sedum", "hay", "tatami", "reed_mat", "rug", "damask", "medallion", "kilim", "paper", "rope", "sailcloth", "leaves", "hedge", "moss", "green_wall", "litter", "needles"]) {
+        (1.4, 0.97, 0.0)
+    } else {
+        (1.8, 0.92, 0.0)
+    }
+}
+
+/// Pictures without joints or grain running through them: neighbouring blocks may show different
+/// parts of one, and then nothing repeats across a hillside or a long wall.
+pub fn shuffles(layer: u16) -> bool {
+    static M: OnceLock<Vec<bool>> = OnceLock::new();
+    M.get_or_init(|| {
+        let set = [
+            "grass_top", "grass_side", "dirt", "coarse_dirt", "mud", "sand", "red_sand", "clay", "moss", "snow", "stone", "deepstone", "granite", "basalt", "limestone",
+            "chalk", "marble", "black_marble", "slate_rock", "moss_rock", "lichen_rock", "obsidian", "cinder", "cinder_red", "magma", "ash", "salt_crust", "cracked_earth", "peat", "podzol", "litter",
+            "needles", "glacier", "frost_soil", "glow_moss", "mycelium", "green_wall", "concrete", "concrete_dark", "concrete_white", "asphalt", "terrazzo", "carpet_office", "hedge", "bio_flesh", "bio_vein", "bio_bone",
+        ];
+        names().map(|n| set.contains(&n) || n.starts_with("plaster_") || n.starts_with("leaves_") || n.starts_with("ore_")).collect()
+    })[layer as usize]
+}
+
+/// The relief of every texture, layer for layer: which way each texel leans (right and down, 128
+/// is level), how rough it is, how much of a metal. Read out of the painting itself: what is
+/// painted lighter stands higher, which is how masonry, planks and tiles are painted here.
+pub fn relief() -> Vec<Canvas> {
+    every()
+        .zip(all())
+        .map(|((name, _), c)| {
+            let (deep, rough, metal) = feel(name);
+            let lum = |x: i32, y: i32| {
+                let p = c.get(wrap(x), wrap(y));
+                if p[3] == 0 { return 0.0 }
+                Rgb(p[0], p[1], p[2]).lum()
+            };
+            let mean = (0..N * N).map(|i| lum(i % N, i / N)).sum::<f32>() / (N * N) as f32;
+            // half from the next texel, half from the one after: edges stay sharp, slopes read
+            let tilt = |x: i32, y: i32| {
+                let k = if c.get(x, y)[3] == GLOW { 0.0 } else { deep * 2.6 };
+                let sx = (lum(x + 1, y) - lum(x - 1, y)) * 0.62 + (lum(x + 2, y) - lum(x - 2, y)) * 0.19;
+                let sy = (lum(x, y + 1) - lum(x, y - 1)) * 0.62 + (lum(x, y + 2) - lum(x, y - 2)) * 0.19;
+                ((-sx * k).clamp(-0.85, 0.85), (-sy * k).clamp(-0.85, 0.85))
+            };
+            // facets that all lean one way would tip a whole wall: the picture lies level on average
+            let all = (0..N * N).map(|i| tilt(i % N, i / N)).fold((0.0, 0.0), |a, t| (a.0 + t.0, a.1 + t.1));
+            let (mx, my) = (all.0 / (N * N) as f32, all.1 / (N * N) as f32);
+            let mut out = Canvas::new(N, N);
+            for y in 0..N {
+                for x in 0..N {
+                    let (sx, sy) = tilt(x, y);
+                    let e = |v: f32| (128.0 + v.clamp(-0.92, 0.92) * 127.0) as u8;
+                    // joints and hollows are where the dust lies
+                    let low = (mean - lum(x, y)).max(0.0) * 1.8;
+                    let r = (rough + low * (1.0 - rough)).clamp(0.03, 1.0);
+                    let m = metal * (1.0 - (low * 0.8).min(0.7));
+                    out.put(x, y, [e(sx - mx), e(sy - my), (r * 255.0) as u8, (m * 255.0) as u8]);
+                }
+            }
+            out
+        })
+        .collect()
+}
+
 pub fn names() -> impl Iterator<Item = &'static str> {
-    LIST.iter().map(|x| x.0)
+    every().map(|x| x.0)
 }
 
 /// Layer index of a texture. Unknown names are a programming error.
 pub fn id(name: &str) -> u16 {
     static M: OnceLock<FxHashMap<&'static str, u16>> = OnceLock::new();
-    let m = M.get_or_init(|| LIST.iter().enumerate().map(|(i, x)| (x.0, i as u16)).collect());
+    let m = M.get_or_init(|| every().enumerate().map(|(i, x)| (x.0, i as u16)).collect());
     *m.get(name).unwrap_or_else(|| panic!("no texture called {name:?}"))
 }
 
@@ -1073,6 +1239,13 @@ mod tests {
         for (n, c) in names().zip(a) {
             assert!(seen.insert(n), "duplicate {n}");
             assert!(c.px.iter().any(|p| p[3] > 0), "{n} is empty");
+        }
+        // a relief for each, level on the whole
+        let r = relief();
+        assert_eq!(r.len(), a.len());
+        for (n, c) in names().zip(&r) {
+            let lean = c.px.iter().map(|p| p[0] as f32 - 128.0).sum::<f32>() / c.px.len() as f32;
+            assert!(lean.abs() < 9.0, "{n} leans by {lean}");
         }
     }
 }

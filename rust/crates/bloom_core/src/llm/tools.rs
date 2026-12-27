@@ -192,7 +192,7 @@ fn place(s: &Society, by: Id, name: &str) -> Option<(u16, u16)> {
     (0..n)
         .map(|l| (q.town, l))
         .find(|l| { let n = name_of(*l); !n.is_empty() && (n == t || n.contains(&t) || t.contains(&n)) })
-        .or_else(|| (0..n).map(|l| (q.town, l)).find(|l| s.land.stands(*l) && { let a = ARCHES[s.arch(*l) as usize].name; t.contains(a) || a.contains(t.as_str()) }))
+        .or_else(|| (0..n).map(|l| (q.town, l)).find(|l| s.land.stands(*l) && { let a = ARCHES[s.drawn(*l) as usize].name; t.contains(a) || a.contains(t.as_str()) }))
         .or_else(|| {
             let p = s.land.history.living().find(|p| p.name.to_lowercase() == t)?;
             (!s.land.towns[p.id as usize].lots.is_empty()).then_some((p.id, 0))
@@ -676,7 +676,7 @@ impl Stage {
                 match pick {
                     Some((_, l)) => {
                         self.soc.break_ground(town, l, 0.5);
-                        format!("Ground is broken for a {}.", ARCHES[self.soc.arch((town, l)) as usize].name)
+                        format!("Ground is broken for a {}.", ARCHES[self.soc.drawn((town, l)) as usize].name)
                     }
                     None => "There is no empty plot in town.".into(),
                 }

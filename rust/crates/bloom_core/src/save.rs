@@ -8,13 +8,13 @@
 //!         economy.json    every business and home
 //!         towns.lz4       where every street and house was laid out, by name (`civ::atlas`)
 //!         land.bin        ground that somebody has changed
+//!         weather.lz4     the air over the whole continent, and the snow lying on it
 //!         npcs/<town>/<id> <name>.json
 //! ```
 
 use crate::civ::history::History;
 use crate::civ::atlas;
-use crate::civ::land::Land;
-use crate::civ::town::Town;
+use crate::civ::land::{Land, MadeDo};
 use crate::civ::names;
 use crate::life::beast::Creature;
 use crate::life::folk::{Firm, Lots};
@@ -26,12 +26,14 @@ use crate::life::person::{Id, Person, PLAYER};
 use crate::life::ropes::Rope;
 use crate::life::society::{News, Society, TownState};
 use crate::life::stage::Stage;
+use crate::life::trek::{Camp, Trek};
 use crate::nn::Mlp;
 use crate::rng::hash_str;
 use crate::time::Clock;
 use crate::world::chunk::{Column, Sec, Store, SECTIONS};
-use crate::world::map::Map;
+use crate::world::map::{Map, MAP};
 use crate::world::props::Prop;
+use crate::world::weather::Weather;
 use glam::Vec3;
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::de::DeserializeOwned;
@@ -40,7 +42,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-pub const VERSION: u32 = 1;
+/// Which ground a world stands on, for `Map::of`. A world keeps the one it was begun on for ever, so a
+/// card may well be written with an older number than this.
+pub const VERSION: u32 = 2;
 
 /// The label on the spine.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -100,8 +104,6 @@ struct Books {
     #[serde(default)]
     strains: Vec<crate::life::plant::Strain>,
     #[serde(default)]
-    been: Vec<u16>,
-    #[serde(default)]
     sown: Vec<((i32, i32, i32), crate::life::plant::Sown)>,
     #[serde(default)]
     beds: Vec<crate::life::plant::Bed>,
@@ -132,6 +134,63 @@ struct Books {
     /// what the player has been given for nothing, so that it is not given twice
     #[serde(default)]
     gifts: u32,
+    /// what each people has learned about what a place wants, and where to put it
+    #[serde(default)]
+    councils: Vec<Mlp>,
+    #[serde(default)]
+    surveyors: Vec<Mlp>,
+    /// what was built of other stuff than it was drawn in, and how worn each lot is that somebody has seen to
+    #[serde(default)]
+    made_do: Vec<((u16, u16), Vec<MadeDo>)>,
+    #[serde(default)]
+    care: Vec<((u16, u16), u8)>,
+    /// ground the player has made their own
+    #[serde(default)]
+    mine: Vec<(i32, i32)>,
+    #[serde(default)]
+    away: Vec<((u16, u16), Vec<Id>)>,
+    #[serde(default)]
+    fetching: Vec<(Id, crate::life::yard::Stuff)>,
+    #[serde(default)]
+    parties: Vec<crate::life::settle::Party>,
+    /// tents that are up, and where
+    #[serde(default)]
+    pitched: Vec<(u32, Vec<(u32, (i32, i32))>)>,
+    #[serde(default)]
+    treks: Vec<Trek>,
+    #[serde(default)]
+    lost: Vec<Trek>,
+    #[serde(default)]
+    next_trek: u32,
+    #[serde(default)]
+    next_find: u32,
+    #[serde(default)]
+    camps: Vec<Camp>,
+    #[serde(default)]
+    whispers: Vec<((i32, i32), f32)>,
+    #[serde(default)]
+    tracks: Vec<((u32, u32), f32)>,
+    #[serde(default)]
+    journals: Vec<(Id, u16, f64, Vec<String>)>,
+    #[serde(default)]
+    pacts: Vec<((u16, u16), f32)>,
+    #[serde(default)]
+    nose: Option<Mlp>,
+    #[serde(default)]
+    back_since: Vec<(Id, f64)>,
+    #[serde(default)]
+    told: Vec<crate::life::society::Find>,
+    #[serde(default)]
+    bearings: crate::life::bearings::Bearings,
+    /// everything with wheels, and the boats
+    #[serde(default)]
+    fleet: crate::life::drive::Ledger,
+    /// how many cells wide the map was when `trail` was numbered
+    #[serde(default = "first_width")]
+    wide: u32,
+}
+fn first_width() -> u32 {
+    512
 }
 
 /// Everything there is to keep, copied out so that life can go on while it is written.
@@ -142,7 +201,11 @@ pub struct Copy_ {
     lots: Vec<((u16, u16), Firm)>,
     books: Books,
     land: Vec<Patch>,
-    towns: Vec<Arc<Town>>,
+    map: atlas::Survey,
+    /// how often the map had been added to
+    edition: u32,
+    /// The air is not the stage's to know: whoever keeps it adds it.
+    pub weather: Option<Weather>,
 }
 
 /// One column of ground as it is stored.
@@ -192,7 +255,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
         .values()
         .filter_map(|c| {
             let c = c.read();
-            c.edited.then(|| Patch { at: (c.cx, c.cz), sec: c.sec.iter().map(slab).collect(), props: c.props.clone() })
+            c.edited.then(|| Patch { at: (c.cx, c.cz), sec: c.sec.iter().map(slab).collect(), props: c.props.iter().chain(&c.wheels).map(|q| q.at_rest()).collect() })
         })
         .collect();
     let mut people = s.people.clone();
@@ -202,8 +265,12 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
         p.at = a.pos.into();
         p.yaw = a.yaw;
     }
+    // (and nobody is put away sitting in the road at forty)
+    if let Some(at) = st.beside_you() {
+        people[PLAYER as usize].at = at.into();
+    }
     Copy_ {
-        card: Card { version: VERSION, name: name.into(), seed: s.seed, who: if me.alive() { me.name() } else { "nobody, yet".into() }, when: format!("{}, {}", s.clock.date(), s.clock.clock()), people: s.count(), lore },
+        card: Card { version: if s.land.map.old { 1 } else { VERSION }, name: name.into(), seed: s.seed, who: if me.alive() { me.name() } else { "nobody, yet".into() }, when: format!("{}, {}", s.clock.date(), s.clock.clock()), people: s.count(), lore },
         history: s.land.history.clone(),
         people,
         lots: s.lots.iter().map(|(k, v)| (*k, v.clone())).collect(),
@@ -217,7 +284,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
                 let r = s.land.rising.read();
                 for (ti, t) in v.iter_mut().enumerate() {
                     for q in &mut t.sites {
-                        q.laid = r.get(&(ti as u16, q.lot)).map_or(vec![], |r| r.laid.iter().enumerate().filter(|b| *b.1).map(|b| b.0 as u32).collect());
+                        q.put_away(r.get(&(ti as u16, q.lot)));
                     }
                 }
                 v
@@ -245,7 +312,6 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             next_room: s.next_room,
             grades: st.grades.iter().map(|(k, v)| (*k, *v)).collect(),
             strains: s.strains.clone(),
-            been: s.been.clone(),
             sown: st.sown.iter().map(|(k, v)| (*k, *v)).collect(),
             beds: st.beds.clone(),
             notices: s.notices.clone(),
@@ -260,9 +326,35 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             creative: st.creative,
             decree: s.decree,
             gifts: st.gifts,
+            councils: s.councils.clone(),
+            surveyors: s.surveyors.clone(),
+            made_do: s.land.made_do.read().iter().map(|(k, v)| (*k, v.clone())).collect(),
+            care: s.land.care.read().iter().map(|(k, v)| (*k, *v)).collect(),
+            mine: s.mine.iter().copied().collect(),
+            away: s.away.iter().map(|(k, v)| (*k, v.clone())).collect(),
+            fetching: s.fetching.iter().map(|(k, v)| (*k, *v)).collect(),
+            parties: s.parties.clone(),
+            pitched: st.pitched.iter().map(|(k, v)| (*k, v.clone())).collect(),
+            treks: s.treks.clone(),
+            lost: s.lost.clone(),
+            next_trek: s.next_trek,
+            next_find: s.next_find,
+            camps: s.camps.clone(),
+            whispers: s.whispers.clone(),
+            tracks: s.tracks.iter().map(|(k, v)| (*k, *v)).collect(),
+            journals: s.journals.clone(),
+            pacts: s.pacts.iter().map(|(k, v)| (*k, *v)).collect(),
+            nose: Some(s.nose.clone()),
+            back_since: s.back_since.iter().map(|(k, v)| (*k, *v)).collect(),
+            told: s.told.clone(),
+            bearings: s.bearings.clone(),
+            wide: MAP as u32,
+            fleet: s.fleet.ledger(),
         },
         land,
-        towns: s.land.towns.clone(),
+        map: atlas::Survey::of(&s.land),
+        edition: s.land.edition(),
+        weather: None,
     }
 }
 
@@ -272,6 +364,8 @@ pub struct Keeper {
     pub dir: PathBuf,
     wrote: FxHashMap<Id, (u64, PathBuf)>,
     chronicle: u64,
+    /// which edition of the map is on disk, if this keeper put it there
+    drawn: Option<u32>,
 }
 
 fn write(p: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -306,21 +400,25 @@ impl Keeper {
     /// Write a copy out. Returns how many people had changed.
     pub fn write(&mut self, c: &Copy_) -> Result<usize, String> {
         fs::create_dir_all(&self.dir).map_err(|e| format!("{}: {e}", self.dir.display()))?;
-        let h = text(&*c.history)?;
+        let h = text(&c.history.until(c.map.towns.len()))?;
         let k = hash_str(1, &String::from_utf8_lossy(&h));
         if k != self.chronicle {
             write(&self.dir.join("history.json"), &h)?;
             self.chronicle = k;
         }
-        // towns do not move: once is enough
+        // towns do not move: once is enough, until somebody adds to one
         let atlas = self.dir.join("towns.lz4");
-        if !atlas.exists() {
-            write(&atlas, &atlas::write(c.towns.iter().map(|t| &**t))?)?;
+        if !atlas.exists() || self.drawn.unwrap_or(0) != c.edition {
+            write(&atlas, &atlas::write(&c.map)?)?;
+            self.drawn = Some(c.edition);
         }
         write(&self.dir.join("society.json"), &text(&c.books)?)?;
         write(&self.dir.join("economy.json"), &text(&c.lots)?)?;
         let land = bincode::serialize(&c.land).map_err(|e| e.to_string())?;
         write(&self.dir.join("land.bin"), &lz4_flex::compress_prepend_size(&land))?;
+        if let Some(w) = &c.weather {
+            write(&self.dir.join("weather.lz4"), &lz4_flex::compress_prepend_size(&text(w)?))?;
+        }
         let mut n = 0;
         for p in &c.people {
             if p.id == 0 {
@@ -361,9 +459,19 @@ impl Keeper {
     pub fn land(&self, map: Arc<Map>, say: &(dyn Fn(&str, f32) + Sync)) -> Result<Land, String> {
         let h = self.history()?;
         match fs::read(self.dir.join("towns.lz4")) {
-            Ok(b) => Land::again(map, h, atlas::read(&b)?),
+            Ok(b) => {
+                let (towns, roads) = atlas::read(&b)?;
+                Land::again(map, h, towns, roads)
+            }
             Err(_) => Ok(Land::settle(map, h, say)),
         }
+    }
+
+    /// The weather as it was left. A world put away before it was kept, or one on another size of map,
+    /// gets a new sky.
+    pub fn weather(&self) -> Option<Weather> {
+        let b = lz4_flex::decompress_size_prepended(&fs::read(self.dir.join("weather.lz4")).ok()?).ok()?;
+        serde_json::from_slice::<Weather>(&b).ok().filter(Weather::whole)
     }
 
     /// Everybody, from their own files.
@@ -434,6 +542,8 @@ impl Keeper {
         }
         // plots built on since the beginning are no longer empty
         *land.gone.lock() = b.gone.into_iter().collect();
+        *land.made_do.write() = b.made_do.into_iter().collect();
+        *land.care.write() = b.care.into_iter().collect();
         let mut soc = Society::restore(land, b.clock, people, lots, card.seed, b.errands);
         soc.nets = b.nets;
         // (minds put away before there were as many senses, or as many things to want)
@@ -441,9 +551,24 @@ impl Keeper {
         if b.eyes.len() == soc.eyes.len() {
             soc.eyes = b.eyes;
         }
+        if b.councils.len() == soc.councils.len() && b.surveyors.len() == soc.surveyors.len() {
+            (soc.councils, soc.surveyors) = (b.councils, b.surveyors);
+        }
+        (soc.mine, soc.away, soc.fetching) = (b.mine.into_iter().collect(), b.away.into_iter().collect(), b.fetching.into_iter().collect());
+        soc.parties = b.parties;
+        (soc.treks, soc.lost, soc.next_trek, soc.next_find, soc.camps, soc.whispers, soc.journals) = (b.treks, b.lost, b.next_trek, b.next_find, b.camps, b.whispers, b.journals);
+        (soc.tracks, soc.pacts) = (b.tracks.into_iter().collect(), b.pacts.into_iter().collect());
+        (soc.back_since, soc.told, soc.bearings) = (b.back_since.into_iter().collect(), b.told, b.bearings);
+        if let Some(n) = b.nose {
+            soc.nose = n;
+        }
         for (t, mut o) in soc.towns.iter_mut().zip(b.towns) {
             // who lives where is worked out afresh; the rest is as it was
             (o.folk, o.uses) = (std::mem::take(&mut t.folk), std::mem::take(&mut t.uses));
+            if o.yard == Default::default() {
+                // (put away before there were yards)
+                o.yard = std::mem::take(&mut t.yard);
+            }
             *t = o;
         }
         soc.raise_sites();
@@ -451,6 +576,7 @@ impl Keeper {
         soc.notable = b.notable;
         soc.known = b.known.into_iter().collect::<FxHashSet<_>>();
         for (i, v) in b.trail {
+            let i = i % b.wide + i / b.wide * MAP as u32;
             if let Some(t) = soc.trail.get_mut(i as usize) {
                 *t = v;
             }
@@ -458,9 +584,14 @@ impl Keeper {
         (soc.owed, soc.owed_t) = (b.owed, b.owed_t);
         soc.culled = b.culled.into_iter().collect();
         soc.strains = b.strains;
-        soc.been = b.been;
         (soc.premises, soc.next_room, soc.fresh) = (b.premises, b.next_room, b.fresh);
         (soc.notices, soc.next_notice, soc.kills) = (b.notices, b.next_notice, b.kills.into_iter().collect());
+        if b.fleet.stocked {
+            soc.fleet = crate::life::drive::Fleet::restore(b.fleet);
+        } else {
+            // a world from before anybody owned a cart
+            soc.fleet.stock(&soc.land, &mut soc.people, &soc.clock);
+        }
         let patches: Vec<Patch> = match fs::read(self.dir.join("land.bin")) {
             Ok(v) => lz4_flex::decompress_size_prepended(&v).map_err(|e| e.to_string()).and_then(|v| bincode::deserialize(&v).map_err(|e| e.to_string()))?,
             Err(_) => vec![],
@@ -494,6 +625,7 @@ impl Keeper {
         st.bonds = b.bonds.into_iter().collect();
         (st.offers, st.next_offer, st.messages) = (b.offers, b.next_offer, b.messages);
         st.brain.library = b.library;
+        st.pitched = b.pitched.into_iter().collect();
         st.grades = b.grades.into_iter().collect();
         (st.sown, st.beds) = (b.sown.into_iter().collect(), b.beds);
         // those in capsules are nowhere, and the diary is to leave them be
@@ -507,11 +639,6 @@ impl Keeper {
         st.soc.decree = b.decree;
         (st.canister, st.leashes, st.creative, st.gifts) = (b.canister, b.leashes, b.creative, b.gifts);
         st.welcome();
-        if st.soc.been.is_empty() {
-            // begun before anybody kept note of it: they know at least the town they live in
-            let home = st.soc.p(PLAYER).town;
-            st.soc.been.push(home);
-        }
         Ok(st)
     }
 }
@@ -565,12 +692,31 @@ mod tests {
             st.soc.towns[town as usize].book.push(Charge { who: 9001, act: Deed::Stole, to: 0, when: now, at, by: 4000, filed: now, price: 12.0, done: false });
         }
         (st.creative, st.soc.decree.sated) = (true, true);
+        // a cart that has been about, a bicycle that is no more, and a boat among the furniture
+        let mine = st.soc.fleet.all.values().find(|v| v.spec().cargo > 9 && v.owner > PLAYER).map(|v| v.id).expect("a cart");
+        st.soc.fleet.give(mine, PLAYER);
+        {
+            let v = st.soc.fleet.get_mut(mine).expect("still");
+            (v.pos, v.far, v.harm.front, v.harm.lamps) = (Vec3::new(12.5, 70.0, -8.25), 375.0, 0.5, 1);
+            v.unpack().give(crate::life::item::SCRAP, 7);
+        }
+        let lost = st.soc.fleet.all.values().find(|v| v.make == crate::life::drive::Make::Bicycle).map(|v| v.id).expect("a bicycle");
+        st.soc.fleet.scrap(lost);
+        let boat = crate::world::props::Prop { id: 0x8000_0005, kind: crate::world::props::p::BOAT, pos: [100.5, 71.0, -90.5], yaw: 0.5, culture: 7, tier: 1, seed: 9, fill: 0.0, owner: 0 };
+        st.store.col(3, -4).expect("there").write().props.push(boat.clone());
+        let fleet = (st.soc.fleet.all.len(), st.soc.fleet.trips.len());
+        assert!(fleet.0 > 500 && fleet.1 > 0);
         let t = std::time::Instant::now();
         // and one who knows somebody twice, as people did in worlds begun some time ago
         let twice = { let t = st.soc.p(4000).ties[0]; crate::life::person::Tie { kin: crate::life::person::Kin::Friend, like: -0.9, ..t } };
         st.soc.p_mut(4000).ties.push(twice);
-        let c = copy(&st, "Oakacre", false);
+        let mut c = copy(&st, "Oakacre", false);
         eprintln!("copied in {:?}", t.elapsed());
+        assert_eq!(c.card.version, VERSION, "a new world stands on new ground");
+        let mut sky = Weather::new(&st.soc.land.map);
+        sky.spin_up(&st.soc.clock);
+        sky.snow[77] = 1.25;
+        c.weather = Some(sky);
         let mut k = Keeper::new(&dir);
         let t = std::time::Instant::now();
         let n = k.write(&c).expect("written");
@@ -580,6 +726,8 @@ mod tests {
 
         let mut k2 = Keeper::new(&dir);
         assert_eq!(k2.card().expect("a card"), c.card);
+        let sky = k2.weather().expect("the weather was kept");
+        assert_eq!((sky.snow[77], &sky.temp), (1.25, &c.weather.as_ref().expect("put there above").temp));
         let store = Arc::new(Store::default());
         let t = std::time::Instant::now();
         let mut s2 = k2.open(land, store.clone()).expect("opened");
@@ -592,9 +740,18 @@ mod tests {
             assert_eq!(st.soc.errands[id as usize], s2.soc.errands[id as usize]);
         }
         assert_eq!(store.get(3 * 32 + 5, 70, -4 * 32 + 6), Some(crate::world::block::st(OAK, 3)));
+        {
+            let f = &s2.soc.fleet;
+            assert_eq!((f.all.len(), f.trips.len()), fleet);
+            let (a, b) = (st.soc.fleet.get(mine).expect("the old one"), f.get(mine).expect("the same cart"));
+            assert_eq!((a.make, a.pos, a.far, a.harm, a.owner, a.cargo.count(crate::life::item::SCRAP), a.title()), (b.make, b.pos, b.far, b.harm, b.owner, b.cargo.count(crate::life::item::SCRAP), b.title()));
+            assert!(f.of(PLAYER) == [mine] && f.get(lost).is_none() && f.gone.contains(&lost));
+            // the boat is a boat again, and nobody's furniture
+            let c = store.col(3, -4).expect("kept");
+            assert!(c.read().props.iter().all(|q| q.kind != crate::world::props::p::BOAT) && c.read().wheels.iter().any(|q| q.id == boat.id && q.kind == boat.kind));
+        }
         assert!(store.col(9, 9).is_none(), "untouched ground is not kept");
         assert_eq!(s2.chests.len(), 1);
-        assert_eq!(s2.soc.been, [s2.soc.p(PLAYER).town], "nobody kept note of where they had been; they know where they live");
         assert_eq!(s2.herd.iter().map(|c| (c.id, c.owner)).collect::<Vec<_>>(), [(cow, PLAYER)], "the cow is kept, the machine is not");
         assert_eq!(s2.herd[0].genes, st.herd[0].genes);
         assert!(s2.ropes.len() == 1 && s2.ropes[0].chain);

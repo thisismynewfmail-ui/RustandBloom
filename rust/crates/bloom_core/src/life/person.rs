@@ -92,6 +92,8 @@ pub enum Deed {
     Told,
     /// robbed to their face
     Robbed,
+    /// drove something of theirs into the ground, or something else into it
+    Wrecked,
 }
 impl Deed {
     /// How it leaves people feeling about whoever did it, and how much it is worth telling.
@@ -117,6 +119,7 @@ impl Deed {
             Deed::Wonder | Deed::Nightmare => (0.0, 0.5),
             Deed::Seized => (-0.9, 0.95),
             Deed::Robbed => (-0.6, 0.7),
+            Deed::Wrecked => (-0.35, 0.45),
             Deed::Escaped => (0.0, 0.8),
             Deed::Told => (-0.05, 0.2),
             _ => (0.02, 0.08),
@@ -131,7 +134,7 @@ impl Deed {
             Deed::Fled => "ran from", Deed::Fought => "fought", Deed::Won => "beat", Deed::Lost => "lost to", Deed::Vanished => "was the last to see", Deed::Machine => "saw a machine take",
             Deed::Trespass => "broke in on", Deed::Begged => "begged from", Deed::Danced => "danced with", Deed::Prayed => "prayed for", Deed::Drunk => "drank with", Deed::Confided => "confided in",
             Deed::Lied => "lied to", Deed::Joined => "went off with", Deed::Paid => "paid", Deed::Praised => "praised", Deed::Shocked => "used a baton on", Deed::Explored => "explored with",
-            Deed::Wonder => "marvelled with", Deed::Nightmare => "dreamed of", Deed::Seized => "held captive", Deed::Escaped => "got away from", Deed::Told => "told the watch about", Deed::Robbed => "robbed",
+            Deed::Wonder => "marvelled with", Deed::Nightmare => "dreamed of", Deed::Seized => "held captive", Deed::Escaped => "got away from", Deed::Told => "told the watch about", Deed::Wrecked => "drove into something belonging to", Deed::Robbed => "robbed",
         }
     }
 }
@@ -474,6 +477,10 @@ impl Person {
     }
     pub fn pheno(&mut self) -> Arc<Pheno> {
         self.pheno.get_or_insert_with(|| Arc::new(Pheno::of(&self.genome))).clone()
+    }
+    /// The same, for whoever is only looking.
+    pub fn nature(&self) -> Arc<Pheno> {
+        self.pheno.clone().unwrap_or_else(|| Arc::new(Pheno::of(&self.genome)))
     }
     pub fn has_tag(&self, t: &str) -> bool {
         self.tags.iter().any(|x| x == t)

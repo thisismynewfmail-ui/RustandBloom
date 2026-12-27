@@ -148,13 +148,19 @@ pub struct Creature {
     pub strike: f32,
     /// how far it keeps to its pen; below nought it follows its owner about
     pub pen: f32,
+    /// what it is harnessed to, if anything: it goes where that goes
+    #[serde(default, skip_serializing_if = "loose")]
+    pub hitch: u32,
+}
+fn loose(h: &u32) -> bool {
+    *h == 0
 }
 impl Creature {
     /// Stands in the herd's list while the real one is thinking.
     fn nothing() -> Creature {
         Creature {
             id: 0, kind: 0, pos: Vec3::ZERO, yaw: 0.0, hp: 0.0, urge: Urge::Dead, home: Vec3::ZERO, pack: 0, owner: 0, trust: 0.0, genes: Genome { mat: vec![], pat: vec![], dev: 0, male: false, mt: 0, y: 0 }, born: 0.0, name: String::new(),
-            fed: 0.0, young: None, vel: Vec3::ZERO, coat: None, touch: Touch::default(), t: 0.0, cool: 0.0, stun: 0.0, goal: None, look: Vec3::ZERO, grab: 0, strike: 0.0, pen: 0.0,
+            fed: 0.0, young: None, vel: Vec3::ZERO, coat: None, touch: Touch::default(), t: 0.0, cool: 0.0, stun: 0.0, goal: None, look: Vec3::ZERO, grab: 0, strike: 0.0, pen: 0.0, hitch: 0,
         }
     }
     pub fn kind(&self) -> &'static Kind {
@@ -230,7 +236,7 @@ impl Stage {
         let c = Creature {
             id, kind: k, pos, yaw: r.range(-3.1, 3.1), hp: q.hp, urge: if q.machine { Urge::Scan } else { Urge::Graze }, home: pos, pack: seed as u32 | 1, owner: 0, trust: 0.0, genes,
             born: self.soc.clock.t - r.range(4.0, 160.0) as f64 * DAY, name: String::new(), fed: r.range(0.4, 1.0), young: None, vel: Vec3::ZERO, coat: None, touch: Touch::default(), t: r.range(0.0, 4.0), cool: 0.0, stun: 0.0,
-            goal: None, look: pos + Vec3::Y, grab: 0, strike: 0.0, pen: 0.0,
+            goal: None, look: pos + Vec3::Y, grab: 0, strike: 0.0, pen: 0.0, hitch: 0,
         };
         self.herd.push(c);
         id
@@ -242,7 +248,7 @@ impl Stage {
         let now = self.soc.clock.t;
         let night = self.soc.clock.is_night();
         let far = |p: Vec3| (p.x - c.x).hypot(p.z - c.z);
-        self.herd.retain(|b| b.owner == PLAYER || far(b.pos) < 128.0 && (b.alive() || b.t < 240.0));
+        self.herd.retain(|b| b.owner == PLAYER || far(b.pos) < 128.0 && (b.alive() && b.hitch == 0 || b.hitch != 0 && self.soc.fleet.get(b.hitch).is_some_and(|v| v.team.contains(&b.id)) || !b.alive() && b.t < 240.0));
         let here: rustc_hash::FxHashSet<Id> = self.herd.iter().map(|b| b.id).collect();
         self.pens.retain(|_, v| {
             v.retain(|i| here.contains(i));
@@ -297,7 +303,7 @@ impl Stage {
                 continue;
             }
             let mut r = Rng::new(hash(self.soc.seed, &[t.place as i64, li as i64, 0xFA2]));
-            let list: &[u8] = match l.order.arch {
+            let list: &[u8] = match crate::civ::arch::kin(l.order.arch) {
                 BARN | PASTURE => [&[COW][..], &[SHEEP], &[SHEEP], &[GOAT], &[PIG]][r.below(5)],
                 COOP => &[HEN],
                 STABLE => &[HORSE],
@@ -389,6 +395,16 @@ impl Stage {
         let tick = (self.time * 20.0) as u32 + ix as u32;
         let mut want = Vec3::ZERO;
         let mut speed = 0.0;
+        if c.hitch != 0 && c.alive() {
+            // between the shafts there is nowhere to go but where the cart goes
+            let up = Vec3::Y * q.size[1] * size * if c.vel.length_squared() > 0.3 { 0.75 } else { 0.55 };
+            c.look = c.pos + dir_of(c.yaw + (self.time * 0.31 + c.id as f32).sin() * 0.4) * 3.0 + up;
+            c.urge = if c.vel.length_squared() > 0.3 { Urge::Roam } else { Urge::Graze };
+            if self.soc.fleet.get(c.hitch).is_none_or(|v| v.m.asleep) {
+                c.vel = Vec3::ZERO;
+            }
+            return;
+        }
         if c.alive() && c.stun <= 0.0 {
             if tick % 6 == 0 {
                 self.instinct(c, night);
@@ -732,6 +748,7 @@ impl Stage {
 
     fn take_hold(&mut self, c: &mut Creature, who: Id) {
         c.grab = who;
+        self.pluck(who);
         c.urge = Urge::Haul;
         c.t = 0.0;
         self.events.push(Event::Sound { name: "groan", at: c.pos + Vec3::Y * 3.0, loud: 1.0 });

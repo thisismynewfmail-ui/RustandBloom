@@ -5,6 +5,7 @@
 
 use bloom_core::body::build::PersonLook;
 use bloom_core::life::beast::Shape;
+use bloom_core::life::drive::{Shape as Vehicle, Vid};
 use bloom_core::life::leash::Tether;
 use bloom_core::life::person::Id;
 use bloom_core::life::stage::{Event, Puppet, Stage, You};
@@ -30,6 +31,11 @@ pub struct Out {
     pub tethers: Vec<Tether>,
     /// who is in the canister, in order
     pub kept: Vec<Id>,
+    /// vehicles that have moved or changed since they were last fetched, and all that are there
+    pub wheels: FxHashMap<Vid, Vehicle>,
+    pub yard: Vec<Vid>,
+    /// what the player sits in, and in which seat
+    pub ride: Option<(Vid, usize)>,
     /// milliseconds the last steps took, smoothed
     pub ms: f32,
 }
@@ -136,8 +142,22 @@ impl Sim {
         } else {
             sent.retain(|k, _| st.at.contains_key(k) || kept.contains(k));
         }
+        let near = st.soc.fleet.near.clone();
+        let mut wheels = vec![];
+        let mut yard = Vec::with_capacity(near.len());
+        for id in near {
+            let Some(v) = st.soc.fleet.get_mut(id).filter(|v| v.placed) else { continue };
+            yard.push(id);
+            if v.news || !v.m.asleep {
+                wheels.push((id, v.shape()));
+                v.news = false;
+            }
+        }
+        let ride = st.ridden();
         let ms = t0.elapsed().as_secs_f32() * 1e3;
         let mut o = self.out.lock();
+        o.wheels.extend(wheels);
+        (o.yard, o.ride) = (yard, ride);
         o.seq += 1;
         o.puppets = v;
         o.beasts = beasts;

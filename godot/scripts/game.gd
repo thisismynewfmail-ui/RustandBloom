@@ -5,7 +5,7 @@ extends Node
 const SCREENS := {
 	"title": "res://scripts/ui/title.gd", "bag": "res://scripts/ui/bag.gd", "meet": "res://scripts/ui/meet.gd", "person": "res://scripts/ui/person.gd", "pages": "res://scripts/ui/pages.gd",
 	"pause": "res://scripts/ui/pause.gd", "settings": "res://scripts/ui/settings.gd", "map": "res://scripts/ui/map.gd", "market": "res://scripts/ui/market.gd", "admin": "res://scripts/ui/admin.gd",
-	"sleep": "res://scripts/ui/rest.gd", "death": "res://scripts/ui/death.gd", "help": "res://scripts/ui/help.gd", "journey": "res://scripts/ui/journey.gd", "say": "res://scripts/ui/say.gd",
+	"sleep": "res://scripts/ui/rest.gd", "death": "res://scripts/ui/death.gd", "help": "res://scripts/ui/help.gd", "say": "res://scripts/ui/say.gd",
 }
 
 var world: BloomWorld
@@ -102,6 +102,9 @@ func leave() -> void:
 ## Put the world away. It goes on living while it is written down.
 func keep(wait := false) -> void:
 	if not playing or folder == "" or (args.has("shot") and not args.has("trip")):
+		return
+	if world.travelling().get("on", false):
+		# nobody is anywhere just now: when they get there
 		return
 	while world.saving() == "busy":
 		await get_tree().process_frame
@@ -450,6 +453,9 @@ func _input(e: InputEvent) -> void:
 		creative(not hud.me.get("creative", false))
 	elif e.is_action("capsule") and hud.me.get("creative", false):
 		capsule(e.shift_pressed)
+	elif e.is_action("chase") and not player.ride.is_empty():
+		# (on foot the same key is for something else)
+		player.chase()
 	elif e.is_action("vitals"):
 		vitals()
 		sound("click", 0.4)
@@ -473,11 +479,11 @@ const KEYS := {
 }
 
 
-## Once for the numbers, twice for somebody's nerves, three times for none of it.
+## Once for the numbers, twice for somebody's nerves, three times for what the place is building and why, and
+## a fourth for none of it.
 func _debug() -> void:
 	if overlay:
-		if not overlay.full:
-			overlay.full = true
+		if overlay.deeper():
 			return
 		overlay.queue_free()
 		overlay = null
@@ -561,6 +567,9 @@ func outcome(d: Dictionary) -> void:
 	elif d.has("sleep"):
 		open("sleep")
 	elif d.has("map"):
+		var n: int = world.map_unfold()
+		if n > 0:
+			hud.toast("You compare your map with the one on somebody's wall. %s now." % ("One more place is on it" if n == 1 else "%d more places are on it" % n), "word", "atlas")
 		open("map")
 	elif d.has("phone"):
 		open("pages", {"page": "phone"})
@@ -750,6 +759,10 @@ func _photograph() -> void:
 			world.player_at(world.settle(h * Vector3(1, 0, 1) + d.normalized().rotated(Vector3.UP, 0.25) * (1.0 + back * (k + 1) / 3.0) + Vector3(0, from.y, 0)))
 			player.look_at_point(h - Vector3(0, float(args.get("low", "0.35")), 0))
 			await _linger(0.8)
+	if args.has("street"):
+		await _by_the_road()
+	if args.has("ride"):
+		await _in_the_saddle()
 	if args.has("wait"):
 		# let it run: `wait=4` seconds of life
 		var g0 := Time.get_ticks_msec()
@@ -800,9 +813,67 @@ func _photograph() -> void:
 	get_tree().quit()
 
 
+## On the pavement of a street at least `street=7` metres wide, looking along it, until `carts=2` of them go
+## by or `for=40` seconds are over. `off` from the kerb, `up` from the ground, `look` to the side.
+func _by_the_road() -> void:
+	var way: Dictionary = world.road_near(world.player_spot(), float(args["street"]))
+	if way.is_empty():
+		return
+	var along := Vector3(-sin(way["yaw"]), 0, -cos(way["yaw"])) * (-1.0 if args.has("other") else 1.0)
+	var at: Vector3 = way["at"] + along.cross(Vector3.UP) * (way["wide"] * 0.5 + float(args.get("off", "0.6"))) + Vector3(0, float(args.get("up", "0.5")), 0)
+	print("a street ", way["wide"], " m wide at ", way["at"])
+	world.god(true)
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < float(args.get("for", "40")) * 1000.0:
+		world.player_at(at)
+		player.look_at_point(player.cam.global_position + along.rotated(Vector3.UP, deg_to_rad(float(args.get("look", "18")))) + Vector3(0, tan(deg_to_rad(float(args.get("pitch", "-4")))), 0))
+		await get_tree().process_frame
+		if Time.get_ticks_msec() - t0 > 8000 and world.frame(0.0, player.cam.global_position) == 0:
+			var n := 0
+			for m in world.rolling(player.cam.global_position):
+				var p: Vector3 = m["at"]
+				if player.cam.global_position.distance_to(p) < float(args.get("near", "34")) and player.cam.is_position_in_frustum(p):
+					n += 1
+			if n >= int(args.get("carts", "2")):
+				print(n, " of them")
+				return
+
+
+## A seat in something: `ride=coach` (or `like` whatever people have here), `lantern`, `go=2` seconds
+## onward, `chase` to see it from behind, `side=30` to look so far to the left.
+func _in_the_saddle() -> void:
+	var way: Dictionary = world.road_near(world.player_spot(), float(args.get("wide", "5")))
+	var at: Vector3 = way.get("at", world.player_spot())
+	if not way.is_empty():
+		player.yaw = way["yaw"] + (PI if args.has("other") else 0.0)
+		print("a road ", way["wide"], " m wide at ", at)
+	world.player_at(at + Vector3(0, 1, 0))
+	await _linger(2.0)
+	at = world.settle(at)
+	var make: String = String(args["ride"]).replace("_", " ")
+	var id: int = world.loose_wheels(make, at, player.yaw, int(args.get("culture", "0")), int(args.get("tier", "2")), int(args.get("paint", "7")))
+	await _linger(1.0)
+	print("aboard: ", world.climb_in(id, int(args.get("seat", "0"))), ", at ", world.wheels_near(at, "").get("at", Vector3.ZERO))
+	await _linger(1.0)
+	if args.has("lantern"):
+		world.player_lantern()
+	if args.has("chase"):
+		player.third = int(args["chase"])
+	if args.has("go"):
+		Input.action_press("forward")
+		await get_tree().create_timer(float(args["go"])).timeout
+		Input.action_release("forward")
+	if args.has("turn"):
+		Input.action_press("left" if float(args["turn"]) > 0.0 else "right")
+	player.yaw += deg_to_rad(float(args.get("side", "0")))
+	player.pitch = deg_to_rad(float(args.get("pitch", "-4")))
+
+
 ## Many screens in one go: `tour=bag,meet,talk,...`, each saved beside the first.
 func _tour() -> void:
 	var id: int = world.who_near(int(args.get("near", "0")))
+	# (windows are photographed a good deal quicker with nothing going on behind them)
+	_blind(args.has("blind"))
 	for t in String(args["tour"]).split(","):
 		var p := t.split(":")
 		var n := p[0]
@@ -820,7 +891,8 @@ func _tour() -> void:
 			o["with"] = id
 		if n == "debug":
 			_debug()
-			overlay.full = not o.has("half")
+			overlay.full = not o.has("half") and not o.has("town")
+			overlay.town = o.has("town")
 		elif n != "none":
 			open(n, o)
 		var t0 := Time.get_ticks_msec()

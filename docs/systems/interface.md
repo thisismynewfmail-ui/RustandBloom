@@ -225,7 +225,7 @@ street as over the continent. `chart::plan` lays streets and houses on it (`Hous
 
 * The large map asks for a piece with `map_chart`, on a thread, and for the houses with `town_plan`. The names, plates and
   legend are laid over it by `godot/scripts/ui/map.gd`, which keeps them from covering one another. Going somewhere from
-  there: [travelling](travelling.md).
+  there: [the map](map.md).
 * The small one (`mini_draw`, `mini_drawn`) is a larger picture than its glass, made ahead of time on a thread and slid
   along as one walks, so that one never comes to the edge of it.
 

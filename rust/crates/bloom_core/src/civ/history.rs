@@ -5,6 +5,7 @@
 //! often a town is simply empty one morning. What survives is the world the player
 //! walks into, and what is remembered becomes its books and gossip.
 
+use super::grow::Grow;
 use super::names;
 use super::style::*;
 use crate::rng::{hash, Rng};
@@ -91,12 +92,15 @@ pub struct Crafts {
 #[derive(Clone, Serialize, Deserialize)]
 pub struct History {
     pub seed: u64,
-    pub places: Vec<Settlement>,
+    pub places: Grow<Settlement>,
     pub events: Vec<Event>,
     pub crafts: [Crafts; 9],
     /// -1 blood feud .. 1 friendship
     pub ties: [[f32; 9]; 9],
     pub rulers: Vec<(u8, String, i64)>,
+    /// what has happened since the story began
+    #[serde(default)]
+    pub since: Grow<Event>,
     /// what a language model has added to it, if one was asked
     #[serde(default)]
     pub lore: crate::llm::lore::Lore,
@@ -106,12 +110,13 @@ pub struct History {
 fn suits(m: &Map, c: u8, x: i32, z: i32) -> f32 {
     let i = mi(x, z);
     let h = m.h[i];
-    if h <= SEA + 1.0 || h > 150.0 || m.lake[i] > 0.0 {
+    let high = if matches!(c, DEEP | GRAU | YUKI) { 188.0 } else { 150.0 };
+    if h <= SEA + 1.0 || h > high || m.lake[i] > 0.0 || m.sight_at(x * 32 + 16, z * 32 + 16, 150).is_some() {
         return -9.0;
     }
     let b = Biome::from_u8(m.biome[i]);
     let near = |r: i32, f: &dyn Fn(usize) -> bool| (-r..=r).any(|a| (-r..=r).any(|q| f(mi(x + a, z + q))));
-    let water = near(3, &|j| m.flow[j] > 95.0 || m.lake[j] > 0.0) as u8 as f32;
+    let water = near(3, &|j| !m.near[j].is_empty() || m.lake[j] > 0.0) as u8 as f32;
     let coast = near(3, &|j| m.h[j] <= SEA) as u8 as f32;
     let flat = 1.0 - m.rough[i];
     let hill = ((h - 80.0) / 50.0).clamp(0.0, 1.0);
@@ -120,16 +125,16 @@ fn suits(m: &Map, c: u8, x: i32, z: i32) -> f32 {
     // steep ground suits nobody, though some mind it less
     let steep = (0..4).map(|d| (m.h[mi(x + [0, 1, 0, -1][d], z + [-1, 0, 1, 0][d])] - h).abs()).fold(0.0f32, f32::max);
     let s = match c {
-        HEARTH => like(&[Meadow, Lavender, Steppe]) * 1.4 + like(&[Oakwood, Birchwood]) * 0.8 + water + flat * 0.8,
-        CROWN => like(&[Meadow, Lavender, Oakwood, CherryGrove]) + water * 1.3 + flat * 0.7 + coast * 0.3,
-        METRO => coast * 1.2 + water + flat * 1.6 + like(&[Meadow, Steppe, Oakwood, Birchwood]) * 0.6,
-        KURO => coast * 1.6 + like(&[Marsh, Darkwood, Meadow, PalmCoast]) * 0.8 + flat * 1.2 + water * 0.5,
-        GRAU => like(&[Darkwood, MapleWood, Taiga]) * 1.4 + hill * 1.6 + like(&[Alpine]) * 0.5,
-        YUKI => like(&[SnowTaiga, Taiga, CherryGrove]) * 1.8 + hill * 0.8 + water * 0.4,
-        DEEP => m.rough[i] * 1.8 + hill * 1.0 + like(&[Alpine, Badlands, Taiga]) * 0.8,
-        SALT => coast * 3.0 + like(&[Beach, Marsh, PalmCoast]) * 0.6,
-        _ => like(&[Desert, Badlands]) * 2.2 + like(&[Steppe, PalmCoast]) * 0.7 + water * 1.2,
-    };
+        HEARTH => like(&[Meadow, Lavender, Steppe, FlowerSea, OliveHills]) * 1.4 + like(&[Oakwood, Birchwood, Heath]) * 0.8 + water + flat * 0.8,
+        CROWN => like(&[Meadow, Lavender, Oakwood, CherryGrove, OliveHills, Jacaranda, GoldenWood]) + water * 1.3 + flat * 0.7 + coast * 0.3,
+        METRO => coast * 1.2 + water + flat * 1.6 + like(&[Meadow, Steppe, Oakwood, Birchwood, Savanna, OliveHills]) * 0.6,
+        KURO => coast * 1.6 + like(&[Marsh, Darkwood, Meadow, PalmCoast, Bamboo, Mangrove, Rustfields]) * 0.8 + flat * 1.2 + water * 0.5,
+        GRAU => like(&[Darkwood, MapleWood, Taiga, GoldenWood, Pinewood, Redwood]) * 1.4 + hill * 1.6 + like(&[Alpine, Heath]) * 0.5,
+        YUKI => like(&[SnowTaiga, Taiga, CherryGrove, Pinewood, Tundra, Bamboo]) * 1.8 + hill * 0.8 + water * 0.4,
+        DEEP => m.rough[i] * 2.4 + hill * 1.0 + like(&[Alpine, Badlands, Taiga, Heath, Volcanic]) * 0.8,
+        SALT => coast * 3.0 + like(&[Beach, Marsh, PalmCoast, Mangrove]) * 0.6,
+        _ => like(&[Desert, Badlands]) * 2.2 + like(&[Savanna, SaltFlat]) * 1.2 + like(&[Steppe, PalmCoast, OliveHills]) * 0.7 + water * 1.2,
+    } - if b == Blight { 6.0 } else { 0.0 };
     // nobody grows long suppers in the permafrost: the yearly mean each people is used to
     let (lo, hi) = match c {
         HEARTH => (7.0, 16.0),
@@ -154,13 +159,46 @@ fn suits(m: &Map, c: u8, x: i32, z: i32) -> f32 {
     }
     let share = wet as f32 / 49.0;
     let allow = if matches!(c, METRO | KURO | SALT) { 0.36 } else { 0.10 };
-    s - (steep - 4.0).max(0.0) * 0.16 - (share - allow).max(0.0) * 9.0
+    // nor does anybody start in the middle of a bog, or among cliffs, who can see firm ground from there
+    let firm = near_mean(m, x, z, |j| m.bog[j] + if matches!(c, OSSU | DEEP) { 0.0 } else { m.mesa[j] });
+    s - (steep - 4.0).max(0.0) * 0.16 - (share - allow).max(0.0) * 9.0 - firm * 3.2
+}
+/// Walk the ground itself before the first stone is laid: is the middle dry, and most of what lies
+/// within `reach` metres of it?
+fn room(m: &Map, c: u8, x: i32, z: i32, reach: i32) -> bool {
+    let dry = |a: i32, b: i32| {
+        let (h, w) = m.ground((x * 32 + 16 + a) as f32, (z * 32 + 16 + b) as f32);
+        h >= w || m.bog[mi(x, z)] > 0.3 && w > SEA + 0.5
+    };
+    let mut all = 0;
+    for b in -4..=4 {
+        for a in -4..=4 {
+            all += dry(a * reach / 4, b * reach / 4) as i32;
+        }
+    }
+    // (a great city wants more of it than a fishing village does)
+    let need = match c { SALT => if reach > 100 { 54 } else { 40 }, METRO | KURO => if reach > 100 { 63 } else { 40 }, _ => if reach > 100 { 68 } else { 54 } };
+    all >= need && [(0, 0), (9, 0), (-9, 0), (0, 9), (0, -9)].iter().all(|(a, b)| dry(*a, *b))
+}
+fn near_mean(m: &Map, x: i32, z: i32, f: impl Fn(usize) -> f32) -> f32 {
+    if m.bog.is_empty() {
+        return 0.0;
+    }
+    let v = [(0, 0), (3, 0), (-3, 0), (0, 3), (0, -3), (2, 2), (-2, 2), (2, -2), (-2, -2)];
+    v.iter().map(|(a, b)| f(mi(x + a, z + b))).sum::<f32>() / v.len() as f32
 }
 
+/// No more living places than this at once.
+const PLACES: usize = 340;
+
 impl History {
+    /// The chronicle as it stood when there were so many places in it.
+    pub fn until(&self, places: usize) -> History {
+        History { places: self.places.iter().take(places).cloned().collect(), ..self.clone() }
+    }
     pub fn write(map: &Map) -> History {
         let mut r = Rng::new(hash(map.seed, &[0x4157]));
-        let mut h = History { seed: map.seed, places: vec![], events: vec![], crafts: Default::default(), ties: [[0.0; 9]; 9], rulers: vec![], lore: Default::default() };
+        let mut h = History { seed: map.seed, places: Grow::new(), events: vec![], crafts: Default::default(), ties: [[0.0; 9]; 9], rulers: vec![], since: Grow::new(), lore: Default::default() };
         for a in 0..9 {
             for b in 0..a {
                 let v = r.range(-0.35, 0.45);
@@ -170,14 +208,25 @@ impl History {
         }
         // ---- the plantings
         for c in 0..9u8 {
-            let best = (0..2600)
+            let mut best: Vec<_> = (0..9000)
                 .map(|_| {
                     let (x, z) = (r.int(26, MAP - 27), r.int(26, MAP - 27));
-                    let apart = h.places.iter().map(|p| (((p.x / 32 - x).pow(2) + (p.z / 32 - z).pow(2)) as f32).sqrt()).fold(400.0f32, f32::min);
-                    (suits(map, c, x, z) + (apart / 70.0).min(1.0) * 3.0 - if apart < 48.0 { 6.0 } else { 0.0 }, x, z)
+                    let apart = h.places.iter().map(|p| (((p.x / 32 - x).pow(2) + (p.z / 32 - z).pow(2)) as f32).sqrt()).fold(900.0f32, f32::min);
+                    // a seat has dry ground all round it, whatever it can see from the walls
+                    let (mut wet, mut n) = (0, 0);
+                    for b in (-6..=6i32).step_by(2) {
+                        for a in (-6..=6i32).step_by(2) {
+                            let i = mi(x + a, z + b);
+                            n += 1;
+                            wet += (map.h[i] <= SEA || map.lake[i] > 0.0) as i32;
+                        }
+                    }
+                    let wet = (wet as f32 / n as f32 - 0.12).max(0.0);
+                    (suits(map, c, x, z) + (apart / 160.0).min(1.0) * 3.0 - if apart < 105.0 { 6.0 } else { 0.0 } - wet * 14.0, x, z)
                 })
-                .max_by(|a, b| a.0.total_cmp(&b.0));
-            let Some((_, x, z)) = best else { continue };
+                .collect();
+            best.sort_by(|a, b| b.0.total_cmp(&a.0));
+            let Some(&(_, x, z)) = best.iter().take(2500).find(|q| room(map, c, q.1, q.2, 200)).or(best.first()) else { continue };
             let year = r.int(2, 60) as i64;
             let name = if c == METRO { "Meridian".to_string() } else if c == KURO { "Kurogane".into() } else if c == GRAU { "Grauholt".into() } else if c == OSSU { "Ossuun".into() } else { names::place(c, &mut r) };
             let id = h.found(c, Kind::Capital, x, z, year, None, name.clone(), map, &mut r);
@@ -276,7 +325,7 @@ impl History {
                 q.kind = Kind::Town;
             }
             let children = match p.kind { Kind::Capital => 0.050, Kind::Town => 0.020, Kind::Village => 0.0068, _ => 0.0 };
-            if n > cap * 0.45 && r.chance(children) && self.places.iter().filter(|s| s.ended.is_none()).count() < 270 {
+            if n > cap * 0.45 && r.chance(children) && self.places.iter().filter(|s| s.ended.is_none()).count() < PLACES {
                 self.colonise(map, &p, year, r);
             }
         }
@@ -285,9 +334,9 @@ impl History {
 
     fn colonise(&mut self, map: &Map, from: &Settlement, year: i64, r: &mut Rng) {
         let c = from.culture;
-        let reach = match from.kind { Kind::Capital => 85, Kind::Town => 55, _ => 34 };
+        let reach = match from.kind { Kind::Capital => 130, Kind::Town => 84, _ => 50 };
         let (px, pz) = (from.x / 32, from.z / 32);
-        let best = (0..90)
+        let mut best: Vec<_> = (0..90)
             .filter_map(|_| {
                 let (x, z) = (px + r.int(-reach, reach), pz + r.int(-reach, reach));
                 if !(14..MAP - 14).contains(&x) || !(14..MAP - 14).contains(&z) {
@@ -295,13 +344,14 @@ impl History {
                 }
                 let s = suits(map, c, x, z);
                 let room = self.places.iter().map(|p| {
-                    let need = match p.kind { Kind::Capital => 19.0, Kind::Town => 14.0, _ => 10.0 };
+                    let need = match p.kind { Kind::Capital => 24.0, Kind::Town => 18.0, _ => 12.0 };
                     (((p.x / 32 - x).pow(2) + (p.z / 32 - z).pow(2)) as f32).sqrt() - need
                 }).fold(99.0f32, f32::min);
                 (s > 0.8 && room > 0.0).then_some((s + r.f32() * 0.8, x, z))
             })
-            .max_by(|a, b| a.0.total_cmp(&b.0));
-        let Some((_, x, z)) = best else { return };
+            .collect();
+        best.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let Some(&(_, x, z)) = best.iter().find(|q| room(map, c, q.1, q.2, 72)) else { return };
         let name = names::place(c, r);
         if self.places.iter().any(|p| p.name == name) {
             return;
@@ -467,7 +517,8 @@ impl History {
     /// Bring the numbers to the present day and place what stands alone.
     fn settle_accounts(&mut self, map: &Map, r: &mut Rng) {
         // the smallest peoples still get a proper seat
-        for p in &mut self.places {
+        for i in 0..self.places.len() {
+            let p = &mut self.places[i];
             if p.ended.is_none() {
                 p.people = match p.kind {
                     Kind::Capital => p.people.clamp(300, 460),
@@ -480,22 +531,47 @@ impl History {
                 }
             }
         }
+        // the largest towns have what the capital had no room for, and it is what they are known by
+        for c in 0..9u8 {
+            let works = super::site::great_works(c, map.seed);
+            let mut towns: Vec<(u32, u16)> = self.places.iter().filter(|p| p.culture == c && p.kind == Kind::Town && p.ended.is_none()).map(|p| (p.people, p.id)).collect();
+            towns.sort_by_key(|t| (std::cmp::Reverse(t.0), t.1));
+            let seat = self.capital(c).map(|p| (0, p.id));
+            for (k, (_, id)) in seat.into_iter().chain(seat).chain(towns).take(works.len()).enumerate() {
+                let p = &mut self.places[id as usize];
+                if k >= 2 {
+                    p.purpose = format!("great:{k}");
+                    p.people = p.people.max(110);
+                }
+                let (name, since) = (p.name.clone(), p.founded);
+                let what = super::arch::title(works[k], c);
+                let what = if what.starts_with("the ") || what.starts_with(char::is_uppercase) { what.to_string() } else { format!("the {what}") };
+                let who = self.person(c, r);
+                let year = (since + (NOW - since) * r.int(40, 92) as i64 / 100).max(since + 20).min(NOW - 2);
+                let how = r.pick(&["It took three generations, and the first of them never saw the roof", "Nobody has counted what it cost, and nobody asks", "It was meant to be half the size", "The builders were paid in bread and buried under it", "They say it was finished in the dark, and that not all the hands were theirs"]);
+                self.tell(year, Deed::Wonder, &[c], Some(id), vec![who.clone()], format!("{who} finished {what} at {name}. {how}."));
+            }
+        }
         // the Husbandry keeps its works away from roads and near where towns went missing
         let ruins: Vec<Settlement> = self.places.iter().filter(|p| p.kind == Kind::Ruin).cloned().collect();
         let far = |s: &Self, x: i32, z: i32, d: i32| s.places.iter().all(|p| (p.x / 32 - x).pow(2) + (p.z / 32 - z).pow(2) > d * d);
         let mut n = 0;
-        for k in 0..900 {
-            if n >= 13 {
+        for k in 0..2400 {
+            if n >= 26 {
                 break;
             }
-            let (x, z) = if k % 2 == 0 && !ruins.is_empty() {
+            // first where the ground has already turned; the greatest sore is round the heart of it
+            let (x, z) = if let Some(s) = map.sores.get(k / 12) {
+                let q = (k % 12) as i32;
+                (s.0 + r.int(-q, q), s.1 + r.int(-q, q))
+            } else if k % 2 == 0 && !ruins.is_empty() {
                 let p = &ruins[r.below(ruins.len())];
                 (p.x / 32 + r.int(-34, 34), p.z / 32 + r.int(-34, 34))
             } else {
                 (r.int(20, MAP - 21), r.int(20, MAP - 21))
             };
             let i = mi(x, z);
-            if !(20..MAP - 20).contains(&x) || !(20..MAP - 20).contains(&z) || map.h[i] <= SEA + 3.0 || map.h[i] > 140.0 || map.lake[i] > 0.0 || !far(self, x, z, 15) {
+            if !(20..MAP - 20).contains(&x) || !(20..MAP - 20).contains(&z) || map.h[i] <= SEA + 3.0 || map.h[i] > 140.0 || map.lake[i] > 0.0 || !far(self, x, z, 17) || map.sight_at(x * 32 + 16, z * 32 + 16, 130).is_some() {
                 continue;
             }
             let heart = n == 0;
@@ -505,23 +581,58 @@ impl History {
             self.places[id as usize].purpose = if heart { "heart" } else { ["pens", "line", "vats", "render", "ledger", "scrap"][n % 6] }.into();
             n += 1;
         }
+        // the cities of whoever was here before, where people do not go, and have mostly not been
+        let mut n = 0;
+        for k in 0..6000 {
+            if n >= 7 {
+                break;
+            }
+            let (x, z) = (r.int(24, MAP - 25), r.int(24, MAP - 25));
+            let i = mi(x, z);
+            let wild = matches!(Biome::from_u8(map.biome[i]), Biome::Jungle | Biome::Desert | Biome::Darkwood | Biome::Taiga | Biome::SnowTaiga | Biome::Badlands | Biome::Marsh | Biome::Redwood | Biome::Volcanic | Biome::Mangrove | Biome::Bamboo | Biome::Tundra);
+            if !(wild || k > 4000) || map.h[i] <= SEA + 2.0 || map.h[i] > 170.0 || map.lake[i] > 0.0 || !far(self, x, z, 20) || map.sight_at(x * 32 + 16, z * 32 + 16, 170).is_some() || !room(map, 0, x, z, 110) {
+                continue;
+            }
+            let name = super::fallen::elder_name(r);
+            if self.places.iter().any(|p| p.name == name) {
+                continue;
+            }
+            let c = *r.pick(&[GRAU, OSSU, CROWN, YUKI, OSSU]);
+            let year = -(r.int(900, 7000) as i64);
+            let id = self.found(c, Kind::Ruin, x, z, year, None, name.clone(), map, r);
+            let q = &mut self.places[id as usize];
+            q.purpose = "lost".into();
+            q.people = 0;
+            q.wealth = 4.0;
+            q.ended = Some(year + r.int(300, 700) as i64);
+            // somebody has seen a wall. Nobody believed them
+            if r.chance(0.45) {
+                let near = self.living().filter(|p| p.culture < 9).min_by_key(|p| (p.x / 32 - x).pow(2) + (p.z / 32 - z).pow(2)).map(|p| (p.culture, p.name.clone()));
+                if let Some((c, from)) = near {
+                    let who = self.person(c, r);
+                    let what = r.pick(&["a stair that went down into the roots and was swept", "windows with a light behind them that was not a fire", "a street of black stone with no moss on it", "a door too tall for anybody", "letters as long as a man, which stopped when he looked at them"]);
+                    self.tell(r.int(300, NOW as i32 - 3) as i64, Deed::Omen, &[c], None, vec![who.clone()], format!("{who} came back to {from} from nine days in the wild and spoke of {what}. Nobody went to look."));
+                }
+            }
+            n += 1;
+        }
         // lonely places
         let list = ["mine", "mine", "mine", "shrine", "lighthouse", "camp", "camp", "camp", "watch", "observatory", "monastery", "mast", "quarry", "camp", "shrine", "ruin", "ruin", "monument", "mill", "graveyard"];
-        for k in 0..1600 {
+        for k in 0..5200 {
             let got = self.places.iter().filter(|p| p.kind == Kind::Outpost).count();
-            if got >= 64 {
+            if got >= 150 {
                 break;
             }
             let (x, z) = (r.int(16, MAP - 17), r.int(16, MAP - 17));
             let i = mi(x, z);
-            if map.h[i] <= SEA + 1.0 || map.lake[i] > 0.0 || map.h[i] > 165.0 || !far(self, x, z, 9) {
+            if map.h[i] <= SEA + 1.0 || map.lake[i] > 0.0 || map.h[i] > 200.0 || !far(self, x, z, 10) || map.sight_at(x * 32 + 16, z * 32 + 16, 90).is_some() {
                 continue;
             }
             let what = list[(k + got) % list.len()];
             let coast = (-2..=2).any(|a| (-2..=2).any(|b| map.h[mi(x + a, z + b)] <= SEA));
             let ok = match what {
                 "lighthouse" => coast,
-                "mine" | "quarry" => map.rough[i] > 0.42 && map.h[i] < 140.0,
+                "mine" | "quarry" => map.rough[i] > 0.34 && map.h[i] < 170.0,
                 "observatory" | "watch" | "mast" => map.h[i] > 96.0,
                 "mill" => map.rough[i] < 0.4,
                 _ => true,
@@ -580,7 +691,7 @@ mod tests {
             eprintln!("  {}: {}", e.year, e.text);
         }
         assert!(live >= 180, "{live}");
-        assert!((5000..16000).contains(&folk));
+        assert!((8000..24000).contains(&folk));
         assert!(h.places.iter().filter(|p| p.kind == Kind::Capital).count() == 9);
         assert!(h.places.iter().any(|p| p.kind == Kind::Ruin) && h.places.iter().filter(|p| p.kind == Kind::Works).count() >= 7);
         let mut names = std::collections::HashSet::new();

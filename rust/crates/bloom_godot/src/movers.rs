@@ -1,0 +1,145 @@
+//! Parts of buildings that move, on screen: wheels, fingers, the hands of clocks, a train between two sheds.
+//!
+//! What they are made of and where they are at a moment is the core's business (`civ::mover`). Here each
+//! gets one mesh when somebody comes near, and is put where it belongs every frame it could be seen.
+
+use crate::conv;
+use crate::terrain::BloomTerrain;
+use crate::world::BloomWorld;
+use bloom_core::civ::mover::Mover;
+use bloom_core::civ::place::Placed;
+use bloom_core::world::chunk::{Reader, Store};
+use glam::{Quat, Vec3};
+use godot::classes::geometry_instance_3d::ShadowCastingSetting;
+use godot::classes::MeshInstance3D;
+use godot::prelude::*;
+use rustc_hash::{FxHashMap, FxHashSet};
+use std::sync::Arc;
+
+/// Town, lot, and which of its moving parts.
+pub type Key = (u16, u16, u16);
+
+struct Part {
+    of: Arc<Placed>,
+    /// its still point in the world, and the way the building is turned
+    at: Vec3,
+    yaw: Quat,
+    reach: f32,
+    node: Gd<MeshInstance3D>,
+    seen: bool,
+}
+impl Part {
+    fn mover(&self, k: u16) -> &Mover {
+        &self.of.plan.c.movers[k as usize]
+    }
+}
+
+#[derive(Default)]
+pub struct Movers {
+    all: FxHashMap<Key, Part>,
+    t: f64,
+    frame: usize,
+}
+
+/// How far off a part that size is still worth moving.
+fn far(reach: f32) -> f32 {
+    (90.0 + reach * 16.0).min(420.0)
+}
+
+impl Movers {
+    /// Keep the parts of the buildings near the viewer, and let the rest go. A few new ones a call:
+    /// making a mesh is not free.
+    pub fn stock(&mut self, near: &[((u16, u16), Arc<Placed>)], cam: Vec3, terrain: &Gd<BloomTerrain>, parent: &mut Gd<Node3D>) {
+        let here: FxHashSet<(u16, u16)> = near.iter().map(|n| n.0).collect();
+        self.all.retain(|k, p| {
+            let stay = here.contains(&(k.0, k.1)) && (p.at - cam).length() < far(p.reach) + 40.0;
+            if !stay {
+                p.node.queue_free();
+            }
+            stay
+        });
+        let mut made = 0;
+        for (l, of) in near {
+            for (k, m) in of.plan.c.movers.iter().enumerate() {
+                let key = (l.0, l.1, k as u16);
+                if self.all.contains_key(&key) {
+                    continue;
+                }
+                let s = &of.stand;
+                let (x, z) = s.point(m.at[0], m.at[2]);
+                let at = Vec3::new(x, s.y as f32 + m.at[1], z);
+                let reach = m.reach();
+                if (at - cam).length() > far(reach) {
+                    continue;
+                }
+                let mut node = MeshInstance3D::new_alloc();
+                node.set_mesh(&terrain.bind().quads(&m.quads()));
+                node.set_cast_shadows_setting(if reach > 2.5 { ShadowCastingSetting::ON } else { ShadowCastingSetting::OFF });
+                parent.add_child(&node);
+                let yaw = Quat::from_rotation_y(-(s.rot as f32) * std::f32::consts::FRAC_PI_2);
+                self.all.insert(key, Part { of: of.clone(), at, yaw, reach, node, seen: true });
+                made += 1;
+                if made == 3 {
+                    return;
+                }
+            }
+        }
+    }
+
+    pub fn show(&mut self, dt: f32, cam: Vec3, wind: f32, hour: f32, store: &Arc<Store>) {
+        self.t += dt as f64;
+        self.frame += 1;
+        let mut r = Reader::new(store);
+        for (n, (k, p)) in self.all.iter_mut().enumerate() {
+            let on = (p.at - cam).length() < far(p.reach);
+            if on != p.seen {
+                p.seen = on;
+                p.node.set_visible(on);
+            }
+            if !on {
+                continue;
+            }
+            // (each building keeps its own time, or a street of them would all move at once)
+            let late = (k.0 as f64 * 13.7 + k.1 as f64 * 5.3) % 97.0;
+            let (off, turn) = p.mover(k.2).pose((self.t + late) as f32, wind, hour);
+            let at = p.at + p.yaw * off;
+            node_at(&mut p.node, at, p.yaw * turn);
+            // the light changes slowly, and the best of what falls on it will do
+            if (n + self.frame).is_multiple_of(12) || self.frame < 3 {
+                let c = at.floor().as_ivec3();
+                let v = [(0, 0, 0), (0, 2, 0), (1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1)].map(|(a, b, c2)| r.light(c.x + a, c.y + b, c.z + c2));
+                let q = |s: u32| v.iter().map(|l| l >> s & 15).max().unwrap_or(0) as f32 / 15.0;
+                p.node.set_instance_shader_parameter("cell_light", &Vector4::new(q(8), q(4), q(0), q(12)).to_variant());
+            }
+        }
+    }
+}
+
+fn node_at(n: &mut Gd<MeshInstance3D>, at: Vec3, turn: Quat) {
+    let m = glam::Mat3::from_quat(turn);
+    n.set_transform(Transform3D::new(Basis::from_cols(conv::v3(m.x_axis), conv::v3(m.y_axis), conv::v3(m.z_axis)), conv::v3(at)));
+}
+
+impl BloomWorld {
+    /// Every building near enough that something of it might be seen to move.
+    pub(crate) fn moving(&self, c: Vec3) -> Vec<((u16, u16), Arc<Placed>)> {
+        let Some(land) = &self.land else { return vec![] };
+        let mut v = vec![];
+        for t in &land.towns {
+            let (dx, dz) = ((t.x0 + t.n / 2) as f32 - c.x, (t.z0 + t.n / 2) as f32 - c.z);
+            if dx.hypot(dz) > t.radius + 440.0 {
+                continue;
+            }
+            for (li, l) in t.lots.iter().enumerate().filter(|l| l.1.geared) {
+                let (w, d) = l.stand.span();
+                let off = (l.stand.x as f32 + w as f32 * 0.5 - c.x).hypot(l.stand.z as f32 + d as f32 * 0.5 - c.z);
+                // (great things are seen to turn from across the town)
+                if off < if w.max(d) > 40 { 400.0 } else { 170.0 } && land.stands((t.place, li as u16)) {
+                    v.push((off, (t.place, li as u16)));
+                }
+            }
+        }
+        v.sort_by(|a, b| a.0.total_cmp(&b.0));
+        v.into_iter().map(|(_, l)| (l, land.raise(l.0, l.1))).filter(|p| !p.1.plan.c.movers.is_empty()).collect()
+    }
+}

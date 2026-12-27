@@ -13,6 +13,7 @@ A world is a folder. Everything a person might want to read is plain text.
 | `npcs/<town>/<id> <name>.json` | one person each; the dead lie in `graves` | name |
 | `towns.lz4` | streets, plots and benches as they were first laid out | name |
 | `land.bin` | ground somebody has changed, and its furniture | **position** |
+| `weather.lz4` | the air over the whole continent, and the snow lying on it | name |
 
 A second save writes only what has changed. Each file is written beside the old one and moved over it.
 
@@ -65,6 +66,12 @@ The inside of a building nobody has touched is drawn afresh each time from its p
 and old worlds get the new furniture too, except where the player has built. People's own beds and benches are kept
 by their number in the building, and those may shift when you do: `Society::mend_places` runs whenever a world is
 opened, and gives anybody whose bed has become a chair the nearest bed in the same house.
+
+## The ground itself
+
+Ground nobody has touched is not saved: it follows from the seed. `version` on the card says by which recipe. A world keeps
+the one it was begun with for ever (`Map::of`, `world/old.rs`), so an old world that is saved by a new game still says 1.
+Raise `VERSION` only together with a new recipe for the ground, and keep the old one.
 
 ## `land.bin`
 

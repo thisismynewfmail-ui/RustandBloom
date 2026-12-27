@@ -46,7 +46,9 @@ const DO := [
 ]
 
 var id := 0
-var mode := ""  # "", trade, gift
+var mode := ""  # "", trade, gift, yard
+var yard := -1
+var _lack := {}
 var who := {}
 var talk := {}
 var goods := {}
@@ -473,6 +475,10 @@ func _answered(d: Dictionary) -> void:
 	_voice()
 	if talk.has("trade"):
 		_counter_open("gift" if talk.get("gift", false) else "trade")
+	elif talk.has("yard"):
+		yard = int(talk["yard"])
+		_lack = world.council()
+		_counter_open("yard")
 	elif talk.has("rent"):
 		game.shut(self)
 		game.open("sleep", {"rent": true})
@@ -777,7 +783,7 @@ func _counter(r: Rect2) -> void:
 	r = UI.snap(r)
 	hot("counter", r, Callable())
 	var trading := mode == "trade"
-	UI.window(self, r, "Trade" if trading else "Present", "coin" if trading else "gift")
+	UI.window(self, r, {"trade": "Trade", "yard": "The common yard"}.get(mode, "Present"), {"trade": "coin", "yard": "bricks"}.get(mode, "gift"))
 	shut_key("back", r, func(): _counter_shut(); _fetch(), "Put it all away")
 	var p := r.position + Vector2(22, 22)
 	var half := (r.size.x - 92.0 - 12.0) * 0.5
@@ -789,6 +795,10 @@ func _counter(r: Rect2) -> void:
 		var theirs: Array = goods.get("theirs", [])
 		_shelf(a, String(goods.get("name", "Trade")), "To sell: " + UI.load_of(theirs), goods.get("purse", 0.0), theirs, false)
 		_shelf(b, "Your pack", "You carry " + UI.load_of(mine), goods.get("coins", 0.0), mine, true)
+	elif mode == "yard":
+		tips = [["Click", "to hand over one"], ["Right-click", "for all of it"], ["Food", "goes round; the rest is built with"]]
+		_shelf(a, "Your pack", "You carry " + UI.load_of(mine), goods.get("coins", 0.0), mine, true)
+		_sites(b)
 	else:
 		tips = [["Click", "to give one of them"], ["They will remember", "what it was worth, and whether they needed it"]]
 		_shelf(a, "Your pack", "You carry " + UI.load_of(mine), goods.get("coins", 0.0), mine, true)
@@ -866,9 +876,52 @@ func _wants(r: Rect2) -> void:
 		_tile(Rect2(q.position + Vector2((i % 2) * step.x, (i / 2) * step.y), step - Vector2(4, 4)), Hud.NEEDS[i][1], String(needs[i]["name"]).to_upper(), v, 2 if v < 0.15 else (1 if v < 0.45 else 0), "%")
 
 
+## Beside one's own things, at the common yard: what the place is building, and what it still wants
+## for that.
+func _sites(r: Rect2) -> void:
+	var q := UI.panel(self, r, UI.cut("What %s is building" % _lack.get("name", "the town")))
+	draw_rect(q, UI.BLACK)
+	q = q.grow(-3.0)
+	var v: Array = _lack.get("sites", [])
+	if v.is_empty():
+		nothing(q, "bricks", "Nothing is being built. Something would be, if there were anything to build it with.")
+		return
+	var y := q.position.y
+	for s: Dictionary in v:
+		var wants := UI.flow("Still wants %s." % s["need"] if s["need"] != "" else "Has everything it needs.", 13, q.size.x - 24.0).slice(0, 3)
+		var short := UI.flow("There is none left of: %s." % s["short"], 13, q.size.x - 24.0).slice(0, 2) if s["short"] != "" else PackedStringArray()
+		var c := UI.snap(Rect2(q.position.x, y, q.size.x, 40.0 + (wants.size() + short.size()) * 16.0))
+		if c.end.y > q.end.y:
+			break
+		draw_rect(c, Color("002e24"))
+		UI.text(self, c.position + Vector2(12, 20), UI.titled(s["name"]), 15, Color("2fe0ae"), "label", 0, c.size.x - 84.0)
+		UI.text(self, Vector2(c.end.x - 11.0, c.position.y + 20), "%d%%" % roundi(s["done"] * 100.0), 15, UI.AMBER, "label", 2)
+		UI.thread(self, Rect2(c.position + Vector2(12, 27), Vector2(c.size.x - 24.0, 3)), s["done"], UI.GLOW)
+		var x := c.position.y + 46.0
+		for l in wants:
+			UI.text(self, Vector2(c.position.x + 12, x), l, 13, UI.TEXT)
+			x += 16.0
+		for l in short:
+			UI.text(self, Vector2(c.position.x + 12, x), l, 13, UI.ROSE)
+			x += 16.0
+		y += c.size.y + 4.0
+
+
 func _swap(i: int, mine: bool, n: int) -> void:
 	if mode == "gift":
 		_give(i)
+		return
+	if mode == "yard":
+		var v: Dictionary = goods["mine"][i]
+		var said: String = world.donate(yard, int(v["id"]), mini(n, int(v["n"])))
+		if said == "":
+			game.hud.toast("They have no use for that here.", "warn")
+			game.sound("click", 0.5)
+		else:
+			game.hud.toast("%s." % sentence(said), "gift", "bricks")
+			game.sound("pop", 0.6)
+			_lack = world.council()
+		goods = world.wares(id)
 		return
 	var e: String = world.deal(id, i, n, mine)
 	if e != "":

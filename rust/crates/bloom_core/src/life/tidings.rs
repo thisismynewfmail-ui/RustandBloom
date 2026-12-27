@@ -133,7 +133,7 @@ impl Stage {
     }
 
     /// In two or three words, what somebody is about.
-    pub fn about(&self, id: Id) -> String {
+    pub fn doing(&self, id: Id) -> String {
         let p = self.soc.p(id);
         if !p.alive() {
             return "dead".into();
@@ -192,7 +192,7 @@ impl Stage {
                 let known = self.called(a.id).1;
                 let name = if known { p.name() } else { p.stranger(&self.soc.clock).to_string() };
                 let foe = matches!(a.react, React::Fight { foe: PLAYER, .. } | React::Arrest { who: PLAYER, .. });
-                Some(Face { id: a.id, name, known, doing: self.about(a.id), health: if p.alive() { (p.body.health() * 0.01).clamp(0.0, 1.0) } else { 0.0 }, foe, far: d })
+                Some(Face { id: a.id, name, known, doing: self.doing(a.id), health: if p.alive() { (p.body.health() * 0.01).clamp(0.0, 1.0) } else { 0.0 }, foe, far: d })
             })
             .collect();
         v.sort_by(|a, b| a.far.total_cmp(&b.far));

@@ -18,7 +18,8 @@ is `locked` cannot leave the bag.
 
 `Stage::aim` says what a line of sight meets (`Aim`). `verbs` lists what could be done with it, best first; `enact` does it
 and leaves a `Then` for the interface (open a box, sit, sleep, read). `place` in `bloom_godot/src/play.rs` is the other button:
-use what is in the hand on what is under the crosshair.
+use what is in the hand on what is under the crosshair. What furniture and goods are for, with a verb or in the hand, is
+`life/handle.rs`: [props](props.md).
 
 Whatever can be used is shown with corners of light round it, and its first two verbs on the strip under the compass, with
 their keys (`_aimed` in `godot/scripts/ui/hud.gd`). What belongs to somebody says so there, and `Take` is called `Steal`.
@@ -45,7 +46,7 @@ script ever learns about a thing: name, number, grade, weight, what is in a gun 
 * **A use for a double click:** an arm in `use_from` in `bloom_godot/src/dash.rs`, by what kind of thing it is.
 * **A new kind of thing (`What`):** also its place in the order `Bag::tidy` puts things in, and its word in `stack_dict`.
 * **Something to do with something:** a `Verb` with its words, when it is offered in `verbs`, what it does in `with_person`,
-  `with_prop`, `with_block` or `with_beast`, and a gesture for the arms in `act` in `bloom_godot/src/play.rs`.
+  `handle`, `with_block` or `with_beast`, and what the arms do in `Verb::gesture`.
 * **A tool that is held down** (like hauling a chain): the button in `_hands` in `godot/scripts/player.gd`, a `#[func]` to say so,
   and a field in `You` for the simulation to read each step.
 

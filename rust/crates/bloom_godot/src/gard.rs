@@ -55,7 +55,11 @@ fn step_text(s: &Step, st: &bloom_core::life::stage::Stage) -> String {
         Step::Vain { .. } => "tries a door that will not open".into(),
         Step::Fetch { item: i, .. } => format!("see whether the {} is still there", item::def(*i).name),
         Step::Rescue { who: w } => format!("get {} out of there", who(w)),
+        Step::Board(_) => "get on".into(),
+        Step::Drive(_) => "drive there".into(),
         Step::Show { act, secs, .. } => format!("let it out: {} for {secs:.0} s", act.name().replace('_', " ")),
+        Step::Handle { kind, .. } => format!("use the {}", bloom_core::world::props::DEFS[*kind as usize].name),
+        Step::Grab { kind, .. } => format!("pick up the {}", bloom_core::world::props::DEFS[*kind as usize].name),
     }
 }
 
@@ -111,6 +115,11 @@ impl BloomWorld {
             }
             Aim::Beast { id, at, .. } => {
                 d.set("kind", "beast");
+                d.set("id", *id as i64);
+                d.set("at", conv::v3(*at));
+            }
+            Aim::Wheels { id, at, .. } => {
+                d.set("kind", "wheels");
                 d.set("id", *id as i64);
                 d.set("at", conv::v3(*at));
             }
@@ -467,7 +476,7 @@ impl BloomWorld {
     /// How much ground a design would take up, before turning.
     #[func]
     fn house_size(arch_ix: i64, culture: i64, tier: i64, seed: i64) -> Vector2i {
-        let (w, d) = bloom_core::civ::plan::footprint(&bloom_core::civ::plan::Order { arch: arch_ix as u16, culture: culture as u8, tier: tier as u8, seed: seed as u64, attached: [false; 4], w: 0, d: 0 });
+        let (w, d) = bloom_core::civ::plan::footprint(&bloom_core::civ::plan::Order { arch: arch_ix as u16, culture: culture as u8, tier: tier as u8, seed: seed as u64, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0 });
         Vector2i::new(w, d)
     }
     #[func]
@@ -544,6 +553,24 @@ impl BloomWorld {
             })
             .collect()
     }
+    /// What is at a spot, by its name.
+    #[func]
+    fn block_at(&self, at: Vector3) -> GString {
+        let Some(t) = &self.terrain else { return GString::new() };
+        let store = t.bind().store.clone();
+        store.get(at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32).map_or(GString::new(), |s| GString::from(block::BLOCKS[(block::id(s) as usize).min(block::BLOCKS.len() - 1)].name))
+    }
+    /// For testing: three blocks one on another in the air, that nobody else would have put there.
+    #[func]
+    fn show_marks(&self, at: Vector3) {
+        self.stage(|st| {
+            for (k, b) in [block::RED_BRICK, block::OAK_LOG, block::GLASS].into_iter().enumerate() {
+                let c = (at.x.floor() as i32, at.y.floor() as i32 + k as i32, at.z.floor() as i32);
+                space::put(&st.store, c.0, c.1, c.2, b);
+                st.changed(c);
+            }
+        });
+    }
 
     // ------------------------------------------------------------- under the skin
 
@@ -567,6 +594,9 @@ impl BloomWorld {
             d.set("columns", t.store.cols.read().len() as i64);
             d.set("waiting", t.waiting() as i64);
         }
+        let (n, parts) = self.quick.count();
+        d.set("moving", n as i64);
+        d.set("parts", parts as i64);
         d
     }
 
@@ -635,7 +665,7 @@ impl BloomWorld {
         d.set("word", p.word.as_ref().map_or(String::new(), |w| s.tell(&w.m)).as_str());
         d
     }
-    /// What is going up near the player: every block still to be laid.
+    /// What is going up near the player: the next blocks to be laid (`cells`), and the next to be cleared away (`dig`).
     #[func]
     fn building_sites(&self) -> VarArray {
         let Some(l) = &self.land else { return VarArray::new() };
@@ -645,19 +675,13 @@ impl BloomWorld {
                 let at = r.cells.first()?.0;
                 let d = (at[0] as f32 - self.play.pos.x).hypot(at[2] as f32 - self.play.pos.z);
                 (d < 90.0).then(|| {
-                    let cells: PackedVector3Array = r.cells.iter().zip(&r.laid).filter(|c| !*c.1 && c.0 .1 != block::AIR).take(700).map(|c| Vector3::new(c.0 .0[0] as f32, c.0 .0[1] as f32, c.0 .0[2] as f32)).collect::<Vec<_>>().into();
+                    let next = |air: bool, n: usize| -> PackedVector3Array { r.cells.iter().zip(&r.laid).filter(|c| !*c.1 && (c.0 .1 == block::AIR) == air).take(n).map(|c| Vector3::new(c.0 .0[0] as f32, c.0 .0[1] as f32, c.0 .0[2] as f32)).collect::<Vec<_>>().into() };
+                    let (cells, dig) = (next(false, 260), next(true, 160));
                     let done = r.laid.iter().filter(|b| **b).count() as f32 / r.laid.len().max(1) as f32;
-                    vdict! { "lot" => Vector2i::new(k.0 as i32, k.1 as i32), "cells" => &cells, "done" => done }.to_variant()
+                    vdict! { "lot" => Vector2i::new(k.0 as i32, k.1 as i32), "cells" => &cells, "dig" => &dig, "done" => done }.to_variant()
                 })
             })
             .collect()
-    }
-    /// Which builder has which block in mind.
-    #[func]
-    fn build_claims(&self) -> VarArray {
-        let Some(sim) = &self.sim else { return VarArray::new() };
-        let Some(st) = sim.stage.try_lock() else { return VarArray::new() };
-        st.live.iter().flatten().filter_map(|a| a.job.as_ref().map(|j| vdict! { "id" => a.id as i64, "from" => conv::v3(a.pos), "to" => Vector3::new(j.at[0] as f32 + 0.5, j.at[1] as f32 + 0.5, j.at[2] as f32 + 0.5) }.to_variant())).collect()
     }
     /// Have the nearest empty plot built on, starting now.
     #[func]

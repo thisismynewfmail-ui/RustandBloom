@@ -2,18 +2,28 @@
 pub mod arch;
 pub mod atlas;
 pub mod canvas;
+pub mod face;
+pub mod fallen;
+pub mod grow;
+pub mod growth;
 pub mod history;
 pub mod husk;
 pub mod land;
+pub mod mover;
 pub mod names;
+pub mod own;
 pub mod place;
 pub mod plan;
 pub mod rooms;
 pub mod shell;
+pub mod site;
 pub mod special;
+pub mod streets;
 pub mod style;
 pub mod town;
+pub mod ward;
 pub mod ways;
+pub mod wear;
 
 #[cfg(test)]
 mod tests {
@@ -35,9 +45,9 @@ mod tests {
                     continue;
                 }
                 let k = &ARCHES[a as usize];
-                let t = k.tier.0 + (c + a as u8) % (k.tier.1 - k.tier.0 + 1);
+                let t = k.tier.0 + ((c as u16 + a) % (k.tier.1 - k.tier.0 + 1) as u16) as u8;
                 let t1 = std::time::Instant::now();
-                let p = build(&Order { arch: a, culture: c, tier: t, seed: 7 + a as u64 * 31 + c as u64, attached: [false; 4], w: 0, d: 0 });
+                let p = build(&Order { arch: a, culture: c, tier: t, seed: 7 + a as u64 * 31 + c as u64, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0 });
                 let ms = t1.elapsed().as_secs_f32() * 1e3;
                 if ms > slow.0 {
                     slow = (ms, k.name);
@@ -61,7 +71,7 @@ mod tests {
     fn no_two_streets_alike() {
         let mut seen = std::collections::HashSet::new();
         for s in 0..40u64 {
-            let p = build(&Order { arch: COTTAGE, culture: 0, tier: (s % 3) as u8, seed: s, attached: [false; 4], w: 0, d: 0 });
+            let p = build(&Order { arch: COTTAGE, culture: 0, tier: (s % 3) as u8, seed: s, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0 });
             let mut h = p.c.w as u64;
             for b in &p.c.b {
                 h = h.wrapping_mul(31).wrapping_add(*b as u64);

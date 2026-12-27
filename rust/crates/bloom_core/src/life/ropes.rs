@@ -92,6 +92,23 @@ impl Stage {
             }
         }
     }
+    /// Whoever is on the other end of a rope that the player holds.
+    pub(super) fn roped_to_you(&self) -> Vec<Id> {
+        let me = super::person::PLAYER;
+        self.ropes.iter().filter(|r| r.ends.iter().any(|e| matches!(e, End::Body(i, _) if *i == me))).flat_map(|r| r.ends.iter().filter_map(|e| match e { End::Body(i, _) if *i != me => Some(*i), _ => None })).collect()
+    }
+    /// They have all been set down somewhere else: every rope hangs between its ends again.
+    pub(super) fn haul_in(&mut self) {
+        let mut ropes = std::mem::take(&mut self.ropes);
+        for r in &mut ropes {
+            let (Some(a), Some(b)) = (self.end_at(r.ends[0]), self.end_at(r.ends[1])) else { continue };
+            let n = (r.pts.len().max(2) - 1) as f32;
+            r.pts.iter_mut().enumerate().for_each(|(i, p)| *p = a.lerp(b, i as f32 / n));
+            r.was = r.pts.clone();
+        }
+        self.ropes = ropes;
+    }
+
     fn end_at(&self, e: End) -> Option<Vec3> {
         match e {
             End::At(p) => Some(p),

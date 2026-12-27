@@ -3,7 +3,7 @@ extends Screen
 
 const TABS := [["Play", "palm"], ["Picture", "focus"], ["Sound", "alarm"], ["World", "fair"], ["Keys", "sort"], ["Language model", "talk"]]
 ## Which command begins a new part of the page of keys, and what that part is called.
-const PARTS := {"forward": "On foot", "use": "In the hand", "bag": "Windows", "vitals": "On the page", "inspect": "Beyond the ordinary", "menu": "Everything stands still", "slot1": "The belt"}
+const PARTS := {"forward": "On foot", "use": "In the hand", "bag": "Windows", "vitals": "On the page", "bell": "On wheels, and in the saddle", "inspect": "Beyond the ordinary", "menu": "Everything stands still", "slot1": "The belt"}
 const ROW := 51.0  # how high a line of a page is
 
 var tab := 0

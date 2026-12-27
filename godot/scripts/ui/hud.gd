@@ -277,6 +277,9 @@ func loading(secs: float) -> void:
 
 
 func _process(dt: float) -> void:
+	# (while one world is being put away and the next is not there yet, there is nobody to look out for)
+	if not is_instance_valid(world) or world.is_queued_for_deletion():
+		return
 	_clock += dt
 	_me_t -= dt
 	if _me_t <= 0.0 or me.is_empty():
@@ -432,8 +435,9 @@ func _read(a: Dictionary) -> void:
 			keys = [Prefs.hint("use"), "talk"]
 	else:
 		var verbs: PackedStringArray = a["verbs"]
-		for i in mini(verbs.size(), 2):
-			keys.append(Prefs.hint(["use", "other"][i]))
+		# (a thing has three uses at most: the third wants the key for the second, and Shift)
+		for i in mini(verbs.size(), 3):
+			keys.append([Prefs.hint("use"), Prefs.hint("other"), "Shift " + Prefs.hint("other")][i])
 			keys.append(verbs[i].to_lower())
 	_says = [Screen.sentence(a["name"]) if a["kind"] == "person" else UI.titled(a["name"]), a["sub"], keys]
 
@@ -533,7 +537,7 @@ func _arrange() -> void:
 	_right.visible = side < 170.0
 	if side < 170.0:
 		_belts.hang(Vector2(0, side))
-		_belts.keep([_load, _slot, _clock if _belt_moves else 0.0, _touch(_belts), _collar()])
+		_belts.keep([_load, _slot, _clock if _belt_moves else 0.0, _touch(_belts), _good_for()])
 		_right.hang(Vector2(0, side))
 		_right.keep([_load, _slot, _drawn, hold.get("spare", 0), roundi(_load_t / _load_all * 68.0), me["form"], me["creative"], _touch(_right)])
 		var b := 0.94 + 0.06 * sin(_clock * 1.9 + 2.0)
@@ -1058,14 +1062,16 @@ func _paint_belts(c: Pane) -> void:
 			_place(c, i, p, v[i])
 	# (last, so that its light lies on the others)
 	_place(c, _slot, p, v[_slot])
-	_keys(c, Vector2(size.x * 0.5, p.y - 24.0), _collar(), 13)
+	_keys(c, Vector2(size.x * 0.5, p.y - 24.0), _good_for(), 13)
 
 
-## With a collar in the hand: what can be done with it, as keys and words.
-func _collar() -> Array:
+## What can be done with what is in the hand, just here, as keys and words.
+func _good_for() -> Array:
 	var it = me["belt"][_slot]
-	if not it is Dictionary or it["name"] != "NPC collar" or dig >= 0.0 or _quiet >= 0.1:
+	if not it is Dictionary or dig >= 0.0 or _quiet >= 0.1:
 		return []
+	if it["name"] != "NPC collar":
+		return [[Prefs.hint("alt"), aim["hand"]]] if aim.get("hand", "") != "" else []
 	if me["chain"] != "":
 		return [[Prefs.hint("attack"), "jerk it; hold to haul"], [Prefs.hint("alt"), "take the collar off"], [Prefs.hint("drop"), "let go of the end"]]
 	if it["locked"]:

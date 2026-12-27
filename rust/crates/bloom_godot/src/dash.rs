@@ -5,13 +5,12 @@ use crate::conv;
 use crate::world::BloomWorld;
 use bloom_core::anim::clip::Act;
 use bloom_core::civ::arch::Cat;
-use bloom_core::civ::land;
 use bloom_core::life::hands::{Box_, BELT};
 use bloom_core::life::item::{Tool, What};
 use bloom_core::life::person::PLAYER;
 use bloom_core::life::space;
 use bloom_core::life::talk;
-use bloom_core::world::chart::{self, House, View};
+use bloom_core::world::chart::{self, House, Layers, View};
 use bloom_core::world::chunk::Reader;
 use bloom_core::world::map::{mi, Biome, CELL};
 use bloom_core::world::weather::Local;
@@ -86,14 +85,14 @@ impl BloomWorld {
     /// Have the small map drawn for a part of the world, somewhere else: `mini_drawn` has it when
     /// it is done. From `x`, `z` on, `step` metres to a pixel.
     #[func]
-    fn mini_draw(&self, x: f32, z: f32, step: f32, w: i32, h: i32) {
-        let (Some(g), Some(land)) = (self.terrain.as_ref().and_then(|t| t.bind().gen.clone()), self.land.clone()) else { return };
+    fn mini_draw(&mut self, x: f32, z: f32, step: f32, w: i32, h: i32) {
+        let Some(land) = self.land.clone() else { return };
+        let Some(ways) = self.ways() else { return };
         let v = View { x, z, step: step.clamp(0.05, 64.0), w: w.clamp(8, 2048), h: h.clamp(8, 2048) };
         let out = self.mini.clone();
         bloom_core::crew::run("surveyor", move || {
-            let at = |i: usize| { let p = land::node(g.map.seed, i); [p.0, p.1] };
-            let roads: Vec<_> = land.roads.graph.iter().flat_map(|(a, bs)| bs.iter().filter(move |b| **b > *a).map(move |b| (at(*a), at(*b)))).collect();
-            let mut c = chart::draw(&g.map, &v, &roads);
+            // (hills and trees are signs for whoever looks from further up)
+            let mut c = chart::draw(&land.map, &v, &ways.1, &ways.2, Layers { signs: false, ..Default::default() });
             let (x1, z1) = (v.x + v.step * v.w as f32, v.z + v.step * v.h as f32);
             for t in land.towns.iter().filter(|t| (t.x0 as f32) < x1 && (t.z0 as f32) < z1 && (t.x0 + t.n) as f32 > v.x && (t.z0 + t.n) as f32 > v.z) {
                 let streets: Vec<_> = t.streets.iter().map(|s| (s.a, s.b, s.half * 2.0)).collect();
@@ -177,33 +176,5 @@ impl BloomWorld {
             self.play.gesture(a, 1.0);
         }
         d.unwrap_or_default()
-    }
-
-    /// Where one has been, by the numbers of the places.
-    #[func]
-    fn been(&self) -> PackedInt32Array {
-        self.stage(|st| st.soc.been.iter().map(|p| *p as i32).collect::<Vec<_>>()).unwrap_or_default().into()
-    }
-    /// What it would take to go to a place: `name metres hours with`, or `say` why not.
-    #[func]
-    fn trip(&self, place: i64) -> VarDictionary {
-        self.stage(|st| match st.trip(place.clamp(0, 65535) as u16) {
-            Ok(t) => vdict! { "name" => t.name.as_str(), "metres" => t.metres, "hours" => t.hours, "with" => st.company().len() as i64 },
-            Err(e) => vdict! { "say" => e.as_str() },
-        })
-        .unwrap_or_default()
-    }
-    /// Go there. `at` is where one arrives; the land there has still to be drawn.
-    #[func]
-    fn travel(&mut self, place: i64) -> VarDictionary {
-        let r = self.stage(|st| st.set_out_for(place.clamp(0, 65535) as u16));
-        match r {
-            Some(Ok((t, at))) => {
-                self.player_at(conv::v3(at));
-                vdict! { "name" => t.name.as_str(), "hours" => t.hours, "at" => conv::v3(at) }
-            }
-            Some(Err(e)) => vdict! { "say" => e.as_str() },
-            None => VarDictionary::new(),
-        }
     }
 }

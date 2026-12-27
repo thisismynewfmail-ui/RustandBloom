@@ -52,8 +52,11 @@ light it gives, seconds to break by hand, flags (`ROCK`, `WOOD`, `SOIL`... decid
 how it sounds), beauty, cost. A new texture is a painter in `textures!` in `world/tex.rs`. Then the ledger.
 
 **Furniture or goods.** A line at the end of `props!` in `world/props.rs`: name, what it is *for* (`Use`),
-whether it can be carried, whether it is solid, size in texels, value, beauty, tags, and a closure that
-builds it out of boxes. The tags put it in rooms and shops. It is an item too, by itself.
+whether it can be carried, whether it is solid, size in texels, value, beauty, tags, which peoples and
+classes have it (`{ALL 0 4}`), and the function in `world/goods/` that builds it out of boxes. The tags are
+what rooms ask for (`w:=bed` in `ROOMS`): give it the right one and it turns up wherever it fits, and what it
+is for makes the player and everybody else use it. It is an item too, by itself. Look at it on a sheet
+(`cargo run -p bloom_core --example goods`), then the ledger. All of it: [props](systems/props.md).
 
 **A thing for the pocket.** A line at the end of `things!` in `life/item.rs`: name, kind, stack, value, weight,
 two colours. Its shape is an arm in `thing()` in `world/things.rs` (texels, handle at the origin, working end
@@ -78,11 +81,15 @@ wealth, massing, plan of rooms, staff, features, yard, which peoples build it. S
 `NEEDS` in `civ/town.rs`, and what it is good for in `serves` in `life/society.rs`. A test builds every
 building for every people and walks into every room.
 
-**A room.** An arm in `fit` in `civ/rooms.rs`: what goes along the walls, in the corners, in the middle. Name it
-in a plan. If it has a bench nobody works at yet, see *a trade*.
+**A room.** A line in `ROOMS` in `civ/arch.rs`: what goes along the walls, in the corners, in the middle, by
+purpose; the notation is on the page about [props](systems/props.md). Name it in a plan. If it has a bench nobody works at yet, see *a trade*.
 
-**A people.** The largest job there is: palette and habits in `civ/style.rs`, names in `civ/names.rs`, where they
-settle in `civ/history.rs`, looks and genes in `life/folk.rs`, a voice in `VOICE` in `llm/prompt.rs`, greetings
+**A way to dress a wall, or the sign a trade hangs out:** [facades](systems/facades.md).
+
+**A structure only one people builds:** [own structures](systems/own-structures.md).
+
+**A people.** The largest job there is: palette and habits in `civ/style.rs`, outsides in `civ/face/mod.rs`, names in
+`civ/names.rs`, where they settle in `civ/history.rs`, looks and genes in `life/folk.rs`, a voice in `VOICE` in `llm/prompt.rs`, greetings
 and folkways in `life/talk.rs` and `life/patter.rs`, manners in `life/passion.rs`, wardrobe tags, music in
 `sound.rs`. Search for `KURO` to find every place one is mentioned.
 

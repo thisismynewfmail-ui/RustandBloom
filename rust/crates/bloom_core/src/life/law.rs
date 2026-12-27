@@ -56,6 +56,7 @@ pub fn price(m: &Memory) -> f32 {
             Deed::Seized => 30.0,
             Deed::Shot => 22.0,
             Deed::Robbed => 18.0,
+            Deed::Wrecked => 9.0,
             Deed::Stole => 30.0 * m.feel.abs(),
             Deed::Hit | Deed::Shocked => 10.0,
             Deed::Trespass => 5.0,
@@ -68,7 +69,7 @@ pub const MINOR: f32 = 5.0;
 
 /// Buildings with a bell in them that anybody may ring.
 pub fn has_bell(a: u16) -> bool {
-    matches!(a, CATHEDRAL | TEMPLE | PAGODA) || ARCHES[a as usize].feat.split(',').any(|f| f == "bell")
+    matches!(crate::civ::arch::kin(a), CATHEDRAL | TEMPLE | PAGODA) || ARCHES[a as usize].feat.split(',').any(|f| f == "bell")
 }
 
 impl Society {
@@ -276,7 +277,7 @@ impl Society {
         }
         self.drop_errand(guard);
         let from = self.p(guard).at;
-        let arrive = now + self.walk(from, at) * 0.45;
+        let arrive = now + self.journey(guard, from, at, Goal::Guard, true);
         self.set(guard, Errand { goal: Goal::Guard, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive, until: arrive + 25.0, from, to: at, why, task: 0, haste: true });
     }
     /// How many of those who heard would go: one for a purse, more for a body.

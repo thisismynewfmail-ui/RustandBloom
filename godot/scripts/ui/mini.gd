@@ -10,6 +10,8 @@ extends Node2D
 const SIZE := Vector2(200, 154)
 const GLASS := Rect2(5.2, 5.0, 190.0, 143.4)
 const SCALE := 1.55  # units to the metre
+## Who else is abroad, and the picture for it. (Whoever walks with one is a dot like everybody.)
+const ABROAD := {"party": "party", "cart": "cart", "mine": "cart", "dear": "heart", "tame": "paw", "machine": "claw"}
 
 var world: BloomWorld
 var game: Node
@@ -32,6 +34,8 @@ var _asked := 0.0
 var _around_t := 0.0
 var _faces := []
 var _faces_t := 0.0
+var _life := []  # explorers, carts, animals and machines, as the large map has them
+var _life_t := 0.0
 var _folk_t := 0.0
 var _plan := {}
 var _plan_of := -1
@@ -75,6 +79,10 @@ func step(dt: float, open: bool) -> void:
 	if _faces_t <= 0.0:
 		_faces_t = 0.35
 		_faces = world.faces(60.0)
+	_life_t -= dt
+	if _life_t <= 0.0:
+		_life_t = 1.0
+		_life = world.map_life().filter(func(m): return ABROAD.has(m["kind"]) and Vector2(m["at"].x, m["at"].z).distance_to(p) < 90.0)
 	_folk_t -= dt
 	if _folk_t <= 0.0:
 		# (at this size nobody gets a dot further in less)
@@ -139,6 +147,10 @@ func arrange(open: bool, yaw: float, clock: float, creative: bool) -> void:
 		# what one is looking for, held at the edge while it is further off
 		var room := Rect2(Vector2.ZERO, g.size).grow(-9.0)
 		var v := []
+		for m: Dictionary in _life:
+			var q: Vector2 = mid + (Vector2(m["at"].x, m["at"].z) - p) * SCALE
+			if room.has_point(q):
+				v.append([(q * UI.k).round() / UI.k, ABROAD[m["kind"]], m["tone"], false])
 		for m: Dictionary in game.marks():
 			if m["icon"] == "person" or m["icon"] == "sword":
 				continue

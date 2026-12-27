@@ -37,16 +37,22 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 **The world**
 [blocks, land, light and weather](systems/world.md) ·
 [peoples, towns and buildings](systems/towns.md) ·
+[how each people dresses a wall](systems/facades.md) ·
+[what only one people builds](systems/own-structures.md) ·
+[places that grow, and new ones](systems/settlements.md) ·
+[explorers](systems/explorers.md) ·
 [beasts and machines](systems/beasts.md) ·
+[carts, coaches, bicycles and boats](systems/carts-and-boats.md) ·
 [plants and water](systems/plants-and-water.md) ·
 [money, work and property](systems/economy.md)
 
 **The player**
+[the map, and getting about](systems/map.md) ·
 [items, hands and crafting](systems/items-and-hands.md) ·
-[travelling, and who comes along](systems/travelling.md) ·
 [keeping yourself: warmth, rest, fear, fevers and pay](systems/keeping-yourself.md) ·
 [what the player is told: news, blows, omens, names](systems/tidings.md) ·
 [creative mode, capsules, the switches and the overseer's view](systems/creative-and-switches.md) ·
+[furniture, goods and what they are for](systems/props.md) ·
 [the collar, the chain and ropes](systems/collar-and-chain.md) ·
 [how the interface looks: the page, metal, glass and icons](systems/interface.md) ·
 [screens, keys, sounds and the bridge to the engine](systems/screens-and-bridge.md)

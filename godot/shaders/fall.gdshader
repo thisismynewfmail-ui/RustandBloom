@@ -37,7 +37,7 @@ void vertex() {
 	vec3 along = mode == 0 ? normalize(velocity) : vec3(0.0, 1.0, 0.0);
 	vec3 right = normalize(cross(view, along) + vec3(1e-4));
 	vec3 up = mode == 0 ? -along : cross(right, view);
-	vec2 s = mode == 0 ? vec2(0.013, 0.42) : mode == 1 ? vec2(0.034) : mode == 2 ? vec2(0.055, 0.040) : mode == 3 ? vec2(0.030) : mode == 4 ? vec2(0.035) : vec2(0.012);
+	vec2 s = mode == 0 ? vec2(0.007, 0.36) : mode == 1 ? vec2(0.034) : mode == 2 ? vec2(0.055, 0.040) : mode == 3 ? vec2(0.030) : mode == 4 ? vec2(0.035) : vec2(0.012);
 	vec2 q = (UV - 0.5) * 2.0;
 	if (mode == 2) { // tumbling
 		float t = clock * 2.0 + id * 70.0;

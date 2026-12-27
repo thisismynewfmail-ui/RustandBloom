@@ -22,6 +22,10 @@ pub struct Order {
     /// lot width and depth to fit; 0 chooses freely
     pub w: i32,
     pub d: i32,
+    /// the family of building its street keeps to, counted from one; 0 is no matter (`face`)
+    pub look: u8,
+    /// how far gone it is: 0 sound, 30 shabby, 60 falling down, 100 an outline in the grass (`wear`)
+    pub wear: u8,
 }
 
 /// A mass on the skyline: corner, size, how much the top narrows.
@@ -74,11 +78,26 @@ pub fn footprint(o: &Order) -> (i32, i32) {
 }
 
 pub fn build(o: &Order) -> Plan {
+    let mut p = raise(o);
+    if o.wear > 0 {
+        super::wear::age(&mut p.c, o);
+        if o.wear > 45 {
+            // what is left of it is not as tall as it was
+            let k = 1.0 - (o.wear as f32 - 45.0) / 80.0;
+            p.bulk.retain(|b| b.taper < 0.5);
+            p.bulk.iter_mut().for_each(|b| { b.hi[1] = b.lo[1] + (((b.hi[1] - b.lo[1]) as f32 * k) as i32).max(1); b.windows = false; });
+        }
+    }
+    p
+}
+
+/// As it was on the day it was finished.
+fn raise(o: &Order) -> Plan {
     let a = &ARCHES[o.arch as usize];
     let (lw, ld) = footprint(o);
     let m = margins(o);
     let mut r = seeded(o).fork("body");
-    let mut st = style(o.culture, o.tier, r.next_u64());
+    let mut st = style_as(o.culture, o.tier, o.look, r.next_u64());
     adapt(&mut st, o.arch, &mut r);
     let floors = pick(&mut r, a.floors, o.tier).max(1);
     // glass from slab to slab belongs to towers; lower buildings have walls
@@ -121,6 +140,7 @@ pub fn build(o: &Order) -> Plan {
         (Front::House, CROWN | GRAU | METRO) if o.tier >= 3 => 1,
         _ => 0,
     };
+    let raise = raise.max(super::face::lift(&st, a.front));
     let mut ys = vec![raise, raise + a.tall + 1];
     for f in 1..n {
         let h = if f >= floors { 6 } else if o.tier >= 4 && n <= 4 { 5 } else { st.storey };
@@ -131,6 +151,7 @@ pub fn build(o: &Order) -> Plan {
     let c = Canvas::new(lw, ld, top + span * 5 / 4 + 22, 4);
     let mut c = c;
     let mut sh = Shell::new(st, wings, ys, a.front);
+    sh.arch = o.arch;
     sh.attached = o.attached;
     sh.sealed = matches!(o.arch, PRISON | CLUB | WAREHOUSE | BARN | FOUNDRY | GENERATOR | GRANARY | SMOKEHOUSE);
     if a.cat == Cat::Faith || o.arch == LIBRARY && o.tier >= 3 {
@@ -142,6 +163,7 @@ pub fn build(o: &Order) -> Plan {
     sh.back_door = !matches!(a.front, Front::Blank) && lw > 9;
     sh.board = matches!(a.front, Front::House | Front::Blank) && matches!(a.cat, Cat::Shop | Cat::Table | Cat::Craft | Cat::Play | Cat::Civic);
     raise_shell(&mut c, &mut sh, &mut r);
+    super::face::crown_it(&mut c, &sh, o.arch, &mut r);
     rooms::furnish(&mut c, &sh, a.ground, a.upper, &mut r);
     yard(&mut c, &sh, o, body, &mut r);
     ways::open_up(&mut c);

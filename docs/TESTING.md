@@ -29,11 +29,33 @@ that would have caught the bug you just fixed.
 | `lost` | seed, days, culture | none lost, or a handful in thousands; nobody who thinks they are held and is not; see [walking](systems/walking.md) |
 | `ledger` | | see [saves](SAVES.md) |
 
-Four more make a picture and stop, for looking at without starting the game: `looks -- out.ppm` (the metal of the
+Five more make a picture and stop, for looking at without starting the game: `looks -- out.ppm` (the metal of the
 interface, laid out as it is in the game), `emblems -- out.ppm` (every painted icon, in four sizes), `glyphs -- out.ppm`
-(every flat one), `map -- 42 out.ppm` (the chart of a world).
+(every flat one), `tiles -- out.ppm 0 200` (block textures, as they lie on a wall), `map -- 42 out.ppm` (the chart of a
+world).
+
+### Looking at buildings
+
+`look` traces rays through the real blocks, textures and furniture. It takes seconds, so it is the way to draw a facade:
+
+```bash
+cargo run --profile quick -p bloom_core --example look -- out.ppm arch=bakery,tavern,watch_house culture=1 tier=3 row=1
+```
+
+`arch`, `culture`, `tier` and `seed` take lists, and every combination stands in the row; `row=1` builds them wall to wall as a street.
+`yaw pitch zoom hour size=1280x720` as one would expect. `cut=y4` lifts everything above four metres off, to see the rooms;
+`cut=z6` slices the front away; `at=x,y,z` stands inside. Only the last look belongs in the engine itself
+(`tools/shot.sh out.png 1280x720 res://scenes/view.tscn -- exhibit=1 only=bakery`).
+
+### Looking at places
+
+`tools/shot.sh out.png 1280x720 res://scenes/view.tscn -- biome=redwood_forest up=3` shows a country, `sight=natural_arch dx=-40 dz=40` a
+landmark, `place=capital culture=4` a town; `shots=name:dx,up,dz,yaw,pitch,hour,cloud,rain,temp,snow,wet,fog;...` takes several pictures
+of one place. The head of `godot/scripts/view.gd` has the rest.
 
 Cultures are numbered 0 hearth, 1 crown, 2 metro, 3 kuro, 4 grau, 5 yuki, 6 deep, 7 salt, 8 ossu.
+
+A part of the drill at a time: `drill=map`, or several with commas (`iron`, `jar`, `words`, `things`, `gardener`, `glass`, `wheels`, `map`).
 
 ## Budgets
 
@@ -72,12 +94,13 @@ godot --headless --path godot -- play drill seed=5 culture=0
 ```
 
 presses the real keys in order and looks at what came of each: every window by its key, and the keys in the consoles; the
-bag put in order, and eaten from; Save game; a journey there and back again, in company; the collar on, away down the
-street, hauled, let go, picked up, off; into a capsule and out; up in the air and down; the talk window and its memory, and
-a line said aloud; the switches in F6 and in the settings; the face over the left console, which must not move when one
-ducks; every window and every page of it; a pistol; and a cell. An error in a script counts as a failure too. It takes a
-minute or two and ends with `drilled: 0 failed`. With `only=road,jar` it does only those parts of it, and with `tell` it
-says how long each took; if it gets stuck, it says where. Run it for all nine peoples (`culture=0` to `8`): their streets
+bag put in order, and eaten from; Save game; the collar on, away down the street, hauled, let go, picked up, off; into a
+capsule and out; up in the air and down; the talk window and its memory, and a line said aloud; furniture stood up, drunk
+from, broken and sat in; a cart or a bicycle ridden; the switches in F6 and in the settings; the face over the left
+console, which must not move when one ducks; every window and every page of it; a pistol; a cell; the map and everything on
+it, and journeys, in company; and the world put away, opened again and compared. An error in a script counts as a failure
+too. It takes some minutes and ends with `drilled: 0 failed`. With `drill=map,jar` it does only those parts of it, with
+`tell` it says how long each took, and if it gets stuck, it says where. Run it for all nine peoples (`culture=0` to `8`): their streets
 differ, and that is where things break. **When you add something the player does, add a line for it in
 `godot/scripts/drill.gd`**, and spoil what you have added once, to see that the line notices.
 

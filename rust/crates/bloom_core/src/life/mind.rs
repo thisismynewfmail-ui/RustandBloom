@@ -104,6 +104,9 @@ pub struct Moment {
     /// siren, fighting, machines about
     pub alarm: f32,
     pub sites: bool,
+    /// how badly hands are wanted at whatever is being built, and how much they are one to lend theirs
+    pub call: f32,
+    pub handy: f32,
 }
 
 const NI: usize = 42;
@@ -275,6 +278,11 @@ pub fn weigh(p: &Person, ph: &Pheno, c: &Clock, m: &Moment, t: &Thought) -> Vec<
             Goal::Work => (if shift { 0.95 + 0.16 * q.consc + pang(n.purpose) * 0.3 + poor * 0.25 - ill * 1.4 - f.grief * 0.5 } else { -0.4 + 0.1 * q.consc + poor * 0.1 }, "there is work to do"),
             Goal::Guard if p.role.law() => (if shift { 1.05 + 0.12 * q.consc - ill * 1.2 } else { -0.3 } + m.alarm * 0.8, "on duty"),
             Goal::Build if p.role == Role::Builder => (if shift && m.sites { 1.05 - foul * 0.35 + 0.1 * q.consc } else { -0.4 }, "a half-built wall is waiting"),
+            // nobody else has to. But some people cannot walk past a wall going up with their hands in their pockets
+            Goal::Build if !minor && m.sites && m.handy > 0.3 && !(shift && p.post.is_some()) => (
+                0.12 + 0.75 * m.handy * m.call + pang(n.purpose) * 0.35 + 0.10 * q.agree + 0.06 * q.consc + if m.friend { 0.06 } else { 0.0 } - ill * 1.2 - foul * 0.4 - m.dark as u8 as f32 * 0.9 - over * 0.3,
+                "they could do with another pair of hands",
+            ),
             Goal::Forage if p.role == Role::Hunter => (if shift { 0.95 - foul * 0.3 } else { -0.2 }, "the larder"),
             Goal::Forage if !minor => (0.05 + 0.12 * q.novelty + poor * 0.3 - foul * 0.5 - m.dark as u8 as f32 * 0.8, "it costs nothing"),
             Goal::Trade if p.role == Role::Trader => (0.72 + 0.15 * q.novelty - ill - m.dark as u8 as f32 * 0.6, "prices are better elsewhere"),

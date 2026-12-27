@@ -9,7 +9,7 @@ extends Screen
 const PAGES := [
 	["First steps", "toolbox", [
 		["suit", "You are somebody", "Nobody has sent you, and nobody is waiting for you. The people here have homes, trades and opinions, and get on with their day whether you look or not. They remember what you do."],
-		["lens", "Look at a thing", "What can be used gets corners of light when you look at it, and a strip at the top says what the keys do: {use} is for the first thing, {other} for the second. What gets no corners is only a block."],
+		["lens", "Look at a thing", "What can be used gets corners of light when you look at it, and a strip at the top says what the keys do: {use} is for the first thing, {other} for the second, Shift and {other} for a third. What gets no corners is only a block."],
 		["food", "Eat, drink, sleep", "Take food in your hand and press {alt}. There are wells and glasses to drink from, beds to sleep in, baths and basins to wash at, and a privy for the rest."],
 		["bricks", "Take apart and build", "With a tool or nothing in your hand, hold {attack} to break a block, and walk over what is left of it to pick it up. Press {alt} to put one down; {shape} changes its shape, {turn} turns it."],
 		["plans", "Make things", "{bag} opens your bag. The list at its right says what you can make by hand, and what is red is missing. Everything else is made at a bench, such as an oven or a forge: press {use} at one."],
@@ -45,7 +45,8 @@ const PAGES := [
 		["lonely", "The rest of it", "Fun, comfort, company and a purpose have no card. When one runs low, a small plate over the left console says so. Music and books help against boredom, a chair or a bed against aches, talking against loneliness, a day's work against the feeling that it is all for nothing."],
 	]],
 	["The world", "atlas", [
-		["atlas", "Travel", "Open the map ({map}), press a town you have been to, and then Travel there. The hours go by as they would on foot, and whoever walks with you comes along. The first time, you have to walk."],
+		["atlas", "Travel", "Open the map ({map}), press a place you have been to, and go there on foot, on wheels, or by coach for a fare. The hours go by, and whoever is with you comes along. The first time, you have to find the way."],
+		["cart", "Carts, bicycles, boats", "Press {use} at one to get on, and again to get off. The keys for walking drive it, {jump} is the brake. {lantern} lights the lantern, {bell} rings the bell, {chase} looks on from behind. Most of them belong to somebody."],
 		["hourglass", "Day and night", "A day is over in 40 minutes, unless you change that in Settings, World. Most shops shut for the night and lock up."],
 		["coin", "Money at work", "{market} opens prices, businesses and houses. Buy where a thing is cheap and sell where it is dear, put money into a business for a share of what it makes, or buy a house and move in."],
 		["letter", "The tithe", "If you own a house or a business, whoever rules there asks for something every week. A plate under the small map says how much. Tell a guard, a clerk or the mayor that you have come to pay what you owe."],

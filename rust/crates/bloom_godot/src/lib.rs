@@ -1,9 +1,12 @@
 //! Godot binding for Rust & Bloom.
 mod art;
 mod ask;
+mod bearings;
+mod carts;
 mod cast;
 mod conv;
 mod dash;
+mod drive;
 mod gard;
 mod herd;
 mod iron;
@@ -11,8 +14,11 @@ mod kept;
 mod lid;
 mod marks;
 mod mind;
+mod movers;
+mod plans;
 mod play;
 mod powers;
+mod quick;
 mod rig;
 mod sim;
 mod sky;

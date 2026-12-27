@@ -849,6 +849,10 @@ impl Stage {
                 }
             }
             React::Follow { who } => {
+                if let Some(v) = self.fall_in(a, who, dt) {
+                    // into whatever the other has got into
+                    return v;
+                }
                 let Some(s) = self.shade(who).copied() else { return want };
                 let d = s.pos - a.pos;
                 let l = Vec3::new(d.x, 0.0, d.z).length();
@@ -976,12 +980,33 @@ impl Stage {
                             a.t = 0.0;
                         }
                     }
+                    // sat long enough: there is something else in the room
+                    if a.t > 24.0 && a.hold == [0; 2] && a.plan.len() < 3 && a.rng.chance(0.35) {
+                        if let Some(q) = self.diversion(a, 6.0, |u| !matches!(u, Use::Sit(_) | Use::Sleep(_) | Use::Hide)) {
+                            if a.anchored {
+                                let (at, yaw, h) = (a.pos, a.bearing, a.seat);
+                                a.plan.push_front(Step::Sit { at, yaw, h });
+                                a.plan.push_front(Step::Go { to: at, ok: 1.3, pace: Pace::Walk });
+                                self.dismount(a);
+                            }
+                            self.take_up(a, &q);
+                            return want;
+                        }
+                    }
                 }
             }
             Stay::Mill | Stay::Patrol | Stay::Field => {
                 let field = k == Stay::Field;
                 if !field && self.give_room(a) {
                     return want;
+                }
+                if k == Stay::Mill && a.sub <= 0.0 && a.goal.is_none() && a.rng.chance(0.5) {
+                    // rather than wander about: what is there to do here?
+                    if let Some(q) = self.diversion(a, 7.0, |u| !matches!(u, Use::Sleep(_))) {
+                        a.sub = a.rng.range(4.0, 9.0);
+                        self.take_up(a, &q);
+                        return want;
+                    }
                 }
                 if a.sub <= 0.0 && a.goal.is_none() {
                     let e = self.soc.errands[a.id as usize].clone();
@@ -1060,6 +1085,13 @@ impl Stage {
             Stay::Play => {
                 // tag: run at whoever is nearest, then away
                 let me = a.pos;
+                if a.sub <= 0.0 && a.rng.chance(0.3) {
+                    // or the swings, if they are free
+                    if let Some(q) = self.diversion(a, 14.0, |u| matches!(u, Use::Play(_) | Use::Music(_))) {
+                        self.take_up(a, &q);
+                        return want;
+                    }
+                }
                 if a.sub <= 0.0 {
                     a.sub = a.rng.range(2.0, 5.0);
                     a.halt();
@@ -1304,5 +1336,5 @@ fn tool_for(a: Act) -> u16 {
 
 /// Buildings whose doors are open to anyone at any hour.
 pub fn public(a: u16) -> bool {
-    matches!(a, PARK | GRAVEYARD | WELLHOUSE | MONUMENT | PLAYGROUND | SHRINE | CHAPEL | CATHEDRAL | TEMPLE | STATION | GATEHOUSE | TOILETS | WATCH_HOUSE | HOSPITAL | CLINIC)
+    matches!(kin(a), PARK | GRAVEYARD | WELLHOUSE | MONUMENT | PLAYGROUND | SHRINE | CHAPEL | CATHEDRAL | TEMPLE | STATION | GATEHOUSE | TOILETS | WATCH_HOUSE | HOSPITAL | CLINIC)
 }

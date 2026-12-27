@@ -58,11 +58,13 @@ pub struct Canvas {
     pub props: Vec<Prop>,
     pub marks: Vec<Mark>,
     pub rooms: Vec<Room>,
+    /// the parts of it that move
+    pub movers: Vec<super::mover::Mover>,
 }
 
 impl Canvas {
     pub fn new(w: i32, d: i32, h: i32, below: i32) -> Canvas {
-        Canvas { w, d, h, below, b: vec![KEEP; (w * d * (h + below)) as usize], props: vec![], marks: vec![], rooms: vec![] }
+        Canvas { w, d, h, below, b: vec![KEEP; (w * d * (h + below)) as usize], props: vec![], marks: vec![], rooms: vec![], movers: vec![] }
     }
     #[inline]
     pub fn inside(&self, x: i32, y: i32, z: i32) -> bool {
@@ -81,6 +83,13 @@ impl Canvas {
         if self.inside(x, y, z) {
             let i = self.ix(x, y, z);
             self.b[i] = s;
+        }
+    }
+    /// One material for another, from some height up, whatever has been cut from it.
+    pub fn swap(&mut self, from: crate::world::block::Id, to: crate::world::block::Id, y: i32) {
+        let at = (((y + self.below).max(0)) * self.d * self.w) as usize;
+        for s in self.b.iter_mut().skip(at).filter(|s| **s != KEEP && crate::world::block::id(**s) == from) {
+            *s = crate::world::block::st(to, crate::world::block::meta(*s));
         }
     }
     /// Only where nothing solid was drawn yet.
@@ -167,7 +176,8 @@ impl Canvas {
                         continue;
                     }
                     let above = inside(x, z, y + 1);
-                    let edge = DIR.iter().any(|(a, b)| !inside(x + a, z + b, y));
+                    // solid too behind a half tile, or one could see in past it
+                    let edge = DIR.iter().any(|(a, b)| !inside(x + a, z + b, y) || !inside(x + a, z + b, y + 1));
                     if above && !edge {
                         continue; // hollow
                     }

@@ -548,7 +548,9 @@ pub fn model(id: u16, culture: u8, tier: u8) -> Vec<Quad> {
         return props::model(props::p::BLOSSOM, 0, 2, ANY_FLOWER, 1.0);
     }
     if let Some(k) = item::prop_of(id) {
-        return props::model(k, culture, tier, 3, 1.0);
+        // (as those make it who have such things)
+        let (c, t) = props::proper(k, culture, tier);
+        return props::posed(k, c, t, 3, 1.0);
     }
     let mut m = M::fresh(culture, 2, 3);
     if (THING0..WEAR0).contains(&id) {

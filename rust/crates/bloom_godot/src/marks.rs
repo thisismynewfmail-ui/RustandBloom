@@ -107,7 +107,7 @@ impl Marks {
                     Cat::Husk => 1.0,
                     _ => if firm.is_some_and(|f| f.is_open(hour)) { 0.9 } else { 0.0 },
                 };
-                let soot = match a { arch::SMITHY | arch::FOUNDRY | arch::FACTORY | arch::GENERATOR | arch::MINE_HEAD | arch::MEGA_PIT => 0.8, _ if t.culture == 9 => 1.0, arch::POTTERY | arch::GLASSWORKS | arch::SMOKEHOUSE | arch::BREWERY => 0.45, _ => 0.12 };
+                let soot = match arch::kin(a) { arch::SMITHY | arch::FOUNDRY | arch::FACTORY | arch::GENERATOR | arch::MINE_HEAD | arch::MEGA_PIT => 0.8, _ if t.culture == 9 => 1.0, arch::POTTERY | arch::GLASSWORKS | arch::SMOKEHOUSE | arch::BREWERY => 0.45, _ => 0.12 };
                 for (k, m) in p.plan.c.marks.iter().enumerate() {
                     let (x, z) = l.stand.point(m.at.0 as f32 + 0.5, m.at.2 as f32 + 0.5);
                     let at = Vec3::new(x, (l.stand.y + m.at.1) as f32, z);

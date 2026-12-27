@@ -19,7 +19,7 @@ use bloom_core::civ::place::Exhibit;
 use bloom_core::civ::plan::Order;
 use bloom_core::world::gen::{Generator, Overlay};
 use bloom_core::world::map::{mi, Biome, Map, CELL, MAP};
-use bloom_core::world::weather::{Local, Weather};
+use bloom_core::world::weather::{Drifts, Local, Weather};
 use godot::classes::{ResourceLoader, Shader, ShaderMaterial};
 use godot::prelude::*;
 use std::sync::Arc;
@@ -37,14 +37,21 @@ pub struct BloomWorld {
     pub weather: Option<Weather>,
     /// Test hook: pins the local weather to one state.
     pub pinned: Option<Local>,
-    shown: Vec<(String, Vector3, Vector3)>,
+    shown: Vec<(String, Vector3, Vector3, VarArray)>,
     pub land: Option<Arc<Land>>,
     pub sim: Option<Arc<Sim>>,
     pub cast: Option<Cast>,
     pub herd: crate::herd::Herd,
+    /// furniture with something moving in it
+    pub quick: crate::quick::Quick,
     /// something that went less than well in the making, told once
     slip: Arc<Mutex<String>>,
     pub engines: crate::herd::Engines,
+    /// parts of buildings that turn
+    movers: crate::movers::Movers,
+    pub yard: crate::carts::Yard,
+    /// maps being drawn
+    pub charts: crate::bearings::Charts,
     /// chains, link by link
     pub iron: crate::iron::Iron,
     /// the player's end of them, and the capsules
@@ -90,7 +97,7 @@ struct Fresh {
     weather: Weather,
 }
 
-fn shader(path: &str) -> Gd<ShaderMaterial> {
+pub fn shader(path: &str) -> Gd<ShaderMaterial> {
     let mut m = ShaderMaterial::new_gd();
     if let Some(s) = ResourceLoader::singleton().load(path).and_then(|r| r.try_cast::<Shader>().ok()) {
         m.set_shader(&s);
@@ -113,7 +120,7 @@ impl BloomWorld {
             .map(|a| {
                 let t = arch::ARCHES[a as usize].tier;
                 let tier = int("tier").map_or((t.0 + t.1 + 1) / 2, |v| (v as u8).clamp(t.0, t.1));
-                Order { arch: a, culture, tier, seed: int("vary").unwrap_or(1) as u64 * 7919 + a as u64, attached: [false; 4], w: 0, d: 0 }
+                Order { arch: a, culture, tier, seed: int("vary").unwrap_or(1) as u64 * 7919 + a as u64, attached: [false; 4], w: 0, d: 0, look: int("look").unwrap_or(0) as u8, wear: int("wear").unwrap_or(0) as u8 }
             })
             .collect();
         // somewhere green and dry near the middle
@@ -134,6 +141,20 @@ impl BloomWorld {
                     arch::title(p.plan.order.arch, culture).to_string(),
                     Vector3::new(s.x as f32 + w as f32 * 0.5, y as f32 + 1.0, s.z as f32 + d as f32 * 0.5),
                     Vector3::new(w as f32, h as f32, d as f32),
+                    // and what is inside it, room by room
+                    p.plan.c.rooms.iter().map(|r| {
+                        let (a, b) = (s.point(r.x0 as f32, r.z0 as f32), s.point(r.x1 as f32 + 1.0, r.z1 as f32 + 1.0));
+                        let lo = Vector3::new(a.0.min(b.0), (s.y + r.y) as f32, a.1.min(b.1));
+                        // (the corner with the least standing in it, to look from, and the one across)
+                        let corner = |k: usize| (if matches!(k, 1 | 2) { r.x1 as f32 + 0.62 } else { r.x0 as f32 + 0.38 }, if k > 1 { r.z1 as f32 + 0.62 } else { r.z0 as f32 + 0.38 });
+                        let clear = |k: usize| {
+                            let c = corner(k);
+                            p.plan.c.props.iter().filter(|q| (q.pos[1] - r.y as f32).abs() < 2.4).map(|q| { let d = &bloom_core::world::props::DEFS[q.kind as usize].size; (q.pos[0] - c.0).hypot(q.pos[2] - c.1) - d[0].max(d[2]) / 64.0 }).fold(9.0f32, f32::min)
+                        };
+                        let k = (0..4).max_by(|a, b| clear(*a).total_cmp(&clear(*b))).unwrap_or(0);
+                        let at = |k: usize| { let c = corner(k); let w = s.point(c.0, c.1); Vector3::new(w.0, (s.y + r.y) as f32, w.1) };
+                        vdict! { "eye" => at(k), "to" => at((k + 2) % 4), "kind" => r.kind, "box" => Aabb::new(lo, Vector3::new((a.0 - b.0).abs(), 3.0, (a.1 - b.1).abs())) }.to_variant()
+                    }).collect(),
                 )
             })
             .collect();
@@ -168,11 +189,14 @@ impl BloomWorld {
             let mut t = terrain.bind_mut();
             t.start(mats.clone(), far, int("view", 9) as i32, Arc::new(Generator { map: map.clone(), over }), store.clone());
         }
-        let tiles = BloomTerrain::textures();
+        let (tiles, relief) = (BloomTerrain::textures(), BloomTerrain::reliefs());
         let climate = terrain.bind().climate();
         for mut m in mats {
             if let Some(t) = &tiles {
                 m.set_shader_parameter("tiles", &t.to_variant());
+            }
+            if let Some(t) = &relief {
+                m.set_shader_parameter("relief", &t.to_variant());
             }
             if let Some(c) = &climate {
                 m.set_shader_parameter("climate", &c.to_variant());
@@ -187,6 +211,7 @@ impl BloomWorld {
         }
         self.base_mut().add_child(&terrain);
         sky.bind_mut().set_ground(f.weather.picture());
+        terrain.bind_mut().whiten(f.weather.drifts());
         self.weather = Some(f.weather);
         if let Some(st) = stage.or_else(|| f.soc.map(|s| Stage::new(s, store))) {
             self.clock = st.soc.clock;
@@ -230,6 +255,14 @@ impl BloomWorld {
 
     /// Take in what the simulation has done and show it.
     fn show_life(&mut self, dt: f32, cam: Vector3, look: Vector3, wind: glam::Vec2) {
+        if let (None, Some(t)) = (&self.sim, &self.terrain) {
+            let (store, night) = (t.bind().store.clone(), self.clock.is_night() as u8 as f32);
+            let mut me: Gd<Node3D> = self.base().clone().upcast();
+            self.yard.exhibit(&store, conv::g3(cam));
+            for _ in 0..24 {
+                self.yard.show(dt / 24.0, conv::g3(cam), night, &mut me, &store, false);
+            }
+        }
         let (Some(sim), Some(terrain)) = (self.sim.clone(), self.terrain.clone()) else { return };
         let Some(mut cast) = self.cast.take() else { return };
         let mut fresh = vec![];
@@ -248,7 +281,12 @@ impl BloomWorld {
                 let b = std::mem::take(&mut o.beasts);
                 self.grip.tethers.clone_from(&o.tethers);
                 cast.kept.clone_from(&o.kept);
+                let w: Vec<_> = o.wheels.drain().map(|w| w.1).collect();
+                let (all, ride) = (std::mem::take(&mut o.yard), o.ride);
                 drop(o);
+                self.yard.hear(w, Some(all));
+                self.play.rides(ride);
+                self.yard.mine = ride.map_or(0, |r| r.0);
                 cast.sucked.extend(fresh.iter().filter_map(|e| if let Event::Sucked { who, .. } = e { Some(*who) } else { None }));
                 cast.hear(v);
                 self.herd.hear(b);
@@ -272,8 +310,11 @@ impl BloomWorld {
         let mut me: Gd<Node3D> = self.base().clone().upcast();
         cast.palm = self.grip.palm;
         cast.shackled = self.grip.tethers.iter().map(|t| t.who).collect();
-        cast.show(dt, cam, look, &mut me, &terrain, &store);
+        let night = (0.12 - self.clock.sun_height() * 1.6).clamp(0.0, 1.0);
         let frozen = cast.frozen;
+        // (whoever sits in something is drawn where that is, so it goes first)
+        self.yard.show(if frozen { 0.0 } else { dt }, conv::g3(cam), night, &mut me, &store, false);
+        cast.show(dt, cam, look, &mut me, &terrain, &store, &self.yard);
         let you = crate::powers::trunk(self.play.pos, self.play.tall, self.play.vel);
         self.iron.show(if frozen { 0.0 } else { dt }, &self.grip.tethers, self.grip.palm, you, &cast, &mut me, &store, cast.wind);
         self.cast = Some(cast);
@@ -291,7 +332,10 @@ impl BloomWorld {
             self.engine_t = 0.4;
             let marks = self.machinery(c);
             self.engines.stock(marks, &mut me);
+            let near = self.moving(c);
+            self.movers.stock(&near, c, &terrain, &mut me);
         }
+        self.movers.show(if frozen { 0.0 } else { dt }, c, wind.length(), self.clock.hour(), &store);
         // held still, they are still lit
         self.engines.show(if frozen { 0.0 } else { dt }, c, wind.length(), self.clock.is_night(), &store);
     }
@@ -331,15 +375,18 @@ impl BloomWorld {
                 let mut k = Keeper::new(dir);
                 let card = k.card()?;
                 say("the ground remembers its shape", 0.05);
-                let map = Arc::new(Map::generate(card.seed));
+                let map = Arc::new(Map::of(card.seed, card.version));
                 say("the chronicle is opened", 0.35);
                 let land = Arc::new(k.land(map.clone(), &say)?);
                 say("everyone is called by name", 0.80);
                 let store: Arc<Store> = Arc::default();
                 let mut st = k.open(land.clone(), store.clone())?;
                 st.soc.pace = pace;
-                let mut weather = Weather::new(&map);
-                weather.spin_up(&st.soc.clock);
+                let weather = k.weather().unwrap_or_else(|| {
+                    let mut w = Weather::new(&map);
+                    w.spin_up(&st.soc.clock);
+                    w
+                });
                 say("ready", 1.0);
                 return Ok(Fresh { map, land: Some(land), soc: None, old: Some((Box::new(st), store, k)), weather });
             }
@@ -424,12 +471,14 @@ impl BloomWorld {
         }
         let keep = self.keep.clone();
         let (dir, name) = (std::path::PathBuf::from(dir.to_string()), name.to_string());
+        let weather = self.weather.clone();
         self.keeping = Some(std::thread::spawn(move || {
             let mut k = keep.lock();
             if k.dir != dir {
                 *k = Keeper::new(dir);
             }
-            let c = save::copy(&sim.stage.lock(), &name, lore);
+            let mut c = save::copy(&sim.stage.lock(), &name, lore);
+            c.weather = weather;
             k.write(&c)
         }));
     }
@@ -447,10 +496,41 @@ impl BloomWorld {
         }
     }
 
+    /// Stand one of each cart, bicycle and boat on the ground at `at`, in rows, for the camera: `culture`, `tier`,
+    /// `make` whole names between commas, `across` how many to a row, `harm`, `load`, `night`, `turn`, `open`.
+    #[func]
+    fn line_up(&mut self, at: Vector3, opts: VarDictionary) -> VarArray {
+        use bloom_core::life::drive::{Make, Shape};
+        use bloom_core::world::carts::{Dress, Harm};
+        let num = |k: &str, d: f32| opts.get(k).and_then(|v| v.try_to::<f64>().ok()).map_or(d, |v| v as f32);
+        let only = opts.get("make").and_then(|v| v.try_to::<GString>().ok()).map(|s| s.to_string().replace('_', " ")).unwrap_or_default();
+        let (across, harm, seed) = (num("across", 6.0) as usize, num("harm", 0.0), num("vary", 1.0) as u32);
+        let mut v = vec![];
+        let mut out = VarArray::new();
+        let list: Vec<Make> = Make::ALL.iter().copied().filter(|m| only.is_empty() || only.split(',').any(|o| m.spec().name == o)).collect();
+        let times = num("times", 1.0) as usize;
+        for i in 0..list.len() * times {
+            let make = list[i % list.len()];
+            let culture = if opts.contains_key("culture") { num("culture", 2.0) as u8 } else { match make { Make::Coach => 1, Make::Rowboat => 7, Make::Bicycle => 2, _ => 0 } };
+            let tier = if opts.contains_key("tier") { num("tier", 2.0) as u8 } else { [2, 3, 1, 2, 4, 0][i % 6] };
+            let (col, row) = (i % across, i / across);
+            let pos = conv::g3(at) + glam::Vec3::new(col as f32 * num("gap", 4.4), 0.0, row as f32 * 7.6);
+            let h = Harm { front: harm, left: harm * 0.7, rear: harm * 0.4, glass: (harm > 0.6) as u8 * 5, lamps: (harm > 0.5) as u8, ..Default::default() };
+            let dress = Dress { make, culture, tier, seed: seed * 7919 + i as u32 * 131, harm: h, load: num("load", 0.6) };
+            v.push(Shape {
+                id: 2 + i as u32 * 2, dress, pos, yaw: num("turn", 0.5), pitch: 0.0, roll: 0.0, vel: glam::Vec3::ZERO, steer: num("steer", 0.0), rolled: [0.3; 2], sag: [0.0; 4], front: 0.0,
+                open: [num("open", 0.0); 3], lit: num("night", 0.0) > 0.0, worn: [dress.rust(), num("dirt", 0.12), num("blood", 0.0)], go: 0.0, turns: 0.1, oars: [0.0; 2], still: true, reins: false,
+            });
+            out.push(&vdict! { "name" => make.spec().name, "at" => conv::v3(pos) }.to_variant());
+        }
+        self.yard.hear(v, None);
+        out
+    }
+
     /// Where the exhibited buildings stand: centre and size, for the camera.
     #[func]
     fn exhibits(&self) -> VarArray {
-        self.shown.iter().map(|(n, a, b)| vdict! { "name" => n.as_str(), "at" => *a, "size" => *b }.to_variant()).collect()
+        self.shown.iter().map(|(n, a, b, r)| vdict! { "name" => n.as_str(), "at" => *a, "size" => *b, "rooms" => r }.to_variant()).collect()
     }
 
     /// The middle of the largest place of a kind: `capital town village hamlet works ruin`.
@@ -461,7 +541,7 @@ impl BloomWorld {
         let p = l.history.places.iter().filter(|p| p.kind == k && (p.culture as i32 == culture || culture < 0)).max_by_key(|p| p.people);
         p.map_or(Vector3::ZERO, |p| {
             let t = &l.towns[p.id as usize];
-            let y = t.ix(p.x, p.z).map_or(80.0, |i| t.h2[i] as f32 * 0.5 + 1.0);
+            let y = t.ix(p.x, p.z).map_or(80.0, |i| t.h2.at(i) as f32 * 0.5 + 1.0);
             Vector3::new(p.x as f32 + 0.5, y, p.z as f32 + 0.5)
         })
     }
@@ -509,6 +589,9 @@ impl BloomWorld {
         if let Some(s) = &mut self.sky {
             s.bind_mut().set_ground([q(l.snow * 1.4), q(l.wet), q(l.cloud), q(l.rain)].repeat(64 * 64));
         }
+        if let Some(t) = &mut self.terrain {
+            t.bind_mut().whiten(Drifts::even(l.snow));
+        }
         self.pinned = Some(l);
     }
 
@@ -525,6 +608,7 @@ impl BloomWorld {
         if self.sim.is_none() {
             self.clock.t += dt * self.time_scale;
         }
+        self.charts.ways_t -= dt as f32;
         let (Some(t), Some(s)) = (self.terrain.clone(), self.sky.clone()) else { return 0 };
         let (mut t, mut s) = (t, s);
         let left = t.bind_mut().stream(cam, self.budget_ms);
@@ -541,9 +625,12 @@ impl BloomWorld {
         }
         if let Some(w) = &mut self.weather {
             w.advance(&self.clock);
-            if self.ground_age > 1.0 && self.pinned.is_none() {
+            if self.ground_age > 1.0 {
                 self.ground_age = 0.0;
-                s.bind_mut().set_ground(w.picture());
+                if self.pinned.is_none() {
+                    s.bind_mut().set_ground(w.picture());
+                }
+                tb.whiten(self.pinned.map_or_else(|| w.drifts(), |l| Drifts::even(l.snow)));
             }
             let l = self.pinned.unwrap_or_else(|| w.at(cam.x, cam.y, cam.z, &self.clock));
             if let Some(sim) = &self.sim {
@@ -557,7 +644,14 @@ impl BloomWorld {
         }
         tb.sway(dt as f32);
         drop(tb);
-        let wind = self.pinned.map_or_else(|| self.weather.as_ref().map_or(glam::Vec2::ZERO, |w| w.at(cam.x, cam.y, cam.z, &self.clock).wind), |l| l.wind);
+        let sky = self.pinned.or_else(|| self.weather.as_ref().map(|w| w.at(cam.x, cam.y, cam.z, &self.clock))).unwrap_or_default();
+        self.play.sky = sky;
+        let wind = sky.wind;
+        if let Some(t) = self.terrain.clone() {
+            let store = t.bind().store.clone();
+            let mut me: Gd<Node3D> = self.base().clone().upcast();
+            self.quick.show(dt as f32, conv::g3(cam), conv::g3(self.facing), self.clock.hour(), glam::Vec3::new(wind.x, 0.0, wind.y), &mut me, &t, &store);
+        }
         self.show_life(dt as f32, cam, self.facing, wind);
         left
     }

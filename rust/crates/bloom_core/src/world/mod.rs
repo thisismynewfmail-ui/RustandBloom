@@ -1,19 +1,25 @@
 //! The voxel world: materials, terrain, light, meshes.
 pub mod block;
+pub mod carts;
 pub mod chart;
 pub mod chunk;
+pub mod deep;
 pub mod emblem;
 pub mod far;
 pub mod fauna;
 pub mod flora;
 pub mod glyph;
 pub mod gen;
+pub mod goods;
 pub mod light;
 pub mod map;
 pub mod mesh;
+pub mod old;
 pub mod plate;
 pub mod props;
+pub mod seals;
 pub mod scene;
 pub mod tex;
 pub mod things;
 pub mod weather;
+pub mod wonders;

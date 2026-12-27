@@ -6,13 +6,16 @@
 //! it has to be read off what they are doing.
 
 use super::beast::Urge;
-use super::live::React;
+use super::live::{Bound, React};
 use super::mind::{Errand, Goal};
 use super::person::{Id, *};
 use super::stage::*;
 use super::tidings::Tone;
 use crate::world::props::{self, Use};
 use glam::Vec3;
+
+/// Whoever is this near is keeping the player company.
+const TOGETHER: f32 = 48.0;
 
 /// What is known about the player from one look round to the next.
 #[derive(Clone, Debug, Default)]
@@ -74,6 +77,7 @@ impl Stage {
         let (still, seat, wet) = (self.you.vel.length() < 0.2, self.you.seat, self.you.wet);
         let ph = self.me().pheno();
         super::mind::spend(self.me(), &ph, if still || seat { Goal::Rest } else { Goal::Guard }, hours);
+        self.settle_in(hours);
         if !charmed && !self.me().fate.paused {
             let (feels, threat) = (self.keep.feels, self.keep.threat);
             let m = self.me();
@@ -114,7 +118,6 @@ impl Stage {
         let (at, yaw) = (self.you.pos.into(), self.you.yaw);
         let m = self.me();
         (m.at, m.yaw) = (at, yaw);
-        self.set_foot();
     }
 
     /// What the air is to the player's skin where they stand: the weather, as far as it gets in
@@ -247,6 +250,12 @@ impl Stage {
         let ph = self.me().pheno();
         super::mind::spend(self.me(), &ph, Goal::Sleep, slept);
         self.sleep_off(slept);
+        // a good bed is worth an hour or two; a heap of rags costs them
+        if let Some(Use::Sleep(v)) = self.nook.map(|n| props::DEFS[n.0 as usize].what) {
+            let n = &mut self.me().need;
+            n.add("sleep", (v - 0.55) * 0.02 * slept);
+            n.add("comfort", (v - 0.35) * 0.08 * slept);
+        }
         if slept < hours - 0.1 {
             self.toast(Tone::Harm, "Something wet wakes you. It is blood, and it is yours.");
         }
@@ -293,6 +302,18 @@ impl Stage {
             self.recovered();
         }
         self.keep.chill_t = 1.0;
+    }
+
+    /// Whoever goes about with the player and is by them now.
+    pub fn company(&self) -> Vec<Id> {
+        let c = self.you.pos;
+        let along = |p: &&Person| {
+            p.follows == PLAYER && p.alive() && !self.kept(p.id) && match self.get(p.id) {
+                Some(a) => a.bound == Bound::Free && (a.pos - c).length() < TOGETHER,
+                None => (Vec3::from(self.soc.whereabouts(p.id)) - c).length() < TOGETHER,
+            }
+        };
+        self.soc.people.iter().skip(2).filter(along).map(|p| p.id).collect()
     }
 
     /// The world goes on for a while with nobody looking.

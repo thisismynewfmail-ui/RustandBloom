@@ -1,4 +1,8 @@
 //! Interiors: stairs, partitions, doors, furniture.
+//!
+//! A room is furnished from its recipe in `civ/arch.rs`. A token names a thing, or what it is for:
+//! then the room takes something of that sort that its people would have, at their class, and that
+//! is not in it yet. So no two bakeries are alike, and nobody has anything above their purse.
 
 use super::arch;
 use super::canvas::*;
@@ -14,6 +18,12 @@ const FREE: u8 = 1;
 const TAKEN: u8 = 2;
 /// Walked through; nothing may be put here.
 const LANE: u8 = 3;
+
+/// What nobody minds having two of, where there is the room.
+const MORE: [&str; 27] = [
+    "easy", "couch", "side", "books", "plant", "stand", "wall", "walllamp", "curio", "chest", "rug", "bench", "shelf", "wallshelf", "holywall", "kitchenwall", "goods", "stores", "supplies", "cask", "screen", "hang", "cluster", "bookstand",
+    "craft", "cupboard", "low",
+];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rect {
@@ -52,9 +62,23 @@ struct Floor<'a> {
     y: i32,
     top: i32,
     unit: u16,
-    /// flat tops: centre, half extents, height, chairs' directions
-    tops: Vec<([f32; 3], [f32; 2], Vec<usize>)>,
+    tops: Vec<Top>,
     hung: Vec<(i32, i32, usize)>,
+    /// what this room has already
+    used: Vec<u16>,
+    /// one dye for all its cloth, where somebody could afford to match things
+    dye: u32,
+}
+
+/// A flat top that small things can stand on.
+struct Top {
+    /// the middle of it
+    at: [f32; 3],
+    half: [f32; 2],
+    /// which way it looks into the room, if it stands against a wall
+    face: Option<f32>,
+    /// before every seat: a place on it, and which side that is
+    seats: Vec<(f32, f32, usize)>,
 }
 
 /// Fit out the whole building.
@@ -72,7 +96,7 @@ pub fn furnish(c: &mut Canvas, sh: &Shell, ground: &str, upper: &str, r: &mut Rn
                 }
             }
         }
-        let mut fl = Floor { c, st: &sh.st, occ, y, top, unit: f as u16, tops: vec![], hung: vec![] };
+        let mut fl = Floor { c, st: &sh.st, occ, y, top, unit: f as u16, tops: vec![], hung: vec![], used: vec![], dye: 0 };
         if f == 0 {
             for (x, z, d) in &sh.doors {
                 fl.keep_door(*x, *z, *d);
@@ -117,7 +141,7 @@ pub fn fit(c: &mut Canvas, st: &Style, kind: &str, (x0, z0, x1, z1): (i32, i32, 
             }
         }
     }
-    let mut f = Floor { c, st, occ, y, top, unit: 0, tops: vec![], hung: vec![] };
+    let mut f = Floor { c, st, occ, y, top, unit: 0, tops: vec![], hung: vec![], used: vec![], dye: 0 };
     // the feet of ladders and the insides of doorways stay clear
     let mut ways = vec![];
     for z in z0..=z1 {
@@ -730,23 +754,61 @@ impl Floor<'_> {
             }
         }
         let start = self.tops.len();
-        let modern = matches!(st.culture, METRO | KURO);
+        self.used.clear();
+        self.dye = r.next_u64() as u32;
         for it in compiled(kind) {
-            if st.tier < it.min || st.tier > it.max || it.modern.is_some_and(|m| m != modern) || !r.chance(it.chance) {
-                continue;
+            if it.meant_for(&st) && r.chance(it.chance) {
+                self.put(it, q, r);
             }
-            match it.place {
-                b'!' => self.special(it.special, q, r),
-                b'w' | b'k' => self.along_walls(it, q, r),
-                b'c' => self.in_the_middle(it, q, r),
-                b'f' => self.counter(it, q, r),
-                b'a' => self.on_the_wall(it, q, r),
-                b'h' => self.overhead(it, q, r),
-                b'r' => self.rows(it, q, r),
-                _ => {}
+        }
+        // a big room has more in it than a small one, if there was money for it: another chair,
+        // another picture, one more thing in the corner
+        let more = ((q.area() as f32 * [0.0, 0.5, 0.8, 1.0, 1.15][st.tier.min(4) as usize] - 24.0) / 30.0).clamp(0.0, 3.0);
+        for round in 0..more.ceil() as i32 {
+            for it in compiled(kind) {
+                if it.meant_for(&st) && matches!(it.goods.first(), Some(What::Any(t)) if MORE.contains(t)) && r.chance(0.6 * (more - round as f32).min(1.0)) {
+                    self.put(&Item { n: 1, apart: false, ..it.clone() }, q, r);
+                }
             }
         }
         self.dress_tops(start, kind, r);
+    }
+
+    fn put(&mut self, it: &Item, q: Rect, r: &mut Rng) {
+        match it.place {
+            b'!' => self.special(it.special, q, r),
+            b'w' | b'k' => self.along_walls(it, q, r),
+            b'c' => self.in_the_middle(it, q, r),
+            b'f' => self.counter(it, q, r),
+            b'a' => self.on_the_wall(it, q, r),
+            b'h' => self.overhead(it, q, r),
+            b'r' => self.rows(it, q, r),
+            b'b' => self.booths(it, q, r),
+            _ => {}
+        }
+    }
+
+    /// What a token stands for in this room: the thing it names, or the first sort of thing it
+    /// asks for that these people have. Never the same twice, as long as there is another.
+    fn pick(&self, goods: &[What], r: &mut Rng, ok: &dyn Fn(u16) -> bool) -> Option<What> {
+        let (c, t) = (self.st.culture, self.st.tier);
+        goods.iter().find_map(|w| match w {
+            What::Any(tag) => props::choose(tag, c, t, &self.used, r, ok).or_else(|| props::choose(tag, c, t, &[], r, ok)).map(What::Prop),
+            What::Prop(k) if !ok(*k) => None,
+            w => Some(*w),
+        })
+    }
+    /// The number a copy of something is made from. Cloth matches, if anybody minded.
+    fn make(&self, k: u16, r: &mut Rng) -> u32 {
+        const CLOTH: [&str; 14] = ["seat", "deskseat", "floorseat", "easy", "couch", "booth", "bed", "double", "rug", "table", "low", "kneel", "screen", "dressing"];
+        let own = r.next_u64() as u32;
+        if self.st.tier >= 2 && props::DEFS[k as usize].tags.iter().any(|t| CLOTH.contains(t)) { self.dye } else { own }
+    }
+    /// Something to sit on that is the right height for a top this high.
+    fn seat_for(&self, high: f32, tags: &[&str], r: &mut Rng) -> Option<u16> {
+        let (c, t) = (self.st.culture, self.st.tier);
+        let ok = |k: u16| (0.15..0.50).contains(&(high - props::rest_height(k, c, t)));
+        tags.iter().find_map(|tag| props::choose(tag, c, t, &[], r, &ok))
     }
 
     /// Cells against a wall of the room, with the side the wall is on.
@@ -776,20 +838,34 @@ impl Floor<'_> {
 
     fn along_walls(&mut self, it: &Item, q: Rect, r: &mut Rng) {
         let n = if it.n == 0 { (q.w() + q.d()).min(16) } else { it.n };
-        for _ in 0..n {
-            let mut slots = self.slots(q, r, it.place == b'k');
-            if slots.is_empty() && it.place == b'k' {
-                slots = self.slots(q, r, false);
-            }
-            let done = slots.into_iter().any(|(x, z, d)| self.try_wall(it, x, z, d, q, r));
-            if !done {
-                return;
+        for n in if it.apart { vec![1; n as usize] } else { vec![n] } {
+            // so many of one kind; if what comes to hand is too big for the room, another
+            let mut no: Vec<u16> = vec![];
+            for _ in 0..5 {
+                let Some(what) = self.pick(&it.goods, r, &|k| !no.contains(&k)) else { break };
+                let mut done = 0;
+                while done < n {
+                    let mut slots = self.slots(q, r, it.place == b'k');
+                    if slots.is_empty() && it.place == b'k' {
+                        slots = self.slots(q, r, false);
+                    }
+                    if !slots.into_iter().any(|(x, z, d)| self.try_wall(what, it, x, z, d, q, r)) {
+                        break;
+                    }
+                    done += 1;
+                }
+                let What::Prop(k) = what else { break };
+                if done > 0 {
+                    self.used.push(k);
+                    break;
+                }
+                no.push(k);
             }
         }
     }
 
-    fn try_wall(&mut self, it: &Item, x: i32, z: i32, d: usize, q: Rect, r: &mut Rng) -> bool {
-        let what = it.goods[0];
+    #[allow(clippy::too_many_arguments)]
+    fn try_wall(&mut self, what: What, it: &Item, x: i32, z: i32, d: usize, q: Rect, r: &mut Rng) -> bool {
         let (dx, dz) = DIR[d];
         let along = if d % 2 == 0 { (1, 0) } else { (0, 1) };
         match what {
@@ -808,6 +884,8 @@ impl Floor<'_> {
                 let def = &props::DEFS[k as usize];
                 let cw = (((def.size[0] - 8.0) / 32.0).ceil() as i32).max(1);
                 let cd = (((def.size[2] - 8.0) / 32.0).ceil() as i32).max(1);
+                // (the head of a bed may stand a hand's breadth into a window: it always has)
+                let sill = if matches!(def.what, Use::Sleep(_)) { 44.0 } else { 34.0 };
                 let cell = |i: i32, j: i32| (x + along.0 * i - dx * j, z + along.1 * i - dz * j);
                 for i in 0..cw {
                     for j in 0..cd {
@@ -818,9 +896,13 @@ impl Floor<'_> {
                     }
                     // the piece must have wall behind all of it, and not block a window
                     let (a, b) = cell(i, 0);
-                    if self.at(a + dx, b + dz) != OUT || (def.size[1] > 34.0 && self.see_through(a, b, d, 1)) {
+                    if self.at(a + dx, b + dz) != OUT || (def.size[1] > sill && self.see_through(a, b, d, 1)) {
                         return false;
                     }
+                }
+                // it does not go through the ceiling
+                if def.size[1] / 32.0 > (self.top - self.y) as f32 {
+                    return false;
                 }
                 // somewhere to stand in front of it
                 let front: Vec<_> = (0..cw).map(|i| cell(i, cd)).filter(|(a, b)| matches!(self.at(*a, *b), FREE | LANE)).collect();
@@ -833,49 +915,83 @@ impl Floor<'_> {
                         self.set(a, b, TAKEN);
                     }
                 }
-                if matches!(def.what, Use::Sit(_) | Use::Sleep(_) | Use::Store(_) | Use::Cook(_) | Use::Wash(_) | Use::Read(_) | Use::Write | Use::Play(_) | Use::Music(_)) {
-                    if let Some((a, b)) = front.first() {
-                        self.set(*a, *b, LANE);
-                    }
-                }
                 let depth = def.size[2] / 64.0 + 0.14;
                 let mid = (cw as f32) * 0.5;
                 let px = x as f32 + if along.0 == 1 { mid } else if dx > 0 { 1.0 - depth } else { depth };
                 let pz = z as f32 + if along.1 == 1 { mid } else if dz > 0 { 1.0 - depth } else { depth };
                 let face = ((d + 2) % 4) as f32;
                 self.place(k, px, pz, face, r);
-                self.table_top(k, px, pz, d % 2 == 1, vec![]);
+                self.table_top(k, px, pz, d % 2 == 1, Some(face), vec![]);
+                let sat = it.chairs && self.sit_at_wall(k, cell(cw / 2, cd), d, r);
+                if !sat && matches!(def.what, Use::Sit(_) | Use::Sleep(_) | Use::Store(_) | Use::Cook(_) | Use::Wash(_) | Use::Read(_) | Use::Write | Use::Play(_) | Use::Music(_) | Use::Groom(_) | Use::Pray(_) | Use::Study(_)) {
+                    if let Some((a, b)) = front.first() {
+                        self.set(*a, *b, LANE);
+                    }
+                }
                 true
             }
-            What::Lamp => false,
+            What::Lamp | What::Any(_) => false,
         }
+    }
+
+    /// Draw a chair up to something against a wall, if one can still get round it.
+    fn sit_at_wall(&mut self, k: u16, (x, z): (i32, i32), d: usize, r: &mut Rng) -> bool {
+        let (c, t) = (self.st.culture, self.st.tier);
+        let clear = |s: &Self, a: i32, b: i32| matches!(s.at(a, b), FREE | LANE);
+        if self.at(x, z) != FREE || DIR.iter().filter(|(a, b)| clear(self, x + a, z + b)).count() < 2 {
+            return false;
+        }
+        let high = props::top(k, c, t).map_or(0.74, |t| t.0);
+        let Some(s) = self.seat_for(high, &["deskseat", "seat", "floorseat"], r) else { return false };
+        let (dx, dz) = DIR[d];
+        self.place(s, x as f32 + 0.5 + dx as f32 * 0.2, z as f32 + 0.5 + dz as f32 * 0.2, d as f32, r);
+        self.set(x, z, TAKEN);
+        for (a, b) in DIR {
+            if self.at(x + a, z + b) == FREE {
+                self.set(x + a, z + b, LANE);
+            }
+        }
+        true
     }
 
     fn place(&mut self, k: u16, x: f32, z: f32, face: f32, r: &mut Rng) {
         let y = self.y as f32;
-        self.c.prop(k, x, y, z, face, self.st.culture, self.st.tier, r.next_u64() as u32);
+        let made = self.make(k, r);
+        self.c.prop(k, x, y, z, face, self.st.culture, self.st.tier, made);
     }
 
     /// Remember surfaces that small things can stand on.
-    fn table_top(&mut self, k: u16, x: f32, z: f32, turned: bool, seats: Vec<usize>) {
-        if !matches!(
-            k,
-            p::TABLE | p::LONG_TABLE | p::LOW_TABLE | p::SIDE_TABLE | p::DESK | p::DRESSER | p::KITCHEN | p::DISPLAY_CASE | p::COUNTER_S | p::SCHOOL_DESK
-        ) {
-            return;
-        }
-        let m = props::model(k, self.st.culture, self.st.tier, 1, 1.0);
-        let h = m.iter().flat_map(|q| q.p.iter()).map(|v| v.y).fold(0.0f32, f32::max) / 32.0;
+    fn table_top(&mut self, k: u16, x: f32, z: f32, turned: bool, face: Option<f32>, seats: Vec<(f32, f32, usize)>) {
+        let Some((h, b)) = props::top(k, self.st.culture, self.st.tier) else { return };
         let h = if k == p::SCHOOL_DESK { 22.0 / 32.0 } else { h };
-        let s = props::DEFS[k as usize].size;
-        let (a, b) = (s[0] / 64.0 - 0.05, s[2] / 64.0 - 0.05);
-        let half = if turned { [b, a] } else { [a, b] };
-        self.tops.push(([x, self.y as f32 + h, z], half, seats));
+        // (its own middle, and which way round it stands)
+        let (cx, cz, a, d) = ((b[0] + b[2]) * 0.5, (b[1] + b[3]) * 0.5, (b[2] - b[0]) * 0.5 - 0.04, (b[3] - b[1]) * 0.5 - 0.04);
+        let (cx, cz) = match face.unwrap_or(if turned { 1.0 } else { 0.0 }) as i32 & 3 { 0 => (cx, cz), 1 => (-cz, cx), 2 => (-cx, -cz), _ => (cz, -cx) };
+        self.tops.push(Top { at: [x + cx, self.y as f32 + h, z + cz], half: if turned { [d, a] } else { [a, d] }, face, seats });
     }
 
     fn in_the_middle(&mut self, it: &Item, q: Rect, r: &mut Rng) {
-        let what = it.goods[0];
-        for _ in 0..it.n.max(1) {
+        let n = it.n.max(1);
+        for n in if it.apart { vec![1; n as usize] } else { vec![n] } {
+            let mut no: Vec<u16> = vec![];
+            for _ in 0..4 {
+                let Some(what) = self.pick(&it.goods, r, &|k| !no.contains(&k)) else { break };
+                let done = self.stand_free(what, it, n, q, r);
+                let What::Prop(k) = what else { break };
+                if done {
+                    self.used.push(k);
+                    break;
+                }
+                no.push(k);
+            }
+        }
+    }
+
+    /// So many of one thing, out on the floor, with room to walk round each. False if there was
+    /// no place even for one.
+    fn stand_free(&mut self, what: What, it: &Item, n: i32, q: Rect, r: &mut Rng) -> bool {
+        let mut chair: Option<u16> = None;
+        for done in 0..n {
             let (cw, cd, size) = match what {
                 What::Prop(k) => {
                     let s = props::DEFS[k as usize].size;
@@ -915,7 +1031,7 @@ impl Floor<'_> {
                     }
                 }
             }
-            let Some((_, x, z)) = best else { return };
+            let Some((_, x, z)) = best else { return done > 0 };
             let (px, pz) = (x as f32 + cw as f32 * 0.5, z as f32 + cd as f32 * 0.5);
             match what {
                 What::Station(b) => {
@@ -938,8 +1054,14 @@ impl Floor<'_> {
                         }
                     }
                     let mut seats = vec![];
+                    let high = props::top(k, self.st.culture, self.st.tier).map_or(0.75, |t| t.0);
+                    // where the edge of the top is, from the middle of it
+                    let edge = props::top(k, self.st.culture, self.st.tier).map_or([0.4, 0.4], |(_, b)| if turn { [b[3], b[2]] } else { [b[2], b[3]] });
+                    // chairs of one make, but for those who take what they can get
+                    if self.st.tier >= 2 && chair.is_none() || self.st.tier == 1 {
+                        chair = self.seat_for(high, if it.cushions { &["floorseat"] } else { &["seat", "floorseat"] }, r);
+                    }
                     if it.chairs {
-                        let low = it.cushions;
                         for d in 0..4usize {
                             let (dx, dz) = DIR[d];
                             // a chair for every metre of table edge
@@ -953,13 +1075,14 @@ impl Floor<'_> {
                                 if !matches!(self.at(sx + dx, sz + dz), FREE | LANE) && r.chance(0.6) {
                                     continue;
                                 }
-                                let k = if low { p::CUSHION } else if self.st.tier == 0 { p::STOOL } else { p::CHAIR };
+                                let kind = if self.st.tier == 0 { self.seat_for(high, &["seat", "floorseat"], r) } else { chair };
+                                let Some(kind) = kind else { continue };
                                 let pull = 0.10;
-                                self.place(k, sx as f32 + 0.5 - dx as f32 * pull, sz as f32 + 0.5 - dz as f32 * pull, ((d + 2) % 4) as f32, r);
+                                let (cx, cz) = (sx as f32 + 0.5, sz as f32 + 0.5);
+                                self.place(kind, cx - dx as f32 * pull, cz - dz as f32 * pull, ((d + 2) % 4) as f32, r);
                                 self.set(sx, sz, TAKEN);
-                                if !seats.contains(&d) {
-                                    seats.push(d);
-                                }
+                                // and a place laid before it, a hand's breadth in from the edge
+                                seats.push(if dx != 0 { (px + dx as f32 * (edge[0] - 0.17), cz, d) } else { (cx, pz + dz as f32 * (edge[1] - 0.17), d) });
                             }
                         }
                     }
@@ -971,10 +1094,75 @@ impl Floor<'_> {
                             }
                         }
                     }
-                    self.table_top(k, px, pz, turn, seats);
+                    self.table_top(k, px, pz, turn, None, seats);
                 }
-                What::Lamp => {}
+                What::Lamp | What::Any(_) => {}
             }
+        }
+        true
+    }
+
+    /// Two benches face to face across a table, their ends to the wall: a booth in a diner, a
+    /// settle by a tavern fire.
+    fn booths(&mut self, it: &Item, q: Rect, r: &mut Rng) {
+        let (c, t) = (self.st.culture, self.st.tier);
+        let fit = |k: u16| { let s = props::DEFS[k as usize].size; (38.0..56.0).contains(&s[0]) && s[2] < 25.0 };
+        let Some(What::Prop(bench)) = self.pick(&it.goods, r, &fit) else { return };
+        let rest = props::rest_height(bench, c, t);
+        let good = |k: u16| {
+            let s = props::DEFS[k as usize].size;
+            s[0] < 46.0 && s[2] < 36.0 && props::top(k, c, t).is_some_and(|(h, _)| (0.16..0.50).contains(&(h - rest)))
+        };
+        let Some(table) = props::choose("table", c, t, &[], r, &good) else { return };
+        let mut done = 0;
+        for d in { let mut v = [0usize, 1, 2, 3]; r.shuffle(&mut v); v } {
+            let (dx, dz) = DIR[d];
+            let along = if d % 2 == 0 { (1, 0) } else { (0, 1) };
+            let run = if d % 2 == 0 { (q.x0, q.x1) } else { (q.z0, q.z1) };
+            let wall = match d { 0 => q.z0, 1 => q.x1, 2 => q.z1, _ => q.x0 };
+            // along the wall by `i`, out into the room by `j`
+            let cell = |i: i32, j: i32| if d % 2 == 0 { (i, wall - dz * j) } else { (wall - dx * j, i) };
+            let mut i = run.0;
+            while i + 2 <= run.1 && done < it.n.max(1) {
+                let clear = (0..3).all(|a| (0..2).all(|j| { let (x, z) = cell(i + a, j); self.at(x, z) == FREE }) && { let (x, z) = cell(i + a, 2); matches!(self.at(x, z), FREE | LANE) } && { let (x, z) = cell(i + a, -1); self.at(x, z) == OUT });
+                if !clear {
+                    i += 1;
+                    continue;
+                }
+                // (the middle of a bench lies a hair nearer the room, where people come from)
+                let point = |a: f32, j: f32| if d % 2 == 0 { (i as f32 + a, if dz < 0 { wall as f32 + j } else { wall as f32 + 1.0 - j }) } else { (if dx < 0 { wall as f32 + j } else { wall as f32 + 1.0 - j }, i as f32 + a) };
+                let half = props::DEFS[bench as usize].size[2] / 64.0 + 0.03;
+                let (on, back) = if along.0 == 1 { (1.0, 3.0) } else { (2.0, 0.0) };
+                let (x, z) = point(half, 1.03);
+                self.place(bench, x, z, on, r);
+                let (x, z) = point(3.0 - half, 1.03);
+                self.place(bench, x, z, back, r);
+                let (x, z) = point(1.5, 1.0);
+                // long side to the sitters
+                let turned = d % 2 == 0;
+                self.place(table, x, z, if turned { 1.0 } else { 0.0 }, r);
+                let b = props::top(table, c, t).map_or([0.4, 0.4], |(_, b)| [b[2], b[3]]);
+                let mut seats = vec![];
+                for (side, dir) in if along.0 == 1 { [(-1.0, 3usize), (1.0, 1)] } else { [(-1.0, 0), (1.0, 2)] } {
+                    for off in if b[0] > 0.45 { vec![-0.27, 0.27] } else { vec![0.0] } {
+                        seats.push(if along.0 == 1 { (x + side * (b[1] - 0.15), z + off, dir) } else { (x + off, z + side * (b[1] - 0.15), dir) });
+                    }
+                }
+                self.table_top(table, x, z, turned, None, seats);
+                for a in 0..3 {
+                    for j in 0..2 {
+                        let (x, z) = cell(i + a, j);
+                        self.set(x, z, TAKEN);
+                    }
+                    let (x, z) = cell(i + a, 2);
+                    self.set(x, z, LANE);
+                }
+                done += 1;
+                i += 3;
+            }
+        }
+        if done > 0 {
+            self.used.push(bench);
         }
     }
 
@@ -983,7 +1171,7 @@ impl Floor<'_> {
         let depth = q.d();
         if depth < 5 || q.w() < 3 {
             // too small for a counter: stand the first thing against a wall
-            let one = Item { goods: vec![it.goods[0]], place: b'w', n: 1, ..it.clone() };
+            let one = Item { goods: vec![it.goods[0]], place: b'w', n: 1, apart: false, ..it.clone() };
             self.along_walls(&one, q, r);
             return;
         }
@@ -1005,14 +1193,16 @@ impl Floor<'_> {
             }
             // extra length is plain counter
             let what = it.goods.get(i as usize).copied().unwrap_or(What::Prop(p::COUNTER_S));
-            match what {
-                What::Station(b) => self.station(b, x, z, S, 0),
-                What::Prop(p) => {
+            let slim = |k: u16| props::DEFS[k as usize].size[0] <= 40.0;
+            match self.pick(&[what, What::Prop(p::COUNTER_S)], r, &slim) {
+                Some(What::Station(b)) => self.station(b, x, z, S, 0),
+                Some(What::Prop(p)) => {
                     self.place(p, x as f32 + 0.5, z as f32 + 0.5, 0.0, r);
                     self.set(x, z, TAKEN);
-                    self.table_top(p, x as f32 + 0.5, z as f32 + 0.5, false, vec![]);
+                    self.table_top(p, x as f32 + 0.5, z as f32 + 0.5, false, Some(0.0), vec![]);
+                    self.used.push(p);
                 }
-                What::Lamp => {}
+                _ => {}
             }
             for d in [-1, 1] {
                 if self.at(x, z + d) == FREE {
@@ -1029,10 +1219,17 @@ impl Floor<'_> {
     }
 
     fn on_the_wall(&mut self, it: &Item, q: Rect, r: &mut Rng) {
-        let What::Prop(k) = it.goods[0] else { return };
+        let n = if it.n == 0 { (q.w() + q.d()) / 3 } else { it.n };
+        for n in if it.apart { vec![1; n as usize] } else { vec![n] } {
+            let Some(What::Prop(k)) = self.pick(&it.goods, r, &|_| true) else { return };
+            if self.hang_up(k, it, n, q, r) {
+                self.used.push(k);
+            }
+        }
+    }
+    fn hang_up(&mut self, k: u16, it: &Item, n: i32, q: Rect, r: &mut Rng) -> bool {
         let def = &props::DEFS[k as usize];
         let wide = ((def.size[0] - 4.0) / 32.0).ceil().max(1.0) as i32;
-        let n = if it.n == 0 { (q.w() + q.d()) / 3 } else { it.n };
         let mut spots = vec![];
         for z in q.z0..=q.z1 {
             for x in q.x0..=q.x1 {
@@ -1049,7 +1246,10 @@ impl Floor<'_> {
         }
         r.shuffle(&mut spots);
         let clear = self.top - self.y;
-        for _ in 0..n {
+        if def.size[1] / 32.0 > clear as f32 - 0.2 {
+            return false;
+        }
+        for done in 0..n {
             let found = spots.iter().copied().find(|(x, z, d)| {
                 let along = if d % 2 == 0 { (1, 0) } else { (0, 1) };
                 (0..wide).all(|i| {
@@ -1066,7 +1266,7 @@ impl Floor<'_> {
                         })
                 })
             });
-            let Some((x, z, d)) = found else { return };
+            let Some((x, z, d)) = found else { return done > 0 };
             let along = if d % 2 == 0 { (1, 0) } else { (0, 1) };
             for i in 0..wide {
                 self.hung.push((x + along.0 * i, z + along.1 * i, d));
@@ -1080,11 +1280,15 @@ impl Floor<'_> {
             let y = self.y as f32 + (1.72 - h * 0.5).max(0.9).min(clear as f32 - h - 0.05);
             self.c.prop(k, px, y.max(self.y as f32), pz, ((d + 2) % 4) as f32, self.st.culture, self.st.tier, r.next_u64() as u32);
         }
+        true
     }
 
     fn overhead(&mut self, it: &Item, q: Rect, r: &mut Rng) {
         let n = it.n.max(1);
         let long_x = q.w() >= q.d();
+        // nothing that anybody would walk into
+        let clear = (self.top - self.y) as f32;
+        let Some(what) = self.pick(&it.goods, r, &|k| clear - props::DEFS[k as usize].size[1] / 32.0 > if props::DEFS[k as usize].tags.contains(&"hangfood") { 1.0 } else { 1.86 } || k == p::PUNCHBAG) else { return };
         for i in 0..n {
             let t = (i as f32 + 0.5) / n as f32;
             let (fx, fz) = if long_x { (q.x0 as f32 + t * q.w() as f32, q.mid().1) } else { (q.mid().0, q.z0 as f32 + t * q.d() as f32) };
@@ -1100,24 +1304,25 @@ impl Floor<'_> {
             if self.at(x, z) == OUT || self.c.get(x, self.top - 1, z) != AIR {
                 continue;
             }
-            match it.goods[0] {
+            match what {
                 What::Lamp => self.c.put(x, self.top - 1, z, self.st.lamp_in),
                 What::Prop(k) => {
                     let h = props::DEFS[k as usize].size[1] / 32.0;
-                    let (px, pz) = if k == p::HAM || k == p::PUNCHBAG { (x as f32 + 0.5, z as f32 + 0.5) } else { (fx, fz) };
+                    let (px, pz) = if k == p::PUNCHBAG || props::DEFS[k as usize].tags.contains(&"hangfood") { (x as f32 + 0.5, z as f32 + 0.5) } else { (fx, fz) };
                     self.c.prop(k, px, self.top as f32 - h, pz, r.int(0, 3) as f32, self.st.culture, self.st.tier, r.next_u64() as u32);
                     if k == p::PUNCHBAG {
                         self.set(x, z, TAKEN);
                     }
                 }
-                What::Station(_) => {}
+                What::Station(_) | What::Any(_) => {}
             }
         }
     }
 
     /// Ranks of seats or stalls facing the far end.
     fn rows(&mut self, it: &Item, q: Rect, r: &mut Rng) {
-        match it.goods[0] {
+        let Some(what) = self.pick(&it.goods, r, &|_| true) else { return };
+        match what {
             What::Station(b) => {
                 for z in (q.z0 + 2..=q.z1 - 1).step_by(4) {
                     for x in (q.x0 + 1..=q.x1 - 1).step_by(3) {
@@ -1147,7 +1352,7 @@ impl Floor<'_> {
                                 self.set(a, z, TAKEN);
                             }
                             if k == p::SCHOOL_DESK {
-                                self.table_top(k, x as f32 + 0.5, z as f32 + 0.6, false, vec![]);
+                                self.table_top(k, x as f32 + 0.5, z as f32 + 0.6, false, Some(2.0), vec![]);
                             }
                         }
                         x += wide;
@@ -1161,7 +1366,7 @@ impl Floor<'_> {
                     }
                 }
             }
-            What::Lamp => {}
+            What::Lamp | What::Any(_) => {}
         }
     }
 
@@ -1328,44 +1533,93 @@ impl Floor<'_> {
         }
     }
 
+    /// Lay the tables, and put on everything else what belongs there.
     fn dress_tops(&mut self, from: usize, room: &'static str, r: &mut Rng) {
-        let Some(list) = small_things(room) else { return };
+        let Some(small) = small_things(room) else { return };
         let st = self.st.clone();
-        let modern = matches!(st.culture, METRO | KURO);
-        let list: Vec<u16> = list
-            .iter()
-            .filter(|(_, only)| only.is_none_or(|m| m == modern))
-            .map(|l| l.0)
-            .collect();
-        if list.is_empty() {
-            return;
-        }
+        let any = |_: u16| true;
+        // the same service for everybody, where there is one
+        let laid: Vec<Option<u16>> = small.laid.iter().map(|i| if i.meant_for(&st) { self.pick(&i.goods, r, &any) } else { None }).map(|w| match w { Some(What::Prop(k)) => Some(k), _ => None }).collect();
+        let (cloth, list): (Vec<&Item>, Vec<&Item>) = small.about.iter().filter(|i| i.meant_for(&st)).partition(|i| i.goods[0] == What::Any("cloth"));
         for i in from..self.tops.len() {
-            let (c, half, seats) = self.tops[i].clone();
-            let mut spots: Vec<(f32, f32)> = seats
-                .iter()
-                .map(|d| {
-                    let (dx, dz) = DIR[*d];
-                    (c[0] + dx as f32 * half[0] * 0.55, c[2] + dz as f32 * half[1] * 0.55)
-                })
-                .collect();
-            let extra = 1 + (half[0] * 2.0) as i32;
-            for _ in 0..extra {
-                spots.push((c[0] + r.range(-0.7, 0.7) * half[0], c[2] + r.range(-0.7, 0.7) * half[1]));
-            }
+            let Top { at: c, half, face, .. } = self.tops[i];
+            let seats = std::mem::take(&mut self.tops[i].seats);
             let mut put: Vec<(f32, f32, f32)> = vec![];
-            for (x, z) in spots {
-                let k = list[r.below(list.len())];
-                let d = &props::DEFS[k as usize];
-                let rad = (d.size[0].max(d.size[2]) / 64.0).max(0.07);
-                if rad > half[0].max(half[1]) + 0.1 || put.iter().any(|(a, b, s)| (a - x).hypot(b - z) < s + rad) || r.chance(0.22) {
-                    continue;
+            // a cloth goes on before the rest, and everything else stands on it
+            if let Some(it) = cloth.first().filter(|it| half[0].min(half[1]) > 0.33 && r.chance(it.chance)) {
+                if let Some(What::Prop(k)) = self.pick(&it.goods, r, &any) {
+                    let (n, made) = (if half[0].max(half[1]) > 0.8 { 2 } else { 1 }, r.next_u64() as u32);
+                    for j in 0..n {
+                        let t = (j as f32 + 0.5 - n as f32 * 0.5) * 0.72;
+                        let (x, z) = if half[0] >= half[1] { (c[0] + t, c[2]) } else { (c[0], c[2] + t) };
+                        self.c.prop(k, x, c[1], z, 0.0, st.culture, st.tier, made);
+                    }
                 }
-                // keep the thing on the table
+            }
+            // where a thing of this size would stand wholly on it, and clear of the rest
+            let spot = |put: &[(f32, f32, f32)], k: u16, x: f32, z: f32| {
+                let d = &props::DEFS[k as usize];
+                let rad = (d.size[0].max(d.size[2]) / 64.0).max(0.05);
+                if rad > half[0].max(half[1]) + 0.1 || rad > half[0].min(half[1]) + 0.14 {
+                    return None;
+                }
                 let (hx, hz) = ((half[0] - rad).max(0.0), (half[1] - rad).max(0.0));
                 let (x, z) = (x.clamp(c[0] - hx, c[0] + hx), z.clamp(c[2] - hz, c[2] + hz));
-                put.push((x, z, rad));
-                self.c.prop(k, x, c[1], z, r.f32() * 4.0, st.culture, st.tier, r.next_u64() as u32);
+                (!put.iter().any(|(a, b, s)| (a - x).hypot(b - z) < (s + rad) * 0.86)).then_some((x, z, rad))
+            };
+            for (sx, sz, d) in &seats {
+                let (dx, dz) = (DIR[*d].0 as f32, DIR[*d].1 as f32);
+                for (j, k) in laid.iter().enumerate() {
+                    // whoever has nothing matching has this today and that tomorrow
+                    let k = if st.tier <= 1 && small.laid[j].meant_for(&st) { match self.pick(&small.laid[j].goods, r, &any) { Some(What::Prop(k)) => Some(k), _ => None } } else { *k };
+                    let Some(k) = k else { continue };
+                    if !r.chance(small.laid[j].chance) || r.chance([0.45, 0.25, 0.12, 0.06, 0.04][st.tier.min(4) as usize]) {
+                        continue;
+                    }
+                    // the plate before them, the glass at the right hand
+                    let side = [0.0, 0.17, -0.17][j.min(2)];
+                    let (x, z) = (sx - dz * side - dx * 0.05 * j as f32, sz + dx * side - dz * 0.05 * j as f32);
+                    if let Some((x, z, rad)) = spot(&put, k, x, z) {
+                        put.push((x, z, rad));
+                        let lean = if st.tier <= 1 { r.range(-0.4, 0.4) } else { 0.0 };
+                        self.c.prop(k, x, c[1], z, *d as f32 + lean, st.culture, st.tier, r.next_u64() as u32);
+                    }
+                }
+            }
+            if list.is_empty() {
+                continue;
+            }
+            // and the rest of it: heaped about by the poor, set out by the rich
+            let long = half[0].max(half[1]);
+            let n = match st.tier { 0 => 1, 1 => 2, _ => 1 } + (long * 2.2) as usize + (st.tier < 3 && r.chance(0.5)) as usize;
+            let mut had: Vec<u16> = vec![];
+            for j in 0..n * 2 {
+                if had.len() >= n {
+                    break;
+                }
+                let it = list[r.below(list.len())];
+                if !r.chance(it.chance) {
+                    continue;
+                }
+                let Some(What::Prop(k)) = self.pick(&it.goods, r, &|k| !had.contains(&k)) else { continue };
+                let tall = props::DEFS[k as usize].size[1] > 9.0;
+                let t = if st.tier >= 3 { ((had.len() as f32 + 0.5) / n as f32 - 0.5) * 1.7 } else { r.range(-0.8, 0.8) };
+                let deep = match face { Some(_) if tall => 0.55, Some(_) => -0.2 + r.range(-0.4, 0.3), None if st.tier >= 3 => 0.0, None => r.range(-0.7, 0.7) };
+                // `t` along it, `deep` towards the wall behind it
+                let (x, z) = match face.map(|f| f as i32 & 3) {
+                    Some(0) => (c[0] + t * half[0], c[2] + deep * half[1]),
+                    Some(2) => (c[0] + t * half[0], c[2] - deep * half[1]),
+                    Some(1) => (c[0] - deep * half[0], c[2] + t * half[1]),
+                    Some(_) => (c[0] + deep * half[0], c[2] + t * half[1]),
+                    None if half[0] >= half[1] => (c[0] + t * half[0], c[2] + deep * half[1]),
+                    None => (c[0] + deep * half[0], c[2] + t * half[1]),
+                };
+                if let Some((x, z, rad)) = spot(&put, k, x, z) {
+                    put.push((x, z, rad));
+                    had.push(k);
+                    let about = face.unwrap_or((j % 4) as f32) + if st.tier >= 3 { 0.0 } else { r.range(-0.5, 0.5) };
+                    self.c.prop(k, x, c[1], z, about, st.culture, st.tier, r.next_u64() as u32);
+                }
             }
         }
     }
@@ -1466,6 +1720,8 @@ fn room_name(n: &str) -> &'static str {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum What {
     Prop(u16),
+    /// something of this sort that these people have
+    Any(&'static str),
     Station(Id),
     Lamp,
 }
@@ -1473,10 +1729,13 @@ enum What {
 #[derive(Clone, Debug)]
 struct Item {
     place: u8,
+    /// alternatives, the first that can be had; along a counter, one after the other
     goods: Vec<What>,
     special: &'static str,
     /// 0 means as many as fit
     n: i32,
+    /// each of the `n` a different one
+    apart: bool,
     chance: f32,
     min: u8,
     max: u8,
@@ -1485,21 +1744,30 @@ struct Item {
     cushions: bool,
     back: bool,
 }
+impl Item {
+    fn meant_for(&self, st: &Style) -> bool {
+        (self.min..=self.max).contains(&st.tier) && self.modern.is_none_or(|m| m == matches!(st.culture, METRO | KURO))
+    }
+}
 
-/// `place:name[+][~][*n][?p][^m|^o][@min][<max][!n]`, names may contain spaces.
+/// `place:name[|name][+][~][*n|&n][?p][^m|^o][@min][<max][!n]`. A name is a thing (they may contain
+/// spaces), `#` a workstation, `=` whatever serves that purpose, `lamp` a light in the ceiling.
 fn parse(tok: &'static str) -> Item {
-    let mut it = Item { place: b'!', goods: vec![], special: "", n: 1, chance: 1.0, min: 0, max: 4, modern: None, chairs: false, cushions: false, back: false };
+    let mut it = Item { place: b'!', goods: vec![], special: "", n: 1, apart: false, chance: 1.0, min: 0, max: 4, modern: None, chairs: false, cushions: false, back: false };
     if let Some(s) = tok.strip_prefix('!') {
         it.special = s;
         return it;
     }
     it.place = tok.as_bytes()[0];
     let body = &tok[2..];
-    let cut = body.find(['+', '~', '*', '?', '^', '@', '<', '!']).unwrap_or(body.len());
+    let cut = body.find(['+', '~', '*', '&', '?', '^', '@', '<', '!']).unwrap_or(body.len());
     for name in body[..cut].split('|') {
         let name = name.trim();
         let w = if name == "lamp" {
             What::Lamp
+        } else if let Some(t) = name.strip_prefix('=') {
+            assert!(!props::known_as(t).is_empty(), "nothing serves as {t:?}");
+            What::Any(t)
         } else if let Some(b) = name.strip_prefix('#') {
             What::Station(by_name(b).unwrap_or_else(|| panic!("no workstation called {b:?}")))
         } else {
@@ -1521,6 +1789,7 @@ fn parse(tok: &'static str) -> Item {
             '+' => it.chairs = true,
             '~' => (it.chairs, it.cushions) = (true, true),
             '*' => it.n = digit(&mut s).unwrap_or(0),
+            '&' => (it.n, it.apart) = (digit(&mut s).unwrap_or(2), true),
             '?' => it.chance = digit(&mut s).unwrap_or(5) as f32 / 10.0,
             '@' => it.min = digit(&mut s).unwrap_or(0) as u8,
             '<' => it.max = digit(&mut s).unwrap_or(4) as u8,
@@ -1535,6 +1804,14 @@ fn parse(tok: &'static str) -> Item {
     it
 }
 
+/// A recipe comes in three parts: the furniture, ` S:` what is laid before everybody who sits at
+/// a table, ` T:` what stands about on tops.
+fn parts_of(text: &'static str) -> (&'static str, &'static str, &'static str) {
+    let (rest, about) = text.split_once(" T:").unwrap_or((text, ""));
+    let (furniture, laid) = rest.split_once(" S:").unwrap_or((rest, ""));
+    (furniture, laid, about)
+}
+
 fn compiled(room: &str) -> &'static [Item] {
     use std::collections::HashMap;
     use std::sync::OnceLock;
@@ -1544,7 +1821,7 @@ fn compiled(room: &str) -> &'static [Item] {
             .iter()
             .map(|(name, text)| {
                 // a token begins at `x:` or `!`; everything up to the next belongs to it
-                let text = text.split(" T:").next().unwrap_or(text);
+                let text = parts_of(text).0;
                 let b = text.as_bytes();
                 let starts: Vec<usize> = (0..b.len())
                     .filter(|i| (*i == 0 || b[i - 1] == b' ') && (b[*i] == b'!' || (i + 1 < b.len() && b[i + 1] == b':')))
@@ -1561,27 +1838,18 @@ fn compiled(room: &str) -> &'static [Item] {
     m.get(room).map_or(&[], |v| v.as_slice())
 }
 
-type Small = Vec<(u16, Option<bool>)>;
+struct Small {
+    laid: Vec<Item>,
+    about: Vec<Item>,
+}
 fn small_things(room: &'static str) -> Option<&'static Small> {
     use std::collections::HashMap;
     use std::sync::OnceLock;
     static M: OnceLock<HashMap<&'static str, Small>> = OnceLock::new();
     M.get_or_init(|| {
-        arch::ROOMS
-            .iter()
-            .filter_map(|(n, s)| {
-                let i = s.find(" T:")?;
-                let v = s[i + 3..]
-                    .split(',')
-                    .filter_map(|t| {
-                        let t = t.trim();
-                        let (t, only) = if let Some(t) = t.strip_suffix("^m") { (t, Some(true)) } else if let Some(t) = t.strip_suffix("^o") { (t, Some(false)) } else { (t, None) };
-                        props::kind(t).map(|k| (k, only))
-                    })
-                    .collect();
-                Some((*n, v))
-            })
-            .collect()
+        // (the same marks as the furniture, but for the place, which is the table)
+        let list = |t: &'static str| t.split(',').map(str::trim).filter(|t| !t.is_empty()).map(|t| parse(Box::leak(format!("t:{t}").into_boxed_str()))).collect::<Vec<_>>();
+        arch::ROOMS.iter().map(|(n, s)| (*n, { let (_, laid, about) = parts_of(s); Small { laid: list(laid), about: list(about) } })).filter(|(_, s)| !s.laid.is_empty() || !s.about.is_empty()).collect()
     })
     .get(room)
 }
@@ -1592,14 +1860,9 @@ mod tests {
     #[test]
     fn recipes_name_real_things() {
         for (room, text) in arch::ROOMS {
-            let items = compiled(room);
-            assert!(!items.is_empty(), "{room}");
-            if let Some(t) = text.split(" T:").nth(1) {
-                for n in t.split(',') {
-                    let n = n.trim().trim_end_matches("^m").trim_end_matches("^o");
-                    assert!(props::kind(n).is_some(), "{room}: no {n:?}");
-                }
-            }
+            // (a name nobody knows is a panic)
+            assert!(!compiled(room).is_empty(), "{room}");
+            assert_eq!(text.contains(" T:") || text.contains(" S:"), small_things(room).is_some(), "{room}");
         }
         // and every room named in a plan has a recipe
         for a in &arch::ARCHES {
@@ -1611,6 +1874,75 @@ mod tests {
                     assert!(special || arch::ROOMS.iter().any(|r| r.0 == n), "{}: {n}", a.name);
                 }
             }
+        }
+    }
+
+    /// Everything a room of theirs may be furnished with, and everything that was in the
+    /// buildings when some were built: so many kinds, and so many looks of them.
+    /// Nobody goes without a bed because of who they are.
+    #[test]
+    fn everybody_has_the_needful() {
+        for c in 0..9u8 {
+            for t in 0..5u8 {
+                for tags in [&["bed"][..], &["double", "bed"], &["table", "kneel"], &["seat", "floorseat"], &["stove", "hearth"], &["lamp"], &["wash", "sink"], &["privy"], &["store", "chest"], &["dish"], &["drink"], &["read"], &["plate"]] {
+                    let any = |tag: &&str| props::known_as(tag).iter().any(|k| props::fits(*k, c, t) && !props::DEFS[*k as usize].tags.contains(&"odd"));
+                    assert!(tags.iter().any(any), "{} {t} have nothing that serves as {tags:?}", props::CULTURES[c as usize]);
+                }
+                assert!(t < 2 || props::known_as("double").iter().any(|k| props::fits(*k, c, t)), "{} {t} sleep alone", props::CULTURES[c as usize]);
+            }
+        }
+    }
+
+    #[test]
+    fn every_people_and_class_can_furnish_with_a_hundred_things() {
+        use super::super::arch::{builds, Cat, ARCHES, COUNT, RUIN};
+        use super::super::plan::{build, Order};
+        use std::collections::{BTreeMap, BTreeSet};
+        let look = |k: u16, c: u8, t: u8, seed: u32| {
+            props::model(k, c, t, seed, 1.0).iter().fold(k as u64, |h, q| {
+                let v = q.p[0];
+                crate::rng::splitmix(h ^ q.layer as u64 ^ (q.tint[0] as u64) << 16 ^ (q.tint[1] as u64) << 24 ^ (q.tint[2] as u64) << 32 ^ (((v.x * 8.0) as i64 * 31 + (v.y * 8.0) as i64 * 1009 + (v.z * 8.0) as i64 * 9176) as u64) << 40)
+            })
+        };
+        let may = |c: u8, t: u8| -> BTreeSet<u16> {
+            let st = style(c, t, 1);
+            arch::ROOMS
+                .iter()
+                .flat_map(|(n, _)| compiled(n).iter().chain(small_things(n).into_iter().flat_map(|s| s.laid.iter().chain(&s.about))))
+                .filter(|i| i.meant_for(&st))
+                .flat_map(|i| i.goods.iter())
+                .flat_map(|w| match w { What::Prop(k) => vec![*k], What::Any(tag) => props::known_as(tag).iter().copied().filter(|k| props::fits(*k, c, t)).collect(), _ => vec![] })
+                .collect()
+        };
+        let jobs: Vec<(u8, u8)> = (0..9).flat_map(|c| (0..5).map(move |t| (c, t))).collect();
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let sum = parking_lot::Mutex::new(BTreeMap::new());
+        std::thread::scope(|sc| {
+            for _ in 0..3 {
+                sc.spawn(|| loop {
+                    let Some(&(c, t)) = jobs.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) else { return };
+                    let may = may(c, t);
+                    let looks: usize = may.iter().map(|k| (0..6).map(|s| look(*k, c, t, 40 + s * 7)).collect::<BTreeSet<_>>().len()).sum();
+                    let (mut seen, mut faces, mut odd) = (BTreeSet::new(), BTreeSet::new(), 0);
+                    for a in (0..COUNT as u16).filter(|a| builds(c, *a) && *a != RUIN && !matches!(ARCHES[*a as usize].cat, Cat::Husk | Cat::Mega) && (ARCHES[*a as usize].tier.0..=ARCHES[*a as usize].tier.1).contains(&t)) {
+                        for seed in 0..2 {
+                            for q in build(&Order { arch: a, culture: c, tier: t, seed: 77 + seed * 31 + a as u64, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0 }).c.props {
+                                seen.insert(q.kind);
+                                faces.insert(look(q.kind, q.culture, q.tier, q.seed));
+                                odd += props::DEFS[q.kind as usize].tags.contains(&"odd") as usize;
+                            }
+                        }
+                    }
+                    sum.lock().insert((c, t), (may.len(), looks, seen.len(), faces.len(), odd));
+                });
+            }
+        });
+        eprintln!("people class | kinds a room may hold, their looks | kinds found in two of every building, their looks | nobody bought");
+        for ((c, t), v) in sum.lock().iter() {
+            eprintln!("{:<6} {t}     | {:>5} {:>6} | {:>5} {:>6} | {:>3}", props::CULTURES[*c as usize], v.0, v.1, v.2, v.3, v.4);
+        }
+        for ((c, t), v) in sum.lock().iter() {
+            assert!(v.0 >= 100 && v.2 >= 100, "{} {t}: rooms may hold {} kinds of thing, and held {}", props::CULTURES[*c as usize], v.0, v.2);
         }
     }
 }

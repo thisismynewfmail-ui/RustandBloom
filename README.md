@@ -58,10 +58,14 @@ below it. Hold Alt, or open a window, and all of it can be pressed.
 
 ![The bag, the map, the market and somebody's file](docs/img/interface.jpg)
 
-**Travel.** A town you have set foot in stays on your map. Press it there, and you can set out
-for it from anywhere: the hours go by as they would on foot, whoever walks beside you comes
-along, and you arrive as tired as after such a day. The world saves itself when you get there,
-every five minutes, and when you leave the game.
+**Travel.** A place you have set foot in you can go back to from anywhere: press it on the map,
+and go on foot, on wheels, or by coach for a fare. The hours go by, whoever is with you comes
+along, and the road costs meals and nights. The world saves itself when you get there, every
+five minutes, and when you leave the game.
+
+**Carts, coaches, bicycles and boats** stand about, and E gets on. The keys for walking drive
+them, Space brakes, L lights the lantern, H rings the bell and V looks on from behind. Most of
+them are somebody's.
 
 **F4, creative mode.** Hunger, thirst, stamina, health and the rest stay full. Space twice, and
 you fly: Space up, Ctrl down, Shift faster. **J** draws the person you look at into one of six

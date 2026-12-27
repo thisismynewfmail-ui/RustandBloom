@@ -3,10 +3,11 @@
 **Code:** `civ/mod.rs`; `civ/history.rs`, `civ/land.rs` (roads, and everything built), `civ/town.rs` (streets and plots),
 `civ/arch.rs` (what there is to build), `civ/plan.rs`, `civ/shell.rs` (walls and roofs), `civ/rooms.rs` (interiors),
 `civ/special.rs` and `civ/husk.rs` (what has a shape of its own), `civ/style.rs` (how each people builds),
-`civ/canvas.rs`, `civ/place.rs`, `civ/ways.rs`, `civ/names.rs`, `civ/atlas.rs` (keeping them). Builders at work:
+[facades](facades.md) (the outsides), [own structures](own-structures.md) (what only one people builds), `civ/canvas.rs`, `civ/place.rs`, `civ/ways.rs`, `civ/names.rs`, `civ/atlas.rs`
+(keeping them). Builders at work:
 `life/build.rs`; a player's own rooms: `life/rooms.rs`.
 **Seen in the game:** everywhere; M for the map, and the small one, which lay the streets and houses of `Land` on a chart
-([the interface](interface.md)); F6, *Raise a building*. Getting from one town to the next: [travelling](travelling.md).
+([the interface](interface.md)); F6, *Raise a building*. Getting from one town to the next: [the map](map.md).
 
 ## From a seed to a bakery
 
@@ -18,11 +19,42 @@ street by the rules people walk by, and opens a way to anything that cannot be r
 
 Towns are written down with a world, by name: [saves](../SAVES.md).
 
+## Quarters
+
+A town of any size is divided before a street is laid (`civ/ward.rs`). The land decides which side is which: whoever can
+afford it lives uphill, the works are downhill and by the water, the garrison sits where the road comes in. Each quarter
+is one, two or three neighbourhoods, and each of those has a name, a purse (`tier`), a family of building it keeps to
+(`look`, see [facades](facades.md)) and people, who in a *Foreign* quarter are from somewhere else and build as they do at
+home. `Town::ward_at` says which one a spot is in; `likes` says which trades belong in which.
+
+`civ/streets.rs` then finds a way in from every road that arrives, going round hills and over water where it is narrow;
+a way from each neighbourhood to the next, along what is already there where it can; and fills each neighbourhood in with
+streets of its own, as far apart as its kind wants (`Quarter::block`) and as crooked as its people make them (`wander`).
+What is joined to nothing is joined or taken up. `Planner::deal` gives every trade the best address in a quarter where it
+belongs, `homes` and at the last `squeeze` see to it that there are as many beds as people. Quays, heights and the great
+works have their own rules: `civ/site.rs`.
+
+A town is added to while everybody is reading it, and nobody waits for a lock to find out where a wall is. Its lots,
+streets, lamps and trees are lists that only get longer and never move what is in them, and its ground is a field of small
+numbers that can change under anybody's feet (`civ/grow.rs`). A town that outgrows its map is drawn again on a larger one,
+and whoever was still reading the old one can finish (`civ::land::Towns`).
+
+## What is left of places
+
+`Order::wear` says how far gone a building is, and `civ/wear.rs` lets a finished drawing go for that long: first moss, cracks
+and boarded windows, which is what a poor street has; then the roof, the floors and the tops of the walls, with the rubble
+round their feet and a tree in it. A place the chronicle says fell silent (`Kind::Ruin`) is planned as it stood on its last
+evening and then aged by the years since (`civ/fallen.rs`). The few whose purpose is `lost` are older than the nine peoples:
+all their ways of building at once, in black stone (`style::ELDER`), and nobody knows where they are until somebody goes.
+
+To look at towns without the game: `cargo run --profile quick -p bloom_core --example town -- 5 out.ppm capital` (or `town`,
+`village`, `hamlet`), with `purse` after it to see who has money, or `scan` instead to count beds in every place there is.
+
 ## A town that grows
 
-`Society` notices what a town lacks and opens a `Site`. Builders (`life/build.rs`) lay it block by block, each choosing
-the next with a small network, drawn by the scent of what was just laid. Passers-by form an opinion, and the people's
-eye learns from it.
+All of the above is only where a place starts from. What it does next, who decides it and out of what it is built:
+[settlements](settlements.md). Builders lay everything block by block, and passers-by form an opinion, which the people's eye
+learns from.
 
 ## A player's own building
 

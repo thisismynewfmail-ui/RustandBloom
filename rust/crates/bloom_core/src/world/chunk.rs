@@ -1,4 +1,4 @@
-//! Storage. The world is 32x32 columns, 256 tall, in 32-cubed sections.
+//! Storage. The world is 32x32 columns, 384 tall, in 32-cubed sections.
 
 use super::block::*;
 use super::props::Prop;
@@ -7,8 +7,8 @@ use rustc_hash::FxHashMap;
 use std::sync::Arc;
 
 pub const CS: i32 = 32;
-pub const HEIGHT: i32 = 256;
-pub const SECTIONS: usize = 8;
+pub const HEIGHT: i32 = 384;
+pub const SECTIONS: usize = 12;
 const VOL: usize = 32 * 32 * 32;
 
 #[derive(Clone)]
@@ -58,14 +58,21 @@ pub struct Column {
     pub light: [Sec; SECTIONS],
     pub lit: bool,
     /// first y above the highest light-stopping block
-    pub top: Box<[u8; 1024]>,
+    pub top: Box<[u16; 1024]>,
     pub props: Vec<Prop>,
+    /// carts, bicycles and boats among them: set aside, for `life/drive` has them now
+    pub wheels: Vec<Prop>,
+    /// boxes of whatever stands here for the time being and is nobody's furniture, and whose
+    pub guests: Vec<(u32, [f32; 6])>,
     /// Changed by someone since generation, so it must be saved.
     pub edited: bool,
     /// Bumped on every change; meshes remember which version they show.
     pub version: u32,
     /// Bumped only when somebody might no longer walk where they could: not for doors.
     pub ground: u32,
+    /// How deep the snow lies, in steps of an eighth of a block. Only drawn: it comes and goes with the
+    /// weather, and is nobody's work to be saved.
+    pub white: u8,
 }
 
 impl Column {
@@ -78,9 +85,12 @@ impl Column {
             lit: false,
             top: Box::new([0; 1024]),
             props: vec![],
+            wheels: vec![],
+            guests: vec![],
             edited: false,
             version: 1,
             ground: 1,
+            white: 0,
         }
     }
     /// Local coordinates.
@@ -125,7 +135,7 @@ impl Column {
                     }
                     y -= 1;
                 }
-                self.top[(z << 5 | x) as usize] = (y + 1).clamp(0, 255) as u8;
+                self.top[(z << 5 | x) as usize] = (y + 1).max(0) as u16;
             }
         }
     }
@@ -146,8 +156,12 @@ impl Store {
     pub fn col(&self, cx: i32, cz: i32) -> Option<ColRef> {
         self.cols.read().get(&(cx, cz)).cloned()
     }
-    pub fn insert(&self, c: Column) -> ColRef {
+    pub fn insert(&self, mut c: Column) -> ColRef {
         let k = (c.cx, c.cz);
+        if c.props.iter().any(|q| crate::life::drive::is_vehicle(q.kind)) {
+            let (w, p) = std::mem::take(&mut c.props).into_iter().partition(|q| crate::life::drive::is_vehicle(q.kind));
+            (c.wheels, c.props) = (w, p);
+        }
         let r = Arc::new(RwLock::new(c));
         self.cols.write().insert(k, r.clone());
         r

@@ -1131,6 +1131,31 @@ impl Animator {
         self.frames = fr;
     }
 
+    /// The same for a foot: on a pedal, on a peg. `p` is where the sole goes.
+    pub fn tread(&mut self, right: bool, p: Vec3, w: f32) {
+        let mut pose = std::mem::take(&mut self.pose);
+        let side = if right { 1.0 } else { -1.0 };
+        let [th, sh, ft, _] = B::leg(side);
+        let (ru, rl) = (self.rest.at(sh) - self.rest.at(th), self.rest.at(ft) - self.rest.at(sh));
+        let l = limb(self.frames.pos(th), p + Vec3::Y * self.shape.ankle, Vec3::new(side * 0.16, 0.5, -1.0), ru, rl, true);
+        let hips = self.frames.rot(B::Pelvis);
+        let to = |a: &mut Quat, b: Quat| *a = a.slerp(b, w);
+        to(&mut pose.rot[th.i()], hips.inverse() * l.upper);
+        to(&mut pose.rot[sh.i()], l.upper.inverse() * l.lower);
+        to(&mut pose.rot[ft.i()], clamp_rot(l.lower.inverse(), 1.15));
+        self.frames = Frames::solve(&self.rest, &pose);
+        self.pose = pose;
+    }
+    /// Bend forward from the waist so many degrees, with the eyes still on the road.
+    pub fn stoop(&mut self, bow: f32) {
+        let mut pose = std::mem::take(&mut self.pose);
+        for (b, k) in [(B::Spine, -0.55), (B::Chest, -0.45), (B::Neck, 0.8)] {
+            pose.rot[b.i()] = rx(k * bow) * pose.rot[b.i()];
+        }
+        self.frames = Frames::solve(&self.rest, &pose);
+        self.pose = pose;
+    }
+
     /// Whole-body stances that are not standing up.
     fn special_pose(&mut self, q: &mut Pose, dt: f32, d: &Drive, v: f32) {
         let s = self.shape.clone();

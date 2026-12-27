@@ -160,10 +160,14 @@ func _process(dt: float) -> void:
 				game.hud.press(q.get_center(), false)
 		19:
 			# by the map, to somewhere one has been
-			var v: PackedInt32Array = w.been()
-			var to: int = v[r.randi_range(0, v.size() - 1)] if v.size() > 0 else -1
-			if to >= 0 and w.trip(to).has("hours"):
-				game.open("journey", {"place": to})
+			var v: Array = w.map_places().filter(func(p): return p["ken"] == 3)
+			if v.is_empty():
+				return
+			var to: Dictionary = v[r.randi_range(0, v.size() - 1)]
+			if w.travel_quote(to["id"]).get("why", "x") == "":
+				game.open("map")
+				game.screen._choose(to, "place")
+				game.screen._set_off(false)
 				note("set out for somewhere")
 				_next = 6.0
 
