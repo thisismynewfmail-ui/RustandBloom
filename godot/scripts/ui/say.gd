@@ -14,7 +14,7 @@ const AHEAD := 0.57  # the cosine of how far to either side is still in front: 5
 const MEANT := 0.6  # seconds one has to look at somebody to leave off speaking with another
 ## Who does not listen to just anybody, besides those who are asleep (`about` in `tidings.rs`).
 ## One can still speak to them, by looking at them.
-const BUSY := ["running away", "fighting", "helping", "making an arrest"]
+const BUSY := ["running away", "fighting", "helping", "making an arrest", "on fire", "dazed"]
 ## What stands on the empty line, until one has said that many things.
 const HINTS := ["Enter says it, Escape closes", "Up: what you said before"]
 
