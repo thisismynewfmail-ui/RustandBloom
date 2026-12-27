@@ -13,6 +13,7 @@ const COMMANDS := [
 	["drop", "Drop what is held", "Q", ""], ["shape", "Reload, or change block shape", "R", ""], ["turn", "Turn what is being placed", "T", ""],
 	["bag", "Bag and hand crafting", "Tab", "I"], ["people", "People you know", "J", ""], ["map", "Map", "M", ""], ["standing", "What they say of you", "K", ""], ["market", "Prices and shares", "N", ""],
 	["phone", "Handset", "P", ""], ["party", "Those who walk with you", "O", ""], ["view", "See yourself", "F5", ""],
+	["bell", "Riding: the bell", "H", ""], ["lantern", "Riding: the lantern", "L", ""], ["chase", "Riding: from the seat, or from behind", "V", ""],
 	["inspect", "Look into someone", "F2", ""], ["creative", "Creative mode", "F4", ""], ["capsule", "Capsule (creative mode): somebody in, or out", "J", ""], ["admin", "The gardener's view", "F6", ""], ["debug", "Under the skin", "F7", ""], ["photo", "Take a picture", "F12", ""],
 	["menu", "Menu", "Escape", ""],
 	["slot1", "First on the belt", "1", ""], ["slot2", "Second", "2", ""], ["slot3", "Third", "3", ""], ["slot4", "Fourth", "4", ""], ["slot5", "Fifth", "5", ""],

@@ -180,6 +180,9 @@ struct Books {
     back_since: Vec<(Id, f64)>,
     #[serde(default)]
     told: Vec<crate::life::society::Find>,
+    /// everything with wheels, and the boats
+    #[serde(default)]
+    fleet: crate::life::drive::Ledger,
     /// how many cells wide the map was when `trail` was numbered
     #[serde(default = "first_width")]
     wide: u32,
@@ -250,7 +253,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
         .values()
         .filter_map(|c| {
             let c = c.read();
-            c.edited.then(|| Patch { at: (c.cx, c.cz), sec: c.sec.iter().map(slab).collect(), props: c.props.iter().map(|q| q.at_rest()).collect() })
+            c.edited.then(|| Patch { at: (c.cx, c.cz), sec: c.sec.iter().map(slab).collect(), props: c.props.iter().chain(&c.wheels).map(|q| q.at_rest()).collect() })
         })
         .collect();
     let mut people = s.people.clone();
@@ -259,6 +262,10 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
         let p = &mut people[a.id as usize];
         p.at = a.pos.into();
         p.yaw = a.yaw;
+    }
+    // (and nobody is put away sitting in the road at forty)
+    if let Some(at) = st.beside_you() {
+        people[PLAYER as usize].at = at.into();
     }
     Copy_ {
         card: Card { version: if s.land.map.old { 1 } else { VERSION }, name: name.into(), seed: s.seed, who: if me.alive() { me.name() } else { "nobody, yet".into() }, when: format!("{}, {}", s.clock.date(), s.clock.clock()), people: s.count(), lore },
@@ -339,6 +346,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             back_since: s.back_since.iter().map(|(k, v)| (*k, *v)).collect(),
             told: s.told.clone(),
             wide: MAP as u32,
+            fleet: s.fleet.ledger(),
         },
         land,
         map: atlas::Survey::of(&s.land),
@@ -571,6 +579,12 @@ impl Keeper {
         soc.strains = b.strains;
         (soc.premises, soc.next_room, soc.fresh) = (b.premises, b.next_room, b.fresh);
         (soc.notices, soc.next_notice, soc.kills) = (b.notices, b.next_notice, b.kills.into_iter().collect());
+        if b.fleet.stocked {
+            soc.fleet = crate::life::drive::Fleet::restore(b.fleet);
+        } else {
+            // a world from before anybody owned a cart
+            soc.fleet.stock(&soc.land, &mut soc.people, &soc.clock);
+        }
         let patches: Vec<Patch> = match fs::read(self.dir.join("land.bin")) {
             Ok(v) => lz4_flex::decompress_size_prepended(&v).map_err(|e| e.to_string()).and_then(|v| bincode::deserialize(&v).map_err(|e| e.to_string()))?,
             Err(_) => vec![],
@@ -671,6 +685,20 @@ mod tests {
             st.soc.towns[town as usize].book.push(Charge { who: 9001, act: Deed::Stole, to: 0, when: now, at, by: 4000, filed: now, price: 12.0, done: false });
         }
         (st.creative, st.soc.decree.sated) = (true, true);
+        // a cart that has been about, a bicycle that is no more, and a boat among the furniture
+        let mine = st.soc.fleet.all.values().find(|v| v.spec().cargo > 9 && v.owner > PLAYER).map(|v| v.id).expect("a cart");
+        st.soc.fleet.give(mine, PLAYER);
+        {
+            let v = st.soc.fleet.get_mut(mine).expect("still");
+            (v.pos, v.far, v.harm.front, v.harm.lamps) = (Vec3::new(12.5, 70.0, -8.25), 375.0, 0.5, 1);
+            v.unpack().give(crate::life::item::SCRAP, 7);
+        }
+        let lost = st.soc.fleet.all.values().find(|v| v.make == crate::life::drive::Make::Bicycle).map(|v| v.id).expect("a bicycle");
+        st.soc.fleet.scrap(lost);
+        let boat = crate::world::props::Prop { id: 0x8000_0005, kind: crate::world::props::p::BOAT, pos: [100.5, 71.0, -90.5], yaw: 0.5, culture: 7, tier: 1, seed: 9, fill: 0.0, owner: 0 };
+        st.store.col(3, -4).expect("there").write().props.push(boat.clone());
+        let fleet = (st.soc.fleet.all.len(), st.soc.fleet.trips.len());
+        assert!(fleet.0 > 500 && fleet.1 > 0);
         let t = std::time::Instant::now();
         let mut c = copy(&st, "Oakacre", false);
         eprintln!("copied in {:?}", t.elapsed());
@@ -701,6 +729,16 @@ mod tests {
             assert_eq!(st.soc.errands[id as usize], s2.soc.errands[id as usize]);
         }
         assert_eq!(store.get(3 * 32 + 5, 70, -4 * 32 + 6), Some(crate::world::block::st(OAK, 3)));
+        {
+            let f = &s2.soc.fleet;
+            assert_eq!((f.all.len(), f.trips.len()), fleet);
+            let (a, b) = (st.soc.fleet.get(mine).expect("the old one"), f.get(mine).expect("the same cart"));
+            assert_eq!((a.make, a.pos, a.far, a.harm, a.owner, a.cargo.count(crate::life::item::SCRAP), a.title()), (b.make, b.pos, b.far, b.harm, b.owner, b.cargo.count(crate::life::item::SCRAP), b.title()));
+            assert!(f.of(PLAYER) == [mine] && f.get(lost).is_none() && f.gone.contains(&lost));
+            // the boat is a boat again, and nobody's furniture
+            let c = store.col(3, -4).expect("kept");
+            assert!(c.read().props.iter().all(|q| q.kind != crate::world::props::p::BOAT) && c.read().wheels.iter().any(|q| q.id == boat.id && q.kind == boat.kind));
+        }
         assert!(store.col(9, 9).is_none(), "untouched ground is not kept");
         assert_eq!(s2.chests.len(), 1);
         assert_eq!(s2.herd.iter().map(|c| (c.id, c.owner)).collect::<Vec<_>>(), [(cow, PLAYER)], "the cow is kept, the machine is not");

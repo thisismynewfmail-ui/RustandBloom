@@ -168,6 +168,11 @@ func take(v: Array) -> void:
 					flash(e["from"])
 			"spark":
 				burst(e["at"], Vector3.UP, 9, Color(1.0, 0.8, 0.4), 4.0, 0.3, 0.6)
+			"thrown":
+				game.hud.hurt(clampf(e["force"] * 0.06, 0.2, 0.9))
+				game.player.jolt(e["force"])
+			"jolt":
+				game.player.jolt(e["force"])
 			"sucked":
 				swirl(e["at"], true)
 			"popped":

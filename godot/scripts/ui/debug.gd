@@ -24,6 +24,7 @@ var _scent := []
 var _away := []
 var _held: Array[Rect2] = []
 var _slow := 0.0
+var _w := {}  # everything about the nearest thing on wheels
 var _t := 0.0
 var _x := PackedFloat32Array()
 var _senses := PackedStringArray()
@@ -76,6 +77,7 @@ func _process(dt: float) -> void:
 			_trace.append(v["ms"])
 			if _trace.size() > 120:
 				_trace.pop_front()
+		_w = world.all_about(game.player.cam.global_position + game.player.look_dir() * 3.0)
 		if full:
 			var n: int = pin
 			if game.screen and game.screen.get("chosen"):
@@ -170,6 +172,8 @@ func _draw() -> void:
 		return
 	if not full:
 		_chores(Rect2(362, 56, 330, 44 + 18 * _v.get("chores", []).size()))
+		if not _w.is_empty():
+			_cart(Rect2(size.x - 414, 56, 400, 44 + 19 * _w["lines"].size()))
 	var m: Dictionary = world.mind_state() if Prefs.v["llm_on"] or Prefs.v["llm_all"] else {}
 	if not m.is_empty() and not full:
 		_model(m, Rect2(14, 336, 678, 62 + 38 * mini(m["log"].size(), 7)))
@@ -191,6 +195,16 @@ func _chores(r: Rect2) -> void:
 		UI.text(self, Vector2(q.end.x - 44, y), "%.2f" % c["now"], 13, HI, "label", 2)
 		UI.text(self, Vector2(q.end.x, y), "%.1f" % c["worst"], 13, UI.AMBER if late else UI.DIM, "label", 2)
 		y += 18
+
+
+## The nearest thing on wheels: whose, who has it, where to, and what is stopping them.
+func _cart(r: Rect2) -> void:
+	var q := _pane(r, _w["head"], "cart", str(_w["id"]))
+	var y := q.position.y + 12
+	for l in _w["lines"]:
+		_say(Vector2(q.position.x, y), l[0], 14, UI.TEXT, 0, 116)
+		UI.text(self, Vector2(q.position.x + 122, y), l[1], 14, UI.AMBER if l[0] == "held up by" and l[1] != "nothing" else HI, "label", 0, q.size.x - 122)
+		y += 19
 
 
 ## What the language model has been asked, and what it said.

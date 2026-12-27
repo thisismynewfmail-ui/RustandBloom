@@ -148,7 +148,7 @@ impl Tape {
 }
 
 /// Sounds that go on until told to stop.
-pub const LOOPS: &[&str] = &["wind", "rain", "crickets", "fire", "machine", "murmur", "heart", "water"];
+pub const LOOPS: &[&str] = &["wind", "rain", "crickets", "fire", "machine", "murmur", "heart", "water", "ironshod", "freewheel"];
 
 /// Make a sound by name. `take` gives each playing its own accidents.
 pub fn make(name: &str, take: u32) -> Vec<i16> {
@@ -268,6 +268,20 @@ pub fn make(name: &str, take: u32) -> Vec<i16> {
             a.room(0.5, 0.4);
             a.done(0.42)
         }
+        // ---- on wheels, and on the water
+        "bikebell" => { let mut a = t(1.0); for h in 0..9 { let x = h as f32 * 0.034 + if h > 4 { 0.10 } else { 0.0 }; for (f, d) in [(2637.0, 0.10), (4210.0, 0.05), (6890.0, 0.03)] { a.ring(x, f * v(0.996, 1.004), d, 0.35); } } a.done(0.4) }
+        "bump" => { let mut a = t(0.35); a.slide(0.0, 0.12, 105.0, 52.0, 0.1, 0.002, 1.0); a.hiss(0.0, 0.06, 700.0, 260.0, 0.8, 0.002, 0.7); a.ring(0.006, v(240.0, 330.0), 0.04, 0.4); a.ring(0.02, v(900.0, 1300.0), 0.02, 0.15); a.done(0.6) }
+        "oar" => { let mut a = t(1.1); for i in 0..5 { a.slide(i as f32 * 0.035, 0.04, v(230.0, 300.0), v(200.0, 340.0), 0.7, 0.006, 0.18); } a.hiss(0.10, 0.75, 900.0, 420.0, 0.5, 0.12, 0.9); for _ in 0..7 { a.slide(v(0.5, 0.95), 0.05, v(600.0, 1000.0), v(1000.0, 1700.0), 0.0, 0.004, v(0.04, 0.16)); } a.done(0.4) }
+        // (these two are played faster the faster it turns)
+        "ironshod" => {
+            let mut a = t(3.0);
+            for i in 0..a.s.len() { a.s[i] = a.r.range(-1.0, 1.0) * 0.5; }
+            a.dull(260.0);
+            for _ in 0..58 { let x = v(0.0, 2.9); a.hiss(x, 0.05, v(300.0, 900.0), 200.0, 0.8, 0.002, v(0.15, 0.6)); a.ring(x, v(150.0, 420.0), 0.02, v(0.05, 0.28)); }
+            for i in 0..4 { a.slide(i as f32 * 0.75 + 0.2, 0.18, v(330.0, 420.0), v(300.0, 460.0), 0.5, 0.04, 0.10); }
+            a.looped(0.5).done(0.5)
+        }
+        "freewheel" => { let mut a = t(1.6); for i in 0..16 { a.ring(i as f32 * 0.1, v(2900.0, 3300.0), 0.004, 0.6); a.hiss(i as f32 * 0.1, 0.006, 5200.0, 3000.0, 0.8, 0.0006, 0.4); } a.looped(0.1).done(0.16) }
         // ---- beds of sound that go round
         "wind" => {
             let mut a = t(13.0);
@@ -510,7 +524,7 @@ mod tests {
 
     #[test]
     fn sounds_are_heard_and_end() {
-        for n in ["soil_step", "stone_step", "wood_step", "metal", "glass", "door_open", "door_shut", "pistol", "shotgun", "zap", "coin", "thunder", "bell", "bird", "wind", "rain", "fire", "machine", "heart", "murmur", "chain", "chain_taut", "collar", "door_rattle", "capsule_in", "capsule_out", "ding", "sob", "laugh", "gasp", "sweep", "cloth", "rattle", "pour", "steam", "flush", "scribble", "match", "drawer", "page", "breath", "pulse", "crackle", "bubbles", "phrase_string", "phrase_key", "phrase_wind", "phrase_drum"] {
+        for n in ["soil_step", "stone_step", "wood_step", "metal", "glass", "door_open", "door_shut", "pistol", "shotgun", "zap", "coin", "thunder", "bell", "bird", "wind", "rain", "fire", "machine", "heart", "murmur", "chain", "chain_taut", "collar", "door_rattle", "capsule_in", "capsule_out", "ding", "sob", "laugh", "gasp", "bikebell", "bump", "oar", "ironshod", "freewheel", "sweep", "cloth", "rattle", "pour", "steam", "flush", "scribble", "match", "drawer", "page", "breath", "pulse", "crackle", "bubbles", "phrase_string", "phrase_key", "phrase_wind", "phrase_drum"] {
             let v = make(n, 1);
             let rms = (v.iter().map(|x| (*x as f64).powi(2)).sum::<f64>() / v.len() as f64).sqrt();
             assert!(rms > 60.0, "{n} is silent: {rms}");

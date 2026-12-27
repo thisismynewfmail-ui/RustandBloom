@@ -232,6 +232,8 @@ pub struct Society {
     pub tolled: Vec<(u16, Id)>,
     /// switches thrown for everybody: whoever is new is born under them
     pub decree: Fate,
+    /// everything with wheels, and the boats
+    pub fleet: super::drive::Fleet,
 }
 
 /// What each kind of place is good for.
@@ -296,6 +298,7 @@ pub struct Memory2 {
 impl Society {
     pub fn new(land: Arc<Land>, clock: Clock, people: Vec<Person>, lots: Lots, seed: u64) -> Society {
         let mut s = Society::bare(land, clock, people, lots, seed);
+        s.fleet.stock(&s.land, &mut s.people, &s.clock);
         s.index();
         s.common_knowledge();
         // not everybody has just been, and not everybody is just going
@@ -419,6 +422,7 @@ impl Society {
             owed_t: 0.0,
             tolled: vec![],
             decree: Fate::default(),
+            fleet: Default::default(),
             land,
         }
     }
@@ -638,6 +642,12 @@ impl Society {
             self.midnight();
         }
         self.carters();
+        self.roll_on();
+    }
+
+    /// Look in on them again at such a time.
+    pub(super) fn expect(&mut self, id: Id, at: f64) {
+        self.queue.push(Reverse((ticks(at), id)));
     }
 
     /// Put someone back in the diary after they have been in sight.
@@ -674,6 +684,9 @@ impl Society {
         let Some(e) = &self.errands[id as usize] else { return p.at };
         if self.live.contains(&id) || e.arrive <= e.set_out {
             return p.at;
+        }
+        if let Some(t) = self.fleet.trips.get(&id).filter(|t| t.set_out == e.set_out) {
+            return t.whereabouts(self.clock.t);
         }
         let k = ((self.clock.t - e.set_out) / (e.arrive - e.set_out)).clamp(0.0, 1.0) as f32;
         [e.from[0] + (e.to[0] - e.from[0]) * k, e.from[1] + (e.to[1] - e.from[1]) * k, e.from[2] + (e.to[2] - e.from[2]) * k]
@@ -766,6 +779,7 @@ impl Society {
     pub fn arrange(&mut self, id: Id, g: Goal, why: &str) -> Option<Errand> {
         let now = self.clock.t;
         let hour = self.clock.hour();
+        let round = if g == Goal::Work { self.round(id) } else { None };
         let q = &self.people[id as usize];
         let (town, home, at) = (q.town, q.home, q.at);
         let homely = home.map(|h| (h.town, h.lot));
@@ -783,6 +797,10 @@ impl Society {
                 span = if asleep_hours(hour, (bed, up)) { left.max(1.0) } else { span.min(3.0) };
                 let h = home?;
                 place = Some(((h.town, h.lot), h.spot));
+            }
+            Goal::Work if round.is_some() => {
+                span = 0.1;
+                place = round.map(|l| (l, u16::MAX));
             }
             Goal::Work => {
                 let w = q.post?;
@@ -863,7 +881,7 @@ impl Society {
                     self.finish(with);
                     let from = self.people[with as usize].at;
                     let to = self.entry(l);
-                    let arrive = now + self.walk(from, to);
+                    let arrive = now + self.journey(with, from, to, g, false);
                     let e = Errand { goal: g, lot: Some(l), spot: u16::MAX, with: id, set_out: now, arrive, until: arrive.max(now) + span as f64 * HOUR, from, to, why: "asked them to come".into(), task: 0, haste: false };
                     self.set(with, e);
                 }
@@ -952,7 +970,7 @@ impl Society {
             (None, Some(l)) => self.spot(l, spot).map(|s| s.at).unwrap_or_else(|| self.entry(l)),
             _ => return None,
         };
-        let arrive = now + self.walk(at, to);
+        let arrive = now + self.journey(id, at, to, g, false);
         // nobody waits long outside a locked shop, or in an empty parlour
         let vain = self.in_vain(id, g, lot, with, arrive);
         if g == Goal::Report {
@@ -1020,6 +1038,8 @@ impl Society {
         // so many heads a place is likely to have in it, and whether that is what they want
         let taste = (social.warm - 0.42) * 0.11 - q.crowded * 0.12;
         let lively = matches!(g, Goal::Drinkup | Goal::Fun | Goal::Chat | Goal::Play);
+        // (the town is smaller for whoever has a bicycle at the door)
+        let reach = self.reach(id);
         let mut best: Option<(f32, (u16, u16))> = None;
         for h in q.haunts.iter().filter(|h| h.what == super::recall::About::Place) {
             let Some(l) = h.lot.filter(|l| l.0 == town) else { continue };
@@ -1035,7 +1055,7 @@ impl Society {
             let friends = q.haunts.iter().filter(|o| matches!(o.what, super::recall::About::Soul(_)) && o.lot == Some(l) && o.worth > 0.2 && now - o.when < 2.0 * DAY).count() as f32;
             let heads = h.heads.min(9.0) * if matches!(g, Goal::Relieve | Goal::Wash) { -0.12 } else if lively { taste } else { taste.min(0.0) };
             let r = crate::rng::hash01(id as u64, &[l.1 as i64, now as i64 / 30]) * 0.5;
-            let s = r - d / 130.0 - (lot.order.tier as f32 - class).abs() * 0.18 + friends.min(3.0) * 0.30 * social.warm * 1.6 + heads + h.worth * 0.75 + (firm - 0.6) * 0.3 - self.thinks_shut(h, hour) * 1.7 - q.dreads(self.entry(l), now) * 1.8;
+            let s = r - d / reach - (lot.order.tier as f32 - class).abs() * 0.18 + friends.min(3.0) * 0.30 * social.warm * 1.6 + heads + h.worth * 0.75 + (firm - 0.6) * 0.3 - self.thinks_shut(h, hour) * 1.7 - q.dreads(self.entry(l), now) * 1.8;
             if best.is_none_or(|b| s > b.0) {
                 best = Some((s, l));
             }
@@ -1942,6 +1962,7 @@ impl Society {
         if self.today % 3 == 0 {
             self.culled.retain(|_, n| { *n -= 1; *n > 0 });
         }
+        self.carts_home();
         self.keep_shop();
         self.share_out();
         self.levy();

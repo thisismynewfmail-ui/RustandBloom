@@ -42,6 +42,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [places that grow, and new ones](systems/settlements.md) ·
 [explorers](systems/explorers.md) ·
 [beasts and machines](systems/beasts.md) ·
+[carts, coaches, bicycles and boats](systems/carts-and-boats.md) ·
 [plants and water](systems/plants-and-water.md) ·
 [money, work and property](systems/economy.md)
 

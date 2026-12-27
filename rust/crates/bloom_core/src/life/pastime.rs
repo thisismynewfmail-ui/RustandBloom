@@ -309,7 +309,7 @@ mod tests {
     fn every_thing_is_of_use_to_people() {
         let mut st = room();
         let at = Vec3::new(4.5, 64.0, 2.5);
-        for (k, d) in DEFS.iter().enumerate() {
+        for (k, d) in DEFS.iter().enumerate().filter(|k| !crate::life::drive::fleet::is_vehicle(k.0 as u16)) {
             assert!(serves(d.what).iter().any(|s| s.1 != 0.0), "the {} is no use to anybody", d.name);
             clear(&mut st);
             let q = stand(&mut st, k as u16, at, 1.0);

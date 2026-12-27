@@ -191,6 +191,10 @@ impl BloomWorld {
             if let Some(f) = s.people.iter().skip(2).find(|p| p.favourite && p.alive()) {
                 add("heart", s.whereabouts(f.id), Color::from_rgb(1.0, 0.55, 0.7), &f.given);
             }
+            // where one left what one rides
+            for v in s.fleet.of(PLAYER).iter().filter_map(|i| s.fleet.get(*i)).filter(|v| v.crew[0] != PLAYER && (v.pos - self.play.pos).length() > 9.0).take(4) {
+                add("cart", v.pos.into(), Color::from_rgb(0.60, 0.86, 0.95), &v.title());
+            }
             let (x, z) = (self.play.pos.x as i32, self.play.pos.z as i32);
             let away = s.land.town_at(x, z).is_none();
             if let Some(p) = s.land.history.living().filter(|p| away && !matches!(p.kind, Size::Outpost | Size::Works)).min_by_key(|p| ((p.x - x) as i64).pow(2) + ((p.z - z) as i64).pow(2)) {

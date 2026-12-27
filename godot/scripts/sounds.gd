@@ -18,6 +18,8 @@ var _tunes := {}
 var _t := 0.0
 var _wild_t := 6.0
 var _song_due := false
+var _wheels := {}  # which cart, which sound: its player, and how loud it means to be
+var _wheel_t := 0.0
 
 
 func _ready() -> void:
@@ -146,6 +148,7 @@ func _process(dt: float) -> void:
 			_song_due = false
 			_play_song(s)
 	_air(dt)
+	_rolling(dt)
 	_score(dt)
 
 
@@ -186,6 +189,53 @@ func _air(dt: float) -> void:
 		if c != "":
 			var cam := get_viewport().get_camera_3d()
 			at(c, cam.global_position + Vector3(randf_range(-26, 26), randf_range(2, 9), randf_range(-26, 26)), randf_range(0.4, 0.9))
+
+
+## Iron on stones, and a freewheel: each goes on for as long as the wheels do, and turns with them.
+func _rolling(dt: float) -> void:
+	_wheel_t -= dt
+	var cam := get_viewport().get_camera_3d()
+	if _wheel_t <= 0.0:
+		_wheel_t = 0.05
+		for k in _wheels:
+			_wheels[k]["loud"] = 0.0
+		if game.playing and cam and not (game.busy() and game.screen.stops):
+			for m in game.world.rolling(cam.global_position):
+				for s in m["sounds"]:
+					var k := "%d %s" % [m["id"], s[0]]
+					if not _wheels.has(k):
+						if _wheels.size() >= 20 or s[2] < 0.02:
+							continue
+						var p := AudioStreamPlayer3D.new()
+						p.bus = "World"
+						p.unit_size = 5.0
+						p.max_distance = 90.0
+						p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_SQUARE_DISTANCE
+						p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
+						p.volume_db = -60.0
+						if not _cache.has(s[0]):
+							_cache[s[0]] = BloomArt.sound(s[0], 1)
+						p.stream = _cache[s[0]]
+						add_child(p)
+						p.global_position = m["at"]
+						p.pitch_scale = s[1]
+						p.play(randf() * 1.5)
+						_wheels[k] = {"node": p, "now": 0.0}
+					var q: Dictionary = _wheels[k]
+					q["at"] = m["at"]
+					q["pitch"] = s[1]
+					q["loud"] = s[2]
+	for k in _wheels.keys():
+		var q: Dictionary = _wheels[k]
+		var p: AudioStreamPlayer3D = q["node"]
+		q["now"] = lerpf(q["now"], q["loud"], 1.0 - exp(-dt * 9.0))
+		if q["loud"] <= 0.0 and q["now"] < 0.01:
+			p.queue_free()
+			_wheels.erase(k)
+			continue
+		p.global_position = p.global_position.lerp(q["at"], 1.0 - exp(-dt * 14.0))
+		p.pitch_scale = clampf(lerpf(p.pitch_scale, q["pitch"], 1.0 - exp(-dt * 10.0)), 0.2, 4.0)
+		p.volume_db = linear_to_db(maxf(q["now"], 0.001))
 
 
 func _score(dt: float) -> void:

@@ -49,6 +49,7 @@ pub struct BloomWorld {
     pub engines: crate::herd::Engines,
     /// parts of buildings that turn
     movers: crate::movers::Movers,
+    pub yard: crate::carts::Yard,
     /// chains, link by link
     pub iron: crate::iron::Iron,
     /// the player's end of them, and the capsules
@@ -91,7 +92,7 @@ struct Fresh {
     weather: Weather,
 }
 
-fn shader(path: &str) -> Gd<ShaderMaterial> {
+pub fn shader(path: &str) -> Gd<ShaderMaterial> {
     let mut m = ShaderMaterial::new_gd();
     if let Some(s) = ResourceLoader::singleton().load(path).and_then(|r| r.try_cast::<Shader>().ok()) {
         m.set_shader(&s);
@@ -249,6 +250,14 @@ impl BloomWorld {
 
     /// Take in what the simulation has done and show it.
     fn show_life(&mut self, dt: f32, cam: Vector3, look: Vector3, wind: glam::Vec2) {
+        if let (None, Some(t)) = (&self.sim, &self.terrain) {
+            let (store, night) = (t.bind().store.clone(), self.clock.is_night() as u8 as f32);
+            let mut me: Gd<Node3D> = self.base().clone().upcast();
+            self.yard.exhibit(&store, conv::g3(cam));
+            for _ in 0..24 {
+                self.yard.show(dt / 24.0, conv::g3(cam), night, &mut me, &store, false);
+            }
+        }
         let (Some(sim), Some(terrain)) = (self.sim.clone(), self.terrain.clone()) else { return };
         let Some(mut cast) = self.cast.take() else { return };
         let mut fresh = vec![];
@@ -267,7 +276,12 @@ impl BloomWorld {
                 let b = std::mem::take(&mut o.beasts);
                 self.grip.tethers.clone_from(&o.tethers);
                 cast.kept.clone_from(&o.kept);
+                let w: Vec<_> = o.wheels.drain().map(|w| w.1).collect();
+                let (all, ride) = (std::mem::take(&mut o.yard), o.ride);
                 drop(o);
+                self.yard.hear(w, Some(all));
+                self.play.rides(ride);
+                self.yard.mine = ride.map_or(0, |r| r.0);
                 cast.sucked.extend(fresh.iter().filter_map(|e| if let Event::Sucked { who, .. } = e { Some(*who) } else { None }));
                 cast.hear(v);
                 self.herd.hear(b);
@@ -291,8 +305,11 @@ impl BloomWorld {
         let mut me: Gd<Node3D> = self.base().clone().upcast();
         cast.palm = self.grip.palm;
         cast.shackled = self.grip.tethers.iter().map(|t| t.who).collect();
-        cast.show(dt, cam, look, &mut me, &terrain, &store);
+        let night = (0.12 - self.clock.sun_height() * 1.6).clamp(0.0, 1.0);
         let frozen = cast.frozen;
+        // (whoever sits in something is drawn where that is, so it goes first)
+        self.yard.show(if frozen { 0.0 } else { dt }, conv::g3(cam), night, &mut me, &store, false);
+        cast.show(dt, cam, look, &mut me, &terrain, &store, &self.yard);
         let you = crate::powers::trunk(self.play.pos, self.play.tall, self.play.vel);
         self.iron.show(if frozen { 0.0 } else { dt }, &self.grip.tethers, self.grip.palm, you, &cast, &mut me, &store, cast.wind);
         self.cast = Some(cast);
@@ -472,6 +489,37 @@ impl BloomWorld {
                 Err(_) => "The world could not be written down.".into(),
             },
         }
+    }
+
+    /// Stand one of each cart, bicycle and boat on the ground at `at`, in rows, for the camera: `culture`, `tier`,
+    /// `make` whole names between commas, `across` how many to a row, `harm`, `load`, `night`, `turn`, `open`.
+    #[func]
+    fn line_up(&mut self, at: Vector3, opts: VarDictionary) -> VarArray {
+        use bloom_core::life::drive::{Make, Shape};
+        use bloom_core::world::carts::{Dress, Harm};
+        let num = |k: &str, d: f32| opts.get(k).and_then(|v| v.try_to::<f64>().ok()).map_or(d, |v| v as f32);
+        let only = opts.get("make").and_then(|v| v.try_to::<GString>().ok()).map(|s| s.to_string().replace('_', " ")).unwrap_or_default();
+        let (across, harm, seed) = (num("across", 6.0) as usize, num("harm", 0.0), num("vary", 1.0) as u32);
+        let mut v = vec![];
+        let mut out = VarArray::new();
+        let list: Vec<Make> = Make::ALL.iter().copied().filter(|m| only.is_empty() || only.split(',').any(|o| m.spec().name == o)).collect();
+        let times = num("times", 1.0) as usize;
+        for i in 0..list.len() * times {
+            let make = list[i % list.len()];
+            let culture = if opts.contains_key("culture") { num("culture", 2.0) as u8 } else { match make { Make::Coach => 1, Make::Rowboat => 7, Make::Bicycle => 2, _ => 0 } };
+            let tier = if opts.contains_key("tier") { num("tier", 2.0) as u8 } else { [2, 3, 1, 2, 4, 0][i % 6] };
+            let (col, row) = (i % across, i / across);
+            let pos = conv::g3(at) + glam::Vec3::new(col as f32 * num("gap", 4.4), 0.0, row as f32 * 7.6);
+            let h = Harm { front: harm, left: harm * 0.7, rear: harm * 0.4, glass: (harm > 0.6) as u8 * 5, lamps: (harm > 0.5) as u8, ..Default::default() };
+            let dress = Dress { make, culture, tier, seed: seed * 7919 + i as u32 * 131, harm: h, load: num("load", 0.6) };
+            v.push(Shape {
+                id: 2 + i as u32 * 2, dress, pos, yaw: num("turn", 0.5), pitch: 0.0, roll: 0.0, vel: glam::Vec3::ZERO, steer: num("steer", 0.0), rolled: [0.3; 2], sag: [0.0; 4], front: 0.0,
+                open: [num("open", 0.0); 3], lit: num("night", 0.0) > 0.0, worn: [dress.rust(), num("dirt", 0.12), num("blood", 0.0)], go: 0.0, turns: 0.1, oars: [0.0; 2], still: true, reins: false,
+            });
+            out.push(&vdict! { "name" => make.spec().name, "at" => conv::v3(pos) }.to_variant());
+        }
+        self.yard.hear(v, None);
+        out
     }
 
     /// Where the exhibited buildings stand: centre and size, for the camera.

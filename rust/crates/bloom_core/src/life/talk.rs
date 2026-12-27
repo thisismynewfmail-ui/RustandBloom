@@ -491,6 +491,8 @@ pub enum Ask {
     Name, Work, Town, News, Rumour, Trade, Gift, Compliment, Flirt, Marry, Part, Joke, Insult, Threaten, Calm, Apologise, Join, Leave, Heal, Wares, Machines, Rest, Job, Pay, Date, Child, Feelings, Tithe, Hire, Bye,
     /// something for the common yard; what is going up, and why; and what there is out there
     Stores, Building, Beyond,
+    /// what they ride, for a day
+    Borrow,
 }
 
 /// What somebody plainly means, when they put it in their own words.
@@ -500,6 +502,7 @@ pub fn meant(t: &str) -> Option<Ask> {
     Some(match () {
         _ if has(&["bye", "goodbye", "farewell", "see you", "i must go", "i have to go"]) => Ask::Bye,
         _ if has(&["what do you sell", "your wares", "for sale", "show me what you have", "shop"]) => Ask::Wares,
+        _ if has(&["borrow", "lend me"]) && has(&["bicycle", "cart", "coach", "boat"]) => Ask::Borrow,
         _ if has(&["trade", "buy", "sell", "barter"]) => Ask::Trade,
         _ if has(&["heal me", "i'm hurt", "i am hurt", "doctor", "bandage", "stitch me"]) => Ask::Heal,
         _ if has(&["a room", "a bed", "the night", "somewhere to sleep"]) => Ask::Rest,
@@ -556,7 +559,7 @@ pub struct Parley {
     pub kept: usize,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub enum Upshot { OpenTrade, /** the scales by the yard: what one has, and what they are short of */ OpenYard(u16), Follow, Unfollow, StandDown, Attack, Healed, Rent(f32), Hired, Wed, Paid(f32), Kiss, Leave, Date, TakenOn }
+pub enum Upshot { OpenTrade, /** the scales by the yard: what one has, and what they are short of */ OpenYard(u16), Follow, Unfollow, StandDown, Attack, Healed, Rent(f32), Hired, Wed, Paid(f32), Kiss, Leave, Date, TakenOn, /** what they ride, for a day */ Lend }
 
 fn odds(s: &Society, who: Id, base: f32, k: Skill, lean: f32) -> f32 {
     let t = s.p(who).tie(PLAYER).copied().unwrap_or(Tie::new(PLAYER, 0.0));
@@ -643,6 +646,10 @@ impl Parley {
             if q.role == Role::Explorer || st.finds.iter().any(|f| f.by == q.id) {
                 add(Ask::Beyond, "What have you seen, out there?".into(), None);
             }
+        }
+        if let Some(n) = s.lendable(self.with) {
+            let hold = 0.10 + t.trust * 0.35 - if q.has_tag("greedy") { 0.12 } else { 0.0 };
+            add(Ask::Borrow, format!("Could I borrow your {n}?"), Some((Skill::Talk, odds(s, self.with, hold, Skill::Talk, agree * 0.08))));
         }
         if matches!(q.role, Role::Medic | Role::Nurse | Role::Apothecary) && me.body.plight() > 0.05 {
             add(Ask::Heal, "I'm hurt. Can you see to it? (8 coins)".into(), None);
@@ -814,6 +821,8 @@ impl Parley {
             }
             Ask::Job if won => { self.acts.push(Upshot::Hired); "Can you start now? Good. Don't touch anything until I show you.".into() }
             Ask::Job => "I've barely enough for myself. Try me in a month.".into(),
+            Ask::Borrow if won => { self.acts.push(Upshot::Lend); feel(s, 0.02, 0.02); "Bring it back tomorrow. All of it, and no new holes in it.".into() }
+            Ask::Borrow => { feel(s, -0.01, -0.02); "You'd get the loan of my teeth first.".into() }
             Ask::Join if won => { self.acts.push(Upshot::Follow); feel(s, 0.05, 0.05); "Let me get my coat. No. Never mind the coat.".into() }
             Ask::Join => say(s, Topic::Refuse, r),
             Ask::Hire if won => { self.acts.push(Upshot::TakenOn); feel(s, 0.06, 0.08); "Eight in the morning, then. I'll want paying at the end of every day, not the end of every month.".into() }

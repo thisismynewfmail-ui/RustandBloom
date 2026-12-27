@@ -89,6 +89,16 @@ fn rest(map: &Map, k: usize) -> f32 {
     s / 5.0
 }
 const AROUND: [(i32, i32); 8] = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)];
+/// Where on the ground a point of the straight lines between nodes comes to lie: `Roads::at` bends
+/// the world a little before it looks, and this bends it back.
+pub fn unbend(seed: u64, x: f32, z: f32) -> (f32, f32) {
+    let s = seed as u32;
+    let (mut a, mut b) = (x, z);
+    for _ in 0..4 {
+        (a, b) = (x - perlin2(s ^ 0xB1, a * 0.027, b * 0.027) * 6.5, z - perlin2(s ^ 0xB2, a * 0.027, b * 0.027) * 6.5);
+    }
+    (a, b)
+}
 
 #[derive(PartialEq)]
 struct Step(f32, usize);

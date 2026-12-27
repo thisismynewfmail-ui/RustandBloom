@@ -82,12 +82,34 @@ pub struct Play {
     item: Option<(u16, u32)>,
     /// share of a grown man's strength
     muscle: f32,
+    /// what one sits in, and in which seat
+    pub ride: Option<(u32, usize)>,
+    /// out of it already, whatever the last word from the simulation was
+    pub left: f32,
+    /// what hands and feet are doing: onward or back, which way, and whether they hold it still
+    pub drive: (f32, f32, bool),
 }
 
 /// The arms are seen through a longer lens than the world, or they would stretch.
 const ARM_LENS: f32 = 1.45;
 
 impl Play {
+    /// The word from the simulation on what one sits in.
+    pub fn rides(&mut self, r: Option<(u32, usize)>) {
+        if self.left > 0.0 && r.is_some() {
+            return;
+        }
+        if r.is_none() && self.ride.is_some() && self.left <= 0.0 {
+            // thrown out, or lifted out, or it is gone from under one
+            self.eye = self.pos + Vec3::Y * self.tall * 0.925;
+        }
+        if r != self.ride {
+            self.drive = Default::default();
+            self.vel = Vec3::ZERO;
+            self.seat = None;
+        }
+        self.ride = r;
+    }
     /// Note what the gardener's pointer rests on.
     pub fn pointed(&mut self, a: Aim) {
         self.aimed = Some(a);
@@ -167,7 +189,7 @@ fn draft(o: &VarDictionary, clock: &Clock, town: u16) -> (Person, Rng) {
 /// `"me"`, a lot as `Vector2i`, a chest as `Vector3i`, a person as a number.
 fn box_of(v: &Variant) -> Box_ {
     if let Ok(r) = v.try_to::<Vector4i>() {
-        Box_::Room(r.x as u32)
+        if r.y == 1 { Box_::Cart(r.x as u32) } else { Box_::Room(r.x as u32) }
     } else if let Ok(l) = v.try_to::<Vector2i>() {
         Box_::Lot(l.x as u16, l.y as u16)
     } else if let Ok(c) = v.try_to::<Vector3i>() {
@@ -185,6 +207,7 @@ fn box_to(b: Box_) -> Variant {
         Box_::Chest(x, y, z) => Vector3i::new(x, y, z).to_variant(),
         Box_::Person(i) => (i as i64).to_variant(),
         Box_::Room(i) => Vector4i::new(i as i32, 0, 0, 0).to_variant(),
+        Box_::Cart(i) => Vector4i::new(i as i32, 1, 0, 0).to_variant(),
     }
 }
 
@@ -322,7 +345,7 @@ impl BloomWorld {
             "wellbeing" => wellbeing(&p.need, &p.mood), "mood" => p.mood.top().0, "expecting" => p.expecting.is_some(), "partner" => if p.partner > 0 { who(p.partner) } else { String::new() }.as_str(),
             "blood_type" => g.map_or(String::new(), |_| "".into()).as_str(), "height" => g.map_or(0.0, |g| g.height), "wanted" => p.wanted, "favourite" => p.favourite, "follows" => p.follows == PLAYER,
             "ties" => &ties, "memory" => &mem, "skills" => &skills, "needs" => &needs, "moods" => &moods, "bag" => &bag, "wear" => &wear, "standing" => p.tie(PLAYER).map_or(0.0, |t| t.like), "love" => p.tie(PLAYER).map_or(0.0, |t| t.love),
-            "crowded" => p.crowded, "collared" => st.leash(id).is_some(), "plight" => &plight, "places" => &places, "dreads" => &dreads, "seen" => &seen, "fate" => &fate, "word" => word.as_str(), "warm" => social.map_or(0.5, |s| s.warm), "loud" => social.map_or(0.3, |s| s.loud),
+            "crowded" => p.crowded, "collared" => st.leash(id).is_some(), "riding" => st.get(id).is_some_and(|a| a.ride.is_some()), "plight" => &plight, "places" => &places, "dreads" => &dreads, "seen" => &seen, "fate" => &fate, "word" => word.as_str(), "warm" => social.map_or(0.5, |s| s.warm), "loud" => social.map_or(0.3, |s| s.loud),
         })
     }
 
@@ -372,6 +395,11 @@ impl BloomWorld {
                 Upshot::Healed => {
                     let k = st.soc.p(id).skill(Skill::Medicine).max(0.5);
                     st.soc.mend(PLAYER, id, k);
+                }
+                Upshot::Lend => {
+                    if let Some(n) = self.stage(|st| st.lend(id)).flatten() {
+                        out.set("say", format!("The {n} is yours until this time tomorrow.").as_str());
+                    }
                 }
                 Upshot::Rent(_) => out.set("rent", true),
                 Upshot::Hired => {
@@ -564,6 +592,23 @@ impl BloomWorld {
         let q = &mut self.play;
         let mut wish = conv::g3(wish).clamp_length_max(1.0);
         let dt = dt.clamp(0.0, 0.1);
+        q.left = (q.left - dt).max(0.0);
+        if let Some(p) = q.ride.and_then(|(v, s)| self.yard.perch(v, s)) {
+            use bloom_core::life::drive::How;
+            let v = q.ride.and_then(|r| self.yard.shape(r.0)).map_or(Vec3::ZERO, |s| s.vel);
+            // eyes where a head would be, on a back that leans with what carries it
+            let up = if p.how == How::Shafts { q.tall * 0.925 } else { p.seat + q.tall * 0.445 };
+            let ahead = match p.how { How::Pedals => -0.12, How::Along => -0.02, _ => -0.04 };
+            (q.pos, q.vel) = (p.pos, v);
+            q.eye = p.pos + p.turn * Vec3::new(0.0, up, ahead);
+            q.touch = Touch { ground: true, ..Default::default() };
+            let b = p.turn;
+            let t = Transform3D::new(Basis::from_quaternion(Quaternion::new(b.x, b.y, b.z, b.w)), Vector3::ZERO);
+            return vdict! {
+                "pos" => conv::v3(q.pos), "eye" => conv::v3(q.eye), "riding" => true, "yaw" => p.yaw, "basis" => t.basis, "driver" => q.ride.is_some_and(|r| r.1 == 0), "speed" => v.length(), "vel" => conv::v3(v),
+                "ground" => true, "water" => 0.0, "ladder" => false, "fell" => 0.0, "step" => false, "floor" => "wood", "crouch" => false, "wall" => Vector3::ZERO,
+            };
+        }
         if let Some((at, yaw, h)) = q.seat {
             if wish.length() > 0.3 || jump {
                 q.seat = None;
@@ -656,6 +701,10 @@ impl BloomWorld {
         }
         // people are solid too, though they give a little
         let mut shove = Vec3::ZERO;
+        if !fly {
+            // and so is anything on wheels, and that gives nothing
+            shove += self.yard.shoulder(self.play.pos, self.play.touch.water > 0.4);
+        }
         if let Some(c) = self.cast.as_ref().filter(|_| !fly) {
             let me = self.play.pos;
             for (at, _) in c.near(me, 0.52) {
@@ -719,8 +768,9 @@ impl BloomWorld {
             let lamp = ((l >> 8 & 15).max(l >> 4 & 15).max(l & 15)) as f32 / 15.0;
             ((l >> 12) as f32 / 15.0 * sun).max(lamp)
         });
+        let drive = q.ride.filter(|r| r.1 == 0 && q.left <= 0.0).map(|_| bloom_core::life::drive::Want { go: q.drive.0, turn: q.drive.1, hold: q.drive.2 });
         let mut y = sim.you.lock();
-        *y = You { pos: q.pos, eye: q.eye, vel: q.vel, yaw: q.yaw, look: q.look, crouch: q.crouch, tall: q.tall, held: if drawn { q.item.map_or(0, |i| i.0) } else { 0 }, drawn, lit, in_talk: frozen, here: q.on, noise: 0.0, hand: if self.grip.palm.distance(q.eye) < 2.6 { self.grip.palm } else { q.eye - Vec3::Y * 0.5 + q.look * 0.4 }, reel: self.grip.reel, slot: q.slot, sky: q.sky };
+        *y = You { drive, pos: q.pos, eye: q.eye, vel: q.vel, yaw: q.yaw, look: q.look, crouch: q.crouch, tall: q.tall, held: if drawn { q.item.map_or(0, |i| i.0) } else { 0 }, drawn, lit, in_talk: frozen, here: q.on, noise: 0.0, hand: if self.grip.palm.distance(q.eye) < 2.6 { self.grip.palm } else { q.eye - Vec3::Y * 0.5 + q.look * 0.4 }, reel: self.grip.reel, slot: q.slot, sky: q.sky };
     }
 
     // ------------------------------------------------------------- hands
@@ -737,7 +787,7 @@ impl BloomWorld {
         let room = st.extent(&a);
         let hand = st.hand_does(&a).unwrap_or("");
         drop(st);
-        let kind = match &a { Aim::Beast { .. } => "beast", Aim::None => "none", Aim::Block { .. } => "block", Aim::Prop { .. } => "prop", Aim::Person { .. } => "person", Aim::Thing { .. } => "thing" };
+        let kind = match &a { Aim::Beast { .. } => "beast", Aim::None => "none", Aim::Block { .. } => "block", Aim::Prop { .. } => "prop", Aim::Wheels { .. } => "wheels", Aim::Person { .. } => "person", Aim::Thing { .. } => "thing" };
         let v: PackedStringArray = verbs.iter().map(|v| GString::from(v.text())).collect::<Vec<_>>().into();
         let mut d = vdict! { "kind" => kind, "name" => name.as_str(), "sub" => sub.as_str(), "verbs" => &v, "hand" => hand };
         if let Some((lo, hi)) = room {
@@ -749,7 +799,7 @@ impl BloomWorld {
                 d.set("dist", *dist);
                 d.set("top", normal.y > 0.5);
             }
-            Aim::Prop { dist, .. } | Aim::Thing { dist, .. } | Aim::Beast { dist, .. } => d.set("dist", *dist),
+            Aim::Prop { dist, .. } | Aim::Thing { dist, .. } | Aim::Beast { dist, .. } | Aim::Wheels { dist, .. } => d.set("dist", *dist),
             Aim::Person { id, dist, .. } => {
                 d.set("id", *id as i64);
                 d.set("dist", *dist);
@@ -782,8 +832,15 @@ impl BloomWorld {
         let t = st.enact(verb, &a);
         drop(st);
         self.play.act = match verb {
+            Verb::Back | Verb::Harness => Some((Act::PickUp, 0.6)),
+            Verb::Mend | Verb::Strip => Some((Act::Hammer, 1.4)),
+            Verb::Haul | Verb::Launch => Some((Act::Push, 0.5)),
             v => v.gesture(),
         };
+        if matches!(verb, Verb::Mount | Verb::Shafts) {
+            // (the simulation says at its next step where one sits)
+            self.play.left = 0.0;
+        }
         self.then(t)
     }
 
@@ -1077,12 +1134,13 @@ impl BloomWorld {
     /// Three bodies in one: the arms one sees, the rest one sees looking down, and the
     /// whole of it for shadows, mirrors and the portrait. The caller finds them a parent.
     /// One's arms, the rest of one's body as one sees it, all of it as others do, and a double
-    /// who sits for the portrait.
+    /// who sits for the portrait; and last, for when one sits in something and has one's own hands
+    /// on the reins in front of one, all of it but the head.
     #[func]
     fn player_rigs(&mut self) -> Array<Gd<NpcRig>> {
         use godot::classes::geometry_instance_3d::ShadowCastingSetting as S;
         if self.play.rigs.is_empty() {
-            for (layer, inset, shadow) in [(1, Vector2::new(ARM_LENS, 0.92), S::OFF), (1, Vector2::new(1.0, 0.0), S::OFF), (2, Vector2::new(1.0, 0.0), S::ON), (2, Vector2::new(1.0, 0.0), S::OFF)] {
+            for (layer, inset, shadow) in [(1, Vector2::new(ARM_LENS, 0.92), S::OFF), (1, Vector2::new(1.0, 0.0), S::OFF), (2, Vector2::new(1.0, 0.0), S::ON), (2, Vector2::new(1.0, 0.0), S::OFF), (1, Vector2::new(1.0, 0.0), S::OFF)] {
                 let mut r = NpcRig::new_alloc();
                 {
                     let mut r = r.bind_mut();
@@ -1103,7 +1161,7 @@ impl BloomWorld {
     fn player_frame(&mut self, dt: f32, raise: f32, third: bool) -> VarDictionary {
         let (Some(sim), Some(terrain)) = (self.sim.clone(), self.terrain.clone()) else { return VarDictionary::new() };
         let q = &mut self.play;
-        let [arms, low, full, sits] = q.rigs.as_mut_slice() else { return VarDictionary::new() };
+        let [arms, low, full, sits, seated] = q.rigs.as_mut_slice() else { return VarDictionary::new() };
         q.cool = (q.cool - dt).max(0.0);
         q.kick *= (-dt * 9.0).exp();
         if let Some(mut st) = sim.stage.try_lock() {
@@ -1129,6 +1187,9 @@ impl BloomWorld {
             let (mut a, mut b) = ((*mesh).clone(), (*mesh).clone());
             NpcRig::trim(&mut a, arm);
             NpcRig::trim(&mut b, |x| !arm(x) && !build::descends(x, B::Neck));
+            let mut c = (*mesh).clone();
+            NpcRig::trim(&mut c, |x| !build::descends(x, B::Neck));
+            seated.bind_mut().wear(c, (*look).clone());
             arms.bind_mut().wear(a, (*look).clone());
             low.bind_mut().wear(b, (*look).clone());
             sits.bind_mut().wear((*mesh).clone(), (*look).clone());
@@ -1147,8 +1208,9 @@ impl BloomWorld {
         }
         self.grip.reel_t += dt * if self.grip.reel { 4.2 } else { 0.0 };
         let (strain, haul) = (self.grip.strain, self.grip.reel.then_some(self.grip.reel_t));
+        let perch = self.play.ride.and_then(|(v, s)| self.yard.perch(v, s));
         let q = &mut self.play;
-        let [arms, low, full, sits] = q.rigs.as_mut_slice() else { return VarDictionary::new() };
+        let [arms, low, full, sits, seated] = q.rigs.as_mut_slice() else { return VarDictionary::new() };
         // (a collar that is round somebody's neck is not also in the hand)
         let id = if on_chain { things::CHAIN_END } else { q.item.filter(|s| s.0 != COLLAR || s.1 == 0).map_or(0, |s| s.0) };
         let weapon = if on_chain { None } else if let What::Weapon(a) = item::def(id.max(1)).kind { (id != 0).then_some(a) } else { None };
@@ -1231,29 +1293,45 @@ impl BloomWorld {
         if let Some((_, y, h)) = q.seat {
             (stance, yaw, seat) = (Stance::Sit, y, h);
         }
-        let back = if third || q.seat.is_some() { Vec3::ZERO } else { -dir_of(yaw) * 0.17 };
+        let mut vel = q.vel;
+        if let Some(p) = &perch {
+            (stance, yaw, seat, q.body) = (p.stance, p.yaw, p.seat, p.yaw);
+            if p.stance != Stance::Stand {
+                vel = Vec3::ZERO;
+            }
+        }
+        let back = if third || q.seat.is_some() || perch.is_some() { Vec3::ZERO } else { -dir_of(yaw) * 0.17 };
         let pos = q.pos + back;
         let cell = std::cell::RefCell::new(&mut r);
-        let ground = |x: f32, z: f32, y: f32| space::footing(&mut cell.borrow_mut(), x, y, z);
+        let within = perch.as_ref().filter(|p| p.stance != Stance::Stand).map(|p| p.floor());
+        let ground = |x: f32, z: f32, y: f32| within.unwrap_or_else(|| space::footing(&mut cell.borrow_mut(), x, y, z));
         let mut frames = None;
         {
             let mut rig = full.bind_mut();
             if let Some(a) = &mut rig.anim {
                 a.update(dt, &Drive {
-                    pos, yaw, vel: q.vel, stance, act, rate: 1.0, tgt: Some(q.eye + q.look * 2.4), gaze: Some(q.eye + q.look * 6.0), mood: q.mood, signs: q.signs, talk: 0.0, hurt: q.hurt, shock: 0.0, seat, wind: Vec3::ZERO,
+                    pos, yaw, vel, stance, act: if perch.is_some() { Act::None } else { act }, rate: 1.0, tgt: Some(q.eye + q.look * 2.4), gaze: Some(q.eye + q.look * 6.0), mood: q.mood, signs: q.signs, talk: 0.0, hurt: q.hurt, shock: 0.0, seat, wind: Vec3::ZERO,
                     hold: [if grip == 2 { 2 } else { 0 }, grip], ground: &ground,
                 });
+                if let Some(p) = &perch {
+                    p.hold(a);
+                }
                 frames = Some((a.frames.clone(), a.grip(true)));
             }
             rig.light(if third { light } else { Vector4::new(0.55, 0.50, 0.46, 0.55) });
             rig.show(true);
         }
-        let at = Transform3D::new(Basis::from_axis_angle(Vector3::UP, yaw), conv::v3(pos));
+        let at = perch.as_ref().map_or_else(|| Transform3D::new(Basis::from_axis_angle(Vector3::UP, yaw), conv::v3(pos)), |p| p.node);
         full.set_transform(at);
         low.set_transform(at);
-        low.set_visible(!third);
+        seated.set_transform(at);
+        let rides = perch.is_some();
+        low.set_visible(!third && !rides);
+        seated.set_visible(!third && rides);
+        out.set("riding", rides);
+        let id = if rides { 0 } else { id };
         if let Some((fr, g)) = frames {
-            let mut rig = low.bind_mut();
+            let mut rig = if rides { seated.bind_mut() } else { low.bind_mut() };
             rig.light(light);
             rig.mimic(&fr);
             drop(rig);
@@ -1411,6 +1489,16 @@ impl BloomWorld {
                     Event::Toast(t) => vdict! { "kind" => "toast", "text" => t.as_str() },
                     Event::Hurt { part, force } => vdict! { "kind" => "hurt", "part" => part.name(), "force" => force },
                     Event::Carried { at } => { self.play.lifted = Some((at, 0.2)); return None }
+                    Event::Thrown { at, vel } => {
+                        // off one's feet, and wherever that leads
+                        let q = &mut self.play;
+                        (q.ride, q.left) = (None, 0.5);
+                        q.pos = at + Vec3::Y * 0.15;
+                        q.vel = vel;
+                        q.touch.ground = false;
+                        vdict! { "kind" => "thrown", "force" => vel.length() }
+                    }
+                    Event::Jolt { force } => vdict! { "kind" => "jolt", "force" => force },
                     Event::Taken { works } => vdict! { "kind" => "taken", "works" => works as i64 },
                     Event::Died { who } => vdict! { "kind" => "died", "who" => who as i64 },
                     Event::Sucked { who, at } => vdict! { "kind" => "sucked", "who" => who as i64, "at" => conv::v3(at) },
@@ -1426,6 +1514,9 @@ impl BloomWorld {
             out.push(&vdict! { "kind" => "sound", "name" => name, "at" => conv::v3(at), "loud" => v }.to_variant());
         }
         for (name, at, v) in std::mem::take(&mut self.iron.noise).into_iter().take(4) {
+            out.push(&vdict! { "kind" => "sound", "name" => name, "at" => conv::v3(at), "loud" => v }.to_variant());
+        }
+        for (name, at, v) in std::mem::take(&mut self.yard.noise).into_iter().take(6) {
             out.push(&vdict! { "kind" => "sound", "name" => name, "at" => conv::v3(at), "loud" => v }.to_variant());
         }
         for (id, at, v) in steps.into_iter().take(12) {
@@ -1497,7 +1588,7 @@ impl BloomWorld {
     fn box_name(&self, b: Variant) -> GString {
         let Some(sim) = &self.sim else { return GString::new() };
         let st = sim.stage.lock();
-        let n = match box_of(&b) { Box_::Me => "Your things".to_string(), Box_::Lot(t, l) => st.soc.lots.get(&(t, l)).map_or("Stores".into(), |f| f.name.clone()), Box_::Chest(..) => "Chest".into(), Box_::Person(i) => format!("{}'s pockets", st.soc.p(i).given), Box_::Room(i) => st.soc.room(i).map_or("Stores".into(), |q| q.firm.name.clone()) };
+        let n = match box_of(&b) { Box_::Me => "Your things".to_string(), Box_::Lot(t, l) => st.soc.lots.get(&(t, l)).map_or("Stores".into(), |f| f.name.clone()), Box_::Chest(..) => "Chest".into(), Box_::Person(i) => format!("{}'s pockets", st.soc.p(i).given), Box_::Room(i) => st.soc.room(i).map_or("Stores".into(), |q| q.firm.name.clone()), Box_::Cart(i) => st.soc.fleet.get(i).map_or("The back".into(), |v| format!("In the back of the {}", v.title())) };
         GString::from(&n)
     }
     #[func]
