@@ -1439,6 +1439,12 @@ impl Society {
         let brisk = self.lots.get(&l).map(|f| f.trade).map_or(0.0, |a| self.passing(a, hours));
         if let Some(f) = self.lots.get_mut(&l) {
             labour(role, bench, skill, hours, season, f, &mut self.towns[town as usize].market, &mut self.rng);
+            if trade::civic(f.trade) {
+                // (what the town keeps, the town pays for: whatever its workshops use up as well)
+                let n = std::mem::take(&mut f.paid).min(self.towns[town as usize].treasury.max(0.0));
+                self.towns[town as usize].treasury -= n;
+                f.coins += n;
+            }
             f.coins += brisk;
             f.took += brisk;
             let own = f.owner == id;
@@ -2590,13 +2596,44 @@ pub mod tests {
     use crate::civ::history::{History, NOW};
     use crate::world::map::Map;
 
+    /// A world on its first morning. It is made once for each seed; everybody who asks gets one of their own.
     pub fn world(seed: u64) -> Society {
-        let m = Arc::new(Map::generate(seed));
-        let h = History::write(&m);
-        let land = Arc::new(Land::settle(m, h, &|_, _| {}));
+        type Made = Arc<(Land, Vec<Person>, Lots)>;
+        static MADE: parking_lot::Mutex<Vec<(u64, Made)>> = parking_lot::Mutex::new(vec![]);
         let clock = Clock::new(NOW, 4);
-        let (people, lots) = folk::populate(&land, &clock, seed, &|_, _| {});
-        Society::new(land, clock, people, lots, seed)
+        let made = {
+            // (whoever comes first makes it, and the others wait)
+            let mut all = MADE.lock();
+            match all.iter().find(|m| m.0 == seed) {
+                Some(m) => m.1.clone(),
+                None => {
+                    let m = Arc::new(Map::generate(seed));
+                    let h = History::write(&m);
+                    let land = Land::settle(m, h, &|_, _| {});
+                    let (people, lots) = folk::populate(&land, &clock, seed, &|_, _| {});
+                    let made = Arc::new((land, people, lots));
+                    all.push((seed, made.clone()));
+                    made
+                }
+            }
+        };
+        Society::new(Arc::new(made.0.twin()), clock, made.1.clone(), made.2.clone(), seed)
+    }
+
+    /// One's own world is one's own: what somebody does to theirs is not seen in another.
+    #[test]
+    fn a_world_each() {
+        let (a, b) = (world(5), world(5));
+        let ti = 0;
+        let n = b.land.towns[ti].lots.len();
+        let was = b.land.towns[ti].tile.at(5);
+        a.land.gone.lock().insert((0, 0));
+        a.land.towns[ti].tile.set(5, was ^ 1);
+        assert!(!b.land.gone.lock().contains(&(0, 0)) && b.land.towns[ti].tile.at(5) == was && a.land.towns[ti].tile.at(5) != was);
+        assert_eq!((a.people.len(), a.lots.len(), a.land.roads.count()), (b.people.len(), b.lots.len(), b.land.roads.count()));
+        assert_eq!(n, b.land.towns[ti].lots.len());
+        let here = |s: &Society| s.people.iter().skip(2).take(400).map(|p| (p.name(), p.home.map(|h| (h.town, h.lot)), p.coins.to_bits())).collect::<Vec<_>>();
+        assert_eq!(here(&a), here(&b), "the same morning twice");
     }
 
     #[test]

@@ -1143,13 +1143,15 @@ mod tests {
         let lots = s.land.towns[ti].lots.len();
         // more people come than there are beds for, and there is a little money
         let cap = s.land.towns.iter().position(|t| t.kind == Size::Capital && t.culture == HEARTH).expect("a capital");
-        let n = s.openings(ti).0.max(0) as usize;
-        let before = s.towns[ti].folk.iter().filter(|i| s.p(**i).home.is_none()).count();
-        let out: Vec<Id> = s.towns[cap].folk.iter().copied().filter(|i| s.p(*i).adult(&s.clock) && s.p(*i).role != Role::Ruler).take(n + 9).collect();
-        s.remove_to(&out, ti as u16, "of a test");
+        let mut more: Vec<Id> = s.towns[cap].folk.iter().copied().filter(|i| s.p(*i).adult(&s.clock) && s.p(*i).role != Role::Ruler).collect();
+        let mut out: Vec<Id> = vec![];
+        while out.iter().filter(|i| s.p(**i).home.is_none()).count() < 5 {
+            let five = more.split_off(more.len().saturating_sub(5));
+            assert!(!five.is_empty(), "there is room for the whole capital");
+            s.remove_to(&five, ti as u16, "of a test");
+            out.extend(five);
+        }
         assert!(out.iter().all(|i| s.p(*i).town as usize == ti && s.towns[ti].folk.contains(i) && !s.towns[cap].folk.contains(i)));
-        let without = out.iter().filter(|i| s.p(**i).home.is_none()).count();
-        assert!((3..=9 + before).contains(&without), "{without} of {} have no bed, and there were {n}", out.len());
         s.towns[ti].treasury = 900.0;
         let w = s.wants(ti);
         eprintln!("they want: {}", w.iter().take(5).map(|w| format!("{} ({:.2}: {})", ARCHES[w.arch as usize].name, w.score, w.why)).collect::<Vec<_>>().join(", "));

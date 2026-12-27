@@ -577,6 +577,27 @@ pub struct Land {
     edition: AtomicU32,
 }
 
+#[cfg(test)]
+impl Land {
+    /// The same land as it was settled, for somebody else to change: tests need a world each, and one takes ten seconds.
+    pub fn twin(&self) -> Land {
+        let r = &self.roads;
+        Land {
+            map: self.map.clone(),
+            history: Arc::new((*self.history).clone()),
+            roads: Roads { links: r.links.clone(), near: r.near.clone(), graph: r.graph.clone(), first_door: r.first_door.clone(), later: Default::default(), any: Default::default(), webs: Default::default() },
+            towns: Towns(self.towns.iter().map(|t| [Arc::new((**t).clone())].into_iter().collect()).collect()),
+            index: Tally(self.index.0.iter().map(|w| AtomicU64::new(w.load(AtomicOrd::Acquire))).collect()),
+            plans: Default::default(),
+            gone: Mutex::new(self.gone.lock().clone()),
+            rising: Default::default(),
+            made_do: Default::default(),
+            care: RwLock::new(self.care.read().clone()),
+            edition: Default::default(),
+        }
+    }
+}
+
 /// A building part-built: every block of it in the order it should go up, and which are in.
 pub struct Rising {
     pub cells: Arc<Vec<([i32; 3], State)>>,
