@@ -5,7 +5,7 @@ extends RefCounted
 ## down, the governor turned, the switch thrown. It keeps its own things and paints on the page it is given (`admin.gd`).
 
 const SIX := ["head", "torso", "left_arm", "right_arm", "left_leg", "right_leg"]
-const GRADES := ["As it leaves the works", "Sound", "Worn", "Failing", "Bare"]
+const GRADES := ["Pristine", "Sound", "Worn", "Failing", "Bare"]
 const YEARS := [["New", 0], ["Five years old", 5], ["Fifteen years old", 15]]
 
 var page: Screen
@@ -60,19 +60,20 @@ func paint(q: Rect2) -> void:
 	y += 108.0
 	var v: Array = book[kind]["models"]
 	y += UI.heading(p, Vector2(x, y), "Which model", w)
-	p.rows("models", Rect2(x, y, w, 176), v.size(), 44.0, func(i: int, b: Rect2):
+	var long := clampf(floorf((q.end.y - y - 300.0) / 44.0), 3.0, 8.0) * 44.0
+	p.rows("models", Rect2(x, y, w, long), v.size(), 44.0, func(i: int, b: Rect2):
 		var k := "model%d" % i
 		UI.row(p, b, i, model == i, p.warm(k) > 0.3)
 		UI.text(p, b.position + Vector2(12, 19), v[i]["name"], 15, UI.GLOW if model == i else UI.TEXT, "label", 0, b.size.x - 90.0)
 		UI.text(p, b.position + Vector2(12, 36), v[i]["maker"], 12, UI.DIM, "text", 0, b.size.x - 90.0)
 		UI.text(p, Vector2(b.end.x - 10, b.get_center().y + 5), "¤%.0f" % v[i]["price"], 13, UI.COIN, "label", 2)
 		p.hot(k, b, func(): model = i, v[i]["words"]))
-	y += 186.0
+	y += long + 10.0
 	p.drop("grade", Rect2(x, y, half, 30), GRADES, grade, func(i): grade = i)
 	p.drop("years", Rect2(x + half + 6.0, y, half, 30), YEARS, years, func(i): years = i, "", "What so many years, and whoever had it, would have done to it")
 	y += 38.0
 	p.drop("coat", Rect2(x, y, half, 30), ["As it came"] + sprays.map(func(s): return UI.titled(s["name"])), coat, func(i): coat = i)
-	p.toggle("dark", Rect2(x + half + 10.0, y, half - 10.0, 30), "Switched off", asleep, func(b): asleep = b)
+	p.toggle("dark", Rect2(x + half + 10.0, y, half - 10.0, 30), "Off", asleep, func(b): asleep = b, "Switched off, and there until somebody switches it on")
 	y += 40.0
 	UI.text(p, Vector2(x + 2, y + 20), "Cell", 14, UI.TEXT, "bold")
 	p.slider("cell", Rect2(x + 48, y, w - 130, 30), charge, 0.0, 1.0, func(c): charge = c, "%d%%" % roundi(charge * 100.0))
