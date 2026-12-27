@@ -22,6 +22,7 @@ pub mod labor;
 pub mod misc;
 pub mod names;
 pub mod nan;
+pub mod nights;
 pub mod relief;
 pub mod shell;
 pub mod trade;

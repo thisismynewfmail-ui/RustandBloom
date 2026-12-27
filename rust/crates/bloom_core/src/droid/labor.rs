@@ -4,14 +4,14 @@
 //! stands in, what is going to fall on it. Nobody asked what it would be like to be that shape in the evening. They
 //! know very well what they are for, and most of them are good at it, and the paint wears off first where hands go.
 //!
-//! This is the list, and the outlines (`Mould`) they are built over. What they are built of is in `yard`; the first ten
-//! are drawn in `gang`, the other ten in `relief`.
+//! This is the list, and the outlines (`Mould`) they are built over. What they are built of is in `yard`; they are
+//! drawn in `gang`, `relief` and `nights`.
 
 use super::book::*;
 use super::kit::*;
 use super::shell::Coat;
 use super::visage::Mask;
-use super::{gang, relief, Seat};
+use super::{gang, nights, relief, Seat};
 use crate::body::face::FaceState;
 use crate::civ::style::{DEEP, GRAU, KURO, METRO, SALT, YUKI};
 use crate::color::Canvas;
@@ -351,17 +351,17 @@ pub static MODELS: [Model; 20] = [
         ["reserved" "steady" "stubborn" "warm"] [Smith Labourer Engineer] [DEEP KURO METRO]
         BELL Build { tall: 212.0, neck: 0.6, kilos: 480.0, } Paint { shell: 0x84807C, second: 0x7A6A5A, trim: 0xD8D0C0, joint: 0x9A948E, rubber: 0x211E1E, glow: 0xD8541C, livery: Livery::Dipped, badge: Badge::Flame, }
         Can { speed: 0.70, lift: 5.5, deft: 0.45, hit: 4.2, guard: 0.80, sight: 0.7, hearing: 0.7, } Mind { neuro: 0.24, extra: 0.20, self_control: 0.86, passion: 0.62, bond: 0.70, }
-        gang::slag, gang::slag_paint, gang::slag_face),
+        nights::slag, nights::slag_paint, nights::slag_face),
     lab!("brandmeister" "Brandmeister" "Lindqvist Appliance" 5600.0 3.0 It "Runs in when everybody else runs out. It counts who it has brought down the ladder, and then it counts the windows."
         ["brave" "disciplined" "loyal" "caring"] [Firefighter Captain Guard] [METRO KURO YUKI]
         LADDER Build { tall: 206.0, neck: 0.8, kilos: 290.0, } Paint { shell: 0xB0241C, second: 0x24252A, trim: 0xD0A040, joint: 0xC4CCD6, rubber: 0x1F2024, glow: 0xFF9A3A, livery: Livery::Piping, badge: Badge::Flame, }
         Can { speed: 1.15, lift: 4.0, deft: 0.70, hit: 3.2, guard: 0.62, sight: 1.1, hearing: 1.3, } Mind { neuro: 0.28, empathy: 0.80, extra: 0.56, bond: 0.80, novelty: 0.44, passion: 0.60, }
-        gang::brandmeister, gang::brandmeister_paint, gang::brandmeister_face),
+        nights::brandmeister, nights::brandmeister_paint, nights::brandmeister_face),
     lab!("timberjack" "Timberjack" "Skov & Daughters" 3300.0 4.0 It "Knows which way it will fall before it is cut. The boards are where it was mended by people who had only trees."
         ["patient" "loner" "practical" "steady"] [Woodcutter Carpenter Labourer] [YUKI METRO DEEP]
         RANGY Build { tall: 230.0, neck: 0.9, kilos: 300.0, } Paint { shell: 0x2F5236, second: 0x3E3A34, trim: 0xD8702A, joint: 0xA8B0B4, rubber: 0x202220, glow: 0xD6F07A, livery: Livery::Timber, badge: Badge::Leaf, }
         Can { speed: 1.10, lift: 4.6, deft: 0.60, hit: 4.2, guard: 0.48, sight: 1.2, hearing: 0.6, } Mind { extra: 0.16, neuro: 0.24, open: 0.56, bond: 0.44, self_control: 0.82, agree: 0.50, }
-        gang::timberjack, gang::timberjack_paint, gang::timberjack_face),
+        nights::timberjack, nights::timberjack_paint, nights::timberjack_face),
     lab!("cleaver" "Cleaver" "Municipal Abattoirs" 2900.0 4.0 It "Weighs what is put before it, to the gram, and never hurries. The animals are quieter with it than with anybody, and it has not told a soul what it says to them."
         ["steady" "gentle" "reserved" "honest"] [Butcher Labourer Cook] [METRO KURO]
         LARDER Build { tall: 214.0, neck: 0.4, kilos: 330.0, } Paint { shell: 0xC3CCC6, second: 0x6E787C, trim: 0x2A2C30, joint: 0xAEB8BE, rubber: 0x24272B, glow: 0xFFE0A0, livery: Livery::Checker, badge: Badge::Number, }
@@ -401,17 +401,17 @@ pub static MODELS: [Model; 20] = [
         ["brave" "proud" "restless" "hot-tempered"] [Gladiator Trainer Guard] [METRO KURO]
         CHAMP Build { tall: 218.0, neck: 0.8, kilos: 340.0, } Paint { shell: 0x35254E, second: 0x4E5258, trim: 0x3A2A24, joint: 0xC0CAD6, rubber: 0x201E24, glow: 0xFF4A20, livery: Livery::Flames, badge: Badge::Star, }
         Can { speed: 1.18, lift: 4.2, deft: 0.62, hit: 6.0, guard: 0.72, sight: 1.1, } Mind { aggro: 0.72, extra: 0.74, neuro: 0.46, self_control: 0.48, passion: 0.76, novelty: 0.62, empathy: 0.46, stray: 0.80, }
-        relief::gladius, relief::gladius_paint, relief::gladius_face),
+        nights::gladius, nights::gladius_paint, nights::gladius_face),
     lab!("cinder" "Cinder" "Eventide Appliances" 3100.0 3.0 He "He is the last to touch anybody, and he takes his time. Families have written to the works about his hands."
         ["gentle" "kind" "reserved" "patient"] [Gravedigger Caretaker Priest] [METRO KURO DEEP]
         FLUE Build { tall: 230.0, neck: 0.8, kilos: 250.0, } Paint { shell: 0x24232A, second: 0xC4C0B8, trim: 0xDAD6CC, joint: 0xA49A8C, rubber: 0x1C1B1F, glow: 0xFF9A38, livery: Livery::Piping, badge: Badge::Flame, }
         Can { speed: 0.80, lift: 3.4, deft: 1.15, hit: 1.6, guard: 0.46, hearing: 1.3, } Mind { empathy: 0.96, agree: 0.82, aggro: 0.04, extra: 0.16, neuro: 0.38, self_control: 0.92, open: 0.66, bond: 0.70, }
-        relief::cinder, relief::cinder_paint, relief::cinder_face),
+        nights::cinder, nights::cinder_paint, nights::cinder_face),
     lab!("graft" "Graft" "Nobody in particular" 950.0 5.0 It "Six went into the yard one winter, and in the spring this walked out. It answers to any of their names. It does not dream, it says, it is reminded."
         ["restless" "dreamy" "kind" "messy"] [Labourer Porter Mechanic Beggar] [METRO KURO DEEP SALT GRAU]
         PATCH Build { tall: 206.0, neck: 0.8, kilos: 330.0, } Paint { shell: 0x8A6A2C, second: 0x545A5E, trim: 0x20222A, joint: 0xA4A8AC, rubber: 0x232428, glow: 0xFFE2A4, livery: Livery::Patchwork, badge: Badge::None, }
         Can { speed: 0.86, lift: 3.8, deft: 0.58, hit: 3.0, guard: 0.44, sight: 0.9, hearing: 0.9, } Mind { neuro: 0.66, open: 0.72, consc: 0.46, bond: 0.66, passion: 0.60, self_control: 0.44, novelty: 0.56, empathy: 0.68, stray: 1.0, }
-        relief::graft, relief::graft_paint, relief::graft_face),
+        nights::graft, nights::graft_paint, nights::graft_face),
 ];
 fn art(l: &super::Limb) -> &'static Art {
     match l.model().art { Art_::Labor(a) => a, _ => match MODELS[0].art { Art_::Labor(a) => a, _ => unreachable!("it is one of these") } }

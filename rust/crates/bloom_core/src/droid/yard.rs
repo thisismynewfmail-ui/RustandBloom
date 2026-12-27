@@ -116,7 +116,7 @@ impl At {
     pub fn cable(&self, k: &mut Kit, p: &[P], r: f32, colour: usize) {
         let v: Vec<Vec3> = p.iter().map(|q| self.p(*q)).collect();
         let w = self.w;
-        k.cable(&v, r * self.u, colour, &move |_| w)
+        wire(k, &v, r * self.u, colour, &move |_| w)
     }
     /// The square head of a bolt, as they used to make them.
     pub fn bolt(&self, k: &mut Kit, c: P, out: P, r: f32, d: Dab) {
@@ -306,6 +306,37 @@ pub fn ram(k: &mut Kit, a: Vec3, b: Vec3, r: f32, sleeve: Dab, wa: W, wb: W) {
     k.hub(a, across, r * 1.05, r * 1.7, 6, Dab::JointDark, Dab::Joint, wa);
     k.hub(b, across, r * 0.92, r * 1.5, 6, Dab::JointDark, Dab::Joint, wb);
 }
+/// A wire of one colour (0 red, 1 blue, 2 yellow, 3 green) through some places, bent as a wire bends. It has three sides:
+/// nobody looks at one for long.
+pub fn wire(k: &mut Kit, p: &[Vec3], r: f32, colour: usize, w: &dyn Fn(f32) -> W) {
+    if p.len() < 2 {
+        return;
+    }
+    let uv = k.dab(Dab::Wire) + Vec2::new((colour % 4) as f32 * 2.0, 0.0);
+    let n = (p.len() - 1) * 2;
+    let at = |i: usize| -> Vec3 {
+        if i % 2 == 0 { return p[i / 2] }
+        let g = |j: usize| p[j.min(p.len() - 1)];
+        let (a, b, c, e) = (g((i / 2).saturating_sub(1)), g(i / 2), g(i / 2 + 1), g(i / 2 + 2));
+        (b + c) * 0.5625 - (a + e) * 0.0625
+    };
+    let ring = |i: usize| -> [Vec3; 3] {
+        let dir = (at((i + 1).min(n)) - at(i.saturating_sub(1))).normalize_or(Vec3::Y);
+        let side = dir.cross(if dir.y.abs() > 0.9 { Vec3::X } else { Vec3::Y }).normalize_or(Vec3::X);
+        let up = side.cross(dir);
+        [0, 1, 2].map(|j| { let a = j as f32 / 3.0 * TAU; at(i) + (side * a.cos() + up * a.sin()) * r })
+    };
+    for i in 0..n {
+        let (a, b) = (ring(i), ring(i + 1));
+        let (ta, tb) = (w(i as f32 / n as f32), w((i + 1) as f32 / n as f32));
+        for j in 0..3 {
+            let e = (j + 1) % 3;
+            let m = |p: Vec3, u: f32, v: f32, w: W| V { p, uv: uv + Vec2::new(u, v), w, c: WHITE };
+            let (u, v) = (0.2 + j as f32 * 0.4, (i % 5) as f32);
+            k.b.quad(m(a[j], u, v, ta), m(b[j], u, v + 1.0, tb), m(b[e], u + 0.4, v + 1.0, tb), m(a[e], u + 0.4, v, ta));
+        }
+    }
+}
 /// A black drum across a joint, a grey plate let into either end of it, and the pin. (As `Kit::knuckle` draws it, without the
 /// sides nobody sees.) It turns about `X`.
 pub fn drum(k: &mut Kit, c: Vec3, r: f32, long: f32, w: W) {
@@ -343,7 +374,7 @@ pub fn link(k: &mut Kit, a: Vec3, b: Vec3, r: f32, side: f32, w: W) {
     k.cone(a, a.lerp(b, 0.42), r * 1.30, r * 1.30, 8, Dab::JointDark, Dab::JointDark, w);
     k.cone(a.lerp(b, 0.40), b, r, r, 8, Dab::Joint, Dab::Joint, w);
     let o = Vec3::new(-side * r * 1.16, 0.0, -r * 0.35);
-    k.cable(&[a + o, a.lerp(b, 0.5) + o * 1.08, b + o], r * 0.16, 0, &move |_| w);
+    wire(k, &[a + o, a.lerp(b, 0.5) + o * 1.08, b + o], r * 0.16, 0, &move |_| w);
 }
 
 // ---------------------------------------------------------------- boxes
@@ -370,9 +401,10 @@ pub fn case(k: &mut Kit, part: Part, [r0, r1]: [f32; 2], c: Cut, f: &dyn Fn(Sec,
     let uv = Layer::Skin.uv(unwrap(part));
     k.b.loft(&at, &sec, &t, &|_, _| w, uv, None);
     if shell::open(&k.l) {
-        // it is dark in there
+        // it is dark in there. (In a limb one does not see round the corners of it)
         let n = k.b.v.len();
-        k.b.loft(&[r0, a, b, r1], &sec, &|r| t(r) - 0.13 * u, &|_, _| w, uv, None);
+        let rows: &[f32] = if matches!(part, Part::Torso) { &[r0, a, b, r1] } else { &[a, b] };
+        k.b.loft(rows, &sec, &|r| t(r) - 0.13 * u, &|_, _| w, uv, None);
         k.b.v[n..].iter_mut().for_each(|v| v.c = [34, 31, 30, 255]);
     }
     if shell::age(&k.l) < 3.3 {
@@ -749,7 +781,7 @@ fn pull(k: &mut Kit, a: At, b: At, r: f32, of: Works) {
     }
     let o = a.d([-0.72 * r, 0.0, 0.35 * r]) * u;
     let w = a.w;
-    k.cable(&[a.o + o * 0.6, a.o.lerp(b.o, 0.45) + o * 1.1, b.o + o * 0.7], 0.20 * u, (r * 7.0) as usize % 4, &move |_| w);
+    wire(k, &[a.o + o * 0.6, a.o.lerp(b.o, 0.45) + o * 1.1, b.o + o * 0.7], 0.20 * u, (r * 7.0) as usize % 4, &move |_| w);
 }
 pub fn arm_bones(k: &mut Kit, of: Works) {
     let [sh, el, wr, _] = arm_at(k);
@@ -795,7 +827,7 @@ pub fn trunk_bones(k: &mut Kit, of: Works) {
     let (ch, pe) = (W::one(B::Chest), W::one(B::Pelvis));
     for (x, z, n, to) in [(-0.5f32, -2.3f32, 0usize, 15.0f32), (2.4, -0.4, 1, 14.0), (-2.6, 0.2, 2, 15.5)] {
         let (p, q) = (s.torso(3.0).y, s.torso(to).y);
-        k.cable(&[Vec3::new(x * 1.5 * u, p, z * 0.7 * u), Vec3::new(x * u, p + (q - p) * 0.5, z * 1.1 * u), Vec3::new(x * 0.8 * u, q, z * 0.6 * u)], 0.27 * u, n, &move |t| blend(ch, pe, t));
+        wire(k, &[Vec3::new(x * 1.5 * u, p, z * 0.7 * u), Vec3::new(x * u, p + (q - p) * 0.5, z * 1.1 * u), Vec3::new(x * 0.8 * u, q, z * 0.6 * u)], 0.27 * u, n, &move |t| blend(ch, pe, t));
     }
 }
 
@@ -944,7 +976,7 @@ pub fn single(l: &Look, x: f32, y: f32) -> Option<f32> {
     let (lid, s) = ((l.lid[0] + l.lid[1]) * 0.5, (l.slant[0] + l.slant[1]) * 0.5);
     let top = -1.12 + 1.92 * (1.0 - lid).clamp(0.0, 1.0) + 0.80 * s.max(0.0) * (0.75 - x.abs()).max(0.0) + 1.00 * (-s).max(0.0) * x.abs();
     let glad = ((l.smile - 0.35) * 1.5).clamp(0.0, 1.0);
-    let low = 1.08 - 0.90 * glad * (1.0 - 0.55 * x * x) - 0.25 * s.max(0.0);
+    let low = 1.08 - 1.30 * glad * (1.0 - 0.75 * x * x) - 0.25 * s.max(0.0);
     if y < top || y > low { None } else { Some((1.0 - d).min((y - top) * 0.8).min((low - y) * 0.8).clamp(0.0, 1.0)) }
 }
 impl At {
