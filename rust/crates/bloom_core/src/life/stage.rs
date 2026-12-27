@@ -234,6 +234,9 @@ pub struct Stage {
     /// squares of country already given their animals
     pub cells: rustc_hash::FxHashSet<(i32, i32)>,
     pub next_beast: u32,
+    /// was it day when the country was last looked over, and which squares of it are still changing shifts
+    pub(super) daylit: Option<bool>,
+    pub(super) shift: Vec<(i32, i32)>,
     /// the country as the animals see it
     pub(super) lay: super::beast::Lay,
     /// what was loud enough to frighten them, since the last step
@@ -392,6 +395,8 @@ impl Stage {
             pens: FxHashMap::default(),
             cells: Default::default(),
             next_beast: 0,
+            daylit: None,
+            shift: vec![],
             lay: Default::default(),
             din: vec![],
             stock_t: 0.0,

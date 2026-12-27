@@ -325,7 +325,9 @@ impl BloomWorld {
                 self.yard.mine = ride.map_or(0, |r| r.0);
                 cast.sucked.extend(fresh.iter().filter_map(|e| if let Event::Sucked { who, .. } = e { Some(*who) } else { None }));
                 cast.hear(v);
-                self.herd.hear(b);
+                if !self.herd.posed {
+                    self.herd.hear(b);
+                }
             }
         }
         for e in &fresh {
@@ -606,6 +608,7 @@ impl BloomWorld {
     #[func]
     fn parade(&mut self, at: Vector3, opts: VarDictionary) -> VarArray {
         let t = self.terrain.clone();
+        self.herd.posed = true;
         crate::flock::parade(&mut self.herd, conv::g3(at), &opts, |x, z| t.as_ref().map_or(at.y, |t| t.bind().ground_height(x, z)))
     }
     /// Every animal about: what, where, how it is turned, how large, and what it is doing.
@@ -799,6 +802,7 @@ impl BloomWorld {
     /// For photographs: put the audience here and run the stage by hand.
     #[func]
     fn rehearse(&mut self, at: Vector3, seconds: f32) {
+        self.herd.posed = false;
         if let Some(s) = &self.sim {
             *s.you.lock() = You { pos: conv::g3(at), ..Default::default() };
             s.step((seconds / crate::sim::STEP) as i32);

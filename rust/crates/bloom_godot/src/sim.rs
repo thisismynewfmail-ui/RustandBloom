@@ -110,7 +110,7 @@ impl Sim {
         st.you = self.you.lock().clone();
         for i in 0..n {
             // (an audience that nobody on the stage can see still wants something to look at)
-            if !st.you.here && i % 30 == 0 && st.soc.land.towns.is_empty() {
+            if !st.you.here && i % 30 == 0 && st.soc.land.towns.len() < 2 {
                 st.stock();
             }
             st.tick(STEP);

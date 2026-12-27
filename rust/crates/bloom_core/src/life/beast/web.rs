@@ -301,13 +301,24 @@ pub fn from_afar(b: Biome, clock: &Clock, dice: f32) -> &'static str {
     if v.is_empty() { "" } else { v[((dice / 0.45 * 97.0) as usize) % v.len()] }
 }
 
-/// A land that nobody has come to yet, for whoever only wants to look at the animals.
+/// A land with next to nobody in it, for whoever only wants to look at the animals. (One hamlet stays, in the
+/// furthest corner: the rest of the world cannot imagine that there is nobody at all.)
 pub fn wilderness(map: std::sync::Arc<Map>, clock: Clock, seed: u64) -> crate::life::society::Society {
-    let mut h = crate::civ::history::History::write(&map);
-    h.places = Default::default();
+    use crate::civ::history::{History, Kind as Size};
+    let mut h = History::write(&map);
+    let mid = (MAP as f32 * CELL * 0.5) as i64;
+    let mut one = h.living().max_by_key(|p| (p.x as i64 - mid).pow(2) + (p.z as i64 - mid).pow(2)).expect("somebody somewhere").clone();
+    (one.id, one.kind, one.parent) = (0, Size::Hamlet, None);
+    h.places = [one].into_iter().collect();
+    h.events.clear();
     let land = std::sync::Arc::new(crate::civ::land::Land::settle(map, h, &|_, _| {}));
     let (people, lots) = crate::life::folk::populate(&land, &clock, seed, &|_, _| {});
     crate::life::society::Society::new(land, clock, people, lots, seed)
+}
+
+/// Has it somewhere to be when it is not its hour? Then it is not to be seen.
+fn hides(n: &Nature) -> bool {
+    matches!(n.home, Home::Den | Home::Burrow | Home::Hive) || n.way == Way::Cloud
 }
 
 /// How much livelier it is than it would be if one had to walk as far as one really has to.
@@ -318,24 +329,47 @@ const SQUARE: f32 = 48.0;
 
 impl Stage {
     /// Give every square of country within reach its company, once: whoever lives there at this hour and
-    /// season, in the numbers there are of them.
+    /// season, in the numbers there are of them. When day turns to night, or night to day, whoever sleeps the
+    /// other half of it changes places with whoever has a hole to go to.
     pub(super) fn settle_wild(&mut self, c: Vec3, land: &crate::civ::land::Land, store: &crate::world::chunk::Store) {
-        let mut room = MOST - self.herd.iter().filter(|b| b.owner == 0 && b.pen == 0.0 && b.alive() && !b.kind().machine).count() as i32;
-        if room <= 0 {
-            return;
-        }
         let clock = self.soc.clock;
         let (hour, sun, season) = (clock.hour(), clock.sun_height(), clock.season());
+        let far = |p: Vec3| (p.x - c.x).hypot(p.z - c.z);
+        let wild = |b: &Creature| b.owner == 0 && b.pen == 0.0 && b.hitch == 0 && b.alive() && !b.kind().machine;
+        // ---- off to bed, unless somebody is watching. A few are found at their own front door
+        for b in self.herd.iter_mut().filter(|b| wild(b)) {
+            let n = nature(b.kind);
+            if hides(n) && !n.awake(hour, sun) && far(b.pos) > 46.0 && (n.way == Way::Cloud || matches!(b.urge, Urge::Sleep) && hash01(b.id as u64, &[71]) > 0.15) {
+                b.gone = true;
+            }
+        }
+        self.herd.retain(|b| !b.gone);
+        let mut room = MOST - self.herd.iter().filter(|b| wild(b)).count() as i32;
+        let day = sun > 0.0;
+        if self.daylit.replace(day).is_some_and(|d| d != day) {
+            self.shift = self.cells.iter().copied().collect();
+            self.shift.sort_unstable();
+        }
+        self.pass_over(c, sun, season);
+        // ---- those who are only getting up now, a few squares at a time
+        let mut late = room.max(0) + 10;
+        for _ in 0..9 {
+            let Some(k) = self.shift.pop() else { break };
+            let d = far(Vec3::new((k.0 as f32 + 0.5) * SQUARE, 0.0, (k.1 as f32 + 0.5) * SQUARE));
+            if (62.0..158.0).contains(&d) {
+                self.company_of(k, true, &mut late, land, store);
+            }
+        }
+        // ---- and country that nobody has seen yet
         let first = self.cells.is_empty();
         let (cx, cz) = ((c.x / SQUARE).floor() as i32, (c.z / SQUARE).floor() as i32);
         let mut near: Vec<(i32, i32)> = (-3..=3).flat_map(|a| (-3..=3).map(move |b| (cx + a, cz + b))).filter(|k| !self.cells.contains(k)).collect();
         near.sort_by_key(|k| (k.0 - cx).pow(2) + (k.1 - cz).pow(2));
-        self.pass_over(c, sun, season);
         for k in near {
             let (x, z) = ((k.0 as f32 + 0.5) * SQUARE, (k.1 as f32 + 0.5) * SQUARE);
             let d = (x - c.x).hypot(z - c.z);
             // (nothing comes out of the air before one's eyes)
-            if d > 158.0 || !store.loaded(x as i32, z as i32) || !store.loaded(x as i32 - 20, z as i32 - 20) || !store.loaded(x as i32 + 20, z as i32 + 20) {
+            if room <= 0 || d > 158.0 || !store.loaded(x as i32, z as i32) || !store.loaded(x as i32 - 20, z as i32 - 20) || !store.loaded(x as i32 + 20, z as i32 + 20) {
                 continue;
             }
             if !first && d < 62.0 {
@@ -346,48 +380,61 @@ impl Stage {
                 continue;
             }
             self.cells.insert(k);
-            // the same square holds different company from one day to the next
-            let mut r = Rng::new(hash(self.soc.seed, &[k.0 as i64, k.1 as i64, (clock.t / DAY * 2.0) as i64]));
-            let town = land.town_at(x as i32, z as i32).is_some();
-            let b = land.map.biome_at(x, z);
-            let i = (((z / CELL) as i32).clamp(0, MAP - 1) * MAP + ((x / CELL) as i32).clamp(0, MAP - 1)) as usize;
-            let warm = land.map.temp[i];
-            let temp = -11.0 + 42.0 * warm + 8.0 * crate::time::warmth(season);
-            let sea = land.map.h[i] <= crate::world::map::SEA;
-            // is there water in it, and where?
-            let mut wet = vec![];
-            for a in 0..6 {
-                for e in 0..6 {
-                    let (px, pz) = (k.0 as f32 * SQUARE + a as f32 * 8.0, k.1 as f32 * SQUARE + e as f32 * 8.0);
-                    if let Some(p) = self.plot_at(px + 1.0, pz + 1.0).filter(|p| p.water > 3) {
-                        wet.push(Vec3::new((px / 8.0).floor() * 8.0 + p.wet_at.0 as f32 + 0.5, p.y as f32, (pz / 8.0).floor() * 8.0 + p.wet_at.1 as f32 + 0.5));
-                    }
+            self.company_of(k, false, &mut room, land, store);
+        }
+    }
+
+    /// One square of country, and who is in it: everybody, or, when it is `late`, only those who slept until now.
+    fn company_of(&mut self, k: (i32, i32), late: bool, room: &mut i32, land: &crate::civ::land::Land, store: &crate::world::chunk::Store) {
+        let clock = self.soc.clock;
+        let (hour, sun, season) = (clock.hour(), clock.sun_height(), clock.season());
+        let (x, z) = ((k.0 as f32 + 0.5) * SQUARE, (k.1 as f32 + 0.5) * SQUARE);
+        if !store.loaded(x as i32, z as i32) {
+            return;
+        }
+        // the same square holds different company from one day to the next
+        let mut r = Rng::new(hash(self.soc.seed, &[k.0 as i64, k.1 as i64, (clock.t / DAY * 2.0) as i64, late as i64]));
+        let town = land.town_at(x as i32, z as i32).is_some();
+        let b = land.map.biome_at(x, z);
+        let i = (((z / CELL) as i32).clamp(0, MAP - 1) * MAP + ((x / CELL) as i32).clamp(0, MAP - 1)) as usize;
+        let warm = land.map.temp[i];
+        let temp = -11.0 + 42.0 * warm + 8.0 * crate::time::warmth(season);
+        let sea = land.map.h[i] <= crate::world::map::SEA;
+        // is there water in it, and where?
+        let mut wet = vec![];
+        for a in 0..6 {
+            for e in 0..6 {
+                let (px, pz) = (k.0 as f32 * SQUARE + a as f32 * 8.0, k.1 as f32 * SQUARE + e as f32 * 8.0);
+                if let Some(p) = self.plot_at(px + 1.0, pz + 1.0).filter(|p| p.water > 3) {
+                    wet.push(Vec3::new((px / 8.0).floor() * 8.0 + p.wet_at.0 as f32 + 0.5, p.y as f32, (pz / 8.0).floor() * 8.0 + p.wet_at.1 as f32 + 0.5));
                 }
             }
-            let soaked = (wet.len() as f32 / 12.0).min(1.5);
-            let dry = 1.0 - (wet.len() as f32 / 36.0).min(1.0);
-            let list = dwellers(b).iter().map(|e| (e.0, e.1 * dry, false)).chain(swimmers(b, sea, warm > 0.55).iter().map(|e| (e.0, e.1 * soaked, true))).collect::<Vec<_>>();
-            for (kd, dens, water) in list {
-                if room <= 0 {
-                    return;
-                }
-                let (n, q) = (nature(kd), kind(kd));
-                // a street has sparrows, and rats of the ordinary sort that nobody counts
-                if town && !matches!(kd, CROW | FINCH | STARLING | BAT | MOTH | BUTTERFLY | GULL) {
-                    continue;
-                }
-                let up = n.awake(hour, sun);
-                let hides = matches!(n.home, Home::Den | Home::Burrow | Home::Hive) || n.way == Way::Cloud;
-                let share = self.soc.wild.share(&land.map, kd, x, z) * about(kd, season, temp) * tide(kd, season) * if up { 1.0 } else if hides { 0.12 } else { 0.8 };
-                let heads = dens * share * (SQUARE / 1000.0).powi(2) * LIVELY;
-                let mean = (q.herd.0 + q.herd.1) as f32 * 0.5;
-                if heads <= 0.0 || !r.chance(heads / mean) {
-                    continue;
-                }
-                let many = r.int(q.herd.0, q.herd.1).min(room);
-                let mid = if water && !wet.is_empty() { *r.pick(&wet) } else { Vec3::new(x + r.range(-19.0, 19.0), 0.0, z + r.range(-19.0, 19.0)) };
-                room -= self.company(kd, mid, many, &mut r, up, season, water);
+        }
+        let soaked = (wet.len() as f32 / 12.0).min(1.5);
+        let dry = 1.0 - (wet.len() as f32 / 36.0).min(1.0);
+        let list = dwellers(b).iter().map(|e| (e.0, e.1 * dry, false)).chain(swimmers(b, sea, warm > 0.55).iter().map(|e| (e.0, e.1 * soaked, true))).collect::<Vec<_>>();
+        for (kd, dens, water) in list {
+            if *room <= 0 {
+                return;
             }
+            let (n, q) = (nature(kd), kind(kd));
+            // a street has sparrows, and rats of the ordinary sort that nobody counts
+            if town && !matches!(kd, CROW | FINCH | STARLING | BAT | MOTH | BUTTERFLY | GULL) {
+                continue;
+            }
+            let up = n.awake(hour, sun);
+            if late && !(up && hides(n) && !if sun > 0.0 { n.awake(1.0, -0.8) } else { n.awake(12.0, 0.8) }) {
+                continue;
+            }
+            let share = self.soc.wild.share(&land.map, kd, x, z) * about(kd, season, temp) * tide(kd, season) * if up { 1.0 } else if hides(n) { 0.12 } else { 0.8 };
+            let heads = dens * share * (SQUARE / 1000.0).powi(2) * LIVELY;
+            let mean = (q.herd.0 + q.herd.1) as f32 * 0.5;
+            if heads <= 0.0 || !r.chance(heads / mean) {
+                continue;
+            }
+            let many = r.int(q.herd.0, q.herd.1).min(*room);
+            let mid = if water && !wet.is_empty() { *r.pick(&wet) } else { Vec3::new(x + r.range(-19.0, 19.0), 0.0, z + r.range(-19.0, 19.0)) };
+            *room -= self.company(kd, mid, many, &mut r, up, season, water);
         }
     }
 
@@ -613,6 +660,58 @@ mod tests {
                 assert!((0.9..1.6).contains(&(n / full[k])), "{} without anybody to eat them: {n} of {}", kind(*k).name, full[k]);
             }
         }
+    }
+
+    /// Whoever comes at noon and waits for the night meets those who slept through the day, and they have come from
+    /// somewhere, not out of the air. (And the empty land that pictures are taken in can live a while.)
+    #[test]
+    fn night_brings_out_whoever_slept_through_the_day() {
+        let map = crate::life::society::tests::world(5).land.map.clone();
+        let at = |i: i32| ((i % MAP) as f32 * CELL + 9.0, (i / MAP) as f32 * CELL + 9.0);
+        // the middle of a wood
+        let same = |i: i32| [-3, 3, -3 * MAP, 3 * MAP].iter().all(|d| map.biome.get((i + d) as usize) == Some(&(Biome::Oakwood as u8)));
+        let i = (0..map.biome.len() as i32).find(|i| map.biome[*i as usize] == Biome::Oakwood as u8 && same(*i)).expect("oaks");
+        let (x, z) = at(i);
+        let gen = crate::world::gen::Generator { map: map.clone(), over: None };
+        let store = std::sync::Arc::new(crate::world::chunk::Store::default());
+        for a in -6..=6 {
+            for b in -6..=6 {
+                store.insert(gen.column((x as i32 >> 5) + a, (z as i32 >> 5) + b));
+            }
+        }
+        let mut clock = Clock::new(612, 4);
+        clock.t = ((612.0 * 48.0 + 16.0f64).floor()) * DAY + 12.0 * 60.0;
+        let mut st = Stage::new(wilderness(map, clock, 5), store);
+        st.soc.pace = 0.0;
+        let y = st.store.col(x as i32 >> 5, z as i32 >> 5).expect("ground").read().top[((z as i32 & 31) << 5 | (x as i32 & 31)) as usize] as f32;
+        (st.you.pos, st.you.here) = (Vec3::new(x, y, z), true);
+        let live = |st: &mut Stage, n: i32| (0..n).for_each(|_| { st.time += 0.05; st.sit_in(0.05) });
+        live(&mut st, 200);
+        let (hour, sun) = (st.soc.clock.hour(), st.soc.clock.sun_height());
+        assert!(sun > 0.3, "it is noon, and the sun stands at {sun}");
+        let sleeper = |b: &Creature| hides(nature(b.kind)) && !nature(b.kind).awake(hour, sun);
+        let (all, up) = (st.herd.len(), st.herd.iter().filter(|b| sleeper(b)).count());
+        assert!(all > 12, "only {all} animals in a wood at noon");
+        let known: std::collections::BTreeSet<Id> = st.herd.iter().map(|b| b.id).collect();
+        st.soc.clock.t += 11.0 * 60.0;
+        // (looked at the moment they come, before they have gone anywhere)
+        let mut met = 0;
+        for _ in 0..12 {
+            let before: std::collections::BTreeSet<Id> = st.herd.iter().map(|b| b.id).collect();
+            st.lay.left = 40;
+            st.stock();
+            for b in st.herd.iter().filter(|b| !before.contains(&b.id)) {
+                let d = (b.pos.x - x).hypot(b.pos.z - z);
+                assert!(d > 38.0, "{} comes out of the air {d:.0} m away", b.kind().name);
+                met += 1;
+            }
+        }
+        let now = st.herd.iter().filter(|b| sleeper(b)).count();
+        assert!(met >= 3 && now > up, "{up} of them at noon, {now} by night, {met} new");
+        let day = |b: &Creature| hides(nature(b.kind)) && !nature(b.kind).awake(st.soc.clock.hour(), st.soc.clock.sun_height());
+        let late: Vec<&str> = st.herd.iter().filter(|b| known.contains(&b.id) && day(b) && nature(b.kind).way == Way::Cloud && (b.pos.x - x).hypot(b.pos.z - z) > 46.0).map(|b| b.kind().name).collect();
+        assert!(late.is_empty(), "still out in the middle of the night: {late:?}");
+        eprintln!("{all} animals at noon, {} by night, {met} of them new", st.herd.len());
     }
 
     #[test]
