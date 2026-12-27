@@ -5,7 +5,6 @@ use crate::life::live::wrap;
 use crate::world::block::*;
 use crate::world::chunk::{Column, Reader, Store};
 use glam::Vec2;
-use std::sync::Arc;
 
 /// A long level yard at 64, with whatever `more` puts on it.
 pub fn yard(ground: State, more: impl Fn(i32, i32) -> Vec<(i32, State)>) -> Store {
@@ -300,17 +299,11 @@ fn ten_are_cheap() {
 fn plan(ways: &[(Vec<Vec2>, f32, f32)]) -> crate::civ::town::Town {
     use crate::civ::town::{Street, ROAD, WALK, WILD};
     let land = crate::life::society::tests::world(5).land;
-    let mut towns = Arc::try_unwrap(land).ok().expect("nobody else has it").towns;
-    let at = towns.iter().position(|t| t.n >= 260 && t.culture == 2).expect("a large town");
-    let mut t = Arc::try_unwrap(towns.swap_remove(at)).ok().expect("nobody else has it");
-    t.tile.fill(WILD);
-    t.h2.fill(140);
-    t.wet.fill(false);
-    t.hold.fill(200);
-    t.trees.clear();
-    t.kit.clear();
+    let mut t = crate::civ::town::Town::clone(land.towns.iter().find(|t| t.n >= 260 && t.culture == 2).expect("a large town"));
     let one = t.streets[0];
-    t.streets.clear();
+    let cells = (t.n * t.n) as usize;
+    (t.trees, t.kit, t.streets) = Default::default();
+    (t.h2, t.wet, t.hold) = ((0..cells).map(|_| 140).collect(), (0..cells).map(|_| false).collect(), (0..cells).map(|_| 200).collect());
     let mid = Vec2::new((t.x0 + t.n / 2) as f32, (t.z0 + t.n / 2) as f32);
     for (line, half, step) in ways {
         for w in line.windows(2) {
@@ -323,11 +316,12 @@ fn plan(ways: &[(Vec<Vec2>, f32, f32)]) -> crate::civ::town::Town {
             }
         }
     }
-    for i in 0..t.tile.len() {
+    let tile = (0..cells).map(|i| {
         let p = Vec2::new((t.x0 + i as i32 % t.n) as f32 + 0.5, (t.z0 + i as i32 / t.n) as f32 + 0.5);
         let far = t.streets.iter().map(|s| { let (a, b) = (Vec2::from(s.a), Vec2::from(s.b)); let d = b - a; (p - a - d * ((p - a).dot(d) / d.length_squared().max(0.01)).clamp(0.0, 1.0)).length() - s.half }).fold(f32::MAX, f32::min);
-        t.tile[i] = if far <= 0.0 { ROAD } else if far <= 2.0 { WALK } else { WILD };
-    }
+        if far <= 0.0 { ROAD } else if far <= 2.0 { WALK } else { WILD }
+    });
+    t.tile = tile.collect();
     t
 }
 
@@ -381,7 +375,7 @@ fn a_bend_is_one_street_however_it_is_laid() {
                 for k in 0..d.length().ceil() as i32 {
                     let p = w[0].0 + d * (k as f32 / d.length().ceil());
                     all += 1;
-                    off += t.ix(p.x.floor() as i32, p.y.floor() as i32).is_none_or(|i| t.tile[i] != ROAD) as i32;
+                    off += road::Cell::at(&t, p).is_none_or(|c| c.tile != ROAD) as i32;
                 }
             }
             assert!(off * 25 <= all, "{off} of {all} metres to {} are not road", s.at - mid);
@@ -402,10 +396,11 @@ fn look_at_the_towns() {
     for (i, t) in s.land.towns.iter().enumerate() {
         let k = |n: &str| t.kit.iter().filter(|q| Some(q.0) == kind(n)).count();
         let slant = t.streets.iter().filter(|s| (s.a[0] - s.b[0]).abs() > 0.5 && (s.a[1] - s.b[1]).abs() > 0.5).count();
+        let of = |k: u8| (0..(t.n * t.n) as usize).filter(|i| road::Cell::of(t, *i).tile == k).count();
         let halves: Vec<f32> = { let mut v: Vec<f32> = t.streets.iter().map(|s| s.half).collect(); v.sort_by(f32::total_cmp); v.dedup(); v };
         println!("{i} culture {} n {} radius {:.0} streets {} slant {slant} halves {halves:?} lots {} adults {} | bikes {} carts {} boats {} | road {} plaza {}",
             t.culture, t.n, t.radius, t.streets.len(), t.lots.len(), adults(i as u16), k("bicycle"), k("handcart"), k("rowing boat"),
-            t.tile.iter().filter(|v| **v == ROAD).count(), t.tile.iter().filter(|v| **v == PLAZA_T).count());
+            of(ROAD), of(PLAZA_T));
     }
 }
 
@@ -444,8 +439,9 @@ fn draw_the_nets() {
         };
         for z in 0..n * k { for x in 0..n * k {
             let j = (z / k) * n + x / k;
-            let c = match t.tile[j] { ROAD => [90, 90, 96], WALK => [150, 150, 150], PLAZA_T => [170, 150, 110], LOT => [120, 60, 50], WALL_T => [30, 30, 30], GREEN => [70, 120, 60], _ => [40, 70, 40] };
-            let h = ((t.h2[j] % 8) as u8) * 3;
+            let cell = road::Cell::of(t, j);
+            let c = match cell.tile { ROAD => [90, 90, 96], WALK => [150, 150, 150], PLAZA_T => [170, 150, 110], LOT => [120, 60, 50], WALL_T => [30, 30, 30], GREEN => [70, 120, 60], _ => [40, 70, 40] };
+            let h = cell.h2.rem_euclid(8) as u8 * 3;
             let i = (z * n * k + x) * 3;
             px[i..i + 3].copy_from_slice(&c.map(|v| v + h));
         } }

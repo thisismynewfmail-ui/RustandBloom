@@ -154,6 +154,11 @@ pub fn skin(s: block::State) -> Skin {
     }
 }
 
+/// What hangs over a road from a tree is brushed aside.
+pub fn leafy(s: block::State) -> bool {
+    block::fast()[block::id(s) as usize].kind == Kind::Leaves
+}
+
 /// The ground round one vehicle, sorted into what it can roll over and what it cannot.
 #[derive(Default)]
 pub struct Lie {
@@ -188,7 +193,7 @@ impl Lie {
         self.walls.clear();
         let (mut least, mut most, mut area) = (f32::MAX, f32::MIN, 0.0);
         for b in &self.sol.b {
-            if b[4] > y + CLIMB && b[1] < hi.y {
+            if b[4] > y + CLIMB && b[1] < hi.y && !(b[1] > y + 1.2 && leafy(r.get(((b[0] + b[3]) * 0.5).floor() as i32, ((b[1] + b[4]) * 0.5).floor() as i32, ((b[2] + b[5]) * 0.5).floor() as i32))) {
                 self.walls.push(*b);
             }
             // (what is a wall to one end of it may be floor to the other)
@@ -680,14 +685,16 @@ impl Motion {
         let slope = if spec.floats() || self.air > 0.0 { 0.0 } else { (front - rear) / spec.base().max(0.3) };
         let level = move |along: f32| if spec.floats() { 0.0 } else { (rear + (along + z1) * slope).min(1.2) };
         for (i, part_of) in spec.hull.iter().copied().chain(spec.beasts().filter(|_| b.power > 0.0 || b.held)).enumerate() {
-            let f = heading(p.yaw);
+            // a pair goes where the pole points, and that turns about the front axle
+            let (ahead, pair) = (heading(p.yaw), i == spec.hull.len() && spec.team > 1);
+            let (f, pin) = if pair { (heading(p.yaw + self.steer), -spec.axle[0] / 32.0) } else { (ahead, 0.0) };
             let r = Vec2::new(-f.y, f.x);
             // horses step up by themselves, as far ahead as they go
             let team = (i == spec.hull.len()).then(|| {
                 let (mut up, mut z) = (front, -spec.axle[0] / 32.0);
                 while z < -part_of[2] / 32.0 {
                     z += 0.4;
-                    if let Some(h) = lie.feel(flat(p.pos) + f * z, f, 0.2, 0.1, p.pos.y + up + CLIMB) {
+                    if let Some(h) = lie.feel(flat(p.pos) + ahead * pin + f * (z - pin), f, 0.2, 0.1, p.pos.y + up + CLIMB) {
                         up = h - p.pos.y;
                     }
                 }
@@ -699,7 +706,7 @@ impl Motion {
             let (lo, hi) = (p.pos.y + q[1], p.pos.y + q[4]);
             let far = ah.length();
             for w in &lie.walls {
-                let mid = flat(p.pos) + r * off.x - f * off.y;
+                let mid = flat(p.pos) + ahead * pin + r * off.x - f * (off.y + pin);
                 if w[0] > mid.x + far || w[3] < mid.x - far || w[2] > mid.y + far || w[5] < mid.y - far {
                     continue;
                 }
@@ -710,7 +717,7 @@ impl Motion {
                 let lean = if spec.leans() { 0.0 } else { d.dot(r).clamp(-half.x, half.x) * self.roll.sin() };
                 let along = d.dot(f).clamp(-half.z, half.z);
                 let here = team.unwrap_or_else(|| (along * self.pitch.sin()).max(level(along)) + lean);
-                if w[4] < p.pos.y + here + climb || w[1] > hi + here || w[4] < lo + here {
+                if w[4] < p.pos.y + here + climb || w[1] > hi + here - 0.05 || w[4] < lo + here {
                     continue;
                 }
                 // a side with another wall against it is not a side
@@ -750,7 +757,7 @@ impl Motion {
                 }
             }
             for o in others {
-                let mid = flat(p.pos) + r * off.x - f * off.y;
+                let mid = flat(p.pos) + ahead * pin + r * off.x - f * (off.y + pin);
                 if hi < o.lo || lo > o.hi || (o.mid - mid).length_squared() > (far + o.half.length()).powi(2) {
                     continue;
                 }

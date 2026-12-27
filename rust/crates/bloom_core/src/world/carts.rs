@@ -119,7 +119,7 @@ trait Kit {
     fn disc(&mut self, r: f32, x: [f32; 2], n: usize, tread: &str, side: &str, c: Rgb);
     fn hoop(&mut self, r: [f32; 2], x: f32, n: usize, t: &str, c: Rgb);
     fn place(&mut self, from: usize, at: Vec3, turn: Quat);
-    fn bar(&mut self, a: Vec3, b: Vec3, thick: f32, t: &str, c: Rgb);
+    fn rod(&mut self, a: Vec3, b: Vec3, thick: f32, t: &str, c: Rgb);
 }
 
 impl Kit for M {
@@ -171,7 +171,7 @@ impl Kit for M {
         }
     }
     /// A square rod from one point to another.
-    fn bar(&mut self, a: Vec3, b: Vec3, thick: f32, t: &str, c: Rgb) {
+    fn rod(&mut self, a: Vec3, b: Vec3, thick: f32, t: &str, c: Rgb) {
         let (n, long) = (self.q.len(), (b - a).length());
         self.t(0.0, -long * 0.5, 0.0, thick, long, thick, t, c);
         self.place(n, (a + b) * 0.5, Quat::from_rotation_arc(Vec3::Y, (b - a).normalize_or(Vec3::Y)));
@@ -356,27 +356,27 @@ fn bicycle(k: &mut Shop, d: &Dress) {
     let paint = "plastic";
     k.part(Joint::Body, [0.0; 3], 0.0, |m| {
         m.mark(PAINT, |m| {
-            m.bar(head - v(0.0, 2.6, 0.6), bb, 1.7, paint, c);
+            m.rod(head - v(0.0, 2.6, 0.6), bb, 1.7, paint, c);
             // some are made to be got onto in a skirt
             let low = d.h(2) < 0.5;
-            m.bar(head, if low { bb.lerp(post, 0.42) } else { post }, 1.5, paint, c);
-            m.bar(bb, post, 1.6, paint, c);
-            m.bar(head + v(0.0, 2.0, 0.7), head - v(0.0, 4.4, -1.4), 2.2, paint, c);
+            m.rod(head, if low { bb.lerp(post, 0.42) } else { post }, 1.5, paint, c);
+            m.rod(bb, post, 1.6, paint, c);
+            m.rod(head + v(0.0, 2.0, 0.7), head - v(0.0, 4.4, -1.4), 2.2, paint, c);
             for q in [-1.0f32, 1.0] {
-                m.bar(axle + v(q * 1.5, 0.0, 0.0), bb + v(q * 1.2, 0.0, 0.0), 0.8, paint, c);
-                m.bar(axle + v(q * 1.5, 0.0, 0.0), post + v(q * 1.0, -1.0, 0.0), 0.8, paint, c);
+                m.rod(axle + v(q * 1.5, 0.0, 0.0), bb + v(q * 1.2, 0.0, 0.0), 0.8, paint, c);
+                m.rod(axle + v(q * 1.5, 0.0, 0.0), post + v(q * 1.0, -1.0, 0.0), 0.8, paint, c);
             }
             guard(m, axle, r + 1.0, [-150.0, 50.0], 2.4, c);
         });
-        m.bar(post, v(0.0, 26.0, 7.4), 1.0, "brushed", W);
+        m.rod(post, v(0.0, 26.0, 7.4), 1.0, "brushed", W);
         m.t(0.0, 25.8, 9.4, 5.6, 1.7, 5.4, "leather", hue(0xF0C8A0));
         m.t(0.0, 25.8, 4.8, 2.4, 1.4, 5.0, "leather", hue(0xF0C8A0));
         // a rack behind, with what fits on it
         for q in [-1.8, 0.0, 1.8] {
             m.b(q, 23.4, 17.0, 0.6, 0.6, 15.0, "steel_dark");
         }
-        m.bar(axle + v(2.0, 0.0, 0.0), v(2.0, 23.4, 21.0), 0.6, "steel_dark", W);
-        m.bar(axle - v(2.0, 0.0, 0.0), v(-2.0, 23.4, 21.0), 0.6, "steel_dark", W);
+        m.rod(axle + v(2.0, 0.0, 0.0), v(2.0, 23.4, 21.0), 0.6, "steel_dark", W);
+        m.rod(axle - v(2.0, 0.0, 0.0), v(-2.0, 23.4, 21.0), 0.6, "steel_dark", W);
         if d.load > 0.02 {
             m.t(0.0, 24.0, 17.0, 9.0, 6.0, 12.0, "leather", hue(0xF4D0A8));
             m.t(0.0, 28.4, 17.0, 9.4, 0.8, 12.4, "leather", hue(0xC09878));
@@ -396,14 +396,14 @@ fn bicycle(k: &mut Shop, d: &Dress) {
     k.part(Joint::Fork, at, tilt, |m| {
         let hub = l(v(0.0, r, zf));
         for q in [-1.0f32, 1.0] {
-            m.mark(PAINT, |m| m.bar(v(q * 1.6, -3.0, 0.0), hub + v(q * 1.6, 0.0, 0.0), 0.9, paint, c));
-            m.bar(v(q * 1.0, 6.0, 0.0), v(q * 8.2, 7.4, 0.4), 1.0, "brushed", W);
-            m.bar(v(q * 8.2, 7.4, 0.2), v(q * 8.2, 7.4, 5.0), 1.0, "brushed", W);
+            m.mark(PAINT, |m| m.rod(v(q * 1.6, -3.0, 0.0), hub + v(q * 1.6, 0.0, 0.0), 0.9, paint, c));
+            m.rod(v(q * 1.0, 6.0, 0.0), v(q * 8.2, 7.4, 0.4), 1.0, "brushed", W);
+            m.rod(v(q * 8.2, 7.4, 0.2), v(q * 8.2, 7.4, 5.0), 1.0, "brushed", W);
             m.t(q * 8.2, 6.6, 4.4, 1.7, 1.7, 5.0, "leather", hue(0xC09878));
-            m.bar(v(q * 7.8, 6.6, 1.0), v(q * 6.6, 5.4, 4.6), 0.5, "steel_dark", W);
+            m.rod(v(q * 7.8, 6.6, 1.0), v(q * 6.6, 5.4, 4.6), 0.5, "steel_dark", W);
         }
         m.t(0.0, -3.4, 0.0, 4.2, 1.2, 1.4, "brushed", W);
-        m.bar(v(0.0, -2.0, 0.0), v(0.0, 6.6, 0.0), 1.3, "brushed", W);
+        m.rod(v(0.0, -2.0, 0.0), v(0.0, 6.6, 0.0), 1.3, "brushed", W);
         m.mark(PAINT, |m| guard(m, hub, r + 1.0, [-60.0, 110.0], 2.4, c));
         m.t(4.4, 7.4, 1.0, 1.8, 1.5, 1.8, "brass", W);
         lantern(m, d, v(0.0, 0.6, -2.4), 3.0);
@@ -466,8 +466,8 @@ fn handcart(k: &mut Shop, d: &Dress) {
         }
         for q in [-1.0f32, 1.0] {
             // one long pole each side: shaft in front, frame behind
-            m.bar(v(q * 12.4, y, b), v(q * 12.4, y, a), 2.2, wood, W);
-            m.bar(v(q * 12.4, y, a), v(q * 11.0, 26.0, -36.0), 2.0, wood, W);
+            m.rod(v(q * 12.4, y, b), v(q * 12.4, y, a), 2.2, wood, W);
+            m.rod(v(q * 12.4, y, a), v(q * 11.0, 26.0, -36.0), 2.0, wood, W);
             for (i, h) in [3.0f32, 7.4].into_iter().enumerate() {
                 m.t(q * 13.6, y + h, (a + b) * 0.5, 1.0, 2.8, b - a - 2.0 * i as f32, deck, W);
             }
@@ -475,7 +475,7 @@ fn handcart(k: &mut Shop, d: &Dress) {
                 m.b(q * 12.6, y, z, 1.6, 11.0, 1.8, wood);
             }
             // legs to stand on while nobody holds it up
-            m.bar(v(q * 11.6, y, a - 1.0), v(q * 11.6, 0.4, a - 3.6), 1.6, wood, W);
+            m.rod(v(q * 11.6, y, a - 1.0), v(q * 11.6, 0.4, a - 3.6), 1.6, wood, W);
             m.b(q * 9.0, 7.6, zr, 10.0, 2.4, 2.4, iron);
         }
         m.b(0.0, 25.0, -36.0, 24.0, 2.0, 2.0, wood);
@@ -513,8 +513,8 @@ fn reins(k: &mut Shop, hands: Vec3, backs: &[f32], far: f32) {
         for x in backs {
             for q in [-1.0f32, 1.0] {
                 let mid = v(x + q * 6.0, 50.0, hands.z - (hands.z - far) * 0.62);
-                m.bar(hands + v(q * 2.6, 0.0, 0.0), mid, 0.6, "leather", hue(0x8A6A50));
-                m.bar(mid, v(x + q * 4.0, 52.0, far), 0.6, "leather", hue(0x8A6A50));
+                m.rod(hands + v(q * 2.6, 0.0, 0.0), mid, 0.6, "leather", hue(0x8A6A50));
+                m.rod(mid, v(x + q * 4.0, 52.0, far), 0.6, "leather", hue(0x8A6A50));
             }
         }
     });
@@ -544,8 +544,8 @@ fn wain(k: &mut Shop, d: &Dress) {
                 m.b(q * (half - 0.4), y, -26.0 + i as f32 * 18.6, 2.0, 18.0, 2.4, wood);
             }
             // the shafts
-            m.bar(v(q * 11.0, y - 1.6, -40.0), v(q * 10.0, 27.0, -64.0), 2.8, wood, W);
-            m.bar(v(q * 10.0, 27.0, -63.0), v(q * 9.6, 30.0, -112.0), 2.4, wood, W);
+            m.rod(v(q * 11.0, y - 1.6, -40.0), v(q * 10.0, 27.0, -64.0), 2.8, wood, W);
+            m.rod(v(q * 10.0, 27.0, -63.0), v(q * 9.6, 30.0, -112.0), 2.4, wood, W);
             m.b(q * 9.6, 28.0, -100.0, 3.2, 3.6, 2.4, iron);
         }
         m.b(0.0, 21.6, -45.0, 24.0, 2.4, 3.0, wood);
@@ -557,7 +557,7 @@ fn wain(k: &mut Shop, d: &Dress) {
         m.t(0.0, 34.8, -31.0, 30.0, 1.2, 10.0, "cloth_twill", cloth);
         m.r(0.0, 43.0, -24.6, 38.0, 7.0, 1.4, [8.0, 0.0, 0.0], deck, W);
         m.r(0.0, 27.0, -44.6, 36.0, 12.0, 1.4, [-24.0, 0.0, 0.0], deck, W);
-        m.bar(v(19.6, 20.0, -30.0), v(21.0, 42.0, -34.0), 1.4, iron, W);
+        m.rod(v(19.6, 20.0, -30.0), v(21.0, 42.0, -34.0), 1.4, iron, W);
         m.t(21.0, 40.0, -34.0, 2.0, 4.0, 2.0, wood, W);
         hung(m, d, v(-20.6, 42.0, -40.0), 0.9);
         if tilt {
@@ -571,7 +571,7 @@ fn wain(k: &mut Shop, d: &Dress) {
                 m.sheet([v(q.0, q.1, z0), v(q.0, q.1, z1), v(p.0, p.1, z1), v(p.0, p.1, z0)], c.0, c.1.scale(0.72), 0);
                 for i in 0..5 {
                     let z = z0 + 0.6 + (z1 - z0 - 1.2) * i as f32 / 4.0;
-                    m.bar(v(p.0 * 1.02, p.1 + 0.4, z), v(q.0 * 1.02, q.1 + 0.4, z), 1.1, if d.culture == 9 { "bio_bone" } else { wood }, W);
+                    m.rod(v(p.0 * 1.02, p.1 + 0.4, z), v(q.0 * 1.02, q.1 + 0.4, z), 1.1, if d.culture == 9 { "bio_bone" } else { wood }, W);
                 }
             }
         }
@@ -676,10 +676,10 @@ fn coach(k: &mut Shop, d: &Dress) {
         m.b(0.0, 46.0, -39.0, 34.0, 3.0, 12.0, wood);
         m.r(0.0, 57.0, -33.6, 36.0, 12.0, 2.0, [10.0, 0.0, 0.0], "leather", hue(0xC8A088));
         for q in [-1.0f32, 1.0] {
-            m.bar(v(q * 18.0, 52.0, -46.0), v(q * 18.0, 56.0, -34.0), 1.2, gilt, W);
-            m.bar(v(q * 14.0, 30.0, -34.0), v(q * 14.0, 17.0, zf), 2.4, iron, W);
+            m.rod(v(q * 18.0, 52.0, -46.0), v(q * 18.0, 56.0, -34.0), 1.2, gilt, W);
+            m.rod(v(q * 14.0, 30.0, -34.0), v(q * 14.0, 17.0, zf), 2.4, iron, W);
             m.b(q * 21.6, 13.0, 4.0, 6.0, 1.2, 12.0, iron);
-            m.bar(v(q * 20.0, 14.0, 4.0), v(q * 17.0, 21.0, 4.0), 1.2, iron, W);
+            m.rod(v(q * 20.0, 14.0, 4.0), v(q * 17.0, 21.0, 4.0), 1.2, iron, W);
         }
         m.b(0.0, 22.0, b + 13.0, 36.0, 1.6, 22.0, wood);
         for i in 0..=((d.load * 3.0) as i32) {
@@ -723,7 +723,7 @@ fn coach(k: &mut Shop, d: &Dress) {
         m.disc(8.0, [-0.7, 0.7], 12, iron, iron, W);
         let n = m.q.len();
         m.place(n - 22, v(0.0, 4.4, 0.0), Quat::from_rotation_z(1.5708));
-        m.bar(v(0.0, 1.0, -2.0), v(0.0, 16.0, -88.0), 2.8, wood, W);
+        m.rod(v(0.0, 1.0, -2.0), v(0.0, 16.0, -88.0), 2.8, wood, W);
         m.b(0.0, 1.4, -14.0, 40.0, 2.0, 2.4, wood);
         m.b(0.0, 16.0, -86.0, 26.0, 1.6, 1.8, iron);
     });

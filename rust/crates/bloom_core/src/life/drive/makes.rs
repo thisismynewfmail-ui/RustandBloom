@@ -141,12 +141,14 @@ impl Spec {
     pub fn floats(&self) -> bool {
         self.power == Power::Oars
     }
-    /// What is in front of it when there is something to pull it, as solid as the rest.
+    /// What is in front of it when there is something to pull it, as solid as the rest, and with no
+    /// gap between the two for a tree to be caught in.
     pub fn beasts(&self) -> Option<[f32; 6]> {
+        let back = self.hull[0][2];
         match self.team {
             0 => None,
-            1 => Some([-10.0, 6.0, self.axle[0] - 30.0, 10.0, 52.0, self.axle[0] + 32.0]),
-            _ => Some([-24.0, 6.0, self.axle[0] - 95.0, 24.0, 52.0, self.axle[0] - 30.0]),
+            1 => Some([-10.0, 6.0, self.axle[0] - 30.0, 10.0, 52.0, back]),
+            _ => Some([-24.0, 6.0, self.axle[0] - 95.0, 24.0, 52.0, back]),
         }
     }
     /// From its middle to the foremost of it, beasts and all, metres.

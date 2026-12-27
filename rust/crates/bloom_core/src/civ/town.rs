@@ -80,6 +80,7 @@ pub struct Street {
     pub walk: f32,
 }
 
+#[derive(Clone)]
 pub struct Town {
     pub place: u16,
     pub culture: u8,

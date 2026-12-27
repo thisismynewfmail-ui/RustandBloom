@@ -63,23 +63,37 @@ const RING: u32 = u32::MAX;
 /// Two crossings nearer than this are one. (Nodes a little further apart than that are the same.)
 const NEAR: f32 = 1.2;
 
-/// Ground in half-blocks, as it is built.
-fn height(t: &Town, i: usize) -> i32 {
-    let h = t.h2[i] as i32;
-    if t.wet[i] { h.div_euclid(2) * 2 } else { h }
+/// What the plan of a town says of one of its cells. Whoever drives looks at it only through here.
+pub struct Cell {
+    pub tile: u8,
+    /// ground in half-blocks
+    pub h2: i32,
+    pub hold: u8,
+    pub wet: bool,
+}
+impl Cell {
+    pub fn of(t: &Town, i: usize) -> Cell {
+        Cell { tile: t.tile[i], h2: t.h2[i] as i32, hold: t.hold[i], wet: t.wet[i] }
+    }
+    pub fn at(t: &Town, p: Vec2) -> Option<Cell> {
+        t.ix(p.x.floor() as i32, p.y.floor() as i32).map(|i| Cell::of(t, i))
+    }
+    /// The same as it is built: a street goes over water on a deck, which has no half steps in it.
+    fn high(&self) -> i32 {
+        if self.wet { self.h2.div_euclid(2) * 2 } else { self.h2 }
+    }
 }
 
 impl Net {
     pub fn of(t: &Town) -> Net {
         let mut n = Net { left: keeps_left(t.culture), nodes: vec![], links: vec![], from: vec![], slots: vec![] };
-        // (a street goes over water on a deck, which has no half steps in it)
-        let open = |p: Vec2| t.ix(p.x.floor() as i32, p.y.floor() as i32).is_some_and(|i| t.tile[i] == ROAD || t.tile[i] == PLAZA_T && !t.wet[i]);
-        let high = |p: Vec2| t.ix(p.x.floor() as i32, p.y.floor() as i32).map_or(0, |i| height(t, i));
+        let open = |p: Vec2| Cell::at(t, p).is_some_and(|c| c.tile == ROAD || c.tile == PLAZA_T && !c.wet);
+        let high = |p: Vec2| Cell::at(t, p).map_or(0, |c| c.high());
         let ends: Vec<(Vec2, Vec2)> = t.streets.iter().map(|s| (Vec2::from(s.a), Vec2::from(s.b))).collect();
         // ---- a ring round the square, when there is room for one
         let mid = Vec2::new((t.x0 + t.n / 2) as f32, (t.z0 + t.n / 2) as f32);
         let round = |r: f32, k: usize| mid + Vec2::from_angle(k as f32 * std::f32::consts::TAU / 16.0) * r;
-        let square = (2..30).rev().map(|r| r as f32).find(|r| (0..16).filter(|k| t.ix(round(*r, *k).x as i32, round(*r, *k).y as i32).is_some_and(|i| t.tile[i] == PLAZA_T)).count() >= 12);
+        let square = (2..30).rev().map(|r| r as f32).find(|r| (0..16).filter(|k| Cell::at(t, round(*r, *k)).is_some_and(|c| c.tile == PLAZA_T)).count() >= 12);
         let ring = square.and_then(|most| (0..14).map(|i| most - 0.5 - i as f32 * 0.5).filter(|r| *r > 4.5).find(|r| (0..64).all(|k| [-1.1, 0.0, 1.1].iter().all(|d| open(mid + Vec2::from_angle(k as f32 * std::f32::consts::TAU / 64.0) * (r + d))))));
         let node = |nodes: &mut Vec<Vec2>, p: Vec2| -> u32 {
             match nodes.iter().position(|q| (*q - p).length_squared() < 2.0) {
@@ -246,7 +260,7 @@ impl Net {
                     let p = a + d * v + right(d) * q * (half - 1.08);
                     let level = [-2.0, 0.0, 2.0].iter().all(|s| { let e = p + d * *s; open(e) && high(e) == high(p) });
                     let kerb = p + right(d) * q * 1.9;
-                    let edge = t.ix(kerb.x.floor() as i32, kerb.y.floor() as i32).is_some_and(|i| matches!(t.tile[i], WALK | LOT | WILD));
+                    let edge = Cell::at(t, kerb).is_some_and(|c| matches!(c.tile, WALK | LOT | WILD));
                     // (on the inside of a bend they come closer together, and so they do round a
                     // sharp corner)
                     if level && edge && (p - last).length() > 5.8 && n.slots.iter().all(|s| (s.at - p).length_squared() > 24.0) {
@@ -367,8 +381,9 @@ impl Net {
             let (mut lo, mut hi) = (i32::MAX, i32::MIN);
             for (a, b) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
                 let Some(i) = t.ix(t.x0 + x + a, t.z0 + z + b) else { worst = 255; break };
-                worst = worst.max(match t.tile[i] { ROAD => 2, _ if t.wet[i] => 255, PLAZA_T => 3, WALK => 6, crate::civ::town::GREEN => 11, WILD if t.hold[i] > 40 => 15, _ => 255 });
-                (lo, hi) = (lo.min(height(t, i)), hi.max(height(t, i)));
+                let c = Cell::of(t, i);
+                worst = worst.max(match c.tile { ROAD => 2, _ if c.wet => 255, PLAZA_T => 3, WALK => 6, crate::civ::town::GREEN => 11, WILD if c.hold > 40 => 15, _ => 255 });
+                (lo, hi) = (lo.min(c.high()), hi.max(c.high()));
             }
             *c = if worst == 255 || hi - lo > 1 { 0 } else { worst };
         }
@@ -454,7 +469,7 @@ impl Net {
                         continue;
                     }
                     let (i, j) = (t.ix(t.x0 + x * 2, t.z0 + z * 2), t.ix(t.x0 + a * 2, t.z0 + b * 2));
-                    if i.zip(j).is_none_or(|(i, j)| (height(t, i) - height(t, j)).abs() > 2) {
+                    if i.zip(j).is_none_or(|(i, j)| (Cell::of(t, i).high() - Cell::of(t, j).high()).abs() > 2) {
                         continue;
                     }
                     // close to a wall is no place for a cart

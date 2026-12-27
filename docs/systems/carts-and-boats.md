@@ -62,7 +62,7 @@ Never more than `ABOUT` of them move near the player, and nobody appears or arri
 may run at any angle, and a bend may be laid in as many short pieces as it takes: pieces that go on from one another are one
 street (`Net::street`), two that cross share a node there (`meet`), one that stops short of another opens into it (`dead_ends`),
 and what is left apart is joined over the grass (`tie`). A link is only there where the tiles really are road and no two of them
-differ by more than half a block. If a new sort of town gives drivers trouble, draw it first:
+differ by more than half a block. The plan is read in one place only (`Cell`), and read again when the town has got more streets. If a new sort of town gives drivers trouble, draw it first:
 
 ```bash
 OUT=/tmp/nets cargo test -p bloom_core drive::tests::draw_the_nets -- --ignored --nocapture

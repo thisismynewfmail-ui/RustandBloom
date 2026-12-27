@@ -546,15 +546,12 @@ impl Fleet {
             if !is_vehicle(*kind) {
                 continue;
             }
-            let Some(j) = t.ix(x.floor() as i32, z.floor() as i32) else { continue };
-            if t.wet[j] || t.tile[j] == crate::civ::town::LOT {
-                continue;
-            }
+            let at = Vec2::new(*x, *z);
+            let Some(ground) = road::Cell::at(t, at).filter(|c| !c.wet && c.tile != crate::civ::town::LOT) else { continue };
             let id = number(*kind, *x, *z);
             if self.gone.contains(&id) || self.all.contains_key(&id) {
                 continue;
             }
-            let at = Vec2::new(*x, *z);
             let old = !matches!(t.culture, METRO | KURO);
             let owner = match *kind {
                 k if k == props::p::BICYCLE => whose(at, &has, id as u64, &|p| p.age(clock) > 9.0 && p.age(clock) < 70.0),
@@ -563,7 +560,7 @@ impl Fleet {
             };
             let tier = if owner != 0 { people[owner as usize].class() } else { (t.wealth * 4.0) as u8 };
             let make = make_of(*kind, t.culture, tier, id);
-            let y = t.h2[j] as f32 * 0.5 + 1.0;
+            let y = ground.h2 as f32 * 0.5 + 1.0;
             // it stands the way people go on that side
             let mut yaw = -face * std::f32::consts::FRAC_PI_2;
             if let Some((l, _, _)) = net.near(at) {

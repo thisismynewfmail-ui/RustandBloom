@@ -3,6 +3,7 @@
 
 use crate::conv;
 use crate::world::BloomWorld;
+use bloom_core::life::drive::road::Cell;
 use bloom_core::life::drive::{lane, make_of, right, Make, Power, Side, Vehicle, Vid};
 use bloom_core::life::hands::Verb;
 use bloom_core::life::live::yaw_of;
@@ -145,7 +146,7 @@ impl BloomWorld {
             });
             let (q, d, half) = best.min_by(|a, b| (a.0 - p).length_squared().total_cmp(&(b.0 - p).length_squared()))?;
             let q = q + right(d) * lane(half) * if net.left { -1.0 } else { 1.0 };
-            let y = t.ix(q.x.floor() as i32, q.y.floor() as i32).map_or(at.y, |i| t.h2[i] as f32 * 0.5 + 1.0);
+            let y = Cell::at(t, q).map_or(at.y, |c| c.h2 as f32 * 0.5 + 1.0);
             Some(vdict! { "at" => Vector3::new(q.x, y, q.y), "yaw" => yaw_of(Vec3::new(d.x, 0.0, d.y)), "wide" => half * 2.0 })
         })
         .flatten()

@@ -20,6 +20,9 @@ use glam::Vec2;
 /// Not more than so many go about where the player can see them.
 const ABOUT: usize = 10;
 
+/// How often somebody goes to and fro in one place before they get down and walk.
+const PATIENCE: u8 = 7;
+
 /// Somebody is driving it somewhere.
 #[derive(Clone, Debug, Default)]
 pub struct Auto {
@@ -113,6 +116,8 @@ impl Stage {
             let near = (*c - p).length() < if last { 0.0 } else { 1.6 + along.max(0.0) * 0.22 };
             if !last && (near || a.i > 0 && (p - *c).dot(d) > 0.0 && (p - *c).length() < 9.0) {
                 a.i += 1;
+                // (whatever was in the way is behind one now)
+                a.tries = a.tries.saturating_sub(1);
             } else {
                 break;
             }
@@ -128,8 +133,9 @@ impl Stage {
             return Want { go: -0.7, turn: 0.0, hold: false };
         }
         if (past || last && left < 0.4) && along < 0.6 || a.done {
-            a.done = true;
-            a.why = "there";
+            if !a.done {
+                (a.done, a.why) = (true, "there");
+            }
             v.auto = Some(a);
             return hold;
         }
@@ -183,8 +189,9 @@ impl Stage {
             let road = |q: Vec2| town.as_ref().is_none_or(|t| matches!(t.tile_at(q.x.floor() as i32, q.y.floor() as i32), ROAD | PLAZA_T));
             let long = spec.half().z;
             if road(p) && !spec.leans() {
-                if a.back <= 0.0 && off.abs() > 1.0 && !road(p + f * (long + 0.5)) && along < 1.4 {
-                    a.back = 2.4;
+                if a.back <= 0.0 && a.tries <= PATIENCE && off.abs() > 1.0 && !road(p + f * (long + 0.5)) && along < 1.4 {
+                    (a.stuck, a.back) = (0.0, 2.4);
+                    a.tries += 1;
                 } else if a.back > 0.0 && !road(p - f * (long + 0.5)) {
                     a.back = 0.0;
                 }
@@ -201,6 +208,11 @@ impl Stage {
         if a.back > 0.0 {
             a.back -= dt;
             a.why = "backing out";
+            // (no further back either: something is behind it)
+            a.stuck = if along > -0.08 { a.stuck + dt } else { 0.0 };
+            if a.stuck > 1.2 {
+                (a.stuck, a.back) = (0.0, 0.0);
+            }
             let w = Want { go: -0.7, turn: -turn, hold: false };
             v.auto = Some(a);
             return w;
@@ -226,14 +238,14 @@ impl Stage {
                 a.tries += 1;
             }
         }
-        if a.tries > 7 {
+        if a.tries > PATIENCE {
             // it is quicker on foot
             a.done = true;
             a.why = "gave it up";
         }
         let err = go - along;
         let push = if err > 0.0 { (err * 0.55 + 0.08).min(1.0) } else if err < -0.35 { (err * 0.42).max(-1.0) } else { 0.0 };
-        if a.why == "backing out" || go > 1.0 {
+        if !a.done && (a.why == "backing out" || go > 1.0) {
             a.why = "";
         }
         v.auto = Some(a);
@@ -277,7 +289,7 @@ impl Stage {
         let still = |o: &Other| o.vel.length_squared() < 0.6;
         // lamp posts, benches, whatever somebody has put down or built
         let store = self.store.clone();
-        let (y, tall) = (v.pos.y, half.y);
+        let (y, tall) = (v.pos.y, spec.hull.iter().map(|h| h[4]).fold(0.0, f32::max) / 32.0);
         let mut posts: Vec<[f32; 4]> = vec![];
         let (lo, hi) = pts.iter().fold((p, p), |b, q| (b.0.min(q.1), b.1.max(q.1)));
         for cz in ((lo.y - 4.0).floor() as i32) >> 5..=((hi.y + 4.0).floor() as i32) >> 5 {
@@ -297,8 +309,10 @@ impl Stage {
                 if posts.iter().any(|b| (q.x - q.x.clamp(b[0], b[2])).hypot(q.y - q.y.clamp(b[1], b[3])) < w + 0.16) {
                     return *d;
                 }
-                let up = (land.level(q.x, q.y).clamp(y - 3.0, y + 3.0) + 0.75).floor() as i32;
-                if [-w, 0.0, w].iter().any(|k| { let e = q + road::right(*dir) * *k; !passable(r.get(e.x.floor() as i32, up, e.y.floor() as i32)) }) {
+                // the whole height of it: a coach does not go under everything a handcart does
+                let foot = land.level(q.x, q.y).clamp(y - 3.0, y + 3.0);
+                let (up, top) = ((foot + 0.75).floor() as i32, (foot + tall - 0.1).floor() as i32);
+                if [-w, 0.0, w].iter().any(|k| { let e = q + road::right(*dir) * *k; (up..=top.max(up)).any(|h| { let s = r.get(e.x.floor() as i32, h, e.y.floor() as i32); !passable(s) && (h == up || !leafy(s)) }) }) {
                     return *d;
                 }
                 // off the street is no way round
