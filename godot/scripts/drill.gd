@@ -56,6 +56,7 @@ func _ready() -> void:
 		var more: RefCounted = preload("res://scripts/drill_arms.gd").new(self)
 		for part: Callable in more.parts():
 			all.insert(all.find(_cell), part)
+		all.insert(all.find(_gun), _arrivals)
 		var some := all.filter(func(c): return String(c.get_method()).substr(1) in (String(game.args.get("only", "")) + "," + String(game.args.get("drill", ""))).split(","))
 		for part: Callable in all if some.is_empty() else some:
 			_part = String(part.get_method()).substr(1)
@@ -1362,6 +1363,24 @@ func _map() -> void:
 	await _wait(0.4)
 
 
+## Set down in one town after the other in no time at all, as the overseer can. There the people are about, and see to their doors
+## and their lamps, before the ground has come (on a journey it is the other way round).
+func _arrivals() -> void:
+	var w: BloomWorld = game.world
+	var from: Vector3 = w.player_spot()
+	var far := func(p: Dictionary) -> float: return p["at"].distance_to(from * Vector3(1, 0, 1))
+	var to: Array = w.map_places().filter(func(p): return p["folk"] > 0 and not p["gone"] and far.call(p) > 700.0)
+	to.sort_custom(func(a, b): return far.call(a) < far.call(b))
+	for p: Dictionary in to.slice(0, 5):
+		w.player_at(p["at"] + Vector3(0, w.terrain.ground_height(p["at"].x, p["at"].z) + 1.0, 0))
+		await _wait(1.5)
+		if not _check("set down in %s, and the ground comes whole, and lit" % p["name"], await _until(func(): return _gaps().is_empty(), 40.0)):
+			for g: String in _gaps().slice(0, 5):
+				_because(g)
+	w.player_at(from)
+	await _until(func(): return _gaps().is_empty(), 40.0)
+
+
 ## Ground round one that is not to be seen though it is there, and ground whose light nobody has worked out: what arrives while
 ## somebody opens a door in it, or puts out a lamp, has to come as whole as the rest.
 func _gaps() -> Array:
@@ -1372,8 +1391,8 @@ func _gaps() -> Array:
 			has[Vector3i((n.position / 32.0).round())] = true
 	var c: Vector3 = (w.player_spot() / 32.0).floor()
 	var out := []
-	for i in 49:
-		var o := Vector3(c.x + i % 7 - 3, 0, c.z + i / 7 - 3) * 32.0
+	for i in 121:
+		var o := Vector3(c.x + i % 11 - 5, 0, c.z + i / 11 - 5) * 32.0
 		for q in 16:
 			var at: Vector3 = o + Vector3(4.5 + q % 4 * 8, 0, 4.5 + q / 4 * 8)
 			at.y = w.terrain.ground_height(at.x, at.z) - 0.5
