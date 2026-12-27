@@ -107,6 +107,8 @@ var _t := 0.0
 var _lid_t := 0.0
 var _aim := {}
 var _side := 0.0  # how far right the page of a tool reaches
+var _offers := 0.0  # and the list of what could be given, while there is one
+var _give_at := Rect2()  # where one types what that is to be
 var _cords := []  # all the ropes there are, as they were when anybody last had time to say
 
 
@@ -154,7 +156,7 @@ func finish() -> void:
 
 ## Where the lines of the log go, beside whatever stands at the left.
 func log_at() -> Vector2:
-	return Vector2(maxf(LEFT, _side) + 10.0, BAR + 12.0)
+	return Vector2(maxf(maxf(LEFT, _side), _offers) + 10.0, BAR + 12.0)
 
 
 func key(e: InputEventKey) -> bool:
@@ -411,6 +413,7 @@ func paint() -> void:
 	if chosen > 0 and tool in ["look", "hand", "pose", "rope", "people"] and not who.is_empty():
 		_inspect(Rect2(size.x - 442, BAR + 10.0, 434, size.y - BAR - 20.0))
 	_plate()
+	_offering()
 
 
 ## What one is doing, at the foot of the page.
@@ -599,11 +602,18 @@ func _enrich() -> void:
 		who = world.person(chosen)
 
 
-## A thing by its name, straight into one's bag. What it could be is offered while one types.
+## A thing by its name, straight into one's bag.
 func _giving(r: Rect2) -> void:
 	draw_rect(r, UI.BLACK)
 	UI.frame(self, r, Color("3f4a4c"), 1.0)
 	field("give", r, give, func(t): give = t, "give an item...", false, func(): _hand_over(give), {"bare": true, "size": 14})
+	_give_at = r
+
+
+## What it could be is offered while one types: a list that lies on top of whatever else is open.
+func _offering() -> void:
+	var r := _give_at
+	_offers = 0.0
 	if give.length() < 2 or not (_fields["give"] as LineEdit).has_focus():
 		return
 	var w := give.to_lower()
@@ -611,16 +621,21 @@ func _giving(r: Rect2) -> void:
 	var y := r.end.y + 4.0
 	if v.is_empty():
 		return
-	UI.shadow(self, Rect2(r.position.x, y, r.size.x, v.size() * 32.0), 10)
-	draw_rect(Rect2(r.position.x, y, r.size.x, v.size() * 32.0).grow(1.5), Color("8fd8f2"))
+	# (weapons have longer names than loaves, and one wants to know what sort of thing it is)
+	var wide := 330.0 if v.any(func(s): return s.has("tone")) else r.size.x
+	_offers = r.position.x + wide
+	UI.shadow(self, Rect2(r.position.x, y, wide, v.size() * 32.0), 10)
+	draw_rect(Rect2(r.position.x, y, wide, v.size() * 32.0).grow(1.5), Color("8fd8f2"))
 	for i in v.size():
-		var b := Rect2(r.position.x, y + i * 32.0, r.size.x, 32.0)
+		var b := Rect2(r.position.x, y + i * 32.0, wide, 32.0)
 		var k := "give%d" % i
 		draw_rect(b, Color("00705a") if warm(k) > 0.3 else (Color("002c23") if i % 2 == 0 else Color("00261e")))
 		var t := UI.pic(v[i], world, 26.0)
 		if t:
 			draw_texture_rect(t, Rect2(b.position + Vector2(4, 3), Vector2(26, 26)), false)
-		UI.text(self, b.position + Vector2(36, 21), UI.titled(v[i]["name"]), 14, UI.TEXT, "label", 0, b.size.x - 42.0)
+		var sort := ArmsCard.sort(ArmsCard.about(v[i], world))
+		UI.text(self, Vector2(b.end.x - 8, b.position.y + 21), sort, 13, UI.DIM, "text", 2)
+		UI.text(self, b.position + Vector2(36, 21), UI.titled(v[i]["name"]), 14, v[i].get("tone", UI.TEXT), "label", 0, b.size.x - 50.0 - UI.width(sort, 13))
 		hot(k, b, _hand_over.bind(v[i]["name"]) if not v[i] in bench.called(w) else bench.pocket.bind(v[i]))
 
 

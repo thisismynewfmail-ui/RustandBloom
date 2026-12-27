@@ -12,8 +12,10 @@ use super::folk::{self, Firm};
 use super::item::*;
 use super::market::Market;
 use super::med::{Hit, Part};
+use super::mind::Goal;
 use super::person::{Id, *};
-use super::society::Society;
+use super::recall::{About, Haunt};
+use super::society::{serves, Society};
 use super::trade::civic;
 use super::wield::worth;
 use crate::civ::arch::{self, Cat, *};
@@ -596,6 +598,40 @@ impl Society {
             (PAWN, _) => if poor { 0.4 } else { 0.0 },
             (SMITHY, Some(Why::Rounds)) => -0.4,
             _ => 0.1,
+        }
+    }
+    /// Whoever has lived somewhere for years, and is grown, knows where a blade or a gun is to be had: the two nearest, more
+    /// or less. There is only so much room in a head: in a full one that takes the place of somewhere they can do
+    /// without, because they know another that is good for the same, and if there is none they have to ask. (With dice of
+    /// its own: whatever else they know is what they would know if nobody sold anything of the kind.)
+    pub(super) fn know_the_armourer(&mut self, id: Id) {
+        let (i, clock, now) = (id as usize, self.clock, self.clock.t);
+        let p = &self.people[i];
+        let (town, age, post, home) = (p.town, p.age(&clock), p.post.map(|h| (h.town, h.lot)), p.home.map(|h| (h.town, h.lot)));
+        if age < 18.0 {
+            return;
+        }
+        let at = home.map_or(p.at, |h| self.entry(h));
+        let far = |s: &Society, l: Place| { let e = s.entry(l); (e[0] - at[0]).hypot(e[2] - at[2]) };
+        let mut v: Vec<(f32, Place)> = self.towns[town as usize].uses[Goal::Arm as usize].iter().map(|l| (town, *l)).map(|l| (far(self, l) * (0.7 + 0.6 * hash01(id as u64, &[l.1 as i64, 7])), l)).collect();
+        v.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (_, l) in v.into_iter().take(2) {
+            if !self.land.stands(l) || self.people[i].place(l).is_some() {
+                continue;
+            }
+            let near = (1.0 - far(self, l) / 260.0).clamp(0.1, 1.0);
+            let r = [11, 12, 13].map(|k| hash01(id as u64, &[l.1 as i64, k]));
+            let hours = |open: bool| (0..24).filter(|h| self.lots.get(&l).is_some_and(|f| f.is_open(*h as f32 + 0.5) == open)).fold(0u32, |a, h| a | 1 << h);
+            let times = ((4.0 + age.min(60.0) * 0.8) * near * (0.5 + r[0])) as u16 + 1;
+            let h = Haunt { worth: 0.12 + (r[1] - 0.4) * 0.6, when: now - r[2] as f64 * DAY * (1.0 + 3.0 * (1.0 - near) as f64), times, open: hours(true), shut: hours(false), heads: 1.0, ..Haunt::new(About::Place, Some(l), self.entry(l), now) };
+            let known: Vec<(usize, Place, f32)> = self.people[i].haunts.iter().enumerate().filter(|o| o.1.what == About::Place).filter_map(|(k, o)| Some((k, o.lot?, o.firm(now)))).collect();
+            if known.len() >= h.most() {
+                let good = |l: Place| serves(self.arch(l));
+                let less = known.iter().filter(|k| Some(k.1) != post && Some(k.1) != home && good(k.1).iter().all(|g| known.iter().any(|o| o.0 != k.0 && good(o.1).contains(g))));
+                let Some(k) = less.min_by(|a, b| a.2.total_cmp(&b.2)).map(|k| k.0) else { return };
+                self.people[i].haunts.swap_remove(k);
+            }
+            self.people[i].impress(h, if Some(l) == post { 1.0 } else { 0.55 + 0.45 * near });
         }
     }
 
@@ -1679,7 +1715,7 @@ mod tests {
         let lacks: Vec<Why> = s.people.iter().filter_map(|p| p.lore.lack.map(|k| k.why)).collect();
         let n = |w: Why| lacks.iter().filter(|x| **x == w).count();
         let armed = s.people.iter().skip(2).filter(|p| p.alive() && p.goes_armed()).count();
-        let going = s.errands.iter().flatten().filter(|e| e.goal == super::super::mind::Goal::Arm).count();
+        let going = s.errands.iter().flatten().filter(|e| e.goal == Goal::Arm).count();
         let took: f32 = s.lots.values().filter(|f| f.trade == ARMS).map(|f| f.took - f.paid).sum();
         eprintln!("{} weapons, {} after {days} days, {} of them with the carters; {new} in other hands than at first, {armed} people armed; {going} on their way to see about one, {} have their eye on one; want one for their work {}, out of fright {}, short of rounds {}, have one too many {}; the dealers are {took:.0} coins to the good", before.len(), after.len(), s.pack.len(), s.people.iter().filter(|p| p.lore.wish.is_some()).count(), n(Why::Trade), n(Why::Fright), n(Why::Rounds), n(Why::Rid));
         let lost: Vec<&Key> = before.keys().filter(|k| !after.contains_key(k) && !gone.iter().any(|g| key(g) == **k)).collect();
@@ -1735,9 +1771,10 @@ mod tests {
         let b = s.deal_in_arms(bank, l);
         if let Some(q) = b.and_then(|b| b.bought).and_then(|s| s.piece) {
             let k = window.iter().position(|w| key(w) == key(&q)).expect("out of the window");
-            let better = like.iter().filter(|v| **v > like[k]).count();
+            // (however much he likes the rifle, nobody takes one to the bank)
+            let better = like.iter().zip(&window).filter(|(v, w)| **v > like[k] + 0.15 && !w.class.is_long()).count();
             eprintln!("he took {} ({:.2}) of {like:.2?}", q.facts().name, like[k]);
-            assert!(better <= 3, "he would rather have had another: {like:.2?}, {}", like[k]);
+            assert!(better <= 1, "he would rather have had another: {like:.2?}, {}", like[k]);
         } else {
             assert!(like.iter().all(|v| *v < 0.35), "{like:.2?}");
         }

@@ -34,6 +34,16 @@ func _arms() -> void:
 	d._check("%s puts it away" % Prefs.hint("stow"), await d._until(func(): return not p.hold.get("arm", false), 2.0))
 	await d._press("stow")
 	d._check("and takes it out again", await d._until(func(): return p.hold.get("cross", "") == "prod", 3.0))
+	# a blow at a thing comes to what it would come to without a weapon, and one is told of it as well
+	if await d._open_ground() and await d._take("vase of flowers"):
+		await d._press("alt")
+		d._check("what one has changed to is in the hand at once, whatever weapon is still on its way down", await d._until(func(): return not d._has("vase of flowers"), 1.5))
+		await _out("sword")
+		if d._check("there is room for a vase", await d._sight("vase of flowers")):
+			await d._press("attack")
+			d._check("it goes to pieces under a sword, and one is told so", await d._until(func(): return hud.notes.rows.any(func(q): return "to pieces" in q["text"]), 3.0))
+		await d._take("sword")
+		await d._press("drop")
 	# a rifle in particular, and what goes into it
 	var l: Dictionary = w.arm_lists()
 	var it: Dictionary = w.arm_roll({"class": Array(l["class"]).find("rifle"), "maker": 0, "grade": 4, "load": 0}, 11)
@@ -65,18 +75,25 @@ func _arms() -> void:
 		seen += int(v == null or v.any(func(t): return t.get("look", 0) == it["look"]))
 		await game.get_tree().process_frame
 	d._check("and lies there without going away (%d of 40 looks)" % seen, seen == 40)
+	# (whoever comes by and could use one takes it along: so everything stands still while it is looked at)
+	w.garden(true)
 	d._check("one can look at it", await _behold(it) and p.aimed.get("item", {}).get("look", 0) == it["look"])
 	d._check("and the card of it lies beside it", await d._until(func(): return hud.arms.leaf.visible, 2.0))
 	await d._press("slot%d" % (at + 1))
 	await _fits()
 	await d._press("slot%d" % (place + 1))
+	w.garden(false)
 	await d._press("forward", 0.5)
 	await d._wait(1.5)
-	d._check("one walks over it, and it stays where it is", not d._has(it["name"]))
+	d._check("one walks over it, and nobody has it without bending down for it", not d._has(it["name"]))
 	await d._press("back", 0.6)
-	await _behold(it)
+	w.garden(true)
+	var there := await _behold(it)
+	var what := "%s, looking at %s" % ["it is in sight" if there else "it is not in sight", p.aimed]
 	await d._press("use")
-	d._check("until %s picks it up" % Prefs.hint("use"), await d._until(func(): return d._has(it["name"]), 1.5))
+	if not d._check("until %s picks it up" % Prefs.hint("use"), await d._until(func(): return d._has(it["name"]), 1.5)):
+		d._because("%s; it lies at %s, and one stands at %s" % [what, (await _lying(it)).map(func(t): return t["at"]), w.player_spot()])
+	w.garden(false)
 	# put in order, it is still that one, with what is in it
 	var other: Dictionary = w.arm_roll({"class": Array(l["class"]).find("rifle"), "maker": 0, "grade": 2, "load": 0}, 12)
 	w.arm_gain(other["look"])
@@ -93,18 +110,34 @@ func _arms() -> void:
 	await d._wait(0.6)
 
 
+## Take a weapon in hand, and wait until it is there.
+func _out(called: String) -> bool:
+	var p: Player = game.player
+	return await d._take(called) and await d._until(func(): return p.hold.get("arm", false) and int(p.hold.get("look", 0)) == p._held().get("look", -1) and not p.hold.get("busy", false), 4.0)
+
+
+## Where it lies, if it does.
+func _lying(it: Dictionary) -> Array:
+	var v = null
+	while v == null:
+		# (the simulation may be in the middle of a thought)
+		await game.get_tree().process_frame
+		v = game.world.loose_things()
+	return v.filter(func(t): return t.get("look", 0) == it["look"])
+
+
 ## Turn to where it lies, and go up to it if it has slid too far away to see what it is.
 func _behold(it: Dictionary) -> bool:
-	for go in 4:
-		var v = null
-		while v == null:
-			# (the simulation may be in the middle of a thought)
-			await game.get_tree().process_frame
-			v = game.world.loose_things()
-		var i: int = v.find_custom(func(t): return t.get("look", 0) == it["look"])
-		if i < 0:
-			return false
-		game.player.look_at_point(v[i]["at"])
+	var w: BloomWorld = game.world
+	var p: Player = game.player
+	for go in 5:
+		var v := await _lying(it)
+		if v.is_empty():
+			# (somebody has been quicker. Here is another just like it)
+			w.arm_lay(it["look"], w.settle(w.player_spot() + p.look_dir() * Vector3(1.8, 0, 1.8) + Vector3(0, 0.4, 0)))
+			await d._wait(0.5)
+			continue
+		p.look_at_point(v[0]["at"])
 		if await d._sight(it["name"]):
 			return true
 		await d._press("forward", 0.35)
@@ -215,14 +248,20 @@ func _blaze() -> void:
 	await d._wait(0.15)
 	var n: Dictionary = air.count()
 	d._check("a hundred mixtures are thrown (%d grains, %d puffs, %d plates)" % [n["grains"], n["puffs"], n["plates"]], n["grains"] > 200 and n["puffs"] > 200)
+	# (all of them on one block, for nobody knows what else there is round it; and away from whatever has been laid out
+	# there by now)
+	game.world.player_at(w.settle(w.player_spot() + Vector3(9.0, 0.5, 9.0)))
+	await d._outside()
+	d._check("there is a block to leave marks on", await d._open_ground())
+	var box: AABB = game.player.aimed.get("box", AABB(at, Vector3.ONE))
+	var top := box.position + box.size * Vector3(0.5, 1.0, 0.5)
 	for h in how.values():
-		# (on the ground, wherever that is just there; and whoever is set down somewhere has a little air under their feet)
-		var spot: Vector3 = w.settle(at + Vector3((h % 5) * 0.8 - 1.6, 0, (h / 5) * 0.8)) - Vector3(0, 0.02, 0)
-		b.take({"kind": "scar", "at": spot, "normal": Vector3.UP, "on": int(air.under(w, spot).x), "how": h, "size": 0.7})
+		b.take({"kind": "scar", "at": top + Vector3((h % 5) * 0.1 - 0.2, 0, (h / 5) * 0.1 - 0.2), "normal": Vector3.UP, "on": int(air.under(w, top).x), "how": h, "size": 0.7})
 		b.take({"kind": "strike", "who": 0, "part": "chest", "dir": Vector3.FORWARD, "force": 0.5, "how": h, "at": at})
 		b.take({"kind": "hurt", "part": "chest", "force": 0.3, "how": h})
 	await d._wait(0.4)
-	d._check("and leave their marks (%d pieces)" % air.count()["scars"], air.count()["scars"] > 10)
+	if not d._check("and leave their marks (%d pieces)" % air.count()["scars"], air.count()["scars"] > 10):
+		d._because("on %s, at %s" % [game.player.aimed, top])
 	b.take({"kind": "burst", "at": at, "how": how["BLAST"], "size": 3.0})
 	b.air.leap(PackedVector3Array([at, at + Vector3(2, 0, 0), at + Vector3(2, 0, 2)]), 0, Color.SKY_BLUE, 1.0, 0.4)
 	await d._wait(0.2)
