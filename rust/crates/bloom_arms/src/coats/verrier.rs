@@ -75,6 +75,11 @@ pub fn nacre(l: &Look) -> Mat {
 /// Lozenges, point to point, as on Harlequin. `size` is how long their sides are.
 fn lozenges(k: &Skin, q: &Spot) -> Ink {
     let n = k.size.max(2.0) as i32;
+    if q.h < 4 && !matches!(q.way, Facing::End) {
+        // (there is no room for a point on a barrel: patches then, and each beside one of the other kind)
+        let round = matches!(q.way, Facing::Lower | Facing::Under) as i32 + (q.side < 0) as i32;
+        return skin::one((q.s.div_euclid(n - 1) + round) & 1 == 0);
+    }
     skin::one(((q.s + q.t).div_euclid(n) + (q.s - q.t).div_euclid(n)) & 1 == 0)
 }
 /// A line from one end to the other, on whatever is long enough for one to follow it with the eye; a short face is let alone.
@@ -329,7 +334,7 @@ pub fn harlequin(d: &mut Dice) -> Look {
     Look { metal: MV_IVORY, dark: MV_JET, trim: MV_GOLD_LEAF.toned(0.92, 1.05), wood: MV_JET.toned(1.1, 0.4), wrap: coat.toned(0.8, 0.9).weave(Weave::Check).sheen(0.05), blade: MV_SILVER_LEAF, accent: coat, glow: LAMP, skin: [patches, Skin::none()], ..BARE }
 }
 /// It has eyes. They are gold, and all of them are on somebody else.
-pub fn peacock(d: &mut Dice) -> Look {
+pub fn all_eyes(d: &mut Dice) -> Look {
     let eyes = Skin::new(skin::motif, MV_GOLD_LEAF, MV_SEVRES).rows(EYES).gap(3.0).lean(4.0).over(METAL);
     Look { metal: MV_PEACOCK.turned(d.range(-10.0, 10.0)), dark: MV_JET, trim: MV_GOLD_LEAF, wood: MV_ROSEWOOD.toned(0.8, 0.8), wrap: MV_PEACOCK.toned(0.8, 0.9).weave(Weave::Scale), blade: MV_SILVER_LEAF, accent: MV_SEVRES.toned(1.15, 1.0), glow: LAMP, skin: [eyes, Skin::none()], ..BARE }
 }
