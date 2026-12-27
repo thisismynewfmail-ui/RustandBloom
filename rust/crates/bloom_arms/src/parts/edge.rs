@@ -474,7 +474,7 @@ pub fn pearl_hilt(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     hilted(b, s, k, 2.3, 2.9);
     let z = s.tail[0];
-    let pearl = if l.accent == RAY { RAY.fleck((0xB8D0D8, 0.3)) } else { l.accent };
+    let pearl = crate::coats::verrier::nacre(&l);
     b.cube([0.0, 0.0, z * 0.5], [1.4, 2.6, z], l.trim);
     b.both(|b| {
         b.moved([0.7, 0.0, 0.0], |b| {
@@ -528,7 +528,7 @@ pub fn cane_hilt(b: &mut Bench, s: &mut Seat, k: &Spec) {
             b.bar([0.0, 0.0], 2.6, z + 0.1, z - 0.9, l.trim);
             b.cube([0.0, -0.3, z + 1.3], [2.0, 2.8, 2.6], l.trim);
             b.hull([[-0.9, -1.5, z + 2.4], [0.9, -1.5, z + 2.4], [0.9, 0.2, z + 2.6], [-0.9, 0.2, z + 2.6], [-0.35, -5.4, z + 0.9], [0.35, -5.4, z + 0.9], [0.8, -1.4, z + 0.4], [-0.8, -1.4, z + 0.4]], l.trim);
-            b.both(|b| { b.cube([1.05, 0.3, z + 1.6], [0.3, 0.8, 0.8], LACQUER); });
+            b.both(|b| { b.cube([1.05, 0.3, z + 1.6], [0.3, 0.8, 0.8], l.accent); });
         }
         // a plain knob
         _ => {
@@ -721,7 +721,7 @@ pub fn bare_ray(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn wire_binding(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [a, z, _] = s.crown;
-    sleeve(b, s, k, a - 0.1, z + 0.1, 0.4, l.trim.toned(0.72, 0.9).weave(Weave::Ribs));
+    sleeve(b, s, k, a - 0.1, z + 0.1, 0.4, l.wrap.weave(Weave::Plain)).draw(F::Round, |t, _| for u in (1..t.w).step_by(3) { for v in 0..t.h { let c = l.trim.at(t.step(u, v).unwrap_or(2)); t.put(u, v, c) } });
     let mid = (a + z) * 0.5;
     sleeve(b, s, k, mid + 0.6, mid - 0.6, 0.9, l.trim);
     sleeve(b, s, k, a, a - 0.8, 0.8, l.trim);
@@ -812,7 +812,7 @@ pub fn chequered_scales(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [a, z, _] = s.crown;
     let c = if l.wrap.weave == Weave::Check { l.wrap } else { CHEQUER };
-    sleeve(b, s, k, a - 0.1, z + 0.1, 0.6, c).print(F::Sides, 0, 0, &["g", "h", "g"]).print(F::Sides, -1, 0, &["h", "g", "h"]);
+    sleeve(b, s, k, a - 0.1, z + 0.1, 0.6, c).print(F::Sides, 0, 0, &["h", "h", "h"]).print(F::Sides, -1, 0, &["h", "h", "h"]);
     b.both(|b| for q in [a - 1.6, z + 1.6] { b.cube([s.wide * 0.5 + 0.35, 0.0, q], [0.3, 0.8, 0.8], l.trim); });
     file(b);
 }
@@ -1087,7 +1087,7 @@ pub fn turned_pommel(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let z = s.tail[0];
     b.bar([0.0, 0.0], 1.7, z + 0.7, z - 0.2, l.trim);
     b.bar([0.0, 0.0], 2.7, z + 2.4, z + 0.65, l.trim);
-    b.bar([0.0, 0.0], 2.0, z + 3.0, z + 2.35, l.trim);
+    b.bar([0.0, 0.0], 2.0, z + 3.0, z + 2.35, l.dark);
     b.cube([0.0, 0.0, z + 3.3], [0.8, 0.8, 0.8], l.trim);
     s.tail[0] = z + 3.4;
     file(b);
@@ -1097,7 +1097,7 @@ pub fn turned_pommel(b: &mut Bench, s: &mut Seat, _: &Spec) {
 pub fn set_stone(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.tail[0];
-    let stone = [LACQUER, GREEN_GLASS, BROWN_GLASS][(k.whim[3] * 2.99) as usize];
+    let stone = if k.whim[3] < 0.75 { l.accent } else { crate::coats::verrier::MV_CLARET }.weave(Weave::Glass).sheen(0.7);
     b.bar([0.0, 0.0], 1.8, z + 0.7, z - 0.2, l.trim);
     b.bar([0.0, 0.0], 2.6, z + 1.5, z + 0.65, l.trim);
     b.bar([0.0, 0.0], 2.4, z + 3.2, z + 1.4, stone);
@@ -1942,7 +1942,7 @@ pub fn court_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let n = squares(arm(k) - 1.0);
     let end = blade(b, s.nose, n, 0.9, l.blade, Ground::Two, |u| if u < n * 2 / 5 { (-1, 2) } else { (0, 1) });
-    b.both(|b| { b.plate(0.53, 1.0, s.nose - 1.0, &["efdefdee"], GOLD); });
+    b.both(|b| { b.plate(0.53, 1.0, s.nose - 1.0, &["eeeeeeee"], l.trim); });
     let_in(b, s, k, end, 0.5);
     file(b);
 }
