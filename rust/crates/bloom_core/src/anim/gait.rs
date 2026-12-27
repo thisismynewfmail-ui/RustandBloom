@@ -1202,18 +1202,8 @@ impl Animator {
         cock += Vec3::new(shake.head[0], shake.head[1], shake.head[2]) * 0.35;
         let r = g.lie * euler([cock.x, cock.y, cock.z]) * Quat::from_scaled_axis(shake.skull * 0.6);
         // ---- its middle as high as however it lies has it
-        let mid = Vec3::new(0.0, s.h * 0.5, -0.35 * s.head_h / 13.0);
-        let low = {
-            // (its neck is narrower than the rest of it: on that it can be tipped without leaving the ground)
-            let n = s.neck_r.min(hx * 0.7);
-            let mut y = f32::MAX;
-            for x in [-1.0f32, 1.0] {
-                for z in [-1.0f32, 1.0] {
-                    y = y.min((r * Vec3::new(x * n, -hy, z * n)).y).min((r * Vec3::new(x * hx, -hy + s.chin, z * hz)).y).min((r * Vec3::new(x * hx, hy, z * hz)).y);
-                }
-            }
-            y
-        };
+        let mid = middle(&s);
+        let low = lowest(&s, r);
         let pel = self.rest.at(B::Pelvis);
         q.rot[B::Pelvis.i()] = r;
         q.shift = Vec3::new(0.0, -low, 0.0) - r * (mid - pel) - pel + Vec3::new(0.0, 0.0, mid.z);
@@ -1241,6 +1231,24 @@ impl Animator {
             _ => {}
         }
     }
+}
+
+/// How far the lowest of a head by itself is from the middle of it (under it, so less than nought), turned so: texels.
+pub(super) fn lowest(s: &Shape, r: Quat) -> f32 {
+    let (hx, hy, hz) = (s.head_w * 0.5, s.h * 0.5, s.head_d * 0.5);
+    // (its neck is narrower than the rest of it: on that it can be tipped without leaving the ground)
+    let n = s.neck_r.min(hx * 0.7);
+    let mut y = f32::MAX;
+    for x in [-1.0f32, 1.0] {
+        for z in [-1.0f32, 1.0] {
+            y = y.min((r * Vec3::new(x * n, -hy, z * n)).y).min((r * Vec3::new(x * hx, -hy + s.chin, z * hz)).y).min((r * Vec3::new(x * hx, hy, z * hz)).y);
+        }
+    }
+    y
+}
+/// And where that middle is, over the end of its neck.
+pub(super) fn middle(s: &Shape) -> Vec3 {
+    Vec3::new(0.0, s.h * 0.5, -0.35 * s.head_h / 13.0)
 }
 
 #[cfg(test)]

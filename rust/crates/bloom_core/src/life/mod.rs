@@ -13,6 +13,7 @@ pub mod board;
 pub mod bolts;
 pub mod build;
 pub mod capsule;
+pub mod carry;
 pub mod closely;
 pub mod council;
 pub mod counter;

@@ -17,6 +17,7 @@ pub mod lit;
 pub mod map;
 pub mod mesh;
 pub mod old;
+pub mod parts;
 pub mod plate;
 pub mod props;
 pub mod rounds;

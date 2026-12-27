@@ -8,6 +8,7 @@ pub mod cloth;
 pub mod expr;
 pub mod gait;
 pub mod ik;
+pub mod laid;
 pub mod links;
 pub mod reel;
 pub mod servo;
