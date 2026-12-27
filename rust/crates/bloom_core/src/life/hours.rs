@@ -368,7 +368,8 @@ impl Society {
         }
         let a = self.arch(l);
         if !super::nights::serves_feasts(a) && ARCHES[a as usize].cat != Cat::Home && self.feast_at(l.0, t).is_some() {
-            return false;
+            // (there are those behind some counters whom nobody has told about it)
+            return f.staff.iter().any(|i| self.p(*i).tireless() && serves_there(self.p(*i).role) && self.able(*i));
         }
         sleepless(a) || ARCHES[a as usize].cat == Cat::Home || f.owner == PLAYER || f.staff.iter().any(|i| self.able(*i))
     }

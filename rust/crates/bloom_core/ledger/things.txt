@@ -165,3 +165,7 @@ quill
 iron scale
 guano
 dung
+android head
+android torso
+android arm
+android leg
