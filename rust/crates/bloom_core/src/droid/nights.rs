@@ -737,8 +737,8 @@ pub fn gladius(k: &mut Kit) {
             }
             // on its back who pays for it, and where one takes hold of it to drag it out
             c.block(k, [-0.7, -4.6, 4.7], [8.8, 6.6, 1.5], 0.44, Dab::Shell);
-            c.decal(k, [-1.0, -3.4, 5.47], On::Back, 7.4, [0, 14, 44, 12]);
-            c.decal(k, [-1.0, -6.1, 5.47], On::Back, 5.6, [0, 28, 40, 12]);
+            c.decal(k, [-0.8, -3.4, 5.47], On::Back, 6.8, [0, 14, 36, 12]);
+            c.decal(k, [-0.8, -6.1, 5.47], On::Back, 5.4, [0, 28, 40, 12]);
             c.handle(k, [-2.4, -0.4, 4.8], [2.4, -0.4, 4.8], [0.0, 0.9, 1.0], 0.34, Dab::JointDark);
         }
         Seat::ArmL | Seat::ArmR => {
@@ -842,7 +842,7 @@ pub fn gladius_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
                     let c = if x == edge || y == 18 || y == 0 { 0x6A625C } else if y == 9 && (3..10).contains(&x) || y == 10 && (x == 3 || x == 9 || x == 6) { 0x2A2624 } else if y == 5 && (4..9).contains(&x) { 0x5A3A2A } else if (3..7).contains(&x) && (12..15).contains(&y) { 0xC48A8A } else if y == 16 && x > 8 { 0x4A3430 } else { 0xCFCBC8 };
                     return Some(ink(c, Stuff::Porcelain));
                 }
-                if (14..26).contains(&y) && x < 44 { return label(x, y - 14, 44, 12, "OLD SUMP", 0x24262A, 0xE0AE1C) }
+                if (14..26).contains(&y) && x < 36 { return label(x, y - 14, 36, 12, "OLD SUMP", 0x24262A, 0xE0AE1C) }
                 if (28..40).contains(&y) && x < 40 { return label(x, y - 28, 40, 12, "OHMS", 0xE0AE1C, 0x24262A) }
                 None
             }
