@@ -27,6 +27,7 @@ fn main() {
         mole: if k % 6 == 1 { Some((36, 41)) } else { None },
         marks: vec![],
         seed: k as u64 * 77 + 5,
+        mask: None,
     };
     let d = FaceState::default();
     let states: Vec<FaceState> = vec![

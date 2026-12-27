@@ -658,8 +658,17 @@ impl Cloth<'_> {
     }
 }
 
+/// The sixteen dabs of the skin layer on a body that has no skin: straps and buckles are coloured from them all the same.
+pub fn plain_dabs(c: &mut Canvas) {
+    swatches(c, Layer::Skin, SWATCH, &Ramp::soft(Rgb::hex(0xD9D6D5)), &Ramp::soft(Rgb::hex(0x6F7785)), Rgb::hex(0xFFFFFF));
+}
+
 /// Paint one garment onto a layer.
 pub fn garment(c: &mut Canvas, l: Layer, g: &Garment) {
+    garment_on(c, l, g, &|_| true);
+}
+/// The same, but only on those parts that anything will go on.
+pub fn garment_on(c: &mut Canvas, l: Layer, g: &Garment, on: &dyn Fn(Part) -> bool) {
     let d = g.def();
     let k = Cloth {
         g,
@@ -676,7 +685,7 @@ pub fn garment(c: &mut Canvas, l: Layer, g: &Garment) {
         Slot::Hands => &[Part::Arm(1), Part::Arm(-1), Part::Hand(1), Part::Hand(-1)],
         _ => &[],
     };
-    for &p in parts {
+    for &p in parts.iter().filter(|p| on(**p)) {
         each(p, |t, x, y| {
             if let Some(e) = cover(d, &t) {
                 let px = k.texel(&t, e, x, y);

@@ -628,6 +628,7 @@ impl Person {
             cond: Condition { age, fat: self.fat, muscle: self.muscle, pregnant: term },
             hair,
             guise: self.guise.clone(),
+            droid: None,
             outfit: self.wear.clone(),
             seed: self.genome.dev,
             makeup: self.makeup,

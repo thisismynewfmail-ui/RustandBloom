@@ -40,6 +40,8 @@ pub struct FaceLook {
     /// wounds and scars on the front of the head
     pub marks: Vec<super::build::Mark>,
     pub seed: u64,
+    /// a face that was made: then all the rest of this is somebody else's business (`droid::visage`)
+    pub mask: Option<Box<crate::droid::visage::Mask>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -185,6 +187,9 @@ fn skin_block(look: &FaceLook, sk: &Ramp, bx: i32, by: i32) -> Rgb {
 }
 
 pub fn paint(look: &FaceLook, st: &FaceState) -> Canvas {
+    if let Some(m) = &look.mask {
+        return crate::droid::visage::paint(m, st);
+    }
     let mut c = Canvas::new(FACE, FACE);
     let mut base = look.skin;
     base = base.mix(Rgb::hex(0xDCD6CF), st.pallor * 0.55);

@@ -91,19 +91,20 @@ impl Rest {
         set(B::Head, 0.0, s.chin + 0.5 * k, 0.4 * k);
         for side in [-1.0f32, 1.0] {
             let [cl, ua, fa, ha, fi, th] = B::arm(side);
-            let x = side * s.shoulder_x;
+            let (a, g) = (s.arm_at(side), s.leg_at(side));
+            let x = side * a.x;
             set(cl, side * 1.2 * k, s.shoulder - 0.8 * k, 0.2 * k);
-            set(ua, x, s.shoulder_y(), 0.0);
-            set(fa, x, s.elbow, 0.0);
-            set(ha, x, s.wrist, 0.0);
-            set(fi, x, s.wrist - s.hand_len * 0.5, 0.0);
-            set(th, x - side * 0.3 * k, s.wrist - s.hand_len * 0.16, -1.3 * k);
+            set(ua, x, a.joint, 0.0);
+            set(fa, x, a.elbow, 0.0);
+            set(ha, x, a.wrist, 0.0);
+            set(fi, x, a.wrist - a.hand_len * 0.5, 0.0);
+            set(th, x - side * 0.3 * a.s, a.wrist - a.hand_len * 0.16, -1.3 * a.s);
             let [tg, sh, ft, to] = B::leg(side);
             let l = |r: f32| s.leg(side, r).cx;
-            set(tg, l(1.0), s.hip, 0.0);
-            set(sh, l(12.5), s.knee, 0.0);
-            set(ft, l(24.0), s.ankle, 0.0);
-            set(to, l(26.0), s.ankle * 0.3, -s.foot_len * 0.42);
+            set(tg, l(1.0), g.hip, 0.0);
+            set(sh, l(12.5), g.knee, 0.0);
+            set(ft, l(24.0), g.sole + g.ankle, 0.0);
+            set(to, l(26.0), g.sole + g.ankle * 0.3, -g.foot_len * 0.42);
         }
         // hair anchors
         let (hd, hy) = (s.head_d * 0.5, s.chin);

@@ -139,7 +139,7 @@ fn head(_: Vec3) -> W {
 /// What a hat hides, on a head thirteen texels high: how far the roots of the fringe go down
 /// to be under its edge, where hair begins to show round the sides, and whether it grips the
 /// skull so closely that hair beneath it must lie flat.
-fn hidden(hat: Option<Form>) -> Option<(f32, f32, bool)> {
+pub(crate) fn hidden(hat: Option<Form>) -> Option<(f32, f32, bool)> {
     Some(match hat? {
         Form::Headset | Form::Crown => return None,
         // sits on top, and tilts

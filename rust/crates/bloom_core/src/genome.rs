@@ -1,4 +1,4 @@
-//! Diploid genetics for people, livestock, wildlife and plants.
+//! Diploid genetics for people, livestock, wildlife and plants, and for androids, who have boards for chromosomes.
 //!
 //! A species is a table of loci on chromosomes. A genome is two haplotypes. Gametes
 //! are made by meiosis with map-distance crossover, so nearby genes really are
@@ -29,6 +29,8 @@ pub enum T {
     PWhite, PRed, PBlue, PYellow, PDepth, PEdge, PVein, PSpot, PDouble, PCount, PSize, PHeight, PScent, PHardy, PGlow, PYield, PShape,
     // animals
     ASize, AEumel, APheo, ADilute, AWhite, ARoan, ACoat, AHorn, AMilk, AWool, ATame, ASpeed, AEgg,
+    // androids: the casting, the lacquer, the wig, the voice, the joints, and what was meant to keep them in hand
+    DScale, DGirth, DTint, DWarm, DGloss, DBlemish, DSeam, DEye, DEyeHue, DLid, DRouge, DWigHue, DWigLight, DWigCurl, DWigLong, DPitch, DTempo, DServo, DPoise, DGovern, DLion, DGhost, DNerve,
     Count,
 }
 pub const NT: usize = T::Count as usize;
@@ -448,6 +450,79 @@ pub static BEAST: Species = Species {
     },
 };
 
+/// Androids. The two copies are the two images every head carries, the one it runs and the one it falls back on, and
+/// neither is ever quite clean. A works that wants more of a good line crosses two of its best units; what comes off the
+/// line resembles both and is neither. Boards stand in for chromosomes: what is on one board is usually copied together.
+pub static DROID: Species = Species {
+    name: "Machina",
+    sexual: false,
+    mutation: 0.010,
+    loci: loci! {
+        // ---- the casting shop
+        "JIG"      1 5.0  Add { "short" 0.3 [DScale -0.6]; "true" 0.5 []; "long" 0.2 [DScale 0.7] }
+        "LAST"     1 28.0 Add { "slim" 0.4 [DGirth -0.5, Hip -0.3]; "full" 0.6 [DGirth 0.4, Hip 0.3, Bust 0.3] }
+        "KILN"     1 55.0 Add { "cool" 0.5 [DTint -0.5, DBlemish -0.2]; "hot" 0.5 [DTint 0.5, DBlemish 0.3] }
+        "SLIP"     1 80.0 Add { "white" 0.45 [DWarm -0.6]; "cream" 0.55 [DWarm 0.5] }
+        // ---- finishing
+        "GLAZE"    2 10.0 Add { "matt" 0.4 [DGloss -0.6]; "gloss" 0.6 [DGloss 0.5] }
+        "SEAM"     2 40.0 Add { "fine" 0.6 [DSeam -0.4]; "wide" 0.4 [DSeam 0.6, DBlemish 0.2] }
+        "PINHOLE"  2 66.0 Rec { "clean" 0.7 []; "pitted" 0.3 [DBlemish 0.9] }
+        "ROUGE"    2 90.0 Add { "pale" 0.4 [DRouge -0.6]; "rosy" 0.6 [DRouge 0.5] }
+        // ---- optics
+        "LENS"     3 12.0 Add { "small" 0.4 [DEye -0.6]; "large" 0.6 [DEye 0.5] }
+        "GEL"      3 35.0 Add { "cold" 0.35 [DEyeHue -0.7]; "stock" 0.4 []; "warm" 0.25 [DEyeHue 0.8] }
+        "SHUTTER"  3 60.0 Add { "drowsy" 0.35 [DLid -0.7]; "wide" 0.65 [DLid 0.4] }
+        "LASHER"   3 85.0 Add { "ref" 0.5 [Lash -0.5, Brow -0.2]; "alt" 0.5 [Lash 0.5, Brow 0.3] }
+        // ---- the wig room
+        "DYE"      4 8.0  Add { "ash" 0.35 [DWigHue -0.7]; "stock" 0.35 []; "ember" 0.3 [DWigHue 0.8] }
+        "BLEACH"   4 34.0 Add { "dark" 0.45 [DWigLight -0.5]; "light" 0.55 [DWigLight 0.5] }
+        "PAPER"    4 58.0 Add { "straight" 0.5 [DWigCurl -0.5]; "curled" 0.5 [DWigCurl 0.5] }
+        "SHEARS"   4 82.0 Add { "cropped" 0.4 [DWigLong -0.6]; "let be" 0.6 [DWigLong 0.4] }
+        // ---- voice
+        "REED"     5 15.0 Add { "low" 0.4 [DPitch -0.7]; "high" 0.6 [DPitch 0.5] }
+        "BELLOWS"  5 50.0 Add { "slow" 0.45 [DTempo -0.6]; "quick" 0.55 [DTempo 0.5] }
+        // ---- joints
+        "SERVO"    6 20.0 Add { "smooth" 0.6 [DServo -0.4]; "stepping" 0.4 [DServo 0.7] }
+        "GIMBAL"   6 55.0 Add { "stiff" 0.4 [DPoise -0.6]; "easy" 0.6 [DPoise 0.5] }
+        // ---- the lattice: what it is like to be one
+        "LEDGER"   7 6.0  Add { "loose" 0.35 [Consc -0.7]; "kept" 0.65 [Consc 0.4] }
+        "PARLOUR"  7 20.0 Add { "shy" 0.45 [Extra -0.6]; "merry" 0.55 [Extra 0.5] }
+        "NURSERY"  7 34.0 Add { "ref" 0.4 [Empathy -0.6, Agree -0.3]; "warm" 0.6 [Empathy 0.5, Agree 0.4] }
+        "ATTIC"    7 48.0 Add { "shut" 0.5 [Open -0.5, Novelty -0.5]; "open" 0.5 [Open 0.5, Novelty 0.6] }
+        "FLINT"    7 60.0 Add { "none" 0.72 [Aggro -0.3]; "struck" 0.28 [Aggro 0.9, SelfCtl -0.3] }
+        "KEEPSAKE" 7 72.0 Add { "ref" 0.45 [Bond -0.6]; "kept" 0.55 [Bond 0.5, Passion 0.2] }
+        "PRIMER"   7 84.0 Add { "ref" 0.5 [Learn -0.5]; "alt" 0.5 [Learn 0.5] }
+        "NIGHTLY"  7 96.0 Add { "day" 0.5 [Chrono -0.6]; "night" 0.5 [Chrono 0.6] }
+        // ---- the governor board, which nobody but the works is supposed to open
+        "HARE"     8 10.0 Add { "calm" 0.5 [Neuro -0.6, DNerve 0.4]; "timid" 0.5 [Neuro 0.6, DNerve -0.4] }
+        // (both copies, and there is nothing it was built to be afraid of that it is afraid of)
+        "LION"     8 24.0 Rec { "none" 0.80 []; "lion" 0.20 [DLion 1.0] }
+        "GOVERNOR" 8 50.0 Add { "worn" 0.22 [DGovern -1.0]; "sound" 0.58 [DGovern 0.2]; "strict" 0.2 [DGovern 0.9] }
+        // (something in the fallback image that is nobody's work)
+        "GHOST"    8 88.0 Rec { "quiet" 0.86 []; "ghost" 0.14 [DGhost 1.0, Open 0.4, Passion 0.8] }
+    },
+};
+
+fn droid_norms() -> &'static Norm {
+    static N: OnceLock<Norm> = OnceLock::new();
+    N.get_or_init(|| norms(&DROID))
+}
+impl Genome {
+    /// What an android's boards come to, trait by trait, in standard deviations from what the line was meant to be.
+    pub fn casting(&self) -> impl Fn(T) -> f32 + '_ {
+        let (raw, n) = (self.express(&DROID), droid_norms());
+        move |t: T| {
+            let k = t as usize;
+            let z = if n.sd[k] <= 1.1e-3 { 0.0 } else { (raw[k] - n.mean[k]) / n.sd[k] };
+            (z * 0.84 + self.devn(t) * 0.55).clamp(-3.2, 3.2)
+        }
+    }
+    /// The same without anything else that shaped it: is it there, in both copies?
+    pub fn board(&self, t: T) -> f32 {
+        self.express(&DROID)[t as usize]
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BodyForm {
     /// Narrow arms and shoulders: the "thin skin" plan.
@@ -823,7 +898,7 @@ mod tests {
 
     #[test]
     fn tables_are_sane() {
-        for sp in [&HUMAN, &FLOWER, &BEAST] {
+        for sp in [&HUMAN, &FLOWER, &BEAST, &DROID] {
             for l in sp.loci {
                 let s: f32 = l.alleles.iter().map(|a| a.freq).sum();
                 assert!((s - 1.0).abs() < 0.02, "{} {s}", l.gene);

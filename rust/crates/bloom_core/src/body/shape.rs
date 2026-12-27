@@ -163,9 +163,50 @@ pub struct Shape {
     pub stoop: f32,
     /// What hangs from the hips, when anything does.
     pub drape: Option<super::drape::Drape>,
+    /// Limbs that did not come with this body, each with measurements of its own (`droid`). Nobody born has any.
+    pub odd: Option<std::sync::Arc<Odd>>,
     torso: [Curve; 3],
     leg: [Curve; 4],
     arm: [Curve; 2],
+}
+
+/// An arm's measurements: where its joints are, in the body it is on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ArmAt {
+    /// thickness scale, as `Shape::s`
+    pub s: f32,
+    /// how far out it hangs
+    pub x: f32,
+    /// the height of the upper edge, the joint, the elbow, the wrist
+    pub top: f32,
+    pub joint: f32,
+    pub elbow: f32,
+    pub wrist: f32,
+    pub hand_len: f32,
+}
+/// A leg's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LegAt {
+    pub s: f32,
+    pub x: f32,
+    pub hip: f32,
+    pub knee: f32,
+    /// how high the ankle is over its own sole, and where that sole is when both legs hang straight: nought, except on
+    /// the shorter of two that do not match
+    pub ankle: f32,
+    pub sole: f32,
+    pub foot_len: f32,
+    pub foot_w: f32,
+}
+/// Limbs of other makes: left, right.
+#[derive(Clone, Debug)]
+pub struct Odd {
+    arm: [(ArmAt, [Curve; 2]); 2],
+    leg: [(LegAt, [Curve; 4]); 2],
+}
+/// 0 for the left, 1 for the right.
+fn hand(side: f32) -> usize {
+    (side > 0.0) as usize
 }
 
 fn smooth(a: f32, b: f32, x: f32) -> f32 {
@@ -369,6 +410,7 @@ impl Shape {
             jaw: (0.5 + 0.18 * p.jaw + if p.male && adult { 0.28 } else { 0.0 }).clamp(0.0, 1.0),
             stoop: 0.30 * smooth(62.0, 92.0, c.age),
             drape: None,
+            odd: None,
             torso,
             leg,
             arm,
@@ -377,6 +419,119 @@ impl Shape {
 
     pub fn shoulder_y(&self) -> f32 {
         self.shoulder - 1.3 * self.s
+    }
+
+    pub fn arm_at(&self, side: f32) -> ArmAt {
+        match &self.odd {
+            Some(o) => o.arm[hand(side)].0,
+            None => ArmAt { s: self.s, x: self.shoulder_x, top: self.shoulder - 0.15 * self.s, joint: self.shoulder_y(), elbow: self.elbow, wrist: self.wrist, hand_len: self.hand_len },
+        }
+    }
+    pub fn leg_at(&self, side: f32) -> LegAt {
+        match &self.odd {
+            Some(o) => o.leg[hand(side)].0,
+            None => LegAt { s: self.s, x: self.hip_x, hip: self.hip, knee: self.knee, ankle: self.ankle, sole: 0.0, foot_len: self.foot_len, foot_w: self.foot_w },
+        }
+    }
+
+    /// A body put together out of several: the head of one, the torso of another, arms and legs of whoever had them.
+    /// Every part keeps its own size. `stand` is how high the hips are when there are no legs to say so.
+    pub fn joined(head: &Shape, torso: &Shape, arms: [&Shape; 2], legs: [Option<&Shape>; 2], stand: f32) -> Shape {
+        // both legs hang from one height, and the shorter one does not reach the ground: that is for whoever walks on them
+        let long = legs.iter().flatten().map(|l| l.hip).fold(0.0f32, f32::max);
+        let hip = if long > 0.0 { long } else { stand };
+        let mut s = torso.clone();
+        let up = hip - torso.hip;
+        for y in [&mut s.hip, &mut s.crotch, &mut s.waist, &mut s.chest, &mut s.shoulder, &mut s.chin, &mut s.elbow, &mut s.wrist, &mut s.knee] {
+            *y += up;
+        }
+        (s.head_h, s.head_w, s.head_d, s.jaw) = (head.head_h, head.head_w, head.head_d, head.jaw);
+        s.chin = s.shoulder + (torso.chin - torso.shoulder).max(0.42 * head.head_h / 12.6);
+        s.h = s.chin + s.head_h;
+        s.neck_r = torso.neck_r.min(head.head_w * 0.32);
+        let side = |i: usize| if i == 0 { -1.0f32 } else { 1.0 };
+        let arm = [0, 1].map(|i| {
+            let a = arms[i];
+            let q = a.arm_at(side(i));
+            let (curves, wide) = match &a.odd { Some(o) => (o.arm[i].1.clone(), o.arm[i].1[0].at(1.5)), None => (a.arm.clone(), a.arm[0].at(1.5)) };
+            // it hangs off this torso, not the one it was made for
+            let joint = s.shoulder - 1.3 * torso.s;
+            let d = joint - q.joint;
+            (ArmAt { x: torso.torso[0].at(1.6) + wide - 0.25 * q.s.min(torso.s), top: q.top + d, joint, elbow: q.elbow + d, wrist: q.wrist + d, ..q }, curves)
+        });
+        let leg = [0, 1].map(|i| {
+            let l = legs[i].or(legs[1 - i]).unwrap_or(torso);
+            let q = l.leg_at(side(i));
+            let mut curves = match &l.odd { Some(o) => o.leg[i].1.clone(), None => l.leg.clone() };
+            // under these hips, and beside whatever the other one is
+            let x = torso.hip_x.max(q.x * 0.72);
+            let mv = x - q.x;
+            for v in &mut curves[3].y {
+                *v = (*v + mv).max(0.2);
+            }
+            let d = hip - q.hip;
+            (LegAt { x, hip, knee: q.knee + d, sole: q.sole + d, ..q }, curves)
+        });
+        (s.elbow, s.wrist, s.hand_len, s.shoulder_x) = (arm[1].0.elbow, arm[1].0.wrist, arm[1].0.hand_len, arm[0].0.x.max(arm[1].0.x));
+        (s.knee, s.ankle, s.foot_len, s.foot_w, s.hip_x) = (leg[1].0.knee, leg[1].0.ankle, leg[1].0.foot_len, leg[1].0.foot_w, leg[1].0.x);
+        s.odd = Some(std::sync::Arc::new(Odd { arm, leg }));
+        s.drape = None;
+        s
+    }
+
+    /// Nothing but the head, standing on the end of its neck: everything else is where the ground is.
+    pub fn only_head(mut self) -> Shape {
+        let neck = 0.55 * self.head_h / 12.6;
+        for y in [&mut self.hip, &mut self.crotch, &mut self.waist, &mut self.chest, &mut self.shoulder, &mut self.elbow, &mut self.wrist, &mut self.knee, &mut self.ankle] {
+            *y = 0.0;
+        }
+        self.chin = neck;
+        self.h = neck + self.head_h;
+        (self.odd, self.drape) = (None, None);
+        self
+    }
+
+    /// The same body with everything about it thicker or thinner, and none of it longer.
+    pub fn girth(mut self, torso: f32, arm: f32, leg: f32) -> Shape {
+        let k = |c: &mut Curve, q: f32| c.y.iter_mut().chain(c.m.iter_mut()).for_each(|v| *v *= q);
+        self.torso.iter_mut().for_each(|c| k(c, torso));
+        self.arm.iter_mut().for_each(|c| k(c, arm));
+        self.leg.iter_mut().take(3).for_each(|c| k(c, leg));
+        self
+    }
+    /// Draw a part of the torso in or let it out: `f` is told the row, and gives what to multiply width, front and back by.
+    pub fn recut(mut self, f: impl Fn(f32) -> [f32; 3]) -> Shape {
+        const R: [f32; 21] = { let mut r = [0.0; 21]; let mut i = 0; while i < 21 { r[i] = i as f32; i += 1; } r };
+        for (n, c) in self.torso.iter_mut().enumerate() {
+            let y: Vec<f32> = R.iter().map(|r| (c.at(*r) * f(*r)[n]).max(0.5)).collect();
+            *c = Curve::new(&R, &y);
+        }
+        self
+    }
+    /// A leg cut differently: `f` is told the row, and gives what to multiply width, front and back by.
+    pub fn relegged(mut self, f: impl Fn(f32) -> [f32; 3]) -> Shape {
+        const R: [f32; 27] = { let mut r = [0.0; 27]; let mut i = 0; while i < 27 { r[i] = i as f32; i += 1; } r };
+        for (n, c) in self.leg.iter_mut().take(3).enumerate() {
+            let y: Vec<f32> = R.iter().map(|r| (c.at(*r) * f(*r)[n]).max(0.4)).collect();
+            *c = Curve::new(&R, &y);
+        }
+        self
+    }
+    /// And an arm: width, and depth.
+    pub fn rearmed(mut self, f: impl Fn(f32) -> [f32; 2]) -> Shape {
+        const R: [f32; 21] = { let mut r = [0.0; 21]; let mut i = 0; while i < 21 { r[i] = i as f32; i += 1; } r };
+        for (n, c) in self.arm.iter_mut().enumerate() {
+            let y: Vec<f32> = R.iter().map(|r| (c.at(*r) * f(*r)[n]).max(0.4)).collect();
+            *c = Curve::new(&R, &y);
+        }
+        self
+    }
+    /// Its arms so much longer or shorter than they would be, measured from the shoulder.
+    pub fn arms_long(mut self, k: f32) -> Shape {
+        let j = self.shoulder_y();
+        self.elbow = j + (self.elbow - j) * k;
+        self.wrist = j + (self.wrist - j) * k;
+        self
     }
 
     pub fn torso(&self, r: f32) -> Sec {
@@ -395,40 +550,63 @@ impl Shape {
 
     /// `side`: -1 left, +1 right.
     pub fn leg(&self, side: f32, r: f32) -> Sec {
-        let top = self.hip + 1.0 * self.s;
+        let q = self.leg_at(side);
+        let c = self.odd.as_ref().map_or(&self.leg, |o| &o.leg[hand(side)].1);
+        let top = q.hip + 1.0 * q.s;
         let y = if r < 12.5 {
-            top + (self.knee - top) * r / 12.5
+            top + (q.knee - top) * r / 12.5
         } else {
-            self.knee + (self.ankle * 0.55 - self.knee) * (r - 12.5) / (LEG_ROWS - 12.5)
+            q.knee + (q.sole + q.ankle * 0.55 - q.knee) * (r - 12.5) / (LEG_ROWS - 12.5)
         };
         Sec {
             y,
-            cx: side * self.leg[3].at(r),
+            cx: side * c[3].at(r),
             cz: 0.0,
-            hw: self.leg[0].at(r),
-            hf: self.leg[1].at(r),
-            hb: self.leg[2].at(r),
-            ch: 0.50 * self.s,
+            hw: c[0].at(r),
+            hf: c[1].at(r),
+            hb: c[2].at(r),
+            ch: 0.50 * q.s,
             bu: 0.0,
         }
     }
 
     pub fn arm(&self, side: f32, r: f32) -> Sec {
-        let top = self.shoulder - 0.15 * self.s;
+        let q = self.arm_at(side);
+        let c = self.odd.as_ref().map_or(&self.arm, |o| &o.arm[hand(side)].1);
         let y = if r < 9.5 {
-            top + (self.elbow - top) * r / 9.5
+            q.top + (q.elbow - q.top) * r / 9.5
         } else {
-            self.elbow + (self.wrist - self.elbow) * (r - 9.5) / (ARM_ROWS - 9.5 - 0.0)
+            q.elbow + (q.wrist - q.elbow) * (r - 9.5) / (ARM_ROWS - 9.5 - 0.0)
         };
-        let d = self.arm[1].at(r);
+        let d = c[1].at(r);
         Sec {
             y,
-            cx: side * self.shoulder_x,
+            cx: side * q.x,
             cz: 0.0,
-            hw: self.arm[0].at(r),
+            hw: c[0].at(r),
             hf: d,
             hb: d,
-            ch: 0.28 * self.s,
+            ch: 0.28 * q.s,
+            bu: 0.0,
+        }
+    }
+
+    /// A foot, from the ankle (0) to the sole (4).
+    pub fn foot(&self, side: f32, r: f32) -> Sec {
+        let s = self.leg_at(side);
+        let a = self.leg(side, 25.0);
+        let t = (r / 4.0).clamp(0.0, 1.0);
+        let reach = [0.0, 0.06, 0.55, 1.0, 1.0];
+        let i = (r.floor() as usize).min(3);
+        let e = reach[i] + (reach[i + 1] - reach[i]) * (r - i as f32).clamp(0.0, 1.0);
+        Sec {
+            y: s.sole + s.ankle * (1.0 - t),
+            cx: a.cx,
+            cz: 0.0,
+            hw: a.hw + (s.foot_w * 0.5 - a.hw) * e,
+            hf: a.hf + (s.foot_len * 0.64 - a.hf) * e,
+            hb: a.hb + (s.foot_len * 0.31 - a.hb) * e,
+            ch: 0.45 * s.s,
             bu: 0.0,
         }
     }
@@ -516,6 +694,34 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Limbs of other makes keep their own size, and hang where they are fitted.
+    #[test]
+    fn a_body_out_of_several() {
+        let mut r = Rng::new(13);
+        let mut one = |tall: f32| {
+            let p = Pheno { height: tall, ..Pheno::of(&Genome::founder(&HUMAN, &Population::default(), false, &mut r)) };
+            Shape::new(&p, &Condition { age: 25.0, fat: 0.35, muscle: 0.4, pregnant: 0.0 })
+        };
+        let (small, large) = (one(150.0), one(215.0));
+        // all of one make, it is the body it always was
+        let same = Shape::joined(&small, &small, [&small, &small], [Some(&small), Some(&small)], 0.0);
+        for side in [-1.0, 1.0] {
+            for k in 0..=20 {
+                assert!((same.arm(side, k as f32).y - small.arm(side, k as f32).y).abs() < 0.02 && (same.arm(side, k as f32).cx - small.arm(side, k as f32).cx).abs() < 0.02);
+                assert!((same.leg(side, k as f32).cx - small.leg(side, k as f32).cx).abs() < 0.02 && (same.torso(k as f32).y - small.torso(k as f32).y).abs() < 0.02);
+            }
+        }
+        assert!((same.h - small.h).abs() < 0.3);
+        let odd = Shape::joined(&small, &small, [&small, &large], [Some(&small), Some(&large)], 0.0);
+        let (l, g) = (odd.arm_at(-1.0), odd.arm_at(1.0));
+        assert!((l.joint - g.joint).abs() < 1e-4 && l.wrist > g.wrist + 5.0, "the long arm hangs lower");
+        assert!((odd.leg_at(1.0).sole).abs() < 1e-3 && odd.leg_at(-1.0).sole > 5.0, "the short leg does not reach the ground");
+        assert!((odd.arm(1.0, 12.0).hw - large.arm(1.0, 12.0).hw).abs() < 1e-4 && odd.h > small.h);
+        // and with nothing to stand on
+        let low = Shape::joined(&small, &small, [&small, &small], [None, None], 4.0);
+        assert!((low.hip - 4.0).abs() < 1e-3 && low.h < small.h * 0.7);
     }
 
     #[test]

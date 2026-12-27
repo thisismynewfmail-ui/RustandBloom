@@ -401,7 +401,16 @@ impl Animator {
     /// Where a held item sits: model space texels.
     pub fn grip(&self, right: bool) -> glam::Affine3A {
         let h = if right { B::HandR } else { B::HandL };
-        self.frames.0[h.i()] * glam::Affine3A::from_translation(Vec3::new(0.0, -self.shape.hand_len * 0.45, 0.0))
+        self.frames.0[h.i()] * glam::Affine3A::from_translation(Vec3::new(0.0, -self.hand_len(right) * 0.45, 0.0))
+    }
+    /// How long that hand is. (They need not be a pair.)
+    fn hand_len(&self, right: bool) -> f32 {
+        self.shape.arm_at(if right { 1.0 } else { -1.0 }).hand_len
+    }
+    /// Hip to ankle, by the bones.
+    fn long_leg(&self, side: f32) -> f32 {
+        let [t, s, f, _] = B::leg(side);
+        (self.rest.at(t) - self.rest.at(s)).length() + (self.rest.at(s) - self.rest.at(f)).length()
     }
 
     /// Is a point of model space inside the head, or within `room` of it?
@@ -659,17 +668,19 @@ impl Animator {
         let base = (fl[0].y * load[0] + fl[1].y * load[1]) / (load[0] + load[1]);
         let lowest = fl[0].y.min(fl[1].y);
         let mut py = base.min(lowest + 5.0 * k) + hip_rest - drop + bob;
-        let reach = (thigh + shin) * 0.992;
         for (i, f) in fl.iter().enumerate() {
             if self.feet[i].swing && run > 0.3 || load[i] < 0.5 {
                 continue;
             }
-            let hip = Vec3::new(if i == 0 { -s.hip_x } else { s.hip_x }, 0.0, 0.0);
-            let dx = f.x - hip.x - sway * k;
+            let side = if i == 0 { -1.0f32 } else { 1.0 };
+            let g = s.leg_at(side);
+            // (of two legs that do not match, the shorter one says how high the hips are)
+            let reach = self.long_leg(side) * 0.992;
+            let dx = f.x - side * g.x - sway * k;
             let dz = f.z;
             let up = (reach * reach - dx * dx - dz * dz).max(1.0).sqrt();
-            let heel = (self.feet[i].pitch.max(kick[i][3]).max(af.toes * 0.45)).max(0.0).sin() * s.foot_len * 0.42;
-            py = py.min(f.y + s.ankle + heel + up + (hip_rest - s.hip));
+            let heel = (self.feet[i].pitch.max(kick[i][3]).max(af.toes * 0.45)).max(0.0).sin() * g.foot_len * 0.42;
+            py = py.min(f.y + g.ankle + heel + up + (hip_rest - s.hip));
         }
         let seat = match d.stance {
             Stance::Sit => d.seat * 32.0 + s.torso(18.0).hb * 0.55 + 1.2 * k,
@@ -792,8 +803,9 @@ impl Animator {
             let slope = clamp_rot(Quat::from_rotation_arc(Vec3::Y, (inv * f.nrm).normalize_or(Vec3::Y)), 0.7 * (1.0 - sit));
             let flat = slope * Quat::from_rotation_y(fyaw * (1.0 - sit));
             let q = flat * Quat::from_rotation_x(-pitch);
-            let pivot = Vec3::new(0.0, 0.0, if pitch > 0.0 { -s.foot_len * 0.42 } else { s.foot_len * 0.26 });
-            let ankle = sole + flat * pivot + q * (Vec3::new(0.0, s.ankle, 0.0) - pivot);
+            let g = s.leg_at(side);
+            let pivot = Vec3::new(0.0, 0.0, if pitch > 0.0 { -g.foot_len * 0.42 } else { g.foot_len * 0.26 });
+            let ankle = sole + flat * pivot + q * (Vec3::new(0.0, g.ankle, 0.0) - pivot);
             let ru = self.rest.at(sh) - self.rest.at(th);
             let rl = self.rest.at(ft) - self.rest.at(sh);
             let l = limb(hip, ankle, knee_dir, ru, rl, true);
@@ -850,7 +862,7 @@ impl Animator {
         let k = s.s / 32.0;
         let yawq = Quat::from_rotation_y(d.yaw);
         let fwd = if v > 0.05 { Vec3::new(d.vel.x, 0.0, d.vel.z) / v } else { yawq * Vec3::NEG_Z };
-        let half = (s.leg(1.0, 24.0).cx / 32.0) * self.gait.width.max(0.7);
+        let half = (s.leg(1.0, 24.0).cx.max(-s.leg(-1.0, 24.0).cx) / 32.0) * self.gait.width.max(0.7);
         let g = |p: Vec3, y: f32| (d.ground)(p.x, p.z, y);
         let foot = foot.unwrap_or_default();
         let length = s.hip / 24.0;
@@ -1053,7 +1065,7 @@ impl Animator {
         let k = s.s;
         let hh = s.head_h / 13.0;
         let off = Vec3::new(side * o[0], o[1], -o[2]);
-        let arm = s.shoulder_y() - s.wrist + s.hand_len * 0.5;
+        let arm = { let q = s.arm_at(side); q.joint - q.wrist + q.hand_len * 0.5 };
         // positions given in rest space ride on the bone that owns them
         let on = |b: B, p: Vec3, q: f32| fr.0[b.i()].transform_point3(p + off * q - self.rest.at(b));
         let front = -s.head_d * 0.5 - 0.35 * hh;
@@ -1074,10 +1086,10 @@ impl Animator {
             A::Ear => on(B::Head, Vec3::new(side * (s.head_w * 0.5 + 0.9 * hh), y(4.6), 0.0), hh),
             A::Nape => on(B::Head, Vec3::new(side * 2.0 * hh, y(1.6), s.head_d * 0.5 + 0.8 * hh), hh),
             A::Chin => on(B::Head, Vec3::new(side * 0.9 * hh, y(-0.2), front), hh),
-            A::Elbow => on(B::Chest, Vec3::new(-side * (s.shoulder_x * 0.52), s.torso(7.4).y, -s.torso(5.6).hf - 1.9 * k), k),
+            A::Elbow => on(B::Chest, Vec3::new(-side * (s.arm_at(-side).x * 0.52), s.torso(7.4).y, -s.torso(5.6).hf - 1.9 * k), k),
             A::Knee => {
                 let b = if side < 0.0 { B::ShinL } else { B::ShinR };
-                fr.pos(b) + Vec3::new(side * 0.4, 1.2, -s.leg(1.0, 11.0).hf / k - 0.8) * k + off * k
+                fr.pos(b) + Vec3::new(side * 0.4, 1.2, -s.leg(side, 11.0).hf / k - 0.8) * k + off * k
             }
             A::Floor => Vec3::new(side * 5.0 * k, 0.6 * k, -4.0 * k) + off * k,
             A::Tgt => {
@@ -1135,7 +1147,7 @@ impl Animator {
             if a == A::Tgt && w > 0.25 && d.tgt.is_some() {
                 // short of it? the back bends by just as much as is missing
                 let [_, ua, fa, ha, ..] = B::arm(side);
-                let arm = (self.rest.at(fa) - self.rest.at(ua)).length() + (self.rest.at(ha) - self.rest.at(fa)).length() + self.shape.hand_len * 0.42;
+                let arm = (self.rest.at(fa) - self.rest.at(ua)).length() + (self.rest.at(ha) - self.rest.at(fa)).length() + self.hand_len(side > 0.0) * 0.42;
                 let sh = fr.pos(ua);
                 let up = (sh - fr.pos(B::Pelvis)).length().max(1.0);
                 let ahead = (-(p - sh).normalize_or(Vec3::Y).z).max(0.2);
@@ -1159,7 +1171,7 @@ impl Animator {
         let sh = fr.pos(ua);
         let ch = fr.rot(B::Chest);
         let to = (p - sh).normalize_or(Vec3::NEG_Y);
-        let wrist = p - to * s.hand_len * 0.42;
+        let wrist = p - to * s.arm_at(side).hand_len * 0.42;
         let bend = ch
             * match a {
                 A::Hip | A::Back => Vec3::new(side * 1.0, -0.10, 0.55),
@@ -1228,7 +1240,7 @@ impl Animator {
         let side = if right { 1.0 } else { -1.0 };
         let [th, sh, ft, _] = B::leg(side);
         let (ru, rl) = (self.rest.at(sh) - self.rest.at(th), self.rest.at(ft) - self.rest.at(sh));
-        let l = limb(self.frames.pos(th), p + Vec3::Y * self.shape.ankle, Vec3::new(side * 0.16, 0.5, -1.0), ru, rl, true);
+        let l = limb(self.frames.pos(th), p + Vec3::Y * self.shape.leg_at(side).ankle, Vec3::new(side * 0.16, 0.5, -1.0), ru, rl, true);
         let hips = self.frames.rot(B::Pelvis);
         let to = |a: &mut Quat, b: Quat| *a = a.slerp(b, w);
         to(&mut pose.rot[th.i()], hips.inverse() * l.upper);
@@ -1347,7 +1359,7 @@ impl Animator {
                     self.reach(q, &mut fr, side, Vec3::new(side * 4.6 * k, hy, -7.0 * k), 1.0, P::Out, 1.0, A::Tgt);
                     let fy = 2.0 * k + saw(c + 0.5 * i as f32 + 0.5) * 8.5 * k;
                     let [th, sh, ft, _] = B::leg(side);
-                    let l = limb(fr.pos(th), Vec3::new(side * 3.2 * k, fy + s.ankle, -3.4 * k), Vec3::new(side * 0.5, 0.1, -1.0), self.rest.at(sh) - self.rest.at(th), self.rest.at(ft) - self.rest.at(sh), true);
+                    let l = limb(fr.pos(th), Vec3::new(side * 3.2 * k, fy + s.leg_at(side).ankle, -3.4 * k), Vec3::new(side * 0.5, 0.1, -1.0), self.rest.at(sh) - self.rest.at(th), self.rest.at(ft) - self.rest.at(sh), true);
                     q.rot[th.i()] = fr.rot(B::Pelvis).inverse() * l.upper;
                     q.rot[sh.i()] = l.upper.inverse() * l.lower;
                     q.rot[ft.i()] = l.lower.inverse() * rx(-6.0);

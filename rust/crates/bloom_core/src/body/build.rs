@@ -33,6 +33,9 @@ pub struct PersonLook {
     /// An imported player skin, worn in place of shirt, trousers and shoes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guise: Option<Arc<Guise>>,
+    /// An android: the parts it is made of. Then nothing above has anything to say about flesh.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub droid: Option<Arc<crate::droid::form::Figure>>,
 }
 impl PersonLook {
     /// What is worn on a slot and can be seen: a skin takes the place of ordinary clothes.
@@ -78,9 +81,9 @@ fn side_of(p: i8) -> f32 {
     p as f32
 }
 
-struct Ctx<'a> {
-    s: &'a Shape,
-    rest: &'a Rest,
+pub(crate) struct Ctx<'a> {
+    pub s: &'a Shape,
+    pub rest: &'a Rest,
 }
 
 impl Ctx<'_> {
@@ -159,27 +162,12 @@ impl Ctx<'_> {
 
     /// Foot, ankle (row 0) to sole (row 4).
     fn foot(&self, side: f32, r: f32) -> Sec {
-        let s = self.s;
-        let a = s.leg(side, 25.0);
-        let t = (r / 4.0).clamp(0.0, 1.0);
-        let reach = [0.0, 0.06, 0.55, 1.0, 1.0];
-        let i = (r.floor() as usize).min(3);
-        let e = reach[i] + (reach[i + 1] - reach[i]) * (r - i as f32).clamp(0.0, 1.0);
-        Sec {
-            y: s.ankle * (1.0 - t),
-            cx: a.cx,
-            cz: 0.0,
-            hw: a.hw + (s.foot_w * 0.5 - a.hw) * e,
-            hf: a.hf + (s.foot_len * 0.64 - a.hf) * e,
-            hb: a.hb + (s.foot_len * 0.31 - a.hb) * e,
-            ch: 0.45 * s.s,
-            bu: 0.0,
-        }
+        self.s.foot(side, r)
     }
     fn w_foot(&self, side: f32, p: Vec3) -> W {
         let [_, _, f, t] = B::leg(side);
         let z = self.rest.at(t).z;
-        W::mix(f, t, ((z - p.z) / (1.2 * self.s.s) + 0.5).clamp(0.0, 1.0))
+        W::mix(f, t, ((z - p.z) / (1.2 * self.s.leg_at(side).s) + 0.5).clamp(0.0, 1.0))
     }
 }
 
@@ -204,6 +192,9 @@ fn thickness(d: &Def, s: f32) -> f32 {
 }
 
 pub fn build(p: &PersonLook) -> PersonMesh {
+    if let Some(f) = &p.droid {
+        return crate::droid::form::build(p, f);
+    }
     let mut s = Shape::new(&p.pheno, &p.cond);
     s.drape = Drape::of(|x| p.shown(x), &s);
     let rest = Rest::new(&s);
@@ -343,22 +334,23 @@ fn hand_mesh(b: &mut Builder, cx: &Ctx, sd: i8, [hand, fing, thumb]: [B; 3], l: 
     let (ox, oy) = l.at();
     let uv = |x: f32, y: f32| Vec2::new(ox as f32 + u.x + x, oy as f32 + u.y + y);
     let (wx, wz) = ((w.hw * 1.90 + t * 2.0).max(1.2), w.hf * 1.96 + t * 2.0);
-    let len = s.hand_len;
-    let x = side * s.shoulder_x;
+    let q = s.arm_at(side);
+    let (len, wrist, k) = (q.hand_len, q.wrist, q.s);
+    let x = side * q.x;
     // The palm continues the arm's box; the fingers taper it off.
-    b.slab(Vec3::new(x, s.wrist - len * 0.22, 0.0), Vec3::new(wx, len * 0.52, wz), Quat::IDENTITY, Vec2::new(0.94, 0.98), uv(4.3, 0.0), WHITE, &|_| W::one(hand));
+    b.slab(Vec3::new(x, wrist - len * 0.22, 0.0), Vec3::new(wx, len * 0.52, wz), Quat::IDENTITY, Vec2::new(0.94, 0.98), uv(4.3, 0.0), WHITE, &|_| W::one(hand));
     b.slab(
-        Vec3::new(x, s.wrist - len * 0.68, 0.0),
+        Vec3::new(x, wrist - len * 0.68, 0.0),
         Vec3::new(wx * 0.95, len * 0.46, wz * 0.97),
         Quat::IDENTITY,
         Vec2::new(0.90, 0.95),
         uv(4.3, 3.0),
         WHITE,
-        &|v| W::mix(hand, fing, ((s.wrist - len * 0.42 - v.y) / (0.12 * len)).clamp(0.0, 1.0)),
+        &|v| W::mix(hand, fing, ((wrist - len * 0.42 - v.y) / (0.12 * len)).clamp(0.0, 1.0)),
     );
     b.slab(
-        Vec3::new(x - side * 0.25 * s.s, s.wrist - len * 0.34, -wz * 0.5 - 0.12 * s.s),
-        Vec3::new(wx * 0.40, len * 0.42, 0.55 * s.s + t),
+        Vec3::new(x - side * 0.25 * k, wrist - len * 0.34, -wz * 0.5 - 0.12 * k),
+        Vec3::new(wx * 0.40, len * 0.42, 0.55 * k + t),
         Quat::from_rotation_x(-0.32),
         Vec2::splat(0.85),
         uv(4.3, 2.0),
@@ -397,7 +389,7 @@ fn second_skin(b: &mut Builder, cx: &Ctx, g: &Guise, gone: &dyn Fn(B) -> bool) {
     }
 }
 
-fn wear(b: &mut Builder, cx: &Ctx, g: &Garment, l: Layer, gone: &dyn Fn(B) -> bool, o: &Outfit) {
+pub(crate) fn wear(b: &mut Builder, cx: &Ctx, g: &Garment, l: Layer, gone: &dyn Fn(B) -> bool, o: &Outfit) {
     let s = cx.s;
     let k = s.s;
     let d = g.def();
@@ -599,7 +591,7 @@ fn band(b: &mut Builder, cx: &Ctx, r0: f32, r1: f32, t: f32, sw: Vec2) {
     }
 }
 
-fn extra(b: &mut Builder, cx: &Ctx, e: Extra, l: Layer, t: f32, show: bool) {
+pub(crate) fn extra(b: &mut Builder, cx: &Ctx, e: Extra, l: Layer, t: f32, show: bool) {
     let s = cx.s;
     let k = s.s;
     if !show {
@@ -669,7 +661,7 @@ fn extra(b: &mut Builder, cx: &Ctx, e: Extra, l: Layer, t: f32, show: bool) {
         Extra::Pads => {
             for side in [1.0f32, -1.0] {
                 let u = B::arm(side)[1];
-                let c = Vec3::new(side * (s.shoulder_x + 0.5 * k), s.shoulder - 0.4 * k, 0.0);
+                let c = Vec3::new(side * (s.arm_at(side).x + 0.5 * k), s.shoulder - 0.4 * k, 0.0);
                 b.cut(c, Vec3::new(5.0, 2.6, 5.6) * k, Quat::from_rotation_z(side * -0.22), Vec2::new(1.12, 1.08), Sw::Metal.uv(l), WHITE, &|_| W::one(u));
                 b.cut(c + Vec3::new(side * 0.3, -1.9, 0.0) * k, Vec3::new(4.6, 1.7, 5.2) * k, Quat::from_rotation_z(side * -0.12), Vec2::new(1.08, 1.05), Sw::Main.uv(l), [226; 4], &|_| W::one(u));
             }
@@ -741,10 +733,10 @@ fn extra(b: &mut Builder, cx: &Ctx, e: Extra, l: Layer, t: f32, show: bool) {
             // light-pipes stitched along the limbs
             for side in [1.0f32, -1.0] {
                 let [th, sh, ..] = B::leg(side);
-                let q = s.leg(side, 7.0);
-                b.cut(Vec3::new(q.cx + side * (q.hw + t + 0.35 * k), (s.hip + s.knee) * 0.5, 0.0), Vec3::new(0.35, (s.hip - s.knee) / k * 0.7, 0.5) * k, Quat::IDENTITY, Vec2::ONE, Sw::Glow.uv(l), WHITE, &|_| W::one(th));
+                let (q, g) = (s.leg(side, 7.0), s.leg_at(side));
+                b.cut(Vec3::new(q.cx + side * (q.hw + t + 0.35 * k), (g.hip + g.knee) * 0.5, 0.0), Vec3::new(0.35, (g.hip - g.knee) / k * 0.7, 0.5) * k, Quat::IDENTITY, Vec2::ONE, Sw::Glow.uv(l), WHITE, &|_| W::one(th));
                 let q = s.leg(side, 18.0);
-                b.cut(Vec3::new(q.cx + side * (q.hw + t + 0.45 * k), (s.knee + s.ankle) * 0.55, 0.2 * k), Vec3::new(0.35, (s.knee - s.ankle) / k * 0.5, 0.5) * k, Quat::IDENTITY, Vec2::ONE, Sw::Glow.uv(l), WHITE, &|_| W::one(sh));
+                b.cut(Vec3::new(q.cx + side * (q.hw + t + 0.45 * k), g.sole + (g.knee - g.sole + g.ankle) * 0.55, 0.2 * k), Vec3::new(0.35, (g.knee - g.sole - g.ankle) / k * 0.5, 0.5) * k, Quat::IDENTITY, Vec2::ONE, Sw::Glow.uv(l), WHITE, &|_| W::one(sh));
             }
         }
         Extra::Tag => {
@@ -812,21 +804,22 @@ fn shoes(b: &mut Builder, cx: &Ctx, g: &Garment, l: Layer, t: f32, gone: &dyn Fn
             b.loft(&rows(low, 26.0, 1.0), &|r| s.leg(side, r), &|r| t + lip * (1.0 - (r - low) * 0.5).clamp(0.0, 1.0) + if shaft { 0.12 * k } else { 0.0 }, &|r, _| cx.w_leg(side, r), l.uv(paint::unwrap(Part::Leg(sd))), None);
         }
         let f = cx.foot(side, 4.0);
+        let g = s.leg_at(side);
         let sole_w = |v: Vec3| cx.w_foot(side, v);
         if d.form == Form::Sandal {
-            for z in [-s.foot_len * 0.38, -s.foot_len * 0.05] {
-                b.cut(Vec3::new(f.cx, s.ankle * 0.55, z), Vec3::new(s.foot_w + 0.7 * k, 1.3 * k, 1.0 * k), Quat::IDENTITY, Vec2::ONE, Sw::Leather.uv(l), WHITE, &sole_w);
+            for z in [-g.foot_len * 0.38, -g.foot_len * 0.05] {
+                b.cut(Vec3::new(f.cx, g.sole + g.ankle * 0.55, z), Vec3::new(g.foot_w + 0.7 * k, 1.3 * k, 1.0 * k), Quat::IDENTITY, Vec2::ONE, Sw::Leather.uv(l), WHITE, &sole_w);
             }
         } else {
             b.loft(&rows(0.0, 4.0, 1.0), &|r| cx.foot(side, r), &|_| t, &|_, v| cx.w_foot(side, v), l.uv(paint::unwrap(Part::Foot(sd))), None);
         }
         // sole, split at the toe joint so it can bend
         let sole = |z0: f32, z1: f32, w: f32, h: f32, y: f32, b: &mut Builder| {
-            b.cut(Vec3::new(f.cx, y, (z0 + z1) * 0.5), Vec3::new(w, h, (z1 - z0).abs()), Quat::IDENTITY, Vec2::ONE, if d.form == Form::Clog { Sw::Leather } else { Sw::Sole }.uv(l), WHITE, &sole_w);
+            b.cut(Vec3::new(f.cx, g.sole + y, (z0 + z1) * 0.5), Vec3::new(w, h, (z1 - z0).abs()), Quat::IDENTITY, Vec2::ONE, if d.form == Form::Clog { Sw::Leather } else { Sw::Sole }.uv(l), WHITE, &sole_w);
         };
-        let (toe, heel) = (-s.foot_len * 0.64 - t - 0.2 * k, s.foot_len * 0.31 + t + 0.15 * k);
+        let (toe, heel) = (-g.foot_len * 0.64 - t - 0.2 * k, g.foot_len * 0.31 + t + 0.15 * k);
         let mid = cx.rest.at(B::leg(side)[3]).z;
-        let w = s.foot_w + 2.0 * t + 0.35 * k;
+        let w = g.foot_w + 2.0 * t + 0.35 * k;
         sole(toe, mid, w, 0.6 * k, 0.12 * k, b);
         sole(mid, heel, w, 0.6 * k, 0.12 * k, b);
         match d.form {
@@ -836,14 +829,14 @@ fn shoes(b: &mut Builder, cx: &Ctx, g: &Garment, l: Layer, t: f32, gone: &dyn Fn
                 sole(heel - 2.0 * k, heel - 1.0 * k, w, 1.2 * k, -0.1 * k, b);
             }
             Form::Sneaker => {
-                b.cut(Vec3::new(f.cx, s.ankle * 0.55, mid - 1.0 * k), Vec3::new(s.foot_w * 0.55, 1.0 * k, 2.4 * k), Quat::from_rotation_x(0.45), Vec2::ONE, Sw::White.uv(l), WHITE, &sole_w);
+                b.cut(Vec3::new(f.cx, g.sole + g.ankle * 0.55, mid - 1.0 * k), Vec3::new(g.foot_w * 0.55, 1.0 * k, 2.4 * k), Quat::from_rotation_x(0.45), Vec2::ONE, Sw::White.uv(l), WHITE, &sole_w);
             }
             _ => {}
         }
     }
 }
 
-fn hat_mesh(b: &mut Builder, s: &Shape, g: &Garment) {
+pub(crate) fn hat_mesh(b: &mut Builder, s: &Shape, g: &Garment) {
     let k = s.head_h / 13.0;
     let d = g.def();
     let w = |_: Vec3| W::one(B::Head);
@@ -932,7 +925,7 @@ fn hat_mesh(b: &mut Builder, s: &Shape, g: &Garment) {
     }
 }
 
-fn face_wear(b: &mut Builder, s: &Shape, g: &Garment) {
+pub(crate) fn face_wear(b: &mut Builder, s: &Shape, g: &Garment) {
     let k = s.head_h / 13.0;
     let l = Layer::Skin;
     let w = |_: Vec3| W::one(B::Head);
@@ -1485,6 +1478,7 @@ fn face_look(p: &PersonLook) -> FaceLook {
         // (whatever reaches round to the front of the head is painted there)
         marks: p.marks.iter().filter(|m| PART_LIST[m.part as usize % PART_LIST.len()] == Part::Head).copied().collect(),
         seed: p.seed,
+        mask: None,
     }
 }
 
@@ -1508,6 +1502,7 @@ impl PersonLook {
             marks: vec![],
             severed: vec![],
             guise: None,
+            droid: None,
         }
     }
 }
