@@ -2482,7 +2482,7 @@ pub fn tooth_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let ([z, y], lean) = (s.hand, 20.0);
     b.turned([0.0, y, z], [-lean, 0.0, 0.0], |b| {
         b.cube([0.0, y + 0.2, z], [2.9, 1.0, 3.9], l.trim);
-        b.cube([0.0, y - 2.3, z], [2.6, 4.8, 3.6], WHALE_IVORY).print(F::Sides, 0, 0, &["..1.", ".11.", ".11.", "hhhh"]);
+        b.cube([0.0, y - 2.3, z], [2.6, 4.8, 3.6], WHALE_IVORY).print(F::Sides, 0, 0, &["....", "h..h", "hhhh", ".hh."]);
         b.cube_r([0.0, y - 5.4, z - 0.35], [2.35, 2.8, 3.1], [16.0, 0.0, 0.0], WHALE_IVORY);
         b.cube_r([0.0, y - 7.0, z - 1.1], [1.9, 1.7, 2.2], [34.0, 0.0, 0.0], WHALE_IVORY);
         b.at.grip = b.spot([0.0, y - 2.9, z]);

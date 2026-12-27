@@ -80,16 +80,17 @@ fn flank(q: &Spot) -> Spot {
         _ => *q,
     }
 }
-/// The flank of a lock has something let into it already, and one drawing on another is none.
+/// The flank of a lock has something let into it already, and one drawing on another is none. And nobody draws on the edge of a
+/// board.
 fn taken(q: &Spot) -> bool {
-    q.slot == Slot::Frame && q.w < 12
+    q.slot == Slot::Frame && q.w < 12 || q.slot == Slot::Stock && q.h < 4
 }
 /// Flags in a row, six squares each and one between them, over something white. Two skins of it make the whole hoist: the first
 /// (`size` 0) has blue and red, the other yellow and blue. They must be `at` the same place.
 fn hoist(k: &Skin, q: &Spot) -> Ink {
     let s = q.s + (k.at * 35.0) as i32;
     let (n, x) = (s.div_euclid(7).rem_euclid(5), s.rem_euclid(7));
-    if x == 6 {
+    if x == 6 || taken(q) {
         return skin::LEAVE;
     }
     let f = flank(q);
@@ -112,6 +113,17 @@ fn hoist(k: &Skin, q: &Spot) -> Ink {
 }
 
 
+/// Rings go round. What looks forward or back has none, and the two halves of a crossbow look forward.
+fn ringed(k: &Skin, q: &Spot) -> Ink {
+    if q.way == Facing::End { skin::LEAVE } else { skin::stripes(k, q) }
+}
+/// The same, but none across whatever has been let into the lock.
+fn hooped(k: &Skin, q: &Spot) -> Ink {
+    if taken(q) { skin::LEAVE } else { ringed(k, q) }
+}
+fn settled(k: &Skin, q: &Spot) -> Ink {
+    if taken(q) || q.way == Facing::End { skin::LEAVE } else { skin::strewn(k, q) }
+}
 /// One band, `size` squares wide, that begins `at` of the way along.
 fn girdle(k: &Skin, q: &Spot) -> Ink {
     let x = q.along - k.at;
@@ -119,7 +131,7 @@ fn girdle(k: &Skin, q: &Spot) -> Ink {
 }
 /// Weed that stands up from the foot of every face, two squares to a stalk, and sways.
 fn weed(k: &Skin, q: &Spot) -> Ink {
-    if matches!(q.way, Facing::Top | Facing::Under | Facing::End) || flank(q).h < 3 {
+    if matches!(q.way, Facing::Top | Facing::Under | Facing::End) || flank(q).h < 3 || taken(q) {
         return skin::LEAVE;
     }
     let q = &flank(q);
@@ -146,7 +158,7 @@ fn backed(_: &Skin, q: &Spot) -> Ink {
 /// Braid: round the corners of what has corners, and across both ends of what is only long.
 fn laced(k: &Skin, q: &Spot) -> Ink {
     let q = &flank(q);
-    if taken(q) { skin::LEAVE } else if q.h >= 4 { skin::corners(k, q) } else { skin::one(q.w > 6 && q.h > 1 && !matches!(q.way, Facing::End) && (q.u == 1 || q.u == q.w - 2)) }
+    if taken(q) { skin::LEAVE } else if q.h >= 4 && q.w > 8 { skin::corners(k, q) } else { skin::one(q.w > 6 && q.h > 1 && !matches!(q.way, Facing::End) && (q.u == 1 || q.u == q.w - 2)) }
 }
 /// One row of a drawing, and which one depends on how high the face is: the first that goes on it, tallest first. (There is more
 /// that is three squares high on one of these guns than there is that is six.)
@@ -194,7 +206,7 @@ fn lamps(k: &Skin, q: &Spot) -> Ink {
     tallest(k, q, &[&["1.", "..", ".1"], &["1"]])
 }
 fn etched(k: &Skin, q: &Spot) -> Ink {
-    tallest(k, q, &[SCRIMSHAW, WAVES, GULLS, DASHES])
+    tallest(k, q, &[SCRIMSHAW, WAVES, RIPPLES, &["111.1."]])
 }
 fn paid_out(k: &Skin, q: &Spot) -> Ink {
     tallest(k, q, &[COIN, SMALL_CHANGE, &["3"]])
@@ -344,7 +356,7 @@ pub const COAT: Coat = Coat {
         Page { name: "anchor chain", weight: 1.0, least: 1, skin: |l, _| Skin::new(chained, l.trim, l.trim).gap(0.0).over(METAL) },
         Page { name: "gulls", weight: 0.8, least: 0, skin: |l, _| Skin::new(gulls, l.trim, l.trim).gap(2.0).over(METAL | WOOD) },
         Page { name: "points of the compass", weight: 0.9, least: 2, skin: |l, _| Skin::new(points, l.trim, l.accent).gap(1.0).over(METAL | WOOD) },
-        Page { name: "one for each whale", weight: 1.1, least: 0, skin: |l, d| Skin::new(skin::stripes, l.trim, l.trim).size(1.0).gap(*d.pick(&[4.0, 6.0])).over(METAL | DARK).only(skin::slot(Slot::Barrel) | skin::slot(Slot::Muzzle)) },
+        Page { name: "one for each whale", weight: 1.1, least: 0, skin: |l, d| Skin::new(ringed, l.trim, l.trim).size(1.0).gap(*d.pick(&[4.0, 6.0])).over(METAL | DARK).only(skin::slot(Slot::Barrel) | skin::slot(Slot::Muzzle)) },
         Page { name: "below the line", weight: 1.0, least: 0, skin: |l, d| Skin::new(laden, l.dark, l.trim).size(0.0).at(*d.pick(&[-1.0, 0.0])).over(METAL) },
         Page { name: "corners", weight: 1.0, least: 1, skin: |l, d| Skin::new(laced, l.trim, l.trim).size(d.range(2.0, 4.0)).over(METAL | WOOD) },
         Page { name: "strake", weight: 1.2, least: 0, skin: |l, d| Skin::new(strake, l.trim, l.accent).size(1.0).gap(*d.pick(&[0.0, 0.0, 2.0])).at(d.range(0.2, 0.5)).over(METAL) },
@@ -374,7 +386,7 @@ pub fn harbour_brass(d: &mut Dice) -> Look {
 /// Black all over, and bound in new string wherever it had come apart.
 pub fn tar_and_twine(d: &mut Dice) -> Look {
     let twine = MANILA.toned(d.range(1.0, 1.1), 0.95);
-    let turns = Skin::new(skin::stripes, twine, twine).size(2.0).gap(*d.pick(&[7.0, 9.0])).over(METAL).only(skin::slot(Slot::Barrel));
+    let turns = Skin::new(ringed, twine, twine).size(2.0).gap(*d.pick(&[7.0, 9.0])).over(METAL).only(skin::slot(Slot::Barrel));
     Look { metal: TARRED.toned(1.3, 1.0), dark: WET_TAR.toned(0.78, 1.0), trim: twine, wood: TEAK.toned(d.range(0.84, 0.94), 0.9), wrap: twine, blade: SEA_EDGE.toned(0.85, 0.9), accent: BOTTOM_RED, glow: LAMP, skin: [turns, Skin::none()], ..BARE }
 }
 /// White, black at the tips, and the head the colour of straw.
@@ -389,7 +401,7 @@ pub fn the_captains_own(d: &mut Dice) -> Look {
 }
 /// There is no light down there but what one brings.
 pub fn from_deep_water(d: &mut Dice) -> Look {
-    let lamps = Skin::new(lamps, ANGLER, ANGLER).gap(*d.pick(&[3.0, 4.0])).over(METAL);
+    let lamps = Skin::new(lamps, ANGLER, ANGLER).gap(*d.pick(&[2.0, 3.0])).over(METAL);
     Look { metal: DEEP.turned(d.range(-8.0, 10.0)).toned(1.12, 1.1), dark: WET_TAR.toned(0.7, 1.0), trim: SEA_GREEN.toned(1.15, 0.8), wood: SEA_DRIFT.toned(0.66, 1.3), wrap: DOGFISH.toned(0.9, 1.2), blade: FOLDED, accent: ANGLER, glow: ANGLER, skin: [lamps, Skin::none()], ..BARE }
 }
 
@@ -397,18 +409,18 @@ pub fn from_deep_water(d: &mut Dice) -> Look {
 
 /// Black above, red below, and a white line where the water is supposed to stop.
 pub fn waterline(d: &mut Dice) -> Look {
-    let below = Skin::new(laden, BOTTOM_RED, GANNET).size(0.0).at(*d.pick(&[-1.0, 0.0, 0.0])).over(METAL | DARK);
-    Look { metal: WET_TAR.toned(1.35, 0.8), dark: WET_TAR.toned(0.72, 0.8), trim: HOOPS.toned(0.62, 0.8).stained(0x9AA0A4, 0.42), wood: TEAK, wrap: TARRED_CORD, blade: SEA_EDGE, accent: BOTTOM_RED, glow: LAMP, skin: [below, Skin::none()], ..BARE }
+    let below = Skin::new(laden, BOTTOM_RED, GANNET).size(0.0).at(*d.pick(&[-1.0, 0.0, 0.0])).over(METAL);
+    Look { metal: WET_TAR.toned(1.35, 0.8), dark: WET_TAR.toned(0.72, 0.8), trim: HOOPS.toned(0.62, 0.8).stained(0x9AA0A4, 0.42), wood: TEAK, wrap: TARRED_CORD, blade: HOOPS.toned(1.7, 0.8).clump(2.4), accent: BOTTOM_RED, glow: LAMP, skin: [below, Skin::none()], ..BARE }
 }
 /// His mother knitted it, and every village has another row.
 pub fn fishermans_jersey(d: &mut Dice) -> Look {
-    let rows = Skin::new(skin::stripes, SEA_WOOL, SEA_WOOL).size(1.0).gap(*d.pick(&[2.0, 3.0])).over(METAL);
-    Look { metal: SEA_NAVY.toned(d.range(0.95, 1.1), 1.0).weave(Weave::Plain), dark: SEA_NAVY.toned(0.5, 0.7), trim: SEA_WOOL, wood: SEA_DRIFT, wrap: SEA_WOOL.toned(0.85, 0.9).weave(Weave::Twill), blade: SEA_EDGE, accent: FLAG_RED, glow: LAMP, skin: [rows, Skin::none()], ..BARE }
+    let rows = Skin::new(hooped, SEA_WOOL, SEA_WOOL).size(1.0).gap(*d.pick(&[2.0, 3.0])).over(METAL);
+    Look { metal: SEA_NAVY.toned(d.range(0.95, 1.1), 1.0).weave(Weave::Plain), dark: SEA_NAVY.toned(0.5, 0.7), trim: SEA_WOOL, wood: SEA_DRIFT, wrap: SEA_WOOL.toned(0.85, 0.9).weave(Weave::Twill), blade: HERRING.toned(0.84, 0.8).weave(Weave::Plain).clump(2.4), accent: FLAG_RED, glow: LAMP, skin: [rows, Skin::none()], ..BARE }
 }
 /// White, with red rings, so that nobody can say they had not seen it.
 pub fn lighthouse(d: &mut Dice) -> Look {
-    let rings = Skin::new(skin::stripes, FLAG_RED, FLAG_RED).size(5.0).gap(5.0).at(d.f()).over(METAL | WOOD);
-    Look { metal: GANNET.toned(1.04, 0.9), dark: WET_TAR, trim: HOOPS.toned(1.1, 1.0), wood: GANNET.toned(0.84, 1.0), wrap: TARRED_CORD, blade: EDGE, accent: FLAG_YELLOW, glow: LAMP, skin: [rings, Skin::none()], ..BARE }
+    let rings = Skin::new(ringed, FLAG_RED, FLAG_RED).size(5.0).gap(5.0).at(d.f()).over(METAL | WOOD);
+    Look { metal: GANNET.toned(1.04, 0.9), dark: WET_TAR, trim: HOOPS.toned(1.1, 1.0), wood: GANNET.toned(0.84, 1.0), wrap: TARRED_CORD, blade: GANNET.toned(0.92, 0.9), accent: FLAG_YELLOW, glow: LAMP, skin: [rings, Skin::none()], ..BARE }
 }
 /// Hoisted all together, and nobody has ever found out what it says.
 pub fn signal_flags(d: &mut Dice) -> Look {
@@ -419,7 +431,7 @@ pub fn signal_flags(d: &mut Dice) -> Look {
 /// Three years out, nothing to do, and a whale's tooth.
 pub fn scrimshaw(d: &mut Dice) -> Look {
     let done = Skin::new(etched, BALEEN, BALEEN).gap(d.int(0, 1) as f32).over(METAL);
-    Look { metal: WHALE_IVORY.toned(d.range(0.95, 1.03), 1.0), dark: BALEEN, trim: BALEEN.toned(1.5, 1.4), wood: MAHOGANY.toned(1.05, 0.9), wrap: TARRED_CORD, blade: EDGE, accent: SEALING_WAX, glow: LAMP, skin: [done, Skin::none()], ..BARE }
+    Look { metal: WHALE_IVORY.toned(d.range(0.95, 1.03), 1.0), dark: BALEEN, trim: BALEEN.toned(1.5, 1.4), wood: MAHOGANY.toned(1.05, 0.9), wrap: TARRED_CORD, blade: WHALE_IVORY, accent: SEALING_WAX, glow: LAMP, skin: [done, Skin::none()], ..BARE }
 }
 /// Black as soot, with a white rump. It is said that they do not come ashore.
 pub fn storm_petrel(d: &mut Dice) -> Look {
@@ -429,11 +441,11 @@ pub fn storm_petrel(d: &mut Dice) -> Look {
 /// It lay on a reef for eleven years, and the reef had begun with it.
 pub fn grown_over(d: &mut Dice) -> Look {
     let coral = SEA_CORAL.turned(d.range(-14.0, 10.0));
-    Look { metal: coral, dark: DEEP, trim: SEA_SAND.toned(1.08, 0.8), wood: SEA_DRIFT, wrap: DOGFISH, blade: SEA_EDGE, accent: PEARL, glow: ANGLER, ..BARE }
+    Look { metal: coral, dark: DEEP, trim: SEA_SAND.toned(1.08, 0.8), wood: SEA_DRIFT, wrap: DOGFISH, blade: PEARL, accent: PEARL, glow: ANGLER, ..BARE }
 }
 pub fn kelp(d: &mut Dice) -> Look {
-    let fronds = Skin::new(weed, KELP.toned(0.62, 1.1), KELP_BLADDER).size(2.0).gap(3.0).over(METAL | WOOD);
-    Look { metal: KELP.turned(d.range(-10.0, 12.0)).toned(1.12, 1.0), dark: TARRED, trim: KELP_BLADDER, wood: TEAK.toned(0.62, 0.8), wrap: TARRED_CORD, blade: SEA_EDGE, accent: BARNACLE, glow: LAMP, skin: [fronds, Skin::none()], ..BARE }
+    let fronds = Skin::new(weed, KELP.toned(0.62, 1.1), KELP_BLADDER).size(2.0).gap(3.0).over(METAL);
+    Look { metal: KELP.turned(d.range(-10.0, 12.0)).toned(1.12, 1.0), dark: TARRED, trim: KELP_BLADDER, wood: TEAK.toned(0.62, 0.8), wrap: TARRED_CORD, blade: SEA_GREEN.toned(0.86, 0.9).turned(-14.0), accent: BARNACLE, glow: LAMP, skin: [fronds, Skin::none()], ..BARE }
 }
 /// Silver below, for whatever looks up, and blue above, for whatever looks down.
 pub fn herring(d: &mut Dice) -> Look {
@@ -442,26 +454,26 @@ pub fn herring(d: &mut Dice) -> Look {
 }
 /// She was sighted twice, both times by the same man.
 pub fn ghost_ship(d: &mut Dice) -> Look {
-    let light = Skin::new(skin::cracks, GHOST_LIGHT, GHOST_LIGHT).size(d.range(8.0, 11.0)).over(METAL | WOOD);
-    Look { metal: GHOST.turned(d.range(-8.0, 8.0)), dark: GHOST_WOOD.toned(0.6, 0.8), trim: GHOST_WOOD.toned(0.95, 1.0).weave(Weave::Plain), wood: GHOST_WOOD, wrap: SAILCLOTH.stained(0x8FA898, 0.45).weave(Weave::Wrap), blade: OLD_SILVER, accent: GHOST_LIGHT, glow: GHOST_LIGHT, skin: [light, Skin::none()], ..BARE }
+    let light = Skin::new(skin::cracks, GHOST_LIGHT, GHOST_LIGHT).size(d.range(8.0, 11.0)).over(METAL);
+    Look { metal: GHOST.turned(d.range(-8.0, 8.0)), dark: GHOST_WOOD.toned(0.6, 0.8), trim: GHOST_WOOD.toned(0.95, 1.0).weave(Weave::Plain), wood: GHOST_WOOD, wrap: TARRED_CORD.stained(0x2E3E3A, 0.5), blade: GHOST.toned(1.08, 0.8).sheen(0.5), accent: GHOST_LIGHT, glow: GHOST_LIGHT, skin: [light, Skin::none()], ..BARE }
 }
 /// Staves and hoops. Whoever puts his ear to it says that there is still some in it.
 pub fn rum_ration(d: &mut Dice) -> Look {
-    let hoops = Skin::new(skin::stripes, HOOPS, HOOPS).size(1.0).gap(*d.pick(&[5.0, 6.0])).over(METAL | WOOD);
-    Look { metal: STAVES.toned(d.range(1.0, 1.12), 1.0), dark: HOOPS.toned(0.75, 0.8), trim: HOOPS.toned(1.4, 0.9), wood: STAVES.toned(0.72, 0.9), wrap: MANILA, blade: SEA_EDGE, accent: FLAG_RED, glow: LAMP, skin: [hoops, Skin::none()], ..BARE }
+    let hoops = Skin::new(hooped, HOOPS, HOOPS).size(1.0).gap(*d.pick(&[5.0, 6.0])).over(METAL | WOOD);
+    Look { metal: STAVES.toned(d.range(1.0, 1.12), 1.0), dark: HOOPS.toned(0.75, 0.8), trim: HOOPS.toned(1.4, 0.9), wood: STAVES.toned(0.72, 0.9), wrap: MANILA, blade: EDGE, accent: FLAG_RED, glow: LAMP, skin: [hoops, Skin::none()], ..BARE }
 }
 pub fn gone_aground(d: &mut Dice) -> Look {
-    let limpets = Skin::new(skin::strewn, BARNACLE, BARNACLE).rows(LIMPETS).size(3.0).gap(3.0).at(d.range(0.6, 0.75)).over(METAL);
-    Look { metal: AGROUND.toned(d.range(0.92, 1.06), 1.0), dark: TARRED, trim: SEA_GREEN.toned(0.95, 0.9), wood: SEA_DRIFT, wrap: TARRED_CORD, blade: EDGE_RUST, accent: BARNACLE, glow: LAMP, skin: [limpets, Skin::none()], ..BARE }
+    let limpets = Skin::new(settled, BARNACLE, BARNACLE).rows(LIMPETS).size(3.0).gap(2.0).at(d.range(0.62, 0.8)).over(METAL);
+    Look { metal: AGROUND.toned(d.range(0.92, 1.06), 1.0), dark: TARRED, trim: SEA_GREEN.toned(0.95, 0.9), wood: SEA_DRIFT, wrap: TARRED_CORD, blade: AGROUND.toned(0.92, 0.9), accent: BARNACLE, glow: LAMP, skin: [limpets, Skin::none()], ..BARE }
 }
 /// Yellow, so that they can find you, and it has been needed.
 pub fn oilskin(d: &mut Dice) -> Look {
-    Look { metal: OILSKIN.turned(d.range(-7.0, 5.0)), dark: WET_TAR, trim: WET_TAR.toned(1.45, 0.8), wood: TARRED.toned(0.9, 0.9), wrap: TARRED_CORD, blade: SEA_EDGE, accent: GANNET, glow: LAMP, ..BARE }
+    Look { metal: OILSKIN.turned(d.range(-7.0, 5.0)), dark: WET_TAR, trim: WET_TAR.toned(1.45, 0.8), wood: TARRED.toned(0.9, 0.9), wrap: TARRED_CORD, blade: WET_TAR.toned(1.6, 0.8).clump(2.4), accent: GANNET, glow: LAMP, ..BARE }
 }
 /// Plates of it, nailed on, and green as far up as she sat in the water.
 pub fn copper_bottomed(d: &mut Dice) -> Look {
     let sat = Skin::new(laden, SHEATH_GREEN, SHEATH_GREEN.toned(1.25, 0.8)).size(1.0).at(*d.pick(&[-1.0, 0.0])).over(METAL);
-    Look { metal: SHEATHING, dark: TARRED, trim: SHEATHING.toned(1.3, 0.85).weave(Weave::Plain), wood: SEA_DRIFT.toned(0.7, 0.8), wrap: TARRED_CORD, blade: EDGE, accent: SHEATH_GREEN.weave(Weave::Plain), glow: LAMP, skin: [sat, Skin::none()], ..BARE }
+    Look { metal: SHEATHING, dark: TARRED, trim: SHEATHING.toned(1.3, 0.85).weave(Weave::Plain), wood: SEA_DRIFT.toned(0.7, 0.8), wrap: TARRED_CORD, blade: SHEATHING.toned(0.95, 1.0).weave(Weave::Plain).clump(2.4), accent: SHEATH_GREEN.weave(Weave::Plain), glow: LAMP, skin: [sat, Skin::none()], ..BARE }
 }
 /// One end was in the pot when the boat was called out.
 pub fn half_boiled(d: &mut Dice) -> Look {
@@ -470,10 +482,10 @@ pub fn half_boiled(d: &mut Dice) -> Look {
 }
 /// Glass, cork and wax: the letter was addressed to somebody else.
 pub fn sea_post(d: &mut Dice) -> Look {
-    Look { metal: SEA_GLASS.turned(d.range(-12.0, 14.0)), dark: SEA_GLASS.toned(0.42, 0.8).weave(Weave::Plain), trim: CORKWOOD, wood: CORKWOOD.toned(0.9, 1.0), wrap: MANILA, blade: SILVER, accent: SEALING_WAX.toned(1.15, 1.0), glow: LAMP, ..BARE }
+    Look { metal: SEA_GLASS.turned(d.range(-12.0, 14.0)), dark: SEA_GLASS.toned(0.42, 0.8).weave(Weave::Plain), trim: CORKWOOD, wood: CORKWOOD.toned(0.9, 1.0), wrap: MANILA, blade: SEA_GLASS.weave(Weave::Plain).toned(1.1, 0.9).clump(2.4), accent: SEALING_WAX.toned(1.15, 1.0), glow: LAMP, ..BARE }
 }
 /// Out of a chest, and what was in it.
 pub fn pieces_of_eight(d: &mut Dice) -> Look {
     let coins = Skin::new(paid_out, PIECES, PIECES).gap(*d.pick(&[1.0, 2.0])).over(METAL);
-    Look { metal: WET_TAR.toned(1.35, 0.7), dark: WET_TAR.toned(0.7, 0.7), trim: PIECES, wood: MAHOGANY.toned(0.85, 1.0), wrap: SEALING_WAX.weave(Weave::Wrap), blade: SILVER, accent: *d.pick(&[SEALING_WAX.toned(1.35, 1.2), SEA_GLASS.toned(1.05, 1.2), FLAG_BLUE]), glow: LAMP, skin: [coins, Skin::none()], ..BARE }
+    Look { metal: WET_TAR.toned(1.35, 0.7), dark: WET_TAR.toned(0.7, 0.7), trim: PIECES, wood: MAHOGANY.toned(0.85, 1.0), wrap: SEALING_WAX.weave(Weave::Wrap), blade: PIECES.clump(2.4), accent: *d.pick(&[SEALING_WAX.toned(1.35, 1.2), SEA_GLASS.toned(1.05, 1.2), FLAG_BLUE]), glow: LAMP, skin: [coins, Skin::none()], ..BARE }
 }

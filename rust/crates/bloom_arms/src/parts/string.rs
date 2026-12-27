@@ -2142,7 +2142,7 @@ pub fn jawbone_prod(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let new = b.faces.len();
     let l = b.look;
     let z = s.nose + 1.8;
-    let bone = l.accent.toned(0.95, 1.0);
+    let bone = WHALE_IVORY;
     let shape = [[0.0, 0.0, 0.0, 3.6, 2.9], [0.2, -0.5, 0.0, 3.7, 2.7], [0.46, 0.5, 0.2, 3.2, 2.2], [0.72, 2.8, 0.5, 2.6, 1.8], [0.92, 5.2, 0.8, 2.0, 1.5], [1.0, 5.8, 0.9, 1.7, 1.4]];
     let runs = prod(b, s, [z, -1.0], &shape, 4, half_span(k, 1.0), bone, l.wrap, |i, c| if i == 1 { c.print(F::Top, 1, 1, &["g.g.g"]); });
     b.cube([0.0, -1.0, z], [s.wide + 0.8, 3.8, 3.0], bone);
@@ -2664,7 +2664,7 @@ pub fn shagreen_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let new = b.faces.len();
     let l = b.look;
     let ([z, y], lean) = (s.hand, 16.0 + k.whim[2] * 5.0);
-    let skin = DOGFISH;
+    let skin = l.wrap.weave(Weave::Pebble);
     b.turned([0.0, y, z], [-lean, 0.0, 0.0], |b| {
         chain(b, [1.0, 0.0, 0.0], &[stop([0.0, y + 0.8, z], 2.7, 3.4), stop([0.0, y - 3.4, z], 3.0, 3.8), stop([0.0, y - 7.2, z + 0.4], 2.7, 3.9)], skin, |i, c| if i == 0 { c.print(F::Sides, 0, 1, &["c", ".", ".", "c"]); });
         b.cube([0.0, y - 7.5, z + 0.4], [3.2, 1.3, 4.4], l.trim);
