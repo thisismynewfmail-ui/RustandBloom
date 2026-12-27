@@ -1277,14 +1277,18 @@ impl Stage {
             self.drift(a, want, dt);
             return;
         }
-        if let Some((v, till)) = a.leap {
+        if let Some((v, from, till)) = a.leap {
             // in mid-air, or as good as
-            if self.time < till {
+            if self.time >= till {
+                a.leap = None;
+            } else if self.time >= from {
+                if self.time < from + dt {
+                    a.vel.y = 2.4;
+                }
                 a.act = Act::None;
                 self.drift(a, v, dt);
                 return;
             }
-            a.leap = None;
         }
         let react = a.react;
         if a.bound == Bound::Led && !matches!(react, React::Held { .. } | React::Down { .. } | React::Fight { .. }) {

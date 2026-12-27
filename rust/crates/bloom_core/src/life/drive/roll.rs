@@ -738,9 +738,10 @@ impl Stage {
             // with one's back to it there is only the sound of it to go by, and that comes late; a
             // battery makes hardly any
             let to = Vec3::new(s.at.x - p.x, 0.0, s.at.y - p.y).normalize_or_zero();
-            if dir_of(a.yaw).dot(to) < -0.15 {
+            let behind = dir_of(a.yaw).dot(to) < -0.15;
+            if behind {
                 let quiet = self.soc.fleet.get(s.id).is_some_and(|v| v.electric() || !v.spec().motor()) as u8 as f32;
-                if t > 0.08 + 0.85 * hash01(who as u64 ^ 0xEA2, &[(now * 0.4) as i64]) * (1.0 - 0.3 * quiet) {
+                if t > 0.9 * (1.0 + 8.0 / s.speed.max(3.0)) * hash01(who as u64 ^ 0xEA2, &[(now * 0.4) as i64]) * (1.0 - 0.3 * quiet) {
                     continue;
                 }
             }
@@ -770,9 +771,9 @@ impl Stage {
             let d = road::right(s.dir) * k;
             let need = s.half.x + 0.75 - side.abs();
             let quick = (need / t.max(0.25)).clamp(2.2, 4.0 - slow.min(1.2));
-            a.leap = Some((Vec3::new(d.x, 0.0, d.y) * quick, now + (need / quick).clamp(0.2, 0.7)));
-            a.vel.y = 2.4;
-            a.vel += Vec3::new(d.x, 0.0, d.y) * quick * 0.8;
+            // it takes a moment to understand, and another to get one's feet to move
+            let from = now + 0.16 + 0.20 * behind as u8 as f32 + 0.16 * r + slow * 0.25;
+            a.leap = Some((Vec3::new(d.x, 0.0, d.y) * quick, from, from + (need / quick).clamp(0.2, 0.75)));
             a.halt();
             if s.speed > 6.0 && r > 0.6 && a.say.is_none() {
                 let to = self.soc.fleet.get(s.id).map_or(0, |v| v.crew[0]);

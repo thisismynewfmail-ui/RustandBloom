@@ -256,8 +256,8 @@ pub struct Live {
     // ---- wheels (`drive`)
     /// sitting in something: which, and in which seat
     pub ride: Option<(u32, u8)>,
-    /// jumping out of the way: how fast, and until when
-    pub leap: Option<(Vec3, f32)>,
+    /// jumping out of the way: how fast, from when, and until when
+    pub leap: Option<(Vec3, f32, f32)>,
     /// when they will next look out for traffic
     pub leap_t: f32,
 }

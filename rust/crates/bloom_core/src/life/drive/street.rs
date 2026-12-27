@@ -183,7 +183,10 @@ fn road_with(n: usize, at: impl Fn(usize) -> (Vec3, f32)) -> (Stage, Vec<Id>) {
         let k = st.live.len();
         st.soc.live.insert(*id);
         st.soc.p_mut(*id).at = p.into();
-        st.live.push(Some(Box::new(Live::new(*id, p, yaw, 1.6, 3 + i as u64))));
+        let mut a = Live::new(*id, p, yaw, 1.6, 3 + i as u64);
+        // (taken up with something else, over there)
+        a.react = crate::life::live::React::Gawk { at: p + crate::life::live::dir_of(yaw) * 20.0, who: 0, t: 60.0 };
+        st.live.push(Some(Box::new(a)));
         st.at.insert(*id, k);
     }
     (st, v)
@@ -206,14 +209,14 @@ fn drives_down_it(st: &mut Stage, make: Make, z: f32, speed: f32) -> Vid {
 fn whoever_is_run_over_is_hurt_and_somebody_saw_it() {
     // four abreast with their backs to it, and two on the pavement looking on
     let (mut st, who) = road_with(6, |i| if i < 4 { (Vec3::new(-0.9 + i as f32 * 0.9, 64.0, -30.0), 0.0) } else { (Vec3::new(if i == 4 { 6.5 } else { -6.0 }, 64.0, -27.0), if i == 4 { 1.57 } else { -1.57 }) });
-    let id = drives_down_it(&mut st, Make::Estate, -14.0, 17.0);
+    let id = drives_down_it(&mut st, Make::Estate, -20.0, 18.0);
     let before: Vec<f32> = who.iter().map(|i| st.soc.p(*i).body.health()).collect();
     let mut loud = false;
     for k in 0..80 {
         st.tick(0.05);
         if std::env::var("TALK").is_ok() && k % 8 == 0 {
             let v = st.soc.fleet.get(id).expect("there it is");
-            println!("{:.1} {:.1} {:?} {:?} {:?}", v.pos, v.m.vel, v.crew[0], v.want, who.iter().filter_map(|i| st.get(*i)).map(|a| (a.pos * 10.0).round() / 10.0).collect::<Vec<_>>());
+            println!("{:.1} {:.1} {:?}", v.pos, v.m.vel, who.iter().filter_map(|i| st.get(*i)).map(|a| (a.pos * 10.0).round() / 10.0).collect::<Vec<_>>());
         }
         loud |= st.events.iter().any(|e| matches!(e, crate::life::stage::Event::Sound { name: "crash", .. }));
         st.events.clear();
