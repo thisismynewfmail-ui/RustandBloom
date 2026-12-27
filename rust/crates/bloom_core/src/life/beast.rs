@@ -1292,7 +1292,8 @@ mod tests {
         assert_eq!(st.beast(hare).expect("there").owner, PLAYER);
     }
 
-    /// Whoever sent it and whatever it is: no teeth in a child. Somebody grown, standing in the same place, is bitten.
+    /// Whoever sent it and whatever it is: no teeth in a child. In somebody grown, standing in the same place, they land,
+    /// whatever he has on: a thick coat may keep them out of him, and that is the coat's doing and not this rule's.
     #[test]
     fn nothing_bites_a_child() {
         let mut st = Stage::new(world(5), field());
@@ -1309,6 +1310,7 @@ mod tests {
         step(&mut st, 1);
         // (whoever is not there cannot be bitten, and that would prove nothing)
         assert!(st.shade(man).is_some() && st.shade(kid).is_some());
+        let mut through = 0;
         for k in [WOLF, BEAR, LION, CROCODILE, VIPER, SHARK, RASPER, TICK, LANCET, PITJAW, CYST_SOW, HOUND, SUTURE] {
             let b = st.spawn(k, Vec3::new(3.0, 64.0, 3.0), 7);
             let mut c = st.beast(b).expect("just made").clone();
@@ -1316,11 +1318,31 @@ mod tests {
                 st.soc.p_mut(who).body = Default::default();
                 let whole = st.soc.p(who).body.clone();
                 (c.cool, c.urge) = (0.0, Urge::Hunt(who));
+                st.events.clear();
                 st.bite(&mut c, who, Vec3::X);
+                let landed = st.events.iter().any(|e| matches!(e, Event::Strike { who: w, .. } if *w == who));
                 let hurt = st.soc.p(who).body != whole;
-                assert_eq!(hurt, who == man, "{} and {}", kind(k).name, if who == man { "somebody grown" } else { "a child" });
-                assert!(who == man || !matches!(c.urge, Urge::Hunt(_) | Urge::Stalk(_)), "{} is still after it", kind(k).name);
+                if who == man {
+                    assert!(landed, "{} has no teeth", kind(k).name);
+                    through += hurt as u32;
+                } else {
+                    assert!(!landed && !hurt, "{} bit a child", kind(k).name);
+                    assert!(!matches!(c.urge, Urge::Hunt(_) | Urge::Stalk(_)), "{} is still after it", kind(k).name);
+                    assert!(!st.soc.p(who).memory.iter().any(|m| m.act == Deed::Beast && m.to == who));
+                }
             }
+        }
+        assert!(through > 0, "nothing with teeth can hurt anybody");
+        // and not by the long way round either: hungry, and sent after nobody but the child
+        st.soc.p_mut(kid).body = Default::default();
+        for k in [WOLF, LION, RASPER, HOUND] {
+            let b = st.spawn(k, Vec3::new(2.4, 64.0, 3.0), 9);
+            let c = st.beast_mut(b).expect("just made");
+            (c.fed, c.urge) = (0.0, Urge::Hunt(kid));
+        }
+        for _ in 0..240 {
+            step(&mut st, 1);
+            assert!(st.soc.p(kid).body.wounds.is_empty(), "the child is hurt");
         }
     }
 
