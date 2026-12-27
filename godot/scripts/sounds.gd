@@ -36,7 +36,7 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_flat.append(p)
-	for n in ["wind", "rain", "crickets", "murmur", "machine", "heart"]:
+	for n in ["wind", "sand", "rain", "crickets", "murmur", "machine", "heart"]:
 		var p := AudioStreamPlayer.new()
 		p.bus = "World"
 		p.volume_db = -60.0
@@ -176,6 +176,7 @@ func _air(dt: float) -> void:
 		a = game.world.air()
 	var open: float = a.get("open", 0.0)
 	_bed("wind", clampf(a.get("wind", 0.0) * 0.05, 0.0, 0.8) * (0.25 + 0.75 * open), dt)
+	_bed("sand", clampf(a.get("dust", 0.0) * 1.1 - 0.1, 0.0, 0.9) * (0.2 + 0.8 * open), dt)
 	_bed("rain", clampf(a.get("rain", 0.0) * 1.1, 0.0, 0.9) * (0.3 + 0.7 * open), dt)
 	_bed("crickets", a.get("crickets", 0.0) * open * 0.5, dt)
 	_bed("murmur", clampf(a.get("crowd", 0.0) * 0.05, 0.0, 0.5), dt)

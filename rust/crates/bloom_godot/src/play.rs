@@ -1682,7 +1682,7 @@ impl BloomWorld {
             .into_iter()
             .map(|(i, can)| {
                 let r = &RECIPES[i];
-                let need: VarArray = r.take.iter().map(|(id, n)| vdict! { "id" => *id as i64, "n" => *n as i64, "name" => item::def(*id).name, "have" => bag.count(*id) as i64 }.to_variant()).collect();
+                let need: VarArray = r.take.iter().map(|(id, n)| vdict! { "id" => *id as i64, "n" => *n as i64, "name" => item::def(*id).name, "have" => bag.enough(*id) as i64 }.to_variant()).collect();
                 vdict! { "index" => i as i64, "id" => r.make.0 as i64, "name" => item::def(r.make.0).name, "n" => r.make.1 as i64, "need" => &need, "can" => can, "secs" => r.secs, "skill" => r.skill.name() }.to_variant()
             })
             .collect()

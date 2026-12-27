@@ -1181,15 +1181,15 @@ impl Stage {
     /// Everything a bench offers, and whether the bag can supply it.
     pub fn recipes(&self, bench: block::Id) -> Vec<(usize, bool)> {
         let bag = &self.soc.p(PLAYER).bag;
-        RECIPES.iter().enumerate().filter(|(_, r)| r.station == bench || r.station == 0 && bench == 0).map(|(i, r)| (i, r.take.iter().all(|(id, n)| bag.count(*id) >= *n as u32))).collect()
+        RECIPES.iter().enumerate().filter(|(_, r)| r.station == bench || r.station == 0 && bench == 0).map(|(i, r)| (i, r.take.iter().all(|(id, n)| bag.enough(*id) >= *n as u32))).collect()
     }
     pub fn make(&mut self, recipe: usize) -> bool {
         let Some(r) = RECIPES.get(recipe) else { return false };
-        if !r.take.iter().all(|(id, n)| self.soc.p(PLAYER).bag.count(*id) >= *n as u32) {
+        if !r.take.iter().all(|(id, n)| self.soc.p(PLAYER).bag.enough(*id) >= *n as u32) {
             return false;
         }
         for (id, n) in r.take {
-            self.me().bag.take(*id, *n);
+            self.me().bag.spend(*id, *n);
         }
         let skill = self.me().skill(r.skill);
         let g = if r.station == 0 { 0.0 } else { self.at_bench.map_or(0, |c| self.grade(c)) as f32 };
@@ -1216,7 +1216,10 @@ impl Stage {
         if have.is_empty() {
             return None;
         }
-        RECIPES.iter().position(|r| r.station == 0 && r.take.len() == have.len() && r.take.iter().all(|(i, n)| have.iter().any(|h| h.0 == *i && h.1 >= *n as u32)))
+        // (the largest thing it could be: a log less, and it might have been something smaller)
+        let fits = |r: &&item::Recipe| r.station == 0 && r.take.len() == have.len() && r.take.iter().all(|(i, n)| have.iter().any(|h| item::will_do(*i, h.0) && h.1 >= *n as u32));
+        let best = RECIPES.iter().filter(fits).max_by_key(|r| (r.take.iter().all(|(i, _)| have.iter().any(|h| h.0 == *i)), r.take.iter().map(|t| t.1).sum::<u16>()))?;
+        RECIPES.iter().position(|r| std::ptr::eq(r, best))
     }
 
     /// Cut and sew a garment at a tailor's table.
