@@ -2,12 +2,13 @@
 //! blocks, still stepped and square, with forests and skylines standing on it.
 
 use super::block::*;
-use super::flora::Tree;
+use super::flora::Far;
 use super::gen::{Generator, LATTICE};
 use super::map::*;
 use super::tex;
 use crate::color::Rgb;
 use crate::rng::hash01;
+use std::sync::OnceLock;
 
 /// Vertex classes the far shader understands.
 pub const PLAIN: u8 = 0;
@@ -188,9 +189,17 @@ pub fn build(g: &Generator, level: usize, tx: i32, tz: i32) -> FarMesh {
         }
     }
     trees(g, level, ox, oz, &mut m);
+    let mut v = Vec::new();
+    for w in g.map.sights(ox, oz, ox + size - 1, oz + size - 1) {
+        // each landmark is drawn by the one tile its middle stands in
+        if (ox..ox + size).contains(&w.x) && (oz..oz + size).contains(&w.z) {
+            super::wonders::outline(&g.map, w, &mut v);
+        }
+    }
     if let Some(o) = &g.over {
-        let mut v = Vec::new();
         o.skyline(ox as f32, oz as f32, (ox + size) as f32, (oz + size) as f32, level as u8, &mut v);
+    }
+    {
         for b in v {
             let lo = [b.lo[0] - ox as f32, b.lo[1], b.lo[2] - oz as f32];
             let hi = [b.hi[0] - ox as f32, b.hi[1], b.hi[2] - oz as f32];
@@ -198,23 +207,6 @@ pub fn build(g: &Generator, level: usize, tx: i32, tz: i32) -> FarMesh {
         }
     }
     m
-}
-
-fn crown(t: Tree) -> (f32, f32, f32, &'static str, u8) {
-    // half width, bottom, top, leaf texture, class
-    match t {
-        Tree::Oak => (2.6, 3.0, 9.0, "leaves_oak", LEAFY),
-        Tree::Maple => (2.6, 3.0, 9.0, "leaves_maple", PLAIN),
-        Tree::GreatOak => (4.6, 6.0, 15.0, "leaves_oak", LEAFY),
-        Tree::DarkOak => (4.0, 5.0, 10.0, "leaves_oak", LEAFY),
-        Tree::Birch => (2.0, 4.0, 12.0, "leaves_birch", LEAFY),
-        Tree::Spruce => (2.8, 2.0, 14.0, "leaves_spruce", PLAIN),
-        Tree::GiantSpruce => (4.6, 6.0, 27.0, "leaves_spruce", PLAIN),
-        Tree::Cherry => (3.8, 4.0, 8.0, "leaves_cherry", PLAIN),
-        Tree::Palm => (2.8, 7.5, 10.0, "leaves_palm", LEAFY),
-        Tree::Dead => (0.6, 0.0, 6.0, "dead_log", PLAIN),
-        Tree::BoneTree => (1.4, 0.0, 10.0, "bio_bone", PLAIN),
-    }
 }
 
 fn trees(g: &Generator, level: usize, ox: i32, oz: i32, m: &mut FarMesh) {
@@ -228,35 +220,43 @@ fn trees(g: &Generator, level: usize, ox: i32, oz: i32, m: &mut FarMesh) {
     for gz in (oz.div_euclid(LATTICE)..=oz.div_euclid(LATTICE) + k).step_by(skip) {
         for gx in (ox.div_euclid(LATTICE)..=ox.div_euclid(LATTICE) + k).step_by(skip) {
             let Some((tx, tz, seed, _, t)) = g.tree_in(gx, gz) else { continue };
-            if tx < ox || tz < oz || tx >= ox + size || tz >= oz + size {
+            let o = t.outline();
+            if o.far == Far::Not || tx < ox || tz < oz || tx >= ox + size || tz >= oz + size {
                 continue;
             }
             let (h, w) = g.height(tx, tz);
-            if h < w || h > 176 {
+            if h < w - if t.wades() { 2 } else { 0 } || h > TREELINE {
                 continue;
             }
-            let (r, b, top, leaf, class) = crown(t);
             let v = hash01(seed, &[1]);
             let grow = if level == 0 { 1.0 } else { 1.75 };
-            let (r, top) = (r * (0.85 + 0.3 * v) * grow, top * (0.85 + 0.3 * v) * (0.6 + 0.4 * grow));
-            let c = tex::mean(tex::id(leaf)).scale(0.80 + 0.22 * hash01(seed, &[2]));
+            let (r, b, top) = (o.half * (0.85 + 0.3 * v) * grow, o.low, o.top * (0.85 + 0.3 * v) * (0.6 + 0.4 * grow));
+            let (leaf, log) = (tex::id(o.leaf), tex::id(o.log));
+            let c = tex::mean(leaf).scale(0.80 + 0.22 * hash01(seed, &[2]));
+            let q = (c, if tinted(o.leaf) { LEAFY } else { PLAIN });
             let (x, y, z) = ((tx - ox) as f32 + 0.5, h as f32 + 1.0, (tz - oz) as f32 + 0.5);
-            let q = (c, class);
-            let conifer = matches!(t, Tree::Spruce | Tree::GiantSpruce);
-            if conifer && level == 0 {
-                let mid = b + (top - b) * 0.45;
-                m.block([x - r, y + b, z - r], [x + r, y + mid, z + r], 0.42, q, q);
-                m.block([x - r * 0.62, y + mid, z - r * 0.62], [x + r * 0.62, y + top, z + r * 0.62], 0.82, q, q);
-            } else {
-                let b = if level == 0 { b } else { b * 0.5 };
-                m.block([x - r, y + b, z - r], [x + r, y + top, z + r], if conifer { 0.85 } else { 0.18 }, q, q);
+            let b0 = if level == 0 { b } else { b * 0.5 };
+            match o.far {
+                Far::Spire if level == 0 => {
+                    let mid = b + (top - b) * 0.45;
+                    m.block([x - r, y + b, z - r], [x + r, y + mid, z + r], 0.42, q, q);
+                    m.block([x - r * 0.62, y + mid, z - r * 0.62], [x + r * 0.62, y + top, z + r * 0.62], 0.82, q, q);
+                }
+                Far::Bare => m.block([x - r.min(1.4), y, z - r.min(1.4)], [x + r.min(1.4), y + top, z + r.min(1.4)], 0.5, q, q),
+                _ => m.block([x - r, y + b0, z - r], [x + r, y + top, z + r], if o.far == Far::Spire { 0.85 } else { 0.20 }, q, q),
             }
-            if level == 0 && !matches!(t, Tree::Dead | Tree::BoneTree) {
-                let lc = tex::mean(tex::id(if t == Tree::Birch { "birch_log" } else { "oak_log" }));
-                m.block([x - 0.5, y, z - 0.5], [x + 0.5, y + b, z + 0.5], 0.0, (lc, PLAIN), (lc, PLAIN));
+            if level == 0 && o.far != Far::Bare {
+                let lc = tex::mean(log);
+                let half = if o.top > 25.0 { 1.4 } else { 0.5 };
+                m.block([x - half, y, z - half], [x + half, y + b, z + half], 0.0, (lc, PLAIN), (lc, PLAIN));
             }
         }
     }
+}
+/// Do these leaves take their colour from the climate, as the near shader has it?
+fn tinted(leaf: &'static str) -> bool {
+    static T: OnceLock<Vec<&'static str>> = OnceLock::new();
+    T.get_or_init(|| BLOCKS.iter().filter(|b| b.kind == Kind::Leaves && b.flags & f::FOLIAGE != 0).map(|b| b.tex[1]).collect()).contains(&leaf)
 }
 
 #[cfg(test)]

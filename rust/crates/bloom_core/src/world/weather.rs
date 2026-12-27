@@ -1,16 +1,18 @@
-//! Weather over the whole continent on a 64x64 grid, 256 m to a cell.
+//! Weather over the whole continent on a 64x64 grid, half a kilometre to a cell.
 //!
 //! Pressure systems drift east and set the wind. The wind carries heat and moisture;
 //! moisture rises off the sea and wet ground, and falls again where air is lifted by
 //! mountains, squeezed along fronts, or cooled past what it can hold.
 
-use super::map::{Map, MAP, SEA};
+use super::map::{Map, MAP, SEA, SIZE};
 use crate::noise::fbm3;
 use crate::time::*;
 use glam::Vec2;
 use serde::{Deserialize, Serialize};
 
 pub const N: usize = 64;
+/// metres to a cell
+const M: f32 = SIZE / N as f32;
 const STEP: f64 = 6.0; // in-game minutes between updates
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -77,6 +79,32 @@ impl Local {
     }
 }
 
+/// How deep snow lies over the whole continent.
+#[derive(Clone, Default)]
+pub struct Drifts {
+    snow: Vec<f32>,
+    mild: Vec<bool>,
+}
+impl Drifts {
+    /// The same everywhere.
+    pub fn even(snow: f32) -> Drifts {
+        Drifts { snow: vec![snow; N * N], mild: vec![true; N * N] }
+    }
+    /// In steps of about a sixteenth of a block.
+    pub fn at(&self, x: f32, y: f32, z: f32) -> u8 {
+        if self.snow.is_empty() {
+            return 0;
+        }
+        let (u, v) = ((x / M - 0.5).clamp(0.0, N as f32 - 1.001), (z / M - 0.5).clamp(0.0, N as f32 - 1.001));
+        let (ix, iz) = (u as usize, v as usize);
+        let (fx, fz) = (u - ix as f32, v - iz as f32);
+        let q = |a: usize, b: usize| self.snow[(iz + b) * N + ix + a];
+        let s = (q(0, 0) * (1.0 - fx) + q(1, 0) * fx) * (1.0 - fz) + (q(0, 1) * (1.0 - fx) + q(1, 1) * fx) * fz;
+        let high = if self.mild[iz * N + ix] { 0.0 } else { ((y - 128.0) * 0.012).max(0.0) };
+        ((s + high) * 7.0).clamp(0.0, 9.0) as u8
+    }
+}
+
 fn hold(t: f32) -> f32 {
     // moisture air can carry, roughly doubling every eleven degrees
     0.30 * 2f32.powf((t - 8.0) / 13.0)
@@ -117,6 +145,11 @@ impl Weather {
             w.snow[i] = ((2.0 - w.base[i]) * 0.06).clamp(0.0, 0.8);
         }
         w
+    }
+
+    /// Nothing missing, nothing gone to infinity.
+    pub fn whole(&self) -> bool {
+        [&self.base, &self.height, &self.sea, &self.temp, &self.vapour, &self.cloud, &self.rain, &self.front, &self.snow, &self.wet].iter().all(|v| v.len() == N * N && v.iter().all(|x| x.is_finite())) && self.wind.len() == N * N
     }
 
     /// Let the air settle into a plausible state before anyone sees it.
@@ -255,7 +288,7 @@ impl Weather {
     }
 
     pub fn at(&self, x: f32, y: f32, z: f32, c: &Clock) -> Local {
-        let (u, v) = ((x / 256.0 - 0.5).clamp(0.0, N as f32 - 1.001), (z / 256.0 - 0.5).clamp(0.0, N as f32 - 1.001));
+        let (u, v) = ((x / M - 0.5).clamp(0.0, N as f32 - 1.001), (z / M - 0.5).clamp(0.0, N as f32 - 1.001));
         let (ix, iz) = (u as usize, v as usize);
         let (fx, fz) = (u - ix as f32, v - iz as f32);
         let w = [(ix, iz, (1.0 - fx) * (1.0 - fz)), (ix + 1, iz, fx * (1.0 - fz)), (ix, iz + 1, (1.0 - fx) * fz), (ix + 1, iz + 1, fx * fz)];
@@ -285,6 +318,11 @@ impl Weather {
         }
     }
 
+    /// The lying snow by itself, for whoever draws it.
+    pub fn drifts(&self) -> Drifts {
+        Drifts { snow: self.snow.clone(), mild: self.base.iter().map(|b| *b >= 12.0).collect() }
+    }
+
     /// Snow, wetness, cloud and rain as an RGBA picture for shaders and the map screen.
     pub fn picture(&self) -> Vec<u8> {
         let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0) as u8;
@@ -306,7 +344,7 @@ mod tests {
         let (mut hot, mut cold) = (f32::MIN, f32::MAX);
         let (mut summer, mut winter) = ((0.0, 0), (0.0, 0));
         // a spot in each quarter of the land
-        let spots: Vec<(f32, f32)> = [(0.3, 0.3), (0.6, 0.35), (0.35, 0.65), (0.6, 0.7), (0.5, 0.5), (0.7, 0.25)].iter().map(|(a, b)| (a * 16384.0, b * 16384.0)).collect();
+        let spots: Vec<(f32, f32)> = [(0.3, 0.3), (0.6, 0.35), (0.35, 0.65), (0.6, 0.7), (0.5, 0.5), (0.7, 0.25)].iter().map(|(a, b)| (a * SIZE, b * SIZE)).collect();
         let mut changes = 0;
         let mut last = vec![""; spots.len()];
         // five days out of the middle of each season

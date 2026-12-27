@@ -296,7 +296,7 @@ impl Stage {
                 continue;
             }
             let mut r = Rng::new(hash(self.soc.seed, &[t.place as i64, li as i64, 0xFA2]));
-            let list: &[u8] = match l.order.arch {
+            let list: &[u8] = match crate::civ::arch::kin(l.order.arch) {
                 BARN | PASTURE => [&[COW][..], &[SHEEP], &[SHEEP], &[GOAT], &[PIG]][r.below(5)],
                 COOP => &[HEN],
                 STABLE => &[HORSE],

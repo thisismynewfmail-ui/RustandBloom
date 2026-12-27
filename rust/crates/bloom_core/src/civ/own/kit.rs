@@ -1,0 +1,660 @@
+//! The tools for drawing a structure by hand.
+//!
+//! A `Work` is a sheet of blocks with the front at z = 0 and the ground at y = 0. Whole buildings come from
+//! `house` (walls, windows, roofs, stairs and rooms as the people do them); everything else is sculpted:
+//! limbs and balls for what is grown or cast, drums, flights and decks for what is built, movers for what
+//! turns. Call `sheet` first and `entry` last.
+
+use crate::civ::arch::ARCHES;
+use crate::civ::canvas::*;
+use crate::civ::face;
+use crate::civ::mover::{Motion, Mover};
+use crate::civ::plan::{bulk_of, Bulk, Order};
+use crate::civ::rooms;
+use crate::civ::shell::{self, Front, Shell, Wing};
+use crate::civ::special::Out;
+use crate::civ::style::*;
+use crate::rng::Rng;
+use crate::world::block::*;
+use crate::world::flora::{self, Tree};
+use crate::world::tex;
+use glam::Vec3;
+
+/// Corners of a rectangle on the ground, all inclusive: x0 z0 x1 z1.
+pub type Rect = (i32, i32, i32, i32);
+
+pub struct Work<'a> {
+    pub c: Canvas,
+    pub s: Style,
+    pub r: &'a mut Rng,
+    pub o: Order,
+    pub w: i32,
+    pub d: i32,
+    pub storeys: i32,
+    pub bulk: Vec<Bulk>,
+}
+
+/// Shorthand for a place.
+pub fn v(x: f32, y: f32, z: f32) -> Vec3 {
+    Vec3::new(x, y, z)
+}
+
+impl<'a> Work<'a> {
+    pub fn new(o: &Order, st: &Style, w: i32, d: i32, r: &'a mut Rng) -> Work<'a> {
+        Work { c: Canvas::new(w, d, 24, 4), s: st.clone(), r, o: *o, w, d, storeys: 1, bulk: vec![] }
+    }
+    /// A clean sheet, this many layers above the ground and this many below it.
+    pub fn sheet(&mut self, high: i32, below: i32) {
+        self.c = Canvas::new(self.w, self.d, high, below);
+    }
+    pub(crate) fn done(mut self) -> Out {
+        if !self.c.marks.iter().any(|m| m.kind == MarkKind::Entry) {
+            self.entry(self.w / 2, 0);
+        }
+        if self.bulk.is_empty() {
+            self.guess();
+        }
+        (self.c, self.storeys, self.bulk)
+    }
+    /// What it looks like from miles away, if nobody has said: a few boxes round what is there.
+    fn guess(&mut self) {
+        let (w, d) = (self.w, self.d);
+        let step = (self.c.h / 5).max(4);
+        let mut y = 1;
+        while y < self.c.h {
+            let to = (y + step).min(self.c.h);
+            let (mut lo, mut hi) = ([w, to, d], [0, y, 0]);
+            let mut n = 0;
+            let mut seen: rustc_hash::FxHashMap<Id, u32> = Default::default();
+            for k in y..to {
+                for z in 0..d {
+                    for x in 0..w {
+                        if self.c.is_solid(x, k, z) {
+                            n += 1;
+                            *seen.entry(id(self.c.get(x, k, z))).or_default() += 1;
+                            lo = [lo[0].min(x), lo[1].min(k), lo[2].min(z)];
+                            hi = [hi[0].max(x + 1), hi[1].max(k + 1), hi[2].max(z + 1)];
+                        }
+                    }
+                }
+            }
+            // (thin things are not worth a box)
+            if n > step * 6 {
+                let m = seen.into_iter().max_by_key(|s| s.1).map_or(self.s.wall, |s| s.0);
+                self.bulk.push(Bulk { lo, hi, taper: 0.12, wall: wash(m), roof: wash(self.s.roof), windows: false });
+            }
+            y = to;
+        }
+    }
+    /// Say what it looks like from far off: a box, how much narrower it is at the top, wall and roof.
+    pub fn far(&mut self, lo: [i32; 3], hi: [i32; 3], taper: f32, wall: Id, roof: Id, windows: bool) {
+        self.bulk.push(Bulk { lo, hi, taper, wall: wash(wall), roof: wash(roof), windows });
+    }
+
+    /// Build the way one family of these people does (`FAMILIES` in their facade file, from nought),
+    /// materials and all, whatever the purse would have chosen.
+    pub fn family(&mut self, n: u8) {
+        let seed = self.r.next_u64();
+        let t = self.o.tier as i32;
+        // some purse or other builds that way: the nearest to this one
+        let mut tiers = [0i32, 1, 2, 3, 4];
+        tiers.sort_by_key(|k| (k - t).abs());
+        if let Some(s) = tiers.into_iter().map(|k| style_as(self.o.culture, k as u8, n + 1, seed)).find(|s| s.fam == n) {
+            self.s = Style { tier: self.o.tier, ..s };
+        }
+    }
+
+    // ---------------------------------------------------------------- small conveniences
+
+    pub fn mid(&self) -> (i32, i32) {
+        (self.w / 2, self.d / 2)
+    }
+    pub fn pick(&mut self, of: &[Id]) -> Id {
+        of[self.r.below(of.len())]
+    }
+    pub fn put(&mut self, x: i32, y: i32, z: i32, s: State) {
+        self.c.put(x, y, z, s);
+    }
+    /// Only where there is nothing yet.
+    pub fn soft(&mut self, x: i32, y: i32, z: i32, s: State) {
+        self.c.soft(x, y, z, s);
+    }
+    pub fn fill(&mut self, a: (i32, i32, i32), b: (i32, i32, i32), s: State) {
+        self.c.fill(a, b, s);
+    }
+    pub fn free(&self, x: i32, y: i32, z: i32) -> bool {
+        matches!(self.c.get(x, y, z), KEEP | AIR)
+    }
+    /// A floor laid flat.
+    pub fn floor(&mut self, (x0, z0, x1, z1): Rect, y: i32, m: impl Fn(i32, i32) -> State) {
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                self.c.put(x, y, z, m(x, z));
+            }
+        }
+    }
+    /// Air from the floor `y0` up to `y1`, over what was there.
+    pub fn hollow(&mut self, (x0, z0, x1, z1): Rect, y0: i32, y1: i32) {
+        self.c.fill((x0, y0, z0), (x1, y1, z1), AIR);
+    }
+    /// Four walls and nothing else.
+    pub fn walls(&mut self, (x0, z0, x1, z1): Rect, y0: i32, y1: i32, m: State) {
+        self.c.walls((x0, y0, z0), (x1, y1, z1), m);
+    }
+    /// A solid foot under a rectangle, right down through the bottom of the sheet: for sloping ground.
+    pub fn footing(&mut self, (x0, z0, x1, z1): Rect, y1: i32, m: State) {
+        self.c.fill((x0, -self.c.below, z0), (x1, y1, z1), m);
+    }
+
+    // ---------------------------------------------------------------- whole buildings
+
+    /// A building like any other of theirs: wings, the heights of its floors (one more than there are
+    /// storeys), a front, and plans for the ground floor and the rest. `twist` may change the shell first.
+    pub fn house_with(&mut self, wings: Vec<Wing>, ys: Vec<i32>, front: Front, ground: &str, upper: &str, twist: impl FnOnce(&mut Shell)) -> Shell {
+        let mut sh = Shell::new(self.s.clone(), wings, ys, front);
+        sh.arch = self.o.arch;
+        sh.back_door = false;
+        twist(&mut sh);
+        shell::raise(&mut self.c, &mut sh, self.r);
+        face::crown_it(&mut self.c, &sh, self.o.arch, self.r);
+        if !ground.is_empty() {
+            rooms::furnish(&mut self.c, &sh, ground, upper, self.r);
+        }
+        self.bulk.extend(bulk_of(&sh));
+        self.storeys = self.storeys.max(sh.storeys());
+        sh
+    }
+    pub fn house(&mut self, wings: Vec<Wing>, ys: Vec<i32>, front: Front, ground: &str, upper: &str) -> Shell {
+        self.house_with(wings, ys, front, ground, upper, |_| {})
+    }
+    /// One plain block of building: where, the height of its lowest floor, how many storeys, roof, rooms.
+    pub fn block(&mut self, (x0, z0, x1, z1): Rect, y: i32, storeys: i32, roof: Roof, front: Front, ground: &str, upper: &str) -> Shell {
+        let step = self.s.storey;
+        self.house(vec![Wing::new(x0, z0, x1, z1, storeys, roof)], (0..=storeys).map(|f| y + if f == 0 { 0 } else { 5 + (f - 1) * step }).collect(), front, ground, upper)
+    }
+    /// A roof on nothing: over a yard, a bridge, a row of posts. `y` is the course the eaves rest on.
+    pub fn roof(&mut self, (x0, z0, x1, z1): Rect, y: i32, kind: Roof, m: Id, eave: i32) {
+        let mut st = self.s.clone();
+        (st.roof, st.gable, st.eave) = (m, m, eave);
+        let mut sh = Shell::new(st, vec![Wing { from: 1, ..Wing::new(x0, z0, x1, z1, 1, kind) }], vec![y, y], Front::Open);
+        sh.lined = false;
+        shell::roofs(&mut self.c, &sh, self.r);
+    }
+    /// Furnish a room that was drawn by hand: what kind, the open floor, where the feet stand, the ceiling.
+    pub fn room(&mut self, kind: &'static str, q: Rect, y: i32, top: i32) {
+        let s = self.s.clone();
+        rooms::fit(&mut self.c, &s, kind, q, y, top, self.r);
+    }
+    /// Say what a space is for, without putting anything in it.
+    pub fn place(&mut self, kind: &'static str, (x0, z0, x1, z1): Rect, y: i32) {
+        self.c.rooms.push(Room { kind, x0, z0, x1, z1, y, unit: 0 });
+    }
+
+    // ---------------------------------------------------------------- doors, stairs, ways
+
+    /// A door two blocks high, its foot at `y`, opening toward `dir`.
+    pub fn door(&mut self, x: i32, y: i32, z: i32, dir: usize, d: Id) {
+        self.c.put(x, y, z, st(d, dir as u16));
+        self.c.put(x, y + 1, z, st(d, dir as u16 | 8));
+    }
+    /// The way in from the street. There is only ever one: the last one said.
+    pub fn entry(&mut self, x: i32, z: i32) {
+        self.c.marks.retain(|m| m.kind != MarkKind::Entry);
+        self.c.mark(MarkKind::Entry, x, 1, z, N);
+    }
+    /// Stairs straight up toward `dir`: the first step at (x, y, z), `n` of them, `wide` across to the
+    /// right of the climber, solid underneath, with headroom cleared above.
+    pub fn flight(&mut self, (x, y, z): (i32, i32, i32), dir: usize, n: i32, wide: i32, m: Id, under: State) {
+        let ((dx, dz), (sx, sz)) = (DIR[dir], DIR[(dir + 1) % 4]);
+        for i in 0..n {
+            for q in 0..wide {
+                let (px, pz) = (x + dx * i + sx * q, z + dz * i + sz * q);
+                self.c.put(px, y + i, pz, st(m, shape::STAIR + dir as u16));
+                if under != KEEP {
+                    for k in y..y + i {
+                        self.c.put(px, k, pz, under);
+                    }
+                }
+                for k in 1..=3 {
+                    self.c.put(px, y + i + k, pz, AIR);
+                }
+            }
+        }
+    }
+    /// A square stair winding up round a solid post (or an open well, if `post` is `KEEP`): the middle, half
+    /// the width of the well, the floor it leaves from and the one it reaches. It turns clockwise from the
+    /// north-west, one block wide, and says where it steps off and facing which way.
+    pub fn winding(&mut self, (cx, cz): (i32, i32), half: i32, y0: i32, y1: i32, m: Id, post: State) -> (i32, i32, usize) {
+        let r = half + 1;
+        // the ring, corner by corner: east along the north side, south down the east, and so on
+        let mut ring = vec![];
+        for (sx, sz, d) in [(-r, -r, E), (r, -r, S), (r, r, W), (-r, r, N)] {
+            for i in 0..2 * r {
+                ring.push((cx + sx + DIR[d].0 * i, cz + sz + DIR[d].1 * i, d, i == 0));
+            }
+        }
+        if post != KEEP {
+            self.c.fill((cx - half, y0 + 1, cz - half), (cx + half, y1 + 3, cz + half), post);
+        }
+        let (mut y, mut i) = (y0 + 1, 0usize);
+        let mut last = (cx - r, cz - r, E);
+        while y <= y1 {
+            let (x, z, d, corner) = ring[i % ring.len()];
+            for k in 0..=3 {
+                if self.c.get(x, y + k, z) != AIR {
+                    self.c.put(x, y + k, z, AIR);
+                }
+            }
+            if corner {
+                // a landing to turn on, level with the last step
+                if i > 0 {
+                    self.c.put(x, y - 1, z, m);
+                }
+            } else {
+                self.c.put(x, y, z, st(m, shape::STAIR + d as u16));
+                self.c.soft(x, y - 1, z, st(m, shape::STAIR_TOP + (d as u16 + 2) % 4));
+                y += 1;
+            }
+            last = (x, z, d);
+            i += 1;
+        }
+        last
+    }
+    /// Stairs that turn back on themselves. The first flight climbs toward `dir` in the lane that starts at
+    /// (x, z), the next comes back in the lane on the right of it, and there is a landing across both at each
+    /// end: two wide and `run + 2` long. `run` steps to a flight, from the floor `y0` up to `y1`, which has to
+    /// be a whole number of flights away. Says whether it arrives at the far end.
+    pub fn switchback(&mut self, (x, z): (i32, i32), dir: usize, run: i32, y0: i32, y1: i32, m: Id, rail: Id) -> bool {
+        let ((dx, dz), (sx, sz)) = (DIR[dir], DIR[(dir + 1) % 4]);
+        let at = |i: i32, lane: i32| (x + dx * i + sx * lane, z + dz * i + sz * lane);
+        let flights = (y1 - y0) / run;
+        for i in 0..run + 2 {
+            for lane in 0..2 {
+                let (px, pz) = at(i, lane);
+                self.c.fill((px, y0 + 1, pz), (px, y1 + 3, pz), AIR);
+            }
+        }
+        let side = |lane: i32| if lane == 0 { (dir + 3) % 4 } else { (dir + 1) % 4 } as u16;
+        for f in 0..flights {
+            let (y, back) = (y0 + f * run, f % 2 == 1);
+            let lane = back as i32;
+            for i in 0..run {
+                let (px, pz) = at(if back { run - i } else { 1 + i }, lane);
+                self.c.put(px, y + 1 + i, pz, st(m, shape::STAIR + if back { (dir + 2) % 4 } else { dir } as u16));
+                // closed underneath, so that it does not look like a drawing of a stair
+                if i > 0 || f > 0 {
+                    self.c.put(px, y + i, pz, st(m, shape::STAIR_TOP + if back { dir } else { (dir + 2) % 4 } as u16));
+                }
+                if rail != AIR {
+                    self.c.put(px, y + 2 + i, pz, st(rail, shape::PLATE + side(lane)));
+                }
+            }
+            let end = if back { 0 } else { run + 1 };
+            for l in 0..2 {
+                let (px, pz) = at(end, l);
+                self.c.put(px, y + run, pz, m);
+                if rail != AIR && f + 1 < flights {
+                    // the corner of a landing is fenced on both its open sides
+                    let far = if back { (dir + 2) % 4 } else { dir };
+                    let (a, b) = (side(l), far as u16);
+                    let corner = if (a + 1) % 4 == b { a } else { b };
+                    self.c.put(px, y + run + 1, pz, st(rail, shape::PLATE_L + corner));
+                }
+            }
+        }
+        flights % 2 == 1
+    }
+    /// A ladder on the face of whatever is on its `dir` side.
+    pub fn ladder(&mut self, x: i32, z: i32, y0: i32, y1: i32, dir: usize) {
+        for y in y0..=y1 {
+            self.c.put(x, y, z, st(LADDER, dir as u16));
+        }
+    }
+    /// A deck with a rail round it, open wherever something already stands at rail height.
+    pub fn deck(&mut self, q: Rect, y: i32, m: State, rail: State) {
+        self.floor(q, y, |_, _| m);
+        self.rail(q, y + 1, rail);
+    }
+    pub fn rail(&mut self, (x0, z0, x1, z1): Rect, y: i32, rail: State) {
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                if (x == x0 || x == x1 || z == z0 || z == z1) && self.free(x, y, z) {
+                    self.c.put(x, y, z, rail);
+                }
+            }
+        }
+    }
+    /// A gap in whatever is there: so many wide to the right of (x, z) and so many high from `y`.
+    pub fn gap(&mut self, (x, y, z): (i32, i32, i32), dir: usize, wide: i32, high: i32) {
+        let (sx, sz) = DIR[(dir + 1) % 4];
+        for q in 0..wide {
+            for k in 0..high {
+                self.c.put(x + sx * q, y + k, z + sz * q, AIR);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- round things
+
+    fn round(&mut self, cx: f32, cz: f32, r: f32, mut f: impl FnMut(&mut Canvas, i32, i32, f32)) {
+        for z in (cz - r).floor() as i32..=(cz + r).ceil() as i32 {
+            for x in (cx - r).floor() as i32..=(cx + r).ceil() as i32 {
+                let q = (x as f32 - cx).hypot(z as f32 - cz);
+                if q <= r + 0.35 {
+                    f(&mut self.c, x, z, q);
+                }
+            }
+        }
+    }
+    /// A round floor.
+    pub fn disc(&mut self, cx: f32, cz: f32, r: f32, y: i32, m: State) {
+        self.round(cx, cz, r, |c, x, z, _| c.put(x, y, z, m));
+    }
+    /// The part of a round floor further from the middle than `r0`.
+    pub fn ring(&mut self, cx: f32, cz: f32, r0: f32, r1: f32, y: i32, m: State) {
+        self.round(cx, cz, r1, |c, x, z, q| if q > r0 + 0.35 { c.put(x, y, z, m) });
+    }
+    /// A round wall one block thick, hollow, from `y0` to `y1`.
+    pub fn drum(&mut self, cx: f32, cz: f32, r: f32, y0: i32, y1: i32, m: State) {
+        self.round(cx, cz, r, |c, x, z, _| {
+            let out = |a: i32, b: i32| (x as f32 + a as f32 - cx).hypot(z as f32 + b as f32 - cz) > r + 0.35;
+            let edge = DIR.iter().any(|(a, b)| out(*a, *b));
+            for y in y0..=y1 {
+                c.put(x, y, z, if edge { m } else { AIR });
+            }
+        });
+    }
+    /// Something in every `n`th part of a round wall: windows, niches, lamps. `at` is where the first is,
+    /// as a share of the way round from the front.
+    pub fn about(&mut self, cx: f32, cz: f32, r: f32, n: i32, at: f32, mut f: impl FnMut(&mut Canvas, i32, i32, usize)) {
+        for i in 0..n {
+            let a = (i as f32 / n as f32 + at) * std::f32::consts::TAU;
+            let (sx, sz) = (a.sin(), -a.cos());
+            let (x, z) = ((cx + sx * r).round() as i32, (cz + sz * r).round() as i32);
+            let d = if sx.abs() > sz.abs() { if sx > 0.0 { E } else { W } } else if sz > 0.0 { S } else { N };
+            f(&mut self.c, x, z, d);
+        }
+    }
+    /// A pointed roof on something round (or square, if `round` is nought).
+    pub fn cone(&mut self, cx: f32, y: i32, cz: f32, r: f32, h: i32, round: f32, m: Id, tip: Option<State>) {
+        self.c.turn(cx, y, cz, h, round, |k| r * (1.0 - k / h as f32).max(0.0), m, tip);
+    }
+    /// A dome, `h` high.
+    pub fn dome(&mut self, cx: f32, y: i32, cz: f32, r: f32, h: i32, m: Id, tip: Option<State>) {
+        self.c.turn(cx, y, cz, h, 1.0, |k| r * (1.0 - (k / h as f32).powi(2)).max(0.0).sqrt(), m, tip);
+    }
+    /// Any round solid: how wide it is at each height, from 0 to 1.
+    pub fn turned(&mut self, cx: f32, y: i32, cz: f32, h: i32, m: Id, r: impl Fn(f32) -> f32) {
+        self.c.turn(cx, y, cz, h, 1.0, |k| r(k / h as f32), m, None);
+    }
+
+    // ---------------------------------------------------------------- sculpture
+
+    /// Every block whose middle `f` says yes to, within a box.
+    pub fn carve(&mut self, a: Vec3, b: Vec3, f: impl Fn(Vec3) -> bool, m: impl Fn(Vec3) -> State) {
+        let (lo, hi) = (a.min(b).floor().as_ivec3(), a.max(b).ceil().as_ivec3());
+        for y in lo.y.max(-self.c.below)..=hi.y.min(self.c.h - 1) {
+            for z in lo.z.max(0)..=hi.z.min(self.d - 1) {
+                for x in lo.x.max(0)..=hi.x.min(self.w - 1) {
+                    let p = Vec3::new(x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5);
+                    if f(p) {
+                        self.c.put(x, y, z, m(p));
+                    }
+                }
+            }
+        }
+    }
+    /// A limb: round at both ends, as thick as `r0` at one and `r1` at the other.
+    pub fn limb(&mut self, a: Vec3, b: Vec3, r0: f32, r1: f32, m: State) {
+        self.limb_of(a, b, r0, r1, |_| m);
+    }
+    pub fn limb_of(&mut self, a: Vec3, b: Vec3, r0: f32, r1: f32, m: impl Fn(Vec3) -> State) {
+        let r = r0.max(r1) + 1.0;
+        let e = b - a;
+        let l = e.length_squared().max(1e-6);
+        self.carve(a.min(b) - r, a.max(b) + r, |p| { let t = ((p - a).dot(e) / l).clamp(0.0, 1.0); (p - a - e * t).length() <= r0 + (r1 - r0) * t }, m);
+    }
+    /// An egg: its middle, and how far it goes each way.
+    pub fn ball(&mut self, at: Vec3, r: Vec3, m: State) {
+        self.carve(at - r - 1.0, at + r + 1.0, |p| ((p - at) / r).length() <= 1.0, |_| m);
+    }
+    /// A smooth line through some points, as thick at each as it says: necks, tails, roots, ribs, cables.
+    pub fn curve(&mut self, pts: &[(Vec3, f32)], m: State) {
+        for (a, b) in along(pts) {
+            self.limb(a.0, b.0, a.1, b.1, m);
+        }
+    }
+
+    // ---------------------------------------------------------------- posts, braces, trusses
+
+    pub fn post(&mut self, x: i32, z: i32, y0: i32, y1: i32, m: State) {
+        for y in y0..=y1 {
+            self.c.put(x, y, z, m);
+        }
+    }
+    /// A column with a foot and a head.
+    pub fn column(&mut self, x: i32, z: i32, y0: i32, y1: i32, shaft: Id, trim: Id) {
+        self.post(x, z, y0, y1, st(shaft, shape::POST));
+        self.c.put(x, y0, z, trim);
+        self.c.put(x, y1, z, trim);
+    }
+    /// A straight line of blocks between two places, however it slants.
+    pub fn strut(&mut self, a: (i32, i32, i32), b: (i32, i32, i32), m: State) {
+        self.c.strut(a, b, m);
+    }
+    /// An upright panel of lattice: posts at both ends, rails, and crosses between, every `step` high.
+    pub fn lattice(&mut self, a: (i32, i32), b: (i32, i32), y0: i32, y1: i32, step: i32, m: State) {
+        self.post(a.0, a.1, y0, y1, m);
+        self.post(b.0, b.1, y0, y1, m);
+        let mut y = y0;
+        while y < y1 {
+            let t = (y + step).min(y1);
+            self.c.strut((a.0, y, a.1), (b.0, t, b.1), m);
+            self.c.strut((b.0, y, b.1), (a.0, t, a.1), m);
+            self.c.strut((a.0, t, a.1), (b.0, t, b.1), m);
+            y = t;
+        }
+    }
+    /// A row of arches along x or z: from, to, how wide each opening is, how high they spring, what of.
+    pub fn arcade(&mut self, a: (i32, i32), b: (i32, i32), y: i32, open: i32, high: i32, m: Id) {
+        let along_x = a.1 == b.1;
+        let len = if along_x { b.0 - a.0 } else { b.1 - a.1 };
+        let half = (open + 1) / 2;
+        for i in 0..=len {
+            let (x, z) = if along_x { (a.0 + i, a.1) } else { (a.0, a.1 + i) };
+            let k = i % (open + 1);
+            let t = k.min(open + 1 - k);
+            for q in 0..high {
+                if k == 0 {
+                    self.c.put(x, y + q, z, m);
+                }
+            }
+            // the curve, in stairs and half blocks
+            let up = high + (half as f32 * half as f32 - ((half - t) as f32).powi(2)).max(0.0).sqrt().round() as i32;
+            for q in high..high + half + 2 {
+                if k == 0 || q >= up {
+                    let edge = k != 0 && q == up && t < half;
+                    let lean = if along_x { if k < open + 1 - k { W } else { E } } else if k < open + 1 - k { N } else { S };
+                    self.c.put(x, y + q, z, if edge { st(m, shape::STAIR_TOP + lean as u16) } else { m });
+                }
+            }
+        }
+    }
+    /// A rope or a chain hanging between two places, sagging by so much, with something at every `n`th link.
+    pub fn garland(&mut self, a: Vec3, b: Vec3, sag: f32, m: Id, n: i32, bob: State) {
+        let len = (b - a).with_y(0.0).length().max(1.0);
+        let steps = (len * 2.0) as i32;
+        let x_way = (b.x - a.x).abs() >= (b.z - a.z).abs();
+        let mut last = (i32::MIN, 0, 0);
+        let mut k = 0;
+        for i in 0..=steps {
+            let t = i as f32 / steps as f32;
+            let p = a.lerp(b, t) - Vec3::Y * sag * 4.0 * t * (1.0 - t);
+            let q = (p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32);
+            if q == last || !self.free(q.0, q.1, q.2) {
+                continue;
+            }
+            last = q;
+            self.c.put(q.0, q.1, q.2, st(m, if x_way { shape::BEAM_X } else { shape::BEAM_Z }));
+            k += 1;
+            if n > 0 && k % n == 0 && bob != KEEP && self.free(q.0, q.1 - 1, q.2) {
+                self.c.put(q.0, q.1 - 1, q.2, bob);
+            }
+        }
+    }
+    /// A lamp hanging on a chain from (x, y, z), `n` links down.
+    pub fn hang(&mut self, x: i32, y: i32, z: i32, n: i32, lamp: State) {
+        for k in 0..n {
+            self.c.put(x, y - k, z, CHAIN);
+        }
+        self.c.put(x, y - n, z, lamp);
+    }
+
+    // ---------------------------------------------------------------- water, earth, green
+
+    /// A pool sunk in the ground: the water's edge, its surface, how deep, and what lines it.
+    pub fn pool(&mut self, (x0, z0, x1, z1): Rect, y: i32, deep: i32, m: State) {
+        self.c.fill((x0 - 1, y - deep, z0 - 1), (x1 + 1, y, z1 + 1), m);
+        self.c.fill((x0, y - deep + 1, z0), (x1, y, z1), WATER);
+    }
+    /// A tree of some kind, rooted on the block under (x, y, z). It grows round what is already there.
+    pub fn tree(&mut self, t: Tree, x: i32, y: i32, z: i32) {
+        let seed = self.r.next_u64();
+        let c = &mut self.c;
+        flora::grow(t, seed, false, &mut |dx, dy, dz, v| {
+            let g = c.get(x + dx, y + dy, z + dz);
+            let leaf = fast()[id(v) as usize].kind != Kind::Mat;
+            if matches!(g, KEEP | AIR) && !(leaf && dy < 3) || !leaf && g != KEEP && fast()[id(g) as usize].kind == Kind::Leaves {
+                c.put(x + dx, y + dy, z + dz, v);
+            }
+        });
+    }
+    /// The trees these people plant.
+    pub fn native(&mut self) -> Tree {
+        let v: &[Tree] = match self.o.culture {
+            HEARTH => &[Tree::Oak, Tree::Birch, Tree::GreatOak],
+            CROWN => &[Tree::Oak, Tree::Cypress, Tree::Birch],
+            METRO => &[Tree::Birch, Tree::Oak],
+            KURO => &[Tree::Cherry, Tree::Birch],
+            GRAU => &[Tree::Maple, Tree::Dead, Tree::DarkOak],
+            YUKI => &[Tree::Cherry, Tree::Cherry, Tree::Pine, Tree::Maple],
+            DEEP => &[Tree::Spruce, Tree::Pine],
+            SALT => &[Tree::Palm, Tree::Oak],
+            _ => &[Tree::Palm, Tree::Olive, Tree::Cypress],
+        };
+        v[self.r.below(v.len())]
+    }
+    /// Flowers and grass here and there on open ground.
+    pub fn meadow(&mut self, (x0, z0, x1, z1): Rect, y: i32, thick: f32, of: &[Id]) {
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                if self.free(x, y, z) && self.free(x, y + 1, z) && self.r.chance(thick) {
+                    let g = self.c.get(x, y - 1, z);
+                    if g == KEEP || fast()[id(g) as usize].flags & f::SOIL != 0 {
+                        let m = of[self.r.below(of.len())];
+                        self.c.put(x, y, z, m);
+                    }
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- furniture and benches
+
+    /// A piece of furniture: its bottom centre, in blocks, and which way it faces in quarter turns.
+    pub fn prop(&mut self, k: u16, x: f32, y: f32, z: f32, dir: f32) {
+        let seed = self.r.next_u64() as u32;
+        self.c.prop(k, x, y, z, dir, self.o.culture, self.o.tier, seed);
+    }
+    /// A bench somebody works at, facing `dir` (they stand on that side of it).
+    pub fn bench(&mut self, b: Id, x: i32, y: i32, z: i32, dir: usize) {
+        self.c.put(x, y, z, st(b, dir as u16 | (self.o.culture as u16) << 2));
+    }
+    /// Where somebody would stand to be seen.
+    pub fn focus(&mut self, x: i32, y: i32, z: i32, dir: usize) {
+        self.c.mark(MarkKind::Focus, x, y, z, dir);
+    }
+    pub fn smoke(&mut self, x: i32, y: i32, z: i32) {
+        self.c.mark(MarkKind::Smoke, x, y, z, 0);
+    }
+    /// Where the painted sign with the name of the place goes, facing `dir`.
+    pub fn sign(&mut self, x: i32, y: i32, z: i32, dir: usize) {
+        self.c.marks.retain(|m| m.kind != MarkKind::Sign);
+        self.c.mark(MarkKind::Sign, x, y, z, dir);
+    }
+    /// A word in blocks five high, its middle at `x`, read from the `dir` side.
+    pub fn word(&mut self, t: &str, x: i32, y: i32, z: i32, dir: usize, m: State) {
+        face::letters::write(&mut self.c, t, x, y, z, dir, m, None);
+    }
+    /// The word the people of the street expect on a place of this kind, if there is one.
+    pub fn trade_word(&self) -> Option<&'static str> {
+        face::letters::word(crate::civ::arch::kin(self.o.arch))
+    }
+
+    // ---------------------------------------------------------------- what moves
+
+    /// A part that moves: its still point, how, and the blocks of it, counted from the one the still point
+    /// is in.
+    pub fn mover(&mut self, at: Vec3, motion: Motion, b: Vec<([i16; 3], State)>) {
+        self.c.movers.push(Mover { at: at.into(), motion, b, props: vec![], works: false });
+    }
+    /// A toothed wheel standing on edge, facing along `axis` (0 or 2), or lying flat (1).
+    pub fn gear(&mut self, at: Vec3, r: i32, axis: u8, rate: f32, m: Id, hub: Id) {
+        let mut b = vec![];
+        let teeth = (r * 2 + 4).max(8);
+        for a in -r - 1..=r + 1 {
+            for c in -r - 1..=r + 1 {
+                let q = (a as f32).hypot(c as f32);
+                let ang = (c as f32).atan2(a as f32) / std::f32::consts::TAU;
+                let tooth = q > r as f32 + 0.35 && q < r as f32 + 1.35 && (ang * teeth as f32).rem_euclid(1.0) < 0.5;
+                let rim = q <= r as f32 + 0.35 && q > r as f32 - 1.2;
+                let spoke = q <= r as f32 && (a == 0 || c == 0 || r > 4 && a.abs() == c.abs());
+                let s = if q < 1.2 { hub } else if rim || tooth || spoke { m } else { continue };
+                let p = match axis { 0 => [0, a as i16, c as i16], 1 => [a as i16, 0, c as i16], _ => [a as i16, c as i16, 0] };
+                b.push((p, s));
+            }
+        }
+        self.mover(at, Motion::Spin { axis, rate }, b);
+    }
+    /// The two hands of a clock on a dial facing `dir`, this long. The dial is somebody else's.
+    pub fn hands(&mut self, at: Vec3, dir: usize, long: i32, m: Id) {
+        for (minutes, l) in [(true, long), (false, (long * 2 / 3).max(1))] {
+            // clockwise as it is seen from in front
+            let axis = match dir { N => 2, S => 5, E => 3, _ => 0 };
+            let b = (0..=l).map(|k| ([0, k as i16, 0], st(m, shape::THIN))).collect();
+            self.mover(at, Motion::Hand { axis, minutes }, b);
+        }
+    }
+
+    // ---------------------------------------------------------------- knowing oneself
+
+    pub fn culture(&self) -> u8 {
+        self.o.culture
+    }
+    pub fn name(&self) -> &'static str {
+        ARCHES[self.o.arch as usize].name
+    }
+}
+
+fn wash(i: Id) -> crate::color::Rgb {
+    tex::mean(fast()[i as usize].layers[1])
+}
+
+/// Pieces of a smooth curve through some points, each with a thickness.
+fn along(pts: &[(Vec3, f32)]) -> Vec<((Vec3, f32), (Vec3, f32))> {
+    let at = |i: i32| pts[i.clamp(0, pts.len() as i32 - 1) as usize];
+    let mut out = vec![];
+    for i in 0..pts.len() as i32 - 1 {
+        let (a, b, c, d) = (at(i - 1), at(i), at(i + 1), at(i + 2));
+        let n = ((c.0 - b.0).length() / 2.0).ceil().max(1.0) as i32;
+        let f = |t: f32| {
+            let (t2, t3) = (t * t, t * t * t);
+            let p = 0.5 * (2.0 * b.0 + (c.0 - a.0) * t + (2.0 * a.0 - 5.0 * b.0 + 4.0 * c.0 - d.0) * t2 + (3.0 * b.0 - a.0 - 3.0 * c.0 + d.0) * t3);
+            (p, b.1 + (c.1 - b.1) * t)
+        };
+        for k in 0..n {
+            out.push((f(k as f32 / n as f32), f((k + 1) as f32 / n as f32)));
+        }
+    }
+    out
+}

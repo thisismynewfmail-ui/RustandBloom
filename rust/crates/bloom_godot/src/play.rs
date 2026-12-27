@@ -39,6 +39,8 @@ use std::sync::atomic::Ordering::Relaxed;
 #[derive(Default)]
 pub struct Play {
     pub on: bool,
+    /// the weather over their head
+    pub sky: bloom_core::world::weather::Local,
     pub pos: Vec3,
     pub vel: Vec3,
     pub touch: Touch,
@@ -243,6 +245,7 @@ impl BloomWorld {
             }
             Then::SleepAt { at, .. } => vdict! { "sleep" => conv::v3(at) },
             Then::Tune(n) => vdict! { "tune" => n },
+            Then::OpenPhone => vdict! { "phone" => true },
         }
     }
 
@@ -490,8 +493,8 @@ impl BloomWorld {
                 let w = a as f32 * 0.2618;
                 let (x, z) = (s.x + (w.cos() * d as f32) as i32, s.z + (w.sin() * d as f32) as i32);
                 if let Some(i) = t.ix(x, z) {
-                    if matches!(t.tile[i], bloom_core::civ::town::ROAD | bloom_core::civ::town::WALK | bloom_core::civ::town::PLAZA_T) && !t.wet[i] {
-                        at = Vec3::new(x as f32 + 0.5, t.h2[i] as f32 * 0.5 + 1.5, z as f32 + 0.5);
+                    if matches!(t.tile.at(i), bloom_core::civ::town::ROAD | bloom_core::civ::town::WALK | bloom_core::civ::town::PLAZA_T) && !t.wet.at(i) {
+                        at = Vec3::new(x as f32 + 0.5, t.h2.at(i) as f32 * 0.5 + 1.5, z as f32 + 0.5);
                         break 'out;
                     }
                 }
@@ -568,7 +571,7 @@ impl BloomWorld {
                 q.pos = at;
                 q.vel = Vec3::ZERO;
                 q.eye = at + Vec3::Y * (h + q.tall * 0.44);
-                return vdict! { "pos" => conv::v3(q.pos), "eye" => conv::v3(q.eye), "sitting" => true, "yaw" => yaw, "speed" => 0.0, "ground" => true, "water" => 0.0 };
+                return vdict! { "pos" => conv::v3(q.pos), "eye" => conv::v3(q.eye), "sitting" => true, "yaw" => yaw, "speed" => 0.0, "vel" => Vector3::ZERO, "ground" => true, "water" => 0.0, "ladder" => false, "fell" => 0.0, "step" => false, "floor" => "wood", "crouch" => false, "wall" => Vector3::ZERO };
             }
         }
         if let Some((at, left)) = q.lifted {
@@ -716,7 +719,7 @@ impl BloomWorld {
             ((l >> 12) as f32 / 15.0 * sun).max(lamp)
         });
         let mut y = sim.you.lock();
-        *y = You { pos: q.pos, eye: q.eye, vel: q.vel, yaw: q.yaw, look: q.look, crouch: q.crouch, tall: q.tall, held: if drawn { q.item.map_or(0, |i| i.0) } else { 0 }, drawn, lit, in_talk: frozen, here: q.on, noise: 0.0, hand: if self.grip.palm.distance(q.eye) < 2.6 { self.grip.palm } else { q.eye - Vec3::Y * 0.5 + q.look * 0.4 }, reel: self.grip.reel };
+        *y = You { pos: q.pos, eye: q.eye, vel: q.vel, yaw: q.yaw, look: q.look, crouch: q.crouch, tall: q.tall, held: if drawn { q.item.map_or(0, |i| i.0) } else { 0 }, drawn, lit, in_talk: frozen, here: q.on, noise: 0.0, hand: if self.grip.palm.distance(q.eye) < 2.6 { self.grip.palm } else { q.eye - Vec3::Y * 0.5 + q.look * 0.4 }, reel: self.grip.reel, slot: q.slot, sky: q.sky };
     }
 
     // ------------------------------------------------------------- hands
@@ -731,17 +734,19 @@ impl BloomWorld {
         let verbs = st.verbs(&a);
         let (name, sub) = st.label(&a);
         let room = st.extent(&a);
+        let hand = st.hand_does(&a).unwrap_or("");
         drop(st);
         let kind = match &a { Aim::Beast { .. } => "beast", Aim::None => "none", Aim::Block { .. } => "block", Aim::Prop { .. } => "prop", Aim::Person { .. } => "person", Aim::Thing { .. } => "thing" };
         let v: PackedStringArray = verbs.iter().map(|v| GString::from(v.text())).collect::<Vec<_>>().into();
-        let mut d = vdict! { "kind" => kind, "name" => name.as_str(), "sub" => sub.as_str(), "verbs" => &v };
+        let mut d = vdict! { "kind" => kind, "name" => name.as_str(), "sub" => sub.as_str(), "verbs" => &v, "hand" => hand };
         if let Some((lo, hi)) = room {
             d.set("box", Aabb::new(conv::v3(lo), conv::v3(hi - lo)));
         }
         match &a {
-            Aim::Block { cell, dist, .. } => {
+            Aim::Block { cell, dist, normal, .. } => {
                 d.set("cell", Vector3i::new(cell.0, cell.1, cell.2));
                 d.set("dist", *dist);
+                d.set("top", normal.y > 0.5);
             }
             Aim::Prop { dist, .. } | Aim::Thing { dist, .. } | Aim::Beast { dist, .. } => d.set("dist", *dist),
             Aim::Person { id, dist, .. } => {
@@ -776,12 +781,7 @@ impl BloomWorld {
         let t = st.enact(verb, &a);
         drop(st);
         self.play.act = match verb {
-            Verb::Take | Verb::Steal | Verb::Harvest | Verb::Open | Verb::Close | Verb::Switch | Verb::Comfort | Verb::Pick => Some((Act::PickUp, 0.5)),
-            Verb::Eat => Some((Act::Eat, 1.2)),
-            Verb::Drink => Some((Act::Drink, 1.6)),
-            Verb::Shove => Some((Act::Push, 0.4)),
-            Verb::Tend => Some((Act::Sew, 1.6)),
-            _ => None,
+            v => v.gesture(),
         };
         self.then(t)
     }
@@ -834,6 +834,17 @@ impl BloomWorld {
         let slot = self.play.slot;
         let mut st = sim.stage.lock();
         let Some(s) = st.soc.p(PLAYER).bag.slots.get(slot).cloned().flatten() else { return VarDictionary::new() };
+        // goods and food: set down where one looks, or used as they are meant to be
+        if let Some(t) = st.by_hand(slot, &a, turn) {
+            let less = st.soc.p(PLAYER).bag.slots.get(slot).cloned().flatten() != Some(s.clone());
+            drop(st);
+            self.play.act = match s.def().kind { What::Food { water, food, .. } if less => Some((if water > food { Act::Drink } else { Act::Eat }, 1.2)), _ => Some((Act::Place, 0.4)) };
+            let mut out = self.then(t);
+            if less {
+                out.set("done", true);
+            }
+            return out;
+        }
         let mut out = VarDictionary::new();
         let mut used = false;
         match s.def().kind {
@@ -854,21 +865,12 @@ impl BloomWorld {
                     }
                 }
             }
-            What::Food { .. } | What::Heal(_) => {
+            What::Heal(_) => {
                 if let Some(m) = st.consume(slot) {
                     out.set("say", m.as_str());
-                    self.play.act = Some((if matches!(s.def().kind, What::Heal(_)) { Act::Sew } else { Act::Eat }, 1.0));
+                    self.play.act = Some((Act::Sew, 1.0));
                 }
                 return out;
-            }
-            What::Goods => {
-                if let Aim::Block { at, normal, .. } = &a {
-                    if normal.y > 0.5 {
-                        let k = item::prop_of(s.id).expect("goods are props");
-                        let culture = st.soc.p(PLAYER).culture;
-                        used = st.stand_prop(bloom_core::world::props::Prop { id: 0, kind: k, pos: [(at.x * 4.0).round() / 4.0, at.y, (at.z * 4.0).round() / 4.0], yaw: (turn / 0.2618).round() * 0.2618, culture, tier: 2, seed: s.data, fill: 1.0, owner: PLAYER });
-                    }
-                }
             }
             What::Seed(crop) => {
                 if let Aim::Block { cell, state, .. } = &a {
@@ -925,6 +927,21 @@ impl BloomWorld {
             out.set("done", true);
         }
         out
+    }
+
+    /// Are they sitting on something?
+    #[func]
+    fn is_seated(&self) -> bool {
+        self.play.seat.is_some()
+    }
+
+    /// Hit whatever thing is under the crosshair: cups break, cones fly, lamps bleed.
+    #[func]
+    fn knock(&mut self) -> VarDictionary {
+        let (Some(sim), Some(a)) = (self.sim.clone(), self.play.aimed.clone()) else { return VarDictionary::new() };
+        let t = sim.stage.lock().knock(&a);
+        self.play.act = Some((Act::Punch, 0.4));
+        self.then(t)
     }
 
     /// Strike, stab, or pull the trigger. Returns seconds until the next, or -1.

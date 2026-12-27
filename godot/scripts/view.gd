@@ -18,7 +18,7 @@ func _ready() -> void:
 	w.time_scale = 0.0
 	w.budget_ms = 200.0
 	var opts := {"seed": int(num("seed", 5)), "view": int(num("view", 6))}
-	if not (args.has("place") or args.has("settled")):
+	if not (args.has("place") or args.has("settled") or args.has("lot")):
 		opts["wild"] = 1
 	for k in ["exhibit", "first", "count", "tier", "vary", "wide"]:
 		if args.has(k):
@@ -31,14 +31,22 @@ func _ready() -> void:
 		w.pin_weather({"cloud": num("cloud", 0.35), "rain": num("rain", 0.0), "temp": num("temp", 14.0), "wind": num("wind", 5.0),
 			"fog": num("fog", 0.0), "snow": num("snow", 0.0), "wet": num("wet", 0.0), "thunder": num("thunder", 0.0)})
 	w.sky.shadow_distance(num("shadow", 150.0))
+	w.sky.dress(int(num("finery", 2)))
 	var at: Vector3
 	if args.has("place"):
 		# place=capital culture=1 dx=.. dz=..
 		at = w.find_place(int(num("culture", 0)), args["place"]) + Vector3(num("dx", 0), 0, num("dz", 0))
+	elif args.has("lot"):
+		# lot=eel_house culture=3 settled dx=.. dz=..: the nearest of them, measured from the middle of it
+		var l: Dictionary = w.lot_near(String(args["lot"]).replace("_", " "), int(num("culture", -1)))
+		print("%s: %s" % [args["lot"], l])
+		at = l.get("mid", Vector3.ZERO) + Vector3(num("dx", 0), 0, num("dz", 0))
 	elif args.has("at"):
 		var p := String(args["at"]).split(",")
 		at = Vector3(float(p[0]), 0, float(p[1]))
 		at.y = w.terrain.ground_height(at.x, at.z)
+	elif args.has("sight"):
+		at = w.terrain.find_sight(String(args["sight"]).replace("_", " ")) + Vector3(num("dx", 0), 0, num("dz", 0))
 	else:
 		at = w.terrain.find_biome(String(args.get("biome", "meadow")).replace("_", " "))
 	var cam := Camera3D.new()
@@ -74,7 +82,40 @@ func _ready() -> void:
 	if args.has("budget"):
 		await _count(w)
 	get_viewport().get_texture().get_image().save_png(args.get("out", "user://view.png"))
+	if args.has("shots"):
+		await _more(w, cam, at)
 	get_tree().quit()
+
+
+## Several pictures of one place: `shots=<file>:dx,up,dz,yaw,pitch[,hour[,cloud,rain,temp,snow,wet,fog]];<file>:...`.
+## The files go beside `out`, and the ground is only waited for once.
+func _more(w: BloomWorld, cam: Camera3D, at: Vector3) -> void:
+	var dir := String(args.get("out", "user://view.png")).get_base_dir()
+	for s in String(args["shots"]).split(";", false):
+		var kv := s.split(":")
+		var v := kv[1].split_floats(",")
+		if v.size() > 5:
+			w.set_time(v[5], num("season", 0.8))
+		if v.size() > 6:
+			v.resize(12)
+			w.pin_weather({"cloud": v[6], "rain": v[7], "temp": v[8], "wind": num("wind", 5.0), "snow": v[9], "wet": v[10], "fog": v[11], "thunder": 0.0})
+		var p := at + Vector3(v[0], 0, v[2])
+		if args.has("hug"):
+			p.y = maxf(w.terrain.ground_height(p.x, p.z), p.y)
+		cam.position = p + Vector3(0, v[1], 0)
+		cam.rotation_degrees = Vector3(v[4], v[3], 0)
+		RenderingServer.render_loop_enabled = false
+		var calm := 0
+		var t0 := Time.get_ticks_msec()
+		while calm < 3 and Time.get_ticks_msec() - t0 < 60000:
+			calm = calm + 1 if w.frame(0.016, cam.position) == 0 else 0
+			await get_tree().process_frame
+		RenderingServer.render_loop_enabled = true
+		for i in 4:
+			w.frame(1.3, cam.position)
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join(kv[0] + ".png"))
 
 
 ## People the stage: `folk=<seconds to rehearse>`, `near=<n>` to stand before the nth nearest,
@@ -143,6 +184,16 @@ func _count(w: BloomWorld) -> void:
 	w.sky.visible = true
 
 
+func _in_room(cam: Camera3D, b: AABB) -> void:
+	var c := int(num("corner", 0))
+	var q := Vector2(1 if c in [1, 2] else 0, 1 if c in [2, 3] else 0)
+	var m := num("in", 0.35)
+	var from := Vector3(lerpf(b.position.x + m, b.end.x - m, q.x), b.position.y + num("up", 1.95), lerpf(b.position.z + m, b.end.z - m, q.y))
+	var to := Vector3(lerpf(b.end.x - m, b.position.x + m, q.x), b.position.y + num("low", 0.6), lerpf(b.end.z - m, b.position.z + m, q.y))
+	cam.position = from
+	cam.look_at(from.lerp(to, 1.0))
+
+
 ## Look at the exhibition, or at one building in it.
 func _frame_exhibit(w: BloomWorld, cam: Camera3D) -> void:
 	var lo := Vector3.INF
@@ -158,6 +209,24 @@ func _frame_exhibit(w: BloomWorld, cam: Camera3D) -> void:
 		hi = hi.max(e["at"] + Vector3(half.x, e["size"].y, half.z))
 	var mid := (lo + hi) * 0.5
 	var size := hi - lo
+	if args.has("room"):
+		# room=bedroom: from the emptiest corner of it, looking across; or corner=0..3. `nth=1` for the second
+		var n := int(num("nth", 0))
+		for e in all:
+			for r in e["rooms"]:
+				if args["room"] == "list":
+					print(r["kind"], " ", r["box"])
+				elif r["kind"] == String(args["room"]).replace("_", " "):
+					if n == 0:
+						if args.has("corner"):
+							_in_room(cam, r["box"])
+						else:
+							cam.position = r["eye"] + Vector3.UP * num("up", 1.95)
+							cam.look_at(r["to"] + Vector3.UP * num("low", 0.6))
+						return
+					n -= 1
+		push_warning("there is no such room here")
+		return
 	if args.has("inside"):
 		# stand just within the door, or wherever `off` says
 		var o := String(args.get("off", "0,1.6,0")).split(",")

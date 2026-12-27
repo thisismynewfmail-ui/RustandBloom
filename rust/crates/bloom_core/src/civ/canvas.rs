@@ -58,11 +58,13 @@ pub struct Canvas {
     pub props: Vec<Prop>,
     pub marks: Vec<Mark>,
     pub rooms: Vec<Room>,
+    /// the parts of it that move
+    pub movers: Vec<super::mover::Mover>,
 }
 
 impl Canvas {
     pub fn new(w: i32, d: i32, h: i32, below: i32) -> Canvas {
-        Canvas { w, d, h, below, b: vec![KEEP; (w * d * (h + below)) as usize], props: vec![], marks: vec![], rooms: vec![] }
+        Canvas { w, d, h, below, b: vec![KEEP; (w * d * (h + below)) as usize], props: vec![], marks: vec![], rooms: vec![], movers: vec![] }
     }
     #[inline]
     pub fn inside(&self, x: i32, y: i32, z: i32) -> bool {
@@ -167,7 +169,8 @@ impl Canvas {
                         continue;
                     }
                     let above = inside(x, z, y + 1);
-                    let edge = DIR.iter().any(|(a, b)| !inside(x + a, z + b, y));
+                    // solid too behind a half tile, or one could see in past it
+                    let edge = DIR.iter().any(|(a, b)| !inside(x + a, z + b, y) || !inside(x + a, z + b, y + 1));
                     if above && !edge {
                         continue; // hollow
                     }

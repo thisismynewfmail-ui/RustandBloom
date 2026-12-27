@@ -8,6 +8,7 @@
 //!         economy.json    every business and home
 //!         towns.lz4       where every street and house was laid out, by name (`civ::atlas`)
 //!         land.bin        ground that somebody has changed
+//!         weather.lz4     the air over the whole continent, and the snow lying on it
 //!         npcs/<town>/<id> <name>.json
 //! ```
 
@@ -30,8 +31,9 @@ use crate::nn::Mlp;
 use crate::rng::hash_str;
 use crate::time::Clock;
 use crate::world::chunk::{Column, Sec, Store, SECTIONS};
-use crate::world::map::Map;
+use crate::world::map::{Map, MAP};
 use crate::world::props::Prop;
+use crate::world::weather::Weather;
 use glam::Vec3;
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::de::DeserializeOwned;
@@ -40,7 +42,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-pub const VERSION: u32 = 1;
+/// Which ground a world stands on, for `Map::of`. A world keeps the one it was begun on for ever, so a
+/// card may well be written with an older number than this.
+pub const VERSION: u32 = 2;
 
 /// The label on the spine.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -130,6 +134,12 @@ struct Books {
     /// what the player has been given for nothing, so that it is not given twice
     #[serde(default)]
     gifts: u32,
+    /// how many cells wide the map was when `trail` was numbered
+    #[serde(default = "first_width")]
+    wide: u32,
+}
+fn first_width() -> u32 {
+    512
 }
 
 /// Everything there is to keep, copied out so that life can go on while it is written.
@@ -141,6 +151,8 @@ pub struct Copy_ {
     books: Books,
     land: Vec<Patch>,
     towns: Vec<Arc<Town>>,
+    /// The air is not the stage's to know: whoever keeps it adds it.
+    pub weather: Option<Weather>,
 }
 
 /// One column of ground as it is stored.
@@ -190,7 +202,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
         .values()
         .filter_map(|c| {
             let c = c.read();
-            c.edited.then(|| Patch { at: (c.cx, c.cz), sec: c.sec.iter().map(slab).collect(), props: c.props.clone() })
+            c.edited.then(|| Patch { at: (c.cx, c.cz), sec: c.sec.iter().map(slab).collect(), props: c.props.iter().map(|q| q.at_rest()).collect() })
         })
         .collect();
     let mut people = s.people.clone();
@@ -201,7 +213,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
         p.yaw = a.yaw;
     }
     Copy_ {
-        card: Card { version: VERSION, name: name.into(), seed: s.seed, who: if me.alive() { me.name() } else { "nobody, yet".into() }, when: format!("{}, {}", s.clock.date(), s.clock.clock()), people: s.count(), lore },
+        card: Card { version: if s.land.map.old { 1 } else { VERSION }, name: name.into(), seed: s.seed, who: if me.alive() { me.name() } else { "nobody, yet".into() }, when: format!("{}, {}", s.clock.date(), s.clock.clock()), people: s.count(), lore },
         history: s.land.history.clone(),
         people,
         lots: s.lots.iter().map(|(k, v)| (*k, v.clone())).collect(),
@@ -257,9 +269,11 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             creative: st.creative,
             decree: s.decree,
             gifts: st.gifts,
+            wide: MAP as u32,
         },
         land,
-        towns: s.land.towns.clone(),
+        towns: s.land.towns.now(),
+        weather: None,
     }
 }
 
@@ -318,6 +332,9 @@ impl Keeper {
         write(&self.dir.join("economy.json"), &text(&c.lots)?)?;
         let land = bincode::serialize(&c.land).map_err(|e| e.to_string())?;
         write(&self.dir.join("land.bin"), &lz4_flex::compress_prepend_size(&land))?;
+        if let Some(w) = &c.weather {
+            write(&self.dir.join("weather.lz4"), &lz4_flex::compress_prepend_size(&text(w)?))?;
+        }
         let mut n = 0;
         for p in &c.people {
             if p.id == 0 {
@@ -361,6 +378,13 @@ impl Keeper {
             Ok(b) => Land::again(map, h, atlas::read(&b)?),
             Err(_) => Ok(Land::settle(map, h, say)),
         }
+    }
+
+    /// The weather as it was left. A world put away before it was kept, or one on another size of map,
+    /// gets a new sky.
+    pub fn weather(&self) -> Option<Weather> {
+        let b = lz4_flex::decompress_size_prepended(&fs::read(self.dir.join("weather.lz4")).ok()?).ok()?;
+        serde_json::from_slice::<Weather>(&b).ok().filter(Weather::whole)
     }
 
     /// Everybody, from their own files.
@@ -444,6 +468,7 @@ impl Keeper {
         soc.notable = b.notable;
         soc.known = b.known.into_iter().collect::<FxHashSet<_>>();
         for (i, v) in b.trail {
+            let i = i % b.wide + i / b.wide * MAP as u32;
             if let Some(t) = soc.trail.get_mut(i as usize) {
                 *t = v;
             }
@@ -553,8 +578,13 @@ mod tests {
         }
         (st.creative, st.soc.decree.sated) = (true, true);
         let t = std::time::Instant::now();
-        let c = copy(&st, "Oakacre", false);
+        let mut c = copy(&st, "Oakacre", false);
         eprintln!("copied in {:?}", t.elapsed());
+        assert_eq!(c.card.version, VERSION, "a new world stands on new ground");
+        let mut sky = Weather::new(&st.soc.land.map);
+        sky.spin_up(&st.soc.clock);
+        sky.snow[77] = 1.25;
+        c.weather = Some(sky);
         let mut k = Keeper::new(&dir);
         let t = std::time::Instant::now();
         let n = k.write(&c).expect("written");
@@ -564,6 +594,8 @@ mod tests {
 
         let mut k2 = Keeper::new(&dir);
         assert_eq!(k2.card().expect("a card"), c.card);
+        let sky = k2.weather().expect("the weather was kept");
+        assert_eq!((sky.snow[77], &sky.temp), (1.25, &c.weather.as_ref().expect("put there above").temp));
         let store = Arc::new(Store::default());
         let t = std::time::Instant::now();
         let mut s2 = k2.open(land, store.clone()).expect("opened");

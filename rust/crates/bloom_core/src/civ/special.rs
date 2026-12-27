@@ -14,7 +14,7 @@ use crate::world::flora::{self, Tree};
 use crate::world::props::p;
 use crate::world::tex;
 
-type Out = (Canvas, i32, Vec<Bulk>);
+pub(super) type Out = (Canvas, i32, Vec<Bulk>);
 type Body = (i32, i32, i32, i32);
 
 struct Job<'a> {
@@ -104,6 +104,9 @@ fn bulk(lo: [i32; 3], hi: [i32; 3], taper: f32, wall: Id, roof: Id, windows: boo
 }
 
 pub fn raise(o: &Order, st: &Style, w: i32, d: i32, b: Body, floors: i32, r: &mut Rng) -> Out {
+    if let Some(q) = ARCHES[o.arch as usize].own {
+        return super::own::raise(q.draw, o, st, w, d, r);
+    }
     let mut j = Job { o, st, w, d, b, r };
     match o.arch {
         BANDSTAND => bandstand(&mut j),

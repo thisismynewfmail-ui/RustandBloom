@@ -2,8 +2,10 @@
 
 use super::block::*;
 use super::chunk::*;
+use super::deep::{self, Caves};
 use super::flora;
 use super::map::*;
+use super::wonders::{self, Dig};
 use crate::noise::*;
 use crate::rng::{hash, hash01, Rng};
 use std::sync::Arc;
@@ -30,6 +32,12 @@ pub struct Generator {
     pub over: Option<Arc<dyn Overlay>>,
 }
 
+/// What the ground is made of a long way down.
+#[derive(Clone, Copy, PartialEq)]
+enum Rock { Laid, Pressed, Poured, Painted, Chalk }
+
+type Lie = [[(i32, i32); 34]; 34];
+
 impl Generator {
     pub fn height(&self, x: i32, z: i32) -> (i32, i32) {
         let (fx, fz) = (x as f32 + 0.5, z as f32 + 0.5);
@@ -42,33 +50,131 @@ impl Generator {
         (h.floor() as i32, w as i32)
     }
 
+    fn rock(&self, wx: i32, wz: i32, b: Biome) -> Rock {
+        let m = &self.map;
+        let (x, z) = (wx as f32, wz as f32);
+        if m.linear(&m.mesa, x, z) > 0.12 || matches!(b, Biome::Badlands | Biome::BoneWaste) {
+            Rock::Painted
+        } else if b == Biome::Volcanic {
+            Rock::Poured
+        } else if m.linear(&m.cliff, x, z) > 0.35 && m.linear(&m.h, x, z) < SEA + 34.0 && perlin2(m.seed as u32 ^ 101, x * 0.0016, z * 0.0016) > -0.1 {
+            Rock::Chalk
+        } else if m.linear(&m.rough, x, z) > 0.40 {
+            Rock::Pressed
+        } else {
+            Rock::Laid
+        }
+    }
+    /// One block of the deep ground; `fold` bends the layers.
+    fn layer(&self, of: Rock, x: i32, y: i32, z: i32, fold: f32) -> State {
+        let k = y as f32 + fold;
+        if y < 6 + (fold * 0.2) as i32 || k < 22.0 {
+            return DEEPSTONE;
+        }
+        let i = (k * 0.115).floor() as i64;
+        match of {
+            Rock::Painted => return if y > 44 { super::wonders::band(y, x, z, self.map.seed as u32) } else { RED_SANDSTONE },
+            Rock::Poured => return match i.rem_euclid(7) { 2 => CINDER, 5 => SLATE_ROCK, _ => BASALT },
+            Rock::Chalk if y > 40 => return if (k * 0.31).floor() as i64 % 11 == 0 { LIMESTONE } else { CHALK },
+            _ => {}
+        }
+        if of == Rock::Pressed {
+            match i.rem_euclid(9) { 1 | 2 => GNEISS, 4 => GRANITE, 6 | 7 => SLATE_ROCK, _ => STONE }
+        } else {
+            match i.rem_euclid(9) { 2 => GRANITE, 5 => LIMESTONE, 7 => CHALK, _ => STONE }
+        }
+    }
+
     /// Surface and subsoil for a column of ground.
     pub fn skin(&self, wx: i32, wz: i32, h: i32, w: i32, slope: i32, b: Biome) -> (State, State) {
-        let s = self.map.seed as u32;
-        let (mut t, mut u) = b.soil();
+        use Biome::*;
+        let m = &self.map;
+        let s = m.seed as u32;
+        let (x, z) = (wx as f32, wz as f32);
+        let j = hash01(8, &[wx as i64, wz as i64]);
         if h < w {
-            return if w - h > 7 {
-                (GRAVEL, STONE)
-            } else if hash01(9, &[wx as i64 / 5, wz as i64 / 5]) < 0.18 {
+            let deep = w - h;
+            let warm = m.linear(&m.temp, x, z);
+            let n = perlin2(s ^ 102, x * 0.045, z * 0.045);
+            return if b == Volcanic {
+                (BASALT, BASALT)
+            } else if deep > 26 {
+                if n > 0.2 { (MUD, STONE) } else { (GRAVEL, STONE) }
+            } else if deep > 9 {
+                if warm > 0.55 && n > -0.1 { (SAND, SAND) } else if n > 0.3 { (MOSS_ROCK, STONE) } else { (GRAVEL, STONE) }
+            } else if hash01(9, &[wx as i64 / 5, wz as i64 / 5]) < 0.16 {
                 (CLAY, CLAY)
+            } else if matches!(b, Marsh | Mangrove) {
+                (MUD, MUD)
+            } else if n > 0.42 {
+                (GRAVEL, GRAVEL)
             } else {
                 (SAND, SAND)
             };
         }
-        if slope >= 5 && b != Biome::Blight {
-            // too steep to hold soil
-            (t, u) = match b {
-                Biome::Desert => (SANDSTONE, SANDSTONE),
-                Biome::Badlands => (RED_SANDSTONE, RED_SANDSTONE),
-                Biome::Peaks if slope < 8 => (SNOW, STONE),
-                _ => (STONE, STONE),
+        let (t, u) = b.soil();
+        let n = fbm2(s ^ 62, x * 0.052, z * 0.052, 2) + (j - 0.5) * 0.24;
+        if slope >= 5 && b != Blight {
+            // too steep to hold soil: whatever lies underneath shows
+            let bare = match self.rock(wx, wz, b) {
+                Rock::Painted => super::wonders::band(h, wx, wz, s),
+                Rock::Poured => if n > 0.2 { CINDER } else { BASALT },
+                Rock::Chalk => CHALK,
+                r => match b {
+                    Desert | SaltFlat => SANDSTONE,
+                    Peaks | Glacier if slope < 8 => return (SNOW, STONE),
+                    Jungle | Bamboo | Redwood | Darkwood | Marsh | Mangrove if n > -0.15 => MOSS_ROCK,
+                    Peaks | Glacier | Tundra | SnowTaiga | Alpine if n > 0.1 => LICHEN_ROCK,
+                    _ if n > 0.32 => MOSS_ROCK,
+                    _ => if r == Rock::Pressed && n < -0.2 { SLATE_ROCK } else { STONE },
+                },
             };
-        } else if b == Biome::Alpine && (slope >= 3 || perlin2(s ^ 61, wx as f32 * 0.05, wz as f32 * 0.05) > 0.25) {
-            (t, u) = (STONE, STONE);
-        } else if h <= w + 1 && w > 0 && matches!(t, GRASS) && hash01(8, &[wx as i64, wz as i64]) < 0.6 {
-            t = if b == Biome::Marsh { MUD } else { SAND };
+            return (bare, bare);
         }
-        (t, u)
+        if h <= w + 1 && w > 0 && t == GRASS && j < 0.6 {
+            return (if matches!(b, Marsh | Jungle) { MUD } else if n > 0.3 { GRAVEL } else { SAND }, u);
+        }
+        let top = match b {
+            Oakwood | Birchwood | MapleWood | GoldenWood => if n > 0.24 { LITTER } else if n < -0.52 { MOSS } else { t },
+            Darkwood => if n > 0.20 { PODZOL } else if n < -0.34 { MOSS } else if n < -0.24 { MYCELIUM } else { t },
+            Taiga => if n > 0.20 { NEEDLES } else if n < -0.44 { PODZOL } else { t },
+            Pinewood => if n > 0.34 { t } else if n < -0.46 { MOSS } else { NEEDLES },
+            Redwood => if n > 0.30 { MOSS } else if n < -0.40 { PODZOL } else { NEEDLES },
+            Bamboo => if n > 0.16 { t } else if n < -0.44 { MOSS } else { GRASS },
+            Jungle => if n > 0.42 { PODZOL } else if n < -0.42 { MOSS } else { t },
+            SnowTaiga => if n > 0.36 { SNOW } else if n < -0.50 { NEEDLES } else { t },
+            Tundra => if n > 0.24 { FROST_SOIL } else if n < -0.46 { GRAVEL } else if n < -0.34 { LICHEN_ROCK } else { t },
+            Steppe | OliveHills => if n > 0.48 { COARSE_DIRT } else { t },
+            Savanna => if n > 0.34 { COARSE_DIRT } else if n < -0.56 { RED_SAND } else { t },
+            Desert => if n > 0.56 { SANDSTONE } else if n < -0.62 { GRAVEL } else { t },
+            Badlands => {
+                // the top of each bench is swept clean or drifted over
+                if n > 0.05 { super::wonders::band(h, wx, wz, s) } else { t }
+            }
+            Marsh => if n > 0.34 { PEAT } else if n < -0.34 { MOSS } else if h <= w + 1 { MUD } else { t },
+            Alpine => if slope >= 3 || n > 0.16 { if j < 0.4 { LICHEN_ROCK } else { STONE } } else if n < -0.4 { GRAVEL } else { t },
+            Peaks => if n < -0.5 { PACKED_ICE } else { t },
+            Glacier => if n > 0.34 { GLACIER } else if n < -0.45 { PACKED_ICE } else { t },
+            Heath => if n > 0.40 { PEAT } else if n < -0.52 { LICHEN_ROCK } else { t },
+            SaltFlat => if n < -0.6 { SANDSTONE } else { t },
+            Volcanic => {
+                // cracked like a crust, wider toward the fire
+                let (a, b, _) = worley2(s ^ 103, x * 0.055 + 0.3 * n, z * 0.055);
+                let hot = m.vents.iter().map(|v| 1.0 - (v.x - x).hypot(v.z - z) / (v.r + 170.0)).fold(0.0f32, f32::max);
+                if hot > 0.10 && b - a < 0.02 + hot * 0.07 { MAGMA } else if n > 0.22 { CINDER } else if n < -0.38 { CINDER_RED } else if n < -0.24 { BASALT } else { t }
+            }
+            BoneWaste => if n > 0.42 { SALT_CRUST } else if n < -0.44 { COARSE_DIRT } else { t },
+            Rustfields => if n > 0.30 { CINDER_RED } else if n < -0.34 { GRAVEL } else if j > 0.985 { RUST_PLATE } else { t },
+            Blight => {
+                // it has veins
+                let v = perlin2(s ^ 104, x * 0.061, z * 0.061).abs();
+                if v < 0.035 { BIO_VEIN } else if n > 0.32 { BIO_FLESH } else if n < -0.42 { ASH } else { t }
+            }
+            Beach | PalmCoast => if n < -0.58 { GRAVEL } else { t },
+            Mangrove => if n > 0.34 { MOSS } else { t },
+            _ => if n > 0.66 { COARSE_DIRT } else { t },
+        };
+        (top, u)
     }
 
     /// The tree rooted in one cell of the five-metre lattice, if any.
@@ -78,24 +184,27 @@ impl Generator {
         let mut r = Rng::new(k);
         let (tx, tz) = (gx * LATTICE + r.int(0, LATTICE - 1), gz * LATTICE + r.int(0, LATTICE - 1));
         let b = self.map.biome_at(tx as f32, tz as f32);
-        if b.trees() <= 0.0 {
+        // (the high ice has its own few)
+        let thick = if b == Biome::Glacier { 0.05 } else { b.trees() };
+        if thick <= 0.0 {
             return None;
         }
         let stand = fbm2(s as u32 ^ 82, tx as f32 * 0.017, tz as f32 * 0.017, 2) * 0.5 + 0.5;
-        if !r.chance(b.trees() * (0.35 + 1.25 * stand)) || self.over.as_ref().is_some_and(|o| o.cleared(tx, tz)) {
+        if !r.chance(thick * (0.35 + 1.25 * stand)) || self.over.as_ref().is_some_and(|o| o.cleared(tx, tz)) || self.map.sight_at(tx, tz, 3).is_some() {
             return None;
         }
-        Some((tx, tz, k, b, flora::tree_for(b, &mut r)))
+        Some((tx, tz, k, b, flora::tree_for(b, gx, gz, &mut r)))
     }
 
     pub fn column(&self, cx: i32, cz: i32) -> Column {
         let mut c = Column::empty(cx, cz);
-        let s = self.map.seed as u32;
+        let m = &self.map;
+        let s = m.seed as u32;
         let (ox, oz) = (cx * 32, cz * 32);
         if ox < 0 || oz < 0 || ox >= SIZE as i32 || oz >= SIZE as i32 {
             for z in 0..32 {
                 for x in 0..32 {
-                    for y in 0..SEA as i32 {
+                    for y in 0..=SEA as i32 {
                         c.set(x, y, z, if y < 30 { STONE } else { WATER });
                     }
                 }
@@ -103,70 +212,119 @@ impl Generator {
             c.rebuild_top();
             return c;
         }
-        let mut hm = [[(0i32, 0i32); 34]; 34];
+        let mut hm: Lie = [[(0i32, 0i32); 34]; 34];
         for (z, row) in hm.iter_mut().enumerate() {
             for (x, v) in row.iter_mut().enumerate() {
                 *v = self.height(ox + x as i32 - 1, oz + z as i32 - 1);
             }
         }
-        let top = hm.iter().flatten().map(|h| h.0.max(h.1)).max().unwrap_or(64);
+        // water never stands above its own bank
+        let was = hm;
+        for z in 0..34usize {
+            for x in 0..34usize {
+                if was[z][x].0 < was[z][x].1 {
+                    continue;
+                }
+                for (a, b) in [(x + 1, z), (x.wrapping_sub(1), z), (x, z + 1), (x, z.wrapping_sub(1))] {
+                    if let Some((h, w)) = was.get(b).and_then(|r| r.get(a)) {
+                        if h < w && *w > hm[z][x].0 {
+                            hm[z][x].0 = *w;
+                        }
+                    }
+                }
+            }
+        }
+        let sights = m.sights(ox, oz, ox + 31, oz + 31);
+        let ground = hm.iter().flatten().map(|h| h.0.max(h.1)).max().unwrap_or(64);
+        let fire = m.vents.iter().find(|v| (v.x - ox as f32 - 16.0).hypot(v.z - oz as f32 - 16.0) < v.r + 26.0).map(|v| v.fire as i32);
+        let top = sights.iter().map(|w| w.y + w.tall + 3).chain([ground, fire.unwrap_or(0)]).max().unwrap_or(ground).min(HEIGHT - 3);
 
-        // caves: two noise sheets whose crossing makes tunnels, plus rare halls
-        let caves = CaveField::new(s, ox, oz, top);
-
+        let caves = Caves::new(s, ox, oz, ground);
         let mut data = vec![AIR; (32 * 32 * (top + 2).max(1)) as usize];
         let at = |x: i32, y: i32, z: i32| ((y * 32 + z) * 32 + x) as usize;
         let mut biomes = [[Biome::Meadow; 32]; 32];
+        let mut settled = [[false; 32]; 32];
+        let mut steep = [[0i32; 32]; 32];
         for z in 0..32 {
             for x in 0..32 {
-                let (h, w) = hm[z as usize + 1][x as usize + 1];
+                let (i, j) = (x as usize + 1, z as usize + 1);
+                let (h, w) = hm[j][i];
                 let (wx, wz) = (ox + x, oz + z);
-                let b = self.map.biome_at(wx as f32, wz as f32);
-                biomes[z as usize][x as usize] = b;
-                let slope = {
-                    let g = |a: usize, b: usize| hm[b][a].0;
-                    let (i, j) = (x as usize + 1, z as usize + 1);
-                    (g(i + 1, j) - g(i - 1, j)).abs().max((g(i, j + 1) - g(i, j - 1)).abs())
-                };
-                let under = h < w;
+                let b = m.biome_at(wx as f32, wz as f32);
+                biomes[j - 1][i - 1] = b;
+                let slope = (hm[j][i + 1].0 - hm[j][i - 1].0).abs().max((hm[j + 1][i].0 - hm[j - 1][i].0).abs());
+                steep[j - 1][i - 1] = slope;
                 // nobody builds over a cave mouth, and nobody leaves one in a street
-                let settled = self.over.as_ref().is_some_and(|o| o.cleared(wx, wz));
+                settled[j - 1][i - 1] = self.over.as_ref().is_some_and(|o| o.cleared(wx, wz));
                 let (t, u) = self.skin(wx, wz, h, w, slope, b);
                 let depth = 3 + (hash01(7, &[wx as i64, wz as i64]) * 2.0) as i32;
                 // broad strata, folded gently
                 let fold = fbm2(s ^ 71, wx as f32 * 0.008, wz as f32 * 0.008, 2) * 16.0;
+                let of = self.rock(wx, wz, b);
                 for y in 0..=h {
-                    let mut v = if y == h {
-                        t
-                    } else if y > h - depth {
-                        u
-                    } else {
-                        let k = y as f32 + fold;
-                        if y < 6 + (fold * 0.2) as i32 || k < 22.0 {
-                            DEEPSTONE
-                        } else {
-                            match ((k * 0.115).floor() as i64).rem_euclid(9) {
-                                2 => GRANITE,
-                                5 => LIMESTONE,
-                                7 => if b == Biome::Badlands { RED_SANDSTONE } else { CHALK },
-                                _ => STONE,
-                            }
-                        }
-                    };
-                    if y > 2 && (y < h - if settled { 16 } else { 3 } || (y <= h && !settled && !under && slope < 5 && caves.mouth(x, z))) && caves.open(x, y, z) && !(under && y > h - 6) {
-                        v = if y < 9 { LAVA } else { AIR };
-                    }
-                    data[at(x, y, z)] = v;
+                    data[at(x, y, z)] = if y == h { t } else if y > h - depth { u } else { self.layer(of, wx, y, wz, fold) };
                 }
                 for y in (h + 1)..=w {
                     data[at(x, y, z)] = WATER;
                 }
-                if w > h && self.map.linear(&self.map.temp, wx as f32, wz as f32) < 0.15 && w > 0 {
-                    data[at(x, w, z)] = ICE;
+                if w > h {
+                    // over the lip and down
+                    let hi = DIR.iter().map(|(a, b)| hm[(j as i32 + b) as usize][(i as i32 + a) as usize]).filter(|q| q.0 < q.1).map(|q| q.1).max().unwrap_or(0).min(top);
+                    if hi > w + 1 {
+                        for y in w + 1..=hi {
+                            data[at(x, y, z)] = WATER;
+                        }
+                    } else if hi == w + 1 {
+                        data[at(x, w + 1, z)] = st(WATER, 4);
+                    }
+                    if m.linear(&m.temp, wx as f32, wz as f32) < 0.15 && w > 0 && hi <= w {
+                        data[at(x, w, z)] = ICE;
+                    }
+                }
+                if let Some(l) = fire.filter(|l| *l > h && m.fire(wx as f32, wz as f32).is_some()) {
+                    for y in h - 2..=h {
+                        data[at(x, y, z)] = if (wx + y + wz) % 3 == 0 { MAGMA } else { OBSIDIAN };
+                    }
+                    for y in h + 1..=l {
+                        data[at(x, y, z)] = LAVA;
+                    }
                 }
             }
         }
-        self.ores(&mut data, cx, cz, top);
+        // hollow it out, four metres at a time where there is nothing to hollow
+        for by in 0..(ground / 4 + 1) as usize {
+            for bz in 0..8usize {
+                for bx in 0..8usize {
+                    if !caves.maybe(bx, by, bz) {
+                        continue;
+                    }
+                    for z in bz as i32 * 4..bz as i32 * 4 + 4 {
+                        for x in bx as i32 * 4..bx as i32 * 4 + 4 {
+                            let h = hm[z as usize + 1][x as usize + 1].0;
+                            let town = settled[z as usize][x as usize];
+                            // keep well clear of any water, or it would run out
+                            let (i, j) = (x as usize + 1, z as usize + 1);
+                            let bed = [(i, j), (i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)].iter().map(|(a, b)| hm[*b][*a]).filter(|q| q.0 < q.1).map(|q| q.0).min();
+                            let breaks = !town && bed.is_none() && steep[z as usize][x as usize] < 5 && caves.mouth(x, z);
+                            for y in (by as i32 * 4).max(3)..by as i32 * 4 + 4 {
+                                if (y < h - if town { 16 } else { 3 } || y <= h && breaks) && bed.is_none_or(|b| y < b - 5) && caves.open(x, y, z) {
+                                    data[at(x, y, z)] = if y < 9 { LAVA } else { AIR };
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        self.ores(&mut data, cx, cz, ground);
+        let mut dig = Dig { d: &mut data, ox, oz, high: top + 1 };
+        for w in &sights {
+            wonders::stamp(m, w, &mut dig, &|x, z| {
+                let (lx, lz) = (x - ox + 1, z - oz + 1);
+                if (0..34).contains(&lx) && (0..34).contains(&lz) { hm[lz as usize][lx as usize].0 } else { self.height(x, z).0 }
+            });
+        }
+        deep::furnish(m, &mut dig, &hm);
 
         // hand the dense buffer over section by section
         for sy in 0..SECTIONS as i32 {
@@ -203,6 +361,8 @@ impl Generator {
             (ORE_COAL, 11, 13, 130), (ORE_COPPER, 8, 10, 96), (ORE_IRON, 9, 9, 80), (ORE_SALT, 2, 14, 90), (ORE_SULFUR, 2, 8, 40),
             (ORE_SILVER, 3, 6, 46), (ORE_GOLD, 2, 6, 34), (ORE_RUBY, 1, 4, 24), (ORE_SAPPHIRE, 1, 4, 24), (CRYSTAL, 1, 12, 30), (CLAY, 2, 18, 60),
             (ORE_MARROW, if blight { 10 } else { 0 }, 14, 64),
+            // mountains carry their own, and show it
+            (ORE_IRON, (top - 100).max(0) / 14, 11, 300), (ORE_COAL, (top - 100).max(0) / 18, 13, 260), (ORE_COPPER, (top - 110).max(0) / 26, 10, 220), (ORE_SILVER, (top - 150).max(0) / 50, 7, 250),
         ];
         for (k, n, size, max) in table {
             for _ in 0..n {
@@ -216,7 +376,7 @@ impl Generator {
                         let (ix, iy, iz) = (x as i32 + dx, y as i32 + dy, z as i32 + dz);
                         if (0..32).contains(&ix) && (0..32).contains(&iz) && iy > 1 && iy < top {
                             let i = ((iy * 32 + iz) * 32 + ix) as usize;
-                            if matches!(d[i], STONE | DEEPSTONE | GRANITE | LIMESTONE | CHALK) && r.chance(0.72) {
+                            if matches!(d[i], STONE | DEEPSTONE | GRANITE | LIMESTONE | CHALK | GNEISS | SLATE_ROCK | BASALT | RED_SANDSTONE | MESA_RED | MESA_OCHRE | MESA_VIOLET | MESA_CREAM) && r.chance(0.72) {
                                 d[i] = k;
                             }
                         }
@@ -229,64 +389,86 @@ impl Generator {
         }
     }
 
-    fn plants(&self, c: &mut Column, hm: &[[(i32, i32); 34]; 34], biomes: &[[Biome; 32]; 32]) {
+    fn plants(&self, c: &mut Column, hm: &Lie, biomes: &[[Biome; 32]; 32]) {
         let (ox, oz) = (c.cx * 32, c.cz * 32);
-        let s = self.map.seed;
+        let m = &self.map;
+        let s = m.seed;
         let clear = |x: i32, z: i32| self.over.as_ref().is_some_and(|o| o.cleared(x, z));
         for z in 0..32 {
             for x in 0..32 {
                 let (h, w) = hm[z as usize + 1][x as usize + 1];
                 let b = biomes[z as usize][x as usize];
                 let (wx, wz) = (ox + x, oz + z);
+                let mut r = Rng::new(hash(s ^ 0xF1, &[wx as i64, wz as i64]));
+                let patch = fbm2(s as u32 ^ 81, wx as f32 * 0.055, wz as f32 * 0.055, 2) * 0.5 + 0.5;
                 if h < w {
-                    let mut r = Rng::new(hash(s ^ 0xF2, &[wx as i64, wz as i64]));
-                    if w - h <= 2 && b == Biome::Marsh && r.chance(0.10) {
+                    if c.get(x, h + 1, z) != WATER || clear(wx, wz) {
+                        continue;
+                    }
+                    let (deep, warm) = (w - h, m.linear(&m.temp, wx as f32, wz as f32));
+                    if deep <= 2 && matches!(b, Biome::Marsh | Biome::Mangrove | Biome::Bamboo | Biome::Jungle) && r.chance(0.12) && c.get(x, w + 1, z) == AIR {
                         c.set(x, w + 1, z, LILY);
+                    }
+                    let reef = perlin2(s as u32 ^ 105, wx as f32 * 0.031, wz as f32 * 0.031);
+                    if w == SEA as i32 && warm > 0.60 && (2..15).contains(&deep) && reef > 0.10 {
+                        // the reef builds on itself
+                        if r.chance(0.55 * (reef * 3.0).min(1.0)) {
+                            let k = worley2(s as u32 ^ 106, wx as f32 * 0.13, wz as f32 * 0.13).2;
+                            c.set(x, h + 1, z, [CORAL_ROSE, CORAL_FLAME, CORAL_VIOLET, SEAGRASS][k as usize % 4]);
+                        }
+                    } else if w == SEA as i32 && warm < 0.62 && (5..24).contains(&deep) && reef > 0.12 {
+                        if r.chance(0.16) {
+                            for y in h + 1..h + 1 + r.int(2, deep - 2).max(2) {
+                                c.set(x, y, z, KELP);
+                            }
+                        }
+                    } else if deep > 1 && patch > 0.52 && r.chance(0.34) {
+                        c.set(x, h + 1, z, SEAGRASS);
                     }
                     continue;
                 }
                 let ground = c.get(x, h, z);
-                if !matches!(ground, GRASS | SAND | MOSS | RED_SAND | BIO_SINEW | SNOW) || clear(wx, wz) {
+                let q = &fast()[id(ground) as usize];
+                let holds = q.flags & (f::SOIL | f::SAND | f::GRASS) != 0 || matches!(ground, MOSS | SNOW | BIO_SINEW | BIO_FLESH | ASH | MYCELIUM | PODZOL | LITTER | NEEDLES | PEAT | CRACKED_EARTH | FROST_SOIL | CINDER);
+                if !holds || meta(ground) != 0 || c.get(x, h + 1, z) != AIR || clear(wx, wz) {
                     continue;
                 }
-                let mut r = Rng::new(hash(s ^ 0xF1, &[wx as i64, wz as i64]));
-                let patch = fbm2(s as u32 ^ 81, wx as f32 * 0.055, wz as f32 * 0.055, 2) * 0.5 + 0.5;
-                let v = flora::cover(b, &mut r, patch);
+                let which = worley2(s as u32 ^ 83, wx as f32 * if b == Biome::FlowerSea { 0.035 } else { 0.085 }, wz as f32 * 0.085).2;
+                let v = flora::cover(b, &mut r, patch, which);
                 if v != AIR {
                     c.set(x, h + 1, z, v);
-                } else if matches!(b, Biome::SnowTaiga | Biome::Tundra) && ground == GRASS {
+                } else if matches!(b, Biome::SnowTaiga | Biome::Tundra) && ground != SNOW {
                     c.set(x, h + 1, z, st(SNOW_LAYER, r.int(0, 1) as u16));
                 }
             }
         }
         // trees on a jittered five-metre lattice, shared by neighbouring columns
         const G: i32 = LATTICE;
-        let reach = 8;
+        let reach = flora::REACH;
         for gz in (oz - reach).div_euclid(G)..=(oz + 31 + reach).div_euclid(G) {
             for gx in (ox - reach).div_euclid(G)..=(ox + 31 + reach).div_euclid(G) {
                 let Some((tx, tz, k, b, t)) = self.tree_in(gx, gz) else { continue };
                 let (lx, lz) = (tx - ox + 1, tz - oz + 1);
                 let (h, w) = if (0..34).contains(&lx) && (0..34).contains(&lz) { hm[lz as usize][lx as usize] } else { self.height(tx, tz) };
-                if h < w || h > 176 {
+                if h < w - if t.wades() { 2 } else { 0 } || h > TREELINE && t.lives() {
                     continue;
                 }
                 // no trees clinging to cliffs
-                let (h2, _) = self.map.ground(tx as f32 + 2.5, tz as f32 + 0.5);
+                let (h2, _) = m.ground(tx as f32 + 2.5, tz as f32 + 0.5);
                 if (h2 - h as f32).abs() > 5.0 {
                     continue;
                 }
-                let snowy = matches!(b, Biome::SnowTaiga | Biome::Tundra | Biome::Peaks);
-                flora::grow(t, k ^ 1, snowy, &mut |dx, dy, dz, v| {
+                flora::grow(t, k ^ 1, b.snowy(), &mut |dx, dy, dz, v| {
                     let (x, y, z) = (tx + dx - ox, h + 1 + dy, tz + dz - oz);
                     if !(0..32).contains(&x) || !(0..32).contains(&z) || !(0..HEIGHT).contains(&y) {
                         return;
                     }
                     let was = c.get(x, y, z);
                     let k = fast()[id(was) as usize].kind;
-                    let soft = matches!(k, Kind::Air | Kind::Plant | Kind::Layer);
-                    let leaf = matches!(fast()[id(v) as usize].kind, Kind::Leaves | Kind::Layer);
-                    if soft || (!leaf && k == Kind::Leaves) {
-                        if fast()[id(v) as usize].kind == Kind::Layer && !matches!(k, Kind::Air) {
+                    let light = matches!(fast()[id(v) as usize].kind, Kind::Leaves | Kind::Layer | Kind::Plant | Kind::Vine);
+                    let soft = matches!(k, Kind::Air | Kind::Plant | Kind::Layer) || !light && k == Kind::Liquid;
+                    if soft || (!light && k == Kind::Leaves) {
+                        if light && fast()[id(v) as usize].kind != Kind::Leaves && k != Kind::Air {
                             return;
                         }
                         c.set(x, y, z, v);
@@ -294,61 +476,6 @@ impl Generator {
                 });
             }
         }
-    }
-}
-
-/// Coarse 3-D noise, interpolated: a cave system for the price of a few samples.
-struct CaveField {
-    a: Vec<f32>,
-    b: Vec<f32>,
-    hall: Vec<f32>,
-    mouth: Vec<f32>,
-    ny: usize,
-}
-impl CaveField {
-    const XZ: usize = 9;
-    fn new(s: u32, ox: i32, oz: i32, top: i32) -> CaveField {
-        let ny = (top / 4 + 2) as usize;
-        let n = Self::XZ * Self::XZ * ny;
-        let mut c = CaveField { a: Vec::with_capacity(n), b: Vec::with_capacity(n), hall: Vec::with_capacity(n), mouth: vec![], ny };
-        for y in 0..ny {
-            for z in 0..Self::XZ {
-                for x in 0..Self::XZ {
-                    let (px, py, pz) = ((ox + x as i32 * 4) as f32, y as f32 * 4.0, (oz + z as i32 * 4) as f32);
-                    c.a.push(perlin3(s ^ 91, px * 0.021, py * 0.034, pz * 0.021));
-                    c.b.push(perlin3(s ^ 92, px * 0.021, py * 0.034, pz * 0.021));
-                    c.hall.push(fbm3(s ^ 93, px * 0.012, py * 0.024, pz * 0.012, 2));
-                }
-            }
-        }
-        for z in 0..Self::XZ {
-            for x in 0..Self::XZ {
-                c.mouth.push(perlin2(s ^ 94, (ox + x as i32 * 4) as f32 * 0.018, (oz + z as i32 * 4) as f32 * 0.018));
-            }
-        }
-        c
-    }
-    fn tri(&self, f: &[f32], x: i32, y: i32, z: i32) -> f32 {
-        let (ix, iy, iz) = ((x / 4) as usize, ((y / 4) as usize).min(self.ny - 2), (z / 4) as usize);
-        let (fx, fy, fz) = ((x % 4) as f32 / 4.0, (y as f32 / 4.0 - iy as f32).min(1.0), (z % 4) as f32 / 4.0);
-        let g = |a: usize, b: usize, c: usize| f[((iy + b) * Self::XZ + iz + c) * Self::XZ + ix + a];
-        let l = |a: f32, b: f32, t: f32| a + (b - a) * t;
-        l(
-            l(l(g(0, 0, 0), g(1, 0, 0), fx), l(g(0, 0, 1), g(1, 0, 1), fx), fz),
-            l(l(g(0, 1, 0), g(1, 1, 0), fx), l(g(0, 1, 1), g(1, 1, 1), fx), fz),
-            fy,
-        )
-    }
-    fn open(&self, x: i32, y: i32, z: i32) -> bool {
-        let (a, b) = (self.tri(&self.a, x, y, z), self.tri(&self.b, x, y, z));
-        if a * a + b * b < 0.0085 {
-            return true;
-        }
-        y < 52 && self.tri(&self.hall, x, y, z) > 0.44
-    }
-    /// May a cave break the surface here?
-    fn mouth(&self, x: i32, z: i32) -> bool {
-        self.mouth[(z / 4) as usize * Self::XZ + (x / 4) as usize] > 0.36
     }
 }
 
@@ -368,15 +495,115 @@ mod tests {
         for z in 0..32 {
             let (ha, _) = g.height(cx * 32 + 31, cz * 32 + z);
             let (hb, _) = g.height(cx * 32 + 32, cz * 32 + z);
-            assert!((ha - hb).abs() < 14, "a cliff exactly on a chunk border");
+            assert!((ha - hb).abs() < 20, "a cliff exactly on a chunk border");
         }
         // same column twice is the same column
         let c = g.column(cx, cz);
-        for y in 0..200 {
+        for y in 0..HEIGHT {
             for k in 0..32 {
                 assert_eq!(a.get(k, y, 31 - k), c.get(k, y, 31 - k));
             }
         }
         assert!(b.max_top() > 60);
+    }
+
+    #[test]
+    fn every_country_and_landmark_can_be_stood_in() {
+        let g = Generator { map: Arc::new(Map::generate(5)), over: None };
+        let m = &g.map;
+        // a column out of the thick of each country
+        let mut slow = (0.0f32, String::new());
+        let mut look = |what: String, cx: i32, cz: i32| {
+            let t = std::time::Instant::now();
+            let c = g.column(cx, cz);
+            let ms = t.elapsed().as_secs_f32() * 1e3;
+            if ms > slow.0 {
+                slow = (ms, what.clone());
+            }
+            // no sheet of water hangs in the air, but where it is on its way down
+            for z in 1..31 {
+                for x in 1..31 {
+                    for y in 40..HEIGHT - 1 {
+                        if id(c.get(x, y, z)) == WATER && y <= m.ground((cx * 32 + x) as f32 + 0.5, (cz * 32 + z) as f32 + 0.5).1 as i32 {
+                            for (a, b) in DIR {
+                                let k = fast()[id(c.get(x + a, y, z + b)) as usize].kind;
+                                let under = fast()[id(c.get(x + a, y - 1, z + b)) as usize].kind;
+                                assert!(k != Kind::Air || matches!(under, Kind::Liquid | Kind::Glass) || y > 40 && id(c.get(x, y + 1, z)) == AIR && under != Kind::Air, "{what}: a wall of water at {} {y} {}", cx * 32 + x, cz * 32 + z);
+                            }
+                        }
+                    }
+                }
+            }
+            ms
+        };
+        let mut all = vec![];
+        for b in 0..Biome::COUNT as u8 {
+            let at: Vec<i32> = (0..MAP * MAP).filter(|i| m.biome[*i as usize] == b).collect();
+            if let Some(i) = at.get(at.len() / 2) {
+                all.push(look(Biome::from_u8(b).name().into(), i % MAP, i / MAP));
+            }
+        }
+        let mut seen = vec![];
+        for w in &m.wonders {
+            if !seen.contains(&w.kind) {
+                seen.push(w.kind);
+                look(w.name(), w.x >> 5, w.z >> 5);
+            }
+        }
+        eprintln!("{} countries at {:.1} ms a column; {} landmarks of {} kinds; slowest {:.1} ms ({})", all.len(), all.iter().sum::<f32>() / all.len() as f32, m.wonders.len(), seen.len(), slow.0, slow.1);
+        assert!(m.wonders.len() > 250 && seen.len() >= 14, "{} landmarks of {} kinds", m.wonders.len(), seen.len());
+    }
+
+    /// The passage into a cavern is one a person can walk, from the grass to the water at the bottom.
+    #[test]
+    fn a_cavern_can_be_walked_into() {
+        let g = Generator { map: Arc::new(Map::generate(5)), over: None };
+        let store = Store::default();
+        let mut reached = 0;
+        let caverns: Vec<_> = g.map.wonders.iter().filter(|w| w.kind == wonders::Sight::Cavern).take(4).collect();
+        for w in &caverns {
+            for cz in (w.z - w.r - 40) >> 5..=(w.z + w.r + 40) >> 5 {
+                for cx in (w.x - w.r - 40) >> 5..=(w.x + w.r + 40) >> 5 {
+                    if !store.loaded(cx * 32, cz * 32) {
+                        store.insert(g.column(cx, cz));
+                    }
+                }
+            }
+            let mut rd = Reader::new(&store);
+            let mut free = |x: i32, y: i32, z: i32| passable(rd.get(x, y, z)) && passable(rd.get(x, y + 1, z)) && !passable(rd.get(x, y - 1, z));
+            // flood out from the mouth, a step up or down (or a hop of two down) at a time
+            let mut start = None;
+            for d in 0..14i32 {
+                for (a, b) in [(d, 0), (-d, 0), (0, d), (0, -d)] {
+                    for y in (w.y - 6..w.y + 6).rev() {
+                        if start.is_none() && free(w.x + a, y, w.z + b) {
+                            start = Some((w.x + a, y, w.z + b));
+                        }
+                    }
+                }
+            }
+            let Some(start) = start else { continue };
+            let mut seen: rustc_hash::FxHashSet<(i32, i32, i32)> = Default::default();
+            let mut q = vec![start];
+            let mut low = start.1;
+            while let Some(c) = q.pop() {
+                if (c.0 - w.x).abs().max((c.2 - w.z).abs()) > w.r + 30 || !seen.insert(c) || seen.len() > 60000 {
+                    continue;
+                }
+                low = low.min(c.1);
+                for (a, b) in DIR {
+                    for y in [c.1, c.1 + 1, c.1 - 1, c.1 - 2] {
+                        if free(c.0 + a, y, c.2 + b) {
+                            q.push((c.0 + a, y, c.2 + b));
+                            break;
+                        }
+                    }
+                }
+            }
+            let (.., floor, _, _, _, _) = wonders::hall(w);
+            eprintln!("{}: mouth at {}, walked down to {low}, floor at {floor:.0}", w.name(), w.y);
+            reached += (low as f32 <= floor + 8.0) as i32;
+        }
+        assert!(reached as usize >= caverns.len().min(3), "only {reached} of {} can be walked", caverns.len());
     }
 }

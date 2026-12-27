@@ -235,7 +235,7 @@ impl Stage {
     /// Put up a whole building with its middle front at a point. Returns its corner and size.
     #[allow(clippy::too_many_arguments)]
     pub fn raise_house(&mut self, arch: u16, culture: u8, tier: u8, seed: u64, at: (i32, i32, i32), rot: u8) -> ((i32, i32, i32), (i32, i32)) {
-        let p = plan::build(&Order { arch, culture, tier, seed, attached: [false; 4], w: 0, d: 0 });
+        let p = plan::build(&Order { arch, culture, tier, seed, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0 });
         let mut s = Stand { x: at.0, y: at.1, z: at.2, rot, w: p.c.w, d: p.c.d };
         let (w, d) = s.span();
         s.x -= w / 2;

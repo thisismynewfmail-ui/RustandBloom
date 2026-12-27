@@ -12,6 +12,7 @@ use std::sync::OnceLock;
 
 /// Is it kept going by the town, for what everybody needs and nobody would pay for?
 pub fn civic(a: u16) -> bool {
+    let a = kin(a);
     match ARCHES[a as usize].cat {
         Cat::Civic => !matches!(a, BANK | PRESS_HOUSE),
         Cat::Faith => true,
@@ -23,7 +24,7 @@ pub fn civic(a: u16) -> bool {
 
 /// What it costs to come in, where it costs anything.
 pub fn fee(a: u16) -> f32 {
-    match a {
+    match kin(a) {
         CASINO => 4.0,
         THEATRE | MUSIC_HALL | CLUB => 3.0,
         ARENA => 2.5,

@@ -85,11 +85,12 @@ pub struct Shell {
     pub back_door: bool,
     /// a painted board over an otherwise ordinary door
     pub board: bool,
+    pub arch: u16,
 }
 
 impl Shell {
     pub fn new(st: Style, wings: Vec<Wing>, ys: Vec<i32>, front: Front) -> Shell {
-        Shell { st, wings, ys, attached: [false; 4], front, lined: true, sealed: false, doors: vec![], special_glass: None, back_door: true, board: false }
+        Shell { st, wings, ys, attached: [false; 4], front, lined: true, sealed: false, doors: vec![], special_glass: None, back_door: true, board: false, arch: 0 }
     }
     pub fn storeys(&self) -> i32 {
         self.ys.len() as i32 - 1
@@ -221,6 +222,15 @@ pub fn raise(c: &mut Canvas, sh: &mut Shell, r: &mut Rng) {
         }
         for q in &rs {
             let front = main == Some((q.x, q.z)) && q.dir == N;
+            // open sheds and engine doors are the same the world over
+            if !(front && matches!(sh.front, Front::Open | Front::Bay)) {
+                let (x, z) = q.at(q.len / 2);
+                let last = !sh.mask(f + 1, x, z);
+                let (s, arch) = (sh.st.clone(), sh.arch);
+                if super::face::dress(&mut super::face::Wall { c, sh, s, q: *q, y, top, last, front, arch }, r) {
+                    continue;
+                }
+            }
             facade(c, sh, q, y, top, front, r);
         }
         // a way out of the back
@@ -256,7 +266,7 @@ impl Style {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn door(c: &mut Canvas, sh: &mut Shell, x: i32, y: i32, z: i32, dir: usize, d: Id, _r: &mut Rng) {
+pub(super) fn door(c: &mut Canvas, sh: &mut Shell, x: i32, y: i32, z: i32, dir: usize, d: Id, _r: &mut Rng) {
     c.put(x, y + 1, z, st(d, dir as u16));
     c.put(x, y + 2, z, st(d, dir as u16 | 8));
     c.put(x, y, z, sh.st.trim);
@@ -795,7 +805,8 @@ fn slope(kind: Roof, t: i32, half: i32) -> i32 {
         Roof::Low | Roof::Shed => 1,
         Roof::Barn => if t < 0 { 2 } else if t < (half + 1) / 2 { 4 } else { 1 },
         Roof::Swept => match t { ..=-1 => 1, 0 => 1, 1 | 2 => 2, 3 | 4 => 3, _ => 3 },
-        Roof::Mansard => 1,
+        // nearly upright for the height of a room, then hardly rising at all
+        Roof::Mansard => match t { ..=-1 => 1, 0 => 4, 1 => 3, 2 => 1, _ => 0 },
         _ => 2,
     }
 }
@@ -809,7 +820,7 @@ struct Tile {
     fill: Id,
 }
 
-fn roofs(c: &mut Canvas, sh: &Shell, r: &mut Rng) {
+pub(super) fn roofs(c: &mut Canvas, sh: &Shell, r: &mut Rng) {
     let (w, d) = (c.w, c.d);
     let mut field: Vec<Option<Tile>> = vec![None; (w * d) as usize];
     for g in &sh.wings {
@@ -922,7 +933,7 @@ fn sloped(sh: &Shell, g: &Wing, top: i32, w: i32, d: i32, field: &mut [Option<Ti
                 Roof::Hip | Roof::Mansard => {
                     let (t, up) = if tx < tz { (tx, ux) } else { (tz, uz) };
                     let (lo, hi) = height(g.roof, t);
-                    let flat = (tx <= tz && odd(l, rr, tx)) || (tz <= tx && odd(n, f, tz));
+                    let flat = (tx <= tz && odd(l, rr, tx)) || (tz <= tx && odd(n, f, tz)) || hi == lo;
                     mk(lo, if flat { lo + 1 } else { hi }, up)
                 }
                 Roof::Swept => {
@@ -1196,7 +1207,8 @@ fn crown_piece(c: &mut Canvas, sh: &Shell, g: &Wing, top: i32, _r: &mut Rng) {
         }
         Roof::Dome => {
             let drum = (rad * 0.35).round().max(1.0) as i32;
-            c.turn(cx, top + 1, cz, drum, 1.0, |_| rad - 0.2, s.trim_solid(), None);
+            // (a course too many, which the dome then covers: the last one is laid in half tiles)
+            c.turn(cx, top + 1, cz, drum + 1, 1.0, |_| rad - 0.2, s.trim_solid(), None);
             let h = (rad * 0.98).ceil() as i32;
             c.turn(cx, top + 1 + drum, cz, h, 1.0, |y| ((rad + 0.1).powi(2) - (y / 0.98).powi(2)).max(0.0).sqrt(), s.roof, None);
             for k in 0..3 {
@@ -1206,7 +1218,7 @@ fn crown_piece(c: &mut Canvas, sh: &Shell, g: &Wing, top: i32, _r: &mut Rng) {
         _ => {
             // onion: a waist, a belly and a point
             let h = (rad * 2.4).max(5.0);
-            c.turn(cx, top + 1, cz, 2, 1.0, |_| rad - 0.6, s.trim_solid(), None);
+            c.turn(cx, top + 1, cz, 3, 1.0, |_| rad - 0.6, s.trim_solid(), None);
             c.turn(cx, top + 3, cz, h as i32, 1.0, move |y| {
                 let t = y / h;
                 (rad + 0.6) * if t < 0.35 { 0.74 + 0.26 * (t / 0.35 * 1.571).sin() } else { ((1.0 - t) / 0.65).powf(1.35) }

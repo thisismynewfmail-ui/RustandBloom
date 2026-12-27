@@ -61,7 +61,9 @@ void sky() {
 			// the band of the galaxy
 			float band = exp(-pow(dot(e, normalize(vec3(0.5, 0.35, -0.6))) * 3.2, 2.0));
 			float dust = noise(p * 9.0 + side) * noise(p * 23.0 + side);
-			c += (s * sc * tw * 1.5 + band * dust * vec3(0.20, 0.17, 0.27)) * stars * (1.0 - overcast);
+			// (in grains, like the stars: a smear of light has no place in a sky of squares)
+			float grain = 0.55 + 0.45 * hash21(floor(p * 300.0) + side * 13.0);
+			c += (s * sc * tw * 1.6 + band * dust * dust * grain * vec3(0.060, 0.056, 0.105)) * stars * (1.0 - overcast);
 		}
 		if (aurora > 0.01) {
 			float x = e.x / (abs(e.z) + 0.35);

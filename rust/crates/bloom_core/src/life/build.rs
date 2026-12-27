@@ -246,7 +246,7 @@ impl Society {
         let n = cells.len();
         self.land.rising.write().insert((town, lot), Rising { cells, laid: vec![false; n] });
         self.towns[town as usize].sites.push(Site { lot, done: 0.0, since: self.clock.t, looks, laid: vec![] });
-        let a = arch::title(self.arch((town, lot)), self.land.towns[town as usize].culture);
+        let a = arch::title(self.drawn((town, lot)), self.land.towns[town as usize].culture);
         let news = News { t: self.clock.t, town, act: Deed::Built, by: 0, to: 0, text: format!("ground was broken for a new {a}") };
         self.towns[town as usize].news.push(news);
     }
@@ -316,7 +316,7 @@ impl Society {
             self.towns[ti].uses[*g as usize].push(l.1);
         }
         let clock = self.clock;
-        let name = arch::title(a, self.land.towns[ti].culture);
+        let name = arch::title(self.drawn(l), self.land.towns[ti].culture);
         let by = self.towns[ti].folk.iter().copied().filter(|i| self.p(*i).role == Role::Builder).max_by(|x, y| self.p(*x).skill(Skill::Build).total_cmp(&self.p(*y).skill(Skill::Build))).unwrap_or(0);
         self.deed(Deed::Built, by, 0, l.0, Some(l), format!("the new {name}"));
         let spots = self.land.towns[ti].lots[l.1 as usize].spots.clone();
@@ -381,7 +381,7 @@ impl Society {
         let own = 0.35 + 0.22 * t.open * (x[2] + x[3] - x[8]) + 0.12 * x[4] + 0.12 * x[8] + 0.10 * x[0];
         let liked = (self.eyes[c].run(&x) * 0.6 + own * 0.4 + self.rng.normal(0.0, 0.07)).clamp(0.0, 1.0);
         self.eyes[c].teach(&x, liked, 0.01);
-        let (name, now) = (arch::title(self.arch(l), c as u8), self.clock.t);
+        let (name, now) = (arch::title(self.drawn(l), c as u8), self.clock.t);
         let note = format!("the new {name}, which is {}", if liked < 0.38 { "an eyesore" } else if liked < 0.60 { "no worse than the rest" } else { "a credit to the street" });
         self.p_mut(who).remember(Memory { when: now, act: Deed::Wonder, by: 0, to: 0, place: l.0, feel: liked * 1.6 - 0.8, sure: 1.0, from: 0, note });
         liked
@@ -673,7 +673,7 @@ impl Stage {
                 self.changed((cx * 32 + 16, p.stand.y + 1, cz * 32 + 16));
             }
         }
-        self.events.push(Event::Toast(format!("The new {} is finished.", arch::title(self.soc.arch(l), self.soc.land.towns[l.0 as usize].culture))));
+        self.events.push(Event::Toast(format!("The new {} is finished.", arch::title(self.soc.drawn(l), self.soc.land.towns[l.0 as usize].culture))));
     }
 
     /// The ground under a block, or as near it as there is any, to pass things up from.

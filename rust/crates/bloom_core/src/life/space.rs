@@ -242,7 +242,7 @@ fn low(s: State) -> bool {
 }
 
 /// Which sides of a cell a thin leaf in it closes: a bit each for north, east, south, west.
-fn leaves(s: State) -> u16 {
+pub(crate) fn leaves(s: State) -> u16 {
     if !matches!(fast()[id(s) as usize].kind, Kind::Mat | Kind::Glass) {
         return 0;
     }
@@ -1432,7 +1432,7 @@ mod tests {
                 sc.spawn(|| loop {
                     let Some((a, c)) = jobs.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)).copied() else { return };
                     let d = &arch::ARCHES[a as usize];
-                    let o = plan::Order { arch: a, culture: c, tier: (d.tier.0 + d.tier.1) / 2, seed: 40 + a as u64, attached: [false; 4], w: 0, d: 0 };
+                    let o = plan::Order { arch: a, culture: c, tier: (d.tier.0 + d.tier.1) / 2, seed: 40 + a as u64, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0 };
                     let p = plan::build(&o);
                     let stand = Stand { x: 40, y: G, z: 40, rot: 0, w: p.c.w, d: p.c.d };
                     let lot = town::inspect(&o, stand);
