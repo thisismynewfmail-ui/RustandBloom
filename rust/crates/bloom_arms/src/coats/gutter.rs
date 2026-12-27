@@ -111,7 +111,6 @@ mats! {
     HEAP_JAPAN_RED "japan red" [0x3D1014, 0x4D171A, 0x5F1F1F, 0x6E2925, 0x7B372E, 0x884538], fall(0.6), grain(0.35), clump(3.0), edge(0.8), belly(1.2), sheen(0.5);
     /// gold leaf, put on with a thumb
     HEAP_GILT "thumbed gilt" [0x845738, 0x9E6A3C, 0xB77F3D, 0xCA974C, 0xD9B167, 0xE8CB84], fall(0.65), grain(0.7), clump(2.0), belly(1.2), edge(0.4), fleck((0xAA6A38, 0.14)), sheen(0.75);
-    HEAP_PEACOCK "peacock enamel" [0x084551, 0x045560, 0x0B656F, 0x0D767D, 0x27868A, 0x3B9696], fall(0.5), grain(0.35), belly(1.1), edge(0.6), sheen(0.5);
     // ---- soft things
     /// a rabbit, dyed; kings had it off something else
     HEAP_ERMINE "nearly ermine" [0xA8A49E, 0xB6B2AC, 0xC4C1BA, 0xD3D0CA, 0xE1DFDA, 0xF0EEEA], fall(0.3), grain(0.5), belly(0.6), sheen(0.05);
@@ -252,7 +251,7 @@ fn wound(k: &Skin, q: &Spot) -> Ink {
 
 const SKULL: &[&str] = &[".WXW.", "W#X#W", "WXXXW", ".W#W.", ".V.V."];
 const CROWN: &[&str] = &["w.w.w", "wwwww", "vvvvv"];
-const ARROW: &[&str] = &["....w..", "....ww.", "wwwwwww", "....vv.", "....v.."];
+const ARROW: &[&str] = &["w...w..", "ww..ww.", "www.www", "vv..vv.", "v...v.."];
 const FIVE: &[&str] = &["W.W.W.ww", "W.W.wwW.", "W.wwW.W.", "wwW.W.W."];
 const MARROW: &[&str] = &["W.....W", "XWWWWWX", "W.....W"];
 const DICE: &[&str] = &["XXXXX", "X#X#X", "XXXXX", "W#W#W", "WWWWW"];
@@ -295,7 +294,7 @@ pub fn black_iron(d: &mut Dice) -> Look {
     Look { metal: HEAP_GAS_PIPE, dark: HEAP_WIPED_BLACK, trim: HEAP_PALE_BRONZE, wood: leg, wrap: leg.weave(Weave::Check).grain(0.7), blade: EDGE, accent: HEAP_BARRIER_RED.toned(d.range(0.72, 0.85), 0.8), glow: LAMP, ..BARE }
 }
 pub fn hot_rust(d: &mut Dice) -> Look {
-    Look { metal: STOVE_PIPE, dark: HEAP_CHARCOAL, trim: HEAP_PALE_BRONZE.toned(d.range(0.95, 1.08), 1.0), wood: BOX_WOOD.toned(1.2, 1.1), wrap: BOX_WOOD.toned(1.1, 1.1).weave(Weave::Check).grain(0.7), blade: EDGE_DARK, accent: HEAP_RED_HOT, glow: LAMP, ..BARE }
+    Look { metal: STOVE_PIPE, dark: HEAP_CHARCOAL, trim: HEAP_GARDEN_RUST.toned(d.range(0.98, 1.1), 1.0), wood: BOX_WOOD.toned(1.2, 1.1), wrap: BOX_WOOD.toned(1.1, 1.1).weave(Weave::Check).grain(0.7), blade: EDGE_DARK, accent: HEAP_RED_HOT, glow: LAMP, ..BARE }
 }
 /// Violet where it was hottest, straw where it was not, and there is still something going on inside.
 pub fn through_the_fire(_: &mut Dice) -> Look {
@@ -335,18 +334,18 @@ pub fn black_japan(d: &mut Dice) -> Look {
 pub fn king_of_the_heap(d: &mut Dice) -> Look {
     let tails = Skin::new(skin::strewn, HEAP_GLOSS_BLACK, HEAP_GLOSS_BLACK).rows(&["1", "1"]).size(2.0).gap(2.0).at(0.8).over(WRAP);
     let robe = *d.pick(&[HEAP_SPRAY_VIOLET.toned(0.62, 0.85), HEAP_FAIR_CRIMSON, HEAP_TUB_BLUE.toned(0.95, 1.2)]);
-    Look { metal: HEAP_GILT, dark: HEAP_GLOSS_BLACK, trim: robe, wood: robe.toned(0.75, 0.9), wrap: HEAP_ERMINE, blade: SILVER, accent: robe.toned(1.25, 1.05), glow: LAMP, skin: [tails, Skin::none()], ..BARE }
+    Look { metal: HEAP_GILT, dark: HEAP_GLOSS_BLACK, trim: robe, wood: robe.toned(0.75, 0.9), wrap: HEAP_ERMINE, blade: SILVER, accent: HEAP_BUMPER, glow: LAMP, skin: [tails, Skin::none()], ..BARE }
 }
 
 /// Brown, and nothing but brown, and it still works.
 pub fn out_all_winter(d: &mut Dice) -> Look {
-    Look { metal: HEAP_GARDEN_RUST.turned(d.range(-6.0, 8.0)).toned(d.range(0.92, 1.08), 1.0), dark: HEAP_WIPED_BLACK, trim: GREY_SHEET.toned(d.range(0.95, 1.15), 0.7), wood: DRIFT.toned(d.range(0.75, 0.95), 0.9), wrap: CORD.toned(0.75, 0.9), blade: EDGE_RUST, accent: HEAP_RAILING_GREEN.toned(1.1, 0.9), glow: LAMP, ..BARE }
+    Look { metal: HEAP_GARDEN_RUST.turned(d.range(-6.0, 8.0)).toned(d.range(0.92, 1.08), 1.0), dark: HEAP_WIPED_BLACK, trim: GREY_SHEET.toned(d.range(1.1, 1.25), 0.7), wood: DRIFT.toned(d.range(0.75, 0.95), 0.9), wrap: CORD.toned(0.75, 0.9), blade: EDGE_RUST, accent: HEAP_RAILING_GREEN.toned(1.1, 0.9), glow: LAMP, ..BARE }
 }
 /// Cream above, green below, and a line between them for the trolleys to follow.
 pub fn hospital_corridor(d: &mut Dice) -> Look {
     let low = *d.pick(&[HEAP_PEA_GREEN, HEAP_PEA_GREEN, HEAP_PEA_GREEN.turned(60.0)]);
-    let wall = Skin::new(skin::dip, low, HEAP_WIPED_BLACK).at(d.range(0.50, 0.62)).over(METAL | WOOD);
-    Look { metal: HEAP_WARD_CREAM, dark: HEAP_WIPED_BLACK.toned(1.1, 1.0), trim: GREY_SHEET.toned(1.05, 0.5), wood: HEAP_WARD_CREAM, wrap: RUBBER, blade: EDGE, accent: HEAP_BARRIER_RED, glow: LAMP, skin: [wall, Skin::none()], ..BARE }
+    let wall = Skin::new(skin::dip, low, HEAP_WIPED_BLACK).at(d.range(0.50, 0.62)).over(METAL);
+    Look { metal: HEAP_WARD_CREAM, dark: HEAP_WIPED_BLACK.toned(1.1, 1.0), trim: GREY_SHEET.toned(1.05, 0.5), wood: CHAIR_LEG.toned(1.25, 1.1), wrap: RUBBER, blade: EDGE, accent: HEAP_BARRIER_RED, glow: LAMP, skin: [wall, Skin::none()], ..BARE }
 }
 /// The other coats were going to come later.
 pub fn pink_primer(d: &mut Dice) -> Look {
@@ -369,7 +368,7 @@ pub fn mostly_tape(d: &mut Dice) -> Look {
 /// At any time.
 pub fn double_yellow_lines(d: &mut Dice) -> Look {
     let kerb = Skin::new(skin::line, HEAP_KERB_YELLOW, HEAP_KERB_YELLOW).size(1.0).gap(1.0).at(d.range(0.55, 0.9)).over(METAL | WOOD);
-    Look { metal: HEAP_ASPHALT.toned(1.15, 1.0), dark: HEAP_ASPHALT.toned(0.76, 0.8), trim: HEAP_GREY_PRIMER.toned(1.2, 1.0), wood: HEAP_ASPHALT.toned(1.15, 1.0), wrap: RUBBER.toned(0.9, 1.0), blade: EDGE, accent: HEAP_KERB_YELLOW, glow: LAMP, skin: [kerb, Skin::none()], ..BARE }
+    Look { metal: HEAP_ASPHALT.toned(1.15, 1.0), dark: HEAP_ASPHALT.toned(0.76, 0.8), trim: HEAP_GREY_PRIMER.toned(1.2, 1.0), wood: HEAP_GREY_PRIMER.toned(0.82, 1.0).weave(Weave::Stone), wrap: RUBBER.toned(0.9, 1.0), blade: EDGE, accent: HEAP_KERB_YELLOW, glow: LAMP, skin: [kerb, Skin::none()], ..BARE }
 }
 /// It could have been more polite, but it was a sign.
 pub fn it_said_stop(d: &mut Dice) -> Look {
@@ -395,25 +394,25 @@ pub fn out_of_the_toy_box(d: &mut Dice) -> Look {
 pub fn somebodys_front_door(d: &mut Dice) -> Look {
     let turn = d.range(-8.0, 30.0);
     let gloss = *d.pick(&[HEAP_DOOR, HEAP_DOOR.turned(turn), HEAP_JAPAN_RED.toned(1.1, 1.25), HEAP_TUB_BLUE.toned(0.78, 1.0)]);
-    Look { metal: gloss, dark: HEAP_GLOSS_BLACK, trim: HEAP_LETTER_BRASS, wood: gloss.toned(0.72, 0.9), wrap: LEATHER.toned(0.75, 0.9), blade: EDGE, accent: HEAP_LETTER_BRASS.toned(1.1, 0.9), glow: LAMP, skin: [Skin::new(panels, gloss, gloss).over(METAL | WOOD), Skin::none()], mark: Some(Stamp::number(2, 'e')), ..BARE }
+    Look { metal: gloss, dark: HEAP_GLOSS_BLACK, trim: HEAP_LETTER_BRASS, wood: gloss.toned(0.72, 0.9), wrap: LEATHER.toned(0.75, 0.9), blade: EDGE, accent: HEAP_FAIR_CREAM, glow: LAMP, skin: [Skin::new(panels, gloss, gloss).over(METAL | WOOD), Skin::none()], mark: Some(Stamp::number(2, 'e')), ..BARE }
 }
 /// Several people have been there before, and one of them had violet.
 pub fn under_the_railway_bridge(d: &mut Dice) -> Look {
     let (a, b) = *d.pick(&[(HEAP_SPRAY_VIOLET, HEAP_SPRAY_LIME), (HEAP_SPRAY_LIME, HEAP_SPRAY_VIOLET), (HEAP_SIGN_WHITE, HEAP_SPRAY_VIOLET)]);
     let run = Skin::new(skin::drips, a, a).size(d.range(3.0, 5.0)).over(METAL | WOOD);
-    Look { metal: HEAP_BRICK_DUST.toned(1.1, 1.0), dark: HEAP_BRICK_DUST.toned(0.72, 0.7), trim: a, wood: HEAP_BRICK_DUST.toned(0.95, 1.2), wrap: TAPE, blade: EDGE_DARK, accent: b, glow: LAMP, skin: [run, Skin::none()], ..BARE }
+    Look { metal: HEAP_BRICK_DUST.toned(1.1, 1.0), dark: HEAP_BRICK_DUST.toned(0.72, 0.7), trim: a, wood: BOX_WOOD.toned(1.25, 1.3), wrap: TAPE, blade: EDGE_DARK, accent: b, glow: LAMP, skin: [run, Skin::none()], ..BARE }
 }
 /// The end with the teeth is the front.
 pub fn it_has_teeth(d: &mut Dice) -> Look {
     let belly = Skin::new(skin::dip, HEAP_SHARK_BELLY, HEAP_SHARK_BELLY).at(d.range(0.34, 0.46)).over(METAL | WOOD);
     let bite = Skin::new(mouth, HEAP_GUMS, HEAP_SMALL_TEETH).at(d.range(0.62, 0.74)).over(METAL | DARK | TRIM);
-    Look { metal: HEAP_SHARK_BACK.turned(d.range(-14.0, 14.0)), dark: HEAP_SHARK_BACK.toned(0.58, 0.8), trim: HEAP_SHARK_BELLY.toned(0.95, 1.0), wood: HEAP_SHARK_BACK.toned(0.85, 0.9), wrap: RUBBER, blade: SILVER.toned(0.9, 1.0), accent: HEAP_GUMS, glow: RED_EYE, skin: [belly, bite], mark: Some(Stamp::drawn(EYE)), ..BARE }
+    Look { metal: HEAP_SHARK_BACK.turned(d.range(-14.0, 14.0)), dark: HEAP_SHARK_BACK.toned(0.58, 0.8), trim: HEAP_SHARK_BELLY.toned(0.95, 1.0), wood: HEAP_SHARK_BACK.toned(0.70, 0.9), wrap: RUBBER, blade: SILVER.toned(0.9, 1.0), accent: HEAP_GUMS, glow: RED_EYE, skin: [belly, bite], mark: Some(Stamp::drawn(EYE)), ..BARE }
 }
 /// It is no faster for it.
 pub fn flames_down_the_side(d: &mut Dice) -> Look {
     let under = *d.pick(&[HEAP_GLOSS_BLACK, HEAP_GLOSS_BLACK, HEAP_FAIR_BLUE.toned(0.7, 1.0), HEAP_CHERRY_VINYL.toned(0.8, 1.0)]);
     let fire = Skin::new(skin::flames, HEAP_FLAME_YELLOW, HEAP_FLAME_ORANGE).at(d.range(0.55, 0.8)).over(METAL | DARK | WOOD);
-    Look { metal: under, dark: HEAP_WIPED_BLACK.toned(1.2, 0.8), trim: HEAP_BUMPER, wood: under.toned(0.85, 1.0), wrap: LEATHER.toned(0.62, 0.8), blade: SILVER, accent: HEAP_FLAME_ORANGE, glow: LAMP, skin: [fire, Skin::none()], ..BARE }
+    Look { metal: under, dark: HEAP_WIPED_BLACK.toned(0.78, 0.8), trim: HEAP_BUMPER, wood: CHAIR_LEG.toned(1.3, 1.2), wrap: LEATHER.toned(0.62, 0.8), blade: SILVER, accent: HEAP_FLAME_ORANGE, glow: LAMP, skin: [fire, Skin::none()], ..BARE }
 }
 /// Coffee, pie, and a jukebox with two songs.
 pub fn all_night_diner(d: &mut Dice) -> Look {
@@ -424,6 +423,6 @@ pub fn all_night_diner(d: &mut Dice) -> Look {
 /// Every one a winner.
 pub fn roll_up_roll_up(d: &mut Dice) -> Look {
     let (a, b) = *d.pick(&[(HEAP_FAIR_CRIMSON, HEAP_FAIR_BLUE), (HEAP_FAIR_CRIMSON, HEAP_RAILING_GREEN.toned(0.9, 1.2)), (HEAP_FAIR_BLUE, HEAP_FAIR_CRIMSON)]);
-    let edge = Skin::new(skin::frieze, HEAP_FAIR_CREAM, HEAP_GILT.toned(1.1, 1.0)).rows(SCALLOP).over(METAL | WOOD);
-    Look { metal: a, dark: b.toned(0.85, 1.0), trim: HEAP_GILT.toned(1.06, 1.1), wood: a.toned(0.8, 1.0), wrap: HEAP_FAIR_CREAM.weave(Weave::Wrap), blade: SILVER, accent: HEAP_FAIR_CREAM, glow: LAMP, skin: [edge, Skin::none()], ..BARE }
+    let edge = Skin::new(skin::frieze, HEAP_FAIR_CREAM, HEAP_GILT.toned(1.1, 1.0)).rows(SCALLOP).over(METAL);
+    Look { metal: a, dark: b.toned(0.85, 1.0), trim: HEAP_GILT.toned(1.06, 1.1), wood: HEAP_FAIR_CREAM.toned(0.92, 1.0), wrap: b.toned(0.7, 0.9).weave(Weave::Wrap), blade: SILVER, accent: HEAP_FAIR_CREAM, glow: LAMP, skin: [edge, Skin::none()], ..BARE }
 }

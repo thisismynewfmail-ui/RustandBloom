@@ -138,13 +138,6 @@ fn seam(t: &mut Tile, v: i32) {
         t.lift(u, v + 1, -1);
     }
 }
-/// Where somebody else has tried their own: a hole, and the paint gone from round it.
-fn shot_at(t: &mut Tile, u: i32, v: i32) {
-    for (a, c, k) in [(-1, 0, 1), (1, 0, 1), (0, -1, 2), (0, 1, -1)] {
-        t.lift(u + a, v + c, k);
-    }
-    t.put(u, v, VOID);
-}
 /// What looks at the shooter is finished: a plate let into it, with a screw in the middle.
 fn capped(t: &mut Tile, m: Mat) {
     let (w, h) = (t.w, t.h);
@@ -3182,7 +3175,7 @@ pub fn three_blades(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = s.nose;
     b.bar([0.0, 0.0], 4.34, z, z - 12.1, l.dark).drawn(t, F::Upper, &["2ZZ444444442", "2ZZ444444442", "2ZZ444444442", "2ZZIZ44K4K42"]).drawn(t, F::Lower, &["3ZZK5K444433", "23ZZ4KK4Z441", "222222222222", "222222222222"]).drawn(t, F::Front, &["L55Z", "5KZy", "LKZI", "KZII"]);
     b.bar([0.0, 0.0], 3.24, z - 12.0, z - 13.13, l.dark).drawn(t, F::Upper, &["Z", "4", "Z"]).drawn(t, F::Lower, &["2", "1", "1"]).drawn(t, F::Front, &["LKZ", "K#I", "ZIH"]).bore(1);
-    slab(b, 4.45, [z - 0.46, z - 11.47], [-0.05, 3.75], l.dark).drawn(t, F::Sides, &["1z3zz3343zz", "zIIz334343z", "IHHH3z33I11", "1HH1111H111"]).drawn(t, F::Front, &["55K3"; 4]).drawn(t, F::Top, &["IHIIII544IH", "I9HI94I94IH", "Z44K444444Z", "II44999II4I"]);
+    slab(b, 4.45, [z - 0.46, z - 11.47], [-0.05, 3.75], if t.is_some() { l.dark } else { l.metal }).drawn(t, F::Sides, &["1z3zz3343zz", "zIIz334343z", "IHHH3z33I11", "1HH1111H111"]).drawn(t, F::Front, &["55K3"; 4]).drawn(t, F::Top, &["IHIIII544IH", "I9HI94I94IH", "Z44K444444Z", "II44999II4I"]);
     slab(b, 3.3, [z - 0.6, z - 11.68], [-3.65, 0.45], l.dark).drawn(t, F::Sides, &["11111111111", "GG27221111G", "00HIIIH111G", "000HHGGGGGG"]).drawn(t, F::Front, &["ZZZ", "ZZZ", "ZZH", "HHH"]);
     let up = ["..262zZ4ZZZ............", "2600266zzzz4Z444.......", "0006600666zz2zzz44.....", "06..6..6060266122zZ4...", "...............612ZzZZ4"];
     let down = ["..8y883334Z............", "8y118yyZ88843388.......", "111yy11y844ZZZ8888.....", "1y..y..y3444444Z4Z84...", "...............34555445"];
@@ -3326,7 +3319,7 @@ pub fn hammer_foot(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let up = if t.is_some() || k.whim[3] < 0.5 { 1.0 } else { -1.0 };
     let long = if t.is_some() { 8.75 } else { 5.0 + (k.whim[0] * 4.0).round() };
     b.bar([0.0, 0.0], 4.34, z + 1.22, z - 0.06, l.dark).drawn(t, F::Upper, &["Z", "Z", "1", "1"]).drawn(t, F::Lower, &["2", "1", "1", "I"]).drawn(t, F::Front, &["HHHH"; 4]);
-    slab(b, 4.47, [z + 1.08 + long, z + 1.08], [0.68 * up, 3.2 * up], l.dark).drawn(t, F::Sides, &["HI1HHHH11", "GGHHIIIG0", "00GG00G00"]).drawn(t, F::Front, &["ZHHZ", "ZHHH", "HHHH"]).drawn(t, F::Top, &["IIZZZZIII", "Z4444494Z", "ZIy44444I", "IZZ94Z4yG"]);
+    slab(b, 4.47, [z + 1.08 + long, z + 1.08], [0.68 * up, 3.2 * up], if t.is_some() { l.dark } else { l.metal }).drawn(t, F::Sides, &["HI1HHHH11", "GGHHIIIG0", "00GG00G00"]).drawn(t, F::Front, &["ZHHZ", "ZHHH", "HHHH"]).drawn(t, F::Top, &["IIZZZZIII", "Z4444494Z", "ZIy44444I", "IZZ94Z4yG"]);
     slab(b, 3.35, [z + 0.39 + long, z + 1.25], [-3.7 * up, 0.7 * up], l.dark).drawn(t, F::Sides, &["GH1IIHI1", "H#H#H#00", "G1111GG0", "00000000"]).drawn(t, F::Front, &["HHH", "HHH", "HH2", "HHH"])
         .else_draw(t, F::Sides, |t, _| for u in (1..t.w - 2).step_by(2) { t.put(u, 1, VOID) });
     b.at.butt = Some([0.0, 0.0, z + 1.1 + long].into());
