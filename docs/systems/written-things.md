@@ -20,7 +20,7 @@ is buried there. `fresh` is the same, but not in the words of anything else that
 
 **Kept** in `Library` from the first time it is read or hung up, by the number of the copy and the kind of thing, so that it says the same tomorrow. What is true only
 today (prices, hours, orders) is said anew each time (`Paper::fleeting`). A thing that is picked up takes its words with it (`bind_text`), and lays them down
-again with itself.
+again with itself. If better words come before it has been read, they go onto that one in the bag as well (`put_in_words`).
 
 **Letters** (`Leaf`) are the ones that are from somebody in particular. Once an hour `postman` lets those to whom something has happened (`minded`), and a few others, look for a
 `reason`: fondness (both grown, and free), a debt, an invitation, a warning, something on their conscience (`Guilt`: a theft nobody saw), a complaint, thanks, a death, somebody who has

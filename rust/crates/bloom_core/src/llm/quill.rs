@@ -227,6 +227,11 @@ impl Stage {
                 if let Some(i) = leaf {
                     self.soc.leaves[i].page = g.clone();
                 }
+                // (it may be in one's bag by now, or open in one's hand, with the old words on it)
+                let (was, is) = (draft.bound(), g.bound());
+                for s in self.soc.p_mut(PLAYER).bag.slots.iter_mut().flatten().filter(|s| s.text.as_ref() == Some(&was)) {
+                    s.text = Some(is.clone());
+                }
                 self.brain.library.keep(k, g);
             }
             Err(e) => {
@@ -261,6 +266,8 @@ impl Stage {
         let g = leaf.or_else(|| self.brain.library.kept.iter().find(|x| x.1.text == text).map(|x| (x.0 .0, x.1.clone())));
         let paper = g.as_ref().map(|g| g.1.paper).or(Paper::of(kind)).unwrap_or_default();
         if let Some((seed, g)) = g {
+            // (whatever else somebody would have liked to write there comes too late)
+            self.brain.library.read.insert((seed, kind));
             self.have_read(seed, &g);
         }
         Then::OpenBook { title: title.into(), text: text.into(), paper, key: None }
@@ -346,8 +353,7 @@ impl Stage {
     /// Hand a written thing its words, so that it keeps them wherever it is carried.
     pub fn bind_text(&mut self, s: &mut crate::life::item::Stack, q: &Prop) {
         if s.text.is_none() && s.n == 1 && Paper::of(q.kind).is_some() {
-            let g = self.written_on(q);
-            s.text = Some(format!("{}\n\n{}", g.title, g.text));
+            s.text = Some(self.written_on(q).bound());
         }
     }
     /// And when it is laid down again, whoever reads it where it lies reads the same.
@@ -518,6 +524,25 @@ mod tests {
         assert_eq!(st.written_on(&q).text, g.text);
         assert!(matches!(st.open_page(&q), Then::OpenBook { text, key: None, .. } if text == g.text));
         assert!(!st.have_told(k, &g) && heard.lock().expect("log").len() >= 3);
+        // ---- one that is opened in the hand says what it said in the end, whenever it is opened again
+        use crate::life::item::{goods, Bag, Stack};
+        let book = |seed: u32| { let mut s = Stack::new(goods(p::BOOK), 1); s.make = Some([1, 2, seed]); s };
+        st.soc.p_mut(PLAYER).bag = Bag::sized(36);
+        st.give(book(4243));
+        let slot = st.soc.p(PLAYER).bag.find(|s| s.id == goods(p::BOOK)).expect("in the bag");
+        let Some(Then::OpenBook { text: draft, key: Some(k), .. }) = st.by_hand(slot, &crate::life::hands::Aim::None, 0.0) else { panic!("somebody is writing it") };
+        assert!(until(&mut st, |st| !st.page_due(k.0, k.1)));
+        let g = st.page(k.0, k.1, false).expect("the words");
+        assert!(g.told && g.text != draft);
+        let Some(Then::OpenBook { text, key: None, .. }) = st.by_hand(slot, &crate::life::hands::Aim::None, 0.0) else { panic!("it has its words") };
+        assert_eq!(text, g.text, "it says something else the second time");
+        // and what has been read as it was stays as it was, whatever comes afterwards
+        let q = Prop { seed: 4244, ..q };
+        let g = st.written_on(&q);
+        assert!(st.have_told((q.seed, q.kind), &g));
+        let Then::OpenBook { text, .. } = st.open_words(q.kind, &g.title, &g.text) else { panic!("it can be read") };
+        assert!(until(&mut st, |st| !st.brain.writing((4244, p::BOOK))));
+        assert!(text == g.text && st.written_on(&q).text == g.text, "it has changed under their eyes");
     }
 
     #[test]

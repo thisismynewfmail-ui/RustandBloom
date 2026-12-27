@@ -120,6 +120,12 @@ pub struct Page {
     #[serde(default)]
     pub told: bool,
 }
+impl Page {
+    /// As it stands on a thing that is carried about: what it is called, and what it says.
+    pub fn bound(&self) -> String {
+        format!("{}\n\n{}", self.title, self.text)
+    }
+}
 
 /// Why somebody writes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
