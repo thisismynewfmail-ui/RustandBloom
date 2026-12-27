@@ -50,11 +50,22 @@ nobody under eighteen is let near an engine), and it is quicker than walking, th
 a free kerb near the door, and the rest on foot. Out of sight that is all there is to it: the fuel is burnt and the thing
 stands somewhere else.
 
-In sight the same person walks up to it, gets in and drives (`Step::Board`, `Step::Drive`, `Auto`). `road::Net` is made of the streets of
-the town plan: nodes, lanes, and slots along the kerbs. The driver keeps to their side, slows for corners, stops for
-whatever is ahead (`look_out`), leans on the horn, backs out of a dead end, and after enough of that gets out and walks. Whoever
-drives out of sight becomes a sum again, and the other way about (`drive_out`, `drive_in`). Never more than `TRAFFIC` of them
-move near the player, and nobody appears or arrives in front of anybody's eyes.
+In sight the same person walks up to it, gets in and drives (`Step::Board`, `Step::Drive`, `Auto`). The driver keeps to their
+side, slows for corners, stops for whatever is ahead (`look_out`), leans on the horn, backs out of a dead end, and after enough
+of that gets out and walks. Whoever drives out of sight becomes a sum again, and the other way about (`drive_out`, `drive_in`).
+Never more than `TRAFFIC` of them move near the player, and nobody appears or arrives in front of anybody's eyes.
+
+`road::Net` is made of the streets of the town plan and the tiles under them: nodes, links, and slots along the kerbs. Streets
+may run at any angle, and a bend may be laid in as many short pieces as it takes: pieces that go on from one another are one
+street (`Net::street`), two that cross share a node there (`meet`), one that stops short of another opens into it (`dead_ends`),
+and what is left apart is joined over the grass (`tie`). A link is only there where the tiles really are road and no two of them
+differ by more than half a block. If the traffic of a new sort of town misbehaves, draw it first:
+
+```bash
+OUT=/tmp/nets cargo test -p bloom_core drive::tests::draw_the_nets -- --ignored --nocapture
+```
+
+writes a map of every town, with its nodes red, its links yellow and its kerbs blue, and prints how much of each hangs together.
 
 Taxis and couriers go on rounds (`round`). Carts go to work and to market behind a real horse or ox (`harness`; see
 [beasts](beasts.md)). The watch takes its cruisers when it is called out. Somebody bleeding in the street and somebody else with a
@@ -103,7 +114,7 @@ sight.
 
 `cargo test -p bloom_core drive:: world::wheels world::carts` (after `--`, all four at once). On a flat field: it settles, steers, stops,
 climbs a kerb and no wall, goes through nothing at top speed, slides on ice, floods. In a town: a picture of a car becomes
-one car, somebody drives to a door and gets out, whoever is run over is hurt and was seen to be, no child drives.
+one car, a bend is one street however it is laid, somebody drives to a door and gets out, whoever is run over is hurt and was seen to be, no child drives.
 
 `cargo run --example traffic -- 5 3 capital 4 9` watches four minutes of a town's traffic and says what held everybody up;
 `TRACE=<number>` follows one of them.

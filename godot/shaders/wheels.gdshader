@@ -96,6 +96,8 @@ void fragment() {
 	float wet = weather.x * open_sky;
 	c *= 1.0 - 0.22 * wet * (1.0 - gloss);
 	vec3 amb = room_light(n) * (inside ? 0.62 : 1.0);
+	// with the lamps on, what shines out of the dials is enough to find the ashtray by
+	if (inside) amb += vec3(0.020, 0.036, 0.031) * min(lamps.x, 1.0) * (0.6 + 0.4 * n.z);
 	float facing = clamp(-dot(v, n), 0.0, 1.0);
 	float fres = (0.05 + 0.10 * wet + 0.42 * pow(1.0 - facing, 4.0)) * gloss;
 	ALBEDO = c;

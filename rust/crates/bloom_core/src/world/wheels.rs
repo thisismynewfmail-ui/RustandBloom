@@ -601,9 +601,9 @@ fn car(k: &mut Shop, d: &Dress) {
     if let Some((at, tilt, r)) = helm_at(d.make, d.culture) {
         k.part(Joint::Steer, at.into(), tilt, |m| helm(m, r, d));
     }
-    let face = z - 21.4;
+    let face = z - 20.5;
     for (j, dx) in [(Joint::Speed, -3.4), (Joint::Fuel, 3.6)] {
-        k.part(j, [x + dx, floor + 23.6, face + 0.35], 0.0, |m| m.mark(INSIDE | Q_GLOW, |m| m.t(0.0, -0.3, 0.0, 0.34, if j == Joint::Speed { 2.5 } else { 1.7 }, 0.2, "plastic", hue(0xFF5A2A))));
+        k.part(j, [x + dx, floor + 23.6, face + 0.55], 0.0, |m| m.mark(INSIDE | Q_GLOW, |m| m.t(0.0, -0.3, 0.0, 0.34, if j == Joint::Speed { 2.5 } else { 1.7 }, 0.2, "plastic", hue(0xFF5A2A))));
     }
     if matches!(d.make, Make::Cruiser | Make::Ambulance | Make::FireEngine) {
         let (y, z) = match d.make { Make::Ambulance => (c.roof + 0.4, -34.0), Make::FireEngine => (c.roof + 0.4, -72.0), _ => (c.roof + 0.4, 4.0) };
@@ -786,13 +786,14 @@ fn cabin(m: &mut M, d: &Dress, s: &Spec, c: &Cut, l: &Livery, drv: f32, _cab: f3
     m.t(0.0, floor + 11.0, (dash + front - 20.0) * 0.5 - 1.0, w - 8.5, 13.0, front - 20.0 - dash + 1.0, "plastic", DARK.mix(l.seat, 0.25));
     m.t(0.0, floor + 23.6, (dash + front - 21.0) * 0.5 - 1.0, w - 8.5, 1.4, front - 21.0 - dash + 2.0, "leather", hue(0x8A8488));
     let x = drv * s.seats[0].at[0].abs();
-    m.t(x, floor + 20.0, front - 22.2, 15.0, 7.0, 3.4, "plastic", DARK);
+    m.t(x, floor + 20.0, front - 21.9, 15.0, 7.0, 3.0, "plastic", DARK);
+    m.t(x, floor + 26.6, front - 22.2, 15.6, 0.9, 4.0, "plastic", DARK.mix(W, 0.06));
     // two dials, read by their own light
     for (dx, r) in [(-3.4, 3.0), (3.6, 2.2)] {
-        m.mark(Q_GLOW, |m| m.t(x + dx, floor + 23.6 - r, front - 21.2, r * 2.0, r * 2.0, 0.3, "plastic", hue(0x1E3A34)));
+        m.mark(Q_GLOW, |m| m.t(x + dx, floor + 23.6 - r, front - 20.3, r * 2.0, r * 2.0, 0.3, "plastic", hue(0x1E3A34)));
         for i in 0..7 {
             let a = (-120.0 + i as f32 * 40.0f32).to_radians();
-            m.mark(Q_GLOW, |m| m.r(x + dx + a.sin() * r * 0.82, floor + 23.6 + a.cos() * r * 0.82, front - 21.0, 0.3, 0.7, 0.2, [0.0, 0.0, -a.to_degrees()], "plastic", hue(0xBFF8DC)));
+            m.mark(Q_GLOW, |m| m.r(x + dx + a.sin() * r * 0.82, floor + 23.6 + a.cos() * r * 0.82, front - 20.05, 0.3, 0.7, 0.2, [0.0, 0.0, -a.to_degrees()], "plastic", hue(0xBFF8DC)));
         }
     }
     // the wireless, the heater, a cubby hole
@@ -814,9 +815,9 @@ fn cabin(m: &mut M, d: &Dress, s: &Spec, c: &Cut, l: &Livery, drv: f32, _cab: f3
     m.t(0.0, c.roof - 7.0, c.screen + 2.6, 9.0, 2.8, 0.8, "plastic", DARK);
     m.t(0.0, c.roof - 6.6, c.screen + 3.1, 8.2, 2.0, 0.3, "brushed", hue(0xC8DCEA));
     if d.h(33) < 0.45 {
-        m.b(0.0, c.roof - 10.4, c.screen + 2.4, 0.3, 3.6, 0.3, "plastic");
+        m.b(0.0, c.roof - 9.4, c.screen + 2.9, 0.2, 2.6, 0.2, "plastic");
         let k = hue(d.pick(34, &[0xE8D040, 0xD8387A, 0x4AA86A, 0xF0F0F0]));
-        m.r(0.0, c.roof - 11.8, c.screen + 2.4, 2.4, 2.4, 2.4, [0.0, 30.0, if d.h(35) < 0.5 { 45.0 } else { 0.0 }], "plastic", k);
+        m.r(0.0, c.roof - 10.3, c.screen + 2.9, 1.3, 1.7, 0.5, [0.0, 20.0, if d.h(35) < 0.5 { 45.0 } else { 0.0 }], "plastic", k);
     }
     // ---- seats
     for q in s.seats.iter().filter(|q| matches!(q.how, How::Wheel | How::Along)) {

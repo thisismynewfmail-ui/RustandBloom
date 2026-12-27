@@ -4,6 +4,9 @@
 //! A town's streets are ribbons on a grid of tiles (`civ/town.rs`). Here they become a graph: a node
 //! wherever two meet, a link wherever the ground between two nodes really is open, a ring round the
 //! middle of a square that has something standing in it. Kerbs are `Slot`s.
+//!
+//! Streets may run at any angle, and a bend may be laid in as many short pieces as it takes: pieces
+//! that go on from one another are one street to park in and to drive along.
 
 use super::keeps_left;
 use crate::civ::land::Land;
@@ -55,6 +58,10 @@ pub fn pace(half: f32) -> f32 {
 
 /// Half the width of a way that is no street: over the grass, across the pavement.
 const TRACK: f32 = 1.45;
+/// The piece the ring round a square is of.
+const RING: u32 = u32::MAX;
+/// Two crossings nearer than this are one. (Nodes a little further apart than that are the same.)
+const NEAR: f32 = 1.2;
 
 /// Ground in half-blocks, as it is built.
 fn height(t: &Town, i: usize) -> i32 {
@@ -80,10 +87,19 @@ impl Net {
                 None => { nodes.push(p); nodes.len() as u32 - 1 }
             }
         };
-        let mut gates: Vec<Vec2> = vec![];
+        // does it go on from this end, as the next piece of a bend does?
+        let goes_on = |i: usize, p: Vec2, out: Vec2| {
+            let from = |c: Vec2, e: Vec2| (c - p).length_squared() < 2.0 && (e - c).normalize_or_zero().dot(out) > 0.3;
+            ends.iter().enumerate().any(|(j, (c, e))| j != i && (from(*c, *e) || from(*e, *c)))
+        };
+        let on: Vec<(bool, bool)> = ends.iter().enumerate().map(|(i, (a, b))| { let d = (*b - *a).normalize_or_zero(); (goes_on(i, *a, -d), goes_on(i, *b, d)) }).collect();
+        let mut gates: Vec<(u32, Vec2)> = vec![];
+        // which piece each link is of, and where pieces cross
+        let mut whose: Vec<u32> = vec![];
+        let mut cross_at: Vec<(u32, u32, Vec2)> = vec![];
         for (i, (a, b)) in ends.iter().enumerate() {
             let long = (*b - *a).length();
-            if long < 3.0 {
+            if long < 0.5 {
                 continue;
             }
             let d = (*b - *a) / long;
@@ -101,8 +117,15 @@ impl Net {
                 let w = *c - *a;
                 let (u, v) = (w.perp_dot(d2) / cross, w.perp_dot(d) / cross);
                 let (mi, mj) = (t.streets[i].half + 3.0, t.streets[j].half + 3.0);
-                if u > -mj && u < long + mj && v > -mi && v < long2 + mi {
+                // (what goes on round a bend does not go on straight as well)
+                let within = |u: f32, long: f32, on: (bool, bool), m: f32| u > if on.0 { -NEAR } else { -m } && u < long + if on.1 { NEAR } else { m };
+                if within(u, long, on[i], mj) && within(v, long2, on[j], mi) {
+                    let u = if on[i].0 { u.max(0.0) } else { u };
+                    let u = if on[i].1 { u.min(long) } else { u };
                     cuts.push(u);
+                    if i < j {
+                        cross_at.push((i as u32, j as u32, *a + d * u));
+                    }
                 }
             }
             if let Some(r) = ring {
@@ -113,14 +136,24 @@ impl Net {
                     for u in [-h - (h * h - k).sqrt(), -h + (h * h - k).sqrt()] {
                         if u > 0.0 && u < long {
                             cuts.push(u);
-                            gates.push(*a + d * u);
+                            gates.push((i as u32, *a + d * u));
                         }
                     }
                 }
             }
             cuts.sort_by(f32::total_cmp);
             // a bare end a step short of a crossing is that crossing
-            cuts.dedup_by(|b, a| { let near = *b - *a < 2.0; if near && (*a == 0.0) { *a = *b } near });
+            cuts.dedup_by(|b, a| {
+                let (first, last) = (*a == 0.0 && !on[i].0, *b == long && !on[i].1);
+                let near = *b - *a < if first || last { 2.0 } else { NEAR };
+                // (where it goes on there has to be an end to go on from)
+                if near && (first || *b == long && on[i].1 && *a != 0.0) { *a = *b }
+                near
+            });
+            if cuts.len() < 2 {
+                // too short for anything to be cut out of it
+                cuts = vec![0.0, long];
+            }
             for w in cuts.windows(2) {
                 let (u0, u1) = (w[0], w[1]);
                 let half = t.streets[i].half;
@@ -130,15 +163,17 @@ impl Net {
                 let mut run: Option<f32> = None;
                 for k in 0..=steps + 1 {
                     let u = u0 + (u1 - u0) * (k as f32 / steps as f32).min(1.0);
-                    let ok = k <= steps && free(u.clamp(u0 + 0.05, u1 - 0.05));
+                    let ok = k <= steps && free(u.clamp(u0 + 0.02, u1 - 0.02));
                     if ok {
                         run.get_or_insert(u);
                     } else if let Some(s) = run.take() {
                         let e = if k > steps { u1 } else { u0 + (u1 - u0) * ((k - 1) as f32 / steps as f32) };
-                        if e - s > 2.5 {
+                        // (a gap between two trees is no street; a short piece of one is)
+                        if e - s > 2.5 || s - u0 < 0.01 && u1 - e < 0.01 {
                             let (p, q) = (node(&mut n.nodes, *a + d * s), node(&mut n.nodes, *a + d * e));
                             if p != q {
                                 n.links.push(Link { a: p, b: q, half, long: (n.nodes[p as usize] - n.nodes[q as usize]).length() });
+                                whose.push(i as u32);
                             }
                         }
                     }
@@ -148,14 +183,15 @@ impl Net {
         if let Some(r) = ring {
             // the ring goes from gate to gate
             let mut at: Vec<f32> = (0..16).map(|k| k as f32 * std::f32::consts::TAU / 16.0).collect();
-            at.retain(|a| gates.iter().all(|g| ((*g - mid).to_angle() - a).sin().abs() > 0.16 || (*g - mid).dot(Vec2::from_angle(*a)) < 0.0));
-            at.extend(gates.iter().map(|g| (*g - mid).to_angle().rem_euclid(std::f32::consts::TAU)));
+            at.retain(|a| gates.iter().all(|(_, g)| ((*g - mid).to_angle() - a).sin().abs() > 0.16 || (*g - mid).dot(Vec2::from_angle(*a)) < 0.0));
+            at.extend(gates.iter().map(|(_, g)| (*g - mid).to_angle().rem_euclid(std::f32::consts::TAU)));
             at.sort_by(f32::total_cmp);
             let ids: Vec<u32> = at.iter().map(|a| node(&mut n.nodes, mid + Vec2::from_angle(*a) * r)).collect();
             for k in 0..ids.len() {
                 let (p, q) = (ids[k], ids[(k + 1) % ids.len()]);
                 if p != q {
                     n.links.push(Link { a: p, b: q, half: 2.2, long: (n.nodes[p as usize] - n.nodes[q as usize]).length() });
+                    whose.push(RING);
                 }
             }
         }
@@ -164,28 +200,59 @@ impl Net {
             n.from[l.a as usize].push(i as u32);
             n.from[l.b as usize].push(i as u32);
         }
-        // ---- kerbs
-        for (i, l) in n.links.iter().enumerate() {
-            if l.half < 2.4 || l.long < 11.0 {
+        // where two streets cross is one place, wherever their pieces happen to end; and so is where
+        // one goes into the square
+        for (i, j, p) in cross_at.into_iter().chain(gates.into_iter().map(|(i, g)| (i, RING, g))) {
+            if let (Some(a), Some(b)) = (n.on_piece(&mut whose, i, p), n.on_piece(&mut whose, j, p)) {
+                n.meet(a, b, p);
+            }
+        }
+        n.dead_ends(&open);
+        // ---- kerbs, along whole streets
+        let mut seen = vec![false; n.links.len()];
+        for first in 0..n.links.len() as u32 {
+            if seen[first as usize] {
                 continue;
             }
-            let (a, b) = (n.nodes[l.a as usize], n.nodes[l.b as usize]);
-            let d = (b - a) / l.long;
+            let street = n.street(first);
+            street.iter().for_each(|(l, _)| seen[*l as usize] = true);
+            let half = n.links[first as usize].half;
+            let long: f32 = street.iter().map(|(l, _)| n.links[*l as usize].long).sum();
+            if half < 2.4 || long < 11.0 {
+                continue;
+            }
             // a narrow street has cars on one side only
-            let both = l.half >= 3.6;
+            let both = half >= 3.6;
+            let k = &n.links[street[0].0 as usize];
+            let a = n.nodes[if street[0].1 { k.a } else { k.b } as usize];
             let one = if hash01(t.seed ^ 0x51D, &[a.x as i64, a.y as i64]) < 0.5 { 1.0 } else { -1.0 };
             for q in [-1.0f32, 1.0] {
                 if !both && q != one {
                     continue;
                 }
-                let mut u = 6.5;
-                while u < l.long - 5.5 {
-                    let p = a + d * u + right(d) * q * (l.half - 1.08);
+                let (mut u, mut piece, mut from) = (6.5, 0, 0.0);
+                let mut last = Vec2::splat(f32::MAX);
+                while u < long - 5.5 {
+                    while piece + 1 < street.len() && u > from + n.links[street[piece].0 as usize].long {
+                        from += n.links[street[piece].0 as usize].long;
+                        piece += 1;
+                    }
+                    let (l, fwd) = street[piece];
+                    let k = &n.links[l as usize];
+                    let (a, b) = if fwd { (k.a, k.b) } else { (k.b, k.a) };
+                    let (a, b) = (n.nodes[a as usize], n.nodes[b as usize]);
+                    let d = (b - a) / k.long.max(0.01);
+                    let v = (u - from).min(k.long);
+                    let p = a + d * v + right(d) * q * (half - 1.08);
                     let level = [-2.0, 0.0, 2.0].iter().all(|s| { let e = p + d * *s; open(e) && high(e) == high(p) });
                     let kerb = p + right(d) * q * 1.9;
                     let edge = t.ix(kerb.x.floor() as i32, kerb.y.floor() as i32).is_some_and(|i| matches!(t.tile[i], WALK | LOT | WILD));
-                    if level && edge {
-                        n.slots.push(Slot { at: p, dir: if (q > 0.0) != n.left { d } else { -d }, link: i as u32, u });
+                    // (on the inside of a bend they come closer together, and so they do round a
+                    // sharp corner)
+                    if level && edge && (p - last).length() > 5.8 && n.slots.iter().all(|s| (s.at - p).length_squared() > 24.0) {
+                        let at = if fwd { v } else { k.long - v };
+                        n.slots.push(Slot { at: p, dir: if (q > 0.0) != n.left { d } else { -d }, link: l, u: at });
+                        last = p;
                         u += 6.2;
                     } else {
                         u += 1.0;
@@ -194,6 +261,99 @@ impl Net {
             }
         }
         n
+    }
+
+    /// The node where one piece of a street passes a point; made, if it goes by without one.
+    fn on_piece(&mut self, whose: &mut Vec<u32>, piece: u32, p: Vec2) -> Option<u32> {
+        let (l, u, _) = self.near_of(p, |i| whose[i] == piece).filter(|x| x.2 < 2.0)?;
+        let m = self.split(l, u);
+        whose.resize(self.links.len(), piece);
+        Some(m)
+    }
+    /// Two nodes that are the same place: from now on there is one, and it is there.
+    fn meet(&mut self, a: u32, b: u32, p: Vec2) {
+        if a == b || (self.nodes[a as usize] - self.nodes[b as usize]).length() > 3.5 {
+            return;
+        }
+        self.nodes[a as usize] = p;
+        let moved = std::mem::take(&mut self.from[b as usize]);
+        for l in &moved {
+            let k = &mut self.links[*l as usize];
+            if k.a == b { k.a = a }
+            if k.b == b { k.b = a }
+        }
+        self.from[a as usize].extend(moved);
+        let links = &self.links;
+        self.from[a as usize].retain(|l| links[*l as usize].a != links[*l as usize].b);
+        for l in self.from[a as usize].clone() {
+            let k = &self.links[l as usize];
+            self.links[l as usize].long = (self.nodes[k.a as usize] - self.nodes[k.b as usize]).length();
+        }
+    }
+
+    /// What a street goes on with beyond one end of a piece of it: something about as wide, in about
+    /// the same direction, and nothing else to choose from.
+    fn goes_on(&self, l: u32, at: u32) -> Option<u32> {
+        let v = &self.from[at as usize];
+        let m = *v.iter().find(|m| **m != l).filter(|_| v.len() == 2)?;
+        let (x, y) = (&self.links[l as usize], &self.links[m as usize]);
+        let (p, other) = (self.nodes[at as usize], |k: &Link| self.nodes[if k.a == at { k.b } else { k.a } as usize]);
+        ((p - other(x)).normalize_or_zero().dot((other(y) - p).normalize_or_zero()) > 0.75 && (x.half - y.half).abs() < 0.6).then_some(m)
+    }
+    /// All the pieces of the street one of them belongs to, in order, and which way along each: true
+    /// from a to b.
+    fn street(&self, first: u32) -> Vec<(u32, bool)> {
+        let far = |l: u32, at: u32| { let k = &self.links[l as usize]; if k.a == at { k.b } else { k.a } };
+        // back to where it begins
+        let (mut l, mut at) = (first, self.links[first as usize].a);
+        for _ in 0..self.links.len() {
+            match self.goes_on(l, at) {
+                Some(m) if m != first => { at = far(m, at); l = m }
+                _ => break,
+            }
+        }
+        // and then all of it
+        let mut out: Vec<(u32, bool)> = vec![];
+        loop {
+            out.push((l, self.links[l as usize].a == at));
+            at = far(l, at);
+            match self.goes_on(l, at) {
+                Some(m) if !out.iter().any(|o| o.0 == m) => l = m,
+                _ => return out,
+            }
+        }
+    }
+    /// A street that stops within a step or two of another opens into it.
+    fn dead_ends(&mut self, open: &dyn Fn(Vec2) -> bool) {
+        for k in 0..self.nodes.len() as u32 {
+            let [me] = self.from[k as usize][..] else { continue };
+            let p = self.nodes[k as usize];
+            let half = self.links[me as usize].half;
+            // (not into itself, a few pieces further back)
+            let own: Vec<u32> = self.street(me).iter().map(|s| s.0).collect();
+            let best = self
+                .links
+                .iter()
+                .enumerate()
+                .filter(|(i, l)| !own.contains(&(*i as u32)) && l.a != k && l.b != k)
+                .map(|(i, l)| {
+                    let (a, b) = (self.nodes[l.a as usize], self.nodes[l.b as usize]);
+                    let u = ((p - a).dot(b - a) / l.long.max(0.01)).clamp(0.0, l.long);
+                    let q = a.lerp(b, u / l.long.max(0.01));
+                    (i as u32, u, q, (q - p).length() - l.half)
+                })
+                .filter(|x| x.3 < 2.5)
+                .min_by(|a, b| a.3.total_cmp(&b.3));
+            let Some((l, u, q, _)) = best else { continue };
+            let n = (q - p).length().ceil().max(1.0) as i32;
+            if (0..=n).all(|i| open(p.lerp(q, i as f32 / n as f32))) {
+                let half = half.min(self.links[l as usize].half);
+                let m = self.split(l, u);
+                if m != k {
+                    self.link(k, m, half);
+                }
+            }
+        }
     }
 
     /// Join what the streets leave apart, over grass and pavement if need be, the way drivers do.
@@ -369,9 +529,13 @@ impl Net {
 
     /// The street somebody is on: which link, how far along, and how far off the middle.
     pub fn near(&self, p: Vec2) -> Option<(u32, f32, f32)> {
+        self.near_of(p, |_| true)
+    }
+    fn near_of(&self, p: Vec2, ok: impl Fn(usize) -> bool) -> Option<(u32, f32, f32)> {
         self.links
             .iter()
             .enumerate()
+            .filter(|(i, l)| l.a != l.b && ok(*i))
             .map(|(i, l)| {
                 let (a, b) = (self.nodes[l.a as usize], self.nodes[l.b as usize]);
                 let d = (b - a) / l.long.max(0.01);
@@ -387,8 +551,11 @@ impl Net {
         let id = |l: u32, fwd: bool| (l as usize) * 2 + fwd as usize;
         let dir = |l: u32| { let k = &self.links[l as usize]; (self.nodes[k.b as usize] - self.nodes[k.a as usize]) / k.long.max(0.01) };
         let goal = |l: u32, fwd: bool| l == to.0 && to.2.is_none_or(|d| (dir(l).dot(d) > 0.0) == fwd);
-        let mut best = vec![f32::MAX; self.links.len() * 2];
-        let mut came = vec![u32::MAX; self.links.len() * 2];
+        // (the kerb is a place of its own: one may go by it, and turn round, before one stops at it)
+        let there = self.links.len() * 2;
+        let mut best = vec![f32::MAX; there + 1];
+        let mut came = vec![u32::MAX; there + 1];
+        let mut end = true;
         let mut heap = BinaryHeap::new();
         let key = |c: f32| Reverse((c * 100.0) as u64);
         for fwd in [true, false] {
@@ -398,32 +565,30 @@ impl Net {
                 continue;
             }
             let ahead = if fwd { to.1 - from.1 } else { from.1 - to.1 };
-            if goal(from.0, fwd) && ahead > 7.0 {
-                heap.push((key(turn + ahead), u32::MAX, id(from.0, fwd) as u32, true));
+            if goal(from.0, fwd) && ahead > 7.0 && turn + ahead < best[there] {
+                (best[there], end) = (turn + ahead, fwd);
+                heap.push((key(turn + ahead), u32::MAX, there as u32));
             }
             let l = &self.links[from.0 as usize];
             let c = turn + if fwd { l.long - from.1 } else { from.1 };
             best[id(from.0, fwd)] = c;
-            heap.push((key(c), u32::MAX, id(from.0, fwd) as u32, false));
+            heap.push((key(c), u32::MAX, id(from.0, fwd) as u32));
         }
-        while let Some((Reverse(c), _, s, done)) = heap.pop() {
+        while let Some((Reverse(c), _, s)) = heap.pop() {
             let c = c as f32 / 100.0;
-            if done {
-                // there: and back along the way one came
-                let mut v = vec![(s / 2, s % 2 == 1)];
-                let mut k = s;
-                if goal(from.0, k % 2 == 1) && k / 2 == from.0 && came[k as usize] == u32::MAX {
-                    return Some(v);
-                }
-                while came[k as usize] != u32::MAX && v.len() < 200 {
-                    k = came[k as usize];
+            if c > best[s as usize] + 0.02 {
+                continue;
+            }
+            if s as usize == there {
+                // back along the way one came
+                let mut v = vec![(to.0, end)];
+                let mut k = came[there];
+                while k != u32::MAX && v.len() <= there {
                     v.push((k / 2, k % 2 == 1));
+                    k = came[k as usize];
                 }
                 v.reverse();
                 return Some(v);
-            }
-            if c > best[s as usize] + 0.02 {
-                continue;
             }
             let (l, fwd) = (s / 2, s % 2 == 1);
             let k = &self.links[l as usize];
@@ -441,17 +606,17 @@ impl Net {
                 if goal(m, go) {
                     let left = if go { to.1 } else { q.long - to.1 };
                     // (one has to be on it a little before one can stop at the kerb)
-                    if left > 4.0 && best[t] == f32::MAX {
-                        came[t] = s;
-                        heap.push((key(c + turn + left * slow), m, t as u32, true));
-                        continue;
+                    let all = c + turn + left * slow;
+                    if (left > 4.0 || bend > 0.8) && all < best[there] - 0.01 {
+                        (best[there], came[there], end) = (all, s, go);
+                        heap.push((key(all), m, there as u32));
                     }
                 }
                 let n = c + turn + q.long * slow;
                 if n < best[t] - 0.01 {
                     best[t] = n;
                     came[t] = s;
-                    heap.push((key(n), m, t as u32, false));
+                    heap.push((key(n), m, t as u32));
                 }
             }
         }
@@ -464,11 +629,16 @@ impl Net {
         let mut out = self.lanes(from, facing, to.link, to.u, Some(to.dir))?;
         // in to the kerb over the last few metres
         let end = out.pop()?;
+        // corners of the last bend that lie beyond where one turns in are not gone to
+        let turn = to.at - to.dir * 4.2;
+        while out.len() > 1 && out.last().is_some_and(|p| (p.0 - turn).length() < 9.0 && (p.0 - turn).dot(to.dir) > -1.0) {
+            out.pop();
+        }
         let d = out.last().map_or(to.dir, |p| (end.0 - p.0).normalize_or(to.dir));
         if out.last().is_none_or(|p| (end.0 - p.0).length() > 11.0) {
             out.push((end.0 - d * 10.0, end.1));
         }
-        out.push((to.at - to.dir * 4.2, 3.0));
+        out.push((turn, 3.0));
         out.push((to.at, 1.4));
         out.dedup_by(|b, a| (b.0 - a.0).length_squared() < 0.6);
         Some(out)
@@ -522,6 +692,18 @@ impl Net {
         let (_, b, p) = lines[lines.len() - 1];
         out.push((b, p));
         out.dedup_by(|b, a| (b.0 - a.0).length_squared() < 0.6);
+        // the inside of a sharp corner comes before the last joints of a street in short pieces:
+        // nobody goes on to those and back again
+        let mut k = 1;
+        while k + 1 < out.len() {
+            let (u, v) = (out[k].0 - out[k - 1].0, out[k + 1].0 - out[k].0);
+            if u.dot(v) < -0.2 * u.length() * v.length() && u.length().min(v.length()) < 4.0 {
+                out.remove(k);
+                k = k.max(2) - 1;
+            } else {
+                k += 1;
+            }
+        }
         Some(out)
     }
 
@@ -535,15 +717,20 @@ impl Net {
     }
 }
 
-/// How far it is by road, near enough, for journeys nobody watches.
+/// How far it is by road, near enough, for journeys nobody watches. A corner costs a moment; the
+/// joints of a bend do not.
 pub fn by_road(route: &[(Vec2, f32)]) -> (f32, f32) {
-    let (mut far, mut secs) = (0.0, 0.0);
+    let (mut far, mut secs) = (0.0, 1.6);
+    let mut was = Vec2::ZERO;
     for w in route.windows(2) {
-        let d = (w[1].0 - w[0].0).length();
-        far += d;
-        secs += d / w[1].1.max(1.0);
+        let d = w[1].0 - w[0].0;
+        far += d.length();
+        secs += d.length() / w[1].1.max(1.0);
+        let d = d.normalize_or(was);
+        secs += (1.0 - was.dot(d)).min(1.0) * 0.8;
+        was = d;
     }
-    (far, secs + route.len() as f32 * 0.8)
+    (far, secs)
 }
 
 /// The high road from one town to another, as a line down the middle of it.

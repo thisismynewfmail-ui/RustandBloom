@@ -163,6 +163,7 @@ func look_dir() -> Vector3:
 func _process(dt: float) -> void:
 	if not alive:
 		return
+	world.carry_on(dt)
 	dt = minf(dt, 0.1)
 	var me: Dictionary = game.hud.me
 	var up: bool = me.get("alive", true) and me.get("awake", true)

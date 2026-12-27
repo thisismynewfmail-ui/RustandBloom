@@ -196,6 +196,8 @@ pub struct Yard {
     gap: f32,
     /// the one with the player in it is never drawn in one piece
     pub mine: Vid,
+    /// it has been moved on already, for this picture
+    ahead: bool,
 }
 
 /// How a back opens, radians: up like a lid or down like a drawbridge.
@@ -254,6 +256,12 @@ impl Doll {
                 self.parts.push(Part { joint: p.joint, at: p.at / 32.0, tilt: p.tilt, node: n });
             }
         }
+    }
+    /// Where it is and how it lies, so far along between two words.
+    fn stands(&self, k: f32) -> (Vec3, Quat) {
+        let turn = |s: &Shape, y: f32| Quat::from_rotation_y(y) * Quat::from_rotation_x(s.pitch) * Quat::from_rotation_z(s.roll);
+        let yaw = self.was.yaw + wrap(self.now.yaw - self.was.yaw) * k;
+        (self.was.pos.lerp(self.now.pos, k), turn(&self.was, yaw).slerp(turn(&self.now, yaw), k))
     }
     fn meshes(&mut self) -> impl Iterator<Item = &mut Gd<MeshInstance3D>> {
         self.parts.iter_mut().map(|p| &mut p.node).chain(self.whole.as_mut())
@@ -395,13 +403,28 @@ impl Yard {
         }
     }
 
+    /// The one with the player in it goes first: the eye, the hands and the seat have to be where it
+    /// is in this very picture, and not where it was in the last.
+    pub fn carry(&mut self, dt: f32) {
+        self.clock += dt as f64;
+        self.ahead = true;
+        let Some(d) = self.dolls.get(&self.mine) else { return };
+        let k = self.along(d);
+        if let Some(d) = self.dolls.get_mut(&self.mine) {
+            (d.pos, d.turn) = d.stands(k);
+        }
+    }
+
     /// How far along between the last two words it is now.
     fn along(&self, d: &Doll) -> f32 {
         (((self.clock - d.at) as f32) / self.gap.max(0.02)).clamp(0.0, if d.now.still { 1.0 } else { 1.2 })
     }
 
     pub fn show(&mut self, dt: f32, cam: Vec3, night: f32, air: Air, parent: &mut Gd<Node3D>, store: &Arc<Store>, frozen: bool) {
-        self.clock += dt as f64;
+        let ahead = std::mem::take(&mut self.ahead);
+        if !ahead {
+            self.clock += dt as f64;
+        }
         // one new body a frame is plenty
         let new = self.latest.values().filter(|s| !self.dolls.contains_key(&s.id)).min_by(|a, b| (a.pos - cam).length_squared().total_cmp(&(b.pos - cam).length_squared())).cloned();
         if let Some(s) = new {
@@ -420,7 +443,7 @@ impl Yard {
             let mine = *id == self.mine;
             let k = (((self.clock - d.at) as f32) / self.gap.max(0.02)).clamp(0.0, if d.now.still { 1.0 } else { 1.2 });
             let now = d.now.clone();
-            let pos = d.was.pos.lerp(now.pos, k);
+            let (pos, q) = if mine && ahead { (d.pos, d.turn) } else { d.stands(k) };
             let far = (pos - cam).length();
             d.beat += 1;
             if far > 150.0 {
@@ -439,9 +462,6 @@ impl Yard {
                 d.dress = now.dress;
                 d.build(!apart);
             }
-            let turn = |s: &Shape, y: f32| Quat::from_rotation_y(y) * Quat::from_rotation_x(s.pitch) * Quat::from_rotation_z(s.roll);
-            let yaw = d.was.yaw + wrap(now.yaw - d.was.yaw) * k;
-            let q = turn(&d.was, yaw).slerp(turn(&now, yaw), k);
             (d.pos, d.turn) = (pos, q);
             d.node.set_transform(transform(pos, q));
             if d.apart {

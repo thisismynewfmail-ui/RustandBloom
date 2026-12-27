@@ -5,6 +5,7 @@ use crate::life::live::wrap;
 use crate::world::block::*;
 use crate::world::chunk::{Column, Reader, Store};
 use glam::Vec2;
+use std::sync::Arc;
 
 /// A long level yard at 64, with whatever `more` puts on it.
 pub fn yard(ground: State, more: impl Fn(i32, i32) -> Vec<(i32, State)>) -> Store {
@@ -282,6 +283,102 @@ fn ten_are_cheap() {
     let ms = t0.elapsed().as_secs_f64() * 1000.0 / steps as f64;
     println!("ten moving: {ms:.3} ms a step");
     assert!(ms < 4.0, "{ms} ms a step for ten");
+}
+
+/// A plan with nothing in it but these streets, each laid in pieces of so many metres.
+fn plan(ways: &[(Vec<Vec2>, f32, f32)]) -> crate::civ::town::Town {
+    use crate::civ::town::{Street, ROAD, WALK, WILD};
+    let land = crate::life::society::tests::world(5).land;
+    let mut towns = Arc::try_unwrap(land).ok().expect("nobody else has it").towns;
+    let at = towns.iter().position(|t| t.n >= 260 && t.culture == 2).expect("a large town");
+    let mut t = Arc::try_unwrap(towns.swap_remove(at)).ok().expect("nobody else has it");
+    t.tile.fill(WILD);
+    t.h2.fill(140);
+    t.wet.fill(false);
+    t.hold.fill(200);
+    t.trees.clear();
+    t.kit.clear();
+    let one = t.streets[0];
+    t.streets.clear();
+    let mid = Vec2::new((t.x0 + t.n / 2) as f32, (t.z0 + t.n / 2) as f32);
+    for (line, half, step) in ways {
+        for w in line.windows(2) {
+            let n = ((w[1] - w[0]).length() / step).ceil().max(1.0) as i32;
+            for k in 0..n {
+                let (a, b) = (mid + w[0].lerp(w[1], k as f32 / n as f32), mid + w[0].lerp(w[1], (k + 1) as f32 / n as f32));
+                let mut s: Street = one;
+                (s.a, s.b, s.half, s.walk) = (a.into(), b.into(), *half, 2.0);
+                t.streets.push(s);
+            }
+        }
+    }
+    for i in 0..t.tile.len() {
+        let p = Vec2::new((t.x0 + i as i32 % t.n) as f32 + 0.5, (t.z0 + i as i32 / t.n) as f32 + 0.5);
+        let far = t.streets.iter().map(|s| { let (a, b) = (Vec2::from(s.a), Vec2::from(s.b)); let d = b - a; (p - a - d * ((p - a).dot(d) / d.length_squared().max(0.01)).clamp(0.0, 1.0)).length() - s.half }).fold(f32::MAX, f32::min);
+        t.tile[i] = if far <= 0.0 { ROAD } else if far <= 2.0 { WALK } else { WILD };
+    }
+    t
+}
+
+#[test]
+fn a_bend_is_one_street_however_it_is_laid() {
+    use crate::civ::town::ROAD;
+    // an S in three-metre pieces, a slanting street through it, one that ends in the side of the
+    // bend, a dead end, and a straight one in a single piece
+    let bend: Vec<Vec2> = (0..=60).map(|k| { let u = k as f32 / 60.0; Vec2::new(-95.0 + 190.0 * u, 34.0 * (u * std::f32::consts::TAU).sin()) }).collect();
+    let top = bend[15];
+    for step in [1.7f32, 3.0, 7.0, 400.0] {
+        let t = plan(&[
+            (bend.clone(), 4.0, step),
+            (vec![Vec2::new(-60.0, -80.0), Vec2::new(40.0, 85.0)], 3.4, step),
+            (vec![top + Vec2::new(9.0, 60.0), top + Vec2::new(1.0, 3.0)], 3.0, step),
+            (vec![Vec2::new(70.0, -30.0), Vec2::new(82.0, -78.0)], 2.6, step),
+            (vec![Vec2::new(-95.0, 0.0), Vec2::new(-95.0, 90.0)], 3.6, step),
+        ]);
+        let mut net = road::Net::of(&t);
+        let loose = net.links.len();
+        // every bit of it can be reached from every other
+        let mut seen = vec![false; net.nodes.len()];
+        let mut open = vec![net.links[0].a as usize];
+        while let Some(k) = open.pop() {
+            if !std::mem::replace(&mut seen[k], true) {
+                open.extend(net.links.iter().filter(|l| l.a as usize == k || l.b as usize == k).map(|l| if l.a as usize == k { l.b as usize } else { l.a as usize }));
+            }
+        }
+        let lost: Vec<Vec2> = net.links.iter().filter(|l| l.a != l.b && !seen[l.a as usize]).map(|l| (net.nodes[l.a as usize] - Vec2::new((t.x0 + t.n / 2) as f32, (t.z0 + t.n / 2) as f32)).round()).collect();
+        assert!(lost.is_empty(), "in pieces of {step} m these hang together with nothing: {lost:?}");
+        net.tie(&t);
+        assert_eq!(net.links.len(), loose, "in pieces of {step} m something had to be joined over the grass");
+        let mid = Vec2::new((t.x0 + t.n / 2) as f32, (t.z0 + t.n / 2) as f32);
+        // kerbs along all of it, none of them in one another
+        let by = |line: &[Vec2]| net.slots.iter().filter(|s| line.windows(2).any(|w| { let d = w[1] - w[0]; let p = s.at - mid; (p - w[0] - d * ((p - w[0]).dot(d) / d.length_squared()).clamp(0.0, 1.0)).length() < 4.0 })).count();
+        println!("pieces of {step} m: {} nodes, {} links, {} kerbs, {} of them along the bend", net.nodes.len(), net.links.len(), net.slots.len(), by(&bend));
+        assert!(by(&bend) > 24 && net.slots.len() > 50, "only {} kerbs, {} along the bend, in pieces of {step} m", net.slots.len(), by(&bend));
+        for (i, a) in net.slots.iter().enumerate() {
+            assert!(net.slots[..i].iter().all(|b| (a.at - b.at).length() > 4.0), "two cars in one place at {}", a.at - mid);
+        }
+        // from one end one gets to every kerb there is, on the road, and by no great way round
+        let from = mid + bend[2] + Vec2::new(0.0, 1.0);
+        for s in &net.slots {
+            let way = net.route(from, (Vec2::X, 60.0), s).unwrap_or_else(|| panic!("no way to {} in pieces of {step} m", s.at - mid));
+            let (far, secs) = road::by_road(&way);
+            let crow = (s.at - from).length();
+            assert!(far < crow * 1.9 + 190.0 && secs < far / 3.0 + 12.0, "{far:.0} m and {secs:.0} s for {crow:.0} m, to {}", s.at - mid);
+            let (mut off, mut all) = (0, 0);
+            for w in way.windows(2) {
+                let d = w[1].0 - w[0].0;
+                for k in 0..d.length().ceil() as i32 {
+                    let p = w[0].0 + d * (k as f32 / d.length().ceil());
+                    all += 1;
+                    off += t.ix(p.x.floor() as i32, p.y.floor() as i32).is_none_or(|i| t.tile[i] != ROAD) as i32;
+                }
+            }
+            assert!(off * 25 <= all, "{off} of {all} metres to {} are not road", s.at - mid);
+            // and never back over what one has just driven, but for a sharp corner and one turn in the road
+            let back = way.windows(3).filter(|w| (w[1].0 - w[0].0).normalize_or_zero().dot((w[2].0 - w[1].0).normalize_or_zero()) < -0.3).count();
+            assert!(back <= 2, "the way to {} goes to and fro: {:?}", s.at - mid, way.iter().rev().take(9).map(|w| (w.0 - mid).round()).collect::<Vec<_>>());
+        }
+    }
 }
 
 #[test]

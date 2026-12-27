@@ -122,6 +122,12 @@ impl Stage {
         let left = a.left(p);
         let last = a.i + 1 >= a.line.len();
         let past = last && (p - end).dot(heading(a.end.1)) > -0.12 && (p - end).length() < 4.0;
+        if past && along >= 0.6 && !a.done {
+            // over the mark: stop there, and do not go round and round it
+            a.why = "";
+            v.auto = Some(a);
+            return Want { gas: -0.7, turn: 0.0, hand: false };
+        }
         if (past || last && left < 0.4) && along < 0.6 || a.done {
             a.done = true;
             a.why = "there";

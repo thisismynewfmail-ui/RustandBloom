@@ -27,6 +27,14 @@ fn sort(p: Power) -> &'static str {
 
 #[godot_api(secondary)]
 impl BloomWorld {
+    /// First thing in every frame, before anybody asks where the player is.
+    #[func]
+    fn carry_on(&mut self, dt: f32) {
+        if self.play.ride.is_some() {
+            let still = self.cast.as_ref().is_some_and(|c| c.frozen);
+            self.yard.carry(if still { 0.0 } else { dt });
+        }
+    }
     /// Hands and feet of whoever is at the wheel. A key is down or it is up; a foot is not, and
     /// neither is a wheel.
     #[func]

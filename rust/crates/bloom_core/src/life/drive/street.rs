@@ -151,7 +151,9 @@ fn somebody_drives_there_and_gets_out() {
         }
         was = a.pos;
         if std::env::var("TALK").is_ok() && i % 100 == 0 {
-            println!("{:5.1} at {:.1} {:?} ride {:?} plan {:?} trip {:?} auto {:?}", i as f32 * 0.05, a.pos, a.react, a.ride, a.plan.iter().take(3).collect::<Vec<_>>(), st.soc.fleet.trips.get(&who).map(|t| (t.id, t.gone)), st.soc.fleet.get(vid).map(|v| (v.crew[0], v.pos, v.auto.as_ref().map(|a| a.why))));
+            let v = st.soc.fleet.get(vid);
+            let a = v.and_then(|v| v.auto.as_ref());
+            println!("{:5.1} at {:.1} v {:.1} {:?} corner {:?} of {:?}", i as f32 * 0.05, was, v.map_or(0.0, |v| v.m.speed()), a.map(|a| (a.why, a.limit)), a.map(|a| a.i), a.map(|a| a.line.iter().skip(a.i).take(6).map(|l| l.0.round()).collect::<Vec<_>>()));
         }
         if drove > 40.0 && a.ride.is_none() && (a.pos.x - to[0]).hypot(a.pos.z - to[2]) < 9.0 {
             done = true;
