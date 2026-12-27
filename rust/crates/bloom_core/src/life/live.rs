@@ -9,6 +9,7 @@ use super::wield::Wield;
 use crate::anim::clip::Act;
 use crate::anim::reel::Reel;
 use crate::anim::Stance;
+use crate::droid::Go;
 use crate::mood::Mood;
 use crate::rng::Rng;
 use glam::Vec3;
@@ -348,6 +349,15 @@ pub struct Live {
     pub minds_t: f32,
     /// something that is still going on in the limb it was done to: how long before they say so
     pub ache_t: f32,
+    // ---- a body that was put together (`made`), as it stands: everybody else has two legs and two hands
+    /// on what it gets about
+    pub go: Go,
+    /// how many hands there are to do anything with
+    pub hands: u8,
+    /// how fast it goes, against anybody's 1
+    pub quick: f32,
+    /// it goes nowhere by itself: it is off, or in somebody's hands, or in a socket, or there is nothing to go on
+    pub put: bool,
 }
 
 /// How someone is held.
@@ -451,6 +461,10 @@ impl Live {
             under: (0, 0.0),
             minds_t: 0.0,
             ache_t: 0.0,
+            go: Go::Walk,
+            hands: 2,
+            quick: 1.0,
+            put: false,
         }
     }
     pub fn eye(&self) -> Vec3 {

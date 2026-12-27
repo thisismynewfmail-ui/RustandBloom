@@ -34,6 +34,9 @@ use serde::{Deserialize, Serialize};
 
 pub type Id = u32;
 
+/// How old one is, for whatever asks: grown on the day it is switched on, and never any older.
+pub const GROWN: f32 = 30.0;
+
 /// The five trades of the works.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[repr(u8)]

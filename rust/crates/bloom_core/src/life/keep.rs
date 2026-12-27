@@ -487,7 +487,7 @@ mod tests {
         st.soc.p_mut(PLAYER).wanted = 0.0;
         st.you.eye = st.you.pos + Vec3::Y * 1.6;
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
         let mut a = Live::new(id, st.you.pos + Vec3::X * 7.0, 0.0, 1.7, 3);
         a.wield.take(Piece::plain(Class::Pistol), 9, 9.0);
         st.live.push(Some(Box::new(a)));

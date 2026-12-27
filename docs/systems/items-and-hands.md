@@ -12,7 +12,8 @@ One number names any item: blocks keep their own, furniture is 1000 and up, thin
 are what is saved: [the ledger](../SAVES.md).
 
 A `Stack` is some of one thing: how many, its grade (1 fine to 5 ruined), `data` (rounds in a gun, fill of a cup, seed of a
-flower, whose neck a collar is round), a garment, words written on it, and whose it was before it was stolen. A stack that
+flower, whose neck a collar is round), a garment, words written on it, and whose it was before it was stolen; or a part of an
+[android](androids.md) (`lump`), which is one in particular, like a weapon. A stack that
 is `locked` cannot leave the bag.
 
 A block remembers how it has been cut (`cut`, by the numbers of `FORMS` in `life/hands.rs`): a sheet that lined a wall comes off as a
@@ -41,10 +42,10 @@ work blow by blow, each for as much as it takes to strike (`worked` in `bloom_go
 
 ## Lying about
 
-What is dropped is a `Thing`: it falls, comes to rest, and is swept up by whoever walks over it. A weapon is not. It lies on
+What is dropped is a `Thing`: it falls, comes to rest, and is swept up by whoever walks over it. A weapon is not, nor is anybody's arm (`item::stays`). It lies on
 its flattest side at its full length (`Thing::lies`: the crosshair, the corners round it and the picture of it all go by
 that), and stays there until somebody bends down for it. Litter is gone after half an hour, a plain weapon after an hour and
-a half; a fine one lies there until somebody wants it.
+a half; a fine one lies there until somebody wants it, and so does whatever came off an android.
 
 ## The bag
 

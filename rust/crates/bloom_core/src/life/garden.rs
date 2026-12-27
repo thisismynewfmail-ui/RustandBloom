@@ -21,6 +21,10 @@ use std::sync::Arc;
 impl Society {
     /// Make somebody an age. The young keep nothing that belongs to grown lives.
     pub fn set_age(&mut self, id: Id, years: f32) {
+        if self.p(id).made() {
+            // (it was grown when it was made, and has never been any other age)
+            return;
+        }
         let c = self.clock;
         let years = years.clamp(0.0, 110.0);
         let p = self.p_mut(id);
@@ -135,7 +139,9 @@ impl Stage {
                 if !self.soc.p(id).alive() {
                     continue;
                 }
-                let b = &mut self.soc.p_mut(id).body;
+                let q = self.soc.p_mut(id);
+                q.droid.iter_mut().for_each(|d| d.boot = 0.0);
+                let b = &mut q.body;
                 b.endure(b.health(), 0.0);
                 if let Some(a) = self.get_mut(id).filter(|a| matches!(a.react, React::Down { .. })) {
                     a.react = React::None;
@@ -215,6 +221,9 @@ impl Stage {
         if !p.adult(&clock) {
             return Err("Not to a child.".into());
         }
+        if p.droid.as_ref().is_some_and(|d| d.able().hands == 0) {
+            return Err(format!("{} has no hand to take it with.", p.given));
+        }
         if p.bag.slots.iter().all(|s| s.is_some()) {
             return Err(format!("{} has no pocket free for it.", p.given));
         }
@@ -265,8 +274,8 @@ impl Stage {
     pub fn disguise(&mut self, id: Id, g: Option<Arc<crate::body::guise::Guise>>) -> bool {
         let c = self.soc.clock;
         let p = self.soc.p_mut(id);
-        // (nobody puts one on a child; taking one off is always allowed)
-        if g.is_some() && !p.adult(&c) {
+        // (nobody puts one on a child, nor over a shell that has a face of its own; taking one off is always allowed)
+        if g.is_some() && (!p.adult(&c) || p.made()) {
             return false;
         }
         // whatever would hide it comes off, and can go back on over it
@@ -385,7 +394,7 @@ mod tests {
         use super::super::item::{Arm, How};
         let mut st = Stage::new(world(5), super::super::ropes::tests::floor());
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
         st.live.push(Some(Box::new(Live::new(id, Vec3::new(5.0, 64.0, 5.0), 0.0, 1.7, 3))));
         st.at.insert(id, 0);
         st.soc.live.insert(id);

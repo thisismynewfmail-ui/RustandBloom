@@ -181,7 +181,7 @@ impl Society {
     pub fn now(&self, ti: usize) -> Settlement {
         let s = &self.land.history.places[ti];
         let t = &self.land.towns[ti];
-        Settlement { kind: t.kind, wealth: t.wealth, people: self.towns[ti].folk.len() as u32, ..s.clone() }
+        Settlement { kind: t.kind, wealth: t.wealth, people: self.souls(ti) as u32, ..s.clone() }
     }
 
     /// Somebody looked for somewhere to do this and there was nowhere.
@@ -200,8 +200,7 @@ impl Society {
     /// Whoever has the say: the mayor or the ruler, or failing that whoever is most looked up to.
     pub fn head_of(&self, ti: usize) -> Id {
         let clock = self.clock;
-        let f = &self.towns[ti].folk;
-        f.iter().copied().find(|i| matches!(self.p(*i).role, Role::Ruler | Role::Mayor)).or_else(|| f.iter().copied().filter(|i| self.p(*i).adult(&clock)).max_by(|a, b| { let s = |i: Id| { let p = self.p(i); p.skill(Skill::Talk) * 3.0 + p.coins.max(1.0).ln() * 0.3 + p.age(&clock) * 0.01 }; s(*a).total_cmp(&s(*b)) })).unwrap_or(0)
+        self.mortals(ti).find(|i| matches!(self.p(*i).role, Role::Ruler | Role::Mayor)).or_else(|| self.mortals(ti).filter(|i| self.p(*i).adult(&clock)).max_by(|a, b| { let s = |i: Id| { let p = self.p(i); p.skill(Skill::Talk) * 3.0 + p.coins.max(1.0).ln() * 0.3 + p.age(&clock) * 0.01 }; s(*a).total_cmp(&s(*b)) })).unwrap_or(0)
     }
 
     /// Everything the place could do with, most wanted first.
@@ -210,7 +209,7 @@ impl Society {
         let st = &self.towns[ti];
         let clock = self.clock;
         let c = t.culture;
-        let people = st.folk.len() as u32;
+        let people = self.souls(ti) as u32;
         let n = people.max(1) as f32;
         let mut have: FxHashMap<u16, f32> = FxHashMap::default();
         let (mut beds, mut taken) = (0u32, FxHashMap::<u16, u32>::default());
@@ -223,8 +222,8 @@ impl Society {
         }
         let had = |a: u16| -> f32 { have.iter().filter(|(k, _)| **k == a || a < PLAIN as u16 && arch::kin(**k) == a).map(|v| *v.1).sum() };
         let (mut roofless, mut idle, mut spirit, mut young) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
-        for i in &st.folk {
-            let p = self.p(*i);
+        for i in self.mortals(ti) {
+            let p = self.p(i);
             match p.home {
                 Some(h) if arch::kin(t.lots[h.lot as usize].order.arch) != CAMP => *taken.entry(h.lot).or_insert(0) += 1,
                 _ => roofless += 1.0,
@@ -336,7 +335,7 @@ impl Society {
         let t = self.land.towns[ti].clone();
         let c = t.culture;
         // somebody without a bed, with the household they would bring; the better off first, for they are paying
-        let wait: Vec<Id> = self.towns[ti].folk.iter().copied().filter(|i| { let p = self.p(*i); p.adult(&clock) && p.home.is_none() }).collect();
+        let wait: Vec<Id> = self.mortals(ti).filter(|i| { let p = self.p(*i); p.adult(&clock) && p.home.is_none() }).collect();
         let head = wait.iter().copied().max_by(|a, b| self.p(*a).coins.total_cmp(&self.p(*b).coins));
         let class = head.map_or(t.wealth, |h| self.p(h).class() as f32);
         let mut n = wait.len();
@@ -374,7 +373,7 @@ impl Society {
             self.learn(ti);
         }
         let t = self.land.towns[ti].clone();
-        let people = self.towns[ti].folk.len();
+        let people = self.souls(ti);
         // (in a city that was finished before there were years there is nothing to deliberate)
         if t.culture >= HUSK || people < 4 || self.land.history.places[ti].kept() {
             return;
@@ -462,7 +461,7 @@ impl Society {
             let q = &s.land.history.places[ti];
             let (t, c) = (&s.towns[ti], s.land.towns[ti].culture);
             let (beds, jobs) = s.openings(ti);
-            let mut facts = vec![format!("{} people live there, {} beds are free, {} benches stand idle, and there are {:.0} coins in the chest.", t.folk.len(), beds.max(0), jobs.max(0), t.treasury)];
+            let mut facts = vec![format!("{} people live there, {} beds are free, {} benches stand idle, and there are {:.0} coins in the chest.", s.souls(ti), beds.max(0), jobs.max(0), t.treasury)];
             if t.alarm > 0.3 { facts.push("People are afraid; the bell has been ringing.".into()) }
             facts.extend(t.finds.iter().rev().take(3).map(|f| format!("The explorers have found {}.", f.what)));
             facts.extend(s.on_board(ti as u16).filter(|l| l.why == super::pen::Why::Complain).take(2).map(|l| format!("There is a letter on the board: \"{}\"", l.page.text.lines().nth(2).unwrap_or(&l.page.text).chars().take(160).collect::<String>())));
@@ -536,7 +535,7 @@ impl Society {
         }
         // friends build near friends: where whoever is waiting for a home would like to be
         if ARCHES[a as usize].cat == Cat::Home {
-            if let Some(w) = self.towns[ti].folk.iter().copied().find(|i| self.p(*i).home.is_none()) {
+            if let Some(w) = self.mortals(ti).find(|i| self.p(*i).home.is_none()) {
                 for t in self.p(w).ties.iter().filter(|t| t.like > 0.4).take(4) {
                     if let Some(h) = self.p(t.who).home.filter(|h| h.town as usize == ti) {
                         let e = self.entry((h.town, h.lot));
@@ -554,6 +553,8 @@ impl Society {
         for i in self.towns[old.0 as usize].folk.clone() {
             let p = self.p_mut(i);
             if p.home.is_some_and(|h| (h.town, h.lot) == old) {
+                // (whoever wants no bed is not in the way of the builders)
+                if p.made() { continue }
                 p.home = None;
                 v.push(i);
             }
@@ -594,6 +595,7 @@ impl Society {
             f.trade = self.arch(new);
             self.lots.insert(new, f);
         }
+        self.moves_house(old, new);
         // it is where it always was, as far as anybody who knew it is concerned
         for i in self.towns[old.0 as usize].folk.clone() {
             self.p_mut(i).haunts.iter_mut().filter(|h| h.lot == Some(old)).for_each(|h| h.lot = Some(new));
@@ -650,7 +652,7 @@ impl Society {
     /// Whoever has nowhere to sleep is given a bed that nobody else is using, if there is one.
     pub(super) fn billet(&mut self, ti: usize) {
         let camp = |s: &Society, h: Post| arch::kin(s.drawn((h.town, h.lot))) == CAMP;
-        let wait: Vec<Id> = self.towns[ti].folk.iter().copied().filter(|i| self.p(*i).home.is_none_or(|h| camp(self, h)) && self.p(*i).role != Role::Stock && !self.is_away(*i)).collect();
+        let wait: Vec<Id> = self.mortals(ti).filter(|i| self.p(*i).home.is_none_or(|h| camp(self, h)) && self.p(*i).role != Role::Stock && !self.is_away(*i)).collect();
         if wait.is_empty() {
             return;
         }
@@ -688,7 +690,7 @@ impl Society {
     /// there is more to do.
     fn hands(&mut self, ti: usize) {
         let clock = self.clock;
-        let folk = &self.towns[ti].folk;
+        let folk: Vec<Id> = self.mortals(ti).collect();
         let crew = folk.iter().filter(|i| self.p(**i).role == Role::Builder).count();
         let want = (2 + folk.len() / 40 + (self.towns[ti].zeal > 0.4) as usize).min(14).min(1 + folk.len() / 6);
         if crew >= want {
@@ -787,9 +789,9 @@ impl Society {
             }
             let a = self.arch(l);
             let days = ((now - t.opened) / DAY).max(1.0) as f32;
-            let people = self.towns[ti].folk.len().max(1) as f32;
+            let people = self.souls(ti).max(1) as f32;
             let good = if ARCHES[a as usize].cat == Cat::Home {
-                let n = self.towns[ti].folk.iter().filter(|i| self.p(**i).home.is_some_and(|h| (h.town, h.lot) == l)).count() as f32;
+                let n = self.mortals(ti).filter(|i| self.p(*i).home.is_some_and(|h| (h.town, h.lot) == l)).count() as f32;
                 (n / self.land.towns[ti].lots[t.lot as usize].beds_for_locals().max(1) as f32).min(1.0) * 1.1 - 0.1
             } else {
                 let f = self.lots.get(&l);
@@ -879,7 +881,7 @@ impl Society {
         }
         // ---- something better on the same ground
         let crew = self.towns[ti].folk.iter().filter(|i| self.p(**i).role == Role::Builder).count();
-        if crew == 0 || self.towns[ti].sites.len() + self.chosen.iter().filter(|c| c.town() as usize == ti).count() > self.towns[ti].folk.len() / 90 || !self.rng.chance(0.10) {
+        if crew == 0 || self.towns[ti].sites.len() + self.chosen.iter().filter(|c| c.town() as usize == ti).count() > self.souls(ti) / 90 || !self.rng.chance(0.10) {
             return;
         }
         let mut best: Option<(f32, u16, u8, f32)> = None;
@@ -970,7 +972,7 @@ impl Society {
         let (role, deft) = (p.role, 0.5 + 0.6 * p.skill(role_skill(p.role)));
         let give = yard::gives(&self.land, ti);
         let y = &self.towns[ti].yard;
-        let full = 260.0 + 26.0 * self.towns[ti].folk.len() as f32;
+        let full = 260.0 + 26.0 * self.souls(ti) as f32;
         let mut v: Vec<(f32, Stuff, f32)> = yard::brings(role)
             .iter()
             .filter(|b| only.is_none_or(|o| o == b.0))
@@ -1204,7 +1206,7 @@ mod tests {
         let lots = s.land.towns[ti].lots.len();
         // more people come than there are beds for, and there is a little money
         let cap = s.land.towns.iter().position(|t| t.kind == Size::Capital && t.culture == HEARTH).expect("a capital");
-        let mut more: Vec<Id> = s.towns[cap].folk.iter().copied().filter(|i| s.p(*i).adult(&s.clock) && s.p(*i).role != Role::Ruler).collect();
+        let mut more: Vec<Id> = s.towns[cap].folk.iter().copied().filter(|i| !s.p(*i).made() && s.p(*i).adult(&s.clock) && s.p(*i).role != Role::Ruler).collect();
         let mut out: Vec<Id> = vec![];
         while out.iter().filter(|i| s.p(**i).home.is_none()).count() < 5 {
             let five = more.split_off(more.len().saturating_sub(5));

@@ -200,6 +200,10 @@ impl BloomWorld {
     fn set_age(&self, id: i64, years: f32) {
         self.stage(|st| {
             let id = id as Id;
+            if st.soc.p(id).made() {
+                // (it was grown when it was made)
+                return;
+            }
             let was = st.soc.p(id).adult(&st.soc.clock);
             st.soc.set_age(id, years);
             let clock = st.soc.clock;
@@ -228,6 +232,15 @@ impl BloomWorld {
         self.stage(|st| {
             let now = st.soc.clock.t;
             match w.as_str() {
+                // (there is nothing in an android to be ill with)
+                "blood" | "ill" | "drunk" | "fat" | "muscle" if st.soc.p(id).made() => {}
+                "heal" if st.soc.p(id).made() => {
+                    st.make_good(id);
+                    if let Some(a) = st.get_mut(id) {
+                        a.react = React::None;
+                        a.stance = bloom_core::anim::Stance::Stand;
+                    }
+                }
                 "coins" => st.soc.p_mut(id).coins = v,
                 "blood" => st.soc.p_mut(id).body.blood = v,
                 "muscle" => st.soc.p_mut(id).muscle = v,

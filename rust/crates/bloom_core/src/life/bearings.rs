@@ -423,7 +423,7 @@ impl Stage {
             let (d, r) = ((p.x as f32 - me.x).hypot(p.z as f32 - me.z), land.towns[i].radius.max(14.0));
             let k = if d < r * 0.92 + 4.0 { Ken::Been } else if d < r + 210.0 { Ken::Seen } else { continue };
             if self.soc.bearings.learn(i as u16, k) && (k == Ken::Been || was == Ken::Not) {
-                let sort = sort_of(&land, i, self.soc.towns[i].folk.len()).0;
+                let sort = sort_of(&land, i, self.soc.souls(i)).0;
                 let what = if p.kept() { "which is on nobody's map; and there are lamps lit in it".to_string() } else if hidden(p) { "and nobody can have told you of it".to_string() } else { arch::some(sort.text()) };
                 self.events.push(Event::Toast(Tone::Word, if k == Ken::Been { format!("On your map: {}, {what}.", p.name) } else { format!("You can see {} from here.", if hidden(p) { "something that is on nobody's map".to_string() } else { p.name.clone() }) }));
             }
@@ -519,7 +519,7 @@ impl Stage {
         if q.body.bleeding() > 0.04 || q.body.blood < 0.55 {
             return say("You are bleeding. You would not get there.");
         }
-        if q.body.gait() < 0.30 {
+        if q.gait() < 0.30 {
             return say("Not on those legs.");
         }
         None
@@ -927,7 +927,7 @@ mod tests {
         let to = land.towns.iter().filter(|t| t.place != home && !st.soc.towns[t.place as usize].folk.is_empty() && t.kind == Size::Village).map(|t| t.place).min_by_key(|p| { let (a, b) = (&land.history.places[*p as usize], &land.history.places[home as usize]); (a.x - b.x).pow(2) + (a.z - b.z).pow(2) }).expect("a village");
         st.soc.bearings.learn(to, Ken::Been);
         let clock = st.soc.clock;
-        let v: Vec<Id> = (20..4000).filter(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) && p.role != Role::Stock && st.soc.trek_of(*i).is_none() }).take(3).collect();
+        let v: Vec<Id> = (20..4000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&clock) && p.role != Role::Stock && st.soc.trek_of(*i).is_none() }).take(3).collect();
         let (tied, friend, coachman) = (v[0], v[1], v[2]);
         for (k, i) in [tied, friend, coachman].into_iter().enumerate() {
             let mut a = Live::new(i, me + Vec3::new(3.0 + k as f32, 0.0, 2.0), 0.0, 1.7, i as u64);

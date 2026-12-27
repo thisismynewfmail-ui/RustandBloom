@@ -172,9 +172,9 @@ impl Society {
             v.push((0.35 + 0.25 * q.has_tag("greedy") as u8 as f32 + (x.debt / 90.0).min(0.3), Why::Debt, Matter { to: x.who, sum: x.debt.round(), ..Default::default() }, post(self, x.who), None));
         }
         // ---- wants company, of one person in particular
-        if grown && (q.need.company < 0.5 || t.extra > 0.5) {
+        if grown && !q.made() && (q.need.company < 0.5 || t.extra > 0.5) {
             let lot = self.towns[ti].uses.get(Goal::Drinkup as usize).and_then(|u| u.iter().copied().find(|l| self.lots.get(&(town, *l)).is_some_and(|f| !f.name.is_empty())));
-            let friend = q.ties.iter().filter(|x| x.like > 0.4 && ok(x.who) && (self.p(x.who).town == town || x.who == PLAYER) && self.p(x.who).adult(&clock) && self.p(x.who).plan.is_empty()).max_by(|a, b| a.like.total_cmp(&b.like));
+            let friend = q.ties.iter().filter(|x| x.like > 0.4 && ok(x.who) && (self.p(x.who).town == town || x.who == PLAYER) && self.p(x.who).adult(&clock) && !self.p(x.who).made() && self.p(x.who).plan.is_empty()).max_by(|a, b| a.like.total_cmp(&b.like));
             if let (Some(l), Some(x)) = (lot, friend) {
                 let n = self.lots[&(town, l)].name.trim_start_matches("The ").trim_start_matches("the ").to_string();
                 let inn = if n.contains("'s ") { n } else { format!("the {n}") };
@@ -201,7 +201,7 @@ impl Society {
         }
         // ---- cannot find what they need, and is one to say so
         let (g, lack) = self.towns[ti].lack.iter().enumerate().map(|(i, v)| (i, *v)).max_by(|a, b| a.1.total_cmp(&b.1)).unwrap_or((0, 0.0));
-        if grown && q.age(&clock) > 28.0 && lack > 1.5 && self.head_of(ti) != id {
+        if grown && !q.made() && q.age(&clock) > 28.0 && lack > 1.5 && self.head_of(ti) != id {
             let said = self.leaves.iter().filter(|l| l.why == Why::Complain && l.spot == Spot::Board(town)).count();
             if said < 2 {
                 v.push((0.16 + 0.14 * t.consc.max(0.0) + 0.2 * (q.has_tag("blunt") || q.has_tag("stubborn") || q.has_tag("diligent")) as u8 as f32, Why::Complain, Matter { what: inkwell::grievance(Goal::ALL[g.min(Goal::ALL.len() - 1)]).into(), sum: g as f32, ..Default::default() }, Spot::Board(town), None));
@@ -420,7 +420,7 @@ impl Society {
             if i <= PLAYER || !q.alive() || !q.adult(&clock) || q.coins < 70.0 || q.role == Role::Stock || q.ties.iter().any(|t| t.debt > 7.0) {
                 continue;
             }
-            let poor = q.ties.iter().find(|t| t.who > PLAYER && t.like > 0.2 && t.debt == 0.0 && !matches!(t.kin, Kin::Spouse) && self.p(t.who).alive() && self.p(t.who).adult(&clock) && self.p(t.who).town as usize == ti && self.p(t.who).coins < 14.0).map(|t| t.who);
+            let poor = q.ties.iter().find(|t| t.who > PLAYER && t.like > 0.2 && t.debt == 0.0 && !matches!(t.kin, Kin::Spouse) && self.p(t.who).alive() && !self.p(t.who).made() && self.p(t.who).adult(&clock) && self.p(t.who).town as usize == ti && self.p(t.who).coins < 14.0).map(|t| t.who);
             let Some(o) = poor else { continue };
             let sum = (q.coins * self.rng.range(0.1, 0.25)).clamp(8.0, 60.0).round();
             let now = clock.t;
@@ -682,7 +682,7 @@ mod tests {
 
     fn two(s: &Society, ok: impl Fn(&Society, Id, Id) -> bool) -> (Id, Id) {
         let c = s.clock;
-        s.people.iter().skip(2).filter(|p| p.alive() && p.adult(&c) && p.role != Role::Stock && !s.live.contains(&p.id)).find_map(|p| p.ties.iter().map(|t| t.who).find(|o| *o > PLAYER && s.p(*o).alive() && s.p(*o).adult(&c) && s.p(*o).town == p.town && ok(s, p.id, *o)).map(|o| (p.id, o))).expect("two such people")
+        s.people.iter().skip(2).filter(|p| p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock && !s.live.contains(&p.id)).find_map(|p| p.ties.iter().map(|t| t.who).find(|o| *o > PLAYER && s.p(*o).alive() && s.p(*o).adult(&c) && s.p(*o).town == p.town && ok(s, p.id, *o)).map(|o| (p.id, o))).expect("two such people")
     }
 
     /// There is a reason for every sort of letter, it says what it is about, and it does something to whoever gets it.
@@ -737,7 +737,7 @@ mod tests {
         let mut s = world(5);
         let c = s.clock;
         let kid = s.people.iter().skip(2).find(|p| p.alive() && (13.5..17.0).contains(&p.age(&c))).expect("somebody that age").id;
-        let old = s.people.iter().skip(2).find(|p| p.alive() && p.adult(&c)).expect("somebody grown").id;
+        let old = s.people.iter().skip(2).find(|p| p.alive() && !p.made() && p.adult(&c)).expect("somebody grown").id;
         for (a, b) in [(kid, old), (old, kid)] {
             s.p_mut(a).ties.clear();
             s.p_mut(a).tie_mut(b, c.t).love = 1.0;

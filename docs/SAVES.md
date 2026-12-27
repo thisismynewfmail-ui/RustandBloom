@@ -31,7 +31,7 @@ right start, name a function: `#[serde(default = "one")]`.
 
 **2. What is saved by number is added to at the end.** Blocks, furniture, things, garments, beasts,
 skills, goals and senses are written as numbers, and so are the parts, finishes, quirks and stories a weapon
-is put together from (`bloom_arms`). Put a new line in the middle of one of those tables and
+is put together from (`bloom_arms`), and an android's model, paint and boards (`droid/book.rs`, `droid/code.rs`). Put a new line in the middle of one of those tables and
 every wall, pocket and wardrobe in every saved world turns into its neighbour. `ledger/` holds the lists
 as they were promised, and `ledger::tests::nothing_has_been_renumbered` fails the moment one is broken.
 After adding something:
@@ -47,7 +47,12 @@ errand. Add wherever you like; do not rename without `#[serde(alias = "OldName")
 
 **4. A person's number is not for ever.** When the player dies and takes up another life, two people change
 places (`Society::inhabit` in `life/estate.rs`). Every saved field that holds an `Id` must be passed
-through `re` there. Forget one, and somebody's sworn enemy becomes the player.
+through `re` there. Forget one, and somebody's sworn enemy becomes the player. An android and every part of one have such numbers
+in them: `Droid::rename`, `Lump::rename`, and `Stage::inhabit` for whatever is lying about.
+
+**5. What a world was never given, it is given once.** An old one is opened with everything in it that it had, and `Books` in `save.rs` says
+what that was: `armed` for weapons that are one in particular, `droids` for androids. Where that is not set, they are made on opening, with dice that go by the
+seed, so that it is the same ones every time until the world has been put away with them in it.
 
 ## Minds
 

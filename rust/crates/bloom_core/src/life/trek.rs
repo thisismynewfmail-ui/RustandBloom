@@ -401,7 +401,7 @@ impl Society {
                     continue;
                 }
                 let p = self.p(i);
-                if !p.alive() || p.town != town || !p.adult(&clock) || p.age(&clock) > 60.0 || self.live.contains(&i) || p.follows != 0 || p.plight.is_some() || p.body.plight() > 0.2 || self.trek_ix(i).is_some() || self.is_away(i) {
+                if !p.alive() || p.made() || p.town != town || !p.adult(&clock) || p.age(&clock) > 60.0 || self.live.contains(&i) || p.follows != 0 || p.plight.is_some() || p.body.plight() > 0.2 || self.trek_ix(i).is_some() || self.is_away(i) {
                     continue;
                 }
                 let itch = match p.role { Role::Explorer => 0.7, Role::Hunter | Role::Wanderer => 0.4, Role::None | Role::Labourer => 0.25, _ => continue };
@@ -936,10 +936,9 @@ impl Society {
             if self.live.contains(&who) {
                 return false;
             }
-            let ph = self.p_mut(who).pheno();
             let part = *self.rng.pick(&[super::med::Part::ShinL, super::med::Part::ShinR, super::med::Part::ForeArmR, super::med::Part::ForeArmL]);
             let force = self.rng.range(8.0, 30.0);
-            let hit = self.people[who as usize].body.strike(part, item::How::Blunt, force, 0.0, &ph.med, &mut self.rng);
+            let hit = self.people[who as usize].hurt(part, item::How::Blunt, force, 0.0, &mut self.rng);
             let name = self.p(who).given.clone();
             if hit.killed {
                 self.die(who, "a fall, a long way from anybody", 0);
@@ -1372,7 +1371,7 @@ impl Society {
     /// Overnight, in every place: is there anything out there that somebody ought to be doing something about?
     pub(super) fn ventures(&mut self, ti: usize) {
         self.prowl(ti);
-        let folk = self.towns[ti].folk.len();
+        let folk = self.souls(ti);
         if folk < 6 || self.land.towns[ti].culture >= HUSK {
             return;
         }
@@ -1462,7 +1461,7 @@ impl Society {
         self.advised(Matter::Venture(ti as u16), 1.0, |s| {
             let q = &s.land.history.places[ti];
             let t = &s.towns[ti];
-            let mut facts = vec![format!("{} people live there; {:.0} coins in the chest{}.", t.folk.len(), t.treasury, if t.alarm > 0.3 { "; they are afraid" } else { "" })];
+            let mut facts = vec![format!("{} people live there; {:.0} coins in the chest{}.", s.souls(ti), t.treasury, if t.alarm > 0.3 { "; they are afraid" } else { "" })];
             let mut ways: Vec<Way> = vec![];
             for (w, aim) in v {
                 let text = match *aim {
@@ -1471,7 +1470,7 @@ impl Society {
                     Aim::Under(f) => match t.finds.iter().find(|q| q.id == f) { Some(f) if f.trips > 0 => "send people further down the cave they have been in before".into(), Some(_) => "send people with torches into the cave that was found, to see how far down it goes".into(), None => continue },
                     Aim::Call(o) | Aim::Raid(o) => {
                         let p = &s.land.history.places[o as usize];
-                        facts.push(format!("{} is {} place of {} people, of {}. How they stand: {:+.1} of 1.", p.name, if p.culture == q.culture { "a" } else { "a foreign" }, s.towns[o as usize].folk.len(), crate::civ::style::PEOPLES[(p.culture as usize).min(8)], s.between(ti as u16, o)));
+                        facts.push(format!("{} is {} place of {} people, of {}. How they stand: {:+.1} of 1.", p.name, if p.culture == q.culture { "a" } else { "a foreign" }, s.souls(o as usize), crate::civ::style::PEOPLES[(p.culture as usize).min(8)], s.between(ti as u16, o)));
                         facts.extend(s.land.history.lore.bonds_of(q.id).filter(|b| b.other(q.id) == o).map(|b| b.text.clone()));
                         if matches!(aim, Aim::Call(_)) { format!("call on the people of {}, and offer to trade", p.name) } else { format!("fall upon {} by night, and take what one can", p.name) }
                     }
@@ -1551,7 +1550,7 @@ impl Society {
             let p = self.p(i);
             // (whoever has lived off other people all their life does not leave off at sixty)
             let old = if p.role == Role::Raider { 70.0 } else { 60.0 };
-            if i <= PLAYER || !p.adult(&clock) || p.age(&clock) > old || self.live.contains(&i) || p.follows != 0 || p.plight.is_some() || p.body.plight() > 0.2 || self.trek_ix(i).is_some() || self.is_away(i) || matches!(p.role, Role::Stock | Role::Ruler) {
+            if i <= PLAYER || p.made() || !p.adult(&clock) || p.age(&clock) > old || self.live.contains(&i) || p.follows != 0 || p.plight.is_some() || p.body.plight() > 0.2 || self.trek_ix(i).is_some() || self.is_away(i) || matches!(p.role, Role::Stock | Role::Ruler) {
                 continue;
             }
             let t = p.nature().temper;
@@ -1752,7 +1751,7 @@ impl Society {
         // somebody has seen torches on the road. Whoever keeps the peace runs to where the noise is
         self.towns[to as usize].alarm = 1.0;
         let (now, there) = (self.clock.t, self.entry((to, self.treks[k].marks[0])));
-        let watch: Vec<Id> = self.towns[to as usize].folk.iter().copied().filter(|i| self.p(*i).role.law() && self.p(*i).alive() && self.p(*i).body.gait() > 0.5 && self.trek_of(*i).is_none()).take(9).collect();
+        let watch: Vec<Id> = self.towns[to as usize].folk.iter().copied().filter(|i| self.p(*i).role.law() && self.p(*i).alive() && self.p(*i).gait() > 0.5 && self.trek_of(*i).is_none()).take(9).collect();
         if let Some(w) = watch.first() {
             self.toll(to, *w);
         }
@@ -1848,7 +1847,7 @@ impl Society {
     /// There are always a few who will go and look, however many the place has lost.
     pub(super) fn itchy_feet(&mut self, ti: usize) {
         let clock = self.clock;
-        let n = self.towns[ti].folk.len();
+        let n = self.souls(ti);
         if n < 5 || self.land.towns[ti].culture >= HUSK {
             return;
         }
@@ -1857,7 +1856,7 @@ impl Society {
         if have >= want {
             return;
         }
-        let who = self.towns[ti].folk.iter().copied().filter(|i| { let p = self.p(*i); *i > PLAYER && p.adult(&clock) && p.age(&clock) < 55.0 && p.post.is_none() && p.children.is_empty() && matches!(p.role, Role::None | Role::Labourer | Role::Wanderer | Role::Hunter) && !self.is_away(*i) }).max_by(|a, b| { let v = |i: Id| { let t = self.p(i).nature().temper; t.novelty + 0.3 * t.open }; v(*a).total_cmp(&v(*b)) });
+        let who = self.mortals(ti).filter(|i| { let p = self.p(*i); *i > PLAYER && p.adult(&clock) && p.age(&clock) < 55.0 && p.post.is_none() && p.children.is_empty() && matches!(p.role, Role::None | Role::Labourer | Role::Wanderer | Role::Hunter) && !self.is_away(*i) }).max_by(|a, b| { let v = |i: Id| { let t = self.p(i).nature().temper; t.novelty + 0.3 * t.open }; v(*a).total_cmp(&v(*b)) });
         if let Some(i) = who.filter(|i| self.p(*i).nature().temper.novelty > 0.0) {
             self.p_mut(i).role = Role::Explorer;
         }

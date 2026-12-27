@@ -297,7 +297,7 @@ mod tests {
     use crate::world::props::DEFS;
 
     fn somebody(st: &mut Stage, adult: bool, at: Vec3) -> Box<Live> {
-        let id = (20..6000).find(|i| { let q = st.soc.p(*i); q.adult(&st.soc.clock) == adult && q.alive() && q.age(&st.soc.clock) > 7.0 && !st.at.contains_key(i) }).expect("somebody");
+        let id = (20..6000).find(|i| { let q = st.soc.p(*i); q.adult(&st.soc.clock) == adult && q.alive() && !q.made() && q.age(&st.soc.clock) > 7.0 && !st.at.contains_key(i) }).expect("somebody");
         let q = st.soc.p_mut(id);
         q.need = Needs { food: 0.4, water: 0.4, sleep: 0.5, relief: 0.4, wash: 0.4, company: 0.4, fun: 0.4, comfort: 0.4, safety: 0.6, purpose: 0.4 };
         Box::new(Live::new(id, at, 0.0, 1.6, 3))

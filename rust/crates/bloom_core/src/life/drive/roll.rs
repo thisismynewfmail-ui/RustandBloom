@@ -633,7 +633,8 @@ impl Stage {
                 }
                 if into > 7.0 {
                     self.bruise(id, by, 0.93, harm * 0.35, dir, how);
-                    self.events.push(Event::Blood { at: at + Vec3::Y * 0.9, dir, amount: (into * 0.07).min(1.4) });
+                    let at = at + Vec3::Y * 0.9;
+                    self.events.push(if self.soc.p(id).made() { Event::Spark { at } } else { Event::Blood { at, dir, amount: (into * 0.07).min(1.4) } });
                 }
                 if id == PLAYER {
                     self.events.push(Event::Thrown { at, vel: fling });
@@ -644,7 +645,9 @@ impl Stage {
                     a.react = React::Down { t: 2.0 + into * 0.35 };
                     a.act = Act::None;
                 }
-                v.blood = (v.blood + (into * 0.035).min(0.4)).min(1.0);
+                if !self.soc.p(id).made() {
+                    v.blood = (v.blood + (into * 0.035).min(0.4)).min(1.0);
+                }
             }
             // it is not good for the cart either
             let f = o.fwd;
@@ -719,7 +722,7 @@ impl Stage {
             let age = q.age(&self.soc.clock);
             let r = hash01(who as u64 ^ 0xD0D6E, &[(now * 0.7) as i64]);
             // a cart can be heard; not by everybody, and not in time by everybody
-            let slow = (age - 60.0).max(0.0) * 0.012 + q.body.drunk * 0.6 + (1.0 - q.body.gait()) * 0.4 + if age < 7.0 { 0.25 } else { 0.0 };
+            let slow = (age - 60.0).max(0.0) * 0.012 + q.body.drunk * 0.6 + (1.0 - q.gait()).max(0.0) * 0.4 + if age < 7.0 { 0.25 } else { 0.0 };
             let aware = r > 0.05 + slow * 0.5;
             let freeze = hash01(who as u64 ^ 0xF2EE, &[(now * 0.7) as i64]) < 0.07 + 0.16 * (ph.temper.neuro.max(0.0)) + slow * 0.3;
             let Some(a) = self.live[i].as_deref_mut() else { continue };

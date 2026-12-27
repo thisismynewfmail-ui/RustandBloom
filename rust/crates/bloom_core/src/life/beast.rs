@@ -1400,7 +1400,7 @@ mod tests {
         let mut st = Stage::new(world(5), field());
         st.soc.pace = 0.0;
         let clock = st.soc.clock;
-        let man = (20..4000).find(|i| st.soc.p(*i).adult(&clock) && st.soc.p(*i).alive()).expect("a grown person");
+        let man = (20..4000).find(|i| st.soc.p(*i).adult(&clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made()).expect("a grown person");
         let kid = (20..9000).find(|i| st.soc.p(*i).alive() && (5.0..17.0).contains(&st.soc.p(*i).age(&clock))).expect("a child");
         for (k, id) in [man, kid].into_iter().enumerate() {
             let mut l = Live::new(id, Vec3::new(4.0, 64.0, 3.0), 0.0, 1.6, 5);
@@ -1452,7 +1452,7 @@ mod tests {
         let mut st = Stage::new(world(5), field());
         st.soc.pace = 0.0;
         let clock = st.soc.clock;
-        let man = (20..4000).find(|i| st.soc.p(*i).adult(&clock) && st.soc.p(*i).alive()).expect("a grown person");
+        let man = (20..4000).find(|i| st.soc.p(*i).adult(&clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made()).expect("a grown person");
         let kid = (20..9000).find(|i| st.soc.p(*i).alive() && (5.0..15.0).contains(&st.soc.p(*i).age(&clock))).expect("a child");
         for (k, (id, x)) in [(man, 9.0), (kid, 4.0)].into_iter().enumerate() {
             let mut l = Live::new(id, Vec3::new(x, 64.0, 3.0), 0.0, 1.6, 5);

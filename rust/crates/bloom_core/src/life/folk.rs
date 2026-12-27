@@ -239,6 +239,10 @@ pub fn work_clothes(p: &Person, of: u8, cold: f32, r: &mut Rng) -> Vec<wardrobe:
 
 /// Give someone clothes fit for their purse, their work and the weather.
 pub fn clothe(p: &mut Person, of: u8, clock: &Clock, cold: f32, r: &mut Rng) {
+    if p.made() {
+        super::made::clothe(p, cold, r);
+        return;
+    }
     let adult = p.adult(clock);
     let w = [0.08, 0.3, 0.52, 0.76, 1.0][p.class() as usize];
     let lead = matches!(p.role, Role::Ruler | Role::Mayor | Role::Judge | Role::Banker);
@@ -569,6 +573,8 @@ pub fn newborn(genome: Genome, culture: u8, family: &str, born: f64, town: u16, 
         dressed: 0,
         rota: None,
         lore: Default::default(),
+        droid: None,
+        house: None,
         pheno: None,
     }
 }
@@ -1235,7 +1241,8 @@ fn acquaint(people: &mut [Person], clock: &Clock, r: &mut Rng) {
 
 /// Whether one could fall for the other at all.
 pub fn drawn_to(a: &Person, b: &Person) -> bool {
-    a.drawn & if b.male { 1 } else { 2 } != 0
+    // (what there may be between somebody and an android is a good deal, and it is not that)
+    !a.made() && !b.made() && a.drawn & if b.male { 1 } else { 2 } != 0
 }
 pub fn akin(a: &Person, b: &Person) -> bool {
     let share = |x: Id, y: Id| x != 0 && x == y;
@@ -1262,8 +1269,16 @@ fn recall(people: &mut [Person], land: &Land, ti: usize, clock: &Clock, r: &mut 
     }
 }
 
-/// The whole world's people. Index is id; 0 is nobody and 1 is whoever plays.
+/// The whole world's people. Index is id; 0 is nobody and 1 is whoever plays. Those who were made come after everybody else, for
+/// the same seed is to go on giving the same people.
 pub fn populate(land: &Land, clock: &Clock, seed: u64, say: &(dyn Fn(&str, f32) + Sync)) -> (Vec<Person>, Lots) {
+    let (mut all, mut lots) = born(land, clock, seed, say);
+    super::made::populate(land, &mut all, &mut lots, clock, seed);
+    (all, lots)
+}
+
+/// Everybody who had a mother.
+pub(crate) fn born(land: &Land, clock: &Clock, seed: u64, say: &(dyn Fn(&str, f32) + Sync)) -> (Vec<Person>, Lots) {
     let n = land.towns.len();
     let next = std::sync::atomic::AtomicUsize::new(0);
     type Out = parking_lot::Mutex<Option<(Vec<Person>, Lots)>>;
@@ -1400,6 +1415,9 @@ fn taken(land: &Land, all: &mut Vec<Person>, clock: &Clock, seed: u64) {
 
 /// A person's story in a paragraph, from what the world knows of them.
 pub fn story(p: &Person, land: &Land, people: &[Person], clock: &Clock) -> String {
+    if p.made() {
+        return super::made::story(p, land, people, clock);
+    }
     let he = if p.male { "He" } else { "She" };
     let place = &land.history.places[p.town as usize];
     let mut s = format!("{}, {}, {} in {}.", p.name(), p.age(clock).floor(), p.role.title(), place.name);
@@ -1424,7 +1442,7 @@ pub fn story(p: &Person, land: &Land, people: &[Person], clock: &Clock) -> Strin
 }
 /// Persona tags as a phrase: "patient, proud and a night owl".
 pub fn traits(tags: &[String]) -> String {
-    let noun = |t: &String| matches!(t.as_str(), "night owl" | "early bird" | "daydreamer" | "homebody" | "gossip" | "joker");
+    let noun = |t: &String| matches!(t.as_str(), "night owl" | "early bird" | "daydreamer" | "homebody" | "gossip" | "joker" | "gardener" | "maker" | "poet" | "storyteller" | "dreamer");
     let (things, mut words): (Vec<String>, Vec<String>) = tags.iter().cloned().partition(noun);
     words.extend(things.iter().map(|t| format!("{} {t}", if t.starts_with('e') { "an" } else { "a" })));
     list(&words)
@@ -1476,7 +1494,7 @@ mod tests {
             *jobs.entry(p.role.title()).or_insert(0) += 1;
             if p.role != Role::Stock {
                 assert!(p.home.is_some());
-                assert!(p.wear.exposure() < 0.5, "{} {:?}", p.name(), p.wear.items.iter().map(|g| g.def().id).collect::<Vec<_>>());
+                assert!(p.bare() < 0.5, "{} {:?}", p.name(), p.wear.items.iter().map(|g| g.def().id).collect::<Vec<_>>());
             } else {
                 assert!(!minor, "nobody under age is ever held");
             }
@@ -1545,7 +1563,7 @@ mod tests {
                 assert!(w.culture != t.culture && w.culture < 9);
                 let there = |l: u16| { let q = &t.lots[l as usize]; q.order.culture == w.culture && t.ward_at(q.stand.x + q.stand.w / 2, q.stand.z + q.stand.d / 2).is_some_and(|x| x.name == w.name) };
                 let mut names = vec![];
-                for p in s.towns[t.place as usize].folk.iter().map(|i| s.p(*i)).filter(|p| p.home.is_some_and(|h| there(h.lot))) {
+                for p in s.towns[t.place as usize].folk.iter().map(|i| s.p(*i)).filter(|p| !p.made() && p.home.is_some_and(|h| there(h.lot))) {
                     souls += 1;
                     own += (p.culture == w.culture) as i32;
                     if p.culture == w.culture && names.len() < 4 { names.push(p.name()); }

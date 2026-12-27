@@ -1087,7 +1087,7 @@ impl Parley {
                 _ => format!("I'm a {}. {}", role.title(), say(s, Topic::Work, r)),
             },
             Ask::Town if s.land.history.places[town as usize].kept() => {
-                let (name, n) = (&s.land.history.places[town as usize].name, s.towns[town as usize].folk.len());
+                let (name, n) = (&s.land.history.places[town as usize].name, s.souls(town as usize));
                 format!("{name} was here before there were years. Whoever built it asked us to keep it, and was going to come back. There are {n} of us, and one chair over. {}", r.pick(patter::no_way_on()))
             }
             Ask::Town => {
@@ -1096,7 +1096,7 @@ impl Parley {
                 let told: Vec<&String> = s.land.history.lore.legends.iter().filter(|l| l.0 == town).map(|l| &l.1).collect();
                 let past = if !told.is_empty() && r.chance(0.6) { format!(" {}", r.pick(&told)) } else if e.is_empty() { String::new() } else { format!(" {}", r.pick(&e).text) };
                 let (qx, qz) = (q.x, q.z);
-                let said = format!("{} has stood since the year {}. There are {} of us.{past}", q.name, q.founded, s.towns[town as usize].folk.len());
+                let said = format!("{} has stood since the year {}. There are {} of us.{past}", q.name, q.founded, s.souls(town as usize));
                 // and the next place along, if one has not heard of it
                 let next = s.land.history.living().filter(|p| p.id != town && !super::bearings::hidden(p) && p.kind != Size::Works && s.bearings.of(p.id) == super::bearings::Ken::Not).min_by_key(|p| ((p.x - qx) as i64).pow(2) + ((p.z - qz) as i64).pow(2)).map(|p| (p.id, compass(p.x - qx, p.z - qz)));
                 match next {
@@ -1553,7 +1553,7 @@ mod tests {
         let mut s = world(5);
         s.people[1].died = None;
         let mut r = Rng::new(9);
-        let of = |s: &Society, lo: f32, hi: f32| s.people.iter().skip(2).find(|p| p.alive() && (lo..hi).contains(&p.age(&s.clock))).expect("somebody that age").id;
+        let of = |s: &Society, lo: f32, hi: f32| s.people.iter().skip(2).find(|p| p.alive() && !p.made() && (lo..hi).contains(&p.age(&s.clock))).expect("somebody that age").id;
         for (lo, hi, most) in [(1.0, 4.0, 3), (5.0, 12.0, 10)] {
             let kid = of(&s, lo, hi);
             let mut p = Parley::open(&s, kid, false, &mut r);
@@ -1579,7 +1579,7 @@ mod tests {
         s.people[1].given = "Ash".into();
         s.people[1].born = s.clock.t - 25.0 * 48.0 * 1440.0;
         s.people[1].skills[Skill::Talk as usize] = 0.7;
-        let id = (20..4000).find(|i| s.p(*i).adult(&s.clock) && s.p(*i).role == Role::Guard).expect("a guard");
+        let id = (20..4000).find(|i| !s.p(*i).made() && s.p(*i).adult(&s.clock) && s.p(*i).role == Role::Guard).expect("a guard");
         let (mut calm, mut blows) = (0, 0);
         for _ in 0..200 {
             s.p_mut(id).ties.retain(|t| t.who != PLAYER);

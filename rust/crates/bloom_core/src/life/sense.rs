@@ -68,7 +68,8 @@ impl Stage {
 
     /// Everything that reaches someone from outside, and where it draws their eyes.
     pub fn notice(&mut self, a: &mut Live, noises: &[Noise], dt: f32) {
-        if !self.soc.p(a.id).alive() {
+        if !self.soc.p(a.id).alive() || self.soc.p(a.id).droid.as_ref().is_some_and(|d| !d.on || d.boot > 0.0) {
+            // (there is nobody in to notice)
             return;
         }
         for s in &mut a.seen {
@@ -169,14 +170,17 @@ impl Stage {
         if a.stance == Stance::Down || a.posed {
             return;
         }
-        if self.time >= a.scene.due && self.surveys > 0 && !asleep {
+        // (whoever cannot go anywhere has no need to look for the way out)
+        if self.time >= a.scene.due && self.surveys > 0 && !asleep && !a.put {
             self.surveys -= 1;
             self.look_round(a);
         }
         if !asleep {
             self.mix(a, secs);
-            self.judge(a, secs);
-            self.wariness(a, secs);
+            if !a.put {
+                self.judge(a, secs);
+                self.wariness(a, secs);
+            }
             self.overflow(a, secs);
             self.moved_by(a);
             self.look_about(a);
@@ -209,7 +213,7 @@ impl Stage {
             return;
         }
         let (eye, look) = (a.eye(), a.look());
-        let found = self.things.iter().filter(|t| t.age > 6.0 && (t.pos - me).length() < 14.0 && field(look.angle_between(t.pos - eye)) > 0.3).map(|t| (t.stack.id, t.stack.value() * t.stack.n as f32, t.pos)).max_by(|x, y| x.1.total_cmp(&y.1));
+        let found = self.things.iter().filter(|t| t.age > 6.0 && t.stack.lump.is_none() && (t.pos - me).length() < 14.0 && field(look.angle_between(t.pos - eye)) > 0.3).map(|t| (t.stack.id, t.stack.value() * t.stack.n as f32, t.pos)).max_by(|x, y| x.1.total_cmp(&y.1));
         if let Some((item, worth, at)) = found {
             let now = self.soc.clock.t;
             let h = Haunt { worth: (worth / 40.0).clamp(0.05, 1.0), ..Haunt::new(About::Thing(item), None, at.into(), now) };
