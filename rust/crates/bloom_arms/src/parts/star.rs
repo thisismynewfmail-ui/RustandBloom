@@ -4494,12 +4494,14 @@ pub fn stone_key(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 
 // ---- and what people have done with the pieces
+/// Black tape, turn after turn.
+const TURNS: Mat = TAPE.weave(Weave::Ribs).grain(0.2);
 
 /// A length of pipe, and black tape. Somebody found the rest of it and wanted something to hold.
 pub fn pipe_hilt(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let (back, front) = grip_long(k);
     b.bar([0.0, 0.0], 1.8, back, front, STEEL.toned(0.8, 0.9));
-    snug(b, [0.0, 0.0, (back + front.max(-5.0)) * 0.5 + 0.4], [2.3, 2.4, (back - front.max(-5.0)) * 0.62], TAPE);
+    snug(b, [0.0, 0.0, (back + front.max(-5.0)) * 0.5 + 0.4], [2.3, 2.4, (back - front.max(-5.0)) * 0.62], TURNS);
     for z in [front + 0.5, front + 1.7] { b.cube([0.0, 0.0, z], [2.7, 2.9, 0.6], STEEL); b.cube([1.2, 1.2, z], [0.8, 0.9, 0.9], STEEL.toned(0.7, 1.0)); }
     old_hilt(b, s, k, back, front, 2.4);
 }
@@ -4508,7 +4510,7 @@ pub fn pipe_hilt(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn broom_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let (back, front) = (k.long * 0.42, -k.long * 0.42);
     b.bar([0.0, 0.0], 1.5, back, front, ASH);
-    for (t, long) in [(0.16, 7.0), (-0.42, 5.0), (-0.97, 4.0)] { b.cube([0.0, 0.0, back * t], [2.1, 2.0, long], if t < -0.9 { CORD } else { TAPE }); }
+    for (t, long) in [(0.16, 7.0), (-0.42, 5.0), (-0.97, 4.0)] { b.cube([0.0, 0.0, back * t], [2.1, 2.0, long], if t < -0.9 { CORD } else { TURNS }); }
     b.bar([0.0, 0.0], 1.9, back * 0.97, back * 0.97 - 1.4, LACQUER);
     haft(b, s, back, front, 1.7);
 }

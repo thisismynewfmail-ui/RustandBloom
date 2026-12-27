@@ -27,7 +27,7 @@ mats! {
     ELDER_ALABASTER "alabaster" [0xB4997D, 0xC0AA90, 0xCCBBA3, 0xD9CCB7, 0xE6DDCB, 0xF4EEE0], fall(0.45), grain(0.3), clump(6.0), edge(0.8), belly(0.7), sheen(0.3);
     ELDER_HONEY "honey stone" [0x8A5D3E, 0x986D4A, 0xA67D57, 0xB48D65, 0xC19E73, 0xCFAE82], fall(0.4), grain(0.3), clump(6.0), edge(0.8), belly(0.7), sheen(0.3);
     ELDER_GRANITE "red granite" [0x5B2E2D, 0x683B37, 0x754842, 0x82554D, 0x906358, 0x9D7163], fall(0.35), grain(0.6), clump(2.0), edge(1.0), belly(0.6), fleck((0x67564F, 0.12)), sheen(0.3);
-    ELDER_IRON "star iron" [0x414851, 0x4D555E, 0x5A626B, 0x676F78, 0x747D85, 0x818A92], fall(0.45), grain(0.2), clump(5.0), edge(0.9), belly(0.9), sheen(0.55);
+    ELDER_IRON "star iron" [0x414851, 0x4D555E, 0x5A626B, 0x676F78, 0x747D85, 0x818A92], fall(0.25), grain(0.0), clump(5.0), edge(0.9), belly(0.3), sheen(0.55);
     ELDER_WHITE_IRON "star iron, polished" [0x7C8088, 0x90949A, 0xA4A8AD, 0xB8BDC1, 0xCED1D5, 0xE3E7E9], fall(0.5), grain(0.2), clump(5.0), belly(0.9), sheen(0.9);
     ELDER_LAPIS "lapis" [0x0A1554, 0x102266, 0x162F78, 0x1D3C8B, 0x244A9E, 0x2B58B1], fall(0.4), grain(0.35), clump(4.0), edge(0.9), belly(0.7), sheen(0.4);
     /// stone that has stood out in the rain for as long as there has been any
@@ -100,7 +100,7 @@ pub fn veined(d: &mut Dice) -> Look {
 }
 /// Iron that came down by itself. Etched, it has bands in it that took a million years to grow and cannot be copied.
 pub fn star_iron(d: &mut Dice) -> Look {
-    let grown = Skin::new(skin::stripes, ELDER_IRON.toned(1.26, 0.8), ELDER_IRON).size(*d.pick(&[1.0, 2.0, 3.0])).gap(d.range(4.0, 7.0).floor()).lean(*d.pick(&[-1.0, 1.0])).over(METAL | OWN);
+    let grown = Skin::new(skin::stripes, ELDER_IRON.toned(1.42, 0.8), ELDER_IRON).size(*d.pick(&[1.0, 2.0, 3.0])).gap(d.range(4.0, 7.0).floor()).lean(*d.pick(&[-1.0, 1.0])).over(METAL | OWN);
     Look { metal: ELDER_IRON.toned(d.range(0.94, 1.08), 1.1), dark: ELDER_STONE, trim: ELDER_WHITE_IRON, wood: ELDER_IRON.toned(0.68, 1.4), wrap: ELDER_INDIGO.toned(1.0, 0.7), blade: ELDER_WHITE_IRON.toned(1.04, 0.6), accent: ELDER_GOLD, glow: VIOLET, skin: [grown, Skin::none()], ..BARE }
 }
 /// Blue, gold and white, and all three of them mean it.
@@ -128,7 +128,7 @@ pub fn a_copy_in_clay(d: &mut Dice) -> Look {
 /// It stood in a stable for eighty years, and every spring the stable was done.
 pub fn whitewashed(d: &mut Dice) -> Look {
     let lime = ELDER_CHALK.toned(0.97, 1.0);
-    let coat = Skin::new(wash, lime, lime).size(d.range(3.0, 5.0)).over(OWN | METAL | DARK | TRIM | WOOD);
+    let coat = Skin::new(wash, lime, lime).size(d.range(3.0, 5.0)).over(OWN | METAL | DARK | WOOD);
     Look { metal: ELDER_STONE.toned(1.25, 0.6), dark: ELDER_STONE.toned(0.95, 0.6), trim: ELDER_DULL, wood: ELDER_ASHLAR.toned(0.9, 0.6), wrap: DRIFT.weave(Weave::Plain).grain(0.4), blade: ELDER_CHIP, accent: lime, glow: VIOLET, skin: [coat, Skin::none()], ..BARE }
 }
 /// Every hundred years a hand's breadth.
@@ -243,9 +243,9 @@ fn vein(k: &Skin, q: &Spot) -> Ink {
     let two = q.h > 6;
     let high = if two { q.h / 2 } else { q.h };
     let (row, y) = if two && q.v >= high { (7, q.v - high) } else { (0, q.v) };
-    // (and it begins and ends here and there, or it would be a wire)
+    // (and it begins and ends here and there, or it would be a wire; what is short has all of it or none)
     let at = |s: i32| { let n = (s as f32 / k.size).floor() as i32; (q.luck(n, 31 + row) * high as f32) as i32 };
-    let there = |s: i32| q.luck((s as f32 / k.size / 3.0).floor() as i32, 47 + row) < if q.h > 3 { 0.66 } else { 0.36 };
+    let there = |s: i32| q.luck(if q.w < 9 { q.s - q.u } else { (s as f32 / k.size / 3.0).floor() as i32 }, 47 + row) < if q.h > 3 { 0.66 } else { 0.36 };
     if !there(q.s) { return skin::LEAVE }
     let (now, was) = (at(q.s), if there(q.s - 1) { at(q.s - 1) } else { at(q.s) });
     if y == now && y == was { skin::ONE } else if (now.min(was)..=now.max(was)).contains(&y) { skin::TWO } else { skin::LEAVE }
