@@ -71,6 +71,8 @@ pub enum Leg {
     /// feet up for a while
     Rest,
     Camp,
+    /// in somebody else's town in the middle of the night, with their hands in the tills
+    Fall,
 }
 
 /// What sort of thing was found.
@@ -126,6 +128,13 @@ pub struct Trek {
     /// whoever keeps the notebook writes a line now and then
     #[serde(default)]
     pub notes: Vec<String>,
+    /// for people who have come to rob: which doors, how many of them went in, and what they had in their pockets then
+    #[serde(default)]
+    pub marks: Vec<u16>,
+    #[serde(default)]
+    pub strong: u8,
+    #[serde(default)]
+    pub purse: f32,
 }
 impl Trek {
     /// Where they are, as near as anybody could say.
@@ -419,7 +428,7 @@ impl Society {
         let (n, k) = (format!("{:.0}", (got / who.len() as f32).max(1.0)), crate::civ::phrase::number(who.len()));
         let first = crate::civ::phrase::sentence(&mut self.rng.fork("first line"), super::inkwell::SETTING_OUT[(who.len() > 1) as usize], &[("aim", &aim.text(self)), ("n", &n), ("k", &k)]);
         let note = format!("{}. {}", self.clock.date(), first.replace("for 1 days", "for a day"));
-        self.treks.push(Trek { id: self.next_trek, lead, who: who.clone(), home: ti, aim, leg: Leg::Pack, since: now, began: now, until, from: at, to: at, food: got / who.len() as f32, path: vec![a], way, goal, back: false, nights: 0, finds: vec![], worth: 0.0, x, load: vec![], notes: vec![note] });
+        self.treks.push(Trek { id: self.next_trek, lead, who: who.clone(), home: ti, aim, leg: Leg::Pack, since: now, began: now, until, from: at, to: at, food: got / who.len() as f32, path: vec![a], way, goal, back: false, nights: 0, finds: vec![], worth: 0.0, x, load: vec![], notes: vec![note], marks: vec![], strong: 0, purse: 0.0 });
         let k = self.treks.len() - 1;
         for w in who.iter().copied().filter(|w| *w != lead) {
             self.drop_errand(w);
@@ -442,6 +451,14 @@ impl Society {
     fn leg_errand(&self, k: usize, id: Id) -> Errand {
         let t = &self.treks[k];
         let p = self.p(id);
+        if let (Leg::Fall, Aim::Raid(to), false) = (t.leg, t.aim, t.marks.is_empty()) {
+            // from one door to the next, and never two of them at one if there are enough
+            let (now, turn) = (self.clock.t, ((self.clock.t - t.began) / 11.0).max(0.0) as usize);
+            let l = (to, t.marks[(t.who.iter().position(|w| *w == id).unwrap_or(0) + turn) % t.marks.len()]);
+            let door = self.entry(l);
+            let arrive = now + self.walk(p.at, door) * 0.45;
+            return Errand { goal: Goal::Steal, lot: Some(l), spot: u16::MAX, with: 0, set_out: now, arrive, until: (arrive + 7.0).min(t.until.max(now + 1.0)), from: p.at, to: door, why: t.aim.text(self), task: 0, haste: true };
+        }
         let with = if id == t.lead { t.who.iter().copied().find(|w| *w != id).unwrap_or(0) } else { t.lead };
         let home = p.home.map(|h| (h.town, h.lot));
         let names = |s: &Society| t.who.iter().filter(|w| **w != id).map(|w| s.p(*w).given.clone()).collect::<Vec<_>>().join(" and ");
@@ -450,6 +467,7 @@ impl Society {
             Leg::Walk => (Goal::Explore, None, t.to, t.until, if t.back { "home, with something to tell".into() } else { t.aim.text(self) }),
             Leg::Look => (Goal::Explore, None, t.to, t.began, match t.aim { Aim::Fetch(_) => "as much of it as can be carried".into(), _ => t.finds.last().map_or("something over there".into(), |f| f.what.clone()) }),
             Leg::Rest => (Goal::Rest, None, t.to, t.began, "their feet hurt".into()),
+            Leg::Fall => (Goal::Explore, None, t.to, t.began, t.aim.text(self)),
             Leg::Camp => (Goal::Sleep, None, t.to, t.began, if t.who.len() > 1 { format!("a fire, and {} to keep the other half of the night", names(self)) } else { "a fire, and nobody for miles".into() }),
         };
         // (each beside the others and not on top of them)
@@ -559,6 +577,10 @@ impl Society {
                 }
             }
             Leg::Rest => {}
+            Leg::Fall => {
+                self.aftermath(k);
+                self.turn_back(k);
+            }
         }
         // ---- the state they are in
         let (mut tired, mut hungry, mut hurt) = (0.0f32, 0.0f32, 0.0f32);
@@ -1088,6 +1110,7 @@ impl Society {
                 self.leg(k, Leg::Rest, h);
                 true
             }
+            Aim::Raid(to) if self.looked_at(to) && self.storm(k, to) => true,
             Aim::Raid(to) => {
                 self.fall_upon(k, home, to);
                 if k < self.treks.len() && self.treks[k].home == home {
@@ -1432,7 +1455,7 @@ impl Society {
         let old = self.between(home, to);
         let talk = self.p(lead).skill(Skill::Talk).max(self.p(lead).skill(Skill::Trade));
         let v = (old * 0.6 + 0.25 * talk + 0.12 * a.agree + 0.16 * b.agree + 0.08 * b.open - 0.14 * b.aggro + self.rng.normal(0.08, 0.16)).clamp(-1.0, 1.0);
-        self.pacts.insert(pair(home, to), v);
+        self.settled_between(home, to, v);
         self.meet(lead, host, 1.5);
         for (t, o) in [(home, to), (to, home)] {
             self.has_met(t as usize, o);
@@ -1441,20 +1464,14 @@ impl Society {
             }
         }
         let (x, y) = (self.land.history.places[home as usize].name.clone(), self.land.history.places[to as usize].name.clone());
-        let text = if v > 0.25 {
-            // carts will follow, and in time something for them to run on
-            for (t, o) in [(home, to), (to, home)] {
-                let mut n = self.neighbours(t as usize);
-                if !n.contains(&o) {
-                    n.push(o);
-                    self.near.insert(t, n);
-                }
+        let text = if v > super::council::AGREED {
+            // carts will follow, and in time something for them to run on (`think_of_a_road` sees to it, if they are busy with another)
+            let there = self.land.roads.joined(self.land.roads.door(home as usize), self.land.roads.door(to as usize));
+            if !there {
+                self.road_to(home as usize, to, self.width_between(home, to));
             }
-            let (ha, hb) = (self.land.towns[home as usize].kind, self.land.towns[to as usize].kind);
-            let half = if matches!(ha, Size::Town | Size::Capital) || matches!(hb, Size::Town | Size::Capital) { 2.3 } else { 1.4 };
-            self.road_to(home as usize, to, half);
-            format!("{x} and {y} have agreed to buy from one another, and there is to be a road")
-        } else if v > -0.35 {
+            format!("{x} and {y} have agreed to buy from one another{}", if there { "" } else { ", and there is to be a road" })
+        } else if v > super::council::FOES {
             format!("the people of {y} were polite to the people of {x}, and shut the door")
         } else {
             for i in [home, to] {
@@ -1463,7 +1480,7 @@ impl Society {
             format!("{} went from {x} to say good day in {y} and was sent home with a stone through a hat", self.name(lead))
         };
         self.note(k, format!("{}.", names::cap(&text)));
-        let n = News { t: self.clock.t, town: home, act: if v > 0.25 { Deed::Paid } else { Deed::Explored }, by: lead, to: host, text };
+        let n = News { t: self.clock.t, town: home, act: if v > super::council::AGREED { Deed::Paid } else { Deed::Explored }, by: lead, to: host, text };
         for t in [home, to] {
             self.towns[t as usize].news.push(News { town: t, ..n.clone() });
         }
@@ -1510,9 +1527,92 @@ impl Society {
                 }
             }
         }
-        self.pacts.insert(pair(home, to), (self.between(home, to) - 0.35).max(-1.0));
+        self.tell_of_it(home, to, won, took, dead.len().min(3), up);
+    }
+
+    /// Is the player there to see what goes on in a place?
+    fn looked_at(&self, town: u16) -> bool {
+        let (y, m) = (self.p(PLAYER).at, &self.land.history.places[town as usize]);
+        !self.live.is_empty() && self.p(PLAYER).alive() && (y[0] - m.x as f32).hypot(y[2] - m.z as f32) < self.land.towns[town as usize].radius + 90.0
+    }
+    /// Is this one of a party that is robbing a town just now? Which town?
+    pub fn raider(&self, id: Id) -> Option<u16> {
+        if !self.storming {
+            return None;
+        }
+        self.trek_of(id).filter(|t| t.leg == Leg::Fall).and_then(|t| if let Aim::Raid(to) = t.aim { Some(to) } else { None })
+    }
+    /// Where they are, if there are any in this town.
+    pub fn stormed(&self, town: u16) -> Option<[f32; 3]> {
+        self.treks.iter().filter(|t| self.storming && t.leg == Leg::Fall && t.aim == Aim::Raid(town)).find_map(|t| t.marks.first()).map(|l| self.entry((town, *l)))
+    }
+
+    /// The same in front of somebody's eyes: nothing is reckoned. They run in, break open what is worth it, and run out again;
+    /// the bell is rung, the watch turns out, and what comes of it comes of it. False if there is nothing there to take.
+    fn storm(&mut self, k: usize, to: u16) -> bool {
+        let who = self.treks[k].who.clone();
+        let (m, y) = (self.middle(to), self.p(PLAYER).at);
+        let gap = |a: [f32; 3], b: [f32; 3]| (a[0] - b[0]).hypot(a[2] - b[2]);
+        let mut v: Vec<(f32, u16)> = (0..self.land.towns[to as usize].lots.len() as u16)
+            .filter(|l| self.land.stands((to, *l)))
+            .filter_map(|l| {
+                let f = self.lots.get(&(to, l)).filter(|f| !super::trade::civic(f.trade) && arch::ARCHES[f.trade as usize].cat != arch::Cat::Home && f.owner != PLAYER)?;
+                let worth = f.coins.min(200.0) + f.stock.iter().map(|s| s.value() * s.n as f32).sum::<f32>().min(300.0);
+                let e = self.entry((to, l));
+                (worth > 12.0).then(|| (gap(e, y) * 0.7 + gap(e, m) * 0.3 - worth * 0.12, l))
+            })
+            .collect();
+        if v.is_empty() || who.is_empty() {
+            return false;
+        }
+        v.sort_by(|a, b| a.0.total_cmp(&b.0));
+        v.truncate(who.len().clamp(2, 5));
+        let purse = who.iter().map(|i| self.p(*i).coins).sum();
+        let t = &mut self.treks[k];
+        (t.marks, t.strong, t.purse) = (v.into_iter().map(|x| x.1).collect(), who.len() as u8, purse);
+        self.leg(k, Leg::Fall, 0.8);
+        self.storming = true;
+        for i in &who {
+            self.drop_errand(*i);
+            let e = self.leg_errand(k, *i);
+            self.set(*i, e);
+        }
+        // somebody has seen torches on the road. Whoever keeps the peace runs to where the noise is
         self.towns[to as usize].alarm = 1.0;
-        let n = dead.len().min(3);
+        let (now, there) = (self.clock.t, self.entry((to, self.treks[k].marks[0])));
+        let watch: Vec<Id> = self.towns[to as usize].folk.iter().copied().filter(|i| self.p(*i).role.law() && self.p(*i).alive() && self.p(*i).body.gait() > 0.5 && self.trek_of(*i).is_none()).take(9).collect();
+        if let Some(w) = watch.first() {
+            self.toll(to, *w);
+        }
+        for i in watch {
+            if self.live.contains(&i) {
+                continue;
+            }
+            self.drop_errand(i);
+            let at = self.p(i).at;
+            let arrive = now + self.walk(at, there) * 0.5;
+            self.set(i, Errand { goal: Goal::Guard, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive, until: arrive.max(now) + 40.0, from: at, to: there, why: "the bell: there are strangers in the shops".into(), task: 0, haste: true });
+        }
+        true
+    }
+
+    /// It is over. Who is still on their feet, and what do they have on them that they did not come with?
+    fn aftermath(&mut self, k: usize) {
+        let t = &self.treks[k];
+        let Aim::Raid(to) = t.aim else { return };
+        let (home, who, purse, strong) = (t.home, t.who.clone(), t.purse, t.strong as usize);
+        self.storming = self.treks.iter().enumerate().any(|(i, t)| i != k && t.leg == Leg::Fall);
+        let took = (who.iter().filter(|i| self.p(**i).alive()).map(|i| self.p(*i).coins).sum::<f32>() - purse).max(0.0);
+        let dead = strong.saturating_sub(who.iter().filter(|i| self.p(**i).alive()).count());
+        let up: Vec<Id> = self.towns[to as usize].folk.iter().copied().filter(|i| self.live.contains(i) || self.p(*i).role.law()).collect();
+        self.tell_of_it(home, to, took > 4.0, took, dead, up);
+    }
+
+    /// What is said of it in both places, and what it does to them.
+    fn tell_of_it(&mut self, home: u16, to: u16, won: bool, took: f32, n: usize, up: Vec<Id>) {
+        let (x, y) = (self.land.history.places[home as usize].name.clone(), self.land.history.places[to as usize].name.clone());
+        self.settled_between(home, to, self.between(home, to) - 0.35);
+        self.towns[to as usize].alarm = 1.0;
         let text = if won { format!("people from {x} fell upon {y} in the night and carried off {took:.0} coins' worth{}", if n > 0 { format!("; {n} dead") } else { String::new() }) } else { format!("people from {x} came to {y} in the night and were seen off{}", if n > 0 { format!("; {n} dead") } else { String::new() }) };
         let news = News { t: self.clock.t, town: to, act: Deed::Lost, by: 0, to: 0, text };
         self.towns[to as usize].news.push(news.clone());
@@ -1699,6 +1799,146 @@ mod tests {
     use super::super::society::tests::world;
     use super::*;
     use std::sync::Arc;
+
+    /// What two places have agreed on lasts: carts go there however far it is, whatever else is built in the world and whenever the
+    /// world is opened again. A raid ends it.
+    #[test]
+    fn an_agreement_holds() {
+        use super::super::yard::Stuff;
+        let mut s = world(5);
+        let fit = |s: &Society, t: u16| s.towns[t as usize].folk.len() > 20 && s.land.towns[t as usize].culture < HUSK && matches!(s.land.towns[t as usize].kind, Size::Town | Size::Capital | Size::Village);
+        let a = (0..s.towns.len() as u16).find(|t| fit(&s, *t) && s.neighbours(*t as usize).len() == 6).expect("a place with neighbours");
+        let near = s.neighbours(a as usize);
+        let b = (0..s.towns.len() as u16).rev().find(|t| *t != a && fit(&s, *t) && !near.contains(t) && s.land.roads.joined(s.land.roads.door(a as usize), s.land.roads.door(*t as usize))).expect("somewhere far off with a road to it");
+        assert!(!s.neighbours(b as usize).contains(&a));
+        s.settled_between(a, b, 0.6);
+        assert!(s.neighbours(a as usize).contains(&b) && s.neighbours(b as usize).contains(&a), "no carts between two that have agreed");
+        // a road is finished somewhere else, a village is founded, the world is put away and opened: all that is reckoned again
+        s.near.clear();
+        assert!(s.neighbours(a as usize).contains(&b), "forgotten as soon as anything else happens");
+        // what is short here and plentiful there comes over
+        let i = Stuff::Metal as usize;
+        for t in s.neighbours(a as usize) {
+            s.towns[t as usize].yard.have[i] = 0.0;
+        }
+        (s.towns[a as usize].yard.have[i], s.towns[a as usize].yard.want[i], s.towns[a as usize].treasury) = (0.0, 90.0, 900.0);
+        s.towns[b as usize].yard.have[i] = 2000.0;
+        s.carts(a as usize);
+        assert!(s.towns[a as usize].yard.have[i] > 9.0, "nobody drove");
+        // ---- and then one night
+        s.settled_between(a, b, -0.6);
+        assert!(!s.neighbours(a as usize).contains(&b) && !s.neighbours(b as usize).contains(&a));
+        let home = *near.iter().find(|t| s.pacts.get(&pair(a, **t)).is_none()).expect("a neighbour");
+        s.settled_between(a, home, -0.9);
+        assert!(!s.neighbours(a as usize).contains(&home), "carts still go to people one has fallen out with");
+    }
+
+    /// People who come to rob a town that the player stands in are seen to do it: they run from door to door, the bell is rung,
+    /// people run or stand up to them, they carry off what they carry off, and both places remember it. Where nobody looks on it
+    /// is reckoned, and comes to the same sort of thing.
+    #[test]
+    fn they_come_in_the_night() {
+        use super::super::live::React;
+        use super::super::stage::{Event, Stage};
+        use crate::anim::clip::Act;
+        use glam::Vec3;
+        let mut s = world(5);
+        let shops = |s: &Society, t: usize| s.lots.iter().filter(|(l, f)| l.0 as usize == t && !f.staff.is_empty() && f.coins > 15.0 && arch::ARCHES[f.trade as usize].cat == arch::Cat::Shop).count();
+        let watch = |s: &Society, t: usize| s.towns[t].folk.iter().filter(|i| s.p(**i).role.law() && s.trek_of(**i).is_none()).count();
+        let to = (0..s.towns.len()).filter(|t| s.land.towns[*t].culture < HUSK && s.land.towns[*t].kind == Size::Town && watch(&s, *t) >= 2).max_by_key(|t| shops(&s, *t)).expect("a town with a watch") as u16;
+        // ---- far away, where nobody sees it
+        let home = (0..s.towns.len()).filter(|t| *t != to as usize && s.land.towns[*t].culture < HUSK && s.land.towns[*t].culture != s.land.towns[to as usize].culture && s.towns[*t].folk.len() > 60).min_by_key(|t| { let (a, b) = (&s.land.history.places[*t], &s.land.history.places[to as usize]); (a.x - b.x).pow(2) + (a.z - b.z).pow(2) }).expect("somewhere with people to spare") as u16;
+        let send = |s: &mut Society| {
+            let q = s.land.history.places[to as usize].clone();
+            assert!(s.send(home as usize, Aim::Raid(to), (q.x >> 5, q.z >> 5)), "nobody will go");
+            let k = s.treks.len() - 1;
+            // they lie in the grass at the edge of it, and it is half past one
+            let (m, r) = (s.middle(to), s.land.towns[to as usize].radius);
+            let edge = [m[0] + r * 0.8, m[1], m[2]];
+            let now = s.clock.t;
+            let t = &mut s.treks[k];
+            (t.leg, t.from, t.to, t.began, t.until) = (Leg::Walk, edge, edge, now - 60.0, now);
+            t.way.clear();
+            for i in t.who.clone() {
+                s.p_mut(i).at = edge;
+            }
+            k
+        };
+        s.advance((s.clock.t / DAY).floor() * DAY + DAY + 1.5 * HOUR);
+        s.p_mut(PLAYER).at = [100.0, 70.0, 100.0];
+        let before = s.between(home, to);
+        // (whoever comes somewhere new may stop to look at something first)
+        let go_in = |s: &mut Society, id: u32| {
+            for _ in 0..12 {
+                let Some(k) = s.treks.iter().position(|t| t.id == id) else { return };
+                if s.treks[k].back || s.treks[k].leg == Leg::Fall {
+                    return;
+                }
+                let now = s.clock.t;
+                (s.treks[k].leg, s.treks[k].until) = (Leg::Walk, now);
+                s.treks[k].way.clear();
+                s.onward(k);
+            }
+        };
+        let k = send(&mut s);
+        let id = s.treks[k].id;
+        go_in(&mut s, id);
+        assert!(!s.storming && s.between(home, to) < before - 0.2, "{} and then {}", before, s.between(home, to));
+        assert!(s.towns[to as usize].news.iter().any(|n| n.text.contains("in the night")) && s.towns[home as usize].news.iter().any(|n| n.text.contains("in the night")));
+        // ---- and with somebody in the square
+        let mut st = Stage::new(s, Default::default());
+        let c = st.soc.middle(to);
+        super::super::hours::tests::lay(&st, c, 4);
+        let y = Vec3::from(c) + Vec3::new(0.0, 1.0, 0.0);
+        (st.you.pos, st.you.here) = (y, true);
+        let t = st.soc.clock.t;
+        let me = st.soc.p_mut(PLAYER);
+        (me.at, me.died, me.born, me.town) = (y.into(), None, t - 30.0 * 48.0 * DAY, to);
+        for _ in 0..60 {
+            st.tick(0.05);
+        }
+        st.soc.p_mut(PLAYER).at = y.into();
+        let before = st.soc.between(home, to);
+        let k = send(&mut st.soc);
+        let (id, who) = (st.soc.treks[k].id, st.soc.treks[k].who.clone());
+        go_in(&mut st.soc, id);
+        assert!(st.soc.storming, "{:?}", st.soc.treks.iter().find(|t| t.id == id).map(|t| (t.leg, t.back, t.who.len())));
+        assert!(who.iter().all(|i| st.soc.raider(*i) == Some(to)));
+        let (mut bell, mut seen, mut ran, mut stood, mut broke) = (false, std::collections::HashSet::new(), 0, 0, 0);
+        let pace = st.soc.pace;
+        for n in 0..20 * 400 {
+            st.tick(0.05);
+            for e in st.events.drain(..) {
+                bell |= matches!(e, Event::Sound { name: "bell", .. });
+            }
+            for i in &who {
+                if let Some(a) = st.get(*i) {
+                    seen.insert(*i);
+                    broke += (a.act == Act::Kick || a.act == Act::PickUp) as i32;
+                }
+            }
+            for a in st.live.iter().flatten().filter(|a| !who.contains(&a.id)) {
+                match a.react {
+                    React::Flee { .. } => ran += 1,
+                    React::Fight { foe, .. } if who.contains(&foe) => stood += 1,
+                    _ => {}
+                }
+            }
+            if !st.soc.storming {
+                eprintln!("over after {:.0} s, {pace} minutes a second", n as f32 * 0.05);
+                break;
+            }
+        }
+        eprintln!("{} of {} came past; {broke} steps at a door or a shelf, {ran} of running, {stood} of standing up to them, bell {bell}", seen.len(), who.len());
+        assert!(!st.soc.storming, "it never ends");
+        assert!(bell && seen.len() * 2 >= who.len() && broke > 0 && ran + stood > 0);
+        // (it cannot be worse than as bad as it can be)
+        assert!(st.soc.between(home, to) <= (before - 0.2).max(-1.0), "{before}, and now {}", st.soc.between(home, to));
+        let t = st.soc.treks.iter().find(|t| t.id == id);
+        assert!(t.is_none_or(|t| t.back && t.leg != Leg::Fall), "they are still there");
+        let n = st.soc.towns[to as usize].news.iter().rev().find(|n| n.text.contains("in the night")).expect("nobody talks about it");
+        eprintln!("{}", n.text);
+    }
 
     /// When the last of a party is gone their journey is over, and what they wrote lies where they fell. Machines that come to a
     /// town in the night take whoever is in the town, and not whoever is by a fire in the hills.

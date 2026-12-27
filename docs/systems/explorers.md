@@ -32,6 +32,15 @@ as many trips as there is something left; `Call`, on a people nobody here had me
 cold look; `Raid`, if the place is hard, hungry or angry enough; or a founding party. The council would sooner build a mine if there is iron to mine,
 on the side of town where it is.
 
+**An agreement holds.** What two places think of one another is kept in `pacts` (`between` falls back on what their peoples think).
+Above `AGREED` carts go between them however far it is (`neighbours`), and if no road joins them one is dug (`think_of_a_road`); below
+`FOES` nobody drives to the other's gate. `settled_between` is the only way to change it, for it also makes the carters think again.
+
+**A raid** is reckoned where nobody looks on (`fall_upon`). Where the player is there to see it, it happens (`storm`): the party goes
+from door to door with `Leg::Fall`, breaks in, takes what is in the till and on the shelf and runs; the bell is rung, the watch turns out,
+people stand up to them or run (`meet_raider`), and nobody lifts a hand against a child. When the hour is over `aftermath` counts who is left and
+what they have on them, and both places remember it.
+
 **The notebook** goes home with whoever wrote it, is copied and sold, and can be read; if they do not come home it lies where they lie
 ([whatever is written](written-things.md)).
 
@@ -54,4 +63,5 @@ with an errand like any other (`Stage`), and when one leaves them they go on fro
 
 ## Tests
 
-`cargo test -p bloom_core life::trek` sends a world's explorers out for six days and then goes to see whether what they said is there.
+`cargo test -p bloom_core life::trek` sends a world's explorers out for six days and then goes to see whether what they said is there;
+lets two places agree and fall out; and has a town robbed twice, once far away and once around the player.

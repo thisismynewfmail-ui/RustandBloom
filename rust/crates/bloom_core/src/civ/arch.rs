@@ -130,6 +130,53 @@ pub fn kin(a: u16) -> u16 {
     ARCHES.get(a as usize).and_then(|q| q.own).map_or(a, |o| o.like)
 }
 
+/// The pictogram by which one finds such a house on a map from close by; nothing for a house somebody only lives in. What only one
+/// people builds is looked up as what it stands for.
+pub fn house_sign(a: u16) -> &'static str {
+    match kin(a) {
+        BAKERY | GROCER | BUTCHER | DAIRY | FISHERY | SMOKEHOUSE => "food",
+        TAVERN | INN | BREWERY | WINERY | CAFE | TEAHOUSE => "cup",
+        PHARMACY | CLINIC | HOSPITAL => "bandage",
+        TAILOR | COBBLER | WEAVER => "shirt",
+        BOOKSHOP | LIBRARY | SCHOOL | ACADEMY => "book",
+        PRESS_HOUSE | BINDERY => "news",
+        ARMS | BARRACKS => "gun",
+        WATCH_HOUSE | PRISON => "cuffs",
+        GATEHOUSE | WATCHTOWER => "tower",
+        FIRE_STATION => "fire",
+        FLORIST => "bloom",
+        PARK => "leaf",
+        PLAYGROUND | ORPHANAGE => "baby",
+        POST_OFFICE => "letter",
+        ELECTRONICS | ARCADE => "chip",
+        BATHHOUSE => "soap",
+        TOILETS => "relief",
+        THEATRE => "mask",
+        MUSEUM => "eye",
+        BANK | JEWELLER => "coin",
+        COURTHOUSE => "scales",
+        TOWN_HALL => "crown",
+        HOTEL => "bed",
+        GRAVEYARD => "skull",
+        STATION | TRAM_STOP => "tram",
+        MINE_HEAD | QUARRY => "pick",
+        WHARF | BOATYARD | LIGHTHOUSE => "boat",
+        k => match ARCHES[k as usize].cat {
+            Cat::Home => "",
+            Cat::Shop => "bag",
+            Cat::Table => "food",
+            Cat::Civic => "crown",
+            Cat::Faith => "star",
+            Cat::Craft => "hammer",
+            Cat::Farm => "grow",
+            Cat::Works => "gear",
+            Cat::Play => "music",
+            Cat::Mega => "globe",
+            Cat::Husk => "hook",
+        },
+    }
+}
+
 /// Does such a place keep hours, and have a door to say so on?
 pub fn keeps_hours(a: u16) -> bool {
     let q = &ARCHES[a as usize];
@@ -535,6 +582,21 @@ pub fn title(a: u16, culture: u8) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    /// Whatever somebody new in a town looks for has a picture of its own on the map, and every picture can be drawn.
+    #[test]
+    fn every_house_has_its_sign() {
+        use super::*;
+        for (a, q) in ARCHES.iter().enumerate() {
+            let s = house_sign(a as u16);
+            assert!(!s.is_empty() || ARCHES[kin(a as u16) as usize].cat == Cat::Home, "{} is just a house on the map", q.name);
+            assert!(s.is_empty() || crate::world::glyph::names().any(|n| n == s), "{} asks for a picture called {s}", q.name);
+        }
+        let signs: std::collections::HashSet<&str> = [WATCH_HOUSE, CLINIC, ARMS, BAKERY, TAVERN, BANK, TAILOR, BOOKSHOP, TOWN_HALL, HOTEL, FIRE_STATION, POST_OFFICE].into_iter().map(house_sign).collect();
+        assert_eq!(signs.len(), 12, "two that one looks for look the same");
+        // what only one people builds is found by what it stands for
+        assert!(ARCHES.iter().enumerate().any(|(a, q)| q.own.is_some_and(|o| o.like == WATCH_HOUSE) && house_sign(a as u16) == "cuffs"));
+    }
+
     use super::*;
     #[test]
     fn every_people_builds_at_least_eighty_things() {

@@ -217,7 +217,7 @@ impl BloomWorld {
                 let h = &s.land.history.places[t.home as usize];
                 let path: PackedVector2Array = t.path.iter().rev().take(26).rev().map(|c| Vector2::new(c.0 as f32 * 32.0 + 16.0, c.1 as f32 * 32.0 + 16.0)).collect::<Vec<_>>().into();
                 let who: Vec<&str> = t.who.iter().filter(|i| **i != t.lead).map(|i: &Id| s.p(*i).given.as_str()).collect();
-                let doing = match t.leg { Leg::Pack => "packing", Leg::Walk => if t.back { "on the way home" } else { "walking" }, Leg::Look => "looking at something", Leg::Rest => "resting their feet", Leg::Camp => "camped for the night" };
+                let doing = match t.leg { Leg::Pack => "packing", Leg::Walk => if t.back { "on the way home" } else { "walking" }, Leg::Look => "looking at something", Leg::Rest => "resting their feet", Leg::Camp => "camped for the night", Leg::Fall => "in among the houses, with blackened faces" };
                 let note = format!("Of {}, {}. {doing}{}.", h.name, t.aim.text(s), if who.is_empty() { String::new() } else { format!(", with {}", who.join(", ")) });
                 v.push(&vdict! { "kind" => "party", "id" => t.id as i64, "who" => t.lead as i64, "at" => Vector3::new(p[0], p[1], p[2]), "name" => s.p(t.lead).given.as_str(), "more" => who.len() as i64, "culture" => h.culture as i64, "tone" => realm_colour(h.culture), "note" => bloom_core::life::talk::cap(&note).as_str(), "path" => &path }.to_variant());
             }
@@ -276,7 +276,6 @@ impl BloomWorld {
     /// where, and how wide).
     #[func]
     fn town_plan(&self, id: i64) -> VarDictionary {
-        use bloom_core::civ::arch::Cat;
         let Some(t) = self.land.as_ref().and_then(|l| l.towns.get(id as usize)) else { return VarDictionary::new() };
         let (mut houses, mut names, mut signs) = (PackedFloat32Array::new(), PackedStringArray::new(), PackedStringArray::new());
         let called: Vec<String> = self.stage(|st| (0..t.lots.len()).map(|i| st.soc.lots.get(&(t.place, i as u16)).map_or(String::new(), |f| f.name.clone())).collect()).unwrap_or_default();
@@ -288,29 +287,7 @@ impl BloomWorld {
             let a = l.arch();
             let n = called.get(i).filter(|n| !n.is_empty()).map_or_else(|| a.name.to_string(), |n| format!("{n}, {}", a.name));
             names.push(&GString::from(&n));
-            let sign = match (a.cat, a.name) {
-                (_, "bakery" | "grocer" | "butcher" | "fishmonger" | "greengrocer") => "food",
-                (_, "apothecary" | "clinic" | "hospital" | "surgery") => "bandage",
-                (_, "tailor") => "shirt",
-                (_, "bookshop" | "library" | "school" | "university") => "book",
-                (_, "gunsmith" | "armourer" | "barracks") => "gun",
-                (_, "smithy" | "blacksmith" | "forge") => "hammer",
-                (_, "jail" | "prison" | "constabulary" | "police station") => "cuffs",
-                (_, "florist") => "bloom",
-                (_, "bank") => "coin",
-                (Cat::Home, _) => "",
-                (Cat::Shop, _) => "bag",
-                (Cat::Table, _) => "food",
-                (Cat::Civic, _) => "crown",
-                (Cat::Faith, _) => "star",
-                (Cat::Craft, _) => "hammer",
-                (Cat::Farm, _) => "grow",
-                (Cat::Works, _) => "gear",
-                (Cat::Play, _) => "music",
-                (Cat::Mega, _) => "globe",
-                (Cat::Husk, _) => "hook",
-            };
-            signs.push(sign);
+            signs.push(bloom_core::civ::arch::house_sign(l.order.arch));
         }
         let streets: PackedFloat32Array = t.streets.iter().flat_map(|s| [s.a[0], s.a[1], s.b[0], s.b[1], s.half * 2.0]).collect::<Vec<_>>().into();
         // each neighbourhood about the middle of its share, and each street along its longest stretch

@@ -200,6 +200,8 @@ pub struct Society {
     pub journals: Vec<(Id, u16, f64, Vec<String>)>,
     /// how places stand with one another, once anything has passed between them
     pub pacts: FxHashMap<(u16, u16), f32>,
+    /// somewhere a party is robbing a town while somebody looks on (`trek`)
+    pub storming: bool,
     /// a nose for country
     pub nose: crate::nn::Mlp,
     /// when each of them last came home
@@ -446,6 +448,7 @@ impl Society {
             tracks: Default::default(),
             journals: vec![],
             pacts: Default::default(),
+            storming: false,
             nose: super::trek::nose(hash(seed, &[0x9053])),
             back_since: Default::default(),
             told: vec![],

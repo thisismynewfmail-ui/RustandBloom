@@ -475,6 +475,8 @@ impl Motion {
     pub fn reach(&self, spec: &Spec) -> f32 {
         let v = self.speed();
         let lock = spec.lock.to_radians().max(0.05);
+        // (the axle under the box of a cart swivels: at a walk the horse is led round nearly on the spot)
+        let lock = if spec.team > 0 { lock + (1.17 - lock).max(0.0) * ((2.1 - v) / 0.9).clamp(0.0, 1.0) } else { lock };
         let grip = if spec.leans() { 5.5 } else { 9.0 } * self.hold.max(0.25);
         if v > 2.0 { lock.min((spec.base() * grip / (v * v)).atan() * 1.25 + 0.015) } else { lock }
     }

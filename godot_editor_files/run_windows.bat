@@ -16,6 +16,13 @@ if not exist "..\godot\bin\bloom_godot.dll" (
   pause
   exit /b 1
 )
+rem is it the one these scripts belong to?
+powershell -NoProfile -Command "$m=Select-String -Path '..\godot\scripts\game.gd' -Pattern 'bloom-bridge-[0-9a-f]+' | Select-Object -First 1; if (!$m) { exit 0 }; $b=[Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path '..\godot\bin\bloom_godot.dll'))); if ($b.Contains($m.Matches[0].Value)) { exit 0 } else { exit 1 }"
+if errorlevel 1 (
+  echo The simulation library in godot\bin is older or newer than the scripts. Build it with tools\build.bat
+  pause
+  exit /b 1
+)
 rem anything new since the last import? then import again
 powershell -NoProfile -Command "$s='..\godot\.godot\imported.stamp'; if (!(Test-Path $s)) { exit 1 }; $t=(Get-Item $s).LastWriteTime; if (Get-ChildItem ..\godot -Recurse -File -Include *.png,*.glb,*.ttf,*.gd,*.gdshader,*.gdshaderinc,*.tscn | Where-Object { $_.LastWriteTime -gt $t } | Select-Object -First 1) { exit 1 }"
 if errorlevel 1 (

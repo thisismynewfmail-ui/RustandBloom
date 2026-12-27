@@ -38,6 +38,10 @@ apart. The beasts in front count (`Spec::beasts`, `Spec::fore`): a cart needs ro
 4. The hull is moved in small steps and pushed out of every wall and every other vehicle it touches (`shove`), and turned
    by it. Each knock is a `Bang`: `Stage::crunch` makes a dent, a broken lantern, a cracked axle of it.
 
+A wagon's front axle swivels under the box, so at a walk a team is led round tightly (`Motion::reach`). Even so nobody turns round in a
+street with a beast in front (`WITH_A_TEAM`): they go round the block, or on foot if there is no such way. Everybody else begins to turn well
+before the end of the street (`Net::lanes`).
+
 A boat is rowed: a stroke is a pull and a rest, and one oar alone turns it (`Motion::row`).
 
 What stands still sleeps: it is part of the ground (`Column::guests`), costs nothing, and everybody walks round it. `stir`

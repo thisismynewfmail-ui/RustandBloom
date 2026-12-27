@@ -408,6 +408,9 @@ impl Stage {
             }
             _ => {}
         }
+        if self.soc.storming && !s.down && self.meet_raider(a, s, brave, grown) {
+            return;
+        }
         if s.down {
             // somebody on the ground
             a.feel("surprise", 0.6);
@@ -494,6 +497,37 @@ impl Stage {
                 }
             }
         }
+    }
+
+    /// Strangers in the shops in the middle of the night, as whoever lives there sees them, and as they see whoever lives there.
+    /// True if there is nothing else to be thought about.
+    fn meet_raider(&mut self, a: &mut Live, s: &Shade, brave: f32, grown: bool) -> bool {
+        let (mine, theirs) = (self.soc.raider(a.id), self.soc.raider(s.id));
+        let d = (s.pos - a.pos).length();
+        let whole = self.soc.p(a.id).body.plight() < 0.35;
+        if let (None, Some(town)) = (mine, theirs) {
+            let q = self.soc.p(a.id);
+            if q.town != town {
+                return false;
+            }
+            let law = q.role.law();
+            a.feel("surprise", 0.7);
+            a.feel(if law { "anger" } else { "fear" }, 0.6);
+            self.utter(a, 0, &Topic::Raiders);
+            // the watch, and whoever has it in them, go for the nearest; everybody else goes the other way
+            a.react = if grown && whole && (law || brave > 0.75) { React::Fight { foe: s.id, t: 0.0 } } else { React::Flee { from: s.pos, t: 12.0 } };
+            return true;
+        }
+        if mine.is_some() {
+            // (nobody lifts a hand against a child, and one's own are one's own)
+            let small = !self.soc.p(s.id).adult(&self.soc.clock);
+            let threat = s.foe == a.id || s.drawn && d < 9.0 || self.soc.p(s.id).role.law() && d < 11.0;
+            if theirs.is_none() && !small && threat {
+                a.react = if whole { React::Fight { foe: s.id, t: 0.0 } } else { React::Flee { from: s.pos, t: 10.0 } };
+            }
+            return true;
+        }
+        false
     }
 
     /// A gunshot, a scream, the bell.

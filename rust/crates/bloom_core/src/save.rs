@@ -574,6 +574,7 @@ impl Keeper {
         (soc.mine, soc.away, soc.fetching) = (b.mine.into_iter().collect(), b.away.into_iter().collect(), b.fetching.into_iter().collect());
         soc.parties = b.parties;
         (soc.treks, soc.lost, soc.next_trek, soc.next_find, soc.camps, soc.whispers, soc.journals) = (b.treks, b.lost, b.next_trek, b.next_find, b.camps, b.whispers, b.journals);
+        soc.storming = soc.treks.iter().any(|t| t.leg == crate::life::trek::Leg::Fall);
         (soc.tracks, soc.pacts) = (b.tracks.into_iter().collect(), b.pacts.into_iter().collect());
         (soc.back_since, soc.told, soc.bearings) = (b.back_since.into_iter().collect(), b.told, b.bearings);
         if let Some(n) = b.nose {
@@ -806,7 +807,7 @@ mod tests {
         assert!(s2.soc.advance(to) > 500);
         assert_eq!(k2.write(&copy(&s2, "Oakacre", false)).map(|n| n > 100), Ok(true));
         // the lights go out between the chronicle and the map: it speaks of a village that has never been drawn
-        let mut h = k2.history().expect("readable");
+        let h = k2.history().expect("readable");
         let n = h.places.len();
         let extra = Settlement { id: n as u16, name: "Never Drawn".into(), ..h.places[0].clone() };
         h.places.push(extra);

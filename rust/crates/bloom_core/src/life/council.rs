@@ -102,6 +102,10 @@ pub fn surveyor(seed: u64) -> Mlp {
     taught(&[PLACES, 18, 10, 1], seed, 7000, sited)
 }
 
+/// From here on two places have agreed to buy from one another; from here down nobody drives a cart to the other's gate.
+pub const AGREED: f32 = 0.25;
+pub const FOES: f32 = -0.35;
+
 /// Everything there is to weigh about a place for one kind of building.
 pub fn placed(d: &Draft) -> [f32; PLACES] {
     let mut x = [0.0; PLACES];
@@ -986,7 +990,8 @@ impl Society {
         got
     }
 
-    /// Where one could take a cart from here: the nearest living places there is a road to.
+    /// Where one could take a cart from here: the nearest living places there is a road to, and whoever one has agreed with,
+    /// however far; but nobody one has fallen out with.
     pub fn neighbours(&mut self, ti: usize) -> Vec<u16> {
         if let Some(v) = self.near.get(&(ti as u16)) {
             return v.clone();
@@ -995,9 +1000,21 @@ impl Society {
         let mut v: Vec<(f64, u16)> = self.land.history.places.iter().filter(|s| s.id as usize != ti && s.ended.is_none() && s.culture < HUSK && matches!(s.kind, Size::Capital | Size::Town | Size::Village | Size::Hamlet)).map(|s| ((s.x - me.x).hypot2(s.z - me.z), s.id)).filter(|v| v.0 < 6400.0).collect();
         v.sort_by(|a, b| a.0.total_cmp(&b.0));
         let door = self.land.roads.door(ti);
-        let v: Vec<u16> = v.into_iter().take(9).map(|v| v.1).filter(|o| self.land.roads.joined(door, self.land.roads.door(*o as usize))).take(6).collect();
-        self.near.insert(ti as u16, v.clone());
+        let me = ti as u16;
+        let joined = |o: u16| self.land.roads.joined(door, self.land.roads.door(o as usize));
+        let mut v: Vec<u16> = v.into_iter().take(9).map(|v| v.1).filter(|o| joined(*o)).take(6).collect();
+        let mut agreed: Vec<u16> = self.pacts.iter().filter(|(k, v)| **v > AGREED && (k.0 == me || k.1 == me)).map(|(k, _)| if k.0 == me { k.1 } else { k.0 }).filter(|o| !v.contains(o) && !self.towns[*o as usize].folk.is_empty() && joined(*o)).collect();
+        agreed.sort_unstable();
+        v.extend(agreed);
+        v.retain(|o| self.pacts.get(&(me.min(*o), me.max(*o))).is_none_or(|p| *p > FOES));
+        self.near.insert(me, v.clone());
         v
+    }
+    /// Something has passed between two places: whoever drives the carts has to think again.
+    pub(super) fn settled_between(&mut self, a: u16, b: u16, v: f32) {
+        self.pacts.insert((a.min(b), a.max(b)), v.clamp(-1.0, 1.0));
+        self.near.remove(&a);
+        self.near.remove(&b);
     }
 
     /// Carts between yards: what is short here is bought where there is plenty of it.
@@ -1009,14 +1026,14 @@ impl Society {
         if short.is_empty() || self.towns[ti].treasury < 20.0 {
             return;
         }
-        let c = self.land.towns[ti].culture as usize;
         for k in short {
             let i = k as usize;
             let mut best: Option<(f32, u16)> = None;
             for o in self.neighbours(ti) {
-                let (y, d) = (&self.towns[o as usize].yard, self.land.towns[o as usize].culture as usize);
+                let y = &self.towns[o as usize].yard;
                 let spare = y.have[i] - y.want[i] * 2.0 - 160.0;
-                let friendly = if c == d { 1.0 } else { 1.0 + self.land.history.ties[c][d.min(8)] };
+                // (an agreement is worth more than a short way, and a raid is remembered at the gate)
+                let friendly = 1.0 + self.between(ti as u16, o);
                 if spare > 40.0 && friendly > 0.6 && best.is_none_or(|b| spare * friendly > b.0) {
                     best = Some((spare * friendly, o));
                 }
@@ -1137,6 +1154,35 @@ mod tests {
         assert!(x0 < 0.12 && x1 < 0.12, "off by {x0} and {x1}");
     }
 
+    /// Whoever has done well builds something better where they are: the same people and the same goods on the same ground, and the
+    /// old house is gone, whoever asks.
+    #[test]
+    fn something_better_where_it_stood() {
+        let mut s = world(5);
+        let (old, o) = {
+            let mut v: Vec<(Place, Order)> = s.lots.iter().filter(|(l, f)| s.land.towns[l.0 as usize].culture < HUSK && s.land.stands(**l) && f.owner > PLAYER && f.staff.contains(&f.owner) && ARCHES[f.trade as usize].cat == Cat::Shop && f.stock.iter().count() > 3).map(|(l, _)| (*l, s.land.towns[l.0 as usize].lots[l.1 as usize].order)).filter(|(_, o)| o.tier < ARCHES[o.arch as usize].tier.1).collect();
+            v.sort_by_key(|x| x.0);
+            v.into_iter().next().expect("a shop that could be a better one")
+        };
+        let ti = old.0 as usize;
+        let (owner, trade, goods) = { let f = &s.lots[&old]; (f.owner, f.trade, f.stock.iter().map(|x| x.n as u32).sum::<u32>()) };
+        s.decide(Choice::Better { old, order: Order { tier: o.tier + 1, seed: o.seed ^ 0x77, ..o }, idea: Idea { why: "it has done well".into(), looks: 0.5, ..Default::default() } });
+        let l = (old.0, s.towns[ti].sites.last().expect("begun").lot);
+        assert!(!s.land.stands(old) && !s.land.stands(l) && l != old);
+        for _ in 0..60 {
+            s.towns[ti].yard.have = [2000.0; STUFFS];
+            s.labour_on(l.0, Some(l.1), 900.0);
+        }
+        assert!(s.land.stands(l) && !s.lots.contains_key(&old), "it was never finished");
+        let f = &s.lots[&l];
+        assert!(f.owner == owner && f.staff.contains(&owner) && f.trade == trade, "somebody else has it now");
+        assert!(f.stock.iter().map(|x| x.n as u32).sum::<u32>() >= goods, "and the shelves are empty");
+        assert!(s.p(owner).post.is_some_and(|q| (q.town, q.lot) == l), "and the owner still goes to the old one");
+        let q = s.land.towns[ti].lots[l.1 as usize].stand;
+        let (w, d) = q.span();
+        assert_eq!(s.land.lot_at(q.x + w / 2, q.z + d / 2), Some(l), "one who stands in it is told it is the old one");
+    }
+
     /// A village with nowhere to put people and nothing to put it up with gets what it needs, from whoever will
     /// give it; and what it cannot get it does without.
     #[test]
@@ -1171,7 +1217,8 @@ mod tests {
         eprintln!("after {tries} evenings: a {} because {}", ARCHES[s.drawn(l) as usize].name, site.why);
         // with an empty yard nothing goes up, and somebody notices
         s.towns[ti].yard = Default::default();
-        let idle = s.labour_on(l.0, Some(l.1), 900.0);
+        // (what is dug into a hill keeps them busy for a good while before anything has to be carried up)
+        let idle: f32 = (0..8).map(|_| s.labour_on(l.0, Some(l.1), 900.0)).sum();
         assert!(idle > 100.0 && !s.towns[ti].sites[0].short.is_empty(), "nobody noticed that there was nothing to build with");
         // the player brings a barrow or two, and it does
         let before = s.towns[ti].zeal;

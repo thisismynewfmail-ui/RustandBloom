@@ -557,8 +557,22 @@ impl Society {
             if let Some(line) = self.land.roads.line(&self.land.map, goal, cell) {
                 let to = s.parent.unwrap_or(ti as u16);
                 self.towns[ti].road = Some(Roadworks { to, line: line.into_iter().rev().map(|c| c as u32).collect(), done: 0, half: 1.4, sweat: 0.0 });
+                return;
             }
         }
+        // whoever they have agreed with and cannot get a cart to: that was promised
+        let (me, door) = (ti as u16, self.land.roads.door(ti));
+        let mut far: Vec<(i32, u16)> = self.pacts.iter().filter(|(k, v)| **v > super::council::AGREED && (k.0 == me || k.1 == me)).map(|(k, _)| if k.0 == me { k.1 } else { k.0 }).filter(|o| !self.towns[*o as usize].folk.is_empty() && !self.land.roads.joined(door, self.land.roads.door(*o as usize))).map(|o| { let p = &self.land.history.places[o as usize]; ((p.x - s.x).abs().max((p.z - s.z).abs()), o) }).collect();
+        far.sort_unstable();
+        for (_, o) in far {
+            if self.road_to(ti, o, self.width_between(me, o)) {
+                return;
+            }
+        }
+    }
+    /// A road between two hamlets is a cart wide; where a town lies at one end, two can pass.
+    pub(super) fn width_between(&self, a: u16, b: u16) -> f32 {
+        if [a, b].iter().any(|t| matches!(self.land.towns[*t as usize].kind, Size::Town | Size::Capital)) { 2.3 } else { 1.4 }
     }
 
     /// Begin a road to somewhere in particular. False if there is no way, or they are busy with another.
@@ -581,6 +595,34 @@ impl Society {
 mod tests {
     use super::super::society::tests::world;
     use super::*;
+
+    /// A road that has been promised is dug stretch by stretch, night after night, until one can drive along it; and then people do.
+    #[test]
+    fn a_road_is_dug_to_its_end() {
+        let mut s = world(5);
+        let all: Vec<u16> = (0..s.towns.len() as u16).filter(|t| s.towns[*t as usize].folk.len() > 25 && s.land.towns[*t as usize].culture < HUSK && s.towns[*t as usize].road.is_none() && matches!(s.land.towns[*t as usize].kind, Size::Village | Size::Town)).collect();
+        let far = |s: &Society, a: u16, b: u16| { let (p, q) = (&s.land.history.places[a as usize], &s.land.history.places[b as usize]); ((p.x - q.x) as f32).hypot((p.z - q.z) as f32) };
+        // two places near one another that have no straight way between them
+        let mut pairs: Vec<(u16, u16)> = all.iter().flat_map(|a| all.iter().filter(move |b| *b > a).map(move |b| (*a, *b))).filter(|p| far(&s, p.0, p.1) < 2600.0).collect();
+        pairs.sort_by(|p, q| far(&s, p.0, p.1).total_cmp(&far(&s, q.0, q.1)));
+        let (a, b) = pairs.into_iter().find(|p| s.road_to(p.0 as usize, p.1, 1.4)).expect("everybody has a road to everybody");
+        let (ti, paved) = (a as usize, s.paved.len());
+        let w = s.towns[ti].road.clone().expect("begun");
+        s.settled_between(a, b, 0.6);
+        let mut nights = 0;
+        while s.towns[ti].road.is_some() {
+            s.towns[ti].treasury = s.towns[ti].treasury.max(200.0);
+            s.roads(ti);
+            nights += 1;
+            assert!(nights < 400, "it is never finished: {} of {} stretches", s.towns[ti].road.as_ref().map_or(0, |r| r.done), w.line.len());
+        }
+        assert!(s.paved.len() > paved, "nothing was laid");
+        // every step of it can be driven
+        assert!(w.line.windows(2).all(|q| s.land.roads.onward(q[0] as usize).contains(&(q[1] as usize)) || s.land.roads.onward(q[1] as usize).contains(&(q[0] as usize))), "there is a gap in it");
+        assert!(s.land.roads.joined(s.land.roads.door(ti), s.land.roads.door(b as usize)));
+        assert!(s.neighbours(ti).contains(&b) && s.towns[ti].news.iter().any(|n| n.text.contains("is finished")));
+        eprintln!("{} nights for {:.0} m from {} to {}", nights, far(&s, a, b), s.land.history.places[ti].name, s.land.history.places[b as usize].name);
+    }
 
     /// A handful of people who have had enough set out, get where they were going at whatever hour that is, and begin. Nobody is
     /// taken along who is out in the hills with a notebook, nobody turns round and goes home for supper first, and nobody

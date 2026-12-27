@@ -551,6 +551,9 @@ impl Stage {
                     a.feel("fear", 0.35);
                     if matches!(a.plan.front(), Some(Step::Stay(Stay::Bed))) && a.anchored {
                         self.wake(&mut a);
+                    } else if let Some(to) = self.soc.stormed(town).filter(|_| q.role.law()) {
+                        a.plan.push_front(Step::Go { to: to.into(), ok: 6.0, pace: Pace::Run });
+                        a.t = 0.0;
                     } else if !q.role.law() {
                         // whatever they were about can wait
                         a.plan.clear();
@@ -1284,6 +1287,24 @@ impl Stage {
             Goal::Beg => {
                 s.push_back(Step::Go { to, ok: 2.5, pace: Pace::Stroll });
                 s.push_back(Step::Stay(Stay::Beg));
+            }
+            Goal::Steal if self.soc.raider(a.id).is_some() => {
+                // nobody who comes with six others and a torch goes on tiptoe
+                s.push_back(Step::Go { to, ok: 1.8, pace: Pace::Run });
+                let l = e.lot.expect("a raider has a door to go to");
+                if let Some(d) = self.front_door(l) {
+                    s.push_back(Step::Do { act: Act::Kick, secs: 1.6, at: Some(Vec3::new(d.0 as f32 + 0.5, d.1 as f32 + 1.0, d.2 as f32 + 0.5)) });
+                    s.push_back(Step::Lock { cell: d, shut: false });
+                }
+                // in, to wherever something is sold or made, and out again
+                let q = &self.soc.land.towns[l.0 as usize].lots[l.1 as usize];
+                if let Some(b) = q.spots.iter().find(|s| matches!(s.what, SpotKind::Bench(_))).or(q.spots.first()) {
+                    s.push_back(Step::Go { to: b.at.into(), ok: 2.2, pace: Pace::Run });
+                }
+                s.push_back(Step::Do { act: Act::PickUp, secs: 1.2, at: None });
+                s.push_back(Step::Do { act: Act::PickUp, secs: 1.2, at: None });
+                s.push_back(Step::Go { to, ok: 2.4, pace: Pace::Run });
+                s.push_back(Step::Stay(Stay::Still));
             }
             Goal::Steal => {
                 s.push_back(Step::Go { to, ok: 1.6, pace: Pace::Sneak });

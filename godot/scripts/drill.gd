@@ -30,6 +30,8 @@ func _ready() -> void:
 		for k: String in all:
 			if k in part or not part.any(func(q): return all.has(q)):
 				await all[k].call()
+				# (whatever has been left open is not the next one's business)
+				game.shut_all()
 	print("drilled: %d failed" % bad)
 	get_tree().quit(1 if bad > 0 else 0)
 
@@ -298,6 +300,9 @@ func _chart() -> void:
 	await _wait(0.3)
 	_check("and takes it out again", w.map_pins().size() == pins)
 	var told: Array = m.places.filter(func(p): return p["ken"] == 1 and not p["gone"])
+	# (an empty book, whatever has been written into it before)
+	for b in w.map_books():
+		w.map_book(b["place"], b["at"], b["name"])
 	m._choose(told[0], "place")
 	await _wait(0.2)
 	_push("bookmark")
@@ -521,6 +526,14 @@ func _keep() -> void:
 	var is_now: Dictionary = await _tally()
 	for k: String in was:
 		var same: bool = (was[k] as Vector3).distance_to(is_now[k]) < 1.6 if was[k] is Vector3 else var_to_str(was[k]) == var_to_str(is_now[k])
+		# (whoever lay bleeding when the world was put away may not have lived to see it opened)
+		if k == "how many live":
+			same = absi(was[k] - is_now[k]) <= 2
+		elif k == "every place":
+			var off := 0
+			for i in was[k].size():
+				off += absi(was[k][i][2] - is_now[k][i][2]) if i < is_now[k].size() and was[k][i][0] == is_now[k][i][0] and was[k][i][1] == is_now[k][i][1] else 100
+			same = off <= 2 and was[k].size() == is_now[k].size()
 		if not _check("as it was: %s" % k, same):
 			print("        was ", var_to_str(was[k]).left(400), "\n        is  ", var_to_str(is_now[k]).left(400))
 	game.world.life(true)
@@ -599,7 +612,9 @@ func _wheels() -> void:
 	p.look_at_point(it["sill"])
 	await _wait(0.25)
 	_check("one can point at it: %s" % p.aimed.get("name", "nothing"), p.aimed.get("kind", "") == "wheels")
-	await _press("use")
+	# (from where one happens to stand the basket may come first, and getting on second: then it is the other key)
+	var first: PackedStringArray = p.aimed.get("verbs", PackedStringArray())
+	await _press("other" if first.size() > 1 and first[0] != "Get on" and first[1] == "Get on" else "use")
 	if not _check("E gets on", await _until(func(): return p.move.get("riding", false), 2.0)):
 		print("        it offers ", p.aimed.get("verbs", []), " and says ", game.hud.toasts)
 		return
@@ -608,9 +623,14 @@ func _wheels() -> void:
 	var was: Vector3 = w.player_spot()
 	var got := 0.0
 	# forwards, and if there is a wall there, backwards
+	# (an ox takes its time to get going)
 	for k in ["forward", "back"]:
-		await _press(k, 2.6)
-		got = maxf(got, was.distance_to(w.player_spot()))
+		if got < 1.2:
+			_key(k, true)
+			await _until(func(): return was.distance_to(w.player_spot()) > 1.4, 7.0)
+			_key(k, false)
+			await _wait(0.2)
+			got = maxf(got, was.distance_to(w.player_spot()))
 	if not _check("W and S drive it (%.1f m)" % got, got > 1.0):
 		print("        ", w.all_about(w.player_spot()), " at ", w.player_spot(), " room ", w.clear_to(p.move["eye"], Vector3(-sin(p.move["yaw"]), 0, -cos(p.move["yaw"])), 12.0), " ", p.ride)
 	await _press("jump", 1.2)

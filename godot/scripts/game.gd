@@ -2,6 +2,8 @@ class_name Game
 extends Node
 ## What the program is doing right now: the title, a world being made, or a life.
 
+## Which compiled library these scripts belong to: `rust/crates/bloom_core/tests/bridge.rs` says what it has to be.
+const EDITION := "bloom-bridge-00000000"
 const SCREENS := {
 	"title": "res://scripts/ui/title.gd", "bag": "res://scripts/ui/bag.gd", "meet": "res://scripts/ui/meet.gd", "person": "res://scripts/ui/person.gd", "pages": "res://scripts/ui/pages.gd",
 	"pause": "res://scripts/ui/pause.gd", "settings": "res://scripts/ui/settings.gd", "map": "res://scripts/ui/map.gd", "market": "res://scripts/ui/market.gd", "admin": "res://scripts/ui/admin.gd",
@@ -34,6 +36,8 @@ var _marks_t := 0.0
 
 
 func _ready() -> void:
+	if String(BloomWorld.edition()) != EDITION:
+		push_error("The library in godot/bin is %s and these scripts belong to %s: build it with tools/build.sh." % [BloomWorld.edition(), EDITION])
 	for a in OS.get_cmdline_user_args():
 		var kv := a.split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
@@ -224,6 +228,9 @@ func abandon() -> void:
 func drop_world() -> void:
 	playing = false
 	making = false
+	# (no window looks into a world that is not there any more)
+	while screen and screen.name != "title":
+		shut(screen)
 	if player:
 		player.alive = false
 	for n in [overlay, player, hud, fx, world]:

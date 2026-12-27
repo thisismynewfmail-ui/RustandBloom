@@ -50,8 +50,9 @@ by the shovelful, by hand.
 
 **Moving on** (`life/settle.rs`). Somebody without a bed or a friend hears of a place that has room and goes, with whoever is theirs
 (`household`). When everywhere they know of is full, a dozen or so set out for a spot an explorer liked, and camp there. `found`
-gives it a name, a plan and a place on the map, and it is a village like any other from its first morning. Roads follow, a
-stretch at a time, dug from the side that wants them.
+gives it a name, a plan and a place on the map, and it is a village like any other from its first morning; that begins when they get
+there, at whatever hour that is (`arrivals`). Roads follow, a stretch at a time, dug from the side that wants them. Nobody is taken along
+who is out exploring, and nobody builds on the high road or on what is the neighbours' (`Land::high_road`, `Land::neighbour`).
 
 ## Adding to it
 

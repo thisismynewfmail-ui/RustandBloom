@@ -184,11 +184,12 @@ impl Stage {
         let mut turn = (need / v.m.reach(spec)).clamp(-1.0, 1.0);
         // facing quite the other way: round, in as many goes as it takes, and not over the kerb
         if off.abs() > 0.8 {
-            go = go.min(if off.abs() > 1.3 { 2.2 } else { 3.2 });
+            go = go.min(if spec.team > 0 { 1.1 } else if off.abs() > 1.3 { 2.2 } else { 3.2 });
             let town = self.soc.land.town_at(p.x as i32, p.y as i32).cloned();
             let road = |q: Vec2| town.as_ref().is_none_or(|t| matches!(t.tile_at(q.x.floor() as i32, q.y.floor() as i32), ROAD | PLAZA_T));
             let long = spec.half().z;
-            if road(p) && !spec.leans() {
+            // (a team is led round nearly on the spot, and needs no backing)
+            if road(p) && !spec.leans() && spec.team == 0 {
                 if a.back <= 0.0 && a.tries <= PATIENCE && off.abs() > 1.0 && !road(p + f * (long + 0.5)) && along < 1.4 {
                     (a.stuck, a.back) = (0.0, 2.4);
                     a.tries += 1;
@@ -217,7 +218,7 @@ impl Stage {
             v.auto = Some(a);
             return w;
         }
-        if go > 0.5 && along.abs() < 0.22 {
+        if go > 0.5 && along.abs() < 0.22 && v.m.spin.abs() < 0.12 {
             a.stuck += dt;
             if a.stuck > 1.6 {
                 (a.stuck, a.back) = (0.0, 1.1 + 0.25 * a.tries as f32);

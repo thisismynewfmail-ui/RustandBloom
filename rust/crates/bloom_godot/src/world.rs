@@ -383,6 +383,11 @@ impl BloomWorld {
 #[godot_api]
 impl BloomWorld {
     /// Raise a world and wait for it. Options: `seed`, `view`, `wild`, `exhibit`, `empty`.
+    /// Which scripts this library belongs to.
+    #[func]
+    fn edition() -> GString {
+        crate::EDITION.into()
+    }
     #[func]
     fn open(&mut self, opts: VarDictionary) {
         self.begin(opts);

@@ -57,6 +57,8 @@ pub enum Topic {
     NotLikeThat(&'static str),
     /// an animal: its name; 0 get away from it, 1 look at that, 2 get out of there
     Beast(String, u8),
+    /// strangers in the shops at night
+    Raiders,
 }
 
 type Lines = &'static [&'static str];
@@ -155,6 +157,7 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
         Topic::Beg => add(&["Spare a coin?", "Anything at all. I've not eaten.", "God bless you, spare something."]),
         Topic::Pray => add(&["Keep them safe. Keep me honest.", "Let the count be wrong tonight.", "Thank you for the bread, and the wall."]),
         Topic::Halt => add(&["Stop there!", "You! Hands where I can see them!", "Don't make me run."]),
+        Topic::Raiders => add(&["Thieves! Thieves in the shops!", "They're at the doors! Get inside!", "Watch! WATCH!", "Not our people. Those are not our people!", "Bar the door! Put the light out!", "They've come over the hill!"]),
         Topic::Shock => add(&["What in the...", "Did you see that?", "No. No, no, no."]),
         Topic::Naked => add(&["You'll catch your death!", "Where are your clothes?", "Oh! I'll just, um. Look over there."]),
         Topic::Blood => add(&["You're bleeding!", "Is that yours?", "Sit down before you fall down."]),

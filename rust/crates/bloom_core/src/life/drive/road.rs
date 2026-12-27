@@ -46,6 +46,9 @@ pub fn right(f: Vec2) -> Vec2 {
     Vec2::new(-f.y, f.x)
 }
 
+/// Whoever would rather go further than this than turn round in the road does not turn round in it: that is everybody with a beast in front.
+const WITH_A_TEAM: f32 = 80.0;
+
 /// How far from the middle of a street one drives.
 pub fn lane(half: f32) -> f32 {
     if half >= 2.9 { (half * 0.40).min(1.9) } else if half < TRACK + 0.1 { 0.0 } else { 0.35 }
@@ -575,8 +578,7 @@ impl Net {
         let key = |c: f32| Reverse((c * 100.0) as u64);
         for fwd in [true, false] {
             let turn = if (dir(from.0).dot(facing) >= 0.0) == fwd { 0.0 } else { round };
-            if turn > 105.0 {
-                // (a coach and pair does not turn in a street at all)
+            if turn > WITH_A_TEAM {
                 continue;
             }
             let ahead = if fwd { to.1 - from.1 } else { from.1 - to.1 };
@@ -609,14 +611,19 @@ impl Net {
             let k = &self.links[l as usize];
             let at = if fwd { k.b } else { k.a };
             let d = dir(l) * if fwd { 1.0 } else { -1.0 };
+            // (over a step or two from one street into the next beside it is still round on the spot)
+            let before = (k.long < 8.0 && came[s as usize] != u32::MAX).then(|| came[s as usize]).map(|c| dir(c / 2) * if c % 2 == 1 { 1.0 } else { -1.0 });
             for &m in &self.from[at as usize] {
                 let q = &self.links[m as usize];
                 let go = q.a == at;
                 let e = dir(m) * if go { 1.0 } else { -1.0 };
                 let bend = d.dot(e);
-                // turning round in the road is a last resort, and with a horse in front there is only room for it where streets meet
-                let tight = if round > 20.0 && self.from[at as usize].len() < 3 { 2.5 } else { 1.0 };
-                let turn = if m == l || bend < -0.85 { round * tight } else { (1.0 - bend) * 5.0 };
+                // turning round in the road is a last resort, and with a horse in front nobody does it at all: they go round the block
+                let back = m == l || bend < -0.85 || before.is_some_and(|b| b.dot(e) < -0.85);
+                if back && round > WITH_A_TEAM {
+                    continue;
+                }
+                let turn = if back { round } else { (1.0 - bend) * 5.0 };
                 let slow = 8.0 / pace(q.half);
                 let t = id(m, go);
                 if goal(m, go) {

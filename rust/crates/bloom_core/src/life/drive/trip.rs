@@ -254,7 +254,7 @@ impl Society {
         let here = Vec2::new(pos.x, pos.z);
         let land = self.land.clone();
         let spec = self.fleet.get(vid)?.spec();
-        let round = if spec.leans() { 15.0 } else { 30.0 + spec.base() * 26.0 };
+        let round = if spec.leans() { 15.0 } else if spec.team > 0 { 110.0 } else { 40.0 };
         let facing = (heading(yaw), round);
         let (ta, tb) = (land.town_at(pos.x as i32, pos.z as i32).map(|t| t.place), land.town_at(to[0] as i32, to[2] as i32).map(|t| t.place));
         let door = flat(to);

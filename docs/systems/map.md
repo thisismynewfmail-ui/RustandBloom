@@ -25,6 +25,8 @@ Three things have to be told apart at the size of a fingernail, and each has a p
 
 Close enough to see houses, a town's quarters are written where they lie, each in the colour of its kind, and once a street
 is as wide as its name is high, that is written along it (`_quarters` in `godot/scripts/ui/map.gd`, from `town_plan`).
+On the houses there are pictures of what one goes there for (`house_sign` in `civ/arch.rs`): cuffs on the watch, a bed on an inn with rooms, nothing on
+a house somebody only lives in. What only one people builds shows the picture of what it stands for.
 
 ## The key
 

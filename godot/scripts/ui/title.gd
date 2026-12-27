@@ -1,11 +1,12 @@
 extends Screen
 ## The front door: a ruin in flower, somebody waiting in it, and the way in.
 
-const FOLK := ["Hearthland", "The Crown", "Metro", "Kurogane", "Grauwald", "Yukihana", "The Deepworks", "Saltmarch", "Ossuun"]
 const ABOUT := ["Green valleys, market crosses, long suppers.", "Stone, heraldry, debts of honour.", "Glass towers and corner cafes.", "Neon, noodles, and other people's data.", "Concrete, sirens, and the long war.", "Snow, tea, and red gates.", "Halls under the mountain.", "Tar, rope and bad weather.", "Bone temples in the dry country."]
 const PLACES := ["Village", "Town", "Capital"]
 const HINTS := ["The bell means the same thing everywhere.", "Rust on the outside. You do not want to know about the inside.", "Shopkeepers go home at night. So should you.", "Anyone can be talked to. Not everyone can be talked round.", "They count us. Nobody knows what they do with the number."]
 
+## What the peoples are called: the same names that everybody uses who lives there.
+var _folk: Array = BloomWorld.map_realms().slice(0, 9).map(func(r): return String(r["name"]).substr(0, 1).to_upper() + String(r["name"]).substr(1))
 var stage: Diorama
 var page := ""  # "", new, load
 var worlds := []
@@ -237,8 +238,8 @@ func _new() -> void:
 	UI.text(self, Vector2(x, y + 14), "Of the people of", 16, UI.TEXT, "bold")
 	y += 24
 	var cw := (wide - 16.0) / 3.0
-	for i in FOLK.size():
-		button("c%d" % i, Rect2(x + (i % 3) * (cw + 8), y + (i / 3) * 44, cw, 39), FOLK[i], func(): me["culture"] = i; _sketch(), {"on": me["culture"] == i, "tip": ABOUT[i], "icon": "crest%d" % i, "left": true, "size": 16})
+	for i in _folk.size():
+		button("c%d" % i, Rect2(x + (i % 3) * (cw + 8), y + (i / 3) * 44, cw, 39), _folk[i], func(): me["culture"] = i; _sketch(), {"on": me["culture"] == i, "tip": ABOUT[i], "icon": "crest%d" % i, "left": true, "size": 16})
 	y += 142
 	UI.text(self, Vector2(x, y + 25), "Waking in a", 16, UI.TEXT, "bold")
 	for i in 3:
