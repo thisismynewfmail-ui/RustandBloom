@@ -916,8 +916,8 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// A world from before anybody was made. They have been there all the time, the same ones however often it is opened, and the
-    /// very ones a new world would have; and when it is put away again they are kept, and nobody makes any more.
+    /// A world from before anybody was made. They have been there all the time, the same ones however often it is opened, and as many
+    /// as a new world would have; and when it is put away again they are kept, and nobody makes any more.
     #[test]
     fn a_world_from_before_there_were_androids() {
         use crate::life::folk;
@@ -936,7 +936,9 @@ mod tests {
         let all = |s: &crate::life::society::Society| s.people[n..].iter().map(|p| (p.id, p.name(), p.role, p.post, p.home, p.droid.clone())).collect::<Vec<_>>();
         assert!(all(&again[0].soc).len() > 150 && again[0].soc.people[n..].iter().all(|p| p.made() && p.alive()));
         assert_eq!(all(&again[0].soc), all(&again[1].soc));
-        assert_eq!(all(&again[0].soc), all(&new));
+        // (most of them are the very ones, too. But people have come by money since, and a cook with money has a better one)
+        let (old, new) = (all(&again[0].soc), all(&new));
+        assert!(old.len() == new.len() && old.iter().zip(&new).filter(|(a, b)| a == b).count() * 5 > new.len() * 4);
         for p in &again[0].soc.people[n..] {
             assert!(again[0].soc.towns[p.town as usize].folk.contains(&p.id) && !p.haunts.is_empty() && again[0].soc.errands[p.id as usize].is_some(), "{} does not know where it is", p.name());
         }

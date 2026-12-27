@@ -1025,6 +1025,17 @@ fn town_yard(k: &mut Work) -> (i32, i32) {
     k.walls((split, zb, x1, z1), 1, 7, q.wall);
     k.hollow((split + 1, zb + 1, x1 - 1, z1 - 1), 1, 6);
     k.roof((x0, zb, split, z1), roof_b, Roof::Shed, q.roof, 0);
+    // (and the walls go up to the underside of it, all the way round)
+    for x in x0..=split {
+        for z in zb..=z1 {
+            if x > x0 && x < split && z > zb && z < z1 {
+                continue;
+            }
+            if let Some(top) = (roof_b + 1..roof_b + 12).find(|y| !k.free(x, *y, z)).filter(|y| *y > roof_b + 1) {
+                k.fill((x, roof_b + 1, z), (x, top - 1, z), if (x + z) % 4 == 0 { GLASS_FROST } else { q.wall });
+            }
+        }
+    }
     k.floor((split + 1, zb, x1, z1), 7, |_, _| CONCRETE_DARK);
     k.walls((split, zb, x1, z1), 8, 8, q.wall);
     k.fill((split + 1, 8, zb + 1), (x1 - 1, 8, z1 - 1), AIR);

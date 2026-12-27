@@ -588,6 +588,7 @@ impl Stage {
             let Some(mut a) = self.live[i].take() else { continue };
             self.notice(&mut a, &noises, dt);
             self.live_one(&mut a, dt);
+            self.but_for_the_flesh(&mut a);
             self.live[i] = Some(a);
         }
         t.lap(3);

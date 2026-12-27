@@ -453,9 +453,9 @@ fn weather(d: &mut Droid, q: &Draft, clock: &Clock, r: &mut Rng) {
 }
 
 /// What it has on. Labour robots and service machines have what is bolted to them. The others wear what whoever sees to them
-/// has put on them: a maid's dress, in the colour her line was drawn in; whatever goes with the work; or nothing, for that is a
-/// shell, and not a skin.
-pub fn clothe(p: &mut Person, cold: f32, r: &mut Rng) {
+/// has put on them: the coat of the watch, whoever stands at a gate; a maid's dress, in the colour her line was drawn in; whatever
+/// else goes with the work; or nothing, for that is a shell, and not a skin. `of` is the people whose town it is.
+pub fn clothe(p: &mut Person, of: u8, cold: f32, r: &mut Rng) {
     (p.wear, p.closet, p.trunk, p.garb) = Default::default();
     p.suited = Some(p.role);
     let Some(d) = &p.droid else { return };
@@ -464,7 +464,17 @@ pub fn clothe(p: &mut Person, cold: f32, r: &mut Rng) {
     }
     let quality = (4.6 - 0.9 * p.class() as f32 + r.normal(0.0, 0.5)).round().clamp(1.0, 5.0) as u8;
     let house = matches!(p.role, Role::Servant | Role::Waiter | Role::Caretaker | Role::None);
+    let w = [0.1, 0.3, 0.5, 0.72, 0.9][p.class().min(4) as usize];
+    let male = p.male || d.model().build.square;
     match d.class() {
+        _ if coated(p.role) => {
+            let mut o = wardrobe::dress(male, true, &folk::style_tags(p, w, true, false), w, 0.35, cold * 0.3, r);
+            o.items.retain(|g| !under(g) && !g.def().private());
+            for g in folk::work_clothes(p, of, cold, r) {
+                o.put(g);
+            }
+            p.wear = o;
+        }
         Class::Nandroid if house || r.chance(0.45) => {
             let dress = match d.model().art { book::Art::Nan(a) => a.dress, _ => 0x24262C };
             let g = Garment { seed: r.next_u64() as u32, ..Garment::named("maiddress", dress, 0xEDE8DC, Pattern::Solid, quality) };
@@ -473,9 +483,8 @@ pub fn clothe(p: &mut Person, cold: f32, r: &mut Rng) {
         // (half of them go about as they came out of the crate, and nobody has ever thought anything of it)
         Class::Basic if !r.chance(0.55) => {}
         _ => {
-            let w = [0.1, 0.3, 0.5, 0.72, 0.9][p.class().min(4) as usize];
-            let mut o = wardrobe::dress(p.male || d.model().build.square, true, &folk::style_tags(p, w, true, true), w, 0.35, cold * 0.3, r);
-            o.items.retain(|g| !matches!(g.slot(), wardrobe::Slot::InnerTop | wardrobe::Slot::InnerBottom | wardrobe::Slot::FeetInner));
+            let mut o = wardrobe::dress(male, true, &folk::style_tags(p, w, true, true), w, 0.35, cold * 0.3, r);
+            o.items.retain(|g| !under(g) && !g.def().private());
             if d.class() == Class::Basic {
                 // an apron, a cap, a waistcoat; hardly ever the whole of it
                 o.items.retain(|_| r.chance(0.7));
@@ -484,6 +493,14 @@ pub fn clothe(p: &mut Person, cold: f32, r: &mut Rng) {
         }
     }
     p.dressed = p.outfit_key();
+}
+/// Work that has a coat of its own, by which everybody knows who that is.
+fn coated(r: Role) -> bool {
+    r.law() || matches!(r, Role::Soldier | Role::Firefighter)
+}
+/// What goes underneath. There is no underneath.
+fn under(g: &Garment) -> bool {
+    matches!(g.slot(), wardrobe::Slot::InnerTop | wardrobe::Slot::InnerBottom | wardrobe::Slot::FeetInner)
 }
 
 // ---------------------------------------------------------------------------------------- where they are
@@ -675,7 +692,7 @@ fn settle(land: &Land, ti: usize, folk: &[Id], all: &mut Vec<Person>, lots: &mut
         let id = all.len() as Id;
         let mut p = android(id, &Draft { years, means: o.means, house: o.house.clone(), ..Draft::new(c, o.role, town, culture) }, clock, &mut r);
         p.house = Some(if o.owner != 0 { all[o.owner as usize].class() } else { o.means.round().clamp(0.0, 4.0) as u8 });
-        clothe(&mut p, cold, &mut r);
+        clothe(&mut p, t.culture, cold, &mut r);
         if o.role.armed() {
             super::arms::equip(&mut p, clock);
         }
@@ -721,12 +738,12 @@ fn settle(land: &Land, ti: usize, folk: &[Id], all: &mut Vec<Person>, lots: &mut
         }
         if free {
             p.coins = r.range(8.0, 40.0) + role.wage() * r.range(0.5, 4.0);
-            clothe(&mut p, cold, &mut r);
+            clothe(&mut p, t.culture, cold, &mut r);
             put_to_work(&mut p, (town, lot), land, lots, all);
         } else if p.droid.as_ref().is_some_and(|d| d.class().wears()) && r.chance(0.5) {
             // something out of a bin, with its colour gone
             p.house = Some(0);
-            clothe(&mut p, cold, &mut r);
+            clothe(&mut p, t.culture, cold, &mut r);
             p.house = None;
         }
         p.at = land.street_by(e[0] as i32 + r.int(-6, 6), e[2] as i32 + r.int(-6, 6)).unwrap_or(e);
@@ -882,6 +899,13 @@ impl Society {
 
     // ------------------------------------------------------------- the diary
 
+    /// Those who were made throw dice of their own for what they do with a day: what becomes of them is not to change how
+    /// anybody else's fall. Once before it, and once after.
+    pub(super) fn other_dice(&mut self, id: Id) {
+        if self.p(id).made() {
+            std::mem::swap(&mut self.rng, &mut self.oil);
+        }
+    }
     /// Whoever does not go anywhere by itself is where it was put. The hours are spent all the same, if there is anybody in
     /// to spend them. True if this was one of those.
     pub(super) fn stays_put(&mut self, id: Id) -> bool {
@@ -1110,6 +1134,22 @@ impl Society {
         }
         let h = self.means(id);
         self.people[id as usize].house = h;
+        self.suit(id);
+    }
+    /// Other work, and other clothes, if there is a coat that goes with either: the one is handed in, and the other put on.
+    fn suit(&mut self, id: Id) {
+        let q = self.p(id);
+        let (role, was) = (q.role, q.suited);
+        if was == Some(role) {
+            return;
+        }
+        if coated(role) || was.is_some_and(coated) {
+            let of = self.land.towns[q.town as usize].culture;
+            let mut r = Rng::new(q.genome.dev ^ (role as u64) << 7).fork("work");
+            let cold = self.cold;
+            clothe(self.p_mut(id), of, cold, &mut r);
+        }
+        self.p_mut(id).suited = Some(role);
     }
     /// Whoever has gone to live somewhere else has what is theirs go along with them: on its own feet, or on the cart.
     pub(super) fn goes_along(&mut self, who: &[Id]) {
@@ -1174,7 +1214,7 @@ impl Society {
     /// `post_android`).
     pub fn make_android(&mut self, q: &Draft, at: [f32; 3]) -> Id {
         let id = self.people.len() as Id;
-        let mut r = self.rng.fork("android");
+        let mut r = self.oil.fork("android");
         let clock = self.clock;
         let mut p = android(id, q, &clock, &mut r);
         p.at = at;
@@ -1183,12 +1223,14 @@ impl Society {
         p.home = lot.map(|l| Post { town: l.0, lot: l.1, spot: u16::MAX });
         let s = &self.land.history.places[q.town as usize];
         let cold = folk::chill(&self.land, s.x, s.z);
-        clothe(&mut p, cold, &mut r);
+        clothe(&mut p, s.culture, cold, &mut r);
         self.people.push(p);
         self.grow();
         self.towns[q.town as usize].folk.push(id);
         self.shown_round(id);
+        self.other_dice(id);
         self.next(id);
+        self.other_dice(id);
         id
     }
     /// The papers are somebody's now: it goes to live with them, and does what there is to do about the house. Whoever had it
@@ -1227,6 +1269,7 @@ impl Society {
         t.known = t.known.max(0.1);
         let h = self.means(id);
         self.people[id as usize].house = h;
+        self.suit(id);
         if !self.live.contains(&id) {
             self.next(id);
         }
@@ -1258,6 +1301,7 @@ impl Society {
         self.people[id as usize] = p;
         let h = self.means(id);
         self.people[id as usize].house = h;
+        self.suit(id);
         self.keep_hours(l.0);
         if !self.live.contains(&id) {
             self.next(id);
@@ -1400,6 +1444,10 @@ pub(super) fn upright(pos: Vec3, yaw: f32) -> glam::Affine3A {
     glam::Affine3A::from_rotation_translation(glam::Quat::from_rotation_y(yaw), pos)
 }
 
+/// What people do because they are warm and wet inside.
+pub fn flesh(a: Act) -> bool {
+    matches!(a, Act::Yawn | Act::Stretch | Act::WipeBrow | Act::Shiver | Act::Cough | Act::Retch | Act::Vomit)
+}
 /// Is there a lead to it, or a hole to put one in?
 pub fn has_socket(kind: u16) -> bool {
     matches!(kind, p::CHARGER | p::VENDING | p::ATM | p::COMPUTER | p::TV | p::ROBOT_VACUUM | p::SCREEN_WALL)
@@ -1416,6 +1464,12 @@ impl Stage {
         (a.go, a.hands, a.quick, a.tall) = (d.go(), able.hands, able.speed, d.tall());
         // (one of plate takes up more of the pavement than one of porcelain, and a head takes up next to none)
         a.bulk = Bulk { r: (0.20 * (d.mass() / 70.0).cbrt()).clamp(0.10, 0.36), h: a.tall };
+    }
+    /// Whatever anybody thinks of that belongs to having a body, an android does not do. The rest it does like everybody.
+    pub(super) fn but_for_the_flesh(&self, a: &mut Live) {
+        if flesh(a.act) && self.soc.p(a.id).made() {
+            a.act = Act::None;
+        }
     }
     /// Whoever goes nowhere by itself is exactly where it was put: on the shelf, and not on the floor beside it. What is in
     /// somebody's bag is in the dark, and not to be seen at all.
@@ -1771,6 +1825,32 @@ pub mod tests {
         assert!(everyone(&s).filter(|p| p.put()).all(|p| p.droid.as_ref().is_some_and(|d| !d.on || d.go() == droid::Go::Not)));
     }
 
+    /// Whoever stands at the gate has the coat on that goes with it, and hands it in when that is over. Nobody else has anything of
+    /// the kind, nobody is taken for something they are not, and what has no use for clothes has none.
+    #[test]
+    fn the_coat_goes_with_the_work() {
+        use super::super::attire::{worn, Garb};
+        let mut s = world(5);
+        let coat = |p: &Person| p.wear.items.iter().any(|g| g.def().private());
+        let mut n = 0;
+        for p in everyone(&s) {
+            let d = p.droid.as_ref().expect("made");
+            let theirs = d.class().wears() && d.torso.is_some() && coated(p.role);
+            assert!(!worn(p).posing && coat(p) == theirs, "{} the {}: {:?}", p.name(), p.role.title(), p.wear.items.iter().map(|g| g.def().id).collect::<Vec<_>>());
+            assert!(!theirs || !p.role.law() || worn(p).garb == Garb::Uniform);
+            assert!(!p.wear.items.iter().any(under) && (d.class().wears() || p.wear.items.is_empty()));
+            n += theirs as usize;
+        }
+        assert!(n > 5, "{n} of them have a coat");
+        let id = one(&mut s, Class::Fembot);
+        let town = s.p(id).town;
+        let l = (0..s.land.towns[town as usize].lots.len() as u16).map(|l| (town, l)).find(|l| s.lots.get(l).is_some_and(|f| civic(f.trade))).expect("somewhere to stand");
+        s.post_android(id, l, Role::Guard);
+        assert!(worn(s.p(id)).garb == Garb::Uniform && s.p(id).suited == Some(Role::Guard));
+        s.post_android(id, l, Role::Clerk);
+        assert!(!coat(s.p(id)) && !worn(s.p(id)).posing && s.p(id).suited == Some(Role::Clerk) && !s.p(id).wear.items.is_empty());
+    }
+
     /// It is grown on the day it is made, and on every other day, whatever the gardener says.
     #[test]
     fn grown_the_day_it_is_made() {
@@ -2087,6 +2167,7 @@ pub mod tests {
         assert!(v.len() > 3, "{} of them in the middle of {}", v.len(), st.soc.land.history.places[town as usize].name);
         for _ in 0..240 {
             st.tick(0.05);
+            assert!(v.iter().filter_map(|i| st.get(*i)).all(|a| !flesh(a.act)), "somebody yawns who has never been tired");
         }
         let mut up = 0;
         for i in &v {

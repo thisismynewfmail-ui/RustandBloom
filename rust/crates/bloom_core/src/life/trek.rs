@@ -2024,7 +2024,8 @@ mod tests {
         let mut s = world(5);
         let shops = |s: &Society, t: usize| s.lots.iter().filter(|(l, f)| l.0 as usize == t && !f.staff.is_empty() && f.coins > 15.0 && arch::ARCHES[f.trade as usize].cat == arch::Cat::Shop).count();
         let watch = |s: &Society, t: usize| s.towns[t].folk.iter().filter(|i| s.p(**i).role.law() && s.trek_of(**i).is_none()).count();
-        let to = (0..s.towns.len()).filter(|t| s.land.towns[*t].culture < HUSK && s.land.towns[*t].kind == Size::Town && watch(&s, *t) >= 2).max_by_key(|t| shops(&s, *t)).expect("a town with a watch") as u16;
+        // (where there are androids at the gate it is over before anybody has got as far as a door)
+        let to = (0..s.towns.len()).filter(|t| s.land.towns[*t].culture < HUSK && !crate::droid::book::MAKERS.contains(&s.land.towns[*t].culture) && s.land.towns[*t].kind == Size::Town && watch(&s, *t) >= 2).max_by_key(|t| shops(&s, *t)).expect("a town with a watch") as u16;
         // ---- far away, where nobody sees it
         let mut near: Vec<usize> = (0..s.towns.len()).filter(|t| *t != to as usize && s.land.towns[*t].culture < HUSK && s.land.towns[*t].culture != s.land.towns[to as usize].culture && s.towns[*t].folk.len() > 60).collect();
         near.sort_by_key(|t| { let (a, b) = (&s.land.history.places[*t], &s.land.history.places[to as usize]); (a.x - b.x).pow(2) + (a.z - b.z).pow(2) });

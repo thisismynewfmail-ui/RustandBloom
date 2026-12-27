@@ -77,6 +77,11 @@ hundred people, `Class::share` of which kind, `Model::jobs` which model for whic
 What one is like is a matter of who has had it. `weather` gives each part the grade that such a house keeps things in, takes off what its work wears most (`strain`: a porter's arms, the belly of whatever goes
 along the gutter, the hand a librarian turns pages with), puts on what gets on it there (`grime`), and now and then somebody else's arm, or none. Whatever is not its own any more is in `past`.
 
+What it has on is `made::clothe`: the coat of the watch or of the fire brigade, if that is its work, and it is handed in when it has other work; a maid's dress in the colours of her line; or an apron, or nothing. It has one set of
+clothes and does not change them, and there is nothing underneath.
+
+All of it is done with dice that nobody else throws, and so is whatever they decide on later (`other_dice`). People are who they were before there were any, and do what they would have done, until one of them gets in the way.
+
 ### What harm does
 
 `Person::suffer` is the one door for harm, for those who are made and for those who were born; `Person::hurt` is the short way in. In an android it goes to `Droid::struck`: out of the part it lands on
@@ -98,7 +103,7 @@ a thing in a box: in a bag there is a token of it that cannot be moved, and who 
 
 * call `Body::take`, `strike` or `live` on somebody out of the world. Whoever forgets has an android that bleeds, and dies of it.
 * write to `grade`, or to `limbs`, without `refit` after it. Nobody will see that the arm is gone, and it will go on walking on a leg that is not there.
-* make one with anybody else's dice. The same seed is to go on giving the same people.
+* make one, or let one make up its mind, with anybody else's dice. The same seed is to go on giving the same people.
 * give one an age. It was grown the day it was made (`GROWN`), and `born` is only when that was.
 * call one a machine. That word is taken.
 
