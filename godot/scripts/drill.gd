@@ -316,6 +316,12 @@ func _chart() -> void:
 		m._choose(there, "place")
 		await _wait(0.2)
 		if not _check("one can go to %s, a %s of %s: %s" % [there.get("name", "?"), there.get("what", "?"), there.get("people_name", "?"), m.quote.get("why", "")], m.quote.get("why", "x") == ""):
+			# (who it is, and what they think they are doing)
+			for k in 30:
+				var whom: int = w.who_near(k)
+				var how: Dictionary = w.inner(whom) if whom > 1 else {}
+				if how.get("react", "") in ["Fight", "Arrest"]:
+					print("         %s, %s, %.0f m off: %s, %s" % [how["name"], w.person(whom).get("role", "?"), _gap(whom), how["react"], how["status"]])
 			continue
 		var t0: float = await _time()
 		var hours: float = m.quote["foot"]
