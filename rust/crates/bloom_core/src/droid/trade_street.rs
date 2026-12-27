@@ -212,7 +212,7 @@ pub(super) fn parcel_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
         Seat::Head => {
             round(c, q, CASE, 13, 0.2, &|s| {
                 let i = if s.side == 0 { cream.lit(-0.6) } else { cream };
-                if s.side == 2 && s.y == 21 || s.side % 2 == 1 && (s.m == 0) && s.y > 3 { i.seam(0.4) } else if s.side == 2 && shell::written("DS4", s.m + 5, s.y - 15) { plum } else { i.seam((s.y.min(25 - s.y) as f32) * 0.5) }
+                if s.side == 2 && s.y == 21 || s.side % 2 == 1 && (s.m == 0) && s.y > 3 { i.seam(0.4) } else if s.side == 2 && shell::written("VAN 7", s.m + shell::long("VAN 7") / 2, s.y - 15) { plum } else { i.seam((s.y.min(25 - s.y) as f32) * 0.5) }
             });
             field(c, q, CARD, 0.2, true, &|x, y| if y == 2 && within(x, y, (2, 2, 13, 1)) || y > 3 && y < 9 && y % 2 == 0 && within(x, y, (2, 0, 10 + y % 3, 9)) { black } else { white });
             q.dabs(c, seat, Stuff::Enamel, t.trim);
@@ -866,10 +866,7 @@ pub(super) fn bead_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
                 if y == 5 { i = Ink::new(t.trim, Stuff::Enamel) }
                 if (9..=16).contains(&y) {
                     if x % 26 == 13 { i = i.seam(0.3) }
-                    for (w, at) in [("FOR YOUR", 52), ("SAFETY", 52)] {
-                        let row = if w == "SAFETY" { 0 } else { 100 };
-                        if row == 0 && shell::written(w, x - at + shell::long(w) / 2, y - 11) { i = dark }
-                    }
+                    if shell::written("SAFETY", x - 52 + shell::long("SAFETY") / 2, y - 11) { i = dark }
                 }
                 if y > 19 && (x / 2 + y) % 5 == 0 && !(20..84).contains(&x) { i.lit(-1.2) } else { i }
             });
@@ -1544,7 +1541,7 @@ fn great(s: &str, x: i32, y: i32, n: i32) -> bool {
 }
 /// What the boards say. The one in front has promised the same thing since before he was sent out; the one behind has been
 /// true every day for nine years.
-fn bill(n: usize, x: i32, y: i32, q: &Coat) -> Ink {
+fn bill(n: usize, x: i32, y: i32) -> Ink {
     let ink = |c: u32| Ink::new(Rgb::hex(c), Stuff::Plastic);
     let mid = |s: &str, k: i32| 21 - (shell::long(s) * k) / 2;
     let (paper, navy, red) = (ink(0xEFE4C6), ink(0x22345E), ink(0xC43A2C));
@@ -1578,7 +1575,6 @@ fn bill(n: usize, x: i32, y: i32, q: &Coat) -> Ink {
         // pasted across it, a little crooked, and never taken off again
         let s = y - 47 - x / 14;
         if (0..9).contains(&s) { return if s == 0 || s == 8 { ink(0xC89A20) } else if shell::written("LAST DAY", x - mid("LAST DAY", 1), s - 2) { ink(0x2A221C) } else { ink(0xF2CB3C) } }
-        let _ = q;
         paper
     }
 }
@@ -1613,7 +1609,7 @@ pub(super) fn sandwich_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
             for (n, (bx, by)) in BILLS.into_iter().enumerate() {
                 field(c, q, (bx, by, 30, 21), 0.2, true, &|x, y| {
                     let (px, py) = (y, x);
-                    let i = bill(n, px, py, q);
+                    let i = bill(n, px, py);
                     // nine summers: the reds go first
                     let fade = (0.10 + 0.13 * old).min(0.62);
                     let [l, a, b] = i.c.lab();
