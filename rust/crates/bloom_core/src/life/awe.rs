@@ -203,7 +203,9 @@ impl Stage {
             return false;
         }
         let (p, q) = (self.soc.p(a.id), self.soc.p(s.id));
-        let mates = s.id != PLAYER && (p.role.law() && q.role.law() || p.role == Role::Raider && q.role == Role::Raider && p.town == q.town);
+        // (whoever has come with others to rob a town has them for a band, whatever they are at home)
+        let party = self.soc.raider(a.id);
+        let mates = s.id != PLAYER && (p.role.law() && q.role.law() || p.role == Role::Raider && q.role == Role::Raider && p.town == q.town || party.is_some() && party == self.soc.raider(s.id));
         let quarrel = || matches!(g.what, Do::Fire | Do::Swing(_)) || if s.id == PLAYER { self.shades.iter().any(|q| q.foe == PLAYER || q.kind == Being::Machine && !q.down) } else { self.get(s.id).is_some_and(|l| l.calm < 0.3 || l.react.urgent()) };
         (mates || self.along(a, s.id)) && quarrel()
     }
@@ -559,6 +561,7 @@ impl Short for Class {
 mod tests {
     use super::super::ropes::tests::floor;
     use super::super::society::tests::world;
+    use super::super::trek::{Aim, Leg};
     use super::*;
     use crate::anim::wield::Grasp;
 
@@ -609,14 +612,20 @@ mod tests {
     }
 
     /// Two of the watch with whoever they are after between them: each has the other's weapon pointing his way, and knows
-    /// whom it is meant for. So do two out of one band; and a baker who stands there does not know it, and is afraid.
+    /// whom it is meant for. So do two out of one band, also when it is a baker and a smith who have come with others to rob a
+    /// town; and a baker who only stands there does not know it, and is afraid.
     #[test]
     fn the_watch_does_not_take_itself_in() {
         let mut st = Stage::new(world(5), floor());
         let (a, b) = (somebody(&mut st, Vec3::new(5.0, 64.0, 5.0), Piece::plain(Class::Pistol)), somebody(&mut st, Vec3::new(5.0, 64.0, 7.4), Piece::plain(Class::Carbine)));
         let town = st.soc.p(a).town;
-        for (x, y, ours) in [(Role::Guard, Role::Guard, true), (Role::Soldier, Role::Captain, true), (Role::Raider, Role::Raider, true), (Role::Baker, Role::Guard, false), (Role::Guard, Role::Raider, false)] {
+        for (x, y, party, ours) in [(Role::Guard, Role::Guard, false, true), (Role::Soldier, Role::Captain, false, true), (Role::Raider, Role::Raider, false, true), (Role::Baker, Role::Guard, false, false), (Role::Guard, Role::Raider, false, false), (Role::Baker, Role::Smith, false, false), (Role::Baker, Role::Smith, true, true)] {
             (st.soc.p_mut(a).role, st.soc.p_mut(b).role) = (x, y);
+            st.soc.storming = party;
+            if party {
+                let t = &mut st.soc.treks[0];
+                (t.leg, t.aim, t.who) = (Leg::Fall, Aim::Raid(town), vec![a, b]);
+            }
             for i in [a, b] {
                 let q = st.soc.p_mut(i);
                 (q.town, q.memory) = (town, vec![]);
@@ -638,7 +647,7 @@ mod tests {
                 st.live[0] = Some(l);
             }
             let did = st.get(a).expect("there").react;
-            assert_eq!(did.is_none(), ours, "{x:?} in front of {y:?}: {did:?}");
+            assert_eq!(did.is_none(), ours, "{x:?} in front of {y:?}, {party}: {did:?}");
             assert_eq!(st.soc.p(a).memory.iter().any(|m| m.act == Deed::Menaced && m.to == a), !ours, "{x:?} in front of {y:?}");
         }
     }
