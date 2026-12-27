@@ -44,17 +44,17 @@ of it what that body can do. Whoever only wants to know how high the eyes are as
 | `Way` | who | how |
 |---|---|---|
 | `Legs` | two legs | as anybody walks, but each foot is put down as its own works do it (`TRAMPS`): flat, on the ball of it, like a crate |
-| `Hop` | one leg | gathers itself, off, and lands; arms out; now and then nearly over, and a hop on the spot. A hand on whatever stands beside it at a height for a hand (`seek` feels for it with `Drive::ground`) |
+| `Hop` | one leg | gathers itself, off, and lands; arms out; now and then nearly over, and a hop on the spot, or one that is as much a fall as a hop. A hand on whatever stands beside it at a height for a hand, and leaning over to it if it has to (`seek` feels for it with `Drive::ground`) |
 | `Haul` | no legs, and under way | on its front, by its hands, one after another; with one arm, that one; a labour robot heaves with both. In jerks |
 | `Stump` | no legs, and still | sits on the ends of its hips, so as to look people in the face, and props itself on whatever hands are not busy |
 | `Roll` | tracks, wheels, a skirt, air | the body on top of it is left behind, leans into a turn, dips when it brakes, and comes to rest |
 | `Trot` | paws | corner and corner when it hurries, one after another when it does not. Told to sit, it sits as a dog does |
 | `Head` | only a head | looks about with its eyes, tips on the end of its neck, rocks when it is beside itself. Thrown, it rolls, and lies as it comes to lie |
 
-**For whoever draws something that rolls.** A body without hips has no legs, but the bones for them are there, and turn: `Shin`, `Foot` and
-`Toe` of either side each go round about their own joint, as often as the ground they have covered makes them at the height that
-joint is above the ground. So a wheel belongs on whichever of them has its axle where the wheel's is. `Thigh` stays level with the ground
-while the body leans: that is for the frame of the tracks. Under `Gear::Skirt` the `Toe` bones go round upright, as brushes do.
+**For whoever draws something that rolls.** A body without hips has no legs, but the bones for them are there, and turn: `ShinL`, `FootL` and
+`ToeL`, and the same three on the right, each go round about their own joint, as often as the ground they have covered makes them at the
+height that joint is above the ground. So a wheel belongs on whichever of them has its axle where the wheel's is. `ThighL` and `ThighR` stay
+level with the ground while the body leans: that is for the frame of the tracks. Under `Gear::Skirt` the last of the three go round upright, as brushes do.
 `Animator::rolled` says how far each side has run, for belts and for ruts.
 
 ## From one thing to another
@@ -96,7 +96,7 @@ a wire, and a forearm goes up that nobody has told to (`benched`).
 * **A class, or another manner for one:** a line in `BEARINGS`, `MOTORS`, `TRAMPS`, `GOES` and `SLUMPS`, all in the order of `Class`.
 * **Something for them to do:** a line at the end of `clips!`; if they ought to look at it, a line in `watched`.
 * **A way of going:** a `Way`, what makes it so in `way`, what becomes of each stance in `bears`; a pose of its own goes into `goes`.
-  Then `sorts` in the tests of `gait.rs` needs somebody who goes like that: everything there is tried on all of them.
+  Then `sorts` in the tests of `anim/gait.rs` needs somebody who goes like that: everything there is tried on all of them.
 * **What current does to somebody:** a row in `IRON`, above those it should win over.
 
 ## Do not
