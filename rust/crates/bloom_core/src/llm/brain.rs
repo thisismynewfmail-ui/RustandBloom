@@ -716,7 +716,7 @@ impl Stage {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::life::live::Live;
     use crate::life::mind::Goal;
@@ -726,7 +726,7 @@ mod tests {
     use glam::Vec3;
     use serde_json::{json, Value};
 
-    fn staged(n: usize) -> (Stage, Vec<Id>) {
+    pub fn staged(n: usize) -> (Stage, Vec<Id>) {
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
         let ids: Vec<Id> = st.soc.people.iter().skip(2).filter(|p| p.age(&c) > 25.0 && p.role != Role::Stock && p.post.is_some() && p.town == 0).map(|p| p.id).take(n).collect();

@@ -1591,6 +1591,9 @@ impl Society {
             }
         }
         out.told = self.gossip(a, b).or_else(|| self.gossip(b, a));
+        if grown && !(self.live.contains(&a) && self.live.contains(&b)) {
+            self.talk_arms(a, b, hours);
+        }
         // where to find things is as good a present as any
         if !(self.live.contains(&a) && self.live.contains(&b)) && self.rng.chance(0.4) {
             out.tip = self.share(a, b).map(|t| (a, t)).or_else(|| self.share(b, a).map(|t| (b, t)));
@@ -1765,7 +1768,7 @@ impl Society {
             let d = feel * m.sure * trust * (0.16 + 0.5 * care) * if care < -0.2 { -0.4 } else { 1.0 };
             let t = self.p_mut(who).tie_mut(m.by, now);
             t.like = (t.like + d).clamp(-1.0, 1.0);
-            if matches!(m.act, Deed::Killed | Deed::Shot | Deed::Shocked | Deed::Hit) {
+            if matches!(m.act, Deed::Killed | Deed::Shot | Deed::Shocked | Deed::Hit | Deed::Menaced) {
                 t.fear = (t.fear + 0.25 * m.sure).min(1.0);
             }
         }
@@ -1793,6 +1796,10 @@ impl Society {
                 let f = if i == by { feel * 0.4 } else { feel };
                 self.p_mut(i).remember(Memory { feel: f, ..m.clone() });
             }
+        }
+        // what the player has done to somebody stands between them with all that has been said
+        if let Some(l) = (by == PLAYER && to > PLAYER).then(|| super::say::to_face(self, &m)).flatten() {
+            self.p_mut(to).keep_word(now, Voice::Deed, l);
         }
         if to > 1 && by != 0 && by != to {
             let t = self.p_mut(to).tie_mut(by, now);
@@ -1822,8 +1829,21 @@ impl Society {
     }
     /// A memory as a sentence.
     pub fn tell(&self, m: &Memory) -> String {
+        self.tell_as(m, 0)
+    }
+    /// As one of them would put it, who may have been there, and may not have the word for what it was done with.
+    pub fn tell_as(&self, m: &Memory, who: Id) -> String {
+        self.told(m, who, ["I", "me"])
+    }
+    /// `who` tells it, or is told it; and what they are called in it, doing and done to.
+    pub fn told(&self, m: &Memory, who: Id, [i, me]: [&str; 2]) -> String {
         let place = &self.land.history.places[m.place as usize].name;
         let (a, b) = (self.name(m.by), self.name(m.to));
+        let one = |id: Id, w: &str| if id != 0 && id == who { w.to_string() } else { self.name(id) };
+        let (x, y) = (one(m.by, i), one(m.to, me));
+        if let Some(l) = super::say::with_kind(self, who, &m.note).and_then(|k| super::say::did(m, &x, &y, &k)) {
+            return format!("{l} in {place}");
+        }
         match m.act {
             Deed::Born => format!("{a} and {} have had a child, {}", self.name(self.p(m.by).partner), if m.to != 0 { self.p(m.to).given.clone() } else { "not yet named".into() }),
             Deed::Wed => format!("{a} and {b} were married in {place}"),
@@ -1833,13 +1853,14 @@ impl Society {
             Deed::Killed if m.by == 0 => format!("{b} was killed in {place}"),
             Deed::Vanished => format!("{b} went out one night near {place} and has not been seen since"),
             Deed::Machine => format!("the machines came to {place} and took {b}"),
-            Deed::Stole => format!("{a} was caught stealing from {b} in {place}"),
-            Deed::Found => format!("{a} found {}", m.note),
-            Deed::Arrested => format!("{b} was arrested in {place}"),
+            Deed::Stole => format!("{x} was caught stealing from {y} in {place}"),
+            Deed::Found => format!("{x} found {}", m.note),
+            Deed::Arrested => format!("{} was arrested in {place}", one(m.to, i)),
+            Deed::Nightmare if !m.note.is_empty() => format!("{x} dreamt of {}", super::say::with_kind(self, who, &m.note).unwrap_or(m.note.clone())),
             Deed::Built => format!("{} has been finished in {place}", m.note),
             Deed::Wonder => m.note.clone(),
             Deed::Explored => format!("{a} came back to {place} with news of {}", m.note),
-            _ => format!("{a} {} {b} in {place}", m.act.verb()),
+            _ => format!("{x} {} {y} in {place}", m.act.verb()),
         }
     }
 
@@ -2020,6 +2041,7 @@ impl Society {
                 return;
             }
         }
+        self.bad_night(id);
         // a first day of work
         if age >= 18.0 && self.people[i].role == Role::Child {
             self.people[i].role = Role::None;

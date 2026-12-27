@@ -4,6 +4,7 @@
 //! about it, `brain` keeps it all from ever holding anybody up, and `lore` lets the model
 //! have a hand in the six centuries before the story starts.
 pub mod brain;
+pub mod iron;
 pub mod lore;
 pub mod prompt;
 pub mod tools;

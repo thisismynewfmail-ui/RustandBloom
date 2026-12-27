@@ -172,7 +172,7 @@ impl Stage {
             // some sort of lamp?
             a.feel("surprise", 0.45);
             if a.say.is_none() {
-                self.utter(a, s.id, &Topic::Arms(Say::What, String::new()));
+                self.utter(a, s.id, &Topic::Arms(Say::What, f.name.clone()));
             }
             a.react = React::Gawk { at: s.pos, who: s.id, t: 2.4 };
             a.minds_t = 9.0;
@@ -251,7 +251,7 @@ impl Stage {
         if !q.sees_weapon(&f) {
             if a.rng.chance(0.4) {
                 a.focus = Focus { at: s.pos + Vec3::Y, who: s.id, pull: 1.2, until: self.time + 2.5 };
-                self.utter(a, s.id, &Topic::Arms(Say::What, String::new()));
+                self.utter(a, s.id, &Topic::Arms(Say::What, f.name.clone()));
             }
             return;
         }
@@ -418,7 +418,7 @@ impl Stage {
         if q.lore.wish.is_some_and(|w| w.piece == Some(p) || w.class == p.class) {
             q.lore.wish = None;
         }
-        let note = format!("picked up {} {}", if f.name.starts_with(['A', 'E', 'I', 'O', 'U', 'a', 'e', 'i', 'o', 'u']) { "an" } else { "a" }, f.name);
+        let note = bloom_arms::name::called(&f);
         q.remember(Memory { when: now, act: Deed::Found, by: a.id, to: 0, place: q.town, feel: 0.2 + 0.4 * liking.max(0.0), sure: 1.0, from: 0, note });
         a.wield.manner = (a.id.wrapping_mul(0x9E37_79B9) >> 24) as u8;
         a.wield.take(p, load, 3.0);

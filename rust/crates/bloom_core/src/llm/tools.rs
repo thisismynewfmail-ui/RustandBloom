@@ -1,6 +1,7 @@
 //! What a mind can do about it. Every tool acts on the real world, and the world has the
 //! last word: nobody gives away what they do not have, or goes where there is no road.
 
+use super::iron;
 use super::prompt;
 use super::wire::{Call, Tool};
 use crate::civ::arch::ARCHES;
@@ -55,6 +56,7 @@ tools! {
     FOLLOW "follow" "Go along with somebody wherever they go." [("person", "text", "whom")];
     LEAVE "stay_behind" "Stop following." [];
     ATTACK "attack" "Go for somebody. There is no taking it back." [("person", "text", "whom"), ("why", "text", "the reason")];
+    ARMS "weapon" "What you do with a weapon you have on you: take it in your hand, put it away, let it fall, hold it on somebody as a warning, hand it over, or give back one you want no part of." [("do", "draw|put away|drop|point|hand over|refuse", "which of these"), ("weapon", "text", "optional, which one"), ("person", "text", "optional, at whom or to whom")];
     FLEE "flee" "Run." [("from", "text", "whom or what")];
     YIELD "stand_down" "Let it go: put up your weapon, and make others put up theirs." [];
     WATCH "call_watch" "Shout for the guards." [("person", "text", "whom they should take"), ("why", "text", "what was done")];
@@ -82,6 +84,15 @@ pub struct Offer {
     #[serde(default)]
     pub work: u32,
     pub when: f64,
+    /// this one in particular, and no other of its kind
+    #[serde(default)]
+    pub piece: Option<Piece>,
+}
+impl Offer {
+    /// What it is about, as it would be said: "Old Mercy", "two loaves of bread".
+    pub fn what(&self) -> String {
+        self.piece.map_or_else(|| item::some(self.n, item::def(self.item).name), |p| bloom_arms::name::called(&p.facts()))
+    }
 }
 
 /// A word by telephone.
@@ -120,6 +131,9 @@ pub fn kit(st: &Stage, who: Id, you: bool, whole: bool) -> Vec<&'static Tool> {
     if grown {
         v.push(if q.follows != 0 { &LEAVE } else { &FOLLOW });
         v.push(&ATTACK);
+        if q.role != Role::Stock && q.bag.iter().any(|s| s.arms().is_some_and(|p| !p.class.is_tool())) {
+            v.push(&ARMS);
+        }
         v.push(&COURT);
         if q.partner == 0 && q.ties.iter().any(|t| t.love > 0.5) {
             v.push(&MARRY);
@@ -299,16 +313,23 @@ impl Stage {
         if self.soc.p(buyer).coins < o.price {
             return Err("There is not the money for it.".into());
         }
-        if self.soc.p(seller).bag.count(o.item) < o.n as u32 {
-            return Err("There is not enough of it.".into());
+        if let Some(p) = o.piece {
+            if !self.soc.hand_over(seller, buyer, p, o.price) {
+                return Err("It is not there to be had any more, or there is nowhere to put it.".into());
+            }
+            self.out_of_hand(o.from, p);
+        } else {
+            if self.soc.p(seller).bag.count(o.item) < o.n as u32 {
+                return Err("There is not enough of it.".into());
+            }
+            self.pass(seller, buyer, o.item, o.n, true);
+            self.soc.p_mut(buyer).coins -= o.price;
+            self.soc.p_mut(seller).coins += o.price;
         }
-        self.pass(seller, buyer, o.item, o.n, true);
-        self.soc.p_mut(buyer).coins -= o.price;
-        self.soc.p_mut(seller).coins += o.price;
         let t = self.soc.p_mut(o.from).tie_mut(PLAYER, now);
         (t.like, t.trust) = ((t.like + 0.04).min(1.0), (t.trust + 0.05).min(1.0));
-        self.soc.p_mut(o.from).note(now, format!("I {} {you} {} for {:.0} coins.", if o.sells { "sold" } else { "bought from" }, item::some(o.n, item::def(o.item).name), o.price), 0.3, vec![PLAYER]);
-        Ok(format!("{} for {:.0} coins.", item::some(o.n, item::def(o.item).name), o.price))
+        self.soc.p_mut(o.from).note(now, format!("I {} {you} {} for {:.0} coins.", if o.sells { "sold" } else { "bought from" }, o.what(), o.price), 0.3, vec![PLAYER]);
+        Ok(format!("{} for {:.0} coins.", o.what(), o.price))
     }
 
     /// Do what a mind has asked for. Always answers with what came of it.
@@ -374,7 +395,7 @@ impl Stage {
                 let mut o = prompt::scene(self, who);
                 let at: Vec3 = self.get(who).map_or(self.soc.whereabouts(who).into(), |a| a.pos);
                 if let Some(f) = self.soc.land.lot_at(at.x as i32, at.z as i32).and_then(|l| self.soc.lots.get(&l)) {
-                    let v: Vec<String> = f.stock.iter().take(14).map(|s| item::some(s.n, &s.name())).collect();
+                    let v: Vec<String> = f.stock.iter().take(14).map(|s| s.said()).collect();
                     if !v.is_empty() {
                         o += &format!(" On the shelves: {}.", folk::list(&v));
                     }
@@ -439,15 +460,25 @@ impl Stage {
                 }
                 match self.tell(who, i, &t) { Ok(()) => "You say it.".into(), Err(e) => e }
             }
+            "weapon" => {
+                let to = if !text(c, "person").is_empty() { Some(whom!("person")) } else { you.then_some(PLAYER) };
+                let far = if text(c, "do").eq_ignore_ascii_case("point") { 14.0 } else { 5.0 };
+                let to = to.filter(|i| near(self, *i, far));
+                self.take_arms(who, text(c, "do"), text(c, "weapon"), to, talk.as_deref_mut())
+            }
             "give" => {
                 let i = whom!("person");
+                // (one weapon is not like another: they give the one they mean)
+                if let Some(p) = iron::which(self.soc.p(who), text(c, "item")) {
+                    return if near(self, i, 5.0) { self.part_with(who, i, p) } else { "They are not close enough to hand anything to.".into() };
+                }
                 let Some(k) = thing(text(c, "item")) else { return format!("There is no such thing as \"{}\".", text(c, "item")) };
                 let n = num(c, "count").unwrap_or(1.0).clamp(1.0, 64.0) as u16;
                 if !near(self, i, 5.0) {
                     return "They are not close enough to hand anything to.".into();
                 }
                 let Some(s) = self.pass(who, i, k, n, false) else { return format!("You have no {}.", item::def(k).name) };
-                let what = item::some(s.n, &s.name());
+                let what = s.said();
                 let worth = s.value() * s.n as f32;
                 let t = self.soc.p_mut(i).tie_mut(who, now);
                 t.like = (t.like + 0.04 + (worth + 1.0).ln() * 0.03).min(1.0);
@@ -462,6 +493,9 @@ impl Stage {
             }
             "offer" => {
                 let i = whom!("person");
+                if let Some(p) = iron::which(self.soc.p(if text(c, "side") != "buy" { who } else { i }), text(c, "item")) {
+                    return self.offer_arms(who, i, p, text(c, "side") != "buy", num(c, "coins").unwrap_or(0.0).clamp(0.0, 1e6).round(), you, near(self, i, 11.0));
+                }
                 let Some(k) = thing(text(c, "item")) else { return format!("There is no such thing as \"{}\".", text(c, "item")) };
                 let n = num(c, "count").unwrap_or(1.0).clamp(1.0, 64.0) as u16;
                 let price = num(c, "coins").unwrap_or(0.0).clamp(0.0, 1e6).round();
@@ -481,7 +515,7 @@ impl Stage {
                 if i == PLAYER {
                     self.next_offer += 1;
                     self.offers.retain(|o| o.from != who);
-                    self.offers.push(Offer { id: self.next_offer, from: who, item: k, n, price, sells, work: 0, when: now });
+                    self.offers.push(Offer { id: self.next_offer, from: who, item: k, n, price, sells, work: 0, when: now, piece: None });
                     if !you {
                         let g = self.soc.p(who).given.clone();
                         let _ = self.tell(who, PLAYER, &format!("{} {what} for {price:.0} coins?", if sells { "Would you take" } else { "Would you let me have" }));
@@ -754,7 +788,7 @@ impl Stage {
         if to == PLAYER {
             self.next_offer += 1;
             let when = self.soc.clock.t;
-            self.offers.push(Offer { id: self.next_offer, from: who, item: 0, n: 0, price: pay, sells: false, work: id, when });
+            self.offers.push(Offer { id: self.next_offer, from: who, item: 0, n: 0, price: pay, sells: false, work: id, when, piece: None });
             if !you {
                 let _ = self.tell(who, PLAYER, &words);
             }

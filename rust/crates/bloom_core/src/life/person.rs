@@ -136,8 +136,8 @@ impl Deed {
             Deed::Died => "buried", Deed::Worked => "worked beside", Deed::Fired => "dismissed", Deed::Built => "built something for", Deed::Found => "found", Deed::Arrested => "arrested",
             Deed::Fled => "ran from", Deed::Fought => "fought", Deed::Won => "beat", Deed::Lost => "lost to", Deed::Vanished => "was the last to see", Deed::Machine => "saw a machine take",
             Deed::Trespass => "broke in on", Deed::Begged => "begged from", Deed::Danced => "danced with", Deed::Prayed => "prayed for", Deed::Drunk => "drank with", Deed::Confided => "confided in",
-            Deed::Lied => "lied to", Deed::Joined => "went off with", Deed::Paid => "paid", Deed::Praised => "praised", Deed::Shocked => "used a baton on", Deed::Explored => "explored with",
-            Deed::Wonder => "marvelled with", Deed::Nightmare => "dreamed of", Deed::Seized => "held captive", Deed::Escaped => "got away from", Deed::Told => "told the watch about", Deed::Menaced => "held a weapon on", Deed::Wrecked => "drove into something belonging to", Deed::Robbed => "robbed",
+            Deed::Lied => "lied to", Deed::Joined => "went off with", Deed::Paid => "paid", Deed::Praised => "praised", Deed::Shocked => "put a current through", Deed::Explored => "explored with",
+            Deed::Wonder => "marvelled with", Deed::Nightmare => "dreamed of", Deed::Seized => "held captive", Deed::Escaped => "got away from", Deed::Told => "told the watch about", Deed::Menaced => "pointed a weapon at", Deed::Wrecked => "drove into something belonging to", Deed::Robbed => "robbed",
         }
     }
 }

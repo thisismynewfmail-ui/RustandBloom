@@ -462,6 +462,10 @@ impl Stack {
             None => self.def().name.to_string(),
         }
     }
+    /// So many of it, as a person would say it: "two loaves of bread", "a No. 4 Bellows Gun", "Old Mercy".
+    pub fn said(&self) -> String {
+        match self.facts() { Some(w) if self.n < 2 => bloom_arms::name::called(&w), _ => some(self.n, &self.name()) }
+    }
     /// A cup with nothing in it.
     pub fn drained(&self) -> bool {
         matches!(self.data, 0 | WASHED) && matches!(self.def().kind, What::Food { .. })

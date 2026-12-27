@@ -9,7 +9,7 @@
 use super::live::*;
 use super::person::*;
 use super::stage::*;
-use super::talk::Topic;
+use super::talk::{Say, Topic};
 use crate::anim::clip::Act;
 use crate::anim::Stance;
 use crate::mood::Mood;
@@ -192,7 +192,7 @@ impl Stage {
         for w in v {
             let Some(l) = self.get(w) else { continue };
             let act = l.act;
-            let sad = matches!(act, Act::Despair | Act::Wail | Act::Cry | Act::HoldHead);
+            let sad = matches!(act, Act::Despair | Act::Wail | Act::Cry | Act::HoldHead) || matches!(act, Act::Tremble | Act::Rock | Act::Cower | Act::HugSelf) && l.react.is_none();
             if !sad || a.met.get(&w).is_some_and(|t| self.soc.clock.t - t < 30.0) {
                 continue;
             }
@@ -207,7 +207,12 @@ impl Stage {
                 a.plan.push_front(Step::Do { act: Act::HoldHands, secs: 4.5, at });
                 a.plan.push_front(Step::Near { who: w, gap: 0.85, pace: Pace::Walk });
                 a.t = 0.0;
-                self.utter_at(a, w, &Topic::Comfort, 0.45);
+                // (whoever knows them knows what it is about, when it is about that)
+                let sore = super::after::worst(self.soc.p(w), now).is_some_and(|d| d.0 > 0.12) && self.soc.p(a.id).tie(w).is_some_and(|t| t.known > 0.2) && self.soc.p(a.id).adult(&self.soc.clock);
+                self.utter_at(a, w, &if sore { Topic::Arms(Say::Console, String::new()) } else { Topic::Comfort }, 0.45);
+                if !sore {
+                    self.soc.solace(w, a.id, 0.03);
+                }
                 let q = self.soc.p_mut(w);
                 q.mood.sadness *= 0.85;
                 q.mood.grief *= 0.93;

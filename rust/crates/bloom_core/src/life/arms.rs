@@ -198,8 +198,8 @@ impl Person {
 
     /// How much they would like to be seen with it, or would hate to be: -1 .. 1. It has nothing to do with what
     /// it can do.
-    pub fn fancy(&mut self, w: &Weapon, now: f64) -> f32 {
-        let ph = self.pheno();
+    pub fn fancy(&self, w: &Weapon, now: f64) -> f32 {
+        let ph = self.nature();
         let t = &ph.temper;
         let p = &w.piece;
         let tag = |s: &str| self.has_tag(s) as u8 as f32;

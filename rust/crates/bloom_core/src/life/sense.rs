@@ -6,6 +6,7 @@ use super::live::*;
 use super::mind::Goal;
 use super::person::{Id, *};
 use super::recall::{About, Haunt};
+use super::say;
 use super::space;
 use super::stage::*;
 use super::talk::{self, Topic};
@@ -173,6 +174,7 @@ impl Stage {
             self.overflow(a, secs);
             self.moved_by(a);
             self.look_about(a);
+            self.aftermath(a, secs);
         }
     }
 
@@ -436,6 +438,10 @@ impl Stage {
             a.react = React::Arrest { who: s.id, t: 0.0 };
             return;
         }
+        // whoever did it to them
+        if self.shies(a, s) {
+            return;
+        }
         if s.drawn && !self.soc.p(s.id).role.law() && like < 0.5 {
             a.feel("fear", (0.35 - brave * 0.3).clamp(0.0, 0.8));
             if role.law() {
@@ -596,8 +602,11 @@ impl Stage {
     /// Say something aloud.
     pub fn utter(&mut self, a: &mut Live, to: Id, t: &Topic) {
         let text = self.soc.small_talk(a.id, to, t, &mut a.rng);
-        let loud = match t { Topic::Alarm | Topic::Fear | Topic::Halt | Topic::Threat | Topic::Pain => 1.0, Topic::Pray => 0.2, _ => 0.5 };
+        let loud = match t { Topic::Alarm | Topic::Fear | Topic::Halt | Topic::Threat | Topic::Pain => 1.0, Topic::Pray => 0.2, Topic::Arms(k, _) => say::loud(*k), _ => 0.5 };
         self.speak(a, to, text, loud);
+        if let Topic::Arms(k, x) = t {
+            self.answer_back(a, to, *k, x);
+        }
     }
     pub fn speak(&mut self, a: &mut Live, to: Id, text: String, loud: f32) {
         let secs = 0.9 + text.chars().count() as f32 * 0.052;
@@ -896,6 +905,7 @@ impl Stage {
                 if a.sub <= 0.0 {
                     a.sub = a.rng.range(25.0, 70.0);
                     a.stance = if a.rng.chance(0.5) { Stance::Side } else { Stance::Lie };
+                    self.tosses(a);
                 }
             }
             Stay::Bench => {
@@ -1257,6 +1267,7 @@ fn gesture(t: &Topic, r: &mut crate::rng::Rng) -> Act {
         Topic::Comfort => Act::HoldHands,
         Topic::Dream | Topic::Tale(_) => Act::Explain,
         Topic::Where(..) | Topic::Avoid(_) => Act::Point,
+        Topic::Arms(k, _) => say::gesture(*k, r),
         _ => *r.pick(&[Act::Gesture, Act::Explain, Act::HandOnHip, Act::Gesture]),
     }
 }
@@ -1265,6 +1276,7 @@ fn listen(t: &Topic, r: &mut crate::rng::Rng) -> Act {
         Topic::Joke => Act::Laugh,
         Topic::Tale(m) if m.feel < -0.5 => Act::ShakeHead,
         Topic::Insult => Act::CrossArms,
+        Topic::Arms(k, _) if say::listen(*k).is_some() => say::listen(*k).unwrap_or(Act::Nod),
         _ => *r.pick(&[Act::Nod, Act::Nod, Act::Think, Act::CrossArms, Act::HandOnHip]),
     }
 }

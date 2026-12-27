@@ -36,7 +36,7 @@ pub fn dial(d: &VarDictionary) -> Dial {
 
 /// Things that go by the world's rules whoever is doing the talking.
 fn fixed(a: Ask) -> bool {
-    matches!(a, Ask::Trade | Ask::Wares | Ask::Gift | Ask::Rest | Ask::Tithe | Ask::Heal | Ask::Pay | Ask::Bye | Ask::Part | Ask::Child | Ask::Leave | Ask::Hire)
+    matches!(a, Ask::Trade | Ask::Wares | Ask::Gift | Ask::Rest | Ask::Tithe | Ask::Heal | Ask::Pay | Ask::Bye | Ask::Part | Ask::Child | Ask::Leave | Ask::Hire | Ask::Stow | Ask::Mark | Ask::Sit | Ask::Carry | Ask::Show | Ask::Advice | Ask::PartWith | Ask::Best | Ask::Haggle | Ask::Deal)
 }
 
 fn sheet(s: &Society, n: &bloom_core::life::board::Notice) -> VarDictionary {
@@ -166,7 +166,7 @@ impl BloomWorld {
                 let n = &st.soc.p(o.from).given;
                 let text = match st.soc.notice(o.work) {
                     Some(w) => format!("{n} asks: {} ({:.0} coins)", w.terms(&st.soc), w.pay),
-                    None => format!("{n} would {} {} for {:.0} coins", if o.sells { "sell you" } else { "buy" }, item::some(o.n, item::def(o.item).name), o.price),
+                    None => format!("{n} would {} {} for {:.0} coins", if o.sells { "sell you" } else { "buy" }, o.what(), o.price),
                 };
                 let it = if o.work == 0 { stack_dict(&Stack::new(o.item, o.n)) } else { VarDictionary::new() };
                 vdict! { "id" => o.id as i64, "from" => o.from as i64, "text" => text.as_str(), "item" => &it, "work" => o.work != 0 }.to_variant()

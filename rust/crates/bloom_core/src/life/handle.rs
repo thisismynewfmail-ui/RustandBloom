@@ -715,7 +715,7 @@ impl Stage {
                 self.refill(q, 1.0);
                 self.me().need.add("purpose", 0.02);
                 self.hear("rattle", at, 0.5);
-                Then::Say(format!("Good riddance to {}.", item::some(1, &s.name())))
+                Then::Say(format!("Good riddance to {}.", Stack { n: 1, ..s }.said()))
             }
             Verb::Rummage => self.rummage(q, at),
             Verb::Post => self.post(at),

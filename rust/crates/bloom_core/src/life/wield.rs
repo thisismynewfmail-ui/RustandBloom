@@ -87,6 +87,10 @@ impl Wield {
     pub fn class(&self) -> Option<Class> {
         self.piece.map(|p| p.class)
     }
+    /// The same hands with nothing in them: what was there is somebody else's now.
+    pub fn bare(&self) -> Wield {
+        Wield { manner: self.manner, ..Default::default() }
+    }
     /// In hand and free to be used for something.
     pub fn ready(&self) -> bool {
         self.piece.is_some() && matches!(self.what, Do::Carry | Do::Ready | Do::Aim | Do::Warn | Do::Charge | Do::Block | Do::Admire | Do::Puzzle | Do::Offer)
@@ -292,7 +296,7 @@ impl Stage {
     }
 
     /// Have the weapon in this place in the bag in hand, putting away whatever is there.
-    pub(super) fn draw(&mut self, a: &mut Live, slot: usize) {
+    pub(crate) fn draw(&mut self, a: &mut Live, slot: usize) {
         let Some(s) = self.soc.p(a.id).bag.slots.get(slot).cloned().flatten() else { return };
         let Some(p) = s.arms() else { return };
         if a.wield.piece == Some(p) {

@@ -1,7 +1,8 @@
 # The language model
 
 **Code:** `llm/wire.rs` (talking to the server), `llm/brain.rs` (what is asked, and what is done with it),
-`llm/prompt.rs` (what somebody is told), `llm/tools.rs` (what they can do), `llm/lore.rs` (the past), `llm/mod.rs`.
+`llm/prompt.rs` (what somebody is told), `llm/tools.rs` (what they can do), `llm/iron.rs` (both of these, where weapons
+are concerned), `llm/lore.rs` (the past), `llm/mod.rs`.
 **Seen in the game:** Settings, *Language model*; F7 shows what was asked and answered.
 
 ## The idea
@@ -23,6 +24,11 @@ if it does not come, they say what they would have said.
 people, something they must report, places they know) + `recall` (the memories that bear on this) + `rules`. For a
 conversation, also how they feel about the player and the end of the page kept with them. All of it is what *that person*
 could know. The same signs that drive them without a model are in it, in the same words.
+
+Weapons are told only while they matter: who has what in their hand and whether it is pointed at them, as *they* would
+call it; a dead arm, ringing ears; what they have not got over, with what, where and by whom (`beset`); and for those who
+carry one, what they can do with it (`schooled`). The tool `weapon` draws, puts away, drops, points, hands over or gives
+back, for grown people with a hand that will close.
 
 ## Adding to it
 

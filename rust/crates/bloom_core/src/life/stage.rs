@@ -511,7 +511,11 @@ impl Stage {
         self.paths = 5;
         self.surveys = 2;
         for (to, m) in std::mem::take(&mut self.mail) {
-            self.deliver(to, m);
+            match m {
+                // what is said back is said a breath later
+                Msg::Say { from, topic, secs } if secs > dt => self.mail.push((to, Msg::Say { from, topic, secs: secs - dt })),
+                m => self.deliver(to, m),
+            }
         }
         t.lap(2);
         let noises = std::mem::take(&mut self.noises);

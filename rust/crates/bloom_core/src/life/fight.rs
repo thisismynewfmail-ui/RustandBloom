@@ -447,6 +447,9 @@ impl Stage {
                 a.wield.begin(Do::Warn, 0.9);
                 a.wield.charge = 0.6;
                 a.cool = 1.0;
+                if a.say.is_none() {
+                    self.utter(a, s.id, &Topic::Arms(Say::Warn, arm.piece.map_or(String::new(), |p| p.class.name().into())));
+                }
                 self.events.push(Event::Sound { name: "arm.spit", at: a.eye(), loud: 0.7 });
                 return want;
             }

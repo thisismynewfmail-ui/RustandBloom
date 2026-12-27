@@ -238,6 +238,32 @@ func _ties(r: Rect2) -> void:
 func _skills(r: Rect2) -> void:
 	var h := UI.heading(self, r.position, "What they are good at", r.size.x)
 	meters(r.position + Vector2(0, h - 4), who["skills"].map(func(s): return {"name": s["name"], "v": s["v"], "tone": "ice"}), r.size.x * 0.5 - 12)
+	if who["adult"]:
+		_arms(Rect2(r.position.x + r.size.x * 0.5 + 6, r.position.y + h, r.size.x * 0.5 - 8, r.size.y - h))
+
+
+## Weapons: what they would do with which, the one they want, and what was done to them with one.
+func _arms(r: Rect2) -> void:
+	var a: Dictionary = who["arms"]
+	var y := r.position.y
+	for q in [["Good with", "well", UI.GLOW], ["Would manage with", "some", UI.TEXT], ["No idea about", "none", UI.DIM]]:
+		var v: PackedStringArray = a[q[1]]
+		if v.is_empty():
+			continue
+		UI.text(self, Vector2(r.position.x, y + 13), q[0].to_upper(), 12, UI.DIM, "label")
+		y += maxf(para(Vector2(r.position.x, y + 14), ", ".join(v), r.size.x, 15, q[2], 3), 18) + 20
+	for q in [["Carries", a["own"], UI.TEXT], ["Would give a good deal for", a["wish"], Color("ffd9a0")]]:
+		if q[1] == "":
+			continue
+		UI.text(self, Vector2(r.position.x, y + 13), q[0].to_upper(), 12, UI.DIM, "label")
+		y += maxf(para(Vector2(r.position.x, y + 14), q[1], r.size.x, 15, q[2], 3), 18) + 20
+	if a["sore"].is_empty():
+		return
+	UI.text(self, Vector2(r.position.x, y + 13), "HAS NOT GOT OVER BEING", 12, UI.RED, "label")
+	y += 16
+	for q in a["sore"].slice(0, 4):
+		UI.bar(self, Rect2(r.position.x, y + 8, 44, 11), q["v"], "red")
+		y += maxf(para(Vector2(r.position.x + 52, y - 2), q["text"], r.size.x - 52, 15, Color("ffc2cc"), 3), 20) + 8
 
 
 func _memory(r: Rect2) -> void:

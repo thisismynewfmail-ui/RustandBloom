@@ -345,6 +345,10 @@ impl BloomWorld {
         let fate = vdict! { "god" => p.fate.deathless, "paused" => p.fate.paused, "sated" => p.fate.sated };
         let word = p.word.as_ref().map_or(String::new(), |w| s.tell(&w.m));
         let social = p.pheno.as_ref().map(|ph| Social::of(p, ph, p.age(clock)));
+        // ---- weapons: what they could do with which, what was done to them, and the one they cannot get out of their head
+        let [well, some, none] = s.schooling(id).map(|v| PackedStringArray::from(v.into_iter().map(GString::from).collect::<Vec<_>>()));
+        let sore: VarArray = s.troubles(id).iter().map(|(k, d)| vdict! { "text" => s.trouble(id, d).as_str(), "v" => *k }.to_variant()).collect();
+        let arms = vdict! { "well" => &well, "some" => &some, "none" => &none, "sore" => &sore, "wish" => s.longing(id).unwrap_or_default().as_str(), "own" => p.bag.iter().filter(|x| x.arms().is_some_and(|p| !p.class.is_tool())).map(|x| x.said()).collect::<Vec<_>>().join(", ").as_str() };
         let story = folk::story(p, &s.land, &s.people, clock);
         let tags: PackedStringArray = p.tags.iter().map(GString::from).collect::<Vec<_>>().into();
         let hurts: PackedStringArray = p.body.describe().iter().map(GString::from).collect::<Vec<_>>().into();
@@ -357,7 +361,7 @@ impl BloomWorld {
             "wellbeing" => wellbeing(&p.need, &p.mood), "mood" => p.mood.top().0, "expecting" => p.expecting.is_some(), "partner" => if p.partner > 0 { who(p.partner) } else { String::new() }.as_str(),
             "blood_type" => g.map_or(String::new(), |_| "".into()).as_str(), "height" => g.map_or(0.0, |g| g.height), "wanted" => p.wanted, "favourite" => p.favourite, "follows" => p.follows == PLAYER,
             "ties" => &ties, "memory" => &mem, "skills" => &skills, "needs" => &needs, "moods" => &moods, "bag" => &bag, "wear" => &wear, "standing" => p.tie(PLAYER).map_or(0.0, |t| t.like), "love" => p.tie(PLAYER).map_or(0.0, |t| t.love),
-            "crowded" => p.crowded, "collared" => st.leash(id).is_some(), "riding" => st.get(id).is_some_and(|a| a.ride.is_some()), "plight" => &plight, "places" => &places, "dreads" => &dreads, "seen" => &seen, "fate" => &fate, "word" => word.as_str(), "warm" => social.map_or(0.5, |s| s.warm), "loud" => social.map_or(0.3, |s| s.loud),
+            "crowded" => p.crowded, "collared" => st.leash(id).is_some(), "riding" => st.get(id).is_some_and(|a| a.ride.is_some()), "plight" => &plight, "places" => &places, "dreads" => &dreads, "seen" => &seen, "fate" => &fate, "arms" => &arms, "word" => word.as_str(), "warm" => social.map_or(0.5, |s| s.warm), "loud" => social.map_or(0.3, |s| s.loud),
         })
     }
 
@@ -409,7 +413,7 @@ impl BloomWorld {
                     st.soc.mend(PLAYER, id, k);
                 }
                 Upshot::Lend => {
-                    if let Some(n) = self.stage(|st| st.lend(id)).flatten() {
+                    if let Some(n) = st.lend(id) {
                         out.set("say", format!("The {n} is yours until this time tomorrow.").as_str());
                     }
                 }
@@ -445,6 +449,19 @@ impl BloomWorld {
                     }
                 }
                 Upshot::Leave => {}
+                Upshot::Stow => {
+                    // to the nearest place on the belt with nothing in it that frightens anybody
+                    let b = &st.soc.p(PLAYER).bag.slots;
+                    let at = self.play.slot as i64;
+                    if let Some(i) = (0..9usize).filter(|i| b.get(*i).and_then(|s| s.as_ref()).is_none_or(|s| s.arms().is_none())).min_by_key(|i| (*i as i64 - at).abs()) {
+                        out.set("stow", i as i64);
+                    }
+                }
+                Upshot::Bought(n) => {
+                    let at = st.you.pos + Vec3::Y;
+                    st.events.push(Event::Sound { name: "coin", at, loud: 0.4 });
+                    out.set("paid", n);
+                }
             }
         }
         out
@@ -1749,7 +1766,9 @@ impl BloomWorld {
         let id = id as Id;
         let hostile = st.get(id).is_some_and(|a| matches!(a.react, React::Fight { foe: PLAYER, .. } | React::Arrest { who: PLAYER, .. }));
         let mut r = st.rng.fork("parley");
-        let mut p = Parley::open(&st.soc, id, hostile, &mut r);
+        // what either of them has on them for the other to see. (Not down a wire)
+        let arms = if phone { Default::default() } else { st.carried(id) };
+        let mut p = Parley::open_armed(&st.soc, id, hostile, arms, &mut r);
         p.phone = phone;
         let now = st.soc.clock.t;
         if let Some(a) = st.get_mut(id) {

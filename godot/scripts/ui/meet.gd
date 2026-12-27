@@ -13,6 +13,7 @@ const SIDES := [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5]  # ways to step back
 const ASK := {
 	"Calm": "Easy, now", "Apologise": "Apologise", "Threaten": "Threaten", "Pay": "Pay them off", "Name": "Who are you?", "Work": "Your work", "Town": "This place", "News": "Any news?", "Rumour": "Secrets", "Machines": "The machines",
 	"Feelings": "How are you?", "Heal": "Treat me", "Rest": "A bed", "Tithe": "What I owe", "Job": "Work for me?", "Date": "An evening out", "Marry": "Marry me", "Child": "A child?", "Part": "Break it off", "Joke": "A joke", "Bye": "Goodbye",
+	"Stow": "Put it away", "Deal": "Pay it", "Haggle": "Offer less", "PartWith": "Would you sell it?", "Best": "Your best one", "Carry": "Their weapon", "Show": "What is this?", "Advice": "About weapons", "Mark": "What happened?", "Sit": "Stay with them",
 }
 ## The keys: name, pictogram, hostile or not, and what is said when it cannot be done.
 const DO := [
@@ -461,6 +462,10 @@ func _answered(d: Dictionary) -> void:
 		game.hud.toast(talk["say"], "hammer")
 	if talk.has("paid"):
 		game.hud.toast("%.0f coins change hands." % talk["paid"], "coin")
+	if talk.has("stow"):
+		# what frightened them goes back where it hangs
+		world.belt(talk["stow"])
+		game.hud.me["slot"] = talk["stow"]
 	_look()
 
 
