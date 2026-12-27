@@ -206,6 +206,23 @@ finishes! {
     // ---- Hob, more
     // ---- (so much for Hob)
     // ---- Verrier, more
+    "hired for the evening" Verrier 0.7 0 (value 0.85, cool -0.03) verrier::hired_for_the_evening;
+    "the understudy" Verrier 0.7 0 (value 0.9, weight 0.97) verrier::the_understudy;
+    "the widow's second best" Verrier 0.6 1 (value 1.05, noise 0.98) verrier::the_widows_second_best;
+    "powder and dove" Verrier 0.55 1 (value 1.1, cool 0.02) verrier::powder_and_dove;
+    "duck-egg and walnut" Verrier 0.6 1 (value 1.05) verrier::duck_egg;
+    "a tortoise, formerly" Verrier 0.6 2 (value 1.25, cool 0.04) verrier::tortoiseshell;
+    "a scene in blue" Verrier 0.5 2 (value 1.3, cool 0.05) verrier::a_scene_in_blue;
+    "the last of the champagne" Verrier 0.55 2 (value 1.2, cool 0.05) verrier::the_last_of_the_champagne;
+    "black roses on black" Verrier 0.55 2 (value 1.2, cool 0.06) verrier::black_on_black;
+    "the green hour" Verrier 0.5 2 (value 1.15, cool 0.04) verrier::the_green_hour;
+    "sugared violets" Verrier 0.5 2 (value 1.2, cool 0.03) verrier::sugared_violets;
+    "first night" Verrier 0.6 2 (value 1.2, cool 0.05) verrier::first_night;
+    "midnight, with stars" Verrier 0.9 3 (value 1.5, cool 0.10) verrier::midnight_with_stars;
+    "ivory and rose" Verrier 0.8 3 (value 1.5, cool 0.08) verrier::ivory_and_rose;
+    "harlequin's coat" Verrier 0.8 3 (value 1.45, cool 0.08) verrier::harlequin;
+    "all eyes" Verrier 0.8 3 (value 1.6, cool 0.10) verrier::all_eyes;
+    "the malachite room" Verrier 1.1 4 (value 2.0, cool 0.14, weight 1.04) verrier::malachite;
     // ---- (so much for Verrier)
     // ---- Union, more
     "woodland issue" Union 0.6 0 (value 0.95) union::woodland_issue;
