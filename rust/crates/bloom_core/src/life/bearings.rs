@@ -10,6 +10,7 @@
 //! the same (`Trip`): it takes as long as it takes, the world lives through every hour of it, whoever is with one
 //! comes too, and at the end of it one stands on one's own feet in a street, under the sky.
 
+use super::tidings::Tone;
 use super::item::{self, What};
 use super::live::React;
 use super::mind::{self, Goal};
@@ -424,14 +425,14 @@ impl Stage {
             if self.soc.bearings.learn(i as u16, k) && (k == Ken::Been || was == Ken::Not) {
                 let sort = sort_of(&land, i, self.soc.towns[i].folk.len()).0;
                 let what = if p.kept() { "which is on nobody's map; and there are lamps lit in it".to_string() } else if hidden(p) { "and nobody can have told you of it".to_string() } else { arch::some(sort.text()) };
-                self.events.push(Event::Toast(if k == Ken::Been { format!("On your map: {}, {what}.", p.name) } else { format!("You can see {} from here.", if hidden(p) { "something that is on nobody's map".to_string() } else { p.name.clone() }) }));
+                self.events.push(Event::Toast(Tone::Word, if k == Ken::Been { format!("On your map: {}, {what}.", p.name) } else { format!("You can see {} from here.", if hidden(p) { "something that is on nobody's map".to_string() } else { p.name.clone() }) }));
             }
         }
         for (i, w) in land.map.wonders.iter().enumerate() {
             let d = (w.x as f32 - me.x).hypot(w.z as f32 - me.z);
             if d < w.r as f32 + 46.0 && !self.soc.bearings.sights.contains(&(i as u16)) {
                 self.soc.bearings.sights.push(i as u16);
-                self.events.push(Event::Toast(format!("{} is on your map.", super::talk::cap(&w.name()))));
+                self.events.push(Event::Toast(Tone::Word, format!("{} is on your map.", super::talk::cap(&w.name()))));
             }
         }
         let c = ((me.x / 32.0) as u16, (me.z / 32.0) as u16);
@@ -775,6 +776,10 @@ fn footing(c: &Column, x: i32, z: i32) -> Option<f32> {
         y -= 1;
     }
     if !sound(c.get(x, y - 1, z)) || (0..3).any(|k| { let b = c.get(x, y + k, z); b != AIR && (!passable(b) || matches!(id(b), WATER | LAVA)) }) {
+        return None;
+    }
+    // (and `top` does not know of everything that has been hung over a street)
+    if (y + 3..251).any(|k| sound(c.get(x, k, z))) {
         return None;
     }
     let here = [(c.cx * 32 + x) as f32 + 0.5, (c.cz * 32 + z) as f32 + 0.5];

@@ -155,6 +155,10 @@ fn pens(_o: &Order, w: i32, d: i32, r: &mut Rng) -> Out {
     put_prop(&mut c, p::TAG_BIN, cx as f32 - 2.0, 1.0, q.z0 as f32 + 2.0, 0.0, r);
     put_prop(&mut c, p::ALARM, cx as f32 + 3.0, 1.0, q.z0 as f32 + 2.0, 0.0, r);
     c.mark(MarkKind::Machine(4), cx, 7, (q.z0 + q.z1) / 2, N);
+    // what they are moved along with hangs by the way in, on both sides, where it is to hand
+    for s in [-1, 1] {
+        put_prop(&mut c, p::GOAD_RAIL, (cx + s * 5) as f32 + 0.5, 1.0, q.z0 as f32 + 3.0, if s < 0 { 1.0 } else { 3.0 }, r);
+    }
     c.rooms.push(Room { kind: "pens", x0: q.x0 + 2, z0: q.z0 + 2, x1: q.x1 - 2, z1: q.z1 - 2, y: 1, unit: 0 });
     (c, 1, vec![mass([q.x0, 0, q.z0], [q.x1 + 1, 13, q.z1 + 1], 0.5)])
 }
@@ -208,6 +212,7 @@ fn line(_o: &Order, w: i32, d: i32, r: &mut Rng) -> Out {
     }
     c.mark(MarkKind::Machine(5), cx, 2, q.z1 - 2, N);
     c.mark(MarkKind::Machine(4), cx, 6, (q.z0 + q.z1) / 2, N);
+    put_prop(&mut c, p::GOAD_RAIL, (cx - 5) as f32 + 0.5, 1.0, q.z0 as f32 + 3.0, 1.0, r);
     c.rooms.push(Room { kind: "line", x0: q.x0 + 2, z0: q.z0 + 2, x1: q.x1 - 2, z1: q.z1 - 3, y: 1, unit: 0 });
     (c, 1, vec![mass([q.x0, 0, q.z0], [q.x1 + 1, 15, q.z1 + 1], 0.5)])
 }
@@ -267,6 +272,7 @@ fn render(_o: &Order, w: i32, d: i32, r: &mut Rng) -> Out {
         c.mark(MarkKind::Smoke, x, 29, z, 0);
     }
     c.mark(MarkKind::Machine(5), cx, 2, q.z1 - 3, N);
+    put_prop(&mut c, p::GOAD_RAIL, (cx + 5) as f32 + 0.5, 1.0, q.z0 as f32 + 2.5, 3.0, r);
     c.rooms.push(Room { kind: "render", x0: q.x0 + 2, z0: q.z0 + 2, x1: q.x1 - 2, z1: q.z1 - 2, y: 1, unit: 0 });
     (c, 1, vec![mass([q.x0, 0, q.z0], [q.x1 + 1, 14, q.z1 + 1], 0.5), mass([cx - 7, 12, q.z1 - 7], [cx - 3, 28, q.z1 - 3], 0.2), mass([cx + 3, 12, q.z1 - 7], [cx + 7, 28, q.z1 - 3], 0.2)])
 }
@@ -327,6 +333,8 @@ fn archive(_o: &Order, w: i32, d: i32, r: &mut Rng) -> Out {
         }
     }
     c.mark(MarkKind::Entry, mx, 1, 0, N);
+    // whatever had a name scratched on it is up here with the names
+    put_prop(&mut c, p::STRONGBOX, mx as f32 + 3.0, 1.0, mz as f32 + 2.5, 0.0, r);
     c.rooms.push(Room { kind: "ledger", x0: mx - 4, z0: mz - 4, x1: mx + 4, z1: mz + 4, y: 1, unit: 0 });
     let k = rad as i32;
     (c, 4, vec![mass([mx - k, 0, mz - k], [mx + k + 1, h, mz + k + 1], 0.35), mass([mx - k / 2, h, mz - k / 2], [mx + k / 2 + 1, h + 14, mz + k / 2 + 1], 1.0)])
@@ -371,6 +379,7 @@ fn scrap(_o: &Order, w: i32, d: i32, r: &mut Rng, seed: u64) -> Out {
         put_prop(&mut c, p::BONE_PILE, r.range(3.0, w as f32 - 3.0), 1.0, (r.int(0, d / 9 - 1) * 9) as f32 + 0.8, 0.0, r);
     }
     put_prop(&mut c, p::LIMB_CRATE, w as f32 * 0.5 + 2.0, 1.0, 1.4, 0.3, r);
+    put_prop(&mut c, p::STRONGBOX, w as f32 * 0.5 - 2.4, 1.0, 1.4, 0.0, r);
     c.mark(MarkKind::Entry, w / 2, 1, 0, N);
     c.rooms.push(Room { kind: "scrap", x0: 1, z0: 1, x1: w - 2, z1: d - 2, y: 1, unit: 0 });
     (c, 1, vec![mass([2, 0, 2], [5, 22, 5], 0.5), mass([w - 5, 0, 2], [w - 2, 22, 5], 0.5), mass([2, 0, d - 5], [5, 22, d - 2], 0.5), mass([w - 5, 0, d - 5], [w - 2, 22, d - 2], 0.5)])
@@ -533,6 +542,10 @@ fn heart(_o: &Order, w: i32, d: i32, r: &mut Rng, seed: u64) -> Out {
                 }
             }
         }
+    }
+    // by the way in, for whoever is still able to turn round
+    for s in [-1.0f32, 1.0] {
+        put_prop(&mut c, p::GOAD_RAIL, cx + 0.5 + s * 5.5, 1.0, cz - 29.5, if s < 0.0 { 1.0 } else { 3.0 }, r);
     }
     c.rooms.push(Room { kind: "heart", x0: 12, z0: 12, x1: w - 13, z1: d - 13, y: 1, unit: 0 });
     c.mark(MarkKind::Entry, mx, 1, 0, N);

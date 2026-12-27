@@ -1,6 +1,7 @@
 //! What one notices: what is written on a thing, what it tells, how a game comes out, and what
 //! there is about some things that should not be there. The words for `handle.rs`.
 
+use super::tidings::Tone;
 use super::handle::*;
 use super::folk;
 use super::hands::*;
@@ -60,7 +61,7 @@ impl Stage {
         match q.kind {
             p::JOINTED_CHAIR | p::RESTRAINT => {
                 self.nook = Some((q.kind, q.pos.into()));
-                self.events.push(Event::Toast(if q.kind == p::RESTRAINT { "The straps know where your wrists are." } else { "It adjusts to you, one joint after the other. It has done this before." }.into()));
+                self.events.push(Event::Toast(Tone::Omen, if q.kind == p::RESTRAINT { "The straps know where your wrists are." } else { "It adjusts to you, one joint after the other. It has done this before." }.into()));
                 Then::SitAt { at: q.pos.into(), yaw: q.yaw, h: props::rest_height(q.kind, q.culture, q.tier) }
             }
             p::WARM_LAMP => say("There is no switch. When you touch the shade it goes dark from the inside, and then opens again to see who that was."),
@@ -106,16 +107,16 @@ impl Stage {
                 let (mut r2, m) = (self.rng.fork("doll"), self.me());
                 let ph = m.pheno();
                 m.body.strike(Part::HandL, How::Point, 4.0, 0.0, &ph.med, &mut r2);
-                self.events.push(Event::Hurt { part: Part::HandL, force: 0.2 });
+                self.events.push(Event::Hurt { part: Part::HandL, force: 0.2, how: How::Point });
                 say("They are real, and there are thirty-two. It has not been fed.")
             }
             p::RIB_BASKET | p::BREATHING_WARDROBE => {
-                self.events.push(Event::Toast(if q.kind == p::RIB_BASKET { "It opens by itself, a little at a time, like somebody holding their breath." } else { "The doors go out, and in. The air from inside is warm, and has been used." }.into()));
+                self.events.push(Event::Toast(Tone::Omen, if q.kind == p::RIB_BASKET { "It opens by itself, a little at a time, like somebody holding their breath." } else { "The doors go out, and in. The air from inside is warm, and has been used." }.into()));
                 Then::OpenBox(match self.soc.land.lot_at(q.pos[0] as i32, q.pos[2] as i32) { Some((t, l)) => Box_::Lot(t, l), None => Box_::Chest(q.pos[0].floor() as i32, q.pos[1].floor() as i32, q.pos[2].floor() as i32) })
             }
             p::SPINE_STAND | p::HAND_HOOKS => say(if q.kind == p::SPINE_STAND { "It straightens to take your coat. You keep your coat." } else { "You hold out your hat. All of them reach for it. One has a ring on, and a white mark where another ring was." }),
             p::WATCHING_MIRROR => {
-                self.events.push(Event::Toast("It is half a second late.".into()));
+                self.events.push(Event::Toast(Tone::Omen, "It is half a second late.".into()));
                 Then::OpenMirror
             }
             p::VEINED_KETTLE => {
@@ -342,7 +343,7 @@ impl Stage {
         let town = self.soc.land.town_at(self.you.pos.x as i32, self.you.pos.z as i32).map(|t| t.place as usize);
         let price = town.map(|t| self.soc.towns[t].market.price(s.id) * s.n as f32);
         let kilos = s.def().weight * s.n as f32;
-        format!("{}: {}{}.", capital(&item::some(s.n, &s.name())), if kilos >= 1.0 { format!("{kilos:.1} kilos") } else { format!("{:.0} grams", kilos * 1000.0) }, price.map_or(String::new(), |v| format!(", and worth {v:.1} here today")))
+        format!("{}: {}{}.", capital(&s.said()), if kilos >= 1.0 { format!("{kilos:.1} kilos") } else { format!("{:.0} grams", kilos * 1000.0) }, price.map_or(String::new(), |v| format!(", and worth {v:.1} here today")))
     }
 
     pub(super) fn answer(&mut self, q: &Prop) -> String {

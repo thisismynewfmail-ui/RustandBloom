@@ -1,16 +1,21 @@
 //! Godot binding for Rust & Bloom.
+mod arms;
 mod art;
 mod ask;
 mod bearings;
+mod blaze;
+mod cards;
 mod carts;
 mod cast;
 mod conv;
+mod dash;
 mod drive;
 mod gard;
 mod flock;
 mod herd;
 mod iron;
 mod kept;
+mod lid;
 mod marks;
 mod mind;
 mod movers;
@@ -18,17 +23,19 @@ mod plans;
 mod play;
 mod powers;
 mod quick;
+mod racks;
 mod rig;
 mod sim;
 mod sky;
 mod terrain;
+mod trigger;
 mod world;
 
 use godot::prelude::*;
 
 /// Which scripts this library belongs to. `tests/bridge.rs` works it out from everything that is offered here, `game.gd` has the
 /// same, and the start scripts look for it in the compiled file before they start anything.
-pub const EDITION: &str = "bloom-bridge-00000000";
+pub const EDITION: &str = "bloom-bridge-feca3030";
 
 struct Bloom;
 

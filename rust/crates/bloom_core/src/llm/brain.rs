@@ -209,7 +209,10 @@ impl Brain {
         }
         if !self.on {
             if let Some(p) = &self.pool {
-                p.queue.lock().clear();
+                // nobody is going to answer these any more, so nobody is to wait for it
+                for j in p.queue.lock().drain(..) {
+                    self.waiting.remove(&j.id);
+                }
             }
             self.stirred.clear();
             self.pairs.clear();
@@ -689,7 +692,16 @@ impl Stage {
             return false;
         }
         self.gather_answers();
-        let Some((mut j, r)) = self.brain.ready.take() else { return false };
+        let Some((mut j, r)) = self.brain.ready.take() else {
+            if self.brain.talking() {
+                return false;
+            }
+            // switched off in the middle of it: they answer for themselves
+            t.waiting = false;
+            let back = t.fallback.take().unwrap_or_else(|| "Hm. I was somewhere else. What did you say?".into());
+            t.said.push((false, back));
+            return true;
+        };
         if j.who != t.with {
             return false;
         }
@@ -758,7 +770,7 @@ impl Stage {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+pub mod tests {
     use super::*;
     use crate::life::item::*;
     use crate::life::live::Live;
@@ -850,6 +862,29 @@ pub(crate) mod tests {
         assert_eq!(t.said.last(), Some(&(false, "Mornin'.".to_string())));
         assert!(st.brain.trouble.is_some() && !st.brain.up());
         assert!(!st.ask_mind(&mut t, None), "it is left alone for a while");
+    }
+
+    /// Whoever switches the model off while somebody is thinking of an answer still gets one.
+    #[test]
+    fn switched_off_in_the_middle_of_it() {
+        let (mut st, ids) = staged(1);
+        let far = Dial { url: "http://127.0.0.1:9/v1".into(), ..Default::default() };
+        st.brain.set(true, false, far.clone());
+        for early in [true, false] {
+            let mut t = Parley { with: ids[0], fallback: Some("Mornin'.".into()), ..Default::default() };
+            (st.brain.quiet, st.brain.fails) = (0.0, 0);
+            assert!(st.ask_mind(&mut t, Some("Mornin'.")) && t.waiting);
+            if early {
+                st.brain.set(false, false, far.clone());
+            } else {
+                // asked elsewhere from now on, by others
+                st.brain.set(true, false, Dial { abreast: 5, ..far.clone() });
+            }
+            wait(&mut st, &mut t);
+            assert_eq!(t.said, [(false, "Mornin'.".to_string())]);
+            assert!(!t.waiting && !st.brain.talking());
+            st.brain.set(true, false, far.clone());
+        }
     }
 
     #[test]

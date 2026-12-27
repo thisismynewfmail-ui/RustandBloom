@@ -1,6 +1,6 @@
 class_name Fx
 extends Node3D
-## What happens, made visible: blood, sparks, tracers, things lying about.
+## What happens, made visible: blood, dust, things lying about. (What weapons do is `blaze.gd`.)
 
 var game: Node
 var world: BloomWorld
@@ -8,26 +8,22 @@ var world: BloomWorld
 var _bits: Array[CPUParticles3D] = []
 var _next := 0
 var _stains := []
-var _lines := []
 var _loose := {}
 var _loose_t := 0.0
 var _light := OmniLight3D.new()
 var _light_t := 0.0
 var _stain_mat := ShaderMaterial.new()
 var _quad := QuadMesh.new()
-var _line_mat := StandardMaterial3D.new()
 var _cords: Array[MultiMeshInstance3D] = []
 var _cord_lit := Color(0, 0, 0, 1)
+## everything weapons do
+var blaze: Node3D = preload("res://scripts/blaze.gd").new()
 
 
 func _ready() -> void:
 	_stain_mat.shader = load("res://shaders/stain.gdshader")
 	_quad.size = Vector2.ONE
 	_quad.material = _stain_mat
-	_line_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_line_mat.albedo_color = Color(1.0, 0.86, 0.5, 0.8)
-	_line_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_line_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	for i in 10:
 		var p := CPUParticles3D.new()
 		p.emitting = false
@@ -63,6 +59,8 @@ func _ready() -> void:
 	_light.omni_range = 9.0
 	_light.light_color = Color(1.0, 0.75, 0.4)
 	add_child(_light)
+	blaze.setup(self)
+	add_child(blaze)
 
 
 ## A handful of cubes thrown from a point.
@@ -139,16 +137,15 @@ static func _petals() -> Gradient:
 	return _ramp
 
 
-func flash(at: Vector3) -> void:
-	_light.light_color = Color(1.0, 0.75, 0.4)
-	_light.global_position = at
-	_light.light_energy = 5.0
-	_light.visible = true
-	_light_t = 0.06
+## One's own weapon goes off: what it is, where the end of it is, which way it looks.
+func flash(weapon: Dictionary, at: Vector3, way: Vector3) -> void:
+	blaze.flash(weapon, at, way)
 
 
 func take(v: Array) -> void:
 	for e in v:
+		if blaze.take(e):
+			continue
 		match e["kind"]:
 			"say":
 				game.hud.said(e)
@@ -165,12 +162,6 @@ func take(v: Array) -> void:
 					burst(e["at"], e["dir"], int((4 + 26 * e["amount"]) * k), Color(0.48, 0.01, 0.02), 2.0 + 2.5 * e["amount"], 0.8)
 					for l in e["lands"]:
 						_stain(l["at"], l["normal"], l["size"], l["seed"])
-			"shot":
-				_tracer(e["from"], e["to"])
-				if e["by"] != 1:
-					flash(e["from"])
-			"spark":
-				burst(e["at"], Vector3.UP, 9, Color(1.0, 0.8, 0.4), 4.0, 0.3, 0.6)
 			"thrown":
 				game.hud.hurt(clampf(e["force"] * 0.06, 0.2, 0.9))
 				game.player.jolt(e["force"])
@@ -181,9 +172,11 @@ func take(v: Array) -> void:
 			"popped":
 				swirl(e["at"], false)
 			"toast":
-				game.hud.toast(e["text"])
+				game.hud.toast(e["text"], e["tone"])
 			"taken":
 				game.taken(e["works"])
+			"jailed":
+				game.jailed(e["hours"])
 			"hurt":
 				game.hud.hurt(0.3 + e["force"])
 				game.sound("flesh", 0.7)
@@ -209,31 +202,11 @@ func _stain(at: Vector3, n: Vector3, s: float, seed_value: float) -> void:
 		_stains.pop_front()[0].queue_free()
 
 
-func _tracer(a: Vector3, b: Vector3) -> void:
-	var d := b - a
-	if d.length() < 0.5:
-		return
-	var m := MeshInstance3D.new()
-	var c := BoxMesh.new()
-	c.size = Vector3(0.018, 0.018, d.length())
-	c.material = _line_mat
-	m.mesh = c
-	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(m)
-	m.global_transform = Transform3D(Basis.looking_at(d.normalized(), Vector3.UP if absf(d.normalized().y) < 0.95 else Vector3.RIGHT), (a + b) * 0.5)
-	_lines.append([m, 0.05])
-
-
 func _process(dt: float) -> void:
 	_storm(dt)
 	_light_t -= dt
 	if _light_t <= 0.0:
 		_light.visible = false
-	for l in _lines:
-		l[1] -= dt
-		if l[1] <= 0.0:
-			l[0].queue_free()
-	_lines = _lines.filter(func(l): return l[1] > 0.0)
 	var i := 0
 	for s in _stains:
 		s[1] += dt
@@ -249,18 +222,40 @@ func _process(dt: float) -> void:
 	for k in _loose:
 		var q: Dictionary = _loose[k]
 		var n: MeshInstance3D = q["node"]
+		if q.has("pose"):
+			_lie(q, dt)
+			continue
 		q["at"] = (q["at"] as Vector3).lerp(q["to"], 1.0 - exp(-dt * 18.0))
 		n.global_position = q["at"] + Vector3(0, 0.05 + 0.05 * sin(t * 2.4 + k), 0)
 		n.rotation.y = t * 1.1 + k
 
 
-## Loose items turn slowly where they lie.
+## Loose items turn slowly where they lie. A weapon is no such thing: it lies on its side, as long as it is, and
+## nobody has it until they bend down for it.
 func _things() -> void:
+	var all = world.loose_things()
+	if all == null:
+		# (the simulation is in the middle of a thought: everything is where it was)
+		return
 	var here := {}
-	for e in world.loose_things():
-		here[e["id"]] = true
-		if _loose.has(e["id"]):
-			_loose[e["id"]]["to"] = e["at"]
+	for e: Dictionary in all:
+		var k: int = e["id"]
+		here[k] = true
+		var q: Dictionary = _loose.get(k, {})
+		if not q.is_empty():
+			q["to"] = e["at"]
+			if e.has("pose"):
+				q["pose"] = e["pose"]
+				q["rest"] = e["rest"]
+				if q["node"] == null:
+					_put(q, e)
+				elif (Engine.get_process_frames() + k) % 40 < 2:
+					_glint(q)
+			continue
+		if e.has("pose"):
+			q = {"node": null, "at": e["at"], "to": e["at"], "pose": e["pose"], "rest": e["rest"], "was": e["pose"], "roll": 0.0 if e["rest"] else 1.0}
+			_loose[k] = q
+			_put(q, e)
 			continue
 		var m := MeshInstance3D.new()
 		m.mesh = world.item_mesh(e["item"])
@@ -268,16 +263,56 @@ func _things() -> void:
 		var big := m.mesh.get_aabb().get_longest_axis_size()
 		m.scale = Vector3.ONE * (0.30 / maxf(big, 0.30))
 		m.set_instance_shader_parameter("cell_light", world.light_at(e["at"]))
-		_loose[e["id"]] = {"node": m, "at": e["at"], "to": e["at"]}
+		_loose[k] = {"node": m, "at": e["at"], "to": e["at"]}
 	for k in _loose.keys():
 		if not here.has(k):
-			_loose[k]["node"].queue_free()
+			if _loose[k]["node"] != null:
+				_loose[k]["node"].queue_free()
 			_loose.erase(k)
+
+
+## The weapon itself, as soon as the gunsmith has finished it.
+func _put(q: Dictionary, e: Dictionary) -> void:
+	var mesh = world.arm_mesh(e["look"])
+	if mesh == null:
+		return
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	add_child(m)
+	q["node"] = m
+	m.global_transform = q["was"]
+	_glint(q)
+
+
+## The light it lies in. (Weapons are lit as people are, and lamps would make them brighter than the floor.)
+func _glint(q: Dictionary) -> void:
+	var l: Vector4 = world.light_at(q["to"] + Vector3(0, 0.25, 0))
+	var lamp := func(v: float) -> float: return 0.9 * v / (3.4 - 2.4 * v)
+	q["node"].set_instance_shader_parameter("cell_light", Vector4(lamp.call(l.x), lamp.call(l.y), lamp.call(l.z), l.w))
+
+
+## Falling, it turns over; lying, it lies.
+func _lie(q: Dictionary, dt: float) -> void:
+	if q["node"] == null:
+		return
+	var k := 1.0 - exp(-dt * 18.0)
+	q["was"] = (q["was"] as Transform3D).interpolate_with(q["pose"], k)
+	q["roll"] = move_toward(q["roll"], 0.0 if q["rest"] else 1.0, dt * (7.0 if q["rest"] else 3.0))
+	var at: Transform3D = q["was"]
+	if q["roll"] > 0.0:
+		q["turn"] = float(q.get("turn", 0.0)) + dt * 7.0 * q["roll"]
+		# (about its own middle, and not about its grip)
+		var mid: Vector3 = at * q["node"].mesh.get_aabb().get_center()
+		var spin := Basis(Vector3(0.36, 0.1, 0.93).normalized(), sin(q["turn"]) * 0.9 * q["roll"])
+		at = Transform3D(Basis.IDENTITY, mid) * Transform3D(spin, Vector3.ZERO) * Transform3D(Basis.IDENTITY, -mid) * at
+	q["node"].global_transform = at
 
 
 ## Ropes are rows of short rods; chains the same, with every other link turned.
 func _ropes() -> void:
-	var all: Array = world.ropes()
+	var all = world.ropes()
+	if all == null:
+		return
 	var n := [0, 0]
 	for r in all:
 		n[1 if r["chain"] else 0] += r["pts"].size() - 1 + r["tails"].size() / 2 * TAIL

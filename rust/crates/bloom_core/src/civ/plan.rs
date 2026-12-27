@@ -6,7 +6,7 @@ use super::shell::*;
 use super::style::*;
 use super::{rooms, special, ways};
 use crate::color::Rgb;
-use crate::rng::Rng;
+use crate::rng::{hash, Rng};
 use crate::world::block::*;
 use crate::world::props::p;
 use crate::world::tex;
@@ -77,8 +77,26 @@ pub fn footprint(o: &Order) -> (i32, i32) {
     (w + m[1] + m[3], d + m[0] + m[2])
 }
 
+/// Did whoever built this lay one of theirs to rest in it, with what they had carried? In every great house of the
+/// oldest cities, and in some of the others. (What lies there: `life/armoury.rs`.)
+pub fn bier(o: &Order) -> bool {
+    o.look == ELDER && (ARCHES[o.arch as usize].cat == Cat::Mega || indoors(o) && hash(o.seed, &[0xB1E2]) % 5 == 0)
+}
+/// Is there a box under what is left of the roof that nobody has been back for? (A house that people live in is never
+/// let go so far: `council`.)
+pub fn strongbox(o: &Order) -> bool {
+    o.look != ELDER && o.wear > 48 && indoors(o) && (matches!(kin(o.arch), super::arch::ARMS | BARRACKS | WATCH_HOUSE | BANK) || hash(o.seed, &[0x5B0C]) % 4 == 0)
+}
+fn indoors(o: &Order) -> bool {
+    let a = &ARCHES[o.arch as usize];
+    !matches!(a.cat, Cat::Farm | Cat::Husk | Cat::Mega) && (a.mass[0] != Mass::Special || matches!(o.arch, CATHEDRAL | PAGODA))
+}
+
 pub fn build(o: &Order) -> Plan {
     let mut p = raise(o);
+    // (where it stands is settled while there are still rooms to choose from)
+    let left = if bier(o) { Some(p::BIER) } else if strongbox(o) { Some(p::STRONGBOX) } else { None };
+    let left = left.map(|k| (k, inmost(&p.c)));
     if o.wear > 0 {
         super::wear::age(&mut p.c, o);
         if o.wear > 45 {
@@ -88,7 +106,44 @@ pub fn build(o: &Order) -> Plan {
             p.bulk.iter_mut().for_each(|b| { b.hi[1] = b.lo[1] + (((b.hi[1] - b.lo[1]) as f32 * k) as i32).max(1); b.windows = false; });
         }
     }
+    if let Some((k, at)) = left {
+        set_down(&mut p.c, o, k, at);
+    }
     p
+}
+
+/// Somewhere to stand, as near as can be to the middle of the largest room on the ground, or of the plot, where there
+/// is no saying what is a room.
+fn inmost(c: &Canvas) -> (i32, i32, i32) {
+    let low = c.rooms.iter().map(|r| r.y).filter(|y| *y > 0).min().unwrap_or(1);
+    let large = c.rooms.iter().filter(|r| r.y == low && r.x1 - r.x0 >= 2 && r.z1 - r.z0 >= 2).max_by_key(|r| ((r.x1 - r.x0) * (r.z1 - r.z0), -r.x0, -r.z0));
+    let (x, y, z) = large.map_or((c.w / 2, 1, c.d / 2), |r| ((r.x0 + r.x1) / 2, r.y, (r.z0 + r.z1) / 2));
+    let free = |x: i32, y: i32, z: i32| round_about(x, z).all(|(a, b)| (y..y + 3).all(|q| matches!(c.get(a, q, b), AIR | KEEP)) && (c.is_solid(a, y - 1, b) || y == 1 && c.get(a, 0, b) == KEEP));
+    let at = |n: i32| (-n..=n).flat_map(move |b| (-n..=n).filter(move |a| a.abs().max(b.abs()) == n).map(move |a| (x + a, z + b)));
+    (0..c.w.max(c.d) / 2 - 2).flat_map(at).filter(|q| q.0 > 1 && q.1 > 1 && q.0 < c.w - 2 && q.1 < c.d - 2).find_map(|(a, b)| (y..y + 4).find(|q| free(a, *q, b)).map(|q| (a, q, b))).unwrap_or((x, y, z))
+}
+fn round_about(x: i32, z: i32) -> impl Iterator<Item = (i32, i32)> {
+    (-1..=1).flat_map(move |b| (-1..=1).map(move |a| (x + a, z + b)))
+}
+/// Somebody cleared the rubble from round it once, or it has kept it off itself.
+fn set_down(c: &mut Canvas, o: &Order, k: u16, (x, mut y, z): (i32, i32, i32)) {
+    // (where the floor has gone, it has gone with it)
+    while y > 1 && !round_about(x, z).any(|(a, b)| c.is_solid(a, y - 1, b)) {
+        y -= 1;
+    }
+    for (a, b) in round_about(x, z) {
+        for q in y..y + 3 {
+            if c.get(a, q, b) != KEEP {
+                c.put(a, q, b, AIR);
+            }
+        }
+        if !c.is_solid(a, y - 1, b) && (y > 1 || c.get(a, 0, b) == AIR) {
+            c.put(a, y - 1, b, if k == p::BIER { BLACK_MARBLE } else { COBBLE });
+        }
+    }
+    c.props.retain(|q| (q.pos[0] - x as f32 - 0.5).abs().max((q.pos[2] - z as f32 - 0.5).abs()) > 1.6 || (q.pos[1] - y as f32).abs() > 3.0);
+    let s = hash(o.seed, &[k as i64]);
+    c.prop(k, x as f32 + 0.5, y as f32, z as f32 + 0.5, (s % 4) as f32, o.culture, o.tier, (s >> 32) as u32);
 }
 
 /// As it was on the day it was finished.
@@ -945,5 +1000,42 @@ fn escape(l: &mut Lot) {
         for h in 1..=2 {
             l.c.put(x, y + h, z, AIR);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Where somebody was laid to rest, or hid what they had, there is a floor to stand on and room to stoop; and in
+    /// a house that people live in there is neither.
+    #[test]
+    fn what_was_left_behind_stands_free() {
+        let mut n = [0; 2];
+        for a in 0..crate::civ::arch::COUNT as u16 {
+            let q = &ARCHES[a as usize];
+            let Some(culture) = (0..9u8).find(|c| builds(*c, a)) else { continue };
+            for seed in 0..5u64 {
+                for (look, wear) in [(ELDER, 66 + seed as u8 * 3), (0, 50 + seed as u8 * 9), (0, 30)] {
+                    let o = Order { arch: a, culture, tier: q.tier.1.min(3).max(q.tier.0), seed: 71 + seed, attached: [false; 4], w: 0, d: 0, look, wear };
+                    let want = bier(&o) as usize + strongbox(&o) as usize;
+                    assert!(want < 2 && (wear > 48 || want == 0));
+                    if want == 0 {
+                        continue;
+                    }
+                    let p = build(&o);
+                    let v: Vec<_> = p.c.props.iter().filter(|q| matches!(q.kind, p::BIER | p::STRONGBOX)).collect();
+                    assert_eq!(v.len(), 1, "{}", q.name);
+                    n[(v[0].kind == p::BIER) as usize] += 1;
+                    let (x, y, z) = (v[0].pos[0].floor() as i32, v[0].pos[1] as i32, v[0].pos[2].floor() as i32);
+                    for (a, b) in round_about(x, z) {
+                        assert!((y..y + 2).all(|h| matches!(p.c.get(a, h, b), AIR | KEEP)), "{}: something is on top of it", q.name);
+                        assert!(p.c.is_solid(a, y - 1, b) || y == 1, "{}: it hangs in the air at {y}", q.name);
+                    }
+                }
+            }
+        }
+        eprintln!("{} boxes, {} biers", n[0], n[1]);
+        assert!(n[0] > 30 && n[1] > 20);
     }
 }

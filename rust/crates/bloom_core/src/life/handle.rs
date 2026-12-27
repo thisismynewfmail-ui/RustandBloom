@@ -6,6 +6,7 @@
 //! with what there is to see; what one reads off it, or notices in it, is in `closely.rs`.
 //! Whatever is going (a tap, a drawer, a wheel) looks it, and stops by itself: `Stage::going`.
 
+use super::tidings::Tone;
 use super::hands::*;
 use super::item::{self, *};
 use super::med::Part;
@@ -460,7 +461,7 @@ impl Stage {
         let theirs = self.whose(q) != 0;
         if d.carry {
             v.push(if theirs { Verb::Steal } else { Verb::Take });
-        } else if !theirs {
+        } else if !theirs && !matches!(q.kind, p::WELL | p::FOUNTAIN) {
             v.push(Verb::Take);
         }
         v
@@ -653,7 +654,7 @@ impl Stage {
             Verb::Call => {
                 self.enjoy(q);
                 self.hear(sound, at, 0.4);
-                self.events.push(Event::Toast(if q.kind == p::TELEGRAPH { "The key is warm. Somebody has only just stopped." } else { "A dial tone, and under it, very faintly, counting." }.into()));
+                self.events.push(Event::Toast(Tone::Omen, if q.kind == p::TELEGRAPH { "The key is warm. Somebody has only just stopped." } else { "A dial tone, and under it, very faintly, counting." }.into()));
                 Then::OpenPhone
             }
             Verb::Buy => self.buy(q, at),
@@ -700,7 +701,7 @@ impl Stage {
                 self.nook = Some((q.kind, q.pos.into()));
                 self.me().need.add("safety", 0.08);
                 self.hear("leaves", at, 0.4);
-                self.events.push(Event::Toast(format!("Inside the {}, nobody would know.", d.name)));
+                self.events.push(Event::Toast(Tone::Word, format!("Inside the {}, nobody would know.", d.name)));
                 Then::SitAt { at: q.pos.into(), yaw: q.yaw, h: 0.3 }
             }
             Verb::Wear => self.try_on(q, at),
@@ -719,7 +720,7 @@ impl Stage {
                 self.refill(q, 1.0);
                 self.me().need.add("purpose", 0.02);
                 self.hear("rattle", at, 0.5);
-                Then::Say(format!("Good riddance to {}.", item::some(1, &s.name())))
+                Then::Say(format!("Good riddance to {}.", Stack { n: 1, ..s }.said()))
             }
             Verb::Rummage => self.rummage(q, at),
             Verb::Post => self.post(at),
@@ -771,7 +772,7 @@ impl Stage {
                     let (mut r, m) = (self.rng.fork("trap"), self.me());
                     let ph = m.pheno();
                     m.body.strike(Part::HandR, How::Blunt, 5.0, 0.0, &ph.med, &mut r);
-                    self.events.push(Event::Hurt { part: Part::HandR, force: 0.2 });
+                    self.events.push(Event::Hurt { part: Part::HandR, force: 0.2, how: How::Blunt });
                     return say("It has you by the finger. It is a very good trap.");
                 }
                 Then::Nothing
@@ -1305,7 +1306,7 @@ impl Stage {
             if cut {
                 let ph = m.pheno();
                 m.body.strike(Part::HandR, How::Edge, 7.0, 0.0, &ph.med, &mut r);
-                self.events.push(Event::Hurt { part: Part::HandR, force: 0.25 });
+                self.events.push(Event::Hurt { part: Part::HandR, force: 0.25, how: How::Edge });
             }
             if owner != 0 {
                 self.caught(owner, d.value);
@@ -1809,7 +1810,7 @@ pub mod tests {
         st.at.insert(id, st.live.len() - 1);
         st.events.clear();
         st.enact(Verb::Steal, &aim(&q));
-        assert!(st.events.iter().any(|e| matches!(e, Event::Toast(t) if t.contains("saw that"))));
+        assert!(st.events.iter().any(|e| matches!(e, Event::Toast(_, t) if t.contains("saw that"))));
         let s = st.me().bag.iter().find(|s| s.id == goods(p::GOBLET)).cloned().expect("in the bag");
         assert_eq!(s.owner, owner);
         // it is as gilt as it was, on another table
@@ -1819,7 +1820,7 @@ pub mod tests {
         let v = stand(&mut st, p::VASE, at, 1.0);
         st.events.clear();
         st.knock(&aim(&v));
-        assert!(st.events.iter().any(|e| matches!(e, Event::Toast(t) if t.contains("saw that"))));
+        assert!(st.events.iter().any(|e| matches!(e, Event::Toast(_, t) if t.contains("saw that"))));
         // and nobody minds what one brought oneself
         st.give(Stack::new(goods(p::BOOK), 1));
         let slot = st.me().bag.find(|s| s.id == goods(p::BOOK)).expect("a book");

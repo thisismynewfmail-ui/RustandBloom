@@ -35,7 +35,8 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [genes, bodies, clothes and faces](systems/bodies.md) ·
 [animation](systems/animation.md) ·
 [skirts, robes and capes](systems/cloth.md) ·
-[wounds, sickness and fighting](systems/health-and-fighting.md)
+[wounds, sickness and fighting](systems/health-and-fighting.md) ·
+[weapons: who makes them, who holds them, what they do](systems/weapons.md)
 
 **The world**
 [blocks, land, light and weather](systems/world.md) ·
@@ -54,10 +55,12 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 **The player**
 [the map, and getting about](systems/map.md) ·
 [items, hands and crafting](systems/items-and-hands.md) ·
+[keeping yourself: warmth, rest, fear, fevers and pay](systems/keeping-yourself.md) ·
+[what the player is told: news, blows, omens, names](systems/tidings.md) ·
+[creative mode, capsules, the switches and the overseer's view](systems/creative-and-switches.md) ·
 [furniture, goods and what they are for](systems/props.md) ·
-[creative mode, capsules and the switches](systems/creative-and-switches.md) ·
 [the collar, the chain and ropes](systems/collar-and-chain.md) ·
-[how the interface looks: metal, glass and pictograms](systems/interface.md) ·
+[how the interface looks: the page, metal, glass and icons](systems/interface.md) ·
 [screens, keys, sounds and the bridge to the engine](systems/screens-and-bridge.md)
 
 ## How each page is laid out

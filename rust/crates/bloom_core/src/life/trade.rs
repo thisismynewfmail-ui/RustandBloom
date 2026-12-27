@@ -1,8 +1,9 @@
 //! The carters' round. What farms and workshops have over goes to market, and shops fill
 //! their shelves from it. And the rest of a town's money: who pays whom, and for what.
 
+use super::armoury;
 use super::folk::{self, CULTURE_TAG};
-use super::item::{self, Stack, What};
+use super::item::{self, Stack};
 use super::person::PLAYER;
 use super::society::Society;
 use crate::body::wardrobe::{self, Garment, Slot};
@@ -37,6 +38,17 @@ pub fn fee(a: u16) -> f32 {
 fn usual(a: u16) -> &'static [(u16, u16)] {
     static M: OnceLock<Vec<Vec<(u16, u16)>>> = OnceLock::new();
     &M.get_or_init(|| (0..ARCHES.len() as u16).map(|a| folk::wares(a).iter().filter_map(|(n, k)| Some((item::by_name(n)?, *k))).collect()).collect())[a as usize]
+}
+
+/// The same for one in particular: with whatever goes into the weapons that stand there.
+fn usual_here(f: &folk::Firm) -> Vec<(u16, u16)> {
+    let mut v = usual(f.trade).to_vec();
+    for (id, n) in armoury::rounds(f) {
+        if !v.iter().any(|x| x.0 == id) {
+            v.push((id, n));
+        }
+    }
+    v
 }
 
 /// Clothes for a rail: one outfit's worth, fresh from the needle, less what a cobbler does
@@ -76,6 +88,8 @@ impl Society {
         let n = land.towns[ti].lots.len() as u16;
         let t = &mut self.towns[ti];
         let (m, purse) = (&mut t.market, &mut t.treasury);
+        // weapons are not poured into a sack with others of the kind: each is one, and goes from hand to hand
+        let mut arms: Vec<(u16, Stack)> = vec![];
         // first everybody loads what they have too much of
         for li in 0..n {
             let Some(f) = self.lots.get_mut(&(ti as u16, li)) else { continue };
@@ -83,11 +97,15 @@ impl Society {
             if f.staff.is_empty() || home && f.owner == PLAYER {
                 continue;
             }
-            let mut ids: Vec<u16> = f.stock.iter().filter(|s| s.wear.is_none()).map(|s| s.id).collect();
+            if f.owner != PLAYER {
+                armoury::to_spare(li, f, land.towns[ti].lots[li as usize].order.tier, &mut arms);
+            }
+            let mut ids: Vec<u16> = f.stock.iter().filter(|s| s.wear.is_none() && s.piece.is_none()).map(|s| s.id).collect();
             ids.sort_unstable();
             ids.dedup();
+            let here = if home { vec![] } else { usual_here(f) };
             for id in ids {
-                let u = usual(f.trade).iter().find(|x| x.0 == id).map_or(0, |x| x.1);
+                let u = here.iter().find(|x| x.0 == id).map_or(0, |x| x.1);
                 if u == 0 && f.owner == PLAYER {
                     continue; // whatever that is doing there, it is not for sale
                 }
@@ -110,19 +128,19 @@ impl Society {
             if f.staff.is_empty() && f.owner == 0 || ARCHES[f.trade as usize].cat == Cat::Home {
                 continue;
             }
-            for (id, u) in usual(f.trade) {
-                let have = f.stock.count(*id) as u16;
+            for (id, u) in usual_here(f) {
+                let have = f.stock.count(id) as u16;
                 if have * 3 >= u * 2 {
                     continue;
                 }
-                let g = m.good(*id);
+                let g = m.good(id);
                 let price = g.price * 0.85;
                 g.want += (u - have) as f32 * 0.1;
                 let town = civic(f.trade);
                 let k = (u - have).min(g.stock as u16).min((if town { *purse * 0.05 } else { f.coins * 0.35 } / price.max(0.01)) as u16);
                 if k > 0 {
                     g.stock -= k as f32;
-                    f.stock.give(*id, k);
+                    f.stock.give(id, k);
                     if town {
                         *purse -= price * k as f32;
                     } else {
@@ -141,16 +159,19 @@ impl Society {
                     }
                 }
             }
-            if f.trade == ARMS && f.stock.iter().filter(|s| matches!(s.def().kind, What::Weapon(_))).count() < 5 {
-                for i in folk::arms_for(s.culture, super::person::Role::Guard, &mut self.rng) {
-                    let k = if matches!(item::def(*i).kind, What::Ammo) { 20 } else { 1 };
-                    let cost = item::def(*i).value * 0.7 * k as f32;
-                    if cost < f.coins * 0.5 {
-                        f.stock.give(*i, k);
-                        f.coins -= cost;
-                        f.paid += cost;
-                    }
+            let order = &land.towns[ti].lots[li as usize].order;
+            let owed = armoury::restock(self.seed, (ti as u16, li), f, m, purse, &mut arms, &mut self.pack, order.culture, order.tier);
+            for (maker, bill) in owed {
+                if let Some(f) = self.lots.get_mut(&(ti as u16, maker)) {
+                    f.coins += bill;
+                    f.took += bill;
                 }
+            }
+        }
+        let mut took = 0;
+        for (li, s) in arms {
+            if let Some(f) = self.lots.get_mut(&(ti as u16, li)) {
+                armoury::off_their_hands(f, m, s, &mut self.pack, &mut took);
             }
         }
     }

@@ -5,11 +5,12 @@
 `world/chunk.rs` (storage), `world/light.rs`, `world/lit.rs` (light on whatever moves), `world/tread.rs` (footprints),
 `world/mesh.rs`, `world/far.rs` (the horizon), `world/tex.rs` (textures, with `world/tex/build.rs` for what is built,
 `world/tex/wild.rs` for what grows and `world/tex/run.rs` for what runs, creeps and cracks through it), `world/props.rs`
-(furniture), `world/things.rs` (things in the hand), `world/weather.rs`, `world/scene.rs` (behind the title),
-`world/glyph.rs` and `world/plate.rs` (the interface), `noise.rs`, `rng.rs`, `time.rs`. On screen:
-`bloom_godot/src/terrain.rs`, `bloom_godot/src/sky.rs`, and the shaders `godot/shaders/light.gdshaderinc`,
-`godot/shaders/voxel.gdshaderinc`, `godot/shaders/far.gdshader`, `godot/shaders/sky.gdshader`,
-`godot/shaders/clouds.gdshader`, `godot/shaders/fall.gdshader`.
+(furniture), `world/things.rs` (things in the hand), `world/weather.rs`, `world/scene.rs` (behind the title), `world/chart.rs`
+(maps), `world/glyph.rs`, `world/emblem.rs` and `world/plate.rs` ([the interface](interface.md)), `noise.rs`, `rng.rs`, `time.rs`.
+On screen: `bloom_godot/src/terrain.rs`, `bloom_godot/src/sky.rs`, and the shaders `godot/shaders/light.gdshaderinc`,
+`godot/shaders/voxel.gdshaderinc` (what all blocks share), `godot/shaders/voxel_solid.gdshaderinc`, `godot/shaders/far.gdshader`,
+`godot/shaders/sky.gdshader`, `godot/shaders/clouds.gdshader`, `godot/shaders/fall.gdshader`. With the roofs off, solid blocks are
+drawn by `godot/shaders/voxel_open.gdshader`: [the overseer's view](creative-and-switches.md).
 
 ## The idea
 
@@ -49,7 +50,8 @@ part of their picture on every block, so a hillside does not repeat.
 A `Wonder` has a kind (`Sight`), a place, a reach, a seed and a name. `Map::sights` finds the ones that touch a rectangle,
 `Map::sight_at` says whether a spot belongs to one: nothing is planted, laid or built there. `stamp` sets the part that
 falls in a column; `outline` is the same thing in a few boxes for the horizon. A `Cavern` is a hall under the ground with
-a passage that can be walked, and a test walks it.
+a passage that can be walked, and a test walks it. What stands in one that can be opened (the black glass in a crater, a
+box in a carcass) `Wonder::holders` says, and what is in it `Society::out_there` in `life/armoury.rs`.
 
 ## Under the ground
 
@@ -116,6 +118,14 @@ middle of a town 600 to 1000 and 3 to 5 million. Lying snow adds between a third
 town is the picture to try a slow machine with. A column is made in about 6 ms and lit in 2, a busy section meshed in 7, none
 of it on the main thread.
 
+## The hour and the season
+
+`Clock` in `time.rs` is one number, the minutes since the year nought. The hour, the date and everybody's age are reckoned
+from it. The season is a number beside it, 0 in the middle of spring and 3 in the middle of winter, and whatever goes by
+the season asks for that one (`Clock::season`): the height of the sun, the weather, what a field yields, fevers. So a
+season can be held, or the seasons can go round faster than the calendar has them (`Clock::race`), and nobody grows older
+for it.
+
 ## Changing the ground
 
 Always `space::put(&store, x, y, z, state)` and then `stage.changed((x, y, z))`. The first writes it and marks the column
@@ -151,6 +161,8 @@ as somebody's; the second tells the mesher, the pathfinder, the water and the pe
   The shaders read it with `textureLod(.., 0.0)`, and only of pictures where something shines (`tex::SPARK`).
 * take slopes of a place in the world (`dFdx(wpos)`). Thirty kilometres from the corner of the map it is known to two
   millimetres, and close to a wall that is noise. Take them of the place as seen from the eye (`VERTEX`), and turn them.
+* change how solid blocks look in `godot/shaders/voxel_solid.gdshader`. What they look like is in the `.gdshaderinc` of
+  the same name, so that they look the same with the roofs off.
 
 ## Tests
 

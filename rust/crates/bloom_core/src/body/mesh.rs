@@ -149,13 +149,22 @@ impl Builder {
     /// All six faces sample the same `uv` rectangle offset per face.
     #[allow(clippy::too_many_arguments)]
     pub fn slab(&mut self, c: Vec3, size: Vec3, rot: Quat, taper: Vec2, uv: Vec2, col: [u8; 4], w: &dyn Fn(Vec3) -> W) {
+        self.block(c, size, rot, taper, uv, size.into(), col, w);
+    }
+    /// The same, cut from a swatch of cloth: a piece that is larger than the swatch has it
+    /// stretched over itself, and shows nothing of the one beside it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn cut(&mut self, c: Vec3, size: Vec3, rot: Quat, taper: Vec2, uv: Vec2, col: [u8; 4], w: &dyn Fn(Vec3) -> W) {
+        self.block(c, size, rot, taper, uv, size.min(Vec3::splat(7.0)).into(), col, w);
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn block(&mut self, c: Vec3, size: Vec3, rot: Quat, taper: Vec2, uv: Vec2, (sx, sy, sz): (f32, f32, f32), col: [u8; 4], w: &dyn Fn(Vec3) -> W) {
         let h = size * 0.5;
         let p = |x: f32, y: f32, z: f32| {
             let t = if y < 0.0 { taper } else { Vec2::ONE };
             c + rot * Vec3::new(x * h.x * t.x, y * h.y, z * h.z * t.y)
         };
         let mk = |q: Vec3, u: f32, v: f32| V { p: q, uv: uv + Vec2::new(u, v), w: w(q), c: col };
-        let (sx, sy, sz) = (size.x, size.y, size.z);
         // front -z
         self.quad(mk(p(1., 1., -1.), 0., 0.), mk(p(1., -1., -1.), 0., sy), mk(p(-1., -1., -1.), sx, sy), mk(p(-1., 1., -1.), sx, 0.));
         // back +z

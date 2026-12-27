@@ -93,7 +93,7 @@ pub fn unwrap(p: Part) -> Unwrap {
         Part::Skirt => SKIRT,
     }
 }
-fn rows_of(p: Part) -> i32 {
+pub fn rows_of(p: Part) -> i32 {
     match p {
         Part::Torso => 20,
         Part::Leg(_) => 26,
@@ -172,6 +172,8 @@ pub struct SkinLook<'a> {
     pub age: f32,
     pub seed: u64,
     pub base: Rgb,
+    /// scars, and what has been pricked into it
+    pub marks: &'a [super::build::Mark],
 }
 
 /// Bare skin plus the base garment that every body has.
@@ -250,6 +252,10 @@ pub fn skin(c: &mut Canvas, k: &SkinLook) {
         c.rect(ox, oy, 13, 13, sk.at(if oy == HEAD_TOP.1 && ox == HEAD_TOP.0 { 3 } else { 2 }));
     }
     swatches(c, Layer::Skin, SWATCH, &Ramp::soft(k.skin), &Ramp::soft(k.base), Rgb::hex(0xFFFFFF));
+
+    for m in k.marks {
+        super::build::mark(c, m);
+    }
 
     // The base garment. Deliberately not a wardrobe item: nothing can remove it.
     let br = Ramp::soft(k.base);
@@ -680,6 +686,11 @@ pub fn garment(c: &mut Canvas, l: Layer, g: &Garment) {
                 }
             }
         });
+    }
+    // what has gone through it since
+    let wet = (0.30 + g.blood * 3.0).min(1.0);
+    for m in &g.torn {
+        super::build::tear(c, l, &super::build::Mark { heal: 1.0 - wet, ..*m });
     }
     if l != Layer::Skin {
         let mut a = k.a;

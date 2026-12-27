@@ -22,6 +22,7 @@ instance uniform vec2 inset = vec2(1.0, 0.0);
 // where feet and wheels have been, eight texels to the metre, going round every 64 metres
 uniform sampler2D tread : filter_linear, repeat_enable, hint_default_black;
 #include "res://shaders/light.gdshaderinc"
+#include "res://shaders/lid.gdshaderinc"
 
 const int GLOW = 1;
 const int GRASS = 2;

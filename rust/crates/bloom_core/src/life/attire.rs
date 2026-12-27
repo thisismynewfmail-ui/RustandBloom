@@ -17,6 +17,7 @@ use super::society::Society;
 use super::space;
 use super::stage::*;
 use super::talk::Topic;
+use super::tidings::Tone;
 use crate::anim::clip::Act;
 use crate::anim::Stance;
 use crate::body::wardrobe::{self, Garment, Slot};
@@ -744,7 +745,7 @@ impl Stage {
             if let Some(old) = self.soc.p_mut(to).wear.put(g) {
                 self.soc.p_mut(to).bag.add(super::item::Stack::garment(old));
             }
-            self.events.push(Event::Toast(format!("{name} puts a {what} round your shoulders.")));
+            self.toast(Tone::Gift, format!("{name} puts a {what} round your shoulders."));
         } else {
             self.soc.p_mut(to).wear.put(g);
         }
@@ -1054,7 +1055,7 @@ impl Stage {
         };
         if let Some(l) = line.filter(|_| self.time > self.yours.seek) {
             self.yours.seek = self.time + 40.0;
-            self.events.push(Event::Toast(l));
+            self.toast(Tone::Word, l);
         }
     }
 

@@ -14,6 +14,7 @@ use super::pen::{Desk, Matter, Page, Paper, Why};
 use super::person::*;
 use super::post::{Leaf, Spot, LEAF};
 use super::stage::*;
+use super::tidings::Tone;
 use crate::civ::arch::{self, *};
 use crate::civ::town::Lot;
 use crate::civ::ward::Quarter;
@@ -205,7 +206,7 @@ impl Stage {
         // (a bill looks like what is on it)
         let fill = if kind == p::BILL { match page.title.as_str() { "WANTED" | "Missing" => 0.9, t if super::inkwell::DECREES.iter().any(|d| d.0 == t) => 0.7, _ if ["music", "evening", "dance", "supper"].iter().any(|w| page.text.contains(w)) => 0.8, _ => 1.0 } } else if kind == p::SCRAWL && self.pale(pos, yaw) { 0.6 } else { 1.0 };
         let q = Prop { id, kind, pos: pos.into(), yaw, culture: l.order.culture, tier: l.order.tier.min(4), seed, fill, owner: 0 };
-        if self.hang(&q) {
+        if self.put_up(&q) {
             if !page.paper.fleeting() && self.soc.leaf_of(seed, kind).is_none() {
                 self.brain.library.keep((seed, kind), page.clone());
             }
@@ -261,7 +262,7 @@ impl Stage {
     }
 
     /// Put it there, without its being anybody's work.
-    fn hang(&mut self, q: &Prop) -> bool {
+    fn put_up(&mut self, q: &Prop) -> bool {
         let (cx, cz) = ((q.pos[0].floor() as i32) >> 5, (q.pos[2].floor() as i32) >> 5);
         let Some(c) = self.store.col(cx, cz) else { return false };
         {
@@ -332,7 +333,7 @@ impl Stage {
             }
             let (h, _) = { let mut r = crate::world::chunk::Reader::new(&self.store); super::space::footing(&mut r, a[0], a[1] + 1.5, a[2]) };
             let q = Prop { id, kind: l.page.paper.prop(), pos: [a[0], h, a[2]], yaw: 0.7, culture: self.soc.p(l.page.by).culture.min(8), tier: 1, seed: LEAF + l.id, fill: 1.0, owner: 0 };
-            if self.hang(&q) {
+            if self.put_up(&q) {
                 self.papers.insert(id, Up { q, label: String::new(), page: l.page.clone(), stale: false });
             }
         }
@@ -376,7 +377,7 @@ impl Stage {
                 let Some(y) = (-2..=1).map(|y| c.1 + y).find(|y| self.store.get(c.0, *y, c.2).is_some_and(passable) && self.store.get(c.0, *y - 1, c.2).is_some_and(|b| !passable(b))) else { continue };
                 let pos = [q.x, y as f32, q.z];
                 let one = Prop { id: box_, kind: p::TRUNK, pos, yaw: u.q.yaw, culture: t.culture.min(8), tier: 1, seed, fill: 1.0, owner: PLAYER };
-                if !self.hang(&one) {
+                if !self.put_up(&one) {
                     return;
                 }
                 let cell = (pos[0].floor() as i32, y, pos[2].floor() as i32);
@@ -417,7 +418,7 @@ impl Stage {
             l.read = true;
         }
         for t in self.soc.learn_from(g) {
-            self.events.push(Event::Toast(t));
+            self.toast(Tone::Word, t);
         }
     }
 
@@ -437,7 +438,7 @@ impl Stage {
                 let me = self.me();
                 me.need.add("company", 0.12);
                 for t in self.soc.learn_from(&l.page) {
-                    self.events.push(Event::Toast(t));
+                    self.toast(Tone::Word, t);
                 }
                 // and whoever asked one to supper is expecting one
                 if l.page.by > PLAYER {
@@ -452,7 +453,7 @@ impl Stage {
                 }
                 self.brain.library.read.insert((LEAF + id, l.page.paper.prop()));
                 for t in self.soc.learn_from(&l.page) {
-                    self.events.push(Event::Toast(t));
+                    self.toast(Tone::Word, t);
                 }
                 Some(l.page)
             }
@@ -617,7 +618,7 @@ mod tests {
         assert!(u.page.text.contains(&k.truth), "{}", u.page.text);
         let g = st.written_on(&u.q);
         st.have_read(u.q.seed, &g);
-        assert!(st.soc.truths.contains(&ti) && st.events.iter().any(|e| matches!(e, Event::Toast(t) if t.contains("what became of"))));
+        assert!(st.soc.truths.contains(&ti) && st.events.iter().any(|e| matches!(e, Event::Toast(_, t) if t.contains("what became of"))));
         let b = st.papers.values().find(|u| u.q.kind == p::TRUNK).expect("a box").q.clone();
         let Then::OpenBox(at) = st.enact(super::super::hands::Verb::Store, &super::super::hands::Aim::Prop { prop: Box::new(b.clone()), at: b.pos.into(), dist: 1.0 }) else { panic!("it opens") };
         assert!(st.open_box(at).iter().any(|s| s.id == COIN) && st.open_box(at).iter().any(|s| s.text.is_some()));

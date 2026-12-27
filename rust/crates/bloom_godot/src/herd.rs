@@ -147,6 +147,15 @@ pub struct Herd {
 }
 
 impl Herd {
+    /// An animal or a machine as one long barrel, for whatever runs over its hide.
+    pub fn barrel(&self, id: bloom_core::life::person::Id) -> Option<bloom_core::anim::links::Round> {
+        let d = self.dolls.get(&id)?;
+        let q = kind(d.now.kind);
+        let (wide, high) = (q.size[0] * d.now.size, q.size[1] * d.now.size);
+        let ahead = bloom_core::life::live::dir_of(d.now.yaw) * (high * 0.42).max(wide * 0.5);
+        let mid = d.pos + Vec3::Y * high * if d.now.urge == Urge::Dead { 0.25 } else { 0.62 };
+        Some(bloom_core::anim::links::Round { a: mid - ahead, b: mid + ahead, r: wide * 0.42, vel: d.now.vel })
+    }
     pub fn hear(&mut self, v: Vec<Shape>) {
         let (v, alive): (Vec<Shape>, Vec<Shape>) = v.into_iter().partition(|s| kind(s.kind).machine);
         self.flocks.hear(alive, self.clock);

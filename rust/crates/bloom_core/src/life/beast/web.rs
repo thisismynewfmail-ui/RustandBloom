@@ -436,12 +436,12 @@ impl Stage {
             }
             let many = r.int(q.herd.0, q.herd.1).min(*room);
             let mid = if water && !wet.is_empty() { *r.pick(&wet) } else { Vec3::new(x + r.range(-19.0, 19.0), 0.0, z + r.range(-19.0, 19.0)) };
-            *room -= self.company(kd, mid, many, &mut r, up, season, water);
+            *room -= self.band(kd, mid, many, &mut r, up, season, water);
         }
     }
 
     /// A herd, a pack, a pair: whoever goes about together, with their young if it is the time for that.
-    pub(super) fn company(&mut self, kd: u8, mid: Vec3, many: i32, r: &mut Rng, up: bool, season: f32, water: bool) -> i32 {
+    pub(super) fn band(&mut self, kd: u8, mid: Vec3, many: i32, r: &mut Rng, up: bool, season: f32, water: bool) -> i32 {
         let (n, q) = (nature(kd), kind(kd));
         let seed = r.next_u64();
         let store = self.store.clone();

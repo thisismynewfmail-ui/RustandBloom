@@ -94,6 +94,8 @@ pub enum Deed {
     Robbed,
     /// drove something of theirs into the ground, or something else into it
     Wrecked,
+    /// held a weapon on somebody
+    Menaced,
     /// was seen about in what one does not go about in
     Exposed,
     /// wore a uniform that was not theirs to wear
@@ -127,6 +129,7 @@ impl Deed {
             Deed::Seized => (-0.9, 0.95),
             Deed::Robbed => (-0.6, 0.7),
             Deed::Wrecked => (-0.35, 0.45),
+            Deed::Menaced => (-0.45, 0.6),
             Deed::Escaped => (0.0, 0.8),
             Deed::Told => (-0.05, 0.2),
             Deed::Exposed => (0.0, 0.55),
@@ -142,8 +145,8 @@ impl Deed {
             Deed::Died => "buried", Deed::Worked => "worked beside", Deed::Fired => "dismissed", Deed::Built => "built something for", Deed::Found => "found", Deed::Arrested => "arrested",
             Deed::Fled => "ran from", Deed::Fought => "fought", Deed::Won => "beat", Deed::Lost => "lost to", Deed::Vanished => "was the last to see", Deed::Machine => "saw a machine take",
             Deed::Exposed => "was seen in the wrong clothes by", Deed::Posed => "wore the uniform of", Deed::Trespass => "broke in on", Deed::Begged => "begged from", Deed::Danced => "danced with", Deed::Prayed => "prayed for", Deed::Drunk => "drank with", Deed::Confided => "confided in",
-            Deed::Lied => "lied to", Deed::Joined => "went off with", Deed::Paid => "paid", Deed::Praised => "praised", Deed::Shocked => "used a baton on", Deed::Explored => "explored with",
-            Deed::Wonder => "marvelled with", Deed::Nightmare => "dreamed of", Deed::Seized => "held captive", Deed::Escaped => "got away from", Deed::Told => "told the watch about", Deed::Wrecked => "drove into something belonging to", Deed::Robbed => "robbed", Deed::Beast => "met a beast with",
+            Deed::Lied => "lied to", Deed::Joined => "went off with", Deed::Paid => "paid", Deed::Praised => "praised", Deed::Shocked => "put a current through", Deed::Explored => "explored with",
+            Deed::Wonder => "marvelled with", Deed::Nightmare => "dreamed of", Deed::Seized => "held captive", Deed::Escaped => "got away from", Deed::Told => "told the watch about", Deed::Menaced => "pointed a weapon at", Deed::Wrecked => "drove into something belonging to", Deed::Robbed => "robbed", Deed::Beast => "met a beast with",
         }
     }
 }
@@ -468,6 +471,9 @@ pub struct Person {
     /// when they are wanted at work, when that is not simply as their trade usually has it (`hours`)
     #[serde(skip)]
     pub rota: Option<super::hours::Rota>,
+    /// what they know of weapons, and what they cannot forget about one
+    #[serde(default, skip_serializing_if = "super::arms::Lore::is_none")]
+    pub lore: super::arms::Lore,
     #[serde(skip)]
     pub pheno: Option<Arc<Pheno>>,
 }
@@ -485,6 +491,21 @@ impl Person {
     }
     pub fn adult(&self, c: &Clock) -> bool {
         self.age(c) >= 18.0
+    }
+    /// What somebody who has never met them would call them: by their trade, or if they have none,
+    /// by how they look.
+    pub fn stranger(&self, c: &Clock) -> &'static str {
+        if !matches!(self.role, Role::None | Role::Stock) {
+            return self.role.title();
+        }
+        let (him, her) = match self.age(c) as i32 {
+            ..=12 => ("child", "child"),
+            13..=17 => ("boy", "girl"),
+            18..=34 => ("young man", "young woman"),
+            35..=61 => ("man", "woman"),
+            _ => ("old man", "old woman"),
+        };
+        if self.male { him } else { her }
     }
     /// Free to go, and not afraid: a person whose yes would mean something.
     pub fn at_ease_with(&self, who: Id) -> bool {
@@ -580,7 +601,10 @@ impl Person {
     }
     /// 0 destitute .. 4 rich, from what they own.
     pub fn class(&self) -> u8 {
-        let w = self.coins + self.bag.worth() * 0.3;
+        // (a rifle does not make a rich man of a guard, however good it is. And this is asked all day long: near
+        // enough will do)
+        let goods: f32 = self.bag.iter().map(|s| match &s.piece { Some(p) => super::arms::rough_worth(p).min(60.0), None => s.value() * s.n as f32 }).sum();
+        let w = self.coins + goods * 0.3;
         if w < 12.0 { 0 } else if w < 60.0 { 1 } else if w < 240.0 { 2 } else if w < 900.0 { 3 } else { 4 }
     }
     pub fn look(&mut self, c: &Clock) -> PersonLook {
@@ -626,7 +650,7 @@ impl Person {
     pub fn look_key(&self) -> u64 {
         let mut k = self.body.look_key() ^ self.genome.dev;
         for g in &self.wear.items {
-            k = crate::rng::splitmix(k ^ g.def as u64 ^ (g.seed as u64) << 16 ^ (g.quality as u64) << 48 ^ ((g.blood * 4.0) as u64) << 52);
+            k = crate::rng::splitmix(k ^ g.def as u64 ^ (g.seed as u64) << 16 ^ (g.quality as u64) << 48 ^ ((g.blood * 4.0) as u64) << 52 ^ g.torn.iter().fold(g.torn.len() as u64, |k, m| k.rotate_left(9) ^ m.seed as u64) << 4);
         }
         k ^= self.guise.as_ref().map_or(0, |g| g.id);
         k ^ (self.wear.off.len() as u64) << 8 ^ ((self.fat * 12.0) as u64) << 40 ^ self.hair.seed ^ (self.expecting.is_some() as u64) << 60

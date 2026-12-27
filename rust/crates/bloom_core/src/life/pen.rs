@@ -209,26 +209,13 @@ fn taking(r: &Recipe) -> String {
 }
 
 impl Society {
-    /// A memory as whoever has it would write it down: "I" and "me" where it was they.
-    pub fn tell_as(&self, m: &Memory, me: Id) -> String {
-        let t = self.tell(m).trim_end_matches('.').to_string();
-        let n = self.name(me);
-        if me == 0 || !t.contains(&n) {
-            return t;
-        }
-        let other = if m.by == me { m.to } else { m.by };
-        match m.act {
-            Deed::Wed => return format!("{} and I were married in {}", self.name(other), self.land.history.places[m.place as usize].name),
-            Deed::Parted => return format!("{} and I have parted", self.name(other)),
-            Deed::Born if m.by == me => return t.replacen(&format!("{n} and {}", self.name(self.p(me).partner)), &format!("{} and I", self.name(self.p(me).partner)), 1),
-            _ => {}
-        }
-        let first = if t.starts_with(&n) { "I" } else { "me" };
-        t.replacen(&n, first, 1).replace(&n, "myself")
+    /// A memory as whoever has it would write it down (`tell_as`), to go into a sentence.
+    pub fn put_down(&self, m: &Memory, me: Id) -> String {
+        self.tell_as(m, me).trim_end_matches('.').to_string()
     }
     /// The same, to one of those whom it is about: "you" where it was they.
     pub fn tell_to(&self, m: &Memory, me: Id, you: Id) -> String {
-        let t = if me == 0 { self.tell(m).trim_end_matches('.').to_string() } else { self.tell_as(m, me) };
+        let t = self.put_down(m, me);
         let n = self.name(you);
         if you == 0 || !t.contains(&n) {
             return t;
@@ -382,7 +369,7 @@ impl<'a> Desk<'a> {
         v.sort_by(|a, b| b.vivid(now).total_cmp(&a.vivid(now)));
         v.truncate(4);
         let m = *v.get(self.r.below(v.len().max(1)))?;
-        Some((self.s.tell_as(m, by), m.by == by || m.to == by))
+        Some((self.s.put_down(m, by), m.by == by || m.to == by))
     }
 
     /// From one person to another, about something.
@@ -514,7 +501,7 @@ impl<'a> Desk<'a> {
         let with = s.lots.keys().next().and(q.home).map(|h| s.dwellers((h.town, h.lot))).unwrap_or_default().into_iter().find(|i| *i != by && s.p(*i).given != q.given).or(q.ties.first().map(|t| t.who).filter(|i| *i > PLAYER)).map_or("The cat".to_string(), |i| s.p(i).given.clone());
         let mut m: Vec<&Memory> = q.memory.iter().filter(|m| !matches!(m.act, Deed::Met | Deed::Talked) || m.feel.abs() > 0.3).collect();
         m.sort_by(|a, b| b.when.total_cmp(&a.when));
-        let mut v: Vec<(f64, String)> = m.iter().take(3).map(|m| (m.when, cap(&s.tell_as(m, by)))).collect();
+        let mut v: Vec<(f64, String)> = m.iter().take(3).map(|m| (m.when, cap(&s.put_down(m, by)))).collect();
         // and days on which nothing happened that anybody else would call something
         let mut t = v.last().map_or(s.clock.t, |x| x.0.min(s.clock.t));
         for _ in 0..3 {

@@ -1108,6 +1108,10 @@ pub fn sight(r: &mut Reader, a: Vec3, b: Vec3) -> f32 {
     let mut guard = 0;
     while c != end && guard < 220 {
         guard += 1;
+        if t.min_element() > len + 1e-4 {
+            // (the far end lies on the edge of a cell, and one has come past it on the other side)
+            break;
+        }
         if t.x < t.y && t.x < t.z {
             c.x += step.x;
             t.x += dt.x;
@@ -1227,6 +1231,20 @@ pub fn swing(store: &Store, x: i32, y: i32, z: i32, open: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Across an empty floor everybody sees everybody, whatever corner of a flagstone they stand on.
+    #[test]
+    fn nothing_in_the_way_is_nothing_in_the_way() {
+        let store = crate::life::ropes::tests::floor();
+        let mut r = Reader::new(&store);
+        let to = Vec3::new(8.0, 65.0, 5.0);
+        for i in 0..2000 {
+            let from = Vec3::new(-20.0 + (i % 61) as f32 * 0.93, 65.1 + (i % 7) as f32 * 0.11, -20.0 + (i / 61) as f32 * 1.37);
+            assert_eq!(sight(&mut r, from, to), 1.0, "from {from}");
+            assert_eq!(sight(&mut r, to, from), 1.0, "to {from}");
+        }
+        assert_eq!(sight(&mut r, Vec3::new(0.5, 65.0, 0.5), Vec3::new(9.5, 62.0, 0.5)), 0.0, "through the ground");
+    }
 
     /// A walled room of planks with a door, a one-block hole, a stair and a ladder.
     fn yard() -> Store {

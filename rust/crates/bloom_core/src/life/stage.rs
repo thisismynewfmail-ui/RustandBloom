@@ -13,6 +13,8 @@ use super::society::Society;
 use super::space::{self, Bulk, Gait, Legs, Solid, Space, Touch, Way};
 use super::talk::Topic;
 use crate::anim::clip::Act;
+use crate::anim::reel::{Reel, Woe};
+use crate::anim::wield::{Do, Grasp};
 use crate::anim::Stance;
 use crate::civ::arch::*;
 use super::build::Place;
@@ -50,16 +52,27 @@ pub struct You {
     pub hand: Vec3,
     /// hauling in a chain
     pub reel: bool,
+    /// how deep in water, 0 dry .. 1 over the head; and whether they are sitting, or lying down
+    pub wet: f32,
+    pub seat: bool,
     /// which place on the belt is in the hand
     pub slot: usize,
     /// what the weather is doing where they are, for whatever tells it
     pub sky: crate::world::weather::Local,
     /// hands and feet, when they are driving something
     pub drive: Option<super::drive::Want>,
+    /// the weapon in their hand
+    pub arm: Option<Grasp>,
+}
+impl You {
+    /// How strong the daylight is where they are, 0 .. 1.
+    pub fn sky_light(&self, c: &crate::time::Clock) -> f32 {
+        ((c.hour() - 6.0) / 12.0 * std::f32::consts::PI).sin().max(0.0) * (1.0 - 0.6 * self.sky.cloud) * self.lit.clamp(0.0, 1.0)
+    }
 }
 impl Default for You {
     fn default() -> Self {
-        You { pos: Vec3::ZERO, eye: Vec3::Y * 1.6, vel: Vec3::ZERO, yaw: 0.0, look: Vec3::NEG_Z, crouch: false, tall: 1.7, held: 0, drawn: false, lit: 1.0, in_talk: false, here: false, noise: 0.0, hand: Vec3::Y, reel: false, slot: 0, sky: Default::default(), drive: None }
+        You { pos: Vec3::ZERO, eye: Vec3::Y * 1.6, vel: Vec3::ZERO, yaw: 0.0, look: Vec3::NEG_Z, crouch: false, tall: 1.7, held: 0, drawn: false, lit: 1.0, in_talk: false, here: false, noise: 0.0, hand: Vec3::Y, reel: false, wet: 0.0, seat: false, slot: 0, sky: Default::default(), drive: None, arm: None }
     }
 }
 
@@ -75,15 +88,35 @@ pub enum Event {
     Blood { at: Vec3, dir: Vec3, amount: f32 },
     Shot { from: Vec3, to: Vec3, by: Id },
     Spark { at: Vec3 },
-    Toast(String),
-    Hurt { part: Part, force: f32 },
-    /// a body jolted by a blow, for whoever is drawing it
-    Strike { who: Id, part: Part, dir: Vec3, force: f32 },
+    /// a line for the player, and what sort of line it is
+    Toast(super::tidings::Tone, String),
+    /// the player is hurt: where, how badly, and with what
+    Hurt { part: Part, force: f32, how: How },
+    /// a body jolted by a blow, for whoever is drawing it: what was in the blow, and where it came in
+    Strike { who: Id, part: Part, dir: Vec3, force: f32, how: How, at: Vec3 },
+    // ---- weapons
+    /// one has gone off; and where everything that came out of it ended, unless that is still on its way
+    Fired { by: Id, piece: Piece, from: Vec3, ends: Vec<super::bolts::End>, charge: f32 },
+    /// something slower has left it
+    Loosed { id: u32, by: Id, piece: Piece, from: Vec3, vel: Vec3, fall: f32 },
+    Bounced { id: u32, at: Vec3, vel: Vec3 },
+    /// and has got where it was going
+    Landed { id: u32, at: Vec3, normal: Vec3, on: u16, who: Id },
+    /// current, from the end of it to somebody and on to the next
+    Arced { by: Id, piece: Piece, path: Vec<Vec3>, force: f32 },
+    /// all at once and everywhere: so many metres of it
+    Burst { at: Vec3, how: How, size: f32 },
+    /// what it leaves on a wall
+    Scar { at: Vec3, normal: Vec3, on: u16, how: How, size: f32 },
+    /// somebody's hands at a weapon, as it is heard
+    Worked { by: Id, cue: bloom_arms::mech::Cue, at: Vec3 },
     Died { who: Id },
     /// the player is held in the air by something, here
     Carried { at: Vec3 },
     /// and has been taken all the way back with it
     Taken { works: u16 },
+    /// the player owes the law more than money, and will be so many hours paying
+    Jailed { hours: f32 },
     /// somebody has been drawn into a capsule, or let out of one
     Sucked { who: Id, at: Vec3 },
     Popped { who: Id, at: Vec3 },
@@ -121,6 +154,13 @@ pub struct Puppet {
     pub tall: f32,
     /// what they sit in, and where in it
     pub ride: Option<(u32, u8)>,
+    /// a weapon in their hands, and what is being done with it
+    pub arm: Option<Grasp>,
+    /// and what they carry for all to see: one long, one short
+    pub slung: [Option<Piece>; 2],
+    /// the latest blow, and all that has not passed off yet
+    pub reel: Option<Reel>,
+    pub woe: Woe,
 }
 
 /// Everybody at a glance, taken at the start of each step.
@@ -146,6 +186,25 @@ pub struct Shade {
     pub kind: Being,
     /// half the width of whatever a blow has to miss
     pub wide: f32,
+    /// a weapon, where everybody can see it
+    pub arm: Option<Glimpse>,
+}
+/// What anybody can see of a weapon in somebody's hands.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Glimpse {
+    pub piece: Piece,
+    pub what: Do,
+    /// which way it points
+    pub dir: Vec3,
+    /// humming, crackling, drawn: 0 .. 1
+    pub charge: f32,
+}
+impl Glimpse {
+    /// Is it meant for whoever stands here?
+    pub fn at(&self, from: Vec3, me: Vec3) -> bool {
+        let d = me - from;
+        self.what.raised() && (d.length() < 0.6 || self.dir.dot(d.normalize_or_zero()) > 1.0 - 0.012 - 0.10 / d.length().max(1.0))
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Being { Person, You, Beast, Machine }
@@ -205,6 +264,11 @@ pub struct Stage {
     /// the latest of them: who, from where, to where, and what stopped them
     pub woes: VecDeque<(Id, Vec3, Vec3, String)>,
     pub things: Vec<super::hands::Thing>,
+    /// arrows, bombs, balls of fire: whatever is in the air just now
+    pub bolts: Vec<super::bolts::Bolt>,
+    pub(super) next_bolt: u32,
+    /// the latest blow the player has had
+    pub blow: Option<Reel>,
     pub chests: FxHashMap<(i32, i32, i32), item::Bag>,
     /// a piece of ground being looked at, before anybody breaks it
     pub looking: Option<Box<super::groundwork::Look>>,
@@ -255,6 +319,11 @@ pub struct Stage {
     /// what the player has on, and how it sits (`attire`)
     pub yours: super::attire::Dress,
     pub(super) raid_t: f32,
+    /// until there may be news again, and how much of it has been heard
+    pub(super) news_t: f32,
+    pub(super) heard: Option<usize>,
+    /// whose blows there has been a line about lately
+    pub(super) told: Vec<super::tidings::Told>,
     pub brain: crate::llm::brain::Brain,
     pub flood: super::water::Flood,
     /// how good each improved bench has been made
@@ -279,6 +348,8 @@ pub struct Stage {
     pub god: bool,
     /// all their meters stand at full, and people can be carried about in capsules
     pub creative: bool,
+    /// how the player's body is doing where it stands
+    pub keep: super::keep::Kept,
     /// what the player has already been given for nothing: a bit for each thing
     pub gifts: u32,
     pub next_thing: u32,
@@ -302,6 +373,22 @@ pub struct Stage {
     pub taken: FxHashSet<u32>,
 }
 
+/// What somebody carries for all to see, apart from what is in their hand: the longest thing over the shoulder, and
+/// something at the hip. Tools stay in the bag, and so do knives.
+pub fn slung(q: &Person, hand: Option<Piece>) -> [Option<Piece>; 2] {
+    let mut out: [Option<Piece>; 2] = [None; 2];
+    for p in q.bag.slots.iter().flatten().filter_map(|s| s.piece) {
+        if Some(p) == hand || p.class.is_tool() || p.has(bloom_arms::Trick::Sly) && !p.class.is_long() {
+            continue;
+        }
+        let k = !p.class.is_long() as usize;
+        if out[k].is_none_or(|o| p.facts().value > o.facts().value) {
+            out[k] = Some(p);
+        }
+    }
+    out
+}
+
 /// What a body's state does to its face.
 pub fn signs(q: &Person, lit: f32) -> crate::anim::expr::Signs {
     let b = &q.body;
@@ -319,6 +406,8 @@ pub fn signs(q: &Person, lit: f32) -> crate::anim::expr::Signs {
         dazed: (1.0 - b.wits).max(b.drunk * 0.8),
         dead: !q.alive(),
         light: lit,
+        current: b.shock,
+        burning: (b.alight * 1.6).min(1.0),
         ..Default::default()
     }
 }
@@ -379,6 +468,9 @@ impl Stage {
             found: 0,
             woes: VecDeque::new(),
             things: vec![],
+            bolts: vec![],
+            next_bolt: 0,
+            blow: None,
             chests: FxHashMap::default(),
             looking: None,
             trip: None,
@@ -410,6 +502,9 @@ impl Stage {
             lamps: Default::default(),
             yours: Default::default(),
             raid_t: 30.0,
+            news_t: 3.0,
+            heard: None,
+            told: vec![],
             brain: Default::default(),
             flood: Default::default(),
             grades: Default::default(),
@@ -425,6 +520,7 @@ impl Stage {
             messages: vec![],
             god: false,
             creative: false,
+            keep: Default::default(),
             gifts: 0,
             next_thing: 0,
             going: vec![],
@@ -474,7 +570,11 @@ impl Stage {
         self.surveys = 2;
         self.looks = 4;
         for (to, m) in std::mem::take(&mut self.mail) {
-            self.deliver(to, m);
+            match m {
+                // what is said back is said a breath later
+                Msg::Say { from, topic, secs } if secs > dt => self.mail.push((to, Msg::Say { from, topic, secs: secs - dt })),
+                m => self.deliver(to, m),
+            }
         }
         t.lap(2);
         let noises = std::mem::take(&mut self.noises);
@@ -496,7 +596,9 @@ impl Stage {
         self.swing_ropes(dt);
         self.pull_chains(dt);
         self.hear_bells();
+        self.hear_news(dt);
         t.lap(5);
+        self.fly(dt);
         self.bodies(dt);
         self.loose(dt);
         self.wind_down();
@@ -537,6 +639,24 @@ impl Stage {
         self.events.clear();
     }
 
+    /// The same, with everything that flies, and without forgetting what happened: for looking at a fight.
+    #[cfg(test)]
+    pub(super) fn sit_in_loud(&mut self, dt: f32) {
+        self.time += dt;
+        for i in 0..self.live.len() {
+            let Some(mut a) = self.live[i].take() else { continue };
+            self.live_one(&mut a, dt);
+            self.live[i] = Some(a);
+        }
+        self.fly(dt);
+        self.bodies(dt);
+    }
+    #[cfg(test)]
+    pub(super) fn glance_for_test(&mut self) {
+        self.paths = 5;
+        self.glance();
+    }
+
     /// A bell in this town is heard by everybody in it.
     fn hear_bells(&mut self) {
         for (town, by) in std::mem::take(&mut self.soc.tolled) {
@@ -544,8 +664,8 @@ impl Stage {
             let at = self.get(by).map(|a| a.pos).or_else(|| (by == PLAYER).then_some(c)).unwrap_or_else(|| self.soc.p(by).at.into());
             if self.soc.land.town_at(c.x as i32, c.z as i32).is_some_and(|t| t.place == town) {
                 self.events.push(Event::Sound { name: "bell", at: at + Vec3::Y * 9.0, loud: 1.4 });
-                let who = if by == PLAYER { "You ring the bell. Everybody in town hears it.".to_string() } else { "The bell. Somebody has seen them coming.".to_string() };
-                self.events.push(Event::Toast(who));
+                let line = if by == PLAYER { "You ring the bell. Everybody in town hears it." } else { "The bell. Somebody has seen them coming." };
+                self.toast(super::tidings::Tone::Warn, line);
             }
             for i in 0..self.live.len() {
                 let Some(mut a) = self.live[i].take() else { continue };
@@ -596,6 +716,7 @@ impl Stage {
                 lit: a.lit,
                 kind: Being::Person,
                 wide: 0.27,
+                arm: a.wield.piece.map(|piece| Glimpse { piece, what: a.wield.what, dir: a.wield.at.map_or(dir_of(a.yaw), |t| (t - a.eye()).normalize_or(dir_of(a.yaw))), charge: a.wield.charge }),
             });
         }
         if self.you.here {
@@ -620,6 +741,7 @@ impl Stage {
                 lit: if self.hidden() { 0.0 } else { y.lit },
                 kind: Being::You,
                 wide: 0.27,
+                arm: y.arm.map(|g| Glimpse { piece: g.piece, what: g.what, dir: y.look, charge: g.charge }),
             });
         }
         self.shade_beasts();
@@ -657,7 +779,19 @@ impl Stage {
             tgt: a.tgt,
             gaze: a.gaze,
             mood,
-            signs: { let mut s = signs(q, a.lit); s.dazed = s.dazed.max((a.dizzy / 5.0).min(1.0)); s },
+            signs: {
+                let mut s = signs(q, a.lit);
+                s.dazed = s.dazed.max((a.dizzy / 5.0).min(1.0));
+                // what is being held up in front of them, and what they make of it: nothing at all, some of them
+                let fear = a.heat.fear;
+                let faced = a.under.0 != 0 && a.under.1 > 0.3;
+                s.dread = if faced { (fear * 1.25 - 0.10).clamp(0.0, 1.0) } else { ((fear - 0.72) * 2.4).clamp(0.0, 0.6) };
+                s.scorn = if faced && fear < 0.16 && a.react.is_none() { 0.9 } else { 0.0 };
+                // and the one they would give a year's wages for, in somebody else's hand
+                let theirs = q.lore.wish.is_some_and(|w| w.whose != 0 && w.whose == a.focus.who && w.want > 0.45) && a.focus.until > self.time;
+                s.awe = if theirs && fear < 0.4 { 0.85 } else { 0.0 };
+                s
+            },
             talk,
             hurt: b.harm(),
             shock: b.shock,
@@ -666,6 +800,10 @@ impl Stage {
             hold: a.hold,
             tall: a.tall,
             ride: a.ride,
+            arm: a.wield.grasp(),
+            slung: slung(q, a.wield.piece),
+            reel: a.reel,
+            woe: Woe { cringe: a.cringe(), ..Woe::of(b) },
         }
     }
 
@@ -699,6 +837,16 @@ impl Stage {
                 let d = (w[0] - c.x).hypot(w[2] - c.z);
                 if d < REACH && self.store.loaded(w[0] as i32, w[2] as i32) {
                     v.push((d, *id));
+                }
+            }
+        }
+        // whoever walks with the player is beside them wherever that is, and not only near home
+        for q in &self.soc.people {
+            if q.follows == PLAYER && q.alive() && !self.at.contains_key(&q.id) && !self.soc.live.contains(&q.id) {
+                let w = self.soc.whereabouts(q.id);
+                if (w[0] - c.x).hypot(w[2] - c.z) < REACH && self.store.loaded(w[0] as i32, w[2] as i32) {
+                    v.retain(|x| x.1 != q.id);
+                    v.push((0.0, q.id));
                 }
             }
         }
@@ -889,6 +1037,10 @@ impl Stage {
         a.was = a.pos;
         a.gaze = a.pos + dir_of(a.yaw) * 5.0 + Vec3::Y * a.tall;
         a.look_key = self.soc.p(id).look_key();
+        if self.soc.p(id).follows == PLAYER && a.react.is_none() && a.bound == Bound::Free {
+            // they said they would come along, and that was before the night or the journey
+            a.react = React::Follow { who: PLAYER };
+        }
         let i = self.live.iter().position(|l| l.is_none()).unwrap_or_else(|| {
             self.live.push(None);
             self.live.len() - 1
@@ -1046,7 +1198,7 @@ impl Stage {
         let arch = e.lot.map(|l| self.soc.arch(l));
         let home = self.soc.p(a.id).home.map(|h| (h.town, h.lot));
         // nothing in particular to go to in there: anywhere but the doorway
-        let to = if spot.is_none() && matches!(e.goal, Goal::Eat | Goal::Drink | Goal::Drinkup | Goal::Fun | Goal::Rest | Goal::Read | Goal::Worship | Goal::Learn | Goal::Shop) { e.lot.and_then(|l| self.floor_in(l)).unwrap_or(to) } else { to };
+        let to = if spot.is_none() && matches!(e.goal, Goal::Eat | Goal::Drink | Goal::Drinkup | Goal::Fun | Goal::Rest | Goal::Read | Goal::Worship | Goal::Learn | Goal::Shop | Goal::Arm) { e.lot.and_then(|l| self.floor_in(l)).unwrap_or(to) } else { to };
         let mut s: VecDeque<Step> = VecDeque::new();
         let front = |sp: &crate::civ::town::Spot| {
             let d = DIR[sp.dir as usize % 4];
@@ -1313,6 +1465,24 @@ impl Stage {
                 s.push_back(Step::Do { act: if cave { Act::LookAround } else { Act::PickUp }, secs: 2.6, at: Some(c) });
                 s.push_back(Step::Stay(if digs { Stay::Field } else { Stay::Mill }));
             }
+            Goal::Arm => {
+                let l = e.lot.unwrap_or_default();
+                // what hangs on the wall first, and then whoever is standing in front of it
+                if let Some(q) = self.find_prop(to, 9.0, |q| matches!(q.kind, p::WEAPON_RACK | p::DISPLAY_CASE)) {
+                    s.push_back(Step::Go { to: q.pos.into(), ok: 1.5, pace: Pace::Walk });
+                    s.push_back(Step::Face(q.pos.into()));
+                    s.push_back(Step::Do { act: Act::Think, secs: 3.2, at: Some(Vec3::from(q.pos) + Vec3::Y * 0.9) });
+                }
+                let keeper = self.soc.present(l).find(|w| *w != a.id && self.soc.lots.get(&l).is_some_and(|f| f.staff.contains(w)) && self.at.contains_key(w));
+                match (self.counter(l), keeper) {
+                    (Some((at, _)), _) => s.push_back(Step::Go { to: at, ok: 0.7, pace: Pace::Stroll }),
+                    // (a smith has no counter. One stands about until he looks up)
+                    (None, Some(who)) => s.push_back(Step::Near { who, gap: 1.5, pace: Pace::Walk }),
+                    _ => s.push_back(Step::Go { to, ok: 1.8, pace: Pace::Walk }),
+                }
+                s.push_back(Step::Haggle { lot: l });
+                s.push_back(Step::Stay(Stay::Mill));
+            }
             Goal::Stroll | Goal::Explore | Goal::Trade | Goal::Forage => {
                 s.push_back(Step::Go { to, ok: 2.5, pace: if e.goal == Goal::Stroll { Pace::Stroll } else { Pace::Walk } });
                 let work = e.goal == Goal::Forage || self.soc.trek_of(a.id).is_some_and(|t| t.leg == super::trek::Leg::Look && matches!(t.aim, super::trek::Aim::Fetch(_)));
@@ -1501,6 +1671,8 @@ impl Stage {
         if a.posed {
             return;
         }
+        self.handle_arms(a, dt);
+        self.under_arms(a, dt);
         if a.ride.is_some() {
             self.riding(a, dt);
             self.live_through(a, dt);
@@ -1527,6 +1699,11 @@ impl Stage {
                 return;
             }
         }
+        if let Some(v) = self.reeling(a, dt) {
+            self.drift(a, v, dt);
+            self.live_through(a, dt);
+            return;
+        }
         let react = a.react;
         if a.bound == Bound::Led && !matches!(react, React::Held { .. } | React::Down { .. } | React::Fight { .. }) {
             // on a chain there is only one thing to think about
@@ -1546,6 +1723,10 @@ impl Stage {
         }
         self.mind_dress(a);
         want = self.carry_oneself(a, want);
+        if a.knee > 0.0 {
+            // on one knee: they can still do things with their hands
+            want = Vec3::ZERO;
+        }
         if a.dizzy > 0.5 && want.length_squared() > 0.01 {
             // the street will not stay where it is
             let w = (self.time * 1.9 + a.id as f32).sin() * (a.dizzy / 6.0).min(1.0) * 0.9;
@@ -1600,10 +1781,12 @@ impl Stage {
         let poor = (1.0 - q.coins / 30.0).clamp(0.0, 1.0);
         let greed = 0.25 * q.has_tag("greedy") as u8 as f32 + 0.2 * q.has_tag("sly") as u8 as f32 + 0.1 * q.has_tag("thrifty") as u8 as f32 - 0.25 * q.has_tag("honest") as u8 as f32;
         let me = a.pos;
+        let grown = q.adult(&self.soc.clock);
         let best = q
             .haunts
             .iter()
             .filter_map(|h| if let About::Thing(i) = h.what { Some((h, i)) } else { None })
+            .filter(|h| grown || !matches!(item::def(h.1).kind, What::Weapon(_) | What::Ammo))
             .map(|(h, i)| {
                 let d = (Vec3::from(h.at) - me).length();
                 let use_ = match item::def(i).kind { What::Food { food, water, .. } => ((0.6 - q.need.food).max(0.0) * food * 4.0 + (0.6 - q.need.water).max(0.0) * water * 4.0).min(1.0), What::Heal(_) => q.body.plight(), _ => 0.0 };
@@ -1624,8 +1807,12 @@ impl Stage {
         a.t += dt;
         let now = self.soc.clock.t;
         let over = self.soc.errands[a.id as usize].as_ref().is_none_or(|e| now >= e.until && (a.arrived || now >= e.until + 90.0)) || self.pressing(a);
-        if over && !matches!(a.plan.front(), Some(Step::Do { .. } | Step::Talk { .. } | Step::Order { .. } | Step::Show { .. } | Step::Tell | Step::Call | Step::Toll | Step::Rescue { .. })) && !a.plan.front().is_some_and(|s| s.firm()) || a.plan.is_empty() {
+        if over && !matches!(a.plan.front(), Some(Step::Do { .. } | Step::Talk { .. } | Step::Order { .. } | Step::Haggle { .. } | Step::Try { .. } | Step::Show { .. } | Step::Tell | Step::Call | Step::Toll | Step::Rescue { .. })) && !a.plan.front().is_some_and(|s| s.firm()) || a.plan.is_empty() {
             self.turn_page(a);
+            return Vec3::ZERO;
+        }
+        // a rifle lying in the road is not walked past
+        if ((self.time * 20.0) as u32).wrapping_add(a.id) % 50 == 0 && matches!(a.plan.front(), Some(Step::Go { .. } | Step::Wait(_) | Step::Stay(Stay::Mill | Stay::Patrol | Stay::Serve | Stay::Still | Stay::Alone))) && self.eye_arms(a) {
             return Vec3::ZERO;
         }
         let step = a.plan.front().cloned().expect("not empty");
@@ -1768,6 +1955,13 @@ impl Stage {
                 }
                 done = true;
             }
+            Step::Haggle { lot } => {
+                self.arrive(a);
+                done = self.haggle(a, *lot, dt);
+            }
+            Step::Try { piece, load, theirs } => done = self.change_hands(a, *piece, *load, *theirs, dt),
+            Step::Goad { id, slot } => (want, done) = self.urge_on(a, *id, *slot, dt),
+            Step::Stay(Stay::Field) if self.mind_the_herd(a) => return want,
             Step::Stay(k) => {
                 self.arrive(a);
                 want = self.stay(a, *k, dt);
@@ -1822,7 +2016,7 @@ impl Stage {
                     (a.act, a.tgt, done) = (Act::None, None, true);
                 }
             }
-            Step::Try { cell, lot } => done = self.try_door(a, *cell, *lot, dt),
+            Step::Rattle { cell, lot } => done = self.try_door(a, *cell, *lot, dt),
             Step::Line { lot } => {
                 let (v, over) = self.stand_in_line(a, *lot, dt);
                 want = v;
@@ -1914,6 +2108,9 @@ impl Stage {
                     done = true;
                 }
             }
+            Step::Arm { thing } => done = self.pick_arm(a, *thing, dt),
+            Step::Strip { who } => done = self.strip(a, *who, dt),
+            Step::Admire { secs } => done = self.turn_over(a, *secs, dt),
             Step::Fetch { item, at } => {
                 let k = self.things.iter().position(|t| t.stack.id == *item && (t.pos - *at).length() < 2.5);
                 if a.t - dt <= 0.0 {
@@ -2357,9 +2554,11 @@ impl Stage {
             let e = flat(n.at - a.pos).normalize_or_zero();
             dir = (dir + e * (0.8 - dist) * 0.7).normalize_or(dir);
         }
+        // whoever we are after is not in our way
+        let after = match a.react { React::Fight { foe, .. } => foe, React::Arrest { who, .. } | React::Help { who, .. } | React::Follow { who } => who, _ => 0 };
         // somebody is standing just where we are bound: wait our turn
         let me = a.pos;
-        if last && a.far.is_empty() && dist < 2.2 && a.queue < 24.0 {
+        if last && after == 0 && a.far.is_empty() && dist < 2.2 && a.queue < 24.0 {
             let there = flat(to);
             if self.near(to, 1.1).any(|s| s.id != a.id && s.kind == Being::Person && flat(s.pos - to).length() < 0.62 && s.vel.length() < 0.25 && (s.pos.y - to.y).abs() < 1.2) {
                 a.queue += dt;
@@ -2382,7 +2581,7 @@ impl Stage {
             let ahead = -r.dot(dir) / q;
             if q < 0.62 {
                 push += r / q * (0.62 - q) * 2.6 * ease;
-            } else if ahead > 0.6 {
+            } else if ahead > 0.6 && s.id != after {
                 // keep to the right
                 let right = Vec3::new(-dir.z, 0.0, dir.x);
                 push += right * (1.7 - q) * 0.45 * ease;
@@ -2532,7 +2731,7 @@ impl Stage {
     }
 
     /// Bodies obey the world: walls, gravity, water and each other.
-    fn drift(&mut self, a: &mut Live, want: Vec3, dt: f32) {
+    pub(super) fn drift(&mut self, a: &mut Live, want: Vec3, dt: f32) {
         if a.anchored {
             a.vel = Vec3::ZERO;
             return;

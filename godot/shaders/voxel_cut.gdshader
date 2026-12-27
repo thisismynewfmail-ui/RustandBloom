@@ -3,6 +3,7 @@ render_mode cull_disabled, specular_disabled, ambient_light_disabled;
 #include "res://shaders/voxel.gdshaderinc"
 
 void fragment() {
+	if (cut_off(wpos, (flags & MODEL) != 0)) discard;
 	vec3 n = normalize(wnrm);
 	if ((flags & MODEL) == 0 && !FRONT_FACING) n = -n;
 	Skin k = skin(UV, n, VERTEX, mat3(INV_VIEW_MATRIX));

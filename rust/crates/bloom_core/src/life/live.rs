@@ -5,7 +5,9 @@ use super::estate::Place;
 use super::med::Part;
 use super::person::Id;
 use super::space::{Bulk, Touch, Way};
+use super::wield::Wield;
 use crate::anim::clip::Act;
+use crate::anim::reel::Reel;
 use crate::anim::Stance;
 use crate::mood::Mood;
 use crate::rng::Rng;
@@ -45,6 +47,18 @@ pub enum Step {
     Vain { door: Vec3 },
     /// something that was seen lying about: is it still there?
     Fetch { item: u16, at: Vec3 },
+    /// a weapon that is lying there: pick it up, and see what it is
+    Arm { thing: u32 },
+    /// or off somebody who is past needing it
+    Strip { who: Id },
+    /// turn over what one has in one's hand for a while
+    Admire { secs: f32 },
+    /// at a counter, about a weapon
+    Haggle { lot: (u16, u16) },
+    /// hold one out over it, or have the one that is theirs now in both hands
+    Try { piece: super::item::Piece, load: u16, theirs: bool },
+    /// round behind a beast with a stick, and on
+    Goad { id: Id, slot: usize },
     /// get somebody out of wherever they are shut in
     Rescue { who: Id },
     /// what is felt, done with the whole body
@@ -67,7 +81,7 @@ pub enum Step {
     /// turn the key in it
     Key { lot: Place, shut: bool },
     /// put a hand to a door to see whether it is locked
-    Try { cell: (i32, i32, i32), lot: Place },
+    Rattle { cell: (i32, i32, i32), lot: Place },
     // ---- nights (`nights`)
     /// wait outside until there is room
     Line { lot: Place },
@@ -86,7 +100,7 @@ pub enum Step {
 impl Step {
     /// Is it something nobody leaves off halfway, for a chat or because the hour has struck?
     pub fn firm(&self) -> bool {
-        matches!(self, Step::Usher { .. } | Step::Lamps { .. } | Step::Sign { .. } | Step::Key { .. } | Step::Try { .. } | Step::Sick | Step::Dress { .. } | Step::Borrow { .. } | Step::Lend { .. } | Step::Along { .. })
+        matches!(self, Step::Usher { .. } | Step::Lamps { .. } | Step::Sign { .. } | Step::Key { .. } | Step::Rattle { .. } | Step::Sick | Step::Dress { .. } | Step::Borrow { .. } | Step::Lend { .. } | Step::Along { .. })
     }
 }
 
@@ -309,6 +323,31 @@ pub struct Live {
     pub dress: super::attire::Dress,
     /// whose clothes they have already made up their mind about, and when; `true` for whoever they asked for a coat
     pub gaped: Vec<(Id, f32, bool)>,
+    // ---- a weapon (`wield`), and what it is like to be at the other end of one
+    pub wield: Wield,
+    /// the latest blow, as the body has it
+    pub reel: Option<Reel>,
+    /// seconds more in which nothing can be done
+    pub daze: f32,
+    /// and on one knee
+    pub knee: f32,
+    /// how many more before they let go of the trigger
+    pub burst: u8,
+    /// until it is thought about again whether this is the right weapon
+    pub mull: f32,
+    /// not knowing what one has in one's hands: seconds until something is tried, less than nothing while it is being
+    /// looked at; over 1 it has been given up as anything but a stick
+    pub fumble: f32,
+    /// how often they have shown it instead of using it
+    pub warned: u8,
+    /// seconds since there was any call for it
+    pub calm: f32,
+    /// who has a weapon pointed at them, and for how long
+    pub under: (Id, f32),
+    /// when they will next make anything of somebody's weapon
+    pub minds_t: f32,
+    /// something that is still going on in the limb it was done to: how long before they say so
+    pub ache_t: f32,
 }
 
 /// How someone is held.
@@ -400,6 +439,18 @@ impl Live {
             tried_doors: vec![],
             dress: Default::default(),
             gaped: vec![],
+            wield: Wield::default(),
+            reel: None,
+            daze: 0.0,
+            knee: 0.0,
+            burst: 0,
+            mull: 0.0,
+            fumble: 0.0,
+            warned: 0,
+            calm: 0.0,
+            under: (0, 0.0),
+            minds_t: 0.0,
+            ache_t: 0.0,
         }
     }
     pub fn eye(&self) -> Vec3 {

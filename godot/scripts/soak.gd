@@ -6,6 +6,7 @@ extends Node
 
 const PAGES := [
 	["bag", {}], ["bag", {"mirror": true}], ["bag", {"bench": 245, "name": "oven"}], ["map", {}], ["market", {}], ["settings", {}], ["pause", {}], ["admin", {}], ["sleep", {}],
+	["help", {}], ["say", {}], ["sleep", {"cell": 3.0}],
 	["pages", {"page": "people"}], ["pages", {"page": "standing"}], ["pages", {"page": "party"}], ["pages", {"page": "phone"}], ["pages", {"page": "board"}], ["pages", {"page": "book", "title": "A test", "text": "Words. ", "seed": 7, "kind": 0}],
 	["pages", {"page": "book", "title": "Ada to Tom", "text": "Tom,\n\nWords, and more of them.\n\nAda", "paper": "Letter", "sign": "letter"}], ["pages", {"page": "book", "title": "By Nell, eight", "text": "this is us", "paper": "Drawing", "sign": "heart"}],
 	["pages", {"page": "book", "title": "Tom Marsh", "text": "Tom Marsh\n560 to 611\n\nMind the step.", "paper": "Gravestone", "sign": "skull"}],
@@ -24,7 +25,7 @@ var _before := {}
 var _back := 0
 var _out := 0.0
 var _plan := []  # things to do one after another: what, and how long to wait after it
-var _was := [0, 0]  # who was on the chain, and how many in the jar
+var _was := [0, 0]  # who was on the chain, and how many in the capsules
 
 
 func _ready() -> void:
@@ -60,7 +61,8 @@ func _process(dt: float) -> void:
 		return
 	_compare()
 	_progress()
-	if left < _out:
+	# (whoever is on the road is nowhere just now: once they have arrived)
+	if left < _out and not game.world.travelling().get("on", false):
 		# once a minute, put it all away and come back
 		_out = left - 60.0
 		# (a button still held down would be the first thing done in the world one comes back to)
@@ -87,7 +89,7 @@ func _process(dt: float) -> void:
 		q[0].call()
 		return
 	var p: Player = game.player
-	match r.randi_range(0, 17):
+	match r.randi_range(0, 19):
 		0, 1, 2, 3:
 			_hold = WALKS[r.randi_range(0, WALKS.size() - 1)]
 			_key(_hold, true)
@@ -97,7 +99,7 @@ func _process(dt: float) -> void:
 			p.yaw += r.randf_range(-2.0, 2.0)
 			p.pitch = r.randf_range(-1.2, 0.8)
 		5:
-			_tap(["jump", "crouch", "sprint", "shape", "turn", "view", "drop"][r.randi_range(0, 6)])
+			_tap(["jump", "crouch", "sprint", "shape", "stow", "turn", "view", "drop", "vitals", "minimap"][r.randi_range(0, 9)])
 		6, 7:
 			_tap(["use", "other", "attack", "alt"][r.randi_range(0, 3)])
 		8:
@@ -136,7 +138,7 @@ func _process(dt: float) -> void:
 					_plan.append_array([[_up_to.bind(id), 0.3], [_tap.bind("alt"), 0.5]])
 				note("went for somebody with a collar")
 		16:
-			# into the jar with them, and out again somewhere else
+			# into a capsule with them, and out again somewhere else
 			var id := _somebody()
 			if id > 1:
 				_plan = [[_flower.bind(true), 0.2], [_up_to.bind(id), 0.3], [_tap.bind("capsule"), 1.2], [_stride, 1.0], [_tap.bind("capsule"), 0.8]]
@@ -151,19 +153,39 @@ func _process(dt: float) -> void:
 			if id > 1 and r.randf() < 0.4:
 				w.show_cell(id, ["oak planks", "cobblestone", "glass", "iron plate"][r.randi_range(0, 3)])
 				note("walled somebody in")
+		18:
+			# whatever can be pressed at the edges of the page
+			var v: Array = game.hud._spots
+			if not v.is_empty():
+				var q: Rect2 = v[r.randi_range(0, v.size() - 1)][0]
+				note("console: %s" % game.hud.under(q.get_center()).rstrip("0123456789"))
+				game.hud.press(q.get_center(), true)
+				game.hud.press(q.get_center(), false)
+		19:
+			# by the map, to somewhere one has been
+			var v: Array = w.map_places().filter(func(p): return p["ken"] == 3)
+			if v.is_empty():
+				return
+			var to: Dictionary = v[r.randi_range(0, v.size() - 1)]
+			if w.travel_quote(to["id"]).get("why", "x") == "":
+				game.open("map")
+				game.screen._choose(to, "place")
+				game.screen._set_off(false)
+				note("set out for somewhere")
+				_next = 6.0
 
 
 ## Did any of it come to anything?
 func _progress() -> void:
 	var on: int = game.world.chained()
-	var jar: int = game.world.canister().size()
+	var kept: int = game.world.canister().size()
 	if on != _was[0] and on > 0:
 		note("HAS somebody on a chain")
-	if jar > _was[1]:
-		note("HAS somebody in the jar")
-	elif jar < _was[1]:
+	if kept > _was[1]:
+		note("HAS somebody in a capsule")
+	elif kept < _was[1]:
 		note("HAS set somebody down")
-	_was = [on, jar]
+	_was = [on, kept]
 
 
 func _somebody() -> int:
@@ -198,7 +220,7 @@ func _compare() -> void:
 	var me: Dictionary = game.world.me()
 	if me.is_empty():
 		return
-	var now := {"name": me["name"], "coins": "%.2f" % me["coins"], "bag": game.world.slots(null).map(func(s): return [s["id"], s["n"]] if s else null), "wearing": game.world.person(1).get("wear", []).filter(func(q): return q.has("item")).map(func(q): return q["item"]["id"]), "souls": game.world.vitals().get("souls", 0), "in the jar": game.world.canister().size(), "on the chain": game.world.chained(), "switches": game.world.decrees()}
+	var now := {"name": me["name"], "coins": "%.2f" % me["coins"], "bag": game.world.slots(null).map(func(s): return [s["id"], s["n"], s.get("look", 0)] if s else null), "wearing": game.world.person(1).get("wear", []).filter(func(q): return q.has("item")).map(func(q): return q["item"]["id"]), "souls": game.world.vitals().get("souls", 0), "in capsules": game.world.canister().size(), "on the chain": game.world.chained(), "switches": game.world.decrees()}
 	if _back != tally.get("came back", 0):
 		_back = tally["came back"]
 		for k in now:
@@ -230,6 +252,11 @@ func _press(s: Screen) -> void:
 		s.words = ["hello there", "where can I find water?", "I'm sorry", "who are you?", "come with me", "are you hungry?"][r.randi_range(0, 5)]
 		s._type()
 		note("said something")
+		return
+	if s.name.begins_with("say"):
+		s.words = ["hello there", "come with me, we will find it", "watch out!", "is anybody there?"][r.randi_range(0, 3)]
+		s._type()
+		note("said something in passing")
 		return
 	if s.name.begins_with("admin") and r.randf() < 0.12:
 		var id := _somebody()

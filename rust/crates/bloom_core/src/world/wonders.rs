@@ -7,6 +7,7 @@
 use super::block::*;
 use super::flora::{self, Tree};
 use super::map::*;
+use super::props::{p, Prop};
 use crate::color::Rgb;
 use crate::noise::*;
 use crate::rng::{hash, hash01, Rng};
@@ -101,6 +102,58 @@ impl Wonder {
     }
     fn rng(&self) -> Rng {
         Rng::new(self.seed)
+    }
+    /// What stands about in it that somebody could open, in a world of this seed. The first of them is the one that
+    /// everybody would go to. (What there is in them: `life/armoury.rs`.)
+    pub fn holders(&self, world: u32) -> Vec<Holder> {
+        let mut r = Rng::new(hash(self.seed, &[0x401D]));
+        let mut v = vec![];
+        match self.kind {
+            Sight::Crater => {
+                // beside what fell, and flung out of it when it struck
+                let a = r.f32() * std::f32::consts::TAU;
+                let n = r.int(1, 3);
+                for i in 0..=n {
+                    let (a, l) = if i == 0 { (a, 5.8) } else { (a + i as f32 * 1.7 + r.range(-0.4, 0.4), self.r as f32 * r.range(0.26, 0.56)) };
+                    let (x, z) = (self.x + (a.cos() * l).round() as i32, self.z + (a.sin() * l).round() as i32);
+                    // (all of them are well inside the rim, where the ground is as the star left it)
+                    v.push(Holder { kind: if i == 0 { p::STAR_NEST } else { p::STAR_POD }, x, y: self.bowl(world, x, z, 0) + 1, z, yaw: r.f32() * 6.283 });
+                }
+            }
+            Sight::Carcass => {
+                // as far from the hatch as one can get, where it is darkest
+                let (turn, half) = lies(self);
+                let u = -half * 0.60;
+                v.push(Holder { kind: p::STRONGBOX, x: self.x + (u * turn.cos()).round() as i32, y: self.y + 1, z: self.z + (u * turn.sin()).round() as i32, yaw: -turn - std::f32::consts::FRAC_PI_2 });
+            }
+            _ => {}
+        }
+        v
+    }
+    /// How high the ground is where a star came down, `g` being how high it was.
+    fn bowl(&self, world: u32, x: i32, z: i32, g: i32) -> i32 {
+        let l = ((x - self.x) as f32).hypot((z - self.z) as f32);
+        let rim = self.r as f32 * 0.74 + 3.0 * perlin2(world ^ 80, x as f32 * 0.08, z as f32 * 0.08);
+        let deep = self.r as f32 * 0.32;
+        let t = l / rim;
+        (if t < 1.0 { self.y as f32 - deep * (1.0 - t * t) + 5.0 * t.powi(6) } else { g as f32 + 5.0 * ((1.32 - t) / 0.32).clamp(0.0, 1.0) }) as i32
+    }
+}
+
+/// Something out in the country with a lid to it: which piece of furniture, the spot it stands on, and which way round.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Holder {
+    pub kind: u16,
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    pub yaw: f32,
+}
+impl Holder {
+    /// The thing itself, as it was set down with the ground.
+    pub fn prop(&self, culture: u8) -> Prop {
+        let k = hash(0xF0D, &[self.x as i64, self.z as i64, self.kind as i64]);
+        Prop { id: (k & 0x7FFF_FFFF) as u32 | 1, kind: self.kind, pos: [self.x as f32 + 0.5, self.y as f32, self.z as f32 + 0.5], yaw: self.yaw, culture, tier: 1, seed: (k >> 32) as u32, fill: 1.0, owner: 0 }
     }
 }
 
@@ -226,6 +279,13 @@ impl Map {
         v.sort_unstable();
         v.dedup();
         v.into_iter().map(|i| &self.wonders[i as usize]).filter(|w| w.x + w.r >= x0 && w.x - w.r <= x1 && w.z + w.r >= z0 && w.z - w.r <= z1).collect()
+    }
+    /// Which of them somebody is standing in, if in any: its place in `wonders`.
+    pub fn sight_no(&self, x: i32, z: i32, pad: i32) -> Option<usize> {
+        self.sites.get(&(x.div_euclid(TILE), z.div_euclid(TILE)))?.iter().map(|i| *i as usize).find(|i| {
+            let w = &self.wonders[*i];
+            (w.x - x).pow(2) + (w.z - z).pow(2) < (w.r + pad).pow(2)
+        })
     }
     /// Ground that a landmark takes up, so nothing is planted, laid or built on it.
     pub fn sight_at(&self, x: i32, z: i32, pad: i32) -> Option<&Wonder> {
@@ -563,11 +623,8 @@ pub fn stamp(m: &Map, w: &Wonder, d: &mut Dig, ground: &dyn Fn(i32, i32) -> i32)
         Sight::Crater => {
             for (x, z, l) in d.round(w.x, w.z, w.r).collect::<Vec<_>>() {
                 let g = ground(x, z);
-                let rim = w.r as f32 * 0.74 + 3.0 * perlin2(s ^ 80, x as f32 * 0.08, z as f32 * 0.08);
-                let deep = w.r as f32 * 0.32;
-                let t = l / rim;
-                let y = if t < 1.0 { w.y as f32 - deep * (1.0 - t * t) + 5.0 * t.powi(6) } else { g as f32 + 5.0 * ((1.32 - t) / 0.32).clamp(0.0, 1.0) };
-                let y = y as i32;
+                let t = l / (w.r as f32 * 0.74 + 3.0 * perlin2(s ^ 80, x as f32 * 0.08, z as f32 * 0.08));
+                let y = w.bowl(s, x, z, g);
                 for q in (y + 1)..=(g + 2) {
                     d.put(x, q, z, AIR);
                 }
@@ -691,6 +748,15 @@ pub fn stamp(m: &Map, w: &Wonder, d: &mut Dig, ground: &dyn Fn(i32, i32) -> i32)
             }
         }
     }
+    // whatever stands about in it stands level, with room to get at it
+    for h in w.holders(s) {
+        for (x, z) in (-1..=1).flat_map(|b| (-1..=1).map(move |a| (h.x + a, h.z + b))) {
+            (h.y..h.y + 3).for_each(|y| d.put(x, y, z, AIR));
+            if d.get(x, h.y - 1, z) == AIR {
+                d.put(x, h.y - 1, z, if w.kind == Sight::Crater { OBSIDIAN } else { BIO_PLATE });
+            }
+        }
+    }
 }
 
 /// One tree that got away with it: hollow, with a way up the inside and a floor under the crown.
@@ -797,6 +863,11 @@ fn great_tree(w: &Wonder, b: Biome, d: &mut Dig, ground: &dyn Fn(i32, i32) -> i3
     }
 }
 
+/// Which way a fallen walker points, and half of how long it is.
+fn lies(w: &Wonder) -> (f32, f32) {
+    let mut r = w.rng();
+    (r.f32() * std::f32::consts::TAU, r.range(21.0, 27.0))
+}
 /// A walker of the Husbandry that never got home. The door it opened for others is still open.
 fn carcass(w: &Wonder, d: &mut Dig, ground: &dyn Fn(i32, i32) -> i32, turn: f32, r: &mut Rng) {
     let s = w.seed as u32;

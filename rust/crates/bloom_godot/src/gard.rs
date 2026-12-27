@@ -18,6 +18,7 @@ use bloom_core::life::sense;
 use bloom_core::life::space;
 use bloom_core::life::stage::CHORES;
 use bloom_core::life::attire::Garb;
+use bloom_core::life::tidings::Tone;
 use bloom_core::world::block;
 use bloom_core::world::chunk::Reader;
 use glam::Vec3;
@@ -54,12 +55,18 @@ fn step_text(s: &Step, st: &bloom_core::life::stage::Stage) -> String {
         Step::Toll => "ring the bell".into(),
         Step::Vain { .. } => "tries a door that will not open".into(),
         Step::Fetch { item: i, .. } => format!("see whether the {} is still there", item::def(*i).name),
+        Step::Arm { .. } => "pick up the weapon that is lying there".into(),
+        Step::Strip { who: w } => format!("see what {} had on them", who(w)),
+        Step::Admire { .. } => "turn over what they have in their hands".into(),
+        Step::Haggle { .. } => "see what there is in the way of weapons".into(),
+        Step::Try { piece, theirs, .. } => if *theirs { format!("turn over the {}, which is theirs now", piece.class.name()) } else { format!("part with the {}", piece.class.name()) },
+        Step::Goad { .. } => "get behind one of the animals with a stick".into(),
         Step::Rescue { who: w } => format!("get {} out of there", who(w)),
         Step::Usher { .. } => "see everybody out".into(),
         Step::Lamps { on, .. } => if *on { "light the lamps".into() } else { "put out the lamps".into() },
         Step::Sign { open, .. } => format!("turn the board to {}", if *open { "open" } else { "shut" }),
         Step::Key { shut, .. } => if *shut { "lock up".into() } else { "unlock".into() },
-        Step::Try { .. } => "try the handle".into(),
+        Step::Rattle { .. } => "try the handle".into(),
         Step::Line { .. } => "wait in line at the door".into(),
         Step::Along { who: w, .. } => format!("see {} home", who(w)),
         Step::Sick => "be sick".into(),
@@ -413,7 +420,7 @@ impl BloomWorld {
             }
             st.at_bench = Some((c.x, c.y, c.z - 2));
             if let Some(t) = st.reckon((c.x, c.y, c.z - 2)) {
-                st.events.push(bloom_core::life::stage::Event::Toast(t));
+                st.toast(Tone::Word, t);
                 return true;
             }
             false
@@ -514,6 +521,40 @@ impl BloomWorld {
         self.stage(|st| st.send_raid(at) as i64).unwrap_or(0)
     }
 
+    /// Ring the bell of the town a point is in. False where there is none.
+    #[func]
+    fn toll_at(&self, at: Vector3) -> bool {
+        let Some(t) = self.land.as_ref().and_then(|l| l.town_at(at.x as i32, at.z as i32)).map(|t| t.place) else { return false };
+        self.stage(|st| st.soc.toll(t, PLAYER)).is_some()
+    }
+    /// Everybody in the town a point is in feels something all at once. Says how many.
+    #[func]
+    fn stir(&self, at: Vector3, what: GString, v: f32) -> i64 {
+        let Some(t) = self.land.as_ref().and_then(|l| l.town_at(at.x as i32, at.z as i32)).map(|t| t.place) else { return 0 };
+        let who = self.stage(|st| st.soc.towns[t as usize].folk.clone()).unwrap_or_default();
+        let n = who.len() as i64;
+        for id in who {
+            self.tweak(id as i64, what.clone(), v);
+        }
+        n
+    }
+    /// Let the seasons go by so many times as fast as the calendar has them, from the one it is
+    /// now; once is with the calendar again.
+    #[func]
+    fn race(&mut self, times: f32) {
+        if let Some(c) = self.stage(|st| {
+            st.soc.clock.race(times);
+            st.soc.clock
+        }) {
+            self.clock = c;
+        }
+    }
+    /// Bring the night shift down on somewhere else than the player.
+    #[func]
+    fn raid_at(&self, at: Vector3) -> i64 {
+        self.stage(|st| st.send_raid(conv::g3(at)) as i64).unwrap_or(0)
+    }
+
     /// The buildings a people puts up: names in the order `raise_house` takes them.
     #[func]
     fn designs(culture: i64) -> VarArray {
@@ -557,11 +598,7 @@ impl BloomWorld {
                 st.stand_prop(bloom_core::world::props::Prop { id: 0, kind: k, pos: [at.x, at.y, at.z], yaw: turn, culture: culture as u8, tier: tier as u8, seed, fill: 1.0, owner: 0 })
             }
             None => {
-                let mut s = Stack::new(id, 1);
-                if let What::Weapon(a) = s.def().kind {
-                    s.data = a.load as u32;
-                }
-                st.drop_at(s, conv::g3(at) + Vec3::Y * 0.3, Vec3::ZERO);
+                st.drop_at(Stack::new(id, 1), conv::g3(at) + Vec3::Y * 0.3, Vec3::ZERO);
                 true
             }
         })
@@ -593,11 +630,11 @@ impl BloomWorld {
     fn untie(&self, rope: i64) {
         self.stage(|st| st.untie(rope as u32));
     }
+    /// Every rope there is; nothing at all when the simulation is in the middle of something.
     #[func]
-    fn ropes(&self) -> VarArray {
-        let Some(sim) = &self.sim else { return VarArray::new() };
-        let Some(st) = sim.stage.try_lock() else { return VarArray::new() };
-        st.ropes
+    fn ropes(&self) -> Variant {
+        let Some(st) = self.sim.as_ref().and_then(|s| s.stage.try_lock()) else { return Variant::nil() };
+        let v: VarArray = st.ropes
             .iter()
             .map(|r| {
                 let pts: PackedVector3Array = r.pts.iter().map(|p| conv::v3(*p)).collect::<Vec<_>>().into();
@@ -605,7 +642,8 @@ impl BloomWorld {
                 let tails: PackedVector3Array = r.tails(&st).into_iter().flatten().map(conv::v3).collect::<Vec<_>>().into();
                 vdict! { "id" => r.id as i64, "pts" => &pts, "tails" => &tails, "chain" => r.chain, "len" => r.len, "strain" => r.strain, "who" => who }.to_variant()
             })
-            .collect()
+            .collect();
+        v.to_variant()
     }
     /// What is at a spot, by its name.
     #[func]
@@ -705,6 +743,11 @@ impl BloomWorld {
         d.set("plan", &plan);
         let eyes = p.body.eyes();
         d.set("eyes", Vector2::new(eyes[1], eyes[0]));
+        if let Some(f) = a.wield.facts() {
+            let w = &a.wield;
+            let what = format!("{:?}", w.what).split('(').next().unwrap_or("").to_lowercase();
+            d.set("arm", format!("{}, {what}{}{}, knows it {:.0}%", f.name, if f.load > 0 { format!(", {} of {} in it", w.load, f.load) } else { String::new() }, if w.jammed { ", stuck" } else { "" }, p.know(&f) * 100.0).as_str());
+        }
         // ---- where they take themselves to be
         d.set("room", a.scene.room as i64);
         d.set("free", a.scene.free);

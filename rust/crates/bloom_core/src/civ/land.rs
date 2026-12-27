@@ -581,6 +581,7 @@ pub struct Land {
 #[cfg(test)]
 impl Land {
     /// The same land as it was settled, for somebody else to change: tests need a world each, and one takes ten seconds.
+    /// (A town that grows does so where it is, and so each of them has its own.)
     pub fn twin(&self) -> Land {
         let r = &self.roads;
         Land {

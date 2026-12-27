@@ -595,7 +595,7 @@ impl Stage {
         } else {
             s.extend([Step::Go { to: e, ok: 0.6, pace: Pace::Walk }, Step::Sign { lot: l, open: false }]);
             if !forgot {
-                s.extend([Step::Key { lot: l, shut: true }, Step::Try { cell: d, lot: l }]);
+                s.extend([Step::Key { lot: l, shut: true }, Step::Rattle { cell: d, lot: l }]);
             }
         }
         for q in s.into_iter().rev() {
@@ -785,7 +785,7 @@ impl Stage {
             }
             let Some(d) = self.front_door(l) else { continue };
             let to = Vec3::from(self.soc.entry(l));
-            a.plan.push_front(Step::Try { cell: d, lot: l });
+            a.plan.push_front(Step::Rattle { cell: d, lot: l });
             a.plan.push_front(Step::Go { to, ok: 0.8, pace: Pace::Walk });
             a.t = 0.0;
             return true;

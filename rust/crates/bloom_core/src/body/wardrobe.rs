@@ -331,6 +331,9 @@ pub struct Garment {
     pub seed: u32,
     /// Soaked-in blood, 0..1
     pub blood: f32,
+    /// what has gone through it while somebody was in it: it stays there, whoever wears it next
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub torn: Vec<super::build::Mark>,
 }
 
 impl Garment {
@@ -350,10 +353,11 @@ impl Garment {
             quality: quality.clamp(1, 5),
             seed: rng.next_u64() as u32,
             blood: 0.0,
+            torn: vec![],
         }
     }
     pub fn named(id: &str, a: u32, b: u32, pat: Pattern, quality: u8) -> Garment {
-        Garment { def: def(id).expect("known garment"), a: Rgb::hex(a), b: Rgb::hex(b), pat, quality, seed: 7, blood: 0.0 }
+        Garment { def: def(id).expect("known garment"), a: Rgb::hex(a), b: Rgb::hex(b), pat, quality, seed: 7, blood: 0.0, torn: vec![] }
     }
     /// Changing hands costs one grade, down to rags.
     pub fn trade(&mut self) {
@@ -394,6 +398,58 @@ impl Outfit {
     pub fn take(&mut self, s: Slot) -> Option<Garment> {
         self.off.retain(|x| *x != s);
         self.items.iter().position(|x| x.slot() == s).map(|i| self.items.remove(i))
+    }
+    /// Something goes through what they have on to where `m` is: every garment that covers the place has its own share
+    /// of it, and keeps it when it is taken off.
+    pub fn tear(&mut self, m: &super::build::Mark) {
+        use super::build::MarkKind;
+        use super::paint::{cover, each, Part as On};
+        // (what fire does to skin is a burn; what it does to cloth is a hole)
+        let m = &super::build::Mark { kind: if m.kind == MarkKind::Burn { MarkKind::Scorch } else { m.kind }, ..*m };
+        /// How many holes one piece of clothing can show before nobody counts them.
+        const MOST: usize = 14;
+        let part = super::build::PART_LIST[m.part as usize % super::build::PART_LIST.len()];
+        let mut at = None;
+        each(part, |t, _, _| if t.gx == m.x as i32 && t.row == m.y as i32 { at = Some(t) });
+        for g in &mut self.items {
+            let s = g.slot();
+            if self.off.contains(&s) || !matches!(s, Slot::OuterTop | Slot::OuterBottom | Slot::Jacket | Slot::Hands | Slot::FeetOuter) {
+                continue;
+            }
+            let mut add = |m: super::build::Mark| {
+                if g.torn.iter().any(|q| (q.seed, q.part) == (m.seed, m.part)) {
+                    return; // (told of it before)
+                }
+                if g.torn.len() >= MOST {
+                    g.torn.remove(0);
+                }
+                g.torn.push(m);
+            };
+            if at.is_some_and(|t| cover(DEFS.get(g.def as usize).expect("a garment there is"), &t).is_some()) {
+                add(*m);
+            }
+            // a leg has a skirt round it, and that is cut to a pattern of its own: it begins in the middle of the front
+            // and goes round by way of their left, and has both legs side by side underneath
+            let cut = &DEFS[g.def as usize % DEFS.len()].cut;
+            if let (On::Leg(side), true) = (part, cut.skirt > 0.0) {
+                let (r, right) = (m.x as f32 + 0.5, side > 0);
+                let x = if r < 8.0 {
+                    r * 0.8 + if right { -7.4 } else { 1.0 }
+                } else if r < 17.0 {
+                    if right { 0.0 } else { 9.0 + (r - 8.0) * 1.5 }
+                } else if r < 25.0 {
+                    32.0 + (r - 17.0) * 0.8 + if right { 1.0 } else { -7.4 }
+                } else if right {
+                    41.0 + (r - 25.0) * 1.5
+                } else {
+                    0.0
+                };
+                let y = (m.y as f32 * 0.98) as i16 + 3;
+                if (y as f32) < cut.skirt {
+                    add(super::build::Mark { part: 11, x: (x.round() as i32).rem_euclid(64) as i16, y, ..*m });
+                }
+            }
+        }
     }
     pub fn warmth(&self) -> f32 {
         ALL_SLOTS.iter().filter_map(|s| self.get(*s)).map(|g| g.def().warm).sum()

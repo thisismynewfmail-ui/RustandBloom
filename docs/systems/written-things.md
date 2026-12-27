@@ -33,7 +33,7 @@ sign and the card by the door take what `life/hours.rs` has: the noon break, the
 **On walls** (`put_up_papers`) hang the hours of every shop that has no board by its door, bills, scratches, letters on doors, and in the middle of a quarter why it is called that. They are there
 while the player is near and are nobody's work: they are not saved with the ground, and the ground does not count as changed (`hung`). Quarters have their habits.
 
-**Notebooks** of explorers are sold by whoever sells books (`publish`), or lie where their owner lay down (`left_behind`). What was found is in them, and goes on the player's map.
+**Notebooks** of explorers are sold by whoever sells books (`publish`), or lie where their owner lay down (`leave_notebook`). What was found is in them, and goes on the player's map.
 
 **With a language model** the draft goes to it with whoever is supposed to have written it, before anybody needs it: letters that are on their way to the
 player, then what hangs in the street ahead, then what lies about in the room (`look_ahead`). What comes back is looked over (`judge`): every name and number still in it, a length one can read, no excuses,

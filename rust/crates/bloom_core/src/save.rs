@@ -201,6 +201,18 @@ struct Books {
     /// how many cells wide the map was when `trail` was numbered
     #[serde(default = "first_width")]
     wide: u32,
+    /// is every weapon in it one in particular?
+    #[serde(default)]
+    armed: bool,
+    /// what of them the carters have about them
+    #[serde(default)]
+    pack: Vec<crate::life::item::Stack>,
+    /// where those are that people tell stories about
+    #[serde(default)]
+    tales: Vec<crate::life::armoury::Tale>,
+    /// who has died with something on them that nobody has seen to yet, and by whose hand
+    #[serde(default)]
+    unsettled: Vec<(Id, Id)>,
 }
 fn first_width() -> u32 {
     512
@@ -368,6 +380,10 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             fleet: s.fleet.ledger(),
             ajar: s.ajar.iter().copied().collect(),
             mores: s.mores.clone(),
+            armed: true,
+            pack: s.pack.clone(),
+            tales: s.tales.clone(),
+            unsettled: s.unsettled.clone(),
         },
         land,
         map: atlas::Survey::of(&s.land),
@@ -556,7 +572,11 @@ impl Keeper {
         for (i, p) in people.iter_mut().enumerate() {
             p.id = i as Id;
         }
-        for p in souls {
+        for mut p in souls {
+            // (in worlds from before, some knew a relative twice over: once as family, and once
+            // again as a friend. Family is what they looked up first, so that is what holds)
+            let mut met = FxHashSet::default();
+            p.ties.retain(|t| met.insert(t.who));
             let i = p.id as usize;
             people[i] = p;
         }
@@ -668,6 +688,12 @@ impl Keeper {
         }
         st.soc.decree = b.decree;
         (st.canister, st.leashes, st.creative, st.gifts) = (b.canister, b.leashes, b.creative, b.gifts);
+        (st.soc.pack, st.soc.tales, st.soc.unsettled) = (b.pack, b.tales, b.unsettled);
+        if !b.armed {
+            // a world from before any two swords were different
+            st.name_the_arms();
+        }
+        st.spread_tales();
         st.welcome();
         Ok(st)
     }
@@ -747,6 +773,9 @@ mod tests {
         let fleet = (st.soc.fleet.all.len(), st.soc.fleet.trips.len());
         assert!(fleet.0 > 500 && fleet.1 > 0);
         let t = std::time::Instant::now();
+        // and one who knows somebody twice, as people did in worlds begun some time ago
+        let twice = { let t = st.soc.p(4000).ties[0]; crate::life::person::Tie { kin: crate::life::person::Kin::Friend, like: -0.9, ..t } };
+        st.soc.p_mut(4000).ties.push(twice);
         let mut c = copy(&st, "Oakacre", false);
         eprintln!("copied in {:?}", t.elapsed());
         assert_eq!(c.card.version, VERSION, "a new world stands on new ground");
@@ -770,6 +799,7 @@ mod tests {
         let mut s2 = k2.open(land, store.clone()).expect("opened");
         eprintln!("opened in {:?}", t.elapsed());
         assert_eq!(s2.soc.people.len(), st.soc.people.len());
+        assert_eq!(st.soc.p_mut(4000).ties.pop(), Some(twice));
         for id in [2u32, 77, 4000, 9001] {
             let (a, b) = (st.soc.p(id), s2.soc.p(id));
             assert_eq!((&a.given, &a.genome, a.born, a.ties.len(), &a.wear, a.memory.len()), (&b.given, &b.genome, b.born, b.ties.len(), &b.wear, b.memory.len()));
@@ -807,6 +837,16 @@ mod tests {
         assert!(site.lot == plots[0] && site.done > 0.0);
         assert_eq!(s2.soc.land.rising.read()[&(town, plots[0])].laid.iter().filter(|b| **b).count(), 120);
         assert!(s2.soc.land.stands((town, plots[4])) && !s2.soc.land.stands((town, plots[1])));
+        // every weapon is the one it was, whoever has it, and so is what is told of them
+        let arms = |s: &Stage| {
+            let on = s.soc.people.iter().skip(1).flat_map(|p| p.bag.iter().filter_map(move |q| q.piece.map(|x| ((p.id, 0u16), q.data, x, p.on_loan(q)))));
+            let mut v: Vec<_> = on.chain(s.soc.lots.iter().flat_map(|(l, f)| f.stock.iter().filter_map(move |q| q.piece.map(|x| ((l.0 as u32, l.1 + 1), q.data, x, false))))).collect();
+            v.sort_by_key(|q| (q.0, q.2.class as u8, q.2.seed));
+            v
+        };
+        let was = arms(&st);
+        assert!(was.len() > 2500 && was == arms(&s2));
+        assert_eq!((&st.soc.pack, &st.soc.tales, &st.soc.unsettled), (&s2.soc.pack, &s2.soc.tales, &s2.soc.unsettled));
         // and life goes on from where it stopped
         let to = s2.soc.clock.t + 600.0;
         assert!(s2.soc.advance(to) > 500);
@@ -819,6 +859,21 @@ mod tests {
         fs::write(dir.join("history.json"), serde_json::to_vec(&h).expect("json")).expect("written");
         let again = Keeper::new(&dir).land(s2.soc.land.map.clone(), &|_, _| {}).expect("it can be opened all the same");
         assert_eq!((again.towns.len(), again.history.places.len()), (n, n));
+        // ---- the same world, as it would have been put away before any two swords were different
+        let mut old = copy(&s2, "Oakacre", false);
+        (old.books.armed, old.books.tales) = (false, vec![]);
+        let plain = |b: &mut Bag| b.slots.iter_mut().flatten().filter(|s| s.piece.is_some()).for_each(|s| *s = crate::life::item::Stack::new(if s.id < crate::life::item::COLLAR { s.id } else { crate::life::item::SPEAR }, 1));
+        old.people.iter_mut().for_each(|p| { p.lore = Default::default(); plain(&mut p.bag) });
+        old.lots.iter_mut().for_each(|l| plain(&mut l.1.stock));
+        k2.write(&old).expect("written over it");
+        let land = s2.soc.land.clone();
+        let mut again = [0, 1].map(|_| Keeper::new(&dir).open(land.clone(), Arc::default()).expect("an old world opens"));
+        let v = again.each_ref().map(arms);
+        assert!(v[0].len() > 2500 && v[0] == v[1], "and the same ones every time");
+        assert!(again[0].soc.people.iter().skip(1).all(|p| p.bag.iter().all(|s| s.piece.is_some() == crate::life::item::class_of(s.id).is_some())));
+        assert_eq!(again[0].soc.tales.len(), bloom_arms::story::STORIES.len());
+        let to = again[0].soc.clock.t + 600.0;
+        assert!(again[0].soc.advance(to) > 300);
         let _ = fs::remove_dir_all(&dir);
     }
 }
