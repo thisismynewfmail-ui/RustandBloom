@@ -199,6 +199,25 @@ finishes! {
     // ---- Verrier, more
     // ---- (so much for Verrier)
     // ---- Union, more
+    "woodland issue" Union 0.6 0 (value 0.95) union::woodland_issue;
+    "city issue" Union 0.5 1 () union::city_issue;
+    "the other desert" Union 0.35 1 (value 1.05) union::the_other_desert;
+    "traffic cone" Union 0.3 0 (value 0.85) union::traffic_cone;
+    "fire brigade" Union 0.35 2 (value 1.2, cool 0.05) union::fire_brigade;
+    "motorway" Union 0.4 1 (value 1.1, cool 0.03) union::motorway;
+    "for hire" Union 0.3 1 (value 1.05, cool 0.03) union::for_hire;
+    "provost" Union 0.35 2 (value 1.2, cool 0.05) union::provost;
+    "harbour watch" Union 0.4 1 (value 1.1) union::harbour_watch;
+    "auction lot" Union 0.45 0 (value 0.8, spread 1.03) union::auction_lot;
+    "hard labour" Union 0.4 0 (value 0.8) union::hard_labour;
+    "decommissioned" Union 0.35 0 (value 0.75, spread 1.03) union::decommissioned;
+    "drill purpose" Union 0.4 0 (value 0.85) union::drill_purpose;
+    "jam sandwich" Union 0.4 2 (value 1.2, cool 0.04) union::jam_sandwich;
+    "battenburg" Union 0.3 2 (value 1.2, cool 0.05) union::battenburg;
+    "first coat" Union 0.45 0 (value 0.8) union::first_coat;
+    "canteen enamel" Union 0.3 3 (value 1.4, cool 0.06) union::canteen_enamel;
+    "mess silver" Union 0.25 4 (value 2.1, cool 0.13) union::mess_silver;
+    "guard of honour" Union 0.25 4 (value 2.2, cool 0.14) union::guard_of_honour;
     // ---- (so much for Union)
     // ---- Quietline, more
     // ---- (so much for Quietline)
