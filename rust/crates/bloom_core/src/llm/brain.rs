@@ -90,7 +90,8 @@ impl Pool {
                 // (two pages of a book are more than anybody says in one breath)
                 d.most = d.most.max(900).min(d.context / 3);
             }
-            let r = wire::chat(&d, &fit(&job.turns, &d, &job.kit), &job.kit, secs);
+            // (whatever comes back, somebody has to be left to ask the next question)
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| wire::chat(&d, &fit(&job.turns, &d, &job.kit), &job.kit, secs))).unwrap_or_else(|_| Err("The answer made no sense.".into()));
             self.done.lock().push((job, r));
             self.busy.fetch_sub(1, Relaxed);
         }
@@ -365,7 +366,7 @@ impl Stage {
     }
 
     /// Whatever has come back since last time.
-    fn gather_answers(&mut self) {
+    pub(super) fn gather_answers(&mut self) {
         let Some(pool) = self.brain.pool.clone() else { return };
         for (j, r) in std::mem::take(&mut *pool.done.lock()) {
             if self.brain.waiting.remove(&j.id).is_none() {

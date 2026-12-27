@@ -239,7 +239,7 @@ impl Society {
                 "wrote it down".to_string()
             }
             Some(FACING) if by > PLAYER => {
-                let step = Intent { goal: Goal::Visit, lot: None, who: by, hour: -1.0, why: "there is something to be said to their face".into(), task: 0, at: None };
+                let step = Intent { goal: Goal::Visit, lot: None, who: by, hour: -1.0, why: "there is something to be said to their face".into(), task: 0, at: None, from: 0.0 };
                 self.p_mut(who).plan.insert(0, step);
                 format!("is going to see {}", self.p(by).given)
             }

@@ -812,6 +812,14 @@ impl Land {
     pub fn map_at(&self, x: i32, z: i32) -> Option<&Arc<Town>> {
         self.here(x, z).map(|i| &self.towns[i as usize]).find(|t| t.ix(x, z).is_some())
     }
+    /// Does this spot belong to some other place than the one that asks, whatever its own map says?
+    pub fn neighbour(&self, but: u16, x: i32, z: i32) -> bool {
+        self.here(x, z).filter(|i| *i != but).map(|i| &self.towns[i as usize]).any(|t| t.ix(x, z).is_some_and(|i| t.hold.at(i) > 0))
+    }
+    /// Is this the road out in the country, or its verge? (Under a town's own ground there may be one still, that nobody sees.)
+    pub fn high_road(&self, x: i32, z: i32) -> bool {
+        self.town_at(x, z).is_none() && self.roads.at(&self.map, x as f32 + 0.5, z as f32 + 0.5).is_some_and(|r| r.0 < r.1 + 2.0)
+    }
     /// How high one stands out of doors at a spot: as the builders levelled it, or as it grew.
     pub fn level(&self, x: f32, z: f32) -> f32 {
         let (i, k) = (x.floor() as i32, z.floor() as i32);
@@ -839,7 +847,7 @@ impl Land {
         for i in self.here(x, z) {
             for (k, l) in self.towns[i as usize].lots.iter().enumerate() {
                 let (w, d) = l.stand.span();
-                if x >= l.stand.x && x < l.stand.x + w && z >= l.stand.z && z < l.stand.z + d && (l.plot == 0 || self.stands((i, k as u16))) {
+                if x >= l.stand.x && x < l.stand.x + w && z >= l.stand.z && z < l.stand.z + d && self.stands((i, k as u16)) {
                     return Some((i, k as u16));
                 }
             }
@@ -1376,11 +1384,8 @@ impl Overlay for Land {
                         continue;
                     }
                     for (k, l) in t.lots.iter().enumerate() {
-                        if l.plot > 0 && !self.stands((i, k as u16)) {
-                            continue;
-                        }
                         let (x, z) = (l.stand.x as f32 + 2.0, l.stand.z as f32 + 2.0);
-                        if x < x0 || x >= x1 || z < z0 || z >= z1 {
+                        if x < x0 || x >= x1 || z < z0 || z >= z1 || !self.stands((i, k as u16)) {
                             continue;
                         }
                         for m in &l.mass {
@@ -1444,6 +1449,19 @@ mod tests {
     use super::*;
     use crate::rng::Rng;
     use crate::world::gen::Generator;
+
+    /// What has been taken down is not there, whoever asks: the lot under a better house is the better house's.
+    #[test]
+    fn what_is_gone_is_gone() {
+        let s = crate::life::society::tests::world(5);
+        let (t, l) = s.land.towns.iter().find_map(|t| t.lots.iter().position(|l| l.plot == 0).map(|l| (t.place, l as u16))).expect("a house");
+        let q = s.land.towns[t as usize].lots[l as usize].stand;
+        let (w, d) = q.span();
+        let mid = (q.x + w / 2, q.z + d / 2);
+        assert_eq!(s.land.lot_at(mid.0, mid.1), Some((t, l)));
+        s.land.gone.lock().insert((t, l));
+        assert_ne!(s.land.lot_at(mid.0, mid.1), Some((t, l)), "it is still said to stand there");
+    }
 
     #[test]
     fn a_settled_world() {

@@ -27,6 +27,8 @@ var lore := false
 var _mind_t := 0.0
 var _kept := 0.0
 var _keeping := false
+var _wrong := ""     # what went wrong when the world was last written down
+var _warned := -60000
 var _marks := []
 var _marks_t := 0.0
 
@@ -103,30 +105,51 @@ func leave() -> void:
 	if playing and world.travelling().get("on", false):
 		# nobody is written down as being on the road
 		world.travel_off()
-	if playing and folder != "":
-		await keep(true)
+	if playing and folder != "" and not await put_away():
+		return
 	get_tree().quit()
 
 
-## Put the world away. It goes on living while it is written down.
-func keep(wait := false) -> void:
+## Write the world down before one goes. If that cannot be done one is told, and stays; whoever says so a second time goes all the
+## same. (A full disk is no reason to be shut in.)
+func put_away() -> bool:
+	var e: String = await keep(true)
+	if e == "" or Time.get_ticks_msec() - _warned < 20000:
+		return true
+	_warned = Time.get_ticks_msec()
+	hud.toast("%s Leave again to go without it." % e, "warn")
+	return false
+
+
+## What has become of the last writing down: `busy`, `idle`, `done`, or what went wrong. (It is said once, so there is one place that asks.)
+func _saved() -> String:
+	var s: String = world.saving()
+	if s != "busy" and s != "idle":
+		_wrong = "" if s == "done" else s
+	return s
+
+
+## Put the world away. It goes on living while it is written down. With `wait` one hears what went wrong, if anything did.
+func keep(wait := false) -> String:
 	if not playing or folder == "" or (args.has("shot") and not args.has("trip")):
-		return
+		return ""
 	if world.travelling().get("on", false):
 		# nobody is anywhere just now: when they get there
-		return
-	while world.saving() == "busy":
+		return ""
+	_kept = 0.0
+	while _saved() == "busy":
 		await get_tree().process_frame
 	var dir := ProjectSettings.globalize_path("%s/%s" % [Worlds.ROOT, folder])
 	DirAccess.make_dir_recursive_absolute(dir)
+	_wrong = ""
 	world.save(dir, folder, lore)
 	_keeping = true
 	var i := await view_of(Vector2i(480, 270))
 	if i:
 		i.save_png(dir + "/picture.png")
-	_kept = 0.0
-	while wait and world.saving() == "busy":
+	while wait and _saved() == "busy":
 		await get_tree().process_frame
+	return _wrong
 
 
 func _photo() -> void:
@@ -192,7 +215,8 @@ func start(opts: Dictionary, who: Dictionary) -> void:
 
 ## Leave off making a world. Whatever is still at work on it finishes by itself.
 func abandon() -> void:
-	if making and world:
+	# (also while one is being set down in it, which goes on for a while after the world itself is made)
+	if world and not playing:
 		world.give_up()
 		drop_world()
 
@@ -202,9 +226,10 @@ func drop_world() -> void:
 	making = false
 	if player:
 		player.alive = false
-	for n in [player, hud, fx, world]:
-		if n:
+	for n in [overlay, player, hud, fx, world]:
+		if is_instance_valid(n):
 			n.queue_free()
+	overlay = null
 	player = null
 	hud = null
 	fx = null
@@ -260,6 +285,7 @@ func _arrive() -> void:
 		Prefs.changed.connect(prefer)
 	hud.portrait = player.portrait.get_texture()
 	# wait for ground to stand on
+	var w := world
 	var t0 := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t0 < 90000:
 		world.budget_ms = 40.0
@@ -267,6 +293,9 @@ func _arrive() -> void:
 		if world.player_ready() and (left < 60 or Time.get_ticks_msec() - t0 > 25000):
 			break
 		await get_tree().process_frame
+		if not is_instance_valid(w) or w != world:
+			# somebody has thought better of it, or has begun another
+			return
 	_tick("there is ground to stand on")
 	world.player_at(world.settle(at))
 	world.budget_ms = 3.0
@@ -299,7 +328,7 @@ func _process(dt: float) -> void:
 	if _kept > 300.0:
 		keep()
 	if _keeping:
-		var s: String = world.saving()
+		var s := _saved()
 		if s != "busy":
 			_keeping = false
 			hud.toast("The world is written down." if s in ["done", "idle"] else s, "check" if s in ["done", "idle"] else "warn")
@@ -432,7 +461,7 @@ func _input(e: InputEvent) -> void:
 		if typing:
 			return
 		for k in KEYS:
-			if e.is_action(k) and String(screen.name) == KEYS[k][0] and KEYS[k][1].get("page", "") == screen.get("page"):
+			if e.is_action(k) and String(screen.name) == KEYS[k][0] and (not KEYS[k][1].has("page") or KEYS[k][1]["page"] == screen.get("page")):
 				shut(screen)
 				get_viewport().set_input_as_handled()
 				return

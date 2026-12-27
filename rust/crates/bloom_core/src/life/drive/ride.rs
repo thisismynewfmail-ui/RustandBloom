@@ -248,6 +248,8 @@ impl Stage {
                     self.drop_at(s, at, Vec3::Y * 1.5);
                 }
                 self.stir(id);
+                // (whatever pulled it is free to go)
+                self.herd.iter_mut().filter(|b| b.hitch == id).for_each(|b| b.hitch = 0);
                 self.soc.fleet.scrap(id);
                 self.me().practise(Skill::Metal, 1.5);
                 Then::Say(format!("What was a {title} is a heap of pieces."))
@@ -367,6 +369,23 @@ impl Stage {
         } else if let Some(a) = self.get_mut(who) {
             a.ride = None;
             a.anchored = false;
+        }
+    }
+    /// Down from whatever they sit in and on their own feet, wherever it stands: for whoever is taken along somewhere else.
+    pub(in crate::life) fn get_down(&mut self, who: Id) {
+        let Some((id, seat)) = self.get(who).and_then(|a| a.ride) else { return };
+        if let Some(v) = self.soc.fleet.get_mut(id) {
+            if v.crew[seat as usize] == who {
+                v.crew[seat as usize] = 0;
+                v.news = true;
+            }
+            if seat == 0 {
+                v.auto = None;
+            }
+        }
+        self.pluck(who);
+        if let Some(a) = self.get_mut(who) {
+            (a.seat, a.stance) = (0.0, crate::anim::Stance::Stand);
         }
     }
     pub fn your_bell(&mut self) {

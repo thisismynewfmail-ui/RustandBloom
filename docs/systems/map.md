@@ -23,6 +23,9 @@ Three things have to be told apart at the size of a fingernail, and each has a p
 **whose** (the colour, `REALM`). A place one has been to is lit from inside and has a yellow stud; one that one has only been told of is faint; one with nobody in it has a broken ring.
 `sort_of` decides by what stands there today: a village with a pit is a mining town the week the pit is sunk.
 
+Close enough to see houses, a town's quarters are written where they lie, each in the colour of its kind, and once a street
+is as wide as its name is high, that is written along it (`_quarters` in `godot/scripts/ui/map.gd`, from `town_plan`).
+
 ## The key
 
 Five pages (`PAGES` in `godot/scripts/ui/map.gd`), each a list of kinds with how many of them are on the map. Nothing chosen shows everything; a click shows only that kind, more clicks add more, a double click

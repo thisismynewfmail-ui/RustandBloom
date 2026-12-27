@@ -234,6 +234,17 @@ impl Society {
             v.sort_by(|a, b| a.0.total_cmp(&b.0));
             know.extend(v.into_iter().take(2).map(|(d, l)| (l, d)));
         }
+        // where the lights are everybody knows who is old enough, whatever they think of it
+        if grown {
+            let lit: Vec<u16> = self.towns[town as usize].uses[Goal::Drinkup as usize].iter().chain(&self.towns[town as usize].uses[Goal::Fun as usize]).copied()
+                .filter(|l| super::hours::merry(self.arch((town, *l))) && self.quarter_of((town, *l)) == Some(crate::civ::ward::Quarter::Night)).collect();
+            for l in lit {
+                if know.iter().all(|k| k.0 != l) && crate::rng::hash01(id as u64 ^ 0x116, &[l as i64]) < 0.6 {
+                    let e = t.lots[l as usize].entry;
+                    know.push((l, (e[0] as f32 - at[0]).hypot(e[2] as f32 - at[2]) * 0.6));
+                }
+            }
+        }
         // and some they simply came across
         for _ in 0..(2.0 + 3.0 * (1.0 + new).max(0.0) + (age / 20.0).min(3.0)) as usize {
             let l = self.rng.below(t.lots.len());

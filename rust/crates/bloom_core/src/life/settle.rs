@@ -123,7 +123,7 @@ impl Society {
             }
             let id = 2 + self.rng.below(alive.saturating_sub(2).max(1)) as Id;
             let p = self.p(id);
-            if !p.alive() || !p.adult(&clock) || p.age(&clock) > 62.0 || self.live.contains(&id) || p.town as usize >= self.towns.len() || matches!(p.role, Role::Stock | Role::Ruler | Role::Mayor | Role::Captain) || p.follows != 0 || p.plight.is_some() || self.is_away(id) {
+            if !p.alive() || !p.adult(&clock) || p.age(&clock) > 62.0 || self.live.contains(&id) || p.town as usize >= self.towns.len() || matches!(p.role, Role::Stock | Role::Ruler | Role::Mayor | Role::Captain) || p.follows != 0 || p.plight.is_some() || self.is_away(id) || self.trek_of(id).is_some() {
                 continue;
             }
             let (ti, c) = (p.town as usize, p.culture);
@@ -153,7 +153,7 @@ impl Society {
             }
             let Some((v, o)) = best.filter(|b| push + b.0 > 0.52 + self.rng.f32() * 0.36) else { continue };
             let all = self.household(id);
-            if self.openings(o as usize).0 < all.len() as i32 || all.iter().any(|i| self.live.contains(i)) {
+            if self.openings(o as usize).0 < all.len() as i32 || all.iter().any(|i| self.live.contains(i) || self.is_away(*i) || self.trek_of(*i).is_some()) {
                 continue;
             }
             let _ = v;
@@ -235,9 +235,12 @@ impl Society {
 
     // ------------------------------------------------------------- beginning somewhere
 
-    /// Is there somewhere to go, and are there enough people who would rather be there than here?
-    pub(super) fn go_forth(&mut self) {
+    /// Whoever set out to begin a place and has got there begins it, at whatever hour that is.
+    pub(super) fn arrivals(&mut self) {
         let now = self.clock.t;
+        if !self.parties.iter().any(|p| p.arrive <= now) {
+            return;
+        }
         let due: Vec<Party> = {
             let (a, b): (Vec<_>, Vec<_>) = std::mem::take(&mut self.parties).into_iter().partition(|p| p.arrive <= now);
             self.parties = b;
@@ -246,6 +249,9 @@ impl Society {
         for p in due {
             self.settle_down(p);
         }
+    }
+    /// Is there somewhere to go, and are there enough people who would rather be there than here?
+    pub(super) fn go_forth(&mut self) {
         let new = self.land.towns.len().saturating_sub(self.land.history.places.iter().filter(|p| p.founded < NOW).count());
         if self.parties.len() > 2 || new > 90 {
             return;
@@ -301,8 +307,10 @@ impl Society {
         let clock = self.clock;
         let Some((at, why)) = self.somewhere(ti) else { return false };
         let folk = self.towns[ti].folk.clone();
-        let fit = |s: &Society, i: Id| { let p = s.p(i); i > PLAYER && p.adult(&clock) && p.age(&clock) < 55.0 && !s.live.contains(&i) && p.follows == 0 && p.plight.is_none() && !matches!(p.role, Role::Ruler | Role::Mayor | Role::Stock) && !s.is_away(i) };
-        let lead = folk.iter().copied().filter(|i| fit(self, *i)).max_by(|a, b| {
+        let fit = |s: &Society, i: Id| { let p = s.p(i); i > PLAYER && p.adult(&clock) && p.age(&clock) < 55.0 && !s.live.contains(&i) && p.follows == 0 && p.plight.is_none() && !matches!(p.role, Role::Ruler | Role::Mayor | Role::Stock) && !s.is_away(i) && s.trek_of(i).is_none() };
+        // (nobody leaves a husband behind who is somewhere in the hills with a notebook)
+        let whole = |s: &Society, i: Id| s.household(i).iter().all(|q| s.trek_of(*q).is_none() && !s.is_away(*q));
+        let lead = folk.iter().copied().filter(|i| fit(self, *i) && whole(self, *i)).max_by(|a, b| {
             let v = |i: Id| { let p = self.p(i); let t = p.nature().temper; self.restless(i) + 0.3 * t.novelty + 0.25 * t.extra + 0.2 * t.consc + (p.role == Role::Explorer) as u8 as f32 * 0.35 + p.skill(Skill::Talk) * 0.3 };
             v(*a).total_cmp(&v(*b))
         });
@@ -314,7 +322,7 @@ impl Society {
             let next = folk
                 .iter()
                 .copied()
-                .filter(|i| !who.contains(i) && fit(self, *i))
+                .filter(|i| !who.contains(i) && fit(self, *i) && whole(self, *i))
                 .map(|i| {
                     let fond = who.iter().filter_map(|w| self.p(i).tie(*w)).map(|t| t.like).fold(0.0, f32::max);
                     let use_ = match self.p(i).role { Role::Builder | Role::Carpenter | Role::Farmer | Role::Mason | Role::Woodcutter | Role::Hunter | Role::Labourer => 0.2, _ => 0.0 };
@@ -426,12 +434,15 @@ impl Society {
         let mid = self.middle(id);
         for i in &who {
             self.drop_errand(*i);
+            self.leave_post(*i);
             self.towns[q.from as usize].folk.retain(|x| x != i);
             self.towns[id as usize].folk.push(*i);
+            // (whoever is looked at stays where they are)
+            let seen = self.live.contains(i);
             let p = self.p_mut(*i);
             p.town = id;
             p.home = None;
-            p.at = mid;
+            if !seen { p.at = mid }
             p.mood.pride = (p.mood.pride + 0.5).min(1.0);
             p.need.purpose = 1.0;
         }
@@ -563,5 +574,67 @@ impl Society {
         }
         self.towns[ti].road = Some(Roadworks { to, line: line.into_iter().map(|c| c as u32).collect(), done: 0, half, sweat: 0.0 });
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::society::tests::world;
+    use super::*;
+
+    /// A handful of people who have had enough set out, get where they were going at whatever hour that is, and begin. Nobody is
+    /// taken along who is out in the hills with a notebook, nobody turns round and goes home for supper first, and nobody
+    /// keeps a post in a place they have left.
+    #[test]
+    fn they_begin_when_they_get_there() {
+        let mut s = world(5);
+        assert!(s.treks.len() > 20, "nobody is out anywhere");
+        let ti = (0..s.towns.len())
+            .find(|ti| {
+                let p = s.land.history.places[*ti].clone();
+                if s.land.towns[*ti].culture >= HUSK || s.towns[*ti].folk.len() < 40 {
+                    return false;
+                }
+                for z in -85..=85 {
+                    for x in -85..=85 {
+                        s.known.insert(((p.x >> 5) + x, (p.z >> 5) + z));
+                    }
+                }
+                s.towns[*ti].treasury = 900.0;
+                s.set_forth(*ti)
+            })
+            .expect("nobody has had enough of anywhere");
+        let q = s.parties.last().expect("they have just set out");
+        let (who, at, arrive) = (q.who.clone(), q.at, q.arrive);
+        assert!(who.iter().all(|i| s.trek_of(*i).is_none() && s.p(*i).post.is_none() && s.p(*i).town as usize == ti));
+        let n = s.land.towns.len();
+        s.advance(arrive - 2.0);
+        assert_eq!(s.land.towns.len(), n, "there before anybody has got there");
+        for i in &who {
+            assert!(s.p(*i).post.is_none(), "{} was given a post on the way out", s.name(*i));
+            let e = s.errands[*i as usize].as_ref().expect("on the road");
+            assert!((e.to[0] - at.0 as f32).hypot(e.to[2] - at.1 as f32) < 30.0, "{} is going somewhere else: {}", s.name(*i), e.why);
+        }
+        s.advance(arrive + 6.0);
+        assert_eq!(s.land.towns.len(), n + 1, "they are there, and have not begun");
+        let new = n as u16;
+        for i in who.iter().filter(|i| s.p(**i).alive()) {
+            let p = s.p(*i);
+            assert!(p.town == new && s.towns[n].folk.contains(i) && !s.towns[ti].folk.contains(i));
+            assert!(p.post.is_none_or(|q| q.town == new) && !s.lots.iter().any(|(l, f)| l.0 != new && f.staff.contains(i)), "{} still has a post at home", s.name(*i));
+            let w = s.whereabouts(*i);
+            assert!((w[0] - at.0 as f32).hypot(w[2] - at.1 as f32) < 260.0, "{} is {:.0} m off", s.name(*i), (w[0] - at.0 as f32).hypot(w[2] - at.1 as f32));
+        }
+        eprintln!("{} people of {} have begun {}", who.len(), s.land.history.places[ti].name, s.land.history.places[n].name);
+        // ---- and nobody builds on the high road, or on what is the neighbours'
+        let t = s.land.towns[ti].clone();
+        let on = |x: i32, z: i32| s.land.high_road(x, z) || s.land.neighbour(ti as u16, x, z);
+        let v = growth::drafts(&s.land.map, &s.now(ti), &t, COTTAGE, &growth::Hint { pull: &[], barred: &|x, z| s.land.neighbour(ti as u16, x, z), road: &|x, z| s.land.high_road(x, z), tier: None, most: 9 }, 77);
+        assert!(!v.is_empty(), "there is nowhere left to build");
+        for d in &v {
+            let (w, h) = d.stand.span();
+            let n = (d.stand.z..d.stand.z + h).flat_map(|z| (d.stand.x..d.stand.x + w).map(move |x| (x, z))).filter(|c| on(c.0, c.1)).count();
+            assert!(n * 30 < (w * h) as usize, "{n} of {} cells of a cottage stand on the road", w * h);
+        }
     }
 }

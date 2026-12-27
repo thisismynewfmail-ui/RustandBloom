@@ -282,21 +282,27 @@ impl Stage {
 
     /// Give up a number of something to somebody else. Returns what went.
     fn pass(&mut self, from: Id, to: Id, item: u16, n: u16, sold: bool) -> Option<Stack> {
-        let b = &mut self.soc.p_mut(from).bag;
-        let k = b.find(|s| s.id == item)?;
-        let s = b.slots[k].as_mut()?;
-        let mut t = s.clone();
-        t.n = n.min(s.n);
-        s.n -= t.n;
-        if s.n == 0 {
-            b.slots[k] = None;
+        let (mut left, mut all): (u16, Option<Stack>) = (n, None);
+        while left > 0 {
+            // (it may be in more pockets than one)
+            let b = &mut self.soc.p_mut(from).bag;
+            let Some(k) = b.find(|s| s.id == item) else { break };
+            let Some(s) = b.slots[k].as_mut() else { break };
+            let mut t = s.clone();
+            t.n = left.min(s.n);
+            s.n -= t.n;
+            if s.n == 0 {
+                b.slots[k] = None;
+            }
+            left -= t.n.max(1);
+            if sold {
+                t.trade();
+            }
+            t.owner = 0;
+            match &mut all { Some(a) => a.n += t.n, None => all = Some(t.clone()) }
+            if to == PLAYER { self.give(t) } else { let _ = self.soc.p_mut(to).bag.add(t); }
         }
-        if sold {
-            t.trade();
-        }
-        t.owner = 0;
-        if to == PLAYER { self.give(t.clone()) } else { let _ = self.soc.p_mut(to).bag.add(t.clone()); }
-        Some(t)
+        all
     }
 
     /// What the player does about an offer.
@@ -315,6 +321,9 @@ impl Stage {
             return Ok("You say you will do it.".into());
         }
         let (seller, buyer) = if o.sells { (o.from, PLAYER) } else { (PLAYER, o.from) };
+        if !self.may_have(buyer, o.item) {
+            return Err(Stage::TOO_YOUNG.into());
+        }
         if self.soc.p(buyer).coins < o.price {
             return Err("There is not the money for it.".into());
         }
@@ -438,7 +447,7 @@ impl Stage {
                 }
                 let hour = num(c, "hour").map_or(-1.0, |h| h.rem_euclid(24.0));
                 let why = if text(c, "why").is_empty() { "they made up their mind to".to_string() } else { text(c, "why").to_string() };
-                let step = Intent { goal: g, lot, who: with, hour, why, task: 0, at: None };
+                let step = Intent { goal: g, lot, who: with, hour, why, task: 0, at: None, from: 0.0 };
                 let q = self.soc.p_mut(who);
                 if q.plan.len() >= 8 {
                     q.plan.remove(0);
@@ -476,6 +485,9 @@ impl Stage {
                 if !near(self, i, 5.0) {
                     return "They are not close enough to hand anything to.".into();
                 }
+                if !self.may_have(i, k) {
+                    return Stage::TOO_YOUNG.into();
+                }
                 let Some(s) = self.pass(who, i, k, n, false) else { return format!("You have no {}.", item::def(k).name) };
                 let what = item::some(s.n, &s.name());
                 let worth = s.value() * s.n as f32;
@@ -497,6 +509,9 @@ impl Stage {
                 let price = num(c, "coins").unwrap_or(0.0).clamp(0.0, 1e6).round();
                 let sells = text(c, "side") != "buy";
                 let (seller, buyer) = if sells { (who, i) } else { (i, who) };
+                if !self.may_have(buyer, k) {
+                    return if sells { Stage::TOO_YOUNG.into() } else { "Nobody would sell you that at your age.".into() };
+                }
                 if self.soc.p(who).bag.count(k) < n as u32 && sells {
                     return format!("You do not have {}.", item::some(n, item::def(k).name));
                 }
@@ -822,5 +837,27 @@ impl Stage {
             return format!("{} says no. You pin it to the board instead.", self.soc.p(to).given);
         }
         format!("It goes up on the board as #{id}, with {pay:.0} coins put by.")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::brain::tests::staged;
+    use super::*;
+
+    /// What is paid for is handed over: all of it, out of however many pockets.
+    #[test]
+    fn all_of_it() {
+        let (mut st, v) = staged(2);
+        let (a, b) = (v[0], v[1]);
+        let k = item::all().find(|k| (2..17).contains(&item::def(*k).stack) && st.may_have(b, *k)).expect("something that comes in small heaps");
+        let n = item::def(k).stack as u16 * 2 + 1;
+        for i in [a, b] {
+            st.soc.p_mut(i).bag = crate::life::item::Bag::sized(16);
+        }
+        st.soc.p_mut(a).bag.give(k, n + 3);
+        let s = st.pass(a, b, k, n, true).expect("they have it");
+        assert_eq!((s.n, st.soc.p(a).bag.count(k), st.soc.p(b).bag.count(k)), (n, 3, n as u32));
+        assert_eq!(st.pass(a, b, k, 40, false).map(|s| s.n), Some(3), "no more than there is");
     }
 }

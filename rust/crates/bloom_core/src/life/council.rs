@@ -143,6 +143,7 @@ struct Look {
     pull: Vec<(f32, f32, f32)>,
     now: Settlement,
     map: std::sync::Arc<crate::world::map::Map>,
+    land: std::sync::Arc<crate::civ::land::Land>,
     t: std::sync::Arc<crate::civ::town::Town>,
     surveyor: Mlp,
     eye: Mlp,
@@ -152,8 +153,9 @@ struct Look {
 
 impl Look {
     fn round(&self) -> Option<Choice> {
-        let taken = |x: i32, z: i32| self.mine.contains(&(x >> 2, z >> 2)) || self.rooms.iter().any(|q| x >= q.0 && z >= q.1 && x <= q.2 && z <= q.3);
-        let v = growth::drafts(&self.map, &self.now, &self.t, self.a, &Hint { pull: &self.pull, taken: &taken, tier: self.tier, most: 7 }, self.seed);
+        let barred = |x: i32, z: i32| self.mine.contains(&(x >> 2, z >> 2)) || self.rooms.iter().any(|q| x >= q.0 && z >= q.1 && x <= q.2 && z <= q.3) || self.land.neighbour(self.ti as u16, x, z);
+        let road = |x: i32, z: i32| self.land.high_road(x, z);
+        let v = growth::drafts(&self.map, &self.now, &self.t, self.a, &Hint { pull: &self.pull, barred: &barred, road: &road, tier: self.tier, most: 7 }, self.seed);
         let mut ranked: Vec<(f32, usize)> = v.iter().enumerate().map(|(i, d)| (self.surveyor.run(&placed(d)), i)).collect();
         ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
         // the likeliest three are drawn out in full, and looked at
@@ -432,7 +434,7 @@ impl Society {
         }
         let c = (t.culture as usize).min(9);
         let look = Look {
-            ti, a, tier, idea, seed: self.rng.next_u64(), pull: self.pulls(ti, a), now: self.now(ti), map: self.land.map.clone(), surveyor: self.surveyors[c].clone(), eye: self.eyes[c].clone(),
+            ti, a, tier, idea, seed: self.rng.next_u64(), pull: self.pulls(ti, a), now: self.now(ti), map: self.land.map.clone(), land: self.land.clone(), surveyor: self.surveyors[c].clone(), eye: self.eyes[c].clone(),
             mine: self.mine.iter().copied().filter(|m| (m.0 * 4 - t.x0 - t.n / 2).abs() < t.n && (m.1 * 4 - t.z0 - t.n / 2).abs() < t.n).collect(),
             rooms: self.premises.iter().map(|q| (q.lo.0 - 2, q.lo.2 - 2, q.hi.0 + 2, q.hi.2 + 2)).collect(), t,
         };
@@ -1231,7 +1233,7 @@ mod tests {
         // somebody else's cellar, which nobody is to build over
         s.mine.insert(((mid.x as i32 + 30) >> 2, (mid.z as i32 + 30) >> 2));
         let now = s.now(ti);
-        let v = growth::drafts(&s.land.map, &now, &t, COTTAGE, &Hint { pull: &[], taken: &|x, z| s.is_yours(x, z), tier: None, most: 7 }, 11);
+        let v = growth::drafts(&s.land.map, &now, &t, COTTAGE, &Hint { pull: &[], barred: &|x, z| s.is_yours(x, z), road: &|_, _| false, tier: None, most: 7 }, 11);
         let d = v.into_iter().max_by(|a, b| (a.lanes.len()).cmp(&b.lanes.len())).expect("room for a cottage");
         let mut st = Stage::new(s, store);
         st.you.pos = mid + Vec3::Y * 80.0;

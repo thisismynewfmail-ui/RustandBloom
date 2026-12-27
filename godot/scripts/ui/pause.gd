@@ -23,7 +23,8 @@ func _save() -> void:
 
 
 func _leave() -> void:
-	await game.keep(true)
+	if not await game.put_away():
+		return
 	game.shut_all()
 	game.drop_world()
 	game.open("title")

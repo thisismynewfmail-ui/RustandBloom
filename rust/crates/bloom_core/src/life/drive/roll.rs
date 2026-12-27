@@ -146,6 +146,13 @@ impl Stage {
         v.placed = false;
         v.m = Motion::default();
         let team = std::mem::take(&mut v.team);
+        // (a driver who has left the stage without a word has got down)
+        let driver = v.crew[0];
+        if driver > PLAYER && !self.at.contains_key(&driver) {
+            if let Some(v) = self.soc.fleet.get_mut(id) {
+                (v.crew, v.auto) = ([0; 6], None);
+            }
+        }
         self.herd.retain(|b| !team.contains(&b.id) || b.owner == PLAYER);
     }
 
@@ -258,7 +265,12 @@ impl Stage {
         if first {
             // an ox for the poor, horses for whoever can feed them
             let k = if make == Make::Wain && hash01(seed as u64, &[0x0C5]) < poor { COW } else { HORSE };
-            for i in 0..n.min(have) {
+            // (those that were put to it before and are still about come first)
+            for b in self.herd.iter_mut().filter(|b| b.hitch == id && b.alive()).take(n.min(have)) {
+                (b.pos, b.yaw) = yokes[team.len()];
+                team.push(b.id);
+            }
+            for i in team.len()..n.min(have) {
                 let (at, yaw) = yokes[i];
                 let b = self.spawn(k, at, crate::rng::hash(seed as u64, &[i as i64, 0x4095]));
                 if let Some(q) = self.beast_mut(b) {
@@ -535,6 +547,7 @@ impl Stage {
         }
         let fling = v.m.vel * 0.6 + dir_of(v.yaw) * speed * 0.35 + Vec3::Y * (2.0 + speed * 0.16);
         if who == PLAYER {
+            self.soc.fleet.mine = None;
             self.events.push(Event::Thrown { at: at + Vec3::Y * 0.6, vel: fling });
         } else if let Some(a) = self.get_mut(who) {
             a.ride = None;

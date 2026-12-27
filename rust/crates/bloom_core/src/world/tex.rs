@@ -1287,7 +1287,11 @@ pub fn marks(layer: u16) -> u8 {
                 v
             })
             .collect()
-    })[layer as usize]
+    })
+    // (a lamp that is out has a layer of its own behind all the others, and nothing in it shines)
+    .get(layer as usize)
+    .copied()
+    .unwrap_or(0)
 }
 
 /// The relief of every texture, layer for layer: which way each texel leans (right and down, 128
@@ -1369,6 +1373,16 @@ pub fn mean(layer: u16) -> Rgb {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Whatever may be asked about a layer has an answer for every layer there is, those of the lamps that are out as well.
+    #[test]
+    fn every_layer_is_known() {
+        assert!(all().len() > names().count(), "no lamp can go out");
+        assert_eq!(all().len(), relief().len());
+        for l in 0..all().len() as u16 {
+            let _ = (shuffles(l), marks(l));
+        }
+    }
+
     #[test]
     fn painted_and_tiling() {
         let a = all();

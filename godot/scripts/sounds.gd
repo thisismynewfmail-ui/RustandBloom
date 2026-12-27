@@ -150,6 +150,9 @@ func _process(dt: float) -> void:
 				_cache[k] = BloomArt.syllable(v, k.hash() & 0xFF)
 			a.stream = _cache[k]
 			a.bus = "Voices"
+			# (whatever this one played last may have been heard a good deal further)
+			a.unit_size = 5.0
+			a.max_distance = 70.0
 			var h: Vector3 = game.world.head_of(s["who"]) if game.world else Vector3.ZERO
 			a.global_position = h if h != Vector3.ZERO else s["at"]
 			a.volume_db = linear_to_db(clampf(s["loud"], 0.1, 1.4) * 0.8)

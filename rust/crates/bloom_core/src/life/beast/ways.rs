@@ -58,6 +58,9 @@ impl Stage {
         if c.limp > 0 && c.hp > q.hp * 0.8 {
             c.limp = 0;
         }
+        if self.perish(c) {
+            return;
+        }
         let sun = self.soc.clock.sun_height();
         if c.stun <= 0.0 {
             if beat % if every > 1 { 3 } else { 6 } == 0 {
@@ -76,6 +79,20 @@ impl Stage {
             Way::Wing | Way::Cloud if c.air => self.fly(c, n, q, size, go, dt, r),
             _ => self.walk(c, n, q, size, go, dt, r, sol, every),
         }
+        self.perish(c);
+    }
+
+    /// Hunger, fire or the river bank has been too much for it.
+    fn perish(&mut self, c: &mut Creature) -> bool {
+        if c.hp > 0.0 || !c.alive() {
+            return false;
+        }
+        (c.urge, c.t, c.doing, c.alarm, c.goal) = (Urge::Dead, 0.0, Doing::Dead, 0.0, None);
+        if c.owner == 0 {
+            let land = self.soc.land.clone();
+            self.soc.wild.count(&land.map, c.kind, c.pos.x, c.pos.z, -1.0);
+        }
+        true
     }
 
     /// What it is set on, as a way to go; and what the body does about it.
@@ -188,7 +205,8 @@ impl Stage {
                 if matches!(n.home, Home::Burrow | Home::Water) || n.wet == Wet::Both && n.way == Way::Foot {
                     if n.home == Home::Burrow {
                         let h = c.home - c.pos;
-                        if flat(h) < 40.0 && h.normalize_or_zero().dot(d.normalize_or_zero()) > -0.5 {
+                        // (one that has been tamed runs to somebody, and not under the ground)
+                        if c.owner == 0 && flat(h) < 40.0 && h.normalize_or_zero().dot(d.normalize_or_zero()) > -0.5 {
                             to = h.normalize_or_zero();
                             if flat(h) < 1.2 {
                                 // gone to ground
@@ -846,9 +864,6 @@ impl Stage {
             let m = Vec3::splat(0.8);
             sol.gather(r, None, c.pos - m, c.pos + m);
             c.touch = space::slide(sol, r, &mut c.pos, &mut c.vel, k, dt, 0.0);
-            if c.hp <= 0.0 {
-                (c.urge, c.t, c.doing) = (Urge::Dead, 0.0, Doing::Dead);
-            }
             return;
         };
         c.depth = 1.0;

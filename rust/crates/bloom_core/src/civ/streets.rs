@@ -123,7 +123,10 @@ impl Planner<'_> {
 
     /// Whatever has no name yet gets one: what runs on in a straight line is one street, and it is called as whoever lives in
     /// that quarter would call it.
-    fn baptise(&mut self, r: &mut Rng) {
+    pub(super) fn baptise(&mut self, r: &mut Rng) {
+        if self.t.wards.is_empty() {
+            return;
+        }
         let v: Vec<usize> = (0..self.lanes.len()).filter(|k| self.lanes[*k].name == 0).collect();
         let way = |s: &Street| { let d = (s.b[0] - s.a[0], s.b[1] - s.a[1]); let l = d.0.hypot(d.1).max(0.01); ((d.0 / l, d.1 / l), l) };
         let mut of: Vec<usize> = (0..v.len()).collect();

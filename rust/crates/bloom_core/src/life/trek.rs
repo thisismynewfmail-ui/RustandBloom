@@ -1551,6 +1551,17 @@ impl Society {
         self.camps.retain(|c| now - c.until < 4.0 * DAY);
         self.whispers.iter_mut().for_each(|w| w.1 *= 0.93);
         self.whispers.retain(|w| w.1 > 0.08);
+        // a journey is over when nobody is left to go on with it: what they wrote lies where they fell
+        let mut k = 0;
+        while k < self.treks.len() {
+            if self.treks[k].who.iter().any(|i| self.p(*i).alive() && self.p(*i).role != Role::Stock) {
+                k += 1;
+                continue;
+            }
+            let t = self.treks.swap_remove(k);
+            self.left_behind(&t);
+            self.lost.push(t);
+        }
         self.lost.retain(|t| now - t.since < 60.0 * DAY);
     }
 
@@ -1566,7 +1577,7 @@ impl Society {
         if have >= want {
             return;
         }
-        let who = self.towns[ti].folk.iter().copied().filter(|i| { let p = self.p(*i); *i > PLAYER && p.adult(&clock) && p.age(&clock) < 55.0 && p.post.is_none() && p.children.is_empty() && matches!(p.role, Role::None | Role::Labourer | Role::Wanderer | Role::Hunter) }).max_by(|a, b| { let v = |i: Id| { let t = self.p(i).nature().temper; t.novelty + 0.3 * t.open }; v(*a).total_cmp(&v(*b)) });
+        let who = self.towns[ti].folk.iter().copied().filter(|i| { let p = self.p(*i); *i > PLAYER && p.adult(&clock) && p.age(&clock) < 55.0 && p.post.is_none() && p.children.is_empty() && matches!(p.role, Role::None | Role::Labourer | Role::Wanderer | Role::Hunter) && !self.is_away(*i) }).max_by(|a, b| { let v = |i: Id| { let t = self.p(i).nature().temper; t.novelty + 0.3 * t.open }; v(*a).total_cmp(&v(*b)) });
         if let Some(i) = who.filter(|i| self.p(*i).nature().temper.novelty > 0.0) {
             self.p_mut(i).role = Role::Explorer;
         }
@@ -1688,6 +1699,29 @@ mod tests {
     use super::super::society::tests::world;
     use super::*;
     use std::sync::Arc;
+
+    /// When the last of a party is gone their journey is over, and what they wrote lies where they fell. Machines that come to a
+    /// town in the night take whoever is in the town, and not whoever is by a fire in the hills.
+    #[test]
+    fn the_last_of_them() {
+        let mut s = world(5);
+        let (k, n) = (s.treks.iter().position(|t| t.who.len() < 3).expect("a small party"), s.treks.len());
+        let (lead, who) = (s.treks[k].lead, s.treks[k].who.clone());
+        for i in &who {
+            s.die(*i, "the cold", 0);
+        }
+        s.fade();
+        assert!(s.treks.len() == n - 1 && s.treks.iter().all(|t| t.lead != lead), "the dead are still on their way");
+        assert!(s.lost.iter().any(|t| t.lead == lead), "and nobody knows that they are lost");
+        let works = s.land.history.places.iter().find(|p| p.kind == Size::Works).expect("a works").id;
+        let town = s.land.history.capital(0).expect("a capital").id;
+        let out: Vec<Id> = s.towns[town as usize].folk.iter().copied().filter(|i| s.trek_of(*i).is_some()).collect();
+        assert!(!out.is_empty(), "nobody of the capital is out");
+        for _ in 0..25 {
+            let v = s.raid(works, town);
+            assert!(v.iter().all(|i| !out.contains(i)), "somebody was taken from their camp");
+        }
+    }
 
     #[test]
     fn an_old_hand_goes_by_what_they_see() {
