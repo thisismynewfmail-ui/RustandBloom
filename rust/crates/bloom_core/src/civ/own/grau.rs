@@ -240,7 +240,7 @@ fn candles(k: &mut Work) {
         }
         let (x, z) = (a.round() as i32, b.round() as i32);
         k.post(x, z, h - 1, h, st(BASALT, shape::POST));
-        flame(k, v(x as f32 + 0.5, h as f32 + 1.0, z as f32 + 0.5), (r * 0.5).round() as i16);
+        k.flame(v(x as f32 + 0.5, h as f32 + 1.0, z as f32 + 0.5), (r * 0.5).round() as i16);
         if !lived {
             k.disc(a, b, r - 0.9, 1, wax);
         }
@@ -321,25 +321,6 @@ fn candles(k: &mut Work) {
     k.place("cellar", (7, 10, 15, 15), -5);
     k.entry(11, 0);
     k.storeys = 5;
-}
-
-/// A flame half so wide, standing on its wick and leaning about.
-fn flame(k: &mut Work, at: glam::Vec3, r: i16) {
-    let mut b = vec![];
-    let h = r * 3 + 1;
-    for y in 0..=h {
-        let q = outline(&[(0.0, 0.3), (0.3, 1.0), (0.55, 0.8), (1.0, 0.0)], y as f32 / h as f32) * r as f32;
-        for x in -r..=r {
-            for z in -r..=r {
-                let l = (x as f32).hypot(z as f32);
-                if l <= q + 0.3 {
-                    b.push(([x, y, z], if l > q - 0.6 { FIRE } else { LAMP_WARM }));
-                }
-            }
-        }
-    }
-    let (every, late) = (k.r.range(2.3, 3.6), k.r.f32());
-    k.mover(at, Motion::Swing { axis: 2, far: 0.07, every, late }, b);
 }
 
 fn foundry(k: &mut Work) {

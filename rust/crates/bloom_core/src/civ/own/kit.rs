@@ -830,6 +830,41 @@ impl<'a> Work<'a> {
         self.mover(at, Motion::Spin { axis, rate }, b);
     }
 
+    /// A flame half so wide, standing on its wick and leaning about.
+    pub fn flame(&mut self, at: Vec3, r: i16) {
+        let mut b = vec![];
+        let h = r * 3 + 1;
+        for y in 0..=h {
+            let q = outline(&[(0.0, 0.3), (0.3, 1.0), (0.55, 0.8), (1.0, 0.0)], y as f32 / h as f32) * r as f32;
+            for x in -r..=r {
+                for z in -r..=r {
+                    let l = (x as f32).hypot(z as f32);
+                    if l <= q + 0.3 {
+                        b.push(([x, y, z], if l > q - 0.6 { FIRE } else { LAMP_WARM }));
+                    }
+                }
+            }
+        }
+        let (every, late) = (self.r.range(2.3, 3.6), self.r.f32());
+        self.mover(at, Motion::Swing { axis: 2, far: 0.07, every, late }, b);
+    }
+    /// A rail wherever the floor at this height ends over a drop: round the hole a stair comes up by, along a broken
+    /// edge. Where the stair itself arrives it stays open.
+    pub fn brink(&mut self, (x0, z0, x1, z1): Rect, y: i32, rail: State) {
+        let mut put = vec![];
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                let drop = |(a, b): &(i32, i32)| self.free(x + a, y, z + b) && self.free(x + a, y - 1, z + b) && self.free(x + a, y + 1, z + b);
+                if full_opaque(self.c.get(x, y, z)) && self.free(x, y + 1, z) && self.free(x, y + 2, z) && DIR.iter().any(drop) {
+                    put.push((x, z));
+                }
+            }
+        }
+        for (x, z) in put {
+            self.c.put(x, y + 1, z, rail);
+        }
+    }
+
     // ---------------------------------------------------------------- knowing oneself
 
     pub fn culture(&self) -> u8 {
