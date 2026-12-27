@@ -81,6 +81,11 @@ func _palms() -> void:
 	p.yaw += 1.2
 	await d._press("forward", 0.7)
 	d._check("and comes along wherever one goes and turns", before.call())
+	# (one has somebody in one's hands so as to look at them, and to be looked at: over the belt, and under whatever one is walking towards)
+	await d._wait(0.8)
+	var eyes := func() -> Vector2: return p.cam.unproject_position(w.face_of(id)) / hud.get_viewport().get_visible_rect().size
+	var low: float = 1.0 - 81.0 / hud.size.y
+	d._check("one sees their face, over the belt and under the way ahead (%s of the page)" % eyes.call().snapped(Vector2.ONE * 0.01), await d._until(func(): return absf(eyes.call().x - 0.5) < 0.06 and eyes.call().y > 0.6 and eyes.call().y < low - 0.03, 2.0))
 	d._check("nobody points at whoever they are holding", int(p.aimed.get("id", 0)) != id)
 	# ---- talked to, from where it is
 	p.pitch = 0.6

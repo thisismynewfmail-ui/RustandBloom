@@ -117,7 +117,7 @@ on the ground), `slot=2` (the third on the belt: they are counted from nought), 
 `log=1` (a line of every sort at the left), `wait=4` (let it live for so many seconds), `press=alt` (hold a key down while the
 picture is taken), `bare=1` (nothing of the interface), `view=2` (see less, and be ready sooner).
 `tour=bag,map:zoom~22,meet:press~do_trade,person:tab~2,admin:tool~house` photographs many windows in one go, and presses
-things in them. `album=/abs/list.txt` does the same for androids and pieces of them, a line to a picture: its name, and then
+things in them. `album=` and the name of a file does the same for androids and pieces of them, a line of it to a picture: its name, and then
 `bear= heads= pieces= droids= goods= shelve= look= talk= hour=` (the head of `godot/scripts/studio_parts.gd`); each is saved beside `shot`.
 Do it at 1280x720 as well as 1600x900, and once on a square page. They are all in `_photograph` in
 `godot/scripts/game.gd`: add your own beside them. It takes some 25 seconds without a graphics card and says where they
