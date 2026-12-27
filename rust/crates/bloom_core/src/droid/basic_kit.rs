@@ -497,9 +497,9 @@ impl Skull {
         s.pie(k, [0.0, 0.0], [r * 0.66, r * 0.76], [0.0, 360.0], 0.03, Dab::Joint, WHITE);
         for i in 0..5 {
             let a = i as f32 / 5.0 * TAU;
-            s.tile(k, [a.sin() * r * 0.42, a.cos() * r * 0.42, r * 0.16, r * 0.16], 0.05, Dab::Trim);
+            s.tile(k, [a.sin() * r * 0.42, a.cos() * r * 0.42, r * 0.16, r * 0.16], 0.05, Dab::Joint);
         }
-        s.tile(k, [0.0, 0.0, r * 0.22, r * 0.22], 0.05, Dab::Joint);
+        s.tile(k, [0.0, 0.0, r * 0.22, r * 0.22], 0.05, Dab::Trim);
     }
 }
 
