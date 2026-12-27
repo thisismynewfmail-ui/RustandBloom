@@ -67,7 +67,7 @@ impl std::fmt::Debug for Wig {
         write!(f, "wig of {} locks", self.locks.iter().map(|g| g.len()).sum::<usize>())
     }
 }
-const ART: Art = Art { wig: &CLEMENTINE, hair: 0xE08A40, ribbon: 0x5A78C8, iris: 0x4E62DC, lid: 1.0, lashes: 3, rouge: 0xC4747C, lips: None, dress: 0x4A68C0, shoes: 0x4A54A8, hose: Hose::Bare, freckles: false, ears: Ears::Cups, key: false, gold: false, specs: false };
+const ART: Art = Art { wig: &CLEMENTINE, hair: 0xE08A40, ribbon: 0x5A78C8, iris: 0x4E62DC, lid: 1.0, lashes: 3, rouge: 0xCB666E, lips: None, dress: 0x4A68C0, shoes: 0x4A54A8, hose: Hose::Bare, freckles: false, ears: Ears::Cups, key: false, gold: false, specs: false };
 
 // ---------------------------------------------------------------- wigs
 // Places are right, up from the chin, and back, in thirteenths of the head: its sides are at 6.5, its crown at 13, and the
@@ -329,7 +329,7 @@ pub static MODELS: [Model; 20] = [
     nan!("marigold" "Marigold" 1520.0 6.0 "Talks. To visitors, to the kettle, to herself, to a cat if there is one. A house with a Marigold in it has not been quiet since."
         ["cheerful" "chatty" "caring" "vain"] [Servant Waiter Keeper] [METRO]
         Build { bust: 0.5, hip: 0.6, } Paint { shell: 0xDEDAD0, trim: 0xD8B45A, } Mind { extra: 0.90, neuro: 0.50, novelty: 0.60, }
-        Art { wig: &MARIGOLD, lashes: 5, hair: 0xDCA440, iris: 0x5A5AE4, ribbon: 0xD8B45A, dress: 0xC88A2E, rouge: 0xE08078, }),
+        Art { wig: &MARIGOLD, lashes: 5, hair: 0xDCA440, iris: 0x5A5AE4, ribbon: 0xD8B45A, dress: 0xC88A2E, }),
     nan!("rosemary" "Rosemary" 1580.0 6.0 "Has kept a garden, a ledger and other people's secrets for longer than she will say. Nothing surprises her, or she does not let on."
         ["wry" "patient" "gardener" "discreet"] [Gardener Servant Apothecary] [METRO YUKI]
         Build { tall: 162.0, } Paint { trim: 0x7A9A6A, } Mind { neuro: 0.38, extra: 0.40, consc: 0.80, self_control: 0.80, }
@@ -423,8 +423,12 @@ pub fn part(k: &mut Kit) {
 
 /// Where a point of the face is on the head: `x` and `y` as they are painted, 0..52 from the upper left.
 fn on_plate(x: f32, y: f32) -> (f32, f32) {
-    (-(x - 26.0) / 52.0 * 12.7, 12.55 - y / 52.0 * 11.85)
+    (-(x - 26.0) / 52.0 * 12.7, PLATE_TOP - y / 52.0 * (PLATE_TOP - PLATE_LOW))
 }
+/// From where to where the plate goes, in thirteenths of the head: a little higher than it is wide, and down to the very
+/// end of her chin.
+const PLATE_TOP: f32 = 12.62;
+const PLATE_LOW: f32 = 0.26;
 /// How far in front of the middle of the head the plate stands, in thirteenths of it.
 const PLATE: f32 = -7.16;
 
@@ -451,7 +455,7 @@ fn head(k: &mut Kit, a: &Art) {
         k.b.cap(&q(s, 13.0), 0.0, false, h, v(crate::body::paint::HEAD_BOT), Vec2::splat(13.0));
     }
     // a black gasket, and the plate let into it
-    let (top, low) = (12.55f32, 0.70f32);
+    let (top, low) = (PLATE_TOP, PLATE_LOW);
     let mid = |k: &Kit, z: f32| k.head(0.0, (top + low) * 0.5, z);
     let wide = 12.7 / 13.0 * k.s.head_w;
     let c = mid(k, -6.42);
@@ -461,10 +465,19 @@ fn head(k: &mut Kit, a: &Art) {
     let p = |k: &Kit, x: f32, y: f32| k.head(x, y, PLATE);
     let e = [p(k, 6.35, top), p(k, -6.35, top), p(k, -6.35, low), p(k, 6.35, low)];
     k.screen(e, [0.0, 1.0], [0.0, 1.0]);
-    // a small nose, that catches the light
-    let (x, y) = on_plate(26.0, 36.4);
-    let c = k.head(x, y, PLATE - 0.08);
-    k.wedge(c, Vec3::new(0.80, 0.66, 0.24) * hk, rx(14.0), Vec2::new(1.0, 1.35), Dab::Shell, h);
+    // a small nose: it is of one piece with the plate, and has on it what is painted there, so that from in front one sees
+    // only the light on it and the shadow under it
+    {
+        let q = |k: &Kit, x: f32, y: f32, out: f32| { let (a, b) = on_plate(x, y); k.head(a, b, PLATE - out) };
+        let (x0, x1, y0, y1, out) = (24.5f32, 27.5f32, 30.0f32, 37.6f32, 0.25f32);
+        let (a, b, c, d) = (q(k, x0, y0, 0.01), q(k, x1, y0, 0.01), q(k, x1 + 0.25, y1, out), q(k, x0 - 0.25, y1, out));
+        let (e, f) = (q(k, x1 + 0.25, y1 + 0.4, 0.0), q(k, x0 - 0.25, y1 + 0.4, 0.0));
+        let n = FACE as f32;
+        k.screen([a, b, c, d], [x0 / n, x1 / n], [y0 / n, y1 / n]);
+        k.screen([d, c, e, f], [x0 / n, x1 / n], [38.2 / n, 38.8 / n]);
+        k.screen([a, a, d, f], [22.0 / n, 23.0 / n], [39.0 / n, 40.0 / n]);
+        k.screen([b, b, e, c], [22.0 / n, 23.0 / n], [39.0 / n, 40.0 / n]);
+    }
     // lashes: drawn on the plate they would be lines, and these are something one could count
     if a.lashes > 0 && a.lid > 0.05 {
         const LASH: [([f32; 2], [f32; 2]); 6] = [([1.78, 1.92], [3.72, 3.44]), ([1.30, 2.56], [2.62, 4.40]), ([2.24, 1.20], [4.20, 1.86]), ([0.62, 2.92], [1.22, 4.42]), ([-0.35, 3.02], [-0.18, 4.10]), ([2.40, 0.50], [3.96, 0.62])];
@@ -539,7 +552,7 @@ fn head(k: &mut Kit, a: &Art) {
     }
     // the lower end of it, that goes over a neck
     let c = Vec3::new(0.0, k.s.chin - 0.34 * hk, 0.35 * k.k);
-    k.hull(c, Quat::IDENTITY, &[[0.46 * hk, 1.52 * hk, 1.52 * hk, 0.0, 0.0], [0.24 * hk, 1.74 * hk, 1.74 * hk, 0.0, 0.0], [-0.22 * hk, 1.80 * hk, 1.80 * hk, 0.0, 0.0], [-0.44 * hk, 1.60 * hk, 1.60 * hk, 0.0, 0.0]], 0.56, Dab::Joint, &|_| h);
+    k.hull(c, Quat::IDENTITY, &[[0.46 * hk, 1.36 * hk, 1.36 * hk, 0.0, 0.0], [0.24 * hk, 1.50 * hk, 1.50 * hk, 0.0, 0.0], [-0.20 * hk, 1.54 * hk, 1.54 * hk, 0.0, 0.0], [-0.40 * hk, 1.40 * hk, 1.40 * hk, 0.0, 0.0]], 0.56, Dab::Joint, &|_| h);
     pins(k, a);
 }
 
@@ -964,20 +977,25 @@ pub fn face(m: &Mask, st: &FaceState) -> Canvas {
             c.over(x, y, shade, 0.16);
         }
     }
-    // the hollow over each eye
+    // the hollow each eye lies in: deepest over it, and hardly there underneath
     for i in 0..2 {
         let cx = if i == 0 { EYE.0 } else { 52.0 - EYE.0 };
-        for y in 11..17 {
-            for x in (cx - 9.0) as i32..(cx + 10.0) as i32 {
-                c.over(x, y, shade, 0.10 + 0.035 * (y - 11) as f32);
+        for y in 10..40 {
+            for x in 1..FACE - 1 {
+                let (u, v) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - EYE.1);
+                let d = visage::oval(u, v, EYE.2, EYE.3, 2.6);
+                let deep = (0.34 - 0.28 * ((v + EYE.3) / (1.5 * EYE.3)).clamp(0.0, 1.0)) * (1.0 - (d - 1.0) / 0.46);
+                if d > 0.9 && deep > 0.02 {
+                    c.over(x, y, shade, deep);
+                }
             }
         }
     }
     rouge(&mut c, m, a, st);
-    // the light on the bridge of her nose, and the shadow under it
+    // the light on the bridge of her nose, and the shadow under the end of it
     for x in 24..28 {
-        c.over(x, 38, shade, 0.95);
-        if x < 27 { c.over(x, 34, Rgb::hex(0xF6F2EC), 0.42) }
+        c.over(x, 38, shade, if x == 24 { 0.55 } else { 0.95 });
+        if x == 25 || x == 26 { c.over(x, 34, Rgb::hex(0xFFFCF6), 0.50) }
     }
     for i in 0..2 {
         eye(&mut c, m, a, st, i);
@@ -990,16 +1008,14 @@ pub fn face(m: &Mask, st: &FaceState) -> Canvas {
     }
     visage::wear(&mut c, m, st, true);
     // the gasket round it, and a screw in each of the lower corners
-    let black = Rgb::hex(0x24211F);
+    let black = Rgb::hex(0x2A2724);
     for y in 0..FACE {
         c.set(0, y, black);
         c.set(FACE - 1, y, black);
         c.set(y, FACE - 1, black);
     }
-    for (x, y) in [(1, FACE - 3), (2, FACE - 3), (1, FACE - 2), (2, FACE - 2)] {
-        c.set(x, y, black);
-        c.set(FACE - 1 - x, y, black);
-    }
+    c.set(1, FACE - 2, black);
+    c.set(FACE - 2, FACE - 2, black);
     broken(&mut c, m, a, st);
     c
 }
@@ -1020,17 +1036,13 @@ fn rouge(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState) {
     let col = Rgb::hex(a.rouge);
     let k = (0.66 + 0.04 * m.cast.rouge + 0.32 * st.blush - 0.40 * st.pallor - 0.05 * m.age()).clamp(0.12, 0.98);
     for side in 0..2 {
-        let cx = if side == 0 { 8.5 } else { 43.5 };
+        let cx = if side == 0 { 8.0 } else { 44.0 };
         for y in 34..48 {
             for x in 1..FACE - 1 {
-                let d = visage::oval(x as f32 + 0.5 - cx, y as f32 + 0.5 - 40.9, 5.9, 4.8, 2.3);
-                if d < 0.86 {
-                    c.over(x, y, col, k);
-                } else if d < 1.0 {
-                    c.over(x, y, col, k * 0.68);
-                } else if d < 1.17 {
-                    c.over(x, y, col, k * if (x + y) % 2 == 0 { 0.36 } else { 0.20 });
-                }
+                let d = visage::oval(x as f32 + 0.5 - cx, y as f32 + 0.5 - 40.4, 5.6, 4.2, 2.2);
+                // put on with a puff: palest in the middle of it, and gone within two texels of the edge
+                let much = if d < 0.56 { 0.90 } else if d < 0.92 { 1.0 } else if d < 1.06 { 0.74 } else if d < 1.20 { 0.40 } else if d < 1.36 { 0.16 } else { continue };
+                c.over(x, y, col, k * much);
             }
         }
         if st.blush > 0.6 {
@@ -1055,7 +1067,11 @@ fn rouge(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState) {
 }
 
 /// Where an eye is on the plate, and how large: across, down, half its width and half its height.
-const EYE: (f32, f32, f32, f32) = (14.0, 26.0, 9.8, 11.0);
+const EYE: (f32, f32, f32, f32) = (13.5, 26.0, 9.5, 10.0);
+/// The outline of a lens: squarer over the middle than under it.
+fn lens(x: f32, y: f32, rx: f32, ry: f32) -> f32 {
+    visage::oval(x, y, rx, ry, if y < 0.0 { 4.0 } else { 2.35 })
+}
 
 /// A lens as large as a saucer, two lids over it, and a brow.
 fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
@@ -1065,7 +1081,6 @@ fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
     let cx = if i == 0 { EYE.0 } else { 52.0 - EYE.0 };
     let cy = EYE.1;
     let out = if i == 0 { -1.0f32 } else { 1.0 };
-    const SQ: f32 = 2.75;
     let inn = |x: f32| ((x - cx) / rx) * -out;
     let ruin = st.ruined[i].max(st.bruise[i] * 0.2);
     let rest = (a.lid + if a.lid > 0.1 { 0.045 * m.cast.lid } else { 0.0 }).clamp(0.0, 1.08);
@@ -1100,14 +1115,15 @@ fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
     // the glass, whatever its colour, is lit from behind: this is how pale it is where
     let [_, ia, ib] = ir.lab();
     let glass = |l: f32, k: f32| Rgb::from_lab([l, ia * k, ib * k]);
-    let (rim, ring, band, field) = (glass(0.670, 0.98), glass(0.800, 0.70), glass(0.842, 0.58), glass(0.806, 0.70));
-    let (navy, disc, hole) = (glass(0.385, 0.72), glass(0.545, 0.82), glass(0.275, 0.50));
+    // (measured off the first of them that ever was painted)
+    let (rim, field, low_field, ring, low_ring) = (glass(0.622, 0.70), glass(0.724, 0.585), glass(0.764, 0.475), glass(0.770, 0.470), glass(0.800, 0.385));
+    let (navy, over, disc, hole, halo) = (glass(0.382, 0.62), glass(0.470, 0.75), glass(0.574, 0.69), glass(0.272, 0.45), glass(0.664, 0.70));
     let g = st.gaze[i];
-    let (ix, iy) = (cx + (g[0].clamp(-1.0, 1.0) * 4.0 * big).round(), cy - (g[1].clamp(-1.0, 1.0) * 4.0).round());
+    let (ix, iy) = (cx + 0.5 + (g[0].clamp(-1.0, 1.0) * 4.0 * big).round(), cy - (g[1].clamp(-1.0, 1.0) * 4.0).round());
     for y in (cy - ry - 3.0) as i32..=(cy + ry + 3.0) as i32 {
         for x in (cx - rx - 3.0) as i32..=(cx + rx + 3.0) as i32 {
             let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
-            let d = visage::oval(px - cx, py - cy, rx, ry, SQ);
+            let d = lens(px - cx, py - cy, rx, ry);
             if d > 1.0 {
                 // the edge of it, dark where it turns under
                 let (s, v) = (inn(px), (py - cy) / ry);
@@ -1115,10 +1131,13 @@ fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
                     if d < 1.10 && (v < 0.2 || s.abs() > 0.4) && m.h(x as i64, y as i64) > 0.30 {
                         c.over(x, y, Rgb::hex(0x5E5852), 0.72);
                     }
-                } else if d < 1.10 && v > 0.36 && s.abs() > 0.34 && m.h(x as i64, y as i64) > 0.22 {
-                    c.over(x, y, navy, 0.85);
-                } else if d < 1.12 && v > 0.9 && s.abs() <= 0.36 {
-                    c.over(x, y, Rgb::hex(0x6B6470), 0.75);
+                } else if d < 1.056 && v > 0.42 && s.abs() > 0.38 {
+                    c.over(x, y, if s < 0.0 { navy.lerp(ink, 0.45) } else { navy }, 0.88);
+                } else if d < 1.12 && v > 0.9 && s.abs() <= 0.30 {
+                    c.over(x, y, Rgb::hex(0x5C5258), 0.74);
+                } else if (-0.25..0.22).contains(&v) && s > 0.0 && d < 1.12 {
+                    // (it stands out a little on the side of the nose)
+                    c.put(x, y, if m.on && m.charge > 0.02 { let q = dark(rim); [q.0, q.1, q.2, GLIMMER] } else { let q = rim.lerp(ink, 0.7); [q.0, q.1, q.2, 255] });
                 }
                 continue;
             }
@@ -1143,27 +1162,25 @@ fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
                 c.set(x, y, if edge { glass(0.60, 0.8) } else { Rgb::hex(0x262425) });
                 continue;
             }
-            // in rings, and the light lies at the bottom of it
+            // a rim, a pale ring inside it with one texel between them, and the light lies at the bottom of it
             let v = ((py - (cy - ry)) / (2.0 * ry)).clamp(0.0, 1.0);
-            let mut col = if d > 0.90 { rim } else if d > 0.79 { ring } else if d > 0.68 { band } else { field };
-            if v > 0.60 && d <= 0.90 {
-                col = col.lerp(Rgb::WHITE, 0.10 + 0.30 * (v - 0.60));
-            }
-            let e = visage::oval(px - ix, py - iy, 4.05 * big, 5.05 * big, 2.5);
-            if (1.0..1.27).contains(&e) && d <= 0.90 {
-                col = rim.lerp(field, 0.45);
+            let (deep, lit) = ((1.0 - d) * rx.min(ry), ((v - 0.10) / 0.10).clamp(0.0, 1.0));
+            let ground = field.lerp(low_field, ((v - 0.42) / 0.40).clamp(0.0, 1.0));
+            let mut col = if deep < 1.0 { rim.lerp(field, 0.10 * v) } else if deep < 2.0 { ground.lerp(rim, 0.52 * (1.0 - lit)) } else if deep < 3.0 { ground.lerp(ring.lerp(low_ring, ((v - 0.5) / 0.4).clamp(0.0, 1.0)), lit) } else { ground };
+            let (dx, dy) = (px - ix, py - iy);
+            let e = visage::oval(dx, dy, 4.0 * big, 5.0 * big, 2.0);
+            if (1.0..1.17).contains(&e) && dx.abs() < 4.0 * big && deep >= 1.0 {
+                col = halo.lerp(ground, 0.16);
             }
             if e < 1.0 {
-                let u = (py - iy) / (5.0 * big);
-                col = if e > 0.76 { navy } else if u > 0.30 { disc.lerp(rim, 0.45) } else { disc };
+                col = if e > 0.76 { navy } else { over.lerp(disc, ((dy + 2.6) / 5.4).clamp(0.0, 1.0)) };
                 // the hole in the middle of it, and what is lit behind
                 let wide = 0.62 + 0.76 * st.pupil[i].clamp(0.0, 1.0);
-                let q = visage::oval(px - ix, py - iy + 0.5, 2.05 * wide, 2.65 * wide, 2.2);
-                if q < 1.0 {
+                if visage::oval(dx - 0.5, dy + 0.5, 1.55 * wide, 2.55 * wide, 2.0) < 1.0 {
                     col = hole;
                 }
-                if (px - ix + 0.5).abs() < 0.6 && (py - iy).abs() < 1.1 {
-                    col = glass(0.70, 0.55);
+                if (dx - 0.5).abs() < 0.5 && dy.abs() < 1.0 {
+                    col = glass(0.63, 0.56);
                 }
             }
             col = col.lerp(Rgb::hex(0xF0B8B4), (st.tears * 0.16).min(0.3));
@@ -1181,17 +1198,17 @@ fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
         let mut dot = |dx: i32, dy: i32, col: Rgb, k: f32| {
             let (px, py) = (ix as i32 + dx, iy as i32 + dy);
             let (fx, fy) = (px as f32 + 0.5, py as f32 + 0.5);
-            if fy > top(fx) + 0.8 && fy < low(fx) - 0.4 && visage::oval(fx - cx, fy - cy, rx, ry, SQ) < 0.97 {
+            if fy > top(fx) + 0.8 && fy < low(fx) - 0.4 && lens(fx - cx, fy - cy, rx, ry) < 0.97 {
                 c.over(px, py, col, k * (1.0 - dim));
             }
         };
         let white = Rgb::hex(0xFDFEFF);
         match st.glint {
             Glint::Normal => {
-                for (x, y, k) in [(-3, -5, 0.35), (-3, -4, 1.0), (-2, -4, 1.0), (-4, -3, 1.0), (-3, -3, 1.0), (-2, -3, 1.0), (-4, -2, 0.75), (-3, -2, 1.0), (-2, -2, 0.55)] {
+                for (x, y, k) in [(-3, -4, 1.0), (-2, -4, 1.0), (-4, -3, 1.0), (-3, -3, 1.0), (-2, -3, 1.0), (-1, -3, 0.97), (-4, -2, 0.42), (-3, -2, 1.0), (-2, -2, 1.0)] {
                     dot(x, y, white, k);
                 }
-                for (x, y, k) in [(2, 3, 0.85), (3, 3, 0.9), (2, 4, 0.95), (3, 4, 0.75)] {
+                for (x, y, k) in [(2, 3, 0.80), (3, 3, 0.94), (2, 4, 0.94), (3, 4, 0.82)] {
                     dot(x, y, Rgb::hex(0xEEF3FF), k);
                 }
             }
@@ -1217,14 +1234,14 @@ fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
         for y in (cy - ry) as i32..=(cy + ry) as i32 {
             for x in (cx - rx) as i32..=(cx + rx) as i32 {
                 let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
-                let d = visage::oval(px - cx, py - cy, rx, ry, SQ);
+                let d = lens(px - cx, py - cy, rx, ry);
                 if d < 0.94 {
                     let n = m.h(x as i64 / 2, y as i64 / 2);
                     let ring = visage::oval(px - cx, py - cy, 4.0, 4.0, 2.0);
                     let mut col = Rgb::hex(0x101014).lerp(Rgb::hex(0x2A2A30), n);
                     if (0.8..1.05).contains(&ring) { col = t.joint.scale(0.7) }
                     if ring < 0.35 && (st.clock * 7.0).sin() > 0.2 { col = Rgb::hex(0xFF7A3A) }
-                    if d > 0.78 && n < 0.45 { col = band } // what is left of the glass
+                    if d > 0.78 && n < 0.45 { col = low_field } // what is left of the glass
                     c.set(x, y, col);
                 }
             }
@@ -1232,14 +1249,14 @@ fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
         visage::run_down(c, m, cx as i32 - 1, (cy + ry) as i32, 9, Rgb::hex(0x1A1512), 70 + i as i64);
     }
     // the edge of the upper lid: how it was painted, texel by texel, counted from the middle toward the nose
-    const LINE: [(i32, i32, i32); 18] = [(-9, 1, 1), (-8, 0, 1), (-7, 0, 0), (-6, 0, 1), (-5, 0, 1), (-4, -1, 0), (-3, -1, 0), (-2, -1, 0), (-1, -1, 0), (0, -1, 0), (1, 0, 1), (2, 0, 1), (3, 0, 1), (4, 0, 0), (5, 0, 0), (6, 1, 1), (7, 1, 1), (8, 1, 1)];
-    let at = |s: i32| if out < 0.0 { cx as i32 + s } else { cx as i32 - 1 - s };
+    const LINE: [(i32, i32, i32); 18] = [(-9, 1, 1), (-8, 0, 1), (-7, 0, 0), (-6, 0, 1), (-5, 0, 1), (-4, -1, 0), (-3, -1, 0), (-2, -1, 0), (-1, -1, 0), (0, -1, 0), (1, 0, 0), (2, 0, 1), (3, 0, 1), (4, 0, 0), (5, 0, 0), (6, 0, 0), (7, 1, 1), (8, 1, 1)];
+    let at = |s: i32| if out < 0.0 { 14 + s } else { 37 - s };
     for (s, p, q) in LINE {
         let x = at(s);
         let px = x as f32 + 0.5;
         // (it goes down with the lid, and lies along the edge of it)
         let y0 = if lid > 0.93 { (cy - ry - 1.0 - (lid - 1.0).max(0.0) * 5.0).round() as i32 } else { top(px).max(cy - ry - 1.0) as i32 - 1 };
-        if lid <= 0.93 && visage::oval(px - cx, y0 as f32 + 1.5 - cy, rx, ry, SQ) > 1.12 {
+        if lid <= 0.93 && lens(px - cx, y0 as f32 + 1.5 - cy, rx, ry) > 1.12 {
             continue;
         }
         let (p, q) = if shut { (0, 0) } else if lid <= 0.93 { (p.min(0), 0) } else { (p, q) };
@@ -1262,9 +1279,9 @@ fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
         }
     }
     // the brow, and the two lines that come down from it
-    let bc = m.cast.wig(Rgb::hex(a.hair)).mix(Rgb::hex(0x2A1E1C), 0.72);
-    const BROW: [(i32, i32); 17] = [(-3, 0), (-2, 0), (-1, 0), (0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (-4, 1), (4, 1), (5, 1), (6, 1), (6, 2), (-2, 1), (-2, 2), (2, 1)];
-    let by = cy - ry - 4.0 - st.brow[i] * 2.6 - (lid - 1.0).max(0.0) * 8.0;
+    let bc = m.cast.wig(Rgb::hex(a.hair)).mix(Rgb::hex(0x2C2220), 0.80);
+    const BROW: [(i32, i32); 16] = [(-3, 0), (-2, 0), (-1, 0), (0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (-5, 1), (-4, 1), (4, 1), (5, 1), (6, 1), (6, 2), (-2, 1), (-2, 2)];
+    let by = cy - ry - 6.0 - st.brow[i] * 2.6 - (lid - 1.0).max(0.0) * 7.0;
     for (n, (s, y)) in BROW.into_iter().enumerate() {
         let u = (6.0 - s as f32) / 10.0; // 0 at the inner end .. 1 at the outer
         let lean = f.max(0.0) * (1.0 - u) * 3.6 + f.min(0.0) * (1.0 - u) * 4.6 - f.min(0.0) * u * 1.6;
@@ -1306,7 +1323,7 @@ fn mouth(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState) {
     let open = (st.open.clamp(0.0, 1.0) * 7.0).round() as i32;
     let teeth = st.teeth > 0.45;
     // (it was made with the corners turned up, and has to be pulled to be anything else)
-    let smile = if m.on { (st.smile + 0.10).min(1.0) } else { 0.20 };
+    let smile = if m.on { (st.smile + 0.26).min(1.0) } else { 0.26 };
     let hw = (3.6 + st.wide * 2.2 + smile.abs() * 1.6 - if open > 1 && st.wide < 0.25 { 1.4 } else { 0.0 }).clamp(2.0, 8.0);
     let n = hw.round() as i32;
     let cy = 44.4 + 0.8 * smile.max(0.0);
@@ -1356,7 +1373,7 @@ fn mouth(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState) {
     // what light there is under her lower lip
     if open < 2 && a.lips.is_none() {
         for x in 24..28 {
-            c.over(x, 47, faint, 0.24);
+            c.over(x, 46, faint, 0.42);
         }
     }
 }
