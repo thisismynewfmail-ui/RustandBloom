@@ -216,6 +216,9 @@ struct Books {
     /// who has died with something on them that nobody has seen to yet, and by whose hand
     #[serde(default)]
     unsettled: Vec<(Id, Id)>,
+    /// what the android works have in hand, and who has made up their mind about a part
+    #[serde(default)]
+    works: crate::life::works::Works,
 }
 fn first_width() -> u32 {
     512
@@ -394,6 +397,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             pack: s.pack.clone(),
             tales: s.tales.clone(),
             unsettled: s.unsettled.clone(),
+            works: s.works.clone(),
         },
         land,
         map: atlas::Survey::of(&s.land),
@@ -598,6 +602,10 @@ impl Keeper {
             // a world from before anybody was made: they have been there all the time, and nobody thought to mention it
             crate::life::made::populate(&land, &mut people, &mut lots, &b.clock, card.seed);
         }
+        if !b.works.stocked {
+            // (and nobody had looked in at the window)
+            crate::life::bay::open_houses(&land, &mut people, &mut lots, &b.clock, card.seed);
+        }
         let mut soc = Society::restore(land, b.clock, people, lots, card.seed, b.errands);
         soc.nets = b.nets;
         // (minds put away before there were as many senses, or as many things to want)
@@ -703,6 +711,7 @@ impl Keeper {
         st.soc.decree = b.decree;
         (st.canister, st.leashes, st.creative, st.gifts) = (b.canister, b.leashes, b.creative, b.gifts);
         (st.soc.pack, st.soc.tales, st.soc.unsettled) = (b.pack, b.tales, b.unsettled);
+        st.soc.works = crate::life::works::Works { stocked: true, ..b.works };
         if !b.armed {
             // a world from before any two swords were different
             st.name_the_arms();

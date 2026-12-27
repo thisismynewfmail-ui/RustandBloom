@@ -249,7 +249,7 @@ pub fn grime(role: Role) -> [f32; 4] {
 }
 
 /// What a house like that would call as good as it gets, for a part of something it owns.
-fn kept_up(means: f32) -> f32 {
+pub(super) fn kept_up(means: f32) -> f32 {
     1.3 + 0.85 * means.min(4.0)
 }
 
@@ -959,6 +959,7 @@ impl Society {
         let mut r = self.rng.fork("oil");
         let year = self.clock.year_days() as f32;
         let role = self.p(id).role;
+        let temper = self.p(id).nature().temper;
         let Some(d) = self.people[i].droid.as_deref_mut() else { return };
         if !d.on {
             // somebody plugs it in, if it is anybody's; and if it is not, somebody may yet
@@ -984,13 +985,8 @@ impl Society {
                 }
             }
         }
-        for o in &mut d.own {
-            *o = (*o + 0.35 / year * (1.0 - *o)).min(1.0);
-        }
         // one comes to terms with it, or does not
-        let o = d.odd();
-        let to = (0.30 * o.strange + 0.65 * o.missing + 0.25 * o.ruin).min(1.0);
-        d.dread += (to - d.dread) * 0.05;
+        super::works::settles(d, year, &temper);
         // ---- and what is done about it
         if let Some(h) = house {
             if r.chance(0.10 + 0.09 * h as f32) {
@@ -1004,7 +1000,10 @@ impl Society {
             let want = kept_up(h as f32).round().clamp(1.0, 5.0) as u8;
             let worst = Seat::ALL.into_iter().filter_map(|s| d.limb(s).map(|l| (l.grade, s))).filter(|q| q.0 < want).min_by_key(|q| q.0);
             if let Some((g, s)) = worst.filter(|_| r.chance(0.03 + 0.02 * h as f32)) {
-                self.have_seen_to(id, s, g + 1);
+                // (where there is somebody with a bench it has to go there, and wait its turn: `owners`)
+                if self.bench_for(id, 0.0).is_none() {
+                    self.have_seen_to(id, s, g + 1);
+                }
             }
         }
         for g in &mut self.people[i].wear.items {
@@ -1013,6 +1012,8 @@ impl Society {
             }
         }
         self.people[i].refitted();
+        self.learns_from_the_hand(id);
+        self.thinks_of(id);
     }
     /// Whoever it belongs to pays for having it mended, if they have it to spare and there is anybody who can.
     fn have_seen_to(&mut self, id: Id, s: Seat, to: u8) {
@@ -1329,7 +1330,7 @@ impl Society {
         // (wiped, and only a thing)
         v.push(Lump::from(Limb { soul: 0, ..d.head }));
         self.p_mut(id).refitted();
-        self.die(id, "being taken to pieces", by);
+        self.unmade_by(id, by);
         v
     }
     /// The switch at the back of the neck. What it was doing it is not doing any more, or it goes on with something.

@@ -1072,6 +1072,9 @@ impl Stage {
         if fresh < 0.8 {
             return Then::Say("You have been through this one already.".into());
         }
+        if matches!(q.kind, p::PART_HEAP | p::PART_BLANKET) {
+            return Then::Say(self.through_the_heap(q));
+        }
         let poor = 4 - q.tier.min(4) as usize;
         let (s, said) = match self.rng.below(9 + poor) {
             0 => (Stack::new(COIN, 1 + q.tier as u16 * 2), "Somebody was careless."),

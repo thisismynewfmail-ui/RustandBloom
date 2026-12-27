@@ -97,6 +97,10 @@ fn turn_over(k: &mut Work) {
     let wide = w as f32;
     for q in &mut k.c.props {
         (q.pos[0], q.yaw) = (wide - q.pos[0], -q.yaw);
+        if matches!(q.kind, p::CONVEYOR | p::CLIMBING_BELT) {
+            // (a belt has no other hand: what ran up to the press is to go on running up to it, and not away)
+            q.yaw += std::f32::consts::PI;
+        }
     }
     for m in &mut k.c.marks {
         (m.at.0, m.dir) = (w - 1 - m.at.0, (4 - m.dir) % 4);

@@ -138,6 +138,9 @@ impl Stage {
             }
             return a.t > 1.8;
         }
+        if self.goal_of(a.id) == Some(super::mind::Goal::Refit) {
+            return self.over_a_part(a, l, dt);
+        }
         if a.wield.piece.is_some() {
             // nobody lays a hand on what is in the window with a rifle under their arm
             a.wield.stow();

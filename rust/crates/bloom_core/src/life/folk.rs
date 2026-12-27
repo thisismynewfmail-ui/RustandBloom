@@ -955,6 +955,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
         }
         idle_wares(a, &mut r);
         super::armoury::lay_out(seed, (ti as u16, li as u16), f, l.order.culture, l.order.tier);
+        super::bay::lay_out(seed, (ti as u16, li as u16), f, l.order.culture, l.order.tier, t.wealth);
         if matches!(a, TAILOR | COBBLER | DEPARTMENT) {
             for _ in 0..if a == DEPARTMENT { 4 } else { 2 } {
                 let rail = if kept { let h = names::elder_house(&mut r); let m = r.chance(0.5); let mut o = wardrobe::elder(m, true, h, 0.5, cold, &mut r).items; o.retain(|g| !matches!(g.slot(), Slot::InnerTop | Slot::InnerBottom)); o } else { super::trade::rail(a, l.order.culture, l.order.tier, cold, &mut r) };
@@ -1277,6 +1278,7 @@ fn recall(people: &mut [Person], land: &Land, ti: usize, clock: &Clock, r: &mut 
 pub fn populate(land: &Land, clock: &Clock, seed: u64, say: &(dyn Fn(&str, f32) + Sync)) -> (Vec<Person>, Lots) {
     let (mut all, mut lots) = born(land, clock, seed, say);
     super::made::populate(land, &mut all, &mut lots, clock, seed);
+    super::bay::open_houses(land, &mut all, &mut lots, clock, seed);
     (all, lots)
 }
 

@@ -1572,6 +1572,10 @@ impl Stage {
     }
     /// What one of these costs to buy from them, or fetches when sold to them.
     pub fn price(&self, id: Id, s: &Stack, selling: bool) -> f32 {
+        if let Some(l) = &s.lump {
+            // (a part is not sold by the dozen, and what it fetches is what it would fetch at the yard)
+            return self.soc.part_price(id, l, selling);
+        }
         let town = self.soc.p(id).town as usize;
         let local = self.soc.towns[town].market.price(s.id) / s.def().value.max(0.01);
         let like = self.soc.p(id).tie(PLAYER).map_or(0.0, |t| t.like);

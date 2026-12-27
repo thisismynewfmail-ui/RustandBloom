@@ -273,6 +273,8 @@ pub struct Society {
     pub ajar: FxHashSet<(u16, u16)>,
     /// what each people thinks one can go out in (`attire`); empty until somebody asks
     pub mores: Vec<crate::nn::Mlp>,
+    /// what the android works and the yards have in hand, and who has made up their mind about a part (`works`)
+    pub works: super::works::Works,
 }
 
 /// What each kind of place is good for.
@@ -344,6 +346,7 @@ pub struct Memory2 {
 impl Society {
     pub fn new(land: Arc<Land>, clock: Clock, people: Vec<Person>, lots: Lots, seed: u64) -> Society {
         let mut s = Society::bare(land, clock, people, lots, seed);
+        s.works.stocked = true;
         s.fleet.stock(&s.land, &mut s.people, &s.clock);
         s.index();
         s.keep_all_hours();
@@ -492,6 +495,7 @@ impl Society {
             ear: Default::default(),
             ajar: Default::default(),
             mores: vec![],
+            works: Default::default(),
             land,
         }
     }
@@ -726,6 +730,7 @@ impl Society {
         self.carters();
         self.roll_on();
         self.postman();
+        self.the_two_houses();
     }
 
     /// The council of a place is to sit next.
@@ -810,6 +815,8 @@ impl Society {
             feast: self.feast(p.town).is_some() as u8 as f32,
             eve: if (15.0..24.0).contains(&self.clock.hour()) || self.clock.hour() < 5.0 { self.eve(id) } else { 0.0 },
             market: self.market_day(p.town) == self.clock.weekday(),
+            part: self.part_pull(id),
+            prey: self.easy_arm(id).is_some() as u8 as f32,
             handy: if t.sites.is_empty() || p.role == Role::Builder { 0.0 } else { self.handy(id) },
         }
     }
@@ -906,6 +913,9 @@ impl Society {
         let now = self.clock.t;
         let hour = self.clock.hour();
         let round = if g == Goal::Work { self.round(id) } else { None };
+        // (a heap of other people's arms is as good as a wood, to somebody who knows what to look for)
+        let heap = if g == Goal::Forage { self.heap_for(id) } else { None };
+        let prey = if g == Goal::Steal { self.easy_arm(id) } else { None };
         let q = &self.people[id as usize];
         let (town, home, at) = (q.town, q.home, q.at);
         let homely = home.map(|h| (h.town, h.lot));
@@ -1023,6 +1033,26 @@ impl Society {
                 }
             }
             Goal::Explore => return self.set_out(id),
+            Goal::Forage if heap.is_some() => {
+                span = span.min(2.5);
+                place = heap.map(|l| (l, u16::MAX));
+            }
+            Goal::Steal if prey.is_some() => (with, to) = prey.map(|q| (q.0, Some(q.1)))?,
+            Goal::Refit => {
+                let (l, who) = self.where_about_parts(id)?;
+                place = Some((l, u16::MAX));
+                with = who;
+                if who > PLAYER && self.people[who as usize].droid.as_ref().is_some_and(|d| d.moves()) && self.people[who as usize].town == town && !self.live.contains(&who) {
+                    // whoever it is about is told to come along, and comes
+                    self.finish(who);
+                    if self.people[who as usize].alive() {
+                        let from = self.people[who as usize].at;
+                        let to = self.entry(l);
+                        let arrive = now + self.journey(who, from, to, g, false);
+                        self.set(who, Errand { goal: g, lot: Some(l), spot: u16::MAX, with: id, set_out: now, arrive, until: arrive.max(now) + (span as f64 + 1.0) * HOUR, from, to, why: "was told to come along".into(), task: 0, haste: false });
+                    }
+                }
+            }
             Goal::Trade => {
                 let t = self.trade_partner(town)?;
                 let l = self.pick_any(t)?;
@@ -1135,7 +1165,9 @@ impl Society {
     pub(super) fn in_vain(&self, id: Id, g: Goal, lot: Option<(u16, u16)>, with: Id, when: f64) -> bool {
         let Some(l) = lot else { return false };
         match g {
-            Goal::Eat | Goal::Drinkup | Goal::Shop | Goal::Arm | Goal::Fun | Goal::Read | Goal::Drink | Goal::Wash | Goal::Heal => self.people[id as usize].home.is_none_or(|h| (h.town, h.lot) != l) && !self.received(l, when),
+            // (whoever has left something there is let in at the side)
+            Goal::Refit if self.being_seen_to(id, None) => false,
+            Goal::Eat | Goal::Drinkup | Goal::Shop | Goal::Arm | Goal::Refit | Goal::Fun | Goal::Read | Goal::Drink | Goal::Wash | Goal::Heal => self.people[id as usize].home.is_none_or(|h| (h.town, h.lot) != l) && !self.received(l, when),
             Goal::Visit => !self.present(l).any(|x| x == with || self.fond(id, x) > 0.1),
             _ => false,
         }
@@ -1287,7 +1319,7 @@ impl Society {
             }
         }
         let open = e.lot.is_none_or(|l| Some(l) == self.people[i].home.map(|h| (h.town, h.lot)) || self.received(l, e.arrive));
-        let shut = !open && matches!(e.goal, Goal::Eat | Goal::Drinkup | Goal::Shop | Goal::Arm | Goal::Fun | Goal::Read | Goal::Wash | Goal::Heal);
+        let shut = !open && (matches!(e.goal, Goal::Eat | Goal::Drinkup | Goal::Shop | Goal::Arm | Goal::Fun | Goal::Read | Goal::Wash | Goal::Heal) || e.goal == Goal::Refit && !self.being_seen_to(id, None));
         let missed = e.goal == Goal::Visit && e.lot.is_some_and(|l| !self.present(l).any(|x| x == e.with || self.fond(id, x) > 0.1));
         if shut || missed {
             // a walk for nothing, and they will know better another time
@@ -1385,6 +1417,7 @@ impl Society {
             Goal::Explore if e.task != 0 => self.explored(id, e),
             Goal::Explore => {}
             Goal::Trade => self.traded(id, e),
+            Goal::Forage if e.lot.is_some_and(|l| self.arch(l) == RECYCLER) => self.gleaned(id, e.lot.expect("just looked"), hours),
             Goal::Forage if self.fetching.contains_key(&id) || matches!(self.people[i].role, Role::Labourer | Role::Builder | Role::Woodcutter) && self.rng.chance(0.7) => {
                 let k = self.fetching.remove(&id);
                 self.haul(id, town, hours, k);
@@ -1432,7 +1465,9 @@ impl Society {
                 p.coins += n;
                 p.mood.shame = (p.mood.shame + 0.15).min(1.0);
             }
+            Goal::Steal if e.with > PLAYER && self.people[e.with as usize].made() => if !self.live.contains(&id) { self.lifts_a_limb(id, e.with) },
             Goal::Steal => self.stolen(id, e),
+            Goal::Refit => if !self.live.contains(&id) { let _ = self.about_a_part(id, e.lot); },
             Goal::Report if !self.live.contains(&id) => self.report_in(id, e),
             Goal::Heal => {
                 let who = e.lot.map(|l| self.present(l).filter(|x| matches!(self.people[*x as usize].role, Role::Medic | Role::Nurse | Role::Apothecary)).collect::<Vec<_>>()).unwrap_or_default();
@@ -1765,6 +1800,10 @@ impl Society {
         }
         let now = self.clock.t;
         let clock = self.clock;
+        if self.p(a).made() && self.p(b).made() {
+            // whose arm is that?
+            let _ = self.give_back(a, b) || self.own_on_another(a, b) | self.own_on_another(b, a);
+        }
         let (x, y) = (self.p_mut(a).pheno(), self.p_mut(b).pheno());
         let alike = 1.0 - ((x.temper.open - y.temper.open).abs() + (x.temper.extra - y.temper.extra).abs() * 0.7 + (x.temper.agree - y.temper.agree).abs()) / 5.5;
         let grown = self.p(a).adult(&clock) && self.p(b).adult(&clock);
@@ -2106,6 +2145,10 @@ impl Society {
             Deed::Posed => format!("{x} went about {place} in somebody else's uniform"),
             Deed::Wonder => m.note.clone(),
             Deed::Explored => format!("{a} came back to {place} with news of {}", m.note),
+            Deed::Unlimbed => format!("{x} took {} off {y} in {place}", if m.note.is_empty() { "a limb".into() } else { format!("the {}", m.note) }),
+            Deed::Unmade if m.by == 0 => format!("{y} went up the belt in {place}"),
+            Deed::Unmade => format!("{x} had {y} taken to pieces in {place}"),
+            Deed::Worn => format!("{x} was going about {place} with a {} on that had been somebody else's: {y} knew it", if m.note.is_empty() { "limb" } else { &m.note }),
             _ => format!("{x} {} {y} in {place}", m.act.verb()),
         };
         // (and wherever else they come into it by name)
@@ -2253,6 +2296,10 @@ impl Society {
         if self.today % 3 == 0 {
             self.culled.retain(|_, n| { *n -= 1; *n > 0 });
         }
+        for ti in 0..self.towns.len() {
+            self.parts_overnight(ti);
+        }
+        self.gather_the_fallen();
         let land = self.land.clone();
         self.wild.pass(&land.map, &self.clock);
         self.settle_estates();
@@ -2803,6 +2850,7 @@ pub(super) fn doing(g: Goal) -> Doing {
         Goal::Revel => Doing::Dancing,
         Goal::Busk => Doing::Playing,
         Goal::Charge => Doing::Resting,
+        Goal::Refit => Doing::Shopping,
     }
 }
 

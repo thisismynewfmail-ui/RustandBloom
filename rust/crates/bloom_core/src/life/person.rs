@@ -103,6 +103,12 @@ pub enum Deed {
     Posed,
     /// an animal was seen that one would rather not have about, or has bitten somebody; its name is in the note
     Beast,
+    /// took a limb off somebody who was made, and had the use of it; which one is in the note
+    Unlimbed,
+    /// had somebody taken to pieces who was still in there
+    Unmade,
+    /// was seen going about with something on that had been somebody else's; what, is in the note
+    Worn,
 }
 impl Deed {
     /// How it leaves people feeling about whoever did it, and how much it is worth telling.
@@ -135,6 +141,9 @@ impl Deed {
             Deed::Told => (-0.05, 0.2),
             Deed::Exposed => (0.0, 0.55),
             Deed::Posed => (-0.3, 0.5),
+            Deed::Unlimbed => (-0.45, 0.6),
+            Deed::Unmade => (-0.65, 0.85),
+            Deed::Worn => (-0.10, 0.4),
             _ => (0.02, 0.08),
         }
     }
@@ -148,6 +157,7 @@ impl Deed {
             Deed::Exposed => "was seen in the wrong clothes by", Deed::Posed => "wore the uniform of", Deed::Trespass => "broke in on", Deed::Begged => "begged from", Deed::Danced => "danced with", Deed::Prayed => "prayed for", Deed::Drunk => "drank with", Deed::Confided => "confided in",
             Deed::Lied => "lied to", Deed::Joined => "went off with", Deed::Paid => "paid", Deed::Praised => "praised", Deed::Shocked => "put a current through", Deed::Explored => "explored with",
             Deed::Wonder => "marvelled with", Deed::Nightmare => "dreamed of", Deed::Seized => "held captive", Deed::Escaped => "got away from", Deed::Told => "told the watch about", Deed::Menaced => "pointed a weapon at", Deed::Wrecked => "drove into something belonging to", Deed::Robbed => "robbed", Deed::Beast => "met a beast with",
+            Deed::Unlimbed => "took a limb off", Deed::Unmade => "had the pieces of", Deed::Worn => "wore something of",
         }
     }
 }
