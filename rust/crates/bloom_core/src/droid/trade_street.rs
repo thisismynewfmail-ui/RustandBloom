@@ -906,7 +906,9 @@ pub(super) fn bead_face(m: &Mask, st: &FaceState) -> Canvas {
     let wide = match how { Feel::Afraid | Feel::Startled => 4.8 + 1.0 * (st.clock * 13.0).sin(), Feel::Glad | Feel::Fond => 12.6, Feel::Hurt => 4.4, Feel::Angry => 9.0, _ => 7.4 + 4.6 * st.pupil[0].clamp(0.0, 1.0) };
     let wide = if m.on { wide } else { 0.0 };
     // (`a` as the tube goes round: nought to their left, a quarter turn at the bottom)
-    let ring = |a: f32| if !m.on { 0.0 } else { match how { Feel::Calm | Feel::Tired => 0.0, Feel::Sad | Feel::Weeping => (a.sin() * 1.6).clamp(0.0, 0.9), Feel::Glad | Feel::Fond => 0.9, Feel::Afraid | Feel::Startled => if ((a * 3.0 + st.clock * 21.0).sin()) > -0.2 { 1.0 } else { 0.25 }, Feel::Angry => 1.0, Feel::Hurt => if m.h((a * 4.0) as i64, (st.clock * 9.0) as i64) < 0.6 { 1.0 } else { 0.1 } } };
+    // and when it speaks its voice goes round there, in as many beats as it has breath for
+    let voice = |a: f32| if st.open > 0.05 { (0.25 + 0.95 * st.open) * (0.5 + 0.5 * (a * 7.0 + st.clock * 11.0).sin() * (a * 3.0 - st.clock * 17.0).cos()).powf(0.8) } else { 0.0 };
+    let ring = |a: f32| if !m.on { 0.0 } else { (match how { Feel::Calm | Feel::Tired => 0.0f32, Feel::Sad | Feel::Weeping => (a.sin() * 1.6).clamp(0.0, 0.9), Feel::Glad | Feel::Fond => 0.9, Feel::Afraid | Feel::Startled => if (a * 3.0 + st.clock * 21.0).sin() > -0.2 { 1.0 } else { 0.25 }, Feel::Angry => 1.0, Feel::Hurt => if m.h((a * 4.0) as i64, (st.clock * 9.0) as i64) < 0.6 { 1.0 } else { 0.1 } }).max(voice(a)).min(1.0) };
     let gone = st.ruined[0].max(st.ruined[1]) > 0.35;
     disc(&mut c, (26.0, 26.0), (26.0, 26.0), &mut |c, x, y, _| {
         let (px, py) = (x as f32 + 0.5 - 26.0, y as f32 + 0.5 - 26.0);
