@@ -1363,7 +1363,7 @@ impl Society {
         let (maker, class) = (STORIES[k as usize].maker, STORIES[k as usize].class);
         let clock = self.clock;
         let suits = |p: &Person| calling(p.role).iter().any(|c| c.0 == class && c.1 > 0.25) && matches!(p.role, Role::Captain | Role::Explorer | Role::Hunter | Role::Soldier | Role::Gladiator | Role::Raider | Role::Sailor | Role::Trader | Role::Banker | Role::Mayor | Role::Ruler | Role::Wanderer | Role::Judge);
-        let v: Vec<Id> = self.people.iter().skip(2).filter(|p| p.alive() && p.adult(&clock) && maker.people().is_none_or(|c| c == p.culture) && suits(p)).map(|p| p.id).collect();
+        let v: Vec<Id> = self.people.iter().skip(2).filter(|p| p.alive() && p.adult(&clock) && maker.people().is_none_or(|c| c == p.culture) && suits(p) && !p.bag.iter().any(|s| s.piece.is_some_and(|q| q.story != 0))).map(|p| p.id).collect();
         let Some(s) = self.famous(k).filter(|_| !v.is_empty()) else { return };
         let p = &mut self.people[*d.pick(&v) as usize];
         // it hangs where the other one hung

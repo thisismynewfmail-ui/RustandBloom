@@ -1204,9 +1204,9 @@ impl Society {
                 }
             }
             Goal::Shop => self.shop(id, e.lot),
-            // (at the counter, in sight, it has been done already: then there is nothing left to be done)
+            // (in sight they have been to the counter themselves, or have not got that far: `Stage::haggle`)
             Goal::Arm => {
-                if let Some(l) = e.lot {
+                if let Some(l) = e.lot.filter(|_| !self.live.contains(&id)) {
                     self.deal_in_arms(id, l);
                 }
             }
