@@ -2144,7 +2144,12 @@ pub fn jawbone_prod(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = s.nose + 1.8;
     let bone = WHALE_IVORY;
     let shape = [[0.0, 0.0, 0.0, 3.6, 2.9], [0.2, -0.5, 0.0, 3.7, 2.7], [0.46, 0.5, 0.2, 3.2, 2.2], [0.72, 2.8, 0.5, 2.6, 1.8], [0.92, 5.2, 0.8, 2.0, 1.5], [1.0, 5.8, 0.9, 1.7, 1.4]];
-    let runs = prod(b, s, [z, -1.0], &shape, 4, half_span(k, 1.0), bone, l.wrap, |i, c| if i == 1 { c.print(F::Top, 1, 1, &["g.g.g"]); });
+    let runs = prod(b, s, [z, -1.0], &shape, 4, half_span(k, 1.0), bone, l.wrap, |i, c| match i {
+        1 => { c.print(F::Top, 1, 1, &["g.g.g"]); }
+        // (the ends of it are painted like the rest of the boat)
+        3.. => { c.inlay(F::All, 0, l.metal); }
+        _ => {}
+    });
     b.cube([0.0, -1.0, z], [s.wide + 0.8, 3.8, 3.0], bone);
     let rope = l.wrap;
     for t in [0.12, 2.6] {
@@ -2650,7 +2655,7 @@ pub fn pin_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
         chain(b, [1.0, 0.0, 0.0], &[stop([0.0, y + 0.8, z], 2.6, 2.9), stop([0.0, y - 1.4, z], 2.9, 3.3), stop([0.0, y - 5.0, z], 3.1, 3.6), stop([0.0, y - 7.6, z], 2.4, 2.6), stop([0.0, y - 8.8, z], 2.9, 3.2)], l.wood, |_, _| {});
         b.cube([0.0, y - 0.6, z], [3.4, 1.0, 3.8], l.trim);
         if k.whim[2] > 0.35 {
-            b.cube([0.0, y - 3.9, z], [3.4, 3.2, 3.9], l.wrap.weave(Weave::Wrap));
+            b.cube([0.0, y - 3.9, z], [3.4, 3.2, 3.9], l.wrap.weave(Weave::Flute));
         }
         b.plate(0.0, y - 8.2, z + 2.4, &["22", ".3", "32"], l.wrap);
         b.at.grip = b.spot([0.0, y - 3.6, z]);
@@ -2664,9 +2669,12 @@ pub fn shagreen_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let new = b.faces.len();
     let l = b.look;
     let ([z, y], lean) = (s.hand, 16.0 + k.whim[2] * 5.0);
-    let skin = l.wrap.weave(Weave::Pebble);
+    let skin = l.wrap.weave(Weave::Plain);
     b.turned([0.0, y, z], [-lean, 0.0, 0.0], |b| {
-        chain(b, [1.0, 0.0, 0.0], &[stop([0.0, y + 0.8, z], 2.7, 3.4), stop([0.0, y - 3.4, z], 3.0, 3.8), stop([0.0, y - 7.2, z + 0.4], 2.7, 3.9)], skin, |i, c| if i == 0 { c.print(F::Sides, 0, 1, &["c", ".", ".", "c"]); });
+        chain(b, [1.0, 0.0, 0.0], &[stop([0.0, y + 0.8, z], 2.7, 3.4), stop([0.0, y - 3.4, z], 3.0, 3.8), stop([0.0, y - 7.2, z + 0.4], 2.7, 3.9)], skin, |_, c| {
+            // the grains of it, in rows, two steps lighter than the skin
+            c.draw(F::All, |t, _| for v in (1..t.h - 1).step_by(2) { for u in (1..t.w - 1).step_by(2) { t.lift(u, v, 2) } });
+        });
         b.cube([0.0, y - 7.5, z + 0.4], [3.2, 1.3, 4.4], l.trim);
         b.plate(0.0, y - 8.1, z + 1.4, &["3..3", ".33."], l.trim);
         b.at.grip = b.spot([0.0, y - 3.4, z]);
@@ -2681,7 +2689,7 @@ pub fn cutlass_grip(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let [z, y] = s.hand;
     b.turned([0.0, y, z], [-14.0, 0.0, 0.0], |b| {
-        b.cube([0.0, y - 3.4, z], [2.7, 7.6, 3.3], l.wrap.weave(Weave::Wrap));
+        b.cube([0.0, y - 3.4, z], [2.7, 7.6, 3.3], l.wrap.weave(Weave::Flute));
         b.cube([0.0, y - 7.4, z], [3.2, 1.2, 3.9], l.trim);
         // the shell: three broad strips bent round the hand
         chain(b, [1.0, 0.0, 0.0], &[stop([0.0, y + 0.2, z - 1.4], 3.4, 0.8), stop([0.0, y - 0.8, z - 4.6], 4.6, 0.8), stop([0.0, y - 4.2, z - 5.4], 4.4, 0.8), stop([0.0, y - 7.0, z - 4.0], 3.0, 0.8), stop([0.0, y - 7.6, z - 1.6], 2.0, 0.8)], l.metal, |i, c| if i == 1 { c.print(F::Top, 1, 1, &[".#."]).print(F::Under, 1, 1, &[".#."]); });

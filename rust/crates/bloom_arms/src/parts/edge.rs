@@ -1985,7 +1985,11 @@ pub fn sawfish_bill(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.plate(0.0, 3.0, z - 1.0, &[&teeth], WHALE_IVORY);
     b.plate(0.0, -1.0, z - 1.0, &[&teeth[..step.min(teeth.len())], &teeth[..(step / 2).min(teeth.len())]], WHALE_IVORY);
     b.plate(0.0, 0.0, z - 1.0 - step as f32, &[&teeth[step.min(teeth.len() - 1)..]], WHALE_IVORY);
-    b.cube([0.0, 0.5, z - 0.8], [1.6, 3.6, 1.8], b.look.wrap);
+    // (the first of it was broken and is held in a sleeve; or somebody did not trust it, which comes to the same)
+    let l = b.look;
+    b.cube([0.0, 0.5, z - 2.0], [1.7, 3.5, 4.0], l.metal);
+    b.cube([0.0, 0.5, z - 4.3], [1.9, 3.9, 0.9], l.trim);
+    b.cube([0.0, 0.5, z - 7.4], [1.3, 3.3, 1.8], l.wrap);
     let_in(b, s, k, end, 0.8);
     file(b);
 }
@@ -2523,7 +2527,7 @@ pub fn tusk_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let step = (from - nose) / n as f32;
     let twist = if k.whim[0] < 0.5 { 24.0 } else { -24.0 };
     for i in 0..n {
-        b.turned([0.0; 3], [0.0, 0.0, i as f32 * twist], |b| { b.bar([0.0, 0.0], 2.6 - 0.5 * i as f32 / n as f32, from - i as f32 * step, from - (i + 1) as f32 * step + 0.02, ivory.toned(if i % 2 == 0 { 1.0 } else { 0.9 }, 1.0)); });
+        b.turned([0.0; 3], [0.0, 0.0, i as f32 * twist], |b| { b.bar([0.0, 0.0], 2.6 - 0.5 * i as f32 / n as f32, from - i as f32 * step, from - (i + 1) as f32 * step + 0.02, ivory); });
     }
     b.bar([0.0, 0.0], 3.2, from + 0.2, from - 1.0, l.trim);
     s.bore = 2.2;
@@ -4442,10 +4446,10 @@ pub fn whip_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn plaited_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (tail, nose) = hafted(b, s, k, 2.3);
-    let hide = l.wrap.weave(Weave::Check);
+    let hide = l.wrap.weave(Weave::Twill);
     b.bar([0.0, 0.0], 2.3, tail, nose + 1.0, hide.toned(0.85, 1.0));
-    b.bar([0.0, 0.0], 3.3, tail + 1.0, tail - 1.2, hide);
-    b.bar([0.0, 0.0], 2.8, s.crown[1] - 0.4, s.crown[1] - 1.8, hide);
+    b.bar([0.0, 0.0], 3.3, tail + 1.0, tail - 1.2, l.metal);
+    b.bar([0.0, 0.0], 2.8, s.crown[1] - 0.4, s.crown[1] - 1.8, l.trim);
     b.bar([0.0, 0.0], 1.9, nose + 1.1, nose - 0.4, hide.toned(0.85, 1.0));
     s.tail[0] = tail + 1.0;
     b.at.edge = Some([[0.0, 0.0, nose].into(), [0.0, -9.0, nose - 5.0].into()]);

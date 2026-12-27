@@ -6,7 +6,7 @@ use super::*;
 use crate::kit::{Bone, Cut, Face, Joint, Palm, F, P3};
 use crate::load::Load;
 use crate::look::*;
-use crate::paint::{Facing, Mat, Tile};
+use crate::paint::{Facing, Mat, Tile, Weave};
 use glam::{Vec2, Vec3};
 
 /// Half the root of two: how far a square on its corner reaches for each square of its side.
@@ -820,12 +820,41 @@ impl Aft for Cut<'_> {
 
 /// What a sailor scratches into brass. The letters are trim.
 const SALTS: &[&[&str]] = &[
-    // an anchor, a fish, waves, a star
-    &["..e..", ".ddd.", "..d..", "d.d.d", ".ddd."],
-    &["d..dd.", "ddddwd", "d..dd."],
-    &[".d..d.", "d.dd.d"],
-    &["..d..", "ddedd", ".d.d."],
+    // an anchor, a fish, a porthole, and what one sees of a whale last
+    &["..e..", "..e..", "e.e.e", ".eee."],
+    &["e.eee.", "eeee#e", "e.eee."],
+    &[".ee.", "e##e", "e##e", ".ee."],
+    &["ee.ee", "eeeee", ".eee.", "..e.."],
 ];
+/// Each of them has a black plate to itself with the corners off, or it is lost among whatever the lock is painted with.
+trait Crest {
+    fn crested(self, l: &Look, on: F, rows: &[&str]) -> Self;
+}
+impl Crest for Cut<'_> {
+    fn crested(self, l: &Look, on: F, rows: &[&str]) -> Self {
+        let (rw, rh) = (rows.iter().map(|r| r.len()).max().unwrap_or(0) as i32, rows.len() as i32);
+        self.draw(on, |t, d| {
+            let (w, h) = ((t.w - 2).max(rw), (t.h - 2).max(rh));
+            if w > t.w || h > t.h {
+                return;
+            }
+            let (u, v) = ((t.w - w) / 2, (t.h - h) / 2);
+            let q = Tile::of(l.dark, w, h, Facing::Side, d);
+            for y in 0..h {
+                for x in 0..w {
+                    if (x > 0 && x < w - 1) || (y > 0 && y < h - 1) {
+                        t.put(u + x, v + y, q.get(x, y));
+                    }
+                }
+            }
+            t.print(l, u + (w - rw) / 2, v + (h - rh) / 2, rows);
+        })
+    }
+}
+/// What goes round a haft stands up on it, and the same round a grip lies across.
+fn coiled(m: Mat) -> Mat {
+    if matches!(m.weave, Weave::Ribs | Weave::Rope | Weave::Wrap) { m.weave(Weave::Flute) } else { m }
+}
 
 /// Wide enough for a broadside: green brass, a cock with a ring in its neck, and an anchor scratched in the side.
 pub fn volley_lock(b: &mut Bench, s: &mut Seat, k: &Spec) {
@@ -905,7 +934,7 @@ pub fn pepperbox(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let n = [4, 5, 6][((k.whim[0] * 3.0) as usize).min(2)];
     let (side, r) = ([1.7, 1.5, 1.4][n - 4], [1.35, 1.45, 1.6][n - 4]);
     let (mid, end) = (-r, -2.6 - k.long.max(6.0) * 0.8);
-    beam(b, [0.0, -1.2], [3.0, 4.8], 3.6, 0.0, l.metal).inlaid(&l, F::Sides, any(&[SALTS[1], SALTS[3]], k.whim[1]));
+    beam(b, [0.0, -1.2], [3.0, 4.8], 3.6, 0.0, l.metal).crested(&l, F::Sides, any(&[SALTS[1], SALTS[3]], k.whim[1]));
     beam(b, [0.0, -1.9], [2.2, 3.4], 4.8, 3.5, l.metal).aft(&l);
     eight(b, [0.0, mid], r + 1.25, 0.05, -1.0, l.trim, |_| ());
     let spots: Vec<[f32; 2]> = (0..n).map(|i| { let a = i as f32 / n as f32 * std::f32::consts::TAU; [a.sin() * r, mid + a.cos() * r] }).collect();
@@ -964,7 +993,7 @@ pub fn ships_revolver(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// Broad in the beam, with room for three abreast, and a tiller to swing it open with.
 pub fn three_decker(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    beam(b, [0.0, -0.4], [4.6, 4.8], 0.6, -4.0, l.metal).aft(&l).inlaid(&l, F::L, any(&[SALTS[0], SALTS[3], SALTS[2]], k.whim[1])).print(F::R, 0, -1, SALTS[2]);
+    beam(b, [0.0, -0.4], [4.6, 4.8], 0.6, -4.0, l.metal).aft(&l).crested(&l, F::Sides, any(&[SALTS[0], SALTS[3], SALTS[2]], k.whim[1]));
     beam(b, [0.0, -0.5], [2.9, 4.2], 2.4, 0.5, l.metal);
     beam(b, [0.0, 2.2], [2.6, 0.5], 1.9, -3.9, l.trim);
     beam(b, [0.0, -3.1], [2.6, 1.2], 0.4, -5.4, l.wood);
@@ -1083,7 +1112,7 @@ pub fn carriage_lock(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// A ship's wheel on the back of the breech. Hard to port, and it opens.
 pub fn wheel_breech(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    beam(b, [0.0, -0.4], [3.1, 4.7], 2.0, -4.0, l.metal).aft(&l).inlaid(&l, F::Sides, any(SALTS, k.whim[1]));
+    beam(b, [0.0, -0.4], [3.1, 4.7], 2.0, -4.0, l.metal).aft(&l).crested(&l, F::Sides, any(SALTS, k.whim[1]));
     beam(b, [0.0, 2.15], [2.1, 0.6], 1.7, -3.9, l.trim);
     beam(b, [0.0, -2.95], [2.5, 0.9], 2.6, -4.3, l.wood);
     b.on(Bone::Bolt, |b| {
@@ -1091,7 +1120,7 @@ pub fn wheel_breech(b: &mut Bench, s: &mut Seat, k: &Spec) {
         eight(b, q, 1.4, 3.3, -1.6, l.metal, |_| ());
         eight(b, q, 0.95, 4.5, 3.2, l.trim, |_| ());
         // rim, spokes and handles; the uppermost handle has been sawn off, because one could not see past it
-        let rows: &[&str] = if k.whim[2] < 0.6 { &["3.......3", ".2.444.2.", "..4.2.4..", ".4..2..4.", "324222423", ".4..2..4.", "..4.2.4..", ".2.444.2.", "3...3...3"] } else { &["3.......3", ".2.343.2.", "..3...3..", ".3.2.2.3.", "234.2.432", ".3.2.2.3.", "..3...3..", ".2.343.2.", "3...3...3"] };
+        let rows: &[&str] = if k.whim[2] < 0.6 { &[".........", "..33333..", "333.2.333", ".3..2..3.", "332222233", ".3..2..3.", "333.2.333", "..33333..", "..3.3.3.."] } else { &[".........", "..33333..", "33.323.33", ".3.222.3.", "332222233", ".3.222.3.", "33.323.33", "..33333..", "..3...3.."] };
         for (z, m) in [(3.95, l.wood), (3.6, l.trim)] { b.plate_at([-3.6, q[1] + 3.6, z], [0.8, 0.0, 0.0], [0.0, -0.8, 0.0], rows, m); }
         b.at.bolt = Some([2.6, 0.3, 3.8].into());
     });
@@ -2339,7 +2368,7 @@ pub fn jawbone_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
             if (k.whim[1] * 5.0) as i32 == i { continue; }
             let q = 7.4 + 1.35 * i as f32;
             let foot = if q < 11.2 { -2.1 - (q - 6.0) * 0.46 } else { -4.5 };
-            b.cube([0.0, foot + 1.6, q], [0.9, 1.5, 0.8], GANNET);
+            b.cube([0.0, foot + 1.6, q], [0.9, 1.5, 0.8], SAILCLOTH.toned(1.08, 0.7));
         }
         b.rod([0.0, -1.0, 2.4], [0.0, -1.9, 5.4], 2.75, false, l.wrap);
         b.cube_r([0.0, -1.9, 16.7], [2.5, 6.6, 0.8], [-8.0, 0.0, 0.0], l.wood).aft(&l);
@@ -2459,7 +2488,7 @@ pub fn corded_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let ([z, y], lean) = (s.hand, 18.0);
     b.turned([0.0, y, z], [-lean, 0.0, 0.0], |b| {
-        b.cube([0.0, y - 2.8, z], [2.7, 6.6, 3.6], l.wrap);
+        b.cube([0.0, y - 2.8, z], [2.7, 6.6, 3.6], coiled(l.wrap));
         b.cube([0.0, y + 0.25, z], [2.9, 0.9, 3.9], l.trim);
         b.cube([0.0, y - 6.4, z], [2.9, 0.8, 3.9], l.trim);
         b.plate(0.0, y - 6.7, z + 0.9, &["33", "33"], l.dark);
@@ -2482,7 +2511,10 @@ pub fn tooth_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let ([z, y], lean) = (s.hand, 20.0);
     b.turned([0.0, y, z], [-lean, 0.0, 0.0], |b| {
         b.cube([0.0, y + 0.2, z], [2.9, 1.0, 3.9], l.trim);
-        b.cube([0.0, y - 2.3, z], [2.6, 4.8, 3.6], WHALE_IVORY).print(F::Sides, 0, 0, &["....", "h..h", "hhhh", ".hh."]);
+        b.cube([0.0, y - 2.3, z], [2.6, 4.8, 3.6], WHALE_IVORY).draw(F::All, |t, _| {
+            // scratched in with a sail needle: a line, and a row of points under it, all the way round
+            for u in 0..t.w { for v in [1, 3] { if t.h > 4 && (v == 1 || u & 1 == 0) { t.put(u, v, l.dark.at(3)) } } }
+        });
         b.cube_r([0.0, y - 5.4, z - 0.35], [2.35, 2.8, 3.1], [16.0, 0.0, 0.0], WHALE_IVORY);
         b.cube_r([0.0, y - 7.0, z - 1.1], [1.9, 1.7, 2.2], [34.0, 0.0, 0.0], WHALE_IVORY);
         b.at.grip = b.spot([0.0, y - 2.9, z]);
@@ -2499,7 +2531,7 @@ pub fn fist_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.turned([0.0, y, z], [-lean, 0.0, 0.0], |b| {
         b.cube([0.0, y - 2.6, z], [2.3, 6.4, 3.2], l.wood);
         b.cube([0.0, y + 0.2, z], [2.7, 0.9, 3.7], l.trim);
-        if k.whim[1] > 0.3 { b.cube([0.0, y - 3.0, z], [2.55, 3.2, 3.45], l.wrap); }
+        if k.whim[1] > 0.3 { b.cube([0.0, y - 3.0, z], [2.55, 3.2, 3.45], coiled(l.wrap)); }
         // the knot: the same lump three times over, each way round
         let c = [0.0, y - 7.1, z];
         b.cube_r(c, [3.0, 3.0, 3.0], [0.0, 0.0, 0.0], l.wrap);
