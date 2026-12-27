@@ -543,16 +543,30 @@ fn stair(k: &mut Kit) {
     // ---- the skirt, pierced, with what is left of a fire inside
     let bell = [(14.8f32, 2.4f32), (13.2, 3.6), (11.2, 5.4), (7.4, 8.6), (3.0, 11.2), (1.2, 11.2)].map(|(y, r)| (y * u, r * u));
     k.turned(Vec3::ZERO, ry(15.0), &bell, 12, (TRACERY.0 as f32, TRACERY.1 as f32), TRACERY.2 as f32, TRACERY.3 as f32, 1.0, CHEST);
-    k.lathe(Vec3::ZERO, ry(15.0), &[(13.6, 2.6), (3.2, 10.4), (1.0, 10.6)].map(|(y, r)| (y * u, r * u)), 12, Dab::Black, CHEST);
+    if shell::open(&k.l) {
+        // rusted through: there are the ribs it was riveted to, and in the middle of them, on a grate, what it was all about
+        k.hub(p(0.0, 2.3, 0.0), Vec3::Y, 10.5 * u, 0.7 * u, 12, Dab::Black, Dab::Black, CHEST);
+        for i in 0..12 {
+            let a = i as f32 / 12.0 * TAU;
+            let at = |(y, r): (f32, f32)| v3(a.sin() * r, y, a.cos() * r) * u;
+            let rib = [(13.4f32, 3.1f32), (11.2, 5.0), (7.4, 8.15), (2.6, 10.8)];
+            for v in rib.windows(2) {
+                strap(k, at(v[0]), at(v[1]), v3(a.sin(), 0.5, a.cos()), 0.62 * u, 0.5 * u, Dab::JointDark, CHEST);
+            }
+        }
+        ring(k, p(0.0, 7.4, 0.0), Vec3::Y, 8.1 * u, 0.4 * u, 0.6 * u, 12, Dab::JointDark, CHEST);
+        k.dome(p(0.0, 2.6, 0.0), Vec3::new(8.4, 2.8, 8.4) * u, Quat::IDENTITY, 0.0, 1.0, 3, 12, Dab::Rust, CHEST);
+        for i in 0..14 {
+            // (what has not quite gone out, and what has)
+            let (a, r, large) = (i as f32 * 2.4, 1.6 + 5.2 * k.r.f32(), 0.8 + 0.5 * k.r.f32());
+            let d = if i % 3 == 0 { Dab::Glow } else { Dab::Black };
+            k.block(p(a.sin() * r, 5.2 - r * 0.22, a.cos() * r), Vec3::new(1.9, 1.3, 1.5) * u * large, ry(a * 50.0) * rx(16.0), 0.3 * u, d, CHEST);
+        }
+    } else {
+        k.lathe(Vec3::ZERO, ry(15.0), &[(13.6, 2.6), (3.2, 10.4), (1.0, 10.6)].map(|(y, r)| (y * u, r * u)), 12, Dab::Black, CHEST);
+    }
     for (y, r, h) in [(1.7f32, 11.35f32, 1.3f32), (3.3, 11.2, 0.5), (11.4, 5.35, 0.8)] {
         ring(k, p(0.0, y, 0.0), Vec3::Y, r * u, 0.5 * u, h * u, 12, Dab::Shell, CHEST);
-    }
-    if shell::open(&k.l) {
-        k.ball(p(0.0, 5.0, 0.0), Vec3::new(5.6, 2.6, 5.6) * u, Dab::Rust, CHEST);
-        for i in 0..5 {
-            let a = i as f32 * 1.3;
-            k.block(p(a.sin() * 4.0, 6.8, a.cos() * 4.0), Vec3::splat(1.3 * u), ry(a * 50.0), 0.3 * u, Dab::Glow, CHEST);
-        }
     }
     // ---- a post, twisted while it was hot, and scrolls either side of it
     let post = 9;

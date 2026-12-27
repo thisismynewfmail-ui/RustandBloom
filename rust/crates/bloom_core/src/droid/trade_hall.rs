@@ -51,6 +51,17 @@ fn urn(k: &mut Kit) {
             let a = i as f32 / 5.0 * TAU;
             k.plate(p(a.sin() * 2.5, 3.2 + (i % 2) as f32 * 1.7, a.cos() * 2.5), Vec3::new(0.5, 1.3, 0.3) * g, ry(a.to_degrees()), Dab::Glow, HEAD);
         }
+        // two hoops and four ribs, that the brass was soldered to
+        for y in [6.7f32, 4.7] {
+            ring(k, p(0.0, y, 0.0), Vec3::Y, 3.34 * g, 0.18 * g, 0.36 * g, 12, Dab::JointDark, HEAD);
+        }
+        for i in 0..4 {
+            let a = (i as f32 + 0.5) / 4.0 * TAU;
+            let at = |(y, r): (f32, f32)| p(a.sin() * r, y, a.cos() * r);
+            for v in [(7.9f32, 2.6f32), (6.7, 3.4), (4.6, 3.42), (2.6, 2.6), (1.2, 1.4)].windows(2) {
+                strap(k, at(v[0]), at(v[1]), v3(a.sin(), 0.0, a.cos()), 0.46 * g, 0.16 * g, Dab::JointDark, HEAD);
+            }
+        }
     }
     let crown = !lost(k, 1, 2.2);
     if crown {
@@ -149,6 +160,16 @@ fn wagon(k: &mut Kit) {
     lid(k, &q(24.75, 0.1), true, TRAY, CHEST);
     k.lid_of(&q(20.6, -0.8), 0.0, false, Dab::Black, CHEST);
     k.band(&q(25.3, 0.36), 0.05 * u, 0.42 * u, Dab::Joint, CHEST);
+    if shell::open(&k.l) {
+        // six irons that it was screwed to, and a pan for the ashes
+        for s in [1.0f32, -1.0] {
+            for z in [-12.2f32, -1.4, 9.2] {
+                k.block(p(s * 7.7, 23.0, z), Vec3::new(0.8, 5.2, 0.8) * u, Quat::IDENTITY, 0.12 * u, Dab::JointDark, CHEST);
+            }
+        }
+        k.wedge(p(0.0, 22.8, 0.0), Vec3::new(9.4, 4.6, 10.0) * u, Quat::IDENTITY, Vec2::new(0.8, 0.8), Dab::Black, CHEST);
+        k.plate(p(0.0, 23.4, -4.72), Vec3::new(4.6, 0.5, 0.2) * u, Quat::IDENTITY, Dab::Glow, CHEST);
+    }
     // the rail: brass, and one place in it where somebody has backed it into a door
     let r = |x: f32, z: f32, y: f32| p(x, y, z);
     let top = 27.9;
