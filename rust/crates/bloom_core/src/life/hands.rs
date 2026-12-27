@@ -656,7 +656,8 @@ impl Stage {
                 self.landlord(s.x + s.w / 2, s.z + s.d / 2)
             }
             Box_::Cart(i) => self.soc.fleet.get(i).filter(|v| !self.leave_to(v) && v.thief != PLAYER).map_or(0, |v| v.owner),
-            Box_::Person(id) => if self.soc.p(id).alive() && self.soc.p(id).follows != PLAYER && self.soc.p(id).partner != PLAYER { id } else { 0 },
+            // (what an android carries is whoever's the android is)
+            Box_::Person(id) => if self.soc.p(id).alive() && self.soc.p(id).follows != PLAYER && self.soc.p(id).partner != PLAYER && self.soc.p(id).droid.as_ref().is_none_or(|d| d.owner != PLAYER) { id } else { 0 },
             _ => 0,
         }
     }

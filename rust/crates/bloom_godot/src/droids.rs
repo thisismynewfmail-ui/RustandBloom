@@ -24,6 +24,7 @@ use bloom_core::droid::{Berth, Change, Class, Droid, Limb, Lump, Past, Seat, Soi
 use bloom_core::life::bidding::{bears, governed, Bid};
 use bloom_core::life::item::Stack;
 use bloom_core::life::made::Draft;
+use bloom_core::life::mind::Goal;
 use bloom_core::life::person::{Id, Person, Role, PLAYER};
 use bloom_core::life::stage::Stage;
 use bloom_core::life::works::{Wanted, Which};
@@ -485,6 +486,10 @@ fn dossier(st: &Stage, id: Id) -> Option<VarDictionary> {
     out.set("health", d.health());
     out.set("strange", odd.strange);
     out.set("worth", d.worth());
+    out.set("new", m.price);
+    out.set("jobs", &m.jobs.iter().map(|j| GString::from(j.title())).collect::<PackedStringArray>());
+    // (hours, if it goes on as people do who are neither idle nor at work)
+    out.set("lasts", d.charge / d.draw(Goal::Stroll).max(1e-6));
     out.set("mass", d.mass());
     out.set("tall", d.tall());
     out.set("away", d.away);

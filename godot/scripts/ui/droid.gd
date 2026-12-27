@@ -26,6 +26,7 @@ var who := {}
 var tab := 0
 var words := ""  # what it is to be called, while somebody is writing that
 var naming := false
+var _writes := false  # is the cursor to go into that line as soon as there is one?
 var _t := 0.0
 
 
@@ -537,6 +538,10 @@ func _who(r: Rect2) -> void:
 	var x := o.position.x + 13.0
 	if naming and mine:
 		field("name", Rect2(x - 4.0, o.position.y + 6.0, t.position.x - x - 4.0, 28), words, func(s): words = s, "what it is called", false, _name, {"size": 18})
+		if _writes:
+			# (the line is there from now on, and not before)
+			_writes = false
+			write_in.call_deferred("name")
 	else:
 		UI.lit(self, Vector2(x, o.position.y + 27), who["name"], 19, UI.GLOW if awake else Color("d8a8b0"), "head", 0, t.position.x - x - (34.0 if mine else 8.0))
 		if mine:
@@ -589,7 +594,7 @@ func _keys(r: Rect2) -> void:
 	button("switch", at.call(4), "Switch it off" if on else "Switch it on", _switch.bind(not on), {"icon": "power", "left": true, "size": 15, "tone": "red" if on else "amber", "off": who["may"] != "" or who["near"] != "", "tip": who["may"] if who["may"] != "" else (who["near"] if who["near"] != "" else ("It will know nothing of anything until somebody switches it on again" if on else "The switch is at the back of the neck"))})
 	button("cell", at.call(5), "Put a cell in", func(): _heard(world.droid_cell(id), "click"); _look(), {"emblem": "cell", "left": true, "size": 15, "off": who["charge"] > 0.97, "tip": "A power cell out of your bag is a third of what it holds" if who["charge"] <= 0.97 else "It is as full as it goes"})
 	if held_ or bagged:
-		button("lift", at.call(6), "Put it down" if held_ else "Take it out", _down if held_ else _lift, {"emblem": "palm", "left": true, "size": 15, "tone": "amber"})
+		button("lift", at.call(6), "Put it down" if held_ else "Take it out", _set_down if held_ else _lift, {"emblem": "palm", "left": true, "size": 15, "tone": "amber"})
 		button("stow", at.call(7), "Into the bag", _stow, {"icon": "bag", "left": true, "size": 15, "off": bagged, "tip": "It is dark in there" if held_ else "That is where it is"})
 	else:
 		button("lift", at.call(6), "Pick it up", _lift, {"emblem": "palm", "left": true, "size": 15, "tone": "amber" if who["portable"] else "green", "off": not who["portable"] or who["near"] != "", "tip": "One can carry a head, or a head on a trunk" if not who["portable"] else who["near"]})
@@ -623,7 +628,7 @@ func _lift() -> void:
 		close()
 
 
-func _down() -> void:
+func _set_down() -> void:
 	if _heard(world.droid_down(id), "soil_step"):
 		close()
 
@@ -648,8 +653,8 @@ func _free() -> void:
 
 func _rename() -> void:
 	naming = true
+	_writes = true
 	words = who["given"]
-	write_in.call_deferred("name")
 
 
 func _name() -> void:

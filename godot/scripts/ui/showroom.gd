@@ -101,8 +101,8 @@ func begin(o: Dictionary) -> void:
 	stand = Stand.new(Vector2i(GLASS * 1.5))
 	add_child(stand)
 	_look()
-	tab = clampi(int(o.get("tab", 0 if _list(0).size() > 0 else 3)), 0, TABS.size() - 1)
-	var v := _list(tab)
+	tab = clampi(int(o.get("tab", 0 if _those(0).size() > 0 else 3)), 0, TABS.size() - 1)
+	var v := _those(tab)
 	var id := int(o.get("id", 0))
 	for q: Dictionary in v:
 		if pick.is_empty() or id > 0 and int(q.get("id", 0)) == id:
@@ -115,7 +115,7 @@ func _look() -> void:
 		pick = {}
 
 
-func _list(i: int) -> Array:
+func _those(i: int) -> Array:
 	return d.get("offers", []).filter(func(q): return q.has("id") if i == 0 else not q.has("id") and q["class_of"] == CLASSES[i])
 
 
@@ -156,7 +156,7 @@ func paint() -> void:
 	r.position = q.position - Vector2(23, 24)
 	tabs("t", Rect2(q.position + Vector2(0, 5), Vector2(q.size.x - 374.0, 34)), TABS, tab, func(i):
 		tab = i
-		var v := _list(i)
+		var v := _those(i)
 		if not v.is_empty():
 			_choose(v[0])
 		else:
@@ -170,12 +170,12 @@ func paint() -> void:
 	_turning(f)
 	_brochure(Rect2(f.end.x + 14, z.position.y, z.end.x - f.end.x - 14, z.size.y))
 	if f.end.y + 34.0 < z.end.y:
-		var here := _list(0).size()
+		var here := _those(0).size()
 		para(Vector2(f.position.x + 2, f.end.y + 6), ("There %s on a plinth." % ("is one of them" if here == 1 else "are %d of them" % here) if here > 0 else "Nobody stands on the plinths just now.") + " What is ordered is made while you wait.", f.size.x - 6.0, 14, UI.DIM, 3)
 
 
 func _offers(r: Rect2, whole: Rect2) -> void:
-	var v := _list(tab)
+	var v := _those(tab)
 	if v.is_empty():
 		nothing(r, "part_head", "Nobody stands here with a ticket on. Whatever is in the book can be made." if tab == 0 else "Nobody makes them any more.")
 		return

@@ -931,6 +931,7 @@ func _photograph() -> void:
 		for k in ["talk", "trade", "mirror"]:
 			if args.has(k):
 				o[k] = true
+		await preload("res://scripts/studio_windows.gd").before(self, args["screen"], o, args)
 		open(args["screen"], o)
 	if args.has("debug"):
 		_debug()
@@ -1049,6 +1050,7 @@ func _tour() -> void:
 		for i in range(1, p.size()):
 			var kv := p[i].split("~")
 			o[kv[0]] = (int(kv[1]) if kv[1].is_valid_int() else kv[1]) if kv.size() > 1 and kv[1] != "true" else true
+		await preload("res://scripts/studio_windows.gd").before(self, n, o, args)
 		if n in ["meet", "person", "droid"] and not o.has("id"):
 			o["id"] = id
 		if o.has("give"):
