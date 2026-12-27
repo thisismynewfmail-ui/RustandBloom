@@ -11,6 +11,7 @@
 //! a works has had it on the bench.
 
 pub mod basic;
+pub mod bench;
 pub mod book;
 pub mod code;
 pub mod fem;
@@ -21,6 +22,7 @@ pub mod misc;
 pub mod names;
 pub mod nan;
 pub mod shell;
+pub mod trade;
 pub mod visage;
 pub mod wig;
 

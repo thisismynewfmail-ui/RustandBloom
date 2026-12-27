@@ -47,7 +47,7 @@ pub fn paint(m: &Mask, st: &FaceState) -> Canvas {
         Class::Fembot => super::fem::face(m, st),
         Class::Nandroid => super::nan::face(m, st),
         Class::Labor => super::labor::face(m, st),
-        Class::Misc => super::misc::face(m, st),
+        Class::Misc => super::misc::mien(m, st),
     };
     if c.w != FACE || c.h != FACE {
         c = Canvas::filled(FACE, FACE, Rgb::BLACK);

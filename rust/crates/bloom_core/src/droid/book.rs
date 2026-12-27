@@ -283,6 +283,7 @@ pub enum Art {
     Misc(&'static misc::Art),
 }
 
+#[derive(Clone, Copy)]
 pub struct Model {
     /// never changes: saved worlds and tools know it by this
     pub id: &'static str,

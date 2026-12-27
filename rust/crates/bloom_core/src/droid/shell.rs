@@ -200,8 +200,8 @@ impl<'a> Coat<'a> {
         let (ramp, grain) = match i.s {
             // (a new glaze is quiet: a shade lighter down one strip of it and darker down the next)
             Stuff::Porcelain => (china(i.c), broad * 0.7 + spot * (0.22 + 0.30 * self.age).min(1.0) + (h(x.div_euclid(3), y.div_euclid(20), 9) - 0.5) * 1.5),
-            Stuff::Enamel => (Ramp::new(i.c, 0.036, 0.34), broad * 1.1 + spot * 1.1),
-            Stuff::Plastic => (Ramp::new(i.c, 0.032, 0.26), broad * 0.8 + spot * 0.8),
+            Stuff::Enamel => (Ramp::new(i.c, 0.034, 0.12), broad * 0.9 + spot * (0.40 + 0.25 * self.age).min(1.1) + (h(x.div_euclid(3), y.div_euclid(16), 9) - 0.5) * 0.9),
+            Stuff::Plastic => (Ramp::new(i.c, 0.030, 0.10), broad * 0.8 + spot * (0.35 + 0.25 * self.age).min(1.0) + (h(x.div_euclid(3), y.div_euclid(16), 9) - 0.5) * 0.9),
             Stuff::Metal => (Ramp::hard(i.c), broad * 0.9 + spot + if (x + y) % 9 == 0 { 0.4 } else { 0.0 }),
             Stuff::Rubber => (Ramp::new(i.c, 0.034, 0.18), broad * 0.5 + spot * 0.5 - if y.rem_euclid(4) == 0 { 0.7 } else { 0.0 }),
             Stuff::Timber => (Ramp::new(i.c, 0.042, 0.40), ((u * 2.3 + (v * 0.21).sin() * 1.6 + h(x, 0, 3) * 1.4).sin()) * 0.9 + spot * 0.4),
