@@ -54,7 +54,7 @@ fn step_text(s: &Step, st: &bloom_core::life::stage::Stage) -> String {
         Step::Vain { .. } => "tries a door that will not open".into(),
         Step::Fetch { item: i, .. } => format!("see whether the {} is still there", item::def(*i).name),
         Step::Rescue { who: w } => format!("get {} out of there", who(w)),
-        Step::Board(_) => "get into the driver's seat".into(),
+        Step::Board(_) => "get on".into(),
         Step::Drive(_) => "drive there".into(),
         Step::Show { act, secs, .. } => format!("let it out: {} for {secs:.0} s", act.name().replace('_', " ")),
     }

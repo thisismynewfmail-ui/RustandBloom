@@ -60,7 +60,7 @@ pub struct Column {
     /// first y above the highest light-stopping block
     pub top: Box<[u8; 1024]>,
     pub props: Vec<Prop>,
-    /// cars, carts, bicycles and boats among them: set aside, for `life/drive` has them now
+    /// carts, bicycles and boats among them: set aside, for `life/drive` has them now
     pub wheels: Vec<Prop>,
     /// boxes of whatever stands here for the time being and is nobody's furniture, and whose
     pub guests: Vec<(u32, [f32; 6])>,

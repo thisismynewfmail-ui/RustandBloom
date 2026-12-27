@@ -1,6 +1,5 @@
-//! Everything with wheels, and the boats.
-pub mod calls;
-pub mod chauffeur;
+//! Everything that is pushed, pedalled, pulled by a beast or rowed. Nothing here has an engine.
+pub mod driver;
 pub mod fleet;
 pub mod makes;
 pub mod motion;
@@ -12,16 +11,16 @@ pub mod trip;
 mod street;
 #[cfg(test)]
 mod tests;
-pub use chauffeur::Auto;
+pub use driver::Auto;
 pub use fleet::*;
 pub use makes::*;
 pub use motion::*;
 pub use ride::Side;
 pub use road::{lane, right};
 pub use roll::Sweep;
-pub use trip::{cruise, Trip};
+pub use trip::{pace_of, Trip};
 
-use crate::world::wheels::{keeps_left, Dress};
+use crate::world::carts::{has_lantern, keeps_left, Dress};
 use glam::Vec3;
 
 /// Which vehicle. One that was put down as a prop keeps that prop's number.
@@ -45,21 +44,14 @@ pub struct Shape {
     pub sag: [f32; 4],
     /// the ground under the front wheels, above that under the middle
     pub front: f32,
-    /// four doors, the back, the hood: 0 shut .. 1 open
-    pub open: [f32; 6],
-    /// headlamps, tail lamps, which side flashes, reversing and beacon; as the shader takes them
-    pub lamps: [f32; 4],
+    /// its doors, left and right, and the back: 0 shut .. 1 open
+    pub open: [f32; 3],
+    /// the lantern is lit
+    pub lit: bool,
     /// rust, dirt, blood
     pub worn: [f32; 3],
-    /// engine speed and how far the pedal is down, 0 .. 1; nought and nought when it is off
-    pub revs: f32,
-    pub gas: f32,
-    pub running: bool,
-    pub fuel: f32,
-    /// smoke from where there should be none
-    pub smoke: f32,
-    /// how badly the tyres are losing hold
-    pub skid: f32,
+    /// how hard whoever drives means it to go, 0 .. 1
+    pub go: f32,
     /// legs on the pedals, arms at the oars: turns so far
     pub turns: f32,
     /// how hard each oar is pulled, left and right, -1 .. 1
@@ -68,10 +60,4 @@ pub struct Shape {
     pub still: bool,
     /// somebody has the reins, and something is pulling on them
     pub reins: bool,
-    /// a battery and not a tank
-    pub electric: bool,
-    /// blue light and siren
-    pub siren: bool,
-    /// it is being sounded just now
-    pub horn: bool,
 }

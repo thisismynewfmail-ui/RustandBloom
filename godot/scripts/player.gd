@@ -41,9 +41,10 @@ var _sick := 0.0
 var _low_hands := 0.0
 var _drag := Vector2.ZERO  # how far a chain has pulled the view round
 var _pull_t := 0.0  # how long the hauling button has been down
-var ride := {}  # what one sits in, as the dashboard has it; empty on foot
+var ride := {}  # what one sits in or walks in front of; empty on foot
 var _heading := 0.0  # which way it pointed a frame ago
-var _eyes := 0  # what one looked through before getting in
+var _eyes := 0  # what one looked through before getting on
+var _ways := 0.0  # seconds left in which to be told what the keys are
 var _still_t := 0.0  # since the mouse was last moved
 var _bump := Vector3.ZERO  # what the springs let through
 var _bump_v := Vector3.ZERO
@@ -216,6 +217,10 @@ func _process(dt: float) -> void:
 			_land = 0.05
 			if world.struggle():
 				game.hud.mode = ""
+	elif _ways > 0.0 and not ride.is_empty():
+		# what the keys are, for a moment
+		_ways -= dt
+		game.hud.mode = "%s to get off, %s to look on from behind" % [Prefs.hint("use"), Prefs.hint("chase")]
 	elif game.hud.mode != "":
 		game.hud.mode = ""
 	if free and not ride.is_empty():
@@ -230,16 +235,15 @@ func _process(dt: float) -> void:
 	game.hud.aim = aimed if free else {}
 	game.hud.hold = hold
 	game.hud.scoped = _raise > 0.8
-	game.hud.ride = ride
 	game.hud.compass = -yaw
 
 
-# ------------------------------------------------------------- at the wheel, and beside it
+# ------------------------------------------------------------- in the saddle, on the box, at the oars
 
-## Getting in and out changes what one looks through, and which way is ahead.
+## Getting on and off changes what one looks through, and which way is ahead.
 func _aboard(dt: float) -> void:
 	var was: bool = not ride.is_empty()
-	ride = world.dash() if move.get("riding", false) else {}
+	ride = world.aboard() if move.get("riding", false) else {}
 	var on: bool = not ride.is_empty()
 	if on and not was:
 		_eyes = third
@@ -249,6 +253,7 @@ func _aboard(dt: float) -> void:
 		yaw = move["yaw"]
 		pitch = -0.05
 		_still_t = 9.0
+		_ways = 5.0
 		_far = 0.0
 		_pace = move["vel"]
 		_bump = Vector3.ZERO
@@ -296,13 +301,12 @@ func _seated() -> void:
 		game.meet(aimed["id"])
 		return
 	if ride.get("seat", 1) == 0:
-		if Input.is_action_just_pressed("horn"):
-			world.player_horn()
-		for k in ["lamps", "siren"]:
-			if Input.is_action_just_pressed(k):
-				var s: String = world.player_lamps(k == "siren")
-				if s != "":
-					game.hud.toast(s, "car")
+		if Input.is_action_just_pressed("bell"):
+			world.player_bell()
+		if Input.is_action_just_pressed("lantern"):
+			var s: String = world.player_lantern()
+			if s != "":
+				game.hud.toast(s, "cart")
 	# one hand is enough for a bun
 	if Input.is_action_just_pressed("alt") and _held().get("kind", "") in ["food", "medicine"]:
 		game.outcome(world.place(yaw))
@@ -345,7 +349,7 @@ func _ride_camera(dt: float, me: Dictionary) -> void:
 		fov += rush * 7.0
 	else:
 		var look := Basis.from_euler(Vector3(clampf(pitch - 0.17, -1.45, 1.2), yaw + (PI if third == 2 else 0.0), 0) + sway * 0.5)
-		var mid: Vector3 = world.dash_mid() + Vector3(0, float(ride["tall"]) * 0.62 + 0.55, 0)
+		var mid: Vector3 = world.aboard_at() + Vector3(0, float(ride["tall"]) * 0.62 + 0.55, 0)
 		var want: float = 1.9 + float(ride["long"]) * 1.02 + rush * 1.3
 		var d := look.z
 		var room: float = world.clear_to(mid, d, want)

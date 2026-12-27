@@ -1,12 +1,12 @@
 //! Streets as somebody with wheels sees them: where one can go, which side to keep to, and where a
-//! car may be left standing.
+//! cart may be left standing.
 //!
 //! A town's streets are ribbons on a grid of tiles (`civ/town.rs`). Here they become a graph: a node
 //! wherever two meet, a link wherever the ground between two nodes really is open, a ring round the
 //! middle of a square that has something standing in it. Kerbs are `Slot`s.
 //!
 //! Streets may run at any angle, and a bend may be laid in as many short pieces as it takes: pieces
-//! that go on from one another are one street to park in and to drive along.
+//! that go on from one another are one street to stand in and to drive along.
 
 use super::keeps_left;
 use crate::civ::land::Land;
@@ -27,7 +27,7 @@ pub struct Link {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Slot {
     pub at: Vec2,
-    /// which way traffic goes on that side
+    /// which way one drives on that side
     pub dir: Vec2,
     pub link: u32,
     /// how far along it, metres
@@ -221,7 +221,7 @@ impl Net {
             if half < 2.4 || long < 11.0 {
                 continue;
             }
-            // a narrow street has cars on one side only
+            // in a narrow street they stand on one side only
             let both = half >= 3.6;
             let k = &n.links[street[0].0 as usize];
             let a = n.nodes[if street[0].1 { k.a } else { k.b } as usize];
@@ -457,7 +457,7 @@ impl Net {
                     if i.zip(j).is_none_or(|(i, j)| (height(t, i) - height(t, j)).abs() > 2) {
                         continue;
                     }
-                    // close to a wall is no place for a car
+                    // close to a wall is no place for a cart
                     let tight = (0..4).filter(|q| { let (c, d) = [(a + 1, b), (a - 1, b), (a, b + 1), (a, b - 1)][*q]; c < 0 || d < 0 || c >= n as i32 || d >= n as i32 || cost[d as usize * n + c as usize] == 0 }).count() as u32;
                     let c = c + (cost[m] as u32 + tight * 9) * if dx != 0 && dz != 0 { 3 } else { 2 };
                     if c < best[m] {
@@ -561,7 +561,7 @@ impl Net {
         for fwd in [true, false] {
             let turn = if (dir(from.0).dot(facing) >= 0.0) == fwd { 0.0 } else { round };
             if turn > 105.0 {
-                // (a lorry does not turn in a street at all)
+                // (a coach and pair does not turn in a street at all)
                 continue;
             }
             let ahead = if fwd { to.1 - from.1 } else { from.1 - to.1 };

@@ -844,7 +844,7 @@ impl Society {
         // so many heads a place is likely to have in it, and whether that is what they want
         let taste = (social.warm - 0.42) * 0.11 - q.crowded * 0.12;
         let lively = matches!(g, Goal::Drinkup | Goal::Fun | Goal::Chat | Goal::Play);
-        // (the town is smaller for whoever has a car at the door)
+        // (the town is smaller for whoever has a bicycle at the door)
         let reach = self.reach(id);
         let mut best: Option<(f32, (u16, u16))> = None;
         for h in q.haunts.iter().filter(|h| h.what == super::recall::About::Place) {
@@ -1837,7 +1837,7 @@ impl Society {
         if self.today % 3 == 0 {
             self.culled.retain(|_, n| { *n -= 1; *n > 0 });
         }
-        self.garage_night();
+        self.carts_home();
         self.keep_shop();
         self.share_out();
         self.levy();

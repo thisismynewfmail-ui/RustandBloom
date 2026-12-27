@@ -1,8 +1,8 @@
-//! People at the wheel.
+//! People on the box, between the shafts and on the pedals.
 //!
 //! They keep to their side, slow for corners, go round what stands and stop for what walks, and draw
-//! up at a kerb near the door. When it cannot be done they pull up where they are, get out and go on
-//! foot. All of it goes through the pedals and the wheel, the same as for the player.
+//! up at a kerb near the door. When it cannot be done they pull up where they are, get down and go on
+//! foot. All of it goes through the same hands and feet as the player's.
 
 use super::roll::way_out;
 use super::*;
@@ -11,15 +11,14 @@ use crate::anim::Stance;
 use crate::civ::town::{LOT, PLAZA_T, ROAD, WALL_T};
 use crate::life::beast::is_beast;
 use crate::life::live::{wrap, yaw_of, Bound, Live, Pace, React, Step};
-use crate::life::mind::Goal;
 use crate::life::person::{Id, PLAYER};
 use crate::life::stage::{Event, Stage};
 use crate::world::block::passable;
 use crate::world::chunk::Reader;
 use glam::Vec2;
 
-/// Not more than so many drive about where the player can see them.
-const TRAFFIC: usize = 10;
+/// Not more than so many go about where the player can see them.
+const ABOUT: usize = 10;
 
 /// Somebody is driving it somewhere.
 #[derive(Clone, Debug, Default)]
@@ -30,7 +29,7 @@ pub struct Auto {
     pub i: usize,
     /// where it is to be left, and facing which way
     pub end: (Vec3, f32),
-    /// lights on and out of the way, everybody
+    /// out of the way, everybody
     pub haste: bool,
     /// what they are waiting for
     pub why: &'static str,
@@ -99,8 +98,8 @@ impl Stage {
     }
 
     /// What the driver does this instant.
-    pub(super) fn chauffeur(&mut self, v: &mut Vehicle, dt: f32) -> Want {
-        let hold = Want { gas: 0.0, turn: 0.0, hand: true };
+    pub(super) fn drives(&mut self, v: &mut Vehicle, dt: f32) -> Want {
+        let hold = Want { go: 0.0, turn: 0.0, hold: true };
         let Some(mut a) = v.auto.take() else { return hold };
         let spec = v.spec();
         let p = Vec2::new(v.pos.x, v.pos.z);
@@ -126,13 +125,11 @@ impl Stage {
             // over the mark: stop there, and do not go round and round it
             a.why = "";
             v.auto = Some(a);
-            return Want { gas: -0.7, turn: 0.0, hand: false };
+            return Want { go: -0.7, turn: 0.0, hold: false };
         }
         if (past || last && left < 0.4) && along < 0.6 || a.done {
             a.done = true;
             a.why = "there";
-            v.beacon = false;
-            v.blink = 0;
             v.auto = Some(a);
             return hold;
         }
@@ -196,7 +193,6 @@ impl Stage {
         if off.abs() > 1.75 {
             turn = off.signum();
         }
-        v.blink = if last && left < 14.0 || a.i <= 1 && along < 3.0 { if keeps_left(v.culture) { 1 } else { 2 } } else if off > 0.5 { 1 } else if off < -0.5 { 2 } else { 0 };
         // ---- stuck?
         if a.back > 0.0 && self.near(Vec3::new(p.x - f.x * (spec.half().z + 1.4), v.pos.y, p.y - f.y * (spec.half().z + 1.4)), 1.7).any(|s| !v.crew.contains(&s.id)) {
             // somebody is standing behind it
@@ -205,7 +201,7 @@ impl Stage {
         if a.back > 0.0 {
             a.back -= dt;
             a.why = "backing out";
-            let w = Want { gas: -0.7, turn: -turn, hand: false };
+            let w = Want { go: -0.7, turn: -turn, hold: false };
             v.auto = Some(a);
             return w;
         }
@@ -219,10 +215,10 @@ impl Stage {
             a.stuck = 0.0;
         }
         if go <= 0.5 && along < 0.3 && left > 2.0 {
-            // waiting for somebody: one leans on the horn, and in the end one looks for a way round
+            // waiting for somebody: one rings, or calls out, and in the end one looks for a way round
             a.stuck += dt * 0.34;
-            if a.stuck > 0.9 && v.horn <= 0.0 && spec.motor() && (self.time * 0.5) as u32 % 4 == v.id / 2 % 4 {
-                self.toot(v);
+            if a.stuck > 0.9 && v.bell <= 0.0 && spec.power == Power::Legs && (self.time * 0.5) as u32 % 4 == v.id / 2 % 4 {
+                self.ring(v);
             }
             let patience = if a.why == "the way is blocked" { 0.35 } else { 3.2 };
             if a.stuck > patience {
@@ -236,41 +232,35 @@ impl Stage {
             a.why = "gave it up";
         }
         let err = go - along;
-        let gas = if err > 0.0 { (err * 0.55 + 0.08).min(1.0) } else if err < -0.35 { (err * 0.42).max(-1.0) } else { 0.0 };
+        let push = if err > 0.0 { (err * 0.55 + 0.08).min(1.0) } else if err < -0.35 { (err * 0.42).max(-1.0) } else { 0.0 };
         if a.why == "backing out" || go > 1.0 {
             a.why = "";
         }
         v.auto = Some(a);
-        // (at a standstill with nowhere to go the foot stays on the brake)
-        if go < 0.12 && along < 0.3 { hold } else { Want { gas, turn, hand: false } }
+        // (at a standstill with nowhere to go it is held there)
+        if go < 0.12 && along < 0.3 { hold } else { Want { go: push, turn, hold: false } }
     }
 
     fn team_pace(&self, v: &Vehicle) -> f32 {
         v.team.iter().filter_map(|b| self.beast(*b)).map(|b| if b.kind == crate::life::beast::HORSE { 1.0 } else { 0.5 }).fold(0.3, f32::max) * v.spec().top[0] * 0.8
     }
 
-    /// The horn, or whatever there is instead of one.
-    pub(in crate::life) fn toot(&mut self, v: &mut Vehicle) {
-        v.horn = 0.7;
-        let s = v.spec();
-        let name = match s.power {
-            Power::Legs => "bikebell",
-            Power::Steam => "whistle",
-            Power::Beast | Power::Hands | Power::Oars => return,
-            _ if s.mass > 2000.0 => "horn_low",
-            _ if s.leans() => "beep",
-            _ => "horn",
-        };
+    /// The bell, on whatever has one.
+    pub(in crate::life) fn ring(&mut self, v: &mut Vehicle) {
+        v.bell = 0.7;
+        if v.spec().power != Power::Legs {
+            return;
+        }
         let at = v.pos + Vec3::Y * 0.8;
-        self.events.push(Event::Sound { name, at, loud: 1.0 });
-        self.noises.push(crate::life::stage::Noise { at, loud: 22.0, by: v.crew[0], dire: false, plea: crate::life::stage::Plea::None });
+        self.events.push(Event::Sound { name: "bikebell", at, loud: 1.0 });
+        self.noises.push(crate::life::stage::Noise { at, loud: 16.0, by: v.crew[0], dire: false, plea: crate::life::stage::Plea::None });
     }
 
     /// What is on the road between here and as far as it takes to stop.
     fn look_out(&mut self, v: &Vehicle, a: &mut Auto, p: Vec2, along: f32) {
         let spec = v.spec();
         let half = spec.half();
-        let (w, l) = (spec.hull[0][3] / 32.0, half.z);
+        let (w, l) = (spec.hull[0][3] / 32.0, if v.team.is_empty() { half.z } else { spec.fore() });
         let speed = along.max(0.0);
         let reach = 5.0 + l + speed * 1.2 + speed * speed / (spec.stop * 1.1);
         let pts = a.ahead(p, 1.0, reach.ceil() as usize);
@@ -423,7 +413,7 @@ impl Stage {
     }
 
     /// An errand far enough off, and something to ride in: the plan begins with walking up to it.
-    pub(in crate::life) fn by_car(&mut self, a: &mut Live) {
+    pub(in crate::life) fn by_cart(&mut self, a: &mut Live) {
         let now = self.soc.clock.t;
         let Some(t) = self.soc.fleet.trips.get(&a.id).cloned() else { return };
         let Some(e) = self.soc.errands[a.id as usize].as_ref() else { return };
@@ -431,7 +421,7 @@ impl Stage {
             return;
         }
         let haste = e.haste;
-        let ok = self.soc.fleet.get(t.id).is_some_and(|v| v.placed && (v.crew == [0; 6] || v.crew[0] == a.id) && v.thief == 0 && v.runs_dry()) && self.moving() < TRAFFIC && a.bound == Bound::Free;
+        let ok = self.soc.fleet.get(t.id).is_some_and(|v| v.placed && (v.crew == [0; 6] || v.crew[0] == a.id) && v.thief == 0 && v.roadworthy()) && self.moving() < ABOUT && a.bound == Bound::Free;
         if !ok {
             if !t.gone {
                 self.soc.call_off(a.id);
@@ -471,26 +461,14 @@ impl Stage {
             self.on_foot(a);
             return false;
         }
-        let door = if v.spec().seats[0].at[0] < 0.0 && keeps_left(v.culture) { 1 } else { 0 };
-        let (mid, how) = (v.pos, v.spec().seats[0].how);
+        let mid = v.pos;
         a.tgt = Some(mid + Vec3::Y * 0.9);
         let to = yaw_of(mid - a.pos);
         self.turn(a, to, 0.05);
-        let shut = how == How::Wheel;
         if a.t < 0.06 {
-            a.act = Act::Open;
-            if let Some(v) = self.soc.fleet.get_mut(id) {
-                v.locked = false;
-                if shut {
-                    v.ajar[door] = 1.0;
-                }
-                v.news = true;
-            }
-            if shut {
-                self.events.push(Event::Sound { name: "cardoor", at: a.pos + Vec3::Y, loud: 0.5 });
-            }
+            a.act = Act::PickUp;
         }
-        if a.t < if shut { 0.75 } else { 0.3 } {
+        if a.t < 0.3 {
             return false;
         }
         a.act = Act::None;
@@ -508,7 +486,7 @@ impl Stage {
         self.stir(id);
         let Some(v) = self.soc.fleet.get_mut(id) else { return };
         v.crew[seat] = who;
-        v.ajar = [0.0; 6];
+        v.ajar = [0.0; 3];
         v.down = false;
         (v.news, v.touched) = (true, true);
         if who == PLAYER {
@@ -526,11 +504,11 @@ impl Stage {
         let v = self.soc.fleet.get(id)?.clone();
         let store = self.store.clone();
         let at = way_out(&mut self.space, &store, &v, seat)?;
-        let shut = v.spec().seats[seat].how == How::Wheel || v.spec().seats[seat].how == How::Along && !v.spec().leans() && v.spec().power == Power::Motor;
+        let door = v.door(seat);
         if let Some(v) = self.soc.fleet.get_mut(id) {
             v.crew[seat] = 0;
             if seat == 0 {
-                (v.auto, v.on, v.beacon, v.blink) = (None, false, false, 0);
+                v.auto = None;
                 if v.crew == [0; 6] {
                     v.lit = false;
                 }
@@ -540,8 +518,8 @@ impl Stage {
         if who == PLAYER {
             self.soc.fleet.mine = None;
         }
-        if shut {
-            self.events.push(Event::Sound { name: "cardoor", at: v.pos + Vec3::Y, loud: 0.5 });
+        if door.is_some() {
+            self.events.push(Event::Sound { name: "door_shut", at: v.pos + Vec3::Y, loud: 0.5 });
         }
         Some(at)
     }
@@ -581,7 +559,7 @@ impl Stage {
         }
         a.t += dt;
         match a.plan.front().cloned() {
-            Some(Step::Drive(v)) if v == id && seat == 0 => self.at_the_wheel(a, id),
+            Some(Step::Drive(v)) if v == id && seat == 0 => self.under_way(a, id),
             _ => {
                 // nowhere to be driven to any more
                 if self.soc.fleet.get(id).is_some_and(|v| v.m.speed() < 1.0) {
@@ -591,13 +569,11 @@ impl Stage {
         }
     }
 
-    fn at_the_wheel(&mut self, a: &mut Live, id: Vid) {
+    fn under_way(&mut self, a: &mut Live, id: Vid) {
         let Some(v) = self.soc.fleet.get(id) else { return };
         match &v.auto {
             None => {
-                let trip = self.soc.fleet.trips.get(&a.id).cloned();
                 let (to, haste) = self.soc.errands[a.id as usize].as_ref().map_or(([0.0; 3], false), |e| (e.to, e.haste));
-                let _ = trip;
                 let Some((line, end)) = self.soc.way(id, to) else {
                     a.plan.pop_front();
                     self.alight(a);
@@ -608,18 +584,12 @@ impl Stage {
                 if let Some(v) = self.soc.fleet.get_mut(id) {
                     v.auto = Some(Box::new(Auto::new(a.id, line, end, haste)));
                     v.lit = night;
-                    v.beacon = haste && matches!(v.make, Make::Cruiser | Make::Ambulance | Make::FireEngine);
                 }
             }
             Some(q) if q.done && v.m.speed() < 0.4 => {
                 a.plan.pop_front();
                 a.t = 0.0;
                 let gave = q.why == "gave it up";
-                if let Some(v) = self.soc.fleet.get_mut(id) {
-                    let far = v.far;
-                    v.locked = v.owner == a.id && v.spec().motor() && crate::rng::hash01(v.id as u64, &[0x10C]) < 0.8;
-                    let _ = far;
-                }
                 self.alight(a);
                 self.soc.fleet.trips.remove(&a.id);
                 if gave {
@@ -637,11 +607,11 @@ impl Stage {
         let Some(v) = self.soc.fleet.get(id).cloned() else { a.ride = None; return };
         let store = self.store.clone();
         let Some(at) = way_out(&mut self.space, &store, &v, seat as usize) else { return };
-        let door = match v.spec().seats[seat as usize].how { How::Wheel | How::Along if v.spec().power == Power::Motor && !v.spec().leans() => Some(((seat as usize / 2) * 2 + (v.seat(seat as usize).at[0] > 0.0) as usize).min(3)), _ => None };
+        let door = v.door(seat as usize);
         if let Some(v) = self.soc.fleet.get_mut(id) {
             v.crew[seat as usize] = 0;
             if seat == 0 {
-                (v.auto, v.on, v.beacon, v.blink, v.lit) = (None, false, false, 0, false);
+                (v.auto, v.lit) = (None, false);
             }
             if let Some(d) = door {
                 v.open[d] = 1.0;
@@ -650,7 +620,7 @@ impl Stage {
             v.news = true;
         }
         if door.is_some() {
-            self.events.push(Event::Sound { name: "cardoor", at: v.pos + Vec3::Y, loud: 0.5 });
+            self.events.push(Event::Sound { name: "door_shut", at: v.pos + Vec3::Y, loud: 0.5 });
         }
         a.ride = None;
         a.anchored = false;
@@ -664,7 +634,7 @@ impl Stage {
 
     // ------------------------------------------------------------- into sight and out of it
 
-    /// Somebody on the road in the diary comes into view at the wheel. False if there is no good
+    /// Somebody on the road in the diary comes into view, driving. False if there is no good
     /// place to begin; they will be asked again further on.
     pub(in crate::life) fn drive_in(&mut self, id: Id) -> Option<bool> {
         let now = self.soc.clock.t;
@@ -678,7 +648,7 @@ impl Stage {
         let far = (p.x - c.x).hypot(p.y - c.z);
         let to = Vec3::new(p.x - c.x, 0.0, p.y - c.z).normalize_or_zero();
         // never out of thin air in front of the player
-        if far < 24.0 || far < 62.0 && to.dot(self.you.look) > 0.1 || self.moving() >= TRAFFIC {
+        if far < 24.0 || far < 62.0 && to.dot(self.you.look) > 0.1 || self.moving() >= ABOUT {
             return Some(false);
         }
         let y = self.soc.land.level(p.x, p.y);
@@ -724,8 +694,7 @@ impl Stage {
         v.crew = [0; 6];
         v.crew[0] = id;
         v.m.vel = Vec3::new(d.x, 0.0, d.y) * 5.0f32.min(v.spec().top[0] * 0.6);
-        (v.on, v.lit, v.touched, v.news) = (v.spec().motor(), night, true, true);
-        v.beacon = haste && matches!(v.make, Make::Cruiser | Make::Ambulance | Make::FireEngine);
+        (v.lit, v.touched, v.news) = (night, true, true);
         if !self.soc.fleet.near.contains(&t.id) {
             self.soc.fleet.near.push(t.id);
         }
@@ -749,14 +718,10 @@ impl Stage {
         let make = v.make;
         let (from, to) = ((v.pos, v.yaw), auto.end);
         let e = self.soc.errands[a.id as usize].as_ref()?;
-        let secs = far / cruise(make).max(0.5);
+        let secs = far / pace_of(make).max(0.5);
         let walk = ((to.0.x - e.to[0]).hypot(to.0.z - e.to[2]) * 1.25 / 1.4) as f64;
         let due = now + secs as f64 * pace;
         Some(Trip { id, from, to, out: now, due, far, feet: [from.0.into(), e.to], set_out: now, arrive: due + walk * pace, gone: true, line: Some(std::sync::Arc::new(line)) })
     }
 }
 
-/// Goals somebody would rather not be kept from by a parked car.
-pub fn urgent(g: Goal) -> bool {
-    matches!(g, Goal::Guard | Goal::Heal | Goal::Report)
-}

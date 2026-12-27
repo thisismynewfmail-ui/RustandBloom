@@ -191,9 +191,9 @@ impl BloomWorld {
             if let Some(f) = s.people.iter().skip(2).find(|p| p.favourite && p.alive()) {
                 add("heart", s.whereabouts(f.id), Color::from_rgb(1.0, 0.55, 0.7), &f.given);
             }
-            // where one left the car
+            // where one left what one rides
             for v in s.fleet.of(PLAYER).iter().filter_map(|i| s.fleet.get(*i)).filter(|v| v.crew[0] != PLAYER && (v.pos - self.play.pos).length() > 9.0).take(4) {
-                add("car", v.pos.into(), Color::from_rgb(0.60, 0.86, 0.95), &v.title());
+                add("cart", v.pos.into(), Color::from_rgb(0.60, 0.86, 0.95), &v.title());
             }
             let (x, z) = (self.play.pos.x as i32, self.play.pos.z as i32);
             let away = s.land.town_at(x, z).is_none();

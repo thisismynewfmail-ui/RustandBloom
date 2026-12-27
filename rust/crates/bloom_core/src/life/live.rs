@@ -258,7 +258,7 @@ pub struct Live {
     pub ride: Option<(u32, u8)>,
     /// jumping out of the way: how fast, from when, and until when
     pub leap: Option<(Vec3, f32, f32)>,
-    /// when they will next look out for traffic
+    /// when they will next look out for whatever is coming
     pub leap_t: f32,
 }
 

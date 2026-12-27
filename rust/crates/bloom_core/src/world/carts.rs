@@ -1,35 +1,278 @@
-//! Bodies for what goes on two wheels, behind a horse, on coal or on the water.
+//! Bodies for what goes behind a horse, between somebody's hands, on pedals or on the water: the
+//! bicycle, the handcart, the wain, the coach and the rowing boat.
 //!
-//! The same trade as `wheels.rs`, older tools: here are the bicycle, the scooter and the motorbike,
-//! the handcart, the wain and the coach, the steam wagon and the rowing boat.
+//! Each is a list of `Piece`s, measured from their own joints: the frame, every wheel, what the
+//! driver has hold of. `bloom_godot/src/carts.rs` hangs them on one another and
+//! `godot/shaders/carts.gdshader` paints them: the marks in a quad's flags say what is lacquer and
+//! what is a lantern. They are boxes, like the furniture, on joints, like the animals.
 
-use super::props::{M, Q_GLOW, W};
-use super::wheels::*;
+use super::props::{Quad, M, Q_BLEND, Q_GLOW, W};
+use super::tex;
 use crate::color::Rgb;
 use crate::life::drive::makes::*;
-use glam::{Quat, Vec3};
+use crate::rng::{hash, hash01};
+use glam::{Quat, Vec2, Vec3};
+use serde::{Deserialize, Serialize};
 
-const RUBBER: Rgb = hue(0x33343A);
 const fn v(x: f32, y: f32, z: f32) -> Vec3 {
     Vec3::new(x, y, z)
 }
 
-pub(super) fn build(k: &mut Shop, d: &Dress) {
-    match d.make {
-        Make::Bicycle => bicycle(k, d),
-        Make::Motorbike => motorbike(k, d),
-        Make::Scooter => scooter(k, d),
-        Make::HandCart => handcart(k, d),
-        Make::Wain => wain(k, d),
-        Make::Coach => coach(k, d),
-        Make::SteamWagon => steam(k, d),
-        _ => boat(k, d),
+/// What a piece does when something moves it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Joint {
+    Body,
+    /// left front, right front, left rear, right rear. Rolls; the front ones turn as well
+    Wheel(u8),
+    /// bars, fork and mudguard: all of the front of what one sits astride
+    Fork,
+    /// hinged at its front edge, left and right
+    Door(u8),
+    /// the board at the back, which lets down
+    Tail,
+    /// going round with the pedals, and the pedals, which stay level
+    Crank,
+    Pedal(u8),
+    Oar(u8),
+    /// the front axle of a cart, with the shafts on it
+    Shafts,
+    /// only there when somebody holds them and something is at the other end
+    Reins,
+}
+
+/// One rigid piece. `at` is where its joint sits, `tilt` how far that leans, radians.
+pub struct Piece {
+    pub joint: Joint,
+    pub at: Vec3,
+    pub tilt: f32,
+    pub quads: Vec<Quad>,
+}
+
+/// Marks beside those of `props`: a lantern, lacquer, and whatever is indoors.
+pub const LANTERN: u8 = 8;
+pub const PAINT: u8 = 64;
+pub const INSIDE: u8 = 128;
+
+/// How badly it has been used, place by place. 0 as it left the yard .. 1 there is not much left.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Harm {
+    pub front: f32,
+    pub rear: f32,
+    pub left: f32,
+    pub right: f32,
+    /// what holds it together: axles, spokes, the chain of a bicycle, the bottom of a boat
+    pub works: f32,
+    /// panes gone, on whatever has any: 1 in front, 2 behind, 4 on the left, 8 on the right
+    pub glass: u8,
+    /// the lantern is broken
+    pub lamps: u8,
+}
+
+/// What one of them is to look like.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Dress {
+    pub make: Make,
+    pub culture: u8,
+    pub tier: u8,
+    pub seed: u32,
+    pub harm: Harm,
+    /// how full the back of it is, 0 .. 1, where that can be seen
+    pub load: f32,
+}
+
+impl Dress {
+    pub(super) fn h(&self, k: i64) -> f32 {
+        hash01(self.seed as u64 ^ 0xCA2, &[k])
+    }
+    pub(super) fn pick<T: Copy>(&self, k: i64, v: &[T]) -> T {
+        v[(self.h(k) * v.len() as f32) as usize % v.len()]
+    }
+    /// Rust, to be laid on by the shader: 0 none .. 1 more hole than iron.
+    pub fn rust(&self) -> f32 {
+        ([0.60, 0.30, 0.08, 0.02, 0.0][self.tier.min(4) as usize] * (0.6 + 0.8 * self.h(40))).min(1.0)
     }
 }
 
-/// A wheel one can see through: tyre, rim, hub, and spokes from side to side.
+/// People keep to the left in the east, and to the right everywhere else.
+pub fn keeps_left(culture: u8) -> bool {
+    matches!(culture, 3 | 5)
+}
+
+/// Is there a lantern on one of these, where people are so well off?
+pub fn has_lantern(make: Make, tier: u8) -> bool {
+    tier >= match make { Make::HandCart => 2, Make::Rowboat => 1, _ => 0 }
+}
+
+/// What somebody has painted on the back of it.
+pub fn marque(make: Make, seed: u32) -> &'static str {
+    if make == Make::Coach { ["Nightingale", "Swan", "Duchess"][(hash(seed as u64 ^ 0x3A2, &[]) % 3) as usize] } else { "" }
+}
+
+// ------------------------------------------------------------- the kit
+
+/// What a wheelwright does with a model under construction that a joiner does not.
+trait Kit {
+    fn mark(&mut self, fl: u8, f: impl FnOnce(&mut Self));
+    fn sheet(&mut self, p: [Vec3; 4], t: &str, c: Rgb, fl: u8);
+    fn pane(&mut self, p: [Vec3; 4], c: Rgb, cracked: bool);
+    fn disc(&mut self, r: f32, x: [f32; 2], n: usize, tread: &str, side: &str, c: Rgb);
+    fn hoop(&mut self, r: [f32; 2], x: f32, n: usize, t: &str, c: Rgb);
+    fn place(&mut self, from: usize, at: Vec3, turn: Quat);
+    fn bar(&mut self, a: Vec3, b: Vec3, thick: f32, t: &str, c: Rgb);
+}
+
+impl Kit for M {
+    /// Everything built meanwhile carries these marks.
+    fn mark(&mut self, fl: u8, f: impl FnOnce(&mut Self)) {
+        let n = self.q.len();
+        f(self);
+        self.q[n..].iter_mut().for_each(|q| q.flags |= fl);
+    }
+    /// One flat piece: its corners from the top left round by the bottom, seen from outside.
+    fn sheet(&mut self, p: [Vec3; 4], t: &str, c: Rgb, fl: u8) {
+        let (w, h) = ((p[3] - p[0]).length().max((p[2] - p[1]).length()), (p[1] - p[0]).length());
+        let n = (p[1] - p[0]).cross(p[2] - p[1]).normalize_or(Vec3::Y);
+        self.q.push(Quad { p, n, uv: [Vec2::ZERO, Vec2::new(0.0, h), Vec2::new(w, h), Vec2::new(w, 0.0)].map(|v| v / 32.0), layer: tex::id(t), tint: [c.0, c.1, c.2], flags: fl });
+    }
+    fn pane(&mut self, p: [Vec3; 4], c: Rgb, cracked: bool) {
+        self.sheet(p, "glass", c, Q_BLEND | if cracked { INSIDE } else { 0 });
+    }
+    /// A solid roller about the x axis, from `x[0]` to `x[1]`.
+    fn disc(&mut self, r: f32, x: [f32; 2], n: usize, tread: &str, side: &str, c: Rgb) {
+        let at = |i: usize, x: f32| { let a = (i as f32 + 0.5) / n as f32 * std::f32::consts::TAU; Vec3::new(x, a.cos() * r, a.sin() * r) };
+        for i in 0..n {
+            self.sheet([at(i, x[1]), at(i, x[0]), at(i + 1, x[0]), at(i + 1, x[1])], tread, c, 0);
+        }
+        // the sides, in strips
+        for k in 0..(n / 2 - 1) {
+            let (a, b, u, v) = (k, k + 1, n - 1 - k, n - 2 - k);
+            self.sheet([at(a, x[1]), at(b, x[1]), at(v, x[1]), at(u, x[1])], side, c, 0);
+            self.sheet([at(u, x[0]), at(v, x[0]), at(b, x[0]), at(a, x[0])], side, c, 0);
+        }
+    }
+    /// The rim of a wheel: from `r[0]` out to `r[1]`, `x` thick.
+    fn hoop(&mut self, r: [f32; 2], x: f32, n: usize, t: &str, c: Rgb) {
+        let h = x * 0.5;
+        let at = |i: usize, r: f32, x: f32| { let a = i as f32 / n as f32 * std::f32::consts::TAU; Vec3::new(x, a.cos() * r, a.sin() * r) };
+        for i in 0..n {
+            let j = i + 1;
+            self.sheet([at(i, r[1], h), at(i, r[1], -h), at(j, r[1], -h), at(j, r[1], h)], t, c, 0);
+            self.sheet([at(i, r[0], -h), at(i, r[0], h), at(j, r[0], h), at(j, r[0], -h)], t, c, 0);
+            self.sheet([at(i, r[0], h), at(i, r[1], h), at(j, r[1], h), at(j, r[0], h)], t, c, 0);
+            self.sheet([at(j, r[0], -h), at(j, r[1], -h), at(i, r[1], -h), at(i, r[0], -h)], t, c, 0);
+        }
+    }
+    /// Take what was built since `from` and put it somewhere, turned.
+    fn place(&mut self, from: usize, at: Vec3, turn: Quat) {
+        for q in &mut self.q[from..] {
+            q.p.iter_mut().for_each(|p| *p = at + turn * *p);
+            q.n = turn * q.n;
+        }
+    }
+    /// A square rod from one point to another.
+    fn bar(&mut self, a: Vec3, b: Vec3, thick: f32, t: &str, c: Rgb) {
+        let (n, long) = (self.q.len(), (b - a).length());
+        self.t(0.0, -long * 0.5, 0.0, thick, long, thick, t, c);
+        self.place(n, (a + b) * 0.5, Quat::from_rotation_arc(Vec3::Y, (b - a).normalize_or(Vec3::Y)));
+    }
+}
+
+/// Where the pieces are put as they are finished.
+struct Shop {
+    pub seed: u32,
+    pub out: Vec<Piece>,
+}
+
+impl Shop {
+    pub fn part(&mut self, joint: Joint, at: [f32; 3], tilt: f32, f: impl FnOnce(&mut M)) {
+        let mut m = M::fresh(0, 2, self.seed);
+        f(&mut m);
+        self.out.push(Piece { joint, at: at.into(), tilt, quads: m.q });
+    }
+    /// The same in the wood and iron of the people it belongs to.
+    pub fn old(&mut self, d: &Dress, joint: Joint, at: [f32; 3], f: impl FnOnce(&mut M)) {
+        let mut m = M::fresh(d.culture, d.tier, self.seed);
+        f(&mut m);
+        self.out.push(Piece { joint, at: at.into(), tilt: 0.0, quads: m.q });
+    }
+}
+
+const fn hue(v: u32) -> Rgb {
+    Rgb::hex(v)
+}
+const DARK: Rgb = hue(0x2A2C32);
+const RUBBER: Rgb = hue(0x33343A);
+
+/// Every piece of one, the bent ones bent.
+pub fn build(d: &Dress) -> Vec<Piece> {
+    let mut k = Shop { seed: d.seed, out: vec![] };
+    match d.make {
+        Make::Bicycle => bicycle(&mut k, d),
+        Make::HandCart => handcart(&mut k, d),
+        Make::Wain => wain(&mut k, d),
+        Make::Coach => coach(&mut k, d),
+        Make::Rowboat => boat(&mut k, d),
+    }
+    crumple(&mut k.out, d);
+    k.out
+}
+
+/// Push in what has been hit. Whole boards go, each a little differently from the next.
+fn crumple(v: &mut [Piece], d: &Dress) {
+    let h = d.harm;
+    if h.front.max(h.rear).max(h.left).max(h.right) < 0.05 {
+        return;
+    }
+    let half = d.make.spec().half() * 32.0;
+    let mut n = 0i64;
+    for p in v.iter_mut().filter(|p| !matches!(p.joint, Joint::Wheel(_))) {
+        for q in p.quads.chunks_mut(6) {
+            n += 1;
+            let mid = q.iter().flat_map(|q| q.p).sum::<Vec3>() / (q.len() * 4) as f32 + p.at;
+            let k = |i: i64| d.h(900 + n * 3 + i) * 1.3;
+            // how near each end or side it is
+            let near = |far: f32, reach: f32| (1.0 - far / reach).clamp(0.0, 1.0);
+            let by = Vec3::new(
+                (h.left * near(mid.x + half.x, 9.0) - h.right * near(half.x - mid.x, 9.0)) * 5.0 * k(0),
+                -(h.front * near(mid.z + half.z, 26.0) + h.rear * near(half.z - mid.z, 26.0)) * 3.0 * (k(1) - 0.4),
+                (h.front * near(mid.z + half.z, 30.0) - h.rear * near(half.z - mid.z, 30.0)) * 11.0 * (0.5 + 0.5 * k(2)),
+            );
+            let turn = Quat::from_euler(glam::EulerRot::YXZ, (k(0) - 0.65) * 0.16, (k(1) - 0.65) * 0.16, (k(2) - 0.65) * 0.16);
+            let w = (by.length() / 6.0).min(1.0);
+            let turn = Quat::IDENTITY.slerp(turn, w);
+            for q in q.iter_mut() {
+                q.p.iter_mut().for_each(|v| *v = mid - p.at + turn * (*v + p.at - mid) + by);
+                q.n = turn * q.n;
+            }
+        }
+    }
+}
+
+/// All of it in one piece, standing still: for the bag, the shop window and the drawing board.
+pub fn still(d: &Dress) -> Vec<Quad> {
+    build(d)
+        .into_iter()
+        .flat_map(|p| {
+            let t = Quat::from_rotation_x(p.tilt);
+            p.quads.into_iter().map(move |mut q| {
+                q.p.iter_mut().for_each(|v| *v = p.at + t * *v);
+                q.n = t * q.n;
+                q.flags &= Q_BLEND | Q_GLOW;
+                q
+            })
+        })
+        .collect()
+}
+
+/// What a cart, bicycle or boat among the furniture is a picture of, where nobody can get into it.
+pub fn kerbside(kind: u16, culture: u8, tier: u8, seed: u32, fill: f32) -> Vec<Quad> {
+    still(&Dress { make: crate::life::drive::make_of(kind, culture, tier, seed), culture, tier, seed, harm: Harm::default(), load: fill * 0.5 })
+}
+
+/// A wheel one can see through: rubber, rim, hub, and spokes from side to side.
 fn spoked(m: &mut M, r: f32, wide: f32, thick: f32, n: usize) {
-    m.hoop([r - thick, r], wide, 16, "tyre", RUBBER);
+    m.hoop([r - thick, r], wide, 16, "rubber", RUBBER);
     m.hoop([r - thick - 1.0, r - thick], wide * 0.62, 16, "brushed", hue(0xD8DCE0));
     for i in 0..n {
         m.r(0.0, 0.0, 0.0, 0.45, (r - thick) * 2.0 - 1.0, 0.45, [i as f32 * 180.0 / n as f32, 0.0, 0.0], "brushed", hue(0xC8CCD2));
@@ -51,7 +294,7 @@ fn cartwheel(m: &mut M, r: f32, wide: f32, n: usize, wood: &str, iron: &str) {
 
 /// What is heaped in the back, by how much of it there is. What the husbandmen and the wreckers of
 /// the neon city cart about is not turnips.
-pub(super) fn goods(m: &mut M, d: &Dress, y: f32, x: [f32; 2], z: [f32; 2]) {
+fn goods(m: &mut M, d: &Dress, y: f32, x: [f32; 2], z: [f32; 2]) {
     if d.load < 0.02 {
         return;
     }
@@ -94,32 +337,14 @@ pub(super) fn goods(m: &mut M, d: &Dress, y: f32, x: [f32; 2], z: [f32; 2]) {
     }
 }
 
-/// Where the front of something one sits astride turns, and how far that leans back.
-fn stem(make: Make) -> ([f32; 3], f32) {
-    match make {
-        Make::Motorbike => ([0.0, 28.0, -15.0], 0.44),
-        Make::Scooter => ([0.0, 25.0, -12.4], 0.35),
-        _ => ([0.0, 25.0, -12.2], 0.30),
-    }
-}
+/// Where the front of a bicycle turns, and how far that leans back.
+pub const STEM: ([f32; 3], f32) = ([0.0, 25.0, -12.2], 0.30);
+/// Where the hands go: the right grip, measured from there.
+pub const GRIPS: [f32; 3] = [8.2, 7.4, 3.6];
 
 /// Into the leaning space of the fork from the upright one of the frame.
-fn lean(make: Make, p: Vec3) -> Vec3 {
-    let (at, tilt) = stem(make);
-    Quat::from_rotation_x(-tilt) * (p - Vec3::from(at))
-}
-
-/// Where the hands go: right and left grip, measured from the stem.
-pub fn grips(make: Make) -> Vec3 {
-    match make {
-        Make::Motorbike => v(10.6, 4.4, 1.8),
-        Make::Scooter => v(9.4, 7.0, 1.6),
-        _ => v(8.2, 7.4, 3.6),
-    }
-}
-pub fn stem_of(make: Make) -> (Vec3, f32) {
-    let (at, tilt) = stem(make);
-    (at.into(), tilt)
+fn lean(p: Vec3) -> Vec3 {
+    Quat::from_rotation_x(-STEM.1) * (p - Vec3::from(STEM.0))
 }
 
 fn bicycle(k: &mut Shop, d: &Dress) {
@@ -160,13 +385,14 @@ fn bicycle(k: &mut Shop, d: &Dress) {
         // the chain and what keeps skirts out of it
         m.t(2.0, 8.2, 8.0, 0.5, 0.7, 17.0, "steel_dark", DARK);
         m.mark(PAINT, |m| m.t(2.4, 10.6, 8.0, 0.5, 2.6, 16.0, paint, c));
-        m.light(if d.harm.lamps >> 2 & 1 == 0 { Lamp::Tail } else { Lamp::None }, 0.0, 19.6, 24.8, 2.6, 2.2, 1.0, "ceramic", hue(0xE8281E));
+        // a bit of red glass, to be seen by
+        m.t(0.0, 19.6, 24.8, 2.6, 2.2, 1.0, "ceramic", hue(0xC83A30));
         if t >= 2 {
             m.t(0.0, 14.0, 5.4, 1.8, 6.0, 1.8, "brushed", hue(0xC8D8E0));
         }
     });
-    let l = |p: Vec3| lean(d.make, p);
-    let (at, tilt) = stem(d.make);
+    let l = |p: Vec3| lean(p);
+    let (at, tilt) = STEM;
     k.part(Joint::Fork, at, tilt, |m| {
         let hub = l(v(0.0, r, zf));
         for q in [-1.0f32, 1.0] {
@@ -180,7 +406,7 @@ fn bicycle(k: &mut Shop, d: &Dress) {
         m.bar(v(0.0, -2.0, 0.0), v(0.0, 6.6, 0.0), 1.3, "brushed", W);
         m.mark(PAINT, |m| guard(m, hub, r + 1.0, [-60.0, 110.0], 2.4, c));
         m.t(4.4, 7.4, 1.0, 1.8, 1.5, 1.8, "brass", W);
-        lantern(m, d, v(0.0, 0.6, -2.4), 3.0, Lamp::Head);
+        lantern(m, d, v(0.0, 0.6, -2.4), 3.0);
         // a basket for the shopping
         if d.h(3) < 0.75 {
             let (y, z) = (1.6, -7.8);
@@ -221,232 +447,12 @@ fn guard(m: &mut M, hub: Vec3, r: f32, arc: [f32; 2], wide: f32, c: Rgb) {
 }
 
 /// A lamp in a round housing, looking forward.
-fn lantern(m: &mut M, d: &Dress, at: Vec3, s: f32, lamp: Lamp) {
+fn lantern(m: &mut M, d: &Dress, at: Vec3, s: f32) {
     m.t(at.x, at.y - s * 0.5, at.z, s, s, s * 0.7, "brushed", W);
     let ok = d.harm.lamps & 1 == 0;
-    let (l, c) = if ok { (lamp, hue(0xFFF8E4)) } else { (Lamp::None, DARK) };
-    m.light(l, at.x, at.y - s * 0.36, at.z - s * 0.4, s * 0.72, s * 0.72, s * 0.2, "ceramic", c);
+    let (l, c) = if ok { (LANTERN, hue(0xFFF8E4)) } else { (0, DARK) };
+    m.mark(l, |m| m.t(at.x, at.y - s * 0.36, at.z - s * 0.4, s * 0.72, s * 0.72, s * 0.2, "ceramic", c));
 }
-
-fn plate_at(m: &mut M, d: &Dress, at: Vec3) {
-    let (bg, fg) = if d.culture == 3 { (hue(0xF2F0E8), hue(0x1E6A4A)) } else { (hue(0xF0D25A), hue(0x24262C)) };
-    m.t(at.x, at.y - 2.0, at.z, 10.4, 4.0, 0.5, "plastic", bg);
-    m.write(&plate(d.culture, d.seed), at + v(0.0, 0.0, 0.3), 0.34, 2, fg, 0);
-}
-
-fn motorbike(k: &mut Shop, d: &Dress) {
-    let s = d.make.spec();
-    let [zf, zr, _, r, _, wide] = s.axle;
-    let t = d.tier.min(4) as usize;
-    let east = d.culture == 3;
-    let c = hue(d.pick(1, if east { &[0xD8387A, 0x1C1E24, 0x2FB4C0, 0xB7F22A] } else { &[0xB8443A, 0x24262C, 0x3A6A9A, 0xE0972C] })).mix(hue(0x8A7060), [0.45, 0.2, 0.05, 0.0, 0.0][t]);
-    let hub = v(0.0, r, zr);
-    k.part(Joint::Body, [0.0; 3], 0.0, |m| {
-        // frame
-        let head = v(0.0, 26.0, -14.0);
-        for q in [-1.0f32, 1.0] {
-            m.bar(head + v(q, 0.0, 0.0), v(q * 4.0, 9.0, -8.0), 1.5, "steel_dark", DARK);
-            m.bar(v(q * 4.0, 9.0, -9.0), v(q * 4.0, 8.0, 9.0), 1.5, "steel_dark", DARK);
-            m.bar(v(q * 4.0, 9.0, 8.0), hub + v(q * 4.0, 0.0, 0.0), 2.0, "brushed", hue(0xB8BCC2));
-            m.bar(hub + v(q * 4.6, 0.6, 0.0), v(q * 4.6, 21.0, 16.0), 2.0, "brushed", W);
-            for i in 0..5 {
-                let p = (hub + v(q * 4.6, 1.0, 0.0)).lerp(v(q * 4.6, 20.0, 16.4), 0.3 + i as f32 * 0.13);
-                m.r(p.x, p.y, p.z, 2.9, 0.7, 2.9, [-20.0, 0.0, 0.0], "steel_dark", W);
-            }
-            // pegs
-            m.b(q * 6.6, 8.0, 3.0, 4.4, 1.2, 1.8, "steel_dark");
-        }
-        m.bar(head, v(0.0, 22.0, 20.0), 1.8, "steel_dark", DARK);
-        // the engine: cases, and two cylinders in a vee, finned
-        m.b(0.0, 7.0, -1.0, 9.0, 7.0, 13.0, "steel");
-        m.disc(3.6, [4.4, 6.0], 10, "brushed", "brushed", W);
-        let n = m.q.len();
-        m.place(n - 18, v(0.0, 10.4, -2.0), Quat::IDENTITY);
-        for (z, a) in [(-4.6f32, -24.0f32), (2.6, 24.0)] {
-            m.r(0.0, 17.0, z, 5.0, 9.0, 5.0, [a, 0.0, 0.0], "steel_dark", W);
-            for i in 0..5 {
-                let u = Quat::from_rotation_x(a.to_radians()) * v(0.0, i as f32 * 1.7 - 3.0, 0.0);
-                m.r(0.0, 17.0 + u.y, z + u.z, 7.4, 0.7, 7.0, [a, 0.0, 0.0], "brushed", W);
-            }
-        }
-        // pipes down the right-hand side
-        for (y, z) in [(15.0, -8.0), (14.0, 5.0)] {
-            m.bar(v(3.0, y, z), v(5.6, 7.4, z + 3.0), 1.7, "brushed", W);
-        }
-        m.bar(v(5.6, 7.4, -5.0), v(5.6, 8.4, 14.0), 1.8, "brushed", W);
-        m.bar(v(5.9, 8.4, 12.0), v(6.2, 11.4, 32.0), 3.0, "brushed", hue(0xD0D4DA));
-        m.r(6.3, 11.6, 32.4, 1.6, 1.6, 1.0, [8.0, 0.0, 0.0], "plastic", DARK);
-        // ---- tank, seat, tail
-        m.mark(PAINT, |m| {
-            m.r(0.0, 27.0, -7.0, 10.0, 7.0, 15.0, [-4.0, 0.0, 0.0], "plastic", c);
-            m.r(0.0, 29.6, -7.4, 7.0, 3.0, 12.0, [-4.0, 0.0, 0.0], "plastic", c);
-            m.t(0.0, 21.0, 20.0, 7.4, 4.0, 14.0, "plastic", c);
-            m.r(0.0, 25.0, 28.4, 6.4, 3.4, 8.0, [14.0, 0.0, 0.0], "plastic", c);
-            guard(m, hub, r + 1.6, [-20.0, 78.0], 6.2, c);
-            for q in [-1.0f32, 1.0] {
-                m.t(q * 4.6, 14.0, 9.0, 1.0, 6.4, 8.0, "plastic", c);
-            }
-        });
-        m.disc(1.5, [-0.7, 0.7], 8, "brushed", "brushed", W);
-        let n = m.q.len();
-        m.place(n - 14, v(0.0, 31.4, -8.0), Quat::from_rotation_z(1.5708));
-        m.t(0.0, 22.4, 5.4, 9.4, 3.2, 14.0, "leather", hue(0x6E6A72));
-        m.t(0.0, 23.8, 16.6, 8.6, 3.2, 11.0, "leather", hue(0x6E6A72));
-        let tail = if d.harm.lamps >> 2 & 1 == 0 { Lamp::Tail } else { Lamp::None };
-        m.light(tail, 0.0, 25.0, 32.4, 5.0, 2.6, 1.2, "ceramic", hue(0xE8281E));
-        for (l, q) in [(Lamp::Left, -1.0f32), (Lamp::Right, 1.0)] {
-            m.light(l, q * 5.4, 24.4, 31.0, 2.4, 2.0, 1.8, "ceramic", hue(0xF0922A));
-        }
-        plate_at(m, d, v(0.0, 17.0, 34.6));
-        if east && t >= 2 {
-            let n = hue(d.pick(45, &[0x2AE8E0, 0xFF3D91, 0x9A5AFF]));
-            for q in [-1.0f32, 1.0] {
-                m.mark(Q_GLOW, |m| m.t(q * 5.0, 6.4, 0.0, 0.6, 0.7, 17.0, "plastic", n));
-            }
-        }
-        if d.load > 0.02 {
-            for q in [-1.0f32, 1.0] {
-                m.t(q * 7.0, 13.0, 20.0, 4.6, 9.0, 13.0, "leather", hue(0xB89880));
-                m.t(q * 7.0, 20.6, 20.0, 5.2, 2.0, 13.4, "leather", hue(0x98806C));
-            }
-        }
-    });
-    let (at, tilt) = stem(d.make);
-    k.part(Joint::Fork, at, tilt, |m| {
-        let hub = lean(d.make, v(0.0, r, zf));
-        for q in [-1.0f32, 1.0] {
-            m.bar(v(q * 4.0, 3.0, 0.0), v(q * 4.0, -12.0, hub.z * 0.6), 2.0, "brushed", W);
-            m.bar(v(q * 4.0, -10.0, hub.z * 0.6), hub + v(q * 4.0, 0.0, 0.0), 2.6, "steel_dark", W);
-            m.bar(v(q * 1.5, 3.4, 0.0), v(q * 7.0, 4.4, 0.6), 1.2, "brushed", W);
-            m.bar(v(q * 6.6, 4.4, 0.4), v(q * 12.4, 4.4, 2.2), 1.2, "brushed", W);
-            m.bar(v(q * 8.6, 4.4, 1.1), v(q * 12.6, 4.4, 2.3), 1.9, "leather", DARK);
-            m.bar(v(q * 8.0, 4.8, -0.6), v(q * 12.0, 4.6, -0.8), 0.5, "brushed", W);
-            // mirrors
-            m.bar(v(q * 6.8, 4.6, 0.6), v(q * 9.4, 10.6, 0.0), 0.6, "steel_dark", W);
-            m.t(q * 10.0, 10.0, 0.0, 5.0, 3.0, 0.8, "plastic", DARK);
-            m.t(q * 10.0, 10.3, 0.5, 4.4, 2.4, 0.2, "brushed", hue(0xC8DCEA));
-            m.light(if q < 0.0 { Lamp::Left } else { Lamp::Right }, q * 6.2, -1.0, -3.6, 2.2, 2.0, 1.8, "ceramic", hue(0xF0922A));
-        }
-        for y in [-3.4, 2.6] {
-            m.t(0.0, y, 0.0, 9.6, 1.4, 3.0, "steel_dark", W);
-        }
-        m.mark(PAINT, |m| guard(m, hub, r + 1.5, [-62.0, 66.0], 6.0, c));
-        // the lamp, in a nacelle or behind a screen
-        m.t(0.0, -2.6, -5.0, 7.6, 7.4, 5.0, "brushed", W);
-        let ok = d.harm.lamps & 1 == 0;
-        m.light(if ok { Lamp::Head } else { Lamp::None }, 0.0, -1.8, -7.7, 6.0, 5.8, 0.8, "ceramic", if ok { hue(0xFFF8E4) } else { DARK });
-        if east {
-            m.mark(PAINT, |m| {
-                m.r(0.0, 6.6, -5.4, 9.0, 6.0, 1.2, [24.0, 0.0, 0.0], "plastic", c);
-                for q in [-1.0f32, 1.0] {
-                    m.r(q * 5.0, 1.0, -4.4, 1.0, 10.0, 7.0, [0.0, q * 12.0, 0.0], "plastic", c);
-                }
-            });
-            m.pane([v(4.2, 12.6, -2.2), v(4.2, 8.6, -4.6), v(-4.2, 8.6, -4.6), v(-4.2, 12.6, -2.2)], hue(0x8AA0B0), d.harm.front > 0.3);
-        }
-        m.mark(INSIDE | Q_GLOW, |m| {
-            m.r(-2.0, 5.2, -1.6, 3.4, 0.4, 3.4, [18.0, 0.0, 0.0], "plastic", hue(0x1E3A34));
-            m.r(2.0, 5.2, -1.6, 3.4, 0.4, 3.4, [18.0, 0.0, 0.0], "plastic", hue(0x1E3A34));
-        });
-    });
-    for (i, z) in [(0u8, zf), (2, zr)] {
-        k.part(Joint::Wheel(i), [0.0, r, z], 0.0, |m| {
-            spoked(m, r, wide - if i == 0 { 1.0 } else { 0.0 }, 3.0, 5);
-            m.hoop([2.4, 5.0], 0.8, 12, "brushed", W);
-            let n = m.q.len();
-            m.place(n - 48, v(if i == 0 { 2.8 } else { -2.8 }, 0.0, 0.0), Quat::IDENTITY);
-        });
-    }
-}
-
-fn scooter(k: &mut Shop, d: &Dress) {
-    let s = d.make.spec();
-    let [zf, zr, _, r, _, wide] = s.axle;
-    let t = d.tier.min(4) as usize;
-    let coats: &[u32] = if d.culture == 3 { &[0xE8EAEC, 0x2FB4C0, 0xD8387A, 0x24262C, 0xE8D8B0] } else { &[0xE8D8B0, 0x9AC8B8, 0xC8503C, 0x5A7A9A, 0xE8E4DA] };
-    let worn = [0.40, 0.2, 0.05, 0.0, 0.0][t];
-    let c = hue(d.pick(1, coats)).mix(hue(0x8A7060), worn);
-    let brown = hue(0xE0A080);
-    k.part(Joint::Body, [0.0; 3], 0.0, |m| {
-        m.t(0.0, 6.0, -3.0, 12.0, 2.0, 16.0, "plastic", DARK);
-        m.mark(PAINT, |m| {
-            // the shield for the knees, the hump under the seat
-            m.r(0.0, 15.6, -11.6, 14.0, 19.0, 1.6, [16.0, 0.0, 0.0], "plastic", c);
-            for q in [-1.0f32, 1.0] {
-                m.r(q * 6.6, 15.0, -10.6, 1.4, 17.0, 2.6, [16.0, 0.0, 0.0], "plastic", c);
-                m.t(q * 5.2, 9.0, 13.0, 2.4, 9.6, 21.0, "plastic", c);
-                m.t(q * 6.2, 10.4, 14.4, 1.2, 6.4, 15.0, "plastic", c.scale(0.9));
-            }
-            m.t(0.0, 8.0, 3.6, 9.4, 12.6, 2.4, "plastic", c);
-            m.t(0.0, 15.4, 13.6, 10.8, 5.4, 21.0, "plastic", c);
-            m.t(0.0, 12.0, 23.6, 9.0, 5.6, 2.6, "plastic", c);
-        });
-        m.t(0.0, 20.8, 11.4, 9.6, 2.9, 17.0, "leather", brown);
-        m.t(0.0, 23.2, 19.8, 9.0, 1.6, 4.0, "leather", brown.scale(0.85));
-        // engine, silencer, stand
-        m.t(-3.4, 5.0, 15.0, 4.0, 6.0, 10.0, "steel", W);
-        m.t(4.4, 4.8, 18.0, 2.8, 2.8, 14.0, "brushed", hue(0xC0C4CA));
-        for q in [-1.0f32, 1.0] {
-            m.b(q * 2.0, 21.0, 24.4, 0.7, 0.7, 8.0, "brushed");
-        }
-        m.b(0.0, 21.0, 28.0, 6.0, 0.7, 0.7, "brushed");
-        m.light(if d.harm.lamps >> 2 & 1 == 0 { Lamp::Tail } else { Lamp::None }, 0.0, 13.8, 25.2, 4.4, 2.8, 1.0, "ceramic", hue(0xE8281E));
-        for (l, q) in [(Lamp::Left, -1.0f32), (Lamp::Right, 1.0)] {
-            m.light(l, q * 5.6, 14.0, 24.0, 2.0, 2.0, 1.6, "ceramic", hue(0xF0922A));
-        }
-        m.t(0.0, 6.2, 25.6, 9.0, 5.4, 0.6, "plastic", DARK);
-        plate_at(m, d, v(0.0, 9.0, 26.2));
-        // whoever brings supper has a box to bring it in
-        if d.load > 0.02 || d.culture == 3 && d.h(4) < 0.35 {
-            m.mark(PAINT, |m| m.t(0.0, 22.0, 25.0, 12.0, 11.0, 11.0, "plastic", hue(0xC8322A)));
-            m.t(0.0, 32.4, 25.0, 12.6, 1.4, 11.6, "plastic", hue(0xF0EEE8));
-            m.write("HOT", v(0.0, 28.0, 30.7), 0.9, 2, hue(0xF0EEE8), 0);
-        }
-    });
-    let (at, tilt) = stem(d.make);
-    k.part(Joint::Fork, at, tilt, |m| {
-        let hub = lean(d.make, v(0.0, r, zf));
-        m.bar(v(0.0, 6.0, 0.0), v(0.0, -11.4, hub.z * 0.6), 2.4, "brushed", hue(0xB8BCC2));
-        for q in [-1.0f32, 1.0] {
-            m.bar(v(q * 2.8, -11.0, hub.z * 0.6), hub + v(q * 2.8, 0.0, 0.0), 1.6, "brushed", hue(0xB8BCC2));
-            m.bar(v(q * 3.6, 7.0, 0.4), v(q * 11.0, 7.0, 2.0), 1.2, "brushed", W);
-            m.bar(v(q * 7.4, 7.0, 1.1), v(q * 11.4, 7.0, 2.1), 2.0, "leather", brown);
-            m.bar(v(q * 4.6, 8.0, 0.4), v(q * 7.6, 14.0, 0.0), 0.5, "brushed", W);
-            m.t(q * 8.2, 13.4, 0.0, 3.8, 3.2, 0.8, "plastic", DARK);
-            m.t(q * 8.2, 13.7, 0.5, 3.2, 2.6, 0.2, "brushed", hue(0xC8DCEA));
-        }
-        m.mark(PAINT, |m| {
-            m.t(0.0, 4.6, -0.6, 8.0, 4.8, 5.0, "plastic", c);
-            guard(m, hub, r + 1.8, [-70.0, 84.0], 5.6, c);
-            for q in [-1.0f32, 1.0] {
-                m.t(q * 2.6, hub.y + 1.0, hub.z, 0.8, 7.6, 11.0, "plastic", c);
-            }
-        });
-        let ok = d.harm.lamps & 1 == 0;
-        m.t(0.0, 4.4, -3.4, 5.6, 5.2, 1.6, "brushed", W);
-        m.light(if ok { Lamp::Head } else { Lamp::None }, 0.0, 4.9, -4.4, 4.4, 4.2, 0.8, "ceramic", if ok { hue(0xFFF8E4) } else { DARK });
-        m.mark(INSIDE | Q_GLOW, |m| m.r(0.0, 9.6, 0.4, 4.6, 0.3, 2.8, [14.0, 0.0, 0.0], "plastic", hue(0x1E3A34)));
-        if d.h(5) < 0.4 {
-            m.pane([v(5.4, 21.0, 2.0), v(5.4, 9.6, -1.6), v(-5.4, 9.6, -1.6), v(-5.4, 21.0, 2.0)], hue(0xB8CCD4), d.harm.front > 0.3);
-        }
-    });
-    for (i, z) in [(0u8, zf), (2, zr)] {
-        k.part(Joint::Wheel(i), [0.0, r, z], 0.0, |m| {
-            m.disc(r, [-wide * 0.5, wide * 0.5], 14, "tyre", "plastic", RUBBER);
-            for q in [-1.0f32, 1.0] {
-                let x = |a: f32, b: f32| if q < 0.0 { [-wide * 0.5 - b, -wide * 0.5 - a] } else { [wide * 0.5 + a, wide * 0.5 + b] };
-                m.disc(r * 0.78, x(-0.4, 0.15), 14, "ceramic", "ceramic", hue(0xF2EEE4));
-                m.disc(r * 0.56, x(-0.4, 0.3), 10, "brushed", "brushed", W);
-                for i in 0..3 {
-                    let a = (i as f32 * 120.0f32).to_radians();
-                    m.r(q * (wide * 0.5 + 0.3), a.cos() * r * 0.36, a.sin() * r * 0.36, 0.3, 1.3, 1.3, [i as f32 * 120.0, 0.0, 0.0], "plastic", DARK);
-                }
-            }
-        });
-    }
-}
-
-// ------------------------------------------------------------- wood and horses
 
 fn handcart(k: &mut Shop, d: &Dress) {
     let s = d.make.spec();
@@ -477,7 +483,7 @@ fn handcart(k: &mut Shop, d: &Dress) {
             m.b(0.0, y + 1.8, z, 27.0, 8.0, 1.2, deck);
         }
         goods(m, d, y + 1.8, [-12.4, 12.4], [a + 1.4, b - 1.4]);
-        if d.tier >= 2 {
+        if has_lantern(d.make, d.tier) {
             hung(m, d, v(13.0, 23.0, -20.0), 0.8);
         }
     });
@@ -493,7 +499,7 @@ fn hung(m: &mut M, d: &Dress, at: Vec3, s: f32) {
     m.b(at.x, at.y + 1.0 * s, at.z, 0.8, 4.0 * s, 0.8, "steel_dark");
     m.b(at.x, at.y - 1.0 * s, at.z, 5.0 * s, 1.4 * s, 5.0 * s, "brass");
     m.b(at.x, at.y - 9.0 * s, at.z, 5.0 * s, 1.4 * s, 5.0 * s, "brass");
-    m.light(if ok { Lamp::Head } else { Lamp::None }, at.x, at.y - 7.6 * s, at.z, 3.8 * s, 6.6 * s, 3.8 * s, "ceramic", if ok { hue(0xFFD890) } else { DARK });
+    m.mark(if ok { LANTERN } else { 0 }, |m| m.t(at.x, at.y - 7.6 * s, at.z, 3.8 * s, 6.6 * s, 3.8 * s, "ceramic", if ok { hue(0xFFD890) } else { DARK }));
     for q in [-1.0, 1.0] {
         for p in [-1.0, 1.0] {
             m.b(at.x + q * 2.0 * s, at.y - 7.6 * s, at.z + p * 2.0 * s, 0.6, 6.6 * s, 0.6, "brass");
@@ -571,7 +577,7 @@ fn wain(k: &mut Shop, d: &Dress) {
         }
         goods(m, d, y + 2.0, [-half + 1.0, half - 1.0], [-22.0, b - 2.0]);
     });
-    k.old(d, Joint::Boot, [0.0, y + 1.0, b - 0.6], |m| {
+    k.old(d, Joint::Tail, [0.0, y + 1.0, b - 0.6], |m| {
         let (wood, deck, iron, _) = m.stock();
         m.b(0.0, 0.6, 0.0, half * 2.0 - 1.0, 15.0, 1.6, deck);
         for q in [-1.0, 1.0] {
@@ -631,20 +637,21 @@ fn coach(k: &mut Shop, d: &Dress) {
             for (y, h) in [(45.4, 0.9), (22.6, 0.8), (70.6, 0.8)] {
                 m.b(q * (half + 0.2), y, (a + b) * 0.5, 0.8, h, b - a + 1.0, gilt);
             }
-            for (z0, z1, i) in [(a + 3.2, -8.2, 0u8), (16.2, b - 3.2, 1)] {
+            for (z0, z1) in [(a + 3.2, -8.2), (16.2, b - 3.2)] {
                 if !gone(if q < 0.0 { 2 } else { 3 }) {
                     let (p, e) = if q < 0.0 { (z0, z1) } else { (z1, z0) };
                     let x = q * (half - 1.0);
                     m.pane([v(x, 64.0, p), v(x, 46.0, p), v(x, 46.0, e), v(x, 64.0, e)], hue(0xD0D8D0), d.harm.left.max(d.harm.right) > 0.3);
                 }
-                let _ = i;
             }
             // lamps either side of the box
             hung(m, d, v(q * 23.0, 60.0, a - 2.0), 1.0);
-            m.t(q * (half + 0.3), 31.0, 4.0 - q * 0.0 + 18.0, 0.4, 7.0, 6.0, gilt, W);
+            m.t(q * (half + 0.3), 31.0, 22.0, 0.4, 7.0, 6.0, gilt, W);
         }
-        for (z, x) in [(a + 0.2, 13.0), (b - 0.2, 13.0)] {
-            m.pane([v(-x, 62.0, z), v(-x, 46.0, z), v(x, 46.0, z), v(x, 62.0, z)], hue(0xD0D8D0), false);
+        for (i, z) in [(0u8, a + 0.2), (1, b - 0.2)] {
+            if !gone(i) {
+                m.pane([v(-13.0, 62.0, z), v(-13.0, 46.0, z), v(13.0, 46.0, z), v(13.0, 62.0, z)], hue(0xD0D8D0), false);
+            }
         }
         // ---- within: buttoned benches, facing
         m.mark(INSIDE, |m| {
@@ -684,7 +691,7 @@ fn coach(k: &mut Shop, d: &Dress) {
             m.b(q * 17.0, 74.4, (a + b) * 0.5, 1.0, 3.6, b - a - 6.0, gilt);
             m.b(0.0, 77.0, (a + b) * 0.5 + q * 26.0, 34.0, 1.0, 1.0, gilt);
         }
-        m.light(Lamp::Tail, 0.0, 40.0, b + 1.6, 3.0, 4.0, 1.4, "ceramic", hue(0xC82A1E));
+        m.mark(LANTERN, |m| m.t(0.0, 40.0, b + 1.6, 3.0, 4.0, 1.4, "ceramic", hue(0xC82A1E)));
     });
     for (i, q) in [-1.0f32, 1.0].into_iter().enumerate() {
         k.old(d, Joint::Door(i as u8), [q * (half - 1.0), 0.0, -4.6], |m| {
@@ -731,181 +738,6 @@ fn coach(k: &mut Shop, d: &Dress) {
     }
 }
 
-// ------------------------------------------------------------- coal
-
-/// A round thing lying along the road.
-fn barrel(m: &mut M, at: Vec3, r: f32, long: f32, n: usize, side: &str, end: &str, c: Rgb) {
-    let from = m.q.len();
-    m.disc(r, [-long * 0.5, long * 0.5], n, side, end, c);
-    m.place(from, at, Quat::from_rotation_y(-1.5708));
-}
-
-fn steam(k: &mut Shop, d: &Dress) {
-    let s = d.make.spec();
-    let [_, zr, _, rf, rr, wide] = s.axle;
-    let t = d.tier.min(4) as usize;
-    let c = hue(d.pick(1, &[0x1E3A2A, 0x5A1E1A, 0x22283A, 0x3A2E1E])).mix(hue(0x7A5A44), [0.5, 0.3, 0.1, 0.0, 0.0][t]);
-    let trim = if t >= 2 { "brass" } else { "copper" };
-    let gone = |i: u8| d.harm.glass >> i & 1 == 1;
-    k.old(d, Joint::Body, [0.0; 3], |m| {
-        let (wood, deck, _, _) = m.stock();
-        // ---- the frame, the bed
-        for q in [-1.0f32, 1.0] {
-            m.t(q * 13.0, 17.0, 6.0, 3.4, 5.0, 160.0, "steel_dark", W);
-            m.t(q * 30.0, 27.0, 50.0, 3.0, 4.0, 74.0, "steel_dark", W);
-            for i in 0..5 {
-                m.b(q * 31.0, 27.0, 18.0 + i as f32 * 16.0, 2.6, 22.0, 3.0, wood);
-            }
-            for h in [31.0, 38.0, 44.6] {
-                m.t(q * 30.4, h, 51.0, 1.4, 5.0, 72.0, deck, W);
-            }
-        }
-        m.b(0.0, rr - 2.0, zr, 46.0, 4.0, 4.0, "steel_dark");
-        m.b(0.0, 27.0, 51.0, 60.0, 3.0, 74.0, deck);
-        m.b(0.0, 30.0, 15.0, 60.0, 20.0, 1.8, deck);
-        goods(m, d, 30.0, [-28.0, 28.0], [18.0, 84.0]);
-        // ---- the boiler, banded, with the furnace at its back
-        barrel(m, v(0.0, 40.0, -55.0), 14.0, 52.0, 12, "steel_dark", "steel_dark", c.mix(W, 0.25));
-        for z in [-80.0, -64.0, -48.0, -34.0] {
-            barrel(m, v(0.0, 40.0, z), 14.6, 2.0, 12, trim, trim, W);
-        }
-        barrel(m, v(0.0, 40.0, -82.6), 12.6, 3.4, 12, "steel_dark", "steel_dark", DARK);
-        barrel(m, v(0.0, 40.0, -84.8), 3.0, 1.6, 8, trim, trim, W);
-        m.b(7.0, 39.0, -84.8, 11.0, 2.0, 1.4, "steel_dark");
-        m.b(-9.0, 42.0, -84.6, 2.0, 5.0, 1.4, trim);
-        m.t(0.0, 24.0, -26.0, 30.0, 34.0, 13.0, "steel_dark", c.mix(W, 0.2));
-        for q in [-1.0f32, 1.0] {
-            for i in 0..5 {
-                for z in [-31.0, -21.0] {
-                    m.b(q * 15.2, 27.0 + i as f32 * 6.6, z, 0.8, 1.2, 1.2, "brushed");
-                }
-            }
-            // water tanks, painted, under the boiler
-            m.mark(PAINT, |m| m.t(q * 24.0, 17.0, -34.0, 15.0, 17.0, 22.0, "plastic", c));
-            m.b(q * 24.0, 34.0, -34.0, 4.0, 1.6, 4.0, trim);
-        }
-        // ---- chimney, dome, whistle, and pipes to and fro (`CHIMNEY` is the top of it)
-        m.drum(0.0, 51.0, -74.0, 5.0, 34.0, "steel_dark", "steel_dark", DARK.mix(W, 0.2));
-        m.drum(0.0, 84.0, -74.0, 7.0, 6.0, "steel_dark", trim, W);
-        m.b(0.0, 89.6, -74.0, 7.0, 1.0, 7.0, "plastic");
-        m.drum(0.0, 52.0, -54.0, 5.4, 8.0, trim, trim, W);
-        m.b(5.0, 53.0, -40.0, 1.4, 9.0, 1.4, trim);
-        m.b(5.0, 61.0, -40.0, 2.4, 2.6, 2.4, trim);
-        m.bar(v(12.0, 47.0, -52.0), v(20.0, 34.0, -38.0), 1.8, "copper", W);
-        m.bar(v(-12.0, 47.0, -58.0), v(-20.0, 34.0, -42.0), 1.8, "copper", W);
-        // the cylinder over the firebox
-        barrel(m, v(-9.0, 56.0, -40.0), 5.0, 18.0, 8, "steel", trim, W);
-        m.b(9.0, 53.0, -33.0, 8.0, 8.0, 12.0, "steel");
-        // ---- the cab: a tin roof on posts
-        m.mark(PAINT, |m| {
-            for q in [-1.0f32, 1.0] {
-                m.t(q * 30.0, 24.0, 1.0, 2.0, 24.0, 24.0, "plastic", c);
-                m.t(q * 23.0, 24.0, -17.0, 16.0, 26.0, 2.0, "plastic", c);
-            }
-            m.t(0.0, 24.0, 13.4, 62.0, 28.0, 2.0, "plastic", c);
-        });
-        for q in [-1.0f32, 1.0] {
-            for z in [-17.0, 13.0] {
-                m.b(q * 29.6, 48.0, z, 2.0, 38.0, 2.0, "steel_dark");
-            }
-            m.b(q * 30.0, 47.6, 1.0, 2.4, 1.2, 25.0, trim);
-            m.b(q * 34.0, 16.0, -9.0, 6.0, 1.4, 11.0, "grate");
-        }
-        m.r(0.0, 87.6, -3.0, 66.0, 1.8, 44.0, [-2.0, 0.0, 0.0], if t == 0 { "corrugated_rust" } else { "corrugated" }, W);
-        if !gone(0) {
-            for q in [-1.0f32, 1.0] {
-                let (p, e) = if q > 0.0 { (28.0, 7.0) } else { (-7.0, -28.0) };
-                m.pane([v(p, 76.0, -17.0), v(p, 52.0, -17.0), v(e, 52.0, -17.0), v(e, 76.0, -17.0)], hue(0xC8CCB8), d.harm.front > 0.25);
-                m.b((p + e) * 0.5, 76.0, -17.0, 23.0, 1.6, 1.6, "steel_dark");
-            }
-        }
-        // ---- within
-        m.mark(INSIDE, |m| {
-            m.b(0.0, 24.0, -1.0, 58.0, 2.0, 27.0, "grate");
-            m.t(0.0, 23.6, -1.0, 58.0, 0.6, 27.0, "steel_dark", W);
-            for q in [-1.0f32, 1.0] {
-                m.b(q * 13.0, 26.0, 1.0, 14.0, 9.0, 12.0, wood);
-                m.t(q * 13.0, 35.0, 1.0, 16.0, 3.0, 14.0, "leather", hue(0xC8A088));
-                m.r(q * 13.0, 47.0, 9.4, 16.0, 18.0, 2.6, [8.0, 0.0, 0.0], "leather", hue(0xC8A088));
-            }
-            // the fire
-            m.b(0.0, 26.0, -18.6, 14.0, 12.0, 1.6, "steel_dark");
-            m.mark(Q_GLOW, |m| m.t(0.0, 28.0, -17.8, 9.0, 7.0, 0.6, "ember", W));
-            for i in 0..4 {
-                m.b(-3.6 + i as f32 * 2.4, 28.0, -17.3, 0.8, 7.0, 0.6, "steel_dark");
-            }
-            m.b(0.0, 26.0, 9.0, 9.0, 9.0, 7.0, "steel_dark");
-            m.b(0.0, 34.4, 9.0, 8.0, 1.6, 6.0, "ore_coal");
-            // gauges, all of them brass
-            for (x, y, r) in [(-7.0, 48.0, 3.0), (0.0, 50.0, 3.6), (7.0, 48.0, 3.0)] {
-                m.t(x, y - r, -18.6, r * 2.0, r * 2.0, 1.6, trim, W);
-                m.mark(Q_GLOW, |m| m.t(x, y - r * 0.8, -17.7, r * 1.6, r * 1.6, 0.3, "plastic", hue(0xE8DCB8)));
-            }
-            for (x, h) in [(4.0, 18.0), (7.0, 15.0), (-24.0, 20.0)] {
-                m.bar(v(x, 26.0, -8.0), v(x, 26.0 + h, -5.0), 1.1, "brushed", W);
-                m.t(x, 26.0 + h, -5.0, 2.0, 2.4, 2.0, trim, W);
-            }
-        });
-        // ---- lamps and a name in front
-        for (i, q) in [-1.0f32, 1.0].into_iter().enumerate() {
-            let ok = d.harm.lamps >> i & 1 == 0;
-            m.b(q * 21.0, 22.0, -82.0, 2.0, 14.0, 2.0, "steel_dark");
-            m.b(q * 21.0, 35.0, -84.0, 9.0, 10.0, 7.0, trim);
-            m.light(if ok { Lamp::Head } else { Lamp::None }, q * 21.0, 36.4, -87.8, 7.0, 7.0, 0.8, "ceramic", if ok { hue(0xFFE4A8) } else { DARK });
-            m.light(Lamp::Tail, q * 26.0, 21.0, 88.4, 4.0, 4.0, 1.4, "ceramic", hue(0xC82A1E));
-        }
-        m.t(0.0, 17.0, -85.0, 58.0, 5.0, 3.0, "steel_dark", W);
-        m.t(0.0, 22.6, -86.0, 34.0, 6.0, 1.0, trim, W);
-        m.write(&marque(d.make, d.culture, d.seed).to_uppercase(), v(0.0, 25.6, -86.7), 0.74, 0, DARK, 0);
-        for i in 0..10 {
-            m.b(-27.0 + i as f32 * 6.0, 18.7, -86.7, 1.6, 1.6, 0.6, trim);
-        }
-    });
-    k.old(d, Joint::Boot, [0.0, 29.0, 87.4], |m| {
-        let (wood, deck, iron, _) = m.stock();
-        m.b(0.0, 0.6, 0.0, 58.0, 20.0, 1.8, deck);
-        for q in [-1.0, 0.0, 1.0] {
-            m.b(q * 24.0, 0.0, 1.4, 3.0, 20.6, 1.4, wood);
-        }
-        for q in [-1.0, 1.0] {
-            m.b(q * 28.0, 13.0, 1.4, 2.0, 3.0, 2.0, iron);
-        }
-    });
-    if let Some((at, tilt, r)) = helm_at(d.make, d.culture) {
-        k.part(Joint::Steer, at.into(), tilt, |m| helm(m, r, d));
-    }
-    k.part(Joint::Speed, [0.0, 50.0, -17.4], 0.0, |m| m.t(0.0, -0.4, 0.0, 0.5, 3.0, 0.2, "plastic", hue(0xB82A1E)));
-    k.part(Joint::Fuel, [-7.0, 48.0, -17.4], 0.0, |m| m.t(0.0, -0.4, 0.0, 0.5, 2.4, 0.2, "plastic", DARK));
-    k.part(Joint::Fly, [18.6, 53.0, -40.0], 0.0, |m| {
-        m.hoop([9.6, 12.0], 4.0, 16, "steel_dark", hue(0xC8483A));
-        for i in 0..3 {
-            m.r(0.0, 0.0, 0.0, 1.6, 20.0, 2.4, [i as f32 * 60.0, 0.0, 0.0], "steel_dark", hue(0xC8483A));
-        }
-        m.disc(2.4, [-6.0, 3.0], 8, "brushed", "brushed", W);
-        m.b(3.2, 5.0, 0.0, 1.6, 2.2, 2.2, "brass");
-    });
-    k.part(Joint::Rod, [22.2, 59.0, -40.0], 0.0, |m| m.t(0.0, -0.9, 13.0, 1.4, 1.8, 27.0, "brushed", W));
-    for i in 0..4u8 {
-        let [x, z] = s.wheel(i as usize);
-        let r = if i < 2 { rf } else { rr };
-        k.part(Joint::Wheel(i), [x, r, z], 0.0, |m| {
-            let red = hue(0xB03A2C).mix(hue(0x7A5A44), [0.5, 0.3, 0.1, 0.0, 0.0][t]);
-            m.hoop([r - 1.6, r], wide, 18, "tyre", RUBBER);
-            m.hoop([r - 3.4, r - 1.6], wide * 0.86, 18, "steel_dark", red.mix(W, 0.2));
-            for i in 0..5 {
-                m.r(0.0, 0.0, 0.0, 2.6, r * 2.0 - 6.0, 2.2, [i as f32 * 36.0, 0.0, 0.0], "plastic", red);
-            }
-            m.disc(r * 0.26, [-wide * 0.5 - 0.8, wide * 0.5 + 0.8], 10, "plastic", "plastic", red);
-            m.disc(r * 0.14, [-wide * 0.5 - 1.8, wide * 0.5 + 1.8], 8, trim, trim, W);
-        });
-    }
-}
-
-// ------------------------------------------------------------- water
-
-/// Where an oar is held in the side, and how much of it is within and without.
-/// Where the smoke of a steam wagon comes out.
-pub const CHIMNEY: [f32; 3] = [0.0, 91.0, -74.0];
 pub const LOCK: [f32; 3] = [19.4, 19.0, -5.0];
 pub const LOOM: [f32; 2] = [17.0, 50.0];
 
@@ -952,7 +784,7 @@ fn boat(k: &mut Shop, d: &Dress) {
             }
         }
         m.b(0.0, 7.0, -40.0, 7.0, 2.4, 7.0, "cloth_rib");
-        if d.tier >= 1 {
+        if has_lantern(d.make, d.tier) {
             // a light at the bow, for the fish and for the fog
             m.b(0.0, 20.0, -50.0, 1.4, 16.0, 1.4, wood);
             m.b(0.0, 35.0, -53.0, 1.2, 1.2, 7.0, wood);
@@ -973,5 +805,35 @@ fn boat(k: &mut Shop, d: &Dress) {
             m.t(q * (LOOM[1] - 6.0), -2.6, 0.0, 13.0, 5.2, 0.8, wood, if bio { W } else { c });
             m.t(-q * (LOOM[0] - 3.0), -1.1, 0.0, 6.0, 2.2, 2.2, "leather", W);
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_make_has_a_body_with_all_its_pieces() {
+        for make in Make::ALL {
+            let s = make.spec();
+            for (tier, culture, bad) in [(0, 2, 0.0), (2, 3, 0.0), (4, 1, 0.0), (1, 9, 0.9), (3, 6, 0.4)] {
+                let d = Dress { make: *make, culture, tier, seed: 77 + tier as u32, harm: Harm { front: bad, rear: bad * 0.5, left: bad, ..Default::default() }, load: 0.7 };
+                let v = build(&d);
+                let n: usize = v.iter().map(|p| p.quads.len()).sum();
+                assert!((60..4200).contains(&n), "{}: {n} faces", s.name);
+                for p in &v {
+                    assert!(!p.quads.is_empty(), "{}: nothing on {:?}", s.name, p.joint);
+                    for q in &p.quads {
+                        assert!(q.p.iter().all(|v| v.is_finite() && (*v + p.at).length() < 190.0) && q.n.is_finite(), "{} {:?}", s.name, p.joint);
+                    }
+                }
+                let has = |j: Joint| v.iter().any(|p| p.joint == j);
+                assert!(has(Joint::Body));
+                if s.axle[3] > 0.0 && s.power != Power::Hands {
+                    // (a cart with one axle has a horse where the other would be)
+                    assert!((has(Joint::Wheel(0)) || s.team == 1) && has(Joint::Wheel(2)), "{} has no wheels", s.name);
+                }
+            }
+        }
     }
 }

@@ -60,10 +60,10 @@ impl Test {
         }
     }
 }
-fn gas(g: f32) -> Want {
-    Want { gas: g, ..Default::default() }
+fn on(go: f32) -> Want {
+    Want { go, ..Default::default() }
 }
-const PARKED: Want = Want { gas: 0.0, turn: 0.0, hand: true };
+const HELD: Want = Want { go: 0.0, turn: 0.0, hold: true };
 fn on_land() -> impl Iterator<Item = Make> {
     Make::ALL.iter().copied().filter(|m| !m.spec().floats())
 }
@@ -73,10 +73,10 @@ fn it_settles_on_its_wheels_and_stays_there() {
     for make in on_land() {
         let mut t = Test::new(yard(ASPHALT, |_, _| vec![]), make, Vec3::new(3.3, 64.4, 3.7), 0.7);
         t.p.pos.y = 64.5;
-        t.go(PARKED, 4.0, |_| {});
+        t.go(HELD, 4.0, |_| {});
         let at = t.p;
         let (mut lo, mut hi) = (f32::MAX, f32::MIN);
-        t.go(PARKED, 4.0, |t| {
+        t.go(HELD, 4.0, |t| {
             lo = lo.min(t.p.pos.y);
             hi = hi.max(t.p.pos.y);
         });
@@ -94,16 +94,16 @@ fn it_goes_steers_and_stops() {
     for make in on_land() {
         let s = make.spec();
         let mut t = Test::new(yard(ASPHALT, |_, _| vec![]), make, Vec3::new(0.5, 64.0, 60.0), 0.0);
-        t.go(gas(1.0), 9.0, |_| {});
+        t.go(on(1.0), 9.0, |_| {});
         let v = t.m.speed();
         assert!(v > s.top[0].min(18.0) * 0.72 && v < s.top[0] * 1.06, "{} does {v}, not {}", s.name, s.top[0]);
         assert!(t.p.pos.x.abs() < 0.6 && t.p.yaw.abs() < 0.02, "{} wandered off to {:?}", s.name, t.p);
         // brakes
         let from = t.p.pos.z;
-        t.go(gas(-1.0), 0.05, |_| {});
+        t.go(on(-1.0), 0.05, |_| {});
         let mut took = 0.0;
         while t.m.vel.z < -0.4 && took < 20.0 {
-            t.go(gas(-1.0), 0.05, |_| {});
+            t.go(on(-1.0), 0.05, |_| {});
             took += 0.05;
         }
         let far = from - t.p.pos.z;
@@ -111,9 +111,9 @@ fn it_goes_steers_and_stops() {
         assert!(far < least * 1.6 + 1.5, "{} took {far} m to stop from {v}, {least} would do", s.name);
         // and round to the left
         let mut t = Test::new(yard(ASPHALT, |_, _| vec![]), make, Vec3::new(0.5, 64.0, -20.0), 0.0);
-        t.go(gas(0.5), 1.5, |_| {});
+        t.go(on(0.5), 1.5, |_| {});
         let (mut yaw, mut round) = (t.p.yaw, 0.0);
-        t.go(Want { gas: 0.3, turn: 1.0, hand: false }, 2.0, |t| {
+        t.go(Want { go: 0.3, turn: 1.0, hold: false }, 2.0, |t| {
             round += wrap(t.p.yaw - yaw);
             yaw = t.p.yaw;
         });
@@ -132,7 +132,7 @@ fn no_wall_is_gone_through() {
             // as fast as it will ever go
             let f = heading(yaw) * s.top[0].max(20.0);
             t.m.vel = Vec3::new(f.x, 0.0, f.y);
-            t.go(gas(1.0), 3.0, |t| {
+            t.go(on(1.0), 3.0, |t| {
                 // the foremost corner of it
                 let f = heading(t.p.yaw);
                 let least = s.hull.iter().copied().chain(s.beasts()).flat_map(|h| [(h[0], h[2]), (h[3], h[2]), (h[0], h[5]), (h[3], h[5])]).map(|(x, z)| t.p.pos.z + (f.x * x - f.y * z) / 32.0).fold(f32::MAX, f32::min);
@@ -141,10 +141,10 @@ fn no_wall_is_gone_through() {
             assert!(t.bangs.iter().any(|b| matches!(b, Bang::Wall { speed, .. } if *speed > 6.0)), "{} never noticed", s.name);
             // it can back out again
             let at = t.p.pos;
-            t.go(gas(-1.0), 4.0, |_| {});
+            t.go(on(-1.0), 4.0, |_| {});
             if s.power == Power::Beast {
                 // (a horse does not care to go backwards, but it can be led round)
-                t.go(Want { gas: 1.0, turn: if yaw < 0.0 { -1.0 } else { 1.0 }, hand: false }, 4.0, |_| {});
+                t.go(Want { go: 1.0, turn: if yaw < 0.0 { -1.0 } else { 1.0 }, hold: false }, 4.0, |_| {});
             }
             assert!((t.p.pos - at).length() > if s.power == Power::Beast { 0.4 } else { 1.0 }, "{} is stuck in the wall from {yaw}: {at} then {}", s.name, t.p.pos);
         }
@@ -169,7 +169,7 @@ fn it_climbs_a_kerb_and_not_a_wall() {
             0.0,
         );
         let mut worst = 0.0f32;
-        let pace = Want { gas: 0.7, ..Default::default() };
+        let pace = Want { go: 0.7, ..Default::default() };
         let talk = std::env::var("TALK").is_ok();
         t.go(pace, 14.0, |t| if t.p.pos.z > -40.0 {
             if talk { println!("{} {:.2} {:.2} v {:.2} pitch {:.2} feel {:.2?} {:?}", s.name, t.p.pos.z, t.p.pos.y, t.m.vel.z, t.m.pitch, t.m.feel, t.bangs.last()) }
@@ -184,45 +184,45 @@ fn it_climbs_a_kerb_and_not_a_wall() {
 #[test]
 fn ice_is_ice() {
     let run = |ground: State, sky: Sky| {
-        let mut t = Test::new(yard(ground, |_, _| vec![]), Make::City, Vec3::new(0.5, 64.0, 60.0), 0.0);
+        let mut t = Test::new(yard(ground, |_, _| vec![]), Make::Bicycle, Vec3::new(0.5, 64.0, 60.0), 0.0);
         t.sky = sky;
-        t.m.vel = Vec3::new(0.0, 0.0, -14.0);
-        t.go(gas(-1.0), 0.05, |_| {});
+        t.m.vel = Vec3::new(0.0, 0.0, -8.0);
+        t.go(on(-1.0), 0.05, |_| {});
         let from = t.p.pos.z;
         let mut n = 0;
-        while t.m.vel.z < -0.4 && n < 600 {
-            t.go(gas(-1.0), 0.05, |_| {});
+        while t.m.vel.z < -0.4 && n < 900 {
+            t.go(on(-1.0), 0.05, |_| {});
             n += 1;
         }
         from - t.p.pos.z
     };
-    let dry = run(ASPHALT, Sky::default());
-    let wet = run(ASPHALT, Sky { rain: 1.0, frost: false });
-    let mud = run(SNOW, Sky::default());
+    let dry = run(COBBLE, Sky::default());
+    let snow = run(SNOW, Sky::default());
     let ice = run(ICE, Sky::default());
-    assert!(dry < 16.0 && wet > dry * 1.08 && mud > wet * 1.2 && ice > dry * 4.0, "dry {dry} wet {wet} snow {mud} ice {ice}");
-    // and the back comes round when the brake is pulled in a bend
-    let spin = |hand: bool| {
-        let mut t = Test::new(yard(ASPHALT, |_, _| vec![]), Make::City, Vec3::new(0.5, 64.0, 40.0), 0.0);
-        t.m.vel = Vec3::new(0.0, 0.0, -13.0);
-        t.go(Want { gas: 0.0, turn: 1.0, hand }, 1.2, |_| {});
-        let slip = wrap(crate::life::live::yaw_of(t.m.vel) - t.p.yaw).abs();
-        (slip, t.m.skid)
+    let frost = run(COBBLE, Sky { rain: 0.5, frost: true });
+    println!("from 8 m/s: dry {dry:.1} m, snow {snow:.1}, rain that freezes {frost:.1}, ice {ice:.1}");
+    assert!(dry < 7.5 && snow > dry * 1.15 && frost > dry * 1.3 && ice > dry * 3.5, "dry {dry} snow {snow} frost {frost} ice {ice}");
+    // and nobody gets round a bend on it
+    let bend = |ground: State| {
+        let mut t = Test::new(yard(ground, |_, _| vec![]), Make::Coach, Vec3::new(0.5, 64.0, 40.0), 0.0);
+        t.m.vel = Vec3::new(0.0, 0.0, -6.5);
+        t.go(Want { go: 0.3, turn: 1.0, hold: false }, 2.0, |_| {});
+        wrap(crate::life::live::yaw_of(t.m.vel)).abs()
     };
-    let (straight, slid) = (spin(false), spin(true));
-    assert!(slid.0 > straight.0 + 0.15 && slid.1 > 0.2, "{straight:?} {slid:?}");
+    let (stone, ice) = (bend(COBBLE), bend(ICE));
+    assert!(stone > 0.7 && ice < stone * 0.5, "a bend on cobbles {stone}, on ice {ice}");
 }
 
 #[test]
 fn it_falls_and_it_floods() {
     // off the end of a pier, two metres down
-    let mut t = Test::new(yard(STONE, |_, z| if z > -10 { vec![(64, ASPHALT), (65, ASPHALT)] } else { vec![] }), Make::City, Vec3::new(0.5, 66.0, 2.0), 0.0);
-    t.go(gas(1.0), 4.0, |_| {});
-    assert!(t.p.pos.z < -14.0 && (t.p.pos.y - 64.0).abs() < 0.3, "{:?}", t.p.pos);
+    let mut t = Test::new(yard(STONE, |_, z| if z > -10 { vec![(64, COBBLE), (65, COBBLE)] } else { vec![] }), Make::Bicycle, Vec3::new(0.5, 66.0, 6.0), 0.0);
+    t.go(on(1.0), 9.0, |_| {});
+    assert!(t.p.pos.z < -12.0 && (t.p.pos.y - 64.0).abs() < 0.3, "{:?}", t.p.pos);
     assert!(t.bangs.iter().any(|b| matches!(b, Bang::Ground { speed } if *speed > 4.0)), "nobody felt it land: {:?}", t.bangs);
     // into three metres of water
-    let mut t = Test::new(yard(STONE, |_, z| if z > -10 { (64..67).map(|y| (y, STONE)).collect() } else { (64..67).map(|y| (y, WATER)).collect() }), Make::City, Vec3::new(0.5, 67.0, 0.0), 0.0);
-    t.go(gas(1.0), 5.0, |_| {});
+    let mut t = Test::new(yard(STONE, |_, z| if z > -10 { (64..67).map(|y| (y, STONE)).collect() } else { (64..67).map(|y| (y, WATER)).collect() }), Make::HandCart, Vec3::new(0.5, 67.0, -4.0), 0.0);
+    t.go(on(1.0), 6.0, |_| {});
     assert!(t.m.wade > 1.0, "{:?} {}", t.p.pos, t.m.wade);
 }
 
@@ -231,53 +231,64 @@ fn a_boat_is_rowed() {
     let sea = || yard(STONE, |x, z| if z > 20 || x == 9 { (64..69).map(|y| (y, STONE)).collect() } else { (64..67).map(|y| (y, WATER)).collect() });
     let mut t = Test::new(sea(), Make::Rowboat, Vec3::new(0.5, 66.5, 0.0), 0.0);
     assert!((t.p.pos.y - (66.875 - DRAFT)).abs() < 0.02, "floats at {}", t.p.pos.y);
-    t.go(gas(1.0), 14.0, |_| {});
+    t.go(on(1.0), 14.0, |_| {});
     assert!(t.p.pos.z < -15.0 && t.m.speed() < 3.4, "{:?} at {}", t.p.pos, t.m.speed());
     let yaw = t.p.yaw;
-    t.go(Want { gas: 0.0, turn: 1.0, hand: false }, 4.0, |_| {});
+    t.go(Want { go: 0.0, turn: 1.0, hold: false }, 4.0, |_| {});
     assert!(wrap(t.p.yaw - yaw) > 0.8, "turned {}", wrap(t.p.yaw - yaw));
     // and a sea wall stops it
-    t.go(Want { gas: 1.0, turn: -0.6, hand: false }, 40.0, |t| assert!(t.p.pos.x < 9.0 && t.p.pos.z < 21.0));
+    t.go(Want { go: 1.0, turn: -0.6, hold: false }, 40.0, |t| assert!(t.p.pos.x < 9.0 && t.p.pos.z < 21.0));
     assert!((t.p.pos.y - (66.875 - DRAFT)).abs() < 0.12);
 }
 
 #[test]
-fn it_will_not_start_empty() {
-    let mut t = Test::new(yard(ASPHALT, |_, _| vec![]), Make::Estate, Vec3::new(0.5, 64.0, 3.0), 0.0);
+fn it_goes_nowhere_by_itself() {
+    // a coach without horses
+    let mut t = Test::new(yard(COBBLE, |_, _| vec![]), Make::Coach, Vec3::new(0.5, 64.0, 3.0), 0.0);
     t.power = 0.0;
-    t.go(gas(1.0), 3.0, |_| {});
-    assert!((t.p.pos.z - 3.0).abs() < 0.05 && t.m.revs == 0.0, "{:?}", t.p.pos);
+    t.go(on(1.0), 3.0, |_| {});
+    assert!((t.p.pos.z - 3.0).abs() < 0.05, "{:?}", t.p.pos);
+}
+
+#[test]
+fn a_team_wants_room_too() {
+    // a wall three metres in front of it: a handcart stands there well enough, a cart with an ox does not
+    let s = yard(COBBLE, |_, z| if z == -3 { (64..68).map(|y| (y, STONE)).collect() } else { vec![] });
+    let mut lie = Lie::default();
+    let mut room = |make: Make, z: f32| fits(&s, &mut |_, _| None, make, &Place { pos: Vec3::new(0.5, 64.0, z), yaw: 0.0 }, &mut lie).is_some();
+    assert!(room(Make::HandCart, 0.5) && !room(Make::Wain, 0.5) && !room(Make::Coach, 0.5));
+    assert!(room(Make::Wain, 2.5) && room(Make::Coach, 3.0));
 }
 
 #[test]
 fn one_pushes_another() {
-    let mut t = Test::new(yard(ASPHALT, |_, _| vec![]), Make::Lorry, Vec3::new(0.5, 64.0, 20.0), 0.0);
-    t.m.vel = Vec3::new(0.0, 0.0, -12.0);
-    let s = Make::City.spec();
-    let o = Other { id: 7, mid: Vec2::new(0.5, 8.0), fwd: heading(0.0), half: Vec2::new(s.half().x, s.half().z), lo: 64.2, hi: 65.6, mass: s.mass, vel: Vec2::ZERO, spin: 0.0, pos: Vec2::new(0.5, 8.0) };
+    let mut t = Test::new(yard(COBBLE, |_, _| vec![]), Make::Coach, Vec3::new(0.5, 64.0, 20.0), 0.0);
+    t.m.vel = Vec3::new(0.0, 0.0, -6.5);
+    let s = Make::HandCart.spec();
+    let o = Other { id: 7, mid: Vec2::new(0.5, 9.0), fwd: heading(0.0), half: Vec2::new(s.half().x, s.half().z), lo: 64.2, hi: 65.6, mass: s.mass, vel: Vec2::ZERO, spin: 0.0, pos: Vec2::new(0.5, 9.0) };
     let mut push = None;
     for _ in 0..40 {
         let b = t.body();
         let mut r = Reader::new(&t.store);
-        let v = t.m.step(&b, &mut t.p, gas(0.0), t.sky, &mut t.lie, &mut r, &mut |_, _| None, &[o], None, 0.05);
+        let v = t.m.step(&b, &mut t.p, on(0.8), t.sky, &mut t.lie, &mut r, &mut |_, _| None, &[o], None, 0.05);
         push = push.or(v.into_iter().find_map(|b| if let Bang::Other { id: 7, push, speed, .. } = b { Some((push, speed)) } else { None }));
     }
     let (push, speed) = push.expect("they met");
-    assert!(speed > 8.0 && push.y < 0.0);
+    assert!(speed > 4.0 && push.y < 0.0);
     let mut m = Motion::default();
-    m.pushed(s, 1.0, Vec3::new(0.5, 64.0, 8.0), push, Vec3::new(0.5, 64.5, 9.8));
-    assert!(m.vel.z < -8.0, "the small one flies: {:?}", m.vel);
+    m.pushed(s, 1.0, Vec3::new(0.5, 64.0, 9.0), push, Vec3::new(0.5, 64.5, 10.1));
+    assert!(m.vel.z < -4.0, "the small one flies: {:?}", m.vel);
 }
 
 /// What it costs. Not a promise on every machine, but ten of them must fit in half a millisecond.
 #[test]
 fn ten_are_cheap() {
-    let mut v: Vec<Test> = (0..10).map(|i| Test::new(yard(ASPHALT, |x, z| if x == -8 || z % 40 == -39 { vec![(64, st(ASPHALT, shape::SLAB))] } else { vec![] }), Make::ALL[i], Vec3::new(3.5, 64.0, 60.0), 0.0)).collect();
+    let mut v: Vec<Test> = (0..10).map(|i| Test::new(yard(ASPHALT, |x, z| if x == -8 || z % 40 == -39 { vec![(64, st(ASPHALT, shape::SLAB))] } else { vec![] }), on_land().nth(i % 4).expect("four of them"), Vec3::new(3.5, 64.0, 60.0), 0.0)).collect();
     let t0 = std::time::Instant::now();
     let steps = 100;
     for _ in 0..steps {
         for t in &mut v {
-            t.go(gas(0.8), 0.05, |_| {});
+            t.go(on(0.8), 0.05, |_| {});
         }
     }
     let ms = t0.elapsed().as_secs_f64() * 1000.0 / steps as f64;
@@ -355,7 +366,7 @@ fn a_bend_is_one_street_however_it_is_laid() {
         println!("pieces of {step} m: {} nodes, {} links, {} kerbs, {} of them along the bend", net.nodes.len(), net.links.len(), net.slots.len(), by(&bend));
         assert!(by(&bend) > 24 && net.slots.len() > 50, "only {} kerbs, {} along the bend, in pieces of {step} m", net.slots.len(), by(&bend));
         for (i, a) in net.slots.iter().enumerate() {
-            assert!(net.slots[..i].iter().all(|b| (a.at - b.at).length() > 4.0), "two cars in one place at {}", a.at - mid);
+            assert!(net.slots[..i].iter().all(|b| (a.at - b.at).length() > 4.0), "two carts in one place at {}", a.at - mid);
         }
         // from one end one gets to every kerb there is, on the road, and by no great way round
         let from = mid + bend[2] + Vec2::new(0.0, 1.0);
@@ -392,8 +403,8 @@ fn look_at_the_towns() {
         let k = |n: &str| t.kit.iter().filter(|q| Some(q.0) == kind(n)).count();
         let slant = t.streets.iter().filter(|s| (s.a[0] - s.b[0]).abs() > 0.5 && (s.a[1] - s.b[1]).abs() > 0.5).count();
         let halves: Vec<f32> = { let mut v: Vec<f32> = t.streets.iter().map(|s| s.half).collect(); v.sort_by(f32::total_cmp); v.dedup(); v };
-        println!("{i} culture {} n {} radius {:.0} streets {} slant {slant} halves {halves:?} lots {} adults {} | cars {} bikes {} carts {} boats {} | road {} plaza {}",
-            t.culture, t.n, t.radius, t.streets.len(), t.lots.len(), adults(i as u16), k("motor car"), k("bicycle"), k("handcart"), k("rowing boat"),
+        println!("{i} culture {} n {} radius {:.0} streets {} slant {slant} halves {halves:?} lots {} adults {} | bikes {} carts {} boats {} | road {} plaza {}",
+            t.culture, t.n, t.radius, t.streets.len(), t.lots.len(), adults(i as u16), k("bicycle"), k("handcart"), k("rowing boat"),
             t.tile.iter().filter(|v| **v == ROAD).count(), t.tile.iter().filter(|v| **v == PLAZA_T).count());
     }
 }
@@ -441,36 +452,33 @@ fn draw_the_nets() {
         for l in &net.links { let (a, b) = (net.nodes[l.a as usize], net.nodes[l.b as usize]); for q in 0..200 { let p = a.lerp(b, q as f32 / 200.0); dot(p.x, p.y, [255, 255, 0], &mut px) } }
         for p in &net.nodes { for a in -2..=2 { for b in -2..=2 { dot(p.x + a as f32 * 0.33, p.y + b as f32 * 0.33, [255, 0, 0], &mut px) } } }
         for s in &net.slots { for q in -6..=6 { let p = s.at + s.dir * q as f32 * 0.33; dot(p.x, p.y, [0, 220, 255], &mut px) } let p = s.at + s.dir * 2.2; dot(p.x, p.y, [255, 255, 255], &mut px) }
-        for q in &t.kit { if Some(q.0) == crate::world::props::kind("motor car") { for a in -2..=2 { for b in -2..=2 { dot(q.1 + a as f32 * 0.33, q.2 + b as f32 * 0.33, [255, 0, 255], &mut px) } } } }
+        for q in &t.kit { if is_vehicle(q.0) { for a in -2..=2 { for b in -2..=2 { dot(q.1 + a as f32 * 0.33, q.2 + b as f32 * 0.33, [255, 0, 255], &mut px) } } } }
         let mut f = format!("P6 {} {} 255\n", n * k, n * k).into_bytes();
         f.extend(px);
         std::fs::write(format!("{dir}/town{i}.ppm"), f).expect("written");
     }
 }
 
-/// A day in the motor towns, with nobody looking.
+/// A day in all the towns, with nobody looking.
 #[test]
-fn people_own_cars_and_go_about_in_them() {
-    use crate::civ::style::*;
+fn people_own_carts_and_go_about_in_them() {
     use crate::time::HOUR;
     let mut s = crate::life::society::tests::world(5);
-    let modern = |t: u16| matches!(s.land.towns[t as usize].culture, METRO | KURO);
     let n = s.fleet.all.len();
-    let cars = s.fleet.all.values().filter(|v| v.spec().motor()).count();
-    println!("{n} vehicles, {cars} with an engine, {} with an owner, {} trips under way", s.fleet.all.values().filter(|v| v.owner != 0).count(), s.fleet.trips.len());
-    assert!(cars > 150 && n > cars);
+    let of = |m: Make| s.fleet.all.values().filter(|v| v.make == m).count();
+    println!("{n} of them: {}; {} with an owner, {} trips under way", Make::ALL.iter().map(|m| format!("{} {}", of(*m), m.spec().name)).collect::<Vec<_>>().join(", "), s.fleet.all.values().filter(|v| v.owner != 0).count(), s.fleet.trips.len());
+    assert!(of(Make::Bicycle) > 60 && of(Make::HandCart) > 60 && of(Make::Wain) > 20 && of(Make::Coach) > 2);
     for v in s.fleet.all.values() {
-        assert!(v.owner == 0 || !v.spec().grown || s.p(v.owner).adult(&s.clock), "a child owns a {}", v.title());
-        assert!(v.owner == 0 || !v.spec().motor() || s.p(v.owner).bag.iter().any(|k| k.data == v.id && k.id == crate::life::item::KEYS), "no key to {}", v.title());
+        assert!(v.owner == 0 || v.make == Make::Bicycle || s.p(v.owner).adult(&s.clock), "a child owns a {}", v.title());
     }
     // no two of them in one place
     let mut at: Vec<(Vec3, Vid)> = s.fleet.all.values().map(|v| (v.pos, v.id)).collect();
     at.sort_by(|a, b| a.0.x.total_cmp(&b.0.x));
     let near = at.windows(2).filter(|w| (w[0].0 - w[1].0).length() < 1.0).count();
     assert!(near * 100 <= n, "{near} stand in one another");
-    let _ = modern;
     let was: std::collections::BTreeMap<Vid, Vec3> = s.fleet.all.values().map(|v| (v.id, v.pos)).collect();
     let (mut trips, mut most, mut quick) = (std::collections::BTreeSet::new(), 0, vec![]);
+    let mut by = std::collections::BTreeMap::<&str, usize>::new();
     let t0 = std::time::Instant::now();
     for _ in 0..96 {
         s.advance(s.clock.t + 0.25 * HOUR);
@@ -478,15 +486,16 @@ fn people_own_cars_and_go_about_in_them() {
         for (who, t) in &s.fleet.trips {
             if trips.insert((*who, t.id, t.set_out as i64)) {
                 let v = s.fleet.get(t.id).expect("it exists");
-                assert!(!v.spec().grown || s.p(*who).adult(&s.clock), "{} drives at {}", s.p(*who).name(), s.p(*who).age(&s.clock));
+                assert!(s.p(*who).age(&s.clock) >= if v.make == Make::Bicycle { 8.0 } else { 12.0 }, "{} drives a {} at {}", s.p(*who).name(), v.title(), s.p(*who).age(&s.clock));
                 quick.push(((t.arrive - t.set_out) / s.walk(t.feet[0], t.feet[1])) as f32);
+                *by.entry(v.spec().name).or_default() += 1;
             }
         }
     }
     let moved = s.fleet.all.values().filter(|v| (v.pos - was[&v.id]).length() > 5.0).count();
     let mean = quick.iter().sum::<f32>() / quick.len().max(1) as f32;
-    println!("a day took {:.2} s: {} trips, at most {most} at once, {moved} stand elsewhere, they take {mean:.2} of the walk", t0.elapsed().as_secs_f32(), trips.len());
-    assert!(trips.len() > 60 && moved > 25, "{} trips, {moved} moved", trips.len());
-    assert!(mean < 0.8);
-    assert!(s.fleet.all.values().all(|v| (0.0..=1.0).contains(&v.fuel) && v.pos.is_finite()));
+    println!("a day took {:.2} s: {} trips ({by:?}), at most {most} at once, {moved} stand elsewhere, they take {mean:.2} of the walk", t0.elapsed().as_secs_f32(), trips.len());
+    assert!(trips.len() > 30 && moved > 10, "{} trips, {moved} moved", trips.len());
+    assert!(mean < 0.85);
+    assert!(s.fleet.all.values().all(|v| v.pos.is_finite()));
 }

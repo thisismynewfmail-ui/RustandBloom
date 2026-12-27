@@ -50,7 +50,7 @@ pub struct You {
     pub hand: Vec3,
     /// hauling in a chain
     pub reel: bool,
-    /// hands and feet, when they are at the wheel of something
+    /// hands and feet, when they are driving something
     pub drive: Option<super::drive::Want>,
 }
 impl Default for You {
@@ -894,7 +894,7 @@ impl Stage {
         self.plot(a, there);
         if !there {
             // and what to get there in, if it is far
-            self.by_car(a);
+            self.by_cart(a);
         }
     }
     fn plot(&mut self, a: &mut Live, there: bool) {
@@ -1397,7 +1397,7 @@ impl Stage {
                 Reach::Going(v) => want = v,
                 Reach::There => done = true,
                 Reach::Cannot if a.plan.iter().any(|s| matches!(s, Step::Board(_))) => {
-                    // the car cannot be got at: then without it
+                    // the cart cannot be got at: then without it
                     a.plan.pop_front();
                     self.on_foot(a);
                     return Vec3::ZERO;
@@ -2080,8 +2080,8 @@ impl Stage {
                 return Reach::Going(Vec3::ZERO);
             }
         }
-        // nobody steps out in front of a lorry who has seen it
-        if !matches!(a.react, React::Flee { .. } | React::Fight { .. }) && self.traffic(me, dir) {
+        // nobody steps out in front of a coach who has seen it
+        if !matches!(a.react, React::Flee { .. } | React::Fight { .. }) && self.passing(me, dir) {
             a.stuck = 0.0;
             return Reach::Going(Vec3::ZERO);
         }

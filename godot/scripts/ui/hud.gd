@@ -34,8 +34,6 @@ var mode := ""  # small word under the crosshair
 var scoped := false
 var kept_t := 0.0
 var jar := Canister.new()
-var dash := Dash.new()
-var ride := {}  # what one sits in, if anything
 
 var _flower := 0.0  # 1 in creative mode
 var _shown := {}  # eased needs
@@ -116,7 +114,6 @@ func _process(dt: float) -> void:
 		_town = me["town"]
 		_town_t = 5.0
 	jar.step(dt, me["creative"])
-	dash.step(dt, ride)
 	_flower = move_toward(_flower, 1.0 if me["creative"] else 0.0, dt * 4.0)
 	_look(dt)
 	_beat += dt * (1.1 + 1.6 * (1.0 - me["wind"]) + 1.2 * me["pain"] + (1.0 if me["foes"] > 0 else 0.0))
@@ -168,11 +165,8 @@ func _draw() -> void:
 	_body(Vector2(size.x - 104, size.y - 108))
 	if jar.shown() > 0.0:
 		jar.paint(self, size.x - 26, size.y * 0.5 - 62, _clock, aim.get("kind", ""), me["creative"])
-	# at the wheel both hands are on it: the dashboard comes up where the belt goes down
-	draw_set_transform(Vector2(0, off + dash.shown() * 150.0))
-	_belt_draw()
 	draw_set_transform(Vector2(0, off))
-	dash.paint(self, Vector2(size.x * 0.5, size.y - 16))
+	_belt_draw()
 	draw_set_transform(Vector2.ZERO)
 	_side()
 	draw_set_transform(Vector2(0, -off))

@@ -1,7 +1,7 @@
-// Everything about a vehicle that one cannot see through.
+// Everything about a cart, a bicycle or a boat that one cannot see through.
 shader_type spatial;
 render_mode cull_disabled, ambient_light_disabled, specular_schlick_ggx;
-#include "res://shaders/wheels.gdshaderinc"
+#include "res://shaders/carts.gdshaderinc"
 
 void fragment() {
 	vec4 t = texture(tiles, vec3(UV, float(layer)));
@@ -12,13 +12,13 @@ void fragment() {
 	float small = min(size.x, size.y);
 	bool paint = (marks & PAINT) != 0;
 	bool inside = (marks & INSIDE) != 0;
-	int lamp = (marks >> 3) & 7;
+	bool lamp = (marks & LANTERN) != 0;
 	vec3 c = t.rgb * dye;
 	float shine = 0.0;
 	gloss = 0.0;
 	if (paint) {
 		gloss = 1.0;
-		// pressed out of one sheet: a seam round it, and a lip that takes the light
+		// one panel: a seam round it, and a lip that takes the light
 		if (small > 7.0) {
 			if (edge < 0.5) c *= 0.64;
 			else if (edge < 1.5) c *= px.y < size.y * 0.5 ? 1.20 : 0.88;
@@ -35,7 +35,7 @@ void fragment() {
 			c *= edge < 0.5 ? 0.82 : 1.06;
 		}
 	}
-	bool iron = !inside && lamp == 0 && (marks & GLOW) == 0;
+	bool iron = !inside && !lamp && (marks & GLOW) == 0;
 	if (iron) {
 		// rust begins at the bottom and along the seams
 		float low = 1.0 - smoothstep(0.1, 1.5, seat.x);
@@ -64,19 +64,9 @@ void fragment() {
 		}
 	}
 	float lit = 0.0;
-	if (lamp > 0) {
-		float phase = fract(TIME * 1.35) < 0.5 ? 1.0 : 0.0;
-		int side = int(lamps.z + 0.5);
-		if (lamp == 1) lit = lamps.x;
-		else if (lamp == 2 || lamp == 3) lit = lamps.y;
-		else if (lamp == 4) lit = (side & 1) != 0 ? phase : 0.0;
-		else if (lamp == 5) lit = (side & 2) != 0 ? phase : 0.0;
-		else if (lamp == 6) lit = mod(lamps.w, 2.0) > 0.5 ? 0.9 : 0.0;
-		else if (lamps.w > 1.5) {
-			float f = fract(TIME * 1.9);
-			lit = step(f, 0.42) * step(0.10, fract(f * 7.0)) * 1.6;
-			if (dye.b > dye.r) lit = step(0.5, f) * step(0.10, fract(f * 7.0)) * 1.8;
-		}
+	if (lamp) {
+		// a wick is never quite still
+		lit = lantern * (0.86 + 0.14 * hash12(vec2(floor(TIME * 9.0), panel)));
 		// moulded in ribs
 		c *= edge < 0.5 && small > 3.0 ? 0.62 : 0.88 + 0.12 * mod(px.x, 2.0);
 		gloss = 0.8;
@@ -96,8 +86,8 @@ void fragment() {
 	float wet = weather.x * open_sky;
 	c *= 1.0 - 0.22 * wet * (1.0 - gloss);
 	vec3 amb = room_light(n) * (inside ? 0.62 : 1.0);
-	// with the lamps on, what shines out of the dials is enough to find the ashtray by
-	if (inside) amb += vec3(0.020, 0.036, 0.031) * min(lamps.x, 1.0) * (0.6 + 0.4 * n.z);
+	// with the lanterns lit there is enough of it in there to see who sits opposite
+	if (inside) amb += vec3(0.052, 0.031, 0.013) * lantern * (0.7 + 0.3 * n.y);
 	float facing = clamp(-dot(v, n), 0.0, 1.0);
 	float fres = (0.05 + 0.10 * wet + 0.42 * pow(1.0 - facing, 4.0)) * gloss;
 	ALBEDO = c;

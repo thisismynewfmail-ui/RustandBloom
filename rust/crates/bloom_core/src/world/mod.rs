@@ -17,4 +17,3 @@ pub mod scene;
 pub mod tex;
 pub mod things;
 pub mod weather;
-pub mod wheels;

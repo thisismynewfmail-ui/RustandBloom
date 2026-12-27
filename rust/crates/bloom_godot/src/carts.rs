@@ -1,6 +1,7 @@
-//! Vehicles on screen: the pieces of `world/wheels.rs` hung on one another and moved.
+//! Carts, coaches, bicycles and boats on screen: the pieces of `world/carts.rs` hung on one another
+//! and moved.
 //!
-//! The simulation says twenty times a second where a vehicle is and what its wheels are doing;
+//! The simulation says twenty times a second where each of them is and what its wheels are doing;
 //! between two such words everything is carried on smoothly here. One that stands about with
 //! nobody near is drawn in one piece.
 
@@ -8,9 +9,9 @@ use crate::conv;
 use bloom_core::anim::{Animator, Stance};
 use bloom_core::life::drive::{How, Make, Power, Shape, Vid};
 use bloom_core::life::live::wrap;
+use bloom_core::world::carts::{self, Dress, Joint, GRIPS, INSIDE, LOCK, LOOM, STEM};
 use bloom_core::world::chunk::{Reader, Store};
 use bloom_core::world::props::{Quad, Q_BLEND};
-use bloom_core::world::wheels::{self, Dress, Joint, INSIDE};
 use glam::{Mat3, Quat, Vec3};
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
 use godot::classes::mesh::{ArrayCustomFormat, ArrayFormat, ArrayType, PrimitiveType};
@@ -22,9 +23,9 @@ use std::sync::Arc;
 
 /// Lacquer and iron, and glass.
 fn materials() -> Vec<Gd<ShaderMaterial>> {
-    crate::kept::materials("wheels", || {
+    crate::kept::materials("carts", || {
         let tiles = crate::terrain::BloomTerrain::textures();
-        ["wheels", "wheels_glass"]
+        ["carts", "carts_glass"]
             .map(|n| {
                 let mut m = crate::world::shader(&format!("res://shaders/{n}.gdshader"));
                 if let Some(t) = &tiles {
@@ -111,17 +112,17 @@ struct Doll {
     whole: Option<Gd<MeshInstance3D>>,
     /// every joint moves, or all of it is one mesh
     apart: bool,
-    beams: Option<Gd<SpotLight3D>>,
+    /// what the lantern throws on the road
+    beam: Option<Gd<SpotLight3D>>,
     was: Shape,
     now: Shape,
     at: f64,
-    told: [Vector4; 3],
+    told: [Vector4; 2],
+    lantern: f32,
     snow: f32,
     beat: u32,
-    /// puffs due: exhaust, chimney or bonnet, and whatever the wheels throw up
-    owed: [f32; 3],
-    /// the colour of the ground behind it, and how loose that is
-    under: ([f32; 3], f32),
+    /// how loose the ground under it is
+    loose: f32,
     /// the last stroke of the oars that was heard
     stroke: f32,
     /// where it was drawn last
@@ -173,20 +174,10 @@ pub struct Heard {
     pub v: Vec<(&'static str, f32, f32)>,
 }
 
-/// What the weather is doing round them.
-#[derive(Clone, Copy, Default)]
-pub struct Air {
-    pub wind: Vec3,
-    pub rain: f32,
-    /// 0 mild .. 1 breath freezes
-    pub cold: f32,
-}
-
 #[derive(Default)]
 pub struct Yard {
     dolls: FxHashMap<Vid, Doll>,
     latest: FxHashMap<Vid, Shape>,
-    fumes: crate::fumes::Fumes,
     /// one-off noises since last asked: which, where, how loud
     pub noise: Vec<(&'static str, Vec3, f32)>,
     clock: f64,
@@ -200,19 +191,10 @@ pub struct Yard {
     ahead: bool,
 }
 
-/// How a back opens, radians: up like a lid or down like a drawbridge.
-fn back(make: Make) -> f32 {
-    match make {
-        Make::City | Make::Estate => -1.35,
-        Make::Taxi | Make::Cruiser => -1.05,
-        _ => 1.5,
-    }
-}
-
 impl Doll {
     fn new(s: &Shape) -> Doll {
         let node = Node3D::new_alloc();
-        let mut d = Doll { node, dress: s.dress, parts: vec![], whole: None, apart: false, beams: None, was: s.clone(), now: s.clone(), at: 0.0, told: [Vector4::new(9.0, 9.0, 9.0, 9.0); 3], snow: -1.0, owed: [0.0; 3], under: ([0.5; 3], 0.0), stroke: -1.0, beat: s.id % 8, pos: s.pos, turn: Quat::IDENTITY };
+        let mut d = Doll { node, dress: s.dress, parts: vec![], whole: None, apart: false, beam: None, was: s.clone(), now: s.clone(), at: 0.0, told: [Vector4::splat(9.0); 2], lantern: -1.0, snow: -1.0, loose: 0.0, stroke: -1.0, beat: s.id % 8, pos: s.pos, turn: Quat::IDENTITY };
         d.build(true);
         d
     }
@@ -227,10 +209,10 @@ impl Doll {
         if let Some(mut w) = self.whole.take() {
             w.queue_free();
         }
-        let v = wheels::build(&self.dress);
+        let v = carts::build(&self.dress);
         self.apart = !whole;
-        self.told = [Vector4::new(9.0, 9.0, 9.0, 9.0); 3];
-        self.snow = -1.0;
+        self.told = [Vector4::splat(9.0); 2];
+        (self.snow, self.lantern) = (-1.0, -1.0);
         let half = self.half();
         if whole {
             let mut all = vec![];
@@ -248,7 +230,7 @@ impl Doll {
         } else {
             for p in v {
                 let mut n = node(&mesh(&p.quads, p.at, half));
-                // the needles and what is indoors throw no shadow worth drawing
+                // what is indoors throws no shadow worth drawing
                 if p.quads.iter().all(|q| q.flags & INSIDE != 0) {
                     n.set_cast_shadows_setting(ShadowCastingSetting::OFF);
                 }
@@ -276,13 +258,11 @@ impl Doll {
     fn pose(&mut self, s: &Shape, k: f32) {
         let (a, b) = (&self.was, s);
         let mix = |x: f32, y: f32| x + (y - x) * k;
-        let make = self.dress.make;
-        let spec = make.spec();
+        let spec = self.dress.make.spec();
         let steer = mix(a.steer, b.steer);
         let rolled = [mix(a.rolled[0], b.rolled[0]), mix(a.rolled[1], b.rolled[1])];
         let turns = mix(a.turns, b.turns);
-        let speed = mix(a.vel.length(), b.vel.length());
-        let (stem, lean) = bloom_core::world::carts::stem_of(make);
+        let (stem, lean) = (Vec3::from(STEM.0), STEM.1);
         let fork = Quat::from_rotation_x(lean) * Quat::from_rotation_y(steer);
         let mut hub = Vec3::ZERO;
         for p in self.parts.iter().filter(|p| p.joint == Joint::Crank) {
@@ -291,7 +271,7 @@ impl Doll {
         for p in &mut self.parts {
             let tilt = Quat::from_rotation_x(p.tilt);
             let (at, q) = match p.joint {
-                Joint::Body | Joint::Beacon => (p.at, tilt),
+                Joint::Body => (p.at, tilt),
                 Joint::Wheel(i) => {
                     let r = spec.axle[3 + (i as usize / 2)].max(1.0) / 32.0;
                     let spin = Quat::from_rotation_x(-(rolled[i as usize / 2] / r) % TAU);
@@ -305,15 +285,13 @@ impl Doll {
                         (at - Vec3::Y * sag, turn * spin)
                     }
                 }
-                Joint::Steer => (p.at, tilt * Quat::from_rotation_z(steer * if make == Make::SteamWagon { 9.0 } else { 6.5 })),
                 Joint::Fork => (p.at, fork),
                 Joint::Door(i) => {
                     let o = mix(a.open[i as usize], b.open[i as usize]);
                     (p.at, Quat::from_rotation_y(o * 1.15 * if i % 2 == 0 { -1.0 } else { 1.0 }))
                 }
-                Joint::Boot => (p.at, Quat::from_rotation_x(mix(a.open[4], b.open[4]) * back(make))),
-                Joint::Leaf(i) => (p.at, Quat::from_rotation_y(mix(a.open[4], b.open[4]) * if i == 0 { -1.9 } else { 1.9 })),
-                Joint::Hood => (p.at, Quat::from_rotation_x(mix(a.open[5], b.open[5]) * 0.9)),
+                // down like a drawbridge
+                Joint::Tail => (p.at, Quat::from_rotation_x(mix(a.open[2], b.open[2]) * 1.5)),
                 Joint::Crank => (p.at, Quat::from_rotation_x(-turns * TAU)),
                 Joint::Pedal(_) => (hub + Quat::from_rotation_x(-turns * TAU) * (p.at - hub), Quat::IDENTITY),
                 Joint::Oar(i) => {
@@ -321,10 +299,6 @@ impl Doll {
                     let (sweep, dip, feather) = stroke(turns, mix(a.oars[i as usize], b.oars[i as usize]));
                     (p.at, Quat::from_rotation_y(-side * sweep) * Quat::from_rotation_z(-side * dip) * Quat::from_rotation_x(feather))
                 }
-                Joint::Speed => (p.at, Quat::from_rotation_z(2.09 - 4.19 * (speed / spec.top[0] / 1.15).clamp(0.0, 1.0))),
-                Joint::Fuel => (p.at, Quat::from_rotation_z(2.09 - 4.19 * b.fuel)),
-                Joint::Fly => (p.at, Quat::from_rotation_x(-turns * TAU)),
-                Joint::Rod => (p.at + Vec3::new(0.0, (turns * TAU).cos() - 1.0, (turns * TAU).sin()) * 0.16, Quat::IDENTITY),
                 Joint::Shafts => (p.at, Quat::from_rotation_y(steer)),
                 Joint::Reins => {
                     p.node.set_visible(b.reins);
@@ -420,7 +394,7 @@ impl Yard {
         (((self.clock - d.at) as f32) / self.gap.max(0.02)).clamp(0.0, if d.now.still { 1.0 } else { 1.2 })
     }
 
-    pub fn show(&mut self, dt: f32, cam: Vec3, night: f32, air: Air, parent: &mut Gd<Node3D>, store: &Arc<Store>, frozen: bool) {
+    pub fn show(&mut self, dt: f32, cam: Vec3, night: f32, parent: &mut Gd<Node3D>, store: &Arc<Store>, frozen: bool) {
         let ahead = std::mem::take(&mut self.ahead);
         if !ahead {
             self.clock += dt as f64;
@@ -453,7 +427,7 @@ impl Yard {
                 }
             }
             d.node.set_visible(true);
-            let stirs = !now.still || now.open.iter().any(|o| *o > 0.01) || d.was.open.iter().any(|o| *o > 0.01) || now.running;
+            let stirs = !now.still || now.open.iter().any(|o| *o > 0.01) || d.was.open.iter().any(|o| *o > 0.01);
             let apart = mine || stirs && far < 95.0 || far < 9.0;
             // (once taken apart it stays so until one is well away)
             let apart = apart || d.apart && far < 24.0 && !now.still;
@@ -473,24 +447,19 @@ impl Yard {
                 let q = |s: u32| (l >> s & 15) as f32 / 15.0;
                 d.tell(0, "cell_light", Vector4::new(q(8), q(4), q(0), q(12)));
                 let seed = (now.dress.seed % 977) as f32 / 977.0;
-                d.tell(2, "worn", Vector4::new(now.worn[0], now.worn[1], now.worn[2], seed));
+                d.tell(1, "worn", Vector4::new(now.worn[0], now.worn[1], now.worn[2], seed));
                 let snow = (d.snow.max(0.0) + if now.still { 0.02 } else { -0.10 }).clamp(0.0, 1.0);
                 if (snow - d.snow).abs() > 0.001 {
                     d.snow = snow;
                     d.meshes().for_each(|m| m.set_instance_shader_parameter("stood", &snow.to_variant()));
                 }
             }
-            // ---- what is under it, and what comes out of it
+            // ---- what is under it, and what the oars do
             if far < 70.0 {
                 if d.beat % 8 == 2 {
                     let p = pos + q * Vec3::new(0.0, 0.0, d.dress.make.spec().axle[1] / 32.0);
-                    d.under = r.known(p.x.floor() as i32, (p.y - 0.3).floor() as i32, p.z.floor() as i32).map_or(([0.5; 3], 0.0), |s| {
-                        let b = &bloom_core::world::block::fast()[bloom_core::world::block::id(s) as usize];
-                        let c = bloom_core::world::tex::mean(b.layers[0]);
-                        ([c.0, c.1, c.2].map(|v| v as f32 / 255.0), bloom_core::life::drive::skin(s).soft)
-                    });
+                    d.loose = r.known(p.x.floor() as i32, (p.y - 0.3).floor() as i32, p.z.floor() as i32).map_or(0.0, |s| bloom_core::life::drive::skin(s).soft);
                 }
-                trail(d, dt, air, &mut self.fumes);
                 // the blades go in at the beginning of every stroke
                 let pull = now.oars[0].abs().max(now.oars[1].abs());
                 if pull > 0.2 && now.turns.floor() != d.was.turns.floor() && d.stroke != now.turns.floor() {
@@ -498,36 +467,34 @@ impl Yard {
                     self.noise.push(("oar", pos, 0.35 + 0.3 * pull));
                 }
             }
-            let [h, t, s, b] = now.lamps;
-            d.tell(1, "lamps", Vector4::new(h, t, s, b));
-            // ---- what the lamps throw on the road
-            let lit = h > 0.0 && far < 70.0;
-            if lit && d.beams.is_none() {
-                let spec = d.dress.make.spec();
-                let mut l = SpotLight3D::new_alloc();
-                l.set_color(if spec.motor() { Color::from_rgb(1.0, 0.93, 0.78) } else { Color::from_rgb(1.0, 0.76, 0.42) });
-                let (y, z) = if spec.power == Power::Motor { (0.75, -spec.half().z - 0.05) } else { (1.15, -spec.half().z * 0.8) };
-                l.set_position(Vector3::new(0.0, y, z));
-                l.set_rotation(Vector3::new(-0.10, 0.0, 0.0));
-                d.node.add_child(&l);
-                d.beams = Some(l);
+            let burns = now.lit as u8 as f32;
+            if d.lantern != burns {
+                d.lantern = burns;
+                d.meshes().for_each(|m| m.set_instance_shader_parameter("lantern", &burns.to_variant()));
             }
-            let motor = d.dress.make.spec().power == Power::Motor;
-            if let Some(l) = &mut d.beams {
+            // ---- what the lantern throws on the road
+            let lit = now.lit && far < 70.0;
+            if lit && d.beam.is_none() {
+                let mut l = SpotLight3D::new_alloc();
+                l.set_color(Color::from_rgb(1.0, 0.76, 0.42));
+                l.set_position(Vector3::new(0.0, 1.15, -d.dress.make.spec().half().z * 0.8));
+                l.set_rotation(Vector3::new(-0.10, 0.0, 0.0));
+                l.set_param(light_3d::Param::RANGE, 13.0);
+                l.set_param(light_3d::Param::SPOT_ANGLE, 62.0);
+                l.set_param(light_3d::Param::SPOT_ATTENUATION, 0.8);
+                l.set_param(light_3d::Param::ATTENUATION, 0.7);
+                d.node.add_child(&l);
+                d.beam = Some(l);
+            }
+            if let Some(l) = &mut d.beam {
                 l.set_visible(lit);
                 if lit {
-                    let full = h > 1.5;
-                    l.set_param(light_3d::Param::RANGE, if !motor { 13.0 } else if full { 48.0 } else { 30.0 });
-                    l.set_param(light_3d::Param::SPOT_ANGLE, if !motor { 62.0 } else { 36.0 });
-                    l.set_param(light_3d::Param::SPOT_ATTENUATION, 0.8);
-                    l.set_param(light_3d::Param::ATTENUATION, 0.7);
-                    // (by day nobody can tell whether they are on)
-                    l.set_param(light_3d::Param::ENERGY, if motor { 5.0 + 5.0 * full as u8 as f32 } else { 2.4 } * (0.12 + 0.88 * night));
+                    // (by day nobody can tell whether it is lit)
+                    l.set_param(light_3d::Param::ENERGY, 2.4 * (0.12 + 0.88 * night));
                     l.set_shadow(mine || far < 18.0);
                 }
             }
         }
-        self.fumes.show(dt, air.wind, parent);
     }
 
     /// How somebody in one of its seats sits at this moment.
@@ -535,9 +502,9 @@ impl Yard {
         let d = self.dolls.get(&id)?;
         let k = self.along(d);
         let mix = |a: f32, b: f32| a + (b - a) * k;
-        let (make, culture) = (d.dress.make, d.dress.culture);
-        let spec = make.spec();
-        let s = spec.seat(seat, culture);
+        let make = d.dress.make;
+        let seats = make.spec().seats;
+        let s = seats[seat.min(seats.len() - 1)];
         let (steer, turns) = (mix(d.was.steer, d.now.steer), mix(d.was.turns, d.now.turns));
         let own = if s.back { std::f32::consts::PI } else { 0.0 };
         let at = Vec3::from(s.at) + Vec3::Y * 0.5;
@@ -552,31 +519,14 @@ impl Yard {
         };
         let f = turn * Vec3::NEG_Z;
         let yaw = bloom_core::life::live::yaw_of(Vec3::new(f.x, 0.0, f.z));
-        // from the vehicle's texels into the body's
+        // from the texels of the cart into those of the body
         let here = |p: Vec3| Quat::from_rotation_y(-own) * (p - at);
-        let (stem, lean) = bloom_core::world::carts::stem_of(make);
-        let bars = |make: Make| {
-            let g = bloom_core::world::carts::grips(make);
-            [-1.0f32, 1.0].map(|q| here(stem + Quat::from_rotation_x(lean) * Quat::from_rotation_y(steer) * Vec3::new(q * (g.x + 0.8), g.y, g.z)))
-        };
+        let bars = || [-1.0f32, 1.0].map(|q| here(Vec3::from(STEM.0) + Quat::from_rotation_x(STEM.1) * Quat::from_rotation_y(steer) * Vec3::new(q * (GRIPS[0] + 0.8), GRIPS[1], GRIPS[2])));
         let (mut hands, mut feet, mut bow) = (None, None, 0.0);
         let mut stance = Stance::Sit;
         match s.how {
-            How::Wheel => {
-                if let Some((c, tilt, r)) = wheels::helm_at(make, culture) {
-                    // hand over hand: they never go further round than is comfortable
-                    let a = (steer * 3.0).clamp(-0.8, 0.8);
-                    let on = |t: f32| here(c + Quat::from_rotation_x(tilt) * Quat::from_rotation_z(a) * Vec3::new(t.sin() * r, t.cos() * r, 1.4));
-                    hands = Some(([on(-1.25), on(1.25)], 0.85));
-                }
-            }
-            How::Bars => {
-                hands = Some((bars(make), 0.9));
-                feet = Some(if make == Make::Motorbike { [Vec3::new(-6.6, 9.4, 4.0), Vec3::new(6.6, 9.4, 4.0)] } else { [Vec3::new(-3.6, 8.2, -4.0), Vec3::new(3.6, 8.2, -4.0)] }.map(here));
-                bow = if make == Make::Motorbike { 20.0 } else { 6.0 };
-            }
             How::Pedals => {
-                hands = Some((bars(make), 0.9));
+                hands = Some((bars(), 0.9));
                 let bb = Vec3::new(0.0, 10.0, 0.0);
                 let q = Quat::from_rotation_x(-turns * TAU);
                 feet = Some([-1.0f32, 1.0].map(|e| here(bb + q * Vec3::new(e * 4.8, e * 6.4, 0.0) + Vec3::new(0.0, 0.7, 1.6))));
@@ -590,9 +540,8 @@ impl Yard {
             How::Oars => {
                 let on = |i: usize| {
                     let q = if i == 0 { -1.0 } else { 1.0 };
-                    let l = bloom_core::world::carts::LOCK;
                     let (sweep, dip, _) = stroke(turns, mix(d.was.oars[i], d.now.oars[i]));
-                    here(Vec3::new(q * l[0], l[1] + 1.0, l[2]) + Quat::from_rotation_y(-q * sweep) * Quat::from_rotation_z(-q * dip) * Vec3::new(-q * (bloom_core::world::carts::LOOM[0] - 3.0), 0.0, 0.0))
+                    here(Vec3::new(q * LOCK[0], LOCK[1] + 1.0, LOCK[2]) + Quat::from_rotation_y(-q * sweep) * Quat::from_rotation_z(-q * dip) * Vec3::new(-q * (LOOM[0] - 3.0), 0.0, 0.0))
                 };
                 // (facing aft, the left oar is in the right hand)
                 hands = Some(([on(1), on(0)], 0.9));
@@ -610,7 +559,6 @@ impl Yard {
                 let lift = (mix(d.was.front, d.now.front)) * 32.0;
                 hands = Some(([Vec3::new(-9.0, 26.0 - lift, -6.5), Vec3::new(9.0, 26.0 - lift, -6.5)], 1.0));
             }
-            How::Laid => stance = Stance::Lie,
             How::Along | How::Boards => {}
         }
         Some(Perch { node: transform(pos, turn), pos, yaw, turn, stance, seat: s.h / 32.0, hands, feet, bow, how: s.how })
@@ -657,43 +605,18 @@ impl Yard {
         for d in self.dolls.values() {
             let s = &d.now;
             let far = (d.pos - ear).length();
-            if far > 90.0 || s.still && !s.running {
+            if far > 90.0 || s.still {
                 continue;
             }
             let spec = s.dress.make.spec();
             let speed = s.vel.length();
             let mut v: Vec<(&'static str, f32, f32)> = vec![];
-            if s.running && spec.power == Power::Motor {
-                let load = 0.20 + 0.30 * s.revs + 0.34 * s.gas.min(1.0);
-                v.push(match s.dress.make {
-                    _ if s.electric => ("electric", 0.45 + 1.5 * (speed / spec.top[0]).min(1.2), 0.10 + 0.34 * (speed / spec.top[0]).min(1.0) + 0.14 * s.gas),
-                    Make::Motorbike => ("engine_bike", 0.50 + 1.9 * s.revs, load * 1.25),
-                    Make::Scooter => ("engine_small", 0.62 + 1.5 * s.revs, load * 0.9),
-                    Make::Lorry | Make::FireEngine | Make::Ambulance => ("engine_big", 0.62 + 1.35 * s.revs, load * 1.3),
-                    Make::Kei => ("engine", 0.72 + 1.8 * s.revs, load * 0.8),
-                    _ => ("engine", 0.52 + 1.6 * s.revs, load),
-                });
-            }
-            if s.running && spec.power == Power::Steam {
-                v.push(("chuff", (0.45 + 1.6 * s.revs).min(2.0), 0.16 + 0.75 * s.revs));
-            }
             if speed > 0.4 {
-                let loose = d.under.1;
                 match spec.power {
-                    Power::Motor => v.push(("tyres", 0.55 + 0.032 * speed, (speed / 24.0).min(1.0) * (0.50 + 0.35 * loose))),
-                    Power::Legs => {
-                        if s.gas < 0.05 { v.push(("freewheel", (speed * 0.26).clamp(0.3, 2.2), 0.30)) }
-                        v.push(("tyres", 0.8 + 0.03 * speed, (speed / 40.0).min(0.2)));
-                    }
+                    Power::Legs => if s.go < 0.05 { v.push(("freewheel", (speed * 0.26).clamp(0.3, 2.2), 0.30)) },
                     Power::Oars => {}
-                    _ => v.push(("ironshod", 0.62 + 0.10 * speed, (speed * 0.17).min(0.85) * (1.0 - 0.6 * loose))),
+                    _ => v.push(("ironshod", 0.62 + 0.10 * speed, (speed * 0.17).min(0.85) * (1.0 - 0.6 * d.loose))),
                 }
-            }
-            if s.skid > 0.12 && spec.motor() && d.under.1 < 0.5 {
-                v.push(("skid", 0.86 + 0.02 * speed, (s.skid * 0.8).min(0.8)));
-            }
-            if s.siren {
-                v.push((if s.dress.culture == 3 && s.dress.make != Make::Cruiser { "siren_two" } else { "siren" }, 1.0, 1.1));
             }
             let loud = v.iter().map(|x| x.2).sum::<f32>() / (1.0 + far * far * 0.02);
             if loud > 0.004 {
@@ -702,65 +625,5 @@ impl Yard {
         }
         out.sort_by(|a, b| b.loud.total_cmp(&a.loud));
         out
-    }
-}
-
-/// What it leaves behind it in the air.
-fn trail(d: &mut Doll, dt: f32, air: Air, out: &mut crate::fumes::Fumes) {
-    use crate::fumes::*;
-    let s = &d.now;
-    let spec = d.dress.make.spec();
-    let (half, speed) = (spec.half(), s.vel.length());
-    let (pos, turn) = (d.pos, d.turn);
-    let at = |p: Vec3| pos + turn * p;
-    let mut due = |k: usize, rate: f32| {
-        d.owed[k] += rate * dt;
-        let n = d.owed[k].floor().min(3.0);
-        d.owed[k] = d.owed[k].fract();
-        n as usize
-    };
-    // ---- the exhaust: hardly to be seen, except when it is pushed, or cold
-    if s.running && spec.power == Power::Motor && !s.electric {
-        for _ in 0..due(0, 2.0 + 5.0 * s.gas + 7.0 * air.cold) {
-            let mut e = EXHAUST;
-            e.a *= 0.45 + 0.8 * s.gas + 1.7 * air.cold;
-            let low = Vec3::new(-half.x * 0.55, if spec.leans() { 0.34 } else { 0.25 }, half.z + 0.02);
-            out.puff(e, at(low), turn * Vec3::Z * 1.2 + s.vel * 0.35);
-        }
-    }
-    // ---- a chimney breathes with the pistons; a sick engine smokes
-    if s.running && spec.power == Power::Steam {
-        for _ in 0..due(1, 1.6 + 7.0 * s.revs) {
-            let mut e = if s.revs > 0.3 && d.beat % 3 != 0 { SMOKE } else { STEAM };
-            e.a *= 0.7 + 0.5 * s.revs;
-            out.puff(e, at(Vec3::from(bloom_core::world::carts::CHIMNEY) / 32.0), Vec3::Y * (2.2 + 2.0 * s.revs) + s.vel * 0.4);
-        }
-    } else if s.smoke > 0.02 {
-        for _ in 0..due(1, 2.0 + 9.0 * s.smoke) {
-            let mut e = if s.smoke > 0.55 { SMOKE } else { STEAM };
-            e.a *= 0.5 + 0.7 * s.smoke;
-            let front = spec.hull[0];
-            out.puff(e, at(Vec3::new(0.0, front[4] / 32.0, front[2] / 32.0 * 0.75)), Vec3::Y * 1.4 + s.vel * 0.5);
-        }
-    }
-    // ---- and the wheels
-    if spec.floats() {
-        return;
-    }
-    let (tone, loose) = d.under;
-    let slides = (s.skid - 0.12).max(0.0);
-    let wet = air.rain.max(0.0);
-    let (sort, rate) = if loose > 0.3 && wet < 0.25 {
-        (Sort { tone, ..DUST }, loose * ((speed - 2.5).max(0.0) * 0.9 + slides * 16.0))
-    } else if wet > 0.12 && speed > 4.0 {
-        (SPRAY, wet * speed * 1.1)
-    } else if slides > 0.0 && spec.motor() {
-        (RUBBER, slides * 26.0)
-    } else {
-        (DUST, 0.0)
-    };
-    for i in 0..due(2, rate.min(26.0)) {
-        let [x, z] = spec.wheel(2 + i % 2).map(|v| v / 32.0);
-        out.puff(sort, at(Vec3::new(x, 0.10, z + 0.12)), s.vel * 0.25 + Vec3::Y * 0.3);
     }
 }

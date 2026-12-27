@@ -711,8 +711,8 @@ func _photograph() -> void:
 			await _linger(0.8)
 	if args.has("street"):
 		await _by_the_road()
-	if args.has("drive"):
-		await _behind_the_wheel()
+	if args.has("ride"):
+		await _in_the_saddle()
 	if args.has("wait"):
 		# let it run: `wait=4` seconds of life
 		var g0 := Time.get_ticks_msec()
@@ -755,8 +755,8 @@ func _photograph() -> void:
 	get_tree().quit()
 
 
-## On the pavement of a street at least `street=7` metres wide, looking along it, until `traffic=3` engines
-## are to be heard or `for=40` seconds are over. `off` from the kerb, `up` from the ground, `look` to the side.
+## On the pavement of a street at least `street=7` metres wide, looking along it, until `carts=2` of them go
+## by or `for=40` seconds are over. `off` from the kerb, `up` from the ground, `look` to the side.
 func _by_the_road() -> void:
 	var way: Dictionary = world.road_near(world.player_spot(), float(args["street"]))
 	if way.is_empty():
@@ -772,18 +772,18 @@ func _by_the_road() -> void:
 		await get_tree().process_frame
 		if Time.get_ticks_msec() - t0 > 8000 and world.frame(0.0, player.cam.global_position) == 0:
 			var n := 0
-			for m in world.motors(player.cam.global_position):
+			for m in world.rolling(player.cam.global_position):
 				var p: Vector3 = m["at"]
 				if player.cam.global_position.distance_to(p) < float(args.get("near", "34")) and player.cam.is_position_in_frustum(p):
 					n += 1
-			if n >= int(args.get("traffic", "3")):
+			if n >= int(args.get("carts", "2")):
 				print(n, " of them")
 				return
 
 
-## A seat in something: `drive=city_car` (or `like` whatever people have here), `lamps`, `go=2` seconds of
-## the pedal, `chase` to see it from behind, `side=30` to look so far to the left.
-func _behind_the_wheel() -> void:
+## A seat in something: `ride=coach` (or `like` whatever people have here), `lantern`, `go=2` seconds
+## onward, `chase` to see it from behind, `side=30` to look so far to the left.
+func _in_the_saddle() -> void:
 	var way: Dictionary = world.road_near(world.player_spot(), float(args.get("wide", "5")))
 	var at: Vector3 = way.get("at", world.player_spot())
 	if not way.is_empty():
@@ -792,13 +792,13 @@ func _behind_the_wheel() -> void:
 	world.player_at(at + Vector3(0, 1, 0))
 	await _linger(2.0)
 	at = world.settle(at)
-	var make: String = String(args["drive"]).replace("_", " ")
+	var make: String = String(args["ride"]).replace("_", " ")
 	var id: int = world.loose_wheels(make, at, player.yaw, int(args.get("culture", "0")), int(args.get("tier", "2")), int(args.get("paint", "7")))
 	await _linger(1.0)
-	print("in it: ", world.climb_in(id, int(args.get("seat", "0"))), ", at ", world.wheels_near(at, "").get("at", Vector3.ZERO))
+	print("aboard: ", world.climb_in(id, int(args.get("seat", "0"))), ", at ", world.wheels_near(at, "").get("at", Vector3.ZERO))
 	await _linger(1.0)
-	if args.has("lamps"):
-		world.player_lamps(false)
+	if args.has("lantern"):
+		world.player_lantern()
 	if args.has("chase"):
 		player.third = int(args["chase"])
 	if args.has("go"):

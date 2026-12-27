@@ -156,7 +156,7 @@ pub fn scene(st: &Stage, id: Id) -> String {
     o += &format!(" You are {}.", s.status(id));
     if let Some(v) = st.get(id).and_then(|a| a.ride).and_then(|r| s.fleet.get(r.0).map(|v| (v, r.1))) {
         let with: Vec<String> = v.0.aboard().filter(|c| c.1 != id).map(|c| if c.1 == PLAYER { "the traveller".to_string() } else { s.p(c.1).given.clone() }).collect();
-        o += &format!(" You are {} a {}{}.", if v.1 == 0 { "at the wheel of" } else { "riding in" }, v.0.title(), if with.is_empty() { String::new() } else { format!(", with {}", with.join(" and ")) });
+        o += &format!(" You are {} a {}{}.", if v.1 == 0 { "driving" } else { "riding in" }, v.0.title(), if with.is_empty() { String::new() } else { format!(", with {}", with.join(" and ")) });
     }
     // ---- who is here
     let mut near: Vec<_> = st.near(at, 16.0).filter(|x| x.id != id).collect();

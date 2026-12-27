@@ -45,10 +45,7 @@ pub struct BloomWorld {
     /// something that went less than well in the making, told once
     slip: Arc<Mutex<String>>,
     pub engines: crate::herd::Engines,
-    pub yard: crate::wheels::Yard,
-    /// rain and frost where the camera is
-    wet: f32,
-    chill: f32,
+    pub yard: crate::carts::Yard,
     /// chains, link by link
     pub iron: crate::iron::Iron,
     /// the player's end of them, and the capsules
@@ -236,7 +233,7 @@ impl BloomWorld {
             let mut me: Gd<Node3D> = self.base().clone().upcast();
             self.yard.exhibit(&store, conv::g3(cam));
             for _ in 0..24 {
-                self.yard.show(dt / 24.0, conv::g3(cam), night, Default::default(), &mut me, &store, false);
+                self.yard.show(dt / 24.0, conv::g3(cam), night, &mut me, &store, false);
             }
         }
         let (Some(sim), Some(terrain)) = (self.sim.clone(), self.terrain.clone()) else { return };
@@ -289,8 +286,7 @@ impl BloomWorld {
         let night = (0.12 - self.clock.sun_height() * 1.6).clamp(0.0, 1.0);
         let frozen = cast.frozen;
         // (whoever sits in something is drawn where that is, so it goes first)
-        let air = crate::wheels::Air { wind: cast.wind, rain: self.wet, cold: self.chill };
-        self.yard.show(if frozen { 0.0 } else { dt }, conv::g3(cam), night, air, &mut me, &store, false);
+        self.yard.show(if frozen { 0.0 } else { dt }, conv::g3(cam), night, &mut me, &store, false);
         cast.show(dt, cam, look, &mut me, &terrain, &store, &self.yard);
         let you = crate::powers::trunk(self.play.pos, self.play.tall, self.play.vel);
         self.iron.show(if frozen { 0.0 } else { dt }, &self.grip.tethers, self.grip.palm, you, &cast, &mut me, &store, cast.wind);
@@ -465,22 +461,22 @@ impl BloomWorld {
         }
     }
 
-    /// Stand one of every vehicle on the ground at `at`, in rows, for the camera: `culture`, `tier`,
+    /// Stand one of each cart, bicycle and boat on the ground at `at`, in rows, for the camera: `culture`, `tier`,
     /// `make` whole names between commas, `across` how many to a row, `harm`, `load`, `night`, `turn`, `open`.
     #[func]
     fn line_up(&mut self, at: Vector3, opts: VarDictionary) -> VarArray {
         use bloom_core::life::drive::{Make, Shape};
-        use bloom_core::world::wheels::{Dress, Harm};
+        use bloom_core::world::carts::{Dress, Harm};
         let num = |k: &str, d: f32| opts.get(k).and_then(|v| v.try_to::<f64>().ok()).map_or(d, |v| v as f32);
         let only = opts.get("make").and_then(|v| v.try_to::<GString>().ok()).map(|s| s.to_string().replace('_', " ")).unwrap_or_default();
-        let (across, harm, night, seed) = (num("across", 6.0) as usize, num("harm", 0.0), num("night", 0.0), num("vary", 1.0) as u32);
+        let (across, harm, seed) = (num("across", 6.0) as usize, num("harm", 0.0), num("vary", 1.0) as u32);
         let mut v = vec![];
         let mut out = VarArray::new();
         let list: Vec<Make> = Make::ALL.iter().copied().filter(|m| only.is_empty() || only.split(',').any(|o| m.spec().name == o)).collect();
         let times = num("times", 1.0) as usize;
         for i in 0..list.len() * times {
             let make = list[i % list.len()];
-            let culture = if opts.contains_key("culture") { num("culture", 2.0) as u8 } else { match make { Make::Kei | Make::Motorbike | Make::Scooter => 3, Make::SteamWagon => 6, Make::Coach => 1, Make::Rowboat => 7, Make::HandCart | Make::Wain => 0, _ => 2 } };
+            let culture = if opts.contains_key("culture") { num("culture", 2.0) as u8 } else { match make { Make::Coach => 1, Make::Rowboat => 7, Make::Bicycle => 2, _ => 0 } };
             let tier = if opts.contains_key("tier") { num("tier", 2.0) as u8 } else { [2, 3, 1, 2, 4, 0][i % 6] };
             let (col, row) = (i % across, i / across);
             let pos = conv::g3(at) + glam::Vec3::new(col as f32 * num("gap", 4.4), 0.0, row as f32 * 7.6);
@@ -488,8 +484,7 @@ impl BloomWorld {
             let dress = Dress { make, culture, tier, seed: seed * 7919 + i as u32 * 131, harm: h, load: num("load", 0.6) };
             v.push(Shape {
                 id: 2 + i as u32 * 2, dress, pos, yaw: num("turn", 0.5), pitch: 0.0, roll: 0.0, vel: glam::Vec3::ZERO, steer: num("steer", 0.0), rolled: [0.3; 2], sag: [0.0; 4], front: 0.0,
-                open: [num("open", 0.0); 6], lamps: [night * 1.0, night * 0.45, 0.0, if num("beacon", 0.0) > 0.0 { 2.0 } else { 0.0 }], worn: [dress.rust(), num("dirt", 0.12), num("blood", 0.0)],
-                revs: 0.0, gas: 0.0, running: false, fuel: 0.7, smoke: 0.0, skid: 0.0, turns: 0.1, oars: [0.0; 2], still: true, reins: false, electric: false, siren: false, horn: false,
+                open: [num("open", 0.0); 3], lit: num("night", 0.0) > 0.0, worn: [dress.rust(), num("dirt", 0.12), num("blood", 0.0)], go: 0.0, turns: 0.1, oars: [0.0; 2], still: true, reins: false,
             });
             out.push(&vdict! { "name" => make.spec().name, "at" => conv::v3(pos) }.to_variant());
         }
@@ -596,7 +591,6 @@ impl BloomWorld {
                 s.bind_mut().set_ground(w.picture());
             }
             let l = self.pinned.unwrap_or_else(|| w.at(cam.x, cam.y, cam.z, &self.clock));
-            (self.wet, self.chill) = (if l.snowing { 0.0 } else { l.rain }, ((6.0 - l.temp) / 12.0).clamp(0.0, 1.0));
             if let Some(sim) = &self.sim {
                 *sim.climate.lock() = (l.rain, 0.3 + (17.0 - l.temp) / 22.0);
             }

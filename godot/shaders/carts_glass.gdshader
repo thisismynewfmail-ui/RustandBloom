@@ -1,7 +1,7 @@
-// Windows. From outside they have the sky in them; from inside there is the rain.
+// The windows of a coach. From outside they have the sky in them; from inside there is the rain.
 shader_type spatial;
 render_mode cull_disabled, ambient_light_disabled, specular_disabled, depth_draw_never, shadows_disabled;
-#include "res://shaders/wheels.gdshaderinc"
+#include "res://shaders/carts.gdshaderinc"
 
 void fragment() {
 	bool within = !FRONT_FACING;
@@ -17,7 +17,7 @@ void fragment() {
 	vec3 tint = dye * room_light(n) * 0.35;
 	c = mix(tint, c, a / (a + 0.16));
 	a = a + (within ? 0.03 : 0.16);
-	if (edge < 1.0) { // rubber
+	if (edge < 1.0) { // putty
 		c = vec3(0.012) + 0.02 * room_light(n);
 		a = 0.96;
 	}

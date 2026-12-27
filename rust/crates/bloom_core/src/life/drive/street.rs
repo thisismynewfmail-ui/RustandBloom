@@ -9,28 +9,32 @@ use crate::life::mind::{Errand, Goal};
 use crate::life::person::{Deed, Id, PLAYER};
 use crate::life::stage::Stage;
 use crate::time::HOUR;
-use crate::world::block::ASPHALT;
+use crate::world::block::COBBLE;
 use crate::world::chunk::Store;
 use crate::world::gen::Generator;
 use crate::world::props::Prop;
+use glam::Vec2;
 use std::sync::Arc;
 
-/// The middle of the largest place of a people, built, furnished and lived in.
+/// The largest place of a people, built, furnished and lived in, seen from above where the most
+/// carts and bicycles stand.
 fn town(culture: u8, kind: Size, hour: f32) -> Stage {
     let mut s = crate::life::society::tests::world(5);
     let land = s.land.clone();
     let p = land.history.living().filter(|p| p.culture == culture && p.kind == kind).max_by_key(|p| p.people).expect("such a place").clone();
+    let all: Vec<Vec2> = s.fleet.all.values().filter(|v| v.owner > PLAYER && s.p(v.owner).town == p.id).map(|v| Vec2::new(v.pos.x, v.pos.z)).collect();
+    let mid = all.iter().copied().max_by_key(|a| all.iter().filter(|b| (**b - *a).length() < 60.0).count()).unwrap_or(Vec2::new(p.x as f32, p.z as f32));
     let gen = Generator { map: land.map.clone(), over: Some(land.clone()) };
     let store = Arc::new(Store::default());
     for z in -4..=4 {
         for x in -4..=4 {
-            store.insert(gen.column((p.x >> 5) + x, (p.z >> 5) + z));
+            store.insert(gen.column((mid.x as i32 >> 5) + x, (mid.y as i32 >> 5) + z));
         }
     }
     let t = s.clock.t + (hour - s.clock.hour()).rem_euclid(24.0) as f64 * HOUR;
     s.advance(t);
     let mut st = Stage::new(s, store);
-    st.you.pos = Vec3::new(p.x as f32, land.level(p.x as f32, p.z as f32) + 25.0, p.z as f32);
+    st.you.pos = Vec3::new(mid.x, land.level(mid.x, mid.y) + 25.0, mid.y);
     st.you.here = true;
     st
 }
@@ -41,12 +45,12 @@ fn laid(st: &Stage) -> Vec<Prop> {
 }
 
 #[test]
-fn a_picture_of_a_car_becomes_one_car() {
-    let mut st = town(METRO, Size::Capital, 10.0);
+fn a_picture_of_a_cart_becomes_one_cart() {
+    let mut st = town(CROWN, Size::Capital, 10.0);
     let all = laid(&st);
     let kinds: std::collections::BTreeSet<u16> = all.iter().map(|q| q.kind).collect();
     println!("{} were laid down, of {} sorts", all.len(), kinds.len());
-    assert!(all.len() > 12 && kinds.len() > 1);
+    assert!(all.len() > 6 && !kinds.is_empty());
     for _ in 0..30 {
         st.tick(0.05);
     }
@@ -71,10 +75,25 @@ fn a_picture_of_a_car_becomes_one_car() {
             assert!((a.pos - b.pos).length() > 0.5, "{} and {} both stand at {}", a.title(), b.title(), a.pos);
         }
     }
+    // whatever is pulled has something to pull it, and that does not stand in a wall
+    let mut r = crate::world::chunk::Reader::new(&st.store);
+    let (mut teams, mut walled) = (0, vec![]);
+    for v in placed.iter().filter(|v| v.spec().team > 0) {
+        assert_eq!(v.team.len(), v.spec().team, "{} at {}", v.title(), v.pos);
+        teams += 1;
+        for b in v.team.iter().filter_map(|b| st.beast(*b)) {
+            let (x, y, z) = (b.pos.x.floor() as i32, (b.pos.y + 1.1).floor() as i32, b.pos.z.floor() as i32);
+            if !crate::world::block::passable(r.get(x, y, z)) {
+                walled.push(b.pos.round());
+            }
+        }
+    }
+    println!("{} stand about, {teams} of them behind a beast", placed.len());
+    assert!(teams > 0 && walled.is_empty(), "in the walls: {walled:?}");
     // take one away and break another up; write it all down, and open it again
     let (gone, moved) = (here[0].id, here[1].id);
     let v = st.soc.fleet.get_mut(moved).expect("it is there");
-    (v.pos, v.touched, v.fuel) = (v.pos + Vec3::new(7.0, 0.0, 3.0), true, 0.37);
+    (v.pos, v.touched, v.dirt) = (v.pos + Vec3::new(7.0, 0.0, 3.0), true, 0.37);
     let at = v.pos;
     st.soc.fleet.scrap(gone);
     let n = st.soc.fleet.all.len();
@@ -82,7 +101,7 @@ fn a_picture_of_a_car_becomes_one_car() {
     let mut f = Fleet::restore(serde_json::from_str(&text).expect("read"));
     assert_eq!(f.all.len(), n);
     let v = f.get(moved).expect("still there");
-    assert!((v.pos - at).length() < 0.01 && (v.fuel - 0.37).abs() < 1e-4);
+    assert!((v.pos - at).length() < 0.01 && (v.dirt - 0.37).abs() < 1e-4);
     // the ground is laid out afresh, with the same pictures on it: nobody is fooled twice
     let q = here[1];
     assert_eq!(f.wake(q, &st.soc.land, &st.soc.people, &st.soc.lots, &st.soc.clock), Some(moved));
@@ -92,15 +111,29 @@ fn a_picture_of_a_car_becomes_one_car() {
 }
 
 #[test]
-fn somebody_drives_there_and_gets_out() {
-    let mut st = town(METRO, Size::Capital, 10.0);
+fn somebody_rides_there_and_gets_off() {
+    gets_there(METRO, Power::Legs, 40.0);
+}
+#[test]
+fn somebody_drives_there_behind_a_horse() {
+    gets_there(CROWN, Power::Beast, 60.0);
+}
+fn gets_there(culture: u8, power: Power, least: f32) {
+    let mut st = town(culture, Size::Capital, 10.0);
     st.tick(0.05);
-    // somebody with a car by the kerb, and somewhere to go that is worth it
+    // somebody with one of them by the kerb, and somewhere to go that is worth it
     let c = st.you.pos;
-    let mine: Vec<(Vid, Id)> = st.soc.fleet.all.values().filter(|v| v.owner > PLAYER && v.spec().motor() && v.crew == [0; 6] && (v.pos.x - c.x).hypot(v.pos.z - c.z) < 60.0).map(|v| (v.id, v.owner)).collect();
+    let mine: Vec<(Vid, Id)> = st.soc.fleet.all.values().filter(|v| v.owner > PLAYER && v.spec().power == power && v.crew == [0; 6] && (v.pos.x - c.x).hypot(v.pos.z - c.z) < 60.0).map(|v| (v.id, v.owner)).collect();
     let lots = st.soc.land.towns[st.soc.land.town_at(c.x as i32, c.z as i32).expect("in it").place as usize].lots.len() as u16;
     let place = st.soc.land.town_at(c.x as i32, c.z as i32).expect("in it").place;
     let mut plan = None;
+    let talk = std::env::var("TALK").is_ok();
+    if talk {
+        println!("{} in sight of {c:.0}, {} of them to be had", st.soc.fleet.near.len(), mine.len());
+        for v in st.soc.fleet.near.iter().filter_map(|i| st.soc.fleet.get(*i)) {
+            println!("   {} of {} at {:.0}, crew {:?}, placed {}", v.title(), v.owner, v.pos, v.crew, v.placed);
+        }
+    }
     'found: for (vid, who) in mine {
         let v = st.soc.fleet.get(vid).expect("listed");
         if !st.soc.fit_to_drive(who, v.make) || st.soc.fleet.trips.contains_key(&who) {
@@ -110,16 +143,26 @@ fn somebody_drives_there_and_gets_out() {
         for l in 0..lots {
             let to = st.soc.entry((place, l));
             let far = (to[0] - from.x).hypot(to[2] - from.z);
-            if (90.0..150.0).contains(&far) && (to[0] - c.x).hypot(to[2] - c.z) < 95.0 && st.soc.land.stands((place, l)) {
+            if (90.0..170.0).contains(&far) && (to[0] - c.x).hypot(to[2] - c.z) < 95.0 && st.soc.land.stands((place, l)) {
+                // (whoever is out of sight does not ride off in front of whoever is looking: so, in sight)
                 st.soc.p_mut(who).at = from.into();
-                if st.soc.ride(who, from.into(), to, Goal::Shop, false).is_some_and(|r| r.1.id == vid) {
+                let new = st.soc.live.insert(who);
+                let ok = st.soc.ride(who, from.into(), to, Goal::Shop, false).is_some_and(|r| r.1.id == vid);
+                if talk && !ok {
+                    let way = st.soc.way(vid, to).map(|w| (road::by_road(&w.0), (w.1.0.x - to[0]).hypot(w.1.0.z - to[2])));
+                    println!("   {vid} of {who} to {l}, {far:.0} m off: by road, and then on foot {way:.0?}");
+                }
+                if new {
+                    st.soc.live.remove(&who);
+                }
+                if ok {
                     plan = Some((vid, who, l, to));
                     break 'found;
                 }
             }
         }
     }
-    let (vid, who, l, to) = plan.expect("nobody with a car has anywhere to go");
+    let (vid, who, l, to) = plan.expect("nobody who has one has anywhere to go");
     let v = st.soc.fleet.get(vid).expect("listed");
     let (from, title) = (v.pos, v.title());
     // beside it, about to leave
@@ -128,7 +171,7 @@ fn somebody_drives_there_and_gets_out() {
     if let Some(i) = st.at.remove(&who) {
         st.live[i] = None;
     }
-    // (in sight, or the car would not be theirs to take: somebody is looking at it)
+    // (in sight, or it would not be theirs to take: somebody is looking at it)
     st.soc.live.insert(who);
     let now = st.soc.clock.t;
     let arrive = now + st.soc.journey(who, at.into(), to, Goal::Shop, false);
@@ -155,7 +198,7 @@ fn somebody_drives_there_and_gets_out() {
             let a = v.and_then(|v| v.auto.as_ref());
             println!("{:5.1} at {:.1} v {:.1} {:?} corner {:?} of {:?}", i as f32 * 0.05, was, v.map_or(0.0, |v| v.m.speed()), a.map(|a| (a.why, a.limit)), a.map(|a| a.i), a.map(|a| a.line.iter().skip(a.i).take(6).map(|l| l.0.round()).collect::<Vec<_>>()));
         }
-        if drove > 40.0 && a.ride.is_none() && (a.pos.x - to[0]).hypot(a.pos.z - to[2]) < 9.0 {
+        if drove > least && a.ride.is_none() && (a.pos.x - to[0]).hypot(a.pos.z - to[2]) < 9.0 {
             done = true;
             println!("{} went {drove:.0} m in the {title} in {:.0} s, at most {:.0} km/h", st.soc.p(who).name(), i as f32 * 0.05, top * 3.6);
             break;
@@ -165,17 +208,17 @@ fn somebody_drives_there_and_gets_out() {
     }
     assert!(done, "{drove:.0} m driven, at {was}, and it was to be {to:?}");
     let v = st.soc.fleet.get(vid).expect("still there");
-    assert!((v.pos - from).length() > 40.0 && v.crew[0] == 0 && (v.pos.x - to[0]).hypot(v.pos.z - to[2]) < 75.0, "it stands at {}", v.pos);
-    assert!(v.fuel < 1.0 && v.touched);
+    assert!((v.pos - from).length() > least * 0.8 && v.crew[0] == 0 && (v.pos.x - to[0]).hypot(v.pos.z - to[2]) < 75.0, "it stands at {}", v.pos);
+    assert!(v.far > least && v.touched && v.team.len() == v.spec().team);
 }
 
 /// A road on a plain, and some of the people of the world standing on it.
 fn road_with(n: usize, at: impl Fn(usize) -> (Vec3, f32)) -> (Stage, Vec<Id>) {
-    let store: Store = super::tests::yard(ASPHALT, |_, _| vec![]);
+    let store: Store = super::tests::yard(COBBLE, |_, _| vec![]);
     let mut st = Stage::new(crate::life::society::tests::world(5), Arc::new(store));
     st.you.pos = Vec3::new(0.5, 89.0, -10.0);
     st.you.here = true;
-    // somebody has to be at the wheel
+    // somebody has to have the reins
     let me = (20..6000).find(|i| st.soc.p(*i).alive() && st.soc.p(*i).adult(&st.soc.clock) && !st.soc.p(*i).role.law()).expect("somebody");
     let me = crate::life::person::Person { id: PLAYER, ties: vec![], memory: Default::default(), ..st.soc.p(me).clone() };
     st.soc.people[PLAYER as usize] = me;
@@ -195,15 +238,14 @@ fn road_with(n: usize, at: impl Fn(usize) -> (Vec3, f32)) -> (Stage, Vec<Id>) {
 }
 fn drives_down_it(st: &mut Stage, make: Make, z: f32, speed: f32) -> Vid {
     let id = st.soc.fleet.number();
-    let mut v = Vehicle::new(id, make, METRO, 2, 7, Vec3::new(0.5, 64.0, z), 0.0);
-    (v.owner, v.touched, v.fuel) = (PLAYER, true, 1.0);
+    let mut v = Vehicle::new(id, make, CROWN, 2, 7, Vec3::new(0.5, 64.0, z), 0.0);
+    (v.owner, v.touched) = (PLAYER, true);
     st.soc.fleet.put(v);
     st.tick(0.05);
     st.take_seat(PLAYER, id, 0);
-    st.you.drive = Some(Want { gas: 1.0, ..Default::default() });
+    st.you.drive = Some(Want { go: 1.0, ..Default::default() });
     let v = st.soc.fleet.get_mut(id).expect("just made");
     v.m.vel = Vec3::new(0.0, 0.0, -speed);
-    v.on = true;
     id
 }
 
@@ -211,7 +253,7 @@ fn drives_down_it(st: &mut Stage, make: Make, z: f32, speed: f32) -> Vid {
 fn whoever_is_run_over_is_hurt_and_somebody_saw_it() {
     // four abreast with their backs to it, and two on the pavement looking on
     let (mut st, who) = road_with(6, |i| if i < 4 { (Vec3::new(-0.9 + i as f32 * 0.9, 64.0, -30.0), 0.0) } else { (Vec3::new(if i == 4 { 6.5 } else { -6.0 }, 64.0, -27.0), if i == 4 { 1.57 } else { -1.57 }) });
-    let id = drives_down_it(&mut st, Make::Estate, -20.0, 18.0);
+    let id = drives_down_it(&mut st, Make::Coach, -22.0, 7.0);
     let before: Vec<f32> = who.iter().map(|i| st.soc.p(*i).body.health()).collect();
     let mut loud = false;
     for k in 0..80 {
@@ -220,7 +262,7 @@ fn whoever_is_run_over_is_hurt_and_somebody_saw_it() {
             let v = st.soc.fleet.get(id).expect("there it is");
             println!("{:.1} {:.1} {:?}", v.pos, v.m.vel, who.iter().filter_map(|i| st.get(*i)).map(|a| (a.pos * 10.0).round() / 10.0).collect::<Vec<_>>());
         }
-        loud |= st.events.iter().any(|e| matches!(e, crate::life::stage::Event::Sound { name: "crash", .. }));
+        loud |= st.events.iter().any(|e| matches!(e, crate::life::stage::Event::Sound { name: "bump", .. }));
         st.events.clear();
     }
     let hurt: Vec<Id> = who[..4].iter().zip(&before).filter(|(i, b)| st.soc.p(**i).body.health() < **b - 4.0 || !st.soc.p(**i).alive()).map(|(i, _)| *i).collect();
@@ -239,8 +281,8 @@ fn people_get_out_of_the_way_when_they_can() {
     // it comes from afar, slowly, and they are looking at it
     let mut struck = 0;
     let (mut st, who) = road_with(5, |i| (Vec3::new(-1.2 + i as f32 * 0.7, 64.0, -60.0 - i as f32 * 4.0), std::f32::consts::PI));
-    drives_down_it(&mut st, Make::City, 10.0, 8.0);
-    st.you.drive = Some(Want { gas: 0.25, ..Default::default() });
+    drives_down_it(&mut st, Make::Coach, 0.0, 5.0);
+    st.you.drive = Some(Want { go: 0.5, ..Default::default() });
     let before: Vec<f32> = who.iter().map(|i| st.soc.p(*i).body.health()).collect();
     for _ in 0..20 * 12 {
         st.tick(0.05);
@@ -253,81 +295,12 @@ fn people_get_out_of_the_way_when_they_can() {
 }
 
 #[test]
-fn no_child_is_let_near_an_engine() {
-    let mut s = crate::life::society::tests::world(5);
-    let kids: Vec<Id> = s.people.iter().filter(|p| p.id > PLAYER && p.alive() && !p.adult(&s.clock)).map(|p| p.id).collect();
-    assert!(kids.len() > 100);
-    for id in &kids {
-        for m in Make::ALL.iter().filter(|m| m.spec().motor()) {
-            assert!(!s.fit_to_drive(*id, *m), "{} at {} in a {}", s.p(*id).name(), s.p(*id).age(&s.clock), m.spec().name);
-        }
-    }
-    // not even in one of their own
-    let id = kids[7];
-    let (k, at) = (s.fleet.number(), Vec3::from(s.p(id).at));
-    let mut v = Vehicle::new(k, Make::City, METRO, 2, 7, at, 0.0);
-    v.owner = id;
-    s.fleet.put(v);
-    let to = [at.x + 150.0, at.y, at.z];
-    assert!(s.ride(id, at.into(), to, Goal::Play, false).is_none_or(|r| r.1.id != k));
-    // nor the player, before that birthday
-    let (mut st, _) = road_with(0, |_| (Vec3::ZERO, 0.0));
-    let now = st.soc.clock.t;
-    st.soc.p_mut(PLAYER).born = now - 15.0 * st.soc.clock.year_days() as f64 * crate::time::DAY;
-    let id = st.soc.fleet.number();
-    let mut v = Vehicle::new(id, Make::City, METRO, 2, 7, Vec3::new(0.5, 64.0, 0.0), 0.0);
-    v.owner = PLAYER;
-    st.soc.fleet.put(v);
-    st.tick(0.05);
-    st.you.eye = Vec3::new(-2.0, 65.5, 0.0);
-    let _ = st.with_vehicle(crate::life::hands::Verb::Board, id, Side::Seat(0));
-    assert!(st.ridden().is_none());
-}
-
-#[test]
-fn an_ambulance_comes() {
-    let mut s = crate::life::society::tests::world(5);
-    let home = s.fleet.all.values().filter(|v| v.make == Make::Ambulance).find_map(|v| v.house).expect("somebody has one");
-    let t = s.clock.t + (11.0 - s.clock.hour()).rem_euclid(24.0) as f64 * HOUR;
-    s.advance(t);
-    let who = s.people.iter().filter(|p| p.id > PLAYER && p.alive() && p.town == home.0 && p.adult(&s.clock) && p.post.is_none_or(|w| (w.town, w.lot) != home)).map(|p| p.id).collect::<Vec<_>>();
-    let by = *who.iter().find(|i| s.p(**i).bag.count(crate::life::item::HANDSET) > 0).expect("somebody with a handset");
-    // hurt, and a long way from the hospital
-    let door = Vec3::from(s.entry(home));
-    let hurt = *who.iter().filter(|i| **i != by && (Vec3::from(s.whereabouts(**i)) - door).length() > 170.0).min_by(|a, b| (Vec3::from(s.whereabouts(**a)) - door).length().total_cmp(&(Vec3::from(s.whereabouts(**b)) - door).length())).expect("somebody else");
-    let med = s.p_mut(hurt).pheno().med.clone();
-    let mut r = crate::rng::Rng::new(4);
-    for _ in 0..3 {
-        s.p_mut(hurt).body.strike(crate::life::med::Part::Chest, crate::life::item::How::Edge, 30.0, 0.0, &med, &mut r);
-    }
-    let bad = s.p(hurt).body.plight();
-    assert!(bad > 0.05, "a scratch: {bad}");
-    let at = s.whereabouts(hurt);
-    let medic = s.ring_medic(by, hurt, at).expect("nobody comes");
-    assert!(s.errands[medic as usize].as_ref().is_some_and(|e| e.haste && e.with == hurt));
-    let rides = s.fleet.trips.get(&medic).map(|t| s.fleet.get(t.id).map(|v| v.make));
-    println!("{} the {} comes in {rides:?}, {:.0} min", s.p(medic).name(), s.p(medic).role.title(), s.fleet.calls[0].due - s.clock.t);
-    assert_eq!(rides, Some(Some(Make::Ambulance)));
-    assert!(s.ring_medic(by, hurt, at).is_none(), "one is enough");
-    let due = s.fleet.calls[0].due;
-    s.drop_errand(hurt);
-    s.p_mut(hurt).at = at;
-    s.set(hurt, Errand { goal: Goal::Rest, lot: None, spot: u16::MAX, with: 0, set_out: s.clock.t, arrive: s.clock.t, until: due + HOUR, from: at, to: at, why: "cannot get up".into(), task: 0, haste: false });
-    while s.clock.t < due + 0.2 * HOUR {
-        let t = s.clock.t + 2.0;
-        s.advance(t);
-    }
-    assert!(s.fleet.calls.is_empty(), "still under way");
-    assert!(s.p(medic).memory.iter().chain(s.p(hurt).memory.iter()).any(|m| m.act == Deed::Healed && m.to == hurt), "nobody was looked after");
-}
-
-#[test]
-fn a_hundred_parked_cost_nothing() {
+fn a_hundred_at_rest_cost_nothing() {
     let (mut st, _) = road_with(0, |_| (Vec3::ZERO, 0.0));
     let all: Vec<Make> = Make::ALL.iter().copied().filter(|m| !m.spec().floats()).collect();
     for i in 0..100 {
         let id = st.soc.fleet.number();
-        let mut v = Vehicle::new(id, all[i % all.len()], METRO, (i % 5) as u8, i as u32, Vec3::new((i % 10) as f32 * 7.0 - 31.0, 64.0, (i / 10) as f32 * 8.0 - 50.0), 0.3 * i as f32);
+        let mut v = Vehicle::new(id, all[i % all.len()], CROWN, (i % 5) as u8, i as u32, Vec3::new((i % 10) as f32 * 11.0 - 49.0, 64.0, (i / 10) as f32 * 11.0 - 60.0), 0.3 * i as f32);
         v.touched = true;
         st.soc.fleet.put(v);
     }
@@ -338,6 +311,6 @@ fn a_hundred_parked_cost_nothing() {
     // (half of the steps, and the quicker half: the machine this is tried on has other things to do)
     let mut v: Vec<f32> = (0..200).map(|_| { st.tick(0.05); st.laps.now[9] }).collect();
     v.sort_by(f32::total_cmp);
-    println!("a hundred parked: {:.4} ms a step, {:.3} at worst", v[100], v[199]);
+    println!("a hundred at rest: {:.4} ms a step, {:.3} at worst", v[100], v[199]);
     assert!(v[100] < 0.4, "{} ms a step for standing about", v[100]);
 }

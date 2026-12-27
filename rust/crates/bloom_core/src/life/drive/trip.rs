@@ -1,12 +1,13 @@
 //! Journeys nobody is watching: sums instead of wheels.
 //!
 //! Whoever owns something to ride in and has far to go walks to it, takes the road and walks the
-//! rest, and is there that much sooner. Out of sight this is a `Trip`: when they pull out, when they
-//! get there, how many metres of fuel it costs, and which kerb the vehicle stands at afterwards. The
-//! moment somebody could see it, `chauffeur.rs` does the same journey in earnest.
+//! rest, and is there that much sooner. Out of sight this is a `Trip`: when they set off, when they
+//! get there, how many metres it is, and which kerb the thing stands at afterwards. The moment
+//! somebody could see it, `driver.rs` does the same journey in earnest.
 
 use super::*;
 use crate::civ::style::*;
+use crate::civ::town::{LOT, WALL_T};
 use crate::life::live::yaw_of;
 use crate::life::mind::Goal;
 use crate::life::person::{Id, Role, PLAYER};
@@ -50,18 +51,15 @@ pub fn worth(m: Make) -> f32 {
     match s.power {
         Power::Legs => 38.0,
         Power::Hands => 25.0,
-        Power::Beast | Power::Steam => 90.0,
+        Power::Beast => 90.0,
         Power::Oars => f32::MAX,
-        Power::Motor if s.leans() => 50.0,
-        Power::Motor => 62.0,
     }
 }
 
 /// How fast it is reckoned to get about a town.
-pub fn cruise(m: Make) -> f32 {
+pub fn pace_of(m: Make) -> f32 {
     let s = m.spec();
     match s.power {
-        Power::Motor => s.top[0].min(7.5),
         Power::Hands => 1.3,
         Power::Beast => 3.4,
         _ => s.top[0] * 0.62,
@@ -69,7 +67,7 @@ pub fn cruise(m: Make) -> f32 {
 }
 
 impl Trip {
-    /// Where whoever makes it is: afoot, at the wheel, afoot again.
+    /// Where whoever makes it is: afoot, driving, afoot again.
     pub fn whereabouts(&self, now: f64) -> [f32; 3] {
         let go = |a: [f32; 3], b: [f32; 3], t0: f64, t1: f64| {
             let k = ((now - t0) / (t1 - t0).max(0.01)).clamp(0.0, 1.0) as f32;
@@ -129,7 +127,7 @@ impl Society {
         let (at, f) = t.at(self.clock.t);
         let town = land.town_at(at.x as i32, at.y as i32).map(|t| t.place);
         let full = self.fleet.about(at, 60.0, t.id);
-        let long = self.fleet.get(t.id).map_or(2.0, |v| v.spec().half().z);
+        let long = self.fleet.get(t.id).map_or(2.0, |v| v.spec().fore());
         let slot = town.and_then(|n| self.fleet.roads(&land, n).kerbs(at, 50.0).into_iter().find(|s| Fleet::room(&full, s.at, long)));
         let (p, d) = slot.map_or((at, f), |s| (s.at, s.dir));
         if let Some(v) = self.fleet.get_mut(t.id) {
@@ -148,23 +146,29 @@ impl Society {
     /// What somebody has that could be asked for: it stands not far from where they are.
     pub fn lendable(&self, id: Id) -> Option<&'static str> {
         let at = Vec3::from(self.whereabouts(id));
-        self.fleet.of(id).iter().filter_map(|v| self.fleet.get(*v)).find(|v| (v.pos - at).length() < 90.0 && v.crew == [0; 6] && v.lent.is_none() && v.runs_dry()).map(|v| v.spec().name)
+        self.fleet.of(id).iter().filter_map(|v| self.fleet.get(*v)).find(|v| (v.pos - at).length() < 90.0 && v.crew == [0; 6] && v.lent.is_none() && v.roadworthy()).map(|v| v.spec().name)
+    }
+
+    /// Could it be got onto the road as it stands? Not from behind a house, nor from the third floor
+    /// of one.
+    fn ready(&self, v: &Vehicle) -> bool {
+        let (x, z) = (v.pos.x.floor() as i32, v.pos.z.floor() as i32);
+        v.roadworthy() && v.crew == [0; 6] && self.land.map_at(x, z).is_none_or(|t| !matches!(t.tile_at(x, z), LOT | WALL_T)) && (v.pos.y - self.land.level(v.pos.x, v.pos.z)).abs() < 1.6
     }
 
     /// How far somebody thinks nothing of going, metres.
     pub(crate) fn reach(&self, id: Id) -> f32 {
         let at = Vec3::from(self.p(id).at);
-        self.fleet.of(id).iter().filter_map(|v| self.fleet.get(*v)).filter(|v| (v.pos - at).length() < 70.0 && v.runs_dry()).map(|v| match v.spec().power { Power::Motor => 340.0, Power::Legs => 210.0, _ => 130.0 }).fold(130.0, f32::max)
+        self.fleet.of(id).iter().filter_map(|v| self.fleet.get(*v)).filter(|v| (v.pos - at).length() < 70.0 && self.ready(v)).map(|v| match v.spec().power { Power::Legs => 210.0, _ => 130.0 }).fold(130.0, f32::max)
     }
 
-    /// Whoever earns their bread at the wheel is out on a round as often as not: a fare across town,
-    /// a parcel, something that has to be fetched.
+    /// Whoever carries things for a living and has a bicycle is out on a round as often as not: a
+    /// parcel, a letter, something that has to be fetched.
     pub(crate) fn round(&mut self, id: Id) -> Option<(u16, u16)> {
         let p = self.p(id);
-        let (town, at, post) = (p.town, p.at, p.post.map(|w| (w.town, w.lot)));
-        let trade = matches!(p.role, Role::Courier | Role::Porter | Role::Mechanic | Role::Trader);
-        let mine = self.fleet.of(id).iter().chain(post.filter(|_| trade).map_or(&[][..], |h| self.fleet.house(h)).iter());
-        let ok = mine.filter_map(|v| self.fleet.get(*v)).any(|v| (v.make == Make::Taxi || trade && v.spec().motor()) && v.crew == [0; 6] && v.runs_dry() && apart(v.pos.into(), at) < 70.0);
+        let (town, at) = (p.town, p.at);
+        let trade = matches!(p.role, Role::Courier | Role::Porter | Role::Trader);
+        let ok = trade && self.fleet.of(id).iter().filter_map(|v| self.fleet.get(*v)).any(|v| v.make == Make::Bicycle && self.ready(v) && apart(v.pos.into(), at) < 70.0);
         if !ok || !self.rng.chance(0.8) {
             return None;
         }
@@ -179,13 +183,12 @@ impl Society {
         None
     }
 
-    /// Old enough, awake enough and in one piece. Nobody under eighteen is let near an engine.
+    /// Old enough, awake enough and in one piece.
     pub fn fit_to_drive(&self, id: Id, make: Make) -> bool {
         let p = self.p(id);
         let age = p.age(&self.clock);
-        let s = make.spec();
         let legs = p.body.legs();
-        p.alive() && p.role != Role::Stock && legs[0].min(legs[1]) > 0.4 && (!s.grown || p.adult(&self.clock)) && age >= 8.0 && (age < 80.0 || !s.grown) && p.body.health() > 45.0 && p.body.drunk < 0.35
+        p.alive() && p.role != Role::Stock && legs[0].min(legs[1]) > 0.4 && age >= if make == Make::Bicycle { 8.0 } else { 12.0 } && p.body.health() > 45.0 && p.body.drunk < 0.35
     }
 
     /// Is there something to ride in for this journey, and does it pay? How long it takes, all told.
@@ -194,12 +197,10 @@ impl Society {
         if far < 25.0 || id <= PLAYER || self.fleet.all.is_empty() || matches!(g, Goal::Explore | Goal::Captive) {
             return None;
         }
-        // on duty and in a hurry they take what the house has; otherwise their own
+        // at work they take what the house has; otherwise their own
         let p = self.p(id);
         let post = p.post.map(|w| (w.town, w.lot));
-        let duty = matches!(p.role, Role::Guard | Role::Captain) && (haste || g == Goal::Guard) || matches!(p.role, Role::Medic | Role::Nurse | Role::Firefighter) && haste || matches!(p.role, Role::Courier | Role::Mechanic | Role::Porter) && g == Goal::Work;
-        // and what was taken out has to be brought back
-        let duty = duty || g == Goal::Work && matches!(p.role, Role::Guard | Role::Captain | Role::Medic | Role::Nurse | Role::Firefighter) && post.is_some_and(|h| self.fleet.house(h).iter().filter_map(|v| self.fleet.get(*v)).any(|v| (v.pos - v.spot.0).length() > 40.0 && apart(v.pos.into(), at) < 60.0));
+        let duty = matches!(g, Goal::Work | Goal::Trade);
         let mut have: Vec<Vid> = self.fleet.of(id).to_vec();
         if p.partner != 0 {
             have.extend(self.fleet.of(p.partner));
@@ -211,11 +212,11 @@ impl Society {
         for vid in have {
             let Some(v) = self.fleet.get(vid) else { continue };
             let make = v.make;
-            if far < worth(make) || !v.runs_dry() || v.crew != [0; 6] || self.fleet.trips.values().any(|t| t.id == vid) || !self.may_drive(id, v) {
+            if far < worth(make) || !self.ready(v) || self.fleet.trips.values().any(|t| t.id == vid) || !self.may_drive(id, v) {
                 continue;
             }
             // carts go to work and to market, not to the tavern
-            if matches!(make.spec().power, Power::Hands | Power::Beast | Power::Steam) && !matches!(make, Make::Coach) && !matches!(g, Goal::Work | Goal::Trade | Goal::Shop | Goal::Build) {
+            if matches!(make.spec().power, Power::Hands | Power::Beast) && !matches!(make, Make::Coach) && !matches!(g, Goal::Work | Goal::Trade | Goal::Shop | Goal::Build) {
                 continue;
             }
             // whoever can be seen gets into it in front of whoever is looking
@@ -224,26 +225,24 @@ impl Society {
             }
             let from = [v.pos.x, v.pos.y, v.pos.z];
             let walk1 = apart(at, from);
-            let need = if haste && v.house.is_some() { 0.5 } else { 1.0 };
             if walk1 > 70.0 || walk1 > far * 0.5 {
                 continue;
             }
             let Some((line, (end, yaw))) = self.way(vid, to) else { continue };
             let walk2 = apart([end.x, end.y, end.z], to);
             let (long, secs) = road::by_road(&line);
-            let top = cruise(make) * if haste { 1.5 } else { 1.0 };
+            let top = pace_of(make) * if haste { 1.5 } else { 1.0 };
             let secs = secs.max(long / top.max(0.5));
             let pace = self.pace as f64;
             let foot = |d: f32| (d * 1.25 / 1.4) as f64 * pace * if haste { 0.45 } else { 1.0 };
             let (a, b, c) = (foot(walk1) + 5.0 * pace, secs as f64 * pace, foot(walk2) + 2.0 * pace);
             let all = a + b + c;
-            // (and what is in the van is half the reason for sending it)
-            if all * need > foot(far) * 0.92 {
+            if all > foot(far) * 0.92 {
                 continue;
             }
-            if best.as_ref().is_none_or(|q| all * need < q.0) {
+            if best.as_ref().is_none_or(|q| all < q.0) {
                 let now = self.clock.t;
-                best = Some((all * need, Trip { id: vid, from: (Vec3::from(from), self.fleet.get(vid)?.yaw), to: (end, yaw), out: now + a, due: now + a + b, far: long, feet: [at, to], set_out: now, arrive: now + all, gone: false, line: Some(Arc::new(line)) }));
+                best = Some((all, Trip { id: vid, from: (Vec3::from(from), self.fleet.get(vid)?.yaw), to: (end, yaw), out: now + a, due: now + a + b, far: long, feet: [at, to], set_out: now, arrive: now + all, gone: false, line: Some(Arc::new(line)) }));
             }
         }
         best
@@ -264,7 +263,7 @@ impl Society {
                 let net = self.fleet.roads(&land, a);
                 let small = self.fleet.get(vid)?.spec().leans();
                 let full = self.fleet.about(door, 74.0, vid);
-                let long = self.fleet.get(vid)?.spec().half().z;
+                let long = self.fleet.get(vid)?.spec().fore();
                 for s in net.kerbs(door, if small { 40.0 } else { 62.0 }) {
                     if !Fleet::room(&full, s.at, long) {
                         continue;
@@ -285,7 +284,7 @@ impl Society {
             line.extend(mid[from..=till].iter().map(|p| (*p, 6.0)));
             let came = (mid[till] - mid[till.max(1) - 1]).normalize_or(Vec2::NEG_Y);
             let full = self.fleet.about(door, 82.0, vid);
-            let long = self.fleet.get(vid)?.spec().half().z;
+            let long = self.fleet.get(vid)?.spec().fore();
             for s in last.kerbs(door, 70.0) {
                 if !Fleet::room(&full, s.at, long) {
                     continue;
@@ -312,7 +311,6 @@ impl Society {
 
     /// Whatever has got somewhere since last time stands there now. Once in a while is enough.
     pub fn roll_on(&mut self) {
-        self.attend();
         let now = self.clock.t;
         let land = self.land.clone();
         let mut over = vec![];
@@ -349,7 +347,7 @@ impl Society {
                     q.gone = true;
                 }
                 if let Some(v) = self.fleet.get_mut(t.id) {
-                    (v.touched, v.on, v.news) = (true, true, true);
+                    (v.touched, v.news) = (true, true);
                 }
             }
             if t.gone {
@@ -387,8 +385,8 @@ impl Society {
         }
     }
 
-    /// Once a night: fetched home, filled up, washed and mended, as far as the money goes.
-    pub(crate) fn garage_night(&mut self) {
+    /// Once a night: fetched home, washed and mended, as far as the money goes.
+    pub(crate) fn carts_home(&mut self) {
         let land = self.land.clone();
         let ids: Vec<Vid> = self.fleet.all.iter().filter(|(_, v)| v.touched && v.crew == [0; 6]).map(|(k, _)| *k).collect();
         for id in ids {
@@ -396,39 +394,34 @@ impl Society {
                 continue;
             }
             let Some(v) = self.fleet.get(id) else { continue };
-            let (owner, house, far, motor, tier) = (v.owner, v.house, (v.pos - v.spot.0).length(), v.spec().motor(), v.tier);
+            let (owner, house, far, tier) = (v.owner, v.house, (v.pos - v.spot.0).length(), v.tier);
             if owner == PLAYER || v.thief == PLAYER {
                 continue;
             }
             // rain and a cloth
-            let need = 1.0 - v.fuel;
             let hurt = v.harm;
-            let bill = if motor { need * 9.0 } else { 0.0 };
             let wreck = hurt.works * 40.0 + (hurt.front + hurt.rear + hurt.left + hurt.right) * 14.0 + (hurt.glass.count_ones() + hurt.lamps.count_ones()) as f32 * 3.0;
             let purse = if owner > PLAYER && self.p(owner).alive() { self.p(owner).coins } else if house.is_some() { 1000.0 } else { 0.0 };
             let town = land.town_at(v.pos.x as i32, v.pos.z as i32).map(|t| t.place);
-            let fill = need > 0.35 && purse > bill * 1.5;
             let mend = wreck > 1.0 && purse > wreck * 2.2 && tier > 0;
             let home = far > 14.0 && !self.fleet.stands(Vec2::new(v.spot.0.x, v.spot.0.z), 5.6, id);
             let seen = home && self.fleet.eye.is_some_and(|e| (e - self.fleet.all[&id].spot.0).length() < 115.0);
-            let cost = if fill { bill } else { 0.0 } + if mend { wreck } else { 0.0 };
-            if cost > 0.0 {
+            if mend {
                 if owner > PLAYER {
-                    self.p_mut(owner).coins -= cost;
+                    self.p_mut(owner).coins -= wreck;
                 }
-                // the town's garage has it, or the smith
+                // the machine shop has it, or the smith
                 if let Some(t) = town {
                     let shop = land.towns[t as usize].lots.iter().position(|l| l.order.arch == if matches!(land.towns[t as usize].culture, METRO | KURO) { crate::civ::arch::GARAGE } else { crate::civ::arch::SMITHY });
                     match shop.and_then(|l| self.lots.get_mut(&(t, l as u16))) {
-                        Some(f) => { f.coins += cost; f.took += cost }
-                        None => self.towns[t as usize].treasury += cost,
+                        Some(f) => { f.coins += wreck; f.took += wreck }
+                        None => self.towns[t as usize].treasury += wreck,
                     }
                 }
             }
             if let Some(v) = self.fleet.get_mut(id) {
                 v.dirt = (v.dirt * if tier >= 2 { 0.4 } else { 0.85 }).max(0.03);
                 v.blood *= 0.3;
-                if fill { v.fuel = 0.96 }
                 if mend { v.harm = Default::default() }
                 if home && !seen {
                     (v.pos, v.yaw) = v.spot;
@@ -453,16 +446,11 @@ impl Vehicle {
     /// It has come so many metres and stands still.
     pub fn arrive(&mut self, far: f32) {
         self.far += far;
-        self.burn(far);
         self.dirt = (self.dirt + far * 0.00004).min(1.0);
-        (self.on, self.lit, self.m, self.placed, self.news, self.touched) = (false, false, Motion::default(), false, true, true);
-    }
-    /// Fuel for so many metres.
-    pub fn burn(&mut self, far: f32) {
-        self.fuel = (self.fuel - self.spec().thirst * far * 0.001).max(0.0);
+        (self.lit, self.m, self.placed, self.news, self.touched) = (false, Motion::default(), false, true, true);
     }
     /// The same as `runs`, for a cart whose horse nobody has had to think of yet.
-    pub fn runs_dry(&self) -> bool {
-        self.harm.works < 0.9 && !self.down && !(self.spec().motor() && self.fuel < 0.03)
+    pub fn roadworthy(&self) -> bool {
+        self.harm.works < 0.9 && !self.down
     }
 }

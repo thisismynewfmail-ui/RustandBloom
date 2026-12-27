@@ -1,6 +1,6 @@
-//! Watch the traffic of a settlement without drawing it: who drives where, what stops them, and
-//! what is run into.
-//! `cargo run --example traffic -- [seed] [culture] [kind] [minutes] [hour]`, `TRACE=<vehicle>` for
+//! Watch the streets of a settlement without drawing them: who drives, rides or pushes something
+//! where, what stops them, and what is run into.
+//! `cargo run --example roads -- [seed] [culture] [kind] [minutes] [hour]`, `TRACE=<vehicle>` for
 //! one of them step by step, `AT=<dx>,<dz>` to stand somewhere else than in the middle.
 use bloom_core::civ::history::{History, Kind as Size, NOW};
 use bloom_core::civ::land::Land;
@@ -15,7 +15,7 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let arg = |i: usize, d: &str| a.get(i).cloned().unwrap_or(d.into());
     let seed: u64 = arg(1, "5").parse().unwrap_or(5);
-    let culture: u8 = arg(2, "3").parse().unwrap_or(3);
+    let culture: u8 = arg(2, "1").parse().unwrap_or(1);
     let kind = match arg(3, "capital").as_str() { "capital" => Size::Capital, "town" => Size::Town, "hamlet" => Size::Hamlet, _ => Size::Village };
     let mins: f32 = arg(4, "4").parse().unwrap_or(4.0);
     let m = Arc::new(Map::generate(seed));
@@ -90,11 +90,11 @@ fn main() {
         }
         for e in std::mem::take(&mut st.events) {
             match e {
-                Event::Sound { name, at, .. } if matches!(name, "crash" | "bump" | "horn" | "horn_low" | "beep" | "bikebell" | "cardoor" | "start" | "whirr" | "stall" | "skid") => {
+                Event::Sound { name, at, loud } if matches!(name, "bump" | "bikebell") => {
                     *sounds.entry(name).or_default() += 1;
-                    if name == "crash" {
+                    if name == "bump" && loud > 0.5 {
                         let v = st.soc.fleet.near.iter().filter_map(|v| st.soc.fleet.get(*v)).min_by(|a, b| (a.pos - at).length_squared().total_cmp(&(b.pos - at).length_squared()));
-                        println!("{:6.1} CRASH at {at:.1}: {:?}", st.time, v.map(|v| (v.id, v.title(), v.auto.as_ref().map(|a| (a.why, a.haste)), v.m.vel, v.harm)));
+                        println!("{:6.1} HARD at {at:.1}: {:?}", st.time, v.map(|v| (v.id, v.title(), v.auto.as_ref().map(|a| (a.why, a.haste)), v.m.vel, v.harm)));
                     }
                 }
                 Event::Strike { who, .. } => {

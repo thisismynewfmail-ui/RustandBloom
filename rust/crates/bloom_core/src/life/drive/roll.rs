@@ -1,8 +1,8 @@
 //! The yard on the stage: everything with wheels that somebody might see, twenty times a second.
 //!
 //! A vehicle at rest is a box in the ground (`Column::guests`) and costs nothing. One that moves is
-//! stepped by `motion.rs`; here is what comes of it: dents, broken lamps, people thrown aside, the
-//! ones who saw it, fuel, noise, and where everybody inside has got to.
+//! stepped by `motion.rs`; here is what comes of it: dents, broken lanterns, people thrown aside, the
+//! ones who saw it, noise, and where everybody aboard has got to.
 
 use super::*;
 use crate::anim::clip::Act;
@@ -92,15 +92,7 @@ impl Stage {
         }
         for q in fresh {
             let soc = &mut self.soc;
-            if let Some(id) = soc.fleet.wake(&q, &soc.land, &soc.people, &soc.lots, &soc.clock) {
-                let v = soc.fleet.get(id).expect("just woken");
-                if v.owner > PLAYER && v.spec().motor() {
-                    let (who, k) = (v.owner, v.keys());
-                    if !soc.p(who).bag.iter().any(|s| s.id == k.id && s.data == id) {
-                        let _ = soc.p_mut(who).bag.add(k);
-                    }
-                }
-            }
+            soc.fleet.wake(&q, &soc.land, &soc.people, &soc.lots, &soc.clock);
         }
         // ---- who is near. (What the sums are driving is not to be seen until somebody drives it)
         let away: rustc_hash::FxHashSet<Vid> = self.soc.fleet.trips.values().filter(|t| t.gone).map(|t| t.id).collect();
@@ -153,7 +145,6 @@ impl Stage {
         v.told.clear();
         v.placed = false;
         v.m = Motion::default();
-        v.on = false;
         let team = std::mem::take(&mut v.team);
         self.herd.retain(|b| !team.contains(&b.id) || b.owner == PLAYER);
     }
@@ -188,7 +179,7 @@ impl Stage {
         // as laid down; a step to and fro; something smaller; and last, somewhere close by
         let mut tries = vec![make];
         if !touched {
-            tries.extend(match make.spec().power { Power::Motor if !make.spec().leans() => &[Make::City, Make::Kei, Make::Scooter][..], Power::Motor => &[Make::Scooter, Make::Bicycle], Power::Beast | Power::Steam => &[Make::HandCart], _ => &[] });
+            tries.extend(match make.spec().power { Power::Beast => &[Make::Wain, Make::HandCart][..], Power::Hands => &[Make::Bicycle], _ => &[] });
         }
         'made: for m in tries {
             for (a, b) in [(0.0, 0.0), (0.6, 0.0), (-0.6, 0.0), (0.0, 0.35), (0.0, -0.35), (1.3, 0.0), (-1.3, 0.0), (0.0, 0.8), (0.0, -0.8), (2.2, 0.0), (-2.2, 0.0)] {
@@ -290,7 +281,7 @@ impl Stage {
             self.yard_t = 0.5;
             self.yard();
         }
-        // two at a time, so that nobody driving into a town is held up by what is parked there; but
+        // two at a time, so that nobody driving into a town is held up by what stands there; but
         // all of them before anybody has looked
         for _ in 0..if self.time < 1.0 { 400 } else { 2 } {
             let Some(id) = self.soc.fleet.due.pop() else { break };
@@ -303,7 +294,7 @@ impl Stage {
         if self.soc.fleet.mine.is_some() && (!self.soc.p(PLAYER).alive() || !self.you.here) {
             self.unseat_you();
         }
-        let ids: Vec<Vid> = self.soc.fleet.near.iter().copied().filter(|id| self.soc.fleet.get(*id).is_some_and(|v| v.placed && (!v.m.asleep || v.crew != [0; 6] || v.open != v.ajar || v.horn > 0.0 || v.back_t > 0.0))).collect();
+        let ids: Vec<Vid> = self.soc.fleet.near.iter().copied().filter(|id| self.soc.fleet.get(*id).is_some_and(|v| v.placed && (!v.m.asleep || v.crew != [0; 6] || v.open != v.ajar || v.bell > 0.0 || v.back_t > 0.0))).collect();
         if ids.is_empty() {
             return;
         }
@@ -315,11 +306,11 @@ impl Stage {
             for (o, a) in v.open.iter_mut().zip(&v.ajar) {
                 *o += (*a - *o).clamp(-dt * 2.6, dt * 2.6);
             }
-            v.horn = (v.horn - dt).max(0.0);
+            v.bell = (v.bell - dt).max(0.0);
             if v.back_t > 0.0 {
                 v.back_t -= dt;
                 if v.back_t <= 0.0 {
-                    v.ajar[4] = 0.0;
+                    v.ajar[2] = 0.0;
                 }
                 v.news = true;
             }
@@ -331,23 +322,22 @@ impl Stage {
                 if c > PLAYER && self.get(c).is_none_or(|a| a.ride.is_none_or(|r| r.0 != id)) {
                     v.crew[i] = 0;
                     if i == 0 {
-                        (v.auto, v.on, v.beacon, v.blink) = (None, false, false, 0);
+                        v.auto = None;
                     }
                 }
             }
             // ---- hands and feet
             let who = v.crew[0];
             v.want = match who {
-                0 => Want { hand: !v.spec().floats(), ..Default::default() },
-                PLAYER => self.you.drive.unwrap_or(Want { hand: true, ..Default::default() }),
-                _ => self.chauffeur(&mut v, dt),
+                0 => Want { hold: !v.spec().floats(), ..Default::default() },
+                PLAYER => self.you.drive.unwrap_or(Want { hold: true, ..Default::default() }),
+                _ => self.drives(&mut v, dt),
             };
             if who != 0 && !self.soc.p(who).body.conscious() {
                 // nobody is driving any more, whoever is in the seat
-                v.want = Want { gas: 0.0, turn: v.want.turn * 0.5, hand: false };
+                v.want = Want { go: 0.0, turn: v.want.turn * 0.5, hold: false };
             }
-            self.ignition(&mut v, dt);
-            if v.m.asleep && (v.want.gas != 0.0 || v.auto.is_some()) {
+            if v.m.asleep && (v.want.go != 0.0 || v.auto.is_some()) {
                 guest(&store, id, &v.told, &[]);
                 v.told.clear();
                 v.m.asleep = false;
@@ -372,37 +362,23 @@ impl Stage {
                 let far = (p.pos - was.pos).length();
                 v.far += far;
                 v.touched |= far > 0.01;
-                if v.on {
-                    v.burn(far * (0.6 + 0.7 * v.want.gas.abs()) + dt * 0.5);
-                }
                 self.muddy(&mut v, far, sky);
                 self.crunch(&mut v, bangs);
                 self.lead(&mut v, dt);
                 self.crowd(&mut v, dt);
-                if v.m.wade > 0.85 && !v.spec().floats() && v.harm.works < 1.0 {
-                    v.harm.works = (v.harm.works + dt * 0.5).min(1.0);
-                    if v.harm.works >= 1.0 {
-                        self.events.push(Event::Sound { name: "stall", at: v.pos, loud: 0.8 });
-                    }
-                }
                 let speed = v.m.speed();
                 if speed > 1.2 {
+                    // (its horses are there before it is)
                     let o = v.other();
-                    self.sweeps.push(Sweep { id, at: o.mid, dir: o.vel.normalize_or(o.fwd), half: o.half, speed, y: v.pos.y });
+                    let nose = if v.team.is_empty() { 0.0 } else { (v.spec().fore() - v.spec().half().z).max(0.0) * 0.5 };
+                    self.sweeps.push(Sweep { id, at: o.mid + o.fwd * nose, dir: o.vel.normalize_or(o.fwd), half: o.half + Vec2::Y * nose, speed, y: v.pos.y });
                 }
-                if v.horn > 0.0 && speed < 2.7 {
-                    // whoever is being hooted at had better not wait to find out
+                if v.bell > 0.0 && speed < 2.7 {
+                    // whoever is being rung at had better not wait to find out
                     let o = v.other();
                     self.sweeps.push(Sweep { id, at: o.mid, dir: o.fwd, half: o.half, speed: 3.0, y: v.pos.y });
                 }
                 v.news = true;
-            }
-            if v.on && v.fuel <= 0.0 && v.spec().motor() {
-                v.on = false;
-                self.events.push(Event::Sound { name: "stall", at: v.pos, loud: 0.7 });
-                if who == PLAYER {
-                    self.events.push(Event::Toast(if v.electric() { "The battery is flat." } else { "Not a drop left in the tank." }.into()));
-                }
             }
             self.seats(&v);
             let done = v.m.rest > 0.7 && v.crew[0] == 0 && !v.spec().floats() && v.auto.is_none();
@@ -413,33 +389,6 @@ impl Stage {
         }
         self.lie = lie;
         self.scatter();
-    }
-
-    /// Turn the key when somebody means to go, and off again when they have gone.
-    fn ignition(&mut self, v: &mut Vehicle, _dt: f32) {
-        if !v.spec().motor() {
-            return;
-        }
-        let who = v.crew[0];
-        let runs = v.runs() && !v.down && who != 0;
-        if !v.on && runs && v.want.gas != 0.0 {
-            v.on = true;
-            let name = if v.electric() { "whirr" } else if v.spec().power == Power::Steam { "steam" } else { "start" };
-            self.events.push(Event::Sound { name, at: v.pos + Vec3::Y * 0.7, loud: 0.7 });
-            v.lit |= self.soc.clock.is_night() && who != PLAYER;
-        } else if !runs && !v.on && v.want.gas.abs() > 0.3 && who == PLAYER && v.hush <= 0.0 {
-            // it turns over, and that is all
-            v.hush = 1.6;
-            self.events.push(Event::Sound { name: "cough", at: v.pos + Vec3::Y * 0.7, loud: 0.6 });
-            let why = if v.down { "It is lying on its side." } else if v.fuel <= 0.0 { if v.electric() { "The battery is flat." } else if v.spec().power == Power::Steam { "The fire is out. It wants coal." } else { "The tank is empty." } } else { "Something in it is broken past starting." };
-            self.events.push(Event::Toast(why.into()));
-        } else if v.on && who == 0 {
-            v.on = false;
-        }
-        if v.on && (v.harm.works >= 0.95) {
-            v.on = false;
-            self.events.push(Event::Sound { name: "stall", at: v.pos, loud: 0.8 });
-        }
     }
 
     /// What the team can do just now.
@@ -486,7 +435,7 @@ impl Stage {
                 a.vel = v.m.vel;
                 a.stance = Stance::Stand;
             } else if a.stance != Stance::Down {
-                a.stance = if seat.how == How::Laid { Stance::Lie } else { Stance::Sit };
+                a.stance = Stance::Sit;
             }
         }
     }
@@ -529,13 +478,13 @@ impl Stage {
         let at = match worst { Bang::Wall { at, .. } | Bang::Other { at, .. } => at, _ => v.pos };
         if speed > 1.6 && v.hush <= 0.0 {
             v.hush = 0.25;
-            self.events.push(Event::Sound { name: if speed > 5.0 { "crash" } else { "bump" }, at, loud: (speed * 0.12).clamp(0.25, 1.6) });
+            self.events.push(Event::Sound { name: "bump", at, loud: (speed * 0.12).clamp(0.25, 1.6) });
             self.noises.push(Noise { at, loud: 5.0 + speed * 2.4, by: if by != 0 { by } else { v.owner }, dire: speed > 7.0, plea: Plea::None });
         }
         if speed < 2.4 {
             return;
         }
-        let k = ((speed - 2.2) / 15.0).clamp(0.0, 1.0).powf(1.25) * if v.spec().mass > 3000.0 { 0.55 } else { 1.0 };
+        let k = ((speed - 2.2) / 15.0).clamp(0.0, 1.0).powf(1.25);
         match worst {
             Bang::Ground { .. } => {
                 v.harm.works = (v.harm.works + k * 0.8).min(1.0);
@@ -543,9 +492,6 @@ impl Stage {
             }
             Bang::Wall { n, .. } => v.dent(n.dot(r), n.dot(f), k, speed),
             Bang::Other { push, .. } => { let n = -push.normalize_or_zero(); v.dent(n.dot(r), n.dot(f), k, speed) }
-        }
-        if speed > 5.0 {
-            self.events.push(Event::Spark { at });
         }
         // ---- and to whoever is inside
         let open = v.spec().leans() || matches!(v.spec().power, Power::Beast | Power::Hands);
@@ -564,7 +510,7 @@ impl Stage {
             }
             if speed > 7.0 {
                 let harm = (speed - 6.0) * if open { 2.4 } else { 1.6 };
-                self.bruise(who, 0, 0.72, harm, Vec3::new(f.x, 0.0, f.y), "a crash");
+                self.bruise(who, 0, 0.72, harm, Vec3::new(f.x, 0.0, f.y), "a fall from a cart");
             }
         }
     }
@@ -606,7 +552,8 @@ impl Stage {
 
     /// People and beasts it has reached: shouldered aside if it is slow, thrown if it is not.
     fn crowd(&mut self, v: &mut Vehicle, _dt: f32) {
-        let reach = v.spec().half().z + 1.6;
+        let team: Vec<(Vec2, Vec2)> = (0..v.team.len()).map(|i| { let (q, yaw) = v.yoke(i); (Vec2::new(q.x, q.z), heading(yaw)) }).collect();
+        let reach = if team.is_empty() { v.spec().half().z } else { v.spec().fore() } + 1.6;
         let speed = v.m.speed();
         let o = v.other();
         let by = v.crew[0];
@@ -620,7 +567,15 @@ impl Stage {
             if riding {
                 continue;
             }
-            let (far, n) = v.outside(at);
+            let (mut far, mut n) = v.outside(at);
+            // whoever is in front of it has the horses to deal with first
+            let mut hoof = false;
+            for (q, f) in &team {
+                let (d, m) = beside(Vec2::new(at.x, at.z) - *q, *f, Vec2::new(0.36, 1.2));
+                if d < far {
+                    (far, n, hoof) = (d, m, true);
+                }
+            }
             if far > wide {
                 continue;
             }
@@ -629,7 +584,7 @@ impl Stage {
             let into = u.dot(n);
             let out = Vec3::new(n.x, 0.0, n.y);
             if into < 3.3 || speed < 2.4 {
-                // a shove with the wing
+                // a shove with the side of it
                 if id == PLAYER {
                     continue; // (they see to that themselves)
                 }
@@ -644,11 +599,12 @@ impl Stage {
                 continue;
             }
             // ---- struck
-            let heavy = (v.spec().mass / 900.0).clamp(0.12, 1.6);
+            let heavy = if hoof { 0.55 } else { (v.spec().mass / 900.0).clamp(0.12, 1.6) };
+            let how = if hoof { "the hooves of a team" } else { "the wheels of a cart" };
             let dir = (out * 0.45 + v.m.vel.normalize_or_zero()).normalize_or(out);
             let harm = ((into - 1.6).powf(1.55) * 1.35 * heavy.powf(0.6)).min(160.0);
             let fling = dir * into * (0.45 + 0.35 * heavy.min(1.0)) + Vec3::Y * (1.2 + into * 0.24).min(5.0);
-            self.events.push(Event::Sound { name: "crash", at: at + Vec3::Y * 0.8, loud: (into * 0.07).clamp(0.2, 1.0) });
+            self.events.push(Event::Sound { name: "bump", at: at + Vec3::Y * 0.8, loud: (into * 0.07).clamp(0.2, 1.0) });
             if is_beast(id) {
                 let dead = self.hurt_beast(id, by, harm, dir);
                 if let Some(b) = self.beast_mut(id) {
@@ -657,13 +613,13 @@ impl Stage {
                 }
                 v.blood = (v.blood + 0.12 + 0.2 * dead as u8 as f32).min(1.0);
             } else {
-                // legs first, then the bonnet, then the road
-                self.bruise(id, by, 0.28, harm * 0.45, dir, "the wheels of a car");
+                // legs first, then the shafts, then the road
+                self.bruise(id, by, 0.28, harm * 0.45, dir, how);
                 if into > 4.5 {
-                    self.bruise(id, by, 0.62, harm * 0.40, dir, "the wheels of a car");
+                    self.bruise(id, by, 0.62, harm * 0.40, dir, how);
                 }
                 if into > 7.0 {
-                    self.bruise(id, by, 0.93, harm * 0.35, dir, "the wheels of a car");
+                    self.bruise(id, by, 0.93, harm * 0.35, dir, how);
                     self.events.push(Event::Blood { at: at + Vec3::Y * 0.9, dir, amount: (into * 0.07).min(1.4) });
                 }
                 if id == PLAYER {
@@ -677,9 +633,11 @@ impl Stage {
                 }
                 v.blood = (v.blood + (into * 0.035).min(0.4)).min(1.0);
             }
-            // it is not good for the car either
+            // it is not good for the cart either
             let f = o.fwd;
-            v.dent(-n.dot(road::right(f)), -n.dot(f), (into / 40.0 * if is_beast(id) { 2.0 } else { 0.7 }).min(0.3), into * 0.5);
+            if !hoof {
+                v.dent(-n.dot(road::right(f)), -n.dot(f), (into / 40.0 * if is_beast(id) { 2.0 } else { 0.7 }).min(0.3), into * 0.5);
+            }
             let slow = 1.0 - (70.0 / (v.spec().mass + 70.0)).min(0.6) * 0.8;
             v.m.vel *= slow;
             if v.spec().leans() && into > 5.0 {
@@ -735,13 +693,11 @@ impl Stage {
             let p = Vec2::new(a.pos.x, a.pos.z);
             let Some((s, t, side)) = list.iter().filter(|s| (s.y - a.pos.y).abs() < 2.5 && s.speed > 2.6).find_map(|s| s.meets(p).filter(|(t, x)| *t < 1.5 && x.abs() < s.half.x + 0.55).map(|(t, x)| (*s, t, x))) else { continue };
             let who = a.id;
-            // with one's back to it there is only the sound of it to go by, and that comes late; a
-            // battery makes hardly any
+            // with one's back to it there is only the sound of it to go by, and that comes late
             let to = Vec3::new(s.at.x - p.x, 0.0, s.at.y - p.y).normalize_or_zero();
             let behind = dir_of(a.yaw).dot(to) < -0.15;
             if behind {
-                let quiet = self.soc.fleet.get(s.id).is_some_and(|v| v.electric() || !v.spec().motor()) as u8 as f32;
-                if t > 0.9 * (1.0 + 8.0 / s.speed.max(3.0)) * hash01(who as u64 ^ 0xEA2, &[(now * 0.4) as i64]) * (1.0 - 0.3 * quiet) {
+                if t > 0.9 * (1.0 + 8.0 / s.speed.max(3.0)) * hash01(who as u64 ^ 0xEA2, &[(now * 0.4) as i64]) {
                     continue;
                 }
             }
@@ -749,7 +705,7 @@ impl Stage {
             let q = self.soc.p(who);
             let age = q.age(&self.soc.clock);
             let r = hash01(who as u64 ^ 0xD0D6E, &[(now * 0.7) as i64]);
-            // a car can be heard; not by everybody, and not in time by everybody
+            // a cart can be heard; not by everybody, and not in time by everybody
             let slow = (age - 60.0).max(0.0) * 0.012 + q.body.drunk * 0.6 + (1.0 - q.body.gait()) * 0.4 + if age < 7.0 { 0.25 } else { 0.0 };
             let aware = r > 0.05 + slow * 0.5;
             let freeze = hash01(who as u64 ^ 0xF2EE, &[(now * 0.7) as i64]) < 0.07 + 0.16 * (ph.temper.neuro.max(0.0)) + slow * 0.3;
@@ -785,7 +741,7 @@ impl Stage {
     }
 
     /// Is something about to go by, right where somebody is about to step?
-    pub(in crate::life) fn traffic(&self, at: Vec3, step: Vec3) -> bool {
+    pub(in crate::life) fn passing(&self, at: Vec3, step: Vec3) -> bool {
         let p = Vec2::new(at.x, at.z);
         let n = p + Vec2::new(step.x, step.z).normalize_or_zero() * 0.9;
         self.sweeps.iter().any(|s| {
@@ -836,13 +792,11 @@ impl Vehicle {
         if z < -0.55 {
             up(&mut h.front, k);
             up(&mut h.works, k * 0.62);
-            if k > 0.10 && bit(1) < 0.4 + k { h.lamps |= if x > 0.0 { 1 } else { 2 } }
-            if k > 0.30 { h.lamps |= 3 }
+            if k > 0.30 || k > 0.10 && bit(1) < 0.4 + k { h.lamps = 1 }
             if k > 0.28 && bit(2) < k + 0.35 { h.glass |= 1 }
         } else if z > 0.55 {
             up(&mut h.rear, k);
             up(&mut h.works, k * 0.15);
-            if k > 0.10 && bit(3) < 0.5 + k { h.lamps |= if x > 0.0 { 4 } else { 8 } }
             if k > 0.28 && bit(4) < k + 0.3 { h.glass |= 2 }
         } else if x > 0.0 {
             up(&mut h.left, k);

@@ -498,7 +498,7 @@ pub fn meant(t: &str) -> Option<Ask> {
     Some(match () {
         _ if has(&["bye", "goodbye", "farewell", "see you", "i must go", "i have to go"]) => Ask::Bye,
         _ if has(&["what do you sell", "your wares", "for sale", "show me what you have", "shop"]) => Ask::Wares,
-        _ if has(&["borrow your car", "borrow the car", "lend me your car", "take your car", "your keys", "borrow your bicycle", "borrow your cart", "borrow your boat"]) => Ask::Borrow,
+        _ if has(&["borrow", "lend me"]) && has(&["bicycle", "cart", "coach", "boat"]) => Ask::Borrow,
         _ if has(&["trade", "buy", "sell", "barter"]) => Ask::Trade,
         _ if has(&["heal me", "i'm hurt", "i am hurt", "doctor", "bandage", "stitch me"]) => Ask::Heal,
         _ if has(&["a room", "a bed", "the night", "somewhere to sleep"]) => Ask::Rest,
@@ -552,7 +552,7 @@ pub struct Parley {
     pub kept: usize,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub enum Upshot { OpenTrade, Follow, Unfollow, StandDown, Attack, Healed, Rent(f32), Hired, Wed, Paid(f32), Kiss, Leave, Date, TakenOn, /** the keys, for a day */ Lend }
+pub enum Upshot { OpenTrade, Follow, Unfollow, StandDown, Attack, Healed, Rent(f32), Hired, Wed, Paid(f32), Kiss, Leave, Date, TakenOn, /** what they ride, for a day */ Lend }
 
 fn odds(s: &Society, who: Id, base: f32, k: Skill, lean: f32) -> f32 {
     let t = s.p(who).tie(PLAYER).copied().unwrap_or(Tie::new(PLAYER, 0.0));
@@ -802,7 +802,7 @@ impl Parley {
             }
             Ask::Job if won => { self.acts.push(Upshot::Hired); "Can you start now? Good. Don't touch anything until I show you.".into() }
             Ask::Job => "I've barely enough for myself. Try me in a month.".into(),
-            Ask::Borrow if won => { self.acts.push(Upshot::Lend); feel(s, 0.02, 0.02); "Bring it back tomorrow. With something in the tank, and no new holes in it.".into() }
+            Ask::Borrow if won => { self.acts.push(Upshot::Lend); feel(s, 0.02, 0.02); "Bring it back tomorrow. All of it, and no new holes in it.".into() }
             Ask::Borrow => { feel(s, -0.01, -0.02); "You'd get the loan of my teeth first.".into() }
             Ask::Join if won => { self.acts.push(Upshot::Follow); feel(s, 0.05, 0.05); "Let me get my coat. No. Never mind the coat.".into() }
             Ask::Join => say(s, Topic::Refuse, r),

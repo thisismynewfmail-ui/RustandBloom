@@ -1,13 +1,12 @@
-//! Driving, as the scripts see it: what hands and feet do at the wheel, what the dashboard says, what
-//! there is to hear, and a look under the bonnet of whatever stands nearest.
+//! Riding, driving and rowing, as the scripts see them: what hands and feet do, what there is to
+//! hear, and all there is to know about whatever stands nearest.
 
 use crate::conv;
 use crate::world::BloomWorld;
 use bloom_core::life::drive::{lane, make_of, right, Make, Power, Side, Vehicle, Vid};
 use bloom_core::life::hands::Verb;
-use bloom_core::life::live::{dir_of, yaw_of};
+use bloom_core::life::live::yaw_of;
 use bloom_core::life::person::PLAYER;
-use bloom_core::world::wheels;
 use glam::{Vec2, Vec3};
 use godot::prelude::*;
 
@@ -16,8 +15,6 @@ const LEAP: f32 = 7.0;
 
 fn sort(p: Power) -> &'static str {
     match p {
-        Power::Motor => "motor",
-        Power::Steam => "steam",
         Power::Legs => "legs",
         Power::Hands => "hands",
         Power::Beast => "beast",
@@ -35,20 +32,20 @@ impl BloomWorld {
             self.yard.carry(if still { 0.0 } else { dt });
         }
     }
-    /// Hands and feet of whoever is at the wheel. A key is down or it is up; a foot is not, and
-    /// neither is a wheel.
+    /// Hands and feet of whoever has the reins, the bars or the oars. A key is down or it is up; a
+    /// hand is not.
     #[func]
-    fn player_drive(&mut self, dt: f32, gas: f32, turn: f32, hand: bool) {
+    fn player_drive(&mut self, dt: f32, go: f32, turn: f32, hold: bool) {
         let v = self.play.ride.and_then(|r| self.yard.shape(r.0)).map_or(0.0, |s| s.vel.length());
         let q = &mut self.play.drive;
         let to = |a: f32, b: f32, up: f32, down: f32| {
             let r = if b == 0.0 || a * b < 0.0 { down } else { up };
             a + (b - a).clamp(-r * dt, r * dt)
         };
-        q.0 = to(q.0, gas.clamp(-1.0, 1.0), if gas < 0.0 { 4.5 } else { 2.6 }, 6.0);
-        // the faster it goes the more carefully the wheel is turned
+        q.0 = to(q.0, go.clamp(-1.0, 1.0), if go < 0.0 { 4.5 } else { 2.6 }, 6.0);
+        // the faster it goes the more carefully it is turned
         q.1 = to(q.1, turn.clamp(-1.0, 1.0), 3.4 / (1.0 + v * 0.055), 4.6);
-        q.2 = hand;
+        q.2 = hold;
     }
 
     /// Out. Says where one stands then, or why not.
@@ -59,7 +56,7 @@ impl BloomWorld {
         if speed > LEAP {
             return vdict! { "say" => "Not at this speed." };
         }
-        let Some(at) = sim.stage.lock().you_out() else { return vdict! { "say" => "There is no room to get out here." } };
+        let Some(at) = sim.stage.lock().you_out() else { return vdict! { "say" => "There is no room to get down here." } };
         let q = &mut self.play;
         (q.ride, q.left) = (None, 0.4);
         q.pos = at;
@@ -69,50 +66,44 @@ impl BloomWorld {
         vdict! { "out" => conv::v3(at) }
     }
     #[func]
-    fn player_horn(&self) {
-        self.stage(|st| st.your_horn());
+    fn player_bell(&self) {
+        self.stage(|st| st.your_bell());
     }
-    /// The lamps, or the blue one on the roof. Something to say about it, now and then.
+    /// The lantern, lit or put out. Something to say about it, now and then.
     #[func]
-    fn player_lamps(&self, beacon: bool) -> GString {
-        self.stage(|st| st.your_lamps(beacon)).flatten().unwrap_or_default().into()
+    fn player_lantern(&self) -> GString {
+        self.stage(|st| st.your_lantern()).flatten().unwrap_or_default().into()
     }
 
-    /// What the dashboard says, and what the eye behind needs to know.
+    /// What one sits in, or walks in front of: nothing on foot. The lengths are for the eye behind.
     #[func]
-    fn dash(&self) -> VarDictionary {
+    fn aboard(&self) -> VarDictionary {
         let Some((id, seat)) = self.play.ride else { return VarDictionary::new() };
         let Some(s) = self.yard.shape(id) else { return VarDictionary::new() };
-        let make = s.dress.make;
-        let spec = make.spec();
-        let h = s.dress.harm;
-        let team = spec.beasts().map_or(0.0, |b| (-b[2] / 32.0 - spec.half().z).max(0.0));
+        let spec = s.dress.make.spec();
         vdict! {
-            "id" => id as i64, "name" => spec.name, "sort" => sort(spec.power), "seat" => seat as i64, "speed" => s.vel.length() * 3.6, "back" => s.vel.dot(dir_of(s.yaw)) < -0.3, "top" => spec.top[0] * 3.6 * 1.12,
-            "fuel" => s.fuel, "electric" => s.electric, "running" => s.running, "revs" => s.revs, "front" => h.front, "rear" => h.rear, "left" => h.left, "right" => h.right, "works" => h.works,
-            "lit" => s.lamps[0] > 0.0, "beacon" => s.siren, "bells" => matches!(make, Make::Cruiser | Make::Ambulance | Make::FireEngine), "hand" => self.play.drive.2 && seat == 0,
-            "plate" => if spec.motor() { wheels::plate(s.dress.culture, s.dress.seed) } else { String::new() }.as_str(), "blink" => s.lamps[2] as i64, "skid" => s.skid, "leans" => spec.leans(),
-            "wide" => spec.half().x * 2.0, "tall" => spec.half().y, "long" => spec.half().z * 2.0 + team,
+            "id" => id as i64, "name" => spec.name, "sort" => sort(spec.power), "seat" => seat as i64, "speed" => s.vel.length(), "top" => spec.top[0], "lit" => s.lit, "leans" => spec.leans(),
+            "tall" => spec.half().y, "long" => spec.half().z + spec.fore(),
         }
     }
 
     /// The middle of what one sits in, on screen: for the eye behind it.
     #[func]
-    fn dash_mid(&self) -> Vector3 {
+    fn aboard_at(&self) -> Vector3 {
         self.play.ride.and_then(|r| self.yard.stands(r.0)).map_or(conv::v3(self.play.pos), conv::v3)
     }
 
     /// Everything on wheels that can be heard from here, loudest first, and each of its sounds:
     /// which, at what pitch, how loud.
     #[func]
-    fn motors(&self, ear: Vector3) -> VarArray {
+    fn rolling(&self, ear: Vector3) -> VarArray {
         let mine = self.play.ride.map_or(0, |r| r.0);
         self.yard
             .heard(conv::g3(ear))
             .into_iter()
             .take(9)
             .map(|h| {
-                // from inside it is all round one, and dull
+                // (what one sits on one hears less of)
                 let mine = h.id == mine;
                 let v: VarArray = h.v.iter().map(|(n, p, l)| varray![*n, *p, *l * if mine { 0.42 } else { 1.0 }].to_variant()).collect();
                 vdict! { "id" => h.id as i64, "at" => conv::v3(h.at), "sounds" => &v }.to_variant()
@@ -120,13 +111,13 @@ impl BloomWorld {
             .collect()
     }
 
-    /// The nearest vehicle to a point, of one sort (`city car`, `cart`..) or of any: what it is, where, and
-    /// where one would stand to get in.
+    /// The nearest to a point, of one sort (`bicycle`, `cart`..) or of any: what it is, where, and where
+    /// one would stand to get on.
     #[func]
     fn wheels_near(&self, at: Vector3, kind: GString) -> VarDictionary {
         let Some(s) = self.yard.nearest(conv::g3(at), &kind.to_string()) else { return VarDictionary::new() };
         let spec = s.dress.make.spec();
-        let seat = spec.seat(0, s.dress.culture);
+        let seat = spec.seats[0];
         // (between the shafts there is nothing to point at: the nearest bit of the cart)
         let z = seat.at[2].clamp(spec.hull[0][2] + 4.0, spec.hull[0][5] - 4.0) / 32.0;
         let q = glam::Quat::from_rotation_y(s.yaw);
@@ -167,16 +158,10 @@ impl BloomWorld {
     fn loose_wheels(&self, make: GString, at: Vector3, yaw: f32, culture: i64, tier: i64, seed: i64) -> i64 {
         let name = make.to_string().replace('_', " ");
         self.stage(|st| {
-            let kind = bloom_core::world::props::p::CAR;
-            let make = Make::ALL.iter().copied().find(|m| m.spec().name == name).unwrap_or_else(|| make_of(kind, culture as u8, tier as u8, seed as u32));
+            let make = Make::ALL.iter().copied().find(|m| m.spec().name == name).unwrap_or_else(|| make_of(bloom_core::world::props::p::CART, culture as u8, tier as u8, seed as u32));
             let mut v = Vehicle::new(0, make, culture as u8, tier.clamp(0, 4) as u8, seed as u32, conv::g3(at), yaw);
-            (v.id, v.owner, v.touched, v.fuel) = (st.soc.fleet.number(), PLAYER, true, 0.8);
-            let id = st.soc.fleet.put(v);
-            let k = st.soc.fleet.get(id).map(|v| v.keys());
-            if let Some(k) = k.filter(|_| make.spec().motor()) {
-                st.give(k);
-            }
-            id as i64
+            (v.id, v.owner, v.touched) = (st.soc.fleet.number(), PLAYER, true);
+            st.soc.fleet.put(v) as i64
         })
         .unwrap_or(0)
     }
@@ -184,17 +169,17 @@ impl BloomWorld {
     #[func]
     fn climb_in(&self, id: i64, seat: i64) -> bool {
         self.stage(|st| {
-            st.with_vehicle(Verb::Board, id as Vid, Side::Seat(seat as u8));
+            st.with_vehicle(Verb::Mount, id as Vid, Side::Seat(seat as u8));
             st.ridden().is_some()
         })
         .unwrap_or(false)
     }
 
-    /// Under the bonnet of the nearest one, for F7: a heading, then lines of two halves.
+    /// Everything about the nearest one, for F7: a heading, then lines of two halves.
     #[func]
-    fn bonnet(&self, at: Vector3) -> VarDictionary {
+    fn all_about(&self, at: Vector3) -> VarDictionary {
         let Some(id) = self.play.ride.map(|r| r.0).or_else(|| self.yard.nearest(conv::g3(at), "").map(|s| s.id)) else { return VarDictionary::new() };
-        self.stage(|st| st.bonnet(id).map(|(head, v)| {
+        self.stage(|st| st.all_about(id).map(|(head, v)| {
             let v: VarArray = v.into_iter().map(|(a, b)| varray![a, b.as_str()].to_variant()).collect();
             vdict! { "id" => id as i64, "head" => head.as_str(), "lines" => &v }
         }))

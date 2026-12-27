@@ -14,7 +14,7 @@ use glam::Vec2;
 /// something different to each: see there.
 pub const KINDS: &[&str] = &[
     "window", "help", "tray", "belt", "strip", "dial", "scope", "well", "inset", "stud", "cap", "cap_hot", "mkey", "mkey_hot", "mkey_on", "mkey_off", "lkey", "lkey_hot", "gkey", "gkey_hot", "gkey_on", "gkey_off", "akey", "akey_hot",
-    "rkey", "rkey_hot", "tab", "tab_hot", "tab_on", "bar", "bar_green", "bar_red", "bar_amber", "bar_ice", "lamp", "lamp_red", "lamp_green", "lamp_ice", "slab", "tube", "clock", "dash",
+    "rkey", "rkey_hot", "tab", "tab_hot", "tab_on", "bar", "bar_green", "bar_red", "bar_amber", "bar_ice", "lamp", "lamp_red", "lamp_green", "lamp_ice", "slab", "tube",
 ];
 
 /// Where the light is.
@@ -215,12 +215,9 @@ pub const DIAL: [f32; 3] = [0.755, 0.185, 0.052];
 /// The screen of a `scope`, half as wide and half as high; and its two slots: how far to the side,
 /// half as wide, half as high. For one that is 2 wide.
 pub const SCOPE: [f32; 5] = [0.53, 0.76, 0.74, 0.075, 0.42];
-/// The glass of a `clock`, for one of radius 1.
-pub const CLOCK: f32 = 0.86;
 
 /// How a plate is put together. `t`: how far down a window's title reaches; how wide the tab of
-/// a `help` is; on which side a `tray` carries its lamp (-1, 0, 1); how much of the middle of a
-/// `dash` is left free on either side.
+/// a `help` is; on which side a `tray` carries its lamp (-1, 0, 1).
 fn sheets(kind: &str, w: f32, h: f32, t: f32) -> Vec<Sheet> {
     match kind {
         "window" => window(w, h, t),
@@ -333,42 +330,6 @@ fn sheets(kind: &str, w: f32, h: f32, t: f32) -> Vec<Sheet> {
                 let x = c.x + gx * m;
                 o.push(sheet(rect(x - gw - 1.6, c.y - gy - 1.6, x + gw + 1.6, c.y + gy + 1.6), 0x3E4048, 0x24262B).bevel(1.0, 0.4, 0.6));
                 o.push(sheet(rect(x - gw, c.y - gy, x + gw, c.y + gy), 0x050608, 0x030304).plain());
-            }
-            o
-        }
-        // a round of glass in a ring of metal, held by six screws: for a hand that goes round
-        "clock" => {
-            let c = v(w * 0.5, h * 0.5);
-            let r = w * 0.5;
-            let round = |k: f32| ring(c, r * k, 56, 0.5);
-            let mut o = vec![
-                sheet(ring(c, r, 56, 0.5), 0x7B7D8E, 0x2E3036).hole(round(CLOCK + 0.02)).bevel(1.6, 0.8, 0.8).line(1.4),
-                sheet(ring(c, r - 4.0, 56, 0.5), GROOVE, 0x0B0C10).hole(ring(c, r - 5.4, 56, 0.5)).plain(),
-                sheet(ring(c, r - 5.4, 56, 0.5), 0x5C5E6B, 0x2B2D33).hole(round(CLOCK + 0.035)).bevel(1.2, 0.45, 0.6),
-                sheet(round(CLOCK + 0.035), 0x17181E, 0x0C0D11).hole(round(CLOCK + 0.02)).plain(),
-                sheet(round(CLOCK + 0.02), 0x8E90A0, 0x4C4E58).hole(round(CLOCK)).bevel(0.9, 0.5, 0.6),
-            ];
-            for i in 0..6 {
-                let d = Vec2::from_angle((i as f32 + 0.5) / 6.0 * std::f32::consts::TAU) * (r * (1.0 + CLOCK) * 0.5 - 0.6);
-                o.push(sheet(ring(c + d, 2.6, 12, 0.5), 0x17181D, 0x101115).plain());
-                o.push(sheet(ring(c + d, 1.9, 12, 0.5), 0x8C8F9E, 0x565862).bevel(0.7, 0.5, 0.6));
-            }
-            o
-        }
-        // what it is let into: long, low, cut off at the upper corners, with a pane of glass either side
-        "dash" => {
-            let c = 16.0f32.min(h * 0.3);
-            let e = 9.0;
-            let pane = |x0: f32, x1: f32, g: f32| cut(x0 - g, e - g, x1 + g, h - e + g, [5.0 + g * 0.6; 4]);
-            let (a, b) = (e + 5.0, w * 0.5 - t);
-            let mut o = vec![
-                sheet(cut(0.0, 0.0, w, h, [c, c, 5.0, 5.0]), 0x7B7D8E, 0x2E3036).bevel(1.6, 0.8, 0.8).line(1.4),
-                sheet(cut(3.6, 3.6, w - 3.6, h - 3.6, [c - 1.6, c - 1.6, 4.0, 4.0]), 0x4C4E59, 0x2A2C32).bevel(1.1, 0.4, 0.6),
-            ];
-            for (x0, x1) in [(a, b), (w - b, w - a)] {
-                o.push(sheet(pane(x0, x1, 2.4), 0x17181E, 0x0C0D11).plain());
-                o.push(sheet(pane(x0, x1, 1.2), 0x8E90A0, 0x4C4E58).bevel(0.9, 0.5, 0.6));
-                o.push(sheet(pane(x0, x1, 0.0), 0x000000, 0x010203).bevel(1.0, -0.5, -0.4));
             }
             o
         }
@@ -648,8 +609,7 @@ mod tests {
             let (w, h) = match *k {
                 "window" => (600.0, 400.0),
                 "help" => (220.0, 90.0),
-                "dial" | "scope" | "clock" => (200.0, 200.0),
-                "dash" => (440.0, 76.0),
+                "dial" | "scope" => (200.0, 200.0),
                 "tray" => (300.0, 72.0),
                 "belt" => (600.0, 92.0),
                 _ => (90.0, 30.0),

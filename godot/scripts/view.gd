@@ -175,7 +175,7 @@ func _count(w: BloomWorld) -> void:
 	w.sky.visible = true
 
 
-## `wheels=1` parks one of every vehicle before the exhibit: see `BloomWorld.line_up` for the words
+## `wheels=1` stands one of each cart, bicycle and boat before the exhibit: see `BloomWorld.line_up` for the words
 ## that go with it, and `dist`, `rise`, `swing`, `aim` for the camera.
 func _frame_wheels(w: BloomWorld, cam: Camera3D) -> void:
 	var opts := {}
@@ -192,7 +192,7 @@ func _frame_wheels(w: BloomWorld, cam: Camera3D) -> void:
 	var d := num("dist", 16.0)
 	cam.position = mid + Vector3(sin(a) * d, num("rise", 5.0), cos(a) * d)
 	cam.look_at(mid + Vector3(0, num("aim", 0.8), 0))
-	print("%d vehicles before %s, from %s" % [all.size(), front, cam.position])
+	print("%d of them before %s, from %s" % [all.size(), front, cam.position])
 
 
 ## Look at the exhibition, or at one building in it.

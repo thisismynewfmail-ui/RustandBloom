@@ -207,9 +207,6 @@ things! {
     SLOP "nutrient slurry" Food { food: 0.30, water: 0.18, wake: 0.0, drunk: 0.0 }, 16 0.4 0.5 (0xC0A880 0x7A6A4A);
     // (add to the end: what is in people's pockets is saved by number)
     COLLAR "NPC collar" Use(Tool::Collar), 1 30.0 2.6 (0x6E747E 0x3C4048);
-    // which vehicle they belong to is in `data`, and on the tag
-    KEYS "keys" Material, 1 5.0 0.05 (0xC8CED8 0xC83A2E);
-    FUEL_CAN "fuel can" Material, 2 11.0 4.0 (0xC4342A 0x2A2C32);
 }
 
 fn table() -> &'static HashMap<u16, Def> {
@@ -336,7 +333,6 @@ impl Stack {
     pub fn name(&self) -> String {
         match &self.wear {
             Some(g) => g.label(),
-            None if self.id == KEYS => self.text.as_ref().map_or("keys".into(), |t| format!("keys to {t}")),
             None => self.def().name.to_string(),
         }
     }

@@ -388,7 +388,7 @@ impl Cast {
         }
     }
 
-    pub fn show(&mut self, dt: f32, cam: Vector3, look: Vector3, parent: &mut Gd<Node3D>, terrain: &Gd<BloomTerrain>, store: &Arc<Store>, yard: &crate::wheels::Yard) {
+    pub fn show(&mut self, dt: f32, cam: Vector3, look: Vector3, parent: &mut Gd<Node3D>, terrain: &Gd<BloomTerrain>, store: &Arc<Store>, yard: &crate::carts::Yard) {
         self.clock += dt as f64;
         while let Ok((id, key, look, mesh)) = self.done.try_recv() {
             if id == PLAYER {
@@ -529,7 +529,7 @@ impl Cast {
             let p = part.as_ref().unwrap_or(&d.now);
             let step = std::mem::take(&mut d.owed).min(0.25);
             let cell = std::cell::RefCell::new(&mut r);
-            let within = perch.as_ref().filter(|p| p.stance == Stance::Sit || p.stance == Stance::Lie).map(|p| p.floor());
+            let within = perch.as_ref().filter(|p| p.stance == Stance::Sit).map(|p| p.floor());
             let ground = |x: f32, z: f32, y: f32| within.unwrap_or_else(|| space::footing(&mut cell.borrow_mut(), x, y, z));
             let mut rig = d.rig.bind_mut();
             let mut fell = None;

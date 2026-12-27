@@ -464,7 +464,7 @@ impl Keeper {
         if b.fleet.stocked {
             soc.fleet = crate::life::drive::Fleet::restore(b.fleet);
         } else {
-            // a world from before anybody owned a car
+            // a world from before anybody owned a cart
             soc.fleet.stock(&soc.land, &mut soc.people, &soc.clock);
         }
         let patches: Vec<Patch> = match fs::read(self.dir.join("land.bin")) {
@@ -566,12 +566,12 @@ mod tests {
             st.soc.towns[town as usize].book.push(Charge { who: 9001, act: Deed::Stole, to: 0, when: now, at, by: 4000, filed: now, price: 12.0, done: false });
         }
         (st.creative, st.soc.decree.sated) = (true, true);
-        // a car that has been about, one that is no more, and a boat among the furniture
-        let mine = st.soc.fleet.all.values().find(|v| v.spec().motor() && v.owner > PLAYER).map(|v| v.id).expect("a car");
+        // a cart that has been about, a bicycle that is no more, and a boat among the furniture
+        let mine = st.soc.fleet.all.values().find(|v| v.spec().cargo > 9 && v.owner > PLAYER).map(|v| v.id).expect("a cart");
         st.soc.fleet.give(mine, PLAYER);
         {
             let v = st.soc.fleet.get_mut(mine).expect("still");
-            (v.pos, v.fuel, v.harm.front, v.harm.lamps) = (Vec3::new(12.5, 70.0, -8.25), 0.375, 0.5, 1);
+            (v.pos, v.far, v.harm.front, v.harm.lamps) = (Vec3::new(12.5, 70.0, -8.25), 375.0, 0.5, 1);
             v.unpack().give(crate::life::item::SCRAP, 7);
         }
         let lost = st.soc.fleet.all.values().find(|v| v.make == crate::life::drive::Make::Bicycle).map(|v| v.id).expect("a bicycle");
@@ -606,8 +606,8 @@ mod tests {
         {
             let f = &s2.soc.fleet;
             assert_eq!((f.all.len(), f.trips.len()), fleet);
-            let (a, b) = (st.soc.fleet.get(mine).expect("the old one"), f.get(mine).expect("the same car"));
-            assert_eq!((a.make, a.pos, a.fuel, a.harm, a.owner, a.boot.count(crate::life::item::SCRAP), a.plate()), (b.make, b.pos, b.fuel, b.harm, b.owner, b.boot.count(crate::life::item::SCRAP), b.plate()));
+            let (a, b) = (st.soc.fleet.get(mine).expect("the old one"), f.get(mine).expect("the same cart"));
+            assert_eq!((a.make, a.pos, a.far, a.harm, a.owner, a.cargo.count(crate::life::item::SCRAP), a.title()), (b.make, b.pos, b.far, b.harm, b.owner, b.cargo.count(crate::life::item::SCRAP), b.title()));
             assert!(f.of(PLAYER) == [mine] && f.get(lost).is_none() && f.gone.contains(&lost));
             // the boat is a boat again, and nobody's furniture
             let c = store.col(3, -4).expect("kept");

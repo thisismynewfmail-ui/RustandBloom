@@ -84,7 +84,7 @@ pub struct Play {
     pub ride: Option<(u32, usize)>,
     /// out of it already, whatever the last word from the simulation was
     pub left: f32,
-    /// where the feet, hands and wheel have got to: pedal, wheel, hand brake
+    /// what hands and feet are doing: onward or back, which way, and whether they hold it still
     pub drive: (f32, f32, bool),
 }
 
@@ -187,7 +187,7 @@ fn draft(o: &VarDictionary, clock: &Clock, town: u16) -> (Person, Rng) {
 /// `"me"`, a lot as `Vector2i`, a chest as `Vector3i`, a person as a number.
 fn box_of(v: &Variant) -> Box_ {
     if let Ok(r) = v.try_to::<Vector4i>() {
-        if r.y == 1 { Box_::Boot(r.x as u32) } else { Box_::Room(r.x as u32) }
+        if r.y == 1 { Box_::Cart(r.x as u32) } else { Box_::Room(r.x as u32) }
     } else if let Ok(l) = v.try_to::<Vector2i>() {
         Box_::Lot(l.x as u16, l.y as u16)
     } else if let Ok(c) = v.try_to::<Vector3i>() {
@@ -205,7 +205,7 @@ fn box_to(b: Box_) -> Variant {
         Box_::Chest(x, y, z) => Vector3i::new(x, y, z).to_variant(),
         Box_::Person(i) => (i as i64).to_variant(),
         Box_::Room(i) => Vector4i::new(i as i32, 0, 0, 0).to_variant(),
-        Box_::Boot(i) => Vector4i::new(i as i32, 1, 0, 0).to_variant(),
+        Box_::Cart(i) => Vector4i::new(i as i32, 1, 0, 0).to_variant(),
     }
 }
 
@@ -592,9 +592,9 @@ impl BloomWorld {
         if let Some(p) = q.ride.and_then(|(v, s)| self.yard.perch(v, s)) {
             use bloom_core::life::drive::How;
             let v = q.ride.and_then(|r| self.yard.shape(r.0)).map_or(Vec3::ZERO, |s| s.vel);
-            // eyes where a head would be, on a back that leans with the machine
-            let up = match p.how { How::Shafts => q.tall * 0.925, How::Laid => p.seat + 0.25, _ => p.seat + q.tall * 0.445 };
-            let ahead = match p.how { How::Bars => -0.16, How::Pedals => -0.12, How::Wheel | How::Along => -0.02, _ => -0.04 };
+            // eyes where a head would be, on a back that leans with what carries it
+            let up = if p.how == How::Shafts { q.tall * 0.925 } else { p.seat + q.tall * 0.445 };
+            let ahead = match p.how { How::Pedals => -0.12, How::Along => -0.02, _ => -0.04 };
             (q.pos, q.vel) = (p.pos, v);
             q.eye = p.pos + p.turn * Vec3::new(0.0, up, ahead);
             q.touch = Touch { ground: true, ..Default::default() };
@@ -602,7 +602,7 @@ impl BloomWorld {
             let t = Transform3D::new(Basis::from_quaternion(Quaternion::new(b.x, b.y, b.z, b.w)), Vector3::ZERO);
             return vdict! {
                 "pos" => conv::v3(q.pos), "eye" => conv::v3(q.eye), "riding" => true, "yaw" => p.yaw, "basis" => t.basis, "driver" => q.ride.is_some_and(|r| r.1 == 0), "speed" => v.length(), "vel" => conv::v3(v),
-                "ground" => true, "water" => 0.0, "ladder" => false, "fell" => 0.0, "step" => false, "floor" => "metal", "crouch" => false, "wall" => Vector3::ZERO,
+                "ground" => true, "water" => 0.0, "ladder" => false, "fell" => 0.0, "step" => false, "floor" => "wood", "crouch" => false, "wall" => Vector3::ZERO,
             };
         }
         if let Some((at, yaw, h)) = q.seat {
@@ -764,7 +764,7 @@ impl BloomWorld {
             let lamp = ((l >> 8 & 15).max(l >> 4 & 15).max(l & 15)) as f32 / 15.0;
             ((l >> 12) as f32 / 15.0 * sun).max(lamp)
         });
-        let drive = q.ride.filter(|r| r.1 == 0 && q.left <= 0.0).map(|_| bloom_core::life::drive::Want { gas: q.drive.0, turn: q.drive.1, hand: q.drive.2 });
+        let drive = q.ride.filter(|r| r.1 == 0 && q.left <= 0.0).map(|_| bloom_core::life::drive::Want { go: q.drive.0, turn: q.drive.1, hold: q.drive.2 });
         let mut y = sim.you.lock();
         *y = You {
             drive, pos: q.pos, eye: q.eye, vel: q.vel, yaw: q.yaw, look: q.look, crouch: q.crouch, tall: q.tall, held: if drawn { q.item.map_or(0, |i| i.0) } else { 0 }, drawn, lit, in_talk: frozen, here: q.on, noise: 0.0, hand: if self.grip.palm.distance(q.eye) < 2.6 { self.grip.palm } else { q.eye - Vec3::Y * 0.5 + q.look * 0.4 }, reel: self.grip.reel };
@@ -832,12 +832,12 @@ impl BloomWorld {
             Verb::Drink => Some((Act::Drink, 1.6)),
             Verb::Shove => Some((Act::Push, 0.4)),
             Verb::Tend => Some((Act::Sew, 1.6)),
-            Verb::Fill | Verb::Lock | Verb::Unlock | Verb::Back | Verb::Harness | Verb::Force => Some((Act::PickUp, 0.6)),
+            Verb::Back | Verb::Harness => Some((Act::PickUp, 0.6)),
             Verb::Mend | Verb::Strip => Some((Act::Hammer, 1.4)),
             Verb::Haul | Verb::Right | Verb::Launch => Some((Act::Push, 0.5)),
             _ => None,
         };
-        if matches!(verb, Verb::Board | Verb::Mount | Verb::Shafts) {
+        if matches!(verb, Verb::Mount | Verb::Shafts) {
             // (the simulation says at its next step where one sits)
             self.play.left = 0.0;
         }
@@ -1117,8 +1117,8 @@ impl BloomWorld {
     /// Three bodies in one: the arms one sees, the rest one sees looking down, and the
     /// whole of it for shadows, mirrors and the portrait. The caller finds them a parent.
     /// One's arms, the rest of one's body as one sees it, all of it as others do, and a double
-    /// who sits for the portrait; and last, for when one sits in something and has the wheel in
-    /// front of one, all of it but the head.
+    /// who sits for the portrait; and last, for when one sits in something and has one's own hands
+    /// on the reins in front of one, all of it but the head.
     #[func]
     fn player_rigs(&mut self) -> Array<Gd<NpcRig>> {
         use godot::classes::geometry_instance_3d::ShadowCastingSetting as S;
@@ -1571,7 +1571,7 @@ impl BloomWorld {
     fn box_name(&self, b: Variant) -> GString {
         let Some(sim) = &self.sim else { return GString::new() };
         let st = sim.stage.lock();
-        let n = match box_of(&b) { Box_::Me => "Your things".to_string(), Box_::Lot(t, l) => st.soc.lots.get(&(t, l)).map_or("Stores".into(), |f| f.name.clone()), Box_::Chest(..) => "Chest".into(), Box_::Person(i) => format!("{}'s pockets", st.soc.p(i).given), Box_::Room(i) => st.soc.room(i).map_or("Stores".into(), |q| q.firm.name.clone()), Box_::Boot(i) => st.soc.fleet.get(i).map_or("The back".into(), |v| format!("In the back of the {}", v.title())) };
+        let n = match box_of(&b) { Box_::Me => "Your things".to_string(), Box_::Lot(t, l) => st.soc.lots.get(&(t, l)).map_or("Stores".into(), |f| f.name.clone()), Box_::Chest(..) => "Chest".into(), Box_::Person(i) => format!("{}'s pockets", st.soc.p(i).given), Box_::Room(i) => st.soc.room(i).map_or("Stores".into(), |q| q.firm.name.clone()), Box_::Cart(i) => st.soc.fleet.get(i).map_or("The back".into(), |v| format!("In the back of the {}", v.title())) };
         GString::from(&n)
     }
     #[func]

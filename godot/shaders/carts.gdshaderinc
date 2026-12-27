@@ -1,4 +1,4 @@
-// Coachwork: pressed panels under lacquer, and what weather, roads and people do to it.
+// Coachwork: panels under lacquer, and what weather, roads and people do to it.
 // UV2     texels from the top left corner of this face
 // COLOR   width and height of the face, how high up and how far back it sits when whole
 // CUSTOM0 texture layer low byte, high byte, marks, which panel
@@ -6,8 +6,8 @@
 
 uniform sampler2DArray tiles : source_color, filter_nearest_mipmap, repeat_enable;
 instance uniform vec4 cell_light = vec4(0.0, 0.0, 0.0, 1.0);
-// headlamps 0..2, tail 0..1, which side flashes (1 left, 2 right, 3 both), reversing 1 + beacon 2
-instance uniform vec4 lamps = vec4(0.0);
+// how brightly its lanterns burn
+instance uniform float lantern = 0.0;
 // rust, road dirt, blood, which one it is
 instance uniform vec4 worn = vec4(0.0);
 // how long it has stood in the snow
@@ -20,6 +20,7 @@ global uniform vec3 sky_zenith;
 const int GLOW = 1;
 const int CUT = 2;
 const int GLASS = 4;
+const int LANTERN = 8;
 const int PAINT = 64;
 const int INSIDE = 128;
 

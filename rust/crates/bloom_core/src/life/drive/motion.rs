@@ -17,20 +17,21 @@ pub const G: f32 = 9.81;
 /// Springs: how stiff, and how soon they stop bouncing.
 const STIFF: f32 = 118.0;
 const DAMP: f32 = 13.0;
-/// How far a wheel moves up before it meets the arch, and how far it hangs down.
+/// How far a wheel moves up before it meets the bed, and how far it hangs down.
 const UP: f32 = 0.13;
 const DOWN: f32 = 0.15;
 /// The highest step that is still a step and not a wall.
 pub const CLIMB: f32 = 0.56;
-/// A tyre feels a step coming, as if it were as big as this.
+/// A wheel feels a step coming, as if it were as big as this.
 const BALL: f32 = 1.1;
 
 /// What the driver does with hands and feet: -1 .. 1, left positive.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Want {
-    pub gas: f32,
+    pub go: f32,
     pub turn: f32,
-    pub hand: bool,
+    /// held where it is: a chock under the wheel, a foot on the ground
+    pub hold: bool,
 }
 
 /// What changes from one moment to the next. None of it is saved: a vehicle is put away standing.
@@ -56,8 +57,6 @@ pub struct Motion {
     /// what is under it: how well that holds
     pub hold: f32,
     pub skid: f32,
-    pub revs: f32,
-    gear: u8,
     /// seconds without a wheel on the ground
     pub air: f32,
     /// and how fast it is coming down
@@ -65,7 +64,7 @@ pub struct Motion {
     /// how deep it stands in water
     pub wade: f32,
     pub afloat: bool,
-    /// legs, arms or a crankshaft: turns made
+    /// legs or arms: turns made
     pub turns: f32,
     pub oars: [f32; 2],
     /// seconds without moving
@@ -108,7 +107,7 @@ pub struct Sky {
     pub frost: bool,
 }
 
-/// What a tyre makes of a surface.
+/// What a wheel makes of a surface.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Skin {
     /// friction, dry
@@ -305,7 +304,7 @@ pub struct Body {
     pub make: Make,
     /// what it and everything in it weigh, against its own weight
     pub laden: f32,
-    /// how much of its power there is: fuel, damage, how fresh the horse is
+    /// how much of its strength there is: damage, how fresh the horse is
     pub power: f32,
     /// what the team, or whoever is between the shafts, can do flat out; nought for "as made"
     pub top: f32,
@@ -448,15 +447,18 @@ impl Motion {
         self.wheel(spec, want, h * n as f32);
         for _ in 0..n {
             self.springs(spec, b, p, lie, h, &mut out);
-            self.tyres(spec, b, p, want, &under, h);
+            self.grip(spec, b, p, want, &under, h);
             p.pos += self.vel * h;
             p.yaw = wrap(p.yaw + self.spin * h);
             self.shove(spec, b, p, lie, others, &mut out);
         }
-        self.gears(spec, b, want, dt);
+        if spec.power == Power::Legs && want.go > 0.05 {
+            // round go the pedals, and nobody pedals downhill
+            self.turns += self.speed() * 0.19 * dt;
+        }
         // ---- and whether there is anything left to do
         let quiet = self.speed() < 0.06 && self.vel.y.abs() < 0.05 && self.spin.abs() < 0.03 && self.vp.abs() + self.vr.abs() < 0.03 && self.air == 0.0;
-        self.rest = if quiet && want.gas.abs() < 0.02 { self.rest + dt } else { 0.0 };
+        self.rest = if quiet && want.go.abs() < 0.02 { self.rest + dt } else { 0.0 };
         if self.rest > 0.4 {
             self.vel = Vec3::ZERO;
             self.spin = 0.0;
@@ -472,7 +474,7 @@ impl Motion {
         if v > 2.0 { lock.min((spec.base() * grip / (v * v)).atan() * 1.25 + 0.015) } else { lock }
     }
 
-    /// Hands on the wheel: quick when slow, slow when quick.
+    /// Hands on the reins or the bars: quick when slow, slow when quick.
     fn wheel(&mut self, spec: &Spec, want: Want, dt: f32) {
         let v = self.speed();
         let most = self.reach(spec);
@@ -567,7 +569,7 @@ impl Motion {
         p.pos.y = high + mid * self.pitch.sin();
     }
 
-    fn tyres(&mut self, spec: &Spec, b: &Body, p: &Place, want: Want, under: &[Skin; 2], dt: f32) {
+    fn grip(&mut self, spec: &Spec, b: &Body, p: &Place, want: Want, under: &[Skin; 2], dt: f32) {
         let f = heading(p.yaw);
         let r = Vec2::new(-f.y, f.x);
         let half = spec.half();
@@ -577,24 +579,24 @@ impl Motion {
         let along = v.dot(f);
         let drag = (under[0].drag + under[1].drag) * 0.5;
         let soft = (under[0].soft + under[1].soft) * 0.5 * spec.bogs;
-        // ---- pedals
+        // ---- pulling, and holding back
         let top = if b.top > 0.0 { b.top } else { spec.top[0] };
         let (mut push, mut stop) = (0.0f32, 0.0f32);
-        let gas = want.gas.clamp(-1.0, 1.0);
+        let go = want.go.clamp(-1.0, 1.0);
         let pull = spec.pull / b.laden;
-        if gas > 0.02 {
-            if along < -0.4 { stop = gas } else { push = pull * gas * b.power * (1.0 - (along / top).powi(2)).max(0.0) }
-        } else if gas < -0.02 {
-            if along > 0.4 { stop = -gas } else { push = pull * 0.75 * gas * b.power * (1.0 - (along / spec.top[1]).powi(2)).max(0.0) }
+        if go > 0.02 {
+            if along < -0.4 { stop = go } else { push = pull * go * b.power * (1.0 - (along / top).powi(2)).max(0.0) }
+        } else if go < -0.02 {
+            if along > 0.4 { stop = -go } else { push = pull * 0.75 * go * b.power * (1.0 - (along / spec.top[1]).powi(2)).max(0.0) }
         }
-        // rolling, the engine holding back, the air
+        // rolling, whatever pulls it holding back, the air
         let coast = if push == 0.0 { if matches!(spec.power, Power::Hands | Power::Beast) { 2.0 } else { 0.35 } } else { 0.0 };
         let slow = (drag + coast + 5.0 * soft * (along.abs() / 6.0).min(1.0) + 6.0 * self.wade.min(1.0)) * on.min(1.0);
         let air = 0.0009 * along * along.abs();
         // downhill it goes by itself
         let hill = G * self.pitch.sin() * 0.30 * on.min(1.0);
         v -= f * (hill + air) * dt;
-        let held = want.hand && along.abs() < 0.8 || gas.abs() < 0.02 && !want.hand && along.abs() < 0.25;
+        let held = want.hold && along.abs() < 0.8 || go.abs() < 0.02 && !want.hold && along.abs() < 0.25;
         if !held {
             v -= f * along.signum() * (slow * dt).min(along.abs());
         }
@@ -622,7 +624,7 @@ impl Motion {
                 let s = Vec2::new(-d.y, d.x);
                 let u = v + swing(self.spin, at);
                 let give = |n: Vec2| ease / (1.0 + lever(at, n).powi(2) / turn);
-                let fore = if held || want.hand && k == 1 {
+                let fore = if held || want.hold && k == 1 {
                     -u.dot(d) * give(d)
                 } else if stop > 0.0 {
                     let left = (spec.stop * stop * dt * n - braked[i]).max(0.0);
@@ -661,37 +663,8 @@ impl Motion {
         self.vel = Vec3::new(v.x, self.vel.y, v.y);
         let along = v.dot(f);
         self.rolled[0] += along * dt;
-        if !(want.hand && self.speed() > 0.3) {
+        if !(want.hold && self.speed() > 0.3) {
             self.rolled[1] += along * dt;
-        }
-    }
-
-    fn gears(&mut self, spec: &Spec, b: &Body, want: Want, dt: f32) {
-        let v = self.speed();
-        match spec.power {
-            Power::Motor => {
-                const G: [f32; 5] = [0.20, 0.38, 0.60, 0.84, 1.2];
-                let top = |g: u8| G[g as usize] * spec.top[0];
-                if v > top(self.gear) * 0.94 && self.gear < 4 {
-                    self.gear += 1;
-                } else if self.gear > 0 && v < top(self.gear - 1) * 0.66 {
-                    self.gear -= 1;
-                }
-                let goal = if b.power > 0.0 { (0.16 + 0.84 * v / top(self.gear)).min(1.0).max(0.16 + 0.35 * want.gas.abs() * (v < 1.0) as u8 as f32) } else { 0.0 };
-                self.revs += (goal - self.revs) * (1.0 - (-dt * 7.0).exp());
-            }
-            Power::Steam => {
-                let goal = if b.power > 0.0 { 0.12 + 0.88 * (v / spec.top[0]).min(1.0) } else { 0.0 };
-                self.revs += (goal - self.revs) * (1.0 - (-dt * 1.6).exp());
-                self.turns += self.revs * 3.4 * dt;
-            }
-            Power::Legs => {
-                self.revs = (v / spec.top[0]).min(1.0);
-                if want.gas > 0.05 {
-                    self.turns += v * 0.19 * dt;
-                }
-            }
-            _ => self.revs = (v / spec.top[0]).min(1.0),
         }
     }
 
@@ -821,13 +794,13 @@ impl Motion {
     fn row(&mut self, spec: &Spec, b: &Body, p: &mut Place, want: Want, dt: f32) {
         let f = heading(p.yaw);
         let r = Vec2::new(-f.y, f.x);
-        let gas = want.gas.clamp(-1.0, 1.0) * b.power;
+        let go = want.go.clamp(-1.0, 1.0) * b.power;
         let turn = want.turn.clamp(-1.0, 1.0) * b.power;
-        let busy = gas.abs().max(turn.abs());
+        let busy = go.abs().max(turn.abs());
         for (i, o) in self.oars.iter_mut().enumerate() {
             // turning left the right oar pulls, and the left one backs water
             let q = if i == 0 { -1.0 } else { 1.0 };
-            let goal = (gas + turn * q * if gas.abs() < 0.1 { 0.9 } else { 0.55 }).clamp(-1.0, 1.0);
+            let goal = (go + turn * q * if go.abs() < 0.1 { 0.9 } else { 0.55 }).clamp(-1.0, 1.0);
             *o += (goal - *o) * (1.0 - (-dt * 4.0).exp());
         }
         if busy > 0.05 {
@@ -909,12 +882,12 @@ pub fn under(store: &Store, furn: Furniture, make: Make, p: &Place, lie: &mut Li
     m.felt.then_some(at.pos.y)
 }
 
-/// Room to stand it here: nothing in the way, and floor under every wheel.
+/// Room to stand it here: nothing in the way of it or its team, and floor under every wheel.
 pub fn fits(store: &Store, furn: Furniture, make: Make, p: &Place, lie: &mut Lie) -> Option<f32> {
     let spec = make.spec();
     let half = spec.half();
     let mut r = Reader::new(store);
-    let reach = half.x.hypot(half.z) + BALL;
+    let reach = half.x.hypot(spec.fore()) + BALL;
     if !lie.look(&mut r, furn, p.pos - Vec3::new(reach, 1.6, reach), p.pos + Vec3::new(reach, half.y, reach), p.pos.y, None) {
         return None;
     }
@@ -926,8 +899,12 @@ pub fn fits(store: &Store, furn: Furniture, make: Make, p: &Place, lie: &mut Lie
     if !m.felt || m.pitch.abs() > 0.3 || m.roll.abs() > 0.25 + 0.2 * spec.leans() as u8 as f32 {
         return None;
     }
-    let clear = lie.walls.iter().all(|w| {
-        w[4] < at.pos.y + CLIMB || w[1] > at.pos.y + half.y || part(flat(at.pos), f, Vec2::new(half.x + 0.05, half.z + 0.05), Vec2::new(w[0] + w[3], w[2] + w[5]) * 0.5, Vec2::new(0.0, -1.0), Vec2::new(w[3] - w[0], w[5] - w[2]) * 0.5, [false; 4]).is_none()
-    });
-    clear.then_some(at.pos.y)
+    let clear = |mid: Vec2, h: Vec2, climb: f32| {
+        lie.walls.iter().all(|w| {
+            w[4] < at.pos.y + climb || w[1] > at.pos.y + half.y || part(mid, f, h, Vec2::new(w[0] + w[3], w[2] + w[5]) * 0.5, Vec2::new(0.0, -1.0), Vec2::new(w[3] - w[0], w[5] - w[2]) * 0.5, [false; 4]).is_none()
+        })
+    };
+    // (whatever pulls it wants somewhere to stand as well, and steps up by itself)
+    let team = spec.beasts().is_none_or(|q| clear(flat(at.pos) - f * (q[2] + q[5]) / 64.0, Vec2::new(q[3] - q[0], q[5] - q[2]) / 64.0, CLIMB + 0.5));
+    (team && clear(flat(at.pos), Vec2::new(half.x + 0.05, half.z + 0.05), CLIMB)).then_some(at.pos.y)
 }

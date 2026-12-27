@@ -929,8 +929,8 @@ textures! {
     "bio_tag" => |p| { p.plaster(hx(0xD8D2BE), 0.6); p.over(|p, x, y, c| if (4..28).contains(&x) && (8..20).contains(&y) && p.h(x, 0, 1) < 0.5 { hx(0x1C1C20) } else if (22..25).contains(&y) && (6..26).contains(&x) && x % 3 != 0 { hx(0x8E1E24) } else { c }) };
     "hide" => |p| { p.flesh(hx(0xD8AE98), 0.5); p.over(|_, x, y, c| if (x == 15 && y % 4 < 2) || (y == 15 && x % 4 < 2) { hx(0x3A2420) } else { c }) };
     "skull" => |p| { p.cobble(hx(0xCDBE9C), hx(0x3E322A), 3); p.over(|p, x, y, c| { let (_, _, ox, oy) = p.cell(x, y, 3, 0.55); if (oy + 0.02).abs() < 0.10 && (ox.abs() - 0.17).abs() < 0.085 { hx(0x1C1412) } else if (0.20..0.30).contains(&oy) && ox.abs() < 0.16 && x % 2 == 0 { hx(0x4A3A30) } else { c } }) };
-    // ---- wheels
-    "tyre" => |p| p.each(|p, x, y| { let k = (x + if y % 8 < 4 { y % 4 } else { 3 - y % 4 }) % 5; let v = ((if k == 0 { 0.62 } else { 0.90 + 0.08 * p.h(x, y, 1) }) * 255.0) as u8; [v, v, v, 255] });
+    // ---- carts and bicycles
+    "rubber" => |p| p.each(|p, x, y| { let k = (x + if y % 8 < 4 { y % 4 } else { 3 - y % 4 }) % 5; let v = ((if k == 0 { 0.62 } else { 0.90 + 0.08 * p.h(x, y, 1) }) * 255.0) as u8; [v, v, v, 255] });
     "wicker" => |p| p.each(|p, x, y| { let (a, b) = ((x / 3) % 2 == (y / 2) % 2, x % 3 == 0 || y % 2 == 0); let c = hx(0xC09A5A).scale(if a { 1.0 } else { 0.80 } * if b { 0.86 } else { 1.0 } + 0.06 * p.h(x / 3, y / 2, 2)); [c.0, c.1, c.2, 255] });
 }
 

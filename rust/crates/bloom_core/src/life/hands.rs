@@ -44,10 +44,10 @@ pub struct Thing {
 
 /// Anywhere items can be kept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Box_ { Me, Lot(u16, u16), Chest(i32, i32, i32), Person(Id), Room(u32), /** the back of a vehicle */ Boot(u32) }
+pub enum Box_ { Me, Lot(u16, u16), Chest(i32, i32, i32), Person(Id), Room(u32), /** the back of a cart */ Cart(u32) }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, Play, Wash, Relieve, Cook, Open, Close, Knock, Pick, Store, Switch, Take, Craft, Groom, Look, Harvest, Bind, Shove, Comfort, Steal, Pet, Feed, Gather, Use, Pull, Raise, Lower, Cross, Board, Mount, Shafts, Haul, Force, Back, Lock, Unlock, Fill, Mend, Right, Launch, Harness, Strip }
+pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, Play, Wash, Relieve, Cook, Open, Close, Knock, Pick, Store, Switch, Take, Craft, Groom, Look, Harvest, Bind, Shove, Comfort, Steal, Pet, Feed, Gather, Use, Pull, Raise, Lower, Cross, Mount, Shafts, Haul, Back, Mend, Right, Launch, Harness, Strip }
 impl Verb {
     pub fn text(self) -> &'static str {
         match self {
@@ -57,8 +57,7 @@ impl Verb {
             Verb::Groom => "Look in the mirror", Verb::Look => "Look closely", Verb::Harvest => "Harvest", Verb::Bind => "Bind", Verb::Shove => "Shove", Verb::Comfort => "Put a hand on their shoulder",
             Verb::Steal => "Steal", Verb::Pet => "Pet", Verb::Feed => "Feed", Verb::Gather => "Milk, shear or skin", Verb::Use => "Use",
             Verb::Pull => "Pull the lever", Verb::Raise => "Raise the gate", Verb::Lower => "Let the gate down", Verb::Cross => "Cross with pollen",
-            Verb::Board => "Get in", Verb::Mount => "Get on", Verb::Shafts => "Take the shafts", Verb::Haul => "Drag them out", Verb::Force => "Break the window", Verb::Back => "Open the back",
-            Verb::Lock => "Lock it", Verb::Unlock => "Unlock it", Verb::Fill => "Fill it up", Verb::Mend => "Mend it", Verb::Right => "Stand it up", Verb::Launch => "Push it off",
+            Verb::Mount => "Get on", Verb::Shafts => "Take the shafts", Verb::Haul => "Drag them down", Verb::Back => "Look in the back", Verb::Mend => "Mend it", Verb::Right => "Stand it up", Verb::Launch => "Push it off",
             Verb::Harness => "Harness", Verb::Strip => "Take it apart",
         }
     }
@@ -149,7 +148,7 @@ impl Stage {
                 }
             }
         }
-        // (somebody behind a windscreen is not to be had by the sleeve)
+        // (somebody up on the box is not to be had by the sleeve)
         let within = |id: Id, far: f32, best: &Aim| matches!(best, Aim::Wheels { id: v, dist, .. } if *dist <= far && self.get(id).is_some_and(|a| a.ride.is_some_and(|r| r.0 == *v)));
         for s in self.shades.iter().filter(|s| s.id != PLAYER) {
             let (lo, hi) = super::fight::hull(s);
@@ -367,7 +366,7 @@ impl Stage {
                 &mut f.stock
             }
             Box_::Chest(x, y, z) => self.chests.entry((x, y, z)).or_insert_with(|| Bag::sized(27)),
-            Box_::Boot(i) => {
+            Box_::Cart(i) => {
                 // (it stays open for as long as somebody is rummaging in it)
                 let Some(v) = self.soc.fleet.all.get_mut(&i) else { return &mut self.soc.people[PLAYER as usize].bag };
                 (v.back_t, v.touched) = (1.0, true);
@@ -439,7 +438,7 @@ impl Stage {
                 let s = &self.soc.land.towns[t as usize].lots[l as usize].stand;
                 self.landlord(s.x + s.w / 2, s.z + s.d / 2)
             }
-            Box_::Boot(i) => self.soc.fleet.get(i).filter(|v| !self.leave_to(v) && v.thief != PLAYER).map_or(0, |v| v.owner),
+            Box_::Cart(i) => self.soc.fleet.get(i).filter(|v| !self.leave_to(v) && v.thief != PLAYER).map_or(0, |v| v.owner),
             Box_::Person(id) => if self.soc.p(id).alive() && self.soc.p(id).follows != PLAYER && self.soc.p(id).partner != PLAYER { id } else { 0 },
             _ => 0,
         }
@@ -941,9 +940,6 @@ impl Stage {
     }
 
     fn with_prop(&mut self, v: Verb, q: &Prop) -> Then {
-        if v == Verb::Use && matches!(q.kind, p::FUEL_PUMP | p::CHARGER) {
-            return self.at_the_pump(q);
-        }
         let d = &props::DEFS[q.kind as usize];
         let (cx, cz) = ((q.pos[0].floor() as i32) >> 5, (q.pos[2].floor() as i32) >> 5);
         let at = Vec3::from(q.pos);
