@@ -15,6 +15,32 @@ pub struct Placed {
     pub stand: Stand,
     pub plan: Arc<Plan>,
 }
+impl Placed {
+    /// Where a plate with the name of the street would go: high on the front, by the corner, on two blocks of wall with nothing
+    /// before them. In the building's own cells; it faces the street.
+    pub fn plate(&self) -> Option<(i32, i32, i32)> {
+        use super::canvas::{MarkKind, KEEP};
+        use crate::world::block::{fast, id, passable, Kind, AIR};
+        let c = &self.plan.c;
+        let e = c.marks.iter().find(|m| m.kind == MarkKind::Entry).map_or((c.w / 2, 1, 0), |m| m.at);
+        let free = |x: i32, y: i32, z: i32| matches!(c.get(x, y, z), KEEP | AIR);
+        let wall = |x: i32, y: i32, z: i32| { let s = c.get(x, y, z); s != KEEP && !passable(s) && fast()[id(s) as usize].kind == Kind::Mat };
+        for up in [3, 2, 4] {
+            let y = e.1 + up;
+            for k in 0..c.w - 1 {
+                // from the one corner and from the other in turn
+                let x = if k % 2 == 0 { k / 2 } else { c.w - 2 - k / 2 };
+                let front = |x: i32| (0..(e.2 + 4).min(c.d - 1)).find(|z| free(x, y, *z) && wall(x, y, *z + 1) && (0..=*z).all(|b| free(x, y, b)));
+                if let Some(z) = front(x) {
+                    if front(x + 1) == Some(z) {
+                        return Some((x, y, z));
+                    }
+                }
+            }
+        }
+        None
+    }
+}
 
 impl Placed {
     pub fn touches(&self, cx: i32, cz: i32) -> bool {

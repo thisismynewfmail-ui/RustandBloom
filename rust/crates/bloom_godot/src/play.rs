@@ -1416,12 +1416,15 @@ impl BloomWorld {
         let belt: VarArray = (0..BELT).map(|i| p.bag.slots.get(i).and_then(|s| s.as_ref()).map_or(Variant::nil(), |s| stack_dict(s).to_variant())).collect();
         let town = st.soc.land.town_at(self.play.pos.x as i32, self.play.pos.z as i32).map_or("the wild", |t| st.soc.land.history.places[t.place as usize].name.as_str());
         let alarm = st.soc.land.town_at(self.play.pos.x as i32, self.play.pos.z as i32).map_or(0.0, |t| st.soc.towns[t.place as usize].alarm);
+        // which part of it, and which street
+        let part = st.soc.land.town_at(self.play.pos.x as i32, self.play.pos.z as i32).map(|t| (t.ward_at(self.play.pos.x as i32, self.play.pos.z as i32), t.street_name(self.play.pos.x, self.play.pos.z, 1.5)));
+        let (ward, street) = part.map_or((None, ""), |p| (p.0, p.1.unwrap_or("")));
         let foes = st.live.iter().flatten().filter(|a| matches!(a.react, React::Fight { foe: PLAYER, .. } | React::Arrest { who: PLAYER, .. })).count();
         let seen = st.live.iter().flatten().map(|a| a.seen.iter().find(|s| s.id == PLAYER && s.t < 0.6).map_or(0.0, |s| s.sure)).fold(0.0f32, f32::max);
         vdict! {
             "needs" => &needs, "belt" => &belt, "slot" => self.play.slot as i64, "coins" => p.coins, "blood" => b.blood, "pain" => b.pain, "wits" => b.wits, "wind" => b.wind, "shock" => b.shock, "drunk" => b.drunk, "heat" => b.heat,
             "ill" => b.ill, "toxin" => b.toxin, "nausea" => b.nausea, "bleeding" => b.bleeding(), "harm" => &b.harm().iter().map(|v| v.to_variant()).collect::<VarArray>(), "alive" => p.alive(), "awake" => b.conscious(), "eyes" => Vector2::new(b.eyes()[1], b.eyes()[0]), "wanted" => p.wanted, "mood" => p.mood.top().0,
-            "date" => st.soc.clock.date().as_str(), "t" => st.soc.clock.t, "time" => st.soc.clock.clock().as_str(), "hour" => st.soc.clock.hour(), "season" => st.soc.clock.season(), "town" => town, "alarm" => alarm, "foes" => foes as i64, "seen" => seen, "lit" => sim.you.lock().lit, "crouch" => self.play.crouch,
+            "date" => st.soc.clock.date().as_str(), "t" => st.soc.clock.t, "time" => st.soc.clock.clock().as_str(), "hour" => st.soc.clock.hour(), "season" => st.soc.clock.season(), "town" => town, "ward" => ward.map_or("", |w| w.name.as_str()), "ward_is" => ward.map_or("", |w| w.kind.says()), "street" => street, "dress" => &vdict! { "shame" => st.yours.sits.shame, "cold" => st.yours.sits.cold, "pride" => st.yours.sits.pride, "eyes" => st.yours.eyes as i64, "wet" => p.soaked, "in" => bloom_core::life::attire::in_words(&st.yours.worn) }, "alarm" => alarm, "foes" => foes as i64, "seen" => seen, "lit" => sim.you.lock().lit, "crouch" => self.play.crouch,
             "name" => p.given.as_str(), "form" => FORMS[self.play.form as usize], "cause" => p.cause.as_str(), "creative" => st.creative, "chain" => self.grip.holds().map_or(String::new(), |i| st.soc.p(i).given.clone()).as_str(), "kept" => st.canister.len() as i64,
         }
     }

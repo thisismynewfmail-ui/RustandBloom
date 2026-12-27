@@ -151,9 +151,12 @@ pub fn scene(st: &Stage, id: Id) -> String {
     let mut o = format!("It is {} on {}, {}{}.", c.clock(), c.date(), c.season_name(), if s.rain > 0.5 { ", and raining hard" } else if s.rain > 0.05 { ", with a little rain" } else if s.cold > 0.75 { ", bitterly cold" } else { "" });
     let lot = s.land.lot_at(at.x as i32, at.z as i32);
     let town = s.land.town_at(at.x as i32, at.z as i32).map(|t| s.land.history.places[t.place as usize].name.clone());
+    // (and which part of it, for a town is not one place)
+    let on = { let a = s.address(at.into(), 14.0); if a.is_empty() { a } else { format!(", {a}") } };
+    let part = s.land.map_at(at.x as i32, at.z as i32).and_then(|t| t.ward_at(at.x as i32, at.z as i32)).map_or(String::new(), |w| format!(" Of {} one says: {}.", w.name, w.kind.says()));
     o += &match (lot.and_then(|l| s.lots.get(&l)).map(|f| f.name.clone()).filter(|n| !n.is_empty()), town) {
-        (Some(f), Some(t)) => if lot == q.home.map(|h| (h.town, h.lot)) { format!(" You are at home in {t}.") } else { format!(" You are at {f} in {t}.") },
-        (None, Some(t)) => format!(" You are in the streets of {t}."),
+        (Some(f), Some(t)) => if lot == q.home.map(|h| (h.town, h.lot)) { format!(" You are at home in {t}{on}.") } else { format!(" You are at {f} in {t}{on}.{part}") },
+        (None, Some(t)) => format!(" You are in the streets of {t}{on}.{part}"),
         _ => " You are out in the open country.".into(),
     };
     o += &format!(" You are {}.", s.status(id));

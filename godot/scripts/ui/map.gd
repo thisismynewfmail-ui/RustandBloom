@@ -400,6 +400,63 @@ func _town(v: Rect2, to: Callable) -> void:
 			UI.icon(self, b.get_center(), sign_name, clampf(minf(b.size.x, b.size.y) * 0.62, 9.0, 26.0), Color(UI.GLOW, a))
 		if a > 0.5:
 			hot(id, b, Callable(), String(plan["names"][i]).capitalize())
+	_quarters(v, to, a)
+
+
+## What the parts of a town are called: quarters first, and the streets once one is near enough to walk them with a finger.
+func _quarters(v: Rect2, to: Callable, a: float) -> void:
+	if a < 0.3:
+		return
+	var scale := v.size.y * zoom / WORLD
+	var taken: Array[Rect2] = []
+	for w: Dictionary in plan["wards"]:
+		var at: Vector2 = to.call(w["at"].x, w["at"].y)
+		var s := String(w["name"]).to_upper()
+		var px := clampi(int(sqrt(float(w["size"])) * scale * 0.17), 10, 19)
+		var wide := UI.width(s, px, "head")
+		var b := Rect2(at - Vector2(wide * 0.5 + 5, px * 0.5 + 4), Vector2(wide + 10, px + 8))
+		if not v.grow(-4).encloses(b) or taken.any(func(t): return t.intersects(b)):
+			continue
+		taken.append(b)
+		draw_rect(b, Color(0, 0.03, 0.03, 0.5 * a))
+		UI.over(self, at + Vector2(0, px * 0.36), s, px, Color(_tone(w["kind"]), 0.95 * a), "head", 1)
+		if a > 0.5:
+			hot("ward" + s, b, Callable(), "%s\n%s" % [w["name"], sentence(w["says"])])
+	# streets, along themselves
+	if scale < 2.0:
+		return
+	for w: Dictionary in plan["ways"]:
+		var p: Vector2 = to.call(w["a"].x, w["a"].y)
+		var q: Vector2 = to.call(w["b"].x, w["b"].y)
+		if p.x > q.x:
+			var t := p
+			p = q
+			q = t
+		var px := clampi(int(scale * 3.2), 9, 15)
+		var wide := UI.width(w["name"], px, "label")
+		var mid := (p + q) * 0.5
+		if (q - p).length() < wide + 8.0 or not v.grow(-wide * 0.5).has_point(mid):
+			continue
+		var b := Rect2(mid - Vector2.ONE * wide * 0.4, Vector2.ONE * wide * 0.8)
+		if taken.any(func(t): return t.has_point(mid)):
+			continue
+		taken.append(Rect2(mid - Vector2(12, 12), Vector2(24, 24)))
+		draw_set_transform(mid, (q - p).angle(), Vector2.ONE)
+		UI.text(self, Vector2(-wide * 0.5, px * 0.36), w["name"], px, Color(UI.AMBER, 0.95 * a), "label")
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## The colour a quarter is written in.
+func _tone(kind: String) -> Color:
+	match kind:
+		"Night": return Color("ff9ad0")
+		"Harbour": return Color("7cc8ff")
+		"Works", "Slum": return Color("c9a27c")
+		"Villas", "Heart": return Color("f2d48a")
+		"Faith", "College": return Color("c4b5ff")
+		"Foreign": return Color("9ff0b4")
+		"Garrison": return Color("ff9c8a")
+	return Color("d6efe9")
 
 
 ## A line, but only as much of it as lies on the glass.

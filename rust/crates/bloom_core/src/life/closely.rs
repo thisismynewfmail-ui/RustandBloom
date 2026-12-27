@@ -216,7 +216,10 @@ impl Stage {
             v.into_iter().take(n).map(|v| v.1).collect::<Vec<_>>()
         };
         match q.kind {
-            p::SIGNPOST | p::ROAD_SIGN => ("The signpost".into(), near(self, 4).join("\n")),
+            p::SIGNPOST | p::ROAD_SIGN => {
+                let here = self.soc.address(q.pos, 12.0);
+                ("The signpost".into(), if here.is_empty() { near(self, 4).join("\n") } else { format!("You are {here}.\n\n{}", near(self, 4).join("\n")) })
+            }
             p::GLOBE | p::ATLAS => (if q.kind == p::GLOBE { "The globe" } else { "An atlas" }.into(), format!("You put your finger on {}, and look what lies about it.\n\n{}\n\nSomebody has drawn small circles round eleven of the towns, in red. {}", place(self), near(self, 9).join("\n"), "You cannot find what they have in common.")),
             p::HANG_SIGN | p::MENU_BOARD | p::PRICE_SLATE => {
                 let lot = self.soc.land.lot_at(q.pos[0] as i32, q.pos[2] as i32);

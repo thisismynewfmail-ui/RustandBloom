@@ -289,7 +289,57 @@ impl BloomWorld {
         let Some((_, t, i, l)) = best else { return VarDictionary::new() };
         let (sw, sd) = l.stand.span();
         let name = self.stage(|st| st.soc.lots.get(&(t.place, i as u16)).map_or(String::new(), |f| f.name.clone())).unwrap_or_default();
-        vdict! { "entry" => Vector3::new(l.entry[0] as f32 + 0.5, l.entry[1] as f32, l.entry[2] as f32 + 0.5), "mid" => Vector3::new(l.stand.x as f32 + sw as f32 * 0.5, l.stand.y as f32, l.stand.z as f32 + sd as f32 * 0.5), "size" => Vector2::new(sw as f32, sd as f32), "name" => name.as_str(), "place" => land.history.places[t.place as usize].name.as_str() }
+        vdict! { "town" => t.place as i64, "lot" => i as i64, "entry" => Vector3::new(l.entry[0] as f32 + 0.5, l.entry[1] as f32, l.entry[2] as f32 + 0.5), "mid" => Vector3::new(l.stand.x as f32 + sw as f32 * 0.5, l.stand.y as f32, l.stand.z as f32 + sd as f32 * 0.5), "size" => Vector2::new(sw as f32, sd as f32), "name" => name.as_str(), "place" => land.history.places[t.place as usize].name.as_str() }
+    }
+    /// The nearest quarter of a kind (`Night`, `Homes`, ...): a spot in its street, which way that runs, and what it is called.
+    #[func]
+    fn quarter_near(&self, kind: GString) -> VarDictionary {
+        let (Some(land), me, k) = (&self.land, self.play.pos, kind.to_string()) else { return VarDictionary::new() };
+        let mut v: Vec<(f32, u16, usize)> = land.towns.iter().flat_map(|t| t.wards.iter().enumerate().filter(|w| format!("{:?}", w.1.kind) == k).map(move |(i, w)| ((w.x as f32 - me.x).hypot(w.z as f32 - me.z), t.place, i))).collect();
+        v.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (_, t, w) in v {
+            let t = &land.towns[t as usize];
+            // the longest stretch of street in it, by the houses people go to in the evening if there are any
+            let q = &t.wards[w];
+            let merry = |x: f32, z: f32| t.lots.iter().filter(|l| bloom_core::life::hours::merry(l.order.arch) && (l.entry[0] as f32 - x).hypot(l.entry[2] as f32 - z) < 26.0).count() as f32;
+            let best = t.streets.iter().flat_map(|s| (1..4).map(move |i| { let f = i as f32 / 4.0; (s, s.a[0] + (s.b[0] - s.a[0]) * f, s.a[1] + (s.b[1] - s.a[1]) * f) })).filter(|(_, x, z)| t.ward_ix(*x as i32, *z as i32) == Some(w))
+                .max_by(|a, b| { let s = |q2: &(&bloom_core::civ::town::Street, f32, f32)| merry(q2.1, q2.2) * 20.0 - (q2.1 - q.x as f32).hypot(q2.2 - q.z as f32) + q2.0.half * 2.0; s(a).total_cmp(&s(b)) });
+            let Some((s, x, z)) = best else { continue };
+            let d = Vector3::new(s.b[0] - s.a[0], 0.0, s.b[1] - s.a[1]).normalized();
+            return vdict! { "at" => Vector3::new(x, land.level(x, z), z), "along" => d, "name" => q.name.as_str(), "town" => land.history.places[t.place as usize].name.as_str(), "place" => t.place as i64 };
+        }
+        VarDictionary::new()
+    }
+    /// How a building stands just now: is it open, locked, lit, and what does its board say?
+    #[func]
+    fn premises(&self, town: i64, lot: i64) -> VarDictionary {
+        self.stage(|st| {
+            let l = (town as u16, lot as u16);
+            let Some(f) = st.soc.lots.get(&l) else { return VarDictionary::new() };
+            let (hours, open) = (bloom_core::life::hours::board(f), st.soc.keeps_open(l, st.soc.clock.t));
+            let (barred, manned, inside) = (st.soc.barred(l), st.soc.attended(l), st.soc.present(l).count());
+            let door = st.front_door(l);
+            let bolted = door.and_then(|d| st.store.get(d.0, d.1, d.2)).is_some_and(|s| block::meta(s) & 16 != 0);
+            let (all, lit) = st.lit_in(l);
+            let board = st.board_of(l).map_or(-1.0, |q| q.fill);
+            vdict! { "hours" => hours.as_str(), "open" => open, "barred" => barred, "manned" => manned, "inside" => inside as i64, "door" => door.map_or(Vector3::ZERO, |d| Vector3::new(d.0 as f32 + 0.5, d.1 as f32, d.2 as f32 + 0.5)), "bolted" => bolted, "lamps" => all as i64, "lit" => lit as i64, "board" => board }
+        })
+        .unwrap_or_default()
+    }
+    /// Who is out of doors within so many metres, and what they are about: how many of each.
+    #[func]
+    fn out_and_about(&self, r: f32) -> VarDictionary {
+        let me = self.play.pos;
+        self.stage(|st| {
+            let mut n: std::collections::BTreeMap<String, i64> = Default::default();
+            for a in st.live.iter().flatten().filter(|a| (a.pos - me).length() < r && !st.roofed(a.pos)) {
+                *n.entry(st.soc.errands[a.id as usize].as_ref().map_or("Nothing".into(), |e| format!("{:?}", e.goal))).or_insert(0) += 1;
+            }
+            let mut d = VarDictionary::new();
+            n.into_iter().for_each(|(k, v)| d.set(k.as_str(), v));
+            d
+        })
+        .unwrap_or_default()
     }
     /// Where the nearest machine of a kind is bolted down, and which way it faces.
     #[func]
