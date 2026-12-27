@@ -252,6 +252,11 @@ fn reach(s: &Seat, tall: f32) -> f32 {
 
 // ---- handles
 
+/// The slip that is glued on the back of a stave: the same wood, only paler; or, if it is a pale one, its dark heart.
+fn slip(m: Mat) -> Mat {
+    if m.light() > 0.60 { m.toned(0.66, 1.1) } else { m.toned(1.45, 0.95) }
+}
+
 /// The middle of the stave itself, shaved flat, with a notch beside which the arrow lies.
 pub fn bound_handle(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let new = b.faces.len();
@@ -271,7 +276,8 @@ pub fn bound_handle(b: &mut Bench, s: &mut Seat, _: &Spec) {
 pub fn swelled_riser(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let new = b.faces.len();
     let l = b.look;
-    let pale = |_: usize, c: Cut| { c.draw(F::Sides, |t, d| { let v = t.h / 2 - 1; rows(t, d, v, 1, ASH) }); };
+    let pale = slip(l.wood);
+    let pale = |_: usize, c: Cut| { c.draw(F::Sides, |t, d| { let v = t.h / 2 - 1; rows(t, d, v, 1, pale) }); };
     chain(b, [-1.0, 0.0, 0.0], &[stop([0.0, 3.3, -0.7], 3.0, 4.2), stop([0.0, 6.8, -0.8], 3.0, 4.0), stop([0.0, 9.6, -0.1], 2.8, 2.8)], l.wood, pale);
     chain(b, [-1.0, 0.0, 0.0], &[stop([0.0, -9.8, -0.1], 2.8, 2.8), stop([0.0, -7.2, -0.8], 3.0, 4.0), stop([0.0, -4.4, -0.4], 3.0, 3.6), stop([0.0, 0.7, -0.2], 2.6, 2.8)], l.wood, pale);
     b.cube([-1.05, 2.0, -0.7], [0.9, 2.9, 3.6], l.wood);
@@ -510,7 +516,7 @@ pub fn ash_limbs(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let new = b.faces.len();
     let (l, long) = (b.look, reach(s, k.long));
     let shape = [[0.0, 0.0, 0.0, 2.7, 2.5], [0.24, 0.7, 0.0, 2.8, 2.3], [0.46, 2.1, 0.0, 2.6, 2.1], [0.66, 3.9, 0.0, 2.3, 1.9], [0.84, 6.0, 0.0, 2.0, 1.7], [1.0, 8.2, 0.0, 1.6, 1.5]];
-    limbs(b, s, k, (&shape, 5, long), (&shape, 5, long), 14.0, l.wood, |_, c| { c.draw(F::Sides, |t, d| rows(t, d, 0, 1, ASH)).inlay(F::Top, 0, ASH); });
+    limbs(b, s, k, (&shape, 5, long), (&shape, 5, long), 14.0, l.wood, |_, c| { c.draw(F::Sides, |t, d| rows(t, d, 0, 1, slip(l.wood))).inlay(F::Top, 0, slip(l.wood)); });
     apart(b, new);
 }
 
@@ -519,7 +525,7 @@ pub fn whipped_limbs(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let new = b.faces.len();
     let (l, long) = (b.look, reach(s, k.long * 0.94));
     let shape = [[0.0, 0.0, 0.0, 2.9, 2.9], [0.18, 0.8, 0.0, 3.0, 2.7], [0.38, 2.7, 0.0, 2.8, 2.4], [0.58, 5.2, 0.0, 2.5, 2.2], [0.77, 7.5, 0.0, 2.2, 2.0], [0.91, 8.4, 0.0, 2.0, 1.9], [1.0, 8.1, 0.0, 1.7, 1.8]];
-    let runs = limbs(b, s, k, (&shape, 5, long), (&shape, 5, long), 13.5, l.wood, |_, c| { c.draw(F::Sides, |t, d| { let h = t.h; rows(t, d, h - 1, 1, OX_HORN); if h > 2 { rows(t, d, 0, 1, BONE.toned(0.8, 0.9)) } }).inlay(F::Top, 0, BONE.toned(0.8, 0.9)).inlay(F::Under, 0, OX_HORN); });
+    let runs = limbs(b, s, k, (&shape, 5, long), (&shape, 5, long), 13.5, l.wood, |_, c| { c.draw(F::Sides, |t, d| { let h = t.h; rows(t, d, h - 1, 1, l.dark) }).inlay(F::Top, 0, slip(l.wood)).inlay(F::Under, 0, l.dark); });
     let n = 3 + (k.whim[0] * 2.0) as i32;
     for i in 0..n {
         let t = 0.7 + 4.2 * i as f32 / (n - 1) as f32;
@@ -533,8 +539,8 @@ pub fn paddle_limbs(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let new = b.faces.len();
     let (l, long) = (b.look, reach(s, k.long * 0.98));
     let shape = [[0.0, 0.0, 0.0, 2.6, 2.4], [0.13, 0.3, 0.0, 3.8, 2.0], [0.34, 1.5, 0.0, 5.0, 1.5], [0.55, 3.5, 0.0, 4.4, 1.5], [0.68, 4.9, 0.0, 2.6, 1.7], [0.85, 6.8, 0.0, 1.7, 1.7], [1.0, 8.4, 0.0, 1.5, 1.6]];
-    let mark = [["..g..", ".g.g.", "g.h.g", ".g.g.", "..g.."], ["g..g.", ".g..g", "..g..", ".g..g", "g..g."], ["g.g.g", "g.g.g", "g.g.g", "g.g.g", "g.g.g"]][(k.whim[2] * 2.99) as usize];
-    limbs(b, s, k, (&shape, 6, long), (&shape, 6, long), 14.0, l.wood.toned(1.3, 1.0), |i, c| if i == 1 || i == 2 { c.print(F::Top, (i == 1) as i32, 0, &mark).print(F::Sides, 1, 0, &["g..g"]); });
+    let mark = [["..h..", ".h.h.", "h.w.h", ".h.h.", "..h.."], ["h....", ".h.h.", "..h..", ".h.h.", "h...."], [".hh..", "h.hh.", "..hhh", "h.hh.", ".hh.."]][(k.whim[2] * 2.99) as usize];
+    limbs(b, s, k, (&shape, 6, long), (&shape, 6, long), 14.0, l.wood, |i, c| if i == 2 { c.print(F::Top, 0, 0, &mark); });
     apart(b, new);
 }
 
@@ -1028,7 +1034,7 @@ pub fn fleece_wrap(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let new = b.faces.len();
     let l = b.look;
     let [z, y] = grip_at(b, s, 0.0);
-    let wool = BONE.toned(0.92, 0.5).grain(1.8);
+    let wool = BONE.toned(0.92, 0.5).weave(Weave::Pebble);
     b.cube([0.0, y, z], [3.7, 4.4, 3.7], wool);
     b.cube([0.0, y - 0.2, z], [4.1, 1.2, 4.0], l.wrap);
     for (x, h) in [(1.9, 2.6), (-1.9, 1.8)] {
@@ -1692,13 +1698,14 @@ pub fn house_number(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// A ribbon from the fair. She won it for something. She will not say what.
 pub fn fair_ribbon(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let new = b.faces.len();
+    use crate::look::{HOB_APRON_RED, HOB_CART_YELLOW, HOB_LEAF, HOB_LINEN, HOB_SHOW_BLUE};
     let [x, y, z] = s.flank;
     let x = x + 0.4;
-    let silk = [LACQUER.toned(0.85, 0.9), DYED.toned(1.7, 1.2), SNOW_LACQUER, PINE_LACQUER.toned(1.7, 1.2)][(k.whim[0] * 3.99) as usize].weave(Weave::Plain);
+    let silk = [HOB_APRON_RED, HOB_SHOW_BLUE.toned(1.15, 1.0), HOB_CART_YELLOW, HOB_LEAF][(k.whim[0] * 3.99) as usize];
     dangle(b, [x, y, z], |b| {
         // a rosette, and two tails
         b.cube_r([x, y - 0.6, z], [0.6, 2.2, 2.2], [45.0, 0.0, 0.0], silk);
-        b.cube([x + 0.3, y - 0.6, z], [0.5, 1.2, 1.2], SNOW_LACQUER.weave(Weave::Plain));
+        b.cube([x + 0.3, y - 0.6, z], [0.5, 1.2, 1.2], HOB_LINEN);
         b.plate(x, y - 1.6, z + 1.8, &[".32", "23.", "32.", "3.2"], silk);
         b.plate(x + 0.2, y - 1.6, z - 0.1, &["32.", ".23", ".33", "3.2", "..3"], silk);
     });
@@ -1808,7 +1815,7 @@ pub fn ash_tiller(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let new = b.faces.len();
     let l = b.look;
     chain(b, [1.0, 0.0, 0.0], &[stop([0.0, -2.3, 9.0], 3.0, 3.2), stop([0.0, -2.3, 4.6], 3.3, 3.7), stop([0.0, -2.3, -1.0], 3.3, 3.6), stop([0.0, -2.0, -7.0], 3.0, 3.0), stop([0.0, -1.8, -13.0], 2.9, 2.5)], l.wood, |_, _| {});
-    b.cube([0.0, -0.55, -6.2], [2.6, 0.5, 13.0], BONE).print(F::Top, 0, 1, &["0101001010010"]);
+    b.cube([0.0, -0.55, -6.2], [2.6, 0.5, 13.0], BONE).print(F::Top, 0, 1, &["1..1..1..1..1"]);
     b.both(|b| { b.cube([1.75, -2.2, 3.4], [0.5, 2.4, 6.6], l.metal).print(F::R, 0, 0, &["5.....5", ".......", "4..4..4"]); });
     nut(b, 1.0, OX_HORN, l.metal);
     trigger(b, -4.0, 4.4, l.metal, &LOOP, l.dark);
@@ -1824,7 +1831,7 @@ pub fn poachers_tiller(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let new = b.faces.len();
     let l = b.look;
     for (x, m) in [(0.95, 1.0f32), (-0.95, 1.22)] {
-        chain(b, [1.0, 0.0, 0.0], &[stop([x, -2.5, 8.6], 1.4, 3.3), stop([x, -2.6, 1.0], 1.4, 3.6), stop([x, -1.9, -11.8], 1.4, 2.7)], l.wood.toned(m, 0.95), |i, c| { c.print(F::Sides, 1 + i as i32 * 2, 1, &["g...g"]); });
+        chain(b, [1.0, 0.0, 0.0], &[stop([x, -2.5, 8.6], 1.4, 3.3), stop([x, -2.6, 1.0], 1.4, 3.6), stop([x, -1.9, -11.8], 1.4, 2.7)], l.wood.toned(m, 1.0), |i, c| { c.print(F::Sides, 1 + i as i32 * 2, 1, &["g...g"]); });
     }
     b.cube([0.0, -1.1, -4.0], [0.9, 0.8, 15.0], l.dark);
     for z in [-9.4, 4.8] {
@@ -1837,15 +1844,15 @@ pub fn poachers_tiller(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 
 /// It was a gatepost. It still has the hinge on it, and there is a field somewhere with the cows out.
-pub fn gatepost_tiller(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn gatepost_tiller(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let new = b.faces.len();
     let l = b.look;
-    let post = l.wood.toned(0.95, 0.8).fleck((0x6E7A4C, 0.12 + k.whim[1] * 0.2));
+    let post = l.wood.toned(0.95, 0.85);
     b.cube([0.0, -2.5, -1.6], [3.7, 3.7, 20.4], post);
     b.taper([9.4, -2.6, 3.0, 3.0], [8.4, -2.5, 3.6, 3.6], post);
     b.cube([0.0, -0.75, -5.4], [2.0, 0.5, 12.6], l.dark);
     // the hinge: a strap that narrows to a leaf, and the eye it swung on
-    b.both(|b| { b.plate(1.92, -1.0, 7.0, &["3333322222111...", "3g33g22g22g11211", "3333322222111..."], l.metal); });
+    b.both(|b| { b.plate(1.92, -1.0, 7.0, &["3333333322222...", "3g33g33g33g22211", "3333333322222..."], l.metal); });
     b.bar([2.2, -2.5], 1.6, 8.6, 6.4, l.metal);
     for z in [-9.8, -3.4] {
         b.cube([0.0, -2.5, z], [4.1, 4.1, 1.0], l.metal);
@@ -2043,12 +2050,12 @@ pub fn yew_prod(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.nose + 1.7;
     let shape = [[0.0, 0.0, 0.0, 2.9, 2.6], [0.26, 0.5, 0.1, 2.8, 2.3], [0.52, 1.6, 0.3, 2.5, 2.0], [0.78, 3.2, 0.5, 2.1, 1.7], [1.0, 5.0, 0.8, 1.7, 1.5]];
-    let runs = prod(b, s, [z, -0.9], &shape, 4, half_span(k, 1.05), l.wood.toned(1.2, 1.1), BOWSTRING, |_, c| { c.inlay(F::Top, 0, ASH); });
-    b.cube([0.0, -0.95, z], [s.wide + 1.2, 3.0, 2.7], l.wood.toned(1.1, 1.1));
-    let cord = CORD.toned(0.9, 0.9);
+    let runs = prod(b, s, [z, -0.9], &shape, 4, half_span(k, 1.05), l.wood, BOWSTRING, |_, c| { c.inlay(F::Top, 0, slip(l.wood)); });
+    b.cube([0.0, -0.95, z], [s.wide + 1.2, 3.0, 2.7], l.wood);
+    let cord = l.wrap.weave(Weave::Wrap);
     b.cube([0.0, -1.5, z + 0.1], [s.wide + 0.5, 4.8, 1.4], cord);
     abeam(b, &runs, 0.06, |b, h, d| { b.cube([0.3, 0.0, 0.0], [1.5, h + 0.5, d + 0.6], cord); });
-    abeam(b, &runs, 4.0, |b, h, d| { b.cube([0.3, 0.0, 0.0], [1.4, h + 0.3, d + 0.3], OX_HORN); });
+    abeam(b, &runs, 4.0, |b, h, d| { b.cube([0.3, 0.0, 0.0], [1.4, h + 0.3, d + 0.3], l.dark); });
     apart(b, new);
 }
 
@@ -2059,11 +2066,11 @@ pub fn bark_prod(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = s.nose + 1.8;
     let bark = BONE.toned(0.88, 0.9).grain(0.7);
     let shape = [[0.0, 0.0, 0.0, 3.4, 3.2], [0.22, 0.2, 0.1, 3.3, 3.0], [0.5, 1.2, 0.3, 2.9, 2.5], [0.76, 3.0, 0.5, 2.4, 2.0], [0.93, 4.2, 0.7, 2.0, 1.8], [1.0, 4.0, 0.8, 1.7, 1.6]];
-    let marks = [["g.g.g", ".g.g."], [".gg..", "g..g."], ["g...g", "g...g"]][(k.whim[1] * 2.99) as usize];
-    let runs = prod(b, s, [z, -1.0], &shape, 4, half_span(k, 0.92), bark, BOWSTRING, |i, c| if i < 3 { c.print(F::Top, 0, 0, &marks).print(F::Sides, 1, 1, &["g.g.g"]); });
+    let marks = [["hh...", "...hh"], ["...h.", ".hh.."], [".h...", "...hh"]][(k.whim[1] * 2.99) as usize];
+    let runs = prod(b, s, [z, -1.0], &shape, 4, half_span(k, 0.92), bark, BOWSTRING, |i, c| if i < 3 { c.print(F::Top, 0, 0, &marks).print(F::Sides, 1 + i as i32 * 2, 1, &["hh"]); });
     b.cube([0.0, -1.0, z], [s.wide + 0.9, 3.6, 3.3], bark);
     b.cube([0.0, -1.5, z + 0.2], [s.wide + 0.5, 5.2, 1.5], l.wrap.weave(Weave::Wrap));
-    abeam(b, &runs, 4.4, |b, h, d| { b.cube([0.3, 0.0, 0.0], [1.6, h + 0.3, d + 0.3], OX_HORN); });
+    abeam(b, &runs, 4.4, |b, h, d| { b.cube([0.3, 0.0, 0.0], [1.6, h + 0.3, d + 0.3], l.dark); });
     abeam(b, &runs, 2.0, |b, h, d| { b.cube([0.0; 3], [1.0, h + 0.3, d + 0.3], l.wrap); });
     apart(b, new);
 }
@@ -2374,10 +2381,10 @@ pub fn kindling_butt(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let [z, y, h] = s.tail;
     let long = 9.5 + k.whim[1] * 2.0;
     chain(b, [1.0, 0.0, 0.0], &[stop([0.0, y, z - 0.4], 2.9, h - 0.2), stop([0.0, y - 0.7, z + long * 0.45], 3.0, h + 0.6), stop([0.0, y - 1.7, z + long], 3.2, 6.6)], l.wood, |_, _| {});
-    b.cube([0.0, y - 1.7, z + long + 0.3], [3.6, 7.0, 0.9], l.metal).print(F::Back, 1, 1, &["##", "##", "##"]);
+    b.cube([0.0, y - 1.7, z + long + 0.3], [3.6, 7.0, 0.9], l.metal).draw(F::Back, |t, _| for v in 0..t.h { for u in 0..t.w { let (rim, foot) = (u == 0 || u == t.w - 1, v >= t.h - 2); let c = if !rim && !foot { l.wood.at(3 - v % 2) } else if rim && v % 2 == 1 && !foot { l.dark.at(0) } else { continue }; t.put(u, v, c) } });
     if k.whim[0] > 0.45 {
         // it split all the same
-        b.cube([0.0, y - 1.0, z + long * 0.6], [3.5, 6.2, 1.1], CORD.toned(0.8, 0.9));
+        b.cube([0.0, y - 1.0, z + long * 0.6], [3.5, 6.2, 1.1], l.wrap.weave(Weave::Wrap));
     }
     shoulder(b, [0.0, y - 1.4, z + long + 0.8]);
     apart(b, new);
