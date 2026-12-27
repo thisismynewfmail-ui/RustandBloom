@@ -2660,6 +2660,7 @@ fn giant(k: &mut Work) {
     k.place("messhall", (cx + 5, 19, cx + 15, 32), 10);
     k.place("dorm", (cx - 15, 19, cx - 5, 32), 10);
     k.room_from("kitchen", (cx - 4, 16, cx + 4, 22), 10, 15, &[(cx, 23)]);
+    k.floor((cx - 4, 16, cx + 4, 22), 9, |_, _| BRASS);
     // his belly: the sutras. A door in the front of it, and one is standing in his hands
     k.flight((cx - 1, 19, sz - 5), N, 3, 3, DARK_OAK, DARK_OAK);
     k.room_from("library", (cx + 3, sz - 8, cx + 10, sz - 3), 19, 27, &[(cx + 3, sz - 3)]);
