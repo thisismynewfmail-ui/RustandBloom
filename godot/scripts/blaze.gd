@@ -27,15 +27,15 @@ var harmed: CanvasLayer
 var _m := {}
 ## what is on its way: how it hurts, its colour
 var _loose := {}
-## who holds a jet, a beam or an arc on somebody, and since when nothing more has come of it
-var _held := {}
 var _last_mark := Vector3.INF
 var _fires := []
 var _zapped := []
 ## where current is running over the ground: how much longer, where, how much
 var _earths := []
-var _pan := 0.0
-var _hum_t := 0.0
+## walls that are on fire: for how much longer
+var _alight := []
+## what will go past one's head: in how long, from where, to where, what
+var _passing := []
 
 
 func setup(f: Node) -> void:
@@ -95,36 +95,31 @@ func go(dt: float, eye: Transform3D) -> void:
 		if randf() < dt * 16.0:
 			air.along_ground(world, q[1], q[2], ELECTRIC, q[3], q[4])
 	_earths = _earths.filter(func(q): return q[0] > 0.0)
-	for k in _held.keys():
-		_held[k]["t"] += dt
-		if _held[k]["t"] > 0.24:
-			_held.erase(k)
 	if game == null:
 		return
 	var v = air.fallen()
 	if v != null:
 		for q in v:
-			if not _ear("fall", [q[0], q[1]]) and q[2] > 0.25:
-				game.ears.at("metal" if q[0] != "hull" else "click", q[1], q[2] * 0.10, 1.9)
-	_hum_t -= dt
-	if _hum_t <= 0.0 and game.ears.has_method("hum"):
-		_hum_t = 0.05
-		_hums()
-
-
-## What goes on sounding for as long as it goes on: whatever is wound up, and whatever is being held on somebody.
-func _hums() -> void:
-	var told := {}
-	if world:
-		for q in world.sparks():
-			if not told.has(q[3]):
-				told[q[3]] = true
-				game.ears.hum(q[3], "prong", q[0], q[2])
-	var h: Dictionary = game.player.hold
-	if h.get("charge", 0.0) > 0.04:
-		game.ears.hum(1, "prong" if h.get("prongs", []).size() > 0 else "coil", game.player.muzzle(), h["charge"])
-	for k in _held:
-		game.ears.hum(k, _held[k]["kind"], _held[k]["at"], 1.0)
+			if not _ear("fall", [q[0], q[1], q[3]]) and q[2] > 0.25:
+				game.ears.at("metal" if q[0] != "paper" else "click", q[1], q[2] * 0.10, 1.9)
+	for q in _passing:
+		q[0] -= dt
+		if q[0] <= 0.0:
+			_ear("whizz", [q[1], q[2], q[3]])
+	_passing = _passing.filter(func(q): return q[0] > 0.0)
+	# whatever burns goes on being heard, and whatever is being eaten through (as somebody other than whoever it is: their
+	# weapon has its own things to say)
+	var ill = air.ailing()
+	if ill != null:
+		for q in ill:
+			if q[2] > 0.05:
+				_ear("hum", [q[0] + 1000000, "burn", q[1], q[2]])
+			if q[3] > 0.05:
+				_ear("hum", [q[0] + 1000000, "acid", q[1], q[3]])
+	for i in _alight.size():
+		_alight[i][0] -= dt
+		_ear("hum", [-1 - i, "burn", _alight[i][1], clampf(_alight[i][0] * 0.5, 0.0, 0.4)])
+	_alight = _alight.filter(func(q): return q[0] > 0.0)
 
 
 # ------------------------------------------------------------- what has happened
@@ -137,7 +132,7 @@ func take(e: Dictionary) -> bool:
 		"bounced":
 			air.bounce(e["id"], e["at"], e["vel"])
 			_toss("do_lead", e["at"], Vector3.UP)
-			_ear("fall", ["bomb", e["at"]])
+			_ear("fall", ["mag", e["at"]])
 		"landed": _landed(e)
 		"arced": _arced(e)
 		"burst": _burst(e)
@@ -155,16 +150,16 @@ func take(e: Dictionary) -> bool:
 
 
 ## One's own shot, in the frame in which the finger has come down: the weapon, the end of it, and which way that looks.
-func flash(weapon: Dictionary, at: Vector3, way: Vector3) -> void:
-	_flash(weapon, at, way, 1)
+func flash(weapon: Dictionary, at: Vector3, way: Vector3, charge := 0.0) -> void:
+	_flash(weapon, at, way, 1, charge)
 
 
-func _flash(w: Dictionary, at: Vector3, way: Vector3, who: int) -> void:
+func _flash(w: Dictionary, at: Vector3, way: Vector3, who: int, charge := 0.0) -> void:
 	var c: int = w["class"]
 	var act: int = w["action"]
 	var hue: Color = w["hue"]
 	var maker: int = w["maker"]
-	if not _ear("shot", [w, at, who == 1]) and game:
+	if not _ear("shot", [w, at, who == 1, charge]) and game:
 		var n := "rifle" if w["how"] == How.HEAVY else ("shotgun" if w["pellets"] > 3 else ("zap" if act in [Act.CELL, Act.JARS] else ("bow" if act in [Act.DRAW, Act.WINDLASS] else "pistol")))
 		if who == 1:
 			game.sound(n, 0.8)
@@ -177,11 +172,9 @@ func _flash(w: Dictionary, at: Vector3, way: Vector3, who: int) -> void:
 			_toss("spit", at, way, hue if w["load"] > 0 else ELECTRIC, 0.7, who)
 			return
 		Kind.FLAMER:
-			_hold(who, "jet", at)
 			_toss("do_beam", at, way, Mixes.FIRE, 0.6, who)
 			return
 		Kind.EMITTER:
-			_hold(who, "beam", at)
 			_toss("flash_light", at, way, hue, 0.5, who)
 			return
 		Kind.THUMPER:
@@ -242,10 +235,6 @@ func _end(who: int, or_else: Vector3, which := 0) -> Vector3:
 	return v[which] if v.size() > 0 else or_else
 
 
-func _hold(who: int, kind: String, at: Vector3) -> void:
-	_held[who] = {"kind": kind, "at": at, "t": 0.0}
-
-
 ## Where everything that is there at once has got to.
 func _fired(e: Dictionary) -> void:
 	var w: Dictionary = e["weapon"]
@@ -259,7 +248,7 @@ func _fired(e: Dictionary) -> void:
 		var way: Vector3 = (ends[0]["at"] - at).normalized() if ends.size() > 0 else Vector3.ZERO
 		if way == Vector3.ZERO:
 			way = _end(by, Vector3.FORWARD, 1)
-		_flash(w, at, way, by)
+		_flash(w, at, way, by, e["charge"])
 	var from := at
 	var last := -1.0
 	for q in ends:
@@ -293,7 +282,7 @@ func _fired(e: Dictionary) -> void:
 	if by != 1 and game and ends.size() > 0 and how in [How.GUN, How.HEAVY, How.SHOT]:
 		var ear: Vector3 = game.player.cam.global_position
 		if Geometry3D.get_closest_point_to_segment(ear, at, ends[0]["at"]).distance_to(ear) < 2.4:
-			_ear("whizz", [at, ends[0]["at"]])
+			_ear("whizz", [at, ends[0]["at"], how])
 
 
 ## What it was loaded with does its own to whatever it arrives in.
@@ -351,6 +340,12 @@ func _loosed(e: Dictionary) -> void:
 	_loose[e["id"]] = [how, hue, load]
 	if _loose.size() > 300:
 		_loose.clear()
+	if by != 1 and game and how != How.FIRE:
+		var vel: Vector3 = e["vel"]
+		var ear: Vector3 = game.player.cam.global_position
+		var t := (ear - e["from"]).dot(vel) / maxf(vel.length_squared(), 1.0)
+		if t > 0.05 and t < 3.0 and (e["from"] + vel * t).distance_to(ear) < 4.0 and _passing.size() < 8:
+			_passing.append([t, e["from"], e["from"] + vel * (t + 0.5), how])
 	air.fly(e["id"], by, a[0], e["from"], e["vel"], e["fall"], at, hue, a[3], _m[a[1]] if a[1] != "" else -1, a[2])
 
 
@@ -378,7 +373,6 @@ func _arced(e: Dictionary) -> void:
 	p[0] = _end(by, p[0])
 	if by != 1:
 		_flash(e["weapon"], p[0], (p[1] - p[0]).normalized() if p.size() > 1 else Vector3.FORWARD, by)
-	_hold(by, "arc", p[0])
 	air.leap(p, by, hue, clampf(e["force"] * 0.5, 0.35, 1.0), 0.17)
 	for i in range(1, p.size()):
 		if randf() < 0.45:
@@ -392,6 +386,7 @@ func _burst(e: Dictionary) -> void:
 	var at: Vector3 = e["at"]
 	if size < 1.0:
 		_toss("backfire", at, Vector3.UP, Color.WHITE, 1.0)
+		_ear("burst", [e["how"], at, size])
 		return
 	var k := clampf(size / 3.0, 0.5, 2.0)
 	# what it throws up it takes from the ground, if there is any; in the air there is nothing for it to run along
@@ -408,7 +403,7 @@ func _burst(e: Dictionary) -> void:
 		_toss("blast_high", at, Vector3.UP, Color.WHITE, k)
 	if game:
 		var far: float = game.player.cam.global_position.distance_to(at)
-		if not _ear("hit", [How.BLAST, 0, at, size]):
+		if not _ear("burst", [e["how"], at, size]):
 			game.ears.at("thunder", at, 1.0, 1.6)
 		if far < size * 5.0:
 			game.player.jolt(6.0 * (1.0 - far / (size * 5.0)))
@@ -432,7 +427,7 @@ func _scar(e: Dictionary) -> void:
 	var n: Vector3 = e["normal"]
 	var size: float = e["size"]
 	var of: String = BloomBlaze.made_of(on)
-	if how != How.BLAST and not _ear("hit", [how, on, at, size]) and game and not how in [How.FIRE, How.BEAM]:
+	if how != How.BLAST and not _ear("hit", [how, on, at, clampf(size, 0.2, 1.0)]) and game and not how in [How.FIRE, How.BEAM]:
 		game.ears.at({"soil": "soil", "wood": "wood", "metal": "metal", "glass": "glass", "leaves": "leaves", "flesh": "flesh"}.get(of, "stone"), at, 0.5)
 	var hard := how in [How.GUN, How.HEAVY, How.SHOT, How.BOW, How.POINT, How.EDGE, How.CLUB, How.CRUSH, How.BLUNT]
 	# what it throws up is thrown up by the block
@@ -451,7 +446,10 @@ func _scar(e: Dictionary) -> void:
 		if _fires.any(func(f): return f[0].distance_to(at) < 0.34):
 			return
 		_fires.append([at, 0.7])
-		_keep("wall_fire", 26.0, randf_range(1.0, 2.0) + size, at + n * 0.05, n * 0.5 + Vector3.UP, Color.WHITE, 1.1)
+		var secs := randf_range(1.0, 2.0) + size
+		_keep("wall_fire", 26.0, secs, at + n * 0.05, n * 0.5 + Vector3.UP, Color.WHITE, 1.1)
+		if _alight.size() < 4:
+			_alight.append([secs, at])
 		_keep("wall_light", 9.0, 1.4, at + n * 0.1, n)
 	elif how == How.ACID:
 		_keep("wall_fizz", 9.0, 4.0, at, n)
@@ -459,21 +457,21 @@ func _scar(e: Dictionary) -> void:
 		_keep("wall_cold", 6.0, 5.0, at, n)
 	var kind: String
 	var wide: float
-	var secs: float
+	var lasts: float
 	if how in [How.GUN, How.HEAVY, How.SHOT, How.BOW, How.POINT]:
 		kind = HOLES.get(of, "hole")
 		wide = (0.11 + 0.10 * size) * (0.75 if how == How.SHOT else 1.0) * (1.8 if of == "glass" else (1.35 if of == "soil" else 1.0))
-		secs = 140.0
+		lasts = 140.0
 	else:
 		var s: Array = SCARS[how]
 		kind = "crater" if of == "soil" and how in [How.CLUB, How.CRUSH, How.BLUNT, How.EDGE] else s[0]
 		wide = size * 1.7 if how == How.BLAST else s[1] * (0.75 + 0.35 * size)
-		secs = s[2]
+		lasts = s[2]
 	if how in [How.BEAM, How.FIRE]:
 		if _last_mark.distance_to(at) < wide * 0.35:
 			return
 		_last_mark = at
-	air.mark(world, kind, at, n, on, wide, BloomBlaze.tone(on), secs * randf_range(0.8, 1.2))
+	air.mark(world, kind, at, n, on, wide, BloomBlaze.tone(on), lasts * randf_range(0.8, 1.2))
 
 
 ## A body has been struck: what flies off it, and what goes on on it for a while.

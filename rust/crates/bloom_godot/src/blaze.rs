@@ -851,7 +851,9 @@ pub struct BloomBlaze {
     /// whose hum has been running for how long: for the next spark of each pair
     hum: f32,
     /// what fell, where, and how hard, since anybody asked
-    heard: Vec<(u8, Vec3, f32)>,
+    heard: Vec<(u8, Vec3, f32, u16)>,
+    /// who is on fire or being eaten through, where, and how much of each: that is heard, too
+    ill: Vec<(Id, Vec3, f32, f32)>,
     /// for the studio: people who are not in any world, and walls that are not made of blocks
     guests: Vec<(Id, Gd<NpcRig>, Woe)>,
     walls: Vec<[f32; 6]>,
@@ -862,7 +864,7 @@ pub struct BloomBlaze {
     wind: Vec3,
     rain: f32,
     eye: Vec3,
-    /// milliseconds the last frames took, smoothed, for whoever is counting
+    /// milliseconds an ordinary frame of this takes, for whoever is counting
     ms: f32,
 }
 
@@ -879,6 +881,10 @@ fn add<T>(v: &mut Vec<T>, most: usize, next: &mut usize, q: T) {
 impl BloomBlaze {
     fn roll(&mut self, a: [f32; 2]) -> f32 {
         if a[0] == a[1] { a[0] } else { self.rng.range(a[0], a[1]) }
+    }
+    /// How bright something is that wavers by so much, in this frame; for whoever cannot do with that, it does not.
+    fn waver(&mut self, by: f32) -> f32 {
+        1.0 - by * if CALM.load(Relaxed) { 0.5 } else { self.rng.f32() }
     }
 
     /// Throw a mixture: from `at` along `way`. `hue` is the weapon's colour and `on` that of the block, `vel` how fast
@@ -1084,7 +1090,7 @@ impl BloomBlaze {
                     self.toss(m, at, Vec3::Y, q.hue, 0.6 + c, Vec3::ZERO, Tie::Loose, [1.0; 3], q.near, 0.0);
                 }
             }
-            let f = 0.45 + 0.55 * self.rng.f32();
+            let f = self.waver(0.55);
             self.glims.push(Glim { at: (q.a + q.b) * 0.5 + Vec3::Y * 0.05, hue: q.hue, power: (0.10 + 1.1 * c * c) * f, range: 2.0 + 3.0 * c });
         }
         self.gaps = gaps;
@@ -1113,7 +1119,8 @@ impl BloomBlaze {
                     }
                 }
                 let mid = (q.pts[0] + q.pts[1]) * 0.5;
-                self.glims.push(Glim { at: mid, hue: q.hue, power: 1.8 * left * (0.5 + 0.5 * self.rng.f32()), range: 7.0 });
+                let f = self.waver(0.5);
+                self.glims.push(Glim { at: mid, hue: q.hue, power: 1.8 * left * f, range: 7.0 });
                 continue;
             }
             // over somebody, thinning out as it goes: first where they were touched, and then everywhere
@@ -1138,7 +1145,8 @@ impl BloomBlaze {
                     }
                 }
             }
-            self.glims.push(Glim { at: (r.a + r.b) * 0.5 + (self.eye - r.a).normalize_or_zero() * 0.7 + Vec3::Y * 0.2, hue: q.hue, power: 0.75 * k * (0.25 + 0.75 * self.rng.f32()), range: 4.5 });
+            let f = self.waver(0.75);
+            self.glims.push(Glim { at: (r.a + r.b) * 0.5 + (self.eye - r.a).normalize_or_zero() * 0.7 + Vec3::Y * 0.2, hue: q.hue, power: 0.75 * k * f, range: 4.5 });
         }
         v.retain(|q| q.age < q.life);
         self.surges = v;
@@ -1218,6 +1226,7 @@ impl BloomBlaze {
         if let Some(w) = w {
             v.push((PLAYER, w.play.woe()));
         }
+        self.ill.clear();
         for (who, e) in v {
             let sore = [e.alight, e.chill, e.acid];
             let numb = e.limp.iter().fold(0.0f32, |a, b| a.max(*b));
@@ -1229,6 +1238,9 @@ impl BloomBlaze {
                 continue;
             }
             let near = who == PLAYER && !self.mine.third;
+            if (e.alight > 0.05 || e.acid > 0.05) && self.ill.len() < 8 {
+                self.ill.push((who, r[r.len().min(5) - 1].a, e.alight, e.acid));
+            }
             for (i, (k, name, rate)) in [(sore[0], "burning", 150.0), (sore[1], "frozen", 16.0), (sore[2], "eaten", 22.0)].into_iter().enumerate() {
                 let Some(m) = self.names.get(name).copied().filter(|_| k > 0.05) else { continue };
                 let want = rate * k.sqrt() * dt * if near { 0.35 } else { 1.0 };
@@ -1246,8 +1258,8 @@ impl BloomBlaze {
                 }
             }
             if e.alight > 0.05 {
-                let mid = r[r.len().min(5) - 1].a;
-                self.glims.push(Glim { at: mid + (self.eye - mid).normalize_or_zero() * 0.8 + Vec3::Y * 0.35, hue: [1.0, 0.34, 0.07], power: 1.1 * e.alight.sqrt() * (0.65 + 0.35 * self.rng.f32()), range: 7.0 });
+                let (mid, f) = (r[r.len().min(5) - 1].a, self.waver(0.35));
+                self.glims.push(Glim { at: mid + (self.eye - mid).normalize_or_zero() * 0.8 + Vec3::Y * 0.35, hue: [1.0, 0.34, 0.07], power: 1.1 * e.alight.sqrt() * f, range: 7.0 });
             }
             // what is left of the current jumps about in a limb that has gone dead
             for (i, l) in e.limp.iter().enumerate() {
@@ -1262,7 +1274,7 @@ impl BloomBlaze {
 
     // ------------------------------------------------------------- one frame of each
 
-    fn grains_go(v: &mut Vec<Grain>, dt: f32, wind: Vec3, g: &mut Ground, r: &mut Rng, heard: &mut Vec<(u8, Vec3, f32)>) {
+    fn grains_go(v: &mut Vec<Grain>, dt: f32, wind: Vec3, g: &mut Ground, r: &mut Rng, heard: &mut Vec<(u8, Vec3, f32, u16)>) {
         let mut i = 0;
         while i < v.len() {
             let q = &mut v[i];
@@ -1321,7 +1333,7 @@ impl BloomBlaze {
             if into < 0.0 {
                 let n = m.normal * into;
                 if matches!(q.stuff, Stuff::Case | Stuff::Hull) && q.hits < 3 && into < -0.5 && heard.len() < 12 {
-                    heard.push((q.stuff as u8, q.at, (-into * 0.16).min(1.0) * if q.hits == 0 { 1.0 } else { 0.45 }));
+                    heard.push((q.stuff as u8, q.at, (-into * 0.16).min(1.0) * if q.hits == 0 { 1.0 } else { 0.45 }, m.on));
                 }
                 q.hits = q.hits.saturating_add(1);
                 q.vel = (q.vel - n) * h.rub - n * h.keep;
@@ -1509,7 +1521,7 @@ impl BloomBlaze {
             match g.thick(to - Vec3::Y * low).then(|| g.meet(q.at + Vec3::Y * 0.1, to - Vec3::Y * low)).flatten() {
                 Some(m) if m.normal.y > 0.5 => {
                     if q.hits < 3 {
-                        heard.push((100, m.at, (-q.vel.y * 0.2).clamp(0.1, 1.0)));
+                        heard.push((100, m.at, (-q.vel.y * 0.2).clamp(0.1, 1.0), m.on));
                     }
                     q.hits += 1;
                     let up = -q.vel.y * 0.24;
@@ -1591,7 +1603,7 @@ impl BloomBlaze {
             }
             let at = match l.tie { Tie::End(who) => self.end_of(who, c).map_or(l.home, |e| e.0) + l.at, _ => l.at };
             let left = 1.0 - l.age / l.life;
-            self.glims.push(Glim { at, hue: l.hue, power: l.power * left * (1.0 - l.flicker * self.rng.f32()), range: l.range });
+            self.glims.push(Glim { at, hue: l.hue, power: l.power * left * (1.0 - l.flicker * if CALM.load(Relaxed) { 0.5 } else { self.rng.f32() }), range: l.range });
         }
         let worth = |g: &Glim| g.power * g.range / (1.0 + (g.at - look).length() * 0.25);
         self.glims.sort_unstable_by(|a, b| worth(b).total_cmp(&worth(a)));
@@ -1970,7 +1982,7 @@ impl BloomBlaze {
     #[func]
     fn under(&self, world: Option<Gd<BloomWorld>>, at: Vector3) -> Vector2 {
         let store = store_of(&world);
-        let mut g = Ground { r: store.as_deref().map(Reader::new), boxes: &self.boxes, looks: 9, bs: vec![], wade: true };
+        let mut g = Ground { r: store.as_deref().map(Reader::new), boxes: &self.walls, looks: 9, bs: vec![], wade: true };
         let p = conv::g3(at) + Vec3::Y * 0.3;
         (0..4).find_map(|i| g.meet(p - Vec3::Y * 0.8 * i as f32, p - Vec3::Y * 0.8 * (i + 1) as f32)).map_or(Vector2::ZERO, |m| Vector2::new(m.on as f32, p.y - 0.3 - m.at.y))
     }
@@ -2177,10 +2189,19 @@ impl BloomBlaze {
         if self.heard.is_empty() {
             return Variant::nil();
         }
-        let v: VarArray = self.heard.drain(..).map(|(k, at, v)| varray![if k == 100 { "mag" } else if k == Stuff::Hull as u8 { "hull" } else { "case" }, conv::v3(at), v].to_variant()).collect();
+        let v: VarArray = self.heard.drain(..).map(|(k, at, v, on)| varray![if k == 100 { "mag" } else if k == Stuff::Hull as u8 { "paper" } else { "brass" }, conv::v3(at), v, on as i64].to_variant()).collect();
         v.to_variant()
     }
-    /// Milliseconds a frame of this takes, smoothed; and how many of each there are.
+    /// Who is on fire or being eaten through near by: `[who, where, how much of the one, and of the other]`, or nothing.
+    #[func]
+    fn ailing(&self) -> Variant {
+        if self.ill.is_empty() {
+            return Variant::nil();
+        }
+        let v: VarArray = self.ill.iter().map(|(who, at, fire, acid)| varray![*who as i64, conv::v3(*at), *fire, *acid].to_variant()).collect();
+        v.to_variant()
+    }
+    /// Milliseconds an ordinary frame of this takes; and how many of each there are.
     #[func]
     fn count(&self) -> VarDictionary {
         vdict! { "ms" => self.ms, "grains" => self.grains.len() as i64, "cases" => self.cases.len() as i64, "plates" => self.plates.len() as i64, "puffs" => self.puffs.len() as i64, "bolts" => (self.bolts.len() + self.crawls.len()) as i64, "scars" => self.scars.iter().filter(|s| s.live).count() as i64 }
@@ -2315,7 +2336,8 @@ impl BloomBlaze {
         drop(g);
         self.walls = walls;
         self.draw(eye, w);
-        self.ms += (t0.elapsed().as_secs_f32() * 1e3 - self.ms) * 0.05;
+        // (creeps after what an ordinary frame takes, and one that was held up does not count)
+        self.ms += (t0.elapsed().as_secs_f32() * 1e3 - self.ms).clamp(-0.03, 0.03);
     }
 }
 

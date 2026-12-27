@@ -179,7 +179,6 @@ func _chart() -> void:
 	await _wait(0.4)
 
 
-## What time it is, as soon as anybody will say.
 ## Everything that weapons do to the air, to walls and to people, all of it at once and in front of one: whatever is
 ## missing from it says so, and it may not cost much.
 func _blaze() -> void:
@@ -188,14 +187,15 @@ func _blaze() -> void:
 	var air: BloomBlaze = b.air
 	var at: Vector3 = game.player.cam.global_position + game.player.look_dir() * Vector3(3, 0, 3)
 	var how: Dictionary = b.How
+	var ground := int(air.under(w, at).x)
 	for k in b.Mixes.ALL:
-		b._toss(k, at, Vector3.UP, Color.SKY_BLUE, 1.0, 0, air.under(w, at))
+		b._toss(k, at, Vector3.UP, Color.SKY_BLUE, 1.0, 0, ground)
 	await _wait(0.15)
 	var n: Dictionary = air.count()
 	_check("a hundred mixtures are thrown (%d grains, %d puffs, %d plates)" % [n["grains"], n["puffs"], n["plates"]], n["grains"] > 200 and n["puffs"] > 200)
 	var floor_at: Vector3 = w.settle(at)
 	for h in how.values():
-		b.take({"kind": "scar", "at": floor_at + Vector3((h % 5) * 0.8 - 1.6, 0, (h / 5) * 0.8), "normal": Vector3.UP, "on": air.under(w, at), "how": h, "size": 0.7})
+		b.take({"kind": "scar", "at": floor_at + Vector3((h % 5) * 0.8 - 1.6, 0, (h / 5) * 0.8), "normal": Vector3.UP, "on": ground, "how": h, "size": 0.7})
 		b.take({"kind": "strike", "who": 0, "part": "chest", "dir": Vector3.FORWARD, "force": 0.5, "how": h, "at": at})
 		b.take({"kind": "hurt", "part": "chest", "force": 0.3, "how": h})
 	await _wait(0.4)
@@ -208,6 +208,7 @@ func _blaze() -> void:
 	_check("and all of it is done in %.2f ms a frame" % air.count()["ms"], air.count()["ms"] < 4.0)
 
 
+## What time it is, as soon as anybody will say.
 func _time() -> float:
 	await _until(func(): return not game.world.me().is_empty(), 5.0)
 	return game.hud.me["t"] if game.world.me().is_empty() else game.world.me()["t"]

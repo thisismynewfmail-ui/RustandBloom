@@ -759,16 +759,6 @@ func _photograph() -> void:
 	for i in 5:
 		await RenderingServer.frame_post_draw
 	_tick("drawn")
-	if args.has("fire"):
-		# the finger down for `fire=0.1` seconds, and the picture `then=0.05` later, time running at a twentieth
-		# (a machine without a screen draws a few pictures a second, and a flash is over in three of them)
-		Engine.time_scale = float(args.get("slow", "0.05"))
-		world.live(true, Engine.time_scale)
-		Input.action_press(args.get("with", "attack"))
-		await get_tree().create_timer(float(args["fire"])).timeout
-		Input.action_release(args.get("with", "attack"))
-		await get_tree().create_timer(float(args.get("then", "0.03"))).timeout
-		await RenderingServer.frame_post_draw
 	if args.has("bolt"):
 		fx.strike(player.look_dir() * Vector3(1, 0, 1) * float(args["bolt"]), 60.0)
 		await RenderingServer.frame_post_draw

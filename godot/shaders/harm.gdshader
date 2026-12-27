@@ -142,7 +142,7 @@ void fragment() {
 		col = mix(col, vec3(0.80, 0.92, 1.0), w * current * 0.85);
 		float near = 99.0;
 		for (int i = 0; i < 3; i++) {
-			float s = floor(clock * 13.0 + float(i) * 0.37) * 3.0 + float(i) * 17.0;
+			float s = floor(clock * mix(1.5, 13.0, flicker) + float(i) * 0.37) * 3.0 + float(i) * 17.0;
 			if (hash12(vec2(s, 5.0)) > 0.35 + 0.65 * current) continue;
 			float low = grid.y * (0.03 + 0.10 * hash12(vec2(s, 1.0)));
 			bool foot = hash12(vec2(s, 2.0)) > 0.5, wall = hash12(vec2(s, 3.0)) > 0.55;
