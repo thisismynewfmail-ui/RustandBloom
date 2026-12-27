@@ -130,7 +130,7 @@ impl Society {
     pub fn leaf_item(&self, id: u32) -> Option<Stack> {
         let l = self.leaf(id)?;
         let mut s = Stack::new(item::goods(l.page.paper.prop()), 1);
-        s.text = Some(format!("{}\n\n{}", l.page.title, l.page.text));
+        s.text = Some(l.page.bound());
         s.data = LEAF + id;
         s.make = Some([self.p(l.page.by).culture.min(8) as u32, 2, LEAF + id]);
         Some(s)

@@ -429,6 +429,7 @@ impl Stage {
             Spot::Waiting(t) if l.to == PLAYER && Some(t) == town => {
                 let s = self.soc.leaf_item(id)?;
                 self.give(s);
+                self.brain.library.read.insert((LEAF + id, l.page.paper.prop()));
                 let until = self.soc.clock.t + 90.0 * DAY;
                 let q = self.soc.leaves.iter_mut().find(|q| q.id == id)?;
                 (q.spot, q.until, q.read) = (Spot::With(PLAYER), until, true);
@@ -449,6 +450,7 @@ impl Stage {
                 if let Some(q) = self.soc.leaves.iter_mut().find(|q| q.id == id) {
                     q.read = true;
                 }
+                self.brain.library.read.insert((LEAF + id, l.page.paper.prop()));
                 for t in self.soc.learn_from(&l.page) {
                     self.events.push(Event::Toast(t));
                 }
