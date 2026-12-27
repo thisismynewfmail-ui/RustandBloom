@@ -133,6 +133,7 @@ func _door() -> void:
 func _papers() -> void:
 	var w: BloomWorld = game.world
 	var words := func() -> String: return game.screen.text if game.screen and game.screen.get("page") == "book" else ""
+	var here: Vector3 = w.player_spot()
 	# ---- a book, in the hand
 	await _hold_up("book")
 	game.player.pitch = 0.9
@@ -202,6 +203,8 @@ func _papers() -> void:
 			read += 1
 			break
 	_check("one can read what hangs there (%d sorts of %d)" % [read, sorts.size()], read > 0)
+	w.player_at(here)
+	await _wait(0.5)
 	# ---- and with somebody to ask, the words are their own
 	if game.args.has("mind"):
 		_check("the model has been asked to write", await _until(func(): return w.papers().any(func(p): return p["told"]) or w.mind_state()["log"].any(func(l): return l["what"].contains("writ")), 30.0))
@@ -297,19 +300,22 @@ func _chart() -> void:
 	_mouse(by, MOUSE_BUTTON_RIGHT)
 	await _wait(0.3)
 	_check("and takes it out again", w.map_pins().size() == pins)
-	var told: Array = m.places.filter(func(p): return p["ken"] == 1 and not p["gone"])
+	# (some other part of all this may have written one into the book already)
+	var had: Array = w.map_books().map(func(b): return b["place"])
+	var told: Array = m.places.filter(func(p): return p["ken"] == 1 and not p["gone"] and p["id"] not in had)
 	m._choose(told[0], "place")
 	await _wait(0.2)
 	_push("bookmark")
 	await _wait(0.2)
-	_check("a place can be written into the book", w.map_books().any(func(b): return b["place"] == told[0]["id"]))
+	var line: int = w.map_books().map(func(b): return b["place"]).find(told[0]["id"])
+	_check("a place can be written into the book", line >= 0)
 	m.pick = {}
-	_push("book0")
+	_push("book%d" % line)
 	await _wait(0.9)
 	_check("and the book finds it on the map", m.pick.get("id", -1) == told[0]["id"] and (m.mid * m.WORLD).distance_to(Vector2(told[0]["at"].x, told[0]["at"].z)) < 900.0)
 	_push("bookmark")
 	await _wait(0.2)
-	_check("and it can be struck out", w.map_books().is_empty())
+	_check("and it can be struck out", w.map_books().size() == had.size())
 	_push("walk")
 	await _wait(0.3)
 	_check("one cannot travel where one has never been: %s" % m.quote["why"], m.going.is_empty() and "never" in m.quote["why"])
@@ -359,6 +365,8 @@ func _chart() -> void:
 				var how: Dictionary = w.inner(whom) if whom > 1 else {}
 				if how.get("react", "") in ["Fight", "Arrest"]:
 					print("         %s, %s, %.0f m off: %s, %s" % [how["name"], w.person(whom).get("role", "?"), _gap(whom), how["react"], how["status"]])
+					for e in w.person(whom).get("memory", []).filter(func(q): return q["feel"] < -0.1 and q["sure"] > 0.3):
+						print("            because %s, %.1f days ago (%s, sure %.2f)" % [e["text"], e["days"], "saw it" if e["from"] == "" else "had it from " + e["from"], e["sure"]])
 			continue
 		var t0: float = await _time()
 		var hours: float = m.quote["foot"]
@@ -375,7 +383,11 @@ func _chart() -> void:
 		var b: Vector3 = w.player_spot()
 		_check("and not falling", b.distance_to(a) < 5.0 and absf(b.y - w.settle(b).y) < 0.6)
 		# (a tree or an awning is no house)
-		_check("and out of doors", [Vector3.ZERO, Vector3(1.6, 0, 0), Vector3(-1.6, 0, 0), Vector3(0, 0, 1.6), Vector3(0, 0, -1.6)].any(func(o): return w.clear_to(a + Vector3(0, 1.7, 0) + o, Vector3.UP, 40.0) > 30.0))
+		var round_: Array = [Vector3.ZERO, Vector3(1.6, 0, 0), Vector3(-1.6, 0, 0), Vector3(0, 0, 1.6), Vector3(0, 0, -1.6)].map(func(o): return a + Vector3(0, 1.7, 0) + o)
+		if not _check("and out of doors", round_.any(func(o): return w.clear_to(o, Vector3.UP, 40.0) > 30.0)):
+			for o: Vector3 in round_:
+				var up: float = w.clear_to(o, Vector3.UP, 40.0)
+				print("         at ", o, " there is ", w.block_at(o + Vector3(0, up + 0.05, 0)), " %.1f m up" % up)
 		if i == 0 and id > 0:
 			_check("and whoever walks with one comes too (%.1f m)" % _gap(id), _gap(id) < 4.5)
 	game.shut_all()
