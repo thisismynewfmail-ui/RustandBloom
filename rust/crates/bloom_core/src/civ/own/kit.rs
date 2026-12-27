@@ -708,6 +708,26 @@ impl<'a> Work<'a> {
         }
         doors
     }
+    /// A trumpet: a tube along a smooth line, `r0` thick, that opens at its far end into a mouth `r1` wide. One can
+    /// look into it.
+    pub fn horn(&mut self, pts: &[Vec3], r0: f32, r1: f32, m: Id, lip: Id) {
+        let line: Vec<(Vec3, f32)> = pts.iter().map(|q| (*q, 0.0)).collect();
+        let bits = along(&line);
+        let n = bits.len() as f32;
+        for (i, (a, b)) in bits.iter().enumerate() {
+            let dir = (b.0 - a.0).normalize_or_zero();
+            for q in 0..6 {
+                let t = (i as f32 + q as f32 / 6.0) / n;
+                let (at, r) = (a.0.lerp(b.0, q as f32 / 6.0), r0 + (r1 - r0) * ((t - 0.45).max(0.0) / 0.55).powf(2.2));
+                let last = t > 1.0 - 0.75 / n;
+                self.carve(at - r - 1.0, at + r + 1.0, |p| { let e = p - at; e.dot(dir).abs() <= 0.55 && (e - dir * e.dot(dir)).length() <= r + 0.1 }, |p| {
+                    let e = p - at;
+                    let q = (e - dir * e.dot(dir)).length();
+                    if q < r - 0.95 && r > 1.5 { if t > 0.72 { KEEP } else { BASALT } } else if last { lip } else { m }
+                });
+            }
+        }
+    }
     /// Take the steps out of something sculpted: where two of its faces meet in a corner that is open to the
     /// weather, half a block of the same is laid into it. Nothing indoors is touched.
     pub fn soften(&mut self, a: (i32, i32, i32), b: (i32, i32, i32)) {
