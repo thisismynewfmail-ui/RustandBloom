@@ -51,7 +51,13 @@ func _ready() -> void:
 	ears = Sounds.new()
 	ears.game = self
 	add_child(ears)
-	if args.has("title"):
+	if args.has("title") and args.has("drill"):
+		# (from the front door: `drill.gd` presses the keys)
+		open("title")
+		var k: Node = load("res://scripts/drill.gd").new()
+		k.game = self
+		add_child(k)
+	elif args.has("title"):
 		open("title")
 		_photograph_title()
 	elif args.has("play") or args.has("shot"):
@@ -682,6 +688,23 @@ func _photograph() -> void:
 		if not args.has("wild"):
 			world.garden(true)
 		await _linger(2.5)
+	if args.has("wall"):
+		# in front of something that hangs there: `wall=bill_on_the_wall n=2 back=2.2 aside=0.5`
+		await _linger(float(args.get("for", "8")))
+		var v: Array = world.papers().filter(func(p): return p["name"] == String(args["wall"]).replace("_", " "))
+		v.sort_custom(func(a, b): return a["at"].distance_squared_to(world.player_spot()) < b["at"].distance_squared_to(world.player_spot()))
+		print("%d of them hang here" % v.size())
+		if v.size() > 0:
+			var p: Dictionary = v[int(args.get("n", "0")) % v.size()]
+			var out := Vector3(-sin(p["yaw"]), 0, -cos(p["yaw"]))
+			print("[%s] %s: %s" % [p["label"], p["title"], p["text"]])
+			world.god(true)
+			world.garden(true)
+			var t0 := Time.get_ticks_msec()
+			while Time.get_ticks_msec() - t0 < 4000:
+				world.player_at(p["at"] + out * float(args.get("back", "2.2")) + out.cross(Vector3.UP) * float(args.get("aside", "0")) - Vector3(0, float(args.get("low", "1.3")), 0))
+				player.look_at_point(p["at"] + Vector3(0, 0.3, 0))
+				await get_tree().process_frame
 	var met := 0
 	if args.has("near"):
 		# walk up to somebody
@@ -849,6 +872,12 @@ func _tour() -> void:
 			# a few words to whoever is nearest, and their thread
 			world.text_to(id, String(o["send"]).replace("_", " "))
 			o["with"] = id
+		if o.has("read"):
+			# something to read, written here and now: `pages:read~letter:n~3`
+			var g: Dictionary = world.show_page(String(o["read"]).replace("_", " "), int(o.get("n", 1)))
+			o.merge({"page": "book", "title": g["title"], "text": g["text"], "paper": g["paper"], "sign": g["sign"]})
+		if o.has("letter"):
+			world.show_letter()
 		if n == "debug":
 			_debug()
 			overlay.full = not o.has("half") and not o.has("town")

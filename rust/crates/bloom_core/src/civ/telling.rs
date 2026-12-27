@@ -70,7 +70,12 @@ pub fn alone(purpose: &str) -> Lines {
         "mill" => &["{who} built it here in {year} and not in {near}, because [here the wind never drops|here nobody could count the sacks]. It [grinds at night, with nobody in it|has been struck by lightning nine times, and always on the same sail]"],
         "graveyard" => &["{near} buries nobody here. It was full when it was found, in {year}: {n} rows of {m}, and no names, only numbers, and [the last of them had not been filled in|some of them are kept clean]"],
         "monument" => &["It says {year}, and {who}, and then it has been [chiselled flat|worn smooth by hands]. {near} remembers that something was won here. Nobody can say by whom"],
-        _ => &["Whatever stood here was gone before {near} was thought of. People take the stones for their walls, and [bring some of them back|find that the wall leans]"],
+        _ => &[
+            "Whatever stood here was gone before {near} was thought of. People take the stones for their walls, and [bring some of them back|find that the wall leans]",
+            "Nobody at {near} will say what it was. {who} dug here in {year}, for a [week|month], and filled it in again, and [moved away|would not eat at a table afterwards]",
+            "It was somebody's house, and then in {year} it was not. There is still [a hinge|half a stair|a row of pegs], and the children of {near} are told to be home before they can see it",
+            "{who} of {near} grazed goats here until {year}, when [they would not go up any more|there was one more in the evening than in the morning]",
+        ],
     }
 }
 

@@ -308,6 +308,25 @@ impl BloomWorld {
     fn read_letter(&self, id: i64) -> VarDictionary {
         self.stage(|st| st.take_letter(id as u32).map(|g| leaf(&g))).flatten().unwrap_or_default()
     }
+    /// For testing: somebody hereabouts writes to the player, and it is at the board. Which letter.
+    #[func]
+    fn show_letter(&self) -> i64 {
+        use bloom_core::life::pen::{Matter, Why};
+        use bloom_core::life::post::Spot;
+        let Some(town) = self.here() else { return 0 };
+        self.stage(|st| {
+            let clock = st.soc.clock;
+            let by = st.soc.towns[town as usize].folk.iter().copied().find(|i| *i > PLAYER && st.soc.p(*i).alive() && st.soc.p(*i).adult(&clock))?;
+            Some(st.soc.take_up_pen(by, Why::Thanks, Matter { to: PLAYER, news: "you held the ladder".into(), ..Default::default() }, Spot::Waiting(town), None) as i64)
+        })
+        .flatten()
+        .unwrap_or(0)
+    }
+    /// Does the player have that letter about them?
+    #[func]
+    fn has_letter(&self, id: i64) -> bool {
+        self.stage(|st| st.soc.p(PLAYER).bag.iter().any(|s| s.data == bloom_core::life::post::LEAF + id as u32 && s.text.is_some())).unwrap_or(false)
+    }
     /// For a test and for pictures: something of a kind to read, written here and now.
     #[func]
     fn show_page(&self, kind: GString, seed: i64) -> VarDictionary {

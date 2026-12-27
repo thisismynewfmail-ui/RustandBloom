@@ -72,7 +72,7 @@ func _sound_out() -> void:
 	elif signal_ == "...":
 		var d = BloomArt.collect("title")
 		if d:
-			signal_ = "%s The world will tell its own past." % d["error"] if d.has("error") else "%s is listening." % (d["model"] if d.get("model", "") != "" else "It")
+			signal_ = "%s. The world will tell its own past." % String(d["error"]).trim_suffix(".") if d.has("error") else "%s is listening." % (d["model"] if d.get("model", "") != "" else "It")
 
 
 func failed(why: String) -> void:

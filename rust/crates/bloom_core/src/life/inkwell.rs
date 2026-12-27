@@ -280,24 +280,66 @@ pub const DECREES: &[(&str, &str)] = &[
 ];
 /// Scratched, chalked, and painted after dark. `{a}` `{b}` two who are fond of each other; `{who}` whoever has the say; `{year}` `{near}` `{place}` `{given}`
 pub const SCRAWLS: Lines = &[
-    "{given} WAS HERE. {given} IS NOT", "41 42 43 45", "they only take the ones who look up", "{who} SLEEPS WITH THE LAMP ON", "do not eat the second loaf", "it is under the {inn}", "{near} KNEW", "WHO MOVED THE MOON",
-    "[four|nine] more and then us", "don't lean on this wall it leans back", "MY NAME IS {given} MY NAME IS {given} MY NAME IS", "the bell is for them not for us", "{a} + {b}", "{a} I still have your glove. {b}", "GO HOME {near}", "KISS THE GOAT",
-    "it can read this", "PLEASE CLOSE THE GATE. No, the other side of it", "I counted back", "rust sleeps", "bloom wakes", "[THE COUNT IS WRONG|THE COUNT IS RIGHT]", "ask {who} about the {year} fire", "nobody lives at number nine",
+    "{given} WAS HERE. {given} IS NOT", "41 42 43 45", "they only take the ones who look up", "{who} SLEEPS WITH THE LAMP ON", "do not eat the [second loaf|blue ones|last one]", "it is under the {inn}", "{near} KNEW", "WHO MOVED THE [MOON|WELL|HILL]",
+    "[four|nine|two] more and then us", "don't lean on this wall it leans back", "MY NAME IS {given} MY NAME IS {given} MY NAME IS", "the bell is for them not for us", "{a} + {b}", "{a} I still have your [glove|ladder|other boot]. {b}", "GO HOME {near}", "KISS THE GOAT",
+    "it can read this", "PLEASE CLOSE THE GATE. No, the other side of it", "I counted back", "rust sleeps", "bloom wakes", "[THE COUNT IS WRONG|THE COUNT IS RIGHT|COUNT AGAIN]", "ask {who} about the {year} fire", "nobody lives at number nine",
     "wet paint (it isn't)", "{given}, your mother is looking for you. do not go to her", "everything here was planted", "THEY HAVE A PLACE FOR YOU", "I was a good boy {year}", "smile", "is it still behind me", "same time next year",
+    "[seven|eleven] steps down. there were [eight|twelve] this morning", "{given} LOVES [NOBODY|THE BAKER|HIS HORSE|MONEY]", "do not answer if it uses your name", "the well is listening. say something [nice|else]", "{near} IS WHERE THEY PUT THE REST OF IT", "whoever reads this [is late|owes me a drink|has something on their back]",
+    "I was here in {year} and it was [the same|better|still warm]", "[BREAD|LAMP OIL|A HAT|ONE SHOE] FOR SALE. ask nobody", "{who} knows what the number is for", "left at the {inn} then don't stop", "my dog went in there", "[BEWARE|SORRY ABOUT] THE GOAT", "there is a tenth step", "{a} was right", "{b} + {b} + {b}", "look at your shadow. now look again",
+    "{given} cheats at [cards|dice|funerals]", "THE {inn} WATERS IT", "it hums if you put your ear here", "[please|do not] feed the {given}", "my turn tomorrow. {a}", "I saw what was in the cart", "{near} [EATS CATS|HAS TWO CLOCKS AND NEITHER IS RIGHT|OWES US A BRIDGE]", "who feeds it when {who} is away",
+    "THIS WALL WAS A DOOR", "gone to look for {a}. {b}", "{b} don't. {a}", "[three|six] knocks is them", "the moon is a [hole|lid|coin and it is not ours]", "a child drew this. no child lives here", "WE KNOW WHAT YOU WEIGH", "{given} sang here and nobody hit him", "one of us is made of [wax|wire|good intentions]",
+    "I MARRIED THE WRONG [TWIN|TOWN|DAY]", "out of order: {given}", "never bury anything you can't [dig up|spell]", "if lost return to {near}", "still [here|hungry|not sorry]. {b}, {year}", "[red|green] lamp means come in. no lamp means they are in",
 ];
 /// What is written where. For the quarter it is in.
 pub fn scrawls(q: Option<Quarter>) -> Lines {
     use Quarter::*;
     match q {
-        Some(Night) => &["{given} owes everybody", "THE THIRD DOOR. NOT THE SECOND", "she waters it", "I sang here [and was paid|and was stopped]", "last one out counts the glasses"],
-        Some(Slum) => &["RENT IS A PRAYER", "{who} HAS NEVER BEEN HERE", "we are more than you wrote down", "the rats have gone. ask why", "nine to a room and one of us doesn't breathe"],
-        Some(Works) => &["who oils the oiler", "fourth shift: thank you", "mind your fingers. mind them", "IT RUNS BY ITSELF ON SUNDAYS", "{given} went in at the end of the belt"],
-        Some(Harbour) => &["it was laced", "[Isla|Pearl|Marina] come back I sold the boat", "THE SEA CAN COUNT", "don't fish here they do", "tide in 6 min. so are they"],
-        Some(Faith) => &["is he in", "I asked and got an answer, stop asking", "LEAVE A LIGHT ON FOR HIM", "sorry", "sorry (again)"],
-        Some(College) => &["the page is missing from every copy", "THEREFORE", "42 is only the first part", "all the maps agree. think about it", "Prof. {given} is made of three smaller ones"],
-        Some(Heart) => &["I FOUGHT FOR THIS SQUARE AND LOST", "{who} RESIGN", "the statue turned round once", "pay your tithe [sleep well|in teeth]"],
-        Some(Garrison) => &["halt who", "I heard it as well", "relief at six. relief at six. relief at", "the wall is hollow {given} is in it"],
-        Some(Foreign) => &["go home (this is home)", "WE CAN SMELL YOUR SUPPER [it smells good|and we are hungry]", "same machines here as there"],
+        Some(Night) => &[
+            "{given} owes everybody", "THE THIRD DOOR. NOT THE SECOND", "she waters it", "I sang here [and was paid|and was stopped|to a chair]", "last one out counts the glasses", "{a} DANCES LIKE A LADDER", "the band is [paid|not from here|still in there]", "leave by the kitchen {given}",
+            "I LOST A [TOOTH|HAT|TUESDAY] IN HERE", "what {given} says at two is not what {given} says at ten", "ask for the blue bottle. don't drink it", "[one|two] of the dancers never leaves", "HOME IS THE OTHER WAY {given}",
+        ],
+        Some(Slum) => &[
+            "RENT IS A PRAYER", "{who} HAS NEVER BEEN HERE", "we are more than you wrote down", "the rats have gone. ask why", "nine to a room and one of us doesn't breathe", "THE LANDLORD IS {who}'S COUSIN", "[boil|sing to] the water", "{given} OWES NINE COINS AND A CHAIR",
+            "they widened the road up to here and then they saw us", "soup [Marketday|Ashday], back door, bring a bowl", "count the children twice", "{given} fixed this. {given} can unfix it", "THE ROOF IS UPSTAIRS'S PROBLEM",
+        ],
+        Some(Works) => &[
+            "who oils the oiler", "fourth shift: thank you", "mind your fingers. mind them", "IT RUNS BY ITSELF ON RESTDAYS", "{given} went in at the end of the belt", "[eleven|nineteen] days without anybody asking", "the whistle goes at six. what was that at five", "{who} BOUGHT ANOTHER HAT WITH OUR LEGS",
+            "do not hang your coat here it gets pulled in", "LAST ONE OUT TELL IT GOOD NIGHT", "a bolt over is a bolt missing", "{given} + the big press", "the smoke goes [up|down] when he is in",
+        ],
+        Some(Harbour) => &[
+            "it was laced", "[Isla|Pearl|Marina] come back I sold the boat", "THE SEA CAN COUNT", "don't fish here they do", "tide in 6 min. so are they", "NO WHISTLING. this means you {given}", "the Patience is late. the Patience is [here|on time, look under it]", "everything that floats is [ours|somebody]",
+            "salt the step", "{given} can swim now", "[seven|nine] crates went on. sign here", "do not wave back", "the lamp was out in {year}. ask who",
+        ],
+        Some(Faith) => &[
+            "is he in", "I asked and got an answer, stop asking", "LEAVE A LIGHT ON FOR HIM", "sorry", "sorry (again)", "the third pew [creaks|breathes]", "I prayed for {given} and got {given}", "HE KNOWS (he told me)", "whoever took the spoon: it knows", "[forty|ninety] steps up and nothing there. well done",
+            "please, not {given}", "THE BELL IS HOLLOW AND SO IS {who}",
+        ],
+        Some(College) => &[
+            "the page is missing from every copy", "THEREFORE", "42 is only the first part", "all the maps agree. think about it", "Prof. {given} is made of three smaller ones", "let x be [afraid|the number of us left|{given}]", "I HAVE UNDERSTOOD IT AND WOULD LIKE TO GIVE IT BACK", "footnote: no", "{given} passed. {given} should not have been asked that",
+            "THERE IS NO SHELF NINE. there is a gap", "what is the plural of us", "silence please. it is [thinking|on the stairs]",
+        ],
+        Some(Heart) => &[
+            "I FOUGHT FOR THIS SQUARE AND LOST", "{who} RESIGN", "the statue turned round once", "pay your tithe [sleep well|in teeth]", "THE CLOCK IS [FAST|LYING|FOR THEM]", "{given} for mayor. {given} is a cat", "they bury the keys under this", "stood here [all night|since {year}]. nobody came",
+            "WE WERE PROMISED [A FOUNTAIN|AN ANSWER|LAMPS]", "{who} counts us from the balcony", "meet here if it happens again", "GOOD PEOPLE DON'T LOOK DOWN THAT GRATE", "{near} has a better one",
+        ],
+        Some(Market) => &[
+            "the scales are {who}'s and so is the thumb", "YESTERDAY'S FISH KNOWS YOU", "[two|three] for one. one for them", "{given} sells it back to you", "I dropped a [coin|ring|glove] here in {year}. leave it", "NOTHING IS FREE AFTER NOON", "whose hand is that on the {given} stall", "buy the [plain|brown] ones. the shiny ones look at you",
+            "weigh him, not the meat", "PRICES UP AGAIN. so are we, all night", "{near} HONEY IS NOT HONEY", "the butcher waved. nobody was there",
+        ],
+        Some(Garrison) => &[
+            "halt who", "I heard it as well", "relief at six. relief at six. relief at", "the wall is hollow {given} is in it", "THE CAPTAIN SALUTES IT", "[thirty|forty] on the list, {given} on the wall", "sleep standing up. it can't tell", "the gate was shut. I shut it. I shut it", "{near} HAS BETTER BOOTS",
+            "count the shields. count the men", "no letter for {given}",
+        ],
+        Some(Foreign) => &[
+            "go home (this is home)", "WE CAN SMELL YOUR SUPPER [it smells good|and we are hungry]", "same machines here as there", "it means welcome. mostly", "{given} from {near} wants his [pot|name|umbrella] back", "OUR DOORS OPEN THE OTHER WAY AND THAT IS WHY WE ARE STILL HERE", "say it slower. no, slower", "[nine|six] words for bread and none for them",
+            "we came for a week in {year}", "the old country had one too",
+        ],
+        Some(Villas) => &[
+            "the hedge is watching you", "THEY HAVE A MAN FOR IT", "{who} cries in the summer house", "one of these gates is not a gate", "NO HAWKERS NO HYMNS NO {given}", "the gardener has buried [the silver|worse]", "this was a field and we were in it", "lovely curtains. who are they for",
+        ],
+        Some(Edge) => &[
+            "past here it's theirs", "LAST LAMP", "{given} walked to the trees and [back|we have his hat]", "don't hang washing out on Ashday", "the scarecrow has been [moved|fed|paid]", "TURN ROUND {given}", "[four|five] fences and it steps over them", "the ditch is new. nobody dug it", "good night fields",
+        ],
         _ => SCRAWLS,
     }
 }

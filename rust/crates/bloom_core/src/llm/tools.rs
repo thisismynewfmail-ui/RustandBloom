@@ -2,7 +2,7 @@
 //! last word: nobody gives away what they do not have, or goes where there is no road.
 
 use super::prompt;
-use super::wire::{Call, Tool};
+use super::wire::{self, Call, Tool};
 use crate::civ::arch::ARCHES;
 use crate::life::beast;
 use crate::life::board::{How, Task};
@@ -11,7 +11,9 @@ use crate::life::item::{self, *};
 use crate::life::law;
 use crate::life::live::*;
 use crate::life::mind::Goal;
+use crate::life::pen::{Page, Paper, Why};
 use crate::life::person::{Id, *};
+use crate::life::post::Spot;
 use crate::life::society::Society;
 use crate::life::stage::{Event, Stage};
 use crate::life::talk::{Parley, Upshot};
@@ -58,7 +60,7 @@ tools! {
     FLEE "flee" "Run." [("from", "text", "whom or what")];
     YIELD "stand_down" "Let it go: put up your weapon, and make others put up theirs." [];
     WATCH "call_watch" "Shout for the guards." [("person", "text", "whom they should take"), ("why", "text", "what was done")];
-    WRITE "write" "Write a letter, a note or a book, and keep it on you." [("kind", "letter|note|book", "which"), ("title", "text", "what it is called, or whom it is to"), ("text", "text", "every word of it")];
+    WRITE "write" "Write a letter, a note or a book. A letter goes by post to whomever it is for; what is for everybody is pinned to the notice board; anything else you keep on you." [("kind", "letter|note|book", "which"), ("title", "text", "what it is called"), ("to", "text", "optional, whom it is for, or 'everybody'"), ("text", "text", "every word of it")];
     MAKE "make" "Make something at your own bench from what is in stock." [("item", "text", "what")];
     TREAT "treat" "See to somebody's wounds, if you know how." [("person", "text", "whose")];
     RAISE "raise" "Have a new building started on an empty plot in your town." [("what", "text", "what sort of building")];
@@ -94,7 +96,6 @@ pub struct Message {
     pub read: bool,
 }
 
-/// The tools it makes sense to hand somebody now.
 /// What one can do without, when there is little room for being told about it: last first.
 const SPARE: [&str; 21] = ["remember", "feel", "regard", "end_talk", "say", "go", "give", "open_shop", "offer", "pay", "follow", "stay_behind", "attack", "stand_down", "flee", "take_work", "call_watch", "recall", "hire", "look", "write"];
 
@@ -108,6 +109,7 @@ pub fn handy(mut v: Vec<&'static Tool>, most: usize) -> Vec<&'static Tool> {
     v
 }
 
+/// The tools it makes sense to hand somebody now.
 pub fn kit(st: &Stage, who: Id, you: bool, whole: bool) -> Vec<&'static Tool> {
     let s = &st.soc;
     let q = s.p(who);
@@ -633,8 +635,22 @@ impl Stage {
                     return "The page stays empty.".into();
                 }
                 let kind = match text(c, "kind") { "book" => p::BOOK, _ => p::LETTER };
-                let mut s = Stack::new(goods(kind), 1);
                 let by = self.soc.p(who).name();
+                // ---- it is for somebody, and goes to them
+                let to = text(c, "to").to_string();
+                let title = wire::one_line(text(c, "title"), 80);
+                let page = |paper| Page { paper, title: if title.is_empty() { format!("From {by}") } else { title.clone() }, text: format!("{}\n\n{by}", t.chars().take(2400).collect::<String>()), by: who, hand: by.clone(), when: now, told: true, ..Default::default() };
+                let everybody = matches!(to.trim().to_lowercase().as_str(), "everybody" | "everyone" | "all" | "the board" | "board" | "the town");
+                if kind == p::LETTER && everybody {
+                    let town = self.soc.p(who).town;
+                    self.soc.leave(Why::Chat, 0, page(Paper::Note), Spot::Board(town), 6.0);
+                    return "It is on the notice board, for everybody to read.".into();
+                }
+                if let Some(o) = person(self, who, &to, false).filter(|o| kind == p::LETTER && !to.trim().is_empty() && *o != who) {
+                    self.soc.leave(Why::Chat, o, page(Paper::Letter), Spot::Sent(now + 5.0 * crate::time::HOUR), 25.0);
+                    return format!("It is in the post. {} will have it by the morning.", if o == PLAYER { "The traveller".to_string() } else { self.soc.p(o).given.clone() });
+                }
+                let mut s = Stack::new(goods(kind), 1);
                 s.text = Some(format!("{}\n\n{t}\n\n{by}", text(c, "title")));
                 let _ = self.soc.p_mut(who).bag.add(s);
                 self.soc.p_mut(who).practise(Skill::Art, 0.5);
