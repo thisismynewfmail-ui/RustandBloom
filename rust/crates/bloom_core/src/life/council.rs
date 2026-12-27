@@ -165,7 +165,16 @@ impl Look {
         // the likeliest three are drawn out in full, and looked at
         let mut r = Rng::new(self.seed ^ 0x100C);
         let mut best: Option<(f32, usize, f32)> = None;
-        for (s, i) in ranked.into_iter().take(3) {
+        let home = ARCHES[self.a as usize].cat == Cat::Home;
+        for (n, (s, i)) in ranked.into_iter().enumerate() {
+            if n >= 3 && best.is_some() {
+                break;
+            }
+            // (some houses are drawn with no room for a bed in them. Whoever has none is not helped by those, however well they
+            // would look there)
+            if home && crate::civ::town::inspect(&v[i].order, v[i].stand).beds_for_locals() == 0 {
+                continue;
+            }
             let looks = self.eye.run(&build::regard(&plan::build(&v[i].order), &build::street_colours(&self.t, &v[i].stand)));
             let q = s + looks * 0.45 + r.range(0.0, 0.05);
             if best.is_none_or(|b| q > b.0) {

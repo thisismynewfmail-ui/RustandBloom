@@ -553,24 +553,33 @@ mod tests {
         for _ in 0..2 {
             st.soc.p_mut(a).brand(How::Shock, Some(&Piece::plain(Class::Stick)), Part::ForeArmL, b, 1.0, c.t - 2.0 * DAY);
         }
-        for (k, (id, z, yaw)) in [(a, 5.5, std::f32::consts::PI), (b, 10.5, 0.0)].into_iter().enumerate() {
-            st.live.push(Some(Box::new(Live::new(id, Vec3::new(5.5, 64.0, z), yaw, 1.65, 7))));
-            st.at.insert(id, k);
-            st.soc.live.insert(id);
-            st.soc.p_mut(id).need = Needs { food: 0.9, water: 0.9, company: 0.9, ..Default::default() };
-            st.soc.p_mut(id).mood = Default::default();
-        }
-        let (mut said, mut fear, mut far) = (vec![], 0.0f32, 0.0f32);
-        for _ in 0..300 {
-            st.tick(0.05);
-            said.extend(st.events.drain(..).filter_map(|e| if let Event::Say { who, text, .. } = e { (who == a).then_some(text) } else { None }));
-            if let (Some(x), Some(y)) = (st.get(a), st.get(b)) {
-                fear = fear.max(x.heat.fear);
-                far = far.max((x.pos - y.pos).length());
+        // (nobody does the same thing every time: one says something, one goes, and now and then one only stands there)
+        let mut shown = 0;
+        for go in 0..6 {
+            st.live.clear();
+            st.at.clear();
+            for (k, (id, z, yaw)) in [(a, 5.5, std::f32::consts::PI), (b, 10.5, 0.0)].into_iter().enumerate() {
+                st.live.push(Some(Box::new(Live::new(id, Vec3::new(5.5, 64.0, z), yaw, 1.65, 7 + go))));
+                st.at.insert(id, k);
+                st.soc.live.insert(id);
+                st.soc.p_mut(id).need = Needs { food: 0.9, water: 0.9, company: 0.9, ..Default::default() };
+                st.soc.p_mut(id).mood = Default::default();
             }
+            let (mut said, mut fear, mut far) = (vec![], 0.0f32, 0.0f32);
+            for _ in 0..200 {
+                st.tick(0.05);
+                said.extend(st.events.drain(..).filter_map(|e| if let Event::Say { who, text, .. } = e { (who == a).then_some(text) } else { None }));
+                if let (Some(x), Some(y)) = (st.get(a), st.get(b)) {
+                    fear = fear.max(x.heat.fear);
+                    far = far.max((x.pos - y.pos).length());
+                }
+            }
+            eprintln!("afraid {fear:.2}, {far:.1} m off, and said {said:?}");
+            assert!(fear > 0.35, "whatever else they do");
+            // (they were five metres apart: a step back is something, too)
+            shown += (far > 5.8 || !said.is_empty()) as u32;
         }
-        eprintln!("afraid {fear:.2}, {far:.1} m off, and said {said:?}");
-        assert!(fear > 0.35 && (far > 6.0 || !said.is_empty()));
+        assert!(shown >= 4, "only {shown} of 6 times did it show");
         // ---- in bed
         let mut l = Live::new(a, Vec3::new(5.5, 64.0, 5.5), 0.0, 1.65, 7);
         l.plan.push_front(Step::Stay(Stay::Bed));

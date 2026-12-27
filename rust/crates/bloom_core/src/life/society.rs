@@ -3105,6 +3105,49 @@ pub mod tests {
         }
     }
 
+    /// The tenth child of a house is not called after the third: a new brother or sister gets a name that nobody at the
+    /// table answers to, and knows each of them once.
+    #[test]
+    fn a_new_brother_has_a_name_of_his_own() {
+        let mut s = world(5);
+        let c = s.clock;
+        let pairs: Vec<(Id, Id)> = s.people.iter().skip(2).filter(|p| p.alive() && !p.male && p.partner > PLAYER && p.adult(&c) && s.p(p.partner).alive() && !p.children.is_empty()).map(|p| (p.id, p.partner)).take(12).collect();
+        assert!(pairs.len() > 8);
+        for (mother, father) in pairs {
+            for _ in 0..8 {
+                let k = s.birth(mother, father);
+                let q = s.p(k);
+                assert!(q.role == Role::Child && q.bag.iter().all(|s| s.piece.is_none()) && q.lore.is_none(), "{} is born with a weapon", q.name());
+                for b in s.p(mother).children.iter().filter(|b| **b != k) {
+                    let b = s.p(*b);
+                    assert!(b.male != q.male || b.culture != q.culture || b.given != q.given, "two called {}", q.name());
+                    assert_eq!(q.ties.iter().filter(|t| t.who == b.id && t.kin == Kin::Sibling).count(), 1);
+                }
+            }
+        }
+    }
+
+    /// What a stranger calls somebody is what they are or what they look like, never a word that says they have no work;
+    /// and it is the same for whoever has a weapon on them. Only the band in the hills is called what it is.
+    #[test]
+    fn what_a_stranger_calls_them() {
+        let s = world(5);
+        let (mut armed, mut band) = (0, 0);
+        for p in s.people.iter().skip(2).filter(|p| p.alive()) {
+            let w = p.stranger(&s.clock);
+            assert!(!w.is_empty() && !["out of work", "tagged"].contains(&w), "{}: the {w}", p.name());
+            if p.goes_armed() {
+                armed += 1;
+                assert!(p.adult(&s.clock) && !["child", "boy", "girl"].contains(&w), "{}: the {w}, with a weapon", p.name());
+            }
+            if p.role == Role::Raider {
+                band += 1;
+                assert!(w == "raider" && s.land.history.places[p.town as usize].purpose == "camp", "{}", p.name());
+            }
+        }
+        assert!(armed > 500 && band > 3, "{armed} armed, {band} in bands");
+    }
+
     /// Nobody, wherever they live and whatever they do, is put inside a hill or up in the air.
     #[test]
     fn everybody_has_ground_under_them() {

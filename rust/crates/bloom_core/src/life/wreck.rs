@@ -89,6 +89,8 @@ pub fn stuff(texture: &str) -> Option<Stuff> {
     } else if on(&["greeble_"]) {
         // (pressed so hard that nobody can say what it was)
         Stuff::Metal
+    } else if t == "wrought" {
+        Stuff::Metal
     } else if has(&["porcelain", "terracotta", "ceramic", "delft", "zellige", "crackle", "clay"]) {
         Stuff::Clay
     } else if on(&["cloth", "awning", "carpet", "gingham", "velvet", "damask", "ticking", "sackcloth", "patchwork", "knit", "wool", "fleece", "plume", "kilim", "medallion", "tapestry", "hanging", "sampler"]) {

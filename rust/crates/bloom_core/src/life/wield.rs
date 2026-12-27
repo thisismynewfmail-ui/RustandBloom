@@ -31,6 +31,8 @@ pub struct Wield {
     pub need: u8,
     pub charge: f32,
     pub heat: f32,
+    /// seconds since it last had reason to get any warmer
+    rest: f32,
     /// a bundle of barrels has to be up to speed first
     pub spin: f32,
     pub shots: u32,
@@ -125,7 +127,11 @@ impl Wield {
         let Some(f) = self.facts() else { return out };
         let was = self.t;
         self.t += dt;
-        self.heat = (self.heat - dt * 0.16).max(0.0);
+        // (as long as there is no pause in it, it gives nothing back)
+        self.rest += dt;
+        if self.rest > 0.4 {
+            self.heat = (self.heat - dt * 0.16).max(0.0);
+        }
         if !matches!(self.what, Do::Fire | Do::Charge) {
             self.spin = (self.spin - dt * 0.8).max(0.0);
         }
@@ -209,9 +215,15 @@ impl Wield {
         }
         self.load -= 1;
         self.shots += 1;
-        self.heat = (self.heat + (0.012 + f.kick * 0.03) * f.pace.max(0.06) / 0.1).min(1.0);
+        // four or five seconds without letting go, and it glows. What is worked by hand cools again between two shots
+        let by = f.pace.min(0.2) * 0.2 + f.kick * 0.02;
+        self.warm(if self.piece.is_some_and(|p| p.has(Trick::Heat)) { by * 1.7 } else { by });
         self.begin(Do::Fire, f.pace + rest);
         Pull::Bang
+    }
+    /// It has got warmer by so much.
+    pub fn warm(&mut self, by: f32) {
+        (self.heat, self.rest) = ((self.heat + by).min(1.0), 0.0);
     }
     /// Swing it, or whatever it is good for at arm's length.
     pub fn swing(&mut self, quick: f32) -> bool {
@@ -363,6 +375,40 @@ mod tests {
         }
         assert_eq!(w.what, Do::Ready, "{c:?}");
         w
+    }
+
+    /// Whatever fires without a pause gets hot by it, at any number of frames a second; a rifle that is worked by hand does
+    /// not; and all of them are cold again after a while.
+    #[test]
+    fn iron_gets_hot_and_cold() {
+        let mut said = vec![];
+        for dt in [0.05, 1.0 / 60.0, 1.0 / 144.0] {
+            for c in Class::ALL.iter().copied().filter(|c| c.flies()) {
+                let mut w = one(c);
+                let f = w.facts().expect("in hand");
+                let mut r = Rng::new(9);
+                let (mut t, mut glows) = (0.0, None);
+                while t < 7.0 {
+                    (w.load, w.jammed, w.spin) = (9, false, 1.0);
+                    if w.what == Do::Clear {
+                        w.begin(Do::Ready, 0.0);
+                    }
+                    w.pull(&mut r, 0.0);
+                    w.step(dt);
+                    t += dt;
+                    glows = glows.or((w.heat >= 1.0).then_some(t));
+                }
+                said.push(format!("{c:?} at {:.0}: {:.2}{}", 1.0 / dt, w.heat, glows.map_or(String::new(), |t| format!(" after {t:.1} s"))));
+                if f.pace < 0.13 {
+                    assert!(glows.is_some_and(|t| t > 1.5), "{c:?} fires {:.0} a second and is at {}", 1.0 / f.pace, w.heat);
+                } else if f.pace > 0.7 {
+                    assert!(w.heat < 0.45, "{c:?} has time to cool, and is at {}", w.heat);
+                }
+                (0..(8.0 / dt) as i32).for_each(|_| { w.step(dt); });
+                assert_eq!(w.heat, 0.0, "{c:?}");
+            }
+        }
+        eprintln!("{}", said.join("; "));
     }
 
     /// Every kind can be drawn, used up, loaded again and put away, and nothing is lost on the way.

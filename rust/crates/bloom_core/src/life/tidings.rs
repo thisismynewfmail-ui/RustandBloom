@@ -10,6 +10,7 @@ use super::med::Part;
 use super::person::{Id, *};
 use super::society::doing;
 use super::stage::*;
+use crate::anim::wield::Do;
 use glam::Vec3;
 
 /// What sort of thing a line is about.
@@ -202,11 +203,17 @@ impl Stage {
         if p.body.wires.as_ref().is_some_and(|w| w.fit > 0.0) {
             return "seized up".into();
         }
+        if p.body.alight > 0.12 {
+            return "on fire".into();
+        }
         if let Some(a) = a {
             match a.bound {
                 Bound::Free => {}
                 Bound::Led => return "on a chain".into(),
                 _ => return "bound".into(),
+            }
+            if a.daze > 0.3 && !matches!(a.react, React::Down { .. }) {
+                return "dazed".into();
             }
             match a.react {
                 React::Flee { .. } => return "running away".into(),
@@ -219,6 +226,9 @@ impl Stage {
                 React::Down { .. } => return "down".into(),
                 React::Follow { who } => return if who == PLAYER { "with you".into() } else { format!("with {}", self.called(who).0) },
                 React::Held { .. } | React::Startle { .. } | React::Gawk { .. } | React::None => {}
+            }
+            if let Some(c) = a.wield.class().filter(|_| matches!(a.wield.what, Do::Admire | Do::Puzzle)) {
+                return format!("looking at {}", super::say::art(self.soc.p(PLAYER).word_for(c)));
             }
         }
         if p.plight.as_ref().is_some_and(|q| q.sure > 0.55) {
@@ -416,5 +426,113 @@ mod tests {
         st.get_mut(id).expect("there").react = React::Fight { foe: PLAYER, t: 1.0 };
         let f = &st.faces(12.0)[0];
         assert!(f.known && f.name == st.soc.p(id).name() && f.foe && f.doing == "after you", "{f:?}");
+    }
+
+    /// What has hold of somebody can be seen on them, whatever they had meant to do today: hands up, on fire, dazed, or
+    /// something in their hands that they cannot stop looking at. And whoever holds a weapon on the player is after them
+    /// only if they are.
+    #[test]
+    fn one_can_see_what_has_hold_of_them() {
+        use super::super::item::{Class, Piece, Stack};
+        let mut st = Stage::new(world(5), floor());
+        let c = st.soc.clock;
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
+        st.you.pos = Vec3::new(3.0, 64.0, 2.0);
+        st.live.push(Some(Box::new(Live::new(id, Vec3::new(3.0, 64.0, 5.0), 0.0, 1.7, 3))));
+        st.at.insert(id, 0);
+        st.soc.live.insert(id);
+        st.soc.p_mut(id).plight = None;
+        let usual = st.doing(id);
+        let see = |st: &mut Stage, f: &dyn Fn(&mut Live, &mut crate::life::med::Body)| {
+            let mut a = st.live[0].take().expect("there");
+            let mut b = Default::default();
+            (a.react, a.daze, a.wield) = (React::None, 0.0, Default::default());
+            f(&mut a, &mut b);
+            st.live[0] = Some(a);
+            st.soc.p_mut(id).body = b;
+            let f = st.faces(12.0).remove(0);
+            assert!(f.doing.split(' ').count() <= 4 && f.doing == st.doing(id), "{f:?}");
+            (f.doing, f.foe)
+        };
+        let p = Piece::plain(Class::Rifle);
+        assert!(Stack::armed(p).facts().is_some());
+        assert_eq!(see(&mut st, &|_, _| {}), (usual.clone(), false));
+        assert_eq!(see(&mut st, &|a, _| a.react = React::Yield { to: PLAYER, t: 3.0 }), ("giving in".into(), false));
+        assert_eq!(see(&mut st, &|a, _| a.daze = 1.4), ("dazed".into(), false));
+        // (running, and it can be seen why)
+        assert_eq!(see(&mut st, &|a, b| (a.react, b.alight) = (React::Flee { from: Vec3::ZERO, t: 9.0 }, 0.7)), ("on fire".into(), false));
+        let hold = |what: Do| move |a: &mut Live, _: &mut crate::life::med::Body| { a.wield.take(p, 3, 1.0); a.wield.begin(what, 0.0); };
+        for what in [Do::Admire, Do::Puzzle] {
+            assert_eq!(see(&mut st, &hold(what)), ("looking at a rifle".into(), false));
+        }
+        // carried, or on the shoulder, it says nothing about them
+        for what in [Do::Carry, Do::Ready] {
+            assert_eq!(see(&mut st, &hold(what)), (usual.clone(), false));
+        }
+        assert_eq!(see(&mut st, &|a, _| { a.wield.take(p, 3, 1.0); a.react = React::Fight { foe: PLAYER, t: 1.0 } }), ("after you".into(), true));
+    }
+
+    /// Shot in the street, and lying there: what the town says of it is in whole words, says with what, and is told once.
+    /// So is it when somebody goes through the pockets of whoever will not miss what is in them.
+    #[test]
+    fn shootings_get_about() {
+        use super::super::item::{Class, Piece, Stack};
+        let mut st = Stage::new(world(5), floor());
+        let c = st.soc.clock;
+        let t = st.soc.land.towns.iter().position(|t| t.radius > 60.0 && st.soc.towns[t.place as usize].folk.len() > 60).expect("a town");
+        let s = &st.soc.land.history.places[t];
+        st.you.pos = Vec3::new(s.x as f32, 70.0, s.z as f32);
+        st.you.here = true;
+        let place = st.soc.land.town_at(s.x, s.z).expect("the middle of a town is in it").place;
+        let ids: Vec<Id> = st.soc.towns[place as usize].folk.iter().copied().filter(|i| { let p = st.soc.p(*i); *i > PLAYER && p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock }).take(3).collect();
+        for (k, id) in ids.iter().enumerate() {
+            st.live.push(Some(Box::new(Live::new(*id, Vec3::new(3.0 + 2.0 * k as f32, 64.0, 5.0), 0.0, 1.7, 3))));
+            st.at.insert(*id, k);
+            st.soc.live.insert(*id);
+        }
+        st.hear_news(5.0);
+        told(&mut st);
+        let news = |st: &mut Stage| {
+            let mut v = vec![];
+            for _ in 0..20 {
+                st.hear_news(PAUSE);
+                v.extend(told(st).into_iter().filter(|l| l.0 == Tone::News).map(|l| l.1));
+            }
+            v
+        };
+        // (what they have on them is seen to by whoever is there, as long as anybody is: `settle_estates`)
+        for i in [PLAYER, ids[0], ids[1], ids[2]] {
+            st.soc.p_mut(i).at = st.you.pos.into();
+        }
+        // one shoots, one is shot, and one sees it
+        let arm = Stack::armed(Piece::plain(Class::Revolver)).arm().expect("a weapon");
+        st.glance_for_test();
+        st.soc.p_mut(ids[1]).fate.deathless = true;
+        st.wound(ids[1], ids[0], 0.6, 0.0, &arm, 1.0, Vec3::X);
+        let v = news(&mut st);
+        assert_eq!(v.len(), 1, "{v:?}");
+        let (a, b, here) = (st.soc.p(ids[0]).name(), st.soc.p(ids[1]).name(), st.soc.land.history.places[place as usize].name.clone());
+        assert_eq!(v[0], format!("{a} shot {b} with a revolver in {here}."));
+        // and this time that is the end of it
+        st.soc.p_mut(ids[1]).fate.deathless = false;
+        st.soc.p_mut(ids[1]).bag.add(Stack::armed(Piece::plain(Class::Pistol)));
+        st.kill(ids[1], ids[0], "a gunshot");
+        let v = news(&mut st);
+        eprintln!("{v:#?}");
+        assert!(!v.is_empty() && v.iter().all(|l| l.contains(&b) && l.starts_with(char::is_uppercase) && l.ends_with('.') && !l.contains("  ") && !l.contains("..")), "{v:?}");
+        // whoever goes through the pockets of the dead is not in the paper for it; what is taken off somebody who is there to say so, is
+        let n = st.soc.notable.len();
+        let mut a = st.live[2].take().expect("there");
+        a.pos = Vec3::new(5.0, 64.0, 5.5);
+        for _ in 0..60 {
+            st.glance_for_test();
+            if st.strip(&mut a, ids[1], 0.05) {
+                break;
+            }
+        }
+        st.live[2] = Some(a);
+        assert!(st.soc.p(ids[2]).bag.iter().any(|s| s.piece.is_some_and(|p| p.class == Class::Pistol)), "it is still on him");
+        assert_eq!(st.soc.notable.len(), n);
+        assert!(news(&mut st).is_empty());
     }
 }

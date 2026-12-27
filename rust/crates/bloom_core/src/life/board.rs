@@ -316,7 +316,14 @@ impl Society {
                         let _ = self.p_mut(id).bag.add(s);
                     }
                 } else if self.rng.chance(0.30 + 0.55 * skill) {
-                    self.p_mut(id).bag.give(item, short);
+                    let p = self.p_mut(id);
+                    p.bag.give(item, short);
+                    if item::class_of(item).is_some() {
+                        // (a board from before there were gunsmiths may still ask for a knife. The one they find is one in
+                        // particular all the same)
+                        let (culture, good, n) = (p.culture, p.class(), crate::rng::hash(p.genome.dev, &[e.task as i64, 0x01D]));
+                        super::armoury::christen_all(&mut p.bag, culture, good, n);
+                    }
                 } else {
                     give_up(self);
                 }
@@ -594,5 +601,32 @@ mod tests {
         assert!(put.len() > 60 && kinds.len() >= 4, "{kinds:?}");
         assert!(paid > 10, "{paid}");
         assert!(s.notices.iter().all(|n| s.p(n.by).alive() && n.pay >= 0.0));
+    }
+
+    /// What a board from before there were gunsmiths still asks for, a knife, is found somewhere, and is one knife in
+    /// particular like all the others.
+    #[test]
+    fn a_knife_off_an_old_board() {
+        let mut s = world(5);
+        let ti = (0..s.towns.len()).max_by_key(|t| s.towns[*t].folk.len()).expect("a town") as u16;
+        let two: Vec<Id> = s.towns[ti as usize].folk.iter().copied().filter(|i| !s.p(*i).made() && s.p(*i).coins > 40.0 && s.p(*i).post.is_none() && s.p(*i).adult(&s.clock)).take(2).collect();
+        let (by, who) = (two[0], two[1]);
+        for l in s.lots.values_mut() {
+            l.stock.slots.iter_mut().filter(|s| s.as_ref().is_some_and(|s| s.id == KNIFE)).for_each(|s| *s = None);
+        }
+        (s.p_mut(by).bag, s.p_mut(who).bag) = (Bag::sized(9), Bag::sized(9));
+        let id = s.ask_for(by, ti, Task::Fetch { item: KNIFE, n: 1 }, 9.0, "a knife".into(), How::Board, 0).expect("asked");
+        let (now, at) = (s.clock.t, s.p(who).at);
+        let e = Errand { goal: Goal::Forage, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive: now, until: now, from: at, to: at, why: String::new(), task: id, haste: false };
+        for _ in 0..30 {
+            if s.p(who).bag.count(KNIFE) == 0 {
+                let _ = s.take_on(who, id);
+                s.answer(who, &e);
+            }
+        }
+        let p = s.p(who).bag.iter().find(|s| s.id == KNIFE).expect("thirty times out, and no knife").piece;
+        assert!(p.is_some_and(|p| p.class == Class::Knife));
+        assert_eq!(s.hand_in(id), Ok(9.0));
+        assert!(s.p(by).bag.iter().any(|s| s.piece == p) && s.p(who).bag.count(KNIFE) == 0);
     }
 }

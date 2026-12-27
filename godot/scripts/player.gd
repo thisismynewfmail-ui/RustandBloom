@@ -434,12 +434,14 @@ func _place_camera(dt: float, me: Dictionary) -> void:
 		eye = move["pos"] + Vector3(0, 0.35, 0)
 		rot = Vector3(-0.1, yaw, 1.2)
 	cam.basis = Basis.from_euler(rot)
-	cam.cull_mask = 1 | 4 | (2 if third > 0 else 0)
-	if third == 0:
+	# (whoever puts an eye to a glass looks out of that eye, and not over their own shoulder)
+	var from := 0 if _raise > 0.5 and _trig.get("glass", 1.0) > 1.0 else third
+	cam.cull_mask = 1 | 4 | (2 if from > 0 else 0)
+	if from == 0:
 		cam.position = eye
 	else:
-		var d := cam.basis.z * (2.9 if third == 1 else -2.4) + Vector3(0, 0.15, 0)
-		if third == 2:
+		var d := cam.basis.z * (2.9 if from == 1 else -2.4) + Vector3(0, 0.15, 0)
+		if from == 2:
 			cam.basis = Basis.looking_at(d.normalized() * Vector3(1, 1, 1) * -1.0)
 		var far: float = world.clear_to(eye, d.normalized(), d.length())
 		cam.position = eye + d.normalized() * maxf(far - 0.2, 0.2)
@@ -529,7 +531,7 @@ func _hands(dt: float) -> void:
 	if Input.is_action_just_pressed("stow"):
 		put_away()
 	if Input.is_action_just_pressed("shape"):
-		if hold.get("arm", false):
+		if _weapon():
 			reload()
 		else:
 			_form += -1 if Input.is_key_pressed(KEY_SHIFT) else 1
@@ -541,6 +543,7 @@ func _hands(dt: float) -> void:
 	var led: int = world.chained() if collar else 0
 	if led > 0:
 		_stop_digging()
+		_wield(dt, false, false)
 		if Input.is_action_pressed("attack"):
 			_pull_t += dt
 			world.reel(_pull_t > 0.22)
@@ -559,19 +562,24 @@ func _hands(dt: float) -> void:
 	if _booted:
 		_stop_digging()
 		if Input.is_action_pressed("attack"):
+			_wield(dt, false, false)
 			return
 		_booted = false
-	if aimed.get("kick", false) and Input.is_action_just_pressed("attack") and not hold.get("arm", false):
+	if aimed.get("kick", false) and Input.is_action_just_pressed("attack") and not _weapon():
 		_stop_digging()
+		_wield(dt, false, false)
 		_booted = true
 		game.outcome(world.kick())
 		_land = 0.04
 		_aim_t = 0.0
 		return
-	# a weapon is a business of its own: both buttons belong to it
+	# a weapon is a business of its own: both buttons belong to it, as soon as its place on the belt is chosen. (It takes a
+	# moment to be in the hand; and the one before it a moment to be out of it, which is nobody else's business)
+	var arm := _weapon()
 	_load_t = _load_t + dt if Input.is_action_pressed("shape") else 0.0
 	var thing: bool = kind in ["block", "prop", "wheels"]
-	if _wield(dt, Input.is_action_pressed("attack"), Input.is_action_pressed("alt"), _load_t > 0.45 and _load_t - dt <= 0.45):
+	_wield(dt, arm and Input.is_action_pressed("attack"), arm and Input.is_action_pressed("alt"), arm and _load_t > 0.45 and _load_t - dt <= 0.45)
+	if arm:
 		# (a blow that has met a wall or a thing has done as much to it as its weight is worth: whoever goes on has it in pieces)
 		var worth: float = _trig.get("worked", 0.0)
 		_blow_t -= dt
@@ -627,12 +635,12 @@ func _hands(dt: float) -> void:
 # ------------------------------------------------------------- a weapon
 
 ## One frame of the weapon in the hand, if there is one: is the finger on it, is the other button down, is it to be looked
-## `over`? What comes of that at once, the light and the noise of it, does not wait for the world. False without a weapon.
-func _wield(dt: float, pull: bool, alt: bool, over := false) -> bool:
+## `over`? What comes of that at once, the light and the noise of it, does not wait for the world.
+func _wield(dt: float, pull: bool, alt: bool, over := false) -> void:
 	if not hold.get("arm", false) and not _trig.has("weapon"):
 		_trig = {}
 		_load = false
-		return false
+		return
 	# (somebody who asks for more in the middle of a shot gets it as soon as their hands are free)
 	var free: bool = not hold.get("busy", false)
 	_trig = world.trigger(dt, pull, alt, _load and free and not over, over)
@@ -640,7 +648,8 @@ func _wield(dt: float, pull: bool, alt: bool, over := false) -> bool:
 	for i in int(_trig.get("shots", 0)):
 		game.fx.flash(_trig["weapon"], muzzle(), way())
 		_land = minf(_land + 0.01, 0.03)
-	return true
+	# (cups go to pieces under a sword as well, and some lamps bleed)
+	game.outcome(_trig.get("then", {}))
 
 
 ## Put into the weapon what it is fed with, or free it if it has jammed. (Its own works say how long that takes.)
@@ -744,6 +753,10 @@ func _tied() -> bool:
 
 
 var _form := 0
+
+
+func _weapon() -> bool:
+	return _held().get("kind", "") == "weapon"
 
 
 ## So many seconds of work at whatever is in front of one: further along with it, or through. `loud`: with a blow to be heard now and

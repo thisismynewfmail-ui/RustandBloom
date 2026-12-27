@@ -413,8 +413,7 @@ mod tests {
             st.tick(0.05);
         }
         let now = st.soc.p(id).body.health();
-        // (once a second they also mend a little by themselves, as anybody does)
-        assert!((19.0..24.0).contains(&(now - low)), "twenty seconds took it from {low} to {now}");
+        assert!((now - low - 20.0).abs() < 1.0, "twenty seconds took it from {low} to {now}");
     }
 
     #[test]

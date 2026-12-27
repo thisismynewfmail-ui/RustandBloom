@@ -414,6 +414,8 @@ impl Stage {
             a.wield.stow();
             return (Vec3::ZERO, true);
         }
+        // (they are at it for as long as this takes: nobody puts the stick away on the way there)
+        a.calm = 0.0;
         let way = Vec3::new(home.x - pos.x, 0.0, home.z - pos.z).normalize_or(dir_of(a.yaw));
         // (from behind, which is the end that is not looking where it is to go)
         let to = pos - way * (big * 0.5 + 1.0);

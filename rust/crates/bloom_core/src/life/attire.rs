@@ -466,9 +466,11 @@ impl Society {
         if to != Garb::Day {
             let bed = matches!(to, Garb::Night | Garb::Bath);
             let dress = set.iter().any(|g| g.slot() == Slot::OuterTop && g.def().cut.skirt > 6.0);
+            // (over a coat that goes with the work nobody wears a jacket of their own: it would not be seen what they are)
+            let coat = to == Garb::Work && set.iter().any(|g| g.slot() == Slot::OuterTop && g.def().private());
             let mut hung = vec![];
             for s in OUTER {
-                if set.iter().any(|g| g.slot() == s) || bed || dress && s == Slot::OuterBottom {
+                if set.iter().any(|g| g.slot() == s) || bed || dress && s == Slot::OuterBottom || coat && s == Slot::Jacket {
                     hung.extend(q.wear.take(s));
                 }
             }
@@ -1313,6 +1315,9 @@ mod tests {
                 // (whoever was here before keeps watch in what they have always worn, and not in what the people wear who came after)
                 old += 1;
                 assert!(mine.is_empty() && red == 0 && w.garb == Garb::Day && q.closet.is_empty(), "{} the {}: {:?}", q.name(), q.role.title(), q.wear.items.iter().map(|g| g.def().id).collect::<Vec<_>>());
+            } else if q.role == Role::Soldier && of < 9 {
+                // (whoever is a soldier has armour on, and of the watch no more than the hat)
+                assert!(mine.len() <= 1 && mine.iter().all(|k| k.contains(&of)) && red == 0, "{} the soldier of {of}: {mine:?}", q.name());
             } else if q.role.law() && of < 9 {
                 watch += 1;
                 assert_eq!(w.garb, Garb::Uniform, "{} of the watch: {:?}", q.name(), q.wear.items.iter().map(|g| g.def().id).collect::<Vec<_>>());
@@ -1321,7 +1326,7 @@ mod tests {
                 seen.entry(of).or_default().insert((id(Slot::OuterTop), id(Slot::Hat)));
             } else if q.role == Role::Firefighter {
                 fire += 1;
-                assert!(red == 2 && mine.is_empty() && w.garb == Garb::Work, "{red} things of the brigade");
+                assert!(red == 2 && mine.is_empty() && w.garb == Garb::Work, "{red} things of the brigade on {}, who looks {:?}: {:?}", q.name(), w.garb, q.wear.items.iter().map(|g| (g.def().id, g.quality)).collect::<Vec<_>>());
             } else if q.role != Role::Soldier {
                 assert!(mine.is_empty() && red == 0, "{} the {} has something of the watch on", q.name(), q.role.title());
             }

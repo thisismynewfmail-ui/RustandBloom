@@ -81,7 +81,8 @@ that file).
 to chance: `arm_roll` in `bloom_godot/src/cards.rs`. Beside it stands a rack: with no maker chosen, one from everybody who makes
 such a thing; with a maker, one of everything they make; with both, one of every grade. It goes into the bag, onto the ground, or
 into the hands of whoever is chosen: `Stage::press_on` gives it to them as it would to anybody (grown, with a hand and a pocket
-free), and what they make of it is up to them. What they would say to that stands on the card before one does it. *Give* finds
+free), and what they make of it is up to them. What they would say to that stands on the card before one does it. The *Number*
+is which of those that are alike in all that: the same number is the same weapon, and a word will do for one. *Give* finds
 one by its words, too: "cinderlock rifle".
 
 ## The bench for androids (F6, *Androids*)

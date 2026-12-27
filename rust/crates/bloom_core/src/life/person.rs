@@ -1,6 +1,6 @@
 //! One person: where they came from, what they want, whom they know.
 
-use super::item::{Bag, Skill, Stack};
+use super::item::{Bag, Skill, Stack, What};
 use super::med::Body;
 use crate::body::build::{Mark, PersonLook};
 use crate::body::hair::HairStyle;
@@ -664,8 +664,16 @@ impl Person {
         // (a rifle does not make a rich man of a guard, however good it is. And this is asked all day long: near
         // enough will do)
         let goods: f32 = self.bag.iter().map(|s| match &s.piece { Some(p) => super::arms::rough_worth(p).min(60.0), None => s.value() * s.n as f32 }).sum();
-        let w = self.coins + goods * 0.3;
+        Person::purse(self.coins + goods * 0.3)
+    }
+    fn purse(w: f32) -> u8 {
         if w < 12.0 { 0 } else if w < 60.0 { 1 } else if w < 240.0 { 2 } else if w < 900.0 { 3 } else { 4 }
+    }
+    /// The same, as it was reckoned before anybody asked who had made their gun. Who keeps a cart at the kerb when the
+    /// story opens goes by that: the same seed is to go on putting the same carts in the same streets.
+    pub fn standing(&self) -> u8 {
+        let goods: f32 = self.bag.iter().filter(|s| s.piece.is_none() && !matches!(s.def().kind, What::Ammo)).map(|s| s.value() * s.n as f32).sum();
+        Person::purse(self.coins + (goods + self.lore.once) * 0.3)
     }
     pub fn look(&mut self, c: &Clock) -> PersonLook {
         let ph = self.pheno();

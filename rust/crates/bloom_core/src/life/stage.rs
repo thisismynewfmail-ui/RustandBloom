@@ -1932,7 +1932,13 @@ impl Stage {
         super::mind::spend(p, &ph, goal, hours);
         super::mind::famine(p, hours);
         // flesh knits by the calendar; it bleeds by the clock
+        let whole = p.body.health();
         p.body.knit((hours - secs / 3600.0).max(0.0), &ph.med);
+        if p.fate.deathless && !p.made() {
+            // (theirs comes to a point a second, and this is in it. Whoever was put together has a clock of their own for that, and one
+            // that is switched off is not to come to by it)
+            p.body.endure(whole, 0.0);
+        }
     }
 
     /// Is there something on their mind that will not wait for the errand to be over?
