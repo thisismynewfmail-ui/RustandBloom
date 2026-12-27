@@ -216,6 +216,55 @@ impl Planner<'_> {
         true
     }
 
+    /// Whoever still has no bed builds where there is any ground at all, and wears a path to it.
+    pub(super) fn squeeze(&mut self) {
+        let mut beds: u32 = self.t.lots.iter().map(|l| l.beds_for_locals()).sum();
+        let k = (self.t.radius + 20.0) as i32;
+        let mut misses = 0;
+        while beds < self.s.people && misses < 14 {
+            let tier = (self.t.tier_of(self.s.x, self.s.z) - 0.6).max(0.0);
+            // the first tries are for something large; then anything with a roof
+            let a = if misses < 4 && self.s.people - beds > 12 { if builds(self.s.culture, TENEMENT) { TENEMENT } else { LODGING } } else if builds(self.s.culture, COTTAGE) && misses % 2 == 0 { COTTAGE } else { ROW_HOUSE };
+            let o = self.order(a, tier);
+            let (w, d) = plan::footprint(&o);
+            let mut best: Option<(f32, Stand)> = None;
+            for _ in 0..260 {
+                let f = self.r.below(4);
+                let (sw, sd) = if f % 2 == 0 { (w, d) } else { (d, w) };
+                let (x, z) = (self.s.x + self.r.int(-k, k - sw), self.s.z + self.r.int(-k, k - sd));
+                let s = Stand { x, y: 0, z, rot: f as u8, w, d };
+                let (mut lo, mut hi, mut ok) = (i16::MAX, i16::MIN, true);
+                'ground: for v in (0..d).step_by(3).chain([d - 1]) {
+                    for u in (0..w).step_by(3).chain([w - 1]) {
+                        let (px, pz) = s.cell(u, v);
+                        let Some(i) = self.i(px, pz).filter(|i| self.t.tile[*i] == WILD && !self.t.wet[*i]) else { ok = false; break 'ground };
+                        lo = lo.min(self.t.h2[i]);
+                        hi = hi.max(self.t.h2[i]);
+                    }
+                }
+                if !ok || hi - lo > 30 {
+                    continue;
+                }
+                // near a street, and turned to face it
+                let (cx, cz) = ((x + sw / 2) as f32, (z + sd / 2) as f32);
+                let (dx, dz) = DIR[f];
+                let door = (cx + (dx * (sw / 2 + 2)) as f32, cz + (dz * (sd / 2 + 2)) as f32);
+                let near = self.t.streets.iter().map(|s| { let (ex, ez) = (s.b[0] - s.a[0], s.b[1] - s.a[1]); let t = (((door.0 - s.a[0]) * ex + (door.1 - s.a[1]) * ez) / (ex * ex + ez * ez).max(0.01)).clamp(0.0, 1.0); (door.0 - s.a[0] - ex * t).hypot(door.1 - s.a[1] - ez * t) - s.half }).fold(200.0, f32::min);
+                let q = near + (hi - lo) as f32 * 0.6;
+                if best.as_ref().is_none_or(|b| q < b.0) {
+                    best = Some((q, Stand { y: (lo as i32 + hi as i32).div_euclid(4), ..s }));
+                }
+            }
+            match best {
+                Some((q, s)) if q < 80.0 => {
+                    self.settle(&o, s);
+                    beds += self.t.lots.last().map_or(0, |l| l.beds_for_locals());
+                }
+                _ => misses += 1,
+            }
+        }
+    }
+
     /// Stand something on the highest dry ground within reach, looking out from the town.
     pub(super) fn on_a_height(&mut self, a: u16) -> bool {
         let o = self.order(a, self.s.wealth);

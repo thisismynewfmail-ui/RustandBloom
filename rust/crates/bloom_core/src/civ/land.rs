@@ -559,7 +559,8 @@ impl Land {
         let t = &self.towns[i as usize];
         let (ox, oz) = (col.cx * CS, col.cz * CS);
         let c = t.culture;
-        let tier = t.wealth.round() as u8;
+        // the purse and the ways of each part of town show underfoot; a few metres at a time will do
+        let wards: Vec<Option<usize>> = (0..64).map(|k| t.ward_ix(ox + k % 8 * 4 + 2, oz + k / 8 * 4 + 2)).collect();
         let near: Vec<&Street> = t
             .streets
             .iter()
@@ -579,6 +580,8 @@ impl Land {
                 let y2 = t.h2[k] as i32;
                 let y = y2.div_euclid(2);
                 let half = y2 & 1 == 1;
+                let ward = wards[(z / 4 * 8 + x / 4) as usize].map(|k| &t.wards[k]);
+                let tier = ward.map_or(t.wealth, |w| w.tier).round().clamp(0.0, 4.0) as u8;
                 let v = match tile {
                     WALL_T => {
                         town_wall(col, t, x, z, wx, wz, y);
@@ -599,7 +602,12 @@ impl Land {
                             // lawns in the older and richer cities, hard standing in Kurogane
                             let r = hash01(6, &[wx as i64, wz as i64]);
                             let bed = perlin2(8, wx as f32 * 0.11, wz as f32 * 0.11);
-                            if c == KURO {
+                            if let Some((ground, over)) = ward.and_then(|w| leftover(c, w, wx, wz, r, bed)) {
+                                col.set(x, y, z, ground);
+                                if over != AIR {
+                                    col.set(x, y + 1, z, over);
+                                }
+                            } else if c == KURO {
                                 col.set(x, y, z, if bed > 0.25 { GRAVEL } else if r < 0.06 { VENT } else { PAVER_DARK });
                             } else {
                                 col.set(x, y, z, GRASS);
@@ -690,6 +698,7 @@ impl Land {
                 continue;
             }
             let y = t.h2[j] as f32 * 0.5 + 1.0;
+            let tier = t.tier_of(x.floor() as i32, z.floor() as i32).round().clamp(0.0, 4.0) as u8;
             push_prop(col, *kind, [*x, y, *z], -face * std::f32::consts::FRAC_PI_2, c, tier, hash(t.seed, &[k as i64]));
         }
         for (x, z) in &t.trees {
@@ -722,9 +731,39 @@ fn push_prop(col: &mut Column, kind: u16, pos: [f32; 3], yaw: f32, culture: u8, 
     col.props.push(Prop { id, kind, pos, yaw, culture, tier: tier.min(4), seed: seed as u32, fill: 1.0, owner: 0 });
 }
 
+/// The ground behind and between the buildings, and what is growing or lying on it, where a quarter has
+/// a use for it that the rest of the town does not.
+fn leftover(c: u8, w: &super::ward::Ward, x: i32, z: i32, r: f32, bed: f32) -> Option<(State, State)> {
+    use super::ward::Quarter::*;
+    let modern = matches!(c, METRO | KURO);
+    Some(match w.kind {
+        Slum => (if bed > 0.2 { MUD } else if r < 0.3 { GRAVEL } else { COARSE_DIRT }, if r < 0.05 { DRY_GRASS } else if r > 0.985 { st(if modern { CORRUGATED_RUST } else { GREY_WOOD }, shape::SLAB) } else { AIR }),
+        Works => (if bed > 0.3 { COARSE_DIRT } else if modern { CONCRETE_DARK } else { GRAVEL }, if r > 0.992 { CRATE } else if r > 0.985 { st(if modern { STEEL_DARK } else { SPRUCE_LOG }, shape::BEAM_X) } else if bed > 0.45 && r < 0.2 { DRY_GRASS } else { AIR }),
+        Harbour => (if bed > 0.1 { SAND } else { GRAVEL }, if r > 0.99 { st(ROPE_BALE, shape::SLAB) } else if r < 0.05 { DRY_GRASS } else { AIR }),
+        Night if modern => (if (x + z).rem_euclid(6) == 0 { PAVER } else { PAVER_DARK }, if r > 0.994 { st(NEON_BAR_CYAN, shape::POST) } else { AIR }),
+        Faith => match c {
+            YUKI => (GRAVEL, if r > 0.99 { st(STONE_BRICK, shape::WALL) } else if bed > 0.4 && r < 0.3 { FERN } else { AIR }),
+            KURO => return None,
+            _ => (GRASS, if (x.rem_euclid(9) == 0 || z.rem_euclid(9) == 0) && r < 0.9 { HEDGE } else if r < 0.06 { DAISY } else { AIR }),
+        },
+        // clipped, watered, and nobody sits on it
+        Villas if c != OSSU => (GRASS, if (x.rem_euclid(11) == 0) != (z.rem_euclid(13) == 0) && r < 0.92 { HEDGE } else if bed > 0.3 && r < 0.5 { [PEONY, HYDRANGEA, TULIP, WILD_ROSE][(x.div_euclid(5) + z.div_euclid(5)).rem_euclid(4) as usize] } else { AIR }),
+        Garrison => (if bed > 0.0 { COARSE_DIRT } else { GRAVEL }, AIR),
+        Edge if c != KURO => (GRASS, if bed > 0.1 && z.rem_euclid(2) == 0 { [LAVENDER, SUNFLOWER, TALL_GRASS][x.div_euclid(12).rem_euclid(3) as usize] } else if r < 0.2 { SHORT_GRASS } else { AIR }),
+        _ => return None,
+    })
+}
+
 /// Carriageway, `d` metres from the middle and `u` along.
 fn street(c: u8, tier: u8, d: f32, u: f32, half: f32, x: i32, z: i32) -> State {
     let r = hash01(33, &[x as i64, z as i64]);
+    if tier == 0 && c != HUSK {
+        // patched with whatever was going
+        let worn = perlin2(41, x as f32 * 0.16, z as f32 * 0.16);
+        if worn > 0.28 {
+            return if matches!(c, METRO | KURO) { if r < 0.5 { CONCRETE_DARK } else { GRAVEL } } else if c == OSSU { SAND } else if r < 0.4 { MUD } else { COARSE_DIRT };
+        }
+    }
     match c {
         METRO => if half >= 3.0 && d < 0.55 && (u as i32) % 7 < 4 { ASPHALT_LINE } else if half >= 3.0 && u < 4.5 && u > 1.5 { CROSSWALK } else { ASPHALT },
         KURO => if half >= 3.0 && d < 0.55 && (u as i32) % 7 < 4 { ASPHALT_LINE } else if half >= 3.0 && u < 4.5 && u > 1.5 { CROSSWALK } else if half < 2.0 { PAVER_DARK } else { ASPHALT },

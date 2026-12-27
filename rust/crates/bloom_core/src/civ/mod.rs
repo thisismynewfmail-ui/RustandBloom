@@ -15,8 +15,10 @@ pub mod rooms;
 pub mod shell;
 pub mod site;
 pub mod special;
+pub mod streets;
 pub mod style;
 pub mod town;
+pub mod ward;
 pub mod ways;
 
 #[cfg(test)]

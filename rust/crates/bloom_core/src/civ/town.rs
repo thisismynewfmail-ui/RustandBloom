@@ -11,7 +11,8 @@ use super::history::{Kind, Settlement};
 use super::place::Placed;
 use super::plan::{self, Order};
 use super::style::*;
-use crate::noise::fbm2;
+use super::ward::{likes, Quarter};
+use crate::noise::{fbm2, perlin2};
 use crate::rng::{hash, Rng};
 use crate::world::block::{fast, id, Id, DIR};
 use crate::world::far::Mass;
@@ -78,6 +79,8 @@ pub struct Street {
     pub b: [f32; 2],
     pub half: f32,
     pub walk: f32,
+    /// what it is called: one more than its place in `Town::ways`, or 0 for a street nobody named
+    pub name: u8,
 }
 
 pub struct Town {
@@ -102,6 +105,12 @@ pub struct Town {
     pub trees: Vec<(i32, i32)>,
     pub radius: f32,
     pub seed: u64,
+    /// its neighbourhoods; the first is the heart of it
+    pub wards: Vec<super::ward::Ward>,
+    /// which of them each few metres belong to
+    pub chart: Vec<u8>,
+    /// names of streets
+    pub ways: Vec<String>,
 }
 
 fn radius(s: &Settlement) -> f32 {
@@ -149,6 +158,8 @@ pub(super) struct Planner<'a> {
     pub(super) t: Town,
     pub(super) r: Rng,
     good: (f32, f32),
+    /// squares that people gather in: middle and half the side
+    pub(super) squares: Vec<(i32, i32, i32)>,
 }
 
 /// `ways` are unit vectors toward the roads that arrive here.
@@ -164,17 +175,19 @@ pub fn plan_town(map: &Map, s: &Settlement, ways: &[(f32, f32)]) -> Town {
         s,
         t: Town {
             place: s.id, culture: s.culture, wealth: s.wealth, kind: s.kind, x0: s.x - n / 2, z0: s.z - n / 2, n, tile: vec![WILD; cells], h2: vec![0; cells],
-            hold: vec![0; cells], wet: vec![false; cells], lots: vec![], streets: vec![], kit: vec![], trees: vec![], radius: rad, seed,
+            hold: vec![0; cells], wet: vec![false; cells], lots: vec![], streets: vec![], kit: vec![], trees: vec![], radius: rad, seed, wards: vec![], chart: vec![], ways: vec![],
         },
         r,
         good: (a.cos(), a.sin()),
+        squares: vec![],
     };
     p.survey();
     match s.kind {
         Kind::Works => p.works(),
         Kind::Outpost | Kind::Ruin => p.lonely(),
         _ => {
-            p.streets(ways);
+            p.square();
+            p.plan_streets(ways);
             p.square();
             p.build(ways);
             p.dress();
@@ -190,7 +203,7 @@ impl Planner<'_> {
         let (a, b) = (x - self.t.x0, z - self.t.z0);
         (a >= 0 && b >= 0 && a < self.t.n && b < self.t.n).then_some((b * self.t.n + a) as usize)
     }
-    fn at(&self, x: i32, z: i32) -> u8 {
+    pub(super) fn at(&self, x: i32, z: i32) -> u8 {
         self.i(x, z).map_or(255, |i| self.t.tile[i])
     }
     pub(super) fn dist(&self, x: f32, z: f32) -> f32 {
@@ -290,14 +303,17 @@ impl Planner<'_> {
 
     pub(super) fn street(&mut self, a: (f32, f32), b: (f32, f32), half: f32, walk: f32) {
         // nobody bridges a lake for the sake of a side street
+        self.street_over(a, b, half, walk, if half >= 3.0 { 34.0 } else { 14.0 });
+    }
+    /// The same, for a street that is worth a bridge so many metres long.
+    pub(super) fn street_over(&mut self, a: (f32, f32), b: (f32, f32), half: f32, walk: f32, most: f32) {
         let len = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
-        let most = if half >= 3.0 { 34.0 } else { 14.0 };
         let (mut b, mut len) = (b, len);
         let (mut run, mut k) = (0.0, 0.0);
         while k < len {
             let (x, z) = (a.0 + (b.0 - a.0) * k / len, a.1 + (b.1 - a.1) * k / len);
             if self.i(x as i32, z as i32).is_some_and(|i| self.t.wet[i]) { run += 2.0 } else { run = 0.0 }
-            let ends_wet = k + 2.0 >= len && run > 3.0;
+            let ends_wet = most.is_finite() && k + 2.0 >= len && run > 3.0;
             if run > most || ends_wet {
                 let stop = (k - run - 1.0).max(0.0);
                 b = (a.0 + (b.0 - a.0) * stop / len, a.1 + (b.1 - a.1) * stop / len);
@@ -309,7 +325,14 @@ impl Planner<'_> {
         if len < 4.0 {
             return;
         }
-        self.t.streets.push(Street { a: [a.0, a.1], b: [b.0, b.1], half, walk });
+        let s = Street { a: [a.0, a.1], b: [b.0, b.1], half, walk, name: 0 };
+        self.pave(&s);
+        self.t.streets.push(s);
+    }
+    /// Put a street on the ground.
+    pub(super) fn pave(&mut self, s: &Street) {
+        let (a, b, half, walk) = ((s.a[0], s.a[1]), (s.b[0], s.b[1]), s.half, s.walk);
+        let len = (b.0 - a.0).hypot(b.1 - a.1).max(0.01);
         let r = half + walk;
         let (x0, x1) = ((a.0.min(b.0) - r) as i32, (a.0.max(b.0) + r) as i32 + 1);
         let (z0, z1) = ((a.1.min(b.1) - r) as i32, (a.1.max(b.1) + r) as i32 + 1);
@@ -332,7 +355,7 @@ impl Planner<'_> {
     }
 
     /// Widths of arterial, street and lane, with their pavements.
-    fn widths(&self) -> [(f32, f32); 3] {
+    pub(super) fn widths(&self) -> [(f32, f32); 3] {
         let big = matches!(self.s.kind, Kind::Capital | Kind::Town);
         match self.s.culture {
             METRO => if big { [(5.5, 4.0), (3.5, 3.0), (2.0, 1.0)] } else { [(3.5, 3.0), (3.0, 2.0), (1.5, 1.0)] },
@@ -344,7 +367,7 @@ impl Planner<'_> {
         }
     }
 
-    fn streets(&mut self, ways: &[(f32, f32)]) {
+    pub(super) fn streets(&mut self, ways: &[(f32, f32)]) {
         let (cx, cz) = (self.s.x as f32, self.s.z as f32);
         let rad = self.t.radius;
         let [main, side, lane] = self.widths();
@@ -472,7 +495,7 @@ impl Planner<'_> {
         }
     }
 
-    fn walled(&self) -> bool {
+    pub(super) fn walled(&self) -> bool {
         match self.s.culture {
             GRAU | OSSU => matches!(self.s.kind, Kind::Capital | Kind::Town),
             YUKI | CROWN => self.s.kind == Kind::Capital,
@@ -482,6 +505,8 @@ impl Planner<'_> {
 
     fn square(&mut self) {
         let r = match self.s.kind { Kind::Capital => 21, Kind::Town => 15, Kind::Village => 10, _ => 7 };
+        self.squares.retain(|q| (q.0, q.1) != (self.s.x, self.s.z));
+        self.squares.insert(0, (self.s.x, self.s.z, r));
         let round = self.s.culture == CROWN;
         for dz in -r..=r {
             for dx in -r..=r {
@@ -499,6 +524,10 @@ impl Planner<'_> {
 
     /// How well-off this corner of town is.
     fn tier_at(&mut self, x: f32, z: f32) -> f32 {
+        if let Some(w) = self.t.ward_at(x as i32, z as i32) {
+            // neighbours differ, but not by much
+            return w.tier + fbm2(self.s.seed as u32, x * 0.018, z * 0.018, 2) * 0.5 + self.r.range(-0.4, 0.4);
+        }
         let rad = self.t.radius;
         let (dx, dz) = ((x - self.s.x as f32) / rad, (z - self.s.z as f32) / rad);
         let side = dx * self.good.0 + dz * self.good.1;
@@ -604,6 +633,23 @@ impl Planner<'_> {
         Order { arch, culture: self.s.culture, tier: (tier.round().clamp(0.0, 4.0) as u8).clamp(a.tier.0, a.tier.1), seed: self.r.next_u64(), attached: [false; 4], w: 0, d: 0, look: 0 }
     }
 
+    /// The same, for a spot: built as its neighbourhood builds, by whoever lives there.
+    fn order_at(&mut self, arch: u16, tier: f32, x: f32, z: f32) -> Order {
+        let mut o = self.order(arch, tier);
+        if let Some((look, culture)) = self.t.ward_at(x as i32, z as i32).map(|w| (w.look, w.culture)) {
+            if culture != o.culture && builds(culture, arch) {
+                (o.culture, o.look) = (culture, look);
+            } else if culture == o.culture && self.r.chance(0.8) {
+                o.look = look;
+            }
+        }
+        o
+    }
+    /// The quarter a spot is in, if the town has any.
+    fn quarter(&self, x: f32, z: f32) -> Option<Quarter> {
+        self.t.ward_at(x as i32, z as i32).map(|w| w.kind)
+    }
+
     /// All the street fronts, nearest the middle first: facing, line, range, reach.
     fn fronts(&self) -> Vec<Front> {
         let mut v = vec![];
@@ -625,11 +671,13 @@ impl Planner<'_> {
                 }
             }
         }
-        // and the sides of the square
-        let q = match self.s.kind { Kind::Capital => 21, Kind::Town => 15, Kind::Village => 10, _ => 7 };
-        for (f, line) in [(0usize, self.s.z + q - 1), (2, self.s.z - q + 1), (3, self.s.x + q - 1), (1, self.s.x - q + 1)] {
-            let c = if f % 2 == 0 { self.s.x } else { self.s.z };
-            v.push((f, line, c - q - 4, c + q + 4, 3, q as f32));
+        // and the sides of the squares
+        for (x, z, q) in &self.squares {
+            let d = self.dist(*x as f32, *z as f32) + *q as f32;
+            for (f, line) in [(0usize, z + q - 1), (2, z - q + 1), (3, x + q - 1), (1, x - q + 1)] {
+                let c = if f % 2 == 0 { x } else { z };
+                v.push((f, line, c - q - 4, c + q + 4, 3, d));
+            }
         }
         v.sort_by(|a, b| a.5.total_cmp(&b.5));
         v
@@ -720,8 +768,16 @@ impl Planner<'_> {
                 [(0usize, z + at, x - rad as i32, x + rad as i32, 2, d), (3, x + at, z - rad as i32, z + rad as i32, 2, d)]
             })
             .filter(|f| f.5 < rad)
+            // a stretch at a time, and only where there is a street within a few steps
+            .flat_map(|(f, line, u0, u1, reach, d)| (u0..u1).step_by(24).map(move |u| (f, line, u, (u + 24).min(u1), reach, d)))
+            .filter(|(f, line, u0, u1, _, _)| {
+                let m = (u0 + u1) / 2;
+                let (x, z) = if f % 2 == 0 { (m, *line) } else { (*line, m) };
+                (-24..=24).step_by(4).any(|b| (-24..=24).step_by(4).any(|a| self.at(x + a, z + b) == ROAD))
+            })
             .collect();
         self.homes(&back, 0.95);
+        self.squeeze();
         self.plots(&fronts, &back);
     }
 
@@ -739,7 +795,7 @@ impl Planner<'_> {
                 break;
             }
             // homes and trades turn about
-            let a = if got % 2 == 0 || trades.is_empty() { self.home_for(1.6, false, 1) } else { trades[(self.r.below(trades.len()) + k) % trades.len()] };
+            let a = if got % 2 == 0 || trades.is_empty() { self.home_for(1.6, false, 1, None) } else { trades[(self.r.below(trades.len()) + k) % trades.len()] };
             let o = self.order(a, self.s.wealth + 0.4);
             let w = plan::footprint(&o).0;
             let hit = (*u0..=(*u1 - w).max(*u0)).step_by(5).any(|u| self.place(&o, *f, u, *line, *reach, rad + 14.0).is_some());
@@ -752,7 +808,7 @@ impl Planner<'_> {
             let stand = first.stand;
             // two more ways of using the same ground
             for t in 1..3 {
-                let other = if t == 1 { a } else { self.home_for(2.4, true, 1) };
+                let other = if t == 1 { a } else { self.home_for(2.4, true, 1, None) };
                 let mut q = self.order(other, self.s.wealth + 0.4 * t as f32);
                 (q.w, q.d) = (stand.w, stand.d);
                 if plan::footprint(&q) == (stand.w, stand.d) {
@@ -769,18 +825,31 @@ impl Planner<'_> {
         let rad = self.t.radius;
         for (a, zone) in jobs {
             let zone = *zone;
-            // look for the best address for this trade
+            // look for the best address for this trade: in a quarter where it belongs, about as far out as
+            // it should be, and not next door to another of the same
             let want = [0.0, 0.26, 0.52, 0.86, 1.12][zone as usize] * rad;
             let limit = if zone == 4 { rad + 30.0 } else { rad };
-            let mut order: Vec<usize> = (0..fronts.len()).collect();
-            let jitter: Vec<f32> = fronts.iter().map(|_| self.r.range(-10.0, 10.0)).collect();
-            order.sort_by(|i, j| ((fronts[*i].5 - want).abs() + jitter[*i]).total_cmp(&((fronts[*j].5 - want).abs() + jitter[*j])));
+            let same: Vec<(f32, f32)> = self.t.lots.iter().filter(|l| kin(l.order.arch) == kin(*a)).map(|l| (l.stand.x as f32, l.stand.z as f32)).collect();
+            let mut order: Vec<(f32, usize)> = (0..fronts.len())
+                .map(|i| {
+                    let (f, line, u0, u1, _, d) = fronts[i];
+                    let (mx, mz) = if f % 2 == 0 { ((u0 + u1) as f32 * 0.5, line as f32) } else { (line as f32, (u0 + u1) as f32 * 0.5) };
+                    let jitter = self.r.range(-10.0, 10.0);
+                    let v = match self.quarter(mx, mz) {
+                        Some(q) if zone < 4 => (d - want).abs() * 0.4 - likes(q, *a) * rad * 0.7,
+                        _ => (d - want).abs(),
+                    };
+                    let crowd = same.iter().any(|p| (p.0 - mx).hypot(p.1 - mz) < 85.0);
+                    (v + jitter + if crowd { rad * 0.4 } else { 0.0 }, i)
+                })
+                .collect();
+            order.sort_by(|a, b| a.0.total_cmp(&b.0));
             let mut done = false;
-            for i in order.into_iter().take(if zone == 0 { 60 } else { 40 }) {
+            for (_, i) in order.into_iter().take(if zone == 0 { 70 } else { 50 }) {
                 let (f, line, u0, u1, reach, _) = fronts[i];
                 let (mx, mz) = if f % 2 == 0 { ((u0 + u1) as f32 * 0.5, line as f32) } else { (line as f32, (u0 + u1) as f32 * 0.5) };
                 let t = self.tier_at(mx, mz) + if zone == 0 { 0.5 } else { 0.0 };
-                let o = self.order(*a, t);
+                let o = self.order_at(*a, t, mx, mz);
                 let w = plan::footprint(&o).0;
                 let from = u0 - 2;
                 let to = u1 + 2 - w;
@@ -820,8 +889,29 @@ impl Planner<'_> {
         let mut beds: u32 = self.t.lots.iter().map(|l| l.beds_for_locals()).sum();
         let want = ((self.s.people + self.s.people / 12 + 2) as f32 * share) as u32;
         let dense = matches!(c, METRO | KURO | CROWN | GRAU) && matches!(self.s.kind, Kind::Capital | Kind::Town);
+        // people live everywhere, but mostly where people live
+        let mut order: Vec<(f32, &Front)> = fronts
+            .iter()
+            .map(|f| {
+                let (mx, mz) = if f.0 % 2 == 0 { ((f.2 + f.3) as f32 * 0.5, f.1 as f32) } else { (f.1 as f32, (f.2 + f.3) as f32 * 0.5) };
+                let k = match self.quarter(mx, mz) {
+                    Some(Quarter::Homes) => 0.0,
+                    Some(Quarter::Slum | Quarter::Foreign | Quarter::Villas) => 0.15,
+                    Some(Quarter::Edge | Quarter::Harbour | Quarter::College | Quarter::Heart) => 0.4,
+                    Some(Quarter::Works | Quarter::Garrison) => 0.7,
+                    Some(_) => 0.6,
+                    None => 0.0,
+                };
+                (k + f.5 / rad * 0.45 + if self.t.wards.is_empty() { 0.0 } else { self.r.f32() * 0.7 }, f)
+            })
+            .collect();
+        order.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let all = order.len();
         for pass in 0..2 {
-            for (f, line, u0, u1, reach, dist) in fronts {
+            for (k, (f, line, u0, u1, reach, dist)) in order.iter().map(|o| o.1).enumerate() {
+                // where there are more people than there is street, they live on top of one another
+                let short = want.saturating_sub(beds) as f32;
+                let tight = matches!(self.s.kind, Kind::Capital | Kind::Town) && short > (all - k) as f32 * if pass == 0 { 1.6 } else { 0.4 };
                 let mut u = *u0 + 1;
                 let mut row: Option<usize> = None;
                 while u < *u1 {
@@ -831,8 +921,8 @@ impl Planner<'_> {
                     let (mx, mz) = if f % 2 == 0 { (u as f32, *line as f32) } else { (*line as f32, u as f32) };
                     let t = self.tier_at(mx, mz);
                     let inner = dist / rad < 0.6;
-                    let a = self.home_for(t, inner, pass);
-                    let mut o = self.order(a, t);
+                    let a = if tight && self.r.chance(0.6) { self.block_of(t) } else { self.home_for(t, inner, pass, self.quarter(mx, mz)) };
+                    let mut o = self.order_at(a, t, mx, mz);
                     let terrace = dense && inner && matches!(a, ROW_HOUSE | TOWNHOUSE | APARTMENTS | TENEMENT);
                     if terrace {
                         // share a wall with the last one if it is right there
@@ -853,11 +943,31 @@ impl Planner<'_> {
         }
     }
 
-    fn home_for(&mut self, t: f32, inner: bool, pass: i32) -> u16 {
+    /// The most beds these people know how to put on a plot.
+    fn block_of(&mut self, t: f32) -> u16 {
+        let list: &[u16] = match self.s.culture {
+            METRO => if t > 1.6 { &[SKYSCRAPER, APARTMENTS] } else { &[TENEMENT, APARTMENTS] },
+            KURO => if t > 1.6 { &[SKYSCRAPER, APARTMENTS] } else { &[CAPSULE, TENEMENT] },
+            CROWN | GRAU | OSSU => if t > 1.0 { &[APARTMENTS] } else { &[TENEMENT] },
+            DEEP => &[TENEMENT, LODGING],
+            _ => &[LODGING, ROW_HOUSE],
+        };
+        list[self.r.below(list.len())]
+    }
+    fn home_for(&mut self, t: f32, inner: bool, pass: i32, q: Option<Quarter>) -> u16 {
         let c = self.s.culture;
         let t = (t + self.r.range(-0.3, 0.3)).round().clamp(0.0, 4.0) as i32;
         let big = matches!(self.s.kind, Kind::Capital | Kind::Town);
-        let list: &[u16] = match (c, t) {
+        // some quarters have ideas of their own
+        let own: Option<&[u16]> = match q {
+            Some(Quarter::Slum) => Some(match c { METRO => &[TENEMENT, TENEMENT, ROW_HOUSE], KURO => &[CAPSULE, TENEMENT, LODGING, CAPSULE], CROWN | GRAU => &[TENEMENT, LODGING, ROW_HOUSE], _ => &[SHACK, LODGING, SHACK, ROW_HOUSE, COTTAGE] }),
+            Some(Quarter::Villas) => Some(match c { METRO | KURO => &[VILLA, SKYSCRAPER, MANSION, TOWNHOUSE], _ => &[VILLA, MANSION, TOWNHOUSE, VILLA] }),
+            Some(Quarter::Heart | Quarter::Market | Quarter::Night) if self.r.chance(0.7) => Some(match c { METRO | KURO => &[APARTMENTS, SKYSCRAPER, LOFT], CROWN => &[APARTMENTS, TOWNHOUSE, LOFT], GRAU | OSSU => &[TOWNHOUSE, LOFT, APARTMENTS, ROW_HOUSE], _ => &[TOWNHOUSE, ROW_HOUSE, LODGING] }),
+            Some(Quarter::Works | Quarter::Harbour) if self.r.chance(0.6) => Some(match c { METRO | KURO => &[TENEMENT, APARTMENTS, LODGING], _ => &[ROW_HOUSE, LODGING, COTTAGE] }),
+            Some(Quarter::Edge) if self.r.chance(0.5) => Some(&[FARMHOUSE, COTTAGE, LONGHOUSE]),
+            _ => None,
+        };
+        let list: &[u16] = own.unwrap_or(match (c, t) {
             (METRO, 0..=1) => &[TENEMENT, APARTMENTS, ROW_HOUSE],
             (METRO, 2) => &[APARTMENTS, APARTMENTS, TOWNHOUSE, SKYSCRAPER],
             (METRO, 3) => &[SKYSCRAPER, APARTMENTS, TOWNHOUSE],
@@ -875,7 +985,7 @@ impl Planner<'_> {
             (_, 2) => &[TOWNHOUSE, FARMHOUSE, ROW_HOUSE, COTTAGE],
             (_, 3) => &[TOWNHOUSE, VILLA, FARMHOUSE],
             _ => &[VILLA, MANSION, TOWNHOUSE],
-        };
+        });
         let mut a = list[self.r.below(list.len())];
         // large blocks do not stand in villages, nor in what is left over on the second pass
         if (!big || pass > 0) && matches!(a, APARTMENTS | SKYSCRAPER | MANSION | TENEMENT | CAPSULE) {
@@ -936,7 +1046,7 @@ impl Planner<'_> {
                     if !inside {
                         continue;
                     }
-                    let score = -(wet as f32) * 4.0 - (hi - lo) as f32 * 1.2 - road as f32 - off as f32 * 0.4 - (slide as f32).abs() * 0.15;
+                    let score = -(wet as f32) * 4.0 - (hi - lo) as f32 * 1.2 - road as f32 - off as f32 * 0.4 - (slide as f32).abs() * 0.7;
                     if best.as_ref().is_none_or(|b| score > b.0) {
                         let y = (self.i(cx, cz).map_or(160, |i| self.t.h2[i]) as i32).div_euclid(2).max((lo as i32 + hi as i32) / 4);
                         best = Some((score, Stand { x, y, z, rot: f as u8, w, d }));
@@ -950,7 +1060,14 @@ impl Planner<'_> {
             let (mx, mz) = (s.x + sw / 2, s.z + sd / 2);
             let (dx, dz) = DIR[s.rot as usize];
             let edge = (mx + dx * (sw / 2 + 1), mz + dz * (sd / 2 + 1));
-            self.street((edge.0 as f32, edge.1 as f32), (cx as f32, cz as f32), 5.0, 2.0);
+            // straight out of the door as far as the edge of the square, and along that if it has to be
+            let q = 19;
+            let turn = if dx == 0 { (edge.0, cz - dz * q) } else { (cx - dx * q, edge.1) };
+            self.street((edge.0 as f32, edge.1 as f32), (turn.0 as f32, turn.1 as f32), 5.0, 2.0);
+            let side = if dx == 0 { (edge.0.clamp(cx - q, cx + q), turn.1) } else { (turn.0, edge.1.clamp(cz - q, cz + q)) };
+            if side != turn {
+                self.street((turn.0 as f32, turn.1 as f32), (side.0 as f32, side.1 as f32), 4.0, 2.0);
+            }
             // nothing else may use the ground it stands on
             for z in s.z - 2..s.z + sd + 2 {
                 for x in s.x - 2..s.x + sw + 2 {
@@ -991,6 +1108,9 @@ impl Planner<'_> {
                 let (dx, dz) = ((self.t.x0 + a - cx) as f32, (self.t.z0 + b - cz) as f32);
                 // a squircle: straighter sides than a circle, no weak corners
                 let q = (dx.abs().powf(3.2) + dz.abs().powf(3.2)).powf(1.0 / 3.2);
+                // out a little here and in a little there, but true at the four gates
+                let t = dz.atan2(dx);
+                let rw = rw * (1.0 + perlin2(self.s.seed as u32 ^ 0x3A11, t.cos() * 1.7, t.sin() * 1.7) * 0.16 * (2.0 * t).sin().abs());
                 let i = (b * n + a) as usize;
                 if (q - rw).abs() <= 1.6 && !self.t.wet[i] && self.t.tile[i] != LOT {
                     self.t.tile[i] = WALL_T;
@@ -1117,10 +1237,14 @@ impl Planner<'_> {
                         0 | 2 => props::p::STREET_LAMP,
                         1 if s.half >= 3.0 && s.walk >= 2.0 => 9999,
                         _ => {
-                            let v: &[u16] = if modern { &[props::p::TRASH, props::p::HYDRANT, props::p::ROAD_SIGN, props::p::VENDING, props::p::BICYCLE, props::p::BENCH] } else { &[props::p::BENCH, props::p::BARREL, props::p::SIGNPOST, props::p::POT_PLANT, props::p::CART] };
+                            let v = kerbside(self.quarter(x, z), modern);
                             v[self.r.below(v.len())]
                         }
                     };
+                    // nobody has mended the lamps where the rent is lowest
+                    if item == props::p::STREET_LAMP && self.t.tier_of(x as i32, z as i32) < 0.9 && self.r.chance(0.5) {
+                        continue;
+                    }
                     put.push((x, z));
                     if item == 9999 {
                         self.t.trees.push((x.floor() as i32, z.floor() as i32));
@@ -1288,12 +1412,14 @@ impl Planner<'_> {
             }
         }
         // the leftover middles of city blocks are kept, one way or another
-        let kept = matches!(self.s.culture, METRO | KURO | CROWN) && matches!(self.s.kind, Kind::Capital | Kind::Town);
+        let big = matches!(self.s.kind, Kind::Capital | Kind::Town);
+        let modern = matches!(self.s.culture, METRO | KURO | CROWN);
         for i in 0..(n * n) as usize {
             let (d, h) = near[i];
-            if kept && d > 0 && d <= 9 && !self.t.wet[i] && self.t.tile[i] == WILD {
+            if big && d > 0 && d <= 9 && !self.t.wet[i] && self.t.tile[i] == WILD {
                 let (x, z) = (self.t.x0 + i as i32 % n, self.t.z0 + i as i32 / n);
-                if self.dist(x as f32, z as f32) < self.t.radius {
+                let kept = modern || matches!(self.quarter(x as f32, z as f32), Some(Quarter::Slum | Quarter::Works | Quarter::Harbour | Quarter::Faith | Quarter::Villas | Quarter::Garrison));
+                if kept && self.dist(x as f32, z as f32) < self.t.radius {
                     self.t.tile[i] = GREEN;
                 }
             }
@@ -1303,6 +1429,36 @@ impl Planner<'_> {
                 self.t.h2[i] = h;
             }
         }
+    }
+}
+
+/// What stands about at the side of a street, which is most of what one remembers of it.
+fn kerbside(q: Option<Quarter>, modern: bool) -> &'static [u16] {
+    use props::p::*;
+    match (q, modern) {
+        (Some(Quarter::Heart), true) => &[BENCH, POT_PLANT, ROAD_SIGN, POT_PLANT, STATUE, TRASH],
+        (Some(Quarter::Heart), false) => &[BENCH, POT_PLANT, SIGNPOST, STATUE, FLAG, BENCH],
+        (Some(Quarter::Market), true) => &[VENDING, TRASH, BICYCLE, ATM, BENCH, CRATE_S],
+        (Some(Quarter::Market), false) => &[CART, BARREL, BASKET, CRATE_S, BENCH, SACK],
+        (Some(Quarter::Villas), true) => &[POT_PLANT, BENCH, POT_PLANT, MAILBOX],
+        (Some(Quarter::Villas), false) => &[POT_PLANT, BENCH, STATUE, POT_PLANT],
+        (Some(Quarter::Slum), true) => &[TRASH, CRATE_S, TRASH, HYDRANT, BARROW, SACK],
+        (Some(Quarter::Slum), false) => &[BARREL, CRATE_S, SACK, BROOM, BARROW, BUCKET],
+        (Some(Quarter::Works), true) => &[CONE, HYDRANT, CRATE_S, BARREL, CRATE_S, TOOLBOX],
+        (Some(Quarter::Works), false) => &[CRATE_S, BARREL, LOG_PILE, CART, BARROW, ORE_CART],
+        (Some(Quarter::Harbour), _) => &[BARREL, NET, CRATE_S, ANCHOR, CRATE_S, BENCH],
+        (Some(Quarter::Night), true) => &[VENDING, VENDING, TRASH, BICYCLE, SPEAKER, VENDING],
+        (Some(Quarter::Night), false) => &[BARREL, BENCH, BRAZIER, SIGNPOST, BARREL],
+        (Some(Quarter::Faith), _) => &[BENCH, STATUE, POT_PLANT, CANDLES],
+        (Some(Quarter::Garrison), true) => &[CONE, FLAG, ROAD_SIGN, TRASH],
+        (Some(Quarter::Garrison), false) => &[FLAG, BARREL, TARGET, CART],
+        (Some(Quarter::College), true) => &[BICYCLE, BENCH, BICYCLE, POT_PLANT, STATUE],
+        (Some(Quarter::College), false) => &[BENCH, STATUE, POT_PLANT, SIGNPOST],
+        (Some(Quarter::Edge), _) => &[HAY_PILE, CART, BARREL, SIGNPOST, CHURN],
+        (Some(Quarter::Foreign), true) => &[CRATE_S, BICYCLE, POT_PLANT, BASKET, BENCH],
+        (Some(Quarter::Foreign), false) => &[BASKET, POT_PLANT, CART, BENCH, BARREL],
+        (_, true) => &[TRASH, HYDRANT, ROAD_SIGN, VENDING, BICYCLE, BENCH, MAILBOX],
+        (_, false) => &[BENCH, BARREL, SIGNPOST, POT_PLANT, CART],
     }
 }
 
@@ -1354,7 +1510,7 @@ pub fn inspect(o: &Order, stand: Stand) -> Lot {
     Lot { order: *o, stand, spots, entry: [ex, stand.y + e.1, ez], mass, plot: 0, geared, marked }
 }
 
-fn axis(d: (f32, f32)) -> (f32, f32) {
+pub(super) fn axis(d: (f32, f32)) -> (f32, f32) {
     if d.0.abs() > d.1.abs() { (d.0.signum(), 0.0) } else { (0.0, d.1.signum()) }
 }
 

@@ -18,6 +18,24 @@ street by the rules people walk by, and opens a way to anything that cannot be r
 
 Towns are written down with a world, by name: [saves](../SAVES.md).
 
+## Quarters
+
+A town of any size is divided before a street is laid (`civ/ward.rs`). The land decides which side is which: whoever can
+afford it lives uphill, the works are downhill and by the water, the garrison sits where the road comes in. Each quarter
+is one, two or three neighbourhoods, and each of those has a name, a purse (`tier`), a family of building it keeps to
+(`look`, see [facades](facades.md)) and people, who in a *Foreign* quarter are from somewhere else and build as they do at
+home. `Town::ward_at` says which one a spot is in; `likes` says which trades belong in which.
+
+`civ/streets.rs` then finds a way in from every road that arrives, going round hills and over water where it is narrow;
+a way from each neighbourhood to the next, along what is already there where it can; and fills each neighbourhood in with
+streets of its own, as far apart as its kind wants (`Quarter::block`) and as crooked as its people make them (`wander`).
+What is joined to nothing is joined or taken up. `Planner::deal` gives every trade the best address in a quarter where it
+belongs, `homes` and at the last `squeeze` see to it that there are as many beds as people. Quays, heights and the great
+works have their own rules: `civ/site.rs`.
+
+To look at towns without the game: `cargo run --profile quick -p bloom_core --example town -- 5 out.ppm capital` (or `town`,
+`village`, `hamlet`), with `purse` after it to see who has money, or `scan` instead to count beds in every place there is.
+
 ## A town that grows
 
 `Society` notices what a town lacks and opens a `Site`. Builders (`life/build.rs`) lay it block by block, each choosing

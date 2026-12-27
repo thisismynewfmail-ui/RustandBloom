@@ -172,7 +172,8 @@ fn room(m: &Map, c: u8, x: i32, z: i32, reach: i32) -> bool {
             all += dry(a * reach / 4, b * reach / 4) as i32;
         }
     }
-    let need = if matches!(c, METRO | KURO | SALT) { 40 } else { 54 };
+    // (a great city wants more of it than a fishing village does)
+    let need = match c { SALT => if reach > 100 { 54 } else { 40 }, METRO | KURO => if reach > 100 { 63 } else { 40 }, _ => if reach > 100 { 68 } else { 54 } };
     all >= need && [(0, 0), (9, 0), (-9, 0), (0, 9), (0, -9)].iter().all(|(a, b)| dry(*a, *b))
 }
 fn near_mean(m: &Map, x: i32, z: i32, f: impl Fn(usize) -> f32) -> f32 {
@@ -203,11 +204,21 @@ impl History {
                 .map(|_| {
                     let (x, z) = (r.int(26, MAP - 27), r.int(26, MAP - 27));
                     let apart = h.places.iter().map(|p| (((p.x / 32 - x).pow(2) + (p.z / 32 - z).pow(2)) as f32).sqrt()).fold(900.0f32, f32::min);
-                    (suits(map, c, x, z) + (apart / 160.0).min(1.0) * 3.0 - if apart < 105.0 { 6.0 } else { 0.0 }, x, z)
+                    // a seat has dry ground all round it, whatever it can see from the walls
+                    let (mut wet, mut n) = (0, 0);
+                    for b in (-6..=6i32).step_by(2) {
+                        for a in (-6..=6i32).step_by(2) {
+                            let i = mi(x + a, z + b);
+                            n += 1;
+                            wet += (map.h[i] <= SEA || map.lake[i] > 0.0) as i32;
+                        }
+                    }
+                    let wet = (wet as f32 / n as f32 - 0.12).max(0.0);
+                    (suits(map, c, x, z) + (apart / 160.0).min(1.0) * 3.0 - if apart < 105.0 { 6.0 } else { 0.0 } - wet * 14.0, x, z)
                 })
                 .collect();
             best.sort_by(|a, b| b.0.total_cmp(&a.0));
-            let Some(&(_, x, z)) = best.iter().take(400).find(|q| room(map, c, q.1, q.2, 160)).or(best.first()) else { continue };
+            let Some(&(_, x, z)) = best.iter().take(2500).find(|q| room(map, c, q.1, q.2, 200)).or(best.first()) else { continue };
             let year = r.int(2, 60) as i64;
             let name = if c == METRO { "Meridian".to_string() } else if c == KURO { "Kurogane".into() } else if c == GRAU { "Grauholt".into() } else if c == OSSU { "Ossuun".into() } else { names::place(c, &mut r) };
             let id = h.found(c, Kind::Capital, x, z, year, None, name.clone(), map, &mut r);

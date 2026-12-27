@@ -48,6 +48,13 @@ struct Sheet {
     wet: Vec<(u32, i32)>,
     lots: Vec<Plot>,
     streets: Vec<([f32; 2], [f32; 2], f32, f32)>,
+    /// which of `ways` each street is called after, from 1
+    #[serde(default)]
+    called: Vec<u8>,
+    #[serde(default)]
+    ways: Vec<String>,
+    #[serde(default)]
+    wards: Vec<super::ward::Ward>,
     kit: Vec<(u16, f32, f32, f32)>,
     trees: Vec<(i32, i32)>,
 }
@@ -150,6 +157,9 @@ pub fn write<'a>(towns: impl Iterator<Item = &'a Town>) -> Result<Vec<u8>, Strin
                 })
                 .collect(),
             streets: t.streets.iter().map(|s| (s.a, s.b, s.half, s.walk)).collect(),
+            called: t.streets.iter().map(|s| s.name).collect(),
+            ways: t.ways.clone(),
+            wards: t.wards.clone(),
             kit: t.kit.clone(),
             trees: t.trees.clone(),
         })
@@ -204,7 +214,7 @@ pub fn read(b: &[u8]) -> Result<Vec<Town>, String> {
                     })
                 })
                 .collect::<Result<Vec<Lot>, String>>()?;
-            Ok(Town {
+            let mut town = Town {
                 place: t.place,
                 culture: t.culture,
                 wealth: t.wealth,
@@ -217,12 +227,17 @@ pub fn read(b: &[u8]) -> Result<Vec<Town>, String> {
                 hold: unroll(&t.hold).map(|v| v as u8).collect(),
                 wet: unroll(&t.wet).map(|v| v != 0).collect(),
                 lots,
-                streets: t.streets.iter().map(|(a, b, half, walk)| Street { a: *a, b: *b, half: *half, walk: *walk }).collect(),
+                streets: t.streets.iter().enumerate().map(|(k, (a, b, half, walk))| Street { a: *a, b: *b, half: *half, walk: *walk, name: t.called.get(k).copied().unwrap_or(0) }).collect(),
                 kit: t.kit.into_iter().filter_map(|(k, x, z, f)| Some((props_.get(k as usize).copied().flatten()?, x, z, f))).collect(),
                 trees: t.trees,
                 radius: t.radius,
                 seed: t.seed,
-            })
+                wards: t.wards,
+                chart: vec![],
+                ways: t.ways,
+            };
+            town.chart = super::ward::chart(&town);
+            Ok(town)
         })
         .collect()
 }
@@ -243,7 +258,7 @@ mod tests {
         assert_eq!(v.len(), s.land.towns.len());
         for (a, b) in s.land.towns.iter().zip(&v) {
             assert!((a.place, a.kind, a.x0, a.z0, a.n, a.seed, a.radius.to_bits()) == (b.place, b.kind, b.x0, b.z0, b.n, b.seed, b.radius.to_bits()));
-            assert!(a.tile == b.tile && a.h2 == b.h2 && a.hold == b.hold && a.wet == b.wet && a.trees == b.trees && a.kit == b.kit && a.streets.len() == b.streets.len());
+            assert!(a.tile == b.tile && a.h2 == b.h2 && a.hold == b.hold && a.wet == b.wet && a.trees == b.trees && a.kit == b.kit && a.streets.len() == b.streets.len() && a.wards == b.wards && a.chart == b.chart && a.ways == b.ways);
             assert_eq!(a.lots.len(), b.lots.len());
             for (x, y) in a.lots.iter().zip(&b.lots) {
                 assert!(x.order == y.order && x.stand == y.stand && x.entry == y.entry && (x.plot, x.geared, x.marked) == (y.plot, y.geared, y.marked));

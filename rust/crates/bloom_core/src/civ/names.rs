@@ -70,9 +70,42 @@ pub fn place(culture: u8, r: &mut Rng) -> String {
     let mut n = format!("{}{}", r.pick(a), r.pick(b));
     if r.chance(0.12) {
         let w: Parts = match culture { 0 | 7 => &["Upper ", "Nether ", "Little ", "Old "], 1 => &["Sainte-", "Haut-", "Vieux-"], 2 => &["New ", "West ", "South "], 3 => &["Neo-", "Under-"], 4 => &["Alt-", "Ober"], 5 => &["Kami-", "Oku-"], 6 => &["Lower ", "Far "], _ => &["Tel ", "Per-"] };
-        n = format!("{}{}", r.pick(w), n);
+        let w = *r.pick(w);
+        // (Oberrabenfels, but Alt-Rabenfels)
+        n = if w.ends_with(char::is_alphabetic) { format!("{w}{}", n.to_lowercase()) } else { format!("{w}{n}") };
     }
     n
+}
+
+/// What a street is called: the great ones, and the rest.
+pub fn street(culture: u8, great: bool, r: &mut Rng) -> String {
+    let own = if r.chance(0.5) { family(culture, r).trim_start_matches("von ").trim_start_matches("al-").trim_start_matches("ibn ").trim_start_matches("of the ").to_string() } else { fore(culture, r).to_string() };
+    let of: Parts = match (culture, great) {
+        (0, true) => &["High Street", "{} Road", "Market Way", "the Drove"],
+        (0, false) => &["{} Lane", "{} Row", "Back {}", "{} Path"],
+        (1, true) => &["Boulevard {}", "Avenue des {}s", "Cours {}", "Avenue de la Voix"],
+        (1, false) => &["Rue {}", "Passage {}", "Rue des Trois {}s", "Impasse {}"],
+        (2, true) => &["{} Avenue", "Broadway", "{} Boulevard", "First Avenue", "Central Avenue"],
+        (2, false) => &["{} Street", "Fourth Street", "{} Drive", "Eleventh Street", "{} Place"],
+        (3, true) => &["{}-odori", "Route {}", "Expressway Side"],
+        (3, false) => &["{}-dori", "{} Alley", "Block {}"],
+        (4, true) => &["{}strasse", "Königsweg", "Torstrasse"],
+        (4, false) => &["{}gasse", "Am {}", "Hinter {}"],
+        (5, true) => &["{}-kaido", "Castle Road", "Suzaku Way"],
+        (5, false) => &["{}-koji", "{} Lane", "Path of {}"],
+        (6, true) => &["{} Haulway", "Main Drift", "Foundry Road"],
+        (6, false) => &["{} Drift", "{} Row", "Cross-cut {}"],
+        (7, true) => &["Front Street", "{} Road", "the Causeway"],
+        (7, false) => &["{} Steps", "{} Lane", "Net {}"],
+        (_, true) => &["the Processional", "Way of {}", "Street of the Sun"],
+        _ => &["Street of {}", "Lane of {}", "{} Stair"],
+    };
+    r.pick(of).replace("{}", &own)
+}
+
+/// The first half of a place's name, which will do for part of one.
+pub fn fore(culture: u8, r: &mut Rng) -> &'static str {
+    r.pick(PLACES[(culture as usize).min(8)].0)
 }
 
 pub fn given(culture: u8, male: bool, r: &mut Rng) -> &'static str {
