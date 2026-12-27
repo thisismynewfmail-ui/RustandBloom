@@ -4,7 +4,6 @@
 use super::fem::*;
 use super::kit::{self, *};
 use super::shell::{written, Coat, Ink, Stuff};
-use super::Seat;
 use crate::body::mesh::{V, W, WHITE};
 use crate::body::paint::Part;
 use crate::body::skeleton::B;

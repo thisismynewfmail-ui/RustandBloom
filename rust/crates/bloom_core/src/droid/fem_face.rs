@@ -6,7 +6,6 @@
 //! map here, a letter to a texel, and is bent, lifted, shut and lit by whatever `FaceState` says.
 
 use super::kit::*;
-use super::shell;
 use super::visage::{self, Mask};
 use crate::body::face::{FaceState, Glint, FACE};
 use crate::body::mesh::{V, W, WHITE};
