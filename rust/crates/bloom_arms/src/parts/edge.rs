@@ -18,7 +18,7 @@
 use super::*;
 use crate::kit::{Bone, Cut, Face, Palm, F, P3};
 use crate::look::*;
-use crate::paint::{Mat, Tile, Weave};
+use crate::paint::{Facing, Mat, Tile, Weave};
 use glam::{Vec2, Vec3};
 
 // ------------------------------------------------------------------ tools of this corner of the shop
@@ -679,9 +679,8 @@ pub fn wooden_scales(b: &mut Bench, s: &mut Seat, _: &Spec) {
 pub fn bound_leather(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [a, z, _] = s.crown;
-    // one strap, wound on the slant: every turn shows its edge, and a line of stitches holds the last of it down
-    sleeve(b, s, k, a - 0.1, z + 0.1, 0.7, strapping(b)).draw(F::Round, |t, _| turns(t))
-        .draw(F::LoR, |t, _| for u in (1..t.w - 1).step_by(2) { t.own(u, 1, 5) });
+    // one strap, wound round and round: every turn shows its edge
+    sleeve(b, s, k, a - 0.1, z + 0.1, 0.7, strapping(b)).draw(F::Round, |t, _| turns(t));
     sleeve(b, s, k, a, a - 1.0, 1.0, l.trim);
     sleeve(b, s, k, z + 1.1, z + 0.05, 1.0, l.trim);
     file(b);
@@ -690,11 +689,14 @@ pub fn bound_leather(b: &mut Bench, s: &mut Seat, k: &Spec) {
 fn strapping(b: &Bench) -> Mat {
     b.look.wrap.weave(Weave::Plain).grain(0.0).fleck((0, 0.0))
 }
-/// The edges of a strap that has been wound round it: a dark line on the slant, every fourth square, and a light one beside it.
+/// A strap that has been wound round it: every turn is three squares wide, the first of them in the light, and the last in the
+/// shadow of the next.
 fn turns(t: &mut Tile) {
+    let shade = matches!(t.way, Facing::Lower | Facing::Under) as i32;
     for v in 0..t.h {
         for u in 0..t.w {
-            match (u + v / 2).rem_euclid(4) { 0 => t.lift(u, v, -2), 1 => t.lift(u, v, 1), _ => {} }
+            let k = [4, 3, 1][(u % 3) as usize] - shade - (v == t.h - 1 && t.h > 2) as i32;
+            t.own(u, v, k.max(0));
         }
     }
 }
@@ -5059,7 +5061,7 @@ pub fn caged_cell(b: &mut Bench, s: &mut Seat, _: &Spec) {
         b.at.mag = Some(b.spot([0.0, y - 5.6, z - 0.4]));
     });
     b.slides(Bone::Mag, [0.0, -9.0, 0.0]);
-    warning(b, [0.0, y + 4.0, z + 0.2]);
+    warning(b, [0.7, y + 4.0, z - 0.2]);
     // a switch, with a brass knob on it
     b.turned([0.0, y, z], [0.0, 0.0, -45.0], |b| {
         b.cube([0.9, y + 3.1, z + 2.3], [2.6, 0.7, 2.0], l.dark);
@@ -5076,9 +5078,9 @@ fn warning(b: &mut Bench, at: P3) {
     let [x, y, z] = at;
     b.cube([x, y + 0.5, z], [1.3, 1.8, 2.6], l.dark);
     b.turned([x, y + 1.5, z], [16.0, 0.0, -20.0], |b| {
-        b.cube([x, y + 1.7, z], [4.2, 1.0, 7.2], l.trim);
+        b.cube([x, y + 1.7, z], [5.7, 1.0, 8.8], l.trim);
         // (the squares of a top run from the back to the front, and its rows from left to right)
-        b.cube([x, y + 2.1, z], [3.0, 0.6, 6.0], COACH_CREAM.grain(0.0)).print(F::Top, 0, 0, &["g..g..", ".g.gg.", "..gg.g"]);
+        b.cube([x, y + 2.1, z], [4.8, 0.6, 7.9], COACH_CREAM.grain(0.0)).print(F::Top, 0, 0, &["........", ".gg.g...", "..gggg..", "...g.gg.", "........"]);
     });
 }
 

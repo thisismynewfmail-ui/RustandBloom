@@ -15,7 +15,7 @@
 use super::*;
 use crate::class::Action;
 use crate::kit::{Bone, Cut, Joint, Palm, F, P3};
-use crate::look::{Look, COACH_CREAM, OX_BLOOD};
+use crate::look::{Look, COACH_CREAM, OX_BLOOD, VALVE_RED};
 use crate::paint::{tidy, tone as tone_by, Mat, Tile, Weave, VOID};
 use glam::Vec3;
 
@@ -192,18 +192,21 @@ fn engraved<'a>(c: Cut<'a>, on: F) -> Cut<'a> {
     })
 }
 /// What looks at the shooter when there is no stock before it: a line all round, and in the middle of it a lozenge of
-/// something else with a keyhole. (Nobody has ever found the key.)
+/// something else.
 fn backed<'a>(c: Cut<'a>, mat: Mat) -> Cut<'a> {
     engraved(c, F::Back).draw(F::Back, |t, _| lozenge(t, t.h / 2 - 1, mat))
 }
-/// Three squares high, as near the middle as may be, the first row at `v`.
+/// Three squares wide (or four), five high and pointed above and below, as near the middle as may be, the first row at `v`; the
+/// light falls on the middle of it. (Three high it would be a cross, and one does not want to be asked what one means by that:
+/// so where there is no room for five it is a plain plate.)
 fn lozenge(t: &mut Tile, v: i32, mat: Mat) {
     let (u, n) = if t.w % 2 == 1 { (t.w / 2, 1) } else { (t.w / 2 - 1, 2) };
-    for (y, k) in [(0, 4), (1, 3), (2, 2)] {
-        let out = (y == 1) as i32;
-        t.rect(u - out, v + y, n + 2 * out, 1, mat.at(k));
+    let rows: &[(i32, i32)] = if t.h > 8 { &[(0, 4), (1, 4), (1, 3), (1, 2), (0, 1)] } else { &[(1, 4), (1, 3), (1, 2)] };
+    let v = v + 1 - rows.len() as i32 / 2;
+    for (y, (out, k)) in rows.iter().enumerate() {
+        t.rect(u - out, v + y as i32, n + 2 * out, 1, mat.at(*k));
     }
-    t.rect(u, v + 1, n, 1, VOID);
+    if t.h > 8 { t.rect(u, v + 2, n, 1, mat.at(5)) }
 }
 /// The iron on the end of a stock, which is what its owner sees of it: grooves, so that it does not slip, two brass screws and
 /// a lozenge between them.
@@ -232,16 +235,17 @@ fn dial(b: &mut Bench, at: P3, side: f32, big: f32) {
     let [x, y, z] = at;
     b.cube_r([x + side * 0.3, y, z], [0.6, big, big], [45.0, 0.0, 0.0], l.trim);
     b.cube([x + side * 0.31, y, z], [0.78, big * 0.97, big * 0.97], l.trim);
-    // the needle is two squares long, and stands low, or halfway, or where it ought not to
+    // four squares each way, and round, because its corners are the brass. The needle is two of them long, and stands low, or
+    // halfway, or where it ought not to
     let n = b.dice.below(3);
-    let face: &[&str] = if big > 3.4 { [&["wwwz", "wwwz", "NNww", "yyyy"], &["wNwz", "wwNz", "wwww", "yyyy"], &["wwwN", "wwNz", "wwww", "yyyy"]][n] } else { [&["wwz", "NNz", "yyy"], &["Nwz", "wNz", "yyy"], &["wwN", "wNz", "yyy"]][n] };
-    squares(b.cube([x + side * 0.45, y, z], [0.7, big * 0.74, big * 0.74], l.trim), F::Sides, &l, face);
+    let face = [["hwwh", "wNwz", "wwNz", "dyyd"], ["hwwh", "wNwz", "wNwz", "dyyd"], ["hwwh", "wwNz", "wNwz", "dyyd"]][n];
+    squares(b.cube([x + side * 0.45, y, z], [0.7, big * 0.84, big * 0.84], l.trim), F::Sides, &l, &face);
 }
-/// A wheel to turn a cock with: a picture of one cut out of sheet, on a stem. `along` and `down` are
+/// A wheel to turn a cock with: a picture of one cut out of sheet, dark between its four spokes, on a stem. `along` and `down` are
 /// how it stands, `stem` is where its stem goes to from its middle.
 fn wheel(b: &mut Bench, at: P3, along: P3, down: P3, stem: P3, mat: Mat) {
     let o: P3 = std::array::from_fn(|i| at[i] - along[i] * 2.5 - down[i] * 2.5);
-    b.plate_at(o, along, down, &[".343.", "4.2.3", "32124", "4.2.2", ".322."], mat);
+    b.plate_at(o, along, down, &[".444.", "4g3g4", "43g33", "3g2g3", ".322."], mat);
     let l = b.look;
     b.rod(at, [at[0] + stem[0], at[1] + stem[1], at[2] + stem[2]], 0.7, false, l.dark);
 }
@@ -1102,8 +1106,8 @@ pub fn boiler(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let c = riveted(b.cube([0.0, -2.95, 2.1], [2.6, 2.7, 12.2], l.dark), F::Sides);
     squares(c, F::Sides, &l, &["", "......AAAA", ""]);
     b.at.gate = Some([1.5, -2.9, 0.4].into());
-    if k.whim[2] > 0.3 { dial(b, [r - 0.1, y + 0.1, 4.3], 1.0, 3.5); }
-    dial(b, [0.1 - r, y + 0.1, 4.3], -1.0, 3.5);
+    if k.whim[2] > 0.3 { dial(b, [r - 0.1, y + 0.1, 4.3], 1.0, 4.6); }
+    dial(b, [0.1 - r, y + 0.1, 4.3], -1.0, 4.6);
     // a safety valve, and the weight that keeps it shut
     b.cube([0.0, y + r + 0.4, -3.4], [1.1, 1.2, 1.1], l.trim);
     b.cube([0.0, y + r + 1.2, -2.6], [0.6, 0.45, 3.0], l.dark);
@@ -1773,7 +1777,7 @@ pub fn pit_token(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.on(Bone::Charm, |b| {
         chain(b, [x, top, q], [x - 0.3, top - n as f32 * 1.1, q], 0.0, n, l.metal);
         let foot = top - n as f32 * 1.1;
-        let round: &[&str] = if k.whim[1] > 0.5 { &[".eee.", "e#dhe", "dhd#d", "cd#dc", ".ccc."] } else { &["..e..", ".e#d.", "e#hdd", ".d#c.", "..c.."] };
+        let round: &[&str] = if k.whim[1] > 0.5 { &[".eee.", "ee#ee", "eeedd", "dbbbd", ".ccc."] } else { &["..e..", ".e#e.", "eeedd", ".dbd.", "..c.."] };
         b.plate_at([x - 0.3, foot + 0.4, q + 1.9], [0.0, 0.0, -0.76], [0.0, -0.76, 0.0], round, l.trim);
     });
     b.swings(Bone::Charm, [x, top, q], [1.0, 0.0, 0.0], 24.0);
@@ -1832,7 +1836,7 @@ pub fn kerchief(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = quarter(s.face - (s.face - s.nose) * (0.2 + 0.2 * k.whim[0]), 0.5);
     let r = s.bore.min(4.2);
     barrelled(b, k, |b| {
-        b.bar([0.0, 0.0], r + 0.7, z + 0.75, z - 0.75, red.weave(Weave::Wrap));
+        b.bar([0.0, 0.0], r + 0.7, z + 0.75, z - 0.75, red.weave(Weave::Plain).grain(0.3));
         b.cube([-r * 0.5, -r * 0.5, z], [1.38, 1.5, 1.0], red);
     });
     b.on(Bone::Charm, |b| { b.plate(-r * 0.6, -r * 0.5, z + 1.4, &["332", "322", "231", "2.2", "1.1"], red); });
@@ -1902,7 +1906,7 @@ pub fn brass_frame(b: &mut Bench, s: &mut Seat, k: &Spec) {
     faced(b.cube([0.0, 0.5 - r, -4.4], [2.5, r * 2.0 + 1.5, 1.5], l.trim));
     b.cube([0.0, y - r - 0.55, -0.4], [1.9, 0.9, 8.0], l.trim);
     b.hull([[-1.2, y - 1.8, 7.6], [1.2, y - 1.8, 7.6], [1.2, 0.0, 7.6], [-1.2, 0.0, 7.6], [-1.5, y - r - 0.9, 4.5], [1.5, y - r - 0.9, 4.5], [1.5, 1.3, 4.5], [-1.5, 1.3, 4.5]], l.trim);
-    if k.whim[2] > 0.45 { dial(b, [-1.7, y + 0.2, 3.6], -1.0, 3.45); } else { b.gem(1.7, y + 0.3, 3.5, 1.7, 0.4, l.dark); }
+    if k.whim[2] > 0.45 { dial(b, [-1.7, y + 0.2, 3.6], -1.0, 4.3); } else { b.gem(1.7, y + 0.3, 3.5, 1.7, 0.4, l.dark); }
     cocked(b, 1.2, 5.6, k.whim[1]);
     small_guard(b, y - r - 0.9, 3.4);
     *s = Seat { nose: -5.0, face: -5.0, chin: [-5.0, -1.6], tail: [7.6, y, 2.4], hand: [6.2, y - 1.6], well: [0.0, y - r], crown: [3.0, -4.4, 2.05], flank: [1.75, y, 3.6], wide: 3.5, port: [1.4, 0.0, 2.4], bore: 2.0 };
@@ -1975,7 +1979,7 @@ pub fn chest_frame(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.cube([0.0, y - r - 0.55, -0.4], [1.9, 0.9, 8.0], l.dark);
     riveted(b.cube([0.0, y + 0.1, 3.44], [3.4, r * 2.0 - 0.1, 2.4], l.dark), F::Sides);
     b.hull([[-1.2, y - 1.8, 7.8], [1.2, y - 1.8, 7.8], [1.2, 0.2, 7.8], [-1.2, 0.2, 7.8], [-1.5, y - r - 0.9, 4.5], [1.5, y - r - 0.9, 4.5], [1.5, 1.6, 4.5], [-1.5, 1.6, 4.5]], l.trim);
-    dial(b, [1.6, y + 0.3, 3.6], 1.0, 3.45);
+    dial(b, [1.6, y + 0.3, 3.6], 1.0, 4.3);
     pipe(b, &[[1.4, up - 0.2, 3.2], [2.3, up - 0.9, 4.8], [1.4, 0.0, 6.0]], 0.7, l.trim);
     cocked(b, 1.3, 6.4, 0.2);
     small_guard(b, y - r - 0.9, 3.4);
@@ -2075,7 +2079,7 @@ pub fn lanyard(b: &mut Bench, _: &mut Seat, k: &Spec) {
     let n = 3 + (k.whim[0] * 2.99) as usize;
     b.on(Bone::Charm, |b| {
         chain(b, foot, [0.2, foot[1] - n as f32 * 0.9, foot[2] + 0.8], 0.0, n, l.metal);
-        b.plate_at([0.2, foot[1] - n as f32 * 0.9 + 0.3, foot[2] + 2.3], [0.0, 0.0, -0.7], [0.0, -0.7, 0.0], &["..e..", ".e#d.", "e#hdd", ".d#c.", "..c.."], l.trim);
+        b.plate_at([0.2, foot[1] - n as f32 * 0.9 + 0.3, foot[2] + 2.3], [0.0, 0.0, -0.7], [0.0, -0.7, 0.0], &[".eee.", "ee#ee", "eeedd", "dbbbd", ".ccc."], l.trim);
     });
     b.swings(Bone::Charm, foot, [1.0, 0.0, 0.0], 26.0);
 }
@@ -2363,8 +2367,8 @@ pub fn burner(b: &mut Bench, s: &mut Seat, k: &Spec) {
     backed(faced(b.cube([0.0, -0.6, 9.2], [3.6, 3.6, 1.2], l.trim)), l.dark);
     // the fuel comes up on the right and goes in at the front, by way of the tap
     pipe(b, &[[2.1, -3.0, 1.4], [2.3, 0.6, 1.4], [2.3, 0.6, -3.4], [1.4, 0.0, -5.6]], 1.2, l.trim);
-    wheel(b, [3.9, 0.6, -1.0], [0.0, 0.0, -0.8], [0.0, -0.8, 0.0], [-1.6, 0.0, 0.0], l.accent.stained(0xA02818, 0.7));
-    dial(b, [-1.6, -0.3, 4.6], -1.0, if k.whim[0] > 0.5 { 4.8 } else { 3.6 });
+    wheel(b, [3.9, 0.6, -1.0], [0.0, 0.0, -0.8], [0.0, -0.8, 0.0], [-1.6, 0.0, 0.0], VALVE_RED);
+    dial(b, [-1.6, -0.3, 4.6], -1.0, if k.whim[0] > 0.5 { 4.8 } else { 4.5 });
     b.bar([0.0, 1.9], 1.5, 6.4, -3.0, if k.whim[1] > 0.5 { l.trim } else { l.metal });
     top_handle(b, 1.7, one_of(k, 2, &[4.2, 5.2, 6.7]), -1.2, l.wrap.weave(Weave::Wrap));
     triggered(b, -3.0, 7.0);
@@ -2507,7 +2511,7 @@ pub fn belly_tank(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let long = one_of(k, 1, &[7.2, 8.2, 9.6]);
     let cy = y - r - 0.5;
     b.on(Bone::Mag, |b| {
-        let c = keg(b, [0.0, cy], r, z + long * 0.5, z - long * 0.5, l.accent.stained(if k.whim[2] > 0.5 { 0x7A2A1C } else { 0x4A4438 }, 0.65));
+        let c = keg(b, [0.0, cy], r, z + long * 0.5, z - long * 0.5, l.accent.toned(if k.whim[2] > 0.5 { 0.94 } else { 0.8 }, 1.0));
         riveted(faced(c), F::Sides);
         for q in [0.3, -0.3] { faced(keg(b, [0.0, cy], r + 0.24, z + long * q + 0.5, z + long * q - 0.5, l.dark)); }
         b.bar([0.0, cy], 1.6, z + long * 0.5 + 1.0, z + long * 0.5 - 0.2, l.trim);
@@ -2524,7 +2528,7 @@ pub fn oil_can(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let ([z, y], h) = (s.well, some(k, 0, 6.0, 8.5, 7.2));
     let w = some(k, 1, 2.8, 4.0, 3.3);
     b.on(Bone::Mag, |b| {
-        let c = b.cube([0.0, y - h * 0.5 - 0.9, z], [w, h, 6.6], l.accent.stained(0x7A2A1C, 0.7));
+        let c = b.cube([0.0, y - h * 0.5 - 0.9, z], [w, h, 6.6], l.accent.toned(0.85, 1.0));
         // pressed in its flanks is a cross, as in all of them
         c.draw(F::Sides, |t, _| { let (w, h) = (t.w, t.h); let c = t.mat.at(1); for i in 1..w.min(h) - 1 { t.put(i, i, c); t.put(w - 1 - i, i, c); } });
         b.cube([0.0, y - 0.8, z], [w + 0.4, 0.8, 7.0], l.dark);
@@ -2559,7 +2563,7 @@ pub fn dynamo(b: &mut Bench, s: &mut Seat, k: &Spec) {
     faced(b.cube([0.0, -0.3, -4.2], [4.2, 5.6, 1.6], l.trim));
     b.cube([0.0, -1.2, 9.2], [3.2, 4.0, 2.6], l.trim);
     for x in [1.6, -1.6] { b.rod([x, 1.8, -3.6], [x, 0.8, -1.2], 0.8, false, l.trim); }
-    dial(b, [-1.6, -1.0, 9.0], -1.0, 3.5);
+    dial(b, [-1.6, -1.0, 9.0], -1.0, 4.6);
     triggered(b, -4.0, 8.2);
     *s = Seat { nose: -5.0, face: -5.0, chin: [-4.0, -3.3], tail: [10.5, -1.2, 4.0], hand: [9.4, -3.9], well: [-0.6, -4.0], crown: [9.8, 8.4, 0.8], flank: [1.6, -2.5, 6.4], wide: 3.0, port: [1.6, -1.4, 0.0], bore: 2.2 };
     b.at.eye = [0.0, y + r + 1.6, 9.6].into();
@@ -2587,7 +2591,7 @@ pub fn condenser(b: &mut Bench, s: &mut Seat, k: &Spec) {
     }
     b.on(Bone::Coil, |b| for i in 0..n { b.cube([0.0, 0.2, 7.6 - i as f32 * step], [0.5, 2.6, step * 0.5], l.glow); });
     b.at.lamp = Some(([0.0, 1.0, 2.0].into(), 0.4));
-    dial(b, [1.55, -0.9, 9.6], 1.0, 3.5);
+    dial(b, [1.55, -0.9, 9.6], 1.0, 4.6);
     triggered(b, -4.3, 8.4);
     *s = Seat { nose: -5.6, face: -5.6, chin: [-4.6, -3.6], tail: [10.5, -1.2, 4.2], hand: [9.6, -4.2], well: [-0.2, -4.4], crown: [10.2, 9.0, 0.9], flank: [1.92, -2.9, 6.0], wide: 3.6, port: [1.8, -1.0, 0.0], bore: 2.2 };
     b.at.eye = [0.0, 3.9, 9.8].into();
