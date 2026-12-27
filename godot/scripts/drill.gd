@@ -94,6 +94,17 @@ func _door() -> void:
 	_push("leave")
 	_check("one can leave off", await _until(func(): return not t.making and game.world == null, 3.0) and t.page == "new")
 	await _wait(1.0)
+	# ---- and once more, when it is made already and one is being set down in it (without the storyteller, who takes their time)
+	_push("lore")
+	await _wait(0.2)
+	_push("go")
+	if _check("it is made, and one is being set down in it", await _until(func(): return game.player != null and not game.playing, 200.0) and not game.playing):
+		_push("leave")
+		_check("one can leave off even then", await _until(func(): return not t.making and game.world == null, 3.0) and t.page == "new")
+		await _wait(3.0)
+		_check("and nobody is set down anywhere after all", not game.playing and game.world == null and game.screen == t)
+	_push("lore")
+	await _wait(0.2)
 	# ---- and this time to the end
 	var begun := Time.get_ticks_msec()
 	_push("go")
