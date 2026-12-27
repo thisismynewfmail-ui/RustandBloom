@@ -476,14 +476,17 @@ pub fn palisade(k: &mut Kit) {
             // the bar itself: it is up. There has not been anybody to let it down for since the frontier was moved
             let z = 3.6 + 0.3 * guest(k)[1];
             let b = c.slack(k, 20).to([3.3 + 0.5 * guest(k)[0], -8.4, z]).turn(0.0, 0.0, -7.0);
-            for i in 0..10 {
+            // (somebody did not wait. What is above the break is gone, and the lamp with it)
+            let whole = (5..10).find(|i| !kept(k, 22 + *i as i64)).unwrap_or(10);
+            for i in 0..whole {
                 let (y0, y1) = (0.6 + 2.75 * i as f32, 0.6 + 2.75 * (i + 1) as f32);
                 let r = |y: f32| 0.80 - 0.012 * y;
-                if i < 7 || kept(k, 22 + i as i64) { b.cone(k, [0.0, y1, 0.0], [0.0, y0, 0.0], r(y1), r(y0), 8, if i % 2 == 0 { Dab::Second } else { Dab::Shell }, if i % 2 == 0 { Dab::Second } else { Dab::Shell }) }
+                let d = if i % 2 == 0 { Dab::Second } else { Dab::Shell };
+                b.cone(k, [0.0, y1, 0.0], [0.0, y0, 0.0], r(y1), r(y0), 8, d, d);
             }
             b.hub(k, [0.0, 0.6, 0.0], [0.0, 0.0, 1.0], 1.35, 1.9, 10, Dab::JointDark, Dab::Joint);
             b.block(k, [0.0, -1.7, 0.0], [2.4, 2.8, 1.6], 0.3, Dab::SecondDark);
-            square(k, 0, |k| b.hub(k, [0.0, 27.9, 0.0], [0.0, 1.0, 0.0], 0.70, 1.0, 8, Dab::Own, Dab::Own));
+            if whole == 10 { square(k, 0, |k| b.hub(k, [0.0, 27.9, 0.0], [0.0, 1.0, 0.0], 0.70, 1.0, 8, Dab::Own, Dab::Own)) }
             for y in [-1.6f32, -6.6] { c.block(k, [2.6, y, 3.1], [2.0, 0.9, 1.8], 0.2, Dab::JointDark) }
             c.block(k, [-1.4, -4.6, 3.6], [3.4, 5.6, 1.2], 0.3, Dab::Second);
             c.slots(k, [-1.4, -4.6, 4.23], On::Back, 2.4, 3.6, 5, Dab::Black);
@@ -679,6 +682,11 @@ pub fn hollow(k: &mut Kit) {
             let beam = |q: Sec, _: f32| Sec { cx: q.cx + off, hw: q.hw * 0.44, hf: q.hf * 0.74, hb: q.hb * 0.74, ..q };
             k.hub(sh.p([0.5, 0.0, 0.0]), Vec3::X, 1.7 * u, 3.4 * u, 10, Dab::Rubber, Dab::JointDark, sh.w);
             sh.hub(k, [2.3, 0.0, 0.0], [1.0, 0.0, 0.0], 2.1, 0.8, 10, Dab::Second, Dab::Joint);
+            if shell::open(&k.l) {
+                // (what the beam was built round)
+                girder(k, sh.p([1.55, -0.6, 0.0]), el.p([1.55, 0.6, 0.0]), 0.9 * u, 1.7 * u, Dab::Bone, sh.w);
+                girder(k, el.p([1.55, -0.6, 0.0]), wr.p([1.40, 0.2, 0.0]), 0.8 * u, 1.5 * u, Dab::Bone, el.w);
+            }
             case(k, part, [2.2, 8.8], cut(0.20, [0.30, 0.25], [0.30, 0.25]), &beam, sh.w, LIDS);
             ram(k, sh.p([1.5, -1.2, 2.1]), el.p([1.6, -0.4, 1.5]), 0.52 * u, Dab::Second, sh.w, el.w);
             cuff(k, &sh.to([-0.9, -5.4, 0.0]), 1.75, 2.0, 0.4);
@@ -715,6 +723,10 @@ pub fn hollow(k: &mut Kit) {
             let off = k.side() * 1.9 * u;
             let beam = |q: Sec, _: f32| Sec { cx: q.cx + off, hw: q.hw * 0.42, hf: q.hf * 0.74, hb: q.hb * 0.74, ..q };
             hi.hub(k, [1.4, 0.0, 0.0], [1.0, 0.0, 0.0], 1.75, 3.2, 10, Dab::Rubber, Dab::Joint);
+            if shell::open(&k.l) {
+                girder(k, hi.p([1.9, -0.8, 0.0]), kn.p([1.9, 0.8, 0.0]), 1.0 * u, 1.9 * u, Dab::Bone, hi.w);
+                girder(k, kn.p([1.9, -0.8, 0.0]), an.p([1.9, 0.4, 0.0]), 0.9 * u, 1.7 * u, Dab::Bone, kn.w);
+            }
             case(k, part, [1.2, 11.5], cut(0.20, [0.30, 0.25], [0.30, 0.25]), &beam, hi.w, LIDS);
             cuff(k, &hi.to([-0.8, -4.8, 0.0]), 2.1, 2.3, 0.4);
             ram(k, hi.p([1.9, -1.6, 2.4]), kn.p([1.9, 0.4, 1.9]), 0.60 * u, Dab::Second, hi.w, kn.w);
