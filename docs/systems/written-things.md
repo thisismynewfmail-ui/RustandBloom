@@ -40,7 +40,7 @@ and not like anything that has been read before. Otherwise the draft stands. Wha
 
 * **A line:** to a list in `life/inkwell.rs`. `{who}` and the like are filled in by whoever uses the list.
 * **A new kind of written thing:** a line at the end of `props!` with `Read`, a shape in `world/goods/paper.rs`, an arm in `Paper::of` and in `Stage::compose`, what it looks like in
-  `KINDS` in `leaf.gd`, and a tag that some room asks for (`ROOMS` in `civ/arch.rs`). The test fails for anything one can read and nobody writes.
+  `KINDS` in `godot/scripts/ui/leaf.gd`, and a tag that some room asks for (`ROOMS` in `civ/arch.rs`). The test fails for anything one can read and nobody writes.
 * **A reason to write:** a `Why`, its lines in `life/inkwell.rs`, when somebody has it in `reason`, and what it does in `arrives`. If it comes of something that happens, push whoever it happened to into `minded` there.
 
 ## Do not

@@ -510,7 +510,9 @@ impl Stage {
             Verb::Read => {
                 self.enjoy(q);
                 self.hear(sound, at, 0.4);
-                self.start(q, 12.0);
+                if !super::papers::hung(q.id) {
+                    self.start(q, 12.0);
+                }
                 self.open_page(q)
             }
             Verb::Play => {
@@ -1108,20 +1110,20 @@ impl Stage {
         if self.freshly(q, 22.0 * HOUR) < 0.95 {
             return Then::Say("Nothing more today.".into());
         }
-        let from = self.soc.people.iter().skip(2).filter(|a| a.alive()).filter_map(|a| a.tie(PLAYER).map(|t| (t.like + t.love, a.id))).filter(|t| t.0 > 0.12).max_by(|a, b| a.0.total_cmp(&b.0)).map(|t| t.1);
-        let Some(from) = from else {
-            self.me().need.add("company", -0.02);
-            return Then::Say("A card saying that somebody was here to read the meter. You have no meter.".into());
-        };
-        let a = self.soc.p(from);
-        let what = a.memory.iter().filter(|m| m.by == PLAYER || m.to == PLAYER).max_by(|x, y| x.feel.abs().total_cmp(&y.feel.abs())).map(|m| self.soc.tell(m));
-        let text = format!("{}{}. Come and see me when you are next this way.\n\n{}", "I hope this finds you, and before anybody else.\n\n", what.map_or("I have been thinking about you".into(), |w| format!("{w}. I have thought about it since")), a.given);
-        let given = a.given.clone();
-        let mut s = Stack::new(goods(p::LETTER), 1);
-        s.text = Some(format!("A letter from {given}\n{text}"));
-        self.give(s);
-        self.me().need.add("company", 0.12);
-        Then::Say(format!("There is a letter for you, from {given}."))
+        // what has come by post; or else whoever thinks most of them has thought of them
+        let town = self.soc.land.town_at(q.pos[0] as i32, q.pos[2] as i32).map(|t| t.place).unwrap_or(self.soc.p(PLAYER).town);
+        let mut id = self.soc.letters_for_you(town).next().map(|l| l.id);
+        if id.is_none() {
+            let from = self.soc.people.iter().skip(2).filter(|a| a.alive()).filter_map(|a| a.tie(PLAYER).map(|t| (t.like + t.love, a.id))).filter(|t| t.0 > 0.12).max_by(|a, b| a.0.total_cmp(&b.0)).map(|t| t.1);
+            id = from.map(|from| self.soc.take_up_pen(from, super::pen::Why::Chat, super::pen::Matter { to: PLAYER, ..Default::default() }, super::post::Spot::Waiting(town), None));
+        }
+        match id.and_then(|id| self.take_letter(id)) {
+            Some(g) => Then::Say(format!("There is a letter for you{}.", if g.hand.is_empty() { ", and nobody has signed it".into() } else { format!(", from {}", g.hand) })),
+            None => {
+                self.me().need.add("company", -0.02);
+                Then::Say("A card saying that somebody was here to read the meter. You have no meter.".into())
+            }
+        }
     }
 
     /// Clothes off a stand and onto oneself, or into the bag.

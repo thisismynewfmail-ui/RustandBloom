@@ -45,7 +45,7 @@ impl Paper {
     /// And the pictogram beside it.
     pub fn sign(self) -> &'static str {
         match self {
-            Paper::Letter | Paper::Note => "letter", Paper::Orders => "shield", Paper::Recipe => "food", Paper::Sign | Paper::Prices => "bag", Paper::Stone => "skull", Paper::Plaque => "star", Paper::Poster | Paper::News => "news", Paper::Scrawl | Paper::Diary => "pen",
+            Paper::Letter | Paper::Note => "letter", Paper::Orders => "shield", Paper::Recipe => "food", Paper::Sign | Paper::Prices => "bag", Paper::Stone => "skull", Paper::Plaque => "star", Paper::Poster => "bell", Paper::News => "news", Paper::Scrawl | Paper::Diary => "pen",
             Paper::Ship => "boat", Paper::Ledger => "coin", Paper::Drawing => "heart", Paper::Notebook | Paper::Chart | Paper::Post => "map", Paper::Slate => "terminal", _ => "book",
         }
     }
@@ -484,7 +484,7 @@ impl<'a> Desk<'a> {
         let Some(by) = self.somebody(|q| q.age(&c) > 11.0) else { return self.page(Paper::Diary, "A diary", "Every page says the same: Nothing today.") };
         let s = self.s;
         let q = s.p(by);
-        let with = s.lots.keys().next().and(q.home).map(|h| s.dwellers((h.town, h.lot))).unwrap_or_default().into_iter().find(|i| *i != by).or(q.ties.first().map(|t| t.who).filter(|i| *i > PLAYER)).map_or("The cat".to_string(), |i| s.p(i).given.clone());
+        let with = s.lots.keys().next().and(q.home).map(|h| s.dwellers((h.town, h.lot))).unwrap_or_default().into_iter().find(|i| *i != by && s.p(*i).given != q.given).or(q.ties.first().map(|t| t.who).filter(|i| *i > PLAYER)).map_or("The cat".to_string(), |i| s.p(i).given.clone());
         let mut m: Vec<&Memory> = q.memory.iter().filter(|m| !matches!(m.act, Deed::Met | Deed::Talked) || m.feel.abs() > 0.3).collect();
         m.sort_by(|a, b| b.when.total_cmp(&a.when));
         let mut v: Vec<(f64, String)> = m.iter().take(3).map(|m| (m.when, cap(&s.tell_as(m, by)))).collect();
@@ -819,6 +819,7 @@ impl<'a> Desk<'a> {
         let owner = if f.owner > 0 && s.p(f.owner).alive() { s.p(f.owner).name() } else { String::new() };
         // (nobody owns a town hall, whatever they think)
         let public = matches!(ARCHES[s.drawn(l) as usize].cat, Cat::Civic | Cat::Faith | Cat::Works | Cat::Mega);
+        let what = if f.name.eq_ignore_ascii_case(what) { if public { "Open to everybody" } else { "Come in" } } else { what };
         let mut v = vec![format!("{}{}", cap(what), if owner.is_empty() { String::new() } else { format!(". {owner}, {}", if f.owner == PLAYER { "that is to say, you" } else if public { "in charge" } else { "proprietor" }) })];
         let (a, b) = f.open;
         if b - a >= 23.5 {

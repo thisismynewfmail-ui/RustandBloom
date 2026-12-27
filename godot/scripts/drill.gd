@@ -131,7 +131,7 @@ func _door() -> void:
 ## Books, boards, walls and letters: they open, there is something on them, and it is still there the next time.
 func _papers() -> void:
 	var w: BloomWorld = game.world
-	var words := func() -> String: return game.screen.text if game.screen and String(game.screen.name).begins_with("pages") else ""
+	var words := func() -> String: return game.screen.text if game.screen and game.screen.get("page") == "book" else ""
 	# ---- a book, in the hand
 	await _hold_up("book")
 	game.player.pitch = 0.9
@@ -154,13 +154,22 @@ func _papers() -> void:
 	var d: Dictionary = w.board()
 	_check("it hangs at the board (%d for you, %d for everybody)" % [d["letters"].size(), d["pinned"].size()], d["letters"].size() > 0)
 	_push("l%d" % id)
-	_check("and opens", await _until(func(): return words.call().length() > 60 and game.screen.page == "book", 3.0))
+	_check("and opens", await _until(func(): return words.call().length() > 60, 3.0))
 	print("         ", words.call().replace("\n", " / ").left(170))
+	await _wait(0.3)
 	_push("done")
 	_check("under it is the board again", await _until(func(): return game.screen and game.screen.page == "board", 2.0))
 	_check("the letter is in the bag", w.me().get("belt", []).any(func(s): return s is Dictionary and s["name"].contains("letter")) or w.has_letter(id))
 	game.shut(game.screen)
 	await _wait(0.4)
+	# ---- and under the skin, where it says who was asked what
+	game._debug()
+	await _wait(0.6)
+	_check("F7 opens", game.overlay != null)
+	for i in 4:
+		if game.overlay != null:
+			game._debug()
+			await _wait(0.3)
 	# ---- what hangs on the walls hereabouts
 	if not _check("something hangs on the walls", await _until(func(): return w.papers().size() > 0, 25.0)):
 		return
@@ -195,6 +204,14 @@ func _papers() -> void:
 	# ---- and with somebody to ask, the words are their own
 	if game.args.has("mind"):
 		_check("the model has been asked to write", await _until(func(): return w.papers().any(func(p): return p["told"]) or w.mind_state()["log"].any(func(l): return l["what"].contains("writ")), 30.0))
+		# whoever has to decide something is asked, and what they say leans on the scale
+		var n: int = w.show_questions()
+		_check("somebody is asked before it is done (%d)" % n, n > 0)
+		_check("and has said something to it", await _until(func(): return w.mind_state()["asked"].any(func(v): return v["said"] != ""), 40.0))
+		for v in w.mind_state()["asked"]:
+			var moved: float = v["ways"].map(func(x): return absf(x["moved"])).max() if v["ways"].size() > 0 else 0.0
+			print("          %s: \"%s\" (moved by %.2f at most) %s" % [v["about"], v["said"], moved, v["done"]])
+			_check("no further than it may", moved <= 0.351)
 		for l in w.mind_state()["log"].slice(0, 6):
 			print("          ", l["what"], ": ", String(l["came"]).left(120))
 

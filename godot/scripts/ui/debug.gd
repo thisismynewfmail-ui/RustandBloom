@@ -177,11 +177,11 @@ func _draw() -> void:
 	var m: Dictionary = world.mind_state() if Prefs.v["llm_on"] or Prefs.v["llm_all"] else {}
 	if not m.is_empty() and not full:
 		_model(m, Rect2(14, 336, 678, 62 + 38 * mini(m["log"].size(), 7)))
-		var from := 56.0 if _w.is_empty() else 112.0 + 19 * _w["lines"].size()
+		var from: float = 56.0 if _w.is_empty() else 112.0 + 19.0 * _w["lines"].size()
 		var much := 0
 		for v in m.get("asked", []):
-			much += 72 + 14 * mini(v["ways"].size(), 5)
-		_advice(m, Rect2(size.x - 474, from, 460, clampf(64.0 + 17 * m.get("open", []).size() + much, 74.0, maxf(size.y - from - 210.0, 74.0))))
+			much += 72 + 14 * mini((v["ways"] as Array).size(), 5)
+		_advice(m, Rect2(size.x - 474, from, 460, clampf(64.0 + 17.0 * (m["open"] as PackedStringArray).size() + much, 74.0, maxf(size.y - from - 210.0, 74.0))))
 	if full and not _d.is_empty():
 		_mind(Rect2(size.x - 654, 56, 640, minf(size.y - 260, 640)))
 		_plans(Rect2(14, 336, 376, minf(size.y - 556, 480)))

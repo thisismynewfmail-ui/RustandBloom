@@ -196,7 +196,9 @@ impl Stage {
         *todo -= 1;
         let seen = self.brain.library.get((seed, kind)).filter(|_| kind != p::HOURS_CARD).cloned();
         let Some(page) = seen.or_else(|| page(self)) else { return };
-        let q = Prop { id, kind, pos: pos.into(), yaw, culture: l.order.culture, tier: l.order.tier.min(4), seed, fill: 1.0, owner: 0 };
+        // (a bill looks like what is on it)
+        let fill = if kind == p::BILL { match page.title.as_str() { "WANTED" | "Missing" => 0.9, t if super::inkwell::DECREES.iter().any(|d| d.0 == t) => 0.7, _ if ["music", "evening", "dance", "supper"].iter().any(|w| page.text.contains(w)) => 0.8, _ => 1.0 } } else { 1.0 };
+        let q = Prop { id, kind, pos: pos.into(), yaw, culture: l.order.culture, tier: l.order.tier.min(4), seed, fill, owner: 0 };
         if self.hang(&q) {
             if !page.paper.fleeting() && self.soc.leaf_of(seed, kind).is_none() {
                 self.brain.library.keep((seed, kind), page.clone());
