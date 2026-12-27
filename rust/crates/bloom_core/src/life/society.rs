@@ -1324,6 +1324,9 @@ impl Society {
                 let skill = self.people[i].skill(role.skill());
                 let mut f = Firm { stock: Bag::sized(8), ..Default::default() };
                 let _ = labour(role, 0, skill, hours, season, &mut f, &mut self.towns[town as usize].market, &mut self.rng);
+                if role == Role::Hunter {
+                    self.bagged(town, hours, skill, &mut f);
+                }
                 let p = &mut self.people[i];
                 p.coins += f.coins;
                 for s in f.stock.slots.into_iter().flatten() {
@@ -1438,6 +1441,22 @@ impl Society {
         if let Some(f) = lot.and_then(|l| self.lots.get_mut(&l)) {
             f.coins += n;
             f.took += n;
+        }
+    }
+
+    /// What a hunter brings home was running about in that valley this morning, and is not there now.
+    fn bagged(&mut self, town: u16, hours: f32, skill: f32, f: &mut Firm) {
+        let land = self.land.clone();
+        let Some(home) = land.history.places.get(town as usize) else { return };
+        let a = self.rng.range(0.0, std::f32::consts::TAU);
+        let (x, z) = (home.x as f32 + a.cos() * 420.0, home.z as f32 + a.sin() * 420.0);
+        if !self.rng.chance(hours * (0.05 + 0.10 * skill)) {
+            return;
+        }
+        if let Some(k) = self.wild.hunt(&land.map, x, z, super::beast::nature::MIDDLING | super::beast::nature::LARGE, &mut self.rng) {
+            for (i, n) in super::beast::kind(k).drops {
+                let _ = f.stock.add(Stack::new(*i, *n as u16));
+            }
         }
     }
 
@@ -1891,6 +1910,7 @@ impl Society {
                 p.mood.fear = (p.mood.fear + 0.35 * m.sure).min(1.0);
                 p.need.safety = (p.need.safety - 0.15 * m.sure).max(0.0);
             }
+            Deed::Beast => p.mood.fear = (p.mood.fear + if m.to != 0 { 0.18 } else { 0.08 } * m.sure).min(1.0),
             Deed::Died | Deed::Killed if care > 0.3 => p.mood.grief = (p.mood.grief + care * 0.7).min(1.0),
             Deed::Wed | Deed::Born if care > 0.2 => p.mood.joy = (p.mood.joy + 0.2).min(1.0),
             _ => {}
@@ -1949,6 +1969,8 @@ impl Society {
             Deed::Killed if m.by == 0 => format!("{b} was killed in {place}"),
             Deed::Vanished => format!("{b} went out one night near {place} and has not been seen since"),
             Deed::Machine => format!("the machines came to {place} and took {b}"),
+            Deed::Beast if m.to == 0 => format!("there is {} about near {place}", super::item::some(1, &m.note)),
+            Deed::Beast => format!("{b} was set upon by {} near {place}", super::item::some(1, &m.note)),
             Deed::Stole => format!("{a} was caught stealing from {b} in {place}"),
             Deed::Found => format!("{a} found {}", m.note),
             Deed::Arrested => format!("{b} was arrested in {place}"),

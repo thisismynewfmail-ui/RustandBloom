@@ -114,13 +114,13 @@ const FISHES: u16 = item::goods(p::FISH);
 fn yields(r: Role) -> &'static [(u16, f32, u8)] {
     match r {
         Role::Farmer => &[(GRAIN, 2.6, 2), (CARROT_ROOT, 1.0, 1), (MAIZE, 0.9, 2), (TOMATO_FRUIT, 0.9, 1), (APPLES, 0.8, 2), (EGG, 0.5, 9), (STICK, 0.6, 9)],
-        Role::Herder => &[(MILK, 0.9, 0), (WOOL, 0.8, 0), (MEAT_CUT, 0.7, 2), (HIDE, 0.35, 9), (EGG, 0.8, 9)],
+        Role::Herder => &[(MILK, 0.9, 0), (WOOL, 0.8, 0), (MEAT_CUT, 0.7, 2), (HIDE, 0.35, 9), (EGG, 0.8, 9), (TALLOW, 0.12, 2), (HORN, 0.06, 9), (DUNG, 0.4, 9)],
         Role::Miner => &[(COAL, 1.6, 9), (ORE_IRON, 1.1, 9), (ORE_COPPER, 0.6, 9), (ORE_SILVER, 0.10, 9), (ORE_GOLD, 0.05, 9), (SULFUR, 0.15, 9), (SALT_LUMP, 0.3, 9), (COBBLE, 2.0, 9), (CLAY_LUMP, 0.8, 9)],
         Role::Woodcutter => &[(OAK_LOG, 1.6, 9), (SPRUCE_LOG, 0.8, 9), (STICK, 1.2, 9)],
         Role::Fisher | Role::Sailor => &[(FISHES, 1.4, 9), (SALT_LUMP, 0.3, 9)],
         Role::Gardener => &[(HERBS, 1.2, 0), (CORNFLOWER, 0.7, 0), (TOMATO_FRUIT, 0.6, 1), (CARROT_SEED, 0.4, 0)],
         Role::Beekeeper => &[(HONEY, 0.5, 1), (WAX, 0.4, 1)],
-        Role::Hunter => &[(MEAT_CUT, 0.7, 9), (HIDE, 0.4, 9), (BONE, 0.3, 9)],
+        Role::Hunter => &[(MEAT_CUT, 0.7, 9), (HIDE, 0.4, 9), (BONE, 0.3, 9), (PELT, 0.16, 3), (SINEW, 0.10, 9), (TALLOW, 0.14, 2), (ANTLER, 0.04, 3)],
         Role::Mason => &[(STONE_BRICK, 2.0, 9), (LIMESTONE, 0.6, 9), (SAND, 0.8, 9)],
         Role::Labourer => &[(COBBLE, 0.8, 9), (SAND, 0.6, 9), (CLAY_LUMP, 0.5, 9)],
         Role::Explorer | Role::Wanderer => &[(HERBS, 0.3, 9), (BERRIES, 0.4, 1), (MUSHROOM_CAP, 0.4, 2)],

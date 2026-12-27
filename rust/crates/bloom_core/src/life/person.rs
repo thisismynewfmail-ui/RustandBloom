@@ -98,6 +98,8 @@ pub enum Deed {
     Exposed,
     /// wore a uniform that was not theirs to wear
     Posed,
+    /// an animal was seen that one would rather not have about, or has bitten somebody; its name is in the note
+    Beast,
 }
 impl Deed {
     /// How it leaves people feeling about whoever did it, and how much it is worth telling.
@@ -117,6 +119,7 @@ impl Deed {
             Deed::Wed | Deed::Born => (0.2, 0.55),
             Deed::Died | Deed::Vanished => (0.0, 0.85),
             Deed::Machine => (0.0, 1.0),
+            Deed::Beast => (0.0, 0.6),
             Deed::Arrested => (-0.25, 0.55),
             Deed::Kissed | Deed::Courted | Deed::Danced => (0.05, 0.4),
             Deed::Parted | Deed::Refused => (0.0, 0.4),
@@ -140,7 +143,7 @@ impl Deed {
             Deed::Fled => "ran from", Deed::Fought => "fought", Deed::Won => "beat", Deed::Lost => "lost to", Deed::Vanished => "was the last to see", Deed::Machine => "saw a machine take",
             Deed::Exposed => "was seen in the wrong clothes by", Deed::Posed => "wore the uniform of", Deed::Trespass => "broke in on", Deed::Begged => "begged from", Deed::Danced => "danced with", Deed::Prayed => "prayed for", Deed::Drunk => "drank with", Deed::Confided => "confided in",
             Deed::Lied => "lied to", Deed::Joined => "went off with", Deed::Paid => "paid", Deed::Praised => "praised", Deed::Shocked => "used a baton on", Deed::Explored => "explored with",
-            Deed::Wonder => "marvelled with", Deed::Nightmare => "dreamed of", Deed::Seized => "held captive", Deed::Escaped => "got away from", Deed::Told => "told the watch about", Deed::Wrecked => "drove into something belonging to", Deed::Robbed => "robbed",
+            Deed::Wonder => "marvelled with", Deed::Nightmare => "dreamed of", Deed::Seized => "held captive", Deed::Escaped => "got away from", Deed::Told => "told the watch about", Deed::Wrecked => "drove into something belonging to", Deed::Robbed => "robbed", Deed::Beast => "met a beast with",
         }
     }
 }

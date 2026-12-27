@@ -74,7 +74,7 @@ fn main() {
     let (x, z) = find(&m, &name);
     let (mins, hour, season): (f32, f32, f32) = (arg(3, "3").parse().unwrap_or(3.0), arg(4, "9").parse().unwrap_or(9.0), arg(5, "0.6").parse().unwrap_or(0.6));
     let mut clock = Clock::new(612, 4);
-    clock.t = (612.0 * 48.0 + ((season + 0.5) / 4.0 * 48.0) as f64) * DAY + hour as f64 * 60.0;
+    clock.t = (612.0 * 48.0 + ((season + 0.5) / 4.0 * 48.0) as f64).floor() * DAY + hour as f64 * 60.0;
     let t = std::time::Instant::now();
     let soc = web::wilderness(m.clone(), clock, seed);
     println!("a land with nobody in it in {:?}; {name} at {x} {z}", t.elapsed());

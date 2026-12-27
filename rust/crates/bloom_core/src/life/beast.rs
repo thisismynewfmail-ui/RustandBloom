@@ -21,6 +21,7 @@ use glam::Vec3;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+mod folk;
 pub mod lay;
 pub mod nature;
 mod ways;
@@ -74,16 +75,16 @@ macro_rules! kinds {
     };
 }
 kinds! {
-    DEER "deer" [0.55 1.45 1.40] 60.0 1.1 8.2 0.02 (2 6) Grass 4.0 1.2 [(g(p::MEAT), 4), (HIDE, 2), (BONE, 2)] "" 0.0 false;
+    DEER "deer" [0.55 1.45 1.40] 60.0 1.1 8.2 0.02 (2 6) Grass 4.0 1.2 [(g(p::MEAT), 4), (HIDE, 2), (BONE, 2)] "deer" 0.0 false;
     BOAR "boar" [0.55 0.85 1.15] 80.0 1.0 6.4 0.45 (1 4) Any 16.0 1.2 [(g(p::MEAT), 4), (HIDE, 1), (BONE, 1)] "grunt" 0.0 false;
-    RABBIT "rabbit" [0.22 0.30 0.36] 8.0 0.9 7.0 0.0 (1 4) Grass 0.0 0.4 [(g(p::MEAT), 1), (HIDE, 1)] "" 0.0 false;
+    RABBIT "rabbit" [0.22 0.30 0.36] 8.0 0.9 7.0 0.0 (1 4) Grass 0.0 0.4 [(g(p::MEAT), 1), (HIDE, 1)] "thump" 0.0 false;
     FOX "fox" [0.30 0.50 0.75] 22.0 1.2 7.2 0.10 (1 2) Meat 7.0 0.9 [(HIDE, 1), (BONE, 1)] "yip" 0.0 false;
     WOLF "wolf" [0.42 0.85 1.20] 55.0 1.4 8.4 0.80 (2 5) Meat 18.0 1.3 [(HIDE, 1), (BONE, 2)] "howl" 0.0 false;
     BEAR "bear" [0.95 1.25 1.75] 190.0 1.0 7.0 0.70 (1 1) Any 38.0 1.7 [(g(p::MEAT), 7), (HIDE, 3), (BONE, 3)] "roar" 0.0 false;
     GOAT "goat" [0.42 0.85 0.95] 40.0 1.0 5.6 0.15 (2 5) Grass 7.0 1.0 [(g(p::MEAT), 2), (HIDE, 1), (WOOL, 1)] "bleat" 0.0 false;
-    SHEEP "sheep" [0.60 0.95 1.05] 36.0 0.7 4.6 0.0 (3 7) Grass 0.0 0.8 [(g(p::MEAT), 2), (WOOL, 3)] "bleat" 0.0 false;
+    SHEEP "sheep" [0.60 0.95 1.05] 36.0 0.7 4.6 0.0 (3 7) Grass 0.0 0.8 [(g(p::MEAT), 2), (WOOL, 3)] "baa" 0.0 false;
     COW "cow" [0.80 1.45 1.90] 120.0 0.7 4.8 0.05 (2 5) Grass 9.0 1.3 [(g(p::MEAT), 7), (HIDE, 3)] "moo" 0.0 false;
-    PIG "pig" [0.55 0.75 1.15] 60.0 0.8 4.4 0.05 (2 5) Any 4.0 0.9 [(g(p::MEAT), 5), (HIDE, 1)] "grunt" 0.0 false;
+    PIG "pig" [0.55 0.75 1.15] 60.0 0.8 4.4 0.05 (2 5) Any 4.0 0.9 [(g(p::MEAT), 5), (HIDE, 1)] "oink" 0.0 false;
     HEN "hen" [0.24 0.42 0.34] 6.0 0.7 3.4 0.0 (3 8) Any 0.0 0.4 [(g(p::MEAT), 1), (FEATHER, 2)] "cluck" 0.0 false;
     HORSE "horse" [0.60 1.75 1.95] 110.0 1.4 10.5 0.05 (1 3) Grass 14.0 1.4 [(g(p::MEAT), 5), (HIDE, 3)] "neigh" 0.0 false;
     DOG "dog" [0.32 0.62 0.85] 34.0 1.5 7.0 0.35 (1 1) Any 10.0 1.0 [(BONE, 1)] "bark" 0.0 false;
@@ -94,85 +95,85 @@ kinds! {
     COUNTER "counter" [0.60 0.60 0.60] 40.0 1.6 4.2 0.3 (1 1) Count 0.0 0.5 [(CELL, 1), (BOARD, 1), (NERVE, 1)] "servo" 6.5 true;
     SUTURE "suture" [1.10 1.35 1.10] 160.0 1.1 4.6 0.9 (1 2) Count 20.0 1.9 [(SCRAP, 4), (SPRING, 4), (MARROW, 2)] "servo" 0.0 true;
     // ---- (from here on whoever was let into the country later. Saved herds go by number: add at the end)
-    HARE "hare" [0.20 0.44 0.48] 10.0 1.0 12.0 0.0 (1 2) Grass 0.0 0.4 [(g(p::MEAT), 1), (PELT, 1)] "" 0.0 false;
+    HARE "hare" [0.20 0.44 0.48] 10.0 1.0 12.0 0.0 (1 2) Grass 0.0 0.4 [(g(p::MEAT), 1), (PELT, 1)] "hare" 0.0 false;
     SQUIRREL "squirrel" [0.10 0.20 0.24] 4.0 0.9 4.6 0.0 (1 2) Any 0.0 0.3 [(PELT, 1)] "chitter" 0.0 false;
-    MOOSE "moose" [0.70 2.25 2.50] 240.0 1.2 8.4 0.35 (1 2) Grass 36.0 1.8 [(g(p::MEAT), 14), (HIDE, 5), (ANTLER, 2), (TALLOW, 2)] "bellow" 0.0 false;
+    MOOSE "moose" [0.70 2.25 2.50] 240.0 1.2 8.4 0.35 (1 2) Grass 36.0 1.8 [(g(p::MEAT), 14), (HIDE, 5), (ANTLER, 2), (TALLOW, 2)] "moose" 0.0 false;
     ELK "elk" [0.55 1.85 2.10] 150.0 1.2 10.0 0.08 (4 9) Grass 20.0 1.6 [(g(p::MEAT), 9), (HIDE, 3), (ANTLER, 2), (SINEW, 1)] "bugle" 0.0 false;
-    REINDEER "reindeer" [0.48 1.45 1.75] 95.0 1.1 9.4 0.05 (6 13) Grass 10.0 1.3 [(g(p::MEAT), 6), (HIDE, 3), (ANTLER, 1), (SINEW, 1)] "grunt" 0.0 false;
-    IBEX "ibex" [0.42 1.20 1.30] 70.0 1.0 7.2 0.10 (3 8) Grass 16.0 1.1 [(g(p::MEAT), 4), (HIDE, 1), (HORN, 2)] "bleat" 0.0 false;
+    REINDEER "reindeer" [0.48 1.45 1.75] 95.0 1.1 9.4 0.05 (6 13) Grass 10.0 1.3 [(g(p::MEAT), 6), (HIDE, 3), (ANTLER, 1), (SINEW, 1)] "reindeer" 0.0 false;
+    IBEX "ibex" [0.42 1.20 1.30] 70.0 1.0 7.2 0.10 (3 8) Grass 16.0 1.1 [(g(p::MEAT), 4), (HIDE, 1), (HORN, 2)] "ibex" 0.0 false;
     CHAMOIS "chamois" [0.34 1.00 1.10] 46.0 1.0 8.2 0.02 (3 8) Grass 6.0 0.9 [(g(p::MEAT), 3), (HIDE, 1), (HORN, 1)] "whistle" 0.0 false;
     BISON "bison" [0.88 1.95 2.60] 330.0 1.0 8.8 0.40 (5 11) Grass 46.0 1.9 [(g(p::MEAT), 16), (HIDE, 6), (HORN, 2), (TALLOW, 3)] "bellow" 0.0 false;
-    TARPAN "wild horse" [0.50 1.60 1.90] 110.0 1.4 11.6 0.05 (4 9) Grass 16.0 1.4 [(g(p::MEAT), 6), (HIDE, 3), (SINEW, 1)] "neigh" 0.0 false;
+    TARPAN "wild horse" [0.50 1.60 1.90] 110.0 1.4 11.6 0.05 (4 9) Grass 16.0 1.4 [(g(p::MEAT), 6), (HIDE, 3), (SINEW, 1)] "wildhorse" 0.0 false;
     GAZELLE "gazelle" [0.28 0.95 1.00] 32.0 1.1 13.0 0.0 (6 13) Grass 3.0 0.8 [(g(p::MEAT), 2), (HIDE, 1), (HORN, 1)] "bleat" 0.0 false;
-    GIRAFFE "giraffe" [0.80 4.90 2.20] 300.0 1.4 9.6 0.10 (2 5) Grass 42.0 2.2 [(g(p::MEAT), 15), (HIDE, 6), (SINEW, 3)] "" 0.0 false;
+    GIRAFFE "giraffe" [0.80 4.90 2.20] 300.0 1.4 9.6 0.10 (2 5) Grass 42.0 2.2 [(g(p::MEAT), 15), (HIDE, 6), (SINEW, 3)] "hum" 0.0 false;
     ELEPHANT "elephant" [1.45 3.10 3.60] 950.0 1.2 6.8 0.45 (3 7) Grass 90.0 2.8 [(g(p::MEAT), 30), (HIDE, 10), (IVORY, 2), (TALLOW, 4)] "trumpet" 0.0 false;
-    MAMMOTH "mammoth" [1.60 3.50 3.70] 1050.0 1.1 6.4 0.50 (3 6) Grass 95.0 2.9 [(g(p::MEAT), 32), (HIDE, 10), (IVORY, 3), (WOOL, 6)] "trumpet" 0.0 false;
-    ORYX "oryx" [0.44 1.45 1.70] 95.0 1.2 9.6 0.20 (3 8) Grass 30.0 1.6 [(g(p::MEAT), 6), (HIDE, 2), (HORN, 2)] "grunt" 0.0 false;
-    BUFFALO "buffalo" [0.85 1.65 2.50] 300.0 0.9 7.6 0.45 (3 9) Grass 48.0 1.8 [(g(p::MEAT), 14), (HIDE, 6), (HORN, 2), (TALLOW, 2)] "bellow" 0.0 false;
+    MAMMOTH "mammoth" [1.60 3.50 3.70] 1050.0 1.1 6.4 0.50 (3 6) Grass 95.0 2.9 [(g(p::MEAT), 32), (HIDE, 10), (IVORY, 3), (WOOL, 6)] "mammoth" 0.0 false;
+    ORYX "oryx" [0.44 1.45 1.70] 95.0 1.2 9.6 0.20 (3 8) Grass 30.0 1.6 [(g(p::MEAT), 6), (HIDE, 2), (HORN, 2)] "oryx" 0.0 false;
+    BUFFALO "buffalo" [0.85 1.65 2.50] 300.0 0.9 7.6 0.45 (3 9) Grass 48.0 1.8 [(g(p::MEAT), 14), (HIDE, 6), (HORN, 2), (TALLOW, 2)] "buffalo" 0.0 false;
     ZEBRA "zebra" [0.48 1.55 1.90] 105.0 1.4 11.4 0.08 (4 9) Grass 18.0 1.4 [(g(p::MEAT), 6), (HIDE, 3)] "bray" 0.0 false;
     CAMEL "camel" [0.60 2.15 2.30] 170.0 1.2 8.0 0.10 (2 6) Grass 18.0 1.5 [(g(p::MEAT), 9), (HIDE, 4), (WOOL, 2)] "groan_beast" 0.0 false;
-    TAPIR "tapir" [0.50 1.00 1.60] 90.0 0.9 6.6 0.05 (1 2) Grass 9.0 1.0 [(g(p::MEAT), 5), (HIDE, 2)] "whistle" 0.0 false;
-    TORTOISE "tortoise" [0.42 0.40 0.66] 70.0 0.18 0.34 0.0 (1 2) Grass 0.0 0.4 [(g(p::MEAT), 1), (CARAPACE, 1)] "" 0.0 false;
+    TAPIR "tapir" [0.50 1.00 1.60] 90.0 0.9 6.6 0.05 (1 2) Grass 9.0 1.0 [(g(p::MEAT), 5), (HIDE, 2)] "tapir" 0.0 false;
+    TORTOISE "tortoise" [0.42 0.40 0.66] 70.0 0.18 0.34 0.0 (1 2) Grass 0.0 0.4 [(g(p::MEAT), 1), (CARAPACE, 1)] "grunt" 0.0 false;
     MARMOT "marmot" [0.22 0.26 0.50] 12.0 0.7 4.6 0.0 (3 7) Grass 0.0 0.4 [(PELT, 1), (TALLOW, 1)] "whistle" 0.0 false;
     BEAVER "beaver" [0.32 0.36 0.70] 30.0 0.6 3.2 0.05 (1 3) Grass 7.0 0.6 [(PELT, 1), (MUSK, 1), (g(p::MEAT), 1)] "slap" 0.0 false;
     LYNX "lynx" [0.26 0.70 0.86] 42.0 1.1 9.6 0.30 (1 1) Meat 16.0 1.1 [(PELT, 1), (CLAW, 1), (BONE, 1)] "yowl" 0.0 false;
-    SNOW_LEOPARD "snow leopard" [0.32 0.70 1.20] 62.0 1.1 10.0 0.45 (1 1) Meat 22.0 1.3 [(PELT, 2), (CLAW, 1), (BONE, 2)] "yowl" 0.0 false;
+    SNOW_LEOPARD "snow leopard" [0.32 0.70 1.20] 62.0 1.1 10.0 0.45 (1 1) Meat 22.0 1.3 [(PELT, 2), (CLAW, 1), (BONE, 2)] "snowcat" 0.0 false;
     LEOPARD "leopard" [0.34 0.76 1.26] 68.0 1.1 10.2 0.65 (1 1) Meat 26.0 1.3 [(PELT, 2), (CLAW, 1), (BONE, 2)] "cough" 0.0 false;
-    TIGER "tiger" [0.48 1.05 1.90] 160.0 1.2 10.4 0.85 (1 1) Meat 48.0 1.7 [(PELT, 3), (CLAW, 2), (BONE, 3)] "roar_cat" 0.0 false;
+    TIGER "tiger" [0.48 1.05 1.90] 160.0 1.2 10.4 0.85 (1 1) Meat 48.0 1.7 [(PELT, 3), (CLAW, 2), (BONE, 3)] "tiger" 0.0 false;
     LION "lion" [0.48 1.15 1.80] 150.0 1.2 10.6 0.85 (2 5) Meat 42.0 1.6 [(PELT, 3), (CLAW, 2), (BONE, 3)] "roar_cat" 0.0 false;
-    ICE_BEAR "white bear" [0.90 1.45 2.20] 270.0 1.1 7.8 0.95 (1 1) Meat 50.0 1.9 [(g(p::MEAT), 9), (PELT, 4), (CLAW, 2), (TALLOW, 4)] "roar" 0.0 false;
+    ICE_BEAR "white bear" [0.90 1.45 2.20] 270.0 1.1 7.8 0.95 (1 1) Meat 50.0 1.9 [(g(p::MEAT), 9), (PELT, 4), (CLAW, 2), (TALLOW, 4)] "whitebear" 0.0 false;
     HYENA "hyena" [0.38 0.92 1.20] 78.0 1.3 9.8 0.62 (3 6) Meat 24.0 1.3 [(HIDE, 1), (BONE, 2)] "whoop" 0.0 false;
-    JACKAL "jackal" [0.22 0.52 0.76] 22.0 1.3 8.8 0.15 (1 3) Meat 8.0 0.9 [(PELT, 1), (BONE, 1)] "yip" 0.0 false;
+    JACKAL "jackal" [0.22 0.52 0.76] 22.0 1.3 8.8 0.15 (1 3) Meat 8.0 0.9 [(PELT, 1), (BONE, 1)] "jackal" 0.0 false;
     BADGER "badger" [0.32 0.38 0.74] 46.0 0.8 5.2 0.42 (1 2) Any 14.0 0.8 [(PELT, 1), (TALLOW, 1)] "snarl" 0.0 false;
-    OTTER "otter" [0.20 0.28 0.76] 20.0 1.0 4.6 0.12 (1 3) Meat 6.0 0.6 [(PELT, 1)] "chitter" 0.0 false;
-    WOLVERINE "wolverine" [0.28 0.44 0.82] 54.0 1.0 6.4 0.72 (1 1) Meat 24.0 1.0 [(PELT, 1), (CLAW, 1), (BONE, 1)] "snarl" 0.0 false;
+    OTTER "otter" [0.20 0.28 0.76] 20.0 1.0 4.6 0.12 (1 3) Meat 6.0 0.6 [(PELT, 1)] "otter" 0.0 false;
+    WOLVERINE "wolverine" [0.28 0.44 0.82] 54.0 1.0 6.4 0.72 (1 1) Meat 24.0 1.0 [(PELT, 1), (CLAW, 1), (BONE, 1)] "wolverine" 0.0 false;
     MONITOR "monitor lizard" [0.28 0.34 1.70] 64.0 0.6 5.4 0.45 (1 2) Meat 18.0 1.0 [(SCALY, 1), (VENOM, 1), (g(p::MEAT), 2)] "hiss" 0.0 false;
-    CROCODILE "crocodile" [0.60 0.55 3.40] 230.0 0.6 5.6 0.90 (1 3) Meat 62.0 1.9 [(SCALY, 4), (g(p::MEAT), 7), (BONE, 2)] "hiss" 0.0 false;
-    VIPER "viper" [0.08 0.08 0.90] 7.0 0.4 1.7 0.30 (1 1) Meat 5.0 0.8 [(VENOM, 1), (SCALY, 1)] "hiss" 0.0 false;
+    CROCODILE "crocodile" [0.60 0.55 3.40] 230.0 0.6 5.6 0.90 (1 3) Meat 62.0 1.9 [(SCALY, 4), (g(p::MEAT), 7), (BONE, 2)] "croc" 0.0 false;
+    VIPER "viper" [0.08 0.08 0.90] 7.0 0.4 1.7 0.30 (1 1) Meat 5.0 0.8 [(VENOM, 1), (SCALY, 1)] "viper" 0.0 false;
     HERON "heron" [0.26 1.00 0.80] 14.0 0.7 9.0 0.0 (1 2) Meat 4.0 0.8 [(FEATHER, 4), (g(p::MEAT), 1)] "croak" 7.0 false;
     CRANE "crane" [0.28 1.35 0.95] 20.0 0.9 11.0 0.02 (2 8) Any 5.0 0.8 [(FEATHER, 5), (g(p::MEAT), 2)] "crane" 9.0 false;
-    FLAMINGO "flamingo" [0.24 1.30 0.80] 14.0 0.6 10.0 0.0 (7 14) Any 0.0 0.5 [(FEATHER, 5), (g(p::MEAT), 1)] "honk" 8.0 false;
+    FLAMINGO "flamingo" [0.24 1.30 0.80] 14.0 0.6 10.0 0.0 (7 14) Any 0.0 0.5 [(FEATHER, 5), (g(p::MEAT), 1)] "flamingo" 8.0 false;
     DUCK "duck" [0.22 0.34 0.44] 8.0 0.5 12.0 0.0 (3 9) Any 0.0 0.3 [(FEATHER, 3), (g(p::MEAT), 1)] "quack" 7.0 false;
     GOOSE "goose" [0.28 0.74 0.70] 16.0 0.7 13.0 0.10 (5 12) Grass 3.0 0.5 [(FEATHER, 5), (g(p::MEAT), 2), (TALLOW, 1)] "honk" 14.0 false;
     GULL "gull" [0.18 0.34 0.42] 7.0 0.7 11.0 0.02 (3 9) Any 1.0 0.3 [(FEATHER, 2)] "gull" 9.0 false;
     EAGLE "eagle" [0.24 0.80 0.80] 24.0 0.6 15.0 0.10 (1 2) Meat 9.0 0.7 [(FEATHER, 6), (CLAW, 1)] "eagle" 26.0 false;
-    VULTURE "vulture" [0.30 0.85 0.90] 26.0 0.6 12.0 0.05 (2 6) Meat 5.0 0.7 [(FEATHER, 5), (BONE, 1)] "hiss" 30.0 false;
+    VULTURE "vulture" [0.30 0.85 0.90] 26.0 0.6 12.0 0.05 (2 6) Meat 5.0 0.7 [(FEATHER, 5), (BONE, 1)] "vulture" 30.0 false;
     OWL "owl" [0.24 0.52 0.40] 12.0 0.4 9.0 0.05 (1 1) Meat 4.0 0.5 [(FEATHER, 3)] "owl" 6.0 false;
-    GROUSE "grouse" [0.22 0.38 0.46] 8.0 0.8 11.0 0.0 (2 6) Any 0.0 0.3 [(FEATHER, 3), (g(p::MEAT), 1)] "cluck" 2.6 false;
+    GROUSE "grouse" [0.22 0.38 0.46] 8.0 0.8 11.0 0.0 (2 6) Any 0.0 0.3 [(FEATHER, 3), (g(p::MEAT), 1)] "grouse" 2.6 false;
     STARLING "starlings" [0.90 0.50 0.90] 14.0 0.6 12.0 0.0 (4 8) Any 0.0 0.3 [(FEATHER, 2)] "chatter" 11.0 false;
     FINCH "finches" [0.80 0.40 0.80] 9.0 0.6 8.0 0.0 (1 3) Any 0.0 0.3 [(FEATHER, 1)] "bird" 5.0 false;
     BAT "bats" [0.90 0.50 0.90] 10.0 0.5 9.0 0.0 (1 3) Meat 0.0 0.3 [(GUANO, 1)] "bat" 5.0 false;
-    TROUT "trout" [0.10 0.16 0.50] 6.0 0.5 5.0 0.0 (2 5) Meat 0.0 0.3 [(g(p::FISH), 1)] "" 0.0 false;
-    PIKE "pike" [0.14 0.20 0.95] 14.0 0.4 7.0 0.0 (1 1) Meat 4.0 0.4 [(g(p::FISH), 2)] "" 0.0 false;
-    CARP "carp" [0.16 0.26 0.60] 12.0 0.35 3.6 0.0 (2 6) Any 0.0 0.3 [(g(p::FISH), 2)] "" 0.0 false;
-    EEL "eel" [0.08 0.08 0.90] 9.0 0.4 3.0 0.0 (1 2) Meat 1.0 0.3 [(g(p::FISH), 1), (TALLOW, 1)] "" 0.0 false;
+    TROUT "trout" [0.10 0.16 0.50] 6.0 0.5 5.0 0.0 (2 5) Meat 0.0 0.3 [(g(p::FISH), 1)] "plop" 0.0 false;
+    PIKE "pike" [0.14 0.20 0.95] 14.0 0.4 7.0 0.0 (1 1) Meat 4.0 0.4 [(g(p::FISH), 2)] "plop" 0.0 false;
+    CARP "carp" [0.16 0.26 0.60] 12.0 0.35 3.6 0.0 (2 6) Any 0.0 0.3 [(g(p::FISH), 2)] "plop" 0.0 false;
+    EEL "eel" [0.08 0.08 0.90] 9.0 0.4 3.0 0.0 (1 2) Meat 1.0 0.3 [(g(p::FISH), 1), (TALLOW, 1)] "plop" 0.0 false;
     MINNOW "minnows" [0.80 0.40 0.80] 6.0 0.4 4.0 0.0 (1 3) Any 0.0 0.2 [(g(p::FISH), 1)] "" 0.0 false;
     MACKEREL "mackerel" [1.60 0.90 1.60] 24.0 0.9 7.0 0.0 (2 5) Any 0.0 0.3 [(g(p::FISH), 3)] "" 0.0 false;
-    SHARK "shark" [0.50 0.60 2.80] 200.0 0.9 8.5 0.85 (1 1) Meat 58.0 1.7 [(g(p::FISH), 9), (SCALY, 3)] "" 0.0 false;
+    SHARK "shark" [0.50 0.60 2.80] 200.0 0.9 8.5 0.85 (1 1) Meat 58.0 1.7 [(g(p::FISH), 9), (SCALY, 3)] "plop" 0.0 false;
     JELLYFISH "jellyfish" [0.36 0.80 0.36] 5.0 0.12 0.3 0.0 (3 8) Any 6.0 0.5 [(VENOM, 1)] "" 0.0 false;
-    CRAB "crab" [0.34 0.18 0.26] 9.0 0.4 2.4 0.0 (2 6) Any 3.0 0.3 [(g(p::FISH), 1), (CHITIN, 1)] "" 0.0 false;
+    CRAB "crab" [0.34 0.18 0.26] 9.0 0.4 2.4 0.0 (2 6) Any 3.0 0.3 [(g(p::FISH), 1), (CHITIN, 1)] "tick" 0.0 false;
     FROG "frog" [0.10 0.10 0.13] 2.0 0.4 2.8 0.0 (2 6) Meat 0.0 0.2 [] "frog" 0.0 false;
     BEES "wild bees" [0.80 0.80 0.80] 8.0 0.6 5.5 0.20 (1 1) Any 5.0 0.8 [(HONEY, 2), (WAX, 1)] "buzz" 1.6 false;
     BUTTERFLY "butterflies" [0.90 0.60 0.90] 2.0 0.5 2.0 0.0 (1 3) Any 0.0 0.2 [] "" 0.9 false;
     FIREFLY "fireflies" [1.60 1.00 1.60] 2.0 0.3 1.4 0.0 (2 4) Any 0.0 0.2 [] "" 1.1 false;
-    MOTH "moths" [0.60 0.60 0.60] 2.0 0.4 2.2 0.0 (1 2) Any 0.0 0.2 [] "" 2.2 false;
+    MOTH "moths" [0.60 0.60 0.60] 2.0 0.4 2.2 0.0 (1 2) Any 0.0 0.2 [] "flutter" 2.2 false;
     SEAL "seal" [0.50 0.60 1.70] 110.0 0.5 3.4 0.02 (3 9) Meat 9.0 0.9 [(g(p::MEAT), 5), (PELT, 2), (TALLOW, 4)] "seal" 0.0 false;
     // ---- what has eaten in the bad places for six centuries
     RASPER "rasper" [0.40 0.80 1.25] 70.0 1.3 9.0 0.90 (3 6) Meat 20.0 1.3 [(HIDE, 1), (SINEW, 2), (BONE, 1)] "rasp" 0.0 false;
     TICK "calf tick" [0.70 0.55 0.90] 90.0 0.5 3.2 0.90 (1 4) Meat 26.0 1.1 [(CHITIN, 3), (VENOM, 1)] "click_beast" 0.0 false;
     SEXTON "sexton beetle" [0.40 0.34 0.70] 40.0 0.8 3.4 0.30 (3 8) Meat 10.0 0.7 [(CHITIN, 2)] "click_beast" 0.0 false;
     LANCET "lancet" [0.40 2.10 1.10] 60.0 0.9 7.0 0.85 (1 2) Meat 40.0 2.2 [(BONE, 3), (SINEW, 2), (IVORY, 1)] "clatter" 0.0 false;
-    TEAR_MOTH "tear moths" [0.90 0.50 0.70] 16.0 0.5 3.4 0.55 (1 3) Any 2.0 0.6 [(CHITIN, 1), (VENOM, 1)] "flutter" 2.4 false;
+    TEAR_MOTH "tear moths" [0.90 0.50 0.70] 16.0 0.5 3.4 0.55 (1 3) Any 2.0 0.6 [(CHITIN, 1), (VENOM, 1)] "keen" 2.4 false;
     SLOUGH_EEL "slough eel" [0.22 0.22 1.90] 60.0 0.7 4.2 0.80 (1 3) Meat 18.0 1.0 [(SINEW, 2), (TALLOW, 1)] "gurgle" 0.0 false;
     OSSIFRAGE "ossifrage" [0.32 1.05 1.10] 46.0 0.7 14.0 0.50 (1 3) Meat 18.0 1.0 [(FEATHER, 6), (BONE, 4), (CLAW, 1)] "scream_bird" 28.0 false;
     SOLIFUGE "wind scorpion" [0.60 0.50 1.10] 60.0 1.6 9.4 0.95 (1 2) Meat 28.0 1.2 [(CHITIN, 3), (CLAW, 1)] "stridor" 0.0 false;
     PITJAW "pit jaw" [0.70 0.45 1.10] 90.0 0.3 1.6 1.00 (1 1) Meat 44.0 1.4 [(CHITIN, 4), (VENOM, 1)] "click_beast" 0.0 false;
     CRACKER "bone cracker" [0.55 1.25 1.70] 170.0 1.2 8.4 0.90 (1 3) Meat 46.0 1.6 [(HIDE, 3), (BONE, 5), (CLAW, 1)] "whoop" 0.0 false;
     NAILBACK "nailback" [0.50 0.62 0.85] 80.0 0.7 3.6 0.40 (1 2) Any 22.0 0.9 [(QUILL, 5), (SCRAP, 3), (NAILS, 12)] "rattle_beast" 0.0 false;
-    IRON_SNAIL "iron snail" [0.55 0.80 1.10] 260.0 0.10 0.16 0.0 (1 3) Any 0.0 0.5 [(IRON_PLATE, 3), (CARAPACE, 1)] "" 0.0 false;
+    IRON_SNAIL "iron snail" [0.55 0.80 1.10] 260.0 0.10 0.16 0.0 (1 3) Any 0.0 0.5 [(IRON_PLATE, 3), (CARAPACE, 1)] "grind" 0.0 false;
     RUST_RAT "rust rat" [0.18 0.24 0.46] 12.0 1.0 6.4 0.62 (4 9) Any 7.0 0.6 [(PELT, 1)] "squeak" 0.0 false;
-    CINDER_ADDER "cinder adder" [0.12 0.12 1.50] 16.0 0.5 2.4 0.55 (1 2) Meat 9.0 1.1 [(VENOM, 2), (SCALY, 1)] "hiss" 0.0 false;
-    SALAMANDER "ember salamander" [0.60 0.55 2.40] 150.0 0.5 3.0 0.55 (1 2) Meat 30.0 1.3 [(SCALY, 2), (VENOM, 2), (SULFUR, 2)] "gurgle" 0.0 false;
+    CINDER_ADDER "cinder adder" [0.12 0.12 1.50] 16.0 0.5 2.4 0.55 (1 2) Meat 9.0 1.1 [(VENOM, 2), (SCALY, 1)] "adder" 0.0 false;
+    SALAMANDER "ember salamander" [0.60 0.55 2.40] 150.0 0.5 3.0 0.55 (1 2) Meat 30.0 1.3 [(SCALY, 2), (VENOM, 2), (SULFUR, 2)] "salamander" 0.0 false;
     VENT_CRAB "vent crab" [0.80 0.45 0.60] 90.0 0.5 2.6 0.35 (2 6) Any 24.0 0.9 [(CHITIN, 4), (g(p::FISH), 3)] "clatter" 0.0 false;
     CYST_SOW "cyst sow" [0.80 1.15 1.70] 260.0 0.8 6.4 0.85 (1 2) Any 40.0 1.4 [(g(p::MEAT), 5), (TALLOW, 6), (HIDE, 2)] "squeal" 0.0 false;
 }
@@ -359,6 +360,10 @@ impl Creature {
         }
         let own = self.coat().size;
         nature(self.kind).size(&self.genes, own, self.grown(now))
+    }
+    /// The same from outside, as far as its coat has been looked at yet.
+    pub fn stature(&self, now: f64) -> f32 {
+        if self.kind().machine { 1.0 } else { nature(self.kind).size(&self.genes, self.coat.as_ref().map_or(1.0, |c| c.size), self.grown(now)) }
     }
 }
 
@@ -812,6 +817,9 @@ impl Stage {
         let h = (q.size[1] * 0.6 / self.target(prey).map_or(1.7, |t| t.2)).clamp(0.12, 0.9);
         let side = self.rng.range(-0.7, 0.7);
         self.wound(prey, c.id, h, side, &arm, 1.0, dir);
+        if !q.machine {
+            self.bitten(prey, c.kind);
+        }
         if n.venom > 0.0 && !q.machine {
             let b = &mut self.soc.p_mut(prey).body;
             b.toxin = (b.toxin + n.venom).min(1.6);
@@ -920,6 +928,10 @@ impl Stage {
             if n.way == nature::Way::Wing && c.kind != HEN && !fights {
                 c.air = true;
             }
+            if !q.machine && !q.call.is_empty() && c.mute <= 0.0 {
+                (c.mute, c.voice) = (1.2, 1.0);
+                self.events.push(Event::Sound { name: q.call, at, loud: 0.9 });
+            }
         }
         let (owner, pen, pos) = (c.owner, c.pen, c.pos);
         if dropped != 0 {
@@ -934,6 +946,13 @@ impl Stage {
                 // one fewer of them in this valley
                 let land = self.soc.land.clone();
                 self.soc.wild.count(&land.map, self.herd[i].kind, pos.x, pos.z, -1.0);
+                if by > PLAYER && !is_beast(by) {
+                    // whoever brought it down has the best of it home before the crows come
+                    for (item, n) in q.drops {
+                        let _ = self.soc.p_mut(by).bag.add(Stack::new(*item, *n as u16));
+                    }
+                    self.herd[i].left = 0.4;
+                }
             }
             if q.machine {
                 for (item, n) in q.drops {
@@ -1192,12 +1211,18 @@ impl Stage {
     }
     /// How animals look to everything else on the stage.
     pub(super) fn shade_beasts(&mut self) {
+        let now = self.soc.clock.t;
         for c in &self.herd {
             let q = c.kind();
+            // (nobody takes aim at a butterfly)
+            if c.gone || matches!(c.kind, BUTTERFLY | FIREFLY | MOTH | MINNOW) {
+                continue;
+            }
+            let size = c.stature(now);
             self.shades.push(Shade {
                 worn: Default::default(),
-                id: c.id, pos: c.pos, vel: c.vel, yaw: c.yaw, eye: c.pos + Vec3::Y * q.size[1] * 0.85, tall: q.size[1], stance: crate::anim::Stance::Stand, drawn: false, sneak: false, hurt: 0.0, blood: 0.0, bare: 0.0, foe: 0,
-                down: !c.alive(), lit: 1.0, kind: if q.machine { Being::Machine } else { Being::Beast }, wide: q.size[0].max(q.size[2] * 0.6) * 0.5,
+                id: c.id, pos: c.pos, vel: c.vel, yaw: c.yaw, eye: c.pos + Vec3::Y * q.size[1] * size * 0.85, tall: q.size[1] * size, stance: crate::anim::Stance::Stand, drawn: false, sneak: false, hurt: 0.0, blood: 0.0, bare: 0.0, foe: 0,
+                down: !c.alive(), lit: 1.0, kind: if q.machine { Being::Machine } else { Being::Beast }, wide: q.size[0].max(q.size[2] * 0.6) * 0.5 * size,
             });
         }
     }

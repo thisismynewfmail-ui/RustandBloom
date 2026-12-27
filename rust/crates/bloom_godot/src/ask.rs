@@ -276,26 +276,32 @@ impl BloomWorld {
         let crowd = self.cast.as_ref().map_or(0, |c| c.near(self.play.pos, 11.0).count()) as f32;
         let works = self.here().and_then(|t| self.land.as_ref().map(|l| l.history.places[t as usize].kind == Size::Works)).unwrap_or(false);
         let deep = open < 0.05 && p.y < 58.0;
-        // every country has its own voices, and its own silence
-        use bloom_core::world::map::{mi, Biome as B, CELL, MAP};
-        let b = t.bind().gen.as_ref().map_or(B::Meadow, |g| B::from_u8(g.map.biome[mi(((p.x / CELL) as i32).clamp(0, MAP - 1), ((p.z / CELL) as i32).clamp(0, MAP - 1))]));
-        let out = self.here().is_none();
-        let call = if works || deep || b == B::Blight { "groan" } else if open < 0.4 { "" } else if l.choking() > 0.4 || l.rain > 0.2 { "" } else {
-            match (b, night) {
-                (B::Jungle | B::Mangrove, false) => "parrot",
-                (B::Jungle | B::Mangrove | B::Marsh, true) => "frog",
-                (B::Beach | B::PalmCoast | B::Ocean, false) => "gull",
-                (B::Volcanic, _) => "rumble",
-                (B::Darkwood | B::Taiga | B::Pinewood | B::Redwood | B::Oakwood, true) => "owl",
-                (B::Desert | B::SaltFlat | B::BoneWaste | B::Glacier | B::Peaks, _) => "",
-                (_, true) => if out { "howl" } else { "" },
-                (B::Rustfields | B::Heath, false) => "crow",
-                _ => if l.temp < 2.0 { "crow" } else { "bird" },
+        // who sings here at this hour, and who can be heard from over the hill
+        let (mut choir, mut call, mut near) = (VarDictionary::new(), "", true);
+        if works || deep {
+            call = "groan";
+        } else if open > 0.2 && l.choking() < 0.4 {
+            if let Some(g) = &t.bind().gen {
+                use bloom_core::life::beast::web;
+                use bloom_core::world::map::Biome;
+                let b = g.map.biome_at(p.x, p.z);
+                let town = if self.here().is_some() { 0.4 } else { 1.0 };
+                for (n, v) in web::choir(b, &self.clock, l.temp, l.rain) {
+                    choir.set(n, v * town);
+                }
+                if self.here().is_none() && l.rain < 0.4 {
+                    let k = (self.clock.t * 7.0) as i64;
+                    call = web::from_afar(b, &self.clock, bloom_core::rng::hash01(p.x as u64 >> 6 ^ (p.z as u64 >> 6) << 20, &[k]));
+                    near = false;
+                    if b == Biome::Volcanic {
+                        call = "rumble";
+                    }
+                }
             }
-        };
-        // sand hisses, and it blows harder than the leaves say
-        let dust = l.choking();
-        vdict! { "open" => open, "dust" => dust, "wind" => l.wind.length() * (1.0 + 0.5 * l.dust), "rain" => if l.snowing { 0.0 } else { l.rain }, "crickets" => if night && warm { 1.0 } else { 0.0 }, "crowd" => (crowd - 2.0).max(0.0), "machine" => if works { 0.7 } else { 0.0 }, "call" => call, "thunder" => l.thunder }
+        }
+        let crickets = if night && warm && !choir.contains_key("dread") { 1.0 } else { 0.0 };
+        // (sand hisses, and it blows harder than the leaves say)
+        vdict! { "open" => open, "dust" => l.choking(), "wind" => l.wind.length() * (1.0 + 0.5 * l.dust), "rain" => if l.snowing { 0.0 } else { l.rain }, "crickets" => crickets, "crowd" => (crowd - 2.0).max(0.0), "machine" => if works { 0.7 } else { 0.0 }, "call" => call, "near" => near, "choir" => &choir, "thunder" => l.thunder }
     }
     /// Which people's music belongs here now; nothing, most of the time.
     #[func]

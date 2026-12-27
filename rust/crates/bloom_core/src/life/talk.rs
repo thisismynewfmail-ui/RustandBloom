@@ -6,7 +6,7 @@
 
 use super::patter;
 use super::folk;
-use super::item::Skill;
+use super::item::{self, Skill};
 use super::leash::Bearing;
 use super::person::{Id, *};
 use super::society::Society;
@@ -55,6 +55,8 @@ pub enum Topic {
     Officer, NotYours,
     /// at the door of a good house
     NotLikeThat(&'static str),
+    /// an animal: its name; 0 get away from it, 1 look at that, 2 get out of there
+    Beast(String, u8),
 }
 
 type Lines = &'static [&'static str];
@@ -266,6 +268,9 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
         Topic::NotYours => add(&["I know everybody who wears that. I don't know you.", "Where did you get that uniform?", "That belongs to one of ours. Take it off."]),
         Topic::NotLikeThat(s) => v.push(s),
         Topic::Feast(..) => add(&["It's {feast}! {says}", "Haven't you heard? {feast}. {says}", "{says} That's {feast} for you."]),
+        Topic::Beast(_, 0) => add(&["{Beast}! There's {a_beast}!", "Get back. {A_beast}. Get back from it.", "Don't run. {A_beast}, there. Don't run.", "{A_beast}! Get the children in!", "There. By there. {A_beast}."]),
+        Topic::Beast(_, 1) => add(&["Look. {A_beast}.", "There's {a_beast} again.", "Would you look at that. {A_beast}.", "Shh. {A_beast}, over there."]),
+        Topic::Beast(..) => add(&["Out of it! Go on! Out!", "That's my dinner you're standing in!", "Hoi! Get out of there!", "Not again. Not the whole row. Hoi!", "Go on! Hup! Off with you!"]),
         Topic::Found(_) => add(&["There it is.", "Still here, then. Mine now.", "Somebody will miss this. Not me."]),
         Topic::Gone => add(&["It was right here.", "Somebody's had it.", "I'm sure I saw it here."]),
         Topic::Burst(f, worst) => match (*f, *worst) {
@@ -401,6 +406,11 @@ pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
     }
     if let Topic::Where(x, what, way) = t {
         o = o.replace("{place}", x).replace("{what}", what).replace("{way}", way);
+    }
+    if let Topic::Beast(n, _) = t {
+        let one = item::some(1, n);
+        let up = |w: &str| w.chars().next().map(|c| c.to_uppercase().collect::<String>() + &w[c.len_utf8()..]).unwrap_or_default();
+        o = o.replace("{Beast}", &up(n)).replace("{a_beast}", &one).replace("{A_beast}", &up(&one));
     }
     if let Topic::Avoid(way) = t {
         o = o.replace("{way}", way);

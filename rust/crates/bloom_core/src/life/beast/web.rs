@@ -227,6 +227,80 @@ impl Wild {
     }
 }
 
+/// Who sings in a country at this hour, and how loudly: names of choruses out of `sound/voices.rs`.
+pub fn choir(b: Biome, clock: &Clock, temp: f32, rain: f32) -> Vec<(&'static str, f32)> {
+    use Biome::*;
+    let (hour, sun, season) = (clock.hour(), clock.sun_height(), clock.season());
+    // loudest before anybody has got up; again, less, when they come home
+    let bell = |x: f32, mid: f32, wide: f32| (1.0 - ((x - mid) / wide).powi(2)).max(0.0);
+    let day = if hour < 12.0 { bell(sun, 0.06, 0.24) } else { bell(sun, 0.05, 0.16) * 0.55 }.max(if sun > 0.1 { 0.16 } else { 0.0 });
+    let year = [1.0, 0.75, 0.35, 0.10][(season as usize).min(3)];
+    let dry = (1.0 - rain * 0.8).max(0.1);
+    let (sings, how) = match b {
+        Oakwood | Birchwood | CherryGrove | MapleWood | GoldenWood | Jacaranda => ("dawn_wood", 1.0),
+        Darkwood | Taiga | Redwood | Pinewood => ("dawn_wood", 0.7),
+        SnowTaiga => ("dawn_wood", 0.25),
+        Meadow | Steppe | Lavender | FlowerSea => ("dawn_open", 0.9),
+        Heath | Alpine => ("dawn_open", 0.6),
+        Tundra => ("dawn_open", 0.3),
+        Marsh => ("dawn_marsh", 1.0),
+        Jungle | Mangrove => ("dawn_jungle", 1.0),
+        Bamboo | PalmCoast => ("dawn_jungle", 0.6),
+        Savanna | OliveHills => ("dawn_dry", 0.9),
+        Desert | Badlands => ("dawn_dry", 0.3),
+        Blight => ("dread", 1.0),
+        BoneWaste => ("dread", 0.5),
+        Rustfields => ("dread", 0.3),
+        _ => ("", 0.0),
+    };
+    let mut v = vec![];
+    if sings == "dread" {
+        v.push((sings, how * 0.5));
+    } else if how > 0.0 {
+        v.push((sings, how * day * if warm_all_year(b) { 0.9 } else { year } * dry * 0.55));
+    }
+    let frogs = match b { Marsh => 1.0, Mangrove | Jungle => 0.8, Bamboo | Meadow | FlowerSea => 0.18, Oakwood | GoldenWood | CherryGrove => 0.10, _ => 0.0 };
+    if frogs > 0.0 && temp > 7.0 {
+        // they begin when the sun goes, and rain is no objection
+        v.push(("frogs", frogs * bell(sun, -0.10, 0.34).max(if sun < -0.1 { 0.35 } else { 0.0 }) * if hour < 12.0 { 0.5 } else { 1.0 } * (0.8 + rain * 0.4).min(1.2) * 0.5));
+    }
+    let hot = match b { OliveHills | PalmCoast | Savanna | Jungle => 1.0, Jacaranda | Pinewood | Badlands | Lavender => 0.6, Meadow | Steppe | Bamboo => 0.25, _ => 0.0 };
+    if hot > 0.0 && temp > 21.0 && sun > 0.35 {
+        v.push(("cicadas", hot * ((sun - 0.35) * 2.5).min(1.0) * ((temp - 21.0) / 6.0).min(1.0) * dry * 0.4));
+    }
+    v.retain(|e| e.1 > 0.004);
+    v
+}
+fn warm_all_year(b: Biome) -> bool {
+    matches!(b, Biome::Jungle | Biome::Mangrove | Biome::PalmCoast | Biome::Savanna)
+}
+
+/// What people in a place would complain about: something of the neighbourhood that eats animals, or crops.
+pub fn nuisance(map: &Map, wild: &Wild, x: f32, z: f32, r: &mut Rng) -> Option<u8> {
+    let mut v: Vec<(u8, f32)> = vec![];
+    for (dx, dz) in [(0.0, 0.0), (380.0, 0.0), (-380.0, 0.0), (0.0, 380.0), (0.0, -380.0)] {
+        for (k, dens) in dwellers(map.biome_at(x + dx, z + dz)) {
+            let n = nature(*k);
+            let bad = n.meat() && n.eats & (MIDDLING | LARGE | BLOOD) != 0 && n.mass > 4.0 || n.eats & CROP != 0 && n.mass > 25.0;
+            let there = wild.share(map, *k, x + dx, z + dz) * dens;
+            if bad && n.way == Way::Foot && there > 0.4 && kind(*k).hp < 400.0 {
+                v.push((*k, there.sqrt()));
+            }
+        }
+    }
+    (!v.is_empty()).then(|| v[r.weighted(&v.iter().map(|e| e.1).collect::<Vec<_>>())].0)
+}
+
+/// Somebody who lives here, is up, and can be heard from the next valley. Mostly nobody.
+pub fn from_afar(b: Biome, clock: &Clock, dice: f32) -> &'static str {
+    if dice > 0.45 {
+        return "";
+    }
+    let (hour, sun) = (clock.hour(), clock.sun_height());
+    let v: Vec<&'static str> = dwellers(b).iter().filter(|e| nature(e.0).awake(hour, sun)).map(|e| kind(e.0).call).filter(|c| crate::sound::voices::carry(c).is_some_and(|f| f > 160.0)).collect();
+    if v.is_empty() { "" } else { v[((dice / 0.45 * 97.0) as usize) % v.len()] }
+}
+
 /// A land that nobody has come to yet, for whoever only wants to look at the animals.
 pub fn wilderness(map: std::sync::Arc<Map>, clock: Clock, seed: u64) -> crate::life::society::Society {
     let mut h = crate::civ::history::History::write(&map);
@@ -352,6 +426,9 @@ impl Stage {
             } else if matches!(kd, EAGLE | VULTURE | OSSIFRAGE) && up {
                 (b.pos.y, b.air, b.urge, b.goal, b.up) = (b.pos.y + q.fly, true, Urge::Soar, Some(den), q.fly * r.range(0.7, 1.2));
                 b.seek = r.range(10.0, 50.0);
+            } else if !up && n.hours == Hours::Dusk && n.way == Way::Foot && r.chance(0.8) {
+                (b.urge, b.doing, b.t) = (Urge::Rest, Doing::Lie, 40.0);
+                b.seek = r.range(5.0, 50.0);
             } else if !up && n.way != Way::Fin && n.way != Way::Cloud {
                 (b.urge, b.doing) = (Urge::Sleep, Doing::Sleep);
                 b.rest = r.range(0.1, 0.6);

@@ -312,10 +312,12 @@ impl Walker {
         self.y += (floor - self.y) * (1.0 - (-dt * if held { 9.0 } else { 26.0 }).exp());
         let slope = self.pitch.to(if held { ((hf - hh) / wheel).atan().clamp(-0.6, 0.6) } else if air { (s.vel.y * 0.10).clamp(-0.5, 0.5) } else { 0.0 }, 8.0, dt);
         let a = self.phase * TAU;
-        let bob = going * (if fr < 0.45 { (a * 2.0).cos() * -0.012 } else { (a * 2.0).sin() * 0.022 } * (1.0 - run) + (a + 1.2).sin() * 0.055 * run * f.flex.max(0.4)) * hip_y;
+        // (what goes on its elbows does not leave the ground)
+        let spry = if f.splay > 0.3 { 0.2 } else { 1.0 };
+        let bob = going * (if fr < 0.45 { (a * 2.0).cos() * -0.012 } else { (a * 2.0).sin() * 0.022 } * (1.0 - run) + (a + 1.2).sin() * 0.055 * run * f.flex.max(0.4) * spry) * hip_y;
         let sore = if s.limp > 0 && going > 0.5 { let i = s.limp as usize - 1; let p = (self.phase - self.off[i]).rem_euclid(1.0); if p < duty { -1.0 } else { 0.3 } } else { 0.0 };
         let breath = (t * lerp(1.5, 3.4, (n.speed / q.run.max(1.0)).min(1.0)) + n.id).sin();
-        let gait_pitch = (a + 0.6).sin() * 0.10 * run * f.flex.max(0.35) * going;
+        let gait_pitch = (a + 0.6).sin() * 0.10 * run * f.flex.max(0.35) * going * spry;
         // how far the shoulders come down to feed, as a lean
         let dip = self.dip.to(if feeds { f.graze[1] * kb } else { 0.0 }, 3.0, dt);
         let lean = -(dip / wheel).min(0.6).atan() * 0.8;
