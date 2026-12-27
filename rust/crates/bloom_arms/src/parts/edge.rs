@@ -641,15 +641,15 @@ pub fn hilt_cell(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = s.tail[0];
     b.on(Bone::Mag, |b| {
         b.cube([0.0, 0.0, z + 0.4], [2.2, 2.8, 1.0], l.trim);
-        b.cube([0.0, 0.0, z + 1.9], [2.0, 2.5, 2.4], l.glow.weave(Weave::Vein));
+        b.cube([0.0, 0.0, z + 1.9], [2.0, 2.5, 2.4], l.glow);
         b.cube([0.0, 0.0, z + 3.4], [2.7, 3.3, 1.0 + k.whim[3] * 0.6], l.metal);
         b.at.mag = Some([0.0, 0.0, z + 3.4].into());
     });
     b.slides(Bone::Mag, [0.0, 0.0, 6.0]);
     // a lead from it to what it feeds
     let w = s.wide * 0.5 + 0.6;
-    b.rod([w, -1.2, z + 0.6], [w + 0.4, -1.6, z * 0.5], 0.45, false, COPPER);
-    b.rod([w + 0.4, -1.6, z * 0.5 + 0.2], [w - 0.4, -1.4, 0.4], 0.45, false, COPPER);
+    b.rod([w, -1.2, z + 0.6], [w + 0.4, -1.6, z * 0.5], 0.45, false, l.trim);
+    b.rod([w + 0.4, -1.6, z * 0.5 + 0.2], [w - 0.4, -1.4, 0.4], 0.45, false, l.trim);
     if b.at.lamp.is_none() {
         b.at.lamp = Some(([0.0, 0.0, z + 2.0].into(), 0.4));
     }
@@ -1314,10 +1314,10 @@ pub fn rubber_foot(b: &mut Bench, s: &mut Seat, _: &Spec) {
 pub fn mains_plug(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.tail[0];
-    let skin = if k.whim[3] < 0.5 { PORCELAIN } else { l.dark };
+    let skin = if k.whim[3] < 0.5 { china(k, l.wood) } else { l.dark };
     b.bar([0.0, 0.0], s.tail[2] + 0.6, z + 0.6, z - 0.6, l.dark);
     b.oct([0.0, 0.0], 2.4, z + 2.6, z + 0.5, skin);
-    b.both(|b| { b.cube([1.0, 0.0, z + 3.6], [0.7, 0.9, 2.2], BRASS); });
+    b.both(|b| { b.cube([1.0, 0.0, z + 3.6], [0.7, 0.9, 2.2], l.blade); });
     s.tail[0] = z + 2.4;
     file(b);
 }
@@ -1684,6 +1684,12 @@ pub fn leaf_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     file(b);
 }
 
+/// What current is held off with: fired white, as on every pole in the country; or, with the people who make the most of these,
+/// glazed in the paint of the panels.
+fn china(k: &Spec, panel: Mat) -> Mat {
+    if k.maker == Maker::Raijin { panel.weave(Weave::Glass).sheen(0.7) } else { PORCELAIN }
+}
+
 /// Its edge is a wire that glows.
 pub fn hot_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
@@ -1702,10 +1708,10 @@ pub fn twin_needles(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = s.nose;
     let end = z - k.long.clamp(8.0, 14.0) - 0.6;
     b.cube([0.0, 0.0, z - 0.9], [2.2, 4.8, 2.0], l.dark);
-    b.cube([0.0, 0.0, z - 2.1], [1.6, 4.0, 0.8], PORCELAIN);
+    b.cube([0.0, 0.0, z - 2.1], [1.6, 4.0, 0.8], china(k, l.wood));
     for q in [1.3, -1.3] {
         b.cube([0.0, q, z - 2.8], [1.3, 1.3, 0.8], l.trim);
-        thorn(b, [0.0, q, z - 3.0], [0.0, q * 0.8, end], 1.3, 0.3, SILVER);
+        thorn(b, [0.0, q, z - 3.0], [0.0, q * 0.8, end], 1.3, 0.3, l.blade);
     }
     b.on(Bone::Coil, |b| { b.cube([0.0, 0.0, (z + end) * 0.5 - 0.4], [0.5, 0.7, z - end - 4.6], l.glow); });
     b.at.prongs = vec![[[0.0, 1.0, end + 0.4].into(), [0.0, -1.0, end + 0.4].into()]];
@@ -2187,7 +2193,7 @@ pub fn humming_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     });
     // what drives it sits round the root of it
     b.cube([0.0, 0.8, z - 0.9], [2.4, 4.4, 2.2], l.dark);
-    b.on(Bone::Coil, |b| for q in [0.4, 1.4] { b.cube([0.0, 0.8, z - 0.2 - q], [2.8, 4.8, 0.6], COIL); });
+    b.on(Bone::Coil, |b| for q in [0.4, 1.4] { b.cube([0.0, 0.8, z - 0.2 - q], [2.8, 4.8, 0.6], l.trim.weave(Weave::Ribs)); });
     b.at.lamp = Some(([0.0, -0.6, z - n as f32 * 0.5].into(), 0.7));
     let_in(b, s, k, end, 1.5);
     file(b);
@@ -2227,7 +2233,7 @@ pub fn hot_wire(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let m = 4 + (k.whim[1] * 1.9) as i32;
     for i in 0..m {
         let q = z - 0.6 - i as f32 * (n - 1.2) / (m - 1) as f32;
-        b.cube([0.0, 1.1, q], [0.9, 2.6, 1.2], if i == 0 || i == m - 1 { l.metal } else { PORCELAIN });
+        b.cube([0.0, 1.1, q], [0.9, 2.6, 1.2], if i == 0 || i == m - 1 { l.metal } else { china(k, l.wood) });
     }
     b.on(Bone::Coil, |b| { b.cube([0.0, -0.5, z - n * 0.5], [0.45, 0.5, n], l.glow); });
     b.plate(0.0, -0.7, z, &["BCDCBDCCBDCDBCCDBCDDCBCDCBDCCDBCDCBDC".get(..(n as usize).min(37)).unwrap_or("C")], l.glow);
@@ -5165,7 +5171,7 @@ pub fn cell_rack(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let [z, y] = s.well;
     b.bar([0.0, y], s.tail[2] + 1.0, z + 5.0, z - 4.6, l.dark);
     b.cube([0.0, y, z + 0.2], [3.7, 3.6, 9.2], l.metal);
-    let sleeve = [TAG, l.accent, SLATE][(k.whim[0] * 2.99) as usize].weave(Weave::Plain);
+    let sleeve = [l.wood, l.accent][(k.whim[0] * 1.99) as usize].weave(Weave::Plain);
     b.on(Bone::Mag, |b| {
         for i in 0..3 {
             let q = z + 3.2 - i as f32 * 3.0;
@@ -5192,7 +5198,7 @@ pub fn violet_drum(b: &mut Bench, s: &mut Seat, k: &Spec) {
         b.oct([0.0, y], 3.0, q + 0.25, q - 1.45, l.dark);
     }
     b.on(Bone::Mag, |b| {
-        b.oct([0.0, y], 2.7, z + 3.4, z - 3.4, l.glow.weave(Weave::Vein));
+        b.oct([0.0, y], 2.7, z + 3.4, z - 3.4, l.glow.weave(Weave::Glass));
         b.oct([0.0, y], 3.0, z + 0.6, z - 0.6, l.accent);
         b.cube([0.0, y - 3.3, z], [1.6, 1.2, 3.4], l.dark);
         b.at.mag = Some([0.0, y - 3.6, z].into());
@@ -5291,18 +5297,19 @@ pub fn lantern_head(b: &mut Bench, s: &mut Seat, _: &Spec) {
 /// A ring of copper as wide as two hands, held off on porcelain, so that it does not jump to whoever is behind it.
 pub fn ring_head(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
+    let white = china(k, l.wood);
     let z = s.nose + 0.4;
     b.bar([0.0, 0.0], 4.4, z, z - 1.2, l.dark);
-    b.bar([0.0, 0.0], 3.4, z - 1.1, z - 5.4, PORCELAIN).band(1, 1, PORCELAIN.toned(0.7, 1.0)).band(3, 1, PORCELAIN.toned(0.7, 1.0));
+    b.bar([0.0, 0.0], 3.4, z - 1.1, z - 5.4, white).band(1, 1, white.toned(0.7, 1.0)).band(3, 1, white.toned(0.7, 1.0));
     b.bar([0.0, 0.0], 4.6, z - 5.3, z - 7.6, l.dark);
     let r = 5.2 + k.whim[1] * 0.8;
     b.on(Bone::Coil, |b| for i in 0..8 {
         b.turned([0.0; 3], [0.0, 0.0, i as f32 * 45.0], |b| {
-            b.cube([0.0, r, z - 3.2], [r * 0.84, 1.3, 1.4], COPPER);
+            b.cube([0.0, r, z - 3.2], [r * 0.84, 1.3, 1.4], l.trim);
         });
     });
     for i in 0..4 {
-        b.turned([0.0; 3], [0.0, 0.0, i as f32 * 90.0 + 45.0], |b| { b.cube([0.0, r * 0.62, z - 3.2], [0.9, r * 0.72, 0.9], PORCELAIN); });
+        b.turned([0.0; 3], [0.0, 0.0, i as f32 * 90.0 + 45.0], |b| { b.cube([0.0, r * 0.62, z - 3.2], [0.9, r * 0.72, 0.9], white); });
     }
     b.at.lamp = Some(([0.0, 0.0, z - 3.2].into(), 0.5));
     s.nose = z - 7.6;
@@ -5315,7 +5322,7 @@ pub fn claw_head(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.nose + 0.4;
     b.bar([0.0, 0.0], 4.4, z, z - 1.4, l.metal);
-    b.on(Bone::Coil, |b| for i in 0..2 { b.bar([0.0, 0.0], 3.9, z - 1.6 - i as f32 * 1.4, z - 2.6 - i as f32 * 1.4, COIL); });
+    b.on(Bone::Coil, |b| for i in 0..2 { b.bar([0.0, 0.0], 3.9, z - 1.6 - i as f32 * 1.4, z - 2.6 - i as f32 * 1.4, l.trim.weave(Weave::Ribs)); });
     b.bar([0.0, 0.0], 3.2, z - 1.3, z - 4.6, l.dark);
     b.bar([0.0, 0.0], 4.8, z - 4.5, z - 7.2, l.metal);
     let out = 5.0 + k.whim[1];
@@ -5336,7 +5343,7 @@ pub fn claw_head(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn saucer_head(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.nose + 0.4;
-    let glaze = if k.whim[1] < 0.55 { LEATHER.weave(Weave::Glass).toned(0.8, 1.1).fall(0.7) } else { PORCELAIN };
+    let glaze = if k.whim[1] < 0.55 && k.maker != Maker::Raijin { LEATHER.weave(Weave::Glass).toned(0.8, 1.1).fall(0.7) } else { china(k, l.wood) };
     b.bar([0.0, 0.0], 3.8, z, z - 1.0, l.metal);
     b.oct([0.0, 0.0], 1.6, z - 0.9, z - 8.4, glaze.toned(0.7, 1.0));
     for i in 0..4 {
@@ -5344,7 +5351,7 @@ pub fn saucer_head(b: &mut Bench, s: &mut Seat, k: &Spec) {
         b.oct([0.0, 0.0], 3.7 - i as f32 * 0.28, q, q - 0.9, glaze);
     }
     b.bar([0.0, 0.0], 4.4, z - 8.3, z - 10.4, l.dark);
-    b.on(Bone::Coil, |b| { b.bar([0.0, 0.0], 4.8, z - 8.9, z - 9.8, COPPER); });
+    b.on(Bone::Coil, |b| { b.bar([0.0, 0.0], 4.8, z - 8.9, z - 9.8, l.trim); });
     s.nose = z - 10.4;
     s.bore = 4.4;
     file(b);
@@ -5477,7 +5484,7 @@ pub fn cased_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
     batoned(b, s, 2.7);
     b.bar([0.0, 0.0], 2.7, 9.4, 0.0, l.dark);
     b.bar([0.0, 0.0], 4.4, 0.4, -4.4, l.metal).vents(F::Upper, 1, 1, 2, 2, 9, 1, true);
-    b.on(Bone::Coil, |b| { b.bar([0.0, 0.0], 3.6, -0.2, -4.0, l.glow.weave(Weave::Vein)); });
+    b.on(Bone::Coil, |b| { b.bar([0.0, 0.0], 3.6, -0.2, -4.0, l.glow); });
     b.bar([0.0, 0.0], 4.8, 0.6, -0.3, l.dark);
     b.at.lamp = Some(([0.0, 0.0, -2.0].into(), 0.5));
     if k.whim[0] < 0.6 {
@@ -5494,11 +5501,11 @@ pub fn can_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.bar([0.0, 0.0], 2.7, 9.6, -4.4, l.dark);
     b.bar([0.0, 0.0], 3.7, 0.12, -3.0, l.metal);
     b.bar([0.0, 0.0], 4.1, -2.9, -4.4, l.dark);
-    let skin = [SLATE, l.accent, TAG][(k.whim[0] * 2.99) as usize].weave(Weave::Plain);
+    let skin = [l.wood, l.accent][(k.whim[0] * 1.99) as usize].weave(Weave::Plain);
     b.oct([0.0, 0.0], 2.3, 13.2, 9.8, skin);
     b.oct([0.0, 0.0], 2.5, 10.4, 9.4, l.metal);
     b.oct([0.0, 0.0], 1.9, 13.6, 13.1, l.dark);
-    b.both(|b| { b.cube([0.8, 0.0, 13.9], [0.7, 0.8, 0.8], COPPER); });
+    b.both(|b| { b.cube([0.8, 0.0, 13.9], [0.7, 0.8, 0.8], l.trim); });
     // and a wire from it to the front, past the fingers
     b.rod([2.0, 1.5, 9.8], [1.7, 1.5, 0.0], 0.6, false, l.trim);
     baton_button(b, 2.8, l.trim, l.accent);
@@ -5633,7 +5640,7 @@ pub fn wound_shaft(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let n = ((z - end - 3.0) / 1.7) as i32;
     b.on(Bone::Coil, |b| for i in 0..n {
         let q = z - 1.4 - i as f32 * 1.7;
-        b.bar([0.0, 0.0], 3.3, q, q - 0.9, if i % 3 == 2 { l.glow } else { COIL });
+        b.bar([0.0, 0.0], 3.3, q, q - 0.9, if i % 3 == 2 { l.glow } else { l.trim });
     });
     b.bar([0.0, 0.0], 3.7, end + 1.4, end - 0.8, l.metal);
     b.at.lamp = Some(([0.0, 0.0, (z + end) * 0.5].into(), 0.6));
@@ -5670,7 +5677,7 @@ pub fn railed_shaft(b: &mut Bench, s: &mut Seat, k: &Spec) {
     for q in [1.35, -1.35] {
         b.cube([0.0, q, m], [2.4, 1.3, z - end], l.metal);
     }
-    b.on(Bone::Coil, |b| { b.cube([0.0, 0.0, m], [1.5, 1.5, z - end - 0.6], l.glow.weave(Weave::Vein)); });
+    b.on(Bone::Coil, |b| { b.cube([0.0, 0.0, m], [1.5, 1.5, z - end - 0.6], l.glow); });
     let n = 3 + (k.whim[1] * 1.9) as i32;
     for i in 0..n {
         let q = z - 2.6 - i as f32 * (z - end - 4.0) / n as f32;
@@ -5752,18 +5759,18 @@ pub fn ball_gap(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.nose + 0.2;
     let y = s.bore * 0.385;
-    let m = if matches!(k.maker, Maker::Raijin) { COPPER } else { l.trim };
+    let m = if matches!(k.maker, Maker::Raijin) { l.blade } else { l.trim };
     let foot = |b: &mut Bench| stub(b, y, z, s.bore * 0.4);
     foot(b);
     b.turned([0.0, 0.0, z], [0.0, 0.0, 180.0], foot);
     jaws(b, z - 2.3, y, |b| {
-        b.cube([0.0, y, z - 3.0], [0.9, 0.9, 1.6], COPPER);
-        b.cube([0.0, y + 0.9, z - 4.0], [0.9, 2.7, 0.9], COPPER);
-        b.cube([0.0, y + 1.8, z - 5.4], [0.8, 0.8, 2.4], COPPER);
-        b.cube([0.0, y + 0.9, z - 6.6], [0.7, 1.8, 0.7], COPPER);
+        b.cube([0.0, y, z - 3.0], [0.9, 0.9, 1.6], l.trim);
+        b.cube([0.0, y + 0.9, z - 4.0], [0.9, 2.7, 0.9], l.trim);
+        b.cube([0.0, y + 1.8, z - 5.4], [0.8, 0.8, 2.4], l.trim);
+        b.cube([0.0, y + 0.9, z - 6.6], [0.7, 1.8, 0.7], l.trim);
         b.cube_r([0.0, y - 0.3, z - 6.6], [1.7, 1.7, 1.7], [45.0, 0.0, 0.0], m);
         b.gem(0.75, y - 0.3, z - 6.6, 0.9, 0.3, m);
-        thorn(b, [0.0, y + 1.8, z - 6.4], [0.0, y + 2.0, z - 9.6], 0.9, 0.3, COPPER.toned(1.2, 1.0));
+        thorn(b, [0.0, y + 1.8, z - 6.4], [0.0, y + 2.0, z - 9.6], 0.9, 0.3, l.trim);
     });
     sparks(b, s, &[(y - 1.4, 6.4), (y + 2.0, 9.4)]);
     file(b);
@@ -5803,8 +5810,8 @@ pub fn black_brackets(b: &mut Bench, s: &mut Seat, k: &Spec) {
     });
     // the same again to left and right, thinner
     b.both(|b| b.turned([0.0, 0.0, z], [0.0, 0.0, -90.0], |b| { b.plate(0.0, y + 1.2, z + 0.4, &[".2121..", "2....1."], l.dark); }));
-    b.bar([0.0, 0.0], 1.5, z + 0.2, z - 1.6, COPPER);
-    b.cube([0.0, 0.0, z - 1.4 - long * 0.5], [0.35, 0.35, long], COPPER.toned(1.2, 1.0));
+    b.bar([0.0, 0.0], 1.5, z + 0.2, z - 1.6, l.trim);
+    b.cube([0.0, 0.0, z - 1.4 - long * 0.5], [0.35, 0.35, long], l.trim);
     sparks(b, s, &[(y - 0.6, 7.2)]);
     b.at.prongs.push([[0.0, 0.0, z - 1.4 - long].into(), [0.0, y - 0.4, z - 7.0].into()]);
     file(b);
@@ -5816,7 +5823,7 @@ pub fn tuning_fork(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = s.nose + 0.2;
     let y = s.bore * 0.46;
     let long = if k.class == Class::Baton { 6.0 } else { 8.0 } + k.whim[1] * 2.4;
-    b.bar([0.0, 0.0], s.bore * 0.5, z, z - 1.4, PORCELAIN);
+    b.bar([0.0, 0.0], s.bore * 0.5, z, z - 1.4, china(k, l.wood));
     b.cube([0.0, 0.0, z - 1.8], [1.7, y * 2.0 + 1.6, 1.6], l.blade);
     jaws(b, z - 1.8, y, |b| {
         b.cube([0.0, y, z - 2.2 - long * 0.5], [1.6, 1.5, long], l.blade);
@@ -5832,13 +5839,13 @@ pub fn needle_crown(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.nose + 0.2;
     let r = s.bore * 0.46;
-    b.bar([0.0, 0.0], s.bore * 0.7, z, z - 1.2, PORCELAIN);
+    b.bar([0.0, 0.0], s.bore * 0.7, z, z - 1.2, china(k, l.wood));
     let long = if k.class == Class::Baton { 4.6 } else { 5.6 } + k.whim[1] * 1.6;
     for i in 0..6 {
         let f = |b: &mut Bench| b.turned([0.0; 3], [0.0, 0.0, i as f32 * 60.0], |b| {
             b.cube([0.0, r, z - 1.0], [1.0, 1.0, 2.2], l.trim);
-            b.rod([0.0, r, z - 2.0], [0.0, r + 0.9, z - 2.0 - long * 0.55], 0.5, false, COPPER);
-            b.rod([0.0, r + 0.9, z - 1.8 - long * 0.55], [0.0, r + 0.2, z - 2.0 - long], 0.35, false, COPPER.toned(1.25, 1.0));
+            b.rod([0.0, r, z - 2.0], [0.0, r + 0.9, z - 2.0 - long * 0.55], 0.5, false, l.trim);
+            b.rod([0.0, r + 0.9, z - 1.8 - long * 0.55], [0.0, r + 0.2, z - 2.0 - long], 0.35, false, l.blade);
         });
         if i % 2 == 0 { b.on(Bone::Prong, f) } else { f(b) }
     }

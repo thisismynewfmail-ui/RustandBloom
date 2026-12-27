@@ -23,6 +23,8 @@ mats! {
     CABLE_BLACK "cable black" [0x191A1F, 0x24262D, 0x31343C, 0x3F434C, 0x4E535D, 0x5F656F], fall(0.4), grain(0.5), sheen(0.3);
     /// what one sees the charge through
     CHARGE "charged glass" [0x382859, 0x4E3573, 0x62498D, 0x7A60A4, 0xA58296, 0xAAA88E], grain(0.6), fall(0.6), clump(1.6), glow(0.30), sheen(0.7);
+    /// the same, fresh
+    CELL_VIOLET "violet cell glass" [0x3B2A66, 0x523B8A, 0x6B4FA8, 0x8A6BC0, 0xA98BCB, 0xCBB3D6], grain(0.4), fall(0.6), clump(1.6), glow(0.30), sheen(0.7);
     /// hammered enamel, as on lathes
     LATHE_GREY "lathe grey" [0x36454F, 0x43545F, 0x516470, 0x607582, 0x728794, 0x899CA7], fall(0.4), grain(0.6), belly(1.1), sheen(0.4);
     /// what is under every other paint
@@ -216,8 +218,8 @@ fn fitted(k: &Skin, q: &Spot) -> Ink {
     }
     let Some(rows) = k.rows.split(|r| r.is_empty()).find(|r| r.len() as i32 + (r.len() > 3) as i32 <= q.h) else { return skin::LEAVE };
     let (w, h) = (rows[0].len() as i32, rows.len() as i32);
-    let n = ((q.w - 1) / w).min(if k.gap >= 1.0 { k.gap as i32 } else { 99 });
-    let (x, y) = (q.u - (q.w - n * w + 1) / 2, q.v - (q.h - h) / 2);
+    let n = (q.w / w).min(if k.gap >= 1.0 { k.gap as i32 } else { 99 });
+    let (x, y) = (q.u - (q.w - n * w) / 2, q.v - (q.h - h) / 2);
     if n < 1 || x < 0 || x >= n * w || y < 0 || y >= h {
         return skin::LEAVE;
     }
@@ -236,15 +238,15 @@ fn all_of_it(_: &Skin, _: &Spot) -> Ink {
 }
 /// Lightning: it has to get from one end to the other, and does not go straight. Every `size` squares it thinks again.
 fn lightning(k: &Skin, q: &Spot) -> Ink {
-    if matches!(q.way, Facing::End | Facing::Under) || q.h < 3 || q.w < 7 {
+    if matches!(q.way, Facing::End | Facing::Under) || q.h < 4 || q.w < 9 {
         return skin::LEAVE;
     }
     let n = k.size.max(2.0) as i32;
     let turn = |i: i32| { let r = q.luck(i, 71) * 0.4; (if i & 1 == 0 { r } else { 1.0 - r }) * (q.h - 1) as f32 };
     let at = |s: i32| { let (i, r) = (s.div_euclid(n), s.rem_euclid(n) as f32 / n as f32); (turn(i) + (turn(i + 1) - turn(i)) * r).round() as i32 };
     let (a, b) = (at(q.s), at(q.s + 1));
-    let hit = if a == b { q.v == a } else { (a.min(b)..=a.max(b)).contains(&q.v) && q.v != b };
-    if hit { Ink(1, 1) } else { skin::LEAVE }
+    // (from where it is to where it goes next, both ends of that, or it would only hang together by its corners)
+    if (a.min(b)..=a.max(b)).contains(&q.v) { Ink(1, 1) } else { skin::LEAVE }
 }
 /// Strips of tape, put on by somebody in a hurry, always at the same slant.
 fn taped(k: &Skin, q: &Spot) -> Ink {
@@ -252,7 +254,7 @@ fn taped(k: &Skin, q: &Spot) -> Ink {
     let x = q.s + q.t + (k.at * 16.0) as i32;
     let i = x.div_euclid(n);
     let r = x.rem_euclid(n);
-    if r >= k.size as i32 || q.luck(i, 5) > 0.45 { skin::LEAVE } else if r == 0 { Ink(1, 1) } else { skin::ONE }
+    if r >= k.size as i32 || q.luck(i, 5) > 0.6 { skin::LEAVE } else if r == 0 { Ink(1, 1) } else { skin::ONE }
 }
 /// Stripes of both colours, but only from `at` of the way on: for the end that one had better not touch.
 fn hands_off(k: &Skin, q: &Spot) -> Ink {
@@ -274,10 +276,6 @@ fn pond(k: &Skin, q: &Spot) -> Ink {
     }
     let (x, y) = (q.s + q.t.rem_euclid(2), q.t.div_euclid(2));
     if q.luck(x.div_euclid(3) + 500, y) < 0.10 { skin::TWO } else { skin::LEAVE }
-}
-/// A stripe of the second colour in every ring of the first.
-fn earthed(_: &Skin, q: &Spot) -> Ink {
-    skin::one((q.s + q.t).rem_euclid(4) < 2)
 }
 
 /// One wide ring round the whole of it, `size` of its length, with a thin one of the second colour on either side.
@@ -333,7 +331,7 @@ pub const COAT: Coat = Coat {
 
 /// Lathe grey and cream, and the best copper: how it stands in the works before anybody has asked for a colour.
 pub fn coil_works(d: &mut Dice) -> Look {
-    Look { metal: LATHE_GREY.toned(d.range(0.95, 1.08), 1.0), dark: CABLE_BLACK, trim: COPPER, wood: CREAM_PRIMER, wrap: CABLE_BLACK.toned(1.1, 1.0).weave(Weave::Check), blade: SILVER, accent: CHARGE, glow: WHITE_ARC, ..BARE }
+    Look { metal: LATHE_GREY.toned(d.range(0.95, 1.08), 1.0), dark: CABLE_BLACK, trim: COPPER, wood: CREAM_PRIMER, wrap: CABLE_BLACK.toned(1.1, 1.0).weave(Weave::Check), blade: SILVER, accent: CELL_VIOLET, glow: WHITE_ARC, ..BARE }
 }
 /// The one everybody knows, and it is left as it is: nobody lays anything over it (a drawing of nothing), and there is no mark on it.
 pub fn coil_and_drab(_: &mut Dice) -> Look {
@@ -343,7 +341,7 @@ pub fn coil_and_drab(_: &mut Dice) -> Look {
 /// The same housing off the second line, a little browner, and with whatever the last one who had it thought it needed.
 pub fn second_hand_drab(d: &mut Dice) -> Look {
     let m = HOUSING_DRAB.turned(d.range(-10.0, 12.0)).toned(d.range(0.88, 1.0), 1.05);
-    Look { metal: m, dark: PRONG_BLACK, trim: *d.pick(&[WINDING, COPPER, TURNED_STEEL]), wood: *d.pick(&[CUPBOARD, CABINET_GREY.toned(0.75, 0.8), CREAM_PRIMER.toned(0.92, 1.0)]), wrap: PRONG_BLACK.weave(Weave::Check), blade: SILVER, accent: CHARGE, glow: *d.pick(&[PILOT, STANDBY, WHITE_ARC]), ..BARE }
+    Look { metal: m, dark: PRONG_BLACK, trim: *d.pick(&[WINDING, COPPER, TURNED_STEEL]), wood: *d.pick(&[CUPBOARD, CABINET_GREY.toned(0.75, 0.8), CREAM_PRIMER.toned(0.92, 1.0)]), wrap: PRONG_BLACK.weave(Weave::Check), blade: SILVER, accent: CELL_VIOLET, glow: *d.pick(&[PILOT, STANDBY, WHITE_ARC]), ..BARE }
 }
 pub fn site_yellow(d: &mut Dice) -> Look {
     Look { metal: DIGGER_YELLOW.toned(d.range(0.92, 1.05), 0.95), dark: PRONG_BLACK, trim: TURNED_STEEL, wood: CABINET_GREY.toned(0.72, 0.8), wrap: PRONG_BLACK.toned(1.1, 1.0).weave(Weave::Ribs), blade: STEEL, accent: KOI_ORANGE, glow: STANDBY, ..BARE }
@@ -355,7 +353,7 @@ pub fn vending_machine_white(d: &mut Dice) -> Look {
     Look { metal: VENDING, dark: CABLE_BLACK, trim: SIGN_CHROME, wood: c, wrap: CABLE_BLACK, blade: SILVER, accent: c.toned(1.15, 1.1), glow: lit, skin: [foot, Skin::none()], ..BARE }
 }
 pub fn pink_sign(d: &mut Dice) -> Look {
-    Look { metal: AUBERGINE.turned(d.range(-14.0, 10.0)), dark: CABLE_BLACK, trim: ROSE, wood: SIGN_PINK, wrap: CABLE_BLACK, blade: SILVER, accent: CHARGE.turned(24.0), glow: NEON_PINK, ..BARE }
+    Look { metal: AUBERGINE.turned(d.range(-14.0, 10.0)), dark: CABLE_BLACK, trim: ROSE, wood: SIGN_PINK, wrap: CABLE_BLACK, blade: SILVER, accent: CELL_VIOLET.turned(24.0), glow: NEON_PINK, ..BARE }
 }
 pub fn green_sign(d: &mut Dice) -> Look {
     Look { metal: SIGN_GREEN.turned(d.range(-10.0, 14.0)).toned(1.05, 1.0), dark: CABLE_BLACK.toned(0.9, 1.0), trim: GATE_GOLD, wood: SIGN_MINT, wrap: CABLE_BLACK, blade: SILVER, accent: EARTH_GREEN, glow: NEON_GREEN, ..BARE }
@@ -366,15 +364,15 @@ pub fn night_arcade(d: &mut Dice) -> Look {
     let carpet = Skin::new(skin::strewn, a, b).rows(CARPET).size(3.0).gap(3.0).at(0.62).over(METAL);
     Look { metal: INDIGO.turned(d.range(-14.0, 14.0)), dark: CABLE_BLACK, trim: SIGN_PINK, wood: TEAL.turned(d.range(-10.0, 10.0)), wrap: INDIGO.toned(1.25, 0.9).weave(Weave::Check), blade: SIGN_CHROME, accent: SIGNAL, glow: if d.chance(0.6) { NEON_PINK } else { NEON_CYAN }, skin: [carpet, Skin::none()], ..BARE }
 }
-/// Red and gold, and the pattern of thunder all along it. Somebody hangs a lantern in front.
+/// Red and gold, and on whatever is black the pattern of thunder. Somebody hangs a lantern in front.
 pub fn thunder_gate(d: &mut Dice) -> Look {
-    let fret = Skin::new(fitted, GATE_GOLD, GATE_GOLD).gap(0.0).rows(NOODLE).over(METAL);
+    let fret = Skin::new(fitted, GATE_GOLD, GATE_GOLD).gap(0.0).rows(NOODLE).over(WOOD | DARK).only(skin::slot(Slot::Frame) | skin::slot(Slot::Mag) | skin::slot(Slot::Barrel));
     Look { metal: GATE_RED.turned(d.range(-4.0, 6.0)), dark: PIANO_BLACK, trim: GATE_GOLD, wood: PIANO_BLACK.toned(1.1, 1.0), wrap: RAY, blade: SILVER, accent: CREAM_PRIMER.toned(1.08, 1.0), glow: STANDBY, skin: [fret, Skin::none()], ..BARE }
 }
 /// White, and struck from one end to the other. In gold, of course.
 pub fn white_thunder(d: &mut Dice) -> Look {
     let strike = Skin::new(lightning, GATE_GOLD, GATE_GOLD).size(d.range(3.0, 5.0)).over(METAL | WOOD);
-    Look { metal: THUNDER_WHITE, dark: INDIGO.toned(0.9, 0.9), trim: GATE_GOLD, wood: INDIGO.toned(1.2, 1.1), wrap: INDIGO.toned(1.1, 1.0).weave(Weave::Check), blade: SILVER, accent: CHARGE, glow: WHITE_ARC, skin: [strike, Skin::none()], ..BARE }
+    Look { metal: THUNDER_WHITE, dark: INDIGO.toned(0.9, 0.9), trim: GATE_GOLD, wood: INDIGO.toned(1.2, 1.1), wrap: INDIGO.toned(1.1, 1.0).weave(Weave::Check), blade: SILVER, accent: CELL_VIOLET, glow: WHITE_ARC, skin: [strike, Skin::none()], ..BARE }
 }
 /// Nearly black, and two tubes along it: one follows them home.
 pub fn midnight_alley(d: &mut Dice) -> Look {
@@ -407,7 +405,7 @@ pub fn koi(d: &mut Dice) -> Look {
 pub fn storm_front(d: &mut Dice) -> Look {
     let dark = INDIGO.toned(0.95, 0.7).turned(d.range(-8.0, 8.0));
     let cloud = Skin::new(skin::fade, dark, dark).size(6.0).at(d.range(0.44, 0.58)).over(METAL | WOOD);
-    Look { metal: CABINET_GREY.toned(1.38, 1.0), dark: CABLE_BLACK, trim: SIGNAL, wood: CABINET_GREY.toned(0.85, 1.0), wrap: CABLE_BLACK, blade: SILVER, accent: CHARGE, glow: WHITE_ARC, skin: [cloud, Skin::none()], ..BARE }
+    Look { metal: CABINET_GREY.toned(1.38, 1.0), dark: CABLE_BLACK, trim: SIGNAL, wood: CABINET_GREY.toned(0.85, 1.0), wrap: CABLE_BLACK, blade: SILVER, accent: CELL_VIOLET, glow: WHITE_ARC, skin: [cloud, Skin::none()], ..BARE }
 }
 /// Wipe-clean, sleeps one.
 pub fn capsule_hotel(d: &mut Dice) -> Look {
@@ -430,12 +428,12 @@ pub fn printed_circuit(d: &mut Dice) -> Look {
 }
 /// A notice says that somebody has been told.
 pub fn out_of_order(d: &mut Dice) -> Look {
-    let strips = Skin::new(taped, PARCEL_TAPE, PARCEL_TAPE).size(3.0).gap(d.range(4.0, 7.0)).at(d.range(0.0, 1.0)).over(METAL | WOOD | DARK);
+    let strips = Skin::new(taped, PARCEL_TAPE, PARCEL_TAPE).size(2.0).gap(d.range(7.0, 10.0)).at(d.range(0.0, 1.0)).over(METAL | WOOD);
     Look { metal: CABINET_GREY.toned(d.range(0.92, 1.08), 0.7), dark: PRONG_BLACK, trim: WINDING.stained(0x4A4038, 0.4), wood: CABINET_GREY.toned(0.66, 0.6), wrap: PRONG_BLACK, blade: STEEL, accent: VENDING_RED, glow: STANDBY, skin: [strips, Skin::none()], mark: Some(Stamp::drawn(CROSS)), ..BARE }
 }
 /// Green and yellow: the one wire nobody is supposed to cut.
 pub fn earth_wire(d: &mut Dice) -> Look {
-    let wire = Skin::new(earthed, EARTH_GREEN.toned(d.range(0.85, 1.0), 1.0), EARTH_GREEN).over(TRIM);
+    let wire = Skin::new(skin::stripes, EARTH_GREEN.toned(d.range(0.85, 1.0), 1.0), EARTH_GREEN).size(2.0).gap(2.0).at(d.range(0.0, 1.0)).over(TRIM);
     Look { metal: CABLE_BLACK.toned(1.35, 0.8), dark: CABLE_BLACK.toned(0.75, 0.8), trim: SIGNAL.toned(1.05, 1.1), wood: CABINET_GREY, wrap: CABLE_BLACK, blade: SILVER, accent: EARTH_GREEN, glow: PILOT, skin: [wire, Skin::none()], ..BARE }
 }
 /// Every light in the ward went out, bar one.

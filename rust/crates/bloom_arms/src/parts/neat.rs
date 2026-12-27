@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::kit::{Bone, Cut, Joint, Palm, F, P3};
-use crate::look::{Look, NEON_GREEN, NEON_PINK, SIGNAL};
+use crate::look::{Look, SIGNAL};
 use crate::paint::Mat;
 use glam::{Vec2, Vec3};
 
@@ -822,14 +822,6 @@ fn hv_horns(b: &mut Bench, x: f32, y: f32, z: f32) {
     });
 }
 
-/// Something that shines is brightest along the middle of it.
-fn hv_lamp(c: Cut<'_>) {
-    c.draw(F::Round, |t, _| for v in 0..t.h { for u in 0..t.w {
-        let rim = (u == 0 || u == t.w - 1) as i32 + (t.h > 2 && (v == 0 || v == t.h - 1)) as i32;
-        t.own(u, v, 5 - rim * 2);
-    } });
-}
-
 // ---- Raijin: frames
 
 /// A cell in a glass box on either flank, and a cover over the works with a hole to carry it by.
@@ -1173,7 +1165,7 @@ pub fn bulb(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let on = F::Sides;
     b.on(Bone::Mag, |b| {
-        let c = hv_figure(square(b, [0.0, 0.7], 3.3, 8.2, 3.6, l.accent), &l, F::Upper, &["34554", "45543", "34432"]);
+        let c = hv_figure(square(b, [0.0, 0.7], 3.3, 8.2, 3.6, l.accent), &l, F::Upper, &["23443", "34432", "23321"]);
         hv_figure(c, &l, F::Lower, &["23322", "12211", "01100"]);
         hv_figure(hv_bar(b, 0.7, 2.4, [9.7, 8.1], l.trim), &l, F::Upper, &["23", "12"]);
         b.at.mag = Some([0.0, 0.7, 9.4].into());
@@ -1358,7 +1350,7 @@ pub fn projector(b: &mut Bench, s: &mut Seat, _: &Spec) {
     hv_figure(cube(b, [0.0, 5.9, 3.0], [1.6, 1.3, 15.4], l.dark), &l, on, &["122333444333221"]);
     b.at.fore = Some(([0.0, 5.9, 0.6].into(), Palm::Top));
     b.on(Bone::Mag, |b| {
-        hv_figure(hv_bar(b, 0.0, 3.2, [14.6, 10.8], l.accent), &l, F::Upper, &["2354", "1243", "1132"]);
+        hv_figure(hv_bar(b, 0.0, 3.2, [14.6, 10.8], l.accent), &l, F::Upper, &["2343", "1232", "1121"]);
         hv_figure(hv_bar(b, 0.0, 2.2, [15.6, 14.4], l.trim), &l, F::Upper, &["3", "2"]);
         b.at.mag = Some([0.0, 0.0, 15.4].into());
     });
@@ -1383,7 +1375,7 @@ pub fn cabinet(b: &mut Bench, s: &mut Seat, k: &Spec) {
     for x in [1.86, -1.86] {
         counter(b, x, 1.6, 6.6, 0.42, value, 3);
         sign(b, x, 1.5, 0.6, 0.5, WARNING, SIGNAL);
-        sign(b, x, -1.6, 6.0, 0.55, &["12#21#12#21", "2#12#21#12#"], SIGNAL);
+        sign(b, x, -1.6, 6.0, 0.55, &["33##33##33#", "3##33##33##"], SIGNAL);
     }
     // the cable goes out at the top and in again further on
     for x in [1.0, -1.0] {
@@ -3270,18 +3262,25 @@ pub fn counter_plate(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// Stickers. One would not think it of the people who carry these.
 pub fn stickers(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let l = b.look;
     let [x, y, z] = s.flank;
-    let sheet: [&[&str]; 6] = [&["3..3.", "33333", "3#3#3", "33433", ".333."], &["..4..", ".444.", "44444", ".444.", ".4.4."], &["34443", "4###4", "34443"], &["33.33", "34333", "33333", ".333.", "..3.."], &["#4#4#4#", "4444444", "#4#4#4#"], &["3344", "3#34", "3###", "3#34", "3344"]];
-    let paint = [NEON_PINK.glow(0.0), SIGNAL, crate::look::WHITE, NEON_GREEN.glow(0.0), crate::look::LACQUER.toned(1.2, 1.0), l.wood.toned(1.3, 1.6)];
+    // each with a white rim, as they come off the roll
+    let sheet: [&[&str]; 6] = [
+        &[".XX.XX.", "X33X33X", "X34333X", ".X333X.", "..X3X..", "...X..."],
+        &["...X...", "..X4X..", "XX444XX", "X44444X", ".X444X.", ".X4X4X.", ".XX.XX."],
+        &["XXXXXXX", "X44444X", "X4#4#4X", "X44444X", "X4###4X", "XXXXXXX"],
+        &[".XXXXX.", "X33#33X", "X3##33X", "X33##3X", "X33#33X", ".XXXXX."],
+        &["XXXXXXXX", "X#X##X#X", "X#X##X#X", "XXXXXXXX"],
+        &[".XXXX..X", "X3#33XX3", "X333333X", "X3333XX3", ".XXXX..X"],
+    ];
+    let paint = [crate::look::SIGN_PINK, SIGNAL, crate::look::TEAL, crate::look::EARTH_GREEN, crate::look::VENDING_RED];
     let pick = |w: f32, n: usize| ((w * 97.0) as usize) % n;
-    for (i, (dy, dz)) in [(0.35, 1.7), (-0.4, -0.4), (0.3, -2.3)].into_iter().enumerate() {
-        if i == 2 && k.whim[1] < 0.4 {
+    for (i, (dy, dz)) in [(0.3, 1.6), (-0.3, -1.8)].into_iter().enumerate() {
+        if i == 1 && k.whim[1] < 0.35 {
             break;
         }
         let w = k.whim[i % 4] + k.whim[3] * (i as f32 + 1.0);
         for side in [x.abs() + 0.06 + i as f32 * 0.02, -x.abs() - 0.06 - i as f32 * 0.02] {
-            sign(b, side, y + dy, z + dz, 0.34, sheet[pick(w, 6)], paint[pick(w * 1.7, 6)]);
+            sign(b, side, y + dy, z + dz, 0.42, sheet[pick(w, 6)], paint[pick(w * 1.7, 5)]);
         }
     }
 }
