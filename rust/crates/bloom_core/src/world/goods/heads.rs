@@ -201,7 +201,10 @@ pub fn head_cradle(m: &mut M, s: &Look, f: f32) {
     m.b(0.0, 24.2, at[2], 2.8, 9.4, 2.8, "brushed");
     for (i, x) in [-2.6f32, -1.0, 1.0, 2.6].into_iter().enumerate() {
         let t = ["rubber", "copper", "plastic", "rubber"][i];
-        m.swag([x, 33.0, at[2] + 2.6], [x * 2.6, 45.0 + (i % 2) as f32 * 6.0, 8.8], 4.0, 1.0, t, if i == 2 { hx(0x3A62A8) } else if t == "rubber" { RUB } else { W });
+        // (out from under it, and up behind)
+        let c = if i == 2 { hx(0x3A62A8) } else if t == "rubber" { RUB } else { W };
+        m.bar([x, 33.0, at[2] + 2.2], [x * 2.0, 32.6, 9.2], 1.0, t, c);
+        m.bar([x * 2.0, 32.4, 9.2], [x * 2.7, 45.0 + (i % 2) as f32 * 6.0, 8.9], 1.0, t, c);
     }
     collar(m, CRADLE[0], !busy);
     // two arms with a pad at the end, that keep it from looking round

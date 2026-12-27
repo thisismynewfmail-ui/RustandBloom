@@ -594,3 +594,49 @@ child's drawing
 explorer's notebook
 map drawn by hand
 board by the door
+head rack
+waking frame
+attended terminal
+attended light
+question post
+attended signal
+glass bell on a stand
+attended till
+answering box
+fortune box
+assembly bench
+rack of arms
+rack of legs
+rail of bodies
+sack-truck with straps
+charging post
+showroom plinth
+conveyor
+climbing belt
+crusher
+gantry
+paint booth
+diagnostic frame
+tool trolley
+cabinet of small parts
+drum of oil with a pump
+rack of cells
+wanted-parts board
+platform scale
+melting furnace
+case for sending somebody in
+heap of arms and legs
+heap of heads
+bin of parts
+pressed bale
+cloth with parts laid out on it
+body on a hook
+limbs on a bar
+arm on a stand
+hand with its back off
+tray of eyes
+soldering iron
+android hung up in its parts
+hands to choose from
+faces to choose from
+chart of what is in one

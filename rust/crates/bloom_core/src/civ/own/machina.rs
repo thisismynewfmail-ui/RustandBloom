@@ -132,21 +132,16 @@ fn turn_over(k: &mut Work) {
 // ---------------------------------------------------------------- setting things down
 
 /// Things side by side, their backs to the wall behind `face`, along x or along z from a corner of the room, with so
-/// much between them. A nought is a gap one wide. Says how long the row came to be.
-fn row(k: &mut Work, what: &[u16], (x, z): (f32, f32), y: f32, face: usize, gap: f32) -> f32 {
+/// much between them.
+fn row(k: &mut Work, what: &[u16], (x, z): (f32, f32), y: f32, face: usize, gap: f32) {
     let mut q = 0.0;
     for t in what {
-        if *t == 0 {
-            q += 1.0;
-            continue;
-        }
         let [w, _, d] = DEFS[*t as usize].size.map(|v| v / 32.0);
         let (a, b) = (q + w * 0.5, d * 0.5 + 0.03);
         let (px, pz) = match face { N => (x + a, z - b), S => (x + a, z + b), E => (x + b, z + a), _ => (x - b, z + a) };
         k.prop(*t, px, y, pz, face as f32);
         q += w + gap;
     }
-    q - gap
 }
 /// Three metres of belt and three more, and so on, from the edge of a cell along x or along z.
 fn belt(k: &mut Work, n: i32, (x, z): (f32, f32), y: f32, along_x: bool) {
@@ -1503,7 +1498,7 @@ fn head_wall(k: &mut Work) {
     }
     k.prop(p::HEAD_TILL, 23.5, 1.0, 7.5, 0.0);
     k.prop(p::HEAD_CRADLE, 21.4, 7.0, 13.0, 2.0);
-    k.prop(p::HEAD_SIGNAL, 12.2, 1.0, 6.4, 0.0);
+    k.prop(p::HEAD_SIGNAL, 12.4, 1.0, 9.0, 0.0);
     k.prop(p::HEAD_HEAP, 3.6, 1.0, 25.2, 1.0);
     // ---- the ground, and round the yard whatever was to hand
     k.footing((x0, z0, x1, z1), -1, CONCRETE_DARK);
@@ -1930,7 +1925,7 @@ mod tests {
                 }
                 let foot = |a: f32, b: f32| {
                     let s = p.c.get((x + a).floor() as i32, (y - 0.01).floor() as i32, (z + b).floor() as i32);
-                    s == KEEP && y <= 1.01 || full_opaque(s) || s != KEEP && s != AIR && fast()[id(s) as usize].kind == Kind::Mat
+                    s == KEEP && y <= 1.01 || s != KEEP && !passable(s)
                 };
                 let on = p.c.props.iter().any(|k| { let b = prop_box(k); (b[4] - y).abs() < 0.12 && x > b[0] - 0.1 && x < b[3] + 0.1 && z > b[2] - 0.1 && z < b[5] + 0.1 });
                 if !on && ![(0.0, 0.0), (0.2, 0.2), (-0.2, -0.2)].iter().all(|(a, b)| foot(*a, *b)) {

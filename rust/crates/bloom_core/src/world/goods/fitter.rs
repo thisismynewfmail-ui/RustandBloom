@@ -387,7 +387,7 @@ pub fn conveyor(m: &mut M, s: &Look, f: f32) {
         m.across(8, 96.0, |m, _, x| m.b(x, 19.0, z * 13.2, 2.4, 2.4, 0.7, "steel_dark"));
     }
     m.t(0.0, 19.6, 0.0, 96.0, 1.4, 22.0, "rubber", RUB);
-    m.b(0.0, 17.0, 0.0, 96.0, 0.8, 22.4, "steel_dark");
+    m.b(0.0, 17.1, 0.0, 95.6, 0.8, 22.4, "steel_dark");
     for i in 0..8 {
         let x = -48.0 + i as f32 * 12.0;
         m.moves(on, Motion::Run { by: Vec3::new(12.0, 0.0, 0.0), every: 2.0 }, [x, 21.0, 0.0], |m| m.b(x + 0.6, 20.9, 0.0, 1.2, 0.5, 21.0, "steel_dark"));
@@ -585,10 +585,10 @@ pub fn paint_booth(m: &mut M, s: &Look, f: f32) {
     for x in [-9.0f32, 21.0] {
         m.b(x, 77.8, 2.0, 1.2, 2.4, 1.2, "brushed");
     }
-    m.links(6.0, 66.0, 2.0, 10.4);
-    m.b(6.0, 64.0, 2.0, 7.0, 1.4, 1.4, "brushed");
+    m.links(6.0, 65.6, 2.0, 10.8);
+    m.b(6.0, 64.4, 2.0, 7.0, 1.4, 1.4, "brushed");
     let k = Make::kind(s, 460, if s.h(5) < 0.5 { 0 } else { 3 }).whole();
-    limbs::trunk(m, Bit::at([6.0, 62.8, 2.0], [0.0, 10.0, 0.0]), &k.sprayed(new));
+    limbs::trunk(m, Bit::at([6.0, 63.2, 2.0], [0.0, 10.0, 0.0]), &k.sprayed(new));
     m.quick(Motion::Swing { axis: Vec3::Y, by: 16.0, every: 6.0 }, [20.0, 74.0, 2.0], |m| {
         m.b(20.0, 69.6, 2.0, 0.9, 6.8, 0.9, "brushed");
         limbs::arm(m, Bit::at([20.0, 68.0, 2.0], [0.0; 3]), &k.sprayed(new), 6.0, 0.2);
@@ -877,8 +877,8 @@ pub fn packing_case(m: &mut M, s: &Look, f: f32) {
     m.t(0.0, 3.0, 11.0, 24.0, 80.0, 1.4, "fleece", foam.scale(0.86));
     if f < 0.5 {
         // the straps have been cut
-        m.r(-9.0, 38.0, -5.2, 9.0, 2.0, 0.7, [0.0, 20.0, -40.0], "leather", W);
-        m.r(9.0, 36.0, -5.2, 9.0, 2.0, 0.7, [0.0, -20.0, 40.0], "leather", W);
+        m.r(-9.0, 34.6, -5.2, 9.0, 2.0, 0.7, [0.0, 20.0, -40.0], "leather", W);
+        m.r(9.0, 34.0, -5.2, 9.0, 2.0, 0.7, [0.0, -20.0, 40.0], "leather", W);
     } else {
         for y in [26.0, 54.0] {
             for q in LR {

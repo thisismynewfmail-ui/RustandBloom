@@ -74,6 +74,18 @@ pub(super) fn looked_at(q: &Prop) -> Option<String> {
     Some(r.pick(v).to_string())
 }
 
+/// Why a town should have one of the two houses, in the words of whoever stands up and says it.
+pub(super) fn reason(a: u16, beds: u32) -> Option<&'static str> {
+    use crate::civ::arch::{kin, ANDROID_FACTORY, RECYCLER};
+    Some(match (kin(a), beds % 2) {
+        (ANDROID_FACTORY, 0) => "there are more of them every year, and nobody within a day's walk who can put one right",
+        (ANDROID_FACTORY, _) => "one has to send away for a knee, and wait, and they stand about on the other one",
+        (RECYCLER, 0) => "they are lying about behind the houses, and some of them are still talking",
+        (RECYCLER, _) => "there is good metal in the ditch, and children playing with the hands",
+        _ => return None,
+    })
+}
+
 /// What a yard is short of this week, as the board by the gate has it. The same for everybody who reads it before
 /// Monday, and dearer where there has been less brought in.
 pub(super) fn wanted(s: &Society, q: &Prop) -> Page {
@@ -133,6 +145,28 @@ mod tests {
         s.clock.t += 8.0 * crate::time::DAY;
         assert!(wanted(&s, &q(3, 2)).text != one.text, "nobody has touched it for a week");
         eprintln!("{}\n----\n{}", one.text, wanted(&s, &q(4, 3)).text);
+    }
+
+    /// A town that is older than either of the two houses asks for both of them, and can say why.
+    #[test]
+    fn an_old_town_asks_for_both_of_them() {
+        use crate::civ::{arch::kin, own::machina, style::{KURO, METRO}};
+        let s = world(5);
+        let mut n = 0;
+        for (ti, t) in s.land.towns.iter().enumerate().filter(|(ti, t)| matches!(t.culture, METRO | KURO) && s.towns[*ti].folk.len() >= 60) {
+            let two = machina::both(t.culture);
+            for (li, _) in t.lots.iter().enumerate().filter(|l| two.contains(&l.1.order.arch)) {
+                s.land.gone.lock().insert((ti as u16, li as u16));
+            }
+            let v = s.wants(ti);
+            for a in two {
+                let at = v.iter().position(|w| w.arch == a).unwrap_or_else(|| panic!("{} does not miss its {}", s.land.history.places[ti].name, crate::civ::arch::ARCHES[a as usize].name));
+                assert!(at < v.len() / 3 + 4, "it is the {at}th thing they want, of {}", v.len());
+                assert_eq!(Some(v[at].why.as_str()), [0, 1].into_iter().filter_map(|k| reason(kin(a), k)).find(|r| *r == v[at].why));
+            }
+            n += 1;
+        }
+        assert!(n > 0);
     }
 
     /// What there is to be seen of the parts nobody wants is about the thing one is looking at, and there is more than one of it.

@@ -266,7 +266,7 @@ fn mound(x: f32, z: f32, a: f32, b: f32, high: f32) -> f32 {
 /// What a heap lies on: others, that have been there so long that they have grown together. Lower towards the edge, and
 /// without a corner to it.
 fn bed(m: &mut M, s: &Look, a: f32, b: f32, high: f32, k: i64) {
-    m.r(0.0, high * 0.34, 0.0, a * 0.96, high * 0.66, b * 0.92, [2.0, s.h(k) * 40.0, -3.0], "greeble_rust", W);
+    m.r(0.0, high * 0.33 + 1.6, 0.0, a * 0.96, high * 0.66, b * 0.92, [2.0, s.h(k) * 40.0, -3.0], "greeble_rust", W);
     for i in 0..9 {
         let h = |n: i64| s.h(k + 3 + i * 5 + n);
         let (z, x) = ((i as f32 + h(0) * 0.7) / 9.0 * std::f32::consts::TAU).sin_cos();
@@ -294,14 +294,16 @@ pub fn part_heap(m: &mut M, s: &Look, f: f32) {
         // round the heap rather than out of it, or nobody could get by
         let yaw = (-t).to_degrees() + if i % 6 == 2 { h(3) * 360.0 } else { (h(3) - 0.5) * 110.0 };
         // (it lies by its middle, and not by its shoulder)
-        let half = if i % 5 < 3 { 11.0 } else { 14.0 };
+        let arms = i % 5 < 3;
+        let (half, first, bend) = if arms { (11.0, 9.6, 14.0 + h(5) * 70.0) } else { (14.0, 13.8, -10.0 - h(5) * 50.0) };
         let q = Bit::at([x, y, z], [up, yaw, (h(4) - 0.5) * 30.0]);
         let q = Bit { o: q.o + q.q * Vec3::Y * half, q: q.q };
-        // (nothing of it goes through the ground)
-        let low = (q.q * Vec3::new(0.0, -half * 2.0, 0.0)).y;
-        let lift = (2.4 - q.o.y).max(2.8 - q.o.y - low).max(0.0);
+        // (nothing of it goes through the ground: not the joint at the top, not the one in the middle, and not the end)
+        let mid = q.on([0.0, -first, 0.0], [bend, 0.0, 0.0]);
+        let end = mid.on([0.0, -first - 3.0, 0.0], [0.0; 3]);
+        let lift = [q.o.y, mid.o.y, end.o.y].into_iter().map(|y| 3.4 - y).fold(0.0, f32::max);
         let q = Bit { o: q.o + Vec3::Y * lift, q: q.q };
-        if i % 5 < 3 { arm(m, q, &k, 14.0 + h(5) * 70.0, h(6)) } else { leg(m, q, &k, 10.0 + h(5) * 50.0) }
+        if arms { arm(m, q, &k, bend, h(6)) } else { leg(m, q, &k, -bend) }
     }
 }
 
@@ -329,6 +331,8 @@ pub fn head_heap(m: &mut M, s: &Look, f: f32) {
         // on a cheek, on its crown, or as it was meant to be
         let roll = if h(4) < 0.66 { (62.0 + h(5) * 60.0) * if h(6) < 0.5 { 1.0 } else { -1.0 } } else if h(4) < 0.86 { 180.0 + (h(5) - 0.5) * 60.0 } else { (h(5) - 0.5) * 40.0 };
         let q = Quat::from_rotation_arc(Vec3::NEG_Z, face) * Quat::from_rotation_z(roll.to_radians());
+        // (it lies on the ground and not in it)
+        let y = y.max((q * Vec3::X).y.abs() * 6.4 + (q * Vec3::Y).y.abs() * 7.2 + (q * Vec3::Z).y.abs() * 6.6);
         head(m, Bit { o: Vec3::new(x, y, z) - q * Vec3::Y * 6.4, q }, &Make::of(s, 60 + i));
     }
 }

@@ -17,7 +17,7 @@ use super::canvas::*;
 use super::own::machina;
 use super::plan::Order;
 use super::style::*;
-use super::town::{Planner, Town};
+use super::town::{Front, Planner, Town};
 use super::ward::Quarter;
 use super::ways::Walk;
 use crate::civ::history::Kind as Size;
@@ -95,7 +95,7 @@ const HERE: &[Line] = &[
     line(&["police"], p::STRAPPED_RIG, At::Wall, [30, 30, 26, 22, 18], 1),
     // and on the table
     line(&["workshop", "garage", "garret", "flat", "lab"], p::OPEN_HAND, At::Top, [9, 9, 8, 7, 7], 1),
-    line(&["lab", "surgery", "jeweller", "workshop"], p::EYE_TRAY, At::Top, [10, 14, 18, 22, 24], 1),
+    line(&["lab", "surgery", "jeweller", "workshop"], p::EYE_TRAY, At::Top, [30, 34, 38, 40, 40], 1),
     line(&["workshop", "garage", "lab"], p::SOLDER_IRON, At::Top, [30, 34, 36, 36, 36], 1),
     // and on the wall
     line(&["garage", "workshop", "lab", "classroom", "surgery", "electronics"], p::WALL_CHART, At::Hung, [18, 22, 26, 28, 28], 1),
@@ -455,27 +455,30 @@ pub(super) fn arrive(c: &mut Canvas, o: &Order) {
 
 // ---------------------------------------------------------------- in the streets
 
-/// Is this one of the two that every town and capital of theirs is to have?
+/// Is this one of the two that every town and capital of theirs is to have? (Then it is not left to chance: `owed`.)
 pub(super) fn due(who: u8, a: u16) -> bool {
     matches!(who, METRO | KURO) && machina::both(who).contains(&a)
 }
 impl Planner<'_> {
-    /// See to it that both are there. Whichever found no room on a street gets ground of its own, with a road round it.
-    /// Says whether any streets had to go for it.
-    pub(super) fn owed(&mut self) -> bool {
+    /// See to it that both are there: along a street, as any other trade would be, or, if there was no room on one, on
+    /// ground of its own with a road round it. With dice of its own, so that nobody else is given another address for it.
+    /// Says whether any streets had to go.
+    pub(super) fn owed(&mut self, fronts: &[Front]) -> bool {
         let who = self.s.culture;
         if !matches!(who, METRO | KURO) || !matches!(self.s.kind, Size::Town | Size::Capital) {
             return false;
         }
+        let theirs = std::mem::replace(&mut self.r, Rng::new(hash(self.s.seed, &[0x1A7E, 2])));
         let mut any = false;
         for a in machina::both(who) {
-            if self.t.lots.iter().any(|l| l.order.arch == a) {
-                continue;
+            self.deal(&[(a, if machina::makes(a) { 2 } else { 3 })], fronts);
+            if !self.t.lots.iter().any(|l| l.order.arch == a) {
+                // (the ones who make them are shown the better ground)
+                let tier = if machina::makes(a) { self.s.wealth + 0.5 } else { self.s.wealth - 0.5 };
+                any |= self.apart(a, tier.clamp(0.0, 4.0));
             }
-            // (they are shown the better ground, and the others are shown the way out of town)
-            let tier = if machina::makes(a) { self.s.wealth + 0.5 } else { self.s.wealth - 0.5 };
-            any |= self.apart(a, tier.clamp(0.0, 4.0));
         }
+        self.r = theirs;
         any
     }
 }

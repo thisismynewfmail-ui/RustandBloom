@@ -31,10 +31,11 @@ Inside, by the names of the rooms: `showroom`, `fitters` (the bay for repairs, o
 in on foot uses the door, and whoever is three metres tall uses the way in beside it: everything on the ground floor
 that matters can be reached through openings four high.
 
-**Every town and capital has both.** `due` makes `civ/site.rs` ask for them wherever the two peoples have a town, along a
-street like any trade; if no street had room, `owed` gives them ground of their own with a road round it, no better or
-worse than the town can pay for. Towns that are older than this want them of their own accord: they are on the council's
-list like anything else (`life/council.rs`).
+**Every town and capital has both.** Other structures of a people's own are left to chance; these are not (`due`). Once a
+town has the rest of what is its own, `owed` deals them an address along a street, as any trade would get one, and if no
+street has room for them they get ground of their own with a road round it, no better or worse than the town can pay for.
+It throws its own dice for that, so that nobody else moves. Towns that are older than this want both of them badly: they
+are at the head of the council's list (`life/council.rs`), and `reason` in `life/fitter.rs` has the words for it.
 
 ## Furniture with a place for somebody
 
