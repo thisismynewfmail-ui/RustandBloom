@@ -9,19 +9,19 @@ use crate::dice::at;
 
 mats! {
     /// steel blacked in oil: a violet dark at the foot of it, and a blue light on its shoulder
-    MOURNING "mourning steel" [0x1A1A24, 0x252632, 0x303342, 0x3A4151, 0x454F61, 0x4F5E71], fall(0.6), clump(2.2), grain(0.7), edge(0.8), belly(1.1), sheen(0.55);
+    MOURNING "mourning steel" [0x1B1A25, 0x262734, 0x303443, 0x3B4253, 0x465164, 0x506074], fall(0.6), clump(2.2), grain(0.7), edge(0.8), belly(1.1), sheen(0.55);
     /// the black that goes over it: dry, and it gives nothing back
-    PALL "pall black" [0x131314, 0x1C1B1C, 0x252424, 0x2F2D2D, 0x393736, 0x43413F], fall(0.45), clump(2.0), grain(0.6), edge(0.7), sheen(0.2);
+    PALL "pall black" [0x121113, 0x1A1A1A, 0x232223, 0x2D2B2B, 0x363433, 0x403E3C], fall(0.45), clump(2.0), grain(0.6), edge(0.7), sheen(0.2);
     /// rubbed on Saturdays by somebody with other things on her mind
     TARNISHED "church silver" [0x4F525D, 0x676971, 0x808185, 0x9A9A9A, 0xB5B3AF, 0xD1CDC5], fall(0.6), clump(2.0), grain(0.7), belly(1.1), sheen(0.8);
     /// oak that has lain a thousand years in black water, and is brown again where it is planed
-    BOG_OAK "bog oak" [0x2A1111, 0x371B19, 0x452620, 0x523228, 0x603E30, 0x6D4B37], grain(0.8), weave(Weave::Grain), sheen(0.15);
+    BOG_OAK "bog oak" [0x2E1111, 0x3B1C18, 0x492720, 0x573327, 0x65402F, 0x734D37], grain(0.8), weave(Weave::Grain), sheen(0.15);
     GARNET "garnet glass" [0x4E0014, 0x67001F, 0x801529, 0x992734, 0xB4383F, 0xCF4949], fall(0.7), grain(0.4), glow(0.12), sheen(0.7);
     COFFIN_LEAD "coffin lead" [0x3D4046, 0x494C52, 0x55595F, 0x62666C, 0x6F7379, 0x7C8186], fall(0.5), clump(2.2), grain(0.8), sheen(0.3);
     /// new oak, waxed: it is seen for one morning
     COFFIN_OAK "coffin oak" [0x542711, 0x643518, 0x744520, 0x845428, 0x946531, 0xA3763B], grain(0.8), weave(Weave::Grain), sheen(0.15);
     /// pressed thin, and green in the corners already
-    COFFIN_BRASS "coffin brass" [0x494A26, 0x5E5B30, 0x746C3C, 0x8C7E47, 0xA48F53, 0xBEA160], fall(0.7), clump(2.0), grain(0.7), sheen(0.6);
+    COFFIN_BRASS "coffin brass" [0x585027, 0x6E6233, 0x85743F, 0x9D874B, 0xB79A58, 0xD1AD65], fall(0.7), clump(2.0), grain(0.7), sheen(0.6);
     /// violet below and blue above, feather over feather
     RAVEN_BLACK "raven black" [0x211237, 0x291F48, 0x312D5A, 0x373C6C, 0x3C4B7D, 0x405B8F], fall(0.55), clump(2.0), edge(0.7), belly(1.2), weave(Weave::Scale), sheen(0.5);
     JET_BLACK "jet" [0x131317, 0x1C1D22, 0x26282D, 0x313339, 0x3B3E45, 0x464A52], fall(0.5), grain(0.3), edge(0.8), weave(Weave::Glass), sheen(0.7);
@@ -78,11 +78,12 @@ mats! {
 
 // ------------------------------------------------------------- drawings of its own
 
-/// Which pane it is, and so of which glass; the same for both skins that are laid one over the other. `None` is the lead.
+/// Which pane it is, and so of which glass; the same for both skins that are laid one over the other. `None` is the lead, and
+/// whatever is too short to have a window in it.
 fn pane(k: &Skin, q: &Spot) -> Option<i32> {
     let row = q.t.div_euclid(4);
     let x = q.s + (row & 1) * 2;
-    if x.rem_euclid(4) == 0 || q.t.rem_euclid(4) == 0 {
+    if q.w < 5 || x.rem_euclid(4) == 0 || q.t.rem_euclid(4) == 0 {
         return None;
     }
     // (no two side by side are of one colour)
@@ -141,12 +142,15 @@ fn vein(k: &Skin, q: &Spot) -> Ink {
     let (a, b) = ((q.s + q.t * 2 + slip).rem_euclid(k.gap as i32), (q.s - q.t - slip).rem_euclid(k.gap as i32 * 2 - 3));
     if a < 2 { Ink(1, (a == 1) as i32) } else { skin::one(b == 0) }
 }
-// (Four that leave short faces alone: the limbs of a crossbow are a dozen of those, and would be nothing but spots.)
+// (Five that leave short faces alone: the limbs of a crossbow are a dozen of those, and would be nothing but spots.)
 fn stars(k: &Skin, q: &Spot) -> Ink {
     if q.w < 6 { skin::LEAVE } else { skin::motif(k, q) }
 }
 fn bands(k: &Skin, q: &Spot) -> Ink {
     if q.w < 6 { skin::LEAVE } else { skin::regimental(k, q) }
+}
+fn dripping(k: &Skin, q: &Spot) -> Ink {
+    if q.w < 6 && q.slot == Slot::Barrel { skin::LEAVE } else { skin::drips(k, q) }
 }
 fn floor(k: &Skin, q: &Spot) -> Ink {
     if q.w < 6 { skin::LEAVE } else { skin::chequers(k, q) }
@@ -277,7 +281,7 @@ pub fn mourning_black(_: &mut Dice) -> Look {
 }
 /// Wrought and never blacked; the parish pays by weight.
 pub fn paupers_iron(d: &mut Dice) -> Look {
-    Look { metal: PARISH_IRON.toned(d.range(0.95, 1.1), 1.0), dark: PALL, trim: ROOF_LEAD.toned(d.range(0.9, 1.05), 1.0).weave(Weave::Plain), wood: DRIFT.toned(d.range(0.8, 0.95), 0.9), wrap: CORD.toned(0.85, 0.9), blade: EDGE_RUST, accent: GRAVE_CLAY, glow: LAMP, ..BARE }
+    Look { metal: PARISH_IRON.toned(d.range(0.95, 1.1), 1.0), dark: PALL, trim: ROOF_LEAD.toned(d.range(0.9, 1.05), 1.0).weave(Weave::Plain), wood: DRIFT.toned(d.range(0.8, 0.95), 0.9), wrap: CORD.toned(0.85, 0.9), blade: SEXTONS_EDGE.toned(0.88, 0.6).stained(0x6E5226, 0.36), accent: GRAVE_CLAY, glow: LAMP, ..BARE }
 }
 /// Wax and brass, and everything that could be made of oak made of oak.
 pub fn coffin_oak(d: &mut Dice) -> Look {
@@ -311,12 +315,12 @@ pub fn the_west_window(d: &mut Dice) -> Look {
     let (n, over) = (d.range(0.1, 0.9), METAL | BLADE);
     let one = Skin::new(panes, WINDOW_RED, WINDOW_GLASS).at(n).over(over);
     let two = Skin::new(more_panes, WINDOW_YELLOW, *d.pick(&[WINDOW_RED, WINDOW_GLASS, WINDOW_GREEN])).at(n).over(over);
-    Look { metal: WINDOW_LEAD, dark: BOG_OAK.toned(0.95, 1.0), trim: TARNISHED, wood: BOG_OAK, wrap: KID_GLOVE, blade: SEXTONS_EDGE, accent: WINDOW_RED, glow: WINDOW_YELLOW.glow(0.8), skin: [one, two], ..BARE }
+    Look { metal: WINDOW_LEAD, dark: BOG_OAK.toned(1.12, 1.15), trim: TARNISHED, wood: BOG_OAK.toned(1.2, 1.15), wrap: KID_GLOVE, blade: SEXTONS_EDGE, accent: WINDOW_RED, glow: WINDOW_YELLOW.glow(0.8), skin: [one, two], ..BARE }
 }
 /// Nobody snuffed them, and it went on for days.
 pub fn all_the_candles(d: &mut Dice) -> Look {
-    let runs = Skin::new(skin::drips, ALTAR_WAX, ALTAR_WAX).size(d.range(3.0, 5.0)).over(METAL | DARK | WOOD | BLADE);
-    Look { metal: PALL.toned(1.04, 1.0), dark: BOG_OAK.toned(1.05, 1.0), trim: COFFIN_BRASS.toned(1.05, 1.0), wood: BOG_OAK.toned(1.25, 1.1), wrap: HYMNAL, blade: SEXTONS_EDGE.toned(0.82, 0.6), accent: ALTAR_WAX, glow: LAMP, skin: [runs, Skin::none()], ..BARE }
+    let wax = Skin::new(dripping, ALTAR_WAX, ALTAR_WAX).size(d.range(3.0, 5.0)).over(METAL | DARK | WOOD | BLADE);
+    Look { metal: PALL.toned(1.04, 1.0), dark: BOG_OAK.toned(1.16, 1.15), trim: COFFIN_BRASS.toned(1.05, 1.0), wood: BOG_OAK.toned(1.25, 1.1), wrap: HYMNAL, blade: SEXTONS_EDGE.toned(0.82, 0.6), accent: ALTAR_WAX, glow: LAMP, skin: [wax, Skin::none()], ..BARE }
 }
 /// White, with a grey vein; and black beside it, with the names on.
 pub fn the_family_vault(d: &mut Dice) -> Look {
@@ -325,7 +329,7 @@ pub fn the_family_vault(d: &mut Dice) -> Look {
 }
 /// Black outside, for the street.
 pub fn lined_in_crimson(d: &mut Dice) -> Look {
-    Look { metal: MOURNING.toned(0.88, 0.3), dark: CRIMSON_SATIN.turned(d.range(-10.0, 6.0)).toned(d.range(0.9, 1.05), 1.0), trim: TARNISHED, wood: HYMNAL.toned(0.8, 0.9), wrap: CRIMSON_SATIN.toned(0.72, 0.9).weave(Weave::Hide), blade: MOURNING.toned(1.3, 0.3), accent: CRIMSON_SATIN.toned(1.15, 1.0), glow: RED_EYE, ..BARE }
+    Look { metal: MOURNING.toned(0.88, 0.3), dark: CRIMSON_SATIN.turned(d.range(-10.0, 6.0)).toned(d.range(0.9, 1.05), 1.0), trim: TARNISHED, wood: HYMNAL.toned(0.94, 1.0), wrap: CRIMSON_SATIN.toned(0.72, 0.9).weave(Weave::Hide), blade: MOURNING.toned(1.3, 0.3), accent: CRIMSON_SATIN.toned(1.15, 1.0), glow: RED_EYE, ..BARE }
 }
 pub fn ash_wednesday(d: &mut Dice) -> Look {
     let smudge = Skin::new(skin::fade, PALM_CHAR, PALM_CHAR).size(7.0).at(d.range(0.62, 0.8)).lean(if d.chance(0.5) { -1.0 } else { 1.0 }).over(METAL | BLADE);
@@ -347,7 +351,7 @@ pub fn rain_on_slate(d: &mut Dice) -> Look {
 /// The wall of the churchyard, on the side where nobody cuts it.
 pub fn briar_and_rose(d: &mut Dice) -> Look {
     let runner = Skin::new(bramble, TARNISHED, DOG_ROSE).lean(d.int(0, 1) as f32).over(METAL | WOOD | BLADE);
-    Look { metal: BRIAR_GREEN.toned(d.range(1.0, 1.15), 1.1), dark: PALL.toned(0.92, 0.8), trim: TARNISHED, wood: BOG_OAK, wrap: KID_GLOVE, blade: MOURNING.toned(1.15, 0.5), accent: DOG_ROSE, glow: RED_EYE, skin: [runner, Skin::none()], ..BARE }
+    Look { metal: BRIAR_GREEN.toned(d.range(1.08, 1.2), 1.15), dark: PALL.toned(0.92, 0.8), trim: TARNISHED, wood: BOG_OAK, wrap: KID_GLOVE, blade: MOURNING.toned(1.15, 0.5), accent: DOG_ROSE, glow: RED_EYE, skin: [runner, Skin::none()], ..BARE }
 }
 /// Four thousand of them, up to the vaulting. One is asked not to touch.
 pub fn the_bone_chapel(d: &mut Dice) -> Look {
@@ -367,7 +371,7 @@ pub fn the_last_carriage(_: &mut Dice) -> Look {
 /// The sexton found it, and said it was a turnip.
 pub fn dug_up_again(d: &mut Dice) -> Look {
     let clay = Skin::new(skin::dip, GRAVE_CLAY, GRAVE_CLAY.toned(0.72, 1.0)).at(d.range(0.42, 0.6)).over(METAL | DARK | TRIM | WOOD);
-    Look { metal: COFFIN_LEAD.toned(0.9, 1.2), dark: PALL.toned(1.05, 1.0), trim: LENT_ASH.toned(1.1, 1.0), wood: PALM_CHAR.toned(1.25, 1.2), wrap: CORD.toned(0.62, 0.8), blade: EDGE_RUST, accent: GRAVE_CLAY.toned(1.15, 1.1), glow: LAMP, skin: [clay, Skin::none()], ..BARE }
+    Look { metal: COFFIN_LEAD.toned(0.9, 1.2), dark: PALL.toned(1.05, 1.0), trim: LENT_ASH.toned(1.1, 1.0), wood: PALM_CHAR.toned(1.25, 1.2), wrap: CORD.toned(0.62, 0.8), blade: SEXTONS_EDGE.toned(0.88, 0.6).stained(0x6E5226, 0.36), accent: GRAVE_CLAY.toned(1.15, 1.1), glow: LAMP, skin: [clay, Skin::none()], ..BARE }
 }
 /// Pine boards and iron nails.
 pub fn plain_deal(d: &mut Dice) -> Look {
