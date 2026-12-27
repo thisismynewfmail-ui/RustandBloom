@@ -88,7 +88,7 @@ pub fn plan_fallen(map: &Map, s: &Settlement, ways: &[(f32, f32)]) -> Town {
         // (where somebody lives there is everything in the street that belongs there, but nothing that says how to leave)
         k0 if near(k.1, k.2) => !matches!(k0, p::SIGNPOST | p::ROAD_SIGN | p::HYDRANT),
         p::STATUE | p::FOUNTAIN | p::WELL => r.chance(0.8),
-        p::STREET_LAMP | p::HYDRANT | p::ROAD_SIGN => modern && r.chance(1.1 - most),
+        p::STREET_LAMP | p::HEAD_LAMP | p::HYDRANT | p::ROAD_SIGN => modern && r.chance(1.1 - most),
         p::BARREL | p::CRATE_S | p::CART | p::SIGNPOST | p::BENCH => r.chance((0.62 - most).max(0.0)),
         _ => false,
     }).collect();

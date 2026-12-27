@@ -95,6 +95,9 @@ pub fn teaches(u: Use) -> Option<Skill> {
 
 /// What the body does with it, and for how many seconds.
 pub fn gesture(k: u16) -> (Act, f32) {
+    if let Some(g) = super::fitter::gesture(k) {
+        return g;
+    }
     match k {
         p::FIDDLE => return (Act::Saw, 14.0),
         p::DRUM => return (Act::Pound, 10.0),
@@ -157,6 +160,9 @@ pub fn gesture(k: u16) -> (Act, f32) {
 
 /// And what one hears of it.
 pub fn sound_of(k: u16) -> &'static str {
+    if let Some(s) = super::fitter::sound(k) {
+        return s;
+    }
     match k {
         p::RAG_DOLL | p::TOY | p::HOBBY_HORSE | p::MARIONETTE | p::TIN_SOLDIERS => return "knock",
         p::ARCADE | p::HANDHELD | p::SLOTS | p::SCREEN_WALL | p::DIVE_COUCH => return "ding",
@@ -220,7 +226,7 @@ fn plays_itself(k: u16) -> bool {
 }
 /// Has a switch, and stays as it was left.
 fn switched(q: &Prop) -> bool {
-    matches!(q.def().what, Use::Light | Use::Cool(_)) && q.kind != p::PAINTED_FAN || matches!(q.kind, p::TV | p::SCREEN_WALL | p::ROBOT_VACUUM)
+    matches!(q.def().what, Use::Light | Use::Cool(_)) && q.kind != p::PAINTED_FAN || matches!(q.kind, p::TV | p::SCREEN_WALL | p::ROBOT_VACUUM) || super::fitter::switched(q.kind)
 }
 /// Lit by a wick or by a wire?
 fn wick(q: &Prop) -> bool {

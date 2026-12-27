@@ -570,6 +570,7 @@ impl<'a> Planner<'a> {
                         let face = if ux.abs() > uz.abs() { 2.0 } else { 3.0 };
                         let item = if k < 2 { p::STREET_LAMP } else { let v = town::kerbside(self.quarter(x, z), modern); v[self.r.below(v.len())] };
                         self.t.kit.push((item, x, z, face));
+                        super::lately::relight(&mut self.t, usize::MAX);
                     }
                 }
                 t += 1.0;

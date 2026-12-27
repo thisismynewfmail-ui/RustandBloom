@@ -739,7 +739,7 @@ impl Floor<'_> {
         // wet rooms are tiled, workrooms are paved
         let floor = match kind {
             "bath" | "toilets" | "scullery" | "kitchen" | "surgery" | "bathhall" | "changing" | "butcher" | "coldroom" | "dairy" | "fishery" | "ward" => Some(st.wet),
-            "smithy" | "foundry" | "boiler" | "kilnroom" | "sawmill" | "masonry" | "factory" | "warehouse" | "garage" | "enginebay" | "glassworks" => Some(match st.culture { METRO | KURO => CONCRETE, OSSU => SANDSTONE_BRICK, _ => COBBLE }),
+            "smithy" | "foundry" | "boiler" | "kilnroom" | "sawmill" | "masonry" | "factory" | "warehouse" | "garage" | "enginebay" | "glassworks" | "fitters" | "assembly" | "partstore" | "partsyard" | "crusher" | "partsorting" => Some(match st.culture { METRO | KURO => CONCRETE, OSSU => SANDSTONE_BRICK, _ => COBBLE }),
             "barn" | "stable" | "coop" | "granary" => Some(COARSE_DIRT),
             "bathhouse" => Some(st.wet),
             _ => None,
