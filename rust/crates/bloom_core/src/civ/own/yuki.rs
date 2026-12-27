@@ -22,7 +22,7 @@ own! {
     SILK_HOUSE "silk house" Craft (19, 19) (26, 27) (4, 4) (0, 3) "one:weaving", "weaver*3", "", WEAVER (26, 170) Outer silk;
     SWORD_HAMMER "swordsmith's hammer" Craft (25, 25) (22, 23) (1, 1) (1, 4) "one:smithy", "apprentice*2", "", SMITHY (46, 320) Outer hammer;
     MOON_PAVILION "moon pavilion" Table (21, 21) (24, 24) (2, 2) (1, 4) "one:tearoom", "hostess*2", "", TEAHOUSE (50, 300) Inner moon;
-    ICE_HOUSE "ice house" Works (17, 17) (19, 19) (1, 1) (0, 3) "one:coldroom", "porter*2", "", GRANARY (28, 260) Outer ice;
+    ICE_HOUSE "ice house" Works (21, 21) (23, 23) (1, 1) (0, 3) "one:coldroom", "porter*2", "", GRANARY (28, 260) Outer ice;
     DOLL_TEMPLE "doll temple" Faith (23, 23) (33, 34) (2, 2) (0, 4) "one:temple", "priest*2", "", TEMPLE (50, 420) Middle dolls;
     LANTERN_PIER "pier of lanterns" Faith (17, 17) (39, 40) (1, 1) (0, 4) "one:shrine", "priest,sailor", "", SHRINE (28, 300) Quay lantern_pier;
     CRANE_HOUSE "house of the weaving crane" Shop (25, 25) (25, 25) (1, 1) (1, 4) "one:tailor", "weaver", "", TAILOR (44, 300) Inner crane_house;
@@ -1189,31 +1189,34 @@ fn moon(k: &mut Work) {
 
 fn ice(k: &mut Work) {
     // cut in the first month, and sold in the seventh. The blocks at the bottom are not for sale
-    k.sheet(24, 13);
+    k.sheet(30, 13);
     let (w, d) = (k.w, k.d);
-    let (cx, cz) = (w / 2, 10);
+    let (cx, cz) = (w / 2, 12);
     let (fx, fz) = (cx as f32, cz as f32);
     // ---- a hat of straw as big as a house, down to the ground
-    let hat = |y: i32| outline(&[(0.0, 8.0), (2.0, 7.7), (7.0, 5.2), (11.0, 3.0), (13.0, 1.6), (15.0, 0.5)], y as f32);
-    k.hull((0, 1, 0), (w - 1, 15, d - 1), |x, y, z| (x as f32 - fx).hypot(z as f32 - fz) <= hat(y), |_, y, _| if y % 4 == 3 { ROPE_BALE } else { THATCH });
-    k.hull((0, 1, 0), (w - 1, 13, d - 1), |x, y, z| (x as f32 - fx).hypot(z as f32 - fz) <= hat(y) - 1.0, |_, _, _| THATCH);
-    k.soften((0, 2, 0), (w - 1, 16, d - 1));
-    k.fill((cx, 14, cz), (cx, 17, cz), st(DARK_LOG, shape::POST));
+    let hat = |y: i32| outline(&[(0.0, 10.0), (2.0, 9.7), (8.0, 6.9), (13.0, 4.0), (16.0, 2.0), (18.0, 0.6)], y as f32);
+    k.hull((0, 1, 0), (w - 1, 18, d - 1), |x, y, z| (x as f32 - fx).hypot(z as f32 - fz) <= hat(y), |_, y, _| if y % 4 == 3 { ROPE_BALE } else { THATCH });
+    k.hull((0, 1, 0), (w - 1, 16, d - 1), |x, y, z| (x as f32 - fx).hypot(z as f32 - fz) <= hat(y) - 1.0, |_, _, _| THATCH);
+    k.soften((0, 2, 0), (w - 1, 19, d - 1));
+    k.fill((cx, 17, cz), (cx, 20, cz), st(DARK_LOG, shape::POST));
     for q in [-1, 1] {
-        k.put(cx + q, 15, cz, st(ROPE_BALE, shape::BEAM_X));
-        k.put(cx, 15, cz + q, st(ROPE_BALE, shape::BEAM_Z));
+        k.put(cx + q, 18, cz, st(ROPE_BALE, shape::BEAM_X));
+        k.put(cx, 18, cz + q, st(ROPE_BALE, shape::BEAM_Z));
+        // two poles crossed over it, and the rope that keeps it on in a wind
+        k.strut((cx + q * 3, 20, cz - 1), (cx + q, 17, cz), DARK_LOG);
     }
     // ---- a hole under it, lined with stone, and the winter packed into the hole
     let deep = 11;
-    k.drum(fx, fz, 7.2, -deep, -1, FIELD_STONE);
-    k.disc(fx, fz, 7.2, -deep, SNOW);
-    k.disc(fx, fz, 7.2, -deep - 1, FIELD_STONE);
-    k.ring(fx, fz, 4.2, 7.2, 0, HERRING_STONE);
+    k.drum(fx, fz, 7.0, -deep, -1, FIELD_STONE);
+    k.disc(fx, fz, 7.0, -deep, SNOW);
+    k.disc(fx, fz, 7.0, -deep - 1, FIELD_STONE);
+    k.disc(fx, fz, 6.0, 0, AIR);
+    k.ring(fx, fz, 6.0, 9.4, 0, HERRING_STONE);
     for z in cz - 1..=cz + 4 {
         for x in cx - 4..=cx + 4 {
             if (x as f32 - fx).hypot(z as f32 - fz) <= 4.2 {
                 // stacked up at the back; a floor to stand on at the front of it
-                for y in -deep + 1..=-6 + (z - cz) / 2 {
+                for y in -deep + 1..=-5 + (z - cz) / 2 {
                     k.put(x, y, z, if (x + y * 2 + z).rem_euclid(5) == 0 { PACKED_ICE } else { ICE });
                 }
             }
@@ -1227,51 +1230,46 @@ fn ice(k: &mut Work) {
         k.fill((x - 1, y, cz - 1), (x + 1, y + 4, cz - 1), ICE);
     }
     // ---- down: round the wall, half a step at a time
-    k.helix((fx, fz), (4.2, 6.2), (-deep, 0), 9.0, 0.62, SPRUCE, KEEP);
-    for z in cz - 5..=cz + 5 {
-        for x in cx - 5..=cx + 5 {
-            // (a rail where there is a drop, and none where the stair comes up)
-            let drop = |x: i32, z: i32| (x as f32 - fx).hypot(z as f32 - fz) <= 6.2 && !k.c.is_solid(x, 0, z) && !k.c.is_solid(x, -1, z);
-            if k.c.is_solid(x, 0, z) && DIR.iter().any(|(a, b)| drop(x + a, z + b)) {
-                k.put(x, 1, z, st(DARK_OAK, shape::FENCE));
-            }
-        }
-    }
+    k.helix((fx, fz), (4.2, 6.0), (-deep, 0), 9.0, 0.62, SPRUCE, KEEP);
+    k.hem((cx - 8, cz - 8, cx + 8, cz + 8), 0, BATTEN_DARK);
     // ---- a hoist over it, with a block on the hook
-    k.fill((cx - 6, 7, cz), (cx + 6, 7, cz), DARK_LOG);
-    let mut b: Vec<_> = (0..=7i16).map(|y| ([0, y, 0], CHAIN)).collect();
+    k.fill((cx - 7, 8, cz), (cx + 7, 8, cz), DARK_LOG);
+    k.fill((cx, 8, cz - 4), (cx, 8, cz), DARK_LOG);
+    let mut b: Vec<_> = (0..=8i16).map(|y| ([0, y, 0], CHAIN)).collect();
     b.extend([([0, -1, 0], ICE), ([1, -1, 0], ICE), ([0, -2, 0], ICE), ([1, -2, 0], ICE)]);
-    k.mover(v(fx + 0.5, -2.0, fz - 1.5), Motion::Slide { axis: 4, far: 5.0, every: 46.0, rest: 0.2, late: 0.0 }, b);
-    k.fill((cx, 7, cz - 4), (cx, 7, cz), DARK_LOG);
+    k.mover(v(fx + 0.5, -1.0, fz - 2.5), Motion::Slide { axis: 4, far: 5.0, every: 46.0, rest: 0.2, late: 0.0 }, b);
     // ---- the door, low, so that the cold does not see it
-    for z in 0..=cz - 6 {
+    for z in 0..=cz - 8 {
         for x in cx - 1..=cx + 1 {
             for y in 1..=3 {
-                if z > 1 {
-                    k.put(x, y, z, if x == cx && y < 3 { AIR } else if z == 2 { DARK_LOG } else { THATCH });
+                if z > 0 {
+                    k.put(x, y, z, if x == cx && y < 3 { AIR } else if z == 1 { DARK_LOG } else { THATCH });
                 }
             }
             k.put(x, 0, z, COBBLE);
         }
     }
-    k.fill((cx - 2, 4, 2), (cx + 2, 4, 4), st(THATCH, shape::SLAB));
-    k.fill((cx, 1, cz - 7), (cx, 2, cz - 5), AIR);
-    k.door(cx, 1, 2, N, DOOR_PLANK);
-    k.put(cx + 2, 3, 1, st(PAPER_LANTERN, 1));
-    k.put(cx + 2, 4, 1, st(DARK_LOG, shape::BEAM_Z));
-    for (x, y, z) in [(cx - 4, 5, cz - 3), (cx + 4, 5, cz + 3), (cx + 5, -4, cz), (cx - 4, -8, cz - 3)] {
-        if k.free(x, y, z) {
-            k.put(x, y, z, st(PAPER_LANTERN, 1));
-        }
+    k.fill((cx - 2, 4, 1), (cx + 2, 4, 3), st(THATCH, shape::SLAB));
+    k.fill((cx - 1, 1, cz - 8), (cx + 1, 3, cz - 7), AIR);
+    k.door(cx, 1, 1, N, DOOR_PLANK);
+    k.put(cx + 2, 3, 0, st(PAPER_LANTERN, 1));
+    k.put(cx + 2, 4, 0, st(DARK_LOG, shape::BEAM_Z));
+    for (x, z) in [(cx - 5, cz - 5), (cx + 5, cz + 5), (cx + 5, cz - 5), (cx - 5, cz + 5)] {
+        k.soft(x, 5, z, st(PAPER_LANTERN, 1));
     }
-    k.bench(ST_REGISTER, cx - 5, 1, cz - 1, E);
-    k.prop(p::HOOK, fx + 5.6, 3.4, fz + 1.0, 1.0);
-    k.prop(p::BARROW, fx - 5.2, 1.0, 1.6, 0.8);
-    k.prop(p::SACK, fx + 5.4, 1.0, fz + 2.8, 0.0);
-    k.place("coldroom", (cx - 3, cz - 4, cx + 3, cz - 2), -deep + 1);
-    k.place("store", (cx - 6, cz - 2, cx - 5, cz + 3), 1);
+    for (x, y, z) in [(cx + 5, -3, cz + 3), (cx - 5, -7, cz - 3), (cx + 1, -7, cz - 4)] {
+        k.soft(x, y, z, st(PAPER_LANTERN, 1));
+    }
+    k.bench(ST_REGISTER, cx - 7, 1, cz + 2, E);
+    k.prop(p::CRATE_S, fx - 6.4, 1.0, fz + 4.0, 0.2);
+    k.prop(p::HOOK, fx + 7.6, 3.4, fz + 1.0, 1.0);
+    k.prop(p::SACK, fx + 7.8, 1.0, fz + 2.8, 0.0);
+    k.prop(p::BENCH, fx + 7.6, 1.0, fz - 1.6, 3.0);
+    k.prop(p::BARROW, fx - 6.4, 1.0, 1.8, 0.8);
+    k.place("coldroom", (cx - 3, cz - 5, cx + 3, cz - 2), -deep + 1);
+    k.place("store", (cx - 8, cz - 4, cx - 6, cz + 4), 1);
     k.entry(cx, 0);
-    k.far([cx - 8, 0, cz - 8], [cx + 9, 15, cz + 9], 0.95, THATCH, THATCH, false);
+    k.far([cx - 10, 0, cz - 10], [cx + 11, 18, cz + 11], 0.95, THATCH, THATCH, false);
 }
 
 /// A doll of wood, taller than those who bring them would like: body, face, hair. Where its feet are.
