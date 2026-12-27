@@ -1090,6 +1090,9 @@ impl Society {
         if owner > PLAYER {
             let o = self.p(owner);
             if !o.alive() {
+                if self.left_it_its_papers(owner, id) {
+                    return;
+                }
                 let heir = self.heir_of(owner);
                 self.falls_to(id, heir);
             } else if o.town != town && o.role != Role::Stock && o.home.is_some() && !self.is_away(owner) && !self.live.contains(&id) {

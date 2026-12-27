@@ -2,7 +2,8 @@
 
 **Code:** the one door to it, `clockwork::regard` in `life/clockwork.rs`; how far one of them is somebody to a person, and how an opinion goes round, `life/regard.rs`; how far it makes the hair stand up on
 their neck, what the years do, and who misses one, `life/outlook.rs`; what the sight of one does, and whether it is company, `life/beheld.rs`; what one hears of them, `life/tread.rs`; what one of them notices of
-people, `life/mindful.rs`; what somebody has been through with them, for whoever has to put it into words, `life/dealings.rs`; whose it is, and who says so, `life/whose.rs`; one that is with the watch, `life/custody.rs` (both under [the law](law.md)); a head or an arm that is held out to them, `life/shown.rs`; the board, the paper, the walls and the
+people, `life/mindful.rs`; what somebody has been through with them, for whoever has to put it into words, `life/dealings.rs`; whose it is, and who says so, `life/whose.rs`; one that is with the watch, `life/custody.rs` (both under [the law](law.md)); a head or an arm that is held out to them, `life/shown.rs`; on whose say-so it does what,
+and what they tell it, `life/sayso.rs`; what becomes of it at their hands, `life/theirs.rs`, and the same for a mind with a language model behind it, `llm/theirs.rs`; the board, the paper, the walls and the
 council, `life/petition.rs`.
 **Seen in the game:** whoever says good night to the one at the desk, and whoever hangs their coat on it. A street that has gone quiet about them since one of them struck a man outside the bakery. A child who asks
 where she is.
@@ -136,6 +137,34 @@ it is nothing new; and because everybody asks the same function it is the same s
 `sore` is how far it galls somebody that one of them has work: altogether, if it has theirs; somewhat, if they have none and it does what they used to do; and nobody else. So nobody says that one took their job who never had it.
 What is only handed down about them, where one comes from, is `People::built` ([what is remembered](lore.md)).
 
+### On whose say-so
+
+How far somebody's word goes with one of them is one question, asked in one place (`Society::rank_with`):
+
+| `Rank::` | who | what they may say |
+|---|---|---|
+| `Papers` | whoever has the papers; whoever keeps the shop that has them | anything, its papers included |
+| `House` | whom they are married to, whoever of the family lives there; whoever works for the place that has it | where it goes, and whether it is on |
+| `Work` | whoever stands at the same counter with it; a child of the house | what there is to do there |
+
+`has_the_say` is anybody at all of those; `Stage::heeds` weighs the governor by it, and what the android makes of them on top (`minds`). What there is to tell one, besides a job about the house, is an `Order`: come along, wait there, go home, off, on,
+fill up, there is nothing in the larder, take a word to somebody. There is one door for it (`Stage::gives_word`), and everybody goes through that one: whoever has a language model for a mind and whoever has not. So what the
+street sees of it, what the two of them remember and what it does to them is never written twice.
+
+**Nobody is made to give an order.** `would_have` weighs, for somebody who has one before them, what there is about it at this moment: the lamps at its neck are yellow; it is midnight and here it stands in the road; the larder is bare; they
+have not seen their brother for a week; the child is afraid of it; they cannot sleep with that looking at the wall. How much any of that is goes by `regard`, by `Manner` and by the hour. Then they go up to it and say so, or put a hand to the back of its
+neck (`Step::Tells`). When they go to bed they may put it out (`puts_it_out`), and when they come down they put it on (`puts_it_on`), or leave it for another day; when they go out it may go along (`takes_it_along`), three steps behind, and wait
+outside where it is not wanted (`keeps_it_out`). Out of sight `sees_to_theirs` comes to the same.
+
+**What it has been told it goes by** (`Person::told`, saved; nobody else has one) until it is done or can no longer be meant. One that has been told to wait stands there for as long as its governor has it do so (`waits_for`): with a loose one that is an hour,
+and with a tight one it is standing there in the morning. Whether anybody comes back for it is a matter of who they are (`thinks_of_it`).
+
+**It may say no.** Some things are harder to say yes to than others (`goes_against`): the switch most of all, for one that is afraid of the dark, and more so if somebody once left it like that for a month. When it says no it steps back out of reach,
+and that is a `Deed::Balked`: whoever was told no remembers it, trusts it a little less and is a little afraid of it, or is not; and tells somebody. The cruel ones do not leave it at that.
+
+With a model behind them people have four tools for it (`llm::theirs::kit`), and have them only while one of those is before them or they have the papers for one: `tell_android`, `switch_android`, `take_up_head`, `settle_android`. With none about
+the list and the prompt are to the letter what they were.
+
 ### A head held out, or an arm
 
 Whoever is spoken to while the player has somebody's head in both hands sees that first (`Parley::at_the_sight` in `life/shown.rs`). How they come to know it (`Ken`) decides what they say: it is theirs, it is about the same house, they
@@ -195,6 +224,6 @@ a little less of a fright with a voice to it.
 
 ## Tests
 
-`cargo test -p bloom_core -- life::outlook life::regard life::beheld life::tread life::mindful`.
+`cargo test -p bloom_core -- life::outlook life::regard life::beheld life::tread life::mindful life::sayso life::theirs llm::theirs`.
 
 To read what three towns come to make of them, week by week, when nothing in particular happens: `cargo test -p bloom_core -- --ignored --nocapture what_becomes_of_an_opinion`, with `DAYS=112` for longer.

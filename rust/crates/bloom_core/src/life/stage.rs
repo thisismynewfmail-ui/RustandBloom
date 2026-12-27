@@ -238,6 +238,8 @@ pub enum Msg {
     ChatEnd,
     Say { from: Id, topic: Topic, secs: f32 },
     Words { from: Id, text: String },
+    /// the same, so many seconds from now: one lets people finish
+    Later { from: Id, text: String, secs: f32 },
     Felt(Felt),
     Look { at: Vec3, who: Id, pull: f32 },
     /// somebody has come to report something
@@ -619,6 +621,7 @@ impl Stage {
             match m {
                 // what is said back is said a breath later
                 Msg::Say { from, topic, secs } if secs > dt => self.mail.push((to, Msg::Say { from, topic, secs: secs - dt })),
+                Msg::Later { from, text, secs } if secs > dt => self.mail.push((to, Msg::Later { from, text, secs: secs - dt })),
                 m => self.deliver(to, m),
             }
         }

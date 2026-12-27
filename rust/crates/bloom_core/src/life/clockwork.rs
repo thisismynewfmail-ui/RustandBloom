@@ -401,6 +401,8 @@ pub struct Case<'a> {
     how: Option<Past>,
     why: &'static str,
     lean: u8,
+    /// somebody has put it as a question, and is waiting
+    asked: bool,
     nature: Arc<Pheno>,
     now: f64,
 }
@@ -462,8 +464,13 @@ impl<'a> Case<'a> {
         let (dark_h, longest) = darks(d, me.gist());
         Some(Case {
             s, me, d, you, b, class: d.class(), talk, perch: perch(me), seat, like: t.like, trust: t.trust, known: if b == PLAYER { t.known.max(0.0) } else { t.known }, fear: t.fear,
-            dark_h, longest, away: d.away, limb: there.or(how.and_then(|p| p.limb)), how, why: "", lean: 0, nature: me.nature(), now,
+            dark_h, longest, away: d.away, limb: there.or(how.and_then(|p| p.limb)), how, why: "", lean: 0, asked: false, nature: me.nature(), now,
         })
+    }
+    /// The same, for somebody who has just been asked.
+    pub(super) fn asked(mut self) -> Case<'a> {
+        self.asked = true;
+        self
     }
     /// The same, for somebody who has just been given a reason (`coax`): what weighs most, and whether it is coming round.
     pub(super) fn because(mut self, why: &'static str, lean: u8) -> Case<'a> {
@@ -1186,8 +1193,8 @@ pub(super) fn said_but(m: &Case, k: Cog, heard: &mut Vec<u32>, r: &mut Rng) -> S
             p.v.extend(v.into_iter().map(|l| (w, l)));
         }
     }
-    if m.class == Class::Labor && k.chat() && m.gist().is_some_and(|g| m.now - g.spoke < HOUR) {
-        // it has said its piece for this hour
+    if m.class == Class::Labor && k.chat() && m.gist().is_some_and(|g| m.now - g.spoke < HOUR) && !(m.asked && r.chance(0.5)) {
+        // it has said its piece for this hour: a word will do, and to a question it is mostly the right one
         p = Pool { v: cogs::grunts(k).iter().map(|l| (1.0, *l)).collect() };
     }
     let key = |l: &str| l.bytes().fold(0x811C_9DC5u32, |h, c| (h ^ c as u32).wrapping_mul(0x0100_0193));

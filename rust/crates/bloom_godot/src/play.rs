@@ -537,7 +537,8 @@ impl BloomWorld {
         let [well, some, none] = s.schooling(id).map(|v| PackedStringArray::from(v.into_iter().map(GString::from).collect::<Vec<_>>()));
         let sore: VarArray = s.troubles(id).iter().map(|(k, d)| vdict! { "text" => s.trouble(id, d).as_str(), "v" => *k }.to_variant()).collect();
         let arms = vdict! { "well" => &well, "some" => &some, "none" => &none, "sore" => &sore, "wish" => s.longing(id).unwrap_or_default().as_str(), "own" => p.bag.iter().filter(|x| x.arms().is_some_and(|p| !p.class.is_tool())).map(|x| x.said()).collect::<Vec<_>>().join(", ").as_str() };
-        let story = folk::story(p, &s.land, &s.people, clock);
+        // (and what they make of those who were made, if they have ever had to do with one)
+        let story = [folk::story(p, &s.land, &s.people, clock), s.makes_of_them(id)].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ");
         let tags: PackedStringArray = p.tags.iter().map(GString::from).collect::<Vec<_>>().into();
         let hurts: PackedStringArray = p.body.describe().iter().map(GString::from).collect::<Vec<_>>().into();
         let g = p.pheno.as_ref();

@@ -87,6 +87,7 @@ pub mod space;
 pub mod spark;
 pub mod stage;
 pub mod talk;
+pub mod theirs;
 pub mod tidings;
 pub mod trade;
 pub mod tread;

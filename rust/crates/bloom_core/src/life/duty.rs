@@ -640,6 +640,10 @@ impl Society {
         let owner = self.p(id).droid.as_ref().filter(|d| d.on).map_or(0, |d| d.owner);
         if owner > PLAYER && self.p(owner).alive() && self.p(owner).adult(&self.clock) && self.p(owner).town == self.p(id).town && !self.live.contains(&owner) {
             self.lives_with(id, owner, &mut r);
+            // (and what it would ask of them, and whether somebody lies awake over it: `theirs`)
+            if self.p(id).alive() {
+                self.between_the_two(id, owner, &mut r);
+            }
         }
     }
     /// It is midnight, and there is a number to it.
@@ -1308,7 +1312,12 @@ impl Stage {
         let q = self.soc.p(a.id);
         let about = q.made() || q.adult(&self.soc.clock) && self.near(me, 7.5).any(|s| s.id != a.id && s.kind == Being::Person && self.soc.p(s.id).made());
         a.tend.bid = self.time + if about { a.rng.range(6.0, 12.0) } else { 9.0 };
-        if q.made() || !q.adult(&self.soc.clock) {
+        if q.made() {
+            // (it has them about it as well)
+            self.asks_its_people(a);
+            return;
+        }
+        if !q.adult(&self.soc.clock) {
             return;
         }
         // (one that has been switched off stands there until somebody thinks of it)
@@ -1753,7 +1762,7 @@ impl Says {
         Says::Itch(1), Says::Itch(2), Says::Itch(3), Says::Back, Says::Thread(0), Says::Thread(1), Says::Thread(2), Says::Desk, Says::Broke, Says::Where, Says::Low, Says::Empty, Says::Woken, Says::Told, Says::Cannot, Says::Tray, Says::Nurse, Says::Home,
         Says::Found, Says::Blamed, Says::Another, Says::Day, Says::Face, Says::Evening, Says::Story, Says::Page, Says::Glass, Says::Wiped, Says::Answers, Says::Stays, Says::Morning, Says::Again, Says::Done,
     ];
-    fn number(self) -> i64 {
+    pub(super) fn number(self) -> i64 {
         Says::ALL.iter().position(|s| *s == self).unwrap_or(99) as i64
     }
     /// The lines for it: a basic humanoid's, a fembot's, a nandroid's, a labour robot's, a service machine's, and a head's on
@@ -2625,7 +2634,7 @@ pub mod tests {
     fn it_does_not_want_paying() {
         let mut s = corner();
         for i in 2..s.people.len() {
-            if !s.people[i].made() { s.people[i].coins = s.people[i].coins.min(20.0) }
+            if !s.people[i].made() { (s.people[i].coins, s.people[i].stand) = (s.people[i].coins.min(20.0), 0.0) }
         }
         let servants: Vec<Id> = everyone(&s).filter(|p| p.role == Role::Servant && p.tireless() && !p.put() && p.droid.as_ref().is_some_and(|d| d.owner > PLAYER)).map(|p| p.id).collect();
         assert!(servants.len() > 5);

@@ -107,9 +107,10 @@ tools/shot.sh out.png 1600x900 -- mode=hud class=shotgun aim charge=0.6 jam lyin
 tools/shot.sh out.png 1600x900 -- mode=parts class=all            # pieces of androids; icons, lying, held and shelf are more (`studio_parts.gd`)
 tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 near=1 screen=meet
 tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 bear=nandroid:0  # somebody between one's own hands
+SHOT_FPS=20 tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 hour=3 lot=library back=-5 live work=  # one of them at its work (`studio_work.gd`)
 ```
 
-The last one starts a world, walks up to somebody and opens a screen. Other things it knows: `hour=22`,
+The last three start a world, and the first of those walks up to somebody and opens a screen. Other things they know: `hour=22`,
 `lot=tavern back=9`, `collar=1`, `capsules=4`, `creative=1`, `cell=stone`, `crouch=1`, `give=rope:3,pistol` (into the
 bag), `arm=rifle:cinderlock:3:7` (a weapon in the bag, by its sort, maker, grade and number), `lay=8` (as many of all sorts
 on the ground), `slot=2` (the third on the belt: they are counted from nought), `tweak=relief:0,wanted:60,coins:120` (how one is),

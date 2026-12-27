@@ -25,6 +25,8 @@ have round them). Strangers weigh most; those they love, hardly at all.
   often, and they go where there were people last time.
 * **Not clumping:** `give_room` steps away from an elbow in the ribs; `mixed` does the same sums
   for people out of sight.
+* **Those who were made** are company to whoever thinks of them as somebody, somebody too near for whoever they make uneasy, and furniture to
+  the rest (`counts_as`, [what people make of androids](androids-and-people.md)). They tire of nobody themselves.
 
 A gothic fifteen-year-old has had enough of a room full of strangers in well under an hour. The
 life of the party lasts a whole evening, and is calling out of the window after a day alone.

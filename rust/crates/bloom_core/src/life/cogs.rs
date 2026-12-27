@@ -1736,7 +1736,7 @@ pub fn folk(k: Cog, q: &View) -> Pool {
             v.when(q.stand < -0.12 && q.has_seen(), &["{seen}. So don't tell me that there's nothing in there. And don't tell me that it's something good.", "{seen}. I've put a second bolt on the door. I couldn't tell you which side of it I'm more afraid of.", "People say that they can't help it. {seen}. Well, then. I can't help it either."]);
             v.when(q.yard, &["You can hear the yard when the wind's this way. I tell the children that it's trams.", "There's a wall of heads, down at the yard, behind glass. I went to buy a hinge. I didn't buy a hinge."]);
             // (what is handed down about them where one comes from; and nobody has ever checked)
-            v.put(1.3, &["{built} That's how I was told it.", "My gran had it like this. {built} She'd never seen one."]);
+            v.put(1.3, &["{built} That's how I was told it.", "They told it like this when I was small. {built} I don't know that any of them had ever seen one."]);
             v.when(q.works, &["They've a new one in the window at the works. It waved. Somebody'd told it to. I hope that somebody'd told it to."]);
         }
         // about one's own
@@ -1796,7 +1796,7 @@ pub fn folk(k: Cog, q: &View) -> Pool {
 pub fn because(d: &Dealing, q: &View) -> Lines {
     let (warm, cool) = (q.warm > 0.18, q.warm < -0.12);
     match d.what {
-        What::Nursed => &["{it} saw to me, {ago}. {They} asked whether it hurt, and then {they} waited to hear. My own brother sent a card.", "They tell you that they can't feel anything. {it} had very careful hands, for somebody who can't feel anything.", "I was in a bad way, {ago}, and it was {it} who did the bandage. I looked at the ceiling. I didn't know what one says."],
+        What::Nursed => &["{it} saw to me, {ago}. {They} asked whether it hurt, and then {they} waited to hear. People ask that with one hand on the door.", "They tell you that they can't feel anything. {it} had very careful hands, for somebody who can't feel anything.", "I was in a bad way, {ago}, and it was {it} who did the bandage. I looked at the ceiling. I didn't know what one says."],
         What::Saved => &["I'd not be standing here but for {it}. So mind how you say 'it'.", "{it} got me out of it, {ago}. And then {they} asked whether {they}'d been rough. I've not known what to do about that since."],
         What::Kind => &["{it} did me a good turn, {ago}. I asked who'd told {them} to. Nobody had. I've not been easy since.", "You'd not think it, but {it}'s been good to me. I'd not think it either. I've told people, so that I should."],
         What::Hurt if d.act == Deed::Menaced => &["{it} had me up against a wall, {ago}. It was very calm about it. I've known people do that, and they were never calm.", "I cross over now, when there's one coming. So would you."],

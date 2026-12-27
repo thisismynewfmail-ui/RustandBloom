@@ -186,6 +186,43 @@ impl Society {
         self.p_mut(who).remember(m);
     }
 
+    /// What somebody makes of them all, as a neighbour would tell it, and what there is behind it. Nothing, for whoever has never had to do with one. (It
+    /// stands with whatever else there is to tell of them: `folk::story`.)
+    pub fn makes_of_them(&self, who: Id) -> String {
+        let q = self.p(who);
+        if q.made() || q.stand.abs() < 0.05 && q.outlook.is_none() {
+            return String::new();
+        }
+        let (warm, uneasy) = regard(self, who, None);
+        let what = match () {
+            _ if warm > 0.35 => "An android is somebody to them",
+            _ if warm > 0.08 => "An android is more to them than they would say",
+            _ if warm > -0.15 => "They have never asked themselves whether there is anybody in an android",
+            _ => "To them an android is a thing that talks",
+        };
+        let hair = match () {
+            _ if uneasy > 0.50 => ", and it makes the hair stand up on their neck",
+            _ if uneasy > 0.25 => ", and they would sooner not have one behind them",
+            _ => "",
+        };
+        let before = match q.stand {
+            x if x > 0.2 => " They did not always think so well of them.",
+            x if x < -0.2 => " They thought better of them once.",
+            _ => "",
+        };
+        let mut o = format!("{what}{hair}.{before}");
+        if let Some(l) = &q.outlook {
+            let mut v: Vec<&str> = l.with.iter().take(3).map(|i| self.p(*i).given.as_str()).collect();
+            if let Some(last) = v.pop() {
+                o += &if v.is_empty() { format!(" {last} is about them every day.") } else { format!(" {} and {last} are about them every day.", v.join(", ")) };
+            }
+            if l.reared != 0 {
+                o += &format!(" {} was about the house when they were small.", self.p(l.reared).given);
+            }
+        }
+        o
+    }
+
     // ------------------------------------------------------------- the years
 
     /// One more day of it, for everybody in a place who has one of them behind the same door, or works where one works; and for whoever had
@@ -794,9 +831,11 @@ mod tests {
         let (mut used, mut reared, mut away) = (0, 0, 0);
         for p in s.people.iter().skip(2).filter(|p| p.alive() && !p.made()) {
             if ties(p) == 0 {
-                assert!(p.stand == 0.0 && p.outlook.is_none(), "{} has never seen one", p.name());
+                assert!(p.stand == 0.0 && p.outlook.is_none() && s.makes_of_them(p.id).is_empty(), "{} has never seen one", p.name());
             }
             let Some(o) = &p.outlook else { continue };
+            let told = s.makes_of_them(p.id);
+            assert!(told.ends_with('.') && !told.contains("  ") && !told.contains(" ,") && !told.contains(".."), "{told}");
             used += (o.uneasy < -0.05) as usize;
             if o.reared != 0 {
                 reared += 1;

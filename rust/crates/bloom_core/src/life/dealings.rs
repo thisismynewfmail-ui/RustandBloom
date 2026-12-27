@@ -176,8 +176,9 @@ pub fn with(s: &Society, who: Id, it: Option<Id>) -> Vec<Dealing> {
         }
     }
     v.sort_by(|a, b| b.weight.abs().total_cmp(&a.weight.abs()));
-    let mut told: Vec<(What, Id)> = vec![];
-    v.retain(|d| { let k = (d.what, d.it); !told.contains(&k) && { told.push(k); true } });
+    // (the same thing is not told twice; but who it was that did it is not the same thing)
+    let mut told: Vec<(What, Id, Id)> = vec![];
+    v.retain(|d| { let k = (d.what, d.it, if matches!(d.what, What::Seen | What::Cared | What::Harm | What::Good) { d.other } else { 0 }); !told.contains(&k) && { told.push(k); true } });
     v.truncate(14);
     v
 }
@@ -685,6 +686,10 @@ pub mod tests {
         assert!(t.contains("And about the house, built and not born") && t.contains("has no left arm") && !t.contains("Between you and"), "{t}");
         // and before them, behind somebody else, it is a good deal more
         st.put_here(it, Vec3::new(7.0, 64.0, 5.0));
+        for i in [v[0], it] {
+            let at = st.get(i).expect("there").pos;
+            st.soc.p_mut(i).at = at.into();
+        }
         st.soc.p_mut(it).follows = PLAYER;
         st.glance_for_test();
         let t = told(&st, v[0]);

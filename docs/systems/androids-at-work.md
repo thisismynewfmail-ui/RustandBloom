@@ -63,8 +63,8 @@ What is answered is answered when the other has finished (`Tend::owes`).
 ### Sent
 
 `Stage::one_to_send` is asked for whatever the player looks at: is there one of theirs at hand, or one that is with them, and is there a line of the table for that thing and those hands (`job_for`)? Then there is one more key for it,
-*Have it seen to*. `sends_somebody` puts that one job into its hand and `Step::See` in front of its plan; it says yes, does it, and is coming along again, or waiting where it had been told to wait. What it thinks of whoever sends it
-is asked first (`heeds`): there are those who have heard you, and stay where they are.
+*Have it seen to*. `sends_somebody` puts that one job into its hand and `Step::See` in front of its plan; it says yes, does it, says so when it is done or cannot be done (`Says::Done`, `Says::Cannot`), and is coming along again, or waiting
+where it had been told to wait. What it thinks of whoever sends it is asked first (`heeds`): there are those who have heard you, and stay where they are.
 
 ### What it is out for
 
@@ -124,5 +124,5 @@ seen and unseen; a cell that runs out; a gutter at night; sixty nights with a ki
 
 How many of them there are is `life::made`: `a_town_of_people_with_androids_in_it` adds up whoever goes about, whoever looks out of a lamp and whoever stands in a window, and sixty days later there are to be about as many.
 
-A look at it: `tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 hour=3 lot=library back=-5 live bare=1 work=book` waits until somebody has a book in her hand and stands in front of her
-(`godot/scripts/studio_work.gd`); with `work=` alone it takes whoever there is, and prints what everybody in sight is doing.
+A look at it: `SHOT_FPS=20 tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 hour=3 lot=library back=-5 live bare=1 work=book` waits until somebody has a book in her hand and stands in front of
+her (`godot/scripts/studio_work.gd`); with `work=` alone it takes whoever there is, and prints what everybody in sight is doing. `SHOT_FPS` makes it a matter of so many steps and not of how fast the machine can draw.

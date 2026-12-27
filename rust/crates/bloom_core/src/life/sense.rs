@@ -683,7 +683,7 @@ impl Stage {
                     a.focus = Focus { at: a.eye(), who: from, pull: 1.0, until: self.time + 2.0 };
                 }
             }
-            Msg::Words { from, text } => {
+            Msg::Words { from, text } | Msg::Later { from, text, .. } => {
                 if a.react.is_none() {
                     self.speak(&mut a, from, text, 0.5);
                     a.focus = Focus { at: a.eye(), who: from, pull: 1.0, until: self.time + 2.0 };

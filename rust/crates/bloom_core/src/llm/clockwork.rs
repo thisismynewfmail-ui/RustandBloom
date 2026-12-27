@@ -116,6 +116,7 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
         let job = if q.role == Role::None { "You have no work, and you were made to have some.".to_string() } else { format!("You are {}{work}, because that is what you are for.", an(q.role.title())) };
         o.say(0, format!(" {job}"));
         o.say(1, format!(" {}", duty(&m)));
+        o.say(1, super::theirs::on_whose_word(s, id));
         let day = s.so_far_today(id);
         if !day.is_empty() {
             o.say(2, format!(" What you have done since midnight, and you have counted: {day}"));
@@ -313,12 +314,14 @@ pub fn seen(s: &Society, x: Id) -> String {
 }
 /// How one of them is that is somebody's own, as they would know it: what is not there, what is giving out, whether anybody is in, and how it
 /// seems to be taking it, for whoever knows it well enough to tell.
-fn state(s: &Society, who: Id, x: Id) -> String {
+fn state(s: &Society, who: Id, x: Id, here: bool) -> String {
     let q = s.p(x);
     let Some(d) = &q.droid else { return String::new() };
     let [they, _, their, _] = q.spoken_of();
     let mut v: Vec<String> = vec![];
-    if d.torso.is_none() {
+    if here {
+        // (what is not there anybody can see, and has been told)
+    } else if d.torso.is_none() {
         v.push(format!("{they} is only a head"));
     } else {
         let gone: Vec<String> = d.lacks().map(|l| l.name().to_string()).collect();
@@ -348,7 +351,11 @@ pub fn between(s: &Society, id: Id, near: &[Id], out: &mut Brief) {
         }
     }
     for x in near.iter().copied().filter(|x| s.p(*x).made()) {
-        let v: Vec<String> = all.iter().filter(|d| d.it == x && !matches!(d.what, What::Fond | What::Sour)).take(3).map(|d| d.put(s, id)).collect();
+        let v: Vec<String> = all.iter().filter(|d| d.it == x && !matches!(d.what, What::Fond | What::Sour)).take(3).map(|d| match d.what {
+            // (whose it is has been told as well)
+            What::Own => format!("you have had {} for {}", s.p(x).spoken_of()[1], span(&s.clock, (s.clock.t - d.when).max(DAY))),
+            _ => d.put(s, id),
+        }).collect();
         let tie = q.tie(x).filter(|t| t.known > 0.06);
         if v.is_empty() && tie.is_none() {
             continue;
@@ -357,7 +364,7 @@ pub fn between(s: &Society, id: Id, near: &[Id], out: &mut Brief) {
         o += &if v.is_empty() { "you know one another by sight".to_string() } else { v.join("; ") };
         if let Some(t) = tie { o += &format!("; as for what you feel, {}", prompt::feeling(t).replace("them", s.p(x).spoken_of()[1])) }
         if all.iter().any(|d| d.it == x && matches!(d.what, What::Own | What::Roof)) {
-            let st = state(s, id, x);
+            let st = state(s, id, x, true);
             if !st.is_empty() { o += &format!("; {st}") }
         }
         out.say(if told == 0 { 1 } else { 3 }, o + ".");
@@ -374,10 +381,13 @@ pub fn between(s: &Society, id: Id, near: &[Id], out: &mut Brief) {
     }
 }
 /// Those who are about somebody's house, who were built: where each of them is, and how. Goes after their family.
-pub fn household(s: &Society, id: Id) -> String {
-    let v: Vec<String> = dealings::with(s, id, None).iter().filter(|d| matches!(d.what, What::Own | What::Roof)).take(3).map(|d| {
+pub fn household(st: &Stage, id: Id) -> String {
+    let s = &st.soc;
+    // (whoever is here has been spoken of)
+    let here = |x: Id| st.get(id).zip(st.get(x)).is_some_and(|(a, b)| (a.pos - b.pos).length() < 7.0);
+    let v: Vec<String> = dealings::with(s, id, None).iter().filter(|d| matches!(d.what, What::Own | What::Roof) && !here(d.it)).take(3).map(|d| {
         let x = s.p(d.it);
-        let (st, whose) = (state(s, id, d.it), if d.what == What::Own { "yours".to_string() } else if d.other != 0 { format!("{}'s", s.p(d.other).given) } else { "the house's".into() });
+        let (st, whose) = (state(s, id, d.it, false), if d.what == What::Own { "yours".to_string() } else if d.other != 0 { format!("{}'s", s.p(d.other).given) } else { "the house's".into() });
         let away = dealings::gone_with(s, d.it).is_some() && dealings::with(s, id, Some(d.it)).iter().any(|d| d.what == What::Gone);
         format!("{}, {}, {whose}, {}{}", x.given, an(x.sort()), if away { "who is not where they ought to be".to_string() } else { s.status(d.it) }, if st.is_empty() { String::new() } else { format!(" ({st})") })
     }).collect();
@@ -425,7 +435,8 @@ pub fn view(s: &Society, id: Id, x: Id) -> String {
     if let Some(m) = because(s, id).filter(|_| q.stand.abs() > 0.12) {
         o += &format!(" You think {} of them than you used to, and it began with this: {}.", if q.stand > 0.0 { "better" } else { "worse" }, s.tell_as(m, id).trim_end_matches('.'));
     }
-    o
+    // (how far their word goes with it, and whose word it is going by just now)
+    o + &super::theirs::say_in_it(s, id, x)
 }
 /// What it is called by somebody else, so that a mind knows what it has before it.
 pub fn called(s: &Society, who: Id, known: bool) -> Option<String> {

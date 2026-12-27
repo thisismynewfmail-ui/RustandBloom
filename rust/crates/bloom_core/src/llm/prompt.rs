@@ -316,7 +316,7 @@ pub fn known(st: &Stage, id: Id, o: &mut Brief) {
     if !fam.is_empty() {
         o.say(2, format!("\nYour family: {}.", fam.join("; ")));
     }
-    o.say(3, clockwork::household(s, id));
+    o.say(3, clockwork::household(st, id));
     // ---- what day it is going to be
     if let Some((k, f)) = (0..7).find_map(|k| Some((k, s.feast_at(q.town, (s.clock.day() as f64 + k as f64 + 0.5) * crate::time::DAY)?))) {
         o.say(3, format!("\n{} it is {}. What one says of it: {}", match k { 0 => "Today".to_string(), 1 => "Tomorrow".into(), k => format!("In {k} days") }, f.name, f.says));

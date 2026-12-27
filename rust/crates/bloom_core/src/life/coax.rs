@@ -466,7 +466,7 @@ impl Parley {
         };
         let mood = |s: &mut Society, f: &str, x: f32| s.p_mut(id).mood.add(f, x);
         let heard = std::cell::RefCell::new(std::mem::take(&mut self.coax.heard));
-        let of = |s: &Society, k: Cog, seat: Option<Seat>, r: &mut Rng| Case::new(s, id, PLAYER, seat).map_or("...".into(), |m| said_but(&m, k, &mut heard.borrow_mut(), r));
+        let of = |s: &Society, k: Cog, seat: Option<Seat>, r: &mut Rng| Case::new(s, id, PLAYER, seat).map_or("...".into(), |m| said_but(&m.asked(), k, &mut heard.borrow_mut(), r));
         // somebody whom it does not trust an inch is told nothing about itself
         let shut = s.p(id).tie(PLAYER).is_some_and(|t| t.trust < -0.35);
         let text = match ask {

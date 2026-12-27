@@ -4,6 +4,7 @@
 use super::clockwork;
 use super::iron;
 use super::prompt;
+use super::theirs;
 use super::wire::{self, Call, Tool};
 use crate::civ::arch::ARCHES;
 use crate::life::beast;
@@ -119,10 +120,15 @@ const SPARE_MADE: [&str; 32] = [
     "hire", "self_check", "look", "write", "hum", "give_part", "about",
 ];
 
+/// And for whoever was born and has one of those before them, or has one: the four that are about it (`theirs`) come among the rest where they are of use.
+const SPARE_THEIRS: [&str; 25] = [
+    "remember", "feel", "regard", "end_talk", "say", "go", "give", "open_shop", "tell_android", "switch_android", "offer", "pay", "follow", "stay_behind", "attack", "stand_down", "flee", "take_up_head", "take_work", "call_watch", "settle_android", "recall", "hire", "look", "write",
+];
+
 /// As many of the tools as can be told of in so many letters.
 pub fn handy(mut v: Vec<&'static Tool>, most: usize) -> Vec<&'static Tool> {
     // (whoever can go over themselves part by part was put together)
-    let spare: &[&str] = if v.iter().any(|t| t.name == clockwork::CHECK.name) { &SPARE_MADE } else { &SPARE };
+    let spare: &[&str] = if v.iter().any(|t| t.name == clockwork::CHECK.name) { &SPARE_MADE } else if v.iter().any(|t| theirs::NAMES.contains(&t.name)) { &SPARE_THEIRS } else { &SPARE };
     let rank = |t: &Tool| spare.iter().position(|n| *n == t.name).unwrap_or(spare.len());
     while v.len() > 8 && v.iter().map(|t| t.size()).sum::<usize>() > most {
         let i = (0..v.len()).max_by_key(|i| (rank(v[*i]), *i)).unwrap_or(0);
@@ -183,13 +189,15 @@ pub fn kit(st: &Stage, who: Id, you: bool, whole: bool) -> Vec<&'static Tool> {
     if matches!(q.role, Role::Mayor | Role::Ruler | Role::Builder) {
         v.push(&RAISE);
     }
+    // (and what there is to do about one of those who were made, for whoever has one before them or has the papers for one: nobody else)
+    v.extend(theirs::kit(st, who));
     v
 }
 
 pub(super) fn text<'a>(c: &'a Call, k: &str) -> &'a str {
     c.args[k].as_str().unwrap_or("").trim()
 }
-fn num(c: &Call, k: &str) -> Option<f32> {
+pub(super) fn num(c: &Call, k: &str) -> Option<f32> {
     // small models send numbers in quotes
     c.args[k].as_f64().map(|v| v as f32).or_else(|| c.args[k].as_str().and_then(|s| s.trim().parse().ok())).filter(|v| v.is_finite())
 }
@@ -382,6 +390,10 @@ impl Stage {
         let clock = self.soc.clock;
         // (those who were made can do other things, and some of these they cannot)
         if let Some(o) = clockwork::act(self, who, c, &mut talk) {
+            return o;
+        }
+        // (and those who were born can do something about them)
+        if let Some(o) = theirs::act(self, who, c, &mut talk) {
             return o;
         }
         let grown = |st: &Stage, i: Id| st.soc.p(i).adult(&clock);

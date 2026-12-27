@@ -37,11 +37,13 @@ Where one has been put, since when and by whom is written down by whoever does i
 
 In one conversation it does not say the same thing twice, as long as there is anything else (`said_but`, `Coax::heard`).
 
+What was done to itself it does not tell as news that it happened to hear: `tells_of_itself` has words of each class for that (`cogs::done_to_it`), and whoever put it into the lamp that it is in is told of as just that.
+
 ### The throat
 
 `voice` is what it comes out of, whoever wrote the words: `talk::tone` sends everything there that an android says. A model may be drawn to speak in capitals, or from a long way down (`makes::Manner`). The rest is
 damage, and there are two sorts. What age and an empty cell have done is there for good (`failing`, `crackle`): a syllable sticks, a word comes twice or not at all, the end goes round again. What current or a blow on the head has
-just done comes last, and passes off (`spark::voice`, `Person::broken_up`: [hurt](androids-hurt.md)). A labour robot says one whole sentence in an hour, and grunts (`Gist::spoke`); asked something, it answers.
+just done comes last, and passes off (`spark::voice`, `Person::broken_up`: [hurt](androids-hurt.md)). A labour robot says one whole sentence in an hour (`Gist::spoke`), and after that a word, which is mostly the right one (`cogs::grunts`); asked something, it goes to the trouble of a whole one half of the time.
 
 ### What it has in mind about itself
 

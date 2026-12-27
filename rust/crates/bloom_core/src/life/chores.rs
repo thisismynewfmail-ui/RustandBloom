@@ -1586,6 +1586,7 @@ mod tests {
     use super::*;
     use crate::civ::arch::ARCHES;
     use crate::droid::{book, Droid};
+    use crate::rng::hash;
     use crate::world::props;
     use std::collections::BTreeSet;
 
@@ -1858,6 +1859,9 @@ mod tests {
             st.enact(Verb::Send, &aim(q));
             assert!(st.get(id).is_some_and(|a| a.say.is_some() && a.react.is_none() && a.chore.is_some_and(|j| ROWS[j.row as usize].name == name)), "{:?}", st.get(id).map(|a| (a.react, a.chore)));
             assert!(until(&mut st, 60.0, |st| seen_to(st, id, name) > was), "{name}: {:?}", st.get(id).map(|a| (a.pos, a.chore, a.plan.clone())));
+            // (and whoever has sent her hears of it)
+            let told = |st: &Stage| (0..2).any(|i| st.soc.said.contains(&hash(0xC065, &[id as i64, i, Says::Done.number()])));
+            assert!(until(&mut st, 3.0, told), "{name}, and not a word");
             go_on(&mut st, 1.0);
             assert!(st.get(id).is_some_and(|a| a.react == React::Follow { who: PLAYER } && a.chore.is_none() && a.hold == [0; 2]), "{:?}", st.get(id).map(|a| (a.react, a.chore, a.hold)));
         }

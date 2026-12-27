@@ -371,8 +371,8 @@ impl Society {
         }
         for w in near.into_iter().filter(|w| self.p(*w).alive()).collect::<Vec<_>>() {
             let care = self.p(w).tie(id).map_or(0.2, |t| t.like).max(0.1);
+            self.lives_through(w, unmade(by, id, town, now));
             let q = &mut self.people[w as usize];
-            q.remember(unmade(by, id, town, now));
             let t = q.tie_mut(by, now);
             (t.like, t.trust) = ((t.like - 0.7 * care).max(-1.0), (t.trust - 0.5 * care).max(-1.0));
             if q.made() {
