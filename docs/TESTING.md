@@ -26,6 +26,7 @@ that would have caught the bug you just fixed.
 | `years` | seed, days, culture | purses and stomachs steady; births about match deaths; crimes reported |
 | `floors` | seed, culture, kind | every bed and bench can be reached |
 | `lost` | seed, days, culture | none lost, or a handful in thousands; nobody who thinks they are held and is not; see [walking](systems/walking.md) |
+| `winds` | seed | how often it blows hard enough for sand to fly, country by country: a few hours in a hundred over a desert, never over a wood |
 | `ledger` | | see [saves](SAVES.md) |
 
 Four more make a picture and stop, for looking at without starting the game: `looks -- out.ppm` (every key, frame and dial of
@@ -66,7 +67,7 @@ seconds pass before the picture. `folk=10 near=0` puts somebody in front of the 
 
 Cultures are numbered 0 hearth, 1 crown, 2 metro, 3 kuro, 4 grau, 5 yuki, 6 deep, 7 salt, 8 ossu.
 
-A part of the drill at a time: `drill=map`, or several with commas (`iron`, `jar`, `words`, `things`, `gardener`, `glass`, `wheels`, `map`).
+A part of the drill at a time: `drill=map`, or several with commas (`iron`, `jar`, `words`, `things`, `gardener`, `glass`, `wheels`, `map`, `air`).
 
 ## Budgets
 

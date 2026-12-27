@@ -619,7 +619,7 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                         let deep = if cold(p.l[px(x, y, z)]) && full_opaque(nb(5)) { p.snow(x, z) } else { 0.0 };
                         if deep > 0.5 {
                             let level = ((deep - 0.5) as u16).min(4);
-                            piece(&mut out.solid, &p, &cell, at, &[0.0, 0.0, 0.0, 1.0, (level + 1) as f32 / 8.0, 1.0], [super::tex::id("snow"); 3], F_SHUFFLE, [255; 3], |k| k == 5 || k < 4 && (full_opaque(nb(k)) || id(nb(k)) == SNOW_LAYER));
+                            piece(&mut out.solid, &p, &cell, at, &[0.0, 0.0, 0.0, 1.0, (level + 1) as f32 / 8.0, 1.0], [super::tex::id("snow"); 3], F_SHUFFLE, [255; 3], |k| k == 5 || k < 4 && full_opaque(nb(k)));
                             if level >= 3 && matches!(i, SHORT_GRASS | FERN) {
                                 continue;
                             }
