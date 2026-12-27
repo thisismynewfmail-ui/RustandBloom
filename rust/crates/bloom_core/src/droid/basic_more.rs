@@ -135,13 +135,13 @@ pub fn morse_torso(k: &mut Kit) {
     // and people used to ring through it. It still knows who
     let b = Spot::on(&cut(k.s.torso(4.6), 0.0), Side::Back, 0.0, B::Chest, u);
     b.cup(k, 0.0, 0.2, [2.75, 2.60], [-0.2, 0.36], 16, Dab::ShellDark, Dab::ShellDark);
-    b.go(0.0, 0.2, 0.36).pie(k, [0.0, 0.0], [0.0, 1.05], [0.0, 360.0], 0.04, Dab::Own, col(0xF4E8C8));
+    in_colour(k, 0xE6DCC0, |k| b.go(0.0, 0.2, 0.36).pie(k, [0.0, 0.0], [0.0, 1.05], [0.0, 360.0], 0.04, Dab::ShellLight, WHITE));
+    b.go(0.0, 0.2, 0.40).text(k, &k.serial(3), 0.0, 0.0, 0.58, Dab::Black);
     for i in 0..10 {
         let a = (50.0 + 29.0 * i as f32).to_radians();
         b.go(0.0, 0.2, 0.36).pie(k, [a.sin() * 1.85, a.cos() * 1.85], [0.0, 0.42], [0.0, 360.0], 0.04, Dab::Black, WHITE);
     }
     b.go(0.0, 0.2, 0.36).slab(k, [1.75, -1.15, 0.3, 1.0], 0.0, 0.28, Dab::Joint);
-    b.text(k, &k.serial(4), 0.0, -3.6, 0.7, Dab::Trim);
 }
 
 pub fn morse_arm(k: &mut Kit) {
@@ -199,8 +199,8 @@ pub fn morse_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
 
 // ---------------------------------------------------------------- numen: the counter
 
-const NUMEN: Limbs = Limbs { up: (2.2, 8.9), low: (10.4, 18.8), corner: 0.42, swell: 0.04, end: 0.20, top: Turn::Ball(1.30, Dab::Shell), mid: Turn::Ball(1.05, Dab::Shell), works: Works::Fibre };
-const NUMEN_LEG: Limbs = Limbs { up: (1.4, 11.7), low: (13.3, 24.2), corner: 0.42, swell: 0.04, end: 0.20, top: Turn::Ball(1.75, Dab::Shell), mid: Turn::Ball(1.32, Dab::Shell), works: Works::Fibre };
+const NUMEN: Limbs = Limbs { up: (2.2, 8.9), low: (10.4, 18.8), corner: 0.42, swell: 0.04, end: 0.20, top: Turn::Ball(1.30, Dab::Shell), mid: Turn::Ball(1.05, Dab::Shell), works: Works::Clock };
+const NUMEN_LEG: Limbs = Limbs { up: (1.4, 11.7), low: (13.3, 24.2), corner: 0.42, swell: 0.04, end: 0.20, top: Turn::Ball(1.75, Dab::Shell), mid: Turn::Ball(1.32, Dab::Shell), works: Works::Clock };
 
 pub fn numen_head(k: &mut Kit) {
     let s = Skull::of(k);
@@ -248,7 +248,7 @@ pub fn numen_head(k: &mut Kit) {
 pub fn numen_torso(k: &mut Kit) {
     let u = k.k;
     if shell::open(&k.l) {
-        k.torso_frame(Works::Fibre);
+        k.torso_frame(Works::Clock);
     }
     let p = Part::Torso;
     let cut = |q: Sec, _: f32| Kit::cast(q, 0.38, 0.03);
@@ -303,7 +303,7 @@ pub fn numen_torso(k: &mut Kit) {
         k.ball(t.at(0.0, 2.0, 0.85), Vec3::splat(0.30 * u), Dab::Trim, g.w);
     }
     g.cup(k, 0.0, 0.0, [0.75, 0.6], [0.0, 1.0], 10, Dab::Shell, Dab::Trim);
-    g.go(1.9, -2.6, -0.3).text(k, &k.serial(5), 2.2, -1.2, 0.6, Dab::Second);
+    b.text(k, &k.serial(5), 0.0, -4.35, 0.62, Dab::Second);
     // a watch chain
     let h = Spot::on(&cut(k.s.torso(13.6), 0.0), Side::Front, 0.0, B::Pelvis, u);
     k.hose(&[h.at(-2.4, 0.3, 0.08), h.at(-1.5, -0.7, 0.20), h.at(-0.3, -0.8, 0.22), h.at(0.6, 0.2, 0.1)], 0.10 * u, Dab::Trim, &|_| W::one(B::Pelvis));
@@ -317,7 +317,7 @@ pub fn numen_arm(k: &mut Kit) {
     // garters for sleeves it has not got, and a cuff to keep the ink off
     k.band(&NUMEN.cut(k.s.arm(side, 6.6)), 0.12 * u, 0.62 * u, Dab::Own, W::one(up));
     k.band(&NUMEN.cut(k.s.arm(side, 18.0)), 0.16 * u, 1.0 * u, Dab::Shell, W::one(fo));
-    if k.clad.sleeve < 18 {
+    if k.clad.sleeve < 12 {
         let o = NUMEN.on(k, 14.0, Side::Out);
         for i in 0..5 { o.tile(k, [-0.72 + 0.36 * i as f32, 0.3, 0.12, 3.0], 0.03, Dab::Second) }
     }
@@ -339,7 +339,7 @@ pub fn numen_leg(k: &mut Kit) {
         // spats
         k.sole(l.foot, l.wide, 1.9 * u, Dab::Black);
         let c = Vec3::new(l.ankle.x, l.sole, 0.0);
-        k.hull(c, rx(90.0), &[[0.30 * l.foot, l.wide * 0.44, 0.95 * u, 0.0, -1.35 * u], [0.05 * l.foot, l.wide * 0.49, 1.0 * u, 0.0, -1.35 * u], [-0.22 * l.foot, l.wide * 0.50, 0.50 * u, 0.0, -1.10 * u]], 0.36, Dab::Shell, &|_| W::one(l.bones[2]));
+        k.hull(c, rx(90.0), &[[0.325 * l.foot, l.wide * 0.46, 0.95 * u, 0.0, -1.35 * u], [0.05 * l.foot, l.wide * 0.49, 1.0 * u, 0.0, -1.35 * u], [-0.22 * l.foot, l.wide * 0.50, 0.50 * u, 0.0, -1.10 * u]], 0.36, Dab::Shell, &|_| W::one(l.bones[2]));
         let o = Spot { c: c + Vec3::new(side * l.wide * 0.49, 1.3 * u, 0.0), r: Vec3::new(0.0, 0.0, -side), u: Y, w: W::one(l.bones[2]), e: u };
         for i in 0..3 { o.knob(k, side * (0.4 - 0.55 * i as f32), 0.1 * i as f32, 0.15, 0.0, 0.14, 6, Dab::Trim, Dab::Trim) }
     }
@@ -347,7 +347,7 @@ pub fn numen_leg(k: &mut Kit) {
 
 pub fn numen_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
     let t = q.t;
-    coat(c, q, seat, Stuff::Metal, (0x2F7A50, Stuff::Enamel), 0x5CFFE0, &|x: &Tx, i: Ink| {
+    coat(c, q, seat, Stuff::Enamel, (0x2F7A50, Stuff::Enamel), 0x5CFFE0, &|x: &Tx, i: Ink| {
         let (h, g) = (half(x), x.gx * 2 + x.sub[0]);
         let dark = Ink { c: t.second, s: Stuff::Enamel, ..i };
         match x.part {
@@ -497,7 +497,7 @@ pub fn quire_arm(k: &mut Kit) {
         k.hub(l.wrist - Y * 0.15 * u, Y, 0.72 * u, 0.7 * u, 10, Dab::ShellLight, Dab::ShellLight, W::one(ha));
         paint_over(k, n, Dab::ShellLight, col(0xF0ECE2));
     }
-    if k.clad.sleeve < 18 {
+    if k.clad.sleeve < 12 {
         // a forearm one can measure by
         let o = QUIRE.on(k, 14.7, Side::Out);
         for i in 0..13 {
@@ -553,6 +553,8 @@ pub fn quire_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
 
 const FRANKS: Limbs = Limbs { up: (2.4, 8.5), low: (10.7, 18.7), corner: 0.30, swell: 0.02, end: 0.24, top: Turn::Drum(1.25, 3.4), mid: Turn::Drum(1.10, 3.2), works: Works::Box };
 const FRANKS_LEG: Limbs = Limbs { up: (2.0, 11.2), low: (13.8, 23.6), corner: 0.30, swell: 0.02, end: 0.24, top: Turn::Drum(1.45, 4.3), mid: Turn::Drum(1.30, 4.0), works: Works::Box };
+/// What he goes out in.
+const OILSKIN: u32 = 0x39425C;
 /// What letters that go a long way have round the edge of them.
 const AIR: [u32; 3] = [0xB83A30, 0xEDE6D2, 0x2F5096];
 
@@ -676,9 +678,9 @@ pub fn franks_torso(k: &mut Kit) {
     }
     // to whom. There is nobody of that name, and never was
     for (i, t) in ["MR FRANKS", "NO 4", "ELSEWHERE"].iter().enumerate() {
-        f.text(k, t, -2.3, -0.3 - 0.95 * i as f32, 0.62, Dab::Second);
+        f.text(k, t, -2.75, -1.0 - 0.86 * i as f32, 0.54, Dab::Second);
     }
-    in_colour(k, 0xB83A30, |k| f.turn(11.0).text(k, "RETURN", 1.6, -2.7, 1.0, Dab::ShellLight));
+    in_colour(k, 0xB83A30, |k| f.turn(9.0).text(k, "RETURN", 1.9, -1.3, 0.92, Dab::ShellLight));
     // a strap across it, and the bag that hangs from that
     let bag = Spot::on(&cut(k.s.torso(15.4), 0.0), Side::Out, -1.0, B::Pelvis, u);
     let steps = 7;
@@ -693,11 +695,14 @@ pub fn franks_torso(k: &mut Kit) {
         let v: Vec<Vec3> = (0..=steps).map(g).collect();
         for (i, q) in v.windows(2).enumerate() {
             let w = if i < 5 { B::Chest } else { B::Pelvis };
-            k.plate((q[0] + q[1]) * 0.5, Vec3::new(0.95 * u, (q[0] - q[1]).length() * 1.06, 0.20 * u), facing(q[0] - q[1], if front { Vec3::NEG_Z } else { Vec3::Z }), Dab::Second, W::one(w));
+            k.plate((q[0] + q[1]) * 0.5, Vec3::new(0.72 * u, (q[0] - q[1]).length() * 1.06, 0.20 * u), facing(q[0] - q[1], if front { Vec3::NEG_Z } else { Vec3::Z }), Dab::Second, W::one(w));
         }
     }
-    let q = k.s.torso(0.0);
-    k.plate(Vec3::new(q.hw * 0.60, q.y + 0.10 * u, 0.0), Vec3::new(1.0 * u, 0.22 * u, (q.hf + q.hb) * 0.98), Quat::IDENTITY, Dab::Second, W::one(B::Chest));
+    let c = Vec3::new(0.0, k.s.shoulder + 0.15 * u, 0.0);
+    in_colour(k, OILSKIN, |k| k.hull(c, Quat::IDENTITY, &[[0.75 * u, 1.9 * u, 1.9 * u, 0.0, 0.1 * u], [0.35 * u, 3.0 * u, 2.6 * u, 0.0, 0.0], [-0.55 * u, 5.45 * u, 3.55 * u, 0.0, 0.0], [-1.55 * u, 6.05 * u, 3.95 * u, 0.0, 0.0], [-1.75 * u, 5.8 * u, 3.7 * u, 0.0, 0.0]], 0.34, Dab::ShellLight, &|_| W::one(B::Chest)));
+    let f0 = Spot { c: c + Vec3::new(0.0, -0.75, -3.75) * u, r: Vec3::NEG_X, u: Y, w: W::one(B::Chest), e: u };
+    k.hose(&[f0.at(-0.9, 0.3, 0.05), f0.at(-0.35, -0.12, 0.22), f0.at(0.35, -0.12, 0.22), f0.at(0.9, 0.3, 0.05)], 0.11 * u, Dab::Trim, &|_| W::one(B::Chest));
+    for x in [-1.0f32, 1.0] { f0.knob(k, x, 0.32, 0.34, -0.1, 0.20, 8, Dab::Trim, Dab::Trim) }
     bag.cake(k, [0.0, -1.0], &[[2.0, 2.1, 1.75], [1.7, 2.45, 2.1], [0.2, 2.5, 2.2], [0.0, 2.4, 2.1]], 0.20, Dab::Second);
     bag.go(0.0, 0.0, 2.0).pad(k, [0.0, -0.35, 4.6, 1.9], 0.16, 0.24, Dab::SecondDark);
     bag.go(0.0, 0.0, 2.16).well(k, [0.0, -1.3, 0.55, 0.55], 0.16, 0.12, Dab::Trim, Dab::SecondDark);
@@ -726,11 +731,17 @@ pub fn franks_torso(k: &mut Kit) {
 pub fn franks_arm(k: &mut Kit) {
     FRANKS.draw(k);
     let (l, u, side) = (k.arm(), k.k, k.side());
-    let [_, up, _, ha, ..] = l.upper;
-    k.hull(l.shoulder, Quat::IDENTITY, &[[1.72 * u, 1.0 * u, 1.1 * u, 0.0, 0.0], [1.3 * u, 1.62 * u, 1.75 * u, 0.0, 0.0], [-0.5 * u, 1.80 * u, 1.95 * u, 0.0, 0.0], [-1.1 * u, 1.66 * u, 1.8 * u, 0.0, 0.0]], 0.34, Dab::Shell, &|_| W::one(up));
-    let o = Spot { c: l.shoulder + X * side * 1.80 * u, r: Vec3::new(0.0, 0.0, -side), u: Y, w: W::one(up), e: u };
-    o.mark(k, Badge::Bird, 0.0, 0.2, 1.5, Dab::Second, Dab::Second);
-    if k.clad.sleeve < 18 {
+    let up = l.upper[1];
+    // (the wing of a cape: it goes out as it goes down, and the rain runs off the end of it)
+    let out = |y: f32, w: f32, d: f32, x: f32| [y * u, w * u, d * u, side * x * u, 0.0];
+    if k.clad.sleeve > 0 {
+        return franks_hand(k);
+    }
+    in_colour(k, OILSKIN, |k| k.hull(l.shoulder, Quat::IDENTITY, &[out(1.95, 0.9, 1.3, -0.5), out(1.35, 1.7, 2.1, -0.1), out(-0.4, 2.15, 2.6, 0.12), out(-3.3, 2.6, 3.05, 0.35), out(-3.55, 2.45, 2.9, 0.35)], 0.34, Dab::ShellLight, &|_| W::one(up)));
+    in_colour(k, 0xB83A30, |k| k.hull(l.shoulder - Y * 3.05 * u, Quat::IDENTITY, &[out(0.14, 2.62, 3.07, 0.33), out(-0.14, 2.66, 3.11, 0.34)], 0.34, Dab::ShellLight, &|_| W::one(up)));
+    let o = Spot { c: l.shoulder + Vec3::new(side * 2.52, -1.3, 0.0) * u, r: Vec3::new(0.0, 0.0, -side), u: Vec3::new(-side * 0.16, 1.0, 0.0).normalize(), w: W::one(up), e: u };
+    o.mark(k, Badge::Bird, 0.0, 0.0, 1.9, Dab::Trim, Dab::Trim);
+    if k.clad.sleeve < 12 {
         for s in [Side::Front, Side::Out, Side::Back] {
             let f = FRANKS.on(k, 17.4, s);
             edging(k, &f, [-1.05, 0.0], [1.05, 0.0], 0.55, 0.50);
@@ -738,6 +749,12 @@ pub fn franks_arm(k: &mut Kit) {
         let o = FRANKS.on(k, 13.8, Side::Out);
         stamp(k, &o, 0.0, 0.0, 1.5, if side > 0.0 { 0x3A5E92 } else { 0xA86A2E });
     }
+    franks_hand(k);
+}
+/// Brown leather, and a plate on the back of it for knocking with.
+fn franks_hand(k: &mut Kit) {
+    let (l, u) = (k.arm(), k.k);
+    let ha = l.upper[3];
     k.hub(l.wrist + Y * 0.15 * u, Y, 0.85 * u, 1.0 * u, 8, Dab::Rubber, Dab::Black, W::one(ha));
     if !k.clad.gloves {
         k.grip(l.wrist - Y * 0.25 * u, l.hand * 0.96, Dab::Second, Some(Dab::ShellDark));

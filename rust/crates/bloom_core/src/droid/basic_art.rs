@@ -134,7 +134,8 @@ pub fn a86_arm(k: &mut Kit) {
         k.arm_frame(Works::Box);
     }
     k.knuckle(l.shoulder - X * side * 0.2 * u, X, 1.30 * u, 4.5 * u, W::one(up));
-    k.rod(l.shoulder, l.wrist, 0.62 * u, Dab::JointDark, W::one(up));
+    k.rod(l.shoulder, l.elbow, 0.62 * u, Dab::JointDark, W::one(up));
+    k.rod(l.elbow, l.wrist, 0.62 * u, Dab::JointDark, W::one(fo));
     casting(k, p, (2.35, 8.05), 0.26, up, ENDS, &cut);
     k.knuckle(l.elbow, X, 1.25 * u, 4.5 * u, W::one(fo));
     casting(k, p, (11.15, 18.9), 0.26, fo, ENDS, &cut);
@@ -152,7 +153,7 @@ pub fn a86_arm(k: &mut Kit) {
             o.tint_pot(k, [0.0, 0.62 - 0.26 * i as f32, 2.1, 0.26], 0.10, col(c));
         }
     }
-    if k.clad.sleeve < 18 {
+    if k.clad.sleeve < 12 {
         let q = cut(sec(k, p, 13.6), 0.0);
         Spot::on(&q, Side::Front, side, fo, u).text(k, &k.serial(3), 0.0, 0.2, 1.10, Dab::Black);
         Spot::on(&q, Side::Out, side, fo, u).slab(k, [0.0, -2.6, 2.6, 0.22], -0.05, 0.05, Dab::ShellDark);
@@ -335,7 +336,7 @@ pub fn prompt_arm(k: &mut Kit) {
     if !k.clad.gloves {
         k.grip(l.wrist - Y * 0.30 * u, l.hand * 0.94, Dab::Second, Some(Dab::Shell));
     }
-    if k.clad.sleeve < 18 {
+    if k.clad.sleeve < 12 {
         let o = Spot::on(&cut(k.s.arm(side, 14.2), 0.0), Side::Out, side, fo, u);
         o.text(k, if side > 0.0 { "IN" } else { "OUT" }, 0.0, 0.6, 0.85, Dab::Second);
         o.bar(k, [0.0, -0.3], [0.0, -1.5], 0.20, 0.0, 0.04, Dab::Second);
@@ -403,16 +404,16 @@ pub fn proto_head(k: &mut Kit) {
         let o = s.side(side, 5.55, 5.4, 0.7);
         o.cup(k, 0.0, 0.0, [1.75, 1.45], [-0.3, 0.45], 12, Dab::Second, Dab::SecondDark);
         o.knob(k, 0.0, 0.0, 0.55, 0.4, 0.62, 8, Dab::Shell, Dab::ShellLight);
-        o.text(k, if side > 0.0 { "N3" } else { "III" }, -side * 2.9, 2.2, 1.0, Dab::Trim);
     }
     // somebody is always filming it
     let t = s.front(10.35, 3.2).lean(30.0);
     t.pad(k, [0.0, 0.1, 1.9, 0.9], 0.45, 0.2, Dab::Second);
     t.light(k, [-0.45, 0.1, 0.45, 0.4], 0.48);
     t.knob(k, 0.4, 0.1, 0.30, 0.4, 0.62, 8, Dab::Black, Dab::Glass);
-    let b = s.back(4.4, 5.75);
-    b.pad(k, [0.0, 0.0, 4.4, 3.0], 0.25, 0.24, Dab::Second);
-    b.go(0.0, 0.0, 0.25).slits(k, [0.0, 0.0, 3.2, 2.0], 4, Dab::Black);
+    let b = s.back(5.2, 6.35);
+    b.pad(k, [0.0, 0.0, 4.6, 3.6], 0.25, 0.24, Dab::Second);
+    b.go(0.0, 0.0, 0.25).text(k, "III", 0.0, 0.55, 1.3, Dab::ShellLight);
+    b.go(0.0, 0.0, 0.25).text(k, "I FELL II FELL", 0.0, -0.95, 0.40, Dab::ShellLight);
 }
 
 pub fn proto_torso(k: &mut Kit) {
@@ -487,7 +488,7 @@ pub fn proto_arm(k: &mut Kit) {
     let (l, u, side) = (k.arm(), k.k, k.side());
     let [_, up, fo, ha, ..] = l.upper;
     // a pad over the shoulder like half a loaf, and a gasket under it
-    if !gone(k, 2, 2.6, 0.45) {
+    if k.clad.sleeve == 0 && !gone(k, 2, 2.6, 0.45) {
         let c = l.shoulder + X * side * 0.15 * u;
         k.hull(c, Quat::IDENTITY, &[[2.35 * u, 1.5 * u, 1.9 * u, 0.0, 0.0], [1.75 * u, 2.45 * u, 2.7 * u, 0.0, 0.0], [-1.1 * u, 2.70 * u, 2.95 * u, 0.0, 0.0], [-1.75 * u, 2.35 * u, 2.6 * u, 0.0, 0.0]], 0.40, Dab::Shell, &|_| W::one(up));
         k.hull(c, Quat::IDENTITY, &[[-1.70 * u, 2.40 * u, 2.65 * u, 0.0, 0.0], [-2.0 * u, 2.30 * u, 2.5 * u, 0.0, 0.0]], 0.40, Dab::Second, &|_| W::one(up));
@@ -506,7 +507,7 @@ pub fn proto_arm(k: &mut Kit) {
         o.cake(k, [0.0, 0.7], &[[0.72, 1.15, 1.45], [0.42, 1.75, 2.1], [-0.3, 1.85, 2.2]], 0.62, Dab::ShellLight);
         o.go(0.0, 0.7, 0.72).tile(k, [0.0, 0.0, 1.3, 0.14], 0.03, Dab::SecondDark);
     }
-    if k.clad.sleeve < 18 {
+    if k.clad.sleeve < 12 {
         let o = PROTO.on(k, 15.4, Side::Out);
         o.slits(k, [0.0, -0.6, 1.9, 1.9], 4, Dab::SecondDark);
     }
@@ -595,7 +596,6 @@ pub fn standard_head(k: &mut Kit) {
         let o = s.side(side, 4.5, 5.2, 0.4);
         o.cup(k, 0.0, 0.0, [1.35, 1.15], [-0.2, 0.5], 10, Dab::Second, Dab::SecondDark);
         o.prism(k, &(if side > 0.0 { [[-4.4, 1.5], [0.2, -0.5], [0.4, 0.5], [-4.6, 2.5]] } else { [[-0.2, -0.5], [4.4, 1.5], [4.6, 2.5], [-0.4, 0.5]] }), 0.35, 0.80, Dab::Shell);
-        o.go(-side * 1.2, -3.1, 0.0).slits(k, [0.0, 0.0, 1.5, 1.1], 3, Dab::SecondDark);
     }
     f.go(0.0, 0.0, 1.35).cake(k, [0.0, 7.75], &[[0.62, 0.55, 0.55], [0.35, 0.95, 0.85], [-0.2, 1.0, 0.9]], 0.5, Dab::Second);
     // a jaw it cannot open
@@ -642,8 +642,8 @@ pub fn standard_torso(k: &mut Kit) {
     }
     f.prism(k, &[[-0.9, -4.0], [0.9, -4.0], [2.9, 3.1], [-2.9, 3.1]], -0.3, 0.30, Dab::Second);
     f.go(0.0, 0.0, 0.3).slits(k, [0.0, -0.4, 1.3, 3.4], 6, Dab::Black);
-    f.go(0.0, 0.0, 0.62).text(k, "HU-1", 3.55, 1.35, 0.72, Dab::Second);
-    f.go(0.0, 0.0, 0.62).text(k, &k.serial(4), -3.55, 1.35, 0.72, Dab::Second);
+    f.go(0.0, 0.0, 0.62).text(k, "HU-1", 3.65, 1.25, 0.56, Dab::Second);
+    f.go(0.0, 0.0, 0.62).text(k, &k.serial(4), -3.65, 1.25, 0.56, Dab::Second);
     let h = Spot::on(&cut(k.s.torso(16.0), 0.0), Side::Front, 0.0, B::Pelvis, u);
     h.prism(k, &[[-1.0, -2.7], [1.0, -2.7], [2.5, 1.0], [2.1, 1.8], [-2.1, 1.8], [-2.5, 1.0]], -0.3, 0.50, Dab::Shell);
     h.go(0.0, 0.0, 0.5).bolt(k, 0.0, 0.5, 0.35, Dab::Second);
@@ -653,7 +653,7 @@ pub fn standard_torso(k: &mut Kit) {
     let g = b.go(0.0, -0.2, 2.0);
     for x in [-1.4f32, 1.4] {
         g.well(k, [x, 0.4, 1.3, 3.0], 0.24, 0.16, Dab::Second, Dab::Black);
-        g.slits(k, [x, 0.4, 1.2, 2.8], 5, Dab::JointDark);
+        for i in 0..5 { g.slab(k, [x, 1.55 - 0.58 * i as f32, 1.3, 0.20], 0.02, 0.12, Dab::JointDark) }
     }
     g.grab(k, [-1.6, 2.9], [1.6, 2.9], 0.20, 0.55, Dab::Second);
 }
@@ -662,7 +662,7 @@ pub fn standard_arm(k: &mut Kit) {
     STANDARD.draw(k);
     let (l, u, side) = (k.arm(), k.k, k.side());
     let [_, up, fo, ha, ..] = l.upper;
-    if !gone(k, 2, 2.6, 0.45) {
+    if k.clad.sleeve == 0 && !gone(k, 2, 2.6, 0.45) {
         // a guard like the bow of a boat, seen from the front as a wing
         let f = Spot { c: l.shoulder, r: X * side, u: Y, w: W::one(up), e: u };
         let _ = &f;
@@ -678,7 +678,7 @@ pub fn standard_arm(k: &mut Kit) {
     if !k.clad.gloves {
         super::nan::hand(k, l.wrist - Y * 0.1 * u, l.hand * 1.02, u, Dab::Second, Dab::Black);
     }
-    if k.clad.sleeve < 18 {
+    if k.clad.sleeve < 12 {
         // the forearm is a blade: a second plate over the first, with a point at the elbow
         let o = STANDARD.on(k, 14.2, Side::Out);
         o.prism(k, &[[-1.0, -2.6], [1.0, -2.6], [1.5, 1.6], [0.0, 3.6], [-1.5, 1.6]], -0.3, 0.5, Dab::ShellLight);
@@ -823,13 +823,13 @@ pub fn martmate_torso(k: &mut Kit) {
     }
     let f = Spot::on(&cut(k.s.torso(7.6), 0.0), Side::Front, 0.0, B::Chest, u);
     // who it is. It has said this for eleven years
-    in_colour(k, 0xF6F3EA, |k| f.pad(k, [1.9, 0.9, 5.4, 1.75], 0.14, 0.10, Dab::ShellLight));
-    f.tint_pot(k, [1.9, 1.55, 5.2, 0.42], 0.16, col(0xC23A2E));
-    f.go(0.0, 0.0, 0.14).text(k, "TRAINEE", 1.9, 0.62, 0.86, Dab::Black);
+    in_colour(k, 0xF6F3EA, |k| f.pad(k, [1.9, 0.45, 5.4, 1.75], 0.14, 0.10, Dab::ShellLight));
+    f.tint_pot(k, [1.9, 1.05, 5.2, 0.42], 0.16, col(0x2C4A8E));
+    f.go(0.0, 0.0, 0.14).text(k, "TRAINEE", 1.9, 0.17, 0.86, Dab::Black);
     // a pocket, with something to write with
-    f.pad(k, [-2.6, -0.2, 2.6, 2.7], 0.12, 0.12, Dab::ShellDark);
-    in_colour(k, 0x2C4A8E, |k| f.slab(k, [-3.2, 0.9, 0.36, 1.6], 0.08, 0.36, Dab::ShellLight));
-    f.slab(k, [-2.6, 0.9, 0.36, 1.2], 0.08, 0.36, Dab::Black);
+    f.pad(k, [-2.6, -0.4, 2.6, 2.7], 0.12, 0.12, Dab::ShellDark);
+    in_colour(k, 0x2C4A8E, |k| f.slab(k, [-3.2, 0.7, 0.36, 1.5], 0.08, 0.36, Dab::ShellLight));
+    f.slab(k, [-2.6, 0.7, 0.36, 1.1], 0.08, 0.36, Dab::Black);
     // and a pouch for the change
     let h = Spot::on(&cut(k.s.torso(15.6), 0.0), Side::Front, 0.0, B::Pelvis, u);
     h.cake(k, [0.0, -0.3], &[[1.35, 3.0, 1.35], [0.9, 3.5, 1.75], [-0.3, 3.5, 1.75]], 0.24, Dab::Second);
@@ -896,9 +896,10 @@ pub fn martmate_leg(k: &mut Kit) {
         // shoes for standing in
         k.sole(l.foot, l.wide, 2.1 * u, Dab::ShellLight);
         let c = Vec3::new(l.ankle.x, l.sole + 1.1 * u, 0.0);
-        let f = Spot { c: c + Vec3::new(side * l.wide * 0.49, 0.0, 0.5 * u), r: Vec3::new(0.0, 0.0, -side), u: Y, w: W::one(l.bones[2]), e: u };
-        f.bar(k, [side * -1.4, 0.7], [side * 0.6, -0.4], 0.5, -0.1, 0.10, Dab::Second);
-        f.bar(k, [side * -0.4, 0.8], [side * 1.6, -0.4], 0.5, -0.1, 0.10, Dab::Second);
+        // (white rubber round the edge, that they have to keep white)
+        let _ = side;
+        in_colour(k, CHALK, |k| k.hull(c - Y * 0.52 * u, rx(90.0), &[[0.335 * l.foot, l.wide * 0.475, 0.24 * u, 0.0, 0.0], [-0.50 * l.foot, l.wide * 0.555, 0.24 * u, 0.0, 0.0], [-0.705 * l.foot, l.wide * 0.465, 0.24 * u, 0.0, 0.0]], 0.40, Dab::ShellLight, &|_| W::one(l.bones[2])));
+        for i in 0..3 { let y = 1.12 - 0.27 * i as f32; in_colour(k, CHALK, |k| k.plate(c + Vec3::new(0.0, y - 0.05, -(1.0 + 0.62 * i as f32)) * u, Vec3::new(1.5, 0.12, 0.24) * u, rx(23.0), Dab::ShellLight, W::one(l.bones[2]))) }
     }
     if k.clad.legs < 14 {
         let f = MART_LEG.on(k, 12.6, Side::Front);
@@ -1047,7 +1048,7 @@ pub fn jasper_torso(k: &mut Kit) {
     paint_over(k, n, Dab::ShellLight, col(0xE8D8A0));
     o.go(0.0, 0.0, 0.14).corners(k, [0.0, 0.0, 4.0, 2.7], 0.17, Dab::Trim);
     let o = Spot::on(&round(k.s.torso(3.6), 0.0), Side::Back, 0.0, B::Chest, u);
-    in_colour(k, 0xC8A050, |k| o.pad(k, [0.0, 0.0, 4.4, 1.5], 0.10, 0.3, Dab::ShellLight));
+    in_colour(k, 0xC8A050, |k| o.pad(k, [0.0, 0.0, 5.4, 1.5], 0.10, 0.3, Dab::ShellLight));
     o.go(0.0, 0.0, 0.10).text(k, "NO 1 OF 1", 0.0, 0.0, 0.62, Dab::Black);
 }
 
@@ -1071,7 +1072,7 @@ pub fn jasper_arm(k: &mut Kit) {
     k.band(&q, 0.12 * u, 0.6 * u, Dab::ShellDark, W::one(fo));
     let q = round(k.s.arm(side, 11.6), 0.0);
     k.band(&q, 0.10 * u, 0.6 * u, Dab::Trim, W::one(fo));
-    if k.clad.sleeve < 18 {
+    if k.clad.sleeve < 12 {
         rivets(k, &round(k.s.arm(side, 14.4), 0.0), 8, 0.17 * u, fo);
     }
     k.hub(l.wrist, Y, 0.8 * u, 1.6 * u, 8, Dab::Joint, Dab::JointDark, W::one(ha));
@@ -1110,10 +1111,12 @@ pub fn jasper_leg(k: &mut Kit) {
         let plan = |g: f32| -> Vec<[f32; 2]> { [[-0.80, -1.0], [0.80, -1.0], [1.0, -0.72], [1.0, 0.10], [0.62, 0.66], [0.0, 1.0], [-0.62, 0.66], [-1.0, 0.10], [-1.0, -0.72], [0.0, -1.0]].iter().take(9).map(|q| [q[0] * w * g, if q[1] > 0.0 { q[1] * f } else { q[1] * h } * g]).collect() };
         t.prism(k, &plan(1.0), 0.0, 0.62, Dab::JointDark);
         t.prism(k, &plan(0.86), 0.62, 1.25, Dab::ShellDark);
-        k.lathe(Vec3::new(l.ankle.x, l.sole + 1.9 * u, 0.0), Quat::IDENTITY, &[(1.0 * u, 1.0 * u), (0.0, 1.05 * u), (-0.75 * u, 1.5 * u)], 10, Dab::Trim, W::one(ft));
-        let z = l.foot * 0.36;
-        k.rod(Vec3::new(l.ankle.x, l.sole + 1.0 * u, -z), Vec3::new(l.ankle.x, l.sole + 1.9 * u, -z * 0.75), 0.24 * u, Dab::Trim, on);
-        k.ball(Vec3::new(l.ankle.x, l.sole + 2.0 * u, -z * 0.72), Vec3::splat(0.42 * u), Dab::Own, on);
+        k.lathe(Vec3::new(l.ankle.x, l.sole + 1.9 * u, 0.25 * u), Quat::IDENTITY, &[(1.0 * u, 0.95 * u), (0.0, 1.0 * u), (-0.75 * u, 1.4 * u)], 10, Dab::Trim, W::one(ft));
+        k.rod(l.ankle + Y * 2.2 * u, l.ankle - Y * 0.9 * u, 0.62 * u, Dab::JointDark, W::one(ft));
+        // the handle is still on. It is where the ankle turns, and it is worn just as handles are
+        let z = l.foot * 0.44;
+        k.rod(Vec3::new(l.ankle.x, l.sole + 1.1 * u, -z), Vec3::new(l.ankle.x, l.sole + 2.75 * u, -z * 0.92), 0.26 * u, Dab::Trim, on);
+        k.rod(Vec3::new(l.ankle.x, l.sole + 2.75 * u, -z * 1.08), Vec3::new(l.ankle.x, l.sole + 2.75 * u, -0.5 * u), 0.46 * u, Dab::Own, on);
     }
 }
 
@@ -1242,14 +1245,16 @@ pub fn t5_arm(k: &mut Kit) {
     }
     // a cap that has been changed more often than the rest of it
     let odd = k.l.seed % 3 == 0;
-    k.hull(l.shoulder, Quat::IDENTITY, &[[1.95 * u, 1.1 * u, 1.2 * u, 0.0, 0.0], [1.35 * u, 1.75 * u, 1.9 * u, 0.0, 0.0], [-0.2 * u, 2.0 * u, 2.15 * u, 0.0, 0.0], [-0.9 * u, 1.85 * u, 2.0 * u, 0.0, 0.0]], 0.55, if odd { Dab::Second } else { Dab::Shell }, &|_| W::one(up));
-    let o = Spot { c: l.shoulder + X * side * 2.0 * u + Y * 0.1 * u, r: Vec3::new(0.0, 0.0, -side), u: Y, w: W::one(up), e: u };
-    o.target(k, 0.0, 0.2, 1.05, 0.08, Dab::ShellLight);
+    if k.clad.sleeve == 0 {
+        k.hull(l.shoulder, Quat::IDENTITY, &[[1.95 * u, 1.1 * u, 1.2 * u, 0.0, 0.0], [1.35 * u, 1.75 * u, 1.9 * u, 0.0, 0.0], [-0.2 * u, 2.0 * u, 2.15 * u, 0.0, 0.0], [-0.9 * u, 1.85 * u, 2.0 * u, 0.0, 0.0]], 0.55, if odd { Dab::Second } else { Dab::Shell }, &|_| W::one(up));
+        let o = Spot { c: l.shoulder + X * side * 2.0 * u + Y * 0.1 * u, r: Vec3::new(0.0, 0.0, -side), u: Y, w: W::one(up), e: u };
+        o.target(k, 0.0, 0.2, 1.05, 0.08, Dab::ShellLight);
+    }
     if k.clad.sleeve < 9 {
         let o = T5.on(k, 5.6, Side::Out);
         sewn(k, &o, [-1.2, 0.3], [1.3, -0.5], 4, 0.8);
     }
-    if k.clad.sleeve < 18 {
+    if k.clad.sleeve < 12 {
         let o = T5.on(k, 13.8, Side::Out);
         o.text(k, &k.serial(3), 0.0, 0.8, 0.85, Dab::Black);
         let f = T5.on(k, 14.6, Side::Front);
@@ -1309,8 +1314,8 @@ pub fn t5_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
 
 // ---------------------------------------------------------------- m1: the dummy
 
-const M1: Limbs = Limbs { up: (2.2, 9.0), low: (9.9, 19.0), corner: 0.50, swell: 0.08, end: 0.14, top: Turn::Nothing, mid: Turn::Ball(1.02, Dab::ShellDark), works: Works::Fibre };
-const M1_LEG: Limbs = Limbs { up: (0.8, 12.0), low: (12.9, 24.4), corner: 0.50, swell: 0.08, end: 0.14, top: Turn::Ball(1.9, Dab::ShellDark), mid: Turn::Ball(1.45, Dab::ShellDark), works: Works::Fibre };
+const M1: Limbs = Limbs { up: (2.2, 9.0), low: (9.9, 19.0), corner: 0.50, swell: 0.08, end: 0.14, top: Turn::Nothing, mid: Turn::Ball(1.02, Dab::ShellDark), works: Works::Box };
+const M1_LEG: Limbs = Limbs { up: (0.8, 12.0), low: (12.9, 24.4), corner: 0.50, swell: 0.08, end: 0.14, top: Turn::Ball(1.9, Dab::ShellDark), mid: Turn::Ball(1.45, Dab::ShellDark), works: Works::Box };
 
 pub fn m1_head(k: &mut Kit) {
     let s = Skull::of(k);
@@ -1330,7 +1335,7 @@ pub fn m1_head(k: &mut Kit) {
 pub fn m1_torso(k: &mut Kit) {
     let u = k.k;
     if shell::open(&k.l) {
-        k.torso_frame(Works::Fibre);
+        k.torso_frame(Works::Box);
     }
     let p = Part::Torso;
     let cut = |q: Sec, r: f32| Kit::cast(q, if r < 1.5 { 0.58 } else { 0.46 }, 0.05);
@@ -1355,6 +1360,15 @@ pub fn m1_torso(k: &mut Kit) {
     }
     let f = Spot::on(&cut(k.s.torso(17.6), 17.6), Side::Out, -1.0, B::Pelvis, u);
     f.cup(k, 0.4, 0.4, [0.62, 0.55], [-0.1, 0.12], 10, Dab::Joint, Dab::Black);
+    // nobody took the pins out after the last fitting. It did not like to say
+    for (i, (r, x, back)) in [(2.2f32, -3.0f32, false), (3.1, -3.35, false), (4.0, -3.55, false), (14.2, 2.5, false), (14.9, 2.75, false), (16.0, -2.4, true), (2.6, 2.6, true)].into_iter().enumerate() {
+        if gone(k, 50 + i as i64, 1.4, 0.2) { continue }
+        let q = cut(k.s.torso(r), r);
+        let s = Spot::on(&q, if back { Side::Back } else { Side::Front }, 0.0, if r < 11.0 { B::Chest } else { B::Pelvis }, u);
+        let (a, b) = (s.at(x, 0.0, -0.45), s.at(x + 0.10, 0.12, 0.42));
+        k.rod(a, b, 0.05 * u, Dab::Joint, s.w);
+        in_colour(k, [0xC2362C, 0xEFE9DA, 0x3A5E9E, 0xD8A636][i % 4], |k| k.ball(b, Vec3::splat(0.17 * u), Dab::ShellLight, s.w));
+    }
     let b = Spot::on(&cut(k.s.torso(3.6), 3.6), Side::Back, 0.0, B::Chest, u);
     b.text(k, "M1", 0.0, 0.4, 0.95, Dab::ShellDark);
     b.text(k, "PROPERTY OF THE SHOP", 0.0, -1.0, 0.42, Dab::ShellDark);
@@ -1552,20 +1566,20 @@ pub fn porter_arm(k: &mut Kit) {
     let (l, u, side) = (k.arm(), k.k, k.side());
     let [_, up, fo, ha, fi, th] = l.upper;
     // shoulder boards, with a fringe
-    let c = l.shoulder + Y * 1.35 * u;
-    k.hull(c, Quat::IDENTITY, &[[0.28 * u, 1.45 * u, 1.35 * u, 0.0, 0.0], [0.0, 1.75 * u, 1.65 * u, 0.0, 0.0], [-0.28 * u, 1.75 * u, 1.65 * u, 0.0, 0.0]], 0.5, Dab::Trim, &|_| W::one(up));
-    for i in 0..9 {
-        let a = (i as f32 / 8.0 - 0.5) * 3.0;
-        let o = Vec3::new(side * a.cos() * 1.62, -0.75, a.sin() * 1.52) * u;
-        if !gone(k, 80 + i as i64, 1.0, 0.2) {
-            k.plate(c + o, Vec3::new(0.24, 0.95, 0.24) * u, Quat::IDENTITY, Dab::Trim, W::one(up));
+    if k.clad.sleeve == 0 {
+        let c = l.shoulder + Y * 1.35 * u;
+        k.hull(c, Quat::IDENTITY, &[[0.28 * u, 1.45 * u, 1.35 * u, 0.0, 0.0], [0.0, 1.75 * u, 1.65 * u, 0.0, 0.0], [-0.28 * u, 1.75 * u, 1.65 * u, 0.0, 0.0]], 0.5, Dab::Trim, &|_| W::one(up));
+        for i in 0..9 {
+            let a = (i as f32 / 8.0 - 0.5) * 3.0;
+            let o = Vec3::new(side * a.cos() * 1.62, -0.75, a.sin() * 1.52) * u;
+            if !gone(k, 80 + i as i64, 1.0, 0.2) {
+                k.plate(c + o, Vec3::new(0.24, 0.95, 0.24) * u, Quat::IDENTITY, Dab::Trim, W::one(up));
+            }
         }
     }
-    let q = PORTER.cut(k.s.arm(side, 17.9));
     for (r, t) in [(18.3f32, 0.10f32), (17.0, 0.07)] {
         k.band(&PORTER.cut(k.s.arm(side, r)), t * u, 0.34 * u, Dab::Trim, W::one(fo));
     }
-    let _ = q;
     if k.clad.gloves {
         return;
     }
@@ -1592,9 +1606,9 @@ pub fn porter_leg(k: &mut Kit) {
     let (l, u) = (k.leg(), k.k);
     if !k.clad.shoes {
         // patent leather, and somebody else does not polish them
-        k.sole(l.foot, l.wide, 1.9 * u, Dab::Black);
-        let c = Vec3::new(l.ankle.x, l.sole + 0.85 * u, -l.foot * 0.44);
-        k.plate(c, Vec3::new(1.5, 0.10, 0.9) * u, rx(24.0), Dab::ShellLight, W::one(l.bones[3]));
+        k.sole(l.foot, l.wide, 2.3 * u, Dab::Black);
+        let c = Vec3::new(l.ankle.x + 0.5 * u, l.sole + 1.12 * u, -l.foot * 0.42);
+        in_colour(k, 0x8E8A94, |k| k.plate(c, Vec3::new(0.5, 0.10, 1.1) * u, rx(24.0), Dab::ShellLight, W::one(l.bones[3])));
     }
 }
 
@@ -1741,14 +1755,14 @@ pub fn warden_arm(k: &mut Kit) {
     let (l, u, side) = (k.arm(), k.k, k.side());
     let [_, up, fo, ha, ..] = l.upper;
     // a square of plate on the shoulder, and no pretence that it is anything else
-    if !gone(k, 2, 2.6, 0.45) {
+    if k.clad.sleeve == 0 && !gone(k, 2, 2.6, 0.45) {
         let c = l.shoulder + Vec3::new(side * 0.1, 0.55, 0.0) * u;
         k.hull(c, Quat::IDENTITY, &[[1.65 * u, 1.9 * u, 2.1 * u, 0.0, 0.0], [1.25 * u, 2.35 * u, 2.6 * u, 0.0, 0.0], [-1.45 * u, 2.45 * u, 2.7 * u, 0.0, 0.0], [-1.7 * u, 2.3 * u, 2.5 * u, 0.0, 0.0]], 0.18, Dab::Shell, &|_| W::one(up));
         let o = Spot { c: c + X * side * 2.43 * u, r: Vec3::new(0.0, 0.0, -side), u: Y, w: W::one(up), e: u };
         o.text(k, "07", 0.0, 0.0, 1.6, Dab::Second);
         o.corners(k, [0.0, 0.0, 4.2, 2.1], 0.2, Dab::JointDark);
     }
-    if k.clad.sleeve < 18 {
+    if k.clad.sleeve < 12 {
         let o = WARDEN.on(k, 14.0, Side::Out);
         o.text(k, &k.serial(4), 0.0, 0.8, 0.9, Dab::Second);
         o.slits(k, [0.0, -1.2, 2.2, 1.5], 4, Dab::Black);

@@ -316,7 +316,7 @@ pub static MODELS: [Model; 20] = [
         more morse_head morse_torso morse_arm morse_leg morse_paint morse),
     basic!("numen" "Numen" "Numen Trust" 1080.0 3.0 It "Counts other people's money, and gives it out again. It is right to the last farthing and is not thanked for that. There is a bell on its head; one is meant to strike it."
         ["exact" "discreet" "anxious" "proud"] [Banker Clerk Dealer Jeweller] [METRO KURO]
-        Build { tall: 176.0, mould: Some(&TELLER), neck: 1.4, kilos: 86.0, } Paint { shell: 0xAE8A44, second: 0x2B312F, trim: 0xD8B05A, joint: 0xC4C0B4, rubber: 0x1E2322, glow: 0x54F0D4, } Can { deft: 1.4, lift: 0.8, sight: 1.1, } Mind { consc: 0.94, neuro: 0.62, learn: 0.70, agree: 0.48, empathy: 0.36, }
+        Build { tall: 176.0, mould: Some(&TELLER), neck: 1.4, kilos: 86.0, } Paint { shell: 0xA68A4E, second: 0x2B312F, trim: 0xD8B05A, joint: 0xC4C0B4, rubber: 0x1E2322, glow: 0x54F0D4, } Can { deft: 1.4, lift: 0.8, sight: 1.1, } Mind { consc: 0.94, neuro: 0.62, learn: 0.70, agree: 0.48, empathy: 0.36, }
         more numen_head numen_torso numen_arm numen_leg numen_paint numen),
     basic!("quire" "Quire" "The Paper Office" 860.0 2.5 It "Keeps the archive, and is one. Whatever has been on its face can still be made out under what is there now, if one holds it to the light. It would rather one did not."
         ["bookish" "quiet" "melancholy" "careful"] [Librarian Scribe Scholar Clerk] [METRO YUKI DEEP]

@@ -10,7 +10,7 @@ use crate::body::paint::{Part, Tx};
 use crate::body::shape::Sec;
 use crate::body::skeleton::B;
 use crate::color::{Canvas, Rgb};
-use glam::{Quat, Vec3};
+use glam::{Quat, Vec2, Vec3};
 
 const X: Vec3 = Vec3::X;
 const Y: Vec3 = Vec3::Y;
@@ -161,7 +161,7 @@ pub fn gurney_arm(k: &mut Kit) {
     let n = k.b.v.len();
     k.band(&q, 0.08 * u, 0.62 * u, Dab::ShellLight, W::one(fo));
     paint_over(k, n, Dab::ShellLight, col(0xF2F0E8));
-    if k.clad.sleeve < 17 {
+    if k.clad.sleeve < 12 {
         GURNEY.on(k, 17.8, Side::Out).go(0.0, 0.0, 0.09).text(k, "A E", 0.0, 0.0, 0.36, Dab::Black);
     }
     k.hub(l.wrist + Y * 0.12 * u, Y, 0.70 * u, 0.9 * u, 8, Dab::Joint, Dab::JointDark, W::one(ha));
@@ -266,7 +266,7 @@ pub fn colby_torso(k: &mut Kit) {
     let f = Spot::on(&cut(k.s.torso(5.6), 0.0), Side::Front, 0.0, B::Chest, u);
     let (wx, wy, ww, wh, deep) = (-1.55f32, 0.6f32, 7.6f32, 9.4f32, 1.35f32);
     // a window with the light on, and it is the only light in the corridor
-    f.pic(k, [wx, wy, ww, wh], [POT, 0, 4, 4], 0.05);
+    if gone(k, 230, 2.5, 0.38) { f.tile(k, [wx, wy, ww, wh], 0.05, Dab::Black) } else { f.pic(k, [wx, wy, ww, wh], [POT, 0, 4, 4], 0.05) }
     for s in [-1.0f32, 1.0] {
         f.slab(k, [wx + s * (ww + 0.42) * 0.5, wy, 0.42, wh + 0.84], -0.1, deep, Dab::Joint);
         f.slab(k, [wx, wy + s * (wh + 0.42) * 0.5, ww, 0.42], -0.1, deep, Dab::Joint);
@@ -302,13 +302,13 @@ pub fn colby_torso(k: &mut Kit) {
     g.pad(k, [0.0, -1.55, 1.5, 0.75], 0.14, 0.1, Dab::Black);
     g.go(0.0, 0.0, 0.14).tile(k, [0.0, -1.55, 1.1, 0.16], 0.03, Dab::Own);
     g.cup(k, 0.0, -3.2, [0.78, 0.72], [0.0, 0.22], 10, Dab::Joint, Dab::Black);
-    g.text(k, "RETURN", 0.0, -4.15, 0.36, Dab::ShellLight);
+    g.tint_text(k, "RETURN", [0.0, -4.15], 0.36, CREAM);
     // and the flap one has to put a hand in
     let h = Spot::on(&cut(k.s.torso(11.6), 0.0), Side::Front, 0.0, B::Chest, u);
     h.well(k, [-1.55, 0.0, 6.6, 1.7], 0.28, 0.30, Dab::Joint, Dab::Black);
     if !gone(k, 220, 1.8, 0.4) {
         h.go(-1.55, 0.72, 0.10).lean(-16.0).slab(k, [0.0, -0.72, 6.4, 1.45], 0.0, 0.10, Dab::ShellDark);
-        h.go(-1.55, 0.72, 0.10).lean(-16.0).go(0.0, 0.0, 0.10).text(k, "PUSH", 0.0, -0.72, 0.62, Dab::ShellLight);
+        h.go(-1.55, 0.72, 0.10).lean(-16.0).go(0.0, 0.0, 0.10).tint_text(k, "PUSH", [0.0, -0.72], 0.66, CREAM);
     }
     let q = cut(k.s.torso(12.9), 0.0);
     let n = k.b.v.len();
@@ -340,7 +340,7 @@ pub fn colby_arm(k: &mut Kit) {
     if !k.clad.gloves {
         k.grip(l.wrist - Y * 0.25 * u, l.hand * 0.98, Dab::Rubber, Some(Dab::ShellLight));
     }
-    if k.clad.sleeve < 18 {
+    if k.clad.sleeve < 12 {
         let o = COLBY.on(k, 14.6, Side::Out);
         in_colour(k, CREAM, |k| o.text(k, if side > 0.0 { "TAKE" } else { "GIVE" }, 0.0, 0.0, 0.62, Dab::ShellLight));
     }
@@ -358,7 +358,7 @@ pub fn colby_leg(k: &mut Kit) {
     if !k.clad.shoes {
         // feet that can be screwed up and down until it stands level
         let ft = l.bones[2];
-        k.sole(l.foot, l.wide, 1.7 * u, Dab::JointDark);
+        k.sole(l.foot, l.wide, 2.2 * u, Dab::SecondDark);
         k.hub(l.ankle + Y * 0.3 * u, Y, 1.15 * u, 0.5 * u, 6, Dab::Joint, Dab::Joint, W::one(ft));
     }
 }
@@ -482,7 +482,7 @@ pub fn sower_torso(k: &mut Kit) {
     k.collar(b.at(0.0, 3.7, 1.75), Y, 1.75 * u, 0.42 * u, Dab::JointDark, b.w);
     for i in 0..5 { let a = i as f32 * 1.26; in_colour(k, 0xB79A6C, |k| k.plate(b.at(a.sin() * 0.9, 4.7, 1.75 + a.cos() * 0.6), Vec3::new(1.0, 1.4, 0.3) * u, Quat::from_rotation_y(a), Dab::ShellLight, b.w)) }
     in_colour(k, 0x5A4630, |k| { b.go(0.0, 0.0, 3.98).text(k, "SEED", 0.0, -1.2, 1.3, Dab::ShellLight) });
-    for x in [-2.9f32, 2.9] { let s = Spot { c: Vec3::new(x * u, k.s.shoulder + 0.08 * u, 0.0), r: X, u: Vec3::NEG_Z, w: b.w, e: u }; s.slab(k, [0.0, -0.2, 0.9, 6.4], 0.0, 0.22, Dab::JointDark) }
+    for x in [-2.9f32, 2.9] { let s = Spot { c: Vec3::new(x * u, k.s.shoulder + 0.08 * u, 0.0), r: X, u: Vec3::NEG_Z, w: b.w, e: u }; s.slab(k, [0.0, -0.3, 0.9, 5.2], -0.05, 0.20, Dab::JointDark) }
     // a belt of rope
     let q = cut(k.s.torso(14.0), 0.0);
     let n = k.b.v.len();
@@ -575,7 +575,7 @@ fn icicles(k: &mut Kit, f: &Spot, a: [f32; 2], b: [f32; 2], n: usize, long: f32)
         let l = long * (0.35 + 0.65 * h(2));
         let r = 0.13 + 0.10 * h(3);
         let v = k.b.v.len();
-        k.cone(f.at(x, y + 0.1, 0.0), f.at(x, y - l, 0.0), r * f.e, 0.03 * f.e, 5, Dab::ShellLight, Dab::ShellLight, f.w);
+        k.cone(f.at(x, y + 0.1, 0.0), f.at(x, y - l, 0.0), r * f.e, 0.03 * f.e, 4, Dab::ShellLight, Dab::ShellLight, f.w);
         paint_over(k, v, Dab::ShellLight, col(0xD6EDF6));
     }
 }
@@ -588,7 +588,9 @@ fn drift(k: &mut Kit, f: &Spot, a: [f32; 2], b: [f32; 2], n: usize, high: f32) {
         let c = p.lerp(q, (i as f32 + 0.5) / n as f32);
         let v = k.b.v.len();
         let up = high * (0.55 + 0.6 * h(1));
-        k.block(c + Y * up * 0.18 * f.e, Vec3::new(long * (0.95 + 0.4 * h(2)), up * f.e, (0.55 + 0.5 * h(3)) * f.e), Quat::from_rotation_arc(X, (p - q).normalize_or(X)), 0.16 * f.e, Dab::ShellLight, f.w);
+        // (wider underneath than on top, as snow lies: so it is cut upside down)
+        let size = Vec3::new(long * (1.05 + 0.4 * h(2)), up * f.e, (0.65 + 0.5 * h(3)) * f.e);
+        k.wedge(c + Y * up * 0.18 * f.e, size, Quat::from_rotation_arc(X, (p - q).normalize_or(X)) * rx(180.0), Vec2::new(0.74, 0.55), Dab::ShellLight, f.w);
         paint_over(k, v, Dab::ShellLight, col(FROST));
     }
 }
@@ -730,16 +732,18 @@ pub fn rime_arm(k: &mut Kit) {
     RIME.draw(k);
     let (l, u, side) = (k.arm(), k.k, k.side());
     let [_, up, fo, ha, ..] = l.upper;
-    let c = l.shoulder + X * side * 0.05 * u;
-    k.hull(c, Quat::IDENTITY, &[[2.0 * u, 1.35 * u, 1.6 * u, 0.0, 0.0], [1.5 * u, 2.05 * u, 2.3 * u, 0.0, 0.0], [-0.9 * u, 2.15 * u, 2.4 * u, 0.0, 0.0], [-1.4 * u, 1.85 * u, 2.1 * u, 0.0, 0.0]], 0.34, Dab::Shell, &|_| W::one(up));
-    let o = Spot { c: c + X * side * 2.12 * u, r: Vec3::new(0.0, 0.0, -side), u: Y, w: W::one(up), e: u };
-    o.slab(k, [0.0, 0.1, 3.4, 0.42], -0.05, 0.10, Dab::Trim);
-    drift(k, &Spot { c: c + Vec3::new(side * 0.5, 1.75, 0.0) * u, ..o }, [-1.7, 0.0], [1.7, 0.0], 3, 0.8);
-    icicles(k, &o.go(0.0, -1.1, -0.1), [-1.9, 0.0], [1.9, 0.0], 5, 1.4);
+    if k.clad.sleeve == 0 {
+        let c = l.shoulder + X * side * 0.05 * u;
+        k.hull(c, Quat::IDENTITY, &[[2.0 * u, 1.35 * u, 1.6 * u, 0.0, 0.0], [1.5 * u, 2.05 * u, 2.3 * u, 0.0, 0.0], [-0.9 * u, 2.15 * u, 2.4 * u, 0.0, 0.0], [-1.4 * u, 1.85 * u, 2.1 * u, 0.0, 0.0]], 0.34, Dab::Shell, &|_| W::one(up));
+        let o = Spot { c: c + X * side * 2.12 * u, r: Vec3::new(0.0, 0.0, -side), u: Y, w: W::one(up), e: u };
+        o.slab(k, [0.0, 0.1, 3.4, 0.42], -0.05, 0.10, Dab::Trim);
+        drift(k, &Spot { c: c + Vec3::new(side * 0.5, 1.75, 0.0) * u, ..o }, [-1.7, 0.0], [1.7, 0.0], 3, 0.8);
+        icicles(k, &o.go(0.0, -1.1, -0.1), [-1.9, 0.0], [1.9, 0.0], 5, 1.4);
+    }
     let p = Part::Arm(side as i8);
     let c = |q: Sec| RIME.cut(q);
     if k.clad.sleeve < 9 { ribs(k, p, (4.6, 8.0), 2, 0.16, up, &c) }
-    if k.clad.sleeve < 18 {
+    if k.clad.sleeve < 12 {
         ribs(k, p, (11.8, 17.6), 3, 0.18, fo, &c);
         let b = RIME.on(k, 17.9, Side::Back);
         icicles(k, &b.go(0.0, 0.0, 0.05), [-1.1, 0.0], [1.1, 0.0], 3, 0.9);
@@ -789,9 +793,30 @@ pub fn rime_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
 
 // ---------------------------------------------------------------- flatpack: some assembly
 
-/// A board: how it lies, and that its edges show what it is made of.
-fn board(k: &mut Kit, c: Vec3, size: Vec3, q: Quat, w: W) {
+/// A board: how it lies, and that its edges show what it is made of. An old one has split, or was never put back.
+fn board(k: &mut Kit, mut c: Vec3, mut size: Vec3, q: Quat, w: W) {
     let thin = if size.x <= size.y && size.x <= size.z { 0 } else if size.y <= size.z { 1 } else { 2 };
+    let tag = 1200 + (c.x * 3.0) as i64 * 7 + (c.y * 3.0) as i64 * 31 + (c.z * 3.0) as i64 * 131;
+    if gone(k, tag, 2.9, 0.22) {
+        return;
+    }
+    if gone(k, tag + 1, 1.9, 0.24) {
+        // it has gone across the grain, and one end of it is somewhere else
+        let long = if size.x >= size.y && size.x >= size.z { Vec3::X } else if size.y >= size.z { Vec3::Y } else { Vec3::Z };
+        let left = 0.52 + 0.36 * crate::rng::hash01(k.l.seed as u64, &[tag, 3]);
+        let s = if crate::rng::hash01(k.l.seed as u64, &[tag, 4]) < 0.3 { -1.0 } else { 1.0 };
+        c += q * long * size.dot(long) * (1.0 - left) * 0.5 * s;
+        // (splinters)
+        let (end, across) = (c - q * long * size.dot(long) * left * 0.5 * s, size * (Vec3::ONE - long));
+        size -= long * size.dot(long) * (1.0 - left);
+        for i in 0..4 {
+            let t = (i as f32 + 0.5) / 4.0 - 0.5;
+            let wide = if across.x >= across.y && across.x >= across.z { Vec3::X * across.x } else if across.y >= across.z { Vec3::Y * across.y } else { Vec3::Z * across.z };
+            let l = 0.5 + 0.9 * crate::rng::hash01(k.l.seed as u64, &[tag, 10 + i]);
+            let thick = across.min_element().max(0.3 * k.k).min(0.8 * k.k) * 0.5;
+            k.plate(end + q * (wide * t - long * s * l * 0.5 * k.k), long * (l * k.k) + wide * 0.22 + (Vec3::ONE - long - wide.normalize_or(Vec3::X).abs()).max(Vec3::ZERO) * thick, q, Dab::ShellDark, w);
+        }
+    }
     // three plies, the middle one darker, and a hair wider so that it is seen
     let s = |t: f32, o: f32| { let mut v = size + Vec3::splat(o); let mut at = Vec3::ZERO; match thin { 0 => { v.x = size.x * 0.36; at.x = size.x * t } 1 => { v.y = size.y * 0.36; at.y = size.y * t } _ => { v.z = size.z * 0.36; at.z = size.z * t } } (at, v) };
     for (t, o, d) in [(-0.32f32, 0.0f32, Dab::Shell), (0.0, 0.03, Dab::ShellDark), (0.32, 0.0, Dab::Shell)] {
@@ -888,10 +913,11 @@ pub fn flatpack_torso(k: &mut Kit) {
     let (h, ww, dd) = (q0.y - q1.y, k.s.torso(16.0).hw * 2.0, q0.hf + q0.hb);
     let m = (q0.y + q1.y) * 0.5;
     let pw = W::one(B::Pelvis);
-    board(k, Vec3::new(0.0, q0.y, 0.0), Vec3::new(ww + 0.4 * u, 0.62 * u, dd + 0.3 * u), Quat::IDENTITY, pw);
+    let lip = if k.clad.hips { -0.3 } else { 1.0 };
+    board(k, Vec3::new(0.0, q0.y, 0.0), Vec3::new(ww + 0.4 * lip * u, 0.62 * u, dd + 0.3 * lip * u), Quat::IDENTITY, pw);
     for side in [-1.0f32, 1.0] { board(k, Vec3::new(side * (ww * 0.5 - 0.3 * u), m, 0.0), Vec3::new(0.62 * u, h, dd - 0.2 * u), Quat::IDENTITY, pw) }
     board(k, Vec3::new(0.0, m - 0.1 * u, q0.hb - 0.3 * u), Vec3::new(ww - 1.2 * u, h, 0.5 * u), Quat::IDENTITY, pw);
-    board(k, Vec3::new(0.0, m - 0.1 * u, -q0.hf + 0.1 * u), Vec3::new(ww - 0.3 * u, h - 0.5 * u, 0.62 * u), rx(2.0), pw);
+    board(k, Vec3::new(0.0, m - 0.1 * u, -q0.hf + (0.5 - 0.4 * lip) * u), Vec3::new(ww - 0.3 * u, h - 0.5 * u, 0.62 * u), rx(2.0), pw);
     sockets(k, 0.9, 1.0, 1.3);
     let h = Spot { c: Vec3::new(0.0, m - 0.1 * u, -q0.hf - 0.24 * u), r: Vec3::NEG_X, u: Y, w: pw, e: u };
     if !k.clad.hips && !k.clad.chest {
@@ -916,8 +942,8 @@ pub fn flatpack_torso(k: &mut Kit) {
     let boxes = ["kkkkk", "k...k", "kkkkk", "k...k", "kkkkk", "k...k", "kkkkk"];
     let mark = |c: u8| (c == b'k').then_some(Dab::Black);
     for (i, d) in [man, sad].iter().enumerate() {
-        let x = -3.4 + 4.3 * i as f32;
-        g.text(k, ["1", "2"][i], x - 1.35, 1.0, 0.62, Dab::Black);
+        let x = -2.95 + 4.0 * i as f32;
+        g.text(k, ["1", "2"][i], x - 1.15, 1.0, 0.56, Dab::Black);
         g.drawn(k, &d[..], x, 0.0, 0.26, &mark);
         g.drawn(k, &boxes, x + 1.7, -0.1, 0.24, &mark);
     }
@@ -971,7 +997,7 @@ pub fn flatpack_arm(k: &mut Kit) {
     cam(k, &o, 0.0, 0.0, 0.95, 45.0);
     k.rod(l.shoulder + X * side * 0.3 * u, l.shoulder - X * side * 1.6 * u, 0.62 * u, Dab::Joint, W::one(up));
     if k.clad.sleeve < 9 { o.text(k, if k.made() > 0.0 { "D" } else { "C" }, 0.0, -3.6, 1.1, Dab::Black) }
-    if k.clad.sleeve < 18 {
+    if k.clad.sleeve < 12 {
         let p = Spot { c: l.elbow.lerp(l.wrist, 0.46) + X * side * 1.13 * u, r: o.r, u: Y, w: W::one(fo), e: u };
         if side > 0.0 { p.go(0.0, 0.0, 0.0).turn(90.0).text(k, "OTHER WAY ROUND", 0.0, 0.0, 0.46, Dab::Black) } else { cam(k, &p, 0.0, 1.7, 0.42, 45.0); cam(k, &p, 0.0, -1.9, 0.42, 45.0) }
         dowel(k, p.at(0.0, -2.6, 0.18), p.at(0.0, -2.6, -2.4), W::one(fo));
@@ -1091,15 +1117,15 @@ pub fn meridian_torso(k: &mut Kit) {
         return;
     }
     // the glass goes on, a little way down
-    let f = |r: f32| { let q = cut(k.s.torso(r), r); Vec3::new(0.0, q.y, -q.hf - q.bu - 0.05 * u) };
+    let f = |r: f32| { let q = cut(k.s.torso(r), r); Vec3::new(0.0, q.y, -q.hf - q.bu - 0.13 * u) };
     let half = |r: f32| (1.10 - 0.130 * r).max(0.08) * u;
     let v: Vec<(Vec3, f32)> = (0..=8).map(|i| { let r = 0.25 + 0.95 * i as f32; (f(r), half(r)) }).collect();
     let uv = k.dab(Dab::Second);
     for q in v.windows(2) {
         let ((a, wa), (b, wb)) = (q[0], q[1]);
         for s in [-1.0f32, 1.0] {
-            let z = Vec3::Z * 0.10 * u;
-            k.flat([a, b, b + X * s * wb + z, a + X * s * wa + z], [uv + glam::Vec2::new(3.0, 1.0), uv + glam::Vec2::new(3.0, 3.0), uv + glam::Vec2::new(5.0, 3.0), uv + glam::Vec2::new(5.0, 1.0)], Vec3::NEG_Z, W::one(B::Chest), WHITE);
+            let z = Vec3::Z * 0.06 * u;
+            k.flat([a, b, b + X * s * wb + z, a + X * s * wa + z], [uv + Vec2::new(3.0, 1.0), uv + Vec2::new(3.0, 3.0), uv + Vec2::new(5.0, 3.0), uv + Vec2::new(5.0, 1.0)], Vec3::NEG_Z, W::one(B::Chest), WHITE);
         }
     }
 }

@@ -111,11 +111,34 @@ impl Spot {
         self.cake(k, [x, y], &[[t, w * 0.5 - rim, h * 0.5 - rim], [t - rim, w * 0.5, h * 0.5], [-0.12, w * 0.5, h * 0.5]], ch, d);
     }
     /// Slices of something that comes toward whoever looks, from the nearest back: how far out, half as wide, half as high.
+    /// (The back of it is not drawn: there is always something behind it.)
     pub fn cake(&self, k: &mut Kit, [x, y]: [f32; 2], p: &[[f32; 3]], ch: f32, d: Dab) {
-        let rot = Quat::from_mat3(&Mat3::from_cols(self.r, self.o(), -self.u));
-        let v: Vec<[f32; 5]> = p.iter().map(|q| [q[0] * self.e, q[1] * self.e, q[2] * self.e, 0.0, 0.0]).collect();
-        let w = self.w;
-        k.hull(self.at(x, y, 0.0), rot, &v, ch, d, &|_| w);
+        let uv = k.dab(d) + Vec2::splat(0.25);
+        let ring = |q: &[f32; 3]| -> [Vec2; 8] {
+            let [_, a, b] = *q;
+            let c = a.min(b) * ch;
+            [(a - c, -b), (a, -b + c), (a, b - c), (a - c, b), (-a + c, b), (-a, b - c), (-a, -b + c), (-a + c, -b)].map(|(x, y)| Vec2::new(x, y))
+        };
+        let m = |q: Vec2, z: f32, t: Vec2| V { p: self.at(x + q.x, y + q.y, z), uv: uv + t, w: self.w, c: WHITE };
+        // the near face of it, with the whole of the dab laid over it and no more
+        let (r, half) = (ring(&p[0]), Vec2::new(p[0][1], p[0][2]).max(Vec2::splat(0.01)));
+        let size = (half * 2.0 * self.e).min(Vec2::splat(6.4));
+        let f = |i: usize| m(r[i], p[0][0], Vec2::new((r[i].x / half.x * 0.5 + 0.5) * size.x, (0.5 - r[i].y / half.y * 0.5) * size.y));
+        for [a, b, c, e] in [[7usize, 0, 1, 6], [6, 1, 2, 5], [5, 2, 3, 4]] {
+            k.b.quad(f(a), f(b), f(c), f(e));
+        }
+        let mut deep = 0.0f32;
+        for q in p.windows(2) {
+            let (n, g) = (ring(&q[0]), ring(&q[1]));
+            let step = ((q[0][0] - q[1][0]).abs().max((q[0][1] - q[1][1]).abs()) * self.e).clamp(0.2, 3.0);
+            let (v0, v1) = (deep.min(6.0), (deep + step).min(6.4));
+            for i in 0..8 {
+                let j = (i + 1) % 8;
+                let long = ((g[i] - g[j]).length() * self.e).min(6.4);
+                k.b.quad(m(n[i], q[0][0], Vec2::new(0.0, v0)), m(g[i], q[1][0], Vec2::new(0.0, v1)), m(g[j], q[1][0], Vec2::new(long, v1)), m(n[j], q[0][0], Vec2::new(long, v0)));
+            }
+            deep += step;
+        }
     }
     /// A flat piece of a round thing: from one bearing to another, in degrees from straight up and with the clock.
     #[allow(clippy::too_many_arguments)]
@@ -178,6 +201,10 @@ impl Spot {
     }
     pub fn text(&self, k: &mut Kit, s: &str, x: f32, y: f32, high: f32, d: Dab) {
         k.stencil(s, self.at(x, y, 0.0), self.r, self.u, high * self.e, d, self.w);
+    }
+    /// Letters in a colour that is not one of the sixteen.
+    pub fn tint_text(&self, k: &mut Kit, s: &str, [x, y]: [f32; 2], high: f32, c: u32) {
+        in_colour(k, c, |k| self.text(k, s, x, y, high, Dab::ShellLight));
     }
     pub fn mark(&self, k: &mut Kit, b: Badge, x: f32, y: f32, wide: f32, d: Dab, light: Dab) {
         k.emblem(b, self.at(x, y, 0.0), self.r, self.u, wide * self.e, d, light, self.w);
@@ -440,6 +467,15 @@ impl Skull {
         let e = self.e;
         let c = Vec3::new(0.0, self.o.y, 0.30 * e);
         k.hull(c, Quat::IDENTITY, &[[high * 0.5 * e, r * 0.90 * e, r * 0.90 * e, 0.0, 0.0], [high * 0.2 * e, r * e, r * e, 0.0, 0.0], [-high * 0.6 * e, r * e, r * e, 0.0, 0.0], [-high * e, r * 0.86 * e, r * 0.86 * e, 0.0, 0.0]], 0.5, d, &|_| HEAD);
+        // and under it what it is plugged in by: anybody sees that who has picked one up
+        let s = Spot { c: c - Vec3::Y * (high + 0.02) * e, r: Vec3::X, u: Vec3::Z, w: HEAD, e };
+        s.pie(k, [0.0, 0.0], [0.0, r * 0.66], [0.0, 360.0], 0.02, Dab::Black, WHITE);
+        s.pie(k, [0.0, 0.0], [r * 0.66, r * 0.76], [0.0, 360.0], 0.03, Dab::Joint, WHITE);
+        for i in 0..5 {
+            let a = i as f32 / 5.0 * TAU;
+            s.tile(k, [a.sin() * r * 0.42, a.cos() * r * 0.42, r * 0.16, r * 0.16], 0.05, Dab::Trim);
+        }
+        s.tile(k, [0.0, 0.0, r * 0.22, r * 0.22], 0.05, Dab::Joint);
     }
 }
 
@@ -650,7 +686,9 @@ pub fn coat(c: &mut Canvas, q: &Coat, seat: Seat, stuff: Stuff, own: (u32, Stuff
     match seat {
         Seat::Head => {
             q.part(c, Part::Head, &ink);
-            q.crown(c, &|_, _, _| base);
+            // (what its lid and its floor are made of is what the middle of its back is)
+            let lid = ink(&Tx { part: Part::Head, face: 2, ux: 4, fw: 13, row: 6, gx: 30, sub: [0, 1] });
+            q.crown(c, &|_, _, _| Ink { seam: 9.0, ..lid });
         }
         Seat::Torso => {
             q.part(c, Part::Torso, &ink);
