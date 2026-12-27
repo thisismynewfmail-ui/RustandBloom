@@ -64,9 +64,9 @@ impl Paper {
             p::LETTER | p::OLD_PAPERS => Paper::Letter,
             p::NEWSPAPER => Paper::News,
             p::DIARY => Paper::Diary,
-            p::SIGNPOST | p::ROAD_SIGN => Paper::Post,
+            p::SIGNPOST | p::ROAD_SIGN | p::HEAD_KIOSK => Paper::Post,
             p::HANG_SIGN | p::HOURS_CARD | p::DOOR_BOARD => Paper::Sign,
-            p::PRICE_SLATE | p::MENU_BOARD => Paper::Prices,
+            p::PRICE_SLATE | p::MENU_BOARD | p::WANTED_BOARD => Paper::Prices,
             p::TOMBSTONE => Paper::Stone,
             p::BLACKBOARD | p::WHITEBOARD => Paper::Board,
             p::DATA_SLATE => Paper::Slate,
@@ -1187,9 +1187,10 @@ impl Stage {
                 let v = self.round_about(me, 9);
                 d.page(Paper::Book, if q.kind == p::GLOBE { "The globe" } else { "An atlas" }, format!("You put your finger on {}, and look what lies about it.\n\n{}\n\nSomebody has drawn small circles round eleven of the towns, in red. You cannot find what they have in common.", d.here(), v.join("\n")))
             }
-            p::SIGNPOST | p::ROAD_SIGN => {
+            p::WANTED_BOARD => super::fitter::wanted(&self.soc, q),
+            p::SIGNPOST | p::ROAD_SIGN | p::HEAD_KIOSK => {
                 let (here, round) = (self.soc.address(q.pos, 12.0), self.round_about(me, 4).join("\n"));
-                d.page(Paper::Post, "The signpost", if here.is_empty() { round } else { format!("You are {here}.\n\n{round}") })
+                d.page(Paper::Post, if q.kind == p::HEAD_KIOSK { "The map on the post" } else { "The signpost" }, if here.is_empty() { round } else { format!("You are {here}.\n\n{round}") })
             }
             p::OLD_PAPERS => d.old_papers(q.seed),
             p::DATA_SLATE => {

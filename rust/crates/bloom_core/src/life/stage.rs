@@ -164,6 +164,8 @@ pub struct Puppet {
     pub woe: Woe,
     /// whoever is only a head, or a head on a trunk, and lies, or sits in something, or is held: how (`Live::lie`)
     pub lie: Option<glam::Affine3A>,
+    /// what they are put together out of, if that is how they came about (`anim::servo`)
+    pub make: Option<crate::anim::servo::Make>,
 }
 
 /// Everybody at a glance, taken at the start of each step.
@@ -809,6 +811,7 @@ impl Stage {
             reel: a.reel,
             woe: Woe { cringe: a.cringe(), ..Woe::of(b) },
             lie: a.lie,
+            make: q.droid.as_ref().map(|d| crate::anim::servo::Make::of(d, &crate::droid::code::Cast::of(&q.genome))),
         }
     }
 

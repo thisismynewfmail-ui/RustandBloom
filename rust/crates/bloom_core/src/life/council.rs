@@ -289,6 +289,7 @@ impl Society {
                 GLASSWORKS => st.yard.want[Stuff::Glass as usize] / 160.0,
                 FOUNDRY | SMITHY => st.yard.want[Stuff::Metal as usize] / 200.0,
                 FACTORY => st.yard.want[Stuff::Cement as usize] / 260.0,
+                RECYCLER => st.yard.want[Stuff::Metal as usize] / 260.0,
                 MASON => (st.yard.want[Stuff::Stone as usize] + st.yard.want[Stuff::Lime as usize]) / 300.0,
                 _ => 0.0,
             }

@@ -217,6 +217,7 @@ pub fn plan_town(map: &Map, s: &Settlement, ways: &[(f32, f32)]) -> Town {
     }
     p.settle_edges();
     p.t.streets = p.lanes.into();
+    super::lately::streets(&mut p.t);
     p.t
 }
 
@@ -752,6 +753,8 @@ impl Planner<'_> {
         let mut own = own;
         own.sort_by_key(|(a, _)| { let q = &ARCHES[*a as usize]; std::cmp::Reverse(q.w.1 * q.d.1) });
         self.deal(&own, &fronts);
+        // (what a modern town is not to be without, and no street had room for, gets a road of its own)
+        let fronts = if self.owed() { self.fronts() } else { fronts };
         // ---- the programme
         let mut jobs: Vec<(u16, u8)> = vec![];
         for (a, from, per, zone) in NEEDS {

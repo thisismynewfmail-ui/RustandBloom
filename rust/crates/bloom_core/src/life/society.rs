@@ -308,7 +308,7 @@ pub fn serves(a: u16) -> &'static [Goal] {
         ARMS | PAWN | SMITHY => &[Arm],
         // (a lead, and a hole in the wall that it goes into)
         GARAGE | GENERATOR | STATION => &[Charge],
-        ELECTRONICS => &[Shop, Charge],
+        ELECTRONICS | ANDROID_FACTORY | RECYCLER => &[Shop, Charge],
         _ => &[],
     }
 }

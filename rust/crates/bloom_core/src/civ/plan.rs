@@ -109,6 +109,7 @@ pub fn build(o: &Order) -> Plan {
     if let Some((k, at)) = left {
         set_down(&mut p.c, o, k, at);
     }
+    super::lately::arrive(&mut p.c, o);
     p
 }
 

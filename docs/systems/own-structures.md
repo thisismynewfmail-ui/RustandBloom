@@ -12,6 +12,10 @@ Everybody has bakeries, and the same bakery in nine coats is still one bakery. T
 theirs: a lane one stove wide, a chapel roofed with ribs, a stair down to water. A structure here is a function that
 draws it, and a line in a table that says what the rest of the world needs to know.
 
+The last table is not one people's: `civ/own/machina.rs` has the two houses that Meridian and Kurogane both have, each in
+its own manner ([where androids are made, kept and taken apart](androids-places.md)). It comes after all the others
+because the numbers of the others are in saved worlds.
+
 ## A line of the table
 
 ```
@@ -44,7 +48,7 @@ beyond it. What is left `KEEP` is whatever the land has there. Then, as needed:
 | the same, finer | `model` melts `Lump`s (limbs, eggs, worn blocks) into one body, `model_as` turns it first, `sculpt` takes any shape one can write down: all three fit half blocks and stairs to the skin |
 | frames | `post`, `column`, `strut`, `lattice`, `arcade`, `garland`, `hang` |
 | use | `room` furnishes a space by its name in `arch::ROOMS`; `place` only names it; `bench`, `prop`, `focus`, `smoke`, `sign`, `word` |
-| motion | `mover`, `gear`, `hands`; how a thing moves is a `Motion`; `cast` and `cast_model` make a mover of a shape or of lumps |
+| motion | `mover`, `gear`, `hands`; how a thing moves is a `Motion` (`Belt` goes one way and begins again: hide both its ends); `cast` and `cast_model` make a mover of a shape or of lumps |
 | from afar | `far`, or nothing, and it is guessed |
 | in half steps | `drape` lays a skin over any shape, `snail` winds a stair between any two radii, `barrel_vault` spans a hall; `verge` puts a rail wherever a floor ends in the air (lay the floors first) |
 | laid out | `laid`: a table with its chairs drawn up and what is on it; `dial`, with `hands`, a clock of any size |

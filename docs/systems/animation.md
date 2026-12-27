@@ -2,7 +2,7 @@
 
 **Code:** `anim/mod.rs` (the animator), `anim/clip.rs` (gestures), `anim/affect.rs` (posture and gait from
 feeling), `anim/reel.rs` (what a blow does), `anim/ik.rs` (limbs and springs), `anim/chain.rs` (hair), `anim/cloth.rs` ([skirts](cloth.md)),
-`anim/links.rs` (iron chain), `anim/expr.rs` (faces). On screen: `bloom_godot/src/rig.rs`, `bloom_godot/src/cast.rs`.
+`anim/links.rs` (iron chain), `anim/expr.rs` (faces); whoever was put together and not born has [two more](androids-moving.md). On screen: `bloom_godot/src/rig.rs`, `bloom_godot/src/cast.rs`.
 
 ## The idea
 
@@ -40,6 +40,9 @@ rest by itself:
 * **a weapon in their hands** is shoved and shaken with them (`weapon_jolt`), so that the fists stay on it;
 * **the face** goes along at once (`mien`): screwed up, breathless, stunned, or with current in it.
 
+An android goes through `IRON` first, which has rows of its own for each class, and has what is left over from `ROWS`. A limb that
+is not there takes no blows, and has no orders.
+
 One's own arms go through the same rows, without a head or a back to be seen. Look at any of it:
 `tools/shot.sh out.png 1600x700 -- mode=reels how=club part=shin_r t=0.05,0.2,0.6,1.5,3`, with `holding=rifle`, `stance=sit`,
 `power=60`; `how=none alight=1` for what goes on by itself.
@@ -49,6 +52,8 @@ One's own arms go through the same rows, without a head or a back to be seen. Lo
 * **A way of taking a blow:** a row in `ROWS`, above the ones it should win over; a new bearing or a new `Hold` for the hands if there
   is none that will do. A new harm needs a line in `push` and in `mien`.
 * **A gesture:** [emotion](emotion.md), *A new gesture*.
+* **Anything that takes hold of something or stands on something:** the two arms need not be a pair, nor the legs. Ask `Shape::arm_at`,
+  `Shape::leg_at` and `Animator::arm_len` with the side, and `has_arm` and `has_leg` whether there is one at all.
 * **A stance:** a variant at the end of `Stance`; if it is not a way of standing or sitting, an arm in `special_pose`;
   its eye height in `Live::eye`, neck height in `Live::neck`, bulk in `life/stage.rs`. A test plays every act in every
   stance.

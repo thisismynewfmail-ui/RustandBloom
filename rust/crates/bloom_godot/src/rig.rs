@@ -41,6 +41,8 @@ pub struct NpcRig {
     pub inset: Vector2,
     /// for the studio: a body to be hurt, what has just been done to it, and what goes on after that
     trial: Option<Box<Trial>>,
+    /// for the studio: what an android there is put together out of
+    make: Option<bloom_core::anim::servo::Make>,
     /// for the studio: a weapon to hold, and an eye to hold it up to
     pub armed: Option<bloom_core::anim::wield::Grasp>,
     pub view: Option<bloom_core::anim::wield::View>,
@@ -335,6 +337,7 @@ impl NpcRig {
             }
         }
         let cast = Cast::of(&founder(class, &mut r));
+        self.make = Some(bloom_core::anim::servo::Make::of(&d, &cast));
         let mut l = PersonLook::reference(d.model().build.person(cast.size));
         l.outfit = Default::default();
         for g in st("wear").split(',').filter(|g| !g.is_empty()) {
@@ -529,6 +532,8 @@ impl NpcRig {
         signs.dread = f("dread", 0.0);
         signs.scorn = f("scorn", 0.0);
         signs.awe = f("awe", 0.0);
+        // (of an android: `dark`, `boot`, `charge`, and `left` for whatever is to be done with that hand)
+        let make = self.make.map(|m| bloom_core::anim::servo::Make { on: f("dark", 0.0) < 0.5, boot: f("boot", 0.0), charge: f("charge", 1.0), left: f("left", 0.0) > 0.5, ..m });
         a.update(
             dt,
             &Drive {
@@ -552,6 +557,7 @@ impl NpcRig {
                 view: self.view,
                 reel,
                 woe,
+                make: make.as_ref(),
                 ground: &flat,
             },
         );

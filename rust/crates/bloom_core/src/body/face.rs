@@ -95,6 +95,12 @@ pub struct FaceState {
     pub glint: Glint,
     /// Drives tear and sweat drops.
     pub clock: f32,
+    /// how far there is any current behind it, for whoever runs on that: 0 dark .. 1. Everybody else is always 1
+    #[serde(default = "lit")]
+    pub power: f32,
+}
+fn lit() -> f32 {
+    1.0
 }
 
 impl Default for FaceState {
@@ -125,6 +131,7 @@ impl Default for FaceState {
             mouth_blood: 0.0,
             glint: Glint::Normal,
             clock: 0.0,
+            power: 1.0,
         }
     }
 }
@@ -157,8 +164,23 @@ impl FaceState {
             f(self.tears, 5.0);
             f(self.sweat, 5.0);
         }
+        if self.power < 0.995 {
+            f(self.power, 9.0);
+        }
         h
     }
+}
+
+/// Whatever is lit on a face goes down with the current, and what is only painted there stays as it is.
+fn dimmed(mut c: Canvas, power: f32) -> Canvas {
+    for p in &mut c.px {
+        // (what shines by itself is marked in alpha: `person.gdshader`)
+        if (230..252).contains(&p[3]) {
+            let k = 0.10 + 0.90 * power;
+            *p = [(p[0] as f32 * k) as u8, (p[1] as f32 * k) as u8, (p[2] as f32 * k) as u8, if power < 0.12 { 255 } else { p[3] }];
+        }
+    }
+    c
 }
 
 
@@ -188,7 +210,8 @@ fn skin_block(look: &FaceLook, sk: &Ramp, bx: i32, by: i32) -> Rgb {
 
 pub fn paint(look: &FaceLook, st: &FaceState) -> Canvas {
     if let Some(m) = &look.mask {
-        return crate::droid::visage::paint(m, st);
+        let c = crate::droid::visage::paint(m, st);
+        return if st.power < 0.995 { dimmed(c, st.power) } else { c };
     }
     let mut c = Canvas::new(FACE, FACE);
     let mut base = look.skin;

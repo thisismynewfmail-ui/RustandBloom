@@ -137,7 +137,7 @@ pub fn likes(q: Quarter, a: u16) -> f32 {
             _ => 0.0,
         },
         Quarter::Slum => match a {
-            PAWN | LODGING | SOAPWORKS | TANNERY | ORPHANAGE | PRISON | SMOKEHOUSE | TENEMENT | STREETFOOD => 1.0,
+            PAWN | LODGING | SOAPWORKS | TANNERY | ORPHANAGE | PRISON | SMOKEHOUSE | TENEMENT | STREETFOOD | RECYCLER => 1.0,
             TAVERN | COBBLER | CHAPEL | SHRINE | TOILETS => 0.6,
             _ => 0.0,
         },

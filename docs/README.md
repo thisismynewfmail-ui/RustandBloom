@@ -34,6 +34,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 **Bodies**
 [genes, bodies, clothes and faces](systems/bodies.md) ·
 [animation](systems/animation.md) ·
+[how androids move](systems/androids-moving.md) ·
 [skirts, robes and capes](systems/cloth.md) ·
 [wounds, sickness and fighting](systems/health-and-fighting.md) ·
 [weapons: who makes them, who holds them, what they do](systems/weapons.md) ·
@@ -46,6 +47,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [what is remembered](systems/lore.md) ·
 [how each people dresses a wall](systems/facades.md) ·
 [what only one people builds](systems/own-structures.md) ·
+[where androids are made, kept and taken apart](systems/androids-places.md) ·
 [places that grow, and new ones](systems/settlements.md) ·
 [explorers](systems/explorers.md) ·
 [lost cities, and who lives there](systems/lost-cities.md) ·

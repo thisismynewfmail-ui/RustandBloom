@@ -49,8 +49,8 @@ pub struct Under {
 struct Legs<'a> {
     /// hip, knee and ankle, of the left and the right
     j: [[Vec3; 3]; 2],
-    /// one over how long a thigh is, and a shin
-    per: [f32; 2],
+    /// one over how long a thigh is, and a shin, of the left and the right
+    per: [[f32; 2]; 2],
     /// the middle between the knees, the way the two legs go above it and below, and which side
     /// of it is below
     knee: Vec3,
@@ -91,7 +91,8 @@ fn thick(g: &[[f32; 3]; GIRTH], row: f32) -> [f32; 3] {
 }
 
 impl<'a> Legs<'a> {
-    fn new(fr: &Frames, girth: &'a [[f32; 3]; GIRTH]) -> Legs<'a> {
+    /// `odd`: the two of them are not a pair (`Shape::odd`).
+    fn new(fr: &Frames, girth: &'a [[f32; 3]; GIRTH], odd: bool) -> Legs<'a> {
         let j = [-1.0f32, 1.0].map(|side| {
             let [t, s, f, _] = B::leg(side);
             [fr.pos(t), fr.pos(s), fr.pos(f)]
@@ -101,7 +102,7 @@ impl<'a> Legs<'a> {
         let side = fr.rot(B::Pelvis) * Vec3::X;
         let ahead = side.cross(way[0]).normalize_or(Vec3::NEG_Z).dot(fr.rot(B::Pelvis) * Vec3::NEG_Z);
         Legs {
-            per: [0, 1].map(|i| 1.0 / (j[0][i + 1] - j[0][i]).length().max(0.5)),
+            per: [0, odd as usize].map(|l| [0, 1].map(|i| 1.0 / (j[l][i + 1] - j[l][i]).length().max(0.5))),
             knee: (j[0][1] + j[1][1]) * 0.5,
             fold: (way[0] + way[1]).normalize_or(way[0]),
             side,
@@ -139,8 +140,8 @@ impl<'a> Legs<'a> {
             c[i] = j[p] + limb * u;
             r[i] = thick(self.girth, (p as f32 + u) * 12.5);
             // cut at a slant a leg is deeper than it is thick, and with the knees apart wider
-            let q = 1.0 / (limb.dot(down) * self.per[p]).max(0.5);
-            let slant = |along: Vec3| { let t = limb.dot(along) * self.per[p] * q; (1.0 + t * t).sqrt() };
+            let q = 1.0 / (limb.dot(down) * self.per[i][p]).max(0.5);
+            let slant = |along: Vec3| { let t = limb.dot(along) * self.per[i][p] * q; (1.0 + t * t).sqrt() };
             let deep = slant(front);
             r[i][0] *= slant(side);
             r[i][1] *= deep;
@@ -191,6 +192,8 @@ pub struct Cloth {
     out: [(f32, f32); COLS],
     /// 1 for what hangs in front of the legs, -1 behind them, 0 beside
     fore: [f32; COLS],
+    /// it goes round two legs that are not a pair
+    odd: bool,
     /// how far each thigh is from the middle, and where the cloth passes the widest of the hips
     hip_x: f32,
     hip: [Vec3; COLS],
@@ -249,7 +252,8 @@ impl Cloth {
                 let p = home[at(c, 1)];
                 if p.z.abs() > 0.35 * p.x.abs() { -p.z.signum() } else { 0.0 }
             }),
-            hip_x: rest.at(B::ThighR).x.max(0.5),
+            odd: s.odd.is_some(),
+            hip_x: rest.at(B::ThighR).x.max(-rest.at(B::ThighL).x).max(0.5),
             hip: {
                 let q = d.ring(s, ((s.torso(d.from).y - s.torso(17.5).y) / row(s)).max(0.0), 0.4 * k);
                 std::array::from_fn(|c| Drape::at(&q, c as f32 / COLS as f32))
@@ -259,7 +263,9 @@ impl Cloth {
             girth: std::array::from_fn(|i| {
                 let r = 25.0 * i as f32 / (GIRTH - 1) as f32;
                 let (q, on) = (s.leg(1.0, r), room + d.under[(r > 13.0) as usize] * k);
-                [q.hw + on, q.hf + on, q.hb + on]
+                // (as wide as the stouter of the two)
+                let o = s.leg(-1.0, r);
+                [q.hw.max(o.hw) + on, q.hf.max(o.hf) + on, q.hb.max(o.hb) + on]
             }),
             trunk: (s.shoulder, s.shoulder - s.crotch),
             home,
@@ -300,7 +306,7 @@ impl Cloth {
         let f = fr.rot(B::Pelvis) * Vec3::NEG_Z;
         let turn = if f.x.hypot(f.z) > 0.3 { Quat::from_rotation_y((-f.x).atan2(-f.z)) } else { Quat::IDENTITY };
         // how far each thigh is lifted away from hanging, and how far the hips are tipped over
-        let up = [0, 1].map(|i| 1.0 - soft(0.35, 0.80, (legs.j[i][0].y - legs.j[i][1].y) * legs.per[0]));
+        let up = [0, 1].map(|i| 1.0 - soft(0.35, 0.80, (legs.j[i][0].y - legs.j[i][1].y) * legs.per[i][0]));
         let tipped = soft(0.25, 0.70, 1.0 - (fr.rot(B::Pelvis) * Vec3::Y).y);
         let firm = 0.012 + 0.036 * self.d.stiff + 0.022 * self.d.flare;
         let (hip, wide) = (self.hip_x, self.girth[0][0]);
@@ -371,7 +377,7 @@ impl Cloth {
         let pelvis = fr.skin(rest, B::Pelvis.i());
         let back = pelvis.inverse();
         let pins: [Vec3; COLS] = std::array::from_fn(|c| pelvis.transform_point3(self.seam[c]));
-        let legs = Legs::new(fr, &self.girth);
+        let legs = Legs::new(fr, &self.girth, self.odd);
         let laid = self.guide(fr, &pelvis, &pins, &legs, on);
 
         // the most of what the hips have done since, it has done with them
@@ -663,7 +669,7 @@ mod tests {
         Animator::new(s, Style::default(), true, 1)
     }
     fn drive<'a>(g: Ground<'a>) -> Drive<'a> {
-        Drive { pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Stand, act: Act::None, rate: 1.0, tgt: None, gaze: None, mood: Mood::default(), signs: Signs::default(), talk: 0.0, hurt: [0.0; 6], shock: 0.0, seat: 0.45, wind: Vec3::ZERO, hold: [0, 0], arm: None, view: None, reel: None, woe: Default::default(), ground: g }
+        Drive { pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Stand, act: Act::None, rate: 1.0, tgt: None, gaze: None, mood: Mood::default(), signs: Signs::default(), talk: 0.0, hurt: [0.0; 6], shock: 0.0, seat: 0.45, wind: Vec3::ZERO, hold: [0, 0], arm: None, view: None, reel: None, woe: Default::default(), make: None, ground: g }
     }
     fn knots(a: &Animator) -> Vec<Vec3> {
         (0..COLS).flat_map(|c| (1..=ROWS).map(move |r| B::knot(c, r))).map(|b| a.frames.pos(b)).collect()
