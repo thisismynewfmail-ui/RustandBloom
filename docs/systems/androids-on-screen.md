@@ -89,5 +89,9 @@ What goes by how tall, how broad or how many-legged somebody is must ask, not as
 ## Tests
 
 `cargo test -p bloom_core --lib -- anim::laid world::parts life::carry`: a head is drawn where it was put, however that is, and rocks without
-going anywhere; everything has a picture, and no two the same; what is let go of goes where one points, there are as many limbs
-afterwards as before, and nobody is in two places.
+going anywhere; everything has a picture, and no two the same; nothing hangs on two pegs; what is let go of goes where one points, there are as
+many limbs afterwards as before, and nobody is in two places. With the engine, real keys and real eyes (`godot/scripts/drill_palms.gd`):
+
+```bash
+godot --headless --path godot -- play drill=palms,limbs,heads_up seed=5 culture=2
+```

@@ -56,6 +56,9 @@ func _ready() -> void:
 		var more: RefCounted = preload("res://scripts/drill_arms.gd").new(self)
 		for part: Callable in more.parts():
 			all.insert(all.find(_cell), part)
+		var held: RefCounted = preload("res://scripts/drill_palms.gd").new(self)
+		for part: Callable in held.parts():
+			all.insert(all.find(_cell), part)
 		var some := all.filter(func(c): return String(c.get_method()).substr(1) in (String(game.args.get("only", "")) + "," + String(game.args.get("drill", ""))).split(","))
 		for part: Callable in all if some.is_empty() else some:
 			_part = String(part.get_method()).substr(1)
