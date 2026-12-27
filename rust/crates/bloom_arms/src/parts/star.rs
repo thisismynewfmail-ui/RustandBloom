@@ -1987,7 +1987,7 @@ pub fn tin_notch(b: &mut Bench, s: &mut Seat, _: &Spec) {
 
 // ------------------------------------------------------------- the Husbandry
 
-use crate::look::{CHINA, DAIRY_WHITE, TAG_ORANGE, TAG_YELLOW};
+use crate::look::{CHINA, DAIRY_WHITE, TAG_ORANGE, TAG_YELLOW, YARD_SKIN};
 
 /// The one off the picture (`concept_experiment_00`): on that the squares fall as they do there. The others with names are
 /// painted like everything else.
@@ -1997,6 +1997,10 @@ fn seen_once(k: &Spec) -> Spec {
 /// What buckles and rivets are of on leather: whichever of the bright things one sees on it.
 fn buckle(l: &Look) -> Mat {
     if l.trim.apart(&l.wood) > 0.13 { l.trim } else if l.accent.apart(&l.wood) > 0.13 { l.accent } else { l.dark }
+}
+/// What is inside of some of them; paler, where what is round it is red already.
+fn organ(l: &Look) -> Mat {
+    if l.accent.apart(&FLESH) < 0.16 { YARD_SKIN } else { FLESH }
 }
 /// The back of a box, which is what one has before one's eyes all day: a screw in every corner, and the edge of the plate
 /// they hold.
@@ -2033,7 +2037,7 @@ pub fn count_frame(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.cube([0.0, -1.0, 14.9], [9.8, 11.3, 13.1], l.metal).inlay(F::Top, 1, if named { HEAD_HIDE } else { l.wood })
         // so many heads in so many windows, and a seam where the tank has been closed
         .print(F::Sides, 2, 1, &["ddeeeeedd", "d#######c", "d#D#D#D#c", "d#C#C#C#c", "ccccccccb"]).print(F::Sides, 0, -2, &["-------------"])
-        .print(F::Top, 1, 1, if named { &[""; 1] } else { &["e.........e", "...........", "...........", "...........", "...........", "...........", "...........", "e.........e"] }).draw(F::Back, |t, _| plated(t, &l)).seen(k, F::Top, &["33dd.f...d3bc", "bb.d.....dbcb", "bd.dd...dddb3", "3dddc....ddb3", "bd.d.bd.d.db3", "bd.d......db3", "3dd.d.d..ddb3", "bd.d....dddb3", "bbddddddddbb3", "3bbbbbbbbbcc3"]).seen_of(k, F::Top, &["....3.333....", "..3.33333....", "..1..333.....", ".....1331....", "..3.3..3.3...", "..3.313333...", "...3.3.33....", "..3.3333.....", ".............", "............."], HEAD_HIDE);
+        .draw(F::Top, |t, _| if !named { for u in [2, t.w - 3] { for v in [2, t.h - 3] { t.put(u, v, buckle(&l).at(4)) } } }).draw(F::Back, |t, _| plated(t, &l)).seen(k, F::Top, &["33dd.f...d3bc", "bb.d.....dbcb", "bd.dd...dddb3", "3dddc....ddb3", "bd.d.bd.d.db3", "bd.d......db3", "3dd.d.d..ddb3", "bd.d....dddb3", "bbddddddddbb3", "3bbbbbbbbbcc3"]).seen_of(k, F::Top, &["....3.333....", "..3.33333....", "..1..333.....", ".....1331....", "..3.3..3.3...", "..3.313333...", "...3.3.33....", "..3.3333.....", ".............", "............."], HEAD_HIDE);
     b.cube([0.0, 4.0, 23.2], [3.2, 2.0, 5.0], l.dark);
     // the handle: a grey box with two studs on it, leather, and a cap
     b.cube([-5.42, 5.88, 11.8], [5.05, 2.06, 1.97], l.trim).seen(k, F::Sides, &["11", "00"]).seen(k, F::Top, &["31", "33", "32", "3k", "21"]).seen(k, F::Front, &["2ll2l", "kk1kk"]);
@@ -2169,9 +2173,9 @@ pub fn bone_cradle(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let n = 5;
     b.on(Bone::Coil, |b| {
-        b.cube([0.0, 0.0, 8.0], [4.6, 4.4, 10.4], FLESH).draw(F::Sides, |t, _| veined(t));
-        b.cube([0.4, 0.2, 7.0 + k.whim[0]], [5.6, 3.2, 4.4], FLESH).draw(F::Sides, |t, _| veined(t));
-        b.cube([0.0, -0.4, 10.6], [3.6, 5.4, 3.0], FLESH);
+        b.cube([0.0, 0.0, 8.0], [4.6, 4.4, 10.4], organ(&l)).draw(F::Sides, |t, _| veined(t));
+        b.cube([0.4, 0.2, 7.0 + k.whim[0]], [5.6, 3.2, 4.4], organ(&l)).draw(F::Sides, |t, _| veined(t));
+        b.cube([0.0, -0.4, 10.6], [3.6, 5.4, 3.0], organ(&l));
     });
     for i in 0..n {
         let z = 13.4 - i as f32 * 2.7;
@@ -2187,7 +2191,7 @@ pub fn bone_cradle(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.cube([0.0, 4.4, 7.8], [1.2, 1.1, 14.4], l.accent);
     b.cube([0.0, -4.0, 6.8], [2.0, 0.8, 12.0], l.metal);
     b.cube([0.0, 0.0, 1.6], [6.4, 6.6, 1.8], l.metal);
-    b.cube([0.0, 0.2, 14.6], [5.4, 6.4, 1.6], l.metal).draw(F::Back, |t, _| { plated(t, &l); });
+    b.cube([0.0, 0.2, 14.6], [5.4, 6.4, 1.6], l.metal).draw(F::Back, |t, _| plated(t, &l));
     b.bar([-4.4, 5.2], 1.7, 11.0, 4.0, l.wrap);
     for z in [10.3, 5.3] { b.cube([-2.4, 4.7, z], [4.4, 0.9, 1.0], l.trim); }
     b.at.fore = Some(([-4.4, 5.2, 7.5].into(), Palm::Top));
@@ -2265,9 +2269,9 @@ pub fn caged_lung(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let long = k.long.clamp(9.0, 15.0);
     snug(b, [0.0, 0.0, z - 0.6], [7.8, 7.4, 1.4], l.metal);
     b.on(Bone::Coil, |b| {
-        snug(b, [0.0, 0.2, z - long * 0.36], [4.6, 4.8, long * 0.56], FLESH).draw(F::Sides, |t, _| veined(t));
-        snug(b, [0.9, -0.5, z - long * 0.52], [4.4, 4.0, long * 0.44], FLESH).draw(F::Sides, |t, _| veined(t));
-        snug(b, [-1.0, 0.4, z - long * 0.62], [3.4, 5.4, long * 0.34], FLESH);
+        snug(b, [0.0, 0.2, z - long * 0.36], [4.6, 4.8, long * 0.56], organ(&l)).draw(F::Sides, |t, _| veined(t));
+        snug(b, [0.9, -0.5, z - long * 0.52], [4.4, 4.0, long * 0.44], organ(&l)).draw(F::Sides, |t, _| veined(t));
+        snug(b, [-1.0, 0.4, z - long * 0.62], [3.4, 5.4, long * 0.34], organ(&l));
     });
     snug(b, [0.0, 0.0, z - long * 0.5], [1.6, 1.6, long], l.dark);
     b.both(|b| for y in [3.1, 0.0, -3.1] { snug(b, [3.3, y, z - long * 0.5], [0.6, 0.7, long], l.trim); });
@@ -2344,9 +2348,9 @@ pub fn udder(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let big = 1.0 + k.whim[2] * 0.25;
     b.on(Bone::Mag, |b| {
         snug(b, [0.0, y - 0.1, z], [4.8 * big, 1.0, 6.4], l.wood);
-        snug(b, [0.0, y - 1.9 * big, z], [4.4 * big, 3.2 * big, 5.6], FLESH);
-        snug(b, [0.0, y - 2.5 * big, z], [3.6 * big, 3.6 * big, 4.2], FLESH);
-        b.both(|b| for q in [1.2, -1.2] { snug(b, [1.0, y - 4.8 * big, z + q], [0.8, 1.6, 0.8], FLESH); snug(b, [1.0, y - 5.8 * big, z + q], [1.0, 0.6, 1.0], l.trim); });
+        snug(b, [0.0, y - 1.9 * big, z], [4.4 * big, 3.2 * big, 5.6], organ(&l));
+        snug(b, [0.0, y - 2.5 * big, z], [3.6 * big, 3.6 * big, 4.2], organ(&l));
+        b.both(|b| for q in [1.2, -1.2] { snug(b, [1.0, y - 4.8 * big, z + q], [0.8, 1.6, 0.8], organ(&l)); snug(b, [1.0, y - 5.8 * big, z + q], [1.0, 0.6, 1.0], l.trim); });
         b.at.mag = Some([0.0, y - 3.0, z].into());
     });
     b.slides(Bone::Mag, [0.0, -7.0, 0.0]);
@@ -2501,7 +2505,7 @@ pub fn injector_body(b: &mut Bench, s: &mut Seat, k: &Spec) {
     for z in [back, -2.0, front] { b.cube([0.0, 1.8, z], [3.9, 3.7, 0.9], l.metal); }
     let out = 6.6 + (1.0 - full) * 4.0;
     b.cube([0.0, 1.8, (3.2 + out) * 0.5], [1.0, 1.0, out - 3.2], l.trim);
-    b.cube([0.0, 1.8, out], [3.4, 2.4, 0.7], l.dark);
+    b.cube([0.0, 1.8, out], [3.4, 2.4, 0.7], l.dark).print(F::Back, 0, 0, &[".ee", ".dd"]);
     b.cube([0.0, -3.4, 1.8], [3.0, 1.2, 6.0], l.dark);
     b.cube([0.0, -1.5, 5.6], [2.9, 3.8, 1.6], l.trim);
     trigger(b, -3.8, -0.2);
@@ -2870,7 +2874,7 @@ pub fn calf_bottle(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let h = 5.0 + k.whim[0] * 1.8;
     let milk = l.glow.toned(0.92, 0.6);
     b.on(Bone::Mag, |b| {
-        snug(b, [0.0, y - 0.3, z], [2.2, 1.6, 2.2], FLESH);
+        snug(b, [0.0, y - 0.3, z], [2.2, 1.6, 2.2], organ(&l));
         snug(b, [0.0, y - 1.3, z], [2.9, 0.9, 2.9], l.trim);
         snug(b, [0.0, y - 1.7 - h * 0.5, z], [3.4, h, 3.5], milk).draw(F::Sides, |t, _| for v in (1..t.h).step_by(2) { t.rect(t.w - 1 - (v % 4 == 1) as i32, v, 1 + (v % 4 == 1) as i32, 1, l.dark.at(1)); });
         snug(b, [0.0, y - 1.7 - h * 0.5, z], [2.6, h + 0.5, 4.2], milk);
@@ -3392,7 +3396,7 @@ pub fn bone_saw(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn ear_notcher(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (z, n) = (s.nose + 0.3, (k.long * 0.95).round() as usize);
-    for (y, q) in [(1.0f32, 0.0), (-1.0, 0.24)] { b.turned([0.0, 0.0, z - 1.0], [y * (7.0 + k.whim[2] * 6.0), 0.0, 0.0], |b| ground(b, q - 0.12, z - 0.6, n, move |t| if y > 0.0 { 3.0 - t } else { -0.1 - if t > 0.5 && t < 0.8 { 1.0 } else { 0.0 } }, move |t| if y > 0.0 { 0.1 + if t > 0.5 && t < 0.8 { 1.0 } else { 0.0 } } else { -3.0 + t }, l.blade)); }
+    for (y, q) in [(1.0f32, 0.0), (-1.0, 0.24)] { b.turned([0.0, 0.0, z - 1.0], [y * (7.0 + k.whim[2] * 6.0), 0.0, 0.0], |b| ground(b, q - 0.12, z - 0.6, n, move |t| if y > 0.0 { 3.0 - t } else { -0.1 - if t > 0.45 && t < 0.75 { 1.0 } else { 0.0 } }, move |t| if y > 0.0 { 0.1 + if t > 0.45 && t < 0.75 { 1.0 } else { 0.0 } } else { -3.0 + t }, l.blade)); }
     b.cube_r([0.0, 0.0, z - 1.6], [1.4, 1.9, 1.9], [45.0, 0.0, 0.0], l.metal);
     b.at.edge = Some([[0.0, 0.0, z - 2.0].into(), [0.0, 0.0, z - n as f32].into()]);
     s.nose = z - n as f32;
@@ -3424,7 +3428,7 @@ pub fn hide_lash(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = s.nose + 0.3;
     b.rod([0.0, 0.0, z], [0.0, -1.2, z - 1.4], 1.1, false, l.wrap);
     b.rod([0.0, -1.0, z - 1.3], [0.0, -4.0, z - 0.6], 0.9, false, l.wrap);
-    for (i, x) in [-0.7, -0.25, 0.2, 0.65].into_iter().enumerate() { let q = i as f32; coil(b, [z + 4.6 + q * 0.6, -4.9 - (q - 1.0) * 0.4], [5.2 + k.whim[0] * 1.4 + (i % 2) as f32 * 0.6, 4.3 - (i % 2) as f32 * 0.4], x, if i % 2 == 0 { "31" } else { "42" }, l.wrap); }
+    for (i, x) in [-0.7, -0.25, 0.2, 0.65].into_iter().enumerate() { let q = i as f32; coil(b, [z + 4.6 + q * 0.6, -4.9 - (q - 1.0) * 0.4], [5.2 + k.whim[0] * 1.4 + (i % 2) as f32 * 0.6, 4.3 - (i % 2) as f32 * 0.4], x, if i % 2 == 0 { "30" } else { "52" }, l.wrap); }
     b.cube([0.0, -4.2, z + 0.6], [2.1, 2.0, 1.0], l.trim);
     wire(b, 0.9, &[[z + 8.6, -6.0], [z + 10.4, -7.4], [z + 12.4, -7.0]], l.wrap);
     lash(b, s);
@@ -3436,7 +3440,7 @@ pub fn cable_lash(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = s.nose + 0.3;
     b.cube([0.0, 0.0, z - 0.8], [1.6, 1.8, 2.0], l.metal);
     b.rod([0.0, 0.0, z - 1.2], [0.0, -3.2, z - 1.6], 0.8, false, l.dark);
-    for (i, x) in [-0.6, 0.0, 0.6].into_iter().enumerate() { let q = i as f32; coil(b, [z + 3.8 + q * 0.7, -4.8 + q * 0.3], [5.2 - q * 0.5, 3.8 + k.whim[0] - q * 0.4], x, if i % 2 == 0 { "20" } else { "31" }, l.dark); }
+    for (i, x) in [-0.6, 0.0, 0.6].into_iter().enumerate() { let q = i as f32; coil(b, [z + 3.8 + q * 0.7, -4.8 + q * 0.3], [5.2 - q * 0.5, 3.8 + k.whim[0] - q * 0.4], x, if i % 2 == 0 { "20" } else { "51" }, l.dark); }
     for (y, q) in [(-1.3, 3.0), (-8.0, 5.0), (-4.6, 8.6)] { b.cube([0.0, y, z + q], [1.9, 1.1, 1.1], if q > 8.0 { l.glow } else { l.trim }); }
     wire(b, 0.5, &[[z + 8.4, -5.0], [z + 11.0, -6.6]], l.dark);
     b.cube([0.5, -6.8, z + 11.6], [0.9, 0.9, 1.6], l.glow);

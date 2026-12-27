@@ -159,7 +159,7 @@ const HOOVES: &[&str] = &["1.1", "1.1", "+.+"];
 const HERD: &[&str] = &["......1.", "11111111", "1111111.", "1.1..1.1"];
 const TALLY: &[&str] = &["1.1.122", "1.122.1", "122.1.1", "2.1.1.1"];
 const BARS: &[&str] = &["1", "1", "1"];
-const HORNS: &[&str] = &["1...1", "11111", ".111."];
+const HORNS: &[&str] = &["1...1", "11111", ".1.1.", ".111."];
 
 const TAG_AND_NUMBER: &[&str] = &[
     "..wxw..",
@@ -292,7 +292,7 @@ pub fn living(d: &mut Dice) -> Look {
     Look { metal: meat, dark: meat.toned(0.42, 0.8), trim: YARD_SKIN.turned(a), wood: meat.toned(0.70, 1.0), wrap: YARD_SKIN.turned(a).toned(0.80, 1.1), blade: BONE.toned(1.02, 0.8), accent: BONE.toned(1.04, 0.9), glow: MARROW, skin: [through, Skin::none()], ..BARE }
 }
 pub fn dairy_copper(d: &mut Dice) -> Look {
-    Look { metal: COPPER.turned(d.range(-5.0, 5.0)), dark: HEAD_BLACK, trim: STAINLESS.weave(Weave::Plain).toned(0.94, 1.0), wood: DAIRY_WHITE, wrap: HEAD_LEATHER, blade: HEAD_EDGE, accent: DAIRY_WHITE, glow: MARROW, ..BARE }
+    Look { metal: COPPER.turned(d.range(-5.0, 5.0)), dark: HEAD_BLACK, trim: STAINLESS.weave(Weave::Plain).toned(0.94, 1.0), wood: DAIRY_WHITE, wrap: HEAD_LEATHER, blade: HEAD_EDGE, accent: DAIRY_BLUE.toned(1.15, 0.9), glow: MARROW, ..BARE }
 }
 /// It has won, and it is going to be told so.
 pub fn best_in_show(d: &mut Dice) -> Look {
@@ -302,7 +302,7 @@ pub fn best_in_show(d: &mut Dice) -> Look {
 /// Pails.
 pub fn dairy_white(d: &mut Dice) -> Look {
     let blue = DAIRY_BLUE.turned(d.range(-8.0, 8.0));
-    Look { metal: DAIRY_WHITE, dark: HEAD_BLACK, trim: GALVANISED, wood: blue, wrap: RUBBER, blade: HEAD_EDGE, accent: blue.toned(1.15, 1.0), glow: MARROW, skin: [Skin::new(skin::piping, blue, blue).over(METAL), Skin::none()], ..BARE }
+    Look { metal: DAIRY_WHITE, dark: HEAD_BLACK, trim: GALVANISED, wood: blue, wrap: RUBBER, blade: HEAD_EDGE, accent: RIBBON, glow: MARROW, skin: [Skin::new(skin::piping, blue, blue).over(METAL), Skin::none()], ..BARE }
 }
 /// No two are marked alike. That is how one tells them apart.
 pub fn show_cow(d: &mut Dice) -> Look {
@@ -322,7 +322,7 @@ pub fn butchers_awning(d: &mut Dice) -> Look {
     Look { metal: CHINA, dark: HEAD_BLACK, trim: STAINLESS.weave(Weave::Plain).toned(0.88, 1.0), wood: ASH, wrap: RUBBER, blade: SILVER, accent: red, glow: MARROW, skin: [Skin::new(skin::stripes, red, red).size(wide).gap(wide).over(METAL), Skin::none()], ..BARE }
 }
 pub fn surgery_green(d: &mut Dice) -> Look {
-    Look { metal: SURGERY_GREEN.turned(d.range(-10.0, 10.0)), dark: HEAD_BLACK, trim: DAIRY_WHITE, wood: GLAZED_GREEN, wrap: RUBBER, blade: SILVER, accent: GLAZED_GREEN, glow: MARROW, ..BARE }
+    Look { metal: SURGERY_GREEN.turned(d.range(-10.0, 10.0)), dark: HEAD_BLACK, trim: DAIRY_WHITE, wood: APRON, wrap: RUBBER, blade: SILVER, accent: GLAZED_GREEN, glow: MARROW, ..BARE }
 }
 /// Black, so that one can read the number.
 pub fn tagged(d: &mut Dice) -> Look {
@@ -332,7 +332,7 @@ pub fn tagged(d: &mut Dice) -> Look {
 /// Up to there it has been made safe.
 pub fn iodine(d: &mut Dice) -> Look {
     let wet = Skin::new(skin::fade, IODINE, IODINE).size(5.0).at(d.range(0.44, 0.62)).over(METAL | TRIM);
-    Look { metal: DAIRY_WHITE.toned(0.98, 0.6), dark: HEAD_BLACK, trim: GALVANISED, wood: IODINE.toned(0.82, 0.9), wrap: LINEN.weave(Weave::Wrap), blade: SILVER, accent: IODINE, glow: MARROW, skin: [wet, Skin::none()], ..BARE }
+    Look { metal: DAIRY_WHITE.toned(0.98, 0.6), dark: HEAD_BLACK, trim: GALVANISED, wood: LINEN.toned(0.86, 1.0), wrap: LINEN.weave(Weave::Wrap), blade: SILVER, accent: IODINE, glow: MARROW, skin: [wet, Skin::none()], ..BARE }
 }
 /// Every part of it has a number, and a price.
 pub fn cutting_chart(d: &mut Dice) -> Look {
@@ -351,18 +351,18 @@ pub fn blue_ribbon(d: &mut Dice) -> Look {
 }
 pub fn milk_and_slate(d: &mut Dice) -> Look {
     let milk = Skin::new(skin::halves, CHINA, HEAD_BLACK).at(d.range(0.40, 0.60)).lean(if d.chance(0.5) { 1.0 } else { -1.0 }).over(METAL);
-    Look { metal: MILKSHED, dark: HEAD_BLACK, trim: STAINLESS.weave(Weave::Plain).toned(0.92, 1.0), wood: CHINA, wrap: RUBBER, blade: HEAD_EDGE, accent: CHINA, glow: MARROW, skin: [milk, Skin::none()], ..BARE }
+    Look { metal: MILKSHED, dark: HEAD_BLACK, trim: STAINLESS.weave(Weave::Plain).toned(0.92, 1.0), wood: MILKSHED.toned(1.5, 1.0), wrap: RUBBER, blade: HEAD_EDGE, accent: CHINA, glow: MARROW, skin: [milk, Skin::none()], ..BARE }
 }
 /// Nothing inside the blue is to be touched.
 pub fn sterile_field(d: &mut Dice) -> Look {
     let blue = DRAPE.turned(d.range(-10.0, 14.0));
-    Look { metal: blue, dark: HEAD_BLACK, trim: STAINLESS.weave(Weave::Plain), wood: LINEN, wrap: blue.toned(0.62, 0.9).weave(Weave::Wrap), blade: SILVER, accent: DAIRY_WHITE, glow: MARROW, ..BARE }
+    Look { metal: blue, dark: HEAD_BLACK, trim: STAINLESS.weave(Weave::Plain), wood: SURGERY_GREEN, wrap: blue.toned(0.62, 0.9).weave(Weave::Wrap), blade: SILVER, accent: DAIRY_WHITE, glow: MARROW, ..BARE }
 }
 /// For visitors.
 pub fn the_good_china(d: &mut Dice) -> Look {
     let print = Skin::new(row, CHINA_RED, CHINA_RED).rows(HERD).gap(2.0).over(METAL);
     let gilt = if d.chance(0.5) { Skin::new(skin::corners, CALF_GOLD, CALF_GOLD).size(2.0) } else { Skin::new(skin::piping, CALF_GOLD, CALF_GOLD) };
-    Look { metal: CHINA, dark: CHINA_RED.toned(0.42, 0.8), trim: CALF_GOLD, wood: CHINA_RED, wrap: CHINA_RED.toned(0.72, 1.0), blade: SILVER, accent: CHINA_RED, glow: MARROW, skin: [print, gilt.over(METAL)], ..BARE }
+    Look { metal: CHINA, dark: CHINA_RED.toned(0.42, 0.8), trim: CALF_GOLD, wood: CHINA_RED.toned(0.62, 1.0), wrap: CHINA_RED.toned(0.5, 1.0), blade: SILVER, accent: CHINA_RED, glow: MARROW, skin: [print, gilt.over(METAL)], ..BARE }
 }
 /// They had been told not to.
 pub fn golden_calf(d: &mut Dice) -> Look {
