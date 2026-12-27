@@ -19,13 +19,13 @@ use crate::world::props::p;
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
 
-const GOALS: &str = "sleep|eat|drink|work|rest|talk|go out|have fun|read|pray|visit|shop|stroll|explore|build|gather|steal|mourn|get treated|keep watch|trade|hide|wash";
+const GOALS: &str = "sleep|eat|drink|work|rest|talk|go out|have fun|read|pray|visit|shop|stroll|explore|build|gather|steal|mourn|get treated|keep watch|trade|hide|wash|see about a weapon";
 fn goal(t: &str) -> Option<Goal> {
     Some(match t.trim().to_lowercase().as_str() {
         "sleep" => Goal::Sleep, "eat" => Goal::Eat, "drink" => Goal::Drink, "work" => Goal::Work, "rest" => Goal::Rest, "talk" | "chat" => Goal::Chat, "go out" => Goal::Drinkup,
         "have fun" | "fun" => Goal::Fun, "read" => Goal::Read, "pray" => Goal::Worship, "visit" => Goal::Visit, "shop" => Goal::Shop, "stroll" | "walk" => Goal::Stroll, "explore" => Goal::Explore,
         "build" => Goal::Build, "gather" | "forage" => Goal::Forage, "steal" => Goal::Steal, "mourn" => Goal::Mourn, "get treated" => Goal::Heal, "keep watch" | "guard" => Goal::Guard,
-        "trade" => Goal::Trade, "hide" => Goal::Hide, "wash" => Goal::Wash,
+        "trade" => Goal::Trade, "hide" => Goal::Hide, "wash" => Goal::Wash, "see about a weapon" => Goal::Arm,
         _ => return None,
     })
 }
@@ -446,6 +446,9 @@ impl Stage {
                 if !near(self, i, 5.0) {
                     return "They are not close enough to hand anything to.".into();
                 }
+                if matches!(item::def(k).kind, What::Weapon(_) | What::Ammo) && !grown(self, i) {
+                    return "Not to a child.".into();
+                }
                 let Some(s) = self.pass(who, i, k, n, false) else { return format!("You have no {}.", item::def(k).name) };
                 let what = item::some(s.n, &s.name());
                 let worth = s.value() * s.n as f32;
@@ -467,6 +470,9 @@ impl Stage {
                 let price = num(c, "coins").unwrap_or(0.0).clamp(0.0, 1e6).round();
                 let sells = text(c, "side") != "buy";
                 let (seller, buyer) = if sells { (who, i) } else { (i, who) };
+                if matches!(item::def(k).kind, What::Weapon(_) | What::Ammo) && !(grown(self, who) && grown(self, i)) {
+                    return "No. Not that, and not at that age.".into();
+                }
                 if self.soc.p(who).bag.count(k) < n as u32 && sells {
                     return format!("You do not have {}.", item::some(n, item::def(k).name));
                 }
@@ -490,7 +496,9 @@ impl Stage {
                     return "They are thinking about it.".into();
                 }
                 // what it is worth to them
-                let fair = item::def(k).value * n as f32 * self.soc.towns[self.soc.p(i).town as usize].market.price(k) / item::def(k).value.max(0.01);
+                // (one sword is not like another)
+                let one = self.soc.p(seller).bag.iter().find(|s| s.id == k).map_or(item::def(k).value, |s| s.value());
+                let fair = one * n as f32 * self.soc.towns[self.soc.p(i).town as usize].market.price(k) / item::def(k).value.max(0.01);
                 let like = self.soc.p(i).tie(who).map_or(0.0, |t| t.like);
                 let good = if sells { price <= fair * (1.1 + 0.3 * like) && self.soc.p(i).coins >= price * 1.5 } else { price >= fair * (0.9 - 0.3 * like) && self.soc.p(i).bag.count(k) >= n as u32 };
                 if !good {
@@ -643,6 +651,10 @@ impl Stage {
                     }
                 }
                 self.soc.p_mut(who).practise(r.skill, 0.6);
+                if crate::life::armoury::is_arm(r.make.0) {
+                    let name = self.soc.forge_one(who, l, r.make.0);
+                    return format!("You make it, and put your mark on it: {name}.");
+                }
                 self.soc.p_mut(who).bag.give(r.make.0, r.make.1);
                 format!("You make {}.", item::some(r.make.1, item::def(r.make.0).name))
             }

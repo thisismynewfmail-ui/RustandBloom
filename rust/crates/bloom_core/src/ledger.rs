@@ -1,10 +1,10 @@
 //! What must never be renumbered.
 //!
 //! Saved worlds name some things by their number: the blocks in a wall, what is in
-//! somebody's pockets, the coat on their back, the wires in their head. Those tables may be
-//! added to **at the end** and nowhere else, and nothing in them may be renamed or taken out.
-//! The lists in `ledger/` are what they were the last time anybody promised that, and a test
-//! holds them to it.
+//! somebody's pockets, the coat on their back, the wires in their head, what a rifle is put
+//! together from. Those tables may be added to **at the end** and nowhere else, and nothing in
+//! them may be renamed or taken out. The lists in `ledger/` are what they were the last time
+//! anybody promised that, and a test holds them to it.
 //!
 //! After adding something: `cargo run -p bloom_core --example ledger`.
 
@@ -27,6 +27,10 @@ pub fn tables() -> Vec<(&'static str, Vec<String>)> {
         ("skills", Skill::ALL.iter().map(|s| own(s.name())).collect()),
         ("goals", Goal::ALL.iter().map(|g| format!("{g:?}")).collect()),
         ("senses", SENSES.iter().map(|s| own(s)).collect()),
+        ("gun_parts", bloom_arms::parts::PARTS.iter().map(|p| own(p.id)).collect()),
+        ("gun_finishes", bloom_arms::finish::FINISHES.iter().map(|f| own(f.id)).collect()),
+        ("gun_quirks", bloom_arms::quirk::QUIRKS.iter().map(|q| own(q.id)).collect()),
+        ("gun_stories", bloom_arms::story::STORIES.iter().map(|s| own(s.name)).collect()),
     ]
 }
 

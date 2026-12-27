@@ -241,7 +241,13 @@ impl Society {
             if let Some(e) = &mut p.expecting {
                 re(&mut e.1);
             }
+            // who it was that did that to them, and who has the one they would like
+            p.lore.dread.iter_mut().for_each(|d| re(&mut d.by));
+            if let Some(w) = &mut p.lore.wish {
+                re(&mut w.whose);
+            }
         }
+        self.unsettled.iter_mut().for_each(|u| { re(&mut u.0); re(&mut u.1) });
         for f in self.lots.values_mut() {
             re(&mut f.owner);
             f.staff.iter_mut().for_each(re);
@@ -269,6 +275,8 @@ impl Society {
         gone.memory.clear();
         gone.children.clear();
         (gone.partner, gone.mother, gone.father, gone.home, gone.post) = (0, 0, 0, None, None);
+        // (there is one of each weapon, and it has gone along with the life)
+        gone.bag.slots.iter_mut().for_each(|s| *s = None);
         self.owed = 0.0;
     }
 

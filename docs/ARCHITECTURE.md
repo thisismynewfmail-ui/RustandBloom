@@ -75,6 +75,7 @@ Everything is reached from `bloom_core/src/lib.rs`.
 | `life/face.rs`, `life/talk.rs`, `life/patter.rs` | hugs, thoughts, words, and the page they are kept on | [talking](systems/talking.md) |
 | `life/space.rs` | walking, climbing, crawling, swimming, finding the way. `civ/ways.rs` walks finished drawings by the same rules, so a drawing and the world cannot disagree | [walking](systems/walking.md) |
 | `life/market.rs`, `life/trade.rs`, `life/estate.rs`, `life/rooms.rs`, `life/board.rs` | goods, wages, property, a player's business, work wanted | [economy](systems/economy.md) |
+| `life/armoury.rs`, `life/counter.rs` | weapons in the world: dealt in, lent, left behind, found | [economy](systems/economy.md) |
 | `life/council.rs`, `life/yard.rs`, `life/build.rs`, `life/groundwork.rs`, `life/settle.rs`, `civ/growth.rs` | what a place wants, what it has to build with, the crews that put it up together, and new villages | [settlements](systems/settlements.md) |
 | `life/trek.rs` | explorers: going to see what is there, and telling | [explorers](systems/explorers.md) |
 | `life/bearings.rs`, `world/chart.rs`, `world/seals.rs` | what the player knows of the country; the map; going there | [the map](systems/map.md) |

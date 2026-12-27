@@ -44,6 +44,8 @@ pub struct BloomWorld {
     pub herd: crate::herd::Herd,
     /// furniture with something moving in it
     pub quick: crate::quick::Quick,
+    /// weapons where they are kept
+    pub racks: crate::racks::Racks,
     /// something that went less than well in the making, told once
     slip: Arc<Mutex<String>>,
     pub engines: crate::herd::Engines,
@@ -650,6 +652,9 @@ impl BloomWorld {
             let store = t.bind().store.clone();
             let mut me: Gd<Node3D> = self.base().clone().upcast();
             self.quick.show(dt as f32, conv::g3(cam), conv::g3(self.facing), self.clock.hour(), glam::Vec3::new(wind.x, 0.0, wind.y), &mut me, &t, &store);
+            if let Some(sim) = self.sim.clone() {
+                self.racks.show(dt as f32, conv::g3(cam), &mut me, &store, &sim);
+            }
         }
         self.show_life(dt as f32, cam, self.facing, wind);
         left

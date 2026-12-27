@@ -1073,7 +1073,12 @@ impl Society {
         if item != 0 && n > 0.0 {
             self.treks[k].load.push((item, n));
         }
+        let dead = (q.sort == Sort::Ruin && q.place > 0).then(|| q.place - 1);
         self.note(k, format!("{} hours at it. As much as we can carry of {what}.", hours.round()));
+        // out of a dead town nobody carries much. But now and then something
+        if let Some(name) = dead.filter(|_| self.rng.chance(0.55)).and_then(|t| { let i = who[self.rng.below(who.len())]; self.dig_up(i, t).map(|n| (self.p(i).given.clone(), n)) }) {
+            self.note(k, format!("{} came out of a cellar with {} under one arm, and will not put it down.", name.0, name.1));
+        }
         for i in who {
             self.p_mut(i).practise(Skill::Endure, hours);
             let role = self.p(i).role;
@@ -1184,6 +1189,7 @@ impl Society {
 
     /// Overnight, in every place: is there anything out there that somebody ought to be doing something about?
     pub(super) fn ventures(&mut self, ti: usize) {
+        self.prowl(ti);
         let folk = self.towns[ti].folk.len();
         if folk < 6 || self.land.towns[ti].culture >= HUSK {
             return;
@@ -1244,6 +1250,36 @@ impl Society {
             return;
         }
         self.send(ti, aim, cell);
+    }
+
+    /// A few people round a fire, with hardly a coin between them and something under their coats; and over the hill
+    /// somebody has lit a lamp.
+    pub(super) fn prowl(&mut self, ti: usize) {
+        let clock = self.clock;
+        let band: Vec<Id> = self.towns[ti].folk.iter().copied().filter(|i| { let p = self.p(*i); p.role == Role::Raider && p.adult(&clock) && !self.live.contains(i) }).collect();
+        if band.len() < 2 || self.treks.iter().any(|t| t.home as usize == ti) {
+            return;
+        }
+        let n = band.len() as f32;
+        let poor = (1.0 - band.iter().map(|i| self.p(*i).coins).sum::<f32>() / n / 40.0).clamp(0.0, 1.0);
+        let bold = band.iter().map(|i| { let t = self.p(*i).nature().temper; t.aggro - 0.5 * t.empathy }).sum::<f32>() / n;
+        if !self.rng.chance((0.02 + 0.07 * poor + 0.05 * bold).clamp(0.005, 0.12)) {
+            return;
+        }
+        // somewhere near, with something in the chest and not too many at the gate
+        let s = &self.land.history.places[ti];
+        let to = self.land.history.places.iter().filter(|q| q.id as usize != ti && q.culture < HUSK && q.ended.is_none()).filter_map(|q| {
+            let far = ((q.x - s.x) as f32).hypot((q.z - s.z) as f32);
+            let folk = &self.towns.get(q.id as usize)?.folk;
+            if far > 2800.0 || folk.is_empty() || folk.iter().any(|i| self.p(*i).role == Role::Raider) {
+                return None;
+            }
+            let guns = folk.iter().filter(|i| self.p(**i).role.law()).count() as f32;
+            Some(((self.towns[q.id as usize].treasury / 300.0).min(1.5) - far / 2800.0 - guns * 0.12, q.id, (q.x >> 5, q.z >> 5)))
+        });
+        if let Some((_, o, cell)) = to.max_by(|a, b| a.0.total_cmp(&b.0)) {
+            self.send(ti, Aim::Raid(o), cell);
+        }
     }
 
     /// Get a party together for something in particular.
@@ -1353,7 +1389,8 @@ impl Society {
     /// In the small hours, with blackened faces. It goes the way such things go.
     fn fall_upon(&mut self, k: usize, home: u16, to: u16) {
         let clock = self.clock;
-        let arms = |s: &Society, i: Id| 0.4 + 1.6 * s.p(i).skill(Skill::Fight).max(s.p(i).skill(Skill::Aim)) + if s.p(i).role.law() { 0.5 } else { 0.0 };
+        // (by what each of them has, and whether they know what to do with it)
+        let arms = |s: &Society, i: Id| s.strength(i);
         let who: Vec<Id> = self.treks[k].who.iter().copied().filter(|i| !self.live.contains(i)).collect();
         let ours: f32 = who.iter().map(|i| arms(self, *i)).sum();
         let up: Vec<Id> = self.towns[to as usize].folk.iter().copied().filter(|i| self.p(*i).adult(&clock) && !self.live.contains(i) && (self.p(*i).role.law() || self.rng_peek(*i) < 0.12)).collect();
@@ -1371,10 +1408,19 @@ impl Society {
             }
         }
         for i in dead.iter().take(3) {
+            // what the fallen had in their hands goes to those who are still standing
+            let ours = who.contains(i);
+            self.spoils(*i, if ours { &up } else { &who }, if ours { to } else { home });
             self.die(*i, &format!("the night {x} came to {y}"), 0);
+        }
+        for i in who.iter().chain(&up) {
+            if self.p(*i).alive() {
+                self.spend_rounds(*i, 9);
+            }
         }
         let mut took = 0.0;
         if won {
+            self.plunder(&who, to);
             took = (self.towns[to as usize].treasury * self.rng.range(0.12, 0.35)).max(0.0);
             self.towns[to as usize].treasury -= took;
             self.towns[home as usize].treasury += took * 0.7;

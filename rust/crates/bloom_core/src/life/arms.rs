@@ -35,10 +35,16 @@ pub struct Lore {
     /// seen on somebody else, or in a window
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wish: Option<Wish>,
+    /// carried, and not theirs: it goes with the post, and back to the town with it. Which kind, and which one
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lent: Option<(Class, u32)>,
+    /// something they mean to go and see somebody about
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lack: Option<Lack>,
 }
 impl Lore {
     pub fn is_none(&self) -> bool {
-        self.hands.is_empty() && self.makers.is_empty() && self.dread.is_empty() && self.wish.is_none()
+        self.hands.is_empty() && self.makers.is_empty() && self.dread.is_empty() && self.wish.is_none() && self.lent.is_none() && self.lack.is_none()
     }
     pub fn hand(&self, c: Class) -> f32 {
         self.hands.iter().find(|h| h.0 == c).map_or(0.0, |h| h.1)
@@ -97,6 +103,43 @@ pub struct Wish {
     /// who has it, if anybody they know of
     #[serde(default)]
     pub whose: Id,
+}
+
+/// Why somebody would go to where weapons are to be had. (Saved by name.)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Why {
+    /// they are paid to have one, or would not come home without
+    Trade,
+    /// something has happened to them, or they think it will
+    Fright,
+    /// there is one they cannot get out of their head
+    Fancy,
+    /// nothing left to put in it
+    Rounds,
+    /// it would fetch something, and they have no more use for it
+    Rid,
+}
+impl Why {
+    /// As they would say it, if anybody asked where they were going.
+    pub fn text(self) -> &'static str {
+        match self {
+            Why::Trade => "nobody should do that work with empty hands",
+            Why::Fright => "does not feel safe without one",
+            Why::Fancy => "has seen one that will not go out of their head",
+            Why::Rounds => "there is nothing left to put in it",
+            Why::Rid => "it would fetch something, and it only hangs there",
+        }
+    }
+}
+/// Something that has to be seen to.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Lack {
+    pub why: Why,
+    /// 0 some day .. 1 today
+    pub want: f32,
+    /// how often they have come home as they went
+    #[serde(default)]
+    pub tried: u8,
 }
 
 /// A number out of a temper: -1 .. 1 instead of 0 .. 1.
@@ -261,6 +304,17 @@ impl Person {
     }
 }
 
+impl Person {
+    /// Have they anything on them that is meant for it, and not for the kitchen? (Cheap to ask.)
+    pub fn goes_armed(&self) -> bool {
+        self.bag.slots.iter().flatten().any(|s| s.piece.is_some_and(|q| !q.class.is_tool()))
+    }
+    /// Is this the one the town has lent them?
+    pub fn on_loan(&self, s: &Stack) -> bool {
+        self.lore.lent.is_some_and(|l| s.piece.is_some_and(|q| (q.class, q.seed) == l))
+    }
+}
+
 /// The best thing to hand for hurting someone who is so far off, or for stopping them: its place in the bag.
 pub fn best_slot(p: &Person, far: f32, gentle: bool) -> Option<usize> {
     let mut best: Option<(f32, usize)> = None;
@@ -334,7 +388,7 @@ fn manner(m: Maker) -> (&'static [&'static str], f32) {
 // ----------------------------------------------------------------------- who carries what
 
 /// What somebody of this calling is likely to have, and how likely each.
-fn calling(r: Role) -> &'static [(Class, f32)] {
+pub(super) fn calling(r: Role) -> &'static [(Class, f32)] {
     use Class::*;
     match r {
         Role::Guard => &[(Pistol, 1.0), (Revolver, 0.9), (Baton, 0.9), (Spear, 0.9), (Sword, 0.6), (Curved, 0.6), (Shotgun, 0.5), (Carbine, 0.4), (Rifle, 0.4), (Crossbow, 0.5), (Mace, 0.5), (Bill, 0.5), (Cudgel, 0.4), (Scatter, 0.3), (Smg, 0.3), (Stick, 0.25), (Prod, 1.5)],
@@ -360,7 +414,8 @@ fn calling(r: Role) -> &'static [(Class, f32)] {
 /// The chance that somebody who is not armed by trade has anything at all.
 fn chance(p: &Person) -> f32 {
     let base: f32 = match p.role {
-        Role::Herder => 0.22,
+        // (nobody walks behind cattle with nothing in their hand)
+        Role::Herder => 0.62,
         Role::Farmer | Role::Barkeep | Role::Trader | Role::Dealer => 0.14,
         Role::Wanderer | Role::Sailor | Role::Miner | Role::Woodcutter => 0.16,
         Role::Courier | Role::Fisher | Role::Builder | Role::Mason => 0.08,
@@ -370,7 +425,7 @@ fn chance(p: &Person) -> f32 {
         _ => 0.02,
     };
     let own = match p.culture { SALT | DEEP => 1.4, METRO | KURO => 1.15, YUKI | CROWN => 0.8, HEARTH | OSSU => 0.9, _ => 1.0 };
-    (base * own * if p.has_tag("anxious") { 1.4 } else { 1.0 } * if p.has_tag("gentle") { 0.5 } else { 1.0 }).min(0.4)
+    (base * own * if p.has_tag("anxious") { 1.4 } else { 1.0 } * if p.has_tag("gentle") { 0.5 } else { 1.0 }).min(base.max(0.4))
 }
 
 /// The one everybody starts out with, if the smiths have got round to telling its story.
@@ -382,10 +437,11 @@ pub fn shock_stick() -> Piece {
     }
 }
 
-/// How good a weapon comes somebody's way.
+/// How good a weapon comes somebody's way. (Never one of those that are told stories about: there is one of each
+/// in the world, and `armoury.rs` knows where.)
 pub fn grade(wealth: u8, up: f32, d: &mut Dice) -> u8 {
     let x = d.f() + (wealth as f32 - 1.0) * 0.045 + up;
-    if x < 0.12 { 0 } else if x < 0.68 { 1 } else if x < 0.90 { 2 } else if x < 0.982 { 3 } else if x < 1.04 { 4 } else { 5 }
+    if x < 0.12 { 0 } else if x < 0.68 { 1 } else if x < 0.90 { 2 } else if x < 0.982 { 3 } else { 4 }
 }
 /// Which maker, for somebody of these people. `rough` for those who take what they can get.
 pub fn maker(culture: u8, class: Class, rough: f32, d: &mut Dice) -> Option<Maker> {
@@ -403,6 +459,24 @@ pub fn maker(culture: u8, class: Class, rough: f32, d: &mut Dice) -> Option<Make
     }
     let w: Vec<f32> = v.iter().map(|q| q.1).collect();
     Some(v[d.weighted(&w)].0)
+}
+
+/// The same, for things that everybody has and only few are known for: a kitchen's cleaver, a surgeon's knife.
+/// Then it is the village smith's, or whoever's it is that makes most of them.
+pub fn by_whom(culture: u8, class: Class, d: &mut Dice) -> Maker {
+    let own: Vec<(Maker, f32)> = Maker::of_people(culture).iter().map(|(m, w)| (*m, w * m.makes().iter().find(|q| q.0 == class).map_or(0.0, |q| q.1))).filter(|q| q.1 > 0.0).collect();
+    if !own.is_empty() {
+        return own[d.weighted(&own.iter().map(|q| q.1).collect::<Vec<_>>())].0;
+    }
+    if Maker::Hob.can_make(class) { Maker::Hob } else { Piece::plain(class).maker }
+}
+/// What somebody works with that is a blade all the same.
+pub fn tool(p: &Person, class: Class) -> Stack {
+    let mut d = Dice::new(hash(p.genome.dev, &[0x7001, class as i64]));
+    let (by, good) = (by_whom(p.culture, class, &mut d), grade(p.class(), 0.04, &mut d).clamp(1, 3));
+    let mut q = Piece::forge(by, class, good, &mut d);
+    q.worn = d.range(8.0, 40.0) as u8;
+    Stack::armed(q)
 }
 
 /// One of a kind out of this list, by somebody these people buy from.
@@ -475,6 +549,10 @@ pub fn equip(p: &mut Person, clock: &Clock) -> bool {
         return false;
     }
     let v = kit(p, clock);
+    if matches!(p.role, Role::Guard | Role::Soldier) {
+        // (out of the town's armoury, and not for good)
+        p.lore.lent = v.iter().find_map(|s| s.piece).map(|q| (q.class, q.seed));
+    }
     let any = !v.is_empty();
     for s in v {
         p.bag.add(s);
@@ -482,19 +560,33 @@ pub fn equip(p: &mut Person, clock: &Clock) -> bool {
     any
 }
 
+/// Everything a dealer in weapons deals in.
+pub const RACK: &[(Class, f32)] = &[
+    (Class::Pistol, 1.0), (Class::Revolver, 1.0), (Class::Smg, 0.35), (Class::Carbine, 0.45), (Class::Rifle, 0.9), (Class::Long, 0.25), (Class::Shotgun, 0.9), (Class::Scatter, 0.5), (Class::Rotary, 0.03), (Class::Thumper, 0.06),
+    (Class::Arc, 0.10), (Class::Flamer, 0.05), (Class::Ray, 0.02), (Class::Bow, 0.8), (Class::Crossbow, 0.7), (Class::Knife, 0.9), (Class::Sword, 0.8), (Class::Curved, 0.7), (Class::Great, 0.35), (Class::Hatchet, 0.5),
+    (Class::Mace, 0.5), (Class::Spear, 0.6), (Class::Bill, 0.3), (Class::Whip, 0.25), (Class::Baton, 0.4), (Class::Stick, 0.35), (Class::Sledge, 0.2),
+];
 /// What stands in the rack of a shop: the `k`th weapon it ever had in.
 pub fn in_stock(seed: u64, town: u16, lot: u16, k: u32, culture: u8, wealth: u8, second_hand: bool) -> Piece {
     let mut d = Dice::new(hash(seed, &[town as i64, lot as i64, k as i64, 0x4152_4D53]));
-    const RACK: &[(Class, f32)] = &[
-        (Class::Pistol, 1.0), (Class::Revolver, 1.0), (Class::Smg, 0.35), (Class::Carbine, 0.45), (Class::Rifle, 0.9), (Class::Long, 0.25), (Class::Shotgun, 0.9), (Class::Scatter, 0.5), (Class::Rotary, 0.03), (Class::Thumper, 0.06),
-        (Class::Arc, 0.10), (Class::Flamer, 0.05), (Class::Ray, 0.02), (Class::Bow, 0.8), (Class::Crossbow, 0.7), (Class::Knife, 0.9), (Class::Sword, 0.8), (Class::Curved, 0.7), (Class::Great, 0.35), (Class::Hatchet, 0.5),
-        (Class::Mace, 0.5), (Class::Spear, 0.6), (Class::Bill, 0.3), (Class::Whip, 0.25), (Class::Baton, 0.4), (Class::Stick, 0.35), (Class::Sledge, 0.2),
-    ];
-    let rough = if second_hand { 0.5 } else { 0.03 };
-    let good = grade(wealth, if second_hand { -0.08 } else { 0.05 }, &mut d);
-    let mut p = one_of(RACK, culture, rough, good, &mut d).unwrap_or_else(|| Piece::plain(Class::Knife));
+    off_the_rack(RACK, culture, wealth, second_hand, if second_hand { 0.5 } else { 0.03 }, &mut d)
+}
+/// The same for whoever deals in less. `rough` is how much of it nobody would put their name to.
+pub fn off_the_rack(kinds: &[(Class, f32)], culture: u8, wealth: u8, second_hand: bool, rough: f32, d: &mut Dice) -> Piece {
+    let good = grade(wealth, if second_hand { -0.08 } else { 0.05 }, d);
+    let mut p = one_of(kinds, culture, rough, good, d).unwrap_or_else(|| Piece::plain(kinds.first().map_or(Class::Knife, |k| k.0)));
     p.worn = if second_hand { d.range(25.0, 70.0) as u8 } else { d.range(0.0, 6.0) as u8 };
     p
+}
+
+/// Is it the same weapon, however much has happened to it meanwhile?
+pub fn same(a: &Piece, b: &Piece) -> bool {
+    Piece { worn: 0, tally: 0, ..*a } == Piece { worn: 0, tally: 0, ..*b }
+}
+/// What one would fetch, near enough, for whoever has no time to look at it closely.
+pub fn rough_worth(p: &Piece) -> f32 {
+    let dear = [0.35, 0.85, 1.4, 2.6, 5.5, 12.0][p.grade.min(5) as usize];
+    p.class.base().value * dear * p.maker.mods().value * (1.0 - 0.0055 * p.worn.min(100) as f32)
 }
 
 /// How much somebody would like to have a weapon that is lying there, or hanging there, for nothing: 0 leave it

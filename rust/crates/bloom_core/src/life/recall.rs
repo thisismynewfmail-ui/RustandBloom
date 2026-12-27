@@ -114,6 +114,7 @@ pub fn good_for(g: Goal) -> &'static str {
     match g {
         Goal::Eat => "food", Goal::Drink => "water", Goal::Drinkup => "drink", Goal::Shop => "shopping", Goal::Fun => "fun", Goal::Read => "books", Goal::Wash => "washing", Goal::Heal => "doctoring",
         Goal::Worship => "quiet prayer", Goal::Rest => "sitting down", Goal::Play => "games", Goal::Stroll => "walking", Goal::Work => "work", Goal::Learn => "learning", Goal::Relieve => "privacy", Goal::Guard | Goal::Report => "help",
+        Goal::Arm => "blades and guns",
         _ => "company",
     }
 }
@@ -220,7 +221,7 @@ impl Society {
         let new = self.people[i].pheno().temper.novelty;
         let grown = age >= 18.0;
         let minor = [Goal::Eat, Goal::Drink, Goal::Relieve, Goal::Wash, Goal::Play, Goal::Learn, Goal::Heal, Goal::Worship, Goal::Stroll];
-        let adult = [Goal::Eat, Goal::Drink, Goal::Relieve, Goal::Wash, Goal::Shop, Goal::Drinkup, Goal::Heal, Goal::Worship, Goal::Stroll, Goal::Chat, Goal::Fun, Goal::Read, Goal::Guard, Goal::Mourn];
+        let adult = [Goal::Eat, Goal::Drink, Goal::Relieve, Goal::Wash, Goal::Shop, Goal::Drinkup, Goal::Heal, Goal::Worship, Goal::Stroll, Goal::Chat, Goal::Fun, Goal::Read, Goal::Guard, Goal::Mourn, Goal::Arm];
         let mut know: Vec<(u16, f32)> = vec![];
         for g in if grown { &adult[..] } else { &minor[..] } {
             // the two nearest of each kind, more or less

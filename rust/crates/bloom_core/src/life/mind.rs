@@ -4,6 +4,7 @@
 //! a people and corrected every time a choice turns out better or worse than hoped,
 //! bends the reckoning; each person's own habits bend it further.
 
+use super::arms::Why;
 use super::person::{Needs, Person, Role};
 use crate::genome::Pheno;
 use crate::mood::Mood;
@@ -63,6 +64,7 @@ goals! {
     Solitude "get away from everybody" (0.5 2.2) [comfort 0.18, fun 0.10];
     Report "tell somebody what they saw" (0.1 0.25) [];
     Captive "wait for a chance" (0.6 1.6) [company 0.02];
+    Arm "see about a weapon" (0.3 0.8) [purpose 0.10, safety 0.05];
 }
 pub const NG: usize = Goal::ALL.len();
 
@@ -319,9 +321,19 @@ pub fn weigh(p: &Person, ph: &Pheno, c: &Clock, m: &Moment, t: &Thought) -> Vec<
             // even at work there comes a point where one has to stand outside for a minute
             Goal::Solitude => (over * 1.35 + (full - 0.45) * 0.5 + f.anger * 0.2 - pang(n.company) * 0.5 - foul * 0.2 - if shift { 0.65 } else { 0.0 }, if full > 0.85 { "cannot bear another minute of anybody" } else { "has had enough of people for now" }),
             Goal::Captive => continue,
+            // (what they lack they have found out overnight: `armoury`. Nobody turns out their pockets at every corner)
+            Goal::Arm if minor => continue,
+            Goal::Arm => {
+                let (why, want) = match (&p.lore.lack, &p.lore.wish) {
+                    (Some(k), _) if k.want > 0.05 => (k.why, k.want),
+                    (None, Some(w)) if p.coins > 14.0 => (Why::Fancy, w.want * 0.75),
+                    _ => continue,
+                };
+                (0.14 + 0.60 * want - if why == Why::Rid { 0.0 } else { poor * 0.3 } - if shift { 0.5 } else { 0.0 } - if (8.0..18.2).contains(&m.hour) { 0.0 } else { 0.9 } - ill, why.text())
+            }
             Goal::Report if p.word.is_none() => continue,
             Goal::Report => (p.word.as_ref().map_or(0.0, |w| 1.7 + (super::law::price(&w.m) / 40.0).min(1.0) * 1.2 + w.ring as u8 as f32 * 2.0 - ((c.t - w.m.when) / crate::time::HOUR) as f32 * 0.05), if p.word.as_ref().is_some_and(|w| w.ring) { "everybody has to be told" } else { "somebody has to be told" }),
-            Goal::Hide => ((1.0 - n.safety) * 0.9 + m.alarm * (1.2 - if p.role.armed() { 1.0 } else { 0.0 }) + 0.2 * q.neuro, "it is not safe out there"),
+            Goal::Hide => ((1.0 - n.safety) * 0.9 + m.alarm * (1.2 - if p.role.armed() { 1.0 } else if p.goes_armed() { 0.4 } else { 0.0 }) + 0.2 * q.neuro, "it is not safe out there"),
         };
         let habit = p.habit.get(g as usize).copied().unwrap_or(0.0);
         out.push((g, u + t.y[g as usize] * 0.30 + habit * 0.35, why));

@@ -5,7 +5,7 @@
 //! burn or are used up; `gear.rs` has tools, machines and what stands in the street, `husk.rs`
 //! what the Husbandry keeps in its sheds; `purse.rs` and `small.rs` what the poor, the middling and the rich have
 //! for the same need; the nine after them what only one people has; `odd.rs` what nobody
-//! remembers buying. What each of them is for, and who has it, stands in the table in
+//! remembers buying, and `found.rs` what stands where nobody lives. What each of them is for, and who has it, stands in the table in
 //! `world/props.rs`.
 //!
 //! Lengths are texels, 32 to the metre. A piece stands on y = 0 about its own middle and looks
@@ -21,6 +21,7 @@ pub(crate) use super::props::{sheer, M, W};
 
 pub mod crown;
 pub mod deep;
+pub mod found;
 pub mod gear;
 pub mod grau;
 pub mod hearth;

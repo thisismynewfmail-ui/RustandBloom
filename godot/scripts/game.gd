@@ -604,6 +604,14 @@ func _photograph() -> void:
 			gear = {"at": l["entry"] + Vector3(0, float(args.get("gl", "2.4")), 0) - out * (2.0 if back > 0.0 else 12.0)}
 			world.garden(not args.has("live"))
 			world.god(true)
+	# or anywhere at all: `spot=x,y,z look=x,y,z` (`cargo run -p bloom_core --example finds` says where there is something)
+	if args.has("spot"):
+		var v := String(args["spot"]).split_floats(",")
+		var w := String(args.get("look", args["spot"])).split_floats(",")
+		stand = Vector3(v[0], v[1], v[2])
+		gear = {"at": Vector3(w[0], w[1], w[2])}
+		world.garden(not args.has("live"))
+		world.god(true)
 	while Time.get_ticks_msec() - t < float(args.get("after", "8")) * 1000.0 or world.frame(0.0, player.cam.global_position) > 0 and Time.get_ticks_msec() - t < 150000:
 		if stand != Vector3.ZERO:
 			world.player_at(stand)
