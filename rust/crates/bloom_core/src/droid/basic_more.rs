@@ -439,7 +439,7 @@ pub fn quire_torso(k: &mut Kit) {
             let n = j * 2 + i;
             let (x, y) = (-2.08 + 4.16 * i as f32, 3.72 - 1.86 * j as f32);
             // (one of them will not go home)
-            let out = if n == 5 { 1.05 } else if gone(k, 140 + n as i64, 1.4, 0.22) { 0.55 } else { 0.0 };
+            let out = if n == 5 { 1.75 } else if gone(k, 140 + n as i64, 1.4, 0.22) { 0.55 } else { 0.0 };
             if n != 9 && gone(k, 160 + n as i64, 2.6, 0.3) {
                 f.well(k, [x, y, 3.6, 1.4], 0.12, 0.05, Dab::ShellDark, Dab::Black);
                 continue;
@@ -625,8 +625,12 @@ pub fn franks_head(k: &mut Kit) {
     // up when there is something for somebody. It has been up for years
     let o = s.side(-1.0, 5.3, 4.2, 0.6);
     o.knob(k, 0.0, 0.0, 0.62, -0.1, 0.42, 10, Dab::Trim, Dab::Trim);
-    k.block(o.at(0.0, 2.9, 0.42), Vec3::new(0.24, 6.2, 0.46) * e, Quat::IDENTITY, 0.08 * e, Dab::Own, HEAD);
-    in_colour(k, 0xC2382C, |k| o.go(0.0, 0.0, 0.42).prism(k, &[[-2.6, 4.2], [0.25, 4.0], [0.25, 6.1], [-2.6, 5.9], [-2.0, 5.05]], -0.12, 0.12, Dab::ShellLight));
+    k.block(o.at(0.0, 4.0, 0.42), Vec3::new(0.24, 8.6, 0.50) * e, Quat::IDENTITY, 0.08 * e, Dab::Own, HEAD);
+    in_colour(k, 0xC2382C, |k| {
+        o.go(0.0, 0.0, 0.42).prism(k, &[[-2.0, 7.1], [0.25, 5.9], [0.25, 8.4]], -0.13, 0.13, Dab::ShellLight);
+        o.go(0.0, 0.0, 0.42).prism(k, &[[-3.2, 5.9], [0.25, 5.9], [-2.0, 7.1]], -0.13, 0.13, Dab::ShellLight);
+        o.go(0.0, 0.0, 0.42).prism(k, &[[-2.0, 7.1], [0.25, 8.4], [-3.2, 8.3]], -0.13, 0.13, Dab::ShellLight);
+    });
     let o = s.side(1.0, 5.25, 3.2, 0.3);
     edging(k, &o, [-3.4, 2.6], [3.5, 2.6], 0.5, 0.55);
     edging(k, &o, [-3.4, -2.6], [3.5, -2.6], 0.5, 0.55);

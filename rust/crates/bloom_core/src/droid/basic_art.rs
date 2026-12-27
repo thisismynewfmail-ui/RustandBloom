@@ -278,7 +278,7 @@ pub fn prompt_torso(k: &mut Kit) {
     let lay = |x: f32, y: f32, z: f32| Vec3::new(x, y, z) * u;
     let (dy, dz) = (y(k, 7.2), -k.s.torso(7.2).hf + 0.35 * u);
     let edge = Spot { c: Vec3::new(0.0, dy, dz), r: Vec3::new(0.0, 0.0, -1.0), u: Y, w: W::one(B::Chest), e: u };
-    edge.prism(k, &[[-0.7, -1.7], [3.1, -1.05], [3.5, -0.35], [3.3, 0.05], [-0.7, 2.25]], -5.75, 5.75, Dab::Shell);
+    edge.prism(k, &[[-0.7, -1.7], [3.1, -1.05], [3.5, -0.35], [3.3, 0.05], [-0.7, 2.25]], -6.45, 6.45, Dab::Shell);
     let c = Vec3::new(0.0, dy, dz) + lay(0.0, 1.22, -1.36);
     let d = Spot { c, r: Vec3::NEG_X, u: Y, w: W::one(B::Chest), e: u }.lean(DESK);
     d.tile(k, [0.0, 0.05, 10.3, 4.2], 0.03, Dab::SecondDark);
@@ -1336,11 +1336,12 @@ pub fn m1_torso(k: &mut Kit) {
     let cut = |q: Sec, r: f32| Kit::cast(q, if r < 1.5 { 0.58 } else { 0.46 }, 0.05);
     let (n0, n1) = nape(k);
     k.cone(Vec3::new(0.0, n1, 0.3 * u), Vec3::new(0.0, n0 - 0.3 * u, 0.2 * u), 1.05 * u, 1.45 * u, 12, Dab::Shell, Dab::ShellDark, W::one(B::Neck));
-    casting(k, p, (0.0, 10.4), 0.18, B::Chest, ENDS, &cut);
-    k.band(&cut(k.s.torso(10.6), 10.6), -0.10 * u, 0.34 * u, Dab::JointDark, W::one(B::Spine));
-    let q = k.s.torso(11.2);
-    k.dome(Vec3::new(0.0, q.y, 0.0), Vec3::new(q.hw * 0.9, 1.9 * u, q.hf * 0.9), Quat::IDENTITY, -0.9, 0.9, 3, 12, Dab::ShellDark, W::one(B::Spine));
-    casting(k, p, (10.85, 20.0), 0.18, B::Pelvis, ENDS, &cut);
+    // the two halves of it stand on a peg, and there is daylight between them
+    casting(k, p, (0.0, 10.3), 0.16, B::Chest, ENDS, &cut);
+    casting(k, p, (11.45, 20.0), 0.16, B::Pelvis, ENDS, &cut);
+    let (a, b) = (k.s.torso(10.2).y, k.s.torso(11.6).y);
+    k.rod(Vec3::new(0.0, a, 0.0), Vec3::new(0.0, b, 0.0), 0.62 * u, Dab::Joint, W::one(B::Spine));
+    for (y, w) in [(a, B::Chest), (b, B::Pelvis)] { k.hub(Vec3::new(0.0, y, 0.0), Y, 1.5 * u, 0.24 * u, 12, Dab::JointDark, Dab::Joint, W::one(w)) }
     sockets(k, 1.0, 1.0, 1.4);
     // the plate an arm locks on to: a quarter turn, and it is off
     for side in [-1.0f32, 1.0] {
@@ -1522,13 +1523,27 @@ pub fn porter_torso(k: &mut Kit) {
     for y in [7.4f32, 2.4, -2.6, -7.4] {
         k.rod(b.at(-2.7, y, 0.0), b.at(2.7, y, 0.0), 0.26 * u, Dab::Joint, W::one(B::Chest));
     }
-    b.slab(k, [0.0, -9.6, 6.2, 0.45], -0.35, 3.1, Dab::JointDark);
+    b.slab(k, [0.0, -9.6, 7.0, 0.45], -0.35, 3.3, Dab::JointDark);
     if !gone(k, 71, 2.4, 0.4) {
-        b.cake(k, [0.0, -6.9], &[[2.75, 2.3, 2.1], [2.45, 2.65, 2.45], [0.25, 2.65, 2.45], [0.0, 2.4, 2.2]], 0.14, Dab::Second);
-        for x in [-1.4f32, 1.4] {
-            b.slab(k, [x, -6.9, 0.5, 5.0], 0.2, 2.86, Dab::SecondDark);
+        // a trunk, somebody's hats on top of it, and an umbrella that was left behind in the war
+        b.cake(k, [0.0, -6.4], &[[2.95, 4.6, 2.75], [2.65, 5.0, 3.05], [0.25, 5.0, 3.05], [0.0, 4.7, 2.8]], 0.14, Dab::Second);
+        for x in [-2.9f32, 2.9] {
+            b.slab(k, [x, -6.4, 0.7, 6.2], 0.2, 3.06, Dab::SecondDark);
+            b.go(0.0, 0.0, 3.06).well(k, [x, -5.6, 0.62, 0.62], 0.18, 0.10, Dab::Trim, Dab::Second);
         }
-        b.go(0.0, 0.0, 2.75).pad(k, [0.0, -5.9, 1.1, 0.7], 0.14, 0.1, Dab::Trim);
+        for (x, y) in [(-4.5f32, -3.7f32), (4.5, -3.7), (-4.5, -9.1), (4.5, -9.1)] { b.go(0.0, 0.0, 2.6).cake(k, [x, y], &[[0.45, 0.42, 0.42], [0.25, 0.62, 0.62], [-0.4, 0.62, 0.62]], 0.3, Dab::Trim) }
+        b.go(0.0, 0.0, 2.95).pad(k, [0.0, -4.4, 1.5, 0.8], 0.16, 0.1, Dab::Trim);
+    }
+    if !gone(k, 72, 2.0, 0.4) {
+        let c = b.at(0.3, -1.55, 2.0);
+        in_colour(k, 0xD9CDB4, |k| k.hub(c, Y, 2.45 * u, 3.0 * u, 14, Dab::ShellLight, Dab::ShellLight, W::one(B::Chest)));
+        k.hub(c + Y * 1.35 * u, Y, 2.62 * u, 0.85 * u, 14, Dab::Shell, Dab::Shell, W::one(B::Chest));
+        k.hose(&[c + Vec3::new(-1.0, 1.7, 0.0) * u, c + Vec3::new(0.0, 2.7, 0.0) * u, c + Vec3::new(1.0, 1.7, 0.0) * u], 0.14 * u, Dab::Trim, &|_| W::one(B::Chest));
+    }
+    if !gone(k, 73, 1.8, 0.4) {
+        let (p, q) = (b.at(-3.9, 7.6, 1.5), b.at(-3.3, -8.6, 1.6));
+        k.cone(p, q, 0.62 * u, 0.22 * u, 8, Dab::Rubber, Dab::Black, W::one(B::Chest));
+        k.hose(&[p, p + Y * 1.6 * u, p + Vec3::new(0.0, 2.7, 0.7) * u, p + Vec3::new(0.0, 2.6, 1.8) * u, p + Vec3::new(0.0, 1.7, 2.1) * u], 0.28 * u, Dab::Second, &|_| W::one(B::Chest));
     }
 }
 

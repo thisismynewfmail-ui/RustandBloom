@@ -620,10 +620,9 @@ pub fn rime_head(k: &mut Kit) {
     tube(k, &g.go(0.0, 0.0, 0.02), [0.0, 0.0, 8.2, 6.9], 0.0, 1, [1.0, 5.0, 50.0, 42.0]);
     for side in [-1.0f32, 1.0] {
         // the glass of them stands out, and one can put a finger on it
-        let x = side * 2.13;
-        k.rod(g.at(x - 0.52, 2.75, 0.10), g.at(x - 0.52, -1.35, 0.10), 0.09 * e, Dab::Joint, HEAD);
-        k.rod(g.at(x + 0.52, 2.75, 0.10), g.at(x + 0.52, -1.35, 0.10), 0.09 * e, Dab::Joint, HEAD);
-        g.slab(k, [x, 2.85, 1.5, 0.30], 0.0, 0.26, Dab::Joint);
+        let x = side * 1.80;
+        for d in [-0.62f32, 0.62] { k.rod(g.at(x + d, 3.0, 0.08), g.at(x + d, 0.35, 0.08), 0.08 * e, Dab::Joint, HEAD) }
+        g.slab(k, [x, 3.1, 1.7, 0.30], 0.0, 0.26, Dab::Joint);
         // hinges on one side of it, and a handle on the other
         if side < 0.0 { for y in [2.4f32, -2.4] { f.slab(k, [-4.95, y, 1.0, 1.3], -0.2, 0.75, Dab::Joint) } }
     }
@@ -636,12 +635,22 @@ pub fn rime_head(k: &mut Kit) {
         drift(k, &s.side(side, 5.2, 9.9, 0.0), [-3.9, 0.0], [3.9, 0.0], 5, 0.7);
         icicles(k, &s.side(side, 5.55, 0.8, 0.0), [-3.4, 0.0], [3.4, 0.0], 5, 1.0);
     }
+    // and the works on top, in a drum, as they had them when people first dared to keep one indoors
+    for i in 0..4 {
+        let y = 10.35 + 0.62 * i as f32;
+        k.hull(s.p(0.0, y, 0.2), Quat::IDENTITY, &[[0.24 * e, 2.75 * e, 2.75 * e, 0.0, 0.0], [0.12 * e, 3.0 * e, 3.0 * e, 0.0, 0.0], [-0.12 * e, 3.0 * e, 3.0 * e, 0.0, 0.0], [-0.24 * e, 2.75 * e, 2.75 * e, 0.0, 0.0]], 0.56, Dab::Second, &|_| HEAD);
+    }
+    k.hub(s.p(0.0, 11.1, 0.2), Y, 2.35 * e, 2.3 * e, 12, Dab::SecondDark, Dab::SecondDark, HEAD);
+    k.lathe(s.p(0.0, 12.4, 0.2), Quat::IDENTITY, &[(0.55 * e, 1.0 * e), (0.30 * e, 2.0 * e), (0.0, 2.6 * e), (-0.2 * e, 2.6 * e)], 12, Dab::Second, HEAD);
+    k.knob_up(s.p(0.0, 12.9, 0.2), 0.45 * e, 0.40 * e, Dab::Joint, HEAD);
+    drift(k, &s.front(12.75, 1.2), [-1.5, 0.0], [1.5, 0.0], 3, 0.55);
     let b = s.back(5.4, 4.75);
     b.pad(k, [0.0, 0.0, 5.6, 5.6], 0.36, 0.16, Dab::Second);
     let g = b.go(0.0, 0.0, 0.36);
     g.pie(k, [0.0, 0.0], [0.0, 2.2], [0.0, 360.0], 0.03, Dab::Black, WHITE);
     for i in 0..5 { g.turn(72.0 * i as f32).tile(k, [0.0, 1.15, 0.8, 1.8], 0.05, Dab::JointDark) }
     for i in 0..3 { g.pie(k, [0.0, 0.0], [0.7 * i as f32 + 0.62, 0.7 * i as f32 + 0.76], [0.0, 360.0], 0.12, Dab::Joint, WHITE) }
+    for x in [-1.0f32, 1.0] { let n = k.b.v.len(); k.hose(&[s.p(x * 1.9, 10.4, 2.0), s.p(x * 2.2, 10.7, 4.6), s.p(x * 2.3, 9.0, 5.5), s.p(x * 2.2, 8.2, 4.9)], 0.20 * e, Dab::ShellLight, &|_| HEAD); paint_over(k, n, Dab::ShellLight, col(0xC07A4E)) }
 }
 
 pub fn rime_torso(k: &mut Kit) {
@@ -861,8 +870,9 @@ pub fn flatpack_torso(k: &mut Kit) {
         let lost = r < 5.0 && gone(k, 11, 2.6, 0.4);
         if !lost { board(k, Vec3::new(0.0, y(k, r), zm), Vec3::new(hw * 2.0 - 1.4 * u, 0.66 * u, deep - 0.3 * u), if r < 5.0 { rz(0.0) } else { Quat::IDENTITY }, w) }
     }
-    // hardboard behind
-    in_colour(k, 0x9A7350, |k| k.plate(Vec3::new(0.0, mid - 0.2 * u, hb - 0.14 * u), Vec3::new(hw * 2.0 - 1.2 * u, tall - 0.8 * u, 0.24 * u), Quat::IDENTITY, Dab::ShellLight, w));
+    // hardboard behind the lowest of them. There was to have been some behind the others
+    let (h0, h1) = (y(k, 7.45), y(k, 12.0));
+    in_colour(k, 0x9A7350, |k| k.plate(Vec3::new(0.0, (h0 + h1) * 0.5, hb - 0.14 * u), Vec3::new(hw * 2.0 - 1.2 * u, h0 - h1, 0.24 * u), Quat::IDENTITY, Dab::ShellLight, w));
     // pegs, where a body would have a waist. One was missing from the packet
     let (p, c) = (k.rest.at(B::Pelvis).y, k.rest.at(B::Chest).y);
     let (y0, y1) = (y(k, 11.9), y(k, 14.6));
@@ -937,9 +947,9 @@ pub fn flatpack_torso(k: &mut Kit) {
         let o = Spot { c: Vec3::new(side * (hw + 0.02 * u), mid, zm), r: Vec3::new(0.0, 0.0, -side), u: Y, w, e: u };
         for r in [4.35f32, 7.6, 11.6] { let yy = (y(k, r) - mid) / u; cam(k, &o, -1.7, yy, 0.42, 45.0); cam(k, &o, 1.7, yy, 0.42, if r > 11.0 && side > 0.0 { 5.0 } else { 45.0 }) }
     }
-    let b = Spot { c: Vec3::new(0.0, mid, hb), r: X, u: Y, w, e: u };
-    in_colour(k, 0xEFE2C4, |k| { b.text(k, "FASTEN TO WALL", 0.0, 2.2, 0.72, Dab::ShellLight); b.text(k, "IT MAY FALL ON YOU", 0.0, 1.0, 0.50, Dab::ShellLight) });
-    for (x, y) in [(-4.4f32, 4.2f32), (4.4, 4.2), (-4.4, -4.2), (4.4, -4.2), (0.0, 4.2), (0.0, -4.2)] { b.bolt(k, x, y, 0.18, Dab::Joint) }
+    let b = Spot { c: Vec3::new(0.0, (h0 + h1) * 0.5, hb), r: X, u: Y, w, e: u };
+    in_colour(k, 0xEFE2C4, |k| { b.text(k, "FASTEN TO WALL", 0.0, 0.7, 0.72, Dab::ShellLight); b.text(k, "IT MAY FALL ON YOU", 0.0, -0.5, 0.50, Dab::ShellLight) });
+    for (x, y) in [(-4.5f32, 1.6f32), (4.5, 1.6), (-4.5, -1.6), (4.5, -1.6)] { b.bolt(k, x, y, 0.18, Dab::Joint) }
 }
 
 pub fn flatpack_arm(k: &mut Kit) {
@@ -1036,13 +1046,13 @@ const MERIDIAN_LEG: Limbs = Limbs { up: (0.5, 12.15), low: (12.65, 24.6), corner
 pub fn meridian_head(k: &mut Kit) {
     let s = Skull::of(k);
     // longer behind than it need be. There is room in there for more than they say
-    let slices = [[10.3, 1.5, 0.6, 3.0], [10.0, 2.5, 1.9, 4.1], [9.0, 3.45, 3.1, 5.2], [7.4, 3.95, 3.85, 5.7], [5.6, 4.00, 4.15, 5.5], [3.8, 3.70, 4.10, 4.6], [2.2, 3.15, 3.75, 3.4], [1.0, 2.45, 3.10, 2.3], [0.35, 1.75, 2.4, 1.6]];
+    let slices = [[10.1, 1.4, 0.3, 4.0], [9.8, 2.4, 1.6, 5.6], [8.9, 3.35, 2.9, 7.0], [7.5, 3.85, 3.75, 7.5], [5.8, 3.95, 4.15, 7.0], [4.1, 3.70, 4.20, 5.7], [2.5, 3.15, 3.95, 4.0], [1.1, 2.40, 3.30, 2.5], [0.35, 1.65, 2.4, 1.6]];
     // one curve of black glass, from the crown of it to the chin
-    let live = (10.0, 1.0, true);
+    let live = (9.8, 1.1, true);
     s.case(k, &slices, 0.50, 0.085, Some(live));
     s.mask(k, &slices, 0.50, 0.085, live, 8.2, [0.0, 0.0, 52.0, 52.0]);
     s.collar(k, 1.45, 0.25, Dab::Second);
-    let b = s.back(2.0, 3.35).lean(-34.0);
+    let b = s.back(2.6, 4.25).lean(-46.0);
     b.pie(k, [0.0, 0.0], [0.42, 0.55], [0.0, 360.0], 0.05, Dab::ShellDark, WHITE);
     b.tile(k, [0.0, 0.0, 0.10, 1.5], 0.05, Dab::ShellDark);
 }
@@ -1050,7 +1060,7 @@ pub fn meridian_head(k: &mut Kit) {
 pub fn meridian_torso(k: &mut Kit) {
     let u = k.k;
     let p = Part::Torso;
-    let cut = |q: Sec, r: f32| Kit::cast(q, if r < 1.5 { 0.58 } else { 0.50 }, 0.07);
+    let cut = |q: Sec, r: f32| Kit::cast(q, if r < 2.6 { 0.56 } else { 0.50 }, 0.07);
     let (n0, n1) = nape(k);
     if shell::open(&k.l) {
         k.torso_frame(Works::Box);
@@ -1060,7 +1070,7 @@ pub fn meridian_torso(k: &mut Kit) {
         f.go(0.0, 0.0, 0.5).text(k, "A86", -1.2, 1.4, 0.95, Dab::Black);
         f.go(0.0, 0.0, 0.5).slits(k, [0.4, -1.1, 3.6, 1.4], 4, Dab::Black);
     }
-    k.cone(Vec3::new(0.0, n1, 0.25 * u), Vec3::new(0.0, n0 - 0.4 * u, 0.15 * u), 1.30 * u, 1.75 * u, 12, Dab::Shell, Dab::ShellDark, W::one(B::Neck));
+    k.cone(Vec3::new(0.0, n1, 0.25 * u), Vec3::new(0.0, n0 - 0.2 * u, 0.10 * u), 1.22 * u, 1.75 * u, 12, Dab::Shell, Dab::ShellDark, W::one(B::Neck));
     // (one skin from the neck to the hips: it gives where a body gives)
     let n = k.b.v.len();
     k.shell_of(p, 0.0, 20.0, &|r| if r > 19.9 { -0.15 * u } else { 0.0 }, &cut);
@@ -1082,7 +1092,7 @@ pub fn meridian_torso(k: &mut Kit) {
     }
     // the glass goes on, a little way down
     let f = |r: f32| { let q = cut(k.s.torso(r), r); Vec3::new(0.0, q.y, -q.hf - q.bu - 0.05 * u) };
-    let half = |r: f32| (1.35 - 0.155 * r).max(0.10) * u;
+    let half = |r: f32| (1.10 - 0.130 * r).max(0.08) * u;
     let v: Vec<(Vec3, f32)> = (0..=8).map(|i| { let r = 0.25 + 0.95 * i as f32; (f(r), half(r)) }).collect();
     let uv = k.dab(Dab::Second);
     for q in v.windows(2) {
@@ -1098,7 +1108,9 @@ pub fn meridian_arm(k: &mut Kit) {
     MERIDIAN.draw(k);
     let (l, u) = (k.arm(), k.k);
     let [_, up, _, ha, ..] = l.upper;
-    k.hull(l.shoulder, Quat::IDENTITY, &[[1.42 * u, 0.55 * u, 0.62 * u, 0.0, 0.0], [1.12 * u, 1.10 * u, 1.22 * u, 0.0, 0.0], [0.45 * u, 1.46 * u, 1.60 * u, 0.0, 0.0], [-0.30 * u, 1.56 * u, 1.70 * u, 0.0, 0.0]], 0.54, Dab::Shell, &|_| W::one(up));
+    // (it slopes away from the neck, and the arm is already part of the slope)
+    let side = k.side();
+    k.hull(l.shoulder, Quat::IDENTITY, &[[1.72 * u, 0.40 * u, 0.55 * u, -side * 0.95 * u, 0.0], [1.20 * u, 0.95 * u, 1.05 * u, -side * 0.55 * u, 0.0], [0.45 * u, 1.34 * u, 1.48 * u, -side * 0.14 * u, 0.0], [-0.30 * u, 1.50 * u, 1.64 * u, 0.0, 0.0]], 0.54, Dab::Shell, &|_| W::one(up));
     k.collar(l.wrist + Y * 0.32 * u, Y, 0.80 * u, 0.14 * u, Dab::Second, W::one(ha));
     if !k.clad.gloves {
         super::nan::hand(k, l.wrist + Y * 0.22 * u, l.hand * 1.08, u, Dab::Shell, Dab::Shell);
