@@ -93,6 +93,8 @@ func hurt(v: float) -> void:
 
 
 func _process(dt: float) -> void:
+	if not is_instance_valid(world) or world.is_queued_for_deletion():
+		return
 	_clock += dt
 	var fresh: Dictionary = world.me() if Engine.get_process_frames() % 6 == 0 or me.is_empty() else {}
 	if not fresh.is_empty():
@@ -155,7 +157,8 @@ func _look(dt: float) -> void:
 
 
 func _draw() -> void:
-	if me.is_empty():
+	# (while one world is being put away and the next is not there yet, there is nobody to look out for)
+	if me.is_empty() or game.player == null or not is_instance_valid(world):
 		return
 	UI.tune(self)
 	_words()
