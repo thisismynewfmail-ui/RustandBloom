@@ -64,6 +64,12 @@ fn under(line: &[(f32, f32)], x: f32) -> f32 {
     let far = |p: &(f32, f32)| (texel(p.0) - x).abs();
     line.iter().min_by(|a, b| far(a).total_cmp(&far(b))).map_or(0.0, |p| p.1)
 }
+/// The same the other way about: how far from the middle of the front a line is at a row, in texels.
+fn beyond(line: &[(f32, f32)], y: f32) -> f32 {
+    let i = line.windows(2).position(|w| y <= w[1].1).unwrap_or(line.len().saturating_sub(2));
+    let (a, b) = (line[i], line[i + 1]);
+    texel(a.0 + (b.0 - a.0) * ((y - a.1) / (b.1 - a.1).max(1e-3)).clamp(0.0, 1.0))
+}
 /// Piping, or a ribbon, along a line on both sides of her body, standing a little off it.
 fn piping(k: &mut Kit, line: &[(f32, f32)], wide: f32, d: Dab, out: f32) {
     let o = out * k.k;
@@ -442,7 +448,7 @@ pub fn halcyon(k: &mut Kit) {
             k.hull(c, q, &[[1.60 * hk, 3.3 * hk, 3.2 * hk, 0.0, 0.0], [1.35 * hk, 3.6 * hk, 3.5 * hk, 0.0, 0.0], [-0.50 * hk, 3.75 * hk, 3.65 * hk, 0.0, 0.0]], 0.56, Dab::Second, &|_| HEAD);
             k.hull(c, q, &[[-0.48 * hk, 3.90 * hk, 3.80 * hk, 0.0, 0.0], [-1.30 * hk, 3.94 * hk, 3.84 * hk, 0.0, 0.0]], 0.56, Dab::Trim, &|_| HEAD);
             let o = c + q * Vec3::new(0.0, 0.5, -3.72) * hk;
-            k.cutout(o, q * Vec3::NEG_X, q * Vec3::Y, 0.30 * hk, (15, 6), &|x, y| match WINGS[y as usize][x as usize] { b'1' => Some(Dab::Joint), b'2' => Some(Dab::Glow), _ => None }, HEAD);
+            k.cutout(o, q * Vec3::NEG_X, q * Vec3::Y, 0.30 * hk, (15, 6), &|x, y| match WINGS[y as usize][x as usize] { b'1' => Some(Dab::Own), b'2' => Some(Dab::Glow), _ => None }, HEAD);
         }
         _ => {}
     }
@@ -459,7 +465,7 @@ pub fn halcyon(k: &mut Kit) {
             for (r, x) in [(6.4f32, 0.95f32), (8.2, 0.85)] {
                 for s in [1.0f32, -1.0] {
                     let c = front(k, s * x, r, 0.02);
-                    k.hub(c, Vec3::NEG_Z, 0.27 * u, 0.22 * u, 8, Dab::Joint, Dab::Joint, CHEST);
+                    k.hub(c, Vec3::NEG_Z, 0.27 * u, 0.22 * u, 8, Dab::Own, Dab::Own, CHEST);
                 }
             }
             // a scarf that was enamelled on with the rest, knotted at the side
@@ -467,16 +473,16 @@ pub fn halcyon(k: &mut Kit) {
             let c = throat(k, 0.0);
             k.hull(c, Quat::IDENTITY, &[[0.72 * u, r * 0.98, r * 0.98, 0.0, 0.0], [0.42 * u, r * 1.24, r * 1.24, 0.0, 0.0], [0.02 * u, r * 1.44, r * 1.40, 0.0, 0.0], [-0.42 * u, r * 1.30, r * 1.22, 0.0, 0.0]], 0.54, Dab::Second, &|_| CHEST);
             k.hull(c, Quat::IDENTITY, &[[0.30 * u, r * 1.36, r * 1.34, 0.0, 0.0], [0.12 * u, r * 1.47, r * 1.43, 0.0, 0.0]], 0.54, Dab::ShellLight, &|_| CHEST);
-            let n = c + Vec3::new(-1.15 * u, -0.16 * u, -r * 1.36);
-            k.block(n, Vec3::new(0.86, 0.80, 0.66) * u, rz(18.0), 0.18 * u, Dab::Trim, CHEST);
-            for (d, x, l) in [(Dab::Second, 0.50f32, 2.5f32), (Dab::Trim, -0.34, 1.9)] {
-                let a = n + Vec3::new(0.0, -0.3, -0.12) * u;
-                flap(k, &[(a, 0.24 * u), (a + Vec3::new(-x * 0.7, -l * 0.55, -0.42) * u, 0.52 * u), (a + Vec3::new(-x * 1.6, -l, -0.72) * u, 0.62 * u)], Vec3::NEG_Z, 0.12 * u, [d, d], &|_| CHEST);
+            let n = front(k, -1.25, 0.80, 0.34);
+            k.block(n, Vec3::new(0.95, 0.86, 0.70) * u, rz(20.0), 0.20 * u, Dab::Trim, CHEST);
+            for (d, p) in [(Dab::Trim, [(-1.15f32, 1.1f32, 0.16f32), (-0.85, 2.2, 0.50), (-0.72, 3.0, 0.56)]), (Dab::ShellLight, [(-1.4, 1.1, 0.22), (-1.9, 2.4, 0.56), (-2.2, 3.9, 0.66)])] {
+                let v: Vec<(Vec3, f32)> = p.iter().map(|(x, r, w)| (front(k, *x, *r, 0.20), *w * u)).collect();
+                flap(k, &v, Vec3::new(0.0, 0.2, -1.0), 0.14 * u, [d, Dab::Second], &|_| CHEST);
             }
             if kept(k, 3) {
-                let c = front(k, 2.1, 2.7, 0.03);
-                let up = (front(k, 2.1, 2.2, 0.0) - front(k, 2.1, 3.2, 0.0)).normalize_or(Vec3::Y);
-                k.cutout(c, Vec3::NEG_X, up, 0.155 * u, (15, 6), &|x, y| match WINGS[y as usize][x as usize] { b'1' => Some(Dab::Joint), b'2' => Some(Dab::Trim), _ => None }, CHEST);
+                let c = front(k, 2.55, 3.1, 0.06);
+                let up = (front(k, 2.5, 2.6, 0.0) - front(k, 2.5, 3.6, 0.0)).normalize_or(Vec3::Y);
+                k.cutout(c, Vec3::NEG_X, up, 0.135 * u, (15, 6), &|x, y| match WINGS[y as usize][x as usize] { b'1' | b'2' => Some(Dab::Own), _ => None }, CHEST);
             }
         }
         Seat::ArmL | Seat::ArmR if k.clad.sleeve == 0 && !k.clad.chest => {
@@ -486,7 +492,7 @@ pub fn halcyon(k: &mut Kit) {
             let c = l.shoulder + Vec3::new(0.0, 1.16, 0.0) * u;
             k.block(c, Vec3::new(1.9, 0.20, 1.35) * u, rz(-k.side() * 10.0), 0.07 * u, Dab::Trim, W::one(up));
             for i in 0..3 {
-                k.plate(c + rz(-k.side() * 10.0) * Vec3::new((i as f32 - 1.0) * 0.46, 0.13, 0.0) * u, Vec3::new(0.18, 0.08, 1.15) * u, rz(-k.side() * 10.0), Dab::Joint, W::one(up));
+                k.plate(c + rz(-k.side() * 10.0) * Vec3::new((i as f32 - 1.0) * 0.46, 0.13, 0.0) * u, Vec3::new(0.20, 0.08, 1.15) * u, rz(-k.side() * 10.0), Dab::Own, W::one(up));
             }
         }
         _ => {}
@@ -512,7 +518,7 @@ pub fn rosalind_coat(q: &Coat, a: &At, i: Ink) -> Ink {
         Part::Torso if y < 9.9 => if a.face == 0 && x < 1.25 { if x > 0.95 { cream } else { wine } } else { i },
         // and a skirt to the knee, as the regulations had it
         Part::Torso => wine,
-        Part::Leg(_) => if y < 11.0 { wine } else if y < 11.6 { cream } else { i },
+        Part::Leg(_) => if y < 9.4 { wine } else { i },
         // what held her sleeves up
         Part::Arm(_) => if (5.6..6.6).contains(&y) { hx(0x2A262C).lit(if (a.x * 2.0) as i32 % 2 == 0 { 0.8 } else { 0.0 }) } else if y > 17.0 { wine } else if y > 16.5 { cream } else { i },
         _ => i,
@@ -781,7 +787,7 @@ fn tile(x: f32, y: f32, q: &Coat) -> Ink {
     if px == 3 || py == 3 { return hx(0x9C927C).lit(-0.8) }
     let h = hash01(q.seed, &[tx as i64, ty as i64, 9]);
     let blue = (tx + ty).rem_euclid(2) == 0;
-    let mark = h < 0.30 && (px == 1 && py == 1 || !blue && (px + py) % 2 == 1);
+    let mark = h < 0.14 && (px == 1 || py == 1);
     // (somebody has leant on them for years)
     if blue != mark { of(q.t.trim) } else { of(q.t.second) }.lit((h - 0.5) * 1.6)
 }
@@ -1150,10 +1156,12 @@ pub fn tallow(k: &mut Kit) {
         Seat::Torso => {
             if !k.clad.chest {
                 // (the rest of the dozen are about somewhere)
-                let (c, n) = skin(k, -0.55, 2.7);
-                let up = (skin(k, -0.55, 2.2).0 - skin(k, -0.55, 3.2).0).normalize_or(Vec3::Y);
-                let r = Vec3::new(-0.98, -0.17, 0.0);
-                k.stencil("7 OF 12", c + n * 0.05 * u, r, (up + r * 0.17).normalize(), 0.95 * u, Dab::Trim, CHEST);
+                for (s, r) in [("NO 7", 2.2f32), ("OF 12", 3.35)] {
+                    let (c, n) = skin(k, -0.40, r);
+                    let up = (skin(k, -0.40, r - 0.4).0 - skin(k, -0.40, r + 0.4).0).normalize_or(Vec3::Y);
+                    let q = Vec3::new(-0.98, -0.16, 0.0);
+                    k.stencil(s, c + n * 0.12 * u, q, (up + q * 0.16).normalize(), 0.80 * u, Dab::Trim, CHEST);
+                }
                 for (x, z, l, r) in [(-2.1f32, 0.0f32, 0.62f32, 0.24f32), (-1.2, 0.0, 1.05, 0.28), (0.7, 0.0, 0.42, 0.20), (2.0, 0.0, 0.82, 0.24)] {
                     let p = front(k, x, 9.7, -0.10 + z);
                     drip(k, p, l, r, CHEST);
@@ -1338,16 +1346,17 @@ pub fn pixel(k: &mut Kit) {
             let hk = k.hk();
             for s in [1.0f32, -1.0] {
                 let (l1, l2) = if s > 0.0 { (B::LockR1, B::LockR2) } else { (B::LockL1, B::LockL2) };
-                const CUBE: [(f32, f32, f32, f32); 6] = [(8.4, 9.8, 1.6, 2.9), (10.5, 7.4, 1.9, 3.5), (11.4, 4.0, 2.0, 3.3), (10.9, 0.8, 2.0, 2.8), (10.0, -1.9, 1.9, 2.2), (9.4, -4.0, 1.8, 1.5)];
+                const CUBE: [(f32, f32, f32, f32); 6] = [(8.9, 10.6, 1.2, 3.0), (11.0, 7.6, 1.6, 3.7), (11.6, 3.7, 1.8, 3.2), (11.0, 0.5, 1.8, 2.5), (10.2, -2.0, 1.7, 1.8), (10.6, -3.9, 1.6, 1.1)];
                 for (i, (x, y, z, side)) in CUBE.into_iter().enumerate() {
                     let w = [HEAD, W::one(l1), W::one(l1), W::mix(l1, l2, 0.5), W::one(l2), W::one(l2)][i];
-                    let g = [236u8, 255, 224, 246, 214, 238][i];
-                    k.b.cut(k.head(s * x, y, z), Vec3::splat(side * hk), Quat::IDENTITY, Vec2::ONE, dyed(4.0 + 4.0 * i as f32), [g, g, g, 255], &|_| w);
-                    if i > 0 && i < 5 {
+                    // (one colour to a cube, as it would have been)
+                    let g = [204u8, 255, 224, 255, 214, 255][i];
+                    k.b.block(k.head(s * x, y, z), Vec3::splat(side * hk), Quat::IDENTITY, Vec2::ONE, dyed(2.0 + 1.3 * i as f32), (0.45, 0.45, 0.45), [g, g, g, 255], &|_| w);
+                    if (1..4).contains(&i) {
                         // (and a light in the joints)
                         let (x1, y1, z1, s1) = CUBE[i + 1];
                         let c = k.head(s * (x + x1) * 0.5, (y - side * 0.5 + y1 + s1 * 0.5) * 0.5, (z + z1) * 0.5);
-                        k.plate(c, Vec3::new(1.1, 0.8, 1.1) * hk, Quat::IDENTITY, Dab::Glow, w);
+                        k.plate(c, Vec3::new(1.3, 0.5, 1.3) * hk, Quat::IDENTITY, Dab::Glow, w);
                     }
                 }
                 k.plate(k.head(s * 7.2, 9.8, 1.6), Vec3::new(0.9, 1.7, 1.7) * hk, Quat::IDENTITY, Dab::Own, HEAD);
@@ -1510,7 +1519,7 @@ pub fn marlowe(k: &mut Kit) {
 
 pub static CALYPSO_CUTS: Cuts = Cuts {
     ribs: &[&[(0.0, 0.6), (0.0, 9.7)], &[(2.4, 2.2), (1.9, 5.6), (1.6, 9.7)], &[(3.0, 4.6), (3.0, 9.7)], &[(5.0, 1.2), (5.3, 9.7)], &[(6.0, 0.6), (6.0, 9.7)]],
-    hips: &[&[(1.6, 12.4), (2.0, 15.2), (3.0, 17.8)], &[(6.0, 12.4), (6.0, 19.4)]],
+    hips: &[&[(1.6, 12.4), (1.9, 15.2), (2.2, 18.2)], &[(5.3, 12.4), (4.8, 15.2), (4.0, 18.0)], &[(6.0, 12.4), (6.0, 19.4)]],
     arm: &[&[(-6.0, 3.2), (6.0, 3.2)], &[(3.0, 10.6), (3.0, 18.4)]],
     leg: &[&[(0.0, 1.6), (0.0, 11.3)], &[(3.0, 13.6), (3.0, 24.2)]],
     wide: 0.15, dab: Dab::Trim,
@@ -1518,10 +1527,12 @@ pub static CALYPSO_CUTS: Cuts = Cuts {
 pub fn calypso_coat(q: &Coat, a: &At, i: Ink) -> Ink {
     let (x, y) = (a.x.abs(), a.y);
     let green = of(q.t.second);
+    // two colours, and a white line everywhere between them
+    let within = |a: &[(f32, f32)], b: &[(f32, f32)]| x > beyond(a, y) && x < beyond(b, y);
     let i = match a.part {
-        Part::Torso if y < 9.9 => { let v = if a.face == 0 { 7.1 - (y - 2.0) * 0.12 } else { 7.0 }; if x > v && x < 17.4 { green } else { i } }
-        Part::Torso => { let v = 5.6 + (y - 12.4) * 0.42; if x > v { green } else { i } }
-        Part::Leg(_) => if a.fore().abs() < 3.0 && y < 11.8 { green } else if y > 20.4 { green } else { i },
+        Part::Torso if y < 9.9 => if within(CALYPSO_CUTS.ribs[1], CALYPSO_CUTS.ribs[3]) { green } else { i },
+        Part::Torso => if within(CALYPSO_CUTS.hips[0], CALYPSO_CUTS.hips[1]) { green } else { i },
+        Part::Leg(_) => if a.fore().abs() < 2.4 && y < 11.8 { green } else if y > 20.4 { green } else { i },
         Part::Arm(_) => if (5.0..6.4).contains(&y) { of(q.t.trim) } else if y > 15.4 { green } else { i },
         _ => i,
     };
@@ -1643,56 +1654,78 @@ pub static DAHLIA_CUTS: Cuts = Cuts {
 pub fn dahlia_coat(q: &Coat, a: &At, i: Ink) -> Ink {
     let y = a.y;
     let (px, py) = ((a.x * 2.0 + 100.0).floor() as i32, (y * 2.0).floor() as i32);
-    // painted with a brush by somebody who did pots: a flower, two leaves and the end of a stalk, wherever there was room
-    let there = match a.part { Part::Torso => a.face != 2 || y > 12.0, Part::Leg(s) => s > 0 || y > 12.0, Part::Arm(s) => s < 0 || y > 9.0, _ => false };
-    if there {
-        let (cw, ch) = (11, 12);
-        let row = py.div_euclid(ch);
-        let ox = px + if row % 2 == 0 { 0 } else { 5 };
-        let cell = ox.div_euclid(cw);
-        let h = |k: i64| hash01(q.seed ^ 0xF10, &[cell as i64, row as i64, k]);
-        if h(1) < 0.82 {
-            let (dx, dy) = (ox.rem_euclid(cw) - 4 - (h(2) * 3.0) as i32, py.rem_euclid(ch) - 4 - (h(3) * 3.0) as i32);
-            let (cream, red) = (of(q.t.second), of(q.t.trim));
-            let main = if h(4) < 0.5 { cream } else { red };
-            let r2 = dx * dx + dy * dy;
-            if r2 == 0 { return hx(0xE8B834).lit(0.8) }
-            if (dx.abs() + dy.abs() == 1) || (dx.abs(), dy.abs()) == (2, 0) || (dx.abs(), dy.abs()) == (0, 2) { return main.lit(if dy < 0 { 0.8 } else { 0.0 }) }
-            if (dx.abs(), dy.abs()) == (1, 1) { return main.lit(-1.6) }
-            let leaf = matches!((dx, dy), (3, 2) | (4, 3) | (3, 3) | (4, 2) | (-3, 3) | (-4, 4) | (-3, 4) | (-4, 3));
-            let stalk = matches!((dx, dy), (1, 3) | (1, 4) | (2, 5) | (0, 3));
-            if leaf { return hx(0x86B45A).lit(if dy % 2 == 0 { 0.6 } else { -0.4 }) }
-            if stalk { return hx(0x5E8E4A) }
-        }
-    }
+    // (a leaf, very faint, wherever the brush was wiped)
+    let i = if blots(q, a, 1.6, 2.6, 0xF11) > 0.70 { i.lit(1.3) } else { i };
     // it is in every joint of her, and she has given up
     let soil = match a.part { Part::Leg(_) => (1.0 - (y - 13.6).abs() / 2.4).max(1.0 - (24.8 - y) / 2.4), Part::Arm(_) => ((y - 14.0) / 5.0).max(1.0 - (y - 9.6).abs() / 1.2), Part::Torso => (1.0 - (y - 9.6).abs() / 0.9).max(1.0 - (y - 12.6).abs() / 0.9), _ => 0.0 };
     if soil > 0.0 && blots(q, a, 1.9, 1.5, 0x50) < 0.10 + 0.46 * soil { return Ink::new(Rgb::hex(0x4A3423).lerp(Rgb::hex(0x6A4C34), hash01(q.seed, &[px as i64, py as i64])), Stuff::Cloth) }
     sheen(a, i, 0.9)
 }
+/// Painted by somebody who used to do pots: with a full brush, wherever there was room for one.
+const BLOOM: [&[&[u8; 9]]; 3] = [
+    &[b"...pp....", b".pppppp..", b".ppyypp..", b"..pyyp...", b".pppppp..", b"..pp.pp..", b"....s....", b".ll.s.ll.", b"..llsll..", b"....s...."],
+    &[b".p.p.p...", b".pppppp..", b".pqppqp..", b"..pppp...", b"...pp....", b"...s.....", b".l.s..l..", b".lls.ll..", b"..lsl....", b"...s....."],
+    &[b".pp......", b"pyyp..l..", b"pyyp.ll..", b".pps.l...", b"...ss....", b".ll.s.pp.", b"..llspyyp", b"....spyyp", b"....s.pp.", b"...s....."],
+];
+fn bloom(k: &mut Kit, c: Vec3, right: Vec3, up: Vec3, which: usize, main: Dab, w: W) {
+    let m = BLOOM[which % 3];
+    let px = 0.215 * k.k;
+    k.cutout(c, right, up, px, (9, m.len() as i32), &|x, y| match m[y as usize][x as usize] { b'p' => Some(main), b'q' => Some(Dab::ShellDark), b'y' => Some(Dab::Joint), b'l' => Some(Dab::Own), b's' => Some(Dab::Own), _ => None }, w);
+}
 pub fn dahlia(k: &mut Kit) {
     let u = k.k;
     match k.seat {
-        Seat::Head => {
+        Seat::Torso => {
+            for (i, (c, r, n, d)) in [(0.52f32, 2.5f32, 0usize, Dab::Second), (-0.56, 3.1, 1, Dab::Trim), (2.7, 5.6, 2, Dab::Second), (-0.50, 8.0, 2, Dab::Second), (0.62, 8.2, 1, Dab::Trim), (0.52, 14.4, 0, Dab::Second), (-0.60, 14.0, 1, Dab::Trim), (-2.6, 15.4, 2, Dab::Second), (5.3, 3.6, 0, Dab::Second), (-5.5, 7.0, 1, Dab::Trim), (5.4, 14.8, 2, Dab::Second)].into_iter().enumerate() {
+                let hid = if r < 10.0 { k.clad.chest } else { k.clad.hips || k.clad.skirt };
+                if hid || !kept(k, 40 + i as i64) {
+                    continue;
+                }
+                let (p, o) = skin(k, c, r);
+                let up = (skin(k, c, r - 0.4).0 - skin(k, c, r + 0.4).0).normalize_or(Vec3::Y);
+                bloom(k, p + o * 0.10 * u, up.cross(o), up, n, d, if r < 10.0 { CHEST } else { PELVIS });
+            }
+        }
+        // they climb up one arm, and up the other leg
+        Seat::ArmL | Seat::ArmR | Seat::LegL | Seat::LegR => {
+            let (side, arm) = (k.side(), k.seat.arm());
+            let hid = if arm { k.clad.sleeve > 0 } else { k.clad.legs > 0 || k.clad.skirt };
+            if hid || arm != (k.l.seat.side() < 0.0) {
+                return;
+            }
+            let at: &[(f32, f32, usize, Dab)] = if arm { &[(5.6, 0.1, 0, Dab::Second), (12.0, 0.0, 1, Dab::Trim), (15.6, 0.0, 2, Dab::Second)] } else { &[(6.0, 0.3, 1, Dab::Trim), (9.0, -0.2, 0, Dab::Second), (15.6, 0.0, 2, Dab::Second), (18.6, 0.1, 1, Dab::Trim)] };
+            for (i, (r, f, n, d)) in at.iter().enumerate() {
+                if kept(k, 60 + i as i64) {
+                    let w = if arm { k.w_arm(*r) } else { k.w_leg(*r) };
+                    let c = beside(k, *r, *f, 0.10);
+                    let up = (beside(k, r - 0.5, *f, 0.0) - beside(k, r + 0.5, *f, 0.0)).normalize_or(Vec3::Y);
+                    bloom(k, c, reads(side), up, *n, *d, w);
+                }
+            }
+        }
+        _ => {}
+    }
+    match k.seat {
+        Seat::Head if k.l.grade > 0 => {
             // the flower: seen from behind it is whole; from in front, she is what is in the middle of it
             let hk = k.hk();
             // z, how far out they are rooted, how many, how long, how wide, how far they lean back, and the first of them
-            const RING: [(f32, f32, usize, f32, f32, f32, f32); 7] = [(-3.6, 6.2, 13, 2.9, 2.3, -0.34, 0.0), (-1.0, 6.7, 14, 3.5, 2.6, -0.05, 0.5), (1.8, 6.6, 15, 3.6, 2.6, 0.30, 0.0), (4.2, 5.9, 14, 3.4, 2.5, 0.72, 0.5), (6.2, 4.5, 12, 3.0, 2.3, 1.30, 0.0), (7.3, 2.8, 9, 2.6, 2.0, 2.2, 0.5), (7.9, 1.2, 6, 2.1, 1.6, 4.4, 0.0)];
+            const RING: [(f32, f32, usize, f32, f32, f32, f32); 8] = [(-5.0, 5.9, 15, 2.6, 2.3, -0.62, 0.5), (-3.2, 6.3, 16, 3.6, 2.7, -0.22, 0.0), (-0.6, 6.6, 16, 4.2, 2.9, 0.06, 0.5), (2.0, 6.5, 16, 4.0, 2.9, 0.40, 0.0), (4.3, 5.7, 14, 3.6, 2.7, 0.85, 0.5), (6.2, 4.3, 12, 3.1, 2.4, 1.5, 0.0), (7.3, 2.7, 9, 2.6, 2.0, 2.5, 0.5), (7.9, 1.2, 6, 2.1, 1.6, 4.6, 0.0)];
             let keep = match k.l.grade { 0 | 1 => 0.22, 2 => 0.62, _ => 1.0 };
             for (n, (z, r, count, long, wide, back, first)) in RING.into_iter().enumerate() {
                 for i in 0..count {
                     let t = (i as f32 + first) / count as f32 * TAU;
                     // (none under her chin)
-                    let open = if n < 4 { t.cos() > -0.52 + 0.10 * n as f32 } else { true };
+                    let open = match n { 0 => t.cos() > 0.10, 1 => t.cos() > -0.16, 2 => t.cos() > -0.34, 3 => t.cos() > -0.46, _ => true };
                     let h = |j: i64| hash01(k.l.seed as u64 ^ 0xDA41, &[n as i64, i as i64, j]);
-                    if !open || h(1) > keep || k.clad.hat && t.cos() > 0.3 && n < 4 {
+                    if !open || h(1) > keep || k.clad.hat && t.cos() > 0.2 && n < 5 {
                         continue;
                     }
                     let c = k.head(t.sin() * r, 7.8 + t.cos() * r * 0.92, z);
                     let o = Vec3::new(t.sin(), t.cos() + 0.06, back * (0.92 + 0.16 * h(2))).normalize();
-                    let up = Vec3::new(-t.sin() * back, -t.cos() * back, 1.0) * if n < 2 { -1.0 } else { 1.0 };
+                    let up = Vec3::new(-t.sin() * back, -t.cos() * back, 1.0) * if n < 3 { -1.0 } else { 1.0 };
                     let g = 0.92 + 0.16 * h(3);
-                    let light = [255.0f32, 236.0, 250.0, 230.0, 246.0, 224.0, 200.0][n] * g.min(1.0);
+                    let light = [236.0f32, 255.0, 240.0, 255.0, 236.0, 250.0, 226.0, 200.0][n] * g.min(1.0);
                     petal(k, c, o, up, long * (0.94 + 0.14 * h(4)) * hk, wide * hk, 0.20, dyed(1.0 + 3.0 * h(5)) + Vec2::new(h(6) * 24.0, 0.0), [(light * 0.52) as u8, light as u8], HEAD);
                 }
             }
@@ -1740,9 +1773,9 @@ pub fn ember_coat(q: &Coat, a: &At, i: Ink) -> Ink {
     let face = |b: f32| (1.0 - x.abs() / 14.0) * b;
     let t = match a.part {
         Part::Torso if y < 10.0 => face(0.55) + 0.36 * (1.0 - (y - 9.0).abs() / 6.0) + n * 0.62,
-        Part::Torso => face(0.70) + 0.30 * (1.0 - (y - 13.0) / 7.0) + n * 0.62,
+        Part::Torso => face(0.44) + 0.34 * (1.0 - (y - 12.0) / 5.0).max(-0.3) + n * 0.62,
         Part::Arm(_) => 0.02 + 0.058 * (y - 3.0) + n * 0.50 + 0.10 * (a.fore() / 5.0),
-        Part::Leg(_) => face(0.62) + 0.22 * (1.0 - (y - 8.0).abs() / 9.0) + n * 0.60,
+        Part::Leg(_) => face(0.50) + 0.24 * (1.0 - (y - 9.0).abs() / 8.0) + n * 0.60,
         Part::Head | Part::Neck => 0.30 + n * 0.8,
         _ => 0.2,
     };
@@ -1937,8 +1970,6 @@ pub fn cobalt_coat(q: &Coat, a: &At, i: Ink) -> Ink {
         _ => i,
     };
     let i = match a.part {
-        Part::Torso if a.face == 2 && says("42", a.b + 1.75, y - 3.0) => gold.lit(1.0),
-        Part::Torso if a.face == 2 && says("42", a.b + 1.25, y - 3.5) => hx(0x14203E),
         _ => i,
     };
     let _ = x;
@@ -2077,7 +2108,7 @@ pub fn nyx(k: &mut Kit) {
             // (and a lead to it, down the inside of her arm)
             let p = [beside(k, 13.6, 0.6, 0.05), beside(k, 17.0, 1.0, 0.05), beside(k, 19.2, 0.9, 0.02)];
             let [_, _, fo, ..] = B::arm(side);
-            k.hose(&p, 0.11 * u, Dab::Glow, &|_| W::one(fo));
+            k.hose(&p, 0.10 * u, Dab::Black, &|_| W::one(fo));
         }
         Seat::Torso if !k.clad.hips && !k.clad.skirt => {
             if kept(k, 1) {
@@ -2111,7 +2142,8 @@ pub fn nyx(k: &mut Kit) {
                 let q = facing(Vec3::Y, n);
                 let at = |x: f32, y: f32, z: f32| c + q * Vec3::new(x, y, -z) * u;
                 k.hub(at(0.0, -0.4, 0.66), Vec3::Y, 0.68 * u, 2.3 * u, 10, Dab::Glass, Dab::Glass, PELVIS);
-                k.hub(at(0.0, -0.75, 0.66), Vec3::Y, 0.71 * u, 1.3 * u, 10, Dab::Glow, Dab::Glow, PELVIS);
+                k.hub(at(0.0, -0.85, 0.66), Vec3::Y, 0.71 * u, 1.1 * u, 10, Dab::Second, Dab::Second, PELVIS);
+                k.plate(at(0.0, -0.2, 1.36), Vec3::new(0.80, 0.70, 0.05) * u, q, Dab::Trim, PELVIS);
                 k.hub(at(0.0, 0.92, 0.66), Vec3::Y, 0.30 * u, 0.5 * u, 8, Dab::Trim, Dab::Trim, PELVIS);
                 k.block(at(0.0, 1.32, 0.86), Vec3::new(0.46, 0.46, 1.15) * u, q, 0.10 * u, Dab::Trim, PELVIS);
                 k.plate(at(0.0, 0.98, 1.24), Vec3::new(0.18, 0.66, 0.16) * u, q * rx(24.0), Dab::Black, PELVIS);
@@ -2138,7 +2170,8 @@ pub fn bronwen_coat(q: &Coat, a: &At, i: Ink) -> Ink {
     let part = match a.part { Part::Torso => 0.0, Part::Arm(s) => 20.0 + 9.0 * s as f32, Part::Leg(s) => 50.0 + 9.0 * s as f32, _ => 80.0 };
     // no two of them have it in the same places. It is how one tells them apart, across a field
     let n = tile_value(q.seed ^ 0xC0, (a.x + 40.0 + part) / 7.0, (y + part) / 6.4, 64) * 0.90 + tile_value(q.seed ^ 0xC1, (a.x + 40.0) / 2.0, y / 2.0, 64) * 0.10;
-    let i = if n > 0.555 { of(q.t.second).lit(if (a.x * 2.0).floor() as i32 % 3 == 0 { -0.4 } else { 0.2 }) } else if n > 0.54 { of(q.t.second.mix(q.t.shell, 0.45)) } else { i };
+    let bare = a.face == 0 && y > 14.0 && a.x.abs() < 5.0 && matches!(a.part, Part::Torso);
+    let i = if bare { i } else if n > 0.555 { of(q.t.second).lit(if (a.x * 2.0).floor() as i32 % 3 == 0 { -0.4 } else { 0.2 }) } else if n > 0.54 { of(q.t.second.mix(q.t.shell, 0.45)) } else { i };
     // and this goes over everything, as high as the gate
     let mud = match a.part { Part::Leg(_) => ((y - 6.0) / 9.0).max(0.0), Part::Arm(_) => ((y - 15.0) / 9.0).max(0.0), Part::Torso if a.face == 2 => ((y - 14.0) / 16.0).max(0.0), _ => 0.0 };
     let m = blots(q, a, 1.6, 2.4, 0x3D);
@@ -2159,9 +2192,9 @@ pub fn bronwen(k: &mut Kit) {
         Seat::Head if kept(k, 1) => {
             // through the ear, with the same pliers
             let hk = k.hk();
-            let c = k.head(-7.6, 5.7, -0.9);
-            k.hub(c + Vec3::new(0.35, 0.9, 0.3) * hk, Vec3::X, 0.62 * hk, 1.2 * hk, 8, Dab::Trim, Dab::Black, HEAD);
-            let (r, up) = (Vec3::new(-0.55, -0.10, 0.84).normalize(), Vec3::new(0.12, 0.98, 0.10).normalize());
+            let c = k.head(-8.9, 6.6, -2.6);
+            k.hub(c + Vec3::new(0.35, 0.9, 0.1) * hk, Vec3::X, 0.62 * hk, 2.6 * hk, 8, Dab::Trim, Dab::Black, HEAD);
+            let (r, up) = (Vec3::new(-0.86, -0.12, 0.50).normalize(), Vec3::new(-0.14, 0.98, 0.0).normalize());
             let m = c + Vec3::new(-0.35, -0.85, 0.0) * hk;
             card(k, m, r, up, (3.1 * hk, 3.7 * hk), [0.0, 0.0, 10.0, 12.0], HEAD);
             let uv = k.dab(Dab::Trim);
@@ -2175,7 +2208,7 @@ pub fn bronwen(k: &mut Kit) {
                 let r = k.s.neck_r;
                 let c = throat(k, 0.10);
                 k.hull(c, Quat::IDENTITY, &[[0.34 * u, r * 1.22, r * 1.20, 0.0, 0.0], [-0.34 * u, r * 1.40, r * 1.36, 0.0, 0.0]], 0.54, Dab::Rust, &|_| CHEST);
-                let b = c + Vec3::new(0.0, -0.75 * u, -r * 1.52);
+                let b = front(k, 0.0, 1.35, 0.55);
                 k.cone(b + Vec3::Y * 0.42 * u, b - Vec3::Y * 0.62 * u, 0.40 * u, 0.72 * u, 6, Dab::Joint, Dab::Black, CHEST);
                 k.ball(b - Vec3::Y * 0.72 * u, Vec3::splat(0.22 * u), Dab::JointDark, CHEST);
                 k.hub(b + Vec3::Y * 0.52 * u, Vec3::X, 0.20 * u, 0.22 * u, 6, Dab::JointDark, Dab::JointDark, CHEST);

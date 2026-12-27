@@ -225,10 +225,10 @@ pub const JUNO: Looks = Looks {
 };
 
 pub const ONYX: Looks = Looks {
-    skin: 0x34333B, bones: Bones { chin: 0.94, cheek: 0.34, nose: 1.06, ..BONES }, hair: 0xA2A8B2, over: 11.4, lid: 0.90, smile: -0.08, line: Some(0x8A8F99),
+    skin: 0x34333B, bones: Bones { chin: 0.94, cheek: 0.34, nose: 1.06, ..BONES }, hair: 0xA2A8B2, over: 11.8, lid: 0.97, smile: -0.08, line: Some(0x8A8F99),
     eyes: Eyes {
-        at: [10.8, 22.0, 8.0], up: [0.2, 3.0, 3.8, 3.8, 2.6], low: [0.2, 2.6, 3.3, 2.4, -1.6], ring: 0xD4DAE4, core: 0xFFFFFF, rim: 0x0B0B0F, shade: Some(0x1B1A1F), wing: 3, lash: 0, under: false,
-        map: &[" RRRRR ", "R     R", "R  R  R", "R RCR R", "R  R  R", "R     R", " RRRRR "], ..EYES
+        at: [10.8, 22.0, 8.2], up: [0.3, 3.7, 4.6, 4.4, 2.8], low: [0.3, 3.1, 4.0, 2.8, -1.4], ring: 0xD4DAE4, core: 0xFFFFFF, rim: 0x0B0B0F, shade: Some(0x1B1A1F), wing: 3, lash: 0, under: false,
+        map: &[" RRRRR ", "RR   RR", "R     R", "R  C  R", "R     R", "RR   RR", " RRRRR "], ..EYES
     },
     brow: &["......XXXXXXX.", "XXXXXXX......x"],
     lips: &["  UUU.UUU  ", " UUUUUUUUU ", "dLLLLLLLLLd", "  llllhll  "], rouge: [0x4A1420, 0x6A2434],

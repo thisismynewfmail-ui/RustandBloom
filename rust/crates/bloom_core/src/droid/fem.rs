@@ -196,7 +196,7 @@ pub static MODELS: [Model; 20] = [
     fem!("halcyon" "Halcyon" "Meridian Air Fittings" 2300.0 4.0 "Knows where the exits are in any room she has stood in, and will show you with both arms. The airline went under nine years ago. It was not thought worth mentioning to her."
         ["formal" "cheerful" "steady" "dutiful"] [Waiter Clerk Servant] [METRO KURO SALT]
         Build { tall: 173.0, kilos: 55.0, } Paint { shell: 0xCBDCE6, second: 0x6AA6D2, trim: 0x2A4676, joint: 0xB8C4D0, glow: 0x9AF0E8, } Can { sight: 1.2, } Mind { consc: 0.84, agree: 0.78, extra: 0.70, self_control: 0.88, neuro: 0.36, }
-        Art { wig: Some(&wigs::HALCYON), hair: 0xE4D8BE, look: looks::HALCYON, ear: Ear::Grille, cuts: &art_of::HALCYON_CUTS, last: &COURT, hand: [Dab::ShellLight, Dab::Rubber, Dab::ShellLight], coat: art_of::halcyon_coat, bits: art_of::halcyon, }),
+        Art { wig: Some(&wigs::HALCYON), hair: 0xE4D8BE, look: looks::HALCYON, own: (0xD8B050, Stuff::Enamel), ear: Ear::Grille, cuts: &art_of::HALCYON_CUTS, last: &COURT, hand: [Dab::ShellLight, Dab::Rubber, Dab::ShellLight], coat: art_of::halcyon_coat, bits: art_of::halcyon, }),
     fem!("rosalind" "Rosalind" "Bureau and Pool" 1650.0 7.0 "Takes down whatever is said, at a hundred and forty words a minute. It comes out on a roller between her shoulder blades, where everybody can read it but her."
         ["careful" "wry" "quiet" "discreet"] [Clerk Scribe Reporter] [METRO KURO DEEP]
         Build { tall: 167.0, hip: 0.3, bust: -0.2, kilos: 58.0, } Paint { shell: 0xC9C1B0, second: 0x74283A, trim: 0x2A2628, joint: 0xA8A8A4, glow: 0xFFD890, } Can { deft: 1.45, hearing: 1.35, lift: 0.7, } Mind { consc: 0.88, neuro: 0.62, extra: 0.30, self_control: 0.78, open: 0.60, }
@@ -220,7 +220,7 @@ pub static MODELS: [Model; 20] = [
     fem!("onyx" "Onyx" "Gravesend and Low" 3200.0 1.5 "Hired by the hour, for funerals and for what leads up to them. The tears run in silver so as not to mark the lacquer, and she has found that some of them come without being ordered."
         ["silent" "loyal" "grieving" "fearless"] [Guard Gravedigger Captain] [KURO METRO]
         Build { tall: 184.0, mould: Some(&SPIRE), shoulder: 0.8, bust: -0.3, kilos: 72.0, } Paint { shell: 0x2A292E, second: 0x1A191D, trim: 0xBFC5CE, joint: 0x8E949E, glow: 0xE8F0FF, } Can { hit: 1.35, guard: 0.42, lift: 1.15, speed: 1.12, } Mind { extra: 0.22, aggro: 0.52, neuro: 0.20, self_control: 0.92, bond: 0.74, }
-        Art { wig: Some(&wigs::ONYX), hair: 0xC4C9D2, look: looks::ONYX, ear: Ear::Screw, cuts: &art_of::ONYX_CUTS, last: &PUMP, hand: [Dab::Second, Dab::Rubber, Dab::Second], coat: art_of::onyx_coat, sheet: art_of::onyx_sheet, bits: art_of::onyx, }),
+        Art { wig: Some(&wigs::ONYX), hair: 0xC0CCDC, look: looks::ONYX, ear: Ear::Screw, cuts: &art_of::ONYX_CUTS, last: &PUMP, hand: [Dab::Second, Dab::Rubber, Dab::Second], coat: art_of::onyx_coat, sheet: art_of::onyx_sheet, bits: art_of::onyx, }),
     fem!("tallow" "Tallow" "no maker given" 900.0 9.0 "Twelve to the crate, and the crate is extra. No two of her seams meet, and one eye was put in on a Friday. She knows what you paid."
         ["apologetic" "nervous" "earnest" "stubborn"] [Servant Labourer Porter] [KURO METRO DEEP SALT]
         Build { tall: 167.0, fat: 0.40, arms: 1.05, head: [1.06, 1.03, 1.04], kilos: 49.0, } Paint { shell: 0xDCC67E, second: 0xBE9E50, trim: 0x94702E, joint: 0x9A948A, glow: 0xE8B040, } Can { deft: 0.80, lift: 0.7, speed: 0.92, guard: 0.04, sight: 0.8, } Mind { neuro: 0.78, agree: 0.74, consc: 0.62, extra: 0.38, stray: 1.0, }
@@ -244,7 +244,7 @@ pub static MODELS: [Model; 20] = [
     fem!("dahlia" "Dahlia" "Perennial" 1950.0 3.5 "Remembers every wreath, and who did not come back for theirs. Something took root in her left shoulder two springs ago. She has been told to pull it out, and says that she will."
         ["gentle" "gardener" "sly" "patient"] [Gardener Keeper] [METRO KURO YUKI SALT]
         Build { tall: 170.0, hip: 0.5, kilos: 58.0, } Paint { shell: 0x265A3E, second: 0xEADFC4, trim: 0x9A2430, joint: 0xA89868, glow: 0xF0D860, } Can { deft: 1.35, } Mind { open: 0.74, empathy: 0.72, extra: 0.40, neuro: 0.38, passion: 0.60, }
-        Art { wig: Some(&wigs::DAHLIA), hair: 0x9E1E30, look: looks::DAHLIA, ear: Ear::Screw, cuts: &art_of::DAHLIA_CUTS, last: &BOOT, hand: [Dab::Shell, Dab::Rubber, Dab::Rust], coat: art_of::dahlia_coat, bits: art_of::dahlia, own: (0x5E9A4A, Stuff::Cloth), }),
+        Art { wig: Some(&wigs::DAHLIA), hair: 0x9E1E30, look: looks::DAHLIA, ear: Ear::Screw, cuts: &art_of::DAHLIA_CUTS, last: &MUDDY, hand: [Dab::Shell, Dab::Rubber, Dab::Rust], coat: art_of::dahlia_coat, bits: art_of::dahlia, own: (0x5E9A4A, Stuff::Cloth), }),
     fem!("ember" "Ember" "Number Three Works" 1500.0 4.0 "Tea, soup and a clean cup at the mouth of number three furnace, all shifts. She left the works grey. The colours are from standing where she was told to stand."
         ["warm" "hearty" "blunt" "brave"] [Cook Smith Labourer] [METRO DEEP GRAU]
         Build { tall: 173.0, mould: Some(&HALE), shoulder: 0.3, muscle: 0.55, kilos: 88.0, } Paint { shell: 0xA39F98, second: 0x4A4642, trim: 0xC07840, joint: 0xB4AEA6, glow: 0xFF6A20, } Can { lift: 1.45, guard: 0.30, hit: 1.0, } Mind { extra: 0.74, neuro: 0.22, agree: 0.60, aggro: 0.36, }
@@ -256,7 +256,7 @@ pub static MODELS: [Model; 20] = [
     fem!("cobalt" "Cobalt" "Corporation Transport" 1600.0 5.5 "Fares, please, and hold tight behind. The takings are always eleven tickets short on wet days, and she would be obliged if nobody looked into it."
         ["cheerful" "bossy" "honest" "steady"] [Porter Clerk Guard] [METRO KURO]
         Build { tall: 171.0, mould: Some(&HARE), bust: 0.1, kilos: 62.0, } Paint { shell: 0x2E50A6, second: 0xE2D6B4, trim: 0xD0A448, joint: 0xB8BCC4, glow: 0xFFF0C0, } Can { hearing: 1.2, deft: 1.15, } Mind { extra: 0.76, consc: 0.72, agree: 0.64, neuro: 0.32, }
-        Art { wig: Some(&wigs::COBALT), hair: 0x222E5C, look: looks::COBALT, ear: Ear::Grille, cuts: &art_of::COBALT_CUTS, last: &BOOT, hand: [Dab::Second, Dab::Rubber, Dab::Second], left: Some(art_of::cobalt_punch), knee: Dab::Second, coat: art_of::cobalt_coat, sheet: art_of::cobalt_sheet, bits: art_of::cobalt, own: (0x5A3A26, Stuff::Cloth), }),
+        Art { wig: Some(&wigs::COBALT), hair: 0x222E5C, look: looks::COBALT, ear: Ear::Grille, cuts: &art_of::COBALT_CUTS, last: &LEATHER, hand: [Dab::Second, Dab::Rubber, Dab::Second], left: Some(art_of::cobalt_punch), knee: Dab::Second, coat: art_of::cobalt_coat, sheet: art_of::cobalt_sheet, bits: art_of::cobalt, own: (0x5A3A26, Stuff::Cloth), }),
     fem!("nyx" "Nyx" "Small Hours" 1250.0 8.0 "Comes when everybody has gone, and is gone before they come. She has done the same nine floors for six years, and knows the people on them by their bins."
         ["quiet" "tired" "watchful" "wry"] [Caretaker Servant] [METRO KURO DEEP]
         Build { tall: 168.0, shoulder: -0.4, waist: 0.2, kilos: 55.0, } Paint { shell: 0x565B68, second: 0x31343E, trim: 0xD0D8D4, joint: 0x8E94A0, glow: 0xA060FF, } Can { sight: 1.3, hearing: 1.35, } Mind { extra: 0.16, neuro: 0.54, open: 0.64, consc: 0.76, self_control: 0.72, }
@@ -268,7 +268,7 @@ pub static MODELS: [Model; 20] = [
     fem!("sable" "Sable" "Marten and Vole, Furriers" 2400.0 2.2 "Twenty winters in a window with somebody else's furs on, and no arms to speak of. When the shop shut she asked for hands, and the first thing she did with them was take in a coat for the woman next door."
         ["maker" "proud" "patient" "old-fashioned"] [Tailor Weaver] [METRO YUKI KURO]
         Build { tall: 174.0, waist: -0.8, bust: 0.2, kilos: 60.0, } Paint { shell: 0x3A2A24, second: 0x7A4A2A, trim: 0xC89A50, joint: 0xC0A060, glow: 0xFFD8A0, } Can { deft: 1.60, speed: 0.92, } Mind { consc: 0.80, open: 0.62, neuro: 0.46, extra: 0.34, self_control: 0.76, }
-        Art { wig: Some(&wigs::SABLE), hair: 0x4E3122, look: looks::SABLE, ear: Ear::Screw, cuts: &art_of::SABLE_CUTS, last: &BOOT, hand: [Dab::Second, Dab::SecondDark, Dab::Second], knee: Dab::Second, coat: art_of::sable_coat, sheet: art_of::sable_sheet, bits: art_of::sable, own: (0xD8B830, Stuff::Cloth), }),
+        Art { wig: Some(&wigs::SABLE), hair: 0x4E3122, look: looks::SABLE, ear: Ear::Screw, cuts: &art_of::SABLE_CUTS, last: &BUTTONED, hand: [Dab::Second, Dab::SecondDark, Dab::Second], knee: Dab::Second, coat: art_of::sable_coat, sheet: art_of::sable_sheet, bits: art_of::sable, own: (0xD8B830, Stuff::Cloth), }),
 ];
 
 pub fn art(l: &super::Limb) -> &'static Art {
@@ -801,17 +801,21 @@ pub static BOOT: Last = Last {
     sole: &[[0.0, 0.98, 0.40, 0.14], [-1.6, 1.18, 0.34, 0.0], [-3.1, 1.32, 0.32, 0.0], [-4.4, 1.06, 0.32, 0.0], [-5.2, 0.60, 0.40, 0.04]],
     heel: [1.02, 0.84, 0.66, 1.40], corner: 0.42, shaft: 20.6, flare: 0.22, dabs: UP,
 };
+/// The same in leather, and the same again in the shade of whatever she is.
+pub static LEATHER: Last = Last { dabs: [Dab::Own, Dab::Black, Dab::Own], ..BOOT };
+pub static MUDDY: Last = Last { dabs: [Dab::Rust, Dab::Black, Dab::Rust], ..BOOT };
+pub static BUTTONED: Last = Last { dabs: [Dab::ShellDark, Dab::Black, Dab::ShellDark], ..BOOT };
 /// One for furnaces: a cap on the toe, and nothing that could melt.
 pub static CAPPED: Last = Last {
     up: &[[1.76, 0.92, 2.70, 0.62], [0.90, 1.12, 2.90, 0.60], [-0.40, 1.16, 2.70, 0.52], [-1.80, 1.30, 2.10, 0.50], [-2.40, 1.44, 2.06, 0.50], [-3.90, 1.36, 1.84, 0.50], [-4.90, 0.96, 1.40, 0.54]],
     sole: &[[1.86, 0.98, 0.64, 0.0], [0.2, 1.10, 0.62, 0.0], [-2.0, 1.40, 0.60, 0.0], [-4.1, 1.36, 0.60, 0.0], [-5.2, 0.92, 0.66, 0.08]],
-    heel: [0.0; 4], corner: 0.36, shaft: 18.4, flare: 0.34, dabs: UP,
+    heel: [0.0; 4], corner: 0.36, shaft: 18.4, flare: 0.24, dabs: UP,
 };
 /// Wellingtons, a size too large.
 pub static WELLY: Last = Last {
     up: &[[1.72, 0.90, 2.70, 0.40], [0.90, 1.12, 2.90, 0.36], [-0.40, 1.14, 2.56, 0.34], [-1.80, 1.26, 1.90, 0.30], [-3.20, 1.34, 1.56, 0.28], [-4.40, 1.12, 1.30, 0.28], [-5.10, 0.70, 0.98, 0.32]],
     sole: &[[1.80, 0.98, 0.44, 0.0], [0.2, 1.10, 0.42, 0.0], [-2.0, 1.34, 0.40, 0.0], [-3.6, 1.38, 0.40, 0.0], [-4.7, 1.06, 0.40, 0.0], [-5.25, 0.68, 0.46, 0.06]],
-    heel: [0.0; 4], corner: 0.44, shaft: 15.2, flare: 0.52, dabs: UP,
+    heel: [0.0; 4], corner: 0.44, shaft: 15.6, flare: 0.36, dabs: UP,
 };
 /// Felt, so that nobody hears her.
 pub static SLIPPER: Last = Last {
