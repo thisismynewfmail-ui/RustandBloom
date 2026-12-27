@@ -194,6 +194,15 @@ finishes! {
     "boiler plate" Cinderlock 0.8 0 (weight 1.03) cinderlock::boiler_plate;
     "not yet cold" Cinderlock 0.4 2 (cool 0.05) cinderlock::not_yet_cold;
     "mother lode" Cinderlock 0.35 4 (value 1.8, cool 0.14) cinderlock::mother_lode;
+    "whitewashed" Cinderlock 0.7 0 (value 0.8) cinderlock::whitewashed;
+    "only the first coat" Cinderlock 0.7 0 (value 0.85) cinderlock::only_the_first_coat;
+    "canteen mug" Cinderlock 0.6 1 (value 1.05) cinderlock::canteen_mug;
+    "chalked up" Cinderlock 0.6 1 () cinderlock::chalked_up;
+    "signal at danger" Cinderlock 0.55 2 (value 1.15, cool 0.04) cinderlock::signal_at_danger;
+    "burning blue" Cinderlock 0.5 3 (value 1.5, cool 0.09) cinderlock::burning_blue;
+    "salamander" Cinderlock 0.5 3 (value 1.45, cool 0.1) cinderlock::salamander;
+    "gala day" Cinderlock 0.5 4 (value 2.0, cool 0.12) cinderlock::gala_day;
+    "malachite" Cinderlock 0.45 4 (value 2.1, cool 0.12) cinderlock::malachite;
     // ---- Hob, more
     // ---- (so much for Hob)
     // ---- Verrier, more
