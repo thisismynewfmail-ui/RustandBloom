@@ -2383,7 +2383,8 @@ impl Society {
         }
         let mut r = self.rng.fork("regalia");
         let c = self.clock;
-        folk::clothe(self.p_mut(n), &c, 0.3, &mut r);
+        let of = self.land.towns[town as usize].culture;
+        folk::clothe(self.p_mut(n), of, &c, 0.3, &mut r);
         let text = format!("{} now rules in {}", self.name(n), self.land.history.places[town as usize].name);
         self.notable.push(News { t: self.clock.t, town, act: Deed::Won, by: n, to: id, text });
     }

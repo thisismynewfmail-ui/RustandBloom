@@ -270,6 +270,20 @@ impl BloomWorld {
         })
         .unwrap_or(0)
     }
+    /// Put somebody into what they have for an occasion: `Work`, `Night`, `Best`, ...
+    #[func]
+    fn put_into(&self, id: i64, garb: GString) -> bool {
+        let g = match garb.to_string().as_str() { "Work" => Garb::Work, "Night" => Garb::Night, "Best" => Garb::Best, "Bath" => Garb::Bath, "Mourning" => Garb::Mourning, _ => Garb::Day };
+        self.stage(|st| {
+            let ok = st.soc.change(id as Id, g);
+            let k = st.soc.p(id as Id).look_key();
+            if let Some(a) = st.get_mut(id as Id) {
+                a.look_key = k;
+            }
+            ok
+        })
+        .unwrap_or(false)
+    }
     /// Every kind of creature there is.
     #[func]
     fn creatures() -> PackedStringArray {

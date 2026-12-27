@@ -61,7 +61,8 @@ impl Society {
         if was != now {
             // what fitted one life does not suit the other
             let mut r = self.rng.fork("dress");
-            folk::clothe(self.p_mut(id), &c, 0.3, &mut r);
+            let of = self.land.towns[self.p(id).town as usize].culture;
+            folk::clothe(self.p_mut(id), of, &c, 0.3, &mut r);
         }
         if was && !now && id != PLAYER {
             // and whatever they were in the middle of was no business of a child's
@@ -92,7 +93,7 @@ impl Society {
         p.skills[p.role.skill() as usize] = r.range(0.3, 0.8);
         p.at = at;
         p.fate = self.decree;
-        folk::clothe(&mut p, &c, 0.3, &mut r);
+        folk::clothe(&mut p, self.land.towns[town as usize].culture, &c, 0.3, &mut r);
         self.people.push(p);
         self.grow();
         self.towns[town as usize].folk.push(id);

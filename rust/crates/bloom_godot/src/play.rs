@@ -187,7 +187,8 @@ fn draft(o: &VarDictionary, clock: &Clock, town: u16) -> (Person, Rng) {
     p.fat = 0.10 + 0.5 * ph.fat_set;
     p.muscle = 0.2 + 0.5 * ph.muscle;
     p.skills = [0.08; 16];
-    folk::clothe(&mut p, clock, 0.35, &mut r);
+    let of = p.culture;
+    folk::clothe(&mut p, of, clock, 0.35, &mut r);
     (p, r)
 }
 

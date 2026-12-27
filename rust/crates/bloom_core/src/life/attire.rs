@@ -132,10 +132,9 @@ pub struct Dress {
 
 const NIGHT: &[&str] = &["nightshirt", "nightgown"];
 const BATH: &[&str] = &["towelwrap"];
-const TRADE: &[&str] = &["chefcoat", "apronshirt", "overalls", "scrubs", "labcoat", "maiddress"];
-const WATCH: &[&str] = &["uniform"];
-const ARMOUR: &[&str] = &["hauberk", "breastplate", "gambeson"];
-const HELMS: &[&str] = &["kettlehelm", "kabuto"];
+const TRADE: &[&str] = &["chefcoat", "apronshirt", "overalls", "scrubs", "labcoat", "maiddress", "firecoat"];
+/// What the watch wears, of all nine peoples: whoever has one of these on is taken for one of them.
+const WATCH: &[&str] = &["uniform", "wardencoat", "shellcoat", "towntabard", "watchhaori", "gatecoat", "harbourcoat", "corselet"];
 /// What is exchanged when one changes. What is worn beneath is nobody's business, and stays.
 const OUTER: [Slot; 7] = [Slot::OuterTop, Slot::OuterBottom, Slot::Jacket, Slot::Hat, Slot::FeetOuter, Slot::Hands, Slot::Waist];
 /// What anybody else could ever take off somebody.
@@ -167,7 +166,6 @@ pub fn worn(p: &Person) -> Worn {
     // a coat hides most things
     let coat = on(Slot::Jacket).map_or(1.0, |g| if g.def().cut.skirt > 8.0 || g.def().id == "cloak" { 0.42 } else { 0.75 });
     let bare = p.wear.exposure().min(1.0);
-    let armed = is(Slot::OuterTop, ARMOUR) && is(Slot::Hat, HELMS);
     (w.garb, w.undress) = if bare >= 0.95 {
         (Garb::Under, coat)
     } else if is(Slot::OuterTop, BATH) {
@@ -178,7 +176,7 @@ pub fn worn(p: &Person) -> Worn {
         (Garb::Rags, 0.6 * coat)
     } else if on(Slot::Jacket).is_some_and(|g| g.def().id == "mourningcoat") {
         (Garb::Mourning, 0.0)
-    } else if is(Slot::OuterTop, WATCH) || armed {
+    } else if is(Slot::OuterTop, WATCH) {
         (Garb::Uniform, 0.0)
     } else if torn > 0.62 {
         (Garb::Rags, 0.12)
@@ -189,7 +187,9 @@ pub fn worn(p: &Person) -> Worn {
     } else {
         (Garb::Day, 0.0)
     };
-    w.posing = w.garb == Garb::Uniform && !p.role.law() && !matches!(p.role, Role::Soldier | Role::Gladiator | Role::Actor | Role::Ruler | Role::Firefighter);
+    // (whoever has left the watch goes home in it once more, and hands it in)
+    let theirs = p.garb == Garb::Work && p.suited.is_some_and(|r| r.law());
+    w.posing = w.garb == Garb::Uniform && !p.role.law() && !matches!(p.role, Role::Soldier | Role::Gladiator | Role::Actor | Role::Ruler) && !theirs;
     w
 }
 /// In the words of whoever tells it afterwards.
@@ -385,7 +385,7 @@ impl Society {
         match e.goal {
             Goal::Sleep if e.lot.is_some() => Garb::Night,
             Goal::Wash if arch.is_some_and(|a| a.0 == BATHHOUSE) => Garb::Bath,
-            Goal::Work | Goal::Guard if !q.closet.is_empty() || q.trunk.iter().any(|t| t.0 == Garb::Work) => Garb::Work,
+            Goal::Work | Goal::Guard if !q.closet.is_empty() || q.trunk.iter().any(|t| t.0 == Garb::Work) || super::folk::has_work_clothes(q.role) => Garb::Work,
             Goal::Revel => match self.feast(q.town).map(|f| f.mood) { Some(super::nights::Mood_::Remember) => Garb::Mourning, Some(_) if q.class() > 0 => Garb::Best, _ => Garb::Day },
             Goal::Mourn if q.mood.grief > 0.2 || own(1) < 0.4 => Garb::Mourning,
             Goal::Worship if self.clock.weekday() == super::hours::rest_day(q.culture) as usize && q.class() > 0 => Garb::Best,
@@ -405,10 +405,26 @@ impl Society {
             return false;
         }
         let whole = q.wear.items.iter().any(|g| g.slot() == Slot::OuterTop) && q.wear.exposure() < 0.45;
-        if q.garb == to && whole {
+        // new work, new clothes for it; what belonged to the old one is handed in
+        let refit = to == Garb::Work && q.suited != Some(q.role) && (q.suited.is_some() || q.closet.is_empty() && !q.trunk.iter().any(|t| t.0 == Garb::Work));
+        if q.garb == to && whole && !refit {
             return false;
         }
-        let had = q.garb;
+        if refit {
+            if q.garb == Garb::Work {
+                self.change(id, Garb::Day);
+            }
+            let of = self.land.towns[self.p(id).town as usize].culture;
+            let mut r = Rng::new(self.p(id).genome.dev ^ (self.p(id).role as u64) << 7).fork("work");
+            let v = super::folk::work_clothes(self.p(id), of, self.cold, &mut r);
+            let q = self.p_mut(id);
+            q.trunk.retain(|t| t.0 != Garb::Work);
+            (q.closet, q.suited) = (v, Some(q.role));
+            if q.closet.is_empty() {
+                return false;
+            }
+        }
+        let had = self.p(id).garb;
         // ---- off with whatever is not of the day, back into the wardrobe
         let mut set = match self.p(id).trunk.iter().position(|t| t.0 == to) {
             Some(k) if to != Garb::Day => self.p_mut(id).trunk.remove(k).1,
@@ -1270,5 +1286,59 @@ mod tests {
         st.soc.p_mut(other).wear = set;
         let w = worn(st.soc.p(other));
         assert!(w.garb != Garb::Uniform || w.posing, "{w:?}");
+    }
+
+    /// Nine peoples, nine watches: each in clothes of its own, wherever its men and women were born; and whoever puts out fires in
+    /// theirs. Nobody else is ever dealt any of it, and nobody who goes to work in what they were given is taken for an impostor.
+    #[test]
+    fn every_watch_in_its_own() {
+        let mut s = world(5);
+        let clock = s.clock;
+        let v: Vec<Id> = (2..s.people.len() as Id).filter(|i| s.p(*i).alive() && s.p(*i).adult(&clock) && s.p(*i).role != Role::Stock && s.p(*i).guise.is_none()).collect();
+        let tag = |g: &Garment| g.def().tags.iter().find_map(|t| t.strip_prefix("watch").and_then(|k| k.parse::<u8>().ok()).map(|_| g.def().tags.iter().filter_map(|t| t.strip_prefix("watch").and_then(|k| k.parse::<u8>().ok())).collect::<Vec<_>>()));
+        let mut seen: std::collections::BTreeMap<u8, std::collections::BTreeSet<(&str, &str)>> = Default::default();
+        let (mut watch, mut fire) = (0, 0);
+        for id in v {
+            // in what they wear by day there is nothing of the kind
+            assert!(s.p(id).wear.items.iter().all(|g| !g.def().private()), "{} by day", s.p(id).name());
+            s.change(id, Garb::Work);
+            let (q, w) = (s.p(id), worn(s.p(id)));
+            assert!(!w.posing, "{} the {} is taken for an impostor", q.name(), q.role.title());
+            let of = s.land.towns[q.town as usize].culture;
+            let mine: Vec<Vec<u8>> = q.wear.items.iter().filter_map(tag).collect();
+            let red = q.wear.items.iter().filter(|g| g.def().tags.contains(&"fire")).count();
+            if q.role.law() && of < 9 {
+                watch += 1;
+                assert_eq!(w.garb, Garb::Uniform, "{} of the watch: {:?}", q.name(), q.wear.items.iter().map(|g| g.def().id).collect::<Vec<_>>());
+                assert!(mine.len() == 2 && mine.iter().all(|k| k.contains(&of)), "a coat and a hat of {of}, and of nobody else: {mine:?}");
+                let id = |x: Slot| q.wear.get(x).map_or("", |g| g.def().id);
+                seen.entry(of).or_default().insert((id(Slot::OuterTop), id(Slot::Hat)));
+            } else if q.role == Role::Firefighter {
+                fire += 1;
+                assert!(red == 2 && mine.is_empty() && w.garb == Garb::Work, "{red} things of the brigade");
+            } else if q.role != Role::Soldier {
+                assert!(mine.is_empty() && red == 0, "{} the {} has something of the watch on", q.name(), q.role.title());
+            }
+        }
+        for (c, k) in &seen { eprintln!("{c}: {k:?}"); }
+        eprintln!("{watch} of the watch, {fire} who put out fires");
+        assert!(watch > 100 && fire > 3 && seen.len() == 9 && seen.values().all(|k| k.len() == 1), "one uniform to a people");
+        assert_eq!(seen.values().flatten().collect::<std::collections::BTreeSet<_>>().len(), 9, "and no two alike");
+    }
+
+    /// Somebody leaves the watch and bakes bread: the uniform is handed in.
+    #[test]
+    fn new_work_new_clothes() {
+        let mut s = world(5);
+        let id = (20..s.people.len() as Id).find(|i| s.p(*i).role == Role::Guard && s.p(*i).alive() && s.p(*i).guise.is_none()).expect("one of the watch");
+        s.change(id, Garb::Work);
+        assert_eq!(worn(s.p(id)).garb, Garb::Uniform);
+        s.p_mut(id).role = Role::Baker;
+        assert!(!worn(s.p(id)).posing, "on the way home for the last time");
+        assert!(s.change(id, Garb::Work));
+        assert!(worn(s.p(id)).garb != Garb::Uniform && s.p(id).suited == Some(Role::Baker));
+        assert!(s.p(id).closet.iter().chain(s.p(id).trunk.iter().flat_map(|t| &t.1)).all(|g| !WATCH.contains(&g.def().id)), "nothing of it is left in the wardrobe");
+        s.change(id, Garb::Day);
+        assert_eq!(s.p(id).garb, Garb::Day);
     }
 }

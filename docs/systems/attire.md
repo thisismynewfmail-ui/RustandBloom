@@ -45,6 +45,22 @@ A person has one set on and the others in `Person::trunk`. `garb_for(errand)` sa
 clothes before leaving for work, into black for a burial, into one's best for a feast. Whoever is woken by the bell goes
 out in what they slept in.
 
+## The watch, each in its own
+
+Nine peoples have nine watches, and none of them looks like another: a green coat and a broad hat in Hearthvale, a tunic and
+a kepi in the Crownlands, a tunic and a peaked cap in Meridian, a shell with a lit seam in Kurogane, the town's tabard and a
+kettle helm in Grauholt, an indigo surcoat and a lacquered hat in Yukimori, a leather coat and a brass helm in the Deepworks, a
+dark coat and a red cap in the Saltmarch, linen and a striped cloth in Ossuun. Whoever puts out fires has a coat and a helmet
+that nobody else has.
+
+* The garments are tagged for that watch alone (`watch0` … `watch8`, `fire`), and `Def::private` keeps them from everybody else.
+  Whoever has a calling with clothes of its own is dealt those and no others (`called`). Soldiers wear armour, and the hat of
+  the people they serve (`levy0` … `levy8`).
+* It goes by whose town it is and not by where one was born: `work_clothes(person, of, …)`.
+* `WATCH` in `attire.rs` lists the coats the watch is known by. In one of those, without being of the watch, one is an impostor.
+* `Person::suited` says for which work the clothes in the trunk were made. With other work come other clothes, and the old ones
+  are handed in (`change`).
+
 ## Children
 
 They have no part in any of this. They are dressed, they stay dressed, and nobody can change it: `change`, `take_coat`,
@@ -55,6 +71,8 @@ child is ever given. `children_stay_dressed` goes through every child in the wor
 
 * **A garment:** at the END of `defs!` in `body/wardrobe.rs`, then `cargo run -p bloom_core --example ledger`. If it is for one
   occasion only, tag it `bed`, `bath` or `mourning`, and nobody will be dealt it as ordinary clothes.
+* **A people of its own:** a coat and a hat with the tag of its watch, the coat in `WATCH`, the tags in `WATCH_TAG` and `LEVY_TAG`
+  (`folk.rs`).
 * **An occasion:** a `Garb`, its set in `make_up`, when it is worn in `garb_for`, how it is recognised in `worn`.
 * **Something else to weigh:** a field at the end of `Case` and a term in `raised`. Networks of saved worlds are of the
   old size: `mores_of` begins them anew.
@@ -67,4 +85,5 @@ child is ever given. `children_stay_dressed` goes through every child in the wor
 ## Tests
 
 `cargo test -p bloom_core life::attire`: the network says what it was brought up to say; off with one thing and on with
-another; children; in a nightshirt in the street at eleven in the morning; each thing in its place.
+another; children; in a nightshirt in the street at eleven in the morning; each thing in its place; nine watches in nine
+uniforms and nobody in another's; new work, new clothes.

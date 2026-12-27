@@ -153,7 +153,8 @@ pub fn style_tags(p: &Person, wealth: f32, adult: bool, on_duty: bool) -> Vec<(&
         Role::Banker | Role::Judge => &["banker", "office"],
         Role::Mayor => &["leader", "office"],
         Role::Ruler => &["leader", "noble"],
-        Role::Guard | Role::Captain | Role::Firefighter => &["guard", "police"],
+        Role::Guard | Role::Captain => &["guard", "police"],
+        Role::Firefighter => &["fire"],
         Role::Soldier | Role::Gladiator => &["soldier"],
         Role::Priest | Role::Monk | Role::Gravedigger => &["priest", "shrine"],
         Role::Minstrel | Role::Actor | Role::Painter | Role::Jeweller => &["artist", "musician"],
@@ -189,22 +190,48 @@ pub fn style_tags(p: &Person, wealth: f32, adult: bool, on_duty: bool) -> Vec<(&
     v
 }
 
+/// The tag of what the watch of each people wears, and nobody else.
+pub const WATCH_TAG: [&str; 9] = ["watch0", "watch1", "watch2", "watch3", "watch4", "watch5", "watch6", "watch7", "watch8"];
+/// Soldiers wear what armour there is, and the hat of that people's watch.
+const LEVY_TAG: [&str; 9] = ["levy0", "levy1", "levy2", "levy3", "levy4", "levy5", "levy6", "levy7", "levy8"];
+
+/// Is it work one has clothes of its own for?
+pub fn has_work_clothes(r: Role) -> bool {
+    matches!(
+        r,
+        Role::Smith | Role::Baker | Role::Cook | Role::Butcher | Role::Medic | Role::Nurse | Role::Guard | Role::Captain | Role::Soldier | Role::Miner | Role::Priest | Role::Monk
+            | Role::Scientist | Role::Servant | Role::Firefighter | Role::Barkeep | Role::Waiter | Role::Mason | Role::Builder | Role::Mechanic | Role::Gladiator | Role::Banker | Role::Clerk
+    )
+}
+/// What somebody puts on to go to work, which their employer sees to; `of` is the people whose town it is, for the watch
+/// wears what that town's watch wears, wherever they were born.
+pub fn work_clothes(p: &Person, of: u8, cold: f32, r: &mut Rng) -> Vec<wardrobe::Garment> {
+    if !has_work_clothes(p.role) {
+        return vec![];
+    }
+    let w = [0.08, 0.3, 0.52, 0.76, 1.0][p.class() as usize];
+    let mut tags = style_tags(p, w, true, true);
+    match p.role {
+        Role::Guard | Role::Captain => tags.push((WATCH_TAG[(of as usize).min(8)], 2.0)),
+        Role::Soldier => tags.push((LEVY_TAG[(of as usize).min(8)], 2.0)),
+        _ => {}
+    }
+    let lead = matches!(p.role, Role::Banker);
+    let o = wardrobe::dress(p.male, true, &tags, w.max(0.45), if lead { 0.9 } else { 0.4 }, cold * 0.5, r);
+    o.items.into_iter().filter(|g| matches!(g.slot(), Slot::OuterTop | Slot::OuterBottom | Slot::Hat | Slot::Jacket | Slot::Hands | Slot::Waist)).collect()
+}
+
 /// Give someone clothes fit for their purse, their work and the weather.
-pub fn clothe(p: &mut Person, clock: &Clock, cold: f32, r: &mut Rng) {
+pub fn clothe(p: &mut Person, of: u8, clock: &Clock, cold: f32, r: &mut Rng) {
     let adult = p.adult(clock);
     let w = [0.08, 0.3, 0.52, 0.76, 1.0][p.class() as usize];
     let lead = matches!(p.role, Role::Ruler | Role::Mayor | Role::Judge | Role::Banker);
     let formal = if lead { 0.95 } else { (0.25 + 0.4 * w + r.normal(0.0, 0.12)).clamp(0.05, 0.9) };
     p.wear = wardrobe::dress(p.male, adult, &style_tags(p, w, adult, false), w, formal, cold, r);
-    let work = matches!(
-        p.role,
-        Role::Smith | Role::Baker | Role::Cook | Role::Butcher | Role::Medic | Role::Nurse | Role::Guard | Role::Captain | Role::Soldier | Role::Miner | Role::Priest | Role::Monk
-            | Role::Scientist | Role::Servant | Role::Firefighter | Role::Barkeep | Role::Waiter | Role::Mason | Role::Builder | Role::Mechanic | Role::Gladiator | Role::Banker | Role::Clerk
-    );
-    if work && adult {
-        // the employer sees to it that work clothes are sound
-        let o = wardrobe::dress(p.male, true, &style_tags(p, w, true, true), w.max(0.45), if lead { 0.9 } else { 0.4 }, cold * 0.5, r);
-        p.closet = o.items.into_iter().filter(|g| matches!(g.slot(), Slot::OuterTop | Slot::OuterBottom | Slot::Hat | Slot::Jacket | Slot::Hands | Slot::Waist)).collect();
+    (p.garb, p.trunk) = Default::default();
+    if adult {
+        p.closet = work_clothes(p, of, cold, r);
+        p.suited = Some(p.role);
     }
 }
 
@@ -468,6 +495,7 @@ pub fn newborn(genome: Genome, culture: u8, family: &str, born: f64, town: u16, 
         garb: Default::default(),
         trunk: vec![],
         soaked: 0.0,
+        suited: None,
         ties: vec![],
         memory: vec![],
         habit: vec![],
@@ -796,7 +824,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
             p.skills[Skill::Fight as usize] += 0.2;
         }
         p.makeup = if p.male || !p.adult(clock) { 0.0 } else { (r.f32() * 0.5 + 0.1 * tier + if p.has_tag("vain") { 0.4 } else { 0.0 }).min(1.0) };
-        clothe(p, clock, cold, &mut r);
+        clothe(p, s.culture, clock, cold, &mut r);
         pockets(p, &mut r);
         // some of the young couples already have news
         if !p.male && p.partner != 0 && (19.0..42.0).contains(&p.age(clock)) && r.chance(0.16) {
