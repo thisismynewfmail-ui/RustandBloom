@@ -407,7 +407,7 @@ mod tests {
         s.advance(s.clock.t + 5.0 * HOUR);
         let town = (0..s.towns.len() as u16).max_by_key(|t| s.towns[*t as usize].folk.len()).expect("a town");
         let c = s.clock;
-        let folk: Vec<Id> = s.towns[town as usize].folk.iter().copied().filter(|i| s.p(*i).adult(&c) && !s.p(*i).role.law() && s.p(*i).role != Role::Stock).collect();
+        let folk: Vec<Id> = s.towns[town as usize].folk.iter().copied().filter(|i| !s.p(*i).made() && s.p(*i).adult(&c) && !s.p(*i).role.law() && s.p(*i).role != Role::Stock).collect();
         let law: Vec<Id> = s.towns[town as usize].folk.iter().copied().filter(|i| s.p(*i).role.law()).collect();
         (s, town, folk, law)
     }

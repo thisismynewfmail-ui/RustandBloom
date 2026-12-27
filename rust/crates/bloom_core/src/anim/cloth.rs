@@ -653,12 +653,13 @@ mod tests {
     use crate::body::shape::Condition;
     use crate::genome::{Genome, Pheno, Population, HUMAN};
 
-    const CUTS: [(&str, Drape); 5] = [
-        ("pleated", Drape { from: 14.0, len: 9.0, flare: 0.75, stiff: 0.55, under: [0.0; 2] }),
-        ("long", Drape { from: 14.0, len: 21.0, flare: 0.55, stiff: 0.55, under: [0.0; 2] }),
-        ("gown", Drape { from: 13.0, len: 23.0, flare: 0.65, stiff: 0.05, under: [0.0; 2] }),
-        ("pencil", Drape { from: 14.0, len: 12.5, flare: 0.0, stiff: 0.55, under: [0.0; 2] }),
-        ("kimono", Drape { from: 13.0, len: 22.0, flare: 0.12, stiff: 0.05, under: [0.0; 2] }),
+    const CUTS: [(&str, Drape); 6] = [
+        ("pleated", Drape { from: 14.0, len: 9.0, flare: 0.75, stiff: 0.55, under: [0.0; 2], bell: false }),
+        ("long", Drape { from: 14.0, len: 21.0, flare: 0.55, stiff: 0.55, under: [0.0; 2], bell: false }),
+        ("gown", Drape { from: 13.0, len: 23.0, flare: 0.65, stiff: 0.05, under: [0.0; 2], bell: false }),
+        ("pencil", Drape { from: 14.0, len: 12.5, flare: 0.0, stiff: 0.55, under: [0.0; 2], bell: false }),
+        ("kimono", Drape { from: 13.0, len: 22.0, flare: 0.12, stiff: 0.05, under: [0.0; 2], bell: false }),
+        ("uniform", Drape { from: 12.0, len: 20.0, flare: 0.44, stiff: 0.75, under: [0.0; 2], bell: true }),
     ];
 
     fn wearing(d: Drape, seed: u64) -> Animator {

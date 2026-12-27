@@ -1,4 +1,8 @@
-//! Service machines: a placeholder.
+//! Service machines: whatever is neither a man nor a woman and has a job. A vacuum cleaner, a street sweeper, a mule, a
+//! kettle that comes when it is called. Each of them has a head, and somebody in it.
+//!
+//! No two of them have anything in common but their sockets, so each brings whatever draws it (`Art`). The first ten are
+//! here, the other ten in `droid/trade.rs`.
 
 use super::book::*;
 use super::kit::*;
@@ -13,19 +17,45 @@ use crate::color::{Canvas, Rgb};
 use crate::life::person::Role;
 use glam::{Quat, Vec3};
 
+/// What draws one: its parts, what is painted on them, and its face.
 #[derive(Debug)]
 pub struct Art {
-    pub odd: bool,
+    pub part: fn(&mut Kit),
+    pub paint: fn(&mut Canvas, &Coat, Seat),
+    pub face: fn(&Mask, &FaceState) -> Canvas,
+}
+fn art(l: &super::Limb) -> &'static Art {
+    match l.model().art { super::book::Art::Misc(a) => a, _ => match MODELS[0].art { super::book::Art::Misc(a) => a, _ => unreachable!("it is one of these") } }
+}
+pub fn draw(k: &mut Kit) {
+    (art(&k.l).part)(k)
+}
+pub fn colour(c: &mut Canvas, q: &Coat, seat: Seat) {
+    (art(q.l).paint)(c, q, seat)
+}
+pub fn mien(m: &Mask, st: &FaceState) -> Canvas {
+    (art(&m.head).face)(m, st)
 }
 
-pub static MODELS: [Model; 1] = [Model {
+const fn both<const N: usize>(a: &[Model], b: &[Model]) -> [Model; N] {
+    let mut all = [a[0]; N];
+    let mut i = 0;
+    while i < N {
+        all[i] = if i < a.len() { a[i] } else { b[i - a.len()] };
+        i += 1;
+    }
+    all
+}
+pub static MODELS: [Model; FIRST.len() + super::trade::SECOND.len()] = both(&FIRST, &super::trade::SECOND);
+
+pub const FIRST: [Model; 1] = [Model {
     id: "stub_misc", name: "Stub misc", maker: "Nobody", blurb: "A placeholder that is about to be replaced by something that is worth looking at.",
     build: Build { tall: 110.0, ..HIM }, paint: Paint { shell: 0xE8B820, second: 0x3A3E46, trim: 0xB83028, joint: 0x9AA0A8, rubber: 0x1E1F24, glow: 0x9AFFE0, livery: Livery::Plain, badge: Badge::None },
     can: CAN, mind: MIND, tags: &["plain"], jobs: &[Role::Labourer], homes: &[], price: 400.0, common: 1.0, gear: Gear::Tracks, arms: true, voice: Voice::It,
-    art: super::book::Art::Misc({ static A: Art = Art { odd: true }; &A }),
+    art: super::book::Art::Misc(&Art { part, paint, face }),
 }];
 
-pub fn part(k: &mut Kit) {
+fn part(k: &mut Kit) {
     match k.seat {
         Seat::Head => {
             let h = W::one(B::Head);
@@ -40,7 +70,7 @@ pub fn part(k: &mut Kit) {
         Seat::LegL | Seat::LegR => { let p = Part::Leg(k.side() as i8); k.shell(p, 0.0, 12.0, &|_| 0.0); k.shell(p, 13.0, 25.0, &|_| 0.0); let s = k.side(); super::nan::foot(k, s, 1.0); }
     }
 }
-pub fn paint(c: &mut Canvas, q: &Coat, seat: Seat) {
+fn paint(c: &mut Canvas, q: &Coat, seat: Seat) {
     let i = |_: &crate::body::paint::Tx| Ink::new(q.t.shell, Stuff::Enamel);
     let sd = seat.side() as i8;
     match seat {
@@ -51,7 +81,7 @@ pub fn paint(c: &mut Canvas, q: &Coat, seat: Seat) {
     }
     q.dabs(c, seat, Stuff::Enamel, q.t.trim);
 }
-pub fn face(m: &Mask, st: &FaceState) -> Canvas {
+fn face(m: &Mask, st: &FaceState) -> Canvas {
     let mut c = Canvas::new(FACE, FACE);
     visage::ground(&mut c, m, Rgb::hex(0x20242A), 0.03);
     let (lid, _, g) = visage::mien(st);

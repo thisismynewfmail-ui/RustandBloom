@@ -95,6 +95,9 @@ pub fn teaches(u: Use) -> Option<Skill> {
 
 /// What the body does with it, and for how many seconds.
 pub fn gesture(k: u16) -> (Act, f32) {
+    if let Some(g) = super::fitter::gesture(k) {
+        return g;
+    }
     match k {
         p::FIDDLE => return (Act::Saw, 14.0),
         p::DRUM => return (Act::Pound, 10.0),
@@ -157,6 +160,9 @@ pub fn gesture(k: u16) -> (Act, f32) {
 
 /// And what one hears of it.
 pub fn sound_of(k: u16) -> &'static str {
+    if let Some(s) = super::fitter::sound(k) {
+        return s;
+    }
     match k {
         p::RAG_DOLL | p::TOY | p::HOBBY_HORSE | p::MARIONETTE | p::TIN_SOLDIERS => return "knock",
         p::ARCADE | p::HANDHELD | p::SLOTS | p::SCREEN_WALL | p::DIVE_COUCH => return "ding",
@@ -220,7 +226,7 @@ fn plays_itself(k: u16) -> bool {
 }
 /// Has a switch, and stays as it was left.
 fn switched(q: &Prop) -> bool {
-    matches!(q.def().what, Use::Light | Use::Cool(_)) && q.kind != p::PAINTED_FAN || matches!(q.kind, p::TV | p::SCREEN_WALL | p::ROBOT_VACUUM)
+    matches!(q.def().what, Use::Light | Use::Cool(_)) && q.kind != p::PAINTED_FAN || matches!(q.kind, p::TV | p::SCREEN_WALL | p::ROBOT_VACUUM) || super::fitter::switched(q.kind)
 }
 /// Lit by a wick or by a wire?
 fn wick(q: &Prop) -> bool {
@@ -770,8 +776,7 @@ impl Stage {
                 self.me().need.add("purpose", 0.01);
                 if q.kind == p::MOUSETRAP && on {
                     let (mut r, m) = (self.rng.fork("trap"), self.me());
-                    let ph = m.pheno();
-                    m.body.strike(Part::HandR, How::Blunt, 5.0, 0.0, &ph.med, &mut r);
+                    m.hurt(Part::HandR, How::Blunt, 5.0, 0.0, &mut r);
                     self.events.push(Event::Hurt { part: Part::HandR, force: 0.2, how: How::Blunt });
                     return say("It has you by the finger. It is a very good trap.");
                 }
@@ -1161,7 +1166,7 @@ impl Stage {
         Then::Say(match q.kind {
             p::BROOM => {
                 // whatever lies about is swept together
-                let v: Vec<u32> = self.things.iter().filter(|t| (t.pos - me).length() < 5.0).map(|t| t.id).collect();
+                let v: Vec<u32> = self.things.iter().filter(|t| (t.pos - me).length() < 5.0 && t.stack.lump.is_none()).map(|t| t.id).collect();
                 let n = v.len();
                 v.into_iter().for_each(|i| self.pick_up(i));
                 if n > 0 { format!("You sweep up, and find {n} thing{} worth keeping.", if n == 1 { "" } else { "s" }) } else { "You sweep. It comes to rather more hair than you would expect.".into() }
@@ -1221,8 +1226,7 @@ impl Stage {
             p::BEE_SKEP if k >= 1.0 => {
                 self.give(Stack::new(HONEY, 1));
                 let (mut r, m) = (self.rng.fork("bees"), self.me());
-                let ph = m.pheno();
-                m.body.strike(Part::HandL, How::Point, 2.0, 0.0, &ph.med, &mut r);
+                m.hurt(Part::HandL, How::Point, 2.0, 0.0, &mut r);
                 "You take one comb. They take one of you.".into()
             }
             p::BEE_SKEP => "They hum on one note. When you hum with them, they change it.".into(),
@@ -1304,8 +1308,7 @@ impl Stage {
             }
             let cut = bare && r.chance(0.3);
             if cut {
-                let ph = m.pheno();
-                m.body.strike(Part::HandR, How::Edge, 7.0, 0.0, &ph.med, &mut r);
+                m.hurt(Part::HandR, How::Edge, 7.0, 0.0, &mut r);
                 self.events.push(Event::Hurt { part: Part::HandR, force: 0.25, how: How::Edge });
             }
             if owner != 0 {
@@ -1803,7 +1806,7 @@ pub mod tests {
         assert_eq!(st.whose(&q), owner);
         assert_eq!(st.verbs(&aim(&q)), [Verb::Drink, Verb::Steal]);
         // somebody is looking
-        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && *i != owner).expect("somebody");
+        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made() && *i != owner).expect("somebody");
         let mut a = super::super::live::Live::new(id, at + Vec3::X * 2.0, 0.0, 1.6, 3);
         a.seen.push(super::super::live::Seen { id: PLAYER, at, sure: 1.0, clear: 1.0, t: 0.0 });
         st.live.push(Some(Box::new(a)));

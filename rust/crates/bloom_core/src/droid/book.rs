@@ -36,6 +36,45 @@ impl Gear {
     }
 }
 
+/// The outline of a body drawn by hand and not grown: cross-sections from row to row, as `Shape::moulded` takes them, and
+/// the heights of its joints, all in texels of a body fifty-three high.
+#[derive(Debug)]
+pub struct Mould {
+    pub torso: &'static [[f32; 4]],
+    pub arm: &'static [[f32; 3]],
+    pub leg: &'static [[f32; 5]],
+    /// the head: across, up, and from front to back
+    pub head: [f32; 3],
+    /// where the torso begins, how high the hips, the crotch, the knee and the ankle are
+    pub shoulder: f32,
+    pub hip: f32,
+    pub crotch: f32,
+    pub knee: f32,
+    pub ankle: f32,
+    /// from the shoulder down: the joint, the elbow, the wrist, and how long the hand is; and how far out an arm hangs
+    pub joint: f32,
+    pub elbow: f32,
+    pub wrist: f32,
+    pub hand: f32,
+    pub reach: f32,
+    pub foot: [f32; 2],
+    pub neck: f32,
+}
+/// What every made woman in the world is drawn over: a square head on a stalk of a neck, a high chest, a waist one could put
+/// two hands about, hips a little wider than the head, and a polished ring in every joint.
+pub static DOLL: Mould = Mould {
+    torso: &[
+        [0.0, 2.90, 1.90, 1.90], [0.6, 4.45, 2.24, 2.30], [1.4, 5.02, 2.72, 2.68], [2.6, 5.22, 3.42, 2.88], [3.7, 5.26, 4.12, 2.92], [4.5, 5.20, 4.46, 2.88], [5.3, 4.98, 4.34, 2.76], [6.4, 4.64, 3.72, 2.58], [7.6, 4.30, 3.18, 2.42], [8.8, 4.06, 2.84, 2.30],
+        [9.9, 3.94, 2.68, 2.24], [11.2, 3.86, 2.58, 2.20], [12.5, 4.02, 2.64, 2.40], [14.0, 4.96, 2.86, 3.08], [15.6, 5.94, 3.04, 3.68], [17.0, 6.48, 3.10, 4.02], [18.2, 6.54, 3.04, 4.02], [19.2, 6.04, 2.80, 3.58], [20.0, 4.96, 2.26, 2.78],
+    ],
+    arm: &[[0.0, 1.35, 1.50], [1.6, 1.54, 1.68], [3.2, 1.58, 1.72], [5.5, 1.53, 1.66], [8.0, 1.41, 1.52], [9.5, 1.30, 1.38], [10.6, 1.34, 1.44], [12.2, 1.40, 1.52], [14.2, 1.34, 1.46], [16.5, 1.18, 1.30], [18.5, 1.02, 1.12], [20.0, 0.90, 1.00]],
+    leg: &[
+        [0.0, 2.00, 2.10, 2.50, 3.40], [1.5, 2.34, 2.40, 2.88, 3.40], [2.8, 2.60, 2.62, 3.08, 3.40], [4.2, 2.84, 2.84, 3.04, 3.38], [5.5, 2.76, 2.78, 2.84, 3.36], [7.0, 2.52, 2.58, 2.48, 3.32], [9.0, 2.16, 2.22, 2.06, 3.26], [11.0, 1.88, 1.92, 1.76, 3.20], [12.5, 1.74, 1.76, 1.64, 3.16],
+        [13.6, 1.78, 1.70, 1.88, 3.14], [15.0, 2.00, 1.72, 2.32, 3.12], [16.8, 2.06, 1.64, 2.46, 3.10], [19.0, 1.80, 1.46, 2.12, 3.06], [21.5, 1.42, 1.28, 1.58, 3.02], [24.0, 1.18, 1.14, 1.26, 2.98], [26.0, 1.12, 1.10, 1.22, 2.96],
+    ],
+    head: [11.0, 11.75, 11.35], shoulder: 39.0, hip: 23.6, crotch: 20.6, knee: 11.4, ankle: 2.6, joint: 1.95, elbow: 10.0, wrist: 16.7, hand: 4.3, reach: 6.62, foot: [7.6, 3.0], neck: 1.20,
+};
+
 /// How a body was drawn: deviations from an ordinary grown one, as a `Pheno` has them, and a few things no gene could do.
 #[derive(Clone, Copy, Debug)]
 pub struct Build {
@@ -52,8 +91,10 @@ pub struct Build {
     /// 0 starved .. 1 stout, 0 wasted .. 1 powerful
     pub fat: f32,
     pub muscle: f32,
-    /// the head against what would go with the body
-    pub head: f32,
+    /// drawn by hand from the feet up, and not over an ordinary body at all
+    pub mould: Option<&'static Mould>,
+    /// the head against what would go with the body: across, up, and from front to back
+    pub head: [f32; 3],
     /// how much of a neck can be seen under it: 0 it sits on the shoulders, as people's do; 1.5 it stands on a stalk
     pub neck: f32,
     /// torso, arms and legs: how much thicker than they would be
@@ -64,7 +105,7 @@ pub struct Build {
     pub kilos: f32,
 }
 /// An ordinary woman's outline, for whoever only wants to change a line of it.
-pub const HER: Build = Build { tall: 165.0, square: false, shoulder: 0.0, hip: 0.0, waist: 0.0, bust: 0.0, seat: 0.0, limb: 0.0, fat: 0.33, muscle: 0.40, head: 1.0, neck: 0.5, thick: [1.0; 3], arms: 1.0, hands: 1.0, kilos: 74.0 };
+pub const HER: Build = Build { tall: 165.0, square: false, shoulder: 0.0, hip: 0.0, waist: 0.0, bust: 0.0, seat: 0.0, limb: 0.0, fat: 0.33, muscle: 0.40, mould: None, head: [1.0; 3], neck: 0.5, thick: [1.0; 3], arms: 1.0, hands: 1.0, kilos: 74.0 };
 /// And a man's.
 pub const HIM: Build = Build { tall: 176.0, square: true, kilos: 92.0, ..HER };
 
@@ -76,17 +117,46 @@ impl Build {
     pub fn shape(&self, size: f32, girth: f32) -> Shape {
         let p = self.pheno(size);
         let mut s = Shape::new(&p, &Condition { age: 26.0, fat: (self.fat + 0.04 * girth).clamp(0.02, 1.0), muscle: self.muscle, pregnant: 0.0 });
+        if let Some(m) = self.mould {
+            s = self.cast_in(s, m, girth);
+        }
         s = s.girth(self.thick[0], self.thick[1], self.thick[2]);
         if self.arms != 1.0 {
             s = s.arms_long(self.arms);
         }
         s.hand_len *= self.hands;
-        if self.head != 1.0 {
-            let k = self.head;
-            (s.head_h, s.head_w, s.head_d) = (s.head_h * k, s.head_w * k, s.head_d * k);
-        }
+        (s.head_w, s.head_h, s.head_d) = (s.head_w * self.head[0], s.head_h * self.head[1], s.head_d * self.head[2]);
         s.chin += self.neck * s.s;
         s.h = s.chin + s.head_h;
+        s
+    }
+    /// Out of a mould, with a line of it changed here and there: the same deviations as an ordinary body's, taken a little
+    /// more to heart.
+    fn cast_in(&self, mut s: Shape, m: &Mould, girth: f32) -> Shape {
+        let k = s.h / 53.0;
+        s.s = k;
+        let bump = |r: f32, at: f32, wide: f32| (1.0 - ((r - at) / wide).abs()).max(0.0);
+        let fat = (self.fat - 0.33) * 1.1 + 0.03 * girth;
+        let torso: Vec<[f32; 4]> = m.torso.iter().map(|&[r, w, f, b]| {
+            let (up, mid, low) = (bump(r, 2.0, 6.0), bump(r, 11.2, 4.5), bump(r, 18.0, 5.5).max((r > 18.0) as u8 as f32));
+            let wide = 1.0 + 0.045 * self.shoulder * up + (0.075 * self.waist + 0.5 * fat) * mid + (0.065 * self.hip + 0.32 * fat) * low;
+            [r, w * wide, f * (1.0 + 0.4 * fat * mid) + 0.46 * self.bust * bump(r, 4.6, 3.0) + (0.5 * fat) * bump(r, 4.6, 4.0), b * (1.0 + 0.3 * fat * mid) + (0.34 * self.seat + 0.9 * fat) * low]
+        }).collect();
+        let arm: Vec<[f32; 3]> = m.arm.iter().map(|&[r, w, d]| { let q = 1.0 + 0.55 * fat + 0.30 * (self.muscle - 0.4) * bump(r, 3.5, 6.0); [r, w * q, d * q] }).collect();
+        let out = 1.0 + 0.055 * self.hip;
+        let leg: Vec<[f32; 5]> = m.leg.iter().map(|&[r, w, f, b, x]| { let q = 1.0 + (0.045 * self.hip + 0.65 * fat) * bump(r, 1.0, 11.0) + 0.35 * fat; [r, w * q, f * q, b * q, x * (1.0 + (out - 1.0) * bump(r, 0.0, 26.0)) * (1.0 + 0.5 * fat)] }).collect();
+        s = s.moulded(&torso, &arm, &leg);
+        // long legs and a short body, or the other way about
+        let lift = 0.32 * self.limb * k;
+        (s.shoulder, s.hip, s.crotch, s.knee, s.ankle) = (m.shoulder * k, m.hip * k + lift, m.crotch * k + lift, m.knee * k + 0.5 * lift, m.ankle * k);
+        let long = s.shoulder - s.crotch;
+        (s.waist, s.chest) = (s.shoulder - long * 11.5 / 20.0, s.shoulder - long * 5.0 / 20.0);
+        (s.elbow, s.wrist, s.hand_len) = (s.shoulder - m.elbow * k, s.shoulder - m.wrist * k, m.hand * k);
+        (s.shoulder_x, s.yoke) = (m.reach * (1.0 + 0.035 * self.shoulder) * k, m.joint);
+        (s.foot_len, s.foot_w, s.neck_r) = (m.foot[0] * k, m.foot[1] * k, m.neck * k);
+        (s.head_w, s.head_h, s.head_d) = (m.head[0] * k, m.head[1] * k, m.head[2] * k);
+        s.jaw = 1.0;
+        s.chin = s.shoulder;
         s
     }
     fn pheno(&self, size: f32) -> Pheno {
@@ -213,6 +283,7 @@ pub enum Art {
     Misc(&'static misc::Art),
 }
 
+#[derive(Clone, Copy)]
 pub struct Model {
     /// never changes: saved worlds and tools know it by this
     pub id: &'static str,

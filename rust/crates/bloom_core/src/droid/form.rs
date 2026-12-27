@@ -6,7 +6,7 @@
 
 use super::code::Cast;
 use super::kit::{Clad, Kit};
-use super::shell::Coat;
+use super::shell::{self, Coat};
 use super::visage::Mask;
 use super::{basic, book, fem, labor, misc, nan, wig, Class, Droid, Limb, Lump, Seat};
 use crate::body::build::{self, PersonLook, PersonMesh};
@@ -107,19 +107,19 @@ pub fn goes_on(f: &Figure, s: Slot) -> bool {
 }
 
 fn draw(k: &mut Kit) {
-    match k.l.class { Class::Basic => basic::part(k), Class::Fembot => fem::part(k), Class::Nandroid => nan::part(k), Class::Labor => labor::part(k), Class::Misc => misc::part(k) }
+    match k.l.class { Class::Basic => basic::part(k), Class::Fembot => fem::part(k), Class::Nandroid => nan::part(k), Class::Labor => labor::part(k), Class::Misc => misc::draw(k) }
 }
 fn colour(c: &mut Canvas, q: &Coat, seat: Seat) {
-    match q.l.class { Class::Basic => basic::paint(c, q, seat), Class::Fembot => fem::paint(c, q, seat), Class::Nandroid => nan::paint(c, q, seat), Class::Labor => labor::paint(c, q, seat), Class::Misc => misc::paint(c, q, seat) }
+    match q.l.class { Class::Basic => basic::paint(c, q, seat), Class::Fembot => fem::paint(c, q, seat), Class::Nandroid => nan::paint(c, q, seat), Class::Labor => labor::paint(c, q, seat), Class::Misc => misc::colour(c, q, seat) }
 }
 /// The wig on a head, if it has one: which, and its colour.
 fn hair(l: &Limb, cast: &Cast) -> Option<(&'static wig::Wig, Rgb)> {
     let (w, c) = match l.model().art { book::Art::Nan(a) => (a.wig, a.hair), book::Art::Fem(a) => (a.wig?, a.hair), book::Art::Basic(a) => (a.wig?, a.hair), _ => return None };
-    let c = cast.wig(Rgb::hex(c));
-    // (years of dust, and of light)
-    let old = (5 - l.grade.min(5)) as f32;
-    Some((w, c.mix(Rgb::hex(0x8A8074), 0.05 * old)))
+    Some((w, cast.wig(Rgb::hex(c))))
 }
+
+/// Every face of an android catches the light by itself: they are cut, not grown. Degrees, as `Builder::finish` takes them.
+const FACET: f32 = 2.0;
 
 struct Made {
     body: Builder,
@@ -138,7 +138,9 @@ fn make(f: &Figure, look: Option<&PersonLook>, seed: u64) -> Made {
     s.drape = if f.torso.is_some_and(|t| t.class.wears() && t.model().gear.legs()) { Drape::of(shown, &s) } else { None };
     let rest = Rest::new(&s);
     let (mut b, mut face) = (Builder::default(), Builder::default());
-    let mut atlas = Canvas::new(ATLAS, ATLAS);
+    // what is hard is painted finer than what is woven (`shell::FINE`)
+    let mut atlas = Canvas::new(shell::SHEET, shell::SHEET);
+    let mut cloth = Canvas::new(ATLAS, ATLAS);
 
     // what is over what
     let top = shown(Slot::OuterTop).or(shown(Slot::Jacket)).map(|g| g.def().cut);
@@ -150,6 +152,7 @@ fn make(f: &Figure, look: Option<&PersonLook>, seed: u64) -> Made {
     let clad = Clad {
         chest: top.is_some_and(|c| c.hem > 6.0), hips: low.is_some() || skirt, sleeve: sleeve as u8, legs: low.map_or(0.0, |c| c.legs.max(0.0)) as u8, shoes: shown(Slot::FeetOuter).is_some_and(|g| g.def().form != Form::Sandal), gloves: shown(Slot::Hands).is_some(),
         hat: hat.is_some_and(|h| h.1 > 0.5), face: shown(Slot::Face).is_some(), skirt,
+        lenses: shown(Slot::Face).map_or(0, |g| match g.def().form { Form::Glasses => 1, Form::Round => 2, Form::Shades => 3, Form::Monocle => 4, _ => 0 }),
     };
     let bare = [f.head.is_none(), f.limbs[0].is_none(), f.limbs[1].is_none(), f.limbs[2].is_none(), f.limbs[3].is_none()];
     let legless = f.torso.is_some_and(|t| !t.model().gear.legs());
@@ -161,16 +164,18 @@ fn make(f: &Figure, look: Option<&PersonLook>, seed: u64) -> Made {
         }
         let k = match seat { Seat::Head => s.head_h / 12.6, Seat::Torso => s.s, _ if seat.arm() => s.arm_at(seat.side()).s, _ => s.leg_at(seat.side()).s };
         let mut kit = Kit { b: &mut b, f: &mut face, s: &s, rest: &rest, l: *l, m: l.model(), seat, k, clad: if l.class.wears() { clad } else { Clad::default() }, bare, cast: f.cast, r: l.dice(0xA55E) };
+        let from = kit.b.v.len();
         draw(&mut kit);
+        kit.polish(from);
         colour(&mut atlas, &Coat::of(l, &l.model().paint), seat);
     }
     // straps, buckles and spectacles are coloured from the ordinary dabs of the skin layer
-    paint::plain_dabs(&mut atlas);
+    paint::plain_dabs(&mut cloth);
     if let Some((w, c)) = f.head.as_ref().and_then(|h| hair(h, &f.cast)) {
         let h = f.head.expect("it has hair");
         let keep = match h.grade { 0 => 0.0, 1 => 0.34, 2 => 0.80, _ => 1.0 };
         wig::build(&mut b, &s, w, &f.cast, h.seed as u64, hat.map(|h| h.1), keep);
-        paint::hair(&mut atlas, c, None, 0.4 + 0.1 * f.cast.wig_curl, h.seed as u64);
+        wig::dye(&mut atlas, c, w.up, w.rolled(), h.seed as u64, (5 - h.grade.min(5)) as f32);
     }
 
     // ---- clothes, on whatever will take them
@@ -181,12 +186,12 @@ fn make(f: &Figure, look: Option<&PersonLook>, seed: u64) -> Made {
     let cx = build::Ctx { s: &s, rest: &rest };
     let on_leg = |p: Part| match p { Part::Leg(q) | Part::Foot(q) => takes(f.limbs[2 + (q > 0) as usize].as_ref()), _ => true };
     if let Some(g) = shown(Slot::FeetInner) {
-        paint::garment_on(&mut atlas, Layer::Skin, g, &on_leg);
+        paint::garment_on(&mut cloth, Layer::Skin, g, &on_leg);
     }
     for (slot, layer) in [(Slot::OuterBottom, Layer::Bottom), (Slot::OuterTop, Layer::Top), (Slot::FeetOuter, Layer::Over), (Slot::Hands, Layer::Over), (Slot::Jacket, Layer::Over)] {
         if let Some(g) = shown(slot) {
             build::wear(&mut b, &cx, g, layer, &gone, o);
-            paint::garment(&mut atlas, layer, g);
+            paint::garment(&mut cloth, layer, g);
         }
     }
     for slot in [Slot::Waist, Slot::Neck, Slot::Back] {
@@ -196,12 +201,14 @@ fn make(f: &Figure, look: Option<&PersonLook>, seed: u64) -> Made {
     }
     if let Some(g) = shown(Slot::Hat) {
         build::hat_mesh(&mut b, &s, g);
-        paint::hat(&mut atlas, g);
+        paint::hat(&mut cloth, g);
     }
-    if let Some(g) = shown(Slot::Face) {
+    // (glasses are ground for eyes where a person has them; hers are as large as saucers, and she sees to it herself)
+    if let Some(g) = shown(Slot::Face).filter(|_| clad.lenses == 0 || f.head.is_none_or(|h| h.class != Class::Nandroid)) {
         build::face_wear(&mut b, &s, g);
     }
     let _ = seed;
+    shell::lay(&mut atlas, &cloth);
     Made { body: b, face, atlas, shape: s, rest }
 }
 
@@ -220,7 +227,7 @@ fn face_of(f: &Figure, seed: u64) -> FaceLook {
 pub fn build(p: &PersonLook, f: &Figure) -> PersonMesh {
     let m = make(f, Some(p), p.seed);
     let scale = 1.0 / PX;
-    PersonMesh { body: m.body.finish(38.0, scale, Vec2::splat(ATLAS as f32)), face: m.face.finish(38.0, scale, Vec2::splat(FACE as f32)), atlas: m.atlas, look: face_of(f, p.seed), rest: m.rest, shape: m.shape }
+    PersonMesh { body: m.body.finish(FACET, scale, Vec2::splat(ATLAS as f32)), face: m.face.finish(FACET, scale, Vec2::splat(FACE as f32)), atlas: m.atlas, look: face_of(f, p.seed), rest: m.rest, shape: m.shape }
 }
 
 /// A part with nobody using it: what lies on the ground, hangs on a hook, is in somebody's hand, or stands in a square of
@@ -267,11 +274,11 @@ pub fn loose(l: &Lump) -> Loose {
     let skin: Vec<glam::Affine3A> = (0..NB).map(|i| fr.skin(&m.rest, i)).collect();
     let bake = |b: &Builder, tex: f32| {
         let mut b = b.clone();
-        for v in b.v.iter_mut().chain(&mut b.hard) {
+        for v in &mut b.v {
             let p = v.p;
             v.p = v.w.0.iter().filter(|w| w.1 > 0.0).map(|(i, w)| skin[*i as usize].transform_point3(p) * *w).sum();
         }
-        b.finish(38.0, 1.0 / PX, Vec2::splat(tex))
+        b.finish(FACET, 1.0 / PX, Vec2::splat(tex))
     };
     let (mut body, mut face) = (bake(&m.body, ATLAS as f32), bake(&m.face, FACE as f32));
     let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));

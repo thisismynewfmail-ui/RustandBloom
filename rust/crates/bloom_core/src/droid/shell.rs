@@ -83,6 +83,38 @@ pub fn tints(l: &Limb, p: &Paint) -> Tints {
     }
 }
 
+/// One brick of a wall of them, `w` by `h`, no two courses in line: a number for whichever this point is in.
+pub fn brick(seed: u64, x: i32, y: i32, w: i32, h: i32, k: i64) -> f32 {
+    let r = y.div_euclid(h);
+    let x = x + (hash01(seed, &[r as i64, k, 77]) * w as f32) as i32;
+    hash01(seed, &[x.div_euclid(w) as i64, r as i64, k])
+}
+/// What the years leave on anything: square blots, small ones and larger ones lying over each other, thickest where there
+/// are some already. Which of the four `BARE` it is down to at a point, if any. `a` is `age`, `more` how much harder than
+/// usual its life has been.
+pub fn blot(seed: u64, x: i32, y: i32, a: f32, more: f32) -> Option<usize> {
+    if a < 0.55 {
+        return None;
+    }
+    let much = [0.0f32, 0.020, 0.085, 0.25, 0.50, 0.66];
+    let i = (a.floor() as usize).min(4);
+    let p = much[i] + (much[i + 1] - much[i]) * (a - i as f32);
+    let n = tile_value(seed ^ 0xB107, x as f32 / 15.0, y as f32 / 13.0, 64);
+    let p = (p * (0.25 + 1.75 * n) * (0.75 + 0.55 * more)).min(0.92);
+    let mut out = None;
+    for (w, h, k, share, from) in [(2, 1, 1i64, 0.40f32, 0.0f32), (1, 1, 2, 0.14, 0.0), (3, 2, 3, 0.55, 0.9), (4, 2, 4, 0.46, 1.6), (6, 2, 5, 0.40, 2.3), (5, 3, 6, 0.40, 2.6)] {
+        if a < from || brick(seed ^ 0xB1, x, y, w, h, k) >= p * share {
+            continue;
+        }
+        // (the longer it has been let go, the deeper it went)
+        let t = (brick(seed ^ 0xB2, x, y, w, h, k) * 2.99 + (a - 1.6) * 0.42).clamp(0.0, 3.99) as usize;
+        out = Some(out.map_or(t, |o: usize| if w > 3 { t } else { o.max(t) }));
+    }
+    out
+}
+/// What is under the glaze, from where it is only rubbed to where it is gone altogether.
+pub const BARE: [u32; 4] = [0xA0958A, 0x766B62, 0x524941, 0x37312C];
+
 /// How far gone it is: 0 new .. 5 finished, with what lies between two grades.
 pub fn age(l: &Limb) -> f32 {
     if l.grade == 0 { 5.0 } else { (5.0 - l.grade as f32 + l.wear as f32 / 100.0).clamp(0.0, 4.95) }
@@ -91,6 +123,20 @@ pub fn age(l: &Limb) -> f32 {
 pub fn open(l: &Limb) -> bool {
     age(l) >= 2.6 || l.holes > 0
 }
+
+/// Shells and wigs are painted finer than cloth: so many points of the picture to a texel of the body's plan, each way.
+pub const FINE: i32 = 2;
+/// How large the whole picture on an android is: the ordinary four layers, that much finer.
+pub const SHEET: i32 = crate::body::paint::ATLAS * FINE;
+
+/// Porcelain in seven steps: cream where the light is on it, and the grey of doves where it is not.
+fn china(c: Rgb) -> Ramp {
+    let [l, a, b] = c.lab();
+    Ramp([-3.0f32, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0].map(|d| if d < 0.0 { Rgb::from_lab([l + 0.030 * d, a - 0.0016 * d, b + 0.0042 * d]) } else { Rgb::from_lab([(l + 0.020 * d).min(0.985), a + 0.0003 * d, b + 0.0040 * d]) }))
+}
+
+/// What stands round something polished, from straight above to straight below it.
+const ROUND: [u32; 8] = [0xF8FDFF, 0xEFF7FC, 0xDCE6F2, 0xC6C9E4, 0xA69DAC, 0x848A8E, 0x667468, 0x746A8A];
 
 /// Everything done to one part, texel by texel.
 pub struct Coat<'a> {
@@ -106,23 +152,23 @@ impl<'a> Coat<'a> {
         Coat { l, t: tints(l, p), seed: l.seed as u64 * 6361 + 17 * l.seat as u64 + 5, age: age(l), gloss: l.cast(1) }
     }
 
-    /// Light from the form of it, in steps of a ramp.
+    /// Light from the form of it, in steps of a ramp. (Not much: every face of a shell catches the light by itself.)
     fn form(&self, t: &Tx) -> f32 {
-        let r = t.row as f32;
+        let r = t.row as f32 + 0.5 * t.sub[1] as f32;
         match t.part {
             Part::Torso => {
-                let f = match t.row { 0..=1 => 0.9, 2..=5 => 0.55, 6..=7 => -0.25, 8..=10 => -0.35, _ => 0.05 };
-                (if t.face == 0 { f } else { f * 0.5 }) - if t.face % 2 == 1 { 0.35 } else { 0.0 }
+                let f = match t.row { 0..=1 => 0.5, 2..=5 => 0.3, 7..=9 => -0.5, 10..=11 => -0.6, 19 => -0.5, _ => 0.0 };
+                if t.face == 0 { f } else { f * 0.6 }
             }
-            Part::Arm(_) => 0.55 - r * 0.045 - if t.inner() { 0.5 } else { 0.0 },
-            Part::Leg(_) => 0.55 + if t.face % 2 == 0 { 0.4 * (1.0 - (t.mid() / 4.0).powi(2)) } else { 0.0 } - r * 0.045 - if t.inner() { 0.45 } else { 0.0 },
-            Part::Head => if r > 10.0 { -0.35 } else { 0.0 },
+            Part::Arm(_) => 0.35 - r * 0.030 - if t.inner() { 0.35 } else { 0.0 },
+            Part::Leg(_) => 0.35 - r * 0.024 - if t.inner() { 0.35 } else { 0.0 },
+            Part::Head => 0.25 - 0.05 * r - if r > 11.4 { 0.5 } else { 0.0 },
             Part::Foot(_) => 0.3 - r * 0.25,
             _ => 0.0,
         }
     }
 
-    /// What a texel looks like now, all told. `t` says where on the body it is, `x` and `y` where on the canvas.
+    /// What a point looks like now, all told. `t` says where on the body it is, `x` and `y` where on the fine canvas.
     pub fn texel(&self, i: Ink, t: &Tx, x: i32, y: i32) -> [u8; 4] {
         let strain = match t.part {
             // (knees, elbows, heels, and what a body leans on)
@@ -137,151 +183,160 @@ impl<'a> Coat<'a> {
     }
 
     /// The same for something that is not part of a body's plan: how the light falls on it, 0 in steps, and how hard its life
-    /// is, 0..1.
+    /// is, 0..1. `x` and `y` are points of the fine canvas.
     pub fn weather(&self, i: Ink, form: f32, strain: f32, x: i32, y: i32) -> [u8; 4] {
         let s = self.seed;
         let h = |a: i32, b: i32, k: i64| hash01(s, &[a as i64, b as i64, k]);
-        let slab = tile_value(s ^ 0x31, x as f32 / 4.6, y as f32 / 5.4, 64) - 0.5;
-        let small = h(x / 2, y / 3, 5) - 0.5;
+        // (measured in texels, whatever the picture is made of)
+        let (u, v) = (x as f32 / FINE as f32, y as f32 / FINE as f32);
         if i.s == Stuff::Lamp {
             // (what is lit from inside goes out by and by)
-            let dead = self.age > 4.2 && h(x / 3, y / 3, 61) < (self.age - 4.0) * 0.8;
+            let dead = self.age > 4.2 && h(x / 6, y / 6, 61) < (self.age - 4.0) * 0.8;
             return if dead { i.c.mix(Rgb::hex(0x24262A), 0.8).a(255) } else { let c = i.c; [c.0, c.1, c.2, GLOW] };
         }
+        // one point darker than its neighbours here, two or three lying together there, and nothing between them
+        let spot = { let a = h(x, y, 5); let b = h(x.div_euclid(2), y.div_euclid(2), 6); let c = h(x.div_euclid(3), y, 7); (if a < 0.05 { -0.8 } else if a > 0.97 { 0.6 } else { 0.0 }) + (if b < 0.075 { -0.9 } else if b > 0.94 { 0.6 } else { 0.0 }) + if c < 0.03 { -0.6 } else { 0.0 } };
+        let broad = tile_value(s ^ 0x31, (x.div_euclid(3) * 3) as f32 / 9.0, (y.div_euclid(4) * 4) as f32 / 13.0, 64) - 0.5;
         let (ramp, grain) = match i.s {
-            Stuff::Porcelain => (Ramp::new(i.c, 0.036, 0.26), slab * 0.95 + small * 0.35),
-            Stuff::Enamel => (Ramp::new(i.c, 0.052, 0.40), slab * 0.9 + small * 0.4),
-            Stuff::Plastic => (Ramp::new(i.c, 0.044, 0.30), slab * 0.7 + small * 0.3),
-            Stuff::Metal => (Ramp::hard(i.c), slab * 1.2 + if (x + y) % 5 == 0 { 0.5 } else { 0.0 }),
-            Stuff::Rubber => (Ramp::new(i.c, 0.040, 0.20), slab * 0.6 - if (y % 3) == 0 { 0.7 } else { 0.0 }),
-            Stuff::Timber => (Ramp::new(i.c, 0.050, 0.45), ((x as f32 * 1.1 + (y as f32 * 0.21).sin() * 1.6).sin()) * 0.8 + slab * 0.7),
-            Stuff::Cloth => (Ramp::new(i.c, 0.050, 0.40), slab + small * 0.7),
-            Stuff::Glass => (Ramp::hard(i.c), if (x - y).rem_euclid(9) < 2 { 1.6 } else { slab }),
+            // (a new glaze is quiet: a shade lighter down one strip of it and darker down the next)
+            Stuff::Porcelain => (china(i.c), broad * 0.7 + spot * (0.22 + 0.30 * self.age).min(1.0) + (h(x.div_euclid(3), y.div_euclid(20), 9) - 0.5) * 1.5),
+            Stuff::Enamel => (Ramp::new(i.c, 0.034, 0.12), broad * 0.9 + spot * (0.40 + 0.25 * self.age).min(1.1) + (h(x.div_euclid(3), y.div_euclid(16), 9) - 0.5) * 0.9),
+            Stuff::Plastic => (Ramp::new(i.c, 0.030, 0.10), broad * 0.8 + spot * (0.35 + 0.25 * self.age).min(1.0) + (h(x.div_euclid(3), y.div_euclid(16), 9) - 0.5) * 0.9),
+            Stuff::Metal => (Ramp::hard(i.c), broad * 0.9 + spot + if (x + y) % 9 == 0 { 0.4 } else { 0.0 }),
+            Stuff::Rubber => (Ramp::new(i.c, 0.034, 0.18), broad * 0.5 + spot * 0.5 - if y.rem_euclid(4) == 0 { 0.7 } else { 0.0 }),
+            Stuff::Timber => (Ramp::new(i.c, 0.042, 0.40), ((u * 2.3 + (v * 0.21).sin() * 1.6 + h(x, 0, 3) * 1.4).sin()) * 0.9 + spot * 0.4),
+            Stuff::Cloth => (Ramp::new(i.c, 0.046, 0.38), broad * 0.9 + spot),
+            Stuff::Glass => (Ramp::hard(i.c), if (x - y).rem_euclid(15) < 3 { 1.6 } else { broad }),
             Stuff::Lamp => unreachable!("dealt with above"),
         };
         // a highlight on whatever shines, fainter every year
         let new = (1.0 - self.age / 3.2).max(0.0);
-        let shine = match i.s { Stuff::Porcelain | Stuff::Enamel | Stuff::Glass => 1.0, Stuff::Metal => 0.8, Stuff::Plastic => 0.55, _ => 0.0 } * (0.8 + 0.4 * self.gloss) * new;
-        let streak = tile_value(s ^ 0x99, x as f32 / 7.0, y as f32 / 2.2, 64);
-        let mut tone = 3.0 + form + i.up + grain + if streak > 0.80 { 1.15 * shine } else { 0.0 };
-        if i.seam < 0.95 {
-            tone -= 1.9;
-        } else if i.seam < 1.95 {
-            tone += 0.55 * new.max(0.25); // the edge of a panel catches the light
+        let shine = match i.s { Stuff::Porcelain => 0.5, Stuff::Enamel | Stuff::Glass => 1.0, Stuff::Metal => 0.8, Stuff::Plastic => 0.55, _ => 0.0 } * (0.8 + 0.4 * self.gloss) * new;
+        let streak = tile_value(s ^ 0x99, u / 7.0, v / 1.6, 64);
+        let mut tone = 3.0 + form + i.up + grain + if streak > 0.84 { 1.0 * shine } else { 0.0 };
+        if i.seam < 0.45 {
+            tone -= 2.6;
+        } else if i.seam < 0.95 {
+            tone -= if i.s == Stuff::Porcelain { 1.5 } else { 1.2 };
+        } else if i.seam < 1.55 {
+            tone += 0.5 * new.max(0.25); // the edge of a panel catches the light
         }
-        let step = tone.round() as i32;
-        let mut c = ramp.at(step);
+        let mut c = ramp.at(tone.round() as i32);
         let a = self.age;
         if a < 0.6 {
             return c.a(255);
         }
 
         // ---- handled: scuffs, and a little of what was on the hands
-        let n = tile_value(s ^ 0xD1, x as f32 / 3.6, y as f32 / 3.4, 64);
-        let dirt = (0.030 * a * a * (0.4 + strain) + self.l.soil(Soil::Dirt) * 0.55).min(0.95);
+        let n = tile_value(s ^ 0xD1, u / 3.6, v / 3.4, 64);
         if i.seam < 1.0 {
             c = c.mix(Rgb::hex(0x2E2620), (0.10 * a).min(0.6));
-        } else if i.seam < 2.2 && n < 0.30 + 0.10 * a {
-            c = c.mix(Rgb::hex(0x5A4A38), (0.07 * a).min(0.42));
+        }
+        let soil = self.l.soil(Soil::Dirt) * 0.62;
+        if soil > 0.02 && n < soil {
+            c = c.mix(Rgb::hex(0x57462F), 0.30 + if h(x, y, 8) < 0.3 { 0.10 } else { 0.0 });
         }
         // scratches run one way for a few texels and stop
-        let lane = (y - x / 3).div_euclid(3);
-        let hair = h(lane, x.div_euclid(5), 41);
-        if (y - x / 3).rem_euclid(3) == 1 && hair < 0.035 * a * (0.5 + strain) && i.s != Stuff::Rubber && i.s != Stuff::Cloth {
+        let slant = y - x.div_euclid(3);
+        if slant.rem_euclid(5) == 1 && h(slant.div_euclid(5), x.div_euclid(9), 41) < 0.020 * a * (0.5 + strain) && i.s != Stuff::Rubber && i.s != Stuff::Cloth {
             c = if i.s == Stuff::Metal { c.shift(0.10, 0.8, 0.0) } else { c.mix(self.t.primer, 0.62) };
         }
-        if n < dirt {
-            c = c.mix(Rgb::hex(0x57462F), (0.16 + 0.07 * a).min(0.55));
-        }
-
-        // ---- years of it: chips, crazing, rust
-        if a >= 1.6 {
-            let b = a - 1.6;
-            let chip = tile_value(s ^ 0x77, x as f32 / 2.5, y as f32 / 2.3, 64);
-            let edge = if i.seam < 2.6 { 0.12 } else { 0.0 };
-            let lim = (0.045 + 0.055 * b) * (0.55 + strain) + edge * b.min(1.0);
-            if chip < lim && !matches!(i.s, Stuff::Rubber | Stuff::Cloth | Stuff::Glass) {
-                let bare = match i.s { Stuff::Porcelain => Rgb::hex(0x8E8274), Stuff::Timber => Rgb::hex(0xA88A62), Stuff::Metal => Rgb::hex(0x6A5A4C), _ => self.t.primer };
-                c = if chip < lim * 0.55 { bare.shift(-0.03, 1.0, 0.0) } else { c.mix(bare, 0.55).shift(0.03, 1.0, 0.0) };
-                if matches!(i.s, Stuff::Enamel | Stuff::Metal) && h(x, y, 43) < 0.25 + 0.2 * b {
-                    c = c.mix(Rgb::hex(0x8A4A24), 0.6);
-                }
+        // ---- years of it: where the glaze has gone, and what has got in there since
+        if let Some(d) = blot(s, x, y, a, strain).filter(|_| i.s != Stuff::Glass) {
+            let bare = Rgb::hex(BARE[d]);
+            let bare = match i.s { Stuff::Porcelain => bare, Stuff::Timber => bare.mix(Rgb::hex(0x5A3A22), 0.6), Stuff::Metal => bare.mix(Rgb::hex(0x3A322E), 0.6), Stuff::Rubber | Stuff::Cloth => bare.mix(Rgb::hex(0x2C2826), 0.8), _ => self.t.primer.mix(bare, 0.35 + 0.16 * d as f32) };
+            c = c.mix(bare, [0.62, 0.78, 0.86, 0.93][d]);
+            if matches!(i.s, Stuff::Enamel | Stuff::Metal) && a > 1.4 && brick(s, x, y, 3, 2, 43) < 0.30 {
+                c = c.mix(Rgb::hex(0x7A4022), 0.7);
             }
+        }
+        if a > 3.2 && i.s != Stuff::Glass {
+            c = c.scale(1.0 - 0.20 * (a - 3.2).min(1.0)); // and nobody has had a cloth over it since
+        }
+        if a >= 1.9 && matches!(i.s, Stuff::Porcelain | Stuff::Plastic | Stuff::Enamel | Stuff::Glass) {
             // crazing: lines that run and fork
-            if matches!(i.s, Stuff::Porcelain | Stuff::Plastic | Stuff::Enamel | Stuff::Glass) {
-                let v = (tile_value(s ^ 0x5C, x as f32 / 6.5, y as f32 / 7.5, 64) - 0.5).abs();
-                let w = (tile_value(s ^ 0x5D, x as f32 / 5.0, y as f32 / 9.0, 64) - 0.5).abs();
-                let fine = if i.s == Stuff::Enamel { 0.004 } else { 0.010 } + 0.0075 * b;
-                if v < fine || (b > 0.9 && w < fine * 0.8) {
-                    c = c.mix(Rgb::hex(0x2A2422), 0.62);
-                }
+            let b = a - 1.9;
+            let p = (tile_value(s ^ 0x5C, u / 6.5, v / 7.5, 64) - 0.5).abs();
+            if p < if i.s == Stuff::Enamel { 0.003 } else { 0.006 } + 0.004 * b {
+                c = c.mix(Rgb::hex(0x2A2422), 0.66);
             }
         }
         let rust = (self.l.soil(Soil::Rust) + if matches!(i.s, Stuff::Enamel | Stuff::Metal) { (a - 2.2).max(0.0) * 0.16 } else { (a - 2.8).max(0.0) * 0.05 }).min(1.0);
         if rust > 0.02 && !matches!(i.s, Stuff::Rubber | Stuff::Glass) {
             // it starts at a seam and runs down
             let col = h(x, 0, 47);
-            let run = tile_value(s ^ 0xA7, x as f32 / 1.7, y as f32 / 11.0, 64);
+            let run = tile_value(s ^ 0xA7, u / 1.2, v / 11.0, 64);
             if run < rust * (0.20 + 0.42 * col) {
                 c = c.mix(if h(x, y, 48) < 0.5 { Rgb::hex(0x7A4322) } else { Rgb::hex(0x9A5A2C) }, 0.34 + 0.34 * rust);
             }
         }
         let soot = self.l.soil(Soil::Soot);
-        if soot > 0.02 && tile_value(s ^ 0x2B, x as f32 / 5.5, y as f32 / 6.0, 64) < 0.15 + 0.7 * soot {
+        if soot > 0.02 && tile_value(s ^ 0x2B, u / 5.5, v / 6.0, 64) < 0.15 + 0.7 * soot {
             c = c.mix(Rgb::hex(0x17130F), 0.30 + 0.45 * soot);
         }
         let oil = (self.l.soil(Soil::Oil) + (a - 2.4).max(0.0) * 0.12).min(1.0);
-        if oil > 0.02 && tile_value(s ^ 0x3F, x as f32 / 2.0, y as f32 / 8.5, 64) < oil * 0.34 {
+        if oil > 0.02 && tile_value(s ^ 0x3F, u / 1.6, v / 8.5, 64) < oil * 0.34 {
             c = c.mix(Rgb::hex(0x1E1A16), 0.66);
         }
 
         // ---- failing: what has been put over it, and what has come away
-        if a >= 2.55 {
+        if a >= 2.55 && !matches!(i.s, Stuff::Rubber) {
             let b = a - 2.55;
-            let tape = h(x.div_euclid(11), y.div_euclid(6), 71);
-            if tape < 0.055 + 0.03 * b && y.rem_euclid(6) < 2 && i.s != Stuff::Rubber {
-                let edge = y.rem_euclid(6) == 1;
-                c = [Rgb::hex(0x9AA0A6), Rgb::hex(0xC9BE9A), Rgb::hex(0x3A3C42)][(tape * 900.0) as usize % 3].shift(if edge { -0.05 } else { 0.02 }, 1.0, 0.0);
-            } else if !matches!(i.s, Stuff::Rubber) {
-                // whole flakes of it, larger the longer it has been let go
-                let hole = tile_value(s ^ 0x8E, x as f32 / 4.4, y as f32 / 4.9, 64) * 0.72 + tile_value(s ^ 0x8F, x as f32 / 1.9, y as f32 / 2.1, 64) * 0.28;
-                let lim = if b < 0.95 { 0.24 + 0.14 * b } else { 0.44 + 0.20 * (b - 0.95) } + 0.06 * strain;
-                if hole < lim {
-                    return [0; 4];
-                }
-                if hole < lim + 0.045 {
-                    c = c.mix(Rgb::hex(0x3A322C), 0.55); // the broken edge
-                }
+            let tape = h(x.div_euclid(22), y.div_euclid(12), 71);
+            if self.l.mended > 0 && tape < 0.05 && y.rem_euclid(12) < 4 {
+                let edge = y.rem_euclid(12) == 3 || x.rem_euclid(22) == 0;
+                c = [Rgb::hex(0x9AA0A6), Rgb::hex(0xC9BE9A), Rgb::hex(0x3A3C42)][(tape * 900.0) as usize % 3].shift(if edge { -0.06 } else if h(x, y.div_euclid(12), 72) < 0.2 { 0.05 } else { 0.0 }, 1.0, 0.0);
+                return c.a(255);
+            }
+            // whole pieces of it, larger the longer it has been let go, and never a smooth edge to any of them
+            let (bx, by) = (x.div_euclid(3) * 3 + (h(0, y.div_euclid(2), 73) * 3.0) as i32, y.div_euclid(2) * 2);
+            let (bu, bv) = (bx as f32 / FINE as f32, by as f32 / FINE as f32);
+            let hole = tile_value(s ^ 0x8E, bu / 5.4, bv / 4.6, 64) * 0.80 + brick(s, x, y, 4, 2, 74) * 0.20;
+            let lim = if b < 0.95 { 0.30 + 0.17 * b } else { 0.60 + 0.16 * (b - 0.95) } + 0.05 * strain;
+            if hole < lim {
+                return [0; 4];
+            }
+            if hole < lim + 0.035 {
+                c = c.mix(Rgb::hex(0x2E2824), 0.55); // the broken edge
             }
         }
         c.a(255)
     }
 
+    /// Every point of a texel.
+    fn quarters(c: &mut Canvas, x: i32, y: i32, mut f: impl FnMut(i32, i32, [i32; 2]) -> [u8; 4]) {
+        for j in 0..FINE {
+            for i in 0..FINE {
+                let (fx, fy) = (x * FINE + i, y * FINE + j);
+                let px = f(fx, fy, [i, j]);
+                c.put(fx, fy, px);
+            }
+        }
+    }
     /// Paint a part of the body's plan.
     pub fn part(&self, c: &mut Canvas, part: Part, ink: &dyn Fn(&Tx) -> Ink) {
         let (ox, oy) = Layer::Skin.at();
         each(part, |t, x, y| {
-            let px = self.texel(ink(&t), &t, x, y);
-            c.put(ox + x, oy + y, px);
+            Self::quarters(c, ox + x, oy + y, |fx, fy, sub| { let t = Tx { sub, ..t }; self.texel(ink(&t), &t, fx, fy) });
         });
         self.pierce(c, part);
     }
     /// What has gone through it.
     fn pierce(&self, c: &mut Canvas, part: Part) {
         let u = crate::body::paint::unwrap(part);
-        let (w, rows) = (u.width() as i32, crate::body::paint::rows_of(part));
-        if rows < 12 {
+        let (w, rows) = (u.width() as i32 * FINE, crate::body::paint::rows_of(part) * FINE);
+        if rows < 24 {
             return;
         }
         for i in 0..self.l.holes.min(9) as i64 {
             let h = |k: i64| hash01(self.seed ^ 0x401E, &[i, k]);
-            let (cx, cy) = ((h(1) * w as f32) as i32, 1 + (h(2) * (rows - 3) as f32) as i32);
-            for (dx, dy) in (-2i32..=2).flat_map(|y| (-2i32..=2).map(move |x| (x, y))) {
-                let (x, y) = (u.x as i32 + (cx + dx).rem_euclid(w), u.y as i32 + (cy + dy).clamp(0, rows - 1));
+            let (cx, cy) = ((h(1) * w as f32) as i32, 3 + (h(2) * (rows - 6) as f32) as i32);
+            for (dx, dy) in (-4i32..=4).flat_map(|y| (-4i32..=4).map(move |x| (x, y))) {
+                let (x, y) = (u.x as i32 * FINE + (cx + dx).rem_euclid(w), u.y as i32 * FINE + (cy + dy).clamp(0, rows - 1));
                 match dx * dx + dy * dy {
-                    0 | 1 => c.put(x, y, [0; 4]),
-                    2 => c.over(x, y, Rgb::hex(0x1C1A1A), 0.85),
-                    4 | 5 if h(9 + (dx * 5 + dy) as i64) < 0.6 => c.over(x, y, self.t.primer.shift(0.12, 0.6, 0.0), 0.7),
+                    0..=3 => c.put(x, y, [0; 4]),
+                    4..=6 => c.over(x, y, Rgb::hex(0x1C1A1A), 0.88),
+                    7..=14 if h(9 + (dx * 9 + dy) as i64) < 0.6 => c.over(x, y, self.t.primer.shift(0.12, 0.6, 0.0), 0.7),
                     _ => {}
                 }
             }
@@ -293,7 +348,7 @@ impl<'a> Coat<'a> {
         for ((ox, oy), top) in [(crate::body::paint::HEAD_TOP, true), (crate::body::paint::HEAD_BOT, false)] {
             for y in 0..13 {
                 for x in 0..13 {
-                    c.put(ox + x, oy + y, self.weather(ink(x, y, top), if top { 0.4 } else { -0.8 }, 0.2, ox + x, oy + y));
+                    Self::quarters(c, ox + x, oy + y, |fx, fy, _| self.weather(ink(x, y, top), if top { 0.4 } else { -0.8 }, 0.2, fx, fy));
                 }
             }
         }
@@ -307,20 +362,31 @@ impl<'a> Coat<'a> {
         let bone = t.joint.mix(Rgb::hex(0x3A3C42), 0.35);
         let list: [(Rgb, Stuff, f32); 16] = [
             (t.shell, body, 0.0), (t.shell, body, -1.4), (t.shell, body, 1.0), (t.second, body, 0.0), (t.second, body, -1.4), (t.trim, Stuff::Enamel, 0.0), (t.joint, Stuff::Metal, 0.0), (t.joint.scale(0.52), Stuff::Metal, -0.4),
-            (t.rubber, Stuff::Rubber, 0.0), (t.glow, Stuff::Lamp, 0.0), (Rgb::hex(0x9A5030), Stuff::Rubber, 0.0), (Rgb::hex(0x7E4826), Stuff::Metal, 0.0), (Rgb::hex(0x2A3A48), Stuff::Glass, 0.0), (Rgb::hex(0x17181C), Stuff::Rubber, 0.0),
+            (t.rubber, Stuff::Rubber, 0.0), (t.glow, Stuff::Lamp, 0.0), (Rgb::hex(0x9A5030), Stuff::Rubber, 0.0), (Rgb::hex(0x55301F), Stuff::Metal, 0.0), (Rgb::hex(0x2A3A48), Stuff::Glass, 0.0), (Rgb::hex(0x1C1B1A), Stuff::Plastic, 0.0),
             (bone, Stuff::Metal, 0.0), (own, Stuff::Cloth, 0.0),
         ];
+        let n = 8 * FINE;
         for (i, (col, stuff, up)) in list.into_iter().enumerate() {
-            let (x0, y0) = (bx + i as i32 % 8 * 8, by + i as i32 / 8 * 8);
-            for y in 0..8 {
-                for x in 0..8 {
-                    // polished metal: sky above, ground below, and a line between
-                    let form = if i == Dab::Joint as usize && old < 2.6 { [2.6, 2.2, 1.4, 0.4, -1.6, -0.9, 0.3, 0.9][y as usize] } else if stuff == Stuff::Metal { [1.2, 0.9, 0.5, 0.0, -0.8, -0.5, 0.0, 0.2][y as usize] } else { 0.35 - y as f32 * 0.10 };
+            let (x0, y0) = ((bx + i as i32 % 8 * 8) * FINE, (by + i as i32 / 8 * 8) * FINE);
+            for y in 0..n {
+                for x in 0..n {
+                    let row = (y * 8 / n) as usize;
+                    let form = if stuff == Stuff::Metal { [1.2, 0.9, 0.5, 0.0, -0.8, -0.5, 0.0, 0.2][row] } else { 0.35 - y as f32 / FINE as f32 * 0.10 };
                     let mut ink = Ink::new(col, stuff).lit(up);
                     if i == Dab::Wire as usize {
-                        ink.c = [Rgb::hex(0xA83A30), Rgb::hex(0x2E5A9A), Rgb::hex(0xC8A03A), Rgb::hex(0x3A7A4A)][(x / 2) as usize % 4];
+                        ink.c = [Rgb::hex(0x8E322C), Rgb::hex(0x34548A), Rgb::hex(0xAE8E3A), Rgb::hex(0x46684A)][(x / 4) as usize % 4];
                     }
-                    let mut px = self.weather(ink, form, 0.35, x0 + x, y0 + y);
+                    // (a polished thing stays one longer than what it joins)
+                    let mut px = if i == Dab::Joint as usize && (old < 3.4 || hash01(self.seed, &[17]) < 0.5) {
+                        // polished: what is round it, and only then what it is made of
+                        let q = Rgb::hex(ROUND[row]);
+                        let [l, ..] = q.lab();
+                        let own = Rgb::from_lab({ let [_, a, b] = col.lab(); [l * 0.985, a, b] });
+                        let c = own.mix(q, 0.62).shift(-0.020 * old - if hash01(self.seed, &[x as i64, y as i64, 12]) < 0.10 { 0.03 } else { 0.0 }, 1.0, 0.0);
+                        if hash01(self.seed, &[(x / 2) as i64, (y / 2) as i64, 13]) < 0.055 * (old - 0.6) { c.mix(Rgb::hex(0x463C36), 0.72).a(255) } else { c.a(255) }
+                    } else {
+                        self.weather(ink, form, 0.35, x0 + x, y0 + y)
+                    };
                     // (nothing solid has holes in it: it is only as dirty as the rest)
                     if px[3] == 0 {
                         px = col.mix(Rgb::hex(0x3A2E26), 0.6).a(255);
@@ -331,14 +397,42 @@ impl<'a> Coat<'a> {
         }
     }
 
-    /// Something drawn by hand on the part's own sheet: `f` is told the column and row and gives what is there.
+    /// Paint the last of them again, when what the class wanted in it is made of something else.
+    pub fn own(&self, c: &mut Canvas, seat: Seat, own: Rgb, stuff: Stuff) {
+        let (bx, by) = bank(seat);
+        let (x0, y0) = ((bx + 56) * FINE, (by + 8) * FINE);
+        for y in 0..8 * FINE {
+            for x in 0..8 * FINE {
+                let px = self.weather(Ink::new(own, stuff), 0.35 - y as f32 / FINE as f32 * 0.10, 0.6, x0 + x, y0 + y);
+                c.put(x0 + x, y0 + y, if px[3] == 0 { own.mix(Rgb::hex(0x3A2E26), 0.34).a(255) } else { px });
+            }
+        }
+    }
+
+    /// Something drawn by hand on the part's own sheet: `f` is told the column and row, in points of the fine canvas, and
+    /// gives what is there. The sheet is `FINE` times as many points across and down as `kit::sheet` says.
     pub fn sheet(&self, c: &mut Canvas, seat: Seat, f: &dyn Fn(i32, i32) -> Option<Ink>) {
         let (x0, y0, w, h) = sheet(seat);
-        for y in 0..h {
-            for x in 0..w {
+        let (x0, y0) = (x0 * FINE, y0 * FINE);
+        for y in 0..h * FINE {
+            for x in 0..w * FINE {
                 if let Some(i) = f(x, y) {
                     let px = self.weather(i, 0.0, 0.3, x0 + x, y0 + y);
                     c.put(x0 + x, y0 + y, if px[3] == 0 { i.c.mix(Rgb::hex(0x3A2E26), 0.6).a(255) } else { px });
+                }
+            }
+        }
+    }
+}
+
+/// Lay what is painted as coarse as cloth over the fine picture: every texel of it is as many points as it takes.
+pub fn lay(fine: &mut Canvas, cloth: &Canvas) {
+    for y in 0..cloth.h {
+        for x in 0..cloth.w {
+            let p = cloth.get(x, y);
+            if p[3] > 0 {
+                for i in 0..FINE * FINE {
+                    fine.put(x * FINE + i % FINE, y * FINE + i / FINE, p);
                 }
             }
         }
@@ -533,15 +627,14 @@ pub fn badge(b: Badge, seed: u32, x: i32, y: i32) -> u8 {
 mod tests {
     use super::super::{book, Class};
     use super::*;
-    use crate::body::paint::ATLAS;
 
     fn holes(l: &Limb) -> f32 {
         let m = l.model();
         let coat = Coat::of(l, &m.paint);
-        let mut c = Canvas::new(ATLAS, ATLAS);
+        let mut c = Canvas::new(SHEET, SHEET);
         coat.part(&mut c, Part::Torso, &|_| Ink::new(coat.t.shell, Stuff::Enamel));
         let mut n = 0;
-        each(Part::Torso, |_, x, y| n += (c.get(x, y)[3] == 0) as i32);
+        each(Part::Torso, |_, x, y| n += (c.get(x * FINE, y * FINE)[3] == 0) as i32);
         n as f32 / 880.0
     }
 

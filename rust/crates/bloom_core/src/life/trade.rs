@@ -100,7 +100,7 @@ impl Society {
             if f.owner != PLAYER {
                 armoury::to_spare(li, f, land.towns[ti].lots[li as usize].order.tier, &mut arms);
             }
-            let mut ids: Vec<u16> = f.stock.iter().filter(|s| s.wear.is_none() && s.piece.is_none()).map(|s| s.id).collect();
+            let mut ids: Vec<u16> = f.stock.iter().filter(|s| s.wear.is_none() && s.piece.is_none() && s.lump.is_none()).map(|s| s.id).collect();
             ids.sort_unstable();
             ids.dedup();
             let here = if home { vec![] } else { usual_here(f) };
@@ -188,12 +188,13 @@ impl Society {
             }
         }
         // and the harvest tithe, the toll on the road
+        let souls = self.souls(ti);
         let t = &mut self.towns[ti];
-        t.treasury += got + t.folk.len() as f32 * 0.9;
+        t.treasury += got + souls as f32 * 0.9;
         // nobody starves on the steps of a town that can help it
         for id in &t.folk {
             let p = &mut self.people[*id as usize];
-            if *id != PLAYER && p.coins < 14.0 && t.treasury > 40.0 {
+            if *id != PLAYER && !p.made() && p.coins < 14.0 && t.treasury > 40.0 {
                 let n = (14.0 - p.coins).min(2.5);
                 p.coins += n;
                 t.treasury -= n;

@@ -27,6 +27,9 @@ pub enum Motion {
     Hand { axis: u8, minutes: bool },
     /// Carried round something without ever tipping: the radius, turns a second, where on the ring it began.
     Ring { axis: u8, r: f32, rate: f32, late: f32 },
+    /// Along an axis, and then again from the beginning: how far, how long that takes, what share of the way it had
+    /// gone at first. Where it sets out and where it arrives had better be out of sight.
+    Belt { axis: u8, far: f32, every: f32, late: f32 },
 }
 
 #[derive(Clone, Debug)]
@@ -67,12 +70,13 @@ impl Mover {
                 let k = (t * rate + late).fract() * TAU;
                 (match a % 3 { 0 => Vec3::new(0.0, k.cos() * r, k.sin() * r), 1 => Vec3::new(k.sin() * r, 0.0, k.cos() * r), _ => Vec3::new(-k.sin() * r, k.cos() * r, 0.0) }, Quat::IDENTITY)
             }
+            Motion::Belt { axis: a, far, every, late } => (axis(a) * far * (t / every + late).rem_euclid(1.0), Quat::IDENTITY),
         }
     }
     /// How far any of it gets from the still point.
     pub fn reach(&self) -> f32 {
         let own = self.b.iter().map(|(p, _)| Vec3::from(p.map(|v| v as f32)).length() + 1.0).fold(0.5, f32::max);
-        own + match self.motion { Motion::Slide { far, .. } => far.abs(), Motion::Ring { r, .. } => r, _ => 0.0 }
+        own + match self.motion { Motion::Slide { far, .. } | Motion::Belt { far, .. } => far.abs(), Motion::Ring { r, .. } => r, _ => 0.0 }
     }
     /// What it looks like, in texels round its still point.
     pub fn quads(&self) -> Vec<Quad> {
@@ -179,5 +183,10 @@ mod tests {
         m.motion = Motion::Slide { axis: 1, far: 8.0, every: 20.0, rest: 0.2, late: 0.0 };
         let ys: Vec<f32> = (0..200).map(|k| m.pose(k as f32 * 0.1, 0.0, 0.0).0.y).collect();
         assert!(ys.iter().all(|y| (0.0..=8.0).contains(y)) && ys.contains(&8.0) && ys.contains(&0.0));
+        // what goes along a belt goes one way only, and turns up again where it began
+        m.motion = Motion::Belt { axis: 3, far: 12.0, every: 24.0, late: 0.5 };
+        let xs: Vec<f32> = (0..960).map(|k| m.pose(k as f32 * 0.1, 0.0, 0.0).0.x).collect();
+        assert!(xs.iter().all(|x| (-12.0..=0.0).contains(x)) && xs.windows(2).filter(|w| w[1] > w[0]).count() == 4, "it is seen to go back");
+        assert!(m.reach() > 12.0);
     }
 }

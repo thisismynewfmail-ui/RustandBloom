@@ -11,6 +11,7 @@
 //! a works has had it on the bench.
 
 pub mod basic;
+pub mod bench;
 pub mod book;
 pub mod code;
 pub mod fem;
@@ -21,6 +22,7 @@ pub mod misc;
 pub mod names;
 pub mod nan;
 pub mod shell;
+pub mod trade;
 pub mod visage;
 pub mod wig;
 
@@ -31,6 +33,9 @@ pub use book::{Gear, Model};
 use serde::{Deserialize, Serialize};
 
 pub type Id = u32;
+
+/// How old one is, for whatever asks: grown on the day it is switched on, and never any older.
+pub const GROWN: f32 = 30.0;
 
 /// The five trades of the works.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -683,7 +688,8 @@ impl Droid {
     }
     /// Only a head, or a head and a trunk: something to be carried.
     pub fn portable(&self) -> bool {
-        self.go() == Go::Not && self.mass() < 48.0
+        // (what one cannot lift one can still drag along by the collar; but nobody shifts the trunk of a crane)
+        self.go() == Go::Not && self.mass() < 110.0
     }
     pub fn mass(&self) -> f32 {
         self.all().map(|(_, l)| l.mass()).sum()
@@ -791,7 +797,7 @@ impl Droid {
         let h = self.head.model();
         let Some(t) = &self.torso else { return format!("only a {} head, {}", h.name, self.head.grade_name()) };
         let mut s = if t.same_make(&self.head) { format!("a {} {}", self.head.grade_name(), h.name) } else { format!("a {} head on a {} body", h.name, t.model().name) };
-        let odd: Vec<String> = Seat::LIMBS.into_iter().filter_map(|q| self.limb(q).filter(|l| !l.same_make(t)).map(|l| format!("a {} {}", l.model().name, if l.seat == q { q.name().to_string() } else { format!("{} where the {} should be", l.seat.name(), q.name()) }))).collect();
+        let odd: Vec<String> = Seat::LIMBS.into_iter().filter_map(|q| self.limb(q).filter(|l| !l.same_make(t) || l.seat != q).map(|l| format!("a {} {}", l.model().name, if l.seat == q { q.name().to_string() } else { format!("{} where the {} should be", l.seat.name(), q.name()) }))).collect();
         if !odd.is_empty() {
             s += &format!(", with {}", list(&odd));
         }
@@ -894,7 +900,10 @@ mod tests {
                 // and a head on any body
                 let mut h = one(a, &mut r);
                 h.take(Seat::Torso);
-                let body = one(b, &mut r).take(Seat::Torso).unwrap();
+                let mut body = one(b, &mut r).take(Seat::Torso).unwrap();
+                // (it was somebody else's)
+                body.limb.first = 78;
+                body.on.iter_mut().flatten().for_each(|l| l.first = 78);
                 h.fit(body, Seat::Torso).unwrap();
                 assert!(h.class() == a && h.go() != Go::Not, "{a:?} on {b:?}");
                 assert!(a == b && h.odd().strange < 0.8 || h.odd().strange > 0.6, "it knows whose body that is");

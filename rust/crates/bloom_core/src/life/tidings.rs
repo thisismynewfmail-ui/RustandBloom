@@ -242,7 +242,7 @@ impl Stage {
                 let known = self.called(a.id).1;
                 let name = if known { p.name() } else { p.stranger(&self.soc.clock).to_string() };
                 let foe = matches!(a.react, React::Fight { foe: PLAYER, .. } | React::Arrest { who: PLAYER, .. });
-                Some(Face { id: a.id, name, known, doing: self.doing(a.id), health: if p.alive() { (p.body.health() * 0.01).clamp(0.0, 1.0) } else { 0.0 }, foe, far: d })
+                Some(Face { id: a.id, name, known, doing: self.doing(a.id), health: if p.alive() { (p.health() * 0.01).clamp(0.0, 1.0) } else { 0.0 }, foe, far: d })
             })
             .collect();
         v.sort_by(|a, b| a.far.total_cmp(&b.far));
@@ -293,7 +293,7 @@ mod tests {
     fn a_blow_can_be_told() {
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
         st.say_blow(id, PLAYER, How::Edge, Part::Chest);
         st.say_blow(PLAYER, id, How::Blunt, Part::ThighL);
         st.say_blow(id, id + 1, How::Blunt, Part::ThighL);
@@ -307,7 +307,7 @@ mod tests {
     fn there_are_words_for_every_harm() {
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
         let what = st.soc.p(id).stranger(&c).to_string();
         for how in How::ALL {
             for (who, by) in [(id, PLAYER), (PLAYER, id), (PLAYER, PLAYER), (PLAYER, 0)] {
@@ -328,7 +328,7 @@ mod tests {
         use super::super::item::{Class, Piece, Stack};
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
-        let ids: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) && p.role != Role::Stock }).take(2).collect();
+        let ids: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock }).take(2).collect();
         for (k, id) in ids.iter().enumerate() {
             st.soc.p_mut(*id).fate.deathless = true;
             st.live.push(Some(Box::new(Live::new(*id, Vec3::new(3.0 + 0.5 * k as f32, 64.0, 5.0), 0.0, 1.7, 3))));
@@ -383,7 +383,7 @@ mod tests {
     fn a_face_has_a_name_once_one_knows_it() {
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
         st.you.pos = Vec3::new(3.0, 64.0, 2.0);
         st.live.push(Some(Box::new(Live::new(id, Vec3::new(3.0, 64.0, 5.0), 0.0, 1.7, 3))));
         st.at.insert(id, 0);

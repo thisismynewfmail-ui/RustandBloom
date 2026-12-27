@@ -64,9 +64,9 @@ impl Paper {
             p::LETTER | p::OLD_PAPERS => Paper::Letter,
             p::NEWSPAPER => Paper::News,
             p::DIARY => Paper::Diary,
-            p::SIGNPOST | p::ROAD_SIGN => Paper::Post,
+            p::SIGNPOST | p::ROAD_SIGN | p::HEAD_KIOSK => Paper::Post,
             p::HANG_SIGN | p::HOURS_CARD | p::DOOR_BOARD => Paper::Sign,
-            p::PRICE_SLATE | p::MENU_BOARD => Paper::Prices,
+            p::PRICE_SLATE | p::MENU_BOARD | p::WANTED_BOARD => Paper::Prices,
             p::TOMBSTONE => Paper::Stone,
             p::BLACKBOARD | p::WHITEBOARD => Paper::Board,
             p::DATA_SLATE => Paper::Slate,
@@ -229,7 +229,7 @@ impl Society {
     }
     /// Who sleeps under that roof.
     pub fn dwellers(&self, l: (u16, u16)) -> Vec<Id> {
-        self.towns.get(l.0 as usize).map_or(vec![], |t| t.folk.iter().copied().filter(|i| self.p(*i).home.is_some_and(|h| (h.town, h.lot) == l)).collect())
+        self.towns.get(l.0 as usize).map_or(vec![], |t| t.folk.iter().copied().filter(|i| !self.p(*i).made() && self.p(*i).home.is_some_and(|h| (h.town, h.lot) == l)).collect())
     }
 }
 
@@ -556,7 +556,7 @@ impl<'a> Desk<'a> {
         if let Some(l) = h.lore.legends_of(id).next() {
             v.push(format!("It is said, and I give it for what it is worth: {l}"));
         }
-        let n = self.s.towns[id as usize].folk.len();
+        let n = self.s.souls(id as usize);
         v.push(match q.ended { Some(y) => format!("Nobody has lived there since {y}."), None if n > 0 => format!("There are {n} people there as I write this. They were asked."), None => String::new() });
         v.retain(|x| !x.is_empty());
         (title.trim_end_matches('.').to_string(), v)
@@ -1187,9 +1187,10 @@ impl Stage {
                 let v = self.round_about(me, 9);
                 d.page(Paper::Book, if q.kind == p::GLOBE { "The globe" } else { "An atlas" }, format!("You put your finger on {}, and look what lies about it.\n\n{}\n\nSomebody has drawn small circles round eleven of the towns, in red. You cannot find what they have in common.", d.here(), v.join("\n")))
             }
-            p::SIGNPOST | p::ROAD_SIGN => {
+            p::WANTED_BOARD => super::fitter::wanted(&self.soc, q),
+            p::SIGNPOST | p::ROAD_SIGN | p::HEAD_KIOSK => {
                 let (here, round) = (self.soc.address(q.pos, 12.0), self.round_about(me, 4).join("\n"));
-                d.page(Paper::Post, "The signpost", if here.is_empty() { round } else { format!("You are {here}.\n\n{round}") })
+                d.page(Paper::Post, if q.kind == p::HEAD_KIOSK { "The map on the post" } else { "The signpost" }, if here.is_empty() { round } else { format!("You are {here}.\n\n{round}") })
             }
             p::OLD_PAPERS => d.old_papers(q.seed),
             p::DATA_SLATE => {
@@ -1341,7 +1342,7 @@ mod tests {
         let by = st.soc.p(g.by);
         assert!((3.0..12.0).contains(&by.age(&c)) && by.home.is_some_and(|h| (h.town, h.lot) == (kid.0.town, kid.0.lot)) && g.title.contains(&by.given), "{g:?}");
         // ---- somebody who is dead
-        let id = st.soc.towns[0].folk.iter().copied().find(|i| st.soc.p(*i).age(&c) > 30.0 && *i > PLAYER).expect("somebody");
+        let id = st.soc.towns[0].folk.iter().copied().find(|i| !st.soc.p(*i).made() && st.soc.p(*i).age(&c) > 30.0 && *i > PLAYER).expect("somebody");
         st.soc.die(id, "a fall from the church roof", 0);
         let q = &st.soc.land.history.places[st.soc.p(id).town as usize];
         let at = [q.x as f32, 70.0, q.z as f32];

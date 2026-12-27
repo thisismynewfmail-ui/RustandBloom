@@ -9,6 +9,7 @@
 //! After adding something: `cargo run -p bloom_core --example ledger`.
 
 use crate::body::wardrobe;
+use crate::droid::{book, Class};
 use crate::life::beast;
 use crate::life::item::{Skill, THINGS};
 use crate::life::mind::{Goal, SENSES};
@@ -31,6 +32,15 @@ pub fn tables() -> Vec<(&'static str, Vec<String>)> {
         ("gun_finishes", bloom_arms::finish::FINISHES.iter().map(|f| own(f.id)).collect()),
         ("gun_quirks", bloom_arms::quirk::QUIRKS.iter().map(|q| own(q.id)).collect()),
         ("gun_stories", bloom_arms::story::STORIES.iter().map(|s| own(s.name)).collect()),
+        // what an android is, by the place of its model in its class, of a coat of paint in the row of cans, and of a board in
+        // the rack
+        ("droid_basic", book::list(Class::Basic)),
+        ("droid_fem", book::list(Class::Fembot)),
+        ("droid_nan", book::list(Class::Nandroid)),
+        ("droid_labor", book::list(Class::Labor)),
+        ("droid_misc", book::list(Class::Misc)),
+        ("droid_sprays", book::SPRAYS.iter().map(|s| own(s.0)).collect()),
+        ("droid_genes", crate::genome::DROID.loci.iter().map(|l| own(l.gene)).collect()),
     ]
 }
 

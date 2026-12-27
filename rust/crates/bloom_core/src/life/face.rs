@@ -284,7 +284,7 @@ mod tests {
     fn two(adult: bool, f: impl Fn(&Person) -> bool) -> (Stage, Id) {
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) == adult && p.age(&c) > 9.0 && p.role != Role::Stock && f(p) }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) == adult && p.age(&c) > 9.0 && p.role != Role::Stock && f(p) }).expect("somebody");
         st.live.push(Some(Box::new(Live::new(id, Vec3::new(5.0, 64.0, 5.0), 0.0, 1.7, 3))));
         st.at.insert(id, 0);
         st.soc.live.insert(id);

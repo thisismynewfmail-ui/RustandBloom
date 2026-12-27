@@ -308,7 +308,8 @@ impl NpcRig {
     }
 
     /// An android out of the book, for the studio: `class`, `model`, `grade`, `seed`; what is not there (`lose=left_arm,right_leg`, and
-    /// `lose=torso` for only a head), and what is there instead (`mix=right_arm:labor:0`). What it is called, what it is, and how tall.
+    /// `lose=torso` for only a head), what is there instead (`mix=right_arm:labor:0`), and what it has on (`wear=nanuniform,lobecap`).
+    /// What it is called, what it is, and how tall.
     #[func]
     fn build_droid(&mut self, o: VarDictionary) -> VarDictionary {
         use bloom_core::droid::{code::Cast, form::Figure, founder, Class, Droid, Limb, Lump, Seat};
@@ -339,6 +340,11 @@ impl NpcRig {
         self.make = Some(bloom_core::anim::servo::Make::of(&d, &cast));
         let mut l = PersonLook::reference(d.model().build.person(cast.size));
         l.outfit = Default::default();
+        for g in st("wear").split(',').filter(|g| !g.is_empty()) {
+            // (`id` or `id:rrggbb`)
+            let (id, hue) = g.split_once(':').map_or((g, 0x2A2A30), |(a, h)| (a, u32::from_str_radix(h, 16).unwrap_or(0x2A2A30)));
+            l.outfit.put(wardrobe::Garment::named(id, hue, 0xE8E4DC, wardrobe::Pattern::Solid, 1));
+        }
         l.droid = Some(std::sync::Arc::new(Figure::of(&d, cast, 0.9)));
         self.set_look(l);
         vdict! { "name" => d.model().name, "about" => d.describe().as_str(), "tall" => d.tall() }

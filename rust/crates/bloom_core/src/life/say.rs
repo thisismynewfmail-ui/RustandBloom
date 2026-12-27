@@ -763,7 +763,7 @@ mod tests {
     use std::collections::{BTreeMap, HashSet};
 
     fn grown(s: &Society, n: usize, step: usize) -> Vec<Id> {
-        s.people.iter().skip(2).filter(|p| p.alive() && p.adult(&s.clock) && p.role != Role::Stock).step_by(step).take(n).map(|p| p.id).collect()
+        s.people.iter().skip(2).filter(|p| p.alive() && !p.made() && p.adult(&s.clock) && p.role != Role::Stock).step_by(step).take(n).map(|p| p.id).collect()
     }
     fn arm(s: &mut Society, id: Id, p: Piece) -> String {
         let q = s.p_mut(id);
@@ -826,7 +826,7 @@ mod tests {
         let mut s = world(5);
         let town = (0..s.towns.len()).max_by_key(|t| s.towns[*t].folk.len()).expect("a town");
         let c = s.clock;
-        let v: Vec<Id> = s.towns[town].folk.iter().copied().filter(|i| s.p(*i).adult(&c) && s.p(*i).role != Role::Stock).take(41).collect();
+        let v: Vec<Id> = s.towns[town].folk.iter().copied().filter(|i| !s.p(*i).made() && s.p(*i).adult(&c) && s.p(*i).role != Role::Stock).take(41).collect();
         let n = arm(&mut s, v[40], Piece::plain(Class::Rifle));
         let mut r = Rng::new(2);
         for k in [Say::Covered, Say::Nice, Say::Struck] {
@@ -904,7 +904,7 @@ mod tests {
     #[test]
     fn a_lamp_a_gun_a_revolver() {
         let s = world(5);
-        let of = |c: u8, role: Role| s.people.iter().skip(2).find(|p| p.alive() && p.adult(&s.clock) && p.culture == c && p.role == role).expect("one of those");
+        let of = |c: u8, role: Role| s.people.iter().skip(2).find(|p| p.alive() && !p.made() && p.adult(&s.clock) && p.culture == c && p.role == role).expect("one of those");
         let farmer = of(0, Role::Farmer);
         let guard = of(3, Role::Guard);
         let mut d = Dice::new(1);
@@ -929,7 +929,7 @@ mod tests {
         let now = s.clock.t;
         let mut r = Rng::new(9);
         let knows = ids.iter().copied().find(|i| s.p(*i).role == Role::Guard).expect("a guard");
-        let asks = s.people.iter().skip(2).find(|p| p.alive() && p.adult(&s.clock) && matches!(p.role, Role::Baker | Role::Farmer | Role::Tailor) && p.culture == 0 && p.know(&Piece::plain(Class::Carbine).facts()) < 0.5).expect("somebody who does not").id;
+        let asks = s.people.iter().skip(2).find(|p| p.alive() && !p.made() && p.adult(&s.clock) && matches!(p.role, Role::Baker | Role::Farmer | Role::Tailor) && p.culture == 0 && p.know(&Piece::plain(Class::Carbine).facts()) < 0.5).expect("somebody who does not").id;
         let p = Piece::plain(Class::Carbine);
         let n = arm(&mut s, knows, p);
         s.p_mut(knows).lore.learn(&p, 0.6);

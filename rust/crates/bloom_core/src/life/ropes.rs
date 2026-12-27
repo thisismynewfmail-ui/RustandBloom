@@ -248,7 +248,7 @@ pub mod tests {
     #[test]
     fn a_rope_holds_what_it_is_tied_to() {
         let mut st = Stage::new(world(5), floor());
-        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive()).expect("somebody");
+        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made()).expect("somebody");
         st.live.push(Some(Box::new(Live::new(id, Vec3::new(5.0, 64.0, 5.0), 0.0, 1.7, 3))));
         st.at.insert(id, 0);
         let knot = Vec3::new(5.0, 68.4, 5.0);

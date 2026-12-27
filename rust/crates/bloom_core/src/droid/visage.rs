@@ -47,7 +47,7 @@ pub fn paint(m: &Mask, st: &FaceState) -> Canvas {
         Class::Fembot => super::fem::face(m, st),
         Class::Nandroid => super::nan::face(m, st),
         Class::Labor => super::labor::face(m, st),
-        Class::Misc => super::misc::face(m, st),
+        Class::Misc => super::misc::mien(m, st),
     };
     if c.w != FACE || c.h != FACE {
         c = Canvas::filled(FACE, FACE, Rgb::BLACK);
@@ -162,7 +162,7 @@ pub fn wear(c: &mut Canvas, m: &Mask, st: &FaceState, porcelain: bool) {
                 let n = tile_value(s, x as f32 / 9.0, y as f32 / 8.0, 64);
                 let d = (0.02 * a * a + m.head.soil(Soil::Dirt) * 0.4).min(0.7);
                 if n < d {
-                    c.over(x, y, Rgb::hex(0x6A5A44), 0.10 + 0.05 * a);
+                    c.over(x, y, Rgb::hex(0x6A5A44), 0.08 + 0.02 * a);
                 }
                 let lane = (y - x / 3).div_euclid(4);
                 if (y - x / 3).rem_euclid(4) == 1 && hash01(s, &[lane as i64, x.div_euclid(9) as i64, 3]) < 0.018 * a {
@@ -171,6 +171,24 @@ pub fn wear(c: &mut Canvas, m: &Mask, st: &FaceState, porcelain: bool) {
                 let soot = m.head.soil(Soil::Soot);
                 if soot > 0.02 && tile_value(s ^ 9, x as f32 / 11.0, y as f32 / 12.0, 64) < 0.1 + 0.7 * soot {
                     c.over(x, y, Rgb::hex(0x17130F), 0.25 + 0.4 * soot);
+                }
+            }
+        }
+    }
+    // square blots, over everything that has been painted, the eyes too: one can still see what is under them, for a while
+    if a >= 0.55 {
+        let much = [0.0f32, 0.012, 0.10, 0.27, 0.62, 0.80];
+        let i = (a.floor() as usize).min(4);
+        let p = much[i] + (much[i + 1] - much[i]) * (a - i as f32);
+        for y in 1..FACE - 1 {
+            for x in 1..FACE - 1 {
+                let n = tile_value(s ^ 0xFA, x as f32 / 17.0, y as f32 / 15.0, 64);
+                for (w, h, k, share) in [(4, 3, 21i64, 0.42f32), (5, 4, 22, 0.42), (3, 2, 23, 0.26)] {
+                    if super::shell::brick(s, x, y, w, h, k) < (p * (0.3 + 1.4 * n)).min(0.95) * share {
+                        let t = super::shell::brick(s ^ 7, x, y, w, h, k);
+                        let d = (t * 2.6 + (a - 1.8) * 0.45).clamp(0.0, 3.4) as usize;
+                        c.over(x, y, Rgb::hex(super::shell::BARE[d]), (0.40 + 0.30 * t + 0.07 * a).min(0.90));
+                    }
                 }
             }
         }

@@ -204,6 +204,9 @@ struct Books {
     /// is every weapon in it one in particular?
     #[serde(default)]
     armed: bool,
+    /// are there androids where there ought to be?
+    #[serde(default)]
+    droids: bool,
     /// what of them the carters have about them
     #[serde(default)]
     pack: Vec<crate::life::item::Stack>,
@@ -290,12 +293,18 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
         p.at = a.pos.into();
         p.yaw = a.yaw;
     }
+    // (and whoever is being carried is wherever that has got to)
+    for i in 2..people.len() {
+        if let Some(at) = people[i].droid.as_ref().and_then(|d| d.berth.bearer()).and_then(|w| people.get(w as usize)).map(|w| w.at) {
+            people[i].at = at;
+        }
+    }
     // (and nobody is put away sitting in the road at forty)
     if let Some(at) = st.beside_you() {
         people[PLAYER as usize].at = at.into();
     }
     Copy_ {
-        card: Card { version: if s.land.map.old { 1 } else { VERSION }, name: name.into(), seed: s.seed, who: if me.alive() { me.name() } else { "nobody, yet".into() }, when: format!("{}, {}", s.clock.date(), s.clock.clock()), people: s.count(), lore },
+        card: Card { version: if s.land.map.old { 1 } else { VERSION }, name: name.into(), seed: s.seed, who: if me.alive() { me.name() } else { "nobody, yet".into() }, when: format!("{}, {}", s.clock.date(), s.clock.clock()), people: (0..s.towns.len()).map(|t| s.souls(t)).sum(), lore },
         history: s.land.history.clone(),
         people,
         lots: s.lots.iter().map(|(k, v)| (*k, v.clone())).collect(),
@@ -381,6 +390,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             ajar: s.ajar.iter().copied().collect(),
             mores: s.mores.clone(),
             armed: true,
+            droids: true,
             pack: s.pack.clone(),
             tales: s.tales.clone(),
             unsettled: s.unsettled.clone(),
@@ -561,7 +571,7 @@ impl Keeper {
         let card = self.card()?;
         let b: Books = self.read("society.json")?;
         let lots: Vec<((u16, u16), Firm)> = self.read("economy.json")?;
-        let lots: Lots = lots.into_iter().collect();
+        let mut lots: Lots = lots.into_iter().collect();
         let souls = self.souls()?;
         // person nought is nobody, and has no file
         let last = souls.last().map_or(0, |p| p.id);
@@ -584,6 +594,10 @@ impl Keeper {
         *land.gone.lock() = b.gone.into_iter().collect();
         *land.made_do.write() = b.made_do.into_iter().collect();
         *land.care.write() = b.care.into_iter().collect();
+        if !b.droids {
+            // a world from before anybody was made: they have been there all the time, and nobody thought to mention it
+            crate::life::made::populate(&land, &mut people, &mut lots, &b.clock, card.seed);
+        }
         let mut soc = Society::restore(land, b.clock, people, lots, card.seed, b.errands);
         soc.nets = b.nets;
         // (minds put away before there were as many senses, or as many things to want)
@@ -770,6 +784,25 @@ mod tests {
         let bill = 0x7A00_0002;
         assert!(crate::life::papers::hung(bill));
         st.store.col(3, -4).expect("there").write().props.push(crate::world::props::Prop { id: bill, kind: crate::world::props::p::BILL, pos: [101.5, 71.0, -91.5], yaw: 0.0, culture: 1, tier: 1, seed: 9, fill: 1.0, owner: 0 });
+        // an android that has been through something, one that is only a head by now and goes about in somebody's bag, and an arm
+        // in every sort of place an arm may be
+        let tin: Vec<_> = st.soc.people.iter().filter(|p| p.alive() && p.made() && !p.put()).map(|p| p.id).take(2).collect();
+        {
+            use crate::droid::{Berth, Change, Past, Seat};
+            use crate::life::item::Stack;
+            let t = st.soc.clock.t;
+            let mut hers = |s: Seat| { let d = st.soc.p_mut(tin[0]).droid.as_deref_mut().expect("made"); let l = d.take(s).expect("it was there"); d.remember(Past { when: t, what: Change::Lost, seat: Some(s), limb: Some(l.limb), by: 4000 }); Stack::part(l) };
+            let (arm, leg) = (hers(Seat::ArmL), hers(Seat::LegR));
+            st.refit(tin[0]);
+            st.drop_at(arm.clone(), Vec3::new(3.0, 70.0, 4.0), Vec3::ZERO);
+            assert!(st.soc.p_mut(4000).bag.add(leg).is_none() && st.chests.get_mut(&(1, 2, 3)).expect("there").add(arm).is_none());
+            let d = st.soc.p_mut(tin[1]).droid.as_deref_mut().expect("made");
+            let (body, head) = (d.take(Seat::Torso).expect("a body"), d.head);
+            let shop = *st.soc.lots.keys().min().expect("a lot");
+            st.soc.lots.get_mut(&shop).expect("there").stock.slots.push(Some(Stack::part(body)));
+            st.put_android(tin[1], Berth::Bagged(4000), Vec3::ZERO);
+            st.soc.p_mut(4000).bag.slots.push(Some(Stack::part(head.into())));
+        }
         let fleet = (st.soc.fleet.all.len(), st.soc.fleet.trips.len());
         assert!(fleet.0 > 500 && fleet.1 > 0);
         let t = std::time::Instant::now();
@@ -805,6 +838,12 @@ mod tests {
             assert_eq!((&a.given, &a.genome, a.born, a.ties.len(), &a.wear, a.memory.len()), (&b.given, &b.genome, b.born, b.ties.len(), &b.wear, b.memory.len()));
             assert_eq!(st.soc.errands[id as usize], s2.soc.errands[id as usize]);
         }
+        // ---- those who were made are what they were, down to whose arm that is; and one of them is where the bag is
+        assert!(st.soc.people.iter().zip(&s2.soc.people).all(|(a, b)| a.droid == b.droid && a.house == b.house && a.dream == b.dream));
+        let lumps = |s: &Stage| s.soc.people.iter().skip(1).flat_map(|p| p.bag.iter()).chain(s.things.iter().map(|t| &t.stack)).chain(s.chests.values().flat_map(|b| b.iter())).filter_map(|s| s.lump.as_deref().copied()).chain(s.soc.lots.values().flat_map(|f| f.stock.iter()).filter_map(|s| s.lump.as_deref().copied())).collect::<Vec<_>>();
+        assert!(lumps(&st).len() == 5 && lumps(&st).iter().filter(|l| l.limb.soul == tin[1]).count() == 1);
+        assert_eq!(lumps(&st), lumps(&s2));
+        assert!(s2.soc.p(tin[1]).put() && s2.soc.whereabouts(tin[1]) == s2.soc.whereabouts(4000) && s2.soc.p(tin[0]).droid.as_ref().is_some_and(|d| d.lacks().count() >= 2));
         assert_eq!(store.get(3 * 32 + 5, 70, -4 * 32 + 6), Some(crate::world::block::st(OAK, 3)));
         {
             let f = &s2.soc.fleet;
@@ -874,6 +913,39 @@ mod tests {
         assert_eq!(again[0].soc.tales.len(), bloom_arms::story::STORIES.len());
         let to = again[0].soc.clock.t + 600.0;
         assert!(again[0].soc.advance(to) > 300);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A world from before anybody was made. They have been there all the time, the same ones however often it is opened, and the
+    /// very ones a new world would have; and when it is put away again they are kept, and nobody makes any more.
+    #[test]
+    fn a_world_from_before_there_were_androids() {
+        use crate::life::folk;
+        let dir = std::env::temp_dir().join(format!("bloom-save-old-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let new = world(5);
+        let clock = Clock::new(crate::civ::history::NOW, 4);
+        let (people, lots) = folk::born(&new.land, &clock, 5, &|_, _| {});
+        let n = people.len();
+        let st = Stage::new(crate::life::society::Society::new(new.land.clone(), clock, people, lots, 5), Arc::default());
+        let mut c = copy(&st, "Oakacre", false);
+        c.books.droids = false;
+        let mut k = Keeper::new(&dir);
+        k.write(&c).expect("written");
+        let mut again = [0, 1].map(|_| Keeper::new(&dir).open(st.soc.land.clone(), Arc::default()).expect("an old world opens"));
+        let all = |s: &crate::life::society::Society| s.people[n..].iter().map(|p| (p.id, p.name(), p.role, p.post, p.home, p.droid.clone())).collect::<Vec<_>>();
+        assert!(all(&again[0].soc).len() > 150 && again[0].soc.people[n..].iter().all(|p| p.made() && p.alive()));
+        assert_eq!(all(&again[0].soc), all(&again[1].soc));
+        assert_eq!(all(&again[0].soc), all(&new));
+        for p in &again[0].soc.people[n..] {
+            assert!(again[0].soc.towns[p.town as usize].folk.contains(&p.id) && !p.haunts.is_empty() && again[0].soc.errands[p.id as usize].is_some(), "{} does not know where it is", p.name());
+        }
+        // and life goes on
+        let to = again[0].soc.clock.t + 300.0;
+        assert!(again[0].soc.advance(to) > 100);
+        k.write(&copy(&again[0], "Oakacre", false)).expect("written");
+        let last = Keeper::new(&dir).open(st.soc.land.clone(), Arc::default()).expect("opened");
+        assert_eq!(last.soc.people.iter().filter(|p| p.made()).count(), again[0].soc.people.iter().filter(|p| p.made()).count());
         let _ = fs::remove_dir_all(&dir);
     }
 }

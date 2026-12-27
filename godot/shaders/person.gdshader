@@ -57,6 +57,8 @@ void fragment() {
 	// one any texel beside an empty one may come out at the same value, and edges light up
 	float mark = textureLod(atlas, UV, 0.0).a;
 	float glow = step(0.9, mark) * step(mark, 0.985);
+	// and what is only lit from behind, as an android's eyes are: one sees it across a dark room, and hardly by day
+	glow += 0.20 * step(0.80, mark) * step(mark, 0.895);
 	vec3 a = n * n;
 	float face = a.x * 0.74 + a.z * 0.88 + a.y * (n.y > 0.0 ? 1.04 : 0.50);
 	EMISSION = c * light_round(cell_light, n, lamp_from.xyz, cloud) + c * glow * 2.6 + max(wash.rgb - 1.0, vec3(0.0)) * laid * (0.55 + 0.45 * face);

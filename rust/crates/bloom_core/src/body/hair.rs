@@ -141,7 +141,7 @@ fn head(_: Vec3) -> W {
 /// skull so closely that hair beneath it must lie flat.
 pub(crate) fn hidden(hat: Option<Form>) -> Option<(f32, f32, bool)> {
     Some(match hat? {
-        Form::Headset | Form::Crown => return None,
+        Form::Headset | Form::Crown | Form::Lobes | Form::Folded => return None,
         // sits on top, and tilts
         Form::Beret => (1.6, 0.0, false),
         // everything above the brim is inside the hat

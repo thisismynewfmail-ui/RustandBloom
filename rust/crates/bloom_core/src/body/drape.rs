@@ -28,11 +28,13 @@ pub struct Drape {
     /// how thick whatever is worn beneath it is, over the thighs and over the shins (texels of a
     /// body of the usual size)
     pub under: [f32; 2],
+    /// cut like a bell: out over the hips at once, and then nearly straight down
+    pub bell: bool,
 }
 
 impl Default for Drape {
     fn default() -> Self {
-        Drape { from: 14.0, len: 12.0, flare: 0.2, stiff: 0.4, under: [0.0; 2] }
+        Drape { from: 14.0, len: 12.0, flare: 0.2, stiff: 0.4, under: [0.0; 2], bell: false }
     }
 }
 
@@ -60,9 +62,9 @@ impl Drape {
             let Some(g) = worn(slot) else { continue };
             let q = g.def().cut;
             let d = if q.skirt > 0.0 {
-                Drape { from: q.hem.min(14.0), len: q.skirt, flare: q.flare, stiff: g.def().fabric.body(), under }
+                Drape { from: q.hem.min(14.0), len: q.skirt, flare: q.flare, stiff: g.def().fabric.body(), under, bell: q.extra.uniform() }
             } else if q.extra == Extra::Cape {
-                Drape { from: 13.0, len: ((s.torso(13.0).y - s.knee + 4.0 * s.s) / row(s)).max(6.0), flare: 0.3, stiff: g.def().fabric.body(), under }
+                Drape { from: 13.0, len: ((s.torso(13.0).y - s.knee + 4.0 * s.s) / row(s)).max(6.0), flare: 0.3, stiff: g.def().fabric.body(), under, bell: false }
             } else {
                 continue;
             };
@@ -74,7 +76,7 @@ impl Drape {
                     let from = a.from.min(d.from);
                     let low = foot(&a).min(foot(&d));
                     let long = if foot(&d) < foot(&a) { &d } else { &a };
-                    Drape { from, len: (s.torso(from).y - low) / row(s), flare: long.flare, stiff: a.stiff.max(d.stiff), under }
+                    Drape { from, len: (s.torso(from).y - low) / row(s), flare: long.flare, stiff: a.stiff.max(d.stiff), under, bell: long.bell }
                 }
             });
         }
@@ -106,9 +108,16 @@ impl Drape {
         let a = s.torso(self.from);
         // over the widest of the hips, and from there as it was cut
         let hips = s.torso(17.5);
-        let e = (r / 4.5).min(1.0);
-        let open = self.flare * r * 0.34 * k;
+        let e = (r / if self.bell { 6.6 } else { 4.5 }).min(1.0);
+        let e = if self.bell { e * (1.55 - 0.55 * e) } else { e };
+        let v = (r / self.len.max(1.0)).clamp(0.0, 1.0);
+        let open = self.flare * 0.34 * k * if self.bell { self.len * (1.0 - (1.0 - v).powf(1.7)) } else { r };
         let to = |a: f32, h: f32| a + (h.max(a) - a) * e + t + open + 0.45 * k * e;
+        if self.bell {
+            // (there is as much of it in front and behind as there is at the sides, once it is past the hips)
+            let deep = |a: f32, h: f32| to(a, h) + (to(a.max(0.1), hips.hw) - to(a, h)).max(0.0) * 0.62 * v.min(0.8) / 0.8;
+            return Ring { y: a.y - r * row(s), wide: to(a.hw, hips.hw), fore: deep(a.hf, hips.hf), back: deep(a.hb, hips.hb), round: 0.46 + 0.34 * (v / 0.6).min(1.0) };
+        }
         Ring {
             y: a.y - r * row(s),
             wide: to(a.hw, hips.hw),

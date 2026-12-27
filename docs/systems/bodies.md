@@ -2,7 +2,7 @@
 
 **Code:** `genome.rs`; `body/shape.rs` (proportions), `body/skeleton.rs`, `body/mesh.rs`, `body/build.rs` (putting it
 together), `body/paint.rs` and `body/tone.rs` (skin and cloth), `body/face.rs`, `body/hair.rs`, `body/wardrobe.rs`,
-`body/drape.rs` (the cut of what hangs from the hips: [cloth](cloth.md)),
+`body/drape.rs` (the cut of what hangs from the hips: [cloth](cloth.md)), `body/gown.rs` (uniforms that are more than one piece),
 `body/guise.rs` (player skins), `body/mod.rs`, `color.rs`.
 **Seen in the game:** any mirror, F2, F6. In the studio: `tools/shot.sh out.png -- mode=turn`, `crowd`, `ages`, `marks`.
 

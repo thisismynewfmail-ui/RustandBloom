@@ -186,6 +186,10 @@ impl Society {
     /// Old enough, awake enough and in one piece.
     pub fn fit_to_drive(&self, id: Id, make: Make) -> bool {
         let p = self.p(id);
+        if let Some(d) = &p.droid {
+            // (pedals, and a wheel)
+            return p.alive() && d.moves() && d.go() == crate::droid::Go::Walk && d.able().hands == 2;
+        }
         let age = p.age(&self.clock);
         let legs = p.body.legs();
         p.alive() && p.role != Role::Stock && legs[0].min(legs[1]) > 0.4 && age >= if make == Make::Bicycle { 8.0 } else { 12.0 } && p.body.health() > 45.0 && p.body.drunk < 0.35

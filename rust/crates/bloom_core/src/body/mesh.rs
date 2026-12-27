@@ -34,8 +34,6 @@ pub struct V {
 #[derive(Default, Clone)]
 pub struct Builder {
     pub v: Vec<V>,
-    /// The same, but cut and not cast: every face of these catches the light by itself.
-    pub hard: Vec<V>,
 }
 
 /// Finished, indexed surface.
@@ -159,8 +157,9 @@ impl Builder {
     pub fn cut(&mut self, c: Vec3, size: Vec3, rot: Quat, taper: Vec2, uv: Vec2, col: [u8; 4], w: &dyn Fn(Vec3) -> W) {
         self.block(c, size, rot, taper, uv, size.min(Vec3::splat(7.0)).into(), col, w);
     }
+    /// And with the size of the picture on it told apart from its own.
     #[allow(clippy::too_many_arguments)]
-    fn block(&mut self, c: Vec3, size: Vec3, rot: Quat, taper: Vec2, uv: Vec2, (sx, sy, sz): (f32, f32, f32), col: [u8; 4], w: &dyn Fn(Vec3) -> W) {
+    pub fn block(&mut self, c: Vec3, size: Vec3, rot: Quat, taper: Vec2, uv: Vec2, (sx, sy, sz): (f32, f32, f32), col: [u8; 4], w: &dyn Fn(Vec3) -> W) {
         let h = size * 0.5;
         let p = |x: f32, y: f32, z: f32| {
             let t = if y < 0.0 { taper } else { Vec2::ONE };
@@ -181,24 +180,53 @@ impl Builder {
         self.quad(mk(p(1., -1., -1.), 0., 0.), mk(p(1., -1., 1.), 0., sz), mk(p(-1., -1., 1.), sx, sz), mk(p(-1., -1., -1.), sx, 0.));
     }
 
+    /// Any solid that can be drawn as one eight-sided slice after another. Each of them, from the top down: how high it lies,
+    /// its half width, its half depth, and how far its middle is out of line. `ch` is what is cut off the corners, as a
+    /// share of the smaller half; `uv` the corner of a swatch eight texels square.
+    #[allow(clippy::too_many_arguments)]
+    pub fn slices(&mut self, c: Vec3, rot: Quat, p: &[[f32; 5]], ch: f32, uv: Vec2, col: [u8; 4], w: &dyn Fn(Vec3) -> W) {
+        let ring = |q: &[f32; 5]| -> [Vec3; 8] {
+            let [y, hx, hz, x, z] = *q;
+            let b = hx.min(hz) * ch;
+            [(hx - b, -hz), (hx, -hz + b), (hx, hz - b), (hx - b, hz), (-hx + b, hz), (-hx, hz - b), (-hx, -hz + b), (-hx + b, -hz)].map(|(px, pz)| c + rot * Vec3::new(x + px, y, z + pz))
+        };
+        // (the picture runs down it and up again, so that no slice shows where it was joined)
+        let fold = |v: f32| { let t = v.rem_euclid(13.6); if t > 6.8 { 13.6 - t } else { t } };
+        let mut gone = 0.0;
+        for i in 0..p.len() - 1 {
+            let (a, b) = (ring(&p[i]), ring(&p[i + 1]));
+            let step = (p[i][0] - p[i + 1][0]).abs().max(0.2);
+            for j in 0..8 {
+                let e = (j + 1) % 8;
+                let u = |j: usize| [0.5f32, 6.5][j % 2];
+                let m = |p: Vec3, j: usize, v: f32| V { p, uv: uv + Vec2::new(u(j), fold(v)), w: w(p), c: col };
+                self.quad(m(a[j], j, gone), m(a[e], e, gone), m(b[e], e, gone + step), m(b[j], j, gone + step));
+            }
+            gone += step;
+        }
+        for (r, up) in [(ring(&p[0]), true), (ring(&p[p.len() - 1]), false)] {
+            let c = r.iter().copied().sum::<Vec3>() / 8.0;
+            let m = |p: Vec3, x: f32| V { p, uv: uv + Vec2::new(x, 2.0), w: w(p), c: col };
+            for j in (0..8).step_by(2) {
+                let (a, b, e) = (r[j], r[j + 1], r[(j + 2) % 8]);
+                if up { self.quad(m(c, 3.0), m(e, 5.0), m(b, 3.0), m(a, 1.0)) } else { self.quad(m(c, 3.0), m(a, 1.0), m(b, 3.0), m(e, 5.0)) }
+            }
+        }
+    }
+
     /// Weld and compute normals. Faces meeting at more than `crease` degrees stay
     /// sharp. `scale` converts texels to metres, `tex` is the texture size.
     pub fn finish(&self, crease: f32, scale: f32, tex: Vec2) -> Surf {
         let cosc = crease.to_radians().cos();
         let q = |p: Vec3| ((p.x * 64.0).round() as i32, (p.y * 64.0).round() as i32, (p.z * 64.0).round() as i32);
-        let soft = self.v.len() / 4;
-        let nq = soft + self.hard.len() / 4;
-        let face = |f: usize| if f < soft { &self.v[f * 4..f * 4 + 4] } else { &self.hard[(f - soft) * 4..(f - soft) * 4 + 4] };
+        let nq = self.v.len() / 4;
         let mut fnrm = Vec::with_capacity(nq);
         let mut at: FxHashMap<(i32, i32, i32), Vec<u32>> = FxHashMap::default();
         for f in 0..nq {
-            let v = face(f);
+            let v = &self.v[f * 4..f * 4 + 4];
             // area-weighted normal, robust for triangles posing as quads
             let n = (v[2].p - v[0].p).cross(v[3].p - v[1].p);
             fnrm.push(n);
-            if f >= soft {
-                continue;
-            }
             for x in v {
                 let e = at.entry(q(x.p)).or_default();
                 if e.last() != Some(&(f as u32)) {
@@ -215,9 +243,9 @@ impl Builder {
             }
             let on = own.normalize();
             let mut ids = [0u32; 4];
-            for (k, x) in face(f).iter().enumerate() {
+            for (k, x) in self.v[f * 4..f * 4 + 4].iter().enumerate() {
                 let mut n = Vec3::ZERO;
-                for &g in if f < soft { at[&q(x.p)].as_slice() } else { &[] } {
+                for &g in &at[&q(x.p)] {
                     let m = fnrm[g as usize];
                     if m.length_squared() > 1e-10 && m.normalize().dot(on) > cosc {
                         n += m;

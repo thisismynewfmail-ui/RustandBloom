@@ -22,8 +22,8 @@ impl Society {
     pub fn homes_for_sale(&self, town: u16) -> Vec<(u16, f32)> {
         let t = &self.land.towns[town as usize];
         let mut lived = rustc_hash::FxHashSet::default();
-        for id in &self.towns[town as usize].folk {
-            if let Some(h) = self.p(*id).home {
+        for id in self.mortals(town as usize) {
+            if let Some(h) = self.p(id).home {
                 lived.insert(h.lot);
             }
         }
@@ -211,7 +211,8 @@ impl Society {
     /// Let the player take up a living person's life: their name, their debts, their
     /// marriage. The old self keeps its grave under a new number.
     pub fn inhabit(&mut self, id: Id) {
-        if id <= PLAYER || id as usize >= self.people.len() {
+        // (a life is taken up by somebody who had one. One cannot wake as something that is owned)
+        if id <= PLAYER || id as usize >= self.people.len() || self.people[id as usize].made() {
             return;
         }
         self.drop_errand(id);
@@ -246,7 +247,12 @@ impl Society {
             if let Some(w) = &mut p.lore.wish {
                 re(&mut w.whose);
             }
+            // whose they are, and whose arm that was
+            if let Some(d) = &mut p.droid {
+                d.rename(re);
+            }
         }
+        self.rename_lumps(re);
         self.unsettled.iter_mut().for_each(|u| { re(&mut u.0); re(&mut u.1) });
         for f in self.lots.values_mut() {
             re(&mut f.owner);
@@ -437,11 +443,11 @@ mod tests {
         assert_eq!(s.mend_places(), 0, "a new world needs no mending");
         let land = s.land.clone();
         let spots = |h: &Post| &land.towns[h.town as usize].lots[h.lot as usize].spots;
-        let sleeper = (20..9000).find(|i| s.p(*i).alive() && s.p(*i).home.is_some_and(|h| h.spot != u16::MAX && spots(&h).iter().any(|s| s.what == SpotKind::Seat))).expect("somebody with a chair at home");
+        let sleeper = (20..9000).find(|i| s.p(*i).alive() && !s.p(*i).made() && s.p(*i).home.is_some_and(|h| h.spot != u16::MAX && spots(&h).iter().any(|s| s.what == SpotKind::Seat))).expect("somebody with a chair at home");
         let h = s.p(sleeper).home.expect("a home");
         let chair = spots(&h).iter().position(|s| s.what == SpotKind::Seat).expect("a chair") as u16;
         s.p_mut(sleeper).home = Some(Post { spot: chair, ..h });
-        let baker = (20..9000).find(|i| s.p(*i).alive() && s.p(*i).role == Role::Baker && s.p(*i).post.is_some_and(|h| h.spot != u16::MAX && spots(&h).iter().any(|s| s.what == SpotKind::Seat))).expect("a baker");
+        let baker = (20..9000).find(|i| s.p(*i).alive() && !s.p(*i).made() && s.p(*i).role == Role::Baker && s.p(*i).post.is_some_and(|h| h.spot != u16::MAX && spots(&h).iter().any(|s| s.what == SpotKind::Seat))).expect("a baker");
         let q = s.p(baker).post.expect("a bench");
         let seat = spots(&q).iter().position(|s| s.what == SpotKind::Seat).expect("a seat") as u16;
         s.p_mut(baker).post = Some(Post { spot: seat, ..q });

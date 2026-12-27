@@ -465,7 +465,7 @@ mod tests {
     use super::*;
 
     fn grown(s: &Society, n: usize) -> Vec<Id> {
-        s.people.iter().skip(2).filter(|p| p.alive() && p.adult(&s.clock) && p.role != Role::Stock && !p.role.armed()).step_by(7).take(n).map(|p| p.id).collect()
+        s.people.iter().skip(2).filter(|p| p.alive() && !p.made() && p.adult(&s.clock) && p.role != Role::Stock && !p.role.armed()).step_by(7).take(n).map(|p| p.id).collect()
     }
 
     /// Whoever has been shocked dreams of it, loses sleep by it, and gets over it in company; whoever has nobody does
@@ -547,7 +547,7 @@ mod tests {
     fn they_are_seen_to_be_afraid() {
         let mut st = Stage::new(world(5), super::super::ropes::tests::floor());
         let c = st.soc.clock;
-        let two: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) && p.body.gait() > 0.9 && !p.role.armed() && p.role != Role::Stock }).take(2).collect();
+        let two: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.body.gait() > 0.9 && !p.role.armed() && p.role != Role::Stock }).take(2).collect();
         let (a, b) = (two[0], two[1]);
         st.you.pos = Vec3::new(5.0, 64.0, 60.0);
         for _ in 0..2 {

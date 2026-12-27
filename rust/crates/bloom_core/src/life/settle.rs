@@ -75,7 +75,7 @@ impl Society {
             }
             jobs += (l.arch().cat != Cat::Home && self.lots.get(&k).is_none_or(|f| f.staff.is_empty()) && l.spots.iter().any(|s| matches!(s.what, SpotKind::Bench(b) if super::folk::role_at(b, l.order.arch) != Role::None))) as i32;
         }
-        let housed = self.towns[ti].folk.iter().filter(|i| self.p(**i).home.is_some_and(|h| arch::kin(self.drawn((h.town, h.lot))) != CAMP)).count() as i32;
+        let housed = self.mortals(ti).filter(|i| self.p(*i).home.is_some_and(|h| arch::kin(self.drawn((h.town, h.lot))) != CAMP)).count() as i32;
         (beds - housed, jobs)
     }
 
@@ -123,7 +123,7 @@ impl Society {
             }
             let id = 2 + self.rng.below(alive.saturating_sub(2).max(1)) as Id;
             let p = self.p(id);
-            if !p.alive() || !p.adult(&clock) || p.age(&clock) > 62.0 || self.live.contains(&id) || p.town as usize >= self.towns.len() || matches!(p.role, Role::Stock | Role::Ruler | Role::Mayor | Role::Captain) || p.follows != 0 || p.plight.is_some() || self.is_away(id) || self.trek_of(id).is_some() {
+            if !p.alive() || p.made() || !p.adult(&clock) || p.age(&clock) > 62.0 || self.live.contains(&id) || p.town as usize >= self.towns.len() || matches!(p.role, Role::Stock | Role::Ruler | Role::Mayor | Role::Captain) || p.follows != 0 || p.plight.is_some() || self.is_away(id) || self.trek_of(id).is_some() {
                 continue;
             }
             let (ti, c) = (p.town as usize, p.culture);
@@ -223,6 +223,7 @@ impl Society {
             let place = self.land.history.places[to as usize].name.clone();
             self.set(id, Errand { goal: Goal::Rest, lot, spot: u16::MAX, with: if id == head { who.get(1).copied().unwrap_or(0) } else { head }, set_out: now, arrive, until: arrive + 1.5 * HOUR, from: at, to: dest, why: format!("they live in {place} now"), task: 0, haste: false });
         }
+        self.goes_along(who);
         let (a, b) = (self.land.history.places[from as usize].name.clone(), self.land.history.places[to as usize].name.clone());
         // they leave a word on the door
         if let Some(h) = left.filter(|h| h.0 == from) {
@@ -267,7 +268,7 @@ impl Society {
         for _ in 0..7 {
             let ti = self.rng.below(n);
             let t = &self.land.towns[ti];
-            let folk = self.towns[ti].folk.len();
+            let folk = self.souls(ti);
             if t.culture >= HUSK || self.land.history.places[ti].kept() || folk < 22 || self.towns[ti].treasury < 220.0 {
                 continue;
             }
@@ -311,7 +312,7 @@ impl Society {
     pub fn set_forth(&mut self, ti: usize) -> bool {
         let clock = self.clock;
         let Some((at, why)) = self.somewhere(ti) else { return false };
-        let folk = self.towns[ti].folk.clone();
+        let folk: Vec<Id> = self.mortals(ti).collect();
         let fit = |s: &Society, i: Id| { let p = s.p(i); i > PLAYER && p.adult(&clock) && p.age(&clock) < 55.0 && !s.live.contains(&i) && p.follows == 0 && p.plight.is_none() && !matches!(p.role, Role::Ruler | Role::Mayor | Role::Stock) && !s.is_away(i) && s.trek_of(i).is_none() };
         // (nobody leaves a husband behind who is somewhere in the hills with a notebook)
         let whole = |s: &Society, i: Id| s.household(i).iter().all(|q| s.trek_of(*q).is_none() && !s.is_away(*q));
@@ -509,7 +510,7 @@ impl Society {
             self.think_of_a_road(ti);
         }
         let clock = self.clock;
-        let gang = self.towns[ti].folk.iter().filter(|i| { let p = self.p(**i); p.adult(&clock) && matches!(p.role, Role::Labourer | Role::Builder | Role::Miner | Role::Mason) && p.body.gait() > 0.6 }).count() as f32;
+        let gang = self.towns[ti].folk.iter().filter(|i| { let p = self.p(**i); p.adult(&clock) && matches!(p.role, Role::Labourer | Role::Builder | Role::Miner | Role::Mason) && p.gait() > 0.6 }).count() as f32;
         let purse = self.towns[ti].treasury;
         let Some(mut w) = self.towns[ti].road.take() else { return };
         // (a hamlet's whole strength, or a few of a town's)

@@ -150,6 +150,8 @@ pub struct Shape {
     pub head_w: f32,
     pub head_d: f32,
     pub shoulder_x: f32,
+    /// how far under the top of the torso an arm is hung, in thicknesses
+    pub yoke: f32,
     pub hip_x: f32,
     pub elbow: f32,
     pub wrist: f32,
@@ -248,10 +250,12 @@ impl Shape {
         let head_frac = 0.238 + 0.100 * youth + if p.male && adult { -0.006 } else { 0.0 };
         let head_h = (h * head_frac).clamp(7.5, 14.4);
         let chin = h - head_h;
-        let shoulder = chin - 0.70 * (h / 53.0);
+        // (a grown woman's head is carried a little clear of her shoulders)
+        let woman = adult && !p.male;
+        let shoulder = chin - if woman { 1.25 } else { 0.70 } * (h / 53.0);
         // Measured off the reference: belt 6.5/24 of the way from shoulder to floor,
         // hips fullest at 10/24, knees at 16/24.
-        let leg_share = if p.male && adult { 0.478 } else { 0.466 } + 0.012 * p.limb.clamp(-2.0, 2.0) - 0.050 * youth;
+        let leg_share = if p.male && adult { 0.478 } else if woman { 0.472 } else { 0.466 } + 0.012 * p.limb.clamp(-2.0, 2.0) - 0.050 * youth;
         let hip = h * leg_share;
         let crotch = hip - 1.5 * (h / 53.0);
         let ankle = 2.9 * s.min(h / 44.0);
@@ -289,7 +293,7 @@ impl Shape {
             }
         } else {
             let low = 0.6 + 0.8 * p.fat_low;
-            hw = [3.9, 4.6, 4.75, 4.75, 4.65, 4.4, 4.2, 5.25, 6.55, 6.7, 6.68];
+            hw = [3.7, 4.55, 4.78, 4.78, 4.62, 4.30, 4.00, 5.05, 6.36, 6.50, 6.44];
             hf = [2.0, 2.5, 2.8, 2.9, 2.85, 2.6, 2.5, 2.85, 3.25, 3.3, 3.1];
             hb = [2.2, 2.6, 2.7, 2.6, 2.5, 2.35, 2.45, 3.25, 4.35, 4.45, 4.2];
             let bust = (1.85 + 0.50 * p.bust + fat(2.2)).clamp(0.35, 3.6);
@@ -327,9 +331,11 @@ impl Shape {
             lf = [3.0, 3.2, 3.25, 3.05, 2.85, 2.7, 2.6, 2.4, 2.3, 2.3];
             lb = [3.1, 3.1, 3.0, 2.75, 2.55, 2.75, 3.05, 2.5, 2.3, 2.3];
         } else {
-            lw = [3.18, 3.28, 3.26, 2.92, 2.52, 2.50, 2.58, 2.36, 2.22, 2.22];
-            lf = [3.1, 3.3, 3.3, 3.0, 2.75, 2.6, 2.48, 2.35, 2.3, 2.3];
-            lb = [4.25, 4.2, 3.7, 3.0, 2.55, 2.7, 2.95, 2.55, 2.3, 2.3];
+            // drawn after the same mould as the made ones (`droid::book::DOLL`), only softer: full above, fine at the knee
+            // and at the ankle, and with a calf between the two
+            lw = [2.98, 3.08, 3.02, 2.62, 2.20, 2.16, 2.36, 2.04, 1.84, 1.84];
+            lf = [3.0, 3.12, 3.06, 2.70, 2.36, 2.20, 2.10, 1.98, 1.94, 1.98];
+            lb = [4.10, 4.02, 3.50, 2.74, 2.24, 2.42, 2.78, 2.28, 1.98, 2.00];
         }
         for i in 0..10 {
             let th = 1.0 - smooth(8.0, 14.0, lr[i]);
@@ -344,7 +350,7 @@ impl Shape {
         let x0 = (hip_hw - top_w - 0.05).max(top_w * 0.72);
         // Keep the inner faces a hair apart so the legs read as two columns with no
         // daylight between them; wide stances come from the pose, not the build.
-        let gap = if adult && !p.male { [0.0, 0.0, 0.06, 0.12, 0.18, 0.2, 0.2, 0.26, 0.32, 0.32] } else { [0.0, 0.0, 0.15, 0.3, 0.4, 0.45, 0.45, 0.5, 0.55, 0.55] };
+        let gap = if woman { [0.0, 0.02, 0.10, 0.30, 0.52, 0.58, 0.46, 0.62, 0.76, 0.76] } else { [0.0, 0.0, 0.15, 0.3, 0.4, 0.45, 0.45, 0.5, 0.55, 0.55] };
         let mut lx = [0.0f32; 10];
         for i in 0..10 {
             let close = lw[i] * k + gap[i] * k;
@@ -365,8 +371,12 @@ impl Shape {
             BodyForm::Broad => 1.22,
         } * if p.male && adult { 1.12 } else { 1.0 };
         let ar = [0.0, 1.0, 3.0, 6.0, 9.5, 11.0, 14.0, 17.5, 20.0];
-        let mut aw = [1.35, 1.48, 1.50, 1.46, 1.42, 1.42, 1.40, 1.36, 1.34];
-        let mut ad = [1.6, 1.80, 1.84, 1.80, 1.74, 1.74, 1.70, 1.64, 1.62];
+        // (and a woman's are finer toward the wrist)
+        let (mut aw, mut ad) = if woman {
+            ([1.30, 1.42, 1.43, 1.36, 1.27, 1.26, 1.22, 1.12, 1.05], [1.50, 1.68, 1.70, 1.62, 1.50, 1.48, 1.42, 1.30, 1.22])
+        } else {
+            ([1.35, 1.48, 1.50, 1.46, 1.42, 1.42, 1.40, 1.36, 1.34], [1.6, 1.80, 1.84, 1.80, 1.74, 1.74, 1.70, 1.64, 1.62])
+        };
         for i in 0..9 {
             let up = 1.0 - smooth(7.0, 14.0, ar[i]);
             aw[i] = aw[i] * form + fat(1.1) * (0.4 + 0.6 * up) + dm * (0.35 + 0.75 * up);
@@ -400,13 +410,14 @@ impl Shape {
             head_w: head_h * (1.0 + 0.012 * p.face.clamp(-2.0, 2.0) * -1.0) + fat(0.8),
             head_d: head_h * 1.0,
             shoulder_x,
+            yoke: 1.3,
             hip_x: x0,
             elbow,
             wrist,
             hand_len,
             foot_len: h * 0.136,
-            foot_w: 4.35 * k * if p.male { 1.1 } else { 1.0 },
-            neck_r: (if p.male && adult { 2.75 } else { 2.25 } + 0.5 * dm + fat(0.6)) * k,
+            foot_w: if woman { 3.95 } else { 4.35 } * k * if p.male { 1.1 } else { 1.0 },
+            neck_r: (if p.male && adult { 2.75 } else if woman { 2.15 } else { 2.25 } + 0.5 * dm + fat(0.6)) * k,
             jaw: (0.5 + 0.18 * p.jaw + if p.male && adult { 0.28 } else { 0.0 }).clamp(0.0, 1.0),
             stoop: 0.30 * smooth(62.0, 92.0, c.age),
             drape: None,
@@ -418,13 +429,13 @@ impl Shape {
     }
 
     pub fn shoulder_y(&self) -> f32 {
-        self.shoulder - 1.3 * self.s
+        self.shoulder - self.yoke * self.s
     }
 
     pub fn arm_at(&self, side: f32) -> ArmAt {
         match &self.odd {
             Some(o) => o.arm[hand(side)].0,
-            None => ArmAt { s: self.s, x: self.shoulder_x, top: self.shoulder - 0.15 * self.s, joint: self.shoulder_y(), elbow: self.elbow, wrist: self.wrist, hand_len: self.hand_len },
+            None => ArmAt { s: self.s, x: self.shoulder_x, top: self.shoulder_y() + 1.15 * self.s, joint: self.shoulder_y(), elbow: self.elbow, wrist: self.wrist, hand_len: self.hand_len },
         }
     }
     pub fn leg_at(&self, side: f32) -> LegAt {
@@ -455,9 +466,9 @@ impl Shape {
             let q = a.arm_at(side(i));
             let (curves, wide) = match &a.odd { Some(o) => (o.arm[i].1.clone(), o.arm[i].1[0].at(1.5)), None => (a.arm.clone(), a.arm[0].at(1.5)) };
             // it hangs off this torso, not the one it was made for
-            let joint = s.shoulder - 1.3 * torso.s;
+            let joint = s.shoulder - torso.yoke * torso.s;
             let d = joint - q.joint;
-            (ArmAt { x: torso.torso[0].at(1.6) + wide - 0.25 * q.s.min(torso.s), top: q.top + d, joint, elbow: q.elbow + d, wrist: q.wrist + d, ..q }, curves)
+            (ArmAt { x: torso.shoulder_x - torso.arm[0].at(1.5) + wide, top: q.top + d, joint, elbow: q.elbow + d, wrist: q.wrist + d, ..q }, curves)
         });
         let leg = [0, 1].map(|i| {
             let l = legs[i].or(legs[1 - i]).unwrap_or(torso);
@@ -497,6 +508,20 @@ impl Shape {
         self.torso.iter_mut().for_each(|c| k(c, torso));
         self.arm.iter_mut().for_each(|c| k(c, arm));
         self.leg.iter_mut().take(3).for_each(|c| k(c, leg));
+        self
+    }
+    /// Take a mould instead of an ordinary body's outline: cross-sections drawn by hand, row by row, in texels of a body
+    /// fifty-three high. Torso: row, half width, front, back. Arm: row, half width, half depth. Leg: row, half width, front,
+    /// back, and how far out it stands. The heights of the joints stay what they are.
+    pub fn moulded(mut self, torso: &[[f32; 4]], arm: &[[f32; 3]], leg: &[[f32; 5]]) -> Shape {
+        fn cut<const N: usize>(p: &[[f32; N]], i: usize, k: f32) -> Curve {
+            Curve::new(&p.iter().map(|v| v[0]).collect::<Vec<_>>(), &p.iter().map(|v| v[i] * k).collect::<Vec<_>>())
+        }
+        let k = self.s;
+        self.torso = [cut(torso, 1, k), cut(torso, 2, k), cut(torso, 3, k)];
+        self.arm = [cut(arm, 1, k), cut(arm, 2, k)];
+        self.leg = [cut(leg, 1, k), cut(leg, 2, k), cut(leg, 3, k), cut(leg, 4, k)];
+        self.hip_x = self.leg[3].at(0.0);
         self
     }
     /// Draw a part of the torso in or let it out: `f` is told the row, and gives what to multiply width, front and back by.
@@ -664,7 +689,8 @@ impl Shape {
             + 2.0 * sum(&|r| self.arm(1.0, r), ARM_ROWS)
             // the stylised head is larger than life; count a realistic one
             + self.head_h.powi(3) * 0.22;
-        v / PX.powi(3) * 1010.0 * 0.62
+        // (women are drawn a little finer than they are)
+        v / PX.powi(3) * 1010.0 * if self.adult && !self.male { 0.69 } else { 0.62 }
     }
 }
 

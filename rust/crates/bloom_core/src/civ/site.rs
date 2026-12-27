@@ -49,7 +49,7 @@ impl Planner<'_> {
             let mut dice = Rng::new(self.s.seed).fork(q.name);
             let (from, per) = own.want;
             // a capital has one of each; elsewhere a place is known for some of them and not for others
-            let n = if people >= from && (capital || dice.chance(0.62)) { (1 + (people - from) / per.max(1)).min(4) } else { capital as u32 };
+            let n = if people >= from && (capital || super::lately::due(c, a) || dice.chance(0.62)) { (1 + (people - from) / per.max(1)).min(4) } else { capital as u32 };
             for _ in 0..n {
                 match own.site {
                     Site::Centre | Site::Crown => rows.push((a, 0)),
@@ -168,7 +168,11 @@ impl Planner<'_> {
     /// Room for something huge away from the square. The streets that ran through there stop at a new
     /// road round the edge of it.
     pub(super) fn precinct(&mut self, a: u16) -> bool {
-        let o = self.order(a, 4.0);
+        self.apart(a, 4.0)
+    }
+    /// The same, for as much as somebody means to spend on it.
+    pub(super) fn apart(&mut self, a: u16, tier: f32) -> bool {
+        let o = self.order(a, tier);
         let (w, d) = plan::footprint(&o);
         let (cx, cz, rad) = (self.s.x, self.s.z, self.t.radius);
         const PAD: i32 = 5;
