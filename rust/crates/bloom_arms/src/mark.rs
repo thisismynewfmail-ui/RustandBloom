@@ -88,6 +88,17 @@ fn hidden(b: &Bench, p: Vec3, n: Vec3) -> bool {
         b.lumps.iter().any(|l| (l.lo + 0.05).cmple(q).all() && (l.hi - 0.05).cmpge(q).all())
     })
 }
+/// Where one block stands on another, all that can be seen of the lower one's top is a rim as thin as a hair; and since a top
+/// is what the light falls on, that is a bright dotted line round everything. So it is dark there, as it is wherever two things meet.
+pub fn seat(b: &mut Bench) {
+    let lies = lies(b);
+    for (i, l) in lies.iter().enumerate() {
+        let Some(l) = l.as_ref().filter(|l| !l.thin && l.n.y > 0.9 && b.tiles[i].way == Facing::Top) else { continue };
+        let (w, h) = (b.tiles[i].w, b.tiles[i].h);
+        let under: Vec<(i32, i32)> = (0..w * h).map(|q| (q % w, q / w)).filter(|(u, v)| hidden(b, l.at + l.along * (*u as f32 + 0.5) + l.down * (*v as f32 + 0.5), l.n)).collect();
+        under.iter().for_each(|(u, v)| b.tiles[i].lift(*u, *v, -2));
+    }
+}
 /// Where on a painting there are so many squares together that are still the material's own, as near to its middle as may be.
 fn room(b: &Bench, i: usize, l: &Lie, w: i32, h: i32) -> Option<(i32, i32)> {
     let t = &b.tiles[i];

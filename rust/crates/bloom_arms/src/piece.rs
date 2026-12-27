@@ -229,6 +229,7 @@ impl Piece {
     /// have done to its edges.
     fn dress(&self, b: &mut Bench) {
         let (coat, look, g) = (crate::coats::of(self.maker), b.look, self.grade.min(5) as usize);
+        crate::mark::seat(b);
         let mut d = self.dice("skin");
         let mut skins = look.skin;
         // (what people tell each other about looks as they tell it: nothing is laid over that)
