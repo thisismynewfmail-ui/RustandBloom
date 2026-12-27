@@ -348,8 +348,10 @@ mod tests {
         // ---- the others are who they were
         let clock = Clock::new(NOW, 4);
         let (with, lots) = folk::populate(&s.land, &clock, 5, &|_, _| {});
-        let (first, last) = (with.iter().position(|p| p.perch.is_some()).expect("some"), with.iter().rposition(|p| p.perch.is_some()).expect("some"));
-        assert!(with[first..=last].iter().all(|p| p.perch.is_some()), "they come after everybody else");
+        // (whoever stands in a window with a ticket on has been stood there by somebody as well)
+        let put = |p: &Person| p.perch.is_some() && p.droid.as_ref().is_some_and(|d| d.price.is_none());
+        let (first, last) = (with.iter().position(put).expect("some"), with.iter().rposition(put).expect("some"));
+        assert!(with[first..=last].iter().all(put), "they come after everybody else");
         // (and after them nobody but whoever stands in a window with a ticket on: `bay::open_houses`)
         assert!(with[last + 1..].iter().all(|p| p.droid.as_ref().is_some_and(|d| d.price.is_some())));
         let mut again = with[..first].to_vec();

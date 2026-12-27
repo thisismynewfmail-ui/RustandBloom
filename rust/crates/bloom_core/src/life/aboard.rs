@@ -278,6 +278,26 @@ mod tests {
         }
     }
 
+    /// Thrown into the back of a cart from where one stands it is on the cart, and in a place of its own there.
+    #[test]
+    fn what_is_thrown_into_the_back_is_on_the_cart() {
+        let mut st = room();
+        let v = cart(&mut st, Make::Wain, Vec3::new(7.0, 64.0, 5.5), 0.0);
+        let id = head(&mut st, Class::Basic, Vec3::new(5.5, 64.0, 4.5));
+        st.lift(PLAYER, id).expect("up");
+        let (eye, to, t) = (st.you.eye - Vec3::Y * 0.22, Vec3::new(7.0, 64.95, 6.3), 0.6);
+        // (it leaves the hands at arm's length, whichever way one throws)
+        let (mut from, mut vel) = (eye, Vec3::ZERO);
+        for _ in 0..4 {
+            vel = (to - from) / t + Vec3::Y * 0.5 * 9.81 * t;
+            from = eye + vel.normalize() * 0.55;
+        }
+        st.hurl(PLAYER, id, vel).expect("over the side");
+        go_on(&mut st, 2.0);
+        assert!(matches!(st.soc.p(id).droid.as_ref().expect("made").berth, Berth::Rig(q, _) if q == v), "it is at {}", st.get(id).expect("there").pos);
+        assert_eq!(st.whoever_is_aboard(v).len(), 1);
+    }
+
     /// There is only so much room on a cart. Whoever sits down where a head is puts it in the back; and when the cart is gone, whoever
     /// was on it is in the road.
     #[test]

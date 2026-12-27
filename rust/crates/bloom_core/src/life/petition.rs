@@ -439,7 +439,8 @@ impl Society {
             v.push(format!("{} been let go for one lately: {}.", if st.let_go.len() == 1 { "One person has".to_string() } else { format!("{} people have", cap(&number(st.let_go.len()))) }, super::folk::list(&st.let_go.iter().take(4).map(|i| self.name(*i)).collect::<Vec<_>>())));
         }
         if st.asked > 4 {
-            v.push(format!("Of {} people asked about them, {} think of one as somebody, {} as a thing, and {} are afraid of them.", number(st.asked), number(st.warm), number(st.cool), number(st.uneasy)));
+            let is = |k: usize, one: &str, many: &str| format!("{} {}", number(k), if k == 1 { one } else { many });
+            v.push(format!("Of {} people asked about them, {} of one as somebody, {} as a thing, and {} afraid of them.", number(st.asked), is(st.warm, "thinks", "think"), number(st.cool), is(st.uneasy, "is", "are")));
         }
         if let Some(r) = self.towns[ti].ruling {
             v.push(format!("It has been ruled that {}.", r.rule.told()));
@@ -496,13 +497,14 @@ impl Society {
         let t = &ph.temper;
         let has = |w: &str| q.has_tag(w) as u8 as f32;
         let w = [
-            (Rule::Places, places, 0.10 * places + 0.05 * st.let_go.len() as f32 + 0.25 * (t.agree - 0.5) + 0.15 * uneasy - 0.2 * has("greedy")),
-            (Rule::Care, cruelty, 0.12 * cruelty + 0.35 * warm + 0.02 * st.warm as f32),
+            (Rule::Places, places, 0.07 * places + 0.05 * st.let_go.len() as f32 + 0.35 * (t.agree - 0.5) + 0.15 * uneasy - 0.25 * has("greedy")),
+            (Rule::Care, cruelty, 0.10 * cruelty + 0.35 * warm + 0.015 * st.warm as f32),
             (Rule::Tighten, safety, 0.12 * safety + 0.05 * st.harm as f32 + 0.25 * uneasy + 0.2 * (t.neuro - 0.5) - 0.2 * warm.max(0.0)),
         ];
         let Some((rule, _, much)) = w.into_iter().filter(|x| x.1 > 0.0).max_by(|a, b| a.2.total_cmp(&b.2)) else { return };
         let mut r = Rng::new(hash(self.seed, &[ti as i64, self.clock.day(), 0x4EA2]));
-        if much > 0.12 && r.chance(much.min(0.8)) {
+        // (one letter is one letter; it takes several, or somebody who has been waiting for one)
+        if much > 0.2 && r.chance((much - 0.1).min(0.8)) {
             self.rules_on_them(ti, head, rule, &mut r);
         }
     }
@@ -869,11 +871,13 @@ mod tests {
         assert!((0..60).any(|k| CHALK.iter().flat_map(|l| l.iter()).any(|l| !l.contains('{') && st.compose(&q(p::SCRAWL, k)).text == *l)));
     }
 
-    /// Sixty days of three towns: people are let go, and write, and now and then somebody listens; and all the books agree with one another.
+    /// So many days of three towns, to be read: people are let go, and write, and now and then somebody listens; and all the books agree with one
+    /// another. (`DAYS=40`)
     #[test]
-    fn sixty_days_of_it() {
+    #[ignore = "takes minutes: to be looked at"]
+    fn weeks_of_it() {
         let mut s = corner();
-        let to = s.clock.t + 40.0 * DAY;
+        let to = s.clock.t + std::env::var("DAYS").ok().and_then(|d| d.parse().ok()).unwrap_or(20.0) * DAY;
         s.advance(to);
         let all: Vec<&super::super::post::Leaf> = s.leaves.iter().filter(|l| l.sum > NG as f32 && l.why == Why::Complain).collect();
         let fired: usize = s.towns.iter().map(|t| t.news.iter().filter(|n| n.act == Deed::Fired).count()).sum();

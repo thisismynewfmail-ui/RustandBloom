@@ -44,6 +44,9 @@ pub enum Aim {
     Hawk,
     /// take one off somebody, at night, who is not looking
     Lift,
+    /// have the governor of one of theirs turned as far as it goes, for it has said no to them; or have it let out, so that it can (`theirs`)
+    Curb,
+    Ease,
 }
 /// Something somebody has made up their mind about, or is saving up for.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -161,7 +164,7 @@ impl Society {
         let w = self.works.wants.get(&id)?;
         let with = if w.whom != id { w.whom } else { 0 };
         let l = match w.aim {
-            Aim::Mend => self.bench_for(w.whom, w.coins),
+            Aim::Mend | Aim::Curb | Aim::Ease => self.bench_for(w.whom, w.coins),
             // (a house that can afford it has what goes with the rest, and if there is none it is made)
             Aim::Fill if self.p(w.whom).class() >= 3 && self.house_in(town, true).is_some_and(|l| self.bench_of(l).is_some()) => self.house_in(town, true),
             Aim::Fill => { let q = self.p(w.whom); self.best_buy(&self.both_in(town), q.droid.as_deref()?, w.seat?, self.spare(self.purse(w.whom)).max(1.0), q.class()).map(|c| c.0) }
@@ -213,6 +216,7 @@ impl Society {
             Aim::Sell => self.is_rid_of_them(id, w.whom, l),
             Aim::Buy => self.has_one_of_them(id, l),
             Aim::Hawk => self.sells_what_is_in_the_bag(id, l),
+            Aim::Curb | Aim::Ease => self.has_a_governor_turned(id, w, l),
             Aim::Lift => None,
         };
         match &mut out {
@@ -274,6 +278,17 @@ impl Society {
         self.pays(of, l, coins);
         self.book_in(l, self.on_whose_account(w.whom), Held::On(w.whom, at), Ask::Mend(to), Bill { coins, hours });
         Some(Dealt { what: format!("a {} put right", at.kind()), bill: coins, ..Dealt::default() })
+    }
+    /// The plate at the back of a neck is opened, and something in there is turned, one way or the other. That is done while they wait; what comes of it is another matter (`theirs`).
+    fn has_a_governor_turned(&mut self, id: Id, w: Want, l: Place) -> Option<Dealt> {
+        let bill = if self.bench_of(l)?.rough { 9.0 } else { super::theirs::A_TURN };
+        let of = self.purse(w.whom);
+        if self.rank_with(id, w.whom) != super::sayso::Rank::Papers || self.spare(of) < bill {
+            return None;
+        }
+        self.pays(of, l, bill);
+        self.turns_the_governor(id, w.whom, w.aim == Aim::Curb);
+        Some(Dealt { what: if w.aim == Aim::Curb { "a governor tightened" } else { "a governor let out" }.into(), bill, ..Dealt::default() })
     }
     /// Who is told when it is done: whoever has the papers, or they themselves.
     fn on_whose_account(&self, id: Id) -> Id {

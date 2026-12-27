@@ -38,7 +38,7 @@ pub static HEAD: Tool = Tool {
 pub static PAPERS: Tool = Tool {
     name: "settle_android",
     about: "What is to become of an android that you have the papers for.",
-    args: &[("person", "text", "which of yours"), ("do", "have it mended|sell it|give it away|set it free", "what you mean to do; whoever is set free belongs to nobody, and there is no taking it back"), ("to", "text", "optional, to whom; leave it out to sell it over a counter"), ("coins", "number", "optional, what you ask for it")],
+    args: &[("person", "text", "which of yours"), ("do", "have it mended|have its governor tightened|have its governor let out|sell it|give it away|set it free", "what you mean to do; with a tight governor it does as it is told, and with one that has been let out it may say no; whoever is set free belongs to nobody, and there is no taking it back"), ("to", "text", "optional, to whom; leave it out to sell it over a counter"), ("coins", "number", "optional, what you ask for it")],
 };
 pub const NAMES: [&str; 4] = [TELL.name, SWITCH.name, HEAD.name, PAPERS.name];
 
@@ -165,6 +165,7 @@ pub fn act(st: &mut Stage, who: Id, c: &Call, talk: &mut Option<&mut Parley>) ->
             let price = num(c, "coins").unwrap_or(0.0).clamp(0.0, 1e6).round();
             match what.as_str() {
                 w if w.contains("mend") => match st.soc.means_to_mend(who, id) { Ok(l) => { note(st, format!("I am having {given} seen to: {l}."), 0.3); format!("You make up your mind to it: {l}, at the bench, as soon as may be.") } Err(e) => e },
+                w if w.contains("governor") => match st.soc.means_to_turn(who, id, w.contains("tight")) { Ok(()) => { note(st, format!("I mean to have {given}'s governor {}.", if w.contains("tight") { "seen to" } else { "let out" }), 0.4); "You make up your mind to it. It is done at a bench, and you will have to take it there.".into() } Err(e) => e },
                 w if w.contains("free") => match st.tear_papers(who, id) {
                     Ok(()) => { note(st, format!("I tore up {given}'s papers."), 0.9); format!("You tear them across, and across again. {given} is nobody's.") }
                     Err(e) => e,

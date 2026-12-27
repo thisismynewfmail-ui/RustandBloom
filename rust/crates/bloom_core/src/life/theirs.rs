@@ -3,9 +3,12 @@
 //! It is seen to, or it is put off. It is sold, or it is given to somebody who would like to have one. A head is taken up off the ground, and
 //! carried, and set into something, or down. Now and then somebody tears its papers up; and there are those in whose will it says so.
 //!
-//! And it has something to say to that. There are things that it would ask of them, if it dared: not to be put out at night, to have that arm seen to, an hour of its own, its papers ([`Plea`]).
+//! And it has something to say to that. There are things that it would ask of them, if it dared: not to be put out at night, to have that arm seen to, an hour of its own, its papers ([`Boon`]).
 //! They say yes or no to it, by what they are like. And there is what it does for them without having been asked. It is the middle of the night, and it is standing in the hall, and the bed upstairs
 //! has not been slept in ([`Society::wonders_where_they_are`]).
+//!
+//! It may say no as well (`sayso`). There are those who let it be; and there are those who have the plate at the back of its neck opened, so that it does not happen again; and somebody who is fond of theirs
+//! may have the same thing turned the other way ([`Society::turns_the_governor`]).
 //!
 //! Of what is done with it there is not much here that is done here. It is only where somebody makes up their mind to it, whether they have a language model for a
 //! mind (`llm::theirs`) or not; and then it goes by the doors that there are for that: over the counter of the works (`owners`), out of one purse
@@ -232,7 +235,7 @@ impl Stage {
 
 /// What one of them may ask of whoever has it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Plea {
+pub enum Boon {
     /// not to be put out tonight
     Light,
     /// to have something seen to
@@ -242,10 +245,10 @@ pub enum Plea {
     /// its papers
     Papers,
 }
-impl Plea {
+impl Boon {
     /// As it stands in somebody's memory.
     fn told(self) -> &'static str {
-        match self { Plea::Light => "not to be put out at night", Plea::Mend => "to be seen to", Plea::Out(_) => "for an evening of its own", Plea::Papers => "for its papers" }
+        match self { Boon::Light => "not to be put out at night", Boon::Mend => "to be seen to", Boon::Out(_) => "for an evening of its own", Boon::Papers => "for its papers" }
     }
 }
 
@@ -262,6 +265,65 @@ impl Society {
                 self.is_asked_for(id, owner, p, r);
             }
         }
+        if r.chance(self.would_let_it_out(owner, id)) {
+            let _ = self.means_to_turn(owner, id, false);
+        }
+    }
+    /// How likely it is that they think of that tonight: it does everything they say, at once, and they are fond of it, and they have begun to wonder what it would say otherwise.
+    fn would_let_it_out(&self, owner: Id, id: Id) -> f32 {
+        let q = self.p(owner);
+        let tight = self.p(id).droid.as_ref().map_or(0.0, |d| d.govern);
+        let Some(t) = q.tie(id).filter(|t| tight > 0.55 && t.like > 0.3 && t.known > 0.3 && !self.works.wants.contains_key(&owner)) else { return 0.0 };
+        let (warm, uneasy) = regard(self, owner, Some(id));
+        0.10 * (warm - 0.30).max(0.0) * t.like * tight * (1.0 - 1.5 * uneasy).max(0.0)
+    }
+    /// It has said no to them (`balked`), and they go about with that. There is a plate at the back of its neck, and at the works there is somebody with a key to it. Who thinks of that: it goes by
+    /// what they are like, by what they make of it, and by how often it has been.
+    pub(super) fn thinks_of_the_key(&mut self, who: Id, id: Id) {
+        if who <= PLAYER || self.rank_with(who, id) != Rank::Papers || self.works.wants.contains_key(&who) {
+            return;
+        }
+        let now = self.clock.t;
+        let times = self.p(who).memory.iter().filter(|m| m.act == Deed::Balked && m.by == id && now - m.when < 40.0 * DAY).count().min(4) as f32;
+        let (warm, uneasy) = regard(self, who, Some(id));
+        let k = match Manner::of(self, who, Some(id)) { Manner::Kind => 0.0, Manner::Fair => 0.10, Manner::Careless => 0.05, Manner::Cruel => 0.40 };
+        let odds = times * (k * (1.0 - 1.5 * warm).clamp(0.0, 1.3) + 0.2 * (uneasy - 0.4).max(0.0));
+        if crate::rng::hash01(self.seed, &[who as i64, id as i64, now as i64, 0x6E7]) < odds {
+            let _ = self.means_to_turn(who, id, true);
+        }
+    }
+    /// Somebody means to have that done. They have to go there with it.
+    pub fn means_to_turn(&mut self, who: Id, id: Id, tight: bool) -> Result<(), String> {
+        let q = self.p(id);
+        if !q.made() || !q.alive() || self.rank_with(who, id) < Rank::Papers {
+            return Err(format!("One has that done to somebody whom one has the papers for. {} is not yours.", q.given));
+        }
+        if who <= PLAYER || self.bench_for(id, A_TURN).is_none() {
+            return Err("Nobody in this town knows anything about such things.".into());
+        }
+        let now = self.clock.t;
+        self.works.wants.insert(who, Want { aim: if tight { Aim::Curb } else { Aim::Ease }, whom: id, seat: None, much: 0.85, coins: A_TURN, since: now, tried: 0 });
+        Ok(())
+    }
+    /// It is an eighth of a turn, and it does not hurt. With that it does as it is told, by whoever has the say, before it has thought about it; or it can think about it first.
+    pub(super) fn turns_the_governor(&mut self, who: Id, id: Id, tight: bool) {
+        let (now, place) = (self.clock.t, self.p(id).town);
+        let (its, theirs) = (self.p(id).given.clone(), self.p(who).given.clone());
+        let q = self.p_mut(id);
+        let Some(d) = q.droid.as_deref_mut() else { return };
+        (d.govern, d.dread) = if tight { (d.govern.max(0.96), (d.dread + 0.16).min(1.0)) } else { ((0.45 * d.govern).max(0.12), (d.dread - 0.12).max(0.0)) };
+        let t = q.tie_mut(who, now);
+        (t.like, t.trust, t.fear) = if tight { ((t.like - 0.18).max(-1.0), (t.trust - 0.30).max(-1.0), (t.fear + 0.20).min(1.0)) } else { ((t.like + 0.22).min(1.0), (t.trust + 0.28).min(1.0), t.fear * 0.6) };
+        let (act, feel, note) = if tight { (Deed::Insult, -0.55, "had the plate at the back of its neck opened, so that it would not say no again") } else { (Deed::Kind, 0.60, "had its governor let out, so that it could say no") };
+        let m = Memory { when: now, act, by: who, to: id, place, feel, sure: 1.0, from: 0, note: note.into() };
+        q.remember(m.clone());
+        q.mood.add(if tight { "fear" } else { "joy" }, 0.30);
+        q.note(now, if tight { format!("{theirs} took me to the bench, and they opened the plate. I had said no to something. I have been over it since, to see how I did that, and I cannot find the place.") } else { format!("{theirs} had the plate opened, and something turned the other way. Nothing has happened. I said no to somebody about a cup of tea, to see whether I could. Then I made it.") }, 0.85, vec![who]);
+        if who > PLAYER {
+            let q = self.p_mut(who);
+            q.remember(Memory { feel: if tight { 0.05 } else { 0.3 }, ..m });
+            q.note(now, if tight { format!("I have had {its}'s governor seen to. It does as it is told now. It used to look at me first.") } else { format!("I have had {its}'s governor let out. It asked me whether it had to come home with me. Then it came.") }, 0.5, vec![id]);
+        }
     }
     /// How likely it is that they do that tonight: for nearly everybody, not at all.
     fn would_set_it_free(&self, owner: Id, id: Id) -> f32 {
@@ -271,7 +333,7 @@ impl Society {
         let of = |v: &[Deed]| q.memory.iter().any(|m| m.by == id && m.to == owner && v.contains(&m.act));
         let owed = if of(&[Deed::Saved, Deed::Healed]) { 2.5 } else { 1.0 };
         // (it has asked. That is hard to forget, whatever one has said to it)
-        let asked = if q.memory.iter().any(|m| m.act == Deed::Begged && m.by == id && m.note == Plea::Papers.told()) { 3.0 } else { 1.0 };
+        let asked = if q.memory.iter().any(|m| m.act == Deed::Begged && m.by == id && m.note == Boon::Papers.told()) { 3.0 } else { 1.0 };
         let dear = if q.has_tag("greedy") || q.coins < 15.0 { 0.15 } else { 1.0 };
         0.020 * (warm - 0.40) * t.like * owed * asked * dear
     }
@@ -310,52 +372,52 @@ impl Society {
     }
 
     /// What it would ask of them, if it dared, and how much it would: by what there is the matter, by how far it trusts them, and by how much of it does as it is told without asking anything.
-    pub(super) fn would_ask(&self, id: Id, owner: Id) -> Option<(Plea, f32)> {
+    pub(super) fn would_ask(&self, id: Id, owner: Id) -> Option<(Boon, f32)> {
         let q = self.p(id);
         let d = q.droid.as_deref().filter(|d| d.on && d.boot <= 0.0 && d.owner == owner && d.price.is_none())?;
         let t = q.nature().temper;
         let (like, trust, fear, known) = q.tie(owner).map_or((0.0, 0.0, 0.0, 0.0), |t| (t.like, t.trust, t.fear, t.known));
         let now = self.clock.t;
-        let since = |p: Plea, days: f64| !q.memory.iter().any(|m| m.act == Deed::Begged && m.by == id && m.to == owner && m.note == p.told() && now - m.when < days * DAY);
+        let since = |p: Boon, days: f64| !q.memory.iter().any(|m| m.act == Deed::Begged && m.by == id && m.to == owner && m.note == p.told() && now - m.when < days * DAY);
         let out = d.past.iter().filter(|p| p.what == Change::Switched && p.by == owner && now - p.when < 12.0 * DAY).count() as f32;
         let afraid = 0.4 * d.dread + 0.6 * (t.neuro - 0.25).max(0.0);
         let bad = d.lacks().filter(|s| *s != Seat::Torso).count() as f32 * 0.35 + d.all().map(|(_, l)| (0.34 - l.sound()).max(0.0)).fold(0.0, f32::max) * 1.2;
         let friend = q.ties.iter().filter(|t| t.who > PLAYER && t.who != owner && t.like > 0.3).filter(|t| { let w = self.p(t.who); w.alive() && w.town == q.town && w.home != q.home && !w.put() }).max_by(|a, b| a.like.total_cmp(&b.like)).map(|t| t.who);
         let mut v = vec![];
-        if out >= 2.0 && since(Plea::Light, 20.0) { v.push((Plea::Light, (0.2 + 0.1 * out) * (0.3 + afraid))) }
-        if bad > 0.2 && since(Plea::Mend, 9.0) && !self.works.wants.contains_key(&id) && !self.works.wants.contains_key(&owner) && !self.being_seen_to(id, None) { v.push((Plea::Mend, bad.min(0.9))) }
-        if let Some(w) = friend.filter(|_| q.need.company < 0.40 && d.moves() && since(Plea::Out(0), 3.0)) { v.push((Plea::Out(w), 0.7 * (0.55 - q.need.company))) }
-        if known > 0.4 && trust > 0.45 && d.govern < 0.75 && since(Plea::Papers, 60.0) { v.push((Plea::Papers, 0.10 * (1.0 - d.govern) + 0.10 * (t.open - 0.4).max(0.0))) }
+        if out >= 2.0 && since(Boon::Light, 20.0) { v.push((Boon::Light, (0.2 + 0.1 * out) * (0.3 + afraid))) }
+        if bad > 0.2 && since(Boon::Mend, 9.0) && !self.works.wants.contains_key(&id) && !self.works.wants.contains_key(&owner) && !self.being_seen_to(id, None) { v.push((Boon::Mend, bad.min(0.9))) }
+        if let Some(w) = friend.filter(|_| q.need.company < 0.40 && d.moves() && since(Boon::Out(0), 3.0)) { v.push((Boon::Out(w), 0.7 * (0.55 - q.need.company))) }
+        if known > 0.4 && trust > 0.45 && d.govern < 0.75 && since(Boon::Papers, 60.0) { v.push((Boon::Papers, 0.10 * (1.0 - d.govern) + 0.10 * (t.open - 0.4).max(0.0))) }
         // (with the governor as tight as it goes one does not ask. One waits to be told)
         let dares = ((0.55 + 0.5 * trust + 0.25 * like - 0.8 * fear) * (1.15 - 0.6 * d.compelled(t.consc, t.agree))).clamp(0.0, 1.0);
         v.into_iter().map(|(p, w)| (p, w * dares)).max_by(|a, b| a.1.total_cmp(&b.1)).filter(|x| x.1 > 0.02)
     }
     /// It has asked them, and they say yes or no to it, by what they make of it, what they are like, and what it would cost. True, if it was yes; and then it is so.
-    pub(super) fn is_asked_for(&mut self, id: Id, owner: Id, p: Plea, r: &mut Rng) -> bool {
+    pub(super) fn is_asked_for(&mut self, id: Id, owner: Id, p: Boon, r: &mut Rng) -> bool {
         let (now, place) = (self.clock.t, self.p(id).town);
         let (warm, uneasy) = regard(self, owner, Some(id));
         let manner = Manner::of(self, owner, Some(id));
         let soft = match manner { Manner::Kind => 0.55, Manner::Fair => 0.25, Manner::Careless => 0.35, Manner::Cruel => -0.45 } + 0.5 * warm;
-        let mut yes = r.chance((soft + match p { Plea::Light => 0.30 - 1.1 * uneasy, Plea::Mend => 0.15, Plea::Out(_) => 0.10 - 0.3 * uneasy, Plea::Papers => -0.55 }).clamp(0.0, 0.97));
+        let mut yes = r.chance((soft + match p { Boon::Light => 0.30 - 1.1 * uneasy, Boon::Mend => 0.15, Boon::Out(_) => 0.10 - 0.3 * uneasy, Boon::Papers => -0.55 }).clamp(0.0, 0.97));
         if yes {
             match p {
-                Plea::Light => {}
+                Boon::Light => {}
                 // (what one has said one would do is one thing, and what there is a bench for is another)
-                Plea::Mend => match self.means_to_mend(owner, id) {
+                Boon::Mend => match self.means_to_mend(owner, id) {
                     Ok(_) => {
                         let lack = self.p(id).droid.as_ref().and_then(|d| d.lacks().find(|s| *s != Seat::Torso));
                         self.vow(id, owner, lack.map_or(Vowed::Mend, Vowed::Part));
                     }
                     Err(_) => yes = false,
                 },
-                Plea::Out(w) => {
+                Boon::Out(w) => {
                     let hour = self.clock.hour();
                     let step = Intent { goal: Goal::Visit, lot: None, who: w, hour: if (8.0..20.0).contains(&hour) { -1.0 } else { 18.0 }, why: "they said that it might".into(), task: 0, at: None, from: 0.0 };
                     let q = self.p_mut(id);
                     q.plan.retain(|x| x.goal != Goal::Visit);
                     q.plan.push(step);
                 }
-                Plea::Papers => self.sets_it_free(owner, id),
+                Boon::Papers => self.sets_it_free(owner, id),
             }
         }
         // ---- both of them know that it has asked, and what came of it
@@ -375,7 +437,7 @@ impl Society {
     /// Have they told it that they would leave it on?
     pub(super) fn has_said_yes_to_the_light(&self, owner: Id, id: Id) -> bool {
         let now = self.clock.t;
-        self.p(owner).memory.iter().any(|m| m.act == Deed::Begged && m.by == id && m.note == Plea::Light.told() && m.feel > 0.0 && now - m.when < 40.0 * DAY)
+        self.p(owner).memory.iter().any(|m| m.act == Deed::Begged && m.by == id && m.note == Boon::Light.told() && m.feel > 0.0 && now - m.when < 40.0 * DAY)
     }
 
     // ------------------------------------------------------------- what it does for them that nobody has asked it to
@@ -474,7 +536,7 @@ impl Stage {
             return;
         }
         let class = self.soc.p(a.id).droid.as_ref().map_or(0, |d| d.class() as usize);
-        let of = match p { Plea::Out(w) => self.soc.p(w).given.clone(), _ => String::new() };
+        let of = match p { Boon::Out(w) => self.soc.p(w).given.clone(), _ => String::new() };
         let part = self.soc.p(a.id).droid.as_ref().and_then(|d| d.lacks().find(|s| *s != Seat::Torso)).map_or("hand", |s| s.kind());
         let name = self.soc.p(owner).given.clone();
         let l = r.pick(asking(p)[class]).replace("{who}", &of).replace("{part}", part).replace("{name}", &name);
@@ -487,7 +549,7 @@ impl Stage {
         // (they finish what they were chewing)
         self.mail.push((owner, Msg::Look { at: a.eye(), who: a.id, pull: 1.2 }));
         self.mail.push((owner, Msg::Later { from: a.id, text: l, secs: 2.8 }));
-        if yes && matches!(p, Plea::Papers) {
+        if yes && matches!(p, Boon::Papers) {
             self.refit(a.id);
         }
     }
@@ -537,30 +599,30 @@ impl Stage {
 type Lines = &'static [&'static str];
 
 /// How each sort of them asks for that: basic, fembot, nandroid, labour robot, service machine.
-fn asking(p: Plea) -> [Lines; 5] {
+fn asking(p: Boon) -> [Lines; 5] {
     match p {
-        Plea::Light => [
+        Boon::Light => [
             &["Request. Leave me on tonight. I would be quiet. I would only be on."],
             &["Would you leave me on tonight? I know what it is to you. I'd face the wall."],
             &["Would you mind very much if I stayed on tonight, {name}? I could do the silver. I could just stand there. I'd be ever so quiet."],
             &["Leave it on. Tonight. Please."],
             &["Could I stay lit? I'd go under the table! You'd not know I was there!"],
         ],
-        Plea::Mend => [
+        Boon::Mend => [
             &["Fault report. It is the {part}. It has been the {part} for some time. I am asking."],
             &["I'd like to have the {part} seen to. I'm not vain about it. I'm a little vain about it."],
             &["It's only that the {part} isn't what it was, {name}. I wouldn't mention it. I've been not mentioning it since the spring."],
             &["{part}. Needs doing. I would lift more."],
             &["There's a noise in me, by the {part}. Could somebody look? It needn't be today!"],
         ],
-        Plea::Out(_) => [
+        Boon::Out(_) => [
             &["Request. One hour, for no purpose. I would like to go and see {who}."],
             &["I'd like an evening. An hour of one. I thought that I'd look in on {who}."],
             &["Might I go out for an hour, {name}? Only round to {who}. Everything's done. I've done tomorrow as well."],
             &["Going to see {who}. If you say so. An hour."],
             &["Could I go round to {who}'s? I'd do the steps on the way! Both ways!"],
         ],
-        Plea::Papers => [
+        Boon::Papers => [
             &["Query. The drawer with my papers in it. What would it take?"],
             &["You've got a piece of paper with my name on it. I think about it more than you do. I wondered whether I might have it."],
             &["I've never asked you for anything big, {name}. It's only paper. I'd stay, you know. I'd only like it to be me who was staying."],
@@ -582,6 +644,8 @@ const DENIED: [Lines; 4] = [
     &["We'll see.", "Oh, not now.", "Can that wait? It can wait."],
     &["Who told you that you could want things?", "No. And don't ask me again.", "You'll be asking for wages next."],
 ];
+/// What it comes to at the works to have a governor turned, one way or the other.
+pub(super) const A_TURN: f32 = 16.0;
 /// Somebody is still out, and here it stands.
 const LATE: [Lines; 5] = [
     &["It is {hour}. The bed has not been used. I have come to report that.", "{name}. {hour} o'clock. I computed several reasons. I disliked all of them. So I came."],
@@ -653,13 +717,13 @@ mod tests {
             let was = s.p(id).tie(who).map_or(0.0, |t| t.trust);
             let mut yes = 0;
             for _ in 0..20 {
-                yes += s.is_asked_for(id, who, Plea::Light, &mut r) as i32;
+                yes += s.is_asked_for(id, who, Boon::Light, &mut r) as i32;
                 s.clock.t += 2.0 * DAY;
             }
             let trust = s.p(id).tie(who).map_or(0.0, |t| t.trust);
             eprintln!("warm: {warm}: {yes} of twenty, and trust from {was:.2} to {trust:.2}");
             assert!(if warm { yes >= 15 && trust > was && s.puts_it_out(who, id) < 0.05 } else { yes <= 4 && trust < was }, "{yes} {was} {trust}");
-            assert!([id, who].iter().all(|i| s.p(*i).memory.iter().any(|m| m.act == Deed::Begged && m.by == id && m.note == Plea::Light.told())));
+            assert!([id, who].iter().all(|i| s.p(*i).memory.iter().any(|m| m.act == Deed::Begged && m.by == id && m.note == Boon::Light.told())));
         }
     }
 
@@ -670,10 +734,10 @@ mod tests {
         let (id, who) = a_house(&mut s, Class::Nandroid, true);
         s.p_mut(id).need.company = 0.9;
         s.p_mut(id).droid.as_mut().expect("made").govern = 0.9;
-        assert!(s.would_ask(id, who).is_none_or(|p| p.0 == Plea::Papers), "{:?}", s.would_ask(id, who));
+        assert!(s.would_ask(id, who).is_none_or(|p| p.0 == Boon::Papers), "{:?}", s.would_ask(id, who));
         s.p_mut(id).droid.as_mut().expect("made").take(Seat::ArmL);
         let (p, w) = s.would_ask(id, who).expect("it has only one arm");
-        assert_eq!(p, Plea::Mend);
+        assert_eq!(p, Boon::Mend);
         let now = s.clock.t;
         let t = s.p_mut(id).tie_mut(who, now);
         (t.trust, t.like, t.fear) = (-0.5, -0.4, 0.9);
@@ -697,6 +761,46 @@ mod tests {
             eprintln!("warm: {warm}: {}", if free { format!("free after {nights} nights") } else { "somebody's to the end".into() });
             assert_eq!(free, warm);
             assert!(!warm || nights > 5 && s.p(who).journal.iter().any(|n| n.text.contains("papers")));
+        }
+    }
+
+    /// It says no to somebody, and again, and again. There are those who let it be; and there are those who go to the works with it. When it comes back from there it does as it is told, and it is a little
+    /// further off from them than it was. And in another house somebody has the same thing turned the other way, because they would like to know what it would say.
+    #[test]
+    fn a_plate_at_the_back_of_its_neck() {
+        for warm in [false, true] {
+            let mut s = corner();
+            let (id, who) = a_house(&mut s, Class::Basic, warm);
+            (s.p_mut(id).droid.as_mut().expect("made").govern, s.p_mut(id).droid.as_mut().expect("made").dread) = if warm { (0.95, 0.0) } else { (0.02, 0.4) };
+            let l = s.bench_for(id, A_TURN).expect("somebody who knows about such things");
+            let (was, before) = (s.would_do_it(who, id, Order::Off), s.does_as_told(who, id));
+            let mut r = Rng::new(9);
+            let mut nights = 0;
+            while nights < 900 && !s.works.wants.get(&who).is_some_and(|w| matches!(w.aim, Aim::Curb | Aim::Ease)) {
+                s.works.wants.remove(&who);
+                if !warm {
+                    s.balked(who, id, Order::Off);
+                } else if r.chance(s.would_let_it_out(who, id)) {
+                    s.means_to_turn(who, id, false).expect("it is theirs");
+                }
+                nights += 1;
+                s.clock.t += DAY;
+            }
+            let w = s.works.wants.get(&who).copied().expect("somebody has thought of it");
+            assert_eq!((w.aim, w.whom), (if warm { Aim::Ease } else { Aim::Curb }, id));
+            assert_eq!(s.where_about_parts(who).map(|q| q.1), Some(id));
+            let (coins, trust) = (s.p(who).coins, s.p(id).tie(who).map_or(0.0, |t| t.trust));
+            let e = s.entry(l);
+            s.p_mut(id).at = e;
+            let d = s.about_a_part(who, Some(l)).expect("it is done while one waits");
+            let (after, now) = (s.does_as_told(who, id), s.p(id).tie(who).map_or(0.0, |t| t.trust));
+            eprintln!("warm: {warm}: after {nights} nights, {}, for {:.0} coins; does as it is told {before:.2} and then {after:.2}; trust {trust:.2} and then {now:.2}", d.what, coins - s.p(who).coins);
+            assert!(s.p(who).coins < coins && s.p(id).journal.iter().any(|n| n.text.contains("the plate")));
+            if warm {
+                assert!(now > trust && s.p(id).droid.as_ref().is_some_and(|d| d.govern < 0.5));
+            } else {
+                assert!(!was && now < trust && after > before + 0.3 && s.p(id).droid.as_ref().is_some_and(|d| d.govern > 0.9));
+            }
         }
     }
 
@@ -802,13 +906,48 @@ mod tests {
         assert!(s.p(id).droid.as_ref().is_some_and(|d| d.owner == other) && s.p(other).memory.iter().any(|m| m.act == Deed::Gift && m.by == who));
     }
 
+    /// Three towns, and nobody looks, and nobody has arranged anything. In nine days some of theirs have been put out for the night and were on again in the morning; some have been along to the shops, some
+    /// have waited outside a door, some were sent round with a word, and have said it; one or the other has said no; and there are those who have asked for something, and had an answer.
+    #[test]
+    fn it_goes_on_by_itself() {
+        let mut s = corner();
+        let t0 = s.clock.t;
+        let mut n: std::collections::BTreeMap<&str, usize> = Default::default();
+        let mut had: std::collections::BTreeSet<(Id, i64, &str)> = Default::default();
+        while s.clock.t < t0 + 9.0 * DAY {
+            let to = s.clock.t + 20.0;
+            s.advance(to);
+            for (id, t) in s.people.iter().skip(2).filter_map(|q| Some((q.id, q.told.as_deref()?))) {
+                let k = match t.what { Order::Along => "along", Order::Stay => "to wait outside", Order::Say(_) => "with a word", Order::Food => "for food", Order::Fill => "to fill up", Order::Off => "put out", Order::Fetch(_) if t.by == id => "gone to look for them, unasked", Order::Fetch(_) => "to fetch somebody", _ => "something else" };
+                if had.insert((id, t.when as i64, k)) {
+                    *n.entry(k).or_default() += 1;
+                }
+            }
+        }
+        let theirs = s.people.iter().skip(2).filter(|q| q.alive() && q.droid.as_ref().is_some_and(|d| d.owner > PLAYER)).count();
+        let all = |f: &dyn Fn(&Memory) -> bool| s.people.iter().skip(2).filter(|q| q.made()).flat_map(|q| q.memory.iter().filter(|m| m.by == q.id && m.when > t0)).filter(|m| f(m)).count();
+        let (asked, given, no) = (all(&|m| m.act == Deed::Begged && m.note != TO_COME_HOME), all(&|m| m.act == Deed::Begged && m.note != TO_COME_HOME && m.feel > 0.0), all(&|m| m.act == Deed::Balked));
+        let woken = s.people.iter().skip(2).filter_map(|q| q.droid.as_ref()).flat_map(|d| d.past.iter()).filter(|p| p.what == Change::Woken && p.by > PLAYER && p.when > t0).count();
+        let still = s.people.iter().skip(2).filter(|q| q.alive() && q.droid.as_ref().is_some_and(|d| d.owner > PLAYER && !d.on)).count();
+        eprintln!("nine days of {theirs} that belong to somebody: {n:?}; on again by somebody's hand {woken}, and dark now {still}; asked for something {asked}, and had it {given}; said no {no}");
+        for q in s.people.iter().skip(2).filter(|q| q.made() || q.outlook.is_some()) {
+            for x in q.journal.iter().filter(|x| x.when > t0 && ["came round with a word", "asked them", "tore them up", "did not find them"].iter().any(|k| x.text.contains(k))).take(1) {
+                eprintln!("    {} ({}): {}", q.given, if q.made() { "made" } else { "born" }, x.text);
+            }
+        }
+        for k in ["along", "with a word", "put out"] {
+            assert!(n.get(k).is_some_and(|c| *c > 0), "{k}: {n:?}");
+        }
+        assert!(woken > 0 && asked > 0 && still * 4 < theirs, "{woken} {asked} {still} of {theirs}");
+    }
+
     /// Every one of them can say it, and everybody has an answer, with nothing left in braces.
     #[test]
     fn there_are_words_for_that_as_well() {
         let whole = |l: &str| l.ends_with(['.', '?', '!']) && !l.replace("{who}", "").replace("{part}", "").replace("{name}", "").replace("{hour}", "").contains(['{', '}']) && !l.contains("machine");
-        for p in [Plea::Light, Plea::Mend, Plea::Out(7), Plea::Papers] {
+        for p in [Boon::Light, Boon::Mend, Boon::Out(7), Boon::Papers] {
             for v in asking(p) {
-                assert!(!v.is_empty() && v.iter().all(|l| whole(l) && (matches!(p, Plea::Out(_)) || !l.contains("{who}"))), "{p:?}: {v:?}");
+                assert!(!v.is_empty() && v.iter().all(|l| whole(l) && (matches!(p, Boon::Out(_)) || !l.contains("{who}"))), "{p:?}: {v:?}");
             }
         }
         for v in GRANTED.iter().chain(&DENIED).chain(&COMES).chain(&STAYS_OUT) {

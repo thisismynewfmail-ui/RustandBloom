@@ -996,6 +996,7 @@ impl Society {
         let house = self.means(id);
         self.people[i].house = house;
         let looked_after = self.looks_after(id);
+        let again = self.thought_of_again(id);
         let mut r = self.rng.fork("oil");
         let year = self.clock.year_days() as f32;
         let role = self.p(id).role;
@@ -1003,7 +1004,8 @@ impl Society {
         let Some(d) = self.people[i].droid.as_deref_mut() else { return };
         if !d.on {
             // somebody plugs it in, if it is anybody's; and if it is not, somebody may yet
-            let odds = if d.price.is_some() || d.charge > 0.0 || d.berth != Berth::Free { 0.0 } else { looked_after };
+            // (and one that has only been switched off is thought of by those of the house: `sayso`)
+            let odds = if d.price.is_some() || d.berth != Berth::Free { 0.0 } else if d.charge > 0.0 { again } else { looked_after };
             if r.chance(odds) {
                 let by = d.owner;
                 self.wake(id, by);

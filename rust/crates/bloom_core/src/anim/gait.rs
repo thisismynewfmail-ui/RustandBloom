@@ -1222,6 +1222,14 @@ impl Animator {
         cock.x += 9.0 * (1.0 - live) * stands as i32 as f32;
         let nod = [self.clip_head(0), self.clip_head(1), self.clip_head(2)];
         cock += Vec3::new(nod[0], nod[1], nod[2]) * 0.30 * live;
+        if stands {
+            // (a broad head has its edge in whatever it stands on long before a narrow one)
+            let most = ((1.2 + 0.55 * s.head_h / 12.6) / (s.head_w.max(s.head_d) * 0.5)).clamp(0.05, 1.0).asin().to_degrees();
+            let tilt = cock.x.hypot(cock.z);
+            if tilt > most {
+                (cock.x, cock.z) = (cock.x * most / tilt, cock.z * most / tilt);
+            }
+        }
         let shake = self.reels.take;
         cock += Vec3::new(shake.head[0], shake.head[1], shake.head[2]) * 0.35;
         let r = g.lie * euler([cock.x, cock.y, cock.z]) * Quat::from_scaled_axis(shake.skull * 0.6);

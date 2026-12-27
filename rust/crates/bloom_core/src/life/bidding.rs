@@ -137,14 +137,7 @@ impl Stage {
     /// How much there is in it that does as that one says: the governor, which goes by whose word it is (`sayso::Rank`), and what it has come to think
     /// of them itself.
     pub(super) fn minds(&self, by: Id, id: Id) -> f32 {
-        let q = self.soc.p(id);
-        let Some(d) = q.droid.as_deref() else { return 0.0 };
-        let temper = &q.nature().temper;
-        let pull = d.compelled(temper.consc, temper.agree) * [0.0, 0.55, 0.85, 1.0][self.soc.rank_with(by, id) as usize];
-        let (like, trust, fear) = q.tie(by).map_or((0.0, 0.0, 0.0), |t| (t.like, t.trust, t.fear));
-        // (what it would have said if it had been asked. Fear does as it is told as well, for as long as one is looking)
-        let will = 0.5 * like + 0.45 * trust + 0.15 * fear - 0.3 * d.dread + if q.follows == by { 0.3 } else { 0.0 };
-        pull + will
+        self.soc.does_as_told(by, id)
     }
 
     /// Could it be told that, just now? `bid` asks the same before it does anything; and so a key that is dark can say why.

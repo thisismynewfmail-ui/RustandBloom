@@ -148,7 +148,7 @@ How far somebody's word goes with one of them is one question, asked in one plac
 | `Work` | whoever stands at the same counter with it; a child of the house | what there is to do there |
 
 `has_the_say` is anybody at all of those; `Stage::heeds` weighs the governor by it, and what the android makes of them on top (`minds`). What there is to tell one, besides a job about the house, is an `Order`: come along, wait there, go home, off, on,
-fill up, there is nothing in the larder, take a word to somebody. There is one door for it (`Stage::gives_word`), and everybody goes through that one: whoever has a language model for a mind and whoever has not. So what the
+fill up, there is nothing in the larder, take a word to somebody, go and see where somebody has got to. There is one door for it (`Stage::gives_word`), and everybody goes through that one: whoever has a language model for a mind and whoever has not. So what the
 street sees of it, what the two of them remember and what it does to them is never written twice.
 
 **Nobody is made to give an order.** `would_have` weighs, for somebody who has one before them, what there is about it at this moment: the lamps at its neck are yellow; it is midnight and here it stands in the road; the larder is bare; they
@@ -161,6 +161,17 @@ and with a tight one it is standing there in the morning. Whether anybody comes 
 
 **It may say no.** Some things are harder to say yes to than others (`goes_against`): the switch most of all, for one that is afraid of the dark, and more so if somebody once left it like that for a month. When it says no it steps back out of reach,
 and that is a `Deed::Balked`: whoever was told no remembers it, trusts it a little less and is a little afraid of it, or is not; and tells somebody. The cruel ones do not leave it at that.
+
+**What it asks of them.** `would_ask` (`life/theirs.rs`) weighs what it would like, if it dared: not to be put out at night, to have that arm seen to, an hour of its own with somebody, its papers. How far it dares goes by how far it trusts them, by how much it is
+afraid of them, and by the governor: with that as tight as it goes one does not ask, one waits to be told. They say yes or no (`is_asked_for`), by what they make of it and what they are like, and a yes is so: the switch is left alone, there is a
+want on the books of the works and a promise that can be broken, there is an evening. Both of them remember that it has asked.
+
+**What it does for them unasked.** It is the middle of the night, it stands in the hall, and the bed upstairs has not been slept in (`wonders_where_they_are`). There are those that go on standing there. One that is fond of them gets its coat and
+goes from one place to the next until it has found them, and says what the time is; and they come home with it, or they say in front of everybody that nobody has to fetch them (`asks_them_home`; out of sight `finds_them_out_there`). A wife can send it on the
+same way (`Order::Fetch`).
+
+**And its papers.** Somebody to whom it has been somebody for years may lie awake some night, and get up, and tear them across (`would_set_it_free`): it is a great deal likelier if it has asked, or if it has once pulled them out of something. And
+there are those in whose drawer there is an envelope with its name on it when they are dead (`left_it_its_papers`).
 
 With a model behind them people have four tools for it (`llm::theirs::kit`), and have them only while one of those is before them or they have the papers for one: `tell_android`, `switch_android`, `take_up_head`, `settle_android`. With none about
 the list and the prompt are to the letter what they were.

@@ -6,8 +6,9 @@ extends RefCounted
 ## `work=wiping_a_table`; with nothing after it, any android there is. They are waited for, `for=90` seconds at the most; then one stands `off=2.6`
 ## metres in front of them, `round=35` degrees to the side, and goes on looking for `watch=1.5` seconds. `frames=4` makes that many pictures, `every=0.8`
 ## seconds apart: out_0.png, out_1.png and so on. `speed=4` lets the hours go by faster until they are found. What everybody in sight is doing is
-## printed whenever that changes, so that one knows what there is to ask for. All of it is counted in the time of the game, and nothing is drawn
-## while nobody is looking: with SHOT_FPS=20 before the command it goes as fast as the machine can think, and not as fast as it can draw.
+## printed whenever that changes, so that one knows what there is to ask for. All of it is counted in the time of the game, and while nobody is
+## looking the frames run without a world in them (they do have to run: see docs/TESTING.md). With SHOT_FPS=20 before the command it goes as fast
+## as the machine can think, and not as fast as it can draw.
 
 
 static func run(game: Node, args: Dictionary) -> void:
@@ -20,13 +21,14 @@ static func run(game: Node, args: Dictionary) -> void:
 	var known := {}
 	var found := 0
 	var t := 0.0
-	RenderingServer.render_loop_enabled = false
+	var eye := game.get_viewport()
+	eye.disable_3d = true
 	while found == 0 and t < float(args.get("for", "90")):
 		found = _look(world, words, within, known, t)
 		await game.get_tree().process_frame
 		t += game.get_process_delta_time()
 	world.live(true, 1.0)
-	RenderingServer.render_loop_enabled = true
+	eye.disable_3d = false
 	if found == 0:
 		print("nobody here is at that")
 		return
@@ -34,13 +36,13 @@ static func run(game: Node, args: Dictionary) -> void:
 	for i in n:
 		var upto := t + (float(args.get("watch", "1.5")) if i == 0 else float(args.get("every", "0.8")))
 		while t < upto:
-			# (the last few of them are drawn, so that whatever turns up in its own time has turned up)
-			RenderingServer.render_loop_enabled = t > upto - 0.25
+			# (it is there again for the last few of them, so that whatever turns up in its own time has turned up)
+			eye.disable_3d = t < upto - 0.25
 			_stand(game, found, args)
 			_look(world, words, within, known, t)
 			await game.get_tree().process_frame
 			t += game.get_process_delta_time()
-		RenderingServer.render_loop_enabled = true
+		eye.disable_3d = false
 		if n > 1:
 			await RenderingServer.frame_post_draw
 			game.get_viewport().get_texture().get_image().save_png(String(args["shot"]).replace(".png", "_%d.png" % i))

@@ -134,6 +134,13 @@ impl Society {
         let t = &ph.temper;
         let grown = q.adult(&self.clock);
         if d.owner == who {
+            // (it stands on the kitchen table, where it lives. Nobody carries it round to the front door for that; one has a word with it, or one has not)
+            let at = self.whereabouts(id);
+            let there = self.land.lot_at(at[0].floor() as i32, at[2].floor() as i32);
+            if d.berth.bearer().is_none() && there.is_some() && there == q.home.map(|h| (h.town, h.lot)) {
+                let warm = super::clockwork::regard(self, who, Some(id)).0;
+                return (sure || r.chance((0.10 + 0.35 * warm + 0.5 * (0.6 - q.need.company)).clamp(0.02, 0.7))).then_some(Bear::Word);
+            }
             return Some(Bear::Home);
         }
         if q.made() {
@@ -896,7 +903,8 @@ mod tests {
         let (mut came, mut word) = (0, 0);
         let mut had = vec![];
         for k in 0..10 {
-            // (ten different people: one of them by themselves may be somebody who only ever has a word for it)
+            // (ten different people, on twelve different days: one of them by themselves may be somebody who only ever has a word for it, and ten
+            // throws of the dice are not enough to say anything by)
             let who = somebody(&mut st, Vec3::new(3.5, 64.0, 8.5), &had);
             had.push(who);
             {
@@ -905,15 +913,18 @@ mod tests {
             }
             let i = st.at[&who];
             let mut a = st.live[i].take().expect("there");
-            a.plan = [Step::Wait(30.0)].into();
-            a.rng = Rng::new(k);
-            st.stops_for(&mut a, id);
-            came += a.plan.iter().any(|p| matches!(p, Step::Bear { .. } | Step::Near { .. })) as i32;
-            word += a.plan.iter().any(|p| matches!(p, Step::Talk { .. })) as i32;
+            for day in 0..12 {
+                a.plan = [Step::Wait(30.0)].into();
+                a.rng = Rng::new(k * 12 + day);
+                st.stops_for(&mut a, id);
+                came += a.plan.iter().any(|p| matches!(p, Step::Bear { .. })) as i32;
+                word += a.plan.iter().any(|p| matches!(p, Step::Talk { .. })) as i32;
+            }
             st.live[i] = Some(a);
             st.dismiss(who);
         }
-        assert!(came >= 4, "{came} {word}");
+        // (they have had their talk by then. It is for what comes after it that they are asked: a good many do nothing more, and a good many do)
+        assert!((30..110).contains(&came) && word == 0, "{came} of 120, {word}");
         // and it says so, when it is alone
         st.soc.p_mut(id).need.company = 0.05;
         st.events.clear();
@@ -1014,6 +1025,9 @@ mod tests {
         go_on(&mut st, 3.0);
         assert!(st.the_thing(q.id, q.pos.into()).expect("the lamp").fill > 0.5);
         st.events.clear();
+        // (right under it: from where they have been looking up at it nobody has arms that long)
+        st.dismiss(thief);
+        st.put_here(thief, Vec3::new(8.5, 64.0, 7.7));
         st.lift(thief, id).expect("out");
         go_on(&mut st, 1.0);
         assert!(st.the_thing(q.id, q.pos.into()).expect("the lamp").fill < 0.5, "the street is light, and nobody is in it");

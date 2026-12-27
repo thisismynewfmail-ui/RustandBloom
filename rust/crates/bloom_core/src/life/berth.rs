@@ -1462,7 +1462,9 @@ pub mod tests {
                 was = l.fall;
             }
             let l = lay(&st, id);
-            assert!(l.rest && far > 1.4, "{c:?} got {far:.1} m, and {}", if l.rest { "lies" } else { "is still rolling" });
+            // (a boot sends porcelain across a yard. What weighs as much as a sack of coal it moves by a hand's breadth, and is the worse for it)
+            let kg = st.soc.p(id).droid.as_ref().expect("made").mass();
+            assert!(l.rest && far > if kg < 14.0 { 1.4 } else { 0.04 }, "{c:?} of {kg:.0} kg got {far:.2} m, and {}", if l.rest { "lies" } else { "is still rolling" });
             let a = st.get(id).expect("there");
             assert!((a.pos.y - 64.0).abs() < 0.03 && (a.eye().y - 64.0) < 0.45, "{c:?}: {} {}", a.pos, a.eye());
             // (its eyes are where its face is, and go no further round than eyes go)
@@ -1507,14 +1509,23 @@ pub mod tests {
             st.events.clear();
             st.punt(who, id, Vec3::X).expect("a boot");
             if c == Class::Labor {
-                // (it weighs as much as a sack of coal, and a boot does not move that very far. Somebody picks it up and throws it, then)
+                // (it weighs as much as a sack of coal: a boot does not move that very far, and it may stay lying on any of these steps, which
+                // are a yard high and a yard deep. Somebody picks it up and throws it, then, until it is down there)
                 go_on(&mut st, 2.0);
                 let at = st.get(id).expect("there").pos;
                 assert!(at.x > -0.58 && was.mass() > 14.0, "{} kg went to {at}", was.mass());
-                if at.y > 69.9 {
+                for _ in 0..6 {
+                    let at = st.get(id).expect("there").pos;
+                    if at.y < 64.1 {
+                        break;
+                    }
+                    st.dismiss(who);
+                    st.put_here(who, Vec3::new(at.x.floor() + 0.5, at.y.round(), at.z + 0.8));
                     st.lift(who, id).expect("with both hands");
-                    go_on(&mut st, 0.8);
+                    go_on(&mut st, 0.5);
                     st.hurl(who, id, Vec3::new(3.4, 1.0, 0.0)).expect("over the edge");
+                    st.dismiss(who);
+                    go_on(&mut st, 5.0);
                 }
             }
             st.dismiss(who);
@@ -1779,10 +1790,11 @@ pub mod tests {
         let club = super::super::item::Arm { how: How::Heavy, damage: 40.0, reach: 1.5, pace: 1.0, ..super::super::item::Arm::BARE };
         st.wound(who, 0, 0.7, 0.0, &club, 1.0, Vec3::X);
         assert!(st.in_hand(who).is_none());
+        // (nobody is to pick it up again while it is being looked at: whoever has had somebody in their hands may well do that)
+        st.dismiss(who);
         go_on(&mut st, 6.0);
         let l = lay(&st, id);
-        assert!(l.rest && (l.pos().y - 64.0).abs() < 0.05, "{}", l.pos());
-        st.dismiss(who);
+        assert!(l.rest && (l.pos().y - 64.0).abs() < 0.05, "{} {:?}", l.pos(), st.soc.p(id).droid.as_ref().expect("made").berth);
         // ---- on a shelf
         let q = put_prop(&mut st, p::HEAD_SHELF, Vec3::new(8.5, 64.0, 8.5), 0.0);
         let by = somebody(&mut st, Vec3::new(8.5, 64.0, 7.0), &[who]);

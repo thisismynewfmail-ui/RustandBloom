@@ -2009,7 +2009,9 @@ mod tests {
                 assert!((m.at[0] + a.x + q.at[0] + b.x - w as f32).abs() < 1e-3 && (a.y - b.y).abs() < 1e-3 && (a.z - b.z).abs() < 1e-3);
             }
             turn_over(&mut k);
-            assert!(k.c.b == was.b && k.c.props.iter().zip(&was.props).all(|(a, b)| (a.pos[0] - b.pos[0]).abs() < 1e-4 && a.yaw == b.yaw) && k.c.marks.iter().zip(&was.marks).all(|(a, b)| a.at == b.at && a.dir == b.dir));
+            // (a belt has gone round by half a turn twice over: that is the same way again, to the last digit but one)
+            let same = |a: f32, b: f32| (a - b).sin().abs() < 1e-4 && (a - b).cos() > 0.0;
+            assert!(k.c.b == was.b && k.c.props.iter().zip(&was.props).all(|(a, b)| (a.pos[0] - b.pos[0]).abs() < 1e-4 && same(a.yaw, b.yaw)) && k.c.marks.iter().zip(&was.marks).all(|(a, b)| a.at == b.at && a.dir == b.dir));
         }
     }
 }
