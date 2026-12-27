@@ -56,12 +56,15 @@ pub fn bill(m: &mut M, s: &Look, f: f32) {
 /// Somebody's face, something in the evening, an order.
 pub const BILLS: [(f32, &str); 3] = [(0.9, "bill_face"), (0.8, "bill_show"), (0.7, "bill_order")];
 
-/// Somebody's chalk, or the burnt end of a stick.
-pub fn scrawl(m: &mut M, s: &Look, _: f32) {
-    let t = if s.h(1) > 0.5 { "scrawl_chalk" } else { "scrawl_soot" };
+/// Somebody's chalk, or the burnt end of a stick, whichever shows on that wall (`SOOT`).
+pub fn scrawl(m: &mut M, s: &Look, f: f32) {
+    let t = if f > SOOT { "scrawl_chalk" } else { "scrawl_soot" };
     m.pic(-8.0, 0.0, 0.1, 22.0, 13.0, [0.0, 0.0, (s.h(2) - 0.5) * 5.0], t, W);
     m.pic(9.0, 0.6, 0.0, 22.0, 12.4, [0.0, 0.0, (s.h(3) - 0.5) * 6.0], t, W);
 }
+
+/// Less than this, and it is soot.
+pub const SOOT: f32 = 0.8;
 
 /// Letters cut into something, for good: metal where there is money, stone where there was some once.
 pub fn plaque(m: &mut M, s: &Look, _: f32) {

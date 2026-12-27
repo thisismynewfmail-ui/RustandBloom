@@ -200,7 +200,7 @@ impl Stage {
         let seen = self.brain.library.get((seed, kind)).filter(|_| kind != p::HOURS_CARD).cloned();
         let Some(page) = seen.or_else(|| page(self)) else { return };
         // (a bill looks like what is on it)
-        let fill = if kind == p::BILL { match page.title.as_str() { "WANTED" | "Missing" => 0.9, t if super::inkwell::DECREES.iter().any(|d| d.0 == t) => 0.7, _ if ["music", "evening", "dance", "supper"].iter().any(|w| page.text.contains(w)) => 0.8, _ => 1.0 } } else { 1.0 };
+        let fill = if kind == p::BILL { match page.title.as_str() { "WANTED" | "Missing" => 0.9, t if super::inkwell::DECREES.iter().any(|d| d.0 == t) => 0.7, _ if ["music", "evening", "dance", "supper"].iter().any(|w| page.text.contains(w)) => 0.8, _ => 1.0 } } else if kind == p::SCRAWL && self.pale(pos, yaw) { 0.6 } else { 1.0 };
         let q = Prop { id, kind, pos: pos.into(), yaw, culture: l.order.culture, tier: l.order.tier.min(4), seed, fill, owner: 0 };
         if self.hang(&q) {
             if !page.paper.fleeting() && self.soc.leaf_of(seed, kind).is_none() {
@@ -247,6 +247,14 @@ impl Stage {
             }
         }
         last
+    }
+
+    /// Is that a wall on which chalk would not show?
+    fn pale(&self, at: Vec3, yaw: f32) -> bool {
+        let c = (at + Vec3::Y * 0.2 - Vec3::new(-yaw.sin(), 0.0, -yaw.cos()) * 0.4).floor().as_ivec3();
+        let Some(s) = self.store.get(c.x, c.y, c.z) else { return false };
+        let m = crate::world::tex::mean(crate::world::block::fast()[crate::world::block::id(s) as usize].layers[1]);
+        m.0 as u32 * 3 + m.1 as u32 * 6 + m.2 as u32 > 1150
     }
 
     /// Put it there, without its being anybody's work.
