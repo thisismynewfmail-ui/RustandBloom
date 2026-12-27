@@ -72,9 +72,12 @@ impl At {
     }
 
     // ---------------------------------------------------------------- what is put there
-    /// A block with its edges broken: its middle, its size, what is off the edges.
+    /// A block with its edges broken: its middle, its size, what is off the edges. (Whatever is no thicker than a thumb two ways
+    /// has no edges one could see.)
     pub fn block(&self, k: &mut Kit, c: P, s: P, b: f32, d: Dab) {
-        k.block(self.p(c), v3(s) * self.u, self.q, b * self.u, d, self.w)
+        let mut e = s;
+        e.sort_by(f32::total_cmp);
+        if e[1] * self.u < 1.30 { self.slab(k, c, s, d) } else { k.block(self.p(c), v3(s) * self.u, self.q, b * self.u, d, self.w) }
     }
     /// One with sharp edges.
     pub fn slab(&self, k: &mut Kit, c: P, s: P, d: Dab) {
@@ -93,14 +96,16 @@ impl At {
     }
     #[allow(clippy::too_many_arguments)]
     pub fn hub(&self, k: &mut Kit, c: P, axis: P, r: f32, long: f32, n: usize, d: Dab, cap: Dab) {
+        let n = n.min(if r * self.u < 0.70 { 6 } else if r * self.u < 1.5 { 8 } else { 12 });
         k.hub(self.p(c), self.d(axis), r * self.u, long * self.u, n, d, cap, self.w)
     }
     #[allow(clippy::too_many_arguments)]
     pub fn cone(&self, k: &mut Kit, a: P, b: P, ra: f32, rb: f32, n: usize, d: Dab, cap: Dab) {
+        let n = n.min(if ra.max(rb) * self.u < 0.70 { 6 } else if ra.max(rb) * self.u < 1.5 { 8 } else { 12 });
         k.cone(self.p(a), self.p(b), ra * self.u, rb * self.u, n, d, cap, self.w)
     }
     pub fn rod(&self, k: &mut Kit, a: P, b: P, r: f32, d: Dab) {
-        k.rod(self.p(a), self.p(b), r * self.u, d, self.w)
+        k.drum(self.p(a), self.p(b), r * self.u, if r * self.u < 0.32 { 4 } else { 6 }, d, self.w)
     }
     pub fn hose(&self, k: &mut Kit, p: &[P], r: f32, d: Dab) {
         let v: Vec<Vec3> = p.iter().map(|q| self.p(*q)).collect();
@@ -113,12 +118,25 @@ impl At {
         let w = self.w;
         k.cable(&v, r * self.u, colour, &move |_| w)
     }
+    /// The square head of a bolt, as they used to make them.
     pub fn bolt(&self, k: &mut Kit, c: P, out: P, r: f32, d: Dab) {
-        k.bolt(self.p(c), self.d(out), r * self.u, d, self.w)
+        let (o, n, r) = (self.p(c), self.d(out).normalize_or(Vec3::NEG_Z), r * self.u);
+        let a = n.cross(if n.y.abs() > 0.8 { Vec3::X } else { Vec3::Y }).normalize_or(Vec3::X);
+        let b = n.cross(a);
+        let uv = k.dab(d);
+        let at = |i: usize, s: f32, h: f32| { let (x, y) = [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)][i % 4]; o + (a * x + b * y) * r * s + n * r * h };
+        let t = |x: f32, y: f32| uv + Vec2::new(1.0 + x, 1.0 + y);
+        for i in 0..4 {
+            k.flat([at(i, 0.95, -0.1), at(i + 1, 0.95, -0.1), at(i + 1, 0.74, 0.62), at(i, 0.74, 0.62)], [t(0.0, 1.0), t(1.0, 1.0), t(1.0, 0.0), t(0.0, 0.0)], (at(i, 1.0, 0.0) + at(i + 1, 1.0, 0.0)) * 0.5 - o + n * r * 0.1, self.w, WHITE);
+        }
+        k.flat([at(0, 0.74, 0.62), at(1, 0.74, 0.62), at(2, 0.74, 0.62), at(3, 0.74, 0.62)], [t(0.0, 0.0), t(1.0, 0.0), t(1.0, 1.0), t(0.0, 1.0)], n, self.w, WHITE);
     }
     #[allow(clippy::too_many_arguments)]
     pub fn bolts(&self, k: &mut Kit, a: P, b: P, n: usize, out: P, r: f32, d: Dab) {
-        k.bolts(self.p(a), self.p(b), n, self.d(out), r * self.u, d, self.w)
+        for i in 0..n {
+            let t = if n > 1 { i as f32 / (n - 1) as f32 } else { 0.5 };
+            self.bolt(k, [0, 1, 2].map(|j| a[j] + (b[j] - a[j]) * t), out, r, d);
+        }
     }
     /// Turned on a lathe, round an axis that stands upright here: how high, and how far out.
     pub fn lathe(&self, k: &mut Kit, c: P, p: &[(f32, f32)], n: usize, d: Dab) {
@@ -167,7 +185,9 @@ impl At {
                 let c = s[0] + dir * t;
                 let q = along(dir) * Quat::from_rotation_y(if n % 2 == 0 { 0.0 } else { std::f32::consts::FRAC_PI_2 });
                 k.plate(c, Vec3::new(size * 0.72, size * 1.10, size * 0.26) * self.u, q, d, self.w);
-                k.plate(c, Vec3::new(size * 0.26, size * 0.56, size * 0.30) * self.u, q, Dab::Black, self.w);
+                if n % 2 == 0 {
+                    k.plate(c, Vec3::new(size * 0.26, size * 0.56, size * 0.30) * self.u, q, Dab::Black, self.w);
+                }
                 t += step;
                 n += 1;
             }
@@ -240,7 +260,14 @@ impl At {
     #[allow(clippy::too_many_arguments)]
     pub fn slots(&self, k: &mut Kit, c: P, f: On, wide: f32, high: f32, n: usize, d: Dab) {
         let (r, u) = self.read(f);
-        k.slots(self.p(c), r, u, wide * self.u, high * self.u, n, d, self.w)
+        let (o, out, uv) = (self.p(c), r.cross(u), k.dab(d));
+        let (w, step) = (wide * 0.5 * self.u, high * self.u / n as f32);
+        for i in 0..n {
+            // (flat, and dark: one looks into them, not at them)
+            let y = high * 0.5 * self.u - step * (i as f32 + 0.5);
+            let at = |x: f32, j: f32| o + r * (x * w) + u * (y + j * step * 0.26) + out * 0.07 * self.u;
+            k.flat([at(-1.0, 1.0), at(-1.0, -1.0), at(1.0, -1.0), at(1.0, 1.0)], [uv + Vec2::new(1.0, 1.0), uv + Vec2::new(1.0, 1.6), uv + Vec2::new(6.0, 1.6), uv + Vec2::new(6.0, 1.0)], out, self.w, WHITE);
+        }
     }
     /// A piece of the part's own sheet laid flat on it: `from` is its corner there and its size, in half texels, and `wide`
     /// how wide it is here.
@@ -271,12 +298,45 @@ pub fn blend(a: W, b: W, t: f32) -> W {
 pub fn ram(k: &mut Kit, a: Vec3, b: Vec3, r: f32, sleeve: Dab, wa: W, wb: W) {
     let m = |t: f32| blend(wa, wb, t);
     let mid = a.lerp(b, 0.56);
-    k.cone2(a, mid, r, r, 8, sleeve, Dab::JointDark, m(0.0), m(0.56));
-    k.cone2(a.lerp(b, 0.50), b, r * 0.54, r * 0.54, 6, Dab::Joint, Dab::Joint, m(0.5), m(1.0));
-    k.hub(mid, a - b, r * 1.22, r * 0.60, 8, Dab::JointDark, Dab::JointDark, m(0.56));
+    let n = if r > 0.75 { 8 } else { 6 };
+    k.cone2(a, mid, r, r, n, sleeve, Dab::JointDark, m(0.0), m(0.56));
+    k.cone2(a.lerp(b, 0.50), b, r * 0.54, r * 0.54, 4, Dab::Joint, Dab::Joint, m(0.5), m(1.0));
+    k.hub(mid, a - b, r * 1.22, r * 0.60, n, Dab::JointDark, Dab::JointDark, m(0.56));
     let across = (a - b).cross(Vec3::Z).normalize_or(Vec3::X);
     k.hub(a, across, r * 1.05, r * 1.7, 6, Dab::JointDark, Dab::Joint, wa);
     k.hub(b, across, r * 0.92, r * 1.5, 6, Dab::JointDark, Dab::Joint, wb);
+}
+/// A black drum across a joint, a grey plate let into either end of it, and the pin. (As `Kit::knuckle` draws it, without the
+/// sides nobody sees.) It turns about `X`.
+pub fn drum(k: &mut Kit, c: Vec3, r: f32, long: f32, w: W) {
+    const N: usize = 10;
+    let (uv, grey, pin) = (k.dab(Dab::Rubber), k.dab(Dab::JointDark), k.dab(Dab::Joint));
+    let at = |j: usize, r: f32, x: f32| { let g = (j as f32 + 0.5) / N as f32 * TAU; c + Vec3::new(x, -g.cos() * r, g.sin() * r) };
+    let half = long * 0.43;
+    let t = |o: Vec2, x: f32, y: f32| o + Vec2::new(x, y);
+    for j in 0..N {
+        let out = at(j, 1.0, 0.0) + at(j + 1, 1.0, 0.0) - c * 2.0;
+        let v = (j % 5) as f32;
+        k.flat([at(j, r, -half), at(j + 1, r, -half), at(j + 1, r, half), at(j, r, half)], [t(uv, 0.4, v), t(uv, 0.4, v + 1.0), t(uv, 6.4, v + 1.0), t(uv, 6.4, v)], out, w, WHITE);
+        for s in [-1.0f32, 1.0] {
+            let (a, b) = (s * half, s * long * 0.5);
+            k.flat([at(j, r * 0.98, a), at(j + 1, r * 0.98, a), at(j + 1, r * 0.80, b), at(j, r * 0.80, b)], [t(grey, 0.4, v), t(grey, 0.4, v + 1.0), t(grey, 1.6, v + 1.0), t(grey, 1.6, v)], out + Vec3::X * s * 0.2, w, WHITE);
+        }
+    }
+    for s in [-1.0f32, 1.0] {
+        let x = s * long * 0.5;
+        for j in (0..N).step_by(2) {
+            k.flat([c + Vec3::X * x, at(j, r * 0.80, x), at(j + 1, r * 0.80, x), at(j + 2, r * 0.80, x)], [t(grey, 3.5, 2.0), t(grey, 1.5, 1.0), t(grey, 3.5, 0.6), t(grey, 5.5, 1.0)], Vec3::X * s, w, WHITE);
+        }
+        let q = |i: usize, r: f32, x: f32| { let g = (i as f32 + 0.5) / 6.0 * TAU; c + Vec3::new(x, g.cos() * r, g.sin() * r) };
+        let y = x + s * 0.13 * k.k;
+        for i in 0..6 {
+            k.flat([q(i, r * 0.32, x), q(i + 1, r * 0.32, x), q(i + 1, r * 0.28, y), q(i, r * 0.28, y)], [t(pin, 1.0, 1.0), t(pin, 2.0, 1.0), t(pin, 2.0, 2.0), t(pin, 1.0, 2.0)], q(i, 1.0, 0.0) + q(i + 1, 1.0, 0.0) - c * 2.0, w, WHITE);
+        }
+        for i in (0..6).step_by(2) {
+            k.flat([c + Vec3::X * y, q(i, r * 0.28, y), q(i + 1, r * 0.28, y), q(i + 2, r * 0.28, y)], [t(pin, 3.0, 3.0), t(pin, 2.0, 3.0), t(pin, 3.0, 2.0), t(pin, 4.0, 3.0)], Vec3::X * s, w, WHITE);
+        }
+    }
 }
 /// The rod one box hangs from another by: a collar, bright steel, and a wire that goes the same way.
 pub fn link(k: &mut Kit, a: Vec3, b: Vec3, r: f32, side: f32, w: W) {
@@ -312,7 +372,7 @@ pub fn case(k: &mut Kit, part: Part, [r0, r1]: [f32; 2], c: Cut, f: &dyn Fn(Sec,
     if shell::open(&k.l) {
         // it is dark in there
         let n = k.b.v.len();
-        k.b.loft(&at, &sec, &|r| t(r) - 0.13 * u, &|_, _| w, uv, None);
+        k.b.loft(&[r0, a, b, r1], &sec, &|r| t(r) - 0.13 * u, &|_, _| w, uv, None);
         k.b.v[n..].iter_mut().for_each(|v| v.c = [34, 31, 30, 255]);
     }
     if shell::age(&k.l) < 3.3 {
@@ -340,6 +400,15 @@ pub fn square(k: &mut Kit, n: usize, f: impl FnOnce(&mut Kit)) {
     for v in &mut k.b.v[from..] {
         if (a.x - 0.6..a.x + 7.5).contains(&v.uv.x) && (a.y - 0.6..a.y + 7.5).contains(&v.uv.y) {
             v.uv += to - a;
+        }
+    }
+}
+/// Whatever has been cut from one dab since `from` is cut from another instead.
+pub fn swap(k: &mut Kit, from: usize, was: Dab, now: Dab) {
+    let (a, b) = (k.dab(was), k.dab(now));
+    for v in &mut k.b.v[from..] {
+        if (a.x - 0.6..a.x + 7.5).contains(&v.uv.x) && (a.y - 0.6..a.y + 7.5).contains(&v.uv.y) {
+            v.uv += b - a;
         }
     }
 }
@@ -652,6 +721,78 @@ pub fn stalk(k: &mut Kit, [r0, r1]: [f32; 2], r: f32, pleats: usize, post: Optio
     }
 }
 
+/// What is inside of them. No clockwork: a girder to every length, something to pull it with, and a hose or a wire to that.
+pub fn girder(k: &mut Kit, a: Vec3, b: Vec3, wide: f32, deep: f32, d: Dab, w: W) {
+    let q = along(a - b);
+    let (m, long) = ((a + b) * 0.5, (a - b).length());
+    k.plate(m, Vec3::new(wide * 0.26, long, deep * 0.92), q, d, w);
+    for s in [-1.0f32, 1.0] {
+        k.plate(m + q * Vec3::Z * s * deep * 0.5, Vec3::new(wide, long * 0.98, deep * 0.16), q, d, w);
+    }
+}
+fn pull(k: &mut Kit, a: At, b: At, r: f32, of: Works) {
+    let u = k.k;
+    let (p, q) = (a.p([0.30 * r, -0.9, -0.62 * r]), b.p([0.30 * r, 0.7, -0.62 * r]));
+    girder(k, a.o, b.o, r * 0.80 * u, r * 0.95 * u, if of == Works::Scrap { Dab::Rust } else { Dab::Bone }, a.w);
+    match of {
+        Works::Box => {
+            // two motors, end to end, and a flat wire past them
+            k.hub(p.lerp(q, 0.30), p - q, r * 0.30 * u, (p - q).length() * 0.40, 8, Dab::JointDark, Dab::Joint, a.w);
+            k.hub(p.lerp(q, 0.76), p - q, r * 0.26 * u, (p - q).length() * 0.34, 8, Dab::Rust, Dab::Joint, a.w);
+        }
+        _ => ram(k, p, q, r * 0.27 * u, if of == Works::Scrap { Dab::Rust } else { Dab::JointDark }, a.w, a.w),
+    }
+    let o = a.d([-0.72 * r, 0.0, 0.35 * r]) * u;
+    let w = a.w;
+    k.cable(&[a.o + o * 0.6, a.o.lerp(b.o, 0.45) + o * 1.1, b.o + o * 0.7], 0.20 * u, (r * 7.0) as usize % 4, &move |_| w);
+}
+pub fn arm_bones(k: &mut Kit, of: Works) {
+    let [sh, el, wr, _] = arm_at(k);
+    let g = |r: f32| { let q = k.s.arm(k.side(), r); q.hw.min(q.hf) / k.k };
+    let (a, b) = (g(5.0), g(14.0));
+    pull(k, sh, At { w: sh.w, ..el }, a, of);
+    pull(k, el, wr, b, of);
+}
+pub fn leg_bones(k: &mut Kit, of: Works) {
+    let [hi, kn, an, _] = leg_at(k);
+    let g = |r: f32| { let q = k.s.leg(k.side(), r); q.hw.min(q.hf) / k.k };
+    let (a, b) = (g(6.0), g(18.0));
+    pull(k, hi, At { w: hi.w, ..kn }, a, of);
+    pull(k, kn, an, b, of);
+}
+/// And in a trunk: a column of castings, a beam for the arms and one for the legs, two hoops, a motor, and whatever keeps
+/// that going, which glows for as long as it does.
+pub fn trunk_bones(k: &mut Kit, of: Works) {
+    let (s, u) = (k.s, k.k);
+    let steel = if of == Works::Scrap { Dab::Rust } else { Dab::Bone };
+    let at = |r: f32| { let q = s.torso(r); (At::new(Vec3::new(0.0, q.y, 0.0), u, 1.0, if r < 11.0 { B::Chest } else { B::Pelvis }), q.hw / u, q.hf / u, q.hb / u) };
+    for i in 0..7 {
+        let (a, ..) = at(1.2 + 2.6 * i as f32);
+        a.slab(k, [0.0, 0.0, 0.9], [if i % 2 == 0 { 2.5 } else { 1.7 }, 2.3, if i % 2 == 0 { 2.1 } else { 1.5 }], if i % 2 == 0 { Dab::JointDark } else { steel });
+    }
+    let (a, w, ..) = at(2.4);
+    girder(k, a.p([w * 0.92, 0.0, 0.6]), a.p([-w * 0.92, 0.0, 0.6]), 1.9 * u, 1.7 * u, Dab::Rust, a.w);
+    let (h, v, ..) = at(15.0);
+    girder(k, h.p([v * 0.92, 0.0, 0.4]), h.p([-v * 0.92, 0.0, 0.4]), 1.8 * u, 1.6 * u, Dab::Rust, h.w);
+    for r in [4.4f32, 7.4] {
+        let (a, w, f, b) = at(r);
+        for m in [-1.0f32, 1.0] {
+            a.flip(m).strap(k, &[[0.9, 0.0, b * 0.72], [w * 0.80, 0.0, b * 0.50], [w * 0.84, -0.2, -f * 0.30], [w * 0.40, -0.4, -f * 0.76]], [0.0, 1.0, 0.0], 0.8, steel);
+        }
+    }
+    let (a, ..) = at(6.6);
+    a.hub(k, [1.5, 0.0, -1.3], [1.0, 0.0, 0.0], 1.35, 3.2, 10, Dab::JointDark, Dab::Joint);
+    a.hub(k, [-0.4, 0.0, -1.3], [1.0, 0.0, 0.0], 0.9, 0.8, 8, Dab::Rust, Dab::Joint);
+    let (b, ..) = at(4.0);
+    b.hub(k, [-1.7, 0.0, -1.2], [0.0, 1.0, 0.0], 0.95, 2.0, 8, Dab::Glow, Dab::Joint);
+    for y in [-1.15f32, 1.15] { b.slab(k, [-1.7, y, -1.2], [2.3, 0.4, 2.3], Dab::JointDark) }
+    let (ch, pe) = (W::one(B::Chest), W::one(B::Pelvis));
+    for (x, z, n, to) in [(-0.5f32, -2.3f32, 0usize, 15.0f32), (2.4, -0.4, 1, 14.0), (-2.6, 0.2, 2, 15.5)] {
+        let (p, q) = (s.torso(3.0).y, s.torso(to).y);
+        k.cable(&[Vec3::new(x * 1.5 * u, p, z * 0.7 * u), Vec3::new(x * u, p + (q - p) * 0.5, z * 1.1 * u), Vec3::new(x * 0.8 * u, q, z * 0.6 * u)], 0.27 * u, n, &move |t| blend(ch, pe, t));
+    }
+}
+
 /// An arm of the usual make: a rod under the shoulder, a box, a drum, a box, a ring and another rod. What is over the
 /// shoulder, on the boxes and at the end of it is the model's own.
 pub struct Arm { pub upper: [f32; 2], pub fore: [f32; 2], pub cuts: [Cut; 2], pub drum: [f32; 2], pub ring: f32, pub link: f32 }
@@ -660,7 +801,7 @@ pub fn arm(k: &mut Kit, a: &Arm, works: Works) -> [At; 4] {
     let [sh, el, wr, ha] = at;
     let (u, side) = (k.k, k.side());
     if shell::open(&k.l) {
-        k.arm_frame(works);
+        arm_bones(k, works);
     }
     let p = Part::Arm(side as i8);
     let y = |k: &Kit, r: f32| Vec3::new(sh.o.x, k.s.arm(side, r).y, 0.0);
@@ -669,7 +810,7 @@ pub fn arm(k: &mut Kit, a: &Arm, works: Works) -> [At; 4] {
     link(k, sh.o - Vec3::Y * 0.6 * u, b, a.link * u, side, sh.w);
     link(k, d, el.o + Vec3::Y * 0.4 * u, a.link * 0.9 * u, side, sh.w);
     case(k, p, a.upper, a.cuts[0], &same, sh.w, LIDS);
-    k.knuckle(el.o, Vec3::X, a.drum[0] * u, a.drum[1] * u, el.w);
+    drum(k, el.o, a.drum[0] * u, a.drum[1] * u, el.w);
     case(k, p, a.fore, a.cuts[1], &same, el.w, LIDS);
     let c = y(k, a.fore[1] - 0.1);
     k.hub(c.lerp(wr.o, 0.45) + Vec3::Y * 0.12 * u, Vec3::Y, a.ring * u, 0.85 * u, 10, Dab::Rubber, Dab::Black, el.w);
@@ -683,13 +824,13 @@ pub fn leg(k: &mut Kit, a: &Leg, works: Works) -> [At; 4] {
     let [hi, kn, an, _] = at;
     let (u, side) = (k.k, k.side());
     if shell::open(&k.l) {
-        k.leg_frame(works);
+        leg_bones(k, works);
     }
     let p = Part::Leg(side as i8);
     let y = |k: &Kit, r: f32| Vec3::new(hi.o.x, k.s.leg(side, r).y, 0.0);
-    k.knuckle(hi.o, Vec3::X, a.hip[0] * u, a.hip[1] * u, hi.w);
+    drum(k, hi.o, a.hip[0] * u, a.hip[1] * u, hi.w);
     case(k, p, a.thigh, a.cuts[0], &same, hi.w, LIDS);
-    k.knuckle(kn.o, Vec3::X, a.drum[0] * u, a.drum[1] * u, kn.w);
+    drum(k, kn.o, a.drum[0] * u, a.drum[1] * u, kn.w);
     let b = y(k, a.shin[0] + 0.3);
     link(k, kn.o - Vec3::Y * a.drum[0] * 0.7 * u, b, a.link * u, side, kn.w);
     case(k, p, a.shin, a.cuts[1], &same, kn.w, LIDS);
@@ -709,7 +850,7 @@ pub fn foot(k: &mut Kit, long: f32, wide: f32, high: f32, ankle: P, top: Dab) {
     let lie = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
     let cut = |z: f32, w: f32, top: f32, low: f32| [z * long * u, w * wide * 0.5 * u, (top - low) * 0.5 * u, 0.0, -(top + low) * 0.5 * u];
     k.hull(c, lie, &[cut(0.36, 0.84, high * 0.80, 0.30), cut(0.28, 0.95, high, 0.30), cut(-0.10, 0.96, high, 0.30), cut(-0.50, 0.98, high * 0.62, 0.30), cut(-0.62, 0.82, high * 0.42, 0.30)], 0.36, top, &on);
-    k.hull(c, lie, &[cut(0.39, 0.90, 0.36, 0.0), cut(0.31, 1.04, 0.36, 0.0), cut(-0.54, 1.08, 0.36, 0.0), cut(-0.66, 0.90, 0.36, 0.0)], 0.30, Dab::Black, &on);
+    k.hull(c, lie, &[cut(0.37, 0.98, 0.36, 0.0), cut(-0.54, 1.08, 0.36, 0.0), cut(-0.66, 0.90, 0.36, 0.0)], 0.30, Dab::Black, &on);
     let a = At::new(c + Vec3::Y * (high + ankle[1] * 0.42) * u, u, k.side(), ft);
     a.block(k, [0.0, 0.0, 0.25], ankle, 0.40, Dab::Rubber);
     for m in [-1.0f32, 1.0] {
@@ -731,7 +872,8 @@ pub fn fist(k: &mut Kit, g: f32, skin: Dab, back: Option<Dab>) {
         h.block(k, [0.80, -0.95, 0.0], [0.42, 1.55, 2.2], 0.14, d);
     }
     let f = h.on(fi);
-    let knob = |k: &mut Kit, at: &At, long: f32, wide: f32, thick: f32| at.hull(k, [0.0, -long * 0.5, 0.0], &[[long * 0.48, thick * 0.38, wide * 0.38, 0.0, 0.0], [long * 0.30, thick * 0.5, wide * 0.5, 0.0, 0.0], [-long * 0.46, thick * 0.46, wide * 0.46, 0.0, 0.0]], 0.34, skin);
+    // (each a little narrower at its upper end than the one it comes out of, so that one can count them)
+    let knob = |k: &mut Kit, at: &At, long: f32, wide: f32, thick: f32| at.wedge(k, [0.0, -long * 0.5, 0.0], [thick * 0.90, long * 0.95, wide * 0.92], [1.10, 1.06], skin);
     for i in 0..4 {
         let z = (-1.11 + 0.74 * i as f32) * fore;
         let short = if i == 3 { 0.84 } else { 1.0 };

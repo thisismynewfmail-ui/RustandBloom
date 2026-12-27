@@ -53,7 +53,7 @@ pub fn cleaver(k: &mut Kit) {
         Seat::Torso => {
             let [c, p] = trunk_at(k, 12.8);
             if shell::open(&k.l) {
-                k.torso_frame(Works::Box);
+                trunk_bones(k, Works::Box);
             }
             // a cold store, tiled, with a door in it
             case(k, Part::Torso, [0.0, 10.8], cut(0.16, [0.35, 0.40], [0.40, 0.45]), &same, c.w, [Dab::Joint, Dab::JointDark]);
@@ -206,10 +206,11 @@ pub fn cleaver_face(m: &Mask, st: &FaceState) -> Canvas {
         }
     }
     // the hands
-    let shake = if l.fear > 0.2 { 0.10 * (l.clock * 29.0).sin() } else { 0.0 };
+    let shake = if l.fear > 0.2 { 0.07 * (l.clock * 29.0).sin() } else { 0.0 };
     for (side, col, long) in [(-1.0f32, black, 17.0f32), (1.0, black, 17.0)] {
         let wrath = (l.slant[0] + l.slant[1]).max(0.0) * 0.5;
-        let a = if l.on { 1.57 - 0.46 * l.smile + 0.55 * (-l.slant[0]).max(0.0) - 0.95 * l.fear + 0.30 * wrath + shake } else { 2.9 };
+        let calm = 1.57 - 0.46 * l.smile * (1.0 - wrath) + 0.55 * (-l.slant[0]).max(0.0);
+        let a = if l.on { calm + (0.14 - calm) * (1.5 * l.fear).min(1.0) + shake } else { 2.9 };
         for j in 0..(long as i32 * 2) {
             let r = j as f32 * 0.5;
             let (x, y) = (26.0 + side * a.sin() * r, 33.0 - a.cos() * r);
@@ -271,7 +272,7 @@ pub fn grout(k: &mut Kit) {
         Seat::Torso => {
             let [c, p] = trunk_at(k, 13.0);
             if shell::open(&k.l) {
-                k.torso_frame(Works::Scrap);
+                trunk_bones(k, Works::Scrap);
             }
             // a pier of brickwork, toothed on its left, as one leaves a wall that is to be gone on with
             case(k, Part::Torso, [0.0, 10.4], cut(0.10, [0.20, 0.25], [0.20, 0.25]), &same, c.w, [Dab::Own, Dab::ShellDark]);
@@ -311,7 +312,10 @@ pub fn grout(k: &mut Kit) {
             }
         }
         Seat::ArmL | Seat::ArmR => {
+            let n = k.b.v.len();
             let [sh, el, _, ha] = arm(k, &RA, Works::Scrap);
+            swap(k, n, Dab::ShellLight, Dab::Second);
+            swap(k, n, Dab::ShellDark, Dab::SecondDark);
             if kept(k, 1) {
                 let s = sh.to([0.3, 0.8, 0.0]).slack(k, 1);
                 s.block(k, [0.0, 0.0, 0.0], [5.0, 3.4, 5.4], 0.40, Dab::Second);
@@ -333,7 +337,10 @@ pub fn grout(k: &mut Kit) {
             }
         }
         Seat::LegL | Seat::LegR => {
+            let n = k.b.v.len();
             let [_, kn, ..] = leg(k, &RL, Works::Scrap);
+            swap(k, n, Dab::ShellLight, Dab::Second);
+            swap(k, n, Dab::ShellDark, Dab::SecondDark);
             if kept(k, 1) {
                 kn.slack(k, 1).block(k, [0.0, -0.1, -2.2], [3.8, 3.3, 1.0], 0.30, Dab::Rubber);
             }
@@ -446,7 +453,7 @@ pub fn palisade(k: &mut Kit) {
         Seat::Torso => {
             let [c, p] = trunk_at(k, 13.0);
             if shell::open(&k.l) {
-                k.torso_frame(Works::Box);
+                trunk_bones(k, Works::Box);
             }
             // a sentry box, no wider than whoever stands in one, with eaves to it
             case(k, Part::Torso, [0.0, 10.1], cut(0.18, [0.40, 0.35], [0.45, 0.40]), &same, c.w, LIDS);
@@ -783,8 +790,8 @@ pub fn hollow_face(m: &Mask, st: &FaceState) -> Canvas {
     // the horizon, which is a mouth if one likes
     for x in 8..44 {
         let u = (x as f32 + 0.5 - 26.0) / 18.0;
-        let y = 43.0 + bend(&l, u) * 4.6;
-        if u.abs() > 0.16 || l.open > 0.2 { put(x, y as i32, 1.0); if l.teeth > 0.45 && x % 3 == 0 { put(x, y as i32 - 1, 1.0); put(x, y as i32 + 1, 1.0) } }
+        let y = 43.0 + bend(&l, u) * 6.4;
+        if u.abs() > 0.13 || l.open > 0.2 { put(x, y as i32, 1.0); put(x, y as i32 + 1, 0.8); if l.teeth > 0.45 && x % 3 == 0 { put(x, y as i32 - 1, 1.0); put(x, y as i32 + 2, 1.0) } }
         if l.open > 0.2 && u.abs() < 0.6 { put(x, (y + 5.0 * l.open * (1.0 - u * u)) as i32, 1.0); }
     }
     for j in -1i32..=1 { put(26, 43 + j, 0.7); put(25, 43 + j, 0.7) }
@@ -849,7 +856,7 @@ pub fn fathom(k: &mut Kit) {
         Seat::Torso => {
             let [c, p] = trunk_at(k, 13.4);
             if shell::open(&k.l) {
-                k.torso_frame(Works::Hydraulic);
+                trunk_bones(k, Works::Hydraulic);
             }
             // the corselet: a bell of copper over the shoulders, and everything under it rubber
             let (y0, y1) = (k.s.torso(5.6).y, k.s.torso(14.2).y);
@@ -891,7 +898,7 @@ pub fn fathom(k: &mut Kit) {
             let [sh, el, wr, ha] = arm_at(k);
             let part = Part::Arm(k.side() as i8);
             if shell::open(&k.l) {
-                k.arm_frame(Works::Hydraulic);
+                arm_bones(k, Works::Hydraulic);
             }
             k.dome(sh.p([0.1, 0.35, 0.0]), Vec3::new(2.75, 2.7, 2.9) * u, Quat::IDENTITY, -0.55, 1.0, 4, 10, Dab::Shell, sh.w);
             square(k, 0, |k| k.hub(sh.p([0.1, -1.3, 0.0]), Vec3::Y, 2.65 * u, 0.7 * u, 10, Dab::Own, Dab::Own, sh.w));
@@ -921,7 +928,7 @@ pub fn fathom(k: &mut Kit) {
             let [hi, kn, an, ft] = leg_at(k);
             let part = Part::Leg(k.side() as i8);
             if shell::open(&k.l) {
-                k.leg_frame(Works::Hydraulic);
+                leg_bones(k, Works::Hydraulic);
             }
             k.dome(hi.p([0.0, 0.2, 0.0]), Vec3::new(2.7, 2.5, 2.9) * u, Quat::IDENTITY, -0.6, 0.9, 4, 10, Dab::Rubber, hi.w);
             tube(k, hi.p([0.0, -0.8, 0.0]), hi.p([0.0, -4.0, 0.0]), 2.6, 2, hi.w);
@@ -1059,13 +1066,19 @@ pub fn sleeper(k: &mut Kit) {
             // the lamp box behind, a rung to climb to it by, and a spike on top, for no reason but that they always had one
             h.block(k, [0.0, 8.4, 4.4], [6.4, 4.6, 2.2], 0.4, Dab::Shell);
             h.handle(k, [-3.0, 3.2, 3.4], [3.0, 3.2, 3.4], [0.0, 0.0, 1.6], 0.30, Dab::JointDark);
-            square(k, 0, |k| { h.lathe(k, [0.0, 12.2, 0.9], &[(4.4, 0.06), (2.0, 0.55), (1.7, 0.95), (1.2, 0.5), (0.7, 1.2), (0.0, 1.5)], 8, Dab::Own); });
+            h.block(k, [0.0, 15.4, 0.9], [1.5, 7.4, 1.5], 0.24, Dab::Own);
+            square(k, 0, |k| { h.lathe(k, [0.0, 18.8, 0.9], &[(4.0, 0.06), (1.9, 0.55), (1.6, 0.95), (1.1, 0.5), (0.6, 1.2), (0.0, 1.4)], 8, Dab::Own); });
+            let a = h.to([0.9, 17.0, -0.3]).turn(0.0, 0.0, 34.0);
+            a.block(k, [3.9, 0.0, 0.0], [8.6, 2.3, 0.5], 0.16, Dab::Second);
+            a.block(k, [6.0, 0.0, 0.0], [1.2, 2.32, 0.56], 0.10, Dab::Own);
+            a.hub(k, [-0.6, 0.0, 0.0], [0.0, 0.0, 1.0], 1.25, 0.8, 8, Dab::JointDark, Dab::Joint);
+            h.rod(k, [0.0, 12.4, 1.8], [1.9, 16.8, 0.5], 0.20, Dab::JointDark);
             h.say(k, &k.serial(2), [0.0, 8.4, 5.54], On::Back, 2.3, Dab::Own);
         }
         Seat::Torso => {
             let [c, p] = trunk_at(k, 12.8);
             if shell::open(&k.l) {
-                k.torso_frame(Works::Hydraulic);
+                trunk_bones(k, Works::Hydraulic);
             }
             case(k, Part::Torso, [0.0, 10.0], cut(0.42, [0.9, 1.0], [1.1, 1.2]), &same, c.w, LIDS);
             sockets(k, 2.1, 2.5);
@@ -1114,7 +1127,10 @@ pub fn sleeper(k: &mut Kit) {
             p.chain(k, &[[0.0, -1.7, -6.7], [0.0, -4.4, -6.2]], 1.2, Dab::JointDark);
         }
         Seat::ArmL | Seat::ArmR => {
+            let n = k.b.v.len();
             let [sh, el, ..] = arm(k, &TA, Works::Hydraulic);
+            swap(k, n, Dab::ShellLight, Dab::Trim);
+            swap(k, n, Dab::ShellDark, Dab::Trim);
             if kept(k, 1) {
                 // a splasher, such as there is over a driving wheel, with a beading of brass
                 let s = sh.to([0.3, -0.4, 0.0]).slack(k, 1);
@@ -1147,7 +1163,10 @@ pub fn sleeper(k: &mut Kit) {
             fist(k, 1.10, Dab::Rubber, Some(Dab::Shell));
         }
         Seat::LegL | Seat::LegR => {
+            let n = k.b.v.len();
             let [hi, kn, an, _] = leg(k, &TL, Works::Hydraulic);
+            swap(k, n, Dab::ShellLight, Dab::Trim);
+            swap(k, n, Dab::ShellDark, Dab::Trim);
             // wheels on the outside of the joints, and rods from one to the next
             let a = wheel(k, &hi.to([2.75, -0.3, 0.0]), 2.45, 24.0);
             let b = wheel(k, &kn.to([2.75, 0.0, 0.0]), 2.25, 24.0);
@@ -1272,7 +1291,7 @@ pub fn basalt(k: &mut Kit) {
         Seat::Torso => {
             let [c, p] = trunk_at(k, 12.6);
             if shell::open(&k.l) {
-                k.torso_frame(Works::Hydraulic);
+                trunk_bones(k, Works::Hydraulic);
             }
             case(k, Part::Torso, [0.0, 9.8], cut(0.22, [0.6, 0.7], [0.8, 0.9]), &same, c.w, LIDS);
             sockets(k, 2.4, 2.8);
@@ -1454,7 +1473,7 @@ pub fn gladius(k: &mut Kit) {
         Seat::Torso => {
             let [c, p] = trunk_at(k, 13.0);
             if shell::open(&k.l) {
-                k.torso_frame(Works::Hydraulic);
+                trunk_bones(k, Works::Hydraulic);
             }
             case(k, Part::Torso, [0.0, 10.2], cut(0.34, [0.9, 0.95], [1.4, 1.10]), &same, c.w, LIDS);
             sockets(k, 2.0, 2.6);
@@ -1465,7 +1484,7 @@ pub fn gladius(k: &mut Kit) {
                 let s = c.flip(m).to([3.2, -3.5, -4.6]).turn(-4.0, 9.0, if m > 0.0 { 3.0 } else { -1.0 });
                 s.block(k, [0.0, 0.0, 0.0], [5.9, 5.0, 1.3], 0.44, Dab::Shell);
             }
-            c.decal(k, [3.3, -4.4, -5.44], On::Front, 5.0, [0, 0, 34, 12]);
+            c.to([3.2, -3.5, -4.6]).turn(-4.0, 9.0, 3.0).decal(k, [1.25, -1.35, -0.66], On::Front, 3.2, [0, 0, 34, 12]);
             // what it has taken off others: a corner of a yellow one, a star, and half of a face
             let t = c.slack(k, 20);
             t.to([-3.0, -3.0, -5.5]).turn(0.0, -9.0, 0.0).sheet(k, [0.0, 0.0, 0.0], &[[-1.5, 1.9], [1.1, 2.1], [1.5, 0.4], [0.9, -1.4], [-0.4, -2.2], [-1.4, -0.9]], 0.5, 0.12, Dab::ShellLight);
@@ -1473,7 +1492,7 @@ pub fn gladius(k: &mut Kit) {
             t.to([-3.0, -3.0, -5.92]).turn(0.0, -9.0, 0.0).decal(k, [0.0, 0.0, 0.0], On::Front, 2.5, [36, 0, 14, 20]);
             for (x, y) in [(-4.2f32, -1.4f32), (-1.9, -1.4), (-3.4, -4.8)] { t.bolt(k, [x, y, -5.95], [0.0, 0.0, -1.0], 0.28, Dab::JointDark) }
             // straps, over the one shoulder and round, with plates off other people's arms along it
-            c.strap(k, &[[4.4, 0.3, 2.4], [4.6, 0.6, -1.4], [3.6, -1.0, -5.4], [0.4, -5.4, -5.7], [-3.6, -9.4, -4.4], [-5.6, -10.4, 0.0], [-3.6, -8.8, 4.6], [1.4, -3.4, 5.2], [4.4, 0.3, 2.4]], [0.5, 0.6, 0.0], 1.7, Dab::Trim);
+            c.strap(k, &[[4.4, 0.3, 2.4], [4.6, 0.6, -1.4], [3.6, -1.0, -5.4], [0.4, -5.4, -5.7], [-3.6, -9.4, -4.4], [-5.6, -10.4, 0.0], [-4.2, -9.6, 4.2], [1.4, -8.7, 4.7], [5.3, -4.8, 4.6], [5.2, -1.2, 4.4], [4.4, 0.3, 2.4]], [0.5, 0.6, 0.0], 1.7, Dab::Trim);
             for (i, (x, y, d)) in [(1.7f32, -3.7f32, Dab::JointDark), (-0.2, -6.1, Dab::Second), (-2.1, -8.0, Dab::ShellLight)].into_iter().enumerate() {
                 if kept(k, 22 + i as i64) { c.to([x, y, -5.95]).turn(0.0, 0.0, -38.0).block(k, [0.0, 0.0, 0.0], [1.5, 1.5, 0.4], 0.14, d) }
             }
@@ -1531,7 +1550,7 @@ pub fn gladius(k: &mut Kit) {
             if k.made() > 0.0 {
                 if kept(k, 4) { square(k, 0, |k| { let s = hi.to([2.45, -4.6, -0.2]).turn(4.0, 0.0, 2.0); s.block(k, [0.0, 0.0, 0.0], [0.4, 3.4, 3.8], 0.12, Dab::Own) }); hi.to([2.45, -4.6, -0.2]).turn(4.0, 0.0, 2.0).decal(k, [0.21, 0.0, 0.0], On::Out, 3.4, [0, 0, 20, 14]) }
             } else {
-                hi.decal(k, [0.0, -5.0, -2.56], On::Front, 3.6, [0, 16, 24, 10]);
+                hi.decal(k, [0.0, -4.4, -2.74], On::Front, 3.4, [0, 16, 24, 10]);
             }
             if kept(k, 1) {
                 let s = kn.slack(k, 1);
@@ -1541,7 +1560,7 @@ pub fn gladius(k: &mut Kit) {
             kn.to([0.0, -6.2, -2.35]).block(k, [0.0, 0.0, 0.0], [3.6, 5.2, 0.8], 0.30, Dab::Second);
             foot(k, 7.8, 4.9, 1.7, [4.0, 2.0, 3.8], Dab::Trim);
             let toe = ft.on(k.leg().bones[3]);
-            toe.hull(k, [0.0, 0.0, -4.3], &[[1.4, 1.9, 0.8, 0.0, 0.0], [1.0, 2.35, 1.2, 0.0, 0.0], [0.34, 2.45, 1.4, 0.0, 0.0]], 0.40, Dab::Joint);
+            toe.hull(k, [0.0, 0.0, -4.3], &[[1.4, 1.9, 0.8, 0.0, 0.0], [1.0, 2.35, 1.2, 0.0, 0.0], [0.34, 2.45, 1.4, 0.0, 0.0]], 0.40, Dab::JointDark);
         }
     }
 }
@@ -1691,7 +1710,7 @@ pub fn cinder(k: &mut Kit) {
         Seat::Torso => {
             let [c, p] = trunk_at(k, 10.4);
             if shell::open(&k.l) {
-                k.torso_frame(Works::Box);
+                trunk_bones(k, Works::Box);
             }
             let (cw, pw) = (c.w, p.w);
             let (y0, y1) = (k.s.torso(9.2).y, k.s.torso(10.8).y);
@@ -1709,8 +1728,9 @@ pub fn cinder(k: &mut Kit) {
             c.say(k, "REST", [0.0, -1.30, -4.72], On::Front, 1.05, Dab::Trim);
             // a handle that stays cool, a hinge, a slide to let in air
             let hd = c.to([-3.5, -5.4, -5.0]);
-            hd.rod(k, [0.0, 0.0, 0.0], [0.0, 0.0, -1.0], 0.26, Dab::Joint);
-            k.coil(hd.p([0.0, 0.3, -1.0]), hd.p([0.0, -2.9, -1.0]), 0.42 * u, 6.0, 0.20 * u, Dab::Joint, c.w);
+            hd.rod(k, [0.0, 0.0, 0.0], [0.0, 0.0, -0.9], 0.26, Dab::JointDark);
+            hd.rod(k, [0.0, 0.5, -0.9], [0.0, -3.1, -0.9], 0.20, Dab::Black);
+            k.coil(hd.p([0.0, 0.3, -0.9]), hd.p([0.0, -2.9, -0.9]), 0.36 * u, 7.0, 0.24 * u, Dab::JointDark, c.w);
             for y in [-3.2f32, -7.6] { c.hub(k, [3.75, y, -4.7], [0.0, 1.0, 0.0], 0.44, 1.5, 6, Dab::JointDark, Dab::JointDark) }
             c.block(k, [0.0, -9.0, -4.5], [4.4, 0.8, 0.5], 0.16, Dab::JointDark);
             c.hub(k, [0.7, -9.0, -4.85], [0.0, 0.0, 1.0], 0.34, 0.4, 6, Dab::Joint, Dab::Joint);
@@ -1896,7 +1916,7 @@ fn weld(k: &mut Kit, s: &At, p: &[P], size: f32) {
 fn ticket(k: &mut Kit, s: &At, c: P, turn: f32) {
     let t = s.to(c).turn(0.0, turn, 8.0);
     t.rod(k, [0.0, 0.0, 0.0], [0.1, -1.0, -0.2], 0.07, Dab::JointDark);
-    square(k, 0, |k| t.slab(k, [0.1, -2.3, -0.2], [1.6, 2.7, 0.10], Dab::Own));
+    t.slab(k, [0.1, -2.3, -0.2], [1.6, 2.7, 0.10], Dab::Own);
     t.say(k, &k.serial(2), [0.1, -2.1, -0.27], On::Front, 0.85, Dab::Trim);
 }
 /// Whose arms and legs it has, by the seat they are in.
@@ -1924,8 +1944,12 @@ pub fn graft(k: &mut Kit) {
             weld(k, &h, &[[0.0, 0.6, -6.9], [0.1, 6.0, -7.0], [-0.1, 12.9, -6.6]], 0.85);
             weld(k, &h, &[[0.0, 13.0, -6.0], [0.1, 13.0, 0.0], [0.0, 12.9, 6.2], [0.0, 6.0, 6.5], [0.0, 1.0, 6.4]], 0.85);
             // what is left of her hair, on her side of it
-            square(k, 1, |k| for (i, (x, y, z, w, l, t, a, b)) in [(-6.9f32, 7.0f32, -4.0f32, 1.3f32, 10.4f32, 3.6f32, 4.0f32, 0.0f32), (-6.9, 6.4, 0.2, 1.3, 12.0, 3.8, 2.0, 0.0), (-6.8, 7.2, 4.2, 1.3, 10.0, 3.6, 3.0, 0.0), (-3.6, 13.6, -2.0, 6.2, 1.5, 8.6, 0.0, -5.0), (-3.4, 12.4, -6.9, 6.0, 3.0, 1.2, 0.0, -9.0), (-3.4, 7.4, 6.9, 5.6, 11.4, 1.3, 0.0, 0.0)].into_iter().enumerate() {
-                if kept(k, 20 + i as i64) { h.to([x, y, z]).turn(0.0, 0.0, a + b).block(k, [0.0, 0.0, 0.0], [w, l, t], 0.44, Dab::Own) }
+            square(k, 1, |k| for (i, (c, s, q)) in [
+                ([-7.0f32, 8.2, -4.9], [1.5f32, 9.0, 3.0], [0.0f32, 0.0, 3.0]), ([-7.3, 6.0, -1.6], [1.5, 12.6, 3.5], [0.0, 0.0, 2.0]), ([-7.2, 6.8, 2.0], [1.5, 11.4, 3.5], [0.0, 0.0, 3.0]), ([-7.0, 6.0, 5.2], [1.5, 12.2, 3.0], [0.0, 0.0, 1.0]),
+                ([-7.6, 1.2, -5.2], [1.3, 5.2, 2.2], [0.0, 0.0, -14.0]), ([-3.4, 13.7, 2.6], [6.6, 1.7, 7.6], [4.0, 0.0, -3.0]), ([-2.6, 14.0, -4.0], [6.8, 1.9, 5.6], [-12.0, 0.0, -5.0]),
+                ([-4.6, 11.8, -7.6], [5.6, 2.3, 1.3], [0.0, 0.0, -24.0]), ([-1.8, 13.2, -7.5], [3.4, 1.9, 1.3], [0.0, 0.0, -8.0]), ([-2.0, 7.2, 7.1], [3.4, 11.6, 1.4], [0.0, 0.0, 0.0]), ([-5.2, 6.6, 7.0], [3.2, 12.8, 1.4], [0.0, 0.0, 2.0]),
+            ].into_iter().enumerate() {
+                if kept(k, 20 + i as i64) { h.to(c).turn(q[0], q[1], q[2]).block(k, [0.0, 0.0, 0.0], s, 0.44, Dab::Own) }
             });
             h.hub(k, [6.5, 6.4, 1.0], [1.0, 0.0, 0.0], 2.2, 1.2, 8, Dab::JointDark, Dab::Joint);
             h.say(k, &k.serial(3), [3.2, 9.4, 6.35], On::Back, 1.7, Dab::Trim);
@@ -1933,7 +1957,7 @@ pub fn graft(k: &mut Kit) {
         Seat::Torso => {
             let [c, p] = trunk_at(k, 13.0);
             if shell::open(&k.l) {
-                k.torso_frame(Works::Scrap);
+                trunk_bones(k, Works::Scrap);
             }
             case(k, Part::Torso, [0.0, 10.2], cut(0.30, [0.8, 0.85], [1.2, 1.05]), &same, c.w, LIDS);
             sockets(k, 2.0, 2.6);
@@ -1956,7 +1980,7 @@ pub fn graft(k: &mut Kit) {
             for y in [-2.4f32, -7.4] { c.block(k, [2.4, y, 5.6], [4.4, 0.8, 3.4], 0.16, Dab::JointDark) }
             c.block(k, [-3.0, -4.6, 4.9], [5.2, 6.0, 1.6], 0.4, Dab::ShellLight);
             for (i, x) in [-1.0f32, -2.2, -3.4, -4.4].into_iter().enumerate() { c.cable(k, &[[2.4, 0.6, 6.4], [x * 0.4, 1.6 - 0.3 * i as f32, 7.6], [x, -2.0, 6.6], [x, -6.4 - 0.5 * i as f32, 5.9], [x * 0.6, -10.4, 3.4]], 0.24, i) }
-            ticket(k, &c, [6.2, -1.6, -4.6], -20.0);
+            square(k, 0, |k| ticket(k, &c, [6.2, -1.6, -4.6], -20.0));
             // one buffer. The other one is somewhere
             p.block(k, [0.0, -0.1, 0.0], [12.0, 1.1, 7.8], 0.3, Dab::Second);
             p.cone(k, [4.3, -1.8, -6.0], [4.3, -1.8, -3.6], 0.9, 1.2, 10, Dab::JointDark, Dab::JointDark);
@@ -1966,7 +1990,10 @@ pub fn graft(k: &mut Kit) {
         seat => {
             // somebody else's, whole; then what it took to make it fit
             let part = match super::labor::MODELS[donor(seat)].art { super::book::Art::Labor(a) => a.part, _ => unreachable!("they are all of one class") };
+            let own = k.k;
+            if seat == Seat::ArmL { k.k *= 1.20 }
             part(k);
+            k.k = own;
             if seat.arm() {
                 let [sh, el, wr, _] = arm_at(k);
                 let w = k.s.arm(k.side(), 3.6).hw / u;

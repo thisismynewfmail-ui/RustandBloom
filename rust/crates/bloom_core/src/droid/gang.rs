@@ -49,6 +49,10 @@ pub fn yellowback(k: &mut Kit) {
                 s.hub(k, [6.5, 5.4, 0.8], [1.0, 0.0, 0.0], 2.35, 1.2, 10, Dab::Second, Dab::Second);
                 s.hub(k, [7.1, 5.4, 0.8], [1.0, 0.0, 0.0], 1.35, 0.5, 8, Dab::Rubber, Dab::JointDark);
             }
+            for m in [-1.0f32, 1.0] {
+                h.flip(m).slab(k, [6.42, 5.4, 4.6], [0.30, 0.26, 3.4], Dab::Black);
+                h.flip(m).slab(k, [6.30, 10.0, 0.0], [0.60, 0.26, 9.8], Dab::Black);
+            }
             // a box behind for whatever keeps it going when the rest of it is not there
             h.block(k, [0.0, 5.0, 7.3], [8.2, 5.8, 1.7], 0.5, Dab::Second);
             h.slots(k, [0.0, 5.4, 8.17], On::Back, 5.4, 2.8, 4, Dab::Black);
@@ -58,7 +62,7 @@ pub fn yellowback(k: &mut Kit) {
             let u = k.k;
             let [c, p] = trunk_at(k, 13.3);
             if shell::open(&k.l) {
-                k.torso_frame(Works::Hydraulic);
+                trunk_bones(k, Works::Hydraulic);
             }
             case(k, Part::Torso, [0.0, 10.4], cut(0.30, [1.0, 0.95], [1.5, 1.15]), &same, c.w, LIDS);
             sockets(k, 1.95, 2.5);
@@ -71,7 +75,8 @@ pub fn yellowback(k: &mut Kit) {
             c.slab(k, [-3.4, -3.25, -5.36], [0.16, 0.62, 0.08], Dab::Trim);
             c.bolts(k, [4.35, -5.35, -5.10], [-4.35, -5.35, -5.10], 2, [0.0, 0.0, -1.0], 0.24, Dab::Joint);
             c.slots(k, [0.0, -7.15, -4.12], On::Front, 5.0, 1.9, 4, Dab::Black);
-            square(k, 0, |k| c.block(k, [0.0, -8.95, -4.25], [11.0, 1.35, 1.7], 0.34, Dab::Own));
+            c.block(k, [0.0, -8.95, -4.25], [11.0, 1.45, 1.7], 0.30, Dab::Trim);
+            c.decal(k, [0.0, -8.95, -5.11], On::Front, 10.3, [0, 0, 60, 7]);
             for m in [-1.0f32, 1.0] {
                 let s = c.flip(m);
                 // eyes to lift it by, where they load it
@@ -102,7 +107,9 @@ pub fn yellowback(k: &mut Kit) {
             for (y, d) in [(-11.6f32, Dab::Second), (-1.0, Dab::Second), (14.5, Dab::Second)] {
                 b.block(k, [0.0, y, z + if y < 0.0 { 0.2 } else { 0.0 }], [11.2, 1.15, 1.2], 0.24, d);
             }
-            square(k, 0, |k| b.block(k, [0.0, 14.5, z], [5.6, 1.7, 1.75], 0.36, Dab::Own));
+            b.block(k, [0.0, 14.5, z], [7.4, 1.8, 1.8], 0.30, Dab::Trim);
+            b.decal(k, [0.0, 14.5, z - 0.91], On::Front, 6.7, [0, 8, 38, 7]);
+            b.decal(k, [0.0, 14.5, z + 0.91], On::Back, 6.7, [0, 8, 38, 7]);
             for x in [-1.0f32, 1.0] {
                 // (what lifts it: two chains, down the middle)
                 b.slab(k, [x * 0.8, 5.0, z + 0.1], [0.34, 18.2, 0.34], Dab::JointDark);
@@ -144,7 +151,6 @@ pub fn yellowback(k: &mut Kit) {
                 f.block(k, [2.88, -3.2, 0.45], [0.22, 3.9, 0.55], 0.06, Dab::Joint);
                 f.arc(k, [2.88, -0.95, 0.45], [1.0, 0.0, 0.0], 0.52, 0.30, 5, -0.36, 0.36, Dab::Joint);
             }
-            square(k, 0, |k| el.block(k, [0.0, -6.35, -2.02], [2.6, 0.95, 0.4], 0.12, Dab::Own));
             fist(k, 1.08, Dab::Rubber, Some(Dab::Second));
         }
         Seat::LegL | Seat::LegR => {
@@ -179,7 +185,8 @@ pub fn yellowback_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
         }
     };
     let cloth = |n: usize, x: i32, y: i32| Some(if n == 1 { ink(0x2A2C32, Stuff::Rubber).lit(if y % 3 == 0 { 0.8 } else { 0.0 }) } else { warn(BLACK_YELLOW, x, y, 4) });
-    coat(c, q, seat, Stuff::Enamel, (0xE6E2D6, Stuff::Enamel), &body, &no_pics, &cloth);
+    let pics = |x: i32, y: i32| (seat == Seat::Torso && y < 15 && y != 7 && x < 60).then(|| warn(BLACK_YELLOW, x, y, 4));
+    coat(c, q, seat, Stuff::Enamel, (0xE6E2D6, Stuff::Enamel), &body, &pics, &cloth);
 }
 /// Black glass, and behind it two blocks of amber and a bar. It was the cheapest face there was, and people have been
 /// reading things into it ever since.
@@ -276,7 +283,7 @@ pub fn goliath(k: &mut Kit) {
         Seat::Torso => {
             let [c, p] = trunk_at(k, 12.6);
             if shell::open(&k.l) {
-                k.torso_frame(Works::Hydraulic);
+                trunk_bones(k, Works::Hydraulic);
             }
             case(k, Part::Torso, [0.0, 9.6], cut(0.34, [1.1, 1.20], [1.4, 1.40]), &same, c.w, LIDS);
             sockets(k, 2.4, 2.5);
@@ -350,7 +357,7 @@ pub fn goliath(k: &mut Kit) {
                 s.hull(k, [0.0, 0.0, 0.0], &[[2.7, 1.9, 2.4, 0.0, 0.0], [1.8, 3.05, 3.6, 0.0, 0.0], [-1.6, 3.45, 4.1, 0.0, 0.0], [-2.8, 2.6, 3.3, 0.0, 0.0]], 0.40, Dab::Shell);
                 s.slab(k, [-0.1, -2.9, 0.0], [4.8, 0.4, 5.8], Dab::Black);
                 s.say(k, "12", [3.47, -0.2, 0.0], On::Out, 2.3, Dab::Trim);
-                s.eye(k, [0.0, 3.2, 0.0], [1.0, 0.0, 0.0], 0.75, 0.40, 8, Dab::JointDark);
+                s.arc(k, [0.0, 2.7, 0.0], [0.0, 0.0, 1.0], 1.0, 0.50, 6, 0.0, 0.5, Dab::JointDark);
             }
             // two rams to the elbow, before and behind
             for z in [-2.35f32, 2.35] {
@@ -378,7 +385,7 @@ pub fn goliath(k: &mut Kit) {
             // rungs, up the outside of one leg, for whoever has to see to the hook
             if k.made() < 0.0 {
                 for (at, y, x) in [(hi, -3.0f32, 2.7f32), (hi, -5.4, 2.75), (hi, -7.8, 2.6), (kn, -4.0, 2.8), (kn, -6.4, 2.95)] {
-                    at.handle(k, [x, y, -1.2], [x, y, 1.2], [0.95, 0.0, 0.0], 0.18, Dab::Joint);
+                    at.handle(k, [x, y, -1.2], [x, y, 1.2], [0.95, 0.0, 0.0], 0.22, Dab::JointDark);
                 }
             } else {
                 ram(k, hi.p([1.6, -8.0, 2.7]), kn.p([1.6, -4.6, 2.8]), 0.62 * u, Dab::Rubber, hi.w, kn.w);
@@ -515,7 +522,7 @@ pub fn bollard(k: &mut Kit) {
         Seat::Torso => {
             let [c, p] = trunk_at(k, 11.8);
             if shell::open(&k.l) {
-                k.torso_frame(Works::Hydraulic);
+                trunk_bones(k, Works::Hydraulic);
             }
             // a drum in three steps, each a little wider than the last
             let barrel = |a: f32, b: f32| cut(0.52, [a, 0.55], [b, 0.45]);
@@ -571,12 +578,12 @@ pub fn bollard(k: &mut Kit) {
         Seat::LegL | Seat::LegR => {
             let [hi, kn, an, ft] = leg_at(k);
             if shell::open(&k.l) {
-                k.leg_frame(Works::Hydraulic);
+                leg_bones(k, Works::Hydraulic);
             }
             let p = Part::Leg(k.side() as i8);
-            k.knuckle(hi.o, Vec3::X, 1.7 * u, 5.4 * u, hi.w);
+            drum(k, hi.o, 1.7 * u, 5.4 * u, hi.w);
             case(k, p, [2.4, 11.2], cut(0.46, [0.8, 0.6], [1.0, 0.7]), &same, hi.w, LIDS);
-            k.knuckle(kn.o, Vec3::X, 1.5 * u, 5.2 * u, kn.w);
+            drum(k, kn.o, 1.5 * u, 5.2 * u, kn.w);
             // from the knee down it is a cone, on the slab of black rubber that every cone is on
             case(k, p, [14.6, 24.4], cut(0.58, [0.6, 0.3], [0.3, 0.1]), &same, kn.w, LIDS);
             k.hub(an.o - Vec3::Y * 0.5 * u, Vec3::Y, 2.6 * u, 0.8 * u, 10, Dab::Rubber, Dab::Black, ft.w);
@@ -645,7 +652,7 @@ pub fn bollard_face(m: &Mask, st: &FaceState) -> Canvas {
     const H_: usize = 9;
     type Eye = [&'static str; 5];
     const CALM: Eye = [".##.", "####", "####", ".##.", "...."];
-    const GLAD: Eye = ["....", ".##.", "#..#", "....", "...."];
+    const GLAD: Eye = ["....", ".##.", "####", "#..#", "...."];
     const WOE: Eye = ["....", "...#", "..##", ".###", "...."];
     const WRATH: Eye = ["#...", "###.", "####", ".###", "...."];
     const FEAR: Eye = [".##.", "#..#", "#..#", "#..#", ".##."];
@@ -671,9 +678,9 @@ pub fn bollard_face(m: &Mask, st: &FaceState) -> Canvas {
         }
     }
     for x in 2i32..11 {
-        let u = (x as f32 - 6.0) / 3.4;
-        let y = (7.0 + bend(&l, u.clamp(-1.0, 1.0)) * 1.4).round() as i32;
-        let wide = 2.2 + 1.2 * l.wide + l.teeth;
+        let u = (x as f32 - 6.0) / 3.0;
+        let y = (6.9 + bend(&l, u.clamp(-1.0, 1.0)) * 1.8 + 0.5 * l.smile).round().min(8.0) as i32;
+        let wide = 2.6 + 1.4 * l.wide + l.teeth;
         if (x as f32 - 6.0).abs() > wide { continue }
         for (r, k) in [(y, 1.0f32), (y - 1, if l.open > 0.3 && (x as f32 - 6.0).abs() < wide - 0.9 { 1.0 } else { 0.0 }), (y, if l.teeth > 0.45 && x % 2 == 0 { -1.0 } else { 0.0 })] {
             if (0..H_ as i32).contains(&r) { let v = &mut on[r as usize][x as usize]; *v = if k < 0.0 { 0.0 } else { v.max(k) } }
@@ -751,7 +758,7 @@ pub fn pitpony(k: &mut Kit) {
         Seat::Torso => {
             let [c, p] = trunk_at(k, 12.8);
             if shell::open(&k.l) {
-                k.torso_frame(Works::Hydraulic);
+                trunk_bones(k, Works::Hydraulic);
             }
             case(k, Part::Torso, [0.0, 10.2], cut(0.42, [1.0, 1.0], [1.4, 1.3]), &same, c.w, LIDS);
             sockets(k, 2.15, 2.7);
@@ -956,7 +963,7 @@ pub fn bulwark(k: &mut Kit) {
         Seat::Torso => {
             let [c, p] = trunk_at(k, 13.0);
             if shell::open(&k.l) {
-                k.torso_frame(Works::Hydraulic);
+                trunk_bones(k, Works::Hydraulic);
             }
             case(k, Part::Torso, [0.0, 10.2], cut(0.30, [0.9, 1.0], [1.2, 1.1]), &same, c.w, LIDS);
             sockets(k, 2.1, 2.7);
@@ -972,8 +979,9 @@ pub fn bulwark(k: &mut Kit) {
                     }
                 }
             }
-            c.decal(k, [-3.2, -3.0, -6.75], On::Front, 6.4, [0, 0, 30, 34]);
-            c.say(k, &k.serial(4), [3.2, -2.1, -6.42], On::Front, 1.45, Dab::Trim);
+            let plate = |m: f32| c.flip(m).to([0.0, -2.3, -5.6]).turn(-5.0, 15.0, 0.0);
+            plate(-1.0).decal(k, [3.3, -0.1, -0.52], On::Front, 5.4, [0, 0, 30, 20]);
+            plate(1.0).say(k, &k.serial(4), [3.3, 0.7, -0.52], On::Front, 1.35, Dab::Trim);
             // a collar as high as its eyes, whoever's they are
             let r = [5.9 + guest(k)[0], 6.2 + guest(k)[1]];
             for (x, z, a, h) in [(0.0f32, 1.0f32, 180.0f32, 6.2f32), (0.78, 0.66, 130.0, 6.0), (-0.78, 0.66, -130.0, 6.0), (1.02, -0.10, 88.0, 4.6), (-1.02, -0.10, -88.0, 4.6), (0.80, -0.72, 44.0, 3.0), (-0.80, -0.72, -44.0, 3.0)] {
@@ -1079,7 +1087,7 @@ pub fn bulwark_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
         }
     };
     let pics = |x: i32, y: i32| -> Option<Ink> {
-        let (cx, cy, r) = match seat { Seat::Torso => (15.0, 13.0, 9.0), Seat::Head => (12.0, 9.0, 6.0), Seat::ArmL | Seat::ArmR => (13.5, 8.5, 7.5), _ => return None };
+        let (cx, cy, r) = match seat { Seat::Torso => (14.0, 8.0, 8.0), Seat::Head => (12.0, 9.0, 6.0), Seat::ArmL | Seat::ArmR => (13.5, 8.5, 7.5), _ => return None };
         splash(seed ^ seat as u64, x, y, cx, cy, r).then(|| Ink::new(pick(seat as u64), Stuff::Plastic).lit(if (x + y) % 7 == 0 { 0.8 } else { 0.0 }))
     };
     coat(c, q, seat, Stuff::Enamel, (0xC8C6BC, Stuff::Cloth), &body, &pics, &no_cloth);
@@ -1155,7 +1163,7 @@ pub fn halberd(k: &mut Kit) {
         Seat::Torso => {
             let [c, p] = trunk_at(k, 13.2);
             if shell::open(&k.l) {
-                k.torso_frame(Works::Hydraulic);
+                trunk_bones(k, Works::Hydraulic);
             }
             case(k, Part::Torso, [0.0, 10.3], cut(0.30, [1.0, 0.85], [1.5, 1.15]), &same, c.w, LIDS);
             sockets(k, 1.85, 2.4);
@@ -1345,7 +1353,7 @@ pub fn wrecker(k: &mut Kit) {
         Seat::Torso => {
             let [c, p] = trunk_at(k, 12.6);
             if shell::open(&k.l) {
-                k.torso_frame(Works::Hydraulic);
+                trunk_bones(k, Works::Hydraulic);
             }
             case(k, Part::Torso, [0.0, 9.8], cut(0.36, [1.0, 1.2], [1.5, 1.4]), &same, c.w, LIDS);
             sockets(k, 2.35, 2.6);
@@ -1404,9 +1412,9 @@ pub fn wrecker(k: &mut Kit) {
                     }
                 } else {
                     // two turns of chain, over the other
-                    let ring = |r: f32, y: f32, lean: f32| -> Vec<P> { (0..=10).map(|i| { let a = i as f32 / 10.0 * std::f32::consts::TAU; [a.sin() * r * 0.82 - 0.1, y + a.sin() * lean, a.cos() * r] }).collect() };
-                    s.chain(k, &ring(3.9, 1.5, -1.4), 1.25, Dab::JointDark);
-                    s.chain(k, &ring(4.2, 0.2, -1.2), 1.25, Dab::JointDark);
+                    let ring = |r: f32, y: f32, lean: f32| -> Vec<P> { (0..=10).map(|i| { let a = i as f32 / 10.0 * std::f32::consts::TAU; [a.sin() * r * 0.84 - 0.1, y + a.sin() * lean, a.cos() * r] }).collect() };
+                    s.chain(k, &ring(4.1, 1.6, -1.4), 1.25, Dab::JointDark);
+                    s.chain(k, &ring(4.4, 0.3, -1.2), 1.25, Dab::JointDark);
                 }
             }
             ram(k, sh.p([-0.6, -1.9, 2.3]), el.p([-0.5, -1.3, 2.2]), 0.66 * u, Dab::Second, sh.w, el.w);
@@ -1535,9 +1543,9 @@ pub fn slag(k: &mut Kit) {
             }
             // brick, where the heat is, with the slit in it
             square(k, 0, |k| h.block(k, [0.0, 5.2, -6.7], [10.6, 5.8, 1.5], 0.36, Dab::Own));
-            h.slab(k, [0.0, 6.2, -7.22], [9.2, 2.9, 0.6], Dab::Black);
-            pane(k, h.p([0.0, 6.2, -7.56]), Quat::IDENTITY, 8.8 * h.u, 2.6 * h.u, [0.0, 14.0, 52.0, 20.0]);
-            pane(k, h.p([0.0, 3.4, -7.50]), Quat::IDENTITY, 4.4 * h.u, 1.0 * h.u, [12.0, 40.0, 28.0, 8.0]);
+            h.slab(k, [0.0, 6.3, -7.22], [9.4, 3.7, 0.6], Dab::Black);
+            pane(k, h.p([0.0, 6.3, -7.56]), Quat::IDENTITY, 9.0 * h.u, 3.4 * h.u, [0.0, 12.0, 52.0, 24.0]);
+            pane(k, h.p([0.0, 3.25, -7.50]), Quat::IDENTITY, 4.8 * h.u, 1.1 * h.u, [12.0, 40.0, 28.0, 8.0]);
             for m in [-1.0f32, 1.0] {
                 let s = h.flip(m);
                 s.to([5.6, 5.0, -5.4]).turn(0.0, 48.0, 0.0).block(k, [0.0, 0.0, 0.0], [3.2, 6.8, 0.9], 0.3, Dab::Shell);
@@ -1548,7 +1556,7 @@ pub fn slag(k: &mut Kit) {
         Seat::Torso => {
             let [c, _] = trunk_at(k, 12.6);
             if shell::open(&k.l) {
-                k.torso_frame(Works::Hydraulic);
+                trunk_bones(k, Works::Hydraulic);
             }
             let (ch, sp, pe) = (W::one(B::Chest), W::one(B::Spine), W::one(B::Pelvis));
             sockets(k, 2.1, 3.0);
@@ -1584,7 +1592,7 @@ pub fn slag(k: &mut Kit) {
             let [sh, el, wr, ha] = arm_at(k);
             let p = Part::Arm(k.side() as i8);
             if shell::open(&k.l) {
-                k.arm_frame(Works::Hydraulic);
+                arm_bones(k, Works::Hydraulic);
             }
             k.hub(sh.o, Vec3::X, 1.35 * u, 2.8 * u, 10, Dab::Rubber, Dab::Black, sh.w);
             // sleeves of plate, each hung inside the one above
@@ -1597,7 +1605,7 @@ pub fn slag(k: &mut Kit) {
                 s.hull(k, [0.0, 0.0, 0.0], &[[2.3, 1.2, 1.6, 0.0, 0.0], [1.4, 2.4, 2.8, 0.0, 0.0], [-1.4, 3.3, 3.7, 0.0, 0.0], [-1.7, 3.0, 3.4, 0.0, 0.0]], 0.46, Dab::Shell);
                 s.hub(k, [0.0, 2.3, 0.0], [0.0, 1.0, 0.0], 0.7, 0.6, 6, Dab::JointDark, Dab::JointDark);
             }
-            k.knuckle(el.o, Vec3::X, 1.5 * u, 4.4 * u, el.w);
+            drum(k, el.o, 1.5 * u, 4.4 * u, el.w);
             for (r, f) in [([15.0f32, 19.4f32], 1.25f32), ([12.9, 16.2], 0.65), ([10.6, 13.9], 0.55)] {
                 lame(k, p, r, f, el.w, 0.46);
             }
@@ -1621,11 +1629,11 @@ pub fn slag(k: &mut Kit) {
             let [hi, kn, _, _] = leg_at(k);
             let p = Part::Leg(k.side() as i8);
             if shell::open(&k.l) {
-                k.leg_frame(Works::Hydraulic);
+                leg_bones(k, Works::Hydraulic);
             }
-            k.knuckle(hi.o, Vec3::X, 1.6 * u, 5.0 * u, hi.w);
+            drum(k, hi.o, 1.6 * u, 5.0 * u, hi.w);
             lame(k, p, [3.0, 11.4], 0.3, hi.w, 0.40);
-            k.knuckle(kn.o, Vec3::X, 1.6 * u, 5.0 * u, kn.w);
+            drum(k, kn.o, 1.6 * u, 5.0 * u, kn.w);
             // gaiters, wide enough at the bottom to go over a boot, so that nothing can run into it
             for (r, f) in [([17.6f32, 24.7f32], 1.7f32), ([14.2, 19.4], 0.7)] {
                 lame(k, p, r, f, kn.w, 0.44);
@@ -1674,8 +1682,8 @@ pub fn slag_face(m: &Mask, st: &FaceState) -> Canvas {
         let q = (k.clamp(0.0, 1.0) * 4.99).max(0.0);
         v[q as usize].lerp(v[(q as usize + 1).min(5)], q.fract())
     };
-    let mood = 0.50 + 0.22 * s.max(0.0) + 0.16 * l.fear - 0.20 * (-s).max(0.0) + 0.08 * l.smile;
-    for y in 14..34 {
+    let mood = 0.50 + 0.34 * s.max(0.0) + 0.16 * l.fear - 0.20 * (-s).max(0.0) + 0.08 * l.smile;
+    for y in 12..36 {
         for x in 0..FACE {
             let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
             let i = (fx > 26.0) as usize;
@@ -1684,8 +1692,9 @@ pub fn slag_face(m: &Mask, st: &FaceState) -> Canvas {
             let rag = (m.h(x as i64 / 2, 5) - 0.5) * 1.6;
             let lid = l.lid[i];
             let inn = 1.0 - u.abs();
-            let top = 24.0 - (1.0 + 7.2 * lid.min(1.15)) * (1.0 - 0.55 * u.abs().powi(3)) + l.slant[i].max(0.0) * inn * 6.5 + (-l.slant[i]).max(0.0) * u.abs() * 6.0 + rag;
-            let low = 24.0 + (1.0 + 5.0 * lid.min(1.0)) * (1.0 - 0.5 * u.abs().powi(3)) - ((l.smile - 0.3) * 6.0).clamp(0.0, 4.2) - rag;
+            let (wrath, woe) = (l.slant[i].max(0.0), (-l.slant[i]).max(0.0));
+            let top = 24.0 - (1.0 + 8.4 * lid.min(1.15)) * (1.0 - 0.5 * u.abs().powi(4)) + wrath * (9.0 * inn - 5.4) + woe * (u.abs() * 9.0 - 2.4) + rag;
+            let low = 24.0 + (1.0 + 6.0 * lid.min(1.0)) * (1.0 - 0.5 * u.abs().powi(3)) - ((l.smile - 0.3) * 8.0).clamp(0.0, 5.4) * (1.0 - 0.4 * u * u) + 1.6 * wrath - rag;
             if fy < top || fy > low { continue }
             let cx = if i == 0 { 14.0 } else { 38.0 } + l.gaze[0] * 5.0;
             let e = ((fx - cx) / 5.4).hypot((fy - 24.0 + l.gaze[1] * 3.0) / 5.0);
@@ -1738,9 +1747,11 @@ pub fn brandmeister(k: &mut Kit) {
             s.block(k, [0.0, -1.9, 0.4], [11.6, 4.4, 0.7], 0.26, Dab::Shell);
             // the comb: from the brow over to the nape, in brass
             square(k, 0, |k| {
-                for (y, z, a, l) in [(10.5f32, -6.4f32, 52.0f32, 3.6f32), (12.9, -3.7, 24.0, 3.6), (13.9, -0.4, 0.0, 3.8), (13.1, 3.0, -22.0, 3.6), (10.9, 5.9, -50.0, 3.6)] {
-                    h.to([0.0, y, z]).turn(-a, 0.0, 0.0).block(k, [0.0, 0.5, 0.0], [1.0, 2.7, l], 0.26, Dab::Own);
-                }
+                const COMB: [[f32; 2]; 9] = [[-7.7, 8.9], [-7.6, 11.4], [-6.3, 14.0], [-3.9, 16.2], [-0.7, 17.2], [2.7, 16.6], [5.6, 14.4], [7.5, 11.4], [7.9, 8.9]];
+                let s = h.turn(0.0, -90.0, 0.0);
+                s.sheet(k, [0.0, 0.0, 0.0], &COMB, 1.2, 0.0, Dab::Own);
+                h.hose(k, &COMB.map(|p| [0.0, p[1], p[0]]), 0.95, Dab::Own);
+                for z in [-4.6f32, -1.6, 1.4, 4.4] { h.to([0.0, 8.4, 0.2]).turn(-z * 9.4, 0.0, 0.0).slab(k, [0.0, 6.4, 0.0], [1.5, 3.2, 0.5], Dab::Own) }
                 h.to([0.0, 9.5, -7.35]).turn(12.0, 0.0, 0.0).boss(k, [0.0, 0.0, 0.0], [0.0, 0.0, -1.0], 3.0, 3.0, 0.6, 0.24, Dab::Own);
             });
             h.to([0.0, 9.5, -7.7]).turn(12.0, 0.0, 0.0).badge(k, super::book::Badge::Flame, [0.0, 0.0, 0.0], On::Front, 2.0, Dab::Shell, Dab::Shell);
@@ -1760,7 +1771,7 @@ pub fn brandmeister(k: &mut Kit) {
         Seat::Torso => {
             let [c, p] = trunk_at(k, 13.2);
             if shell::open(&k.l) {
-                k.torso_frame(Works::Hydraulic);
+                trunk_bones(k, Works::Hydraulic);
             }
             case(k, Part::Torso, [0.0, 10.3], cut(0.34, [0.9, 0.85], [1.5, 1.05]), &same, c.w, LIDS);
             sockets(k, 1.9, 2.5);
@@ -1784,25 +1795,26 @@ pub fn brandmeister(k: &mut Kit) {
             }
             c.chain(k, &[[2.6, -8.9, -5.7], [0.0, -10.0, -5.6], [-2.6, -8.9, -5.7]], 0.62, Dab::Joint);
             // a reel, as wide as its back, with all that is left of a hundred yards of hose
-            let r = c.to([0.0, -4.7, 9.0 + 0.4 * guest(k)[1]]);
-            r.hub(k, [0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 1.0, 11.0, 8, Dab::JointDark, Dab::Joint);
+            let r = c.to([0.0, -1.9, 10.0 + 0.7 * guest(k)[1]]);
+            r.hub(k, [0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 1.0, 14.6, 8, Dab::JointDark, Dab::Joint);
             if kept(k, 5) {
                 let w = c.w;
-                k.bellows(r.p([4.0, 0.0, 0.0]), r.p([-4.0, 0.0, 0.0]), 4.3 * u, 0.42 * u, 6, &move |_| w);
+                k.bellows(r.p([6.0, 0.0, 0.0]), r.p([-6.0, 0.0, 0.0]), 4.5 * u, 0.46 * u, 8, &move |_| w);
             }
             for m in [-1.0f32, 1.0] {
                 if kept(k, 6 + m as i64) {
                     let f = r.flip(m).slack(k, 6 + m as i64);
-                    f.hub(k, [4.25, 0.0, 0.0], [1.0, 0.0, 0.0], 5.3, 0.36, 12, Dab::Joint, Dab::Shell);
-                    f.hub(k, [4.45, 0.0, 0.0], [1.0, 0.0, 0.0], 1.7, 0.4, 10, Dab::Joint, Dab::Joint);
+                    f.hub(k, [6.25, 0.0, 0.0], [1.0, 0.0, 0.0], 5.5, 0.40, 12, Dab::Joint, Dab::Shell);
+                    f.hub(k, [6.45, 0.0, 0.0], [1.0, 0.0, 0.0], 1.7, 0.4, 10, Dab::Joint, Dab::Joint);
                     for a in 0..6 {
-                        f.turn(60.0 * a as f32, 0.0, 0.0).block(k, [4.48, 3.3, 0.0], [0.26, 2.6, 0.9], 0.10, Dab::Joint);
+                        f.turn(60.0 * a as f32, 0.0, 0.0).block(k, [6.50, 3.4, 0.0], [0.26, 2.7, 0.9], 0.10, Dab::Joint);
                     }
                 }
                 let s = r.flip(m);
-                s.block(k, [5.35, 0.9, -2.6], [0.8, 1.6, 6.6], 0.2, Dab::Second);
+                s.to([5.0, -2.2, -3.2]).turn(-32.0, 0.0, 0.0).block(k, [0.0, 0.0, 0.0], [0.9, 1.6, 7.6], 0.2, Dab::Second);
+                s.block(k, [5.0, -4.3, -5.6], [1.5, 3.2, 1.4], 0.24, Dab::Second);
             }
-            square(k, 0, |k| { r.rod(k, [5.4, 0.0, 0.0], [5.4, 2.6, 0.9], 0.30, Dab::Own); r.rod(k, [5.3, 2.6, 0.9], [7.0, 2.6, 0.9], 0.42, Dab::Own) });
+            square(k, 0, |k| { r.rod(k, [7.4, 0.0, 0.0], [7.4, 2.6, 0.9], 0.30, Dab::Own); r.rod(k, [7.3, 2.6, 0.9], [9.0, 2.6, 0.9], 0.42, Dab::Own) });
             p.block(k, [0.0, -0.2, 0.0], [10.8, 1.0, 7.2], 0.30, Dab::Second);
             p.block(k, [0.0, -0.2, -3.6], [2.4, 1.6, 0.5], 0.2, Dab::Joint);
             for m in [-1.0f32, 1.0] {
@@ -1849,7 +1861,13 @@ pub fn brandmeister(k: &mut Kit) {
             fist(k, 1.02, Dab::Second, Some(Dab::Shell));
         }
         Seat::LegL | Seat::LegR => {
-            let [_, kn, ..] = leg(k, &FL, Works::Hydraulic);
+            let n = k.b.v.len();
+            let [hi, kn, ..] = leg(k, &FL, Works::Hydraulic);
+            let below = |v: &crate::body::mesh::V| v.p.y < kn.o.y;
+            let first = k.b.v[n..].chunks(4).position(|f| f.iter().all(below)).map_or(k.b.v.len(), |i| n + i * 4);
+            swap(k, first, Dab::ShellLight, Dab::Second);
+            swap(k, first, Dab::ShellDark, Dab::Second);
+            let _ = hi;
             if kept(k, 1) {
                 kn.slack(k, 1).hull(k, [0.0, -0.1, -1.95], &[[1.8, 1.0, 0.4, 0.0, 0.2], [1.1, 1.7, 0.8, 0.0, 0.0], [-0.8, 1.7, 0.85, 0.0, 0.0], [-1.7, 1.0, 0.4, 0.0, 0.2]], 0.46, Dab::Joint);
             }
@@ -1971,6 +1989,7 @@ pub fn timberjack(k: &mut Kit) {
             for m in [-1.0f32, 1.0] {
                 let s = h.flip(m);
                 s.rod(k, [5.4, 0.9, -6.6], [5.4, 8.3, -6.6], 0.36, Dab::Black);
+                s.slab(k, [5.42, 4.6, -5.4], [0.28, 7.4, 2.8], Dab::Black);
                 // what it hears through, or does not
                 s.boss(k, [6.4, 4.8, 0.8], [1.0, 0.0, 0.0], 5.0, 4.2, 1.9, 0.6, Dab::Trim);
                 s.boss(k, [7.4, 4.8, 0.8], [1.0, 0.0, 0.0], 3.2, 2.6, 0.5, 0.3, Dab::Rubber);
@@ -1983,7 +2002,7 @@ pub fn timberjack(k: &mut Kit) {
         Seat::Torso => {
             let [c, p] = trunk_at(k, 13.0);
             if shell::open(&k.l) {
-                k.torso_frame(Works::Hydraulic);
+                trunk_bones(k, Works::Hydraulic);
             }
             case(k, Part::Torso, [0.0, 10.1], cut(0.36, [0.9, 0.80], [1.3, 0.95]), &same, c.w, LIDS);
             sockets(k, 1.75, 2.4);
@@ -2029,19 +2048,19 @@ pub fn timberjack(k: &mut Kit) {
             }
             if left && kept(k, 2) {
                 // the saw: hinged at the wrist, and folded up along the arm to well above the elbow
-                let s = el.to([2.75, 0.0, 0.0]).turn(0.0, -90.0, 0.0).slack(k, 2);
+                let s = el.to([2.75, -7.4, 0.0]).turn(0.0, -90.0, 0.0).turn(-7.0, 0.0, 0.0).to([0.0, 7.4, 0.0]).slack(k, 2);
                 s.block(k, [0.0, -7.4, 0.3], [4.4, 3.6, 2.2], 0.40, Dab::Trim);
                 s.block(k, [0.3, -9.9, 0.3], [2.8, 1.6, 1.6], 0.34, Dab::Rubber);
                 s.handle(k, [-1.6, -8.8, -0.7], [1.6, -8.8, -0.7], [0.0, 0.0, -1.1], 0.28, Dab::Black);
-                s.sheet(k, [0.0, 2.6, 0.0], &[[-1.25, 7.4], [0.0, 8.0], [1.25, 7.4], [1.5, 6.0], [1.5, -8.4], [-1.5, -8.4], [-1.5, 6.0]], 0.34, 0.0, Dab::Joint);
-                s.sheet(k, [0.0, 2.4, 0.0], &[[-0.45, 6.0], [0.45, 6.0], [0.45, -6.6], [-0.45, -6.6]], 0.46, 0.06, Dab::JointDark);
-                for i in 0..10 {
-                    let y = -4.9 + 1.42 * i as f32;
+                s.sheet(k, [0.0, 2.6, 0.0], &[[-1.25, 11.0], [0.0, 11.6], [1.25, 11.0], [1.5, 9.6], [1.5, -8.4], [-1.5, -8.4], [-1.5, 9.6]], 0.34, 0.0, Dab::Joint);
+                s.sheet(k, [0.0, 2.4, 0.0], &[[-0.45, 9.4], [0.45, 9.4], [0.45, -6.6], [-0.45, -6.6]], 0.46, 0.06, Dab::JointDark);
+                for i in 0..12 {
+                    let y = -4.9 + 1.50 * i as f32;
                     for x in [-1.0f32, 1.0] {
                         s.slab(k, [1.62 * x, y, 0.0], [0.42, 0.86, 0.52], if (i + (x > 0.0) as usize) % 2 == 0 { Dab::JointDark } else { Dab::Black });
                     }
                 }
-                s.arc(k, [0.0, 8.6, 0.0], [0.0, 0.0, 1.0], 1.66, 0.46, 5, 0.0, 0.5, Dab::JointDark);
+                s.arc(k, [0.0, 12.2, 0.0], [0.0, 0.0, 1.0], 1.66, 0.46, 5, 0.0, 0.5, Dab::JointDark);
             } else if !left && kept(k, 2) {
                 // for turning what is lying where one does not want it
                 let f = el.slack(k, 2);
