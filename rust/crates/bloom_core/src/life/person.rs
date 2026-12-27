@@ -599,7 +599,7 @@ impl Person {
     pub fn look_key(&self) -> u64 {
         let mut k = self.body.look_key() ^ self.genome.dev;
         for g in &self.wear.items {
-            k = crate::rng::splitmix(k ^ g.def as u64 ^ (g.seed as u64) << 16 ^ (g.quality as u64) << 48 ^ ((g.blood * 4.0) as u64) << 52);
+            k = crate::rng::splitmix(k ^ g.def as u64 ^ (g.seed as u64) << 16 ^ (g.quality as u64) << 48 ^ ((g.blood * 4.0) as u64) << 52 ^ g.torn.iter().fold(g.torn.len() as u64, |k, m| k.rotate_left(9) ^ m.seed as u64) << 4);
         }
         k ^= self.guise.as_ref().map_or(0, |g| g.id);
         k ^ (self.wear.off.len() as u64) << 8 ^ ((self.fat * 12.0) as u64) << 40 ^ self.hair.seed ^ (self.expecting.is_some() as u64) << 60

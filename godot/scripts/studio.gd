@@ -4,6 +4,7 @@ extends Node3D
 
 const Strip := preload("res://scripts/studio_strip.gd")
 const Arms := preload("res://scripts/studio_arms.gd")
+const Reels := preload("res://scripts/studio_reels.gd")
 
 var args := {}
 var shots := 0
@@ -28,6 +29,7 @@ func _ready() -> void:
 		"dresses": _dresses()
 		"arms": Arms.fill(self, args)
 		"own": Arms.own(self, args)
+		"reels": Reels.fill(self, args)
 	for i in 6:
 		await get_tree().process_frame
 	if args.has("out"):
@@ -236,11 +238,25 @@ func _ages() -> void:
 	_camera(Vector3(0, 2.6, -8.4), Vector3(0, 0.85, 0.7), 38.0)
 
 
-## Every kind of wound, through clothes and on skin, fresh and healed.
+## Every kind of wound, through clothes and on skin, fresh and healed. `how=shock` shows one kind by itself: when it has just
+## happened, a week later and healed, on skin (`bare=1`) or through what they had on, from in front, or from `view`.
 func _marks() -> void:
+	if args.has("how"):
+		var days := String(args.get("days", "0,7,60")).split(",")
+		var hows := String(args["how"]).split(",")
+		var n := days.size() * hows.size()
+		for i in n:
+			var r := _rig()
+			r.build_wounded(hows[i / days.size()], float(args.get("deep", "0.6")), float(days[i % days.size()]), args.get("bare", "0") == "1", args.get("male", "0") == "1")
+			r.rest_pose(0.30)
+			r.position = Vector3(((n - 1) * 0.5 - i) * 0.95, 0, 0)
+			r.rotation_degrees.y = float(args.get("view", "-14"))
+		var up := float(args.get("up", "0.86"))
+		_camera(Vector3(0, up + 0.3, -maxf(n * 0.95 * 0.92, 2.6) / float(args.get("zoom", "1"))), Vector3(0, up, 0), 30.0)
+		return
 	for i in 4:
 		var r := _rig()
-		r.build_marked(0.0 if i < 2 else 0.9, i % 2 == 1)
+		r.build_marked(0.0 if i < 2 else 1.0, i % 2 == 1)
 		r.rest_pose(0.16)
 		r.position = Vector3((1.5 - i) * 1.05, 0, 0)
 		r.rotation_degrees.y = -12

@@ -815,6 +815,9 @@ impl Animator {
             q = aimed(-lag.y * 0.012, -lag.x * 0.014, -lag.x * 0.010) * q;
             p += v3(lag.x * 0.0045, -lag.y * 0.004, 0.0);
         }
+        // whatever strikes them strikes what they hold (`reel`)
+        let (shove, turn) = self.weapon_jolt();
+        (p, q) = (p + shove * self.arm_len(), turn * q);
         // ---- the hands
         let main = if g.left != bow { 0usize } else { 1 };
         let other = 1 - main;
@@ -1111,12 +1114,14 @@ impl Animator {
     /// holds a weapon goes into the block that the hand is.
     pub(super) fn close_fists(&mut self) {
         for i in 0..2 {
-            let w = self.arms.on[i].x.clamp(0.0, 1.0);
+            // (a hand that has been called away to where it hurts is not closed round anything)
+            let here = 1.0 - self.reels.taken(i);
+            let w = self.arms.on[i].x.clamp(0.0, 1.0) * here;
             if w < 0.02 {
                 continue;
             }
             let [_, ua, fa, ha, fi, tb] = B::arm(if i == 1 { 1.0 } else { -1.0 });
-            let slip = glam::Vec3A::from(self.arms.slip[i]);
+            let slip = glam::Vec3A::from(self.arms.slip[i]) * here;
             for b in [ua, fa, ha, fi, tb] {
                 self.frames.0[b.i()].translation += slip;
             }

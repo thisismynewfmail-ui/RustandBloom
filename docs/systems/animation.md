@@ -1,7 +1,7 @@
 # Animation
 
 **Code:** `anim/mod.rs` (the animator), `anim/clip.rs` (gestures), `anim/affect.rs` (posture and gait from
-feeling), `anim/ik.rs` (limbs and springs), `anim/chain.rs` (hair), `anim/cloth.rs` ([skirts](cloth.md)),
+feeling), `anim/reel.rs` (what a blow does), `anim/ik.rs` (limbs and springs), `anim/chain.rs` (hair), `anim/cloth.rs` ([skirts](cloth.md)),
 `anim/links.rs` (iron chain), `anim/expr.rs` (faces). On screen: `bloom_godot/src/rig.rs`, `bloom_godot/src/cast.rs`.
 
 ## The idea
@@ -14,15 +14,40 @@ a pose:
 2. the pelvis rides between them; the spine balances, breathes, leans into turns and slopes;
 3. the act pulls hands and spine toward its targets, weighted in and out;
 4. [feeling](emotion.md) bends all of it;
-5. blows are springs on each bone (`hit`), a hand goes to the wound (`clutch`), wounded limbs are favoured;
+5. [a blow](#being-struck) has its say before any of that and once more after it; wounded limbs are favoured;
 6. eyes go first, then the head, then the shoulders;
 7. hair swings after, and [skirts, robes and capes](cloth.md) last of all.
 
 The core moves people twenty times a second; the screen interpolates and animates every frame, with fewer joints for
 those far away.
 
+## Being struck
+
+`anim/reel.rs`. The simulation says what struck them last, where, which way it was going and how hard (`Reel`), and what is
+still going on in them (`Woe`: limbs gone dead, flames, cold, acid, ringing ears, a barrel in their face). The body does the
+rest by itself:
+
+* **the push** is worked out: springs turn the back about the hips and the head about the neck, by where on the body the
+  blow came in. `push` has a line for each kind of harm;
+* **what they make of it** is written down in `ROWS`: for each harm, each place, from in front or behind, a list of orders to the
+  trunk (`Bear`), the arm on the struck side and the other one, the legs, the eyes, each with its moment. The first row that fits is
+  played. Rows are written for the right side and turned round for the left;
+* **what goes on** has standing orders in `reeling`: a dead arm swings (`Flop`) and the other hand lifts it and looks after
+  it, whoever is burning beats at themselves and then rolls, whoever is frozen hugs themselves;
+* **the hands come last** (`reel_arms`): `touching` finds the very place on a body that has already got to where it is going, and
+  the back bends as far as is missing;
+* **going down** (`Fall`) is by way of the knees or through the air, on the back or on the face, and up again by way of the knees;
+* **a weapon in their hands** is shoved and shaken with them (`weapon_jolt`), so that the fists stay on it;
+* **the face** goes along at once (`mien`): screwed up, breathless, stunned, or with current in it.
+
+One's own arms go through the same rows, without a head or a back to be seen. Look at any of it:
+`tools/shot.sh out.png 1600x700 -- mode=reels how=club part=shin_r t=0.05,0.2,0.6,1.5,3`, with `holding=rifle`, `stance=sit`,
+`power=60`; `how=none alight=1` for what goes on by itself.
+
 ## Adding to it
 
+* **A way of taking a blow:** a row in `ROWS`, above the ones it should win over; a new bearing or a new `Hold` for the hands if there
+  is none that will do. A new harm needs a line in `push` and in `mien`.
 * **A gesture:** [emotion](emotion.md), *A new gesture*.
 * **A stance:** a variant at the end of `Stance`; if it is not a way of standing or sitting, an arm in `special_pose`;
   its eye height in `Live::eye`, neck height in `Live::neck`, bulk in `life/stage.rs`. A test plays every act in every

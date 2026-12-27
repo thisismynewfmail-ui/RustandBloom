@@ -341,8 +341,8 @@ pub fn whereabouts(s: &Shade, at: Vec3, r: &mut Rng) -> (f32, f32, f32) {
     let ahead = dir_of(s.yaw);
     let right = Vec3::new(s.yaw.cos(), 0.0, -s.yaw.sin());
     if matches!(s.stance, Stance::Lie | Stance::Side | Stance::Down) {
-        // stretched out on the ground, their head the way they were facing: the length of them is what counts
-        let h = (0.5 + q.dot(ahead) / s.tall.max(0.6)).clamp(0.02, 0.97);
+        // stretched out on their back, the feet the way they were facing: the length of them is what counts
+        let h = (0.5 - q.dot(ahead) / s.tall.max(0.6)).clamp(0.02, 0.97);
         return (h, (q.dot(right) / 0.26).clamp(-1.0, 1.0), r.f32());
     }
     // (whoever is sitting or kneeling has less of themselves to the metre)

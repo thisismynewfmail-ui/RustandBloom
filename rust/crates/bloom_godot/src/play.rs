@@ -1227,7 +1227,7 @@ impl BloomWorld {
                 a.update(dt, &Drive {
                     pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::new(0.0, 0.0, -flat.length().min(2.4) * (1.0 - raise)), stance: Stance::Stand, act, rate: 1.0, tgt: Some(ahead), gaze: Some(ahead * Vec3::new(1.0, 1.0, 3.0)),
                     mood: Default::default(), signs: Default::default(), talk: 0.0, hurt: [0.0; 6], shock: q.shock * 0.6, seat: 0.0, wind: Vec3::ZERO, hold: [if grip == 2 { 2 } else { 0 }, grip],
-                    arm: armed.as_ref(), view: armed.map(|_| q.trig.view(Vec3::new(0.0, a.shape.h * 0.925, 0.0), flat.length())), reel: q.blow, woe: q.woe, ground: &ground,
+                    arm: armed.as_ref(), view: Some(q.trig.view(Vec3::new(0.0, a.shape.h * 0.925, 0.0), flat.length())), reel: q.blow, woe: q.woe, ground: &ground,
                 });
                 // nothing going on: hold what one holds where it can be seen
                 let free = q.act.is_none() && armed.is_none();
@@ -1313,7 +1313,7 @@ impl BloomWorld {
             let mut rig = full.bind_mut();
             if let Some(a) = &mut rig.anim {
                 a.update(dt, &Drive {
-                    pos, yaw, vel, stance, act: if perch.is_some() { Act::None } else { act }, rate: 1.0, tgt: Some(q.eye + q.look * 2.4), gaze: Some(q.eye + q.look * 6.0), mood: q.mood, signs: q.signs, talk: 0.0, hurt: q.hurt, shock: 0.0, seat, wind: Vec3::ZERO,
+                    pos, yaw, vel, stance, act: if perch.is_some() { Act::None } else { act }, rate: 1.0, tgt: Some(q.eye + q.look * 2.4), gaze: Some(q.eye + q.look * 6.0), mood: q.mood, signs: q.signs, talk: 0.0, hurt: q.hurt, shock: q.shock, seat, wind: Vec3::ZERO,
                     hold: [if grip == 2 { 2 } else { 0 }, grip], arm: armed.as_ref().filter(|_| perch.is_none()), view: None, reel: q.blow, woe: q.woe, ground: &ground,
                 });
                 if let Some(p) = &perch {

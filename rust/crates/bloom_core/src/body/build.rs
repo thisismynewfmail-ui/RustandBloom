@@ -56,7 +56,7 @@ pub struct Mark {
     pub seed: u32,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum MarkKind { Bullet, Slash, Bruise, Burn, Bite, Shock, Suture, Graft, Tattoo, Barcode, /** a raised stripe */ Welt, /** two burnt dots side by side */ Prongs, /** a round hole with charred edges */ Scorch, /** a scatter of small holes */ Pellets, /** where it came out again */ Exit, Frost, Acid }
+pub enum MarkKind { Bullet, Slash, Bruise, Burn, Bite, Shock, Suture, Graft, Tattoo, Barcode, /** a raised stripe */ Welt, /** two burnt dots side by side */ Prongs, /** a round hole with charred edges */ Scorch, /** a scatter of small holes */ Pellets, /** where it came out again */ Exit, Frost, Acid, Bandage }
 
 #[derive(Clone)]
 pub struct PersonMesh {
@@ -68,9 +68,10 @@ pub struct PersonMesh {
     pub shape: Shape,
 }
 
-pub const PART_LIST: [Part; 11] = [
+/// (Saved by its place in the list, with every scar: new ones go at the end.)
+pub const PART_LIST: [Part; 12] = [
     Part::Torso, Part::Leg(1), Part::Leg(-1), Part::Arm(1), Part::Arm(-1), Part::Neck,
-    Part::Foot(1), Part::Foot(-1), Part::Hand(1), Part::Hand(-1), Part::Head,
+    Part::Foot(1), Part::Foot(-1), Part::Hand(1), Part::Hand(-1), Part::Head, Part::Skirt,
 ];
 
 fn side_of(p: i8) -> f32 {
@@ -423,7 +424,10 @@ fn wear(b: &mut Builder, cx: &Ctx, g: &Garment, l: Layer, gone: &dyn Fn(B) -> bo
                     b.cap(&sec(0.0), t, true, W::one(B::Chest), Sw::MainLight.uv(l), Vec2::splat(6.5));
                 }
                 if q.hem >= 20.0 {
-                    b.cap(&sec(20.0), t, false, W::one(B::Pelvis), Sw::MainDark.uv(l), Vec2::splat(6.5));
+                    // (a hair below what is underneath: whoever lies with their knees up is seen from there)
+                    let mut end = sec(20.0);
+                    end.y -= 0.10 * k;
+                    b.cap(&end, t, false, W::one(B::Pelvis), Sw::MainDark.uv(l), Vec2::splat(6.5));
                 }
             }
             if matches!(q.neck, Neckline::Turtle | Neckline::High) && q.top >= 0.0 && q.extra != Extra::Cape {
@@ -1012,7 +1016,9 @@ fn atlas(p: &PersonLook, s: &Shape) -> Canvas {
     let mut c = Canvas::new(ATLAS, ATLAS);
     let tone_ = tone::skin(p.pheno.skin);
     let base = [0x6F7785, 0x8C8274, 0x5E6B66, 0x7A6E7E][(p.seed % 4) as usize];
-    paint::skin(&mut c, &SkinLook { skin: tone_, shape: s, muscle: p.cond.muscle, freckle: p.pheno.freckle, age: p.cond.age, seed: p.seed, base: Rgb::hex(base) });
+    // (what has healed belongs to the skin, and lies under whatever is worn next to it)
+    let old: Vec<Mark> = p.marks.iter().filter(|m| m.heal >= 1.0).copied().collect();
+    paint::skin(&mut c, &SkinLook { marks: &old, skin: tone_, shape: s, muscle: p.cond.muscle, freckle: p.pheno.freckle, age: p.cond.age, seed: p.seed, base: Rgb::hex(base) });
     for slot in [Slot::InnerBottom, Slot::InnerTop, Slot::FeetInner] {
         if let Some(g) = p.shown(slot) {
             paint::garment(&mut c, Layer::Skin, g);
@@ -1037,99 +1043,411 @@ fn atlas(p: &PersonLook, s: &Shape) -> Canvas {
     }
     let hc = tone::hair(&p.pheno, p.cond.age);
     paint::hair(&mut c, hc, p.hair.dye, p.pheno.curl, p.hair.seed);
-    for m in &p.marks {
+    for m in p.marks.iter().filter(|m| m.heal < 1.0) {
         mark(&mut c, m);
     }
     c
 }
 
-/// Stamp a wound through every layer at once.
-fn mark(c: &mut Canvas, m: &Mark) {
-    let part = PART_LIST[m.part as usize % PART_LIST.len()];
-    let u = paint::unwrap(part);
-    let fresh = 1.0 - m.heal;
+/// What there is to see of a wound or a scar: on the skin, and as long as it is fresh through whatever is worn over it.
+/// (The hole it made in what they had on then is that garment's own: `tear`.)
+pub(super) fn mark(c: &mut Canvas, m: &Mark) {
+    stamp(&mut Brush::on(c, Layer::Skin, m), m);
+    let runs = matches!(m.kind, MarkKind::Bullet | MarkKind::Slash | MarkKind::Pellets | MarkKind::Exit | MarkKind::Bite);
+    if !runs || m.heal > 0.28 {
+        return;
+    }
     let r = m.size.max(0.5);
-    for (li, l) in [Layer::Skin, Layer::Top, Layer::Bottom, Layer::Over].into_iter().enumerate() {
-        let (ox, oy) = l.at();
-        let reach = (r * 2.2 + 2.0) as i32;
-        for dy in -reach..=reach {
-            for dx in -reach..=reach {
-                let (x, y) = (m.x as i32 + dx, m.y as i32 + dy);
-                if y < 0 || x < 0 || x >= u.width() as i32 {
-                    continue;
-                }
-                let (px, py) = (ox + u.x as i32 + x, oy + u.y as i32 + y);
-                if c.get(px, py)[3] == 0 {
-                    continue;
-                }
-                let n = hash01(m.seed as u64, &[dx as i64, dy as i64]);
-                let d = ((dx * dx + dy * dy) as f32).sqrt();
-                let cloth = li > 0;
-                match m.kind {
-                    MarkKind::Bullet => {
-                        if d < r * 0.55 {
-                            if cloth { c.put(px, py, [0; 4]) } else { c.over(px, py, Rgb::hex(0x2A0508).mix(Rgb::hex(0xC98A7E), m.heal), 1.0) }
-                        } else if d < r * (1.1 + n * 1.2) {
-                            c.over(px, py, Rgb::hex(0x6E0F15), fresh * 0.9);
-                        } else if dy > 0 && dx.abs() <= 1 && n < 0.8 {
-                            c.over(px, py, Rgb::hex(0x7E1218), fresh * 0.8);
-                        }
-                    }
-                    MarkKind::Slash => {
-                        let q = (dx as f32 * 0.5 + dy as f32).abs();
-                        if q < 0.7 && dx.abs() as f32 <= r * 1.8 {
-                            if cloth && fresh > 0.2 { c.put(px, py, [0; 4]) } else { c.over(px, py, Rgb::hex(0x4A0A0E).mix(Rgb::hex(0xD9A093), m.heal), 0.95) }
-                        } else if q < 1.8 && dx.abs() as f32 <= r * 1.8 && n < 0.75 {
-                            c.over(px, py, Rgb::hex(0x86141A), fresh * 0.75);
-                        }
-                    }
-                    MarkKind::Bruise if !cloth => {
-                        if d < r * (1.2 + n * 0.4) {
-                            let col = Rgb::hex(0x66365E).mix(Rgb::hex(0xA8904A), m.heal);
-                            c.over(px, py, col, 0.5 * (1.0 - m.heal * 0.8));
-                        }
-                    }
-                    MarkKind::Burn | MarkKind::Shock => {
-                        if d < r * (0.8 + n * 0.7) {
-                            let col = if n < 0.4 { Rgb::hex(0x2A1814) } else { Rgb::hex(0x9A3A2C) };
-                            c.over(px, py, col.mix(Rgb::hex(0xCF9A8A), m.heal), if cloth { 0.8 * fresh } else { 0.85 });
-                        }
-                    }
-                    MarkKind::Bite => {
-                        let ring = (d - r).abs();
-                        if ring < 0.6 && (dx + dy) % 2 == 0 {
-                            c.over(px, py, Rgb::hex(0x5E0D12), 0.4 + 0.6 * fresh);
-                        }
-                    }
-                    MarkKind::Suture if !cloth => {
-                        if dy == 0 && dx.abs() as f32 <= r * 2.0 {
-                            c.over(px, py, Rgb::hex(0xA85A52), 0.9);
-                        } else if dy.abs() == 1 && dx.rem_euclid(2) == 0 && dx.abs() as f32 <= r * 2.0 {
-                            c.over(px, py, Rgb::hex(0x23191C), 0.9);
-                        }
-                    }
-                    MarkKind::Graft if !cloth => {
-                        // machine tissue taking hold: ribbed, wet, wrong
-                        if d < r * (1.0 + n * 0.8) {
-                            let col = if dy.rem_euclid(3) == 0 { Rgb::hex(0x22262B) } else if n > 0.8 { Rgb::hex(0x9A3040) } else { Rgb::hex(0x5B626A) };
-                            c.over(px, py, col, 0.95);
-                        }
-                    }
-                    MarkKind::Tattoo if !cloth => {
-                        if ((dx * 3 + dy * 5 + m.seed as i32) % 7).abs() < 2 && d < r * 1.6 {
-                            c.over(px, py, Rgb::hex(0x25303E), 0.75);
-                        }
-                    }
-                    MarkKind::Barcode if !cloth => {
-                        if dy.abs() <= 1 && dx.abs() <= 4 && hash01(m.seed as u64, &[dx as i64]) < 0.6 {
-                            c.over(px, py, Rgb::hex(0x1C1D22), 0.9);
-                        }
-                    }
-                    _ => {}
-                }
+    for l in [Layer::Top, Layer::Bottom, Layer::Over] {
+        let b = &mut Brush::on(c, l, m);
+        round(m, r * 1.7 + 1.0, |dx, dy, d, n| {
+            if d < r * (0.7 + 0.9 * n) || dy > 0 && dx.abs() <= 1 && d < r * 1.7 && n < 0.6 {
+                b.soak(m.x as i32 + dx, m.y as i32 + dy, Rgb::hex(0x5E0F14), 0.62 * (1.0 - m.heal * 3.0).max(0.2));
+            }
+        });
+    }
+}
+
+/// The same wound in what was worn over it, for good: a hole, its edges and what ran out of it. `m.heal` is how far that
+/// has been washed out.
+pub fn tear(c: &mut Canvas, l: Layer, m: &Mark) {
+    if l != Layer::Skin {
+        stamp(&mut Brush::on(c, l, m), m);
+    }
+}
+
+fn stamp(b: &mut Brush, m: &Mark) {
+    let (fresh, r) = (1.0 - m.heal, m.size.max(0.5));
+    match m.kind {
+        MarkKind::Welt => welt(b, m, r, fresh),
+        MarkKind::Prongs => prongs(b, m, r, fresh),
+        MarkKind::Scorch => scorch(b, m, r, fresh),
+        MarkKind::Pellets => pellets(b, m, r, fresh),
+        MarkKind::Exit => exit(b, m, r, fresh),
+        MarkKind::Frost => frost(b, m, r, fresh),
+        MarkKind::Acid => acid(b, m, r, fresh),
+        MarkKind::Bandage => bandage(b, m, r, fresh),
+        _ => old(b, m, r, fresh),
+    }
+}
+
+/// One wound on one layer: paints round the part and never off the end of it, and only where there is something to
+/// paint.
+struct Brush<'a> {
+    c: &'a mut Canvas,
+    x0: i32,
+    y0: i32,
+    w: i32,
+    h: i32,
+    cloth: bool,
+    /// how many squares of the painting go to one of the body's, each way: the face is painted finer than the rest
+    fine: i32,
+}
+impl<'a> Brush<'a> {
+    fn on(c: &'a mut Canvas, l: Layer, m: &Mark) -> Brush<'a> {
+        let part = PART_LIST[m.part as usize % PART_LIST.len()];
+        let (u, (ox, oy)) = (paint::unwrap(part), l.at());
+        Brush { c, x0: ox + u.x as i32, y0: oy + u.y as i32, w: u.width() as i32, h: paint::rows_of(part), cloth: l != Layer::Skin, fine: 1 }
+    }
+    fn at(&self, x: i32, y: i32) -> Option<(i32, i32)> {
+        if y < 0 || y >= self.h {
+            return None;
+        }
+        let x = x.rem_euclid(self.w);
+        if self.fine > 1 && x >= paint::HEAD.front as i32 {
+            return None;
+        }
+        let (px, py) = (self.x0 + x * self.fine, self.y0 + y * self.fine);
+        (self.c.get(px, py)[3] > 0).then_some((px, py))
+    }
+    fn soak(&mut self, x: i32, y: i32, col: Rgb, a: f32) {
+        if let Some((x, y)) = self.at(x, y) {
+            for i in 0..self.fine * self.fine {
+                self.c.over(x + i % self.fine, y + i / self.fine, col, a);
             }
         }
     }
+    /// Through cloth. Skin has no holes in it, only what is painted there.
+    fn hole(&mut self, x: i32, y: i32) {
+        if let Some((x, y)) = self.at(x, y).filter(|_| self.cloth) {
+            self.c.put(x, y, [0; 4]);
+        }
+    }
+}
+
+/// A wound on the front of the head, where the living face is painted and not the skin of the body.
+pub fn on_face(c: &mut Canvas, m: &Mark) {
+    let fine = super::face::FACE / paint::HEAD.front as i32;
+    stamp(&mut Brush { c, x0: 0, y0: 0, w: paint::HEAD.width() as i32, h: paint::rows_of(Part::Head), cloth: false, fine }, m);
+}
+
+/// A lash: right round whatever it struck, and down it as it goes.
+fn welt(b: &mut Brush, m: &Mark, r: f32, fresh: f32) {
+    let long = (4.0 + r * 7.0) as i32;
+    let tilt = 0.22 + 0.30 * hash01(m.seed as u64, &[3, 5]);
+    let tilt = if m.seed & 4 == 0 { tilt } else { -tilt };
+    for k in -long..=long {
+        let t = k as f32 / long as f32;
+        let e = 1.0 - t * t;
+        let bow = (k as f32 * 0.35 + (m.seed % 7) as f32).sin() * 0.6;
+        let (x, y) = (m.x as i32 + k, m.y as i32 + (k as f32 * tilt + bow).round() as i32);
+        let n = hash01(m.seed as u64, &[k as i64]);
+        if b.cloth {
+            // a hard one cuts what is worn; any leaves a line of dust
+            if r > 2.0 && e > 0.35 && n < 0.75 {
+                b.hole(x, y);
+            }
+            b.soak(x, y - 1, Rgb::hex(0x3A2A24), 0.25 * e * fresh);
+            b.soak(x, y + 1, Rgb::hex(0x3A2A24), 0.35 * e * fresh);
+        } else {
+            let raw = if r > 1.6 && n < 0.55 { Rgb::hex(0x7A1018) } else { Rgb::hex(0xC2424A) };
+            b.soak(x, y, raw.mix(Rgb::hex(0xF0D2C6), m.heal), if e > 0.2 { 0.95 } else { 0.55 });
+            b.soak(x, y - 1, Rgb::hex(0xF0A79C).mix(Rgb::hex(0xEBCFC2), m.heal), 0.75 * e * (1.0 - 0.6 * m.heal));
+            b.soak(x, y + 1, Rgb::hex(0xA23A44).mix(Rgb::hex(0xC88A7C), m.heal), 0.65 * e * (1.0 - 0.35 * m.heal));
+        }
+    }
+}
+
+/// Two poles, and the fern the current draws under the skin from each. The fern is gone in a
+/// day or two; the two spots stay.
+fn prongs(b: &mut Brush, m: &Mark, r: f32, fresh: f32) {
+    const GAP: i32 = 4;
+    let h = |p: &[i64]| hash01(m.seed as u64, p);
+    for q in [-1i32, 1] {
+        let (px, py) = (m.x as i32 + q * GAP / 2, m.y as i32);
+        let fade = 1.0 - m.heal * 1.6;
+        if !b.cloth && fade > 0.0 {
+            for i in 0..2 + (r > 1.9) as i64 {
+                // stems leave a pole on its own side, up and down
+                let mut a = if q > 0 { 0.0 } else { std::f32::consts::PI } + [-0.95, 0.8, -0.1, 1.7][i as usize] * q as f32 + (h(&[q as i64, i, 1]) - 0.5) * 0.7;
+                let long = (3.0 + r * (2.2 + 1.6 * h(&[q as i64, i, 2]))) as i64;
+                let (mut x, mut y) = (px as f32 + 0.5, py as f32 + 0.5);
+                for s in 1..=long {
+                    a += (h(&[q as i64, i, s, 3]) - 0.5) * 0.55;
+                    (x, y) = (x + a.cos(), y + a.sin() * 0.85);
+                    let f = 1.0 - s as f32 / (long + 1) as f32;
+                    b.soak(x.floor() as i32, y.floor() as i32, Rgb::hex(0xB8323E), (0.22 + 0.46 * f) * fade);
+                    if s % 2 == 0 {
+                        // and a twig to one side and then the other
+                        let e = a + if (s / 2 + i) % 2 == 0 { -0.95 } else { 0.95 };
+                        for g in 1..2 + ((long - s) as f32 * 0.45) as i32 {
+                            let (tx, ty) = (x + e.cos() * g as f32, y + e.sin() * 0.85 * g as f32);
+                            b.soak(tx.floor() as i32, ty.floor() as i32, Rgb::hex(0xD0605E), (0.14 + 0.30 * f) * (1.0 - 0.18 * g as f32).max(0.0) * fade);
+                        }
+                    }
+                }
+            }
+        }
+        for (dx, dy) in [(0i32, 0i32), (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1), (2, 0), (-2, 0), (0, 2), (0, -2)] {
+            let (x, y) = (px + dx, py + dy);
+            match (b.cloth, dx * dx + dy * dy) {
+                (true, 0) => b.hole(x, y),
+                (true, 1) => b.soak(x, y, Rgb::hex(0x2A1C14), 0.85 * fresh),
+                (true, 2) => b.soak(x, y, Rgb::hex(0x5A4028), 0.35 * fresh),
+                (true, _) => {}
+                // two craters on the day; two pale round spots with a rim for the rest of their life
+                (_, 0) => b.soak(x, y, Rgb::hex(0xE9DFD2).mix(Rgb::hex(0xFFF6EE), m.heal), 1.0),
+                (_, 1) => b.soak(x, y, Rgb::hex(0x6A1E1A).mix(Rgb::hex(0xFAE9DE), m.heal), 0.95),
+                (_, 2) => b.soak(x, y, Rgb::hex(0x8A3A34).mix(Rgb::hex(0xB07468), m.heal), 0.25 + 0.27 * m.heal),
+                _ => b.soak(x, y, Rgb::hex(0xB07468), 0.34 * m.heal),
+            }
+        }
+    }
+}
+
+/// Burnt through: a hole in the cloth with a black edge and a brown one round that, and what
+/// the fire found underneath.
+fn scorch(b: &mut Brush, m: &Mark, r: f32, fresh: f32) {
+    round(m, r * 2.2, |dx, dy, d, n| {
+        let (x, y) = (m.x as i32 + dx, m.y as i32 + dy);
+        if b.cloth {
+            if d < r * (0.45 + 0.45 * n) {
+                b.hole(x, y);
+            } else if d < r * (1.0 + 0.4 * n) {
+                b.soak(x, y, Rgb::hex(0x17110E), 0.92);
+            } else if d < r * (1.45 + 0.6 * n) {
+                b.soak(x, y, Rgb::hex(0x5A3A20), 0.6);
+            } else if dy < 0 && (dx.abs() as f32) < r * 0.9 && n < 0.5 {
+                b.soak(x, y, Rgb::hex(0x2A2320), 0.35); // soot goes up
+            }
+        } else if d < r * (0.5 + 0.35 * n) {
+            let raw = if n < 0.35 { Rgb::hex(0x3A1512) } else { Rgb::hex(0xA83A30) };
+            b.soak(x, y, raw.mix(Rgb::hex(0xD9A596), m.heal), 0.95);
+        } else if d < r * (1.05 + 0.5 * n) {
+            let raw = if n < 0.7 { Rgb::hex(0xD8705E) } else { Rgb::hex(0xF0D9B8) }; // blisters
+            b.soak(x, y, raw.mix(Rgb::hex(0xE2B8A8), m.heal), 0.8 * (1.0 - 0.35 * m.heal));
+        } else if d < r * 1.9 {
+            b.soak(x, y, Rgb::hex(0xE08A7A), 0.35 * fresh);
+        }
+    });
+}
+
+/// A charge of shot, a little spread: many small holes.
+fn pellets(b: &mut Brush, m: &Mark, r: f32, fresh: f32) {
+    let h = |p: &[i64]| hash01(m.seed as u64, p);
+    for i in 0..5 + (r * 2.0) as i64 {
+        let (a, q) = (h(&[i, 1]) * std::f32::consts::TAU, r * 2.1 * h(&[i, 2]).sqrt());
+        let (x, y) = (m.x as i32 + (q * a.cos()).round() as i32, m.y as i32 + (q * a.sin() * 0.9).round() as i32);
+        b.hole(x, y);
+        if !b.cloth {
+            b.soak(x, y, Rgb::hex(0x2A0508).mix(Rgb::hex(0xC98A7E), m.heal), 1.0);
+        }
+        for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            b.soak(x + dx, y + dy, Rgb::hex(0x6E0F15), if h(&[i, dx as i64, dy as i64]) < 0.6 { 0.75 } else { 0.35 } * fresh);
+        }
+    }
+}
+
+/// Where it came out again: larger, torn, and it runs.
+fn exit(b: &mut Brush, m: &Mark, r: f32, fresh: f32) {
+    round(m, r * 2.2 + 2.0, |dx, dy, d, n| {
+        let (x, y) = (m.x as i32 + dx, m.y as i32 + dy);
+        let turn = (dy as f32).atan2(dx as f32) * 2.5 + (m.seed % 6) as f32;
+        let star = 0.62 + 0.42 * turn.sin().abs() + 0.25 * n;
+        if d < r * star {
+            if b.cloth {
+                b.hole(x, y);
+            } else {
+                let deep = if d < r * 0.45 { Rgb::hex(0x1E0306) } else if n > 0.93 { Rgb::hex(0xE6D6C4) } else { Rgb::hex(0x5A0A10) };
+                b.soak(x, y, deep.mix(Rgb::hex(0xC98A7E), m.heal), 1.0);
+            }
+        } else if d < r * (star + 0.38) {
+            if !b.cloth {
+                b.soak(x, y, Rgb::hex(0xB02B2C).mix(Rgb::hex(0xDDA796), m.heal), 0.95);
+            } else if n < 0.3 {
+                b.soak(x, y, Rgb::hex(0xD8CDB4), 0.55 * fresh); // frayed outward
+            } else {
+                b.soak(x, y, Rgb::hex(0x6E0F15), 0.9 * fresh);
+            }
+        } else if d < r * (1.5 + n * 0.8) || dy > 0 && (dx.abs() as f32) < r * 0.8 && hash01(m.seed as u64, &[dx as i64, 77]) < 0.55 {
+            b.soak(x, y, Rgb::hex(0x6E0F15), 0.85 * fresh);
+        }
+    });
+}
+
+/// Bitten by cold: white and blue first, dark after, and pink for good.
+fn frost(b: &mut Brush, m: &Mark, r: f32, fresh: f32) {
+    round(m, r * 2.1, |dx, dy, d, n| {
+        let (x, y) = (m.x as i32 + dx, m.y as i32 + dy);
+        if b.cloth {
+            if d < r * (1.1 + n) {
+                b.soak(x, y, Rgb::hex(0xEAF4FA), if n < 0.45 { 0.75 } else { 0.35 } * fresh);
+            }
+        } else if d < r * (0.8 + 0.5 * n) {
+            let ice = if n < 0.6 { Rgb::hex(0xC9D6E6) } else { Rgb::hex(0x8E9CC0) };
+            let col = if m.heal < 0.5 { ice.mix(Rgb::hex(0x6A3A50), m.heal * 2.0) } else { Rgb::hex(0x6A3A50).mix(Rgb::hex(0xE0BFB4), m.heal * 2.0 - 1.0) };
+            b.soak(x, y, col, 0.85);
+        } else if d < r * (1.5 + 0.5 * n) {
+            b.soak(x, y, Rgb::hex(0xD87A86), 0.5 * fresh);
+        }
+    });
+}
+
+/// It runs, and eats as it goes.
+fn acid(b: &mut Brush, m: &Mark, r: f32, _fresh: f32) {
+    let h = |p: &[i64]| hash01(m.seed as u64, p);
+    let wide = (r * 1.4) as i32;
+    for dx in -wide..=wide {
+        let e = (1.0 - dx.abs() as f32 / (r * 1.5)).max(0.0);
+        let top = -((r * e * (0.6 + 0.6 * h(&[dx as i64, 2]))) as i32) - 1;
+        let foot = (r * (1.0 + 3.2 * h(&[dx as i64])) * e) as i32 + 1;
+        for dy in top..=foot {
+            let (x, y) = (m.x as i32 + dx, m.y as i32 + dy);
+            let (n, edge) = (h(&[dx as i64, dy as i64]), dy == top || dy == foot || dx.abs() == wide);
+            match (b.cloth, edge) {
+                (true, true) => b.soak(x, y, Rgb::hex(0xB9A24A), 0.75),
+                (true, _) if n < 0.72 => b.hole(x, y),
+                (true, _) => b.soak(x, y, Rgb::hex(0x6A5A26), 0.9),
+                (_, true) => b.soak(x, y, Rgb::hex(0xE8D98A).mix(Rgb::hex(0xDDB3A2), m.heal), 0.7),
+                _ => b.soak(x, y, if n < 0.7 { Rgb::hex(0xB23A30) } else { Rgb::hex(0xF0E6C8) }.mix(Rgb::hex(0xDDB3A2), m.heal), 0.9),
+            }
+        }
+    }
+}
+
+/// Every texel within `far` of the middle: how far aside and down, how far off, and a number of
+/// its own, 0..1.
+fn round(m: &Mark, far: f32, mut f: impl FnMut(i32, i32, f32, f32)) {
+    let k = far as i32;
+    for dy in -k..=k {
+        for dx in -k..=k {
+            f(dx, dy, ((dx * dx + dy * dy) as f32).sqrt(), hash01(m.seed as u64, &[dx as i64, dy as i64]));
+        }
+    }
+}
+
+/// The column that is `turn` of the way round from the middle of the front, by way of their own right. (Columns run the
+/// other way, and begin at the right-hand edge of the front.)
+pub fn column(u: Unwrap, turn: f32) -> i16 {
+    let (f, s) = (u.front, u.side);
+    let (right, ahead) = (turn * std::f32::consts::TAU).sin_cos();
+    let x = if ahead.abs() >= right.abs() {
+        let across = right / ahead.abs();
+        if ahead > 0.0 { (0.5 - 0.5 * across) * f } else { f + s + (0.5 + 0.5 * across) * f }
+    } else {
+        let deep = 0.5 - 0.5 * ahead / right.abs();
+        if right < 0.0 { f + deep * s } else { 2.0 * f + s + (1.0 - deep) * s }
+    };
+    (x as i32).clamp(0, u.width() as i32 - 1) as i16
+}
+
+/// Linen, wound round it and round again, and what has come through.
+fn bandage(b: &mut Brush, m: &Mark, r: f32, fresh: f32) {
+    if b.cloth {
+        return;
+    }
+    let tall = (2.0 + r * 0.6) as i32;
+    for dy in -tall..=tall {
+        for x in 0..b.w {
+            let d = (x - m.x as i32).rem_euclid(b.w);
+            let d = d.min(b.w - d);
+            let slant = (d as f32 * 0.22) as i32;
+            let n = hash01(m.seed as u64, &[x as i64, dy as i64]);
+            let turn = (dy + slant).rem_euclid(3);
+            let cloth = if turn == 0 { Rgb::hex(0xC9BEA6) } else if n < 0.18 { Rgb::hex(0xDDD4BF) } else { Rgb::hex(0xECE5D3) };
+            b.soak(x, m.y as i32 + dy, cloth, 1.0);
+            let far = ((d * d + dy * dy) as f32).sqrt();
+            if far < r * (0.7 + 0.5 * n) * (0.4 + 0.6 * fresh) {
+                b.soak(x, m.y as i32 + dy, Rgb::hex(0x8A2A22), 0.75);
+            }
+        }
+    }
+}
+
+/// The kinds there have been from the beginning.
+fn old(b: &mut Brush, m: &Mark, r: f32, fresh: f32) {
+    round(m, r * 2.2 + 2.0, |dx, dy, d, n| {
+        let (x, y) = (m.x as i32 + dx, m.y as i32 + dy);
+        match m.kind {
+            MarkKind::Bullet => {
+                if d < (r * 0.45).max(0.5) {
+                    if b.cloth { b.hole(x, y) } else { b.soak(x, y, Rgb::hex(0x2A0508).mix(Rgb::hex(if d < 0.5 { 0x9E5E54 } else { 0xE3B9AB }), m.heal), 1.0 - 0.15 * m.heal) }
+                } else if m.heal >= 1.0 {
+                    // (what it leaves is a dimple, and the skin round it drawn tight and puckered)
+                    if !b.cloth && d < 1.5 && r > 1.0 {
+                        b.soak(x, y, Rgb::hex(0xF1DACE), 0.75);
+                    } else if !b.cloth && d < 2.3 && r > 1.6 && n < 0.6 {
+                        b.soak(x, y, Rgb::hex(0xB98078), 0.32);
+                    }
+                } else if d < r * (1.1 + n * 1.2) {
+                    b.soak(x, y, Rgb::hex(0x6E0F15), fresh * 0.9);
+                } else if dy > 0 && dx.abs() <= 1 && n < 0.8 {
+                    b.soak(x, y, Rgb::hex(0x7E1218), fresh * 0.8);
+                }
+            }
+            MarkKind::Slash => {
+                let q = (dx as f32 * 0.5 + dy as f32).abs();
+                if q < 0.7 && dx.abs() as f32 <= r * 1.8 {
+                    if b.cloth { b.hole(x, y) } else { b.soak(x, y, Rgb::hex(0x4A0A0E).mix(Rgb::hex(0xD9A093), m.heal), 0.95) }
+                } else if q < 1.8 && dx.abs() as f32 <= r * 1.8 && n < 0.75 {
+                    b.soak(x, y, Rgb::hex(0x86141A), fresh * 0.75);
+                }
+            }
+            MarkKind::Bruise if !b.cloth => {
+                if d < r * (1.2 + n * 0.4) {
+                    let col = Rgb::hex(0x66365E).mix(Rgb::hex(0xA8904A), m.heal);
+                    b.soak(x, y, col, 0.5 * (1.0 - m.heal * 0.8));
+                }
+            }
+            MarkKind::Burn | MarkKind::Shock => {
+                if d < r * (0.8 + n * 0.7) {
+                    let col = if n < 0.4 { Rgb::hex(0x2A1814) } else { Rgb::hex(0x9A3A2C) };
+                    b.soak(x, y, col.mix(Rgb::hex(0xCF9A8A), m.heal), if b.cloth { 0.8 * fresh } else { 0.85 });
+                }
+            }
+            MarkKind::Bite => {
+                let ring = (d - r).abs();
+                if ring < 0.6 && (dx + dy) % 2 == 0 {
+                    b.soak(x, y, Rgb::hex(0x5E0D12), 0.4 + 0.6 * fresh);
+                }
+            }
+            MarkKind::Suture if !b.cloth => {
+                if dy == 0 && dx.abs() as f32 <= r * 2.0 {
+                    b.soak(x, y, Rgb::hex(0xA85A52), 0.9);
+                } else if dy.abs() == 1 && dx.rem_euclid(2) == 0 && dx.abs() as f32 <= r * 2.0 {
+                    b.soak(x, y, Rgb::hex(0x23191C), 0.9);
+                }
+            }
+            MarkKind::Graft if !b.cloth => {
+                // machine tissue taking hold: ribbed, wet, wrong
+                if d < r * (1.0 + n * 0.8) {
+                    let col = if dy.rem_euclid(3) == 0 { Rgb::hex(0x22262B) } else if n > 0.8 { Rgb::hex(0x9A3040) } else { Rgb::hex(0x5B626A) };
+                    b.soak(x, y, col, 0.95);
+                }
+            }
+            MarkKind::Tattoo if !b.cloth => {
+                if ((dx * 3 + dy * 5 + m.seed as i32) % 7).abs() < 2 && d < r * 1.6 {
+                    b.soak(x, y, Rgb::hex(0x25303E), 0.75);
+                }
+            }
+            MarkKind::Barcode if !b.cloth => {
+                if dy.abs() <= 1 && dx.abs() <= 4 && hash01(m.seed as u64, &[dx as i64]) < 0.6 {
+                    b.soak(x, y, Rgb::hex(0x1C1D22), 0.9);
+                }
+            }
+            _ => {}
+        }
+    });
 }
 
 fn face_look(p: &PersonLook) -> FaceLook {
@@ -1163,6 +1481,8 @@ fn face_look(p: &PersonLook) -> FaceLook {
         lipstick: accent.filter(|_| !g.male).or((mk > 0.5).then(|| Rgb::hex([0xA3172E, 0xC2455A, 0x8A2F4F, 0xB85A48][(pick(6) * 4.0) as usize % 4]))),
         stubble: if !adult || !g.male { 0.0 } else { match p.hair.beard { Beard::Stubble => 0.85, Beard::None => 0.22 * g.beard, _ => 0.55 } },
         mole: (pick(7) < 0.10).then(|| ((12.0 + pick(8) * 28.0) as i32, 45)),
+        // (whatever reaches round to the front of the head is painted there)
+        marks: p.marks.iter().filter(|m| PART_LIST[m.part as usize % PART_LIST.len()] == Part::Head).copied().collect(),
         seed: p.seed,
     }
 }
@@ -1220,6 +1540,92 @@ mod tests {
         let ms = t.elapsed().as_secs_f32() * 1000.0 / n as f32;
         assert!(ms < 30.0, "{ms} ms each");
         eprintln!("{ms:.2} ms per person");
+    }
+
+    /// Whatever has been done to somebody shows where it was done and nowhere else, and goes no deeper than it went.
+    #[test]
+    fn wounds_stay_where_they_are() {
+        let kinds = [MarkKind::Bullet, MarkKind::Slash, MarkKind::Bruise, MarkKind::Burn, MarkKind::Bite, MarkKind::Shock, MarkKind::Suture, MarkKind::Graft, MarkKind::Welt, MarkKind::Prongs, MarkKind::Scorch, MarkKind::Pellets, MarkKind::Exit, MarkKind::Frost, MarkKind::Acid, MarkKind::Bandage];
+        let cut = [MarkKind::Bullet, MarkKind::Slash, MarkKind::Prongs, MarkKind::Scorch, MarkKind::Pellets, MarkKind::Exit, MarkKind::Acid];
+        let blank = Canvas::filled(ATLAS, ATLAS, Rgb::hex(0x808080));
+        for (pi, part) in PART_LIST.iter().enumerate() {
+            let u = paint::unwrap(*part);
+            for kind in kinds {
+                for (n, heal) in [0.0f32, 0.5, 1.0].into_iter().enumerate() {
+                    let (x, y) = (((n * 7 + pi * 3) as i32 % u.width() as i32) as i16, ((n * 5 + pi) as i32 % paint::rows_of(*part)) as i16);
+                    let m = Mark { part: pi as u8, x, y, kind, size: 2.4, heal, seed: (pi * 31 + n) as u32 };
+                    let (mut skin, mut shirt) = (blank.clone(), blank.clone());
+                    mark(&mut skin, &m);
+                    tear(&mut shirt, Layer::Top, &m);
+                    let inside = |l: Layer, x: i32, y: i32| {
+                        let (ox, oy) = l.at();
+                        let (x, y) = (x - ox - u.x as i32, y - oy - u.y as i32);
+                        (0..u.width() as i32).contains(&x) && (0..paint::rows_of(*part)).contains(&y)
+                    };
+                    let mut holes = 0;
+                    for y in 0..ATLAS {
+                        for x in 0..ATLAS {
+                            let (a, b) = (skin.get(x, y), shirt.get(x, y));
+                            assert!(a[3] == 255, "{kind:?} makes a hole in somebody's skin");
+                            let on = [Layer::Skin, Layer::Top, Layer::Bottom, Layer::Over].into_iter().find(|l| inside(*l, x, y));
+                            assert!(a == blank.get(x, y) || on.is_some(), "{kind:?} on the {part:?} paints something else");
+                            assert!(a == blank.get(x, y) || heal < 0.3 || on == Some(Layer::Skin), "an old {kind:?} still bleeds through the shirt");
+                            assert!(b == blank.get(x, y) || on == Some(Layer::Top), "{kind:?} on the {part:?} tears something else");
+                            holes += (b[3] == 0) as i32;
+                        }
+                    }
+                    assert!(heal > 0.0 || (holes > 0) == cut.contains(&kind), "{kind:?} on the {part:?}: {holes} holes");
+                }
+            }
+        }
+    }
+
+    /// A hole is in whatever was worn that day: it goes where the coat goes, and a new coat has none.
+    #[test]
+    fn a_hole_belongs_to_the_coat() {
+        let shot = Mark { part: 0, x: 4, y: 5, kind: MarkKind::Bullet, size: 2.4, heal: 0.0, seed: 9 };
+        let piece = |id: &str| Garment::named(id, 0x506070, 0x203040, Pattern::Solid, 1);
+        let mut o = Outfit::default();
+        for id in ["tshirt", "longcoat", "jeans"] {
+            o.put(piece(id));
+        }
+        // (told of the same wound twice over)
+        o.tear(&shot);
+        o.tear(&shot);
+        let torn = |o: &Outfit, s: Slot| o.get(s).map_or(0, |g| g.torn.len());
+        assert_eq!([Slot::OuterTop, Slot::Jacket, Slot::OuterBottom].map(|s| torn(&o, s)), [1, 1, 0]);
+        let holes = |g: &Garment| {
+            let mut c = Canvas::new(ATLAS, ATLAS);
+            paint::garment(&mut c, Layer::Over, g);
+            (0..20).flat_map(|y| (0..44).map(move |x| (x, y))).filter(|(x, y)| c.get(128 + x, 128 + y)[3] == 0).count()
+        };
+        assert!(holes(o.get(Slot::Jacket).unwrap()) > holes(&piece("longcoat")));
+        o.put(piece("longcoat"));
+        assert_eq!(torn(&o, Slot::Jacket), 0);
+        // a leg has a skirt round it
+        let mut o = Outfit::default();
+        o.put(piece("longskirt"));
+        for (part, x) in [(1u8, 4i16), (2, 4), (1, 29), (2, 12)] {
+            o.tear(&Mark { part, x, y: 6, seed: part as u32 * 100 + x as u32, ..shot });
+        }
+        let s = &o.get(Slot::OuterBottom).unwrap().torn;
+        assert!(s.len() == 4 && s.iter().all(|m| m.part == 11), "{s:?}");
+        // the right leg to the right of the middle, the left leg to the left, and each its own side
+        assert!(s[0].x > 56 && s[1].x < 8 && (44..52).contains(&s[2].x) && (12..20).contains(&s[3].x), "{s:?}");
+        // whole clothes are written as they always were, and read
+        let j = serde_json::to_string(&piece("tshirt")).unwrap();
+        assert!(!j.contains("torn") && serde_json::from_str::<Garment>(&j).unwrap() == piece("tshirt"));
+    }
+
+    /// Round a body by way of their own right, whatever the part: the middles of its four sides.
+    #[test]
+    fn the_way_round_somebody() {
+        let of = |p: Part| [0.0, 0.25, 0.5, 0.75].map(|t| column(paint::unwrap(p), t));
+        assert_eq!(of(Part::Torso), [7, 40, 29, 18]);
+        assert_eq!(of(Part::Leg(1)), [4, 29, 21, 12]);
+        // a little to their right is the lower columns in front and the higher ones behind
+        let u = paint::unwrap(Part::Torso);
+        assert!(column(u, 0.06) < 7 && column(u, 0.44) > 29 && column(u, 0.94) > 7);
     }
 
     #[test]

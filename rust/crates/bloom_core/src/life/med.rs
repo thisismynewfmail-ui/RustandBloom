@@ -155,10 +155,14 @@ pub struct Wound {
     pub cinched: bool,
     /// hours since it happened
     pub age: f32,
-    /// where on the part it sits, for drawing
+    /// where on the part it sits: how far round it from the middle of the front, by way of their own right (a quarter is
+    /// the right side of it, a half the back), and how far down it
     pub u: f32,
     pub v: f32,
     pub seed: u32,
+    /// how deep it was on the day: what is left when it has closed is as big as that
+    #[serde(default)]
+    pub worst: f32,
 }
 
 /// Everything about a body that changes.
@@ -308,7 +312,7 @@ impl Body {
         let sterile = matches!(how, How::Shock | How::Fire | How::Plasma | How::Beam | How::Sonic | How::Force | How::Cold);
         let mut w = Wound {
             part, kind, depth: depth.min(1.0), bleed: q.flow * depth * bw, fester: 0.0, bound: false, sewn: false, clean: sterile, set: false, cinched: false, age: 0.0,
-            u: place[0], v: place[1], seed: r.next_u64() as u32,
+            u: place[0], v: place[1], seed: r.next_u64() as u32, worst: depth.min(1.0),
         };
         // what it does besides breaking the skin
         let limb = part.region().checked_sub(2);
@@ -366,7 +370,11 @@ impl Body {
         }
         // what was meant for something larger goes straight through, and takes more with it than it brought
         if how == How::Heavy && depth > 0.55 && !b.severed {
-            self.wounds.push(Wound { kind: Hurt::Exit, depth: (depth * 0.9).min(1.0), bleed: w.bleed * 0.8, u: (w.u + 0.5).fract(), seed: w.seed ^ 0x5EED, ..w.clone() });
+            self.wounds.push(Wound { kind: Hurt::Exit, depth: (depth * 0.9).min(1.0), bleed: w.bleed * 0.8, u: through(w.u), seed: w.seed ^ 0x5EED, ..w.clone() });
+        }
+        // light does not stop either; it is only smaller by then
+        if how == How::Beam && depth > 0.45 {
+            self.wounds.push(Wound { depth: depth * 0.4, worst: depth * 0.4, u: through(w.u), seed: w.seed ^ 0xBEA7, ..w.clone() });
         }
         b.depth = w.depth;
         // the head and heart do not forgive
@@ -442,7 +450,7 @@ impl Body {
         }
     }
     pub fn burn(&mut self, part: Part, depth: f32, r: &mut Rng) {
-        self.wounds.push(Wound { part, kind: Hurt::Burn, depth, bleed: 0.0, fester: 0.0, bound: false, sewn: false, clean: false, set: false, cinched: false, age: 0.0, u: r.f32(), v: r.f32(), seed: r.next_u64() as u32 });
+        self.wounds.push(Wound { part, kind: Hurt::Burn, depth, bleed: 0.0, fester: 0.0, bound: false, sewn: false, clean: false, set: false, cinched: false, age: 0.0, u: r.f32(), v: r.f32(), seed: r.next_u64() as u32, worst: depth });
     }
 
     fn feel(&mut self, med: &Constitution) {
@@ -528,6 +536,10 @@ impl Body {
         }
         self.close();
     }
+    /// The marks of what has just been done to them, for whatever they had on.
+    pub fn fresh(&self) -> impl Iterator<Item = Mark> + '_ {
+        self.wounds.iter().rev().take(3).filter(|w| w.age <= 0.0 && w.kind != Hurt::Break && w.kind != Hurt::Bruise).map(|w| mark_of(w, 0.0))
+    }
     /// Healed wounds leave their mark.
     fn close(&mut self) {
         let scars = &mut self.scars;
@@ -535,11 +547,16 @@ impl Body {
             if w.depth > 0.02 {
                 return true;
             }
-            if w.kind != Hurt::Bruise && w.kind != Hurt::Break && scars.len() < 24 {
-                scars.push(mark_of(w, 1.0));
+            if w.kind != Hurt::Bruise && w.kind != Hurt::Break {
+                scars.push(mark_of(&Wound { bound: false, sewn: false, ..w.clone() }, 1.0));
             }
             false
         });
+        // (no body shows more than so many: the small ones are lost among the others, but never the two dots of a prod)
+        while scars.len() > SCARS {
+            let least = (0..scars.len()).min_by(|a, b| { let v = |i: usize| scars[i].size + if scars[i].kind == MarkKind::Prongs { 9.0 } else { 0.0 }; v(*a).total_cmp(&v(*b)) }).unwrap_or(0);
+            scars.remove(least);
+        }
     }
 
     /// The whole of it as one number, a hundred for a body with nothing wrong and nought for
@@ -749,15 +766,23 @@ impl Body {
         (b + self.bleeding() * 3.0 + self.pain * 0.25 + self.ill * 0.5 + self.toxin * 0.6 + (1.0 - self.wits) * 0.5).clamp(0.0, 1.0)
     }
     pub fn marks(&self) -> Vec<Mark> {
-        self.wounds.iter().filter(|w| w.kind != Hurt::Break).map(|w| mark_of(w, (w.age / 60.0).min(0.7))).chain(self.scars.iter().copied()).collect()
+        self.wounds.iter().filter(|w| w.kind != Hurt::Break).map(|w| mark_of(w, stage_of(w.age))).chain(self.scars.iter().copied()).collect()
     }
-    /// Changes whenever the visible body would look different.
+    /// Where on a part the latest wound sits: round it and down it, as `Wound::u` and `v` have it.
+    pub fn place(&self, p: Part) -> [f32; 2] {
+        self.wounds.iter().rev().find(|w| w.part == p).map_or([0.0, 0.5], |w| [w.u, w.v])
+    }
+    /// Changes whenever the visible body would look different. (A wound is painted over five times on its way to being a
+    /// scar, and when it is dressed or sewn; nobody would see it if it were done more often.)
     pub fn look_key(&self) -> u64 {
         let mut k = self.lost as u64 ^ (self.grafted as u64) << 20;
         for w in &self.wounds {
-            k = crate::rng::splitmix(k ^ w.seed as u64 ^ (w.bound as u64) << 33 ^ (w.sewn as u64) << 34);
+            k = crate::rng::splitmix(k ^ w.seed as u64 ^ (w.bound as u64) << 33 ^ (w.sewn as u64) << 34 ^ ((stage_of(w.age) * 10.0) as u64) << 36 ^ ((w.depth.max(w.worst) * 6.0) as u64) << 42);
         }
-        k ^ (self.scars.len() as u64) << 40
+        for s in &self.scars {
+            k = crate::rng::splitmix(k ^ (s.seed as u64) << 1 ^ s.part as u64);
+        }
+        k
     }
     pub fn describe(&self) -> Vec<String> {
         let mut v: Vec<String> = Part::ALL.iter().filter(|p| self.lost >> **p as u32 & 1 == 1).map(|p| format!("missing {}{}", p.name(), if self.grafted >> *p as u32 & 1 == 1 { ", grafted" } else { "" })).collect();
@@ -778,6 +803,38 @@ impl Body {
         if self.drunk > 0.25 { v.push(if self.drunk > 0.6 { "very drunk" } else { "drunk" }.into()) }
         v
     }
+}
+
+/// So many scars show on one body.
+const SCARS: usize = 24;
+
+/// How far a wound of so many hours is on its way to being a scar, as it is painted: in steps, fresh at nought.
+fn stage_of(age: f32) -> f32 {
+    ((age / 60.0 * 5.0).floor() / 5.0 * 0.875).min(0.7)
+}
+
+/// Straight through: in at the front and out behind, just as far from the middle, or in at one side and out at the other.
+fn through(u: f32) -> f32 {
+    let (s, c) = (u * std::f32::consts::TAU).sin_cos();
+    if c.abs() >= s.abs() { (0.5 - u).rem_euclid(1.0) } else { (1.0 - u).rem_euclid(1.0) }
+}
+
+/// Struck from so far round the whole of them (as `bolts::whereabouts` has it): how far round the part itself that is.
+/// The trunk is in the middle; an arm hangs at one side of it and a leg stands a little to one side, and what comes
+/// from in front finds the front of them, not a corner.
+pub fn round_the(p: Part, turn: f32) -> f32 {
+    let r = p.region();
+    if r < 2 || matches!(p, Part::HandR | Part::HandL) {
+        return turn;
+    }
+    let side = if matches!(r, 3 | 5) { 1.0 } else { -1.0 };
+    let (mid, half) = if r < 4 { (0.88, 0.17) } else { (0.40, 0.44) };
+    let (s, c) = (turn * std::f32::consts::TAU).sin_cos();
+    if c.abs() < s.abs() {
+        return turn;
+    }
+    let across = ((s / c.abs() * side - mid) / half).clamp(-0.85, 0.85) * side;
+    (across.atan2(c.signum()) / std::f32::consts::TAU).rem_euclid(1.0)
 }
 
 /// Where a wound shows on the painted body: part of the layout, first row, rows.
@@ -801,8 +858,14 @@ fn mark_of(w: &Wound, heal: f32) -> Mark {
         Part::ShinL => (2, 14, 10),
         Part::FootL => (7, 0, 4),
     };
-    let wide = crate::body::paint::unwrap(crate::body::build::PART_LIST[part as usize]).width();
-    Mark { part, x: (w.u * wide) as i16, y: (y0 as f32 + w.v * rows as f32) as i16, kind: if w.sewn { MarkKind::Suture } else { w.kind.mark() }, size: 0.8 + w.depth * 2.6, heal, seed: w.seed }
+    let u = crate::body::paint::unwrap(crate::body::build::PART_LIST[part as usize]);
+    // (all six sides of a hand are painted from the same few squares)
+    let x = if matches!(w.part, Part::HandR | Part::HandL) { 4 + (w.u * 5.0) as i16 } else { crate::body::build::column(u, w.u) };
+    let y = (y0 as f32 + (w.v * rows as f32).min(rows as f32 - 1.0)) as i16;
+    // what has closed has drawn together a little
+    let size = (0.8 + w.depth.max(w.worst) * 2.6) * if heal >= 1.0 { 0.85 } else { 1.0 };
+    let kind = if w.bound && w.kind.open() { MarkKind::Bandage } else if w.sewn { MarkKind::Suture } else { w.kind.mark() };
+    Mark { part, x, y, kind, size, heal, seed: w.seed }
 }
 
 #[cfg(test)]
@@ -902,6 +965,56 @@ mod tests {
             assert!(!b.live(0.1, 0.0, 18.0, &m, &mut r));
         }
         assert!(b.shock < 0.01 && b.conscious());
+    }
+
+    /// What is left of a wound is as big as the wound was, and is where it was; and the two dots of a prod stay when
+    /// there is no more room for scars.
+    #[test]
+    fn scars_remember() {
+        let m = med(6);
+        let mut r = Rng::new(3);
+        let mut b = Body::default();
+        let hit = |part, how, power, u: f32, v| Hit { part, how, power, cover: 0.0, place: Some([u, v]), touch: true };
+        b.take(&hit(Part::ForeArmL, How::Shock, 20.0, 0.75, 0.5), &m, &mut r);
+        let was = b.marks()[0];
+        assert!(was.kind == MarkKind::Prongs && was.part == 4 && was.y == 14, "{was:?}");
+        let key = b.look_key();
+        for _ in 0..24 * 40 {
+            b.knit(1.0, &m);
+        }
+        assert!(b.wounds.is_empty() && b.look_key() != key);
+        let s = b.scars[0];
+        assert!(s.kind == MarkKind::Prongs && (s.x, s.y) == (was.x, was.y) && s.size > was.size * 0.8 && s.heal == 1.0, "{was:?} left {s:?}");
+        for i in 0..60 {
+            b.take(&hit(Part::Chest, How::Edge, 20.0 + i as f32 * 0.3, 0.1, 0.5), &m, &mut r);
+            b.blood = 1.0;
+            for w in &mut b.wounds {
+                (w.clean, w.fester) = (true, 0.0);
+            }
+            b.knit(2000.0, &m);
+        }
+        assert!(b.scars.len() == SCARS && b.scars.iter().any(|s| s.kind == MarkKind::Prongs), "{} scars", b.scars.len());
+        // an old wound without any memory of how bad it was can still be read
+        let mut w = serde_json::to_value(Wound { worst: 0.4, ..b.wounds.first().cloned().unwrap_or(Wound { part: Part::Neck, kind: Hurt::Cut, depth: 0.2, bleed: 0.0, fester: 0.0, bound: false, sewn: false, clean: true, set: false, cinched: false, age: 0.0, u: 0.0, v: 0.0, seed: 1, worst: 0.0 }) }).unwrap();
+        w.as_object_mut().unwrap().remove("worst");
+        assert!(serde_json::from_value::<Wound>(w).is_ok());
+    }
+
+    /// In at the front is out behind; and whoever is shot at from in front is hit in the front of the arm.
+    #[test]
+    fn in_and_out() {
+        let near = |a: f32, b: f32| { let d = (a - b).rem_euclid(1.0); d.min(1.0 - d) < 0.02 };
+        assert!(near(through(0.0), 0.5) && near(through(0.06), 0.44) && near(through(0.25), 0.75) && near(through(0.75), 0.25) && near(through(0.9), 0.6));
+        for p in Part::ALL {
+            for (turn, face) in [(0.11f32, 0.0f32), (0.0, 0.0), (0.93, 0.0), (0.45, 0.5), (0.5, 0.5)] {
+                let u = round_the(p, turn);
+                let d = (u - face).rem_euclid(1.0);
+                assert!(d.min(1.0 - d) < 0.125, "{p:?} from {turn}: {u}");
+            }
+            assert_eq!(round_the(p, 0.25), 0.25);
+        }
+        // the outer half of an arm is what sticks out furthest
+        assert!(round_the(Part::UpArmR, 0.124) > 0.0 && round_the(Part::UpArmR, 0.124) < 0.13 && round_the(Part::UpArmL, 0.876) > 0.87);
     }
 
     #[test]

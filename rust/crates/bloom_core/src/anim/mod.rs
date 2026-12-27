@@ -203,6 +203,8 @@ pub struct Animator {
     /// off the ground: texels
     air: Follow<f32>,
     arms: wield::Wielding,
+    /// what the latest blow is doing to them, and whatever goes on after it
+    reels: reel::Reeling,
 }
 
 fn deg(v: f32) -> f32 {
@@ -303,6 +305,7 @@ impl Animator {
             mood: Mood::default(),
             air: Follow::default(),
             arms: Default::default(),
+            reels: Default::default(),
             rest,
             shape,
         }
@@ -310,6 +313,10 @@ impl Animator {
 
     /// Something struck the body. `dir` is in model space, `force` in newton-seconds.
     pub fn hit(&mut self, bone: B, dir: Vec3, force: f32) {
+        if self.reels.has() {
+            // (whoever has been told what it was, and where, knows better)
+            return;
+        }
         let f = (force / 12.0).min(4.0);
         // a push at height h pitches and yaws the spine about the hips
         let arm = self.rest.at(bone) - self.rest.at(B::Pelvis);
@@ -328,6 +335,9 @@ impl Animator {
 
     /// Press a hand to a wound for a while.
     pub fn clutch(&mut self, bone: B, front: bool, secs: f32) {
+        if self.reels.has() {
+            return;
+        }
         let d = |b| crate::body::build::descends(bone, b);
         let left = matches!(bone, B::ClavL | B::UArmL | B::FArmL | B::HandL | B::FingL | B::ThumbL | B::ThighL | B::ShinL | B::FootL | B::ToeL);
         let (side, a) = if d(B::Neck) {
@@ -351,8 +361,14 @@ impl Animator {
     /// The same person in another shape: other clothes, a new wound. Whatever they were in the middle of, they
     /// go on with.
     pub fn refit(&mut self, shape: Shape, style: Style, tail: bool) {
-        self.rest = Rest::new(&shape);
+        let rest = Rest::new(&shape);
         self.style = style;
+        // (only painted differently: then nothing that swings need begin again)
+        if shape.drape.is_some() == self.shape.drape.is_some() && rest.0.iter().zip(&self.rest.0).all(|(a, b)| a.distance_squared(*b) < 1e-4) {
+            self.shape = shape;
+            return;
+        }
+        self.rest = rest;
         self.chains = Chains::new(&self.rest, tail, shape.s);
         self.cloth = Cloth::new(&shape, &self.rest);
         self.frames = Frames::solve(&self.rest, &self.pose);
@@ -431,6 +447,8 @@ impl Animator {
         self.clock += dt;
         self.footfall = None;
         self.beat = false;
+        // what has been done to them comes before anything they do
+        let d = &self.reeling(dt, d);
         self.set_act(d.act);
         if let Some(c) = self.act.clip() {
             let was = self.act_t;
@@ -461,7 +479,14 @@ impl Animator {
         if sp {
             self.last_special = d.stance;
         }
-        let w = self.special.to(if sp { 1.0 } else { 0.0 }, 0.10, dt).clamp(0.0, 1.0);
+        let fall = self.reels.fall.filter(|f| f.share() < 1.0);
+        let w = match fall.map(|f| f.share()).or(self.reels.rising()) {
+            Some(w) => {
+                self.special = Follow::at(w);
+                w
+            }
+            None => self.special.to(if sp { 1.0 } else { 0.0 }, 0.10, dt).clamp(0.0, 1.0),
+        };
 
         let mut pose = Pose::default();
         let speed = Vec3::new(d.vel.x, 0.0, d.vel.z).length();
@@ -472,33 +497,44 @@ impl Animator {
             self.gait.stride *= q.stride();
         }
         self.aff = if d.signs.dead { Default::default() } else { affect::of(&self.mood, self.clock, (1.0 - speed / 0.7).clamp(0.0, 1.0)) };
+        // (down one's nose)
+        self.aff.nod -= 7.0 * d.signs.scorn;
         self.advance_phase(speed, dt, d);
         if w < 0.995 {
             self.upright(&mut pose, dt, d, speed);
+            self.reels.closed(&pose);
         } else {
             self.placed = false;
         }
         if w > 0.005 {
             let mut q = Pose::default();
             self.special_pose(&mut q, dt, d, speed);
-            let e = ease(w);
-            for i in 0..NB {
-                pose.rot[i] = pose.rot[i].slerp(q.rot[i], e);
+            self.jarred(&mut q, d.stance);
+            match &fall {
+                Some(f) => self.topple(&mut pose, &q, f),
+                None => {
+                    let e = ease(w);
+                    for i in 0..NB {
+                        pose.rot[i] = pose.rot[i].slerp(q.rot[i], e);
+                    }
+                    pose.shift = pose.shift.lerp(q.shift, e);
+                }
             }
-            pose.shift = pose.shift.lerp(q.shift, e);
+            if self.last_special == Stance::Down && (w < 0.995 || fall.is_some()) {
+                self.above_ground(&mut pose, d);
+            }
         }
-        if d.shock > 0.01 {
-            // every muscle fires at once
-            for b in [B::Spine, B::Chest, B::Neck, B::UArmL, B::UArmR, B::FArmL, B::FArmR, B::ThighL, B::ThighR, B::ShinL, B::ShinR] {
-                let j = |s: f32| ((self.clock * (61.0 + s * 7.0) + b.i() as f32 * 1.7).sin()) * 7.0 * d.shock;
-                pose.rot[b.i()] *= rx(j(0.0)) * rz(j(1.0) * 0.7);
-            }
+        self.reel_arms(&mut pose, dt, d);
+        if w > 0.005 {
+            self.keep_hold(&mut pose, d, w);
         }
         self.pose = pose;
         self.frames = Frames::solve(&self.rest, &self.pose);
         self.close_fists();
         self.secondary(dt, d);
         self.express(dt, d);
+        self.own_arm(0);
+        self.own_arm(1);
         self.last_vel = d.vel;
     }
 
@@ -572,7 +608,10 @@ impl Animator {
         }
         let sway = self.shift.to(self.shift_goal * still * (1.0 - sit) * (1.0 - crouch) * if foot.is_some() { 0.15 } else { 1.0 }, 0.45, dt);
         let st = self.gait;
-        let af = self.aff;
+        let mut af = self.aff;
+        // what the blow has to say about it
+        let re = self.reels.take;
+        af.toes += re.toes * (1.0 - sit);
         // left foot leads the phase, so the body rides over it in the first half
         let side_wave = (ph - 0.35).sin();
         let x_walk = -side_wave * walk * (0.75 * st.sway) * k * (1.0 - 0.5 * run);
@@ -589,6 +628,7 @@ impl Animator {
 
         // what the clip does with the feet, and how far the whole of them is off the ground
         let mut kick = [[0.0f32; 4]; 2];
+        drop += re.drop * k * (1.0 - sit) + self.reels.fall.map_or(0.0, |f| f.give() * k);
         {
             let mut add = |a: Act, t: f32, w: f32| {
                 let (r, l) = clip::step(a, t);
@@ -606,17 +646,19 @@ impl Animator {
         let high = {
             let g = (d.ground)(d.pos.x, d.pos.z, d.pos.y + 0.3).0;
             let h = (d.pos.y - g) * 32.0;
-            self.air.to(if h > 2.5 && d.vel.y.abs() > 0.5 && d.stance == Stance::Stand { h } else { 0.0 }, 0.03, dt).max(0.0)
+            self.air.to(if h > 2.5 && d.vel.y.abs() > 0.5 && d.stance == Stance::Stand { h } else { 0.0 }, 0.03, dt).max(0.0) + re.hop * (1.0 - sit)
         };
         let toes = |i: usize| Vec3::new(if i == 0 { -kick[0][0] } else { kick[1][0] } * k, kick[i][1] * k + high + 0.3 * (high > 1.0) as i32 as f32, -kick[i][2] * k);
         // average the two soles, then never let a planted leg overstretch
         let fl = [local(self.feet[0].pos) + toes(0), local(self.feet[1].pos) + toes(1)];
-        let base = (fl[0].y + fl[1].y) * 0.5;
+        // (a leg that carries nothing has no say in how high the hips are)
+        let load = [0, 1].map(|i| 1.01 - self.reels.loose(i));
+        let base = (fl[0].y * load[0] + fl[1].y * load[1]) / (load[0] + load[1]);
         let lowest = fl[0].y.min(fl[1].y);
         let mut py = base.min(lowest + 5.0 * k) + hip_rest - drop + bob;
         let reach = (thigh + shin) * 0.992;
         for (i, f) in fl.iter().enumerate() {
-            if self.feet[i].swing && run > 0.3 {
+            if self.feet[i].swing && run > 0.3 || load[i] < 0.5 {
                 continue;
             }
             let hip = Vec3::new(if i == 0 { -s.hip_x } else { s.hip_x }, 0.0, 0.0);
@@ -664,6 +706,10 @@ impl Animator {
         pose.rot[B::Pelvis.i()] = pel;
         pose.shift = Vec3::new(x_walk + sway * 1.05 * k * st.sway.max(0.5), py - hip_rest, -bk.fwd * k - hips.y + crouch * 0.6 * k + sit * if d.stance == Stance::Sit { 1.0 * k } else { 0.0 });
 
+        // ---- struck, the middle of them goes with it ----
+        pose.rot[B::Pelvis.i()] = Quat::from_scaled_axis(re.jolt * 0.25 * (1.0 - 0.6 * sit)) * pel * euler(re.tip);
+        pose.shift += re.hips * k * (1.0 - sit);
+
         // ---- spine ----
         self.breath += dt * TAU * (0.22 + 0.55 * d.signs.exertion + 0.35 * m.arousal());
         let br = self.breath.sin() * (0.8 + 1.8 * d.signs.exertion + 0.8 * m.fear);
@@ -680,13 +726,14 @@ impl Animator {
         let bow = self.bow.to(self.bow_goal, 0.11, dt);
         let (armed, cheek) = self.brace(dt, d);
         let sp = rx(-bow) * sp * euler(armed);
+        let sp = sp * euler(re.back);
         let half = Quat::IDENTITY.slerp(sp, 0.5);
-        let fl_q = Quat::from_scaled_axis(flin * 0.5);
+        let fl_q = Quat::from_scaled_axis(flin * 0.5 + re.jolt * 0.42);
         pose.rot[B::Spine.i()] = fl_q * half;
         pose.rot[B::Chest.i()] = fl_q * half;
-        let shrug = af.shrug + br * 0.5;
-        pose.rot[B::ClavL.i()] = ry(-af.open) * rz(-shrug);
-        pose.rot[B::ClavR.i()] = ry(af.open) * rz(shrug);
+        let shrug = [0, 1].map(|i| af.shrug + br * 0.5 + re.shrug[i]);
+        pose.rot[B::ClavL.i()] = ry(-af.open + re.round) * rz(-shrug[0]);
+        pose.rot[B::ClavR.i()] = ry(af.open - re.round) * rz(shrug[1]);
 
         // ---- legs ----
         let mut fr = Frames::solve(&self.rest, pose);
@@ -702,6 +749,8 @@ impl Animator {
             if sit > 0.01 {
                 let (spos, sp, kd) = match d.stance {
                     Stance::Floor => (Vec3::new(side * 3.0 * k, 0.0, -(thigh + shin) * 0.66), 0.0, Vec3::new(side * 0.35, 1.0, -0.2)),
+                    // (with one leg that will not hold, on that knee, and the other foot flat on the ground)
+                    Stance::Kneel if self.reels.bad_leg().is_some_and(|b| b != i) => (Vec3::new(side * 3.3 * k, 0.0, -thigh * 0.90), 0.0, Vec3::new(side * 0.30, 0.7, -1.0)),
                     Stance::Kneel => (Vec3::new(side * 2.6 * k, 0.4 * k, shin * 0.92), 1.25, Vec3::new(side * 0.05, -0.4, -1.0)),
                     _ => {
                         let g = (d.ground)(d.pos.x, d.pos.z, d.pos.y + 0.4).0;
@@ -732,6 +781,9 @@ impl Animator {
                 sole = sole.lerp(p, w);
                 pitch += (q - pitch) * w;
                 knee_dir = knee_dir.lerp(Vec3::new(side * 0.15, 0.7, -1.0), w);
+            }
+            if sit < 0.5 {
+                self.reel_leg(dt, i, hip, local(self.feet[1 - i].pos).y, 1.0 - walk, &mut sole, &mut pitch, &mut knee_dir);
             }
             // roll over the toes when the heel lifts, over the heel when it strikes
             let slope = clamp_rot(Quat::from_rotation_arc(Vec3::Y, (inv * f.nrm).normalize_or(Vec3::Y)), 0.7 * (1.0 - sit));
@@ -771,8 +823,8 @@ impl Animator {
         fr = Frames::solve(&self.rest, pose);
         // the clip has the head, and what is felt has whatever the clip leaves
         let hush = 1.0 - 0.7 * self.act_w * (bk.head.iter().map(|v| v.abs()).sum::<f32>() > 12.0) as i32 as f32;
-        let nod = [bk.head[0] + af.nod * hush + cheek[0], bk.head[1] + af.shake * hush + cheek[1], bk.head[2] + af.tilt * hush + cheek[2]];
-        self.look(pose, &fr, dt, d, nod, hflin);
+        let nod = [bk.head[0] + af.nod * hush + cheek[0] + re.head[0], bk.head[1] + af.shake * hush + cheek[1] + re.head[1], bk.head[2] + af.tilt * hush + cheek[2] + re.head[2]];
+        self.look(pose, &fr, dt, d, nod, hflin + re.skull);
         fr = Frames::solve(&self.rest, pose);
         // frightened, and with nothing for the hands to do: they come up of themselves
         let idle = (1.0 - self.act_w) * af.guard * (1.0 - 0.5 * sit);
@@ -1154,11 +1206,17 @@ impl Animator {
     /// Carry a hand somewhere after everything else has had its say. `p` is in the body's
     /// own space, texels; `palm` faces inward.
     pub fn present(&mut self, right: bool, p: Vec3, w: f32, grip: f32) {
+        // (unless it has something of its own to see to, and as steadily as it can)
+        let (p, w) = self.spared(right as usize, p, w);
+        if w < 0.005 {
+            return;
+        }
         let mut pose = std::mem::take(&mut self.pose);
         let mut fr = self.frames.clone();
         self.reach(&mut pose, &mut fr, if right { 1.0 } else { -1.0 }, p, w, P::In, grip, A::Tgt);
         self.pose = pose;
         self.frames = fr;
+        self.own_arm(right as usize);
     }
 
     /// The same for a foot: on a pedal, on a peg. `p` is where the sole goes.
@@ -1316,6 +1374,10 @@ impl Animator {
                     q.rot[ft.i()] = rx(-42.0);
                 }
             }
+            Stance::Down if self.reels.prone => {
+                self.face_down(q, d, br * 0.3);
+                self.grounded(q, d);
+            }
             Stance::Lie | Stance::Down => {
                 let down = st == Stance::Down;
                 q.shift = Vec3::new(0.0, d.seat * 32.0 + s.torso(17.0).hb + 0.5 * k - hip_rest, -4.0 * k);
@@ -1343,6 +1405,7 @@ impl Animator {
                     };
                     self.reach(q, &mut fr, side, at, 1.0, if down { P::Up } else if i == 0 { P::Me } else { P::Down }, 0.25, if !down && i == 0 { A::Belly } else { A::Tgt });
                 }
+                self.grounded(q, d);
             }
             Stance::Side => {
                 q.shift = Vec3::new(0.0, d.seat * 32.0 + s.torso(17.0).hw * 0.98 - hip_rest, -4.0 * k);
@@ -1360,6 +1423,7 @@ impl Animator {
                     q.rot[sh.i()] = rx([-74.0, -56.0][i]);
                     q.rot[ft.i()] = rx(-22.0);
                 }
+                self.grounded(q, d);
             }
             Stance::Fall => {
                 let t = self.clock * 9.0;
@@ -1525,6 +1589,9 @@ impl Animator {
             let base = 2.2 + 3.6 * self.rng.f32();
             self.next_blink = if self.rng.chance(0.16) { 0.22 } else { base * (1.0 + 1.6 * d.mood.fear) / (1.0 + d.signs.tired) };
         }
+        if d.signs.awe > 0.5 || d.signs.dread > 0.8 {
+            self.blink = 0.0;
+        }
         self.blink = (self.blink - dt).max(0.0);
         let shut = if self.blink > 0.0 { (PI * (self.blink / 0.15).min(1.0)).sin().powf(0.6) } else { 0.0 };
 
@@ -1555,6 +1622,19 @@ impl Animator {
         f.glint = g.glint;
         f.clock = self.clock;
         self.face = *f;
+        let g = &mut self.face;
+        for e in &mut g.gaze {
+            e[1] = (e[1] - 0.35 * d.signs.scorn + 0.3 * d.signs.awe).clamp(-1.0, 1.0);
+        }
+        if d.signs.current > 0.5 && !d.signs.dead {
+            // eight times a second: wide open with nobody behind them, and screwed shut
+            for e in &mut g.gaze {
+                e[1] = 1.0;
+            }
+            if (self.clock * 8.3).fract() + 0.18 * (self.clock * 31.0).sin() > 0.5 {
+                (g.lid, g.squint, g.brow, g.furrow, g.smile) = ([0.0; 2], [1.0; 2], [-0.6; 2], [1.0; 2], -0.5);
+            }
+        }
         if shut > 0.0 {
             for l in &mut self.face.lid {
                 *l *= 1.0 - shut;
