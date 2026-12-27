@@ -1256,3 +1256,15 @@ pub fn price_slate(m: &mut M, s: &Look, _: f32) {
         m.patch(6.0, 1.0, 0.0, 9.0, 1.6, 40.0);
     }
 }
+
+/// Hours on it, and which side is out says whether they are being kept: pale for open, dark for shut.
+pub fn door_board(m: &mut M, s: &Look, f: f32) {
+    let open = f > 0.5;
+    m.b(0.0, 16.2, 0.5, 1.0, 0.8, 1.0, "steel_dark");
+    for q in LR {
+        m.bar([q * 6.2, 10.4, 0.4], [0.0, 16.4, 0.4], 0.35, "rope", W);
+    }
+    // (the words are for whoever stands near enough to read: `marks`)
+    m.b(0.0, 0.0, 0.4, 15.0, 10.6, 1.0, s.wood2);
+    m.t(0.0, 0.9, 0.05, 13.2, 8.8, 0.4, "paper", if open { hx(0xE9DFC2) } else { hx(0x5A1E1C) });
+}

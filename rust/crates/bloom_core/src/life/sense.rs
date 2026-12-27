@@ -552,6 +552,7 @@ impl Stage {
                 self.told(to, from, &word);
                 return;
             }
+            Msg::Out { lot, now } => self.asked_out(&mut a, lot, now),
             Msg::Felt(f) => self.touched(&mut a, f),
             Msg::Look { at, who, pull } => a.focus = Focus { at, who, pull, until: self.time + 1.5 },
         }
@@ -887,6 +888,9 @@ impl Stage {
     pub fn stay(&mut self, a: &mut Live, k: Stay, dt: f32) -> Vec3 {
         let mut want = Vec3::ZERO;
         a.sub -= dt;
+        if matches!(k, Stay::Serve | Stay::Bench | Stay::Mill | Stay::Teach) {
+            self.last_orders(a);
+        }
         match k {
             Stay::Bed => {
                 a.act = Act::None;
@@ -998,6 +1002,10 @@ impl Stage {
             Stay::Mill | Stay::Patrol | Stay::Field => {
                 let field = k == Stay::Field;
                 if !field && self.give_room(a) {
+                    return want;
+                }
+                if k == Stay::Patrol && a.goal.is_none() && a.sub <= 0.0 && a.rng.chance(0.7) && self.next_door(a) {
+                    a.sub = a.rng.range(3.0, 7.0);
                     return want;
                 }
                 if k == Stay::Mill && a.sub <= 0.0 && a.goal.is_none() && a.rng.chance(0.5) {
@@ -1119,6 +1127,7 @@ impl Stage {
                 a.act = if a.heat.fear + self.soc.p(a.id).mood.fear > 0.6 { Act::Cower } else { Act::HugSelf };
             }
             Stay::Build => return self.build_on(a, dt),
+            Stay::Busk => self.busk(a),
             Stay::Beg => {
                 a.stance = Stance::Floor;
                 let me = a.pos;

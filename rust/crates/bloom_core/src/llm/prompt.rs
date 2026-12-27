@@ -122,7 +122,7 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
     }
     if let Some(p) = q.post {
         if let Some(f) = s.lots.get(&(p.town, p.lot)) {
-            let (a, b) = q.role.shift();
+            let (a, b) = q.shift();
             o.say(3, format!(" You {} {}, from {:.0}:00 to {:.0}:00.", if f.owner == id { "own and run" } else { "work at" }, f.name, a % 24.0, b % 24.0));
         }
     }

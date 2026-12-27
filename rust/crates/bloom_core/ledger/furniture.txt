@@ -588,3 +588,4 @@ recipe on a card
 child's drawing
 explorer's notebook
 map drawn by hand
+board by the door

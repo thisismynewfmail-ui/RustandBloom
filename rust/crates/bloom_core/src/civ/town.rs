@@ -744,6 +744,7 @@ impl Planner<'_> {
         own.sort_by_key(|(a, _)| { let q = &ARCHES[*a as usize]; std::cmp::Reverse(q.w.1 * q.d.1) });
         self.deal(&own, &fronts);
         self.from_home(&fronts);
+        let lit = self.evening(&fronts);
         // ---- the programme
         let mut jobs: Vec<(u16, u8)> = vec![];
         for (a, from, per, zone) in NEEDS {
@@ -755,6 +756,7 @@ impl Planner<'_> {
             }
             let n = 1 + (people - from) / per;
             let n = match *a { FIELD => n.min(14), PASTURE | ORCHARD => n.min(5), _ => n.min(9) };
+            let n = n.saturating_sub(lit.iter().filter(|l| *l == a).count() as u32);
             for _ in 0..n {
                 jobs.push((*a, *zone));
             }
@@ -764,7 +766,7 @@ impl Planner<'_> {
             for a in 0..PLAIN as u16 {
                 let k = &ARCHES[a as usize];
                 let shore = matches!(a, WHARF | BOATYARD | FISHERY | LIGHTHOUSE);
-                if builds(c, a) && !matches!(k.cat, Cat::Mega | Cat::Husk | Cat::Home) && !matches!(a, RUIN | CAMP | QUARRY | GATEHOUSE | WELLHOUSE | WATERMILL) && !(shore && !self.s.coast) && !jobs.iter().any(|j| j.0 == a) {
+                if builds(c, a) && !matches!(k.cat, Cat::Mega | Cat::Husk | Cat::Home) && !matches!(a, RUIN | CAMP | QUARRY | GATEHOUSE | WELLHOUSE | WATERMILL) && !(shore && !self.s.coast) && !lit.contains(&a) && !jobs.iter().any(|j| j.0 == a) {
                     jobs.push((a, 3));
                 }
             }

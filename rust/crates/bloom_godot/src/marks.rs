@@ -30,6 +30,8 @@ pub struct Marks {
     signs: FxHashMap<Key, Board>,
     /// what is written on bills, cards and walls: by the number each hangs there under
     words: FxHashMap<u32, (Board, String)>,
+    /// what the boards by the doors say, for as long as one is near enough to read them
+    hours: FxHashMap<(u16, u16), (Board, String)>,
     t: f32,
     clock: f32,
 }
@@ -88,6 +90,9 @@ impl Marks {
         let cold = st.soc.cold;
         let mut stacks: Vec<(f32, Vec3, f32, f32)> = vec![];
         let mut names: Vec<(f32, Key, Vec3, i32, String, u8, bool)> = vec![];
+        // whose neon is switched on
+        let mut on: rustc_hash::FxHashSet<(u16, u16)> = Default::default();
+        let mut doors: Vec<(u16, u16)> = vec![];
         for t in &land.towns {
             let (dx, dz) = ((t.x0 + t.n / 2) as f32 - cam.x, (t.z0 + t.n / 2) as f32 - cam.z);
             if dx.hypot(dz) > t.radius + 190.0 {
@@ -101,7 +106,7 @@ impl Marks {
                     continue;
                 }
                 let a = l.order.arch;
-                let p = land.raise(t.place, li as u16);
+                let house = land.raise(t.place, li as u16);
                 let firm = st.soc.lots.get(&key);
                 // a fire is lit where somebody is up to feed it
                 let up = st.soc.present(key).filter(|i| st.soc.errands[*i as usize].as_ref().is_some_and(|e| e.goal != Goal::Sleep)).count();
@@ -110,8 +115,14 @@ impl Marks {
                     Cat::Husk => 1.0,
                     _ => if firm.is_some_and(|f| f.is_open(hour)) { 0.9 } else { 0.0 },
                 };
+                if bloom_core::life::hours::sleepless(a) || !st.soc.barred(key) && st.soc.keeps_open(key, st.soc.clock.t) {
+                    on.insert(key);
+                }
+                if far < 26.0 && arch::keeps_hours(a) {
+                    doors.push(key);
+                }
                 let soot = match arch::kin(a) { arch::SMITHY | arch::FOUNDRY | arch::FACTORY | arch::GENERATOR | arch::MINE_HEAD | arch::MEGA_PIT => 0.8, _ if t.culture == 9 => 1.0, arch::POTTERY | arch::GLASSWORKS | arch::SMOKEHOUSE | arch::BREWERY => 0.45, _ => 0.12 };
-                for (k, m) in p.plan.c.marks.iter().enumerate() {
+                for (k, m) in house.plan.c.marks.iter().enumerate() {
                     let (x, z) = l.stand.point(m.at.0 as f32 + 0.5, m.at.2 as f32 + 0.5);
                     let at = Vec3::new(x, (l.stand.y + m.at.1) as f32, z);
                     match m.kind {
@@ -129,13 +140,68 @@ impl Marks {
         self.stack(stacks, parent);
         self.name(names, parent, &st.store);
         self.write(cam, parent, st);
-        // neon burns by itself; paint is only as bright as what falls on it
+        self.on_doors(doors, parent, st);
+        // neon burns by itself, for as long as somebody is there to have it on; paint is only as bright as what falls on it
         let mut r = Reader::new(&st.store);
-        for b in self.signs.values_mut().chain(self.words.values_mut().map(|w| &mut w.0)).filter(|b| !b.lit) {
+        for (b, neon) in self.signs.iter_mut().map(|(k, b)| { let lit = b.lit && on.contains(&(k.0, k.1)); (b, lit) }).chain(self.hours.values_mut().chain(self.words.values_mut()).map(|b| (&mut b.0, false))) {
+            if neon {
+                b.node.set_modulate(b.ink);
+                continue;
+            }
             let l = r.light(b.at.0, b.at.1, b.at.2);
             let (sky, lamp) = ((l >> 12 & 15) as f32 / 15.0, |k: u16| (l >> k & 15) as f32 / 15.0);
-            let by = |a: f32, k: u16| (a * sky * 1.15 + lamp(k) * 0.9 + 0.03).min(1.0);
+            let by = |a: f32, k: u16| (a * sky * 1.15 + lamp(k) * 0.9 + 0.03).min(1.0) * if b.lit { 0.35 } else { 1.0 };
             b.node.set_modulate(Color::from_rgb(b.ink.r * by(amb.x, 8), b.ink.g * by(amb.y, 4), b.ink.b * by(amb.z, 0)));
+        }
+    }
+
+    /// The boards beside the doors of shops: which side is out, and the hours.
+    fn on_doors(&mut self, v: Vec<(u16, u16)>, parent: &mut Gd<Node3D>, st: &Stage) {
+        self.hours.retain(|k, n| {
+            let stay = v.contains(k);
+            if !stay {
+                n.0.node.queue_free();
+            }
+            stay
+        });
+        for l in v {
+            let (Some(q), Some(f)) = (st.board_of(l), st.soc.lots.get(&l)) else { continue };
+            let open = q.fill > 0.5;
+            let why = st.soc.feast(l.0).filter(|_| !open && !st.soc.keeps_open(l, st.soc.clock.t) && f.open_at(st.soc.clock.t)).map(|f| format!(" today: {}", f.name));
+            let says = format!("{}{}\n{}", if open { "OPEN" } else { "SHUT" }, why.unwrap_or_default(), bloom_core::life::hours::board(f));
+            if self.hours.get(&l).is_some_and(|b| b.1 == says) {
+                continue;
+            }
+            let ink = if open { Color::from_rgb(0.18, 0.35, 0.23) } else { Color::from_rgb(0.92, 0.84, 0.70) };
+            if let Some(b) = self.hours.get_mut(&l) {
+                b.0.node.set_text(&says);
+                b.0.ink = ink;
+                b.1 = says;
+                continue;
+            }
+            let modern = matches!(q.culture, METRO | KURO | DEEP);
+            let mut n = Label3D::new_alloc();
+            n.set_text(&says);
+            if let Some(f) = ResourceLoader::singleton().load(if modern { "res://assets/fonts/Fredoka-600.ttf" } else { "res://assets/fonts/PirataOne.ttf" }).and_then(|r| r.try_cast::<Font>().ok()) {
+                n.set_font(&f);
+            }
+            n.set_font_size(44);
+            n.set_outline_size(0);
+            n.set_pixel_size(0.0024);
+            n.set_width(330.0);
+            n.set_autowrap_mode(godot::classes::text_server::AutowrapMode::WORD);
+            n.set_line_spacing(-8.0);
+            n.set_billboard_mode(BillboardMode::DISABLED);
+            n.set_draw_flag(godot::classes::label_3d::DrawFlags::DOUBLE_SIDED, false);
+            n.set_draw_flag(godot::classes::label_3d::DrawFlags::SHADED, false);
+            n.set_visibility_range_end(17.0);
+            n.set_cast_shadows_setting(ShadowCastingSetting::OFF);
+            let out = Vec3::new(-q.yaw.sin(), 0.0, -q.yaw.cos());
+            let at = Vec3::from(q.pos) + Vec3::Y * 0.33 + out * 0.035;
+            n.set_transform(Transform3D::new(Basis::from_axis_angle(Vector3::UP, q.yaw + std::f32::consts::PI), conv::v3(at)));
+            parent.add_child(&n);
+            let cell = (at + out * 0.3).floor().as_ivec3();
+            self.hours.insert(l, (Board { node: n, ink, lit: false, at: (cell.x, cell.y, cell.z) }, says));
         }
     }
 

@@ -190,6 +190,9 @@ struct Books {
     /// letters, bills, notebooks, and what the player has learned from them
     #[serde(default)]
     desk: crate::life::post::Satchel,
+    /// doors that somebody forgot to lock
+    #[serde(default)]
+    ajar: Vec<(u16, u16)>,
     /// how many cells wide the map was when `trail` was numbered
     #[serde(default = "first_width")]
     wide: u32,
@@ -357,6 +360,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             bearings: s.bearings.clone(),
             wide: MAP as u32,
             fleet: s.fleet.ledger(),
+            ajar: s.ajar.iter().copied().collect(),
         },
         land,
         map: atlas::Survey::of(&s.land),
@@ -592,6 +596,7 @@ impl Keeper {
         soc.strains = b.strains;
         (soc.premises, soc.next_room, soc.fresh) = (b.premises, b.next_room, b.fresh);
         (soc.notices, soc.next_notice, soc.kills) = (b.notices, b.next_notice, b.kills.into_iter().collect());
+        soc.ajar = b.ajar.into_iter().collect();
         if b.fleet.stocked {
             soc.fleet = crate::life::drive::Fleet::restore(b.fleet);
         } else {

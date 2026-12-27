@@ -1,6 +1,7 @@
 //! A person in the flesh: where they stand, what their hands are doing, what they mean
 //! to do next.
 
+use super::estate::Place;
 use super::med::Part;
 use super::person::Id;
 use super::space::{Bulk, Touch, Way};
@@ -56,6 +57,24 @@ pub enum Step {
     Board(u32),
     /// and off, to the kerb nearest to where the errand is
     Drive(u32),
+    // ---- a shop that shuts (`hours`)
+    /// see out whoever is still in there
+    Usher { lot: Place },
+    /// light its lamps, or put them out
+    Lamps { lot: Place, on: bool },
+    /// turn the board by the door
+    Sign { lot: Place, open: bool },
+    /// turn the key in it
+    Key { lot: Place, shut: bool },
+    /// put a hand to a door to see whether it is locked
+    Try { cell: (i32, i32, i32), lot: Place },
+    // ---- nights (`nights`)
+    /// wait outside until there is room
+    Line { lot: Place },
+    /// see somebody to their door
+    Along { who: Id, lot: Place },
+    /// what drink does in the end
+    Sick,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -68,7 +87,7 @@ impl Pace {
 
 /// How the time is spent once there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stay { Bed, Bench, Serve, Seat, Mill, Field, Patrol, Pray, Dance, Watch, Study, Teach, Play, Hide, Build, Beg, Mourn, Still, /** by oneself */ Alone }
+pub enum Stay { Bed, Bench, Serve, Seat, Mill, Field, Patrol, Pray, Dance, Watch, Study, Teach, Play, Hide, Build, Beg, Mourn, Still, /** by oneself */ Alone, /** with a guitar, for whoever stops */ Busk }
 
 /// Whatever has hold of someone's attention.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -266,6 +285,11 @@ pub struct Live {
     pub leap: Option<(Vec3, f32, f32)>,
     /// when they will next look out for whatever is coming
     pub leap_t: f32,
+    // ---- hours (`hours`)
+    /// when whoever keeps a shop will next look at the clock
+    pub clock_t: f32,
+    /// doors one of the watch has had a hand to lately
+    pub tried_doors: Vec<(Place, f32)>,
 }
 
 /// How someone is held.
@@ -352,6 +376,8 @@ impl Live {
             ride: None,
             leap: None,
             leap_t: 0.0,
+            clock_t: 0.0,
+            tried_doors: vec![],
         }
     }
     pub fn eye(&self) -> Vec3 {

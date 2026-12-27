@@ -67,6 +67,7 @@ Everything is reached from `bloom_core/src/lib.rs`.
 | `life/stage.rs`, `life/live.rs`, `life/sense.rs` | everybody in sight: bodies, senses, reactions | [minds](systems/minds.md), [senses](systems/senses.md) |
 | `life/recall.rs` | what people know of where things are | [memory of places](systems/memory-of-places.md) |
 | `life/law.rs` | how word reaches the watch | [law](systems/law.md) |
+| `life/hours.rs`, `life/lamps.rs`, `life/nights.rs` | when places shut and who locks them; who has a light on; evenings, feasts and market days | [day and night](systems/day-and-night.md) |
 | `life/aware.rs` | noticing that one is held, and trying to get out | [awareness](systems/awareness.md) |
 | `life/presence.rs` | how much company somebody can take, and how little | [company](systems/company.md) |
 | `life/passion.rs` | feelings that get out | [emotion](systems/emotion.md) |

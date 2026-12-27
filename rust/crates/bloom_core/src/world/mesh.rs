@@ -463,7 +463,7 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                     if s == AIR {
                         continue;
                     }
-                    let q = &ft[id(s) as usize];
+                    let q = facts(s);
                     if q.kind == Kind::Leaves {
                         // foliage is lit flat per face, so whole flanks of a crown merge
                         let j = px(x + f.n.0, y + f.n.1, z + f.n.2);
@@ -544,7 +544,7 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                 if s == AIR {
                     continue;
                 }
-                let q = &ft[id(s) as usize];
+                let q = facts(s);
                 let m = meta(s);
                 if q.kind == Kind::Leaves || (q.kind == Kind::Mat && m & 31 == shape::CUBE) {
                     continue;
@@ -697,6 +697,9 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                         let y0 = if m & 7 > 0 { 0.2 } else { 0.0 };
                         let b = [0.5 - w + ox, y0, 0.5 - w + oz, 0.5 + w + ox, y0 + top, 0.5 + w + oz];
                         piece(&mut out.solid, &p, &cell, at, &b, q.layers, F_MODEL, [255; 3], |_| false);
+                        if unlit(s) {
+                            continue;
+                        }
                         let hot = [[15.0, 13.0, 9.0, 0.0]; 4];
                         for (dx, dz) in [(0.13, 0.0), (0.0, 0.13)] {
                             let c = o + Vec3::new(0.5 + ox, y0 + top - 0.02, 0.5 + oz);
@@ -709,7 +712,8 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                         let hang = m & 1 == 1;
                         let y0 = if hang { 0.22 } else { 0.0 };
                         let hot = Cell([[15.0, 13.0, 9.0, 4.0]; 8]);
-                        piece(&mut out.solid, &p, &hot, at, &[0.32, y0 + 0.06, 0.32, 0.68, y0 + 0.44, 0.68], [q.layers[1]; 3], F_GLOW | F_MODEL, [255; 3], |_| false);
+                        let (by, glow) = if unlit(s) { (&cell, 0) } else { (&hot, F_GLOW) };
+                        piece(&mut out.solid, &p, by, at, &[0.32, y0 + 0.06, 0.32, 0.68, y0 + 0.44, 0.68], [q.layers[1]; 3], glow | F_MODEL, [255; 3], |_| false);
                         let cap = [q.layers[0]; 3];
                         piece(&mut out.solid, &p, &cell, at, &[0.29, y0 + 0.44, 0.29, 0.71, y0 + 0.52, 0.71], cap, F_MODEL, [255; 3], |_| false);
                         piece(&mut out.solid, &p, &cell, at, &[0.29, y0, 0.29, 0.71, y0 + 0.06, 0.71], cap, F_MODEL, [255; 3], |_| false);

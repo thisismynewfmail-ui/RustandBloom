@@ -73,6 +73,9 @@ pub struct Column {
     /// How deep the snow lies, in steps of an eighth of a block. Only drawn: it comes and goes with the
     /// weather, and is nobody's work to be saved.
     pub white: u8,
+    /// Somebody has been round and seen to its lamps (`life/lamps.rs`). A column that has only just been laid out
+    /// burns every light it has.
+    pub tended: bool,
 }
 
 impl Column {
@@ -91,6 +94,7 @@ impl Column {
             version: 1,
             ground: 1,
             white: 0,
+            tended: false,
         }
     }
     /// Local coordinates.

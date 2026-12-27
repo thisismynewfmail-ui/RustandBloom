@@ -67,7 +67,7 @@ pub fn solve(near: &[ColRef; 9], sc: &mut Scratch) -> [Sec; SECTIONS] {
                     let i = at(x, y, z);
                     sc.cell[i] = dims(v) | (closes(v) as u16) << 8;
                     let e = ft[id(v) as usize].light;
-                    if e != 0 {
+                    if e != 0 && !unlit(v) {
                         emit.push((i as u32, e));
                     }
                 }

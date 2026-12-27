@@ -439,6 +439,9 @@ pub struct Person {
     /// what they last chose to have on: anything else is somebody else's doing
     #[serde(default)]
     pub dressed: u64,
+    /// when they are wanted at work, when that is not simply as their trade usually has it (`hours`)
+    #[serde(skip)]
+    pub rota: Option<super::hours::Rota>,
     #[serde(skip)]
     pub pheno: Option<Arc<Pheno>>,
 }
@@ -449,6 +452,10 @@ impl Person {
     }
     pub fn age(&self, c: &Clock) -> f32 {
         c.age(self.born)
+    }
+    /// Hours on duty: their own, or those of the trade. The end may pass midnight.
+    pub fn shift(&self) -> (f32, f32) {
+        self.rota.map_or(self.role.shift(), |r| (r.from, r.to))
     }
     pub fn adult(&self, c: &Clock) -> bool {
         self.age(c) >= 18.0

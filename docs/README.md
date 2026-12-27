@@ -27,7 +27,8 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [talking and the page it is kept on](systems/talking.md) ·
 [whatever is written](systems/written-things.md) ·
 [the language model](systems/language-model.md) ·
-[wrongdoing and the watch](systems/law.md)
+[wrongdoing and the watch](systems/law.md) ·
+[shops that shut, lamps, and nights](systems/day-and-night.md)
 
 **Bodies**
 [genes, bodies, clothes and faces](systems/bodies.md) ·

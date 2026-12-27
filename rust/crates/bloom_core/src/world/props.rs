@@ -1324,6 +1324,8 @@ props! {
     CRAYON "child's drawing" Read(0.3), true false [11.0 1.1 9.0] 0.1 0.2 ["drawing"] {ALL 0 4} goods::paper::crayon;
     NOTEBOOK "explorer's notebook" Read(0.8), true false [6.4 2.5 8.7] 9.0 0.15 ["notebook"] {ALL 0 4} goods::paper::notebook;
     SKETCH_MAP "map drawn by hand" Read(0.5), true false [11.5 0.7 10.0] 4.0 0.15 ["sketch"] {ALL 0 4} goods::paper::sketch_map;
+    // ---- by the door of a shop -----------------------------------------------
+    DOOR_BOARD "board by the door" Read(0.05), false false [15.0 17.0 2.0] 2.0 0.1 ["doorboard"] {ALL 0 4} goods::small::door_board;
 }
 
 fn piece(kind: u16, culture: u8, tier: u8, seed: u32, fill: f32) -> (Vec<Quad>, Vec<Part>) {
