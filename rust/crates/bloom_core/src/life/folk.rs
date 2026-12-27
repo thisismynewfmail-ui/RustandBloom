@@ -204,10 +204,11 @@ pub const WATCH_TAG: [&str; 9] = ["watch0", "watch1", "watch2", "watch3", "watch
 /// Soldiers wear what armour there is, and the hat of that people's watch.
 const LEVY_TAG: [&str; 9] = ["levy0", "levy1", "levy2", "levy3", "levy4", "levy5", "levy6", "levy7", "levy8"];
 
-/// Is it work one has clothes of its own for?
-pub fn has_work_clothes(r: Role) -> bool {
-    matches!(
-        r,
+/// Is theirs work one has clothes of its own for? (In a city that was never empty there is no such work: whatever one does there,
+/// one does it in the same clothes.)
+pub fn has_work_clothes(p: &Person) -> bool {
+    !p.elder && matches!(
+        p.role,
         Role::Smith | Role::Baker | Role::Cook | Role::Butcher | Role::Medic | Role::Nurse | Role::Guard | Role::Captain | Role::Soldier | Role::Miner | Role::Priest | Role::Monk
             | Role::Scientist | Role::Servant | Role::Firefighter | Role::Barkeep | Role::Waiter | Role::Mason | Role::Builder | Role::Mechanic | Role::Gladiator | Role::Banker | Role::Clerk
     )
@@ -215,7 +216,7 @@ pub fn has_work_clothes(r: Role) -> bool {
 /// What somebody puts on to go to work, which their employer sees to; `of` is the people whose town it is, for the watch
 /// wears what that town's watch wears, wherever they were born.
 pub fn work_clothes(p: &Person, of: u8, cold: f32, r: &mut Rng) -> Vec<wardrobe::Garment> {
-    if !has_work_clothes(p.role) {
+    if !has_work_clothes(p) {
         return vec![];
     }
     let w = [0.08, 0.3, 0.52, 0.76, 1.0][p.class() as usize];
@@ -236,7 +237,6 @@ pub fn clothe(p: &mut Person, of: u8, clock: &Clock, cold: f32, r: &mut Rng) {
     let w = [0.08, 0.3, 0.52, 0.76, 1.0][p.class() as usize];
     let lead = matches!(p.role, Role::Ruler | Role::Mayor | Role::Judge | Role::Banker);
     if p.elder {
-        // (they have nothing particular for work: whatever one does there, one does it in the same clothes)
         p.wear = wardrobe::elder(p.male, adult, &p.family, if lead { 0.95 } else { 0.25 + 0.5 * w }, cold, r);
         return;
     }
