@@ -1979,12 +1979,12 @@ pub fn cutlass_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn sawfish_bill(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let n = squares(arm(k));
     let z = s.nose;
-    let end = blade(b, z, n, 0.9, BONE, Ground::None, |u| if u * 5 < n * 3 { (-1, 2) } else if n - u > 1 { (0, 2) } else { (0, 1) });
+    let end = blade(b, z, n, 0.9, WHALE_IVORY, Ground::None, |u| if u * 5 < n * 3 { (-1, 2) } else if n - u > 1 { (0, 2) } else { (0, 1) });
     let teeth: String = (0..n - 3).map(|i| if i % 2 == 0 { '5' } else { '.' }).collect();
     let step = (n * 3 / 5 + 1).min(n - 3) as usize;
-    b.plate(0.0, 3.0, z - 1.0, &[&teeth], BONE);
-    b.plate(0.0, -1.0, z - 1.0, &[&teeth[..step.min(teeth.len())], &teeth[..(step / 2).min(teeth.len())]], BONE);
-    b.plate(0.0, 0.0, z - 1.0 - step as f32, &[&teeth[step.min(teeth.len() - 1)..]], BONE);
+    b.plate(0.0, 3.0, z - 1.0, &[&teeth], WHALE_IVORY);
+    b.plate(0.0, -1.0, z - 1.0, &[&teeth[..step.min(teeth.len())], &teeth[..(step / 2).min(teeth.len())]], WHALE_IVORY);
+    b.plate(0.0, 0.0, z - 1.0 - step as f32, &[&teeth[step.min(teeth.len() - 1)..]], WHALE_IVORY);
     b.cube([0.0, 0.5, z - 0.8], [1.6, 3.6, 1.8], b.look.wrap);
     let_in(b, s, k, end, 0.8);
     file(b);
@@ -2502,7 +2502,7 @@ pub fn whipped_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn barge_pole(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (tail, nose) = hafted(b, s, k, 2.6);
-    let (one, two) = (FLAKING, [OXIDE.toned(1.35, 1.1), VERDIGRIS.stained(0x20303A, 0.3), IRON][(k.whim[0] * 2.99) as usize]);
+    let (one, two) = [(l.trim, l.dark), (l.accent, l.dark), (l.trim, l.metal)][(k.whim[0] * 2.99) as usize];
     let n = 7;
     let from = s.crown[1];
     b.bar([0.0, 0.0], 2.6, tail, from, l.wood);
@@ -2516,7 +2516,7 @@ pub fn barge_pole(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn tusk_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (tail, nose) = hafted(b, s, k, 2.5);
-    let ivory = BONE.toned(1.04, 0.85);
+    let ivory = WHALE_IVORY;
     b.bar([0.0, 0.0], 2.4, tail, s.crown[1] + 0.4, l.wood);
     let from = s.crown[1] + 0.5;
     let n = (((from - nose) / 2.2) as i32).clamp(4, 30);
@@ -3379,11 +3379,11 @@ pub fn netted_stone(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn belaying_pin(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (tail, nose) = hafted(b, s, k, 2.6);
-    let m = if k.whim[0] < 0.55 { l.wood } else { l.trim };
-    let z = lengths(b, tail + 1.0, &[(1.2, 2.4, m), (1.4, 3.0, m), (7.0, 2.7, m), (1.4, 3.1, m), (1.2, 3.8, m)]);
+    let (m, ring) = if k.whim[0] < 0.55 { (l.wood, l.trim) } else { (l.trim, l.dark) };
+    let z = lengths(b, tail + 1.0, &[(1.2, 2.4, m), (1.4, 3.0, ring), (7.0, 2.7, m), (1.4, 3.1, ring), (1.2, 3.8, m)]);
     let n = (z - nose) / 3.0;
-    let e = lengths(b, z, &[(n, 2.9, m), (n, 2.6, m), (n, 2.2, m), (1.0, 1.7, m)]);
-    b.bar([0.0, 0.0], 3.3, z + 0.1, z - 0.7, l.trim);
+    let e = lengths(b, z, &[(n, 2.9, m), (n, 2.6, m), (n, 2.2, m), (1.0, 1.7, ring)]);
+    b.bar([0.0, 0.0], 3.3, z + 0.1, z - 0.7, ring);
     b.bar([0.0, 0.0], 3.3, z - n * 0.6, z - n * 0.6 - 2.0, l.wrap);
     club_done(b, s, z, e, 2.0);
     file(b);
@@ -4442,7 +4442,7 @@ pub fn whip_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn plaited_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (tail, nose) = hafted(b, s, k, 2.3);
-    let hide = if l.wrap.weave == Weave::Check { LEATHER } else { l.wrap }.weave(Weave::Check);
+    let hide = l.wrap.weave(Weave::Check);
     b.bar([0.0, 0.0], 2.3, tail, nose + 1.0, hide.toned(0.85, 1.0));
     b.bar([0.0, 0.0], 3.3, tail + 1.0, tail - 1.2, hide);
     b.bar([0.0, 0.0], 2.8, s.crown[1] - 0.4, s.crown[1] - 1.8, hide);
@@ -4560,7 +4560,7 @@ pub fn nine_tails(b: &mut Bench, s: &mut Seat, k: &Spec) {
             let few = [way[0], way[2], way[3], way[5], way[7]];
             thong(b, &few, 0.75, 0.5, rope);
             for p in [way[5], way[7]] {
-                b.cube(p.to_array(), [0.95, 0.95, 0.95], rope.toned(0.8, 1.0));
+                b.cube(p.to_array(), [0.95, 0.95, 0.95], l.dark);
             }
         }
     });
@@ -4569,14 +4569,14 @@ pub fn nine_tails(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// As thick as a wrist, and at the end the knot that sailors tie when they have a whole evening.
 pub fn ropes_end(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let z = s.nose;
-    let rope = CORD;
+    let (l, z) = (b.look, s.nose);
+    let rope = l.wrap;
     lashed(b, z, |b| {
-        b.bar([0.0, 0.0], 2.7, z + 1.4, z - 0.8, TAPE);
+        b.bar([0.0, 0.0], 2.7, z + 1.4, z - 0.8, l.trim);
         let way = fall(z - 0.2, 0.0, 13.0 + k.whim[1] * 4.0, 5.2);
         thong(b, &way, 2.5, 2.2, rope);
         let e = way[way.len() - 1] + Vec3::Z * 1.9;
-        b.cube(e.to_array(), [3.6, 3.6, 3.6], rope.toned(0.7, 1.0));
+        b.cube(e.to_array(), [3.6, 3.6, 3.6], l.dark);
         // three turns each way
         b.cube(e.to_array(), [4.2, 2.4, 4.1], rope);
         b.cube(e.to_array(), [2.4, 4.2, 3.0], rope.toned(1.12, 1.0));
