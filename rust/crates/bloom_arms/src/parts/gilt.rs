@@ -2139,7 +2139,7 @@ pub fn skeleton_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
         b.cube([0.0, -3.2, 16.9], [2.4, 7.8, 0.7], l.trim);
         padded(b.cube([0.0, -3.2, 17.4], [2.6, 7.4, 0.5], l.dark));
         b.cube([0.0, 0.25, 11.4], [2.0, 1.5, 5.6], l.wrap);
-        b.plate(0.0, -0.6, 15.6, if k.whim[2] < 0.5 { &["d...d...d", ".d.d.d.d.", "..d...d..", ".d.d.d...", "d...d...."] } else { &["..ddd....", ".d...d.dd", "dd.e.dd..", ".d...d...", "..ddd...."] }, l.trim);
+        b.plate(0.0, -0.6, 15.6, if k.whim[2] < 0.5 { &["..ddd....", ".dd.dddd.", "dd...d.dd", ".dd.dddd.", "..ddd...."] } else { &["ddddd....", "d...dddd.", "d.f.d..dd", "d...dddd.", "ddddd...."] }, l.trim);
         slung(b, s, [0.0, -6.0, 13.0]);
         b.at.butt = Some(b.spot([0.0, -3.0, 17.6]));
     });
@@ -2403,7 +2403,7 @@ pub fn ray_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = Look { trim: gilt(b, k), ..b.look };
     let ([z, y], lean) = (s.hand, 19.0);
     b.turned([0.0, y, z], [-lean, 0.0, 0.0], |b| {
-        b.cube([0.0, y - 2.8, z], [2.4, 6.6, 3.2], l.accent).draw(F::Flanks, |t, _| for v in (1..t.h - 1).step_by(2) { for u in ((v / 2) % 2..t.w).step_by(2) { t.put(u, v, l.trim.at(3)) } }).draw(F::Ends, |t, _| for v in (1..t.h - 1).step_by(2) { t.put(t.w / 2, v, l.trim.at(3)) });
+        b.cube([0.0, y - 2.8, z], [2.4, 6.6, 3.2], l.accent.weave(crate::weave::Weave::Pebble)).draw(F::Flanks, |t, _| for v in (1..t.h - 1).step_by(2) { t.put(t.w / 2, v, l.trim.at(4)) }).draw(F::Ends, |t, _| for v in (1..t.h - 1).step_by(2) { t.put(t.w / 2, v, l.trim.at(3)) });
         b.cube([0.0, y + 0.17, z], [2.7, 0.8, 3.6], l.trim);
         b.cube([0.0, y - 6.2, z], [2.7, 0.8, 3.6], l.trim);
         if k.action != Action::Slide {

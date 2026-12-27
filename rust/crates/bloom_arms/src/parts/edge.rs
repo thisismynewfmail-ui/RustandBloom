@@ -475,7 +475,8 @@ pub fn pearl_hilt(b: &mut Bench, s: &mut Seat, k: &Spec) {
     hilted(b, s, k, 2.3, 2.9);
     let z = s.tail[0];
     let pearl = crate::coats::verrier::nacre(&l);
-    b.cube([0.0, 0.0, z * 0.5], [1.4, 2.6, z], l.trim);
+    // (what shows between the shells is of the colour of the thing, or one of these would be like every other)
+    b.cube([0.0, 0.0, z * 0.5], [1.4, 3.1, z], l.metal);
     b.both(|b| {
         b.moved([0.7, 0.0, 0.0], |b| {
             b.taper([z - 0.6, -0.1, 1.0, 3.2], [z * 0.5, 0.0, 1.0, 2.6], pearl);
@@ -811,8 +812,7 @@ pub fn banded_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn chequered_scales(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [a, z, _] = s.crown;
-    let c = if l.wrap.weave == Weave::Check { l.wrap } else { CHEQUER };
-    sleeve(b, s, k, a - 0.1, z + 0.1, 0.6, c).print(F::Sides, 0, 0, &["h", "h", "h"]).print(F::Sides, -1, 0, &["h", "h", "h"]);
+    sleeve(b, s, k, a - 0.1, z + 0.1, 0.6, l.wrap.weave(Weave::Check)).print(F::Sides, 0, 0, &["h", "h", "h"]).print(F::Sides, -1, 0, &["h", "h", "h"]);
     b.both(|b| for q in [a - 1.6, z + 1.6] { b.cube([s.wide * 0.5 + 0.35, 0.0, q], [0.3, 0.8, 0.8], l.trim); });
     file(b);
 }
@@ -942,7 +942,7 @@ pub fn shell_guard(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let (z, e) = (s.face, s.tail[0]);
     b.cube([0.0, 0.0, z - 0.4], [2.2, 3.2, 1.0], l.trim);
-    b.both(|b| { b.plate_at([0.6, 2.6, z - 1.0], [1.0, 0.0, -0.35], [0.0, -1.0, 0.0], &[".343.", "2.4.4", "34343", "2.4.4", ".343."], l.trim); });
+    b.both(|b| { b.plate_at([0.6, 2.6, z - 1.0], [1.0, 0.0, -0.35], [0.0, -1.0, 0.0], &[".444.", "44344", "3.3.3", "33233", ".222."], l.trim); });
     b.cube([0.0, 3.0, z - 0.2], [0.9, 3.2, 0.9], l.trim);
     b.cube([0.0, 4.6, z + 0.2], [1.3, 1.2, 1.3], l.trim);
     strap(b, &[[z - 0.3, -1.4], [z + 0.9, -4.0], [z + 3.6, -4.9], [e - 1.2, -4.4], [e + 0.6, -1.4]], 0.8, 0.6, l.trim);
@@ -1933,6 +1933,7 @@ pub fn rapier_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = s.nose;
     let end = blade(b, z, n, 0.7, l.blade, Ground::None, |u| if u < n / 3 { (-1, 1) } else { (0, 1) });
     b.cube([0.0, 0.0, z - 2.6], [1.2, 1.4, 5.0], l.trim);
+    b.both(|b| { b.plate(0.43, 1.0, z - 5.0, &["44343.", "33232."], l.metal); });
     let_in(b, s, k, end, 0.5);
     file(b);
 }
@@ -1942,7 +1943,8 @@ pub fn court_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let n = squares(arm(k) - 1.0);
     let end = blade(b, s.nose, n, 0.9, l.blade, Ground::Two, |u| if u < n * 2 / 5 { (-1, 2) } else { (0, 1) });
-    b.both(|b| { b.plate(0.53, 1.0, s.nose - 1.0, &["eeeeeeee"], l.trim); });
+    // blued and gilt, as far as it is broad: there is hardly any other place on a sword where one sees whose it is
+    b.both(|b| { b.plate(0.53, 2.0, s.nose - 0.6, &["233333332.", "3eeeeeeee3", "122222221."], l.metal); });
     let_in(b, s, k, end, 0.5);
     file(b);
 }

@@ -2222,7 +2222,7 @@ pub fn swan_prod(b: &mut Bench, s: &mut Seat, k: &Spec) {
         b.cube([0.6, 0.0, -1.9], [0.8, 0.8, 1.6], l.trim);
     });
     // the wings, folded back along the tiller
-    b.both(|b| { b.plate(s.wide * 0.5 + 0.55, 0.9, z + 7.4, &["ee.....", "dddd...", "cccccc.", "...dddd", ".....ee"], l.trim); });
+    b.both(|b| { b.plate(s.wide * 0.5 + 0.55, 0.9, z + 7.4, &["55.....", "4444...", "333333.", "...2222"], l.blade); });
     apart(b, new);
 }
 
@@ -2705,7 +2705,7 @@ pub fn pearl_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let ([z, y], lean) = (s.hand, 19.0 + k.whim[2] * 4.0);
     let pearl = crate::coats::verrier::nacre(&l);
     b.turned([0.0, y, z], [-lean, 0.0, 0.0], |b| {
-        b.cube([0.0, y - 3.2, z], [2.2, 7.8, 3.9], l.trim);
+        b.cube([0.0, y - 3.2, z], [2.2, 7.8, 3.9], l.metal);
         b.both(|b| { b.cube([1.15, y - 3.4, z], [0.7, 6.4, 2.9], pearl); });
         b.gem(1.4, y - 3.4, z, 1.5, 0.35, l.trim);
         b.cube([0.0, y - 7.3, z], [3.0, 1.1, 4.4], l.trim);
@@ -3315,7 +3315,7 @@ pub fn calling_card(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [x, y, z] = s.flank;
     let x = x + 0.4;
-    let name = if k.whim[2] > 0.5 { ["ddddddd", "d42224d", "d44444d", "ddddddd"] } else { ["ddddddd", "d44444d", "d42224d", "dddddd."] };
+    let name = if k.whim[2] > 0.5 { ["4444444", "4t444t4", "44ttt44", "3333333"] } else { ["4444444", "44ttt44", "4444444", "333333."] };
     dangle(b, [x, y, z], |b| {
         b.plate(x, y + 0.2, z + 0.5, &["2", "3"], crate::coats::verrier::silk(&l));
         b.turned([x, y - 1.6, z], [-8.0, 0.0, 0.0], |b| { b.plate(x, y - 1.6, z + 3.5, &name, SNOW_LACQUER.weave(Weave::Plain)); });
