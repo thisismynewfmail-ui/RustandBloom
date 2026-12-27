@@ -102,8 +102,15 @@ func _arms() -> void:
 	w.tidy()
 	var mine: Array = w.slots("me").filter(func(s): return s is Dictionary and s.get("look", 0) in [it["look"], other["look"]])
 	d._check("two rifles in the bag that is put in order are two rifles still", mine.size() == 2 and mine.all(func(s): return s["n"] == 1 and s["load"] == s["room"]))
+	# seen from behind, whoever puts an eye to a glass looks out of that eye all the same
+	var long: Dictionary = w.arm_roll({"class": Array(l["class"]).find("long rifle"), "maker": Array(l["maker"]).find("Union Arms"), "grade": 5, "load": 0}, 3)
+	w.arm_gain(long["look"])
+	p.third = 1
+	d._check("a long rifle comes to hand, seen from behind", await _out(long["name"]))
+	d._check("and through the glass on it one looks out of one's own eyes", await _held_down("alt", func(): return p._raise > 0.9 and p._trig["glass"] > 1.0 and p.cam.global_position.distance_to(p.move["eye"]) < 0.4))
+	p.third = 0
 	# (and out of the way of whatever comes after)
-	for s: Dictionary in [it, other]:
+	for s: Dictionary in [it, other, long]:
 		await d._take(s["name"])
 		await d._press("drop")
 	await d._press("slot1")
@@ -211,6 +218,14 @@ func _bench() -> void:
 	await d._wait(0.5)
 	var v = w.loose_things()
 	d._check("or all of them laid out on the ground", v == null or v.filter(func(t): return t.has("look")).size() >= b.rack.size())
+	# (one's body is where it was, and the eye is a good way off)
+	s.focus = w.settle(w.player_spot() + Vector3(70, 0.5, 0))
+	await d._wait(0.3)
+	await d._click("spread")
+	var far := func() -> bool:
+		var q = w.loose_things()
+		return q != null and q.filter(func(t): return t["at"].distance_to(s.focus) < 12.0).size() >= b.rack.size() / 2
+	d._check("and seen there, however far that is from where one stands", await d._until(far, 3.0))
 	var some: Array = b.called("verrier pistol")
 	d._check("typed words find them as well (%s)" % ", ".join(some.map(func(x): return x["name"])), some.size() == 1 and "Verrier" in ArmsCard.about(some[0], w).get("about", ""))
 	game.shut_all()
@@ -268,3 +283,16 @@ func _blaze() -> void:
 	d._check("current goes from one to the next (%d bolts)" % air.count()["bolts"], air.count()["bolts"] > 0)
 	await d._wait(1.5)
 	d._check("and all of it is done in %.2f ms a frame" % air.count()["ms"], air.count()["ms"] < 4.0)
+	# in the middle of a sentence
+	var id := 0
+	for go in 3:
+		id = await d._find()
+		await d._up_to(id)
+		if d._sees(id):
+			break
+	game.hud.said({"who": id, "to": 0, "name": "", "text": "This is a long sentence, and nobody will ever hear the end of it.", "secs": 6.0, "at": w.head_of(id), "loud": 1.0})
+	var words := func() -> String: return "".join(game.hud._bubbles.filter(func(l): return l["who"] == id and Hud._so_far(l) > 8).map(func(l): return l["text"]))
+	var began: bool = await d._until(func(): return words.call() != "", 3.0)
+	b.take({"kind": "strike", "who": id, "part": "chest", "dir": Vector3.FORWARD, "force": 0.3, "how": how["CLUB"], "at": w.head_of(id)})
+	var so: String = words.call()
+	d._check("whoever is struck in the middle of a sentence gets no further with it (%s)" % so, began and so.length() < 60 and so.ends_with("-"))

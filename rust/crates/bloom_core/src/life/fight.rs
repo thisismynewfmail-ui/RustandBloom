@@ -183,7 +183,9 @@ impl Stage {
         // enough is enough; and what is being pointed at one has a say in it
         let awe = s.arm.filter(|g| g.what.raised()).map_or(0.0, |g| { let f = g.piece.facts(); 0.45 * q.flinches(&f, now) + if q.sees_weapon(&f) { 0.10 * f.dire } else { 0.0 } });
         let nerve = 0.55 + 0.18 * me.temper.aggro + 0.15 * me.temper.self_control - 0.18 * me.temper.neuro + if q.role.armed() { 0.25 } else { 0.0 } - awe;
-        if plight > nerve || (s.down && !arrest) || !grown || t > 60.0 {
+        // (nor does anybody take in the dead, or somebody else's prisoner)
+        let settled = arrest && !super::beast::is_beast(foe) && (!self.soc.p(foe).alive() || !s.drawn && self.soc.holds_against(a.id, foe) <= 0.0);
+        if plight > nerve || (s.down && !arrest) || settled || !grown || t > 60.0 {
             let run = plight > nerve;
             self.stand_down(a);
             if run {
@@ -203,6 +205,28 @@ impl Stage {
         a.focus = Focus { at: s.eye, who: foe, pull: 2.0, until: self.time + 0.3 };
         self.turn(a, yaw_of(d), dt * 1.6);
         self.choose_arm(a, dist, arrest, dt);
+        if arrest && yields {
+            // their hands are up, or they are on the ground: nobody shoots at that. It is kept on them, and one goes and
+            // takes them by the arm
+            a.calm = 0.0;
+            (a.aim, a.burst) = (0.0, 0);
+            a.wield.at = Some(s.eye - Vec3::Y * 0.4);
+            if a.wield.ready() {
+                a.wield.go_on(if a.wield.class().is_some_and(Class::flies) { Do::Aim } else { Do::Ready });
+            }
+            match self.go(a, s.pos, 0.9, Pace::Run, dt) {
+                Reach::Going(v) => want = v,
+                Reach::There => {}
+                Reach::Cannot => {
+                    self.stand_down(a);
+                    return want;
+                }
+            }
+            if let React::Arrest { t, .. } = &mut a.react {
+                *t += dt;
+            }
+            return want;
+        }
         let store = self.store.clone();
         let mut r = Reader::new(&store);
         let clear = dist < 2.0 || space::sight(&mut r, a.eye(), s.eye - Vec3::Y * 0.4) > 0.4;
@@ -522,7 +546,8 @@ impl Stage {
     pub(super) fn swung(&mut self, a: &mut Live, s: Swing) {
         let muscle = self.soc.p(a.id).muscle;
         let arm = self.arm_in_hand(a, muscle);
-        let foe = match a.react { React::Fight { foe, .. } => foe, React::Arrest { who, .. } => who, _ => 0 };
+        // (whoever has taken up the quarrel of the one they go about with has their eyes on them)
+        let foe = match a.react { React::Fight { foe, .. } => foe, React::Arrest { who, .. } => who, _ => a.focus.who };
         let skill = self.soc.p(a.id).skill(Skill::Fight);
         let charge = a.wield.charge;
         let k = (0.75 + 0.5 * muscle + 0.3 * skill) * (1.0 - (arm.brawn - muscle).max(0.0) * 0.6);
@@ -1261,6 +1286,114 @@ mod tests {
             }
             assert_eq!(had, adult, "grown: {adult}");
         }
+    }
+
+    /// Whoever goes about with the player takes up their quarrel, and uses what they have as anybody does: a blow that is
+    /// begun arrives, and a bolt has to be worked before there is another shot.
+    #[test]
+    fn a_companion_fights_as_anybody_does() {
+        for c in [Class::Sword, Class::Stick, Class::Rifle, Class::Smg, Class::Bow] {
+            let mut st = stage();
+            let friend = put(&mut st, 5.0, true, &[]);
+            let foe = put(&mut st, if c.flies() { 19.0 } else { 8.0 }, true, &[friend]);
+            let (p, at) = (Piece::plain(c), Vec3::new(if c.flies() { 19.0 } else { 7.0 }, 64.0, 5.0));
+            {
+                let q = st.soc.p_mut(friend);
+                (q.role, q.follows, q.muscle) = (Role::Soldier, PLAYER, 0.7);
+                q.skills = [0.8; 16];
+                q.lore.learn(&p, 1.0);
+            }
+            for i in [friend, foe] {
+                st.soc.p_mut(i).fate.deathless = true;
+            }
+            give(&mut st, friend, p, true);
+            st.god = true;
+            st.you = You { pos: Vec3::new(3.0, 64.0, 3.0), eye: Vec3::new(3.0, 65.6, 3.0), here: true, ..Default::default() };
+            let (mut shots, mut hits, mut last, mut least) = (0, 0, -9.0f32, 9.0f32);
+            for _ in 0..600 {
+                st.get_mut(friend).expect("there").react = React::Follow { who: PLAYER };
+                // (whoever it is stands there and means it, whatever is done to them)
+                st.soc.p_mut(foe).body = Default::default();
+                let l = st.get_mut(foe).expect("there");
+                (l.react, l.pos, l.vel, l.stance, l.daze, l.knee) = (React::Fight { foe: PLAYER, t: 1.0 }, at, Vec3::ZERO, crate::anim::Stance::Stand, 0.0, 0.0);
+                st.glance_for_test();
+                st.sit_in_loud(0.05);
+                for e in std::mem::take(&mut st.events) {
+                    match e {
+                        Event::Fired { by, .. } if by == friend => {
+                            least = least.min(st.time - last);
+                            (last, shots) = (st.time, shots + 1);
+                        }
+                        Event::Strike { who, .. } if who == foe => hits += 1,
+                        _ => {}
+                    }
+                }
+            }
+            eprintln!("{c:?}: {shots} shots, {hits} hits, {least:.2} s between two of them at the least, {:?} at last", st.get(friend).map(|a| a.wield.what));
+            assert!(hits > 5 && (shots > 5 || !c.flies()), "{c:?}: {shots} shots, {hits} hits");
+            assert!(least > p.facts().pace - 0.06, "{c:?}: one every {least} s, and it takes {}", p.facts().pace);
+        }
+    }
+
+    /// Somebody the watch has something against, with a weapon in their hand, sees two of them come and puts their hands
+    /// up. That is the end of it: nobody shoots them, one of the two takes them by the arm and the other lets it be, and
+    /// nobody goes to the cells with a rifle held out in front of them.
+    #[test]
+    fn taken_in_with_a_weapon_in_the_hand() {
+        for c in [Class::Rifle, Class::Knife] {
+            let mut st = stage();
+            let thief = put(&mut st, 15.0, true, &[]);
+            let one = put(&mut st, 4.0, true, &[thief]);
+            let two = put(&mut st, 27.0, true, &[thief, one]);
+            let now = st.soc.clock.t;
+            let town = st.soc.p(thief).town;
+            for g in [one, two] {
+                let q = st.soc.p_mut(g);
+                (q.role, q.town, q.muscle) = (Role::Guard, town, 0.7);
+                q.skills = [0.6; 16];
+                q.ties.clear();
+                q.remember(Memory { when: now, act: Deed::Killed, by: thief, to: 0, place: town, feel: -1.0, sure: 1.0, from: 0, note: String::new() });
+                give(&mut st, g, of(Maker::Union, Class::Carbine), true);
+                st.get_mut(g).expect("there").react = React::Arrest { who: thief, t: 0.0 };
+            }
+            {
+                let q = st.soc.p_mut(thief);
+                (q.role, q.coins, q.fate.deathless) = (Role::Baker, 0.0, true);
+            }
+            give(&mut st, thief, of(Maker::Union, c), true);
+            st.get_mut(thief).expect("there").react = React::Yield { to: one, t: 6.0 };
+            let (mut hits, mut taken) = (0, None);
+            for k in 0..500 {
+                pass_loud(&mut st, &mut |e| hits += matches!(e, Event::Strike { who, .. } if *who == thief) as i32);
+                if taken.is_none() && st.soc.p(thief).memory.iter().any(|m| m.act == Deed::Arrested) {
+                    taken = Some(k);
+                }
+                for i in taken.map_or(vec![], |t| if k > t + 6 { vec![thief, one, two] } else { vec![] }) {
+                    let a = st.get(i).expect("there");
+                    assert!(!a.wield.what.raised() && !a.react.urgent(), "{c:?}, {:?} steps after it: {:?} and {:?}", taken.map(|t| k - t), a.wield.what, a.react);
+                }
+            }
+            let a = st.get(thief).expect("there");
+            assert!(taken.is_some(), "{c:?}: nobody was taken in: {:?}, hit {hits} times", a.react);
+            assert_eq!(hits, 0, "{c:?}: shot with their hands up");
+            assert_eq!(st.soc.p(thief).memory.iter().filter(|m| m.act == Deed::Arrested).count(), 1, "{c:?}: once is enough");
+            assert!(a.wield.piece.is_none(), "{c:?}: still {:?}", a.wield.what);
+            assert!([one, two].iter().all(|g| st.soc.p(*g).bag.iter().any(|s| s.piece.is_some_and(|p| p.class == Class::Carbine))));
+            // and nobody takes in the dead
+            st.soc.p_mut(thief).fate.deathless = false;
+            st.soc.p_mut(one).remember(Memory { when: now + 1.0, act: Deed::Killed, by: thief, to: 0, place: town, feel: -1.0, sure: 1.0, from: 0, note: String::new() });
+            st.soc.p_mut(thief).squared = 0.0;
+            st.kill(thief, 0, "a gunshot");
+            st.get_mut(one).expect("there").react = React::Arrest { who: thief, t: 1.0 };
+            pass(&mut st);
+            assert!(st.get(one).expect("there").react.is_none(), "{c:?}: {:?}", st.get(one).map(|a| a.react));
+        }
+    }
+    /// The same as `pass`, and what happened is looked at first.
+    fn pass_loud(st: &mut Stage, see: &mut dyn FnMut(&Event)) {
+        st.glance_for_test();
+        st.sit_in_loud(0.05);
+        std::mem::take(&mut st.events).iter().for_each(see);
     }
 
     /// Somebody who knows how to use it, and somebody who stands there, `far` metres off: how long until they are down

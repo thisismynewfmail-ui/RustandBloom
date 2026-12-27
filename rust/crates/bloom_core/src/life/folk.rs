@@ -248,6 +248,17 @@ pub fn clothe(p: &mut Person, of: u8, clock: &Clock, cold: f32, r: &mut Rng) {
     }
     let formal = if lead { 0.95 } else { (0.25 + 0.4 * w + r.normal(0.0, 0.12)).clamp(0.05, 0.9) };
     p.wear = wardrobe::dress(p.male, adult, &style_tags(p, w, adult, false), w, formal, cold, r);
+    // (a fire coat and a helmet go with the work, and hang where that is done. What they have on instead is thrown with dice
+    // of their own: nobody who is dressed after them is to look any different for it)
+    let lent: Vec<Slot> = p.wear.items.iter().filter(|g| g.def().private()).map(|g| g.slot()).collect();
+    if !lent.is_empty() {
+        let tags: Vec<_> = style_tags(p, w, adult, false).into_iter().filter(|t| t.0 != "fire").collect();
+        let own = wardrobe::dress(p.male, adult, &tags, w, formal, cold, &mut Rng::new(crate::rng::hash(p.born.to_bits(), &[0xF1_2E])));
+        p.wear.items.retain(|g| !g.def().private());
+        for g in own.items.into_iter().filter(|g| lent.contains(&g.slot())) {
+            let _ = p.wear.put(g);
+        }
+    }
     (p.garb, p.trunk) = Default::default();
     if adult {
         p.closet = work_clothes(p, of, cold, r);
@@ -401,26 +412,41 @@ pub fn sells(a: u16) -> bool {
 
 /// Which of two or three weapons somebody had used to be a throw of these dice, and what there was to load it with
 /// another. They are thrown as they always were, and nobody looks: the same seed is to go on giving the same people.
-fn idle_throw(c: u8, role: Role, r: &mut Rng) {
-    let fed: &[bool] = match (c, role) {
-        (METRO, _) => &[true, true, true],
-        (KURO, _) => &[true, true, true, false],
-        (CROWN | DEEP | SALT, _) => &[true, false, true],
-        (YUKI, Role::Hunter | Role::Explorer) => &[true, false],
-        (GRAU, _) => &[false, false, false, true],
-        (HEARTH, Role::Guard | Role::Captain | Role::Soldier) => &[false, false, true],
-        _ => &[false, true, false],
+/// What all of it was worth then: a weapon, and each of what it was fed with, if it was fed.
+fn idle_throw(c: u8, role: Role, r: &mut Rng) -> f32 {
+    const BLADE: (f32, f32) = (40.0, 0.0);
+    const LONG: (f32, f32) = (160.0, 0.8);
+    let had: &[(f32, f32)] = match (c, role) {
+        (METRO, _) => &[(90.0, 0.8), (65.0, 9.0), (260.0, 0.8)],
+        (KURO, _) => &[(65.0, 9.0), (90.0, 0.8), (260.0, 0.8), (70.0, 0.0)],
+        (CROWN, _) => &[(80.0, 0.8), BLADE, LONG],
+        (DEEP, _) => &[(140.0, 1.2), (30.0, 0.0), LONG],
+        (SALT, _) => &[(80.0, 0.8), BLADE, (140.0, 1.2)],
+        (YUKI, Role::Hunter | Role::Explorer) => &[(18.0, 0.6), (16.0, 0.0)],
+        (YUKI, _) => &[(70.0, 0.0), (18.0, 0.6), (16.0, 0.0)],
+        (GRAU, _) => &[BLADE, (16.0, 0.0), (30.0, 0.0), (45.0, 0.6)],
+        (HEARTH, Role::Guard | Role::Captain | Role::Soldier) => &[(16.0, 0.0), (2.0, 0.0), (45.0, 0.6)],
+        _ => &[(16.0, 0.0), (18.0, 0.6), BLADE],
     };
-    if fed[r.below(fed.len())] {
-        r.int(12, 36);
-    }
+    let (arm, each) = had[r.below(had.len())];
+    arm + if each > 0.0 { each * r.int(12, 36) as f32 } else { 0.0 }
 }
 
-/// The same for shops, from when a sword was a ware like any other: so many sorts of them there used to be there. The next shop
-/// along is to go on having the same loaves and the same coats.
+/// The same for shops, from when a sword was a ware like any other: so many sorts of them there used to be there, after everything
+/// else. The next shop along is to go on having the same loaves and the same coats.
 fn idle_wares(a: u16, r: &mut Rng) {
-    let n = match arch::kin(a) { GENERAL | TOOLSHOP | SMITHY | PAWN => 1, PRISON => 2, ARMS => 4, BARRACKS | WATCH_HOUSE => 5, _ => 0 };
+    let n = match arch::kin(a) { TOOLSHOP | SMITHY => 1, ARMS | BARRACKS | WATCH_HOUSE => 3, _ => 0 };
     (0..n).for_each(|_| { r.next_u64(); });
+}
+/// How much of a thing a shop has in, by the usual. What goes into weapons has dice of its own; and before some of the others those
+/// are thrown that used to be for the swords and knives which stood there, so that there is as much soap as there always was.
+fn how_much(a: u16, id: u16, lot: u64, r: &mut Rng) -> f32 {
+    if matches!(id, ROUND | HEAVY_ROUND | SHELL | POWDER_SHOT | GUN_OIL) {
+        return Rng::new(hash(lot, &[id as i64])).range(0.5, 1.3);
+    }
+    let n = match (arch::kin(a), id) { (GENERAL, RATION) | (PAWN, LOCKPICK) => 1, (BARRACKS | WATCH_HOUSE | PRISON, BANDAGE) => 3, (ARMS, GUNPOWDER) => 6, _ => 0 };
+    (0..n).for_each(|_| { r.next_u64(); });
+    r.range(0.5, 1.3)
 }
 /// Somebody who passed for a wanderer is one of those who live off them: dressed for it, used to it, and with something in
 /// their hands. (With dice of their own.)
@@ -451,7 +477,10 @@ fn pockets(p: &mut Person, r: &mut Rng) {
     };
     match item::class_of(tool) {
         // (somebody ground that edge, and put their name on it)
-        Some(c) => { let _ = p.bag.add(super::arms::tool(p, c)); }
+        Some(c) => {
+            p.lore.once = if tool == CLEAVER { 9.0 } else { 8.0 };
+            let _ = p.bag.add(super::arms::tool(p, c));
+        }
         None if tool != 0 => p.bag.give(tool, 1),
         None => {}
     }
@@ -461,7 +490,7 @@ fn pockets(p: &mut Person, r: &mut Rng) {
         }
     }
     if p.role.armed() {
-        idle_throw(p.culture, p.role, r);
+        p.lore.once = idle_throw(p.culture, p.role, r);
         if p.role.law() {
             p.bag.give(CUFFS, 2);
         }
@@ -942,7 +971,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
         }
         for (n, k) in wares(a) {
             let Some(id) = item::by_name(n) else { continue };
-            f.stock.give(id, ((*k as f32 * r.range(0.5, 1.3)).round() as u16).max(1));
+            f.stock.give(id, ((*k as f32 * how_much(a, id, l.order.seed, &mut r)).round() as u16).max(1));
         }
         idle_wares(a, &mut r);
         super::armoury::lay_out(seed, (ti as u16, li as u16), f, l.order.culture, l.order.tier);

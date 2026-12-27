@@ -433,12 +433,14 @@ func _place_camera(dt: float, me: Dictionary) -> void:
 		eye = move["pos"] + Vector3(0, 0.35, 0)
 		rot = Vector3(-0.1, yaw, 1.2)
 	cam.basis = Basis.from_euler(rot)
-	cam.cull_mask = 1 | 4 | (2 if third > 0 else 0)
-	if third == 0:
+	# (whoever puts an eye to a glass looks out of that eye, and not over their own shoulder)
+	var from := 0 if _raise > 0.5 and _trig.get("glass", 1.0) > 1.0 else third
+	cam.cull_mask = 1 | 4 | (2 if from > 0 else 0)
+	if from == 0:
 		cam.position = eye
 	else:
-		var d := cam.basis.z * (2.9 if third == 1 else -2.4) + Vector3(0, 0.15, 0)
-		if third == 2:
+		var d := cam.basis.z * (2.9 if from == 1 else -2.4) + Vector3(0, 0.15, 0)
+		if from == 2:
 			cam.basis = Basis.looking_at(d.normalized() * Vector3(1, 1, 1) * -1.0)
 		var far: float = world.clear_to(eye, d.normalized(), d.length())
 		cam.position = eye + d.normalized() * maxf(far - 0.2, 0.2)

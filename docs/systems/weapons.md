@@ -62,7 +62,7 @@ round an eye instead of round a chest (`View`).
 low the hips go, and for a blow which foot steps into it and how far the hips go with it. Whoever has never held one stands like somebody waiting for a coach.
 
 Through a glass one sees with `Piece::glass`, how much nearer that makes things; the hands are out of the picture meanwhile and `godot/scripts/ui/eyeglass.gd` draws what its
-maker has scratched on it. A whip is carried in a coil and unrolls when it is swung (`rolled`, `Piece::lash`); trinkets, tags and bells hang from `Bone::Charm` and are always a
+maker has scratched on it. Somebody who sees themselves from behind (F5) looks out of their own eye for as long as it is at the glass. A whip is carried in a coil and unrolls when it is swung (`rolled`, `Piece::lash`); trinkets, tags and bells hang from `Bone::Charm` and are always a
 little late. What is on its way from the belt to the weapon is in the hand (`Cargo`), and looks like what it is (`bloom_arms/src/ammo.rs`).
 
 What somebody carries and does not hold hangs on them for all to see (`stage::slung`, `anim/wield.rs` `stowed`).
@@ -96,6 +96,10 @@ All of it is in `Person.lore` (`life/arms.rs`):
 
 `life/awe.rs` is what they do about it: `covered` when one is pointed at them, `looks_it_over` when one is carried past, `eye_arms`, `pick_arm` and `strip` for what is lying
 about, `up_again` when they are on their feet again and whoever did it is still there, `turn_over` when it is in their hands and they have to make something of it.
+In the middle of a fight two of the watch, two out of one band, and whoever goes about with somebody know that it is meant for whoever stands behind them (`past_them`).
+
+It is lowered as soon as there is no quarrel any more, and put away a few seconds later (`under_arms`, `at_ease`). `Live.calm` counts them: whatever uses a weapon
+sets it back to nought at every step, and whoever is to go on holding one starts below nought.
 
 `kit` says who has anything at all. It is worked out from the person, takes nobody's dice, and never gives anything to anybody under eighteen.
 
@@ -126,4 +130,4 @@ about, `up_again` when they are on their feet again and whoever did it is still 
 
 ## Tests
 
-`cargo test -p bloom_arms` (every maker's every kind holds together, loading ends where it began), `cargo test -p bloom_core -- life::arms life::wield life::fight anim::`.
+`cargo test -p bloom_arms` (every maker's every kind holds together, loading ends where it began), `cargo test -p bloom_core -- life::arms life::awe life::wield life::fight anim::`.

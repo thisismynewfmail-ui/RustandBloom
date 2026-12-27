@@ -59,10 +59,11 @@ func _process(dt: float) -> void:
 	_next -= dt
 	if _next > 0.0:
 		return
-	_compare()
+	var looked := _compare()
 	_progress()
-	# (whoever is on the road is nowhere just now: once they have arrived)
-	if left < _out and not game.world.travelling().get("on", false):
+	# (whoever is on the road is nowhere just now: once they have arrived. And not before one has had another look at everything:
+	# with a note from before a journey, the fare and whatever was eaten on the way would seem to have been lost)
+	if looked and left < _out and not game.world.travelling().get("on", false):
 		# once a minute, put it all away and come back
 		_out = left - 60.0
 		# (a button still held down would be the first thing done in the world one comes back to)
@@ -215,17 +216,18 @@ func _flower(on: bool) -> void:
 		_tap("creative")
 
 
-## What was put away is what came back.
-func _compare() -> void:
+## What was put away is what came back. False if nobody had time to answer just now.
+func _compare() -> bool:
 	var me: Dictionary = game.world.me()
 	if me.is_empty():
-		return
+		return false
 	var now := {"name": me["name"], "coins": "%.2f" % me["coins"], "bag": game.world.slots(null).map(func(s): return [s["id"], s["n"], s.get("look", 0)] if s else null), "wearing": game.world.person(1).get("wear", []).filter(func(q): return q.has("item")).map(func(q): return q["item"]["id"]), "souls": game.world.vitals().get("souls", 0), "in capsules": game.world.canister().size(), "on the chain": game.world.chained(), "switches": game.world.decrees()}
 	if _back != tally.get("came back", 0):
 		_back = tally["came back"]
 		for k in now:
 			print("  %s %s: %s%s" % ["same" if str(now[k]) == str(_before[k]) else "CHANGED", k, _before[k], "" if str(now[k]) == str(_before[k]) else " -> %s" % str(now[k])])
 	_before = now
+	return true
 
 
 ## The key or button itself, down now and up again at the next thing done.

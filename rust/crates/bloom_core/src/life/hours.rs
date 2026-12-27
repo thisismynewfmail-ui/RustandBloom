@@ -997,7 +997,7 @@ pub(crate) mod tests {
         assert!(locked(&st), "it is not locked at {}", st.soc.clock.clock());
         assert!(st.board_of(l).is_some_and(|q| q.fill < 0.5), "the board still says open");
         assert!(st.lit_in(l).1 == 0, "{:?} lamps burn in a shop that is shut", st.lit_in(l));
-        for k in ["Usher", "Lamps", "Sign", "Key", "Try"] {
+        for k in ["Usher", "Lamps", "Sign", "Key", "Rattle"] {
             assert!(seen.iter().any(|s| s.contains(k)), "no {k} in {seen:?}");
         }
         assert!(st.soc.barred(l) && !st.soc.ajar.contains(&l));

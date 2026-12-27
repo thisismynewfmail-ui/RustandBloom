@@ -493,8 +493,8 @@ mod tests {
         let c = { let q = &s.soc.land.history.places[town as usize]; (q.x, q.z) };
         let q = &mut s.soc.premises[0];
         (q.lo.0, q.hi.0, q.lo.2, q.hi.2) = (c.0, c.0 + 6, c.1, c.1 + 6);
-        // flour has to be bought before bread can be sold
-        q.firm.coins = 60.0;
+        // flour has to be bought before bread can be sold, and there are days on which nobody wants any
+        q.firm.coins = 160.0;
         for _ in 0..4 {
             s.soc.keep_shop();
             s.soc.clock.t += DAY;

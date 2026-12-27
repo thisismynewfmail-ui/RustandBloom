@@ -19,7 +19,8 @@ bag; `knit` the slow healing. The same code runs for people in sight (`Stage::bo
 The wound sits there and nowhere else, and so does the mark it leaves. What the player deals or takes is put into words on
 the way ([tidings](tidings.md)). `shaken` is what they do about it: first the body by itself (`Reel`, `daze`, a knee that
 gives, a hand that lets go), then whoever is in it. Some things go on for a while and pass off by themselves: `limp` limbs,
-being `alight`, `acid`, `chill`, `ring`ing ears (`Body::fade`).
+being `alight`, `acid`, `chill`, `ring`ing ears (`Body::fade`, which reckons fire and acid in small steps of its own, however
+long the step is that it is given: `eaten`).
 
 `fight` is one step of a fight: circling, closing, aiming, keeping out of the way while one loads, giving up. It goes by
 the weapon in the hand: from how near and from how far it is any use (`comfort`), how many at a time (`burst`), whether

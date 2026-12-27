@@ -26,8 +26,9 @@ bed. There the houses are whole and the streets are there; round about it is a r
 
 **The people** are made like everybody else (`settle_town`), with `Person::elder` set: names of their own and one of fourteen houses, each of which has something to look after; undyed cloth or black, long and
 tied, with a band in the colour of the house. Their children are the same. They work, eat, marry, quarrel and die as people do. They send nobody
-out, found nothing and build nothing (`midnight`), and they talk of what they know: stairs, lamps, the gate. What lies on their tables was written there (`from_the_house`). A language model
-is told who they are, and not about nine peoples (`prompt::who`).
+out, found nothing and build nothing (`midnight`), and they talk of what they know: stairs, lamps, the gate. What lies on their tables was written there (`from_the_house`). What
+they carry and what hangs in their gatehouses was made there too, by makers there are no others of (`Person::arms_of`), and on a bier in a house that is lived in lies what was laid on it
+(`as_it_was` in `life/armoury.rs`). A language model is told who they are, and not about nine peoples (`prompt::who`).
 
 **The first from outside.** `first_met` happens to a city once, and `TownState::first` keeps who and when. It may be the player: whoever of them sees somebody they do not know comes over (`outsider` in `life/sense.rs`) and says what has been
 ready to be said since before there were years. Or explorers see smoke where there should be none (`seen_from`), their town sends somebody to say good day (`Aim::Call`), and it is

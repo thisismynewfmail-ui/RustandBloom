@@ -63,6 +63,7 @@ fn rack(a: u16) -> Option<Rack> {
     const STALL: Kinds = &[(Knife, 1.0), (Cleaver, 0.6), (Hatchet, 0.5), (Bill, 0.4), (Whip, 0.3), (Bow, 0.4), (Pistol, 0.2), (Revolver, 0.15), (Scatter, 0.3), (Sword, 0.2)];
     const GATE: Kinds = &[(Spear, 1.0), (Crossbow, 0.8), (Bow, 0.6), (Rifle, 0.7), (Carbine, 0.3), (Shotgun, 0.4), (Scatter, 0.2), (Cudgel, 0.3), (Baton, 0.4)];
     const WIRED: Kinds = &[(Baton, 1.0), (Stick, 0.5)];
+    const BRIGADE: Kinds = &[(Hatchet, 1.0), (Bill, 0.7), (Sledge, 0.5)];
     const BRUNT: Kinds = &[(Knife, 1.0), (Hatchet, 0.7), (Pistol, 0.7), (Shotgun, 0.5), (Rifle, 0.5), (Scatter, 0.4), (Cudgel, 0.4), (Spear, 0.4), (Revolver, 0.4), (Bow, 0.3)];
     let of = |kinds, many, used, rough| Some(Rack { kinds, many, used, rough });
     match arch::kin(a) {
@@ -78,6 +79,10 @@ fn rack(a: u16) -> Option<Rack> {
         PRISON => of(calling(Role::Guard), (3, 5), 0.6, 0.0),
         BARRACKS => of(calling(Role::Soldier), (6, 10), 0.4, 0.0),
         MEGA_KEEP => of(calling(Role::Soldier), (8, 8), 0.4, 0.0),
+        // (there is a guardroom in most of what they are proudest of)
+        MEGA_PIT | MEGA_HULK => of(calling(Role::Soldier), (8, 8), 0.6, 0.0),
+        // and what gets one through a door with a fire behind it
+        FIRE_STATION => of(BRIGADE, (1, 3), 0.4, 0.0),
         GATEHOUSE => of(GATE, (2, 3), 0.7, 0.0),
         WATCHTOWER => of(GATE, (1, 2), 0.7, 0.05),
         ARENA => of(calling(Role::Gladiator), (3, 5), 0.8, 0.05),
@@ -85,6 +90,18 @@ fn rack(a: u16) -> Option<Rack> {
         RUIN => of(BRUNT, (0, 2), 1.0, 0.5),
         _ => None,
     }
+}
+/// What only one people builds passes for something that everybody knows (`arch::kin`), and its firm says only for what.
+/// In some of them there is a guardroom or a forge all the same, with racks on the walls: in a station that passes for a
+/// hall, and a minster for a cathedral. What hangs there.
+fn besides(a: u16) -> Option<Rack> {
+    use crate::civ::own::{grau, metro, ossu, yuki};
+    rack(match a {
+        metro::INTERCHANGE | grau::GIBBET_COURT => WATCH_HOUSE,
+        grau::BLACK_MINSTER => BARRACKS,
+        yuki::SEATED_GIANT | ossu::CARVED_CLIFF => SMITHY,
+        _ => return None,
+    })
 }
 /// Does the town keep its own weapons there?
 pub(super) fn is_armoury(a: u16) -> bool {
@@ -769,7 +786,8 @@ impl Society {
             None => {
                 let town = self.people[i].town;
                 let mut d = Dice::new(hash(self.seed, &[id as i64, self.clock.day(), 0x1553]));
-                let q = off_the_rack(calling(role), self.land.towns[town as usize].culture, 1, d.chance(0.5), 0.0, &mut d);
+                let whose = if self.people[i].elder { arms::BEFORE } else { self.land.towns[town as usize].culture };
+                let q = off_the_rack(calling(role), whose, 1, d.chance(0.5), 0.0, &mut d);
                 let s = Stack::armed(q);
                 let bill = s.value() * 0.7;
                 let t = &mut self.towns[town as usize];
@@ -1361,6 +1379,7 @@ impl Society {
     /// in some other world. The old ones lie where their makers are gone from; the rest are on somebody's hip, or in a
     /// window, or were on the hip of somebody who did not come home.
     pub(super) fn spread_tales(&mut self) {
+        self.fill_the_racks();
         for k in 0..STORIES.len() as u16 {
             if self.tales.iter().any(|t| t.story == k) {
                 continue;
@@ -1368,6 +1387,46 @@ impl Society {
             let at = self.settle_tale(k);
             self.tales.push(Tale { story: k, at });
         }
+    }
+    /// Racks that nothing has been laid out for, because of what the house passes for, do not stay bare: not on the first
+    /// morning, and not in a world that was put away before anybody thought of it. (With dice of their own.)
+    fn fill_the_racks(&mut self) {
+        let (land, first) = (self.land.clone(), self.tales.is_empty());
+        for t in land.towns.iter() {
+            let dead = self.deserted(t.place);
+            for (li, lot) in t.lots.iter().enumerate() {
+                let l = (t.place, li as u16);
+                if dead {
+                    if first && self.lots.contains_key(&l) {
+                        self.as_it_was(l, &lot.order);
+                    }
+                    continue;
+                }
+                let Some(r) = besides(lot.order.arch) else { continue };
+                let Some(f) = self.lots.get_mut(&l).filter(|f| f.had == 0) else { continue };
+                for _ in 0..r.due(lot.order.tier) {
+                    let s = next_in(self.seed, l, f, &r, t.culture, lot.order.tier);
+                    let _ = f.stock.add(s);
+                }
+                load_up(f);
+            }
+        }
+    }
+    /// A house that is lived in, in a city that everybody has down as dead. Nobody has ever come in there with anything: what
+    /// hangs in it was made by those who were here before, and on a bier lies what was laid on it.
+    fn as_it_was(&mut self, l: Place, o: &plan::Order) {
+        let mut v = if plan::bier(o) { self.left_behind(l) } else { vec![] };
+        let Some(f) = self.lots.get_mut(&l) else { return };
+        let n = stands(f);
+        f.stock.slots.iter_mut().filter(|s| s.as_ref().is_some_and(|s| s.piece.is_some() || matches!(s.def().kind, What::Ammo))).for_each(|s| *s = None);
+        if let Some(r) = rack(f.trade).filter(|r| r.kinds.iter().any(|k| Maker::Elder.can_make(k.0))) {
+            let r = Rack { used: 1.0, rough: 0.0, ..r };
+            v.extend((0..n).map(|_| next_in(self.seed, l, f, &r, arms::BEFORE, o.tier)));
+        }
+        for s in v {
+            let _ = f.stock.add(s);
+        }
+        load_up(f);
     }
     fn settle_tale(&mut self, k: u16) -> Lies {
         let s = &STORIES[k as usize];
@@ -1416,7 +1475,8 @@ impl Society {
         let (maker, class) = (STORIES[k as usize].maker, STORIES[k as usize].class);
         let clock = self.clock;
         let suits = |p: &Person| calling(p.role).iter().any(|c| c.0 == class && c.1 > 0.25) && matches!(p.role, Role::Captain | Role::Explorer | Role::Hunter | Role::Soldier | Role::Gladiator | Role::Raider | Role::Sailor | Role::Trader | Role::Banker | Role::Mayor | Role::Ruler | Role::Wanderer | Role::Judge);
-        let v: Vec<Id> = self.people.iter().skip(2).filter(|p| p.alive() && p.adult(&clock) && maker.people().is_none_or(|c| c == p.culture) && suits(p) && !p.bag.iter().any(|s| s.piece.is_some_and(|q| q.story != 0))).map(|p| p.id).collect();
+        // (and not somebody who has never been out, and to whom nobody has ever come in)
+        let v: Vec<Id> = self.people.iter().skip(2).filter(|p| p.alive() && p.adult(&clock) && !p.elder && maker.people().is_none_or(|c| c == p.culture) && suits(p) && !p.bag.iter().any(|s| s.piece.is_some_and(|q| q.story != 0))).map(|p| p.id).collect();
         let Some(s) = self.famous(k).filter(|_| !v.is_empty()) else { return };
         let p = &mut self.people[*d.pick(&v) as usize];
         // it hangs where the other one hung
@@ -1434,7 +1494,7 @@ impl Society {
     /// Or behind glass, with no price on it.
     fn in_a_window(&mut self, k: u16, d: &mut Dice) {
         let maker = STORIES[k as usize].maker;
-        let mut v: Vec<Place> = self.lots.iter().filter(|(l, f)| matches!(f.trade, ARMS) && !f.staff.is_empty() && maker.people().is_none_or(|c| self.land.towns[l.0 as usize].culture == c)).map(|x| *x.0).collect();
+        let mut v: Vec<Place> = self.lots.iter().filter(|(l, f)| matches!(f.trade, ARMS) && !f.staff.is_empty() && !self.deserted(l.0) && maker.people().is_none_or(|c| self.land.towns[l.0 as usize].culture == c)).map(|x| *x.0).collect();
         v.sort_unstable();
         let Some(s) = self.famous(k).filter(|_| !v.is_empty()) else { return };
         let f = self.lots.get_mut(d.pick(&v)).expect("one of them");
@@ -1625,6 +1685,34 @@ mod tests {
         over_the_hill(&mut world(5));
     }
 
+    /// Where there is a rack on the wall something hangs on it, whoever has built the house since, and whatever it passes
+    /// for. (Whoever draws one with a rack in it says in `rack`, or in `besides`, what that is.)
+    #[test]
+    fn no_rack_is_bare() {
+        use crate::civ::plan::{build, Order};
+        use crate::world::props::p;
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let found = std::sync::Mutex::new((0, vec![]));
+        std::thread::scope(|s| for _ in 0..3 {
+            s.spawn(|| loop {
+                let a = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some(q) = ARCHES.get(a) else { break };
+                let Some(culture) = (0..9u8).find(|c| arch::builds(*c, a as u16)) else { continue };
+                let racks = [q.tier.0, q.tier.1].into_iter().map(|tier| build(&Order { arch: a as u16, culture, tier, seed: 91, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0 }).c.props.iter().filter(|q| q.kind == p::WEAPON_RACK).count()).max().unwrap_or(0);
+                if racks > 0 {
+                    let mut v = found.lock().expect("nobody has fallen over");
+                    v.0 += 1;
+                    if !rack(a as u16).or_else(|| besides(a as u16)).is_some_and(|r| r.due(q.tier.1) > 0) {
+                        v.1.push((q.name, racks));
+                    }
+                }
+            });
+        });
+        let (n, bare) = found.into_inner().expect("nobody has fallen over");
+        eprintln!("{n} kinds of house have racks in them");
+        assert!(n > 15 && bare.is_empty(), "nothing hangs there: {bare:?}");
+    }
+
     /// Whoever is armed by trade has something, by a maker their people buy from, and no two on the same gate have the
     /// same; most people have nothing, and no child has. Every shop that deals in such things has some, with what goes
     /// into them, and there is only one of each in the world.
@@ -1641,7 +1729,7 @@ mod tests {
             (all, armed) = (all + 1, armed + has as u32);
             for q in v.iter().filter(|q| !q.class.is_tool()) {
                 *kinds.entry(q.class).or_insert(0) += 1;
-                own = (own.0 + Maker::of_people(p.culture).iter().any(|m| m.0 == q.maker) as u32, own.1 + 1);
+                own = (own.0 + Maker::of_people(p.arms_of()).iter().any(|m| m.0 == q.maker) as u32, own.1 + 1);
                 let it = feed(q.class);
                 assert!(it == 0 || !p.role.armed() || p.bag.count(it) > 0 || p.bag.iter().any(|s| s.piece == Some(*q) && s.data > 0), "{} has a {} and nothing to put in it", p.name(), q.class.name());
             }
@@ -1674,6 +1762,24 @@ mod tests {
         }
         eprintln!("{twice} guards have what another of the same town has; {sorts} sorts among {guards}");
         assert!(twice <= 3 && sorts * 2 > guards);
+        // where people have been all along to whom nobody ever came, there is nothing but what was made there (and a kitchen's
+        // knives), and on every bier in a house lies what was laid on it
+        let theirs = |q: &Piece| q.maker == Maker::Elder;
+        let (mut there, mut biers) = (0, 0);
+        for q in s.people.iter().filter(|p| p.elder).flat_map(|p| p.bag.iter()).filter_map(|s| s.piece) {
+            assert!(theirs(&q) || q.class.is_tool(), "{}", q.facts().name);
+            there += theirs(&q) as u32;
+        }
+        for (l, f) in s.lots.iter().filter(|x| s.deserted(x.0 .0)) {
+            assert!(f.stock.iter().filter_map(|s| s.piece).all(|q| theirs(&q)), "{}", f.name);
+            if plan::bier(&s.land.towns[l.0 as usize].lots[l.1 as usize].order) {
+                assert!(stands(f) > 0, "nothing lies on it in the {}", f.name);
+                biers += 1;
+            }
+        }
+        let kept = s.land.history.places.iter().filter(|p| p.kept()).count();
+        eprintln!("{kept} cities that were never empty: {there} weapons carried there, {biers} biers in houses that are lived in");
+        assert!(kept == 0 || there > 5);
         // ---- the shops
         let mut shops = FxHashMap::<u16, (u32, u32, u32)>::default();
         for f in s.lots.values() {
@@ -1819,16 +1925,20 @@ mod tests {
     /// stays theirs.
     fn who_stands_at_the_gate(s: &mut Society) {
         let l = a_shop(s, WATCH_HOUSE);
+        // (everybody else who is due something has it by then)
+        s.see_to_arms(l.0 as usize);
         let id = somebody(s, |p| p.town == l.0 && !p.role.armed());
-        let n = stands(&s.lots[&l]);
+        // (a town may have more than one place where it keeps them)
+        let left = |s: &Society| s.armouries(l.0 as usize).iter().map(|a| stands(&s.lots[a])).sum::<usize>();
+        let n = left(s);
         assert!(n > 0);
         s.p_mut(id).role = Role::Guard;
         s.see_to_arms(l.0 as usize);
         let p = s.p(id);
         let got = p.bag.iter().find(|s| p.on_loan(s)).and_then(|s| s.piece).expect("something to stand there with");
-        assert_eq!(stands(&s.lots[&l]), n - 1);
+        assert_eq!(left(s), n - 1);
         let it = feed(got.class);
-        assert!(it == 0 || p.bag.count(it) > 0 || s.lots[&l].stock.count(it) == 0, "and something to put in it");
+        assert!(it == 0 || p.bag.count(it) > 0 || s.armouries(l.0 as usize).iter().all(|a| s.lots[a].stock.count(it) == 0), "and something to put in it");
         let own = Piece::of_number(Class::Knife, Maker::Hob, 2, 77);
         let _ = s.p_mut(id).bag.add(Stack::armed(own));
         s.p_mut(id).role = Role::None;

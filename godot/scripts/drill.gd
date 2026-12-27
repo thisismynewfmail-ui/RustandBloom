@@ -56,6 +56,7 @@ func _ready() -> void:
 		var more: RefCounted = preload("res://scripts/drill_arms.gd").new(self)
 		for part: Callable in more.parts():
 			all.insert(all.find(_cell), part)
+		all.insert(all.find(_gun), _arrivals)
 		var some := all.filter(func(c): return String(c.get_method()).substr(1) in (String(game.args.get("only", "")) + "," + String(game.args.get("drill", ""))).split(","))
 		for part: Callable in all if some.is_empty() else some:
 			_part = String(part.get_method()).substr(1)
@@ -427,6 +428,9 @@ func _jar() -> void:
 			break
 	if not _check("J draws them into the jar", w.canister().size() == 1):
 		_because(_view(id))
+	else:
+		# (whoever that is: somebody may have stepped in between)
+		id = w.canister()[0]["id"]
 	_check("and they are not in the street any more", w.who_near(0) != id)
 	await _press("creative")
 	_check("with F4 off the tray is gone, though somebody is still inside", await _until(func(): return jar.shown() == 0.0, 2.0) and w.canister().size() == 1)
@@ -687,9 +691,7 @@ func _things() -> void:
 	await _outside()
 	if not _check("there is a bit of ground to furnish", await _open_ground()):
 		return
-	await _take("table")
-	await _press("alt")
-	_check("right mouse stands a table there", await _sight("table"))
+	_check("right mouse stands a table there", await _set_down("table"))
 	_check("and it is out of the bag", not _has("table"))
 	await _take("mug of coffee")
 	_check("over a table a mug would be put down (%s)" % game.player.aimed.get("hand", ""), game.player.aimed.get("hand", "") == "Put it down")
@@ -711,9 +713,7 @@ func _things() -> void:
 	_check("and picked up again", await _until(func(): return _has("candelabra"), 1.5))
 	game.player.yaw += PI
 	if await _open_ground():
-		await _take("armchair")
-		await _press("alt")
-		if _check("an armchair goes where one looks", await _sight("armchair")):
+		if _check("an armchair goes where one looks", await _set_down("armchair")):
 			await _press("use")
 			_check("and one sits down in it", await _until(func(): return w.is_seated(), 1.5))
 			await _press("forward", 0.4)
@@ -863,11 +863,15 @@ func _wheels() -> void:
 			continue
 		id = w.loose_wheels(kind, at, a, c, 2, 77 + go)
 		if await _until(func(): return int(w.wheels_near(at, kind).get("id", 0)) == id, 3.0):
-			break
+			# (and nothing may stand between it and whoever gets on: a post, or a barrier)
+			var q: Dictionary = w.wheels_near(at, kind)
+			var way: Vector3 = q["sill"] - w.settle(q["door"]) - Vector3(0, 1.5, 0)
+			if w.clear_to(q["sill"] - way, way.normalized(), way.length()) > way.length() - 0.2:
+				from = at
+				break
 	var it: Dictionary = w.wheels_near(from, kind)
 	if not _check("a %s stands there" % kind, id > 0 and not it.is_empty()):
 		return
-	it = w.wheels_near(w.player_spot(), kind)
 	w.player_at(w.settle(it["door"]))
 	await _wait(0.25)
 	p.look_at_point(it["sill"])
@@ -1340,6 +1344,9 @@ func _map() -> void:
 		var a: Vector3 = w.player_spot()
 		var d: float = Vector2(a.x, a.z).distance_to(Vector2(there["at"].x, there["at"].z))
 		_check("standing in it (%.0f m from the middle), on the ground, not in a wall" % d, d < there["radius"] + 30.0 and a.distance_to(w.settle(a)) < 0.8)
+		if not _check("with the ground there all round one, and lit", await _until(func(): return _gaps().is_empty(), 30.0)):
+			for g: String in _gaps().slice(0, 5):
+				_because(g)
 		await _wait(0.6)
 		# (whoever is on the other end of a chain may have tugged one off the kerb)
 		var b: Vector3 = w.player_spot()
@@ -1356,10 +1363,53 @@ func _map() -> void:
 	await _wait(0.4)
 
 
+## Set down in one town after the other in no time at all, as the overseer can. There the people are about, and see to their doors
+## and their lamps, before the ground has come (on a journey it is the other way round).
+func _arrivals() -> void:
+	var w: BloomWorld = game.world
+	var from: Vector3 = w.player_spot()
+	var far := func(p: Dictionary) -> float: return p["at"].distance_to(from * Vector3(1, 0, 1))
+	var to: Array = w.map_places().filter(func(p): return p["folk"] > 0 and not p["gone"] and far.call(p) > 700.0)
+	to.sort_custom(func(a, b): return far.call(a) < far.call(b))
+	for p: Dictionary in to.slice(0, 5):
+		w.player_at(p["at"] + Vector3(0, w.terrain.ground_height(p["at"].x, p["at"].z) + 1.0, 0))
+		await _wait(1.5)
+		if not _check("set down in %s, and the ground comes whole, and lit" % p["name"], await _until(func(): return _gaps().is_empty(), 40.0)):
+			for g: String in _gaps().slice(0, 5):
+				_because(g)
+	w.player_at(from)
+	await _until(func(): return _gaps().is_empty(), 40.0)
+
+
+## Ground round one that is not to be seen though it is there, and ground whose light nobody has worked out: what arrives while
+## somebody opens a door in it, or puts out a lamp, has to come as whole as the rest.
+func _gaps() -> Array:
+	var w: BloomWorld = game.world
+	var has := {}
+	for n in w.terrain.get_children():
+		if n is MeshInstance3D:
+			has[Vector3i((n.position / 32.0).round())] = true
+	var c: Vector3 = (w.player_spot() / 32.0).floor()
+	var out := []
+	for i in 121:
+		var o := Vector3(c.x + i % 11 - 5, 0, c.z + i / 11 - 5) * 32.0
+		for q in 16:
+			var at: Vector3 = o + Vector3(4.5 + q % 4 * 8, 0, 4.5 + q / 4 * 8)
+			at.y = w.terrain.ground_height(at.x, at.z) - 0.5
+			if w.block_at(at + Vector3.UP) == "air" and w.block_at(at) not in ["air", "water"] and not has.has(Vector3i((at / 32.0).floor())):
+				out.append("at %s there is %s, and one cannot see it" % [at, w.block_at(at)])
+				break
+		# (the sky does not shine at the bottom of the rock)
+		if w.light_at(o + Vector3(16.5, 1.5, 16.5)).w > 0.5:
+			out.append("round %s it is as light in the rock as in the open" % (o + Vector3(16, 0, 16)))
+	return out
+
+
 ## What time it is, as soon as anybody will say.
 func _time() -> float:
 	await _until(func(): return not game.world.me().is_empty(), 5.0)
-	return game.hud.me["t"] if game.world.me().is_empty() else game.world.me()["t"]
+	# (asked once, for a moment later there may be nobody with time to answer)
+	return game.world.me().get("t", game.hud.me["t"])
 
 
 ## Everything that matters, before the world is put away and after it has been opened again.
@@ -1718,6 +1768,18 @@ func _open_ground() -> bool:
 		game.player.yaw += 0.5
 		if go % 8 == 7:
 			await _press("back", 0.6)
+	return false
+
+
+## Out of the bag, and onto the ground one looks at; somewhere else, if somebody is walking through just there.
+func _set_down(what: String) -> bool:
+	for go in 4:
+		if await _open_ground():
+			await _take(what)
+			await _press("alt")
+			if await _sight(what):
+				return true
+		game.player.yaw += 0.9
 	return false
 
 
