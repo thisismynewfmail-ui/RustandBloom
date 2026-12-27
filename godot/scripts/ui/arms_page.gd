@@ -67,25 +67,26 @@ static func _arms(p: Screen, r: Rect2) -> void:
 	sore(p, Rect2(x, y, half, r.end.y - y), wish == "")
 
 
-## What was done to them with a weapon, and how much of it is still there; as many lines as there is room for.
+## What was done to them with a weapon, and how much of it is still there; as much of that as there is room for.
 static func sore(p: Screen, r: Rect2, always := false) -> void:
 	var v: Array = p.who["arms"]["sore"]
-	var most := int((r.size.y - 22.0) / 28.0)
-	if most < 1 or v.is_empty() and not always:
+	if r.size.y < 66.0 or v.is_empty() and not always:
 		return
 	var y := r.position.y + UI.heading(p, r.position, "Has not got over being" if not v.is_empty() else "Has not got over", r.size.x, UI.RED if not v.is_empty() else UI.GLOW)
 	if v.is_empty():
 		UI.text(p, Vector2(r.position.x + 2, y + 14), "Nothing that was ever done to them.", 15, UI.DIM)
-	for i in mini(v.size(), most):
-		var b := UI.snap(Rect2(r.position.x, y + i * 28.0, r.size.x, 26))
+	var g := minf(r.size.x * 0.22, 130.0)
+	for q: Dictionary in v:
+		var t := UI.flow(q["text"], 14, r.size.x - g - 30.0)
+		var b := UI.snap(Rect2(r.position.x, y, r.size.x, 8.0 + t.size() * 18.0))
+		if b.end.y > r.end.y:
+			break
 		p.draw_rect(b, Color("3a0616"))
 		UI.hair(p, Rect2(b.position, Vector2(3, b.size.y)), UI.RED)
-		var g := minf(b.size.x * 0.22, 130.0)
-		var s: String = v[i]["text"]
-		UI.text(p, b.position + Vector2(12, 18), s, 14, Color("ffc2cc"), "text", 0, b.size.x - g - 30.0)
-		UI.bar(p, Rect2(b.end.x - g - 8.0, b.position.y + 6, g, 14), v[i]["v"], "red")
-		if b.has_point(p.mouse):
-			p._tip = Screen.sentence(s) + "."
+		for i in t.size():
+			UI.text(p, b.position + Vector2(12, 18 + i * 18), t[i], 14, Color("ffc2cc"))
+		UI.bar(p, Rect2(b.end.x - g - 8.0, b.get_center().y - 7.0, g, 14), q["v"], "red")
+		y += b.size.y + 2.0
 
 
 ## What they make of one in particular, in a sentence or two; nothing of whatever is no weapon.
