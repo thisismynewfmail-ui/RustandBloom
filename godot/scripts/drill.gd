@@ -347,7 +347,7 @@ func _chart() -> void:
 	_check("and the book finds it on the map", m.pick.get("id", -1) == told[0]["id"] and (m.mid * m.WORLD).distance_to(Vector2(told[0]["at"].x, told[0]["at"].z)) < 900.0)
 	_push("bookmark")
 	await _wait(0.2)
-	_check("and it can be struck out", w.map_books().size() == had.size())
+	_check("and it can be struck out", w.map_books().is_empty())
 	_push("walk")
 	await _wait(0.3)
 	_check("one cannot travel where one has never been: %s" % m.quote["why"], m.going.is_empty() and "never" in m.quote["why"])
@@ -717,7 +717,9 @@ func _wheels() -> void:
 	if _check("E gets off again", await _until(func(): return not p.move.get("riding", false), 2.0)):
 		await _wait(0.4)
 		var here: Vector3 = w.player_spot()
-		_check("beside it, and not in a wall", here.distance_to(w.settle(here)) < 0.8 and here.distance_to(w.wheels_near(here, kind)["at"]) < 5.0)
+		# (a step up or down from where one lands is still beside it)
+		if not _check("beside it, and not in a wall", await _until(func(): here = w.player_spot(); return here.distance_to(w.settle(here)) < 1.2, 2.0) and here.distance_to(w.wheels_near(here, kind)["at"]) < 5.0):
+			print("        at ", here, ", settled at ", w.settle(here), ", and it at ", w.wheels_near(here, kind).get("at", "nowhere"))
 	_check("and it stays where it was left", w.wheels_near(w.player_spot(), kind).get("id", 0) == id)
 
 

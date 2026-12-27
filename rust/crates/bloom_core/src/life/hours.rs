@@ -341,10 +341,16 @@ impl Society {
     pub(super) fn by_the_clock(&self, id: Id, there: [f32; 3], arrive: f64, until: f64) -> f64 {
         self.leave_by(id, there).map_or(until, |t| until.min(t.max(arrive + 4.0)))
     }
+    /// The last hour of the day belongs to whoever shuts up: wherever they have been, that is where they are wanted now.
+    fn last_hour(&self, id: Id) -> bool {
+        let q = self.p(id);
+        let (Some(r), Some(w)) = (q.rota, q.post) else { return false };
+        w.town == q.town && r.to <= 24.0 && r.to - r.from < 23.0 && (r.to - 0.95..r.to - 0.1).contains(&self.clock.hour()) && !super::mind::day_off(q, self.clock.weekday()) && !(super::nights::spared(q.role) && self.feast_at(q.town, self.clock.t).is_some())
+    }
     /// Is it time to put everything down and go? (Not with a house on fire, or for somebody who has to be excused.)
     pub(super) fn time_to_go(&self, id: Id) -> bool {
         let q = self.p(id);
-        self.leave_by(id, q.at).is_some_and(|t| self.clock.t >= t - 2.0) && self.able(id) && self.towns[q.town as usize].alarm < 0.3 && [q.need.food, q.need.water, q.need.relief, q.need.sleep].iter().all(|n| *n > 0.13) && q.mood.grief < 0.6
+        (self.leave_by(id, q.at).is_some_and(|t| self.clock.t >= t - 2.0) || self.last_hour(id)) && self.able(id) && self.towns[q.town as usize].alarm < 0.3 && [q.need.food, q.need.water, q.need.relief, q.need.sleep].iter().all(|n| *n > 0.13) && q.mood.grief < 0.6
     }
     /// Does it keep open house at such a time? What is so, and not what anybody thinks. A shop whose keeper has been
     /// carried off stays shut, whatever its board says.
