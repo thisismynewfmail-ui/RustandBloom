@@ -176,6 +176,24 @@ pub fn plate(k: &mut Kit, b: &Bones) {
     }
 }
 
+/// What one sees of her from below: the underside of her jaw, from the edge of the plate back to the skull.
+pub fn chin(k: &mut Kit, b: &Bones) {
+    let w = W::one(B::Head);
+    let i = ROWS.len() - 1;
+    let (ex, ez) = edge(b, ROWS[i].0);
+    let (_, y) = on(0.0, ROWS[i].0);
+    let p: Vec<(Vec3, Vec3)> = (0..=8).map(|j| {
+        let (s, n) = (if j < 4 { 1.0f32 } else { -1.0 }, (j as i32 - 4).unsigned_abs() as usize);
+        let x = match n { 0 => 0.0, 1 => 0.84, 2 => 2.75f32.min(ex * 0.60), 3 => (ex - 1.35).max(ex * 0.76), _ => ex };
+        let z = if n < 4 { PLANE - RELIEF[i][n] } else { ez };
+        (k.head(x * s, y + 0.04, z + 0.10), k.head(x * s, 0.12, ez + 0.15))
+    }).collect();
+    let uv = k.dab(Dab::ShellDark);
+    for v in p.windows(2) {
+        k.flat([v[0].0, v[1].0, v[1].1, v[0].1], [uv + Vec2::new(0.5, 0.5), uv + Vec2::new(3.0, 0.5), uv + Vec2::new(3.0, 4.0), uv + Vec2::new(0.5, 4.0)], Vec3::NEG_Y, w, WHITE);
+    }
+}
+
 // ---------------------------------------------------------------- the picture
 
 /// The letters of a map, and what each of them has come out as.
@@ -235,14 +253,14 @@ pub fn paint(l: &Looks, m: &Mask, st: &FaceState) -> Canvas {
     ground(&mut c, m, l, skin);
     (l.mark)(&mut c, m, st, 0);
     let mut lit = Lamps(vec![]);
-    flush(&mut c, m, l, st, skin);
+    flush(&mut c, m, l, st);
     nose(&mut c, l, skin);
     for i in 0..2 {
         eye(&mut c, &mut lit, m, l, st, i, skin);
-        brow(&mut c, m, l, st, i);
+        brow(&mut c, l, st, i);
     }
     mouth(&mut c, m, l, st, skin);
-    seams(&mut c, m, l, st, skin);
+    seams(&mut c, l, skin);
     (l.mark)(&mut c, m, st, 1);
     visage::wear(&mut c, m, st, false);
     gasket(&mut c, l, skin);
@@ -288,7 +306,7 @@ fn ground(c: &mut Canvas, m: &Mask, l: &Looks, skin: Rgb) {
 }
 
 /// Lamps behind the plate, where there would be blood.
-fn flush(c: &mut Canvas, m: &Mask, l: &Looks, st: &FaceState, skin: Rgb) {
+fn flush(c: &mut Canvas, m: &Mask, l: &Looks, st: &FaceState) {
     let (h, w) = (l.lamps.len() as i32, l.lamps[0].len() as i32);
     let col = Rgb::hex(l.flush);
     let k = if m.on { (0.16 + 0.02 * m.cast.rouge + 0.78 * st.blush - 0.14 * st.pallor).clamp(0.03, 0.95) } else { 0.05 };
@@ -303,7 +321,6 @@ fn flush(c: &mut Canvas, m: &Mask, l: &Looks, st: &FaceState, skin: Rgb) {
             }
         }
     }
-    let _ = skin;
 }
 
 fn nose(c: &mut Canvas, l: &Looks, skin: Rgb) {
@@ -598,7 +615,7 @@ fn weep(c: &mut Canvas, m: &Mask, l: &Looks, st: &FaceState, i: usize, low: &dyn
     }
 }
 
-fn brow(c: &mut Canvas, m: &Mask, l: &Looks, st: &FaceState, i: usize) {
+fn brow(c: &mut Canvas, l: &Looks, st: &FaceState, i: usize) {
     let out = if i == 0 { -1i32 } else { 1 };
     let (cx, cy, _) = eye_at(l, i);
     // (what is over a lens stays up, so as not to be in the picture)
@@ -617,7 +634,6 @@ fn brow(c: &mut Canvas, m: &Mask, l: &Looks, st: &FaceState, i: usize) {
             c.over(px.floor() as i32, (y0 + y as f32 + lean).round() as i32, ink, k);
         }
     }
-    let _ = m;
 }
 
 fn mouth(c: &mut Canvas, m: &Mask, l: &Looks, st: &FaceState, skin: Rgb) {
@@ -675,11 +691,23 @@ fn mouth(c: &mut Canvas, m: &Mask, l: &Looks, st: &FaceState, skin: Rgb) {
 }
 
 /// Where it comes off: thin, and doubled at the temple, where there is a step in it.
-fn seams(c: &mut Canvas, m: &Mask, l: &Looks, st: &FaceState, skin: Rgb) {
+fn seams(c: &mut Canvas, l: &Looks, skin: Rgb) {
     let ink = l.line.map_or(skin.mix(Rgb::hex(0x2A2428), 0.66), Rgb::hex);
     for s in l.seams {
         for mirror in [false, true] {
             trace(c, s, mirror, ink, 0.92);
+            // (where it goes down in steps, the inside of each step is half filled: else it falls apart on the turn of the cheek)
+            for w in s.windows(2) {
+                let ((x0, y0), (x1, y1)) = (w[0], w[1]);
+                let n = (x1 - x0).abs().max((y1 - y0).abs()).ceil().max(1.0) as i32;
+                let at = |i: i32| { let t = i as f32 / n as f32; ((x0 + (x1 - x0) * t) as i32, (y0 + (y1 - y0) * t) as i32) };
+                for i in 1..n {
+                    let ((ax, ay), (bx, by)) = (at(i - 1), at(i));
+                    if ax != bx && ay != by {
+                        c.over(if mirror { 51 - ax } else { ax }, by, ink, 0.50);
+                    }
+                }
+            }
         }
         if let [(x0, y0), (x1, y1), ..] = **s {
             if (x0 - x1).abs() < 0.5 && y1 - y0 > 6.0 {
@@ -689,7 +717,6 @@ fn seams(c: &mut Canvas, m: &Mask, l: &Looks, st: &FaceState, skin: Rgb) {
             }
         }
     }
-    let _ = (m, st);
 }
 
 /// The black round the edge of the plate, and the bolts that hold it.
@@ -797,7 +824,6 @@ fn broken(c: &mut Canvas, lit: &mut Lamps, m: &Mask, l: &Looks, st: &FaceState) 
             c.set(x, y, v);
         }
     }
-    let _ = shell::BARE;
 }
 
 /// A spot of the picture that stands out from the plate, for whoever has something fitted there: the picture is what is on

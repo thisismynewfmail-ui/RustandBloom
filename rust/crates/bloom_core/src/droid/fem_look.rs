@@ -45,13 +45,12 @@ pub const VESPER: Looks = Looks {
     brow: &[".......XXXX...", "....XXXX..XXx.", ".XXXX.......xx", "XXx..........."],
     lips: &["  UU.UU  ", " UUUUUUU ", "dUUUUUUUd", " LLLLLLL ", " llllhhl ", "  lllll  "], rouge: [0x5C1C40, 0x8A345E],
     lamps: &["  o  ", " ooo ", "ooOoo", " ooo ", "  o  "], flush: 0xD0587C, cheek: [18.0, 34.6],
-    mark: |c, m, st, when| {
+    mark: |c, _, _, when| {
         // a spade, no larger than a tear, and where one would be
         if when == 1 {
             put(c, &["..X..", ".XXX.", "XXXXX", "XX.XX", "..X..", ".XXX."], 36, 29, |v| (v == b'X').then_some(Rgb::hex(0x2A1826)));
             c.over(29, 46, Rgb::hex(0x2A1826), 0.9);
         }
-        let _ = (m, st);
     },
     ..LOOKS
 };
@@ -85,7 +84,7 @@ pub const ROSALIND: Looks = Looks {
     brow: &["XX............", ".XXXXX........", "......XXXXX...", "...........XXx"],
     lips: &["  UU.UU  ", " UUUUUUU ", " LLLLLLL ", "  llhll  "], rouge: [0x7E2C3A, 0xA0505A],
     lamps: &[" oo ", "oooo", "oooo", " oo "], flush: 0xC86A64, cheek: [17.8, 35.0],
-    mark: |c, m, st, when| {
+    mark: |c, m, _, when| {
         if when == 1 {
             // typed, stuck on, and forgotten about
             let (x0, y0) = (12, 2);
@@ -101,7 +100,6 @@ pub const ROSALIND: Looks = Looks {
             smear(c, m, (39.0, 39.0), (5.0, 1.8), 0x23202E, 0.62, 3);
             smear(c, m, (22.0, 47.0), (2.6, 1.2), 0x23202E, 0.50, 5);
         }
-        let _ = st;
     },
     ..LOOKS
 };
@@ -323,7 +321,7 @@ pub const PIXEL: Looks = Looks {
     lips: &["UUUU..UUUU", "UUUU..UUUU", "LLLLLLLLLL", "..llllll..", "..llllhh.."], rouge: [0xC02E88, 0xE05AAC],
     lamps: &["oo..oo", "oo..oo", "..oo..", "..oo..", "oo..oo", "oo..oo"], flush: 0xF050A8, cheek: [18.6, 36.0],
     seams: &[&[(3.0, 10.0), (3.0, 34.0), (9.0, 34.0), (9.0, 48.0)]],
-    mark: |c, m, _, when| {
+    mark: |c, _, _, when| {
         if when == 0 {
             // a gradient, the way it was done when there were sixteen colours
             for y in 30..FACE {
@@ -333,7 +331,6 @@ pub const PIXEL: Looks = Looks {
                 }
             }
         }
-        let _ = m;
     },
     ..LOOKS
 };
@@ -559,7 +556,7 @@ pub const SABLE: Looks = Looks {
     brow: &["......XXXXX...", "...XXXx...XXx.", ".XXx.........x", "Xx............"],
     lips: &["  UU.UU  ", "  UUUUU  ", "  LLLLL  ", "   lhl   "], rouge: [0x6A1820, 0x962E36],
     lamps: &[" ooo ", "ooOoo", "oOOOo", "ooOoo", " ooo "], flush: 0xD0746A, cheek: [17.6, 34.8],
-    mark: |c, m, _, when| {
+    mark: |c, _, _, when| {
         if when == 1 {
             // lashes, drawn on underneath: it was the fashion, that year
             for (x, y) in [(6, 29), (9, 30), (12, 31), (15, 31), (18, 30)] {
@@ -572,7 +569,6 @@ pub const SABLE: Looks = Looks {
             for (x, y) in [(44i32, 34i32), (44, 37), (43, 40), (41, 43), (39, 45)] {
                 for d in -1..=1 { c.set(x + d, y + d, Rgb::hex(0x9E2E34)) }
             }
-            let _ = m;
         }
     },
     ..LOOKS
