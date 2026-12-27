@@ -49,7 +49,7 @@ mats! {
     ELDER_INDIGO "indigo stone" [0x161635, 0x1F2043, 0x282B51, 0x31365F, 0x3B416E, 0x444D7D], fall(0.4), grain(0.2), clump(6.0), edge(1.0), belly(0.7), sheen(0.3);
     ELDER_CHALK "white stone" [0xB4B1A9, 0xC1BEB7, 0xCECCC6, 0xDCDAD4, 0xEAE8E3, 0xF8F7F2], fall(0.45), grain(0.2), clump(6.0), edge(0.6), belly(0.6), sheen(0.2);
     /// glass out of a mountain, rubbed until one can see oneself in it, and somebody behind one
-    ELDER_MIRROR "black mirror" [0x121720, 0x1A222D, 0x232D3B, 0x2C3948, 0x364557, 0x3F5265], fall(0.6), grain(0.0), clump(6.0), edge(1.2), belly(0.8), sheen(0.9);
+    ELDER_MIRROR "black mirror" [0x121720, 0x1A222D, 0x232D3B, 0x2C3948, 0x364557, 0x3F5265], fall(0.35), grain(0.0), clump(6.0), edge(1.2), belly(0.2), sheen(0.9);
     ELDER_TURQUOISE "turquoise" [0x00717C, 0x168187, 0x309193, 0x46A2A0, 0x5AB2AC, 0x6DC3B8], fall(0.4), grain(0.3), clump(4.0), edge(0.8), belly(0.7), sheen(0.35);
     ELDER_NIGHT "night" [0x13163E, 0x1A214D, 0x212C5D, 0x29386D, 0x30447D, 0x37518E], fall(0.4), grain(0.15), clump(6.0), edge(0.8), belly(0.7), sheen(0.3);
     ELDER_MALACHITE "malachite" [0x004B34, 0x00593E, 0x0E6848, 0x237752, 0x34875C, 0x459666], fall(0.4), grain(0.2), clump(5.0), edge(0.8), belly(0.7), sheen(0.45);
@@ -71,12 +71,12 @@ const OWN: u16 = crate::paint::Role::Own.bit();
 // ------------------------------------------------------------- finishes
 
 pub fn black_stone(d: &mut Dice) -> Look {
-    Look { metal: ELDER_STONE.toned(d.range(0.95, 1.1), 1.0), dark: ELDER_DUSK, trim: ELDER_GOLD, wood: ELDER_ASHLAR.toned(d.range(0.88, 1.05), 1.0), wrap: ELDER_BONE, blade: ELDER_CHIP, accent: ELDER_BONE.toned(1.2, 0.8), glow: VIOLET, ..BARE }
+    Look { metal: ELDER_STONE.toned(d.range(0.95, 1.1), 1.0), dark: ELDER_DUSK, trim: ELDER_GOLD, wood: ELDER_ASHLAR.toned(d.range(0.88, 1.05), 1.0), wrap: ELDER_BONE, blade: ELDER_CHIP, accent: ELDER_ALABASTER, glow: VIOLET, ..BARE }
 }
 /// Nobody has left any gold on these.
 pub fn basalt(d: &mut Dice) -> Look {
     let a = d.range(0.94, 1.1);
-    Look { metal: ELDER_BASALT.toned(a, 1.0), dark: ELDER_COLUMNS.toned(0.8, 1.0).weave(Weave::Plain), trim: ELDER_DULL, wood: ELDER_COLUMNS, wrap: ELDER_BONE.toned(0.82, 0.8), blade: ELDER_BASALT.toned(1.5, 0.7), accent: ELDER_DULL, glow: VIOLET, ..BARE }
+    Look { metal: ELDER_BASALT.toned(a, 1.0), dark: ELDER_COLUMNS.toned(0.8, 1.0).weave(Weave::Plain), trim: ELDER_DULL, wood: ELDER_COLUMNS, wrap: ELDER_BONE.toned(0.82, 0.8), blade: ELDER_BASALT.toned(1.5, 0.7), accent: ELDER_BONE.toned(1.2, 0.8), glow: VIOLET, ..BARE }
 }
 pub fn red_granite(d: &mut Dice) -> Look {
     let a = d.range(-8.0, 6.0);
@@ -85,7 +85,7 @@ pub fn red_granite(d: &mut Dice) -> Look {
 /// Dark green and light green, one above the other, as they came out of the hill.
 pub fn serpentine(d: &mut Dice) -> Look {
     let a = d.range(-10.0, 10.0);
-    Look { metal: ELDER_SERPENT.turned(a), dark: ELDER_STONE, trim: ELDER_GOLD, wood: ELDER_LICHEN.turned(a * 0.5), wrap: ELDER_BONE, blade: ELDER_LICHEN.toned(1.4, 0.7), accent: ELDER_BONE.toned(1.3, 0.8), glow: VIOLET, ..BARE }
+    Look { metal: ELDER_SERPENT.turned(a), dark: ELDER_STONE, trim: ELDER_GOLD, wood: ELDER_LICHEN.turned(a * 0.5), wrap: ELDER_BONE, blade: ELDER_LICHEN.toned(1.4, 0.7), accent: ELDER_ALABASTER, glow: VIOLET, ..BARE }
 }
 pub fn alabaster(d: &mut Dice) -> Look {
     let a = d.range(-6.0, 6.0);
@@ -96,11 +96,11 @@ pub fn veined(d: &mut Dice) -> Look {
     let a = d.range(-14.0, 16.0);
     let v = ELDER_VEIN.turned(a);
     let lit = Skin::new(vein, v, v.toned(1.12, 0.9)).size(d.range(4.0, 6.0)).over(METAL | OWN);
-    Look { metal: ELDER_DUSK.turned(a).toned(0.82, 0.85), dark: ELDER_STONE, trim: ELDER_WHITE_IRON.stained(0x9088C0, 0.25), wood: ELDER_ASHLAR.stained(0x5A4C94, 0.3), wrap: ELDER_STONE.toned(1.1, 1.0), blade: ELDER_CHIP.stained(0x7A68B8, 0.35), accent: v, glow: VIOLET, skin: [lit, Skin::none()], ..BARE }
+    Look { metal: ELDER_DUSK.turned(a).toned(0.82, 0.85), dark: ELDER_INDIGO.toned(1.45, 1.0), trim: ELDER_WHITE_IRON.stained(0x9088C0, 0.25), wood: ELDER_ASHLAR.stained(0x5A4C94, 0.3), wrap: ELDER_STONE.toned(1.1, 1.0), blade: ELDER_CHIP.stained(0x7A68B8, 0.35), accent: v, glow: VIOLET, skin: [lit, Skin::none()], ..BARE }
 }
-/// Iron that came down by itself. Etched, it has a lattice in it that takes a million years to grow and cannot be copied.
+/// Iron that came down by itself. Etched, it has bands in it that took a million years to grow and cannot be copied.
 pub fn star_iron(d: &mut Dice) -> Look {
-    let grown = Skin::new(lattice, ELDER_IRON.toned(1.28, 0.8), ELDER_IRON.toned(1.28, 0.8)).size(*d.pick(&[7.0, 8.0, 9.0])).over(METAL | OWN);
+    let grown = Skin::new(skin::stripes, ELDER_IRON.toned(1.26, 0.8), ELDER_IRON).size(*d.pick(&[1.0, 2.0, 3.0])).gap(d.range(4.0, 7.0).floor()).lean(*d.pick(&[-1.0, 1.0])).over(METAL | OWN);
     Look { metal: ELDER_IRON.toned(d.range(0.94, 1.08), 1.1), dark: ELDER_STONE, trim: ELDER_WHITE_IRON, wood: ELDER_IRON.toned(0.68, 1.4), wrap: ELDER_INDIGO.toned(1.0, 0.7), blade: ELDER_WHITE_IRON.toned(1.04, 0.6), accent: ELDER_GOLD, glow: VIOLET, skin: [grown, Skin::none()], ..BARE }
 }
 /// Blue, gold and white, and all three of them mean it.
@@ -117,13 +117,13 @@ pub fn all_of_gold(d: &mut Dice) -> Look {
 pub fn left_out_in_the_rain(d: &mut Dice) -> Look {
     let green = ELDER_MOSS.turned(d.range(-10.0, 12.0));
     let up = Skin::new(moss, green, green.toned(1.25, 1.0)).at(d.range(0.3, 0.5)).over(OWN | METAL | WOOD | TRIM | DARK);
-    Look { metal: ELDER_RUIN.toned(d.range(0.95, 1.08), 1.0), dark: ELDER_CINDER, trim: ELDER_DULL.toned(0.72, 1.0), wood: ELDER_RUIN.toned(0.78, 1.0), wrap: ELDER_CINDER.toned(1.2, 1.0), blade: ELDER_RUIN.toned(1.3, 0.8), accent: green, glow: VIOLET, skin: [up, Skin::none()], ..BARE }
+    Look { metal: ELDER_RUIN.toned(d.range(0.95, 1.08), 1.0), dark: ELDER_CINDER, trim: ELDER_DULL.toned(0.72, 1.0), wood: ELDER_RUIN.toned(0.78, 1.0), wrap: ELDER_CINDER.toned(1.2, 1.0), blade: ELDER_RUIN.toned(1.3, 0.8), accent: green.toned(1.35, 1.0), glow: VIOLET, skin: [up, Skin::none()], ..BARE }
 }
 /// Somebody wanted one as well and knew a potter.
 pub fn a_copy_in_clay(d: &mut Dice) -> Look {
     let slip = ELDER_SLIP;
     let round = Skin::new(maze, slip, slip).over(METAL | WOOD);
-    Look { metal: ELDER_CLAY.turned(d.range(-8.0, 8.0)), dark: slip, trim: slip, wood: ELDER_CLAY.toned(0.82, 1.0), wrap: CORD, blade: ELDER_CLAY.toned(1.25, 0.8), accent: ELDER_ALABASTER, glow: VIOLET, skin: [round, Skin::none()], ..BARE }
+    Look { metal: ELDER_CLAY.turned(d.range(-8.0, 8.0)), dark: ELDER_REDSAND.toned(0.72, 1.1), trim: slip, wood: ELDER_CLAY.toned(0.82, 1.0), wrap: CORD, blade: ELDER_CLAY.toned(1.25, 0.8), accent: ELDER_ALABASTER, glow: VIOLET, skin: [round, Skin::none()], ..BARE }
 }
 /// It stood in a stable for eighty years, and every spring the stable was done.
 pub fn whitewashed(d: &mut Dice) -> Look {
@@ -134,18 +134,18 @@ pub fn whitewashed(d: &mut Dice) -> Look {
 /// Every hundred years a hand's breadth.
 pub fn layer_on_layer(d: &mut Dice) -> Look {
     let beds = Skin::new(strata, ELDER_REDSAND, ELDER_ALABASTER.toned(0.98, 1.0)).at(d.range(0.0, 1.0)).over(METAL | OWN);
-    Look { metal: ELDER_SAND.turned(d.range(-6.0, 6.0)), dark: ELDER_SLIP, trim: ELDER_SLIP.toned(1.2, 1.2), wood: ELDER_REDSAND, wrap: LEATHER.grain(0.4), blade: ELDER_ALABASTER, accent: ELDER_ALABASTER, glow: VIOLET, skin: [beds, Skin::none()], ..BARE }
+    Look { metal: ELDER_SAND.turned(d.range(-6.0, 6.0)), dark: ELDER_REDSAND.toned(0.70, 1.1), trim: ELDER_SLIP.toned(1.2, 1.2), wood: ELDER_REDSAND, wrap: LEATHER.grain(0.4), blade: ELDER_ALABASTER, accent: ELDER_ALABASTER, glow: VIOLET, skin: [beds, Skin::none()], ..BARE }
 }
 /// It looked back.
 pub fn pillar_of_salt(d: &mut Dice) -> Look {
     let a = d.range(-14.0, 10.0);
-    Look { metal: ELDER_SALT.turned(a), dark: ELDER_ASHLAR.toned(0.9, 0.7), trim: ELDER_ASHLAR, wood: ELDER_SALT.turned(a).toned(0.80, 1.7), wrap: ELDER_ASHLAR.toned(0.72, 0.7), blade: ELDER_SALT.toned(1.06, 0.4), accent: ELDER_CARNELIAN, glow: VIOLET, ..BARE }
+    Look { metal: ELDER_SALT.turned(a), dark: ELDER_STONE.toned(1.1, 0.7), trim: ELDER_ASHLAR, wood: ELDER_SALT.turned(a).toned(0.80, 1.7), wrap: ELDER_ASHLAR.toned(0.72, 0.7), blade: ELDER_SALT.toned(1.06, 0.4), accent: ELDER_CARNELIAN, glow: VIOLET, ..BARE }
 }
 /// Green so dark that one only sees the red.
 pub fn bloodstone(d: &mut Dice) -> Look {
     let red = ELDER_CARNELIAN.turned(d.range(-10.0, 4.0));
     let spots = Skin::new(skin::strewn, red, red).rows(&["11", "11"]).size(2.0).gap(6.0).at(1.0).over(METAL | OWN);
-    Look { metal: ELDER_BLOODSTONE, dark: ELDER_STONE.toned(0.9, 0.3).turned(0.0), trim: red, wood: ELDER_BLOODSTONE.toned(1.7, 1.1), wrap: ELDER_STONE.toned(1.4, 0.3), blade: ELDER_CHIP.stained(0x3A7058, 0.25), accent: ELDER_GOLD, glow: VIOLET, skin: [spots, Skin::none()], ..BARE }
+    Look { metal: ELDER_BLOODSTONE, dark: ELDER_ASHLAR.toned(0.85, 0.5), trim: red, wood: ELDER_BLOODSTONE.toned(1.7, 1.1), wrap: ELDER_STONE.toned(1.4, 0.3), blade: ELDER_CHIP.stained(0x3A7058, 0.25), accent: ELDER_GOLD, glow: VIOLET, skin: [spots, Skin::none()], ..BARE }
 }
 /// It was a temple. Fish have been in it since.
 pub fn drowned_temple(d: &mut Dice) -> Look {
@@ -160,27 +160,27 @@ pub fn jade(d: &mut Dice) -> Look {
 /// Pale, and paler where it is turned to the light. There is something white that moves about inside.
 pub fn moonstone(d: &mut Dice) -> Look {
     let a = d.range(-14.0, 14.0);
-    Look { metal: ELDER_MOON.turned(a), dark: ELDER_INDIGO, trim: ELDER_INDIGO.toned(1.15, 1.0), wood: ELDER_MOON.turned(a).toned(0.70, 1.6).weave(Weave::Plain), wrap: ELDER_INDIGO.toned(0.95, 0.8), blade: ELDER_CHALK, accent: ELDER_WHITE_IRON, glow: VIOLET, ..BARE }
+    Look { metal: ELDER_MOON.turned(a), dark: ELDER_ASHLAR.toned(0.8, 1.2), trim: ELDER_INDIGO.toned(1.15, 1.0), wood: ELDER_MOON.turned(a).toned(0.70, 1.6).weave(Weave::Plain), wrap: ELDER_INDIGO.toned(0.95, 0.8), blade: ELDER_CHALK, accent: ELDER_DUSK.toned(1.7, 1.0), glow: VIOLET, ..BARE }
 }
 /// White, with black lines. There were always going to be two sides.
 pub fn the_other_side(d: &mut Dice) -> Look {
     let black = ELDER_STONE;
     let drawn = [Skin::new(maze, black, black), Skin::new(skin::piping, black, black), Skin::new(long_line, black, black).size(1.0).gap(2.0).at(0.3)];
-    Look { metal: ELDER_CHALK, dark: black, trim: black, wood: ELDER_CHALK.toned(0.8, 0.8), wrap: black.toned(1.2, 0.8), blade: ELDER_CHALK.toned(1.03, 0.6), accent: ELDER_GOLD, glow: VIOLET, skin: [d.pick(&drawn).over(METAL | WOOD), Skin::none()], ..BARE }
+    Look { metal: ELDER_CHALK, dark: ELDER_ASHLAR, trim: black, wood: ELDER_CHALK.toned(0.8, 0.8), wrap: black.toned(1.2, 0.8), blade: ELDER_CHALK.toned(1.03, 0.6), accent: ELDER_GOLD, glow: VIOLET, skin: [d.pick(&drawn).over(METAL | WOOD), Skin::none()], ..BARE }
 }
 /// One can see oneself in it. It is a moment late.
 pub fn black_mirror(d: &mut Dice) -> Look {
-    let seen = Skin::new(reflection, ELDER_MIRROR.toned(2.1, 0.9), ELDER_MIRROR.toned(1.5, 0.9)).at(d.range(0.0, 1.0)).size(22.0).over(METAL | OWN);
-    Look { metal: ELDER_MIRROR, dark: ELDER_STONE.toned(1.3, 0.3), trim: ELDER_WHITE_IRON, wood: ELDER_MIRROR.toned(1.5, 1.0), wrap: ELDER_STONE.toned(1.1, 0.3), blade: ELDER_WHITE_IRON.toned(0.9, 1.4), accent: ELDER_WHITE_IRON, glow: VIOLET, skin: [seen, Skin::none()], ..BARE }
+    let seen = Skin::new(reflection, ELDER_MIRROR.toned(2.1, 0.9), ELDER_MIRROR.toned(1.5, 0.9)).at(d.range(0.0, 1.0)).size(26.0).over(METAL | OWN);
+    Look { metal: ELDER_MIRROR, dark: ELDER_ASHLAR.toned(0.85, 0.6), trim: ELDER_WHITE_IRON, wood: ELDER_MIRROR.toned(1.5, 1.0), wrap: ELDER_STONE.toned(1.1, 0.3), blade: ELDER_WHITE_IRON.toned(0.9, 1.4), accent: ELDER_GOLD, glow: VIOLET, skin: [seen, Skin::none()], ..BARE }
 }
 pub fn turquoise(d: &mut Dice) -> Look {
-    let web = Skin::new(vein, ELDER_SLIP, ELDER_SLIP).size(d.range(3.0, 4.5)).gap(1.0).over(METAL | OWN);
+    let web = Skin::new(vein, ELDER_SLIP, ELDER_SLIP).size(d.range(5.0, 7.0)).over(METAL | OWN);
     Look { metal: ELDER_TURQUOISE.turned(d.range(-10.0, 12.0)), dark: ELDER_SLIP, trim: ELDER_WHITE_IRON, wood: ELDER_SLIP.toned(1.4, 1.2), wrap: LEATHER.grain(0.4), blade: ELDER_WHITE_IRON, accent: ELDER_CARNELIAN, glow: VIOLET, skin: [web, Skin::none()], ..BARE }
 }
 /// It is not the sky one has now. People have looked.
 pub fn the_sky_that_night(d: &mut Dice) -> Look {
-    let stars = Skin::new(sky, ELDER_MOON.toned(0.72, 1.2), ELDER_CHALK).over(METAL | OWN);
-    Look { metal: ELDER_NIGHT.turned(d.range(-10.0, 10.0)), dark: ELDER_STONE, trim: ELDER_GOLD.toned(1.08, 0.8), wood: ELDER_MOON.toned(0.8, 1.1).weave(Weave::Plain), wrap: ELDER_STONE.toned(1.2, 1.0), blade: ELDER_WHITE_IRON, accent: ELDER_WHITE_IRON, glow: VIOLET, skin: [stars, Skin::none()], ..BARE }
+    let stars = Skin::new(sky, ELDER_MOON.toned(0.72, 1.2), ELDER_CHALK);
+    Look { metal: ELDER_NIGHT.turned(d.range(-10.0, 10.0)), dark: ELDER_STONE, trim: ELDER_GOLD.toned(1.08, 0.8), wood: ELDER_MOON.toned(0.8, 1.1).weave(Weave::Plain), wrap: ELDER_STONE.toned(1.2, 1.0), blade: ELDER_WHITE_IRON, accent: ELDER_WHITE_IRON, glow: VIOLET, skin: [stars.over(METAL), stars.size(0.0).over(OWN)], ..BARE }
 }
 /// Rings within rings, except that somebody has had a word with it about corners.
 pub fn malachite(d: &mut Dice) -> Look {
@@ -193,9 +193,12 @@ pub fn porphyry(d: &mut Dice) -> Look {
     let grains = Skin::new(skin::dots, ELDER_SALT.toned(0.86, 1.2).weave(Weave::Plain), ELDER_SALT).size(*d.pick(&[5.0, 6.0])).over(METAL | OWN);
     Look { metal: ELDER_PORPHYRY.turned(d.range(-10.0, 10.0)), dark: ELDER_STONE, trim: ELDER_GOLD.toned(1.04, 1.1), wood: ELDER_ALABASTER, wrap: ELDER_PORPHYRY.toned(0.66, 0.8), blade: ELDER_GOLD.toned(1.1, 0.8), accent: ELDER_ALABASTER, glow: VIOLET, skin: [grains, Skin::none()], ..BARE }
 }
+/// (for what has something in it already)
+const NOTHING_ELSE: Stamp = Stamp::drawn(&["."]);
 /// It is not known what, and it has been moved.
 pub fn amber_with_something_in_it(d: &mut Dice) -> Look {
-    Look { metal: ELDER_AMBER.turned(d.range(-6.0, 5.0)), dark: ELDER_SLIP, trim: ELDER_SLIP, wood: ELDER_SLIP.toned(1.35, 1.4), wrap: ELDER_SLIP.toned(1.1, 1.0), blade: ELDER_AMBER.toned(1.2, 0.8), accent: ELDER_SLIP, glow: VIOLET, mark: Some(Stamp::drawn(IN_IT)), ..BARE }
+    let it = Skin::new(in_it, ELDER_SLIP.toned(0.8, 1.0), ELDER_SLIP).over(METAL);
+    Look { metal: ELDER_AMBER.turned(d.range(-6.0, 5.0)), dark: ELDER_REDGOLD.toned(0.75, 1.1), trim: ELDER_SLIP, wood: ELDER_SLIP.toned(1.35, 1.4), wrap: ELDER_SLIP.toned(1.1, 1.0), blade: ELDER_AMBER.toned(1.2, 0.8), accent: ELDER_ALABASTER, glow: VIOLET, skin: [it, Skin::none()], mark: Some(NOTHING_ELSE), ..BARE }
 }
 /// Nobody has made a fire anywhere near it.
 pub fn still_warm(d: &mut Dice) -> Look {
@@ -231,19 +234,13 @@ fn squares(k: &Skin, q: &Spot) -> Ink {
     let k = if q.h < 6 { k.rows(&["111", "121", "111"]).gap(3.0) } else { k.rows(&["11111", "1...1", "1.2.1", "1...1", "11111"]).gap(3.0) };
     skin::frieze(&k, q)
 }
-/// Two sets of lines on the slant that cross, `size` squares apart.
-fn lattice(k: &Skin, q: &Spot) -> Ink {
-    let n = k.size as i32;
-    let (a, b) = ((q.s + q.t).rem_euclid(n), (q.s - q.t).rem_euclid(n));
-    skin::one(a == 0 || b == 0)
-}
 /// A crack that goes on from one end to the other, level for a while and then up or down, never on the slant: once in every
-/// `size` squares it has made up its mind. In what is high enough there are two of them; with a `gap` there always are.
+/// `size` squares it has made up its mind. In what is high enough there are two of them.
 fn vein(k: &Skin, q: &Spot) -> Ink {
     if q.h < 2 || matches!(q.way, crate::paint::Facing::End | crate::paint::Facing::Under) {
         return skin::LEAVE;
     }
-    let two = q.h > 6 || k.gap == 1.0 && q.h > 3;
+    let two = q.h > 6;
     let high = if two { q.h / 2 } else { q.h };
     let (row, y) = if two && q.v >= high { (7, q.v - high) } else { (0, q.v) };
     // (and it begins and ends here and there, or it would be a wire)
@@ -253,9 +250,10 @@ fn vein(k: &Skin, q: &Spot) -> Ink {
     let (now, was) = (at(q.s), if there(q.s - 1) { at(q.s - 1) } else { at(q.s) });
     if y == now && y == was { skin::ONE } else if (now.min(was)..=now.max(was)).contains(&y) { skin::TWO } else { skin::LEAVE }
 }
-/// The night: on a face that is large enough somebody has joined the points up, on the others there are only the points.
+/// The night: on a face that is large enough somebody has joined the points up, on the others (and with a `size` of nought)
+/// there are only the points.
 fn sky(k: &Skin, q: &Spot) -> Ink {
-    if q.h > 5 && q.w > 9 && !matches!(q.way, crate::paint::Facing::Under) {
+    if k.size > 0.0 && q.h > 5 && q.w > 9 && !matches!(q.way, crate::paint::Facing::Under) {
         return skin::frieze(&k.rows(if q.w > 15 { STARS } else { FEWER_STARS }).gap(3.0), q);
     }
     if q.luck(q.s.div_euclid(5), q.t.div_euclid(3)) < 0.6 && q.s.rem_euclid(5) == (q.luck(q.s.div_euclid(5), q.t.div_euclid(3) + 50) * 5.0) as i32 && q.t.rem_euclid(3) == 1 { skin::TWO } else { skin::LEAVE }
@@ -265,6 +263,14 @@ fn wash(k: &Skin, q: &Spot) -> Ink {
     use crate::paint::Facing::{Lower, Under};
     let long = match q.way { Under | Lower => 0, _ if q.h < 4 => q.h, _ => 1 + (q.luck(q.s.div_euclid(2), 17).powi(2) * k.size) as i32 };
     skin::one(q.v < long)
+}
+/// It. Four legs, as far as one can count them, and once to a face at the most.
+fn in_it(_: &Skin, q: &Spot) -> Ink {
+    if q.w < 8 || q.h < 3 || q.luck(q.w, q.h) > 0.75 || matches!(q.way, crate::paint::Facing::End | crate::paint::Facing::Under | crate::paint::Facing::Lower) {
+        return skin::LEAVE;
+    }
+    let (x, y) = (q.u - 1 - (q.luck(q.h, q.w + 9) * (q.w - 7) as f32) as i32, q.v - (q.h - 3) / 2);
+    skin::one(["1.1..", "11111", "1.1.."].get(y as usize).and_then(|r| r.as_bytes().get(x as usize)) == Some(&b'1'))
 }
 /// Beds of stone, each a row or two or three, level from one end of the thing to the other.
 fn strata(k: &Skin, q: &Spot) -> Ink {
@@ -279,7 +285,7 @@ fn moss(k: &Skin, q: &Spot) -> Ink {
 /// A light that falls across it on the slant, broad and then narrow, and again after `size` squares and some.
 fn reflection(k: &Skin, q: &Spot) -> Ink {
     let x = (q.s + q.t + (k.at * k.size) as i32).rem_euclid(k.size as i32);
-    if matches!(q.way, crate::paint::Facing::Under) { skin::LEAVE } else { match x { 0..=3 => skin::ONE, 5 | 6 => skin::TWO, _ => skin::LEAVE } }
+    if matches!(q.way, crate::paint::Facing::Under) { skin::LEAVE } else { match x { 0..=3 => skin::ONE, 5 => skin::TWO, _ => skin::LEAVE } }
 }
 /// Squares round one another, `size` from the middle of one to the middle of the next.
 fn rings(k: &Skin, q: &Spot) -> Ink {
@@ -371,5 +377,3 @@ const KEY: &[&str] = &["eee.....", "e.eeeeee", "eee..e.e"];
 const HOOK: &[&str] = &["eee", "e.e", "..e", "..e"];
 const STAIR: &[&str] = &["....e", "...ee", "..ee.", ".ee..", "ee..."];
 const NEEDLE: &[&str] = &[".E.", ".e.", ".e.", "eee"];
-/// Six legs, as far as one can count them.
-const IN_IT: &[&str] = &["g.g.g...", ".hhh.hh.", "hhhhhhhg", ".hhh.hh.", "g.g.g..."];

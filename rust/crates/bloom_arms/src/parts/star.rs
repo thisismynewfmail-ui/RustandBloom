@@ -3576,6 +3576,11 @@ fn deep(t: &mut Tile, _: &mut Dice) {
 fn drawn(m: Mat) -> Mat {
     m.role(Role::Own)
 }
+/// There is a band across the middle of this: nobody stamps anything under it.
+fn banded_over(t: &mut Tile, _: &mut Dice) {
+    let u = t.w / 2;
+    for v in 0..t.h { let c = t.get(u, v); t.put(u, v, c) }
+}
 /// What shines in it, without whatever pattern it has elsewhere.
 fn still(l: &Look) -> Mat {
     l.glow.weave(Weave::Plain).grain(0.2).clump(4.0)
@@ -3861,7 +3866,7 @@ pub fn small_tablets(b: &mut Bench, s: &mut Seat, k: &Spec) {
     for i in 0..n {
         let z = s.face - slab_long(k) * (0.16 + 0.2 * i as f32);
         b.both(|b| { b.cube([d * 0.5 + 0.42, w * 0.46, z], [0.4, w * 0.42, 2.4], l.wood).draw(F::R, |t, _| { for v in 0..t.h { t.put(0, v, still(&l).at(3)) } }); });
-        b.cube([0.0, w * 0.42, z], [d + 1.0, 0.5, 0.5], l.trim);
+        snug(b, [0.0, w * 0.38, z], [d + 1.0, 0.5, 0.5], l.trim);
     }
 }
 
@@ -4093,7 +4098,7 @@ pub fn doorways(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let long = (k.long / n as f32).clamp(4.4, 5.4);
     for i in 0..n {
         let w = 5.4 + i as f32 * (1.4 + k.whim[0] * 0.4);
-        snug(b, [0.0, 0.0, z - long * 0.5], [w, w * 1.06, long], if i % 2 == 0 { l.metal } else { l.wood });
+        snug(b, [0.0, 0.0, z - long * 0.5], [w, w * 1.06, long], drawn(if i % 2 == 0 { l.metal } else { l.wood })).draw(F::Round, banded_over);
         snug(b, [0.0, 0.0, z - long * 0.5], [w + 0.3, w * 1.06 + 0.3, 0.6], l.trim);
         z -= long - 0.06;
         s.bore = w;
@@ -4273,7 +4278,7 @@ pub fn museum_label(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let [x, y, z] = if k.action == Action::Hand { dangle(b, s, k) } else { s.flank };
     let x = x.abs() + 0.12;
     // (two lines of it, written small)
-    let rows = [["444444", "411114", "444444", "411144", "444444"], ["444444", "411444", "444444", "411114", "444444"]][(k.whim[1] * 1.99) as usize];
+    let rows = [["44444", "41114", "44444", "41144", "44444"], ["44444", "41144", "44444", "41114", "44444"]][(k.whim[1] * 1.99) as usize];
     b.on(Bone::Charm, |b| if k.action == Action::Hand { b.plate_at([x + 0.05, y - 1.6, z + 0.4], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0], &rows, paper); } else { b.plate(x + 0.05, y - 0.8, z + 2.4, &rows, paper); });
     if k.action == Action::Hand { wire(b, x, &[[z - 0.4, y], [z + 1.6, y]], paper); } else { wire(b, x, &[[z, y + 0.4], [z, y - 1.4]], paper); }
     b.swings(Bone::Charm, [x, y, z], [1.0, 0.0, 0.0], 18.0);
