@@ -174,7 +174,7 @@ impl Stage {
                 .iter()
                 .filter(|q| !past.contains(&q.id))
                 .filter_map(|q| {
-                    let at = q.pos + Vec3::Y * q.tall * 0.62;
+                    let at = q.middle(0.62);
                     let v = at - here;
                     let far = v.length();
                     let off = if n == 0 { v.normalize_or_zero().dot(dir) } else { 1.0 };
@@ -293,7 +293,7 @@ impl Stage {
     /// Some of them know where they would rather go.
     fn lean_toward(&self, b: &mut Bolt, dt: f32) {
         let v = b.vel.normalize_or(Vec3::NEG_Z);
-        let best = self.shades.iter().filter(|q| !b.past.contains(&q.id) && !q.down).map(|q| q.pos + Vec3::Y * q.tall * 0.6 - b.pos).filter(|d| d.length() < 14.0 && d.normalize_or_zero().dot(v) > 0.82).min_by(|a, c| a.length().total_cmp(&c.length()));
+        let best = self.shades.iter().filter(|q| !b.past.contains(&q.id) && !q.down).map(|q| q.middle(0.6) - b.pos).filter(|d| d.length() < 14.0 && d.normalize_or_zero().dot(v) > 0.82).min_by(|a, c| a.length().total_cmp(&c.length()));
         if let Some(d) = best {
             b.vel = (v + (d.normalize_or(v) - v) * (dt * 3.2).min(1.0)).normalize_or(v) * b.vel.length();
         }
@@ -305,16 +305,16 @@ impl Stage {
         self.events.push(Event::Burst { at, how: arm.how, size });
         self.noises.push(Noise { at, loud: 80.0, by, dire: true, plea: Plea::None });
         let store = self.store.clone();
-        let v: Vec<Shade> = self.shades.iter().filter(|q| (q.pos + Vec3::Y * q.tall * 0.5 - at).length() < size + 0.5).copied().collect();
+        let v: Vec<Shade> = self.shades.iter().filter(|q| (q.middle(0.5) - at).length() < size + 0.5).copied().collect();
         for q in v {
-            let mid = q.pos + Vec3::Y * q.tall * 0.5;
+            let mid = q.middle(0.5);
             let mut r = Reader::new(&store);
             if space::sight(&mut r, at + Vec3::Y * 0.15, mid) < 0.3 {
                 continue;
             }
             let near = 1.0 - ((mid - at).length() / (size + 0.5)).clamp(0.0, 1.0);
             let d = (mid - at + Vec3::Y * 0.4).normalize_or(Vec3::Y);
-            let hit = mid + Vec3::Y * self.rng.range(-0.3, 0.3) * q.tall;
+            let hit = mid + Vec3::Y * self.rng.range(-0.3, 0.3) * if q.head { 0.3 } else { q.tall };
             self.land(q.id, by, hit - d * 0.25, d, &Arm { how: How::Blast, ..*arm }, k * (0.25 + 0.9 * near));
         }
         let mut r = Reader::new(&store);

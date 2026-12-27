@@ -578,6 +578,7 @@ pub fn newborn(genome: Genome, culture: u8, family: &str, born: f64, town: u16, 
         lore: Default::default(),
         droid: None,
         house: None,
+        perch: None,
         pheno: None,
     }
 }
@@ -1277,6 +1278,8 @@ fn recall(people: &mut [Person], land: &Land, ti: usize, clock: &Clock, r: &mut 
 pub fn populate(land: &Land, clock: &Clock, seed: u64, say: &(dyn Fn(&str, f32) + Sync)) -> (Vec<Person>, Lots) {
     let (mut all, mut lots) = born(land, clock, seed, say);
     super::made::populate(land, &mut all, &mut lots, clock, seed);
+    // and after them, whoever there is no more of than fits into a lamp
+    super::comedown::people_the_places(land, &mut all, &lots, clock, seed);
     (all, lots)
 }
 

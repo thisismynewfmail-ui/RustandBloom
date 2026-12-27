@@ -12,7 +12,7 @@ use crate::world::props::{self, Prop, Use};
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-const LEGS: Legs = Legs { tall: 1.7, swim: false, crawl: true, jump: true, arms: true, drop: 1.2, key: true, keys: [[0; 4]; 4], haul: 1.15, squeeze: false, scout: false };
+const LEGS: Legs = Legs { tall: 1.7, swim: false, crawl: true, jump: true, arms: true, drop: 1.2, key: true, keys: [[0; 4]; 4], haul: 1.15, stairs: true, rungs: true, squeeze: false, scout: false };
 const NEVER: f32 = 1e6;
 const CORNERS: [(i32, i32); 4] = [(1, -1), (1, 1), (-1, 1), (-1, -1)];
 

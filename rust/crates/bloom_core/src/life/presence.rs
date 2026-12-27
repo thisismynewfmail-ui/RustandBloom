@@ -202,6 +202,10 @@ impl Stage {
         if k < will {
             self.utter_at(a, n.by, &Topic::Answer, 0.8);
             if !a.anchored {
+                if self.soc.p(n.by).prone() {
+                    // (it is only a head. One cannot very well say good night to it and go)
+                    self.stops_for(a, n.by);
+                }
                 a.plan.push_front(Step::Talk { who: n.by, turns: 6 });
                 a.plan.push_front(Step::Near { who: n.by, gap: 1.6, pace: Pace::Walk });
                 a.t = 0.0;
@@ -242,7 +246,7 @@ impl Stage {
         }
         let me = a.pos;
         let away = Vec3::new(me.x - o.x, 0.0, me.z - o.z).normalize_or(dir_of(a.yaw));
-        let others: Vec<Vec3> = self.near(me, 6.0).filter(|s| s.id != a.id).map(|s| s.pos).collect();
+        let others: Vec<Vec3> = self.near(me, 6.0).filter(|s| s.id != a.id && !s.kept).map(|s| s.pos).collect();
         let to = me + away * a.rng.range(1.1, 2.2);
         let q = self.step_off(to, 2, |q| (q - to).length() * 0.6 - others.iter().map(|p| (*p - q).length().min(3.0)).fold(3.0, f32::min));
         let store = self.store.clone();

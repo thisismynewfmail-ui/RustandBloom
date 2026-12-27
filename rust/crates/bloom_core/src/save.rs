@@ -207,6 +207,11 @@ struct Books {
     /// are there androids where there ought to be?
     #[serde(default)]
     droids: bool,
+    /// and somebody in every other lamp? And which glass bells have been looked into
+    #[serde(default)]
+    heads: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    bells: Vec<u32>,
     /// what of them the carters have about them
     #[serde(default)]
     pack: Vec<crate::life::item::Stack>,
@@ -292,6 +297,10 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
         let p = &mut people[a.id as usize];
         p.at = a.pos.into();
         p.yaw = a.yaw;
+        if let (Some(l), Some(k)) = (&a.lay, &mut p.perch) {
+            // (and as they lie there, whichever way up that is)
+            k.turn = l.fall.turn.to_array();
+        }
     }
     // (and whoever is being carried is wherever that has got to)
     for i in 2..people.len() {
@@ -391,6 +400,8 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             mores: s.mores.clone(),
             armed: true,
             droids: true,
+            heads: true,
+            bells: s.bells_looked_into(),
             pack: s.pack.clone(),
             tales: s.tales.clone(),
             unsettled: s.unsettled.clone(),
@@ -598,7 +609,12 @@ impl Keeper {
             // a world from before anybody was made: they have been there all the time, and nobody thought to mention it
             crate::life::made::populate(&land, &mut people, &mut lots, &b.clock, card.seed);
         }
+        if !b.heads {
+            // (nor whoever it was that saw to the lamps)
+            crate::life::comedown::people_the_places(&land, &mut people, &lots, &b.clock, card.seed);
+        }
         let mut soc = Society::restore(land, b.clock, people, lots, card.seed, b.errands);
+        soc.look_into_bells(b.bells);
         soc.nets = b.nets;
         // (minds put away before there were as many senses, or as many things to want)
         soc.nets.iter_mut().for_each(|n| n.fit());

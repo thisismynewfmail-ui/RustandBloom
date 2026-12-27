@@ -342,7 +342,7 @@ impl Society {
     fn leave_by(&self, id: Id, there: [f32; 3]) -> Option<f64> {
         let (due, w, q) = (self.due(id)?, self.p(id).post?, self.p(id));
         let slack = if q.has_tag("careless") { 16.0 } else if q.has_tag("diligent") { -8.0 } else { 0.0 };
-        Some(due - self.walk(there, self.entry((w.town, w.lot))) + slack)
+        Some(due - self.walk_of(id, there, self.entry((w.town, w.lot))) + slack)
     }
     /// Until when they can go on with something at such a place, if they have to be at work after it.
     pub(super) fn by_the_clock(&self, id: Id, there: [f32; 3], arrive: f64, until: f64) -> f64 {
@@ -369,14 +369,15 @@ impl Society {
         let a = self.arch(l);
         if !super::nights::serves_feasts(a) && ARCHES[a as usize].cat != Cat::Home && self.feast_at(l.0, t).is_some() {
             // (there are those behind some counters whom nobody has told about it)
-            return f.staff.iter().any(|i| self.p(*i).tireless() && serves_there(self.p(*i).role) && self.able(*i));
+            return f.staff.iter().any(|i| self.p(*i).tireless() && serves_there(self.p(*i).role) && self.able(*i)) || self.minds_the_till(l);
         }
-        sleepless(a) || ARCHES[a as usize].cat == Cat::Home || f.owner == PLAYER || f.staff.iter().any(|i| self.able(*i))
+        // (and where there is somebody in the till, it does not matter who has come in to work)
+        sleepless(a) || ARCHES[a as usize].cat == Cat::Home || f.owner == PLAYER || f.staff.iter().any(|i| self.able(*i)) || self.minds_the_till(l)
     }
     /// Is anybody at their place there, who would serve one?
     pub fn attended(&self, l: Place) -> bool {
         let Some(f) = self.lots.get(&l) else { return false };
-        self.present(l).any(|i| f.staff.contains(&i) && self.errands[i as usize].as_ref().is_some_and(|e| matches!(e.goal, Goal::Work | Goal::Guard)))
+        self.present(l).any(|i| f.staff.contains(&i) && self.errands[i as usize].as_ref().is_some_and(|e| matches!(e.goal, Goal::Work | Goal::Guard))) || self.minds_the_till(l)
     }
     /// Anybody in there with their eyes open?
     pub fn awake_in(&self, l: Place) -> bool {
@@ -563,7 +564,7 @@ impl Stage {
             let shut = self.soc.barred(key);
             let Some(d) = self.front_door(key) else { continue };
             // nobody has a door locked in their face
-            if shut && self.near(Vec3::new(d.0 as f32 + 0.5, d.1 as f32, d.2 as f32 + 0.5), 2.4).next().is_some() {
+            if shut && self.near(Vec3::new(d.0 as f32 + 0.5, d.1 as f32, d.2 as f32 + 0.5), 2.4).any(|s| !s.kept) {
                 continue;
             }
             let Some(s) = self.store.get(d.0, d.1, d.2) else { continue };
@@ -658,7 +659,7 @@ impl Stage {
         let guest = self.soc.guests(l);
         let told = |i: Id| self.ushered.get(&i).is_some_and(|t| self.time - t < 90.0);
         self.near(a.pos, 26.0)
-            .filter(|s| s.id != a.id && matches!(s.kind, Being::Person | Being::You) && !s.down)
+            .filter(|s| s.id != a.id && !s.head && matches!(s.kind, Being::Person | Being::You) && !s.down)
             .filter(|s| self.soc.land.lot_at(s.pos.x.floor() as i32, s.pos.z.floor() as i32) == Some(l) && self.roofed(s.pos))
             .filter(|s| guest(s.id) && !(fresh && told(s.id)) && !matches!(s.stance, Stance::Lie | Stance::Side))
             .min_by(|x, y| (x.pos - a.pos).length().total_cmp(&(y.pos - a.pos).length()))
@@ -750,7 +751,7 @@ impl Stage {
         (a.act, a.tgt) = (Act::None, None);
         let locked = self.store.get(cell.0, cell.1, cell.2).is_none_or(|s| meta(s) & 16 != 0);
         if self.soc.p(a.id).role.law() && !locked && (self.soc.ajar.contains(&l) || self.soc.barred(l)) {
-            let who = self.near(at, 9.0).find(|s| s.id != a.id && matches!(s.kind, Being::Person | Being::You) && self.soc.land.lot_at(s.pos.x as i32, s.pos.z as i32) == Some(l)).map(|s| s.id);
+            let who = self.near(at, 9.0).find(|s| s.id != a.id && !s.head && matches!(s.kind, Being::Person | Being::You) && self.soc.land.lot_at(s.pos.x as i32, s.pos.z as i32) == Some(l)).map(|s| s.id);
             self.utter_at(a, who.unwrap_or(0), &if who.is_some() { Topic::WhoIsThere } else { Topic::Ajar }, 0.7);
             self.soc.found_ajar(a.id, l);
             match who {

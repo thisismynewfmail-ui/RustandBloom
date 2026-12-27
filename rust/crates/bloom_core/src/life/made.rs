@@ -914,7 +914,10 @@ impl Society {
         }
         let at = self.whereabouts(id);
         let now = self.clock.t;
-        let until = now + self.rng.range(1.0, 3.0) as f64 * HOUR;
+        // (whoever lies there has dice of their own to pass the time with: everybody else's are to fall as they would have)
+        let long = if self.p(id).prone() { 1.0 + 2.0 * crate::rng::hash01(self.seed, &[id as i64, (now * 4.0) as i64, 0x57A7]) } else { self.rng.range(1.0, 3.0) };
+        let until = now + long as f64 * HOUR;
+        self.sits_there(id);
         let d = self.p(id).droid.as_ref().expect("only androids are put anywhere");
         let (on, why) = (d.on, match () {
             _ if !d.on && d.charge <= 0.0 => "there is nothing left in the cell",
@@ -1089,7 +1092,7 @@ impl Society {
         v.iter().copied().find(|h| self.p(*h).adult(&self.clock)).unwrap_or(0)
     }
     /// The place that keeps what is the town's: the town hall, or the next best thing.
-    fn keeper(&self, town: u16) -> Option<Place> {
+    pub(super) fn keeper(&self, town: u16) -> Option<Place> {
         let t = self.land.towns.get(town as usize)?;
         let v = (0..t.lots.len() as u16).map(|l| (town, l)).filter(|l| self.land.stands(*l) && self.lots.contains_key(l));
         v.clone().find(|l| self.arch(*l) == TOWN_HALL).or_else(|| v.clone().find(|l| civic(self.arch(*l))))
@@ -1408,6 +1411,7 @@ impl Society {
             d.berth = berth;
         }
         p.refitted();
+        self.noted(id);
         if !self.live.contains(&id) {
             self.next(id);
         }
@@ -1416,6 +1420,7 @@ impl Society {
     /// can do has changed, and perhaps whether it goes anywhere. (In sight, `Stage::refit` does this and the rest.)
     pub fn refit(&mut self, id: Id) {
         self.p_mut(id).refitted();
+        self.noted(id);
         if !self.p(id).made() || !self.p(id).alive() || self.live.contains(&id) {
             return;
         }
@@ -1480,6 +1485,7 @@ impl Stage {
         let at = Vec3::from(self.soc.whereabouts(id));
         let mut a = self.body_of(id, at);
         self.sit_tight(&mut a, fixed);
+        self.lay_out(&mut a);
         self.enter(a);
     }
     /// As good as new: whatever there is of it is mended, it is on, and the cell is full. What is not there is still not there.
@@ -1501,14 +1507,6 @@ impl Stage {
         (a.act, a.tgt, a.hold, a.react, a.leap, a.ride) = (Act::None, None, [0; 2], React::None, None, None);
         a.scene.free = true;
     }
-    /// Somewhere before the chest of whoever has it in their hands.
-    fn in_the_hands_of(&self, who: Id) -> Option<(Vec3, f32)> {
-        let s = self.shade(who)?;
-        let f = Vec3::new(-s.yaw.sin(), 0.0, -s.yaw.cos());
-        // (it looks where they are looking, or back at them, if they turn it round)
-        Some((s.eye - Vec3::Y * 0.62 + f * 0.36, s.yaw))
-    }
-
     /// One tick of whoever goes nowhere by itself. It sees, and hears, and answers whoever talks to it, and the hours go by;
     /// and that is all there is to do. With nobody in, it is not even that. False for whoever is on their own feet.
     pub(super) fn stays_there(&mut self, a: &mut Live, dt: f32) -> bool {
@@ -1522,18 +1520,17 @@ impl Stage {
         let q = self.soc.p(a.id);
         let d = q.droid.as_ref().expect("only androids are put anywhere");
         let (berth, dark) = (d.berth, !d.on || d.boot > 0.0);
-        match berth {
-            Berth::Held(w) => if let Some((at, yaw)) = self.in_the_hands_of(w) { (a.pos, a.yaw, a.vel) = (at, yaw, Vec3::ZERO) },
-            // (it lies where it was dropped, and that is on the ground)
-            Berth::Free if !a.anchored => self.drift(a, Vec3::ZERO, dt),
-            _ => a.vel = Vec3::ZERO,
+        if d.go() == droid::Go::Not {
+            // whoever has nothing to stand on lies there, or is held, or rolls (`berth`)
+            self.lies(a, dt);
+        } else if berth == Berth::Free && !a.anchored {
+            self.drift(a, Vec3::ZERO, dt);
+        } else {
+            a.vel = Vec3::ZERO;
         }
-        // (whoever has nothing to stand on is told to the screen by the way their head lies)
-        let prone = self.soc.p(a.id).droid.as_ref().is_some_and(|d| d.go() == droid::Go::Not);
-        a.lie = if !prone { None } else if berth.fixed() { a.lie.or(Some(upright(a.pos, a.yaw))) } else { Some(upright(a.pos, a.yaw)) };
         if dark {
             (a.act, a.tgt, a.chat, a.say, a.react, a.heat) = (Act::None, None, None, None, React::None, Default::default());
-            a.gaze = a.eye() + dir_of(a.yaw) * 4.0 - Vec3::Y * 1.2;
+            a.gaze = a.eye() + a.look() * 4.0 - Vec3::Y * 1.2 * a.lay.is_none() as u8 as f32;
             a.busy_with_you = false;
             return true;
         }
@@ -1581,6 +1578,7 @@ impl Stage {
     fn comes_to(&mut self, a: &mut Live, put: bool) {
         a.put = put;
         self.as_it_stands(a);
+        self.lay_out(a);
         if put {
             let fixed = a.anchored || self.soc.p(a.id).droid.as_ref().is_some_and(|d| d.berth != Berth::Free);
             self.sit_tight(a, fixed);
@@ -1631,6 +1629,10 @@ impl Stage {
             let put = a.put;
             self.comes_to(&mut a, put);
         } else if a.put {
+            // (there may be more of it than there was, or less)
+            if a.lay.is_some() != self.soc.p(id).prone() || a.lay.as_ref().is_some_and(|l| (l.stone.mass - self.soc.p(id).droid.as_ref().map_or(0.0, |d| d.mass())).abs() > 0.05) {
+                self.lay_out(&mut a);
+            }
             self.where_i_am(&mut a);
         }
         self.live[i] = Some(a);
@@ -1673,6 +1675,10 @@ pub mod tests {
     /// All of them that are about.
     pub fn everyone(s: &Society) -> impl Iterator<Item = &Person> + '_ {
         s.people.iter().skip(2).filter(|p| p.alive() && p.made())
+    }
+    /// The same, without whoever has been put into a lamp (`attended`): those are another matter, and are counted there.
+    fn on_foot(s: &Society) -> impl Iterator<Item = &Person> + '_ {
+        everyone(s).filter(|p| p.perch.is_none())
     }
     /// One of a kind, whole and new, in a town of those who make them.
     pub fn one(s: &mut Society, c: Class) -> Id {
@@ -1775,7 +1781,7 @@ pub mod tests {
         let mut by: BTreeMap<u8, (usize, usize)> = BTreeMap::new();
         for p in s.land.history.living().filter(|p| p.culture < HUSK && p.kind != Size::Works && !p.kept()) {
             let ti = p.id as usize;
-            let (n, souls) = (s.towns[ti].folk.len() - s.souls(ti), s.souls(ti));
+            let (n, souls) = (s.towns[ti].folk.iter().filter(|i| s.p(**i).made() && s.p(**i).perch.is_none()).count(), s.souls(ti));
             let e = by.entry(p.culture).or_default();
             (e.0, e.1) = (e.0 + n, e.1 + souls);
             if book::MAKERS.contains(&p.culture) && souls > 0 && p.kind != Size::Outpost {
@@ -1789,14 +1795,14 @@ pub mod tests {
             assert!((share(c) - book::seen_among(c)).abs() < 2.5, "{c}: {}", share(c));
         }
         // ---- by the means of whoever has them
-        let v: Vec<(f32, &Droid)> = everyone(&s).filter_map(|p| Some((p.house? as f32, p.droid.as_deref()?))).filter(|q| q.1.owned()).collect();
+        let v: Vec<(f32, &Droid)> = on_foot(&s).filter_map(|p| Some((p.house? as f32, p.droid.as_deref()?))).filter(|q| q.1.owned()).collect();
         let mean = |f: &dyn Fn(&&(f32, &Droid)) -> bool, g: &dyn Fn(&Droid) -> f32| { let w: Vec<f32> = v.iter().filter(f).map(|q| g(q.1)).collect(); w.iter().sum::<f32>() / w.len().max(1) as f32 };
         let (rich, poor) = (mean(&|q| q.0 >= 3.0, &|d| d.health()), mean(&|q| q.0 <= 1.0, &|d| d.health()));
         let strange = [mean(&|q| q.0 >= 3.0, &|d| d.odd().strange), mean(&|q| q.0 <= 1.0, &|d| d.odd().strange)];
         eprintln!("health {rich:.2} with the rich, {poor:.2} with the poor; strange parts {strange:?}");
         assert!(rich > poor + 0.2 && strange[1] > strange[0]);
         // ---- and by the place, whoever has them
-        let mut towns: Vec<(f32, f32)> = (0..s.towns.len()).filter(|t| book::MAKERS.contains(&s.land.towns[*t].culture)).filter_map(|t| { let v: Vec<f32> = s.towns[t].folk.iter().filter_map(|i| s.p(*i).droid.as_ref()).map(|d| d.health()).collect(); (v.len() > 2).then(|| (s.land.towns[t].wealth, v.iter().sum::<f32>() / v.len() as f32)) }).collect();
+        let mut towns: Vec<(f32, f32)> = (0..s.towns.len()).filter(|t| book::MAKERS.contains(&s.land.towns[*t].culture)).filter_map(|t| { let v: Vec<f32> = s.towns[t].folk.iter().filter(|i| s.p(**i).perch.is_none()).filter_map(|i| s.p(*i).droid.as_ref()).map(|d| d.health()).collect(); (v.len() > 2).then(|| (s.land.towns[t].wealth, v.iter().sum::<f32>() / v.len() as f32)) }).collect();
         towns.sort_by(|a, b| a.0.total_cmp(&b.0));
         let k = (towns.len() / 3).max(1);
         let of = |v: &[(f32, f32)]| v.iter().map(|q| q.1).sum::<f32>() / v.len() as f32;
@@ -1804,7 +1810,7 @@ pub mod tests {
         assert!(of(&towns[towns.len() - k..]) > of(&towns[..k]));
         if std::env::var("SAY").is_ok() {
             let mut n: BTreeMap<String, usize> = BTreeMap::new();
-            for p in everyone(&s) {
+            for p in on_foot(&s) {
                 let d = p.droid.as_ref().expect("made");
                 for (q, l) in d.all() { *n.entry(format!("{} {}", if q == Seat::Head { "head" } else { "part" }, l.grade)).or_default() += 1; }
                 *n.entry(format!("work {}", p.role.title())).or_default() += 1;
@@ -1815,14 +1821,14 @@ pub mod tests {
                 *n.entry(if d.on { "on" } else { "dark" }.into()).or_default() += 1;
             }
             eprintln!("{n:#?}");
-            for p in everyone(&s).step_by(97).take(14) {
+            for p in on_foot(&s).step_by(97).take(14) {
                 eprintln!("{} | {}", story(p, &s.land, &s.people, &s.clock), p.wear.items.iter().map(|g| g.label()).collect::<Vec<_>>().join(", "));
             }
         }
         // ---- there are those with nothing on their minds but where to stand, and those who are their own
-        let (own, lost) = (everyone(&s).filter(|p| !p.tireless() && p.post.is_some()).count(), everyone(&s).filter(|p| !p.tireless() && p.post.is_none()).count());
+        let (own, lost) = (on_foot(&s).filter(|p| !p.tireless() && p.post.is_some()).count(), on_foot(&s).filter(|p| !p.tireless() && p.post.is_none()).count());
         assert!(own > 3 && lost > 3, "{own} {lost}");
-        assert!(everyone(&s).filter(|p| p.put()).all(|p| p.droid.as_ref().is_some_and(|d| !d.on || d.go() == droid::Go::Not)));
+        assert!(on_foot(&s).filter(|p| p.put()).all(|p| p.droid.as_ref().is_some_and(|d| !d.on || d.go() == droid::Go::Not)));
     }
 
     /// Whoever stands at the gate has the coat on that goes with it, and hands it in when that is over. Nobody else has anything of

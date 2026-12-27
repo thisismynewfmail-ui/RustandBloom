@@ -576,7 +576,7 @@ fn sky(s: &Society, r: &mut Rng) -> &'static str {
 }
 
 /// The same words in a different mouth.
-fn tone(o: String, p: &Person, r: &mut Rng) -> String {
+pub(super) fn tone(o: String, p: &Person, r: &mut Rng) -> String {
     let mut o = o;
     if p.body.drunk > 0.45 {
         o = o.replace("st", "sht").replace(". ", "... ");

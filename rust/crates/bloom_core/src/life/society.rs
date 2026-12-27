@@ -247,6 +247,8 @@ pub struct Society {
     pub decree: Fate,
     /// everything with wheels, and the boats
     pub fleet: super::drive::Fleet,
+    /// where whoever has to be carried is, for whoever asks from the other end (`berth`)
+    pub(super) heads: super::berth::Roll,
     /// weapons that are on some cart or other, between those who made them and those who will sell them
     pub pack: Vec<Stack>,
     /// where the weapons are that people tell stories about
@@ -482,6 +484,7 @@ impl Society {
             tolled: vec![],
             decree: Fate::default(),
             fleet: Default::default(),
+            heads: Default::default(),
             pack: vec![],
             tales: vec![],
             unsettled: vec![],
@@ -573,6 +576,7 @@ impl Society {
                 }
             }
         }
+        self.call_roll();
     }
 
     /// Somebody. Numbers that belong to no person give nobody, who is long dead.
@@ -763,12 +767,13 @@ impl Society {
                 Some(e) => {
                     // the remaining walk is taken from where they stand
                     let at = self.people[id as usize].at;
+                    let slow = if self.people[id as usize].made() { self.people[id as usize].gait().clamp(0.12, 1.4) } else { 1.0 };
                     let d = (at[0] - e.to[0]).hypot(at[2] - e.to[2]);
                     let len = e.until - e.arrive;
                     if self.clock.t < e.arrive || d > 6.0 {
                         e.from = at;
                         e.set_out = self.clock.t;
-                        e.arrive = self.clock.t + (d * 1.25 / 1.4 * self.pace) as f64;
+                        e.arrive = self.clock.t + (d * 1.25 / 1.4 / slow * self.pace) as f64;
                         e.until = e.arrive + len.max(5.0);
                     }
                     e.until = e.until.max(self.clock.t + 1.0);
@@ -782,7 +787,7 @@ impl Society {
     /// Where someone out of sight is just now.
     pub fn whereabouts(&self, id: Id) -> [f32; 3] {
         let p = &self.people[id as usize];
-        if let Some(w) = p.droid.as_ref().and_then(|d| d.berth.bearer()).filter(|w| *w != id && (*w as usize) < self.people.len() && self.p(*w).droid.is_none()) {
+        if let Some(w) = p.droid.as_ref().and_then(|d| d.berth.bearer()).filter(|w| *w != id && (*w as usize) < self.people.len() && !self.p(*w).prone()) {
             // (in somebody's hands, or in their bag: wherever they are)
             return self.whereabouts(w);
         }
@@ -907,6 +912,11 @@ impl Society {
     pub fn walk(&self, a: [f32; 3], b: [f32; 3]) -> f64 {
         ((a[0] - b[0]).hypot(a[2] - b[2]) * 1.25 / 1.4 * self.pace) as f64
     }
+    /// The same, for somebody in particular: whoever goes on one leg, or on none, is longer about it.
+    pub fn walk_of(&self, id: Id, a: [f32; 3], b: [f32; 3]) -> f64 {
+        let q = self.p(id);
+        self.walk(a, b) / if q.made() { q.gait().clamp(0.12, 1.4) as f64 } else { 1.0 }
+    }
 
     /// Turn a wish into a place, a time and perhaps a companion.
     pub fn arrange(&mut self, id: Id, g: Goal, why: &str) -> Option<Errand> {
@@ -981,7 +991,7 @@ impl Society {
                     let c = [s.x as f32, s.z as f32];
                     let to = self.open_country(c, r + 12.0, r + 110.0)?;
                     self.fetching.insert(id, k);
-                    let arrive = now + self.walk(at, to);
+                    let arrive = now + self.walk_of(id, at, to);
                     return Some(Errand { goal: Goal::Forage, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive, until: arrive + span as f64 * HOUR, from: at, to, why: format!("there is no {} left", k.text()), task: 0, haste: false });
                 }
                 place = Some(((town, l), u16::MAX));
@@ -1559,8 +1569,10 @@ impl Society {
         let made = self.people[i].made();
         let wage = if purse.is_none() { 0.0 } else { role.wage() * hours / 8.0 * (0.6 + 0.8 * skill) };
         let brisk = self.lots.get(&l).map(|f| f.trade).map_or(0.0, |a| self.passing(a, hours));
+        // (where somebody in the terminal has it all added up already, less of the day goes on adding up)
+        let reckoned = self.reckoned(l);
         if let Some(f) = self.lots.get_mut(&l) {
-            labour(role, bench, skill, hours, season, f, &mut self.towns[town as usize].market, &mut self.rng);
+            labour(role, bench, skill, hours * reckoned, season, f, &mut self.towns[town as usize].market, &mut self.rng);
             if super::armoury::makes_arms(bench) {
                 super::armoury::sign(self.seed, l, f, self.people[i].culture, skill);
             }
@@ -1680,7 +1692,9 @@ impl Society {
         let sneak = self.people[i].skill(Skill::Stealth);
         let watch = self.present(l).filter(|x| *x != id).count() as f32;
         let law = self.towns[l.0 as usize].folk.iter().filter(|x| self.people[**x as usize].role.law()).count() as f32;
-        let seen = self.rng.chance((0.18 + 0.25 * watch + 0.01 * law - 0.3 * sneak).clamp(0.02, 0.95));
+        // (whoever is in the till cannot look the other way, and does not go home at night)
+        let fixed = 0.20 * self.always_there(l).len().min(2) as f32;
+        let seen = self.rng.chance((0.18 + 0.25 * watch + 0.01 * law + fixed - 0.3 * sneak).clamp(0.02, 0.95));
         let owner = self.lots.get(&l).map_or(0, |f| f.owner);
         if let Some(f) = self.lots.get_mut(&l) {
             let n = (f.coins * self.rng.range(0.1, 0.4)).min(40.0);
@@ -1931,7 +1945,7 @@ impl Society {
             self.part(a, b);
             return;
         }
-        let blows = heat > 0.55 && self.p(a).adult(&self.clock) && self.p(b).adult(&self.clock) && self.rng.chance(0.4);
+        let blows = heat > 0.55 && !self.p(a).prone() && self.p(a).adult(&self.clock) && self.p(b).adult(&self.clock) && self.rng.chance(0.4);
         for i in [a, b] {
             self.p_mut(i).mood.anger = (self.p(i).mood.anger + 0.3).min(1.0);
         }
@@ -2235,6 +2249,7 @@ impl Society {
                 }
                 self.overnight(id, year);
             }
+            self.heads_by_night(ti);
             self.vacancies(ti);
             self.see_to_arms(ti);
             // (in a city that nobody has found nobody sets out to find anything, and nothing is built: it is all there)
@@ -2527,6 +2542,11 @@ impl Society {
         self.notable.push(n);
         self.unsettled.push((id, hand));
         self.settle_estates();
+        self.noted(id);
+        if id != PLAYER || !self.staged {
+            // (in sight, whoever they had in their hands falls out of them)
+            self.left_lying(id);
+        }
     }
     /// A few neighbours who would hear of it the same day.
     fn present_any(&mut self, town: u16, m: &Memory) -> Vec<Id> {
@@ -2757,6 +2777,9 @@ impl Society {
             // whatever they had meant to do today, it is not that
             let by = if q.by > 0 { format!(" by {}", if q.by == PLAYER { "you".into() } else { self.p(q.by).given.clone() }) } else { String::new() };
             return if q.hope > 0.55 { format!("being held{by}, and looking for a way out") } else if q.hope > 0.25 { format!("being held{by}, and running out of ideas") } else { format!("being held{by}, and past hoping") };
+        }
+        if p.prone() {
+            return self.how_it_is_with(id);
         }
         let Some(e) = &self.errands[id as usize] else { return p.doing.text().into() };
         let place = e.lot.and_then(|l| self.lots.get(&l)).map(|f| if f.name.starts_with(char::is_lowercase) { format!("the {}", f.name) } else { f.name.clone() }).filter(|n| !n.is_empty());

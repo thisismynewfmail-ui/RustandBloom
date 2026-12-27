@@ -750,7 +750,7 @@ impl Stage {
         }
         let me = c.pos;
         let mut prey: Option<(f32, Id)> = None;
-        for s in self.near(me, 38.0).filter(|s| s.id != c.id && matches!(s.kind, Being::Person | Being::You)) {
+        for s in self.near(me, 38.0).filter(|s| s.id != c.id && matches!(s.kind, Being::Person | Being::You) && !s.head) {
             let d = (s.pos - me).length();
             // stillness, and going low, are both a kind of invisibility
             let hid = if s.sneak { 0.45 } else { 1.0 } * if s.vel.length() < 0.2 { 0.6 } else { 1.0 };
@@ -1305,7 +1305,7 @@ impl Stage {
             self.shades.push(Shade {
                 worn: Default::default(),
                 id: c.id, pos: c.pos, vel: c.vel, yaw: c.yaw, eye: c.pos + Vec3::Y * q.size[1] * size * 0.85, tall: q.size[1] * size, stance: crate::anim::Stance::Stand, drawn: false, sneak: false, hurt: 0.0, blood: 0.0, bare: 0.0, foe: 0,
-                down: !c.alive(), lit: 1.0, kind: if q.machine { Being::Machine } else { Being::Beast }, wide: q.size[0].max(q.size[2] * 0.6) * 0.5 * size, arm: None,
+                down: !c.alive(), lit: 1.0, kind: if q.machine { Being::Machine } else { Being::Beast }, wide: q.size[0].max(q.size[2] * 0.6) * 0.5 * size, arm: None, head: false, kept: false,
             });
         }
     }

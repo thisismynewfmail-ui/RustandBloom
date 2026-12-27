@@ -113,7 +113,7 @@ impl Society {
                 self.fleet.trips.insert(id, trip);
                 t
             }
-            None => self.walk(at, to) * if haste { 0.45 } else { 1.0 },
+            None => self.walk_of(id, at, to) * if haste { 0.45 } else { 1.0 },
         }
     }
 

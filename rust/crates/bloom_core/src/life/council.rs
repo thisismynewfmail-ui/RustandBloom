@@ -632,6 +632,7 @@ impl Society {
                 }
                 let lot = self.land.redesign(*old, order);
                 self.move_out(*old);
+                self.turned_out(*old);
                 self.land.gone.lock().insert(*old);
                 Some(((old.0, lot), Idea { old: Some(old.1), ..idea.clone() }))
             }
