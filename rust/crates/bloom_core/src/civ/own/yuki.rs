@@ -834,7 +834,7 @@ fn wrestlers(k: &mut Work) {
 
 fn silk(k: &mut Work) {
     // the whole house is kept warm for them. One can hear them eat all night. In the top loft there is one cocoon that
-    // was not hung there by anybody, as long as a child
+    // was not hung there by anybody, as long as a man is tall
     k.sheet(34, 4);
     let (w, d) = (k.w, k.d);
     let cx = w / 2;
