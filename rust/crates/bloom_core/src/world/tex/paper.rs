@@ -2,7 +2,7 @@
 //!
 //! The words themselves are not here. What can be read from across the street is written over these by the screen
 //! (`bloom_godot/src/marks.rs`), and the rest stands on the page when one opens it. From far off this only has to look like
-//! paper with something on it, and like which kind.
+//! paper with something on it, and like which kind. The top quarter of a bill is left bare, for its heading.
 
 use super::*;
 
@@ -38,7 +38,6 @@ pub(super) static LIST: &[(&str, Paint)] = &[
         p.plaster(hx(0xD8C69A), 1.0);
         p.over(|p, x, y, c| {
             let ink = hx(0x2A221E);
-            if (2..6).contains(&y) && (5..27).contains(&x) && p.h(x / 2, 1, 3) > 0.12 { return ink }
             // a head, that might be anybody's
             let (dx, dy) = ((x as f32 - 15.5) / 5.4, (y as f32 - 14.0) / 6.4);
             let d = dx.hypot(dy);
@@ -66,7 +65,7 @@ pub(super) static LIST: &[(&str, Paint)] = &[
             let (dx, dy) = (x as f32 - 15.5, y as f32 - 14.5);
             let d = dx.hypot(dy);
             if d < 4.6 { return hx(0xF0E2B4) }
-            if y < 19 && d < 14.0 && ((dx.atan2(dy) * 5.0).sin() > 0.1) { return red }
+            if (8..19).contains(&y) && d < 14.0 && ((dx.atan2(dy) * 5.0).sin() > 0.1) { return red }
             if (15..21).contains(&y) && ring(x % 6, y, 2.5, 18.0, 1.4, 1.2) { return dark }
             if (19..22).contains(&y) { return dark }
             if (23..26).contains(&y) && (5..27).contains(&x) && p.h(x / 2, 2, 3) > 0.14 { return dark }
@@ -79,12 +78,22 @@ pub(super) static LIST: &[(&str, Paint)] = &[
         p.plaster(hx(0xEAE0C6), 0.6);
         p.over(|p, x, y, c| {
             let ink = hx(0x2C2830);
-            if (3..6).contains(&y) && (8..24).contains(&x) && p.h(x / 2, 1, 3) > 0.12 { return ink }
-            if y == 7 && (5..27).contains(&x) { return ink.scale(1.6) }
+            if y == 8 && (5..27).contains(&x) { return ink.scale(1.6) }
             if lines(p, x, y, 10..22, 2, 4, 28, 5) { return ink }
             let d = (x as f32 - 22.5).hypot(y as f32 - 26.0);
             if d < 3.6 { return hx(0xB42A30).scale(if d < 1.8 { 0.8 } else { 1.06 }) }
             if y == 27 && (5..15).contains(&x) && p.h(x, 2, 7) > 0.2 { return ink }
+            c
+        })
+    }),
+    // nothing but words, some of them larger
+    ("bill_text", |p| {
+        p.plaster(hx(0xE2D0A4), 0.8);
+        p.over(|p, x, y, c| {
+            let ink = hx(0x30261F);
+            if matches!(y, 9 | 29) && (4..28).contains(&x) { return ink.scale(1.5) }
+            if (12..15).contains(&y) && (6..26).contains(&x) && p.h(x / 2, 4, 3) > 0.16 { return hx(0x8E2A22) }
+            if lines(p, x, y, 17..27, 2, 4, 29, 5) { return ink }
             c
         })
     }),

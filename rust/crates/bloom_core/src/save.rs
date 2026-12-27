@@ -708,6 +708,15 @@ mod tests {
         st.soc.fleet.scrap(lost);
         let boat = crate::world::props::Prop { id: 0x8000_0005, kind: crate::world::props::p::BOAT, pos: [100.5, 71.0, -90.5], yaw: 0.5, culture: 7, tier: 1, seed: 9, fill: 0.0, owner: 0 };
         st.store.col(3, -4).expect("there").write().props.push(boat.clone());
+        // a letter in the post, a page that has been read, something on somebody's conscience, and a bill that only hangs there for now
+        let letter = st.soc.take_up_pen(4000, crate::life::pen::Why::Chat, crate::life::pen::Matter { to: PLAYER, ..Default::default() }, crate::life::post::Spot::Waiting(town), None);
+        st.brain.library.keep((77, crate::world::props::p::BOOK), crate::life::pen::Page { title: "Kept".into(), text: "And found again.".into(), ..Default::default() });
+        st.brain.library.read.insert((77, crate::world::props::p::BOOK));
+        st.soc.guilt.push(crate::life::post::Guilt { who: 4000, to: 9001, when: st.soc.clock.t, act: crate::life::person::Deed::Stole, what: "it was I".into() });
+        (st.soc.clues, st.soc.truths, st.soc.dug) = (vec![3, 5], vec![5], vec![5]);
+        let bill = 0x7A00_0002;
+        assert!(crate::life::papers::hung(bill));
+        st.store.col(3, -4).expect("there").write().props.push(crate::world::props::Prop { id: bill, kind: crate::world::props::p::BILL, pos: [101.5, 71.0, -91.5], yaw: 0.0, culture: 1, tier: 1, seed: 9, fill: 1.0, owner: 0 });
         let fleet = (st.soc.fleet.all.len(), st.soc.fleet.trips.len());
         assert!(fleet.0 > 500 && fleet.1 > 0);
         let t = std::time::Instant::now();
@@ -752,6 +761,10 @@ mod tests {
         }
         assert!(store.col(9, 9).is_none(), "untouched ground is not kept");
         assert_eq!(s2.chests.len(), 1);
+        assert_eq!((s2.soc.leaf(letter), s2.soc.next_leaf), (st.soc.leaf(letter), st.soc.next_leaf), "the letter is still waiting");
+        assert_eq!((&s2.soc.guilt, &s2.soc.clues, &s2.soc.truths, &s2.soc.dug), (&st.soc.guilt, &st.soc.clues, &st.soc.truths, &st.soc.dug));
+        assert!(s2.brain.library.get((77, crate::world::props::p::BOOK)).is_some_and(|g| g.text == "And found again.") && s2.brain.library.read.len() == 1);
+        assert!(s2.store.cols.read().values().all(|c| c.read().props.iter().all(|q| q.id != bill)), "and nobody has built the bill into the ground");
         assert_eq!(s2.herd.iter().map(|c| (c.id, c.owner)).collect::<Vec<_>>(), [(cow, PLAYER)], "the cow is kept, the machine is not");
         assert_eq!(s2.herd[0].genes, st.herd[0].genes);
         assert!(s2.ropes.len() == 1 && s2.ropes[0].chain);

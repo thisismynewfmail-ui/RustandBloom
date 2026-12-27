@@ -688,6 +688,12 @@ func _photograph() -> void:
 		if not args.has("wild"):
 			world.garden(true)
 		await _linger(2.5)
+	if args.has("goods"):
+		# things side by side at one's feet: `goods=ledger,recipe_on_a_card gap=0.5 off=1.2`
+		var at := world.settle(world.player_spot() + player.look_dir() * Vector3(1, 0, 1) * float(args.get("off", "1.3")))
+		world.show_goods(PackedStringArray(Array(String(args["goods"]).replace("_", " ").split(","))), at, player.yaw + PI, float(args.get("gap", "0.5")))
+		world.god(true)
+		await _linger(3.0)
 	if args.has("wall"):
 		# in front of something that hangs there: `wall=bill_on_the_wall n=2 back=2.2 aside=0.5`
 		await _linger(float(args.get("for", "8")))
@@ -878,6 +884,12 @@ func _tour() -> void:
 			o.merge({"page": "book", "title": g["title"], "text": g["text"], "paper": g["paper"], "sign": g["sign"]})
 		if o.has("letter"):
 			world.show_letter()
+		if o.has("ask"):
+			# somebody has to decide something, and is asked first (with `mind=`)
+			world.live(true, 1.0)
+			for i in 4:
+				world.show_questions()
+				await _linger(2.5)
 		if n == "debug":
 			_debug()
 			overlay.full = not o.has("half") and not o.has("town")

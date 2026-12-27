@@ -28,14 +28,15 @@ static var _grain: Texture2D
 static func grain() -> Texture2D:
 	if _grain == null:
 		var n := FastNoiseLite.new()
-		n.frequency = 0.05
-		n.fractal_octaves = 5
+		n.frequency = 0.11
+		n.fractal_octaves = 6
+		n.fractal_gain = 0.62
 		var d := n.get_seamless_image(256, 256).get_data()
 		var o := PackedByteArray()
 		o.resize(d.size() * 4)
 		o.fill(255)
 		for i in d.size():
-			o[i * 4 + 3] = clampi((d[i] - 104) * 2, 0, 255)
+			o[i * 4 + 3] = clampi((d[i] - 70) * 3 / 2, 0, 255)
 		_grain = ImageTexture.create_from_image(Image.create_from_data(256, 256, false, Image.FORMAT_RGBA8, o))
 	return _grain
 
@@ -55,23 +56,39 @@ static func _room(ground: String, s: Vector2) -> Rect2:
 		"crayon": return Rect2(40, s.y - 138, s.x - 80, 112)
 		"map": return Rect2(48, s.y * 0.56, s.x - 96, s.y * 0.44 - 34)
 		"board": return Rect2(56, 118, s.x - 112, s.y - 160)
-		"slate", "chalk": return Rect2(52, 92, s.x - 104, s.y - 140)
+		"slate", "chalk": return Rect2(52, 112, s.x - 104, s.y - 160)
 	return Rect2(54, 58, s.x - 108, s.y - 104)
 
 
-static func _lines(kind: String, words: String) -> PackedStringArray:
+## What of the sheet the words may have: whoever is wanted has their picture under them.
+static func _space(kind: String, title: String) -> Rect2:
 	var q: Array = KINDS[kind]
-	return UI.flow(words, q[3], _room(q[1], q[0]).size.x, q[2])
+	var r := _room(q[1], q[0])
+	if q[1] == "bill" and title.to_upper() in ["WANTED", "MISSING"]:
+		r.size.y -= 176.0
+	return r
 
 
-static func _fits(kind: String) -> int:
+## How tall the letters are: whoever has little to say on a large sheet says it large.
+static func _tall(kind: String, title: String, words: String) -> int:
 	var q: Array = KINDS[kind]
-	return maxi(int(_room(q[1], q[0]).size.y / _step(q[3], q[2])), 1)
+	if not q[1] in ["bill", "stone", "brass", "board", "wall", "map", "pinned", "slate"]:
+		return q[3]
+	var r := _space(kind, title)
+	var px := int(q[3] * (1.35 if q[1] in ["wall", "pinned", "map", "slate"] else 1.75))
+	while px > q[3] and UI.flow(words, px, r.size.x, q[2]).size() * _step(px, q[2]) > r.size.y * 0.86:
+		px -= 1
+	return px
+
+
+static func _fits(kind: String, title: String, px: int) -> int:
+	return maxi(int(_space(kind, title).size.y / _step(px, KINDS[kind][2])), 1)
 
 
 ## How many sheets of it there are.
-static func sheets(kind: String, words: String) -> int:
-	return maxi(ceili(_lines(kind, words).size() / float(_fits(kind))), 1)
+static func sheets(kind: String, title: String, words: String) -> int:
+	var px := _tall(kind, title, words)
+	return maxi(ceili(UI.flow(words, px, _space(kind, title).size.x, KINDS[kind][2]).size() / float(_fits(kind, title, px))), 1)
 
 
 ## Lay it on the table in front of whoever reads. Returns where it lies.
@@ -79,14 +96,14 @@ static func show(c: Screen, kind: String, title: String, words: String, leaf: in
 	var q: Array = KINDS[kind]
 	var ground: String = q[1]
 	var font: String = q[2]
-	var px: int = q[3]
+	var px := _tall(kind, title, words)
 	var ink := Color(q[4] as String)
 	var r := RandomNumberGenerator.new()
 	r.seed = hash(title + words.left(40))
 	var full: Vector2 = q[0]
-	var room := _room(ground, full)
-	var lines := _lines(kind, words)
-	var fit := _fits(kind)
+	var room := _space(kind, title)
+	var lines := UI.flow(words, px, room.size.x, font)
+	var fit := _fits(kind, title, px)
 	lines = lines.slice(leaf * fit, (leaf + 1) * fit)
 	# a short letter is on a short sheet
 	var step := _step(px, font)
@@ -105,7 +122,7 @@ static func show(c: Screen, kind: String, title: String, words: String, leaf: in
 	if q[5] == 1:
 		# in the middle of the room there is
 		var spare := room.size.y - lines.size() * step
-		top += maxf(spare * (0.5 if ground in ["wall", "pinned", "crayon"] else 0.18), 0.0)
+		top += maxf(spare * (0.5 if ground in ["wall", "pinned", "crayon", "brass", "board"] else 0.30), 0.0)
 	for i in lines.size():
 		var p := Vector2(s.x * 0.5 if q[5] == 1 else room.position.x, top + i * step)
 		if font in ["hand", "child", "scrawl"]:
@@ -135,7 +152,7 @@ static func _line(c: Screen, ground: String, t: String, p: Vector2, font: String
 static func _head(c: Screen, ground: String, title: String, s: Vector2, ink: Color) -> void:
 	var font := "carved" if ground in ["brass", "board"] else ("child" if ground in ["slate", "chalk"] else "head")
 	var px := 46 if font != "head" else 30
-	var t := title.to_upper() if ground == "bill" else title
+	var t := title.to_upper() if ground == "bill" else Screen.sentence(title)
 	while px > 15 and UI.width(t, px, font) > s.x - 84.0:
 		px -= 1
 	var y := 84.0
@@ -186,7 +203,7 @@ static func _ground(c: Screen, ground: String, s: Vector2, r: RandomNumberGenera
 			var tone := Color({"paper": "efe4cb", "pinned": "f2ead2", "card": "f4ecd8", "crayon": "f5efe0", "map": "e3d3a8"}[ground] as String).darkened(r.randf() * 0.05)
 			var pts := _sheet(s, 2.6 if ground == "map" else 1.1, r)
 			_shade(c, pts)
-			_shape(c, pts, tone, Color(0.42, 0.28, 0.10, 0.20 if ground == "map" else 0.13))
+			_shape(c, pts, tone, Color(0.42, 0.28, 0.10, 0.17 if ground == "map" else 0.09))
 			if ground in ["paper", "map"]:
 				# it has been folded
 				for y in ([0.34, 0.67] if ground == "paper" else [0.5]):
@@ -209,7 +226,7 @@ static func _ground(c: Screen, ground: String, s: Vector2, r: RandomNumberGenera
 		"bill":
 			var pts := _sheet(s, 1.6, r)
 			_shade(c, pts, 5.0)
-			_shape(c, pts, Color(["e6d2a0", "ead9b8", "dcc49a", "e2c8b4", "cfd2bc"][r.randi() % 5] as String), Color(0.35, 0.22, 0.1, 0.24))
+			_shape(c, pts, Color(["e6d2a0", "ead9b8", "dcc49a", "e2c8b4", "cfd2bc"][r.randi() % 5] as String), Color(0.35, 0.22, 0.1, 0.15))
 			for x in [16.0, s.x - 16.0]:
 				for y in [16.0, s.y - 16.0]:
 					_nail(c, Vector2(x, y))
@@ -235,7 +252,7 @@ static func _ground(c: Screen, ground: String, s: Vector2, r: RandomNumberGenera
 				pts.append(Vector2(s.x * 0.5 + cos(a) * s.x * 0.5, s.y * 0.26 + sin(a) * s.y * 0.26))
 			pts.append_array(PackedVector2Array([Vector2(s.x, s.y), Vector2(0, s.y)]))
 			_shade(c, pts, 8.0)
-			_shape(c, pts, Color("9c9a94"), Color(0.12, 0.14, 0.12, 0.34))
+			_shape(c, pts, Color("9c9a94"), Color(0.12, 0.14, 0.12, 0.26))
 			var inner := PackedVector2Array()
 			for p in pts:
 				inner.append(p.lerp(s * 0.5, 0.055))
@@ -247,7 +264,7 @@ static func _ground(c: Screen, ground: String, s: Vector2, r: RandomNumberGenera
 		"brass":
 			var pts := PackedVector2Array([Vector2.ZERO, Vector2(s.x, 0), s, Vector2(0, s.y)])
 			_shade(c, pts, 7.0)
-			_shape(c, pts, Color("b8924a"), Color(0.25, 0.14, 0.02, 0.26))
+			_shape(c, pts, Color("b8924a"), Color(0.25, 0.14, 0.02, 0.15))
 			for i in 7:
 				c.draw_rect(Rect2(0, i * s.y / 7.0, s.x, s.y / 14.0), Color(1.0, 0.95, 0.7, 0.05))
 			UI.frame(c, Rect2(Vector2(20, 20), s - Vector2(40, 40)), Color("4a3410", 0.7), 2.0)

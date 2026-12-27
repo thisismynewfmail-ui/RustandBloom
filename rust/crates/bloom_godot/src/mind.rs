@@ -322,6 +322,36 @@ impl BloomWorld {
         .flatten()
         .unwrap_or(0)
     }
+    /// For testing: the council here puts its heads together, and somebody has been called a liar. How many are being asked.
+    #[func]
+    fn show_questions(&self) -> i64 {
+        let Some(town) = self.here() else { return 0 };
+        self.stage(|st| {
+            let clock = st.soc.clock;
+            let t = &mut st.soc.towns[town as usize];
+            (t.zeal, t.treasury) = (1.0, t.treasury.max(600.0));
+            st.soc.deliberate(town as usize);
+            let v: Vec<Id> = st.soc.towns[town as usize].folk.iter().copied().filter(|i| *i > PLAYER && st.soc.p(*i).alive() && st.soc.p(*i).adult(&clock)).take(2).collect();
+            if let [a, b] = v[..] {
+                st.soc.slighted(a, b, "has been called a liar at the well");
+            }
+            (st.soc.ear.asked.len() + st.soc.ear.verdicts.len()) as i64
+        })
+        .unwrap_or(0)
+    }
+    /// For pictures: such things side by side, on the ground or on whatever is there, so far apart.
+    #[func]
+    fn show_goods(&self, names: PackedStringArray, at: Vector3, yaw: f32, gap: f32) {
+        self.stage(|st| {
+            let n = names.len() as f32;
+            for (i, name) in names.as_slice().iter().enumerate() {
+                let Some(k) = bloom_core::world::props::kind(&name.to_string()) else { continue };
+                let off = (i as f32 - (n - 1.0) * 0.5) * gap;
+                let pos = [at.x + yaw.cos() * off, at.y, at.z - yaw.sin() * off];
+                st.stand_prop(bloom_core::world::props::Prop { id: 0, kind: k, pos, yaw, culture: 0, tier: 2, seed: 7 + i as u32 * 13, fill: 1.0, owner: PLAYER });
+            }
+        });
+    }
     /// Does the player have that letter about them?
     #[func]
     fn has_letter(&self, id: i64) -> bool {

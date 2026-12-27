@@ -37,10 +37,11 @@ pub fn pinned_note(m: &mut M, s: &Look, _: f32) {
     m.r(0.0, 7.0, -0.2, 0.7, 0.7, 0.8, [0.0, 0.0, 45.0], if s.tier >= 3 { "brass" } else { "steel_dark" }, W);
 }
 
-/// A bill: glued, and glued over what was there before.
-pub fn bill(m: &mut M, s: &Look, _: f32) {
+/// A bill: glued, and glued over what was there before. How full it is says of which sort it is (`BILLS`): of a kind with what is
+/// written on it, where somebody has said so.
+pub fn bill(m: &mut M, s: &Look, f: f32) {
     let lean = (s.h(1) - 0.5) * 4.0;
-    let t = s.one(2, &["playbill", "bill_show", "bill_face", "bill_order", "playbill", "bill_show"]);
+    let t = BILLS.iter().find(|b| (b.0 - f).abs() < 0.03).map_or_else(|| s.one(2, &["bill_text", "bill_show", "bill_text"]), |b| b.1);
     // whatever it was that is under it
     m.r((s.h(3) - 0.5) * 3.0, 11.6, 0.35, 16.2, 21.6, 0.2, [0.0, 0.0, lean - 5.0 * (s.h(4) - 0.4)], "playbill", hx(0xC8B89A));
     m.r(0.0, 12.4, 0.05, 17.0, 23.0, 0.22, [0.0, 0.0, lean], "paper", hx(0xF4ECD8));
@@ -51,6 +52,9 @@ pub fn bill(m: &mut M, s: &Look, _: f32) {
         m.r(q * 6.8, 1.8, -0.4, 4.0, 3.4, 0.2, [-20.0, 0.0, q * -12.0], "paper", hx(0xE0D2B0));
     }
 }
+
+/// Somebody's face, something in the evening, an order.
+pub const BILLS: [(f32, &str); 3] = [(0.9, "bill_face"), (0.8, "bill_show"), (0.7, "bill_order")];
 
 /// Somebody's chalk, or the burnt end of a stick.
 pub fn scrawl(m: &mut M, s: &Look, _: f32) {

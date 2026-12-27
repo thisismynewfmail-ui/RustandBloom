@@ -22,14 +22,14 @@
 
 ## Which files does a new system touch?
 
-Say, letters that people write to one another:
+Say, letters that people write to one another ([this is how it was done](systems/written-things.md)):
 
 | | |
 |---|---|
 | `life/post.rs` | the system: its structs, `impl Society` for out of sight, `impl Stage` for in sight, its tests |
 | `life/mod.rs` | `pub mod post;` |
 | `life/person.rs` | what each person carries of it, `#[serde(default)]`; and in `folk::newborn` |
-| `life/mind.rs` | if they may *want* to: a `Goal`, and its weight in `weigh` |
+| `life/mind.rs` | if they may *want* to: a `Goal`, and its weight in `weigh` (letters need none: people write in passing) |
 | `life/society.rs` | where it happens for people out of sight: `finish_after`, the nightly round |
 | `life/stage.rs`, `life/live.rs` | a `Step`, scripted in `script`, played each tick |
 | `life/talk.rs` | a `Topic`, and lines |
@@ -38,7 +38,7 @@ Say, letters that people write to one another:
 | `life/estate.rs` | `re` for every person's number it keeps |
 | `bloom_godot/src/` | a `#[func]` to ask, in a file of its own |
 | `godot/scripts/` | something to look at |
-| `docs/systems/post.md` | a page |
+| `docs/systems/written-things.md` | a page |
 
 Small additions touch one table. Those are below.
 

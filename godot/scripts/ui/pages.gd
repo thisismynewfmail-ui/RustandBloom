@@ -100,7 +100,7 @@ func key(e: InputEventKey) -> bool:
 ## Something on one sheet: it lies there as it is, and under it stands what it is.
 func _sheet() -> void:
 	var words := text if due.is_empty() else text.substr(0, int(age * 26.0) % (mini(text.length(), 170) + 1)) + "_"
-	var n := Leaf.sheets(paper, words)
+	var n := Leaf.sheets(paper, title, words)
 	leaf = clampi(leaf, 0, n - 1)
 	modulate.a = clampf(age / 0.12, 0.0, 1.0)
 	var r := Leaf.show(self, paper, title, words, leaf)
@@ -341,9 +341,9 @@ func _board() -> void:
 		var wide4 := (wide - 30.0) / 4.0
 		var first := clampi(_from, 0, maxi(also.size() - 4, 0))
 		for i in mini(also.size() - first, 4):
-			_card(also[first + i][0], also[first + i][1], Rect2(z.position.x + i * (wide4 + 10.0), z.end.y + 10.0, wide4, tall))
+			_leaflet(also[first + i][0], also[first + i][1], Rect2(z.position.x + i * (wide4 + 10.0), z.end.y + 10.0, wide4, tall))
 		if also.size() > 4:
-			for k in [["pback", "back", -1, 0], ["pnext", "go", 1, 1]]:
+			for k in [["pback", "back", -1, 0], ["pnext", "arrow", 1, 1]]:
 				var kb := Rect2(z.position.x + (wide - 26.0 if k[3] == 1 else 0.0), z.end.y + 48.0, 26, 30)
 				button(k[0], kb, "", func(): _from = clampi(first + k[2], 0, also.size() - 4), {"icon": k[1]})
 	if writing:
@@ -394,7 +394,7 @@ var _from := 0
 
 
 ## Something pinned up that is not work: a letter for you, a complaint, somebody who is missed.
-func _card(l: Dictionary, mine: bool, r: Rect2) -> void:
+func _leaflet(l: Dictionary, mine: bool, r: Rect2) -> void:
 	var k := "l%d" % l["id"]
 	var on := warm(k) > 0.3
 	UI.card(self, r, UI.CARD_HIGH if on else UI.CARD, UI.AMBER if mine else (UI.ICE if on else Color.TRANSPARENT))
