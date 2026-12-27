@@ -8,7 +8,7 @@
 //! One has somebody between one's hands for as long as that place on the belt is chosen in which their ticket lies
 //! (`Stack::locked`). Whoever takes anything else in the hand has put them in the bag, where it is dark.
 
-use super::hands::{Aim, BELT};
+use super::hands::{Aim, Box_, BELT};
 use super::handle::rest_on;
 use super::person::{Id, PLAYER};
 use super::space;
@@ -16,6 +16,7 @@ use super::stage::{Event, Stage};
 use crate::droid::{Berth, Change, Droid, Lump, Past, Seat, Wont};
 use crate::world::berths;
 use crate::world::chunk::Reader;
+use crate::world::props::Prop;
 use glam::Vec3;
 
 /// As far as one reaches with something in both hands, metres; and with a boot.
@@ -33,6 +34,8 @@ pub enum Onto {
     Fit(Id, Seat),
     /// a head, onto a body that lies there and has none: the number of the thing (`Thing::id`)
     Crown(u32),
+    /// onto a rack, in a house of one's own or where one works: it is with the goods there, town and lot
+    Hang(u16, u16),
 }
 impl Onto {
     /// What the key for it says.
@@ -43,6 +46,7 @@ impl Onto {
             Onto::Fit(_, Seat::Torso) => "Put it under the head",
             Onto::Fit(..) => "Fit it on",
             Onto::Crown(_) => "Put it on that body",
+            Onto::Hang(..) => "Hang it up",
         }
     }
 }
@@ -80,6 +84,15 @@ impl Stage {
         }
     }
 
+    /// Whose goods it would be with, hung up on that: in a house of one's own, or where one works. (On anybody else's rack one hangs
+    /// nothing up without a word: that is a sale, or a present, and there are pages for those.)
+    fn rack_for(&self, prop: &Prop, l: &Lump) -> Option<(u16, u16)> {
+        let at = self.soc.land.lot_at(prop.pos[0].floor() as i32, prop.pos[2].floor() as i32)?;
+        let me = self.soc.p(PLAYER);
+        let mine = self.soc.lots.get(&at).is_some_and(|f| f.owner == PLAYER) || me.home.is_some_and(|h| (h.town, h.lot) == at) || me.post.is_some_and(|h| (h.town, h.lot) == at);
+        (mine && l.limb.soul == 0 && berths::hangs(prop.kind).is_some_and(|s| s.kind() == l.seat().kind())).then_some(at)
+    }
+
     /// Where that would go which is in the hand, let go of just here. Nothing, if there is nowhere, or it is no piece of
     /// anybody; and in words why not, if it is plain what is meant and it will not go.
     pub fn onto(&self, a: &Aim) -> Option<Result<Onto, String>> {
@@ -92,6 +105,7 @@ impl Stage {
                 let free = (0..berths::sockets(prop.kind) as u8).filter(|i| there.iter().all(|(j, _)| i != j)).min_by(|a, b| far(a).total_cmp(&far(b)));
                 return Some(free.map(|i| Onto::In(prop.id, i)).ok_or_else(|| "There is somebody in it already.".into()));
             }
+            Aim::Prop { prop, dist, .. } if *dist < REACH && self.rack_for(prop, l).is_some() => return self.rack_for(prop, l).map(|(t, l)| Ok(Onto::Hang(t, l))),
             Aim::Thing { id, dist } if who != 0 && *dist < REACH => {
                 let body = self.things.iter().find(|t| t.id == *id)?.stack.lump.as_deref()?;
                 if body.seat() == Seat::Torso {
@@ -126,6 +140,16 @@ impl Stage {
             Onto::In(prop, i) => self.put_in(PLAYER, who, prop, Some(i)),
             Onto::Fit(id, s) => self.fit_part(PLAYER, id, s, slot),
             Onto::Crown(t) => self.crown(who, t),
+            Onto::Hang(t, l) => {
+                let s = self.me().bag.slots.get_mut(slot).and_then(|s| s.take())?;
+                match self.open_box(Box_::Lot(t, l)).add(s) {
+                    None => Ok(()),
+                    back => {
+                        self.me().bag.slots[slot] = back;
+                        Err("There is no room left for it here.".into())
+                    }
+                }
+            }
         };
         if let Err(why) = done {
             return Some(Err(why));
@@ -330,6 +354,28 @@ mod tests {
         assert!(matches!(st.hand_on(&body, 0.0), Some(Ok(Onto::Crown(_)))));
         assert!(st.things.is_empty() && st.in_hand(PLAYER).is_none() && count(&st, id) == all);
         assert!(st.soc.p(id).droid.as_ref().is_some_and(|d| d.whole() && d.go() == Go::Walk && d.berth == Berth::Free) && !st.bootable(&person(id, 0.0)) && st.takes_up(&person(id, 0.0)).is_none());
+    }
+
+    /// In a house of one's own an arm goes on a rack for arms, and is with the goods there; a leg does not go on it, and on somebody else's
+    /// rack nothing is hung up without a word.
+    #[test]
+    fn an_arm_is_hung_up_where_one_is_at_home() {
+        let (mut st, id) = stage(Class::Basic);
+        let all = count(&st, id);
+        let q = st.soc.land.towns.iter().enumerate().find_map(|(t, q)| q.lots.first().map(|l| (t as u16, l.x + l.w / 2, l.z + l.d / 2))).expect("a house");
+        let at = st.soc.land.lot_at(q.1, q.2).expect("somebody's");
+        let rack = Prop { id: 78, kind: p::ARM_RACK, pos: [q.1 as f32 + 0.5, 64.0, q.2 as f32 + 0.5], yaw: 0.0, culture: 2, tier: 2, seed: 1, fill: 1.0, owner: 0 };
+        let aim = Aim::Prop { prop: Box::new(rack.clone()), at: Vec3::from(rack.pos) + Vec3::Y, dist: 1.4 };
+        st.strip_part(PLAYER, id, Seat::ArmL, Some(0)).expect("off");
+        st.strip_part(PLAYER, id, Seat::LegL, Some(1)).expect("off");
+        assert!(!matches!(st.onto(&aim), Some(Ok(Onto::Hang(..)))), "it is not one's own");
+        st.open_box(Box_::Lot(at.0, at.1));
+        st.soc.lots.get_mut(&at).expect("opened").owner = PLAYER;
+        let had = st.open_box(Box_::Lot(at.0, at.1)).iter().filter(|s| s.lump.is_some()).count();
+        assert_eq!(st.hand_on(&aim, 0.0), Some(Ok(Onto::Hang(at.0, at.1))));
+        assert_eq!((st.open_box(Box_::Lot(at.0, at.1)).iter().filter(|s| s.lump.is_some()).count(), st.part_in_hand().is_none(), count(&st, id)), (had + 1, true, all - 1));
+        st.you.slot = 1;
+        assert!(!matches!(st.onto(&aim), Some(Ok(Onto::Hang(..)))), "a leg on a rack for arms");
     }
 
     /// The belt turns to whoever has just been taken up; choosing something else puts them in the bag, and choosing them brings
