@@ -66,7 +66,7 @@ macro_rules! rover {
 }
 
 /// Whoever is short of a name for it writes down what it does. These are the first ten.
-pub const FIRST: [Model; 8] = [
+pub const FIRST: [Model; 10] = [
     rover!("gutterbrush" "Gutterbrush" "Corporation Works" 1150.0 7.0 "Follows the kerb from the depot to the river and back again, and has done since before the kerb was there. It has asked where all the dirt comes from, and has been told."
         ["diligent" "steady" "daydreamer" "stubborn"] [Labourer Caretaker Servant] [METRO KURO SALT] Tracks false It
         Build { tall: 95.9, kilos: 74.0, mould: Some(&GUTTER_CAST), neck: 9.6 * 53.0 / GUTTER, } Paint { shell: 0xC6B048, second: 0xCFCEC8, trim: 0xB86A2C, joint: 0x7C8088, rubber: 0x232326, glow: 0xF8A838, }
@@ -107,6 +107,16 @@ pub const FIRST: [Model; 8] = [
         Build { tall: 76.3, kilos: 88.0, mould: Some(&DRAIN_CAST), neck: 2.3 * 53.0 / DRAIN, } Paint { shell: 0xC65F24, second: 0x5A625E, trim: 0xD8B038, joint: 0x9AA29E, rubber: 0x1E201E, glow: 0xDCFFD4, }
         Can { speed: 0.50, lift: 0.7, guard: 0.72, sight: 0.8, hearing: 1.7, hit: 1.3, } Mind { consc: 0.80, open: 0.46, extra: 0.16, agree: 0.52, neuro: 0.42, self_control: 0.78, bond: 0.66, novelty: 0.40, }
         drain drain_paint drain_face),
+    rover!("burro" "Burro" "Alforja Hermanos" 560.0 6.0 "Goes up over the pass with salt, and comes down with wool. It carries its own leading-rope, coiled, in case somebody should ever care to walk with it."
+        ["steady" "gentle" "stubborn" "reserved"] [Porter Courier Trader Herder] [DEEP SALT YUKI HEARTH GRAU] Paws true It
+        Build { tall: 158.0, kilos: 96.0, mould: Some(&BURRO_CAST), neck: 6.6, } Paint { shell: 0x7E6855, second: 0xD6C9AE, trim: 0x6E4228, joint: 0xBC9A56, rubber: 0x2A2420, glow: 0xF0A848, }
+        Can { speed: 0.92, lift: 3.2, deft: 0.08, hit: 1.6, guard: 0.18, hearing: 2.6, sight: 1.05, } Mind { consc: 0.82, open: 0.40, extra: 0.28, agree: 0.80, neuro: 0.22, self_control: 0.92, bond: 0.90, empathy: 0.74, aggro: 0.10, novelty: 0.20, passion: 0.36, }
+        burro burro_paint burro_face),
+    rover!("pathlight" "Lantern" "Society of Lamplighters" 480.0 5.0 "Walks people home. There is a ring on the post to hold on to, and it is worn thin on one side. It always goes back by itself, and it does not hurry."
+        ["kind" "steady" "night owl" "romantic"] [Guard Caretaker Porter Courier] [METRO KURO HEARTH YUKI] Wheels false It
+        Build { tall: 159.4, kilos: 54.0, mould: Some(&PATHL_CAST), neck: 2.0 * 53.0 / PATHL, } Paint { shell: 0x2C3E36, second: 0x6A9A86, trim: 0xC09A48, joint: 0x9AA0A0, rubber: 0x222422, glow: 0xFFA034, }
+        Can { speed: 0.80, lift: 0.12, guard: 0.30, sight: 1.3, } Mind { consc: 0.80, open: 0.66, extra: 0.52, agree: 0.88, neuro: 0.36, empathy: 0.92, bond: 0.80, passion: 0.72, novelty: 0.30, aggro: 0.06, }
+        light light_paint light_face),
 ];
 
 // ---------------------------------------------------------------- a bench of their own
@@ -403,6 +413,19 @@ pub fn cuff(k: &mut Kit, r: f32, high: f32, d: Dab) {
     let r = r.max(k.s.neck_r * 1.12);
     let c = Vec3::new(0.0, k.s.chin, 0.35 * k.k);
     k.lathe(c, Quat::IDENTITY, &[(high * 0.5, r * 0.90), (high * 0.28, r * 1.04), (-high * 0.28, r * 1.04), (-high * 0.5, r * 0.92)], 10, d, W::one(B::Head));
+}
+
+/// The lower end of a head that may come to its neck from behind as well as from above: a ball in a cup.
+pub fn gimbal(k: &mut Kit, r: f32, cup: Dab) {
+    let r = r.max(k.s.neck_r * 1.05);
+    let c = Vec3::new(0.0, k.s.chin - r * 0.10, 0.35 * k.k);
+    k.dome(c, Vec3::splat(r), Quat::IDENTITY, -0.96, 0.9, 4, 10, Dab::Rubber, W::one(B::Head));
+    k.lathe(c, Quat::IDENTITY, &[(r * 0.95, r * 1.12), (r * 0.42, r * 1.24), (r * 0.30, r * 1.12)], 10, cup, W::one(B::Head));
+}
+/// A strap from one place to another, flat against whatever faces `out`.
+#[allow(clippy::too_many_arguments)]
+pub fn strap(k: &mut Kit, a: Vec3, b: Vec3, out: Vec3, wide: f32, thick: f32, d: Dab, w: W) {
+    k.plate((a + b) * 0.5, Vec3::new(wide, a.distance(b), thick), facing(b - a, out), d, w);
 }
 
 /// What is under the plates of a machine, for whoever can see in: a rusty box of bars, a motor on its side, two batteries,
@@ -2391,7 +2414,7 @@ fn mutt_head(k: &mut Kit) {
     let o = Vec3::new(0.0, k.s.chin, 0.4 * u);
     let v = |x: f32, y: f32, z: f32| o + Vec3::new(x, y, z) * u;
     let d = |x: f32, y: f32, z: f32| Vec3::new(x, y, z) * u;
-    cuff(k, 1.9 * u, 1.0 * u, Dab::JointDark);
+    gimbal(k, 1.75 * u, Dab::JointDark);
     if shell::open(&k.l) {
         k.block(v(0.0, 5.4, 0.8), d(5.0, 4.6, 4.4), no, 0.5 * u, Dab::Black, h);
         k.cog(v(1.8, 5.6, 1.4), Vec3::X, 1.7 * u, 0.4 * u, 9, Dab::Joint, h);
@@ -2402,7 +2425,7 @@ fn mutt_head(k: &mut Kit) {
     let cut = |r: f32, y: f32, hw: f32, f: f32, b: f32, ch: f32| [r, o.y + y * u, hw * u, f * u, b * u, ch * u];
     set(k, Vec3::new(0.0, 0.0, o.z), no, |k| wall(k, SKULL, &[cut(0.0, 9.0, 2.6, 1.0, 2.6, 0.8), cut(1.4, 8.4, 3.6, 2.2, 3.6, 1.0), cut(4.0, 6.2, 4.0, 2.6, 4.0, 1.0), cut(6.6, 3.6, 3.7, 2.6, 3.6, 1.0), cut(8.9, 1.2, 2.6, 1.6, 2.6, 0.8)], [Some(Dab::ShellLight), Some(Dab::ShellDark)], h));
     let brow = [v(3.45, 8.75, -2.05), v(-3.45, 8.75, -2.05), v(-3.45, 5.0, -2.95), v(3.45, 5.0, -2.95)];
-    k.hull(v(0.0, 6.85, -2.3), rx(-13.5) * rx(90.0), &[[0.5, 3.75, 2.15, 0.0, 0.0], [-0.02, 3.75, 2.15, 0.0, 0.0]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.30, Dab::ShellDark, &|_| h);
+    k.hull(v(0.0, 6.85, -2.3), rx(13.5) * rx(90.0), &[[0.5, 3.75, 2.15, 0.0, 0.0], [-0.02, 3.75, 2.15, 0.0, 0.0]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.30, Dab::ShellDark, &|_| h);
     k.screen(brow.map(|p| p + d(0.0, 0.0, -0.10)), [0.0, 1.0], [0.0, 0.48]);
     for side in [-1.0f32, 1.0] {
         k.hull(v(side * 1.98, 8.95, -2.55), rz(side * 3.0) * rx(12.0), &[[0.36, 1.5, 0.5, 0.0, 0.3], [0.05, 1.9, 0.85, 0.0, 0.0], [-0.34, 1.85, 0.7, 0.0, 0.1]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.35, Dab::Shell, &|_| h);
@@ -3216,6 +3239,704 @@ fn drain_face(m: &Mask, st: &FaceState) -> Canvas {
     visage::wear(&mut c, m, st, m.age() > 1.4);
     if m.age() > 3.2 {
         visage::within(&mut c, m, &|x, y| 6.0 + 6.0 * (m.age() - 3.2) - (x - if m.seed % 2 == 0 { 40.0 } else { 12.0 }).hypot(y - 41.0) + 3.0 * m.h((x / 4.0) as i64, (y / 3.0) as i64) - 1.5);
+    }
+    c
+}
+
+// ---------------------------------------------------------------- 9 Burro
+// Everything on it is somebody else's. Two baskets, two cans, a roll of canvas over a pair of wooden crosses; and a long
+// face between two loops of wire, by which it hears the weather before anybody else does.
+static BURRO_CAST: Mould = Mould {
+    torso: &[[0.0, 2.6, 2.4, 2.4], [2.0, 4.0, 4.4, 3.6], [8.0, 4.7, 5.2, 4.0], [14.0, 4.6, 4.9, 4.0], [18.0, 4.0, 3.8, 3.8], [20.0, 2.8, 2.6, 2.8]],
+    arm: &[[0.0, 1.6, 1.8], [4.0, 1.4, 1.6], [9.5, 1.1, 1.2], [13.0, 0.9, 1.0], [20.0, 0.8, 0.9]],
+    leg: &[[0.0, 1.8, 2.4, 2.8, 3.5], [5.0, 1.6, 2.0, 2.4, 3.5], [12.5, 1.1, 1.3, 1.4, 3.5], [18.0, 0.9, 1.0, 1.1, 3.5], [26.0, 0.8, 0.8, 0.8, 3.5]],
+    head: [8.6, 11.0, 12.0], shoulder: 36.6, hip: 19.6, crotch: 18.0, knee: 12.4, ankle: 5.2, joint: 2.2, elbow: 9.8, wrist: 17.4, hand: 4.2, reach: 4.2, foot: [3.6, 3.0], neck: 2.2,
+};
+const BARREL: Skin = Skin { x: 0, y: 0, front: 11, side: 11, rows: 10 };
+const BASKET: Skin = Skin { x: 0, y: 10, front: 12, side: 10, rows: 10 };
+const ROLL: Skin = Skin { x: 68, y: 25, front: 5, side: 5, rows: 14 };
+const JERRY: Skin = Skin { x: 88, y: 25, front: 6, side: 4, rows: 10 };
+const RUG: (i32, i32, i32, i32) = (108, 25, 20, 14);
+
+fn burro(k: &mut Kit) {
+    match k.seat { Seat::Head => burro_head(k), Seat::Torso => burro_body(k), _ => burro_leg(k) }
+}
+fn burro_body(k: &mut Kit) {
+    let u = k.k;
+    let (y0, no) = (k.s.shoulder - 36.6 * u, Quat::IDENTITY);
+    let v = |x: f32, y: f32, z: f32| Vec3::new(x * u, y0 + y * u, z * u);
+    let d = |x: f32, y: f32, z: f32| Vec3::new(x, y, z) * u;
+    let on = W::one(B::Spine);
+    if shell::open(&k.l) {
+        guts(k, v(0.0, 27.4, -0.4), Vec3::new(5.8, 11.0, 5.4) * u, on);
+    }
+    // ---- the barrel of it. (Up, when it is at work, is out of its back)
+    wall(k, BARREL, &cuts(u, [[0.0, 37.0, 2.2, 2.0, 2.0, 0.7], [0.9, 36.2, 3.5, 3.4, 3.0, 1.2], [2.6, 33.6, 4.3, 4.6, 3.7, 1.5], [5.0, 28.0, 4.7, 5.1, 3.8, 1.6], [7.6, 21.8, 4.3, 4.2, 3.8, 1.5], [9.0, 18.6, 3.5, 3.0, 3.4, 1.2], [9.9, 17.6, 2.2, 1.8, 2.2, 0.7]]).map(|mut c| { c[1] += y0; c }), [Some(Dab::ShellLight), Some(Dab::ShellDark)], on);
+    for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
+        let (a, l) = (k.s.arm_at(side), k.s.leg_at(side));
+        if k.bare[1 + i] { k.socket(Vec3::new(side * 3.9 * u, a.joint, 0.0), Vec3::X * side, 1.0 * u, on); }
+        if k.bare[3 + i] { k.socket(Vec3::new(side * 3.7 * u, l.hip, 0.0), Vec3::X * side, 1.0 * u, on); }
+    }
+    // a blanket under the load, that somebody wove
+    let turn = [(-78.0f32, 4.55f32, -0.4f32, 3.6f32), (-38.0, 3.6, 3.1, 3.4), (0.0, 0.0, 4.35, 4.6), (38.0, -3.6, 3.1, 3.4), (78.0, -4.55, -0.4, 3.6)];
+    for (i, (g, x, z, wide)) in turn.into_iter().enumerate() {
+        let q = ry(-g);
+        let at = (RUG.0 + 4 * i as i32, RUG.1, 4, RUG.3);
+        board(k, v(x, 27.6, z) + q * d(0.0, 0.0, 0.25), q * Vec3::NEG_X * -1.0, Vec3::Y, Vec2::new(wide, 11.4) * u, 0.24 * u, at, Dab::Trim, on);
+    }
+    // ---- the saddle: two crosses of ash, a rail along either side, and a girth
+    for y in [31.6f32, 23.8] {
+        for side in [-1.0f32, 1.0] { k.block(v(side * 0.55, y, 5.6), d(0.95, 0.8, 6.4), ry(side * 33.0), 0.18 * u, Dab::Own, on); }
+        k.bolt(v(0.0, y + 0.45, 6.4), Vec3::Y, 0.34 * u, Dab::Joint, on);
+    }
+    for side in [-1.0f32, 1.0] { k.rod(v(side * 2.5, 32.4, 3.9), v(side * 2.5, 23.0, 3.9), 0.46 * u, Dab::Own, on); }
+    for y in [30.6f32, 24.6] {
+        let p: Vec<Vec3> = (0..=8).map(|i| { let g = (i as f32 / 8.0 - 0.5) * 3.3; v(g.sin() * 5.0, y, -g.cos() * 5.4 + 0.2) }).collect();
+        for w in p.windows(2) { k.plate((w[0] + w[1]) * 0.5, Vec3::new(0.16 * u, 0.95 * u, w[0].distance(w[1]) * 1.06), Quat::from_rotation_arc(Vec3::Z, (w[1] - w[0]).normalize_or(Vec3::Z)), Dab::Trim, on); }
+    }
+    // ---- a basket at either side, with a lid and two straps
+    for side in [-1.0f32, 1.0] {
+        if !there(k, 10 + side as i64, 0.35) { continue }
+        set(k, v(side * 6.9, 27.7, -0.6), rx(90.0) * ry(0.0), |k| {
+            // (stood on its own feet, as it was packed: up is up)
+            let (x0, tilt) = (0.0, rz(-side * 3.0));
+            set(k, d(x0, 0.0, 0.0), tilt, |k| {
+                wall(k, BASKET, &cuts(u, [[0.0, 3.6, 1.7, 4.4, 4.4, 0.4], [0.9, 3.2, 1.95, 4.8, 4.8, 0.5], [8.6, -4.0, 1.65, 4.2, 4.2, 0.5], [9.9, -4.4, 1.4, 3.8, 3.8, 0.4]]), [Some(Dab::Own), Some(Dab::Trim)], on);
+                k.block(d(0.0, 3.75, 0.0), d(4.3, 0.5, 10.0), no, 0.18 * u, Dab::Trim, on);
+                for z in [-2.4f32, 2.4] {
+                    k.plate(d(side * 1.02, 1.0, z) + d(side * 0.98, 0.0, 0.0), d(0.16, 6.4, 0.8), rz(side * 2.4), Dab::Trim, on);
+                    k.plate(d(0.0, 4.06, z), d(4.0, 0.16, 0.8), no, Dab::Trim, on);
+                    k.block(d(side * 2.14, 1.6, z), d(0.24, 0.9, 1.1), rz(side * 2.4), 0.06 * u, Dab::Glass, on);
+                }
+            });
+        });
+    }
+    // ---- the canvas, rolled, across the two crosses, and strapped to them
+    set(k, v(0.0, 27.7, 7.3), rz(90.0), |k| {
+        spun(k, Vec3::ZERO, no, ROLL, &[(6.4 * u, 0.5 * u), (6.35 * u, 1.85 * u), (6.1 * u, 2.0 * u), (-6.1 * u, 2.05 * u), (-6.35 * u, 1.85 * u), (-6.4 * u, 0.5 * u)], 10, on);
+        for y in [-3.4f32, 3.4] { k.hub(d(0.0, y, 0.0), Vec3::Y, 2.16 * u, 0.7 * u, 10, Dab::Trim, Dab::Trim, on); k.block(d(-2.2, y, 0.3), d(0.24, 1.0, 1.0), no, 0.06 * u, Dab::Glass, on); }
+    });
+    // ---- water, in two cans, behind; and a mug, that is the only thing on it that is its own
+    for (i, x) in [-2.05f32, 2.05].into_iter().enumerate() {
+        if !there(k, 14 + i as i64, 0.6) { continue }
+        set(k, v(x, 20.4, 3.6), rx(90.0), |k| {
+            wall(k, JERRY, &cuts(u, [[0.0, 6.4, 1.4, 0.7, 0.7, 0.3], [0.8, 6.0, 1.85, 1.0, 1.0, 0.35], [9.0, 0.6, 1.85, 1.0, 1.0, 0.35], [9.9, 0.2, 1.6, 0.8, 0.8, 0.3]]), [Some(Dab::Second), Some(Dab::SecondDark)], on);
+            for z in [-0.4f32, 0.4] { k.hose(&[d(-1.1, 6.2, z), d(-0.9, 7.0, z), d(0.6, 7.0, z), d(0.8, 6.2, z)], 0.16 * u, Dab::JointDark, &|_| on); }
+            k.hub(d(1.35, 6.6, 0.0), Vec3::new(0.35, 1.0, 0.0), 0.5 * u, 0.7 * u, 8, Dab::JointDark, Dab::Joint, on);
+        });
+    }
+    if there(k, 17, 0.9) {
+        let c = v(-4.6, 21.0, 1.7);
+        k.rod(c + d(0.0, 0.0, 1.4), c + d(0.0, 0.0, 0.5), 0.10 * u, Dab::Joint, on);
+        k.lathe(c, rx(68.0), &[(0.9 * u, 0.80 * u), (0.8 * u, 0.86 * u), (-0.8 * u, 0.70 * u)], 8, Dab::Second, on);
+        hoop(k, c + d(-0.95, 0.0, 0.0), Vec3::Y, 0.52 * u, 0.16 * u, 0.2 * u, 8, Dab::Second, on);
+    }
+    // ---- a tail of rope
+    let p = [v(0.0, 18.4, 2.6), v(0.2, 16.2, 3.6), v(0.4, 14.6, 2.0), v(0.3, 14.2, -1.6), v(0.6, 14.0, -4.4)];
+    k.hose(&p, 0.34 * u, Dab::Own, &|_| on);
+    k.lathe(p[4] + d(0.0, 0.0, 0.2), rx(90.0), &[(0.6 * u, 0.45 * u), (0.3 * u, 0.7 * u), (-1.6 * u, 0.9 * u), (-2.0 * u, 0.5 * u)], 7, Dab::Own, on);
+    // ---- the neck: canvas in folds, a collar stuffed with straw, a bell; and a mane that is a brush
+    let (low, high) = (36.0 * u + y0, k.s.chin);
+    let w = nape(B::Chest, low - 0.6 * u, low + 3.4 * u);
+    let top = Vec3::new(0.0, high + 0.3 * u, 0.5 * u);
+    let base = v(0.0, 35.6, 0.4);
+    k.bellows(top, base, 2.0 * u, 0.26 * u, 7, &|t| w(top.y + (base.y - top.y) * t));
+    let n = 7;
+    for i in 0..n {
+        let t = (i as f32 + 0.5) / n as f32;
+        let c = base.lerp(top, t) + d(0.0, 0.0, 2.3);
+        k.wedge(c, d(0.75, (top.y - base.y) / u / n as f32 * 0.92, 1.9 - 0.4 * t), no, Vec2::new(1.0, 1.0), if i % 2 == 0 { Dab::Black } else { Dab::Rubber }, w(c.y));
+    }
+    let c = v(0.0, 37.2, 0.3);
+    let q = rx(-14.0);
+    for i in 0..12 {
+        let g = (i as f32 + 0.5) / 12.0 * TAU;
+        let r = 3.05 + 0.55 * g.cos().max(0.0) * 0.4;
+        k.block(c + q * d(g.sin() * r, 0.0, -g.cos() * r), d(1.75, 1.5, 1.45), q * Quat::from_rotation_y(-g), 0.42 * u, Dab::Trim, w(c.y));
+    }
+    let b = c + q * d(0.0, -0.4, -4.3);
+    k.block(b + d(0.0, 0.5, 0.2), d(0.5, 0.9, 0.4), no, 0.08 * u, Dab::Black, w(c.y));
+    // (it hangs down out of its chest when it is at work, and so it is drawn hanging forward)
+    k.lathe(b + d(0.0, 0.1, -0.5), rx(90.0), &[(0.6 * u, 0.35 * u), (0.4 * u, 0.7 * u), (-0.5 * u, 0.85 * u), (-1.0 * u, 1.2 * u)], 8, Dab::Glass, w(c.y));
+    k.ball(b + d(0.0, 0.1, -1.6), Vec3::splat(0.32 * u), Dab::JointDark, w(c.y));
+    // its own leading-rope, coiled, on a hook where anybody could reach it
+    for i in 0..3 {
+        let c = v(4.9 + 0.25 * i as f32, 34.6, 2.4 - 0.15 * i as f32);
+        wire(k, &(0..11).map(|j| { let g = j as f32 / 11.0 * TAU; c + d(0.12 * g.sin(), g.sin() * 1.1, g.cos() * 1.75) }).collect::<Vec<_>>(), 0.20 * u, true, Dab::Second, &|_| on);
+    }
+    k.hub(v(4.8, 34.6, 4.1), Vec3::X, 0.3 * u, 1.4 * u, 6, Dab::Joint, Dab::Joint, on);
+    scruff(k, 1.4 * u);
+}
+
+/// A leg, before or behind: brown tube, brass where it bends, a leather boot, and iron at the end of it.
+fn burro_leg(k: &mut Kit) {
+    let (u, side, no) = (k.k, k.side(), Quat::IDENTITY);
+    let d = |x: f32, y: f32, z: f32| Vec3::new(x, y, z) * u;
+    let hoof = |k: &mut Kit, c: Vec3, w: W| {
+        k.hull(c, no, &[[2.3, 0.85, 0.95, 0.0, 0.1], [0.55, 1.25, 1.45, 0.0, -0.15]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.40, Dab::Black, &|_| w);
+        k.hull(c, no, &[[0.55, 1.35, 1.55, 0.0, -0.15], [0.0, 1.35, 1.55, 0.0, -0.15]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.40, Dab::Bone, &|_| w);
+        k.hull(c, no, &[[3.1, 0.95, 1.05, 0.0, 0.1], [2.8, 1.15, 1.25, 0.0, 0.1], [2.2, 1.05, 1.15, 0.0, 0.1]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.40, Dab::Trim, &|_| w);
+    };
+    if k.seat.arm() {
+        let a = k.arm();
+        let [_, up, fo, ha, ..] = a.upper;
+        k.lathe(a.shoulder, rz(-90.0 * side), &[(0.9 * u, 1.3 * u), (0.6 * u, 2.0 * u), (-0.8 * u, 2.1 * u)], 10, Dab::Shell, W::one(up));
+        k.bolt(a.shoulder + d(side * 0.95, 0.0, 0.0), Vec3::X * side, 0.55 * u, Dab::Glass, W::one(up));
+        let long = a.shoulder.y - a.elbow.y;
+        k.hull(a.elbow, no, &[[long * 0.92 / u, 1.15, 1.6, 0.0, 0.0], [long * 0.5 / u, 1.15, 1.35, 0.0, 0.0], [0.5, 0.8, 0.95, 0.0, 0.0]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.42, Dab::Shell, &|_| W::one(up));
+        k.knuckle(a.elbow, Vec3::X, 1.05 * u, 2.2 * u, W::one(fo));
+        let fore = a.elbow.y - a.wrist.y;
+        k.cone(a.elbow - d(0.0, 0.6, 0.0), a.wrist, 0.66 * u, 0.56 * u, 8, Dab::Shell, Dab::Shell, W::one(fo));
+        k.piston(a.elbow + d(0.0, -0.4, 1.0), a.wrist + d(0.0, 0.3, 0.75), 0.26 * u, W::one(fo), W::one(fo));
+        k.lathe(a.wrist, no, &[(fore * 0.46, 0.80 * u), (fore * 0.40, 1.0 * u), (fore * 0.10, 0.95 * u), (0.2 * u, 0.80 * u)], 8, Dab::Trim, W::one(fo));
+        for t in [0.34f32, 0.18] { k.collar(a.wrist + Vec3::Y * fore * t, Vec3::Y, 1.08 * u, 0.3 * u, Dab::Glass, W::one(fo)); }
+        k.hub(a.wrist, Vec3::X, 0.80 * u, 1.7 * u, 8, Dab::JointDark, Dab::Glass, W::one(ha));
+        k.cone(a.wrist, a.wrist - Vec3::Y * (a.hand - 2.6 * u), 0.62 * u, 0.80 * u, 8, Dab::Shell, Dab::Shell, W::one(ha));
+        hoof(k, a.wrist - Vec3::Y * a.hand, W::one(ha));
+    } else {
+        let l = k.leg();
+        let [th, sh, ft, _] = l.bones;
+        let at = |r: f32, p: Vec3| Vec3::new(k.s.leg(side, r).cx, p.y, 0.0);
+        let (hip, knee, hock) = (at(1.0, l.hip), at(12.5, l.knee), at(24.0, l.ankle));
+        let sole = Vec3::new(k.s.leg(side, 26.0).cx, l.sole, 0.0);
+        k.lathe(hip + d(side * 0.3, 0.0, 0.0), rz(-90.0 * side), &[(0.9 * u, 1.5 * u), (0.6 * u, 2.3 * u), (-0.8 * u, 2.4 * u)], 10, Dab::Shell, W::one(th));
+        k.bolt(hip + d(side * 1.25, 0.0, 0.0), Vec3::X * side, 0.55 * u, Dab::Glass, W::one(th));
+        let long = hip.y - knee.y;
+        k.hull(knee, no, &[[long * 0.90 / u, 1.15, 1.9, 0.0, 0.2], [long * 0.55 / u, 1.2, 1.7, 0.0, 0.1], [0.5, 0.85, 1.0, 0.0, 0.0]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.42, Dab::Shell, &|_| W::one(th));
+        k.knuckle(knee, Vec3::X, 1.0 * u, 2.2 * u, W::one(sh));
+        k.cone(knee - d(0.0, 0.6, 0.0), hock, 0.74 * u, 0.60 * u, 8, Dab::Shell, Dab::Shell, W::one(sh));
+        k.piston(knee + d(0.0, -0.4, 1.1), hock + d(0.0, 0.3, 0.95), 0.26 * u, W::one(sh), W::one(sh));
+        k.hub(hock, Vec3::X, 0.92 * u, 1.7 * u, 8, Dab::JointDark, Dab::Glass, W::one(ft));
+        let post = hock.y - l.sole;
+        k.lathe(sole, no, &[(post * 0.92, 0.70 * u), (post * 0.84, 0.95 * u), (post * 0.60, 0.92 * u), (post * 0.52, 0.72 * u)], 8, Dab::Trim, W::one(ft));
+        hoof(k, sole, W::one(ft));
+    }
+}
+
+/// A long face, two loops of wire on porcelain, and a dial between the eyes where some of them have a star.
+fn burro_head(k: &mut Kit) {
+    let u = unit(k, 11.0);
+    let (h, no) = (W::one(B::Head), Quat::IDENTITY);
+    let o = Vec3::new(0.0, k.s.chin, 0.5 * u);
+    let v = |x: f32, y: f32, z: f32| o + Vec3::new(x, y, z) * u;
+    let d = |x: f32, y: f32, z: f32| Vec3::new(x, y, z) * u;
+    gimbal(k, 1.7 * u, Dab::Trim);
+    if shell::open(&k.l) {
+        k.block(v(0.0, 6.0, 0.3), d(5.2, 5.0, 4.2), no, 0.5 * u, Dab::Black, h);
+        for (i, x) in [-1.4f32, 0.3, 1.5].into_iter().enumerate() {
+            k.hub(v(x, 5.6 + 0.7 * i as f32, 1.8), Vec3::Y, 0.55 * u, 2.2 * u, 8, Dab::Glow, Dab::Joint, h);
+            k.cable(&[v(x, 8.0, -0.4), v(x * 1.5, 7.4, 2.2), v(x * 0.8, 4.4, 2.9), v(x * 0.4, 1.6, 1.4)], 0.18 * u, i, &|_| h);
+        }
+    }
+    // the back of the skull, round; then all of the front of it one long slope, and a pale nose at the end of that
+    let cut = |r: f32, y: f32, hw: f32, f: f32, b: f32, ch: f32| [r, o.y + y * u, hw * u, f * u, b * u, ch * u];
+    set(k, Vec3::new(0.0, 0.0, o.z), no, |k| wall(k, SKULL9, &[cut(0.0, 10.6, 2.6, 0.6, 2.2, 0.8), cut(1.2, 9.9, 3.5, 1.6, 3.2, 1.1), cut(4.2, 7.0, 3.8, 2.4, 3.6, 1.2), cut(7.0, 3.8, 3.3, 2.4, 3.2, 1.1), cut(8.9, 1.6, 2.2, 1.4, 2.4, 0.8)], [Some(Dab::ShellLight), Some(Dab::ShellDark)], h));
+    let face = [v(3.7, 10.1, -1.75), v(-3.7, 10.1, -1.75), v(-3.15, 4.6, -3.7), v(3.15, 4.6, -3.7)];
+    k.hull(v(0.0, 7.35, -2.55), rx(19.5) * rx(90.0), &[[0.7, 3.7, 3.0, 0.0, 0.0], [-0.02, 3.75, 3.0, 0.0, 0.0]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.30, Dab::Shell, &|_| h);
+    k.screen(face.map(|p| p + d(0.0, 0.05, -0.14)), [0.0, 1.0], [0.0, 0.62]);
+    k.hull(v(0.0, 4.4, -2.4), rx(-118.0), &[[6.2, 1.95, 1.85, 0.0, 0.0], [3.4, 2.05, 1.75, 0.0, 0.0], [0.0, 2.75, 2.0, 0.0, 0.0]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.36, Dab::Shell, &|_| h);
+    let q = rx(-14.0);
+    let nose = v(0.0, 1.75, -8.0);
+    k.hull(nose, q * rx(-90.0), &[[1.45, 2.05, 1.65, 0.0, 0.0], [0.9, 2.45, 2.0, 0.0, 0.0], [-1.2, 2.35, 1.95, 0.0, 0.0]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.38, Dab::Second, &|_| h);
+    let p = |x: f32, y: f32| nose + q * d(x, y, -1.50);
+    k.screen([p(2.1, 1.7), p(-2.1, 1.7), p(-2.1, -1.7), p(2.1, -1.7)], [0.10, 0.90], [0.64, 1.0]);
+    // the harness: a band round the nose, one up each cheek, one over the brow, and rings for a rope to go through
+    let (nq, nc) = (rx(-28.0), v(0.0, 3.35, -5.3));
+    for side in [-1.0f32, 1.0] {
+        strap(k, nc + nq * d(side * 2.42, -1.95, 0.0), nc + nq * d(side * 2.42, 1.95, 0.0), Vec3::X * side, 0.8 * u, 0.22 * u, Dab::Trim, h);
+        strap(k, nc + nq * d(-2.45, side * 1.98, 0.0), nc + nq * d(2.45, side * 1.98, 0.0), nq * Vec3::Y * side, 0.8 * u, 0.22 * u, Dab::Trim, h);
+        let (p, q) = (nc + d(side * 2.5, 0.3, 0.3), v(side * 3.95, 6.6, 0.4));
+        strap(k, p, q, Vec3::new(side, 0.0, -0.25), 0.8 * u, 0.22 * u, Dab::Trim, h);
+        strap(k, q, v(side * 3.62, 9.7, 0.7), Vec3::X * side, 0.7 * u, 0.22 * u, Dab::Trim, h);
+        for c in [p, q] { k.hub(c, Vec3::X, 0.72 * u, 0.34 * u, 8, Dab::Glass, Dab::Glass, h); }
+        hoop(k, nc + d(side * 2.75, -1.3, 0.2), Vec3::X, 0.72 * u, 0.18 * u, 0.22 * u, 8, Dab::Glass, h);
+        // the ears
+        k.lathe(v(side * 2.35, 10.2, 0.6), rz(-side * 14.0), &[(1.3 * u, 0.42 * u), (1.1 * u, 0.62 * u), (0.8 * u, 0.42 * u), (0.6 * u, 0.70 * u), (0.0, 0.85 * u)], 8, Dab::Second, h);
+        let ear = [if side > 0.0 { B::LockR1 } else { B::LockL1 }, B::Head];
+        let base = v(side * 2.65, 11.4, 0.6);
+        let lean = rz(-side * if side > 0.0 { 13.0 } else { 24.0 }) * rx(if side > 0.0 { 6.0 } else { 16.0 });
+        let long = 8.6;
+        let loop_ = |g: f32| { let (s, c) = (g.sin(), g.cos()); base + lean * d(s * 1.35 * (1.0 - 0.35 * c) * (0.6 + 0.4 * (1.0 - c)), (1.0 - c) * 0.5 * long, -0.35 * s.abs()) };
+        // (they give a little, as hair does, but they are wire)
+        let sway = |p: Vec3| W::mix(ear[1], ear[0], 0.34 * ((p.y - base.y) / (long * u)).clamp(0.0, 1.0));
+        let pts: Vec<Vec3> = (0..18).map(|i| loop_(i as f32 / 18.0 * TAU)).collect();
+        for i in 0..18 { let (a, b) = (pts[i], pts[(i + 1) % 18]); wire(k, &[a, b], 0.20 * u, false, Dab::Joint, &|t| sway(a.lerp(b, t))); }
+        for t in [0.22f32, 0.40, 0.58, 0.76] {
+            if !there(k, 40 + (t * 10.0) as i64 + if side > 0.0 { 10 } else { 0 }, 0.9) { continue }
+            let g = (1.0 - 2.0 * t).acos();
+            let (a, b) = (loop_(g), loop_(TAU - g));
+            wire(k, &[a, b], 0.09 * u, false, Dab::JointDark, &|t| sway(a.lerp(b, t)));
+        }
+        wire(k, &[base, loop_(TAU * 0.5)], 0.11 * u, false, Dab::JointDark, &|t| W::mix(ear[1], ear[0], 0.34 * t));
+    }
+    // a forelock, of the same brush as the mane
+    for i in 0..3 { k.wedge(v(-0.9 + 0.9 * i as f32, 10.6, -1.5 - 0.15 * (i % 2) as f32), d(0.8, 1.9 - 0.4 * (i % 2) as f32, 0.7), rx(-24.0) * rz(-8.0 + 8.0 * i as f32), Vec2::new(0.6, 0.6), if i == 1 { Dab::Rubber } else { Dab::Black }, h); }
+}
+const SKULL9: Skin = Skin { x: 0, y: 46, front: 12, side: 12, rows: 9 };
+
+fn burro_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
+    let t = q.t;
+    let ink = |h: u32, s: Stuff| Ink::new(Rgb::hex(h), s);
+    let n = |x: i32, y: i32, k: i64| hash01(q.seed ^ 0xB0A5, &[x as i64, y as i64, k]);
+    match seat {
+        Seat::Head => {
+            plot(c, q, SKULL9, 0.3, &|o| Some(Ink::new(t.shell, Stuff::Enamel).seam((o.y - 4.2).abs() + 0.4)));
+            q.dabs(c, seat, Stuff::Enamel, t.trim);
+        }
+        Seat::Torso => {
+            plot(c, q, BARREL, 0.4, &|o| {
+                // brown above, pale below, as they are; and a cross along the back, as they have
+                let i = if o.face == 0 { Ink::new(t.second, Stuff::Enamel) } else if o.face == 2 && o.x.abs() < 0.8 || o.face != 0 && (1.6..2.6).contains(&o.y) { Ink::new(t.shell.scale(0.55), Stuff::Enamel) } else { Ink::new(t.shell, Stuff::Enamel) };
+                Some(i.seam((o.y - 5.0).abs() + 0.4))
+            });
+            // wicker: over one and under the next
+            plot(c, q, BASKET, 0.5, &|o| {
+                let (a, b) = (o.gx.div_euclid(3), o.py.div_euclid(2));
+                let up = if (a + b) % 2 == 0 { 0.7 } else { -0.9 } + if o.gx.rem_euclid(3) == 2 { -1.0 } else { 0.0 } + (n(a, b, 1) - 0.5) * 1.2;
+                let i = ink(0xB08A52, Stuff::Cloth).lit(up);
+                Some(if (3.6..4.6).contains(&o.y) { Ink { c: Rgb::hex(0x7E4A2E), ..i } } else { i })
+            });
+            // canvas; its ends show how often it has been rolled up
+            plot(c, q, ROLL, 0.4, &|o| {
+                let end = o.y < 1.3 || o.y > 12.7;
+                let i = ink(0x5E6A42, Stuff::Cloth);
+                Some(if end { i.lit(if o.py % 2 == 0 { -1.4 } else { 0.4 }) } else if o.gx == 9 { i.lit(-1.6) } else { i.lit((n(o.gx / 2, o.py / 5, 2) - 0.5) * 1.2) })
+            });
+            plot(c, q, JERRY, 0.6, &|o| {
+                // pressed with a cross, so that it can bulge; and what is in it, in white
+                let i = ink(0x33597E, Stuff::Enamel);
+                if o.face % 2 == 0 && o.says("H2O", 0.0, 6.2) { return Some(ink(0xE4E0D4, Stuff::Enamel)) }
+                let x = (o.x.abs() * 1.2 - (o.y - 4.0).abs() * 0.9).abs();
+                Some(if o.face % 2 == 0 && x < 0.34 && (2.0..6.0).contains(&o.y) { i.lit(-1.5) } else { i }.seam((o.y - 0.8).abs() + 0.4))
+            });
+            scene(c, q, RUG, 0.4, &|x, y| {
+                let bar = [0xA83E2A, 0xA83E2A, 0xD0A24A, 0x3E2E28, 0xD8C8A0, 0x3E2E28, 0xD0A24A, 0xA83E2A][(y.div_euclid(2) % 8) as usize];
+                let i = ink(bar, Stuff::Cloth);
+                Some(if y.div_euclid(2) % 8 == 4 && (x / 2) % 3 == 1 { ink(0x2E5A62, Stuff::Cloth) } else { i.lit(if x % 2 == 0 { 0.3 } else { -0.3 }) })
+            });
+            q.dabs(c, seat, Stuff::Enamel, Rgb::hex(0xB09060));
+        }
+        _ => q.dabs(c, seat, Stuff::Enamel, Rgb::hex(0xB09060)),
+    }
+    // (straps are leather, wherever they are)
+    let (x, y) = bank(seat);
+    swatch(c, q, (x + 40, y), Ink::new(t.trim, Stuff::Cloth));
+    // (and there is nothing about it that is made of glass; it has brass instead)
+    swatch(c, q, (x + 32, y + 8), Ink::new(Rgb::hex(0xC29A48), Stuff::Metal));
+}
+
+/// Two dark eyes in pale rings, with lids that are never quite up. It is not asleep; it is waiting until one has finished.
+fn burro_face(m: &Mask, st: &FaceState) -> Canvas {
+    let mut c = Canvas::new(FACE, FACE);
+    let d = mood(m, st);
+    let t = m.tints();
+    visage::ground(&mut c, m, t.shell, 0.022);
+    let pale = t.second;
+    // ---- down the front of it, and round the eyes, it is the colour of oatmeal
+    all(|x, y, fx, fy| {
+        if y >= 32 { c.set(x, y, pale.scale(1.02 - 0.16 * ((fx - 26.0).abs() / 26.0).powi(3) - if y == 32 { 0.12 } else { 0.0 })); return }
+        for s in [-1.0f32, 1.0] {
+            let e = visage::oval(fx - 26.0 - s * 15.2, fy - 17.6, 11.4, 11.8, 2.2);
+            if e < 1.0 { c.set(x, y, if e > 0.88 && (x + y) % 2 == 0 { pale.lerp(t.shell, 0.5) } else { pale }) }
+        }
+    });
+    let glow = t.glow;
+    for i in 0..2 {
+        let out = if i == 0 { -1.0f32 } else { 1.0 };
+        let home = 26.0 + out * 15.2;
+        let (cx, cy) = (home + d.gaze[0] * 2.4, 17.6 - d.gaze[1] * 2.2);
+        // (as far open as it cares to have them)
+        let lid = if m.on { (d.lid[i] * 0.70 + if d.lid[i] > 1.02 { 0.42 } else { 0.0 }).min(1.15) } else { 0.10 };
+        for y in 5..31 {
+            for x in (home - 10.0) as i32..(home + 10.0) as i32 {
+                let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+                let e = visage::oval(fx - home, fy - 17.6, 8.6, 9.6, 2.2);
+                if e > 1.0 { continue }
+                let u = (fx - home) / 8.6;
+                let inn = -u * out;
+                let top = 8.0 + 18.6 * (1.0 - lid) + 1.8 * u * u + d.slant * inn * 4.6 - d.brow * 1.6;
+                let low = 27.4 - d.squint * 6.5 - if d.merry { 9.0 - 8.0 * u * u } else { d.smile.max(0.0) * 2.6 };
+                let top = if d.merry { 15.0 + 4.0 * u * u } else { top };
+                if fy < top || fy > low {
+                    let k = top - fy;
+                    let col = t.shell.scale(0.92);
+                    // the crease in the lid, and at the edge of it the lashes, which are bristle
+                    c.set(x, y, if fy > low { pale.scale(0.88) } else if k < 1.3 { Rgb::hex(0x1E1814) } else if (3.6..4.8).contains(&k) { col.scale(0.74) } else { col });
+                    continue;
+                }
+                let p = (fx - cx).hypot((fy - cy) * 0.94);
+                let slot = visage::oval(fx - cx, fy - cy, 3.6 + 1.6 * d.pupil, 1.5 + 1.2 * d.pupil, 2.6);
+                // brown, and very deep; what light there is in it lies along the bottom
+                let v = ((fy - 9.0) / 18.0).clamp(0.0, 1.0);
+                let mut col = Rgb::hex(0x2A170E).lerp(Rgb::hex(0x6E3E1C), v * v * 0.9);
+                let mut live = false;
+                if m.on && (5.0..7.4).contains(&p) && fy > cy { col = glow.scale((0.30 + 0.70 * d.power) * (0.70 + 0.05 * p)); live = true }
+                if slot < 1.0 { col = Rgb::hex(0x0C0806); live = false }
+                if m.on && (fx - cx + 2.8).hypot(fy - cy + 3.2) < 1.7 { col = Rgb::hex(0xFFF6E4); live = true }
+                if m.on && (fx - cx - 2.6).hypot(fy - cy - 3.4) < 0.9 { col = Rgb::hex(0xF0D8B0) }
+                if e > 0.90 { col = col.scale(0.55); live = false }
+                if live { lit(&mut c, x, y, col) } else { c.set(x, y, col) }
+            }
+        }
+        // lashes, past the edge of it
+        if !d.merry && lid > 0.05 {
+            let y = (8.0 + 18.6 * (1.0 - lid) + 1.8 - d.slant * 4.0 * 1.0 - d.brow * 1.6).round() as i32;
+            for j in 0..3 { let x = (home + out * (8.4 + j as f32)).floor() as i32; c.set(x, y + j / 2, Rgb::hex(0x1E1814)); }
+        }
+    }
+    // ---- the dial: a wheel of figures behind glass, lit, and it is always tuned to something
+    let (dx, dy, dr) = (26.0f32, 7.6f32, 5.8f32);
+    let tone = (0.5 + d.smile * 0.36 - d.slant.max(0.0) * 0.3).clamp(0.06, 0.94);
+    all(|x, y, fx, fy| {
+        let r = (fx - dx).hypot(fy - dy) / dr;
+        if r > 1.0 { return }
+        let a = ((fx - dx).atan2(dy - fy) / TAU + 0.5).rem_euclid(1.0);
+        if r > 0.80 { c.set(x, y, t.joint.scale(if fy < dy { 1.0 } else { 0.62 })); return }
+        let hand = (a - (0.14 + 0.72 * tone)).abs() * r * 5.8 < 0.17;
+        let tick = r > 0.52 && ((a * 16.0) as i32) % 2 == 0;
+        let col = if hand { Rgb::hex(0x5A1E10) } else if tick { Rgb::hex(0x7A4A1C) } else { glow.mix(Rgb::hex(0xFFE8B0), 0.55) };
+        if d.power > 0.0 { lit(&mut c, x, y, col.scale(0.30 + 0.70 * d.power)) } else { c.set(x, y, Rgb::hex(if hand || tick { 0x3A342C } else { 0x8A8472 })) }
+    });
+    // ---- the end of its nose
+    for s in [-1.0f32, 1.0] {
+        let flare = 1.0 + 0.35 * d.slant.max(0.0) + 0.25 * (d.lid[0] - 1.0).max(0.0) * 4.0;
+        all(|x, y, fx, fy| {
+            let e = visage::oval(fx - 26.0 - s * 9.5 - s * (fy - 38.0) * 0.35, fy - 38.6, 3.1 * flare, 2.3 * flare, 2.0);
+            if y > 33 && e < 1.0 { c.set(x, y, Rgb::hex(0x2A1C16)) } else if y > 33 && e < 1.5 { c.over(x, y, Rgb::hex(0xB49A84), 0.6) }
+        });
+    }
+    let half = 12.5 + 2.0 * d.wide;
+    for x in (26.0 - half) as i32..(26.0 + half) as i32 {
+        let v = (x as f32 + 0.5 - 26.0) / half;
+        let y = 45.6 + d.smile * 4.2 * (0.45 - v * v);
+        let open = (1.0 - v * v).max(0.0).sqrt() * d.open * 3.4;
+        let (a, b) = ((y - open * 0.5).round() as i32, (y + open).round() as i32);
+        for yy in a..=b { c.set(x, yy, Rgb::hex(0x2A1A16)) }
+        // (large, square and yellow, and only when it cannot be helped)
+        if d.teeth || open > 1.6 { for yy in a..=(a + if d.teeth { 2 } else { 1 }) { c.set(x, yy, if x % 4 == 0 { Rgb::hex(0x8A7248) } else { Rgb::hex(0xDCCB98) }) } if d.teeth { c.set(x, a + 3, Rgb::hex(0x2A1A16)) } }
+        c.over(x, b + 1 + d.teeth as i32 * 3, Rgb::hex(0xA88E78), 0.55);
+    }
+    if d.tears > 0.05 {
+        for i in 0..2 {
+            let x = if i == 0 { 14 } else { 37 };
+            for y in 27..32 { c.over(x, y, Rgb::hex(0x9AD0E0), 0.75); c.over(x + 1, y, Rgb::hex(0xDCF4FA), 0.6) }
+            let q = 24 + ((st.clock * 0.45 + i as f32 * 0.4).fract() * 7.0) as i32;
+            for (dx, dy) in [(0, 0), (1, 0), (-1, 1), (0, 1), (1, 1), (2, 1), (0, 2), (1, 2)] { if q + dy < 32 { c.set(x + dx, q + dy, Rgb::hex(0xE4FAFF)) } }
+        }
+    }
+    visage::wear(&mut c, m, st, false);
+    c
+}
+
+// ---------------------------------------------------------------- 10 Pathlight, whom everybody calls Lantern
+// Cast iron, from the time when the bar under a street lamp was for the lamplighter's ladder. There is a ring on the post
+// at the height of a hand. What burns in it is who it is.
+const PATHL: f32 = 51.0;
+static PATHL_CAST: Mould = { const G: f32 = 53.0 / PATHL; Mould {
+    torso: &[[0.0, 1.2 * G, 1.2 * G, 1.2 * G], [16.0, 1.4 * G, 1.4 * G, 1.4 * G], [18.0, 3.6 * G, 3.6 * G, 3.6 * G], [20.0, 4.4 * G, 4.4 * G, 4.4 * G]], arm: &[[0.0, 1.0 * G, 1.0 * G], [20.0, 0.8 * G, 0.8 * G]],
+    leg: &[[0.0, 0.7 * G, 2.9 * G, 2.9 * G, 5.1 * G], [24.0, 0.7 * G, 2.9 * G, 2.9 * G, 5.1 * G], [26.0, 0.5 * G, 1.4 * G, 1.4 * G, 0.4 * G]],
+    head: [10.6 * G, 14.0 * G, 10.6 * G], shoulder: 35.4 * G, hip: 4.0 * G, crotch: 2.0 * G, knee: 2.9 * G, ankle: 4.667 * G, joint: 1.7 * G, elbow: 9.6 * G, wrist: 16.0 * G, hand: 3.6 * G, reach: 5.6 * G, foot: [11.9 * G, 1.0 * G], neck: 0.9 * G,
+} };
+const PLINTH: Skin = Skin { x: 0, y: 0, front: 11, side: 11, rows: 8 };
+const SHAFT: Skin = Skin { x: 0, y: 8, front: 4, side: 4, rows: 12 };
+const ENAMEL: (i32, i32, i32, i32) = (68, 25, 10, 7);
+const PANES: Skin = Skin { x: 0, y: 46, front: 12, side: 12, rows: 8 };
+const ROOF: Skin = Skin { x: 0, y: 54, front: 12, side: 12, rows: 5 };
+
+fn light(k: &mut Kit) {
+    match k.seat { Seat::Head => light_head(k), Seat::Torso => light_body(k), _ => stock(k) }
+}
+/// A moth, at `c`, its head toward `up` and its back to `out`, with its wings so far open: it has come for the light, and
+/// has no other business here.
+fn moth(k: &mut Kit, c: Vec3, up: Vec3, out: Vec3, long: f32, open: f32, w: W) {
+    let q = facing(up, out);
+    let p = |x: f32, y: f32, z: f32| c + q * Vec3::new(x, y, z) * long;
+    let (a, b) = (k.dab(Dab::Second), k.dab(Dab::SecondDark));
+    for s in [-1.0f32, 1.0] {
+        let (sn, cs) = (open.sin(), open.cos());
+        let at = |x: f32, y: f32| p(s * x * cs, y, -x * sn - 0.04);
+        k.flat([at(0.04, 0.30), at(0.04, -0.12), at(0.62, -0.06), at(0.74, 0.40)], [a + Vec2::new(0.5, 0.5), a + Vec2::new(0.5, 4.0), a + Vec2::new(5.0, 4.0), a + Vec2::new(6.0, 0.5)], q * Vec3::NEG_Z, w, WHITE);
+        k.flat([at(0.04, -0.10), at(0.04, -0.44), at(0.34, -0.58), at(0.52, -0.08)], [b + Vec2::new(0.5, 0.5), b + Vec2::new(0.5, 4.0), b + Vec2::new(3.0, 5.0), b + Vec2::new(5.0, 0.5)], q * Vec3::NEG_Z, w, WHITE);
+        k.plate(p(s * 0.42 * cs, 0.17, -0.42 * sn - 0.07), Vec3::new(0.13, 0.13, 0.03) * long, q, Dab::Black, w);
+        wire(k, &[p(s * 0.03, 0.40, -0.06), p(s * 0.20, 0.66, -0.14)], 0.022 * long, false, Dab::Black, &|_| w);
+    }
+    k.block(p(0.0, 0.02, -0.07), Vec3::new(0.13, 0.80, 0.14) * long, q, 0.05 * long, Dab::Bone, w);
+}
+fn light_body(k: &mut Kit) {
+    let u = unit(k, PATHL);
+    let v = |x: f32, y: f32, z: f32| Vec3::new(x, y, z) * u;
+    let r = |p: &[(f32, f32)]| p.iter().map(|q| (q.0 * u, q.1 * u)).collect::<Vec<_>>();
+    let (on, no) = (W::one(B::Pelvis), Quat::IDENTITY);
+    // ---- two wheels off a perambulator's grandmother, a castor before and a castor behind
+    for side in [-1.0f32, 1.0] {
+        spoked(k, v(side * 5.1, 2.9, 0.0), side, 2.9 * u, 0.62 * u, 8, 0.10, [Dab::Shell, Dab::Shell, Dab::Trim], W::one(B::leg(side)[1]));
+    }
+    let level = W::one(B::ThighR);
+    k.rod(v(-5.1, 2.9, 0.0), v(5.1, 2.9, 0.0), 0.42 * u, Dab::JointDark, level);
+    for (z, w) in [(-5.0f32, W::one(B::ToeR)), (5.0, level)] {
+        k.hub(v(0.0, 1.4, z), Vec3::X, 1.38 * u, 0.8 * u, 12, Dab::Rubber, Dab::ShellDark, w);
+        k.hub(v(0.0, 1.4, z), Vec3::X, 0.62 * u, 0.98 * u, 8, Dab::Trim, Dab::Trim, w);
+        for s in [-1.0f32, 1.0] { k.plate(v(s * 0.62, 2.2, z * 0.98), v(0.22, 2.2, 0.9), no, Dab::Shell, level); }
+        k.hub(v(0.0, 3.4, z * 0.96), Vec3::Y, 0.9 * u, 0.5 * u, 8, Dab::Shell, Dab::ShellDark, level);
+    }
+    // ---- the foot of it: eight-sided, in three steps, with a little door that nobody has the key to
+    if shell::open(&k.l) {
+        guts(k, v(0.0, 6.4, 0.0), v(4.6, 3.6, 4.6), on);
+        k.rod(v(0.0, 8.0, 0.0), v(0.0, 34.0, 0.0), 0.5 * u, Dab::Rust, on);
+        for i in 0..2 { let s = if i == 0 { 0.5 } else { -0.5 }; k.cable(&[v(s, 8.0, 0.3), v(-s, 16.0, 0.4), v(s, 25.0, -0.3), v(-s, 33.0, 0.2)], 0.18 * u, i, &|_| on); }
+    }
+    let turn = ry(22.5);
+    spun(k, Vec3::ZERO, turn, PLINTH, &r(&[(10.6, 1.9), (10.2, 2.3), (8.9, 2.6), (8.5, 3.7), (5.2, 4.1), (4.7, 5.0), (3.4, 5.2), (3.0, 4.6)]), 8, on);
+    k.lathe(v(0.0, 3.05, 0.0), turn, &r(&[(0.0, 4.5), (-0.3, 3.8)]), 8, Dab::ShellDark, on);
+    k.block(v(0.0, 6.8, -3.62), v(1.9, 2.5, 0.3), rx(7.0), 0.1 * u, Dab::ShellDark, on);
+    k.hub(v(0.55, 6.8, -3.82), Vec3::NEG_Z, 0.26 * u, 0.2 * u, 6, Dab::Trim, Dab::Black, on);
+    // ---- the post, fluted, with rings on it, and leaves where it comes out of its foot
+    let (ch, sp) = (W::one(B::Chest), W::one(B::Spine));
+    spun(k, Vec3::ZERO, turn, SHAFT, &r(&[(34.6, 0.86), (22.0, 1.06), (10.5, 1.34)]), 8, sp);
+    k.lathe(v(0.0, 10.9, 0.0), turn, &r(&[(0.9, 1.35), (0.5, 1.9), (0.0, 2.0), (-0.5, 1.7)]), 8, Dab::Shell, on);
+    for i in 0..8 { let g = i as f32 / 8.0 * TAU; let o = Vec3::new(g.sin(), 0.0, g.cos()); leaf(k, v(0.0, 11.5, 0.0) + o * 1.30 * u, Vec3::Y + o * 0.16, o, 3.0 * u, Dab::ShellLight, on); }
+    for (y, r0) in [(22.0f32, 1.45f32), (31.6, 1.25)] { k.lathe(v(0.0, y, 0.0), turn, &r(&[(0.55, r0 * 0.8), (0.25, r0), (-0.25, r0), (-0.55, r0 * 0.8)]), 8, Dab::Shell, sp); }
+    k.lathe(v(0.0, 34.6, 0.0), turn, &r(&[(1.0, 0.9), (0.7, 1.4), (0.2, 1.7), (-0.4, 1.0)]), 8, Dab::Shell, ch);
+    // ---- its number, in blue enamel, as they all had
+    board(k, v(0.0, 25.2, -1.24), Vec3::NEG_X, Vec3::Y, Vec2::new(3.8, 2.7) * u, 0.24 * u, ENAMEL, Dab::Joint, sp);
+    // ---- the ring to hold on to, on a bracket at the side of the post that is toward the wall
+    if there(k, 7, 0.4) {
+        k.block(v(1.55, 20.6, 0.0), v(1.5, 0.7, 0.8), no, 0.14 * u, Dab::Trim, sp);
+        k.hub(v(2.3, 20.6, 0.0), Vec3::X, 0.5 * u, 0.5 * u, 8, Dab::Trim, Dab::Trim, sp);
+        // (worn thin on one side, and that is not a thing a works does)
+        let n = 14;
+        for i in 0..n {
+            let g = |i: usize| i as f32 / n as f32 * TAU;
+            let at = |g: f32| v(2.35, 19.2, 0.0) + v(0.0, g.cos() * 1.5, g.sin() * 1.5);
+            let thin = 0.34 - 0.17 * (-(g(i) + 0.22 - TAU * 0.5).cos() * -1.0).max(0.0);
+            k.rod(at(g(i)), at(g(i + 1)), thin * u, Dab::Trim, sp);
+        }
+    }
+    // ---- the bar for the ladder. It is as good as a pair of shoulders
+    k.cone(v(4.9, 33.7, 0.0), v(-4.9, 33.7, 0.0), 0.46 * u, 0.46 * u, 8, Dab::Shell, Dab::Shell, ch);
+    k.lathe(v(0.0, 33.7, 0.0), rz(90.0), &r(&[(1.3, 0.5), (0.9, 0.85), (-0.9, 0.85), (-1.3, 0.5)]), 8, Dab::Shell, ch);
+    for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
+        let a = k.s.arm_at(side);
+        let c = Vec3::new(side * (a.x - 0.5 * u), a.joint, 0.0);
+        if k.bare[1 + i] { k.ball(c, Vec3::new(0.80, 0.98, 0.98) * u, Dab::Trim, ch); k.hub(c - Vec3::X * side * 0.7 * u, Vec3::X, 0.72 * u, 0.34 * u, 8, Dab::Shell, Dab::Shell, ch); }
+        let p: Vec<Vec3> = (0..=9).map(|i| { let t = i as f32 / 9.0; let a = t * 1.15 * TAU; let q = 0.35 + 1.15 * (1.0 - t); v(side * (2.3 + a.sin() * q), 32.0 - 0.15 * t + a.cos() * q, 0.0) }).collect();
+        wire(k, &p, 0.22 * u, false, Dab::Shell, &|_| ch);
+    }
+    // ---- an umbrella that somebody left. It is offered to everybody it walks with
+    if there(k, 8, 0.8) {
+        let (a, b) = (v(-3.6, 33.0, -0.7), v(-3.0, 17.4, -1.2));
+        let up = (a - b).normalize();
+        k.rod(b - up * 1.4 * u, a - up * 0.6 * u, 0.13 * u, Dab::Joint, ch);
+        k.lathe(b, along(up), &r(&[(11.4, 0.34), (10.6, 0.86), (5.0, 1.02), (0.4, 0.40), (0.0, 0.20)]), 8, Dab::Black, ch);
+        k.collar(b + up * 6.6 * u, up, 1.06 * u, 0.5 * u, Dab::Rubber, ch);
+        k.hose(&[a - up * 2.0 * u, a, a + v(0.1, 1.15, 0.2), a + v(0.1, 1.3, 1.5), a + v(0.0, 0.3, 1.8)], 0.30 * u, Dab::Own, &|_| ch);
+    }
+    moth(k, v(0.75, 28.6, -0.95), Vec3::new(0.25, 1.0, 0.0), Vec3::new(0.55, 0.0, -0.85), 2.0 * u, 0.12, sp);
+    moth(k, v(3.4, 34.25, 0.0), Vec3::new(1.0, 0.0, -0.5), Vec3::Y, 1.7 * u, 0.9, ch);
+    // ---- the socket the lantern turns in
+    let w = nape(B::Chest, 34.8 * u, k.s.chin);
+    let top = Vec3::new(0.0, k.s.chin - 0.1 * u, 0.4 * u);
+    k.cone2(top, v(0.0, 35.0, 0.1), 0.78 * u, 0.90 * u, 8, Dab::Trim, Dab::Trim, w(top.y), w(35.0 * u));
+    k.collar(top - v(0.0, 0.7, 0.0), Vec3::Y, 1.0 * u, 0.4 * u, Dab::JointDark, W::one(B::Neck));
+    scruff(k, 0.9 * u);
+}
+
+/// Six panes and a copper roof, and in the middle of them a flame.
+fn light_head(k: &mut Kit) {
+    let u = unit(k, 14.0);
+    let (h, no) = (W::one(B::Head), Quat::IDENTITY);
+    let o = Vec3::new(0.0, k.s.chin, 0.4 * u);
+    let v = |x: f32, y: f32, z: f32| o + Vec3::new(x, y, z) * u;
+    let r = |p: &[(f32, f32)]| p.iter().map(|q| (q.0 * u, q.1 * u)).collect::<Vec<_>>();
+    cuff(k, 1.05 * u, 0.7 * u, Dab::Trim);
+    let hex = ry(30.0);
+    let six = |i: usize, r: f32, y: f32| { let g = (i as f32 + 0.5) / 6.0 * TAU; v(g.sin() * r, y, -g.cos() * r) };
+    // four crooked fingers hold it up
+    for i in 0..4 { let g = (i as f32 + 0.5) / 4.0 * TAU; let d = |q: f32, y: f32| v(g.sin() * q, y, -g.cos() * q); k.hose(&[d(0.7, 0.2), d(1.9, 0.35), d(2.75, 1.0), d(2.7, 1.9)], 0.24 * u, Dab::Shell, &|_| h); }
+    k.lathe(v(0.0, 1.9, 0.0), hex, &r(&[(0.5, 3.0), (0.3, 3.4), (-0.2, 3.4), (-0.5, 2.6)]), 6, Dab::Shell, h);
+    // the glass, wider above than below, and a bar down every corner
+    let (low, high) = ((2.4f32, 3.0f32), (9.4f32, 4.75f32));
+    k.turned(o, hex, &r(&[(high.0, high.1), (low.0, low.1)]), 6, (PANES.x as f32, PANES.y as f32), 48.0, PANES.rows as f32, 1.0, h);
+    for i in 0..6 {
+        k.cone(six(i, high.1 + 0.05, high.0), six(i, low.1 + 0.05, low.0), 0.26 * u, 0.26 * u, 4, Dab::Shell, Dab::Shell, h);
+        strap(k, (six(i, high.1, high.0 - 0.1) * 0.97) + (six(i + 1, high.1, high.0 - 0.1) * 0.03), six(i, high.1, high.0 - 0.1) * 0.03 + six(i + 1, high.1, high.0 - 0.1) * 0.97, (six(i, 1.0, 0.0) + six(i + 1, 1.0, 0.0) - o * 2.0) * Vec3::new(1.0, 0.0, 1.0), 0.55 * u, 0.3 * u, Dab::Shell, h);
+        // a crown of little iron flames along the eaves
+        let (a, b) = (six(i, 5.45, 9.95), six(i + 1, 5.45, 9.95));
+        for t in [0.0f32, 0.5] { let c = a.lerp(b, t); let n = ((c - o) * Vec3::new(1.0, 0.0, 1.0)).normalize_or(Vec3::X); if there(k, 20 + i as i64 * 2 + (t > 0.0) as i64, 0.8) { k.wedge(c + Vec3::Y * 0.62 * u, Vec3::new(if t > 0.0 { 0.8 } else { 0.6 }, if t > 0.0 { 1.2 } else { 1.7 }, 0.22) * u, facing(Vec3::Y, n) * rz(180.0), Vec2::new(0.15, 1.0), Dab::Shell, h); } }
+    }
+    // the roof: copper, that has gone the colour copper goes; a chimney; a ball on the top
+    if shell::open(&k.l) { k.cone(v(0.0, 11.6, 0.0), v(0.0, 9.6, 0.0), 1.2 * u, 3.6 * u, 6, Dab::Black, Dab::Black, h); }
+    spun(k, o, hex, ROOF, &r(&[(12.2, 1.3), (11.4, 2.4), (10.3, 5.0), (9.9, 5.55), (9.4, 5.45), (9.35, 4.7)]), 6, h);
+    k.lathe(v(0.0, 12.1, 0.0), no, &r(&[(2.2, 0.12), (1.75, 0.46), (1.3, 0.46), (1.05, 0.24), (0.95, 0.9), (0.62, 1.45), (0.5, 1.2), (0.1, 1.05), (-0.2, 1.15)]), 8, Dab::Trim, h);
+    // the burner
+    k.lathe(v(0.0, 2.3, 0.0), no, &r(&[(1.25, 0.42), (1.0, 0.95), (0.5, 0.75), (0.3, 1.3), (0.0, 1.5)]), 8, Dab::Trim, h);
+    // ---- and the flame, bent round the middle of it, so that one sees it from anywhere but behind; and from there one
+    // sees that there is somebody in front of it
+    let (n, wide, tall) = (10usize, 2.95f32, 6.9f32);
+    let f = FACE as f32;
+    for back in [false, true] {
+        for i in 0..n {
+            let g = |i: usize| (i as f32 / n as f32 - 0.5) * 3.5;
+            let deep = if back { wide - 0.12 } else { wide };
+            let p = |i: usize, y: f32| v(-g(i).sin() * deep, 2.95 + tall * y, -g(i).cos() * deep * 0.72);
+            // (behind, it is the same flame with the middle of it, where they are, left out)
+            let x = |i: usize| { let s = g(i).sin(); (if back { 0.5 - 0.5 * s.abs().max(0.60) } else { 0.5 + 0.5 * s }).clamp(0.002, 0.998) * f };
+            let q = [(p(i, 1.0), x(i), 0.0), (p(i, 0.0), x(i), f - 0.02), (p(i + 1, 0.0), x(i + 1), f - 0.02), (p(i + 1, 1.0), x(i + 1), 0.0)].map(|(p, a, b)| V { p, uv: Vec2::new(a, b), w: h, c: WHITE });
+            if back { k.f.quad(q[3], q[2], q[1], q[0]) } else { k.f.quad(q[0], q[1], q[2], q[3]) }
+        }
+    }
+    // ---- moths. One has settled on the glass, two go round, and one is where moths end up
+    moth(k, six(1, 4.35, 7.0).lerp(six(2, 4.35, 7.0), 0.45) * 1.0, Vec3::new(0.1, 1.0, 0.0), Vec3::new(1.0, -0.2, 0.0), 2.0 * u, 0.10, h);
+    if there(k, 40, 0.8) { moth(k, v(6.8, 8.2, -3.2), Vec3::new(-0.75, 0.62, 0.2), Vec3::new(0.30, 0.42, -0.85), 2.3 * u, 0.42, W::one(B::LockR1)); }
+    if there(k, 41, 0.8) { moth(k, v(-6.2, 11.6, -3.2), Vec3::new(0.85, 0.35, 0.2), Vec3::new(-0.20, 0.55, -0.80), 1.9 * u, 0.30, W::one(B::Ahoge)); }
+    moth(k, v(1.5, 2.65, -1.7), Vec3::new(1.0, 0.0, 0.4), Vec3::Y, 1.3 * u, 0.05, h);
+}
+
+fn light_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
+    let t = q.t;
+    let old = shell::age(q.l);
+    let iron = Ink::new(t.shell, Stuff::Enamel);
+    let n = |x: i32, y: i32, k: i64| hash01(q.seed ^ 0x1A17, &[x as i64, y as i64, k]);
+    match seat {
+        Seat::Head => {
+            // soot above, a tide of dust below, and the light on it
+            plot(c, q, PANES, 0.4, &|o| {
+                let (px, py) = (o.gx.rem_euclid(16), o.py);
+                let front = !(16..80).contains(&o.gx);
+                let g = |up: f32| Some(Ink::new(Rgb::hex(0xF0E8CC), Stuff::Glass).lit(up));
+                if n(px + o.gx / 16 * 20, py, 1) < (1.6 - py as f32) * 0.30 + 0.04 * old || py > 13 && n(o.gx, py, 2) < 0.14 + 0.08 * old { return Some(Ink::new(Rgb::hex(0x2E2A24), Stuff::Cloth)) }
+                if old >= 2.0 && (crate::noise::tile_value(q.seed ^ 0x5C, o.gx as f32 / 6.0, py as f32 / 5.0, 64) - 0.5).abs() < 0.018 { return g(2.0) }
+                // (one long light down every pane, and a short one beside it; in front only the short one)
+                if front { if px == 3 && (3..8).contains(&py) { g(1.4) } else { None } } else if px == 4 && (2..12).contains(&py) || px == 5 && (2..8).contains(&py) { g(1.2) } else { None }
+            });
+            // (copper goes green where the rain stands, and stays brown where it runs)
+            plot(c, q, ROOF, 0.4, &|o| {
+                let v = crate::noise::tile_value(q.seed ^ 0xC0, o.gx as f32 / 5.0, o.py as f32 / 4.0, 64);
+                Some(Ink::new(if v < 0.34 { Rgb::hex(0x7A5236) } else { t.second.mix(Rgb::hex(0x3E6A60), (v - 0.34) * 0.9) }, Stuff::Metal).seam(((o.gx.rem_euclid(16) as f32) * 0.5).min(8.0 - o.gx.rem_euclid(16) as f32 * 0.5) + 0.2))
+            });
+            q.dabs(c, seat, Stuff::Enamel, t.trim);
+        }
+        Seat::Torso => {
+            plot(c, q, PLINTH, 0.5, &|o| Some(iron.seam(((o.gx.rem_euclid(11) as f32) * 0.5).min(5.5 - o.gx.rem_euclid(11) as f32 * 0.5) + 0.3)));
+            plot(c, q, SHAFT, 0.3, &|o| Some(iron.lit(if o.gx % 4 == 0 { -1.5 } else if o.gx % 4 == 2 { 0.7 } else { 0.0 })));
+            let num = number(q.l.seed, 2);
+            scene(c, q, ENAMEL, 0.3, &|x, y| {
+                let edge = x.min(19 - x).min(y).min(13 - y);
+                let big = shell::written(&num, (x - 3) / 2, (y - 2) / 2) && x >= 3 && y >= 2;
+                Some(Ink::new(if big || edge == 0 { Rgb::hex(0xECEAE0) } else { Rgb::hex(0x24407A) }, Stuff::Enamel))
+            });
+            q.dabs(c, seat, Stuff::Enamel, Rgb::hex(0x6E4A2C));
+        }
+        _ => stock_paint(c, q, seat),
+    }
+    if !seat.leg() && !seat.arm() {
+        // (a moth is the colour of dust, and comes off on one's fingers)
+        let (x, y) = bank(seat);
+        for (i, h) in [(3, 0xCDBE9Cu32), (4, 0x9C8A6A)] { swatch(c, q, (x + 8 * i, y), Ink::new(Rgb::hex(h), Stuff::Cloth)); }
+    }
+}
+
+/// A flame with two dark places in it and another under them. It is tall when it is glad and low and blue when it is not;
+/// it has never learnt to hide anything, being lit from inside.
+fn light_face(m: &Mask, st: &FaceState) -> Canvas {
+    let mut c = Canvas::new(FACE, FACE);
+    let d = mood(m, st);
+    let glow = m.tints().glow;
+    let old = m.age();
+    let rage = d.slant.max(0.0);
+    let woe = (-d.smile).max(0.0) * (1.0 - rage);
+    let fear = ((d.lid[0] + d.lid[1]) * 0.5 - 1.05).max(0.0) * 5.0;
+    let sleep = 1.0 - ((d.lid[0] + d.lid[1]) * 0.5 / 0.25).clamp(0.0, 1.0);
+    let sleep = if d.merry { 0.0 } else { sleep };
+    all(|x, y, _, _| c.put(x, y, [40, 30, 18, 1]));
+    if !m.on || d.power <= 0.0 {
+        // out: a wick, a thread of smoke, and what one had taken for a face
+        for y in 42..FACE { for x in 24..28 { c.set(x, y, Rgb::hex(if y == 42 { 0x6A2A14 } else { 0x1E1A16 })) } }
+        for y in 4..41 { let x = 26.0 + (y as f32 * 0.32).sin() * (1.0 + (41 - y) as f32 * 0.10); if (y / 2) % 5 != 4 { c.set(x as i32, y, Rgb::hex(0x8A8880)); if y < 24 { c.set(x as i32 + 1, y, Rgb::hex(0x6E6C66)) } } }
+        return c;
+    }
+    // how high it stands
+    let tall = (39.0 + 11.0 * d.smile.max(0.0) + 7.0 * rage - 13.0 * woe - 7.0 * fear.min(1.0) - 21.0 * sleep) * (0.42 + 0.58 * d.power);
+    let tall = tall.clamp(12.0, 50.0);
+    let base = 50.5f32;
+    let lean = d.gaze[0] * 5.0;
+    let body = 18.0 - 3.0 * fear.min(1.0) + 1.0 * woe - 6.0 * sleep;
+    let half = |y: f32| {
+        let t = ((base - y) / tall).clamp(0.0, 1.0); // 0 the foot .. 1 the tip
+        let w = if t < 0.30 { 0.62 + 0.38 * (t / 0.30 * 1.5708).sin() } else { (1.0 - ((t - 0.30) / 0.70).powf(1.55)).max(0.0) };
+        // tongues: long ones in a temper, quick small ones in a fright
+        let lick = (y * 0.55 + 1.0).sin() * (0.7 + 3.4 * rage) + (y * 1.9).sin() * (0.5 + 2.4 * fear.min(1.0) + 1.0 * rage);
+        (body * w + lick * (t * 1.4).min(1.0) * if w > 0.12 { 1.0 } else { 0.0 }).max(0.0)
+    };
+    let mid = |y: f32| { let t = ((base - y) / tall).clamp(0.0, 1.0); 26.0 + lean * t * t + (t * 5.0 + 0.6).sin() * 2.0 * t };
+    // orange outside, yellow in that, and white where it is hottest; blue at the foot, and more of that the lower it burns
+    let outer = glow.mix(Rgb::hex(0xE0401A), 0.32 + 0.45 * rage).mix(Rgb::hex(0x4A6AD8), woe * 0.62 + fear.min(1.0) * 0.30);
+    let inner = Rgb::hex(0xFFC858).mix(Rgb::hex(0xFF8A30), rage * 0.7).mix(Rgb::hex(0x9AB8F4), woe * 0.55 + fear.min(1.0) * 0.35);
+    let white = Rgb::hex(0xFFF6D2).mix(Rgb::hex(0xE4F0FF), woe * 0.6);
+    let (ey, my) = (base - (tall * 0.50).clamp(9.0, 21.0) - 1.5, base - (tall * 0.20).clamp(4.5, 9.0));
+    all(|x, y, fx, fy| {
+        let (w, cx) = (half(fy), mid(fy));
+        let e = (fx - cx).abs() / w.max(0.01);
+        if w < 0.6 || e > 1.0 || fy < base - tall {
+            // sparks
+            if (rage > 0.3 || d.smile > 0.5) && m.h(x as i64 / 2, y as i64 / 2 + 900) < 0.012 && (fx - 26.0).abs() < 20.0 { lit(&mut c, x, y, Rgb::hex(0xFFB84A)) }
+            return;
+        }
+        let t = (base - fy) / tall;
+        let mut col = if e > 0.80 || t > 0.90 { outer } else if e > 0.56 || t > 0.74 { outer.mix(inner, 0.62) } else if e > 0.34 { inner } else { inner.mix(white, 0.62) };
+        if t < 0.13 { col = col.mix(Rgb::hex(0x3E62E0), 0.72 * (1.0 - t / 0.13) + 0.20) }
+        lit(&mut c, x, y, col.scale(0.62 + 0.38 * d.power));
+    });
+    // ---- the dark places
+    let soot = Rgb::hex(0x34160A).mix(Rgb::hex(0x141C44), woe * 0.7);
+    for i in 0..2 {
+        if old > 3.2 && i == (m.seed % 2) as usize { continue }
+        let out = if i == 0 { -1.0f32 } else { 1.0 };
+        let (cx, cy) = (mid(ey) + out * 7.2 + d.gaze[0] * 1.6, ey - d.gaze[1] * 2.0);
+        let lid = d.lid[i];
+        let up = 6.2 * lid.min(1.25) + 1.6 * (lid - 1.0).max(0.0) * 4.0;
+        let low = 5.2 * lid.min(1.0) * (1.0 - 0.6 * d.squint);
+        for y in (cy - 11.0) as i32..=(cy + 9.0) as i32 {
+            for x in (cx - 6.0) as i32..=(cx + 6.0) as i32 {
+                let (px, py) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+                let v = px / 4.8;
+                if v.abs() > 1.0 || c.get(x, y)[3] < 8 { continue }
+                let inn = -v * out;
+                let on = if d.merry { (py - (v * v * 4.0 - 2.4)).abs() < 1.5 } else if lid < 0.12 { (py - 1.0).abs() < 1.0 } else {
+                    let r = (1.0 - v * v).sqrt();
+                    let top = -up * r + d.slant * inn * 4.6 - d.brow;
+                    py > top && py < low * r
+                };
+                if on { c.set(x, y, soot) }
+            }
+        }
+        // a spark in each, where it is looking
+        if lid > 0.3 && !d.merry {
+            let (sx, sy) = ((cx + d.gaze[0] * 1.4 - 0.2) as i32, (cy - d.gaze[1] * 1.6 - 1.2) as i32);
+            let wide = if d.pupil > 0.3 { 2 } else { 1 };
+            for dy in 0..wide { for dx in 0..wide { lit(&mut c, sx + dx, sy + dy, white) } }
+        }
+    }
+    let hw = 5.8 + 2.4 * d.wide + 1.4 * d.smile.abs();
+    for x in (mid(my) - hw) as i32..=(mid(my) + hw) as i32 {
+        let v = (x as f32 + 0.5 - mid(my)) / hw;
+        if v.abs() > 1.0 { continue }
+        let y = my + d.smile * 5.0 * (0.42 - v * v) + if d.teeth { if x % 3 == 0 { 1.4 } else { -0.8 } } else { 0.0 };
+        let open = (1.0 - v * v).sqrt() * (0.7 + d.open * 3.8);
+        for yy in (y - open).round() as i32..=(y + open * 0.8).round() as i32 { if c.get(x, yy)[3] > 8 { c.set(x, yy, soot) } }
+    }
+    // it cannot weep: it gutters, and wax runs down
+    if d.tears > 0.05 {
+        for i in 0..2 {
+            let x = (mid(ey) + if i == 0 { -8.0 } else { 7.0 }) as i32;
+            for y in ey as i32 + 5..(ey + 6.0 + 9.0 * d.tears) as i32 { c.set(x, y, Rgb::hex(0xF4E8CC)); c.set(x + 1, y, Rgb::hex(0xD8C49A)) }
+            let q = ey as i32 + 6 + ((st.clock * 0.4 + i as f32 * 0.4).fract() * 8.0) as i32;
+            for (dx, dy) in [(-1, 0), (0, 0), (1, 0), (2, 0), (-1, 1), (0, 1), (1, 1), (2, 1), (0, 2), (1, 2)] { c.set(x + dx, q + dy, Rgb::hex(0xFFF8E4)) }
+        }
+    }
+    // (there is nothing about a flame that wears; what does is the glass in front of it. An old one smokes)
+    if old > 1.4 {
+        for y in 0..FACE { for x in 0..FACE { if c.get(x, y)[3] < 8 && m.h(x as i64 / 2, y as i64 / 3 + 60) < 0.010 * old && (x - 26).abs() < 12 && (y as f32) < base - tall + 8.0 { c.set(x, y, Rgb::hex(0x3A3630)) } } }
     }
     c
 }
