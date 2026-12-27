@@ -330,7 +330,7 @@ impl BloomWorld {
         let act = if talk > 0.0 { [Act::Gesture, Act::Explain, Act::None, Act::HandOnHip, Act::Shrug][n % 5] } else { Act::None };
         c.scene = Some(Scene { id, talk, act, act_t: talk, mood });
     }
-    fn then(&mut self, t: Then) -> VarDictionary {
+    pub(crate) fn then(&mut self, t: Then) -> VarDictionary {
         match t {
             Then::Nothing => VarDictionary::new(),
             Then::Say(s) => vdict! { "say" => s.as_str() },

@@ -8,7 +8,7 @@ use crate::conv;
 use crate::world::BloomWorld;
 use bloom_arms::mech::{Cue, Swing};
 use bloom_core::anim::wield::{Do, View};
-use bloom_core::life::hands::Aim;
+use bloom_core::life::hands::{Aim, Then};
 use bloom_core::life::item::*;
 use bloom_core::life::person::PLAYER;
 use bloom_core::life::stage::{Event, Stage};
@@ -16,6 +16,9 @@ use bloom_core::life::wield::{Did, Pull, Wield};
 use bloom_core::rng::Rng;
 use glam::Vec3;
 use godot::prelude::*;
+
+/// What is under the crosshair is within reach of the hand so far off, in metres (`world.aim` in `player.gd`).
+const HAND: f32 = 4.6;
 
 /// Something that has been done and still has to be told to the simulation.
 enum Owed {
@@ -95,8 +98,9 @@ impl Trigger {
         self.wield.left = st.soc.p(PLAYER).body.arms()[1] < 0.2 && self.wield.piece.is_some_and(|p| !p.class.two());
     }
 
-    /// Everything that is owed to the simulation, now that it is listening.
-    pub fn pays(&mut self, st: &mut Stage, slot: usize, eye: Vec3, look: Vec3) {
+    /// Everything that is owed to the simulation, now that it is listening. Says what came of it if a thing was struck.
+    pub fn pays(&mut self, st: &mut Stage, slot: usize, eye: Vec3, look: Vec3) -> Then {
+        let mut then = Then::Nothing;
         for o in std::mem::take(&mut self.owed) {
             match o {
                 Owed::Shot { from, look, spread, hot, charge, arm } => {
@@ -106,7 +110,7 @@ impl Trigger {
                     }
                     st.me().practise(Skill::Aim, 0.08);
                 }
-                Owed::Blow { s, charge, arm } => self.lands(st, s, charge, &arm, eye, look),
+                Owed::Blow { s, charge, arm } => then = self.lands(st, s, charge, &arm, eye, look),
                 Owed::In(n) => st.put_in(PLAYER, &mut self.wield, n),
             }
             // whatever is in it is written on it, so that it is still in it when it changes hands
@@ -114,10 +118,11 @@ impl Trigger {
                 s.data = self.wield.load as u32;
             }
         }
+        then
     }
 
     /// A blow arrives, in whatever is in front of one.
-    fn lands(&mut self, st: &mut Stage, s: Swing, charge: f32, arm: &Arm, eye: Vec3, look: Vec3) {
+    fn lands(&mut self, st: &mut Stage, s: Swing, charge: f32, arm: &Arm, eye: Vec3, look: Vec3) -> Then {
         let (muscle, skill) = (st.soc.p(PLAYER).muscle, st.soc.p(PLAYER).skill(Skill::Fight));
         let k = (0.75 + 0.5 * muscle + 0.35 * skill) * (1.0 - (arm.brawn - muscle).max(0.0) * 0.5) * if arm.how == How::Shock { 1.0 } else { 1.0 + 0.7 * charge };
         let reach = arm.reach + 0.5;
@@ -129,7 +134,7 @@ impl Trigger {
         let flat = Vec3::new(look.x, 0.0, look.z).normalize_or(Vec3::NEG_Z);
         let foe = hit.map_or(0, |h| h.0);
         let others: Vec<_> = st.in_the_way(PLAYER, Vec3::new(eye.x, eye.y - 1.5, eye.z), flat, arm.reach, foe, arm, s).into_iter().map(|q| q.id).filter(|i| *i != foe).collect();
-        let mut any = false;
+        let (mut any, mut then) = (false, Then::Nothing);
         if let Some((id, h, side)) = hit {
             st.strike_with(PLAYER, &mut self.wield, id, h, side, arm, k, look, charge);
             any = true;
@@ -150,25 +155,24 @@ impl Trigger {
                 st.me().lore.learn(&p, 0.012);
             }
         } else {
-            // the wall, then
-            let at = st.aim(eye, look, reach);
-            if matches!(at, Aim::Prop { .. } | Aim::Block { .. } | Aim::Wheels { .. }) {
+            // the wall, then; or whatever stands there, as far off as it would come to pieces under a fist
+            let there = st.aim(eye, look, HAND);
+            if match &there { Aim::Prop { .. } => true, Aim::Block { dist, .. } | Aim::Wheels { dist, .. } => *dist < reach, _ => false } {
                 self.worked += arm.pace.max(0.3) * (1.0 + charge);
             }
-            match at {
-                a @ Aim::Prop { .. } => {
-                    st.knock(&a);
-                }
-                Aim::Block { at, normal, state, .. } => {
+            match there {
+                a @ Aim::Prop { .. } => then = st.knock(&a),
+                Aim::Block { at, normal, state, dist, .. } if dist < reach => {
                     st.events.push(Event::Scar { at, normal, on: bloom_core::world::block::id(state), how: arm.how, size: 0.35 });
                     st.events.push(Event::Sound { name: if arm.how == How::Shock && self.wield.load > 0 { "arm.spit" } else { "arm.clash" }, at, loud: 0.5 });
                 }
-                Aim::Wheels { .. } => st.events.push(Event::Sound { name: "arm.clash", at: eye + look * arm.reach, loud: 0.5 }),
+                Aim::Wheels { dist, .. } if dist < reach => st.events.push(Event::Sound { name: "arm.clash", at: eye + look * arm.reach, loud: 0.5 }),
                 _ => {}
             }
         }
         let w = &mut st.me().body.wind;
         *w = (*w - 0.05).max(0.0);
+        then
     }
 
     /// One frame of it. `pull` while the finger is down, `alt` while the other one is.
@@ -394,9 +398,10 @@ impl BloomWorld {
         let skill = self.play.skill;
         let mut out = vec![];
         self.play.trig.frame(dt.min(0.1), pull, alt, load, admire, eye, look, speed, skill, &mut out);
+        let mut then = Then::Nothing;
         if let Some(st) = self.sim.clone().as_ref().and_then(|s| s.stage.try_lock()).as_deref_mut() {
             let slot = self.play.slot;
-            self.play.trig.pays(st, slot, eye, look);
+            then = self.play.trig.pays(st, slot, eye, look);
         }
         self.news.extend(out);
         let t = &mut self.play.trig;
@@ -404,6 +409,11 @@ impl BloomWorld {
         let mut d = vdict! { "shots" => shots as i64, "climb" => t.climb[0], "swerve" => t.climb[1], "sight" => t.sight, "charge" => t.wield.charge, "heat" => t.wield.heat, "worked" => worked, "glass" => t.wield.piece.map_or(1.0, |p| p.glass()) };
         if let Some(p) = t.wield.piece {
             d.set("weapon", &crate::arms::brief(&p));
+        }
+        // (cups go to pieces under a sword as well, and one is told so)
+        let then = self.then(then);
+        if !then.is_empty() {
+            d.set("then", &then);
         }
         d
     }

@@ -141,7 +141,9 @@ func paint(q: Rect2) -> void:
 		p.drop("arm " + a[0], Rect2(x + 84, y, w - 84, 30), Array(lists[a[0]]).map(func(s): return UI.titled(s)), want[a[0]], ask.bind(a[0]))
 		y += 36.0
 	UI.text(p, Vector2(x + 2, y + 21), "Number", 15, UI.TEXT, "bold")
-	p.field("arm number", Rect2(x + 84, y, 84, 30), number, call_up, "any")
+	if p._dropped == "":
+		# (what one writes in lies on top of everything painted, and would show through a list that has dropped down over it)
+		p.field("arm number", Rect2(x + 84, y, 84, 30), number, call_up, "any")
 	p.button("another", Rect2(x + 174, y, w - 174, 30), "Another", another, {"icon": "swap", "size": 14, "off": rack.is_empty()})
 	y += 46.0
 	# one from each, side by side: a press takes it onto the bench
