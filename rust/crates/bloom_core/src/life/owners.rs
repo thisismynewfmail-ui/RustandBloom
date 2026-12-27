@@ -1164,14 +1164,19 @@ mod tests {
         let mut minds: std::collections::BTreeMap<String, usize> = Default::default();
         let mut gone = std::collections::BTreeMap::<String, usize>::new();
         let alive: Vec<Id> = everyone(&s).map(|q| q.id).collect();
-        let works: Vec<Place> = s.houses().into_iter().filter(|h| h.1).map(|h| h.0).collect();
-        let mut week = 0;
+        let works: Vec<Place> = s.houses().into_iter().filter(|h| h.1 && !s.lots[&h.0].staff.is_empty()).map(|h| h.0).collect();
+        let (mut week, mut there, mut idle) = (0, vec![0; works.len()], vec![0; works.len()]);
         while s.clock.t < start + 40.0 * DAY {
             let t = s.clock.t + 60.0;
             s.advance(t);
+            for (k, l) in works.iter().enumerate() {
+                let v = s.at_work(*l);
+                there[k] += v.len();
+                idle[k] += v.iter().filter(|f| s.works.jobs.iter().all(|j| j.hands != **f)).count();
+            }
             if (s.clock.t - start) / DAY >= week as f64 * 5.0 {
                 week += 1;
-                eprintln!("day {:>2}: {}", (week - 1) * 5, works.iter().map(|l| format!("{:.0} in the till, {} in the window, {} on the pegs", s.till(*l), s.on_offer(*l).len(), s.lots[l].stock.iter().filter(|x| x.lump.is_some()).count())).collect::<Vec<_>>().join("; "));
+                eprintln!("day {:>2}: {}", (week - 1) * 5, works.iter().enumerate().map(|(k, l)| format!("{:.0} in the till, {} of {} places in the window, {} on the pegs, {} hours at the benches and {} of them with nothing to do", s.till(*l), s.on_offer(*l).len(), s.furniture(*l, |k| k == crate::world::props::p::PLINTH).len(), s.lots[l].stock.iter().filter(|x| x.lump.is_some()).count(), there[k], idle[k])).collect::<Vec<_>>().join("; "));
             }
             for j in &s.works.jobs {
                 let k = format!("{:?}", j.ask);

@@ -882,10 +882,16 @@ mod tests {
         // (out in the fields, where nobody comes by)
         let far = s.land.history.living().map(|p| (p.x as f32, p.z as f32)).fold((0.0f32, 0.0f32), |a, b| if b.0 > a.0 { b } else { a });
         s.put_android(id, Berth::Free, [far.0 + 900.0, 66.0, far.1]);
+        {
+            // (and it is nobody's, so that nobody comes for it with a spanner)
+            let d = s.p_mut(id).droid.as_deref_mut().expect("made");
+            (d.owner, d.firm) = (0, None);
+        }
         let mute = |s: &Society| s.p(id).perch.as_ref().map_or(0.0, |k| k.mute);
         let mut v = vec![mute(&s)];
+        // (a cell lasts a head by itself three weeks)
         for _ in 0..4 {
-            s.advance(s.clock.t + 12.0 * DAY);
+            s.advance(s.clock.t + 4.5 * DAY);
             v.push(mute(&s));
         }
         assert!(v.windows(2).all(|w| w[1] >= w[0]) && v[4] > 0.35 && v[1] < 0.6, "{v:?}");
@@ -897,8 +903,9 @@ mod tests {
         let mut r = Rng::new(1);
         s.takes_home(boss, id, &mut r);
         let was = mute(&s);
+        s.wake(id, boss);
         for _ in 0..3 {
-            s.advance(s.clock.t + 12.0 * DAY);
+            s.advance(s.clock.t + 4.0 * DAY);
         }
         assert!(mute(&s) < was - 0.1, "{was} -> {}", mute(&s));
         assert!(s.p(id).home.map(|h| (h.town, h.lot)) == s.p(boss).home.map(|h| (h.town, h.lot)) && s.androids_of(boss).contains(&id));
@@ -948,12 +955,14 @@ mod tests {
         let at = s.land.street_by(s.p(who).at[0] as i32, s.p(who).at[2] as i32).unwrap_or(s.p(who).at);
         s.p_mut(who).at = at;
         s.p_mut(who).haunts.clear();
+        // (and nobody to ring up: whoever has a handset asks a friend first)
+        s.p_mut(who).bag.slots.iter_mut().for_each(|s| *s = None);
         s.put_android(id, Berth::Set(4243, 0), [at[0] + 6.0, at[1], at[2]]);
         s.p_mut(id).perch_mut().kind = Some(p::HEAD_KIOSK);
         assert_eq!(s.whom_to_ask(who), Some(id));
         let l = s.look_for(who, super::super::mind::Goal::Eat).expect("somewhere to eat");
         let h = s.p(who).place(l).copied().expect("they know of it now");
-        assert!(h.from == id || s.present(l).count() > 0, "{h:?}");
-        assert!(s.p(id).perch.as_ref().is_some_and(|k| k.done >= 1) || h.from != id);
+        assert_eq!(h.from, id, "{h:?}");
+        assert!(s.p(id).perch.as_ref().is_some_and(|k| k.done >= 1) && s.p(id).tie(who).is_some());
     }
 }

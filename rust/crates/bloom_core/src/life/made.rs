@@ -1492,6 +1492,10 @@ impl Stage {
     pub(super) fn as_it_was_put(&mut self, id: Id) {
         let q = self.soc.p(id);
         let Some(d) = q.droid.as_ref().filter(|d| !matches!(d.berth, Berth::Bagged(_)) && !self.soc.out_with_the_cart(id)) else { return };
+        if matches!(d.berth, Berth::Held(w) if w != super::person::PLAYER && !self.at.contains_key(&w)) {
+            // (it is seen when whoever has it in their hands is seen)
+            return;
+        }
         let fixed = d.berth != Berth::Free;
         let at = Vec3::from(self.soc.whereabouts(id));
         let mut a = self.body_of(id, at);

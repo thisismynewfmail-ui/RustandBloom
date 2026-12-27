@@ -46,6 +46,18 @@ Painted anew on the same 52 by 52 texels as a person's, from the same `FaceState
 porcelain brow come down, a pair of lamps narrow, or a line of text say that it is WORKING. A head that is switched off must
 look as if nobody is in.
 
+## Who draws what
+
+A hundred models are more than anybody can keep in one file. Each trade has its catalogue, its bench, and then its drawings in lots:
+
+| the trade | catalogue | what all of them are drawn with | faces and hair | the drawings, in the order of the catalogue |
+| --- | --- | --- | --- | --- |
+| nandroids | `droid/nan.rs` | the same file: `DOLL`, the wigs, the porcelain | the same file | the same file, and the gowns in `body/gown.rs` |
+| fembots | `droid/fem.rs` | `droid/fem_brush.rs`: brushes, and pieces that more than one of them wears | `droid/fem_face.rs` (the plate and what is painted on it), `droid/fem_look.rs` (twenty faces), `droid/fem_wig.rs` | `droid/fem_art.rs` the first ten, `droid/fem_work.rs` the rest |
+| basic humanoids | `droid/basic.rs` | `droid/basic_kit.rs` | `droid/basic_face.rs`: a cursor, a dial, a price, a row of slats | `droid/basic_art.rs`, `droid/basic_more.rs`, `droid/basic_rest.rs` |
+| labour robots | `droid/labor.rs` | `droid/yard.rs`: plate, rams, chain, cages, tread | with the drawings | `droid/gang.rs`, `droid/relief.rs`, `droid/nights.rs` |
+| service machines | `droid/misc.rs`, `droid/trade.rs` | the same two | with the drawings | `droid/rovers.rs` (wheels), `droid/crawlers.rs` (scrap, pipes, a lamp that goes about), `droid/paws.rs` (four legs), `droid/trade_street.rs`, `droid/trade_hall.rs`, `droid/trade_night.rs` |
+
 ## Adding to it
 
 * **A model:** a line at the END of its class's `MODELS` (saved worlds know them by their place), and whatever only it has:

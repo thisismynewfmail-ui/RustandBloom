@@ -750,6 +750,29 @@ mod tests {
         assert!((low.hip - 4.0).abs() < 1e-3 && low.h < small.h * 0.7);
     }
 
+    /// How grown women are built was looked at and chosen, line by line: slender at the knee, the ankle and the wrist, full at the hip, and
+    /// with the head carried a little clear of the shoulders. It is not to be changed back in passing, whatever else is changed here.
+    #[test]
+    fn grown_women_have_the_bodies_they_were_given() {
+        let mut r = Rng::new(21);
+        let p = Pheno { height: 165.0, limb: 0.0, hip: 0.0, waist: 0.0, bust: 0.0, seat: 0.0, shoulder: 0.0, frame: 0.0, form: BodyForm::Classic, ..Pheno::of(&Genome::founder(&HUMAN, &Population::default(), false, &mut r)) };
+        let s = Shape::new(&p, &Condition { age: 26.0, fat: 0.35, muscle: 0.4, pregnant: 0.0 });
+        let k = s.s;
+        let near = |a: f32, b: f32, what: &str| assert!((a / k - b).abs() < 0.12, "{what}: {} and not {b}", a / k);
+        near(s.leg(1.0, 14.5).hw, 2.16, "a knee");
+        near(s.leg(1.0, 24.0).hw, 1.84, "an ankle");
+        near(s.arm(1.0, 20.0).hw, 1.05 * 1.08, "a wrist");
+        near(s.torso(11.5).hw, 4.00, "the waist");
+        near(s.chin - s.shoulder, 1.25, "the neck");
+        near(s.foot_w, 3.95, "a foot");
+        assert!(s.torso(19.2).hw > 1.55 * s.torso(11.5).hw, "hips against waist: {}", s.torso(19.2).hw / s.torso(11.5).hw);
+        // and a man, and a child, are as they always were
+        let him = Shape::new(&Pheno { male: true, ..p.clone() }, &Condition { age: 26.0, fat: 0.35, muscle: 0.4, pregnant: 0.0 });
+        assert!((him.chin - him.shoulder - 0.70 * him.h / 53.0).abs() < 1e-3);
+        let child = Shape::new(&p, &Condition { age: 9.0, fat: 0.35, muscle: 0.4, pregnant: 0.0 });
+        assert!((child.chin - child.shoulder - 0.70 * child.h / 53.0).abs() < 1e-3);
+    }
+
     #[test]
     fn minors_use_the_neutral_plan() {
         let mut r = Rng::new(12);

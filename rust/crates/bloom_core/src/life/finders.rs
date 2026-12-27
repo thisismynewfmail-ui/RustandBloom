@@ -298,6 +298,8 @@ impl Society {
     fn stands_in(&mut self, by: Id, id: Id, l: Place, r: &mut Rng) {
         let (at, berth, kind) = self.somewhere_in(id, l, r);
         let now = self.clock.t;
+        // (whoever puts it down does not always think of what it will have before its eyes)
+        self.p_mut(id).yaw = r.range(-std::f32::consts::PI, std::f32::consts::PI);
         self.put_android(id, berth, at);
         let k = self.p_mut(id).perch_mut();
         (k.by, k.since, k.kind, k.turn) = (by, now, kind, [0.0; 4]);
@@ -838,7 +840,7 @@ mod tests {
         // (three towns, and nobody else: a month goes by in this)
         let mut s = super::super::made::tests::corner();
         let t = s.land.history.living().filter(|h| h.culture == METRO && h.kind != Size::Works).max_by_key(|h| s.souls(h.id as usize)).expect("a town").id;
-        let e: Vec<[f32; 3]> = (0..s.land.towns[t as usize].lots.len() as u16).filter(|l| s.land.stands((t, *l))).map(|l| s.entry((t, l))).filter(|e| s.land.lot_at(e[0] as i32, e[2] as i32).is_none()).take(24).collect();
+        let e: Vec<[f32; 3]> = (0..s.land.towns[t as usize].lots.len() as u16).filter(|l| s.land.stands((t, *l))).map(|l| s.entry((t, l))).filter_map(|e| s.land.street_by(e[0] as i32, e[2] as i32)).filter(|e| s.land.lot_at(e[0].floor() as i32, e[2].floor() as i32).is_none()).take(24).collect();
         let mut ids = vec![];
         for (k, at) in e.iter().enumerate() {
             let id = s.make_android(&Draft::new(Class::ALL[k % 5], Role::None, t, METRO), *at);
@@ -880,6 +882,7 @@ mod tests {
         // (at noon, with everybody about)
         st.soc.clock.t = (st.soc.clock.t / DAY).floor() * DAY + 12.0 * HOUR;
         let id = head(&mut st, Class::Nandroid, Vec3::new(8.5, 64.0, 8.5));
+        go_on(&mut st, 0.2);
         let (mut came, mut word) = (0, 0);
         let mut had = vec![];
         for k in 0..10 {
@@ -997,8 +1000,8 @@ mod tests {
         let watch = somebody(&mut st, Vec3::new(13.5, 64.0, 6.6), &[who, thief]);
         assert_eq!(odds(&mut st), 0, "somebody is looking");
         st.dismiss(watch);
-        // ---- and out with it
-        go_on(&mut st, 1.0);
+        // ---- and out with it. (Somebody up there looks to the light every other second)
+        go_on(&mut st, 3.0);
         assert!(st.the_thing(q.id, q.pos.into()).expect("the lamp").fill > 0.5);
         st.events.clear();
         st.lift(thief, id).expect("out");

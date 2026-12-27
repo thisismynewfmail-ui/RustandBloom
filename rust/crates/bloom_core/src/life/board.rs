@@ -453,9 +453,9 @@ impl Society {
             // or a word between two shops in the same line
             let who = who.or_else(|| {
                 let here = &self.land.history.places[ti as usize];
-                let next = self.land.history.living().filter(|p| p.id != ti && self.towns[p.id as usize].folk.len() > 10 && p.kind != Size::Works).min_by_key(|p| (p.x - here.x).pow(2) + (p.z - here.z).pow(2))?.id;
+                let next = self.land.history.living().filter(|p| p.id != ti && self.souls(p.id as usize) > 10 && p.kind != Size::Works).min_by_key(|p| (p.x - here.x).pow(2) + (p.z - here.z).pow(2))?.id;
                 let by = folk.iter().copied().find(|i| self.p(*i).coins > 24.0 && self.p(*i).post.is_some_and(|p| self.lots.get(&(p.town, p.lot)).is_some_and(|f| f.owner == *i)))?;
-                let to = self.towns[next as usize].folk.iter().copied().find(|i| self.p(*i).role == self.p(by).role).or_else(|| self.towns[next as usize].folk.iter().copied().find(|i| self.p(*i).adult(&clock)))?;
+                let to = self.mortals(next as usize).find(|i| self.p(*i).role == self.p(by).role).or_else(|| self.mortals(next as usize).find(|i| self.p(*i).adult(&clock)))?;
                 Some((by, to))
             });
             if let Some((by, to)) = who {

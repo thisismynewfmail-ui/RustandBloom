@@ -299,9 +299,10 @@ mod tests {
     use crate::civ::style::{KURO, METRO};
     use std::collections::BTreeMap;
 
-    /// Whoever is in something.
+    /// Whoever is in something because it has a place for a head. (Those who stand in a window with a ticket on them have come there by
+    /// another door.)
     fn within(s: &Society) -> Vec<Id> {
-        s.people.iter().skip(2).filter(|p| p.alive() && p.droid.as_ref().is_some_and(|d| matches!(d.berth, Berth::Set(..)))).map(|p| p.id).collect()
+        s.people.iter().skip(2).filter(|p| p.alive() && p.perch.as_ref().is_some_and(|k| k.kind.is_some()) && p.droid.as_ref().is_some_and(|d| matches!(d.berth, Berth::Set(..)))).map(|p| p.id).collect()
     }
 
     /// In every town of those who build them there is somebody in the lamps, on the shelves and in the tills: some, and not a multitude.

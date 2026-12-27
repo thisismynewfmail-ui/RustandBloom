@@ -392,7 +392,9 @@ impl Society {
         for id in gone {
             self.nothing_more_for(id);
         }
-        let lost: Vec<usize> = (0..self.works.jobs.len()).filter(|k| { let j = &self.works.jobs[*k]; j.lot == l && j.stand != 0 && !j.ready() && !j.whom().is_some_and(|i| self.live.contains(&i)) && !self.on_it(j) }).collect();
+        // (whoever is on their way over to it, where that can be seen, is not lost; and whoever has walked out of a smithy in the middle of it is:
+        // the smith does not stand there with the iron in his hand until they are back)
+        let lost: Vec<usize> = (0..self.works.jobs.len()).filter(|k| { let j = &self.works.jobs[*k]; j.lot == l && (j.stand != 0 || j.hands != 0) && !j.ready() && j.whom().is_some_and(|i| j.stand == 0 || !self.live.contains(&i)) && !self.on_it(j) }).collect();
         for k in lost {
             (self.works.jobs[k].stand, self.works.jobs[k].hands) = (0, 0);
         }
@@ -1736,6 +1738,20 @@ pub(super) mod tests {
         assert_eq!(st.call_for(PLAYER, l), 1);
         let y = st.me().bag.slots[2].as_ref().and_then(|s| s.lump.as_deref()).expect("where it was before").limb;
         assert!((1..=3).contains(&y.grade) && y.wear > 0 && y.soil(crate::droid::Soil::Oil) > 0.0 && y.mended == 1, "{y:?}");
+        // ---- somebody who walks out in the middle of it does not keep the smith from anybody else
+        let s = &mut st.soc;
+        let (at, away, culture) = (s.entry(l), s.middle(l.0), s.land.towns[l.0 as usize].culture);
+        let ids: Vec<Id> = (0..2).map(|_| s.make_android(&Draft::new(Class::Basic, Role::None, l.0, culture), at)).collect();
+        for id in &ids {
+            s.switch_android(*id, false, 0);
+            s.put_android(*id, Berth::Free, at);
+            s.p_mut(*id).droid.as_mut().and_then(|d| d.limb_mut(Seat::ArmL)).expect("an arm").grade = 2;
+            s.book_in(l, *id, Held::On(*id, Seat::ArmL), Ask::Mend(3), Bill { coins: 0.0, hours: 60.0 });
+        }
+        until(s, 5.0, |s| s.works.jobs.iter().any(|j| j.has(ids[0]) && j.hands != 0)).expect("somebody has begun");
+        s.put_android(ids[0], Berth::Free, away);
+        until(s, 5.0, |s| s.works.jobs.iter().any(|j| j.has(ids[1]) && j.hands != 0)).expect("and goes on with the next");
+        assert!(s.works.jobs.iter().any(|j| j.has(ids[0]) && j.hands == 0 && j.left < j.hours));
     }
 
     /// The lamp over a bench is the same everywhere. Whoever has lost an arm under one knows it again; with somebody they trust it is not so bad;

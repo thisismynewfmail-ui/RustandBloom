@@ -76,7 +76,7 @@ func paint(q: Rect2) -> void:
 	p.toggle("dark", Rect2(x + half + 10.0, y, half - 10.0, 30), "Off", asleep, func(b): asleep = b, "Switched off, and there until somebody switches it on")
 	y += 40.0
 	UI.text(p, Vector2(x + 2, y + 20), "Cell", 14, UI.TEXT, "bold")
-	p.slider("cell", Rect2(x + 48, y, w - 130, 30), charge, 0.0, 1.0, func(c): charge = c, "%d%%" % roundi(charge * 100.0))
+	p.slider("cell", Rect2(x + 48, y, w - 134, 30), charge, 0.0, 1.0, func(c): charge = c, "%d%%" % roundi(charge * 100.0))
 	y += 38.0
 	y += UI.heading(p, Vector2(x, y), "Without", w)
 	var s := (w - 25.0) / 6.0
@@ -146,7 +146,7 @@ func chosen(r: Rect2) -> void:
 	for l: Array in [["charge", "Cell", "cell", who["charge"]], ["govern", "Governor", "knot", who["govern"]], ["dread", "Dread", "uneasy", who["dread"]]]:
 		UI.emblem(p, Vector2(x + 12, y + 15), l[2], 18.0)
 		UI.text(p, Vector2(x + 28, y + 20), l[1], 14, UI.TEXT, "text", 0, 70.0)
-		p.slider("d" + l[0], Rect2(x + 98, y, w - 176, 30), l[3], 0.0, 1.0, func(v): _do(l[0], v, ""), "%d%%" % roundi(float(l[3]) * 100.0))
+		p.slider("d" + l[0], Rect2(x + 98, y, w - 184, 30), l[3], 0.0, 1.0, func(v): _do(l[0], v, ""), "%d%%" % roundi(float(l[3]) * 100.0))
 		y += 34.0
 	y += 4.0
 	var third := (w - 10.0) / 3.0

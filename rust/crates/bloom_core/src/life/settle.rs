@@ -115,13 +115,15 @@ impl Society {
     /// Each night a few people in the world decide that they have had enough of where they are.
     pub(super) fn drift(&mut self) {
         let clock = self.clock;
-        let alive = self.people.len();
+        // (those who were made go wherever whoever has them goes, and are neither counted here nor thrown for)
+        let all: Vec<Id> = self.people.iter().skip(2).filter(|p| !p.made()).map(|p| p.id).collect();
+        let alive = all.len() + 2;
         let mut moved = 0;
         for _ in 0..(alive / 130).clamp(16, 160) {
             if moved >= 2 + alive / 5000 {
                 break;
             }
-            let id = 2 + self.rng.below(alive.saturating_sub(2).max(1)) as Id;
+            let id = all.get(self.rng.below(all.len().max(1))).copied().unwrap_or(0);
             let p = self.p(id);
             if !p.alive() || p.made() || !p.adult(&clock) || p.age(&clock) > 62.0 || self.live.contains(&id) || p.town as usize >= self.towns.len() || matches!(p.role, Role::Stock | Role::Ruler | Role::Mayor | Role::Captain) || p.follows != 0 || p.plight.is_some() || self.is_away(id) || self.trek_of(id).is_some() {
                 continue;

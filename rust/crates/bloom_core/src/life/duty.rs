@@ -79,7 +79,7 @@ impl Droid {
     /// And how hard it is for one that is somebody's to get up and leave its place, for anything that nobody has told it to do.
     /// A thing can be wished for all night long, and there is the desk. With a loose governor it is only a desk.
     pub fn tether(&self, consc: f32, agree: f32) -> f32 {
-        if self.owned() { (1.65 * self.compelled(consc, agree)).min(1.25) } else { 0.0 }
+        if self.owned() { (1.95 * self.compelled(consc, agree)).min(1.5) } else { 0.0 }
     }
 }
 /// Is that something one gets up and goes somewhere for, on one's own account?
@@ -1527,10 +1527,12 @@ pub fn discarded(land: &Land, all: &mut [Person], from: usize, clock: &Clock, se
         let gone = clock.t - r.range(0.3, (years * 0.5).max(0.5)) as f64 * year;
         let old = all[i].droid.as_ref().expect("just looked").clone();
         if let Some(d) = n.droid.as_deref_mut() {
-            // what it had, piece by piece, and then all of it
+            // what it had, piece by piece, and then all of it. (Whatever was done to that body was done before it was taken away)
             let had = d.torso;
+            d.past.retain(|p| p.seat.is_none() || p.when < gone - 2.0 * DAY);
             d.remember(Past { when: gone - 2.0 * DAY, what: Change::Lost, seat: Some(Seat::Torso), limb: had, by: 0 });
             d.remember(Past { when: gone, what: Change::Fitted, seat: Some(Seat::Torso), limb: old.torso, by: 0 });
+            d.past.sort_by(|a, b| a.when.total_cmp(&b.when));
             (d.torso, d.limbs) = (old.torso, old.limbs);
             // whoever that was before, it was not this one
             for l in d.torso.iter_mut().chain(d.limbs.iter_mut().flatten()) {

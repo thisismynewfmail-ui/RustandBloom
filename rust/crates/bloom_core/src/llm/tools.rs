@@ -112,14 +112,18 @@ pub struct Message {
 }
 
 /// What one can do without, when there is little room for being told about it: last first.
-const SPARE: [&str; 32] = [
+const SPARE: [&str; 21] = ["remember", "feel", "regard", "end_talk", "say", "go", "give", "open_shop", "offer", "pay", "follow", "stay_behind", "attack", "stand_down", "flee", "take_work", "call_watch", "recall", "hire", "look", "write"];
+/// The same for those who were made, to whom other things matter.
+const SPARE_MADE: [&str; 32] = [
     "remember", "feel", "regard", "end_talk", "follow", "be_carried", "ask_to_be_put", "stay_behind", "say", "go", "give", "open_shop", "offer", "pay", "attack", "stand_down", "flee", "take_work", "call_watch", "ask_for_mending", "plead", "switch_off", "tell_whose", "go_back_to_work", "recall",
     "hire", "self_check", "look", "write", "hum", "give_part", "about",
 ];
 
 /// As many of the tools as can be told of in so many letters.
 pub fn handy(mut v: Vec<&'static Tool>, most: usize) -> Vec<&'static Tool> {
-    let rank = |t: &Tool| SPARE.iter().position(|n| *n == t.name).unwrap_or(SPARE.len());
+    // (whoever can go over themselves part by part was put together)
+    let spare: &[&str] = if v.iter().any(|t| t.name == clockwork::CHECK.name) { &SPARE_MADE } else { &SPARE };
+    let rank = |t: &Tool| spare.iter().position(|n| *n == t.name).unwrap_or(spare.len());
     while v.len() > 8 && v.iter().map(|t| t.size()).sum::<usize>() > most {
         let i = (0..v.len()).max_by_key(|i| (rank(v[*i]), *i)).unwrap_or(0);
         v.remove(i);
@@ -309,7 +313,8 @@ impl Stage {
         while left > 0 {
             // (it may be in more pockets than one)
             let b = &mut self.soc.p_mut(from).bag;
-            let Some(k) = b.find(|s| s.id == item && !s.locked()) else { break };
+            // (a head with somebody in it is not goods. What is round somebody's neck goes like anything else, as it always has)
+            let Some(k) = b.find(|s| s.id == item && (item == COLLAR || !s.locked())) else { break };
             let Some(s) = b.slots[k].as_mut() else { break };
             let mut t = s.clone();
             t.n = left.min(s.n);
@@ -472,7 +477,8 @@ impl Stage {
                 o
             }
             "go" => {
-                let Some(g) = goal(text(c, "what")) else { return "You cannot think how to begin.".into() };
+                // (there is no lead that would go into anybody who was born)
+                let Some(g) = goal(text(c, "what")).filter(|g| *g != Goal::Charge || self.soc.p(who).made()) else { return "You cannot think how to begin.".into() };
                 if matches!(g, Goal::Drinkup | Goal::Steal | Goal::Guard) && !grown(self, who) {
                     return "You are too young for that.".into();
                 }

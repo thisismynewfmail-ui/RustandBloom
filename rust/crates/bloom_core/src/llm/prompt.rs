@@ -147,12 +147,24 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
     }
     let class = ["You have next to nothing", "Money is tight", "You get by", "You are comfortable", "You are rich"][q.class() as usize];
     o.say(4, format!(" {class}: {:.0} coins.", q.coins));
-    let mut ties: Vec<&Tie> = q.ties.iter().filter(|t| t.who > PLAYER && s.p(t.who).alive()).collect();
+    // (those who were made are told of by themselves: nobody who was born falls off the end of the list for one of them, and whoever reads
+    // it knows which of them were built, and whose they are)
+    let (mut tin, mut ties): (Vec<&Tie>, Vec<&Tie>) = q.ties.iter().filter(|t| t.who > PLAYER && s.p(t.who).alive()).partition(|t| s.p(t.who).made());
     ties.sort_by(|a, b| (b.like.abs() + b.love + b.known + if b.kin != Kin::None { 0.5 } else { 0.0 }).total_cmp(&(a.like.abs() + a.love + a.known + if a.kin != Kin::None { 0.5 } else { 0.0 })));
     let line = |v: &[&Tie]| v.iter().map(|t| format!("{} ({}, {}{})", s.p(t.who).name(), kin(t.kin), s.p(t.who).role.title(), if t.kin == Kin::None { format!("; {}", feeling(t)) } else { String::new() })).collect::<Vec<_>>().join("; ");
     if !ties.is_empty() {
         o.say(2, format!("\nPeople in your life: {}.", line(&ties[..ties.len().min(4)])));
         o.say(5, format!(" And: {}.", line(ties.get(4..ties.len().min(8)).unwrap_or(&[]))).replace(" And: .", ""));
+    }
+    if !tin.is_empty() {
+        let own = |t: &Tie| s.p(t.who).droid.as_ref().is_some_and(|d| d.owner == id);
+        let near = |t: &Tie| own(t) as u8 as f32 * 9.0 + t.like.abs() + t.known;
+        tin.sort_by(|a, b| near(b).total_cmp(&near(a)));
+        let v: Vec<String> = tin.iter().take(4).map(|t| {
+            let w = s.p(t.who);
+            format!("{} ({}{}{}; {})", w.name(), crate::civ::phrase::an(w.sort()), if w.role == Role::None { String::new() } else { format!(", {}", w.role.title()) }, if own(t) { ", yours, and you have the papers" } else { "" }, feeling(t))
+        }).collect();
+        o.say(2, format!("\nAndroids that you know: {}.", v.join("; ")));
     }
     let taken: Vec<String> = q.ties.iter().filter(|t| t.who > PLAYER && s.p(t.who).alive() && s.p(t.who).role == Role::Stock && q.role != Role::Stock).map(|t| s.p(t.who).given.clone()).collect();
     if !taken.is_empty() {

@@ -55,7 +55,7 @@ Which of those one carries is in the hand is the belt's business: the one whose 
 |---|---|
 | right button | with nothing in the hand, on anybody who was made: their page, with a key to pick up whoever is nothing but a head (Shift takes them straight into both hands). With a part or a head in the hand: down, into a thing with a place for it, onto a body that lacks it, or onto a body that lies there without a head (`Stage::onto` says which, and the strip shows it; `Stage::hand_on` does it). |
 | left button | with no weapon in the hand, a boot for whatever lies there with nobody's legs under it (`Stage::boot`); never the fist |
-| use | talk to whoever one points at, or else to whoever is in one's hands |
+| use | talk to whoever one points at, or else to whoever is in one's hands (`Stage::keys`: with somebody in one's hands, a street one looks at has nothing to say to the key, and the key is free for them) |
 | the second key for a thing | their page: what they are made of |
 | drop | throws. Somebody thrown flies as somebody (`Stage::hurl`), and is not a thing for a moment |
 
@@ -65,11 +65,17 @@ Which of those one carries is in the hand is the belt's business: the one whose 
 is asked for by. `part_icon(look, px)` and `part_mesh(look)` answer with nothing while it is being drawn; ask again. Whatever paints a slot goes by
 `UI.pic`, which does.
 
-What hangs on whose rack is known to whoever keeps the stock (`Stage::racked`); `Pegs` hangs it there.
+What hangs on whose rack is known to whoever keeps the stock (`Stage::racked`); `Pegs` hangs it there. **One points at an arm and not at
+the rack it hangs on** (`Pegs::looked_at`, by `looked_at` in `life/carry.rs`): it has its own name, its own corners of light and its own
+card, and it can be taken down (`Stage::off_a_peg`), into the hand if there is nothing in that. In a house of one's own, or one that is
+everybody's, either key or button does it. On somebody else's rack it is called "Steal", there is a key for it, and the right button leaves it alone.
+
+A part that one looks at, lying or hanging, has its card beside it, as a weapon has (`_lay_open` in `godot/scripts/ui/hud.gd`).
 
 ## Bodies that are not a person's
 
-What goes by how tall, how broad or how many-legged somebody is must ask, not assume:
+What goes by how tall, how broad or how many-legged somebody is must ask, not assume. **Whoever was born is measured as people always
+were** (`Doll::made` in `bloom_godot/src/cast.rs`): everything below is about those who were put together, and nothing about anybody else has changed.
 
 * `Cast::extent` is the room somebody takes up, arms, treads and all: the box one points at. What a blow has to miss is less.
 * `Cast::in_the_way` is how near one can come: a loader is broader than a clerk, and nobody stumbles over a head.
@@ -93,5 +99,5 @@ going anywhere; everything has a picture, and no two the same; nothing hangs on 
 many limbs afterwards as before, and nobody is in two places. With the engine, real keys and real eyes (`godot/scripts/drill_palms.gd`):
 
 ```bash
-godot --headless --path godot -- play drill=palms,limbs,heads_up seed=5 culture=2
+godot --headless --path godot -- play drill=palms,limbs,pegs,heads_up seed=5 culture=2
 ```

@@ -69,7 +69,7 @@ impl Skin {
     pub fn gives(self, how: How) -> f32 {
         use How::*;
         match self {
-            Skin::Porcelain => match how { Edge | Point | Bow | Whip => 2.4, Blunt | Club | Crush | Force => 1.9, Sonic => 1.8, Cold => 1.6, Gun | Shot => 1.4, Blast => 1.3, Fire => 0.7, Acid => 0.6, _ => 1.0 },
+            Skin::Porcelain => match how { Edge | Point | Bow | Whip => 2.7, Blunt | Club | Crush | Force => 1.9, Sonic => 1.8, Cold => 1.6, Gun | Shot => 1.4, Blast => 1.3, Fire => 0.7, Acid => 0.6, _ => 1.0 },
             Skin::Lacquer => match how { Fire => 1.5, Acid => 1.3, Edge | Point | Bow | Whip | Plasma => 1.2, _ => 1.0 },
             Skin::Casting => 1.0,
             Skin::Plate => match how { Edge | Point | Bow | Whip => 0.4, Fire => 0.6, Gun | Shot => 0.65, Blunt | Club => 0.7, Cold => 0.8, Acid => 1.3, _ => 1.0 },
@@ -273,6 +273,15 @@ impl Droid {
             How::Plasma | How::Beam => w.smoulder = (w.smoulder + 0.35 * depth).min(1.0),
             _ => {}
         }
+        if seat == Seat::Head && !gone && !g.deathless {
+            // one of the lamps in there was on
+            let goes = match h.part {
+                Part::EyeR | Part::EyeL if !matches!(h.how, How::Shock | How::Cold | How::Toxin | How::Sonic) => depth > 0.10,
+                _ if h.how == How::Shock => r.chance(0.16 * self.head.class.conducts()),
+                _ => out.broke && depth > 0.12 && r.chance(0.35),
+            };
+            out.blinded = goes && w.bursts(h.part, self.head.mended, r);
+        }
         if seat == Seat::Torso && pierces(h.how) && depth > 0.3 && r.chance(0.55 * depth) {
             // that was the cell
             w.drain = (w.drain + r.range(0.6, 2.4) * depth).min(6.0);
@@ -379,6 +388,10 @@ impl Droid {
         if seat == Seat::Head {
             self.govern = (self.govern - 0.04 * jolt).max(0.0);
         }
+        if seat != Seat::Head && !g.deathless && r.chance(0.055 * cond * jolt.min(1.5)) {
+            // (it got as far as the eyes)
+            out.blinded = w.bursts(Part::Head, self.head.mended, r);
+        }
         // more than it was wired for goes looking for another way out
         w.smoulder = (w.smoulder + 0.30 * (jolt - 0.5).max(0.0)).min(1.0);
         out.winded = false;
@@ -468,6 +481,8 @@ impl Droid {
         if let Some(w) = &mut wires {
             w.note(self);
         }
+        // (an eye with nothing lit behind it is as good as none)
+        let lost = wires.as_ref().map_or(lost, |w| [Part::EyeR, Part::EyeL].into_iter().zip(w.blind).fold(lost, |k, (p, out)| k | (out as u32) << p as u32));
         let plain = Body::default();
         *b = Body {
             lost,
@@ -774,6 +789,25 @@ mod tests {
                 assert!(!b.killed && !b.downed && !p.tick(1.0, &mut r) && droid(&p).on && droid(&p).head.grade > 0 && p.body.conscious() && droid(&p).torso.is_some(), "{how:?}");
             }
         }
+    }
+
+    /// The lamp behind an eye goes, and from then on it is dark on that side, for as long as nobody puts in another. A works does. Current
+    /// does it as well now and then, and to the finely made more often than to anybody.
+    #[test]
+    fn the_lamp_behind_an_eye() {
+        let (mut p, mut r) = one(Class::Nandroid, 11);
+        assert_eq!(p.body.eyes(), [1.0; 2]);
+        assert!(p.hurt(Part::EyeL, How::Point, 14.0, 0.0, &mut r).blinded && p.body.eyes() == [1.0, 0.0]);
+        p.tick(30.0 * 86400.0, &mut r);
+        assert!(p.body.eyes() == [1.0, 0.0] && !p.hurt(Part::EyeL, How::Point, 10.0, 0.0, &mut r).blinded, "it goes once");
+        assert!(p.hurt(Part::EyeR, How::Point, 14.0, 0.0, &mut r).blinded && p.body.eyes() == [0.0; 2] && p.alive());
+        let d = p.droid.as_mut().expect("made");
+        d.head.mend(5);
+        p.refitted();
+        assert_eq!(p.body.eyes(), [1.0; 2], "and there is somebody looking out of it again");
+        let goes = |c: Class| (0..200).filter(|k| { let (mut p, mut r) = one(c, 500 + k); p.hurt(Part::Chest, How::Shock, 13.0, 0.0, &mut r).blinded }).count();
+        let (nan, basic, labor) = (goes(Class::Nandroid), goes(Class::Basic), goes(Class::Labor));
+        assert!((8..60).contains(&nan) && basic < nan && labor <= basic, "{nan}, {basic} and {labor} of two hundred");
     }
 
     /// One touch of a baton, in the back: how long it has hold of each of them, whether the light goes out when it lets go, and

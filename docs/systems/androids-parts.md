@@ -98,7 +98,7 @@ terminal or its door (`one_for_a_house`); and when the shelves are full the ones
 still on the shelves has seen it (`seen_from_the_shelves`), and it was the one from the next place but two.
 
 In sight the belt and the press are what they look like (`belts`). A belt has a bed and two cheeks, and the press is open at the top (`bed_of`):
-things fall on the one as they fall on anything (`tumble.rs`), come to lie, and are carried to the other, whoever put them there; and what comes
+things fall on the one as they fall on anything (`life/tumble.rs`), come to lie, and are carried to the other, whoever put them there; and what comes
 over the top falls in. A head too. If it was somebody's hand that laid it there, then that is who did it, to whoever saw it and to the watch
 (`put_into_it`). The switch stops them, and what lies in the hopper lies there until it is thrown again.
 

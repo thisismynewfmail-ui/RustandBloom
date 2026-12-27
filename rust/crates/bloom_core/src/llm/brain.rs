@@ -521,7 +521,7 @@ impl Stage {
             sys.say(1, clockwork::asked_along(s, who, PLAYER));
         }
         let look = clockwork::looks_to_be(s, PLAYER).unwrap_or_else(|| format!("They look to be {} or so", (me.age(&s.clock) / 5.0).round() as i32 * 5));
-        sys.say(2, format!(" {look}{}.{} In this town they are known as {}.", if me.body.plight() > 0.2 { ", and hurt" } else { "" }, if t.phone { String::new() } else { prompt::looks(s, PLAYER) }, if standing.is_empty() { "nobody in particular".into() } else { standing.join(", ") }));
+        sys.say(2, format!("{}{look}{}.{} In this town they are known as {}.", if s.p(who).made() { " " } else { "" }, if me.body.plight() > 0.2 { ", and hurt" } else { "" }, if t.phone { String::new() } else { prompt::looks(s, PLAYER) }, if standing.is_empty() { "nobody in particular".into() } else { standing.join(", ") }));
         if t.hostile && !t.calmed {
             sys.say(0, " You were a breath away from violence. They can still talk you out of it, if what they say deserves it.");
         }

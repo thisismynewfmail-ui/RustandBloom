@@ -114,9 +114,15 @@ impl Society {
     }
     /// Put a sheet somewhere, for so many days.
     pub fn leave(&mut self, why: Why, to: Id, page: Page, spot: Spot, days: f64) -> u32 {
-        // (numbers go round, long after anybody remembers the first)
-        self.next_leaf = self.next_leaf % 0xFFF0 + 1;
-        let id = self.next_leaf;
+        // (numbers go round, long after anybody remembers the first. What somebody who was born writes is thrown for with the number it
+        // gets: so those who were made have theirs from the upper half, and nobody's next letter reads otherwise for one of them)
+        let id = if self.p(page.by).made() {
+            let n = crate::rng::hash(page.by as u64, &[(self.clock.t / HOUR) as i64]) as u32 % 0x7FF0;
+            (0..0x7FF0).map(|k| 0x8000 + (n + k) % 0x7FF0).find(|n| !self.leaves.iter().any(|l| l.id == *n)).unwrap_or(0xFFF0)
+        } else {
+            self.next_leaf = self.next_leaf % 0xFFF0 + 1;
+            self.next_leaf
+        };
         self.leaves.retain(|l| l.id != id);
         self.leaves.push(Leaf { id, why, to, page, spot, until: self.clock.t + days * DAY, read: false, news: None, sum: 0.0 });
         if self.leaves.len() > KEPT {
@@ -371,17 +377,22 @@ impl Society {
         }
         let me = self.p(PLAYER).at;
         // those to whom something has happened, first
-        for _ in 0..4 {
+        let mut asked = 0;
+        while asked < 4 {
             let Some(i) = self.minded.pop_front() else { break };
+            // (one of those who were made takes nobody's turn, and throws its own dice)
+            asked += !self.p(i).made() as usize;
             if let Some((w, why, m, spot, news)) = self.reason(i).filter(|r| r.0 > 0.25) {
-                if self.rng.f32() < w * 1.3 {
+                self.other_dice(i);
+                let yes = self.rng.f32() < w * 1.3;
+                self.other_dice(i);
+                if yes {
                     self.take_up_pen(i, why, m, spot, news);
                 }
             }
         }
         for ti in 0..self.towns.len() {
-            let n = self.towns[ti].folk.len();
-            if n < 6 || self.land.towns[ti].culture >= 9 {
+            if self.souls(ti) < 6 || self.land.towns[ti].culture >= 9 {
                 continue;
             }
             let q = &self.land.history.places[ti];
@@ -393,32 +404,45 @@ impl Society {
             if near && self.rng.chance(0.3) {
                 self.lend(ti);
             }
-            let mut best: Option<(Id, (f32, Why, Matter, Spot, Option<Memory>))> = None;
-            for _ in 0..if near { 9 } else { 5 } {
-                let i = self.towns[ti].folk[self.rng.below(n)];
-                if self.live.contains(&i) && self.errands[i as usize].is_none() {
-                    continue;
-                }
-                if let Some(r) = self.reason(i) {
-                    if best.as_ref().is_none_or(|b| r.0 > b.1 .0) {
-                        best = Some((i, r));
+            // (those who were made are asked after everybody else, as often as there are such, and with dice of their own: who else sits
+            // down to write tonight is whoever would have if there were none of them)
+            let (tin, folk): (Vec<Id>, Vec<Id>) = self.towns[ti].folk.iter().copied().partition(|i| self.p(*i).made());
+            let share = tin.len() as f32 / (tin.len() + folk.len()).max(1) as f32;
+            for (v, k) in [(folk, 1.0), (tin, share)] {
+                let Some(one) = v.first().copied() else { continue };
+                self.other_dice(one);
+                let mut best: Option<(Id, (f32, Why, Matter, Spot, Option<Memory>))> = None;
+                for _ in 0..if near { 9 } else { 5 } {
+                    if k < 1.0 && !self.rng.chance(k) {
+                        continue;
+                    }
+                    let i = v[self.rng.below(v.len())];
+                    if self.live.contains(&i) && self.errands[i as usize].is_none() {
+                        continue;
+                    }
+                    if let Some(r) = self.reason(i) {
+                        if best.as_ref().is_none_or(|b| r.0 > b.1 .0) {
+                            best = Some((i, r));
+                        }
                     }
                 }
-            }
-            if let Some((i, (w, why, m, spot, news))) = best {
-                if self.rng.f32() < if near { w * 0.6 } else { w } {
-                    self.take_up_pen(i, why, m, spot, news);
+                if let Some((i, (w, why, m, spot, news))) = best {
+                    if self.rng.f32() < if near { w * 0.6 } else { w } {
+                        self.take_up_pen(i, why, m, spot, news);
+                    }
                 }
+                self.other_dice(one);
             }
         }
     }
 
     /// Somebody who has it lets a friend have it who has not. That is remembered, on both sides, and one day there is a letter.
     fn lend(&mut self, ti: usize) {
-        let n = self.towns[ti].folk.len();
+        // (whoever belongs to somebody has nothing to lend, and is not asked)
+        let folk: Vec<Id> = self.mortals(ti).collect();
         let clock = self.clock;
         for _ in 0..4 {
-            let i = self.towns[ti].folk[self.rng.below(n)];
+            let i = folk[self.rng.below(folk.len())];
             let q = self.p(i);
             if i <= PLAYER || !q.alive() || !q.adult(&clock) || q.coins < 70.0 || q.role == Role::Stock || q.ties.iter().any(|t| t.debt > 7.0) {
                 continue;

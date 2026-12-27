@@ -280,7 +280,7 @@ mod tests {
     #[test]
     fn there_is_so_much_room() {
         let mut st = room();
-        let v = cart(&mut st, Make::Wain, Vec3::new(8.5, 64.0, 6.5), 0.0);
+        let v = cart(&mut st, Make::Wain, Vec3::new(7.0, 64.0, 5.5), 0.0);
         let mut ids = vec![];
         for k in 0..nooks(Make::Wain).len() {
             let id = head(&mut st, Class::ALL[k % 5], Vec3::new(6.5, 64.0, 4.5));

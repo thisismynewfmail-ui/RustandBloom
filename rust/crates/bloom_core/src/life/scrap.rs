@@ -380,7 +380,7 @@ impl Society {
         // ---- whoever has lain in the street for two nights with nobody in them, and is nobody's
         let lost: Vec<Id> = self.towns[l.0 as usize].folk.iter().copied().filter(|i| {
             let q = self.p(*i);
-            !self.live.contains(i) && q.droid.as_ref().is_some_and(|d| !d.owned() && !d.on && d.berth == Berth::Free && d.price.is_none()) && self.land.lot_at(q.at[0].floor() as i32, q.at[2].floor() as i32) != Some(l)
+            !self.live.contains(i) && q.droid.as_ref().is_some_and(|d| !d.owned() && !d.on && d.berth == Berth::Free && d.price.is_none()) && !self.being_seen_to(*i, None) && self.land.lot_at(q.at[0].floor() as i32, q.at[2].floor() as i32) != Some(l)
         }).collect();
         for id in lost {
             if r.chance(0.16) {
@@ -1154,8 +1154,9 @@ mod tests {
         for q in [&belt, &press] {
             st.stand_prop(Prop { id: 0, pos: (Vec3::from(q.pos) + by).into(), fill: 1.0, owner: 0, ..q.clone() });
         }
+        // (laid on it as one lays something down, with nothing of it hanging over the end; and as it happens to fall)
         let run = Quat::from_rotation_y(belt.yaw) * Vec3::X;
-        let low = foot - run * (REACH - 0.15) + Vec3::Y * (1.0625 - RISE * (REACH - 0.15) + 0.2);
+        let low = foot + run * FOOT + Vec3::Y * (height_on(belt.kind, FOOT).expect("it is a belt") + 0.15);
         let arm = |n: u32| Stack::part(Lump::from(Limb::new(Class::Basic, 0, Seat::ArmL, n)));
         let side = Quat::from_rotation_y(belt.yaw) * Vec3::Z;
         st.you.pos = foot + side * 4.0;

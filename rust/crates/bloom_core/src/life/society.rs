@@ -2294,7 +2294,7 @@ impl Society {
         p.coins = (p.coins + profit.clamp(-20.0, 160.0)).max(0.0);
         p.practise(Skill::Trade, 5.0);
         // and so does what they heard on the road
-        let folk: Vec<Id> = self.towns[there as usize].folk.clone();
+        let (tin, folk): (Vec<Id>, Vec<Id>) = self.towns[there as usize].folk.iter().copied().partition(|i| self.p(*i).made());
         for _ in 0..3 {
             if folk.is_empty() {
                 break;
@@ -2302,6 +2302,17 @@ impl Society {
             let w = *self.rng.pick(&folk);
             self.meet(id, w, 0.4);
             let _ = self.gossip(w, id);
+        }
+        // (and as often as it would be one of those who were made it is one of them besides: with their dice, which a trader who was made
+        // has in hand already)
+        if let Some(one) = tin.first().copied().map(|i| if self.p(id).made() { 0 } else { i }) {
+            self.other_dice(one);
+            if self.rng.chance(3.0 * tin.len() as f32 / (tin.len() + folk.len()) as f32) {
+                let w = *self.rng.pick(&tin);
+                self.meet(id, w, 0.4);
+                let _ = self.gossip(w, id);
+            }
+            self.other_dice(one);
         }
         // the walk back
         self.people[id as usize].at = self.middle(home);
@@ -2592,7 +2603,8 @@ impl Society {
         // somebody will write to those who grieve
         let left: Vec<Id> = ties.iter().map(|t| t.who).filter(|w| *w > 1 && self.people[*w as usize].alive() && self.people[*w as usize].mood.grief > 0.4).take(2).collect();
         for w in left {
-            if let Some(f) = self.people[w as usize].ties.iter().filter(|t| t.who > 1 && t.who != id && t.like > 0.25 && self.people[t.who as usize].alive()).max_by(|a, b| a.like.total_cmp(&b.like)).map(|t| t.who) {
+            // (one of those who were made may be the dearest of them, and has nothing in its drawer for this: then it is whoever comes next)
+            if let Some(f) = self.people[w as usize].ties.iter().filter(|t| t.who > 1 && t.who != id && t.like > 0.25 && self.people[t.who as usize].alive() && !self.people[t.who as usize].made()).max_by(|a, b| a.like.total_cmp(&b.like)).map(|t| t.who) {
                 self.minded.push_back(f);
             }
         }

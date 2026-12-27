@@ -269,18 +269,29 @@ impl<'a> Desk<'a> {
     fn say(&mut self, l: &[&str], slots: &[(&str, &str)]) -> String {
         sentence(&mut self.r, l, slots)
     }
-    /// Somebody who lives in the house, or failing that in the place, of whom it is true.
-    fn somebody(&mut self, ok: impl Fn(&Person) -> bool) -> Option<Id> {
+    /// Somebody who was born, and lives in the house, or failing that works there, or failing that is of the place, of whom it is true.
+    /// And how many of them it was between under that roof, and whoever was made and works there.
+    fn born(&mut self, ok: impl Fn(&Person) -> bool) -> (Option<Id>, usize, Vec<Id>) {
         let s = self.s;
         let fit = |i: &Id| *i > PLAYER && s.p(*i).alive() && ok(s.p(*i));
         let mut v: Vec<Id> = self.lot.map_or(vec![], |l| s.dwellers(l)).into_iter().filter(|i| fit(i)).collect();
+        let mut tin: Vec<Id> = vec![];
         if v.is_empty() {
-            v = self.lot.and_then(|l| s.lots.get(&l)).map_or(vec![], |f| f.staff.iter().copied().chain([f.owner]).filter(|i| fit(i)).collect());
+            (tin, v) = self.lot.and_then(|l| s.lots.get(&l)).map_or((vec![], vec![]), |f| f.staff.iter().copied().chain([f.owner]).filter(|i| fit(i)).partition(|i| s.p(*i).made()));
         }
+        let n = v.len();
         if v.is_empty() {
-            v = self.folk().iter().copied().filter(|i| fit(i)).collect();
+            v = self.folk().iter().copied().filter(|i| fit(i) && !s.p(*i).made()).collect();
         }
-        (!v.is_empty()).then(|| v[self.r.below(v.len())])
+        let k = self.r.below(v.len());
+        (v.get(k).copied(), n, tin)
+    }
+    /// Somebody who lives in the house, or failing that in the place, of whom it is true. (Where those who were made are at work it may be
+    /// one of them. That is thrown for with other dice, so that everybody else goes on writing what they wrote.)
+    fn somebody(&mut self, ok: impl Fn(&Person) -> bool) -> Option<Id> {
+        let mut dice = self.r.clone().fork("made");
+        let (who, n, tin) = self.born(ok);
+        if dice.chance(tin.len() as f32 / (tin.len() + n).max(1) as f32) { Some(tin[dice.below(tin.len())]) } else { who }
     }
     fn grown(&mut self) -> Option<Id> {
         let c = self.s.clock;
@@ -323,7 +334,9 @@ impl<'a> Desk<'a> {
     }
     /// Somebody who once lived here, and is dead: a name that is still known in the place.
     fn ancestor(&mut self) -> (String, String, i64, i64) {
-        let family = self.grown().map_or_else(|| names::family(self.c, &mut self.r).to_string(), |i| self.s.p(i).family.clone());
+        // (what is on a plate at the back of a neck is nobody's grandmother's name)
+        let c = self.s.clock;
+        let family = self.born(move |q| q.adult(&c)).0.map_or_else(|| names::family(self.c, &mut self.r).to_string(), |i| self.s.p(i).family.clone());
         let male = self.r.chance(0.5);
         let given = names::given(self.c, male, &mut self.r);
         let since = self.s.land.history.places[self.place as usize].founded.max(30);
@@ -754,7 +767,8 @@ impl<'a> Desk<'a> {
             let g = self.page(Paper::Stone, format!("Row {a}"), format!("{b}\n\n({cut} It is the same hand on all of them, and it has not got tired.)"));
             return self.held(g, &["the same hand"]);
         }
-        let gone: Vec<&Person> = s.people.iter().skip(2).filter(|a| !a.alive() && a.town == self.place).collect();
+        // (of those who were made there is nothing to lay under one; and nobody else's stone is moved for them)
+        let gone: Vec<&Person> = s.people.iter().skip(2).filter(|a| !a.alive() && !a.made() && a.town == self.place).collect();
         let c = &s.clock;
         let text = |d: &mut Desk, name: &str, given: &str, trade: &str, from: i64, to: i64, cause: &str, who: &str| {
             let one = if d.r.chance(0.7) { d.say(inkwell::epitaph(d.c), &[]) } else { d.say(inkwell::EPITAPH, &[("given", given), ("cause", cause), ("who", who)]) };
@@ -1200,7 +1214,8 @@ impl Stage {
             p::OLD_PAPERS => d.old_papers(q.seed),
             p::DATA_SLATE => {
                 let s = &self.soc;
-                let f = d.folk();
+                // (those who were made are not residents, to whoever keeps the list)
+                let f: Vec<Id> = s.mortals(d.place as usize).collect();
                 let text = if f.is_empty() || s.land.town_at(q.pos[0] as i32, q.pos[2] as i32).is_none() { "No signal out here. It has been looking for one for a long time.".into() } else { format!("{}\n\nResidents: {}\nAsleep: {}\nWithout a post: {}\nOverdue: 1\n\nThe last line is highlighted, and it has your photograph.", d.here(), f.len(), f.iter().filter(|i| s.errands[**i as usize].as_ref().is_some_and(|e| e.goal == Goal::Sleep)).count(), f.iter().filter(|i| s.p(**i).post.is_none()).count()) };
                 d.page(Paper::Slate, "A slate, unlocked", text)
             }

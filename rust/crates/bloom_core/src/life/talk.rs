@@ -675,9 +675,15 @@ pub fn topic(s: &Society, a: Id, b: Id, r: &mut Rng) -> Topic {
         return Topic::Feast(f.name, f.says);
     }
     w.extend(say::on_mind(s, a, b).into_iter().map(|(k, t)| (t, k)));
-    w.extend(clockwork::on_mind(s, a, b).into_iter().map(|(k, t)| (t, k)));
     let k: Vec<f32> = w.iter().map(|x| x.1).collect();
-    w[r.weighted(&k)].0.clone()
+    let t = w[r.weighted(&k)].0.clone();
+    // (and now and then it is one of those who were made, as often as that would come up among the rest. But it is thrown for with other
+    // dice: whatever else two people would have talked of, they talk of)
+    let tin = clockwork::on_mind(s, a, b);
+    let v: Vec<f32> = tin.iter().map(|x| x.0).collect();
+    let (of, all) = (v.iter().sum::<f32>(), k.iter().sum::<f32>());
+    let mut dice = r.clone().fork("made");
+    if dice.chance(of / (of + all).max(0.01)) { tin[dice.weighted(&v)].1.clone() } else { t }
 }
 
 /// A small thing to say back.
@@ -1544,7 +1550,8 @@ pub fn standing(s: &Society, town: Option<u16>) -> Vec<(&'static str, f32)> {
         Some(t) => s.towns[t as usize].folk.iter().map(|i| s.p(*i)).collect(),
         None => s.people.iter().skip(2).filter(|p| p.alive()).collect(),
     };
-    let n = folk.len().max(1) as f32;
+    // (of those who were made only such as have an opinion are counted: the others are not people whom one has still to get to know)
+    let n = folk.iter().filter(|p| !p.made() || p.tie(PLAYER).is_some()).count().max(1) as f32;
     let (mut like, mut fear, mut love, mut known) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
     for t in folk.iter().filter_map(|p| p.tie(PLAYER)) {
         like += t.like;

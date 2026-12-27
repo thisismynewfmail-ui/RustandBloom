@@ -19,6 +19,8 @@ use glam::{Affine3A, Mat3, Quat, Vec3};
 pub const PULL: f32 = 16.0;
 /// Of a step of the world, the longest piece that is reckoned at one go, seconds.
 const PIECE: f32 = 0.0125;
+/// How hard it is to push along the ground, against how hard it leans on it.
+const GRIP: f32 = 0.62;
 /// Slower than this, and turning no faster, it is as good as lying there.
 const CREEP: f32 = 0.07;
 const ROCK: f32 = 0.30;
@@ -290,8 +292,8 @@ fn leans(s: &Stone, f: &Fall, w: &Round) -> Option<(Vec3, Vec3)> {
             if q.1.y > 0.4 {
                 // (how deep it has sunk in is only how it is reckoned: it touches, and that is all)
                 on.push((c - com, (HAIR - q.2).max(0.0)));
-            } else if q.2 > HAIR && q.4 == 0 {
-                // (it leans on something, and may. On somebody's boot it does not: they will walk on)
+            } else if q.2 > HAIR && (q.4 == 0 || q.3.length_squared() < 0.01) {
+                // (it leans on something, and may; and on somebody's boot, for as long as they stand there)
                 return None;
             }
         }
@@ -353,7 +355,7 @@ pub fn tumble(s: &Stone, f: &mut Fall, w: &mut Round, dt: f32, knocks: &mut Vec<
             touches(f.at + f.turn * *p, *r, w, &mut t);
         }
         held = !t.is_empty() || under > 0.0;
-        let mut push = vec![0.0f32; t.len()];
+        let (mut push, mut drag) = (vec![0.0f32; t.len()], vec![Vec3::ZERO; t.len()]);
         let want: Vec<f32> = t.iter().map(|(p, n, _, v, _)| { let u = (f.vel + f.spin.cross(*p - com) - *v).dot(*n); if u < -1.0 { -u * s.spring } else { 0.0 } }).collect();
         for (p, n, _, v, who) in &t {
             let u = -(f.vel + f.spin.cross(*p - com) - *v).dot(*n);
@@ -372,16 +374,18 @@ pub fn tumble(s: &Stone, f: &mut Fall, w: &mut Round, dt: f32, knocks: &mut Vec<
                 push[i] += more;
                 f.vel += *n * more;
                 f.spin += lighter(a.cross(*n * more));
-                // ---- and it drags
+                // ---- and it drags: as much as it leans on it, and no more, however often that is asked
                 let u = f.vel + f.spin.cross(a) - *v;
                 let slip = u - *n * u.dot(*n);
                 let l = slip.length();
                 if l > 1e-4 {
                     let d = slip / l;
                     let k = 1.0 + lighter(a.cross(d)).cross(a).dot(d);
-                    let j = (l / k).min(0.62 * push[i]);
-                    f.vel -= d * j;
-                    f.spin -= lighter(a.cross(d * j));
+                    let was = drag[i];
+                    drag[i] = (was - d * (l / k)).clamp_length_max(GRIP * push[i]);
+                    let j = drag[i] - was;
+                    f.vel += j;
+                    f.spin += lighter(a.cross(j));
                 }
             }
         }

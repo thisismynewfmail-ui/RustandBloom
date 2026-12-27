@@ -304,7 +304,9 @@ impl Stage {
         let off = wrap(yaw_of(d) - a.yaw);
         if off.abs() > 1.28 {
             // the neck has turned as far as it goes: bring the body round, or let it be
-            let idle = a.vel.length() < 0.2 && !a.anchored && !a.put && a.tgt.is_none();
+            // (whoever has current in them, or is only just coming round, does not turn to look at anybody)
+            let held = a.daze > 0.0 && self.soc.p(a.id).made();
+            let idle = a.vel.length() < 0.2 && !a.anchored && !a.put && a.tgt.is_none() && !held;
             if idle && a.focus.pull > 0.36 {
                 let y = yaw_of(d);
                 self.turn(a, y, dt * 0.6);

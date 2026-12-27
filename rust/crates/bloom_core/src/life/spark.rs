@@ -80,6 +80,9 @@ pub struct Wires {
     /// holes that somebody has stopped up, by part; and how many there were when anybody last looked
     pub plugs: [u8; 6],
     pub holes: [u8; 6],
+    /// which of the lamps behind its eyes have gone, the right one and the left; and how often its head had been mended by then
+    pub blind: [bool; 2],
+    pub then: u8,
     /// how much of all this it has had, and has not forgotten: at 1 a good many of them have had enough
     pub enough: f32,
     /// and whose hand it was, the last time
@@ -96,7 +99,13 @@ impl Wires {
     /// Is there nothing the matter any more?
     pub fn quiet(&self) -> bool {
         let no = |v: f32| v <= 0.01;
-        no(self.fit) && no(self.after) && no(self.garble) && no(self.low) && no(self.drain) && no(self.smoulder) && no(self.enough) && self.eats == 0 && self.torn.iter().chain(&self.strain).all(|v| no(*v)) && self.plugs == [0; 6] && self.off.is_empty()
+        no(self.fit) && no(self.after) && no(self.garble) && no(self.low) && no(self.drain) && no(self.smoulder) && no(self.enough) && self.eats == 0 && self.torn.iter().chain(&self.strain).all(|v| no(*v)) && self.plugs == [0; 6] && self.blind == [false; 2] && self.off.is_empty()
+    }
+    /// One of its lamps goes: the one that was struck, or whichever is still lit. False, if there is none left to go.
+    pub fn bursts(&mut self, at: Part, mended: u8, r: &mut Rng) -> bool {
+        let i = match at { Part::EyeR => 0, Part::EyeL => 1, _ if self.blind[0] => 1, _ if self.blind[1] => 0, _ => r.below(2) };
+        self.then = mended;
+        !std::mem::replace(&mut self.blind[i], true)
     }
     /// What burning on for so many seconds does to whatever it is in, in hundredths of a grade to something as tough as a
     /// person: the same whether it is looked at twenty times a second or once an hour.
@@ -115,6 +124,10 @@ impl Wires {
     /// A look at what it is made of now. Where there are fewer holes than there were, a works has been at it, or that is another
     /// part altogether; and whoever does either has an oil can.
     pub fn note(&mut self, d: &Droid) {
+        if d.head.mended != self.then {
+            // (a works puts in new ones)
+            (self.blind, self.then) = ([false; 2], d.head.mended);
+        }
         for s in Seat::ALL {
             let (i, n) = (s.i(), d.limb(s).map_or(0, |l| l.holes));
             if n < self.holes[i] && d.has(s) {
@@ -287,6 +300,11 @@ pub fn ails(p: &Person, own: bool) -> Vec<String> {
     }
     if w.plugs.iter().any(|n| *n > 0) {
         v.push(format!("Somebody has stopped {} with whatever they had on them.", if w.plugs.iter().map(|n| *n as u32).sum::<u32>() > 1 { "the holes" } else { "a hole" }));
+    }
+    match w.blind {
+        [true, true] => v.push(if own { "Both your lamps have gone. You see nothing.".into() } else { "Both its lamps have gone. It sees nothing.".into() }),
+        [a, b] if a || b => v.push(format!("{} {} eye is dark: the lamp behind it has gone.", if own { "Your" } else { "Its" }, if a { "right" } else { "left" })),
+        _ => {}
     }
     if w.garble > 0.12 {
         v.push(if w.garble > 0.5 { format!("{} voice comes to pieces.", if own { "Your" } else { "Its" }) } else { format!("{} voice sticks now and then.", if own { "Your" } else { "Its" }) });
@@ -760,6 +778,10 @@ impl Society {
         }
         let w = p.body.wires.get_or_insert_default();
         w.enough = (w.enough - 0.03).max(0.0);
+        if w.blind != [false; 2] && house.is_some_and(|h| h > 1 && r.chance(0.08 * h as f32)) {
+            // (a lamp is not dear. But somebody has to notice)
+            w.blind = [false; 2];
+        }
         if w.low <= 0.0 && flow <= 0.0 && w.drain <= 0.0 {
             return;
         }
@@ -904,9 +926,10 @@ impl Stage {
         let gives = b.broke && b.depth > 0.12 || b.depth > if skin == Skin::Porcelain { 0.35 } else { 0.50 };
         self.events.push(Event::Rent { who, part, at, dir, force: b.depth, how, skin, hue: l.model().paint.shell, gives, off: false });
         self.events.push(Event::Sound { name: heard(how, skin, gives), at, loud: (0.55 + 0.5 * b.depth).min(1.0) });
-        if l.seat == Seat::Head && (b.broke && b.depth > 0.12 || how == How::Shock && self.dice_in("lamp", who).chance(0.12 * l.class.conducts())) {
+        if b.blinded {
             // one of the lamps in there was on
-            self.events.push(Event::Sound { name: "arm.iron.lamp", at, loud: 0.8 });
+            let eye = self.shade(who).map_or(at, |s| s.eye);
+            self.events.push(Event::Sound { name: "arm.iron.lamp", at: eye, loud: 0.8 });
         }
         if l.holes > 0 && (how.lead() || matches!(how, How::Point | How::Bow | How::Beam)) {
             self.events.push(Event::Leak { at, dir: -dir, amount: b.depth.clamp(0.15, 0.8), hue: l.runs() });
@@ -2057,11 +2080,14 @@ pub(super) mod tests {
             }
         }
         assert!(droid(&st, id).able().hands == 0 && parts(&st) == had);
-        // one of the two is done for
+        // one of the two is done for, and the other is not
         let lumps = |st: &Stage| st.things.iter().filter(|t| t.stack.lump.is_some()).count();
-        if let Some(l) = st.things.iter_mut().find_map(|t| t.stack.lump.as_mut()) { l.limb.grade = 0; }
-        go(&mut st, 30.0, |_| {});
+        for (l, grade) in st.things.iter_mut().filter_map(|t| t.stack.lump.as_mut()).zip([0, 3]) { l.limb.grade = grade; }
+        go(&mut st, 60.0, |_| {});
         assert!(lumps(&st) == 2 && droid(&st, id).able().hands == 0, "it has done that without hands");
+        // (they have not rolled further off than somebody sees who kneels there)
+        let at = st.get(id).expect("here").pos;
+        for t in &mut st.things { if (t.pos - at).length() > 5.0 { t.pos = at + (t.pos - at).normalize() * 4.0; } }
         st.kneels_by(id, by);
         assert!(lumps(&st) == 1 && droid(&st, id).able().hands == 1 && parts(&st) == had, "{}", droid(&st, id).describe());
         assert!(st.soc.p(id).memory.iter().any(|m| m.act == Deed::Healed && m.by == by) && st.soc.p(id).tie(by).is_some_and(|t| t.like > 0.1));
@@ -2167,7 +2193,8 @@ pub(super) mod tests {
         for who in [id, other] { st.soc.p_mut(who).lore.dread.clear(); }
         hit(&mut st, id, 0, How::Shock, 13.0, 0.62, 0.0);
         go(&mut st, 60.0, |_| {});
-        st.soc.clock.t += 365.0 * DAY;
+        // (it is that which is a year ago. A year that went by here would be a year in which nobody had plugged her in)
+        st.soc.p_mut(id).lore.dread.iter_mut().for_each(|d| d.when -= 365.0 * DAY);
         let now = st.soc.clock.t;
         assert!(st.soc.p(id).knows_that_sound(now) > 0.25 && st.soc.p(other).knows_that_sound(now) == 0.0);
         for who in [id, other] {
@@ -2316,6 +2343,66 @@ pub(super) mod tests {
         let n = said(&st);
         st.bystanders(id, by, Vec3::new(5.0, 64.0, 5.0));
         assert_eq!(said(&st), n);
+    }
+
+    /// Whoever it belongs to is standing there. To one of them that is somebody; the other one had to pay for it. Neither of them looks the
+    /// other way, and neither of them laughs.
+    #[test]
+    fn whoever_it_belongs_to_minds() {
+        for fond in [true, false] {
+            let (mut said, mut comes, mut helps) = (0, 0, 0);
+            for k in 0..8 {
+                let mut st = street();
+                let id = put(&mut st, Class::Nandroid, 5.0);
+                let v = born(&st, 2 + k);
+                let (owner, by) = (v[k], v[k + 1]);
+                stand(&mut st, by, Vec3::new(4.0, 64.0, 5.0));
+                stand(&mut st, owner, Vec3::new(9.0, 64.0, 7.0));
+                st.soc.p_mut(id).droid.as_mut().expect("made").owner = owner;
+                let now = st.soc.clock.t;
+                let t = st.soc.p_mut(owner).tie_mut(id, now);
+                (t.like, t.known) = (if fond { 0.7 } else { -0.1 }, 0.8);
+                if let Some(a) = st.get_mut(owner) { a.seen = vec![Seen { id, at: Vec3::new(5.0, 64.0, 5.0), sure: 1.0, clear: 1.0, t: 0.0 }]; }
+                st.bystanders(id, by, Vec3::new(5.0, 64.0, 5.0));
+                let a = st.get(owner).expect("here");
+                let text = a.say.as_ref().map(|l| l.text.clone()).unwrap_or_default();
+                assert!(!LAUGHS.contains(&text.as_str()) && !AVERTS.contains(&text.as_str()) && !text.contains('{') && a.focus.who == by, "{text}");
+                said += PAID.contains(&text.as_str()) as i32;
+                comes += (matches!(a.plan.front(), Some(Step::Near { who, .. }) if *who == by) || matches!(a.react, React::Fight { foe, .. } if foe == by)) as i32;
+                helps += a.spark.help.is_some_and(|h| h.0 == id) as i32;
+            }
+            assert!(if fond { said == 0 && helps == 8 } else { said == 8 && helps == 0 }, "fond: {fond}, {said} of the money, {helps} mean to help, {comes} come over");
+            assert!(comes > 0, "nobody ever comes over: {fond}");
+        }
+    }
+
+    /// Whatever is the matter inside can be said, to whoever has it on the bench and to itself; and of somebody who is well, or who was
+    /// born, there is nothing to say.
+    #[test]
+    fn what_is_wrong_can_be_said() {
+        let s = world(5);
+        assert!(s.people.iter().skip(20).filter(|p| !p.made()).take(200).all(|p| ails(p, false).is_empty()));
+        let mut seen = std::collections::BTreeSet::new();
+        for c in Class::ALL {
+            for how in How::ALL {
+                let mut r = Rng::new(how as u64);
+                let mut p = super::super::made::android(77, &super::super::made::Draft::new(c, Role::None, 0, crate::civ::style::KURO), &s.clock, &mut r);
+                assert!(ails(&p, true).is_empty(), "{c:?}: {:?}", ails(&p, true));
+                for part in [Part::Belly, Part::UpArmL, Part::ShinR, Part::Chest] {
+                    p.hurt(part, how, 40.0, 0.0, &mut r);
+                }
+                for own in [true, false] {
+                    let v = ails(&p, own);
+                    assert!(v.iter().all(|l| l.ends_with('.') && !l.contains('{') && !l.contains("  ") && l.chars().next().is_some_and(|c| c.is_uppercase()) && (own || !l.to_lowercase().contains("you"))), "{v:?}");
+                    seen.extend(v);
+                }
+            }
+        }
+        eprintln!("{}", seen.iter().cloned().collect::<Vec<_>>().join("\n"));
+        assert!(seen.len() > 30, "{}", seen.len());
+        for w in ["not letting go", "burns on", "spitting", "does not answer", "running out", "brittle"] {
+            assert!(seen.iter().any(|l| l.contains(w)), "nobody ever says that it is \"{w}\"");
+        }
     }
 
     /// The watch wants to know whose it was. One's own is nobody's business; somebody else's has to be paid for; and there is no

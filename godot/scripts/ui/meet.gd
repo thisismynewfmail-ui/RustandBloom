@@ -365,14 +365,16 @@ func wheel(d: int) -> void:
 ## The things one might bring up, that have no button of their own.
 func _chips() -> Array:
 	var v := []
+	var last := []  # what there is to ask people about androids: behind all the rest, which keeps the keys it had
 	var c: Array = talk.get("choices", [])
 	for i in c.size():
 		if ASK.has(c[i]["ask"]):
 			var s: String = ASK[c[i]["ask"]]
 			if c[i]["odds"] >= 0.0:
 				s += "  %d%%" % int(c[i]["odds"] * 100)
-			v.append({"text": s, "tip": c[i]["text"], "at": i, "hard": c[i]["ask"] in ["Calm", "Apologise", "Threaten", "Pay", "Stow"]})
-	return v
+			var to: Array = last if c[i]["ask"] in ["Theirs", "SellOne", "Androids"] else v
+			to.append({"text": s, "tip": c[i]["text"], "at": i, "hard": c[i]["ask"] in ["Calm", "Apologise", "Threaten", "Pay", "Stow"]})
+	return v + last
 
 
 ## A few words on a small key: lit from behind, or amber when it is a hard thing to say.

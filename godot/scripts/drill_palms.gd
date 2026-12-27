@@ -1,8 +1,8 @@
 extends RefCounted
 ## The part of the self-test (`drill.gd`) that is about whoever is between one's own hands, and about pieces of people:
 ## `drill=palms` (somebody who is only a head: taken up, talked to, put down, put away, kicked and thrown), `drill=limbs` (a part
-## in the hand, on the ground, and on somebody who lacks it) and `drill=heads_up` (a crowd of heads, and what they cost). It uses the
-## hands and the eyes of whoever does the rest, and sets down itself whomever it needs.
+## in the hand, on the ground, and on somebody who lacks it), `drill=pegs` (one that hangs on a rack) and `drill=heads_up` (a crowd of
+## heads, and what they cost). It uses the hands and the eyes of whoever does the rest, and sets down itself whomever it needs.
 
 var d: Node  # `drill.gd`
 var game: Node
@@ -14,7 +14,7 @@ func _init(drill: Node) -> void:
 
 
 func parts() -> Array[Callable]:
-	return [_palms, _limbs, _heads_up]
+	return [_palms, _limbs, _pegs, _heads_up]
 
 
 ## One set down a step ahead, where there is nothing else: only a head, unless `lose` says otherwise.
@@ -157,6 +157,68 @@ func _limbs() -> void:
 	await d._take(it["name"])
 	await d._press("drop")
 	await d._wait(0.5)
+
+
+## What hangs on the racks of the two houses is really there: one points at an arm and not at a rack, is told what it is, and has it.
+func _pegs() -> void:
+	var w: BloomWorld = game.world
+	var p: Player = game.player
+	var back: Vector3 = w.player_spot()
+	var up := []
+	for n in ["recycling centre", "reclamation yard", "android factory", "android works"]:
+		var l: Dictionary = w.lot_near(n, -1)
+		if l.is_empty():
+			continue
+		w.player_at(w.settle(l["mid"]))
+		await d._until(w.player_ready, 20.0)
+		if await d._until(func(): return w.parts_hung() > 0, 25.0):
+			up = w.parts_up()
+			break
+	if not d._check("there are parts on the racks of somebody's house: %d" % up.size(), up.size() > 0):
+		return
+	var belt: Array = w.slots("me").slice(0, 9)
+	await d._press("slot%d" % (maxi(belt.find(null), 0) + 1))
+	# from whichever side one can get at it
+	var it := {}
+	for q: Dictionary in up:
+		for k in 8:
+			var at: Vector3 = w.settle(q["at"] + Vector3(sin(k * TAU / 8.0), 0.0, cos(k * TAU / 8.0)) * 1.3)
+			if absf(at.y + 1.0 - q["at"].y) > 1.4:
+				continue
+			w.player_at(at)
+			await d._wait(0.12)
+			p.look_at_point(q["at"])
+			if await d._until(func(): return p.aimed.get("item", {}).get("look", 0) == q["look"], 0.25):
+				it = q
+				break
+		if not it.is_empty():
+			break
+	if d._check("one can point at one of them, and it is that and not the rack: %s" % p.aimed.get("name", "nothing"), not it.is_empty() and p.aimed["name"] == it["name"] and p.aimed.has("corners")):
+		var verbs := Array(p.aimed["verbs"])
+		var theirs := verbs.has("Steal")
+		d._check("whoever takes it is told what that is (%s)" % ", ".join(verbs), theirs != verbs.has("Pick up") and (p.aimed["hand"] == "") == theirs)
+		var had: int = w.parts_hung()
+		if theirs:
+			await d._press("alt")
+			await d._wait(0.3)
+			d._check("nobody robs a shop with a slip of the wrong finger", w.parts_hung() == had and not d._has(it["name"]))
+			game.shut_all()
+			await d._until(func(): return p.aimed.get("item", {}).get("look", 0) == it["look"], 1.0)
+			game.outcome(w.act(verbs.find("Steal")))
+		else:
+			await d._press("alt")
+		d._check("it is in one's hand", await d._until(func(): return _in_hand(it["look"]), 2.0))
+		d._check("and its peg is bare", await d._until(func(): return w.parts_hung() == had - 1, 4.0))
+		await d._press("drop")
+	game.shut_all()
+	w.player_at(back)
+	await d._until(w.player_ready, 12.0)
+
+
+## Is that very one in the place on the belt that is chosen?
+func _in_hand(look: int) -> bool:
+	var it = game.hud.me["belt"][game.hud.me["slot"]]
+	return it is Dictionary and it.get("look", 0) == look
 
 
 func _heads_up() -> void:

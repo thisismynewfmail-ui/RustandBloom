@@ -1704,10 +1704,14 @@ mod tests {
             st.time += 100.0;
             for _ in 0..400 {
                 let lot = st.soc.errands[id as usize].as_ref().and_then(|e| e.lot);
-                let mut j = Chore { row: 0, leg: 1, t: 1.0, seen: st.time - 8.0, secs: 3.0, from: C, ok: 0.5, at: C, to: C, on: C, id: 5, kind: p::BOOK, end: 6, item: 0, act: Act::PickUp, left: 1, begun: 1, lot };
+                // (she is standing where she stood for it)
+                let mut j = Chore { row: 0, leg: 1, t: 1.0, seen: st.time - 8.0, secs: 3.0, from: a.pos, ok: 0.5, at: C, to: C, on: C, id: 5, kind: p::BOOK, end: 6, item: 0, act: Act::PickUp, left: 1, begun: 1, lot };
                 let kept = st.where_was_i(&mut a, &mut j);
                 on += (kept && j.leg == 1 && j.begun == 1) as i32;
                 gone += !kept as i32;
+                // (and if she is not, she goes there before she puts out a hand)
+                let mut j = Chore { from: a.pos + Vec3::X * 6.0, leg: 1, seen: st.time - 8.0, begun: 1, ..j };
+                assert!(!st.where_was_i(&mut a, &mut j) || j.leg == 0, "she does it from across the room");
             }
             (on, gone)
         };
