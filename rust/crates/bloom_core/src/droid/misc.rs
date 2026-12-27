@@ -300,7 +300,7 @@ pub fn spoked(k: &mut Kit, c: Vec3, out: f32, r: f32, wide: f32, n: usize, bend:
 fn round(wheels: &[[f32; 3]], n: usize) -> Vec<Vec2> {
     let mut p: Vec<Vec2> = wheels.iter().flat_map(|w| (0..28).map(move |i| { let a = i as f32 / 28.0 * TAU; Vec2::new(w[0] + a.cos() * w[2], w[1] + a.sin() * w[2]) })).collect();
     p.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
-    let mut half = |it: &mut dyn Iterator<Item = Vec2>| {
+    let half = |it: &mut dyn Iterator<Item = Vec2>| {
         let mut h: Vec<Vec2> = vec![];
         for q in it {
             while h.len() > 1 && (h[h.len() - 1] - h[h.len() - 2]).perp_dot(q - h[h.len() - 1]) <= 1e-5 { h.pop(); }

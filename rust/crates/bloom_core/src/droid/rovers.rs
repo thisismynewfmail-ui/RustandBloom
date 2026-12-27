@@ -978,7 +978,7 @@ pub static TOPI_CAST: Mould = { const G: f32 = 53.0 / TOPI; Mould {
     torso: &[[0.0, 2.6 * G, 2.0 * G, 2.0 * G], [2.0, 3.8 * G, 3.8 * G, 3.8 * G], [14.0, 4.2 * G, 4.2 * G, 4.2 * G], [20.0, 2.4 * G, 2.4 * G, 2.4 * G]],
     arm: &[[0.0, 1.0 * G, 1.0 * G], [9.5, 0.9 * G, 0.9 * G], [20.0, 0.8 * G, 0.8 * G]], leg: &[[0.0, 0.6 * G, 6.2 * G, 6.2 * G, 6.0 * G], [26.0, 0.6 * G, 6.2 * G, 6.2 * G, 6.0 * G]],
     head: [9.6 * G, 12.0 * G, 9.6 * G], shoulder: 27.0 * G, hip: 8.6 * G, crotch: 12.0 * G, knee: 6.2 * G, ankle: 10.0 * G,
-    joint: 1.8 * G, elbow: 10.0 * G, wrist: 17.4 * G, hand: 7.6 * G, reach: 8.8 * G, foot: [9.3 * G, 1.2 * G], neck: 1.0 * G,
+    joint: 1.8 * G, elbow: 9.6 * G, wrist: 16.2 * G, hand: 7.6 * G, reach: 8.8 * G, foot: [9.3 * G, 1.2 * G], neck: 1.0 * G,
 } };
 const TANK: Skin = Skin { x: 0, y: 0, front: 11, side: 11, rows: 14 };
 const POT: Skin = Skin { x: 0, y: 46, front: 8, side: 8, rows: 5 };
@@ -1114,7 +1114,7 @@ fn topi_arm(k: &mut Kit) {
             let z = s * 0.16;
             k.rod(hinge + q * d(side * s * -0.5, 0.0, z), a.wrist + d(side * s * 0.35, -0.3, z), 0.30 * u, Dab::Shell, w);
             set(k, hinge + d(0.0, 0.0, z), q, |k| {
-                k.hull(d(0.0, -3.4, 0.0), no, &[[4.0, 0.42, 0.11, side * s * 0.2, 0.0], [2.8, 0.78, 0.13, side * s * 0.25, 0.0], [-0.8, 0.62, 0.11, side * s * 0.05, 0.0], [-3.8, 0.10, 0.05, side * s * -0.35, 0.0]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.3, Dab::Joint, &|_| w);
+                k.hull(d(0.0, -3.4, 0.0), no, &[[4.0, 0.42, 0.11, side * s * 0.2, 0.0], [2.8, 0.78, 0.13, side * s * 0.25, 0.0], [-0.7, 0.62, 0.11, side * s * 0.05, 0.0], [-3.2, 0.10, 0.05, side * s * -0.32, 0.0]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.3, Dab::Joint, &|_| w);
             });
         }
         k.bolt(hinge + d(0.0, 0.0, -0.36), Vec3::NEG_Z, 0.46 * u, Dab::Trim, W::one(ha));
