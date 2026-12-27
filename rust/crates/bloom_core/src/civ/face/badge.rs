@@ -59,26 +59,26 @@ const TURN: [&str; 3] = ["gear", "blade", "wheel"];
 /// The pictures, each under its name, one square to a block. A dot is the dark ground of a sign and a comma the pale
 /// one, and a picture keeps to one of them; the letters are colours, in `INKS`.
 const SHEET: &str = "
-shield   arms     lock   heart  mortar  coin   helmet   hive   globe  paper    books  cross    couple   envelope
-bbbbbbb  yyyyyyy  .sss.  rr.rr  ...nn   .yyy.  ...r...  ..y..  .bgb.  wwwwwww  rrrrr  ,ggggg,  .w...w.  rrrrrrr
-bbbybbb  ybbywwy  s...s  rrrrr  yyyyy   yyoyy  ..rrr..  .yyy.  bggbb  wkkkkkw  .wwwr  gggwggg  .......  wrrrrrw
-bbyyybb  ybbywwy  yyyyy  rrrrr  yygyy   yoooy  .sssss.  .nnn.  bbgbg  wwwwwww  bbbbb  gggwggg  bbb.rrr  wwrrrww
-byyyyyb  yyyyyyy  yykyy  .rrr.  ygggy   yyoyy  sssssss  yyyyy  bgbgg  wkkwbbw  bwww.  gwwwwwg  bbb.rrr  wwwrwww
-bbyyybb  ywwybby  yyyyy  ..r..  yygyy   .yyy.  skkkkks  nnnnn  .bbg.  wwwwbbw  ggggg  gggwggg  bbb.rrr  wwwwwww
-bbybybb  ywwybby                .yyy.          sssksss  yykyy         wwwwwww  .wwwg  gggwggg  .b..rrr  wwwwwww
-.bbbbb.  .ywyby.                               sssksss                                ,ggggg,  .b...r.
-..bbb..  ..yyy..                               .sssss.
+shield   arms     lock   heart    mortar  coin   helmet   hive   globe  paper    books  cross    couple   envelope
+bbbbbbb  yyyyyyy  .sss.  .......  ...nn   .yyy.  ...r...  ..y..  .bgb.  wwwwwww  rrrrr  ,ggggg,  .w...w.  rrrrrrr
+bbbybbb  ybbywwy  s...s  .rr.rr.  yyyyy   yyoyy  ..rrr..  .yyy.  bggbb  wkkkkkw  .wwwr  gggwggg  .......  wrrrrrw
+bbyyybb  ybbywwy  yyyyy  .rrrrr.  yygyy   yoooy  .sssss.  .nnn.  bbgbg  wwwwwww  bbbbb  gggwggg  bbb.rrr  wwrrrww
+byyyyyb  yyyyyyy  yykyy  .rrrrr.  ygggy   yyoyy  sssssss  yyyyy  bgbgg  wkkwbbw  bwww.  gwwwwwg  bbb.rrr  wwwrwww
+bbyyybb  ywwybby  yyyyy  ..rrr..  yygyy   .yyy.  skkkkks  nnnnn  .bbg.  wwwwbbw  ggggg  gggwggg  bbb.rrr  wwwwwww
+bbybybb  ywwybby         ...r...  .yyy.          sssksss  yykyy         wwwwwww  .wwwg  gggwggg  .b..rrr  wwwwwww
+.bbbbb.  .ywyby.         .......                 sssksss                                ,ggggg,  .b...r.
+..bbb..  ..yyy..                                 .sssss.
 
-scales     book       abc          owl      skull      flame    horse     loaf     ham     apple  kettle  scissors
-....y....  .www.www.  rrr.bb..ggg  n.....n  ..wwwwww.  ...r...  ,,,,,nn,  ,nnnnn,  ..pp..  ...g.  .sss..  s.....s
-.yyyyyyy.  rwwwwwwwr  r.r.b.b.g..  nn...nn  .wwkkwwww  ...rr..  ,n,,nnnn  nynynyn  .prrp.  ..ng.  .s.s..  ss...ss
-.y..y..y.  rsswksswr  rrr.bb..g..  nnnnnnn  wwwkkwwww  .r.rrr.  n,,,nnkn  nnynynn  prrrrp  .rrr.  sssss.  .ss.ss.
-y.y.y.y.y  rwwwkwwwr  r.r.b.b.g..  nyynyyn  wwwwwwwkw  .rrrorr  nnnnnn,,  nnnnnnn  .prrp.  rwrrr  ssssss  ..sss..
-yyy.y.yyy  rsswksswr  r.r.bbb.ggg  nykykyn  wwwwwwwww  rrroorr  ,nnnnn,,  ,nnnnn,  .wpp..  rrrrr  sssss.  .rr.rr.
-.y..y..y.  rrwwkwwrr               nyynyyn  www......  rrooyor  ,n,,,n,,           ww....  .rrr.  .sss..  r.r.r.r
-....y....  .rrr.rrr.               nnnonnn  w.w.w.w..  .royyr.  r,,,,,r,                                  rrr.rrr
-..yyyyy..                          nwwwwwn  .w.w.w.ww  ..yyo..  ,rrrrr,,
-                                   .n...n.  wwwwwwww.
+scales     book      abc          owl      skull      flame    horse     loaf     ham     apple  kettle  scissors
+....y....  rrrrrrr.  rrr.bb..ggg  n.....n  ..wwwwww.  ...r...  ,,,,,nn,  ,nnnnn,  ..pp..  ...g.  .sss..  s.....s
+.yyyyyyy.  ryrrryrw  r.r.b.b.g..  nn...nn  .wwkkwwww  ...rr..  ,n,,nnnn  nynynyn  .prrp.  ..ng.  .s.s..  ss...ss
+.y..y..y.  rrrrrrrw  rrr.bb..g..  nnnnnnn  wwwkkwwww  .r.rrr.  n,,,nnkn  nnynynn  prrrrp  .rrr.  sssss.  .ss.ss.
+y.y.y.y.y  rrryrrrw  r.r.b.b.g..  nyynyyn  wwwwwwwkw  .rrrorr  nnnnnn,,  nnnnnnn  .prrp.  rwrrr  ssssss  ..sss..
+yyy.y.yyy  rryyyrrw  r.r.bbb.ggg  nykykyn  wwwwwwwww  rrroorr  ,nnnnn,,  ,nnnnn,  .wpp..  rrrrr  sssss.  .rr.rr.
+.y..y..y.  rrryrrrw               nyynyyn  www......  rrooyor  ,n,,,n,,           ww....  .rrr.  .sss..  r.r.r.r
+....y....  rrrrrrrw               nnnonnn  w.w.w.w..  .royyr.  r,,,,,r,                                  rrr.rrr
+..yyyyy..  ryrrryrw               nwwwwwn  .w.w.w.ww  ..yyo..  ,rrrrr,,
+           .wwwwwww               .n...n.  wwwwwwww.
 
 boot   ring   flower  pole   bear   chair  key    swords   balls    always   telly   gift     basket  cup
 nn,,,  .bbb.  .r.r.   yyyyy  n,,,n  n,,,   .yyy.  s.....s  nnnnnnn  ggg.g.g  s...s.  .rr.rr.  ,nnn,   .w..w..
