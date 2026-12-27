@@ -82,7 +82,7 @@ Cultures are numbered 0 hearth, 1 crown, 2 metro, 3 kuro, 4 grau, 5 yuki, 6 deep
 
 A part of the drill at a time: `drill=map`, or several with commas (`keys`, `consoles`, `edges`, `lines`, `frames`, `pack`, `menu`,
 `iron`, `jar`, `wings`, `words`, `aloud`, `things`, `wreck`, `wheels`, `switches`, `gardener`, `glass`, `papers`, `town`, `lost`,
-`air`, `map`, `gun`, `bench`, `arms`, `blaze`, `cell`, `keep`).
+`air`, `map`, `gun`, `bench`, `arms`, `blaze`, `droids`, `heads`, `works`, `workbench`, `cell`, `keep`).
 Everything that asks a language model can be tried without one: `tools/stand_in.py`, see [the language model](systems/language-model.md).
 
 ## Budgets
@@ -135,13 +135,13 @@ console, which must not move when one ducks; every window and every page of it; 
 walls; a town by day and by night, its quarters, its shops and what one has on in it; a city that is on nobody's map; weather
 coming and going; a pistol; the Shock Stick, and a rifle aimed,
 fired, loaded, thrown down, looked at where it lies and fetched back; the gunsmith's bench; every spark that weapons can
-throw, and what that costs; a cell; the map and everything on
+throw, and what that costs; an android taken to pieces and put together, a head carried about, a works, a showroom and a yard; a cell; the map and everything on
 it, and journeys, in company; and the world put away, opened again and compared. An error in a script counts as a failure
 too. It takes some minutes and ends with `drilled: 0 failed`. With `drill=map,jar` it does only those parts of it, with
 `tell` it says how long each took, with `patience=900` it gives a machine that is busy with something else more time, and if
 it gets stuck, it says where. Run it for all nine peoples (`culture=0` to `8`): their streets differ, and that is where
 things break. **When you add something the player does, add a line for it in `godot/scripts/drill.gd`** (what there is to try
-about weapons is in `godot/scripts/drill_arms.gd`), and spoil what you have added once, to see that the line notices.
+about weapons is in `godot/scripts/drill_arms.gd`, and about androids in `godot/scripts/drill_droids.gd`), and spoil what you have added once, to see that the line notices.
 
 The pointer cannot be seen without a screen. To have that looked at as well:
 

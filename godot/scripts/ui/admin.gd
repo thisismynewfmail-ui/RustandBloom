@@ -17,6 +17,7 @@ const TOOLS := [
 	["blocks", "bricks", "Lay blocks", "Blocks", "Drag out a floor plan."],
 	["items", "box", "Furniture and things", "Things", "Press where it should stand. R turns it."],
 	["arms", "pistol", "Weapons", "Weapons", "Press the ground to lay it there, or somebody to choose them."],
+	["droids", "droid", "Androids", "Androids", "Press the ground to set one down, or somebody to choose them."],
 	["erase", "bin", "Take away", "", "Press what should go."],
 ]
 const FOLK := ["Hearth", "Crown", "Metro", "Kuro", "Grau", "Yuki", "Deep", "Salt", "Ossu"]
@@ -51,6 +52,8 @@ const EVENTS := [
 	["The night shift comes", "omen", "raid"], ["Ring the bell", "alarm", "bell"], ["Builders to the nearest plot", "bricks", "crew"], ["Lightning strikes", "storm", "bolt"], ["Everybody is merry", "fun", "merry"],
 	["Everybody is afraid", "uneasy", "fear"], ["Everybody goes hungry", "food", "hunger"], ["Everybody has what they need", "comfort", "plenty"],
 ]
+## Tools with which whoever is chosen stays on the page.
+const WITH_THEM := ["look", "hand", "pose", "rope", "people", "droids"]
 const BAR := 118.0  # how far down the toolbar reaches
 const LEFT := 86.0  # and how far in the tools
 
@@ -98,6 +101,7 @@ var sky := {"cloud": 0.3, "rain": 0.0, "wind": 4.0, "temp": 14.0, "fog": 0.0, "s
 
 var leaf := 0  # how somebody is, or what they wear
 var bench := ArmsBench.new()  # the tool for weapons
+var droids := DroidBench.new()  # and the one for those who were made
 
 var _ghost := MeshInstance3D.new()
 var _from = null
@@ -136,6 +140,7 @@ func begin(o: Dictionary) -> void:
 	world.add_child(_ghost)
 	tool = o.get("tool", tool)
 	bench.begin(self)
+	droids.begin(self)
 	if o.get("id", 0) > 0:
 		_choose(o["id"])
 	_run(run)
@@ -218,6 +223,7 @@ func _process(dt: float) -> void:
 			if not w.is_empty():
 				who = w
 			bench.think()
+			droids.look()
 	if held_id > 0:
 		world.carry(held_id, _point() + Vector3(0, 0.75 + 0.06 * sin(age * 4.0), 0))
 	_show_ghost()
@@ -265,9 +271,9 @@ func _show_ghost() -> void:
 			_ghost.visible = true
 			_ghost.scale = (hi - lo) + Vector3.ONE * 0.02
 			_ghost.global_position = (lo + hi) * 0.5
-		"people", "items", "beasts", "arms":
+		"people", "items", "beasts", "arms", "droids":
 			_ghost.visible = true
-			_ghost.scale = {"people": Vector3(0.5, 1.7, 0.5), "arms": Vector3(0.9, 0.12, 0.9)}.get(tool, Vector3(0.4, 0.4, 0.4))
+			_ghost.scale = {"people": Vector3(0.5, 1.7, 0.5), "arms": Vector3(0.9, 0.12, 0.9), "droids": Vector3(0.6, 1.65, 0.6)}.get(tool, Vector3(0.4, 0.4, 0.4))
 			_ghost.global_position = p + Vector3(0, _ghost.scale.y * 0.5, 0)
 
 
@@ -367,6 +373,11 @@ func _press() -> void:
 				_choose(_aim["id"])
 			else:
 				bench.lay(_point())
+		"droids":
+			if kind == "person":
+				_choose(_aim["id"])
+			else:
+				droids.set_down(world.settle(_point()))
 		"erase":
 			world.erase()
 
@@ -392,6 +403,7 @@ func _choose(id: int) -> void:
 	who = world.person(id)
 	age_text = "%d" % int(who.get("age", 0.0))
 	bench.think()
+	droids.look()
 
 
 func _found() -> Array:
@@ -408,7 +420,7 @@ func paint() -> void:
 	_tools()
 	_side = 0.0
 	_panel(Rect2(LEFT + 8.0, BAR + 10.0, 388, 0))
-	if chosen > 0 and tool in ["look", "hand", "pose", "rope", "people"] and not who.is_empty():
+	if chosen > 0 and tool in WITH_THEM and not who.is_empty():
 		_inspect(Rect2(size.x - 442, BAR + 10.0, 434, size.y - BAR - 20.0))
 	_plate()
 
@@ -423,7 +435,7 @@ func _plate() -> void:
 		tip = "Move what should change."
 	var tw := maxf(UI.width("OVERSEER VIEW", 21, "head") + 98.0, UI.width(tip, 14) + 60.0)
 	var a := 520.0
-	var b := size.x - (460.0 if chosen > 0 and tool in ["look", "hand", "pose", "rope", "people"] else 14.0)
+	var b := size.x - (460.0 if chosen > 0 and tool in WITH_THEM else 14.0)
 	var x := clampf(size.x * 0.5 - tw * 0.5 - 16.0, a, maxf(b - tw - 32.0, a))
 	var r := UI.snap(Rect2(x, size.y - 72.0, tw + 32.0, 60.0))
 	UI.shadow(self, r, 14, 0.4)
@@ -733,7 +745,7 @@ func _cultures(at: Vector2, w: float) -> float:
 func _panel(r: Rect2) -> void:
 	if tool in ["look", "hand", "erase"]:
 		return
-	var h: float = {"pose": 610.0, "rope": 344.0, "people": 600.0, "beasts": 560.0, "house": 640.0, "blocks": 640.0, "items": 640.0, "arms": 560.0, "sky": 396.0}[tool]
+	var h: float = {"pose": 610.0, "rope": 344.0, "people": 600.0, "beasts": 560.0, "house": 640.0, "blocks": 640.0, "items": 640.0, "arms": 560.0, "droids": 640.0, "sky": 396.0}[tool]
 	r.size.y = minf(h, size.y - r.position.y - 124.0)
 	_side = r.end.x
 	var name := "Weather"
@@ -828,6 +840,8 @@ func _panel(r: Rect2) -> void:
 				button("mine", Rect2(x, q.end.y - 38, w, 38), "Put one in my bag", func(): _hand_over(v[mini(item, v.size() - 1)]["name"]), {"emblem": "gift", "size": 16})
 		"arms":
 			bench.paint(q)
+		"droids":
+			droids.paint(q)
 		"sky":
 			var k := 0
 			for n: Array in [["cloud", "cloudy", "Cloud", 0.0, 1.2, "%.2f"], ["rain", "rain", "Rain", 0.0, 1.0, "%.2f"], ["wind", "windy", "Wind", 0.0, 26.0, "%.0f m/s"], ["temp", "warmth", "Warmth", -20.0, 38.0, "%.0f°C"], ["fog", "foggy", "Fog", 0.0, 1.0, "%.2f"], ["snow", "snowing", "Snow", 0.0, 1.0, "%.2f"]]:
@@ -867,18 +881,26 @@ func _inspect(r: Rect2) -> void:
 	y += 78
 	if who["adult"]:
 		# (nobody chooses clothes for a child from up here)
-		tabs("whom", Rect2(x, y, w, 32), [["How they are", "anatomy"], ["What they wear", "suit"]], leaf, func(i): leaf = i)
+		var made: bool = who["droid"]
+		tabs("whom", Rect2(x, y, w, 32), [["How they are", "anatomy"], ["What they wear", "suit"]] if not made else [["How it is", "anatomy"], ["Wears", "suit"], ["Parts", "part"]], mini(leaf, 2 if made else 1), func(i): leaf = i)
 		y += 40
 		if leaf == 1:
 			_wardrobe(Rect2(x, y, w, q.end.y - y))
 			return
-	# an age is a number somebody types
-	UI.text(self, Vector2(x + 2, y + 22), "Age", 15, UI.TEXT, "bold")
-	field("age", Rect2(x + 40, y, 66, 32), age_text, func(t): age_text = t)
-	button("apply", Rect2(x + 112, y, 76, 32), "Apply", func():
-		if age_text.is_valid_float():
-			world.set_age(chosen, float(age_text))
-			who = world.person(chosen), {"off": not age_text.is_valid_float(), "size": 15})
+		if leaf == 2 and made:
+			droids.chosen(Rect2(x, y, w, q.end.y - y))
+			return
+	if who["droid"]:
+		# (it was grown the day it was made, and there is no more to be typed about that)
+		UI.text(self, Vector2(x + 2, y + 22), "%s, %s" % [sentence(who["what"]), who["model"]], 15, UI.TEXT, "bold", 0, 186.0)
+	else:
+		# an age is a number somebody types
+		UI.text(self, Vector2(x + 2, y + 22), "Age", 15, UI.TEXT, "bold")
+		field("age", Rect2(x + 40, y, 66, 32), age_text, func(t): age_text = t)
+		button("apply", Rect2(x + 112, y, 76, 32), "Apply", func():
+			if age_text.is_valid_float():
+				world.set_age(chosen, float(age_text))
+				who = world.person(chosen), {"off": not age_text.is_valid_float(), "size": 15})
 	button("look", Rect2(x + 194, y, w - 194, 32), "Look into them", func(): var i := chosen; game.open("person", {"id": i, "above": true}), {"emblem": "lens", "size": 15})
 	y += 38
 	var posed: bool = world.is_posed(chosen)

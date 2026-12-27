@@ -493,6 +493,9 @@ impl Stage {
             Use::Ring => vec![Verb::Ring],
             Use::Tend => vec![Verb::Dose],
         };
+        if let Some((w, _)) = self.opens(q) {
+            v.insert(0, w);
+        }
         let theirs = self.whose(q) != 0;
         if d.carry {
             v.push(if theirs { Verb::Steal } else { Verb::Take });
@@ -538,6 +541,9 @@ impl Stage {
         let at = Vec3::from(q.pos) + Vec3::Y * (d.size[1] / 32.0 * 0.6).min(1.2);
         let col = ((q.pos[0].floor() as i32) >> 5, (q.pos[2].floor() as i32) >> 5);
         let say = |s: &str| Then::Say(s.to_string());
+        if let Some((_, t)) = self.opens(q).filter(|o| o.0 == v) {
+            return t;
+        }
         if matches!(d.what, Use::Dread(_)) {
             return self.dread(v, q);
         }

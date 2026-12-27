@@ -12,7 +12,7 @@ extends Node
 ##
 ## Its world is written down in a folder of its own, which it takes away again at the end; the
 ## settings are played with as they come with the game, and put back as they were found. What there is
-## to try about weapons is in `drill_arms.gd`. (`patience=900`: so many seconds may go by before the world
+## to try about weapons is in `drill_arms.gd`, and about androids in `drill_droids.gd`. (`patience=900`: so many seconds may go by before the world
 ## has to be there, and as many more before all of it is done, on a machine that is busy with something else.)
 
 const LONGEST := 1200.0  # seconds. Whatever is still going on then has got stuck
@@ -54,7 +54,8 @@ func _ready() -> void:
 		game.folder = _shelf
 		var all: Array[Callable] = [_keys, _consoles, _edges, _lines, _frames, _pack, _menu, _iron, _jar, _wings, _words, _aloud, _things, _wreck, _wheels, _switches, _gardener, _glass, _papers, _town, _lost, _air, _map, _gun, _cell, _keep]
 		var more: RefCounted = preload("res://scripts/drill_arms.gd").new(self)
-		for part: Callable in more.parts():
+		var made: RefCounted = preload("res://scripts/drill_droids.gd").new(self)
+		for part: Callable in more.parts() + made.parts():
 			all.insert(all.find(_cell), part)
 		var held: RefCounted = preload("res://scripts/drill_palms.gd").new(self)
 		for part: Callable in held.parts():

@@ -134,7 +134,9 @@ pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, P
     /// the coat off somebody's back
     Coat,
     // somebody who is only a head, or a part of somebody (`berth`)
-    Down, In, Out, On }
+    Down, In, Out, On,
+    // where androids are made and unmade: what a thing there opens (`bidding::opens`)
+    Bench, Choose, Sift }
 impl Verb {
     pub fn text(self) -> &'static str {
         match self {
@@ -155,6 +157,7 @@ impl Verb {
             Verb::Coat => "Take their coat",
             Verb::Harness => "Harness", Verb::Strip => "Take it apart",
             Verb::Down => "Put down", Verb::In => "Put in", Verb::Out => "Take out", Verb::On => "Put it on",
+            Verb::Bench => "See what can be mended", Verb::Choose => "See who is for sale", Verb::Sift => "See what there is",
         }
     }
     /// What the arms do meanwhile, and for how many seconds.
@@ -185,7 +188,9 @@ impl Verb {
 
 /// What a use of the hands leaves for the interface to do.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Then { Nothing, Say(String), OpenBox(Box_), OpenBench(block::Id), OpenTalk(Id), OpenTrade(Id), OpenMirror, OpenBook { title: String, text: String, paper: super::pen::Paper, key: Option<(u32, u16)> }, OpenBoard, SitAt { at: Vec3, yaw: f32, h: f32 }, SleepAt { at: Vec3, yaw: f32, h: f32 }, Tune(&'static str), OpenPhone }
+pub enum Then { Nothing, Say(String), OpenBox(Box_), OpenBench(block::Id), OpenTalk(Id), OpenTrade(Id), OpenMirror, OpenBook { title: String, text: String, paper: super::pen::Paper, key: Option<(u32, u16)> }, OpenBoard, SitAt { at: Vec3, yaw: f32, h: f32 }, SleepAt { at: Vec3, yaw: f32, h: f32 }, Tune(&'static str), OpenPhone,
+    /// the pages about androids: one of them; what a machine at a works finds; a showroom; a yard. (And which page of it to begin with)
+    OpenDroid(Id), OpenWorks { lot: (u16, u16), page: u8 }, OpenShowroom((u16, u16)), OpenYard { lot: (u16, u16), page: u8 } }
 
 /// What the player starts out with, by slot on the belt. Whoever began before something was
 /// thought of is given it when they come back. (A bit of `Stage::gifts` for each, in order:
@@ -679,7 +684,8 @@ impl Stage {
                 self.landlord(s.x + s.w / 2, s.z + s.d / 2)
             }
             Box_::Cart(i) => self.soc.fleet.get(i).filter(|v| !self.leave_to(v) && v.thief != PLAYER).map_or(0, |v| v.owner),
-            Box_::Person(id) => if self.soc.p(id).alive() && self.soc.p(id).follows != PLAYER && self.soc.p(id).partner != PLAYER { id } else { 0 },
+            // (what an android carries is whoever's the android is)
+            Box_::Person(id) => if self.soc.p(id).alive() && self.soc.p(id).follows != PLAYER && self.soc.p(id).partner != PLAYER && self.soc.p(id).droid.as_ref().is_none_or(|d| d.owner != PLAYER) { id } else { 0 },
             _ => 0,
         }
     }

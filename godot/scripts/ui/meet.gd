@@ -41,10 +41,13 @@ const DO := [
 	["push", "PUSH", "figure", true, 2, ""],
 	["strike", "ATTACK", "foes", true, 2, ""],
 	["tend", "TEND WOUNDS", "medkit", false, 3, ""],
+	["lift", "PICK UP", "palm", false, 3, "Only a head can be carried, or a head on a trunk."],
+	["mend", "MEND", "part", false, 3, "At an android factory. A machine there finds every part one has brought."],
 	["search", "SEARCH", "box", true, 3, ""],
 	["bind", "BIND", "cuffs", true, 3, ""],
 	["free", "SET FREE", "wings", false, 3, ""],
 	["thoughts", "READ THOUGHTS", "bulb", false, 4, "One thought at a time."],
+	["parts", "PARTS", "droid", false, 4, ""],
 	["inspect", "INSPECT", "lens", false, 4, ""],
 	["favour", "FAVOURITE", "spark", false, 4, ""],
 ]
@@ -54,6 +57,7 @@ var mode := ""  # "", trade, gift, yard
 var yard := -1
 var _lack := {}
 var who := {}
+var _body := {}  # and of an android, all there is to know of what it is made of
 var talk := {}
 var goods := {}
 var shown := {}  # eased meters
@@ -109,6 +113,7 @@ func _look() -> void:
 	var w: Dictionary = world.person(id)
 	if not w.is_empty():
 		who = w
+	_body = world.droid(id) if who["droid"] else {}
 	_verbs = world.verbs_for(id) if not phone else PackedStringArray()
 	_moves = world.gestures(id) if not phone else PackedStringArray()
 	asks = world.offers(id)
@@ -289,7 +294,8 @@ func _name(r: Rect2, angry: bool) -> void:
 	UI.frame(self, q, Color("6a1026") if angry else Color("0a4a3a"), 1.0)
 	var feels: String = WHO.FEELS.get(who["mood"], "fair") if who["alive"] else "bounty"
 	UI.sign_at(self, q.get_center(), feels, 22.0, WHO.tone_of(feels))
-	var s := "%s, %d" % [sentence(who["role"]), int(who["age"])]
+	# (nobody asks an android how old it is. What is asked is what it is)
+	var s := "%s, %d" % [sentence(who["role"]), int(who["age"])] if not who["droid"] else "%s, %s" % [sentence(who["what"]), who["model"]]
 	var w := UI.width(s, 13)
 	UI.text(self, Vector2(r.end.x - 10, r.position.y + 17), s, 13, WHO.SUB if not angry else Color("ff9db2"), "text", 2)
 	UI.lit(self, r.position + Vector2(44, 18), who["name"], 17, UI.GLOW if not angry else UI.RED.lightened(0.15), "label", 0, r.size.x - w - 70.0)
@@ -574,7 +580,13 @@ func _uppermost() -> Array:
 		v.append(["lonely", true, "lonely"])
 	if who["collared"]:
 		v.append(["on your chain", true, "chained"])
-	if who["hurts"].size() > 0:
+	if who["droid"]:
+		# (nothing in it bleeds. It runs down, and there are things that are not there)
+		if who["charge"] < 0.16:
+			v.append(["running down", true, "energy0"])
+		if _body.get("lacks", []).size() > 0:
+			v.append(["not all there", true, "part"])
+	elif who["hurts"].size() > 0:
 		v.append(["hurt", true, "bleeding"])
 	return v
 
@@ -679,13 +691,16 @@ func _state(k: String) -> int:
 		"hire": return -1 if not grown or talk.is_empty() else (1 if _can(["Hire"]) else 0)
 		"compliment": return -1 if talk.is_empty() else (1 if _can(["Compliment"]) else 0)
 		"insult": return -1 if not grown or talk.is_empty() else (1 if _can(["Insult"]) else 0)
-		"flirt": return -1 if not grown or talk.is_empty() else (1 if _can(["Flirt"]) else 0)
+		"flirt": return -1 if not grown or talk.is_empty() or who["droid"] else (1 if _can(["Flirt"]) else 0)
 		"join": return -1 if not grown or talk.is_empty() else (1 if _can(["Join", "Leave"]) else 0)
 		"hug", "arm": return -1 if phone or not grown or talk.is_empty() else (1 if k in _moves else 0)
 		"push", "strike": return 1 if k in _moves and not phone else -1
 		"thoughts": return -1 if talk.is_empty() else (0 if _musing else 1)
 		"inspect", "favour": return 1
-		"tend": return 1 if "Tend wounds" in _verbs else -1
+		"parts": return 1 if who["droid"] else -1
+		"lift": return -1 if phone or not who["droid"] or not who["portable"] else (1 if _body.get("near", "") == "" and _body.get("berth", "") != "held" else 0)
+		"mend": return -1 if phone or not who["droid"] else (1 if _body.get("house", {}).get("makes", false) else 0)
+		"tend": return 1 if "Tend wounds" in _verbs and not who["droid"] else -1
 		"search": return 1 if "Search" in _verbs else -1
 		"bind": return 1 if "Bind" in _verbs else -1
 		"free": return 1 if "Set free" in _verbs else -1
@@ -727,6 +742,17 @@ func _do(k: String) -> void:
 			_fetch()
 		"inspect":
 			game.open("person", {"id": id})
+		"parts":
+			game.open("droid", {"id": id})
+		"lift":
+			var no: String = world.droid_lift(id)
+			if no != "":
+				game.hud.toast(no, "warn", "droid")
+			else:
+				world.note_deed(id, "You pick %s up." % who["given"])
+				game.sound("pop", 0.6)
+				close()
+		"mend": game.open("works", {"lot": _body["house"]["lot"], "id": id})
 		"favour":
 			who["favourite"] = world.favour(id)
 			game.sound("pop", 0.5)

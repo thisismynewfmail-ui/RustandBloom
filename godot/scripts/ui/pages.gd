@@ -313,14 +313,29 @@ func _companion(i: int, b: Rect2) -> void:
 	UI.text(self, Vector2(x, g.position.y + 23), sentence(p["status"]), 14, Color("8fcdb8"), "text", 0, 580.0 if p["near"] else 480.0)
 	if not p["near"]:
 		UI.text(self, Vector2(x + 580, g.position.y + 23), "out of sight", 13, UI.DIM, "text", 2)
+	var made: bool = p["droid"]
 	for j in 3:
-		var v: float = p[["blood", "food", "sleep"][j]]
+		# (whoever was made wants for other things: how full it is, how whole, and how it bears that)
+		var v: float = p[["blood", "food", "sleep"][j]] if not made else [p["charge"], p["health"], 1.0 - p["dread"]][j]
 		var y := g.position.y + 34.0
-		UI.emblem(self, Vector2(x + 8 + j * 196, y + 9), ["bleeding", "food", "energy3"][j], 17.0)
+		UI.emblem(self, Vector2(x + 8 + j * 196, y + 9), ["bleeding", "food", "energy3"][j] if not made else ["cell", "part", "comfort"][j], 17.0)
 		UI.bar(self, Rect2(x + 22 + j * 196, y + 1, 126, 15), v, UI.tone(v))
 		UI.text(self, Vector2(x + 154 + j * 196, y + 14), str(roundi(v * 100.0)), 13, UI.mood(v), "label")
+	if made:
+		hot("whole%d" % i, Rect2(g.position + Vector2(8, 8), Vector2(g.size.y - 16, g.size.y - 16)), func(): game.open("droid", {"id": p["id"]}), "Look it over, part by part")
 	for j in 3:
-		button("o%d%d" % [i, j], Rect2(g.end.x - 360 + j * 118, g.get_center().y - 19, 112, 38), ["Follow", "Wait", "Go home"][j], func(): world.order(p["id"], ["follow", "wait", "home"][j]); _load(), {"tone": "green" if j < 2 else "metal", "emblem": ["figure", "hourglass", "homestead"][j], "size": 15})
+		button("o%d%d" % [i, j], Rect2(g.end.x - 360 + j * 118, g.get_center().y - 19, 112, 38), ["Follow", "Wait", "Go home"][j], _order.bind(p, ["follow", "wait", "home"][j]), {"tone": "green" if j < 2 else "metal", "emblem": ["figure", "hourglass", "homestead"][j], "size": 15})
+
+
+## Whoever was born does it for the asking. Whoever was made does as it is told, or says why not.
+func _order(p: Dictionary, what: String) -> void:
+	if p["droid"]:
+		var no: String = world.droid_bid(p["id"], what)
+		if no != "":
+			game.hud.toast(no, "warn", "droid")
+	else:
+		world.order(p["id"], what)
+	_load()
 
 
 ## What goes round about one: the sign for it, and how people put it.

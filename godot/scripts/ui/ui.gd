@@ -663,8 +663,11 @@ static func wear(c: CanvasItem, r: Rect2, q: int) -> void:
 		c.draw_rect(snap(Rect2(r.end.x - 5.0, r.end.y - 4.0 - (i + 1) * h, 2.6, h - 1.2)), GRADES[5 - n] if i < n else Color(1, 1, 1, 0.13))
 
 
-## The picture of a thing, for so many units across: of a weapon, that very one (nothing, while it is being drawn).
+## The picture of a thing, for so many units across: of a weapon, or of a piece of an android, that very one (nothing, while it
+## is being drawn).
 static func pic(s: Dictionary, world: Object, px: float) -> Texture2D:
+	if DroidCard.is_part(s):
+		return DroidCard.icon(s, world, px)
 	return ArmsCard.icon(s, world, px) if s.has("tone") else world.icon(s["id"], s.get("look", 0))
 
 
@@ -674,13 +677,18 @@ static func stack(c: CanvasItem, r: Rect2, s: Variant, world: Object, dim := fal
 		return
 	var q := minf(r.size.x, r.size.y) * 0.86
 	var t := pic(s, world, q)
+	var part := DroidCard.is_part(s)
 	if s.has("tone"):
 		ArmsCard.glow(c, r, s, t == null, dim)
+	elif part:
+		DroidCard.glow(c, r, s, t == null, dim)
 	elif t:
 		aura(c, r)
 	if t:
 		c.draw_texture_rect(t, Rect2(r.get_center() - Vector2(q, q) * 0.5, Vector2(q, q)), false, Color(1, 1, 1, 0.35 if dim else 1.0))
-	if s["max"] == 1:
+	if part:
+		DroidCard.mark(c, r, s, dim)
+	elif s["max"] == 1:
 		wear(c, r, s["q"])
 	elif s["n"] > 1:
 		over(c, Vector2(r.end.x - 4, r.end.y - 5), str(s["n"]), clampi(int(r.size.y * 0.27), 11, 16), Color("f4fffb"), "label", 2)
