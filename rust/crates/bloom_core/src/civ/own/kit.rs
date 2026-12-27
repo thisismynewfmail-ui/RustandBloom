@@ -186,6 +186,15 @@ impl<'a> Work<'a> {
         let s = self.s.clone();
         rooms::fit(&mut self.c, &s, kind, q, y, top, self.r);
     }
+    /// The same for a space with no door of its own: somebody comes into it at these places. They stay clear, and
+    /// so does a way from there to everything else in it.
+    pub fn room_from(&mut self, kind: &'static str, q: Rect, y: i32, top: i32, at: &[(i32, i32)]) {
+        let was: Vec<State> = at.iter().map(|(x, z)| self.c.get(*x, y, *z)).collect();
+        // (whoever furnishes a room knows to leave the foot of a ladder alone)
+        at.iter().for_each(|(x, z)| self.c.put(*x, y, *z, st(LADDER, 0)));
+        self.room(kind, q, y, top);
+        at.iter().zip(was).for_each(|((x, z), s)| self.c.put(*x, y, *z, s));
+    }
     /// Say what a space is for, without putting anything in it.
     pub fn place(&mut self, kind: &'static str, (x0, z0, x1, z1): Rect, y: i32) {
         self.c.rooms.push(Room { kind, x0, z0, x1, z1, y, unit: 0 });
