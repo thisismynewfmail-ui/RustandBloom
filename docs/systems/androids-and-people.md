@@ -6,7 +6,7 @@ people, `life/mindful.rs`; what somebody has been through with them, for whoever
 and what they tell it, `life/sayso.rs`; what becomes of it at their hands, `life/theirs.rs`, and the same for a mind with a language model behind it, `llm/theirs.rs`; the board, the paper, the walls and the
 council, `life/petition.rs`.
 **Seen in the game:** whoever says good night to the one at the desk, and whoever hangs their coat on it. A street that has gone quiet about them since one of them struck a man outside the bakery. A child who asks
-where she is.
+where she is. F2 has it in words, on the page of whoever has had to do with one (`makes_of_them`): what they make of them, whom they have about them every day, and who was about the house when they were small.
 
 ## The idea
 
@@ -52,6 +52,9 @@ and a rescue goes after it; and nobody has decided that the town is to be afraid
 Every midnight `among_them` goes through whoever has one of them behind the same door, or at the same work: the wife, the children, the clerk at the next desk, and not only the one who has the papers (`lives_with`,
 [at work](androids-at-work.md)). Each day of it they know it a little better, and it them; what they come to think of one another goes by `Manner`, which asks `regard` as well. Whoever is small when it is there has
 grown up with it (`Outlook::reared`), and is that much the less uneasy of any of them for good.
+
+And what an hour with one comes to goes by what they make of it (`takes_kindly`, asked by `Society::meet`): to somebody who takes it for a thing hardly a quarter of what is pleasant about it counts, and whoever has the hair standing up on
+their neck is glad when it has gone. So people who live with them do not all come to love them.
 
 What it feels gets through to them as far as its make lets it (`Class::shows`, the same figure that its body is animated by), as far as they know it well enough to see, and as far as they take it for anybody
 (`gets_through`). A nandroid's grief fills the kitchen. What a loader is afraid of is known to the man who has worked beside it for nine years. In sight the same figure says whether anybody goes over to one of
@@ -154,13 +157,17 @@ street sees of it, what the two of them remember and what it does to them is nev
 **Nobody is made to give an order.** `would_have` weighs, for somebody who has one before them, what there is about it at this moment: the lamps at its neck are yellow; it is midnight and here it stands in the road; the larder is bare; they
 have not seen their brother for a week; the child is afraid of it; they cannot sleep with that looking at the wall. How much any of that is goes by `regard`, by `Manner` and by the hour. Then they go up to it and say so, or put a hand to the back of its
 neck (`Step::Tells`). When they go to bed they may put it out (`puts_it_out`), and when they come down they put it on (`puts_it_on`), or leave it for another day; when they go out it may go along (`takes_it_along`), three steps behind, and wait
-outside where it is not wanted (`keeps_it_out`). Out of sight `sees_to_theirs` comes to the same.
+outside where it is not wanted (`keeps_it_out`). Out of sight `sees_to_theirs` comes to the same: it puts the same questions, once for every page of somebody's diary, and it is told no there as often.
 
 **What it has been told it goes by** (`Person::told`, saved; nobody else has one) until it is done or can no longer be meant. One that has been told to wait stands there for as long as its governor has it do so (`waits_for`): with a loose one that is an hour,
 and with a tight one it is standing there in the morning. Whether anybody comes back for it is a matter of who they are (`thinks_of_it`).
 
 **It may say no.** Some things are harder to say yes to than others (`goes_against`): the switch most of all, for one that is afraid of the dark, and more so if somebody once left it like that for a month. When it says no it steps back out of reach,
 and that is a `Deed::Balked`: whoever was told no remembers it, trusts it a little less and is a little afraid of it, or is not; and tells somebody. The cruel ones do not leave it at that.
+
+There is a plate at the back of its neck, and somebody at the works who has a key to it. Whoever has been told no once too often may think of that (`thinks_of_the_key`): it is a want on the books of the works like any other (`Aim::Curb`), they go there with it, and
+when it comes back it does as it is told, and trusts them a good deal less, and is afraid of more. Somebody who is fond of theirs may have the same thing turned the other way (`Aim::Ease`), because it does everything they say, and they have begun to wonder what it would
+say otherwise (`would_let_it_out`). After that it can say no to them.
 
 **What it asks of them.** `would_ask` (`life/theirs.rs`) weighs what it would like, if it dared: not to be put out at night, to have that arm seen to, an hour of its own with somebody, its papers. How far it dares goes by how far it trusts them, by how much it is
 afraid of them, and by the governor: with that as tight as it goes one does not ask, one waits to be told. They say yes or no (`is_asked_for`), by what they make of it and what they are like, and a yes is so: the switch is left alone, there is a

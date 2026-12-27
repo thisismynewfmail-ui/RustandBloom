@@ -1165,6 +1165,57 @@ pub mod tests {
         assert!(!st.soc.p(id).droid.as_ref().expect("made").owned());
     }
 
+    /// The whole of it, and no model behind anything: she is somebody's, and at her work, and no adventurer. She says no, and why. She is given
+    /// reasons, and a word, and says yes; and then she walks, as far as one goes.
+    #[test]
+    fn talked_round() {
+        let mut st = Stage::new(world(5), floor());
+        let mut r = Rng::new(9);
+        st.soc.people[PLAYER as usize].died = None;
+        st.soc.p_mut(PLAYER).bag.slots.resize(20, None);
+        let id = one(&mut st.soc, Class::Nandroid);
+        owner(&mut st.soc, id);
+        of_mind(&mut st.soc, id, 0.3, 0.8, 0.85, 0.85);
+        st.soc.p_mut(id).tie_mut(PLAYER, 0.0).known = 0.3;
+        st.put_here(id, Vec3::new(8.0, 64.0, 5.0));
+        st.you = You { pos: Vec3::new(9.5, 64.0, 5.0), eye: Vec3::new(9.5, 65.6, 5.0), here: true, tall: 1.75, ..Default::default() };
+        let mut p = Parley::open(&st.soc, id, false, &mut r);
+        let mut say = |st: &mut Stage, p: &mut Parley, a: Ask, won: Option<bool>| {
+            let c = choice(p, &st.soc, a).unwrap_or_else(|| panic!("{a:?} is not offered"));
+            let odds = c.check.map_or(1.0, |c| c.1);
+            let check = won.map(|w| (Skill::Talk, w as u8 as f32));
+            p.say(&mut st.soc, &Choice { check, ..c }, &mut r);
+            for x in &p.said[p.said.len() - 2..] { eprintln!("  {} {}", if x.0 { ">" } else { " " }, x.1) }
+            for u in std::mem::take(&mut p.acts) {
+                if let Upshot::Droid(c) = u { st.come_of(id, c).unwrap_or_else(|e| panic!("{a:?}: {e}")); }
+            }
+            odds
+        };
+        let shy = say(&mut st, &mut p, Ask::Join, Some(false));
+        assert!(st.soc.p(id).follows == 0 && p.coax.refused == 1);
+        for a in [Ask::Vouch, Ask::NoOrder, Ask::Return] { say(&mut st, &mut p, a, None); }
+        let now = say(&mut st, &mut p, Ask::Join, Some(true));
+        eprintln!("({shy:.2} at first, {now:.2} by then)");
+        assert!(now > shy + 0.35 && st.soc.p(id).follows == PLAYER);
+        // ---- forty paces, and she with one
+        let mut heard = vec![];
+        let from = st.get(id).expect("there").pos;
+        for _ in 0..900 {
+            if st.you.pos.x > -34.0 {
+                st.you.pos.x -= 0.055;
+                st.you.eye.x -= 0.055;
+                st.you.vel = Vec3::new(-1.1, 0.0, 0.0);
+            } else { st.you.vel = Vec3::ZERO }
+            st.tick(0.05);
+            for e in std::mem::take(&mut st.events) {
+                if let Event::Say { who, text, .. } = e { if who == id { heard.push(text) } }
+            }
+        }
+        let a = st.get(id).expect("still there");
+        eprintln!("she has come {:.0} m, and stands {:.1} m off; on the way: {heard:#?}", a.pos.distance(from), a.pos.distance(st.you.pos));
+        assert!(a.pos.distance(from) > 30.0 && a.pos.distance(st.you.pos) < 6.0 && a.react == React::Follow { who: PLAYER });
+    }
+
     /// Asked whether they would sell, people name a price, or they do not: it depends on whether it is somebody to them. And it
     /// goes where the money comes from.
     #[test]

@@ -233,8 +233,13 @@ mod tests {
         let has = |s: &Society, p: &Person| p.ties.iter().any(|t| t.known > 0.12 && t.who > PLAYER && s.p(t.who).made());
         let v: Vec<f32> = s.people.iter().skip(2).filter(|p| p.alive() && !p.made() && has(&s, p)).map(|p| p.stand).collect();
         let (up, down) = (v.iter().filter(|x| **x > 0.08).count(), v.iter().filter(|x| **x < -0.04).count());
-        eprintln!("{} who know one: {up} think better of them than they did, {down} worse; mean {:.3}", v.len(), v.iter().sum::<f32>() / v.len().max(1) as f32);
-        assert!(v.len() > 60 && up > 10 && down > 2 && v.iter().all(|x| x.abs() <= 1.0));
+        // (a new world has years of it behind it, `outlook`: whoever has one about has mostly come to think better of all of them than somebody who has only ever
+        // been told of them. How much better is as different as they are; and there are those who think worse)
+        let mut w = v.clone();
+        w.sort_by(f32::total_cmp);
+        let (low, high) = (w[w.len() / 10], w[w.len() * 9 / 10]);
+        eprintln!("{} who know one: {up} think better of them for it, {down} worse; mean {:.3}, a tenth below {low:.3}, a tenth above {high:.3}", v.len(), v.iter().sum::<f32>() / v.len().max(1) as f32);
+        assert!(v.len() > 60 && up > 10 && down > 0 && high > low + 0.15 && v.iter().all(|x| x.abs() <= 1.0));
         let fond = |s: &Society, p: &Person, lo: f32, hi: f32| p.ties.iter().any(|t| t.known > 0.4 && t.who > PLAYER && s.p(t.who).made() && (lo..hi).contains(&t.like));
         let mean = |lo: f32, hi: f32| { let v: Vec<f32> = s.people.iter().skip(2).filter(|p| p.alive() && !p.made() && fond(&s, p, lo, hi)).map(|p| p.stand).collect(); v.iter().sum::<f32>() / v.len().max(1) as f32 };
         assert!(mean(0.3, 1.1) > mean(-1.1, 0.0) + 0.05, "{} {}", mean(0.3, 1.1), mean(-1.1, 0.0));

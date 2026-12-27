@@ -173,7 +173,7 @@ impl Society {
         let v: Vec<(Id, bool)> = self.mortals(l.0 as usize).filter_map(|i| {
             let h = self.p(i).home.map(|h| (h.town, h.lot)).filter(|_| i > PLAYER && !self.live.contains(&i))?;
             let e = self.entry(h);
-            (h == l || h.1.abs_diff(l.1) < 6 && (e[0] - at[0]).hypot(e[2] - at[2]) < 17.0).then_some((i, h == l))
+            (h == l || (e[0] - at[0]).hypot(e[2] - at[2]) < 18.0).then_some((i, h == l))
         }).take(24).collect();
         for (w, same) in v {
             let q = self.p(w);
@@ -516,7 +516,7 @@ mod tests {
             let c = s.clock;
             let ok = |s: &Society, i: Id| { let p = s.p(i); p.adult(&c) && p.home.is_some() && p.role != Role::Stock };
             let v: Vec<Id> = s.mortals(town as usize).filter(|i| ok(&s, *i)).collect();
-            let near = |s: &Society, a: Id, b: Id| { let l = |i: Id| s.p(i).home.map(|h| (h.town, h.lot)).expect("a home"); let (p, q) = (s.entry(l(a)), s.entry(l(b))); l(a) != l(b) && l(a).1.abs_diff(l(b).1) < 6 && (p[0] - q[0]).hypot(p[2] - q[2]) < 17.0 };
+            let near = |s: &Society, a: Id, b: Id| { let l = |i: Id| s.p(i).home.map(|h| (h.town, h.lot)).expect("a home"); let (p, q) = (s.entry(l(a)), s.entry(l(b))); a != b && (p[0] - q[0]).hypot(p[2] - q[2]) < 18.0 };
             let boss = v.iter().copied().max_by_key(|a| (v.iter().filter(|b| near(&s, *a, **b)).count(), *a)).expect("somebody with neighbours");
             let next: Vec<Id> = v.iter().copied().filter(|b| near(&s, boss, *b)).collect();
             assert!(next.len() >= 2, "nobody lives next door to anybody");

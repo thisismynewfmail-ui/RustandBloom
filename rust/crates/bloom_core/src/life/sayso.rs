@@ -1434,7 +1434,7 @@ mod tests {
         droid(&mut s, id).charge = 1.0;
         at_the_hour(&mut s, 11.0);
         let (now, town) = (s.clock.t, s.p(who).town);
-        let l = s.towns[town as usize].uses[Goal::Shop as usize].iter().map(|l| (town, *l)).find(|l| s.p(who).home.map(|h| (h.town, h.lot)) != Some(*l)).expect("a shop");
+        let l = s.towns[town as usize].uses[Goal::Shop as usize].iter().map(|l| (town, *l)).find(|l| s.p(who).home.map(|h| (h.town, h.lot)) != Some(*l) && !s.keeps_it_out(who, id, *l)).expect("a shop where nobody would mind");
         let to = s.entry(l);
         let from = s.p(who).at;
         s.drop_errand(who);

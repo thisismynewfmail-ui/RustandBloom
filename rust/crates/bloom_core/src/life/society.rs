@@ -1907,10 +1907,13 @@ impl Society {
             if self.p(j).made() && !self.p(i).made() {
                 mood.sadness = mood.sadness.max(mood.grief);
             }
+            // (and nobody grows fond of a coat stand for its having said good morning, nor of anything that makes the hair stand up on their neck)
+            let (much, chill) = self.takes_kindly(i, j);
             let p = self.p_mut(i);
             let sour = p.mood.anger * 0.10 * (1.0 + me.temper.aggro.max(0.0));
             let t = p.tie_mut(j, now);
             let d = (0.05 * (alike - 0.42) + 0.02 * them.temper.agree - 0.015 * them.temper.aggro.max(0.0) + 0.02 * mood.joy - sour * 0.4 + g[k]) * hours.min(2.0).sqrt() * (1.0 - t.like.abs() * 0.5);
+            let d = if d > 0.0 { d * much } else { d } - chill * hours.min(2.0).sqrt();
             t.like = (t.like + d).clamp(-1.0, 1.0);
             t.trust = (t.trust + d * 0.6 + 0.004).clamp(-1.0, 1.0);
             t.known = (t.known + 0.05 * hours.min(3.0) * (1.0 - t.known)).min(1.0);

@@ -686,7 +686,9 @@ impl Animator {
         let hip_rest = self.rest.at(B::Pelvis).y;
         let slump = 0.25 * d.signs.tired;
         let squat = self.squat.to(self.squat_goal, 0.12, dt);
-        let mut drop = squat + crouch * 10.5 * k + bk.drop * k * (1.0 - sit) + (0.25 + 0.35 * run + 0.4 * slump + af.sag * (1.0 - 0.6 * run) - 0.8 * af.toes) * k + still * 0.18 * sway.abs() * k;
+        // (whoever is made is told to go while they are still bent double over something, and goes: so they come up for it)
+        let up = if d.make.is_some() { 1.0 - 0.72 * walk } else { 1.0 };
+        let mut drop = squat + crouch * 10.5 * k + bk.drop * k * (1.0 - sit) * up + (0.25 + 0.35 * run + 0.4 * slump + af.sag * (1.0 - 0.6 * run) - 0.8 * af.toes) * k + still * 0.18 * sway.abs() * k;
         let limp = (d.hurt[4].max(d.hurt[5])).clamp(0.0, 1.0);
         drop += limp * 0.9 * k + hips.x;
 
@@ -897,18 +899,23 @@ impl Animator {
             let mut l = limb(hip, ankle, knee_dir, ru, rl, true);
             if d.make.is_some() {
                 // (nor does any knee of theirs go through the ground on its way down to it)
-                let (floor, mut out) = (local(self.feet[i].pos).y + s.leg(side, 13.0).hf * 0.6, knee_dir.normalize_or(Vec3::NEG_Z));
-                for _ in 0..4 {
-                    if l.mid.y >= floor {
-                        break;
+                // (the ground is what is under the foot, and not where the foot is while it is on its way)
+                let under = ((d.ground)(self.feet[i].pos.x, self.feet[i].pos.z, d.pos.y + 0.4).0 - d.pos.y) * 32.0;
+                let (floor, out) = (under.min(local(self.feet[i].pos).y) + s.leg(side, 13.0).hf * 0.6, knee_dir.normalize_or(Vec3::NEG_Z));
+                if l.mid.y < floor {
+                    // (as far up as it has to look, and no further: from one moment to the next that is hardly any different)
+                    let (mut lo, mut hi) = (0.0f32, 2.4f32);
+                    for _ in 0..9 {
+                        let w = (lo + hi) * 0.5;
+                        l = limb(hip, ankle, out + Vec3::Y * w, ru, rl, true);
+                        if l.mid.y < floor { lo = w } else { hi = w }
                     }
-                    out = (out + Vec3::Y * 0.45).normalize_or(Vec3::Y);
-                    l = limb(hip, ankle, out, ru, rl, true);
                 }
             }
             pose.rot[th.i()] = pr.inverse() * l.upper;
             pose.rot[sh.i()] = l.upper.inverse() * l.lower;
-            pose.rot[ft.i()] = clamp_rot(l.lower.inverse() * q, 1.15);
+            let foot = l.lower.inverse() * q;
+            pose.rot[ft.i()] = if d.make.is_some() { clamp_near(foot, 1.15, self.pose.rot[ft.i()]) } else { clamp_rot(foot, 1.15) };
             pose.rot[to.i()] = Quat::from_rotation_x(pitch.clamp(0.0, 0.85));
         }
 

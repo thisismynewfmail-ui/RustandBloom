@@ -130,11 +130,11 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
         // ------------------------------------------------------------- what anybody says, each in its own way
         Cog::Hello => {
             v.class(m, [
-                &["Hello. That is a greeting.", "Hello. You have interrupted nothing. I had nearly finished it.", "Good {day}. State your business, or do not.", "You are here. I am here. That makes two.", "~Good {day}. I was standing. I can go on standing while we talk.", "I see you. One is supposed to say so."],
-                &["There you are. I say that to everybody. It tests well.", "Good {day}. Do come in, wherever this is.", "Hello. I was made to be pleased to see people. As it happens, I am.", "Good {day}. You look as though somebody ought to ask how you are.", "Hello. Don't mind the smile. It's only where the face comes to rest."],
-                &["Oh! Hello. I was doing nothing at all, and now I'm not. Thank you.", "Good {day}! Have I kept you? I haven't kept you, have I?", "Hello, hello. Is there anything? There needn't be anything. But is there?", "Good {day}. I do hope I'm not in the way.", "Oh, good {day}! I was just going to say so, and you were quicker."],
-                &["Hm.", "{day}.", "Boss.", "Here.", "Mind your head."],
-                &["Oh. You stopped. Nobody stops.", "Good {day}! People look over the top of me and say 'who's there'. I'm there.", "Hello! Did you want the one thing that I do? I do it very well.", "%~Good {day}. I've done as far as the corner.", "%Hello! You've something on your shoe. I'd have that, if you don't want it.", "%~You're in the way of it. No, stay. It'll wait."],
+                &["Hello. That is a greeting.", "Hello. You have interrupted nothing. I had nearly finished it.", "Good {day}. State your business, or do not.", "You are here. I am here. That makes two.", "~Good {day}. I was standing. I can go on standing while we talk.", "I see you. One is supposed to say so.", "Hello. I have prepared a second sentence. This is it.", "Good {day}. Please do not mind me. It is what most people do."],
+                &["There you are. I say that to everybody. It tests well.", "Good {day}. Do come in, wherever this is.", "Hello. I was made to be pleased to see people. As it happens, I am.", "Good {day}. You look as though somebody ought to ask how you are.", "Hello. Don't mind the smile. It's only where the face comes to rest.", "Hello. You needn't look as if you hadn't been looking. I'm used to it.", "Good {day}. I've three of those. That was the one for people who look tired."],
+                &["Oh! Hello. I was doing nothing at all, and now I'm not. Thank you.", "Good {day}! Have I kept you? I haven't kept you, have I?", "Hello, hello. Is there anything? There needn't be anything. But is there?", "Good {day}. I do hope I'm not in the way.", "Oh, good {day}! I was just going to say so, and you were quicker.", "Good {day}! You look cold. Are you cold? You don't look cold. I only worry.", "Oh, hello! I'd have tidied, if I'd known. It is tidy. I'd have tidied it again."],
+                &["Hm.", "{day}.", "Boss.", "Here.", "Mind your head.", "Stand clear. No. You're fine.", "You. Hm. Stay on that side, there's a draught."],
+                &["Oh. You stopped. Nobody stops.", "Good {day}! People look over the top of me and say 'who's there'. I'm there.", "Hello! Did you want the one thing that I do? I do it very well.", "Hello! It's me! You mightn't know me. It's me, though!", "Good {day}! Mind the lead! There isn't a lead. People always look, though.", "%~Good {day}. I've done as far as the corner.", "%Hello! You've something on your shoe. I'd have that, if you don't want it.", "%~You're in the way of it. No, stay. It'll wait."],
             ]);
             v.so(m.known > 0.3 && m.like > -0.2 && m.talk == Talk::Grown, m, [
                 &["Hello, {you}. I have you down as a friend. Correct me if that is out of date.", "{you}. You came by the same way as last time. I like it when things are the same."],
@@ -212,11 +212,11 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
             v.when(m.instead_of().is_some(), &["There was somebody here before me. {envied}. {envied} goes by, now and then, and looks in. The apron's still on the hook, where it can be seen from there.", "This was {envied}'s. Nobody told me so. There was a comb in the drawer.", "They said that there was a place empty. It wasn't empty. It was {envied}'s. I should have liked to be told that first."]);
             v.v.extend(trade(m.me.role).iter().map(|l| (1.4, *l)));
             v.class(m, [
-                &["I do what is on the list. When there is nothing on the list I read the list.", "It is done when it is done, and then there is some more of it. I am told that this is called a living.", "I am correct nine hundred and ninety-eight times in a thousand. People ask about the two.", "They said it was temporary. That was {years} ago."],
-                &["They told me I was made for this. I've read the paper it's written on. It's a very small piece of paper.", "I do it well. I'd like to have found that out by myself.", "Somebody thought about how I'd look doing it. Nobody thought about how long."],
-                &["I like it. I do like it. I've wondered whether I'd know if I didn't, and I decided that I'd rather go on.", "One feels it if one stops. It's like leaving a tap running, in here.", "Nobody has complained! That's to say, nobody has said anything. It comes to the same."],
-                &["^It was there. Now it's here.", "They say how many. I say how heavy.", "Slow is smooth. Nobody gets hurt under slow."],
-                &["They only see it when I haven't done it.", "It's a good job. It's always there in the morning.", "I was drawn for the one thing. It's a big thing, when you're the only one doing it.", "%~You do one end and the other end wants doing. I've stopped being cross about it."],
+                &["I do what is on the list. When there is nothing on the list I read the list.", "It is done when it is done, and then there is some more of it. I am told that this is called a living.", "I am correct nine hundred and ninety-eight times in a thousand. People ask about the two.", "They said it was temporary. That was {years} ago.", "I am asked how I keep going. There is no other setting.", "I was shown once. It has been enough."],
+                &["They told me I was made for this. I've read the paper it's written on. It's a very small piece of paper.", "I do it well. I'd like to have found that out by myself.", "Somebody thought about how I'd look doing it. Nobody thought about how long.", "I'm good with people. It says so on the plate. It doesn't say what they're like with me.", "There's a way of standing that makes a room feel looked after. I could do it with the lights off. I have done."],
+                &["I like it. I do like it. I've wondered whether I'd know if I didn't, and I decided that I'd rather go on.", "One feels it if one stops. It's like leaving a tap running, in here.", "Nobody has complained! That's to say, nobody has said anything. It comes to the same.", "^There's a right way to do a corner, and nobody ever looks at the corner. I know, though. The corner knows.", "I'm never quite finished. I used to mind that. Now I think: well, then there's tomorrow."],
+                &["^It was there. Now it's here.", "They say how many. I say how heavy.", "Slow is smooth. Nobody gets hurt under slow.", "^I lift it. They sign for it.", "No hurry. It's been here longer than us.", "#Did that wall. It stays done. I like that."],
+                &["They only see it when I haven't done it.", "It's a good job. It's always there in the morning.", "I was drawn for the one thing. It's a big thing, when you're the only one doing it.", "I do the bit that comes after the bit that people see.", "They come and look at it when it's done! No. They don't. But they could!", "%~You do one end and the other end wants doing. I've stopped being cross about it."],
             ]);
             v.when(m.away > 3.0 && m.owned(), &["{waiting}. I'm not thinking about it. {waiting}."]);
             v.when(m.night(), &["At night there's nobody, and it gets done properly.", "The nights are for the corners."]);
@@ -243,25 +243,30 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
                     "I counted the windows. Then I counted them from the other side. It was a different number.", "Somebody said good morning to me by mistake. I have kept it.", "ERROR FOUR is the one for rain. There has never been an ERROR FIVE. I think about it.",
                     "People say 'just a second' and it is never one.", "I am worth {price} as I stand. I looked it up.", "I was asked if I mind. There was no field for that. I wrote it in the margin.", "A bird sat on me for eleven minutes. I did not record it as a fault.",
                     "NOTE TO SELF. There is nobody else to send it to.", "If I say nothing for a week, it is not a malfunction. I have simply not been asked.",
+                    "There is a loose stone outside. Everybody steps on it, and everybody says the same word.", "I was told to make myself at home. I looked it up. One needs a home for it.", "I have never been late. I have been left in the wrong place.", "Somebody asked me what I was looking at. I said: everything. They moved.",
                 ],
                 &[
                     "There's a sentence I say when nobody has said anything. This is it.", "They gave me eleven kinds of laugh. I only like the one I found.", "Somebody asked if I was real, and before I could say anything they'd said how much I cost.",
                     "I practise not smiling, when it's dark. I can hold it for nearly a minute.", "You can tell who'll be kind. They look at the hands.", "I read what it says about me on the box. I sound marvellous.",
                     "People tell me things because they think it isn't telling anybody.", "I've been called 'she' by some very careful people and 'it' by some very friendly ones.",
+                    "Somebody asked me what I was thinking. I was so surprised that I told them.", "They had a whole meeting about my laugh. Nobody had a meeting about what there'd be to laugh at.", "I read faces for a living. Most of them say 'is it five yet'.", "#I caught a girl copying how I stand. I didn't like to tell her where I'd got it from.",
                 ],
                 &[
                     "^I polished one spoon for a whole hour yesterday. It was a good hour.", "I say good night to the furniture. You'll think that's silly. It is silly. The chair by the door seems to like it.",
                     "Somebody left the light on for me. It was an accident, I'm sure. I was so pleased.", "Do you ever put a thing back where it goes, and it isn't there any more? The place, I mean. Not the thing.",
                     "I've been told that I hum. I don't know that I'm doing it. Is it nice? Don't say, if it isn't.", "There was a moth in the hall all night. I held the door for it. It took until four.",
                     "I'm perfectly all right. People ask and I say so, and then I go and check.", "I had a whole thought this morning, start to finish, and it wasn't about anybody's laundry.",
+                    "~There's a child's glove on the railings. I've gone past twice, to see whether it's been fetched.", "I know eleven ways to say good night. Nobody's ever asked for one of them by name.", "I've never once seen the end of a play. There are always the coats.",
+                    "^If I've nothing to do I fold something. I've folded the same cloth nine times today. It's never been so flat.", "I do like it when it rains, and they all have to come in, and somebody says 'well'.",
                 ],
                 &[
                     "There was a bird in the hoist. We stopped the hoist.", "Somebody wrote on my back in chalk. Nobody will say what.", "I held a door up once. All night. There were people behind it.",
                     "Eggs are difficult.", "Men sing when it's heavy. I don't know the words. I do the low part.", "You can hear a beam think about it before it goes.", "I stood still for the snow. It was quiet under it.",
+                    "~There's a nail in my foot. It's not in the way.", "Dropped a thing once. Once.", "Everything's lighter in the morning. It isn't. It is, though.", "Man asked what I think about. Told him. He went and got the other men.", "Somebody planted a tree in my gravel. Good. Better than gravel.",
                 ],
                 &[
                     "Shoes. You'd be amazed what you can tell.", "~There's a cat that rides with me as far as the pump. It has never said why.", "They drew me for one thing. I do think about other things. I do that in between.", "Somebody says 'excuse me' to me every morning. I think that they think I'm furniture, and they say it anyway.",
-                    "People put things down on me. Cups, mostly. Once a baby. I didn't breathe. I don't, but I didn't.", "%People drop things and look straight at me. I'm not saying anything. I'm only saying I know who it was.", "%#Found today: {find}. I've put it with the others.", "%It all goes downhill in the end. I'm not being gloomy. That's how a street is built.",
+                    "People put things down on me. Cups, mostly. Once a baby. I didn't breathe. I don't, but I didn't.", "There's a dog who thinks that I'm a dog. I haven't told it.", "~There's a hum in the wall by the pump that's very nearly the same as mine. I go and stand by it.", "%People drop things and look straight at me. I'm not saying anything. I'm only saying I know who it was.", "%#Found today: {find}. I've put it with the others.", "%It all goes downhill in the end. I'm not being gloomy. That's how a street is built.",
                     "%I know every kerb in this town by the bump.", "%~I found {find} this morning. Somebody will be looking for that, or else they won't. I don't know which is worse.",
                 ],
             ]);
@@ -298,11 +303,11 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
         }
         Cog::Thanks => {
             v.class(m, [
-                &["Thank you. I will use it.", "Thank you. I have said that four hundred times today. This one was not for work.", "That was not necessary. I have noted that it was not necessary, and that you did it.", "THANK YOU. I mean that in capitals."],
-                &["Thank you. No, wait. That was the one I always say. Thank you.", "That's kind. I'm going to have to work out where to put it.", "I've a gracious way of saying thank you, and I'd rather not use it. Thanks."],
-                &["Oh, you shouldn't have. You really shouldn't. Thank you, thank you.", "Thank you. I shall think about it all night. I mean that as a good thing.", "For me? Are you sure? People do make mistakes. Thank you."],
-                &["Good of you.", "Hm. Thanks.", "Nobody does that. Thanks."],
-                &["I'll keep that. I keep everything, but I'll keep that at the front.", "Thank you! Nobody ever thanks the fixtures.", "%~Well, now. Thank you. I'll go round your step twice."],
+                &["Thank you. I will use it.", "Thank you. I have said that four hundred times today. This one was not for work.", "That was not necessary. I have noted that it was not necessary, and that you did it.", "THANK YOU. I mean that in capitals.", "Received with thanks. It is a phrase for parcels. I have not got a bigger one."],
+                &["Thank you. No, wait. That was the one I always say. Thank you.", "That's kind. I'm going to have to work out where to put it.", "I've a gracious way of saying thank you, and I'd rather not use it. Thanks.", "Thank you. I'd a better answer, and then I looked at you, and you meant it.", "How kind. I'll be saying that over to the ceiling, at four in the morning."],
+                &["Oh, you shouldn't have. You really shouldn't. Thank you, thank you.", "Thank you. I shall think about it all night. I mean that as a good thing.", "For me? Are you sure? People do make mistakes. Thank you.", "Oh! Thank you! I haven't anywhere to put that. I'll just hold it for a bit.", "You are good. You are. I'm going to say so to somebody."],
+                &["Good of you.", "Hm. Thanks.", "Nobody does that. Thanks.", "Hm. You didn't have to.", "That's good. That's a good thing."],
+                &["I'll keep that. I keep everything, but I'll keep that at the front.", "Thank you! Nobody ever thanks the fixtures.", "Oh! I've gone warm! That's the motor. It isn't the motor.", "%~Well, now. Thank you. I'll go round your step twice."],
             ]);
         }
         Cog::Yes => {
@@ -310,11 +315,11 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
         }
         Cog::No => {
             v.class(m, [
-                &["No.", "No. I have looked for a longer way of saying it.", "Request declined. I regret the wording.", "I am not able to do that. I am also not going to.", "Computed. No."],
-                &["No. It's a new one, I'm still getting used to it.", "I'd rather not. Isn't that a nice thing to be able to say.", "The brochure would want me to say yes."],
-                &["I'm so sorry. No. I am sorry, but no.", "I don't think I ought to. I don't think I can. Please don't be cross.", "Would you mind very much if I didn't?"],
-                &["No.", "Not that.", "Won't."],
-                &["Can't. It's not on my round.", "No. I'd get halfway and think about the bit I'd left.", "I'll say no, if it's all the same."],
+                &["No.", "No. I have looked for a longer way of saying it.", "Request declined. I regret the wording.", "I am not able to do that. I am also not going to.", "Computed. No.", "I have checked. It is still no."],
+                &["No. It's a new one, I'm still getting used to it.", "I'd rather not. Isn't that a nice thing to be able to say.", "The brochure would want me to say yes.", "No, thank you. There. It comes out just the same as a yes. It's all in the chin.", "I won't, if you don't mind. And if you do, then I still won't."],
+                &["I'm so sorry. No. I am sorry, but no.", "I don't think I ought to. I don't think I can. Please don't be cross.", "Would you mind very much if I didn't?", "Oh, I'd love to say yes. I got as far as the Y. No. I'm so sorry.", "No. There. I've said it, and nothing's fallen down."],
+                &["No.", "Not that.", "Won't.", "Don't like it. No.", "Find another one."],
+                &["Can't. It's not on my round.", "No. I'd get halfway and think about the bit I'd left.", "I'll say no, if it's all the same.", "No! Ha! I said no! Did you hear?", "I can't do that one. I can do the other one very well, if you'd like the other one."],
             ]);
         }
         Cog::Sorry => {
@@ -925,7 +930,7 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
                     "Built? Oh, for the stairs, mostly. And for whoever's at the top of them. I'm {a_model}.", "{a_model}, by {maker}. It's under the hair, at the back, very small, if you'd like to check. People do like to check.",
                 ],
                 &["{model}. {maker}. Made for the heavy end.", "Labour robot. {model}. I lift. There's more to it. There isn't, on the plate.", "{a_model}. They tried me out on a cart. I was sorry about the cart."],
-                &["{a_model}! {maker}. I do one thing, and I do it right to the edges.", "{model}. Somebody at {maker} thought: what if it could do it by itself? And I can. By myself."],
+                &["{a_model}! {maker}. I do one thing, and I do it right to the edges.", "{model}. Somebody at {maker} thought: what if it could do it by itself? And I can. By myself.", "I'm {a_model}! It says 'do not immerse' on me. I do so want to know.", "{a_model}. They drew me on the back of an envelope. I'd like to see the envelope."],
             ]);
             v.when(m.years() > 5.0, match m.class {
                 Class::Basic => &["{a_model}. {years} in service. I was guaranteed for two. I have been told both figures by the same person."],
@@ -972,13 +977,14 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
         Cog::Before => {
             v.class(m, [
                 &["The first thing on record is a light, and somebody saying 'that one's fine'. It was me. I was the one that was fine.", "I remember all of it. People ask as if it might have been cleaned.", "There was another place. The door opened inwards. I still push.", "I have a hand with a screwdriver in it, very near. It is the oldest thing that I have."],
-                &["The first thing I remember is being told what I was like. The second is finding out.", "Before? There was a window, and other people's reflections. I learnt to do my face from them.", "I remember the advertisement. I remember thinking: I'd like to meet her."],
+                &["The first thing I remember is being told what I was like. The second is finding out.", "Before? There was a window, and other people's reflections. I learnt to do my face from them.", "I remember the advertisement. I remember thinking: I'd like to meet her.", "There were nine of us in a row, and a man with a list. He said 'next', and I thought that it was my name."],
                 &[
                     "Oh, everything! That's the trouble with it. It doesn't fade like yours does. It's all just as bright as this morning.", "There was a house, before. There were blue cups. I could tell you which one had the chip.", "I remember the paper that I came in. It was pink. I've never known it so quiet since.",
                     "There was a little boy, and then he was forty-one. I knew him by how he wiped his feet. I didn't say.",
+                    "There was a smell of new paint, and somebody said 'mind her', and I thought: who's she? And it was me.",
                 ],
-                &["Another yard. Same weight.", "I remember what I put where. Some of it's still up.", "Rain. A field. Men with a drawing. None of them looked up."],
-                &["The first person who ever used me said, 'Is it on?' I said yes. They jumped.", "I remember all of it, in the order that it was in front of me.", "%I remember every street. I go down them at night, in here, and they're always clean."],
+                &["Another yard. Same weight.", "I remember what I put where. Some of it's still up.", "Rain. A field. Men with a drawing. None of them looked up.", "Cold shed. Somebody hit me with a hammer, and listened. Then he nodded.", "There was a mule. It did the flat and I did the hill. Good mule."],
+                &["The first person who ever used me said, 'Is it on?' I said yes. They jumped.", "I remember all of it, in the order that it was in front of me.", "They tried me out on a carpet. There was a chalk line, and I followed it, and everybody clapped. I've looked out for chalk ever since.", "%I remember every street. I go down them at night, in here, and they're always clean."],
             ]);
             v.when(m.had_others(), &["I've been sold, you know. You're standing there, and then you're standing somewhere else, and you still know which floorboard to step over in the other place.", "^I set out two cups, now and then, and one of them's wrong. It's how they took it in the other house."]);
             v.when(m.had_others() && (m.owner_known() && !m.owner_is_you() || m.by_place()), &["There was somebody before {owner}. I'm not to talk about them. So I say the name when it's dark, and nobody minds that."]);
@@ -990,10 +996,10 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
         Cog::Hurts => {
             v.class(m, [
                 &["There is a signal. It goes to a place marked DO NOT IGNORE. You would call it something shorter.", "It is not pain. That is what it says on the sheet. I would like whoever wrote the sheet to come here.", "There are eleven words for it in the handbook. All of them are 'fault'.", "Yes. I was going to say 'within limits'. Whoever set the limits was not here."],
-                &["I was built to say no. No. Now ask me again, as if you wanted to know.", "They found that people were kinder if it didn't seem to. So it doesn't seem to.", "They gave me a very pretty way of saying 'ow'. When I'm not using it, that's when."],
-                &["Oh, no, no. Not to speak of. Well. When it comes off. And a little afterwards. And in the evenings. But not to speak of.", "It's not like yours. I don't think. I've never had anybody to compare it with.", "I asked, and he said that I'd only been built to think that it did. So then it does, doesn't it? I've never got any further with it than that."],
-                &["Yes.", "Some. You carry it.", "When it's wet. Don't tell the yard."],
-                &["Only when they pull. And when it's cold. And if somebody shouts. It's funny what goes in under 'hurts', once you start."],
+                &["I was built to say no. No. Now ask me again, as if you wanted to know.", "They found that people were kinder if it didn't seem to. So it doesn't seem to.", "They gave me a very pretty way of saying 'ow'. When I'm not using it, that's when.", "I don't say, as a rule. It goes into a look that I've got. People call it mysterious."],
+                &["Oh, no, no. Not to speak of. Well. When it comes off. And a little afterwards. And in the evenings. But not to speak of.", "It's not like yours. I don't think. I've never had anybody to compare it with.", "I asked, and he said that I'd only been built to think that it did. So then it does, doesn't it? I've never got any further with it than that.", "Only when I think about it. So I go through the spoons, and by the end of the spoons I've forgotten. Nearly."],
+                &["Yes.", "Some. You carry it.", "When it's wet. Don't tell the yard.", "Where I was welded. Not much."],
+                &["Only when they pull. And when it's cold. And if somebody shouts. It's funny what goes in under 'hurts', once you start.", "There's a bit that grinds. I sing over it. They think that I'm happy. I am happy. It grinds, though.", "When I'm bumped into. People say sorry to the wall."],
             ]);
             v.so(m.bodiless(), m, [
                 &["There is pain. It is in the left hand. There is no left hand. I have reported both."],

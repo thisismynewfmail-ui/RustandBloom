@@ -177,12 +177,19 @@ impl Society {
     /// It has been looked at, and that was all. Six times of it, and it is only the one from the corner.
     pub(super) fn knows_by_sight(&mut self, who: Id, it: Id) {
         let now = self.clock.t;
-        let q = self.p_mut(who);
-        // (there is room for so many faces, and nobody's is to be forgotten for the sake of this one)
-        if q.tie(it).is_none() && q.ties.len() >= 80 {
-            return;
+        if self.p(who).tie(it).is_none() {
+            // (half a dozen of them one knows by sight, and then one no longer knows which of them it was that one has not seen for longest. And
+            // there is room for so many faces: nobody else's is to be forgotten for the sake of this one)
+            let q = self.p(who);
+            let faces: Vec<(usize, f64)> = q.ties.iter().enumerate().filter(|(_, t)| t.known <= BY_SIGHT && t.like == 0.0 && t.fear == 0.0 && t.kin == Kin::None && t.who > PLAYER && self.p(t.who).made()).map(|(i, t)| (i, t.last)).collect();
+            if faces.len() >= 6 {
+                let i = faces.iter().min_by(|a, b| a.1.total_cmp(&b.1)).expect("there are six").0;
+                self.p_mut(who).ties.remove(i);
+            } else if q.ties.len() >= 80 {
+                return;
+            }
         }
-        let t = q.tie_mut(it, now);
+        let t = self.p_mut(who).tie_mut(it, now);
         if t.known < BY_SIGHT {
             (t.known, t.last) = ((t.known + 0.02).min(BY_SIGHT), now);
         }

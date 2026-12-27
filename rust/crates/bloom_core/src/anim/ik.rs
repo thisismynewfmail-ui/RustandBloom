@@ -114,6 +114,18 @@ pub fn clamp_rot(q: Quat, max: f32) -> Quat {
     if ang > max { Quat::from_axis_angle(axis, max) } else { q }
 }
 
+/// The same for a joint that was somewhere a moment ago. What is bent nearly right round is as near to the one stop as to the
+/// other: so it stays at the one it is at.
+pub fn clamp_near(q: Quat, max: f32, was: Quat) -> Quat {
+    let (a, q) = (clamp_rot(q, max), if q.w < 0.0 { -q } else { q });
+    if q.w > 0.42 {
+        return a;
+    }
+    let (axis, _) = q.to_axis_angle();
+    let b = Quat::from_axis_angle(axis, -max);
+    if was.dot(b).abs() > was.dot(a).abs() { b } else { a }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

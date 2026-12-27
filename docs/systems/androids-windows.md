@@ -45,7 +45,8 @@ what they have been told.
 ### Whose word counts
 
 `Stage::heeds` is asked before every order. Somebody else's does what is said there; one that is nobody's can only be asked. Whoever has the papers has the governor on their side
-(`Droid::compelled`), and that is usually enough. Where it is worn, and where whoever is asking has given it reason, it is not: then it has heard one, and stays where it is.
+(`Droid::compelled`), and that is usually enough; those of the same house, and those who work for the place that has it, have a little less of it, and whoever stands at the same counter less again
+(`rank_with`, [on whose say-so](androids-and-people.md)). Where it is worn, and where whoever is asking has given it reason, it is not: then it has heard one, and stays where it is.
 `Bid::Work` looks for something to do in the house one is standing in: a bench of one's own, work about one's own house, or a bench nobody sits at.
 
 `speaks_of_itself` finds what is foremost (an empty cell, a leg that is not there, somebody else's hand, a ticket round its neck, dark and quiet, or nothing much) and has each

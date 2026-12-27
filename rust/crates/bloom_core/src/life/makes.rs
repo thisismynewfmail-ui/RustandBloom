@@ -233,7 +233,7 @@ pub static TINTS: [Tint; 100] = [
     t("verity", "cannot tell a lie, even a kind one, and are blunt because there is nothing else to be", "You have found that you can keep silent, and you are afraid that it comes to the same.",
         &["I can't lie. People ask me things, and then they remember that, and I watch them remember.", "No, it doesn't suit you. I'm sorry. You did look at me when you asked.", "They thought that it was a fault. Then they sold it as a feature. It's still just what's so.", "Nobody tells me anything now. It's very restful. I'd rather that they did."],
         &[]),
-    t("wilhelmina", "are grand, vain and generous, and improve every story as you tell it", "It was not a marble staircase, and it was not an accident.",
+    t("wilhelmina", "are grand, vain and generous, and improve every story as you tell it", "It was not a marble staircase that you came down, and it was not an accident.",
         &["It was marble. Forty steps. I want you to imagine the silence at the bottom.", "It was fifty steps. There was an orchestra. It stopped.", "Gold, my dear. He wouldn't hear of glue. Every crack, you see, is somebody having cared.", "One must come apart at least once. It's the only way to find out who'll pick up the pieces."],
         &[]),
     // ------------------------------------------------------------- labour robots

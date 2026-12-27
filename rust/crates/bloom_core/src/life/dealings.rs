@@ -142,7 +142,8 @@ pub fn with(s: &Society, who: Id, it: Option<Id>) -> Vec<Dealing> {
             } else if feel < -0.2 {
                 put(What::Seen, m.to, m.by, 1.4 * x * (heart + 0.4 * fond - 0.38).clamp(-0.3, 0.8));
             } else if feel > 0.2 && m.by != 0 {
-                put(What::Cared, m.to, m.by, 0.8 * x * (heart + 0.3 * fond).clamp(0.1, 1.0));
+                // (whoever has no heart for it has noticed all the same; one does not see it every day)
+                put(What::Cared, m.to, m.by, 0.8 * x * (0.3 + 0.7 * heart + 0.3 * fond).clamp(0.3, 1.0));
             }
         } else if about(m.by) && m.to != 0 {
             if feel < -0.3 { put(What::Harm, m.by, m.to, -x) } else if feel > 0.3 { put(What::Good, m.by, m.to, x) }

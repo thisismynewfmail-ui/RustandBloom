@@ -1324,8 +1324,9 @@ mod tests {
     }
 
     /// Whoever was born moves exactly as they did before there were androids. (Where joints are at certain moments of certain
-    /// things, as written down on the day the first android was put together, in 64ths of a texel. Whoever means to change how
-    /// people move has a new list printed by it.)
+    /// things, as written down on the day the first android was put together, in 64ths of a texel; the women's, every other one of
+    /// them, once more when they were given the bodies they have, for a longer leg puts a knee somewhere else. Whoever means to
+    /// change how people move has a new list printed by it.)
     #[test]
     fn nobody_born_is_any_different() {
         let mut got = vec![];
@@ -1351,11 +1352,11 @@ mod tests {
     }
     const PEOPLE: [i32; 147] = [
         -5, 1481, 14, -2, 2554, 46, -794, 1567, 176, 718, 1656, -469, -270, 106, -879, 270, 94, 592, -142, 2139, 597,
-        29, 1458, 12, -13, 2401, -96, -359, 1749, -388, 511, 1897, -278, -159, 53, -257, 134, 53, -186, 94, 2345, 494,
+        29, 1478, 12, -15, 2400, -100, -355, 1726, -378, 505, 1870, -271, -162, 53, -257, 137, 53, -186, 94, 2345, 485,
         -4, 1086, 54, -9, 1961, -295, -735, 1146, -294, 777, 1181, -85, -215, 79, 157, 208, 177, -675, -102, 1496, 258,
-        -4, 1170, 75, -14, 2121, 157, -537, 1203, 26, 205, 1812, -470, -175, 54, -903, 175, 54, -903, -40, 1613, 538,
+        -4, 1170, 75, -12, 2101, 156, -529, 1163, 23, 205, 1774, -472, -175, 54, -913, 175, 54, -913, -34, 1593, 536,
         -1, 886, 330, -107, 1018, -618, -763, 179, -616, 371, 140, -424, -243, 150, 1769, 254, 18, 1067, 386, 705, -413,
-        -68, 1641, 13, -91, 2608, 66, -679, 1692, -143, 477, 1673, -128, -154, 56, -267, 130, 56, -195, -109, 2074, 449,
+        -68, 1661, 13, -89, 2608, 67, -668, 1670, -142, 471, 1652, -127, -157, 56, -267, 133, 56, -195, -107, 2074, 451,
         9, 1791, 13, 7, 2756, -207, -421, 1884, -301, 657, 2178, -331, -141, 271, -972, 259, 429, 311, -286, 2354, 80,
     ];
 
@@ -1382,8 +1383,11 @@ mod tests {
             // (and there it stays)
             let was = an.frames.clone();
             stand(&mut an, &m, 2.0, &mut |_, _| {}, &mut |_, _| {});
-            let far = (0..B::Tail1.i()).map(|b| (Vec3::from(was.0[b].translation) - Vec3::from(an.frames.0[b].translation)).length()).fold(0.0, f32::max);
-            assert!(far < 0.6, "{class:?} is dark, and moves: {far}");
+            // (a hand may slip a little where it has come to lie, and nothing else)
+            let hand = |b: usize| [B::FArmL, B::FArmR].iter().any(|r| crate::body::build::descends(B::from_index(b), *r));
+            for (b, x) in (0..B::Tail1.i()).map(|b| (b, (Vec3::from(was.0[b].translation) - Vec3::from(an.frames.0[b].translation)).length())) {
+                assert!(x < if hand(b) { 2.2 } else { 0.6 }, "{class:?} is dark, and moves: {:?} {x}", B::from_index(b));
+            }
             let kneels = an.frames.pos(B::Pelvis).y < high * 0.55;
             assert_eq!(kneels, matches!(class, Class::Fembot | Class::Nandroid), "{class:?}: {} of {high}", an.frames.pos(B::Pelvis).y);
             let mut order: Vec<usize> = (0..5).collect();

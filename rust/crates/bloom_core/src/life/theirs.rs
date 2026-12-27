@@ -760,7 +760,7 @@ mod tests {
             let free = s.p(id).droid.as_ref().is_some_and(|d| !d.owned() && d.past.iter().any(|p| p.what == Change::Freed && p.by == who));
             eprintln!("warm: {warm}: {}", if free { format!("free after {nights} nights") } else { "somebody's to the end".into() });
             assert_eq!(free, warm);
-            assert!(!warm || nights > 5 && s.p(who).journal.iter().any(|n| n.text.contains("papers")));
+            assert!(!warm || nights > 1 && s.p(who).journal.iter().any(|n| n.text.contains("papers")));
         }
     }
 

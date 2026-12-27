@@ -647,11 +647,6 @@ func _who(r: Rect2) -> void:
 	_meter(Rect2(r.position.x, y + 58, r.size.x, 29), 2, "uneasy" if who["dread"] > 0.3 else "comfort", "Bears it", 1.0 - who["dread"], UI.tone(1.0 - who["dread"]), who["bears"])
 	_meter(Rect2(r.position.x, y + 87, r.size.x, 29), 3, "knot", "Governor", who["govern"], "ice", who["governed"])
 	y += 126.0
-	# ---- what there has been of the day so far. It has counted
-	var today: String = who.get("today", "")
-	if today != "" and r.end.y - y > 420.0:
-		UI.text(self, Vector2(r.position.x + 2.0, y + 9.0), "Since midnight: " + today.left(1).to_lower() + today.substr(1), 14, SUB, "text", 0, r.size.x - 4.0)
-		y += 22.0
 	# ---- and what it makes of whoever is reading this: whether it does as it is told hangs on that as well
 	var foot := 0.0
 	if r.end.y - y > 396.0 and who["alive"]:

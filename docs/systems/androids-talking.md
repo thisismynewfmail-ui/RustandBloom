@@ -153,4 +153,4 @@ Then read it. `life::coax::tests::read_aloud --ignored --nocapture` prints a con
 ## Tests
 
 `cargo test -p bloom_core -- life::clockwork life::cogs life::makes life::coax life::regard life::scrawl llm::clockwork`: every line can be said by every class at every grade in every berth, with no gap in it and nothing in it that only somebody
-with a pulse could say; a cautious one needs reasons and a bold one is half way out of the door; promises; what is agreed is done; what they see changes what they think, and an opinion goes round; a prompt that fits the smallest model and still says what it is.
+with a pulse could say; a cautious one needs reasons and a bold one is half way out of the door; one who has said no is talked round, and walks along (`talked_round`); promises; what is agreed is done; what they see changes what they think, and an opinion goes round; a prompt that fits the smallest model and still says what it is.

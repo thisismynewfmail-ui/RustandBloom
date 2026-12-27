@@ -8,9 +8,10 @@
 //! whoever stands about sees it, both of the two remember it, and the governor and the mind of the one it is done to have the last word: it may say no,
 //! and then what comes back is that it has said no.
 
-use super::tools::{num, person, text};
+use super::tools::{num, person, text, TREAT};
 use super::wire::{Call, Tool};
 use crate::life::clockwork::{perch, Perch};
+use crate::life::item::Skill;
 use crate::life::person::{Id, *};
 use crate::life::sayso::{Order, Rank};
 use crate::life::society::Society;
@@ -72,6 +73,10 @@ pub fn kit(st: &Stage, who: Id) -> Vec<&'static Tool> {
     }
     if near.iter().any(|i| s.p(*i).droid.as_ref().is_some_and(|d| d.go() == Go::Not && d.price.is_none())) {
         v.push(&HEAD);
+    }
+    // (one that is coming to bits before one's eyes. Whoever knows about wounds has that to hand in any case, and to stop a hole in one of those one need not have learnt it)
+    if q.skill(Skill::Medicine) <= 0.3 && near.iter().any(|i| s.wants_seeing_to(*i)) {
+        v.push(&TREAT);
     }
     // (whoever has one knows that they have one, wherever it is)
     if near.iter().copied().chain(q.ties.iter().map(|t| t.who)).any(|i| s.people.get(i as usize).is_some_and(|p| p.alive() && p.droid.as_ref().is_some_and(|d| d.owner == who))) {
@@ -299,7 +304,8 @@ mod tests {
         let (who, other) = (v[0], v[1]);
         let id = beside(&mut st, Class::Basic, who);
         let name = st.soc.p(id).given.clone();
-        let o = call(&mut st, who, "tell_android", json!({ "person": name, "what": "take a message", "to": st.soc.p(other).name(), "words": "Not before seven." }));
+        let whom = st.soc.p(other).name();
+        let o = call(&mut st, who, "tell_android", json!({ "person": name, "what": "take a message", "to": whom, "words": "Not before seven." }));
         assert!(o.contains("does as you say"), "{o}");
         assert!(st.soc.p(id).told.as_deref().is_some_and(|t| t.what == Order::Say(other) && t.words == "Not before seven." && t.by == who));
         assert!(st.soc.p(who).journal.iter().any(|n| n.text.contains("take a message")));
@@ -329,7 +335,8 @@ mod tests {
         let (who, other) = (v[0], v[1]);
         let id = beside(&mut st, Class::Nandroid, who);
         let name = st.soc.p(id).given.clone();
-        let o = call(&mut st, who, "settle_android", json!({ "person": name, "do": "sell it", "to": st.soc.p(other).name(), "coins": 1.0e6 }));
+        let whom = st.soc.p(other).name();
+        let o = call(&mut st, who, "settle_android", json!({ "person": name, "do": "sell it", "to": whom, "coins": 1.0e6 }));
         assert!(!o.contains("papers are") && st.soc.p(id).droid.as_ref().is_some_and(|d| d.owner == who), "{o}");
         // somebody to whom that is worth something
         st.soc.p_mut(other).coins = 5000.0;
@@ -338,7 +345,7 @@ mod tests {
         let k = st.soc.p_mut(other).tie_mut(id, now);
         (k.like, k.known) = (0.6, 0.6);
         let had = (st.soc.p(who).coins, st.soc.p(other).coins);
-        let o = call(&mut st, who, "settle_android", json!({ "person": name, "do": "sell it", "to": st.soc.p(other).name(), "coins": 20 }));
+        let o = call(&mut st, who, "settle_android", json!({ "person": name, "do": "sell it", "to": whom, "coins": 20 }));
         assert!(o.contains("papers are") && st.soc.p(id).droid.as_ref().is_some_and(|d| d.owner == other), "{o}");
         assert!((st.soc.p(who).coins - had.0 - 20.0).abs() < 0.01 && (had.1 - st.soc.p(other).coins - 20.0).abs() < 0.01);
         assert!(call(&mut st, who, "settle_android", json!({ "person": name, "do": "set it free" })).contains("no papers"));
@@ -360,6 +367,29 @@ mod tests {
         assert!(st.in_hand(who) == Some(id), "{o}");
         let o = call(&mut st, who, "take_up_head", json!({ "person": "", "do": "put down" }));
         assert!(st.in_hand(who).is_none() && st.soc.p(id).droid.as_ref().is_some_and(|d| d.berth == crate::droid::Berth::Free), "{o}");
+    }
+
+    /// One that is running out before one's eyes: whoever stands there may see to it, whether they know anything about wounds or not. It takes something to do it with; and what is done is done by
+    /// the door by which everybody does it, so that it has been a kindness.
+    #[test]
+    fn a_can_of_oil() {
+        let (mut st, v) = waiting(1);
+        let who = v[0];
+        let id = beside(&mut st, Class::Labor, who);
+        st.soc.p_mut(who).skills[Skill::Medicine as usize] = 0.0;
+        assert!(!names(&st, who).contains(&"treat"));
+        let name = st.soc.p(id).given.clone();
+        let o = call(&mut st, who, "treat", json!({ "person": name }));
+        assert!(o.contains("nothing about"), "{o}");
+        st.soc.p_mut(id).body.wires.get_or_insert_with(Default::default).low = 0.6;
+        assert!(st.soc.wants_seeing_to(id) && names(&st, who).iter().filter(|n| **n == "treat").count() == 1);
+        st.soc.p_mut(who).bag.slots.iter_mut().for_each(|s| *s = None);
+        let o = call(&mut st, who, "treat", json!({ "person": name }));
+        assert!(o.contains("One would want"), "{o}");
+        st.soc.p_mut(who).bag.give(crate::life::item::OIL, 1);
+        let o = call(&mut st, who, "treat", json!({ "person": name }));
+        assert!(o.contains("fill it up") && !st.soc.wants_seeing_to(id), "{o}");
+        assert!(st.soc.p(id).memory.iter().any(|m| m.act == Deed::Healed && m.by == who));
     }
 
     /// Everything that the tools hold out to be chosen comes to something: none of the words in them falls through.

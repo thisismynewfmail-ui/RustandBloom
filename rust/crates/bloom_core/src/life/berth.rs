@@ -1804,6 +1804,7 @@ pub mod tests {
         st.put_in(by, id, q.id, None).expect("in");
         go_on(&mut st, 0.3);
         st.wound(id, by, 0.9, 0.0, &club, 1.0, Vec3::NEG_X);
+        st.dismiss(by);
         go_on(&mut st, 6.0);
         assert!(!st.soc.p(id).alive() || st.whoever_is_in(q.id).is_empty() && lay(&st, id).pos().y < 64.1);
     }

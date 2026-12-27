@@ -708,30 +708,35 @@ mod tests {
                     st.soc.p_mut(id).remember(Memory { when: now - k as f64 * DAY, act: Deed::Hit, by: who, to: id, place, feel: -0.6, sure: 1.0, from: 0, note: String::new() });
                 }
             }
-            stand(&mut st, id, AT, AT + Vec3::Z);
-            stand(&mut st, who, AT + Vec3::Z * 3.0, AT);
-            let mut least = f32::MAX;
-            let mut most = 0.0f32;
-            until(&mut st, 40.0, |st| {
-                let (Some(a), Some(b)) = (st.get(id), st.get(who)) else { return true };
-                let d = (a.pos - b.pos).length();
-                (least, most) = (least.min(d), most.max(d));
-                false
-            });
-            st.soc.p_mut(who).mood.anger = 0.9;
-            (least, most) = (f32::MAX, 0.0);
-            until(&mut st, 40.0, |st| {
-                let (Some(a), Some(b)) = (st.get(id), st.get(who)) else { return true };
-                let d = (a.pos - b.pos).length();
-                (least, most) = (least.min(d), most.max(d));
-                false
-            });
+            // eight evenings: how often it has gone up to them, how often it has gone off, and how often it has done nothing of the kind
+            let mut n = [0; 3];
+            for k in 0..8 {
+                stand(&mut st, id, AT, AT + Vec3::Z);
+                stand(&mut st, who, AT + Vec3::Z * 3.0, AT);
+                st.get_mut(id).expect("there").eyes = Default::default();
+                // (the first of them is an ordinary one)
+                st.soc.p_mut(who).mood = Mood { anger: if k == 0 { 0.0 } else { 0.9 }, ..Default::default() };
+                let (mut least, mut most) = (f32::MAX, 0.0f32);
+                until(&mut st, 16.0, |st| {
+                    let (Some(a), Some(b)) = (st.get(id), st.get(who)) else { return true };
+                    let d = (a.pos - b.pos).length();
+                    (least, most) = (least.min(d), most.max(d));
+                    false
+                });
+                if k == 0 {
+                    assert!(least > 2.2 && most < 4.5, "there was nothing the matter: {least} {most}");
+                } else {
+                    n[if least < 2.2 { 0 } else if most > 5.0 { 1 } else { 2 }] += 1;
+                }
+                st.dismiss(id);
+                st.dismiss(who);
+            }
             assert!(st.soc.reads(id, who, None).iter().any(|s| s.0 == Sign::Cross && s.1 > 0.3), "{:?}", st.soc.reads(id, who, None));
-            gap.push((least, most));
+            gap.push(n);
         }
-        eprintln!("afraid of them {:?}, fond of them {:?}", gap[0], gap[1]);
-        assert!(gap[0].1 > 5.0, "it stands there: {gap:?}");
-        assert!(gap[1].0 < 2.2, "it does not go near them: {gap:?}");
+        eprintln!("went up to them, went off, neither: afraid of them {:?}, fond of them {:?}", gap[0], gap[1]);
+        assert!(gap[0][1] >= 3 && gap[0][0] <= 1, "it stands there: {gap:?}");
+        assert!(gap[1][0] >= 2 && gap[1][1] <= 1, "it does not go near them: {gap:?}");
     }
 
     /// Somebody has not eaten, and there is something in the house. It is brought to them, and they are the better for it, and it is one fewer in the

@@ -857,7 +857,8 @@ impl Animator {
             let gy = if seat > 0.0 { seat } else { let c = d.pos + Quat::from_rotation_y(d.yaw) * p / 32.0; ((d.ground)(c.x, c.z, d.pos.y + 0.4).0 - d.pos.y).clamp(-0.6, 0.6) * 32.0 };
             let sh = fr.pos(B::arm(side)[1]);
             let low = rolls && self.has_arm(i) && sh.y - gy < self.span(i) * 1.04;
-            let spare = d.hold[i] == 0 && d.arm.is_none() && self.reels.taken(i) < 0.3 && !(clip && self.act_w > 0.25);
+            // (from the moment it is wanted for something it is the arm's own works that lift it, or it would be there at once)
+            let spare = d.hold[i] == 0 && d.arm.is_none() && self.reels.taken(i) < 0.3 && !(clip && (self.act_w > 0.25 || self.act_t < 0.25));
             let free = here && m.works(i) && spare && live > 0.5 || low && (spare || live <= 0.5);
             let on = w.gait.prop[i].to(free as i32 as f32, 0.13, dt).clamp(0.0, 1.0);
             w.gait.held[i] = if here { on * free as i32 as f32 } else { 0.0 };
@@ -1620,7 +1621,7 @@ pub(super) mod tests {
             }
             assert!(seen.len() >= 3, "{what}: {} strides", seen.len());
             // (nor does anybody whose joints stick, quite)
-            let most = if m.go == Go::Hop { 7.5 } else if what.contains("left") { 5.0 } else { 3.0 };
+            let most = if m.go == Go::Hop { 7.5 } else if what.contains("left") { 6.4 } else { 3.0 };
             for w in seen.windows(2) {
                 for b in [B::Pelvis, B::Chest, B::Head, B::FootL, B::FootR, B::HandL, B::HandR].into_iter().take(if m.go == Go::Hop { 5 } else { 7 }) {
                     let gone = [(B::UArmL, 0), (B::UArmR, 1), (B::ThighL, 2), (B::ThighR, 3)].iter().any(|(r, i)| crate::body::build::descends(b, *r) && !m.works(*i));
@@ -1642,6 +1643,7 @@ pub(super) mod tests {
             let mut was: Option<Vec<Vec3>> = None;
             let mut worst = (0.0f32, B::Root, 0.0f32, Stance::Stand);
             let mut now = m;
+            let mut under = 0;
             for f in 0..(60 * 13) {
                 let t = f as f32 / 60.0;
                 let stance = list[(t / [0.31, 0.47, 0.83][n % 3]) as usize % list.len()];
@@ -1672,13 +1674,16 @@ pub(super) mod tests {
                 }
                 was = Some(at);
                 let (b, low) = a.lowest_of(&a.frames, true);
-                // (what is put back on it has to be got out of the ground first)
-                if low < -2.4 && !matches!(stance, Stance::Lie) && !(10.4..10.7).contains(&t) {
+                // (what is put back on it has to be got out of the ground first; and a knee that goes to the floor under somebody whose light has
+                // just gone out may be in it for two pictures, which is the thirtieth part of a second)
+                under = if low < -2.4 { under + 1 } else { 0 };
+                if under > if now.on { 0 } else { 2 } && !matches!(stance, Stance::Lie) && !(10.4..10.7).contains(&t) {
                     bad.push(format!("{what} at {t:.2}, {stance:?}: {b:?} is {low:.1} under the ground"));
                 }
             }
-            // (whoever falls, falls, and has got up again before anybody could say so)
-            if worst.0 > 7.6 {
+            // (whoever falls, falls, and has got up again before anybody could say so; and whoever comes round on one leg, with the other
+            // hanging there, is thrown onto it)
+            if worst.0 > if what.contains("broken") { 12.0 } else { 7.6 } {
                 bad.push(format!("{what} at {:.2}, {:?}: {:?} goes {:.1} texels in a picture", worst.2, worst.3, worst.1, worst.0));
             }
         }

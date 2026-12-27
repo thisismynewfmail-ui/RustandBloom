@@ -790,6 +790,10 @@ impl Stage {
                 if !near(self, i, 5.0) {
                     return "They are not here.".into();
                 }
+                if self.soc.p(i).made() {
+                    // (a bandage is of no use to whoever has oil in them. It is the same door as for anybody else with a hand free: `spark`)
+                    return self.patch(who, i).unwrap_or_else(|e| e);
+                }
                 if self.soc.p(i).body.plight() < 0.02 {
                     return "There is nothing wrong with them that you can see.".into();
                 }
