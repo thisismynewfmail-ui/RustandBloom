@@ -108,7 +108,7 @@ func shot(weapon: Dictionary, p: Vector3, own: bool, charge := 0.0) -> void:
 	arms.shot(weapon, p, own, charge)
 
 
-## Something meets a wall: which harm, which block, how hard (0 to 1).
+## Something meets a wall: which harm, which block, how hard (0 to 1). With 19, a blast, it goes off there: then no block, and how large.
 func hit(how: int, block_id: int, p: Vector3, force := 0.5) -> void:
 	arms.hit(how, block_id, p, force)
 
@@ -128,7 +128,7 @@ func works(n: String, weapon: Dictionary, p: Vector3) -> void:
 	arms.works(n, weapon, p)
 
 
-## Called every frame while it lasts: `hum charge gather spin draw jet arc beam wave burn acid steam star wet stone`.
+## Called every frame, or nearly, for as long as it lasts: `hum charge gather spin draw jet arc beam wave burn acid steam star wet stone pilot`.
 func hum(id: int, kind: String, p: Vector3, level: float) -> void:
 	arms.hum(id, kind, p, level)
 
@@ -138,7 +138,7 @@ func whizz(from: Vector3, to: Vector3, how := 4) -> void:
 	arms.whizz(from, to, how)
 
 
-## A case comes down: `brass paper mag cell`; on which block, if one knows.
+## Something small comes down: `case hull mag cell bomb`; on which block, if one knows.
 func fall(kind, p: Vector3, on := -1) -> void:
 	arms.fall(kind, p, on)
 

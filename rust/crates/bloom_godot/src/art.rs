@@ -5,7 +5,7 @@ use crate::terrain::{upload, BloomTerrain};
 use crate::world::BloomWorld;
 use bloom_arms::{Class, Harm, Maker};
 use bloom_core::civ::names;
-use bloom_core::life::person::Id;
+use bloom_core::life::person::{Id, PLAYER};
 use bloom_core::llm::wire;
 use bloom_core::rng::Rng;
 use bloom_core::sound;
@@ -236,6 +236,17 @@ impl BloomWorld {
         let high = crate::play::voice_of(&mut st, id as Id);
         let (p, clock) = (st.soc.p(id as Id), &st.soc.clock);
         vdict! { "high" => high, "grown" => p.adult(clock), "awake" => p.alive() && p.body.conscious(), "last" => p.died.is_some_and(|t| clock.t - t < 1.0) }
+    }
+    /// Whoever is alight, and whoever has something on them that goes on eating: who, where, and how badly the one and the other.
+    /// Null if the world is busy: then it is as it was.
+    #[func]
+    fn smouldering(&self) -> Variant {
+        let Some(st) = self.sim.as_ref().and_then(|s| s.stage.try_lock()) else { return Variant::nil() };
+        let v: VarArray = st.live.iter().flatten().map(|a| (a.id, a.pos)).chain([(PLAYER, st.you.pos)]).filter_map(|(id, pos)| {
+            let b = &st.soc.p(id).body;
+            (b.alight.max(b.acid) > 0.12).then(|| varray![id as i64, conv::v3(pos) + Vector3::new(0.0, 1.1, 0.0), b.alight, b.acid].to_variant())
+        }).collect();
+        v.to_variant()
     }
 }
 

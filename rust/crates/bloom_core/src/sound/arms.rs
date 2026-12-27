@@ -118,7 +118,7 @@ pub fn habit(c: Class, m: Maker) -> Habit {
         _ => "arm.club.3",
     };
     let hums = c.action() == Action::Hand && c.base().harm == Harm::Shock;
-    let rest = match m { _ if hums => "hum", Maker::Visitor => "star", Maker::Husbandry if c.flies() => "wet", Maker::Elder => "stone", _ => "" };
+    let rest = match m { _ if hums => "hum", Maker::Visitor => "star", Maker::Husbandry if c.flies() => "wet", Maker::Elder => "stone", _ if c == Class::Flamer => "pilot", _ => "" };
     let held = if hums { "charge" } else if c.action() == Action::Draw { "draw" } else if c.action() == Action::Spin { "spin" } else if c.flies() { "gather" } else { "" };
     Habit { size, blow, rest, held }
 }
@@ -530,6 +530,11 @@ impl Tape {
         b.chop(0.0, secs, 150.0 * h.tone, 0.45);
         self.lay(&b, at, 1.0);
     }
+    /// Works, done. Pressed a little: there is to be some weight behind the click, and not only the click.
+    fn firm(mut self, secs: f32, top: f32) -> Vec<i16> {
+        self.press(2.4);
+        self.out(secs).done(top)
+    }
     /// A spring lets go.
     fn spring(&mut self, at: f32, f: f32, gain: f32) {
         self.hold(at, 0.10, f, f * 0.82, 0.25, 0.0006, 0.095, (43.0, 0.10), gain * 0.5);
@@ -882,6 +887,7 @@ fn cry(what: &str, who: u8, seed: u64) -> Option<Tape> {
             let mut a = t(1.15);
             say(&mut a, 0.0, 1.0, &[Gasp(0.0, 1.5 * up, 0.0, 0.2, EE), Gasp(0.02, 2.3 * up, 1.0, 0.1, AE), Gasp(0.22, 2.05 * up, 1.0, 0.1, AE), Gasp(0.45, 2.35 * up, 0.95, 0.15, EE), Gasp(0.62, 1.8 * up, 0.8, 0.2, AE), Gasp(0.72, 1.35, 0.35, 0.3, UH), Gasp(0.80, 1.1, 0.0, 0.25, UH), Gasp(1.10, 1.0, 0.0, 0.0, OO)]);
             a.chop(0.045, 0.68 * slow, v(16.5, 20.5), 0.92);
+            a.press(1.6);
             a
         }
         // it goes up, and stays there
@@ -1060,13 +1066,13 @@ fn recipe(name: &str, take: u32) -> Option<Vec<i16>> {
         }
 
         // ---- hands at work on it
-        "magout" => { let mut a = t(0.26); a.tick(0.0, &h, 0.9, 0.7); a.rub(0.012, 0.085, 1500.0, 2700.0, &h, 0.75); a.clunk(0.094, &h, 0.7, 0.45); a.out(0.03).done(0.42) }
-        "magin" => { let mut a = t(0.26); a.rub(0.0, 0.024, 2500.0, 1300.0, &h, 0.6); a.clunk(0.018, &h, 0.95, 1.1); a.tick(0.026, &h, 0.8, 0.75); a.out(0.03).done(0.56) }
-        "back" => { let mut a = t(0.24); a.rub(0.0, 0.036, 1500.0, 3300.0, &h, 0.9); a.clunk(0.031, &h, 0.75, 0.85); a.spring(0.032, 1150.0 * h.tone, 0.30 * (1.0 - h.soft)); a.out(0.03).done(0.52) }
-        "forth" => { let mut a = t(0.24); a.rub(0.0, 0.016, 3300.0, 1500.0, &h, 0.8); a.clunk(0.011, &h, 0.9, 1.2); a.tick(0.017, &h, 0.7, 0.8); a.out(0.03).done(0.60) }
-        "shellin" => { let mut a = t(0.18); a.tick(0.0, &h, 1.5, 0.30); a.rub(0.001, 0.024, 900.0, 1700.0, &h, 0.45); a.chime(0.021, v(820.0, 940.0), 0.012, BAR, 0.7); a.clunk(0.022, &h, 0.7, 0.62); a.out(0.03).done(0.44) }
-        "latch" => { let mut a = t(0.15); a.tick(0.0, &h, 1.1, 0.8); a.tick(v(0.024, 0.032), &h, 0.8, 0.6); a.out(0.03).done(0.42) }
-        "shut" => { let mut a = t(0.34); a.clunk(0.0, &h, 1.25, 1.3); a.tick(0.005, &h, 0.9, 0.8); a.thump(0.0, 220.0, 82.0, 0.010, 0.026, 0.8); a.out(0.04).done(0.66) }
+        "magout" => { let mut a = t(0.26); a.tick(0.0, &h, 0.9, 0.7); a.rub(0.012, 0.085, 1500.0, 2700.0, &h, 0.75); a.clunk(0.094, &h, 0.7, 0.45); a.firm(0.03, 0.42) }
+        "magin" => { let mut a = t(0.26); a.rub(0.0, 0.024, 2500.0, 1300.0, &h, 0.6); a.clunk(0.018, &h, 0.95, 1.1); a.tick(0.026, &h, 0.8, 0.75); a.firm(0.03, 0.56) }
+        "back" => { let mut a = t(0.24); a.rub(0.0, 0.036, 1500.0, 3300.0, &h, 0.9); a.clunk(0.031, &h, 0.75, 0.85); a.spring(0.032, 1150.0 * h.tone, 0.30 * (1.0 - h.soft)); a.firm(0.03, 0.52) }
+        "forth" => { let mut a = t(0.24); a.rub(0.0, 0.016, 3300.0, 1500.0, &h, 0.8); a.clunk(0.011, &h, 0.9, 1.2); a.tick(0.017, &h, 0.7, 0.8); a.firm(0.03, 0.60) }
+        "shellin" => { let mut a = t(0.18); a.tick(0.0, &h, 1.5, 0.30); a.rub(0.001, 0.024, 900.0, 1700.0, &h, 0.45); a.chime(0.021, v(820.0, 940.0), 0.012, BAR, 0.7); a.clunk(0.022, &h, 0.7, 0.62); a.firm(0.03, 0.44) }
+        "latch" => { let mut a = t(0.15); a.tick(0.0, &h, 1.1, 0.8); a.tick(v(0.024, 0.032), &h, 0.8, 0.6); a.firm(0.03, 0.42) }
+        "shut" => { let mut a = t(0.34); a.clunk(0.0, &h, 1.25, 1.3); a.tick(0.005, &h, 0.9, 0.8); a.thump(0.0, 220.0, 82.0, 0.010, 0.026, 0.8); a.firm(0.04, 0.66) }
         // grains, each of them heard
         "powder" => { let mut a = t(0.55); a.tick(0.0, &h, 1.0, 0.4); let mut q = 0.03; while q < 0.42 { let k = ((q - 0.03) / 0.39 * PI).sin(); a.tear(q, v(2600.0, 7400.0), 2200.0, 0.8, 0.0002, 0.0014, k * v(0.2, 1.0)); q += v(0.0008, 0.004); } a.tick(0.45, &h, 1.3, 0.3); a.out(0.04).done(0.34) }
         "ram" => {
@@ -1079,20 +1085,20 @@ fn recipe(name: &str, take: u32) -> Option<Vec<i16>> {
             a.chime(0.073, 1650.0 * h.tone, 0.035, BAR, 0.26);
             a.out(0.04).done(0.48)
         }
-        "cock" => { let mut a = t(0.22); a.tick(0.0, &h, 1.2, 0.6); a.rub(0.004, 0.045, 1800.0, 2600.0, &h, 0.30); a.tick(0.052, &h, 0.85, 1.0); a.clunk(0.052, &h, 0.6, 0.45); a.spring(0.053, 1700.0 * h.tone, 0.22); a.out(0.03).done(0.46) }
+        "cock" => { let mut a = t(0.22); a.tick(0.0, &h, 1.2, 0.6); a.rub(0.004, 0.045, 1800.0, 2600.0, &h, 0.30); a.tick(0.052, &h, 0.85, 1.0); a.clunk(0.052, &h, 0.6, 0.45); a.spring(0.053, 1700.0 * h.tone, 0.22); a.firm(0.03, 0.46) }
         "cellout" => { let mut a = t(0.55); a.tick(0.0, &h, 0.9, 0.8); a.hold(0.01, 0.34, 1320.0 * h.tone, 190.0 * h.tone, 0.22, 0.01, 0.30, (0.0, 0.0), 0.36); a.rub(0.05, 0.10, 1300.0, 2400.0, &h, 0.6); a.tear(0.06, 5200.0, 3600.0, 0.7, 0.03, 0.05, 0.30); a.clunk(0.15, &h, 0.8, 0.4); a.out(0.05).done(0.42) }
-        "cellin" => { let mut a = t(0.78); a.rub(0.0, 0.07, 2300.0, 1300.0, &h, 0.5); a.clunk(0.068, &h, 0.9, 1.0); a.snap(0.074, 0.5); a.hold(0.08, 0.42, 172.0 * h.tone, 1480.0 * h.tone, 0.28, 0.10, 0.10, (0.0, 0.0), 0.34); a.chime(0.47, 1760.0 * h.tone, 0.055, &[(1.0, 1.0, 0.7), (2.0, 0.7, 0.3)], 0.5); a.out(0.08).done(0.46) }
+        "cellin" => { let mut a = t(0.78); a.rub(0.0, 0.07, 2300.0, 1300.0, &h, 0.5); a.clunk(0.068, &h, 0.9, 1.0); a.snap(0.074, 0.5); a.hold(0.08, 0.42, 172.0 * h.tone, 1480.0 * h.tone, 0.28, 0.10, 0.10, (0.0, 0.0), 0.34); a.chime(0.47, 1760.0 * h.tone, 0.055, &[(1.0, 1.0, 0.7), (2.0, 0.7, 0.3)], 0.5); a.firm(0.08, 0.46) }
         // pawl over ratchet, and something inside that turns
-        "crank" => { let mut a = t(0.52); let mut q = 0.0; let mut gap = v(0.060, 0.068); while q < 0.40 { a.tick(q, &h, v(1.0, 1.2), v(0.65, 0.95)); a.tear(q, 1100.0, 420.0, 0.7, 0.0004, 0.007, 0.9); q += gap; gap *= 0.955; } a.hold(0.0, 0.46, 74.0, 96.0, 0.6, 0.05, 0.12, (16.0, 0.04), 0.07); a.out(0.05).done(0.50) }
+        "crank" => { let mut a = t(0.52); let mut q = 0.0; let mut gap = v(0.060, 0.068); while q < 0.40 { a.tick(q, &h, v(1.0, 1.2), v(0.65, 0.95)); a.tear(q, 1100.0, 420.0, 0.7, 0.0004, 0.007, 0.9); q += gap; gap *= 0.955; } a.hold(0.0, 0.46, 74.0, 96.0, 0.6, 0.05, 0.12, (16.0, 0.04), 0.07); a.firm(0.05, 0.50) }
         // horn on string
-        "nock" => { let mut a = t(0.26); a.chime(0.0, v(860.0, 960.0), 0.012, PLANK, 0.9); a.tear(0.0, 3200.0, 1500.0, 0.7, 0.0002, 0.003, 0.7); a.pluck(0.004, 118.0, 0.22, 0.35, 0.30); a.out(0.04).done(0.34) }
-        "slap" => { let mut a = t(0.20); a.tear(0.0, 1700.0, 700.0, 0.8, 0.0004, 0.010, 1.9); a.thump(0.0, 240.0, 105.0, 0.008, 0.014, 0.7); a.clunk(0.0015, &h, 1.0, 0.8); a.patter(0.01, 0.06, 3, 1500.0, 3400.0, 0.006, 0.25); a.out(0.03).done(0.54) }
+        "nock" => { let mut a = t(0.26); a.chime(0.0, v(860.0, 960.0), 0.012, PLANK, 0.9); a.tear(0.0, 3200.0, 1500.0, 0.7, 0.0002, 0.003, 0.7); a.pluck(0.004, 118.0, 0.22, 0.35, 0.30); a.firm(0.04, 0.34) }
+        "slap" => { let mut a = t(0.20); a.tear(0.0, 1700.0, 700.0, 0.8, 0.0004, 0.010, 1.9); a.thump(0.0, 240.0, 105.0, 0.008, 0.014, 0.7); a.clunk(0.0015, &h, 1.0, 0.8); a.patter(0.01, 0.06, 3, 1500.0, 3400.0, 0.006, 0.25); a.firm(0.03, 0.54) }
         // there is nothing in it
-        "dry" => { let mut a = t(0.16); a.tick(0.0, &h, 0.85, 1.0); a.chime(0.0, 470.0 * h.tone, 0.010, PLANK, 0.6); a.spring(0.002, 2100.0 * h.tone, 0.14); a.out(0.03).done(0.55) }
+        "dry" => { let mut a = t(0.16); a.tick(0.0, &h, 0.85, 1.0); a.chime(0.0, 470.0 * h.tone, 0.010, PLANK, 0.6); a.spring(0.002, 2100.0 * h.tone, 0.14); a.firm(0.03, 0.55) }
         // the switch closes, and what is in the cell is not enough to jump the gap
-        "dead" => { let mut a = t(0.42); a.tick(0.0, &h, 0.8, 1.0); a.hold(0.004, 0.30, 104.0, 58.0, 0.7, 0.006, 0.28, (0.0, 0.0), 0.30); for (q, w) in [(0.022, 0.34), (0.075, 0.22), (0.175, 0.13)] { a.snap(q * v(0.9, 1.1), w); } a.dull(5200.0); a.out(0.05).done(0.40) }
+        "dead" => { let mut a = t(0.42); a.tick(0.0, &h, 0.8, 1.0); a.hold(0.004, 0.30, 104.0, 58.0, 0.7, 0.006, 0.28, (0.0, 0.0), 0.18); for (q, w) in [(0.022, 0.34), (0.075, 0.22), (0.175, 0.13)] { a.snap(q * v(0.9, 1.1), w); } a.dull(5200.0); a.press(1.7); a.out(0.05).done(0.52) }
         // leather, and what was in it
-        "draw" => { let mut a = t(0.42); a.hiss(0.0, 0.20, 600.0, 1700.0, 0.6, 0.05, 1.2); a.hiss(0.01, 0.17, 2400.0, 4200.0, 0.5, 0.06, 0.45); a.tick(0.02, &h, 1.0, 0.25); a.tick(0.16, &h, 1.1, 0.75); a.patter(0.15, 0.12, 4, 1600.0, 4200.0, 0.006, 0.30); a.out(0.05).done(0.50) }
+        "draw" => { let mut a = t(0.42); a.hiss(0.0, 0.20, 600.0, 1700.0, 0.6, 0.05, 1.2); a.hiss(0.01, 0.17, 2400.0, 4200.0, 0.5, 0.06, 0.45); a.tick(0.02, &h, 1.0, 0.25); a.tick(0.16, &h, 1.1, 0.75); a.patter(0.15, 0.12, 4, 1600.0, 4200.0, 0.006, 0.30); a.firm(0.05, 0.50) }
         "unsheathe" => {
             let mut a = t(0.85);
             let m = hand(Some(who.unwrap_or(Maker::Shirakawa)));
@@ -1102,7 +1108,7 @@ fn recipe(name: &str, take: u32) -> Option<Vec<i16>> {
             a.chime(0.23, m.tone.sqrt() * 1.6, 0.7, m.ring, 0.24);
             a.out(0.10).done(0.36)
         }
-        "drop" => { let mut a = t(0.85); let mut q = 0.0; for (gap, w, s) in [(v(0.10, 0.14), 1.2, 1.5), (v(0.07, 0.10), 0.8, 1.15), (v(0.05, 0.07), 0.5, 0.95), (0.05, 0.35, 0.85)] { a.clunk(q, &h, s * v(0.94, 1.06), w); a.tick(q + 0.004, &h, s, w * 0.7); q += gap; } a.patter(0.03, 0.46, 9, 900.0, 3600.0, 0.012, 0.40); a.out(0.08).done(0.68) }
+        "drop" => { let mut a = t(0.85); let mut q = 0.0; for (gap, w, s) in [(v(0.10, 0.14), 1.2, 1.5), (v(0.07, 0.10), 0.8, 1.15), (v(0.05, 0.07), 0.5, 0.95), (0.05, 0.35, 0.85)] { a.clunk(q, &h, s * v(0.94, 1.06), w); a.tick(q + 0.004, &h, s, w * 0.7); q += gap; } a.patter(0.03, 0.46, 9, 900.0, 3600.0, 0.012, 0.40); a.firm(0.08, 0.68) }
         // on stone, and then on stone again. 1: paper, with a brass foot to it. 2: a magazine, 3: a cell. After that, on what: 1 boards, 2 earth or carpet, 3 iron
         "case" | "cases" => {
             let (one, on) = (what == "case", of(1).unwrap_or(0));
@@ -1151,13 +1157,17 @@ fn recipe(name: &str, take: u32) -> Option<Vec<i16>> {
             a.press(3.0);
             a.out(0.10).done(0.90)
         }
+        // it finds a way that is not through anybody, and says so
         "spit" => {
-            let mut a = t(0.24);
-            let n = 2 + (seed >> 40) as i32 % 3;
+            let mut a = t(0.46);
+            let n = 3 + (seed >> 40) as i32 % 3;
             let mut q = 0.0;
-            for i in 0..n { a.snap(q, if i == 0 { 1.0 } else { v(0.3, 0.9) }); a.tear(q, 6500.0, 3800.0, 0.7, 0.0002, 0.006, 0.4); q += v(0.009, 0.045); }
-            a.hold(0.0, 0.07, 100.0, 100.0, 0.95, 0.002, 0.06, (0.0, 0.0), 0.20);
-            a.out(0.04).done(0.55)
+            for i in 0..n { a.snap(q, if i == 0 { 2.2 } else { v(0.8, 1.9) }); a.tear(q, 6500.0, 3000.0, 1.0, 0.0002, 0.0055, 1.2); q += v(0.007, 0.036); }
+            a.sparks(0.003, 0.24, 170.0, 38.0, 1.3, |k| (1.0 - k).powf(0.7));
+            a.hold(0.0, 0.22, 100.0, 99.0, 0.95, 0.002, 0.16, (0.0, 0.0), 0.30);
+            a.chime(0.0, v(1700.0, 2150.0), 0.030, BAR, 0.18);
+            a.press(2.6);
+            a.out(0.06).done(0.74)
         }
 
         // ---- edges, weights, and the end of a lash
@@ -1246,7 +1256,7 @@ fn recipe(name: &str, take: u32) -> Option<Vec<i16>> {
                 // stone, and whatever else does not give
                 _ => { a.clap(0.0, 0.00022, 1.1); a.tear(0.0, 5600.0, 2200.0, 1.0, 0.0002, 0.0055, 2.9); a.chime(0.0, v(620.0, 820.0) / k.sqrt(), 0.010, PLANK, 1.0); a.thump(0.0, 330.0, 120.0, 0.008, 0.012 * k, 0.7); a.patter(0.014, 0.26, 11, 2100.0, 6800.0, 0.0035, 0.5); a.tear(0.015, 1900.0, 900.0, 0.8, 0.015, 0.045, 0.40); }
             }
-            a.press(2.3);
+            a.press(if stuff == "stone" { 3.6 } else { 2.3 });
             a.out(0.06).done(top)
         }
         // and where an arrow does: the shaft goes on shaking after the head has come to rest
@@ -1287,6 +1297,7 @@ fn recipe(name: &str, take: u32) -> Option<Vec<i16>> {
                 2 => { a.hiss(0.0, 0.24, 2300.0, 900.0, 0.30, 0.09, 1.0); let mut b = t(0.24); b.hiss(0.0, 0.24, 900.0, 520.0, 0.4, 0.09, 0.8); b.chop(0.0, 0.24, 62.0, 0.7); a.lay(&b, 0.0, 1.0); }
                 _ => { a.hold(0.0, 0.36, 520.0, 240.0, 0.6, 0.12, 0.2, (23.0, 0.02), 0.6); a.hold(0.0, 0.36, 527.0, 246.0, 0.6, 0.12, 0.2, (23.0, 0.02), 0.5); a.hiss(0.0, 0.34, 3800.0, 1500.0, 0.4, 0.12, 0.7); }
             }
+            if x == 0 { a.press(2.4); }
             a.out(0.05).done([0.85, 0.5, 0.42, 0.55][(x as usize).min(3)])
         }
 
