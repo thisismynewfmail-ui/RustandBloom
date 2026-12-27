@@ -966,8 +966,8 @@ fn head(k: &mut Kit, a: &Art) {
 }
 
 /// Whether she sees to her own glasses, as a nandroid does: her eyes are higher than a person's, and glasses that were ground for
-/// one sit on her mouth. It is for `form::make` to leave them to her; if it did not she would have two pairs on.
-pub const OWN_GLASSES: bool = false;
+/// one sit on her mouth. `form::make` leaves them to her where this says so, or she would have two pairs on.
+pub const OWN_GLASSES: bool = true;
 
 /// A frame before each of her eyes (`Clad::lenses`): square, round or dark; or a single one, on a cord.
 fn spectacles(k: &mut Kit, l: &Looks) {
