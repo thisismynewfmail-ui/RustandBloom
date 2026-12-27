@@ -334,7 +334,7 @@ pub fn lay_out(t: &Town, ways: &[(f32, f32)], capital_of: u8, r: &mut Rng) -> Ve
     }
     // ---- what the ground is like, all the way round, near and far
     let whole = {
-        let v: Vec<f32> = (0..t.h2.len()).step_by(97).map(|i| t.h2[i] as f32 * 0.5).collect();
+        let v: Vec<f32> = (0..t.h2.len()).step_by(97).map(|i| t.h2.at(i) as f32 * 0.5).collect();
         v.iter().sum::<f32>() / v.len().max(1) as f32
     };
     let side = |a: f32, far: f32| -> Side {
@@ -345,8 +345,8 @@ pub fn lay_out(t: &Town, ways: &[(f32, f32)], capital_of: u8, r: &mut Rng) -> Ve
                 let (b, d) = (a + da as f32 * 0.11, far * q * rad);
                 let (x, z) = (cx + (b.cos() * d) as i32, cz + (b.sin() * d) as i32);
                 if let Some(i) = t.ix(x, z) {
-                    s.high += t.h2[i] as f32 * 0.5 - whole;
-                    s.wet += t.wet[i] as u8 as f32;
+                    s.high += t.h2.at(i) as f32 * 0.5 - whole;
+                    s.wet += t.wet.at(i) as u8 as f32;
                     n += 1.0;
                 }
             }

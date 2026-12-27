@@ -43,7 +43,7 @@ fn main() {
             for x in 0..side {
                 let i = ((y as f32 * f) as i32 * t.n + (x as f32 * f) as i32) as usize;
                 let (wx, wz) = (t.x0 + (x as f32 * f) as i32, t.z0 + (y as f32 * f) as i32);
-                img[(py + y) * side * 3 + px + x] = match t.tile[i] {
+                img[(py + y) * side * 3 + px + x] = match t.tile.at(i) {
                     ROAD => [92, 88, 84],
                     WALK => [150, 142, 130],
                     PLAZA_T => [206, 192, 160],
@@ -55,7 +55,7 @@ fn main() {
                         let edge = l.is_some_and(|l| { let (w, d) = l.stand.span(); wx == l.stand.x || wz == l.stand.z || wx == l.stand.x + w - 1 || wz == l.stand.z + d - 1 });
                         if edge { [c[0] / 2, c[1] / 2, c[2] / 2] } else { c }
                     }
-                    _ => if t.wet[i] { [62, 104, 150] } else if let Some(w) = t.ward_ix(wx, wz) { let c = tints[t.wards[w].kind as usize]; let k = if w % 2 == 0 { 0 } else { 9 }; [c[0] + k, c[1] + k, c[2] + k] } else { [84, 112, 66] },
+                    _ => if t.wet.at(i) { [62, 104, 150] } else if let Some(w) = t.ward_ix(wx, wz) { let c = tints[t.wards[w].kind as usize]; let k = if w % 2 == 0 { 0 } else { 9 }; [c[0] + k, c[1] + k, c[2] + k] } else { [84, 112, 66] },
                 };
             }
         }

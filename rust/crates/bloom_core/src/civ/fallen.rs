@@ -40,7 +40,7 @@ pub fn plan_fallen(map: &Map, s: &Settlement, ways: &[(f32, f32)]) -> Town {
     let mut r = Rng::new(s.seed).fork("fallen");
     let gone = if lost { 74 } else { neglect(s) };
     let lots = std::mem::take(&mut t.lots);
-    for l in lots {
+    for l in &lots {
         // plots that were still only drawn stay drawn; and of the oldest places not every house has left a trace
         if l.plot > 0 || lost && r.chance(0.2) && l.stand.w < 40 {
             clear(&mut t, &l.stand);
@@ -62,24 +62,24 @@ pub fn plan_fallen(map: &Map, s: &Settlement, ways: &[(f32, f32)]) -> Town {
     let n = t.n;
     let most = gone as f32 / 100.0;
     for i in 0..(n * n) as usize {
-        if !matches!(t.tile[i], ROAD | WALK | PLAZA_T | GREEN) {
+        if !matches!(t.tile.at(i), ROAD | WALK | PLAZA_T | GREEN) {
             continue;
         }
         let (x, z) = ((t.x0 + i as i32 % n) as f32, (t.z0 + i as i32 / n) as f32);
         let keep = fbm2(s.seed as u32 ^ 0x77, x * 0.06, z * 0.06, 3) * 0.5 + 0.5 + hash01(3, &[x as i64, z as i64]) * 0.18;
-        if keep < most * if t.tile[i] == PLAZA_T { 0.55 } else { 0.85 } && !t.wet[i] {
-            t.tile[i] = WILD;
+        if keep < most * if t.tile.at(i) == PLAZA_T { 0.55 } else { 0.85 } && !t.wet.at(i) {
+            t.tile.set(i, WILD);
         }
     }
     // stone outlasts whatever else stood at the kerb
     let modern = matches!(s.culture, METRO | KURO);
-    t.kit.retain(|k| match k.0 {
+    t.kit = std::mem::take(&mut t.kit).iter().copied().filter(|k| match k.0 {
         p::STATUE | p::FOUNTAIN | p::WELL => r.chance(0.8),
         p::STREET_LAMP | p::HYDRANT | p::ROAD_SIGN | p::CAR => modern && r.chance(1.1 - most),
         p::BARREL | p::CRATE_S | p::CART | p::SIGNPOST | p::BENCH => r.chance((0.62 - most).max(0.0)),
         _ => false,
-    });
-    t.trees.retain(|_| r.chance(0.5));
+    }).collect();
+    t.trees = std::mem::take(&mut t.trees).iter().copied().filter(|_| r.chance(0.5)).collect();
     t.wards.clear();
     t.chart.clear();
     (t.kind, t.wealth) = (Kind::Ruin, s.wealth);
@@ -91,9 +91,9 @@ fn clear(t: &mut Town, s: &super::canvas::Stand) {
     let (w, d) = s.span();
     for z in s.z..s.z + d {
         for x in s.x..s.x + w {
-            if let Some(i) = t.ix(x, z).filter(|i| t.tile[*i] == LOT) {
-                t.tile[i] = WILD;
-                t.hold[i] = 0;
+            if let Some(i) = t.ix(x, z).filter(|i| t.tile.at(*i) == LOT) {
+                t.tile.set(i, WILD);
+                t.hold.set(i, 0);
             }
         }
     }

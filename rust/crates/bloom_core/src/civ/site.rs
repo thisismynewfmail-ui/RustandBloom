@@ -57,7 +57,7 @@ impl Planner<'_> {
                     Site::Middle => rows.push((a, 2)),
                     Site::Outer => rows.push((a, 3)),
                     Site::Land => rows.push((a, 4)),
-                    Site::Shore | Site::Quay if !self.s.coast && !self.t.wet.iter().any(|w| *w) => {}
+                    Site::Shore | Site::Quay if !self.s.coast && !self.t.wet.iter().any(|w| w) => {}
                     s => odd.push((a, s)),
                 }
             }
@@ -120,14 +120,14 @@ impl Planner<'_> {
                 'ground: for b in (-PAD..sd + PAD).step_by(3) {
                     for q in (-PAD..sw + PAD).step_by(3) {
                         let Some(i) = self.i(x + q, z + b) else { ok = false; break 'ground };
-                        if matches!(self.t.tile[i], LOT | PLAZA_T) {
+                        if matches!(self.t.tile.at(i), LOT | PLAZA_T) {
                             ok = false;
                             break 'ground;
                         }
-                        wet += self.t.wet[i] as i32;
-                        road += (self.t.tile[i] == ROAD) as i32;
-                        lo = lo.min(self.t.h2[i]);
-                        hi = hi.max(self.t.h2[i]);
+                        wet += self.t.wet.at(i) as i32;
+                        road += (self.t.tile.at(i) == ROAD) as i32;
+                        lo = lo.min(self.t.h2.at(i));
+                        hi = hi.max(self.t.h2.at(i));
                     }
                 }
                 if !ok || wet > 6 || hi - lo > 24 {
@@ -146,8 +146,8 @@ impl Planner<'_> {
         for z in z0..=z1 {
             for x in x0..=x1 {
                 if let Some(i) = self.i(x, z) {
-                    self.t.tile[i] = WILD;
-                    self.t.wet[i] = false;
+                    self.t.tile.set(i, WILD);
+                    self.t.wet.set(i, false);
                 }
             }
         }
@@ -159,7 +159,7 @@ impl Planner<'_> {
         let (dx, dz) = DIR[s.rot as usize];
         let door = (s.x + sw / 2 + dx * (sw / 2 + 2), s.z + sd / 2 + dz * (sd / 2 + 2));
         if let Some(i) = self.i(door.0, door.1) {
-            s.y = (self.t.h2[i] as i32).div_euclid(2);
+            s.y = (self.t.h2.at(i) as i32).div_euclid(2);
         }
         self.claim(&o, s);
         true
@@ -167,7 +167,7 @@ impl Planner<'_> {
 
     /// Take away whatever part of any street lies within a rectangle.
     fn cut_streets(&mut self, (x0, z0, x1, z1): (f32, f32, f32, f32)) {
-        let old = std::mem::take(&mut self.t.streets);
+        let old = std::mem::take(&mut self.lanes);
         for s in old {
             let (dx, dz) = (s.b[0] - s.a[0], s.b[1] - s.a[1]);
             let len = dx.hypot(dz);
@@ -185,15 +185,15 @@ impl Planner<'_> {
                 }
             }
             if t0 >= t1 {
-                self.t.streets.push(s);
+                self.lanes.push(s);
                 continue;
             }
             let at = |t: f32| [s.a[0] + dx * t, s.a[1] + dz * t];
             if t0 * len > 7.0 {
-                self.t.streets.push(Street { b: at(t0), ..s.clone() });
+                self.lanes.push(Street { b: at(t0), ..s.clone() });
             }
             if (1.0 - t1) * len > 7.0 {
-                self.t.streets.push(Street { a: at(t1), ..s });
+                self.lanes.push(Street { a: at(t1), ..s });
             }
         }
     }
@@ -219,11 +219,11 @@ impl Planner<'_> {
             'ground: for v in (0..d).step_by(3).chain([d - 1]) {
                 for u in (0..w).step_by(3).chain([w - 1]) {
                     let (px, pz) = s.cell(u, v);
-                    let Some(i) = self.i(px, pz).filter(|i| matches!(self.t.tile[*i], WILD | WALK)) else { taken = true; break 'ground };
-                    let dry = !self.t.wet[i];
+                    let Some(i) = self.i(px, pz).filter(|i| matches!(self.t.tile.at(*i), WILD | WALK)) else { taken = true; break 'ground };
+                    let dry = !self.t.wet.at(i);
                     if dry == (!quay || v < 6) { good += 1 } else { bad += 1 }
                     if dry && v < 4 {
-                        level = level.max(self.t.h2[i]);
+                        level = level.max(self.t.h2.at(i));
                     }
                 }
             }
@@ -234,7 +234,7 @@ impl Planner<'_> {
                 let near = (0..16).any(|k| {
                     let t = k as f32 * 0.3927;
                     let r = 14.0 + w.max(d) as f32 * 0.8;
-                    self.i(x + sw / 2 + (t.cos() * r) as i32, z + sd / 2 + (t.sin() * r) as i32).is_some_and(|i| self.t.wet[i])
+                    self.i(x + sw / 2 + (t.cos() * r) as i32, z + sd / 2 + (t.sin() * r) as i32).is_some_and(|i| self.t.wet.at(i))
                 });
                 if near { 0.0 } else { -60.0 }
             };
@@ -270,9 +270,9 @@ impl Planner<'_> {
                 'ground: for v in (0..d).step_by(3).chain([d - 1]) {
                     for u in (0..w).step_by(3).chain([w - 1]) {
                         let (px, pz) = s.cell(u, v);
-                        let Some(i) = self.i(px, pz).filter(|i| self.t.tile[*i] == WILD && !self.t.wet[*i]) else { ok = false; break 'ground };
-                        lo = lo.min(self.t.h2[i]);
-                        hi = hi.max(self.t.h2[i]);
+                        let Some(i) = self.i(px, pz).filter(|i| self.t.tile.at(*i) == WILD && !self.t.wet.at(*i)) else { ok = false; break 'ground };
+                        lo = lo.min(self.t.h2.at(i));
+                        hi = hi.max(self.t.h2.at(i));
                     }
                 }
                 if !ok || hi - lo > 30 {
@@ -282,7 +282,7 @@ impl Planner<'_> {
                 let (cx, cz) = ((x + sw / 2) as f32, (z + sd / 2) as f32);
                 let (dx, dz) = DIR[f];
                 let door = (cx + (dx * (sw / 2 + 2)) as f32, cz + (dz * (sd / 2 + 2)) as f32);
-                let near = self.t.streets.iter().map(|s| { let (ex, ez) = (s.b[0] - s.a[0], s.b[1] - s.a[1]); let t = (((door.0 - s.a[0]) * ex + (door.1 - s.a[1]) * ez) / (ex * ex + ez * ez).max(0.01)).clamp(0.0, 1.0); (door.0 - s.a[0] - ex * t).hypot(door.1 - s.a[1] - ez * t) - s.half }).fold(200.0, f32::min);
+                let near = self.lanes.iter().map(|s| { let (ex, ez) = (s.b[0] - s.a[0], s.b[1] - s.a[1]); let t = (((door.0 - s.a[0]) * ex + (door.1 - s.a[1]) * ez) / (ex * ex + ez * ez).max(0.01)).clamp(0.0, 1.0); (door.0 - s.a[0] - ex * t).hypot(door.1 - s.a[1] - ez * t) - s.half }).fold(200.0, f32::min);
                 let q = near + (hi - lo) as f32 * 0.6;
                 if best.as_ref().is_none_or(|b| q < b.0) {
                     best = Some((q, Stand { y: (lo as i32 + hi as i32).div_euclid(4), ..s }));
@@ -313,9 +313,9 @@ impl Planner<'_> {
             'ground: for v in (0..d).step_by(3).chain([d - 1]) {
                 for u in (0..w).step_by(3).chain([w - 1]) {
                     let (px, pz) = s.cell(u, v);
-                    let Some(i) = self.i(px, pz).filter(|i| matches!(self.t.tile[*i], WILD | WALK) && !self.t.wet[*i]) else { ok = false; break 'ground };
-                    lo = lo.min(self.t.h2[i]);
-                    hi = hi.max(self.t.h2[i]);
+                    let Some(i) = self.i(px, pz).filter(|i| matches!(self.t.tile.at(*i), WILD | WALK) && !self.t.wet.at(*i)) else { ok = false; break 'ground };
+                    lo = lo.min(self.t.h2.at(i));
+                    hi = hi.max(self.t.h2.at(i));
                 }
             }
             if !ok || hi - lo > 16 {

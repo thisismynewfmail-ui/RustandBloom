@@ -272,7 +272,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             wide: MAP as u32,
         },
         land,
-        towns: s.land.towns.clone(),
+        towns: s.land.towns.now(),
         weather: None,
     }
 }

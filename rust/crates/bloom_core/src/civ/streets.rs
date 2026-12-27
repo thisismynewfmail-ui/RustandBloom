@@ -135,7 +135,7 @@ impl Planner<'_> {
                     // does anything carry on from each end of it?
                     let on = |p: [f32; 2]| {
                         self.squares.iter().any(|q| (q.0 as f32 - p[0]).abs().max((q.1 as f32 - p[1]).abs()) < q.2 as f32 + 4.0)
-                            || self.t.streets.iter().enumerate().any(|(j, o)| {
+                            || self.lanes.iter().enumerate().any(|(j, o)| {
                                 let (dx, dz) = (o.b[0] - o.a[0], o.b[1] - o.a[1]);
                                 let t = (((p[0] - o.a[0]) * dx + (p[1] - o.a[1]) * dz) / (dx * dx + dz * dz).max(0.01)).clamp(0.0, 1.0);
                                 j != k && (p[0] - o.a[0] - dx * t).hypot(p[1] - o.a[1] - dz * t) < o.half + 1.5
@@ -148,21 +148,21 @@ impl Planner<'_> {
                 break;
             }
             let mut k = ends.into_iter();
-            self.t.streets.retain(|_| !k.next().unwrap_or(false));
+            self.lanes.retain(|_| !k.next().unwrap_or(false));
         }
-        for t in self.t.tile.iter_mut().filter(|t| matches!(**t, ROAD | WALK)) {
-            *t = WILD;
+        for i in (0..self.t.tile.len()).filter(|i| matches!(self.t.tile.at(*i), ROAD | WALK)) {
+            self.t.tile.set(i, WILD);
         }
-        for s in self.t.streets.clone() {
+        for s in self.lanes.clone() {
             self.pave(&s);
         }
     }
 
     /// Do something that lays streets, and give what it laid a name.
     fn named(&mut self, name: usize, f: impl FnOnce(&mut Self)) {
-        let n = self.t.streets.len();
+        let n = self.lanes.len();
         f(self);
-        for s in &mut self.t.streets[n..] {
+        for s in &mut self.lanes[n..] {
             s.name = name.min(255) as u8;
         }
     }
@@ -189,7 +189,7 @@ impl Planner<'_> {
         while let Some(Reverse((_, p))) = open.pop() {
             let me = cost[ix(p)];
             // anything already joined will do, once one is on it
-            if p == b || me > 0.0 && matches!(self.t.tile[at(p)], PLAZA_T) {
+            if p == b || me > 0.0 && matches!(self.t.tile.at(at(p)), PLAZA_T) {
                 end = Some(p);
                 break;
             }
@@ -200,13 +200,13 @@ impl Planner<'_> {
                 }
                 let (i, j) = (at(p), at(q));
                 let run = if dx * dz != 0 { 1.414 } else { 1.0 };
-                let climb = (self.t.h2[j] - self.t.h2[i]).abs() as f32 * 0.5;
-                let road = self.t.tile[j] == ROAD;
+                let climb = (self.t.h2.at(j) - self.t.h2.at(i)).abs() as f32 * 0.5;
+                let road = self.t.tile.at(j) == ROAD;
                 // onto a street that is there already, or well away from it; not along beside it
-                let beside = !road && [(3, 0), (-3, 0), (0, 3), (0, -3), (2, 0), (-2, 0), (0, 2), (0, -2)].iter().any(|(a, b)| { let o = (q.0 + a, q.1 + b); inside(o) && self.t.tile[at(o)] == ROAD });
+                let beside = !road && [(3, 0), (-3, 0), (0, 3), (0, -3), (2, 0), (-2, 0), (0, 2), (0, -2)].iter().any(|(a, b)| { let o = (q.0 + a, q.1 + b); inside(o) && self.t.tile.at(at(o)) == ROAD });
                 let bend = if prev[ix(p)].1 != 9 && prev[ix(p)].1 != d as u8 { if square { 2.2 } else { 0.35 } } else { 0.0 };
                 let stray = if square { 0.0 } else { perlin2(self.s.seed as u32 ^ 0x51, q.0 as f32 * 0.21, q.1 as f32 * 0.21) * 0.35 };
-                let v = me + run * (1.0 + climb * climb * 0.8 + if self.t.wet[j] { 9.0 } else { 0.0 } + stray + if beside { 0.8 } else { 0.0 }) * if road { 0.36 } else { 1.0 } + bend + if self.t.tile[j] == LOT { 60.0 } else { 0.0 };
+                let v = me + run * (1.0 + climb * climb * 0.8 + if self.t.wet.at(j) { 9.0 } else { 0.0 } + stray + if beside { 0.8 } else { 0.0 }) * if road { 0.36 } else { 1.0 } + bend + if self.t.tile.at(j) == LOT { 60.0 } else { 0.0 };
                 if v < cost[ix(q)] {
                     cost[ix(q)] = v;
                     prev[ix(q)] = (ix(p) as u32, d as u8);
@@ -230,7 +230,7 @@ impl Planner<'_> {
         // nobody builds a bridge half a mile long to a dozen houses
         let (mut run, mut most) = (0, 0);
         for p in &path {
-            run = if self.i(p.0 as i32, p.1 as i32).is_some_and(|i| self.t.wet[i] && self.t.tile[i] != ROAD) { run + STEP } else { 0 };
+            run = if self.i(p.0 as i32, p.1 as i32).is_some_and(|i| self.t.wet.at(i) && self.t.tile.at(i) != ROAD) { run + STEP } else { 0 };
             most = most.max(run);
         }
         if most > if half >= 3.0 { 96 } else { 72 } {
@@ -245,7 +245,7 @@ impl Planner<'_> {
                 let len = (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1);
                 let n = (len / 7.0).ceil().max(1.0) as i32;
                 let p = |k: i32| { let t = k as f32 / n as f32; (w[0].0 + (w[1].0 - w[0].0) * t, w[0].1 + (w[1].1 - w[0].1) * t) };
-                let there: Vec<bool> = (0..n).map(|k| [p(k), p(k + 1)].iter().all(|p| s.i(p.0 as i32, p.1 as i32).is_some_and(|i| matches!(s.t.tile[i], ROAD | PLAZA_T)))).collect();
+                let there: Vec<bool> = (0..n).map(|k| [p(k), p(k + 1)].iter().all(|p| s.i(p.0 as i32, p.1 as i32).is_some_and(|i| matches!(s.t.tile.at(i), ROAD | PLAZA_T)))).collect();
                 let mut k = 0;
                 while k < n {
                     if there[k as usize] {
@@ -263,7 +263,7 @@ impl Planner<'_> {
     }
 
     fn little_square(&mut self, x: i32, z: i32, r: i32) {
-        let ok = (-r..=r).step_by(2).all(|b| (-r..=r).step_by(2).all(|a| self.i(x + a, z + b).is_some_and(|i| !self.t.wet[i] && self.t.tile[i] != LOT)));
+        let ok = (-r..=r).step_by(2).all(|b| (-r..=r).step_by(2).all(|a| self.i(x + a, z + b).is_some_and(|i| !self.t.wet.at(i) && self.t.tile.at(i) != LOT)));
         if !ok || self.squares.iter().any(|q| (q.0 - x).abs().max((q.1 - z).abs()) < q.2 + r + 14) {
             return;
         }
@@ -274,7 +274,7 @@ impl Planner<'_> {
                     continue;
                 }
                 if let Some(i) = self.i(x + a, z + b) {
-                    self.t.tile[i] = PLAZA_T;
+                    self.t.tile.set(i, PLAZA_T);
                 }
             }
         }
@@ -306,7 +306,7 @@ impl Planner<'_> {
                 let ok = |s: &Self, u: i32| -> Option<usize> {
                     let (x, z) = if along_x { (u, line as i32) } else { (line as i32, u) };
                     let i = s.i(x, z)?;
-                    (s.t.ward_ix(x, z) == Some(k) && !s.t.wet[i] && s.t.tile[i] != LOT && s.dist(x as f32, z as f32) < rad).then_some(i)
+                    (s.t.ward_ix(x, z) == Some(k) && !s.t.wet.at(i) && s.t.tile.at(i) != LOT && s.dist(x as f32, z as f32) < rad).then_some(i)
                 };
                 let (from, to) = if along_x { (x0, x0 + n) } else { (z0, z0 + n) };
                 let mut start: Option<i32> = None;
@@ -344,7 +344,7 @@ impl Planner<'_> {
                         for q in 1..=26 {
                             let v = u + d * q;
                             let (x, z) = if along_x { (v, line as i32) } else { (line as i32, v) };
-                            match s.i(x, z).map(|i| (s.t.tile[i], s.t.wet[i])) {
+                            match s.i(x, z).map(|i| (s.t.tile.at(i), s.t.wet.at(i))) {
                                 Some((ROAD | PLAZA_T, _)) => return v,
                                 Some((LOT, _)) | None | Some((_, true)) => return u,
                                 _ => {}
@@ -373,7 +373,7 @@ impl Planner<'_> {
     fn join_up(&mut self) {
         for _ in 0..3 {
             let seen = self.reached();
-            let lost: Vec<usize> = (0..self.t.streets.len()).filter(|k| { let s = &self.t.streets[*k]; !(0..=4).any(|q| { let t = q as f32 / 4.0; self.i((s.a[0] + (s.b[0] - s.a[0]) * t) as i32, (s.a[1] + (s.b[1] - s.a[1]) * t) as i32).is_some_and(|i| seen[i]) }) }).collect();
+            let lost: Vec<usize> = (0..self.lanes.len()).filter(|k| { let s = &self.lanes[*k]; !(0..=4).any(|q| { let t = q as f32 / 4.0; self.i((s.a[0] + (s.b[0] - s.a[0]) * t) as i32, (s.a[1] + (s.b[1] - s.a[1]) * t) as i32).is_some_and(|i| seen[i]) }) }).collect();
             if lost.is_empty() {
                 return;
             }
@@ -381,7 +381,7 @@ impl Planner<'_> {
             let square = matches!(self.s.culture, METRO | KURO | YUKI | OSSU);
             let mut last = (f32::MAX, f32::MAX);
             for k in lost {
-                let a = self.t.streets[k].a;
+                let a = self.lanes[k].a;
                 if (a[0] - last.0).hypot(a[1] - last.1) > 40.0 {
                     last = (a[0], a[1]);
                     self.avenue(0, last, (self.s.x as f32, self.s.z as f32), side, square);
@@ -390,16 +390,16 @@ impl Planner<'_> {
         }
         let seen = self.reached();
         let gone: Vec<Street> = {
-            let (keep, gone): (Vec<_>, Vec<_>) = std::mem::take(&mut self.t.streets).into_iter().partition(|s| (0..=4).any(|q| { let t = q as f32 / 4.0; self.i((s.a[0] + (s.b[0] - s.a[0]) * t) as i32, (s.a[1] + (s.b[1] - s.a[1]) * t) as i32).is_some_and(|i| seen[i]) }));
-            self.t.streets = keep;
+            let (keep, gone): (Vec<_>, Vec<_>) = std::mem::take(&mut self.lanes).into_iter().partition(|s| (0..=4).any(|q| { let t = q as f32 / 4.0; self.i((s.a[0] + (s.b[0] - s.a[0]) * t) as i32, (s.a[1] + (s.b[1] - s.a[1]) * t) as i32).is_some_and(|i| seen[i]) }));
+            self.lanes = keep;
             gone
         };
         for s in gone {
             let r = s.half + s.walk + 1.0;
             for z in (s.a[1].min(s.b[1]) - r) as i32..=(s.a[1].max(s.b[1]) + r) as i32 {
                 for x in (s.a[0].min(s.b[0]) - r) as i32..=(s.a[0].max(s.b[0]) + r) as i32 {
-                    if let Some(i) = self.i(x, z).filter(|i| !seen[*i] && matches!(self.t.tile[*i], ROAD | WALK)) {
-                        self.t.tile[i] = WILD;
+                    if let Some(i) = self.i(x, z).filter(|i| !seen[*i] && matches!(self.t.tile.at(*i), ROAD | WALK)) {
+                        self.t.tile.set(i, WILD);
                     }
                 }
             }
@@ -423,7 +423,7 @@ impl Planner<'_> {
                     continue;
                 }
                 let j = (b * n + a) as usize;
-                if !seen[j] && matches!(self.t.tile[j], ROAD | PLAZA_T) {
+                if !seen[j] && matches!(self.t.tile.at(j), ROAD | PLAZA_T) {
                     seen[j] = true;
                     open.push(j as i32);
                 }
@@ -443,10 +443,10 @@ impl Planner<'_> {
         for z in 2..n - 2 {
             for x in 2..n - 2 {
                 let i = (z * n + x) as usize;
-                if self.t.wet[i] || self.t.tile[i] != WILD || self.dist((self.t.x0 + x) as f32, (self.t.z0 + z) as f32) > rad {
+                if self.t.wet.at(i) || self.t.tile.at(i) != WILD || self.dist((self.t.x0 + x) as f32, (self.t.z0 + z) as f32) > rad {
                     continue;
                 }
-                let near = |r: i32| DIR.iter().chain(&[(1, 1), (-1, 1), (1, -1), (-1, -1)]).any(|(a, b)| self.t.wet[((z + b * r) * n + x + a * r) as usize]);
+                let near = |r: i32| DIR.iter().chain(&[(1, 1), (-1, 1), (1, -1), (-1, -1)]).any(|(a, b)| self.t.wet.at(((z + b * r) * n + x + a * r) as usize));
                 if near(1) || near(2) {
                     let ward = self.t.ward_at(self.t.x0 + x, self.t.z0 + z).map(|w| w.kind);
                     // (the poor side of the river is a mud bank)
@@ -457,7 +457,7 @@ impl Planner<'_> {
             }
         }
         for i in put {
-            self.t.tile[i] = WALK;
+            self.t.tile.set(i, WALK);
         }
         let _ = GREEN;
     }

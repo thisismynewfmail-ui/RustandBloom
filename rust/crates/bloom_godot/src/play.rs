@@ -490,8 +490,8 @@ impl BloomWorld {
                 let w = a as f32 * 0.2618;
                 let (x, z) = (s.x + (w.cos() * d as f32) as i32, s.z + (w.sin() * d as f32) as i32);
                 if let Some(i) = t.ix(x, z) {
-                    if matches!(t.tile[i], bloom_core::civ::town::ROAD | bloom_core::civ::town::WALK | bloom_core::civ::town::PLAZA_T) && !t.wet[i] {
-                        at = Vec3::new(x as f32 + 0.5, t.h2[i] as f32 * 0.5 + 1.5, z as f32 + 0.5);
+                    if matches!(t.tile.at(i), bloom_core::civ::town::ROAD | bloom_core::civ::town::WALK | bloom_core::civ::town::PLAZA_T) && !t.wet.at(i) {
+                        at = Vec3::new(x as f32 + 0.5, t.h2.at(i) as f32 * 0.5 + 1.5, z as f32 + 0.5);
                         break 'out;
                     }
                 }

@@ -472,7 +472,7 @@ impl BloomWorld {
         let p = l.history.places.iter().filter(|p| p.kind == k && (p.culture as i32 == culture || culture < 0)).max_by_key(|p| p.people);
         p.map_or(Vector3::ZERO, |p| {
             let t = &l.towns[p.id as usize];
-            let y = t.ix(p.x, p.z).map_or(80.0, |i| t.h2[i] as f32 * 0.5 + 1.0);
+            let y = t.ix(p.x, p.z).map_or(80.0, |i| t.h2.at(i) as f32 * 0.5 + 1.0);
             Vector3::new(p.x as f32 + 0.5, y, p.z as f32 + 0.5)
         })
     }

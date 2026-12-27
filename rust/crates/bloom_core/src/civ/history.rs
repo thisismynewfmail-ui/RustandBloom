@@ -5,6 +5,7 @@
 //! often a town is simply empty one morning. What survives is the world the player
 //! walks into, and what is remembered becomes its books and gossip.
 
+use super::grow::Grow;
 use super::names;
 use super::style::*;
 use crate::rng::{hash, Rng};
@@ -91,7 +92,7 @@ pub struct Crafts {
 #[derive(Clone, Serialize, Deserialize)]
 pub struct History {
     pub seed: u64,
-    pub places: Vec<Settlement>,
+    pub places: Grow<Settlement>,
     pub events: Vec<Event>,
     pub crafts: [Crafts; 9],
     /// -1 blood feud .. 1 friendship
@@ -190,7 +191,7 @@ const PLACES: usize = 340;
 impl History {
     pub fn write(map: &Map) -> History {
         let mut r = Rng::new(hash(map.seed, &[0x4157]));
-        let mut h = History { seed: map.seed, places: vec![], events: vec![], crafts: Default::default(), ties: [[0.0; 9]; 9], rulers: vec![], lore: Default::default() };
+        let mut h = History { seed: map.seed, places: Grow::new(), events: vec![], crafts: Default::default(), ties: [[0.0; 9]; 9], rulers: vec![], lore: Default::default() };
         for a in 0..9 {
             for b in 0..a {
                 let v = r.range(-0.35, 0.45);
@@ -509,7 +510,8 @@ impl History {
     /// Bring the numbers to the present day and place what stands alone.
     fn settle_accounts(&mut self, map: &Map, r: &mut Rng) {
         // the smallest peoples still get a proper seat
-        for p in &mut self.places {
+        for i in 0..self.places.len() {
+            let p = &mut self.places[i];
             if p.ended.is_none() {
                 p.people = match p.kind {
                     Kind::Capital => p.people.clamp(300, 460),

@@ -85,6 +85,22 @@ impl<T> Index<usize> for Grow<T> {
         self.get(i).unwrap_or_else(|| panic!("there are {}, and somebody asked for number {i}", self.len()))
     }
 }
+impl<T> std::ops::IndexMut<usize> for Grow<T> {
+    fn index_mut(&mut self, i: usize) -> &mut T {
+        let n = self.len();
+        self.get_mut(i).unwrap_or_else(|| panic!("there are {n}, and somebody asked for number {i}"))
+    }
+}
+impl<T: serde::Serialize> serde::Serialize for Grow<T> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(self.iter())
+    }
+}
+impl<'de, T: serde::Deserialize<'de>> serde::Deserialize<'de> for Grow<T> {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Vec::<T>::deserialize(d).map(Grow::from)
+    }
+}
 impl<T> FromIterator<T> for Grow<T> {
     fn from_iter<I: IntoIterator<Item = T>>(it: I) -> Self {
         let g = Grow::new();

@@ -1,6 +1,7 @@
 //! The settled world: every road, town and lonely light, laid over the terrain.
 
 use super::arch::{self, ARCHES};
+use super::grow::Grow;
 use super::history::{History, Kind, Settlement};
 use super::place::Placed;
 use super::plan;
@@ -19,6 +20,7 @@ use parking_lot::{Mutex, RwLock};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering as AtomicOrd};
 use std::sync::Arc;
 
 /// A stretch of road between two map cells.
@@ -34,12 +36,20 @@ pub struct Link {
 
 #[derive(Default)]
 pub struct Roads {
-    pub links: Vec<Link>,
+    pub links: Grow<Link>,
     pub near: Vec<Vec<u32>>,
     /// neighbours of each road cell, for travellers
     pub graph: FxHashMap<usize, Vec<usize>>,
     /// the road cell nearest each settlement
-    pub door: Vec<usize>,
+    pub door: Grow<usize>,
+    /// roads laid since the story began: the same two tables again, for those
+    later: RwLock<Later>,
+    any: AtomicBool,
+}
+#[derive(Default)]
+struct Later {
+    near: FxHashMap<usize, Vec<u32>>,
+    graph: FxHashMap<usize, Vec<usize>>,
 }
 
 /// Where a road passes through a map cell. Fixed, so every road through it meets there.
@@ -201,12 +211,8 @@ impl Roads {
             let k = r.links.len() as u32;
             r.graph.entry(a).or_default().push(b);
             r.graph.entry(b).or_default().push(a);
-            let ((ax, az), (bx, bz)) = (node(map.seed, a), node(map.seed, b));
-            let pad = 22.0;
-            for cz in ((az.min(bz) - pad) / CELL) as i32..=((az.max(bz) + pad) / CELL) as i32 {
-                for cx in ((ax.min(bx) - pad) / CELL) as i32..=((ax.max(bx) + pad) / CELL) as i32 {
-                    r.near[mi(cx, cz)].push(k);
-                }
+            for c in Self::reach(map, a, b) {
+                r.near[c].push(k);
             }
             r.links.push(l);
         }
@@ -217,11 +223,53 @@ impl Roads {
         r
     }
 
+    /// Every link that touches a map cell, old and new.
+    pub fn touching(&self, cell: usize, mut f: impl FnMut(u32)) {
+        self.near[cell].iter().for_each(|k| f(*k));
+        if self.any.load(AtomicOrd::Acquire) {
+            if let Some(v) = self.later.read().near.get(&cell) {
+                v.iter().for_each(|k| f(*k));
+            }
+        }
+    }
+    /// Where one can go from a road cell by road.
+    pub fn onward(&self, cell: usize) -> Vec<usize> {
+        let mut v = self.graph.get(&cell).cloned().unwrap_or_default();
+        if self.any.load(AtomicOrd::Acquire) {
+            if let Some(q) = self.later.read().graph.get(&cell) {
+                v.extend(q);
+            }
+        }
+        v
+    }
+    /// Lay a new stretch between two neighbouring cells. Nothing if there is one already.
+    pub fn add(&self, map: &Map, l: Link) -> Option<u32> {
+        if l.a == l.b || self.onward(l.a).contains(&l.b) {
+            return None;
+        }
+        let k = self.links.push(l) as u32;
+        let mut q = self.later.write();
+        q.graph.entry(l.a).or_default().push(l.b);
+        q.graph.entry(l.b).or_default().push(l.a);
+        for c in Self::reach(map, l.a, l.b) {
+            q.near.entry(c).or_default().push(k);
+        }
+        self.any.store(true, AtomicOrd::Release);
+        Some(k)
+    }
+    /// The map cells a stretch of road could be seen to touch.
+    fn reach(map: &Map, a: usize, b: usize) -> Vec<usize> {
+        let ((ax, az), (bx, bz)) = (node(map.seed, a), node(map.seed, b));
+        let pad = 22.0;
+        let (x0, x1) = (((ax.min(bx) - pad) / CELL) as i32, ((ax.max(bx) + pad) / CELL) as i32);
+        (((az.min(bz) - pad) / CELL) as i32..=((az.max(bz) + pad) / CELL) as i32).flat_map(|z| (x0..=x1).map(move |x| mi(x, z))).collect()
+    }
+
     /// Nearest road here: distance from its middle, half-width, height, link.
     fn at(&self, map: &Map, x: f32, z: f32) -> Option<(f32, f32, f32, u32)> {
         let (cx, cz) = map.cell(x, z);
-        let v = &self.near[mi(cx, cz)];
-        if v.is_empty() {
+        let cell = mi(cx, cz);
+        if self.near[cell].is_empty() && !self.any.load(AtomicOrd::Relaxed) {
             return None;
         }
         // the same warp for every link, so junctions stay joined
@@ -229,7 +277,7 @@ impl Roads {
         let wx = x + perlin2(s ^ 0xB1, x * 0.027, z * 0.027) * 6.5;
         let wz = z + perlin2(s ^ 0xB2, x * 0.027, z * 0.027) * 6.5;
         let mut best: Option<(f32, f32, f32, u32)> = None;
-        for &k in v {
+        self.touching(cell, |k| {
             let l = &self.links[k as usize];
             let ((ax, az), (bx, bz)) = (node(map.seed, l.a), node(map.seed, l.b));
             let (dx, dz) = (bx - ax, bz - az);
@@ -238,7 +286,7 @@ impl Roads {
             if best.is_none_or(|b| d - l.half < b.0 - b.1) {
                 best = Some((d, l.half, l.ya + (l.yb - l.ya) * t, k));
             }
-        }
+        });
         best
     }
 
@@ -262,7 +310,7 @@ impl Roads {
                 return Some(v);
             }
             let base = cost[&k].0;
-            for &m in self.graph.get(&k)? {
+            for m in self.onward(k) {
                 let run = ((k as i32 % MAP - m as i32 % MAP).abs() + (k as i32 / MAP - m as i32 / MAP).abs()) as f32;
                 let c = base + run.sqrt();
                 if cost.get(&m).is_none_or(|o| c < o.0) {
@@ -275,15 +323,77 @@ impl Roads {
     }
 }
 
+/// Every settlement as it is now. One that outgrows its map is drawn again on a larger one, and whoever was
+/// still reading the old one can finish.
+#[derive(Default)]
+pub struct Towns(Grow<Grow<Arc<Town>>>);
+impl Towns {
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+    pub fn get(&self, i: usize) -> Option<&Arc<Town>> {
+        self.0.get(i)?.last()
+    }
+    pub fn iter(&self) -> impl DoubleEndedIterator<Item = &Arc<Town>> + ExactSizeIterator + Clone {
+        (0..self.len()).map(|i| &self[i])
+    }
+    /// All of them as they are at this moment.
+    pub fn now(&self) -> Vec<Arc<Town>> {
+        self.iter().cloned().collect()
+    }
+    fn push(&self, t: Arc<Town>) -> usize {
+        self.0.push([t].into_iter().collect())
+    }
+    /// The same place on a new sheet.
+    fn redraw(&self, i: usize, t: Arc<Town>) {
+        self.0[i].push(t);
+    }
+}
+impl std::ops::Index<usize> for Towns {
+    type Output = Arc<Town>;
+    #[inline]
+    fn index(&self, i: usize) -> &Arc<Town> {
+        self.0[i].last().expect("a settlement has at least the map it was founded with")
+    }
+}
+impl<'a> IntoIterator for &'a Towns {
+    type Item = &'a Arc<Town>;
+    type IntoIter = Box<dyn Iterator<Item = &'a Arc<Town>> + 'a>;
+    fn into_iter(self) -> Self::IntoIter {
+        Box::new(self.iter())
+    }
+}
+
+/// Which settlements touch each cell of the map: up to four to a cell, a word to them all.
+struct Tally(Box<[AtomicU64]>);
+impl Tally {
+    fn new() -> Tally {
+        Tally((0..(MAP * MAP) as usize).map(|_| AtomicU64::new(0)).collect())
+    }
+    fn at(&self, cell: usize) -> impl Iterator<Item = u16> {
+        let w = self.0[cell].load(AtomicOrd::Acquire);
+        (0..4).map(move |k| (w >> (k * 16)) as u16).filter(|v| *v > 0).map(|v| v - 1)
+    }
+    fn add(&self, cell: usize, i: u16) {
+        let _ = self.0[cell].fetch_update(AtomicOrd::AcqRel, AtomicOrd::Acquire, |w| {
+            let k = (0..4).find(|k| matches!((w >> (k * 16)) as u16, 0) || (w >> (k * 16)) as u16 == i + 1)?;
+            Some(w | (i as u64 + 1) << (k * 16))
+        });
+    }
+}
+
 /// Everything people have put on the map.
 pub struct Land {
     pub map: Arc<Map>,
     pub history: Arc<History>,
     pub roads: Roads,
     /// by settlement id
-    pub towns: Vec<Arc<Town>>,
+    pub towns: Towns,
     /// settlements touching each map cell
-    index: Vec<Vec<u16>>,
+    index: Tally,
     /// raised plans, most recently used last
     plans: Mutex<PlanCache>,
     /// lots that are not there: cleared away, or still only drawn
@@ -340,7 +450,7 @@ impl Land {
         std::thread::scope(|s| {
             for _ in 0..threads {
                 s.spawn(|| loop {
-                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let i = next.fetch_add(1, AtomicOrd::Relaxed);
                     if i >= n {
                         return;
                     }
@@ -366,40 +476,42 @@ impl Land {
     }
 
     fn of(map: Arc<Map>, history: History, roads: Roads, towns: Vec<Arc<Town>>) -> Land {
-        let mut index = vec![vec![]; (MAP * MAP) as usize];
+        let index = Tally::new();
         for (i, t) in towns.iter().enumerate() {
-            for cz in t.z0.div_euclid(32)..=(t.z0 + t.n).div_euclid(32) {
-                for cx in t.x0.div_euclid(32)..=(t.x0 + t.n).div_euclid(32) {
-                    if (0..MAP).contains(&cx) && (0..MAP).contains(&cz) {
-                        index[mi(cx, cz)].push(i as u16);
-                    }
-                }
-            }
+            Self::survey(&index, i as u16, t);
         }
         // plots stay empty until somebody builds on them
         let drawn = towns.iter().enumerate().flat_map(|(i, t)| t.lots.iter().enumerate().filter(|l| l.1.plot > 0).map(move |(k, _)| (i as u16, k as u16))).collect();
-        Land { map, history: Arc::new(history), roads, towns, index, plans: Default::default(), gone: Mutex::new(drawn), rising: Default::default() }
+        Land { map, history: Arc::new(history), roads, towns: { let t = Towns::default(); towns.into_iter().for_each(|v| { t.push(v); }); t }, index, plans: Default::default(), gone: Mutex::new(drawn), rising: Default::default() }
     }
 
-    fn here(&self, x: i32, z: i32) -> &[u16] {
-        if x < 0 || z < 0 || x >= SIZE as i32 || z >= SIZE as i32 {
-            return &[];
+    /// Note which cells of the map a settlement touches.
+    fn survey(index: &Tally, i: u16, t: &Town) {
+        for cz in t.z0.div_euclid(32)..=(t.z0 + t.n).div_euclid(32) {
+            for cx in t.x0.div_euclid(32)..=(t.x0 + t.n).div_euclid(32) {
+                if (0..MAP).contains(&cx) && (0..MAP).contains(&cz) {
+                    index.add(mi(cx, cz), i);
+                }
+            }
         }
-        &self.index[mi(x >> 5, z >> 5)]
+    }
+    fn here(&self, x: i32, z: i32) -> impl Iterator<Item = u16> {
+        let on = x >= 0 && z >= 0 && x < SIZE as i32 && z < SIZE as i32;
+        on.then(|| self.index.at(mi(x >> 5, z >> 5))).into_iter().flatten()
     }
     /// The settlement whose ground this is.
     pub fn town_at(&self, x: i32, z: i32) -> Option<&Arc<Town>> {
-        self.here(x, z).iter().map(|i| &self.towns[*i as usize]).find(|t| t.ix(x, z).is_some_and(|i| t.hold[i] > 200))
+        self.here(x, z).map(|i| &self.towns[i as usize]).find(|t| t.ix(x, z).is_some_and(|i| t.hold.at(i) > 200))
     }
     /// The settlement whose map has this spot on it, built up or not. Not everybody one meets in
     /// a town lives there: ask this, and not where they are from.
     pub fn map_at(&self, x: i32, z: i32) -> Option<&Arc<Town>> {
-        self.here(x, z).iter().map(|i| &self.towns[*i as usize]).find(|t| t.ix(x, z).is_some())
+        self.here(x, z).map(|i| &self.towns[i as usize]).find(|t| t.ix(x, z).is_some())
     }
     /// How high one stands out of doors at a spot: as the builders levelled it, or as it grew.
     pub fn level(&self, x: f32, z: f32) -> f32 {
         let (i, k) = (x.floor() as i32, z.floor() as i32);
-        self.map_at(i, k).and_then(|t| Some(t.h2[t.ix(i, k)?] as f32 * 0.5 + 1.0)).unwrap_or_else(|| self.map.ground(x, z).0)
+        self.map_at(i, k).and_then(|t| Some(t.h2.at(t.ix(i, k)?) as f32 * 0.5 + 1.0)).unwrap_or_else(|| self.map.ground(x, z).0)
     }
     /// The nearest dry bit of street to a spot in a town, and how high it lies: where anybody
     /// is who is somewhere in the streets and nobody has been watching.
@@ -408,12 +520,12 @@ impl Land {
         let round = |r: i32| [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)].map(move |(a, b)| (x + a * r, z + b * r));
         (0..40).flat_map(round).find_map(|(x, z)| {
             let i = t.ix(x, z)?;
-            (!t.wet[i] && matches!(t.tile[i], super::town::ROAD | super::town::WALK)).then(|| [x as f32 + 0.5, t.h2[i] as f32 * 0.5 + 1.0, z as f32 + 0.5])
+            (!t.wet.at(i) && matches!(t.tile.at(i), super::town::ROAD | super::town::WALK)).then(|| [x as f32 + 0.5, t.h2.at(i) as f32 * 0.5 + 1.0, z as f32 + 0.5])
         })
     }
     /// The settlement and lot standing on this spot.
     pub fn lot_at(&self, x: i32, z: i32) -> Option<(u16, u16)> {
-        for &i in self.here(x, z) {
+        for i in self.here(x, z) {
             for (k, l) in self.towns[i as usize].lots.iter().enumerate() {
                 let (w, d) = l.stand.span();
                 if x >= l.stand.x && x < l.stand.x + w && z >= l.stand.z && z < l.stand.z + d && (l.plot == 0 || self.stands((i, k as u16))) {
@@ -465,7 +577,9 @@ impl Land {
 
     fn stamp_roads(&self, col: &mut Column, ground: &dyn Fn(i32, i32) -> i32) {
         let (ox, oz) = (col.cx * CS, col.cz * CS);
-        if self.roads.near[mi(col.cx, col.cz)].is_empty() {
+        let mut close = vec![];
+        self.roads.touching(mi(col.cx, col.cz), |k| close.push(k));
+        if close.is_empty() {
             return;
         }
         for z in 0..CS {
@@ -536,7 +650,7 @@ impl Land {
             }
         }
         // milestones and lamps
-        for &k in &self.roads.near[mi(col.cx, col.cz)] {
+        for k in close {
             let l = &self.roads.links[k as usize];
             let (nx, nz) = node(self.map.seed, l.a);
             let (px, pz) = (nx + l.half + 2.0, nz);
@@ -548,7 +662,7 @@ impl Land {
             if col.get(lx, g + 1, lz) != AIR && fast()[id(col.get(lx, g + 1, lz)) as usize].kind != crate::world::block::Kind::Plant {
                 continue;
             }
-            let crossing = self.roads.graph.get(&l.a).map_or(0, |v| v.len()) > 2;
+            let crossing = self.roads.onward(l.a).len() > 2;
             let kind = if crossing { props::p::SIGNPOST } else if l.half >= 3.0 && l.a % 2 == 0 { props::p::STREET_LAMP } else { continue };
             col.set(lx, g + 1, lz, AIR);
             push_prop(col, kind, [px, g as f32 + 1.0, pz], 0.0, l.culture, 1, l.a as u64);
@@ -573,11 +687,11 @@ impl Land {
             for x in 0..CS {
                 let (wx, wz) = (ox + x, oz + z);
                 let Some(k) = t.ix(wx, wz) else { continue };
-                let tile = t.tile[k];
+                let tile = t.tile.at(k);
                 if tile == WILD || tile == LOT {
                     continue;
                 }
-                let y2 = t.h2[k] as i32;
+                let y2 = t.h2.at(k) as i32;
                 let y = y2.div_euclid(2);
                 let half = y2 & 1 == 1;
                 let ward = wards[(z / 4 * 8 + x / 4) as usize].map(|k| &t.wards[k]);
@@ -638,10 +752,10 @@ impl Land {
                     }
                     _ => pavement(c, tier, DIR.iter().any(|(a, b)| t.tile_at(wx + a, wz + b) == ROAD), wx, wz),
                 };
-                if t.wet[k] {
+                if t.wet.at(k) {
                     // the street goes over the water
                     let deck = match c { METRO | KURO => CONCRETE, CROWN => LIMESTONE_BRICK, GRAU => STONE_BRICK, OSSU => SANDSTONE_BRICK, _ => SPRUCE };
-                    let rail = DIR.iter().any(|(a, b)| t.ix(wx + a, wz + b).is_some_and(|j| t.tile[j] == WILD));
+                    let rail = DIR.iter().any(|(a, b)| t.ix(wx + a, wz + b).is_some_and(|j| t.tile.at(j) == WILD));
                     col.set(x, y, z, if rail { deck } else { id(v) });
                     if rail {
                         col.set(x, y + 1, z, st(deck, if deck == SPRUCE { shape::FENCE } else { shape::WALL }));
@@ -694,10 +808,10 @@ impl Land {
                 continue;
             }
             let Some(j) = t.ix(x.floor() as i32, z.floor() as i32) else { continue };
-            if t.wet[j] || t.tile[j] == LOT {
+            if t.wet.at(j) || t.tile.at(j) == LOT {
                 continue;
             }
-            let y = t.h2[j] as f32 * 0.5 + 1.0;
+            let y = t.h2.at(j) as f32 * 0.5 + 1.0;
             let tier = t.tier_of(x.floor() as i32, z.floor() as i32).round().clamp(0.0, 4.0) as u8;
             push_prop(col, *kind, [*x, y, *z], -face * std::f32::consts::FRAC_PI_2, c, tier, hash(t.seed, &[k as i64]));
         }
@@ -706,7 +820,7 @@ impl Land {
                 continue;
             }
             let Some(j) = t.ix(*x, *z) else { continue };
-            let y = (t.h2[j] as i32).div_euclid(2);
+            let y = (t.h2.at(j) as i32).div_euclid(2);
             let s = hash(t.seed ^ 0x7EE, &[*x as i64, *z as i64]);
             let kind = match c { KURO => Tree::Cherry, YUKI => Tree::Cherry, OSSU | SALT => Tree::Palm, GRAU => Tree::Maple, METRO => Tree::Birch, _ => Tree::Oak };
             flora::grow(kind, s, false, &mut |dx, dy, dz, v| {
@@ -843,12 +957,12 @@ impl Overlay for Land {
     fn grade(&self, x: f32, z: f32) -> Option<(f32, f32)> {
         let (ix, iz) = (x.floor() as i32, z.floor() as i32);
         let mut out: Option<(f32, f32)> = None;
-        for &i in self.here(ix, iz) {
+        for i in self.here(ix, iz) {
             let t = &self.towns[i as usize];
             if let Some(k) = t.ix(ix, iz) {
-                let w = t.hold[k] as f32 / 255.0;
+                let w = t.hold.at(k) as f32 / 255.0;
                 if w > 0.0 && out.is_none_or(|o| w > o.1) {
-                    out = Some(((t.h2[k] as i32).div_euclid(2) as f32 + 0.5, w));
+                    out = Some(((t.h2.at(k) as i32).div_euclid(2) as f32 + 0.5, w));
                 }
             }
         }
@@ -877,10 +991,10 @@ impl Overlay for Land {
     }
 
     fn cleared(&self, x: i32, z: i32) -> bool {
-        for &i in self.here(x, z) {
+        for i in self.here(x, z) {
             let t = &self.towns[i as usize];
             if let Some(k) = t.ix(x, z) {
-                if t.hold[k] > 170 {
+                if t.hold.at(k) > 170 {
                     return true;
                 }
             }
@@ -893,7 +1007,7 @@ impl Overlay for Land {
             return;
         }
         self.stamp_roads(col, ground);
-        for i in self.index[mi(col.cx, col.cz)].clone() {
+        for i in self.index.at(mi(col.cx, col.cz)) {
             self.stamp_town(i, col);
         }
     }
@@ -902,7 +1016,7 @@ impl Overlay for Land {
         let mut seen = FxHashSet::default();
         for cz in (z0 / CELL) as i32..=((z1 - 1.0) / CELL) as i32 {
             for cx in (x0 / CELL) as i32..=((x1 - 1.0) / CELL) as i32 {
-                for &i in &self.index[mi(cx, cz)] {
+                for i in self.index.at(mi(cx, cz)) {
                     if !seen.insert(i) {
                         continue;
                     }
@@ -933,11 +1047,11 @@ impl Overlay for Land {
 
     fn paint(&self, x: f32, z: f32) -> Option<State> {
         let (ix, iz) = (x as i32, z as i32);
-        for &i in self.here(ix, iz) {
+        for i in self.here(ix, iz) {
             let t = &self.towns[i as usize];
             let Some(k) = t.ix(ix, iz) else { continue };
             let tier = t.wealth.round() as u8;
-            match t.tile[k] {
+            match t.tile.at(k) {
                 WILD => {}
                 ROAD => return Some(id(street(t.culture, tier, 3.0, 9.0, 3.0, ix, iz))),
                 WALK => return Some(id(pavement(t.culture, tier, false, ix, iz))),

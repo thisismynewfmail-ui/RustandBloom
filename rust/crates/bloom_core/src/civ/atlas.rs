@@ -124,10 +124,10 @@ pub fn write<'a>(towns: impl Iterator<Item = &'a Town>) -> Result<Vec<u8>, Strin
             n: t.n,
             radius: t.radius,
             seed: t.seed,
-            tile: runs(t.tile.iter().map(|v| *v as i32)),
-            h2: runs(t.h2.iter().map(|v| *v as i32)),
-            hold: runs(t.hold.iter().map(|v| *v as i32)),
-            wet: runs(t.wet.iter().map(|v| *v as i32)),
+            tile: runs(t.tile.iter().map(|v| v as i32)),
+            h2: runs(t.h2.iter().map(|v| v as i32)),
+            hold: runs(t.hold.iter().map(|v| v as i32)),
+            wet: runs(t.wet.iter().map(|v| v as i32)),
             lots: t
                 .lots
                 .iter()
@@ -164,8 +164,8 @@ pub fn write<'a>(towns: impl Iterator<Item = &'a Town>) -> Result<Vec<u8>, Strin
             called: t.streets.iter().map(|s| s.name).collect(),
             ways: t.ways.clone(),
             wards: t.wards.clone(),
-            kit: t.kit.clone(),
-            trees: t.trees.clone(),
+            kit: t.kit.iter().copied().collect(),
+            trees: t.trees.iter().copied().collect(),
         })
         .collect();
     let a = Atlas {
@@ -230,10 +230,10 @@ pub fn read(b: &[u8]) -> Result<Vec<Town>, String> {
                 h2: unroll(&t.h2).map(|v| v as i16).collect(),
                 hold: unroll(&t.hold).map(|v| v as u8).collect(),
                 wet: unroll(&t.wet).map(|v| v != 0).collect(),
-                lots,
+                lots: lots.into(),
                 streets: t.streets.iter().enumerate().map(|(k, (a, b, half, walk))| Street { a: *a, b: *b, half: *half, walk: *walk, name: t.called.get(k).copied().unwrap_or(0) }).collect(),
                 kit: t.kit.into_iter().filter_map(|(k, x, z, f)| Some((props_.get(k as usize).copied().flatten()?, x, z, f))).collect(),
-                trees: t.trees,
+                trees: t.trees.into(),
                 radius: t.radius,
                 seed: t.seed,
                 wards: t.wards,
@@ -264,7 +264,7 @@ mod tests {
             assert!((a.place, a.kind, a.x0, a.z0, a.n, a.seed, a.radius.to_bits()) == (b.place, b.kind, b.x0, b.z0, b.n, b.seed, b.radius.to_bits()));
             assert!(a.tile == b.tile && a.h2 == b.h2 && a.hold == b.hold && a.wet == b.wet && a.trees == b.trees && a.kit == b.kit && a.streets.len() == b.streets.len() && a.wards == b.wards && a.chart == b.chart && a.ways == b.ways);
             assert_eq!(a.lots.len(), b.lots.len());
-            for (x, y) in a.lots.iter().zip(&b.lots) {
+            for (x, y) in a.lots.iter().zip(b.lots.iter()) {
                 assert!(x.order == y.order && x.stand == y.stand && x.entry == y.entry && (x.plot, x.geared, x.marked) == (y.plot, y.geared, y.marked));
                 assert!(x.spots.len() == y.spots.len() && x.spots.iter().zip(&y.spots).all(|(p, q)| p.at == q.at && p.what == q.what && p.room == q.room && p.unit == q.unit && p.dir == q.dir));
                 assert_eq!(x.mass.len(), y.mass.len());
@@ -289,7 +289,7 @@ mod tests {
         a.towns[0].lots.iter_mut().filter(|l| l.arch > gone).for_each(|l| l.arch -= 1);
         let b = lz4_flex::compress_prepend_size(&serde_json::to_vec(&a).expect("text"));
         let v = read(&b).expect("read");
-        assert!(t.lots.iter().zip(&v[0].lots).all(|(x, y)| x.order.arch == y.order.arch));
+        assert!(t.lots.iter().zip(v[0].lots.iter()).all(|(x, y)| x.order.arch == y.order.arch));
         // and one that has been taken out altogether is named, not guessed at
         a.arches[a.towns[0].lots[0].arch as usize] = "house of cards".into();
         let b = lz4_flex::compress_prepend_size(&serde_json::to_vec(&a).expect("text"));

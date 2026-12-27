@@ -2091,14 +2091,14 @@ impl Stage {
         open.push(Reverse((h(a), a)));
         let walk = |c: (i32, i32)| -> u32 {
             let i = ((c.1 * S + 1) * t.n + c.0 * S + 1) as usize;
-            if t.wet[i] {
+            if t.wet.at(i) {
                 return 90;
             }
             // one's own doorstep is no obstacle
             if (c.0 - a.0).abs().max((c.1 - a.1).abs()) < 5 || (c.0 - b.0).abs().max((c.1 - b.1).abs()) < 5 {
                 return 12;
             }
-            match t.tile[i] { LOT => 70, WALL_T => 200, ROAD => 11, WILD => 20, crate::civ::town::GREEN => 15, _ => 10 }
+            match t.tile.at(i) { LOT => 70, WALL_T => 200, ROAD => 11, WILD => 20, crate::civ::town::GREEN => 15, _ => 10 }
         };
         while let Some(Reverse((_, c))) = open.pop() {
             if c == b {
@@ -2133,7 +2133,7 @@ impl Stage {
             let far = (v[k].0 - last.0).abs().max((v[k].1 - last.1).abs());
             if far > 18 || (turn && far > 9) {
                 last = v[k];
-                let y = t.ix(v[k].0, v[k].1).map_or(from.y, |i| t.h2[i] as f32 * 0.5 + 1.0);
+                let y = t.ix(v[k].0, v[k].1).map_or(from.y, |i| t.h2.at(i) as f32 * 0.5 + 1.0);
                 let y = self.ground(v[k].0 as f32 + 0.5, v[k].1 as f32 + 0.5, y);
                 out.push(Vec3::new(v[k].0 as f32 + 0.5, y, v[k].1 as f32 + 0.5));
             }
