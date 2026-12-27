@@ -862,11 +862,15 @@ func _wheels() -> void:
 			continue
 		id = w.loose_wheels(kind, at, a, c, 2, 77 + go)
 		if await _until(func(): return int(w.wheels_near(at, kind).get("id", 0)) == id, 3.0):
-			break
+			# (and nothing may stand between it and whoever gets on: a post, or a barrier)
+			var q: Dictionary = w.wheels_near(at, kind)
+			var way: Vector3 = q["sill"] - w.settle(q["door"]) - Vector3(0, 1.5, 0)
+			if w.clear_to(q["sill"] - way, way.normalized(), way.length()) > way.length() - 0.2:
+				from = at
+				break
 	var it: Dictionary = w.wheels_near(from, kind)
 	if not _check("a %s stands there" % kind, id > 0 and not it.is_empty()):
 		return
-	it = w.wheels_near(w.player_spot(), kind)
 	w.player_at(w.settle(it["door"]))
 	await _wait(0.25)
 	p.look_at_point(it["sill"])
