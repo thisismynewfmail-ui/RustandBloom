@@ -1359,7 +1359,8 @@ func _map() -> void:
 ## What time it is, as soon as anybody will say.
 func _time() -> float:
 	await _until(func(): return not game.world.me().is_empty(), 5.0)
-	return game.hud.me["t"] if game.world.me().is_empty() else game.world.me()["t"]
+	# (asked once, for a moment later there may be nobody with time to answer)
+	return game.world.me().get("t", game.hud.me["t"])
 
 
 ## Everything that matters, before the world is put away and after it has been opened again.

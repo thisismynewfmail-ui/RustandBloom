@@ -268,3 +268,16 @@ func _blaze() -> void:
 	d._check("current goes from one to the next (%d bolts)" % air.count()["bolts"], air.count()["bolts"] > 0)
 	await d._wait(1.5)
 	d._check("and all of it is done in %.2f ms a frame" % air.count()["ms"], air.count()["ms"] < 4.0)
+	# in the middle of a sentence
+	var id := 0
+	for go in 3:
+		id = await d._find()
+		await d._up_to(id)
+		if d._sees(id):
+			break
+	game.hud.said({"who": id, "to": 0, "name": "", "text": "This is a long sentence, and nobody will ever hear the end of it.", "secs": 6.0, "at": w.head_of(id), "loud": 1.0})
+	var words := func() -> String: return "".join(game.hud._bubbles.filter(func(l): return l["who"] == id and Hud._so_far(l) > 8).map(func(l): return l["text"]))
+	var began: bool = await d._until(func(): return words.call() != "", 3.0)
+	b.take({"kind": "strike", "who": id, "part": "chest", "dir": Vector3.FORWARD, "force": 0.3, "how": how["CLUB"], "at": w.head_of(id)})
+	var so: String = words.call()
+	d._check("whoever is struck in the middle of a sentence gets no further with it (%s)" % so, began and so.length() < 60 and so.ends_with("-"))

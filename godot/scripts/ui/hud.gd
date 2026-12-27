@@ -279,6 +279,23 @@ func said(e: Dictionary) -> void:
 		notes.hear(name if name != "" else "Somebody", e["text"], 1 if e["to"] == 1 else 0)
 
 
+## Somebody has been struck in the middle of it: what they were saying stays as far as it had got, and is soon gone.
+func broken_off(who: int) -> void:
+	for l: Dictionary in _bubbles:
+		var n := _so_far(l)
+		if l["who"] == who and n > 0 and n < l["long"]:
+			var so := String(l["text"]).left(n).rstrip(" ,;:")
+			l["text"] = so if so.right(1) in [".", "!", "?"] else so + "-"
+			l["secs"] = 1.0
+			l["t"] = 0.8
+			_fold(l)
+
+
+## So many letters of it have been said by now.
+static func _so_far(l: Dictionary) -> int:
+	return int(l.get("long", 0) * clampf(l["t"] / maxf(l["secs"] * 0.7, 0.3), 0.0, 1.0))
+
+
 func hurt(v: float) -> void:
 	_hurt = minf(_hurt + v, 1.0)
 
@@ -1579,7 +1596,7 @@ func _over_heads(dt: float) -> void:
 					l["px"] = big
 					_fold(l)
 				if _float(l, p, 13.0, full, up, 260.0):
-					l["pane"].keep([big, int(l["long"] * clampf(l["t"] / maxf(l["secs"] * 0.7, 0.3), 0.0, 1.0)), roundi(l["x"]), roundi(l["up"])])
+					l["pane"].keep([big, _so_far(l), roundi(l["x"]), roundi(l["up"])])
 				else:
 					a = 0.0
 		l["pane"].fade(a * clear)

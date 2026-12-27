@@ -44,7 +44,8 @@ A line stays nine seconds. Said again while it is there, it is not written twice
   over heads and the dots on the small map come from this.
 
 **What is said** is not a toast. `Hud.said` puts a bubble over the head of whoever says it, and `Notes.hear` writes it
-down below the other lines, in blue-green, if it is said to the player or near enough to be overheard.
+down below the other lines, in blue-green, if it is said to the player or near enough to be overheard. Whoever is struck in
+the middle of it gets no further (`broken_off`).
 
 ## Adding to it
 
