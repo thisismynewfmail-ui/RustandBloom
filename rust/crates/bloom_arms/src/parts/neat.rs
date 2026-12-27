@@ -401,6 +401,28 @@ fn leaves(b: &mut Bench, x: f32, y: f32, z: f32) {
     });
 }
 
+/// What the owner looks at all day: a plate let into whatever is flat at the back and as large as that, held by a screw. A
+/// stock hides it, and it is there all the same.
+fn shut(b: &mut Bench) {
+    let (dark, bright) = (b.look.dark, b.look.trim);
+    let backs: Vec<u32> = b.faces.iter().filter(|f| !f.two && f.n.z > 0.95 && f.slot == b.slot).map(|f| f.tile).collect();
+    for n in backs {
+        let t = &mut b.tiles[n as usize];
+        if !matches!(t.mat.role, Role::Metal | Role::Wood | Role::Dark) || t.w < 2 || t.h < 2 {
+            continue;
+        }
+        for v in 0..t.h {
+            for u in 0..t.w {
+                t.own(u, v, if v == 0 { 4 } else if v == t.h - 1 { 1 } else { 3 });
+            }
+        }
+        // (on two squares it would be a hole from one side to the other)
+        if t.h > 2 && t.w > 2 {
+            t.rect(t.w / 2 - (1 - t.w % 2), t.h / 2, 2 - t.w % 2, 1, if t.mat.role == Role::Dark { bright.at(3) } else { dark.at(2) });
+        }
+    }
+}
+
 // ---- Quietline: frames
 
 /// The one for the palm: the magazine goes in behind the hand.
@@ -433,6 +455,7 @@ pub fn palm(b: &mut Bench, s: &mut Seat, _: &Spec) {
     b.slides(Bone::Mag, [0.0, -9.0, 3.7]);
     trigger(b, -3.1, 1.79, &["3", "3"], l.trim);
     thin(b, 0.0, -3.25, 2.6, 0.94, &["...0", "...1", "...1", "010."], l.metal);
+    shut(b);
     *s = Seat { nose: -2.0, face: -2.0, chin: [-2.0, -1.0], tail: [11.0, 0.0, 3.0], hand: [2.2, -2.36], well: [9.0, -4.0], crown: [9.0, 4.84, 2.0], flank: [1.2, -0.6, 2.0], wide: 2.4, port: [1.3, 0.1, 6.0], bore: 1.8 };
 }
 
@@ -452,6 +475,7 @@ pub fn folding(b: &mut Bench, s: &mut Seat, _: &Spec) {
     b.slides(Bone::Bolt, [0.0, 0.0, 2.0]);
     trigger(b, -1.5, 0.4, &["23", ".3"], l.trim);
     thin(b, 0.0, -3.1, 1.6, 1.0, &["0131"], l.metal);
+    shut(b);
     *s = Seat { nose: 0.55, face: 0.55, chin: [0.55, -0.4], tail: [5.9, -1.0, 3.0], hand: [2.72, -2.9], well: [2.72, -2.9], crown: [3.6, 0.6, 2.0], flank: [1.2, -1.0, 2.6], wide: 2.4, port: [1.3, 1.0, 1.6], bore: 2.05 };
 }
 
@@ -489,6 +513,7 @@ pub fn buffered(b: &mut Bench, s: &mut Seat, _: &Spec) {
     case(b, 0.6, [-2.5, -0.9], [-0.35, -0.85], dim);
     drawn(case(b, 1.1, [-3.5, -2.4], [0.5, -2.2], dim), &l, on, &["111"]);
     drawn(case(b, 0.9, [-2.5, -0.9], [-0.8, -2.2], l.metal), &l, on, &["11", "11"]);
+    shut(b);
     *s = Seat { nose: -2.0, face: -2.0, chin: [-2.0, -1.0], tail: [7.9, -0.9, 4.0], hand: [5.62, -1.0], well: [-4.95, -1.3], crown: [0.4, -1.9, 2.04], flank: [1.2, 0.4, 0.0], wide: 2.4, port: [1.3, 0.6, -0.8], bore: 2.05 };
 }
 
@@ -510,6 +535,7 @@ pub fn tubed(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let c = drawn(case(b, 0.9, [-6.22, -2.5], [-1.66, -2.38], l.metal), &l, on, &["0", "1", "1", "0"]);
     drawn(c, &l, F::Front, &["1", "1", "1", "1"]);
     thin(b, 0.0, -5.13, 2.3, 1.02, &["1131"], l.metal);
+    shut(b);
     *s = Seat { nose: -2.05, face: -2.05, chin: [-2.05, -1.0], tail: [7.35, -1.0, 3.4], hand: [2.3, -2.32], well: [2.3, -2.32], crown: [-1.34, -1.24, 2.4], flank: [1.2, -0.3, -0.9], wide: 2.4, port: [1.3, -0.2, 3.0], bore: 2.0 };
 }
 
@@ -535,6 +561,7 @@ pub fn strip(b: &mut Bench, s: &mut Seat, _: &Spec) {
     trigger(b, -2.8, 9.91, &["3", "2"], l.trim);
     thin(b, 0.0, -2.72, 7.92, 0.86, &["2", "3", "3"], l.metal);
     thin(b, 0.0, -5.15, 10.98, 0.96, &["233"], l.metal);
+    shut(b);
     *s = Seat { nose: -2.0, face: -2.0, chin: [-2.0, -0.1], tail: [13.85, -0.7, 3.4], hand: [10.97, -2.62], well: [3.35, -1.84], crown: [10.7, -0.2, 2.9], flank: [1.2, 0.0, 9.0], wide: 2.4, port: [1.2, 2.2, 2.6], bore: 1.95 };
 }
 
@@ -560,6 +587,7 @@ pub fn broad(b: &mut Bench, s: &mut Seat, _: &Spec) {
     trigger(b, -3.83, 5.12, &["3", "2"], l.trim);
     thin(b, 0.0, -6.13, 6.1, 1.0, &["2334"], l.metal);
     thin(b, 0.0, -3.9, 2.6, 1.0, &["2", "3", "3"], l.metal);
+    shut(b);
     *s = Seat { nose: -5.31, face: -5.31, chin: [-5.31, -1.9], tail: [9.86, -1.7, 4.8], hand: [6.32, -3.61], well: [-0.4, -2.85], crown: [6.46, -3.96, 1.97], flank: [2.24, -0.5, 7.0], wide: 4.48, port: [2.3, 1.3, -2.0], bore: 2.1 };
 }
 
@@ -584,6 +612,7 @@ pub fn slabbed(b: &mut Bench, s: &mut Seat, _: &Spec) {
     trigger(b, -2.5, 7.6, &["4", "2"], l.trim);
     thin(b, 0.0, -6.95, 10.2, 1.0, &["22....", "233333"], l.metal);
     stave(b, 0.84, 1.6, [14.5, 13.3], l.metal);
+    shut(b);
     *s = Seat { nose: -2.26, face: -4.1, chin: [-4.1, -1.1], tail: [13.56, 0.0, 5.0], hand: [9.65, -2.5], well: [0.0, -4.12], crown: [11.39, 1.49, 3.4], flank: [1.2, -2.0, 8.0], wide: 2.4, port: [1.3, 1.6, 6.0], bore: 2.0 };
 }
 
@@ -613,6 +642,7 @@ pub fn behind(b: &mut Bench, s: &mut Seat, _: &Spec) {
     trigger(b, -2.95, 0.82, &[".3"], l.trim);
     thin(b, 0.0, -3.0, 1.82, 0.98, &["2....3", "1....1", ".1321."], l.metal);
     b.at.butt = Some([0.0, -2.8, 18.8].into());
+    shut(b);
     *s = Seat { nose: 1.33, face: 1.33, chin: [1.33, -1.0], tail: [18.0, -2.7, 5.0], hand: [3.09, -1.96], well: [16.4, -2.9], crown: [1.82, 1.8, 2.42], flank: [1.16, -1.5, 9.0], wide: 2.4, port: [1.3, 0.8, 8.0], bore: 2.0 };
 }
 
@@ -638,6 +668,7 @@ pub fn windowed(b: &mut Bench, s: &mut Seat, _: &Spec) {
     drawn(case(b, 3.0, [-3.32, -2.3], [17.66, 6.0], l.wood), &l, on, &["123444323444"]);
     trigger(b, -3.2, 16.0, &["1", "0"], l.dark);
     thin(b, 0.0, -5.63, 17.1, 1.08, &["0123"], l.dark);
+    shut(b);
     *s = Seat { nose: -9.9, face: -9.9, chin: [6.0, -1.32], tail: [19.3, 0.0, 4.0], hand: [16.84, -2.66], well: [9.38, -3.36], crown: [14.5, 15.0, 2.7], flank: [1.4, -0.6, 1.0], wide: 2.4, port: [1.45, 1.0, 4.4], bore: 2.86 };
 }
 
@@ -666,6 +697,7 @@ pub fn purse(b: &mut Bench, s: &mut Seat, _: &Spec) {
     thin(b, 0.0, 0.8, 8.9, 0.78, &[".12", "1..", "1..", ".21"], l.wood);
     trigger(b, -2.8, 1.8, &["3", "2"], l.trim);
     guard(b, -2.85, 2.8, 5, 4, l.metal);
+    shut(b);
     *s = Seat { nose: -4.4, face: -4.4, chin: [-4.4, -1.1], tail: [7.4, -0.4, 3.6], hand: [4.5, -2.3], well: [4.5, -2.3], crown: [5.0, -1.6, 2.35], flank: [1.45, -1.4, 4.4], wide: 2.9, port: [1.5, 0.8, -2.0], bore: 1.9 };
 }
 
@@ -689,6 +721,7 @@ pub fn plain_tube(b: &mut Bench, s: &mut Seat, _: &Spec) {
     drawn(c, &l, F::Front, &["33", "33", "22"]);
     trigger(b, -3.2, 4.0, &["3", "2"], l.trim);
     thin(b, 0.0, -5.7, 5.4, 0.98, &["1232"], l.metal);
+    shut(b);
     *s = Seat { nose: -2.6, face: -2.8, chin: [-2.8, -1.3], tail: [9.6, -0.2, 3.6], hand: [6.4, -2.9], well: [-0.6, -3.4], crown: [7.4, -0.4, 1.8], flank: [0.95, -2.3, 6.6], wide: 2.6, port: [1.2, 0.9, 0.4], bore: 1.9 };
 }
 
@@ -723,6 +756,7 @@ pub fn pumped(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.at.gate = Some([0.0, -3.1, 0.4].into());
     trigger(b, -2.9, 5.2, &["3", "2"], l.trim);
     guard(b, -2.95, 6.6, 5, 4, l.metal);
+    shut(b);
     *s = Seat { nose: -4.0, face: -4.0, chin: [-4.0, -1.5], tail: [10.6, -0.4, 3.0], hand: [8.3, -2.6], well: [0.0, -3.0], crown: [5.5, -0.4, 2.35], flank: [1.5, 0.1, 6.8], wide: 3.0, port: [1.6, 0.6, -1.6], bore: 2.0 };
 }
 
@@ -765,6 +799,7 @@ pub fn two_shot(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.at.gate = Some([0.0, 0.4, -1.0].into());
     b.at.eye = [0.0, 2.0, 5.0].into();
     b.at.fore = Some(([0.0, -2.8, -5.4].into(), Palm::Under));
+    shut(b);
     *s = Seat { nose: end, face: -1.2, chin: [-9.4, -1.0], tail: [7.8, -0.9, 2.8], hand: [5.5, -1.9], well: [0.0, -2.4], crown: [5.0, 2.0, 1.4], flank: [1.65, -1.8, 5.6], wide: 3.3, port: [1.2, 0.8, -0.6], bore: 1.95 };
 }
 
@@ -790,6 +825,7 @@ pub fn takedown(b: &mut Bench, s: &mut Seat, _: &Spec) {
     trigger(b, -2.4, 8.4, &["3", "2"], l.trim);
     guard(b, -2.45, 9.6, 5, 4, l.metal);
     b.at.gate = Some([0.6, 1.4, 1.8].into());
+    shut(b);
     *s = Seat { nose: -6.4, face: -6.4, chin: [-6.4, -0.9], tail: [12.0, -0.4, 2.8], hand: [10.4, -2.1], well: [2.4, -2.4], crown: [4.4, -3.4, 1.9], flank: [1.15, -0.3, -4.0], wide: 2.4, port: [1.2, 0.6, 2.6], bore: 1.9 };
 }
 
@@ -814,6 +850,7 @@ pub fn skeleton(b: &mut Bench, s: &mut Seat, _: &Spec) {
     drawn(c, &l, F::Front, &["33"]);
     trigger(b, -2.25, 8.2, &["3", "2"], l.trim);
     thin(b, 0.0, -4.9, 9.4, 0.98, &["12332101"], l.metal);
+    shut(b);
     *s = Seat { nose: -6.2, face: -6.2, chin: [-6.2, -1.3], tail: [12.2, 0.0, 4.4], hand: [10.2, -2.0], well: [-1.2, -3.3], crown: [9.0, -2.4, 2.3], flank: [1.2, -1.7, 6.4], wide: 2.4, port: [1.3, 0.3, -0.4], bore: 1.9 };
 }
 
@@ -2320,6 +2357,18 @@ pub fn case_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.at.butt = Some([0.0, y - 1.0, far + 0.7].into());
 }
 
+/// A cushion as it is seen from above: paler along the middle, and drawn in by a button every third square.
+fn tufted(c: Cut) {
+    c.draw(F::Top, |t, _| {
+        for v in 0..t.h {
+            for u in 0..t.w {
+                let (seam, mid) = (u % 3 == 2, v == t.h / 2);
+                t.own(u, v, if seam && mid { 0 } else if seam { 1 } else if mid { 4 } else { 3 });
+            }
+        }
+    });
+}
+
 /// Three thin pieces and nothing between them, but there is something soft for the cheek.
 pub fn padded_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
@@ -2330,7 +2379,8 @@ pub fn padded_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     case(b, 1.6, [y + 0.2, y + 1.3], [far, z + 0.9], l.metal);
     wedge(b, 1.5, &[[far, y - 3.0], [z + 0.9, y - 0.4], [z + 0.9, y - 1.5], [far, y - 4.2]], l.metal);
     // the pad, and a stitch along it
-    drawn(case(b, 2.4, [y + 1.1, y + 2.4], [far - 1.4, z + 3.0], l.dark), &l, F::Sides, &["33344433", "21212121"]);
+    let c = drawn(case(b, 2.4, [y + 1.1, y + 2.4], [far - 1.4, z + 3.0], l.wrap), &l, F::Sides, &["33344433", "21212121"]);
+    tufted(drawn(c, &l, F::Back, &["44", "22"]));
     let c = drawn(case(b, 2.1, [y - 4.4, y + 1.8], [far + 0.9, far - 0.15], l.wood), &l, F::Sides, &["4", "3", "4", "2", "3", "1"]);
     clad(c, F::Front, pale(l.wood));
     let c = drawn(case(b, 2.2, [y - 4.2, y + 1.6], [far + 1.6, far + 0.8], l.dark), &l, F::Sides, &["2", "1", "2", "1", "2", "1"]);

@@ -5588,7 +5588,7 @@ pub fn drawn_shaft(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn furled_umbrella(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (z, end) = (s.nose + 0.4, s.nose - k.long * 0.70);
-    let cloth = Mat { fleck: (0, 0.0), ..[l.wood, l.metal, l.dark, l.accent.sheen(0.2)][(k.whim[1] * 3.4) as usize] }.weave(Weave::Plain).grain(0.3).clump(3.0).belly(0.4);
+    let cloth = Mat { fleck: (0, 0.0), ..[l.wood, l.metal, l.metal, l.accent.sheen(0.2)][(k.whim[1] * 3.4) as usize] }.weave(Weave::Plain).grain(0.3).clump(3.0).belly(0.4);
     let n = z - end;
     b.bar([0.0, 0.0], 1.6, z, end - 2.6, l.blade);
     let mut q = z - 1.0;

@@ -52,7 +52,7 @@ mats! {
     /// it is not leather. It costs more than leather
     COATED_CANVAS "coated canvas" [0x3C291E, 0x4B3425, 0x5A402D, 0x684D36, 0x765B40, 0x84694B], grain(0.4), clump(2.0), fall(0.35), sheen(0.15);
     /// black, sewn into cushions
-    QUILTED_HIDE "quilted leather" [0x1B191C, 0x262327, 0x312E33, 0x3E3A40, 0x4C474E, 0x5C565E], fall(0.3), weave(Weave::Hide), sheen(0.35);
+    QUILTED_HIDE "quilted leather" [0x1B191C, 0x262327, 0x312E33, 0x3E3A40, 0x4C474E, 0x5C565E], fall(0.3), grain(0.3), clump(2.4), sheen(0.35);
     TORTOISE_SHELL "tortoiseshell" [0x4A200E, 0x602F12, 0x763F14, 0x8A5119, 0x9D6525, 0xAF7A31], fall(0.3), weave(Weave::Camo), sheen(0.5);
     BONE_CHINA "bone china" [0x9EA2A8, 0xADB2B7, 0xBDC2C7, 0xCED3D6, 0xDFE3E6, 0xF1F4F6], fall(0.45), grain(0.35), belly(1.2), edge(0.6), clump(2.4), sheen(0.5);
     WILLOW_BLUE "willow-pattern blue" [0x1C2F63, 0x233D76, 0x2B4C8A, 0x365B9A, 0x456CA4, 0x567CAF], grain(0.4), fall(0.5), sheen(0.4);
@@ -65,17 +65,14 @@ mats! {
 const CHAIN: &[&str] = &["333.", "1.11", "111."];
 /// The house's own: a ring, a cross, a Q and a small flower. People queue for it.
 const MONOGRAM: &[&str] = &[".1.", "1.1", ".1.", "1.1", ".1.", "1.1", "111", "1.1", "113", "3.3", ".1.", "3.3"];
-const PINS: &[&str] = &["1..."];
 const FAIR_ISLE: &[&str] = &["1..1", "2112", "1..1"];
-/// Four sprigs, one below the other: a blossom, a leaf either way, and a bird a long way off.
-const SPRIGS: &[&str] = &[".1.", "121", ".1.", "..1", ".12", "1..", "1..", "21.", "..1", "1.1", ".1.", "..."];
 const COLLAR: &[&str] = &["1...", ".1.1", "..1."];
 
-/// Tiles: `size` squares each way, and the grout between them in the first colour.
+/// Tiles: `size` squares each way, and the grout between them in the first colour. What is too small to be tiled is not.
 fn tiled(k: &Skin, q: &Spot) -> Ink {
     let n = k.size as i32 + 1;
     let flat = matches!(q.way, Facing::Side | Facing::End | Facing::Top) && q.h > 3;
-    skin::one(q.s.rem_euclid(n) == 0 || flat && (q.t + 1).rem_euclid(n) == 0)
+    skin::one(q.w > 2 && q.h > 1 && (q.s.rem_euclid(n) == 0 || flat && (q.t + 1).rem_euclid(n) == 0))
 }
 /// One ribbon tied round it, `size` squares broad, at `at` of the way along, hemmed in the second colour.
 fn ribbon(k: &Skin, q: &Spot) -> Ink {
@@ -85,17 +82,16 @@ fn ribbon(k: &Skin, q: &Spot) -> Ink {
     if x < 0 || x >= k.size as i32 { skin::LEAVE } else if x == 0 || x == k.size as i32 - 1 { skin::TWO } else { skin::ONE }
 }
 /// Signs in one row along the middle of a face, one after another out of `rows`, each three squares high. Where a face is
-/// lower than `size` there is only the middle line of them: squeezed in whole, they would be so many squares.
+/// lower than `size` there is one stud for each of them: squeezed in whole, they would be so many squares.
 fn band(k: &Skin, q: &Spot) -> Ink {
     let (w, all) = (k.rows[0].len() as i32, k.rows.len() as i32 / 3);
     let step = w + k.gap as i32;
     let n = (q.w + k.gap as i32) / step;
-    if n < 1 || q.h < 3 || q.way != Facing::Side {
-        return skin::LEAVE;
+    if q.h < k.size as i32 || q.way != Facing::Side {
+        return studs(k, q);
     }
-    let small = q.h < k.size as i32;
     let (x, y) = (q.u - (q.w - n * step + k.gap as i32) / 2, q.v - (q.h - 3) / 2);
-    if x < 0 || x / step >= n || x % step >= w || !(0..3).contains(&y) || small && y != 1 {
+    if n < 2 || x < 0 || x / step >= n || x % step >= w || !(0..3).contains(&y) {
         return skin::LEAVE;
     }
     match k.rows[(x / step % all * 3 + y) as usize].as_bytes()[(x % step) as usize] {
@@ -104,6 +100,63 @@ fn band(k: &Skin, q: &Spot) -> Ink {
         b'3' => Ink(1, 1),
         _ => skin::LEAVE,
     }
+}
+/// Studs along the middle, every fourth square, as far from one end as from the other. At least three, or they are only dirt.
+fn studs(_: &Skin, q: &Spot) -> Ink {
+    let n = (q.w + 1) / 4;
+    let x = q.u - (q.w - (n * 4 - 3)) / 2;
+    skin::one(n > 2 && q.h > 2 && matches!(q.way, Facing::Side | Facing::Upper) && q.v == (q.h - 1) / 2 && x >= 0 && x < n * 4 && x % 4 == 0)
+}
+/// Dots, every other row of them between those of the last, and none of them cut in half by an edge.
+fn polka(_: &Skin, q: &Spot) -> Ink {
+    if q.w < 6 || q.h < 3 || matches!(q.way, Facing::Under | Facing::Lower) || q.u == 0 || q.u == q.w - 1 || q.v == 0 || q.v == q.h - 1 {
+        return skin::LEAVE;
+    }
+    let y = q.v - 1;
+    skin::one(y % 2 == 0 && (q.u - (q.w - 1) % 4 / 2 + y / 2 % 2 * 2).rem_euclid(4) == 0)
+}
+/// Sewn into cushions: the seams run aslant and lie deeper, every cushion has its light, and at every other crossing half-way up there is a stud.
+fn cushions(_: &Skin, q: &Spot) -> Ink {
+    if q.h < 3 || q.w < 7 || q.way != Facing::Side {
+        return skin::LEAVE;
+    }
+    let (x, y) = (q.u - (q.w - 1) / 2, q.v - (q.h - 1) / 2);
+    let n = if q.h < 5 { 4 } else { 6 };
+    let (a, b) = ((x + y).rem_euclid(n) == 0, (x - y).rem_euclid(n) == 0);
+    if a && b && y == 0 && x % (n * 2) == 0 { skin::ONE } else if a || b { Ink(0, -2) } else { Ink(0, 1) }
+}
+/// What a plate has round it: a line along the foot and scallops standing on it. And one flower, where there is a place for it.
+fn willow(_: &Skin, q: &Spot) -> Ink {
+    if q.h < 3 || q.w < 3 || !matches!(q.way, Facing::Side | Facing::End) {
+        return skin::LEAVE;
+    }
+    let up = q.h - 1 - q.v;
+    if up == 0 || up == 1 && q.h > 4 && (q.u - (q.w - 1) / 2) % 2 == 0 {
+        return skin::ONE;
+    }
+    let (x, y) = ((q.u - (q.w - 1) / 2).abs(), (q.v - (q.h - 4) / 2).abs());
+    if q.w < 8 || q.h < 6 || q.way != Facing::Side { skin::LEAVE } else if x + y == 0 { skin::TWO } else { skin::one(x + y == 1) }
+}
+/// Small panes in two rows, and the light in the upper corner of each.
+fn panes(_: &Skin, q: &Spot) -> Ink {
+    let (n, m) = ((q.w - 1) / 3, ((q.h - 1) / 3).min(2));
+    if q.h == 3 && q.v == 1 && n > 1 && q.way == Facing::Side {
+        let x = q.u - (q.w - n * 3 + 1) / 2;
+        return if x < 0 || x >= n * 3 || x % 3 == 2 { skin::LEAVE } else { Ink(1, i32::from(x % 3 == 0)) };
+    }
+    if n < 2 || m < 1 || q.way != Facing::Side {
+        return skin::LEAVE;
+    }
+    let (x, y) = (q.u - (q.w - n * 3 + 1) / 2, q.v - (q.h - m * 3 + 1) / 2);
+    if x < 0 || y < 0 || x >= n * 3 || y >= m * 3 || x % 3 == 2 || y % 3 == 2 { skin::LEAVE } else { Ink(1, i32::from(x % 3 + y % 3 == 0)) }
+}
+/// A board, on whatever is large enough to be played on.
+fn board(k: &Skin, q: &Spot) -> Ink {
+    if q.h < 3 || q.w < 4 { skin::LEAVE } else { skin::chequers(k, q) }
+}
+/// An angle in each corner of whatever has room for four of them.
+fn angles(k: &Skin, q: &Spot) -> Ink {
+    if q.w < 8 || q.h < 4 || q.way != Facing::Side { skin::LEAVE } else { skin::corners(k, q) }
 }
 
 const KEYHOLE: &[&str] = &[".wwwww.", "ww###ww", "ww###ww", "www#www", "vv###vv", "vv###vv", ".uuuuu."];
@@ -124,15 +177,15 @@ fn told(l: &Look) -> Mat {
 pub const COAT: Coat = Coat {
     book: &[
         Page { name: "one line", weight: 1.6, least: 0, skin: |l, d| Skin::new(skin::line, told(l), l.trim).size(1.0).gap(*d.pick(&[0.0, 0.0, 2.0])).at(d.range(0.15, 0.55)).over(METAL) },
-        Page { name: "corners", weight: 1.3, least: 1, skin: |l, d| Skin::new(skin::corners, told(l), told(l)).size(d.range(2.0, 4.0)).over(METAL | WOOD | DARK) },
+        Page { name: "corners", weight: 1.3, least: 1, skin: |l, d| Skin::new(angles, told(l), told(l)).size(d.range(2.0, 4.0)).over(METAL) },
         Page { name: "two halves", weight: 1.0, least: 1, skin: |l, d| Skin::new(skin::halves, l.wood, l.accent).lean(*d.pick(&[1.0, -1.0])).at(d.range(0.46, 0.62)).over(METAL) },
         Page { name: "dipped", weight: 0.9, least: 0, skin: |l, d| Skin::new(skin::fade, l.wood, l.wood).size(1.0).at(d.range(0.60, 0.78)).over(METAL) },
-        Page { name: "a ribbon", weight: 1.2, least: 1, skin: |l, d| Skin::new(ribbon, told(l), l.trim).size(*d.pick(&[4.0, 5.0])).at(d.range(0.30, 0.66)).over(METAL | WOOD | DARK) },
+        Page { name: "a ribbon", weight: 1.2, least: 1, skin: |l, d| Skin::new(ribbon, told(l), l.trim).size(*d.pick(&[4.0, 5.0])).at(d.range(0.30, 0.66)).over(METAL | WOOD) },
         Page { name: "a chain", weight: 0.9, least: 2, skin: |l, _| Skin::new(band, told(l), told(l)).rows(CHAIN).gap(0.0).size(5.0).over(METAL | WOOD).only(skin::slot(Slot::Frame) | skin::slot(Slot::Stock)) },
-        Page { name: "a row of pins", weight: 0.8, least: 1, skin: |l, _| Skin::new(skin::frieze, told(l), told(l)).rows(PINS).over(METAL | WOOD) },
+        Page { name: "a row of pins", weight: 0.8, least: 1, skin: |l, _| Skin::new(studs, told(l), told(l)).over(METAL) },
         Page { name: "piping", weight: 0.9, least: 2, skin: |l, _| Skin::new(skin::piping, told(l), told(l)).over(METAL) },
-        Page { name: "a chequered front", weight: 0.5, least: 3, skin: |l, d| Skin::new(skin::chequers, l.dark, l.metal).size(2.0).gap(0.6).at(d.range(0.42, 0.60)).over(METAL) },
-        Page { name: "a stitch", weight: 0.9, least: 0, skin: |l, _| Skin::new(stitches, told(l), told(l)).over(METAL | WOOD) },
+        Page { name: "a chequered front", weight: 0.5, least: 3, skin: |l, d| Skin::new(board, l.dark, l.metal).size(2.0).gap(0.6).at(d.range(0.34, 0.46)).over(METAL).only(skin::slot(Slot::Frame)) },
+        Page { name: "a stitch", weight: 0.9, least: 0, skin: |l, _| Skin::new(stitches, told(l), told(l)).over(METAL) },
         Page { name: "hatbox rings", weight: 1.0, least: 1, skin: |l, d| Skin::new(skin::stripes, told(l), told(l)).size(1.0).gap(*d.pick(&[2.0, 5.0, 7.0])).over(METAL).only(skin::slot(Slot::Barrel) | skin::slot(Slot::Muzzle)) },
         Page { name: "a tide line", weight: 0.7, least: 1, skin: |l, d| Skin::new(skin::dip, l.wood, told(l)).at(d.range(0.52, 0.66)).over(METAL) },
     ],
@@ -154,7 +207,7 @@ const fn worn(a: Skin) -> [Skin; 2] {
 }
 /// Sand and olive webbing: it has been to the seaside.
 pub fn khaki(d: &mut Dice) -> Look {
-    Look { metal: BEACH_ROAD.turned(d.range(-6.0, 8.0)), dark: INSIDE_POCKET, trim: INSIDE_POCKET.toned(1.65, 0.8), wood: SEASIDE_WEBBING.toned(1.1, 1.0), wrap: HANDBAG_HIDE, blade: PAPER_KNIFE, accent: LIPSTICK_CORAL.turned(10.0), glow: LAMP, ..BARE }
+    Look { metal: BEACH_ROAD.turned(d.range(-6.0, 8.0)), dark: INSIDE_POCKET, trim: INSIDE_POCKET.toned(1.65, 0.8), wood: SEASIDE_WEBBING.toned(1.1, 1.0), wrap: HANDBAG_HIDE, blade: PAPER_KNIFE, accent: LIPSTICK_CORAL.turned(-14.0), glow: LAMP, ..BARE }
 }
 /// As in the picture: nothing laid over it, and nobody's mark on it. (A skin that draws nothing is still one, so that none comes
 /// out of the book.)
@@ -164,15 +217,16 @@ pub fn drab(_: &mut Dice) -> Look {
 /// The same after ten summers on the shelf behind the back seat: the olive has gone out of it and the black has gone brown.
 pub fn faded_drab(d: &mut Dice) -> Look {
     let m = GLOVE_BOX.turned(d.range(-40.0, -26.0)).toned(d.range(1.12, 1.22), 0.42);
-    Look { metal: m, dark: INSIDE_POCKET.toned(1.0, 1.2), trim: TEA_BLACK.toned(1.45, 1.1).weave(Weave::Plain), wood: OFFICE_TONER.toned(1.2, 0.6), wrap: TEA_BLACK.weave(Weave::Plain), blade: SEAT_BELT, accent: RUST.weave(Weave::Plain), glow: LAMP, ..BARE }
+    Look { metal: m, dark: INSIDE_POCKET.toned(1.0, 1.2), trim: TEA_BLACK.toned(1.45, 1.1).weave(Weave::Plain), wood: OFFICE_TONER.toned(1.2, 0.6), wrap: TEA_BLACK.weave(Weave::Plain), blade: SEAT_BELT, accent: RUST.weave(Weave::Plain).toned(1.25, 1.15), glow: LAMP, ..BARE }
 }
-/// Putty and toner; and a tab, in the colour of whichever drawer it came out of.
+/// Putty, and the blue of carbon paper; and a tab, in the colour of whichever drawer it came out of.
 pub fn office_grey(d: &mut Dice) -> Look {
-    let tab = *d.pick(&[PHONE_BOX_RED, POWDER_PUFF.toned(0.8, 1.3), GATE_YELLOW, TEA_MATCHA]);
-    Look { metal: FILING_PUTTY.toned(d.range(0.94, 1.02), 1.0), dark: INSIDE_POCKET.toned(1.0, 0.3), trim: tab, wood: OFFICE_TONER.toned(1.1, 1.0), wrap: OFFICE_TONER.weave(Weave::Check), blade: SEAT_BELT, accent: tab, glow: LAMP, ..BARE }
+    let tab = *d.pick(&[PHONE_BOX_RED, LIPSTICK_CORAL.turned(-20.0), GATE_YELLOW, TEA_MATCHA]);
+    Look { metal: FILING_PUTTY.toned(d.range(0.94, 1.02), 1.0), dark: INSIDE_POCKET.toned(1.0, 0.3), trim: tab, wood: NAVY_SUITING.toned(1.15, 1.7), wrap: OFFICE_TONER.weave(Weave::Check), blade: SEAT_BELT, accent: tab, glow: LAMP, ..BARE }
 }
+/// The colour of a small car, and the leather that was in it.
 pub fn duck_egg(d: &mut Dice) -> Look {
-    Look { metal: DUCK_EGG.turned(d.range(-8.0, 8.0)), dark: NAVY_GLOVE.toned(0.9, 0.7), trim: BUMPER_CHROME, wood: SCOOP_CREAM, wrap: HANDBAG_HIDE, blade: PAPER_KNIFE, accent: GOLD, glow: LAMP, ..BARE }
+    Look { metal: DUCK_EGG.turned(d.range(-8.0, 8.0)), dark: NAVY_GLOVE.toned(0.9, 0.7), trim: BUMPER_CHROME, wood: HANDBAG_HIDE.toned(1.08, 1.0), wrap: HANDBAG_HIDE, blade: PAPER_KNIFE, accent: GOLD, glow: LAMP, ..BARE }
 }
 /// Good leather with a stitch along it. The leather is one of four.
 pub fn handbag(d: &mut Dice) -> Look {
@@ -184,10 +238,11 @@ pub fn handbag(d: &mut Dice) -> Look {
 fn stitches(_: &Skin, q: &Spot) -> Ink {
     skin::one(q.h > 2 && q.w > 5 && q.way == Facing::Side && (q.v == 0 || q.v == q.h - 1 && q.h > 4) && q.s & 1 == 0)
 }
-/// Black, with one line of gold, and something of midnight, plums or bottles in it.
+/// A shirt front, studs, and black with something of midnight, plums or bottles in it.
 pub fn evening_black(d: &mut Dice) -> Look {
-    let m = EVENING_SATIN.turned(*d.pick(&[0.0, 55.0, -80.0])).toned(1.1, 1.1);
-    Look { metal: m, dark: INSIDE_POCKET.toned(0.75, 0.4), trim: SILVER, wood: m.toned(1.75, 0.45), wrap: QUILTED_HIDE, blade: PAPER_KNIFE, accent: GOLD, glow: LAMP, ..BARE }
+    let (hue, deep) = *d.pick(&[(0.0, 1.5), (55.0, 2.2), (-90.0, 1.8)]);
+    let m = EVENING_SATIN.turned(hue).toned(0.98, deep);
+    Look { metal: m, dark: INSIDE_POCKET.toned(0.75, 0.4), trim: SILVER, wood: BONE_CHINA.toned(0.97, 0.7), wrap: QUILTED_HIDE.weave(Weave::Plain), blade: PAPER_KNIFE, accent: GOLD, glow: LAMP, ..BARE }
 }
 pub fn rose_gold(d: &mut Dice) -> Look {
     Look { metal: ROSE.turned(d.range(-6.0, 6.0)), dark: SEAM_BURGUNDY.toned(0.7, 0.6), trim: BUMPER_CHROME, wood: SCOOP_CREAM, wrap: FACE_POWDER.toned(0.95, 1.0), blade: PAPER_KNIFE, accent: PEARL, glow: LAMP, ..BARE }
@@ -204,7 +259,7 @@ pub fn mint_and_cream(d: &mut Dice) -> Look {
 }
 /// The shade is called after somebody who sued.
 pub fn coral_lipstick(d: &mut Dice) -> Look {
-    Look { metal: LIPSTICK_CORAL.turned(d.range(-10.0, 6.0)), dark: INSIDE_POCKET.toned(0.9, 0.5), trim: GOLD, wood: OFFICE_TONER.toned(0.85, 0.6), wrap: QUILTED_HIDE, blade: PAPER_KNIFE, accent: SCOOP_CREAM, glow: LAMP, ..BARE }
+    Look { metal: LIPSTICK_CORAL.turned(d.range(1.0, 8.0)), dark: INSIDE_POCKET.toned(0.9, 0.5), trim: GOLD, wood: OFFICE_TONER.toned(0.85, 0.6), wrap: QUILTED_HIDE, blade: PAPER_KNIFE, accent: SCOOP_CREAM, glow: LAMP, ..BARE }
 }
 /// Lilac going over into the dark, and the first star.
 pub fn lilac_dusk(d: &mut Dice) -> Look {
@@ -217,45 +272,48 @@ pub fn powder_blue(d: &mut Dice) -> Look {
 }
 /// Black and white, two squares by two. It is always somebody's move.
 pub fn checkmate(d: &mut Dice) -> Look {
-    let board = Skin::new(skin::chequers, OFFICE_TONER.toned(0.85, 0.5), OFFICE_TONER).size(2.0).gap(0.0).over(METAL);
+    let board = Skin::new(board, OFFICE_TONER.toned(0.85, 0.5), OFFICE_TONER).size(2.0).gap(0.0).over(METAL).only(skin::slot(Slot::Frame) | skin::slot(Slot::Stock));
     let felt = *d.pick(&[PHONE_BOX_RED, BOTTLE_HIDE.toned(1.25, 1.4), GATE_YELLOW]);
     Look { metal: SCOOP_CREAM.toned(0.97, 0.8), dark: INSIDE_POCKET.toned(0.9, 0.4), trim: BUMPER_CHROME, wood: OFFICE_TONER.toned(0.85, 0.5), wrap: felt, blade: PAPER_KNIFE, accent: felt, glow: LAMP, skin: worn(board), mark: UNMARKED, ..BARE }
 }
 /// Good cloth. It does not raise its voice, and it charges by the hour.
 pub fn pinstripe(d: &mut Dice) -> Look {
-    let chalk = Skin::new(skin::stripes, FILING_PUTTY, FILING_PUTTY).size(1.0).gap(3.0).over(METAL);
-    let suit = *d.pick(&[NAVY_SUITING, NAVY_SUITING.toned(1.0, 0.3), NAVY_SUITING.turned(130.0).toned(0.95, 0.8)]);
+    let suit = *d.pick(&[NAVY_SUITING.toned(0.92, 1.4), NAVY_SUITING.toned(1.0, 0.3), NAVY_SUITING.turned(-55.0).toned(0.92, 1.1)]);
+    let chalk = suit.toned(1.75, 0.6);
+    let chalk = Skin::new(skin::stripes, chalk, chalk).size(1.0).gap(3.0).over(METAL);
     Look { metal: suit, dark: INSIDE_POCKET.toned(0.85, 0.5), trim: BUMPER_CHROME, wood: TEA_BLACK.toned(1.35, 1.2), wrap: TEA_BLACK, blade: PAPER_KNIFE, accent: GOLD, glow: LAMP, skin: worn(chalk), ..BARE }
 }
+/// (Not in red with cream: that would be the telephone box, wherever a frame is too small for dots.)
 pub fn polka_dots(d: &mut Dice) -> Look {
-    let (m, w) = *d.pick(&[(PHONE_BOX_RED, NAVY_GLOVE), (NAVY_GLOVE.toned(1.15, 1.1), LIPSTICK_CORAL), (SCOOP_CREAM, PHONE_BOX_RED), (FACE_POWDER, SEAM_BURGUNDY)]);
+    let (m, w) = *d.pick(&[(LIPSTICK_CORAL.turned(16.0), NAVY_GLOVE), (NAVY_GLOVE.toned(1.15, 1.1), LIPSTICK_CORAL), (SCOOP_CREAM, PHONE_BOX_RED), (FACE_POWDER, SEAM_BURGUNDY)]);
     let dot = if m.light() > 0.7 { w } else { SCOOP_CREAM };
-    let spots = Skin::new(skin::dots, dot, dot).size(4.0).over(METAL);
-    Look { metal: m, dark: INSIDE_POCKET.toned(0.9, 0.5), trim: BUMPER_CHROME, wood: if m.light() > 0.7 { w } else { SCOOP_CREAM }, wrap: w, blade: PAPER_KNIFE, accent: GOLD, glow: LAMP, skin: worn(spots), ..BARE }
+    let spots = Skin::new(polka, dot, dot).over(METAL);
+    Look { metal: m, dark: INSIDE_POCKET.toned(0.9, 0.5), trim: BUMPER_CHROME, wood: dot, wrap: dot.toned(0.92, 1.0), blade: PAPER_KNIFE, accent: GOLD, glow: LAMP, skin: worn(spots), ..BARE }
 }
-/// One sees them in windows, on a little stand, with no price.
+/// One sees them in windows, on a little stand, with no price. The lining is burgundy.
 pub fn quilted(d: &mut Dice) -> Look {
     let gold = if d.chance(0.6) { GOLD } else { SILVER };
-    Look { metal: QUILTED_HIDE.toned(1.12, 0.8), dark: INSIDE_POCKET.toned(0.8, 0.4), trim: gold, wood: gold.toned(0.96, 0.95), wrap: QUILTED_HIDE.toned(0.85, 1.0).weave(Weave::Plain), blade: PAPER_KNIFE, accent: SEAM_BURGUNDY.toned(1.3, 1.1), glow: LAMP, ..BARE }
+    let sewn = Skin::new(cushions, gold, gold).over(METAL).only(skin::slot(Slot::Frame));
+    Look { metal: QUILTED_HIDE.toned(1.12, 0.8), dark: INSIDE_POCKET.toned(0.8, 0.4), trim: gold, wood: SEAM_BURGUNDY.toned(1.12, 1.0), wrap: QUILTED_HIDE.toned(0.85, 1.0), blade: PAPER_KNIFE, accent: gold, glow: LAMP, skin: worn(sewn), mark: UNMARKED, ..BARE }
 }
 /// Nine in ten of them are copies. This is one of the nine, or else it is not.
 pub fn monogram(d: &mut Dice) -> Look {
-    let signs = Skin::new(band, GOLD, GOLD).rows(MONOGRAM).gap(1.0).size(5.0).over(METAL);
-    Look { metal: COATED_CANVAS.turned(d.range(-4.0, 4.0)), dark: INSIDE_POCKET.toned(0.8, 0.7), trim: GOLD, wood: HANDBAG_HIDE.toned(1.28, 1.0), wrap: HANDBAG_HIDE.toned(1.15, 1.0), blade: PAPER_KNIFE, accent: GOLD, glow: LAMP, skin: worn(signs), mark: UNMARKED, ..BARE }
+    let signs = Skin::new(band, GOLD, GOLD).rows(MONOGRAM).gap(1.0).size(5.0).over(METAL).only(skin::slot(Slot::Frame) | skin::slot(Slot::Barrel));
+    Look { metal: COATED_CANVAS.turned(d.range(-4.0, 4.0)).toned(0.94, 1.0), dark: INSIDE_POCKET.toned(0.8, 0.7), trim: GOLD, wood: BEACH_ROAD.toned(1.06, 1.1), wrap: BEACH_ROAD.toned(0.98, 1.1), blade: PAPER_KNIFE, accent: GOLD, glow: LAMP, skin: worn(signs), mark: UNMARKED, ..BARE }
 }
 /// Grey, with a yellow line, and gate closes in ten minutes.
 pub fn airport_grey(d: &mut Dice) -> Look {
     let line = Skin::new(skin::line, GATE_YELLOW, GATE_YELLOW).size(1.0).gap(0.0).at(d.range(0.3, 0.6)).over(METAL);
-    Look { metal: DEPARTURES_GREY.toned(d.range(0.93, 1.0), 1.0), dark: OFFICE_TONER.toned(0.72, 0.6), trim: GATE_YELLOW, wood: OFFICE_TONER.toned(1.1, 1.0), wrap: OFFICE_TONER, blade: SEAT_BELT, accent: GATE_YELLOW, glow: LAMP, skin: worn(line), ..BARE }
+    Look { metal: DEPARTURES_GREY.toned(d.range(0.82, 0.88), 1.0), dark: OFFICE_TONER.toned(0.72, 0.6), trim: GATE_YELLOW, wood: OFFICE_TONER.toned(1.1, 1.0), wrap: OFFICE_TONER, blade: SEAT_BELT, accent: GATE_YELLOW, glow: LAMP, skin: worn(line), ..BARE }
 }
 /// Tiled. No running, no diving, no firearms.
 pub fn swimming_pool(d: &mut Dice) -> Look {
     let grout = Skin::new(tiled, BONE_CHINA, BONE_CHINA).size(3.0).over(METAL);
-    Look { metal: POOL_TILE.turned(d.range(-10.0, 12.0)), dark: NAVY_GLOVE.toned(0.8, 0.8), trim: BUMPER_CHROME, wood: BONE_CHINA, wrap: NAVY_GLOVE, blade: PAPER_KNIFE, accent: LIPSTICK_CORAL.turned(20.0).toned(1.15, 1.2), glow: LAMP, skin: worn(grout), ..BARE }
+    Look { metal: POOL_TILE.turned(d.range(-14.0, 0.0)), dark: NAVY_GLOVE.toned(0.8, 0.8), trim: BUMPER_CHROME, wood: BONE_CHINA, wrap: NAVY_GLOVE, blade: PAPER_KNIFE, accent: LIPSTICK_CORAL.turned(20.0).toned(1.15, 1.2), glow: LAMP, skin: worn(grout), ..BARE }
 }
 /// Whisked, not stirred.
 pub fn matcha(d: &mut Dice) -> Look {
-    Look { metal: TEA_MATCHA.turned(d.range(-8.0, 8.0)), dark: TEA_BLACK.toned(0.7, 0.8), trim: SCOOP_CREAM, wood: TEA_BLACK.toned(1.15, 1.0), wrap: SCOOP_CREAM.toned(0.92, 1.1), blade: PAPER_KNIFE, accent: SCOOP_CREAM, glow: LAMP, ..BARE }
+    Look { metal: TEA_MATCHA.turned(d.range(-14.0, -2.0)).toned(1.0, 1.2), dark: TEA_BLACK.toned(0.7, 0.8), trim: SCOOP_CREAM, wood: TEA_BLACK.toned(1.15, 1.0), wrap: SCOOP_CREAM.toned(0.92, 1.1), blade: PAPER_KNIFE, accent: SCOOP_CREAM, glow: LAMP, ..BARE }
 }
 /// One colour as far as the seam, and the other after it.
 pub fn blush_and_burgundy(d: &mut Dice) -> Look {
@@ -269,7 +327,7 @@ pub fn mustard_cardigan(d: &mut Dice) -> Look {
 }
 /// White, with a stripe of the firm's own colour along the door. To be brought back with a full tank.
 pub fn hire_car(d: &mut Dice) -> Look {
-    let firm = *d.pick(&[LIPSTICK_CORAL.turned(18.0).toned(1.05, 1.25), POWDER_PUFF.toned(0.72, 1.7), SCOOP_MINT.toned(0.70, 2.2), PHONE_BOX_RED]);
+    let firm = *d.pick(&[LIPSTICK_CORAL.turned(-20.0).toned(1.08, 1.15), POWDER_PUFF.toned(0.72, 1.7), SCOOP_MINT.toned(0.70, 2.2), PHONE_BOX_RED]);
     let door = Skin::new(skin::line, firm, firm).size(1.0).gap(2.0).at(0.6).over(METAL);
     Look { metal: BONE_CHINA.toned(0.99, 0.8), dark: OFFICE_TONER.toned(0.72, 0.6), trim: firm, wood: OFFICE_TONER.toned(1.2, 0.8), wrap: OFFICE_TONER.toned(0.9, 0.7), blade: SEAT_BELT, accent: firm, glow: LAMP, skin: worn(door), ..BARE }
 }
@@ -280,11 +338,13 @@ pub fn last_cab_home(d: &mut Dice) -> Look {
 }
 /// Red, with small panes. It takes coins.
 pub fn telephone_red(d: &mut Dice) -> Look {
-    Look { metal: PHONE_BOX_RED.turned(d.range(-5.0, 6.0)), dark: INSIDE_POCKET.toned(0.8, 0.4), trim: GOLD, wood: BONE_CHINA.toned(0.96, 0.6), wrap: INSIDE_POCKET.toned(1.05, 0.4), blade: PAPER_KNIFE, accent: GOLD, glow: LAMP, ..BARE }
+    let glass = DUCK_EGG.toned(1.02, 0.6);
+    let door = Skin::new(panes, glass, glass).over(METAL).only(skin::slot(Slot::Frame));
+    Look { metal: PHONE_BOX_RED.turned(d.range(-1.0, 5.0)), dark: INSIDE_POCKET.toned(0.8, 0.4), trim: GOLD, wood: BONE_CHINA.toned(0.96, 0.6), wrap: INSIDE_POCKET.toned(1.05, 0.4), blade: PAPER_KNIFE, accent: GOLD, glow: LAMP, skin: worn(door), mark: UNMARKED, ..BARE }
 }
 /// Thin, dark, and green in the middle. One each.
 pub fn after_dinner_mint(d: &mut Dice) -> Look {
-    let filling = Skin::new(skin::line, SCOOP_MINT.toned(1.0, 1.3), SCOOP_MINT).size(1.0).gap(0.0).at(0.5).over(METAL | DARK);
+    let filling = Skin::new(skin::line, SCOOP_MINT.toned(1.0, 1.3), SCOOP_MINT).size(1.0).gap(0.0).at(0.5).over(METAL);
     Look { metal: DINNER_CHOCOLATE.toned(d.range(1.15, 1.25), 1.1), dark: DINNER_CHOCOLATE.toned(0.62, 0.8), trim: GOLD, wood: SCOOP_MINT.toned(0.62, 1.5), wrap: DINNER_CHOCOLATE, blade: PAPER_KNIFE, accent: SCOOP_MINT, glow: LAMP, skin: worn(filling), ..BARE }
 }
 /// It never came off a tortoise, and nobody has ever said it did.
@@ -294,9 +354,8 @@ pub fn tortoiseshell(d: &mut Dice) -> Look {
 /// For visitors. It is counted before they come and after they have left.
 pub fn the_good_china(d: &mut Dice) -> Look {
     let blue = WILLOW_BLUE.turned(d.range(-8.0, 8.0));
-    let sprigs = Skin::new(band, blue, blue.toned(1.4, 0.8)).rows(SPRIGS).gap(1.0).size(5.0).over(METAL);
-    let rim = Skin::new(skin::corners, GOLD, GOLD).size(2.0).over(METAL);
-    Look { metal: BONE_CHINA, dark: blue.toned(0.62, 0.9), trim: GOLD, wood: blue, wrap: blue.toned(0.85, 1.0), blade: PAPER_KNIFE, accent: GOLD, glow: LAMP, skin: [sprigs, rim], mark: UNMARKED, ..BARE }
+    let rim = Skin::new(willow, blue, GOLD).over(METAL);
+    Look { metal: BONE_CHINA, dark: blue.toned(0.62, 0.9), trim: GOLD, wood: blue, wrap: blue.toned(0.85, 1.0), blade: PAPER_KNIFE, accent: GOLD, glow: LAMP, skin: worn(rim), mark: UNMARKED, ..BARE }
 }
 /// Plush, gilt and pearls, and somebody dies in the last act.
 pub fn a_box_at_the_opera(d: &mut Dice) -> Look {
