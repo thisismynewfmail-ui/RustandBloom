@@ -53,7 +53,7 @@ impl Person {
     pub fn knows_make(&self, m: Maker) -> bool {
         let strange = matches!(m, Maker::Visitor | Maker::Elder | Maker::Husbandry);
         let trade = matches!(self.role, Role::Soldier | Role::Captain | Role::Guard | Role::Raider | Role::Smith | Role::Mechanic | Role::Engineer | Role::Trader | Role::Hunter | Role::Explorer);
-        m == Maker::Nobody || self.lore.maker(m) > 0.12 || trade && !strange || Maker::of_people(self.culture).iter().any(|q| q.0 == m && q.1 >= 0.15) || m == Maker::Husbandry && self.role == Role::Stock
+        m == Maker::Nobody || self.lore.maker(m) > 0.12 || trade && !strange || Maker::of_people(self.arms_of()).iter().any(|q| q.0 == m && q.1 >= 0.15) || m == Maker::Husbandry && self.role == Role::Stock
     }
 
     /// The word they have for a kind of weapon.

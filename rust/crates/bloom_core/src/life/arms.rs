@@ -41,6 +41,10 @@ pub struct Lore {
     /// something they mean to go and see somebody about
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lack: Option<Lack>,
+    /// what somebody of that trade had with them used to be worth so much, when a sword was a ware like any other: for
+    /// `Person::standing`, on the first morning, and for nothing else
+    #[serde(skip)]
+    pub once: f32,
 }
 impl Lore {
     pub fn is_none(&self) -> bool {
@@ -182,14 +186,22 @@ fn upbringing(culture: u8) -> f32 {
     }
 }
 
+/// Whose makers those have who were here before (`Person::elder`): the number after everybody else's. Nobody has ever come in to
+/// them with anything.
+pub const BEFORE: u8 = 11;
+
 impl Person {
+    /// Which people's makers they grew up with.
+    pub fn arms_of(&self) -> u8 {
+        if self.elder { BEFORE } else { self.culture }
+    }
     /// How well they would manage with this in their hands: 0 no idea which way round .. 1 without looking.
     pub fn know(&self, w: &Weapon) -> f32 {
         let (c, m) = (w.piece.class, w.piece.maker);
-        let home = if Maker::of_people(self.culture).iter().any(|q| q.0 == m && q.1 >= 0.5) { 0.14 } else { 0.0 };
+        let home = if Maker::of_people(self.arms_of()).iter().any(|q| q.0 == m && q.1 >= 0.5) { 0.14 } else { 0.0 };
         let skill = self.skill(if c.flies() { Skill::Aim } else { Skill::Fight }) * 0.4;
-        // (what nobody made, nobody's upbringing is much help with)
-        let (of_use, asks) = match w.era { Era::Star => (0.60, 0.80), Era::Husk => (0.75, 0.85), _ => (1.0, 0.90) };
+        // (what nobody made, nobody's upbringing is much help with. Unless it was their own who did)
+        let (of_use, asks) = match w.era { Era::Star if home == 0.0 => (0.60, 0.80), Era::Husk => (0.75, 0.85), _ => (1.0, 0.90) };
         let all = (upbringing(self.culture) + trade(self.role)) * of_use + home + skill + self.lore.hand(c) * 0.6 + self.lore.maker(m) * 0.35;
         ((all - w.knack * asks) / 0.35 + 0.45).clamp(0.0, 1.0)
     }
@@ -262,7 +274,7 @@ impl Person {
         let show = 0.24 + 0.55 * tag("vain") + 0.25 * tag("preppy") + 0.28 * tag("goth") + 0.16 * self.makeup + 0.16 * lean(t.extra).max(0.0);
         v += becomes(&self.wear, p) * show * 1.6;
         // home-made, or from as far away as can be had?
-        let own = Maker::of_people(self.culture).iter().any(|q| q.0 == p.maker && q.1 >= 0.5);
+        let own = Maker::of_people(self.arms_of()).iter().any(|q| q.0 == p.maker && q.1 >= 0.5);
         v += if own { 0.12 + 0.10 * tag("loyal") + 0.08 * tag("homebody") } else { 0.18 * lean(t.novelty) + 0.10 * tag("curious") + 0.08 * tag("adventurous") - 0.10 * tag("homebody") };
         if tag("goth") > 0.0 && matches!(p.maker, Maker::Eisenbart | Maker::Elder | Maker::Husbandry) {
             v += 0.25;
@@ -454,7 +466,9 @@ pub fn maker(culture: u8, class: Class, rough: f32, d: &mut Dice) -> Option<Make
         }
     };
     add(Maker::of_people(culture), 1.0 - rough);
-    add(Maker::of_people(10), rough.max(0.02));
+    if culture != BEFORE {
+        add(Maker::of_people(10), rough.max(0.02));
+    }
     if v.is_empty() {
         return None;
     }
@@ -509,7 +523,8 @@ pub fn kit(p: &Person, clock: &Clock) -> Vec<Stack> {
     let up = match p.role { Role::Captain | Role::Ruler => 0.16, Role::Soldier | Role::Mayor | Role::Banker => 0.05, Role::Wanderer | Role::Beggar => -0.12, _ => 0.0 };
     let rough = match p.role { Role::Raider => 0.85, Role::Wanderer | Role::Beggar => 0.55, Role::Explorer | Role::Courier | Role::Sailor => 0.10, _ => 0.02 };
     let good = grade(p.class(), up, &mut d);
-    if let Some(q) = one_of(calling(p.role), p.culture, rough, good, &mut d) {
+    let (whose, rough) = if p.elder { (BEFORE, 0.0) } else { (p.culture, rough) };
+    if let Some(q) = one_of(calling(p.role), whose, rough, good, &mut d) {
         load_up(&mut out, q, armed, &mut d);
     }
     // something for when it comes to that
@@ -520,7 +535,7 @@ pub fn kit(p: &Person, clock: &Clock) -> Vec<Stack> {
     };
     if !second.is_empty() {
         let good = good.min(2);
-        if let Some(q) = one_of(second, p.culture, rough, good, &mut d) {
+        if let Some(q) = one_of(second, whose, rough, good, &mut d) {
             if out.iter().all(|s| s.piece.is_none_or(|o| o.class != q.class)) {
                 load_up(&mut out, q, false, &mut d);
             }

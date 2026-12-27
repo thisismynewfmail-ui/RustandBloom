@@ -438,13 +438,23 @@ impl Body {
         }
     }
 
-    /// What passes off by itself, or goes on until it does.
+    /// What passes off by itself, or goes on until it does. (It is all over in a few seconds, and what it does meanwhile it
+    /// does in a few seconds: a night is not one long moment of being on fire.)
     fn fade(&mut self, dt: f32, r: &mut Rng) {
+        let mut left = dt;
+        while left > 0.0 && (self.alight > 0.0 || self.acid > 0.0) {
+            let h = left.min(0.25);
+            left -= h;
+            self.eaten(h, r);
+        }
         for l in &mut self.limp {
             *l = (*l - dt * 0.055).max(0.0);
         }
         self.ring = (self.ring - dt * 0.05).max(0.0);
         self.chill = (self.chill - dt * 0.07).max(0.0);
+    }
+    /// A moment of fire, and of acid.
+    fn eaten(&mut self, dt: f32, r: &mut Rng) {
         if self.alight > 0.0 {
             if r.chance(dt * 1.4 * self.alight) {
                 let part = [Part::Chest, Part::Belly, Part::Hips, Part::UpArmL, Part::UpArmR, Part::ForeArmL, Part::ForeArmR, Part::ThighL, Part::ThighR, Part::Neck][r.below(10) as usize];

@@ -449,6 +449,117 @@ mod tests {
         assert!(st.events.iter().any(|e| matches!(e, Event::Toast(Tone::Harm, _))));
     }
 
+    /// What weapons do to one and then goes on for a while, fire, acid, cold, a dead arm, bells in the ears, is over in
+    /// the morning, and has done no more harm in one's sleep than it would have done awake. The marks are still there.
+    #[test]
+    fn the_night_after_a_fight() {
+        use crate::body::build::MarkKind;
+        use crate::life::med::{Hit, Hurt};
+        let hurt = |st: &mut Stage| {
+            let ph = st.me().pheno();
+            let mut r = Rng::new(4);
+            for (how, part, power) in [(How::Acid, Part::Chest, 30.0), (How::Cold, Part::HandL, 26.0), (How::Fire, Part::Belly, 24.0), (How::Shock, Part::ForeArmR, 20.0), (How::Sonic, Part::Head, 12.0), (How::Plasma, Part::ThighL, 16.0), (How::Whip, Part::ThighR, 16.0)] {
+                st.me().body.take(&Hit { part, how, power, cover: 0.0, place: None, touch: true }, &ph.med, &mut r);
+            }
+            let b = &st.me().body;
+            assert!(b.alight > 0.2 && b.acid > 0.2 && b.chill > 0.2 && b.ring > 0.2 && b.limp.iter().any(|l| *l > 0.5), "{b:?}");
+        };
+        let worst = |b: &crate::life::med::Body, k: Hurt| b.wounds.iter().filter(|w| w.kind == k).map(|w| w.depth).fold(0.0, f32::max);
+        // a minute of it awake
+        let mut up = stage();
+        hurt(&mut up);
+        let ph = up.me().pheno();
+        let mut r = Rng::new(5);
+        for _ in 0..1200 {
+            up.me().body.live(0.05, 0.0, 17.0, &ph.med, &mut r);
+        }
+        // and the night
+        let mut st = stage();
+        hurt(&mut st);
+        let slept = st.sleep(8.0);
+        let (b, u) = (&st.soc.p(PLAYER).body, &up.soc.p(PLAYER).body);
+        eprintln!("slept {slept}, acid {:.2} awake, {:.2} asleep; {} burns awake, {} asleep; health {:.0} awake, {:.0} asleep", worst(u, Hurt::Acid), worst(b, Hurt::Acid), u.wounds.iter().filter(|w| w.kind == Hurt::Burn).count(), b.wounds.iter().filter(|w| w.kind == Hurt::Burn).count(), u.health(), b.health());
+        assert_eq!(slept, 8.0);
+        assert_eq!((b.alight, b.acid, b.chill, b.ring, b.limp), (0.0, 0.0, 0.0, 0.0, [0.0; 4]));
+        assert!(st.soc.p(PLAYER).alive() && b.conscious() && b.arms()[1] > 0.5);
+        // (a night's mending is five hundredths of it)
+        let more = worst(b, Hurt::Acid) - worst(u, Hurt::Acid);
+        assert!((-0.10..0.01).contains(&more), "it went on eating all night: {} and {}", worst(b, Hurt::Acid), worst(u, Hurt::Acid));
+        let burns = |b: &crate::life::med::Body| b.wounds.iter().filter(|w| w.kind == Hurt::Burn).count() as i32;
+        assert!((burns(b) - burns(u)).abs() < 5, "{} burns, and awake it would have been {}", burns(b), burns(u));
+        // out of sight a body lives through two minutes at a time, and it is the same acid
+        let mut far = crate::life::med::Body::default();
+        let mut r = Rng::new(4);
+        far.take(&Hit { part: Part::Chest, how: How::Acid, power: 30.0, cover: 0.0, place: None, touch: true }, &ph.med, &mut r);
+        let was = worst(&far, Hurt::Acid);
+        far.live(120.0, 0.2, 17.0, &ph.med, &mut r);
+        assert!(far.acid == 0.0 && worst(&far, Hurt::Acid) < was + 0.2, "from {was} to {}", worst(&far, Hurt::Acid));
+        let seen: Vec<MarkKind> = b.marks().iter().map(|m| m.kind).collect();
+        for k in [MarkKind::Acid, MarkKind::Frost, MarkKind::Burn, MarkKind::Prongs, MarkKind::Scorch, MarkKind::Welt] {
+            assert!(seen.contains(&k), "no {k:?} among {seen:?}");
+        }
+        // and once they have closed, they are scars of the same kinds
+        let b = &mut st.me().body;
+        for _ in 0..60 {
+            b.wounds.iter_mut().for_each(|w| (w.clean, w.fester) = (true, 0.0));
+            b.knit(12.0, &ph.med);
+        }
+        assert!(b.wounds.is_empty(), "{:?}", b.describe());
+        for k in [MarkKind::Acid, MarkKind::Frost, MarkKind::Burn, MarkKind::Prongs, MarkKind::Scorch, MarkKind::Welt] {
+            assert!(b.scars.iter().any(|m| m.kind == k), "no scar of {k:?}");
+        }
+    }
+
+    /// Whoever goes about with the player is there in the morning, with what they had: the rifle, what was in it, what
+    /// they had to put in it. In the bag, and not at somebody's head.
+    #[test]
+    fn they_are_still_armed_in_the_morning() {
+        use crate::anim::wield::Do;
+        use crate::life::item::{feed, Class, Piece, Stack};
+        use crate::life::live::Live;
+        let mut st = stage();
+        let c = st.soc.clock;
+        let town = st.soc.p(PLAYER).town;
+        let friends: Vec<Id> = st.soc.towns[town as usize].folk.iter().copied().filter(|i| { let p = st.soc.p(*i); *i > PLAYER && p.alive() && p.adult(&c) && p.role != Role::Stock && !p.role.law() }).take(3).collect();
+        let kinds = [Class::Rifle, Class::Sword, Class::Ray];
+        let e = st.soc.land.street_by(st.you.pos.x as i32, st.you.pos.z as i32).expect("a street");
+        st.you.pos = Vec3::from(e);
+        for (k, (id, class)) in friends.iter().zip(kinds).enumerate() {
+            let p = Piece::plain(class);
+            let q = st.soc.p_mut(*id);
+            (q.follows, q.bag) = (PLAYER, super::super::item::Bag::sized(24));
+            q.bag.add(Stack { data: 2, ..Stack::armed(p) });
+            if feed(class) != 0 {
+                q.bag.give(feed(class), 7);
+            }
+            let at = st.you.pos + Vec3::new(1.0 + k as f32, 0.0, 0.0);
+            let mut a = Live::new(*id, at, 0.0, 1.7, 3);
+            a.react = React::Follow { who: PLAYER };
+            a.wield.take(p, 2, 9.0);
+            a.wield.begin(Do::Aim, 0.0);
+            st.live.push(Some(Box::new(a)));
+            st.at.insert(*id, k);
+            st.soc.live.insert(*id);
+            st.soc.p_mut(*id).at = at.into();
+        }
+        assert_eq!(st.company().len(), 3);
+        assert_eq!(st.sleep(8.0), 8.0);
+        for (id, class) in friends.iter().zip(kinds) {
+            let q = st.soc.p(*id);
+            assert!(q.alive() && q.follows == PLAYER, "{class:?}");
+            let far = (Vec3::from(st.soc.whereabouts(*id)) - st.you.pos).length();
+            assert!(far < 4.0, "{class:?}: {far} m away");
+            let s = q.bag.iter().find(|s| s.piece == Some(Piece::plain(class))).unwrap_or_else(|| panic!("{class:?}: it is gone"));
+            assert!(s.data == 2 || !class.flies(), "{class:?}: {} in it", s.data);
+            if feed(class) != 0 {
+                assert_eq!(q.bag.count(feed(class)), 7, "{class:?}");
+            }
+            if let Some(a) = st.get(*id) {
+                assert!(a.react == React::Follow { who: PLAYER } && !a.wield.what.raised(), "{class:?}: {:?}", a.wield.what);
+            }
+        }
+    }
+
     #[test]
     fn a_chair_a_river_and_the_dark() {
         let mut st = stage();

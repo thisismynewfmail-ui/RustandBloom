@@ -811,6 +811,8 @@ func cry(who: int, how: int, force: float, at_: Vector3) -> void:
 		return
 	_hurt.append({"who": who, "how": how, "force": force, "at": at_, "t": _t})
 	ears.hush(who, 0.3)
+	if game.hud:
+		game.hud.broken_off(who)
 
 
 func _cry(q: Dictionary) -> bool:

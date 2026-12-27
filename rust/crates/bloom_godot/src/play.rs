@@ -444,7 +444,7 @@ impl BloomWorld {
         let act = if talk > 0.0 { [Act::Gesture, Act::Explain, Act::None, Act::HandOnHip, Act::Shrug][n % 5] } else { Act::None };
         c.scene = Some(Scene { id, talk, act, act_t: talk, mood });
     }
-    fn then(&mut self, t: Then) -> VarDictionary {
+    pub(crate) fn then(&mut self, t: Then) -> VarDictionary {
         match t {
             Then::Nothing => VarDictionary::new(),
             Then::Say(s) => vdict! { "say" => s.as_str() },
@@ -1990,16 +1990,18 @@ impl BloomWorld {
             c.sitter = id as Id;
         }
     }
-    /// What lies about within forty metres: `id item at age`; and of a weapon, or of a piece of somebody (`part`), `look` (which
-    /// one), `pose` (how it lies) and `rest` (whether it still moves). Nothing at all when the simulation is in the middle of something: then
+    /// What lies about within forty metres, or round one's eye: `id item at age`; and of a weapon, or of a piece of somebody (`part`), `look`
+    /// (which one), `pose` (how it lies) and `rest` (whether it still moves). Nothing at all when the simulation is in the middle of something: then
     /// everything lies where it did a moment ago.
     #[func]
     fn loose_things(&self) -> Variant {
         let Some(st) = self.sim.as_ref().and_then(|s| s.stage.try_lock()) else { return Variant::nil() };
+        // (the overseer's eye has left the body, and what they lay down is to be seen as well)
+        let eye = self.base().get_viewport().and_then(|v| v.get_camera_3d()).map_or(self.play.pos, |c| conv::g3(c.get_global_position()));
         let v: VarArray = st
             .things
             .iter()
-            .filter(|t| (t.pos - self.play.pos).length() < 40.0)
+            .filter(|t| (t.pos - self.play.pos).length() < 40.0 || (t.pos - eye).length() < 60.0)
             .map(|t| {
                 let mut d = vdict! { "id" => t.id as i64, "item" => t.stack.look() as i64, "at" => conv::v3(t.pos), "age" => t.age };
                 if let (Some((at, ..)), Some(p)) = (t.lies(), t.stack.arms()) {

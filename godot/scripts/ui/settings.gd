@@ -189,7 +189,7 @@ func _picture(z: Rect2) -> void:
 	g = _panel(at[1], "If the picture stutters")
 	var row := (at[1].size.y - 34.0) / 5.0
 	for i in 5:
-		var v: Array = [["lamp", "Bring finery down first.", "Nothing else is worth as much."], ["focus", "Then sharpness.", "Half as many dots, half as much work."], ["clear", "Then how far shadows reach.", "Far ones are hardly missed."], ["company", "Then how many people are drawn.", "A crowd is a great deal of work."], ["atlas", "Near distance last.", "Beyond it the land is drawn from memory."]][i]
+		var v: Array = [["bulb", "Bring finery down first.", "Nothing else is worth as much."], ["focus", "Then sharpness.", "Half as many dots, half as much work."], ["clear", "Then how far shadows reach.", "Far ones are hardly missed."], ["company", "Then how many people are drawn.", "A crowd is a great deal of work."], ["atlas", "Near distance last.", "Beyond it the land is drawn from memory."]][i]
 		var b := _line(g, i, "", "", row)
 		UI.emblem(self, Vector2(b.position.x + 28, b.get_center().y), v[0], 24.0)
 		_words(b, 56.0, v[1], v[2], b.size.x - 66.0)

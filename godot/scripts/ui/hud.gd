@@ -282,6 +282,23 @@ func said(e: Dictionary) -> void:
 		notes.hear(name if name != "" else "Somebody", e["text"], 1 if e["to"] == 1 else 0)
 
 
+## Somebody has been struck in the middle of it: what they were saying stays as far as it had got, and is soon gone.
+func broken_off(who: int) -> void:
+	for l: Dictionary in _bubbles:
+		var n := _so_far(l)
+		if l["who"] == who and n > 0 and n < l["long"]:
+			var so := String(l["text"]).left(n).rstrip(" ,;:")
+			l["text"] = so if so.right(1) in [".", "!", "?"] else so + "-"
+			l["secs"] = 1.0
+			l["t"] = 0.8
+			_fold(l)
+
+
+## So many letters of it have been said by now.
+static func _so_far(l: Dictionary) -> int:
+	return int(l.get("long", 0) * clampf(l["t"] / maxf(l["secs"] * 0.7, 0.3), 0.0, 1.0))
+
+
 func hurt(v: float) -> void:
 	_hurt = minf(_hurt + v, 1.0)
 
@@ -1271,7 +1288,7 @@ func _held(c: Pane, r: Rect2) -> void:
 			small = ""
 			tone = UI.RED
 		if _drawn:
-			UI.text(c, Vector2(x, row), "DRAWN", mini(px(9), 10), Color("f0a43c"), "label", 0, 37.0)
+			UI.text(c, Vector2(x - 2.0, row), "DRAWN", mini(px(9), 10), Color("f0a43c"), "label", 0, 38.5)
 		_reload(c, Rect2(r.position.x + 91.0, r.position.y + 32.6, 70.4, 17.4), n, it["room"])
 	elif it["max"] > 1 or it["n"] > 1:
 		big = str(it["n"])
@@ -1296,6 +1313,9 @@ func _held(c: Pane, r: Rect2) -> void:
 		UI.text(c, Vector2(x, row), "round a neck" if it["locked"] else ["as good as new", "well kept", "worn", "in a bad way", "ruined"][q - 1], px(11), UI.AMBER if it["locked"] else UI.DIM, "label")
 	UI.lit(c, Vector2(x, base), big, 22, tone, "head")
 	var on := UI.width(big, 22, "head") + 3.6
+	if small.begins_with("/") and UI.width(small, px(11), "label") > r.end.x - x - on - 3.0:
+		# (a tank takes more than there is room to say: how full it is, the belt shows as well)
+		small = small.get_slice(" ", 1)
 	UI.text(c, Vector2(x + on, base), small, px(11), Color("57b69a"), "label", 0, r.end.x - x - on - 3.0)
 	# (weapons are called all sorts of things, and at length)
 	var called := UI.titled(it["name"])
@@ -1636,7 +1656,7 @@ func _over_heads(dt: float) -> void:
 					l["px"] = big
 					_fold(l)
 				if _float(l, p, 13.0, full, up, 260.0):
-					l["pane"].keep([big, int(l["long"] * clampf(l["t"] / maxf(l["secs"] * 0.7, 0.3), 0.0, 1.0)), roundi(l["x"]), roundi(l["up"])])
+					l["pane"].keep([big, _so_far(l), roundi(l["x"]), roundi(l["up"])])
 				else:
 					a = 0.0
 		l["pane"].fade(a * clear)

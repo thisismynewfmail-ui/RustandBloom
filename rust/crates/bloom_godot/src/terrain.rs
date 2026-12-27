@@ -247,7 +247,8 @@ impl BloomTerrain {
     pub fn whiten(&mut self, d: Drifts, now: bool) {
         let mut late: Vec<(i32, Key, u8)> = vec![];
         for (k, s) in &self.slots {
-            if !s.lit || s.pending != 0 {
+            // (nor what has yet to be put up: see `redraw`)
+            if !s.lit || s.pending != 0 || s.want == 0 {
                 continue;
             }
             let Some(c) = self.store.col(k.0, k.1) else { continue };
@@ -403,6 +404,11 @@ impl BloomTerrain {
 
     /// Redraw the piece of world round a cell whose light has not changed.
     pub fn redraw(&mut self, x: i32, y: i32, z: i32) {
+        // (a door in a column that has yet to be put up will be put up with it. That one piece by itself, and the column
+        // would count as done: the street under the door would never come, and one would look down into the caves)
+        if self.slots.get(&(x >> 5, z >> 5)).is_none_or(|s| s.want == 0) {
+            return;
+        }
         self.remesh((x >> 5, z >> 5), 1 << (y >> 5).clamp(0, SECTIONS as i32 - 1));
         if y & 31 == 31 {
             self.remesh((x >> 5, z >> 5), 1 << ((y >> 5) + 1).clamp(0, SECTIONS as i32 - 1));
@@ -571,6 +577,11 @@ impl BloomTerrain {
             let k = ((x + dx) >> 5, (z + dz) >> 5);
             if seen.insert(k) {
                 if let Some(s) = self.slots.get_mut(&k) {
+                    // (one that was never lit will be as soon as all its neighbours are there. Before that there is
+                    // nothing to light it by, and it would only be taken for lit, with the sky in all its rooms)
+                    if !s.lit && !s.lighting {
+                        continue;
+                    }
                     s.lighting = true;
                     s.lit = false;
                     s.want = 0;

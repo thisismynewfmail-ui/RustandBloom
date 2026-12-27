@@ -153,7 +153,8 @@ of a weapon (`mind` on the card) is worked out by `Person::know`: it changes whi
 to put in it, how hot it is and how far it is wound up. The crosshair goes by its kind (`reticle`) and is as wide as its shots may stray;
 round it heat climbs on the left and a charge on the right, and a sign says when it has stuck. Taken up, it says over the belt what
 it is called and whose work it is, and the first two times what the keys do with it. One that lies there shows its card beside it. Names, corners
-and keys are out of the way while a weapon is raised. All of it is hung among the page's own pieces by `Hud`, and asked for from there.
+and keys are out of the way while a weapon is raised. What one was struck with and what goes on by itself (fire, acid, frost, ringing ears)
+stands among the plates over the left console (`woes`). All of it is hung among the page's own pieces by `Hud`, and asked for from there.
 
 **The rest:** what somebody could work and what was done to them, `godot/scripts/ui/arms_page.gd`; the overseer's tool,
 `godot/scripts/ui/arms_bench.gd`; what one sees through a glass, `godot/scripts/ui/eyeglass.gd`.

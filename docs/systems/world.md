@@ -38,7 +38,9 @@ which must never change again. A test holds it to numbers taken before the chang
 A `State` is a block's number and ten bits of meta: shape, facing, open or shut, how grown. `shape` lists the cuts.
 
 Workers generate, light and mesh; the main thread uploads a few finished meshes a frame inside a time budget
-(`budget_ms`). An edit re-solves only what it touches: up to nine columns of light.
+(`budget_ms`). An edit re-solves only what it touches: up to nine columns of light. A column is lit as soon as its neighbours
+are there, and put up as a whole as soon as they are lit. Whatever happens in it before that (a door, a lamp, new snow) is
+left to that moment: a single piece of it drawn early would make it count as done, and the street would be missing.
 
 All art is painted by code at 32 texels to the metre. In a texture's alpha, `TINT` takes a dye or biome colour and `GLOW`
 shines in the dark. `tex::relief` works out the lie of every texel from its picture, and `feel` says how deep, how rough

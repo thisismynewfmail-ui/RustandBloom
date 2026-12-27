@@ -91,6 +91,8 @@ right. A weapon on the ground lies there until you bend down for it. Look at one
 bag or shop, and a card says whose work it is, what it does and what you make of it, held against
 the one in your hand: green is better, red is worse.
 
+![Sixty-four weapons, each worked out from a handful of numbers](docs/img/weapons.jpg)
+
 **F6, the overseer's view**, looks down from above with the roofs off, while life goes on below,
 stands still, or runs faster than life. Drag people about, pose them, tie ropes and chains, set
 ages and moods, dress them, raise buildings, lay blocks, let animals and machines loose, have any

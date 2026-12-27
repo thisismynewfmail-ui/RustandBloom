@@ -35,6 +35,9 @@ had on them goes to whoever killed them, to whoever is left and would have it, o
 
 * **A trade that deals in weapons:** a line in `rack` in `life/armoury.rs`; and somewhere for them to be seen, a
   `weapon rack` or a `display case` in its room (`ROOMS`). Which place holds how many, and how they lie: `life/counter.rs`.
+* **A house of one people's own with a rack in it** (`civ/own`): there hangs in it what hangs in whatever it passes for
+  (`like`). If that is nothing (a minster passes for a cathedral), a line in `besides` says what; the test `no_rack_is_bare`
+  finds whichever has been forgotten.
 * **Goods:** an item, a recipe, a trade that makes it in `labour`, a shelf that holds it in `life/folk.rs` (what each shop
   begins with), and a use for it: something nobody consumes piles up and is worth nothing.
 * **Work that can be asked for:** a `Task`, its `terms`, when it is `done`, when a town pins it up (`pin_up`), and how a

@@ -2082,13 +2082,14 @@ mod tests {
             st.tick(0.05);
         }
         st.soc.p_mut(PLAYER).at = y.into();
+        // (from where they came before, if there is anybody left there who would)
+        let (home, k) = std::iter::once(&(home as usize)).chain(&near).find_map(|t| send(&mut st.soc, *t).map(|k| (*t as u16, k))).expect("and nobody a second time");
         let before = st.soc.between(home, to);
-        let k = send(&mut st.soc, home as usize).expect("and nobody a second time");
         let (id, who) = (st.soc.treks[k].id, st.soc.treks[k].who.clone());
         go_in(&mut st.soc, id);
         assert!(st.soc.storming, "{:?}", st.soc.treks.iter().find(|t| t.id == id).map(|t| (t.leg, t.back, t.who.len())));
         assert!(who.iter().all(|i| st.soc.raider(*i) == Some(to)));
-        let (mut bell, mut seen, mut ran, mut stood, mut broke) = (false, std::collections::HashSet::new(), 0, 0, 0);
+        let (mut bell, mut seen, mut ran, mut stood, mut broke, mut own) = (false, std::collections::HashSet::new(), 0, 0, 0, 0);
         let pace = st.soc.pace;
         for n in 0..20 * 400 {
             st.tick(0.05);
@@ -2099,6 +2100,7 @@ mod tests {
                 if let Some(a) = st.get(*i) {
                     seen.insert(*i);
                     broke += (a.act == Act::Kick || a.act == Act::PickUp) as i32;
+                    own += matches!(a.react, React::Fight { foe, .. } if who.contains(&foe)) as i32;
                 }
             }
             for a in st.live.iter().flatten().filter(|a| !who.contains(&a.id)) {
@@ -2116,6 +2118,9 @@ mod tests {
         eprintln!("{} of {} came past; {broke} steps at a door or a shelf, {ran} of running, {stood} of standing up to them, bell {bell}", seen.len(), who.len());
         assert!(!st.soc.storming, "it never ends");
         assert!(bell && seen.len() * 2 >= who.len() && broke > 0 && ran + stood > 0);
+        // (with weapons in their hands, one behind the other: nobody takes that for a quarrel among themselves)
+        let odd = who.iter().flat_map(|i| &st.soc.p(*i).memory).filter(|m| m.act == Deed::Menaced && who.contains(&m.by)).count();
+        assert_eq!((own, odd), (0, 0), "they have gone for one another");
         // (it cannot be worse than as bad as it can be)
         assert!(st.soc.between(home, to) <= (before - 0.2).max(-1.0), "{before}, and now {}", st.soc.between(home, to));
         let t = st.soc.treks.iter().find(|t| t.id == id);
