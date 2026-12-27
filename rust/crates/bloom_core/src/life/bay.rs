@@ -253,7 +253,7 @@ impl Society {
 
     // ------------------------------------------------------------- tickets
 
-    pub(super) fn take_in(&mut self, l: Place, who: Id, what: Held, ask: Ask, bill: Bill) -> u32 {
+    pub(super) fn book_in(&mut self, l: Place, who: Id, what: Held, ask: Ask, bill: Bill) -> u32 {
         self.works.next += 1;
         let id = self.works.next;
         let taken = self.clock.t;
@@ -439,7 +439,7 @@ impl Society {
             }
             self.from_the_till(l, stuff);
             self.lots.get_mut(&l)?.stock.slots[worst.0] = None;
-            self.take_in(l, 0, Held::Part(worst.1), Ask::Mend(to), Bill { coins: 0.0, hours });
+            self.book_in(l, 0, Held::Part(worst.1), Ask::Mend(to), Bill { coins: 0.0, hours });
         } else {
             if self.room_in_the_window(l)? == 0 {
                 return None;
@@ -486,7 +486,7 @@ impl Society {
             }
             None => self.refit(id),
         }
-        self.take_in(l, who, Held::New(id, rest), Ask::Make, Bill { coins, hours });
+        self.book_in(l, who, Held::New(id, rest), Ask::Make, Bill { coins, hours });
         id
     }
     /// A place for a head in a house that nobody is in.
@@ -737,7 +737,7 @@ impl Society {
 
     /// In the first weeks of a place that has only just opened, or in a world where nobody had thought of it: whatever there is to hang
     /// on the walls. The people in the window it makes itself.
-    pub(super) fn fit_out(&mut self, l: Place) {
+    pub(super) fn fill_the_shelves(&mut self, l: Place) {
         let o = self.land.towns[l.0 as usize].lots[l.1 as usize].order;
         let (seed, wealth) = (self.seed, self.land.towns[l.0 as usize].wealth);
         if let Some(f) = self.lots.get_mut(&l) {
@@ -967,7 +967,7 @@ impl Stage {
         };
         self.soc.p_mut(by).coins -= bill.coins;
         self.soc.into_the_till(l, bill.coins);
-        self.soc.take_in(l, by, held, ask, bill);
+        self.soc.book_in(l, by, held, ask, bill);
         if let (Which::Slot(i), Some(j)) = (what, self.soc.works.jobs.last_mut()) {
             j.slot = i as u16;
         }
@@ -1014,19 +1014,49 @@ impl Stage {
     pub fn tickets(&self, by: Id, l: Place) -> Vec<Ticket> {
         self.soc.works.jobs.iter().filter(|j| j.who == by && j.lot == l).map(|j| Ticket { id: j.id, label: match j.whom() { Some(id) => format!("{}: {}", self.soc.p(id).given, j.label()), None => j.label() }, left: j.left.max(0.0), begun: j.hands != 0, whom: j.whom().unwrap_or(0) }).collect()
     }
+    /// They would like to have it back after all. What nobody has begun with is handed over the counter again, and the money too; what is
+    /// lying there in pieces they finish, and it has been paid for.
+    pub fn take_back(&mut self, by: Id, l: Place, ticket: u32) -> Result<f32, String> {
+        let Some(k) = self.soc.works.jobs.iter().position(|j| j.id == ticket && j.who == by && j.lot == l) else { return Err("They have nothing written down by that number.".into()) };
+        let j = &self.soc.works.jobs[k];
+        if j.ready() {
+            self.call_for(by, l);
+            return Ok(0.0);
+        }
+        if j.left < j.hours || matches!(j.what, Held::New(..)) {
+            return Err("They have begun with it already.".into());
+        }
+        let back = j.coins;
+        if self.soc.till(l) < back {
+            return Err("There is not that much in the till today.".into());
+        }
+        let j = self.soc.works.jobs.remove(k);
+        let n = self.soc.from_the_till(l, back);
+        self.soc.p_mut(by).coins += n;
+        if let Some(id) = j.whom() {
+            self.soc.next_or_off(id, &j);
+        }
+        for x in [match j.what { Held::Part(x) => Some(x), _ => None }, match j.ask { Ask::Fit(x) => Some(x), _ => None }].into_iter().flatten() {
+            self.hand_over(by, Stack::part(x), j.slot as usize);
+        }
+        Ok(n)
+    }
+    /// Into the bag, where it came out of if that is still empty; and if there is no room anywhere it lies at their feet.
+    fn hand_over(&mut self, by: Id, s: Stack, slot: usize) {
+        let bag = &mut self.soc.p_mut(by).bag;
+        let left = match bag.slots.get_mut(slot) { Some(place @ None) => { *place = Some(s); None } _ => bag.add(s) };
+        if let Some(s) = left {
+            let at = if by == PLAYER { self.you.pos } else { self.soc.p(by).at.into() };
+            self.drop_at(s, at + Vec3::Y, Vec3::ZERO);
+        }
+    }
     /// Whatever is ready is handed over. Says how many things that was.
     pub fn call_for(&mut self, by: Id, l: Place) -> usize {
         let v: Vec<Job> = self.soc.works.jobs.extract_if(.., |j| j.who == by && j.lot == l && j.ready() && matches!(j.what, Held::Part(_))).collect();
         let n = v.len();
         for j in v {
             let Held::Part(x) = j.what else { continue };
-            let s = Stack::part(x);
-            let bag = &mut self.soc.p_mut(by).bag;
-            let left = match bag.slots.get_mut(j.slot as usize) { Some(place @ None) => { *place = Some(s); None } _ => bag.add(s) };
-            if let Some(s) = left {
-                let at = if by == PLAYER { self.you.pos } else { self.soc.p(by).at.into() };
-                self.drop_at(s, at + Vec3::Y, Vec3::ZERO);
-            }
+            self.hand_over(by, Stack::part(x), j.slot as usize);
             if by == PLAYER {
                 self.toast(Tone::Gift, format!("The {}. They have wrapped it in a newspaper.", x.limb.label()));
             }
@@ -1354,4 +1384,329 @@ pub fn is_house(a: u16) -> bool {
 /// How dear somebody is who is only a head, on a shelf.
 pub(super) fn for_a_head(d: &Droid, c: &Clock) -> f32 {
     (d.worth() * scrap::HEADS * tide(c, &d.head)).max(3.0).round()
+}
+
+#[cfg(test)]
+pub(super) mod tests {
+    use super::super::hands::BAG;
+    use super::super::hours::tests::lay;
+    use super::super::made::tests::{corner, in_order};
+    use super::super::ropes::tests::floor;
+    use super::super::works::MOST;
+    use super::*;
+
+    /// Three towns, and the works and the yard of whichever of them has most hands in both.
+    pub fn both() -> (Society, Place, Place) {
+        let s = corner();
+        let v = (0..s.towns.len() as u16).filter_map(|t| Some((s.house_in(t, true)?, s.house_in(t, false)?))).max_by_key(|(w, y)| s.fitters(*w).len().min(2) * 10 + s.fitters(*y).len().min(2) * 5 + s.on_offer(*w).len());
+        let (w, y) = v.expect("a town with both houses in it");
+        (s, w, y)
+    }
+    /// Every coin there is: in pockets, in tills, and in what the towns have put by.
+    pub fn money(s: &Society) -> f64 {
+        s.people.iter().map(|p| p.coins as f64).sum::<f64>() + s.lots.values().map(|f| f.coins as f64).sum::<f64>() + s.towns.iter().map(|t| t.treasury as f64).sum::<f64>()
+    }
+    /// The world goes on, ten minutes at a time, until something is so. How many hours that took, or nothing.
+    pub fn until(s: &mut Society, days: f64, mut ok: impl FnMut(&Society) -> bool) -> Option<f64> {
+        let from = s.clock.t;
+        while s.clock.t < from + days * DAY {
+            if ok(s) {
+                return Some((s.clock.t - from) / HOUR);
+            }
+            let t = s.clock.t + 10.0;
+            s.advance(t);
+        }
+        None
+    }
+    /// The same, with somebody in it who has just come in from the street with a bag.
+    pub fn visit() -> (Stage, Place, Place) {
+        let (s, w, y) = both();
+        let mut st = Stage::new(s, floor());
+        come_in(&mut st);
+        (st, w, y)
+    }
+    fn come_in(st: &mut Stage) {
+        let t = st.soc.clock.t;
+        let m = st.me();
+        (m.died, m.born, m.bag, m.coins) = (None, t - 30.0 * 48.0 * DAY, Bag::sized(BAG), 0.0);
+        (st.you.here, st.you.pos, st.you.eye) = (true, Vec3::new(4.5, 64.0, 4.5), Vec3::new(4.5, 65.6, 4.5));
+    }
+    fn droid(s: &Society, id: Id) -> &Droid {
+        s.p(id).droid.as_deref().expect("somebody who was made")
+    }
+
+    /// A leg with nothing left of it is left over the counter, and is paid for; somebody works on it for so many hours, and then it is there
+    /// to be called for. Whoever has not got the money has the leg still.
+    #[test]
+    fn it_is_left_there_and_called_for() {
+        let (mut st, w, _) = visit();
+        let l = Limb { grade: 0, ..Limb::new(Class::Basic, 0, Seat::LegL, 8) };
+        st.me().bag.slots[4] = Some(Stack::part(Lump::from(l)));
+        let v = st.bench_parts(PLAYER, w);
+        assert!(v.len() == 1 && v[0].which == Which::Slot(4) && v[0].limb == l);
+        let (coins, hours) = l.mending(3);
+        // ---- short of it
+        st.me().coins = coins - 0.5;
+        let till = st.soc.lots[&w].coins;
+        assert!(st.mend_part(PLAYER, w, Which::Slot(4), 3).is_err());
+        assert!(st.me().bag.slots[4].is_some() && st.me().coins == coins - 0.5 && st.tickets(PLAYER, w).is_empty() && st.soc.lots[&w].coins == till);
+        // ---- and not
+        st.me().coins = coins + 5.0;
+        let bill = st.mend_part(PLAYER, w, Which::Slot(4), 3).expect("it is paid for");
+        assert_eq!((bill.coins, bill.hours), (coins, hours));
+        assert!((st.me().coins - 5.0).abs() < 1e-3 && (st.soc.lots[&w].coins - till - coins).abs() < 0.01 && st.me().bag.slots[4].is_none());
+        assert!(st.tickets(PLAYER, w).len() == 1 && st.tickets(PLAYER, w)[0].left > 0.0 && st.call_for(PLAYER, w) == 0);
+        let took = until(&mut st.soc, 4.0, |s| s.works.jobs.iter().all(|j| j.who != PLAYER || j.ready())).expect("somebody does it");
+        eprintln!("{hours:.1} hours of work, and it was ready after {took:.1}");
+        assert!(took > hours as f64 * 0.4 && took >= 0.5);
+        assert_eq!(st.call_for(PLAYER, w), 1);
+        let x = st.me().bag.slots[4].as_ref().and_then(|s| s.lump.as_deref().copied()).expect("where it was before");
+        assert!(x.limb.grade == 3 && x.limb.wear == 0 && x.limb.mended == 1 && x.limb.seed == l.seed && st.tickets(PLAYER, w).is_empty());
+        // ---- another colour, and one that they are asked to give back before anybody has touched it
+        st.me().coins = 20.0;
+        st.respray(PLAYER, w, Which::Slot(4), 3).expect("they have a booth");
+        let id = st.tickets(PLAYER, w)[0].id;
+        assert!((st.take_back(PLAYER, w, id).expect("nobody has begun") - 6.0).abs() < 1e-3 && (st.me().coins - 20.0).abs() < 1e-3 && st.me().bag.slots[4].is_some());
+        st.respray(PLAYER, w, Which::Slot(4), 3).expect("they have a booth");
+        until(&mut st.soc, 4.0, |s| s.works.jobs.iter().all(|j| j.who != PLAYER || j.ready())).expect("somebody does it");
+        st.call_for(PLAYER, w);
+        assert!(st.me().bag.slots[4].as_ref().and_then(|s| s.lump.as_ref()).is_some_and(|x| x.limb.coat == 3 && x.limb.grade == 3));
+    }
+
+    /// Where there is nobody who could do it, it is not done: not for money either. And a rich house does it better than a poor one.
+    #[test]
+    fn no_fitter_no_repair() {
+        let (mut st, w, y) = visit();
+        st.me().bag.slots[0] = Some(Stack::part(Lump::from(Limb { grade: 2, ..Limb::new(Class::Basic, 0, Seat::ArmL, 8) })));
+        st.me().coins = 9000.0;
+        assert!(st.mend_part(PLAYER, y, Which::Slot(0), 3).is_err(), "a yard mends nothing");
+        for i in st.soc.fitters(w) {
+            st.soc.leave_post(i);
+        }
+        assert!(st.soc.bench_of(w).is_none());
+        assert!(st.mend_part(PLAYER, w, Which::Slot(0), 3).is_err() && st.respray(PLAYER, w, Which::Slot(0), 3).is_err());
+        assert!(st.buy_droid(PLAYER, w, Wanted::Order { class: Class::Basic, model: 0, coat: 0 }).is_err() && st.for_sale(w).iter().all(|o| matches!(o.what, Wanted::Standing(_))));
+        assert!(st.me().coins == 9000.0 && st.me().bag.slots[0].is_some());
+        // ---- money has the best hands, everywhere there is
+        let s = super::super::society::tests::world(5);
+        let mut by: std::collections::BTreeMap<u8, Vec<u8>> = Default::default();
+        for (l, makes) in s.houses() {
+            if let Some(b) = s.bench_of(l).filter(|_| makes) {
+                assert!(!b.rough);
+                by.entry(s.land.towns[l.0 as usize].lots[l.1 as usize].order.tier).or_default().push(b.best);
+            }
+        }
+        eprintln!("as good as they can make it, by how good a house it is: {by:?}");
+        assert!(by.iter().all(|(t, v)| v.iter().all(|b| *b >= if *t >= 3 { 5 } else { 3 })) && by.len() > 1);
+        let rough: Vec<Bench> = s.lots.keys().filter_map(|l| s.bench_of(*l)).filter(|b| b.rough).collect();
+        assert!(rough.len() > 3 && rough.iter().all(|b| (2..=3).contains(&b.best)), "{rough:?}");
+    }
+
+    /// One is made to order. There is somebody there from the first quarter of an hour, who is asked whether they can feel that, and can.
+    #[test]
+    fn one_is_made_from_the_head_down() {
+        let (mut st, w, _) = visit();
+        let price = book::model(Class::Fembot, 0).price;
+        st.me().coins = price - 1.0;
+        let order = Wanted::Order { class: Class::Fembot, model: 0, coat: 2 };
+        assert!(st.buy_droid(PLAYER, w, order).is_err() && st.soc.works.jobs.is_empty());
+        st.me().coins = price + 10.0;
+        let id = st.buy_droid(PLAYER, w, order).expect("it is paid for");
+        let d = droid(&st.soc, id);
+        assert!(d.all().count() == 1 && d.owner == PLAYER && !d.on && st.soc.p(id).alive() && (st.me().coins - 10.0).abs() < 0.01);
+        in_order(&st.soc);
+        let mut seen: Vec<(bool, usize)> = vec![];
+        let took = until(&mut st.soc, 6.0, |s| {
+            let d = droid(s, id);
+            let now = (d.on, d.all().count());
+            if seen.last() != Some(&now) {
+                seen.push(now);
+            }
+            s.works.jobs.iter().all(|j| !j.has(id))
+        }).expect("it is finished one day");
+        eprintln!("after {took:.1} hours, by way of {seen:?}");
+        assert!(seen.iter().any(|q| q.0 && q.1 < 4), "it was woken when there was hardly anything of it: {seen:?}");
+        let (q, d) = (st.soc.p(id), droid(&st.soc, id));
+        assert!(d.whole() && d.on && d.owner == PLAYER && d.firm.is_none() && d.price.is_none() && d.berth == Berth::Free && d.own == [1.0; 5]);
+        assert!(d.all().all(|(_, l)| l.grade == 5 && l.coat == 2 && l.first == id) && q.follows == PLAYER && !q.wear.items.is_empty() && !q.put());
+        assert!(q.ties.iter().any(|t| t.who > PLAYER && t.like > 0.1), "the first face there was");
+        in_order(&st.soc);
+    }
+
+    /// They stand in the window with a ticket on, and are in. Every night it says a little less, and they can read; and when it says next to
+    /// nothing somebody comes for them who does not say where they are going.
+    #[test]
+    fn they_stand_in_the_window_and_can_read_the_ticket() {
+        let (mut s, w, y) = both();
+        let v = s.on_offer(w);
+        assert!(!v.is_empty(), "an empty window");
+        let mut stands: Vec<Berth> = v.iter().map(|i| droid(&s, *i).berth).collect();
+        stands.sort_by_key(|b| format!("{b:?}"));
+        stands.dedup();
+        assert!(stands.len() == v.len() && stands.iter().all(|b| b.fixed()), "two of them on one plinth");
+        for i in &v {
+            let (q, d) = (s.p(*i), droid(&s, *i));
+            assert!(q.put() && d.owner == 0 && d.firm == Some(w) && d.price.is_some_and(|p| p >= d.worth() * 0.98) && q.post.is_none() && s.is_in(*i, w));
+        }
+        let id = *v.iter().find(|i| droid(&s, **i).on).expect("somebody who is in");
+        let at = s.p(id).at;
+        s.advance(s.clock.t + 30.0 * HOUR);
+        assert!(!s.on_offer(w).contains(&id) || s.p(id).at == at, "it has gone for a walk");
+        in_order(&s);
+        // ---- the nights
+        let id = *s.on_offer(w).iter().find(|i| droid(&s, **i).on).expect("somebody who is in");
+        let (price, dread) = (droid(&s, id).price.expect("a ticket"), droid(&s, id).dread);
+        (0..25).for_each(|_| s.window_at_night(w));
+        let d = droid(&s, id);
+        assert!(d.price.is_some_and(|p| p < price * 0.8 && p > price * 0.5) && d.dread > dread + 0.05, "{:?} of {price}, {} and then {}", d.price, dread, d.dread);
+        for _ in 0..60 {
+            if droid(&s, id).firm == Some(w) {
+                s.window_at_night(w);
+            }
+        }
+        let d = droid(&s, id);
+        assert!(d.price.is_none() && d.firm != Some(w) && (d.firm == Some(y) || d.firm.is_none()), "{:?}", d.firm);
+        assert!(d.firm.is_none() || s.works.jobs.iter().any(|j| j.has(id) && j.ask == Ask::Undo && j.lot == y));
+        in_order(&s);
+    }
+
+    /// Nobody makes a coin by buying a part and selling it, by having it mended in between, wherever and however far, by having one mended that
+    /// they have found, or by buying somebody whole and selling them in pieces; not in any season, and not when the yard is short of that
+    /// very thing.
+    #[test]
+    fn prices_leave_no_way_round() {
+        let (mut s, w, y) = both();
+        let mut r = Rng::new(9);
+        let private = s.mortals(w.0 as usize).find(|i| s.p(*i).post.is_none() && s.p(*i).adult(&s.clock)).expect("somebody out of work");
+        let (mut n, mut near) = (0, f32::MAX);
+        for week in 0..6 {
+            s.clock.t += 8.2 * DAY;
+            let short = s.short_of(y);
+            for c in Class::ALL {
+                let all = book::models(c);
+                let by = |k: &usize| all[*k].price;
+                let ends = [(0..all.len()).min_by(|a, b| by(a).total_cmp(&by(b))), (0..all.len()).max_by(|a, b| by(a).total_cmp(&by(b)))];
+                for m in ends.into_iter().flatten() {
+                    for seat in &Seat::ALL[1..] {
+                        for (grade, wear) in [(0, 0), (1, 0), (1, 99), (2, 40), (3, 0), (3, 99), (4, 50), (4, 99), (5, 0), (5, 99)] {
+                            let l = Limb { grade, wear, ..Limb::new(c, m as u8, *seat, 5 + week) };
+                            let bid = |l: &Limb| { let x = Lump::from(*l); s.gives_for(y, &x).max(s.gives_for(w, &x)).max(s.part_price(private, &x, true)) };
+                            let ask = { let x = Lump::from(l); s.asks_for(y, &x).min(s.asks_for(w, &x)).min(s.part_price(private, &x, false)) };
+                            assert!(bid(&l) < ask && bid(&l) <= l.worth() * MOST + 1e-3, "{} {} for {}", l.label(), ask, bid(&l));
+                            for (rough, best) in [(false, 5u8), (true, 3)] {
+                                for to in grade.max(1)..=best.max(grade) {
+                                    let (coins, _) = l.mending(to);
+                                    if coins <= 0.0 || to > best {
+                                        continue;
+                                    }
+                                    let coins = if rough { (coins * ROUGH).max(1.0) } else { coins };
+                                    let mut x = l;
+                                    worked(&mut x, &Ask::Mend(to), rough, &mut r);
+                                    let left = coins - (bid(&x) - bid(&l));
+                                    near = near.min(left);
+                                    n += 1;
+                                    assert!(left > 0.0 && ask + coins > bid(&x), "a {} at {ask:.1}, made {to} for {coins:.1}, brings {:.1}; as it was, {:.1} (short of {short:?})", l.label(), bid(&x), bid(&l));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        eprintln!("{n} ways of going about it, and the best of them loses {near:.2} coins");
+        // ---- by the body
+        for l in [w] {
+            for id in s.on_offer(l) {
+                let mut d = droid(&s, id).clone();
+                let price = d.price.expect("a ticket");
+                let whole: f32 = d.all().map(|(_, x)| s.gives_for(y, &Lump::from(Limb { soul: 0, ..*x }))).sum();
+                let parts: f32 = Seat::LIMBS.into_iter().chain([Seat::Torso]).filter_map(|q| d.take(q)).map(|x| s.gives_for(y, &x)).sum();
+                assert!(price > whole * 1.5 && whole >= parts, "{price} {whole} {parts}");
+            }
+        }
+        // ---- and over the ordinary window that everything else is sold through
+        let st = Stage::new(s, floor());
+        let keeper = st.soc.lots[&y].staff[0];
+        for id in [keeper, private] {
+            let x = Stack::part(Lump::from(Limb { grade: 4, ..Limb::new(Class::Labor, 0, Seat::ArmL, 3) }));
+            assert!(st.price(id, &x, true) < st.price(id, &x, false) * 0.6);
+        }
+    }
+
+    /// The same in a real house, with somebody standing beside it: it is their turn, they go over and lie down, whoever has them on the bench
+    /// is at it with whatever it takes, and when it is done they get up and come along. What hangs on the wall is somebody's.
+    #[test]
+    fn somebody_is_on_the_bench_and_can_be_watched() {
+        let (s, w, _) = both();
+        let mut st = Stage::new(s, Default::default());
+        come_in(&mut st);
+        st.you.here = false;
+        until(&mut st.soc, 8.0, |s| (8.5..14.0).contains(&s.clock.hour()) && s.at_work(w).iter().any(|i| s.p(*i).role == Role::Mechanic)).expect("a morning at the works");
+        let e = st.soc.entry(w);
+        lay(&st, e, 3);
+        let bench = st.soc.furniture(w, |k| k == p::ASSEMBLY_BENCH).into_iter().min_by(|a, b| (Vec3::from(a.pos) - Vec3::from(e)).length().total_cmp(&(Vec3::from(b.pos) - Vec3::from(e)).length())).expect("a bench");
+        let culture = st.soc.land.towns[w.0 as usize].culture;
+        let id = st.soc.make_android(&Draft::new(Class::Fembot, Role::None, w.0, culture), e);
+        st.soc.give_android(id, PLAYER);
+        st.soc.p_mut(id).follows = PLAYER;
+        st.soc.p_mut(id).droid.as_mut().and_then(|d| d.limb_mut(Seat::ArmL)).expect("an arm").grade = 3;
+        let room = |st: &mut Stage, near: Vec3| st.step_off(near, 4, |q| (q - near).length()).expect("room to stand");
+        let here = Vec3::from(bench.pos) + Quat::from_rotation_y(bench.yaw) * Vec3::new(0.0, 0.0, -2.6);
+        let at = room(&mut st, here);
+        (st.you.here, st.you.pos, st.you.eye) = (true, at, at + Vec3::Y * 1.6);
+        let beside = room(&mut st, at + Vec3::X * 0.9);
+        st.put_here(id, beside);
+        st.soc.p_mut(id).refitted();
+        for _ in 0..40 {
+            st.tick(0.05);
+        }
+        st.me().coins = 5000.0;
+        let best = st.soc.bench_of(w).expect("a bench").best;
+        assert!(st.bench_parts(PLAYER, w).iter().any(|o| o.which == Which::Fitted(id, Seat::ArmL)));
+        let bill = st.mend_part(PLAYER, w, Which::Fitted(id, Seat::ArmL), 5).expect("it is paid for");
+        let (mut lies, mut at_it, mut sparks, mut acts) = (0, 0, 0, std::collections::BTreeSet::new());
+        let mut ticks = 0;
+        while st.soc.works.jobs.iter().any(|j| j.has(id)) && ticks < 20 * 60 * 12 {
+            st.tick(0.05);
+            ticks += 1;
+            let Some(j) = st.soc.works.jobs.iter().find(|j| j.has(id)).cloned() else { break };
+            if st.get(id).is_some_and(|a| a.stance == Stance::Lie && a.seat > 0.5) {
+                lies += 1;
+                if let Some(f) = st.get(j.hands).filter(|f| (f.pos - Vec3::from(j.at)).length() < 2.0 && f.act != Act::None) {
+                    at_it += 1;
+                    acts.insert(format!("{:?}", f.act));
+                }
+            }
+            sparks += st.events.iter().filter(|e| matches!(e, Event::Spark { .. })).count();
+            st.events.clear();
+        }
+        eprintln!("{:.1} hours by the bill; {ticks} ticks, {lies} lying down, {at_it} with somebody at it ({acts:?}), {sparks} sparks", bill.hours);
+        assert!(st.soc.works.jobs.iter().all(|j| !j.has(id)), "nobody has finished it");
+        assert!(lies > 200 && at_it > 100 && sparks > 0 && acts.len() > 1);
+        for _ in 0..100 {
+            st.tick(0.05);
+        }
+        let d = droid(&st.soc, id);
+        assert!(d.on && d.limb(Seat::ArmL).is_some_and(|l| l.grade == best) && d.berth == Berth::Free);
+        let a = st.get(id).expect("still there");
+        assert!(a.stance != Stance::Lie && !a.put && !a.anchored && matches!(a.react, React::Follow { who: PLAYER }), "{:?} {:?}", a.stance, a.react);
+        assert!(st.soc.p(id).memory.iter().any(|m| m.act == super::super::person::Deed::Healed));
+        // ---- what hangs there hangs there, and is counted
+        let v: Vec<(u32, u8, Lump)> = st.racked().into_iter().map(|q| (q.0, q.1, *q.2)).collect();
+        assert!(!v.is_empty(), "bare pegs");
+        let mut pegs: Vec<(u32, u8)> = v.iter().map(|q| (q.0, q.1)).collect();
+        pegs.sort_unstable();
+        pegs.dedup();
+        assert_eq!(pegs.len(), v.len(), "two on one peg");
+        let (prop, peg, x) = v[0];
+        let q = st.about(st.you.pos, 56.0, 26.0, |q| q.id == prop).pop().expect("a rack");
+        assert!(st.soc.lots[&w].stock.iter().any(|s| s.lump.as_deref() == Some(&x)));
+        st.you.pos = Vec3::from(q.pos) + Vec3::Y * 0.2;
+        st.off_the_peg(PLAYER, prop, peg).expect("it comes off its peg");
+        assert!(!st.soc.lots[&w].stock.iter().any(|s| s.lump.as_deref() == Some(&x)) && st.me().bag.iter().any(|s| s.lump.as_deref() == Some(&x)));
+        // (and the others are where they were)
+        let now: Vec<(u32, u8, Lump)> = st.racked().into_iter().map(|q| (q.0, q.1, *q.2)).collect();
+        let moved = v[1..].iter().filter(|q| !now.contains(q)).count();
+        assert!(moved <= v.len() / 4, "{moved} of {} have changed their pegs", v.len());
+    }
 }

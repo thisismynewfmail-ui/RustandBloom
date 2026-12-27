@@ -7,7 +7,7 @@
 use super::pen::{Page, Paper};
 use super::society::Society;
 use crate::anim::Act;
-use super::works::GIVES;
+use super::works::{resale, GIVES};
 use crate::civ::arch::RECYCLER;
 use crate::droid::{book, Class, Limb, Lump, Seat};
 use crate::rng::{hash, Rng};
@@ -96,7 +96,7 @@ pub(super) fn wanted(s: &Society, q: &Prop) -> Page {
         let l = Limb { grade, ..Limb::new(class, model, seat, r.next_u64() as u32) };
         let x = Lump::from(l);
         // (what is given here is a good deal less than what is asked at the other end of the same counter)
-        let give = yard.map_or(l.worth() * GIVES, |y| s.gives_for(y, &x)).round().max(1.0);
+        let give = yard.map_or(resale(&l) * GIVES, |y| s.gives_for(y, &x)).round().max(1.0);
         let much = r.pick(if seat.arm() { &["", ", with the hand", ", any number", ", today"] } else { &["", "", ", any number", ", today"] });
         lines.push(format!("{}, or better{much}: {give:.0} {}", capital(&l.label()), if give == 1.0 { "coin" } else { "coins" }));
     }

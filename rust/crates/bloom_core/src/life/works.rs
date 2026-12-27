@@ -75,8 +75,10 @@ pub struct Offered {
 pub struct Yard {
     pub parts: Vec<(Lump, f32)>,
     pub heads: Vec<(Id, f32)>,
-    /// what is given for a part, against what it is worth
+    /// what is given for a part, against what it is worth: at the best, for one that is worn down to the grade below
     pub pays: f32,
+    /// and what they would give just now for each of the parts in the player's bag: its place there, and coins
+    pub mine: Vec<(usize, f32)>,
 }
 
 /// Something that was done to somebody while nobody was in. They will find out.
@@ -136,12 +138,23 @@ impl Works {
 
 // ---------------------------------------------------------------------------------------- what a part is worth to anybody
 
-/// What a house asks for a part against what it is worth, and what a yard gives for one.
+/// What a house asks for a part against what it is worth.
 pub const ASKS: f32 = 0.86;
-pub const GIVES: f32 = 0.35;
+/// What a yard gives for one, against what it will be worth by the time it has come off somebody else (`resale`).
+pub const GIVES: f32 = 0.40;
 /// Nobody anywhere gives more than this. A grade is worth about a quarter of a part and costs half of that to put back, so whoever
 /// gave more than half would be paying people to carry the same arm from one counter to the next.
 pub const MOST: f32 = 0.46;
+
+/// What whoever buys a part goes by: the grade under the one it has. That is what it will be by the time it has been on somebody and come
+/// off them again; and how far it is worn within its grade they do not ask. So nothing is to be made by having a thing put right only
+/// to sell it, wherever one has it from.
+pub fn resale(l: &Limb) -> f32 {
+    if l.grade == 0 {
+        return l.worth() * 0.5;
+    }
+    Limb { grade: l.grade - 1, wear: 0, ..*l }.worth()
+}
 
 /// How dear it is just now: legs go when the pavements freeze, and whatever lifts is wanted when the harvest comes in.
 pub fn tide(c: &Clock, l: &Limb) -> f32 {
@@ -268,7 +281,8 @@ fn habit(role: Role) -> Option<Act> {
         Labourer | Porter => Act::Push,
         Guard | Soldier | Captain | Gladiator => Act::Guard,
         Gardener | Farmer => Act::Water,
-        _ => return None,
+        // (a `None` by itself would be a trade here)
+        _ => return Option::None,
     })
 }
 
@@ -280,7 +294,7 @@ pub(super) fn settles(d: &mut Droid, year: f32, q: &Temper) {
     for i in 0..5 {
         let Some(l) = d.limb(Seat::ALL[i + 1]) else { continue };
         let k = (0.45 + 0.65 * l.sound()) * (1.35 - 0.7 * q.neuro) * if l.first == me && me != 0 { 12.0 } else if l.class == kind { 1.3 } else { 1.0 };
-        d.own[i] = (d.own[i] + (0.38 * k / year).min(0.5) * (1.0 - d.own[i])).min(1.0);
+        d.own[i] = (d.own[i] + (2.6 * k / year).min(0.5) * (1.0 - d.own[i])).min(1.0);
     }
     // and with the whole of it one comes to terms, or does not
     let o = d.odd();
@@ -327,7 +341,7 @@ fn carries(p: &Person) -> f32 {
 impl Society {
     /// Does it let them, or can it not help it? `held`: it is tied, or on the ground, or has given in. `gift`: there is something it
     /// has not got, and here is somebody with one of those; nobody says no to that but whoever is afraid of them.
-    pub(super) fn leave(&self, by: Id, id: Id, held: bool, gift: bool) -> Result<Leave, String> {
+    pub(super) fn with_leave(&self, by: Id, id: Id, held: bool, gift: bool) -> Result<Leave, String> {
         let p = self.p(id);
         let Some(d) = p.droid.as_deref().filter(|_| p.alive()) else { return Err("There is nothing about them that comes off.".into()) };
         if !d.on || d.boot > 0.0 {
@@ -572,12 +586,11 @@ impl Society {
     /// asks and gives; anybody else has heard what those are.
     pub(super) fn part_price(&self, id: Id, x: &Lump, selling: bool) -> f32 {
         let l = self.p(id).post.map(|w| (w.town, w.lot)).filter(|l| self.lots.get(l).is_some_and(|f| super::bay::is_house(f.trade)));
-        let worth = x.all().map(|q| q.worth() * tide(&self.clock, q)).sum::<f32>();
         match (l, selling) {
             (Some(l), true) => self.gives_for(l, x),
             (Some(l), false) => self.asks_for(l, x),
-            (None, true) => worth * 0.33,
-            (None, false) => (worth * 0.96).max(1.0),
+            (None, true) => x.all().map(resale).sum::<f32>() * 0.36,
+            (None, false) => (x.all().map(|q| q.worth() * tide(&self.clock, q)).sum::<f32>() * 0.96).max(1.0),
         }
     }
     /// Who would say that it was theirs: whoever has the papers, or keeps the place that has.
@@ -608,12 +621,12 @@ impl Stage {
     /// told; a friend is let; and whoever is off, or held, does not say no.
     pub fn may_touch(&self, by: Id, id: Id) -> Result<(), String> {
         let short = self.soc.p(id).droid.as_ref().is_some_and(|d| d.lacks().next().is_some());
-        self.soc.leave(by, id, self.held_down(by, id), short).map(|_| ())
+        self.soc.with_leave(by, id, self.held_down(by, id), short).map(|_| ())
     }
     /// The same, and whether they can get at it, and have the hands for it.
     fn hands_on(&self, by: Id, id: Id, at: Seat, gift: bool) -> Result<Leave, String> {
         let gift = gift && self.soc.p(id).droid.as_ref().is_some_and(|d| !d.has(at));
-        let how = self.soc.leave(by, id, self.held_down(by, id), gift)?;
+        let how = self.soc.with_leave(by, id, self.held_down(by, id), gift)?;
         let q = self.soc.p(id);
         if self.soc.works.jobs.iter().any(|j| j.has(id) && j.stand != 0 && j.left > 0.0) {
             return Err(format!("They have {} on the bench. One does not put one's hands in there.", q.given));
@@ -772,7 +785,7 @@ impl Stage {
     /// The switch at the back of the neck. Whoever is off does not object to being switched on; the other way about it is as with
     /// anything else that is done to them.
     pub fn throw_switch(&mut self, by: Id, id: Id, on: bool) -> Result<(), String> {
-        let how = self.soc.leave(by, id, self.held_down(by, id), false)?;
+        let how = self.soc.with_leave(by, id, self.held_down(by, id), false)?;
         let q = self.soc.p(id);
         let d = q.droid.as_deref().expect("somebody who is made");
         if d.on == on {
@@ -907,4 +920,369 @@ impl Job {
 /// So much of something, by dice, for whoever asks once a day.
 pub(super) fn daily(s: &Society, tag: i64, id: i64) -> Rng {
     Rng::new(crate::rng::hash(s.seed, &[tag, id, s.clock.day()]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::handle::tests::room;
+    use super::super::item::SCRAP;
+    use super::super::live::Seen;
+    use super::super::made::tests::{in_order, one};
+    use super::super::society::tests::world;
+    use super::*;
+    use crate::droid::book;
+
+    /// One of a kind, new, beside the player, with papers in somebody's name, or in nobody's.
+    fn beside(st: &mut Stage, c: Class, owner: Id) -> Id {
+        let id = one(&mut st.soc, c);
+        if owner != 0 {
+            st.soc.give_android(id, owner);
+        }
+        let at = st.you.pos + Vec3::X * 1.4;
+        st.put_here(id, at);
+        st.glance_for_test();
+        id
+    }
+    fn droid(s: &Society, id: Id) -> &Droid {
+        s.p(id).droid.as_deref().expect("somebody who was made")
+    }
+    fn grades(s: &Society, id: Id) -> [Option<u8>; 6] {
+        Seat::ALL.map(|q| droid(s, id).limb(q).map(|l| l.grade))
+    }
+    /// The part in the player's bag, and where in it.
+    fn in_bag(st: &Stage) -> Option<(usize, Lump)> {
+        st.soc.p(PLAYER).bag.slots.iter().enumerate().find_map(|(i, s)| Some((i, **s.as_ref()?.lump.as_ref()?)))
+    }
+
+    /// What comes off is a grade the worse for it. What it came off is not, and nor is anything else they have on: with the hands,
+    /// across from one shoulder to the other, by the whole body, and in the books, where nobody was looking.
+    #[test]
+    fn it_comes_off_a_grade_the_worse_and_nothing_else_does() {
+        let mut st = room();
+        let id = beside(&mut st, Class::Fembot, PLAYER);
+        let new = Some(5);
+        assert_eq!(grades(&st.soc, id), [new; 6]);
+        st.strip_part(PLAYER, id, Seat::ArmL, None).expect("the papers are in order");
+        assert_eq!(grades(&st.soc, id), [new, new, None, new, new, new]);
+        let (slot, x) = in_bag(&st).expect("an arm in the bag");
+        assert!(x.limb.grade == 4 && x.limb.off == 1 && x.limb.first == id && st.get(id).is_some_and(|a| a.hands == 1));
+        st.fit_part(PLAYER, id, Seat::ArmL, slot).expect("where it came from");
+        assert_eq!(grades(&st.soc, id), [new, new, Some(4), new, new, new]);
+        assert!(in_bag(&st).is_none() && st.get(id).is_some_and(|a| a.hands == 2));
+        // ---- from one side to the other: both have been out of their sockets
+        st.shift_part(PLAYER, id, Seat::ArmL, Seat::ArmR).expect("an arm goes in either");
+        assert_eq!(grades(&st.soc, id), [new, new, Some(4), Some(3), new, new]);
+        assert!(st.shift_part(PLAYER, id, Seat::ArmL, Seat::LegL).is_err());
+        // ---- the body, and everything on it: that has only been carried
+        st.strip_part(PLAYER, id, Seat::Torso, None).expect("the papers are in order");
+        assert_eq!(grades(&st.soc, id), [new, None, None, None, None, None]);
+        let x = st.things.iter().find_map(|t| t.stack.lump.as_deref().copied()).or(in_bag(&st).map(|q| q.1)).expect("a body");
+        assert!(x.limb.seat == Seat::Torso && x.limb.grade == 4 && x.on.map(|l| l.map(|l| l.grade)) == [Some(4), Some(3), new, new]);
+        assert!(st.soc.p(id).alive() && st.strip_part(PLAYER, id, Seat::Head, None).is_err());
+        // ---- and where nobody could see it
+        let far = one(&mut st.soc, Class::Fembot);
+        let x = st.soc.comes_off(far, 0, Leave::Papers, Seat::LegR).expect("a leg");
+        assert!(x.limb.grade == 4 && grades(&st.soc, far) == [new, new, new, new, new, None]);
+        st.soc.goes_on(far, 0, Leave::Papers, Seat::LegL, x).map_err(|e| e.1).expect_err("there is one there");
+        st.soc.goes_on(far, 0, Leave::Papers, Seat::LegR, x).map_err(|e| e.1).expect("it went in there before");
+        assert_eq!(grades(&st.soc, far), [new, new, new, new, new, Some(4)]);
+        in_order(&st.soc);
+    }
+
+    /// With nothing left of it no socket closes on it, and whoever tried has it still.
+    #[test]
+    fn nought_does_not_go_on() {
+        let mut st = room();
+        let id = beside(&mut st, Class::Basic, PLAYER);
+        st.soc.p_mut(id).droid.as_mut().and_then(|d| d.limb_mut(Seat::LegL)).expect("a leg").grade = 1;
+        st.strip_part(PLAYER, id, Seat::LegL, None).expect("the papers are in order");
+        let (slot, x) = in_bag(&st).expect("a leg in the bag");
+        assert!(x.limb.broken());
+        assert_eq!(st.fit_part(PLAYER, id, Seat::LegL, slot).expect_err("broken"), crate::droid::Wont::Broken.text());
+        assert!(in_bag(&st) == Some((slot, x)) && !droid(&st.soc, id).has(Seat::LegL));
+        // whoever makes it one again has something that can be put on
+        st.me().bag.slots[slot].as_mut().and_then(|s| s.lump.as_mut()).expect("still there").limb.mend(1);
+        st.fit_part(PLAYER, id, Seat::LegL, slot).expect("there is a frame in it now");
+        assert_eq!(grades(&st.soc, id)[4], Some(1));
+    }
+
+    /// Whoever has the papers, a friend, and nobody else; unless there is nobody in to say no, or nothing to say it with.
+    #[test]
+    fn whose_they_are_and_whether_they_let_one() {
+        let mut st = room();
+        let id = beside(&mut st, Class::Fembot, 0);
+        st.soc.p_mut(id).droid.as_mut().expect("made").govern = 0.1;
+        let off = |st: &mut Stage| st.strip_part(PLAYER, id, Seat::ArmL, None);
+        // ---- their own, and one has never been introduced
+        assert!(off(&mut st).is_err() && st.may_touch(PLAYER, id).is_err() && droid(&st.soc, id).whole());
+        // ---- somebody else's
+        let town = st.soc.p(id).town as usize;
+        let who = st.soc.mortals(town).find(|i| { let q = st.soc.p(*i); q.adult(&st.soc.clock) && q.home.is_some() && q.role != Role::Stock }).expect("somebody");
+        st.soc.give_android(id, who);
+        let e = off(&mut st).expect_err("she is not theirs");
+        assert!(e.contains(&st.soc.p(who).name()), "{e}");
+        // ---- tied up, or with a cloth over the lamps, they do not say no; it is not the same
+        st.get_mut(id).expect("there").bound = Bound::Tied;
+        assert_eq!(st.soc.with_leave(PLAYER, id, st.held_down(PLAYER, id), false), Ok(Leave::Force));
+        st.get_mut(id).expect("there").bound = Bound::Free;
+        st.soc.switch_android(id, false, who);
+        assert_eq!(st.soc.with_leave(PLAYER, id, false, false), Ok(Leave::Dark));
+        st.soc.switch_android(id, true, who);
+        assert!(off(&mut st).is_err());
+        // ---- a friend may
+        let now = st.soc.clock.t;
+        let t = st.soc.p_mut(id).tie_mut(PLAYER, now);
+        (t.like, t.trust) = (0.6, 0.6);
+        assert_eq!(st.soc.with_leave(PLAYER, id, false, false), Ok(Leave::Trust));
+        off(&mut st).expect("a friend");
+        // ---- and nobody turns down an arm who has only one, except from somebody they are afraid of
+        let t = st.soc.p_mut(id).tie_mut(PLAYER, now);
+        (t.like, t.trust, t.fear) = (0.0, 0.0, 0.0);
+        assert!(st.may_touch(PLAYER, id).is_ok() && off(&mut st).is_err());
+        let (slot, _) = in_bag(&st).expect("an arm");
+        st.soc.p_mut(id).tie_mut(PLAYER, now).fear = 0.8;
+        assert!(st.fit_part(PLAYER, id, Seat::ArmL, slot).is_err());
+        st.soc.p_mut(id).tie_mut(PLAYER, now).fear = 0.0;
+        st.fit_part(PLAYER, id, Seat::ArmL, slot).expect("a gift");
+    }
+
+    /// One hand holds, and one turns. Whoever does it to themselves needs only one, and it cannot be the one it is about.
+    #[test]
+    fn it_takes_hands() {
+        let mut st = room();
+        let id = beside(&mut st, Class::Basic, PLAYER);
+        let by = beside(&mut st, Class::Labor, PLAYER);
+        for i in [id, by] {
+            let now = st.soc.clock.t;
+            for o in [id, by] {
+                if i != o {
+                    let t = st.soc.p_mut(i).tie_mut(o, now);
+                    (t.like, t.trust) = (0.8, 0.8);
+                }
+            }
+        }
+        st.strip_part(by, id, Seat::ArmR, None).expect("with two hands");
+        assert!(st.soc.p(by).bag.iter().any(|s| s.lump.is_some()));
+        st.soc.comes_off(by, 0, Leave::Own, Seat::ArmL).expect("an arm");
+        assert!(st.strip_part(by, id, Seat::ArmL, None).expect_err("one hand").contains("two hands"));
+        // ---- by oneself
+        assert!(st.strip_part(id, id, Seat::ArmL, None).is_err(), "it has taken off the only arm it has, with that arm");
+        st.strip_part(id, id, Seat::LegL, None).expect("one hand is enough for that");
+        assert!(st.strip_part(id, id, Seat::Torso, None).is_err());
+        let slot = st.soc.p(id).bag.find(|s| s.lump.is_some()).expect("a leg in the bag");
+        st.fit_part(id, id, Seat::LegL, slot).expect("and on again");
+        // ---- with none it is all over
+        st.soc.comes_off(by, 0, Leave::Own, Seat::ArmR).expect("an arm");
+        assert!(st.strip_part(by, id, Seat::LegL, None).expect_err("no hands").contains("without hands"));
+    }
+
+    /// There is nowhere to put it, and so it stays where it is.
+    #[test]
+    fn the_bag_is_full_and_the_arm_stays_on() {
+        let mut st = room();
+        let id = beside(&mut st, Class::Nandroid, PLAYER);
+        let full = |s: &mut Option<Stack>| *s = Some(Stack::new(SCRAP, 1));
+        st.me().bag.slots.iter_mut().for_each(full);
+        let was = droid(&st.soc, id).clone();
+        assert!(st.strip_part(PLAYER, id, Seat::ArmR, None).expect_err("no room").contains("no room"));
+        assert!(*droid(&st.soc, id) == was && st.things.is_empty());
+        st.me().bag.slots[3] = None;
+        st.strip_part(PLAYER, id, Seat::ArmR, Some(0)).expect("there is room now");
+        assert!(in_bag(&st).is_some_and(|q| q.0 == 3 && q.1.limb.grade == 4));
+    }
+
+    /// Somebody else's arm, off somebody who is switched off: whoever sees that has seen a theft; and if nobody does, there is an owner in
+    /// the evening who does not know who it was.
+    #[test]
+    fn somebody_is_looking() {
+        for looking in [true, false] {
+            let mut st = room();
+            let id = one(&mut st.soc, Class::Fembot);
+            let town = st.soc.p(id).town as usize;
+            let v: Vec<Id> = st.soc.mortals(town).filter(|i| { let q = st.soc.p(*i); q.adult(&st.soc.clock) && q.home.is_some() && q.role != Role::Stock }).take(2).collect();
+            st.soc.give_android(id, v[0]);
+            let here = st.you.pos;
+            st.put_here(id, here + Vec3::X * 1.4);
+            st.put_here(v[1], here + Vec3::Z * 4.0);
+            st.glance_for_test();
+            st.soc.switch_android(id, false, v[0]);
+            st.refit(id);
+            if looking {
+                st.get_mut(v[1]).expect("there").seen = vec![Seen { id: PLAYER, at: here, sure: 1.0, clear: 1.0, t: 0.0 }];
+            }
+            st.strip_part(PLAYER, id, Seat::ArmL, None).expect("nobody is in");
+            let knows = |i: Id, by: Id| st.soc.p(i).memory.iter().any(|m| m.act == Deed::Stole && m.by == by);
+            assert_eq!(knows(v[1], PLAYER), looking);
+            assert_eq!((knows(v[0], PLAYER), knows(v[0], 0)), (looking, !looking));
+            // (and it is in the bag as what it is)
+            assert!(st.soc.p(PLAYER).bag.iter().any(|s| s.lump.is_some() && s.owner == v[0]));
+        }
+    }
+
+    /// The same arm, off the same one on the same day: by force, by whoever has the papers, and by a friend. It is not the same thing.
+    #[test]
+    fn what_it_is_like_goes_by_whose_hands_it_was() {
+        let mut s = world(5);
+        let by = (20..9000).find(|i| { let q = s.p(*i); q.alive() && !q.made() && q.adult(&s.clock) }).expect("somebody");
+        let id = one(&mut s, Class::Fembot);
+        let first = s.p(id).clone();
+        let (need, mood) = (first.need, first.mood);
+        let mut one_of = |how: Leave| {
+            *s.p_mut(id) = first.clone();
+            s.comes_off(id, by, how, Seat::ArmR).expect("an arm");
+            let q = s.p(id);
+            let t = q.tie(by).expect("they know who it was");
+            let d = q.droid.as_deref().expect("made");
+            assert!(q.need.safety < need.safety && q.need.purpose <= need.purpose && q.mood.grief > mood.grief && q.mood.fear > mood.fear);
+            assert!(d.past.last().is_some_and(|p| p.what == Change::Lost && p.by == by && p.seat == Some(Seat::ArmR)) && first.droid.as_ref().is_some_and(|f| f.dread < d.dread));
+            (q.mood.fear - mood.fear, d.dread, t.like, t.trust, t.fear)
+        };
+        let v = [Leave::Force, Leave::Papers, Leave::Trust].map(&mut one_of);
+        eprintln!("by force {:?}\nwith papers {:?}\nby a friend {:?}", v[0], v[1], v[2]);
+        assert!(v[0].1 > v[1].1 && v[1].1 > v[2].1, "dread");
+        assert!(v[0].2 < v[1].2 && v[1].2 < v[2].2 && v[0].3 < v[1].3 && v[1].3 < v[2].3, "whom they like, and trust");
+        assert!(v[0].4 > v[1].4 && v[1].4 > v[2].4, "whom they are afraid of");
+        assert!(v[2].2 > -0.15, "a friend is still a friend");
+    }
+
+    /// An arm that never became anybody's, and was falling to bits, is no loss; a good one in its place is a good day; and nobody is as
+    /// glad of the best there is as of the one they were made with.
+    #[test]
+    fn a_better_one_and_ones_own() {
+        let mut s = world(5);
+        let id = one(&mut s, Class::Fembot);
+        let by = (20..9000).find(|i| { let q = s.p(*i); q.alive() && !q.made() && q.adult(&s.clock) }).expect("somebody");
+        let own = s.comes_off(id, by, Leave::Trust, Seat::ArmL).expect("her own");
+        let calm = |s: &mut Society| { s.p_mut(id).mood = Mood::default(); s.p_mut(id).droid.as_mut().expect("made").dread = 0.3; };
+        let dread = |s: &Society| droid(s, id).dread;
+        // ---- somebody else's, and nearly done for
+        let m = droid(&s, id).head.model;
+        let mut old = Limb::new(Class::Basic, 0, Seat::ArmL, 41);
+        (old.grade, old.first) = (1, 77);
+        s.clock.t += 2.0 * DAY;
+        calm(&mut s);
+        s.goes_on(id, by, Leave::Trust, Seat::ArmL, Lump::from(old)).map_err(|e| e.1).expect("it fits");
+        let poor = (s.p(id).mood.joy, dread(&s), s.p(id).mood.disgust);
+        calm(&mut s);
+        s.comes_off(id, by, Leave::Trust, Seat::ArmL).expect("the old one");
+        assert!(dread(&s) <= 0.31 && s.p(id).mood.grief == 0.0, "nobody is sorry about that one");
+        // ---- a new one, of her own make
+        s.clock.t += 2.0 * DAY;
+        calm(&mut s);
+        s.goes_on(id, by, Leave::Trust, Seat::ArmL, Lump::from(Limb::new(Class::Fembot, m, Seat::ArmL, 42))).map_err(|e| e.1).expect("it fits");
+        let good = (s.p(id).mood.joy, dread(&s), s.p(id).mood.disgust);
+        s.comes_off(id, by, Leave::Trust, Seat::ArmL).expect("the new one");
+        // ---- and the one she came with
+        s.clock.t += 2.0 * DAY;
+        calm(&mut s);
+        s.goes_on(id, by, Leave::Trust, Seat::ArmL, own).map_err(|e| e.1).expect("it fits");
+        let mine = (s.p(id).mood.joy, dread(&s), s.p(id).mood.disgust);
+        eprintln!("joy, dread, disgust: {poor:?} {good:?} {mine:?}");
+        assert!(poor.0 < good.0 && good.0 < mine.0 && poor.1 > good.1 && good.1 > mine.1 && poor.2 > good.2 && mine.2 == 0.0);
+        assert!(s.p(id).mood.love > 0.0 && s.p(id).memory.iter().any(|m| m.act == Deed::Healed && m.by == by));
+    }
+
+    /// A maid with the arm of somebody who carried bricks: stronger, and with a number on it; the cups are not safe, she is worse at
+    /// what she was made for and better at what she was not, and in a year she does not look at it any more.
+    #[test]
+    fn a_maid_with_a_builders_arm() {
+        let mut s = world(5);
+        let id = one(&mut s, Class::Nandroid);
+        let k = book::models(Class::Labor).iter().position(|m| m.arms && m.paint.badge == book::Badge::Number).unwrap_or(0) as u8;
+        let was = droid(&s, id).clone();
+        s.comes_off(id, 0, Leave::Own, Seat::ArmR).expect("an arm");
+        s.goes_on(id, 0, Leave::Own, Seat::ArmR, Lump::from(Limb { first: 91, ..Limb::new(Class::Labor, k, Seat::ArmR, 137) })).map_err(|e| e.1).expect("anything fits");
+        let mut d = droid(&s, id).clone();
+        let (l, r) = (d.about(Seat::ArmL).expect("left"), d.about(Seat::ArmR).expect("right"));
+        eprintln!("{l:?}\n{r:?}\nclumsy {:.2} {:.2}", d.clumsy(Seat::ArmL), d.clumsy(Seat::ArmR));
+        assert!(l.mine && l.own == 1.0 && !r.mine && r.own < 0.3 && r.strong > 1.5 * l.strong && r.deft < l.deft);
+        assert!((10..100).contains(&r.number.expect("a number")) && l.number.is_none());
+        assert!(d.clumsy(Seat::ArmR) > d.clumsy(Seat::ArmL) + 0.2);
+        for (role, better) in [(Role::Servant, false), (Role::Nurse, false), (Role::Porter, true), (Role::Labourer, true)] {
+            assert_eq!(d.fit_for(role) > was.fit_for(role), better, "{}: {} and then {}", role.title(), was.fit_for(role), d.fit_for(role));
+        }
+        let q = s.p(id).nature().temper.clone();
+        let (new, all) = (Bent::of(&d, &q), Bent::of(&was, &q));
+        assert!(new.on(Goal::Fun) < all.on(Goal::Fun) && new.on(Goal::Solitude) > all.on(Goal::Solitude) && all.on(Goal::Fun) == 0.0);
+        // ---- it takes its time, and it is done
+        let clumsy = d.clumsy(Seat::ArmR);
+        let mut half = 0;
+        for day in 1..=48 {
+            settles(&mut d, 48.0, &q);
+            if half == 0 && d.own[2] > 0.5 {
+                half = day;
+            }
+        }
+        eprintln!("half hers after {half} days, and {:.2} after a year", d.own[2]);
+        assert!((3..30).contains(&half) && d.own[2] > 0.8 && d.clumsy(Seat::ArmR) < clumsy && d.own[0] == 1.0);
+        // (one's own is one's own again within the week)
+        d.own[1] = 0.75;
+        (0..5).for_each(|_| settles(&mut d, 48.0, &q));
+        assert!(d.own[1] > 0.95);
+    }
+
+    /// It goes by, on somebody else, and it moves. That is a good deal the first time.
+    #[test]
+    fn ones_own_arm_on_somebody_else() {
+        let mut s = world(5);
+        let (a, b) = (one(&mut s, Class::Fembot), one(&mut s, Class::Fembot));
+        assert!(s.mine_on(a, b).is_none() && !s.own_on_another(a, b));
+        let x = s.comes_off(a, 0, Leave::Dark, Seat::ArmL).expect("an arm");
+        s.comes_off(b, 0, Leave::Own, Seat::ArmR).expect("an arm");
+        s.goes_on(b, 0, Leave::Own, Seat::ArmR, x).map_err(|e| e.1).expect("it goes in on the other side");
+        assert!(s.mine_on(a, b).is_some_and(|(at, l)| at == Seat::ArmR && l.first == a));
+        let was = s.p(a).mood.grief;
+        // (in the books they meet, and that is when it is seen)
+        s.meet(a, b, 0.1);
+        let q = s.p(a);
+        assert!(q.mood.grief > was + 0.1 && q.memory.iter().filter(|m| m.act == Deed::Worn && m.by == b).count() == 1);
+        assert!(!s.own_on_another(a, b), "it has only just seen it");
+        let first = s.p(a).mood.grief;
+        s.p_mut(a).mood = Mood::default();
+        s.clock.t += 2.0 * DAY;
+        assert!(s.own_on_another(a, b) && s.p(a).mood.grief < first * 0.6 && s.p(a).memory.iter().filter(|m| m.act == Deed::Worn).count() == 1);
+        assert!(!s.own_on_another(b, a));
+    }
+
+    /// Nobody was in when it was done. They come round, and count; and they know whose hand it was if it was the one on the switch.
+    #[test]
+    fn they_wake_up_and_count() {
+        for same in [true, false] {
+            let mut st = room();
+            let id = beside(&mut st, Class::Nandroid, 0);
+            let thief = (20..9000).find(|i| { let q = st.soc.p(*i); q.alive() && !q.made() && q.adult(&st.soc.clock) }).expect("somebody");
+            st.soc.switch_android(id, false, if same { thief } else { 0 });
+            let (mood, dread) = (st.soc.p(id).mood, droid(&st.soc, id).dread);
+            st.soc.comes_off(id, thief, Leave::Dark, Seat::ArmL).expect("an arm");
+            assert!(st.soc.p(id).mood == mood && droid(&st.soc, id).dread == dread && st.soc.works.unfelt.len() == 1, "nobody was in");
+            st.soc.finds_out();
+            assert_eq!(st.soc.works.unfelt.len(), 1);
+            st.throw_switch(PLAYER, id, true).expect("nobody minds that");
+            let q = st.soc.p(id);
+            let m = q.memory.iter().find(|m| m.act == Deed::Unlimbed).expect("it is gone");
+            assert_eq!(m.by, if same { thief } else { 0 });
+            assert!(q.mood.fear > mood.fear && droid(&st.soc, id).dread > dread && st.soc.works.unfelt.is_empty());
+            assert_eq!(q.tie(thief).is_some_and(|t| t.like < 0.0), same);
+        }
+    }
+
+    /// Whoever takes up somebody else's life has their tickets, their wants, and what was done to them.
+    #[test]
+    fn every_number_in_the_order_book_changes_places() {
+        let mut w = Works { stocked: true, ..Works::default() };
+        let l = Limb { first: 40, ..Limb::new(Class::Basic, 0, Seat::ArmL, 3) };
+        w.jobs.push(Job { id: 1, lot: (0, 0), who: 40, what: Held::On(40, Seat::ArmL), ask: Ask::Fit(Lump::from(l)), coins: 1.0, hours: 1.0, left: 1.0, taken: 0.0, hands: 40, stand: 0, kind: 0, at: [0.0; 3], yaw: 0.0, slot: 0, wake: false });
+        w.jobs.push(Job { what: Held::New(40, vec![(Seat::ArmL, l)]), ask: Ask::Make, ..w.jobs[0].clone() });
+        w.wants.insert(40, super::super::owners::Want { aim: super::super::owners::Aim::Mend, whom: 40, seat: None, much: 1.0, coins: 0.0, since: 0.0, tried: 0 });
+        w.belt.push(((0, 0), super::super::scrap::Load::Head(40)));
+        w.belt.push(((0, 0), super::super::scrap::Load::Part(Lump::from(l))));
+        w.unfelt.push(Unfelt { id: 40, by: 40, what: Change::Lost, at: Seat::ArmL, limb: l, own: 1.0 });
+        let again: Works = serde_json::from_str(&serde_json::to_string(&w).expect("json")).expect("and back");
+        assert!(again.jobs == w.jobs && again.wants == w.wants && again.belt == w.belt && again.unfelt == w.unfelt && again.stocked);
+        w.rename(|x: &mut Id| if *x == 40 { *x = PLAYER });
+        let text = serde_json::to_string(&w).expect("json");
+        assert!(!text.contains("40"), "{text}");
+        // (and a world that never heard of any of this has none of it)
+        assert!(serde_json::from_str::<Works>("{}").is_ok_and(|w| !w.stocked && w.jobs.is_empty()));
+    }
 }

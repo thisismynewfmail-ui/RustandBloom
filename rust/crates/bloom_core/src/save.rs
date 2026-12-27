@@ -797,7 +797,7 @@ mod tests {
         // in every sort of place an arm may be
         let tin: Vec<_> = st.soc.people.iter().filter(|p| p.alive() && p.made() && !p.put()).map(|p| p.id).take(2).collect();
         {
-            use crate::droid::{Berth, Change, Past, Seat};
+            use crate::droid::{Berth, Change, Limb, Lump, Past, Seat};
             use crate::life::item::Stack;
             let t = st.soc.clock.t;
             let mut hers = |s: Seat| { let d = st.soc.p_mut(tin[0]).droid.as_deref_mut().expect("made"); let l = d.take(s).expect("it was there"); d.remember(Past { when: t, what: Change::Lost, seat: Some(s), limb: Some(l.limb), by: 4000 }); Stack::part(l) };
@@ -811,6 +811,15 @@ mod tests {
             st.soc.lots.get_mut(&shop).expect("there").stock.slots.push(Some(Stack::part(body)));
             st.put_android(tin[1], Berth::Bagged(4000), Vec3::ZERO);
             st.soc.p_mut(4000).bag.slots.push(Some(Stack::part(head.into())));
+            // something left to be mended, somebody who is saving up, an arm on its way up the belt, and what was done to somebody while nobody was in
+            use crate::life::{bay, owners, scrap, works};
+            let arm = Lump::from(Limb { grade: 2, wear: 31, ..Limb::new(crate::droid::Class::Labor, 0, Seat::ArmL, 77) });
+            let w = &mut st.soc.works;
+            w.next += 1;
+            w.jobs.push(bay::Job { id: w.next, lot: shop, who: 1, what: bay::Held::Part(arm), ask: bay::Ask::Mend(4), coins: 9.0, hours: 1.4, left: 0.6, taken: t, hands: 0, stand: 0, kind: 0, at: [0.0; 3], yaw: 0.0, slot: 3, wake: false });
+            w.wants.insert(tin[0], owners::Want { aim: owners::Aim::Fill, whom: tin[0], seat: Some(Seat::ArmL), much: 0.3, coins: 20.0, since: t, tried: 1 });
+            w.belt.push((shop, scrap::Load::Part(arm)));
+            w.unfelt.push(works::Unfelt { id: tin[0], by: 4000, what: Change::Lost, at: Seat::ArmL, limb: arm.limb, own: 0.5 });
         }
         let fleet = (st.soc.fleet.all.len(), st.soc.fleet.trips.len());
         assert!(fleet.0 > 500 && fleet.1 > 0);
@@ -850,8 +859,15 @@ mod tests {
         // ---- those who were made are what they were, down to whose arm that is; and one of them is where the bag is
         assert!(st.soc.people.iter().zip(&s2.soc.people).all(|(a, b)| a.droid == b.droid && a.house == b.house && a.dream == b.dream));
         let lumps = |s: &Stage| s.soc.people.iter().skip(1).flat_map(|p| p.bag.iter()).chain(s.things.iter().map(|t| &t.stack)).chain(s.chests.values().flat_map(|b| b.iter())).filter_map(|s| s.lump.as_deref().copied()).chain(s.soc.lots.values().flat_map(|f| f.stock.iter()).filter_map(|s| s.lump.as_deref().copied())).collect::<Vec<_>>();
-        assert!(lumps(&st).len() == 5 && lumps(&st).iter().filter(|l| l.limb.soul == tin[1]).count() == 1);
-        assert_eq!(lumps(&st), lumps(&s2));
+        // (in no order: a town is not kept in one)
+        let sorted = |s: &Stage| { let mut v = lumps(s); v.sort_by_key(|l| (l.limb.seed, l.key())); v };
+        let hung = |s: &Stage| s.soc.lots.values().filter(|f| crate::life::bay::is_house(f.trade)).flat_map(|f| f.stock.iter()).filter(|x| x.lump.is_some()).count();
+        assert!(hung(&st) > 60 && lumps(&st).len() >= 5 + hung(&st) && lumps(&st).iter().filter(|l| l.limb.soul == tin[1]).count() == 1);
+        assert_eq!(sorted(&st), sorted(&s2));
+        {
+            let (a, b) = (&st.soc.works, &s2.soc.works);
+            assert!(b.stocked && a.jobs.len() == b.jobs.len() && !a.jobs.is_empty() && a.jobs == b.jobs && a.wants == b.wants && a.belt == b.belt && a.unfelt == b.unfelt && (a.next, a.seen) == (b.next, b.seen));
+        }
         assert!(s2.soc.p(tin[1]).put() && s2.soc.whereabouts(tin[1]) == s2.soc.whereabouts(4000) && s2.soc.p(tin[0]).droid.as_ref().is_some_and(|d| d.lacks().count() >= 2));
         assert_eq!(store.get(3 * 32 + 5, 70, -4 * 32 + 6), Some(crate::world::block::st(OAK, 3)));
         {
@@ -939,6 +955,8 @@ mod tests {
         let st = Stage::new(crate::life::society::Society::new(new.land.clone(), clock, people, lots, 5), Arc::default());
         let mut c = copy(&st, "Oakacre", false);
         c.books.droids = false;
+        // (and before there was anybody in a window with a ticket on)
+        c.books.works = Default::default();
         let mut k = Keeper::new(&dir);
         k.write(&c).expect("written");
         let mut again = [0, 1].map(|_| Keeper::new(&dir).open(st.soc.land.clone(), Arc::default()).expect("an old world opens"));
@@ -946,6 +964,8 @@ mod tests {
         assert!(all(&again[0].soc).len() > 150 && again[0].soc.people[n..].iter().all(|p| p.made() && p.alive()));
         assert_eq!(all(&again[0].soc), all(&again[1].soc));
         assert_eq!(all(&again[0].soc), all(&new));
+        let window = |s: &crate::life::society::Society| s.people[n..].iter().filter(|p| p.droid.as_ref().is_some_and(|d| d.price.is_some())).count();
+        assert!(window(&again[0].soc) > 8 && again[0].soc.works.stocked && window(&again[0].soc) == window(&new));
         for p in &again[0].soc.people[n..] {
             assert!(again[0].soc.towns[p.town as usize].folk.contains(&p.id) && !p.haunts.is_empty() && again[0].soc.errands[p.id as usize].is_some(), "{} does not know where it is", p.name());
         }
