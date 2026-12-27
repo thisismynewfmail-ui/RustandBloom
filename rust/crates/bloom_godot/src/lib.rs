@@ -19,6 +19,8 @@ mod lid;
 mod marks;
 mod mind;
 mod movers;
+mod palms;
+mod parts;
 mod plans;
 mod play;
 mod powers;

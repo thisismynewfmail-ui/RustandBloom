@@ -36,6 +36,7 @@ func _ready() -> void:
 		"blaze": await preload("res://scripts/studio_blaze.gd").run(self, args)
 		"reels": Reels.fill(self, args)
 		"droids": Droids.fill(self, args)
+		"parts", "icons", "lying", "held", "shelf": await preload("res://scripts/studio_parts.gd").fill(self, args)
 	for i in 6:
 		await get_tree().process_frame
 	if args.has("out"):

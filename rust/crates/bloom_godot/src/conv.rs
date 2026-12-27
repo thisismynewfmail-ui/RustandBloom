@@ -35,6 +35,11 @@ pub fn xf(m: &glam::Affine3A, scale: f32) -> Transform3D {
     )
 }
 
+/// And back: whatever only turns, moves and stretches, in the engine's own measure.
+pub fn af(t: &Transform3D) -> glam::Affine3A {
+    glam::Affine3A::from_cols(g3(t.basis.col_a()).into(), g3(t.basis.col_b()).into(), g3(t.basis.col_c()).into(), g3(t.origin).into())
+}
+
 /// Bare faces as a mesh, each moved out by `off` the way it looks: for marks on things, which need no picture on them.
 pub fn faces(q: &[([glam::Vec3; 4], glam::Vec3)], off: f32) -> Option<Gd<ArrayMesh>> {
     if q.is_empty() {
@@ -52,6 +57,13 @@ pub fn faces(q: &[([glam::Vec3; 4], glam::Vec3)], off: f32) -> Option<Gd<ArrayMe
 
 /// Append a skinned surface. Returns its index.
 pub fn add_skinned(mesh: &mut Gd<ArrayMesh>, s: &Surf) -> i32 {
+    add(mesh, s, true)
+}
+/// The same for something that does not move: it has no use for bones.
+pub fn add_still(mesh: &mut Gd<ArrayMesh>, s: &Surf) -> i32 {
+    add(mesh, s, false)
+}
+fn add(mesh: &mut Gd<ArrayMesh>, s: &Surf, bones: bool) -> i32 {
     let mut a = VarArray::new();
     a.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
     let p3 = |v: &Vec<[f32; 3]>| PackedVector3Array::from(v.iter().map(|p| Vector3::new(p[0], p[1], p[2])).collect::<Vec<_>>());
@@ -65,14 +77,16 @@ pub fn add_skinned(mesh: &mut Gd<ArrayMesh>, s: &Surf) -> i32 {
         ArrayType::COLOR.ord() as usize,
         &PackedColorArray::from(s.col.iter().map(|c| Color::from_rgba8(c[0], c[1], c[2], c[3])).collect::<Vec<_>>()).to_variant(),
     );
-    a.set(
-        ArrayType::BONES.ord() as usize,
-        &PackedInt32Array::from(s.bone.iter().flat_map(|b| b.map(|x| x as i32)).collect::<Vec<_>>()).to_variant(),
-    );
-    a.set(
-        ArrayType::WEIGHTS.ord() as usize,
-        &PackedFloat32Array::from(s.wgt.iter().flat_map(|w| *w).collect::<Vec<_>>()).to_variant(),
-    );
+    if bones {
+        a.set(
+            ArrayType::BONES.ord() as usize,
+            &PackedInt32Array::from(s.bone.iter().flat_map(|b| b.map(|x| x as i32)).collect::<Vec<_>>()).to_variant(),
+        );
+        a.set(
+            ArrayType::WEIGHTS.ord() as usize,
+            &PackedFloat32Array::from(s.wgt.iter().flat_map(|w| *w).collect::<Vec<_>>()).to_variant(),
+        );
+    }
     a.set(
         ArrayType::INDEX.ord() as usize,
         &PackedInt32Array::from(s.idx.iter().map(|i| *i as i32).collect::<Vec<_>>()).to_variant(),

@@ -222,6 +222,11 @@ impl BloomWorld {
         if let Some(p) = self.play.fist(cam, arms, right, third) {
             self.grip.palm = p;
         }
+        // and whoever is between both of them
+        let whole = self.play.body_at();
+        if let Some(c) = &mut self.cast {
+            c.palmed = self.play.palms.seen(cam, arms, whole, third);
+        }
     }
     /// How hard the chain drags at the arm, and which way: for the camera.
     #[func]

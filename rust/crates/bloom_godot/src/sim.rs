@@ -3,9 +3,13 @@
 //! The screen never waits for it: each step leaves a snapshot behind, and anything the
 //! player does is handed over between steps.
 
+use bloom_core::anim::servo::Make;
 use bloom_core::body::build::PersonLook;
+use bloom_core::droid::code::Cast as Boards;
+use bloom_core::droid::{Berth, Lump};
 use bloom_core::life::beast::Shape;
 use bloom_core::life::drive::{Shape as Vehicle, Vid};
+use bloom_core::life::item::seat_of;
 use bloom_core::life::leash::Tether;
 use bloom_core::life::person::Id;
 use bloom_core::life::stage::{Event, Puppet, Stage, You};
@@ -31,6 +35,11 @@ pub struct Out {
     pub tethers: Vec<Tether>,
     /// who is in the canister, in order
     pub kept: Vec<Id>,
+    /// and what those of them are put together out of, who were put together
+    pub makes: FxHashMap<Id, Make>,
+    /// whoever is between somebody's hands, and whose; and which pieces of somebody anybody has in theirs, left and right
+    pub borne: FxHashMap<Id, Id>,
+    pub bears: FxHashMap<Id, [Option<Lump>; 2]>,
     /// vehicles that have moved or changed since they were last fetched, and all that are there
     pub wheels: FxHashMap<Vid, Vehicle>,
     pub yard: Vec<Vid>,
@@ -142,12 +151,22 @@ impl Sim {
                 looks.push((*id, key, st.soc.p_mut(*id).look(&clock)));
             }
         }
-        if sent.len() > v.len() + 40 {
-            let here: rustc_hash::FxHashSet<Id> = v.iter().map(|p| p.id).collect();
-            sent.retain(|k, _| here.contains(k) || kept.contains(k));
-        } else {
-            sent.retain(|k, _| st.at.contains_key(k) || kept.contains(k));
-        }
+        // (whoever is not among those who are shown has lost their doll by the next frame, wherever else they may be: in a bag, say. They
+        // are to have another when they come out of it)
+        let here: rustc_hash::FxHashSet<Id> = v.iter().map(|p| p.id).collect();
+        sent.retain(|k, _| here.contains(k) || kept.contains(k));
+        let made = |id: &Id| st.soc.p(*id).droid.as_deref().map(|d| (d, &st.soc.p(*id).genome));
+        let makes = kept.iter().filter_map(|id| { let (d, g) = made(id)?; Some((*id, Make::of(d, &Boards::of(g)))) }).collect();
+        let borne = v.iter().filter(|p| p.make.is_some()).filter_map(|p| if let Berth::Held(by) = made(&p.id)?.0.berth { Some((p.id, by)) } else { None }).collect();
+        // which arm it is that somebody has under their own: the first of the kind that is in their bag
+        let bears = v
+            .iter()
+            .filter(|p| p.hold.iter().any(|h| seat_of(*h).is_some()))
+            .map(|p| {
+                let bag = &st.soc.p(p.id).bag;
+                (p.id, p.hold.map(|h| seat_of(h).and_then(|_| bag.iter().find(|s| s.id == h && !s.locked())).and_then(|s| s.lump.as_deref().copied())))
+            })
+            .collect();
         let near = st.soc.fleet.near.clone();
         let mut wheels = vec![];
         let mut yard = Vec::with_capacity(near.len());
@@ -175,7 +194,7 @@ impl Sim {
         o.looks.extend(looks);
         o.clock = Some(clock);
         o.tethers = st.tethers();
-        o.kept = kept;
+        (o.kept, o.makes, o.borne, o.bears) = (kept, makes, borne, bears);
         o.ms += (ms - o.ms) * 0.05;
     }
 }

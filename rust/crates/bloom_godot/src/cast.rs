@@ -5,15 +5,18 @@
 
 use crate::conv;
 use crate::arms::Arm;
+use crate::parts::Bit;
 use crate::rig::NpcRig;
 use crate::terrain::BloomTerrain;
 use bloom_core::anim::clip::Act;
 use bloom_core::anim::links::Round;
 use bloom_core::anim::reel::{Reel, Woe};
-use bloom_core::anim::{wield, Animator, Drive, Stance};
+use bloom_core::anim::servo::Make;
+use bloom_core::anim::{laid, wield, Animator, Drive, Stance};
 use bloom_core::body::build::{self, PersonLook, PersonMesh};
 use bloom_core::body::drape::{COLS, ROWS};
 use bloom_core::body::skeleton::B;
+use bloom_core::droid::{Gear, Lump, Seat};
 use bloom_core::life::item::{self, What};
 use bloom_core::life::live::{wrap, yaw_of, SWIVEL};
 use bloom_core::life::person::{Id, PLAYER};
@@ -22,7 +25,7 @@ use bloom_core::life::space;
 use bloom_core::life::stage::Puppet;
 use bloom_core::world::chunk::{Reader, Store};
 use bloom_core::world::lit::{Air, Lit};
-use bloom_core::world::things;
+use bloom_core::world::{parts, things};
 use crossbeam_channel::{unbounded, Receiver, Sender};
 use glam::{Affine3A, Quat, Vec3};
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
@@ -50,12 +53,38 @@ struct Doll {
     stale: f32,
     owed: f32,
     beat: u32,
+    /// frames since they came into the picture; and are they kept out of it just now, for they are drawn somewhere else?
+    age: u32,
+    hidden: bool,
     pub pos: Vec3,
     yaw: f32,
     vel: Vec3,
+    /// from their own space to the world, metres: where they stand; or, of whoever is only a head, where the way that lies puts the
+    /// rest of them (`anim::laid`)
+    node: Affine3A,
+    /// pieces of somebody in their hands
+    bits: [Bit; 2],
+    /// where they last left a rut, of whoever goes about on something that turns, or on their belly
+    rut: Option<Vec3>,
     collar: Option<Gd<MeshInstance3D>>,
     /// swelling out of a capsule: seconds since
     born: Option<f32>,
+}
+impl Doll {
+    fn new(rig: Gd<NpcRig>, key: u64, p: Puppet, at: f64) -> Doll {
+        let node = Affine3A::from_rotation_translation(Quat::from_rotation_y(p.yaw), p.pos);
+        // (spread, so that not everybody is due in the same frame)
+        let beat = p.id % 16;
+        Doll { rig, key, was: p.clone(), at, hands: Default::default(), arm: Default::default(), slung: Default::default(), lit: Lit::default(), stale: 0.0, owed: 0.0, beat, age: 0, hidden: false, pos: p.pos, yaw: p.yaw, vel: Vec3::ZERO, node, bits: Default::default(), rut: None, collar: None, born: None, now: p }
+    }
+    /// Is this only a head, or a head on a trunk, that lies as it was put?
+    fn lies(&self) -> bool {
+        self.now.lie.is_some()
+    }
+    /// How large their head is: across, from the end of the neck to the crown, and front to back, metres.
+    fn skull(&self) -> Option<Vec3> {
+        self.rig.bind().anim.as_ref().map(|a| laid::size(&a.shape))
+    }
 }
 
 /// Where people in capsules are kept: far under the ground, one above another.
@@ -108,7 +137,7 @@ impl Held {
 
 /// How a hand closes on an item: 0 empty, 1 one-handed, 2 both.
 pub fn grip_of(i: u16) -> u8 {
-    if i == 0 { 0 } else if matches!(item::def(i).kind, What::Weapon(a) if a.two) { 2 } else { 1 }
+    if i == 0 { 0 } else if matches!(item::def(i).kind, What::Weapon(a) if a.two) || matches!(item::seat_of(i), Some(Seat::Head | Seat::Torso)) { 2 } else { 1 }
 }
 
 /// How far up the neck a collar rides, in neck-widths from where it leaves the shoulders.
@@ -155,6 +184,15 @@ pub struct Cast {
     pub kept: Vec<Id>,
     /// where the capsule is: the player's hand
     pub palm: Vec3,
+    /// whoever is between somebody's hands, and whose; and which pieces of somebody people have in theirs, left and right
+    pub borne: FxHashMap<Id, Id>,
+    pub bears: FxHashMap<Id, [Option<Lump>; 2]>,
+    /// what those in the canister are put together out of, who were put together
+    pub makes: FxHashMap<Id, Make>,
+    /// whom the player has between their own hands, and where they are seen to be: they are drawn with the arms (`palms.rs`)
+    pub palmed: Option<(Id, Affine3A)>,
+    /// where something has rolled or been dragged since last asked: from, to, and how broad
+    pub ruts: Vec<(Vec3, Vec3, f32)>,
     /// who wears iron, and what it looks like round a neck of each thickness
     pub shackled: Vec<Id>,
     hoops: FxHashMap<u32, Gd<godot::classes::ArrayMesh>>,
@@ -175,7 +213,7 @@ impl Cast {
                 }
             });
         }
-        Cast { scene: None, sitter: 0, frozen: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, shackled: vec![], hoops: Default::default() }
+        Cast { scene: None, sitter: 0, frozen: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), makes: Default::default(), palmed: None, ruts: vec![], shackled: vec![], hoops: Default::default() }
     }
 
     /// The ring at the front of somebody's collar, wherever their neck has got to and however
@@ -183,15 +221,16 @@ impl Cast {
     pub fn ring(&self, id: Id) -> Option<Vec3> {
         let d = self.dolls.get(&id)?;
         let rig = d.rig.bind();
-        let a = rig.anim.as_ref()?;
+        // (without shoulders under it a collar comes off over the end of the neck)
+        let a = rig.anim.as_ref().filter(|a| a.has_trunk())?;
         let r = a.shape.neck_r;
-        Some(d.pos + Quat::from_rotation_y(d.yaw) * a.below_chin(Vec3::Y * NECK * r + things::collar_ring(r)) / 32.0)
+        Some(d.node.transform_point3(a.below_chin(Vec3::Y * NECK * r + things::collar_ring(r)) / 32.0))
     }
     /// The solid parts of a body, for a chain to lie against.
     pub fn limbs(&self, id: Id) -> Vec<Round> {
         let Some(d) = self.dolls.get(&id) else { return vec![] };
         let rig = d.rig.bind();
-        rig.anim.as_ref().map_or_else(Vec::new, |a| rounds(a, d.pos, d.yaw, d.vel))
+        rig.anim.as_ref().map_or_else(Vec::new, |a| rounds_at(a, &d.node, d.vel))
     }
     /// Everybody on whom something has been done that has not passed off yet, and where they are.
     pub fn troubled(&self) -> impl Iterator<Item = (Id, Vec3, Woe)> + '_ {
@@ -201,17 +240,17 @@ impl Cast {
     pub fn bone(&self, id: Id, b: B) -> Option<Affine3A> {
         let d = self.dolls.get(&id)?;
         let rig = d.rig.bind();
-        rig.anim.as_ref().map(|a| bone(a, b, d.pos, d.yaw))
+        rig.anim.as_ref().map(|a| bone_at(a, b, &d.node))
     }
     pub fn bone_near(&self, id: Id, at: Vec3) -> Option<(B, Affine3A, Vec3)> {
         let d = self.dolls.get(&id)?;
         let rig = d.rig.bind();
-        rig.anim.as_ref().map(|a| nearest_bone(a, d.pos, d.yaw, at))
+        rig.anim.as_ref().map(|a| nearest_bone_at(a, &d.node, at))
     }
     /// The weapon in somebody's hands, from its own texels to the world.
     pub fn weapon_at(&self, id: Id) -> Option<(bloom_arms::Piece, Affine3A)> {
         let d = self.dolls.get(&id)?;
-        Some((d.arm.piece()?, Affine3A::from_rotation_translation(Quat::from_rotation_y(d.yaw), d.pos) * d.arm.at))
+        Some((d.arm.piece()?, d.node * d.arm.at))
     }
     /// Boxes round whatever solid furniture stands in a space.
     pub fn furniture(&self, store: &Arc<Store>, lo: Vec3, hi: Vec3) -> Vec<[f32; 6]> {
@@ -235,22 +274,87 @@ impl Cast {
     pub fn order(&self, id: Id, key: u64, look: PersonLook) {
         let _ = self.jobs.send((id, key, Box::new(look)));
     }
+    /// Where somebody stands, and how tall they are; of whoever lies about, the lowest of them, and how high that is.
     pub fn at(&self, id: Id) -> Option<(Vec3, f32)> {
-        self.dolls.get(&id).map(|d| (d.pos, d.now.tall))
+        let d = self.dolls.get(&id)?;
+        if d.lies() {
+            let (m, high) = (self.skull_at(id)?, d.skull()?.max_element());
+            return Some((m - Vec3::Y * high * 0.5, high));
+        }
+        Some((d.pos, d.now.tall))
     }
     /// The head itself, wherever the body has taken it: its middle, and which way is up.
     pub fn head(&self, id: Id) -> Option<Transform3D> {
         let d = self.dolls.get(&id)?;
         let rig = d.rig.bind();
         let a = rig.anim.as_ref()?;
-        let local = conv::xf(&a.frames.0[B::Head.i()], 1.0 / 32.0);
-        Some(Transform3D::new(Basis::from_axis_angle(Vector3::UP, d.yaw), conv::v3(d.pos)) * local)
+        Some(conv::xf(&d.node, 1.0) * conv::xf(&a.frames.0[B::Head.i()], 1.0 / 32.0))
+    }
+    /// The middle of somebody's face, however large a head they have and whichever way it lies.
+    pub fn face(&self, id: Id) -> Option<Vec3> {
+        let (d, t) = (self.dolls.get(&id)?, self.head(id)?);
+        let high = d.rig.bind().anim.as_ref()?.shape.head_h / 32.0;
+        // (0.18 of a metre up in a head of the usual size)
+        Some(conv::g3(t.origin + t.basis.col_b() * high * 0.457))
+    }
+    /// Where words over their head go: along their own neck while they stand on their feet, and straight up over whoever lies there.
+    pub fn crown(&self, id: Id) -> Option<Vec3> {
+        let d = self.dolls.get(&id)?;
+        if d.lies() {
+            return Some(self.skull_at(id)? + Vec3::Y * (d.skull()?.max_element() * 0.5 + 0.12));
+        }
+        let t = self.head(id)?;
+        let high = d.rig.bind().anim.as_ref()?.shape.head_h / 32.0;
+        Some(conv::g3(t.origin + t.basis.col_b() * (high + 0.066)))
+    }
+    /// The middle of the skull.
+    fn skull_at(&self, id: Id) -> Option<Vec3> {
+        let (d, t) = (self.dolls.get(&id)?, self.head(id)?);
+        let high = d.rig.bind().anim.as_ref()?.shape.head_h / 32.0;
+        Some(conv::g3(t.origin + t.basis.col_b() * high * 0.5))
+    }
+    /// The eight corners of whoever is only a head, the way it lies; of anybody else nothing.
+    pub fn corners(&self, id: Id) -> Option<[Vec3; 8]> {
+        let d = self.dolls.get(&id).filter(|d| d.lies() && d.now.make.is_some_and(|m| m.only_head()))?;
+        Some(laid::corners(d.skull()? * 1.12, &d.now.lie?))
+    }
+    /// The room somebody takes up who was put together, arms, treads and all: a labour robot is a good deal broader than whatever a blow
+    /// has to miss, and a sweeper is lower. Nothing of whoever is made as people are.
+    pub fn extent(&self, id: Id) -> Option<(Vec3, Vec3)> {
+        let d = self.dolls.get(&id)?;
+        d.now.make.as_ref()?;
+        let rig = d.rig.bind();
+        let a = rig.anim.as_ref()?;
+        let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+        for r in rounds_at(a, &d.node, Vec3::ZERO).into_iter().filter(|r| r.r > 0.0) {
+            for p in [r.a, r.b] {
+                (lo, hi) = (lo.min(p - r.r), hi.max(p + r.r));
+            }
+        }
+        (lo.x < hi.x).then(|| (Vec3::new(lo.x, lo.y.min(d.pos.y), lo.z), hi))
     }
     pub fn yaw(&self, id: Id) -> Option<f32> {
         self.dolls.get(&id).map(|d| d.yaw)
     }
     pub fn near(&self, at: Vec3, r: f32) -> impl Iterator<Item = (Vec3, Id)> + '_ {
         self.dolls.iter().filter(move |(_, d)| (d.pos.x - at.x).hypot(d.pos.z - at.z) < r).map(|(i, d)| (d.pos, *i))
+    }
+    /// Everybody one could bump into here, and how close one can come to each before one does. (Nobody stumbles over a head on a shelf,
+    /// and a loader takes up more of the pavement than a clerk.)
+    pub fn in_the_way(&self, at: Vec3) -> impl Iterator<Item = (Vec3, f32)> + '_ {
+        const ME: f32 = 0.26;
+        self.dolls.values().filter(|d| !d.lies()).filter_map(move |d| {
+            let r = ME + d.now.make.map_or(0.26, |m| (0.20 * (m.parts.iter().flatten().map(|p| p.kilos).sum::<f32>() / 70.0).cbrt()).clamp(0.12, 0.46) + 0.05);
+            ((d.pos.x - at.x).hypot(d.pos.z - at.z) < r).then_some((d.pos, r))
+        })
+    }
+    /// The same for a chain that swings: whoever stands near by, as a pillar as high as their shoulders.
+    pub fn pillars(&self, at: Vec3, r: f32, but: Id) -> Vec<Round> {
+        self.dolls.iter().filter(|(i, d)| **i != but && !d.lies() && (d.pos.x - at.x).hypot(d.pos.z - at.z) < r).map(|(_, d)| Round { a: d.pos + Vec3::Y * 0.1, b: d.pos + Vec3::Y * (d.now.tall * 0.74).max(0.2), r: 0.17 * (d.now.tall / 1.7).clamp(0.6, 1.8), vel: Vec3::ZERO }).collect()
+    }
+    /// Whoever is in the player's hands: their doll, for `palms.rs` to move and to look like.
+    pub fn doll_in_hand(&mut self, id: Id) -> Option<(&mut Gd<NpcRig>, &Puppet, u64)> {
+        self.dolls.get_mut(&id).map(|d| (&mut d.rig, &d.now, d.key))
     }
     /// Which weapon somebody has in their hands, as far as anybody can see.
     pub fn weapon_of(&self, id: Id) -> Option<bloom_arms::Piece> {
@@ -260,15 +364,13 @@ impl Cast {
     pub fn muzzle(&self, id: Id) -> Option<(Vec3, Vec3, Vec3)> {
         let d = self.dolls.get(&id)?;
         d.arm.piece()?;
-        let q = Quat::from_rotation_y(d.yaw);
-        Some((d.pos + q * d.arm.muzzle, q * d.arm.way, d.pos + q * d.arm.eject))
+        Some((d.node.transform_point3(d.arm.muzzle), d.node.transform_vector3(d.arm.way), d.node.transform_point3(d.arm.eject)))
     }
     /// The pairs of points between which sparks jump, on whatever hums in somebody's hands, and how loudly it hums.
     pub fn sparks(&self) -> impl Iterator<Item = (Id, Vec3, Vec3, f32)> + '_ {
         self.dolls.iter().filter(|(_, d)| !d.arm.prongs.is_empty()).filter_map(|(id, d)| {
             let c = d.now.arm.filter(|g| g.load > 0 && g.charge > 0.05)?.charge;
-            let q = Quat::from_rotation_y(d.yaw);
-            Some(d.arm.prongs.iter().map(move |p| (*id, d.pos + q * p[0], d.pos + q * p[1], c)))
+            Some(d.arm.prongs.iter().map(move |p| (*id, d.node.transform_point3(p[0]), d.node.transform_point3(p[1]), c)))
         }).flatten()
     }
     pub fn strike(&mut self, id: Id, part: bloom_core::life::med::Part, dir: Vec3, force: f32, how: item::How) {
@@ -279,7 +381,9 @@ impl Cast {
                 let local = Quat::from_rotation_y(-yaw) * dir;
                 // (current does not push)
                 a.hit(part.bone(), local, (14.0 * force + 5.0) * if how == item::How::Shock { 0.4 } else { 1.0 });
-                if force > 0.12 || matches!(how, item::How::Shock | item::How::Whip | item::How::Acid | item::How::Fire) {
+                // (nobody who was put together presses a hand to where it hurts: there is nothing there that would run out)
+                if d.now.make.is_some() {
+                } else if force > 0.12 || matches!(how, item::How::Shock | item::How::Whip | item::How::Acid | item::How::Fire) {
                     a.clutch(part.bone(), local.z > 0.0, 2.0 + force * 6.0);
                 }
             }
@@ -316,7 +420,7 @@ impl Cast {
         for p in &v {
             if let Some(mut d) = self.inside.remove(&p.id) {
                 (d.was, d.now, d.pos, d.yaw) = (p.clone(), p.clone(), p.pos, p.yaw);
-                d.at = self.clock;
+                (d.at, d.age, d.rut) = (self.clock, 0, None);
                 d.born = Some(0.0);
                 d.rig.set_rotation(Vector3::new(0.0, p.yaw, 0.0));
                 d.rig.set_visible(true);
@@ -333,6 +437,7 @@ impl Cast {
             }
             stay
         });
+        self.palmed = self.palmed.filter(|p| here.contains(&p.0));
         let kept = &self.kept;
         self.ready.retain(|id, _| here.contains(id) || kept.contains(id));
         self.inside.retain(|id, d| {
@@ -359,17 +464,21 @@ impl Cast {
             parent.add_child(&rig);
             let tall = mesh.shape.h / 32.0;
             rig.bind_mut().wear(*mesh, *look);
-            let p = Puppet { id, tall, ..Default::default() };
-            self.inside.insert(id, Doll { rig, key, was: p.clone(), at: self.clock, hands: Default::default(), arm: Default::default(), slung: Default::default(), lit: Lit::default(), stale: 0.0, owed: 0.0, beat: 0, pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, collar: None, born: None, now: p });
+            let p = Puppet { id, tall, make: self.makes.get(&id).copied(), ..Default::default() };
+            self.inside.insert(id, Doll::new(rig, key, p, self.clock));
         }
         for (k, id) in self.kept.iter().enumerate() {
             let Some(d) = self.inside.get_mut(id) else { continue };
             let t = self.clock as f32 * 0.7 + (*id % 97) as f32;
             let at = SHELF + Vec3::new(0.0, -(k as f32) * SHELF_GAP, 0.0);
-            let pos = at + Vec3::new((t * 0.6).sin() * 0.05, 0.10 * t.sin() - d.now.tall * 0.5, 0.0);
+            // (a capsule is as long as people are. Whoever is larger is made smaller in there, like everybody, only more so)
+            let small = (1.86 / d.now.tall.max(0.2)).min(1.0);
+            let pos = at + Vec3::new((t * 0.6).sin() * 0.05, 0.10 * t.sin() - d.now.tall * small * 0.5, 0.0);
             for h in &mut d.hands {
                 h.clear();
             }
+            d.bits.iter_mut().for_each(|b| b.clear());
+            let make = d.now.make.or_else(|| self.makes.get(id).copied()).map(|m| Make { held: true, turn: None, ..m });
             let arrived = (d.pos - pos).length() > 3.0;
             d.pos = pos;
             let mut rig = d.rig.bind_mut();
@@ -379,8 +488,9 @@ impl Cast {
                     a.teleport();
                 }
                 let ground = |_: f32, _: f32, _: f32| (pos.y, Vec3::Y);
+                // (there is no treading water for whoever would go to the bottom of it: they stand in there, and look out)
                 a.update(dt, &Drive {
-                    pos, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Swim, act: Act::None, rate: 0.55, tgt: None, gaze: None, mood: d.now.mood, signs: d.now.signs, talk: 0.0, hurt: [0.0; 6], shock: 0.0, seat: 0.0, wind: Vec3::ZERO, hold: [0; 2], arm: None, view: None, reel: None, woe: Default::default(), make: None, ground: &ground,
+                    pos, yaw: 0.0, vel: Vec3::ZERO, stance: if make.is_some() { Stance::Stand } else { Stance::Swim }, act: Act::None, rate: 0.55, tgt: None, gaze: None, mood: d.now.mood, signs: d.now.signs, talk: 0.0, hurt: [0.0; 6], shock: 0.0, seat: 0.0, wind: Vec3::ZERO, hold: [0; 2], arm: None, view: None, reel: None, woe: Default::default(), make: make.as_ref(), ground: &ground,
                 });
             }
             rig.light(Vector4::new(0.92, 0.97, 0.98, 0.0));
@@ -389,9 +499,9 @@ impl Cast {
             rig.cast_shadow(ShadowCastingSetting::OFF);
             drop(rig);
             d.rig.set_visible(true);
-            d.rig.set_scale(Vector3::ONE);
             d.rig.set_position(conv::v3(pos));
             d.rig.set_rotation(Vector3::new(0.10 * (t * 0.9).sin(), (t * 0.45).sin() * 0.9 + std::f32::consts::PI, 0.16 * (t * 0.7).cos()));
+            d.rig.set_scale(Vector3::ONE * small);
         }
     }
 
@@ -402,7 +512,12 @@ impl Cast {
                 self.mine = Some((look, mesh));
                 continue;
             }
-            self.ready.insert(id, (key, look, mesh));
+            // (two tailors do not always finish in the order in which they began. What somebody looked like before their arm came off
+            // is of no use any more to anybody who has seen them since)
+            let stale = self.latest.iter().find(|p| p.id == id).is_some_and(|p| p.key != key) && (self.dolls.contains_key(&id) || self.ready.contains_key(&id));
+            if !stale {
+                self.ready.insert(id, (key, look, mesh));
+            }
         }
         // dress two at most in one frame, nearest first
         let c = conv::g3(cam);
@@ -421,7 +536,7 @@ impl Cast {
                     rig.bind_mut().dress_defaults();
                     parent.add_child(&rig);
                     rig.bind_mut().wear(*mesh, *look);
-                    self.dolls.insert(id, Doll { rig, key, was: p.clone(), at: self.clock, hands: Default::default(), arm: Default::default(), slung: Default::default(), lit: Lit::default(), stale: 0.0, owed: 0.0, beat: id % 5, pos: p.pos, yaw: p.yaw, vel: Vec3::ZERO, collar: None, born: None, now: p });
+                    self.dolls.insert(id, Doll::new(rig, key, p, self.clock));
                 }
             }
         }
@@ -460,7 +575,23 @@ impl Cast {
             self.going.push((d, t));
         }
         let shackled = std::mem::take(&mut self.shackled);
-        for (id, d) in &mut self.dolls {
+        // (whoever is in somebody's hands comes after whoever has the hands)
+        let mut order: Vec<Id> = self.dolls.keys().copied().collect();
+        order.sort_unstable_by_key(|id| self.borne.contains_key(id));
+        // faces are painted on this thread: those close by at once, and as many of the others as there is time for
+        let mut paints = 6;
+        for id in &order {
+            if self.palmed.is_some_and(|p| p.0 == *id) {
+                self.show_palmed(*id);
+                continue;
+            }
+            let cradle = self.borne.get(id).and_then(|by| self.cradle(*by, *id));
+            let burden = self.bears.get(id).copied().unwrap_or_default();
+            let carries = self.borne.values().any(|by| by == id) || burden.iter().flatten().any(parts::both_hands);
+            let Some(d) = self.dolls.get_mut(id) else { continue };
+            if std::mem::take(&mut d.hidden) {
+                d.rig.set_visible(true);
+            }
             if let Some(t) = &mut d.born {
                 *t += dt;
                 // out like a cork, and past the mark, and back
@@ -481,6 +612,10 @@ impl Cast {
             let mut pos = d.was.pos.lerp(d.now.pos, k);
             let turn = wrap(d.now.yaw - d.was.yaw);
             let mut yaw = d.was.yaw + turn * k.min(1.0);
+            // whoever is nothing but a head, or a head on a trunk, is where that head is, and lies the way it lies
+            let lie = cradle.or_else(|| match (&d.was.lie, &d.now.lie) { (Some(a), Some(b)) => Some(laid::between(a, b, k)), (None, b) => *b, _ => None });
+            // (on a shelf, in a lamp, in the gutter: nothing about it changes but its face)
+            let still = lie.is_some() && cradle.is_none() && d.was.lie == d.now.lie;
             let mut part = None;
             if let Some(s) = star {
                 // turn to whoever is speaking and give them one's whole attention
@@ -489,6 +624,8 @@ impl Cast {
                 yaw = d.yaw;
                 let ease = 1.0 - (-dt * 5.0).exp();
                 match p.stance {
+                    // (a head turns nowhere by itself: it has its eyes)
+                    _ if lie.is_some() => {}
                     Stance::Stand | Stance::Crouch | Stance::Floor | Stance::Kneel => yaw = d.yaw + wrap(yaw_of(c - pos) - d.yaw) * ease,
                     // as far round on the chair as the chair allows, and the neck does the rest
                     Stance::Sit => {
@@ -513,24 +650,49 @@ impl Cast {
             if let Some(p) = &perch {
                 (pos, yaw) = (p.pos, p.yaw);
             }
+            let hang = |rig: &NpcRig| lie.as_ref().and_then(|l| rig.anim.as_ref().map(|a| laid::node(a, l, yaw)));
+            let node = match (&perch, hang(&d.rig.bind())) {
+                (Some(p), _) => conv::af(&p.node),
+                (_, Some(n)) => n,
+                _ => Affine3A::from_rotation_translation(Quat::from_rotation_y(yaw), pos),
+            };
+            if lie.is_some() {
+                pos = node.translation.into();
+            }
             d.vel = d.vel.lerp((pos - d.pos) / dt.max(1e-3), 0.3).clamp_length_max(8.0);
             d.pos = pos;
             d.yaw = yaw;
             d.owed += dt;
-            d.beat += 1;
+            (d.beat, d.age) = (d.beat.wrapping_add(1), d.age.saturating_add(1));
             let to = pos - c;
-            let dist = to.length();
+            // (whatever is larger than people are is as far off as it looks)
+            let dist = to.length() / (d.now.tall / 1.7).max(1.0);
             let behind = dist > 5.0 && to.dot(eye) < 0.0;
-            let every = if *id == self.sitter { 1 } else if behind { 5 } else if dist < 15.0 { 1 } else if dist < 34.0 { 2 } else if dist < 60.0 { 3 } else { 5 };
+            let talks = part.as_ref().unwrap_or(&d.now).talk > 0.0;
+            let every = if *id == self.sitter || star.is_some() {
+                1
+            } else if still {
+                // there may be a hundred of them on the shelves of one yard: they go on looking about them, and the further off the less
+                // smoothly
+                let e = if behind { 24 } else if dist < 3.0 { 1 } else if dist < 7.0 { 3 } else if dist < 14.0 { 6 } else if dist < 30.0 { 12 } else { 24 };
+                if talks { e.min(if behind { 12 } else { 3 }) } else { e }
+            } else if behind { 5 } else if dist < 15.0 { 1 } else if dist < 34.0 { 2 } else if dist < 60.0 { 3 } else { 5 };
             // the body follows every frame even when the joints do not
-            match &perch {
-                Some(p) => d.rig.set_transform(p.node),
-                None => {
-                    d.rig.set_position(conv::v3(pos));
-                    d.rig.set_rotation(Vector3::new(0.0, yaw, 0.0));
+            let moved = d.node != node;
+            d.node = node;
+            if moved || d.age < 8 {
+                match &perch {
+                    Some(p) => d.rig.set_transform(p.node),
+                    // (whoever is just coming out of a capsule is swelling, and has a size of their own: a whole transform would undo it)
+                    None if lie.is_none() => {
+                        d.rig.set_position(conv::v3(pos));
+                        d.rig.set_rotation(Vector3::new(0.0, yaw, 0.0));
+                    }
+                    None => d.rig.set_transform(conv::xf(&node, 1.0)),
                 }
             }
-            if d.beat % every != 0 {
+            // (whoever has only just come into the picture is posed at once, however far off, or they would stand there as they were cast)
+            if d.beat % every != 0 && d.age > 3 {
                 continue;
             }
             let p = part.as_ref().unwrap_or(&d.now);
@@ -538,6 +700,11 @@ impl Cast {
             let cell = std::cell::RefCell::new(&mut r);
             let within = perch.as_ref().filter(|p| p.stance == Stance::Sit).map(|p| p.floor());
             let ground = |x: f32, z: f32, y: f32| within.unwrap_or_else(|| space::footing(&mut cell.borrow_mut(), x, y, z));
+            let make = p.make.map(|m| lie.as_ref().map_or(m, |l| laid::told(&m, l)));
+            // (whoever lies askew, trunk and all, does not know that they do: `laid::askew`)
+            let (gaze, wind) = if lie.is_some() && make.is_some_and(|m| !m.only_head()) { laid::askew(&d.node, pos, yaw, p.gaze, self.wind) } else { (p.gaze, self.wind) };
+            // whoever has somebody between their hands, or a body, holds it so that it does not fall; whatever else they are about
+            let act = if carries && p.act == Act::None { Act::Behold } else { p.act };
             let mut rig = d.rig.bind_mut();
             let mut fell = None;
             if let Some(a) = &mut rig.anim {
@@ -547,23 +714,23 @@ impl Cast {
                         pos, yaw,
                         vel: p.vel,
                         stance: match &perch { Some(q) if p.stance != Stance::Down => q.stance, _ => p.stance },
-                        act: if perch.is_some() { Act::None } else { p.act },
+                        act: if perch.is_some() { Act::None } else { act },
                         rate: p.rate,
-                        tgt: p.tgt,
-                        gaze: Some(p.gaze),
+                        tgt: p.tgt.filter(|_| act == p.act),
+                        gaze: Some(gaze),
                         mood: p.mood,
                         signs: p.signs,
                         talk: p.talk,
                         hurt: p.hurt,
                         shock: p.shock,
                         seat: p.seat,
-                        wind: self.wind,
-                        hold: if p.arm.is_some() { [0; 2] } else { p.hold.map(grip_of) },
+                        wind,
+                        hold: if p.arm.is_some() || carries { [0; 2] } else { p.hold.map(grip_of) },
                         arm: p.arm.as_ref().filter(|_| perch.is_none()),
                         view: None,
                         reel: p.reel,
                         woe: p.woe,
-                        make: p.make.as_ref(),
+                        make: make.as_ref(),
                         ground: &ground,
                     },
                 );
@@ -577,13 +744,46 @@ impl Cast {
                 if let Some(a) = rig.anim.as_ref() {
                     // whichever foot is the lower has just come down (unless it was a hand, or there is only one)
                     let feet = [-1.0f32, 1.0].map(|s| a.frames.pos(B::leg(s)[2]));
-                    let f = a.put_down().unwrap_or(if feet[0].y < feet[1].y { feet[0] } else { feet[1] });
-                    self.prints.push((pos + Quat::from_rotation_y(yaw) * f / 32.0, yaw, 0.115 * (p.tall / 1.7)));
+                    let left = feet[0].y < feet[1].y;
+                    let f = a.put_down().unwrap_or(if left { feet[0] } else { feet[1] });
+                    // (a foot of theirs is as broad as whoever drew it made it)
+                    let wide = if p.make.is_some() { (a.shape.leg_at(if left { -1.0 } else { 1.0 }).foot_w / 32.0 * 0.86).clamp(0.05, 0.34) } else { 0.115 * (p.tall / 1.7) };
+                    self.prints.push((d.node.transform_point3(f / 32.0), yaw, wide));
                 }
             }
+            // whatever does not walk leaves a line behind it, and not a row of marks
+            if let Some(a) = rig.anim.as_ref().filter(|a| p.make.is_some() && lie.is_none() && !a.has_leg(0) && !a.has_leg(1) && dist < 30.0) {
+                let gear = p.make.map_or(Gear::None, |m| m.gear);
+                let was = *d.rut.get_or_insert(pos);
+                let far = (pos - was).length();
+                if far > 1.5 || p.vel.y.abs() > 1.0 {
+                    d.rut = Some(pos);
+                } else if far > 0.10 && gear != Gear::Hover {
+                    let side = Quat::from_rotation_y(yaw) * Vec3::X;
+                    let k = 1.0 / 32.0;
+                    let at = |s: f32| a.rest.at(B::leg(s)[1]).x * k;
+                    match gear {
+                        Gear::Tracks | Gear::Wheels => for s in [-1.0f32, 1.0] {
+                            let o = side * at(s);
+                            self.ruts.push((was + o, pos + o, if gear == Gear::Tracks { 0.13 } else { 0.05 }));
+                        },
+                        // on brushes, or on a belly
+                        _ => self.ruts.push((was, pos, (2.0 * a.shape.torso(16.0).hw * k * 0.8).clamp(0.10, 0.6))),
+                    }
+                    d.rut = Some(pos);
+                }
+            }
+            if lie.is_some() {
+                // it has leaned to somebody meanwhile, and it is the end of its neck that is to stay where it was
+                if let Some(n) = hang(&rig) {
+                    d.node = n;
+                }
+            }
+            let node = d.node;
             d.stale += step;
-            if d.beat % if dist < 12.0 { 2 } else { 6 } == 0 || d.beat < 8 || *id == self.sitter {
-                d.lit.feel(&mut cell.borrow_mut(), pos + Vec3::Y * (d.now.tall * 0.62).clamp(0.4, 1.3), std::mem::take(&mut d.stale), &self.air);
+            if d.beat % if still { every * 6 } else if dist < 12.0 { 2 } else { 6 } == 0 || d.age < 8 || *id == self.sitter {
+                let mid = if lie.is_some() { pos + Vec3::Y * 0.2 } else { pos + Vec3::Y * (d.now.tall * 0.62).clamp(0.2, 1.3) };
+                d.lit.feel(&mut cell.borrow_mut(), mid, std::mem::take(&mut d.stale), &self.air);
                 // whoever sits for the small window is seen, even at the bottom of a mine
                 let mut l = d.lit;
                 if *id == self.sitter {
@@ -596,10 +796,11 @@ impl Cast {
             let layer = if *id == self.sitter { 1 | 8 } else { 1 };
             rig.wash(crate::blaze::wash(&d.now.woe, d.now.reel.map(|r| Reel { t: r.t + (self.clock - d.at) as f32, ..r }).as_ref()));
             rig.layers(layer);
-            rig.show(dist < 26.0);
-            rig.cast_shadow(if dist < 40.0 { ShadowCastingSetting::ON } else { ShadowCastingSetting::OFF });
-            // what is round the neck
-            let iron = shackled.contains(id);
+            let close = dist < 26.0 && (dist < 4.0 || paints > 0 || star.is_some());
+            paints -= rig.show(close) as i32;
+            rig.cast_shadow(if dist < if lie.is_some() { 12.0 } else { 40.0 } { ShadowCastingSetting::ON } else { ShadowCastingSetting::OFF });
+            // what is round the neck, if there are shoulders for it to rest on
+            let iron = shackled.contains(id) && rig.anim.as_ref().is_some_and(|a| a.has_trunk());
             if iron != d.collar.is_some() {
                 if let Some(c) = d.collar.take() {
                     c.free();
@@ -617,14 +818,29 @@ impl Cast {
                 c.set_layer_mask(layer);
                 conv::lit(c, &d.lit);
             }
+            if lie.is_some() && rig.anim.as_ref().is_some_and(|a| !a.has_trunk()) {
+                // nothing but a head has nothing in its hands, nor on its back
+                drop(rig);
+                d.rig.set_transform(conv::xf(&node, 1.0));
+                d.hands.iter_mut().for_each(|h| h.clear());
+                d.bits.iter_mut().for_each(|b| b.clear());
+                d.slung.iter_mut().for_each(|a| a.clear());
+                d.arm.clear();
+                continue;
+            }
             // what is in the hands
             let grips = rig.anim.as_ref().map(|a| [a.grip(false), a.grip(true)]);
+            let there = rig.anim.as_ref().map_or([false; 2], |a| [a.has_arm(0), a.has_arm(1)]);
+            let eyes = rig.anim.as_ref().map_or(Vec3::Y * 50.0, |a| a.eye_pos());
             let shown = rig.anim.as_ref().and_then(|a| a.weapon()).filter(|_| dist < 90.0).cloned();
             let hung = [0, 1].map(|i| p.slung[i].filter(|_| dist < 45.0).and_then(|q| rig.anim.as_ref().map(|a| {
                 let (b, at) = wield::stowed(&a.shape, &a.rest, &q.frame(), false);
                 (q, Affine3A::from_scale(Vec3::splat(1.0 / 32.0)) * a.frames.0[b.i()] * at)
             })));
             drop(rig);
+            if lie.is_some() {
+                d.rig.set_transform(conv::xf(&node, 1.0));
+            }
             let mut on = d.rig.clone().upcast::<Node3D>();
             d.arm.show(&mut on, shown.as_ref(), conv::cell(&d.lit), Vector2::new(1.0, 0.0), layer, false);
             d.arm.lit(&d.lit);
@@ -633,21 +849,64 @@ impl Cast {
                 d.slung[i].lit(&d.lit);
             }
             for s in 0..2 {
-                let want = if dist < 45.0 && p.arm.is_none() { p.hold[s] } else { 0 };
+                // (and nothing hangs in the air where a hand would be, if there were one)
+                let what = p.hold[s];
+                let want = if dist < 45.0 && p.arm.is_none() && there[s] && item::seat_of(what).is_none() { what } else { 0 };
                 if let Some(g) = &grips {
                     d.hands[s].show(&mut d.rig, want as u32, &g[s], s == 1, terrain, &d.lit, Vector2::new(1.0, 0.0), layer);
+                    let l = burden[s].as_ref().filter(|_| dist < 45.0 && there[s]);
+                    d.bits[s].show(&mut on, l, &|lo, hi| held_so(l, g, s, eyes, lo, hi), Vector2::new(1.0, 0.0), layer);
+                    d.bits[s].lit(&d.lit);
                 }
             }
         }
     }
+
+    /// Where somebody's head goes that is between somebody else's hands: the way it lies there, in the world (`Animator::cradle`).
+    fn cradle(&self, by: Id, id: Id) -> Option<Affine3A> {
+        let (h, d) = (self.dolls.get(&by)?, self.dolls.get(&id)?);
+        let tall = d.rig.bind().anim.as_ref()?.shape.h;
+        let rig = h.rig.bind();
+        let at = rig.anim.as_ref()?.cradle(tall);
+        Some(h.node * Affine3A { translation: at.translation / 32.0, ..at })
+    }
+    /// Whoever is in the player's own hands is drawn with those (`palms.rs`), and here nobody sees them, but for whatever small window
+    /// they are sitting for.
+    fn show_palmed(&mut self, id: Id) {
+        let (Some((_, node)), Some(d)) = (self.palmed, self.dolls.get_mut(&id)) else { return };
+        (d.node, d.pos, d.age) = (node, node.translation.into(), 0);
+        let sits = id == self.sitter;
+        if d.hidden == sits || !d.hidden && !sits {
+            d.rig.set_visible(sits);
+        }
+        d.hidden = !sits;
+        if sits {
+            d.rig.bind_mut().layers(8);
+        }
+        d.rig.set_transform(conv::xf(&node, 1.0));
+    }
 }
 
+/// How a piece of somebody is in somebody's hands, from its own space to theirs, metres: in the one fist, or between the two of them.
+pub fn held_so(l: Option<&Lump>, g: &[Affine3A; 2], side: usize, eyes: Vec3, lo: Vec3, hi: Vec3) -> Affine3A {
+    let small = Affine3A::from_scale(Vec3::splat(1.0 / 32.0));
+    match l {
+        Some(l) if parts::both_hands(l) => small * parts::in_both(l.seat(), g[0].translation.into(), g[1].translation.into(), eyes, 32.0),
+        Some(l) => small * g[side] * parts::in_fist(l.seat(), lo, hi),
+        None => Affine3A::IDENTITY,
+    }
+}
+
+/// `rounds_at`, for whoever knows only where they stand and which way they face.
+pub fn rounds(a: &Animator, pos: Vec3, yaw: f32, vel: Vec3) -> Vec<Round> {
+    rounds_at(a, &Affine3A::from_rotation_translation(Quat::from_rotation_y(yaw), pos), vel)
+}
 /// The solid parts of a body, wherever it stands: two columns for each third of the trunk, the head, and then for the
 /// left side and the right two for an arm and two for a leg; and what hangs from the hips.
-pub fn rounds(a: &Animator, pos: Vec3, yaw: f32, vel: Vec3) -> Vec<Round> {
-    let turn = Quat::from_rotation_y(yaw);
+pub fn rounds_at(a: &Animator, node: &Affine3A, vel: Vec3) -> Vec<Round> {
+    let turn = Quat::from_mat3a(&node.matrix3);
     let s = &a.shape;
-    let at = |b: B| pos + turn * a.frames.pos(b) / 32.0;
+    let at = |b: B| node.transform_point3(a.frames.pos(b) / 32.0);
     let mut v = Vec::with_capacity(32);
     let mut add = |x: Vec3, y: Vec3, r: f32| v.push(Round { a: x, b: y, r: r / 32.0, vel });
     // a trunk is wider than it is deep: two columns side by side, as thick as they really
@@ -671,7 +930,7 @@ pub fn rounds(a: &Animator, pos: Vec3, yaw: f32, vel: Vec3) -> Vec<Round> {
         }
     }
     let head = at(B::Head);
-    let up = turn * (a.frames.rot(B::Head) * Vec3::Y);
+    let up = turn * (a.frames.rot(B::Head) * Vec3::Y) * (s.head_h / 12.6).max(0.2);
     add(head + up * 0.12, head + up * 0.26, s.head_w * 0.44);
     for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
         let thick = |q: bloom_core::body::shape::Sec| q.hw.max(q.hf).max(q.hb) + 0.7;
@@ -697,12 +956,18 @@ pub fn rounds(a: &Animator, pos: Vec3, yaw: f32, vel: Vec3) -> Vec<Round> {
 /// The bone each of the first fifteen of those goes by.
 const ROUND_BONE: [B; 15] = [B::Pelvis, B::Pelvis, B::Spine, B::Spine, B::Chest, B::Chest, B::Head, B::UArmL, B::FArmL, B::ThighL, B::ShinL, B::UArmR, B::FArmR, B::ThighR, B::ShinR];
 pub fn bone(a: &Animator, b: B, pos: Vec3, yaw: f32) -> Affine3A {
-    Affine3A::from_rotation_translation(Quat::from_rotation_y(yaw), pos) * Affine3A::from_scale(Vec3::splat(1.0 / 32.0)) * a.frames.0[b.i()]
+    bone_at(a, b, &Affine3A::from_rotation_translation(Quat::from_rotation_y(yaw), pos))
+}
+pub fn bone_at(a: &Animator, b: B, node: &Affine3A) -> Affine3A {
+    *node * Affine3A::from_scale(Vec3::splat(1.0 / 32.0)) * a.frames.0[b.i()]
 }
 /// The bone under a point of the world, where it is now, and where on the skin that point would be if it were on them.
 pub fn nearest_bone(a: &Animator, pos: Vec3, yaw: f32, at: Vec3) -> (B, Affine3A, Vec3) {
+    nearest_bone_at(a, &Affine3A::from_rotation_translation(Quat::from_rotation_y(yaw), pos), at)
+}
+pub fn nearest_bone_at(a: &Animator, node: &Affine3A, at: Vec3) -> (B, Affine3A, Vec3) {
     let mut best = (f32::MAX, B::Chest, at);
-    for (q, b) in rounds(a, pos, yaw, Vec3::ZERO).iter().zip(ROUND_BONE) {
+    for (q, b) in rounds_at(a, node, Vec3::ZERO).iter().zip(ROUND_BONE) {
         if q.r <= 0.0 {
             continue;
         }
@@ -714,7 +979,7 @@ pub fn nearest_bone(a: &Animator, pos: Vec3, yaw: f32, at: Vec3) -> (B, Affine3A
             best = (far, b, mid + off.clamp_length_max(q.r * 0.8));
         }
     }
-    (best.1, bone(a, best.1, pos, yaw), best.2)
+    (best.1, bone_at(a, best.1, node), best.2)
 }
 
 /// Fit a thing to a grip: its working end along the thumb, its front along the fingers.

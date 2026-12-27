@@ -48,6 +48,7 @@ var _outline := MeshInstance3D.new()
 var _crack := MeshInstance3D.new()
 var _crack_mat := ShaderMaterial.new()
 var _digging := false
+var _booted := false  # the button is still down that something was kicked with
 var _framed := 0  # which block the edges are drawn for,
 var _cracked := 0  # and which thing the cracks are in
 var _sick := 0.0
@@ -462,7 +463,9 @@ func _dress(dt: float) -> void:
 	var s: Vector2 = _lean if Prefs.v["sway"] else Vector2.ZERO
 	var at := Vector3(-s.x * 0.5 + cos(_stride) * 0.010 * k, -h - 0.02 + s.y * 0.5 - absf(sin(_stride)) * 0.012 * k - _land * 0.2, -0.05)
 	at = at.lerp(Vector3(0, -h + 0.015, 0.02), _raise)
-	_low_hands = lerpf(_low_hands, 1.0 if game.busy() else 0.0, 1.0 - exp(-dt * 9.0))
+	# (the hands go down when a window opens, unless it is for talking to whoever is between them)
+	var face: bool = bears() > 0 and game.busy() and game.screen.get("id") == bears() and game.screen.name == "meet"
+	_low_hands = lerpf(_low_hands, 1.0 if game.busy() and not face else 0.0, 1.0 - exp(-dt * 9.0))
 	at.y -= _low_hands * 0.55
 	hand.position = at
 	hand.rotation = Vector3(s.y * 0.9, -s.x * 0.9, -s.x * 0.6)
@@ -490,18 +493,28 @@ func _hands(dt: float) -> void:
 			game.sound("tick", 0.3)
 	var kind: String = aimed.get("kind", "none")
 	var verbs: PackedStringArray = aimed.get("verbs", PackedStringArray())
-	# a tap does the obvious thing; people get a menu of their own
+	# a tap does the obvious thing; people get a menu of their own. Whoever is between one's hands is talked to like anybody, unless the
+	# key has something to do just where one is looking
 	if Input.is_action_just_pressed("use"):
 		if kind == "person" and aimed["dist"] < 3.4:
 			game.meet(aimed["id"])
 		elif verbs.size() > 0:
 			game.outcome(world.act(0))
-	if Input.is_action_just_pressed("other") and verbs.size() > 1:
-		if kind == "person":
-			game.meet(aimed["id"])
-		else:
-			# (furniture has a third thing to it, now and then)
-			game.outcome(world.act(2 if Input.is_key_pressed(KEY_SHIFT) and verbs.size() > 2 else 1))
+		elif bears() > 0:
+			game.meet(bears())
+	if Input.is_action_just_pressed("other"):
+		if kind == "person" and aimed.get("droid", false):
+			# (whoever was put together has a page of their own, about what they are put together out of)
+			if aimed["dist"] < 3.4:
+				made_of(aimed["id"])
+		elif verbs.size() > 1:
+			if kind == "person":
+				game.meet(aimed["id"])
+			else:
+				# (furniture has a third thing to it, now and then)
+				game.outcome(world.act(2 if Input.is_key_pressed(KEY_SHIFT) and verbs.size() > 2 else 1))
+		elif bears() > 0:
+			made_of(bears())
 	var collar := _holds("NPC collar")
 	if Input.is_action_just_pressed("drop"):
 		if collar and _tied():
@@ -542,6 +555,19 @@ func _hands(dt: float) -> void:
 		return
 	_pull_t = 0.0
 	world.reel(false)
+	# whatever lies there with nobody's legs under it gets the boot, and not the fist: once, however long the button is held
+	if _booted:
+		_stop_digging()
+		if Input.is_action_pressed("attack"):
+			return
+		_booted = false
+	if aimed.get("kick", false) and Input.is_action_just_pressed("attack") and not hold.get("arm", false):
+		_stop_digging()
+		_booted = true
+		game.outcome(world.kick())
+		_land = 0.04
+		_aim_t = 0.0
+		return
 	# a weapon is a business of its own: both buttons belong to it
 	_load_t = _load_t + dt if Input.is_action_pressed("shape") else 0.0
 	var thing: bool = kind in ["block", "prop", "wheels"]
@@ -580,11 +606,16 @@ func _hands(dt: float) -> void:
 			_collar(kind)
 	else:
 		_use_t -= dt
-		# (blocks and seed go on being laid for as long as the button is held; a cup is lifted once)
-		var on: bool = not _held().get("kind", "") in ["goods", "food"]
+		# (blocks and seed go on being laid for as long as the button is held; a cup is lifted once, and so is a head, which is not put down
+		# and taken up again and put down)
+		var on: bool = not _held().get("kind", "") in ["goods", "food", "part", ""]
 		if Input.is_action_just_pressed("alt") or (on and Input.is_action_pressed("alt") and _use_t <= 0.0 and _use_t > -5.0):
-			_use_t = 0.24
-			game.outcome(world.place(yaw + _turn))
+			_use_t = 0.24 if on else -9.0
+			var d: Dictionary = world.place(yaw + _turn)
+			if d.has("up"):
+				_use_t = -9.0
+				game.sound("servo", 0.3)
+			game.outcome(d)
 			_aim_t = 0.0
 		elif Input.is_action_just_released("alt"):
 			_use_t = -9.0
@@ -662,6 +693,17 @@ func way() -> Vector3:
 
 
 # ------------------------------------------------------------- everything else one can hold
+
+## Who is between one's own hands: somebody who is nothing but a head, or a head on a trunk. Nobody, mostly.
+func bears() -> int:
+	return hold.get("bears", 0)
+
+
+## What somebody is put together out of.
+func made_of(id: int) -> void:
+	game.open("droid" if game.SCREENS.has("droid") else "person", {"id": id})
+
+
 
 ## Round a neck, or off it again: once for each press, never by holding on.
 func _collar(kind: String) -> void:

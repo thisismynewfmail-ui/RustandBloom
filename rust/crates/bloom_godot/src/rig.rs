@@ -41,13 +41,18 @@ pub struct NpcRig {
     pub inset: Vector2,
     /// for the studio: a body to be hurt, what has just been done to it, and what goes on after that
     trial: Option<Box<Trial>>,
-    /// for the studio: what an android there is put together out of
+    /// for the studio: what an android there is put together out of; how the head of one lies who has no feet (`anim::laid`); and a piece
+    /// of somebody in their hands
     make: Option<bloom_core::anim::servo::Make>,
+    lie: Option<glam::Affine3A>,
+    bit: crate::parts::Bit,
     /// for the studio: a weapon to hold, and an eye to hold it up to
     pub armed: Option<bloom_core::anim::wield::Grasp>,
     pub view: Option<bloom_core::anim::wield::View>,
     pub arm: crate::arms::Arm,
     washed: Vector4,
+    /// the bones that move anything on them: nobody need be told where the others are
+    bones: Vec<u8>,
     #[export]
     body_material: Option<Gd<ShaderMaterial>>,
     #[export]
@@ -83,31 +88,14 @@ impl NpcRig {
 
     /// The materials everyone is drawn with.
     pub fn dress_defaults(&mut self) {
-        let mut v = crate::kept::materials("person", || {
-            [0.30, 0.72]
-                .map(|relief| {
-                    let mut m = ShaderMaterial::new_gd();
-                    if let Some(s) = godot::classes::ResourceLoader::singleton().load("res://shaders/person.gdshader").and_then(|r| r.try_cast::<godot::classes::Shader>().ok()) {
-                        m.set_shader(&s);
-                    }
-                    m.set_shader_parameter("shadow_relief", &relief.to_variant());
-                    m
-                })
-                .to_vec()
-        });
+        let mut v = skins();
         let (b, a) = (v.remove(1), v.remove(0));
         self.body_material = Some(a);
         self.face_material = Some(b);
     }
 
-    /// Put on a body that was made elsewhere.
-    pub fn wear(&mut self, p: PersonMesh, look: PersonLook) {
-        let mut mesh = ArrayMesh::new_gd();
-        conv::add_skinned(&mut mesh, &p.body);
-        if !p.face.idx.is_empty() {
-            conv::add_skinned(&mut mesh, &p.face);
-        }
-
+    /// Something to hang a mesh on, and the bones that move it: made the first time, and kept.
+    fn stand(&mut self) -> (Gd<MeshInstance3D>, Rid) {
         let mut rs = RenderingServer::singleton();
         let skel = *self.skel.get_or_insert_with(|| {
             let s = rs.skeleton_create();
@@ -125,11 +113,21 @@ impl NpcRig {
             self.base_mut().add_child(&node);
             self.inst = Some(node);
         }
-        let inst = self.inst.as_mut().expect("created above");
+        (self.inst.clone().expect("created above"), skel)
+    }
+
+    /// Put on a body that was made elsewhere.
+    pub fn wear(&mut self, p: PersonMesh, look: PersonLook) {
+        let mut mesh = ArrayMesh::new_gd();
+        conv::add_skinned(&mut mesh, &p.body);
+        if !p.face.idx.is_empty() {
+            conv::add_skinned(&mut mesh, &p.face);
+        }
+
+        let (mut inst, skel) = self.stand();
         inst.set_mesh(&mesh);
-        rs.instance_attach_skeleton(inst.get_instance(), skel);
-        let h = p.shape.h / 32.0;
-        inst.set_custom_aabb(Aabb::new(Vector3::new(-h * 0.8, -h * 0.4, -h * 0.8), Vector3::new(h * 1.6, h * 1.8, h * 1.6)));
+        RenderingServer::singleton().instance_attach_skeleton(inst.get_instance(), skel);
+        inst.set_custom_aabb(room(&p, look.droid.is_some()));
 
         // Each person owns copies of the two materials, bound to their textures.
         if let Some(m) = &self.body_material {
@@ -137,8 +135,8 @@ impl NpcRig {
             m.set_shader_parameter("atlas", &conv::texture(&p.atlas, true).to_variant());
             inst.set_surface_override_material(0, &m);
         }
-        let ft = conv::texture(&face::paint(&p.look, &self.face), true);
-        if let Some(m) = self.face_material.as_ref().filter(|_| !p.face.idx.is_empty()) {
+        let ft = (!p.face.idx.is_empty()).then(|| conv::texture(&face::paint(&p.look, &self.face), true));
+        if let (Some(m), Some(ft)) = (&self.face_material, &ft) {
             let mut m = m.duplicate_resource();
             m.set_shader_parameter("atlas", &ft.to_variant());
             inst.set_surface_override_material(1, &m);
@@ -150,12 +148,32 @@ impl NpcRig {
             None => Animator::new(p.shape.clone(), style, true, look.seed),
         };
         self.anim = Some(anim);
-        self.face_tex = Some(ft);
+        self.face_tex = ft;
         self.face_key = self.face.key();
         self.top = p.body.pos.iter().map(|q| q[1]).fold(0.0, f32::max);
+        self.bones = moved(&p);
         self.person = Some(p);
         self.look = Some(look);
         self.apply();
+    }
+
+    /// Look like somebody who is being drawn already, now and from one moment to the next: the same mesh, the same paint, and the same
+    /// face, which is painted over there and seen here as well. How to hold itself it has to be told (`mimic`).
+    pub fn twin(&mut self, of: &NpcRig) {
+        let (Some(from), Some(p)) = (&of.inst, &of.person) else { return };
+        let (mut inst, skel) = self.stand();
+        if let Some(m) = from.get_mesh() {
+            inst.set_mesh(&m);
+            for i in 0..m.get_surface_count() {
+                if let Some(q) = from.get_surface_override_material(i) {
+                    inst.set_surface_override_material(i, &q);
+                }
+            }
+        }
+        RenderingServer::singleton().instance_attach_skeleton(inst.get_instance(), skel);
+        inst.set_custom_aabb(from.get_custom_aabb());
+        (self.anim, self.look, self.face_tex) = (None, None, None);
+        (self.top, self.bones, self.person) = (of.top, of.bones.clone(), Some(p.clone()));
     }
 
     /// Keep only the parts moved by some of the bones: the arms one sees of oneself, or
@@ -218,32 +236,32 @@ impl NpcRig {
     pub fn mimic(&mut self, fr: &Frames) {
         if let (Some(p), Some(s)) = (&self.person, self.skel) {
             let mut rs = RenderingServer::singleton();
-            for i in 0..NB {
+            for i in self.bones.iter().map(|b| *b as usize) {
                 rs.skeleton_bone_set_transform(s, i as i32, conv::xf(&fr.skin(&p.rest, i), 1.0 / 32.0));
             }
         }
     }
 
-    /// Pose the body; repaint the face only if anyone is close enough to read it.
-    pub fn show(&mut self, close: bool) {
+    /// Pose the body; repaint the face only if anyone is close enough to read it. Says whether it has been painted anew.
+    pub fn show(&mut self, close: bool) -> bool {
         if close {
             if let Some(a) = &self.anim {
                 self.face = a.face;
             }
         }
-        self.apply();
+        self.apply()
     }
 
     /// Push the current pose and face to the renderer.
-    pub fn apply(&mut self) {
-        let Some(p) = &self.person else { return };
-        let Some(skel) = self.skel else { return };
+    pub fn apply(&mut self) -> bool {
+        let Some(p) = &self.person else { return false };
+        let Some(skel) = self.skel else { return false };
         let fr = match &self.anim {
             Some(a) => a.frames.clone(),
             None => Frames::solve(&p.rest, &self.pose),
         };
         let mut rs = RenderingServer::singleton();
-        for i in 0..NB {
+        for i in self.bones.iter().map(|b| *b as usize) {
             rs.skeleton_bone_set_transform(skel, i as i32, conv::xf(&fr.skin(&p.rest, i), 1.0 / 32.0));
         }
         let key = self.face.key();
@@ -251,9 +269,50 @@ impl NpcRig {
             self.face_key = key;
             if let Some(t) = &mut self.face_tex {
                 t.update(&conv::image(&face::paint(&p.look, &self.face), true));
+                return true;
             }
         }
+        false
     }
+}
+
+/// The materials everyone is drawn with, and every piece of anyone: what a body is painted with, and what a face is.
+pub fn skins() -> Vec<Gd<ShaderMaterial>> {
+    crate::kept::materials("person", || {
+        [0.30, 0.72]
+            .map(|relief| {
+                let mut m = ShaderMaterial::new_gd();
+                if let Some(s) = godot::classes::ResourceLoader::singleton().load("res://shaders/person.gdshader").and_then(|r| r.try_cast::<godot::classes::Shader>().ok()) {
+                    m.set_shader(&s);
+                }
+                m.set_shader_parameter("shadow_relief", &relief.to_variant());
+                m
+            })
+            .to_vec()
+    })
+}
+/// The bones that have anything hanging on them.
+fn moved(p: &PersonMesh) -> Vec<u8> {
+    let mut on = [false; NB];
+    for s in [&p.body, &p.face] {
+        for i in &s.idx {
+            let (b, w) = (s.bone[*i as usize], s.wgt[*i as usize]);
+            (0..4).filter(|k| w[*k] > 0.0).for_each(|k| on[b[k] as usize] = true);
+        }
+    }
+    (0..NB as u8).filter(|i| on[*i as usize]).collect()
+}
+/// How much room somebody may take up, whatever they are doing, round their feet: for the engine, which draws nobody who is not in the
+/// picture. Whoever was put together may be a hand high and a metre across, and goes by what there is of them.
+fn room(p: &PersonMesh, made: bool) -> Aabb {
+    if !made {
+        let h = p.shape.h / 32.0;
+        return Aabb::new(Vector3::new(-h * 0.8, -h * 0.4, -h * 0.8), Vector3::new(h * 1.6, h * 1.8, h * 1.6));
+    }
+    let (lo, hi) = p.body.pos.iter().fold((glam::Vec3::splat(f32::MAX), glam::Vec3::splat(f32::MIN)), |(a, b), q| (a.min(glam::Vec3::from(*q)), b.max(glam::Vec3::from(*q))));
+    let (lo, hi) = if p.body.pos.is_empty() { (glam::Vec3::ZERO, glam::Vec3::ZERO) } else { (lo, hi) };
+    let more = glam::Vec3::splat((hi - lo).max_element() * 0.5 + 0.1);
+    Aabb::new(conv::v3(lo - more), conv::v3(hi - lo + more * 2.0))
 }
 
 #[godot_api]
@@ -308,34 +367,17 @@ impl NpcRig {
     }
 
     /// An android out of the book, for the studio: `class`, `model`, `grade`, `seed`; what is not there (`lose=left_arm,right_leg`, and
-    /// `lose=torso` for only a head), what is there instead (`mix=right_arm:labor:0`), and what it has on (`wear=nanuniform,lobecap`).
-    /// What it is called, what it is, and how tall.
+    /// `lose=torso` for only a head), what is there instead (`mix=right_arm:labor:0`), how all of it has fared (`rust dirt soot oil`, `holes`,
+    /// `coat`), and what it has on (`wear=nanuniform,lobecap`). What it is called, what it is, and how tall.
     #[func]
     fn build_droid(&mut self, o: VarDictionary) -> VarDictionary {
-        use bloom_core::droid::{code::Cast, form::Figure, founder, Class, Droid, Limb, Lump, Seat};
+        use bloom_core::droid::{code::Cast, form::Figure, founder, Class, Droid};
         let st = |k: &str| o.get(k).map(|v| v.to_string()).unwrap_or_default();
         let n = |k: &str, or: u32| st(k).parse::<u32>().unwrap_or(or);
         let Some(class) = Class::by_name(&st("class")) else { return VarDictionary::new() };
         let mut r = Rng::new(n("seed", 1) as u64);
         let mut d = Droid::new(class, n("model", 0) as u8, &mut r);
-        for s in st("lose").split(',').filter_map(Seat::by_name) {
-            d.take(s);
-        }
-        for w in st("mix").split(',') {
-            let q: Vec<&str> = w.split(':').collect();
-            let (Some(s), Some(c)) = (Seat::by_name(q[0]), q.get(1).and_then(|c| Class::by_name(c))) else { continue };
-            let m = q.get(2).and_then(|m| m.parse().ok()).unwrap_or(0);
-            let l = if s == Seat::Torso { Droid::new(c, m, &mut r).take(s) } else { Some(Lump::from(Limb::new(c, m, s, r.next_u64() as u32))) };
-            d.take(s);
-            if let Some(Err(e)) = l.map(|l| d.fit(l, s)) {
-                godot_print!("{w}: {}", e.text());
-            }
-        }
-        for s in Seat::ALL {
-            if let Some(l) = d.limb_mut(s) {
-                l.grade = n("grade", 5).min(5) as u8;
-            }
-        }
+        crate::parts::altered(&mut d, &o, &mut r);
         let cast = Cast::of(&founder(class, &mut r));
         self.make = Some(bloom_core::anim::servo::Make::of(&d, &cast));
         let mut l = PersonLook::reference(d.model().build.person(cast.size));
@@ -533,7 +575,10 @@ impl NpcRig {
         signs.scorn = f("scorn", 0.0);
         signs.awe = f("awe", 0.0);
         // (of an android: `dark`, `boot`, `charge`, and `left` for whatever is to be done with that hand)
-        let make = self.make.map(|m| bloom_core::anim::servo::Make { on: f("dark", 0.0) < 0.5, boot: f("boot", 0.0), charge: f("charge", 1.0), left: f("left", 0.0) > 0.5, ..m });
+        let make = self.make.map(|m| bloom_core::anim::servo::Make { on: f("dark", 0.0) < 0.5, boot: f("boot", 0.0), charge: f("charge", 1.0), left: f("left", 0.0) > 0.5, held: f("held", 0.0) > 0.5, ..m });
+        // (whoever is only a head goes by how that lies)
+        let lie = self.lie.filter(|_| make.is_some());
+        let make = make.map(|m| lie.as_ref().map_or(m, |l| bloom_core::anim::laid::told(&m, l)));
         a.update(
             dt,
             &Drive {
@@ -562,7 +607,33 @@ impl NpcRig {
             },
         );
         self.face = a.face;
+        let node = lie.as_ref().map(|l| bloom_core::anim::laid::node(a, l, f("yaw", 0.0)));
+        if let Some(n) = node {
+            self.base_mut().set_transform(conv::xf(&n, 1.0));
+        }
         self.apply();
+    }
+    /// How whoever is only a head, or a head on a trunk, lies from now on: where the end of the neck is, and which way that points, metres
+    /// (`anim::laid`). `puppet` puts the rest of them wherever that has to be.
+    #[func]
+    fn lay(&mut self, at: Transform3D) {
+        self.lie = Some(conv::af(&at));
+    }
+    /// Where the head of `who` goes between these hands, in the space they both stand in (`puppet` with `act=Behold` holds them out for it).
+    #[func]
+    fn cradle(&self, who: Gd<NpcRig>) -> Transform3D {
+        let tall = who.bind().anim.as_ref().map_or(13.0, |a| a.shape.h);
+        let at = self.anim.as_ref().map_or(glam::Affine3A::IDENTITY, |a| a.cradle(tall));
+        self.base().get_transform() * conv::xf(&glam::Affine3A { translation: at.translation / 32.0, ..at }, 1.0)
+    }
+    /// A piece of somebody in their hands, the way people carry one (`BloomWorld::part_roll` says how to ask for it). Is it there yet? It has
+    /// to be drawn first: ask again.
+    #[func]
+    fn bear(&mut self, o: VarDictionary) -> bool {
+        let (Some(l), Some(a)) = (crate::parts::rolled(&o), &self.anim) else { return false };
+        let (g, eyes) = ([a.grip(false), a.grip(true)], a.eye_pos());
+        let (mut on, inset, layer) = (self.to_gd().upcast::<Node3D>(), self.inset, self.layer);
+        self.bit.show(&mut on, Some(&l), &|lo, hi| crate::cast::held_so(Some(&l), &g, 1, eyes, lo, hi), inset, layer)
     }
 
     /// Do something to them: `how` (one of the harms), `part` (`forearm_l`, `chest`, `back`...), `power` as a weapon has it,
