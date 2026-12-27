@@ -139,8 +139,8 @@ pub struct Cast {
     pub wind: Vec3,
     /// what comes down on people, and where the sun is
     pub air: Air,
-    /// footfalls since last asked: where, and how hard
-    pub steps: Vec<(Id, Vec3, f32)>,
+    /// footfalls since last asked: whose, where, how hard, and what the leg weighed (`Animator::stamp`), if that is worth hearing
+    pub steps: Vec<(Id, Vec3, f32, f32)>,
     /// and the marks they leave: where, turned which way, how wide a foot
     pub prints: Vec<(Vec3, f32, f32)>,
     /// the player's own body, when a new one is ready
@@ -380,7 +380,7 @@ impl Cast {
                 }
                 let ground = |_: f32, _: f32, _: f32| (pos.y, Vec3::Y);
                 a.update(dt, &Drive {
-                    pos, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Swim, act: Act::None, rate: 0.55, tgt: None, gaze: None, mood: d.now.mood, signs: d.now.signs, talk: 0.0, hurt: [0.0; 6], shock: 0.0, seat: 0.0, wind: Vec3::ZERO, hold: [0; 2], arm: None, view: None, reel: None, woe: Default::default(), ground: &ground,
+                    pos, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Swim, act: Act::None, rate: 0.55, tgt: None, gaze: None, mood: d.now.mood, signs: d.now.signs, talk: 0.0, hurt: [0.0; 6], shock: 0.0, seat: 0.0, wind: Vec3::ZERO, hold: [0; 2], arm: None, view: None, reel: None, woe: Default::default(), make: None, ground: &ground,
                 });
             }
             rig.light(Vector4::new(0.92, 0.97, 0.98, 0.0));
@@ -563,6 +563,7 @@ impl Cast {
                         view: None,
                         reel: p.reel,
                         woe: p.woe,
+                        make: p.make.as_ref(),
                         ground: &ground,
                     },
                 );
@@ -572,11 +573,11 @@ impl Cast {
                 }
             }
             if let Some((_, v)) = fell.filter(|_| dist < 24.0) {
-                self.steps.push((*id, pos, v));
+                self.steps.push((*id, pos, v, rig.anim.as_ref().map_or(0.0, |a| a.stamp())));
                 if let Some(a) = rig.anim.as_ref() {
-                    // whichever foot is the lower has just come down
+                    // whichever foot is the lower has just come down (unless it was a hand, or there is only one)
                     let feet = [-1.0f32, 1.0].map(|s| a.frames.pos(B::leg(s)[2]));
-                    let f = if feet[0].y < feet[1].y { feet[0] } else { feet[1] };
+                    let f = a.put_down().unwrap_or(if feet[0].y < feet[1].y { feet[0] } else { feet[1] });
                     self.prints.push((pos + Quat::from_rotation_y(yaw) * f / 32.0, yaw, 0.115 * (p.tall / 1.7)));
                 }
             }
@@ -666,20 +667,22 @@ pub fn rounds(a: &Animator, pos: Vec3, yaw: f32, vel: Vec3) -> Vec<Round> {
     };
     for (lo, hi, rows, drop) in [(B::Pelvis, B::Spine, [12.0, 15.0, 18.0], 0.0), (B::Spine, B::Chest, [7.0, 9.5, 12.0], 0.0), (B::Chest, B::Neck, [1.5, 4.0, 6.0], 0.9)] {
         for (x, y, r) in trunk(lo, hi, rows, drop) {
-            add(x, y, r);
+            add(x, y, if a.has_trunk() { r } else { 0.0 });
         }
     }
     let head = at(B::Head);
     let up = turn * (a.frames.rot(B::Head) * Vec3::Y);
     add(head + up * 0.12, head + up * 0.26, s.head_w * 0.44);
-    for side in [-1.0f32, 1.0] {
+    for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
         let thick = |q: bloom_core::body::shape::Sec| q.hw.max(q.hf).max(q.hb) + 0.7;
+        // (what is not there keeps its place in the list, and is no thicker than nothing)
+        let (arm, leg) = (a.has_arm(i) as i32 as f32, a.has_leg(i) as i32 as f32);
         let [_, ua, fa, ha, ..] = B::arm(side);
-        add(at(ua), at(fa), thick(s.arm(side, 4.0)));
-        add(at(fa), at(ha), thick(s.arm(side, 13.0)));
+        add(at(ua), at(fa), thick(s.arm(side, 4.0)) * arm);
+        add(at(fa), at(ha), thick(s.arm(side, 13.0)) * arm);
         let [t, k, f, _] = B::leg(side);
-        add(at(t), at(k), thick(s.leg(side, 6.0)));
-        add(at(k), at(f), thick(s.leg(side, 17.0)));
+        add(at(t), at(k), thick(s.leg(side, 6.0)) * leg);
+        add(at(k), at(f), thick(s.leg(side, 17.0)) * leg);
     }
     if a.cloth.is_some() {
         // and cloth holds a chain off the legs beneath it
@@ -700,6 +703,9 @@ pub fn bone(a: &Animator, b: B, pos: Vec3, yaw: f32) -> Affine3A {
 pub fn nearest_bone(a: &Animator, pos: Vec3, yaw: f32, at: Vec3) -> (B, Affine3A, Vec3) {
     let mut best = (f32::MAX, B::Chest, at);
     for (q, b) in rounds(a, pos, yaw, Vec3::ZERO).iter().zip(ROUND_BONE) {
+        if q.r <= 0.0 {
+            continue;
+        }
         let d = q.b - q.a;
         let mid = q.a + d * ((at - q.a).dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0);
         let off = at - mid;

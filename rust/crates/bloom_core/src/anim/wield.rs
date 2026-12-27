@@ -331,10 +331,15 @@ fn rolled(u: f32, root: Vec3, to: Vec3, over: Vec3, long: f32) -> Option<Vec<Vec
 }
 
 impl Animator {
-    /// From the shoulder to the middle of the fist, the arm straight.
-    fn arm_len(&self) -> f32 {
-        let (u, f, h) = (self.rest.at(B::UArmR), self.rest.at(B::FArmR), self.rest.at(B::HandR));
-        (f - u).length() + (h - f).length() + self.shape.hand_len * 0.45
+    /// From the shoulder to the middle of the fist, the arm straight. (They need not be a pair.)
+    pub(super) fn arm_len(&self, side: f32) -> f32 {
+        let [_, ua, fa, ha, ..] = B::arm(side);
+        let (u, f, h) = (self.rest.at(ua), self.rest.at(fa), self.rest.at(ha));
+        (f - u).length() + (h - f).length() + self.hand_len(side > 0.0) * 0.45
+    }
+    /// How far the arms have a weapon to see to, the busier of the two.
+    pub(super) fn arms_on(&self) -> f32 {
+        self.arms.on[0].x.max(self.arms.on[1].x).clamp(0.0, 1.0)
     }
 
     /// Before the body is bent into shape: what the weapon has the back and the head do. Forward, right shoulder
@@ -468,7 +473,7 @@ impl Animator {
         // a bow is held in the other hand
         let side = if g.left != bow { -1.0f32 } else { 1.0 };
         let ch = fr.rot(B::Chest);
-        let arm = self.arm_len();
+        let arm = self.arm_len(side);
         let speed = Vec3::new(d.vel.x, 0.0, d.vel.z).length();
         let (main, eye, body) = match d.view {
             // one's own shoulders are wherever they are least in the way
@@ -546,7 +551,7 @@ impl Animator {
             Hold::Shoulder => {
                 let butt = f.at.butt.map(|b| b * TEXEL);
                 // the hollow inside the shoulder
-                let pocket = main + ch * v3(-0.30 * side * s.shoulder_x, -0.9 * k, -1.7 * k);
+                let pocket = main + ch * v3(-0.30 * side * s.arm_at(side).x, -0.9 * k, -1.7 * k);
                 let shouldered = |dir: Vec3| {
                     let q = along(dir) * shake;
                     match butt { Some(b) => (pocket - q * v3(0.0, b.y.clamp(-3.4, -0.6), b.z), q), None => (main + (dir + v3(-0.22 * side, -0.04, 0.0)).normalize() * arm * 0.78, q) }
@@ -721,7 +726,7 @@ impl Animator {
         let ways = c.swings();
         let s = ways[n as usize % ways.len()];
         let side = if g.left { -1.0f32 } else { 1.0 };
-        let arm = self.arm_len();
+        let arm = self.arm_len(side);
         let main = match d.view { Some(v) => v.eye + v3(side * 7.6, -5.4, 1.5), None => fr.pos(if side > 0.0 { B::UArmR } else { B::UArmL }) };
         // toward whoever it is for
         let dir = match (d.view, g.at.map(local)) {
@@ -837,7 +842,7 @@ impl Animator {
         if m.post.abs() > 0.01 {
             let up = m.post > 0.0;
             let end = if up { f.at.butt.map_or(f.hi.z, |b| b.z) } else { -f.lo.z } * TEXEL;
-            let arm = self.arm_len();
+            let arm = self.arm_len(if g.left != bow { -1.0 } else { 1.0 });
             let x = fr.pos(B::UArmR).x * 0.35;
             let post = match d.view {
                 Some(v) => Spot { p: v.eye + v3(3.0, -13.5, -13.0), q: aimed(if up { 78.0 } else { -70.0 }, 10.0, 0.0), ..now },
@@ -867,7 +872,7 @@ impl Animator {
         }
         // whatever strikes them strikes what they hold (`reel`)
         let (shove, turn) = self.weapon_jolt();
-        (p, q) = (p + shove * self.arm_len(), turn * q);
+        (p, q) = (p + shove * self.arm_len(if g.left != bow { -1.0 } else { 1.0 }), turn * q);
         // ---- the hands
         let main = if g.left != bow { 0usize } else { 1 };
         let other = 1 - main;
@@ -916,7 +921,7 @@ impl Animator {
         for i in 0..2 {
             let which = if main == 1 { i } else { 1 - i };
             let Some(what) = m.cargo[which] else { continue };
-            let hand = fr.0[if i == 1 { B::HandR } else { B::HandL }.i()] * Affine3A::from_translation(v3(0.0, -self.shape.hand_len * 0.45, 0.0));
+            let hand = fr.0[if i == 1 { B::HandR } else { B::HandL }.i()] * Affine3A::from_translation(v3(0.0, -self.hand_len(i == 1) * 0.45, 0.0));
             // thumb up, as a weapon's grip lies in it
             let at = hand * Affine3A::from_quat(rx(-90.0));
             if matches!(what, Cargo::Mag | Cargo::Empty) && m.mag == Kept::Hand || what == Cargo::Empty {
@@ -1019,7 +1024,7 @@ impl Animator {
         let at = if pumped != 0.0 { to(Bone::Pump, at) } else { at };
         // no further out than the arm goes: a hand slides along a fore-end, or a haft
         let sh = fr.pos(if right { B::UArmR } else { B::UArmL });
-        let arm = self.arm_len() * 1.04;
+        let arm = self.arm_len(side) * 1.04;
         let mut point = model(at);
         if matches!(palm, Palm::Under | Palm::Shaft) {
             for _ in 0..3 {
@@ -1093,7 +1098,7 @@ impl Animator {
                 Some(v) => (v.eye + v3(side * 9.0, 2.5, 3.0), self.facing(v3(0.0, 0.2, 1.0), v3(-side, 0.0, 0.0), side)),
                 None => {
                     let r = s.torso(1.5);
-                    (on(B::Chest, v3(side * s.shoulder_x * 0.62, r.y + 3.4 * k, r.cz + r.hb + 1.6 * k)), self.facing(v3(-side * 0.2, -0.75, 0.62), v3(-side * 0.4, 0.0, -0.9), side))
+                    (on(B::Chest, v3(side * s.arm_at(side).x * 0.62, r.y + 3.4 * k, r.cz + r.hb + 1.6 * k)), self.facing(v3(-side * 0.2, -0.75, 0.62), v3(-side * 0.4, 0.0, -0.9), side))
                 }
             },
             Where::Bolt => {
@@ -1150,7 +1155,7 @@ impl Animator {
         let [cl, ua, fa, ha, fi, tb] = B::arm(side);
         let ru = self.rest.at(fa) - self.rest.at(ua);
         let rl = self.rest.at(ha) - self.rest.at(fa);
-        let wrist = p + h * Vec3::Y * self.shape.hand_len * 0.45;
+        let wrist = p + h * Vec3::Y * self.hand_len(side > 0.0) * 0.45;
         let long = (ru.length() + rl.length()) * 0.985;
         // a shoulder comes forward for something just out of reach
         let mut sh = fr.pos(ua);
@@ -1208,7 +1213,7 @@ impl Animator {
             for b in [ua, fa, ha, fi, tb] {
                 self.frames.0[b.i()].translation += slip;
             }
-            let mid = self.rest.at(ha) + v3(0.0, -self.shape.hand_len * 0.25, 0.0);
+            let mid = self.rest.at(ha) + v3(0.0, -self.hand_len(i == 1) * 0.25, 0.0);
             let small = Affine3A::from_translation(mid) * Affine3A::from_scale(Vec3::splat((1.0 - w).max(1e-3))) * Affine3A::from_translation(-mid);
             // (everything the thumb moves is drawn in toward the middle of the hand)
             let hand = self.frames.skin(&self.rest, ha.i());

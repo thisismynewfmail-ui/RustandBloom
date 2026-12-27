@@ -161,6 +161,8 @@ pub struct Puppet {
     /// the latest blow, and all that has not passed off yet
     pub reel: Option<Reel>,
     pub woe: Woe,
+    /// what they are put together out of, if that is how they came about (`anim::servo`)
+    pub make: Option<crate::anim::servo::Make>,
 }
 
 /// Everybody at a glance, taken at the start of each step.
@@ -804,6 +806,7 @@ impl Stage {
             slung: slung(q, a.wield.piece),
             reel: a.reel,
             woe: Woe { cringe: a.cringe(), ..Woe::of(b) },
+            make: None,
         }
     }
 

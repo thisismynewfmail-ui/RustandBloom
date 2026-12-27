@@ -81,7 +81,9 @@ pub struct Limb {
 pub fn limb(a: Vec3, target: Vec3, bend: Vec3, rest_u: Vec3, rest_l: Vec3, knee: bool) -> Limb {
     let (l1, l2) = (rest_u.length(), rest_l.length());
     let d = target - a;
-    let dist = d.length().clamp((l1 - l2).abs() + 0.05 * l1, (l1 + l2) * 0.9995);
+    // (of a limb that is all one piece there is only one length)
+    let far = (l1 + l2) * 0.9995;
+    let dist = d.length().clamp(((l1 - l2).abs() + 0.05 * l1).min(far), far);
     let dir = d.normalize_or(Vec3::NEG_Y);
     let ca = ((l1 * l1 + dist * dist - l2 * l2) / (2.0 * l1 * dist)).clamp(-1.0, 1.0);
     let sa = (1.0 - ca * ca).sqrt();
