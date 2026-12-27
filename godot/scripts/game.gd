@@ -566,6 +566,14 @@ func _photograph_title() -> void:
 		screen._sketch()
 	if args.has("screen"):
 		open(args["screen"], {"tab": int(args.get("tab", "0"))})
+	if args.has("mind"):
+		Prefs.v["llm_url"] = args["mind"]
+	if args.has("lore"):
+		screen.o["lore"] = true
+	if args.has("making"):
+		# a world on its way, `making=20` seconds in (with `lore mind=`: while somebody tells its past)
+		screen._begin()
+		await get_tree().create_timer(float(args["making"])).timeout
 	for i in 90:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
