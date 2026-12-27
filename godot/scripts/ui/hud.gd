@@ -1067,6 +1067,12 @@ func _paint_belts(c: Pane) -> void:
 
 ## What can be done with what is in the hand, just here, as keys and words.
 func _good_for() -> Array:
+	if not game.player.ride.is_empty():
+		# (on wheels it is the wheels that matter: what the keys are, for a while)
+		if game.player._ways <= 0.0 or _quiet >= 0.1:
+			return []
+		var v := [[Prefs.hint("use"), "get off"], [Prefs.hint("chase"), "look on from behind" if game.player.third == 0 else "back into the seat"]]
+		return v + [[Prefs.hint("jump"), "brake"], [Prefs.hint("lantern"), "lantern"], [Prefs.hint("bell"), "bell"]] if game.player.ride.get("seat", 1) == 0 else v
 	var it = me["belt"][_slot]
 	if not it is Dictionary or dig >= 0.0 or _quiet >= 0.1:
 		return []

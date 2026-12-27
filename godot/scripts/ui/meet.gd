@@ -783,7 +783,7 @@ func _counter(r: Rect2) -> void:
 	r = UI.snap(r)
 	hot("counter", r, Callable())
 	var trading := mode == "trade"
-	UI.window(self, r, {"trade": "Trade", "yard": "The common yard"}.get(mode, "Present"), {"trade": "coin", "yard": "bricks"}.get(mode, "gift"))
+	UI.window(self, r, {"trade": "Trade", "yard": "The yard"}.get(mode, "Present"), {"trade": "coin", "yard": "bricks"}.get(mode, "gift"))
 	shut_key("back", r, func(): _counter_shut(); _fetch(), "Put it all away")
 	var p := r.position + Vector2(22, 22)
 	var half := (r.size.x - 92.0 - 12.0) * 0.5

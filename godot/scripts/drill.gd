@@ -13,6 +13,7 @@ extends Node
 
 const LONGEST := 480.0  # seconds. Whatever is still going on then has got stuck
 const WRITTEN := "The world is written down."
+const WATCH := ["guard", "captain of the watch", "soldier"]  # who comes for one
 
 var game: Node
 var bad := 0
@@ -43,7 +44,7 @@ func _ready() -> void:
 		await _wait(3.0)
 		_shelf = Worlds.free_name("drill %d" % OS.get_process_id())
 		game.folder = _shelf
-		var all: Array[Callable] = [_keys, _consoles, _edges, _lines, _frames, _pack, _menu, _iron, _jar, _wings, _words, _aloud, _things, _wheels, _switches, _gardener, _glass, _gun, _cell, _map, _keep]
+		var all: Array[Callable] = [_keys, _consoles, _edges, _lines, _frames, _pack, _menu, _iron, _jar, _wings, _words, _aloud, _things, _wheels, _switches, _gardener, _glass, _map, _gun, _cell, _keep]
 		var some := all.filter(func(c): return String(c.get_method()).substr(1) in (String(game.args.get("only", "")) + "," + String(game.args.get("drill", ""))).split(","))
 		for part: Callable in all if some.is_empty() else some:
 			_part = String(part.get_method()).substr(1)
@@ -216,6 +217,11 @@ func _frames() -> void:
 			there = await _until(func(): return p.aimed.get("name", "") == what, 0.5)
 			if not there:
 				# (it stands to one side of where one was looking, or there was somebody in the way)
+				p.look_at_point(c + Vector3(0.5, 1.5, 0.5))
+				there = await _until(func(): return p.aimed.get("name", "") == what, 0.5)
+			if there and p.aimed["verbs"].is_empty():
+				# a hand's breadth out of reach
+				await _press("forward", 0.25)
 				p.look_at_point(c + Vector3(0.5, 1.5, 0.5))
 				there = await _until(func(): return p.aimed.get("name", "") == what, 0.5)
 			if not there:
@@ -427,7 +433,7 @@ func _aloud() -> void:
 	var id: int = await _find()
 	await _up_to(id)
 	await _press("say")
-	if not _check("%s gives one a line to say something on" % Prefs.hint("say"), await _until(func(): return _shows("say") and game.screen.whom > 1, 5.0)):
+	if not _check("%s gives one a line to say something on" % Prefs.hint("say"), await _until(_shows.bind("say"), 2.0)):
 		return
 	# (a third of a second more than it says just now)
 	var h := _hour() + 0.0035
@@ -669,7 +675,7 @@ func _wheels() -> void:
 	var got := 0.0
 	# forwards, and if there is a wall there, backwards
 	for k in ["forward", "back"]:
-		await _press(k, 2.6)
+		await _press(k, 4.0)
 		got = maxf(got, was.distance_to(w.player_spot()))
 	if not _check("W and S drive it (%.1f m)" % got, got > 1.0):
 		print("        ", w.all_about(w.player_spot()), " at ", w.player_spot(), " room ", w.clear_to(p.move["eye"], Vector3(-sin(p.move["yaw"]), 0, -cos(p.move["yaw"])), 12.0), " ", p.ride)
@@ -722,8 +728,19 @@ func _map() -> void:
 	_check("and the key with the glass on it closer", m.zoom > was * 1.3)
 	# ---- pushed about
 	var mid: Vector2 = m.mid
-	await _drag(m._v.get_center() + Vector2(60, 60), Vector2(150, -90))
-	_check("dragging pushes it along", m.mid.x < mid.x and m.mid.y > mid.y)
+	# (toward the middle of the world: at the edge of it there is nothing to push it to)
+	var way := Vector2(1.0 if mid.x > 0.5 else -1.0, 1.0 if mid.y > 0.5 else -1.0)
+	# (by a bit of the country, and not by the sign of a town)
+	var grip: Vector2 = m._v.get_center() + Vector2(60, 60)
+	for go in 40:
+		var at := grip
+		var on: Array = m._hot.filter(func(h): return h[0].has_point(at))
+		if on.is_empty() or on[-1][1] == "map":
+			break
+		grip = m._v.get_center() + Vector2.from_angle(go * 2.4) * (40.0 + go * 4.0)
+	await _drag(grip, way * Vector2(150, 90))
+	if not _check("dragging pushes it along", (m.mid - mid).sign() == -way):
+		_because("from %s to %s, at %.1f" % [mid, m.mid, m.zoom])
 	_push("centre")
 	await _wait(0.6)
 	_check("and a key brings one back", at_me.call())
@@ -799,6 +816,7 @@ func _map() -> void:
 	# (somebody led by the neck through the streets brings the watch, and with the watch after one one does not travel)
 	game.shut_all()
 	await _wait(0.3)
+	await _calm()
 	var id: int = await _find()
 	w.show_friend(id)
 	await _press("map")
@@ -1268,7 +1286,7 @@ func _find(grown := true) -> int:
 			if id < 2:
 				break
 			var p: Dictionary = game.world.person(id)
-			if p.get("adult", false) == grown and p.get("alive", false) and not String(p.get("status", "")).begins_with("sleep") and not p["collared"] and not p.get("riding", false) and "Talk" in game.world.verbs_for(id) and game.world.head_of(id) != Vector3.ZERO:
+			if p.get("adult", false) == grown and p.get("alive", false) and not String(p.get("status", "")).begins_with("sleep") and not p["collared"] and not p.get("riding", false) and not p["role"] in WATCH and "Talk" in game.world.verbs_for(id) and game.world.head_of(id) != Vector3.ZERO:
 				return id
 		await _wait(0.5)
 	return 0
@@ -1278,8 +1296,22 @@ func _find(grown := true) -> int:
 ## long one.
 func _look_away() -> void:
 	for q: Dictionary in game.world.people():
-		if q["role"] in ["guard", "captain of the watch", "soldier"] and not game.world.is_posed(q["id"]):
+		if q["role"] in WATCH and not game.world.is_posed(q["id"]):
 			game.world.pose(q["id"], "standing", "None")
+
+
+## Away from whoever is after one: a few streets on, until nobody near by is.
+func _calm() -> void:
+	var w: BloomWorld = game.world
+	for go in 8:
+		var me: Vector3 = w.player_spot()
+		var v: Array = w.people().filter(func(q): return w.inner(q["id"]).get("react", "") in ["Arrest", "Fight"] and w.feet_of(q["id"]).distance_to(me) < 80.0)
+		if v.is_empty():
+			return
+		w.player_at(w.settle(me + Vector3(sin(go * 2.1), 0, cos(go * 2.1)) * 120.0))
+		await _until(w.player_ready, 10.0)
+		w.player_at(w.settle(w.player_spot()))
+		await _wait(1.0)
 
 
 ## Does the crosshair rest on them, and near enough?

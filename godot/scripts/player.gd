@@ -214,6 +214,7 @@ func _process(dt: float) -> void:
 	if aloft and wish.y < 0.0 and move.get("ground", false):
 		aloft = false
 	_aboard(dt)
+	_ways = maxf(_ways - dt, 0.0) if not ride.is_empty() else 0.0
 	_feel(dt, me)
 	if not hovering:
 		_place_camera(dt, me)
@@ -235,10 +236,6 @@ func _process(dt: float) -> void:
 			_land = 0.05
 			if world.struggle():
 				game.hud.mode = ""
-	elif _ways > 0.0 and not ride.is_empty():
-		# what the keys are, for a moment
-		_ways -= dt
-		game.hud.mode = "%s to get off, %s to look on from behind" % [Prefs.hint("use"), Prefs.hint("chase")]
 	elif game.hud.mode != "":
 		game.hud.mode = ""
 	# (with the pointer lent to one, a press is meant for the page)
@@ -282,7 +279,7 @@ func _aboard(dt: float) -> void:
 		yaw = move["yaw"]
 		pitch = -0.05
 		_still_t = 9.0
-		_ways = 5.0
+		_ways = 9.0
 		_far = 0.0
 		_pace = move["vel"]
 		_bump = Vector3.ZERO
