@@ -579,8 +579,9 @@ pub fn surgeons_handle(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     hilted(b, s, k, 1.0, 1.7);
     let z = s.tail[0] + 1.4;
-    b.cube([0.0, 0.0, z * 0.5], [0.8, 1.7, z], l.blade);
-    b.cube([0.0, 0.0, 2.6], [1.1, 1.9, 3.0], l.blade.weave(Weave::Ribs));
+    // a flat handle in the colour of whoever owns it, ribs where the finger lies, and a line let in down the middle
+    b.cube([0.0, 0.0, z * 0.5], [0.8, 1.7, z], l.metal);
+    b.cube([0.0, 0.0, 2.6], [1.1, 1.9, 3.0], l.dark.weave(Weave::Ribs));
     b.cube([0.0, 0.0, z - 0.8], [1.0, 2.0, 1.4], l.trim);
     file(b);
 }
@@ -1481,10 +1482,11 @@ pub fn saw_back(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let n = squares(k.long + 1.6);
     let z = s.nose;
-    let end = blade(b, z, n, 0.7, l.blade, Ground::Groove, |u| {
-        let left = n - u;
-        (if left <= 1 { 0 } else { -2 + (left <= 3) as i32 }, if left <= 3 { 1 } else { 2 })
-    });
+    // a pale back, a groove under it, the flat, and a ground edge that runs up to the point
+    let long = |c: &str, short: i32| c.repeat((n - short).max(1) as usize);
+    let rows = [format!("{}...", long("W", 3)), format!("{}UVV5", long("T", 4)), format!("{}55.", long("U", 3)), format!("{}...", long("5", 3))];
+    forge(b, [0.0, 2.0, z], 0.7, l.blade, &[&rows[0], &rows[1], &rows[2], &rows[3]]);
+    let end = z - n as f32;
     let teeth: String = (0..(n - 5).max(1)).map(|i| if i % 2 == 0 { '3' } else { '.' }).collect();
     b.plate(0.0, 3.0, z - 1.0, &[&teeth], l.blade);
     let_in(b, s, k, end, 0.0);
@@ -1497,7 +1499,8 @@ pub fn bayonet_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let n = (k.long + 6.0).round().max(8.0) as usize;
     let z = s.nose;
     // two squares high, the upper row the paler one, and two squares longer than the lower: as they are in the pictures
-    let (upper, lower) = ("*".repeat(n), format!("{}..", "~".repeat(n - 2)));
+    let tone = |u: usize, mid: u8, m: usize| char::from(mid - (4 * u.abs_diff(m * 11 / 20) / m) as u8);
+    let (upper, lower): (String, String) = ((0..n).map(|u| tone(u, b'X', n)).collect(), (0..n - 2).map(|u| tone(u, b'U', n)).chain("..".chars()).collect());
     forge(b, [0.0, 1.0, z], 0.8, l.blade, &[&upper, &lower]);
     b.cube([0.0, 1.4, z - 0.9], [1.5, 3.4, 1.4], l.metal);
     b.turned([0.0, 4.0, z - 0.9], [0.0, 90.0, 0.0], |b| forge(b, [0.0, 6.0, z + 1.1], 1.0, l.metal, &[".@@.", "@..@", "@..@", ".@@."]));
@@ -1773,9 +1776,9 @@ pub fn folding_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn surgical_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.nose;
-    let rows: &[&str] = if k.whim[0] < 0.5 { &["@@@...", "@@@@@.", ".-----"] } else { &["@@@@@-", "@@@---", ".--..."] };
+    let rows: &[&str] = if k.whim[0] < 0.5 { &["TUUT..", "UVVVX.", ".XXXXX"] } else { &["TUUUVX", "UVVXX.", "XXX..."] };
     forge(b, [0.0, 1.4, z], 0.35, l.blade, rows);
-    b.cube([0.0, 0.0, z + 0.3], [0.9, 1.3, 1.4], l.metal);
+    b.cube([0.0, 0.0, z + 0.3], [0.9, 1.3, 1.4], l.dark);
     bare_blade(b, s, z - 6.0, 0.0);
     file(b);
 }
@@ -2887,10 +2890,10 @@ pub fn trench_spade(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let z = s.nose + 1.0;
     b.oct([0.0, 0.0], 2.2, z + 1.0, z - 1.0, l.dark);
-    b.bar([0.0, 0.0], 2.2, z - 0.9, z - 3.0, l.metal);
-    forge(b, [0.0, 4.5, z - 2.4], 0.7, l.metal, &["@@@@@@@@@.", "@@@@@@@@@@..", "@@@@@@@@@@@.", "%%%@@@@@@@@@", "@%%%@@@@@@@@", "%%%@@@@@@@@@", "@@@@@@@@@@@.", "@@@@@@@@@@..", "@@@@@@@@@."]);
-    b.plate(0.0, -4.5, z - 2.4, &["454545454"], l.blade);
-    b.plate(0.0, 5.5, z - 2.4, &["343434343"], l.blade);
+    b.bar([0.0, 0.0], 2.2, z - 0.9, z - 3.0, l.trim);
+    forge(b, [0.0, 4.5, z - 2.4], 0.7, l.metal, &["IJJJJJJII.", "IJKKKKKKJI..", "IeKKLLLKKJI.", "HIJKKKKKKKJI", "KLLLLLLLKKJI", "GGGHHHHHIJJI", "HeHIIIIIIIH.", "HHIIIIIIHH..", "GHHHHHHGG."]);
+    b.plate(0.0, -4.5, z - 2.4, &["345555443"], l.blade);
+    b.plate(0.0, 5.5, z - 2.4, &["233444332"], l.blade);
     b.cube([0.0, 0.0, z - 5.0], [1.3, 1.4, 4.6], l.dark);
     s.port = [0.0, 5.0, z - 6.0];
     s.nose = z - 14.4;
@@ -4876,12 +4879,12 @@ pub fn issue_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
     for z in [10.6, -0.4] {
         b.bar([0.0, 0.0], 4.0, z, z - 1.1, l.dark);
     }
-    b.bar([0.0, 0.0], 3.4, -1.5, -8.2, RUBBER);
+    b.bar([0.0, 0.0], 3.4, -1.5, -8.2, l.wrap);
     b.bar([0.0, 0.0], 3.9, -8.1, -8.9, l.dark);
     // stripes, yellow and black
     let n = 5;
     for i in 0..n {
-        b.bar([0.0, 0.0], 3.1, -9.9 - i as f32 * 1.1, -11.0 - i as f32 * 1.1, if i % 2 == 0 { TAG } else { PITCH });
+        b.bar([0.0, 0.0], 3.1, -9.9 - i as f32 * 1.1, -11.0 - i as f32 * 1.1, if i % 2 == 0 { l.accent } else { l.dark });
     }
     prod_trigger(b, l.trim, l.dark);
     file(b);
@@ -4891,19 +4894,18 @@ pub fn issue_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn folding_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (tail, nose) = prodded(b, s, k);
-    let paint = KHAKI.turned(24.0).toned(0.62, 0.8);
     // the clamp, and the lever that does it up
     let z = -8.0 - k.whim[0] * 1.4;
-    b.bar([0.0, 0.0], 2.6, tail, z - 0.6, paint);
+    b.bar([0.0, 0.0], 2.6, tail, z - 0.6, l.metal);
     for z in [10.6, -0.4] {
         b.bar([0.0, 0.0], 3.7, z, z - 1.1, l.dark);
     }
-    b.bar([0.0, 0.0], 3.2, -1.4, -7.4, CORD.toned(0.75, 0.8));
+    b.bar([0.0, 0.0], 3.2, -1.4, -7.4, l.wrap);
     b.bar([0.0, 0.0], 3.9, z, z - 3.2, l.dark);
-    b.cube([0.0, -2.9, z - 0.9], [1.7, 1.6, 1.5], l.metal);
+    b.cube([0.0, -2.9, z - 0.9], [1.7, 1.6, 1.5], l.dark);
     b.rod([0.0, -3.3, z - 1.0], [0.0, -2.7, z - 7.4], 0.8, false, l.trim);
-    b.cube([0.0, -2.7, z - 7.6], [1.3, 1.0, 1.4], TAG);
-    b.bar([0.0, 0.0], 2.0, z - 3.0, nose - 0.4, l.metal);
+    b.cube([0.0, -2.7, z - 7.6], [1.3, 1.0, 1.4], l.accent);
+    b.bar([0.0, 0.0], 2.0, z - 3.0, nose - 0.4, l.trim);
     b.bar([0.0, 0.0], 2.8, nose + 2.2, nose + 1.1, l.dark);
     prod_trigger(b, l.trim, l.dark);
     file(b);
@@ -5129,10 +5131,9 @@ pub fn field_pack(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [z, y] = s.well;
     b.bar([0.0, y], s.tail[2] + 1.0, z + 5.0, z - 4.6, l.dark);
-    let paint = KHAKI.turned(24.0).toned(0.62, 0.8);
-    b.cube([0.0, y - 0.6, z + 0.2], [4.2, 3.6, 8.0], paint);
+    b.cube([0.0, y - 0.6, z + 0.2], [4.2, 3.6, 8.0], l.metal);
     b.on(Bone::Mag, |b| {
-        b.cube([0.0, y - 4.1, z + 0.2], [4.6, 4.0, 7.4], paint).print(F::Sides, 1, 2, &["ff.ff"]);
+        b.cube([0.0, y - 4.1, z + 0.2], [4.6, 4.0, 7.4], l.wood).print(F::Sides, 1, 2, &["ww.ww"]);
         b.cube([0.0, y - 6.3, z + 0.2], [4.0, 0.7, 6.6], l.dark);
         b.at.mag = Some([0.0, y - 5.4, z].into());
         b.both(|b| b.on(Bone::Mag, |b| { b.cube([2.4, y - 3.0, z + 2.6], [0.4, 1.4, 0.9], l.trim); }));
@@ -5352,7 +5353,7 @@ pub fn capped_tube(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.nose + 0.4;
     b.bar([0.0, 0.0], 3.4, z, z - 1.4, l.dark);
-    b.bar([0.0, 0.0], 3.9, z - 1.3, z - 6.2, RUBBER);
+    b.bar([0.0, 0.0], 3.9, z - 1.3, z - 6.2, l.wrap);
     b.on(Bone::Coil, |b| { b.bar([0.0, 0.0], 3.5, z - 6.1, z - 7.0, l.glow); });
     b.bar([0.0, 0.0], 4.2, z - 6.9, z - 8.6 - k.whim[1], l.metal);
     b.at.lamp = Some(([0.0, 0.0, z - 6.5].into(), 0.4));
@@ -5369,10 +5370,10 @@ pub fn bumper_head(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.bar([0.0, 0.0], 3.6, z, z - 1.6, l.dark);
     b.bar([0.0, 0.0], 3.0, z - 1.5, z - 4.8, l.metal);
     for q in [1.0, -1.0] {
-        b.rod([0.0, q * 1.3, z - 0.8], [0.0, q * h * 0.38, z - 5.2], 0.9, false, l.metal);
+        b.rod([0.0, q * 1.3, z - 0.8], [0.0, q * h * 0.38, z - 5.2], 0.9, false, l.trim);
         b.cube([0.0, q * h * 0.5, z - 5.8], [2.9, 1.5, 2.9], l.metal);
     }
-    b.cube([0.0, 0.0, z - 5.8], [2.4, h, 2.4], RUBBER.weave(Weave::Plain));
+    b.cube([0.0, 0.0, z - 5.8], [2.4, h, 2.4], l.dark);
     b.on(Bone::Coil, |b| { b.cube([0.0, 0.0, z - 5.6], [2.7, h - 2.6, 0.7], l.glow); });
     b.at.lamp = Some(([0.0, 0.0, z - 5.6].into(), 0.4));
     s.nose = z - 7.0;
@@ -5421,18 +5422,18 @@ fn baton_button(b: &mut Bench, side: f32, plate: Mat, stud: Mat) {
 }
 
 /// Black, heavy, and with a second handle out to the side for turning people round.
-pub fn side_handle(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn side_handle(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     batoned(b, s, 2.7);
     b.bar([0.0, 0.0], 2.7, 9.4, -4.4, l.dark);
     b.bar([0.0, 0.0], 3.6, 0.2, -4.2, l.metal);
     b.bar([0.0, 0.0], 3.9, -0.4, -1.4, l.dark);
     b.turned([0.0, 0.0, -2.8], [-90.0, 0.0, 0.0], |b| {
-        b.bar([0.0, 0.0], 2.2, -4.0, -10.0, RUBBER);
+        b.bar([0.0, 0.0], 2.2, -4.0, -10.0, l.wrap);
         b.bar([0.0, 0.0], 2.8, -10.0, -11.2, l.dark);
         b.bar([0.0, 0.0], 2.7, -3.8, -4.8, l.trim);
     });
-    baton_button(b, 2.7, l.dark, if k.whim[0] < 0.5 { TAG } else { LACQUER });
+    baton_button(b, 2.7, l.dark, l.accent);
     file(b);
 }
 
@@ -5556,10 +5557,10 @@ fn baton_done(b: &mut Bench, s: &mut Seat, from: f32, end: f32, side: f32) {
 pub fn rubber_shaft(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (z, end) = (s.nose + 0.4, s.nose - k.long * 0.62);
-    b.bar([0.0, 0.0], 2.9, z, end, PLASTIC);
-    b.bar([0.0, 0.0], 3.2, z - 1.6, z - 2.6, TAG);
-    b.bar([0.0, 0.0], 3.2, z - 3.4, z - 4.4, TAG);
-    b.bar([0.0, 0.0], 3.4, end + 2.4, end - 0.6, l.metal);
+    b.bar([0.0, 0.0], 2.9, z, end, l.metal);
+    b.bar([0.0, 0.0], 3.2, z - 1.6, z - 2.6, l.accent);
+    b.bar([0.0, 0.0], 3.2, z - 3.4, z - 4.4, l.accent);
+    b.bar([0.0, 0.0], 3.4, end + 2.4, end - 0.6, l.dark);
     b.on(Bone::Coil, |b| { b.bar([0.0, 0.0], 3.1, end + 3.6, end + 2.3, l.glow); });
     baton_done(b, s, z, end - 0.6, 3.4);
     file(b);
@@ -5973,7 +5974,7 @@ pub fn curled_lead(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn clamped_torch(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [_, y, z] = s.port;
-    let skin = [l.dark, TAG.weave(Weave::Plain), l.metal][(k.whim[1] * 2.99) as usize];
+    let skin = [l.dark, l.accent, l.metal][(k.whim[1] * 2.99) as usize];
     // two clips round the shaft
     for q in [-1.2, -4.0] {
         b.cube([0.0, y + 0.4, z + q], [1.7, 2.4, 1.0], l.dark);
