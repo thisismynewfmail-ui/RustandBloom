@@ -215,6 +215,23 @@ finishes! {
     // ---- Gutter, more
     // ---- (so much for Gutter)
     // ---- Tarnish, more
+    "a bad penny" Tarnish 0.5 0 (value 0.85) tarnish::a_bad_penny;
+    "under a hedge since spring" Tarnish 0.45 0 (value 0.75, weight 1.01) tarnish::under_a_hedge_since_spring;
+    "still in its paper" Tarnish 0.35 0 (value 0.9, cool 0.03) tarnish::still_in_its_paper;
+    "runs in the rain" Tarnish 0.4 1 (cool 0.02) tarnish::runs_in_the_rain;
+    "off the sea bed" Tarnish 0.45 1 (value 0.9, weight 1.02) tarnish::off_the_sea_bed;
+    "put the kettle on" Tarnish 0.4 1 (cool 0.03) tarnish::put_the_kettle_on;
+    "part of a set" Tarnish 0.35 1 (value 1.05, cool 0.04) tarnish::part_of_a_set;
+    "tinned inside and out" Tarnish 0.4 1 (weight 1.01) tarnish::tinned_inside_and_out;
+    "the saloon bar" Tarnish 0.35 2 (value 1.2, cool 0.05) tarnish::the_saloon_bar;
+    "in its velvet case" Tarnish 0.35 2 (value 1.35, cool 0.07) tarnish::in_its_velvet_case;
+    "a puddle outside a garage" Tarnish 0.35 2 (value 1.2, cool 0.08) tarnish::a_puddle_outside_a_garage;
+    "off a billiard table" Tarnish 0.35 2 (value 1.25, cool 0.06) tarnish::off_a_billiard_table;
+    "after the last bus" Tarnish 0.35 3 (value 1.4, cool 0.09) tarnish::after_the_last_bus;
+    "rose copper and rosewood" Tarnish 0.35 3 (value 1.5, cool 0.08) tarnish::rose_copper_and_rosewood;
+    "swept up in October" Tarnish 0.35 3 (value 1.35, cool 0.08) tarnish::swept_up_in_october;
+    "the ivy had it first" Tarnish 0.3 3 (value 1.5, cool 0.10) tarnish::the_ivy_had_it_first;
+    "too good to sell" Tarnish 0.35 4 (value 2.4, cool 0.18) tarnish::too_good_to_sell;
     // ---- (so much for Tarnish)
     // ---- Visitor, more
     // ---- (so much for Visitor)

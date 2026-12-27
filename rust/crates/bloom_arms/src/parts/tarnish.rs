@@ -25,14 +25,15 @@ fn raise(t: &mut Tile, by: i32) {
         t.step[i] = to as i8;
     }
 }
-/// On the sheet a front is lighter than a flank, and the upper side of a barrel lighter still.
-fn favoured(way: Facing) -> i32 {
-    matches!(way, Facing::End | Facing::Upper | Facing::Lower) as i32
+/// On the sheet the front of a metal thing is a good deal lighter than its flank, and the upper side of a barrel is lighter too,
+/// unless it is of something that is light only in its middle (`Mat::belly`): that has it already.
+fn favoured(m: &Mat, way: Facing) -> i32 {
+    match way { Facing::End => (m.sheen > 0.3) as i32 + (m.sheen > 0.5) as i32, Facing::Upper | Facing::Lower => (m.belly < 2.0) as i32, _ => 0 }
 }
 /// So much of something, as it lies there.
 fn sheet(m: Mat, w: i32, h: i32, way: Facing, d: &mut Dice) -> Tile {
     let mut t = Tile::of(m, w, h, way, d);
-    raise(&mut t, favoured(way));
+    raise(&mut t, favoured(&m, way));
     t
 }
 
@@ -51,10 +52,14 @@ trait Dug: Sized {
     fn filed(self) -> Self;
     /// Some of its faces so many steps lighter than they were, or darker.
     fn lifted(self, on: F, by: i32) -> Self;
+    /// What looks at the shooter all day is not left bare: a window in it as in the flanks, and a screw.
+    fn shut(self, m: Mat, screw: Mat) -> Self;
+    /// Grooves across the back of it, for the ball of the thumb.
+    fn grooved(self) -> Self;
 }
 impl Dug for Cut<'_> {
     fn dug(self) -> Self {
-        self.draw(F::All, |t, _| { let k = favoured(t.way); raise(t, k) })
+        self.draw(F::All, |t, _| { let k = favoured(&t.mat, t.way); raise(t, k) })
     }
     fn panel(self, on: F, u: i32, v: i32, w: i32, h: i32, m: Mat) -> Self {
         self.draw(on, |t, d| {
@@ -84,10 +89,22 @@ impl Dug for Cut<'_> {
         self.panel(F::Round, u, 0, n, 0, m)
     }
     fn filed(self) -> Self {
-        self.draw(F::All, |t, _| if t.w > 4 { for u in (1..t.w - 1).step_by(2) { for v in 0..t.h { t.lift(u, v, -2) } } })
+        self.draw(F::All, |t, _| if t.w > 4 { for u in (1..t.w - 1).step_by(2) { for v in 0..t.h { t.lift(u, v, if t.way == Facing::Top { -1 } else { -2 }) } } })
     }
     fn lifted(self, on: F, by: i32) -> Self {
         self.draw(on, |t, _| raise(t, by))
+    }
+    fn shut(self, m: Mat, screw: Mat) -> Self {
+        self.panel(F::Back, 1, 1, -1, -1, m).draw(F::Back, |t, _| {
+            let (w, h) = (t.w, t.h);
+            if w > 2 && h > 4 {
+                t.put(w / 2, h / 2, screw.at(5));
+                if w > 3 { t.put(w / 2 - 1, h / 2, VOID) }
+            }
+        })
+    }
+    fn grooved(self) -> Self {
+        self.draw(F::Back, |t, _| for v in (1..t.h.min(8) - 1).step_by(2) { (0..t.w).for_each(|u| t.lift(u, v, -3)) })
     }
 }
 
@@ -289,7 +306,7 @@ fn way(whim: f32, n: usize) -> usize {
 pub fn windowed(b: &mut Bench, s: &mut Seat, k: &Spec) {
     fit(b, |b| {
         let l = b.look;
-        b.cube([0.0, -0.5, 4.28], [3.8, 4.0, 8.55], l.metal).dug().panel(F::Sides, 3, 0, 0, 0, l.accent).slot(F::Sides, 5, 1, 2, 1);
+        b.cube([0.0, -0.5, 4.28], [3.8, 4.0, 8.55], l.metal).dug().shut(l.accent, l.blade).panel(F::Sides, 3, 0, 0, 0, l.accent).slot(F::Sides, 5, 1, 2, 1);
         let c = b.cube([0.0, -0.5, -4.9], [3.88, 4.04, 10.2], l.metal).dug().panel(F::Front, 0, 0, 0, 0, l.accent);
         match way(k.whim[0], 4) {
             0 => c.panel(F::Sides, 0, 0, 7, 0, l.accent).panel(F::Sides, -1, 0, 1, 0, l.accent),
@@ -346,7 +363,7 @@ pub fn paperweight(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let l = b.look;
         b.cube([0.0, 1.45, 7.25], [2.8, 3.06, 6.5], l.metal).dug().panel(F::Sides, 1, 0, 0, 0, l.accent).panel(F::Top, 2, 0, 0, 0, l.accent);
         b.cube([0.0, -0.55, 6.2], [2.8, 0.94, 8.6], l.metal).dug();
-        b.bar([0.0, 0.85], 2.6, 11.8, 10.3, l.metal).dug();
+        b.bar([0.0, 0.85], 2.6, 11.8, 10.3, l.metal).dug().shut(l.accent, l.blade);
         b.cube([0.0, 1.87, -2.0], [3.0, 4.05, 12.0], l.accent).dug().slot(F::Sides, 3, 1, 4, 1);
         let c = b.cube([0.0, 2.2, -12.0], [2.8, 3.25, 8.04], l.metal).dug();
         if k.whim[0] < 0.75 { c.panel(F::Sides, 1, 1, 6, 0, l.accent) } else { c.panel(F::Sides, 1, 1, 2, 0, l.accent).panel(F::Sides, 5, 1, 2, 0, l.accent) };
@@ -387,7 +404,7 @@ pub fn tramline(b: &mut Bench, s: &mut Seat, k: &Spec) {
     fit(b, |b| {
         let l = b.look;
         let ends = if k.whim[0] < 0.85 { l.accent } else { l.dark };
-        b.cube([0.0, -0.82, 1.83], [2.62, 2.05, 17.7], l.accent).dug();
+        b.cube([0.0, -0.82, 1.83], [2.62, 2.05, 17.7], l.accent).dug().slot(F::Back, 1, 0, 1, 1);
         b.bar([0.0, 0.0], 1.84, 10.35, -6.75, l.metal).dug();
         b.cube([0.0, 0.74, 5.75], [2.52, 1.4, 3.92], ends).dug();
         b.cube([0.0, 0.74, -5.62], [2.52, 1.4, 2.78], ends).dug();
@@ -412,7 +429,7 @@ pub fn tramline(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn blocky(b: &mut Bench, s: &mut Seat, k: &Spec) {
     fit(b, |b| {
         let l = b.look;
-        let c = b.cube([0.0, -0.36, 5.57], [2.56, 4.99, 9.13], l.metal).dug();
+        let c = b.cube([0.0, -0.36, 5.57], [2.56, 4.99, 9.13], l.metal).dug().shut(l.accent, l.blade);
         if k.whim[0] < 0.7 { c.panel(F::Sides, 1, 0, 7, 4, l.accent).panel(F::Top, 1, 0, 7, 0, l.accent) } else { c.panel(F::Sides, 1, 1, 3, 3, l.accent).panel(F::Sides, 5, 1, 3, 3, l.accent) };
         b.cube([0.0, -1.42, -4.45], [2.64, 2.9, 11.1], l.metal).dug();
         b.bar([0.0, 0.05], 2.0, 1.25, -10.2, l.accent).dug();
@@ -436,7 +453,7 @@ pub fn blocky(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn storeyed(b: &mut Bench, s: &mut Seat, k: &Spec) {
     fit(b, |b| {
         let l = b.look;
-        let c = b.cube([0.0, 0.89, 2.29], [3.34, 2.58, 12.68], l.accent).dug().panel(F::Sides, 0, 0, 1, 0, l.metal);
+        let c = b.cube([0.0, 0.89, 2.29], [3.34, 2.58, 12.68], l.accent).dug().panel(F::Sides, 0, 0, 1, 0, l.metal).panel(F::Back, 0, 0, 0, 0, l.metal).slot(F::Back, 1, 1, 1, 1);
         (if k.whim[0] > 0.25 { c } else { c.panel(F::Sides, 3, 0, 1, 0, l.metal).panel(F::Sides, 5, 0, 1, 0, l.metal) }).slot(F::Sides, 7, 1, 5, 1);
         b.cube([0.0, -0.85, -1.15], [3.26, 0.95, 5.75], l.accent).dug();
         b.cube([0.0, 2.75, 5.6], [2.8, 1.3, 5.78], l.accent).dug().panel(F::Sides, 0, 0, 1, 0, l.metal).panel(F::Top, 0, 0, 1, 0, l.metal);
@@ -459,11 +476,11 @@ pub fn storeyed(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn topfed(b: &mut Bench, s: &mut Seat, k: &Spec) {
     fit(b, |b| {
         let l = b.look;
-        let bar = b.bar([0.0, 0.1], 3.75, 11.0, -5.96, l.accent).dug().hoop(0, 3, l.metal);
+        let bar = b.bar([0.0, 0.1], 3.75, 11.0, -5.96, l.accent).dug().shut(l.metal, l.blade).hoop(0, 3, l.metal);
         if k.whim[0] < 0.7 { bar.hoop(13, 2, l.metal) } else { bar.hoop(4, 1, l.metal).hoop(12, 1, l.metal).hoop(14, 1, l.metal) };
         b.cube([0.0, 2.6, 6.4], [1.0, 0.6, 7.6], l.metal).dug();
         b.cube([0.0, 1.1, 1.1], [4.7, 1.72, 3.95], l.accent).dug();
-        b.cube([0.0, -1.75, 2.3], [2.9, 3.2, 16.4], l.metal).dug();
+        b.cube([0.0, -1.75, 2.3], [2.9, 3.2, 16.4], l.metal).dug().shut(l.accent, l.blade);
         b.cube([0.0, -1.5, -7.9], [2.84, 2.76, 4.2], l.metal).dug();
         b.cube([0.0, -1.0, -11.8], [2.6, 1.9, 4.0], l.metal).dug();
         b.bar([0.0, 0.05], 2.83, -5.9, -7.65, l.metal).dug();
@@ -486,12 +503,12 @@ pub fn lunchbox(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let l = b.look;
         let (up, low) = (b.cube([0.0, 0.8, 0.2], [3.0, 2.0, 17.0], l.metal).dug(), 14);
         if k.whim[0] < 0.7 { up.panel(F::Sides, 1, 0, low, 0, l.accent) } else { up.panel(F::Sides, 1, 0, 6, 0, l.accent).panel(F::Sides, 9, 0, 6, 0, l.accent) };
-        let c = b.cube([0.0, -1.72, 0.55], [3.0, 3.04, 17.7], l.metal).dug();
+        let c = b.cube([0.0, -1.72, 0.55], [3.0, 3.04, 17.7], l.metal).dug().shut(l.accent, l.blade);
         if k.whim[0] < 0.7 { c.panel(F::Sides, 2, 0, low, 2, l.accent) } else { c.panel(F::Sides, 2, 0, 6, 2, l.accent).panel(F::Sides, 10, 0, 6, 2, l.accent) };
         b.cube([0.0, -3.7, -3.4], [3.0, 0.92, 9.6], l.metal).dug();
         b.cube([0.0, 1.95, -0.85], [2.0, 0.5, 14.7], l.metal).dug().filed();
         b.on(Bone::Bolt, |b| {
-            b.cube([0.0, -0.1, 11.15], [1.6, 1.25, 1.3], l.metal).dug();
+            b.cube([0.0, -0.1, 11.15], [1.6, 1.25, 1.3], l.metal).dug().lifted(F::Back, 1);
             b.cube([0.0, -0.05, 7.6], [1.0, 0.95, 6.0], l.metal).dug();
             b.at.bolt = Some([0.0, -0.1, 11.4].into());
         });
@@ -507,7 +524,7 @@ pub fn lunchbox(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn suitcase(b: &mut Bench, s: &mut Seat, k: &Spec) {
     fit(b, |b| {
         let l = b.look;
-        b.cube([0.0, -0.8, 0.7], [3.0, 3.06, 28.4], l.metal).dug();
+        b.cube([0.0, -0.8, 0.7], [3.0, 3.06, 28.4], l.metal).dug().shut(l.accent, l.blade);
         let c = b.cube([0.0, 1.25, 6.87], [3.08, 3.06, 11.94], l.metal).dug();
         if k.whim[0] < 0.7 { c.panel(F::Sides, 1, 0, 10, 0, l.accent).panel(F::Top, 1, 0, 10, 0, l.accent) } else { c.panel(F::Sides, 1, 0, 4, 0, l.accent).panel(F::Sides, 7, 0, 4, 0, l.accent) };
         b.bar([0.0, 0.68], 2.0, 15.5, 12.6, l.accent).dug().hoop(0, 1, l.metal);
@@ -557,7 +574,7 @@ pub fn whistle(b: &mut Bench, s: &mut Seat, k: &Spec) {
         if k.whim[0] > 0.75 { c.panel(F::Sides, 0, 1, 0, -2, l.accent); }
         let c = b.cube([0.0, -1.73, 4.91], [2.96, 1.8, 8.08], l.metal).dug();
         if k.whim[0] > 0.5 { c.panel(F::Sides, 2, 0, 4, 0, l.accent); }
-        b.cube([0.0, 1.5, 8.45], [2.96, 4.66, 1.0], l.metal).dug();
+        b.cube([0.0, 1.5, 8.45], [2.96, 4.66, 1.0], l.metal).dug().shut(l.accent, l.blade);
         b.cube([0.0, 4.06, 4.91], [2.96, 0.46, 8.08], l.metal).dug();
         b.cube([0.0, 4.5, 4.5], [2.0, 0.48, 8.4], l.metal).dug().filed();
         b.bar([0.0, 0.0], 2.7, -1.0, -3.33, l.metal).dug();
@@ -576,7 +593,7 @@ pub fn nutcracker(b: &mut Bench, s: &mut Seat, k: &Spec) {
     fit(b, |b| {
         let l = b.look;
         // what stays in the hand
-        b.slab(&[[9.2, -2.4], [8.6, 1.6], [6.0, 1.6], [6.0, -2.4]], -1.45, 1.45, l.accent).dug();
+        b.slab(&[[9.2, -2.4], [8.6, 1.6], [6.0, 1.6], [6.0, -2.4]], -1.45, 1.45, l.accent).dug().shut(l.metal, l.blade);
         b.slab(&[[8.6, 1.6], [7.4, 2.7], [6.0, 2.7], [6.0, 1.6]], -1.36, 1.36, l.accent).dug();
         b.cube([0.0, -1.95, 2.1], [2.8, 1.5, 8.2], l.metal).dug();
         b.gem(1.4, -1.9, -1.2, 2.0, 0.4, if k.whim[0] < 0.6 { l.dark } else { l.trim }).dug();
@@ -605,7 +622,7 @@ pub fn nutcracker(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn beetle(b: &mut Bench, s: &mut Seat, k: &Spec) {
     fit(b, |b| {
         let l = b.look;
-        trough(b, [1.35, -2.2], [1.5, 0.8], 9.4, 6.1, l.accent);
+        trough(b, [1.35, -2.2], [1.5, 0.8], 9.4, 6.1, l.accent).shut(l.metal, l.blade);
         trough(b, [1.5, 0.8], [0.9, 2.3], 9.35, 6.15, if k.whim[0] < 0.6 { l.accent } else { l.metal });
         b.cube([0.0, 2.15, 2.7], [1.9, 1.0, 7.4], l.accent).dug();
         b.cube([0.0, -1.95, 2.7], [2.6, 0.95, 7.4], l.accent).dug();
@@ -716,9 +733,9 @@ fn shells(b: &mut Bench, z: f32) {
 pub fn radiator(b: &mut Bench, s: &mut Seat, k: &Spec) {
     fit(b, |b| {
         let l = b.look;
-        b.cube([0.0, 0.58, 3.98], [4.24, 3.05, 5.04], l.metal).dug();
+        b.cube([0.0, 0.58, 3.98], [4.24, 3.05, 5.04], l.metal).dug().shut(l.accent, l.blade);
         b.cube([0.0, -2.05, 4.98], [2.76, 1.9, 5.26], l.accent).dug();
-        b.turned([0.0, -0.83, 6.9], [16.0, 0.0, 0.0], |b| { b.cube([0.0, -0.83, 6.9], [2.66, 3.0, 3.0], l.accent).dug(); });
+        b.turned([0.0, -0.83, 6.9], [16.0, 0.0, 0.0], |b| { b.cube([0.0, -0.83, 6.9], [2.66, 3.0, 3.0], l.accent).dug().shut(l.metal, l.blade); });
         b.on(Bone::Pump, |b| {
             b.bar([0.0, -1.62], 2.1, 1.5, -6.4, l.metal).dug();
             let n = 3 + way(k.whim[0], 3);
@@ -744,7 +761,7 @@ pub fn pot_belly(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let bar = b.bar([0.0, 0.0], 3.75, 7.05, -4.4, l.metal).dug();
         if k.whim[0] > 0.7 { bar.hoop(1, 2, l.accent).hoop(7, 2, l.accent); }
         b.bar([0.0, 0.0], 2.95, -4.3, -6.76, l.metal).dug();
-        b.bar([0.0, -0.2], 2.2, 9.5, 6.9, l.dark).dug();
+        b.bar([0.0, -0.2], 2.6, 9.5, 6.9, l.dark).dug().shut(l.metal, l.blade);
         b.cube([0.0, -2.3, 2.1], [2.64, 2.6, 13.2], l.wrap).dug();
         b.cube([0.0, 2.1, 2.9], [1.9, 1.0, 4.55], l.metal).dug();
         b.on(Bone::Pump, |b| {
@@ -764,7 +781,7 @@ pub fn pot_belly(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn bread_knife(b: &mut Bench, s: &mut Seat, k: &Spec) {
     fit(b, |b| {
         let l = b.look;
-        let c = b.cube([0.0, -1.91, 3.22], [2.64, 5.02, 10.2], l.metal).dug();
+        let c = b.cube([0.0, -1.91, 3.22], [2.64, 5.02, 10.2], l.metal).dug().shut(l.accent, l.blade);
         if k.whim[0] > 0.7 { c.panel(F::Sides, 2, 1, 5, 2, l.accent); }
         b.cube([0.0, -0.37, 8.8], [2.56, 1.94, 1.1], l.metal).dug();
         b.cube([0.0, 0.83, 3.3], [1.7, 0.5, 9.9], l.metal).dug().filed();
@@ -790,10 +807,10 @@ pub fn bread_knife(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn jam_jar(b: &mut Bench, s: &mut Seat, k: &Spec) {
     fit(b, |b| {
         let l = b.look;
-        let c = b.cube([0.0, -0.6, 4.2], [4.2, 5.6, 6.6], l.metal).dug();
+        let c = b.cube([0.0, -0.6, 4.2], [4.2, 5.6, 6.6], l.metal).dug().shut(l.accent, l.blade);
         if k.whim[0] < 0.75 { c.panel(F::Sides, 1, 1, -1, -2, l.accent) } else { c.panel(F::Sides, 1, 1, 2, -2, l.accent).panel(F::Sides, 4, 1, 2, -2, l.accent) };
         b.cube([0.0, -0.1, 0.6], [4.8, 5.8, 1.1], l.metal).dug();
-        b.slab(&[[9.4, -2.4], [8.4, 1.4], [7.4, 1.4], [7.4, -2.4]], -1.6, 1.6, l.metal).dug();
+        b.slab(&[[9.4, -2.4], [8.4, 1.4], [7.4, 1.4], [7.4, -2.4]], -1.6, 1.6, l.metal).dug().shut(l.accent, l.blade);
         b.cube([0.0, 2.4, 4.6], [2.0, 0.6, 5.0], l.dark).dug();
         b.gem(2.1, 0.6, 5.0, 1.5, 0.4, l.dark).dug();
         b.on(Bone::Hinge, |b| {
@@ -819,7 +836,7 @@ pub fn barrel_organ(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let l = b.look;
         b.cube([0.0, -0.4, 3.0], [6.0, 6.0, 12.0], l.metal).dug().panel(F::Sides, 1, 1, 4, 4, l.accent).panel(F::Sides, 6, 1, 5, 4, l.accent).panel(F::Top, 1, 1, -1, -1, l.accent);
         tub(b, [0.0, 0.0], 3.7, -2.9, -4.4, l.metal, |c| c);
-        b.cube([0.0, -0.6, 9.6], [4.0, 4.4, 1.6], l.dark).dug();
+        b.cube([0.0, -0.6, 9.6], [4.0, 4.4, 1.6], l.dark).dug().shut(l.metal, l.blade);
         // the hopper leans to one side or the other, so that one can see past it
         b.turned([0.0, 2.6, 1.0], [0.0, 0.0, if k.whim[0] > 0.4 { 12.0 } else { -12.0 }], |b| {
             b.cube([0.0, 5.4, 1.0], [1.9, 6.4, 3.8], l.dark).dug();
@@ -858,7 +875,7 @@ pub fn mincer(b: &mut Bench, s: &mut Seat, k: &Spec) {
             b.rod([x, y - 0.6, z - 1.0], [x + 0.5, y + 0.2, z + 1.0], 0.8, false, l.trim).dug();
         }
         // the clamp it was fastened to a table with is what one holds
-        b.cube([0.0, -3.4, 4.2], [2.74, 1.8, 8.4], l.metal).dug();
+        b.cube([0.0, -3.4, 4.2], [2.74, 1.8, 8.4], l.metal).dug().slot(F::Back, 1, 1, 1, 1);
         b.cube([-3.4, 1.2, 3.6], [1.6, 1.1, 1.1], l.metal).dug();
         b.bar([-4.6, 1.2], 1.4, 6.2, 1.0, l.wrap).dug();
         b.at.fore = Some(([-4.6, 1.2, 3.6].into(), Palm::Top));
@@ -1236,7 +1253,7 @@ pub fn wire_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
             &["2232232322123", "1............", "1.........123", "2........2...", "1.......2....", "2......1.....", "122321.......", "............."]
         };
         b.plate(0.0, y + 1.3, z + 12.7, rows, l.metal);
-        b.cube([0.0, y - 2.4, z + 12.6], [1.6, 6.8, 0.7], l.dark).dug();
+        b.cube([0.0, y - 2.4, z + 12.6], [1.6, 6.8, 0.7], l.dark).dug().grooved();
         b.at.butt = Some([0.0, y - 2.2, z + 13.0].into());
     });
 }
@@ -1246,7 +1263,7 @@ pub fn plank_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let ([z, y, h], l) = (tail(s), b.look);
         let long = 9.6 + 2.0 * k.whim[1];
         b.taper([z + long, y - 1.7, 2.7, 6.4], [z - 0.2, y - 0.1, 2.32, h * 0.8], l.wood).dug();
-        b.cube([0.0, y - 1.7, z + long + 0.35], [2.8, 6.8, 0.9], l.dark).dug();
+        b.cube([0.0, y - 1.7, z + long + 0.35], [2.8, 6.8, 0.9], l.dark).dug().shut(l.metal, l.blade);
         let at = 2.4 + 3.0 * k.whim[0];
         b.cube([0.0, y - 0.1 - 1.6 * at / long, z + at], [2.8, h * 0.8 + (6.4 - h * 0.8) * at / long + 0.5, 1.1], l.metal).dug();
         b.at.butt = Some([0.0, y - 1.7, z + long + 0.8].into());
@@ -1260,7 +1277,7 @@ pub fn crutch(b: &mut Bench, s: &mut Seat, k: &Spec) {
         b.bar([0.0, y], 1.5, z + long, z - 0.6, l.metal).dug().hoop(3, 2, l.accent);
         b.rod([0.0, y - 0.6, z + 2.0], [0.0, y - 3.6, z + long - 0.2], 0.9, false, l.metal).dug();
         b.cube([0.0, y - 1.6, z + long + 0.5], [1.9, 7.2, 1.3], l.wood).dug();
-        b.cube([0.0, y - 1.6, z + long + 1.4], [2.2, 7.6, 0.7], l.dark).dug();
+        b.cube([0.0, y - 1.6, z + long + 1.4], [2.2, 7.6, 0.7], l.dark).dug().grooved();
         b.at.butt = Some([0.0, y - 1.5, z + long + 1.75].into());
     });
 }
@@ -1271,7 +1288,7 @@ pub fn window_stock(b: &mut Bench, s: &mut Seat, _: &Spec) {
         b.cube([0.0, y + 0.2, z + 5.2], [2.0, 1.9, 10.8], l.accent).dug().panel(F::Sides, 7, 0, 2, 0, l.metal);
         b.turned([0.0, y - h * 0.4, z], [16.0, 0.0, 0.0], |b| { b.cube([0.0, y - h * 0.4, z + 5.4], [1.7, 1.2, 10.6], l.metal).dug(); });
         b.cube([0.0, y - 2.0, z + 11.0], [2.3, 6.6, 1.4], l.metal).dug().panel(F::Sides, 0, 1, 1, -2, l.accent);
-        b.cube([0.0, y - 2.0, z + 12.0], [2.1, 6.2, 0.7], l.dark).dug();
+        b.cube([0.0, y - 2.0, z + 12.0], [2.1, 6.2, 0.7], l.dark).dug().grooved();
         b.at.butt = Some([0.0, y - 1.8, z + 12.35].into());
     });
 }
@@ -1304,7 +1321,7 @@ fn haft(b: &mut Bench, s: &Seat, k: &Spec, lean: f32, size: [f32; 3], m: Mat, pa
         hanger(b, s, h * sn + d * 0.5 * cs);
     }
     b.turned([0.0, y, z], [-lean, 0.0, 0.0], |b| {
-        paint(b.cube([0.0, y - (h - 1.2) * 0.5, z], [w, h + 1.2, d], m).dug());
+        paint(b.cube([0.0, y - (h - 1.2) * 0.5, z], [w, h + 1.2, d], m).dug()).grooved();
         b.at.grip = b.spot([0.0, y - 3.3, z]);
         if within_grip(s) {
             b.at.mag = Some(b.spot([0.0, y - h, z]));
@@ -1334,7 +1351,7 @@ pub fn bare_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
     }
     fit(b, |b| {
         let l = b.look;
-        haft(b, s, k, 22.5, [girth(k), 3.0, 6.3 + 1.3 * k.whim[2]], l.wrap, |c| c.panel(F::Sides, 0, 0, 0, 1, l.metal).panel(F::Ends, 0, 0, 0, 1, l.metal));
+        haft(b, s, k, 22.5, [girth(k), 3.0, 6.3 + 1.3 * k.whim[2]], l.wrap, |c| c.panel(F::Sides, 0, 0, 0, 1, l.metal).panel(F::Ends, 0, 0, 0, 1, l.metal).draw(F::Sides, |t, _| t.put(t.w / 2, t.h * 2 / 3, l.metal.at(4))));
     });
 }
 /// Wood, and a copper foot for it to stand on.
@@ -1379,7 +1396,8 @@ pub fn stump(b: &mut Bench, s: &mut Seat, k: &Spec) {
     }
     fit(b, |b| {
         let l = b.look;
-        haft(b, s, k, 45.0, [2.46, 3.55, 9.15], l.wrap, |c| c);
+        // (where the saw went through it is paler, and there is a knot)
+        haft(b, s, k, 45.0, [2.46, 3.55, 9.15], l.wrap, |c| c.lifted(F::Under, 4).draw(F::Under, |t, _| t.lift(1, 1, -3)));
     });
 }
 /// Bent back like a beak, with a copper eye where the thumb lies.
@@ -1467,6 +1485,14 @@ pub fn stick(b: &mut Bench, s: &mut Seat, k: &Spec) {
         });
     });
 }
+/// A seam below the mouth of it and another above the foot, as sheet has that was folded.
+fn pressed(t: &mut Tile, _: &mut Dice) {
+    for u in 0..t.w {
+        t.lift(u, 1, -2);
+        t.lift(u, t.h - 2, -2);
+        t.lift(u, t.h - 1, 1);
+    }
+}
 /// Every other row a good deal darker, the lowest first.
 fn rungs(t: &mut Tile, _: &mut Dice) {
     for v in (0..t.h).rev().step_by(2) {
@@ -1483,7 +1509,7 @@ pub fn slab(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let l = b.look;
         let h = 5.4 + k.load as f32 * 0.05 + 1.2 * k.whim[1];
         in_well(b, s, h + 3.0, |b| {
-            slit(b.cube([0.0, 0.3 - h * 0.5, 0.0], [2.96, h + 0.6, 3.9], l.dark).dug(), k, l.glow);
+            slit(b.cube([0.0, 0.3 - h * 0.5, 0.0], [2.96, h + 0.6, 3.9], l.dark).dug().draw(F::Flanks, pressed).draw(F::Ends, pressed), k, l.glow);
             b.at.mag = Some(b.spot([0.0, -h + 0.4, 0.0]));
         });
     });
@@ -1545,7 +1571,7 @@ pub fn tin(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let h = 4.4 + (k.whim[1] * 2.0).floor() * 0.9;
         in_well(b, s, h + 3.0, |b| {
             b.cube([0.0, -0.4, 0.0], [3.3, 1.1, 6.1], l.dark).dug();
-            slit(b.cube([0.0, -h * 0.5 - 0.7, 0.05], [3.16, h, 4.9], l.dark).dug(), k, l.glow);
+            slit(b.cube([0.0, -h * 0.5 - 0.7, 0.05], [3.16, h, 4.9], l.dark).dug().draw(F::Flanks, pressed).draw(F::Ends, pressed), k, l.glow);
             b.cube([0.0, -h - 0.17, -2.85], [3.06, 1.05, 1.1], l.dark).dug();
             b.at.mag = Some(b.spot([0.0, -h, 0.0]));
         });
@@ -1854,7 +1880,7 @@ fn dangling(b: &mut Bench, s: &Seat, drop: f32, f: impl FnOnce(&mut Bench)) {
 }
 /// The ticket is still on it. It was never redeemed.
 pub fn pawn_ticket(b: &mut Bench, s: &mut Seat, _: &Spec) {
-    fit(b, |b| dangling(b, s, 1.4, |b| { b.plate(0.0, 0.2, 1.0, &["32", "13", "21"], BONE.toned(0.78, 1.1)); }));
+    fit(b, |b| dangling(b, s, 1.4, |b| { b.plate(0.0, 0.2, 1.4, &["4#4", "555", "4##", "44#", "3#3"], BONE); }));
 }
 /// Three washers off three other guns.
 pub fn washers(b: &mut Bench, s: &mut Seat, _: &Spec) {
@@ -1878,7 +1904,7 @@ pub fn thimble_bell(b: &mut Bench, s: &mut Seat, _: &Spec) {
 pub fn tally(b: &mut Bench, s: &mut Seat, k: &Spec) {
     fit(b, |b| {
         let [x, y, z] = s.flank;
-        let rows: &[&str] = match way(k.whim[2], 3) { 0 => &["2333", "1313", "3332"], 1 => &["23332", "13131"], _ => &["333", "131", "232"] };
+        let rows: &[&str] = match way(k.whim[2], 3) { 0 => &["33333", "4#4#4", "2#2#2"], 1 => &["3333", "4#44", "2#22"], _ => &["333333", "4#4#4#", "2#2#2#"] };
         b.plate(x + 0.08, y + 1.2, z + 2.0, rows, b.look.trim);
     });
 }
@@ -1907,11 +1933,12 @@ pub fn key_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     fit(b, |b| {
         let (z, l) = (s.nose, b.look);
         let n = (k.long * 1.1).clamp(9.0, 14.0) as usize;
-        let up: String = "3434543".chars().cycle().take(n - 1).chain("..".chars()).collect();
-        let mid: String = "2343234".chars().cycle().take(n).chain("5.".chars()).collect();
-        let low: String = "23.42.334.2".chars().cycle().take(n).chain("45".chars()).collect();
-        let foot: String = "2...3..4...".chars().cycle().take(n - 2).collect();
-        b.plate(0.0, 1.8, z, &[&up, &mid, &low, &foot], l.dark);
+        // slate along the back, and ground bright where it bites
+        let up = "j".repeat(n - 1);
+        let mid = format!("{}4", "3".repeat(n));
+        let low: String = "44.4.444.4.".chars().cycle().take(n - 1).chain("445".chars()).collect();
+        let foot: String = "5....5..5..".chars().cycle().take(n - 2).collect();
+        b.plate(0.0, 1.8, z, &[&up, &mid, &low, &foot], l.blade);
         b.at.edge = Some([[0.0, -1.6, z - 0.5].into(), [0.0, 0.0, z - n as f32 - 1.0].into()]);
         s.nose = z - n as f32 - 2.0;
     });
