@@ -164,11 +164,17 @@ impl BloomWorld {
             st.offers.retain(|o| now - o.when < bloom_core::time::DAY * 2.0);
             st.offers.iter().filter(|o| from == 0 || o.from == from as Id).map(|o| {
                 let n = &st.soc.p(o.from).given;
+                // (the very one that would change hands, if it is one in particular)
+                let own = st.soc.p(if o.sells { o.from } else { PLAYER }).bag.iter().find(|s| s.id == o.item && s.piece.is_some());
+                let name = own.map_or_else(|| item::def(o.item).name.to_string(), |s| s.name());
                 let text = match st.soc.notice(o.work) {
                     Some(w) => format!("{n} asks: {} ({:.0} coins)", w.terms(&st.soc), w.pay),
-                    None => format!("{n} would {} {} for {:.0} coins", if o.sells { "sell you" } else { "buy" }, item::some(o.n, item::def(o.item).name), o.price),
+                    None => format!("{n} would {} {} for {:.0} coins", if o.sells { "sell you" } else { "buy" }, item::some(o.n, &name), o.price),
                 };
-                let it = if o.work == 0 { stack_dict(&Stack::new(o.item, o.n)) } else { VarDictionary::new() };
+                let mut it = if o.work == 0 { own.map_or_else(|| stack_dict(&Stack::new(o.item, o.n)), stack_dict) } else { VarDictionary::new() };
+                if o.work == 0 {
+                    it.set("price", o.price);
+                }
                 vdict! { "id" => o.id as i64, "from" => o.from as i64, "text" => text.as_str(), "item" => &it, "work" => o.work != 0 }.to_variant()
             }).collect()
         })

@@ -507,11 +507,11 @@ impl BloomWorld {
     fn untie(&self, rope: i64) {
         self.stage(|st| st.untie(rope as u32));
     }
+    /// Every rope there is; nothing at all when the simulation is in the middle of something.
     #[func]
-    fn ropes(&self) -> VarArray {
-        let Some(sim) = &self.sim else { return VarArray::new() };
-        let Some(st) = sim.stage.try_lock() else { return VarArray::new() };
-        st.ropes
+    fn ropes(&self) -> Variant {
+        let Some(st) = self.sim.as_ref().and_then(|s| s.stage.try_lock()) else { return Variant::nil() };
+        let v: VarArray = st.ropes
             .iter()
             .map(|r| {
                 let pts: PackedVector3Array = r.pts.iter().map(|p| conv::v3(*p)).collect::<Vec<_>>().into();
@@ -519,7 +519,8 @@ impl BloomWorld {
                 let tails: PackedVector3Array = r.tails(&st).into_iter().flatten().map(conv::v3).collect::<Vec<_>>().into();
                 vdict! { "id" => r.id as i64, "pts" => &pts, "tails" => &tails, "chain" => r.chain, "len" => r.len, "strain" => r.strain, "who" => who }.to_variant()
             })
-            .collect()
+            .collect();
+        v.to_variant()
     }
 
     // ------------------------------------------------------------- under the skin
@@ -598,6 +599,11 @@ impl BloomWorld {
         d.set("plan", &plan);
         let eyes = p.body.eyes();
         d.set("eyes", Vector2::new(eyes[1], eyes[0]));
+        if let Some(f) = a.wield.facts() {
+            let w = &a.wield;
+            let what = format!("{:?}", w.what).split('(').next().unwrap_or("").to_lowercase();
+            d.set("arm", format!("{}, {what}{}{}, knows it {:.0}%", f.name, if f.load > 0 { format!(", {} of {} in it", w.load, f.load) } else { String::new() }, if w.jammed { ", stuck" } else { "" }, p.know(&f) * 100.0).as_str());
+        }
         // ---- where they take themselves to be
         d.set("room", a.scene.room as i64);
         d.set("free", a.scene.free);

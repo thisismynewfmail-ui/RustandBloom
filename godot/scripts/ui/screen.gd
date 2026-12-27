@@ -101,10 +101,18 @@ func _draw() -> void:
 		s["n"] = held["n"]
 		UI.brackets(self, r.grow(4), UI.GLOW, 8.0)
 		UI.stack(self, r, s, world)
+	elif _card != null and not UI.arm(_card[0], world).is_empty():
+		UI.arm_tip(self, mouse, _card[0], world, _in_hand(), _card[1])
 	elif _card != null:
 		UI.explain(self, mouse, _card[0], _card[1])
 	elif _tip != "":
 		UI.hint(self, mouse, _tip)
+
+
+## What the player has in the hand, for other things to be held against.
+func _in_hand() -> Variant:
+	var b: Array = game.hud.me.get("belt", []) if game.hud else []
+	return b[int(game.hud.me.get("slot", 0))] if b.size() == 9 else null
 
 
 ## 0 cold .. 1 the mouse is on it.

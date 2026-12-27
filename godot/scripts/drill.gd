@@ -2,7 +2,7 @@ extends Node
 ## Every control that matters, pressed in order by somebody who knows what they are doing,
 ## and a look at whether it did what it should. (`soak.gd` is the other one: no idea at all.)
 ##   godot --headless --path godot -- play drill seed=5 culture=0
-## Only a part of it: `drill=map`, or several with commas (iron jar words things gardener glass wheels map). With `far`
+## Only a part of it: `drill=map`, or several with commas (iron jar words things arms gardener glass wheels map). With `far`
 ## the map is tried for every capital there is, which takes a few minutes.
 ## Ends with "drilled: 0 failed", or says what did.
 
@@ -13,12 +13,13 @@ var bad := 0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Prefs.quiet = true
-	if not await _until(func(): return game.playing, 150.0):
+	# (`patience=900` seconds, for a machine that is busy with something else)
+	if not await _until(func(): return game.playing, float(game.args.get("patience", "150"))):
 		_check("the world opens", false)
 	else:
 		await _wait(3.0)
 		var part := Array(String(game.args.get("drill", "")).split(",", false))
-		var all := {"iron": _iron, "jar": _jar, "words": _words, "things": _things, "gardener": _gardener, "glass": _glass, "wheels": _wheels, "map": _chart}
+		var all := {"iron": _iron, "jar": _jar, "words": _words, "things": _things, "arms": _arms, "gardener": _gardener, "glass": _glass, "wheels": _wheels, "map": _chart}
 		for k: String in all:
 			if k in part or not part.any(func(q): return all.has(q)):
 				await all[k].call()
@@ -410,6 +411,9 @@ func _things() -> void:
 	_check("it is put out (%s, %s)" % [was, _verb()], await _until(func(): return _verb() != was and _verb() != "", 1.5))
 	await _press("other")
 	_check("and picked up again", await _until(func(): return _has("candelabra"), 1.5))
+	# (there is one place left on the belt, and it is wanted)
+	await _sight("table")
+	await _press("alt")
 	game.player.yaw += PI
 	if await _ground():
 		await _hold_up("armchair")
@@ -419,6 +423,71 @@ func _things() -> void:
 			_check("and one sits down in it", await _until(func(): return w.is_seated(), 1.5))
 			await _press("forward", 0.4)
 			_check("and gets up again", await _until(func(): return not w.is_seated(), 2.0))
+
+
+## A weapon: in the hand, let off, loaded, thrown down, looked at where it lies, left there, and picked up again.
+func _arms() -> void:
+	var w: BloomWorld = game.world
+	var p: Player = game.player
+	await _press("slot7")
+	_check("the shock stick is in slot 7, and comes to hand", await _until(func(): return p.hold.get("arm", false) and p.hold.get("cross", "") == "prod", 3.0))
+	_check("it hums when the button is held down", await _held_down("attack", func(): return p.hold.get("charge", 0.0) > 0.5))
+	# a rifle in particular, and what goes into it
+	var l: Dictionary = w.arm_lists()
+	var it: Dictionary = w.arm_roll({"class": Array(l["class"]).find("rifle"), "maker": 0, "grade": 4, "load": 0}, 11)
+	if not _check("somebody makes rifles: %s" % it.get("name", "nobody"), it.has("tone")):
+		return
+	_check("its card says what it does", UI.arm(it, w).get("stats", []).size() > 6 and UI.arm_card(null, Vector2.ZERO, it, w) > 200.0)
+	_check("and there is a picture of it", await _until(func(): return w.arm_picture(it["look"], 344, 100) != null and w.arm_icon(it["look"], 50) != null, 5.0))
+	w.arm_gain(it["look"])
+	if not _check("it is on the belt", await _until(func(): return _has(it["name"]), 2.0)):
+		return
+	await _take(it["name"])
+	_check("and in the hand", await _until(func(): return p.hold.get("gun", false) and int(p.hold.get("look", 0)) == it["look"], 3.0))
+	_check("the right button brings it up to the eye", await _held_down("alt", func(): return p.hold.get("raised", false) and game.hud.scoped))
+	var was: int = p.hold["load"]
+	p.pitch = 0.5
+	_check("the left one lets it off (%d in it)" % was, await _held_down("attack", func(): return p.hold["load"] < was))
+	await _wait(1.6)
+	await _press("shape")
+	_check("R loads it", await _until(func(): return p.hold["load"] == was, 9.0))
+	# down with it
+	if not _check("there is a bit of ground to put it on", await _ground()):
+		return
+	await _press("drop")
+	await _wait(1.4)
+	_check("thrown away, it is out of the hand", not p.hold.get("arm", false) and not _has(it["name"]))
+	var seen := 0
+	for i in 40:
+		var v = w.loose_things()
+		seen += int(v == null or v.any(func(t): return t.get("look", 0) == it["look"]))
+		await get_tree().process_frame
+	_check("and lies there without going away (%d of 40 looks)" % seen, seen == 40)
+	_check("one can look at it", await _sight(it["name"]) and p.aimed.get("item", {}).get("look", 0) == it["look"])
+	var eyes := Vector2(p.pitch, p.yaw)
+	await _press("forward", 0.5)
+	await _wait(1.5)
+	_check("and walk over it, and it stays where it is", not _has(it["name"]))
+	await _press("back", 0.6)
+	p.pitch = eyes.x
+	p.yaw = eyes.y
+	await _sight(it["name"])
+	await _press("use")
+	_check("until E picks it up", await _until(func(): return _has(it["name"]), 1.5))
+	# (and out of the way of whatever comes after)
+	await _take(it["name"])
+	await _press("drop")
+	await _press("slot1")
+	await _wait(0.6)
+
+
+## Hold a button down until something comes of it, or does not.
+func _held_down(a: String, f: Callable, secs := 2.5) -> bool:
+	_key(a, true)
+	var ok: bool = await _until(f, secs)
+	_key(a, false)
+	await _wait(0.3)
+	return ok
 
 
 ## Cast about a little until the crosshair is on something of that name.
@@ -466,23 +535,26 @@ func _ground() -> bool:
 
 ## One of these, and in the hand.
 func _hold_up(n: String) -> void:
-	var w: BloomWorld = game.world
-	w.gain(n, 1)
+	game.world.gain(n, 1)
 	await _until(func(): return _has(n), 1.0)
-	var b: Array = w.me().get("belt", [])
-	for i in b.size():
-		if b[i] is Dictionary and b[i]["name"] == n:
-			await _press("slot%d" % (i + 1))
-			break
+	await _take(n)
+
+
+## Whatever it is on the belt, in the hand.
+func _take(n: String) -> void:
+	# (as the screen has it: the simulation may be busy, and says nothing then)
+	var at := func() -> int: return Array(game.hud.me.get("belt", [])).find_custom(func(q): return q is Dictionary and q["name"] == n)
+	if await _until(func(): return at.call() >= 0, 1.5):
+		await _press("slot%d" % (at.call() + 1))
 	await _wait(0.2)
 
 
 func _gardener() -> void:
 	var w: BloomWorld = game.world
+	var id: int = await _find()
 	await _press("admin")
 	if not _check("F6 opens the gardener's view", await _until(func(): return game.screen != null and String(game.screen.name).begins_with("admin"), 2.0)):
 		return
-	var id: int = w.who_near(0)
 	game.screen._choose(id)
 	await _wait(0.4)
 	for k in ["god", "paused", "sated"]:
@@ -493,6 +565,24 @@ func _gardener() -> void:
 		game.screen._ordain(id, k)
 		await _wait(0.2)
 		_check("%s, and off again" % k, not w.person(id)["fate"][k])
+	# ---- the gunsmith's bench
+	_push("toolarms")
+	await _wait(0.3)
+	var s: Screen = game.screen
+	_check("the weapons have a page of their own, with %d to choose from" % s.rack.size(), s.tool == "arms" and s.rack.size() > 10 and s.piece.has("tone"))
+	for k in ["more class", "more maker", "less maker", "more grade", "less class", "less grade", "another", "rack/3"]:
+		_push(k)
+		await _wait(0.1)
+	_check("one can choose sort, maker and grade: %s" % s.piece.get("name", "nothing"), s.piece.has("tone"))
+	s._choose(id)
+	await _wait(0.4)
+	_push("give")
+	await _wait(0.4)
+	_check("and put it into somebody's hands", int(w.person(id).get("arm", 0)) == s.piece["look"])
+	_push("rack")
+	await _wait(0.5)
+	var v = w.loose_things()
+	_check("or lay them all out", v == null or v.filter(func(t): return t.has("look")).size() > 9)
 	game.shut_all()
 	await _wait(0.4)
 

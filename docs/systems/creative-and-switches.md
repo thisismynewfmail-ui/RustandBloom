@@ -37,6 +37,14 @@ it away.
 `Stage::ordain(id, name, on)` throws one for a person, or with id 0 for everybody alive and everybody
 still to be born (`Society::decree`).
 
+## The gunsmith's bench (F6, *Weapons*)
+
+A weapon by its sort, its maker, how good it is and what it is loaded with, any of them left to chance: `arm_roll` in
+`bloom_godot/src/cards.rs`. Beside it stands a rack: with no maker chosen, one from everybody who makes such a thing; with a maker,
+one of everything they make; with both, one of every grade. It goes into the bag, onto the ground, or into the hands of whoever
+is chosen: `Stage::press_on` gives it to them as it would to anybody (grown, with a hand and a pocket free), and what they make
+of it is up to them. What they would say to that stands on the card before one does it.
+
 ## Adding to it
 
 **A new switch**

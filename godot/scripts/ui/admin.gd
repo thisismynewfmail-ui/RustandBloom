@@ -4,6 +4,7 @@ extends Screen
 const TOOLS := [
 	["hand", "hand", "Move people", ""], ["pose", "person", "Set a figure", "Stance"], ["rope", "rope", "Ropes and chains", "Ropes"], ["people", "people", "Somebody new", "Newcomer"], ["beasts", "ghost", "Animals and machines", "Beasts"],
 	["house", "house", "Raise a building", "Building"], ["blocks", "wall", "Lay blocks", "Blocks"], ["items", "crate", "Furniture and things", "Things"], ["erase", "bin", "Take away", ""], ["sky", "sun", "Hour and weather", "Weather"],
+	["arms", "swords", "Weapons", "Weapons"],
 ]
 const FOLK := ["Hearth", "Crown", "Metro", "Kuro", "Grau", "Yuki", "Deep", "Salt", "Ossu"]
 const PARTS := ["wrists", "waist", "chest", "ankles"]
@@ -52,6 +53,11 @@ var acts := PackedStringArray()
 var age_text := ""
 var sky := {"hour": 12.0, "cloud": 0.3, "rain": 0.0, "wind": 4.0, "temp": 14.0, "fog": 0.0, "snow": 0.0}
 var pinned := false
+var arms := {}  # what a weapon can be asked to be: lists of words, "any" first
+var arm := {"class": 0, "maker": 0, "grade": 0, "load": 0}
+var piece := {}  # the one on the bench, as the bag would show it
+var rack := []  # and as many again to choose from
+var opinion := ""  # what whoever is chosen makes of it
 
 var _ghost := MeshInstance3D.new()
 var _from = null
@@ -59,6 +65,7 @@ var _spin := false
 var _slide := false
 var _t := 0.0
 var _aim := {}
+var _cords := []  # all the ropes there are, as they were when anybody last had time to say
 
 
 func begin(o: Dictionary) -> void:
@@ -72,6 +79,8 @@ func begin(o: Dictionary) -> void:
 	designs = BloomWorld.designs(culture)
 	blocks = BloomWorld.blocks()
 	items = world.all_items()
+	arms = world.arm_lists()
+	_roll_arm()
 	acts = NpcRig.acts()
 	sky["hour"] = float(game.hud.me.get("hour", 12.0))
 	var m := StandardMaterial3D.new()
@@ -138,6 +147,7 @@ func _process(dt: float) -> void:
 			var w: Dictionary = world.person(chosen)
 			if not w.is_empty():
 				who = w
+			_think()
 	if held_id > 0:
 		world.carry(held_id, _point() + Vector3(0, 0.75 + 0.06 * sin(age * 4.0), 0))
 	_show_ghost()
@@ -179,9 +189,9 @@ func _show_ghost() -> void:
 			_ghost.visible = true
 			_ghost.scale = (hi - lo) + Vector3.ONE * 0.02
 			_ghost.global_position = (lo + hi) * 0.5
-		"people", "items", "beasts":
+		"people", "items", "beasts", "arms":
 			_ghost.visible = true
-			_ghost.scale = Vector3(0.5, 1.7, 0.5) if tool == "people" else Vector3(0.4, 0.4, 0.4)
+			_ghost.scale = {"people": Vector3(0.5, 1.7, 0.5), "arms": Vector3(0.9, 0.12, 0.9)}.get(tool, Vector3(0.4, 0.4, 0.4))
 			_ghost.global_position = p + Vector3(0, _ghost.scale.y * 0.5, 0)
 
 
@@ -273,6 +283,12 @@ func _press() -> void:
 			if v.size() > 0:
 				world.stand(v[mini(item, v.size() - 1)]["id"], _point(), turn + quarter * PI * 0.5, culture, tier)
 				game.sound("wood", 0.5)
+		"arms":
+			if kind == "person":
+				_choose(_aim["id"])
+			elif not piece.is_empty():
+				world.arm_lay(piece["look"], _point())
+				game.sound("metal", 0.5)
 		"erase":
 			world.erase()
 
@@ -297,6 +313,7 @@ func _choose(id: int) -> void:
 	chosen = id
 	who = world.person(id)
 	age_text = "%d" % int(who.get("age", 0.0))
+	_think()
 
 
 func _found() -> Array:
@@ -311,13 +328,13 @@ const LEFT := 184.0
 
 func paint() -> void:
 	modulate.a = clampf(age / 0.15, 0.0, 1.0)
-	var bar := Rect2(12, 12, LEFT, 488)
+	var bar := Rect2(12, 12, LEFT, 538)
 	var q := pane("bar", bar, "Garden", "globe", close, "Back into your own eyes", "lamp_green")
 	var each := (q.size.x + 4.0) * 0.5
 	for i in TOOLS.size():
 		var t: Array = TOOLS[i]
 		_tool("tool" + t[0], Rect2(q.position + Vector2((i % 2) * each, (i / 2) * 50.0), Vector2(each - 4.0, 46)), t[1], func(): tool = t[0]; _from = null; find = "", tool == t[0], t[2])
-	var y := q.position.y + (TOOLS.size() / 2) * 50.0 + 6.0
+	var y := q.position.y + ceili(TOOLS.size() / 2.0) * 50.0 + 6.0
 	y += UI.heading(self, Vector2(q.position.x, y), "You", q.size.x, UI.TEXT, 12)
 	_tool("god", Rect2(q.position.x, y - 4, each - 4.0, 42), "crown", func(): god = not god; world.god(god), god, "Your own God Mode: nothing hurts, nothing is wanted, everything breaks", UI.AMBER)
 	_tool("flower", Rect2(q.position.x + each, y - 4, each - 4.0, 42), "bloom", func(): game.creative(not game.hud.me.get("creative", false)), game.hud.me.get("creative", false), "Creative mode (%s)" % Prefs.hint("creative"), UI.ROSE)
@@ -333,12 +350,12 @@ func paint() -> void:
 	for i in 3:
 		_tool("run%d" % i, Rect2(q.position.x + i * third, y - 4, third - 3.0, 34), ["pause", "play", "faster"][i], _run.bind(i), run == i, ["Held still, and weightless", "Let it live", "Five times as fast"][i])
 	_panel(Rect2(12 + LEFT + 6, 12, 388, 0))
-	if chosen > 0 and tool in ["hand", "pose", "rope", "people"] and not who.is_empty():
+	if chosen > 0 and tool in ["hand", "pose", "rope", "people", "arms"] and not who.is_empty():
 		_inspect(Rect2(size.x - 446, 12, 434, size.y - 24))
-	var tip := {"hand": "Drag people about. Shift leaves them hanging in the air.", "pose": "Choose somebody, then a stance.", "rope": "Choose somebody, then a place to tie them to.", "people": "Press the ground.", "beasts": "Press the ground. They wake when time does.", "house": "Press the ground. R turns it.", "blocks": "Drag out a floor plan.", "items": "Press where it should stand. R turns it.", "erase": "Press what should go.", "sky": ""}[tool] as String
+	var tip := {"hand": "Drag people about. Shift leaves them hanging in the air.", "pose": "Choose somebody, then a stance.", "rope": "Choose somebody, then a place to tie them to.", "people": "Press the ground.", "beasts": "Press the ground. They wake when time does.", "house": "Press the ground. R turns it.", "blocks": "Drag out a floor plan.", "items": "Press where it should stand. R turns it.", "erase": "Press what should go.", "sky": "", "arms": "Press the ground to lay it there, or somebody to choose them."}[tool] as String
 	# along the bottom, between whatever windows stand there
 	var a := 12.0 + LEFT + 14.0
-	var b := size.x - (460.0 if chosen > 0 and tool in ["hand", "pose", "rope", "people"] else 14.0)
+	var b := size.x - (460.0 if chosen > 0 and tool in ["hand", "pose", "rope", "people", "arms"] else 14.0)
 	var lines := UI.flow(tip + "   Right-drag turns the view, scroll comes closer, walking keys move it." if tip != "" else "Right-drag turns the view, scroll comes closer, walking keys move it.", 16, b - a - 60.0)
 	var w := 0.0
 	for l in lines:
@@ -373,7 +390,7 @@ func _cultures(at: Vector2, w: float) -> float:
 func _panel(r: Rect2) -> void:
 	if tool in ["hand", "erase"]:
 		return
-	var h: float = {"pose": 610.0, "rope": 344.0, "people": 600.0, "beasts": 560.0, "house": 760.0, "blocks": 700.0, "items": 760.0, "sky": 440.0}[tool]
+	var h: float = {"pose": 610.0, "rope": 344.0, "people": 600.0, "beasts": 560.0, "house": 760.0, "blocks": 700.0, "items": 760.0, "sky": 440.0, "arms": 560.0}[tool]
 	r.size.y = minf(h, size.y - 60)
 	var name := ""
 	var icon := ""
@@ -398,7 +415,10 @@ func _panel(r: Rect2) -> void:
 			for i in 4:
 				button("pt%d" % i, Rect2(x + (i % 2) * (w * 0.5 + 3), y + (i / 2) * 38, w * 0.5 - 3, 33), PARTS[i].capitalize(), func(): part = i, {"on": part == i, "size": 15})
 			toggle("chain", Rect2(x, y + 84, w, 30), "Chain rather than rope", chain, func(v): chain = v)
-			var all: Array = world.ropes()
+			var got = world.ropes()
+			if got != null:
+				_cords = got
+			var all: Array = _cords
 			y += 128.0
 			y += UI.heading(self, Vector2(x, y), "Tied: %d" % all.size(), w)
 			var k := 0
@@ -464,6 +484,36 @@ func _panel(r: Rect2) -> void:
 					hot(id, c, func(): item = n, String(v[n]["name"]).capitalize()))
 			if v.size() > 0:
 				button("mine", Rect2(x, q.end.y - 38, w, 38), "Put one in my bag", func(): world.gain(v[mini(item, v.size() - 1)]["name"], 1), {"icon": "pack", "size": 16})
+		"arms":
+			for n: Array in [["class", "Sort"], ["maker", "Maker"], ["grade", "How good"], ["load", "Loaded"]]:
+				UI.text(self, Vector2(x + 2, y + 21), n[1], 15, UI.TEXT, "bold")
+				var b := Rect2(x + 104, y, w - 138, 30)
+				button("less " + n[0], Rect2(x + 70, y, 30, 30), "", _turn_arm.bind(n[0], -1), {"icon": "back"})
+				UI.inset(self, b)
+				UI.text(self, Vector2(b.get_center().x, y + 21), arms[n[0]][arm[n[0]]], 15, UI.GLOW, "label", 1, b.size.x - 12.0)
+				button("more " + n[0], Rect2(x + w - 30, y, 30, 30), "", _turn_arm.bind(n[0], 1), {"icon": "arrow"})
+				y += 34.0
+			button("another", Rect2(x, y + 3, w, 34), "Another one", _another, {"icon": "swap", "size": 15, "off": rack.is_empty()})
+			y += 46.0
+			# one from each, side by side: a press takes it onto the bench
+			y += UI.heading(self, Vector2(x, y), "Every maker's" if arm["maker"] == 0 else ("All they make" if arm["class"] == 0 else "Poor to storied"), w)
+			var cols := 6
+			var px := (w - 4.0) / cols - UI.GAP
+			for i in mini(rack.size(), 18):
+				var c := Rect2(x + 2 + (i % cols) * (px + UI.GAP), y + (i / cols) * (px + UI.GAP), px, px)
+				var id := "rack/%d" % i
+				UI.slot(self, c, piece.get("look", 0) == rack[i]["look"], warm(id) > 0.3)
+				UI.stack(self, c, rack[i], world)
+				hot(id, c, _onto_bench.bind(i))
+				if over == id:
+					_card = [rack[i], ""]
+			if rack.is_empty():
+				UI.text(self, Vector2(x + 2, y + 14), "Nobody makes such a thing.", 15, UI.DIM)
+			var half := w * 0.5 - 3.0
+			button("gain", Rect2(x, q.end.y - 80, half, 38), "Into my bag", _pocket, {"icon": "pack", "size": 14, "off": piece.is_empty()})
+			button("rack", Rect2(x + half + 6.0, q.end.y - 80, half, 38), "Lay all out", _lay_out, {"icon": "grid", "size": 14, "off": rack.is_empty(), "tip": "In rows on the ground, where the eye rests"})
+			button("give", Rect2(x, q.end.y - 38, w, 38), "Into %s hands" % ("their" if chosen == 0 else String(who["given"]) + "'s"), _give_arm, {"icon": "hand", "size": 15, "tone": "amber", "off": piece.is_empty() or chosen == 0, "tip": "Whoever is chosen: press somebody first"})
+			_leaf(Vector2(r.end.x + 10.0, 14.0))
 		"sky":
 			var k := 0
 			for n in [["hour", "clock", "Hour", 0.0, 23.9, "%.1f"], ["cloud", "cloud", "Cloud", 0.0, 1.0, "%.2f"], ["rain", "rain", "Rain", 0.0, 1.0, "%.2f"], ["wind", "wind", "Wind", 0.0, 26.0, "%.0f m/s"], ["temp", "heat", "Warmth", -20.0, 38.0, "%.0f C"], ["fog", "fog", "Fog", 0.0, 1.0, "%.2f"], ["snow", "snow", "Snow", 0.0, 1.0, "%.2f"]]:
@@ -474,6 +524,77 @@ func _panel(r: Rect2) -> void:
 				slider("w" + n[0], Rect2(x + 98, b.position.y + 8, w - 194, 30), sky[n[0]], n[3], n[4], _sky.bind(n[0]), n[5] % sky[n[0]])
 				k += 1
 			button("free", Rect2(x, q.end.y - 38, w, 38), "Let the weather go its own way", func(): world.free_weather(); pinned = false, {"off": not pinned, "size": 15, "icon": "wind"})
+
+
+## The card of the one on the bench, beside the window; a little smaller where there is no room for it as it is.
+func _leaf(at: Vector2) -> void:
+	if piece.is_empty():
+		return
+	var room := size.x - (456.0 if chosen > 0 else 10.0) - at.x
+	var h := UI.arm_card(null, at, piece, world, _in_hand(), opinion)
+	var k := clampf(minf(room / (UI.LEAF + 6.0), (size.y - 60.0) / maxf(h, 1.0)), 0.62, 1.0)
+	hot("leaf", Rect2(at, Vector2(UI.LEAF, h) * k), Callable())
+	draw_set_transform(at, 0.0, Vector2(k, k))
+	UI.arm_card(self, Vector2.ZERO, piece, world, _in_hand(), opinion)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _turn_arm(k: String, by: int) -> void:
+	arm[k] = posmod(arm[k] + by, arms[k].size())
+	_roll_arm()
+
+
+## A new one, and a new rack of others beside it.
+func _roll_arm() -> void:
+	piece = world.arm_roll(arm, randi())
+	rack = world.arm_row(arm, randi())
+	_think()
+
+
+## Another of the same, with everything left as it is; the ones to choose from stay.
+func _another() -> void:
+	piece = world.arm_roll(arm, randi())
+	_think()
+
+
+func _onto_bench(i: int) -> void:
+	if i < rack.size():
+		piece = rack[i]
+		game.sound("tick", 0.5)
+		_think()
+
+
+func _pocket() -> void:
+	world.arm_gain(piece["look"])
+	game.sound("pop", 0.6)
+
+
+func _give_arm() -> void:
+	var e: String = world.arm_hand(chosen, piece["look"])
+	if e != "":
+		game.hud.toast(e, "hand")
+	else:
+		game.sound("metal", 0.5)
+	who = world.person(chosen)
+
+
+## All of the rack on the ground, in rows, so that one can walk along them.
+func _lay_out() -> void:
+	var b := Basis(Vector3.UP, turn)
+	for i in rack.size():
+		var at := focus + b * Vector3((i % 6 - 2.5) * 1.3, 0, (i / 6 - 1) * 1.2)
+		world.arm_lay(rack[i]["look"], world.settle(at + Vector3(0, 0.4, 0)))
+	game.sound("metal", 0.7)
+
+
+## What whoever is chosen would make of it.
+func _think() -> void:
+	opinion = ""
+	if chosen > 0 and tool == "arms" and not piece.is_empty():
+		var v := []
+		for m: Array in world.arm_mind(chosen, piece["look"]).get("mind", []):
+			v.append(m[0])
+		opinion = " ".join(v)
 
 
 func _sky(v: float, k: String) -> void:

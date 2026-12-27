@@ -2,6 +2,7 @@ extends Node3D
 ## Turntable and contact-sheet renderer for judging characters.
 ## Run: godot --path godot res://scenes/studio.tscn -- mode=turn out=/tmp/x.png
 
+const Cards := preload("res://scripts/studio_cards.gd")
 const Strip := preload("res://scripts/studio_strip.gd")
 const Arms := preload("res://scripts/studio_arms.gd")
 
@@ -25,6 +26,8 @@ func _ready() -> void:
 		"moods": _moods()
 		"ages": _ages()
 		"marks": _marks()
+		"cards": await Cards.fill(self, args)
+		"hud": await Cards.hud(self, args)
 		"dresses": _dresses()
 		"arms": Arms.fill(self, args)
 		"own": Arms.own(self, args)

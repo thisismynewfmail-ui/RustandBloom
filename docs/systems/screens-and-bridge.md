@@ -16,6 +16,7 @@
 | `iron.rs`, `herd.rs`, `marks.rs` | chains; animals and machines; smoke and signs |
 | `terrain.rs`, `sky.rs` | the land and what is over it |
 | `art.rs`, `conv.rs`, `kept.rs` | pictures and sounds for scripts; conversions; shared materials |
+| `cards.rs` | weapons on the page: what a card says of one, its picture, what the screen shows of the one in the hand, the weapons of F6 |
 
 A frame: `BloomWorld::frame` streams terrain, drives the sky, takes the newest `Out`, moves the cast between the last two
 snapshots, and hands `Event`s to `happenings()`. `godot/scripts/fx.gd` and `godot/scripts/sounds.gd` turn those into what is

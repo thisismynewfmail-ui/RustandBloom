@@ -9,6 +9,7 @@ var who := {}
 var face: Mirror
 var turn := 0.0
 var _t := 0.0
+var _minds := {}  # what they make of this weapon and that
 
 
 func begin(o: Dictionary) -> void:
@@ -102,7 +103,7 @@ func _pockets(r: Rect2) -> void:
 			UI.slot(self, b, false, it is Dictionary and b.has_point(mouse))
 			UI.stack(self, b, it, world)
 			if it is Dictionary and b.has_point(mouse):
-				_card = [it, "It belongs to %s." % who["given"]]
+				_card = [it, ("It belongs to %s. %s" % [who["given"], _mind_of(it)]).strip_edges()]
 	for i in 3:
 		UI.stud(self, Rect2(Vector2(r.position.x + 2 + (6 + i) * (px + UI.GAP), y + 2 + 2 * (px + UI.GAP)), Vector2(px, px)))
 	y += 3 * (px + UI.GAP) + 14
@@ -123,6 +124,20 @@ func _pockets(r: Rect2) -> void:
 		var h := r.end.y - 88
 		UI.heading(self, Vector2(r.position.x, h), "What you carry: shift-click to pass things across", r.size.x)
 		grid("me", Vector2(r.position.x + 2, h + 27), 0, 9, 9, minf(px, 58.0), id)
+	if _card is Array and _card[1] == "" and _card[0].has("tone") and id > 1:
+		# their own, or one of yours: what they make of it
+		_card[1] = _mind_of(_card[0])
+
+
+## What they make of a weapon of theirs, in a sentence or two.
+func _mind_of(it: Dictionary) -> String:
+	if not it.has("tone"):
+		return ""
+	var k := "%d %d" % [id, it["look"]]
+	var d: Dictionary = world.arm_mind(id, it["look"])
+	if not d.is_empty() or not _minds.has(k):
+		_minds[k] = " ".join(d.get("mind", []).map(func(m): return m[0]))
+	return _minds[k]
 
 
 func _life(r: Rect2) -> void:
@@ -153,6 +168,18 @@ func _mind(r: Rect2) -> void:
 	# company, both ways
 	y += UI.heading(self, Vector2(r.position.x, y), "Company", r.size.x)
 	y += meters(Vector2(r.position.x, y - 4), [{"name": "had enough", "v": who["crowded"], "tone": "red" if who["crowded"] > 0.6 else "amber"}, {"name": "sociable", "v": who["warm"], "tone": "ice"}], w) + 8
+	# what they flinch from, and what it did to them
+	var bad: Array = who.get("scared", [])
+	if not bad.is_empty():
+		y += UI.heading(self, Vector2(r.position.x, y), "Cannot forget", r.size.x, UI.RED)
+		for i in mini(bad.size(), 4):
+			var b := Rect2(r.position.x, y - 4, r.size.x, 24)
+			UI.row(self, b, i)
+			UI.icon(self, b.position + Vector2(13, 12), "warn", 13, UI.RED)
+			UI.text(self, b.position + Vector2(28, 17), bad[i]["text"] + (", %d times" % bad[i]["times"] if bad[i]["times"] > 1 else ""), 15, Color("ffc2cc"), "text", 0, r.size.x - 190.0)
+			UI.bar(self, Rect2(b.end.x - 150, b.position.y + 5, 142, 14), bad[i]["v"], "red")
+			y += 24.0
+		y += 12.0
 	var p: Dictionary = who["plight"]
 	if p.is_empty() or p["sure"] < 0.05:
 		return
@@ -237,7 +264,12 @@ func _ties(r: Rect2) -> void:
 
 func _skills(r: Rect2) -> void:
 	var h := UI.heading(self, r.position, "What they are good at", r.size.x)
-	meters(r.position + Vector2(0, h - 4), who["skills"].map(func(s): return {"name": s["name"], "v": s["v"], "tone": "ice"}), r.size.x * 0.5 - 12)
+	h += meters(r.position + Vector2(0, h - 4), who["skills"].map(func(s): return {"name": s["name"], "v": s["v"], "tone": "ice"}), r.size.x * 0.5 - 12) + 8
+	# what they could do with a weapon if somebody gave them one: those they would manage first
+	var v: Array = who.get("knows", []).duplicate()
+	v.sort_custom(func(a, b): return a["v"] > b["v"])
+	h += UI.heading(self, r.position + Vector2(0, h), "Weapons they could work", r.size.x)
+	meters(r.position + Vector2(0, h - 4), v.map(func(s): return {"name": s["name"], "v": s["v"], "tone": "green" if s["v"] > 0.55 else ("amber" if s["v"] >= 0.3 else "red")}), r.size.x * 0.5 - 12)
 
 
 func _memory(r: Rect2) -> void:

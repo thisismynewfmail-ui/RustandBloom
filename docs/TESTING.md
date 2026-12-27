@@ -53,7 +53,7 @@ of one place. The head of `godot/scripts/view.gd` has the rest.
 
 Cultures are numbered 0 hearth, 1 crown, 2 metro, 3 kuro, 4 grau, 5 yuki, 6 deep, 7 salt, 8 ossu.
 
-A part of the drill at a time: `drill=map`, or several with commas (`iron`, `jar`, `words`, `things`, `gardener`, `glass`, `wheels`, `map`).
+A part of the drill at a time: `drill=map`, or several with commas (`iron`, `jar`, `words`, `things`, `arms`, `gardener`, `glass`, `wheels`, `map`).
 
 ## Budgets
 
@@ -71,13 +71,16 @@ without if the simulation is busy.
 tools/shot.sh out.png 1600x900 -- mode=strip set=despair      # a gesture, nine moments of it
 tools/shot.sh out.png 1600x900 -- mode=moods                  # faces
 tools/shot.sh out.png 1600x900 -- mode=dresses how=run        # skirts, or walk, sit, low, lively, stand
+tools/shot.sh out.png 1600x900 -- mode=cards class=rifle,sword  # the cards of weapons, and what they look like in a slot
+tools/shot.sh out.png 1600x900 -- mode=hud class=shotgun aim charge=0.6 jam lying=pistol  # the screen of somebody armed
 tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 near=1 screen=meet
 ```
 
 The last one starts a world, walks up to somebody and opens a screen. Other things it knows: `hour=22`,
 `lot=tavern back=9`, `collar=1`, `capsules=4`, `creative=1`, `cell=stone`, `crouch=1`, `bare=1` (no dials), `view=2` (see
 less, and be ready sooner). `tour=bag,map:zoom~22,meet:press~do_trade,person:tab~2,admin:tool~house` photographs many
-windows in one go, and presses things in them. Do it at 1280x720 as well as 1600x900. They are all in `_photograph` in
+windows in one go, and presses things in them. `arm=rifle:cinderlock:3:7` puts a weapon in the bag by its sort, maker, grade and
+number, `lay=8` as many of all sorts on the ground, and `press=alt` holds a key down while the picture is taken. Do it at 1280x720 as well as 1600x900. They are all in `_photograph` in
 `godot/scripts/game.gd`: add your own beside them. It takes some 25 seconds without a graphics card and says
 where they went. Wait with `_linger(seconds)`, not by counting frames, and leave the engine's frames running:
 one that draws none never gets back the memory it uploads with, and then everything takes ten times as long.
@@ -89,7 +92,7 @@ godot --headless --path godot -- play drill seed=5 culture=0
 ```
 
 presses the real keys in order and looks at what came of each: collar on, away down the street, hauled, let go,
-picked up, off; into the jar and out; the talk window and its memory; the switches in F6; the face in the dial, which must
+picked up, off; into the jar and out; a rifle fired, loaded, thrown down and fetched back; the talk window and its memory; the switches in F6; the face in the dial, which must
 not move when one ducks; every window and every page of it. A minute; it ends with `drilled: 0 failed`. Run it for all nine peoples (`culture=0` to `8`): their streets differ, and that is
 where things break. **When you add something the player does, add a line for it in `godot/scripts/drill.gd`.**
 

@@ -9,8 +9,8 @@ const PATH := "user://prefs.json"
 const COMMANDS := [
 	["forward", "Walk forward", "W", "Up"], ["back", "Walk back", "S", "Down"], ["left", "Step left", "A", "Left"], ["right", "Step right", "D", "Right"],
 	["jump", "Jump", "Space", ""], ["sprint", "Run", "Shift", ""], ["crouch", "Crouch and crawl", "Ctrl", "C"],
-	["use", "Use, talk, pick up", "E", "Enter"], ["attack", "Strike, dig, fire", "mouse1", ""], ["alt", "Place, eat, aim", "mouse2", ""], ["other", "Second thing to do with it", "F", ""],
-	["drop", "Drop what is held", "Q", ""], ["shape", "Reload, or change block shape", "R", ""], ["turn", "Turn what is being placed", "T", ""],
+	["use", "Use, talk, pick up", "E", "Enter"], ["attack", "Strike, dig; fire or swing a weapon", "mouse1", ""], ["alt", "Place, eat; aim a weapon, or ward off with it", "mouse2", ""], ["other", "Second thing to do with it", "F", ""],
+	["drop", "Drop what is held", "Q", ""], ["shape", "Load a weapon or clear it (hold: look it over); change block shape", "R", ""], ["turn", "Turn what is being placed", "T", ""],
 	["bag", "Bag and hand crafting", "Tab", "I"], ["people", "People you know", "J", ""], ["map", "Map", "M", ""], ["minimap", "The small map", "B", ""], ["standing", "What they say of you", "K", ""], ["market", "Prices and shares", "N", ""],
 	["phone", "Handset", "P", ""], ["party", "Those who walk with you", "O", ""], ["view", "See yourself", "F5", ""],
 	["bell", "Riding: the bell", "H", ""], ["lantern", "Riding: the lantern", "L", ""], ["chase", "Riding: from the seat, or from behind", "V", ""],
