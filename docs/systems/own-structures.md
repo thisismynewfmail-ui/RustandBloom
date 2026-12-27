@@ -39,10 +39,12 @@ beyond it. What is left `KEEP` is whatever the land has there. Then, as needed:
 | ground | `floor`, `walls`, `hollow`, `footing`, `pool`, `meadow`, `tree`, `native` |
 | ways | `door`, `flight`, `switchback`, `winding`, `ladder`, `deck`, `rail`, `gap`, `entry` |
 | round | `disc`, `ring`, `drum`, `about`, `cone`, `dome`, `turned` |
+| turned | `lathe` round an axis, `vault` along one, both after a profile (`Line`); `spiral`, a stair round a middle |
 | sculpture | `limb`, `limb_of`, `ball`, `curve`, `carve`: whatever is grown, cast or was once alive |
+| the same, finer | `model` melts `Lump`s (limbs, eggs, worn blocks) into one body, `model_as` turns it first, `sculpt` takes any shape one can write down: all three fit half blocks and stairs to the skin |
 | frames | `post`, `column`, `strut`, `lattice`, `arcade`, `garland`, `hang` |
 | use | `room` furnishes a space by its name in `arch::ROOMS`; `place` only names it; `bench`, `prop`, `focus`, `smoke`, `sign`, `word` |
-| motion | `mover`, `gear`, `hands`; how a thing moves is a `Motion` |
+| motion | `mover`, `gear`, `hands`; how a thing moves is a `Motion`; `cast` and `cast_model` make a mover of a shape or of lumps |
 | from afar | `far`, or nothing, and it is guessed |
 
 ## What it has to be
@@ -59,8 +61,9 @@ beyond it. What is left `KEEP` is whatever the land has there. Then, as needed:
 
 ## Looking at one
 
-`cargo run --profile quick -p bloom_core --example look -- out.ppm arch=tower_of_lights culture=3 tier=2`; `cut=z9` to look
-inside, `hour=21` for the lamps, `at=8,2,3 yaw=0 pitch=10` to stand in it, `t=30` for what has moved by then.
+`cargo run --profile quick -p bloom_core --example look -- out.ppm arch=tower_of_lights culture=3 tier=2`; `cut=z9` to
+look inside, `hour=21` for the lamps, `at=8,2,3 yaw=0 pitch=10` to stand in it, `t=30` for what has moved by then;
+`ground=sea` puts water beyond the first six rows, for a `Quay`.
 
 ## Do not
 
