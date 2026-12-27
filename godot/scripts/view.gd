@@ -156,7 +156,14 @@ func _tour(w: BloomWorld, cam: Camera3D) -> void:
 		if args.has("folk") and not args.has("stay"):
 			await _folk(w, cam)
 			RenderingServer.render_loop_enabled = false
-		var go := num("go", 5.2)
+		var herds := (args.has("parade") or args.has("beasts")) and not args.has("stay")
+		if herds:
+			if args.has("parade"):
+				await _parade(w, cam, _spot(w))
+			else:
+				await _beasts(w, cam)
+			RenderingServer.render_loop_enabled = false
+		var go := num("go", 0.0 if herds else 5.2)
 		while go > 0.0:
 			w.frame(minf(go, 0.25), cam.position)
 			go -= 0.25
@@ -213,7 +220,8 @@ func _more(w: BloomWorld, cam: Camera3D, at: Vector3) -> void:
 
 
 ## `parade` stands one of each animal in rows before the camera: see `BloomWorld.parade` for the words that go with
-## it (`names`, `first`, `count`, `doing`, `gait`, `age`, `sex`...), and `dist`, `rise`, `swing`, `aim` for the camera.
+## it (`names`, `first`, `count`, `doing`, `gait`, `age`, `sex`...), `dist`, `rise`, `swing`, `aim` for the camera, and
+## `lamp=dx,dz` for a lantern on a post beside them.
 func _parade(w: BloomWorld, cam: Camera3D, at: Vector3) -> void:
 	var opts := {}
 	for k: String in args:
@@ -228,7 +236,16 @@ func _parade(w: BloomWorld, cam: Camera3D, at: Vector3) -> void:
 	var a := deg_to_rad(num("swing", 0.0))
 	var d := num("dist", maxf(hi.x - lo.x, 3.0) * 0.75 + (hi.z - lo.z) * 0.6)
 	cam.position = mid + Vector3(sin(a) * d, num("rise", d * 0.3), cos(a) * d)
+	cam.position.y = maxf(cam.position.y, w.terrain.ground_height(cam.position.x, cam.position.z) + 0.5)
 	cam.look_at(mid + Vector3(0, num("aim", 0.0), 0))
+	if args.has("lamp"):
+		# lamp=dx,dz from the middle of them: a lantern on a post
+		var l := String(args["lamp"]).split_floats(",")
+		var x := int(floor(mid.x + l[0]))
+		var z := int(floor(mid.z + l[1]))
+		var y := int(round(w.terrain.ground_height(x + 0.5, z + 0.5)))
+		w.terrain.set_block(x, y, z, BloomWorld.block_id("oak log"))
+		w.terrain.set_block(x, y + 1, z, BloomWorld.block_id("lantern"))
 	RenderingServer.render_loop_enabled = false
 	for i in 600:
 		w.frame(1.0 / 60.0, cam.position)
