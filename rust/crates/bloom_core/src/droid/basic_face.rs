@@ -1459,7 +1459,7 @@ pub fn colby(m: &Mask, s: &FaceState) -> Canvas {
     let open = f.lid.min(1.05);
     let (dw, dh) = (9i32, 11i32);
     let lean = |x: i32| -> i32 { let u = (x as f32 - 24.0) / 24.0; -((f.curve(u) * 2.6 - f.slant * (u.abs() - 0.5) * 2.4) as i32) };
-    let mut put = |l: &mut Lit, x: i32, y: i32, v: f32| { let yy = 5.5 + (y as f32 - 5.5) * open.max(0.10); l.dot(x, yy.round() as i32 + 1 + lean(x), v) };
+    let put = |l: &mut Lit, x: i32, y: i32, v: f32| { let yy = 5.5 + (y as f32 - 5.5) * open.max(0.10); l.dot(x, yy.round() as i32 + 1 + lean(x), v) };
     for (i, ch) in fig.chars().enumerate() {
         let x = 7 + i as i32 * 12 + if i > 0 { 2 } else { 0 } + (f.gaze[0] * 2.0).round() as i32;
         let on = seven(ch);

@@ -209,7 +209,7 @@ impl Spot {
         let (a, b) = (w / N[0] as f32, h / N[1] as f32);
         for j in 0..N[1] {
             // (a row at a time, so that it is few pieces)
-            let edge = |k: &Kit, s: i64| { let v = crate::rng::hash01(k.l.seed as u64, &[tag, j as i64, s]); if j == 0 || j == N[1] - 1 { 1.0 + 1.6 * v } else { 1.5 * v } };
+            let edge = |k: &Kit, s: i64| { let v = hash01(k.l.seed as u64, &[tag, j as i64, s]); if j == 0 || j == N[1] - 1 { 1.0 + 1.6 * v } else { 1.5 * v } };
             let (l, r) = (edge(k, 1).floor(), edge(k, 2).floor());
             let (x0, x1) = (x - w * 0.5 + l * a, x + w * 0.5 - r * a);
             self.tile(k, [(x0 + x1) * 0.5, y - h * 0.5 + (j as f32 + 0.5) * b, x1 - x0, b * 1.01], 0.025, Dab::Black);
@@ -491,7 +491,7 @@ impl Skull {
         let e = self.e;
         let c = Vec3::new(0.0, self.o.y, 0.30 * e);
         k.hull(c, Quat::IDENTITY, &[[high * 0.5 * e, r * 0.90 * e, r * 0.90 * e, 0.0, 0.0], [high * 0.2 * e, r * e, r * e, 0.0, 0.0], [-high * 0.6 * e, r * e, r * e, 0.0, 0.0], [-high * e, r * 0.86 * e, r * 0.86 * e, 0.0, 0.0]], 0.5, d, &|_| HEAD);
-        // and under it what it is plugged in by: anybody sees that who has picked one up
+        // and under it what it is plugged in by, for whoever has picked one up and turned it over
         let s = Spot { c: c - Vec3::Y * (high + 0.02) * e, r: Vec3::X, u: Vec3::Z, w: HEAD, e };
         s.pie(k, [0.0, 0.0], [0.0, r * 0.66], [0.0, 360.0], 0.02, Dab::Black, WHITE);
         s.pie(k, [0.0, 0.0], [r * 0.66, r * 0.76], [0.0, 360.0], 0.03, Dab::Joint, WHITE);
@@ -673,7 +673,7 @@ pub fn core(k: &mut Kit, s: &Skull, [y0, y1]: [f32; 2], z: f32, wide: f32) {
 pub fn picture_tube(k: &mut Kit, s: &Skull, y: f32, r: f32, [z0, z1]: [f32; 2]) {
     let e = s.e;
     let long = z1 - z0;
-    let to = |t: f32| (-(z0 + long * t) * e, 0.0f32).0;
+    let to = |t: f32| -(z0 + long * t) * e;
     let p = [(to(0.0), r * e), (to(0.10), r * e), (to(0.50), r * 0.36 * e), (to(0.58), r * 0.20 * e), (to(1.0), r * 0.20 * e)];
     k.lathe(s.p(0.0, y, 0.0), rx(-90.0), &p, 10, Dab::JointDark, HEAD);
     // copper wound about the neck of it, that pulled the dot from side to side
@@ -688,7 +688,7 @@ pub fn picture_tube(k: &mut Kit, s: &Skull, y: f32, r: f32, [z0, z1]: [f32; 2]) 
 
 // ---------------------------------------------------------------- feet
 
-/// A foot as the bench makes them, and an ankle that goes into it however far above it it stands.
+/// A foot as the bench makes them, with an ankle that reaches it however high it stands.
 pub fn shoe(k: &mut Kit, high: f32, top: Dab) {
     let (l, u) = (k.leg(), k.k);
     k.sole(l.foot, l.wide, high * u, top);

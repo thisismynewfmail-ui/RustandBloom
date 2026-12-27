@@ -10,6 +10,7 @@ use crate::body::paint::{Part, Tx};
 use crate::body::shape::Sec;
 use crate::body::skeleton::B;
 use crate::color::{Canvas, Rgb};
+use crate::rng::hash01;
 use glam::{Quat, Vec2, Vec3};
 
 const X: Vec3 = Vec3::X;
@@ -383,7 +384,7 @@ const SOWER_LEG: Limbs = Limbs { up: (2.2, 11.0), low: (14.0, 23.4), corner: 0.3
 /// Straw, out of a gap: so many stalks of it from a place, pointing this way and that about `d`.
 fn straw(k: &mut Kit, c: Vec3, d: Vec3, spread: f32, n: usize, long: f32, w: W) {
     for i in 0..n {
-        let h = |j: i64| crate::rng::hash01(k.l.seed as u64 ^ 0x57AA, &[i as i64, j, (c.x * 8.0 + c.y * 3.0) as i64]);
+        let h = |j: i64| hash01(k.l.seed as u64 ^ 0x57AA, &[i as i64, j, (c.x * 8.0 + c.y * 3.0) as i64]);
         let o = Vec3::new(h(1) - 0.5, h(2) - 0.5, h(3) - 0.5) * 2.0;
         let (at, dir) = (c + o * spread * 0.45, (d + o * 0.75).normalize_or(d));
         let l = long * (0.55 + 0.7 * h(4));
@@ -577,7 +578,7 @@ const FROST: u32 = 0xF2F7FA;
 /// What hangs along an edge when nobody has defrosted it: from one place to another, so many, and how long the longest is.
 fn icicles(k: &mut Kit, f: &Spot, a: [f32; 2], b: [f32; 2], n: usize, long: f32) {
     for i in 0..n {
-        let h = |j: i64| crate::rng::hash01(k.l.seed as u64 ^ 0x1C1C, &[i as i64, j, (f.c.y * 5.0 + f.c.z * 3.0) as i64]);
+        let h = |j: i64| hash01(k.l.seed as u64 ^ 0x1C1C, &[i as i64, j, (f.c.y * 5.0 + f.c.z * 3.0) as i64]);
         let t = (i as f32 + 0.25 + 0.5 * h(1)) / n as f32;
         let (x, y) = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
         let l = long * (0.35 + 0.65 * h(2));
@@ -592,7 +593,7 @@ fn drift(k: &mut Kit, f: &Spot, a: [f32; 2], b: [f32; 2], n: usize, high: f32) {
     let (p, q) = (f.at(a[0], a[1], 0.0), f.at(b[0], b[1], 0.0));
     let long = (p - q).length() / n as f32;
     for i in 0..n {
-        let h = |j: i64| crate::rng::hash01(k.l.seed as u64 ^ 0xF057, &[i as i64, j, (p.y * 5.0 + p.x * 3.0) as i64]);
+        let h = |j: i64| hash01(k.l.seed as u64 ^ 0xF057, &[i as i64, j, (p.y * 5.0 + p.x * 3.0) as i64]);
         let c = p.lerp(q, (i as f32 + 0.5) / n as f32);
         let v = k.b.v.len();
         let up = high * (0.55 + 0.6 * h(1));
@@ -819,8 +820,8 @@ fn board(k: &mut Kit, mut c: Vec3, mut size: Vec3, q: Quat, w: W) {
     if gone(k, tag + 1, 1.9, 0.24) {
         // it has gone across the grain, and one end of it is somewhere else
         let long = if size.x >= size.y && size.x >= size.z { Vec3::X } else if size.y >= size.z { Vec3::Y } else { Vec3::Z };
-        let left = 0.52 + 0.36 * crate::rng::hash01(k.l.seed as u64, &[tag, 3]);
-        let s = if crate::rng::hash01(k.l.seed as u64, &[tag, 4]) < 0.3 { -1.0 } else { 1.0 };
+        let left = 0.52 + 0.36 * hash01(k.l.seed as u64, &[tag, 3]);
+        let s = if hash01(k.l.seed as u64, &[tag, 4]) < 0.3 { -1.0 } else { 1.0 };
         c += q * long * size.dot(long) * (1.0 - left) * 0.5 * s;
         // (splinters)
         let (end, across) = (c - q * long * size.dot(long) * left * 0.5 * s, size * (Vec3::ONE - long));
@@ -828,7 +829,7 @@ fn board(k: &mut Kit, mut c: Vec3, mut size: Vec3, q: Quat, w: W) {
         for i in 0..4 {
             let t = (i as f32 + 0.5) / 4.0 - 0.5;
             let wide = if across.x >= across.y && across.x >= across.z { Vec3::X * across.x } else if across.y >= across.z { Vec3::Y * across.y } else { Vec3::Z * across.z };
-            let l = 0.5 + 0.9 * crate::rng::hash01(k.l.seed as u64, &[tag, 10 + i]);
+            let l = 0.5 + 0.9 * hash01(k.l.seed as u64, &[tag, 10 + i]);
             let thick = across.min_element().max(0.3 * k.k).min(0.8 * k.k) * 0.5;
             k.plate(end + q * (wide * t - long * s * l * 0.5 * k.k), long * (l * k.k) + wide * 0.22 + (Vec3::ONE - long - wide.normalize_or(Vec3::X).abs()).max(Vec3::ZERO) * thick, q, Dab::ShellDark, w);
         }

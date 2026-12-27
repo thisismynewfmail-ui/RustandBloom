@@ -27,7 +27,7 @@ pub fn m1_head(k: &mut Kit) {
         // one bulb, on a stalk. That is all there is, and nobody has been able to say what it is that looks out
         k.rod(s.p(0.0, 0.2, 0.2), s.p(0.0, 4.6, 0.2), 0.34 * s.e, Dab::JointDark, HEAD);
         k.hub(s.p(0.0, 4.5, 0.2), Y, 0.80 * s.e, 1.2 * s.e, 8, Dab::Trim, Dab::Black, HEAD);
-        // (it lives, as the face does: there is one place under the chin of that where nobody looks, and it is painted there)
+        // (it lives, as the face does. It is painted under the chin of that, where nobody looks)
         for b in [Spot { c: s.p(0.0, 6.3, 0.2), ..s.front(0.0, 0.0) }, Spot { c: s.p(0.0, 6.3, 0.2), ..s.back(0.0, 0.0) }] { lens(k, &b, [0.0, 0.0], [1.40, 1.62], 1.35, 10, [26.0, 51.5, 1.4, 0.3]) }
         k.cone(s.p(0.0, 5.1, 0.2), s.p(0.0, 4.6, 0.2), 0.95 * s.e, 0.70 * s.e, 8, Dab::Trim, Dab::Trim, HEAD);
         k.cable(&[s.p(0.5, 4.2, 0.6), s.p(1.5, 3.2, 1.4), s.p(1.0, 1.4, 1.2), s.p(0.3, 0.2, 0.6)], 0.17 * s.e, 0, &|_| HEAD);
@@ -330,7 +330,7 @@ pub fn porter_leg(k: &mut Kit) {
     PORTER_LEG.draw(k);
     let (l, u) = (k.leg(), k.k);
     if !k.clad.shoes {
-        // patent leather, and somebody else does not polish them
+        // patent leather, and nobody polishes them for him
         shoe(k, 2.3, Dab::Black);
         let c = Vec3::new(l.ankle.x + 0.5 * u, l.sole + 1.12 * u, -l.foot * 0.42);
         in_colour(k, 0x8E8A94, |k| k.plate(c, Vec3::new(0.5, 0.10, 1.1) * u, rx(24.0), Dab::ShellLight, W::one(l.bones[3])));
@@ -366,7 +366,7 @@ const WARDEN_LEG: Limbs = Limbs { up: (2.2, 11.1), low: (14.0, 23.4), corner: 0.
 pub fn warden_head(k: &mut Kit) {
     let s = Skull::of(k);
     if shell::open(&k.l) {
-        // it goes from side to side on a rail, and there is somebody's hand of a motor to shut it with
+        // the light goes from side to side on a rail, and there is a motor as big as a fist to shut it with
         core(k, &s, [0.4, 8.2], 1.0, 5.4);
         for y in [4.5f32, 5.9] { k.rod(s.p(-4.0, y, -2.6), s.p(4.0, y, -2.6), 0.20 * s.e, Dab::Joint, HEAD) }
         k.block(s.p(0.6, 5.2, -2.4), Vec3::new(1.9, 2.0, 1.9) * s.e, Quat::IDENTITY, 0.25 * s.e, Dab::JointDark, HEAD);
