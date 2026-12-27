@@ -27,7 +27,7 @@ own! {
     UNION_HALL "union hall" Civic (29, 29) (39, 39) (4, 4) (1, 4) "one:guild", "guildmaster,scribe,cook,caretaker", "", GUILDHALL (80, 600) Centre union_hall;
     CANARY_HOUSE "canary house" Farm (19, 19) (22, 22) (2, 2) (0, 4) "one:coop", "herder,farmhand", "", COOP (30, 240) Middle canaries;
     RESCUE_STATION "rescue station" Civic (25, 25) (28, 28) (3, 3) (1, 4) "one:enginebay", "firefighter*4,medic,nurse", "", FIRE_STATION (66, 420) Middle rescue;
-    DRIFT_HOUSES "drift houses" Home (37, 37) (20, 20) (3, 3) (0, 2) "one:flat", "landlord", "", TENEMENT (22, 90) Outer drifts;
+    DRIFT_HOUSES "drift houses" Home (37, 37) (27, 27) (3, 3) (0, 2) "one:flat", "landlord", "", TENEMENT (22, 90) Outer drifts;
     LISTENING_POST "listening post" Civic (23, 23) (28, 28) (2, 2) (1, 4) "one:signal", "clerk*3,scholar", "", OBSERVATORY (110, 700) Outer listening;
     ASSAY_OFFICE "assay office" Shop (21, 21) (21, 21) (2, 2) (1, 4) "one:jeweller", "seller,guard,banker", "", JEWELLER (74, 380) Inner assay;
     FURNACE_CATHEDRAL "the Furnace Cathedral" Mega (65, 65) (91, 91) (6, 6) (3, 4) "one:nave", "ruler,priest*2,smelter*6,labourer*6,engineer*3,minstrel", "", MEGA_PIT (0, 1) Crown furnace;
@@ -316,7 +316,7 @@ fn baths(k: &mut Work) {
 fn stamps(k: &mut Work) {
     // eight iron feet, and never all of them off the ground at once. Whoever lives near it wakes up when it stops
     k.sheet(48, 4);
-    let w = k.w;
+    let (w, d) = (k.w, k.d);
     let cx = w / 2;
     let poor = k.o.tier < 2;
     let wall = if poor { k.pick(&[CORRUGATED_RUST, GREY_WOOD, SIDING_PEELING]) } else { k.pick(&[BATTEN_DARK, SPRUCE, RIVETED]) };
@@ -486,6 +486,28 @@ fn stamps(k: &mut Work) {
         k.strut((x, 40, 23), (x, 43, 25), st(STEEL_DARK, shape::POST));
         k.strut((x, 40, 26), (x, 43, 25), st(STEEL_DARK, shape::POST));
     }
+    // at the back a hatch to every floor, and a beam to let things down by
+    let bz = steps[2].3;
+    for y in [10, 19, 28] {
+        for a in -2..=2i32 {
+            for q in 0..=4 {
+                if a.abs() == 2 || q == 4 {
+                    k.put(cx + a, y + q, bz, post);
+                } else {
+                    k.put(cx + a, y + q, bz, st(DARK_OAK, 0));
+                    k.put(cx + a, y + q, bz + 1, st(if a == 0 { RUST_HEAVY } else { BATTEN_DARK }, shape::PLATE + N as u16));
+                }
+            }
+        }
+        k.fill((cx - 2, y - 1, bz + 1), (cx + 2, y - 1, bz + 1), st(post, shape::SLAB_TOP));
+        k.put(cx + 2, y + 3, bz + 1, st(LANTERN, 1));
+        k.put(cx + 2, y + 4, bz + 1, st(post, shape::SLAB_TOP));
+    }
+    k.fill((cx, 33, bz - 1), (cx, 33, d - 1), DARK_LOG);
+    k.put(cx, 32, bz + 1, st(DARK_LOG, shape::STAIR_TOP + N as u16));
+    let mut b: Vec<_> = (1..=18i16).map(|y| ([0, y, 0], CHAIN)).collect();
+    b.extend([([0, 0, 0], ROPE_BALE), ([0, -1, 0], ROPE_BALE), ([0, 1, 0], st(ROPE_BALE, shape::SLAB))]);
+    k.mover(v(cx as f32 + 0.5, 3.5, d as f32 - 0.5), Motion::Slide { axis: 1, far: 11.0, every: 52.0, rest: 0.2, late: 0.3 }, b);
     for (x, y, z) in [(cx, 9, 9), (cx - 5, 7, 16), (cx + 4, 7, 18), (cx - 3, 16, 19), (cx + 4, 16, 19), (cx - 4, 22, 18), (cx + 4, 22, 18), (cx, 31, 24)] {
         if k.free(x, y, z) {
             k.put(x, y, z, st(LANTERN, 1));
@@ -1803,6 +1825,20 @@ fn union_hall(k: &mut Work) {
     for x in cx - 4..=cx + 4 {
         k.soft(x, 9, z0 + 6, st(BRASS, shape::FENCE));
     }
+    // on the outside of the far end, as high as the wall: the same two tools, in brass, and a red cloth on either side
+    let gz = z1 + 1;
+    for q in [-1, 1] {
+        k.strut((cx - q * 4, 10, gz), (cx + q * 4, 18, gz), if q < 0 { BRASS } else { DARK_LOG });
+        k.fill((cx + q * 8, 5, gz), (cx + q * 9, 14, gz), st(HULL_RED, shape::PLATE + N as u16));
+        k.fill((cx + q * 7, 15, gz), (cx + q * 10, 15, gz), st(BRASS, shape::BEAM_X));
+        k.put(cx + q * 8, 4, gz, st(HULL_RED, shape::PLATE + N as u16));
+        k.put(cx + q * 6, 4, gz, st(LANTERN, 1));
+        k.put(cx + q * 6, 5, gz, st(BRASS, shape::SLAB_TOP));
+    }
+    k.fill((cx + 2, 18, gz), (cx + 5, 18, gz), STEEL_DARK);
+    k.fill((cx + 2, 19, gz), (cx + 5, 19, gz), STEEL_DARK);
+    k.fill((cx - 5, 17, gz), (cx - 3, 19, gz), IRON);
+    k.put(cx - 4, 20, gz, st(IRON, shape::SLAB));
     // who speaks stands there, under what they made of the first shovel
     let s0 = z1 - 6;
     k.fill((cx - 5, 1, s0), (cx + 5, 1, z1 - 1), DARK_OAK);
@@ -2140,6 +2176,25 @@ fn rescue(k: &mut Work) {
     for (x, y, z) in [(cx - 5, 5, z0 + 5), (cx + 5, 5, z0 + 5), (cx + 5, 5, z1 - 3), (cx - 3, 10, z0 + 4), (cx + 5, 10, z0 + 6), (cx - 5, 10, z1 - 4)] {
         k.soft(x, y, z, st(LANTERN, 1));
     }
+    let (sx, bz) = (x0 + 5, z1 + 1);
+    k.flight((sx + 7, 1, bz), W, 6, 2, TREAD_PLATE, KEEP);
+    k.fill((sx - 1, 6, bz), (sx + 1, 6, bz + 1), TREAD_PLATE);
+    k.hollow((sx - 1, bz, sx + 1, bz + 1), 7, 10);
+    for x in sx - 1..=sx + 7 {
+        let y = 7 - (x - sx - 1).max(0);
+        k.put(x, y, d - 1, st(iron, shape::PLATE + S as u16));
+        if x <= sx + 1 {
+            k.fill((x, 5, bz), (x, 5, bz + 1), st(iron, shape::SLAB_TOP));
+        }
+    }
+    for x in [sx - 1, sx + 1] {
+        k.fill((x, 1, d - 1), (x, 5, d - 1), st(iron, shape::WALL));
+    }
+    k.fill((sx, 7, z1), (sx, 8, z1), AIR);
+    k.door(sx, 7, z1, S, DOOR_STEEL);
+    k.fill((sx, 7, z1 - 1), (sx, 9, z1 - 1), AIR);
+    k.put(sx + 1, 9, bz, st(LANTERN, 1));
+    k.put(sx + 1, 10, bz, st(iron, shape::SLAB_TOP));
     // ---- the yard: where they wait
     k.floor((x0, 0, x1, z0 - 1), 0, |x, z| if (x - hx).abs() <= 3 && (z - hz).abs() <= 3 { KEEP } else if (x + z) % 5 == 0 { GRAVEL } else { COBBLE });
     for z in hz - 3..=hz + 3 {
@@ -2173,7 +2228,7 @@ fn drifts(k: &mut Work) {
     for z in 3..d {
         for x in 0..w {
             for y in 0..26 {
-                if (y as f32) <= crest(x) + bump(z, x) - ((z as f32 - 14.0).max(0.0) * 0.6) && z as f32 >= face(x, y) {
+                if (y as f32) <= crest(x) + bump(z, x) - (z as f32 - 13.0).max(0.0) * 0.5 - (z as f32 - 17.0).max(0.0) * (1.6 + bump(x, z) * 0.12) && z as f32 >= face(x, y) {
                     k.put(x, y, z, if (x * 3 + y * 7 + z * 5).rem_euclid(13) == 0 { ORE_COPPER } else if (y * 5 + x + z).rem_euclid(9) < 2 { STONE } else { rock });
                 }
             }
@@ -2182,7 +2237,7 @@ fn drifts(k: &mut Work) {
     for z in 3..d {
         for x in 0..w {
             if let Some(y) = (1..27).rev().find(|y| k.c.is_solid(x, *y, z)) {
-                if y > 5 {
+                if y > 5 || z > 14 {
                     k.put(x, y, z, if (x + z * 3) % 5 == 0 { MOSS } else { GRASS });
                 }
             }
