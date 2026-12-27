@@ -2,7 +2,7 @@
 
 **Code:** `llm/wire.rs` (talking to the server), `llm/brain.rs` (what is asked, and what is done with it),
 `llm/prompt.rs` (what somebody is told), `llm/tools.rs` (what they can do), `llm/iron.rs` (both of these, where weapons
-are concerned), `llm/counsel.rs` with `life/advice.rs` (asked before something is decided), `llm/quill.rs` (what is written),
+are concerned), `llm/clockwork.rs` (both, for [those who were made](androids-talking.md)), `llm/counsel.rs` with `life/advice.rs` (asked before something is decided), `llm/quill.rs` (what is written),
 `llm/signs.rs` (what stands over a door), `llm/lore.rs` (the past), `llm/mod.rs`.
 **Seen in the game:** Settings, *Language model*; F7 shows what was asked and answered, and how far it moved anybody.
 

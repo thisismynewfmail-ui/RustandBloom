@@ -481,6 +481,9 @@ pub struct Person {
     /// how well off the house is that it belongs to, 0 destitute .. 4 rich, for something that owns nothing itself (`made`)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub house: Option<u8>,
+    /// what one of those makes of where it has got to, and what it has been promised (`clockwork`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gist: Option<Box<super::clockwork::Gist>>,
     #[serde(skip)]
     pub pheno: Option<Arc<Pheno>>,
 }

@@ -1818,6 +1818,7 @@ impl Society {
         out.told = self.gossip(a, b).or_else(|| self.gossip(b, a));
         if grown && !(self.live.contains(&a) && self.live.contains(&b)) {
             self.talk_arms(a, b, hours);
+            self.talk_shop(a, b, hours);
         }
         // where to find things is as good a present as any
         if !(self.live.contains(&a) && self.live.contains(&b)) && self.rng.chance(0.4) {
@@ -2223,6 +2224,8 @@ impl Society {
             self.tax(ti);
             let folk = self.towns[ti].folk.clone();
             for id in folk {
+                // (one that has walked off behind somebody is missed, wherever it is by now)
+                self.missed(id);
                 if self.live.contains(&id) || !self.p(id).alive() {
                     continue;
                 }

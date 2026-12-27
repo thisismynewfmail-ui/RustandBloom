@@ -1,6 +1,7 @@
 //! The nervous system: eyes with a real field of view, ears, skin, attention, and what
 //! each of them does to a person's heart before the mind has caught up.
 
+use super::clockwork;
 use super::item::{self, *};
 use super::live::*;
 use super::mind::Goal;
@@ -695,7 +696,7 @@ impl Stage {
     /// Say something aloud.
     pub fn utter(&mut self, a: &mut Live, to: Id, t: &Topic) {
         let text = self.soc.small_talk(a.id, to, t, &mut a.rng);
-        let loud = match t { Topic::Alarm | Topic::Fear | Topic::Halt | Topic::Threat | Topic::Pain => 1.0, Topic::Pray => 0.2, Topic::Arms(k, _) => say::loud(*k), _ => 0.5 };
+        let loud = match t { Topic::Alarm | Topic::Fear | Topic::Halt | Topic::Threat | Topic::Pain => 1.0, Topic::Pray => 0.2, Topic::Arms(k, _) => say::loud(*k), Topic::Droid(k, _) => clockwork::loud(*k), _ => 0.5 };
         self.speak(a, to, text, loud);
         if let Topic::Arms(k, x) = t {
             self.answer_back(a, to, *k, x);
@@ -1369,6 +1370,7 @@ fn gesture(t: &Topic, r: &mut crate::rng::Rng) -> Act {
         Topic::Dream | Topic::Tale(_) => Act::Explain,
         Topic::Where(..) | Topic::Avoid(_) | Topic::Sight(..) => Act::Point,
         Topic::Arms(k, _) => say::gesture(*k, r),
+        Topic::Droid(k, seat) => clockwork::gesture(*k, *seat, r),
         _ => *r.pick(&[Act::Gesture, Act::Explain, Act::HandOnHip, Act::Gesture]),
     }
 }

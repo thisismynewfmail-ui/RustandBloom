@@ -343,7 +343,7 @@ impl<'a> Matter<'a> {
                 "ago" => ago(self.sore.map_or(0.0, |d| (self.now - d.when) / DAY)),
                 "times" => match self.times { 0 | 1 => "once".into(), 2 => "twice".into(), n if n < 13 => format!("{} times", count(n as f32)), _ => "more times than I'll say".into() },
                 "limb" => self.limb.into(),
-                "adult" => if self.me.male { "man" } else { "woman" }.into(),
+                "adult" => self.me.sort().into(),
                 "mate" => self.s.p(self.me.partner).given.clone(),
                 // the rest is known to whoever put the question
                 _ => format!("{{{k}}}"),
@@ -365,7 +365,7 @@ impl<'a> Matter<'a> {
 pub fn whom(s: &Society, by: Id, who: Id) -> String {
     let q = s.p(who);
     let known = s.p(by).tie(who).is_some_and(|t| t.known > 0.06 || t.kin != Kin::None);
-    if who == 0 { "somebody".into() } else if known { q.given.clone() } else if who == PLAYER { "that traveller".into() } else if q.role.law() { "one of the watch".into() } else if matches!(q.role, Role::None | Role::Child | Role::Stock) { "somebody I didn't know".into() } else { format!("some {}", q.role.title()) }
+    if who == 0 { "somebody".into() } else if known { q.given.clone() } else if who == PLAYER { "that traveller".into() } else if q.made() { format!("some {}", q.sort()) } else if q.role.law() { "one of the watch".into() } else if matches!(q.role, Role::None | Role::Child | Role::Stock) { "somebody I didn't know".into() } else { format!("some {}", q.role.title()) }
 }
 
 // ----------------------------------------------------------------------- saying it

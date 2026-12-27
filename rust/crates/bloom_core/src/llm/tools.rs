@@ -1,6 +1,7 @@
 //! What a mind can do about it. Every tool acts on the real world, and the world has the
 //! last word: nobody gives away what they do not have, or goes where there is no road.
 
+use super::clockwork;
 use super::iron;
 use super::prompt;
 use super::wire::{self, Call, Tool};
@@ -29,6 +30,7 @@ fn goal(t: &str) -> Option<Goal> {
         "sleep" => Goal::Sleep, "eat" => Goal::Eat, "drink" => Goal::Drink, "work" => Goal::Work, "rest" => Goal::Rest, "talk" | "chat" => Goal::Chat, "go out" => Goal::Drinkup,
         "have fun" | "fun" => Goal::Fun, "read" => Goal::Read, "pray" => Goal::Worship, "visit" => Goal::Visit, "shop" => Goal::Shop, "stroll" | "walk" => Goal::Stroll, "explore" => Goal::Explore,
         "build" => Goal::Build, "gather" | "forage" => Goal::Forage, "steal" => Goal::Steal, "mourn" => Goal::Mourn, "get treated" => Goal::Heal, "keep watch" | "guard" => Goal::Guard,
+        "charge" | "fill up" => Goal::Charge,
         "trade" => Goal::Trade, "hide" => Goal::Hide, "wash" => Goal::Wash, "see about a weapon" => Goal::Arm,
         _ => return None,
     })
@@ -110,7 +112,10 @@ pub struct Message {
 }
 
 /// What one can do without, when there is little room for being told about it: last first.
-const SPARE: [&str; 21] = ["remember", "feel", "regard", "end_talk", "say", "go", "give", "open_shop", "offer", "pay", "follow", "stay_behind", "attack", "stand_down", "flee", "take_work", "call_watch", "recall", "hire", "look", "write"];
+const SPARE: [&str; 32] = [
+    "remember", "feel", "regard", "end_talk", "follow", "be_carried", "ask_to_be_put", "stay_behind", "say", "go", "give", "open_shop", "offer", "pay", "attack", "stand_down", "flee", "take_work", "call_watch", "ask_for_mending", "plead", "switch_off", "tell_whose", "go_back_to_work", "recall",
+    "hire", "self_check", "look", "write", "hum", "give_part", "about",
+];
 
 /// As many of the tools as can be told of in so many letters.
 pub fn handy(mut v: Vec<&'static Tool>, most: usize) -> Vec<&'static Tool> {
@@ -126,6 +131,9 @@ pub fn handy(mut v: Vec<&'static Tool>, most: usize) -> Vec<&'static Tool> {
 pub fn kit(st: &Stage, who: Id, you: bool, whole: bool) -> Vec<&'static Tool> {
     let s = &st.soc;
     let q = s.p(who);
+    if q.made() {
+        return clockwork::kit(st, who, you, whole);
+    }
     let grown = q.adult(&s.clock);
     let mut v = vec![&REMEMBER, &RECALL, &FEEL, &REGARD];
     if grown && st.get(who).is_some_and(|a| a.dress.worn.undress > 0.3 || a.dress.worn.mess() > 0.4 || a.dress.worn.posing || a.dress.sits.cold > 0.5) {
@@ -174,7 +182,7 @@ pub fn kit(st: &Stage, who: Id, you: bool, whole: bool) -> Vec<&'static Tool> {
     v
 }
 
-fn text<'a>(c: &'a Call, k: &str) -> &'a str {
+pub(super) fn text<'a>(c: &'a Call, k: &str) -> &'a str {
     c.args[k].as_str().unwrap_or("").trim()
 }
 fn num(c: &Call, k: &str) -> Option<f32> {
@@ -332,6 +340,7 @@ impl Stage {
         }
         if o.work != 0 {
             self.soc.take_on(PLAYER, o.work)?;
+            self.soc.said_yes(o.from);
             self.soc.p_mut(o.from).note(now, format!("{you} said they would do what I asked."), 0.5, vec![PLAYER]);
             return Ok("You say you will do it.".into());
         }
@@ -366,6 +375,10 @@ impl Stage {
         let you = talk.is_some();
         let now = self.soc.clock.t;
         let clock = self.soc.clock;
+        // (those who were made can do other things, and some of these they cannot)
+        if let Some(o) = clockwork::act(self, who, c, &mut talk) {
+            return o;
+        }
         let grown = |st: &Stage, i: Id| st.soc.p(i).adult(&clock);
         let near = |st: &Stage, i: Id, r: f32| -> bool {
             if you && i == PLAYER { return true }
@@ -446,7 +459,8 @@ impl Stage {
                 let i = whom!("person");
                 let s = &self.soc;
                 let q = s.p(i);
-                let mut o = format!("{}: {}, about {} years old, in {}.", prompt::called(s, who, i), q.role.title(), (q.age(&clock) / 5.0).round() as i32 * 5, s.land.history.places[q.town as usize].name);
+                let old = clockwork::looks_to_be(s, i).unwrap_or_else(|| format!("about {} years old", (q.age(&clock) / 5.0).round() as i32 * 5));
+                let mut o = format!("{}: {}, {old}, in {}.", prompt::called(s, who, i), q.role.title(), s.land.history.places[q.town as usize].name);
                 match s.p(who).tie(i) {
                     Some(t) => o += &format!(" {}; {}.", prompt::kin(t.kin), prompt::feeling(t)),
                     None => o += " You have never spoken.",

@@ -251,6 +251,9 @@ impl Society {
             if let Some(d) = &mut p.droid {
                 d.rename(re);
             }
+            if let Some(g) = &mut p.gist {
+                g.rename(re);
+            }
         }
         self.rename_lumps(re);
         self.unsettled.iter_mut().for_each(|u| { re(&mut u.0); re(&mut u.1) });

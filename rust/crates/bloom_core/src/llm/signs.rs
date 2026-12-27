@@ -113,7 +113,7 @@ impl Stage {
             let f = &s.lots[&k];
             let at = s.address(s.entry(k), 20.0);
             let trade = arch::some(arch::title(s.drawn(k), c));
-            let whose = format!("{}, {} years old{}{}", q.name(), q.age(&s.clock) as i32, if q.culture != place.culture { format!(", of {}", PEOPLES[q.culture.min(8) as usize]) } else { String::new() }, match crate::life::folk::traits(&q.tags) { t if t.is_empty() => t, t => format!(", {t}") });
+            let whose = format!("{}, {}{}{}", q.name(), super::clockwork::aged(s, d.2), if q.culture != place.culture { format!(", of {}", PEOPLES[q.culture.min(8) as usize]) } else { String::new() }, match crate::life::folk::traits(&q.tags) { t if t.is_empty() => t, t => format!(", {t}") });
             let so_far = if f.named != 0 { format!("It was \"{}\" and has changed hands: it may keep its name, or have another.", f.name) } else { format!("People call it \"{}\" for want of anything better.", f.name) };
             ask += &format!("{}. {}{}, kept by {whose}. {so_far}\n", i + 1, crate::life::talk::cap(&trade), if at.is_empty() { String::new() } else { format!(" {at}") });
         }

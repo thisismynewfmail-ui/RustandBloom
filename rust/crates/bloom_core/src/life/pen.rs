@@ -376,6 +376,9 @@ impl<'a> Desk<'a> {
     pub fn letter(&mut self, by: Id, why: Why, m: &Matter) -> Page {
         let s = self.s;
         let q = s.p(by);
+        if q.made() {
+            return super::scrawl::letter(self, by, why, m);
+        }
         let to = if m.to > 0 { s.p(m.to).given.clone() } else { "whoever finds this".into() };
         let c = q.culture.min(8);
         let day = self.weekday();
@@ -817,9 +820,11 @@ impl<'a> Desk<'a> {
         if !wanted.is_empty() && self.r.chance(0.5) {
             let c = wanted[self.r.below(wanted.len())];
             let q = s.p(c.who);
-            let what = format!("{}, {}, of about {}, who {} {}", if q.male { "A man" } else { "A woman" }, q.role.title(), (q.age(&s.clock) / 5.0).round() as i32 * 5, c.act.verb(), if c.to > 0 { s.name(c.to) } else { "somebody".into() });
+            let [he, him, ..] = q.spoken_of();
+            let who = match &q.droid { Some(d) => cap(&crate::life::say::art(q.sort())) + ", " + &d.describe(), None => format!("{}, {}, of about {}", if q.male { "A man" } else { "A woman" }, q.role.title(), (q.age(&s.clock) / 5.0).round() as i32 * 5) };
+            let what = format!("{who}, who {} {}", c.act.verb(), if c.to > 0 { s.name(c.to) } else { "somebody".into() });
             let (name, sum) = (q.name().to_uppercase(), format!("{:.0}", c.price));
-            let end = self.say(&["{sum} coins to whoever brings {him} in, or says where. {he} is not to be [spoken to|believed|fed|lent anything]"], &[("sum", &sum), ("him", if q.male { "him" } else { "her" }), ("he", if q.male { "He" } else { "She" })]);
+            let end = self.say(&["{sum} coins to whoever brings {him} in, or says where. {he} is not to be [spoken to|believed|fed|lent anything]"], &[("sum", &sum), ("him", him), ("he", &cap(he))]);
             let mut g = self.page(Paper::Poster, "WANTED", format!("{name}\n\n{what}.\n\n{end}\n\nThe watch, {here}"));
             g.must = vec![q.given.clone()];
             return g;

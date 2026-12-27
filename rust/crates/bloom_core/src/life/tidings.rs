@@ -188,6 +188,10 @@ impl Stage {
         if !p.alive() {
             return "dead".into();
         }
+        // (one of those who were made may be off, or in a lamp, or in somebody's hands)
+        if let Some(t) = self.state_of(id) {
+            return t;
+        }
         let a = self.get(id);
         if !p.body.conscious() {
             return "out cold".into();

@@ -535,6 +535,11 @@ impl BloomWorld {
                     st.events.push(Event::Sound { name: "coin", at, loud: 0.4 });
                     out.set("paid", n);
                 }
+                // whatever has been agreed with one that was made, or about one
+                Upshot::Droid(c) => match st.come_of(id, c) {
+                    Ok(s) | Err(s) if !s.is_empty() => out.set("say", s.as_str()),
+                    _ => {}
+                },
             }
         }
         out

@@ -602,6 +602,7 @@ impl Stage {
         self.pull_chains(dt);
         self.hear_bells();
         self.hear_news(dt);
+        self.notions();
         t.lap(5);
         self.fly(dt);
         self.bodies(dt);

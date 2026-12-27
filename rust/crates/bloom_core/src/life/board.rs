@@ -397,7 +397,8 @@ impl Society {
             let lost = q.ties.iter().filter(|t| t.who > PLAYER && (t.like > 0.45 || !matches!(t.kin, Kin::None | Kin::Colleague | Kin::Boss | Kin::Rival | Kin::Ex))).map(|t| t.who).find(|w| self.p(*w).role == Role::Stock && self.p(*w).alive() && !self.notices.iter().any(|n| n.task == Task::Rescue { who: *w }));
             if let Some(who) = lost {
                 let pay = (q.coins * 0.8).clamp(12.0, 260.0);
-                let text = format!("The machines have {}. {} is somewhere in that place, I know it. All I have to whoever brings {} back.", self.p(who).given, if self.p(who).male { "He" } else { "She" }, if self.p(who).male { "him" } else { "her" });
+                let [he, him, ..] = self.p(who).spoken_of();
+                let text = format!("The machines have {}. {} is somewhere in that place, I know it. All I have to whoever brings {him} back.", self.p(who).given, super::talk::cap(he));
                 made += self.ask_for(*id, ti, Task::Rescue { who }, pay, text, How::Board, 0).is_some() as usize;
                 if self.rng.chance(0.5) {
                     break;

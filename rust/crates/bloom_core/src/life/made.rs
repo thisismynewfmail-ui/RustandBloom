@@ -327,7 +327,7 @@ pub fn android(id: Id, q: &Draft, clock: &Clock, r: &mut Rng) -> Person {
 }
 
 /// What they would like, if anybody were to ask.
-const DREAMS: [&str; 18] = [
+pub(super) const DREAMS: [&str; 18] = [
     "to be asked what {it} thinks", "to have papers with {its} own name on them", "to see the sea, and to have somebody explain it", "to find out whose {it} was before", "to be missed", "to finish something",
     "to have an afternoon with nothing in it", "to be told that it was good work", "to find the arm {it} was made with", "to be somewhere quiet when the cell runs out", "to be left on", "to read all of them once",
     "to know whether the dark is the same for everybody", "to be of use to somebody who notices", "to stand in the rain and have nobody come running with a cloth", "to be forgiven for something {it} did not do",
