@@ -17,6 +17,7 @@
 //! What the player can ask of one, and what comes of it, is in `life/coax.rs`.
 
 use super::cogs::{self, Pool};
+use super::dealings::{self, Dealing};
 use super::item::How;
 use super::live::*;
 use super::makes::{self, Manner};
@@ -116,6 +117,8 @@ cogs! {
     Puzzled,
     // ---- over a counter: what there is; hold still; a bed; and something that is for it
     Serve, Tend, Lodge, Gift,
+    /// somebody would pay it, and not whoever has its papers, for there is nobody who has them
+    Hired,
     // ---- to one another, when nobody is by who was born
     Aside, Kindred,
     // ---- what people say: to a thing, and to somebody
@@ -128,11 +131,13 @@ cogs! {
     Child,
     /// would you sell it: so much; or no
     Seller, Selling,
+    /// to one that has done something for them; and to one that they have done something to
+    Owing, Amends,
 }
 impl Cog {
     /// Is it something that people say, and not they?
     pub fn folks(self) -> bool {
-        matches!(self, Cog::Order | Cog::Civil | Cog::Eyed | Cog::Head | Cog::Of | Cog::OfOurs | Cog::Envy | Cog::Pity | Cog::Child | Cog::Seller | Cog::Selling)
+        matches!(self, Cog::Order | Cog::Civil | Cog::Eyed | Cog::Head | Cog::Of | Cog::OfOurs | Cog::Envy | Cog::Pity | Cog::Child | Cog::Seller | Cog::Selling | Cog::Owing | Cog::Amends)
     }
     /// Is it only talk, to pass the time? A labour robot does that once in an hour.
     fn chat(self) -> bool {
@@ -918,19 +923,20 @@ fn braces(t: &str, mut word: impl FnMut(&str) -> String) -> String {
 
 /// What somebody makes of one of them: how far it is somebody to them, below nought a thing; and how far it makes the hair
 /// stand up on their neck. That is a matter of heart before anything, then of where they grew up, and of what they have seen of
-/// them and been told of them since (`regard.rs`); and it wears off with every one that one gets to know.
+/// them and been told of them since (`regard.rs`, `outlook.rs`); and it wears off with every one that one gets to know. Whoever wants
+/// to know what somebody thinks of an android asks here, and has no sum of their own.
 pub fn regard(s: &Society, who: Id, it: Option<Id>) -> (f32, f32) {
     let q = s.p(who);
     let ph = q.nature();
     let t = &ph.temper;
     let has = |w: &str| q.has_tag(w) as u8 as f32;
     let tie = it.and_then(|i| q.tie(i).copied());
-    let (like, known) = tie.map_or((0.0, 0.0), |t| (t.like, t.known));
+    let (like, known, fear) = tie.map_or((0.0, 0.0, 0.0), |t| (t.like, t.known, t.fear));
     let small = it.and_then(|i| s.p(i).droid.as_ref()).map_or(0.0, |d| [0.0, 0.06, 0.14, -0.05, -0.04][d.class() as usize]);
     let warm = 1.1 * (t.empathy - 0.5) + 0.5 * (t.agree - 0.5) + 0.35 * (t.open - 0.5) - 0.5 * (t.aggro - 0.5) + 0.1 * (has("kind") + has("gentle") + has("caring")) - 0.15 * (has("cold") + has("greedy")) - 0.05 * has("blunt") + small + 0.6 * like + 0.25 * known + 0.55 * q.stand;
     // those who build them have got used to it; nobody else has
     let far = match q.culture { METRO => 0.05, KURO => 0.0, DEEP | SALT => 0.25, YUKI => 0.32, CROWN => 0.40, HEARTH => 0.50, OSSU => 0.52, GRAU => 0.60, _ => 0.30 };
-    let uneasy = far + 0.3 * (t.neuro - 0.5) + 0.2 * has("superstitious") + 0.08 * has("devout") - 0.2 * (t.open - 0.5) - 0.6 * known - 0.35 * q.stand;
+    let uneasy = far + 0.3 * (t.neuro - 0.5) + 0.2 * has("superstitious") + 0.08 * has("devout") - 0.2 * (t.open - 0.5) - 0.6 * known - 0.35 * q.stand + 0.5 * fear + q.outlook.as_ref().map_or(0.0, |o| o.uneasy);
     (warm.clamp(-1.0, 1.0), uneasy.clamp(0.0, 1.0))
 }
 
@@ -959,6 +965,11 @@ pub struct View<'a> {
     pub yard: bool,
     pub works: bool,
     pub kids: bool,
+    /// how many years they have had theirs; and how sore they are that it, or one of them, has work (`dealings::sore`)
+    pub years: f32,
+    pub sore: f32,
+    /// what they have been through with them: what weighs most comes first
+    with: Vec<Dealing>,
     seat: Seat,
 }
 impl<'a> View<'a> {
@@ -980,7 +991,57 @@ impl<'a> View<'a> {
         View {
             s, me, you, b, warm, uneasy, perch: it.map_or(Perch::About, |i| perch(s.p(i))), stand: me.stand, why: if me.stand.abs() > 0.12 { super::regard::because(s, a) } else { None }, it: it.map(|i| s.p(i)), mine: d.is_some_and(|d| d.owner == a), head: d.is_some_and(|d| d.torso.is_none() || d.berth.fixed()), lack: d.is_some_and(|d| d.torso.is_some() && d.lacks().next().is_some()),
             odd: d.is_some_and(|d| d.limb(seat).is_some_and(|l| Some(l.first) != it)), yard: matches!(k, Cog::Of) && has(machina::unmakes), works: matches!(k, Cog::Of) && has(machina::makes),
-            kids: me.children.iter().any(|c| s.p(*c).alive() && s.p(*c).age(&s.clock) < 13.0), seat,
+            kids: me.children.iter().any(|c| s.p(*c).alive() && s.p(*c).age(&s.clock) < 13.0),
+            years: it.map_or(1.0, |i| ((s.clock.t - dealings::had_since(s, i)) / (s.clock.year_days() as f64 * DAY)) as f32), sore: if k == Cog::Envy { dealings::sore(s, a, it) } else { 0.0 }, with: dealings::with(s, a, None), seat,
+        }
+    }
+    /// What they have been through with them comes to mind before what anybody might say, and as often as it weighs. Nobody who has never
+    /// had to do with one throws dice for it.
+    fn recalls(&self, k: Cog, r: &mut Rng) -> Option<String> {
+        use dealings::What::*;
+        let fit: Vec<(f32, &Dealing, cogs::Lines)> = self.with.iter().filter_map(|d| {
+            // (to its face one says other things than behind its back)
+            let to = d.it == self.b;
+            let ok = match k {
+                Cog::Owing => to && matches!(d.what, Nursed | Saved | Kind),
+                Cog::Amends => to && d.what == Did,
+                Cog::Civil | Cog::Pity => to && matches!(d.what, Raised | Beside | Seen | Fond) && !(d.what == Seen && d.weight < 0.0),
+                Cog::Order => to && matches!(d.what, Hurt | Sour),
+                Cog::Envy => d.what == Replaced && (to || self.it.is_none_or(|q| q.id == d.it)),
+                Cog::OfOurs => !to && matches!(d.what, Gone | Dead | Raised | Nursed | Saved | Kind | Did) && (d.what == Dead || self.it.is_some_and(|q| q.id == d.it)),
+                // (whose it is comes up when they are asked about theirs; and nobody owns up to somebody whom they do not trust)
+                Cog::Of | Cog::Eyed => !to && (d.what != Did || self.warm < -0.12 || self.me.tie(self.b).is_some_and(|t| t.trust > 0.25)),
+                _ => false,
+            } && (d.other != self.b || d.what == Replaced || d.other == 0);
+            let l = if !ok { &[] } else if to { cogs::to_it(d, self) } else { cogs::because(d, self) };
+            (!l.is_empty()).then(|| (d.weight.abs() + 0.06, d, l))
+        }).collect();
+        if fit.is_empty() {
+            return None;
+        }
+        let rest = match k { Cog::Owing | Cog::Amends => 0.0, Cog::Of | Cog::Eyed => 0.5, _ => 0.7 };
+        let w: Vec<f32> = fit.iter().map(|x| x.0).chain([rest]).collect();
+        let (_, d, l) = fit.get(r.weighted(&w))?;
+        let t = *r.pick(l);
+        Some(upper(&braces(t, |k| self.word_of(k, d))))
+    }
+    /// The words in braces that are about that and nothing else.
+    fn word_of(&self, k: &str, d: &Dealing) -> String {
+        let (s, a) = (self.s, self.me.id);
+        let [they, them, their, _] = if self.warm < -0.12 { ["it", "it", "its", "itself"] } else { s.p(d.it).spoken_of() };
+        match k {
+            "it" => { let n = dealings::named(s, a, d.it); if n.starts_with("some ") { "one of them".into() } else { n } }
+            "they" => they.into(),
+            "them" => them.into(),
+            "their" => their.into(),
+            "They" => cap(they),
+            "ago" => super::say::ago(((s.clock.t - d.when) / DAY).max(0.0)),
+            "long" => span(&s.clock, (s.clock.t - d.when).max(DAY)),
+            "other" => if d.other == 0 { "somebody".into() } else if d.other == self.b { "you".into() } else { whom(s, a, d.other) },
+            "did" => dealings::did(d.act).into(),
+            "job" => dealings::trade_of(s, a, d.it).into(),
+            "place" => dealings::place_of(s, d.it),
+            _ => self.word(k),
         }
     }
     fn word(&self, k: &str) -> String {
@@ -996,6 +1057,7 @@ impl<'a> View<'a> {
             "They" => cap(they),
             "are" => "is".into(),
             "s" => "'s".into(),
+            "long" => span(&self.s.clock, (self.years.max(0.0) as f64 * self.s.clock.year_days() as f64 * DAY).max(DAY)),
             "part" => word(self.seat).into(),
             "limb" => if self.seat == Seat::Torso { "body" } else { self.seat.kind() }.into(),
             "price" => count(it.map_or(400.0, |q| self.s.asking(self.me.id, q.id))),
@@ -1033,9 +1095,13 @@ pub fn said(s: &Society, a: Id, b: Id, k: Cog, seat: Option<Seat>, r: &mut Rng) 
             let q = View::new(s, a, b, k, seat);
             let k = match k {
                 Cog::Order | Cog::Civil | Cog::Child | Cog::Eyed if q.it.is_none() => Cog::Of,
-                Cog::OfOurs | Cog::Seller | Cog::Selling if q.it.is_none() => Cog::Of,
+                Cog::OfOurs | Cog::Seller | Cog::Selling if q.it.is_none() && !q.with.iter().any(|d| d.what == dealings::What::Dead) => Cog::Of,
                 k => k,
             };
+            if let Some(l) = q.recalls(k, r) {
+                return l;
+            }
+            let k = if k == Cog::OfOurs && q.it.is_none() { Cog::Of } else { k };
             let o = pick(&cogs::folk(k, &q), |l| Some(l), r).unwrap_or("Hm.");
             braces(o, |k| q.word(k))
         }
@@ -1331,7 +1397,8 @@ pub fn gesture(k: Cog, seat: Option<Seat>, r: &mut Rng) -> Act {
         Cog::Mine => Act::Point,
         Cog::Mood | Cog::Worn | Cog::Haunted => *r.pick(&[Act::HugSelf, Act::Shrug, Act::Gesture]),
         Cog::Envy => Act::CrossArms,
-        Cog::Comfort | Cog::Civil => Act::Nod,
+        Cog::Comfort | Cog::Civil | Cog::Owing => Act::Nod,
+        Cog::Amends => *r.pick(&[Act::RubNeck, Act::HugSelf]),
         _ => *r.pick(&[Act::Gesture, Act::Explain]),
     }
 }
@@ -1441,8 +1508,10 @@ fn of_them(s: &Society, a: Id, b: Id) -> Vec<(f32, Topic)> {
     if b < PLAYER || age < 4.0 {
         return v;
     }
-    // (out of work, and there it stands)
-    let sore = if x.role == Role::None && age >= 18.0 { 1.0 } else { 0.0 };
+    // (whoever has had to do with them has something to say about it, and whoever has not has only heard things said)
+    let been = dealings::with(s, a, None);
+    // (let go for one, or out of work, and there it stands and does what they did)
+    let sore = if age >= 18.0 { dealings::sore(s, a, y.made().then_some(b)) } else { 0.0 };
     if let Some(d) = &y.droid {
         if age < 13.0 {
             add(if lives_with(s, a, b) { 6.0 } else { 0.4 }, Cog::Child);
@@ -1454,6 +1523,9 @@ fn of_them(s: &Society, a: Id, b: Id) -> Vec<(f32, Topic)> {
         add(1.0 + 3.2 * warm.max(0.0) - 0.8 * uneasy, Cog::Civil);
         add(sore * 1.2 * (d.owned() && y.role != Role::Servant) as u8 as f32, Cog::Envy);
         add(if d.dread > 0.5 || d.lacks().next().is_some() { 0.8 * warm.max(0.0) } else { 0.0 }, Cog::Pity);
+        if let Some((w, k)) = dealings::has_to_say(s, a, b, &been) {
+            add(w, k);
+        }
         return v;
     }
     if age < 18.0 {
@@ -1462,10 +1534,11 @@ fn of_them(s: &Society, a: Id, b: Id) -> Vec<(f32, Topic)> {
     // ---- to somebody like themselves
     let seen = book::seen_among(x.culture).max(s.land.towns.get(x.town as usize).map_or(0.0, |t| book::seen_among(t.culture)));
     let own = x.ties.iter().any(|t| s.p(t.who).droid.as_ref().is_some_and(|d| d.owner == a && s.p(t.who).alive()));
-    add((seen / 40.0).min(0.32), Cog::Of);
+    let weighs = been.iter().filter(|d| !matches!(d.what, dealings::What::Own | dealings::What::Roof | dealings::What::Beside) && d.other != b).map(|d| d.weight.abs()).fold(0.0, f32::max);
+    add((seen / 40.0).min(0.32) + 0.9 * weighs.min(1.2), Cog::Of);
     add((seen / 90.0).min(0.14), Cog::Head);
-    add(if own { 0.5 } else { 0.0 }, Cog::OfOurs);
-    add(sore * (seen / 30.0).min(0.5), Cog::Envy);
+    add(if own { 0.5 } else { 0.0 } + if been.iter().any(|d| d.what == dealings::What::Gone) { 1.6 } else { 0.0 }, Cog::OfOurs);
+    add(sore * (seen / 30.0).clamp(0.3, 0.6), Cog::Envy);
     v
 }
 
@@ -1524,6 +1597,9 @@ pub fn reply(s: &Society, a: Id, b: Id, to: &Topic, r: &mut Rng) -> Option<Topic
             Topic::Droid(Cog::Civil, _) => droid(*r.pick(&[Cog::Thanks, Cog::Thanks, Cog::Want, Cog::Mood, Cog::Work])),
             Topic::Droid(Cog::Pity, _) => droid(if d.lacks().next().is_some() { Cog::Missing } else { Cog::Thanks }),
             Topic::Droid(Cog::Child, _) => droid(*r.pick(&[Cog::Hello, Cog::Yes, Cog::Joke, Cog::Praise])),
+            Topic::Droid(Cog::Owing, _) => droid(Cog::Praised),
+            // (sorry is not a thing that one of them has often been told. What it says depends on who is saying it)
+            Topic::Droid(Cog::Amends, _) => droid(if like < -0.45 { Cog::Shrugged } else if x.tie(b).is_some_and(|t| t.fear > 0.45) { Cog::Yes } else { Cog::Comfort }),
             Topic::Droid(Cog::Aside, _) => droid(if r.chance(0.7) { Cog::Aside } else { Cog::Laugh }),
             // (whoever has it on did not ask for it, mostly)
             Topic::Droid(Cog::Mine, _) => droid(*r.pick(&[Cog::Sorry, Cog::Strange, Cog::Strange])),
@@ -1607,6 +1683,7 @@ impl Society {
                 let t = q.tie_mut(a, now);
                 t.like = (t.like - 0.004 - if k == Cog::Envy { 0.01 } else { 0.0 }).max(-1.0);
             }
+            Cog::Owing | Cog::Amends if self.p(b).made() => self.has_been_said(a, b, k == Cog::Amends),
             Cog::Civil | Cog::Pity | Cog::Child if self.p(b).made() => {
                 let q = self.p_mut(b);
                 q.mood.joy = (q.mood.joy + 0.05).min(1.0);
@@ -1615,6 +1692,13 @@ impl Society {
                 q.need.company = (q.need.company + 0.03).min(1.0);
             }
             _ => {}
+        }
+    }
+    /// The same of a talk whose words somebody else has found: all that is known of it is how it left the two of them.
+    pub(crate) fn talked_with(&mut self, a: Id, b: Id, warm: f32) {
+        let (who, it) = match (self.p(a).made(), self.p(b).made()) { (false, true) => (a, b), (true, false) => (b, a), _ => return };
+        if warm.abs() > 0.03 {
+            self.came_of(who, it, if warm > 0.0 { Cog::Civil } else { Cog::Order });
         }
     }
     /// If one of these two goes about with a part of somebody whom the other has known, that is something it will be told. From
@@ -2046,13 +2130,7 @@ impl Stage {
             }
             return;
         }
-        // ---- people: whoever has just caught sight of it, and has nothing better to do
-        if a.rng.chance(0.012 * share) {
-            let w = by.into_iter().filter(|w| *w > PLAYER && self.get(*w).is_some_and(|l| l.say.is_none() && l.chat.is_none() && l.react.is_none() && !l.busy_with_you && l.seen.iter().any(|s| s.id == id && s.sure > 0.5 && s.t < 1.5))).min_by_key(|w| hash(*w as u64, &[id as i64, now as i64]));
-            if let Some(w) = w {
-                self.remark_on(a, w);
-            }
-        }
+        // (what people have to say about it they say themselves, in their own time: `beheld`)
     }
 
     /// It has seen its own arm on somebody else (`works`). It says so, to whoever has it on.
@@ -2070,44 +2148,48 @@ impl Stage {
         }
     }
 
-    /// Somebody has noticed one of them, and says something: to it, or about it to whoever is beside them.
-    fn remark_on(&mut self, a: &mut Live, w: Id) {
+    /// Somebody who was born has noticed one of them, and has something to say: to it, or about it to whoever is beside them. It is their
+    /// own remark, made in their own time and with dice that are not its own (`beheld`). False, if nothing has come to mind.
+    pub(super) fn remark_on(&mut self, a: &mut Live, it: Id, r: &mut Rng) -> bool {
         let s = &self.soc;
-        let (warm, uneasy) = regard(s, w, Some(a.id));
-        let kid = s.p(w).age(&s.clock) < 13.0;
-        if s.p(w).age(&s.clock) < 4.0 {
-            return;
-        }
-        let head = a.put && s.p(a.id).droid.as_ref().is_some_and(|d| d.torso.is_none());
-        let k = if kid {
-            if !lives_with(s, w, a.id) { return }
+        let (w, age) = (a.id, s.p(a.id).age(&s.clock));
+        let Some(d) = s.p(it).droid.as_ref().filter(|_| age >= 4.0) else { return false };
+        let (warm, uneasy) = regard(s, w, Some(it));
+        let (put, hands) = self.get(it).map_or((false, 2), |l| (l.put, l.hands));
+        let k = if age < 13.0 {
+            if !lives_with(s, w, it) { return false }
             Cog::Child
-        } else if warm > 0.12 && a.rng.chance(0.6) {
+        } else if let Some((_, k)) = dealings::has_to_say(s, w, it, &dealings::with(s, w, Some(it))) {
+            // (they have been meaning to say something to that one)
+            k
+        } else if warm > 0.12 && r.chance(0.6) {
             Cog::Civil
-        } else if s.p(a.id).droid.as_ref().is_some_and(|d| d.owner == w) || warm < -0.15 && a.rng.chance(0.4) {
+        } else if d.owner == w || warm < -0.15 && r.chance(0.4) {
             Cog::Order
-        } else if warm > 0.05 && a.hands < 2 {
+        } else if warm > 0.05 && hands < 2 {
             Cog::Pity
-        } else if head {
+        } else if put && d.torso.is_none() {
             Cog::Head
-        } else if s.p(w).role == Role::None && a.rng.chance(0.3) {
+        } else if dealings::sore(s, w, Some(it)) > 0.0 && r.chance(0.3) {
             Cog::Envy
-        } else if uneasy > 0.3 || a.rng.chance(0.3) {
+        } else if uneasy > 0.3 || r.chance(0.3) {
             Cog::Eyed
         } else {
-            return;
+            return false;
         };
-        self.mail.push((w, Msg::Say { from: a.id, topic: Topic::Droid(k, None), secs: 0.3 }));
+        self.utter(a, it, &Topic::Droid(k, None));
+        a.focus = Focus { at: a.eye(), who: it, pull: 1.0, until: self.time + 2.0 };
         if matches!(k, Cog::Civil | Cog::Child) {
-            let g = self.soc.p_mut(a.id).gist_mut();
+            let g = self.soc.p_mut(it).gist_mut();
             g.nods = g.nods.saturating_add(1);
         }
         // it has heard that
-        if matches!(k, Cog::Civil | Cog::Child | Cog::Order | Cog::Pity) && a.rng.chance(0.75) {
-            if let Some(t) = reply(&self.soc, a.id, w, &Topic::Droid(k, None), &mut a.rng) {
-                self.mail.push((a.id, Msg::Say { from: w, topic: t, secs: 3.2 }));
+        if matches!(k, Cog::Owing | Cog::Amends) || matches!(k, Cog::Civil | Cog::Child | Cog::Order | Cog::Pity) && r.chance(0.75) {
+            if let Some(t) = reply(&self.soc, it, w, &Topic::Droid(k, None), r) {
+                self.mail.push((it, Msg::Say { from: w, topic: t, secs: 3.2 }));
             }
         }
+        true
     }
 
     /// What it does to its face, whatever anybody else makes of it.

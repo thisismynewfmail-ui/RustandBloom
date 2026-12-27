@@ -199,6 +199,7 @@ impl Stage {
             self.itch(a, secs);
             self.mind_the_dark(a);
             self.has_it_about(a);
+            self.has_a_word_about_it(a);
         }
     }
 
@@ -275,6 +276,10 @@ impl Stage {
                 if was == s.id && chatty != Some(s.id) {
                     // one looks away before it becomes staring
                     w -= 0.35 - love * 0.3;
+                }
+                if !a.eyes.seen.is_empty() {
+                    // (and then one looks again)
+                    w += super::beheld::draws(&a.eyes.seen, s.id, self.time);
                 }
                 if w > best.pull {
                     best = Focus { at: s.at, who: s.id, pull: w, until: self.time + a.rng.range(0.6, 1.8) * (1.0 + love) };
@@ -483,6 +488,7 @@ impl Stage {
             return;
         }
         if s.head {
+            self.notes_a_head(a, s);
             self.meets_a_head(a, s, busy);
             return;
         }
@@ -499,7 +505,7 @@ impl Stage {
             return;
         }
         // somebody being led about by the neck
-        if self.get(s.id).is_some_and(|l| l.bound == Bound::Led) && !busy {
+        if self.get(s.id).is_some_and(|l| l.bound == Bound::Led) && !busy && !self.sees_the_chain(a, s) {
             let known = self.soc.p(a.id).memory.iter().any(|m| m.act == Deed::Seized && m.to == s.id);
             if !known {
                 a.feel("surprise", 0.7);
@@ -554,6 +560,10 @@ impl Stage {
             if a.rng.chance(0.5 + like * 0.4) || matches!(role, Role::Medic | Role::Nurse) {
                 a.react = React::Help { who: s.id, t: 0.0 };
             }
+            return;
+        }
+        // it is one of those who were made (`beheld`)
+        if s.made.is_some() && self.beholds(a, s, busy) {
             return;
         }
         if !busy && self.sees_dress(a, s) {
@@ -1317,7 +1327,7 @@ impl Stage {
             return;
         }
         let me = a.pos;
-        let c: Vec<Id> = self.near(me, 7.0).filter(|s| s.id != a.id && s.kind == Being::Person && s.vel.length() < 1.0 && !s.down).map(|s| s.id).collect();
+        let c: Vec<Id> = self.near(me, 7.0).filter(|s| s.id != a.id && s.kind == Being::Person && s.vel.length() < 1.0 && !s.down).map(|s| s.id).filter(|i| self.soc.worth_a_word(a.id, *i)).collect();
         let w = c.into_iter().filter(|i| self.soc.p(a.id).tie(*i).map_or(a.rng.chance(0.2), |t| t.like > -0.1)).next();
         if let Some(w) = w {
             a.plan.push_front(Step::Talk { who: w, turns: 4 + a.rng.below(5) as u8 });

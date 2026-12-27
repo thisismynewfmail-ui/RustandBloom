@@ -66,8 +66,8 @@ const BOX: [Voicebox; 5] = [
     Voicebox { high: 1.24, size: 1.12, raw: 0.42, span: 1.05, hold: 2, steps: 200.0, beat: (67.0, 0.20), band: (240.0, 6400.0), top: 0.80 },
     // there is a good deal of room in there
     Voicebox { high: 0.30, size: 0.66, raw: 0.22, span: 0.22, hold: 2, steps: 60.0, beat: (24.0, 0.30), band: (38.0, 2100.0), top: 0.84 },
-    // whatever was in the drawer
-    Voicebox { high: 0.86, size: 0.84, raw: 0.0, span: 0.60, hold: 6, steps: 14.0, beat: (83.0, 0.35), band: (520.0, 2700.0), top: 0.70 },
+    // whatever was in the drawer: a good deal of it is whistle
+    Voicebox { high: 0.86, size: 0.84, raw: 0.0, span: 0.60, hold: 6, steps: 14.0, beat: (83.0, 0.35), band: (480.0, 2500.0), top: 0.70 },
 ];
 
 impl Tape {
@@ -147,23 +147,31 @@ fn cry(class: usize, what: &str, seed: u64) -> Option<Tape> {
     let say = |a: &mut Tape, raw: f32, g: &[Gasp]| throat(a, 0.0, b.high, b.size, (raw * b.raw).min(1.0), &g.iter().map(|g| Gasp(g.0 * slow, 1.0 + (g.1 * up - 1.0) * b.span, g.2, g.3 * 0.5, g.4)).collect::<Vec<_>>());
     // what is left of the tune, `n` notes of it from `at` on, so far apart to begin with and at last
     const TUNE: [f32; 8] = [0.0, 4.0, 7.0, 12.0, 11.0, 7.0, 9.0, 4.0];
-    let note = |i: usize, off: f32| 1174.0 * 2f32.powf((TUNE[i % 8] + off) / 12.0);
+    let note = |i: usize, off: f32| 1568.0 * 2f32.powf((TUNE[i % 8] + off) / 12.0);
     let mut a = match what {
         // it goes in, and nothing comes out but what was already on its way
         "shock" => {
             let mut a = t([1.10, 1.05, 1.25, 1.15, 1.0][class]);
-            say(&mut a, 1.6, &[Gasp(0.0, 1.3, 0.0, 0.2, EE), Gasp(0.02, 1.9, 1.0, 0.1, any), Gasp(0.22, 2.1, 1.0, 0.1, AE), Gasp(0.48, 1.8, 0.95, 0.1, EE), Gasp(0.72, 2.25, 1.0, 0.1, WA), Gasp(0.92, 1.4, 0.55, 0.2, UH), Gasp(1.12, 0.9, 0.0, 0.0, OO)]);
+            say(&mut a, 1.6, &[Gasp(0.0, 1.3, 0.0, 0.2, EE), Gasp(0.02, 1.9, 1.0, 0.1, if class == 1 { WA } else { any }), Gasp(0.22, 2.1, 1.0, 0.1, AE), Gasp(0.48, 1.8, 0.95, 0.1, EE), Gasp(0.72, 2.25, 1.0, 0.1, WA), Gasp(0.92, 1.4, 0.55, 0.2, UH), Gasp(1.12, 0.9, 0.0, 0.0, OO)]);
             match class {
                 // three words, and the mains
-                0 => { a.stick(0.05, 0.13, 4, 1.0); a.stick(0.80, 0.09, 4, 1.0); a.chop(0.02, 1.8, v(18.0, 21.0), 0.80); }
+                0 => {
+                    a.stick(0.05, 0.13, 4, 1.0);
+                    a.stick(0.80, 0.09, 4, 1.0);
+                    a.chop(0.09, 1.7, v(18.0, 21.0), 0.80);
+                    let long = a.s.len() as f32 / RATE - 0.08;
+                    let m = a.s.iter().fold(0.1f32, |m, v| m.max(v.abs()));
+                    a.hold(0.0, long, 100.0, 100.0, 1.0, 0.004, 0.06, (50.0, 0.004), 0.55 * m);
+                }
                 // through her teeth, and then not
-                1 => { a.chop(0.02, 0.62, v(17.0, 20.0), 0.86); a.stick(0.56, v(0.070, 0.092), 7, 1.014); }
+                1 => { a.chop(0.13, 0.50, v(17.0, 20.0), 0.80); a.stick(0.58, v(0.070, 0.092), 7, 1.014); }
                 // the same syllable, higher and higher; and what she used to hum to herself goes by at four times the pace
                 2 => {
                     a.stick(0.04, v(0.046, 0.060), 12, 1.022);
-                    a.chop(0.02, 1.35, v(16.0, 19.0), 0.88);
-                    let mut q = 0.10;
-                    for i in 0..15 { a.plink(q, note(i * 3, v(-0.4, 0.4)), 0.55); q += v(0.045, 0.085); }
+                    a.chop(0.11, 1.26, v(16.0, 19.0), 0.88);
+                    // (louder than she is: there is a comb in there with a pin for every tooth, and all of them go)
+                    let mut q = 0.0;
+                    for i in 0..19 { a.plink(q, note(i * 3, v(-0.4, 0.4)), 1.25); q += v(0.045, 0.080); }
                     let at = 1.42;
                     a.runs_down(at, 0.95, 0.24);
                 }
@@ -172,8 +180,7 @@ fn cry(class: usize, what: &str, seed: u64) -> Option<Tape> {
                 // everything that it can say, at once
                 _ => {
                     a.stick(0.05, 0.066, 8, 1.0);
-                    for i in 0..13 { a.chime(0.04 + i as f32 * v(0.060, 0.074), 2093.0, 0.05, BAR, 0.45); }
-                    for i in 0..6 { a.hold(0.1 + i as f32 * 0.19, 0.09, [1318.0, 988.0][i % 2], [1318.0, 988.0][i % 2], 0.8, 0.002, 0.01, (0.0, 0.0), 0.5); }
+                    for i in 0..13 { a.chime(0.04 + i as f32 * v(0.060, 0.074), 1244.5, 0.05, BAR, 0.45); }
                 }
             }
             a
@@ -186,6 +193,15 @@ fn cry(class: usize, what: &str, seed: u64) -> Option<Tape> {
             let m = a.s.iter().fold(0.1f32, |m, v| m.max(v.abs()));
             a.hiss(0.15, 1.1, 3600.0, 6400.0, 0.5, 0.45, 0.45 * m);
             for _ in 0..7 { a.blob(v(0.2, 1.1), v(0.02, 0.05), v(380.0, 700.0), v(800.0, 1500.0), 0.12 * m); }
+            if class == 2 {
+                // (a comb goes flat when it is hot, tooth after tooth)
+                let mut q = 0.03;
+                for i in 0..12 { a.plink(q, note(i, -0.55 * i as f32), 1.5 * m.max(0.6)); q += v(0.075, 0.12); }
+            }
+            if class == 0 {
+                // (there is a wire in there that goes to a bell, in case anybody should be near who has a bucket)
+                for i in 0..6 { a.hold(0.02 + i as f32 * 0.22, 0.13, 415.3, 415.3, 0.95, 0.004, 0.012, (50.0, 0.01), 0.8 * m); }
+            }
             if class != 1 { a.stick(0.62, 0.10, 3, 0.97); }
             a
         }
@@ -232,9 +248,20 @@ fn cry(class: usize, what: &str, seed: u64) -> Option<Tape> {
         }
         _ => return None,
     };
-    a.beaten(b.beat.0, b.beat.1 * if what == "shock" { 1.5 } else { 1.0 });
-    a.coarse(b.hold, b.steps);
-    a.thin(b.band.0);
+    if class == 4 {
+        // it has a thing that goes when it backs out of a gateway, so that nobody is run over; and that goes now
+        let m = a.s.iter().fold(0.1f32, |m, v| m.max(v.abs()));
+        let (n, gap) = match what { "shock" => (9, 0.12), "burn" => (6, 0.21), "cut" => (4, 0.17), "last" => (4, 0.42), "cold" => (2, 0.45), _ => (1, 0.12) };
+        for i in 0..n {
+            let f = [740.0, 554.4][i % 2];
+            a.hold(0.02 + i as f32 * gap, (gap * 0.72).min(0.16), f, f, 0.85, 0.003, 0.010, (0.0, 0.0), 1.1 * m);
+        }
+    }
+    // (what the fine one's cost so much is that one does not hear any of this. With current in it one does)
+    let plain = class == 1 && matches!(what, "shock" | "burn");
+    a.beaten(b.beat.0, b.beat.1 * if plain { 4.0 } else if what == "shock" { 1.5 } else { 1.0 });
+    a.coarse(if plain { 3 } else { b.hold }, if plain { 26.0 } else { b.steps });
+    a.thin(b.band.0 * if plain { 1.9 } else { 1.0 });
     a.dull(b.band.1);
     a.edge(1900.0, if matches!(what, "shock" | "burn" | "cut") { 2.4 } else { 1.3 });
     if class == 3 {

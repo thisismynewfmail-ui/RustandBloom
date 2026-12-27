@@ -226,7 +226,7 @@ impl Person {
             How::Edge | How::Point | How::Gun | How::Bow => 0.5, How::Force => 0.4, How::Blunt => 0.2,
         };
         let soft = (0.75 + 0.35 * lean(t.neuro) - 0.25 * lean(t.self_control) - 0.15 * lean(t.aggro)).clamp(0.25, 1.4);
-        let add = (cruel * (0.22 + 0.6 * force.min(1.2)) * soft).clamp(0.0, 0.9);
+        let add = (cruel * (0.22 + 0.6 * force.min(1.2)) * soft * self.takes_it()).clamp(0.0, 0.9);
         let same = |d: &&mut Dread| d.how == how && (d.class == p.map(|p| p.class) || d.class.is_none());
         let depth = match self.lore.dread.iter_mut().find(same) {
             Some(d) => {

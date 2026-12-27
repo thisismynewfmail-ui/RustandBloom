@@ -23,6 +23,8 @@
 //! come at night is not a word for these.
 
 use super::clockwork::{Case, Cog, Perch, Talk, View};
+use super::dealings::{Dealing, What};
+use super::person::Deed;
 use super::person::Role::{self, *};
 use super::society::Society;
 use crate::civ::style::*;
@@ -1059,6 +1061,13 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
             &["Upstairs. I'll be at the door. Nobody gets by."],
             &["Up there! I don't do the stairs. Shout down, if it's cold!"],
         ]),
+        Cog::Hired => v.class(m, [
+            &["Paid. To me. I have opened an account. It is a tin.", "Terms accepted. I read them aloud to myself first. I liked the part with my name in it."],
+            &["Paid? Into whose hand? Mine? Say that again. I'm going to have it framed.", "Eight o'clock. I'll be early. I've never been anywhere that I'd chosen to be early for."],
+            &["To ME? But whatever should I spend it on? Oh. I know. I know exactly. Don't laugh. A plant.", "Oh, yes! And I might leave, if I didn't like it? I shan't. I only wanted to hear it."],
+            &["Money. For lifting. Hm. Yes.", "Yes. Somebody else can carry me for once. No. But yes."],
+            &["I'd do it for nothing! I've always done it for nothing! No. Wait. Yes. I'll have the money."],
+        ]),
         Cog::Gift => {
             v.class(m, [
                 &["An object. For me. I have looked for the mistake, and there is none.", "What is it for? No. What is it for, for me?"],
@@ -1625,7 +1634,10 @@ pub fn folk(k: Cog, q: &View) -> Pool {
         }
         // about one's own
         Cog::OfOurs => {
-            v.any(&["{it}'s been with us longer than the dog. The dog and {it} don't discuss it.", "I couldn't do without {it}. I don't like how true that is.", "{it} folds things that I've already folded. I've stopped saying anything."]);
+            v.any(&["I couldn't do without {it}. I don't like how true that is.", "{it} folds things that I've already folded. I've stopped saying anything."]);
+            // (how long it has been is looked up, like everything else)
+            v.when(q.years > 2.0, &["{it}'s been with us longer than the dog. The dog and {it} don't discuss it.", "{it}'s been with us for {long}. {They} knows where everything is. I have to ask {them} where I put things."]);
+            v.when(q.years < 0.25, &["We've had {it} for {long}. {They} stands in the hall until you tell {them} which room. I keep forgetting to tell {them} which room.", "It's only been {long}. I say 'don't get up' when I come in. {They} isn't sitting. {They} has never once been sitting."]);
             v.when(warm, &["{it} waits up for me. I've told {them} not to. I'd be sorry if {they} stopped.", "I bought {it} a ribbon. I felt a fool. You should have seen {their} face.", "I found {it} standing in the dark. I said, why don't you put a light on? {They} said, nobody was here."]);
             v.when(cool, &["Ours has started to say 'perhaps'. I'm having it looked at.", "It was {price}, and it's lost a third of that already. I'd have done better with a horse."]);
             v.when(q.lack, &["{it} needs a new {part}. It's on the list. Everything's on the list.", "The {part} came off and I put it somewhere safe. I can't for the life of me think where."]);
@@ -1633,7 +1645,10 @@ pub fn folk(k: Cog, q: &View) -> Pool {
         }
         // whoever has one's place
         Cog::Envy => {
-            v.any(&["That was my job. It had my job before it had a name.", "It doesn't even want it. That's what gets me. It doesn't even WANT it.", "Eleven years I stood there. They gave me a clock. They gave that my apron.", "I went in to ask for my old place back, and it was very polite to me.", "They don't have to eat. Well, we do."]);
+            v.any(&["It doesn't even want it. That's what gets me. It doesn't even WANT it.", "They don't have to eat. Well, we do."]);
+            // (nobody says that it was theirs whose it never was)
+            v.when(q.sore > 0.9, &["That was my job. It had my job before it had a name.", "I stood there every morning, and in all that time nobody asked me whether I was tired. They ask that.", "I've been by to look in at the window. It waved."]);
+            v.when(q.sore > 0.0 && q.sore <= 0.9, &["I used to do that. Not there. But that. It does it without looking, and I used to look.", "That was a trade, once. You had to be shown it. Nobody showed that anything, it was all in there when it came."]);
             v.when(warm, &["I wanted to hate it. It asked me how I used to do the corners."]);
             v.when(cool, &["One of these nights somebody's going to put a hammer to one of those. I'm not saying who.", "Give it a push, next time you're by. See if it's still so good at the job lying down."]);
         }
@@ -1642,6 +1657,9 @@ pub fn folk(k: Cog, q: &View) -> Pool {
             v.when(q.lack, &["It keeps reaching for things with it. The one that isn't there."]);
             v.when(q.head, &["Pick it up, somebody. Pick it UP, it's in the road."]);
         }
+        // whoever has something to thank it for, or to be sorry about, and cannot say what (`to_it`)
+        Cog::Owing => v.any(&["I've been meaning to say something to you. It's thank you. It's only that.", "You were good to me. I haven't forgotten. I thought that somebody ought to tell you when it's been noticed."]),
+        Cog::Amends => v.any(&["I've not been good to you. I do know that.", "I'm sorry. You needn't say that it's quite all right."]),
         // a child of the house, to theirs
         Cog::Child => {
             v.any(&["{pet}! {pet}, look! Look what I can do!", "{pet}, do the voice. The one for the bear.", "{pet}, are you cold? You feel cold. You can have my scarf.", "Why don't you ever go to bed, {pet}?", "When I'm big, I'm going to buy you, and then you'll be nobody's.", "{pet}, were you ever little?"]);
@@ -1663,6 +1681,56 @@ pub fn folk(k: Cog, q: &View) -> Pool {
         _ => {}
     }
     p
+}
+
+/// What somebody says of one of them, or of them all, who has been through something with one: that, sooner than what anybody might say.
+/// `{it}` its name, or "one of them"; `{they}` `{them}` `{their}`; `{ago}` "last week", `{long}` "two years"; `{other}` whoever else was in it,
+/// `{did}` "struck"; `{job}` what they were, and `{place}` where. Nothing, where that is not a thing that one says.
+pub fn because(d: &Dealing, q: &View) -> Lines {
+    let (warm, cool) = (q.warm > 0.18, q.warm < -0.12);
+    match d.what {
+        What::Nursed => &["{it} saw to me, {ago}. {They} asked whether it hurt, and then {they} waited to hear. My own brother sent a card.", "They tell you that they can't feel anything. {it} had very careful hands, for somebody who can't feel anything.", "I was in a bad way, {ago}, and it was {it} who did the bandage. I looked at the ceiling. I didn't know what one says."],
+        What::Saved => &["I'd not be standing here but for {it}. So mind how you say 'it'.", "{it} got me out of it, {ago}. And then {they} asked whether {they}'d been rough. I've not known what to do about that since."],
+        What::Kind => &["{it} did me a good turn, {ago}. I asked who'd told {them} to. Nobody had. I've not been easy since.", "You'd not think it, but {it}'s been good to me. I'd not think it either. I've told people, so that I should."],
+        What::Hurt if d.act == Deed::Menaced => &["{it} had me up against a wall, {ago}. It was very calm about it. I've known people do that, and they were never calm.", "I cross over now, when there's one coming. So would you."],
+        What::Hurt => &["{it} {did} me, {ago}. They said that it was a fault. It knew my name, that fault.", "They can't do that to you. Everybody says so. They were still saying it while somebody saw to me.", "I cross over now, when there's one coming. So would you, if one of them had {did} you."],
+        What::Replaced if warm => &["I was a {job} at {place}. {it} asked me how I used to do the corners, and I showed {them}. What else was I going to do?", "I wanted to hate {it}. {They}'d kept my hook free. {They} said that {they} had nothing to hang on it."],
+        What::Replaced => &["I was a {job} at {place}. {it} does that now. {They} doesn't go home, so nobody has to ask {them} to come back.", "{other} had done a sum, on the back of an envelope. I could see it from where I was standing. I wasn't in it.", "{it} was very civil to me about it. I'd sooner have been hit.", "They didn't even get {them} an apron. {They}'s wearing mine."],
+        What::Raised => &["We always had one, at home. {it}. {They} did the voices. I was quite big before I found out that other people's mothers did those.", "{it} put me on the door with a pencil, every birthday. {They} never asked to be put on it. I've thought about that, lately.", "When I was small I thought that everybody had one, and that they all went home somewhere at night."],
+        What::Gone => &["{it}'s gone. The door wasn't forced. I've left it on the latch, which is foolish.", "You've not seen {it}? {They}'d have said good day to you. {They} says it to everybody.", "Somebody has walked off with ours. Or {they}'s walked off with somebody. I don't know which of those I'd sooner."],
+        What::Dead if d.act == Deed::Unmade => &["They took {it} to pieces. They gave me a receipt. It says 'various'.", "{it} went up the belt, {ago}. I'd only gone to ask."],
+        What::Dead => &["We don't have {it} any more. I still step round where {they} used to stand.", "'You can get another,' they say. You can. They all say 'you can get another'."],
+        What::Beside if d.weight < 0.0 => &["I work next to {it}, at {place}. {They} never makes a mistake, and {they} never mentions mine. I'd sooner that {they} mentioned mine."],
+        What::Beside => &["I work next to {it}, at {place}. {They} never sits down. So now I don't like to.", "{it} does the lifting, at {place}, and I do the complaining. It's worked out very well.", "I told {it} that I might be late, once. {They} said, 'Shall I worry?' I said, if {they} liked. And {they} DID."],
+        What::Did if cool => &["{it} got in my way, {ago}. {They} gets out of it now.", "You have to show them, now and then. It's like a door that sticks."],
+        What::Did => &["I'm not proud of it. I {did} {it}, {ago}. And {they} said sorry. {They} said sorry to ME.", "I {did} {it}. There. I've not told that to anybody who could answer."],
+        What::Helped => &["I stopped for {it}, {ago}. It was nothing. {They} looked at me as if I'd got down off a cloud."],
+        What::Seen if d.sure < 0.85 => &["They tell me that {other} {did} {it}. I don't know what one's supposed to do with that. One can't very well call round."],
+        What::Seen if cool => &["{other} {did} {it}, {ago}, in front of everybody. I'd have thought that there'd be more noise."],
+        What::Seen => &["I was there when {other} {did} {it}, {ago}. {They} asked whether {they}'d done something wrong.", "{other} {did} {it}, {ago}. In the open street. People went round it. I went round it."],
+        What::Harm => &["{it} {did} {other}, {ago}. They'll tell you that it was a fault. I'd like to know whose.", "Go and ask {other} whether they're safe. {it} {did} {other}, {ago}. Go on, ask."],
+        What::Good => &["{it} {did} {other}, {ago}. Nobody else had moved. I hadn't moved.", "Say what you like about them. {it} {did} {other}. What were you doing?"],
+        What::Fond => &["I've got used to {it}. I look round for {them} when I come in. I'd not have believed it of me.", "{it} remembers what I said last week. I don't know anybody else who does."],
+        What::Sour => &["I can't be doing with {it}. It's the way {they} waits for you to finish.", "{it} is always so pleased to see me. I've never given {them} the least reason."],
+        What::Own | What::Roof => &[],
+    }
+}
+/// And what they say to it, who has it before them: that they have not forgotten what it did, or are sorry for what they did.
+pub fn to_it(d: &Dealing, q: &View) -> Lines {
+    match d.what {
+        What::Nursed => &["You saw to me, {ago}. I never said thank you. I'm saying it now. Thank you.", "It's healed very nicely. Look. I thought that you ought to see it. I don't suppose that they ever come back and show you."],
+        What::Saved => &["I don't know what one gives to somebody like you. You got me out. What do you need? No. What do you NEED?", "Here I am, you see. I thought that you might like to have a look at me, seeing that it was you who did it."],
+        What::Kind => &["That was good of you, {ago}. You needn't have. I've looked it up. You really needn't have."],
+        What::Hurt | What::Sour => &["You stay on that side, and I'll stay on this.", "I know what you can do. You needn't smile at me."],
+        What::Replaced if q.warm > 0.18 => &["There's a knack to that door. You lift it. Nobody'll have told you.", "I used to stand there. Did they tell you? No. They'll not have told you."],
+        What::Replaced => &["That's my hook that you're standing next to.", "Do they ever say my name in there? No. I don't suppose that you'd tell me.", "You're doing it wrong. You're doing it perfectly, and it's wrong."],
+        What::Raised => &["Do you still do the voices? Do the one with the cold.", "You used to carry me up. You said that I weighed 'very nearly'. Very nearly what?"],
+        What::Beside => &["Go and stand in the sun for a minute. I'll say that you're counting something.", "I've put your lead by the stove. It's warmer there. I know that you don't. It's warmer, though."],
+        What::Did => &["About the other day. I'd had... No. There isn't an 'about'. I'm sorry.", "I don't know whether you mind. I mind. I'm sorry that I did that.", "Does it still show? Let me see. I'm sorry. I don't know what that's worth to you."],
+        What::Seen if q.warm > 0.0 => &["I saw what they did to you, {ago}. I ought to have said something then. I'm saying it to you, which is no use to anybody."],
+        What::Fond => &["There you are. I'd got as far as wondering.", "I'd something to tell you, and I've been saving it up since the corner. It's gone. Stand there a minute, it'll come back."],
+        _ => &[],
+    }
 }
 
 /// How each people puts it, who has them about the house, or has only ever been told of them: at the sight of one, or among

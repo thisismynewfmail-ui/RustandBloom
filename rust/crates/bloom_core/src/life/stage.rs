@@ -202,6 +202,8 @@ pub struct Shade {
     pub head: bool,
     /// and it is in something, or in somebody's hands: it is in nobody's way
     pub kept: bool,
+    /// made and not born, and what there is to be seen of that (`beheld`)
+    pub made: Option<super::beheld::Aspect>,
 }
 impl Shade {
     /// The middle of whoever it is, for whatever comes from somewhere else.
@@ -772,6 +774,7 @@ impl Stage {
                 wide: if q.made() { a.bulk.r + 0.07 } else { 0.27 },
                 head: lay.is_some(),
                 kept: lay.is_some_and(|l| l.kept()),
+                made: q.droid.as_deref().map(super::beheld::Aspect::of),
                 arm: a.wield.piece.map(|piece| Glimpse { piece, what: a.wield.what, dir: a.wield.at.map_or(dir_of(a.yaw), |t| (t - a.eye()).normalize_or(dir_of(a.yaw))), charge: a.wield.charge }),
             });
         }
@@ -799,6 +802,7 @@ impl Stage {
                 wide: 0.27,
                 head: false,
                 kept: false,
+                made: q.droid.as_deref().map(super::beheld::Aspect::of),
                 arm: y.arm.map(|g| Glimpse { piece: g.piece, what: g.what, dir: y.look, charge: g.charge }),
             });
         }
@@ -1280,6 +1284,11 @@ impl Stage {
         a.chat = None;
         a.breach = None;
         let Some(e) = self.soc.errands[a.id as usize].clone() else { return };
+        if let Some(s) = self.as_it_was_told(a, &e) {
+            // (one of those who were made, and somebody has told it: `sayso`)
+            a.plan = s;
+            return;
+        }
         let to = Vec3::from(e.to);
         let spot = e.lot.and_then(|l| self.soc.spot(l, e.spot)).copied();
         let arch = e.lot.map(|l| self.soc.arch(l));
@@ -2237,6 +2246,7 @@ impl Stage {
             Step::Lead { who } => done = self.leads(a, *who, dt),
             Step::Cuff { who } => done = self.cuffs(a, *who, dt),
             Step::See => (want, done) = self.one_job(a, dt),
+            Step::Tells { who, what } => done = self.tells_it(a, *who, *what, dt),
             Step::Regain { thing } => (want, done) = self.regains(a, *thing, dt),
             Step::Refit { leg } => done = self.puts_on(a, *leg),
             Step::Board(id) => done = self.board(a, *id),
@@ -2518,6 +2528,7 @@ impl Stage {
             self.homeward(a, l);
         }
         self.goes_home_from(a, was);
+        self.sees_to_theirs(a);
         a.look_key = self.soc.p(a.id).look_key();
     }
 
@@ -2793,6 +2804,10 @@ impl Stage {
                     v *= 1.0 - 0.3 * ease;
                 }
             }
+        }
+        if a.eyes.shun.is_some() {
+            // (and round one of those who were made, by whoever it makes uneasy, a good deal further off: `beheld`)
+            push += self.gives_a_berth(a, dir, after) * ease;
         }
         // not getting anywhere
         a.stuck += dt * hurry;

@@ -19,6 +19,7 @@ use super::wire::{Call, Tool};
 use crate::civ::phrase::an;
 use crate::life::clockwork::{failing, perch, put_there, regard, set_in, span, thing, word, Case, Perch, Vowed};
 use crate::life::coax::{lean, pull, Come, Lean};
+use crate::life::dealings::{self, What};
 use crate::life::folk;
 use crate::life::item::Stack;
 use crate::life::live::React;
@@ -289,7 +290,107 @@ pub fn seen(s: &Society, x: Id) -> String {
         let gone: Vec<String> = d.lacks().map(|l| format!("no {}", l.name())).collect();
         if !gone.is_empty() { o += &format!(", with {}", list(&gone)) }
     }
+    if q.follows != 0 && d.berth == Berth::Free {
+        o += &format!(", going along with {}", if q.follows == PLAYER { "the traveller" } else { s.p(q.follows).given.as_str() });
+    }
     o
+}
+/// How one of them is that is somebody's own, as they would know it: what is not there, what is giving out, whether anybody is in, and how it
+/// seems to be taking it, for whoever knows it well enough to tell.
+fn state(s: &Society, who: Id, x: Id) -> String {
+    let q = s.p(x);
+    let Some(d) = &q.droid else { return String::new() };
+    let [they, _, their, _] = q.spoken_of();
+    let mut v: Vec<String> = vec![];
+    if d.torso.is_none() {
+        v.push(format!("{they} is only a head"));
+    } else {
+        let gone: Vec<String> = d.lacks().map(|l| l.name().to_string()).collect();
+        if !gone.is_empty() { v.push(format!("{they} has no {}", gone.join(" and no "))) }
+    }
+    let bad: Vec<String> = d.all().filter(|(_, l)| (1..3).contains(&l.grade)).map(|(p, _)| word(p).to_string()).collect();
+    if !bad.is_empty() { v.push(format!("{their} {} {} giving out", list(&bad), if bad.len() == 1 { "is" } else { "are" })) }
+    if d.charge <= 0.0 { v.push(format!("there is nothing left in {their} cell, and {they} is dark")) } else if !d.on { v.push(format!("{they} is switched off")) } else if d.charge < 0.18 { v.push(format!("{their} cell is nearly empty")) }
+    let (mood, x) = q.mood.top();
+    if d.on && x > 0.45 && s.p(who).tie(q.id).is_some_and(|t| t.known > 0.35) && matches!(mood, "sadness" | "fear" | "grief" | "joy" | "anger" | "shame") {
+        v.push(format!("you know {their} face well enough to see the {mood} in it"));
+    }
+    v.join("; ")
+}
+/// What there is between somebody who was born and those of them that are here, and what is on their mind about the others: what they have been
+/// through together, a line to each, and the nearest first. Nothing, where there is nothing of the kind. (`near`: who is by, by distance)
+pub fn between(s: &Society, id: Id, near: &[Id], out: &mut Brief) {
+    let q = s.p(id);
+    if q.made() || q.age(&s.clock) < 4.0 {
+        return;
+    }
+    let all = dealings::with(s, id, None);
+    let mut told = 0;
+    for x in near.iter().copied().filter(|x| s.p(*x).made()) {
+        let v: Vec<String> = all.iter().filter(|d| d.it == x && !matches!(d.what, What::Fond | What::Sour)).take(3).map(|d| d.put(s, id)).collect();
+        let tie = q.tie(x).filter(|t| t.known > 0.06);
+        if v.is_empty() && tie.is_none() {
+            continue;
+        }
+        let mut o = format!("\nBetween you and {}: ", dealings::named(s, id, x));
+        o += &if v.is_empty() { "you know one another by sight".to_string() } else { v.join("; ") };
+        if let Some(t) = tie { o += &format!("; as for what you feel, {}", prompt::feeling(t).replace("them", s.p(x).spoken_of()[1])) }
+        if all.iter().any(|d| d.it == x && matches!(d.what, What::Own | What::Roof)) {
+            let st = state(s, id, x);
+            if !st.is_empty() { o += &format!("; {st}") }
+        }
+        out.say(if told == 0 { 1 } else { 3 }, o + ".");
+        told += 1;
+        if told == 3 {
+            break;
+        }
+    }
+    // (with one before them the rest of it comes back sooner)
+    let least = if told > 0 { 0.25 } else { 0.5 };
+    let far: Vec<String> = all.iter().filter(|d| !near.contains(&d.it) && d.weight.abs() > least && !matches!(d.what, What::Own | What::Roof | What::Raised | What::Beside | What::Fond | What::Sour)).take(2).map(|d| d.put(s, id)).collect();
+    if !far.is_empty() {
+        out.say(if told > 0 { 3 } else { 2 }, format!("\nWhat you cannot get out of your head about androids: {}.", far.join("; ")));
+    }
+}
+/// Those who are about somebody's house, who were built: where each of them is, and how. Goes after their family.
+pub fn household(s: &Society, id: Id) -> String {
+    let v: Vec<String> = dealings::with(s, id, None).iter().filter(|d| matches!(d.what, What::Own | What::Roof)).take(3).map(|d| {
+        let x = s.p(d.it);
+        let (st, whose) = (state(s, id, d.it), if d.what == What::Own { "yours".to_string() } else if d.other != 0 { format!("{}'s", s.p(d.other).given) } else { "the house's".into() });
+        let away = dealings::gone_with(s, d.it).is_some() && dealings::with(s, id, Some(d.it)).iter().any(|d| d.what == What::Gone);
+        format!("{}, {}, {whose}, {}{}", x.given, an(x.sort()), if away { "who is not where they ought to be".to_string() } else { s.status(d.it) }, if st.is_empty() { String::new() } else { format!(" ({st})") })
+    }).collect();
+    if v.is_empty() { String::new() } else { format!("\nAnd about the house, built and not born: {}.", v.join("; ")) }
+}
+/// What the traveller has in their hands, if that is one of them, or was part of one, and what somebody makes of it who has it before their eyes.
+pub fn in_hand(st: &Stage, who: Id) -> Option<String> {
+    let s = &st.soc;
+    if let Some(x) = st.in_hand(PLAYER).filter(|x| *x != who) {
+        let d = s.p(x).droid.as_ref()?;
+        return Some(format!(" They are holding {} in both hands while they talk to you: {}. {}", dealings::named(s, who, x), d.describe(), if d.on { "It is awake, and hears every word." } else { "Nobody is in." }));
+    }
+    let l = &st.part_in_hand().filter(|l| l.limb.soul == 0)?.limb;
+    let whose = if l.first == who { "It was yours.".to_string() } else { match (l.first != 0 && (l.first as usize) < s.people.len()).then(|| s.p(l.first)).filter(|_| s.p(who).tie(l.first).is_some_and(|t| t.known > 0.1)) { Some(o) => format!("You know it: it was {}'s{}.", o.given, if o.alive() { "" } else { ", who is not there any more" }), None => "You do not know whose it was.".into() } };
+    Some(format!(" They have part of an android in their hands while they talk to you: {}, {}. {whose}", an(&l.plain()), l.grade_name()))
+}
+/// What one of two people who stop to talk makes of the other, where one of them was built and the other was not; for whoever writes down what they say
+/// (`chat_turns`).
+pub fn makes_of(s: &Society, i: Id, o: Id) -> String {
+    let (q, x) = (s.p(i), s.p(o));
+    if q.made() == x.made() || q.age(&s.clock) < 4.0 {
+        return String::new();
+    }
+    if q.made() {
+        let p = of_people(s, i);
+        return if p > 0.3 { format!(" {} has been treated well by people, on the whole, and expects it.", q.given) } else if p < -0.3 { format!(" {} has learnt what to expect of people, and watches hands.", q.given) } else { String::new() };
+    }
+    let (warm, uneasy) = regard(s, i, Some(o));
+    let mut t = format!(" To {} an android is {}{}.", q.given, if warm > 0.35 { "somebody, and ought to be spoken to like it" } else if warm > 0.1 { "somebody, near enough" } else if warm > -0.15 { "something that one does not think about" } else { "a thing, and is spoken to like one" }, if uneasy > 0.45 { ", and makes the hair stand up on the back of the neck" } else { "" });
+    let v: Vec<String> = dealings::with(s, i, Some(o)).iter().take(3).map(|d| d.put(s, i)).collect();
+    if !v.is_empty() {
+        t += &format!(" What {} would say there is between them: {}.", q.given, v.join("; "));
+    }
+    t
 }
 /// What somebody who was born makes of them, for whoever has one before them.
 pub fn view(s: &Society, id: Id, x: Id) -> String {

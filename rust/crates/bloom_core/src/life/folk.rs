@@ -580,7 +580,9 @@ pub fn newborn(genome: Genome, culture: u8, family: &str, born: f64, town: u16, 
         house: None,
         perch: None,
         gist: None,
+        told: None,
         stand: 0.0,
+        outlook: None,
         pheno: None,
     }
 }

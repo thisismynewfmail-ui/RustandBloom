@@ -30,7 +30,8 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [wrongdoing and the watch](systems/law.md) ·
 [shops that shut, lamps, and nights](systems/day-and-night.md) ·
 [what one has on, and what it does to one](systems/attire.md) ·
-[what androids say, and what is said to them](systems/androids-talking.md)
+[what androids say, and what is said to them](systems/androids-talking.md) ·
+[what people make of androids, and androids of people](systems/androids-and-people.md)
 
 **Bodies**
 [genes, bodies, clothes and faces](systems/bodies.md) ·

@@ -95,7 +95,8 @@ impl Society {
         let s = self.social(id);
         let home = self.p(id).home.map(|h| (h.town, h.lot));
         let v: Vec<Id> = lot.map(|l| self.present(l).filter(|x| *x != id && !self.p(*x).made()).take(16).collect()).unwrap_or_default();
-        let heads: f32 = v.iter().map(|w| bearing(self.p(id).tie(*w))).sum();
+        // (and those who were made, for whoever does not like to have them about: `beheld`)
+        let heads = v.iter().map(|w| bearing(self.p(id).tie(*w))).sum::<f32>() + self.tin_weighs(id, lot);
         // at home there is a door to shut, and at work something else to look at
         let k = if goal == Goal::Sleep { 0.0 } else if lot == home { 0.35 } else if matches!(goal, Goal::Work | Goal::Learn | Goal::Guard) { 0.55 } else { 1.0 };
         let load = Social::weight(heads) * k;
@@ -133,7 +134,10 @@ impl Stage {
                 close = Some((d, q.pos));
             }
         }
-        a.elbow = close.filter(|c| c.0 < s.room).map(|c| c.1);
+        // ---- those who were made, to somebody who was not: company, or somebody too near, or a coat stand (`beheld`)
+        let tin = if made { super::beheld::Beside::default() } else { self.beside(a, s.room) };
+        load += tin.weight;
+        a.elbow = close.filter(|c| c.0 < s.room).map(|c| c.1).or(tin.elbow);
         let p = self.soc.p_mut(a.id);
         let runs = if p.fate.paused { 0.0 } else { hours };
         if heads > 0 {
@@ -142,6 +146,11 @@ impl Stage {
             p.crowded = (p.crowded + s.fill * w * runs).min(1.0);
             // simply not being alone is worth something, to those who like it
             p.need.company = (p.need.company + 0.09 * runs * w * (0.4 + s.warm)).min(1.0);
+        } else if tin != super::beheld::Beside::default() {
+            // there is nobody here but one of those. That is an evening with somebody, or it is an evening with a clock in the room
+            a.alone = if tin.company > 0.45 { 0.0 } else { a.alone + hours * (1.0 - tin.company) };
+            p.need.company = (p.need.company + 0.09 * runs * Social::weight(tin.company * 1.4) * (0.4 + s.warm)).min(1.0);
+            p.crowded = if tin.weight > 0.05 { p.crowded + s.fill * Social::weight(load * 1.4) * runs } else { p.crowded - s.ease * runs }.clamp(0.0, 1.0);
         } else {
             a.alone += hours;
             p.crowded = (p.crowded - s.ease * runs).max(0.0);

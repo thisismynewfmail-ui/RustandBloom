@@ -142,7 +142,8 @@ impl Society {
         let like = q.tie(id).map_or(0.0, |t| t.like);
         let has = |w: &str| q.has_tag(w) as u8 as f32;
         let awake = self.p(id).wakeful();
-        let (soft, hard) = (0.55 * t.empathy + 0.35 * t.agree + 0.5 * like + 0.25 * has("kind") + 0.2 * has("caring"), 0.6 * t.aggro - 0.6 * t.empathy - 0.6 * like + 0.7 * q.mood.anger + 0.5 * q.body.drunk + 0.3 * has("hot-tempered"));
+        let (warm, uneasy) = super::clockwork::regard(self, who, Some(id));
+        let (soft, hard) = (0.53 + 0.68 * warm, 0.43 * t.aggro - 0.19 - 0.34 * warm - 0.35 * like + 0.7 * q.mood.anger + 0.5 * q.body.drunk + 0.3 * has("hot-tempered"));
         let poor = (1.0 - q.coins / 45.0).clamp(0.0, 1.0);
         let grasping = 0.35 * has("greedy") + 0.3 * has("sly") + 0.15 * has("thrifty") - 0.4 * has("honest");
         let theirs = self.is_somebodys(id, q.town);
@@ -152,7 +153,7 @@ impl Society {
         // is not somebody who has had bad luck: it is a head that says good evening)
         let (wet, odd) = (self.wet_through(id), !book::MAKERS.contains(&q.culture));
         let w = [
-            (Bear::Word, (0.55 + 0.5 * t.extra.max(0.0) + 0.4 * soft.max(0.0)) * if odd { 0.5 } else { 1.0 }),
+            (Bear::Word, (0.55 + 0.5 * t.extra.max(0.0) + 0.4 * soft.max(0.0)) * (1.05 - uneasy).max(0.3)),
             (Bear::Home, if awake { (0.10 + 0.75 * soft + 0.35 * wet) * if theirs { 0.4 } else { 1.0 } } else { 0.05 + 0.2 * soft }.max(0.0)),
             (Bear::Return(d.owner), if theirs { 0.25 + 0.4 * t.consc.max(0.0) + 0.3 * has("honest") } else { 0.0 }),
             (Bear::Into(0, 0), if only_head && awake && !odd { 0.22 + 0.2 * t.consc.max(0.0) + 0.5 * matches!(q.role, Role::Caretaker | Role::Labourer | Role::Mechanic) as u8 as f32 } else { 0.0 }),
@@ -160,7 +161,7 @@ impl Society {
             (Bear::Aside, 0.12 + 0.2 * has("tidy") + 0.35 * (q.role == Role::Caretaker) as u8 as f32),
             // (where there is a heap already, one more is hardly anything)
             (Bear::Heap(0), if only_head && self.land.towns[q.town as usize].kit.iter().any(|k| k.0 == p::HEAD_HEAP) { (0.10 + 0.5 * hard + 0.2 * (q.role == Role::Labourer) as u8 as f32 - 0.3 * soft).max(0.0) } else { 0.0 }),
-            (Bear::Kick, if only_head { (0.45 * (hard + if odd { 0.3 * t.neuro.max(0.0) } else { 0.0 } - 0.55)).max(0.0) } else { 0.0 }),
+            (Bear::Kick, if only_head { (0.45 * (hard + 0.6 * uneasy * t.neuro - 0.55)).max(0.0) } else { 0.0 }),
         ];
         let k: Vec<f32> = w.iter().map(|x| x.1).collect();
         let all: f32 = k.iter().sum();
@@ -497,7 +498,7 @@ impl Stage {
         let q = self.soc.p(a.id);
         let made = q.made();
         let t = q.tie(s.id).copied();
-        let soft = q.nature().temper.empathy;
+        let (warm, uneasy) = super::clockwork::regard(&self.soc, a.id, Some(s.id));
         if s.down {
             // (nobody in it, and never will be again)
             if t.is_some_and(|t| t.like > 0.3) {
@@ -515,12 +516,13 @@ impl Stage {
         } else if fresh && !book::MAKERS.contains(&self.soc.p(a.id).culture) {
             // (nobody has told them that there are such things, or they have been told, and did not believe it)
             a.feel("surprise", 0.7);
-            a.feel("fear", 0.35);
+            a.feel("fear", 0.12 + 0.5 * uneasy);
             if !busy && d < 9.0 && a.say.is_none() {
                 self.utter(a, 0, &Topic::Shock);
             }
         } else if fresh {
-            a.feel(if soft > 0.0 { "sadness" } else { "disgust" }, 0.06 + 0.06 * soft.abs());
+            a.feel(if warm > -0.1 { "sadness" } else { "disgust" }, 0.06 + 0.10 * warm.abs());
+            a.feel("fear", 0.4 * (uneasy - 0.25).max(0.0));
         }
         // somebody whom they knew when there was more of them
         if let Some(t) = t.filter(|t| t.like > 0.35) {
@@ -561,7 +563,8 @@ impl Stage {
         let Some(mut a) = self.live[i].take() else { return };
         let q = self.soc.p(who);
         let free = !a.put && a.react.is_none() && a.chat.is_none() && !a.busy_with_you && !a.anchored && q.role != Role::Stock && !a.plan.iter().any(|p| matches!(p, Step::Bear { .. })) && !a.plan.iter().take(2).any(|p| p.firm()) && self.in_hand(who).is_none();
-        let soft = { let ph = q.nature(); let t = &ph.temper; 0.22 + 0.16 * t.empathy + 0.10 * t.agree - 0.4 * q.crowded + 0.5 * q.tie(id).map_or(0.0, |t| t.like) };
+        let like = q.tie(id).map_or(0.0, |t| t.like);
+        let soft = if q.made() { let ph = q.nature(); 0.22 + 0.16 * ph.temper.empathy + 0.10 * ph.temper.agree + 0.5 * like } else { let (warm, uneasy) = super::clockwork::regard(&self.soc, who, Some(id)); 0.35 + 0.12 * warm - 0.15 * uneasy + 0.42 * like } - 0.4 * q.crowded;
         if free && a.rng.chance(soft.clamp(0.03, 0.75)) {
             let mut r = a.rng.fork("asked");
             let loose = self.soc.p(id).droid.as_ref().is_some_and(|d| d.berth == Berth::Free);
@@ -655,7 +658,7 @@ impl Stage {
                     (a.act, a.tgt) = (Act::None, None);
                     return nothing;
                 }
-                let (kind, made) = (self.soc.p(a.id).nature().temper.empathy > -0.1, self.soc.p(a.id).made());
+                let (kind, made) = (self.soc.minds_for(a.id, who) > 0.35, self.soc.p(a.id).made());
                 if a.say.is_none() {
                     let l = match what {
                         // (whoever was made knows what that is like, or can work it out)

@@ -705,6 +705,8 @@ impl Society {
                     self.next(id);
                 }
                 self.other_dice(id);
+                // (whoever has one about the house has it to think of as well: `sayso`)
+                self.sees_to_theirs(id);
                 n += 1;
             }
         }
@@ -859,7 +861,7 @@ impl Society {
             self.first(id);
             return;
         }
-        if self.stays_put(id) {
+        if self.stays_put(id) || self.goes_by_it(id) {
             return;
         }
         if self.people[i].plight.as_ref().is_some_and(|q| q.sure > 0.35) {
@@ -1853,8 +1855,14 @@ impl Society {
             p.need.company = (p.need.company - 0.35 * hours).max(0.0);
             return;
         }
+        // (and an evening with nobody but one of those who were made is as much company as one makes of it: `beheld`)
+        let lone = self.alone_among(id, &who);
         for w in who {
             self.meet(id, w, hours);
+        }
+        if lone > 0.0 {
+            let p = &mut self.people[id as usize];
+            p.need.company = (p.need.company - 0.35 * hours * lone).max(0.0);
         }
     }
 
@@ -1880,7 +1888,13 @@ impl Society {
         let may = grown && folk::drawn_to(self.p(a), self.p(b)) && folk::drawn_to(self.p(b), self.p(a)) && !folk::akin(self.p(a), self.p(b));
         let g = [self.rng.gauss() * 0.04, self.rng.gauss() * 0.04];
         for (k, (i, j, me, them)) in [(a, b, &x, &y), (b, a, &y, &x)].into_iter().enumerate() {
-            let mood = self.p(j).mood;
+            let mut mood = self.p(j).mood;
+            // (what gets out of one of those who were made goes by its make, and by whether one knows where to look: a nandroid's grief fills a
+            // kitchen. Everybody else has a face)
+            let out = self.gets_through(j, i);
+            if self.p(j).made() && !self.p(i).made() {
+                mood.sadness = mood.sadness.max(mood.grief);
+            }
             let p = self.p_mut(i);
             let sour = p.mood.anger * 0.10 * (1.0 + me.temper.aggro.max(0.0));
             let t = p.tie_mut(j, now);
@@ -1896,9 +1910,9 @@ impl Society {
                 t.kin = Kin::Rival;
             }
             // moods are catching
-            p.mood.joy += (mood.joy - p.mood.joy) * 0.12 * (1.0 + 0.4 * me.temper.empathy).max(0.2);
-            p.mood.fear += (mood.fear - p.mood.fear) * 0.10;
-            p.mood.sadness += (mood.sadness - p.mood.sadness) * 0.06 * (1.0 + me.temper.empathy).max(0.2);
+            p.mood.joy += (mood.joy - p.mood.joy) * 0.12 * (1.0 + 0.4 * me.temper.empathy).max(0.2) * out;
+            p.mood.fear += (mood.fear - p.mood.fear) * 0.10 * out;
+            p.mood.sadness += (mood.sadness - p.mood.sadness) * 0.06 * (1.0 + me.temper.empathy).max(0.2) * out;
             p.mood.clamp();
         }
         // coughs travel with company
@@ -2119,12 +2133,14 @@ impl Society {
         let trust = self.p(who).tie(from).map_or(0.3, |t| 0.5 + 0.5 * t.trust);
         let care = self.p(who).tie(m.to).map_or(0.0, |t| t.like);
         let (feel, _) = m.act.weigh();
+        // (what is done to one of those who were made is done to somebody, or to something: that is for whoever hears of it to say)
+        let much = self.minds_for(who, m.to);
         if m.by != 0 && m.by != who {
-            let d = feel * m.sure * trust * (0.16 + 0.5 * care) * if care < -0.2 { -0.4 } else { 1.0 };
+            let d = feel * m.sure * trust * (0.16 + 0.5 * care) * if care < -0.2 { -0.4 } else { 1.0 } * much;
             let t = self.p_mut(who).tie_mut(m.by, now);
             t.like = (t.like + d).clamp(-1.0, 1.0);
             if matches!(m.act, Deed::Killed | Deed::Shot | Deed::Shocked | Deed::Hit | Deed::Menaced) {
-                t.fear = (t.fear + 0.25 * m.sure).min(1.0);
+                t.fear = (t.fear + 0.25 * m.sure * much).min(1.0);
             }
         }
         let p = self.p_mut(who);
@@ -2138,7 +2154,7 @@ impl Society {
             Deed::Wed | Deed::Born if care > 0.2 => p.mood.joy = (p.mood.joy + 0.2).min(1.0),
             _ => {}
         }
-        p.remember(m.clone());
+        p.remember(Memory { feel: m.feel * much, ..m.clone() });
         self.thinks_of_them(who, m);
     }
 
@@ -2157,6 +2173,7 @@ impl Society {
         if to > PLAYER && self.p(to).alive() {
             self.thinks_of_them(to, &m);
         }
+        self.has_done_that(&m);
         // what the player has done to somebody stands between them with all that has been said
         if let Some(l) = (by == PLAYER && to > PLAYER).then(|| super::say::to_face(self, &m)).flatten() {
             self.p_mut(to).keep_word(now, Voice::Deed, l);
@@ -2217,6 +2234,7 @@ impl Society {
             Deed::Machine => format!("the machines came to {place} and took {b}"),
             Deed::Beast if m.to == 0 => format!("there is {} about near {place}", super::item::some(1, &m.note)),
             Deed::Beast => format!("{} was set upon by {} near {place}", one(m.to, i), super::item::some(1, &m.note)),
+            Deed::Stole if !m.note.is_empty() && super::whose::gone_off(m, &x, &y, place).is_some() => super::whose::gone_off(m, &x, &y, place).unwrap_or_default(),
             Deed::Stole => format!("{x} was caught stealing from {y} in {place}"),
             Deed::Found => format!("{x} found {}", m.note),
             Deed::Arrested => format!("{} was arrested in {place}", one(m.to, i)),
@@ -2227,6 +2245,8 @@ impl Society {
             Deed::Wonder => m.note.clone(),
             Deed::Explored => format!("{a} came back to {place} with news of {}", m.note),
             Deed::Unlimbed => format!("{x} took {} off {y} in {place}", if m.note.is_empty() { "a limb".into() } else { format!("the {}", m.note) }),
+            Deed::Stilled => format!("{x} switched {y} off in {place}, and {y} did not want to be"),
+            Deed::Balked => format!("{x} was told by {y} to {}, in {place}, and said no", if m.note.is_empty() { "do something" } else { &m.note }),
             Deed::Unmade if m.by == 0 => format!("{y} went up the belt in {place}"),
             Deed::Unmade => format!("{x} had {y} taken to pieces in {place}"),
             Deed::Worn => format!("{x} was going about {place} with a {} on that had been somebody else's: {y} knew it", if m.note.is_empty() { "limb" } else { &m.note }),
@@ -2369,6 +2389,7 @@ impl Society {
             self.heads_by_night(ti);
             self.vacancies(ti);
             self.who_works_here(ti);
+            self.among_them(ti);
             self.see_to_arms(ti);
             // (in a city that nobody has found nobody sets out to find anything, and nothing is built: it is all there)
             let kept = self.land.history.places[ti].kept();

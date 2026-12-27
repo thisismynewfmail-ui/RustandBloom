@@ -1315,7 +1315,7 @@ impl Stage {
                 self.taken(id, PLAYER);
                 if self.soc.p(id).wanted < 6.0 {
                     let seen = self.onlookers(&[PLAYER, id]);
-                    self.soc.wrong(Deed::Seized, PLAYER, id, -0.9, at.into(), &seen);
+                    if self.soc.p(id).made() { self.soc.made_fast(PLAYER, id, at.into(), &seen) } else { self.soc.wrong(Deed::Seized, PLAYER, id, -0.9, at.into(), &seen); }
                 }
                 Then::Nothing
             }

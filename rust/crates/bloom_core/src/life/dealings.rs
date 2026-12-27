@@ -10,7 +10,7 @@
 //! (`petition`) all ask here, so that it is the same story wherever it comes out. Whoever has never had to do with one has nothing here,
 //! and says, thinks and writes what they would have.
 
-use super::clockwork::regard;
+use super::clockwork::{regard, Cog};
 use super::duty::alike;
 use super::person::{Id, *};
 use super::society::Society;
@@ -254,6 +254,17 @@ pub fn has_said(q: &Person, it: Id, d: &Dealing) -> bool {
 }
 /// How a note begins that is about having said so.
 const SAID: &str = "I have told ";
+
+/// Is there something that somebody would say to that one, and has not said yet: thank you, or that they are sorry? How much it presses,
+/// and which of the two. (`been`: what there is between them, `with`)
+pub fn has_to_say(s: &Society, who: Id, it: Id, been: &[Dealing]) -> Option<(f32, Cog)> {
+    let q = s.p(who);
+    let left = |d: &&Dealing| d.it == it && !has_said(q, it, d);
+    let owes = been.iter().filter(left).filter(|d| matches!(d.what, What::Nursed | What::Saved | What::Kind)).map(|d| (0.4 + 3.0 * d.weight, Cog::Owing));
+    // (whoever has no heart for it does not come to it)
+    let sorry = been.iter().filter(left).filter(|d| d.what == What::Did && d.weight > 0.14).map(|d| (0.3 + 4.0 * d.weight, Cog::Amends));
+    owes.chain(sorry).max_by(|a, b| a.0.total_cmp(&b.0))
+}
 
 impl Society {
     /// Somebody has thanked one of them for something that it did, or told it that they are sorry for something that they did. That is not

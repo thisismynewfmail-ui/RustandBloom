@@ -296,6 +296,10 @@ impl Parley {
         if matches!(q.role, Role::Barkeep | Role::Keeper) && m.goes() {
             add(Ask::Rest, "Is there a bed for the night? (6 coins)".into(), None);
         }
+        // (one that is nobody's may be paid like anybody. What the player's own is to do is told it on its page)
+        if let Some((_, _, role)) = s.want_hand().filter(|_| !d.owned() && m.goes() && m.hands() > 0 && new(Ask::Hire) && s.premises.iter().all(|p| !p.hands.contains(&self.with))) {
+            add(Ask::Hire, format!("I need a {} at {}. I'd pay you. You, and nobody else.", role.title(), s.premises.iter().find(|p| p.owner == PLAYER).map_or("my place", |p| &p.firm.name)), odds(if q.post.is_none() { 0.62 } else { 0.24 }, Skill::Trade, 0.2 * m.trust));
+        }
         // ---- come along
         let with_you = q.follows == PLAYER;
         let mine = matches!(m.perch, Perch::Hand(PLAYER) | Perch::Bag(PLAYER));
@@ -639,6 +643,8 @@ impl Parley {
             (Ask::Heal, Some(Upshot::Healed)) => Cog::Tend,
             (Ask::Rest, Some(Upshot::Rent(_))) => Cog::Lodge,
             (Ask::Gift, _) => Cog::Gift,
+            (Ask::Hire, Some(Upshot::TakenOn)) => Cog::Hired,
+            (Ask::Hire, _) => Cog::No,
             // (these have been put into its own words already)
             (Ask::Wares | Ask::Trade, _) => return text,
             _ => return voice(text, s.p(self.with), r),

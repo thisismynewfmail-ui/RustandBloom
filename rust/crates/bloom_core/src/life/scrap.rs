@@ -171,6 +171,22 @@ impl Society {
         }
         pays
     }
+    /// It is their turn on the belt, and they can see it from where they stand. Most go: they have been told to. One in whom nothing does as it is told
+    /// any more is out by the gate, and is nobody's. (Out of sight that is settled over the counter: `sent_to_the_yard`.)
+    pub(super) fn walks_out(&mut self, id: Id) -> bool {
+        let q = self.p(id);
+        let t = &q.nature().temper;
+        if q.droid.as_ref().is_none_or(|d| d.compelled(t.consc, t.agree) >= 0.24) {
+            return false;
+        }
+        self.nothing_more_for(id);
+        let q = &mut self.people[id as usize];
+        q.mood.fear = q.mood.fear.max(0.8);
+        if let Some(d) = q.droid.as_deref_mut() {
+            (d.firm, d.price) = (None, None);
+        }
+        true
+    }
     /// So far has it got: the arms first, and then the legs, and the body last of all. Nobody has told anybody to switch them off.
     pub(super) fn comes_apart(&mut self, k: usize, done: f32) {
         let j = self.works.jobs[k].clone();
@@ -726,8 +742,8 @@ impl Stage {
             }
         }
         for w in seen {
-            let (made, soft) = { let q = self.soc.p(w); (q.made(), q.nature().temper.empathy) };
-            if made || soft > 0.55 {
+            let (made, soft) = (self.soc.p(w).made(), self.soc.minds_for(w, id));
+            if made || soft > 0.6 {
                 self.soc.hear(w, &unmade(by, id, town, now), by);
             }
             if let Some(a) = self.get_mut(w) {
@@ -860,7 +876,7 @@ impl Stage {
             self.soc.p_mut(by).remember(Memory { act: Deed::Killed, feel: -0.6, note: "the press".into(), ..unmade(by, id, l.0, when) });
         }
         for w in seen {
-            let (made, soft) = { let q = self.soc.p(w); (q.made(), q.nature().temper.empathy) };
+            let (made, soft) = (self.soc.p(w).made(), self.soc.minds_for(w, id));
             if let Some(a) = self.get_mut(w) {
                 a.feel("fear", if made { 0.8 } else { 0.2 });
                 a.feel("disgust", 0.5 * soft);
@@ -1023,7 +1039,14 @@ mod tests {
         let theirs = s.lots[&y].stock.iter().filter_map(|x| x.lump.as_deref()).filter(|x| x.all().any(|l| l.first == id)).count();
         assert!(theirs >= 3, "{theirs} of the pieces are to be had");
         in_order(&s);
-        // ---- and one that nothing holds
+        // ---- and one that nothing holds. It would not go to the belt if it were led there; the others go
+        let (id, _) = of_somebody(&mut s, y, Class::Fembot);
+        s.p_mut(id).droid.as_mut().expect("made").firm = Some(y);
+        s.p_mut(id).droid.as_mut().expect("made").owner = 0;
+        s.book_in(y, 0, Held::On(id, Seat::Torso), Ask::Undo, Bill { coins: 0.0, hours: 2.0 });
+        assert!(!s.walks_out(id) && s.works.jobs.iter().any(|j| j.has(id)));
+        s.p_mut(id).droid.as_mut().expect("made").govern = 0.0;
+        assert!(s.walks_out(id) && s.works.jobs.iter().all(|j| !j.has(id)) && droid(&s, id).firm.is_none() && s.p(id).mood.fear >= 0.8);
         let (id, who) = of_somebody(&mut s, y, Class::Fembot);
         s.p_mut(id).droid.as_mut().expect("made").govern = 0.0;
         s.sent_to_the_yard(id, who, y);
@@ -1142,6 +1165,8 @@ mod tests {
                     continue;
                 }
                 assert!(to.dot(run) > 0.8, "in {l:?} it runs the other way: {to} and {run}");
+                // (for whoever wants to go and look: `spot=` in the engine)
+                eprintln!("{} at {l:?}: belt {:?}, press {:?}, door {:?}", s.lots.get(&l).map_or("", |f| &f.name), q.pos, c.pos, s.entry(l));
                 n += 1;
                 yaws.push((q.yaw.rem_euclid(std::f32::consts::TAU) * 10.0) as i32);
             }

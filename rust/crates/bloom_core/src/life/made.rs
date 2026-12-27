@@ -599,6 +599,7 @@ pub fn populate(land: &Land, all: &mut Vec<Person>, lots: &mut Lots, clock: &Clo
         settle(land, ti, here, all, lots, clock, seed);
     }
     super::duty::discarded(land, all, first, clock, seed);
+    super::outlook::years_of_it(all, first, clock, seed);
 }
 
 /// Those of one town.
@@ -1777,6 +1778,9 @@ pub mod tests {
             let mut b = b.clone();
             assert!(!b.made());
             b.ties.retain(|t| (t.who as usize) < n);
+            // (and think something of them, whoever has had one about for years)
+            assert!(b.stand == 0.0 && b.outlook.is_none() || b.ties.len() < all[b.id as usize].ties.len(), "{} has never had to do with one", b.name());
+            (b.stand, b.outlook) = (0.0, None);
             assert_eq!(serde_json::to_string(a).expect("json"), serde_json::to_string(&b).expect("json"), "{}", a.name());
         }
         assert!(all[n..].iter().enumerate().all(|(k, p)| p.made() && p.id as usize == n + k));

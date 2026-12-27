@@ -111,6 +111,10 @@ pub enum Deed {
     Worn,
     /// broke something that belonged to somebody else: an android, as the watch has it
     Broke,
+    /// put out one of those who were made like a lamp, when it did not want to be (`whose`)
+    Stilled,
+    /// said no, to somebody whose it was to say so; what it would not do is in the note (`sayso`)
+    Balked,
 }
 impl Deed {
     /// How it leaves people feeling about whoever did it, and how much it is worth telling.
@@ -147,6 +151,8 @@ impl Deed {
             Deed::Unlimbed => (-0.45, 0.6),
             Deed::Unmade => (-0.65, 0.85),
             Deed::Worn => (-0.10, 0.4),
+            Deed::Stilled => (-0.30, 0.4),
+            Deed::Balked => (-0.10, 0.35),
             _ => (0.02, 0.08),
         }
     }
@@ -160,7 +166,8 @@ impl Deed {
             Deed::Exposed => "was seen in the wrong clothes by", Deed::Posed => "wore the uniform of", Deed::Trespass => "broke in on", Deed::Begged => "begged from", Deed::Danced => "danced with", Deed::Prayed => "prayed for", Deed::Drunk => "drank with", Deed::Confided => "confided in",
             Deed::Lied => "lied to", Deed::Joined => "went off with", Deed::Paid => "paid", Deed::Praised => "praised", Deed::Shocked => "put a current through", Deed::Explored => "explored with",
             Deed::Wonder => "marvelled with", Deed::Nightmare => "dreamed of", Deed::Seized => "held captive", Deed::Escaped => "got away from", Deed::Told => "told the watch about", Deed::Menaced => "pointed a weapon at", Deed::Wrecked => "drove into something belonging to", Deed::Broke => "broke something that belonged to", Deed::Robbed => "robbed", Deed::Beast => "met a beast with",
-            Deed::Unlimbed => "took a limb off", Deed::Unmade => "had the pieces of", Deed::Worn => "wore something of",
+            Deed::Unlimbed => "took a limb off", Deed::Unmade => "had the pieces of", Deed::Worn => "wore something of", Deed::Stilled => "switched off",
+            Deed::Balked => "would not do as it was told by",
         }
     }
 }
@@ -500,10 +507,17 @@ pub struct Person {
     /// what one of those makes of where it has got to, and what it has been promised (`clockwork`)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gist: Option<Box<super::clockwork::Gist>>,
+    /// what somebody has told one of those to do, for as long as it goes by it (`sayso`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub told: Option<Box<super::sayso::Told>>,
     /// what somebody who was born has come to think of those who were made, over and above what they are like and where they grew up:
     /// -1 things .. 1 somebody. Nought for whoever has never had to do with one (`regard`)
     #[serde(default, skip_serializing_if = "super::regard::nought")]
     pub stand: f32,
+    /// and how it has left them otherwise: how much more, or less, such a one makes the hair stand up on their neck; whom of them they have
+    /// about them every day; and which of them they grew up with (`outlook`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outlook: Option<Box<super::outlook::Outlook>>,
     #[serde(skip)]
     pub pheno: Option<Arc<Pheno>>,
 }

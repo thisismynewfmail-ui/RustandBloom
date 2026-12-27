@@ -1407,8 +1407,8 @@ impl Stage {
         if self.soc.works.jobs.is_empty() {
             return;
         }
-        let v: Vec<(Id, Prop, Id, Place, bool)> = self.soc.works.jobs.iter().filter(|j| !j.ready()).filter_map(|j| Some((j.whom()?, j.prop(), j.hands, j.lot, matches!(j.what, Held::New(..))))).collect();
-        for (id, q, hands, l, new) in v {
+        let v: Vec<(Id, Prop, Id, Place, bool, bool)> = self.soc.works.jobs.iter().filter(|j| !j.ready()).filter_map(|j| Some((j.whom()?, j.prop(), j.hands, j.lot, matches!(j.what, Held::New(..)), j.ask == Ask::Undo))).collect();
+        for (id, q, hands, l, new, undo) in v {
             let Some(a) = self.get(id) else { continue };
             let (pos, moves) = (a.pos, !a.put && a.bound == super::live::Bound::Free && !matches!(a.react, React::Down { .. }));
             // (the books want to know whether they are still there)
@@ -1430,6 +1430,15 @@ impl Stage {
                 }
                 let was = j.way;
                 j.way += dt;
+                if undo && was <= 0.0 && moves && on && self.soc.walks_out(id) {
+                    // (it has seen the belt, and there is nothing in it any more that would make it go there)
+                    if let Some(a) = self.get_mut(id) {
+                        a.halt();
+                        a.react = React::Flee { from: foot, t: 14.0 };
+                        a.feel("fear", 0.8);
+                    }
+                    continue;
+                }
                 // over there on their own feet; and whoever cannot get through to it is lifted across in the end
                 if moves && on && !new && far > 1.3 && was < 50.0 {
                     // (told once, and again if anything has come between)

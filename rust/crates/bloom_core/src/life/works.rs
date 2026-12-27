@@ -743,8 +743,8 @@ impl Stage {
         let town = self.soc.p(id).town;
         let m = Memory { when: now, act: Deed::Unlimbed, by, to: id, place: town, feel: -0.3 * how.sting(), sure: 1.0, from: 0, note: l.seat.name().into() };
         for w in seen {
-            let (made, soft, near) = { let q = self.soc.p(w); (q.made(), q.nature().temper.empathy, q.tie(id).map_or(0.0, |t| t.like)) };
-            if how != Leave::Force && (made || soft + near > 0.75) {
+            let made = self.soc.p(w).made();
+            if how != Leave::Force && (made || self.soc.minds_for(w, id) > 0.99) {
                 self.soc.hear(w, &m, by);
             }
             if made {
@@ -849,7 +849,7 @@ impl Stage {
     /// The switch at the back of the neck. Whoever is off does not object to being switched on; the other way about it is as with
     /// anything else that is done to them.
     pub fn throw_switch(&mut self, by: Id, id: Id, on: bool) -> Result<(), String> {
-        let how = self.soc.with_leave(by, id, self.held_down(by, id), false)?;
+        let how = self.soc.leave_for_the_switch(by, id, self.held_down(by, id))?;
         let q = self.soc.p(id);
         let d = q.droid.as_deref().expect("somebody who is made");
         if d.on == on {
@@ -875,10 +875,17 @@ impl Stage {
                 p.need.safety = (p.need.safety - 0.3).max(0.0);
             }
         }
+        // (in front of whom, if it said no?)
+        let seen = (!on && by != id && by != 0 && how == Leave::Force).then(|| self.onlookers(&[by, id]));
         self.soc.switch_android(id, on, by);
         self.refit(id);
         if on {
             self.soc.finds_out();
+        }
+        if let Some(seen) = seen {
+            let at = self.where_is(id);
+            self.soc.put_out_by(by, id, at.into(), &seen);
+            self.bystanders(id, by, at);
         }
         if let Some(p) = self.get(id).map(|a| a.eye()) {
             self.events.push(Event::Sound { name: "click", at: p, loud: 0.45 });

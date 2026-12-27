@@ -258,6 +258,13 @@ impl Society {
             if let Some(g) = &mut p.gist {
                 g.rename(re);
             }
+            // and who told it what
+            if let Some(t) = &mut p.told {
+                t.rename(re);
+            }
+            if let Some(o) = &mut p.outlook {
+                o.rename(re);
+            }
         }
         self.rename_lumps(re);
         self.works.rename(re);

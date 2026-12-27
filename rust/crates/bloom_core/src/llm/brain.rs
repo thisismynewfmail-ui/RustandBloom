@@ -522,6 +522,9 @@ impl Stage {
         }
         let look = clockwork::looks_to_be(s, PLAYER).unwrap_or_else(|| format!("They look to be {} or so", (me.age(&s.clock) / 5.0).round() as i32 * 5));
         sys.say(2, format!("{}{look}{}.{} In this town they are known as {}.", if s.p(who).made() { " " } else { "" }, if me.body.plight() > 0.2 { ", and hurt" } else { "" }, if t.phone { String::new() } else { prompt::looks(s, PLAYER) }, if standing.is_empty() { "nobody in particular".into() } else { standing.join(", ") }));
+        if let Some(l) = clockwork::in_hand(self, who).filter(|_| !t.phone) {
+            sys.say(1, l);
+        }
         if t.hostile && !t.calmed {
             sys.say(0, " You were a breath away from violence. They can still talk you out of it, if what they say deserves it.");
         }
@@ -562,7 +565,7 @@ impl Stage {
             let q = s.p(i);
             let v = prompt::recall(s, i, &[o], "", 4);
             let what = clockwork::brief(s, i).unwrap_or_else(|| format!("{}, {} years old", q.role.title(), q.age(&s.clock) as i32));
-            format!("{}: {what}. {}. Feeling {}. About {}: {}.{}", q.given, crate::life::folk::traits(&q.tags), q.mood.top().0, s.p(o).given, q.tie(o).map_or("a stranger".into(), |t| format!("{}, {}", prompt::kin(t.kin), prompt::feeling(t))), if v.is_empty() { String::new() } else { format!(" Remembers: {}", v.join("; ")) })
+            format!("{}: {what}. {}. Feeling {}. About {}: {}.{}", q.given, crate::life::folk::traits(&q.tags), q.mood.top().0, s.p(o).given, q.tie(o).map_or("a stranger".into(), |t| format!("{}, {}", prompt::kin(t.kin), prompt::feeling(t))), if v.is_empty() { String::new() } else { format!(" Remembers: {}", v.join("; ")) }) + &clockwork::makes_of(s, i, o)
         };
         let (x, y) = (s.p(a).given.clone(), s.p(b).given.clone());
         let minor = !s.p(a).adult(&s.clock) || !s.p(b).adult(&s.clock);
@@ -603,6 +606,7 @@ impl Stage {
                     let word = v.iter().rev().find(|l| l.0 == o).map_or(String::new(), |l| l.1.clone());
                     self.soc.p_mut(i).note(now, format!("Talked with {n}. They said: \"{word}\""), 0.2, vec![o]);
                 }
+                self.soc.talked_with(j.who, with, warm);
                 if let Some(Some(l)) = self.at.get(&j.who).map(|i| self.live[*i].as_mut()) {
                     if let Some(c) = &mut l.chat {
                         c.left = c.left.max(v.len() as u8 + 1);

@@ -166,6 +166,8 @@ impl Stage {
         v.extend(self.thinks_of_arms(id, r));
         v.extend(s.broods_on_arms(id, r));
         v.extend(if q.made() { s.on_its_mind(id, r) } else { s.on_their_mind(id) });
+        // (and whatever they have to do with one of those who were made: `dealings`)
+        v.extend(self.thinks_of_them(id));
         v.sort_by(|a, b| b.0.total_cmp(&a.0));
         v.truncate(5);
         let k: Vec<f32> = v.iter().map(|x| x.0 * x.0).collect();

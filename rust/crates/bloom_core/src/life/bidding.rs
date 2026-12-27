@@ -14,6 +14,7 @@ use super::item::{Stack, CELL, SPENT_CELL};
 use super::live::React;
 use super::mind::Goal;
 use super::person::{Deed, Id, Intent, Role, PLAYER};
+use super::sayso::Rank;
 use super::society::Society;
 use super::stage::{Event, Stage};
 use super::works::Bill;
@@ -105,6 +106,11 @@ impl Stage {
 
     /// Does it do as it is told, by that one? If not, why not, in a whole sentence.
     pub fn heeds(&self, by: Id, id: Id) -> Result<(), String> {
+        self.hears(by, id)?;
+        if self.minds(by, id) < 0.10 { Err(format!("{} has heard you, and stays where it is.", self.soc.p(id).given)) } else { Ok(()) }
+    }
+    /// Is there anybody in who could be told anything, and is it for that one to say?
+    pub(super) fn hears(&self, by: Id, id: Id) -> Result<(), String> {
         let d = self.its_body(id)?;
         let q = self.soc.p(id);
         let name = &q.given;
@@ -117,7 +123,7 @@ impl Stage {
         if d.price.is_some() {
             return Err(format!("There is a ticket on {name}. One pays first."));
         }
-        if d.owner != by && q.follows != by {
+        if q.follows != by && !self.soc.has_the_say(by, id) {
             return Err(if d.owner != 0 {
                 format!("{name} belongs to {}, and does what is said there. You can always ask.", self.soc.p(d.owner).name())
             } else if d.firm.is_some() {
@@ -126,17 +132,28 @@ impl Stage {
                 format!("{name} is nobody's. One can only ask.")
             });
         }
+        Ok(())
+    }
+    /// How much there is in it that does as that one says: the governor, which goes by whose word it is (`sayso::Rank`), and what it has come to think
+    /// of them itself.
+    pub(super) fn minds(&self, by: Id, id: Id) -> f32 {
+        let q = self.soc.p(id);
+        let Some(d) = q.droid.as_deref() else { return 0.0 };
         let temper = &q.nature().temper;
-        let pull = d.compelled(temper.consc, temper.agree) * (d.owner == by) as u8 as f32;
+        let pull = d.compelled(temper.consc, temper.agree) * [0.0, 0.55, 0.85, 1.0][self.soc.rank_with(by, id) as usize];
         let (like, trust, fear) = q.tie(by).map_or((0.0, 0.0, 0.0), |t| (t.like, t.trust, t.fear));
         // (what it would have said if it had been asked. Fear does as it is told as well, for as long as one is looking)
         let will = 0.5 * like + 0.45 * trust + 0.15 * fear - 0.3 * d.dread + if q.follows == by { 0.3 } else { 0.0 };
-        if pull + will < 0.10 { Err(format!("{name} has heard you, and stays where it is.")) } else { Ok(()) }
+        pull + will
     }
 
     /// Could it be told that, just now? `bid` asks the same before it does anything; and so a key that is dark can say why.
     pub fn would_bid(&self, by: Id, id: Id, b: Bid) -> Result<(), String> {
         self.heeds(by, id)?;
+        self.could_bid(by, id, b)
+    }
+    /// The same, leaving out whether it would: is there anything to do that with, and is it for that one to say where it goes?
+    pub(super) fn could_bid(&self, by: Id, id: Id, b: Bid) -> Result<(), String> {
         let (q, d) = (self.soc.p(id), self.its_body(id)?);
         if d.berth != Berth::Free {
             return Err(format!("{} goes where it is carried.", q.given));
@@ -147,9 +164,12 @@ impl Stage {
         if matches!(b, Bid::Follow | Bid::Home) && d.go() == Go::Not {
             return Err(format!("{} has nothing to go on. It would have to be carried.", q.given));
         }
+        let rank = self.soc.rank_with(by, id);
         match b {
             Bid::Home if q.home.is_none() => Err(format!("{} has nowhere that it could go home to.", q.given)),
-            Bid::Work if d.owner != by => Err("One sends somebody to work whom one has the papers for.".into()),
+            Bid::Work if rank < Rank::Papers => Err("One sends somebody to work whom one has the papers for.".into()),
+            // (whoever stands at the same counter may tell it to see to the cups. Where it goes is for whoever has it to say)
+            Bid::Follow | Bid::Wait | Bid::Home if rank < Rank::House && q.follows != by => Err(format!("{} does what there is to do there, for whoever says so. Where it goes is for whoever has the papers to say.", q.given)),
             Bid::Work => self.work_here(by, id).map(|_| ()),
             _ => Ok(()),
         }

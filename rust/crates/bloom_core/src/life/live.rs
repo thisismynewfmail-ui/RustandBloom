@@ -106,6 +106,8 @@ pub enum Step {
     Cuff { who: Id },
     /// one small job that somebody has pointed at (`Live::chore`), and then that is all
     See,
+    /// tell one of those who were made what to do, or put a hand to its switch; or say to somebody what one was given to say (`sayso`)
+    Tells { who: Id, what: super::sayso::Order },
     // ---- what has come off somebody (`spark`)
     /// one's own arm is lying there: go and get it
     Regain { thing: u32 },
@@ -115,7 +117,7 @@ pub enum Step {
 impl Step {
     /// Is it something nobody leaves off halfway, for a chat or because the hour has struck?
     pub fn firm(&self) -> bool {
-        matches!(self, Step::Usher { .. } | Step::Lamps { .. } | Step::Sign { .. } | Step::Key { .. } | Step::Rattle { .. } | Step::Sick | Step::Dress { .. } | Step::Borrow { .. } | Step::Lend { .. } | Step::Along { .. } | Step::Lead { .. } | Step::Cuff { .. } | Step::See | Step::Bear { .. } | Step::Regain { .. } | Step::Refit { .. })
+        matches!(self, Step::Usher { .. } | Step::Lamps { .. } | Step::Sign { .. } | Step::Key { .. } | Step::Rattle { .. } | Step::Sick | Step::Dress { .. } | Step::Borrow { .. } | Step::Lend { .. } | Step::Along { .. } | Step::Lead { .. } | Step::Cuff { .. } | Step::See | Step::Tells { .. } | Step::Bear { .. } | Step::Regain { .. } | Step::Refit { .. })
     }
 }
 
@@ -385,6 +387,8 @@ pub struct Live {
     pub tend: super::chores::Tend,
     /// what they have on their mind of what is done to those who were made, whoever they are (`spark`)
     pub spark: super::spark::Jolt,
+    /// and what the sight of one of those does to whoever was born (`beheld`)
+    pub eyes: super::beheld::Eyes,
 }
 
 /// How someone is held.
@@ -497,6 +501,7 @@ impl Live {
             chore: None,
             tend: Default::default(),
             spark: Default::default(),
+            eyes: Default::default(),
         }
     }
     pub fn eye(&self) -> Vec3 {

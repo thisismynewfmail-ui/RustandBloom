@@ -19,6 +19,7 @@ use super::plaint::{self, Cue};
 use super::society::Society;
 use super::stage::*;
 use super::talk::Topic;
+use super::whose::Whose;
 use crate::civ::own::machina;
 use crate::droid::Berth;
 use crate::rng::{hash, hash01, Rng};
@@ -253,7 +254,8 @@ impl Stage {
     // ------------------------------------------------------------------------------------ what is done to them
 
     /// Kicked, or thrown. There is somebody in there: they know who it was, and so does everybody who saw it.
-    pub(super) fn done_to(&mut self, by: Id, id: Id, c: Cue, hard: f32) {
+    /// `worse`: there is something to show for it.
+    pub(super) fn done_to(&mut self, by: Id, id: Id, c: Cue, hard: f32, worse: bool) {
         let at = self.get(id).map_or_else(|| self.stands_at(by), |a| a.pos);
         let seen = self.onlookers(&[by, id]);
         let (now, town) = (self.soc.clock.t, self.soc.p(id).town);
@@ -268,13 +270,12 @@ impl Stage {
             let known = self.soc.p(id).memory.iter().any(|m| m.act == Deed::Hit && m.by == by && (m.when - now).abs() < 20.0);
             if !known {
                 self.soc.deed(Deed::Hit, by, id, town, None, String::new());
-                self.soc.wrong(Deed::Hit, by, id, -0.5, at.into(), &seen);
-                // and it is somebody's
-                let whose = self.soc.holder(id);
-                if whose > PLAYER && whose != by && self.soc.p(whose).alive() && !seen.is_empty() {
-                    self.soc.wrong(Deed::Wrecked, by, whose, -0.2, at.into(), &seen);
-                }
+                // (one law for it, whether it was a boot or a fist)
+                self.soc.wrong_iron(Deed::Hit, by, id, worse, at.into(), &seen);
             } else {
+                if worse && self.soc.whose(id) != Whose::Own {
+                    self.soc.to_be_paid_for(Deed::Hit, by, id, at.into(), &seen);
+                }
                 let t = self.soc.p_mut(id).tie_mut(by, now);
                 (t.like, t.fear) = ((t.like - 0.12).max(-1.0), (t.fear + 0.12).min(1.0));
             }
@@ -283,12 +284,18 @@ impl Stage {
             self.cues(id, c, by);
             self.brain.stir(id);
         }
+        // everybody in the street makes up their mind about it, as about anything else that is done to one of them (`spark`)
+        self.bystanders(id, by, at);
         for w in seen.into_iter().take(6) {
             self.sees_it_done(w, by, id);
         }
     }
-    /// Some look away, some laugh, and some say something. Those who were made do not look away.
+    /// And those whom nobody in the street would have thought of: whoever is on the same shelf, and whoever was busy with something else and
+    /// has looked up. Some laugh, and some say something. Those who were made do not look away.
     fn sees_it_done(&mut self, w: Id, by: Id, id: Id) {
+        if self.get(w).is_some_and(|a| a.spark.saw.iter().any(|s| s.0 == id && s.1 > self.time)) {
+            return;
+        }
         let q = self.soc.p(w);
         let ph = q.nature();
         let t = &ph.temper;

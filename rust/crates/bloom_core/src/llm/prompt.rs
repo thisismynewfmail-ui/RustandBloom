@@ -277,6 +277,8 @@ pub fn here(st: &Stage, id: Id, out: &mut Brief) {
     if let Some(x) = near.iter().find(|x| (x.pos - at).length() < 7.0 && !crate::life::beast::is_beast(x.id) && s.p(x.id).made()).filter(|_| !q.made()) {
         out.say(2, clockwork::view(s, id, x.id));
     }
+    // (and what they have been through with whoever of them is here, or cannot get out of their head)
+    clockwork::between(s, id, &near.iter().filter(|x| !crate::life::beast::is_beast(x.id)).map(|x| x.id).collect::<Vec<_>>(), out);
     let t = &s.towns[q.town as usize];
     if t.alarm > 0.4 {
         out.say(1, " The town is on edge; the bell has been ringing.");
@@ -314,6 +316,7 @@ pub fn known(st: &Stage, id: Id, o: &mut Brief) {
     if !fam.is_empty() {
         o.say(2, format!("\nYour family: {}.", fam.join("; ")));
     }
+    o.say(3, clockwork::household(s, id));
     // ---- what day it is going to be
     if let Some((k, f)) = (0..7).find_map(|k| Some((k, s.feast_at(q.town, (s.clock.day() as f64 + k as f64 + 0.5) * crate::time::DAY)?))) {
         o.say(3, format!("\n{} it is {}. What one says of it: {}", match k { 0 => "Today".to_string(), 1 => "Tomorrow".into(), k => format!("In {k} days") }, f.name, f.says));

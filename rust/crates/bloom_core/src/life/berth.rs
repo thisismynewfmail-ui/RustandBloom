@@ -603,6 +603,11 @@ impl Stage {
         if k.speed > 6.5 {
             self.events.push(Event::Spark { at: k.at });
         }
+        if (b.broke || b.severed || b.killed) && l.by != 0 && l.t < 12.0 && self.soc.whose(a.id) != super::whose::Whose::Own {
+            // (a throw is not over when it has left the hand: whatever comes of it, somebody has done)
+            let (at, seen) = (a.pos, self.onlookers(&[l.by, a.id]));
+            self.soc.to_be_paid_for(super::person::Deed::Hit, l.by, a.id, at.into(), &seen);
+        }
         a.feel("pain", (0.12 + power * 0.03).min(0.9));
         a.feel("surprise", 0.5);
         a.feel("fear", (0.10 + power * 0.012).min(0.5));
@@ -955,7 +960,7 @@ impl Stage {
         self.lets_go_of(by, id, *l, at, 0.9);
         self.events.push(Event::Sound { name: "swish", at, loud: 0.4 });
         if vel.length() > 3.4 {
-            self.done_to(by, id, super::plaint::Cue::Thrown, vel.length());
+            self.done_to(by, id, super::plaint::Cue::Thrown, vel.length(), false);
         } else {
             self.set_somewhere(by, id);
         }
@@ -1013,7 +1018,7 @@ impl Stage {
         let part = if trunk { Part::Chest } else { Part::Head };
         let b = self.soc.p_mut(id).hurt(part, How::Blunt, 2.0 + speed * 0.7, 0.0, &mut r);
         self.events.push(Event::Strike { who: id, part, dir: flat, force: b.depth.max(0.2), how: How::Blunt, at });
-        self.done_to(by, id, super::plaint::Cue::Kicked, speed);
+        self.done_to(by, id, super::plaint::Cue::Kicked, speed, b.broke || b.severed || b.killed);
         if b.killed {
             self.kill(id, by, "a kick");
         }
@@ -1300,6 +1305,8 @@ impl Stage {
     /// Something that somebody may be in has been taken out of the world (`lift_prop`): at the end of the step it is seen whether it
     /// was only moved.
     pub(super) fn taken_away(&mut self, q: &Prop) {
+        // (and whatever stood on it, or lay against it, looks what it is lying on now)
+        self.unsettle(q.pos.into(), 1.8);
         if berths::sockets(q.kind) > 0 || berths::holds_body(q.kind) {
             if !self.whoever_is_in(q.id).is_empty() {
                 self.heads.adrift.push((q.id, q.pos.into(), self.time));

@@ -163,14 +163,23 @@ impl Tally {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Manner { Kind, Fair, Careless, Cruel }
 impl Manner {
-    pub fn of(q: &Person) -> Manner {
+    /// How somebody is with one of those who are theirs, or would be with any of them: by what they make of it (`clockwork::regard`), by how
+    /// loose their hand is, and by how much they keep in mind. (That they have had it for years makes nobody any kinder to it.)
+    pub fn of(s: &Society, who: Id, it: Option<Id>) -> Manner {
+        let q = s.p(who);
+        if who == PLAYER {
+            // (what the player is like is written on nobody's face. It goes by what it has had from them)
+            let (like, fear) = it.and_then(|i| s.p(i).tie(PLAYER)).map_or((0.0, 0.0), |t| (t.like, t.fear));
+            return if fear > 0.4 && like < -0.2 { Manner::Cruel } else if like > 0.35 { Manner::Kind } else { Manner::Fair };
+        }
         let t = q.nature().temper;
         let has = |w: &str| q.has_tag(w) as u8 as f32;
-        let hard = 0.9 * t.aggro + 0.9 * (1.0 - t.empathy) + 0.5 * (1.0 - t.agree) + 0.22 * (has("cold") + has("hot-tempered") + has("cruel") + has("greedy")) - 0.4 * (has("kind") + has("gentle") + has("caring"));
-        let warm = t.empathy + 0.8 * t.agree + 0.35 * (has("kind") + has("gentle") + has("caring") + has("generous")) - 0.2 * has("cold");
-        if hard > 1.52 {
+        let known = it.and_then(|i| q.tie(i)).map_or(0.0, |t| t.known);
+        let warm = super::clockwork::regard(s, who, it).0 + 0.25 * (1.0 - known);
+        let hand = 0.9 * t.aggro + 0.2 * (has("hot-tempered") + has("cruel")) + 0.12 * has("greedy");
+        if hand - 0.8 * warm > 0.72 {
             Manner::Cruel
-        } else if warm > 1.22 {
+        } else if warm + 0.2 * has("generous") > 0.41 {
             Manner::Kind
         } else if t.consc < 0.36 || has("careless") + has("messy") + has("daydreamer") > 0.0 {
             Manner::Careless
@@ -228,11 +237,10 @@ impl Society {
         }
         self.p(id).tireless() && self.torn(id).is_some_and(|t| t.place.is_some_and(|l| l.0 == self.p(id).town) && t.level() == 3)
     }
-    /// Is that one of the people who may tell it what to do about the house: whoever has the papers, whoever they are married
-    /// to, or a child of theirs?
+    /// Is that one of the people who may tell it what to do: whoever has the papers, whoever they are married to, or a child of theirs;
+    /// whoever keeps the place that it belongs to; and whoever works there as well? (How far that goes with each of them: `sayso`.)
     pub fn has_the_say(&self, who: Id, id: Id) -> bool {
-        let owner = self.p(id).droid.as_ref().map_or(0, |d| d.owner);
-        owner != 0 && who != 0 && (owner == who || self.p(owner).partner == who || self.p(owner).children.contains(&who))
+        self.rank_with(who, id) >= super::sayso::Rank::Work
     }
     /// The name of a place, as one says it: "the library", "Tanaka's bakery".
     pub fn house_of(&self, l: Place) -> String {
@@ -400,7 +408,7 @@ impl Society {
             0 if d.firm.is_some() => 0.8,
             0 => 0.05,
             PLAYER => 0.35,
-            w => match Manner::of(self.p(w)) { Manner::Kind => 0.97, Manner::Fair => 0.86, Manner::Careless => 0.45, Manner::Cruel => 0.25 },
+            w => match Manner::of(self, w, Some(id)) { Manner::Kind => 0.97, Manner::Fair => 0.86, Manner::Careless => 0.45, Manner::Cruel => 0.25 },
         }
     }
     /// Somebody has paid for something that it has done. Whoever has the papers has the money; and if that is a place, its till
@@ -655,7 +663,7 @@ impl Society {
 
     /// One more day in somebody's house. Most of them there is nothing to be told about.
     fn lives_with(&mut self, id: Id, owner: Id, r: &mut Rng) {
-        let manner = Manner::of(self.p(owner));
+        let manner = Manner::of(self, owner, Some(id));
         let home = self.p(id).home.map(|h| (h.town, h.lot)) == self.p(owner).home.map(|h| (h.town, h.lot));
         let near = if home { 1.0 } else { 0.25 };
         let (angry, given) = (self.p(owner).mood.anger, self.p(owner).given.clone());
@@ -715,7 +723,9 @@ impl Society {
         let t = q.tie_mut(by, now);
         (t.like, t.trust) = ((t.like + feel * 0.25).clamp(-1.0, 1.0), (t.trust + feel * 0.25).clamp(-1.0, 1.0));
         t.fear = (t.fear + if feel < -0.25 { 0.12 } else { -0.03 }).clamp(0.0, 1.0);
-        self.p_mut(by).remember(Memory { when: now, act, by, to, place, feel: feel * 0.4, sure: 1.0, from: 0, note: note.into() });
+        let m = Memory { when: now, act, by, to, place, feel: feel * 0.4, sure: 1.0, from: 0, note: note.into() };
+        self.has_done_that(&m);
+        self.p_mut(by).remember(m);
     }
 
     /// Who does what in a place is settled overnight, too, now and then: somebody who is short of money lets theirs out by the
@@ -731,7 +741,7 @@ impl Society {
             if q.role != Role::Servant || owner <= PLAYER || self.p(owner).coins > 45.0 || !r.chance(0.05) {
                 continue;
             }
-            let (class, poor) = (q.droid.as_ref().map_or(Class::Basic, |d| d.class()), Manner::of(self.p(owner)));
+            let (class, poor) = (q.droid.as_ref().map_or(Class::Basic, |d| d.class()), Manner::of(self, owner, Some(*id)));
             // (there are those who would sooner go without)
             if poor == Manner::Kind && self.p(owner).coins > 12.0 {
                 continue;
@@ -794,6 +804,7 @@ impl Society {
             let t = q.tie_mut(w, now);
             (t.like, t.known) = ((t.like + by).max(-1.0), t.known.max(0.3));
         }
+        self.loses_a_post_to(who, tin);
         // it knows whose place that was
         let t = self.p_mut(tin).tie_mut(who, now);
         t.known = t.known.max(0.4);
@@ -829,7 +840,7 @@ fn reckoned(r: &Row, role: Role, hour: f32) -> f32 {
     r.weight(role) * r.at_hour(hour)
 }
 /// Is that the same work, near enough for whoever pays for it?
-fn alike(a: Role, b: Role) -> bool {
+pub(super) fn alike(a: Role, b: Role) -> bool {
     let k = |r: Role| match r {
         Role::Keeper | Role::Clerk | Role::Librarian | Role::Scribe | Role::Barista | Role::Barkeep | Role::Waiter | Role::Dealer | Role::Apothecary => 1,
         Role::Labourer | Role::Porter | Role::Miner | Role::Shipwright => 2,
@@ -892,6 +903,7 @@ impl Stage {
     /// Once a second. Is it where it ought to be? And if it is not, how much longer can that be borne?
     pub(super) fn itch(&mut self, a: &mut Live, secs: f32) {
         let Some(berth) = self.soc.p(a.id).droid.as_ref().map(|d| d.berth) else { return };
+        self.still_with(a);
         if a.busy_with_you || a.chat.is_some() || matches!(a.bound, Bound::Hung) {
             return;
         }
@@ -1001,7 +1013,8 @@ impl Stage {
         let stays = |i: Id| self.soc.p(i).tireless() && self.soc.p(i).post.is_some_and(|w| (w.town, w.lot) == l) && self.get(i).is_some_and(|o| !o.put && o.react.is_none() && o.chat.is_none() && o.say.is_none());
         let Some(id) = self.near(a.pos, 9.0).filter(|s| s.id != a.id && s.kind == Being::Person).map(|s| s.id).find(|i| stays(*i)) else { return };
         let q = self.soc.p(a.id);
-        let odds = 0.15 + 0.9 * q.tie(id).map_or(0.0, |t| t.like) + 0.5 * (q.nature().temper.empathy - 0.3);
+        let (warm, uneasy) = super::clockwork::regard(&self.soc, a.id, Some(id));
+        let odds = 0.20 + 0.26 * warm + 0.65 * q.tie(id).map_or(0.0, |t| t.like) - 0.2 * uneasy;
         if !crate::rng::Rng::new(hash(self.soc.seed, &[a.id as i64, self.soc.clock.day(), 0x60D1])).chance(odds.clamp(0.03, 0.9)) {
             return;
         }
@@ -1197,8 +1210,12 @@ impl Stage {
         let hurry = self.soc.errands[a.id as usize].as_ref().is_some_and(|e| matches!(e.goal, Goal::Report | Goal::Relieve | Goal::Heal | Goal::Hide | Goal::Charge));
         let hands = !q.made() || a.hands > 0;
         let made = q.made();
-        // (they do not look away, the others of them)
-        let will = if made { 0.34 } else { -0.04 } + 0.30 * (t.empathy - 0.35).max(0.0) + 0.14 * (t.agree - 0.5) + 0.75 * mine as u8 as f32 + 0.45 * like + 0.22 * trade as u8 as f32 - 0.5 * hurry as u8 as f32;
+        // (they do not look away, the others of them. Of anybody else it is asked what they make of it, and whether they would touch it)
+        let soft = if made { 0.34 + 0.30 * (t.empathy - 0.35).max(0.0) + 0.14 * (t.agree - 0.5) + 0.45 * like } else {
+            let (warm, uneasy) = super::clockwork::regard(&self.soc, a.id, Some(id));
+            0.06 + 0.17 * warm + 0.35 * like - 0.20 * uneasy
+        };
+        let will = soft + 0.75 * mine as u8 as f32 + 0.22 * trade as u8 as f32 - 0.5 * hurry as u8 as f32;
         a.focus = Focus { at: at + Vec3::Y * 1.2, who: id, pull: 0.9, until: self.time + 2.4 };
         if grown && hands && a.rng.chance(will.clamp(0.0, 0.95)) && self.lead_near(at) {
             a.plan.push_front(Step::Lead { who: id });
@@ -1247,6 +1264,7 @@ impl Stage {
         if !self.soc.p(by).made() && by != 0 {
             let t = self.soc.p_mut(by).tie_mut(id, now);
             (t.like, t.known) = ((t.like + 0.05).min(1.0), t.known.max(0.1));
+            self.soc.has_done_that(&Memory { when: now, act: Deed::Kind, by, to: id, place, feel: 0.6, sure: 1.0, from: 0, note: String::new() });
         }
         self.dark.retain(|d| d.0 != id);
         self.refit(id);
@@ -1278,6 +1296,11 @@ impl Stage {
         if q.made() || !q.adult(&self.soc.clock) {
             return;
         }
+        // (one that has been switched off stands there until somebody thinks of it)
+        let still = self.near(me, 7.5).filter(|s| s.id != a.id && s.kind == Being::Person).map(|s| s.id).find(|i| self.soc.p(*i).droid.as_ref().is_some_and(|d| !d.on && d.charge > 0.0 && d.price.is_none()) && self.soc.has_the_say(a.id, *i));
+        if still.is_some_and(|id| self.has_a_word_for_it(a, id)) {
+            return;
+        }
         let v: Vec<Id> = self.near(me, 7.5).filter(|s| s.id != a.id && s.kind == Being::Person && !s.down).map(|s| s.id).filter(|i| self.soc.p(*i).droid.as_ref().is_some_and(|d| d.on && d.boot <= 0.0)).collect();
         for id in v {
             let q = self.soc.p(a.id);
@@ -1305,8 +1328,12 @@ impl Stage {
         }
     }
     fn gives_an_order(&mut self, a: &mut Live, id: Id) {
+        // (first of all whatever has more to do with it than with the dusting)
+        if self.has_a_word_for_it(a, id) {
+            return;
+        }
         let q = self.soc.p(a.id);
-        let manner = Manner::of(q);
+        let manner = Manner::of(&self.soc, a.id, Some(id));
         let angry = q.mood.anger.max(a.heat.anger);
         let near = self.shade(id).map_or(9.0, |s| (s.pos - a.pos).length());
         if manner == Manner::Cruel && a.wield.piece.is_none() && near < 6.0 && a.rng.chance(0.015 + 0.14 * angry) {
@@ -1414,7 +1441,7 @@ impl Stage {
             return;
         }
         let did = self.is_told_to(a, row);
-        let manner = Manner::of(self.soc.p(from));
+        let manner = Manner::of(&self.soc, from, Some(a.id));
         a.focus = Focus { at: a.eye(), who: from, pull: 1.1, until: self.time + 1.8 };
         if a.say.is_none() {
             self.it_says(a, from, if did { Says::Told } else { Says::Cannot }, &Slots::default(), 0.4);
@@ -1511,7 +1538,9 @@ pub fn uniform(p: &Person, quality: u8, r: &mut Rng) -> Option<Outfit> {
 pub fn discarded(land: &Land, all: &mut [Person], from: usize, clock: &Clock, seed: u64) {
     for i in from..all.len() {
         let q = &all[i];
-        let Some(d) = q.droid.as_ref().filter(|d| q.alive() && d.class() == Class::Misc && d.torso.is_some()) else { continue };
+        if !q.alive() || !q.droid.as_ref().is_some_and(|d| d.class() == Class::Misc && d.torso.is_some()) {
+            continue;
+        }
         let town = &land.towns[q.town as usize];
         let mut r = Rng::new(hash(seed, &[i as i64, 0xD401D, 0x4EAD]));
         let common = matches!(q.role, Role::Caretaker | Role::Labourer | Role::Gardener | Role::Porter | Role::Waiter | Role::Servant | Role::Miner | Role::Courier);
@@ -2532,7 +2561,7 @@ pub mod tests {
         let mut s = corner();
         let mut by: BTreeMap<String, usize> = BTreeMap::new();
         for p in s.people.iter().skip(2).filter(|p| p.alive() && !p.made() && p.adult(&s.clock)) {
-            *by.entry(format!("{:?}", Manner::of(p))).or_default() += 1;
+            *by.entry(format!("{:?}", Manner::of(&s, p.id, None))).or_default() += 1;
         }
         eprintln!("{by:?}");
         let all: usize = by.values().sum();
@@ -2540,8 +2569,8 @@ pub mod tests {
         assert!(by["Cruel"] * 4 < all);
         let mut end = vec![];
         for m in [Manner::Kind, Manner::Cruel] {
-            let owner = s.people.iter().skip(2).find(|p| p.alive() && !p.made() && p.adult(&s.clock) && p.home.is_some() && Manner::of(p) == m && s.towns[p.town as usize].folk.contains(&p.id)).expect("somebody like that").id;
             let id = one(&mut s, Class::Nandroid);
+            let owner = s.people.iter().skip(2).find(|p| p.alive() && !p.made() && p.adult(&s.clock) && p.home.is_some() && Manner::of(&s, p.id, Some(id)) == m && s.towns[p.town as usize].folk.contains(&p.id)).expect("somebody like that").id;
             s.give_android(id, owner);
             let whole = s.p(id).droid.as_ref().expect("made").health();
             for d in 0..60 {

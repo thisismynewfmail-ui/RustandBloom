@@ -84,7 +84,7 @@ impl Society {
     /// Would they go to the trouble, and take the risk? Above nought they would.
     pub fn duty(&self, id: Id, m: &Memory, others: usize) -> f32 {
         let q = self.p(id);
-        let cost = price(m);
+        let cost = self.costs(id, m);
         if cost <= 0.0 || m.by == id || !q.alive() || self.p(m.by).role.law() && m.by != 0 {
             return -1.0;
         }
@@ -133,7 +133,7 @@ impl Society {
     /// Having seen or heard of it, do they mean to do anything? Then it is on their mind
     /// until it is done or has stopped mattering.
     pub fn take_up(&mut self, id: Id, m: &Memory, at: [f32; 3], others: usize) {
-        if self.p(id).role.law() || self.p(id).role == Role::Stock || self.p(id).word.as_ref().is_some_and(|w| w.ring || price(&w.m) >= price(m)) {
+        if self.p(id).role.law() || self.p(id).role == Role::Stock || self.p(id).word.as_ref().is_some_and(|w| w.ring || self.costs(id, &w.m) >= self.costs(id, m)) {
             return;
         }
         let whim = self.rng.gauss() * 0.14;
@@ -215,7 +215,7 @@ impl Society {
 
     /// Write it in the book of the town the guard answers to.
     fn enter(&mut self, guard: Id, m: &Memory, at: [f32; 3], by: Id) {
-        let cost = price(m);
+        let cost = self.costs(guard, m);
         let town = self.p(guard).town as usize;
         if cost <= 0.0 || m.by == 0 || m.when <= self.p(m.by).squared || self.towns[town].book.iter().any(|c| c.who == m.by && c.act == m.act && c.to == m.to && (c.when - m.when).abs() < 90.0) {
             return;
@@ -234,7 +234,7 @@ impl Society {
     /// One of the watch back at their desk: what they know goes in the book, and what is in
     /// the book is now known to them.
     pub fn brief(&mut self, guard: Id) {
-        let v: Vec<Memory> = self.p(guard).memory.iter().filter(|m| price(m) > 0.0 && m.by != 0 && m.sure > 0.3 && !self.p(m.by).role.law()).cloned().collect();
+        let v: Vec<Memory> = self.p(guard).memory.iter().filter(|m| self.costs(guard, m) > 0.0 && m.by != 0 && m.sure > 0.3 && !self.p(m.by).role.law()).cloned().collect();
         let at = self.p(guard).at;
         for m in v {
             let from = if m.from != 0 { m.from } else { guard };
@@ -256,7 +256,7 @@ impl Society {
         let (g, w) = (self.p(guard), self.p(who));
         let book = &self.towns[g.town as usize].book;
         let read: f32 = book.iter().filter(|c| c.who == who && !c.done && (c.filed <= g.read || g.memory.iter().any(|m| m.by == who && m.act == c.act && (m.when - c.when).abs() < 90.0))).map(|c| c.price).sum();
-        let own: f32 = g.memory.iter().filter(|m| m.by == who && m.when > w.squared && m.sure > 0.3 && !book.iter().any(|c| c.who == who && c.act == m.act && (m.when - c.when).abs() < 90.0)).map(price).sum();
+        let own: f32 = g.memory.iter().filter(|m| m.by == who && m.when > w.squared && m.sure > 0.3 && !book.iter().any(|c| c.who == who && c.act == m.act && (m.when - c.when).abs() < 90.0)).map(|m| self.costs(guard, m)).sum();
         read + own
     }
 

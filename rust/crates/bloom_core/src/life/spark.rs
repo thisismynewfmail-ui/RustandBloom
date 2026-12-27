@@ -233,6 +233,11 @@ impl Person {
         let k = [0.30, 0.45, 0.85, 0.10, 0.25][c as usize] * (0.40 + 0.90 * self.pheno().temper.neuro).min(1.1);
         self.lore.dread.iter_mut().filter(|d| d.how == How::Shock).for_each(|d| d.depth = d.depth.max(k));
     }
+    /// How deep what is done to them goes, by what they are: a good deal in whoever was made finely, and to a crane it is news. Whoever was
+    /// born is the measure of it.
+    pub(super) fn takes_it(&self) -> f32 {
+        self.droid.as_ref().map_or(1.0, |d| [0.75, 1.0, 1.35, 0.25, 0.55][d.class() as usize])
+    }
     /// How much there is for them in that sound, 0..1. What anybody who was born is afraid of wears off by and by (`Dread::now`).
     /// This does not.
     pub fn knows_that_sound(&self, now: f64) -> f32 {
@@ -629,7 +634,6 @@ impl Society {
     pub(super) fn wrong_iron(&mut self, act: Deed, by: Id, who: Id, worse: bool, at: [f32; 3], seen: &[Id]) -> bool {
         let Some(d) = &self.p(who).droid else { return false };
         let owned = d.owned();
-        let owner = if d.owner != 0 { d.owner } else { d.firm.and_then(|l| self.lots.get(&l)).map_or(0, |f| f.owner) };
         let own = !owned && d.past.iter().any(|p| p.what == Change::Freed);
         let (now, town, feel) = (self.clock.t, self.p(who).town, act.weigh().0);
         let m = Memory { when: now, act, by, to: who, place: town, feel, sure: 1.0, from: 0, note: String::new() };
@@ -638,8 +642,8 @@ impl Society {
             if !q.alive() {
                 continue;
             }
-            let mine = q.made();
-            if mine || q.tie(who).is_some_and(|t| t.like > 0.12) || q.nature().temper.empathy > 0.62 {
+            let (mine, much) = (q.made(), self.minds_for(w, who));
+            if mine || much > 0.7 {
                 // to these it was done to somebody
                 self.hear(w, &m, by);
                 if mine {
@@ -649,29 +653,15 @@ impl Society {
                     g.enough = (g.enough + 0.05).min(6.0);
                 }
             } else {
-                self.p_mut(w).remember(Memory { feel: feel * 0.25, ..m.clone() });
+                self.p_mut(w).remember(Memory { feel: feel * much, ..m.clone() });
+                self.thinks_of_them(w, &m);
             }
         }
         if owned {
-            if by == owner || !worse {
-                return false;
-            }
-            // (whoever owns it hears of it from those who were there, or from itself, like anybody else)
-            let m = Memory { act: Deed::Broke, to: owner, feel: if act == Deed::Killed { -0.8 } else { -0.4 }, ..m };
-            let there: Vec<Id> = seen.iter().copied().filter(|w| *w != by && *w != who && *w > 1 && self.p(*w).alive()).collect();
-            for w in &there {
-                if *w == owner { self.p_mut(*w).remember(m.clone()) } else { self.hear(*w, &m, by) }
-            }
-            for w in &there {
-                self.take_up(*w, &m, at, there.len());
-            }
-            return true;
+            return worse && self.to_be_paid_for(act, by, who, at, seen);
         }
-        let some = own && self.dice_for(who, 0xB00C).chance(0.35);
-        if some {
-            self.wrong(act, by, who, feel * 0.6, at, seen);
-        }
-        some
+        // its papers have been torn up: what that comes to goes by whoever is asked (`Society::costs`)
+        own && self.for_its_own_sake(&m, at, seen)
     }
 
     /// There is no stone, and nobody has a day off for it. But there are those who said good morning to it; and those of its own
@@ -1527,6 +1517,10 @@ impl Stage {
     /// One of them lies there. That is not what it would be if it were anybody else: people make up their minds about it in the
     /// same way. True if that is who it is.
     pub(super) fn over_iron(&mut self, a: &mut Live, s: &Shade) -> bool {
+        if a.spark.turn.is_some_and(|t| t.0 == s.id) {
+            // (it is turning round to look at them. Whatever else there is to be thought about them can wait until it has)
+            return true;
+        }
         if !s.down || !matches!(s.kind, Being::Person | Being::You) || !self.soc.p(s.id).made() {
             return false;
         }
@@ -1547,8 +1541,11 @@ impl Stage {
         let grown = q.adult(&self.soc.clock);
         let like = |i: Id| q.tie(i).map_or(0.0, |t| t.like);
         let (care, kin) = (like(who), like(by));
-        let (law, made, class) = (q.role.law(), q.droid.as_ref().map(|d| d.class()), them.class());
-        let (owner, brawn) = (them.owner, q.muscle);
+        let (law, made) = (q.role.law(), q.droid.as_ref().map(|d| d.class()));
+        let (owner, brawn) = (self.soc.holder(who), q.muscle);
+        // (somebody has found the switch, and that is all that has been done to it)
+        let out = !them.on && them.charge > 0.0 && !them.head.broken();
+        let says = |v: &'static [&'static str], k: usize| if out { super::whose::PUT_OUT[k] } else { v };
         let near = (at - a.pos).length();
         let eyes = at + Vec3::Y * 1.1;
         let till = self.time + 5.0;
@@ -1577,7 +1574,7 @@ impl Stage {
             a.feel("fear", 0.45);
             a.feel("sadness", 0.45);
             if a.say.is_none() && a.rng.chance(0.4) {
-                let l = a.rng.pick(SMALL).to_string();
+                let l = a.rng.pick(says(SMALL, 3)).to_string();
                 self.speak(a, 0, l, 0.6);
             }
             a.react = if near < 6.0 { React::Flee { from: at, t: 5.0 } } else { React::Gawk { at, who, t: 3.0 } };
@@ -1602,7 +1599,7 @@ impl Stage {
             a.feel(if fond { "fear" } else { "surprise" }, 0.4);
             if a.say.is_none() {
                 let (name, [he, him, ..]) = (v.given.clone(), v.spoken_of());
-                let l = a.rng.pick(if fond { MINE } else { PAID }).replace("{name}", &name).replace("{him}", him).replace("{he}", he);
+                let l = a.rng.pick(if fond { says(MINE, 4) } else { says(PAID, 5) }).replace("{name}", &name).replace("{him}", him).replace("{he}", he);
                 self.speak(a, by, l, 1.0);
             }
             if fond {
@@ -1626,15 +1623,16 @@ impl Stage {
             return;
         }
         // ---- how much of a person that is to them; and what sort of person they are
-        let soft = [0.0, 0.06, 0.14, -0.10, -0.06][class as usize] + 0.8 * care + 0.9 * (t.empathy - 0.5) + 0.3 * (t.agree - 0.5) - 0.3 * kin.max(0.0);
-        let hard = 0.9 * (t.aggro - 0.45) - 0.9 * (t.empathy - 0.45) - 0.6 * care;
-        let w = [(0.10 + 2.4 * soft).max(0.0), (0.05 + 2.2 * hard).max(0.0), 0.35 + 0.5 * t.neuro, 0.30 + 0.3 * t.novelty];
+        let (warm, uneasy) = super::clockwork::regard(&self.soc, a.id, Some(who));
+        let soft = 0.80 * warm + 0.15 * care - 0.3 * kin.max(0.0);
+        let hard = 0.62 * (t.aggro - 0.45) - 0.68 * warm - 0.10 * care;
+        let w = [(0.10 + 2.4 * soft).max(0.0), (0.05 + 2.2 * hard).max(0.0), 0.33 + 0.5 * t.neuro + 0.35 * uneasy, 0.30 + 0.3 * t.novelty];
         match a.rng.weighted(&w) {
             0 => {
                 a.feel("anger", 0.35);
                 a.feel("sadness", 0.3);
                 if a.say.is_none() {
-                    let l = a.rng.pick(SHOUTS).to_string();
+                    let l = a.rng.pick(says(SHOUTS, 0)).to_string();
                     self.speak(a, by, l, 0.95);
                 }
                 a.spark.help = Some((who, self.time + 45.0));
@@ -1645,7 +1643,7 @@ impl Stage {
             1 => {
                 a.feel("joy", 0.35);
                 if a.say.is_none() && a.rng.chance(0.6) {
-                    let l = a.rng.pick(LAUGHS).to_string();
+                    let l = a.rng.pick(says(LAUGHS, 1)).to_string();
                     self.speak(a, 0, l, 0.8);
                 }
                 if a.stance == Stance::Stand && !a.anchored {
@@ -1659,7 +1657,7 @@ impl Stage {
                 a.feel("shame", 0.25);
                 a.focus = Focus { at: a.eye() + away.normalize_or(dir_of(a.yaw)) * 6.0 - Vec3::Y * 1.0, who: 0, pull: 1.8, until: till };
                 if a.say.is_none() && a.rng.chance(0.3) {
-                    let l = a.rng.pick(AVERTS).to_string();
+                    let l = a.rng.pick(says(AVERTS, 2)).to_string();
                     self.speak(a, 0, l, 0.3);
                 }
                 if a.stance == Stance::Stand && !a.anchored && a.react.is_none() && a.vel.length() < 0.3 {
@@ -1854,6 +1852,10 @@ impl Stage {
     /// Somebody who means well is on their knees beside one of them. What was lying about of it they have picked up on the way; and what
     /// will not go on again they put down beside it.
     pub(super) fn kneels_by(&mut self, who: Id, by: Id) {
+        if self.on_again(who, by) {
+            // (there was nothing else the matter with it)
+            return;
+        }
         let at = self.get(who).map_or_else(|| self.soc.whereabouts(who).into(), |a| a.pos);
         let mut got = vec![];
         while let Some((thing, _)) = self.own_in_the_road(who, at, 7.0) {

@@ -270,14 +270,14 @@ struct Bearing {
 /// In the order of `Class`.
 const BEARINGS: [Bearing; 5] = [
     // as the drawing has it: square, level, and nothing moves that need not
-    Bearing { walk: [0.0, 0.22, 0.84, 0.95, 1.05], slouch: 0.0, fidget: 0.0, shows: 0.40, breath: 0.0, shift: 0.0, straight: 0.965, neck: 82.0, trunk: 0.10, tip: [0.0; 3], back: [-2.0, 0.0, 0.0], head: [0.0; 3], shrug: 0.0, open: 2.0, toes: 0.0, arms: [6.5, 0.0, 5.0, 0.0, 22.0], blink: [5.0, 0.10, 1.0] },
+    Bearing { walk: [0.0, 0.22, 0.84, 0.95, 1.05], slouch: 0.0, fidget: 0.0, shows: Class::Basic.shows(), breath: 0.0, shift: 0.0, straight: 0.965, neck: 82.0, trunk: 0.10, tip: [0.0; 3], back: [-2.0, 0.0, 0.0], head: [0.0; 3], shrug: 0.0, open: 2.0, toes: 0.0, arms: [6.5, 0.0, 5.0, 0.0, 22.0], blink: [5.0, 0.10, 1.0] },
     // and it knows it is being looked at
-    Bearing { walk: [1.75, 0.70, 1.06, 0.92, 0.42], slouch: -0.75, fidget: 0.15, shows: 0.80, breath: 0.40, shift: 1.45, straight: 0.992, neck: 78.0, trunk: 0.32, tip: [-2.0, 0.0, 0.0], back: [-6.0, 0.0, 0.0], head: [-4.0, 4.0, 5.0], shrug: -3.0, open: 8.0, toes: 0.0, arms: [11.0, 1.0, 15.0, 22.0, 9.0], blink: [4.6, 0.30, 1.0] },
+    Bearing { walk: [1.75, 0.70, 1.06, 0.92, 0.42], slouch: -0.75, fidget: 0.15, shows: Class::Fembot.shows(), breath: 0.40, shift: 1.45, straight: 0.992, neck: 78.0, trunk: 0.32, tip: [-2.0, 0.0, 0.0], back: [-6.0, 0.0, 0.0], head: [-4.0, 4.0, 5.0], shrug: -3.0, open: 8.0, toes: 0.0, arms: [11.0, 1.0, 15.0, 22.0, 9.0], blink: [4.6, 0.30, 1.0] },
     // at attention, more or less, and wanting to be off
-    Bearing { walk: [0.45, 0.85, 0.62, 0.30, 0.50], slouch: -0.20, fidget: 1.0, shows: 1.15, breath: 0.45, shift: 0.45, straight: 0.985, neck: 86.0, trunk: 0.10, tip: [1.0, 0.0, 0.0], back: [2.0, 0.0, 0.0], head: [5.0, 0.0, 4.0], shrug: 1.0, open: -1.0, toes: 0.30, arms: [8.0, 5.0, 16.0, 10.0, 12.0], blink: [2.4, 0.12, 2.0] },
+    Bearing { walk: [0.45, 0.85, 0.62, 0.30, 0.50], slouch: -0.20, fidget: 1.0, shows: Class::Nandroid.shows(), breath: 0.45, shift: 0.45, straight: 0.985, neck: 86.0, trunk: 0.10, tip: [1.0, 0.0, 0.0], back: [2.0, 0.0, 0.0], head: [5.0, 0.0, 4.0], shrug: 1.0, open: -1.0, toes: 0.30, arms: [8.0, 5.0, 16.0, 10.0, 12.0], blink: [2.4, 0.12, 2.0] },
     // whatever carries that much sits low on its legs, and leads with its shoulders
-    Bearing { walk: [0.95, 1.30, 0.94, 0.72, 1.70], slouch: 0.30, fidget: 0.10, shows: 0.35, breath: 0.0, shift: 0.12, straight: 0.955, neck: 40.0, trunk: 0.72, tip: [3.0, 0.0, 0.0], back: [9.0, 0.0, 0.0], head: [-7.0, 0.0, 0.0], shrug: 4.0, open: -4.0, toes: 0.0, arms: [15.0, 6.0, 24.0, -6.0, 46.0], blink: [9.0, 0.16, 1.0] },
-    Bearing { walk: [0.30, 0.80, 0.90, 0.75, 1.20], slouch: 0.10, fidget: 0.35, shows: 0.70, breath: 0.0, shift: 0.15, straight: 0.97, neck: 150.0, trunk: 0.06, tip: [0.0; 3], back: [2.0, 0.0, 0.0], head: [0.0, 0.0, 3.0], shrug: 0.0, open: 0.0, toes: 0.0, arms: [7.0, 8.0, 34.0, 0.0, 26.0], blink: [6.5, 0.12, 1.0] },
+    Bearing { walk: [0.95, 1.30, 0.94, 0.72, 1.70], slouch: 0.30, fidget: 0.10, shows: Class::Labor.shows(), breath: 0.0, shift: 0.12, straight: 0.955, neck: 40.0, trunk: 0.72, tip: [3.0, 0.0, 0.0], back: [9.0, 0.0, 0.0], head: [-7.0, 0.0, 0.0], shrug: 4.0, open: -4.0, toes: 0.0, arms: [15.0, 6.0, 24.0, -6.0, 46.0], blink: [9.0, 0.16, 1.0] },
+    Bearing { walk: [0.30, 0.80, 0.90, 0.75, 1.20], slouch: 0.10, fidget: 0.35, shows: Class::Misc.shows(), breath: 0.0, shift: 0.15, straight: 0.97, neck: 150.0, trunk: 0.06, tip: [0.0; 3], back: [2.0, 0.0, 0.0], head: [0.0, 0.0, 3.0], shrug: 0.0, open: 0.0, toes: 0.0, arms: [7.0, 8.0, 34.0, 0.0, 26.0], blink: [6.5, 0.12, 1.0] },
 ];
 
 /// How a foot is put down and taken up again.

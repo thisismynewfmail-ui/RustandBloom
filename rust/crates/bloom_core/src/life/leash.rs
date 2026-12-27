@@ -159,7 +159,8 @@ impl Stage {
         }
         // whoever saw it saw it
         let seen = self.onlookers(&[PLAYER, who]);
-        self.soc.wrong(Deed::Seized, PLAYER, who, -0.9, at.into(), &seen);
+        // (whose was it? To whoever was born that is not a question: `whose`)
+        if self.soc.p(who).made() { self.soc.made_fast(PLAYER, who, at.into(), &seen) } else { self.soc.wrong(Deed::Seized, PLAYER, who, -0.9, at.into(), &seen); }
         for w in seen {
             if let Some(a) = self.get_mut(w) {
                 a.feel("surprise", 0.7);

@@ -92,6 +92,10 @@ impl Class {
     pub fn conducts(self) -> f32 {
         [1.0, 1.35, 2.1, 0.45, 0.9][self as usize]
     }
+    /// How much of what it feels gets as far as its face, its hands and the way it stands: 1 is anybody who was born.
+    pub const fn shows(self) -> f32 {
+        [0.40, 0.80, 1.15, 0.35, 0.70][self as usize]
+    }
     /// How many of a hundred androids are of this kind.
     pub fn share(self) -> f32 {
         [40.0, 24.0, 11.0, 14.0, 11.0][self as usize]

@@ -482,8 +482,8 @@ impl Society {
         let health = d.health();
         let (like, soft, greedy) = if owner != 0 {
             let o = self.p(owner);
-            let t = o.nature().temper;
-            (o.tie(id).map_or(0.0, |t| t.like), 0.5 * t.agree + 0.5 * t.empathy, o.has_tag("greedy") as u8 as f32 + 0.5 * o.has_tag("sly") as u8 as f32)
+            let (warm, _) = super::clockwork::regard(self, owner, Some(id));
+            (o.tie(id).map_or(0.0, |t| t.like), (0.40 + 0.31 * warm).clamp(0.0, 1.0), o.has_tag("greedy") as u8 as f32 + 0.5 * o.has_tag("sly") as u8 as f32)
         } else {
             (0.3, 0.5, 0.0)
         };
@@ -752,6 +752,8 @@ impl Society {
             // more often than they would say, and looks in at the yard, where there are some that cost less
             let alone = q.partner == 0 && (q.need.company < 0.35 || q.mood.grief > 0.3 || q.has_tag("loner"));
             let odds = if n == 0 && q.class() >= 3 { 0.022 } else if n == 1 && q.class() >= 4 { 0.008 } else if n == 0 && alone { 0.010 } else { 0.0 };
+            // (and nobody pays money to have something in the passage that makes the hair stand up on their neck)
+            let odds = if odds > 0.0 { odds * (1.15 - 1.2 * super::clockwork::regard(self, i, None).1).max(0.08) } else { 0.0 };
             if odds == 0.0 || !r.chance(odds) {
                 continue;
             }

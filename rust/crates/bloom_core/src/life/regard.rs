@@ -51,6 +51,13 @@ pub fn moved_by(s: &Society, who: Id, m: &Memory) -> f32 {
     x * m.sure
 }
 
+/// What somebody would come to think of all of them who knew so many of them so well (`n`: all of that together), and liked them so much, if it
+/// went on like that for good. (It is not nothing, only to have known one: they are not what one was told. And somebody whom one has seen
+/// twice is no reason to think anything.)
+pub fn in_the_long_run(n: f32, like: f32) -> f32 {
+    ((1.1 * like * (1.0 - (-2.2 * n).exp())) + 0.06 * n.min(2.0)).clamp(-0.8, 0.8)
+}
+
 /// What one of those who were made has come to expect of people, going by all of those that it knows: -1 the worst .. 1 the best, and nought
 /// for whoever has not been anywhere yet.
 pub fn of_people(s: &Society, it: Id) -> f32 {
@@ -72,6 +79,8 @@ pub fn because(s: &Society, who: Id) -> Option<&Memory> {
 impl Society {
     /// That has come to somebody's ears, or they were there.
     pub(super) fn thinks_of_them(&mut self, who: Id, m: &Memory) {
+        // (what it does to the hair on their neck is another matter: `outlook`)
+        self.shaken_by(who, m);
         let x = moved_by(self, who, m);
         if x != 0.0 {
             let open = self.p(who).nature().temper.open;
@@ -111,8 +120,7 @@ impl Society {
             return;
         }
         let small = q.age(&self.clock) < 14.0;
-        // (it is not nothing, only to have known one: they are not what one was told)
-        let (to, k) = if n > 0.0 { ((1.1 * sum / n + 0.06 * n.min(2.0)).clamp(-0.8, 0.8), if small { 0.08 } else { 0.04 }) } else { (0.0, 0.008) };
+        let (to, k) = if n > 0.0 { (in_the_long_run(n, sum / n), if small { 0.08 } else { 0.04 }) } else { (0.0, 0.008) };
         let q = self.p_mut(id);
         q.stand += (to - q.stand) * k;
         if n == 0.0 && q.stand.abs() < 0.004 {

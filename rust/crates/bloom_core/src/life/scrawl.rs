@@ -223,7 +223,7 @@ impl Society {
     /// been led off (`coax::Come::Along`).
     pub(super) fn missed(&mut self, id: Id) {
         let q = self.p(id);
-        let Some(d) = q.droid.as_ref().filter(|d| q.alive() && d.owned() && q.follows != 0 && d.owner != q.follows) else { return };
+        let Some(d) = q.droid.as_ref().filter(|d| q.alive() && d.owned() && q.follows != 0 && d.owner != q.follows && !self.has_the_say(q.follows, id)) else { return };
         let boss = if d.owner != 0 { d.owner } else { d.firm.and_then(|l| self.lots.get(&l)).map_or(0, |f| f.owner) };
         if boss <= PLAYER || !self.p(boss).alive() || self.p(boss).made() {
             return;

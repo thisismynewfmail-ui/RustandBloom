@@ -90,7 +90,10 @@ A house that makes them has something behind it (`behind_it`), and whoever owns 
 window has all been bought in before anybody buys any of it.
 
 **The window** is a row of people on round lights. They are on, they know each other, and every night the ticket is written
-again and is a little lower (`window_at_night`). They can read. At half of what they are worth they are sent to the yard.
+again and is a little lower (`window_at_night`). They can read. When a light is free whoever is next is had out of the packing case, or off the
+post; when there is nobody left who could be, and money, one is made (`on_its_own_account`). At half of what they are worth they are sent to the
+yard. Who buys them: whoever has money and has none, and whoever comes home to nobody (`would_like_one`); and any shop, school or office for
+whatever it would have one for (`a_place_would_like_one`, by the same table that settled the town, `made::calls_for`).
 
 ### The yard
 
