@@ -516,3 +516,54 @@ pub const LAST: Lines = &[
     "It is [kinder|slower] than I had thought. It [has put my hat straight|asked my weight, and I told it].",
     "The lights have gone out, one, and one, and one. That leaves the one that is",
 ];
+
+// ------------------------------------------------------------- in the cities that nobody has found
+
+/// The books in their houses: what they are called, and what is on the pages. `{here}` `{who}` `{house}` `{other}` `{n}`
+pub const KEPT_BOOKS: &[(&str, &[&str])] = &[
+    ("The Order of the Sweeping", &[
+        "One begins in the middle and goes outward. One does not begin again before one has been to the wall. [Whoever begins twice has only made two halves|A corner is a place where two people each thought of the other]",
+        "The black stone is swept dry. The green is not swept; it is wiped, and thanked. [The ninth stair is done twice, and nobody has written down why|Of the gold in the joints one takes no notice, or it comes loose]",
+        "If somebody should come in while it is being done, one finishes the step one is on. They will have waited longer than that",
+    ]),
+    ("Who Has What", &[
+        "The house of {house} has the lamps on the [left|right] hand, going down. The house of {other} has the bell, and the not ringing of it",
+        "It has been asked whether a house may give up what it has. It may, if another house will have it. In {n} generations nobody has asked twice",
+        "The gate belongs to nobody. It is open. That is all there is to do about it",
+    ]),
+    ("What Is Outside, for Children", &[
+        "Outside there is a wood, and it has another side. On the other side there is somebody who is late",
+        "They are not lost. One can be late without being lost. [You were late yourself, {who} says, and look at you|Your grandmother was late every day of her life, and was never once lost]",
+        "When they come you will know them, because you will not know them. Then you say: You are late. It does not matter. Sit down. And then you may fetch somebody",
+    ]),
+    ("The Ninth Chair", &[
+        "There is a chair over at every table in {here}. It is not for anybody who has died. Those have been thanked, and their chairs are used",
+        "One dusts it. One does not hang a coat on it. Children who sit in it are not scolded; they are only asked whether they have come far",
+        "Somebody of the house of {other} once laid a full plate there, every evening for {n} days, to see. In the mornings it was as it had been. [It is not known what they had hoped for|They ate it cold, and said nothing]",
+    ]),
+    ("Things That Were Heard at the Gate", &[
+        "Rain. A branch. Something with four feet, that breathed, and went round. Rain",
+        "In the year in which {who} was small, singing: one voice, a long way off, not very good. All of {here} came down to the gate and stood there until it was too dark to see each other. It did not come again",
+        "A knock. (Struck out. It was a branch.)",
+    ]),
+];
+pub const KEPT_NEWS: &[&str] = &[
+    "Swept: all of it, as far as the [bell|second well]. Come: nobody. The weather is as it was, and expected to go on. The house of {other} has a new broom, and would like it to be mentioned",
+    "The lamps burnt evenly. The {n}th stair has a crack in it, and {who} has been shown it. Nobody has come. There is soup at the house of {other}, for whoever is on the stairs after dark",
+    "It is said that somebody saw a light in the wood. It was the moon. The house of {house} asks for its ladder back. Nobody has come",
+];
+pub const KEPT_LESSONS: &[&str] = &[
+    "How many stairs? {n}. How many chairs? One more than we are. How many gates? Four. How many people have come in by them?",
+    "WE DO NOT RUN ON THE BLACK STONE. We do not run on the green. If we are asked who we are we say our name, and then what our house has",
+    "You are late. It does not matter. Sit down. (Again, all together, and look at the door while you say it)",
+];
+pub const KEPT_NOTICES: &[&str] = &[
+    "Whoever has the broom with the red band: it is the house of {other}'s, and they have been sweeping with a coat",
+    "The gate has been oiled. Nobody is to read anything into it. It has only been oiled",
+    "There is to be a table in the street when the {n}th lamp has been cleaned. Bring the chair as well",
+];
+pub const KEPT_LETTERS: &[&str] = &[
+    "You left your lamp with us, and it has been lit every evening since, so that it should not feel it. Send somebody small to fetch it; they like the stairs. {who} of the house of {house}",
+    "I said a thing yesterday, on the stairs, about your corners. They are good corners. I have swept past them again this morning, slowly. {who}",
+    "I have been thinking about what is on the other side of the wood. Burn this. Or do not burn it, but put it under something. {who} of the house of {house}",
+];

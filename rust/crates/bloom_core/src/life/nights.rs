@@ -74,7 +74,11 @@ pub const FEASTS: &[Feast] = &[
     on("the Drowned Supper", SALT, 8, 4, Remember, "You lay a place, and you leave the door open. Wide."),
     on("the Rising", OSSU, 3, 3, Dance, "The water comes up, and everybody goes in with their clothes on."),
     on("the Return", OSSU, 7, 2, Remember, "They come for one night. One dresses, naturally."),
+    on("the Even Night", KEEPERS, 3, 2, Table, "Every lamp at once, and nobody on the stairs. We sit and look at it."),
+    on("the Knock", KEEPERS, 9, 3, Remember, "Somebody heard a knock, once. We go down to the gate and are quiet, in case."),
 ];
+/// And of those who live in the cities that nobody has found (`civ::fallen`), who are nobody's people.
+pub const KEEPERS: u8 = 10;
 
 /// Whose work can wait for a day.
 pub fn spared(r: Role) -> bool {
@@ -91,7 +95,7 @@ impl Society {
         self.feast_at(town, self.clock.t)
     }
     pub fn feast_at(&self, town: u16, t: f64) -> Option<&'static Feast> {
-        let c = self.land.towns.get(town as usize)?.culture;
+        let c = if self.land.history.places.get(town as usize)?.kept() { KEEPERS } else { self.land.towns.get(town as usize)?.culture };
         let d = crate::time::Clock { t: t - 5.0 * HOUR, ..self.clock };
         // (however long somebody has made the month, its last day is its last)
         FEASTS.iter().find(|f| f.culture == c && f.month == d.month_index() && f.day.min(d.month as i64) == d.month_day())

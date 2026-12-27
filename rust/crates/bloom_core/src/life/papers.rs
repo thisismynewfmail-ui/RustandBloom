@@ -598,7 +598,7 @@ mod tests {
     /// The whole of it: something in one town gives away another, and there it is.
     #[test]
     fn what_became_of_them() {
-        let (mut st, ti) = standing_in(|h, p| p.kind == Size::Ruin && p.purpose != "lost" && h.lore.secret_of(p.id).is_some());
+        let (mut st, ti) = standing_in(|h, p| p.kind == Size::Ruin && !p.lost() && h.lore.secret_of(p.id).is_some());
         let k = st.soc.land.history.lore.secret_of(ti).cloned().expect("it keeps something to itself");
         let l = st.soc.land.towns[ti as usize].clone();
         // walk about in it

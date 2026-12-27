@@ -203,6 +203,11 @@ pub fn clothe(p: &mut Person, clock: &Clock, cold: f32, r: &mut Rng) {
     let adult = p.adult(clock);
     let w = [0.08, 0.3, 0.52, 0.76, 1.0][p.class() as usize];
     let lead = matches!(p.role, Role::Ruler | Role::Mayor | Role::Judge | Role::Banker);
+    if p.elder {
+        // (they have nothing particular for work: whatever one does there, one does it in the same clothes)
+        p.wear = wardrobe::elder(p.male, adult, &p.family, if lead { 0.95 } else { 0.25 + 0.5 * w }, cold, r);
+        return;
+    }
     let formal = if lead { 0.95 } else { (0.25 + 0.4 * w + r.normal(0.0, 0.12)).clamp(0.05, 0.9) };
     p.wear = wardrobe::dress(p.male, adult, &style_tags(p, w, adult, false), w, formal, cold, r);
     let work = matches!(
@@ -476,6 +481,7 @@ pub fn newborn(genome: Genome, culture: u8, family: &str, born: f64, town: u16, 
         closet: vec![],
         garb: Default::default(),
         trunk: vec![],
+        elder: false,
         soaked: 0.0,
         ties: vec![],
         memory: vec![],
@@ -558,13 +564,28 @@ impl Drafts {
     }
 }
 
+/// The same, for a place where people have names of their own if it is a city that nobody has found.
+#[allow(clippy::too_many_arguments)]
+fn person_of(kept: bool, genome: Genome, culture: u8, family: &str, born: f64, town: u16, r: &mut Rng) -> Person {
+    let mut p = newborn(genome, culture, family, born, town, r);
+    if kept {
+        (p.elder, p.given) = (true, names::elder(p.male, r).to_string());
+    }
+    p
+}
+/// What a household is called.
+fn house_of(kept: bool, culture: u8, r: &mut Rng) -> &'static str {
+    if kept { names::elder_house(r) } else { names::family(culture, r) }
+}
+
 /// People the town of `t`. Ids are local; the caller shifts them into place.
 fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>, Lots) {
     let t = &land.towns[ti];
     let s = &land.history.places[ti];
     let mut r = Rng::new(hash(seed, &[ti as i64, 0xF01C]));
     let mut lots: Lots = FxHashMap::default();
-    if s.ended.is_some() || t.kind == Kind::Ruin {
+    let kept = s.kept();
+    if (s.ended.is_some() || t.kind == Kind::Ruin) && !kept {
         return (vec![], lots);
     }
     let mut d = Drafts { p: vec![] };
@@ -573,13 +594,16 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
     let mixing = match s.culture { METRO => 0.30, KURO | SALT => 0.16, DEEP => 0.10, _ => 0.05 };
     // (in a street that somebody from elsewhere built, people from there live, and a few who like it better than their own)
     let near = |r: &mut Rng, of: u8| -> u8 {
-        if of != s.culture && of < 9 { if r.chance(0.10) { s.culture } else { of } } else if r.chance(mixing) { r.below(9) as u8 } else { s.culture }
+        // (nobody has ever come in)
+        if kept { s.culture } else if of != s.culture && of < 9 { if r.chance(0.10) { s.culture } else { of } } else if r.chance(mixing) { r.below(9) as u8 } else { s.culture }
     };
 
     if t.kind == Kind::Works {
         return (vec![], lots);
     }
     let mut hs = homes(t);
+    // (round the houses that are lived in there are others where the rain comes in)
+    hs.retain(|h| !kept || t.lots[h.lot as usize].roofed());
     let target = (s.people as usize).max(1);
     // best homes are settled first so the rich have somewhere to be rich in
     // (and strangers do not leave half their own street empty)
@@ -634,8 +658,8 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
                 let male = r.chance(if a == BARRACKS { 0.6 } else { 0.5 });
                 let age = if a == ORPHANAGE { r.range(4.0, 16.5) } else { r.range(19.0, 46.0) };
                 let g = founder(c, male, seed, &mut r);
-                let fam = names::family(c, &mut r);
-                let p = newborn(g, c, fam, born(age, &mut r), ti as u16, &mut r);
+                let fam = house_of(kept, c, &mut r);
+                let p = person_of(kept, g, c, fam, born(age, &mut r), ti as u16, &mut r);
                 push(&mut d, p, h, bed_for(h, k));
             }
             continue;
@@ -646,10 +670,10 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
         let mut heads: Vec<usize> = vec![];
         if elder {
             let age = r.range(54.0, 80.0);
-            let fam = names::family(c, &mut r).to_string();
-            let f = newborn(founder(c, false, seed, &mut r), c, &fam, born(age, &mut r), ti as u16, &mut r);
+            let fam = house_of(kept, c, &mut r).to_string();
+            let f = person_of(kept, founder(c, false, seed, &mut r), c, &fam, born(age, &mut r), ti as u16, &mut r);
             let c2 = if r.chance(0.85) { c } else { near(&mut r, of) };
-            let m = newborn(founder(c2, true, seed, &mut r), c2, &fam, born((age + r.normal(1.5, 3.0)).max(50.0), &mut r), ti as u16, &mut r);
+            let m = person_of(kept, founder(c2, true, seed, &mut r), c2, &fam, born((age + r.normal(1.5, 3.0)).max(50.0), &mut r), ti as u16, &mut r);
             let (gf, gm) = (f.genome.clone(), m.genome.clone());
             let fb = push(&mut d, f, h, 0);
             heads.push(fb);
@@ -666,7 +690,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
                     continue;
                 }
                 let g = Genome::cross(&HUMAN, &gf, &gm, &mut r);
-                let mut k = newborn(g, c, &fam, born(ca, &mut r), ti as u16, &mut r);
+                let mut k = person_of(kept, g, c, &fam, born(ca, &mut r), ti as u16, &mut r);
                 k.mother = heads[0] as Id + 1;
                 k.father = heads.get(1).map_or(0, |i| *i as Id + 1);
                 grown.push(k);
@@ -684,8 +708,8 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
                             None => r.range(20.0, 50.0),
                         };
                         let g = founder(c, male, seed, r);
-                        let fam = names::family(c, r);
-                        newborn(g, c, fam, born(age, r), ti as u16, r)
+                        let fam = house_of(kept, c, r);
+                        person_of(kept, g, c, fam, born(age, r), ti as u16, r)
                     }
                 }
             };
@@ -721,7 +745,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
                 }
                 let g = Genome::cross(&HUMAN, &d.p[mo].genome, &d.p[fa].genome, &mut r);
                 let (cc, fam) = (d.p[if r.chance(0.5) { mo } else { fa }].culture, d.p[fa].family.clone());
-                let mut k = newborn(g, cc, &fam, born(ca, &mut r), ti as u16, &mut r);
+                let mut k = person_of(kept, g, cc, &fam, born(ca, &mut r), ti as u16, &mut r);
                 k.mother = mo as Id + 1;
                 k.father = fa as Id + 1;
                 push(&mut d, k, h, bed_for(h, n));
@@ -743,9 +767,9 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
             let c = near(&mut r, of);
             let male = r.chance(0.5);
             let g = founder(c, male, seed, &mut r);
-            let fam = names::family(c, &mut r);
+            let fam = house_of(kept, c, &mut r);
             let age = r.range(19.0, 60.0);
-            let p = newborn(g, c, fam, born(age, &mut r), ti as u16, &mut r);
+            let p = person_of(kept, g, c, fam, born(age, &mut r), ti as u16, &mut r);
             push(&mut d, p, h, bed_for(h, n));
             n += 1;
         }
@@ -783,6 +807,9 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
     }
     for p in &mut d.p {
         flesh_out(p, clock, &mut r);
+        if kept {
+            p.dream = r.pick(&["to finish the sweeping", "to be the one who is at the door when somebody comes", "to be told that it is over", "to go once to the outside of the wall, and come straight back", "to hear what it was that one was not to wake", "to keep the lamp in till morning"]).to_string();
+        }
     }
 
     employ(&mut d.p, t, ti as u16, s.culture, clock, &mut lots, &mut r);
@@ -849,7 +876,8 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
         }
         if matches!(a, TAILOR | COBBLER | DEPARTMENT) {
             for _ in 0..if a == DEPARTMENT { 4 } else { 2 } {
-                for g in super::trade::rail(a, l.order.culture, l.order.tier, cold, &mut r) {
+                let rail = if kept { let h = names::elder_house(&mut r); let m = r.chance(0.5); let mut o = wardrobe::elder(m, true, h, 0.5, cold, &mut r).items; o.retain(|g| !matches!(g.slot(), Slot::InnerTop | Slot::InnerBottom)); o } else { super::trade::rail(a, l.order.culture, l.order.tier, cold, &mut r) };
+                for g in rail {
                     let _ = f.stock.add(Stack::garment(g));
                 }
             }
@@ -866,6 +894,9 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
         if f.coins == 0.0 && (f.owner != 0 || !f.staff.is_empty()) {
             f.coins = r.range(20.0, 90.0) * (1.0 + l.order.tier as f32);
         }
+    }
+    if kept {
+        lots.retain(|k, _| t.lots[k.1 as usize].roofed());
     }
     (d.p, lots)
 }
@@ -904,7 +935,7 @@ struct Opening {
 
 fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, lots: &mut Lots, r: &mut Rng) {
     let mut open: Vec<Opening> = vec![];
-    for (li, l) in t.lots.iter().enumerate().filter(|l| l.1.plot == 0) {
+    for (li, l) in t.lots.iter().enumerate().filter(|l| l.1.plot == 0 && (t.kind != Kind::Ruin || l.1.roofed())) {
         let a = l.order.arch;
         let mid = [(l.stand.x + l.stand.w / 2) as f32, (l.stand.z + l.stand.d / 2) as f32];
         let night = super::hours::merry(a) && t.ward_at(mid[0] as i32, mid[1] as i32).is_some_and(|w| w.kind == crate::civ::ward::Quarter::Night);
@@ -1145,7 +1176,8 @@ fn recall(people: &mut [Person], land: &Land, ti: usize, clock: &Clock, r: &mut 
     let year = clock.year_days() as f64 * DAY;
     let now = clock.year();
     let folk = land.history.places[ti].culture;
-    let wide: Vec<_> = land.history.events.iter().filter(|e| e.cultures.contains(&folk) && now - e.year < 60).collect();
+    // (what the rest of the world has been through has not been heard of everywhere)
+    let wide: Vec<_> = land.history.events.iter().filter(|e| e.cultures.contains(&folk) && now - e.year < 60 && !land.history.places[ti].kept()).collect();
     for p in people.iter_mut() {
         let age = p.age(clock) as i64;
         for e in here.iter().filter(|e| now - e.year < age - 6).take(2) {

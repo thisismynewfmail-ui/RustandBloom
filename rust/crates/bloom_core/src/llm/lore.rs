@@ -308,7 +308,7 @@ fn question(h: &History, c: u8) -> Vec<Turn> {
         .collect();
     by.sort();
     let by: Vec<String> = by.into_iter().take(10).map(|x| x.1).collect();
-    let mut ruins: Vec<_> = h.places.iter().filter(|p| p.culture == c && p.kind == Kind::Ruin && p.purpose != "lost").collect();
+    let mut ruins: Vec<_> = h.places.iter().filter(|p| p.culture == c && p.kind == Kind::Ruin && !p.lost()).collect();
     ruins.sort_by_key(|p| std::cmp::Reverse(p.people));
     let dead: Vec<String> = ruins.iter().take(6).map(|p| format!("{} (founded {}, silent since {}, {} people)", p.name, p.founded, p.ended.unwrap_or(NOW), p.people)).collect();
     let mine: Vec<&Event> = h.events.iter().filter(|e| e.cultures.contains(&c)).collect();
@@ -569,7 +569,7 @@ mod tests {
         let was = h.clone();
         let cap = |c: u8| was.capital(c).expect("a capital").clone();
         let (a, b) = (cap(0), cap(1));
-        let ruin = was.places.iter().find(|p| p.culture == 0 && p.kind == Kind::Ruin && p.purpose != "lost").expect("a ruin").clone();
+        let ruin = was.places.iter().find(|p| p.culture == 0 && p.kind == Kind::Ruin && !p.lost()).expect("a ruin").clone();
         let (an, bn, rn, f0) = (a.name.clone(), b.name.clone(), ruin.name.clone(), a.founded.max(b.founded));
         let (url, heard) = serve(move |_, q| {
             let m = q["messages"].as_array().expect("messages");

@@ -245,7 +245,7 @@ impl Stage {
                 if mine > best { format!("{mine}. A new high score. It asks for three letters, and fills them in itself.") } else { format!("{mine}. The best is {best}, by {who}.") }
             }
             p::TV | p::SCREEN_WALL => {
-                let n = self.soc.notable.iter().rev().take(6).map(|n| n.text.clone()).collect::<Vec<_>>();
+                let n = self.soc.notable.iter().rev().filter(|n| self.soc.heard_of(n.town)).take(6).map(|n| n.text.clone()).collect::<Vec<_>>();
                 if n.is_empty() || r.chance(0.3) { ["A woman is cooking something. She does not say what. The audience claps.", "The weather. The woman in front of the map does not blink, and then does, as if somebody had told her to.", "An advertisement for a holiday by the sea. All the families are the same family."][r.below(3)].into() } else { format!("The news. {}. And now, for the children.", n[r.below(n.len())]) }
             }
             p::POOL_TABLE => { let n = r.below(4); format!("You sink {}.", ["none, and tear the cloth a little", "one", "two, one of them on purpose", "three running"][n]) }

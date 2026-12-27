@@ -170,8 +170,8 @@ impl Stage {
         if g.by > PLAYER && (g.by as usize) < s.people.len() {
             let q = s.p(g.by);
             let h = &s.land.history;
-            let people = PEOPLES[q.culture.min(8) as usize];
-            let own = h.lore.people(q.culture).map_or(String::new(), |x| x.brief());
+            let people = if q.elder { "a city that nobody knows of" } else { PEOPLES[q.culture.min(8) as usize] };
+            let own = h.lore.people(q.culture).filter(|_| !q.elder).map_or(String::new(), |x| x.brief());
             let f = q.mood.top();
             return format!("You are the hand of {}, {} years old, {} at {}, of {people}. {}. {}{own}", q.name(), q.age(c) as i32, q.role.title(), h.places[q.town as usize].name, crate::life::folk::traits(&q.tags), if f.1 > 0.2 { format!("They are full of {} today. ", f.0) } else { String::new() });
         }

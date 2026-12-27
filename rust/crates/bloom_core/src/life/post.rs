@@ -621,6 +621,10 @@ impl Society {
         let h = &self.land.history;
         let t = &self.land.towns[town as usize];
         let mut v: Vec<String> = t.ward_ix(at[0] as i32, at[2] as i32).and_then(|i| crate::civ::annals::ward_tale(h, t, i)).into_iter().collect();
+        if h.places[town as usize].kept() {
+            // (it is no secret to those who live in it)
+            v.extend(h.lore.secret_of(town).map(|k| format!("{}.", k.truth.trim_end_matches('.'))));
+        }
         v.extend(h.lore.founding(town).map(str::to_string));
         v.extend(h.lore.souls_of(town).map(|q| q.text.clone()));
         v.extend(h.lore.legends_of(town).map(str::to_string));

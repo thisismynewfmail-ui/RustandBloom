@@ -644,12 +644,12 @@ impl BloomWorld {
         self.shown.iter().map(|(n, a, b, r)| vdict! { "name" => n.as_str(), "at" => *a, "size" => *b, "rooms" => r }.to_variant()).collect()
     }
 
-    /// The middle of the largest place of a kind: `capital town village hamlet works ruin`.
+    /// The middle of the largest place of a kind: `capital town village hamlet works ruin`; or `kept`, a lost city that is lived in.
     #[func]
     fn find_place(&self, culture: i32, kind: GString) -> Vector3 {
         let Some(l) = &self.land else { return Vector3::ZERO };
-        let k = match kind.to_string().as_str() { "town" => Kind::Town, "village" => Kind::Village, "hamlet" => Kind::Hamlet, "works" => Kind::Works, "ruin" => Kind::Ruin, "outpost" => Kind::Outpost, _ => Kind::Capital };
-        let p = l.history.places.iter().filter(|p| p.kind == k && (p.culture as i32 == culture || culture < 0)).max_by_key(|p| p.people);
+        let k = match kind.to_string().as_str() { "town" => Kind::Town, "village" => Kind::Village, "hamlet" => Kind::Hamlet, "works" => Kind::Works, "ruin" | "kept" => Kind::Ruin, "outpost" => Kind::Outpost, _ => Kind::Capital };
+        let p = l.history.places.iter().filter(|p| p.kind == k && (kind.to_string() != "kept" || p.kept()) && (p.culture as i32 == culture || culture < 0)).max_by_key(|p| p.people);
         p.map_or(Vector3::ZERO, |p| {
             let t = &l.towns[p.id as usize];
             let y = t.ix(p.x, p.z).map_or(80.0, |i| t.h2.at(i) as f32 * 0.5 + 1.0);

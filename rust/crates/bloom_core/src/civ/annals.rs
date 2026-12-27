@@ -230,7 +230,7 @@ pub fn reckon(h: &mut History, map: &Map) {
 
     // ---- how each began
     let had: rustc_hash::FxHashSet<u16> = h.lore.foundings.iter().map(|f| f.0).collect();
-    for p in places.iter().filter(|p| p.culture < HUSK && p.purpose != "lost" && !had.contains(&p.id)) {
+    for p in places.iter().filter(|p| p.culture < HUSK && !p.lost() && !had.contains(&p.id)) {
         let land = country(map, p);
         let e = of.get(&p.id).into_iter().flatten().map(|i| &h.events[*i]).find(|e| e.deed == Deed::Founding);
         let who = e.and_then(|e| e.people.first().cloned()).unwrap_or_else(|| t.somebody(p.culture).0);
@@ -268,7 +268,7 @@ pub fn reckon(h: &mut History, map: &Map) {
 
     // ---- what stands between them
     if h.lore.bonds.iter().all(|b| b.text.is_empty()) || h.lore.bonds.len() < places.len() / 6 {
-        let silent: Vec<&Settlement> = places.iter().filter(|p| p.kind == Kind::Ruin && p.purpose != "lost").collect();
+        let silent: Vec<&Settlement> = places.iter().filter(|p| p.kind == Kind::Ruin && !p.lost()).collect();
         for p in places.iter().filter(|p| peopled(p) && p.kind != Kind::Outpost) {
             let mut want = match p.kind { Kind::Capital => 4, Kind::Town => 3, Kind::Village => 2, _ => 1 };
             want -= h.lore.bonds_of(p.id).count().min(want.max(1) - 1);
@@ -329,15 +329,15 @@ pub fn reckon(h: &mut History, map: &Map) {
     // ---- what the ruins keep to themselves
     let had: rustc_hash::FxHashSet<u16> = h.lore.secrets.iter().map(|s| s.place).collect();
     for p in places.iter().filter(|p| p.kind == Kind::Ruin && !had.contains(&p.id)) {
-        let lost = p.purpose == "lost";
+        let lost = p.lost();
         if !lost && !t.r.chance(0.9) {
             continue;
         }
         let Some(at) = near[p.id as usize].iter().copied().take(if lost { 6 } else { 3 }).collect::<Vec<_>>().get(t.r.below(3)).copied().or(near[p.id as usize].first().copied()) else { continue };
         let q = &places[at as usize];
-        let set: &[(Bearer, &str, &str, &str)] = if lost { LOST } else { SECRETS };
+        let set: &[(Bearer, &str, &str, &str)] = if p.kept() { LIVED_IN } else if lost { LOST } else { SECRETS };
         let all: Vec<&str> = set.iter().map(|s| s.1).collect();
-        let one = t.worn.pick(if lost { 41 } else { 40 }, &all, &mut t.r)[0];
+        let one = t.worn.pick(if p.kept() { 42 } else if lost { 41 } else { 40 }, &all, &mut t.r)[0];
         let (bearer, clue, truth, spot) = *set.iter().find(|s| s.1 == one).unwrap_or(&set[0]);
         let (who, other) = (t.somebody(if lost { q.culture } else { p.culture }).0, t.somebody(p.culture).0);
         let folk = p.people.clamp(13, 60) as usize;
@@ -519,7 +519,7 @@ mod tests {
         }
         BONDS.iter().flat_map(|b| b.3).for_each(|l| look(l));
         [Fame::Hero, Fame::Crime, Fame::Maker, Fame::Saint, Fame::Fool].into_iter().flat_map(fame).for_each(|l| look(l));
-        SECRETS.iter().chain(LOST).for_each(|s| { look(s.1); look(s.2); });
+        SECRETS.iter().chain(LOST).chain(LIVED_IN).for_each(|s| { look(s.1); look(s.2); });
         use super::super::ward::Quarter::*;
         [Heart, Market, Homes, Villas, Slum, Works, Harbour, Night, Faith, Garrison, College, Edge, Foreign].into_iter().flat_map(quarter).for_each(|l| look(l));
         for k in &CREEDS {

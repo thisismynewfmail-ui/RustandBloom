@@ -148,6 +148,9 @@ impl Stage {
                 };
                 if fresh && !a.react.urgent() {
                     self.appraise(a, &s);
+                } else if s.kind == Being::You && !a.react.urgent() && a.seen.iter().any(|q| q.id == s.id && q.sure > 0.5) {
+                    // (whom one has seen a long way off, and who has come nearer)
+                    self.outsider(a, &s);
                 }
             }
         }
@@ -378,6 +381,43 @@ impl Stage {
         a.felt.push(f);
     }
 
+    /// In a city that nobody has ever come to (`elders`): somebody whom they do not know. Whoever sees them first goes to meet
+    /// them, and says what has been ready to be said. False if that is not how it is.
+    fn outsider(&mut self, a: &mut Live, s: &Shade) -> bool {
+        let now = self.soc.clock.t;
+        let q = self.soc.p(a.id);
+        if !q.elder || s.kind != Being::You || a.chat.is_some() || a.busy_with_you || q.tie(s.id).is_some_and(|t| t.known >= 0.05) {
+            return false;
+        }
+        let (town, grown, d) = (q.town, q.adult(&self.soc.clock), (s.pos - a.pos).length());
+        if d >= 9.0 {
+            // from across the street one looks; and one of them comes over
+            if grown && !a.anchored && self.soc.towns[town as usize].first.is_none() && !a.plan.iter().take(2).any(|p| p.firm()) && a.react.is_none() {
+                a.focus = Focus { at: s.eye, who: s.id, pull: 1.2, until: self.time + 3.0 };
+                if !matches!(a.plan.front(), Some(Step::Go { to, .. }) if (*to - s.pos).length() < 6.0) {
+                    a.plan.push_front(Step::Go { to: s.pos, ok: 3.0, pace: Pace::Walk });
+                    a.t = 0.0;
+                }
+            }
+            return false;
+        }
+        let first = self.soc.first_met(town, s.id);
+        self.soc.p_mut(a.id).tie_mut(s.id, now).known = 0.06;
+        a.feel("surprise", 0.9);
+        a.feel("joy", 0.3);
+        match first.as_ref().and_then(|t| t.split('"').nth(1)).map(str::to_string) {
+            // (the very words that will be told of it; the children have been taught them too)
+            Some(w) => self.speak(a, s.id, w, 0.6),
+            None => { let t = if a.rng.chance(0.4) { Topic::Outside } else { Topic::Greet }; self.utter(a, s.id, &t) }
+        }
+        if first.is_some() {
+            self.events.push(Event::Toast(format!("Nobody has ever come to {} from outside. You are the first.", self.soc.land.history.places[town as usize].name)));
+        }
+        a.focus = Focus { at: s.eye, who: s.id, pull: 1.2, until: self.time + 4.0 };
+        a.react = React::Gawk { at: s.pos, who: s.id, t: 3.5 };
+        true
+    }
+
     /// The first moment of recognition.
     fn appraise(&mut self, a: &mut Live, s: &Shade) {
         let now = self.soc.clock.t;
@@ -389,6 +429,9 @@ impl Stage {
         let like = t.map_or(0.0, |t| t.like);
         let brave = 0.35 * me.temper.aggro + 0.25 * me.temper.self_control - 0.35 * me.temper.neuro + if role.armed() { 0.9 } else { 0.0 };
         let busy = a.chat.is_some() || a.busy_with_you;
+        if self.outsider(a, s) {
+            return;
+        }
         match s.kind {
             Being::Machine => {
                 a.feel("fear", 0.9);

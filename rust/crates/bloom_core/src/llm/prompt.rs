@@ -28,6 +28,8 @@ const VOICE: [&str; 10] = [
     "Flat and careful, like somebody who has been numbered; you count things under your breath.",
 ];
 
+/// The same, for those who were here before (`civ::fallen`).
+const ELDERS: &str = "Your people have kept it swept since before there were years, for whoever built it, who said that they would come back. Every house has one thing to look after. There is a chair over at every table. Nobody has ever gone out by the gate, and until now nobody has ever come in.";
 const WORLD: &str = "Nine peoples share this land, and none of them remembers how it came to be here. People bake, marry, quarrel and die in towns ringed by walls and bells. Some nights machines come out of the dark, half rust and half flesh; they count people, and they take some of them away. Most would rather not talk about it.";
 
 /// What somebody is told, in pieces: how soon each can be done without (0 never), and what it says, with the space before it.
@@ -102,19 +104,25 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
     let age = q.age(c);
     let sort = match (q.male, age < 18.0) { (true, false) => "a man", (false, false) => "a woman", (true, true) => "a boy", (false, true) => "a girl" };
     let kind = match town.kind { Size::Capital => "great city", Size::Town => "town", Size::Works => "holding pen", _ => "village" };
-    o.say(3, format!("The year is {}. {WORLD}\n\n", c.year()));
-    o.say(0, format!("You are {}, {sort} of {}, {} in {}, a {kind} of {}.", q.name(), age as i32, if q.role == Role::None { "out of work".into() } else { crate::civ::phrase::an(q.role.title()) }, town.name, PEOPLES[(q.culture as usize).min(8)]));
+    let work = if q.role == Role::None { "out of work".into() } else { crate::civ::phrase::an(q.role.title()) };
+    if q.elder {
+        // (they know nothing of nine peoples, nor what year it is)
+        o.say(0, format!("You are {}, {sort} of {}, {work} in {}: a city of black stone, older than years, in a wild where nobody goes. No one outside knows that anybody lives in it. {ELDERS}", q.name(), age as i32, town.name));
+    } else {
+        o.say(3, format!("The year is {}. {WORLD}\n\n", c.year()));
+        o.say(0, format!("You are {}, {sort} of {}, {work} in {}, a {kind} of {}.", q.name(), age as i32, town.name, PEOPLES[(q.culture as usize).min(8)]));
+    }
     if q.role == Role::Stock {
         o.say(0, " You were taken by the machines. You wear a tag in your ear and you live in a pen.");
     }
     if !q.tags.is_empty() {
         o.say(1, format!(" By nature you are {}.", folk::traits(&q.tags)));
     }
-    o.say(2, format!(" {}", VOICE[(q.culture as usize).min(9)]));
+    o.say(2, format!(" {}", if q.elder { "You speak slowly and in whole sentences, as if somebody were writing it down; you are never surprised aloud." } else { VOICE[(q.culture as usize).min(9)] }));
     if !q.dream.is_empty() {
         o.say(4, format!(" You hope {}.", q.dream));
     }
-    if let Some(l) = s.land.history.lore.peoples.iter().find(|l| l.culture == q.culture) {
+    if let Some(l) = s.land.history.lore.peoples.iter().find(|l| l.culture == q.culture && !q.elder) {
         o.say(4, format!(" {}", l.brief()));
         if !l.sayings.is_empty() {
             o.say(6, format!(" Among you people say: {}", l.sayings.join(" / ")));
@@ -328,6 +336,8 @@ pub fn known(st: &Stage, id: Id, o: &mut Brief) {
     past.extend(l.bonds_of(q.town).map(|b| b.text.as_str()));
     past.extend(l.souls_of(q.town).map(|x| x.text.as_str()));
     past.extend(l.legends_of(q.town));
+    // (what is a secret everywhere else is what they were told as children)
+    past.extend(l.secret_of(q.town).filter(|_| h.places[ti].kept()).map(|k| k.truth.as_str()));
     if !past.is_empty() {
         let n = past.len();
         let some: Vec<&str> = (0..n.min(3)).map(|k| past[(r as usize).wrapping_add(k * 7 + k) % n]).collect::<Vec<_>>();

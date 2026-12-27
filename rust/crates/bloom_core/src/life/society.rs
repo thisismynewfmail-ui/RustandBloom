@@ -113,6 +113,9 @@ pub struct TownState {
     /// the places its people know of; empty until somebody asks
     #[serde(default)]
     pub met: Vec<u16>,
+    /// in a city that nobody had found: who was the first to come in from outside, and when
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first: Option<(Id, f64)>,
 }
 
 pub struct Society {
@@ -515,14 +518,19 @@ impl Society {
             self.towns[p.town as usize].folk.push(p.id);
         }
         for (ti, t) in self.land.towns.iter().enumerate() {
+            let place = &self.land.history.places[ti];
             for (li, l) in t.lots.iter().enumerate() {
-                if !self.land.stands((ti as u16, li as u16)) {
+                // (half of a lost city is a ruin even where the other half is lived in)
+                if !self.land.stands((ti as u16, li as u16)) || place.kept() && !l.roofed() {
                     continue;
                 }
                 for g in serves(l.order.arch) {
                     self.towns[ti].uses[*g as usize].push(li as u16);
                 }
-                self.known.insert((l.stand.x >> 5, l.stand.z >> 5));
+                // (nobody knows where those are, and nobody ought to behave as if they did)
+                if !place.lost() {
+                    self.known.insert((l.stand.x >> 5, l.stand.z >> 5));
+                }
             }
         }
         self.errands.resize(self.people.len(), None);
@@ -2094,12 +2102,21 @@ impl Society {
                 self.overnight(id, year);
             }
             self.vacancies(ti);
-            self.itchy_feet(ti);
-            self.ventures(ti);
+            // (in a city that nobody has found nobody sets out to find anything, and nothing is built: it is all there)
+            let kept = self.land.history.places[ti].kept();
+            if !kept {
+                self.itchy_feet(ti);
+                self.ventures(ti);
+            }
             self.keep_hours(ti as u16);
             self.carts(ti);
-            self.roads(ti);
-            self.moot.push_back(ti as u16);
+            // (a road goes both ways: that is for when somebody has come)
+            if self.heard_of(ti as u16) {
+                self.roads(ti);
+            }
+            if !kept {
+                self.moot.push_back(ti as u16);
+            }
             self.gardens(ti as u16);
             if (self.today + ti as i64) % 2 == 0 {
                 self.pin_up(ti as u16);
@@ -2221,6 +2238,9 @@ impl Society {
         let c = if self.rng.chance(0.5) { self.people[mo].culture } else { self.people[fa].culture };
         let (fam, town, home) = (self.people[fa].family.clone(), self.people[mo].town, self.people[mo].home);
         let mut k = folk::newborn(g, c, &fam, now, town, &mut self.rng);
+        if self.people[mo].elder {
+            (k.elder, k.given) = (true, crate::civ::names::elder(k.male, &mut self.rng).to_string());
+        }
         let id = self.people.len() as Id;
         k.id = id;
         k.home = home;
@@ -2235,7 +2255,7 @@ impl Society {
         k.fat = 0.2;
         k.muscle = 0.2;
         k.fate = self.decree;
-        k.wear = crate::body::wardrobe::dress(k.male, false, &[(folk::CULTURE_TAG[c as usize], 1.0)], 0.5, 0.2, 0.4, &mut self.rng);
+        k.wear = if k.elder { crate::body::wardrobe::elder(k.male, false, &k.family, 0.3, 0.2, &mut self.rng) } else { crate::body::wardrobe::dress(k.male, false, &[(folk::CULTURE_TAG[c as usize], 1.0)], 0.5, 0.2, 0.4, &mut self.rng) };
         let brothers: Vec<Id> = self.people[mo].children.clone();
         for (who, kin, back) in [(mother, Kin::Parent, Kin::Child), (father, Kin::Parent, Kin::Child)].into_iter().chain(brothers.into_iter().map(|b| (b, Kin::Sibling, Kin::Sibling))) {
             k.ties.push(Tie { like: 0.7, trust: 0.9, known: 0.8, kin, ..Tie::new(who, now) });

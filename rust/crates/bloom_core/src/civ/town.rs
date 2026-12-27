@@ -76,6 +76,10 @@ impl Lot {
     pub fn arch(&self) -> &'static Arch {
         &ARCHES[self.order.arch as usize]
     }
+    /// Is there enough of it left to live in? (`wear`)
+    pub fn roofed(&self) -> bool {
+        self.order.wear < 40
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

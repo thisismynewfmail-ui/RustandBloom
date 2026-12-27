@@ -102,10 +102,10 @@ impl Stage {
         let h = &s.land.history;
         let place = &h.places[first.0 as usize];
         let c = place.culture.min(8);
-        let brief = h.lore.people(c).map_or(String::new(), |x| x.brief());
+        let brief = h.lore.people(c).filter(|_| !place.kept()).map_or(String::new(), |x| x.brief());
         let sys = format!(
             "You are the signwriter of {}, among {}, in a dark, strange, pastoral world. It is the year {}. Machines come at night and count people. {brief}\n\nWhat stands over a door is short, and particular to that door: who keeps it, what one gets there, or something that once happened there. People have to be able to say \"I will be at\" and then the name. Plain words, a little crooked. No puns, nothing that could not be read out to a child, nothing out of our own world. Never mention games, players or models. No markdown.",
-            place.name, PEOPLES[c as usize], s.clock.year()
+            place.name, if place.kept() { "people who have never met anybody from outside" } else { PEOPLES[c as usize] }, s.clock.year()
         );
         let mut ask = String::from("What is to stand over these doors?\n");
         for (i, d) in of.iter().enumerate() {

@@ -185,6 +185,7 @@ pub fn sort_of(land: &Land, ti: usize, folk: usize) -> (Sort, u8) {
         Size::Outpost => 0,
     };
     match t.kind {
+        Size::Ruin if folk > 0 => return (Sort::Town, 3),
         Size::Ruin => return (Sort::Ruins, size),
         Size::Works => return (Sort::Works, size),
         _ => {}
@@ -244,7 +245,7 @@ pub fn sort_of(land: &Land, ti: usize, folk: usize) -> (Sort, u8) {
 
 /// Older than anybody who could say whose it was.
 pub fn hidden(p: &Settlement) -> bool {
-    p.purpose == "lost"
+    p.lost()
 }
 
 // ------------------------------------------------------------- going there
@@ -423,7 +424,7 @@ impl Stage {
             let k = if d < r * 0.92 + 4.0 { Ken::Been } else if d < r + 210.0 { Ken::Seen } else { continue };
             if self.soc.bearings.learn(i as u16, k) && (k == Ken::Been || was == Ken::Not) {
                 let sort = sort_of(&land, i, self.soc.towns[i].folk.len()).0;
-                let what = if hidden(p) { "and nobody can have told you of it".to_string() } else { arch::some(sort.text()) };
+                let what = if p.kept() { "which is on nobody's map; and there are lamps lit in it".to_string() } else if hidden(p) { "and nobody can have told you of it".to_string() } else { arch::some(sort.text()) };
                 self.events.push(Event::Toast(if k == Ken::Been { format!("On your map: {}, {what}.", p.name) } else { format!("You can see {} from here.", if hidden(p) { "something that is on nobody's map".to_string() } else { p.name.clone() }) }));
             }
         }
@@ -808,7 +809,7 @@ mod tests {
             sizes[z as usize] += 1;
             plain += (matches!(q, Sort::Village | Sort::Hamlet | Sort::Town) && matches!(t.kind, Size::Village | Size::Hamlet | Size::Town)) as usize;
             assert!(t.kind != Size::Capital || z >= 4, "a capital that is a village");
-            assert!((t.kind == Size::Ruin) <= (q == Sort::Ruins));
+            assert!((t.kind == Size::Ruin) <= (q == Sort::Ruins || s.land.history.places[i].kept() && q == Sort::Town));
         }
         let settled = s.land.towns.iter().filter(|t| matches!(t.kind, Size::Village | Size::Hamlet | Size::Town)).count();
         eprintln!("{by:?}\n{sizes:?}, {plain} of {settled} are nothing in particular");

@@ -397,6 +397,38 @@ impl Def {
     }
 }
 
+/// What is worn in the cities that nobody has found: undyed, or black, long, wrapped and tied, with a band in the colour of the
+/// house. Nothing in it has ever had a button.
+pub fn elder(male: bool, adult: bool, house: &str, fine: f32, cold: f32, rng: &mut Rng) -> Outfit {
+    const BONE: u32 = 0xE9E2D0;
+    const NIGHT: u32 = 0x1C1B22;
+    let band = [0x4E8C7C, 0xC6A04A, 0x8A3F2C, 0x5A4E78, 0x3E6E9A][(crate::rng::hash_str(7, house) % 5) as usize];
+    let mut o = dress(male, adult, &[("ossu", 1.0), ("grau", 0.5)], 0.4, 0.3, 0.2, rng);
+    o.items.retain(|g| matches!(g.slot(), Slot::InnerTop | Slot::InnerBottom));
+    let (cloth, other) = if rng.chance(0.45) { (NIGHT, BONE) } else { (BONE, NIGHT) };
+    let mut v: Vec<(&str, u32, u32, Pattern)> = vec![("footwraps", BONE, BONE, Pattern::Ribs), ("sandals", 0x3A2A20, band, Pattern::Solid)];
+    if !adult {
+        v.extend([("tunic", cloth, band, Pattern::Yoke), ("hakama", other, band, Pattern::Solid)]);
+    } else if rng.chance(0.6) {
+        v.push(("robe", cloth, band, if fine > 0.6 { Pattern::Brocade } else { Pattern::Panel }));
+    } else {
+        v.extend([("haori", cloth, band, Pattern::StripeV), ("hakama", other, band, Pattern::Solid)]);
+    }
+    if adult && fine > 0.9 {
+        v.push(("circlet", 0xC6A04A, band, Pattern::Solid));
+    } else if rng.chance(0.55) {
+        v.push(("coif", BONE, band, Pattern::Solid));
+    }
+    if rng.chance(0.15 + 0.7 * cold) {
+        v.push(("cloak", NIGHT, band, Pattern::Solid));
+    }
+    for (id, a, b, pat) in v {
+        let q = (2.7 - 1.5 * fine + rng.normal(0.0, 0.5)).round().clamp(1.0, 3.0) as u8;
+        o.put(Garment { seed: rng.next_u64() as u32, ..Garment::named(id, a, b, pat, q) });
+    }
+    o
+}
+
 /// Dress someone from their tags. `wealth` 0..1 sets price range and condition.
 pub fn dress(male: bool, adult: bool, tags: &[(&str, f32)], wealth: f32, formal: f32, cold: f32, rng: &mut Rng) -> Outfit {
     let mut out = Outfit::default();

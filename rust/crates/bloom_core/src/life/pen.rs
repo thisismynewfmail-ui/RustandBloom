@@ -317,6 +317,10 @@ impl<'a> Desk<'a> {
     fn near(&mut self) -> (u16, String, &'static str) {
         let h = &self.s.land.history;
         let me = &h.places[self.place as usize];
+        if me.kept() {
+            // (there is no other place)
+            return (me.id, me.name.clone(), "this side of the wall");
+        }
         let mut v: Vec<(i64, u16)> = h.living().filter(|p| p.id != me.id && p.culture < 9 && !matches!(p.kind, Size::Works | Size::Outpost)).map(|p| (((p.x - me.x) as i64).pow(2) + ((p.z - me.z) as i64).pow(2), p.id)).collect();
         v.sort();
         v.truncate(4);
@@ -593,9 +597,10 @@ impl<'a> Desk<'a> {
         let preface = self.say(inkwell::PREFACE, &[("author", &author), ("place", &here), ("year", &year.to_string())]);
         let people = PEOPLES[self.c as usize].trim_start_matches("the ").to_string();
         let mut finds = vec![];
+        let mut rumour = None;
         let (title, mut v): (String, Vec<String>) = match g {
             0 => {
-                let own: Vec<u16> = s.land.history.places.iter().filter(|p| p.culture == self.c && !matches!(p.kind, Size::Works | Size::Outpost) && p.purpose != "lost").map(|p| p.id).collect();
+                let own: Vec<u16> = s.land.history.places.iter().filter(|p| p.culture == self.c && !matches!(p.kind, Size::Works | Size::Outpost) && !p.lost()).map(|p| p.id).collect();
                 let id = if self.r.chance(0.45) { self.place } else { own[self.r.below(own.len())] };
                 self.history_of(id)
             }
@@ -663,8 +668,9 @@ impl<'a> Desk<'a> {
                     v.push(self.say(&["{what}. It lies {way} of {place}: {far}. [I stood before it for an hour, and then I looked at my watch, and it had been a minute|I did not go nearer than a stone's throw, and I threw the stone. I did not hear it land|One ought to see it once. I have seen it twice, which was a mistake|My guide would not look at it, and wanted paying before, not after]"], &[("what", &cap(&w.name())), ("way", way), ("place", &here), ("far", &far)]));
                     finds.push(Find { cell: (w.x >> 5, w.z >> 5), at: [w.x, w.y, w.z], what: w.name(), worth: 0.9, sort: Sort::Wonder, t: s.clock.t, ..Default::default() });
                 }
-                if let Some(k) = l.secrets.iter().find(|k| s.land.history.places[k.place as usize].purpose == "lost" && k.at == self.place) {
+                if let Some(k) = l.secrets.iter().find(|k| s.land.history.places[k.place as usize].lost() && k.at == self.place) {
                     v.push(k.clue.clone());
+                    rumour = Some(k);
                 }
                 (self.say(&["On Foot from {p}", "Things I Have Stood In Front Of", "{who}'s Travels, with the Dull Parts Left In", "Out and Back"], &[("p", &here), ("who", &author)]).trim_end_matches('.').into(), v)
             }
@@ -700,7 +706,40 @@ impl<'a> Desk<'a> {
         }
         let mut q = self.page(Paper::Book, title, v.join("\n\n"));
         (q.by, q.hand, q.finds) = (by, if g == 2 { String::new() } else { author }, finds);
-        q
+        // (whoever reads that far has heard of it)
+        if let Some(k) = rumour { self.clued(q, k) } else { q }
+    }
+
+    // ------------------------------------------------------------- in a city that nobody has found
+
+    /// Is that something they would have words of their own on? What is about bread or debts is the same everywhere.
+    fn kept_words(&self, p: Paper) -> bool {
+        matches!(p, Paper::Book | Paper::News | Paper::Notebook | Paper::Ship | Paper::Board | Paper::Poster | Paper::Chart | Paper::Almanac | Paper::Letter | Paper::Post)
+    }
+    /// A page out of one of their houses: of what is outside there is nothing in it but that nobody has looked.
+    fn from_the_house(&mut self, paper: Paper, seed: u32) -> Page {
+        let here = self.here().to_string();
+        let by = self.grown();
+        let (who, house) = by.map_or(("Nobody".to_string(), "Lowlamp".to_string()), |i| (self.s.p(i).given.clone(), self.s.p(i).family.clone()));
+        let other = names::elder_house(&mut self.r).to_string();
+        let n = number(self.r.int(9, 99) as usize);
+        let slots = [("here", here.as_str()), ("who", who.as_str()), ("house", house.as_str()), ("other", other.as_str()), ("n", n.as_str())];
+        let (title, body) = match paper {
+            Paper::News => ("What there is to say".to_string(), self.say(inkwell::KEPT_NEWS, &slots)),
+            Paper::Board | Paper::Almanac => ("What the children learn".into(), self.say(inkwell::KEPT_LESSONS, &slots)),
+            Paper::Poster | Paper::Post => ("To the house".into(), self.say(inkwell::KEPT_NOTICES, &slots)),
+            Paper::Letter => (format!("{who} to the house of {other}"), self.say(inkwell::KEPT_LETTERS, &slots)),
+            _ => {
+                let v: Vec<String> = inkwell::KEPT_BOOKS.iter().map(|b| b.0.to_string()).collect();
+                let k = seed as usize % v.len();
+                (v[k].clone(), inkwell::KEPT_BOOKS[k].1.iter().map(|l| self.say(&[*l], &slots)).collect::<Vec<_>>().join("\n\n"))
+            }
+        };
+        let mut g = self.page(paper, title, body);
+        if matches!(paper, Paper::Letter) {
+            (g.by, g.hand) = (by.unwrap_or(0), format!("{who} {house}"));
+        }
+        g
     }
 
     // ------------------------------------------------------------- stone, walls, doors
@@ -1029,7 +1068,7 @@ impl<'a> Desk<'a> {
             v.push(format!("{} IT IS {}. \"{}\" The shops will be shut, or most of them.", ["TODAY", "TOMORROW", "THE DAY AFTER TOMORROW", "IN THREE DAYS"][k as usize], f.name.to_uppercase(), f.says));
         }
         let mut own: Vec<&News> = t.news.iter().rev().take(5).collect();
-        let far: Vec<&News> = s.notable.iter().rev().filter(|n| n.town != self.place && !own.iter().any(|o| o.text == n.text)).take(3).collect();
+        let far: Vec<&News> = s.notable.iter().rev().filter(|n| n.town != self.place && s.heard_of(n.town) && !own.iter().any(|o| o.text == n.text)).take(3).collect();
         own.truncate(4);
         if own.is_empty() && far.is_empty() {
             v.push("Fair weather, and nothing to report.".into());
@@ -1166,6 +1205,7 @@ impl Stage {
                 let text = if f.is_empty() || s.land.town_at(q.pos[0] as i32, q.pos[2] as i32).is_none() { "No signal out here. It has been looking for one for a long time.".into() } else { format!("{}\n\nResidents: {}\nAsleep: {}\nWithout a post: {}\nOverdue: 1\n\nThe last line is highlighted, and it has your photograph.", d.here(), f.len(), f.iter().filter(|i| s.errands[**i as usize].as_ref().is_some_and(|e| e.goal == Goal::Sleep)).count(), f.iter().filter(|i| s.p(**i).post.is_none()).count()) };
                 d.page(Paper::Slate, "A slate, unlocked", text)
             }
+            _ if self.soc.land.history.places[d.place as usize].kept() && d.kept_words(Paper::of(q.kind).unwrap_or_default()) => d.from_the_house(Paper::of(q.kind).unwrap_or_default(), q.seed),
             _ => match Paper::of(q.kind).unwrap_or_default() {
                 Paper::Letter => d.stray_letter(q.seed),
                 Paper::Diary => d.diary(),
@@ -1248,7 +1288,7 @@ mod tests {
             h.places.iter().find(|p| p.kind == Size::Capital && p.culture == 5),
             h.places.iter().find(|p| p.kind == Size::Town && p.culture == 7 && p.ended.is_none()),
             h.places.iter().find(|p| p.kind == Size::Village && p.culture == 3 && p.ended.is_none()),
-            h.places.iter().find(|p| p.ended.is_some() && p.purpose != "lost"),
+            h.places.iter().find(|p| p.ended.is_some() && !p.lost()),
         ].into_iter().flatten().map(|p| [p.x as f32, 70.0, p.z as f32]).chain([[40.0, 70.0, 40.0]]).collect();
         let mut all = 0;
         for k in 0..COUNT_P as u16 {

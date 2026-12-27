@@ -252,6 +252,36 @@ pub fn past(s: &Society, a: Id, r: &mut Rng) -> Option<String> {
     (!v.is_empty()).then(|| v.swap_remove(r.below(v.len())))
 }
 
+// ---- in the cities that nobody has found (`civ::fallen`)
+
+/// What has been ready to be said, for longer than there have been years, to the first who should come in from outside.
+pub fn at_last() -> Lines {
+    &[
+        "You are late. It does not matter. Sit down.", "Is it over? We were to wait inside until it was over.", "We kept it swept. You will want to see the stairs first.", "There is a chair for you. There has always been a chair for you.",
+        "Which of them sent you? No. Eat something, and then tell us.", "You are smaller than we were told.",
+    ]
+}
+/// To somebody from outside, when it is no longer the first time that there is one.
+pub fn from_outside() -> Lines {
+    &["You are the one who came in. We have been told.", "Do you sleep, where you come from?", "May I touch your sleeve? It has buttons on it.", "Say something about the outside. A small thing will do.", "Mind the step. It was swept this morning.", "The children have drawn you. They got the hat right."]
+}
+/// Good day, among people who have known each other's houses since before there were years.
+pub fn house_hello() -> Lines {
+    &["The stairs are clean, {you}.", "Swept, {you}?", "A quiet morning to your house, {you}.", "All here, {you}.", "Nobody at the gate, {you}. All is well."]
+}
+/// What they talk about.
+pub fn house_talk() -> Lines {
+    &[
+        "I did the ninth stair twice. Nobody will know. I will know.", "My grandmother heard somebody knock once. It was a branch.", "They say there are nine peoples outside. Nine. Who would need nine?", "I dreamt that somebody stood in the gate, and it was only evening.",
+        "The lamps burnt evenly last night. Every one of them.", "When whoever built it comes back they will look at the corners first.", "We are nearly finished, you know.", "There is one chair over at our table. I laid for it, as one does.",
+        "The dust comes from outside. I sometimes look at it for a long time.", "My house has always had the bell. I count it, and it comes out.", "Somebody ought to grow tired of it. Nobody ever has.", "The black stone keeps the warmth. Put your hand on it.",
+    ]
+}
+/// What they know of the way to anywhere else.
+pub fn no_way_on() -> Lines {
+    &["There is the wall, and then there is the wood. You came out of it, so there must be another side to it.", "Past the gate? We have not looked. One was asked not to.", "There is nowhere else. There are only people who are late."]
+}
+
 /// Something true about the town, as somebody who lives there would mention it.
 pub fn abroad(s: &Society, a: Id, b: Id, r: &mut Rng) -> Option<String> {
     let me = s.p(a);
@@ -312,7 +342,8 @@ mod tests {
     /// Every trade has something to say for itself, and nobody runs on.
     #[test]
     fn nobody_is_lost_for_words() {
-        let all: Vec<&str> = super::super::garden::roles().into_iter().flat_map(|r| trade(r.1)).chain((0..9).flat_map(folkways)).chain(young()).chain(small_hello()).chain(babble()).chain(idle()).copied().collect();
+        let all: Vec<&str> = super::super::garden::roles().into_iter().flat_map(|r| trade(r.1)).chain((0..9).flat_map(folkways)).chain(young()).chain(small_hello()).chain(babble()).chain(idle()).chain(at_last()).chain(from_outside()).chain(house_talk()).chain(no_way_on()).copied().collect();
+        assert!(house_hello().iter().all(|l| l.contains("{you}")));
         assert!(all.iter().all(|l| l.len() < 110 && !l.contains('{') && l.ends_with(['.', '?', '!', '\''])), "{:?}", all.iter().find(|l| l.len() >= 110 || !l.ends_with(['.', '?', '!'])));
         assert!((0..9).all(|c| folkways(c).len() >= 4));
         let n = all.iter().collect::<std::collections::HashSet<_>>().len();

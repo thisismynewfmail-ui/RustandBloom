@@ -1008,7 +1008,11 @@ impl Society {
             let id = s.id + 1;
             match s.kind {
                 Size::Works => v.push(Seen { sort: Sort::Machines, at, what: "a place where the ground hums and nothing grows".into(), worth: -0.9, item: 0, left: 0.0, place: id }),
-                Size::Ruin => v.push(Seen { sort: Sort::Ruin, at, what: format!("the ruins of {}", s.name), worth: if s.purpose == "lost" { 1.0 } else { 0.6 }, item: 0, left: if s.purpose == "lost" { 60.0 } else { 14.0 }, place: id }),
+                // smoke, where there is nobody
+                Size::Ruin if s.kept() => if !met.contains(&s.id) {
+                    v.push(Seen { sort: Sort::People, at, what: format!("a city that is on no map, with people in it; over the gate it says {}", s.name), worth: 1.0, item: 0, left: 0.0, place: id });
+                },
+                Size::Ruin => v.push(Seen { sort: Sort::Ruin, at, what: format!("the ruins of {}", s.name), worth: if s.lost() { 1.0 } else { 0.6 }, item: 0, left: if s.lost() { 60.0 } else { 14.0 }, place: id }),
                 _ if s.ended.is_some() => v.push(Seen { sort: Sort::Ruin, at, what: format!("{}, with nobody in it", s.name), worth: 0.5, item: 0, left: 8.0, place: id }),
                 _ => if !met.contains(&s.id) {
                     v.push(Seen { sort: Sort::People, at, what: format!("people: a {} called {}", match s.kind { Size::Capital => "city", Size::Town => "town", Size::Village => "village", _ => "handful of houses" }, s.name), worth: 0.65, item: 0, left: 0.0, place: id });
@@ -1044,6 +1048,9 @@ impl Society {
     /// Do the people of one place know there is another? Everybody knows their neighbours, and where their own
     /// people live.
     pub fn has_met(&mut self, ti: usize, other: u16) -> bool {
+        if self.towns[ti].met.is_empty() && self.land.history.places[ti].kept() {
+            self.towns[ti].met = vec![ti as u16];
+        }
         if self.towns[ti].met.is_empty() {
             let me = self.land.history.places[ti].clone();
             let near = self.neighbours(ti);
@@ -1427,6 +1434,9 @@ impl Society {
         let host = self.head_of(to as usize);
         if host == 0 {
             return;
+        }
+        if let Some(t) = self.first_met(to, lead) {
+            self.note(k, t);
         }
         let (a, b) = (self.p(lead).nature().temper, self.p(host).nature().temper);
         let old = self.between(home, to);

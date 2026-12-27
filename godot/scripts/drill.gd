@@ -2,7 +2,7 @@ extends Node
 ## Every control that matters, pressed in order by somebody who knows what they are doing,
 ## and a look at whether it did what it should. (`soak.gd` is the other one: no idea at all.)
 ##   godot --headless --path godot -- play drill seed=5 culture=0
-## Only a part of it: `drill=map`, or several with commas (iron jar words things gardener glass wheels map keep air papers town). With `far`
+## Only a part of it: `drill=map`, or several with commas (iron jar words things gardener glass wheels map keep air papers town lost). With `far`
 ## the map is tried for every capital there is, which takes a few minutes.
 ## From the front door, with a language model that tells the past (`tools/stand_in.py` will do), in any of its moods:
 ##   godot --headless --path godot -- title drill mind=http://127.0.0.1:5080/v1 [mood=refuse] [hush]
@@ -26,7 +26,7 @@ func _ready() -> void:
 		await _wait(3.0)
 		var part := Array(String(game.args.get("drill", "")).split(",", false))
 		# (the map goes last: when it is done one is somewhere else, with nobody in it)
-		var all := {"iron": _iron, "jar": _jar, "words": _words, "things": _things, "gardener": _gardener, "glass": _glass, "wheels": _wheels, "papers": _papers, "town": _town, "air": _air, "keep": _keep, "map": _chart}
+		var all := {"iron": _iron, "jar": _jar, "words": _words, "things": _things, "gardener": _gardener, "glass": _glass, "wheels": _wheels, "papers": _papers, "town": _town, "lost": _lost, "air": _air, "keep": _keep, "map": _chart}
 		for k: String in all:
 			if k in part or not part.any(func(q): return all.has(q)):
 				await all[k].call()
@@ -496,6 +496,36 @@ func _town() -> void:
 	await _wait(2.5)
 	_check("and dressed again it passes (%.2f)" % w.me()["dress"]["shame"], w.me()["dress"]["shame"] < 0.25)
 	w.god(false)
+
+
+## A city that is on nobody's map, and is not empty: somebody looks up, and has had the words ready for a very long time.
+func _lost() -> void:
+	var w: BloomWorld = game.world
+	var from: Vector3 = w.player_spot()
+	var at: Vector3 = w.find_place(-1, "kept")
+	if not _check("there is a city that nobody has found", at != Vector3.ZERO):
+		return
+	_check("and nothing on the map says so", not w.map_places().any(func(p): return p["hidden"]))
+	w.god(true)
+	w.set_time(10.0, 0.8)
+	await _stand(at)
+	var there := func() -> Array: return range(24).map(func(k): return w.who_near(k)).filter(func(i): return i > 1)
+	_check("there are people in it (%d in sight)" % there.call().size(), await _until(func(): return there.call().size() > 2, 30.0))
+	var said := func() -> Array:
+		var v := []
+		for i: int in there.call():
+			v.append_array(w.talk_log(i).filter(func(e): return e["by"] == "them").map(func(e): return "%s: %s" % [w.person(i)["name"], e["text"]]))
+		return v
+	# (whoever sees one first comes over; and if they are all indoors one goes and looks)
+	var heard: bool = await _until(func(): return not said.call().is_empty(), 25.0)
+	if not heard:
+		await _up_to(await _find())
+		heard = await _until(func(): return not said.call().is_empty(), 25.0)
+	_check("and somebody has a word for whoever comes in (%s)" % ("; ".join(said.call().slice(0, 3)) if heard else "nobody said anything"), heard)
+	var mark: Array = w.map_places().filter(func(p): return p["hidden"])
+	_check("from now on it is on one's own map: %s" % ", ".join(mark.map(func(p): return "%s, a %s of %s, %d people" % [p["name"], p["what"], p["people_name"], p["folk"]])), mark.size() == 1 and mark[0]["folk"] > 30 and not mark[0]["gone"])
+	w.god(false)
+	await _stand(from)
 
 
 ## Stand somewhere, once the ground is there to stand on.

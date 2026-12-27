@@ -57,6 +57,8 @@ pub enum Topic {
     NotLikeThat(&'static str),
     /// an animal: its name; 0 get away from it, 1 look at that, 2 get out of there
     Beast(String, u8),
+    /// somebody has come in from outside, where nobody ever has (`civ::fallen`)
+    Outside,
 }
 
 type Lines = &'static [&'static str];
@@ -305,6 +307,7 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
         Topic::Touched(false, true) => add(&["Thank you.", "That's kind.", "I'm all right. Really.", "Mm. Thanks."]),
         Topic::Touched(false, false) => add(&["Don't touch me.", "Do you mind?", "My arm's fine where it was."]),
         Topic::Greet => {}
+        Topic::Outside => add(patter::at_last()),
     }
     if warm < -0.3 && matches!(t, Topic::Work | Topic::Weather | Topic::Small | Topic::Town) {
         v = vec!["What do you want?", "I've nothing to say to you.", "Hm.", "Is there something you need?"];
@@ -333,7 +336,12 @@ impl Society {
 
 /// One line from `a` to `b`.
 pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
-    if matches!(t, Topic::Small | Topic::Comfort | Topic::Dream) {
+    // whoever has never been out talks of what there is to talk of
+    if s.p(a).elder && s.p(a).age(&s.clock) >= 13.0 && matches!(t, Topic::Small | Topic::Dream | Topic::Town | Topic::Work | Topic::Joke | Topic::Mutter) && r.chance(0.85) {
+        let l = if s.p(b).elder || b == 0 || r.chance(0.5) { patter::house_talk() } else { patter::from_outside() };
+        return r.pick(l).to_string();
+    }
+    if matches!(t, Topic::Small | Topic::Comfort | Topic::Dream) && !s.p(a).elder {
         // every people has its own way of putting things
         if let Some(l) = s.land.history.lore.peoples.iter().find(|l| l.culture == s.p(a).culture && !l.sayings.is_empty()) {
             if r.chance(0.2) {
@@ -367,7 +375,9 @@ pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
     let tie = me.tie(b);
     let warm = tie.map_or(0.0, |t| t.like);
     let known = tie.map_or(0.0, |t| t.known);
-    let l: Vec<&'static str> = if *t == Topic::Greet {
+    let l: Vec<&'static str> = if *t == Topic::Greet && me.elder && warm > -0.35 {
+        if you.elder { patter::house_hello() } else if known < 0.15 { patter::from_outside() } else { &["{you}. You stayed.", "There you are, {you}. The chair is still warm.", "Swept, {you}? No. How would you be. Come in."] }.to_vec()
+    } else if *t == Topic::Greet {
         if warm < -0.35 { vec!["Oh. You.", "What do you want?", "Not today, {you}."] } else if known < 0.08 { vec!["Hello. I don't think we've met.", "Can I help you?", "You're not from {town}, are you?"] } else { greeting(me.culture, s.clock.hour()).to_vec() }
     } else {
         pool(t, me, warm)
@@ -834,6 +844,10 @@ impl Parley {
                 }
                 _ => format!("I'm a {}. {}", role.title(), say(s, Topic::Work, r)),
             },
+            Ask::Town if s.land.history.places[town as usize].kept() => {
+                let (name, n) = (&s.land.history.places[town as usize].name, s.towns[town as usize].folk.len());
+                format!("{name} was here before there were years. Whoever built it asked us to keep it, and was going to come back. There are {n} of us, and one chair over. {}", r.pick(patter::no_way_on()))
+            }
             Ask::Town => {
                 let q = &s.land.history.places[town as usize];
                 let e = s.land.history.about(town);

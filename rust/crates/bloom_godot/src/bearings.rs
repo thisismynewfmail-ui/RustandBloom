@@ -136,8 +136,8 @@ impl BloomWorld {
                     let (sort, size) = sort_of(l, p.id as usize, folk);
                     Some(
                         vdict! {
-                            "id" => p.id as i64, "name" => p.name.as_str(), "sort" => sort as i64, "what" => sort.text(), "size" => size as i64, "culture" => p.culture as i64, "people_name" => PEOPLES[(p.culture as usize).min(9)],
-                            "at" => Vector3::new(p.x as f32, 0.0, p.z as f32), "founded" => p.founded, "gone" => p.ended.is_some() || p.kind == Size::Ruin, "hidden" => bearings::hidden(p), "ken" => ken as i64, "folk" => folk as i64,
+                            "id" => p.id as i64, "name" => p.name.as_str(), "sort" => sort as i64, "what" => sort.text(), "size" => size as i64, "culture" => p.culture as i64, "people_name" => if p.lost() { "whoever was here before" } else { PEOPLES[(p.culture as usize).min(9)] },
+                            "at" => Vector3::new(p.x as f32, 0.0, p.z as f32), "founded" => p.founded, "gone" => (p.ended.is_some() || p.kind == Size::Ruin) && folk == 0, "hidden" => p.kept(), "ken" => ken as i64, "folk" => folk as i64,
                             "wealth" => p.wealth, "radius" => l.towns[p.id as usize].radius, "mine" => mine == Some(p.id), "capital" => p.kind == Size::Capital, "tone" => realm_colour(p.culture),
                         }
                         .to_variant(),
@@ -341,7 +341,7 @@ impl BloomWorld {
             .iter()
             .map(|p| {
                 vdict! {
-                    "id" => p.id as i64, "name" => p.name.as_str(), "kind" => format!("{:?}", p.kind).as_str(), "culture" => p.culture as i64, "people_name" => PEOPLES[(p.culture as usize).min(9)], "at" => Vector3::new(p.x as f32, 0.0, p.z as f32),
+                    "id" => p.id as i64, "name" => p.name.as_str(), "kind" => format!("{:?}", p.kind).as_str(), "culture" => p.culture as i64, "people_name" => if p.lost() { "whoever was here before" } else { PEOPLES[(p.culture as usize).min(9)] }, "at" => Vector3::new(p.x as f32, 0.0, p.z as f32),
                     "founded" => p.founded, "gone" => p.ended.is_some(), "folk" => folk.get(p.id as usize).copied().unwrap_or(0) as i64, "wealth" => p.wealth, "purpose" => p.purpose.as_str(),
                 }
                 .to_variant()
