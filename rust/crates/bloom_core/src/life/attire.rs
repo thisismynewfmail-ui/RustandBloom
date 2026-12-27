@@ -385,7 +385,7 @@ impl Society {
         match e.goal {
             Goal::Sleep if e.lot.is_some() => Garb::Night,
             Goal::Wash if arch.is_some_and(|a| a.0 == BATHHOUSE) => Garb::Bath,
-            Goal::Work | Goal::Guard if !q.closet.is_empty() || q.trunk.iter().any(|t| t.0 == Garb::Work) || super::folk::has_work_clothes(q.role) => Garb::Work,
+            Goal::Work | Goal::Guard if !q.closet.is_empty() || q.trunk.iter().any(|t| t.0 == Garb::Work) || super::folk::has_work_clothes(q) => Garb::Work,
             Goal::Revel => match self.feast(q.town).map(|f| f.mood) { Some(super::nights::Mood_::Remember) => Garb::Mourning, Some(_) if q.class() > 0 => Garb::Best, _ => Garb::Day },
             Goal::Mourn if q.mood.grief > 0.2 || own(1) < 0.4 => Garb::Mourning,
             Goal::Worship if self.clock.weekday() == super::hours::rest_day(q.culture) as usize && q.class() > 0 => Garb::Best,
@@ -1175,7 +1175,7 @@ mod tests {
         let mut n = 0;
         for i in (20..s.people.len() as Id).filter(|i| { let q = s.p(*i); q.alive() && q.adult(&s.clock) && matches!(q.culture, CROWN | METRO) && !q.role.law() }).take(700) {
             let mut q = s.p(i).clone();
-            let of = q.culture;
+            let of = s.land.towns[q.town as usize].culture;
             crate::life::folk::clothe(&mut q, of, &s.clock, 0.3, &mut r);
             assert!(!worn(&q).posing, "{}, a {}, was dealt a uniform", q.name(), q.role.title());
             n += 1;
@@ -1298,7 +1298,7 @@ mod tests {
         let v: Vec<Id> = (2..s.people.len() as Id).filter(|i| s.p(*i).alive() && s.p(*i).adult(&clock) && s.p(*i).role != Role::Stock && s.p(*i).guise.is_none()).collect();
         let tag = |g: &Garment| g.def().tags.iter().find_map(|t| t.strip_prefix("watch").and_then(|k| k.parse::<u8>().ok()).map(|_| g.def().tags.iter().filter_map(|t| t.strip_prefix("watch").and_then(|k| k.parse::<u8>().ok())).collect::<Vec<_>>()));
         let mut seen: std::collections::BTreeMap<u8, std::collections::BTreeSet<(&str, &str)>> = Default::default();
-        let (mut watch, mut fire) = (0, 0);
+        let (mut watch, mut fire, mut old) = (0, 0, 0);
         for id in v {
             // in what they wear by day there is nothing of the kind
             assert!(s.p(id).wear.items.iter().all(|g| !g.def().private()), "{} by day", s.p(id).name());
@@ -1308,7 +1308,11 @@ mod tests {
             let of = s.land.towns[q.town as usize].culture;
             let mine: Vec<Vec<u8>> = q.wear.items.iter().filter_map(tag).collect();
             let red = q.wear.items.iter().filter(|g| g.def().tags.contains(&"fire")).count();
-            if q.role.law() && of < 9 {
+            if q.elder {
+                // (whoever was here before keeps watch in what they have always worn, and not in what the people wear who came after)
+                old += 1;
+                assert!(mine.is_empty() && red == 0 && w.garb == Garb::Day && q.closet.is_empty(), "{} the {}: {:?}", q.name(), q.role.title(), q.wear.items.iter().map(|g| g.def().id).collect::<Vec<_>>());
+            } else if q.role.law() && of < 9 {
                 watch += 1;
                 assert_eq!(w.garb, Garb::Uniform, "{} of the watch: {:?}", q.name(), q.wear.items.iter().map(|g| g.def().id).collect::<Vec<_>>());
                 assert!(mine.len() == 2 && mine.iter().all(|k| k.contains(&of)), "a coat and a hat of {of}, and of nobody else: {mine:?}");
@@ -1322,8 +1326,8 @@ mod tests {
             }
         }
         for (c, k) in &seen { eprintln!("{c}: {k:?}"); }
-        eprintln!("{watch} of the watch, {fire} who put out fires");
-        assert!(watch > 100 && fire > 3 && seen.len() == 9 && seen.values().all(|k| k.len() == 1), "one uniform to a people");
+        eprintln!("{watch} of the watch, {fire} who put out fires, {old} of whoever was here before");
+        assert!(watch > 100 && fire > 3 && old > 40 && seen.len() == 9 && seen.values().all(|k| k.len() == 1), "one uniform to a people");
         assert_eq!(seen.values().flatten().collect::<std::collections::BTreeSet<_>>().len(), 9, "and no two alike");
     }
 

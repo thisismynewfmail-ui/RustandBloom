@@ -57,7 +57,9 @@ that nobody else has.
   Whoever has a calling with clothes of its own is dealt those and no others (`called`). Soldiers wear armour, and the hat of
   the people they serve (`levy0` … `levy8`).
 * It goes by whose town it is and not by where one was born: `work_clothes(person, of, …)`.
-* `WATCH` in `attire.rs` lists the coats the watch is known by. In one of those, without being of the watch, one is an impostor.
+* Whoever was here before ([lost cities](lost-cities.md)) has no clothes for work: their watch keeps watch in what they always wear
+  (`has_work_clothes`, `Person::elder`).
+* `WATCH` in `life/attire.rs` lists the coats the watch is known by. In one of those, without being of the watch, one is an impostor.
 * `Person::suited` says for which work the clothes in the trunk were made. With other work come other clothes, and the old ones
   are handed in (`change`).
 
@@ -72,7 +74,7 @@ child is ever given. `children_stay_dressed` goes through every child in the wor
 * **A garment:** at the END of `defs!` in `body/wardrobe.rs`, then `cargo run -p bloom_core --example ledger`. If it is for one
   occasion only, tag it `bed`, `bath` or `mourning`, and nobody will be dealt it as ordinary clothes.
 * **A people of its own:** a coat and a hat with the tag of its watch, the coat in `WATCH`, the tags in `WATCH_TAG` and `LEVY_TAG`
-  (`folk.rs`).
+  (`life/folk.rs`).
 * **An occasion:** a `Garb`, its set in `make_up`, when it is worn in `garb_for`, how it is recognised in `worn`.
 * **Something else to weigh:** a field at the end of `Case` and a term in `raised`. Networks of saved worlds are of the
   old size: `mores_of` begins them anew.
