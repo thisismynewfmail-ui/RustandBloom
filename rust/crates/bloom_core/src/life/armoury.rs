@@ -63,6 +63,7 @@ fn rack(a: u16) -> Option<Rack> {
     const STALL: Kinds = &[(Knife, 1.0), (Cleaver, 0.6), (Hatchet, 0.5), (Bill, 0.4), (Whip, 0.3), (Bow, 0.4), (Pistol, 0.2), (Revolver, 0.15), (Scatter, 0.3), (Sword, 0.2)];
     const GATE: Kinds = &[(Spear, 1.0), (Crossbow, 0.8), (Bow, 0.6), (Rifle, 0.7), (Carbine, 0.3), (Shotgun, 0.4), (Scatter, 0.2), (Cudgel, 0.3), (Baton, 0.4)];
     const WIRED: Kinds = &[(Baton, 1.0), (Stick, 0.5)];
+    const BRIGADE: Kinds = &[(Hatchet, 1.0), (Bill, 0.7), (Sledge, 0.5)];
     const BRUNT: Kinds = &[(Knife, 1.0), (Hatchet, 0.7), (Pistol, 0.7), (Shotgun, 0.5), (Rifle, 0.5), (Scatter, 0.4), (Cudgel, 0.4), (Spear, 0.4), (Revolver, 0.4), (Bow, 0.3)];
     let of = |kinds, many, used, rough| Some(Rack { kinds, many, used, rough });
     match arch::kin(a) {
@@ -78,6 +79,10 @@ fn rack(a: u16) -> Option<Rack> {
         PRISON => of(calling(Role::Guard), (3, 5), 0.6, 0.0),
         BARRACKS => of(calling(Role::Soldier), (6, 10), 0.4, 0.0),
         MEGA_KEEP => of(calling(Role::Soldier), (8, 8), 0.4, 0.0),
+        // (there is a guardroom in most of what they are proudest of)
+        MEGA_PIT | MEGA_HULK => of(calling(Role::Soldier), (8, 8), 0.6, 0.0),
+        // and what gets one through a door with a fire behind it
+        FIRE_STATION => of(BRIGADE, (1, 3), 0.4, 0.0),
         GATEHOUSE => of(GATE, (2, 3), 0.7, 0.0),
         WATCHTOWER => of(GATE, (1, 2), 0.7, 0.05),
         ARENA => of(calling(Role::Gladiator), (3, 5), 0.8, 0.05),
@@ -85,6 +90,18 @@ fn rack(a: u16) -> Option<Rack> {
         RUIN => of(BRUNT, (0, 2), 1.0, 0.5),
         _ => None,
     }
+}
+/// What only one people builds passes for something that everybody knows (`arch::kin`), and its firm says only for what.
+/// In some of them there is a guardroom or a forge all the same, with racks on the walls: in a station that passes for a
+/// hall, and a minster for a cathedral. What hangs there.
+fn besides(a: u16) -> Option<Rack> {
+    use crate::civ::own::{grau, metro, ossu, yuki};
+    rack(match a {
+        metro::INTERCHANGE | grau::GIBBET_COURT => WATCH_HOUSE,
+        grau::BLACK_MINSTER => BARRACKS,
+        yuki::SEATED_GIANT | ossu::CARVED_CLIFF => SMITHY,
+        _ => return None,
+    })
 }
 /// Does the town keep its own weapons there?
 pub(super) fn is_armoury(a: u16) -> bool {
@@ -1361,12 +1378,30 @@ impl Society {
     /// in some other world. The old ones lie where their makers are gone from; the rest are on somebody's hip, or in a
     /// window, or were on the hip of somebody who did not come home.
     pub(super) fn spread_tales(&mut self) {
+        self.fill_the_racks();
         for k in 0..STORIES.len() as u16 {
             if self.tales.iter().any(|t| t.story == k) {
                 continue;
             }
             let at = self.settle_tale(k);
             self.tales.push(Tale { story: k, at });
+        }
+    }
+    /// Racks that nothing has been laid out for, because of what the house passes for, do not stay bare: not on the first
+    /// morning, and not in a world that was put away before anybody thought of it. (With dice of their own.)
+    fn fill_the_racks(&mut self) {
+        let land = self.land.clone();
+        for t in land.towns.iter() {
+            for (li, lot) in t.lots.iter().enumerate() {
+                let Some(r) = besides(lot.order.arch).filter(|_| !self.deserted(t.place)) else { continue };
+                let l = (t.place, li as u16);
+                let Some(f) = self.lots.get_mut(&l).filter(|f| f.had == 0) else { continue };
+                for _ in 0..r.due(lot.order.tier) {
+                    let s = next_in(self.seed, l, f, &r, t.culture, lot.order.tier);
+                    let _ = f.stock.add(s);
+                }
+                load_up(f);
+            }
         }
     }
     fn settle_tale(&mut self, k: u16) -> Lies {
@@ -1623,6 +1658,34 @@ mod tests {
     #[test]
     fn what_comes_down_out_of_the_hills() {
         over_the_hill(&mut world(5));
+    }
+
+    /// Where there is a rack on the wall something hangs on it, whoever has built the house since, and whatever it passes
+    /// for. (Whoever draws one with a rack in it says in `rack`, or in `besides`, what that is.)
+    #[test]
+    fn no_rack_is_bare() {
+        use crate::civ::plan::{build, Order};
+        use crate::world::props::p;
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let found = std::sync::Mutex::new((0, vec![]));
+        std::thread::scope(|s| for _ in 0..3 {
+            s.spawn(|| loop {
+                let a = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some(q) = ARCHES.get(a) else { break };
+                let Some(culture) = (0..9u8).find(|c| arch::builds(*c, a as u16)) else { continue };
+                let racks = [q.tier.0, q.tier.1].into_iter().map(|tier| build(&Order { arch: a as u16, culture, tier, seed: 91, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0 }).c.props.iter().filter(|q| q.kind == p::WEAPON_RACK).count()).max().unwrap_or(0);
+                if racks > 0 {
+                    let mut v = found.lock().expect("nobody has fallen over");
+                    v.0 += 1;
+                    if !rack(a as u16).or_else(|| besides(a as u16)).is_some_and(|r| r.due(q.tier.1) > 0) {
+                        v.1.push((q.name, racks));
+                    }
+                }
+            });
+        });
+        let (n, bare) = found.into_inner().expect("nobody has fallen over");
+        eprintln!("{n} kinds of house have racks in them");
+        assert!(n > 15 && bare.is_empty(), "nothing hangs there: {bare:?}");
     }
 
     /// Whoever is armed by trade has something, by a maker their people buy from, and no two on the same gate have the
