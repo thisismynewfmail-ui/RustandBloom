@@ -1399,5 +1399,9 @@ mod tests {
             let lean = c.px.iter().map(|p| p[0] as f32 - 128.0).sum::<f32>() / c.px.len() as f32;
             assert!(lean.abs() < 9.0, "{n} leans by {lean}");
         }
+        // whatever can be asked of a picture can be asked of all of them, with a name or without
+        for k in 0..a.len() as u16 {
+            let _ = (marks(k), shuffles(k), mean(k), out(k));
+        }
     }
 }

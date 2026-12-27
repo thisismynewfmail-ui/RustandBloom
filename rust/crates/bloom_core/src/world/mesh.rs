@@ -929,4 +929,20 @@ mod tests {
             assert!(q.info.iter().all(|i| (i[0] as usize | (i[1] as usize) << 8) < crate::world::tex::all().len()));
         }
     }
+
+    /// And every lamp there is, when it is out: grey, and nothing about it burns.
+    #[test]
+    fn a_lamp_that_is_out_meshes() {
+        let lamps: Vec<u16> = (0..COUNT as u16).filter(|i| lamp(*i)).collect();
+        assert!(lamps.len() > 10);
+        let of = |on: bool| build(&field(|x, y, z| {
+            if y != 4 || !(0..32).contains(&x) || !(0..32).contains(&z) || (x + z) % 2 == 1 {
+                return if y < 4 { DIRT } else { AIR };
+            }
+            lit(st(lamps[(z * 32 + x) as usize / 2 % lamps.len()], 0), on)
+        }), 0).unwrap();
+        let (day, night) = (of(true), of(false));
+        let layers = |m: &SectionMesh| { let mut v: Vec<u16> = [&m.solid, &m.cut, &m.blend].iter().flat_map(|q| q.info.iter().map(|i| i[0] as u16 | (i[1] as u16) << 8)).collect(); v.sort(); v.dedup(); v };
+        assert!(layers(&day) != layers(&night) && layers(&night).iter().any(|l| *l as usize >= super::super::tex::names().count()), "the grey twins are used");
+    }
 }
