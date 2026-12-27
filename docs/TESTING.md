@@ -73,6 +73,7 @@ without if the simulation is busy.
 tools/shot.sh out.png 1600x900 -- mode=strip set=despair      # a gesture, nine moments of it
 tools/shot.sh out.png 1600x900 -- mode=moods                  # faces
 tools/shot.sh out.png 1600x900 -- mode=dresses how=run        # skirts, or walk, sit, low, lively, stand
+tools/shot.sh out.png 1000x600 -- mode=blaze what=shock t=0.02,0.1,0.4 cols=3   # what weapons do, at several moments (`studio_blaze.gd`)
 tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 near=1 screen=meet
 ```
 

@@ -28,6 +28,7 @@ func _ready() -> void:
 		"dresses": _dresses()
 		"arms": Arms.fill(self, args)
 		"own": Arms.own(self, args)
+		"blaze": await preload("res://scripts/studio_blaze.gd").run(self, args)
 	for i in 6:
 		await get_tree().process_frame
 	if args.has("out"):

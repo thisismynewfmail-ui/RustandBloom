@@ -14,6 +14,7 @@
 | `ask.rs`, `mind.rs` | everything screens ask; the board, the handset, the language model's page |
 | `cast.rs`, `rig.rs` | people on screen |
 | `iron.rs`, `herd.rs`, `marks.rs` | chains; animals and machines; smoke and signs |
+| `blaze.rs` | what weapons throw about: every spark, spent case, puff of smoke and bolt of current, and the marks on walls, in pools of a fixed size. `godot/scripts/blaze_mixes.gd` says what each shot and blow is mixed from, `godot/scripts/blaze.gd` which of them and where |
 | `terrain.rs`, `sky.rs` | the land and what is over it |
 | `racks.rs` | the weapons that stand in racks, lie under glass, or in the black glass of a crater: those that are really there |
 | `art.rs`, `conv.rs`, `kept.rs` | pictures and sounds for scripts; conversions; shared materials |
@@ -76,6 +77,29 @@ that any two of them are further apart than two shots out of the same barrel. Sc
 Nothing of this is made while somebody waits for it. While a world is being made a thread makes what every fight is made of and what every
 weapon says when it goes off (`commotion`), a second or two of work and some 25 MB; the rest of a weapon is ordered when one like it is first seen (`kit`).
 Until it is there the nearest thing to it is played. A gun has two or three players and no more, however fast it goes.
+
+## What weapons do, made visible
+
+**Code:** `blaze.rs` (what moves and is drawn), `godot/scripts/blaze.gd` (what happens when), `godot/scripts/blaze_mixes.gd` (what it is mixed from),
+`godot/scripts/blaze_harm.gd` with `godot/shaders/harm.gdshader` (what the struck player sees).
+
+The simulation says `fired`, `loosed`, `landed`, `arced`, `burst`, `scar`, `strike`, `worked`; the script makes one or two **mixtures** of each. A mixture is
+a list of ingredients: so many sparks, chips, cases, puffs, flames or lights, how large, how fast, how wide, how long, in the weapon's colour, in
+one of their own or in that of the block. To add one, write it down in `ALL`, and throw it with `_toss(name, where, which way, hue, how hard)`; `_keep`
+goes on throwing it, from a point or from a part of somebody. Whatever is thrown bounces, drifts with the wind, is lit by the lamps where it is and goes
+back to its pool. The pools do not grow: in a crowd the oldest makes room, and however many shoot, it is a dozen draws and a millisecond or two.
+
+* A colour above one shines. Nothing here is soft or round: cubes, and flat plates with a picture on them of squares.
+* What hangs on somebody (flames, frost, arrows, current) follows their limbs: `Cast::limbs` and `Cast::bone`.
+* Bodies are tinted by `blaze::wash`, through `NpcRig::wash`: a flash for current, soot, frost, sour patches.
+* `Prefs.v["flicker"]` below one half stops everything that goes on and off quickly, on the screen and on bodies. Mind it when you add some.
+
+Look at each of them by itself, and at several moments of it; the same events are made up by hand in `godot/scripts/studio_blaze.gd`:
+
+```bash
+tools/shot.sh out.png 1000x600 -- mode=blaze what=shock t=0.02,0.1,0.4,1.2 cols=2 night=1   # prongs stick chain rain woe struck hits scars
+tools/shot.sh out.png 1000x600 -- mode=blaze what=own class=rifle maker=union t=0.01,0.05    # flashes powder cases fly beam rail blast fight screen
+```
 
 ## Do not
 

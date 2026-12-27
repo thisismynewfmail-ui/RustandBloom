@@ -7,6 +7,7 @@ use crate::rig::NpcRig;
 use crate::world::BloomWorld;
 use bloom_core::anim::clip::Act;
 use bloom_core::anim::expr::Signs;
+use bloom_core::anim::links::Round;
 use bloom_core::anim::{Drive, Stance};
 use bloom_core::body::build;
 use bloom_core::body::skeleton::B;
@@ -140,7 +141,7 @@ impl Play {
     /// lens than everything else (`person.gdshader`), so in the first person the hand is not
     /// quite where the bones are.
     pub fn fist(&self, cam: Transform3D, arms: Transform3D, right: bool, third: bool) -> Option<Vec3> {
-        let [near, _, full, _] = self.rigs.as_slice() else { return None };
+        let [near, _, full, ..] = self.rigs.as_slice() else { return None };
         if third {
             let g = full.bind().anim.as_ref()?.grip(right);
             return Some(conv::g3(full.get_transform() * conv::v3(Vec3::from(g.translation) / 32.0)));
@@ -148,6 +149,34 @@ impl Play {
         let g = near.bind().anim.as_ref()?.grip(right);
         let p = arms * conv::v3(Vec3::from(g.translation) / 32.0);
         Some(conv::g3(cam * Vector3::new(p.x * ARM_LENS, p.y * ARM_LENS, p.z)))
+    }
+    /// The solid parts of one's own body, where one sees them (`cast::rounds`): from outside all of it, and out of one's
+    /// own eyes the two arms in front of one, the rest being nothing at all.
+    pub fn rounds(&self, cam: Transform3D, arms: Transform3D, third: bool) -> Vec<Round> {
+        let [near, _, full, ..] = self.rigs.as_slice() else { return vec![] };
+        if third {
+            let t = full.get_transform();
+            return full.bind().anim.as_ref().map_or_else(Vec::new, |a| crate::cast::rounds(a, conv::g3(t.origin), t.basis.get_euler().y, self.vel));
+        }
+        let rig = near.bind();
+        let Some(a) = rig.anim.as_ref() else { return vec![] };
+        let seen = |p: Vec3| { let p = arms * conv::v3(p); conv::g3(cam * Vector3::new(p.x * ARM_LENS, p.y * ARM_LENS, p.z)) };
+        crate::cast::rounds(a, Vec3::ZERO, 0.0, Vec3::ZERO).into_iter().take(15).enumerate().map(|(i, r)| Round { a: seen(r.a), b: seen(r.b), r: if matches!(i, 7 | 8 | 11 | 12) { r.r * 1.3 } else { 0.0 }, vel: self.vel }).collect()
+    }
+    /// The weapon in one's own hands, from its own texels to the world, as nearly as the longer lens allows.
+    pub fn weapon_at(&self, cam: Transform3D, arms: Transform3D, third: bool) -> Option<(bloom_arms::Piece, glam::Affine3A)> {
+        let whole = |t: Transform3D| glam::Affine3A::from_cols(conv::g3(t.basis.col_a()).into(), conv::g3(t.basis.col_b()).into(), conv::g3(t.basis.col_c()).into(), conv::g3(t.origin).into());
+        let [near, full] = &self.arms;
+        if third {
+            return Some((full.piece()?, whole(self.rigs.get(2)?.get_transform()) * full.at));
+        }
+        let m = whole(arms) * near.at;
+        let p = m.translation;
+        Some((near.piece()?, whole(cam) * glam::Affine3A { translation: glam::Vec3A::new(p.x * ARM_LENS, p.y * ARM_LENS, p.z), ..m }))
+    }
+    /// What has been done to one and has not passed off yet.
+    pub fn woe(&self) -> bloom_core::anim::reel::Woe {
+        self.woe
     }
 }
 
@@ -1215,7 +1244,7 @@ impl BloomWorld {
             "item" => q.item.map_or(0, |s| s.0) as i64, "load" => armed.map_or(0, |g| g.load) as i64, "kick" => q.kick, "busy" => q.act.is_some() || q.trig.wield.busy(),
             "gun" => facts.as_ref().is_some_and(|f| f.piece.class.flies()), "arm" => armed.is_some(), "fed" => facts.as_ref().is_some_and(|f| f.load > 0), "raised" => raised,
             "ammo" => facts.as_ref().map_or(0, |f| feed(f.piece.class)) as i64, "loading" => armed.is_some_and(|g| matches!(g.what, bloom_core::anim::wield::Do::Load | bloom_core::anim::wield::Do::Clear)),
-            "charge" => armed.map_or(0.0, |g| g.charge), "heat" => armed.map_or(0.0, |g| g.heat), "jammed" => q.trig.wield.jammed, "gait" => q.gait,
+            "charge" => armed.map_or(0.0, |g| g.charge), "heat" => armed.map_or(0.0, |g| g.heat), "jammed" => q.trig.wield.jammed, "gait" => q.gait, "woe" => Vector4::new(q.woe.alight, q.woe.chill, q.woe.acid, q.woe.ring),
         };
 
         // ---- the arms, in a space of their own below the eye
@@ -1269,6 +1298,7 @@ impl BloomWorld {
                 out.set("eye", a.shape.h / 32.0 * 0.925);
             }
             rig.light(light);
+            rig.wash(crate::blaze::wash(&q.woe, q.blow.as_ref()));
             rig.apply();
         }
         let (g, shown) = arms.bind().anim.as_ref().map_or((None, None), |a| (Some(a.grip(true)), a.weapon().cloned()));
@@ -1326,6 +1356,7 @@ impl BloomWorld {
                 frames = Some((a.frames.clone(), a.grip(true), a.weapon().cloned(), hung));
             }
             rig.light(if third { light } else { Vector4::new(0.55, 0.50, 0.46, 0.55) });
+            rig.wash(crate::blaze::wash(&q.woe, q.blow.as_ref()));
             rig.show(true);
         }
         let at = perch.as_ref().map_or_else(|| Transform3D::new(Basis::from_axis_angle(Vector3::UP, yaw), conv::v3(pos)), |p| p.node);
@@ -1340,6 +1371,7 @@ impl BloomWorld {
         if let Some((fr, g, shown, hung)) = frames {
             let mut rig = if rides { seated.bind_mut() } else { low.bind_mut() };
             rig.light(light);
+            rig.wash(crate::blaze::wash(&q.woe, q.blow.as_ref()));
             rig.mimic(&fr);
             drop(rig);
             out.set("head", at * conv::xf(&fr.0[B::Head.i()], 1.0 / 32.0));
@@ -1521,7 +1553,10 @@ impl BloomWorld {
                     Event::Burst { at, how, size } => vdict! { "kind" => "burst", "at" => conv::v3(at), "how" => how as i64, "size" => size },
                     Event::Scar { at, normal, on, how, size } => vdict! { "kind" => "scar", "at" => conv::v3(at), "normal" => conv::v3(normal), "on" => on as i64, "how" => how as i64, "size" => size },
                     Event::Strike { who, part, dir, force, how, at } => vdict! { "kind" => "strike", "who" => who as i64, "part" => part.name(), "dir" => conv::v3(dir), "force" => force, "how" => how as i64, "at" => conv::v3(at) },
-                    Event::Worked { by, cue, at } => vdict! { "kind" => "worked", "by" => by as i64, "cue" => cue as i64, "name" => cue.sound(), "at" => conv::v3(at), "action" => self.cast.as_ref().and_then(|c| c.weapon_of(by)).or(self.play.trig.wield.piece.filter(|_| by == PLAYER)).map_or(0, |p| p.action() as i64) },
+                    Event::Worked { by, cue, at } => {
+                        let p = self.cast.as_ref().and_then(|c| c.weapon_of(by)).or(self.play.trig.wield.piece.filter(|_| by == PLAYER));
+                        vdict! { "kind" => "worked", "by" => by as i64, "cue" => cue as i64, "name" => cue.sound(), "at" => conv::v3(at), "action" => p.map_or(0, |p| p.action() as i64), "weapon" => &p.map(|p| crate::arms::brief(&p)).unwrap_or_default() }
+                    }
                     Event::Carried { at } => { self.play.lifted = Some((at, 0.2)); return None }
                     Event::Thrown { at, vel } => {
                         // off one's feet, and wherever that leads

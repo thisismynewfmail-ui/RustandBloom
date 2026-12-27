@@ -93,9 +93,10 @@ func _picture(z: Rect2) -> void:
 	_row(z, 48, "Shadows reach", "shadows", 40.0, 260.0, "%d m", 5.0)
 	_row(z, 92, "People drawn", "folk", 30.0, 220.0, "%d", 5.0)
 	_row(z, 136, "Sharpness", "scale", 0.5, 1.5, "%.2f", 0.05)
-	_switch(z, 192, "vsync", "Wait for the screen")
-	_switch(z, 232, "fullscreen", "Whole screen")
-	para(z.position + Vector2(0, 290), "Near distance is the world in full; beyond it the land is drawn from memory all the way to the horizon. If the picture stutters, bring sharpness down first, then shadows.", z.size.x, 16, UI.DIM)
+	_row(z, 180, "Flashes and flicker", "flicker", 0.0, 1.0, "%.2f", 0.05)
+	_switch(z, 236, "vsync", "Wait for the screen")
+	_switch(z, 276, "fullscreen", "Whole screen")
+	para(z.position + Vector2(0, 334), "Near distance is the world in full; beyond it the land is drawn from memory all the way to the horizon. If the picture stutters, bring sharpness down first, then shadows.", z.size.x, 16, UI.DIM)
 
 
 func _sound(z: Rect2) -> void:

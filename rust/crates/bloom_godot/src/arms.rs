@@ -34,6 +34,7 @@ struct Cooked {
     paint: Canvas,
     lo: Vec3,
     hi: Vec3,
+    mag: Option<(Vec3, Vec3)>,
 }
 
 /// What it looks like, uploaded.
@@ -43,12 +44,15 @@ pub struct Look {
     pub mat: Gd<ShaderMaterial>,
     pub lo: Vec3,
     pub hi: Vec3,
+    /// the box round what is taken out to load it, if that is a thing of its own
+    pub mag: Option<(Vec3, Vec3)>,
 }
 
 fn cook(m: &Model) -> Cooked {
     let (lo, hi) = m.bounds();
+    let mag = m.parts.iter().find(|p| p.bone == Bone::Mag && !p.pos.is_empty()).map(|p| p.pos.iter().fold((Vec3::MAX, Vec3::MIN), |b, p| (b.0.min(*p), b.1.max(*p))));
     let far = lo.abs().max(hi.abs()).max_element().max(1.0);
-    let mut c = Cooked { pos: vec![], nrm: vec![], uv: vec![], col: vec![], bone: vec![], wgt: vec![], idx: vec![], paint: Canvas { w: m.w, h: m.h, px: m.px.clone() }, lo, hi };
+    let mut c = Cooked { pos: vec![], nrm: vec![], uv: vec![], col: vec![], bone: vec![], wgt: vec![], idx: vec![], paint: Canvas { w: m.w, h: m.h, px: m.px.clone() }, lo, hi, mag };
     for p in &m.parts {
         let base = c.pos.len() as i32;
         c.pos.extend(p.pos.iter().map(|v| conv::v3(*v * M)));
@@ -85,7 +89,7 @@ fn serve(c: Cooked) -> Look {
     let mut mat = base[0].duplicate_resource();
     mat.set_shader_parameter("atlas", &conv::texture(&c.paint, true).to_variant());
     mesh.surface_set_material(0, &mat);
-    Look { mesh, mat, lo: c.lo, hi: c.hi }
+    Look { mesh, mat, lo: c.lo, hi: c.hi, mag: c.mag }
 }
 
 struct Rack {
@@ -284,6 +288,11 @@ impl Arm {
         self.way = q * if s.piece.class.flies() { Vec3::NEG_Z } else { Vec3::Y };
         self.eject = self.at.transform_point3(f.at.eject.unwrap_or_default());
         self.prongs = f.at.prongs.iter().map(|p| p.map(|v| self.at.transform_point3(v))).collect();
+        if self.prongs.is_empty() && f.weapon.harm == bloom_arms::Harm::Shock && !s.piece.class.flies() {
+            // whoever made it has not said where it jumps: across the end of it, then
+            let tip = f.at.edge.map_or(Vec3::Y * bloom_arms::piece::long(s.piece.class), |e| e[1]);
+            self.prongs.push([-1.6, 1.6].map(|x| self.at.transform_point3(tip + Vec3::X * x)));
+        }
         let node = self.node.as_mut().expect("just hung there");
         node.set_transform(conv::xf(&body, 1.0));
         node.set_layer_mask(layer);
@@ -449,7 +458,7 @@ pub fn made(story: &str, maker: &str, class: &str, grade: u8, seed: u64) -> Opti
 pub fn brief(p: &Piece) -> VarDictionary {
     let f = p.facts();
     let hue = |h: u32| Color::from_rgba8((h >> 16) as u8, (h >> 8) as u8, h as u8, 255);
-    vdict! { "class" => p.class as i64, "maker" => p.maker as i64, "how" => f.harm as i64, "flies" => p.class.flies(), "hue" => hue(f.hue), "full" => f.load as i64, "noise" => f.noise, "base" => p.class.base().noise, "kick" => f.kick, "pellets" => f.pellets as i64, "load" => p.load as i64, "action" => f.action as i64 }
+    vdict! { "class" => p.class as i64, "maker" => p.maker as i64, "how" => f.harm as i64, "flies" => p.class.flies(), "hue" => hue(f.hue), "full" => f.load as i64, "noise" => f.noise, "base" => p.class.base().noise, "kick" => f.kick, "pellets" => f.pellets as i64, "load" => p.load as i64, "action" => f.action as i64, "reload" => f.reload }
 }
 
 /// A picture of one, from the side, `w` by `h`: for bags, shops and cards.

@@ -2,7 +2,7 @@ extends Node
 ## Every control that matters, pressed in order by somebody who knows what they are doing,
 ## and a look at whether it did what it should. (`soak.gd` is the other one: no idea at all.)
 ##   godot --headless --path godot -- play drill seed=5 culture=0
-## Only a part of it: `drill=map`, or several with commas (iron jar words things gardener glass wheels map). With `far`
+## Only a part of it: `drill=map`, or several with commas (iron jar words things gardener glass wheels map blaze). With `far`
 ## the map is tried for every capital there is, which takes a few minutes.
 ## Ends with "drilled: 0 failed", or says what did.
 
@@ -18,7 +18,7 @@ func _ready() -> void:
 	else:
 		await _wait(3.0)
 		var part := Array(String(game.args.get("drill", "")).split(",", false))
-		var all := {"iron": _iron, "jar": _jar, "words": _words, "things": _things, "gardener": _gardener, "glass": _glass, "wheels": _wheels, "map": _chart}
+		var all := {"iron": _iron, "jar": _jar, "words": _words, "things": _things, "gardener": _gardener, "glass": _glass, "wheels": _wheels, "map": _chart, "blaze": _blaze}
 		for k: String in all:
 			if k in part or not part.any(func(q): return all.has(q)):
 				await all[k].call()
@@ -177,6 +177,35 @@ func _chart() -> void:
 			_check("and whoever one led comes too (%.1f m)" % _gap(id), _gap(id) < 4.5)
 	game.shut_all()
 	await _wait(0.4)
+
+
+## Everything that weapons do to the air, to walls and to people, all of it at once and in front of one: whatever is
+## missing from it says so, and it may not cost much.
+func _blaze() -> void:
+	var w: BloomWorld = game.world
+	var b = game.fx.blaze
+	var air: BloomBlaze = b.air
+	var at: Vector3 = game.player.cam.global_position + game.player.look_dir() * Vector3(3, 0, 3)
+	var how: Dictionary = b.How
+	var ground := int(air.under(w, at).x)
+	for k in b.Mixes.ALL:
+		b._toss(k, at, Vector3.UP, Color.SKY_BLUE, 1.0, 0, ground)
+	await _wait(0.15)
+	var n: Dictionary = air.count()
+	_check("a hundred mixtures are thrown (%d grains, %d puffs, %d plates)" % [n["grains"], n["puffs"], n["plates"]], n["grains"] > 200 and n["puffs"] > 200)
+	var floor_at: Vector3 = w.settle(at)
+	for h in how.values():
+		b.take({"kind": "scar", "at": floor_at + Vector3((h % 5) * 0.8 - 1.6, 0, (h / 5) * 0.8), "normal": Vector3.UP, "on": ground, "how": h, "size": 0.7})
+		b.take({"kind": "strike", "who": 0, "part": "chest", "dir": Vector3.FORWARD, "force": 0.5, "how": h, "at": at})
+		b.take({"kind": "hurt", "part": "chest", "force": 0.3, "how": h})
+	await _wait(0.4)
+	_check("and leave their marks (%d pieces)" % air.count()["scars"], air.count()["scars"] > 10)
+	b.take({"kind": "burst", "at": at, "how": how["BLAST"], "size": 3.0})
+	b.air.leap(PackedVector3Array([at, at + Vector3(2, 0, 0), at + Vector3(2, 0, 2)]), 0, Color.SKY_BLUE, 1.0, 0.4)
+	await _wait(0.2)
+	_check("current goes from one to the next (%d bolts)" % air.count()["bolts"], air.count()["bolts"] > 0)
+	await _wait(1.5)
+	_check("and all of it is done in %.2f ms a frame" % air.count()["ms"], air.count()["ms"] < 4.0)
 
 
 ## What time it is, as soon as anybody will say.
