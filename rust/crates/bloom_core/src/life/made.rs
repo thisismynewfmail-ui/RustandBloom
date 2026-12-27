@@ -23,7 +23,7 @@ use super::trade::civic;
 use crate::anim::clip::Act;
 use crate::anim::Stance;
 use crate::body::shape::PX;
-use crate::body::wardrobe::{self, Garment, Pattern};
+use crate::body::wardrobe;
 use crate::civ::arch::{self, Cat, *};
 use crate::civ::history::Kind as Size;
 use crate::civ::land::Land;
@@ -463,11 +463,14 @@ pub fn clothe(p: &mut Person, of: u8, cold: f32, r: &mut Rng) {
         return;
     }
     let quality = (4.6 - 0.9 * p.class() as f32 + r.normal(0.0, 0.5)).round().clamp(1.0, 5.0) as u8;
-    let house = matches!(p.role, Role::Servant | Role::Waiter | Role::Caretaker | Role::None);
+    // (what goes with the work, for whoever comes out of the works in a gown; or whatever there was in the house: `duty`)
+    let coat = coated(p.role);
+    let gown = if coat { None } else { super::duty::uniform(p, quality, r) };
+    let off_duty = d.class() == Class::Nandroid && p.role == Role::Servant;
     let w = [0.1, 0.3, 0.5, 0.72, 0.9][p.class().min(4) as usize];
     let male = p.male || d.model().build.square;
     match d.class() {
-        _ if coated(p.role) => {
+        _ if coat => {
             let mut o = wardrobe::dress(male, true, &folk::style_tags(p, w, true, false), w, 0.35, cold * 0.3, r);
             o.items.retain(|g| !under(g) && !g.def().private());
             for g in folk::work_clothes(p, of, cold, r) {
@@ -475,15 +478,11 @@ pub fn clothe(p: &mut Person, of: u8, cold: f32, r: &mut Rng) {
             }
             p.wear = o;
         }
-        Class::Nandroid if house || r.chance(0.45) => {
-            let dress = match d.model().art { book::Art::Nan(a) => a.dress, _ => 0x24262C };
-            let g = Garment { seed: r.next_u64() as u32, ..Garment::named("maiddress", dress, 0xEDE8DC, Pattern::Solid, quality) };
-            p.wear.put(g);
-        }
+        _ if gown.is_some() => p.wear = gown.unwrap_or_default(),
         // (half of them go about as they came out of the crate, and nobody has ever thought anything of it)
         Class::Basic if !r.chance(0.55) => {}
         _ => {
-            let mut o = wardrobe::dress(male, true, &folk::style_tags(p, w, true, true), w, 0.35, cold * 0.3, r);
+            let mut o = wardrobe::dress(male, true, &folk::style_tags(p, w, true, !off_duty), w, 0.35, cold * 0.3, r);
             o.items.retain(|g| !under(g) && !g.def().private());
             if d.class() == Class::Basic {
                 // an apron, a cap, a waistcoat; hardly ever the whole of it
@@ -506,7 +505,7 @@ fn under(g: &Garment) -> bool {
 // ---------------------------------------------------------------------------------------- where they are
 
 /// What a place would have one for, if it could: the work, how many, and how much it would like to.
-fn calls_for(a: u16) -> &'static [(Role, u8, f32)] {
+pub(super) fn calls_for(a: u16) -> &'static [(Role, u8, f32)] {
     use Role::*;
     match arch::kin(a) {
         LIBRARY => &[(Librarian, 2, 6.0), (Scribe, 1, 1.0), (Caretaker, 1, 1.0)],
@@ -556,7 +555,7 @@ fn calls_for(a: u16) -> &'static [(Role, u8, f32)] {
 }
 
 /// How well each kind goes with a line of work, whatever model it is.
-fn suits(c: Class, role: Role) -> f32 {
+pub(super) fn suits(c: Class, role: Role) -> f32 {
     use Role::*;
     match c {
         Class::Basic => match role { Librarian | Scribe | Nurse | Teacher | Apothecary | Scientist => 0.5, Minstrel | Actor | Dancer => 0.15, _ => 1.0 },
@@ -582,6 +581,7 @@ struct Opening {
 /// Everybody who was made, wherever there are any to be seen: once in the life of a world. New ones go to the end of the
 /// books, and nobody who was there before is touched but for having got to know them.
 pub fn populate(land: &Land, all: &mut Vec<Person>, lots: &mut Lots, clock: &Clock, seed: u64) {
+    let first = all.len();
     let mut folk: BTreeMap<u16, Vec<Id>> = BTreeMap::new();
     for p in all.iter().skip(2).filter(|p| p.alive() && !p.made() && p.role != Role::Stock) {
         folk.entry(p.town).or_default().push(p.id);
@@ -593,6 +593,7 @@ pub fn populate(land: &Land, all: &mut Vec<Person>, lots: &mut Lots, clock: &Clo
         }
         settle(land, ti, here, all, lots, clock, seed);
     }
+    super::duty::discarded(land, all, first, clock, seed);
 }
 
 /// Those of one town.
@@ -938,7 +939,7 @@ impl Society {
     pub(super) fn socket_for(&self, id: Id) -> Option<Place> {
         let q = self.p(id);
         let far = |l: Place| { let e = self.entry(l); (e[0] - q.at[0]).hypot(e[2] - q.at[2]) };
-        let own = [q.post, q.home].into_iter().flatten().filter(|w| w.town == q.town).map(|w| (w.town, w.lot)).filter(|l| (l.1 as usize) < self.land.towns[l.0 as usize].lots.len() && self.land.stands(*l));
+        let own = [q.post, q.home].into_iter().flatten().filter(|w| w.town == q.town).map(|w| (w.town, w.lot)).filter(|l| (l.1 as usize) < self.land.towns[l.0 as usize].lots.len() && self.land.stands(*l) && self.has_current(*l));
         let theirs = self.towns[q.town as usize].uses.get(Goal::Charge as usize).into_iter().flatten().map(|l| (q.town, *l));
         own.min_by(|a, b| far(*a).total_cmp(&far(*b))).or_else(|| theirs.min_by(|a, b| far(*a).total_cmp(&far(*b))))
     }
@@ -983,6 +984,7 @@ impl Society {
         self.see_whose(id);
         let house = self.means(id);
         self.people[i].house = house;
+        let looked_after = self.looks_after(id);
         let mut r = self.rng.fork("oil");
         let year = self.clock.year_days() as f32;
         let role = self.p(id).role;
@@ -990,7 +992,7 @@ impl Society {
         let Some(d) = self.people[i].droid.as_deref_mut() else { return };
         if !d.on {
             // somebody plugs it in, if it is anybody's; and if it is not, somebody may yet
-            let odds = if d.price.is_some() || d.charge > 0.0 || d.berth != Berth::Free { 0.0 } else if d.owned() { 0.8 } else { 0.05 };
+            let odds = if d.price.is_some() || d.charge > 0.0 || d.berth != Berth::Free { 0.0 } else { looked_after };
             if r.chance(odds) {
                 let by = d.owner;
                 self.wake(id, by);
@@ -1001,7 +1003,8 @@ impl Society {
         let worked = d.away < 20.0;
         let grime = grime(role);
         for s in Seat::ALL {
-            let k = if worked { strain(role, s) } else { 0.15 };
+            // (what its work takes off it is taken off by the hour, whoever is looking: `Society::used_up`)
+            let k = if d.berth.fixed() { strain(role, s) } else { 0.15 };
             if let Some(l) = d.limb_mut(s) {
                 l.worn(55.0 * k / year, &mut r);
                 // (a sixteenth part at a time, and so not every day)
@@ -1457,7 +1460,7 @@ pub fn flesh(a: Act) -> bool {
 }
 /// Is there a lead to it, or a hole to put one in?
 pub fn has_socket(kind: u16) -> bool {
-    matches!(kind, p::CHARGER | p::VENDING | p::ATM | p::COMPUTER | p::TV | p::ROBOT_VACUUM | p::SCREEN_WALL)
+    matches!(kind, p::CHARGER | p::VENDING | p::ATM | p::COMPUTER | p::TV | p::ROBOT_VACUUM | p::SCREEN_WALL | p::CHARGING_POST | p::CELL_RACK)
 }
 
 impl Stage {

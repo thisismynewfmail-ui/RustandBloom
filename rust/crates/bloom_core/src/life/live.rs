@@ -99,11 +99,16 @@ pub enum Step {
     Borrow { from: Id },
     /// and give it, asked or not
     Lend { to: Id },
+    // ---- what somebody is for (`duty`)
+    /// run a lead to somebody who has stopped, and wait until they come on
+    Lead { who: Id },
+    /// a blow, for what is one's own and has to put up with it
+    Cuff { who: Id },
 }
 impl Step {
     /// Is it something nobody leaves off halfway, for a chat or because the hour has struck?
     pub fn firm(&self) -> bool {
-        matches!(self, Step::Usher { .. } | Step::Lamps { .. } | Step::Sign { .. } | Step::Key { .. } | Step::Rattle { .. } | Step::Sick | Step::Dress { .. } | Step::Borrow { .. } | Step::Lend { .. } | Step::Along { .. } | Step::Bear { .. })
+        matches!(self, Step::Usher { .. } | Step::Lamps { .. } | Step::Sign { .. } | Step::Key { .. } | Step::Rattle { .. } | Step::Sick | Step::Dress { .. } | Step::Borrow { .. } | Step::Lend { .. } | Step::Along { .. } | Step::Lead { .. } | Step::Cuff { .. } | Step::Bear { .. })
     }
 }
 
@@ -117,7 +122,7 @@ impl Pace {
 
 /// How the time is spent once there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stay { Bed, Bench, Serve, Seat, Mill, Field, Patrol, Pray, Dance, Watch, Study, Teach, Play, Hide, Build, Beg, Mourn, Still, /** by oneself */ Alone, /** with a guitar, for whoever stops */ Busk }
+pub enum Stay { Bed, Bench, Serve, Seat, Mill, Field, Patrol, Pray, Dance, Watch, Study, Teach, Play, Hide, Build, Beg, Mourn, Still, /** by oneself */ Alone, /** with a guitar, for whoever stops */ Busk, /** one small job after another (`chores`) */ Tend, /** with a lead in one's side */ Charge }
 
 /// Whatever has hold of someone's attention.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -365,6 +370,10 @@ pub struct Live {
     pub lie: Option<glam::Affine3A>,
     /// what there is to it, for whoever lies there like that: how heavy, how round, and where it is off to (`berth`)
     pub lay: Option<Box<super::berth::Lay>>,
+    /// the small job they have in hand, or had when somebody spoke to them (`chores`)
+    pub chore: Option<super::chores::Chore>,
+    /// and whatever else there is on the mind of somebody who has work to be at (`duty`)
+    pub tend: super::chores::Tend,
 }
 
 /// How someone is held.
@@ -474,6 +483,8 @@ impl Live {
             put: false,
             lie: None,
             lay: None,
+            chore: None,
+            tend: Default::default(),
         }
     }
     pub fn eye(&self) -> Vec3 {

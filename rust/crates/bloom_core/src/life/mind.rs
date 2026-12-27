@@ -299,7 +299,7 @@ pub fn weigh(p: &Person, ph: &Pheno, c: &Clock, m: &Moment, t: &Thought) -> Vec<
     let cell = p.droid.as_deref();
     let poor = if cell.is_some() { 0.0 } else { (1.0 - p.coins / 14.0).clamp(0.0, 1.0) };
     // and what it is there for pulls at whoever has a governor, the more the longer they have been away from it
-    let bound = cell.map_or(0.0, |d| d.compelled(q.consc, q.agree) * (0.3 + 0.35 * d.away).min(1.4));
+    let bound = cell.map_or(0.0, |d| d.pull(q.consc, q.agree));
     // what it does to them to go about in a body that is not all theirs, or not all there
     let bent = cell.map_or(Default::default(), |d| super::works::Bent::of(d, q));
     let ill = p.body.plight();
@@ -312,7 +312,8 @@ pub fn weigh(p: &Person, ph: &Pheno, c: &Clock, m: &Moment, t: &Thought) -> Vec<
             Goal::Refit if m.part <= 0.0 || minor => continue,
             // (whoever is sent, goes; and nobody gets up earlier than somebody who has been saving for it since the spring)
             Goal::Refit => (if cell.is_some() { 1.05 + 1.5 * m.part } else { 0.12 + 0.80 * m.part - if shift { 0.5 } else { 0.0 } - if (8.5..18.0).contains(&m.hour) { 0.0 } else { 0.9 } - ill }, "there is something to be seen to"),
-            Goal::Charge => match cell { Some(d) => (pang(d.charge) * 1.7 - 0.2, if d.charge < super::made::LOW { "the lamps are going yellow" } else { "the cell is running down" }), None => continue },
+            // (what it is for comes before what it runs on, as long as there is anything at all to run on)
+            Goal::Charge => match cell { Some(d) => (pang(d.charge) * 1.7 - 0.2 - if d.charge > super::made::LOW { 0.22 * d.compelled(q.consc, q.agree) } else { 0.0 }, if d.charge < super::made::LOW { "the lamps are going yellow" } else { "the cell is running down" }), None => continue },
             // what one has to have a body for, or a purse
             Goal::Sleep | Goal::Eat | Goal::Drink | Goal::Relieve | Goal::Wash | Goal::Drinkup | Goal::Court | Goal::Heal | Goal::Shop | Goal::Beg | Goal::Steal | Goal::Arm if cell.is_some() => continue,
             Goal::Forage if cell.is_some() && p.role != Role::Hunter => continue,

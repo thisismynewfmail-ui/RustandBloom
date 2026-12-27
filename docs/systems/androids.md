@@ -42,7 +42,8 @@ standing in the rain); company, fun, comfort, safety and purpose are its own, an
 something heavy, three weeks for a head by itself. `Goal::Charge` sends it to a socket when there is a fifth left. Whoever comes to the end of the cell stops where it is, and is dark until somebody plugs it
 in: its owner, most mornings; a passer-by, some year or other.
 
-What is on its mind besides is the work. `Droid::compelled` is how tightly the governor has it, and `mind::weigh` adds that to `Work` and `Guard`, more for every hour it has been away. It has no
+What is on its mind besides is the work. `Droid::compelled` is how tightly the governor has it, and `mind::weigh` adds that to `Work` and `Guard`, more for every hour it has been away (`Droid::pull`; what a day of it
+is made of, and what can come between, is in [androids at work](androids-at-work.md)). It has no
 day off (`Person::tireless`), keeps no feast, and stands behind the counter by day and by night; so a shop or a library that has one does not shut (`keep_hours` in `life/hours.rs`), and the people who
 work there go home at the hour they always did. One that is its own keeps the hours that people keep.
 

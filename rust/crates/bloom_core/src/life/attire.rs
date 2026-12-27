@@ -899,7 +899,7 @@ impl Stage {
         let (law, c) = (q.role.law(), q.culture);
         let proper = strict(c);
         let drunk = q.body.drunk;
-        let working = matches!(a.plan.front(), Some(Step::Stay(Stay::Serve | Stay::Bench)));
+        let working = matches!(a.plan.front(), Some(Step::Stay(Stay::Serve | Stay::Bench | Stay::Tend)));
         let near = (s.pos - a.pos).length();
         // ---- one of the watch knows who is of the watch, and who is not
         if w.posing {

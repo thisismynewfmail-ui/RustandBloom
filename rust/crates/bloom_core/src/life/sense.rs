@@ -193,6 +193,10 @@ impl Stage {
             self.gaze_over(a);
             self.soc.tell_town(a.id);
             self.aftermath(a, secs);
+            // ---- what they are for, and those who have stopped, and those who are theirs (`duty`)
+            self.itch(a, secs);
+            self.mind_the_dark(a);
+            self.has_it_about(a);
         }
     }
 
@@ -665,6 +669,7 @@ impl Stage {
             }
             Msg::Out { lot, now } => self.asked_out(&mut a, lot, now),
             Msg::Stung { from, how } => self.stung(&mut a, from, how),
+            Msg::Bid { from, row } => self.bidden(&mut a, from, row),
             Msg::Felt(f) => self.touched(&mut a, f),
             Msg::Look { at, who, pull } => a.focus = Focus { at, who, pull, until: self.time + 1.5 },
         }
@@ -1003,7 +1008,7 @@ impl Stage {
     pub fn stay(&mut self, a: &mut Live, k: Stay, dt: f32) -> Vec3 {
         let mut want = Vec3::ZERO;
         a.sub -= dt;
-        if matches!(k, Stay::Serve | Stay::Bench | Stay::Mill | Stay::Teach) {
+        if matches!(k, Stay::Serve | Stay::Bench | Stay::Mill | Stay::Teach | Stay::Tend) {
             self.last_orders(a);
         }
         match k {
@@ -1247,6 +1252,8 @@ impl Stage {
                 a.act = if a.heat.fear + self.soc.p(a.id).mood.fear > 0.6 { Act::Cower } else { Act::HugSelf };
             }
             Stay::Build => return self.build_on(a, dt),
+            Stay::Tend => return self.at_its_work(a, dt),
+            Stay::Charge => self.takes_current(a, dt),
             Stay::Busk => self.busk(a),
             Stay::Beg => {
                 a.stance = Stance::Floor;
@@ -1451,7 +1458,7 @@ pub fn labour_act(bench: Id16, role: Role, r: &mut crate::rng::Rng) -> Act {
 }
 type Id16 = crate::world::block::Id;
 
-fn tool_for(a: Act) -> u16 {
+pub(super) fn tool_for(a: Act) -> u16 {
     match a {
         Act::Hammer => HAMMER,
         Act::Saw => SAW,

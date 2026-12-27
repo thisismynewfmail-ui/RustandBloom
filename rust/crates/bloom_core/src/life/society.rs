@@ -279,6 +279,8 @@ pub struct Society {
     pub mores: Vec<crate::nn::Mlp>,
     /// what the android works and the yards have in hand, and who has made up their mind about a part (`works`)
     pub works: super::works::Works,
+    /// what everybody who was made has done since midnight (`duty`)
+    pub done: FxHashMap<Id, super::duty::Tally>,
 }
 
 /// What each kind of place is good for.
@@ -504,6 +506,7 @@ impl Society {
             ajar: Default::default(),
             mores: vec![],
             works: Default::default(),
+            done: FxHashMap::default(),
             land,
         }
     }
@@ -929,6 +932,12 @@ impl Society {
     pub fn arrange(&mut self, id: Id, g: Goal, why: &str) -> Option<Errand> {
         let now = self.clock.t;
         let hour = self.clock.hour();
+        if g == Goal::Work && self.people[id as usize].made() {
+            // the road, a shop, somebody's door (`duty`)
+            if let Some(e) = self.sent_out(id) {
+                return Some(e);
+            }
+        }
         let round = if g == Goal::Work { self.round(id) } else { None };
         // (a heap of other people's arms is as good as a wood, to somebody who knows what to look for)
         let heap = if g == Goal::Forage { self.heap_for(id) } else { None };
@@ -974,7 +983,9 @@ impl Society {
             Goal::Guard => {
                 // half the watch sits at the desk, half walks
                 let desk = q.post;
-                if let Some(w) = desk.filter(|_| crate::rng::hash01(id as u64, &[now as i64]) < 0.4) {
+                // (whoever was bought for one door stands at that one)
+                let door = q.made() && desk.is_some_and(|w| !trade::civic(self.arch((w.town, w.lot))));
+                if let Some(w) = desk.filter(|_| door || crate::rng::hash01(id as u64, &[now as i64]) < 0.4) {
                     place = Some(((w.town, w.lot), w.spot));
                 } else {
                     let l = self.beat(town)?;
@@ -1113,6 +1124,11 @@ impl Society {
                 let low = q.droid.as_ref().map_or(0.0, |d| 1.0 - d.charge);
                 span = (low / super::made::FILLS).clamp(0.3, hi);
                 place = self.socket_for(id).map(|l| (l, u16::MAX));
+            }
+            Goal::Chat if self.at_the_counter(id).is_some() => {
+                // somebody who has to be there, and has to be civil, and is
+                let (l, who) = self.at_the_counter(id)?;
+                (place, with) = (Some((l, u16::MAX)), who);
             }
             Goal::Beg => {
                 // wherever they have seen most people go by
@@ -1380,6 +1396,7 @@ impl Society {
     fn outcome(&mut self, id: Id, e: &Errand, hours: f32) {
         let i = id as usize;
         let town = self.people[i].town;
+        self.used_up(id, e, hours);
         // (whoever is in sight has done it with their own hands: `pastime`)
         if !self.live.contains(&id) {
             self.dabble(id, e, hours);
@@ -1592,6 +1609,9 @@ impl Society {
     }
 
     pub(super) fn toil(&mut self, id: Id, e: &Errand, hours: f32) {
+        if self.been_out(id, e, hours) {
+            return;
+        }
         let i = id as usize;
         let (role, town) = (self.people[i].role, self.people[i].town);
         let Some(l) = e.lot else { return };
@@ -1602,12 +1622,15 @@ impl Society {
         // (nobody pays for the use of what is theirs, and what they pay for somebody else's goes to whoever that is)
         let purse = self.purse_of(id, Some(l));
         let made = self.people[i].made();
-        let wage = if purse.is_none() { 0.0 } else { role.wage() * hours / 8.0 * (0.6 + 0.8 * skill) };
+        // (how much of it gets done is a matter of what there is to do it with)
+        let pace = self.people[i].droid.as_ref().map_or(1.0, |d| d.gets_done(role));
+        let wage = if purse.is_none() { 0.0 } else { role.wage() * hours / 8.0 * (0.6 + 0.8 * skill) * pace };
         let brisk = self.lots.get(&l).map(|f| f.trade).map_or(0.0, |a| self.passing(a, hours));
         // (where somebody in the terminal has it all added up already, less of the day goes on adding up)
         let reckoned = self.reckoned(l);
+        self.shift(id, Some(l), hours);
         if let Some(f) = self.lots.get_mut(&l) {
-            labour(role, bench, skill, hours * reckoned, season, f, &mut self.towns[town as usize].market, &mut self.rng);
+            labour(role, bench, skill, hours * pace * reckoned, season, f, &mut self.towns[town as usize].market, &mut self.rng);
             if super::armoury::makes_arms(bench) {
                 super::armoury::sign(self.seed, l, f, self.people[i].culture, skill);
             }
@@ -1780,7 +1803,8 @@ impl Society {
         if by != 0 {
             let fee = 6.0f32.min(self.people[i].coins);
             self.people[i].coins -= fee;
-            self.people[by as usize].coins += fee;
+            // (whoever is somebody's has done it for them)
+            if self.p(by).made() { self.paid_for(by, fee) } else { self.people[by as usize].coins += fee }
             let town = self.people[i].town;
             self.deed(Deed::Healed, by, id, town, None, String::new());
             self.people[by as usize].practise(Skill::Medicine, 1.0);
@@ -2294,6 +2318,7 @@ impl Society {
             }
             self.heads_by_night(ti);
             self.vacancies(ti);
+            self.who_works_here(ti);
             self.see_to_arms(ti);
             // (in a city that nobody has found nobody sets out to find anything, and nothing is built: it is all there)
             let kept = self.land.history.places[ti].kept();
@@ -2340,6 +2365,7 @@ impl Society {
         if self.people[i].made() {
             self.other_dice(id);
             self.night_of(id);
+            self.day_with(id);
             self.other_dice(id);
             return;
         }
