@@ -1151,7 +1151,7 @@ pub fn leaning(b: &mut Bench, s: &mut Seat, k: &Spec) {
     drops(b, k, |b| b.both(|b| {
         b.turned([cx, up, 0.0], [0.0, 0.0, -45.0], |b| {
             let (y, z) = (up - 0.28, s.nose - up * 0.3);
-            beam(b, [cx - 0.24, y], [3.76, 2.6], z - 0.01, z - 1.03, l.metal).drawn(k, &l, F::Front, &["0000", "0000", "0000"]).drawn(k, &l, F::Top, &["1", "1", "1", "0"]).drawn(k, &l, F::R, &["7", "0", "0"]).drawn(k, &l, F::L, &["1", "1", "0"]);
+            beam(b, [cx - 0.24, y], [3.85, 2.655], z - 0.01, z - 1.03, l.metal).drawn(k, &l, F::Front, &["0000", "0000", "0000"]).drawn(k, &l, F::Top, &["1", "1", "1", "0"]).drawn(k, &l, F::R, &["7", "0", "0"]).drawn(k, &l, F::L, &["1", "1", "0"]);
             beam(b, [cx - 0.12, y], [4.0, 2.56], z - 0.9, z - 1.56, l.metal).drawn(k, &l, F::Top, &["2", "2", "7", "0"]).drawn(k, &l, F::R, &["7", "7", "7"]).drawn(k, &l, F::L, &["1", "1", "0"]);
             beam(b, [cx - 0.12, y], [4.0, 2.56], z - 1.56, end - up * 0.3, l.metal)
                 .drawn(k, &l, F::Top, &["723444433334443383211", "028334448834443383711", "017823338228228822200", "000001282711122222200"])
@@ -1273,7 +1273,8 @@ pub fn twist(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = Look { trim: gilt(b, k), ..b.look };
     let end = s.nose - k.long.max(6.0);
     let side = stout(k) * 0.95;
-    let steel = Mat { weave: crate::paint::Weave::Wrap, grain: 0.5, edge: 0.0, ..l.metal };
+    // (nobody draws on it as well: it is a drawing already. And whoever has it painted has it painted smooth)
+    let steel = if l.skin[0].is_none() { Mat { weave: crate::paint::Weave::Wrap, grain: 0.5, edge: 0.0, role: crate::paint::Role::Own, ..l.metal } } else { l.metal };
     drops(b, k, |b| {
         b.bar([0.0, 0.0], side, s.nose, end, steel);
         hole(b, [0.0, 0.0], side * 0.54, end);
@@ -3364,7 +3365,7 @@ pub fn enamel_flowers(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// Somebody's card, tucked in behind the lock. It says when, and where.
 pub fn visiting_card(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let [x, y, z] = bare(s, 0.12);
-    b.on(Bone::Charm, |b| b.turned([x, y, z], [-18.0, 0.0, 0.0], |b| { b.plate(x, y + 2.6, z + 1.6, &["4444", "4gg4", "3333"], crate::coats::verrier::MV_CHINA); }));
+    b.on(Bone::Charm, |b| b.turned([x, y, z], [-18.0, 0.0, 0.0], |b| { b.plate(x, y + 2.6, z + 1.6, &["eeee", "4444", "4224"], crate::coats::verrier::MV_CHINA); }));
     b.swings(Bone::Charm, [x, y - 0.4, z], X, 8.0);
     apart(b);
 }

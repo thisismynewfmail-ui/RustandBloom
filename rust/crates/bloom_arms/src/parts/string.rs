@@ -2487,7 +2487,7 @@ pub fn violin_butt(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let new = b.faces.len();
     let l = b.look;
     let [z, y, h] = s.tail;
-    chain(b, [1.0, 0.0, 0.0], &[stop([0.0, y, z - 0.4], 2.5, h - 0.1), stop([0.0, y - 1.2, z + 3.6], 2.3, 2.5), stop([0.0, y - 1.7, z + 7.0], 2.4, 3.4), stop([0.0, y - 1.2, z + 10.0], 2.6, 4.8)], l.wood, |i, c| if i == 2 { c.print(F::Sides, 1, 1, &["##.", ".#.", ".##"]); });
+    chain(b, [1.0, 0.0, 0.0], &[stop([0.0, y, z - 0.4], 2.5, h - 0.1), stop([0.0, y - 1.2, z + 3.6], 2.3, 2.5), stop([0.0, y - 1.7, z + 7.0], 2.4, 3.4), stop([0.0, y - 1.2, z + 10.0], 2.6, 4.8)], l.wood, |_, _| {});
     b.cube([0.0, y - 1.2, z + 10.2], [3.0, 5.2, 0.8], l.trim).print(F::Back, 1, 1, &["#", ".", "#"]);
     // the curl
     chain(b, [1.0, 0.0, 0.0], &[stop([0.0, y - 3.4, z + 10.0], 1.9, 1.5), stop([0.0, y - 5.0, z + 8.8], 1.8, 1.4), stop([0.0, y - 4.9, z + 7.0], 1.7, 1.3), stop([0.0, y - 3.8, z + 6.8], 1.6, 1.1)], l.trim, |_, _| {});
@@ -3315,7 +3315,7 @@ pub fn calling_card(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [x, y, z] = s.flank;
     let x = x + 0.4;
-    let name = if k.whim[2] > 0.5 { ["ddddddd", "d4g4g.d", "d44g44d", "ddddddd"] } else { ["ddddddd", "dgg.g4d", "d44gg.d", "dddddd."] };
+    let name = if k.whim[2] > 0.5 { ["ddddddd", "d42224d", "d44444d", "ddddddd"] } else { ["ddddddd", "d44444d", "d42224d", "dddddd."] };
     dangle(b, [x, y, z], |b| {
         b.plate(x, y + 0.2, z + 0.5, &["2", "3"], crate::coats::verrier::silk(&l));
         b.turned([x, y - 1.6, z], [-8.0, 0.0, 0.0], |b| { b.plate(x, y - 1.6, z + 3.5, &name, SNOW_LACQUER.weave(Weave::Plain)); });

@@ -23,7 +23,7 @@ mats! {
     /// polished until it has gone black by itself
     MV_JET "jet" [0x141518, 0x1D1E22, 0x26282E, 0x2F323A, 0x393D47, 0x424854], fall(0.55), grain(0.4), belly(1.6), edge(0.7), sheen(0.55);
     /// steel for going out in the rain with
-    MV_MOORLAND "moorland steel" [0x24261F, 0x32342B, 0x404238, 0x4F5046, 0x5F5F53, 0x6F6E62], fall(0.45), grain(0.8), belly(1.1), fleck((0x57503A, 0.14)), sheen(0.35);
+    MV_MOORLAND "moorland steel" [0x162214, 0x233020, 0x323F2C, 0x414E39, 0x515E47, 0x626E55], fall(0.5), grain(0.45), belly(1.3), edge(0.5), sheen(0.35);
     /// the sky, when the lamps have been lit
     MV_DUSK "dusk blue" [0x1B2140, 0x24335A, 0x2E4673, 0x3B5B89, 0x4E719C, 0x6789AC], fall(0.65), grain(0.4), belly(1.5), edge(0.5), sheen(0.55);
     MV_MIDNIGHT "midnight" [0x16172E, 0x202343, 0x29315A, 0x344070, 0x3F5183, 0x4A6297], fall(0.5), grain(0.35), belly(1.4), edge(0.5), sheen(0.45);
@@ -39,7 +39,7 @@ mats! {
     MV_CLARET "claret" [0x3E0617, 0x530D21, 0x6A1629, 0x802332, 0x94333B, 0xA94344], fall(0.55), grain(0.35), belly(1.4), edge(0.7), sheen(0.45);
     MV_PEACOCK "peacock" [0x00272F, 0x003941, 0x004D53, 0x006163, 0x1B7672, 0x318B81], fall(0.6), grain(0.35), belly(1.4), edge(0.6), sheen(0.5);
     /// green stone in bands, sawn thin
-    MV_MALACHITE "malachite" [0x003528, 0x024E3B, 0x15684D, 0x2F8262, 0x4D9C7A, 0x6AB792], fall(0.3), grain(0.3), belly(0.6), weave(Weave::Damask), sheen(0.5);
+    MV_MALACHITE "malachite" [0x003F2F, 0x03543F, 0x126B4F, 0x2A8261, 0x459874, 0x5EAE89], fall(0.3), grain(0.3), belly(0.6), weave(Weave::Damask), sheen(0.5);
     MV_TORTOISE "tortoiseshell" [0x65280D, 0x7D3814, 0x964919, 0xAD5D24, 0xC27434, 0xD58B44], fall(0.5), grain(0.5), belly(1.0), edge(0.4), sheen(0.6);
     MV_SHELL_BROWN "shell brown" [0x27140D, 0x351D14, 0x43271B, 0x513122, 0x603C2A, 0x6F4831], fall(0.5), grain(0.5), belly(1.0), sheen(0.5);
     MV_POWDER "powder pink" [0xA56F78, 0xB8838A, 0xCB989C, 0xDCAEAF, 0xEAC6C3, 0xF8DED9], fall(0.45), grain(0.4), belly(1.0), edge(0.5), sheen(0.4);
@@ -50,7 +50,7 @@ mats! {
     MV_BOTTLE "bottle green" [0x0F2418, 0x173423, 0x20452F, 0x2B573B, 0x3A6A4A, 0x4E7F5C], fall(0.55), grain(0.4), belly(1.3), edge(0.7), sheen(0.6);
     MV_SEVRES "porcelain blue" [0x0C2352, 0x13356A, 0x1A4784, 0x245B9C, 0x336FB0, 0x4284C5], fall(0.5), grain(0.35), belly(1.2), edge(0.6), sheen(0.55);
     MV_CHINA "porcelain white" [0xA3A6AC, 0xB5B8BB, 0xC7C9C9, 0xD8D9D6, 0xE7E7E1, 0xF6F5EF], fall(0.5), grain(0.4), belly(0.9), edge(0.6), sheen(0.55);
-    MV_ABSINTHE "absinthe" [0x3C5F43, 0x53774F, 0x6E9059, 0x8DA868, 0xACC17E, 0xCBDA96], fall(0.6), grain(0.4), belly(1.2), edge(0.5), sheen(0.55);
+    MV_ABSINTHE "absinthe" [0x426648, 0x577D52, 0x709359, 0x8BA865, 0xA7BE78, 0xC3D48D], fall(0.6), grain(0.4), belly(1.2), edge(0.5), sheen(0.55);
     MV_DUCK_EGG "duck-egg" [0x5A787B, 0x6C8C8E, 0x7EA0A1, 0x94B5B3, 0xADC9C5, 0xC7DDD8], fall(0.45), grain(0.4), belly(1.0), edge(0.4), sheen(0.35);
     MV_STRAW "straw" [0x83592E, 0x996D34, 0xAE823A, 0xC1994A, 0xD1B163, 0xE2C97D], fall(0.6), grain(0.6), belly(1.0), edge(0.4), sheen(0.6);
     MV_NACRE "nacre" [0x9092A1, 0xA9ABB6, 0xC4C1C9, 0xD8D2D2, 0xE8E2DB, 0xF7F3ED], fall(0.35), grain(0.8), clump(2.4), fleck((0xA8C8D0, 0.16)), sheen(0.75);
@@ -79,16 +79,19 @@ fn lozenges(k: &Skin, q: &Spot) -> Ink {
 }
 /// A line from one end to the other, on whatever is long enough for one to follow it with the eye; a short face is let alone.
 fn drawn_out(k: &Skin, q: &Spot) -> Ink {
-    if q.w < 8 || matches!(q.way, Facing::Top | Facing::Under) { skin::LEAVE } else if q.h < 3 { skin::one(q.v == 0) } else { skin::line(k, q) }
+    if q.w < 8 || matches!(q.way, Facing::Top | Facing::Under) { skin::LEAVE } else if q.h < 3 { skin::one(q.way == Facing::Upper && q.v == q.h - 1) } else { skin::line(k, q) }
 }
-/// A row of something along the middle of every face that has room for it, and on those that have not, what one can still see
-/// of it from across a room: beads.
+/// A row of something along the middle of every face, whole and as many as go on it. A drawing may come in several sizes, the
+/// largest first and an empty row between one and the next: each face gets the largest that it has room for.
 fn border(k: &Skin, q: &Spot) -> Ink {
-    if q.h > k.rows.len() as i32 || q.h > 3 || matches!(q.way, Facing::End | Facing::Under) {
-        return skin::frieze(k, q);
+    // (one of them by itself on a short face is not a row, it is a stain)
+    if q.w < 9 {
+        return skin::LEAVE;
     }
-    let n = q.u - (q.w % 3 + 1) / 2;
-    if q.w < 6 || q.v != 0 || n < 0 || n >= q.w - q.w % 3 { skin::LEAVE } else { skin::one(n % 3 == 1) }
+    match k.rows.split(|r| r.is_empty()).find(|r| (r.len() as i32) < q.h) {
+        Some(r) => skin::frieze(&Skin { rows: r, ..*k }, q),
+        None => skin::LEAVE,
+    }
 }
 /// A tendril that winds along a face, once in every `gap` squares, and a leaf in each of its bends.
 fn vine(k: &Skin, q: &Spot) -> Ink {
@@ -111,24 +114,24 @@ fn sash(k: &Skin, q: &Spot) -> Ink {
     if x < 0 || x >= k.size as i32 { skin::LEAVE } else if x == 0 || x == k.size as i32 - 1 { skin::TWO } else { skin::ONE }
 }
 
-const LILIES: &[&str] = &["..1..", "1.1.1", "11111", "..2..", ".111."];
-const KEYS: &[&str] = &["111.", "1.1.", "1.11"];
-const LAUREL: &[&str] = &["1...", ".12.", "...1"];
-const DIAMONDS: &[&str] = &[".1.", "121", ".1."];
-const BEES: &[&str] = &["11.11", ".121.", "..2..", "..1.."];
-const SWAGS: &[&str] = &["2....", "11..1", ".111."];
-const ROSES: &[&str] = &[".11.", "1221", "1221", ".11."];
+const LILIES: &[&str] = &["..1..", "1.1.1", "11111", "..2..", ".111.", "", "1.1", "111", ".2.", "", ".1."];
+const KEYS: &[&str] = &["111.", "1.1.", "1.11", "", "11.."];
+const LAUREL: &[&str] = &[".1.1", "1111", "1.1.", "", "1.1.", "1111", "", "1.1."];
+const DIAMONDS: &[&str] = &[".1.", "121", ".1.", "", ".2."];
+const BEES: &[&str] = &["11.11", ".121.", "..2..", "..1..", "", "1.1", "121"];
+const SWAGS: &[&str] = &["2....", "11..1", ".111.", "", "2....", ".111.", "", "2...."];
+const ROSES: &[&str] = &[".11.", "1221", "1221", ".11.", "", ".1.", "121", ".1."];
 const STARS: &[&str] = &[".1.", "121", ".1.", "...", ".1.", "...", "...", "...", "..1"];
 const EYES: &[&str] = &[".11.", "1221", ".11."];
 /// A tree, a sheep, somebody's folly, a swallow, a boat.
 const TOILE: &[&str] = &[
-    ".111.", "11111", ".111.", "..1..", ".121.", //
-    ".....", "111..", "11111", ".1.1.", "22222", //
-    "..1..", ".111.", ".1.1.", ".1.1.", "11111", //
-    "1...1", ".1.1.", "..1..", ".....", ".22..", //
-    "..1..", "..11.", "..111", "11111", "2.2.2", //
+    ".111.", "11111", "..2..", ".222.", //
+    "111..", "11111", ".111.", ".2.2.", //
+    "..1..", ".111.", ".1.1.", "11111", //
+    "1...1", ".1.1.", "..1..", ".....", //
+    "..11.", "..111", "22222", ".222.", //
 ];
-const SPRIGS: &[&str] = &["1..1..", ".11.2.", "1..1.."];
+const SPRIGS: &[&str] = &["1..1..", ".11.2.", "1..1..", "", "11..1.."];
 
 pub const COAT: Coat = Coat {
     book: &[
@@ -184,11 +187,11 @@ const MONOGRAM: &[&str] = &[
     "..ddddddd..",
 ];
 const SWAN: &[&str] = &[
-    ".VV......",
-    "eV.......",
-    ".V..VVV..",
-    ".VVVVVVV.",
-    "..UUUUU..",
+    ".ff......",
+    "wf.......",
+    ".f..fff..",
+    ".fffffff.",
+    "..ddddd..",
 ];
 const MASK: &[&str] = &[
     "ee...ee",
@@ -235,7 +238,7 @@ pub fn court_black(_: &mut Dice) -> Look {
 }
 /// No gold on it at all. He has asked for that.
 pub fn for_the_gamekeeper(d: &mut Dice) -> Look {
-    Look { metal: MV_MOORLAND.toned(d.range(0.95, 1.1), 1.0), dark: MV_JET.toned(0.9, 0.5), trim: MV_DOVE.toned(d.range(0.95, 1.05), 0.6), wood: MV_PEAR.toned(d.range(0.86, 1.0), 0.95), wrap: LEATHER, blade: EDGE, accent: MV_TWEED, glow: LAMP, ..BARE }
+    Look { metal: MV_MOORLAND.toned(d.range(0.95, 1.1), 1.0), dark: MV_JET.toned(0.9, 0.5), trim: MV_SILVER_LEAF.toned(d.range(0.82, 0.9), 0.6), wood: MV_PEAR.toned(d.range(0.86, 1.0), 0.95), wrap: LEATHER, blade: EDGE, accent: MV_TWEED, glow: LAMP, ..BARE }
 }
 pub fn plum_and_straw(d: &mut Dice) -> Look {
     Look { metal: MV_PLUM.turned(d.range(-8.0, 8.0)), dark: MV_JET, trim: MV_SILVER_LEAF, wood: MV_STRAW.toned(d.range(0.94, 1.04), 1.0).weave(Weave::Grain).belly(0.7).sheen(0.2), wrap: MV_PLUM.toned(0.85, 0.9).weave(Weave::Check).sheen(0.05), blade: MV_SILVER_LEAF, accent: MV_IVORY, glow: LAMP, ..BARE }
@@ -279,11 +282,12 @@ pub fn tortoiseshell(d: &mut Dice) -> Look {
     let edged = Skin::new(skin::corners, MV_GOLD_LEAF, MV_GOLD_LEAF).size(3.0).over(METAL);
     Look { metal: MV_TORTOISE.turned(d.range(-6.0, 6.0)), dark: MV_SHELL_BROWN.toned(0.8, 0.8), trim: MV_GOLD_LEAF, wood: EBONY, wrap: EBONY.weave(Weave::Check), blade: MV_SILVER_LEAF, accent: MV_IVORY, glow: LAMP, skin: [shell, edged], ..BARE }
 }
-/// White, with the country drawn on it in blue by somebody who had never been there.
-pub fn a_scene_in_blue(_: &mut Dice) -> Look {
-    let scene = Skin::new(skin::script, MV_SEVRES, MV_SEVRES.toned(1.3, 0.8)).rows(TOILE).size(5.0).gap(2.0).over(METAL | WRAP);
-    let sprigs = Skin::new(skin::frieze, MV_SEVRES, MV_SEVRES.toned(1.3, 0.8)).rows(SPRIGS).gap(1.0).over(METAL).only(skin::slot(Slot::Barrel) | skin::slot(Slot::Muzzle) | skin::slot(Slot::Under));
-    Look { metal: MV_CHINA, dark: MV_MIDNIGHT, trim: MV_GOLD_LEAF, wood: MV_SEVRES, wrap: MV_CHINA, blade: MV_SILVER_LEAF, accent: MV_SEVRES.toned(1.2, 1.0), glow: LAMP, skin: [scene, sprigs], ..BARE }
+/// The country, drawn in blue on white by somebody who had never been there, and the sky all in one piece in front of it.
+pub fn a_scene_in_blue(d: &mut Dice) -> Look {
+    let blue = MV_SEVRES.turned(d.range(-10.0, 6.0));
+    let scene = Skin::new(skin::script, blue, blue.toned(1.4, 0.75)).rows(TOILE).size(4.0).gap(1.0).over(WOOD);
+    let sprigs = Skin::new(border, MV_CHINA, MV_CHINA).rows(SPRIGS).gap(1.0).over(METAL);
+    Look { metal: blue, dark: MV_MIDNIGHT.toned(0.85, 0.9), trim: MV_GOLD_LEAF, wood: MV_CHINA, wrap: blue.toned(0.9, 0.9).weave(Weave::Check), blade: MV_SILVER_LEAF, accent: MV_CHINA, glow: LAMP, skin: [scene, sprigs], ..BARE }
 }
 /// A bottle, and what was in it.
 pub fn the_last_of_the_champagne(d: &mut Dice) -> Look {
@@ -312,7 +316,7 @@ pub fn first_night(d: &mut Dice) -> Look {
     Look { metal: MV_CLARET.turned(d.range(-6.0, 8.0)).toned(d.range(1.0, 1.12), 1.05), dark: MV_JET, trim: MV_GOLD_LEAF, wood: MV_CABINET.toned(0.82, 0.9), wrap: MV_VELVET.toned(0.8, 1.0).weave(Weave::Hide), blade: MV_SILVER_LEAF, accent: MV_IVORY, glow: LAMP, skin: [swags, Skin::none()], ..BARE }
 }
 pub fn midnight_with_stars(d: &mut Dice) -> Look {
-    let stars = Skin::new(skin::strewn, MV_GOLD_LEAF, MV_CHINA).rows(STARS).size(3.0).gap(4.0).at(0.8).over(METAL);
+    let stars = Skin::new(skin::strewn, MV_GOLD_LEAF, MV_CHINA).rows(STARS).size(3.0).gap(4.0).at(0.8).over(METAL | WOOD);
     Look { metal: MV_MIDNIGHT.turned(d.range(-8.0, 8.0)), dark: MV_JET.toned(0.9, 0.8), trim: MV_GOLD_LEAF, wood: EBONY, wrap: MV_MIDNIGHT.toned(0.8, 0.9).weave(Weave::Check).sheen(0.05), blade: MV_SILVER_LEAF, accent: MV_SILVER_LEAF, glow: LAMP, skin: [stars, Skin::none()], ..BARE }
 }
 pub fn ivory_and_rose(d: &mut Dice) -> Look {
