@@ -156,6 +156,22 @@ impl Kit<'_> {
     }
 
     // ---------------------------------------------------------------- solids
+    /// Polished metal shows what is round it: sky on whatever looks up, the ground on whatever looks down. Which of the two
+    /// a face of it shows is settled here, for everything added since `from`.
+    pub fn polish(&mut self, from: usize) {
+        let at = self.dab(Dab::Joint);
+        for f in self.b.v[from..].chunks_exact_mut(4) {
+            if f.iter().any(|v| v.uv.x < at.x - 0.6 || v.uv.x > at.x + 7.4 || v.uv.y < at.y - 0.6 || v.uv.y > at.y + 7.4) {
+                continue;
+            }
+            let n = (f[2].p - f[0].p).cross(f[3].p - f[1].p).normalize_or(Vec3::Y);
+            let row = (0.5 - 0.5 * n.y) * 7.0;
+            let mid = (f[0].uv.y + f[1].uv.y + f[2].uv.y + f[3].uv.y) * 0.25;
+            for v in f {
+                v.uv.y = (at.y + row + (v.uv.y - mid).clamp(-1.0, 1.0) * 0.30).clamp(at.y - 0.4, at.y + 7.3);
+            }
+        }
+    }
     /// A ball, or an egg: `r` its half widths.
     pub fn ball(&mut self, c: Vec3, r: Vec3, d: Dab, w: W) {
         self.dome(c, r, Quat::IDENTITY, -1.0, 1.0, 5, 8, d, w);
@@ -277,6 +293,55 @@ impl Kit<'_> {
         }
         self.fan(&rows[0], true, d, w);
         self.fan(&rows[3], false, d, w);
+    }
+    /// Any solid that can be drawn as one eight-sided slice after another. Each of them, from the top down: how high it lies,
+    /// its half width, its half depth, and how far its middle is out of line. `ch` is what is cut off the corners, as a
+    /// share of the smaller half.
+    pub fn hull(&mut self, c: Vec3, rot: Quat, p: &[[f32; 5]], ch: f32, d: Dab, w: &dyn Fn(Vec3) -> W) {
+        let ring = |q: &[f32; 5]| -> [Vec3; 8] {
+            let [y, hx, hz, x, z] = *q;
+            let b = hx.min(hz) * ch;
+            [(hx - b, -hz), (hx, -hz + b), (hx, hz - b), (hx - b, hz), (-hx + b, hz), (-hx, hz - b), (-hx, -hz + b), (-hx + b, -hz)].map(|(px, pz)| c + rot * Vec3::new(x + px, y, z + pz))
+        };
+        let uv = self.dab(d);
+        // (the picture runs down it and up again, so that no slice shows where it was joined)
+        let fold = |v: f32| { let t = v.rem_euclid(13.6); if t > 6.8 { 13.6 - t } else { t } };
+        let mut gone = 0.0;
+        for i in 0..p.len() - 1 {
+            let (a, b) = (ring(&p[i]), ring(&p[i + 1]));
+            let step = (p[i][0] - p[i + 1][0]).abs().max(0.2);
+            for j in 0..8 {
+                let e = (j + 1) % 8;
+                let u = |j: usize| [0.5f32, 6.5, 0.5, 6.5, 0.5, 6.5, 0.5, 6.5][j % 8];
+                let m = |p: Vec3, j: usize, v: f32| V { p, uv: uv + Vec2::new(u(j), fold(v)), w: w(p), c: WHITE };
+                self.b.quad(m(a[j], j, gone), m(a[e], e, gone), m(b[e], e, gone + step), m(b[j], j, gone + step));
+            }
+            gone += step;
+        }
+        let (a, z) = (ring(&p[0]), ring(&p[p.len() - 1]));
+        self.fan(&a, true, d, w(a[0]));
+        self.fan(&z, false, d, w(z[0]));
+    }
+    /// An eight-sided plate that lies against something and looks along `out`: so high, so wide, so thick, its rim broken.
+    #[allow(clippy::too_many_arguments)]
+    pub fn boss(&mut self, c: Vec3, out: Vec3, high: f32, wide: f32, thick: f32, rim: f32, d: Dab, w: W) {
+        let o = out.normalize_or(Vec3::X);
+        let up = if o.y.abs() > 0.9 { Vec3::Z } else { Vec3::Y };
+        let side = up.cross(o).normalize_or(Vec3::Z);
+        let rot = Quat::from_mat3(&Mat3::from_cols(side.cross(o).normalize_or(Vec3::Y) * -1.0, o, side * -1.0));
+        let rot = if (rot * Vec3::Y - o).length() < 0.01 { rot } else { along(o) };
+        let (h, t) = (high * 0.5, thick * 0.5);
+        self.hull(c, rot, &[[t, h - rim, wide * 0.5 - rim, 0.0, 0.0], [t - rim.min(thick * 0.6), h, wide * 0.5, 0.0, 0.0], [-t, h, wide * 0.5, 0.0, 0.0]], 0.5, d, &|_| w);
+    }
+    /// A band that follows a cross-section all the way round it, standing `t` off it: a gasket, a belt, a line of colour.
+    pub fn band(&mut self, q: &Sec, t: f32, high: f32, d: Dab, w: W) {
+        let uv = self.dab(d);
+        let ring = [q.y + high * 0.5, q.y - high * 0.5].map(|y| Sec { y, ..*q }.ring(t));
+        for i in 0..12 {
+            let j = (i + 1) % 12;
+            let m = |p: Vec3, a: f32, b: f32| V { p, uv: uv + Vec2::new(a, b), w, c: WHITE };
+            self.b.quad(m(ring[0][i], 0.5, 2.0), m(ring[1][i], 0.5, 2.0 + high.min(4.0)), m(ring[1][j], 6.0, 2.0 + high.min(4.0)), m(ring[0][j], 6.0, 2.0));
+        }
     }
     /// A hose or a cable along some points, bending as it goes.
     pub fn hose(&mut self, p: &[Vec3], r: f32, d: Dab, w: &dyn Fn(f32) -> W) {
@@ -439,6 +504,11 @@ impl Kit<'_> {
     pub fn round(q: Sec, k: f32) -> Sec {
         let m = q.hw.min((q.hf + q.hb) * 0.5);
         Sec { ch: q.ch + (m * 0.52 - q.ch).max(0.0) * k, bu: m * 0.06 * k, ..q }
+    }
+    /// Twelve sides of an egg: what a doll's limbs and body are turned to.
+    pub fn egg(q: Sec) -> Sec {
+        let m = q.hw.min((q.hf + q.hb) * 0.5);
+        Sec { hw: q.hw * 0.965, hf: q.hf * 0.93, hb: q.hb * 0.93, ch: m * 0.50, bu: m * 0.085, ..q }
     }
     /// A rectangle of the living face, from corner to corner of whatever it is on, seen from the front: upper left (their
     /// right), upper right, lower right, lower left. `u` and `v` say which part of the picture lies on it, 0..1.

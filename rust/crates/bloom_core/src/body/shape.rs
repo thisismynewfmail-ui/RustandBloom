@@ -150,6 +150,8 @@ pub struct Shape {
     pub head_w: f32,
     pub head_d: f32,
     pub shoulder_x: f32,
+    /// how far under the top of the torso an arm is hung, in thicknesses
+    pub yoke: f32,
     pub hip_x: f32,
     pub elbow: f32,
     pub wrist: f32,
@@ -400,6 +402,7 @@ impl Shape {
             head_w: head_h * (1.0 + 0.012 * p.face.clamp(-2.0, 2.0) * -1.0) + fat(0.8),
             head_d: head_h * 1.0,
             shoulder_x,
+            yoke: 1.3,
             hip_x: x0,
             elbow,
             wrist,
@@ -418,13 +421,13 @@ impl Shape {
     }
 
     pub fn shoulder_y(&self) -> f32 {
-        self.shoulder - 1.3 * self.s
+        self.shoulder - self.yoke * self.s
     }
 
     pub fn arm_at(&self, side: f32) -> ArmAt {
         match &self.odd {
             Some(o) => o.arm[hand(side)].0,
-            None => ArmAt { s: self.s, x: self.shoulder_x, top: self.shoulder - 0.15 * self.s, joint: self.shoulder_y(), elbow: self.elbow, wrist: self.wrist, hand_len: self.hand_len },
+            None => ArmAt { s: self.s, x: self.shoulder_x, top: self.shoulder_y() + 1.15 * self.s, joint: self.shoulder_y(), elbow: self.elbow, wrist: self.wrist, hand_len: self.hand_len },
         }
     }
     pub fn leg_at(&self, side: f32) -> LegAt {
@@ -455,9 +458,9 @@ impl Shape {
             let q = a.arm_at(side(i));
             let (curves, wide) = match &a.odd { Some(o) => (o.arm[i].1.clone(), o.arm[i].1[0].at(1.5)), None => (a.arm.clone(), a.arm[0].at(1.5)) };
             // it hangs off this torso, not the one it was made for
-            let joint = s.shoulder - 1.3 * torso.s;
+            let joint = s.shoulder - torso.yoke * torso.s;
             let d = joint - q.joint;
-            (ArmAt { x: torso.torso[0].at(1.6) + wide - 0.25 * q.s.min(torso.s), top: q.top + d, joint, elbow: q.elbow + d, wrist: q.wrist + d, ..q }, curves)
+            (ArmAt { x: torso.shoulder_x - torso.arm[0].at(1.5) + wide, top: q.top + d, joint, elbow: q.elbow + d, wrist: q.wrist + d, ..q }, curves)
         });
         let leg = [0, 1].map(|i| {
             let l = legs[i].or(legs[1 - i]).unwrap_or(torso);
@@ -497,6 +500,20 @@ impl Shape {
         self.torso.iter_mut().for_each(|c| k(c, torso));
         self.arm.iter_mut().for_each(|c| k(c, arm));
         self.leg.iter_mut().take(3).for_each(|c| k(c, leg));
+        self
+    }
+    /// Take a mould instead of an ordinary body's outline: cross-sections drawn by hand, row by row, in texels of a body
+    /// fifty-three high. Torso: row, half width, front, back. Arm: row, half width, half depth. Leg: row, half width, front,
+    /// back, and how far out it stands. The heights of the joints stay what they are.
+    pub fn moulded(mut self, torso: &[[f32; 4]], arm: &[[f32; 3]], leg: &[[f32; 5]]) -> Shape {
+        fn cut<const N: usize>(p: &[[f32; N]], i: usize, k: f32) -> Curve {
+            Curve::new(&p.iter().map(|v| v[0]).collect::<Vec<_>>(), &p.iter().map(|v| v[i] * k).collect::<Vec<_>>())
+        }
+        let k = self.s;
+        self.torso = [cut(torso, 1, k), cut(torso, 2, k), cut(torso, 3, k)];
+        self.arm = [cut(arm, 1, k), cut(arm, 2, k)];
+        self.leg = [cut(leg, 1, k), cut(leg, 2, k), cut(leg, 3, k), cut(leg, 4, k)];
+        self.hip_x = self.leg[3].at(0.0);
         self
     }
     /// Draw a part of the torso in or let it out: `f` is told the row, and gives what to multiply width, front and back by.

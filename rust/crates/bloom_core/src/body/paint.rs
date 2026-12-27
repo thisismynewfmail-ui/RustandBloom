@@ -118,6 +118,8 @@ pub struct Tx {
     pub row: i32,
     /// column around the whole part
     pub gx: i32,
+    /// which quarter of the texel, for whatever is painted finer than cloth is (`droid::shell`)
+    pub sub: [i32; 2],
 }
 impl Tx {
     /// signed distance from the middle of the face, texels
@@ -147,7 +149,7 @@ pub fn each(p: Part, mut f: impl FnMut(Tx, i32, i32)) {
             } else {
                 (3, gx - 2 * fr - sd, sd)
             };
-            f(Tx { part: p, face, ux, fw, row, gx }, u.x as i32 + gx, u.y as i32 + row);
+            f(Tx { part: p, face, ux, fw, row, gx, sub: [0; 2] }, u.x as i32 + gx, u.y as i32 + row);
         }
     }
 }

@@ -6,10 +6,11 @@
 
 use super::code::Cast;
 use crate::body::mesh::*;
-use crate::body::paint::{Layer, HAIR, HEAD, HEAD_BOT, HEAD_TOP};
+use crate::body::paint::{each, Layer, Part, HAIR, HEAD, HEAD_BOT, HEAD_TOP};
 use crate::body::shape::Shape;
 use crate::body::skeleton::B;
-use crate::rng::Rng;
+use crate::color::{Canvas, Rgb};
+use crate::rng::{hash01, Rng};
 use glam::{Mat3, Quat, Vec2, Vec3};
 use std::f32::consts::TAU;
 
@@ -59,6 +60,8 @@ pub struct Lock {
 pub struct Wig {
     /// how thick the scalp of it stands off the skull, and how much of it there is: 0 none, 1 the usual, 2 down over the ears
     pub cap: f32,
+    /// put up: it leaves the ears and the nape bare
+    pub up: bool,
     /// in groups, so that two wigs can share a back
     pub locks: &'static [&'static [Lock]],
     /// something tied, pinned or worn in it
@@ -130,6 +133,12 @@ impl Comb<'_> {
         ((b * 2.0) + (c - a) * f + (a * 2.0 - b * 5.0 + c * 4.0 - e) * f * f + (b * 3.0 - a - c * 3.0 + e) * f * f * f) * 0.5
     }
 
+    /// Where a strand of it is on the picture: `a` across the lock, -1..1, `w` how wide that is, and how high up it hangs.
+    fn uv(&self, u0: f32, a: f32, w: f32, y: f32) -> Vec2 {
+        let (ox, oy) = Layer::Bottom.at();
+        Vec2::new((ox + HAIR.0) as f32 + u0 + 0.1 + (a + 1.0) * 0.5 * (w / self.k).clamp(0.8, 11.5), (oy + HAIR.1) as f32 + self.v(y).clamp(0.2, HAIR.3 as f32 - 0.4))
+    }
+
     fn lock(&mut self, l: &Lock, q: f32, full: f32, curl: f32, long: f32) {
         let mut p: Vec<Vec3> = l.p.iter().map(|p| self.at(*p, q)).collect();
         if p.len() < 2 {
@@ -149,96 +158,99 @@ impl Comb<'_> {
             Made::Plait(n) => return self.plait(&p, l, q, full, n),
             _ => {}
         }
-        let rows = ((len / (1.25 * k)).ceil() as usize).clamp(3, 14);
+        // cut in facets, and in as few of them as will turn the corner
+        let fold = if let Made::Waved(_, often) = l.made { (often * 2.0).round().max(2.0) as usize } else { 0 };
+        let rows = if fold > 0 { fold } else { ((len / (2.9 * k)).round() as usize).clamp(2, 7) };
         let wide = |t: f32| { let [a, m, z] = l.w; (if t < 0.45 { let u = t / 0.45; a + (m - a) * u * (2.0 - u) } else { let u = (t - 0.45) / 0.55; m + (z - m) * u * u }) * k * full };
-        // round on the outside, nearly flat within
-        const RING: [(f32, f32); 10] = [(-1.0, 0.0), (-0.86, 0.52), (-0.50, 0.88), (0.0, 1.0), (0.50, 0.88), (0.86, 0.52), (1.0, 0.0), (0.62, -0.42), (0.0, -0.52), (-0.62, -0.42)];
-        let u0 = (self.r.f32() * (HAIR.2 as f32 - 13.0)).floor();
-        let (ox, oy) = Layer::Bottom.at();
-        let phase = self.r.f32() * TAU;
+        // what hangs is a board with its edges broken; what is combed over the forehead is rounder
+        const BOARD: [(f32, f32); 8] = [(-1.0, -0.30), (-1.0, 0.52), (-0.74, 1.0), (0.0, 1.05), (0.74, 1.0), (1.0, 0.52), (1.0, -0.30), (0.0, -0.40)];
+        const BOW: [(f32, f32); 8] = [(-1.0, -0.36), (-1.0, 0.24), (-0.70, 0.84), (-0.24, 1.04), (0.24, 1.04), (0.70, 0.84), (1.0, 0.24), (1.0, -0.36)];
+        let cut: &'static [(f32, f32)] = if l.sway == Sway::Head && l.out[2] < -0.5 { &BOW } else { &BOARD };
+        let m = cut.len();
+        let u0 = (self.r.f32() * (HAIR.2 as f32 - 12.5) * 2.0).floor() * 0.5;
+        let odd = if self.r.f32() < 0.5 { 1.0f32 } else { -1.0 };
+        // (no two folded at quite the same places, or as deep)
+        let late = (self.r.f32() - 0.5) * 0.56;
+        let deep = 0.80 + 0.42 * self.r.f32();
+        let jog: Vec<f32> = (0..=rows).map(|_| (self.r.f32() - 0.5) * 0.30).collect();
         let frame = |t: f32| {
             let at = Self::along(&p, t);
             let dir = (Self::along(&p, (t + 0.04).min(1.0)) - Self::along(&p, (t - 0.04).max(0.0))).normalize_or(Vec3::NEG_Y);
             let o = (out - dir * out.dot(dir)).normalize_or(Vec3::NEG_Z);
             (at, dir, o, dir.cross(o).normalize_or(Vec3::X))
         };
-        let ring = |t: f32| -> ([Vec3; 10], f32) {
-            let (mut c, _, mut o, mut x) = frame(t);
-            let mut w = wide(t) * 0.5;
-            let mut thick = l.t * k * (0.62 + 0.38 * full) * (1.0 - 0.30 * t);
+        let ring = |i: usize| -> (Vec<Vec3>, f32, f32) {
+            let t = if fold > 0 && i > 0 && i < rows { (i as f32 + late + jog[i]) / rows as f32 } else { i as f32 / rows as f32 };
+            let (mut c, _, mut o, x) = frame(t);
+            let mut w = wide(t);
+            let mut thick = l.t * k * (0.62 + 0.38 * full) * (1.0 - 0.16 * t);
             match l.made {
-                Made::Waved(far, often) => {
-                    let a = t * often * TAU + phase * 0.15;
-                    c += o * (a.sin() * far * k * (0.35 + 0.65 * t)) + x * (a.cos() * far * 0.35 * k * t);
-                    thick *= 1.0 + 0.10 * (a * 2.0).cos();
+                Made::Waved(far, _) => {
+                    // out, and in again: folded, not curved
+                    let z = if i % 2 == 0 { -1.0f32 } else { 1.0 };
+                    c += o * (z * far * deep * k * if i == 0 { 0.4 } else { 0.7 }) + x * (z * odd * far * 0.30 * k * t);
                 }
                 Made::Rolled(r) => {
                     // the last third goes round something
-                    let u = ((t - 0.62) / 0.38).clamp(0.0, 1.0);
-                    let a = u * 2.6 * r.signum();
+                    let u = ((t - 0.60) / 0.40).clamp(0.0, 1.0);
+                    let a = u * 2.2 * r.signum();
                     c += o * (r.abs() * k * (1.0 - a.cos()) * r.signum()) + (Self::along(&p, 1.0) - Self::along(&p, 0.9)).normalize_or(Vec3::NEG_Y) * (-(u * 0.55) * r.abs() * k);
-                    let turn = Quat::from_axis_angle(x, -a * 0.9);
-                    o = turn * o;
-                    w *= 1.0 - 0.12 * u;
+                    o = Quat::from_axis_angle(x, -a * 0.8) * o;
+                    w *= 1.0 - 0.10 * u;
+                    thick *= 1.0 - 0.25 * u;
                 }
                 _ => {}
             }
-            // (a comb has been through it)
-            x = x.normalize_or(Vec3::X);
-            (RING.map(|(a, b)| c + x * a * w + o * b * thick), c.y)
+            (cut.iter().map(|(a, b)| c + x * *a * w * 0.5 + o * *b * thick).collect(), c.y, w)
         };
-        let (crown, span) = (self.top, self.span);
-        let v = move |y: f32| ((crown - y) / span).clamp(0.0, 0.965) * HAIR.3 as f32;
-        let shade = |i: usize, j: usize| { let g = l.shade * if j >= 7 { 0.72 } else { 1.0 } * if i % 2 == 0 { 1.0 } else { 0.985 }; let c = (255.0 * g).clamp(0.0, 255.0) as u8; [c, c, c, 255] };
-        let uv = |j: usize, y: f32, w: f32| { let a = (RING[j % 10].0 + 1.0) * 0.5; Vec2::new((ox + HAIR.0) as f32 + u0 + 0.3 + a * (w / k).clamp(2.0, 11.5), (oy + HAIR.1) as f32 + v(y).clamp(0.2, HAIR.3 as f32 - 0.4)) };
+        let rings: Vec<(Vec<Vec3>, f32, f32)> = (0..=rows).map(ring).collect();
         let sway = l.sway;
-        let last = if let Made::Combed(_) = l.made { 0.86 } else { 1.0 };
-        let rings: Vec<([Vec3; 10], f32, f32)> = (0..=rows).map(|i| { let t = i as f32 / rows as f32 * last; let (r, y) = ring(t); (r, y, wide(t)) }).collect();
-        for (i, w) in rings.windows(2).enumerate() {
-            let ((a, _, wa), (b, _, wb)) = (w[0], w[1]);
-            for j in 0..10 {
-                let e = (j + 1) % 10;
-                let m = |s: &Self, p: Vec3, j: usize, w: f32| V { p, uv: uv(j, p.y, w), w: s.weigh(sway, q, p), c: shade(i, j) };
-                let (va, vb, vc, vd) = (m(self, a[j], j, wa), m(self, b[j], j, wb), m(self, b[e], e, wb), m(self, a[e], e, wa));
+        let shade = |j: usize| { let g = l.shade * if cut[j].1 < 0.0 && cut[(j + 1) % m].1 < 0.0 { 0.70 } else { 1.0 }; let c = (255.0 * g).clamp(0.0, 255.0) as u8; [c, c, c, 255] };
+        for v in rings.windows(2) {
+            let ((a, ya, wa), (b, yb, wb)) = (&v[0], &v[1]);
+            let core = (a.iter().copied().sum::<Vec3>() + b.iter().copied().sum::<Vec3>()) / (2 * m) as f32;
+            for j in 0..m {
+                let e = (j + 1) % m;
+                let g = |p: Vec3, j: usize, w: f32, y: f32| V { p, uv: self.uv(u0, cut[j].0, w, y), w: self.weigh(sway, q, p), c: shade(j.min(e)) };
+                let f = [g(a[j], j, *wa, *ya), g(b[j], j, *wb, *yb), g(b[e], e, *wb, *yb), g(a[e], e, *wa, *ya)];
                 // (which way round depends on which way it faces; the shader does not mind, the light does)
-                let nrm = (vc.p - va.p).cross(vd.p - vb.p);
+                let nrm = (f[2].p - f[0].p).cross(f[3].p - f[1].p);
                 let mid = (a[j] + b[j] + b[e] + a[e]) * 0.25;
-                let core = (a.iter().copied().sum::<Vec3>() + b.iter().copied().sum::<Vec3>()) / 20.0;
-                if nrm.dot(mid - core) > 0.0 { self.b.quad(va, vb, vc, vd) } else { self.b.quad(vd, vc, vb, va) }
+                if nrm.dot(mid - core) > 0.0 { self.b.quad(f[0], f[1], f[2], f[3]) } else { self.b.quad(f[3], f[2], f[1], f[0]) }
             }
         }
         // both ends of it
         for (r, first) in [(&rings[0], true), (&rings[rows], false)] {
-            let (r, y, w) = (r.0, r.1, r.2);
-            let c = r.iter().copied().sum::<Vec3>() / 10.0;
-            for j in (0..10).step_by(2) {
-                let m = |s: &Self, p: Vec3, j: usize| V { p, uv: uv(j, y, w), w: s.weigh(sway, q, p), c: shade(1, 8) };
-                let (a, b, d) = (r[j], r[(j + 1) % 10], r[(j + 2) % 10]);
-                let (_, dir, ..) = frame(if first { 0.0 } else { last });
-                let out = if first { -dir } else { dir };
-                let n = (b - c).cross(d - a);
-                let v = [m(self, c, 3), m(self, a, j), m(self, b, j + 1), m(self, d, j + 2)];
-                if n.dot(out) > 0.0 { self.b.quad(v[0], v[1], v[2], v[3]) } else { self.b.quad(v[0], v[3], v[2], v[1]) }
+            let (r, y, w) = (&r.0, r.1, r.2);
+            let c = r.iter().copied().sum::<Vec3>() / m as f32;
+            let (_, dir, ..) = frame(if first { 0.0 } else { 1.0 });
+            let out = if first { -dir } else { dir };
+            for j in (0..m).step_by(2) {
+                let g = |p: Vec3, j: usize| V { p, uv: self.uv(u0, cut[j % m].0, w, y), w: self.weigh(sway, q, p), c: [206; 4].map(|v: u8| v) };
+                let mut f = [g(c, 3), g(r[j], j), g(r[(j + 1) % m], j + 1), g(r[(j + 2) % m], j + 2)];
+                f.iter_mut().for_each(|v| v.c[3] = 255);
+                let n = (f[2].p - f[0].p).cross(f[3].p - f[1].p);
+                if n.dot(out) > 0.0 { self.b.quad(f[0], f[1], f[2], f[3]) } else { self.b.quad(f[0], f[3], f[2], f[1]) }
             }
         }
-        if let Made::Combed(tips) = l.made {
-            // it ends in points, no two as long
-            let (c, dir, o, x) = frame(last);
-            let w = wide(last);
-            let n = tips.max(1) as usize;
-            for i in 0..n {
-                let a = (i as f32 + 0.5) / n as f32 * 2.0 - 1.0;
-                let long = (0.09 + 0.10 * self.r.f32()) * len + 0.8 * k;
-                let root = c + x * a * w * 0.42 - dir * 0.5 * k + o * l.t * k * 0.10;
-                let tip = root + dir * long + x * a * w * 0.07;
-                let wd = w / n as f32 * 1.06;
-                let y = root.y;
+        let tips = match l.made { Made::Combed(n) => n as usize, Made::Waved(..) if l.w[2] > 1.4 => (l.w[2] / 1.15).round() as usize, _ => 0 };
+        if tips > 1 || matches!(l.made, Made::Combed(1)) && l.w[2] < 2.0 {
+            // it is cut at the ends, and no two as long
+            let (_, dir, o, x) = frame(1.0);
+            let c = rings[rows].0.iter().copied().sum::<Vec3>() / m as f32;
+            let w = rings[rows].2;
+            let thick = l.t * k * 0.80;
+            for i in 0..tips {
+                let a = (i as f32 + 0.5) / tips as f32 * 2.0 - 1.0;
+                let long = (0.55 + 1.35 * self.r.f32()) * k * (1.0 + 0.10 * full);
+                let root = c + x * a * w * 0.47 - dir * 0.35 * k + o * thick * 0.06;
+                let tip = root + dir * (long + 0.35 * k);
+                let wd = w / tips as f32 * 0.98;
                 let rot = Quat::from_mat3(&Mat3::from_cols(x, -dir, x.cross(-dir)));
-                let g = (255.0 * l.shade * (0.97 - 0.05 * (i % 2) as f32)).clamp(0.0, 255.0) as u8;
-                let uv = uv(5 - (i % 5), y, w);
-                let uv = Vec2::new(uv.x.min((ox + HAIR.0 + HAIR.2) as f32 - 6.0), uv.y.min((oy + HAIR.1 + HAIR.3) as f32 - 7.0));
+                let g = (255.0 * l.shade * (0.98 - 0.07 * (i % 2) as f32)).clamp(0.0, 255.0) as u8;
+                let uv = self.uv(u0, a - 0.9 / tips as f32, w, root.y);
                 let me: &Self = self;
-                let quads = { let mut t = Builder::default(); t.cut((root + tip) * 0.5, Vec3::new(wd, (tip - root).length(), l.t * k * 0.72), rot, Vec2::new(0.42, 0.55), uv, [g, g, g, 255], &|p| me.weigh(sway, q, p)); t.v };
+                let quads = { let mut t = Builder::default(); t.block((root + tip) * 0.5, Vec3::new(wd, (tip - root).length(), thick * (0.86 + 0.14 * (i % 2) as f32)), rot, Vec2::new(0.90, 0.86), uv, ((wd / k).max(0.6), (long / k).min(3.0), 0.8), [g, g, g, 255], &|p| me.weigh(sway, q, p)); t.v };
                 self.b.v.extend(quads);
             }
         }
@@ -331,6 +343,63 @@ impl Comb<'_> {
     }
 }
 
+/// Colour a wig: strand by strand, as it was dyed, on the picture of an android, which is finer than cloth (`shell::FINE`).
+/// `up`: it is put up, and stops above the ears. `old`: 0 new .. 5 it has
+/// been out in all weathers.
+pub fn dye(c: &mut Canvas, col: Rgb, up: bool, seed: u64, old: f32) {
+    let [l, a, b] = col.lab();
+    let h = |v: &[i64]| hash01(seed ^ 0xD7E, v);
+    // light hair darkens toward brown and dark hair toward ink; what light there is on it is warm
+    let deep = col.mix(Rgb::hex(0x5A2C1C), 0.34).shift(-0.10 - 0.05 * l, 1.0, 0.0);
+    let honey = Rgb::hex(0xFFE9B8);
+    // thirteen steps of it, six down and six up: the difference between one strand and the next is a small one
+    let ramp: [Rgb; 13] = std::array::from_fn(|i| { let d = i as f32 - 6.0; if d < 0.0 { col.mix(deep, (-d / 5.0).min(1.0)) } else { Rgb::from_lab([l + 0.011 * d, a, b + 0.001 * d]).mix(honey, 0.035 * d) } });
+    let fine = super::shell::FINE;
+    // a strand is one point wide, or two; it is one colour for as long as one can follow it
+    let strand = |x: i32, y: i32, down: f32| -> Rgb {
+        let x = x as i64;
+        let who = if h(&[x.div_euclid(2), 1]) < 0.55 { x.div_euclid(2) * 2 } else { x };
+        let n = h(&[who, 2]);
+        let long = 9 + (h(&[who, 3]) * 16.0) as i64;
+        let part = h(&[who, (y as i64 + (h(&[who, 4]) * 20.0) as i64).div_euclid(long), 5]);
+        let mut t = 6.0 + if n < 0.10 { -2.6 } else if n < 0.30 { -1.2 } else if n > 0.90 { 1.7 } else if n > 0.68 { 0.9 } else { 0.0 };
+        t += if part < 0.22 { -1.0 } else if part > 0.80 { 1.0 } else { 0.0 };
+        t += 1.0 - 2.8 * down;
+        // dust, and what the sun has done to it
+        let dull = 0.055 * old;
+        let c = ramp[t.round().clamp(0.0, 12.0) as usize];
+        if dull > 0.02 { c.mix(Rgb::hex(0x8A8074), dull + if h(&[x, y as i64, 6]) < 0.12 * old { 0.10 } else { 0.0 }) } else { c }
+    };
+    let (ox, oy) = Layer::Bottom.at();
+    for y in 0..HAIR.3 * fine {
+        for x in 0..HAIR.2 * fine {
+            c.set((ox + HAIR.0) * fine + x, (oy + HAIR.1) * fine + y, strand(x, y, y as f32 / (HAIR.3 * fine) as f32));
+        }
+    }
+    // what is glued to the skull, ending in a fringe
+    each(Part::Head, |t, x, y| {
+        for i in 0..fine * fine {
+            let (sx, sy) = (i % fine, i / fine);
+            let (gx, row) = (t.gx * fine + sx, t.row * fine + sy);
+            let rag = (h(&[(t.gx * fine + sx).div_euclid(3) as i64, 41]) * 5.0) as i32;
+            let limit = match t.face {
+                0 => { let m = t.mid().abs(); if m > 4.8 { 9 + rag } else if m > 3.0 { 5 + rag } else { 3 + rag / 2 } }
+                2 => if up { 19 + rag / 2 } else { 24 },
+                _ if up => 11 + rag / 2,
+                _ => { let front = if t.face == 1 { t.ux } else { t.fw - 1 - t.ux }; if front < 3 { 13 + rag } else if front < 5 { 17 + rag } else { 22 + rag / 3 } }
+            };
+            let to = ((ox + x) * fine + sx, (oy + y) * fine + sy);
+            if row < limit { c.set(to.0, to.1, strand(gx + 7, row, row as f32 / 44.0)) } else { c.put(to.0, to.1, [0; 4]) }
+        }
+    });
+    for y in 0..13 * fine {
+        for x in 0..13 * fine {
+            c.set((ox + HEAD_TOP.0) * fine + x, (oy + HEAD_TOP.1) * fine + y, strand(x + 31, y, 0.02));
+            c.put((ox + HEAD_BOT.0) * fine + x, (oy + HEAD_BOT.1) * fine + y, ramp[0].a(if up { 0 } else { 255 }));
+        }
+    }
+}
+
 /// Put a wig on a head. `hat`: how far down something on the head hides it, in thirteenths from the crown.
 /// `keep`: how much of it is left, 0..1; an old one has bald places.
 pub fn build(b: &mut Builder, s: &Shape, w: &Wig, c: &Cast, seed: u64, hat: Option<f32>, keep: f32) {
@@ -340,10 +409,11 @@ pub fn build(b: &mut Builder, s: &Shape, w: &Wig, c: &Cast, seed: u64, hat: Opti
         let t = 0.62 * k * w.cap;
         let from = hat.unwrap_or(0.0).min(5.0);
         let uv = Layer::Bottom.uv(HEAD);
-        m.b.loft(&rows(from, 13.0, 1.0), &|r| s.head(r).lifted(r, t), &|_| t, &|_, _| W::one(B::Head), uv, None);
+        let sec = |r: f32| { let q = s.head(r); let i = if r < 0.9 { (0.9 - r) * 0.55 * k } else { 0.0 }; crate::body::shape::Sec { hw: s.head_w * 0.5 - i, hf: s.head_d * 0.5 - i, hb: s.head_d * 0.5 - i, ch: 0.45 * k, y: q.y + (1.0 - r.min(1.0)) * t * 0.85, ..q } };
+        m.b.loft(&[&[from][..], &rows(from.max(0.9), 13.0, 2.0)[..]].concat(), &sec, &|_| t, &|_, _| W::one(B::Head), uv, None);
         let (ox, oy) = Layer::Bottom.at();
         let v = |p: (i32, i32)| Vec2::new((ox + p.0) as f32, (oy + p.1) as f32);
-        m.b.cap(&s.head(from).lifted(from, t), t, true, W::one(B::Head), v(HEAD_TOP), Vec2::splat(13.0));
+        m.b.cap(&sec(from), t, true, W::one(B::Head), v(HEAD_TOP), Vec2::splat(13.0));
         let mut low = s.head(12.6);
         low.cz += low.hb * 0.55;
         low.hf *= 0.42;
@@ -358,7 +428,7 @@ pub fn build(b: &mut Builder, s: &Shape, w: &Wig, c: &Cast, seed: u64, hat: Opti
             continue;
         }
         for q in if l.pair { &[1.0f32, -1.0][..] } else { &[1.0f32][..] } {
-            if crate::rng::hash01(seed, &[i as i64, *q as i64, 0xBA1D]) <= keep {
+            if hash01(seed, &[i as i64, *q as i64, 0xBA1D]) <= keep {
                 m.lock(l, *q, full, c.wig_curl, c.wig_long);
             }
         }
