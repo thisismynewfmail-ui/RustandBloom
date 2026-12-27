@@ -471,13 +471,26 @@ impl<'a> Work<'a> {
         let edge = Vec3::new(self.w as f32, self.c.h as f32, self.d as f32) - 0.5;
         let (lo, hi) = (a.min(b).max(Vec3::new(0.0, -self.c.below as f32, 0.0)), a.max(b).min(edge));
         let c = &mut self.c;
-        moulded(lo, hi, f, m, |x, y, z, s| if meta(s) == shape::CUBE || !c.is_solid(x, y, z) { c.put(x, y, z, s) });
+        moulded(lo, hi, false, f, m, |x, y, z, s| if meta(s) == shape::CUBE || !c.is_solid(x, y, z) { c.put(x, y, z, s) });
     }
     /// Lumps pressed together until they have run into one another by `melt` blocks: figures, beasts, whatever
     /// has muscles. Each keeps its own colour up to the seam.
     pub fn model(&mut self, v: &[Lump], melt: f32) {
-        let (lo, hi) = span(v, melt);
-        self.sculpt(lo, hi, |p| melted(v, melt, p), |p| skin(v, p));
+        self.model_as(v, melt, Vec3::ZERO, glam::Quat::IDENTITY);
+    }
+    /// The same, the whole of it turned about a place: what has fallen over, or looks to one side.
+    pub fn model_as(&mut self, v: &[Lump], melt: f32, about: Vec3, turn: glam::Quat) {
+        let (a, b) = span(v, melt);
+        let (mut lo, mut hi) = (Vec3::splat(1e6), Vec3::splat(-1e6));
+        for i in 0..8 {
+            let q = about + turn * (Vec3::new(if i & 1 == 0 { a.x } else { b.x }, if i & 2 == 0 { a.y } else { b.y }, if i & 4 == 0 { a.z } else { b.z }) - about);
+            (lo, hi) = (lo.min(q), hi.max(q));
+        }
+        let edge = Vec3::new(self.w as f32, self.c.h as f32, self.d as f32) - 0.5;
+        let (lo, hi) = (lo.max(Vec3::new(0.0, -self.c.below as f32, 0.0)), hi.min(edge));
+        let back = turn.inverse();
+        let c = &mut self.c;
+        moulded(lo, hi, true, |p| melted(v, melt, about + back * (p - about)), |p| skin(v, about + back * (p - about)), |x, y, z, s| if meta(s) == shape::CUBE || !c.is_solid(x, y, z) { c.put(x, y, z, s) });
     }
     /// An outline turned about a line: jars, horns, bells, domes with a waist. `at` is the middle of its foot;
     /// `axis` which way it stands, as in `mover` (1 is upright, 4 hangs down). `wall` thick if it is to be
@@ -786,7 +799,7 @@ fn skin(v: &[Lump], p: Vec3) -> Id {
 /// middle is at (0.5, 0.5, 0.5).
 pub fn cast(a: Vec3, b: Vec3, f: impl Fn(Vec3) -> f32, m: impl Fn(Vec3) -> Id) -> Vec<([i16; 3], State)> {
     let mut v = vec![];
-    moulded(a, b, f, m, |x, y, z, s| v.push(([x as i16, y as i16, z as i16], s)));
+    moulded(a, b, false, f, m, |x, y, z, s| v.push(([x as i16, y as i16, z as i16], s)));
     v
 }
 /// Lumps run together (`Work::model`), for a part that moves.
@@ -794,24 +807,35 @@ pub fn cast_model(v: &[Lump], melt: f32) -> Vec<([i16; 3], State)> {
     let (lo, hi) = span(v, melt);
     cast(lo, hi, |p| melted(v, melt, p), |p| skin(v, p))
 }
-/// Every block of something smooth, and the shape it takes.
-fn moulded(a: Vec3, b: Vec3, f: impl Fn(Vec3) -> f32, m: impl Fn(Vec3) -> Id, mut put: impl FnMut(i32, i32, i32, State)) {
+/// Every block of something smooth, and the shape it takes. `true` if `f` really is a distance, or never more:
+/// then what is far from the skin is settled four blocks at a time.
+fn moulded(a: Vec3, b: Vec3, sure: bool, f: impl Fn(Vec3) -> f32, m: impl Fn(Vec3) -> Id, mut put: impl FnMut(i32, i32, i32, State)) {
     let (lo, hi) = (a.min(b).floor().as_ivec3(), a.max(b).ceil().as_ivec3());
-    for y in lo.y..hi.y {
-        for z in lo.z..hi.z {
-            for x in lo.x..hi.x {
-                let p = Vec3::new(x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5);
-                let far = f(p);
-                if far > 1.0 {
+    const LUMP: usize = 4;
+    for by in (lo.y..hi.y).step_by(LUMP) {
+        for bz in (lo.z..hi.z).step_by(LUMP) {
+            for bx in (lo.x..hi.x).step_by(LUMP) {
+                if sure && f(Vec3::new(bx as f32, by as f32, bz as f32) + LUMP as f32 * 0.5) > LUMP as f32 * 0.87 + 0.6 {
                     continue;
                 }
-                let form = if far < -1.0 { Some(shape::CUBE) } else {
-                    // which eighths of the block are inside: bit 0 east, bit 1 south, bit 2 up
-                    let part = |i: i32, k: i32| if i >> k & 1 == 1 { 0.25 } else { -0.25 };
-                    fitting((0..8).filter(|i| f(p + Vec3::new(part(*i, 0), part(*i, 2), part(*i, 1))) < 0.0).fold(0u8, |w, i| w | 1 << i))
-                };
-                if let Some(form) = form {
-                    put(x, y, z, st(m(p), form));
+                for y in by..(by + LUMP as i32).min(hi.y) {
+                    for z in bz..(bz + LUMP as i32).min(hi.z) {
+                        for x in bx..(bx + LUMP as i32).min(hi.x) {
+                            let p = Vec3::new(x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5);
+                            let far = f(p);
+                            if far > 1.0 {
+                                continue;
+                            }
+                            let form = if far < -1.0 { Some(shape::CUBE) } else {
+                                // which eighths of the block are inside: bit 0 east, bit 1 south, bit 2 up
+                                let part = |i: i32, k: i32| if i >> k & 1 == 1 { 0.25 } else { -0.25 };
+                                fitting((0..8).filter(|i| f(p + Vec3::new(part(*i, 0), part(*i, 2), part(*i, 1))) < 0.0).fold(0u8, |w, i| w | 1 << i))
+                            };
+                            if let Some(form) = form {
+                                put(x, y, z, st(m(p), form));
+                            }
+                        }
+                    }
                 }
             }
         }
