@@ -491,6 +491,65 @@ func _woe() -> void:
 			q.blown(-1, 0.0, 9.0, all[i])])
 
 
+## Those who were put together, one of each class (`class=nandroid,labor`), struck at once by `how=club` (and `off=1`: an arm goes with
+## it), as the simulation would say it: what they are cased in first, and then the blow.
+func _iron() -> void:
+	var v: PackedStringArray = String(args.get("class", "nandroid,fembot,basic,labor,misc")).split(",")
+	var hows: PackedStringArray = String(args.get("how", "club")).to_upper().split(",")
+	var n := v.size()
+	_look(Vector3(0, 1.4, -1.8 - n * 0.70), Vector3(0, 0.95, 0), 48.0)
+	const OF := {"nandroid": [0, "f4ece0", "d8b868"], "fembot": [1, "d8b8a8", "c58a34"], "basic": [2, "c8c4b8", "2e2219"], "labor": [3, "c89030", "a8701c"], "misc": [4, "6a8a6a", "3a3a20"]}
+	for i in n:
+		var x := ((n - 1) * 0.5 - i) * 1.15
+		var q: Array = OF[v[i]]
+		var how: int = How[hows[mini(i, hows.size() - 1)]]
+		var off := args.has("off")
+		var r := _droid(Vector3(x, 0, 0), 14, 2 + i, v[i], "right_arm" if off else "")
+		_word(v[i], Vector3(x, 0.05, -0.6))
+		var at := Vector3(x - 0.03, 1.12, -0.2)
+		var way := Vector3(0.2, 0, 1).normalized()
+		_then(0.0, func():
+			var e := {"kind": "rent", "who": 2 + i, "part": "chest", "at": at, "dir": way, "force": 0.6, "how": how, "skin": q[0], "hue": Color(q[1]), "gives": true, "off": false}
+			blaze.take(e)
+			blaze.take({"kind": "leak", "at": at, "dir": -way, "amount": 0.6, "hue": Color(q[2]), "lands": []})
+			blaze.take({"kind": "strike", "who": 2 + i, "part": "chest", "dir": way, "force": 0.6, "how": how, "at": at})
+			if off:
+				blaze.take(e.merged({"off": true, "at": r.global_transform * Vector3(0.2, 1.3, 0)}, true)))
+		var woe := {"torn_ar": 1.0} if off else {}
+		air.guest(2 + i, r, woe)
+		folk.append([r, func(p: NpcRig, t: float):
+			p.puppet(STEP, {"mood": {"pain": 0.7}})
+			p.blown(how, 0.6, t, woe)])
+
+
+## Current that has hold of each of them and is not letting go.
+func _seize() -> void:
+	var v: PackedStringArray = String(args.get("class", "nandroid,fembot,basic,labor,misc")).split(",")
+	var n := v.size()
+	_look(Vector3(0, 1.4, -1.8 - n * 0.70), Vector3(0, 0.95, 0), 48.0)
+	var woe := {"fit": float(args.get("fit", "0.9")), "smoke": float(args.get("smoke", "0.3"))}
+	for i in n:
+		var x := ((n - 1) * 0.5 - i) * 1.15
+		var r := _droid(Vector3(x, 0, 0), 14, 2 + i, v[i], "")
+		_word(v[i], Vector3(x, 0.05, -0.6))
+		air.guest(2 + i, r, woe)
+		r.suffer(woe)
+		folk.append([r, func(p: NpcRig, t: float):
+			p.puppet(STEP, {"mood": {"pain": 0.9, "fear": 0.8}, "shock": 0.8})
+			p.blown(How.SHOCK, 0.8, t, woe)])
+
+
+func _droid(at: Vector3, turn: float, id: int, of: String, lose: String) -> NpcRig:
+	var r: NpcRig = st._rig()
+	r.build_droid({"class": of, "model": args.get("model", "0"), "grade": args.get("grade", "4"), "seed": "1", "lose": lose, "wear": "nanuniform,lobecap" if of == "nandroid" else ""})
+	r.position = at
+	r.rotation.y = deg_to_rad(turn)
+	for i in 40:
+		r.puppet(STEP, {})
+	air.guest(id, r, {})
+	return r
+
+
 ## Ten people at one another, with one of each kind: how long does a frame of all that take?
 func _fight() -> void:
 	_look(Vector3(0, 3.4, -8.6), Vector3(0, 0.9, 0), 58.0)

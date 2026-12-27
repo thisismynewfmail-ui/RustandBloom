@@ -193,7 +193,10 @@ impl Stage {
             return if d.charge <= 0.0 { "run down".into() } else { "switched off".into() };
         }
         if !p.body.conscious() {
-            return "out cold".into();
+            return if p.made() { "dark" } else { "out cold" }.into();
+        }
+        if p.body.wires.as_ref().is_some_and(|w| w.fit > 0.0) {
+            return "seized up".into();
         }
         if let Some(a) = a {
             match a.bound {
@@ -205,6 +208,7 @@ impl Stage {
                 React::Flee { .. } => return "running away".into(),
                 React::Cower { .. } => return "cowering".into(),
                 React::Yield { .. } => return "giving in".into(),
+                React::Shield { who, .. } => return if who == PLAYER { "in front of you".into() } else { format!("in front of {}", self.called(who).0) },
                 React::Fight { foe, .. } => return if foe == PLAYER { "after you".into() } else { "fighting".into() },
                 React::Arrest { who, .. } => return if who == PLAYER { "come to arrest you".into() } else { "making an arrest".into() },
                 React::Help { .. } => return "helping".into(),

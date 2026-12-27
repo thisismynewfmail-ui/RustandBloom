@@ -130,7 +130,7 @@ func speak(e: Dictionary) -> void:
 	# (nobody says two things at once)
 	_speech = _speech.filter(func(s): return s["who"] != e["who"])
 	# (and whoever is busy crying out has to get their breath back first)
-	_speech.append({"who": e["who"], "text": e["text"], "i": 0, "t": maxf(_mute.get(e["who"], 0.0) - _t, 0.0), "at": e["at"], "loud": e["loud"], "pitch": e["pitch"] if e.has("pitch") else game.world.voice(e["who"])})
+	_speech.append({"who": e["who"], "text": e["text"], "i": 0, "t": maxf(_mute.get(e["who"], 0.0) - _t, 0.0), "at": e["at"], "loud": e["loud"], "pitch": e["pitch"] if e.has("pitch") else game.world.voice(e["who"]), "broken": float(e.get("broken", 0.0))})
 	if _speech.size() > 8:
 		_speech.pop_front()
 
@@ -167,6 +167,15 @@ func _process(dt: float) -> void:
 		var ch := text.substr(s["i"], 1).to_lower()
 		s["i"] += 1
 		var v := "aeiou".find(ch)
+		var broken: float = s["broken"]
+		if broken > 0.04 and v >= 0 and randf() < 0.30 * broken:
+			# (a voice that is a box with a loudspeaker in it sticks, and does not always come to the end of what it was saying)
+			var mouth: Vector3 = game.world.head_of(s["who"]) if game.world else Vector3.ZERO
+			at("arm.iron.box", mouth if mouth != Vector3.ZERO else s["at"], clampf(s["loud"], 0.2, 1.2) * (0.35 + 0.5 * broken), s["pitch"])
+			s["t"] = randf_range(0.08, 0.30)
+			if randf() < 0.5:
+				s["i"] = maxi(s["i"] - randi_range(1, 4), 0)
+			continue
 		if v >= 0:
 			var a := _pool[_i]
 			_i = (_i + 1) % _pool.size()
@@ -182,7 +191,8 @@ func _process(dt: float) -> void:
 			a.global_position = h if h != Vector3.ZERO else s["at"]
 			a.volume_db = linear_to_db(clampf(s["loud"], 0.1, 1.4) * 0.8)
 			var ask := 0.18 if text.ends_with("?") and s["i"] > text.length() - 12 else 0.0
-			a.pitch_scale = clampf(s["pitch"] * (1.0 + ask + randf_range(-0.07, 0.07) + (0.12 if text.ends_with("!") else 0.0)), 0.4, 2.6)
+			var off := 0.07 + 0.30 * broken
+			a.pitch_scale = clampf(s["pitch"] * (1.0 + ask + randf_range(-off, off) + (0.12 if text.ends_with("!") else 0.0)), 0.4, 2.6)
 			a.play()
 			s["t"] = 0.085
 		elif ch in [",", ";", ":"]:

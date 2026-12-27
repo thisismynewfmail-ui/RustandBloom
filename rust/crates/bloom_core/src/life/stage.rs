@@ -87,6 +87,11 @@ pub enum Event {
     /// a door moved: the light is the same but the picture is not
     Door { x: i32, y: i32, z: i32 },
     Blood { at: Vec3, dir: Vec3, amount: f32 },
+    /// what runs out of whoever has no blood, in whatever colour that is
+    Leak { at: Vec3, dir: Vec3, amount: f32, hue: u32 },
+    /// a blow has arrived in something that is not flesh: what it is cased in, in which colour, and whether that has given; or a
+    /// piece of somebody has come away there (`off`). It is told before the `Strike` it belongs to
+    Rent { who: Id, part: Part, at: Vec3, dir: Vec3, force: f32, how: How, skin: super::iron::Skin, hue: u32, gives: bool, off: bool },
     Shot { from: Vec3, to: Vec3, by: Id },
     Spark { at: Vec3 },
     /// a line for the player, and what sort of line it is
@@ -397,6 +402,8 @@ pub struct Stage {
     /// what hangs on the walls round the player for the time being, by the number it hangs there under
     pub papers: FxHashMap<u32, super::papers::Up>,
     pub(super) papers_t: f32,
+    /// current that has just been heard, and pieces of somebody that have not stopped yet (`spark`)
+    pub(super) sparks: super::spark::Sparks,
     /// and what somebody has torn down
     pub taken: FxHashSet<u32>,
 }
@@ -566,6 +573,7 @@ impl Stage {
             belt_t: 0.0,
             papers: FxHashMap::default(),
             papers_t: 0.0,
+            sparks: Default::default(),
             taken: FxHashSet::default(),
         }
     }
@@ -2741,7 +2749,7 @@ impl Stage {
             dir = (dir + e * (0.8 - dist) * 0.7).normalize_or(dir);
         }
         // whoever we are after is not in our way
-        let after = match a.react { React::Fight { foe, .. } => foe, React::Arrest { who, .. } | React::Help { who, .. } | React::Follow { who } => who, _ => 0 };
+        let after = match a.react { React::Fight { foe, .. } => foe, React::Arrest { who, .. } | React::Help { who, .. } | React::Follow { who } | React::Shield { who, .. } => who, _ => 0 };
         // somebody is standing just where we are bound: wait our turn
         let me = a.pos;
         if last && after == 0 && a.far.is_empty() && dist < 2.2 && a.queue < 24.0 {

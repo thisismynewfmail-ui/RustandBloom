@@ -197,13 +197,15 @@ pub enum React {
     /// somebody is speaking to them: stand still and listen
     Held { by: Id },
     Follow { who: Id },
+    /// in front of somebody, and between them and somebody else (`spark`)
+    Shield { who: Id, from: Id, t: f32 },
 }
 impl React {
     pub fn is_none(&self) -> bool {
         *self == React::None
     }
     pub fn urgent(&self) -> bool {
-        matches!(self, React::Flee { .. } | React::Cower { .. } | React::Fight { .. } | React::Yield { .. } | React::Down { .. } | React::Arrest { .. })
+        matches!(self, React::Flee { .. } | React::Cower { .. } | React::Fight { .. } | React::Yield { .. } | React::Down { .. } | React::Arrest { .. } | React::Shield { .. })
     }
 }
 
@@ -374,6 +376,8 @@ pub struct Live {
     pub chore: Option<super::chores::Chore>,
     /// and whatever else there is on the mind of somebody who has work to be at (`duty`)
     pub tend: super::chores::Tend,
+    /// what they have on their mind of what is done to those who were made, whoever they are (`spark`)
+    pub spark: super::spark::Jolt,
 }
 
 /// How someone is held.
@@ -485,6 +489,7 @@ impl Live {
             lay: None,
             chore: None,
             tend: Default::default(),
+            spark: Default::default(),
         }
     }
     pub fn eye(&self) -> Vec3 {

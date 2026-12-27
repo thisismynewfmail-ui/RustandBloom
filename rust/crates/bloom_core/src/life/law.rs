@@ -57,6 +57,7 @@ pub fn price(m: &Memory) -> f32 {
             Deed::Shot => 22.0,
             Deed::Robbed => 18.0,
             Deed::Wrecked => 9.0,
+            Deed::Broke => 30.0 * m.feel.abs(),
             Deed::Menaced => 7.0,
             Deed::Stole => 30.0 * m.feel.abs(),
             Deed::Hit | Deed::Shocked => 10.0,

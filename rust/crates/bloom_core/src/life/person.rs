@@ -109,6 +109,8 @@ pub enum Deed {
     Unmade,
     /// was seen going about with something on that had been somebody else's; what, is in the note
     Worn,
+    /// broke something that belonged to somebody else: an android, as the watch has it
+    Broke,
 }
 impl Deed {
     /// How it leaves people feeling about whoever did it, and how much it is worth telling.
@@ -136,6 +138,7 @@ impl Deed {
             Deed::Seized => (-0.9, 0.95),
             Deed::Robbed => (-0.6, 0.7),
             Deed::Wrecked => (-0.35, 0.45),
+            Deed::Broke => (-0.4, 0.5),
             Deed::Menaced => (-0.45, 0.6),
             Deed::Escaped => (0.0, 0.8),
             Deed::Told => (-0.05, 0.2),
@@ -156,7 +159,7 @@ impl Deed {
             Deed::Fled => "ran from", Deed::Fought => "fought", Deed::Won => "beat", Deed::Lost => "lost to", Deed::Vanished => "was the last to see", Deed::Machine => "saw a machine take",
             Deed::Exposed => "was seen in the wrong clothes by", Deed::Posed => "wore the uniform of", Deed::Trespass => "broke in on", Deed::Begged => "begged from", Deed::Danced => "danced with", Deed::Prayed => "prayed for", Deed::Drunk => "drank with", Deed::Confided => "confided in",
             Deed::Lied => "lied to", Deed::Joined => "went off with", Deed::Paid => "paid", Deed::Praised => "praised", Deed::Shocked => "put a current through", Deed::Explored => "explored with",
-            Deed::Wonder => "marvelled with", Deed::Nightmare => "dreamed of", Deed::Seized => "held captive", Deed::Escaped => "got away from", Deed::Told => "told the watch about", Deed::Menaced => "pointed a weapon at", Deed::Wrecked => "drove into something belonging to", Deed::Robbed => "robbed", Deed::Beast => "met a beast with",
+            Deed::Wonder => "marvelled with", Deed::Nightmare => "dreamed of", Deed::Seized => "held captive", Deed::Escaped => "got away from", Deed::Told => "told the watch about", Deed::Menaced => "pointed a weapon at", Deed::Wrecked => "drove into something belonging to", Deed::Broke => "broke something that belonged to", Deed::Robbed => "robbed", Deed::Beast => "met a beast with",
             Deed::Unlimbed => "took a limb off", Deed::Unmade => "had the pieces of", Deed::Worn => "wore something of",
         }
     }
@@ -702,6 +705,6 @@ impl Person {
     }
     /// How well they get about, 1 being whoever there is nothing wrong with: 0 not at all.
     pub fn gait(&self) -> f32 {
-        self.droid.as_ref().map_or_else(|| self.body.gait(), |d| if d.moves() { d.able().speed } else { 0.0 })
+        self.droid.as_ref().map_or_else(|| self.body.gait(), |d| if d.moves() { d.able().speed * super::spark::hale(d, &self.body) } else { 0.0 })
     }
 }

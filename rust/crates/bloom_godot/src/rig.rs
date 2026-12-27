@@ -518,7 +518,7 @@ impl NpcRig {
             for (l, o) in woe.limp.iter_mut().zip(q.woe.limp) {
                 *l = l.max(o);
             }
-            woe = Woe { limp: woe.limp, alight: woe.alight.max(q.woe.alight), chill: woe.chill.max(q.woe.chill), acid: woe.acid.max(q.woe.acid), ring: woe.ring.max(q.woe.ring), cringe: q.woe.cringe };
+            woe = Woe { limp: woe.limp, alight: woe.alight.max(q.woe.alight), chill: woe.chill.max(q.woe.chill), acid: woe.acid.max(q.woe.acid), ring: woe.ring.max(q.woe.ring), cringe: q.woe.cringe, fit: q.woe.fit, torn: q.woe.torn, smoke: q.woe.smoke };
             (reel, shock) = (q.reel, shock.max(q.body.shock));
             for (h, o) in hurt.iter_mut().zip(q.body.harm()) {
                 *h = h.max(o);
@@ -602,11 +602,12 @@ impl NpcRig {
         force
     }
     /// What goes on in them whatever has been done to them: `limp` (left arm, right arm, left leg, right leg), `alight`,
-    /// `chill`, `acid`, `ring`, `cringe`, each 0 .. 1.
+    /// `chill`, `acid`, `ring`, `cringe`, each 0 .. 1; and of an android `fit` (current has hold of it), `smoke`, and what is
+    /// torn: `torn_neck`, `torn_al`, `torn_ar`, `torn_ll`, `torn_lr`.
     #[func]
     fn suffer(&mut self, d: VarDictionary) {
         let f = |k: &str| d.get(k).and_then(|v| v.try_to::<f64>().ok()).map_or(0.0, |v| v as f32);
-        self.trial.get_or_insert_default().woe = Woe { limp: [f("limp_al"), f("limp_ar"), f("limp_ll"), f("limp_lr")], alight: f("alight"), chill: f("chill"), acid: f("acid"), ring: f("ring"), cringe: f("cringe") };
+        self.trial.get_or_insert_default().woe = Woe { limp: [f("limp_al"), f("limp_ar"), f("limp_ll"), f("limp_lr")], alight: f("alight"), chill: f("chill"), acid: f("acid"), ring: f("ring"), cringe: f("cringe"), fit: f("fit"), torn: [f("torn_neck"), 0.0, f("torn_al"), f("torn_ar"), f("torn_ll"), f("torn_lr")], smoke: f("smoke") };
     }
     #[func]
     fn harms() -> PackedStringArray {

@@ -113,6 +113,7 @@ impl Stage {
                 }
             }
         }
+        self.minds_iron(a);
         let tick = (self.time * 20.0) as u32;
         // ---- skin
         if (tick + a.id) % 2 == 0 && !a.anchored {
@@ -448,7 +449,7 @@ impl Stage {
         let like = t.map_or(0.0, |t| t.like);
         let brave = 0.35 * me.temper.aggro + 0.25 * me.temper.self_control - 0.35 * me.temper.neuro + if role.armed() { 0.9 } else { 0.0 };
         let busy = a.chat.is_some() || a.busy_with_you;
-        if self.outsider(a, s) {
+        if self.outsider(a, s) || self.has_had_enough(a, s) || self.over_iron(a, s) {
             return;
         }
         if self.soc.p(a.id).made() && self.soc.p(s.id).made() && self.soc.own_on_another(a.id, s.id) {
@@ -914,6 +915,7 @@ impl Stage {
             }
             React::Fight { foe, t } => want = self.fight(a, foe, t, dt, false),
             React::Arrest { who, t } => want = self.fight(a, who, t, dt, true),
+            React::Shield { who, from, t } => want = self.stands_between(a, who, from, t, dt),
             React::Help { who, t } => {
                 let Some(s) = self.shade(who).copied() else {
                     a.react = React::None;
@@ -980,7 +982,7 @@ impl Stage {
                 // take up whatever fight the one they follow is in
                 let foe = self.near(s.pos, 18.0).find(|q| q.foe == who || q.kind == Being::Machine).map(|q| q.id);
                 if let Some(f) = foe.filter(|f| *f != a.id) {
-                    if self.soc.p(a.id).skill(Skill::Fight) > 0.2 {
+                    if self.soc.p(a.id).skill(Skill::Fight) > 0.2 && self.soc.may_strike(a.id, f) {
                         want = self.fight(a, f, 1.0, dt, false);
                         a.react = React::Follow { who };
                         return want;

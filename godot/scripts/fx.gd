@@ -166,6 +166,10 @@ func take(v: Array) -> void:
 					burst(e["at"], e["dir"], int((4 + 26 * e["amount"]) * k), Color(0.48, 0.01, 0.02), 2.0 + 2.5 * e["amount"], 0.8)
 					for l in e["lands"]:
 						_stain(l["at"], l["normal"], l["size"], l["seed"])
+			"leak":
+				# (oil is not blood: whoever has turned that down has to walk round it all the same)
+				for l in e["lands"]:
+					_pool(l["at"], l["normal"], l["size"] * 0.75, l["seed"], e["hue"])
 			"thrown":
 				game.hud.hurt(clampf(e["force"] * 0.06, 0.2, 0.9))
 				game.player.jolt(e["force"])
@@ -190,6 +194,22 @@ const TINTS := {
 	"soil": Color(0.42, 0.28, 0.17), "stone": Color(0.52, 0.52, 0.55), "wood": Color(0.62, 0.44, 0.25), "metal": Color(0.60, 0.42, 0.30), "glass": Color(0.80, 0.92, 0.96), "leaves": Color(0.33, 0.55, 0.24),
 	"flesh": Color(0.62, 0.18, 0.2),
 }
+
+
+## Whatever has a colour of its own runs together where it falls, and what has fallen before is that much wider.
+func _pool(at: Vector3, n: Vector3, s: float, seed_value: float, hue: Color) -> void:
+	for q in _stains:
+		if q.size() > 2 and q[2] == hue and q[0].global_position.distance_to(at) < 0.10 + 0.30 * float(q[3]):
+			var wide := minf(sqrt(float(q[3]) * float(q[3]) + 0.10 * s * s), 1.3)
+			q[0].scale = q[0].scale * (wide / float(q[3]))
+			q[3] = wide
+			q[1] = minf(q[1], 4.0)
+			return
+	_stain(at, n, s, seed_value)
+	var q: Array = _stains[-1]
+	q[0].set_instance_shader_parameter("tint", Color(hue.r, hue.g, hue.b, 1.0))
+	q.append(hue)
+	q.append(s)
 
 
 func _stain(at: Vector3, n: Vector3, s: float, seed_value: float) -> void:

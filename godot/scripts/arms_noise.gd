@@ -8,11 +8,16 @@ extends Node3D
 
 enum { BLUNT, EDGE, POINT, SHOCK, GUN, BOW, HEAVY, SHOT, CLUB, CRUSH, WHIP, FIRE, COLD, ACID, PLASMA, BEAM, SONIC, FORCE, TOXIN, BLAST }
 
+## What somebody who was put together is cased in, as `Skin` in `life/iron.rs` counts it; and how high each class of them speaks.
+const SKINS := ["porcelain", "lacquer", "casting", "plate", "sheet"]
+const BOXES := [0.66, 1.10, 1.24, 0.66, 0.80]
+
 ## metres a second
 const SOUND := 340.0
 ## How far from it a thing is as loud as it gets, metres. What is not here, 3.5
 const REACH := {"touch": 7.0, "whip": 16.0, "lash": 9.0, "crunch": 6.0, "clash": 9.0, "spit": 3.2, "dry": 1.2, "dead": 1.2, "draw": 1.4, "unsheathe": 2.6, "drop": 4.0, "heave": 2.0, "burn": 6.0, "freeze": 5.0, "fizz": 4.0, "hum": 8.0,
-	"sear": 7.0, "shove": 9.0, "sting": 2.5, "catch": 7.0, "cut": 4.5, "club": 5.5, "hit": 5.0, "stuck": 4.5, "skip": 7.0, "whizz": 2.5, "case": 1.8, "cases": 2.2, "with": 9.0, "string": 2.5}
+	"sear": 7.0, "shove": 9.0, "sting": 2.5, "catch": 7.0, "cut": 4.5, "club": 5.5, "hit": 5.0, "stuck": 4.5, "skip": 7.0, "whizz": 2.5, "case": 1.8, "cases": 2.2, "with": 9.0, "string": 2.5,
+	"porcelain": 7.0, "lacquer": 5.5, "casting": 5.5, "plate": 9.0, "sheet": 7.0, "skate": 7.0, "limb": 9.0, "fall": 7.0, "relay": 2.6, "servo": 2.4, "off": 3.2, "on": 3.0, "box": 3.4, "lamp": 6.0, "drip": 1.1}
 ## What goes on, and what that is made of: which loops, how loud each is when there is hardly any of it and when there is all there
 ## can be, how high, how late it comes in (1 evenly, more is later), and its reach.
 const HUMS := {
@@ -33,6 +38,7 @@ const HUMS := {
 	"stone": [["stone", 0.18, 0.60, 1.0, 1.0, 1.0, 2.4]],
 	"pilot": [["burn", 0.05, 0.13, 1.45, 1.45, 1.0, 1.0], ["steam", 0.02, 0.05, 1.5, 1.5, 1.0, 1.0]],
 	"ears": [["ears", 0.0, 0.55, 1.0, 1.0, 1.0, 0.0]],
+	"seize": [["seize", 0.45, 1.25, 0.90, 1.12, 0.8, 5.5], ["crackle", 0.10, 0.90, 0.80, 1.15, 1.4, 3.5]],
 }
 ## Other words for the same.
 const ALSO := {"prong": "charge", "coil": "gather", "fire": "burn", "fizz": "acid", "crackle": "charge", "creak": "draw"}
@@ -320,12 +326,12 @@ func _busy(v: Voice, whose: String, loud: float) -> void:
 
 
 static func _what(n: String) -> String:
-	return n.get_slice(".", 1)
+	return n.get_slice(".", 2 if n.begins_with("arm.iron.") else 1)
 
 
 ## Has whatever this is been told better already?
 func told(n: String, p: Vector3) -> bool:
-	return not _told.is_empty() and n in BLOWS and _heard(p)
+	return not _told.is_empty() and (n in BLOWS or n.begins_with("arm.iron.") and (_what(n) in SKINS or n == "arm.iron.skate")) and _heard(p)
 
 
 ## Is that something to be said here? Whatever is called `arm.` or `cry.` is; and what has been told better a moment ago is
@@ -562,6 +568,44 @@ func flesh(how: int, at_: Vector3, force := 0.5, w := {}) -> void:
 		_give(_near, n, at_, loud, REACH.get(_what(n), 5.0), randf_range(0.93, 1.08), "flesh", 5, _bus_for(at_, d))
 
 
+## The same for whoever was put together. What they are cased in is heard (`skin`), and whether it has given; over it whatever it was
+## that did it, as far as that has anything to say for itself. Nothing in this sounds of flesh.
+func iron(how: int, skin: int, at_: Vector3, force := 0.5, gives := false) -> void:
+	var again := _heard(at_)
+	_told.append([at_, _t])
+	if again or _still(how, at_, false):
+		return
+	var d := ear().distance_to(at_)
+	var loud := clampf(0.75 + force * 0.5, 0.65, 1.3)
+	var with := ""
+	if _t - _swung < 1.2 and game.player and d < 4.5:
+		with = _says(game.player._trig.get("weapon", {})).get("blow", "")
+	var own := ""
+	var knock := true
+	match how:
+		SHOCK, FIRE, COLD, ACID, SONIC, TOXIN:
+			# (what has no weight to it makes itself heard only by what comes of it)
+			own = {SHOCK: "arm.touch", FIRE: "arm.burn", COLD: "arm.freeze", ACID: "arm.fizz", SONIC: "arm.hum", TOXIN: "arm.sting"}[how]
+			knock = gives
+		PLASMA, BEAM: own = "arm.sear"
+		FORCE, BLAST: own = "arm.shove"
+		GUN, SHOT, BOW: own = "arm.hit.metal.0" if skin >= 2 else ""
+		HEAVY: own = "arm.hit.metal.1"
+		CLUB, BLUNT: own = with if with.begins_with("arm.club.") else ""
+		CRUSH: own = "arm.club.1"
+		WHIP: own = "arm.whip"
+	var n := "arm.iron.%s.%d" % [SKINS[skin], 1 if gives else 0]
+	if skin == 3 and how in [EDGE, POINT, WHIP] and not gives:
+		n = "arm.iron.skate"
+	for q in ([[n, loud], [own, loud * 0.6]] if knock else [[own, loud]]):
+		if q[0] == "":
+			continue
+		if d < 0.9:
+			_mine(q[0], q[1] * 0.8, randf_range(0.94, 1.07), "iron", 4)
+		else:
+			_give(_near, q[0], at_, q[1], REACH.get(_what(q[0]), 5.0), randf_range(0.93, 1.08), "iron", 6, _bus_for(at_, d))
+
+
 ## Is one still hearing the last of it, here or close by?
 func _still(how: int, p: Vector3, wall: bool) -> bool:
 	if not LASTS.has(how):
@@ -795,6 +839,9 @@ func _cry(q: Dictionary) -> bool:
 			EDGE, POINT: n = "cut" if force > 0.18 else "hit"
 			_: n = "cut" if force > 0.55 and randf() < 0.4 else ("gut" if randf() < 0.15 else "hit")
 	var high: float = a["high"]
+	var box := int(a.get("iron", -1))
+	if box >= 0:
+		return _grille(q, box, high, a["last"])
 	# a man's, a woman's, a child's: whichever is nearest is turned up or down to fit
 	var z := 0 if high < 0.86 else 1
 	if not a["grown"]:
@@ -803,20 +850,44 @@ func _cry(q: Dictionary) -> bool:
 		z = 2
 	var pitch := clampf(high / [0.66, 1.12, 1.42][z], 0.74, 1.30) * randf_range(0.97, 1.03)
 	var loud := clampf(0.55 + force * 0.55, 0.5, 1.1) if a["grown"] else 0.5
+	_cried_out(q, "cry.%s.%d" % [n, z], loud, pitch, a["last"])
+	return true
+
+
+## And the same out of a box with a loudspeaker in it: by the class of whoever it was. There is no throat in there, and none is ever
+## asked for.
+func _grille(q: Dictionary, box: int, high: float, last: bool) -> bool:
+	var force: float = q["force"]
+	var n := "hit"
+	if last:
+		n = "last"
+	else:
+		match q["how"]:
+			SHOCK: n = "shock"
+			FIRE, PLASMA, BEAM, ACID: n = "burn"
+			COLD: n = "cold"
+			EDGE, POINT, WHIP: n = "cut" if force > 0.18 else "hit"
+			TOXIN: n = "start"
+			_: n = "cut" if force > 0.6 and randf() < 0.4 else "hit"
+	_cried_out(q, "cry.iron.%d.%s" % [box, n], clampf(0.6 + force * 0.55, 0.55, 1.15), clampf(high / BOXES[box], 0.86, 1.16) * randf_range(0.98, 1.02), last)
+	return true
+
+
+func _cried_out(q: Dictionary, n: String, loud: float, pitch: float, last: bool) -> void:
+	var who: int = q["who"]
 	var v: Voice
 	if who == 1:
-		v = _mine("cry.%s.%d" % [n, z], loud * 0.6, pitch, "cry", 1, "Voices")
+		v = _mine(n, loud * 0.6, pitch, "cry", 1, "Voices")
 	else:
 		var h: Vector3 = game.world.head_of(who)
 		var p: Vector3 = h if h != Vector3.ZERO else q["at"]
 		var d := ear().distance_to(p)
-		v = _give(_near, "cry.%s.%d" % [n, z], p, loud, 6.5, pitch, "cry %d" % who, 1, "Walls" if d > 2.5 and _walled(p, d) else "Voices")
+		v = _give(_near, n, p, loud, 6.5, pitch, "cry %d" % who, 1, "Walls" if d > 2.5 and _walled(p, d) else "Voices")
 	if v and v.node.stream:
 		var lasts: float = v.node.stream.get_length() / pitch * 0.72
-		_cried[who] = _t + (60.0 if a["last"] else lasts)
+		_cried[who] = _t + (60.0 if last else lasts)
 		# (whatever they were about to say has to wait)
 		ears.hush(who, lasts)
-	return true
 
 
 ## How little one hears just now of anything that is not loud, 0 to 1.

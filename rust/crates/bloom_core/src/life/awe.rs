@@ -30,6 +30,9 @@ impl Live {
 impl Stage {
     /// On their feet again. Is whoever did it still about, and what does one do about that?
     pub(super) fn up_again(&mut self, a: &mut Live) -> React {
+        if self.soc.p(a.id).made() {
+            return self.on_its_feet(a);
+        }
         let now = self.soc.clock.t;
         let last = self.soc.p(a.id).lore.dread.iter().filter(|d| d.by != 0 && now - d.when < 240.0).max_by(|x, y| x.when.total_cmp(&y.when)).copied();
         let Some(d) = last else { return React::Startle { t: 0.6 } };
@@ -72,6 +75,9 @@ impl Stage {
             if r.t > 40.0 {
                 a.reel = None;
             }
+        }
+        if let Some(v) = self.iron_moment(a, dt) {
+            return Some(v);
         }
         let body = &self.soc.p(a.id).body;
         let (alight, limp) = (body.alight, body.limp);

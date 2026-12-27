@@ -42,6 +42,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [whoever has to be carried: heads](systems/androids-carried.md) ·
 [parts: what comes off, what goes on, and who has it done](systems/androids-parts.md) ·
 [androids at work, and what comes between](systems/androids-at-work.md) ·
+[what is done to an android, and what comes of it](systems/androids-hurt.md) ·
 [how androids are drawn](systems/androids-drawn.md)
 
 **The world**

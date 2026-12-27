@@ -212,6 +212,22 @@ impl Play {
     }
 }
 
+/// A few drops of whatever it is, followed to wherever they land.
+fn drops(terrain: &Option<Gd<crate::terrain::BloomTerrain>>, at: Vec3, dir: Vec3, amount: f32) -> VarArray {
+    let mut lands = VarArray::new();
+    let Some(t) = terrain else { return lands };
+    let store = t.bind().store.clone();
+    let mut rd = Reader::new(&store);
+    let mut g = Rng::new((at.x * 97.0) as u64 ^ (at.z * 131.0) as u64);
+    for _ in 0..(1 + (amount * 4.0) as i32).min(5) {
+        let d = (dir * 0.9 + Vec3::new(g.range(-0.5, 0.5), g.range(-1.1, -0.2), g.range(-0.5, 0.5))).normalize_or(Vec3::NEG_Y);
+        if let Some(h) = space::cast(&mut rd, at, d, 3.2, false) {
+            lands.push(&vdict! { "at" => conv::v3(h.at), "normal" => conv::v3(h.normal), "size" => g.range(0.25, 0.6) * (0.6 + amount), "seed" => g.f32() }.to_variant());
+        }
+    }
+    lands
+}
+
 /// Move the player by something other than their own will: a chain, a shoulder. As far as the
 /// walls allow, and no further.
 fn nudge(q: &mut Play, r: &mut Reader, spans: Option<&std::sync::Arc<space::Spans>>, by: Vec3, h: f32) {
@@ -1665,7 +1681,7 @@ impl BloomWorld {
     fn happenings(&mut self) -> VarArray {
         // names and voices come from the living. If they are busy the words can wait a frame
         let talk = self.news.iter().any(|e| matches!(e, Event::Say { .. }));
-        let mut heard: FxHashMap<Id, (String, f32)> = FxHashMap::default();
+        let mut heard: FxHashMap<Id, (String, f32, f32)> = FxHashMap::default();
         if talk {
             match self.sim.as_ref().and_then(|s| s.stage.try_lock()) {
                 Some(mut st) => {
@@ -1675,7 +1691,7 @@ impl BloomWorld {
                             heard.entry(*who).or_insert_with(|| {
                                 let pitch = voice_of(&mut st, *who);
                                 let p = st.soc.p(*who);
-                                (if p.tie(PLAYER).is_some_and(|t| t.known > 0.05) { p.given.clone() } else { p.stranger(&st.soc.clock).to_string() }, pitch)
+                                (if p.tie(PLAYER).is_some_and(|t| t.known > 0.05) { p.given.clone() } else { p.stranger(&st.soc.clock).to_string() }, pitch, p.broken_up())
                             });
                         }
                     }
@@ -1695,26 +1711,13 @@ impl BloomWorld {
             .filter_map(|e| {
                 Some(match e {
                     Event::Say { who, to, text, secs, loud } => {
-                        let (name, pitch) = heard.get(&who).cloned().unwrap_or((String::new(), 1.0));
-                        vdict! { "kind" => "say", "pitch" => pitch, "who" => who as i64, "to" => to as i64, "name" => name.as_str(), "text" => text.as_str(), "secs" => secs, "loud" => loud, "at" => place(&self.cast, who) }
+                        let (name, pitch, broken) = heard.get(&who).cloned().unwrap_or((String::new(), 1.0, 0.0));
+                        vdict! { "kind" => "say", "pitch" => pitch, "broken" => broken, "who" => who as i64, "to" => to as i64, "name" => name.as_str(), "text" => text.as_str(), "secs" => secs, "loud" => loud, "at" => place(&self.cast, who) }
                     }
                     Event::Sound { name, at, loud } => vdict! { "kind" => "sound", "name" => name, "at" => conv::v3(at), "loud" => loud },
-                    Event::Blood { at, dir, amount } => {
-                        // follow a few drops to whatever they land on
-                        let mut lands = VarArray::new();
-                        if let Some(t) = &self.terrain {
-                            let store = t.bind().store.clone();
-                            let mut rd = Reader::new(&store);
-                            let mut g = Rng::new((at.x * 97.0) as u64 ^ (at.z * 131.0) as u64);
-                            for _ in 0..(1 + (amount * 4.0) as i32).min(5) {
-                                let d = (dir * 0.9 + Vec3::new(g.range(-0.5, 0.5), g.range(-1.1, -0.2), g.range(-0.5, 0.5))).normalize_or(Vec3::NEG_Y);
-                                if let Some(h) = space::cast(&mut rd, at, d, 3.2, false) {
-                                    lands.push(&vdict! { "at" => conv::v3(h.at), "normal" => conv::v3(h.normal), "size" => g.range(0.25, 0.6) * (0.6 + amount), "seed" => g.f32() }.to_variant());
-                                }
-                            }
-                        }
-                        vdict! { "kind" => "blood", "at" => conv::v3(at), "dir" => conv::v3(dir), "amount" => amount, "lands" => &lands }
-                    }
+                    Event::Blood { at, dir, amount } => vdict! { "kind" => "blood", "at" => conv::v3(at), "dir" => conv::v3(dir), "amount" => amount, "lands" => &drops(&self.terrain, at, dir, amount) },
+                    Event::Leak { at, dir, amount, hue } => vdict! { "kind" => "leak", "at" => conv::v3(at), "dir" => conv::v3(dir), "amount" => amount, "hue" => crate::arms::hue(hue), "lands" => &drops(&self.terrain, at, dir, amount) },
+                    Event::Rent { who, part, at, dir, force, how, skin, hue, gives, off } => vdict! { "kind" => "rent", "who" => who as i64, "part" => part.name(), "at" => conv::v3(at), "dir" => conv::v3(dir), "force" => force, "how" => how as i64, "skin" => skin as i64, "hue" => crate::arms::hue(hue), "gives" => gives, "off" => off },
                     Event::Shot { from, to, by } => vdict! { "kind" => "shot", "from" => conv::v3(from), "to" => conv::v3(to), "by" => by as i64 },
                     Event::Spark { at } => vdict! { "kind" => "spark", "at" => conv::v3(at) },
                     Event::Toast(tone, t) => vdict! { "kind" => "toast", "tone" => tone.name(), "text" => t.as_str() },

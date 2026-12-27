@@ -14,6 +14,7 @@ use super::space;
 use super::stage::*;
 use super::talk::{Say, Topic};
 use super::wield::{Pull, Wield};
+use crate::droid::Go;
 use crate::anim::clip::Act;
 use crate::anim::reel::Reel;
 use crate::anim::wield::Do;
@@ -147,7 +148,7 @@ fn died_of(how: How, c: Option<Class>) -> &'static str {
     }
 }
 /// For how long after it nothing can be done, seconds.
-fn stunned(how: How, part: Part, b: &Blow) -> f32 {
+pub(super) fn stunned(how: How, part: Part, b: &Blow) -> f32 {
     let limb = part.is_limb();
     let d = b.depth;
     match how {
@@ -173,6 +174,11 @@ impl Stage {
             self.stand_down(a);
             return want;
         };
+        if !self.soc.may_strike(a.id, foe) {
+            // (something in there has hold of the arm before it has been lifted)
+            self.stand_down(a);
+            return want;
+        }
         let me = self.soc.p_mut(a.id).pheno();
         let now = self.soc.clock.t;
         let q = self.soc.p(a.id);
@@ -230,6 +236,7 @@ impl Stage {
     pub(super) fn arm_in_hand(&self, a: &Live, muscle: f32) -> Arm {
         let q = self.soc.p(a.id);
         let bare = Arm { damage: 9.0 + 9.0 * muscle, ..Arm::BARE };
+        let bare = q.droid.as_ref().map_or(bare, |d| d.fists(bare));
         let Some(p) = a.wield.piece else { return bare };
         q.bag.slots.iter().flatten().find(|s| s.arms() == Some(p)).and_then(|s| s.arm()).unwrap_or(bare)
     }
@@ -473,7 +480,8 @@ impl Stage {
             return want;
         }
         let hum = arm.how == How::Shock && a.wield.load > 0 && !gun;
-        if clear && dist <= far + 0.4 && arms[1].max(arms[0]) > 0.15 && wits > 0.3 && a.cool <= 0.0 {
+        // (one of plate that has no arms left has its weight)
+        if clear && dist <= far + 0.4 && (arms[1].max(arms[0]) > 0.15 || self.soc.p(a.id).made()) && wits > 0.3 && a.cool <= 0.0 {
             if hum && arrest && a.wield.what != Do::Warn && a.warned < 1 {
                 // shown it first. Most people have seen one used
                 a.warned += 1;
@@ -495,14 +503,16 @@ impl Stage {
                 self.events.push(Event::Sound { name: if arm.class().is_some_and(|c| c.base().weight > 1.9) { "arm.heave" } else { "swish" }, at: a.pos + Vec3::Y, loud: 0.35 });
             } else {
                 // fists, and now and then a boot
-                let kick = a.rng.chance(0.25);
-                a.act = if kick { Act::Kick } else { Act::Punch };
+                let kick = if self.soc.p(a.id).made() { a.hands == 0 } else { a.rng.chance(0.25) };
+                a.act = if kick && a.go != Go::Walk { Act::None } else if kick { Act::Kick } else { Act::Punch };
                 let dodge = 0.10 + 0.35 * self.soc.p(s.id).skill(Skill::Fight) * (s.vel.length() > 0.5) as u8 as f32;
                 if a.rng.chance(0.55 + 0.4 * skill - dodge) {
                     let h = if kick { a.rng.range(0.08, 0.5) } else { a.rng.normal(0.76, 0.12).clamp(0.4, 0.96) };
                     let k = 0.75 + 0.5 * muscle + 0.3 * skill;
                     let side = a.rng.range(-0.8, 0.8);
-                    self.wound(s.id, a.id, h, side, arm, k, d.normalize_or_zero());
+                    // (whoever has stepped between has it)
+                    let who = self.shielded(s.id, a.pos).map_or(s.id, |q| q.id);
+                    self.wound(who, a.id, h, side, arm, k, d.normalize_or_zero());
                 } else {
                     self.events.push(Event::Sound { name: "swish", at: a.pos + Vec3::Y, loud: 0.4 });
                 }
@@ -528,6 +538,7 @@ impl Stage {
         let k = (0.75 + 0.5 * muscle + 0.3 * skill) * (1.0 - (arm.brawn - muscle).max(0.0) * 0.6);
         let gun = arm.flies;
         let arm = if gun { butt(&arm) } else { arm };
+        let foe = self.shielded(foe, a.pos).map_or(foe, |q| q.id);
         let v = self.in_the_way(a.id, a.pos, dir_of(a.yaw), arm.reach, foe, &arm, s);
         if v.is_empty() {
             return;
@@ -699,7 +710,7 @@ impl Stage {
         }
         let Some(s) = self.shade(who).copied() else { return };
         let mut r = self.rng.fork("wound");
-        let part = part_at(h, side, turn, &mut r);
+        let part = match &self.soc.p(who).droid { Some(d) => d.part_at(h, side, turn, &mut r), None => part_at(h, side, turn, &mut r) };
         let at = if s.head { s.eye - dir * 0.12 } else { s.pos + Vec3::Y * (s.eye.y - s.pos.y) / 0.925 * h - dir * 0.2 };
         let mut k = k;
         // caught on what they were holding up
@@ -730,7 +741,7 @@ impl Stage {
             if arm.has(Trick::Bleed) {
                 body.wounds.iter_mut().rev().take(2).for_each(|w| w.bleed *= 1.7);
             }
-            if arm.has(Trick::Tame) {
+            if arm.has(Trick::Tame) && !made {
                 body.shock = (body.shock + 0.25).min(1.0);
                 body.limp.iter_mut().for_each(|l| *l = (*l + 0.15).min(1.0));
             }
@@ -745,14 +756,16 @@ impl Stage {
             let whole = &mut self.soc.p_mut(who).body;
             whole.endure(whole.health(), 0.0);
         }
+        if made {
+            // (what is not flesh has a sound of its own, and what comes out of it another colour)
+            self.soc.p_mut(who).bears_it(by, arm.how, b.depth);
+            self.rings(who, part, arm.how, &b, dir, at);
+        }
         self.events.push(Event::Strike { who, part, dir, force: b.depth, how: arm.how, at });
         self.holed(who);
         self.tell_blow(who, by, arm, part);
         // blood finds its way onto everything
-        if made {
-            // (and where there is none, there are sparks)
-            self.events.push(Event::Spark { at });
-        } else if arm.how.bleeds() || b.depth > 0.6 && !matches!(arm.how, How::Shock | How::Fire | How::Cold | How::Beam) {
+        if !made && (arm.how.bleeds() || b.depth > 0.6 && !matches!(arm.how, How::Shock | How::Fire | How::Cold | How::Beam)) {
             self.events.push(Event::Blood { at, dir, amount: b.depth });
             for g in &mut self.soc.p_mut(who).wear.items {
                 g.blood = (g.blood + b.depth * 0.12).min(1.0);
@@ -763,8 +776,10 @@ impl Stage {
                 }
             }
         }
-        self.events.push(Event::Sound { name: thud(arm.how), at, loud: 0.8 });
-        self.noises.push(Noise { at, loud: 8.0, by, dire: b.depth > 0.3, plea: Plea::None });
+        if !made {
+            self.events.push(Event::Sound { name: thud(arm.how), at, loud: 0.8 });
+        }
+        self.noises.push(Noise { at, loud: 8.0, by, dire: b.depth > 0.3 && !made, plea: Plea::None });
         let town = self.soc.p(who).town;
         let act = if arm.how == How::Shock { Deed::Shocked } else if arm.flies { Deed::Shot } else { Deed::Hit };
         let known = self.soc.p(who).memory.iter().any(|m| m.act == act && m.by == by && (m.when - now).abs() < 20.0);
@@ -773,10 +788,17 @@ impl Stage {
             self.soc.deed(act, by, who, town, None, arm.piece.map_or(String::new(), |p| p.class.name().to_string()));
             // everyone who saw it knows, and some of them will do something about it
             let seen = self.onlookers(&[by, who]);
-            self.soc.wrong(act, by, who, act.weigh().0, s.pos.into(), &seen);
+            if made {
+                self.soc.wrong_iron(act, by, who, b.broke || b.severed || b.killed, s.pos.into(), &seen);
+            } else {
+                self.soc.wrong(act, by, who, act.weigh().0, s.pos.into(), &seen);
+            }
         }
         // what it was done with goes in as deep as the wound does
         let dread = if arm.piece.is_some() || matches!(arm.how, How::Shock | How::Fire | How::Whip) { self.soc.p_mut(who).brand(arm.how, arm.piece.as_ref(), part, if person { by } else { 0 }, b.depth.max(if arm.how == How::Shock { 0.35 } else { 0.0 }), now) } else { 0.0 };
+        if made && arm.how == How::Shock {
+            self.soc.p_mut(who).never_forgets();
+        }
         let force = b.depth.max(if arm.how == How::Shock { (0.25 + k * 0.25).min(1.0) } else { 0.0 });
         if who == PLAYER {
             let n = self.blow.map_or(0, |r| r.n) + 1;
@@ -795,13 +817,17 @@ impl Stage {
         let i = self.at.get(&who).copied();
         let mut a = i.and_then(|i| self.live[i].take());
         if let Some(a) = &mut a {
-            self.shaken(a, by, part, arm, &b, force, dread, was, dir);
+            if made { self.rattled(a, by, part, arm, &b, force, dread, was, dir, hit.place.unwrap_or([0.0, 0.5])) } else { self.shaken(a, by, part, arm, &b, force, dread, was, dir) }
         }
         if let Some(i) = i {
             self.live[i] = a;
         }
+        if made {
+            self.shed(who, by, dir, b.depth);
+            self.crowd(who, if person { by } else { 0 }, s.pos);
+        }
         if b.killed {
-            self.kill(who, by, died_of(arm.how, arm.class()));
+            self.kill(who, by, if made { super::spark::ended(arm.how) } else { died_of(arm.how, arm.class()) });
         }
     }
 
@@ -930,6 +956,7 @@ impl Stage {
     /// Bodies go on bleeding, healing and failing while they are in sight.
     pub fn bodies(&mut self, dt: f32) {
         let ambient = super::keep::outdoors(self.soc.cold);
+        self.twitch(dt);
         for i in 0..self.live.len() {
             let Some(a) = &self.live[i] else { continue };
             let id = a.id;
