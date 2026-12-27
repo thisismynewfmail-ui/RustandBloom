@@ -25,7 +25,8 @@ func _ready() -> void:
 	else:
 		await _wait(3.0)
 		var part := Array(String(game.args.get("drill", "")).split(",", false))
-		var all := {"iron": _iron, "jar": _jar, "words": _words, "things": _things, "gardener": _gardener, "glass": _glass, "wheels": _wheels, "map": _chart, "papers": _papers}
+		# (the map goes last: when it is done one is somewhere else, with nobody in it)
+		var all := {"iron": _iron, "jar": _jar, "words": _words, "things": _things, "gardener": _gardener, "glass": _glass, "wheels": _wheels, "papers": _papers, "map": _chart}
 		for k: String in all:
 			if k in part or not part.any(func(q): return all.has(q)):
 				await all[k].call()
@@ -498,7 +499,8 @@ func _jar() -> void:
 	var id: int = await _find()
 	await _up_to(id)
 	await _press("capsule")
-	_check("J draws them into the jar", await _until(func(): return w.canister().size() == 1, 2.0))
+	if not _check("J draws them into the jar", await _until(func(): return w.canister().size() == 1, 2.0)):
+		print("         because: somebody %d, %.1f m off, looking at %s, screen %s, at %s, %s" % [id, _gap(id), game.player.aimed.get("name", "nothing"), game.screen, w.player_spot(), w.whereabouts() if w.has_method("whereabouts") else ""])
 	_check("and they are not in the street any more", w.who_near(0) != id)
 	await _wait(1.5)
 	await _press("back", 1.0)

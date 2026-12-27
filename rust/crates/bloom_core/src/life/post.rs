@@ -508,7 +508,7 @@ impl Society {
             Why::Confess => {
                 if let Some(m) = &l.news {
                     let soft = 0.12 * self.p(to).nature().temper.agree;
-                    self.p_mut(to).remember(m.clone());
+                    self.p_mut(to).remember(Memory { from: by, ..m.clone() });
                     let t = self.p_mut(to).tie_mut(by, now);
                     t.trust = (t.trust - 0.05 + soft).clamp(-1.0, 1.0);
                     like = -0.12 + soft;
@@ -529,8 +529,8 @@ impl Society {
             _ => {}
         }
         if let Some(m) = l.news.filter(|_| matches!(l.why, Why::Chat | Why::Warn)) {
-            // news goes by post as well as by mouth
-            self.hear(to, &m, by);
+            // news goes by post as well as by mouth. But nobody has seen it who has only read of it, and no watch goes by that alone
+            self.hear(to, &Memory { sure: m.sure * 0.3, from: by, ..m }, by);
         }
         let p = self.p_mut(to);
         p.need.company = (p.need.company + 0.08).min(1.0);
