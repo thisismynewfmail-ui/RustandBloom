@@ -563,7 +563,10 @@ func _photograph() -> void:
 	if args.has("hour"):
 		world.set_time(float(args["hour"]), float(args.get("season", "0.8")))
 	if args.has("cloud") or args.has("rain"):
-		world.pin_weather({"cloud": float(args.get("cloud", "0.3")), "rain": float(args.get("rain", "0")), "temp": 14.0, "wind": 4.0, "thunder": float(args.get("thunder", "0"))})
+		var air := {"cloud": 0.3, "rain": 0.0, "temp": 14.0, "wind": 4.0, "thunder": 0.0, "snow": 0.0, "wet": 0.0, "fog": 0.0, "dust": 0.0, "ash": 0.0}
+		for k in air:
+			air[k] = float(args.get(k, str(air[k])))
+		world.pin_weather(air)
 	if args.has("give"):
 		for g in String(args["give"]).split(","):
 			var kv := g.split(":")

@@ -266,6 +266,8 @@ void settle(inout vec3 c, inout Skin k, vec3 n, vec3 eye) {
 		vec2 t = floor(wpos.xz * 16.0) / 16.0;
 		float wave = soft_noise(t * 0.35) * 0.5 + soft_noise(t * vec2(1.1, 2.6) + 4.0) * 0.5;
 		c *= mix(vec3(0.70, 0.755, 0.84), vec3(0.835, 0.86, 0.90), wave);
+		// a layer that fell is round at its edges, and takes the light nearly as its top does
+		if (!flat_ && (flags & MODEL) != 0) k.n = normalize(k.n * 0.45 + vec3(0.0, 1.0, 0.0));
 	}
 	if (flat_ && open_sky > 0.5) {
 		vec2 t = floor(wpos.xz * 32.0);

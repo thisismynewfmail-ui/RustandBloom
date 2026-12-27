@@ -147,3 +147,32 @@ pub fn elder_name(r: &mut Rng) -> String {
         _ => format!("{} {}", r.pick(&a), names::cap(r.pick(&b))),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::history::History;
+    use super::*;
+
+    #[test]
+    fn a_lost_city_is_worth_the_walk() {
+        let m = Map::generate(5);
+        let h = History::write(&m);
+        let lost: Vec<_> = h.places.iter().filter(|s| elder(s)).take(3).collect();
+        assert!(!lost.is_empty(), "nobody has lost a city");
+        for s in lost {
+            let t = plan_town(&m, s, &[(1.0, 0.0), (0.0, -1.0)]);
+            let again = plan_town(&m, s, &[(1.0, 0.0), (0.0, -1.0)]);
+            assert!(t.kit.iter().zip(again.kit.iter()).all(|(a, b)| a == b), "{}: it lies somewhere else the second time", s.name);
+            let wrong = |k: u16| [p::SOFT_BOOK, p::TOOTHED_DOLL, p::VEINED_KETTLE, p::PULSE_CLOCK].contains(&k);
+            let worth = |k: u16| wrong(k) || [p::LUCKY_COIN, p::SCARAB, p::LOCKET, p::GOBLET, p::VASE, p::SCRIMSHAW, p::GEODE, p::MINIATURE, p::ASTROLABE, p::TROPHY, p::MUSIC_BOX, p::ORRERY, p::WATER_CLOCK, p::RELIQUARY, p::BUST, p::CANOPIC].contains(&k);
+            let found: Vec<_> = t.kit.iter().filter(|k| worth(k.0)).collect();
+            eprintln!("{}: {} things lie about, {} of them wrong", s.name, found.len(), found.iter().filter(|k| wrong(k.0)).count());
+            assert!(found.len() >= 12, "{}: only {}", s.name, found.len());
+            assert!(found.iter().any(|k| wrong(k.0)), "{}: nothing there that ought not to be", s.name);
+            for k in found {
+                let i = t.ix(k.1.floor() as i32, k.2.floor() as i32).expect("off the plan");
+                assert!(t.tile.at(i) != LOT && !t.wet.at(i), "{}: one lies under a house or in the water", s.name);
+            }
+        }
+    }
+}

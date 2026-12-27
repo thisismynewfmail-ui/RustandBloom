@@ -16,7 +16,8 @@ pub const F_LEAF: u8 = 4;
 pub const F_WATER: u8 = 8;
 /// Vertex moves in the wind.
 pub const F_SWAY: u8 = 16;
-/// Built or furnished: snow does not settle indoors but may on roofs.
+/// Built or furnished: snow does not settle indoors but may on roofs. (On a picture of snow it says the opposite
+/// of hard: a layer that fell there, whose edges are round.)
 pub const F_MODEL: u8 = 32;
 /// Part of a tree's crown: stirs rather than sways.
 pub const F_CROWN: u8 = 64;
@@ -331,6 +332,9 @@ fn piece(m: &mut Mesh, p: &Pad, c: &Cell, at: (i32, i32, i32), b: &[f32; 6], lay
     let (lo, hi) = (Vec3::new(b[0], b[1], b[2]), Vec3::new(b[3], b[4], b[5]));
     let (mid, half) = ((lo + hi) * 0.5, (hi - lo) * 0.5);
     let open = p.open(at.0, at.1, at.2);
+    // fallen snow has no hard edges: its steps are not grounded like the steps of a stair
+    let soft = super::tex::marks(layers[0]) & super::tex::SNOWY != 0;
+    let fl = if soft { fl | F_MODEL } else { fl };
     for (fi, f) in FACES.iter().enumerate() {
         let (n, r, u) = (v3(f.n), v3(f.r), v3(f.u));
         let flush = match fi {
@@ -358,7 +362,7 @@ fn piece(m: &mut Mesh, p: &Pad, c: &Cell, at: (i32, i32, i32), b: &[f32; 6], lay
             c.at(s.x, s.y, s.z)
         });
         // inner corners of stairs and slabs still want grounding
-        let ao = v.map(|q| if fi == 4 && q.y < 0.6 && !flush { 0.90 } else if fi != 4 && q.y < 0.02 && full_opaque(p.st(at.0 + f.n.0, at.1 - 1, at.2 + f.n.2)) { 0.78 } else { 1.0 });
+        let ao = v.map(|q| if soft { 1.0 } else if fi == 4 && q.y < 0.6 && !flush { 0.90 } else if fi != 4 && q.y < 0.02 && full_opaque(p.st(at.0 + f.n.0, at.1 - 1, at.2 + f.n.2)) { 0.78 } else { 1.0 });
         m.quad(v.map(|q| q + o), n, uv, layers[f.t], [fl; 4], l, ao, tint, open);
     }
 }
