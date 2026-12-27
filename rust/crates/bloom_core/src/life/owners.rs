@@ -100,9 +100,6 @@ impl Society {
         match of { Purse::Of(id) => self.people[id as usize].coins -= n, Purse::Till(l) => { self.from_the_till(l, n); } Purse::Town(t) => self.towns[t as usize].treasury -= n }
         self.into_the_till(to, n);
     }
-    fn has_it(&mut self, of: Purse, n: f32) {
-        match of { Purse::Of(id) => self.people[id as usize].coins += n, Purse::Till(l) => self.into_the_till(l, n), Purse::Town(t) => self.towns[t as usize].treasury += n }
-    }
 
     // ------------------------------------------------------------- where one would go
 
@@ -125,12 +122,16 @@ impl Society {
         };
         self.benches_in(q.town).into_iter().max_by(|a, b| score(a).total_cmp(&score(b)))
     }
-    /// The cheapest there is in a town for such a place on such a body, as good as that at least: at which house, and what it is.
-    fn cheapest(&self, town: u16, d: &Droid, at: Seat, least: u8, most: f32) -> Option<(Place, Lump, f32)> {
+    /// The two houses of a town, as far as it has them.
+    fn both_in(&self, town: u16) -> Vec<Place> {
+        [true, false].into_iter().filter_map(|m| self.house_in(town, m)).collect()
+    }
+    /// What would be got for the least money for such a place on such a body, in any of those houses: in which, what it is, and what is asked for it.
+    fn cheapest(&self, houses: &[Place], d: &Droid, at: Seat, most: f32) -> Option<(Place, Lump, f32)> {
         let mut best: Option<(f32, Place, Lump, f32)> = None;
-        for (l, _) in [true, false].into_iter().filter_map(|m| Some((self.house_in(town, m)?, m))) {
-            for x in self.lots[&l].stock.iter().filter_map(|s| s.lump.as_deref()) {
-                if x.limb.grade < least.max(1) || !x.limb.seat.goes(at) || at == Seat::Torso && d.gear().legs() != x.limb.model().gear.legs() {
+        for l in houses.iter().copied() {
+            for x in self.lots.get(&l).into_iter().flat_map(|f| f.stock.iter()).filter_map(|s| s.lump.as_deref()) {
+                if x.limb.broken() || !x.limb.seat.goes(at) || at == Seat::Torso && d.gear().legs() != x.limb.model().gear.legs() {
                     continue;
                 }
                 let price = self.asks_for(l, x);
@@ -149,16 +150,16 @@ impl Society {
 
     /// Where somebody has to go about it, and whom they would have to bring.
     pub(super) fn where_about_parts(&self, id: Id) -> Option<(Place, Id)> {
-        if let Some(j) = self.works.jobs.iter().find(|j| j.has(id) && !j.ready()) {
+        let town = self.p(id).town;
+        if let Some(j) = self.works.jobs.iter().find(|j| j.has(id) && !j.ready() && j.lot.0 == town) {
             // (it has been left there, and is waiting its turn)
             return Some((j.lot, 0));
         }
         let w = self.works.wants.get(&id)?;
-        let town = self.p(id).town;
         let with = if w.whom != id { w.whom } else { 0 };
         let l = match w.aim {
             Aim::Mend => self.bench_for(w.whom, w.coins),
-            Aim::Fill => { let d = self.p(w.whom).droid.as_deref()?; self.cheapest(town, d, w.seat?, 1, self.spare(self.purse(w.whom)).max(1.0)).map(|c| c.0) }
+            Aim::Fill => { let d = self.p(w.whom).droid.as_deref()?; self.cheapest(&self.both_in(town), d, w.seat?, self.spare(self.purse(w.whom)).max(1.0)).map(|c| c.0) }
             // (what can stand in a window again goes to the works. They give no more for it, but one need not look)
             Aim::Sell if self.p(w.whom).droid.as_ref().is_some_and(|d| d.health() > 0.62) => self.house_in(town, true).or_else(|| self.house_in(town, false)),
             Aim::Swap | Aim::Sell | Aim::Hawk => self.house_in(town, false),
@@ -176,7 +177,7 @@ impl Society {
         if self.works.jobs.is_empty() && self.works.wants.is_empty() {
             return 0.0;
         }
-        if self.works.jobs.iter().any(|j| j.has(id) && !j.ready()) {
+        if self.works.jobs.iter().any(|j| j.has(id) && !j.ready() && j.lot.0 == self.p(id).town) {
             return 1.0;
         }
         self.works.wants.get(&id).filter(|w| w.aim != Aim::Lift && w.much >= 0.5).map_or(0.0, |w| w.much)
@@ -198,11 +199,13 @@ impl Society {
             return None;
         }
         let w = self.works.wants.get(&id).copied()?;
+        let there = w.whom == id || matches!(w.aim, Aim::Buy | Aim::Hawk) || self.is_brought(w.whom, l);
         let mut out = match w.aim {
+            _ if !there => None,
             Aim::Mend => self.leaves_it_to_be_mended(w, l),
             Aim::Fill => self.has_one_put_on(w, l),
             Aim::Swap => self.has_a_worse_one_put_on(id, w, l),
-            Aim::Sell => self.is_rid_of_them(id, w, l),
+            Aim::Sell => self.is_rid_of_them(id, w.whom, l),
             Aim::Buy => self.has_one_of_them(id, l),
             Aim::Hawk => self.sells_what_is_in_the_bag(id, l),
             Aim::Lift => None,
@@ -224,6 +227,28 @@ impl Society {
             }
         }
         out
+    }
+    /// Whoever it is about has come along, or has been brought: on a barrow, or under somebody's arm. (Not from under the eyes of anybody
+    /// who is looking at them somewhere else.)
+    fn is_brought(&mut self, whom: Id, l: Place) -> bool {
+        if self.is_in(whom, l) {
+            return true;
+        }
+        if self.live.contains(&whom) || self.p(whom).town != l.0 || !self.p(whom).droid.as_ref().is_some_and(|d| d.berth == Berth::Free) {
+            return false;
+        }
+        let at = self.entry(l);
+        self.put_android(whom, Berth::Free, at);
+        true
+    }
+    /// And whoever has been carried there and cannot walk is fetched again, when there is nothing more to be done about them.
+    fn is_fetched(&mut self, id: Id) {
+        let Some(d) = self.p(id).droid.as_deref() else { return };
+        let away = d.owner > PLAYER && d.berth == Berth::Free && !d.moves() && !self.live.contains(&id) && !self.being_seen_to(id, None) && self.both_in(self.p(id).town).iter().any(|l| self.is_in(id, *l));
+        if let Some(h) = self.p(d.owner).home.map(|h| (h.town, h.lot)).filter(|h| away && h.0 == self.p(id).town) {
+            let at = self.on_the_table(h, d.owner);
+            self.put_android(id, Berth::Free, at);
+        }
     }
     fn leaves_it_to_be_mended(&mut self, w: Want, l: Place) -> Option<Dealt> {
         let bench = self.bench_of(l)?;
@@ -249,25 +274,21 @@ impl Society {
         let of = self.purse(w.whom);
         let spare = self.spare(of);
         let d = self.p(w.whom).droid.as_deref()?;
-        let (there, x, price) = self.cheapest(self.p(w.whom).town, d, at, 1, spare)?;
-        if there != l || self.lots.get(&l).is_none() {
-            return None;
-        }
+        let (_, x, price) = self.cheapest(&[l], d, at, spare)?;
         let own = hands_of(self.p(w.whom), Some(at)) > 0 && at != Seat::Torso;
         let fitter = self.bench_of(l).is_some();
-        if !fitter && !own && w.whom == self.on_whose_account(w.whom) {
-            // (nobody to do it, and no hand to do it with)
-            return None;
-        }
+        // by whoever has a hand free: they themselves, or whoever has brought them, or somebody who works there and has nothing better to do
+        let boss = self.on_whose_account(w.whom);
+        let by = if own { Some(w.whom) } else if boss != w.whom && hands_of(self.p(boss), None) == 2 { Some(boss) } else { self.fitters(l).into_iter().next() };
+        let by = by.or(fitter.then_some(0))?;
         self.pays(of, l, price);
         self.out_of_stock(l, &x);
         let what = format!("a {}", x.limb.plain());
         if fitter {
             self.book_in(l, self.on_whose_account(w.whom), Held::On(w.whom, at), Ask::Fit(x), Bill { coins: price, hours: 0.6 });
         } else {
-            // there and then, against the wall, by whoever has a hand free
-            let by = if own { w.whom } else { self.on_whose_account(w.whom) };
-            let how = if by == w.whom { Leave::Own } else { Leave::Papers };
+            // there and then, against the wall
+            let how = if by == w.whom { Leave::Own } else if by == boss { Leave::Papers } else { Leave::Trust };
             if let Some(old) = self.comes_off(w.whom, by, how, at) {
                 self.kept_or_not(l, old);
             }
@@ -286,8 +307,8 @@ impl Society {
         let mut off = good;
         off.limb.taken_off();
         let gets = self.gives_for(l, &off);
-        let (there, x, price) = self.cheapest(self.p(w.whom).town, d, at, 1, gets * 0.6)?;
-        if there != l || x.limb.worth() > good.limb.worth() * 0.6 || self.till(l) < gets {
+        let (_, x, price) = self.cheapest(&[l], d, at, gets * 0.6)?;
+        if x.limb.worth() > good.limb.worth() * 0.6 || self.till(l) < gets || hands_of(self.p(id), None) < 2 {
             return None;
         }
         let old = self.comes_off(w.whom, id, Leave::Papers, at)?;
@@ -311,14 +332,18 @@ impl Society {
         Some(Dealt { what: format!("something for a {}", good.limb.plain()), bill: price - n, ..Dealt::default() })
     }
     /// They do not look round when they go.
-    fn is_rid_of_them(&mut self, id: Id, w: Want, l: Place) -> Option<Dealt> {
-        let q = self.p(w.whom);
+    pub(super) fn is_rid_of_them(&mut self, id: Id, whom: Id, l: Place) -> Option<Dealt> {
+        let q = self.p(whom);
         let d = q.droid.as_deref().filter(|d| q.alive() && d.owner == id)?;
         let name = q.given.clone();
         let what = format!("something for {name}");
         if self.arch(l) != ANDROID_FACTORY {
-            let n = self.sent_to_the_yard(w.whom, id, l);
+            let n = self.sent_to_the_yard(whom, id, l);
             return Some(Dealt { what, bill: -n, ..Dealt::default() });
+        }
+        if d.health() < 0.45 || d.torso.is_none() {
+            // (they have a window, and people walk past it)
+            return None;
         }
         let gets: f32 = d.all().map(|(_, x)| self.gives_for(l, &Lump::from(*x))).sum::<f32>();
         let ask = (d.worth() * 1.08).round();
@@ -328,15 +353,15 @@ impl Society {
         let n = self.from_the_till(l, gets);
         self.people[id as usize].coins += n;
         let now = self.clock.t;
-        let q = &mut self.people[w.whom as usize];
+        let q = &mut self.people[whom as usize];
         let t = q.tie_mut(id, now);
         (t.like, t.trust) = ((t.like - 0.25).max(-1.0), (t.trust - 0.4).max(-1.0));
-        q.remember(Memory { when: now, act: Deed::Parted, by: id, to: w.whom, place: l.0, feel: -0.5, sure: 1.0, from: 0, note: String::new() });
+        q.remember(Memory { when: now, act: Deed::Parted, by: id, to: whom, place: l.0, feel: -0.5, sure: 1.0, from: 0, note: String::new() });
         if let Some(d) = q.droid.as_deref_mut() {
             d.remember(Past { when: now, what: Change::Sold, seat: None, limb: None, by: id });
             d.dread = (d.dread + 0.12).min(1.0);
         }
-        self.into_the_window(l, w.whom, ask);
+        self.into_the_window(l, whom, ask);
         Some(Dealt { what, bill: -n, ..Dealt::default() })
     }
     /// Somebody stands before those who stand there, and goes home with one of them; or before the shelves.
@@ -416,7 +441,7 @@ impl Society {
             }
         }
         let q = self.p(id);
-        let Some(d) = q.droid.as_deref() else { return };
+        let Some(d) = q.droid.as_deref().filter(|_| id > PLAYER) else { return };
         if d.price.is_some() || d.owner == PLAYER || q.follows == PLAYER || self.being_seen_to(id, None) || d.berth.fixed() || d.torso.is_none() {
             return;
         }
@@ -474,10 +499,18 @@ impl Society {
                 }
             }
         }
+        // ---- a place that has one about that is falling to bits has it fetched, some night or other
+        if owner == 0 && !free && health < 0.30 && !self.live.contains(&id) && r.chance(0.03) {
+            if let Some(y) = self.house_in(self.p(id).town, false) {
+                self.sent_to_the_yard(id, 0, y);
+                return;
+            }
+        }
         // ---- something is missing
         if let Some(s) = lack {
-            let d = self.p(id).droid.as_deref().expect("it was made");
-            let any = self.cheapest(self.p(id).town, d, s, 1, f32::MAX);
+            let q = self.p(id);
+            let d = q.droid.as_deref().expect("it was made");
+            let any = self.cheapest(&self.both_in(q.town), d, s, f32::MAX);
             if let Some((_, _, price)) = any {
                 let can = price <= spare;
                 if free {
@@ -505,7 +538,7 @@ impl Society {
         if past_it {
             // cheaper to have another
             let d = self.p(id).droid.as_deref().expect("it was made");
-            if let Some((_, _, price)) = self.cheapest(self.p(id).town, d, s, 1, spare) {
+            if let Some((_, _, price)) = self.cheapest(&self.both_in(self.p(id).town), d, s, spare) {
                 want(self, goer, Aim::Fill, Some(s), 0.85, price);
             }
             return;
@@ -562,8 +595,10 @@ impl Society {
         let mut r = daily(self, 0x0712, town as i64);
         self.with_a_spanner(town, &tin, &mut r);
         self.would_like_one(town, &mut r);
+        self.nobody_to_do_it(town);
         // whoever was being carried home has been carried home, and is on the table
         for id in tin {
+            self.is_fetched(id);
             let q = self.p(id);
             let Some(w) = q.droid.as_ref().filter(|d| d.owner > PLAYER).and_then(|d| d.berth.bearer().filter(|w| *w == d.owner)) else { continue };
             if self.live.contains(&id) || self.live.contains(&w) {
@@ -746,6 +781,7 @@ impl Society {
         true
     }
 }
+
 // ---------------------------------------------------------------------------------------- the same in sight
 
 impl Stage {
@@ -758,8 +794,12 @@ impl Stage {
             }
             return a.t > 2.2;
         }
-        // (the books go by where they are)
+        // (the books go by where they are, and where whoever has come along with them is)
         self.soc.p_mut(a.id).at = a.pos.into();
+        let with = self.soc.works.wants.get(&a.id).map_or(0, |w| w.whom);
+        if let Some(at) = self.get(with).map(|b| b.pos).filter(|_| with != a.id) {
+            self.soc.p_mut(with).at = at.into();
+        }
         if self.soc.works.jobs.iter().any(|j| j.has(a.id) && !j.ready()) {
             // it has been left already, and one waits
             a.act = Act::LookAround;

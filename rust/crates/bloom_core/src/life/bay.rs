@@ -227,9 +227,11 @@ impl Society {
         let tier = self.land.towns[l.0 as usize].lots[l.1 as usize].order.tier.min(4) as f32;
         (0.55 + 0.9 * knows(q)) * (0.9 + 0.08 * tier) * q.droid.as_ref().map_or(1.0, |d| d.able().deft.clamp(0.25, 1.3))
     }
+    /// Is somebody in that house? (Whoever has come without a seat of their own in it stands just outside the door, in the books, and is as good
+    /// as in.)
     pub(super) fn is_in(&self, id: Id, l: Place) -> bool {
-        let at = self.whereabouts(id);
-        self.land.lot_at(at[0].floor() as i32, at[2].floor() as i32) == Some(l)
+        let (at, e) = (self.whereabouts(id), self.entry(l));
+        self.land.lot_at(at[0].floor() as i32, at[2].floor() as i32) == Some(l) || (at[0] - e[0]).hypot(at[2] - e[2]) < 2.5 && (at[1] - e[1]).abs() < 3.0
     }
 
     // ------------------------------------------------------------- money, over that counter
@@ -288,18 +290,22 @@ impl Society {
     fn lay_on(&mut self, k: usize, q: &Prop) {
         let j = &mut self.works.jobs[k];
         (j.stand, j.kind, j.at, j.yaw) = (q.id, q.kind, q.pos, q.yaw);
-        let Some(id) = j.whom() else { return };
-        let l = j.lot;
-        let head = matches!(j.what, Held::On(_, Seat::Head));
+        self.upon_the_stand(k);
+        if self.works.jobs[k].whom().is_some_and(|id| !self.live.contains(&id)) {
+            self.put_to_sleep(k);
+        }
+    }
+    /// They lie there. In a good house they are switched off for it now, and anywhere if it is the head that is to be opened; in the others
+    /// somebody says that it will not take long.
+    pub(super) fn put_to_sleep(&mut self, k: usize) {
+        let j = &self.works.jobs[k];
+        let (l, by) = (j.lot, j.hands);
+        let Held::On(id, at) = j.what else { return };
         let kind = self.land.towns[l.0 as usize].lots[l.1 as usize].order.tier >= 3 && self.arch(l) == ANDROID_FACTORY;
-        let on = self.p(id).droid.as_ref().is_some_and(|d| d.on);
-        if on && (kind || head) && matches!(self.works.jobs[k].what, Held::On(..)) {
-            // in a good house they are switched off for it. In the others somebody says that it will not take long
+        if (kind || at == Seat::Head) && self.p(id).droid.as_ref().is_some_and(|d| d.on) {
             self.works.jobs[k].wake = true;
-            let by = self.works.jobs[k].hands;
             self.switch_android(id, false, by);
         }
-        self.upon_the_stand(k);
     }
     /// Out of sight they are simply there.
     fn upon_the_stand(&mut self, k: usize) {
@@ -364,8 +370,10 @@ impl Society {
             return;
         }
         // whoever was being seen to and is not alive any more, or has been carried off
-        let gone: Vec<u32> = self.works.jobs.iter().filter(|j| j.lot == l && j.whom().is_some_and(|i| !self.p(i).alive() || self.p(i).droid.is_none())).map(|j| j.id).collect();
-        self.works.jobs.retain(|j| !gone.contains(&j.id));
+        let gone: Vec<Id> = self.works.jobs.iter().filter(|j| j.lot == l).filter_map(|j| j.whom()).filter(|i| !self.p(*i).alive() || self.p(*i).droid.is_none()).collect();
+        for id in gone {
+            self.nothing_more_for(id);
+        }
         let lost: Vec<usize> = (0..self.works.jobs.len()).filter(|k| { let j = &self.works.jobs[*k]; j.lot == l && j.stand != 0 && !j.ready() && !j.whom().is_some_and(|i| self.live.contains(&i)) && !self.on_it(j) }).collect();
         for k in lost {
             (self.works.jobs[k].stand, self.works.jobs[k].hands) = (0, 0);
@@ -392,6 +400,42 @@ impl Society {
             }
         }
     }
+    /// There is nothing more to be done for somebody. What was to go on them is hung up again.
+    pub(super) fn nothing_more_for(&mut self, id: Id) {
+        for j in self.works.jobs.extract_if(.., |j| j.has(id)).collect::<Vec<_>>() {
+            let rest = match j.what { Held::New(_, v) => v.into_iter().map(|q| Lump::from(q.1)).collect(), _ => vec![] };
+            for x in rest.into_iter().chain(match j.ask { Ask::Fit(x) => Some(x), _ => None }) {
+                self.shelve(j.lot, Stack::part(x));
+            }
+        }
+    }
+    /// What has lain there for days and nobody has begun with, because there is nobody left who could: it is given back, and so is the money.
+    /// Whoever is waiting for it need not wait any longer. (One who is only a head so far waits for as long as it takes.)
+    pub(super) fn nobody_to_do_it(&mut self, town: u16) {
+        let now = self.clock.t;
+        let v: Vec<Job> = self.works.jobs.extract_if(.., |j| j.lot.0 == town && j.who != 0 && j.hands == 0 && !j.ready() && j.left >= j.hours && now - j.taken > 4.0 * DAY && !matches!(j.what, Held::New(..))).collect();
+        for mut j in v {
+            let n = self.from_the_till(j.lot, j.coins);
+            let who = if self.p(j.who).alive() { j.who } else { 0 };
+            if who != 0 {
+                self.people[who as usize].coins += n;
+            }
+            if let Ask::Fit(x) = j.ask {
+                self.shelve(j.lot, Stack::part(x));
+            }
+            let Held::Part(x) = j.what else { continue };
+            if who == PLAYER {
+                self.works.word.push((Tone::Word, format!("There is nobody at the works who could see to the {}. They have sent you \u{a4}{n:.2} back, and it lies at the counter.", x.limb.plain())));
+                (j.left, j.coins) = (0.0, 0.0);
+                self.works.jobs.push(j);
+                continue;
+            }
+            let left = if who != 0 { self.people[who as usize].bag.add(Stack::part(x)) } else { Some(Stack::part(x)) };
+            if let Some(s) = left {
+                self.shelve(j.lot, s);
+            }
+        }
+    }
     /// The next thing there is to do, for somebody who has just finished something: whoever has paid first, in the order they came.
     fn takes_up(&mut self, l: Place, f: Id) -> Option<usize> {
         let mut order: Vec<usize> = (0..self.works.jobs.len()).filter(|k| { let j = &self.works.jobs[*k]; j.lot == l && j.hands == 0 && !j.ready() }).collect();
@@ -404,7 +448,8 @@ impl Society {
                 if !begun && !self.is_in(id, l) || self.works.jobs.iter().any(|j| j.has(id) && j.stand != 0) {
                     continue;
                 }
-                if !rough {
+                // (the player stays on their feet, and may look about in there meanwhile)
+                if !rough && id != PLAYER {
                     let Some(q) = self.free_stand(l, id) else { continue };
                     self.works.jobs[k].hands = f;
                     self.lay_on(k, &q);
@@ -928,6 +973,9 @@ impl Stage {
                 who.push(a.id);
             }
         }
+        if self.soc.p(by).made() && !who.contains(&by) {
+            who.insert(0, by);
+        }
         for id in who {
             let q = self.soc.p(id);
             let Some(d) = q.droid.as_ref().filter(|_| q.alive()) else { continue };
@@ -1009,6 +1057,36 @@ impl Stage {
             return Err("It is that colour already.".into());
         }
         self.leave_it(by, l, what, Ask::Spray(coat), Bill { coins: 6.0, hours: 0.5 })
+    }
+    /// Somebody is handed over the counter, by whoever has the papers for them, for what they bring. In a works they stand in the window from now
+    /// on; in a yard they are taken to pieces when it is their turn, and are a head on a shelf. (`scrap_droid` is the end of them.)
+    pub fn part_with(&mut self, by: Id, l: Place, id: Id) -> Result<f32, String> {
+        let q = self.soc.p(id);
+        let given = q.given.clone();
+        if !q.alive() || q.droid.as_ref().is_none_or(|d| d.owner != by) || by == 0 {
+            return Err(format!("You have no papers for {given}."));
+        }
+        if self.soc.being_seen_to(id, None) {
+            return Err(format!("They have {given} on the bench."));
+        }
+        if let Some(at) = self.get(id).map(|a| a.pos) {
+            self.soc.p_mut(id).at = at.into();
+        }
+        if !self.soc.is_in(id, l) && self.soc.p(id).droid.as_ref().is_none_or(|d| d.berth.bearer() != Some(by)) {
+            return Err(format!("{given} is not here."));
+        }
+        let Some(d) = self.soc.is_rid_of_them(by, id, l) else { return Err("They would not put that in the window, or they have not got the money for it today.".into()) };
+        // (the ticket for them, if they were in the bag; and whoever was following is not any more)
+        self.soc.p_mut(by).bag.slots.iter_mut().filter(|s| s.as_ref().and_then(|s| s.lump.as_ref()).is_some_and(|x| x.limb.soul == id)).for_each(|s| *s = None);
+        if let Some(a) = self.get_mut(id) {
+            a.react = React::None;
+        }
+        let at = if by == PLAYER { self.you.pos } else { self.soc.p(by).at.into() };
+        self.events.push(Event::Sound { name: "coin", at: at + Vec3::Y, loud: 0.4 });
+        if by == PLAYER {
+            self.toast(Tone::Harm, format!("\u{a4}{:.2}. {given} looks at you, and then at the counter.", -d.bill));
+        }
+        Ok(-d.bill)
     }
     /// What somebody has there, and how far it has got.
     pub fn tickets(&self, by: Id, l: Place) -> Vec<Ticket> {
@@ -1210,7 +1288,12 @@ impl Stage {
                 // one gets up on it by oneself, or is lifted
                 self.soc.p_mut(id).yaw = yaw;
                 self.put_android(id, Berth::Set(q.id, 0), at);
+                if let Some(k) = self.soc.works.jobs.iter().position(|j| j.has(id) && j.stand == q.id && !j.ready()) {
+                    self.soc.put_to_sleep(k);
+                    self.refit(id);
+                }
             }
+            let on = on && self.soc.p(id).droid.as_ref().is_some_and(|d| d.on);
             let Some(a) = self.get_mut(id) else { continue };
             (a.pos, a.yaw, a.bearing) = (at, yaw, yaw);
             match high {
@@ -1230,8 +1313,8 @@ impl Stage {
             }
         }
     }
-    /// Over there, please: it is your turn.
-    fn over_to(&mut self, id: Id, to: Vec3, l: Place) {
+    /// Over there, please: it is your turn. Or, from whoever has the papers and has put their coat on: you are to come along.
+    pub(super) fn over_to(&mut self, id: Id, to: Vec3, l: Place) {
         let going = self.get(id).is_some_and(|a| matches!(a.plan.front(), Some(Step::Go { to: t, .. }) if (*t - to).length() < 0.6) && a.react.is_none());
         if going {
             return;
@@ -1691,6 +1774,17 @@ pub(super) mod tests {
         let a = st.get(id).expect("still there");
         assert!(a.stance != Stance::Lie && !a.put && !a.anchored && matches!(a.react, React::Follow { who: PLAYER }), "{:?} {:?}", a.stance, a.react);
         assert!(st.soc.p(id).memory.iter().any(|m| m.act == super::super::person::Deed::Healed));
+        // ---- and if one has no more use for them
+        assert!(st.part_with(PLAYER, w, 40).is_err());
+        let (had, all) = (st.me().coins, money(&st.soc));
+        match st.part_with(PLAYER, w, id) {
+            Ok(n) => {
+                assert!(n > 0.0 && (st.me().coins - had - n).abs() < 0.01 && (money(&st.soc) - all).abs() < 0.1);
+                st.tick(0.05);
+                assert!(st.soc.on_offer(w).contains(&id) && st.soc.p(id).follows == 0 && st.soc.p(id).put() && st.get(id).is_some_and(|a| !matches!(a.react, React::Follow { .. })));
+            }
+            Err(e) => assert!(st.soc.till(w) < droid(&st.soc, id).worth() * 0.5, "{e}"),
+        }
         // ---- what hangs there hangs there, and is counted
         let v: Vec<(u32, u8, Lump)> = st.racked().into_iter().map(|q| (q.0, q.1, *q.2)).collect();
         assert!(!v.is_empty(), "bare pegs");

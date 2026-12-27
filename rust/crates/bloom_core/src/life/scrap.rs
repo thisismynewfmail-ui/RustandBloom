@@ -319,7 +319,7 @@ impl Society {
         if let Some(t) = self.towns.get_mut(l.0 as usize) {
             t.yard.put(Stuff::Metal, 0.3);
         }
-        self.works.jobs.retain(|j| !j.has(id));
+        self.nothing_more_for(id);
         self.die(id, "the press", 0);
     }
     /// Whoever is on the shelves faces that way. An arm is an arm; but when it was the one from the next place but two, that is
@@ -356,7 +356,7 @@ impl Society {
     pub(super) fn unmade_by(&mut self, id: Id, by: Id) {
         let (now, town) = (self.clock.t, self.p(id).town);
         let near: Vec<Id> = self.p(id).ties.iter().filter(|t| t.like > 0.25 && t.who > PLAYER && t.who != by).map(|t| t.who).collect();
-        self.works.jobs.retain(|j| !j.has(id));
+        self.nothing_more_for(id);
         self.die(id, "being taken to pieces", 0);
         if by == 0 {
             return;

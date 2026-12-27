@@ -1373,7 +1373,8 @@ impl Society {
     /// can do has changed, and perhaps whether it goes anywhere. (In sight, `Stage::refit` does this and the rest.)
     pub fn refit(&mut self, id: Id) {
         self.p_mut(id).refitted();
-        if !self.p(id).made() || !self.p(id).alive() || self.live.contains(&id) {
+        // (and nobody sends the player anywhere)
+        if !self.p(id).made() || !self.p(id).alive() || self.live.contains(&id) || id <= PLAYER {
             return;
         }
         let at = self.whereabouts(id);

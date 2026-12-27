@@ -1517,9 +1517,13 @@ impl Stage {
             }
             Goal::Refit => {
                 let l = e.lot.unwrap_or_default();
-                let me = self.soc.p(a.id);
+                // whoever it is about, and is standing about here, is told to come along
+                if self.get(e.with).is_some_and(|b| !b.put && b.bound == Bound::Free) {
+                    let door = self.counter(l).map_or(to, |c| c.0);
+                    self.over_to(e.with, door, l);
+                }
                 // whoever has it on them goes to the side where it is seen to; whoever comes about somebody else goes to the counter
-                let own = me.made();
+                let own = self.soc.p(a.id).made();
                 if !own {
                     // (and first of all along the window)
                     if let Some(q) = self.find_prop(to, 14.0, |q| matches!(q.kind, p::PLINTH | p::HEAD_SHELF)) {
