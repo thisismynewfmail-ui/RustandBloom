@@ -223,5 +223,24 @@ finishes! {
     // ---- Elder, more
     // ---- (so much for Elder)
     // ---- Nobody, more
+    "road cone" Nobody 0.55 0 (value 0.85) nobody::road_cone;
+    "barn door" Nobody 0.7 0 () nobody::barn_door;
+    "new broom" Nobody 0.65 0 () nobody::new_broom;
+    "the tenth pin" Nobody 0.55 1 (value 1.1, cool 0.03) nobody::tenth_pin;
+    "school bus" Nobody 0.5 1 (cool 0.02) nobody::school_bus;
+    "deck chair" Nobody 0.6 0 () nobody::deck_chair;
+    "chalked on" Nobody 0.55 0 (value 0.9) nobody::chalked_on;
+    "picnic blanket" Nobody 0.5 1 (value 1.05, cool 0.02) nobody::picnic_blanket;
+    "knitted over" Nobody 0.45 1 (value 1.1, cool -0.04) nobody::knitted_over;
+    "drawn on by a child" Nobody 0.4 1 (cool -0.08) nobody::drawn_on_by_a_child;
+    "old jeans" Nobody 0.55 0 () nobody::old_jeans;
+    "barber's pole" Nobody 0.45 2 (value 1.25, cool 0.05) nobody::barbers_pole;
+    "covered in stickers" Nobody 0.45 2 (value 1.15, cool 0.06) nobody::covered_in_stickers;
+    "front room wallpaper" Nobody 0.45 2 (value 1.2, cool 0.02) nobody::front_room_paper;
+    "kitchen floor" Nobody 0.5 1 (value 1.05) nobody::kitchen_floor;
+    "fairy lights" Nobody 0.4 3 (value 1.5, cool 0.10) nobody::fairy_lights;
+    "his good cue" Nobody 0.4 3 (value 1.6, cool 0.10) nobody::his_good_cue;
+    "off the merry-go-round" Nobody 0.4 4 (value 2.0, cool 0.16) nobody::off_the_merry_go_round;
+    "a bit of the piano" Nobody 0.4 4 (value 2.1, cool 0.18) nobody::a_bit_of_the_piano;
     // ---- (so much for Nobody)
 }
