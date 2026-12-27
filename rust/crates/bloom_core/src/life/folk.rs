@@ -889,6 +889,8 @@ struct Opening {
     spot: u16,
     rank: u8,
     at: [f32; 2],
+    /// how much sooner than its trade is due: where the lights are they find somebody
+    pull: f32,
 }
 
 fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, lots: &mut Lots, r: &mut Rng) {
@@ -896,6 +898,7 @@ fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, 
     for (li, l) in t.lots.iter().enumerate().filter(|l| l.1.plot == 0) {
         let a = l.order.arch;
         let mid = [(l.stand.x + l.stand.w / 2) as f32, (l.stand.z + l.stand.d / 2) as f32];
+        let night = super::hours::merry(a) && t.ward_at(mid[0] as i32, mid[1] as i32).is_some_and(|w| w.kind == crate::civ::ward::Quarter::Night);
         let mut seen: Vec<Role> = vec![];
         let mut rank = 0u8;
         // whoever makes the goods keeps the shop; a clerk behind the till comes later
@@ -912,13 +915,13 @@ fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, 
             }
             // one pair of hands runs a whole small shop; a second bench of the same kind waits for custom
             let again = seen.iter().filter(|x| **x == role).count() as u8;
-            open.push(Opening { role, lot: li as u16, spot: si as u16, rank: if role == Role::Keeper && maker { 2 } else { rank.min(3) } + again * 2 + (arch::kin(a) == SHRINE) as u8 * 3, at: mid });
+            open.push(Opening { role, lot: li as u16, spot: si as u16, rank: if role == Role::Keeper && maker { 2 } else { rank.min(3) } + again * 2 + (arch::kin(a) == SHRINE) as u8 * 3, at: mid, pull: if night { 0.9 } else { 0.0 } });
             seen.push(role);
             rank += (role != Role::Keeper || !maker) as u8;
         }
         for (k, role) in staff_of(a).into_iter().enumerate() {
             let rank = if matches!(role, Role::Ruler | Role::Mayor | Role::Priest | Role::Captain | Role::Judge | Role::Medic) { 0 } else { (if rank == 0 { 0 } else { 2 }) + (k as u8).min(4) };
-            open.push(Opening { role, lot: li as u16, spot: u16::MAX, rank, at: mid });
+            open.push(Opening { role, lot: li as u16, spot: u16::MAX, rank, at: mid, pull: if night { 0.7 } else { 0.0 } });
         }
     }
     let mut free: Vec<usize> = (0..people.len()).filter(|i| (18.0..68.0).contains(&people[*i].age(clock))).collect();
@@ -941,7 +944,7 @@ fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, 
     let home: Vec<u8> = t.lots.iter().map(|l| l.order.culture).collect();
     let mut filled: FxHashMap<Role, f32> = FxHashMap::default();
     while !free.is_empty() && !open.is_empty() {
-        let due = |o: &Opening| (filled.get(&o.role).copied().unwrap_or(0.0) + 0.5) / share(o.role) + o.rank as f32 * 0.4;
+        let due = |o: &Opening| (filled.get(&o.role).copied().unwrap_or(0.0) + 0.5) / share(o.role) + o.rank as f32 * 0.4 - o.pull;
         let Some(k) = (0..open.len()).min_by(|a, b| due(&open[*a]).total_cmp(&due(&open[*b])).then(a.cmp(b))) else { break };
         let o = open.swap_remove(k);
         *filled.entry(o.role).or_insert(0.0) += 1.0;

@@ -206,6 +206,8 @@ pub fn plan_town(map: &Map, s: &Settlement, ways: &[(f32, f32)]) -> Town {
             p.square();
             p.build(ways);
             p.rejoin();
+            // (what was laid round the great works since has no name yet)
+            p.baptise(&mut Rng::new(crate::rng::hash(seed, &[0xBA97])));
             p.dress();
         }
     }
@@ -739,12 +741,13 @@ impl Planner<'_> {
             };
         }
         let fronts = self.fronts();
-        // what makes the place theirs chooses its ground first, the largest before the rest
+        // two quarters are what they are because of what stands in them: those houses come before anybody else's
+        let lit = self.evening(&fronts);
+        self.from_home(&fronts);
+        // then what makes the place theirs chooses its ground, the largest before the rest
         let mut own = own;
         own.sort_by_key(|(a, _)| { let q = &ARCHES[*a as usize]; std::cmp::Reverse(q.w.1 * q.d.1) });
         self.deal(&own, &fronts);
-        self.from_home(&fronts);
-        let lit = self.evening(&fronts);
         // ---- the programme
         let mut jobs: Vec<(u16, u8)> = vec![];
         for (a, from, per, zone) in NEEDS {

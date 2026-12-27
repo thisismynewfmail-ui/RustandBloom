@@ -1193,6 +1193,12 @@ mod tests {
         st.soc.p_mut(id).at = at.into();
         let t = st.soc.clock.t;
         st.soc.set(id, Errand { goal: Goal::Stroll, lot: None, spot: u16::MAX, with: 0, set_out: t, arrive: t, until: t + 40.0, from: at.into(), to: at.into(), why: String::new(), haste: false, task: 0 });
+        // (and there is somebody there to see it)
+        let some: Vec<Id> = st.soc.towns[town as usize].folk.iter().copied().filter(|i| *i != id && { let q = st.soc.p(*i); q.adult(&st.soc.clock) && q.body.gait() > 0.9 && !q.role.law() && !st.soc.live.contains(i) }).take(5).collect();
+        for (k, o) in some.into_iter().enumerate() {
+            let to: [f32; 3] = (at + Vec3::new(4.0 + k as f32 * 1.5, 0.0, 3.0 - k as f32 * 1.6)).into();
+            st.soc.set(o, Errand { goal: Goal::Stroll, lot: None, spot: u16::MAX, with: 0, set_out: t, arrive: t, until: t + 25.0, from: to, to, why: String::new(), haste: false, task: 0 });
+        }
         for _ in 0..40 { st.tick(0.05); }
         let i = match st.at.get(&id).copied() { Some(i) => i, None => { st.embody(id); st.at[&id] } };
         {
