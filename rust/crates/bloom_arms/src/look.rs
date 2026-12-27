@@ -123,16 +123,27 @@ mats! {
     GAS_FLAME "blue flame" [0x1A2A6A, 0x2848A8, 0x3C70DC, 0x64A0FF, 0x9CC8FF, 0xDCF0FF], glow(0.9);
     RED_EYE "red lamp" [0x4A0808, 0x7A0E0E, 0xA81818, 0xD02A24, 0xF05040, 0xFF9080], glow(0.7), grain(0.6);
     LAMP "warm lamp" [0x8A4A10, 0xBC701C, 0xE4982E, 0xFFC050, 0xFFDC88, 0xFFF4C8], glow(0.9), grain(0.5);
+    /// red brass as the deep people pour it: ochre on top, rust in the middle, ox-blood at the foot
     WORKS_BRASS "works brass" [0x763629, 0x8D473A, 0xA05C3D, 0xB0744E, 0xC08D56, 0xF0B06C], fall(0.95), grain(0.75), edge(0.3), belly(0.3), fleck((0xC39C5F, 0.10));
+    /// black iron, warm, with a breath of grey where hands have been
     WORKS_IRON "works iron" [0x201C1A, 0x2C2622, 0x3A302B, 0x48403A, 0x5C514B, 0x80766F], fall(0.55), grain(0.95), belly(1.1), fleck((0x443E38, 0.14));
+    /// pit props that have drunk oil for forty years: nearly black, and red where they are worn
     PIT_OAK "pit oak" [0x1D0D08, 0x261410, 0x331713, 0x3D2116, 0x4A2D1E, 0x583626], grain(1.05), clump(1.4), belly(1.2), fall(0.4), fleck((0x35160E, 0.22));
+    /// the same, cut in squares for the hand
     PIT_CHEQUER "pit oak, chequered" [0x1D0D08, 0x261410, 0x331713, 0x3D2116, 0x4A2D1E, 0x583626], grain(0.9), clump(1.0), belly(1.0), fall(0.3), fleck((0x35160E, 0.25)), weave(Weave::Check);
+    /// stove blacking on cast iron: a little blue, and grey where it has been rubbed
     BLACK_LEAD "black lead" [0x18191C, 0x24262A, 0x33363D, 0x454952, 0x5C616B, 0x8D939E], fall(0.65), grain(0.65), belly(1.5), edge(0.6), fleck((0x4C515E, 0.12));
+    /// enamel, as on a winding engine
     ENGINE_GREEN "engine green" [0x101E18, 0x182D22, 0x223E2E, 0x2D503C, 0x3F674E, 0x769A7C], fall(0.6), grain(0.5), belly(1.4), edge(0.7), fleck((0x3E3A2C, 0.05));
+    /// enamel again, as on the trucks that go behind it
     OX_BLOOD "ox-blood" [0x24090A, 0x380F10, 0x4F1616, 0x67201D, 0x823028, 0xB3604F], fall(0.6), grain(0.5), belly(1.4), edge(0.7), fleck((0x3A2A22, 0.06));
+    /// brass that an apprentice has stood over with sand and vinegar
     SCOURED_BRASS "scoured brass" [0x84502A, 0xA46C38, 0xC08848, 0xD8A25C, 0xECC07C, 0xFFE2AC], fall(0.85), grain(0.65), edge(0.6), belly(0.8), fleck((0xE0B070, 0.08));
+    /// iron dipped in hot zinc, in flowers of frost
     ZINC_BATH "zinc bath" [0x43474A, 0x5A6063, 0x72797C, 0x8A9294, 0xA2AAAB, 0xC6CDCD], fall(0.35), grain(1.3), clump(2.2), fleck((0x9AA6AA, 0.2));
+    /// iron that has stood a year in a flooded gallery
     DROWNED_IRON "drowned iron" [0x1E1613, 0x33231B, 0x4C3022, 0x68402A, 0x855736, 0xA87B52], fall(0.4), grain(1.1), weave(Weave::Rot), fleck((0x4E6A5C, 0.10));
+    /// black iron with leaves of gold let into it
     GOLD_LET_IN "gold let into black" [0x15110F, 0x211B18, 0x2F2723, 0x40352D, 0xA87A3A, 0xE4B862], fall(0.3), grain(0.5), weave(Weave::Vein);
     // ---- the service
     /// six greys and browns off the two pictures of police guns
@@ -327,37 +338,56 @@ mats! {
     ELDER_GRANITE "red granite" [0x2C1614, 0x4A2622, 0x6A3C34, 0x88544A, 0xA47064, 0xC89A8C], fall(0.3), grain(1.7), clump(1.0), fleck((0x46464C, 0.24));
     ELDER_IRON "star iron" [0x24272C, 0x383C44, 0x50565E, 0x6C737C, 0x8E969E, 0xC0C8CE], fall(0.5), grain(1.0), weave(Weave::Grain);
     ELDER_LAPIS "lapis" [0x0A1028, 0x101A40, 0x18265C, 0x24367C, 0x3A5098, 0xE0B850], fall(0.3), grain(1.3), clump(1.2), edge(0.2), belly(0.5);
+    // ---- what is swung and thrust
     PORCELAIN "porcelain" [0x7E766A, 0xA39B8C, 0xC5BDAC, 0xDED7C7, 0xEEE9DC, 0xFCFAF2], fall(0.7), grain(0.5), belly(0.4), edge(0.8);
+    /// the dark red of the bands on `concept_spear_scrap_00`
     OXIDE "red lead" [0x2C1610, 0x3A1E16, 0x4A281D, 0x5B3224, 0x6E3E2D, 0x875039], grain(0.6);
+    /// what is stamped and hung in the ear of a cow
     TAG "yellow tag" [0x5E4A12, 0x8A6E1C, 0xB4922A, 0xD6B23C, 0xECCE5C, 0xF9E794], grain(0.5), fall(0.2);
+    /// what bottles are made of
     GREEN_GLASS "green glass" [0x0F2C1A, 0x1B4629, 0x2B663C, 0x428854, 0x68AE76, 0xB4E4B8], fall(0.8), grain(0.7), weave(Weave::Glass);
     BROWN_GLASS "brown glass" [0x2A1206, 0x46200C, 0x693413, 0x8E4E1E, 0xB67630, 0xE8B870], fall(0.8), grain(0.7), weave(Weave::Glass);
     CLEAR_GLASS "clear glass" [0x4A5A58, 0x667876, 0x869896, 0xA6B8B4, 0xC8D8D2, 0xEEF8F4], fall(0.8), grain(0.7), weave(Weave::Glass);
+    /// whitewash that has had enough
     FLAKING "flaking paint" [0x6A6255, 0x938B7C, 0xBAB4A7, 0xD3CEC3, 0xE5E1D8, 0xF4F2EC], grain(1.1), clump(2.0), fall(0.35), fleck((0x7C6A50, 0.24));
     DUCT_TAPE "silver tape" [0x4A4E52, 0x64696E, 0x80868B, 0x9BA1A6, 0xB6BBBF, 0xD6D9DB], grain(0.6), weave(Weave::Wrap);
     CHARRED "charred wood" [0x0F0D0C, 0x1A1715, 0x272220, 0x38302C, 0x4E4540, 0x6E645C], weave(Weave::Grain), fleck((0x5A2A18, 0.12));
+    /// what does not come out in cold water: the two darkest steps are not the wood's own
     BLOODY_WOOD "bloodied wood" [0x300A0A, 0x541210, 0x6A6053, 0x7E7464, 0x958B7B, 0xB2A99A], fall(0.5), grain(1.0), weave(Weave::Camo);
     BLOODY_RAG "bloodied rag" [0x3C0E0C, 0x661814, 0x9A8E7C, 0xB4A996, 0xCCC3B2, 0xE2DBCD], fall(0.5), grain(1.0), weave(Weave::Camo);
     BLOODY_EDGE "bloodied edge" [0x2C0808, 0x5A1210, 0x5A3E38, 0x6B615B, 0x827972, 0xA39B94], fall(0.3);
+    // ---- strung, matched and sunlit: Shirakawa and Sethar, and whoever else keeps a bow
+    /// black lacquer, thirty coats of it: what light there is runs along the edge
     URUSHI "black urushi" [0x0E0B0D, 0x181316, 0x241D21, 0x33292E, 0x483B41, 0x74646B], fall(0.6), grain(0.5), edge(1.1), belly(1.2), weave(Weave::Glass);
+    /// red lacquer the colour of the inside of a plum
     CINNABAR "cinnabar lacquer" [0x2A0B0C, 0x431213, 0x611A1A, 0x802723, 0x9C3A30, 0xC0604E], fall(0.65), grain(0.6), edge(0.9), belly(1.2), weave(Weave::Glass);
+    /// gold dust shaken into wet lacquer, and polished down to
     PEARSKIN "gold in lacquer" [0x26110A, 0x3E1E10, 0x5E341C, 0x865628, 0xB4823C, 0xDCB468], fall(0.5), grain(1.5), belly(1.0), fleck((0xF2C860, 0.22));
     SNOW_LACQUER "white lacquer" [0x7E746C, 0x9E948A, 0xBEB4A8, 0xD8CFC2, 0xECE5D9, 0xFCF8F0], fall(0.55), grain(0.5), edge(0.7), weave(Weave::Glass);
     PINE_LACQUER "green lacquer" [0x09140F, 0x0F2118, 0x183225, 0x244735, 0x365E48, 0x5F8A70], fall(0.6), grain(0.6), edge(0.9), belly(1.2), weave(Weave::Glass);
+    /// split cane, wound tight
     CANE "cane" [0x5E4C28, 0x7C6638, 0x9A824C, 0xB69E66, 0xD0BA86, 0xEAD8AE], fall(0.5), grain(0.7), weave(Weave::Ribs);
+    /// bamboo that has hung a hundred years over somebody's hearth
     SMOKED_CANE "smoked bamboo" [0x24150B, 0x382314, 0x52361F, 0x6E4C2D, 0x8E6841, 0xB48E62], fall(0.5), grain(0.9), belly(1.4), weave(Weave::Grain);
     GREEN_CANE "bamboo" [0x3F3B1C, 0x5A552A, 0x77713A, 0x958D4E, 0xB4AB6A, 0xD8D096], fall(0.5), grain(0.9), belly(1.4), weave(Weave::Grain);
     OX_HORN "ox horn" [0x15110E, 0x241C17, 0x392D23, 0x574534, 0x80694D, 0xB09A74], fall(0.6), grain(1.1), edge(0.8), weave(Weave::Grain);
+    /// flax, waxed
     BOWSTRING "bowstring" [0x6A5C44, 0x89795C, 0xA79777, 0xC2B392, 0xDACDAF, 0xF0E7D0], grain(0.6), fall(0.2);
     GOOSE "goose feather" [0x5C5A58, 0x7F7C78, 0xA19D97, 0xC0BBB3, 0xDAD6CD, 0xF2EFE7], fall(0.3), grain(0.9);
     DYED "indigo cloth" [0x111729, 0x19223A, 0x243150, 0x334467, 0x4A5E82, 0x7082A2], grain(1.0), fall(0.4);
+    /// two sorts of iron hammered into one, and etched to show it
     WATERED "watered steel" [0x1E2124, 0x32383D, 0x4B545A, 0x69747A, 0x8E999E, 0xC0CACC], fall(0.6), belly(1.2), grain(0.9), weave(Weave::Wrap);
+    /// blue glaze, as on hippopotamuses
     FAIENCE "blue glaze" [0x10363E, 0x184F59, 0x226B75, 0x34888F, 0x5EABA9, 0xA2D4CA], fall(0.65), grain(0.9), clump(1.8), fleck((0x2C5F8A, 0.10));
+    /// the night sky, dug up
     NIGHT_STONE "blue stone" [0x0E1430, 0x16204C, 0x20306C, 0x30478C, 0x4E68AC, 0x8CA0D0], fall(0.55), grain(1.0), fleck((0xD8A848, 0.09));
+    /// what is not gold, and says so
     DESERT_BRONZE "desert bronze" [0x3A2212, 0x54341C, 0x704A28, 0x8C6238, 0xA87C4C, 0xC8A070], fall(0.7), grain(1.0), clump(2.0), belly(0.9);
     TEMPLE_GOLD "temple gold" [0x563810, 0x78501A, 0x986627, 0xB87E34, 0xD69B4A, 0xEAC080], fall(0.75), grain(0.9), belly(0.8), edge(0.5);
     ALABASTER "alabaster" [0x8A7857, 0xA89573, 0xC4B290, 0xDACAAA, 0xEBDFC4, 0xFBF5E3], fall(0.4), grain(0.9), clump(2.2);
     FIRED_CLAY "fired clay" [0x42201A, 0x5E3020, 0x7E452E, 0x9C5D40, 0xB87A58, 0xDAA280], fall(0.6), grain(0.9), clump(2.0);
+    /// noon, kept in a jar
     NOON "bottled noon" [0xB45E12, 0xDE8A1C, 0xF8B232, 0xFFD25A, 0xFFE892, 0xFFFADC], fall(0.3), grain(0.7), glow(0.95);
+    /// the end of a slow match
     COAL "a match's coal" [0x641406, 0xA42A0A, 0xDE5014, 0xFF8428, 0xFFB652, 0xFFE8A0], fall(0.2), grain(0.8), glow(0.9);
 }

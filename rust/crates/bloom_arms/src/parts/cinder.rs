@@ -383,7 +383,7 @@ pub fn raked_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let [z, y] = s.hand;
     b.turned([0.0, y, z], [-22.0, 0.0, 0.0], |b| {
         // (slim, as in the picture; the Union, who borrow it, have stocks as slim as that, and want it stouter)
-        let w = if k.maker == Maker::Cinderlock { 2.25 } else { 2.92 };
+        let w = if k.maker == Maker::Cinderlock { 2.25 } else { 3.2 };
         let c = b.cube([0.0, y - 2.65, z - 0.02], [w, 7.09, 3.75], l.wrap).print(F::Sides, 0, 0, &["h", "g", "g", "h", "g", "g", "g"]);
         if told(k) {
             squares(squares(c, F::Sides, &l, &["Bqtu", "Aqrt", "Aptu", "prsu", "Apts", "Aprt", "ABpp"]), F::Front, &l, &["rv", "tr", "tq", "rt", "rs", "sr", "pp"]);

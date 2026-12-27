@@ -2960,8 +2960,8 @@ pub fn fencing_wire(b: &mut Bench, s: &mut Seat, k: &Spec) {
     }
 }
 
-/// A ring for the forefinger, so that it cannot be taken out of one's hand.
-pub fn finger_ring(b: &mut Bench, s: &mut Seat, k: &Spec) {
+/// A ring in front of the hand, so that it cannot be taken out of it.
+pub fn drovers_ring(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = clear(b, s.face + 1.0, &[0.7, -0.7]);
     snug(b, [0.0, 0.0, z], [2.6, 3.3, 1.4], l.trim);

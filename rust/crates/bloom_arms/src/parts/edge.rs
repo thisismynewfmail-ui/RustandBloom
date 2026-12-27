@@ -46,7 +46,7 @@ fn file(b: &mut Bench) {
     }
     // one painting after another, as they were made: each is let stand out as far as it must to lie clear of all that were
     // there before it, and no farther, or one would see the crack beside it
-    for &(i, e) in runs.iter() {
+    for &(i, e) in &runs {
         if b.faces[i].two {
             continue;
         }
@@ -55,10 +55,8 @@ fn file(b: &mut Bench) {
         let out = |f: &Face, k: i32| f.p.map(|p| p + f.n * 0.05 * k as f32 + (p - mid).normalize_or(Vec3::ZERO) * 0.06 * k as f32);
         let clear = |k: &i32| !b.faces[i..e].iter().any(|g| { let g = Face { p: out(g, *k), ..*g }; b.faces[..i].iter().any(|f| !f.two && one_plane(f, &g)) });
         let k = (0..5).find(clear).unwrap_or(5);
-        if k > 0 {
-            for j in i..e {
-                b.faces[j].p = out(&b.faces[j], k);
-            }
+        for f in b.faces[i..e].iter_mut().filter(|_| k > 0) {
+            f.p = out(f, k);
         }
     }
 }
@@ -1265,6 +1263,18 @@ pub fn tennis_ball(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.oct([0.0, 0.0], 2.3, z + 2.3, z - 0.3, felt).draw(F::Sides, |t, _| { let c = PORCELAIN.at(3); for (u, v) in [(0, 0), (1, 1), (2, 1)] { t.put(u, v, c) } });
     b.oct([0.0, 0.0], 1.7, z - 0.2, z - 0.9, felt);
     s.tail[0] = z + 2.6;
+    file(b);
+}
+
+/// Tape round the end of it, because of the splinters.
+pub fn taped_foot(b: &mut Bench, s: &mut Seat, k: &Spec) {
+    let l = b.look;
+    let (z, side) = (s.tail[0], foot(s, k));
+    let tape = [TAPE, DUCT_TAPE, l.wrap.weave(Weave::Wrap)][(k.whim[3] * 2.99) as usize];
+    let long = 2.4 + k.whim[1] * 1.6;
+    b.bar([0.0, 0.0], side + 0.5, z + 0.5, z - long, tape);
+    b.bar([0.0, 0.0], side + 0.8, z - long * 0.3, z - long * 0.3 - 1.1, tape.toned(0.86, 1.0));
+    s.tail[0] = z + 0.4;
     file(b);
 }
 
@@ -2965,7 +2975,7 @@ pub fn flail_head(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.nose;
     b.bar([0.0, 0.0], 3.2, z + 1.8, z - 0.4, l.trim);
-    let n = 3 + (k.whim[2] * 2.4) as i32;
+    let n = 3 + (k.whim[2] * if k.maker == Maker::Hob { 1.6 } else { 2.4 }) as i32;
     b.on(Bone::Charm, |b| {
         chain(b, [0.0, 0.0, z + 0.2], [0.0, 0.0, -1.0], n, l.metal);
         let c = z - n as f32 * 2.0 - 2.6;
@@ -5026,7 +5036,11 @@ pub fn caged_cell(b: &mut Bench, s: &mut Seat, _: &Spec) {
     b.bar([0.0, y], 5.8, z + 3.8, z - 3.8, l.dark).vents(F::Flanks, 3, 1, 1, 4, 2, 2, true).print(F::Flanks, 1, 0, &["d....d", "......", "......", "......", "......", "c....c"]);
     dark_inside(b, y, 5.6, z + 3.7, z - 3.7);
     b.on(Bone::Mag, |b| {
-        b.bar([0.0, y], 4.4, z + 2.4, z - 3.6, l.glow.weave(Weave::Vein));
+        b.bar([0.0, y], 4.4, z + 1.6, z - 2.8, l.glow.weave(Weave::Vein));
+        b.bar([0.0, y], 4.7, z + 2.6, z + 1.5, l.trim);
+        b.bar([0.0, y], 4.7, z - 2.7, z - 3.6, l.trim);
+        // it hangs by a neck from the plate that closes the box, and comes out with it
+        b.cube([0.0, y - 3.5, z - 0.4], [1.3, 1.6, 4.2], l.dark);
         b.cube([0.0, y - 4.4, z - 0.4], [3.0, 1.0, 5.0], l.dark);
         b.plate(0.0, y - 4.8, z + 1.1, &["2.2", "212"], l.trim);
         b.at.mag = Some(b.spot([0.0, y - 5.6, z - 0.4]));
@@ -5161,7 +5175,7 @@ pub fn cell_rack(b: &mut Bench, s: &mut Seat, k: &Spec) {
                 b.cube([0.0, y, q - 5.1], [1.0, 1.0, 0.8], l.trim);
             });
         }
-        b.cube([0.0, y - 4.0, z + 0.2], [2.4, 1.0, 8.8], l.dark);
+        b.cube([0.0, y - 3.8, z + 0.2], [2.4, 1.0, 8.8], l.dark);
         b.at.mag = Some([0.0, y - 4.4, z + 0.2].into());
     });
     b.slides(Bone::Mag, [0.0, -9.0, 0.0]);

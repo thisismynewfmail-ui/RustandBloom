@@ -162,7 +162,7 @@ table! {
     "ringed barrel" Barrel cinder::ringed, [Rifle Carbine Long Shotgun Smg Revolver], [Cinderlock 1.0], 0, (noise 1.05, cool 0.06);
     "caged muzzle" Muzzle cinder::caged, [Rifle Carbine Long Smg Pistol Revolver], [Cinderlock 1.0], 0, (kick 0.85);
     "sleeved stock" Stock cinder::sleeved_stock, [Rifle Carbine Long Shotgun Scatter], [Cinderlock 1.0, Hob 0.6, Verrier 0.3], 0, (reload 0.92);
-    "raked grip" Grip cinder::raked_grip, [Rifle Carbine Long Shotgun Smg Pistol], [Cinderlock 1.0, Union 0.6], 0, ();
+    "raked grip" Grip cinder::raked_grip, [Rifle Carbine Long Shotgun Smg Pistol], [Cinderlock 1.0], 0, ();
     "ribbed magazine" Mag cinder::ribbed_mag, [Rifle Carbine Long Smg], [Cinderlock 1.0, Union 0.7], 0, ();
     "telescope" Sight cinder::telescope, [Rifle Carbine Long], [Cinderlock 0.6, Union 0.4, Eisenbart 0.6], 1, (spread 0.7, cool 0.08, value 1.2);
     "capped fore-end and blade" Under cinder::capped_blade, [Rifle Carbine Long Shotgun], [Cinderlock 0.8], 1, (cool 0.08, weight 1.08);
@@ -665,6 +665,7 @@ table! {
     // barrels
     "gutter barrel" Barrel gutter::done::pipe, [Pistol Smg Carbine Rifle], [Gutter 1.0], 0, ();
     "strapped pipe" Barrel gutter::done::strapped_pipe, [Pistol Smg Carbine], [Gutter 0.8], 0, ();
+    "punched shroud" Barrel gutter::done::slotted, [Smg Carbine Rifle], [Gutter 0.8], 1, (noise 0.95, cool 0.05, weight 1.05);
     "bed-spring barrel" Barrel gutter::done::sprung, [Pistol Smg Carbine], [Gutter 0.7], 0, (kick 0.9);
     "bicycle pump" Barrel gutter::done::bicycle_pump, [Pistol Smg], [Gutter 0.7], 0, (noise 0.92, reach 0.96);
     "shelf upright" Barrel gutter::done::shelf_upright, [Smg Carbine Rifle Shotgun], [Gutter 0.8], 0, (spread 0.95);
@@ -693,6 +694,7 @@ table! {
     // stocks
     "fence stock" Stock gutter::done::plank_stock, [Smg Carbine Rifle Shotgun Thumper Arc], [Gutter 1.0], 0, (value 0.95);
     "studded stock" Stock gutter::done::studded_stock, [Smg Carbine Rifle Shotgun Thumper Arc], [Gutter 0.9], 1, (kick 0.92);
+    "hospital crutch" Stock gutter::done::crutch, [Smg Carbine Rifle Shotgun Thumper Arc], [Gutter 0.6], 0, (weight 0.95);
     "wire stock" Stock gutter::done::wire_stock, [Smg Carbine Rifle Shotgun Thumper Arc], [Gutter 0.8], 0, (weight 0.88, kick 1.08);
     "chair-leg stock" Stock gutter::done::turned_leg, [Smg Carbine Rifle Shotgun Thumper Arc], [Gutter 0.7], 0, ();
     "boot stock" Stock gutter::done::boot_stock, [Smg Carbine Rifle Shotgun Thumper Arc], [Gutter 0.6], 0, (kick 0.8);
@@ -720,6 +722,7 @@ table! {
     "bucket" Mag gutter::done::bucket, [Rotary], [Gutter 1.0], 0, ();
     "oil drum" Mag gutter::done::oil_drum, [Rotary], [Gutter 0.8], 0, (load 1.2, weight 1.08);
     "chain box" Mag gutter::done::chain_box, [Rotary], [Gutter 0.8], 0, (reload 0.92);
+    "truck battery" Mag gutter::done::car_battery, [Arc], [Gutter 1.0], 0, (load 1.2, weight 1.15);
     "torch cells" Mag gutter::done::torch_cells, [Arc], [Gutter 0.8], 0, (load 0.85, weight 0.92);
     "storm jar" Mag gutter::done::storm_jar, [Arc], [Gutter 0.5], 1, (damage 1.06, cool 0.08);
     // what one looks along
@@ -733,6 +736,7 @@ table! {
     // what is under it
     "slip of wood" Under gutter::done::slip, [Pistol Smg], [Gutter 0.8], 0, ();
     "hot box" Under gutter::done::hot_box, [Pistol Smg], [Gutter 0.5], 1, (kick 0.85, weight 1.08);
+    "filed blade" Under gutter::done::stepped_blade, [Smg Carbine Rifle Shotgun], [Gutter 0.7], 1, (cool 0.06, weight 1.06);
     "kitchen knife" Under gutter::done::kitchen_knife, [Pistol Smg Carbine Rifle Shotgun Thumper], [Gutter 0.6], 0, (cool 0.03);
     "second grip" Under gutter::done::second_grip, [Smg Carbine Flamer Thumper Arc], [Gutter 0.8], 0, (kick 0.88);
     "half a saw" Under gutter::done::half_saw, [Carbine Rifle Shotgun], [Gutter 0.45], 1, (cool 0.08, weight 1.05);
@@ -740,6 +744,7 @@ table! {
     "rag fore-end" Under gutter::done::rag_fore, [Smg Carbine Rifle Arc], [Gutter 0.8], 0, ();
     "plank fore-end" Under gutter::done::plank_fore, [Smg Carbine Rifle Arc], [Gutter 0.8], 0, ();
     "chair legs" Under gutter::done::chair_legs, [Carbine Rifle], [Gutter 0.4], 0, (spread 0.88, weight 1.06);
+    "allotment fork" Under gutter::done::garden_fork, [Carbine Rifle Shotgun Thumper], [Gutter 0.4], 0, (cool 0.04);
     "pram wheel" Under gutter::done::pram_wheel, [Rotary], [Gutter 0.7], 0, (weight 0.85);
     "dustpan" Under gutter::done::dustpan, [Rotary Smg], [Gutter 0.5], 0, (value 1.05);
     "bicycle lamp" Under gutter::done::bicycle_lamp, [Rotary Flamer Thumper Arc Rifle Carbine], [Gutter 0.5], 0, ();
@@ -777,13 +782,16 @@ table! {
     "hammer foot" Stock gutter::done::hammer_foot, [Spear], [Gutter 0.8], 0, (weight 1.1);
     "tap foot" Stock gutter::done::tap_foot, [Spear], [Gutter 0.5], 0, (weight 1.05, cool 0.03);
     "spike foot" Stock gutter::done::spike_foot, [Spear], [Gutter 0.8], 0, ();
+    "walking-stick foot" Stock gutter::done::rubber_foot, [Spear], [Gutter 0.7], 0, ();
     "chain foot" Stock gutter::done::chain_foot, [Spear], [Gutter 0.5], 0, (weight 1.05);
     "hand rags" Grip gutter::done::hand_rags, [Spear], [Gutter 1.0], 0, ();
     "racket tape" Grip gutter::done::hand_tape, [Spear], [Gutter 0.7], 0, ();
     "hose sleeves" Grip gutter::done::hose_sleeves, [Spear], [Gutter 0.7], 0, ();
     "wheel guard" Sight gutter::done::wheel_guard, [Spear], [Gutter 0.7], 0, (weight 1.05);
+    "saucepan guard" Sight gutter::done::bowl_guard, [Spear], [Gutter 0.6], 0, (weight 1.04);
     "neck lugs" Sight gutter::done::lugs, [Spear], [Gutter 0.6], 0, ();
     "barbed neck" Under gutter::done::barbed, [Spear], [Gutter 0.8], 0, (cool 0.04);
+    "butcher's hook" Under gutter::done::meat_hook, [Spear], [Gutter 0.6], 0, ();
     // ---- Tarnish: frames
     "windowed frame" Frame tarnish::windowed, [Pistol], [Tarnish 1.0], 0, (), without &[Slot::Stock];
     "banded pistol frame" Frame tarnish::banded_pistol, [Pistol], [Tarnish 1.0], 0, (), without &[Slot::Stock];
@@ -895,6 +903,7 @@ table! {
     "spent barrel handle" Frame tarnish::spent_barrel, [Knife], [Tarnish 0.8], 0, ();
     "loaf blade" Barrel tarnish::loaf_blade, [Knife], [Tarnish 1.0], 0, ();
     "key blade" Barrel tarnish::key_blade, [Knife], [Tarnish 0.7], 0, ();
+    "copper leaf blade" Barrel tarnish::leaf_blade, [Knife], [Tarnish 0.8], 0, ();
     "copper crosspiece" Sight tarnish::crosspiece, [Knife], [Tarnish 0.8], 0, ();
     // ---- Quietline: frames
     "palm receiver" Frame neat::palm, [Pistol], [Quietline 1.0], 0, (weight 0.9, cool 0.02), without &[Slot::Mag, Slot::Stock];
@@ -1305,7 +1314,7 @@ table! {
     "porcelain beads" Muzzle star::porcelain_beads, [Arc Prod], [Husbandry 1.0], 0, ();
     "copper caps" Muzzle star::copper_caps, [Arc Prod], [Husbandry 0.8], 0, (reach 1.04);
     "fencing wire" Muzzle star::fencing_wire, [Arc Prod], [Husbandry 0.6], 0, (damage 1.03, cool -0.03);
-    "finger ring" Sight star::finger_ring, [Knife Baton Whip], [Husbandry 0.7], 0, ();
+    "drover's ring" Sight star::drovers_ring, [Knife Baton Whip], [Husbandry 0.7], 0, ();
     "wrist strap" Under star::wrist_strap, [Baton Knife], [Husbandry 1.0], 0, ();
     "coil tie" Under star::coil_tie, [Whip], [Husbandry 1.0], 0, ();
     "salt tin" Under star::salt_tin, [Whip Knife Baton], [Husbandry 0.6], 0, (value 1.03);
@@ -1337,6 +1346,7 @@ table! {
     "stone key" Charm star::stone_key, [Great Sword Knife Mace Spear Emitter], [Elder 0.7], 0, (odd 0.02);
     "pipe hilt" Frame star::pipe_hilt, [Great Sword Knife Mace], [Elder 0.35], 0, (value 0.75, cool -0.10, weight 0.94);
     "broom haft" Frame star::broom_haft, [Spear], [Elder 0.35], 0, (value 0.75, cool -0.12, weight 0.85);
+    // ---- hilts: what runs through the hand
     "full tang" Frame edge::full_tang, [Knife Cleaver Sword], [Hob 1.0, Union 1.0, Wrackham 0.6, Gutter 0.8, Tarnish 1.0, Cinderlock 0.8, Nobody 0.4], 0, ();
     "ferruled tang" Frame edge::ferruled_tang, [Knife Cleaver Sword], [Verrier 1.0, Eisenbart 1.0, Wrackham 1.0, Sethar 1.0, Hob 0.5, Tarnish 0.4], 0, ();
     "skeleton tang" Frame edge::skeleton_tang, [Knife], [Union 0.4, Quietline 0.5, Raijin 0.5], 1, (weight 0.8), without &[Slot::Grip, Slot::Stock, Slot::Mag];
@@ -1358,6 +1368,7 @@ table! {
     "live hilt" Frame edge::live_hilt, [Knife Curved], [Raijin 1.0], 0, (), without &[Slot::Stock];
     "trigger hilt" Frame edge::trigger_hilt, [Knife Curved], [Raijin 0.8], 0, (odd 0.02), without &[Slot::Stock, Slot::Sight];
     "hilt cell" Mag edge::hilt_cell, [Knife Curved], [Raijin 1.0], 0, (cool 0.04, odd 0.02);
+    // ---- what the hand closes on
     "wooden scales" Grip edge::wooden_scales, [Knife Cleaver], [Hob 1.0, Union 0.8, Wrackham 0.8, Tarnish 0.8, Cinderlock 0.6, Gutter 0.4, Nobody 0.6], 0, ();
     "bound leather" Grip edge::bound_leather, [Knife Cleaver Sword Great Hatchet Mace Cudgel Sledge Spear Bill Whip Stick], [Hob 1.0, Eisenbart 1.0, Cinderlock 1.0, Verrier 0.3, Wrackham 0.4, Sethar 0.8], 0, ();
     "crossed lacing" Grip edge::crossed_lacing, [Knife Curved Great], [Shirakawa 1.0, Raijin 0.6], 0, ();
@@ -1372,6 +1383,7 @@ table! {
     "chequered scales" Grip edge::chequered_scales, [Knife Sword], [Verrier 0.6, Cinderlock 0.8, Union 0.8], 0, ();
     "cord whipping" Grip edge::cord_whipping, [Hatchet Mace Cudgel Sledge Spear Bill Whip Board Stick], [Hob 0.4, Wrackham 1.0, Shirakawa 1.0, Sethar 0.6, Gutter 0.4, Nobody 0.7, Cinderlock 0.5], 0, ();
     "worn wood" Grip edge::worn_wood, [Hatchet Cudgel Sledge Spear Bill Board], [Hob 0.6, Nobody 0.7, Wrackham 0.3], 0, ();
+    // ---- guards
     "cross guard" Sight edge::cross_guard, [Knife Sword Great], [Eisenbart 1.0, Verrier 0.4], 0, ();
     "rondel" Sight edge::rondel, [Knife], [Eisenbart 0.7, Verrier 0.3], 0, ();
     "swept arms" Sight edge::swept_guard, [Knife Sword Great], [Eisenbart 0.7, Verrier 0.3], 1, (cool 0.05);
@@ -1389,6 +1401,7 @@ table! {
     "knuckle bow" Sight edge::knuckle_bow, [Sword], [Wrackham 0.6, Hob 0.6, Verrier 0.3, Eisenbart 0.3], 0, ();
     "guard chain" Under edge::guard_chain, [Knife Sword Cleaver], [Wrackham 0.5, Eisenbart 0.3, Gutter 0.5], 0, (cool 0.02);
     "haft disc" Sight edge::haft_disc, [Mace Spear Bill], [Eisenbart 0.8, Sethar 0.5], 0, ();
+    // ---- pommels, and the feet of hafts
     "square pommel" Stock edge::square_pommel, [Knife Sword Great], [Eisenbart 1.0], 0, ();
     "wheel pommel" Stock edge::wheel_pommel, [Knife Sword Great], [Eisenbart 0.8], 0, ();
     "turned pommel" Stock edge::turned_pommel, [Knife Sword], [Verrier 1.0, Eisenbart 0.4], 0, ();
@@ -1406,11 +1419,13 @@ table! {
     "valve foot" Stock edge::valve_foot, [Hatchet Mace Sledge Stick], [Cinderlock 0.7, Gutter 0.4], 0, (cool 0.02);
     "ball foot" Stock edge::ball_foot, [Hatchet Mace Cudgel Bill Spear Whip Stick], [Hob 0.6, Wrackham 0.4, Sethar 0.4, Nobody 0.2], 0, ();
     "ringed foot" Stock edge::ringed_foot, [Hatchet Mace Cudgel Sledge Whip], [Eisenbart 0.7, Hob 0.4, Nobody 0.25, Wrackham 0.2], 0, ();
-    "tennis ball" Stock edge::tennis_ball, [Hatchet Mace Cudgel Spear Whip], [Nobody 0.35, Gutter 0.15], 0, (value 0.95, noise 0.9, cool -0.01);
+    "tennis ball" Stock edge::tennis_ball, [Hatchet Mace Cudgel Spear Whip], [Nobody 0.2, Gutter 0.1], 0, (value 0.95, noise 0.9, cool -0.01);
+    "taped foot" Stock edge::taped_foot, [Hatchet Mace Cudgel Spear Whip Sledge], [Nobody 0.7, Gutter 0.4, Hob 0.15], 0, (value 0.95);
     "horn foot" Stock edge::horn_foot, [Hatchet Mace Cudgel Whip Stick], [Hob 0.6, Wrackham 0.3], 0, (cool 0.02);
     "eyed foot" Stock edge::eyed_foot, [Stick], [Cinderlock 1.0, Hob 0.5], 0, ();
     "rubber foot" Stock edge::rubber_foot, [Stick Baton], [Union 1.0, Raijin 0.7, Quietline 1.0], 0, ();
     "mains plug" Stock edge::mains_plug, [Stick Baton], [Raijin 0.8, Gutter 1.0], 0, (cool 0.03);
+    // ---- what hangs from them
     "tassel" Charm edge::tassel, [Knife Sword Curved Great Mace Bill Spear], [Shirakawa 1.0, Verrier 0.8, Sethar 0.8, Eisenbart 0.2], 1, (cool 0.03);
     "ribbon" Charm edge::ribbon, [Knife Cleaver Sword Curved Great Mace Sledge Bill Spear], [Hob 0.6, Verrier 0.6, Eisenbart 0.6, Shirakawa 0.4, Wrackham 0.4, Raijin 0.4], 0, ();
     "wired tag" Charm edge::wired_tag, [Knife Cleaver Sword Curved Stick Baton], [Union 1.0, Quietline 0.5, Raijin 1.0, Cinderlock 0.6, Gutter 0.4, Tarnish 0.8], 0, ();
@@ -1418,6 +1433,7 @@ table! {
     "tally cuts" Charm edge::tally_cuts, [Hatchet Mace Cudgel Sledge Board Spear Bill Stick], [Hob 0.4, Eisenbart 0.4, Wrackham 0.5, Gutter 0.6, Nobody 0.6, Cinderlock 0.4], 0, (cool 0.03);
     "wrist thong" Charm edge::wrist_thong, [Hatchet Mace Cudgel Whip Baton Stick], [Hob 1.0, Eisenbart 0.8, Wrackham 1.0, Cinderlock 0.8, Gutter 0.8, Nobody 0.4, Union 0.6, Quietline 0.6], 0, ();
     "cow bell" Charm edge::cow_bell, [Stick Whip Bill], [Hob 1.0, Cinderlock 0.3], 0, (noise 1.4, cool 0.03);
+    // ---- blades: short ones
     "clip blade" Barrel edge::clip_blade, [Knife], [Union 1.0, Tarnish 1.0, Gutter 0.3, Wrackham 0.4, Cinderlock 0.3, Quietline 0.3], 0, ();
     "saw-back blade" Barrel edge::saw_back, [Knife], [Union 0.8, Eisenbart 0.4], 1, (damage 1.05, cool 0.04);
     "bayonet blade" Barrel edge::bayonet_blade, [Knife], [Union 0.8, Eisenbart 0.4], 0, (reach 1.1);
@@ -1441,12 +1457,14 @@ table! {
     "cold chisel" Barrel edge::cold_chisel, [Knife], [Cinderlock 0.8, Gutter 0.3], 0, (weight 1.25, damage 0.98, value 0.8);
     "folding blade" Barrel edge::folding_blade, [Knife], [Quietline 1.0], 0, ();
     "surgical blade" Barrel edge::surgical_blade, [Scalpel], [Union 1.0, Verrier 0.5, Tarnish 0.5], 0, ();
+    // ---- cleavers
     "kitchen cleaver" Barrel edge::kitchen_cleaver, [Cleaver], [Hob 1.0, Gutter 0.3], 0, ();
     "beaked cleaver" Barrel edge::beaked_cleaver, [Cleaver], [Hob 0.9], 0, ();
     "beet cleaver" Barrel edge::beet_cleaver, [Cleaver], [Hob 0.8, Gutter 0.2], 0, (cool 0.03);
     "boiler-plate cleaver" Barrel edge::boiler_cleaver, [Cleaver], [Cinderlock 1.0], 0, (weight 1.2, damage 1.05);
     "road sign" Barrel edge::road_sign, [Cleaver], [Gutter 1.0], 0, (cool 0.08);
     "half saw" Barrel edge::half_saw, [Cleaver], [Gutter 0.9], 0, (damage 1.06);
+    // ---- swords for one hand
     "arming blade" Barrel edge::arming_blade, [Sword], [Eisenbart 1.0], 0, ();
     "rapier blade" Barrel edge::rapier_blade, [Sword], [Verrier 1.0], 0, (pace 0.92, reach 1.05);
     "court blade" Barrel edge::court_blade, [Sword], [Verrier 0.9], 0, (pace 0.88);
@@ -1460,6 +1478,7 @@ table! {
     "yeoman blade" Barrel edge::yeoman_blade, [Sword], [Hob 0.8, Eisenbart 0.2], 0, ();
     "coulter" Barrel edge::coulter, [Sword], [Hob 0.6], 0, (weight 1.25, damage 1.06, pace 1.06);
     "ray crest" Under edge::ray_crest, [Sword], [Sethar 0.7], 1, (cool 0.05);
+    // ---- swords for two
     "folded blade" Barrel edge::folded_blade, [Curved Great], [Shirakawa 1.0], 0, ();
     "night blade" Barrel edge::night_blade, [Curved], [Shirakawa 0.5], 0, (noise 0.7);
     "carved blade" Barrel edge::carved_blade, [Curved Great], [Shirakawa 0.6], 2, (value 1.5, cool 0.08);
@@ -1472,6 +1491,7 @@ table! {
     "flame blade" Barrel edge::flame_blade, [Great], [Eisenbart 0.7], 1, (cool 0.08, value 1.2);
     "headsman's blade" Barrel edge::headsman_blade, [Great], [Eisenbart 0.6], 0, (damage 1.08, pace 1.08);
     "parrying hooks" Under edge::parrying_hooks, [Great], [Eisenbart 1.0], 0, ();
+    // ---- hafts
     "hedge haft" Frame edge::hedge_haft, [Hatchet Mace Cudgel Sledge Spear Bill], [Hob 1.0], 0, ();
     "cart spoke" Frame edge::cart_spoke, [Hatchet Mace Cudgel Sledge], [Hob 0.6], 0, ();
     "banded haft" Frame edge::banded_haft, [Hatchet Mace Sledge], [Cinderlock 1.0, Gutter 0.3], 0, (weight 1.05);
@@ -1492,6 +1512,7 @@ table! {
     "branch" Frame edge::branch, [Hatchet Mace Cudgel Spear], [Nobody 1.0, Hob 0.3], 0, (value 0.8);
     "broomstick" Frame edge::broomstick, [Cudgel Spear], [Nobody 1.0, Gutter 0.4], 0, (value 0.8, weight 0.9);
     "chair leg" Frame edge::chair_leg, [Cudgel], [Nobody 0.8], 0, (cool 0.02), without &[Slot::Barrel, Slot::Muzzle];
+    // ---- axe heads
     "bearded axe" Barrel edge::bearded_axe, [Hatchet], [Hob 1.0, Wrackham 0.4], 0, ();
     "felling axe" Barrel edge::felling_axe, [Hatchet], [Hob 0.8, Cinderlock 0.3], 0, (weight 1.1, damage 1.04);
     "lath hatchet" Barrel edge::lath_hatchet, [Hatchet], [Hob 0.7], 0, ();
@@ -1505,6 +1526,7 @@ table! {
     "lashed stone" Barrel edge::lashed_stone, [Hatchet], [Nobody 1.0], 0, (value 0.7);
     "ice skate" Barrel edge::ice_skate, [Hatchet], [Nobody 0.7], 0, (value 0.8, cool 0.03);
     "trench spade" Barrel edge::trench_spade, [Hatchet], [Union 1.0], 0, (weight 1.15);
+    // ---- the heads of maces
     "flanged head" Barrel edge::flanged_head, [Mace], [Eisenbart 1.0], 0, ();
     "morning star" Barrel edge::morning_star, [Mace], [Eisenbart 0.9], 0, (damage 1.04, cool 0.04);
     "flail head" Barrel edge::flail_head, [Mace], [Eisenbart 0.6, Hob 0.8], 0, (reach 1.12, pace 1.06, cool 0.05);
@@ -1521,6 +1543,7 @@ table! {
     "concrete lump" Barrel edge::concrete_lump, [Mace], [Gutter 0.7, Nobody 1.0], 0, (weight 1.15, value 0.7);
     "hooped star" Barrel edge::hooped_star, [Mace], [Hob 1.0], 0, ();
     "scale weight" Barrel edge::scale_weight, [Mace], [Hob 0.6, Nobody 0.3], 0, (weight 1.2, damage 1.04, pace 1.05);
+    // ---- the heavy ends of cudgels
     "root knob" Barrel edge::root_knob, [Cudgel], [Hob 1.0, Nobody 0.6], 0, ();
     "hooped club" Barrel edge::hooped_club, [Cudgel], [Hob 0.9], 0, (weight 1.1);
     "nailed club" Barrel edge::nailed_club, [Cudgel], [Nobody 1.0, Hob 0.3], 0, (damage 1.08, cool 0.03);
@@ -1528,12 +1551,14 @@ table! {
     "garden tap" Barrel edge::garden_tap, [Cudgel Mace], [Nobody 0.6, Gutter 0.4], 0, (weight 1.1);
     "netted stone" Barrel edge::netted_stone, [Cudgel Mace], [Nobody 0.5], 0, (weight 1.1);
     "belaying pin" Frame edge::belaying_pin, [Cudgel], [Wrackham 1.0], 0, (), without &[Slot::Barrel, Slot::Muzzle, Slot::Grip, Slot::Stock, Slot::Sight, Slot::Under];
+    // ---- sledges
     "smith's hammer" Barrel edge::smiths_hammer, [Sledge], [Hob 1.0, Cinderlock 0.4], 0, ();
     "beetle" Barrel edge::beetle, [Sledge], [Hob 0.8], 0, (weight 0.9);
     "little anvil" Barrel edge::little_anvil, [Sledge], [Hob 0.5], 1, (weight 1.2, damage 1.08, pace 1.08, cool 0.06);
     "piston hammer" Barrel edge::piston_hammer, [Sledge], [Cinderlock 1.0], 0, (damage 1.08, weight 1.1, cool 0.06);
     "boiler maul" Barrel edge::boiler_maul, [Sledge], [Cinderlock 1.0], 0, ();
     "stacked plates" Barrel edge::stacked_plates, [Sledge], [Cinderlock 0.8], 0, ();
+    // ---- spear heads
     "boar spear" Barrel edge::boar_spear, [Spear], [Hob 1.0, Eisenbart 0.4], 0, ();
     "hay fork" Barrel edge::hay_fork, [Spear], [Hob 1.0], 0, (cool -0.02);
     "horned spear" Barrel edge::horned_spear, [Spear], [Eisenbart 1.0], 0, ();
@@ -1553,6 +1578,7 @@ table! {
     "taped knife" Barrel edge::taped_knife, [Spear], [Nobody 1.0, Gutter 0.3], 0, ();
     "bottle end" Barrel edge::bottle_end, [Spear], [Nobody 0.6], 0, (value 0.7);
     "garden fork" Barrel edge::garden_fork, [Spear], [Nobody 0.6, Hob 0.3], 0, ();
+    // ---- the blades of bills, and of what grew out of them
     "billhook head" Barrel edge::billhook, [Bill], [Hob 1.0], 0, ();
     "war scythe" Barrel edge::war_scythe, [Bill], [Hob 0.8], 0, (reach 1.05);
     "reaper's blade" Barrel edge::reapers_blade, [Bill], [Hob 0.7], 0, (cool 0.08);
@@ -1567,6 +1593,7 @@ table! {
     "gaff" Barrel edge::gaff, [Bill Spear], [Wrackham 0.7, Hob 0.2], 0, (cool 0.03);
     "sun crescent" Barrel edge::sun_crescent, [Bill], [Sethar 1.0], 0, ();
     "royal crook" Barrel edge::royal_crook, [Bill], [Sethar 0.8], 0, (cool 0.06);
+    // ---- ahead of a head, and behind it
     "top spike" Muzzle edge::top_spike, [Mace Hatchet], [Eisenbart 1.0, Cinderlock 0.6, Gutter 0.4, Wrackham 0.5], 0, (damage 1.03);
     "top knob" Muzzle edge::top_knob, [Mace Hatchet], [Cinderlock 0.6, Sethar 1.0, Hob 0.3, Gutter 0.3], 0, ();
     "back spike" Under edge::back_spike, [Hatchet Mace], [Eisenbart 0.4, Cinderlock 0.6, Hob 0.4, Gutter 0.6], 0, (damage 1.02);
@@ -1574,6 +1601,7 @@ table! {
     "back hammer" Under edge::back_hammer, [Hatchet], [Cinderlock 0.8, Hob 0.3], 0, (weight 1.08);
     "harpoon line" Under edge::harpoon_line, [Spear], [Wrackham 1.0], 0, ();
     "hair collar" Under edge::hair_collar, [Spear Bill], [Shirakawa 0.8, Sethar 0.7, Eisenbart 0.3], 0, (cool 0.04);
+    // ---- boards
     "plank" Frame edge::plank, [Board], [Nobody 1.0, Gutter 0.4], 0, ();
     "fence pale" Frame edge::fence_pale, [Board], [Nobody 1.0], 0, ();
     "short oar" Frame edge::short_oar, [Board], [Nobody 0.5], 0, ();
@@ -1584,6 +1612,7 @@ table! {
     "screwed saw" Barrel edge::screwed_saw, [Board], [Gutter 1.0, Nobody 0.3], 0, (damage 1.08);
     "tied brick" Barrel edge::tied_brick, [Board], [Nobody 0.6], 0, (weight 1.2, damage 1.04);
     "gate iron" Barrel edge::gate_iron, [Board], [Nobody 0.7], 0, (weight 1.08);
+    // ---- whips
     "whip stock" Frame edge::whip_stock, [Whip], [Hob 1.0, Eisenbart 1.0, Wrackham 1.0, Sethar 1.0, Gutter 1.0, Nobody 1.0], 0, ();
     "plaited stock" Frame edge::plaited_stock, [Whip], [Hob 0.7, Wrackham 0.5, Eisenbart 0.7, Sethar 0.4], 0, (), without &[Slot::Stock];
     "hose stock" Frame edge::hose_stock, [Whip], [Gutter 0.8, Nobody 0.7], 0, (value 0.8), without &[Slot::Stock];
@@ -1599,6 +1628,7 @@ table! {
     "asp lash" Barrel edge::asp_lash, [Whip], [Sethar 0.6], 1, (value 1.3, cool 0.06);
     "belt" Barrel edge::belt_lash, [Whip], [Nobody 1.0], 0, (value 0.7);
     "plugged lead" Barrel edge::plugged_lead, [Whip], [Nobody 0.8, Gutter 0.8], 0, (value 0.7);
+    // ---- shock sticks: their hafts
     "banded prod haft" Frame edge::prod_haft, [Stick], [Cinderlock 1.0], 0, ();
     "boiler-tube haft" Frame edge::boiler_tube_haft, [Stick], [Cinderlock 0.5], 0, ();
     "drover's haft" Frame edge::drovers_haft, [Stick], [Hob 1.0], 0, ();
@@ -1609,6 +1639,7 @@ table! {
     "truss haft" Frame edge::truss_haft, [Stick], [Raijin 0.6], 1, (weight 0.9, cool 0.05);
     "bell-push haft" Frame edge::bell_push_haft, [Stick], [Gutter 1.0], 0, ();
     "exhaust haft" Frame edge::exhaust_haft, [Stick], [Gutter 0.7], 0, (weight 1.12, cool 0.02);
+    // ---- what they run on
     "caged cell" Mag edge::caged_cell, [Stick], [Cinderlock 1.0], 0, (cool 0.04);
     "twin jars" Mag edge::twin_jars, [Stick], [Hob 1.0, Cinderlock 0.4], 0, (load 1.1, cool 0.04);
     "little dynamo" Mag edge::little_dynamo, [Stick], [Hob 0.6, Cinderlock 0.4], 0, (load 0.8, reload 0.7, cool 0.06);
@@ -1616,6 +1647,7 @@ table! {
     "cell rack" Mag edge::cell_rack, [Stick], [Union 0.7, Raijin 0.6, Gutter 0.3], 0, (load 0.9, reload 0.85, cool 0.04);
     "violet drum" Mag edge::violet_drum, [Stick], [Raijin 1.0], 0, (load 1.1, cool 0.05);
     "car battery" Mag edge::car_battery, [Stick], [Gutter 1.0], 0, (load 1.5, weight 1.6, cool 0.04);
+    // ---- their heads
     "coil head" Barrel edge::coil_head, [Stick], [Cinderlock 1.0, Hob 0.5], 0, ();
     "bell head" Barrel edge::bell_head, [Stick], [Hob 1.0, Cinderlock 0.5], 0, (noise 1.1);
     "lantern head" Barrel edge::lantern_head, [Stick], [Hob 0.8, Cinderlock 0.4], 0, (cool 0.05);
@@ -1625,6 +1657,7 @@ table! {
     "capped tube" Barrel edge::capped_tube, [Stick], [Union 1.0], 0, ();
     "bumper head" Barrel edge::bumper_head, [Stick], [Union 0.7, Gutter 0.2], 0, (weight 1.06, cool 0.02);
     "plug head" Barrel edge::plug_head, [Stick], [Gutter 1.0], 0, (cool 0.04);
+    // ---- batons
     "side handle" Frame edge::side_handle, [Baton], [Union 1.0], 0, ();
     "slim grip" Frame edge::slim_grip, [Baton], [Quietline 1.0, Union 0.3], 0, (weight 0.8);
     "umbrella crook" Frame edge::umbrella_crook, [Baton], [Quietline 0.6], 0, (noise 0.6, cool 0.06), without &[Slot::Stock, Slot::Sight];
@@ -1639,6 +1672,7 @@ table! {
     "wound shaft" Barrel edge::wound_shaft, [Baton], [Raijin 1.0], 0, (cool 0.04);
     "glass tube" Barrel edge::glass_tube, [Baton], [Raijin 0.8], 0, (cool 0.07, weight 0.92);
     "railed shaft" Barrel edge::railed_shaft, [Baton], [Raijin 0.9], 0, (cool 0.05);
+    // ---- where it jumps
     "forked prongs" Muzzle edge::forked_prongs, [Stick], [Cinderlock 1.0, Hob 0.4], 0, ();
     "bull's horns" Muzzle edge::bulls_horns, [Stick], [Hob 1.0, Cinderlock 0.6], 0, (cool 0.03);
     "ball gap" Muzzle edge::ball_gap, [Stick], [Cinderlock 0.5, Raijin 0.5, Hob 0.3], 0, ();
@@ -1648,6 +1682,7 @@ table! {
     "needle crown" Muzzle edge::needle_crown, [Stick Baton], [Raijin 0.6, Quietline 0.3], 0, ();
     "jump leads" Muzzle edge::jump_leads, [Stick], [Gutter 1.0], 0, (cool 0.03);
     "roof aerial" Muzzle edge::roof_aerial, [Stick], [Gutter 0.8], 0, (cool 0.04, odd 0.02);
+    // ---- and what else there is on them
     "knuckle strap" Sight edge::knuckle_strap, [Stick], [Cinderlock 1.0, Hob 0.8], 0, ();
     "rubber flange" Sight edge::rubber_flange, [Stick Baton], [Union 1.0, Raijin 1.0], 0, ();
     "funnel guard" Sight edge::funnel_guard, [Stick], [Gutter 1.0], 0, (cool 0.03);
@@ -1655,6 +1690,8 @@ table! {
     "gate hook" Under edge::gate_hook, [Stick], [Hob 1.0, Cinderlock 0.3], 0, ();
     "curled lead" Under edge::curled_lead, [Stick], [Raijin 1.0, Union 1.0, Gutter 0.5], 0, ();
     "clamped torch" Under edge::clamped_torch, [Stick], [Union 0.8, Raijin 0.3, Gutter 0.4], 0, (cool 0.03, weight 1.03);
+// (and `pub mod string;` beside the other workshops)
+    // ---- strung: bows
     "bound handle" Frame string::bound_handle, [Bow], [Hob 1.0], 0, ();
     "swelled riser" Frame string::swelled_riser, [Bow], [Hob 0.8], 1, (spread 0.92, weight 1.12, cool 0.03);
     "mended handle" Frame string::mended_handle, [Bow], [Hob 0.3, Nobody 0.6], 0, (value 0.8, cool -0.05);
@@ -1699,6 +1736,7 @@ table! {
     "ringed handle" Grip string::ringed_handle, [Bow], [Sethar 1.0], 0, ();
     "rag wrap" Grip string::rag_wrap, [Bow], [Nobody 1.0], 0, ();
     "fleece wrap" Grip string::fleece_wrap, [Bow], [Hob 0.4, Nobody 0.2], 0, ();
+    // (an arrow is always there: hence the weight of them)
     "broad arrow" Mag string::broad_arrow, [Bow], [Hob 900.0], 0, ();
     "bodkin arrow" Mag string::bodkin_arrow, [Bow], [Hob 600.0], 0, (damage 1.06, spread 0.95);
     "blunt arrow" Mag string::blunt_arrow, [Bow], [Hob 250.0], 0, (damage 0.86, value 0.9);
@@ -1729,6 +1767,7 @@ table! {
     "two bells" Charm string::two_bells, [Bow Crossbow Scatter Rifle], [Shirakawa 0.8], 0, (cool 0.02, noise 1.05);
     "blue eye" Charm string::blue_eye, [Bow Rifle Flamer Emitter], [Sethar 1.0], 0, (cool 0.03);
     "bottle tops" Charm string::bottle_tops, [Bow], [Nobody 1.0], 0, (cool 0.02);
+    // ---- strung: crossbows
     "ash tiller" Frame string::ash_tiller, [Crossbow], [Hob 1.0], 0, ();
     "poacher's tiller" Frame string::poachers_tiller, [Crossbow], [Hob 0.7], 0, (weight 0.9, value 0.8);
     "arcade tiller" Frame string::arcade_tiller, [Crossbow], [Eisenbart 1.0], 1, (cool 0.05, value 1.1);
@@ -1786,6 +1825,7 @@ table! {
     "bolt rack" Under string::bolt_rack, [Crossbow], [Hob 0.6, Eisenbart 0.4], 0, (reload 0.75, weight 1.06);
     "black ribbon" Charm string::black_ribbon, [Crossbow], [Eisenbart 1.0, Verrier 0.3], 0, (cool 0.02);
     "cork on a line" Charm string::cork_float, [Crossbow], [Wrackham 1.0], 0, (cool 0.02);
+    // ---- Shirakawa: matchlocks
     "plain matchlock" Frame string::plain_matchlock, [Scatter Rifle], [Shirakawa 1.0], 0, (load 0.15, damage 1.45, reload 1.6, value 0.8), works Muzzle;
     "dragon matchlock" Frame string::dragon_matchlock, [Scatter Rifle], [Shirakawa 0.6], 2, (load 0.15, damage 1.52, reload 1.6, cool 0.1, value 1.1), works Muzzle;
     "roofed matchlock" Frame string::roofed_matchlock, [Scatter Rifle], [Shirakawa 0.6], 1, (load 0.15, damage 1.45, reload 1.55, weight 1.06, cool 0.05), works Muzzle;
@@ -1818,6 +1858,7 @@ table! {
     "half stocking" Under string::half_stocking, [Scatter Rifle], [Shirakawa 0.8], 0, ();
     "cross spear" Under string::cross_spear, [Scatter Rifle], [Shirakawa 0.6], 1, (weight 1.1, cool 0.06);
     "bamboo rest" Under string::bamboo_rest, [Scatter Rifle], [Shirakawa 0.5], 0, (spread 0.8, weight 1.08);
+    // ---- the House of Sethar: a slender gun, a jar of naphtha, a disc
     "ram lock" Frame string::ram_lock, [Rifle], [Sethar 1.0], 0, (load 0.15, damage 1.45, reload 1.5), works Muzzle;
     "sun-wheel lock" Frame string::sun_wheel_lock, [Rifle], [Sethar 0.7], 1, (load 0.15, damage 1.5, reload 1.45, cool 0.07, value 1.1), works Muzzle;
     "desert bolt" Frame string::desert_bolt, [Rifle], [Sethar 0.8], 1, ();
@@ -1870,6 +1911,7 @@ table! {
     "noon jar" Mag string::noon_jar, [Emitter], [Sethar 1.0], 0, ();
     "amber block" Mag string::amber_block, [Emitter], [Sethar 0.8], 0, (load 1.1);
     "beetle cell" Mag string::beetle_cell, [Emitter], [Sethar 0.7], 1, (cool 0.04, reload 0.92);
+    // ---- more for the bows
     "deerskin grip" Grip string::deerskin_grip, [Bow], [Shirakawa 0.8], 0, ();
     "cane grip" Grip string::cane_grip, [Bow], [Shirakawa 0.7], 0, ();
     "linen wrap" Grip string::linen_wrap, [Bow], [Sethar 0.8], 0, ();
@@ -1884,6 +1926,7 @@ table! {
     "bead net" Charm string::bead_net, [Bow Rifle Flamer Emitter], [Sethar 0.9], 0, (cool 0.03);
     "little scales" Charm string::little_scales, [Bow Rifle Flamer Emitter], [Sethar 0.7], 1, (cool 0.03);
     "ribbon from the fair" Charm string::fair_ribbon, [Bow Crossbow], [Hob 0.8], 0, (cool 0.02);
+    // ---- more for the crossbows
     "gatepost tiller" Frame string::gatepost_tiller, [Crossbow], [Hob 0.6], 0, (weight 1.18, value 0.75);
     "swivel tiller" Frame string::swivel_tiller, [Crossbow], [Wrackham 0.7], 0, (weight 1.12, spread 0.94);
     "spinet tiller" Frame string::spinet_tiller, [Crossbow], [Verrier 0.6], 1, (weight 0.85, spread 0.85, cool 0.05);
@@ -1915,6 +1958,7 @@ table! {
     "lashed boat-hook" Under string::boat_hook, [Crossbow], [Wrackham 0.6], 0, (weight 1.08);
     "lead seal" Charm string::lead_seal, [Crossbow], [Eisenbart 0.8], 0, (cool 0.02);
     "three shells" Charm string::three_shells, [Crossbow], [Wrackham 0.8], 0, (cool 0.02);
+    // ---- more for the House of Sethar
     "linen roll" Mag string::linen_roll, [Rifle], [Sethar 0.8], 0, (reload 0.88);
     "hawk sight" Sight string::hawk_sight, [Rifle], [Sethar 0.7], 1, (spread 0.88, cool 0.05);
     "stalked eyes" Sight string::stalked_eyes, [Flamer Emitter], [Sethar 0.7], 1, (cool 0.05);

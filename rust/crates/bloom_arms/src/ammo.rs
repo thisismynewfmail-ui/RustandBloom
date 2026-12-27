@@ -122,9 +122,10 @@ fn cone(b: &mut Bench, back: f32, front: f32, from: f32, to: f32, mat: Mat) {
 }
 /// A ball, as near as one gets with squares: three boxes through one another, each long one way.
 fn pellet(b: &mut Bench, at: P3, side: f32, mat: Mat) {
-    let (a, c) = (side * 0.5, side * 0.34);
+    // (no two of them quite the same size, or their sides would lie in one plane)
+    let (a, c, d) = (side * 0.5, side * 0.35, side * 0.31);
     b.turned(at, [12.0, 28.0, 8.0], |b| {
-        for s in [[a, c, c], [c, a, c], [c, c, a]] {
+        for s in [[a, c, d], [d, a, c], [c, d, a]] {
             b.cube(at, s.map(|v| v * 2.0), mat);
         }
     });
@@ -165,8 +166,9 @@ fn heavy(b: &mut Bench) {
 fn shell(b: &mut Bench) {
     b.bar([0.0, 0.0], 2.5, 2.3, 1.9, CASE.edge(0.0)).draw(F::Back, |t, _| { let c = JACKET.at(3); t.put(t.w / 2, t.h / 2, c) });
     b.bar([0.0, 0.0], 2.2, 1.9, 0.9, CASE);
-    b.bar([0.0, 0.0], 2.1, 0.9, -2.0, PAPER_RED).draw(F::Upper, |t, _| { let c = PAPER.at(3); t.put(1, 1, c) });
-    b.bar([0.0, 0.0], 1.8, -1.9, -2.3, PAPER_RED).draw(F::Front, |t, _| { let c = VOID; t.put(0, 0, c); t.put(t.w - 1, t.h - 1, c) });
+    b.bar([0.0, 0.0], 2.1, 0.9, -2.0, PAPER_RED).draw(F::Flanks, |t, _| { let c = PAPER_RED.at(0); for v in 0..t.h { t.put(0, v, c) } });
+    b.bar([0.0, 0.0], 1.8, -1.9, -2.4, PAPER_RED.weave(Weave::Plain)).draw(F::Front, |t, _| { let (a, c) = (PAPER_RED.at(4), PAPER_RED.at(1)); t.rect(0, 0, t.w, t.h, a); t.put(0, 0, c); t.put(t.w - 1, t.h - 1, c) });
+    b.bar([0.0, 0.0], 0.7, -2.3, -2.5, PAPER_RED.toned_dark());
 }
 
 /// A paper of powder twisted at both ends, and two balls that belong to it.
@@ -242,7 +244,7 @@ fn slug(b: &mut Bench) {
 
 /// Pressed tin, a cross in the side to keep it stiff, and a cap on a chain. It smells even when it is empty.
 fn fuel(b: &mut Bench) {
-    b.cube([0.0, -0.8, 0.0], [2.8, 5.8, 5.0], CAN_RED).print(F::Sides, 0, 1, &["5...5", ".5.5.", "..5..", ".5.5.", "5...5"]);
+    b.cube([0.0, -0.8, 0.0], [2.8, 5.8, 5.0], CAN_RED.grain(0.35)).print(F::Sides, 0, 1, &["4...4", ".4.4.", "..5..", ".4.4.", "4...4"]);
     b.cube([0.0, 2.4, 0.4], [2.4, 0.9, 4.0], CAN_RED);
     // three bars to carry it by, as they always have
     for x in [-0.9, 0.0, 0.9] {
@@ -303,23 +305,27 @@ fn bullet(b: &mut Bench) {
     cone(b, -1.1, -1.9, 1.5, 0.6, LEAD);
 }
 
-/// A handful.
+/// A handful, in a heap.
 fn shot(b: &mut Bench) {
-    for (i, p) in [[-1.6, -1.0, -0.9], [0.1, -1.0, -1.7], [1.7, -1.0, -0.6], [-0.9, -1.0, 0.9], [0.9, -1.0, 1.2], [-0.5, 0.5, -0.5], [0.9, 0.5, -0.1], [0.1, 1.9, -0.2]].into_iter().enumerate() {
-        pellet(b, p, 1.95, LEAD.toned_by(i));
+    for (i, p) in [[-2.0, -1.0, -1.0], [0.1, -1.0, -2.0], [2.1, -1.0, -0.7], [-1.1, -1.0, 1.1], [1.1, -1.0, 1.3], [-0.6, 0.6, -0.6], [1.1, 0.6, -0.2], [0.1, 0.7, 1.0], [0.3, 2.1, 0.0]].into_iter().enumerate() {
+        pellet(b, p, 1.7, LEAD.toned_by(i));
     }
 }
 
-/// A cup of copper no bigger than a lentil, with a dimple. This one is larger, so that it can be seen.
+/// A cup of copper no bigger than a lentil, with an anvil in it the shape of a clover leaf. Here is another, face down.
 fn primer(b: &mut Bench) {
-    b.turned([0.0; 3], [0.0, 0.0, 0.0], |b| {
-        b.oct([0.0, 0.0], 1.6, 0.9, -0.5, COPPER.edge(0.6)).draw(F::Front, |t, _| { let (a, c) = (COPPER.at(1), CASE.at(4)); t.rect(0, 0, t.w, t.h, c); t.put(t.w / 2, t.h / 2, a); });
-        b.oct([0.0, 0.0], 1.8, 0.9, 0.3, COPPER.toned_dark());
-        b.bar([0.0, 0.0], 0.8, -0.4, -0.9, CASE);
+    b.oct([0.0, 0.0], 1.9, 0.9, -0.7, COPPER.edge(0.6)).draw(F::Front, |t, _| {
+        for v in 0..t.h {
+            for u in 0..t.w {
+                let rim = u == 0 || v == 0 || u == t.w - 1 || v == t.h - 1;
+                t.put(u, v, if rim { COPPER.at(4) } else if (u + v) % 2 == 0 { CASE.at(4) } else { COPPER.at(0) });
+            }
+        }
     });
-    b.turned([2.2, -1.0, 1.2], [0.0, 70.0, 0.0], |b| {
-        b.oct([2.2, -0.9], 1.0, 1.9, 0.9, COPPER.edge(0.6));
-        b.oct([2.2, -0.9], 1.15, 2.0, 1.6, COPPER.toned_dark());
+    b.oct([0.0, 0.0], 2.1, 1.0, 0.3, COPPER.toned_dark());
+    b.turned([2.6, -1.2, 1.4], [0.0, 64.0, 0.0], |b| {
+        b.oct([2.6, -0.9], 1.3, 2.3, 1.1, COPPER.edge(0.6));
+        b.oct([2.6, -0.9], 1.45, 2.4, 1.9, COPPER.toned_dark());
     });
 }
 
@@ -371,7 +377,7 @@ fn core(b: &mut Bench) {
     }
     for m in [2.8, -2.8] {
         b.bar([0.0, 0.0], 1.0, m + 1.0, m - 1.0, COPPER);
-        b.bar([0.0, 0.0], 2.0, m + 0.4, m - 0.4, KHAKI);
+        b.bar([0.0, 0.0], 2.2, m + 0.4, m - 0.4, KHAKI);
     }
 }
 
@@ -463,7 +469,7 @@ fn spring(b: &mut Bench) {
         Vec3::new(c * 2.0, s * 2.0, 4.0 - i as f32 * 0.42)
     };
     for i in 0..19 {
-        b.rod(at(i).into(), at(i + 1).into(), 0.6, false, if i % 4 < 2 { SILVER } else { SILVER.toned_dark() });
+        b.rod(at(i).into(), at(i + 1).into(), 0.74, false, if i % 4 < 2 { SILVER } else { SILVER.toned_dark() });
     }
 }
 
