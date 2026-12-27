@@ -107,9 +107,9 @@ pub const ROSALIND: Looks = Looks {
 };
 
 pub const KESTREL: Looks = Looks {
-    skin: 0xC6946C, bones: Bones { jaw: 1.02, nose: 1.12, cheek: 0.20, ..BONES }, hair: 0x7E381A, over: 9.8, lid: 1.04, smile: 0.16,
+    skin: 0xC6946C, bones: Bones { jaw: 1.02, nose: 1.12, cheek: 0.20, ..BONES }, hair: 0x7E381A, over: 9.4, lid: 0.96, smile: 0.18,
     eyes: Eyes {
-        at: [10.6, 22.0, 7.3], up: [0.3, 3.4, 4.4, 3.8, 1.0], low: [0.6, 3.0, 3.9, 3.0, 0.0], ring: 0xEDBE34, core: 0xFFF8DC, rim: 0x27211F, wing: 0, lash: 0, under: false,
+        at: [10.6, 22.0, 7.4], up: [0.3, 2.9, 3.6, 3.3, 0.9], low: [0.6, 3.0, 3.8, 2.9, 0.0], ring: 0xEDBE34, core: 0xFFF8DC, rim: 0x27211F, wing: 0, lash: 0, under: false,
         map: &[" RRRRR ", "RRbbbRR", "RbhbbbR", "RbbCbbR", "RbbbbbR", "RRbbbRR", " RRRRR "], ..EYES
     },
     brow: &["XXXX.XXXXX....", "XXXXXXXX.XXX..", "..........xXX."],
@@ -161,12 +161,11 @@ pub const MIRAGE: Looks = Looks {
                 }
             }
             let s = ticker(m, st);
-            // (letters twice as wide as they are drawn, so that they can be read from across the street)
-            let n = super::shell::long(s) * 2;
-            let run = if n > 50 { -((st.clock * 9.0) as i32).rem_euclid(n + 26) + 26 } else { 0 };
+            let n = super::shell::long(s);
+            let run = 0;
             for y in 0..5 {
                 for x in 0..n {
-                    if written(s, x / 2, y) {
+                    if written(s, x, y) {
                         let px = 26 - n / 2 + x + run;
                         if (1..FACE - 1).contains(&px) { c.put(px, 3 + y, [0xFF, 0x86, 0x3A, crate::body::paint::GLOW]) }
                     }
@@ -385,7 +384,7 @@ pub const CALYPSO: Looks = Looks {
 };
 
 pub const DAHLIA: Looks = Looks {
-    skin: 0xB07C58, bones: Bones { jaw: 0.95, chin: 0.86, nose: 0.96, wing: 1.15, lips: 0.12, cheek: 0.16, ..BONES }, hair: 0x3E1E1A, over: 11.4, lid: 0.95, smile: 0.14,
+    skin: 0xB07C58, bones: Bones { jaw: 0.95, chin: 0.86, nose: 0.96, wing: 1.15, lips: 0.12, cheek: 0.16, ..BONES }, hair: 0x3E1E1A, over: 11.0, lid: 0.86, smile: 0.14,
     eyes: Eyes {
         at: [10.4, 22.2, 7.6], up: [0.4, 3.6, 4.5, 4.0, 1.8], low: [0.6, 3.0, 3.8, 2.8, -0.8], ring: 0x98C24E, core: 0xFFF0B0, rim: 0x1B1915, shade: Some(0x74322F), wing: 2, lash: 2, under: true,
         map: &[" R R R ", "RrRRRrR", " RmCmR ", "RRCCCRR", " RmCmR ", "RrRRRrR", " R R R "], ..EYES
@@ -417,7 +416,7 @@ pub fn temper(t: f32) -> Rgb {
     Rgb::hex(p).mix(Rgb::hex(q), (t - a) / (b - a))
 }
 pub const EMBER: Looks = Looks {
-    skin: 0xB4AFA6, bones: Bones { jaw: 1.06, chin: 1.04, nose: 1.04, wing: 1.10, cheek: 0.26, ..BONES }, hair: 0x2C201C, over: 10.6, lid: 1.0, smile: 0.32,
+    skin: 0xB4AFA6, bones: Bones { jaw: 1.06, chin: 1.04, nose: 1.04, wing: 1.10, cheek: 0.26, ..BONES }, hair: 0x2C201C, over: 10.2, lid: 0.92, smile: 0.32,
     eyes: Eyes {
         at: [10.6, 22.0, 7.4], up: [0.5, 3.6, 4.4, 3.8, 1.0], low: [0.6, 3.0, 3.9, 3.0, 0.2], ring: 0xFF7A28, core: 0xFFF0C4, rim: 0x191311, shade: Some(0x7A5038), wing: 0, lash: 0, under: true,
         map: &["RRRRRR ", "R    RR", "R RR  R", "R RCR R", "R  RR R", "RR    R", " RRRRRR"], ..EYES

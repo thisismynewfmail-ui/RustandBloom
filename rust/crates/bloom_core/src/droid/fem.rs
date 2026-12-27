@@ -14,7 +14,7 @@ use super::fem_face::{self, Looks, LOOKS};
 use super::kit::*;
 use super::shell::{self, Coat, Ink, Stuff};
 use super::visage::Mask;
-use super::wig::Wig;
+use super::wig::{self, Lock, Wig};
 use super::{fem_art as art_of, fem_look as looks, fem_wig as wigs, Seat};
 use crate::body::face::FaceState;
 use crate::body::mesh::{V, W, WHITE};
@@ -52,8 +52,9 @@ pub struct Last {
     pub heel: [f32; 4],
     /// how much is cut off the corners of it, seen from the front
     pub corner: f32,
-    /// it goes up the leg to this row; 26 for not at all
+    /// it goes up the leg to this row, 26 for not at all, and stands so far off it at the top
     pub shaft: f32,
+    pub flare: f32,
     /// what upper, sole and shaft are coloured from
     pub dabs: [Dab; 3],
 }
@@ -91,6 +92,18 @@ pub struct Art {
     pub neck: Neck,
     pub cuts: &'static Cuts,
     pub last: &'static Last,
+    /// the back of her hands, the inside of them, and the ends of her fingers
+    pub hand: [Dab; 3],
+    /// what she has in place of the thumb and first finger of her left hand
+    pub left: Option<fn(&mut Kit, Vec3, f32)>,
+    /// what her kneecaps are coloured from, and whether her calves are springs with a guard in front of them
+    pub knee: Dab,
+    pub sprung: bool,
+    /// is there a cap under her hair, or only what it was let into?
+    pub bald: bool,
+    /// hair of more than one colour, that is laid on by itself: the locks, and what colour they are so far up from the chin
+    pub locks: &'static [&'static [Lock]],
+    pub tint: Option<fn(f32) -> [u8; 3]>,
     /// the sixteenth dab: whatever she wants it for
     pub own: (u32, Stuff),
     /// what is painted on her, point by point: what the shell is at a place, given what it would be if nobody had thought about it
@@ -101,7 +114,7 @@ pub struct Art {
     pub bits: fn(&mut Kit),
 }
 fn no_sheet(_: &Coat, _: Seat, _: i32, _: i32) -> Option<Ink> { None }
-const ART: Art = Art { wig: None, hair: 0x2A2A30, look: LOOKS, ear: Ear::Disc, neck: Neck::Shell, cuts: &CAR, last: &COURT, own: (0x1C1B1E, Stuff::Rubber), coat: |_, a, i| lines(a, i), sheet: no_sheet, bits: |_| {} };
+const ART: Art = Art { wig: None, hair: 0x2A2A30, look: LOOKS, ear: Ear::Disc, neck: Neck::Shell, cuts: &CAR, last: &COURT, hand: [Dab::Shell, Dab::Rubber, Dab::Shell], left: None, knee: Dab::Shell, sprung: false, bald: false, locks: &[], tint: None, own: (0x1C1B1E, Stuff::Rubber), coat: |_, a, i| lines(a, i), sheet: no_sheet, bits: |_| {} };
 
 // ---------------------------------------------------------------- moulds
 /// Slender: a small head on a long neck, and nothing on her that could be spared.
@@ -179,83 +192,83 @@ pub static MODELS: [Model; 20] = [
     fem!("vesper" "Vesper" "Vantage House Fittings" 2650.0 3.0 "Stands behind your chair and is pleased for you. The lamp in her chest is on a slow circuit that was found to make people stay another hour."
         ["charming" "watchful" "wry" "tired"] [Dealer Waiter Barkeep] [KURO METRO]
         Build { tall: 178.0, waist: -0.3, kilos: 57.0, } Paint { shell: 0x6E3C68, second: 0x211A24, trim: 0xD0A040, joint: 0xC8A860, glow: 0xFFA030, } Can { deft: 1.35, } Mind { extra: 0.78, open: 0.60, neuro: 0.40, self_control: 0.80, novelty: 0.56, agree: 0.56, }
-        Art { wig: Some(&wigs::VESPER), hair: 0x201B22, look: looks::VESPER, }),
+        Art { wig: Some(&wigs::VESPER), hair: 0x201B22, look: looks::VESPER, ear: Ear::Screw, cuts: &art_of::VESPER_CUTS, last: &PUMP, hand: [Dab::Second, Dab::Rubber, Dab::Trim], coat: art_of::vesper_coat, sheet: art_of::vesper_sheet, bits: art_of::vesper, }),
     fem!("halcyon" "Halcyon" "Meridian Air Fittings" 2300.0 4.0 "Knows where the exits are in any room she has stood in, and will show you with both arms. The airline went under nine years ago. It was not thought worth mentioning to her."
         ["formal" "cheerful" "steady" "dutiful"] [Waiter Clerk Servant] [METRO KURO SALT]
         Build { tall: 173.0, kilos: 55.0, } Paint { shell: 0xCBDCE6, second: 0x6AA6D2, trim: 0x2A4676, joint: 0xB8C4D0, glow: 0x9AF0E8, } Can { sight: 1.2, } Mind { consc: 0.84, agree: 0.78, extra: 0.70, self_control: 0.88, neuro: 0.36, }
-        Art { wig: Some(&wigs::HALCYON), hair: 0xE4D8BE, look: looks::HALCYON, }),
+        Art { wig: Some(&wigs::HALCYON), hair: 0xE4D8BE, look: looks::HALCYON, ear: Ear::Grille, cuts: &art_of::HALCYON_CUTS, last: &COURT, hand: [Dab::ShellLight, Dab::Rubber, Dab::ShellLight], coat: art_of::halcyon_coat, bits: art_of::halcyon, }),
     fem!("rosalind" "Rosalind" "Bureau and Pool" 1650.0 7.0 "Takes down whatever is said, at a hundred and forty words a minute. It comes out on a roller between her shoulder blades, where everybody can read it but her."
         ["careful" "wry" "quiet" "discreet"] [Clerk Scribe Reporter] [METRO KURO DEEP]
         Build { tall: 167.0, hip: 0.3, bust: -0.2, kilos: 58.0, } Paint { shell: 0xC9C1B0, second: 0x74283A, trim: 0x2A2628, joint: 0xA8A8A4, glow: 0xFFD890, } Can { deft: 1.45, hearing: 1.35, lift: 0.7, } Mind { consc: 0.88, neuro: 0.62, extra: 0.30, self_control: 0.78, open: 0.60, }
-        Art { wig: Some(&wigs::ROSALIND), hair: 0x9A4526, look: looks::ROSALIND, own: (0x1D1B26, Stuff::Rubber), }),
+        Art { wig: Some(&wigs::ROSALIND), hair: 0x9A4526, look: looks::ROSALIND, cuts: &art_of::ROSALIND_CUTS, last: &COURT, hand: [Dab::Shell, Dab::Rubber, Dab::Own], coat: art_of::rosalind_coat, sheet: art_of::rosalind_sheet, bits: art_of::rosalind, own: (0x1D1B26, Stuff::Rubber), }),
     fem!("kestrel" "Kestrel" "Swift Dispatch" 1850.0 6.0 "Eleven minutes across town, stairs included. She is not told what is in the parcels, and has learnt to hear it from the way people say thank you."
         ["quick" "restless" "cheerful" "brave"] [Courier Porter] [METRO KURO SALT]
         Build { tall: 170.0, mould: Some(&HARE), shoulder: 0.2, bust: -0.4, kilos: 52.0, } Paint { shell: 0xDC6A2A, second: 0x393C43, trim: 0xD8DCD8, joint: 0xA8AEB6, glow: 0xFFE060, } Can { speed: 1.42, lift: 0.95, sight: 1.35, } Mind { novelty: 0.82, extra: 0.64, neuro: 0.34, consc: 0.52, self_control: 0.44, }
-        Art { wig: Some(&wigs::KESTREL), hair: 0xB05A2A, look: looks::KESTREL, }),
+        Art { wig: Some(&wigs::KESTREL), hair: 0xB05A2A, look: looks::KESTREL, own: (0xE8A82C, Stuff::Glass), ear: Ear::Port, cuts: &art_of::KESTREL_CUTS, last: &RUNNER, hand: [Dab::Second, Dab::Rubber, Dab::Second], knee: Dab::Second, sprung: true, coat: art_of::kestrel_coat, bits: art_of::kestrel, }),
     fem!("mirage" "Mirage" "Plate Glass Company" 2900.0 1.6 "Made to stand in a window with other people's clothes on. It was four years before anybody noticed that she had been turning the others round at night, so that they faced each other."
         ["dreamer" "vain" "lonely" "gentle"] [Keeper Tailor Actor] [KURO METRO]
         Build { tall: 182.0, mould: Some(&SPIRE), waist: -0.5, kilos: 54.0, } Paint { shell: 0x14687A, second: 0x6240A8, trim: 0xE8E4F4, joint: 0xD0D4DE, glow: 0xFF8A3C, } Can { deft: 1.25, } Mind { open: 0.80, extra: 0.42, bond: 0.82, neuro: 0.58, passion: 0.62, }
-        Art { wig: Some(&wigs::BARE), hair: 0xF0ECF8, look: looks::MIRAGE, }),
+        Art { wig: Some(&wigs::BARE), hair: 0xF0ECF8, look: looks::MIRAGE, ear: Ear::Screw, cuts: &art_of::MIRAGE_CUTS, last: &PUMP, hand: [Dab::Shell, Dab::Rubber, Dab::Joint], locks: wigs::MIRAGE, tint: Some(art_of::mirage_tint), coat: art_of::mirage_coat, sheet: art_of::mirage_sheet, bits: art_of::mirage, }),
     fem!("saffron" "Saffron" "Copper Street Stoves" 1550.0 6.5 "Noodles until two, and soup until it is gone. There is a stove where you would have a stomach. She has fed the whole street from it, and only one person ever asked if she was hungry."
         ["hearty" "chatty" "bossy" "generous"] [Cook Waiter Barkeep] [KURO METRO SALT DEEP]
         Build { tall: 166.0, mould: Some(&HALE), kilos: 74.0, } Paint { shell: 0xD8961E, second: 0xE8DFC6, trim: 0x2C5C9E, joint: 0xA49C92, glow: 0xFF8020, } Can { lift: 1.0, deft: 1.30, } Mind { extra: 0.86, agree: 0.66, aggro: 0.34, neuro: 0.30, passion: 0.66, }
-        Art { wig: Some(&wigs::SAFFRON), hair: 0x211C1C, look: looks::SAFFRON, own: (0x2A2624, Stuff::Metal), }),
+        Art { wig: Some(&wigs::SAFFRON), hair: 0x211C1C, look: looks::SAFFRON, ear: Ear::Screw, cuts: &art_of::SAFFRON_CUTS, last: &CLOG, hand: [Dab::Own, Dab::Rubber, Dab::Own], coat: art_of::saffron_coat, bits: art_of::saffron, own: (0x2A2624, Stuff::Metal), }),
     fem!("juno" "Juno" "Commonweal Clinics" 1750.0 5.0 "Ran a ward of forty with one tap and a drawer of bandages. She does not raise her voice. It has never been necessary, and at four in the morning it would have woken them."
         ["calm" "caring" "patient" "strict"] [Nurse Medic Apothecary] [METRO DEEP SALT YUKI]
         Build { tall: 175.0, mould: Some(&HALE), shoulder: 0.2, hip: 0.2, fat: 0.37, head: [1.06, 1.02, 1.03], kilos: 82.0, } Paint { shell: 0xA6CDB8, second: 0xD6D8D0, trim: 0xB8302C, joint: 0xB0B6B4, glow: 0xA8FFD0, } Can { lift: 1.25, deft: 1.30, speed: 0.95, } Mind { empathy: 0.86, self_control: 0.90, neuro: 0.18, consc: 0.86, agree: 0.68, }
-        Art { wig: Some(&wigs::JUNO), hair: 0x8E9296, look: looks::JUNO, own: (0xE6E6DE, Stuff::Cloth), }),
+        Art { wig: Some(&wigs::JUNO), hair: 0x8E9296, look: looks::JUNO, ear: Ear::Grille, cuts: &art_of::JUNO_CUTS, last: &WARD, hand: [Dab::Second, Dab::Rubber, Dab::Second], coat: art_of::juno_coat, bits: art_of::juno, own: (0xE6E6DE, Stuff::Cloth), }),
     fem!("onyx" "Onyx" "Gravesend and Low" 3200.0 1.5 "Hired by the hour, for funerals and for what leads up to them. The tears run in silver so as not to mark the lacquer, and she has found that some of them come without being ordered."
         ["silent" "loyal" "grieving" "fearless"] [Guard Gravedigger Captain] [KURO METRO]
         Build { tall: 184.0, mould: Some(&SPIRE), shoulder: 0.8, bust: -0.3, kilos: 72.0, } Paint { shell: 0x2A292E, second: 0x1A191D, trim: 0xBFC5CE, joint: 0x8E949E, glow: 0xE8F0FF, } Can { hit: 1.35, guard: 0.42, lift: 1.15, speed: 1.12, } Mind { extra: 0.22, aggro: 0.52, neuro: 0.20, self_control: 0.92, bond: 0.74, }
-        Art { wig: Some(&wigs::ONYX), hair: 0xC4C9D2, look: looks::ONYX, }),
+        Art { wig: Some(&wigs::ONYX), hair: 0xC4C9D2, look: looks::ONYX, ear: Ear::Screw, cuts: &art_of::ONYX_CUTS, last: &PUMP, hand: [Dab::Second, Dab::Rubber, Dab::Second], coat: art_of::onyx_coat, sheet: art_of::onyx_sheet, bits: art_of::onyx, }),
     fem!("tallow" "Tallow" "no maker given" 900.0 9.0 "Twelve to the crate, and the crate is extra. No two of her seams meet, and one eye was put in on a Friday. She knows what you paid."
         ["apologetic" "nervous" "earnest" "stubborn"] [Servant Labourer Porter] [KURO METRO DEEP SALT]
         Build { tall: 167.0, fat: 0.40, arms: 1.05, head: [1.06, 1.03, 1.04], kilos: 49.0, } Paint { shell: 0xDCC67E, second: 0xBE9E50, trim: 0x94702E, joint: 0x9A948A, glow: 0xE8B040, } Can { deft: 0.80, lift: 0.7, speed: 0.92, guard: 0.04, sight: 0.8, } Mind { neuro: 0.78, agree: 0.74, consc: 0.62, extra: 0.38, stray: 1.0, }
-        Art { wig: Some(&wigs::TALLOW), hair: 0xB4702E, look: looks::TALLOW, }),
+        Art { wig: Some(&wigs::TALLOW), hair: 0xB4702E, look: looks::TALLOW, ear: Ear::Screw, cuts: &art_of::TALLOW_CUTS, last: &POURED, bald: true, hand: [Dab::Shell, Dab::ShellDark, Dab::Shell], coat: art_of::tallow_coat, bits: art_of::tallow, }),
     fem!("isolde" "Isolde" "Concord Wireless" 2800.0 1.8 "Receives eleven stations and sings all of them. On some nights there is a twelfth, in no language that the makers will own to, and then she shuts her eyes and gets it by heart."
         ["musical" "grand" "dreamer" "melancholy"] [Minstrel Actor Servant] [METRO YUKI KURO]
         Build { tall: 181.0, mould: Some(&SPIRE), bust: 0.4, hip: 0.6, kilos: 70.0, } Paint { shell: 0xCFC7B4, second: 0x5A3826, trim: 0xB8924A, joint: 0xC0A060, glow: 0xFFC860, } Can { hearing: 1.6, } Mind { open: 0.90, passion: 0.88, extra: 0.62, neuro: 0.56, }
-        Art { wig: Some(&wigs::ISOLDE), hair: 0x7A4A2C, look: looks::ISOLDE, neck: Neck::Rings, }),
+        Art { wig: Some(&wigs::ISOLDE), hair: 0x7A4A2C, look: looks::ISOLDE, neck: Neck::Rings, ear: Ear::Grille, cuts: &art_of::ISOLDE_CUTS, last: &COURT, hand: [Dab::ShellLight, Dab::Rubber, Dab::ShellLight], coat: art_of::isolde_coat, sheet: art_of::isolde_sheet, bits: art_of::isolde, }),
     fem!("pixel" "Pixel" "Nine Lamps Amusements" 1700.0 4.5 "Gives change, clears jams, and lets you win when she can see that you need to. It is always nine at night in there. She has asked twice what the sky is doing."
         ["playful" "chatty" "curious" "lonely"] [Keeper Dealer Caretaker] [KURO METRO]
         Build { tall: 168.0, mould: Some(&HARE), bust: -0.5, kilos: 53.0, } Paint { shell: 0x232230, second: 0x3A2C5A, trim: 0xE0308E, joint: 0x7A7C8E, glow: 0x28E0E8, } Can { deft: 1.35, speed: 1.1, } Mind { extra: 0.82, novelty: 0.84, agree: 0.66, self_control: 0.40, }
-        Art { wig: Some(&wigs::PIXEL), hair: 0x28B8CC, look: looks::PIXEL, own: (0xF040A0, Stuff::Lamp), }),
+        Art { wig: Some(&wigs::PIXEL), hair: 0x28B8CC, look: looks::PIXEL, ear: Ear::Port, cuts: &art_of::PIXEL_CUTS, last: &PLATFORM, hand: [Dab::Shell, Dab::Rubber, Dab::Trim], coat: art_of::pixel_coat, bits: art_of::pixel, own: (0xF040A0, Stuff::Lamp), }),
     fem!("marlowe" "Marlowe" "Commercial Hotels" 2150.0 2.5 "House detective. She knows who is in which room, and would much sooner not. One of her eyes keeps everything it sees, and there is nobody she can ask to take it out."
         ["deadpan" "watchful" "honest" "tired"] [Guard Reporter Caretaker] [METRO KURO]
         Build { tall: 175.0, shoulder: 0.7, bust: -0.5, hip: -0.3, waist: 0.3, kilos: 66.0, } Paint { shell: 0xB89E74, second: 0x5C402A, trim: 0x33281F, joint: 0x9A948C, glow: 0xFFE8B0, } Can { sight: 1.6, hearing: 1.2, hit: 0.95, } Mind { open: 0.58, agree: 0.38, neuro: 0.42, extra: 0.36, self_control: 0.74, learn: 0.76, }
-        Art { wig: Some(&wigs::MARLOWE), hair: 0x5E3E28, look: looks::MARLOWE, }),
+        Art { wig: Some(&wigs::MARLOWE), hair: 0x5E3E28, look: looks::MARLOWE, ear: Ear::Disc, cuts: &art_of::MARLOWE_CUTS, last: &BROGUE, hand: [Dab::Second, Dab::Rubber, Dab::Second], knee: Dab::Second, coat: art_of::marlowe_coat, bits: art_of::marlowe, }),
     fem!("calypso" "Calypso" "Brine and Daughters" 1900.0 4.0 "Pulls people out of the water. There is a small window in her side to show how much of the sea has got in, and it stands a good deal higher than it did last summer."
         ["brave" "cheerful" "outdoors" "stubborn"] [Sailor Fisher Caretaker] [SALT METRO]
         Build { tall: 170.0, mould: Some(&HARE), shoulder: 0.6, kilos: 60.0, } Paint { shell: 0xDE7760, second: 0x4C9E8C, trim: 0xE4E8DC, joint: 0xB0B8B4, rubber: 0x24457E, glow: 0x8AF0D0, } Can { speed: 1.2, lift: 1.25, } Mind { neuro: 0.26, extra: 0.68, novelty: 0.66, agree: 0.60, empathy: 0.70, }
-        Art { wig: Some(&wigs::CALYPSO), hair: 0x22767C, look: looks::CALYPSO, own: (0xC4BEAC, Stuff::Cloth), }),
+        Art { wig: Some(&wigs::CALYPSO), hair: 0x22767C, look: looks::CALYPSO, ear: Ear::Port, cuts: &art_of::CALYPSO_CUTS, last: &FIN, hand: [Dab::Shell, Dab::Rubber, Dab::Second], coat: art_of::calypso_coat, sheet: art_of::calypso_sheet, bits: art_of::calypso, own: (0xC4BEAC, Stuff::Cloth), }),
     fem!("dahlia" "Dahlia" "Perennial" 1950.0 3.5 "Remembers every wreath, and who did not come back for theirs. Something took root in her left shoulder two springs ago. She has been told to pull it out, and says that she will."
         ["gentle" "gardener" "sly" "patient"] [Gardener Keeper] [METRO KURO YUKI SALT]
         Build { tall: 170.0, hip: 0.5, kilos: 58.0, } Paint { shell: 0x265A3E, second: 0xEADFC4, trim: 0x9A2430, joint: 0xA89868, glow: 0xF0D860, } Can { deft: 1.35, } Mind { open: 0.74, empathy: 0.72, extra: 0.40, neuro: 0.38, passion: 0.60, }
-        Art { wig: Some(&wigs::DAHLIA), hair: 0x9E1E30, look: looks::DAHLIA, own: (0x5E9A4A, Stuff::Cloth), }),
+        Art { wig: Some(&wigs::DAHLIA), hair: 0x9E1E30, look: looks::DAHLIA, ear: Ear::Screw, cuts: &art_of::DAHLIA_CUTS, last: &BOOT, hand: [Dab::Shell, Dab::Rubber, Dab::Rust], coat: art_of::dahlia_coat, bits: art_of::dahlia, own: (0x5E9A4A, Stuff::Cloth), }),
     fem!("ember" "Ember" "Number Three Works" 1500.0 4.0 "Tea, soup and a clean cup at the mouth of number three furnace, all shifts. She left the works grey. The colours are from standing where she was told to stand."
         ["warm" "hearty" "blunt" "brave"] [Cook Smith Labourer] [METRO DEEP GRAU]
         Build { tall: 173.0, mould: Some(&HALE), shoulder: 0.3, muscle: 0.55, kilos: 88.0, } Paint { shell: 0xA39F98, second: 0x4A4642, trim: 0xC07840, joint: 0xB4AEA6, glow: 0xFF6A20, } Can { lift: 1.45, guard: 0.30, hit: 1.0, } Mind { extra: 0.74, neuro: 0.22, agree: 0.60, aggro: 0.36, }
-        Art { wig: Some(&wigs::BARE), hair: 0xFFE2B0, look: looks::EMBER, own: (0x3C5E9A, Stuff::Enamel), }),
+        Art { wig: Some(&wigs::BARE), hair: 0xFFE2B0, look: looks::EMBER, ear: Ear::Disc, cuts: &art_of::EMBER_CUTS, last: &CAPPED, hand: [Dab::Second, Dab::Rubber, Dab::Second], locks: wigs::EMBER, tint: Some(art_of::ember_tint), coat: art_of::ember_coat, bits: art_of::ember, own: (0x3C5E9A, Stuff::Enamel), }),
     fem!("seraph" "Seraph" "Chapel Supply" 2050.0 2.0 "Put out by a chapel that could not afford a saint. Coins go in at the breastbone, and sometimes buttons, and once a note that asked her to make it stop. She has kept the note."
         ["devout" "quiet" "gentle" "stubborn"] [Priest Monk Beggar] [YUKI METRO DEEP]
         Build { tall: 178.0, mould: Some(&SPIRE), bust: -0.2, kilos: 62.0, } Paint { shell: 0xCBA44C, second: 0x7C7E86, trim: 0xE8CC78, joint: 0xC8B070, glow: 0xFFD860, } Can { hearing: 1.3, } Mind { agree: 0.80, empathy: 0.86, neuro: 0.44, extra: 0.26, self_control: 0.84, }
-        Art { wig: Some(&wigs::SERAPH), hair: 0xB7A98C, look: looks::SERAPH, }),
+        Art { wig: Some(&wigs::SERAPH), hair: 0xB7A98C, look: looks::SERAPH, ear: Ear::Screw, cuts: &art_of::SERAPH_CUTS, last: &SANDAL, hand: [Dab::Second, Dab::SecondDark, Dab::Second], knee: Dab::Second, own: (0xE8DCC0, Stuff::Plastic), coat: art_of::seraph_coat, bits: art_of::seraph, }),
     fem!("cobalt" "Cobalt" "Corporation Transport" 1600.0 5.5 "Fares, please, and hold tight behind. The takings are always eleven tickets short on wet days, and she would be obliged if nobody looked into it."
         ["cheerful" "bossy" "honest" "steady"] [Porter Clerk Guard] [METRO KURO]
         Build { tall: 171.0, mould: Some(&HARE), bust: 0.1, kilos: 62.0, } Paint { shell: 0x2E50A6, second: 0xE2D6B4, trim: 0xD0A448, joint: 0xB8BCC4, glow: 0xFFF0C0, } Can { hearing: 1.2, deft: 1.15, } Mind { extra: 0.76, consc: 0.72, agree: 0.64, neuro: 0.32, }
-        Art { wig: Some(&wigs::COBALT), hair: 0x222E5C, look: looks::COBALT, own: (0x5A3A26, Stuff::Cloth), }),
+        Art { wig: Some(&wigs::COBALT), hair: 0x222E5C, look: looks::COBALT, ear: Ear::Grille, cuts: &art_of::COBALT_CUTS, last: &BOOT, hand: [Dab::Second, Dab::Rubber, Dab::Second], left: Some(art_of::cobalt_punch), knee: Dab::Second, coat: art_of::cobalt_coat, sheet: art_of::cobalt_sheet, bits: art_of::cobalt, own: (0x5A3A26, Stuff::Cloth), }),
     fem!("nyx" "Nyx" "Small Hours" 1250.0 8.0 "Comes when everybody has gone, and is gone before they come. She has done the same nine floors for six years, and knows the people on them by their bins."
         ["quiet" "tired" "watchful" "wry"] [Caretaker Servant] [METRO KURO DEEP]
         Build { tall: 168.0, shoulder: -0.4, waist: 0.2, kilos: 55.0, } Paint { shell: 0x565B68, second: 0x31343E, trim: 0xD0D8D4, joint: 0x8E94A0, glow: 0xA060FF, } Can { sight: 1.3, hearing: 1.35, } Mind { extra: 0.16, neuro: 0.54, open: 0.64, consc: 0.76, self_control: 0.72, }
-        Art { wig: Some(&wigs::NYX), hair: 0x2C2040, look: looks::NYX, own: (0xCDB23C, Stuff::Cloth), }),
+        Art { wig: Some(&wigs::NYX), hair: 0x2C2040, look: looks::NYX, ear: Ear::Grille, cuts: &art_of::NYX_CUTS, last: &SLIPPER, hand: [Dab::Shell, Dab::Rubber, Dab::Rubber], knee: Dab::Second, coat: art_of::nyx_coat, bits: art_of::nyx, own: (0xCDB23C, Stuff::Cloth), }),
     fem!("bronwen" "Bronwen" "Upland Dairies" 1350.0 5.0 "Up at four and in at dark. They put a number in her ear with the rest of the herd. She says that it was a mistake, and that she would rather not be the only one without."
         ["hearty" "outdoors" "gentle" "trusting"] [Dairy Herder Farmer] [DEEP METRO SALT HEARTH]
         Build { tall: 170.0, mould: Some(&HALE), hip: 0.4, muscle: 0.50, kilos: 78.0, } Paint { shell: 0xE2CFAC, second: 0x8E5832, trim: 0xE8BE20, joint: 0xA8A49C, glow: 0xFFE8A0, } Can { lift: 1.40, deft: 1.05, } Mind { agree: 0.76, neuro: 0.30, extra: 0.58, empathy: 0.72, open: 0.42, }
-        Art { wig: Some(&wigs::BRONWEN), hair: 0xC8652C, look: looks::BRONWEN, own: (0xD8622A, Stuff::Cloth), }),
+        Art { wig: Some(&wigs::BRONWEN), hair: 0xC8652C, look: looks::BRONWEN, ear: Ear::Screw, cuts: &art_of::BRONWEN_CUTS, last: &WELLY, hand: [Dab::Shell, Dab::Rubber, Dab::Shell], coat: art_of::bronwen_coat, sheet: art_of::bronwen_sheet, bits: art_of::bronwen, own: (0xD8622A, Stuff::Cloth), }),
     fem!("sable" "Sable" "Marten and Vole, Furriers" 2400.0 2.2 "Twenty winters in a window with somebody else's furs on, and no arms to speak of. When the shop shut she asked for hands, and the first thing she did with them was take in a coat for the woman next door."
         ["maker" "proud" "patient" "old-fashioned"] [Tailor Weaver] [METRO YUKI KURO]
         Build { tall: 174.0, waist: -0.8, bust: 0.2, kilos: 60.0, } Paint { shell: 0x3A2A24, second: 0x7A4A2A, trim: 0xC89A50, joint: 0xC0A060, glow: 0xFFD8A0, } Can { deft: 1.60, speed: 0.92, } Mind { consc: 0.80, open: 0.62, neuro: 0.46, extra: 0.34, self_control: 0.76, }
-        Art { wig: Some(&wigs::SABLE), hair: 0x4E3122, look: looks::SABLE, own: (0xD8B830, Stuff::Cloth), }),
+        Art { wig: Some(&wigs::SABLE), hair: 0x4E3122, look: looks::SABLE, ear: Ear::Screw, cuts: &art_of::SABLE_CUTS, last: &BOOT, hand: [Dab::Second, Dab::SecondDark, Dab::Second], knee: Dab::Second, coat: art_of::sable_coat, sheet: art_of::sable_sheet, bits: art_of::sable, own: (0xD8B830, Stuff::Cloth), }),
 ];
 
 pub fn art(l: &super::Limb) -> &'static Art {
@@ -288,6 +301,10 @@ impl At {
         let side = match t.part { Part::Arm(q) | Part::Leg(q) | Part::Foot(q) | Part::Hand(q) => q as f32, _ => 0.0 };
         let out = if side > 0.0 { 2.0 * f + 1.5 * s } else { f + 0.5 * s };
         At { part: t.part, face: t.face, x: wrap(g - f * 0.5), b: wrap(g - 1.5 * f - s), o: wrap(g - out), y: t.row as f32 + 0.25 + 0.5 * t.sub[1] as f32, side }
+    }
+    /// Is it the side of a limb that nobody sees?
+    pub fn inner_side(&self) -> bool {
+        self.side != 0.0 && self.o.abs() > 7.0
     }
     /// On a limb: from the middle of the outer side, forward.
     pub fn fore(&self) -> f32 {
@@ -482,8 +499,16 @@ pub fn hemmed(k: &mut Kit, part: Part, from: f32, to: &[f32; 12], lip: f32, cast
     }
 }
 
-fn cut(q: Sec, r: f32) -> Sec {
+pub fn cut(q: Sec, r: f32) -> Sec {
     Kit::cast(q, if r < 1.5 { 0.60 } else if r < 9.0 { 0.44 } else if r < 13.0 { 0.50 } else { 0.56 }, 0.03)
+}
+/// An arm: the shoulder is the end of it, rounded off.
+pub fn arm_cut(q: Sec, r: f32) -> Sec {
+    let g = if r < 1.7 { (1.0 - (1.0 - r / 1.7).powi(2) * 0.72).max(0.2).sqrt() } else { 1.0 };
+    Kit::cast(Sec { hw: q.hw * g, hf: q.hf * g, hb: q.hb * g, y: q.y + (1.7 - r).max(0.0) * 0.074 * q.hw, ..q }, 0.44, 0.02)
+}
+pub fn leg_cut(q: Sec, _: f32) -> Sec {
+    Kit::cast(q, 0.48, 0.04)
 }
 /// Where the ribs end and the hips begin.
 pub const RIBS: f32 = 9.9;
@@ -578,11 +603,7 @@ fn arm(k: &mut Kit, a: &Art) {
         k.arm_frame(Works::Fibre);
     }
     let out = Vec3::X * side;
-    // the shoulder is the end of the arm, rounded off, and goes in under the edge of a gasket
-    let cast = |q: Sec, r: f32| {
-        let g = if r < 1.7 { (1.0 - (1.0 - r / 1.7).powi(2) * 0.72).max(0.2).sqrt() } else { 1.0 };
-        Kit::cast(Sec { hw: q.hw * g, hf: q.hf * g, hb: q.hb * g, y: q.y + (1.7 - r).max(0.0) * 0.10 * u, ..q }, 0.44, 0.02)
-    };
+    let cast = arm_cut;
     let (r1, r2, r3) = (8.85f32, 10.15f32, 18.9f32);
     let end = |r: f32| if (r - r1).abs() < 0.01 || (r - r2).abs() < 0.01 || r > r3 - 0.01 { -0.20 * u } else { 0.0 };
     k.shell_of(p, 0.0, r1, &end, &cast);
@@ -604,11 +625,19 @@ fn arm(k: &mut Kit, a: &Art) {
     let w = l.wrist + Vec3::Y * 0.40 * u;
     let q = k.s.arm(side, 19.4);
     k.hull(w, Quat::IDENTITY, &[[0.34 * u, q.hw * 0.86, q.hf * 0.86, 0.0, 0.0], [-0.34 * u, q.hw * 0.90, q.hf * 0.90, 0.0, 0.0]], 0.5, Dab::Rubber, &|_| W::one(ha));
-    hand(k, l.wrist + Vec3::Y * 0.16 * u, l.hand, Dab::Shell, Dab::Rubber);
+    let palm = l.wrist + Vec3::Y * 0.16 * u;
+    match a.left {
+        Some(f) if k.l.seat == Seat::ArmL => {
+            hand(k, palm, l.hand, a.hand, 1);
+            f(k, palm, l.hand);
+        }
+        _ => hand(k, palm, l.hand, a.hand, 0),
+    }
 }
 
-/// Long hands, and dark inside: five fingers in three pieces, a plate over the back of each, and a palm that grips.
-pub fn hand(k: &mut Kit, wrist: Vec3, long: f32, skin: Dab, palm: Dab) {
+/// Long hands, and dark inside: five fingers in three pieces, a plate over the back of each, and a palm that grips. `skip`: so
+/// many of them, from the front, are somebody else's business; and with any of them goes the thumb.
+pub fn hand(k: &mut Kit, wrist: Vec3, long: f32, [skin, palm, tip]: [Dab; 3], skip: usize) {
     let [_, _, _, ha, fi, th] = B::arm(k.side());
     // (a left hand on the right has its thumb behind)
     let fore = k.side() * k.made();
@@ -619,7 +648,7 @@ pub fn hand(k: &mut Kit, wrist: Vec3, long: f32, skin: Dab, palm: Dab) {
     k.hull(wrist, Quat::IDENTITY, &[[-0.06 * g, 0.12 * g, 0.50 * g, side * 0.34 * g, 0.0], [-0.44 * g, 0.18 * g, 0.80 * g, side * 0.42 * g, 0.0], [-1.40 * g, 0.18 * g, 1.10 * g, side * 0.38 * g, 0.0], [-1.72 * g, 0.12 * g, 1.02 * g, side * 0.32 * g, 0.0]], 0.40, skin, &|_| W::one(ha));
     let top = wrist.y - 1.82 * g;
     const JOINT: [[f32; 3]; 4] = [[1.02, 0.70, 0.58], [1.14, 0.78, 0.62], [1.04, 0.72, 0.58], [0.80, 0.56, 0.48]];
-    for (i, len) in JOINT.iter().enumerate() {
+    for (i, len) in JOINT.iter().enumerate().skip(skip) {
         let z = (-0.80 + 0.535 * i as f32) * g * fore;
         let r = [0.225, 0.235, 0.225, 0.195][i] * g;
         let (mut y, mut x) = (top, wrist.x);
@@ -630,18 +659,21 @@ pub fn hand(k: &mut Kit, wrist: Vec3, long: f32, skin: Dab, palm: Dab) {
             let q = Quat::from_rotation_z(-lean);
             let c = Vec3::new(x + lean * l * 0.5, y - l * 0.5, z);
             // each piece a little eight-sided cone, with rubber showing between it and the next, and on the inside of it
-            k.hull(c, q, &[[l * 0.45, a, a, 0.0, 0.0], [-l * 0.45, b, b, 0.0, 0.0]], 0.5, skin, &|_| W::one(fi));
+            k.hull(c, q, &[[l * 0.45, a, a, 0.0, 0.0], [-l * 0.45, b, b, 0.0, 0.0]], 0.5, if j == 2 { tip } else { skin }, &|_| W::one(fi));
             k.plate(c + q * Vec3::new(-side * a * 0.62, 0.0, 0.0), Vec3::new(a * 1.0, l * 0.98, a * 1.30), q, palm, W::one(fi));
             x += lean * l;
             y -= l;
         }
+    }
+    if skip > 0 {
+        return;
     }
     let b = Vec3::new(wrist.x - side * 0.10 * g, wrist.y - 0.58 * g, -0.74 * g * fore);
     let d = Vec3::new(-side * 0.12, -0.82, -0.56 * fore).normalize();
     k.ball(b, Vec3::splat(0.32 * g), palm, W::one(ha));
     let mut at = b + d * 0.12 * g;
     for (l, a, z) in [(1.02f32, 0.25f32, 0.24f32), (0.82, 0.235, 0.155)] {
-        k.hull(at + d * l * 0.5 * g, along(-d), &[[l * 0.46 * g, a * g, a * g, 0.0, 0.0], [-l * 0.46 * g, z * g, z * g, 0.0, 0.0]], 0.5, skin, &|_| W::one(th));
+        k.hull(at + d * l * 0.5 * g, along(-d), &[[l * 0.46 * g, a * g, a * g, 0.0, 0.0], [-l * 0.46 * g, z * g, z * g, 0.0, 0.0]], 0.5, if l < 1.0 { tip } else { skin }, &|_| W::one(th));
         k.plate(at + d * l * 0.5 * g - Vec3::X * side * a * 0.55 * g, Vec3::new(a * 1.0 * g, l * 0.98 * g, a * 1.2 * g), along(-d), palm, W::one(th));
         at += d * l * g;
     }
@@ -658,7 +690,7 @@ fn leg(k: &mut Kit, a: &Art) {
     if open {
         k.leg_frame(Works::Fibre);
     }
-    let cast = |q: Sec, _: f32| Kit::cast(q, 0.48, 0.04);
+    let cast = leg_cut;
     let (r0, r1, r2, r3) = (0.7f32, 11.5f32, 13.35f32, 24.5f32);
     let end = |r: f32| if r < r0 + 0.01 || (r - r1).abs() < 0.01 || (r - r2).abs() < 0.01 || r > r3 - 0.01 { -0.20 * u } else { 0.0 };
     k.ball(Vec3::new(k.s.leg(side, 1.0).cx, l.hip.y - 0.4 * u, 0.0), Vec3::splat(if open { 1.2 } else { 1.7 } * u), Dab::Rubber, W::one(th));
@@ -673,17 +705,36 @@ fn leg(k: &mut Kit, a: &Art) {
     k.hub(mid, Vec3::X, (q.hf + q.hb) * 0.445, q.hw * 1.84, 10, Dab::Rubber, Dab::Black, W::one(sh));
     k.hub(mid, Vec3::Y, q.hw * 0.84, 2.1 * u, 10, Dab::Black, Dab::Black, W::one(sh));
     flush(k, mid + out * q.hw * 0.94, out, 0.72 * u, Dab::Joint, W::one(sh));
-    k.boss(mid + Vec3::new(0.0, -0.05 * u, -(q.hf + q.hb) * 0.47), Vec3::new(0.0, 0.10, -1.0), 2.1 * u, q.hw * 1.36, 0.42 * u, 0.22 * u, Dab::Shell, W::one(sh));
+    k.boss(mid + Vec3::new(0.0, -0.05 * u, -(q.hf + q.hb) * 0.47), Vec3::new(0.0, 0.10, -1.0), 2.1 * u, q.hw * 1.36, 0.42 * u, 0.22 * u, a.knee, W::one(sh));
+    // (what is behind the guard of a sprung one is the spring)
+    let guard = |q: Sec, r: f32| { let g = if a.sprung { let t = ((r - 13.8) / 0.9).clamp(0.0, 1.0).min(((23.2 - r) / 0.9).clamp(0.0, 1.0)); 1.0 - 0.74 * t } else { 1.0 }; leg_cut(Sec { hb: q.hb * g, ..q }, r) };
+    if a.sprung {
+        spring(k, side, sh);
+    }
+    let cast = guard;
     k.shell_of(p, r2, r3, &end, &cast);
     k.lid_of(&cast(k.s.leg(side, r2), r2), -0.20 * u, true, Dab::Black, W::one(sh));
     k.lid_of(&cast(k.s.leg(side, r3), r3), -0.20 * u, false, Dab::Black, W::one(sh));
     for l in a.cuts.leg {
-        along_limb(k, p, l, a.cuts.wide * u, a.cuts.dab, &cast);
+        along_limb(k, p, l, a.cuts.wide * u, a.cuts.dab, &leg_cut);
     }
     let an = Vec3::new(k.s.leg(side, 24.6).cx, l.ankle.y - 0.05 * u, 0.0);
     k.ball(an, Vec3::new(0.86, 0.86, 0.92) * u, Dab::Rubber, W::one(ft));
     if !k.clad.shoes {
         foot(k, a.last);
+    }
+}
+
+/// What throws her forward: a rod in a sleeve, and a coil round it.
+fn spring(k: &mut Kit, side: f32, sh: B) {
+    let u = k.k;
+    let at = |k: &Kit, r: f32| { let q = k.s.leg(side, r); Vec3::new(q.cx, q.y, q.hb * 0.34) };
+    let (a, b) = (at(k, 14.0), at(k, 23.0));
+    k.piston(a, b, 0.42 * u, W::one(sh), W::one(sh));
+    let (c, d) = (a.lerp(b, 0.10), a.lerp(b, 0.82));
+    k.coil(c, d, 0.92 * u, 6.0, 0.20 * u, Dab::Joint, W::one(sh));
+    for p in [c, d] {
+        k.hub(p, a - b, 1.08 * u, 0.24 * u, 10, Dab::Black, Dab::Black, W::one(sh));
     }
 }
 
@@ -709,15 +760,93 @@ pub fn foot(k: &mut Kit, l: &Last) {
     }
     if l.shaft < 24.0 {
         let q = |r: f32, t: f32| { let q = k.s.leg(side, r); [q.y - c.y, q.hw + t * u, (q.hf + q.hb) * 0.5 + t * u, 0.0, (q.hb - q.hf) * 0.5] };
-        let v = [q(l.shaft, 0.10), q(l.shaft + 0.5, 0.24), q((l.shaft + 24.5) * 0.5, 0.18), q(24.3, 0.20), q(25.4, 0.34)];
+        let v = [q(l.shaft, l.flare - 0.14), q(l.shaft + 0.5, l.flare), q((l.shaft + 24.5) * 0.5, 0.10 + l.flare * 0.4), q(24.3, 0.22), q(25.4, 0.36)];
         k.hull(c, Quat::IDENTITY, &v, 0.46, l.dabs[2], &|_| W::one(sh));
     }
 }
+const UP: [Dab; 3] = [Dab::Second, Dab::Black, Dab::Second];
 /// A court shoe: cut low, with a heel one could walk in.
 pub static COURT: Last = Last {
     up: &[[1.70, 0.62, 2.55, 0.92], [1.10, 0.86, 2.75, 0.86], [0.10, 0.90, 2.30, 0.60], [-1.30, 1.10, 1.62, 0.26], [-2.70, 1.20, 1.14, 0.08], [-4.10, 0.92, 0.82, 0.05], [-5.10, 0.44, 0.50, 0.08]],
     sole: &[[-1.4, 1.04, 0.24, 0.0], [-2.8, 1.22, 0.14, 0.0], [-4.2, 0.90, 0.12, 0.0], [-5.0, 0.42, 0.14, 0.0]],
-    heel: [1.16, 0.46, 1.0, 0.95], corner: 0.44, shaft: 26.0, dabs: [Dab::Second, Dab::Black, Dab::Second],
+    heel: [1.16, 0.46, 1.0, 0.95], corner: 0.44, shaft: 26.0, flare: 0.0, dabs: UP,
+};
+/// One that nobody could: high, and pointed.
+pub static PUMP: Last = Last {
+    up: &[[1.62, 0.50, 2.85, 1.50], [1.10, 0.74, 3.00, 1.46], [0.20, 0.78, 2.40, 1.16], [-1.10, 0.98, 1.62, 0.52], [-2.50, 1.12, 1.04, 0.10], [-4.00, 0.80, 0.74, 0.05], [-5.35, 0.20, 0.42, 0.08]],
+    sole: &[[-1.7, 0.98, 0.22, 0.0], [-2.7, 1.12, 0.12, 0.0], [-4.1, 0.78, 0.10, 0.0], [-5.2, 0.20, 0.14, 0.0]],
+    heel: [1.22, 0.27, 1.62, 0.60], corner: 0.46, shaft: 26.0, flare: 0.0, dabs: [Dab::Second, Dab::Trim, Dab::Second],
+};
+/// Laced, white, and thick underneath: for whoever stands.
+pub static WARD: Last = Last {
+    up: &[[1.70, 0.84, 2.60, 0.50], [0.90, 1.02, 2.80, 0.50], [-0.20, 1.06, 2.50, 0.50], [-1.60, 1.20, 1.86, 0.50], [-3.00, 1.28, 1.44, 0.50], [-4.20, 1.10, 1.20, 0.50], [-4.90, 0.72, 0.92, 0.52]],
+    sole: &[[1.86, 0.96, 0.56, 0.0], [0.4, 1.02, 0.56, 0.0], [-1.6, 1.24, 0.56, 0.0], [-3.2, 1.36, 0.56, 0.0], [-4.4, 1.14, 0.56, 0.0], [-5.1, 0.72, 0.56, 0.08]],
+    heel: [0.0; 4], corner: 0.42, shaft: 26.0, flare: 0.0, dabs: [Dab::ShellLight, Dab::Second, Dab::Second],
+};
+/// A foot like a spring, and two pads for it to land on.
+pub static RUNNER: Last = Last {
+    up: &[[1.40, 0.62, 2.70, 1.40], [0.70, 0.86, 2.80, 1.24], [-0.60, 0.98, 2.24, 1.10], [-2.20, 1.12, 1.56, 0.74], [-3.80, 1.06, 1.20, 0.56], [-4.90, 0.62, 1.06, 0.66]],
+    sole: &[[-1.5, 0.92, 0.74, 0.34], [-2.4, 1.16, 0.70, 0.0], [-3.9, 1.14, 0.62, 0.0], [-4.9, 0.78, 0.74, 0.16], [-5.5, 0.44, 0.96, 0.52]],
+    heel: [1.02, 0.66, 1.30, 1.20], corner: 0.40, shaft: 26.0, flare: 0.0, dabs: [Dab::Shell, Dab::Black, Dab::Second],
+};
+/// A wooden sole, and leather nailed to the edge of it.
+pub static CLOG: Last = Last {
+    up: &[[1.30, 0.88, 2.20, 0.86], [0.30, 1.02, 2.50, 0.86], [-1.20, 1.18, 2.20, 0.86], [-2.90, 1.30, 1.78, 0.86], [-4.20, 1.12, 1.50, 0.88], [-4.95, 0.66, 1.26, 0.98]],
+    sole: &[[1.90, 0.94, 0.94, 0.0], [0.70, 0.98, 0.92, 0.0], [0.45, 0.98, 0.92, 0.34], [-1.70, 1.14, 0.90, 0.34], [-2.00, 1.24, 0.90, 0.0], [-4.10, 1.20, 0.90, 0.0], [-5.10, 0.68, 1.02, 0.42]],
+    heel: [0.0; 4], corner: 0.40, shaft: 26.0, flare: 0.0, dabs: [Dab::Second, Dab::Rust, Dab::Second],
+};
+/// A boot to the ankle, laced.
+pub static BOOT: Last = Last {
+    up: &[[1.62, 0.78, 2.70, 0.66], [0.90, 0.98, 2.90, 0.60], [-0.20, 1.02, 2.70, 0.44], [-1.60, 1.16, 1.90, 0.30], [-3.00, 1.24, 1.44, 0.28], [-4.30, 1.02, 1.16, 0.28], [-5.05, 0.60, 0.84, 0.32]],
+    sole: &[[0.0, 0.98, 0.40, 0.14], [-1.6, 1.18, 0.34, 0.0], [-3.1, 1.32, 0.32, 0.0], [-4.4, 1.06, 0.32, 0.0], [-5.2, 0.60, 0.40, 0.04]],
+    heel: [1.02, 0.84, 0.66, 1.40], corner: 0.42, shaft: 20.6, flare: 0.22, dabs: UP,
+};
+/// One for furnaces: a cap on the toe, and nothing that could melt.
+pub static CAPPED: Last = Last {
+    up: &[[1.76, 0.92, 2.70, 0.62], [0.90, 1.12, 2.90, 0.60], [-0.40, 1.16, 2.70, 0.52], [-1.80, 1.30, 2.10, 0.50], [-2.40, 1.44, 2.06, 0.50], [-3.90, 1.36, 1.84, 0.50], [-4.90, 0.96, 1.40, 0.54]],
+    sole: &[[1.86, 0.98, 0.64, 0.0], [0.2, 1.10, 0.62, 0.0], [-2.0, 1.40, 0.60, 0.0], [-4.1, 1.36, 0.60, 0.0], [-5.2, 0.92, 0.66, 0.08]],
+    heel: [0.0; 4], corner: 0.36, shaft: 18.4, flare: 0.34, dabs: UP,
+};
+/// Wellingtons, a size too large.
+pub static WELLY: Last = Last {
+    up: &[[1.72, 0.90, 2.70, 0.40], [0.90, 1.12, 2.90, 0.36], [-0.40, 1.14, 2.56, 0.34], [-1.80, 1.26, 1.90, 0.30], [-3.20, 1.34, 1.56, 0.28], [-4.40, 1.12, 1.30, 0.28], [-5.10, 0.70, 0.98, 0.32]],
+    sole: &[[1.80, 0.98, 0.44, 0.0], [0.2, 1.10, 0.42, 0.0], [-2.0, 1.34, 0.40, 0.0], [-3.6, 1.38, 0.40, 0.0], [-4.7, 1.06, 0.40, 0.0], [-5.25, 0.68, 0.46, 0.06]],
+    heel: [0.0; 4], corner: 0.44, shaft: 15.2, flare: 0.52, dabs: UP,
+};
+/// Felt, so that nobody hears her.
+pub static SLIPPER: Last = Last {
+    up: &[[1.76, 0.90, 1.90, 0.18], [0.90, 1.08, 2.10, 0.12], [-0.40, 1.14, 2.00, 0.10], [-1.80, 1.28, 1.60, 0.08], [-3.20, 1.36, 1.30, 0.08], [-4.40, 1.20, 1.06, 0.08], [-5.00, 0.80, 0.80, 0.12]],
+    sole: &[[1.80, 0.92, 0.18, 0.0], [-1.8, 1.30, 0.14, 0.0], [-3.4, 1.40, 0.14, 0.0], [-5.0, 0.84, 0.16, 0.0]],
+    heel: [0.0; 4], corner: 0.50, shaft: 26.0, flare: 0.0, dabs: UP,
+};
+/// A man's shoe, resoled.
+pub static BROGUE: Last = Last {
+    up: &[[1.72, 0.72, 2.40, 0.62], [1.00, 0.96, 2.60, 0.58], [-0.10, 1.00, 2.36, 0.44], [-1.40, 1.12, 1.80, 0.30], [-2.80, 1.22, 1.36, 0.28], [-4.20, 1.04, 1.04, 0.26], [-5.20, 0.62, 0.78, 0.30]],
+    sole: &[[0.2, 0.96, 0.44, 0.18], [-1.4, 1.16, 0.34, 0.0], [-2.9, 1.28, 0.30, 0.0], [-4.3, 1.08, 0.30, 0.0], [-5.3, 0.62, 0.36, 0.02]],
+    heel: [1.06, 0.82, 0.62, 1.30], corner: 0.42, shaft: 26.0, flare: 0.0, dabs: UP,
+};
+/// Broad at the toe, and webbed: it is only half a shoe.
+pub static FIN: Last = Last {
+    up: &[[1.50, 0.76, 2.30, 0.30], [0.60, 0.98, 2.50, 0.16], [-0.60, 1.06, 1.96, 0.12], [-2.00, 1.26, 1.24, 0.10], [-3.40, 1.60, 0.78, 0.08], [-4.80, 1.96, 0.50, 0.06], [-5.90, 2.02, 0.32, 0.08], [-6.30, 1.70, 0.26, 0.12]],
+    sole: &[[1.50, 0.80, 0.24, 0.0], [-1.4, 1.10, 0.16, 0.0], [-3.2, 1.50, 0.12, 0.0], [-4.4, 1.70, 0.10, 0.0]],
+    heel: [0.0; 4], corner: 0.30, shaft: 26.0, flare: 0.0, dabs: [Dab::Second, Dab::Rubber, Dab::Second],
+};
+/// Whatever came out of the mould.
+pub static POURED: Last = Last {
+    up: &[[1.66, 0.80, 2.50, 0.0], [0.80, 1.04, 2.70, 0.0], [-0.40, 1.08, 2.20, 0.0], [-1.90, 1.22, 1.54, 0.0], [-3.40, 1.24, 1.10, 0.0], [-4.60, 0.98, 0.84, 0.0], [-5.10, 0.60, 0.60, 0.02]],
+    sole: &[], heel: [0.0; 4], corner: 0.46, shaft: 26.0, flare: 0.0, dabs: [Dab::Shell, Dab::ShellDark, Dab::Shell],
+};
+/// Four inches of sole with a light in it.
+pub static PLATFORM: Last = Last {
+    up: &[[1.66, 0.88, 2.90, 1.10], [0.80, 1.08, 3.10, 1.10], [-0.40, 1.12, 2.90, 1.10], [-1.80, 1.24, 2.30, 1.10], [-3.20, 1.30, 1.96, 1.10], [-4.40, 1.12, 1.76, 1.10], [-5.00, 0.80, 1.54, 1.12]],
+    sole: &[[1.86, 1.02, 1.16, 0.0], [0.0, 1.18, 1.16, 0.0], [-2.0, 1.38, 1.16, 0.0], [-3.8, 1.38, 1.16, 0.0], [-5.0, 1.00, 1.16, 0.0], [-5.3, 0.80, 1.10, 0.10]],
+    heel: [0.0; 4], corner: 0.30, shaft: 17.6, flare: 0.36, dabs: [Dab::Shell, Dab::Second, Dab::Shell],
+};
+/// A plain foot with a strap over it.
+pub static SANDAL: Last = Last {
+    up: &[[1.50, 0.70, 2.50, 0.30], [0.80, 0.90, 2.70, 0.24], [-0.40, 0.94, 2.20, 0.22], [-1.80, 1.06, 1.50, 0.20], [-3.20, 1.14, 1.06, 0.20], [-4.40, 1.00, 0.78, 0.20], [-5.00, 0.70, 0.60, 0.22]],
+    sole: &[[1.70, 0.84, 0.28, 0.0], [-0.4, 1.02, 0.24, 0.0], [-2.4, 1.20, 0.22, 0.0], [-4.2, 1.14, 0.22, 0.0], [-5.2, 0.78, 0.24, 0.0]],
+    heel: [0.0; 4], corner: 0.46, shaft: 26.0, flare: 0.0, dabs: [Dab::Shell, Dab::Second, Dab::Second],
 };
 
 // ---------------------------------------------------------------- the head
@@ -764,7 +893,8 @@ fn scalp(k: &mut Kit, a: &Art) {
     for i in from.min(3)..F.len() - 1 {
         for n in 0..3 {
             for side in [1.0f32, -1.0] {
-                let m = |k: &Kit, i: usize, n: usize| { let (y, z) = F[i]; let (x, z) = col(y, z, n); V { p: k.head(side * x, y, z), uv: Vec2::new(un.x + 6.5 - side * x, un.y + row(y)), w: h, c: WHITE } };
+                // (the edge of it is painted, and comes no lower than a person's)
+                let m = |k: &Kit, i: usize, n: usize| { let (y, z) = F[i]; let (x, z) = col(y, z, n); V { p: k.head(side * x, y, z), uv: Vec2::new(un.x + 6.5 - side * x, un.y + ((13.62 - y) * 1.42).clamp(0.06, 12.9)), w: h, c: WHITE } };
                 let v = [m(k, i, n), m(k, i, n + 1), m(k, i + 1, n + 1), m(k, i + 1, n)];
                 if side > 0.0 { k.b.quad(v[0], v[1], v[2], v[3]) } else { k.b.quad(v[3], v[2], v[1], v[0]) }
             }
@@ -787,6 +917,8 @@ fn head(k: &mut Kit, a: &Art) {
     let hk = k.hk();
     let open = shell::open(&k.l);
     let bones = &a.look.bones;
+    let haired = a.wig.is_some() && k.l.grade >= 2;
+    let capped = haired && !a.bald && !k.clad.hat;
     // the skull: everything but the face
     const Y: [f32; 13] = [13.0, 12.7, 12.0, 11.0, 9.5, 8.0, 6.4, 4.8, 3.4, 2.2, 1.2, 0.5, 0.1];
     let un = Layer::Skin.uv(HEAD);
@@ -794,7 +926,8 @@ fn head(k: &mut Kit, a: &Art) {
         if dark && !open {
             break;
         }
-        for i in 0..Y.len() - 1 {
+        // (nothing of the crown of it can be seen under a wig)
+        for i in if capped { 4 } else { 0 }..Y.len() - 1 {
             let (p, q) = (skull(bones, Y[i], if dark { -0.2 } else { 0.0 }), skull(bones, Y[i + 1], if dark { -0.2 } else { 0.0 }));
             for j in 0..5 {
                 for side in [1.0f32, -1.0] {
@@ -820,9 +953,11 @@ fn head(k: &mut Kit, a: &Art) {
             if up { k.b.quad(v[0], v[3], v[2], v[1]) } else { k.b.quad(v[0], v[1], v[2], v[3]) }
         }
     };
-    ends(k, 13.0, uv(HEAD_TOP), true);
+    if !capped {
+        ends(k, 13.0, uv(HEAD_TOP), true);
+    }
     ends(k, 0.1, uv(HEAD_BOT), false);
-    for (y0, y1) in [(13.0f32, 12.4f32), (12.4, 11.6)] {
+    for (y0, y1) in if capped { vec![] } else { vec![(13.0f32, 12.4f32), (12.4, 11.6)] } {
         let (p, q) = (skull(bones, y0, 0.0)[0], skull(bones, y1, 0.0)[0]);
         let m = |k: &Kit, x: f32, y: f32, z: f32| V { p: k.head(x, y, z), uv: Vec2::new(un.x + 6.5 - x, un.y + 13.0 - y + 0.05), w: h, c: WHITE };
         let z = |y: f32, z: f32| z - 1.55 * (1.0 - ((y - 11.6) / 1.6).clamp(0.0, 1.0).powi(2));
@@ -832,8 +967,23 @@ fn head(k: &mut Kit, a: &Art) {
     if open {
         within(k, a);
     }
-    if a.wig.is_some() && k.l.grade >= 2 {
-        scalp(k, a);
+    if haired {
+        let from = k.b.v.len();
+        if !a.bald {
+            scalp(k, a);
+        }
+        if let Some(tint) = a.tint {
+            let (chin, hk) = (k.s.chin, k.hk());
+            let of = move |p: Vec3| tint((p.y - chin) / hk);
+            for v in &mut k.b.v[from..] {
+                let t = of(v.p);
+                v.c = [t[0], t[1], t[2], 255];
+            }
+            let keep = if k.l.grade == 2 { 0.80 } else { 1.0 };
+            // (nothing sticks up through a hat)
+            let v: Vec<Lock> = a.locks.iter().flat_map(|g| g.iter()).filter(|l| !k.clad.hat || l.p.iter().all(|p| p[1] < 14.8)).copied().collect();
+            wig::strands(k.b, k.s, &[&v], false, &k.cast, k.l.seed as u64, keep, &of);
+        }
     }
     fem_face::plate(k, bones);
     // the bolts that hold it, square ones, at the corners of the jaw and at the chin
@@ -929,4 +1079,4 @@ pub fn paint(c: &mut Canvas, q: &Coat, seat: Seat) {
 pub fn face(m: &Mask, st: &FaceState) -> Canvas {
     fem_face::paint(&art(&m.head).look, m, st)
 }
-const _: fn() = || { let _ = art_of::nothing; };
+const _: fn(&mut Kit) = art_of::nothing;
