@@ -462,6 +462,24 @@ finishes! {
     "thumbed horn" Husbandry 0.4 2 (value 1.35, cool 0.06) husbandry::thumbed_horn;
     // ---- (so much for Husbandry)
     // ---- Elder, more
+    "left out in the rain" Elder 0.7 0 (value 0.8, weight 1.02) elder::left_out_in_the_rain;
+    "a copy, in clay" Elder 0.6 0 (value 0.7, weight 0.94) elder::a_copy_in_clay;
+    "whitewashed" Elder 0.6 0 (value 0.8, cool -0.06) elder::whitewashed;
+    "layer on layer" Elder 0.7 0 (value 0.9) elder::layer_on_layer;
+    "pillar of salt" Elder 0.5 1 (cool 0.03, value 1.1) elder::pillar_of_salt;
+    "bloodstone" Elder 0.5 1 (cool 0.05, value 1.15) elder::bloodstone;
+    "drowned temple" Elder 0.5 1 (cool 0.05, value 1.15) elder::drowned_temple;
+    "jade, all one piece" Elder 0.5 2 (cool 0.08, value 1.35) elder::jade;
+    "moonstone" Elder 0.45 2 (cool 0.08, value 1.35) elder::moonstone;
+    "the other side" Elder 0.45 2 (cool 0.10, value 1.3) elder::the_other_side;
+    "black mirror" Elder 0.45 2 (cool 0.10, value 1.35) elder::black_mirror;
+    "turquoise" Elder 0.45 2 (cool 0.07, value 1.3) elder::turquoise;
+    "the sky that night" Elder 0.35 3 (cool 0.16, value 1.7) elder::the_sky_that_night;
+    "malachite" Elder 0.35 3 (cool 0.12, value 1.6) elder::malachite;
+    "porphyry" Elder 0.35 3 (cool 0.14, value 1.7, weight 1.03) elder::porphyry;
+    "amber, with something in it" Elder 0.3 3 (cool 0.16, value 1.8, weight 0.95) elder::amber_with_something_in_it;
+    "still warm" Elder 0.35 3 (cool 0.13, value 1.5) elder::still_warm;
+    "what was left of the sun" Elder 0.25 4 (cool 0.20, value 2.4) elder::what_was_left_of_the_sun;
     // ---- (so much for Elder)
     // ---- Nobody, more
     // ---- (so much for Nobody)
