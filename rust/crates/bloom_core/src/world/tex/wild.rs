@@ -148,12 +148,28 @@ pub(super) static LIST: &[(&str, Paint)] = &[
     ("litter", |p| p.paint(|p, x, y| { let (e, id, ox, oy) = p.cell(x, y, 8, 0.4); let c = [0x8A5A30, 0xA0743A, 0x6E4426, 0x66502E, 0x94602E, 0x7A3C26, 0x5C4A30, 0xB06A30][(id * 8.0) as usize % 8]; if e < 0.06 { hx(0x3E2C1C) } else { hx(c).scale(1.02 - (ox + oy) * 0.7) } })),
     ("needles", |p| { p.soil(hx(0x6A4A30), 0.9, 0.03); p.over(|p, x, y, c| { let v = p.h((x + y) / 3, (x - y + 64) / 7, 6); if v > 0.74 { hx(0x9A6E40) } else if v < 0.12 { hx(0x44301E) } else { c } }) }),
     ("glacier", |p| p.paint(|p, x, y| { let v = p.n(x, y, 4, 1); let q = (p.n(x + y / 2, y, 5, 4) - 0.5).abs(); let c = hx(0x4E94C8).mix(hx(0xA8DCF0), v); if q < 0.025 { hx(0xEAFAFF) } else if q < 0.06 { hx(0x2E6EA0).mix(c, 0.4) } else { c.scale(0.96 + 0.07 * p.h(x / 2, y / 2, 3)) } })),
-    ("frost_soil", |p| { p.soil(hx(0x6E665C), 0.8, 0.05); p.over(|p, x, y, c| if p.n(x, y, 7, 8) > 0.58 { hx(0xDDE8F0).mix(c, 0.25) } else { c }) }),
+    ("frost_soil", |p| { p.soil(hx(0x74695C), 0.8, 0.05); p.over(|p, x, y, c| { let v = p.n(x, y, 5, 8) * 0.45 + p.n(x, y, 11, 9) * 0.25 + p.h(x, y, 10) * 0.30; if v > 0.62 { hx(0xE6EEF4) } else if v > 0.50 { c.mix(hx(0xC8D4DE), 0.55) } else { c } }) }),
     // ---- under the ground
     ("dripstone", |p| { let r = Ramp::new(hx(0x9A7E66), 0.055, 0.35); p.paint(|p, x, y| { let k = wrap(x + ((p.n(x, y, 3, 7) - 0.5) * 5.0) as i32); r.at((3.0 + (p.h(k / 3, 0, 1) - 0.5) * 4.0 + (p.n(x * 3, y, 8, 2) - 0.5) * 2.0 - if k % 3 == 0 { 1.0 } else { 0.0 }) as i32) }) }),
     ("glow_moss", |p| p.each(|p, x, y| { let r = Ramp::new(hx(0x2A5A50), 0.055, 0.3); let v = p.h(x / 2, y / 2, 6); if v > 0.93 { hx(0x6AF8C8).a(GLOW) } else if v > 0.88 { hx(0x2AB890).a(GLOW) } else { r.at((3.0 + (p.n(x, y, 7, 1) - 0.5) * 5.0 + (v - 0.5)) as i32).a(255) } })),
-    ("mycelium", |p| { p.soil(hx(0x6A5E70), 0.7, 0.02); p.over(|p, x, y, c| { let q = (p.n(x, y, 6, 8) - 0.5).abs(); if q < 0.03 { hx(0xE0D4E4) } else if q < 0.06 { hx(0xA896B0) } else { c } }) }),
-    ("shroom_red", |p| { p.plaster(hx(0xB02E28), 1.4); p.over(|p, x, y, c| { let (_, id, ox, oy) = p.cell(x, y, 3, 0.0); let d = ox.hypot(oy); if id > 0.3 && d < 0.10 + id * 0.16 { hx(0xF4E8D8).scale(1.0 - (ox + oy) * 0.8) } else { c } }) }),
+    ("mycelium", |p| {
+        p.soil(hx(0x6A5C6E), 0.8, 0.02);
+        p.run(8, Way { n: 5, long: 28, wide: 0.55, bend: 0.45, fork: 0.20, lean: None }, |p, x, y, c, d| if d > 0.45 { hx(0xEADFEC).scale(0.9 + 0.12 * p.h(x, y, 9)) } else if d > 0.12 { c.mix(hx(0xB4A2BC), 0.6) } else { c });
+    }),
+    ("shroom_red", |p| {
+        let r = Ramp::new(hx(0xB82E28), 0.026, 0.12);
+        p.paint(|p, x, y| r.at((3.0 + (p.n(x, y, 4, 1) - 0.5) * 3.0 + (p.h(x / 2, y / 2, 2) - 0.5) * 1.2).round() as i32));
+        // scraps of the veil it broke through, each with its own shadow
+        let s = p.s;
+        for i in 0..9 {
+            let (cx, cy, q) = (hash01(s, &[i, 1]) * 32.0, hash01(s, &[i, 2]) * 32.0, 1.2 + hash01(s, &[i, 3]) * 1.7);
+            for dy in -4..=4 { for dx in -4..=4 {
+                let (x, y) = (cx as i32 + dx, cy as i32 + dy);
+                let d = (dx as f32).hypot(dy as f32) + (hash01(s, &[i, x as i64, y as i64]) - 0.5) * 0.7;
+                if d < q { p.c.set(wrap(x), wrap(y), hx(0xF6EEDC).scale(1.0 - ((dx + dy) as f32 * 0.05).max(0.0))); } else if d < q + 0.9 && dx + dy > 0 { let c = p.c.rgb(wrap(x), wrap(y)); p.c.set(wrap(x), wrap(y), c.scale(0.70)); }
+            } }
+        }
+    }),
     ("shroom_blue", |p| p.each(|p, x, y| { let (_, id, ox, oy) = p.cell(x, y, 4, 0.0); let d = ox.hypot(oy); if id > 0.35 && d < 0.09 + id * 0.12 { hx(0x9AF4FF).mix(hx(0x2AA8D8), d * 4.0).a(GLOW) } else { hx(0x2E4A7A).scale(0.9 + 0.3 * p.n(x, y, 6, 2)).a(255) } })),
     ("shroom_stem", |p| { let r = Ramp::new(hx(0xD8CCB4), 0.045, 0.35); p.paint(|p, x, y| r.at((3.0 + (p.h(x / 2, 0, 1) - 0.5) * 3.0 + (p.n(x, y, 5, 2) - 0.5) * 2.0 - if (y + (p.n(x, y, 3, 5) * 6.0) as i32) % 14 == 0 { 1.6 } else { 0.0 }) as i32)) }),
     ("shroom_gill", |p| p.each(|p, x, y| { let l = x % 4; if l == 1 { hx(0xF0D8A8).a(GLOW) } else { hx([0xB89A70, 0xE0C898, 0xD0B484, 0x8A6E4C][l as usize]).scale(0.95 + 0.08 * p.h(x, y / 3, 1)).a(255) } })),
@@ -173,8 +189,8 @@ pub(super) static LIST: &[(&str, Paint)] = &[
     // ---- leaves. No colour of their own: the climate gives it
     ("leaves_willow", |p| p.bough(None, 7, 0.36, 2, None)),
     ("leaves_jungle", |p| p.bough(None, 5, 0.22, 3, None)),
-    ("leaves_pine", |p| p.bough(Some(hx(0x47694A)), 7, 0.26, 1, None)),
-    ("leaves_redwood", |p| p.bough(Some(hx(0x34563C)), 8, 0.22, 1, Some((hx(0x5E8454), 0.2)))),
+    ("leaves_pine", |p| p.bough(Some(hx(0x54795A)), 7, 0.26, 1, None)),
+    ("leaves_redwood", |p| p.bough(Some(hx(0x46704E)), 8, 0.22, 1, Some((hx(0x74A066), 0.2)))),
     ("leaves_acacia", |p| p.bough(Some(hx(0x7E8E44)), 8, 0.34, 0, None)),
     ("leaves_olive", |p| p.bough(Some(hx(0x7E8A66)), 8, 0.30, 0, Some((hx(0xA8B08C), 0.3)))),
     ("leaves_jacaranda", |p| p.bough(Some(hx(0x7A5AB8)), 6, 0.24, 0, Some((hx(0xB49AE8), 0.35)))),
