@@ -123,6 +123,8 @@ pub struct Shown {
     pub load: u16,
     pub what: Do,
     pub shots: u32,
+    /// where a lash is while it is out: one point more than it has lengths, in the body's space
+    pub lash: Option<Vec<Vec3>>,
 }
 
 /// All that has to be remembered from one picture to the next.
@@ -152,6 +154,8 @@ pub struct Wielding {
     lag: Follow<Vec3>,
     /// the hips: down, and forward
     pub(super) hips: Follow<Vec3>,
+    /// what dangles from it: where that was, how fast, and how far it has swung, degrees and degrees a second
+    hung: (Vec3, Vec3, f32, f32),
     /// for the moment after it has been put away
     last: Option<Grasp>,
     pub shown: Option<Shown>,
@@ -160,7 +164,7 @@ impl Default for Wielding {
     fn default() -> Self {
         Wielding {
             frame: None, piece: None, what: Do::Carry, t: 0.0, told: -1.0, since: 9.0, shots: 0, p: Follow::default(), q: Quat::IDENTITY, fresh: true, on: [Follow::default(); 2], slip: [Vec3::ZERO; 2], body: Follow::default(), head: Follow::default(),
-            aim: Follow::default(), spin: 0.0, turn: 0.0, lag: Follow::default(), hips: Follow::default(), last: None, shown: None,
+            aim: Follow::default(), spin: 0.0, turn: 0.0, lag: Follow::default(), hips: Follow::default(), hung: Default::default(), last: None, shown: None,
         }
     }
 }
@@ -280,6 +284,50 @@ pub fn stowed(s: &Shape, rest: &Rest, f: &Frame, second: bool) -> (B, Affine3A) 
             hang(B::Chest, at - q * mid, q)
         }
     }
+}
+
+/// A lash on its way: laid out behind, rolled out along `to` with the fold running down it, straight for the moment in
+/// which it cracks, and then it falls and is drawn in again. `u`: how far through the blow; `over`: the side of it the
+/// fold is on; `long`: how long it is.
+fn rolled(u: f32, root: Vec3, to: Vec3, over: Vec3, long: f32) -> Option<Vec<Vec3>> {
+    if !(0.05..0.95).contains(&u) {
+        return None;
+    }
+    let fold = |k: f32, s: f32| {
+        let (front, r) = (long * k, long * (0.05 + 0.10 * (1.0 - k)));
+        let half = std::f32::consts::PI * r;
+        if s <= front {
+            root + to * s
+        } else if s <= front + half {
+            let a = (s - front) / r;
+            root + to * (front + r * a.sin()) + over * (r - r * a.cos())
+        } else {
+            root + to * (front - (s - front - half)) + over * (2.0 * r) - Vec3::Y * ((s - front - half) / long).powi(2) * long * 0.12
+        }
+    };
+    let n = bloom_arms::piece::LASH;
+    let v = (0..=n).map(|i| {
+        let f = i as f32 / n as f32;
+        let s = f * long;
+        let mut p = if u < 0.28 {
+            // let down off the arm, and thrown back over it
+            let k = ease((u - 0.05) / 0.23);
+            let hang = root + (Vec3::NEG_Y * 0.9 - to * 0.35).normalize() * s * k;
+            hang.lerp(fold(0.0, s * k), k)
+        } else if u < LANDS {
+            fold(((u - 0.28) / (LANDS - 0.28)).powf(1.5), s)
+        } else {
+            let t = ((u - LANDS) / 0.24).min(1.0);
+            // it rings for a moment, goes slack, and comes back to the hand
+            let ring = (f * 10.0 - t * 16.0).sin() * f * (1.0 - t) * (1.0 - t) * long * 0.05;
+            let w = ease((u - 0.64) / 0.31);
+            root + to * s * (1.0 - 0.25 * t * f) * (1.0 - w) + over * ring - Vec3::Y * long * 0.42 * t * t * f.powf(1.4) * (1.0 - 0.6 * w)
+        };
+        // (and not into the ground)
+        p.y = p.y.max(0.5);
+        p
+    });
+    Some(v.collect())
 }
 
 impl Animator {
@@ -638,6 +686,7 @@ impl Animator {
                 Hold::Both if own => spot(at(-0.14, -0.12, 0.80), turn([-0.34, 0.80, 0.46], [-0.75, -0.40, 0.45]), 1.0, [0.0; 3]),
                 Hold::Both if heavy && c != Class::Great => spot(at(-0.20, -0.10, 0.34), turn([0.26, 0.82, -0.50], [0.0, 0.5, 0.9]), 1.0, [0.0, 24.0, 0.0]),
                 Hold::Both => spot(at(-0.46, -0.48, 0.56), turn([-0.12, 0.80, 0.58], [0.0, -0.5, 0.8]), 1.0, [2.0, 14.0, 0.0]),
+                Hold::Lash if own => spot(at(-0.08, -0.13, 0.80), turn([-0.30, 0.66, 0.60], [-0.4, -0.5, 0.7]), 0.0, [0.0; 3]),
                 Hold::Lash => spot(at(0.10, -0.40, 0.34), turn([0.20, 0.40, 0.70], [0.0, -0.6, 0.8]), 0.0, [2.0, 12.0, 0.0]),
                 _ if own => spot(at(-0.06, -0.12, 0.74), turn([-0.24, 0.88, 0.42], [-0.1, -0.4, 0.9]) * hum, 0.0, [0.0; 3]),
                 _ => spot(at(-0.10, -0.42, 0.62), turn([-0.12, 0.72, 0.62], [0.0, -0.6, 0.7]) * hum, 0.0, [3.0, 14.0, 0.0]),
@@ -873,7 +922,40 @@ impl Animator {
             cargo[i] = Some((what, at));
         }
         let at = Affine3A::from_scale_rotation_translation(Vec3::splat(TEXEL), q, p);
-        st.shown = Some(Shown { piece: g.piece, at, shares: m.shares, mag: m.mag, mag_at: shown_mag.filter(|_| m.mag == Kept::Hand), cargo, charge: g.charge, heat: g.heat, blood: g.blood, load: g.load, what: g.what, shots: g.shots });
+        // whatever dangles from it hangs, and is always a little late
+        if let Some(j) = f.joints.iter().find(|j| j.bone == Bone::Charm && j.turn.abs() > 1.0) {
+            let here = p + q * (j.pivot * TEXEL);
+            let step = dt.max(1e-3);
+            let (was, v, a, w) = st.hung;
+            let speed = if (here - was).length() > 40.0 { Vec3::ZERO } else { (here - was) / step };
+            let pull = Vec3::NEG_Y * 314.0 - ((speed - v) / step).clamp_length_max(1100.0) * 0.6;
+            let x = j.axis.normalize_or(Vec3::X);
+            let l = q.inverse() * pull;
+            let want = x.dot(Vec3::NEG_Y.cross(l)).atan2(Vec3::NEG_Y.dot(l)).to_degrees().clamp(-j.turn.abs(), j.turn.abs());
+            // (in small steps: it is a quick little thing)
+            let (mut a, mut w) = (a, w);
+            let k = (dt.min(0.1) / 0.008).ceil().max(1.0);
+            for _ in 0..k as usize {
+                w += ((want - a) * 190.0 - w * 5.0) * dt.min(0.1) / k;
+                a += w * dt.min(0.1) / k;
+            }
+            st.hung = (here, v.lerp(speed, 0.6), a.clamp(-130.0, 130.0), w.clamp(-2500.0, 2500.0));
+            m.shares.set(Bone::Charm, (a / j.turn).clamp(-1.0, 1.0), 0.0);
+            m.shares.set(Bone::Cover, (a / j.turn).clamp(-1.0, 1.0), 0.0);
+        }
+        // and a lash, while it is out
+        let lash = match g.what {
+            Do::Swing(n) if c == Class::Whip => {
+                let ways = c.swings();
+                let root = at.transform_point3(f.at.edge.map_or(v3(0.0, 8.0, 0.0), |e| e[0]));
+                let to = match (d.view, g.at.map(local)) { (None, Some(t)) if (t - root).length() > 8.0 => (t - root).normalize(), (Some(v), _) => (v.eye + v3(0.0, -2.0, -60.0) - root).normalize_or(Vec3::NEG_Z), _ => v3(0.0, -0.08, -1.0).normalize() };
+                let aside = to.cross(Vec3::Y).normalize_or(Vec3::X) * if g.left { -1.0 } else { 1.0 };
+                let over = if ways[n as usize % ways.len()] == Swing::Across { (aside + Vec3::Y * 0.25).normalize() } else { (Vec3::Y + aside * 0.2).normalize() };
+                rolled(u, root, to, over, (f.weapon.reach - 0.7).max(1.2) * 32.0)
+            }
+            _ => None,
+        };
+        st.shown = Some(Shown { lash, piece: g.piece, at, shares: m.shares, mag: m.mag, mag_at: shown_mag.filter(|_| m.mag == Kept::Hand), cargo, charge: g.charge, heat: g.heat, blood: g.blood, load: g.load, what: g.what, shots: g.shots });
         self.arms = st;
     }
 

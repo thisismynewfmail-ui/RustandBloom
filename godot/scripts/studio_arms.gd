@@ -19,6 +19,9 @@ static func fill(st: Node3D, args: Dictionary) -> void:
 	var n := maxi(maxi(deeds.size(), kinds.size()), maxi(maxi(makers.size(), stories.size()), seeds.size()))
 	var views := _some(args, "view", "30")
 	var wide := float(args.get("gap", "1.5"))
+	# `row=9`: no more than so many beside each other, and the rest above them
+	var row := mini(int(args.get("row", "99")), n)
+	var rows := ceili(n / float(row))
 	for i in n:
 		var r: NpcRig = st._rig()
 		if args.has("who"):
@@ -31,10 +34,14 @@ static func fill(st: Node3D, args: Dictionary) -> void:
 		pose(r, pick.call(deeds), args)
 		r.show_arms(Vector2(1, 0))
 		# (seen from in front: the first on the left)
-		r.position = Vector3(((n - 1) * 0.5 - i) * wide, 0, 0)
+		r.position = Vector3(((row - 1) * 0.5 - i % row) * wide, (rows - 1 - i / row) * 2.5, 0)
 		r.rotation.y = deg_to_rad(float(pick.call(views)))
 	var z := float(args.get("zoom", "1"))
 	var up := float(args.get("up", "0.95"))
+	if rows > 1:
+		up += (rows - 1) * 1.25
+		st._camera(Vector3(0, up, -maxf(row * wide * 0.5, rows * 2.5) * 3.9 / z), Vector3(0, up, 0), 16.0)
+		return
 	st._camera(Vector3(0, up + 0.45, -maxf(n * wide, 2.2) * 1.05 / z), Vector3(0, up, 0), 38.0)
 
 
