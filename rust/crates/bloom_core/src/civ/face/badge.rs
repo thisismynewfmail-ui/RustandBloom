@@ -36,8 +36,8 @@ const SHOWS: &[(u16, &str, &[Give])] = &[
     (CLUB, "glass", &[bulbs]), (CASINO, "dice", &[bulbs, canopy]), (THEATRE, "masks", &[bulbs]),
     (MUSIC_HALL, "notes", &[bulbs]), (ARCADE, "stick", &[]), (BATHHOUSE, "bath", &[steam, towels]),
     (GYM, "weights", &[]),
-    (TOWN_HALL, "arms", &[drapes]), (WATCH_HOUSE, "shield", &[bars, cage, lookout]),
-    (PRISON, "lock", &[barred, gibbets]), (COURTHOUSE, "scales", &[drapes]), (LIBRARY, "book", &[spines]),
+    (TOWN_HALL, "arms", &[drapes]), (WATCH_HOUSE, "shield", &[cage, bars, lookout]),
+    (PRISON, "lock", &[slits, gibbets]), (COURTHOUSE, "scales", &[drapes]), (LIBRARY, "book", &[spines]),
     (SCHOOL, "abc", &[]), (ACADEMY, "owl", &[spines]), (HOSPITAL, "", &[litter, mast]), (CLINIC, "heart", &[]),
     (POST_OFFICE, "envelope", &[loft]), (BANK, "coin", &[bars, vault]), (MUSEUM, "skull", &[ribs]),
     (GUILDHALL, "hive", &[drapes]), (FIRE_STATION, "flame", &[red_doors, hoses]),
@@ -59,15 +59,15 @@ const TURN: [&str; 3] = ["gear", "blade", "wheel"];
 /// The pictures, each under its name, one square to a block. A dot is the dark ground of a sign and a comma the pale
 /// one, and a picture keeps to one of them; the letters are colours, in `INKS`.
 const SHEET: &str = "
-shield  arms     lock   heart  mortar  coin   helmet   hive   globe  paper    books  cross    couple   envelope
-bbbbb   yyyyyyy  .sss.  rr.rr  ...nn   .yyy.  ...r...  ..y..  .bgb.  wwwwwww  rrrrr  ,ggggg,  .w...w.  rrrrrrr
-bbybb   ybbywwy  s...s  rrrrr  yyyyy   yyoyy  ..rrr..  .yyy.  bggbb  wkkkkkw  .wwwr  gggwggg  .......  wrrrrrw
-byyyb   ybbywwy  yyyyy  rrrrr  yygyy   yoooy  .sssss.  .nnn.  bbgbg  wwwwwww  bbbbb  gggwggg  bbb.rrr  wwrrrww
-bbybb   yyyyyyy  yykyy  .rrr.  ygggy   yyoyy  sssssss  yyyyy  bgbgg  wkkwbbw  bwww.  gwwwwwg  bbb.rrr  wwwrwww
-.bbb.   ywwybby  yyyyy  ..r..  yygyy   .yyy.  skkkkks  nnnnn  .bbg.  wwwwbbw  ggggg  gggwggg  bbb.rrr  wwwwwww
-..b..   ywwybby                .yyy.          sssksss  yykyy         wwwwwww  .wwwg  gggwggg  .b..rrr  wwwwwww
-        .ywyby.                               sssksss                                ,ggggg,  .b...r.
-        ..yyy..                               .sssss.
+shield   arms     lock   heart  mortar  coin   helmet   hive   globe  paper    books  cross    couple   envelope
+bbbbbbb  yyyyyyy  .sss.  rr.rr  ...nn   .yyy.  ...r...  ..y..  .bgb.  wwwwwww  rrrrr  ,ggggg,  .w...w.  rrrrrrr
+bbbybbb  ybbywwy  s...s  rrrrr  yyyyy   yyoyy  ..rrr..  .yyy.  bggbb  wkkkkkw  .wwwr  gggwggg  .......  wrrrrrw
+bbyyybb  ybbywwy  yyyyy  rrrrr  yygyy   yoooy  .sssss.  .nnn.  bbgbg  wwwwwww  bbbbb  gggwggg  bbb.rrr  wwrrrww
+byyyyyb  yyyyyyy  yykyy  .rrr.  ygggy   yyoyy  sssssss  yyyyy  bgbgg  wkkwbbw  bwww.  gwwwwwg  bbb.rrr  wwwrwww
+bbyyybb  ywwybby  yyyyy  ..r..  yygyy   .yyy.  skkkkks  nnnnn  .bbg.  wwwwbbw  ggggg  gggwggg  bbb.rrr  wwwwwww
+bbybybb  ywwybby                .yyy.          sssksss  yykyy         wwwwwww  .wwwg  gggwggg  .b..rrr  wwwwwww
+.bbbbb.  .ywyby.                               sssksss                                ,ggggg,  .b...r.
+..bbb..  ..yyy..                               .sssss.
 
 scales     book       abc          owl      skull      flame    horse     loaf     ham     apple  kettle  scissors
 ....y....  .www.www.  rrr.bb..ggg  n.....n  ..wwwwww.  ...r...  ,,,,,nn,  ,nnnnn,  ..pp..  ...g.  .sss..  s.....s
@@ -192,7 +192,7 @@ static HANDS: [Hand; 9] = [
     // cloth hung between lacquered posts, in Yukimori
     Hand { paint: [DAMASK_BLUE, SAILCLOTH, PLASTER_YELLOW, RED_LACQUER, CLAD_BLUE, SIDING_GREEN, PLASTER_WHITE, LACQUER_BLACK, TEAK, ROOF_ZINC, MESA_OCHRE, PLASTER_PINK], cut: Cut::Square, foot: 1, head: 2, frame: hung },
     // the end of a boiler, in the Deepworks
-    Hand { paint: [RIVETED, RIVETED, BRASS, EMBER, VERDIGRIS, VERDIGRIS, IRON, STEEL_DARK, COPPER, STEEL, COPPER, COPPER], cut: Cut::Round, foot: 0, head: 0, frame: riveted },
+    Hand { paint: [RIVETED, RIVETED, BRASS, EMBER, VERDIGRIS, VERDIGRIS, IRON, STEEL_DARK, COPPER, STEEL, COPPER, COPPER], cut: Cut::Round, foot: 1, head: 1, frame: riveted },
     // planks off a wreck, in the Saltmarch
     Hand { paint: [HULL_GREEN, SIDING_WHITE, SIDING_YELLOW, HULL_RED, SIDING_BLUE, SIDING_GREEN, SIDING_WHITE, TARRED, TEAK, DRIFTWOOD, TILE_TERRACOTTA, PLASTER_PINK], cut: Cut::Close, foot: 0, head: 1, frame: planked },
     // glazed tile, in Ossuun
@@ -242,6 +242,10 @@ struct Dresser<'a> {
 /// Put its badge on a building everybody knows. What only one people builds speaks for itself.
 pub fn wear(c: &mut Canvas, sh: &Shell, arch: u16, r: &mut Rng) {
     let (Some(hand), Some((_, name, gives))) = (HANDS.get(sh.st.culture as usize), SHOWS.iter().find(|q| q.0 == arch)) else { return };
+    #[cfg(test)]
+    if tests::BARE.get() {
+        return;
+    }
     let door = c.marks.iter().find(|m| m.kind == MarkKind::Entry).map_or((c.w / 2, 1, 0), |m| m.at);
     // (the furniture after us falls as it always fell)
     let mut d = Dresser { c, sh, r: r.clone(), hand, arch, door, held: false, sign: None };
@@ -583,11 +587,11 @@ fn pierced(d: &mut Dresser, b: Board) {
     let iron = st(STEEL_DARK, shape::POST);
     for q in [b.x0 + 1, b.x1 - 1] {
         for y in b.y0..=b.y1 + 1 {
-            d.c.put(q, y, b.z + 1, iron);
+            d.c.soft(q, y, b.z + 1, iron);
         }
         d.leg(q, b.y0 - 1, b.z + 1, iron);
         d.brace(q, b.y1 - 1, b.z + 1, iron);
-        d.c.put(q, b.y1 + 2, b.z + 1, st(STEEL_DARK, shape::THIN));
+        d.c.soft(q, b.y1 + 2, b.z + 1, st(STEEL_DARK, shape::THIN));
     }
     for q in b.x0..=b.x1 {
         // (iron curls wherever the top of the plate leaves it room)
@@ -635,13 +639,13 @@ fn riveted(d: &mut Dresser, b: Board) {
     }
     for q in [b.x0, b.x1] {
         let y = (b.y0 + b.y1) / 2;
-        d.c.put(q, y, b.z + 1, PIPES_BRASS);
+        d.c.soft(q, y, b.z + 1, PIPES_BRASS);
         d.leg(q, y - 1, b.z + 1, st(PIPES_BRASS, shape::POST));
         d.brace(q, y + 1, b.z, st(PIPES_BRASS, shape::POST));
     }
     let q = (b.x0 + b.x1) / 2;
     for y in b.y0..=b.y1 + 2 {
-        d.c.put(q, y, b.z + 1, st(PIPES_BRASS, shape::POST));
+        d.c.soft(q, y, b.z + 1, st(PIPES_BRASS, shape::POST));
     }
     d.c.mark(MarkKind::Smoke, q, b.y1 + 3, b.z + 1, 0);
     d.lamp(q, b.y1 + 2, b.z, st(PIPES_BRASS, shape::BEAM_Z));
@@ -650,15 +654,15 @@ fn riveted(d: &mut Dresser, b: Board) {
 fn planked(d: &mut Dresser, b: Board) {
     for q in [b.x0 + 1, b.x1 - 1] {
         for y in b.y0..=b.y1 + 1 {
-            d.c.put(q, y, b.z + 1, st(DRIFTWOOD, shape::POST));
+            d.c.soft(q, y, b.z + 1, st(DRIFTWOOD, shape::POST));
         }
         d.leg(q, b.y0 - 1, b.z + 1, st(DRIFTWOOD, shape::POST));
         d.brace(q, b.y1 - 1, b.z + 1, st(DRIFTWOOD, shape::POST));
     }
     for q in b.x0 + 2..b.x1 - 1 {
-        d.c.put(q, b.y1 + 1, b.z + 1, st(ROPE_BALE, shape::BEAM_X));
+        d.c.soft(q, b.y1 + 1, b.z + 1, st(ROPE_BALE, shape::BEAM_X));
     }
-    d.c.put(b.x1 - 1, b.y1 + 2, b.z + 1, LANTERN);
+    d.c.soft(b.x1 - 1, b.y1 + 2, b.z + 1, LANTERN);
 }
 /// A border of rosettes, and steps along the top.
 fn glazed(d: &mut Dresser, b: Board) {
@@ -752,7 +756,9 @@ impl Dresser<'_> {
             for z in g.z0 + reach..=g.z1 - reach {
                 for x in g.x0 + reach..=g.x1 - reach {
                     let cells = || (z - reach..=z + reach).flat_map(move |k| (x - reach..=x + reach).map(move |q| (q, k)));
-                    if cells().any(|(q, k)| !g.covers(q, k) || self.sh.mask(g.to, q, k)) {
+                    // (nor close under the windows of a higher part)
+                    let room = reach + 2;
+                    if cells().any(|(q, k)| !g.covers(q, k)) || (z - room..=z + room).any(|k| (x - room..=x + room).any(|q| self.sh.mask(g.to, q, k))) {
                         continue;
                     }
                     let near = |a: i32, b: i32, far: i32| (x - a).abs() <= reach + far && (z - b).abs() <= reach + far;
@@ -795,9 +801,34 @@ impl Dresser<'_> {
 fn bars(d: &mut Dresser) {
     iron(d, 1);
 }
-/// Iron over all of them.
-fn barred(d: &mut Dresser) {
-    iron(d, 99);
+/// A hole in the wall for every cell, too high to see out of.
+fn slits(d: &mut Dresser) {
+    for f in 0..d.sh.storeys() {
+        let top = d.sh.ys[f as usize + 1] - 2;
+        for z in 0..d.c.d {
+            for x in 0..d.c.w {
+                for dir in (0..4).filter(|k| d.sh.mask(f, x, z) && !d.sh.attached[*k] && !d.sh.mask(f, x + DIR[*k].0, z + DIR[*k].1)) {
+                    let (a, b) = DIR[dir];
+                    // there is a room behind the wall, and nothing in front of it but perhaps a skin of better stone
+                    let bare = |d: &Dresser, y: i32| d.c.is_solid(x, y, z) && d.sh.mask(f, x - a, z - b) && !d.c.is_solid(x - a, y, z - b) && !d.c.is_solid(x + a * 2, y, z + b * 2);
+                    if (if dir % 2 == 0 { x } else { z }) % 3 != 1 || !bare(d, top) || !bare(d, top - 1) || (x - d.door.0).abs() < 2 {
+                        continue;
+                    }
+                    for y in [top - 1, top] {
+                        let skin = d.c.is_solid(x + a, y, z + b);
+                        d.c.put(x, y, z, if skin { AIR } else { st(BARS, shape::PANE) });
+                        if skin {
+                            d.c.put(x + a, y, z + b, st(BARS, shape::PANE));
+                        }
+                        // (and the lining goes from round it)
+                        if !d.open(x - a, y, z - b) && passable(d.c.get(x - a, y, z - b)) {
+                            d.c.put(x - a, y, z - b, AIR);
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 fn iron(d: &mut Dresser, n: i32) {
     for (x, y, z, dir) in d.panes(n) {
@@ -897,11 +928,10 @@ fn mast(d: &mut Dresser) {
 fn litter(d: &mut Dresser) {
     let (px, py, pz) = d.door;
     let s = d.sh.st.clone();
-    let (post, edge) = (if d.old() { s.frame } else { STEEL }, d.paint(b'g'));
-    let roof = py + 4;
-    if pz < 3 {
-        return;
-    }
+    let (post, edge) = (if d.old() { s.frame } else { STEEL }, if s.culture == GRAU { STEEL_DARK } else { d.paint(b'g') });
+    // (some fronts have a roof there already)
+    let over = |d: &Dresser, y: i32| (1..=pz - 2).all(|z| (px - 3..=px + 2).all(|x| d.open(x, y, z) && !d.within(x, y, z)));
+    let Some(roof) = (py + 4..py + 7).find(|y| pz >= 3 && over(d, *y)) else { return };
     for z in 1..=pz - 2 {
         for x in px - 3..=px + 2 {
             let rim = z == 1 || x == px - 3 || x == px + 2;
@@ -1364,34 +1394,85 @@ fn gibbets(d: &mut Dresser) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::civ::plan::{build, Order};
-    use std::cell::RefCell;
+    use crate::civ::plan::{build, Order, Plan};
+    use std::cell::{Cell, RefCell};
 
-    thread_local!(static SEEN: RefCell<Vec<(u16, u8, bool)>> = const { RefCell::new(vec![]) });
+    thread_local! {
+        static SEEN: RefCell<Vec<(u16, u8, bool)>> = const { RefCell::new(vec![]) };
+        /// Build without any badges, to see what they changed.
+        pub static BARE: Cell<bool> = const { Cell::new(false) };
+    }
     pub fn note(arch: u16, culture: u8, shown: bool) {
         SEEN.with(|s| s.borrow_mut().push((arch, culture, shown)));
     }
 
+    #[test]
+    fn the_sheet_and_the_table_agree() {
+        let all = pictures();
+        for (a, name, _) in SHOWS {
+            assert!(name.is_empty() || all.iter().any(|q| q.name == *name), "{} shows a {name}, and there is no such picture", ARCHES[*a as usize].name);
+        }
+        for q in all {
+            assert!(q.name == "cross" || SHOWS.iter().any(|s| s.1 == q.name), "nobody shows the {}", q.name);
+            assert!((3..=11).contains(&q.w) && (4..=9).contains(&q.rows.len()), "{} is {} by {}", q.name, q.w, q.rows.len());
+            let grounds = [b'.', b','].iter().filter(|g| q.rows.iter().any(|r| r.contains(g))).count();
+            assert!(grounds <= 1 && q.rows.iter().all(|r| r.len() as i32 == q.w && r.iter().all(|k| INKS.as_bytes().contains(k))), "{} is badly drawn", q.name);
+        }
+        // whoever keeps a counter or a bench for strangers says so
+        for (a, k) in ARCHES.iter().enumerate().take(PLAIN) {
+            let speaks = matches!(k.cat, Cat::Shop | Cat::Table | Cat::Civic | Cat::Craft) && !k.mass.contains(&Mass::Special);
+            assert!(!speaks || SHOWS.iter().any(|s| s.0 == a as u16), "one cannot tell a {} from across the street", k.name);
+        }
+    }
+
+    /// Every kind for every people that builds it, alone and in a row: it wears its picture, and nobody is the worse for it.
     #[test]
     fn everybody_can_tell_a_baker_from_a_bank() {
         SEEN.with(|s| s.borrow_mut().clear());
         for (a, _, _) in SHOWS {
             let k = &ARCHES[*a as usize];
             for c in (0..9u8).filter(|c| builds(*c, *a)) {
-                for s in 0..12u64 {
-                    let t = k.tier.0 + (s % (k.tier.1 - k.tier.0 + 1) as u64) as u8;
-                    build(&Order { arch: *a, culture: c, tier: t, seed: 40 + s * 7 + *a as u64, attached: [false, s % 3 == 1, false, s % 3 >= 1], w: 0, d: 0, look: 0, wear: 0 });
+                for s in 0..3u64 {
+                    let tier = k.tier.0 + ((s * 2 + c as u64) % (k.tier.1 - k.tier.0 + 1) as u64) as u8;
+                    let o = Order { arch: *a, culture: c, tier, seed: 40 + s * 7 + *a as u64, attached: [false, s == 1, false, s >= 1], w: 0, d: 0, look: 0, wear: 0 };
+                    let worn = build(&o);
+                    BARE.set(true);
+                    let bare = build(&o);
+                    BARE.set(false);
+                    light_and_way(&bare, &worn);
                 }
             }
         }
         let seen: Vec<_> = SEEN.with(|s| s.borrow().iter().filter(|q| SHOWS.iter().any(|w| w.0 == q.0 && !w.1.is_empty())).copied().collect());
         let part = |f: &dyn Fn(&&(u16, u8, bool)) -> bool| { let v: Vec<_> = seen.iter().filter(f).collect(); v.iter().filter(|q| q.2).count() as f32 / v.len().max(1) as f32 };
         eprintln!("{} buildings, {:.0}% wear their picture", seen.len(), part(&|_| true) * 100.0);
+        assert!(part(&|_| true) > 0.95);
         for c in 0..9 {
-            eprintln!("  {:12} {:3.0}%", PEOPLES[c as usize], part(&|q| q.1 == c) * 100.0);
+            assert!(part(&|q| q.1 == c) > 0.9, "{} hardly shows anything", PEOPLES[c as usize]);
         }
-        let mut poor: Vec<_> = SHOWS.iter().filter(|q| !q.1.is_empty()).map(|q| (part(&|s| s.0 == q.0), ARCHES[q.0 as usize].name)).collect();
-        poor.sort_by(|a, b| a.0.total_cmp(&b.0));
-        eprintln!("  {}", poor.iter().take(24).map(|q| format!("{} {:.0}%", q.1, q.0 * 100.0)).collect::<Vec<_>>().join(", "));
+        for (a, _, _) in SHOWS.iter().filter(|q| !q.1.is_empty()) {
+            assert!(part(&|q| q.0 == *a) > 0.6, "hardly any {} shows what it is", ARCHES[*a as usize].name);
+        }
+    }
+
+    /// Nothing solid has come to stand before a door, or before a window with a room behind it.
+    fn light_and_way(bare: &Plan, worn: &Plan) {
+        let (a, b, name) = (&bare.c, &worn.c, ARCHES[bare.order.arch as usize].name);
+        for r in &a.rooms {
+            for (x, z) in (r.z0 - 1..=r.z1 + 1).flat_map(|z| (r.x0 - 1..=r.x1 + 1).map(move |x| (x, z))) {
+                for y in r.y..r.y + 3 {
+                    let v = a.get(x, y, z);
+                    let (window, door) = (v != KEEP && fast()[id(v) as usize].kind == Kind::Glass, v != KEEP && fast()[id(v) as usize].kind == Kind::Door);
+                    for (dx, dz) in DIR.iter().filter(|_| window || door) {
+                        let p = (x + dx, y, z + dz);
+                        // (outside, in the open, before there was a badge)
+                        if a.get(p.0, p.1, p.2) == KEEP && a.inside(p.0, p.1, p.2) && !a.rooms.iter().any(|q| p.0 >= q.x0 && p.0 <= q.x1 && p.2 >= q.z0 && p.2 <= q.z1 && y >= q.y && y < q.y + 4) {
+                            let now = b.get(p.0, p.1, p.2);
+                            assert!(now == KEEP || !full_opaque(now), "{:?}: a {name} has a {} at {p:?}, before a {}", bare.order, BLOCKS[id(now) as usize].name, if door { "door" } else { "window" });
+                        }
+                    }
+                }
+            }
+        }
     }
 }
