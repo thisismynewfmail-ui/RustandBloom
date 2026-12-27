@@ -838,28 +838,41 @@ impl Animator {
 
     // ------------------------------------------------------------------------------------ sitting on the end of itself
 
-    /// Whoever sits on the ends of their hips holds themselves up with whatever hands they have to spare.
+    /// Whoever sits on the ends of their hips holds themselves up with whatever hands they have to spare. And whoever goes about
+    /// lower than their arms are long, because the arms were made for somebody else, carries them folded: elbows out, hands
+    /// clear of the ground.
     pub(super) fn props(&mut self, pose: &mut Pose, fr: &mut Frames, dt: f32, d: &Drive) {
         let (Some(m), Some(mut w)) = (d.make, self.works.take()) else { return };
         let here = self.plan.way == Way::Stump && !is_special(d.stance) && !(self.plan.there[2] && self.plan.there[3]);
+        let rolls = self.plan.way == Way::Roll && !is_special(d.stance);
         let mut short = f32::MIN;
         let live = w.live(Fuse::Arms);
         for i in 0..2 {
             let side = if i == 0 { -1.0f32 } else { 1.0 };
             let clip = self.act.clip().is_some_and(|c| !self.track(c, i, false).is_empty());
-            let free = here && m.works(i) && d.hold[i] == 0 && d.arm.is_none() && self.reels.taken(i) < 0.3 && !(clip && self.act_w > 0.25) && live > 0.5;
+            let k = self.shape.s;
+            let q = self.shape.arm_at(side);
+            let seat = if d.stance == Stance::Sit && !rolls { d.seat * 32.0 } else { 0.0 };
+            let p = Vec3::new(side * (q.x + 1.6 * k), 0.0, if m.works(1 - i) { 0.4 } else { -2.0 } * k);
+            let gy = if seat > 0.0 { seat } else { let c = d.pos + Quat::from_rotation_y(d.yaw) * p / 32.0; ((d.ground)(c.x, c.z, d.pos.y + 0.4).0 - d.pos.y).clamp(-0.6, 0.6) * 32.0 };
+            let sh = fr.pos(B::arm(side)[1]);
+            let low = rolls && self.has_arm(i) && sh.y - gy < self.span(i) * 1.04;
+            let spare = d.hold[i] == 0 && d.arm.is_none() && self.reels.taken(i) < 0.3 && !(clip && self.act_w > 0.25);
+            let free = here && m.works(i) && spare && live > 0.5 || low && (spare || live <= 0.5);
             let on = w.gait.prop[i].to(free as i32 as f32, 0.13, dt).clamp(0.0, 1.0);
-            w.gait.held[i] = on * free as i32 as f32;
+            w.gait.held[i] = if here { on * free as i32 as f32 } else { 0.0 };
             if on < 0.01 {
                 continue;
             }
-            let k = self.shape.s;
-            let q = self.shape.arm_at(side);
-            let seat = if d.stance == Stance::Sit { d.seat * 32.0 } else { 0.0 };
-            let p = Vec3::new(side * (q.x + 1.6 * k), 0.0, if m.works(1 - i) { 0.4 } else { -2.0 } * k);
-            let gy = if seat > 0.0 { seat } else { let c = d.pos + Quat::from_rotation_y(d.yaw) * p / 32.0; ((d.ground)(c.x, c.z, d.pos.y + 0.4).0 - d.pos.y).clamp(-0.6, 0.6) * 32.0 };
+            if rolls {
+                let long = self.span(i);
+                // (it sways a little with whatever it is on)
+                let sway = w.gait.hull.lean.x;
+                let goal = Vec3::new(side * (sh.x.abs() + 0.16 * long), gy + (2.4 * k).max(0.10 * long), sh.z - 0.40 * long - 6.0 * sway.x * k);
+                self.reach(pose, fr, side, goal, on, P::Down, 0.30, A::Back);
+                continue;
+            }
             let goal = Vec3::new(p.x, gy + 0.9 * k, p.z);
-            let sh = fr.pos(B::arm(side)[1]);
             // (flat, the wrist is where the reaching ends)
             short = short.max((goal + Vec3::Z * self.hand_len(i == 1) * 0.45 - sh).length() - (self.span(i) - self.hand_len(i == 1) * 0.45) * 0.985);
             self.plant(pose, fr, side, goal, Vec3::new(side * 0.30, 0.0, -0.95), on, 0.05, A::Back);
@@ -1382,6 +1395,37 @@ pub(super) mod tests {
         }
         let some: Vec<String> = bad.iter().step_by((bad.len() / 50).max(1)).cloned().collect();
         assert!(bad.is_empty(), "{} times, in texels:\n  {}", bad.len(), some.join("\n  "));
+    }
+
+    /// A vacuum cleaner with a building worker's arm on it does not reach through the floor, standing, going along or turning.
+    #[test]
+    fn long_arms_on_a_low_body() {
+        let mut r = Rng::new(77);
+        let mut bad = vec![];
+        for i in 0..book::models(Class::Misc).len() as u8 {
+            let c = Cast::of(&founder(Class::Misc, &mut r));
+            let mut d = Droid::new(Class::Misc, i, &mut r);
+            for (from, s) in [(Class::Labor, Seat::ArmR), (Class::Nandroid, Seat::ArmL)] {
+                d.take(s);
+                let _ = d.fit(Droid::new(from, 0, &mut r).take(s).expect("it has arms"), s);
+            }
+            if d.go() != Go::Roll {
+                continue;
+            }
+            let (mut a, m) = one(&d, &c, 9);
+            let mut dr = drive(&FLAT, &m, Stance::Stand);
+            let mut low = 99.0f32;
+            for (secs, v, turn) in [(1.0, 0.0, 0.0), (1.2, 0.9, 0.0), (0.8, 0.9, 1.4), (1.0, 0.0, 0.0)] {
+                dr.vel = Quat::from_rotation_y(dr.yaw) * Vec3::new(0.0, 0.0, -v);
+                dr.yaw += turn * 0.2;
+                let from = dr.pos;
+                go(&mut a, &mut dr, secs, &mut |a, d, t| if (d.pos - from).length() > 0.0 || t > 0.6 { low = low.min(hands(a)) });
+            }
+            if low < -0.6 {
+                bad.push(format!("{}: {low:.1}", d.model().id));
+            }
+        }
+        assert!(bad.is_empty(), "their hands are under the ground by so many texels: {}", bad.join(", "));
     }
 
     /// What bears on the ground is on the ground, and where it was a moment ago.

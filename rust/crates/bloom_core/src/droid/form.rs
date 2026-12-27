@@ -364,7 +364,10 @@ mod tests {
                 }
                 let f = Figure::of(&x, Cast::plain(), 1.0);
                 let m = build(&look(&f, Outfit::default()), &f);
-                let (lo, hi) = m.body.pos.iter().map(|p| p[1]).fold((9.0f32, -9.0f32), |q, y| (q.0.min(y), q.1.max(y)));
+                // (long arms on a low body hang through the floor as they are cut: it is the going about that holds them up, `Animator::props`)
+                let arms: Vec<usize> = [-1.0f32, 1.0].into_iter().flat_map(|s| B::arm(s)[1..].iter().map(|b| b.i()).collect::<Vec<_>>()).collect();
+                let held = |i: usize| (0..4).any(|j| m.body.wgt[i][j] > 0.2 && arms.contains(&(m.body.bone[i][j] as usize)));
+                let (lo, hi) = m.body.pos.iter().enumerate().filter(|(i, _)| !held(*i)).map(|(_, p)| p[1]).fold((9.0f32, -9.0f32), |q, y| (q.0.min(y), q.1.max(y)));
                 assert!(lo > -0.15 && hi > 0.12 && hi < 5.0, "{a:?} with parts of {b:?}: {lo} to {hi}");
                 // and the head of one on the whole of the other
                 let mut h = Droid::new(a, 0, &mut r);
