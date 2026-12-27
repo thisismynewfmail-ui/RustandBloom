@@ -120,11 +120,22 @@ func _yours(r: Rect2) -> void:
 	var g := UI.panel(self, r, "What you have brought")
 	draw_rect(g, UI.BLACK)
 	var v: Array = d.get("yours", [])
-	para(Vector2(g.position.x + 6, g.position.y + 2), "They give %d in the hundred of what a part is worth." % roundi(d.get("pays", 0.0) * 100.0), g.size.x - 12.0, 13, UI.DIM, 2)
+	var top := para(Vector2(g.position.x + 6, g.position.y + 2), "They give %d in the hundred of what a part will be worth when it has been on somebody and come off again." % roundi(d.get("pays", 0.0) * 100.0), g.size.x - 12.0, 13, UI.DIM, 2) + 8.0
+	# ---- what is chalked on the board by the gate
+	var wants: PackedStringArray = d.get("wants", PackedStringArray())
+	var foot := 0.0
+	if not wants.is_empty():
+		foot = 32.0 + wants.size() * 20.0
+		var y := g.end.y - foot
+		y += UI.heading(self, Vector2(g.position.x + 6, y), "Short of, this week", g.size.x - 12.0, UI.AMBER)
+		for w in wants:
+			UI.text(self, Vector2(g.position.x + 10, y + 10), sentence(w), 14, SUB, "text", 0, g.size.x - 20.0)
+			y += 20.0
+	var room := Rect2(g.position + Vector2(4, top), g.size - Vector2(8, top + foot + 4.0))
 	if v.is_empty():
-		nothing(Rect2(g.position + Vector2(0, 20), g.size - Vector2(0, 20)), "bag", "No loose parts in your bag.")
+		nothing(room, "bag", "No loose parts in your bag.")
 		return
-	_rack("y", Rect2(g.position + Vector2(4, 28), g.size - Vector2(8, 32)), v, 7, false, _sell, "Press to sell it.")
+	_rack("y", room, v, 7, false, _sell, "Press to sell it.")
 
 
 func _done(word: String, noise: String, well: String) -> void:

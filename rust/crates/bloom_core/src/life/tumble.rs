@@ -271,6 +271,53 @@ fn touches(c: Vec3, r: f32, w: &Round, out: &mut Vec<Touch>) {
     }
 }
 
+/// Does it lie there, or is it only balanced: on an edge of itself, on a corner, on end? If that is all it is, which way it goes, and
+/// how the weight of it stands over whatever bears it.
+///
+/// It is tipped a very little, this way and that, over whatever bears it: if there is a way that brings the weight of it down, it is
+/// not lying yet. (So a rod may lie on any side of itself, and a trunk that has been stood on its hips stands.)
+fn leans(s: &Stone, f: &Fall, w: &Round) -> Option<(Vec3, Vec3)> {
+    // whatever is as good as touching bears it as soon as it moves: how far under the middle of the weight, and what gap there is
+    const HAIR: f32 = 0.012;
+    let com = f.at + f.turn * s.heavy;
+    let mut on: Vec<(Vec3, f32)> = vec![];
+    let mut t: Vec<Touch> = vec![];
+    for (p, r) in &s.balls {
+        let c = f.at + f.turn * *p;
+        t.clear();
+        touches(c, r + HAIR, w, &mut t);
+        for q in &t {
+            if q.1.y > 0.4 {
+                // (how deep it has sunk in is only how it is reckoned: it touches, and that is all)
+                on.push((c - com, (HAIR - q.2).max(0.0)));
+            } else if q.2 > HAIR && q.4 == 0 {
+                // (it leans on something, and may. On somebody's boot it does not: they will walk on)
+                return None;
+            }
+        }
+    }
+    if on.is_empty() {
+        return None;
+    }
+    const TIP: f32 = 0.08;
+    let low = on.iter().map(|q| -q.1).fold(f32::MIN, f32::max);
+    let mut best = (low - 0.00005, None);
+    // whatever stands on a long edge goes over straight across it, or not at all
+    let edge = on.iter().filter(|q| -q.1 > low - 0.001).map(|q| q.0);
+    let first = edge.clone().next().unwrap_or(Vec3::ZERO);
+    let along = edge.map(|v| v - first).max_by(|a, b| a.x.hypot(a.z).total_cmp(&b.x.hypot(b.z))).map_or(Vec3::ZERO, |v| Vec3::new(v.z, 0.0, -v.x).normalize_or_zero());
+    let round = (0..12).map(|k| Quat::from_rotation_y(k as f32 * std::f32::consts::TAU / 12.0) * Vec3::X);
+    for d in [along, -along].into_iter().filter(|d| *d != Vec3::ZERO).chain(round) {
+        let over = Quat::from_axis_angle(Vec3::Y.cross(d), TIP);
+        let up = on.iter().map(|(v, gap)| v.y - (over * *v).y - gap).fold(f32::MIN, f32::max);
+        if up < best.0 {
+            best = (up, Some(d));
+        }
+    }
+    let n = on.len() as f32;
+    best.1.map(|d| (d, -on.iter().map(|v| v.0).sum::<Vec3>() / n))
+}
+
 /// So many seconds of it. Whatever it knocked against that anybody would hear of goes to `knocks`, the hardest first. True once it has
 /// come to rest.
 pub fn tumble(s: &Stone, f: &mut Fall, w: &mut Round, dt: f32, knocks: &mut Vec<Knock>) -> bool {
@@ -367,19 +414,15 @@ pub fn tumble(s: &Stone, f: &mut Fall, w: &mut Round, dt: f32, knocks: &mut Vec<
     }
     knocks.sort_by(|a, b| b.speed.total_cmp(&a.speed));
     let slow = f.vel.length() < CREEP && f.spin.length() < ROCK;
-    if held && slow {
-        // on an edge, or a corner, and as good as balanced on it: that is not lying, and it goes over in the end
-        let (mut n, mut on) = (0.0, Vec3::ZERO);
-        for q in t.iter().filter(|q| q.1.y > 0.4) {
-            (n, on) = (n + 1.0, on + q.0);
-        }
-        if n > 0.0 && n < 2.5 && !t.iter().any(|q| q.1.y < 0.4) {
-            let d = f.at + f.turn * s.heavy - on / n;
-            let d = Vec3::new(d.x, 0.0, d.z).normalize_or(f.turn * Vec3::X);
-            f.spin += Vec3::Y.cross(d) * 1.4;
-        }
-    }
     f.still = if held && slow { f.still + dt } else { 0.0 };
+    // on an edge, or a corner, and as good as balanced on it: that is not lying, and it goes over in the end. (Not at once: whatever is
+    // only rocking comes to that point as well, and goes back by itself)
+    if let Some((d, arm)) = if f.still > 0.12 { leans(s, f, w) } else { None } {
+        let o = Vec3::Y.cross(d) * 0.7;
+        f.spin += o;
+        f.vel += o.cross(arm);
+        f.still = 0.0;
+    }
     if f.still > 0.35 {
         (f.vel, f.spin) = (Vec3::ZERO, Vec3::ZERO);
         return true;

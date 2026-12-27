@@ -460,6 +460,11 @@ impl BloomWorld {
                 "{} {:?}/{:?}/{:?} daze {:.1} knee {:.1} | health {:.0} pain {:.2} shock {:.2} blood {:.2} limp {:.1?} alight {:.1} | {} fear {:.2} dread {:.2?} | {:?} {} in it{}",
                 if q.alive() { if b.conscious() { "awake" } else { "out cold" } } else { "dead" }, a.stance, a.react, a.act, a.daze, a.knee, b.health(), b.pain, b.shock, b.blood, b.limp, b.alight,
                 q.mood.top().0, q.mood.fear, q.lore.dread.first().map(|d| (d.now(clock.t), d.how)), a.wield.what, a.wield.load, a.say.as_ref().map_or(String::new(), |l| format!(" | \"{}\"", l.text)));
+            // (and of whoever was put together what is the matter inside)
+            let t = q.droid.as_ref().map_or(t.clone(), |d| {
+                let w = b.wires.as_deref().cloned().unwrap_or_default();
+                format!("{t} | {} current {:.1} s, dark {:.1}, voice {:.2}, smoulders {:.2}, run out {:.2}, torn {:.1?}, had {:.2} of enough; {}", if d.on { "on" } else { "OFF" }, w.fit, d.boot, w.garble, w.smoulder, w.low, w.torn, w.enough, d.describe())
+            });
             GString::from(&t)
         })
         .unwrap_or_default()

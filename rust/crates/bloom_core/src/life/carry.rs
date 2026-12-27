@@ -8,16 +8,17 @@
 //! One has somebody between one's hands for as long as that place on the belt is chosen in which their ticket lies
 //! (`Stack::locked`). Whoever takes anything else in the hand has put them in the bag, where it is dark.
 
-use super::hands::{Aim, Box_, BELT};
+use super::hands::{Aim, Box_, Then, Verb, BELT};
 use super::handle::rest_on;
 use super::person::{Id, PLAYER};
 use super::space;
 use super::stage::{Event, Stage};
 use crate::droid::{Berth, Droid, Lump, Seat, Wont};
-use crate::world::berths;
+use crate::world::berths::{self, Hold};
 use crate::world::chunk::Reader;
+use crate::world::parts;
 use crate::world::props::Prop;
-use glam::Vec3;
+use glam::{Affine3A, Quat, Vec3};
 
 /// As far as one reaches with something in both hands, metres; and with a boot.
 const REACH: f32 = 3.4;
@@ -49,6 +50,28 @@ impl Onto {
             Onto::Hang(..) => "Hang it up",
         }
     }
+}
+
+/// How a piece of somebody hangs on a peg of a piece of furniture that stands somewhere: from its own metres to the world's.
+fn hung_on(q: &Prop, peg: u8, hi: Vec3) -> Affine3A {
+    Affine3A::from_rotation_translation(Quat::from_rotation_y(q.yaw), q.pos.into()) * parts::hung(q.kind, peg, hi)
+}
+/// Which of the pieces of somebody that hang on a piece of furniture one is looking at: its place in `up`, which is what hangs there, each
+/// with its peg (`Stage::racked`); and how far off it is. (A little past the edge of it will do: an arm is a narrow thing.)
+pub fn looked_at(q: &Prop, up: &[(u8, Lump)], eye: Vec3, dir: Vec3) -> Option<(usize, f32)> {
+    let far = |(peg, l): &(u8, Lump)| {
+        let (lo, hi) = l.bulk();
+        let own = hung_on(q, *peg, hi).inverse();
+        let d = own.transform_vector3(dir).map(|v| if v.abs() < 1e-6 { 1e6 } else { 1.0 / v });
+        space::ray_box(own.transform_point3(eye), d, lo - 0.03, hi + 0.03).map(|h| h.0)
+    };
+    up.iter().enumerate().filter_map(|(i, p)| Some((i, far(p)?))).min_by(|a, b| a.1.total_cmp(&b.1))
+}
+/// The corners of it, as it hangs there.
+pub fn round_it(q: &Prop, peg: u8, l: &Lump) -> [Vec3; 8] {
+    let (lo, hi) = l.bulk();
+    let at = hung_on(q, peg, hi);
+    std::array::from_fn(|i| at.transform_point3(Vec3::new(if i & 1 == 0 { lo.x } else { hi.x }, if i & 2 == 0 { lo.y } else { hi.y }, if i & 4 == 0 { lo.z } else { hi.z })))
 }
 
 /// Which socket is meant: the one that is pointed at, if it is free and the pointing is plain; or else wherever it goes.
@@ -84,6 +107,9 @@ impl Stage {
         }
     }
 
+    fn has_trunk(&self, id: Id) -> bool {
+        self.soc.p(id).droid.as_ref().is_some_and(|d| d.torso.is_some())
+    }
     /// Whose goods it would be with, hung up on that: in a house of one's own, or where one works. (On anybody else's rack one hangs
     /// nothing up without a word: that is a sale, or a present, and there are pages for those.)
     fn rack_for(&self, prop: &Prop, l: &Lump) -> Option<(u16, u16)> {
@@ -93,12 +119,30 @@ impl Stage {
         (mine && l.limb.soul == 0 && berths::hangs(prop.kind).is_some_and(|s| s.kind() == l.seat().kind())).then_some(at)
     }
 
+    /// What the two keys for a thing would do, just here: `verbs`, without the places to put somebody whom one has between one's hands. Those
+    /// are the right button's business (`onto`), which says over the belt what it would do. So a street that one looks at with a head
+    /// in one's arms is still only a street, and the key is free for talking to them.
+    pub fn keys(&self, a: &Aim) -> Vec<Verb> {
+        let mut v = self.verbs(a);
+        if self.part_in_hand().is_some_and(|l| l.limb.soul != 0) {
+            v.retain(|v| !matches!(v, Verb::In | Verb::On | Verb::Down));
+        }
+        v
+    }
+
     /// Where that would go which is in the hand, let go of just here. Nothing, if there is nowhere, or it is no piece of
     /// anybody; and in words why not, if it is plain what is meant and it will not go.
     pub fn onto(&self, a: &Aim) -> Option<Result<Onto, String>> {
         let l = self.part_in_hand()?;
         let who = l.limb.soul;
         match a {
+            // (a head goes into a collar, and a head on a trunk is strapped in)
+            Aim::Prop { prop, dist, .. } if who != 0 && *dist < REACH && berths::how_held(prop.kind) == Some(Hold::Strapped) && self.has_trunk(who) => {
+                return Some(self.room_in(prop, None).map(|i| Onto::In(prop.id, i)).ok_or_else(|| "There is somebody in it already.".into()));
+            }
+            Aim::Prop { prop, dist, .. } if who != 0 && *dist < REACH && berths::sockets(prop.kind) > 0 && self.has_trunk(who) => {
+                return Some(Err(format!("There is only room for a head in it, and there is more to {} than that.", self.soc.p(who).given)));
+            }
             Aim::Prop { prop, at, dist } if who != 0 && *dist < REACH && berths::sockets(prop.kind) > 0 => {
                 let there = self.whoever_is_in(prop.id);
                 let far = |i: &u8| (Vec3::from(berths::placed(prop, *i).translation) + Vec3::Y * berths::HEAD.y * 0.5 - *at).length();
@@ -177,6 +221,32 @@ impl Stage {
         let p = self.soc.p(id);
         let d = p.droid.as_ref()?;
         (p.alive() && d.portable() && d.berth.bearer().is_none()).then_some(id)
+    }
+
+    /// Does a piece of somebody lie there, near enough to be taken up?
+    pub fn loose_part(&self, a: &Aim) -> bool {
+        matches!(a, Aim::Thing { id, dist } if *dist < REACH && self.things.iter().any(|t| t.id == *id && t.stack.lump.is_some()))
+    }
+    /// It is taken up, and into the hand, if there is nothing in that. What is said about it; nothing at all, if none lies there.
+    pub fn take_part(&mut self, a: &Aim) -> Option<Then> {
+        self.loose_part(a).then(|| self.into_the_hand(|st| st.enact(Verb::Take, a)))
+    }
+    /// The same for one that hangs on a rack (`off_the_peg`): if it is somebody's, that is what it looks like.
+    pub fn take_down(&mut self, prop: u32, peg: u8) -> Result<(), String> {
+        self.into_the_hand(|st| st.off_the_peg(PLAYER, prop, peg))
+    }
+    /// Whatever somebody takes who has nothing in their hand is in their hand, and not at the bottom of the bag.
+    fn into_the_hand<T>(&mut self, take: impl FnOnce(&mut Stage) -> T) -> T {
+        let had: Vec<bool> = self.soc.p(PLAYER).bag.slots.iter().map(|s| s.is_some()).collect();
+        let done = take(self);
+        let slot = self.you.slot;
+        let v = &mut self.me().bag.slots;
+        if v.get(slot).is_some_and(|s| s.is_none()) {
+            if let Some(i) = (0..v.len()).find(|i| v[*i].is_some() && !had.get(*i).copied().unwrap_or(false)) {
+                v.swap(i, slot);
+            }
+        }
+        done
     }
 
     /// Does something lie there that one could put one's boot to: a head with nothing under it, or a piece of somebody?

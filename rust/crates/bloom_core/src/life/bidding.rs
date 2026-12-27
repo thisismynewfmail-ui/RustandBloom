@@ -8,17 +8,19 @@
 //! Which piece of furniture opens which of the pages is here as well (`opens`): a works has machines that find whatever parts
 //! one has brought, a showroom has people standing in it, and a yard has what is left.
 
+use super::bay::{Bench, ROUGH};
 use super::hands::{Then, Verb};
 use super::item::{Stack, CELL, SPENT_CELL};
 use super::live::React;
 use super::mind::Goal;
-use super::person::{Deed, Id, Intent, Kin, Role, PLAYER};
+use super::person::{Deed, Id, Intent, Role, PLAYER};
 use super::society::Society;
 use super::stage::{Event, Stage};
+use super::works::Bill;
 use crate::civ::arch::{Cat, ARCHES};
 use crate::civ::own::machina;
 use crate::civ::town::SpotKind;
-use crate::droid::{names, Berth, Change, Class, Droid, Go, Past, Seat};
+use crate::droid::{names, Berth, Change, Class, Droid, Go, Limb, Lump, Seat, GRADES};
 use crate::rng::{hash, Rng};
 use crate::time::HOUR;
 use crate::world::props::{p, Prop};
@@ -30,8 +32,8 @@ type Place = (u16, u16);
 pub const REACH: f32 = 4.6;
 /// What a power cell out of somebody's bag is worth to one of them.
 const CELL_GIVES: f32 = 0.34;
-/// What a house that deals in them gives for a whole one, against what it is worth.
-const OVER_THE_COUNTER: f32 = 0.5;
+/// How whole somebody has to be for a house to put them in its window.
+const FOR_A_WINDOW: f32 = 0.45;
 
 /// What one can tell one of them to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -316,51 +318,32 @@ impl Stage {
         Ok(())
     }
 
-    /// What a house that deals in them would give for it over the counter, and nothing where nobody does.
+    /// What a house that deals in them would give for it over the counter; or why it would not. (`Stage::part_with` asks the same, and
+    /// says less about it.)
     pub fn bid_for(&self, by: Id, id: Id, l: Place) -> Result<f32, String> {
         let d = self.its_body(id)?;
+        let given = &self.soc.p(id).given;
         if d.owner != by {
-            return Err(format!("One sells what one has the papers for. {} is not yours.", self.soc.p(id).given));
+            return Err(format!("One sells what one has the papers for. {given} is not yours."));
         }
-        let Some(a) = self.soc.land.towns.get(l.0 as usize).and_then(|t| t.lots.get(l.1 as usize)).map(|_| self.soc.arch(l)) else { return Err("Nobody here deals in androids.".into()) };
-        let k = if machina::makes(a) { OVER_THE_COUNTER } else if machina::unmakes(a) { self.yard_of(l).pays } else { return Err("Nobody here deals in androids. An android factory does, or a yard.".into()) };
-        let v = (d.worth() * k * 4.0).round() * 0.25;
-        let till = self.soc.lots.get(&l).map_or(0.0, |f| f.coins);
+        let (makes, unmakes) = match self.soc.land.towns.get(l.0 as usize).and_then(|t| t.lots.get(l.1 as usize)) { Some(_) => (machina::makes(self.soc.arch(l)), machina::unmakes(self.soc.arch(l))), None => (false, false) };
+        if !makes && !unmakes {
+            return Err("Nobody here deals in androids. An android factory does, or a yard.".into());
+        }
+        if self.soc.being_seen_to(id, None) {
+            return Err(format!("They have {given} on the bench."));
+        }
+        if makes && (d.health() < FOR_A_WINDOW || d.torso.is_none()) {
+            return Err(format!("They have a window, and people walk past it. They would not have {given} in it as it is; a yard would take it."));
+        }
+        let v: f32 = d.all().map(|(_, x)| self.soc.gives_for(l, &Lump::from(*x))).sum();
+        let till = self.soc.till(l);
         if till < v { Err(format!("They would give \u{a4}{v:.2}, and there is only \u{a4}{till:.2} in the till.")) } else { Ok(v) }
     }
-    /// It is sold to the house, and stands there from now on with a ticket on it.
+    /// It is sold to the house one is in: at a works it stands in the window from now on, at a yard it is its turn before long.
     pub fn sell_off(&mut self, by: Id, id: Id, l: Place) -> Result<f32, String> {
-        let v = self.bid_for(by, id, l)?;
-        let (now, worth) = (self.soc.clock.t, self.its_body(id)?.worth());
-        if self.its_body(id)?.berth.bearer() == Some(by) {
-            let at = self.where_stands(by);
-            let yaw = self.soc.p(by).yaw;
-            self.set_down(by, id, at, yaw)?;
-        }
-        if let Some(f) = self.soc.lots.get_mut(&l) {
-            f.coins -= v;
-        }
-        self.soc.p_mut(by).coins += v;
-        self.soc.p_mut(id).follows = 0;
-        self.soc.assign_android(id, l, Role::Servant);
-        let q = self.soc.p_mut(id);
-        let t = q.tie_mut(by, now);
-        // (what it was to them it knows now, to the coin)
-        (t.like, t.trust) = ((t.like - 0.35).max(-1.0), (t.trust - 0.55).max(-1.0));
-        if t.kin == Kin::Boss {
-            t.kin = Kin::None;
-        }
-        if let Some(d) = q.droid.as_deref_mut() {
-            d.price = Some((worth * 0.9).max(v * 1.2).round());
-            d.remember(Past { when: now, what: Change::Sold, seat: None, limb: None, by });
-        }
-        if let Some(a) = self.get_mut(id) {
-            a.react = React::None;
-            a.feel("sadness", 0.6);
-            a.feel("fear", 0.3);
-        }
-        self.refit(id);
-        Ok(v)
+        self.bid_for(by, id, l)?;
+        self.part_with(by, l, id)
     }
 
     // ------------------------------------------------------------- what there is to say of it
@@ -389,17 +372,24 @@ impl Stage {
     pub fn berth_words(&self, id: Id) -> String {
         let Ok(d) = self.its_body(id) else { return String::new() };
         let who = |w: Id| if w == PLAYER { "your".to_string() } else { format!("{}'s", self.soc.p(w).given) };
+        let at: Vec3 = self.soc.whereabouts(id).into();
+        let house = || self.soc.land.lot_at(at.x.floor() as i32, at.z.floor() as i32).and_then(|l| self.soc.lots.get(&l)).map(|f| the(&f.name));
+        // (whoever is being seen to is not there as a piece of furniture)
+        if let Some(j) = self.soc.works.jobs.iter().find(|j| j.whom() == Some(id) && !j.ready() && j.stand != 0 && d.berth == Berth::Set(j.stand, 0)) {
+            let how = if j.hands != 0 { format!("about {} to go", hours(j.left)) } else { "waiting its turn".into() };
+            return format!("on the bench at {}, {how}", house().unwrap_or_else(|| "the works".into()));
+        }
+        if d.price.is_some() {
+            return house().map_or("for sale".into(), |h| format!("for sale, at {h}"));
+        }
         match d.berth {
             Berth::Held(w) => format!("in {} hands", who(w)),
             Berth::Bagged(w) => format!("in {} bag, where it is dark", who(w)),
             Berth::Set(prop, _) => {
-                let at: Vec3 = self.soc.whereabouts(id).into();
                 let thing = self.find_prop(at, 3.0, |q| q.id == prop).map_or("something".to_string(), |q| super::item::some(1, q.def().name));
-                let house = self.soc.land.lot_at(at.x.floor() as i32, at.z.floor() as i32).and_then(|l| self.soc.lots.get(&l)).map(|f| format!(", at {}", the(&f.name)));
-                format!("fitted into {thing}{}", house.unwrap_or_else(|| ", out in the street".into()))
+                format!("fitted into {thing}{}", house().map_or(", out in the street".into(), |h| format!(", at {h}")))
             }
             Berth::Rig(..) => "on top of something that goes about".into(),
-            Berth::Free if d.price.is_some() => "for sale".into(),
             Berth::Free if d.go() == Go::Not => "lying there".into(),
             Berth::Free => String::new(),
         }
@@ -473,6 +463,32 @@ impl Stage {
     }
 }
 
+impl Bench {
+    /// What a part could be made here, as good as each of these and no better, and what that would come to. (`Stage::mend_part` has it done.)
+    pub fn comes_to(&self, x: &Limb) -> Vec<(u8, Bill)> {
+        (x.grade.max(1)..=self.best)
+            .filter_map(|g| {
+                let (coins, hours) = x.mending(g);
+                (coins > 0.0).then(|| (g, Bill { coins: if self.rough { (coins * ROUGH).max(1.0) } else { coins }, hours }))
+            })
+            .collect()
+    }
+}
+impl Stage {
+    /// How many are standing at the benches of a house just now who could do something about a part.
+    pub fn at_the_bench(&self, l: Place) -> usize {
+        self.soc.at_work(l).len()
+    }
+    /// What a yard is short of this week, as it is chalked on the board by the gate: it gives a little more for those.
+    pub fn wanted_here(&self, l: Place) -> Vec<String> {
+        self.soc.short_of(l).into_iter().map(|(s, c, g)| format!("a {}'s {}, {} or better", c.name(), s.name(), GRADES[g.min(5) as usize])).collect()
+    }
+}
+
+/// So many hours, as one says it.
+fn hours(h: f32) -> String {
+    match h.max(0.0) { h if h < 0.4 => "a few minutes".into(), h if h < 1.5 => "an hour".into(), h => format!("{h:.0} hours") }
+}
 /// "the Old Library", and "Marsh and Daughter" as it stands.
 fn the(n: &str) -> String {
     if n.starts_with(char::is_lowercase) { format!("the {n}") } else { n.to_string() }
@@ -613,6 +629,7 @@ fn says(c: Class, on: On) -> &'static [&'static str] {
 
 #[cfg(test)]
 mod tests {
+    use super::super::item::Bag;
     use super::super::made::tests::one;
     use super::super::ropes::tests::floor;
     use super::super::society::tests::world;
@@ -623,6 +640,9 @@ mod tests {
     fn before(c: Class) -> (Stage, Id) {
         let mut st = Stage::new(world(5), floor());
         let id = one(&mut st.soc, c);
+        // (whoever has not come into the world yet is nobody that papers could be made out to)
+        st.soc.people[PLAYER as usize].died = None;
+        st.me().bag = Bag::sized(36);
         st.you.here = true;
         st.you.pos = Vec3::new(5.0, 64.0, 5.0);
         st.put_here(id, Vec3::new(5.0, 64.0, 7.0));
@@ -716,24 +736,60 @@ mod tests {
     }
 
     /// Sold over the counter: the coins change hands, the papers go with it, and it stands there with a ticket on it and knows
-    /// what it was to somebody. Nobody makes anything out of buying it back.
+    /// what it was to somebody. Nobody makes anything out of buying it back; and nobody wants half of somebody in a window.
     #[test]
     fn sold_to_the_house() {
         let (mut st, id) = before(Class::Basic);
         st.soc.give_android(id, PLAYER);
-        let town = (0..st.soc.land.towns.len() as u16).find(|t| (0..st.soc.land.towns[*t as usize].lots.len() as u16).any(|l| machina::makes(st.soc.arch((*t, l)))));
-        let Some(l) = town.and_then(|t| (0..st.soc.land.towns[t as usize].lots.len() as u16).map(|l| (t, l)).find(|l| machina::makes(st.soc.arch(*l)))) else { panic!("nobody makes them") };
-        assert!(st.bid_for(PLAYER, id, (l.0, if l.1 == 0 { 1 } else { 0 })).is_err());
-        st.soc.lots.entry(l).or_default().coins = 5.0;
+        let l = st.soc.houses().into_iter().find(|h| h.1 && !st.soc.lots[&h.0].staff.is_empty()).expect("somebody makes them").0;
+        let other = (0..st.soc.land.towns[l.0 as usize].lots.len() as u16).map(|i| (l.0, i)).find(|o| !machina::makes(st.soc.arch(*o)) && !machina::unmakes(st.soc.arch(*o))).expect("a house like any other");
+        assert!(st.bid_for(PLAYER, id, other).unwrap_err().contains("Nobody here"));
+        st.soc.lots.entry(l).or_default().coins = 1.0;
         assert!(st.sell_off(PLAYER, id, l).unwrap_err().contains("till"));
         st.soc.lots.entry(l).or_default().coins = 90000.0;
-        let (had, worth) = (st.me().coins, st.soc.p(id).droid.as_ref().map_or(0.0, |d| d.worth()));
+        // (it has to be there. One does not sell anybody from the other side of the country)
+        assert!(st.sell_off(PLAYER, id, l).unwrap_err().contains("not here") && st.soc.p(id).droid.as_ref().is_some_and(|d| d.owner == PLAYER));
+        let door = Vec3::from(st.soc.entry(l));
+        st.you.pos = door;
+        st.get_mut(id).expect("in sight").pos = door + Vec3::X;
+        let (had, worth, offer) = (st.me().coins, st.soc.p(id).droid.as_ref().map_or(0.0, |d| d.worth()), st.bid_for(PLAYER, id, l));
         let v = st.sell_off(PLAYER, id, l).expect("they buy it");
-        assert!((st.me().coins - had - v).abs() < 0.01 && v < worth);
+        assert!((st.me().coins - had - v).abs() < 0.01 && v < worth && offer == Ok(v), "{offer:?} {v} {worth}");
         let q = st.soc.p(id);
         let d = q.droid.as_ref().expect("made");
-        assert!(d.firm == Some(l) && d.owner == 0 && d.price.is_some_and(|p| p > v) && q.tie(PLAYER).is_some_and(|t| t.trust < 0.0) && q.put());
-        assert!(st.bid(PLAYER, id, Bid::Follow).unwrap_err().contains("ticket") && st.berth_words(id) == "for sale");
+        assert!(d.firm == Some(l) && d.owner == 0 && d.price.is_some_and(|p| p > v) && q.tie(PLAYER).is_some_and(|t| t.trust < 0.0), "{d:?}");
+        assert!(st.bid(PLAYER, id, Bid::Follow).unwrap_err().contains("ticket") && st.berth_words(id).starts_with("for sale"), "{}", st.berth_words(id));
+        // ---- and one of whom there is not enough left for a window
+        let half = one(&mut st.soc, Class::Basic);
+        st.soc.give_android(half, PLAYER);
+        st.soc.p_mut(half).droid.as_mut().expect("made").take(Seat::Torso);
+        assert!(st.bid_for(PLAYER, half, l).unwrap_err().contains("window"));
+    }
+
+    /// What a machine offers is what is then asked for it, whoever is at the bench: a grade that costs so much on the page costs
+    /// that much at the counter, and nothing is offered that nobody there could do.
+    #[test]
+    fn as_the_page_has_it() {
+        let (mut st, _) = before(Class::Basic);
+        let houses: Vec<Place> = st.soc.lots.keys().copied().filter(|l| st.soc.bench_of(*l).is_some()).collect();
+        let (mut fine, mut rough) = (0, 0);
+        st.me().coins = 1.0e6;
+        for l in houses {
+            let b = st.soc.bench_of(l).expect("just asked");
+            if if b.rough { rough } else { fine } > 2 {
+                continue;
+            }
+            let mut x = Limb::new(Class::Fembot, 0, Seat::ArmL, 7);
+            x.grade = 1;
+            let v = b.comes_to(&x);
+            assert!(!v.is_empty() && v.windows(2).all(|w| w[0].1.coins < w[1].1.coins && w[0].0 < w[1].0) && v.last().is_some_and(|q| q.0 == b.best), "{b:?}: {v:?}");
+            for (g, bill) in v.into_iter().filter(|q| q.0 > 1) {
+                st.me().bag.slots[3] = Some(Stack::part(Lump::from(x)));
+                assert_eq!(st.mend_part(PLAYER, l, super::super::works::Which::Slot(3), g), Ok(bill), "{b:?}");
+            }
+            if b.rough { rough += 1 } else { fine += 1 }
+        }
+        assert!(fine > 0, "nobody anywhere has a bench");
     }
 
     /// Whatever is the matter with one, it can say so: every kind of them, about everything, with nothing left out of the

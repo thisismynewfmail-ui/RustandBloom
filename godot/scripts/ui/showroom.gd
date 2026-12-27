@@ -170,9 +170,37 @@ func paint() -> void:
 	var f := UI.snap(Rect2(z.position + Vector2(406, 0), Vector2(GLASS.x, minf(GLASS.y, z.size.y))))
 	_turning(f)
 	_brochure(Rect2(f.end.x + 14, z.position.y, z.end.x - f.end.x - 14, z.size.y))
-	if f.end.y + 34.0 < z.end.y:
+	var made_ := _being_made()
+	if not made_.is_empty():
+		_begun(Rect2(f.position.x, f.end.y + 6.0, f.size.x, z.end.y - f.end.y - 6.0), made_)
+	elif f.end.y + 34.0 < z.end.y:
 		var here := _those(0).size()
 		para(Vector2(f.position.x + 2, f.end.y + 6), ("There %s on a plinth." % ("is one of them" if here == 1 else "are %d of them" % here) if here > 0 else "Nobody stands on the plinths just now.") + " Whoever is ordered is put together here.", f.size.x - 6.0, 14, UI.DIM, 3)
+
+
+## Whoever is being put together for one, back there. From the first hour on they are somebody.
+func _being_made() -> Array:
+	return d.get("tickets", []).filter(func(t): return t["new"])
+
+
+func _begun(r: Rect2, v: Array) -> void:
+	for i in mini(v.size(), int(r.size.y / 40.0)):
+		var t: Dictionary = v[i]
+		var k := "made%d" % i
+		var b := UI.snap(Rect2(r.position.x, r.position.y + i * 40.0, r.size.x, 36.0))
+		draw_rect(b, Color("005c46") if warm(k) > 0.3 else LINE)
+		UI.hair(self, Rect2(b.position.x, b.end.y - 4.0, b.size.x * float(t["done"]), 4.0), UI.AMBER)
+		UI.sign_at(self, Vector2(b.position.x + 18, b.get_center().y - 1), "hourglass", 17.0)
+		UI.text(self, Vector2(b.position.x + 36, b.get_center().y + 4), "%s is being made for you" % String(t["label"]).get_slice(":", 0), 14, NAME, "label", 0, b.size.x - 160.0)
+		UI.text(self, Vector2(b.end.x - 10, b.get_center().y + 4), "%s to go" % _hours(t["left"]) if t["begun"] else "waits for a bench", 14, UI.AMBER, "text", 2, 130.0)
+		hot(k, b, _look_on.bind(int(t["whom"])), "Look on while they do it")
+
+
+## Through to the benches, and to whoever that is.
+func _look_on(id: int) -> void:
+	var g := game
+	close()
+	g.open("works", {"lot": lot, "on": id})
 
 
 func _offers(r: Rect2, whole: Rect2) -> void:
@@ -259,6 +287,9 @@ func _brochure(r: Rect2) -> void:
 	elif not pick.has("id"):
 		UI.text(self, Vector2(r.position.x, y + 14), "In %s" % (String(sprays[coat - 1]["name"]) if coat > 0 else "the colours it was drawn in"), 14, NAME, "label")
 		_swatches(Rect2(r.position.x, y + 20, r.size.x, 104), sprays, coat, func(i): coat = i; _dress_stand())
+		y += 130.0
+		var busy := int(d.get("busy", 0))
+		para(Vector2(r.position.x, y), "About %s of work, the head first. %s" % [_hours(pick["hours"]), "Nobody is at the bench just now." if busy == 0 else "It is woken before there is much else, so that it can say whether it feels its hands."], r.size.x, 14, UI.AMBER if busy == 0 else UI.DIM, 3)
 	var short: bool = pick["price"] > d.get("coins", 0.0)
 	var foot := r.end.y - 52.0
 	if said != "":
@@ -304,6 +335,12 @@ func _buy() -> void:
 	bad = false
 	var id: int = b["id"]
 	var who: Dictionary = world.droid(id)
+	if not pick.has("id"):
+		# (there is a name, and not much more yet. One may look on, or come back for it)
+		said = "It has a name already: %s. They begin when there is a bench free." % who.get("given", "nobody")
+		game.hud.toast("%s will be yours, papers and all, when they have finished." % who.get("name", "It"), "gift", "droid")
+		_look()
+		return
 	game.hud.toast("%s is yours. The papers are in your name." % who.get("name", "It"), "gift", "droid")
 	pick = {}
 	_look()

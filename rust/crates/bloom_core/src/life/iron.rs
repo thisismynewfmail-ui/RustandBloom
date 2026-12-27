@@ -306,7 +306,8 @@ impl Droid {
         out.numbed = hook.filter(|i| b.limp[*i] > 0.55 && self.limbs[*i].is_some());
         b.wires = Some(w);
         self.shadow(b);
-        out.downed = !out.killed && (b.wits < 0.18 || b.shock > 0.85 && b.wires.as_ref().is_none_or(|w| w.fit <= 0.0));
+        // (whoever is not to die is not to be put on the floor by it either: it hurts, and that is all it does)
+        out.downed = !out.killed && !g.deathless && (b.wits < 0.18 || b.shock > 0.85 && b.wires.as_ref().is_none_or(|w| w.fit <= 0.0));
         out
     }
 
@@ -537,6 +538,10 @@ mod tests {
     fn droid(p: &Person) -> &Droid {
         p.droid.as_ref().expect("it was made")
     }
+    /// One that has something in that socket to lose: a vacuum cleaner has no arms, and half the service machines have no legs.
+    fn having(c: Class, s: Seat, seed: u64) -> (Person, Rng) {
+        (0..200).map(|k| one(c, seed + 1000 * k)).find(|q| droid(&q.0).has(s)).unwrap_or_else(|| panic!("no {c:?} has a {}", s.name()))
+    }
     fn wires(p: &Person) -> Wires {
         p.body.wires.as_deref().cloned().unwrap_or_default()
     }
@@ -558,7 +563,7 @@ mod tests {
             for how in How::ALL {
                 for part in Part::ALL {
                     let (mut p, mut r) = one(c, 5);
-                    let was = droid(&p).clone();
+                    let (was, had) = (droid(&p).clone(), parts(&p));
                     let b = p.suffer(&Hit { part, how, power: sore(c), cover: 0.0, place: None, touch: true }, &mut r);
                     let (d, hit) = (droid(&p), was.found(part));
                     for s in Seat::ALL {
@@ -566,7 +571,7 @@ mod tests {
                         if s != hit || how == How::Toxin { assert_eq!(a, z, "{c:?} {how:?} at the {}, and the {}", part.name(), s.name()) } else { assert!(z < a, "{c:?} {how:?} at the {}: {a:?} {z:?}", part.name()) }
                     }
                     assert!(p.body.wounds.is_empty() && p.body.blood == 1.0 && p.body.toxin == 0.0 && p.body.scars.is_empty() && b.depth.is_finite());
-                    assert!(!b.killed && !b.severed && b.depth > 0.0 && parts(&p) == 5, "{c:?} {how:?} at the {}: {b:?}", part.name());
+                    assert!(!b.killed && !b.severed && b.depth > 0.0 && parts(&p) == had, "{c:?} {how:?} at the {}: {b:?}", part.name());
                     // and an hour later there is nothing the matter with it but that
                     assert!(!p.tick(3600.0, &mut r));
                     let (b, w) = (&p.body, wires(&p));
@@ -581,7 +586,8 @@ mod tests {
     fn arm(c: Class, how: How, power: f32, pellets: usize) -> (f32, f32) {
         let (mut n, mut off) = (0, 0);
         for seed in 0..12 {
-            let (mut p, mut r) = one(c, 100 + seed);
+            let (mut p, mut r) = having(c, Seat::ArmR, 100 + seed);
+            let had = parts(&p);
             for _ in 0..400 {
                 n += 1;
                 for _ in 0..pellets {
@@ -596,7 +602,7 @@ mod tests {
                 p.tick(2.0, &mut r);
             }
             off += droid(&p).limb(Seat::ArmR).is_none() as i32;
-            assert_eq!(parts(&p), 5, "{c:?} {how:?}: something has been lost altogether");
+            assert_eq!(parts(&p), had, "{c:?} {how:?}: something has been lost altogether");
         }
         (n as f32 / 12.0, off as f32 / 12.0)
     }
@@ -631,7 +637,7 @@ mod tests {
     fn what_is_frozen_goes_like_glass() {
         for c in Class::ALL {
             let blows = |cold: bool| (0..10).map(|seed| {
-                let (mut p, mut r) = one(c, 40 + seed);
+                let (mut p, mut r) = having(c, Seat::LegL, 40 + seed);
                 (1..200).find(|_| {
                     if cold { p.body.chill = 1.0; }
                     p.hurt(Part::ShinL, How::Club, 26.0, 0.0, &mut r);
@@ -975,11 +981,16 @@ mod tests {
             assert!(st.events.iter().any(|e| matches!(e, Event::Sound { name, .. } if name.starts_with("arm."))) && !st.events.iter().any(|e| matches!(e, Event::Sound { name: "flesh" | "slash", .. })), "{how:?}");
         }
         assert!(st.soc.p(id).wear.items.iter().chain(&st.soc.p(by).wear.items).all(|g| g.blood == 0.0));
+        // about the head, one after another, as somebody does it who has one stick and two hands
         let mut knocks = 0;
         while st.soc.p(id).body.conscious() && knocks < 60 {
             st.wound_at(id, 0, 0.93, 0.0, 0.0, &Arm { how: How::Club, damage: 40.0, reach: 2.0, ..Arm::BARE }, 1.0, Vec3::NEG_X);
             knocks += 1;
+            if st.soc.p(id).body.conscious() {
+                (0..14).for_each(|_| { st.glance_for_test(); st.sit_in_loud(0.05); });
+            }
         }
+        eprintln!("{knocks} knocks: {:?}, {:?}", st.get(id).map(|a| (a.react, a.put, a.tall)), droid(st.soc.p(id)).torso.is_some());
         assert!(st.soc.p(id).alive() && !st.soc.p(id).body.conscious());
         st.glance_for_test();
         st.sit_in_loud(0.05);

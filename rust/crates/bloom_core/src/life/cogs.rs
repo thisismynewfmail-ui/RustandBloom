@@ -557,6 +557,18 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
             v.when(m.held_by_you() && m.trust < -0.1, &["Not you. Put me back. I was all right where I was.", "What are you going to do? You might at least say what you're going to do."]);
             v.when(m.was_in(), &["Out! Oh, that's air. I can't feel it, but I know that it's there.", "Who'll do the {was}? Somebody has to do the {was}."]);
         }
+        Cog::Aired => {
+            // out of the bag, into somebody's hands
+            v.class(m, [
+                &["Light: found. There is a good deal of it.", "I have been in there for {long}. I will not say what I counted. It was the stitches."],
+                &["There we are. I was beginning to think that I'd been put away for the season.", "Is this where we were going? You might have said that it had a sky."],
+                &["Oh! Oh, that's the light! Let me look. Don't move. Let me look at all of it.", "You came! I knew that it would be you. I said so to the loaf.", "Is it still {day}? It is? Oh, good. I thought that I'd missed something."],
+                &["Hm. Bright.", "Out. Good. Smelt of cheese. I'm told."],
+                &["There's the road! There it is! It went on without me!", "It wants shaking out, that bag. I'd do it, if you held me near it."],
+            ]);
+            v.when(m.days_there() > 1.0, &["{long}. I did wonder. I didn't like to call out more than I did."]);
+            v.when(m.held_by_you() && m.trust < -0.1, &["Oh. It's you. I'd hoped that somebody had stolen the bag."]);
+        }
         Cog::Dropped => {
             v.class(m, [
                 &["I have been put down. I can see one boot.", "This is the ground. I knew it was somewhere."],

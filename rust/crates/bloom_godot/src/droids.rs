@@ -21,6 +21,7 @@ use bloom_core::color::Canvas;
 use bloom_core::droid::book::{self, Gear};
 use bloom_core::droid::form::{self, Loose};
 use bloom_core::droid::{Berth, Change, Class, Droid, Limb, Lump, Past, Seat, Soil, GRADES, GRADE_HUE};
+use bloom_core::life::bay::{put_together, Held};
 use bloom_core::life::bidding::{bears, governed, Bid};
 use bloom_core::life::item::Stack;
 use bloom_core::life::made::Draft;
@@ -527,6 +528,17 @@ fn house(st: &Stage, l: Place) -> Option<VarDictionary> {
     Some(vdict! { "lot" => Vector2i::new(l.0 as i32, l.1 as i32), "name" => f.map_or("The house", |f| f.name.as_str()), "makes" => machina::makes(a), "unmakes" => machina::unmakes(a), "till" => f.map_or(0.0, |f| f.coins), "keeper" => if who > PLAYER && (who as usize) < st.soc.people.len() { st.soc.p(who).name() } else { String::new() }.as_str(), "open" => f.is_none_or(|f| f.is_open(st.soc.clock.hour())) })
 }
 
+/// What one has left at a bench, and how that is getting on: `id label left done begun by whom`, and `new`, for somebody who is only being
+/// made. (`done` is how much of the work is behind them, 0..1, and `by` who has it in hand.)
+fn tickets(st: &Stage, l: Place) -> VarArray {
+    st.tickets(PLAYER, l)
+        .into_iter()
+        .map(|t| {
+            let j = st.soc.works.jobs.iter().find(|j| j.id == t.id);
+            vdict! { "id" => t.id as i64, "label" => t.label.as_str(), "left" => t.left, "done" => j.map_or(0.0, |j| 1.0 - (j.left / j.hours.max(0.01)).clamp(0.0, 1.0)), "begun" => t.begun, "by" => j.filter(|j| j.hands != 0).map_or(String::new(), |j| st.soc.p(j.hands).name()).as_str(), "whom" => t.whom as i64, "new" => j.is_some_and(|j| matches!(j.what, Held::New(..))) }.to_variant()
+        })
+        .collect()
+}
 fn which(id: i64, seat: &GString, slot: i64) -> Option<Which> {
     if id > 0 { Some(Which::Fitted(id as Id, Seat::by_name(&seat.to_string())?)) } else { (slot >= 0).then_some(Which::Slot(slot as usize)) }
 }
@@ -712,23 +724,39 @@ impl BloomWorld {
     fn works_finds(&self, lot: Vector2i) -> VarDictionary {
         let l = lot_of(lot);
         self.stage(|st| {
+            let bench = st.soc.bench_of(l);
             let v: VarArray = st
                 .bench_parts(PLAYER, l)
                 .into_iter()
                 .map(|o| {
-                    let mend: VarArray = (1..=5u8).filter(|g| *g >= o.limb.grade).filter_map(|g| { let (c, h) = o.limb.mending(g); (c > 0.0).then(|| vdict! { "to" => g as i64, "coins" => c, "hours" => h }.to_variant()) }).collect();
+                    let mend: VarArray = bench.map_or(vec![], |b| b.comes_to(&o.limb)).into_iter().map(|(g, b)| vdict! { "to" => g as i64, "coins" => b.coins, "hours" => b.hours }.to_variant()).collect();
                     let (id, seat, slot) = match o.which { Which::Slot(i) => (0, String::new(), i as i64), Which::Fitted(id, s) => (id as i64, seat_name(s), -1) };
                     vdict! { "part" => &part_dict(Lump::from(o.limb)), "whose" => o.whose.as_str(), "id" => id, "seat" => seat.as_str(), "slot" => slot, "mend" => &mend }.to_variant()
                 })
                 .collect();
             let mut d = house(st, l).unwrap_or_default();
             d.set("parts", &v);
+            d.set("tickets", &tickets(st, l));
+            // as good as they can make it here; nought, and there is nobody who could
+            d.set("best", bench.map_or(0, |b| b.best as i64));
+            d.set("rough", bench.is_some_and(|b| b.rough));
+            d.set("busy", st.at_the_bench(l) as i64);
             d.set("coins", st.soc.p(PLAYER).coins);
             d
         })
         .unwrap_or_default()
     }
-    /// Made as good as that: `coins` and `hours`, or why not (`word`).
+    /// Whatever is ready is handed over the counter: how many things that was.
+    #[func]
+    fn works_call(&self, lot: Vector2i) -> i64 {
+        self.stage(|st| st.call_for(PLAYER, lot_of(lot)) as i64).unwrap_or(0)
+    }
+    /// One would like something back that nobody has begun with, and the money with it: `coins`, or why not (`word`).
+    #[func]
+    fn works_back(&self, lot: Vector2i, ticket: i64) -> VarDictionary {
+        paid(self.stage(|st| st.take_back(PLAYER, lot_of(lot), ticket.max(0) as u32)))
+    }
+    /// Left there to be made as good as that: `coins` and `hours`, or why not (`word`).
     #[func]
     fn works_mend(&self, lot: Vector2i, id: i64, seat: GString, slot: i64, to: i64) -> VarDictionary {
         let Some(w) = which(id, &seat, slot) else { return paid(Some(Err("It is not there any more.".into()))) };
@@ -762,7 +790,10 @@ impl BloomWorld {
                             d.set("on", q.is_some_and(|q| q.on));
                             q.map_or((Class::Basic, 0), |q| (q.class(), q.head.model))
                         }
-                        Wanted::Order { class, model, .. } => (class, model),
+                        Wanted::Order { class, model, .. } => {
+                            d.set("hours", put_together(o.price));
+                            (class, model)
+                        }
                     };
                     d.set("class", c.name());
                     d.set("class_of", key_of(c));
@@ -775,6 +806,8 @@ impl BloomWorld {
                 .collect();
             let mut d = house(st, l).unwrap_or_default();
             d.set("offers", &v);
+            d.set("tickets", &tickets(st, l));
+            d.set("busy", st.at_the_bench(l) as i64);
             d.set("coins", st.soc.p(PLAYER).coins);
             d
         })
@@ -820,16 +853,17 @@ impl BloomWorld {
                 Some(q.to_variant())
             };
             let heads: VarArray = y.heads.iter().filter_map(|(id, price)| one(*id, *price)).collect();
-            let yours: VarArray = st.soc.p(PLAYER).bag.slots.iter().enumerate().filter_map(|(i, s)| { let s = s.as_ref().filter(|s| !s.locked())?; let l = s.lump.as_deref()?; let mut d = part_dict(*l); d.set("price", l.worth() * y.pays); d.set("at", i as i64); Some(d.to_variant()) }).collect();
+            let yours: VarArray = y.mine.iter().filter_map(|(i, price)| { let l = st.soc.p(PLAYER).bag.slots.get(*i)?.as_ref()?.lump.as_deref()?; let mut d = part_dict(*l); d.set("price", *price); d.set("at", *i as i64); Some(d.to_variant()) }).collect();
             // whoever is with one, and could be taken to pieces here
             let near: Vec<Id> = st.live.iter().flatten().filter(|a| (a.pos - st.you.pos).length() < WITH_ONE).map(|a| a.id).filter(|i| st.soc.p(*i).droid.as_ref().is_some_and(|d| d.owner == PLAYER)).collect();
             let held = st.soc.p(PLAYER).bag.iter().filter_map(|s| s.lump.as_ref()).map(|l| l.limb.soul).filter(|i| *i != 0);
             let mut who: Vec<Id> = near.into_iter().chain(held).collect();
             who.sort_unstable();
             who.dedup();
-            let with: VarArray = who.into_iter().filter_map(|id| one(id, st.soc.p(id).droid.as_deref()?.worth() * y.pays)).collect();
+            let with: VarArray = who.into_iter().filter_map(|id| one(id, st.soc.p(id).droid.as_deref()?.all().map(|(_, x)| st.soc.gives_for(l, &Lump::from(Limb { soul: 0, ..*x }))).sum())).collect();
+            let wants: PackedStringArray = st.wanted_here(l).iter().map(GString::from).collect::<Vec<_>>().into();
             let mut d = house(st, l).unwrap_or_default();
-            d.extend_dictionary(&vdict! { "parts" => &parts, "heads" => &heads, "pays" => y.pays, "yours" => &yours, "with" => &with, "coins" => st.soc.p(PLAYER).coins }, true);
+            d.extend_dictionary(&vdict! { "parts" => &parts, "heads" => &heads, "pays" => y.pays, "yours" => &yours, "with" => &with, "wants" => &wants, "coins" => st.soc.p(PLAYER).coins }, true);
             d
         })
         .unwrap_or_default()

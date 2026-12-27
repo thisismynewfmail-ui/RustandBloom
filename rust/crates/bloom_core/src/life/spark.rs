@@ -1627,9 +1627,17 @@ pub(super) mod tests {
         }
         st.glance_for_test();
     }
+    /// So many seconds of whatever happens by itself: what reaches each of them from outside first, and then what they do about it,
+    /// as in the street (`Stage::tick`), and without anybody coming or going.
     fn go(st: &mut Stage, secs: f32, mut each: impl FnMut(&mut Stage)) {
         for _ in 0..(secs / DT) as usize {
             st.glance_for_test();
+            let noises = std::mem::take(&mut st.noises);
+            for i in 0..st.live.len() {
+                let Some(mut a) = st.live[i].take() else { continue };
+                st.notice(&mut a, &noises, DT);
+                st.live[i] = Some(a);
+            }
             st.sit_in_loud(DT);
             st.loose(DT);
             each(st);

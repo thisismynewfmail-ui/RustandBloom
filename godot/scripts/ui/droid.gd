@@ -652,7 +652,7 @@ func _keys(r: Rect2) -> void:
 	var makes: bool = house.get("makes", false)
 	button("mend", at.call(9), "Have it mended", func(): game.open("works", {"lot": house["lot"], "id": id}), {"emblem": "toolbox", "left": true, "size": 15, "off": not makes, "tip": "" if makes else "At an android factory. A machine there finds every part one has brought"})
 	var offer: float = who.get("offer", -1.0)
-	_twice_over("sell", at.call(10), "Sell it, %s" % _coins(offer) if offer >= 0.0 else "Sell it", "Sell %s?" % who["given"], _sell, {"emblem": "coin", "left": true, "size": 15, "off": offer < 0.0 or not mine, "tip": "It will stand there with a ticket on it, and know what it was to you" if offer >= 0.0 else String(who.get("offer_not", "Nobody here deals in androids. An android factory does, or a yard."))})
+	_twice_over("sell", at.call(10), "Sell it, %s" % _coins(offer) if offer >= 0.0 else "Sell it", "Sell %s?" % who["given"], _sell, {"emblem": "coin", "left": true, "size": 15, "off": offer < 0.0 or not mine, "tip": ("It will stand there with a ticket on it, and know what it was to you" if makes else "When it is its turn they take it to pieces. The head goes onto a shelf, and stays awake") if offer >= 0.0 else String(who.get("offer_not", "Nobody here deals in androids. An android factory does, or a yard."))})
 	_twice_over("free", at.call(11), "Set it free", "Tear them up?", _free, {"emblem": "wings", "left": true, "size": 15, "off": not mine, "tip": "The papers are torn up, and it does as it likes from then on" if mine else "One tears up papers that one has"})
 
 
@@ -686,10 +686,9 @@ func _stow() -> void:
 	_look()
 
 
+## (What they count out, and how it looks at one, is said by the library.)
 func _sell() -> void:
-	var d: Dictionary = world.droid_sell(id)
-	if _heard(d["word"], "coin"):
-		game.hud.toast("%s: %s, over the counter." % [who["given"], _coins(d["coins"])], "gift", "coin")
+	_heard(world.droid_sell(id)["word"], "coin")
 	_look()
 
 

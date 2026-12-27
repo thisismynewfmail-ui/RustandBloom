@@ -4,6 +4,12 @@ extends RefCounted
 ## made by whom; they are set on each other in turn. `smite=3/0.6/-0.9/20` strikes the first of them with something: what,
 ## how high up, how far to their right, how hard. `keys=attack:0.2-1.1,alt:2-3` are one's own two hands meanwhile, and
 ## `close=1` stands one in front of the first of them.
+##
+## Whoever was put together is asked for by class, model and grade, and by what is not there of it: `range=nandroid/0/5
+## smite=3/0.62/0/13 eye=3.4/1.3/30 for=0.1,0.6,1.5,4,8,9.5,12,20` is one touch of a baton, through the whole of it. Several blows,
+## each at its own second: `smite=3/0.62/0/13@0,8/0.7/0.9/40@14`. `far=2` strikes the second of them, `tell=1` says how they are.
+
+const MADE := ["basic", "fembot", "nandroid", "labor", "misc"]
 
 static func run(game: Node, args: Dictionary) -> void:
 	var world: BloomWorld = game.world
@@ -22,6 +28,13 @@ static func run(game: Node, args: Dictionary) -> void:
 	for i in v.size():
 		var q := v[i].split("/")
 		var at: Vector3 = world.settle(here + ahead * float(args.get("off", "6")) + side * (i - (v.size() - 1) * 0.5) * gap)
+		if q[0] in MADE:
+			var one := {"class": q[0], "model": q[1] if q.size() > 1 else "0", "grade": q[2] if q.size() > 2 else "5", "lose": q[3].replace("+", ",") if q.size() > 3 else "", "yaw": rad_to_deg(player.yaw) + 180.0 + float(args.get("turned", "0"))}
+			var it: int = world.show_droid(one, at)
+			print(it, ": ", world.person(it).get("name", "nobody"), ", ", v[i])
+			folk.append(it)
+			world.wait_here(it)
+			continue
 		var id: int = world.conjure({"role": q[0], "culture": int(q[1]) if q.size() > 1 else 2, "male": i % 2 == 1, "age": 32.0}, at)
 		folk.append(id)
 		if q.size() > 2 and q[2] != "none":
@@ -56,18 +69,28 @@ static func run(game: Node, args: Dictionary) -> void:
 	var fight: bool = not args.has("peace")
 	if fight:
 		for i in folk.size():
-			if v[i].split("/").size() > 2:
+			if v[i].split("/").size() > 2 and not v[i].split("/")[0] in MADE:
 				world.set_on(folk[i], folk[(i + 1) % folk.size()] if folk.size() > 1 else 1)
 	var shots := []
 	var t := 0.0
-	var ways := String(args.get("smite", "")).split("/", false)
+	# `smite=3/0.6/-0.9/20`: how, how high, how far to their right, how hard; and with `@2` at which second
+	var ways := []
+	for q in String(args.get("smite", "")).split(",", false):
+		var w := q.get_slice("@", 0).split("/", false)
+		ways.append([float(q.get_slice("@", 1)) if q.contains("@") else -1.0, w])
+	var whom: int = folk[clampi(int(args.get("far", "1")) - 1, 0, folk.size() - 1)]
+	var strike := func(w: PackedStringArray) -> void:
+		world.smite(whom, int(w[0]), float(w[1]), float(w[2]), float(w[3]), side if w.size() < 5 else -ahead)
 	# (nobody looks at what is in between, so it is not drawn either)
 	game._blind(true)
 	for s in String(args.get("for", "0.5,1.5,3.0")).split(","):
+		while ways.size() > 0 and ways[0][0] >= 0.0 and ways[0][0] <= float(s):
+			await _wait(game, ways[0][0] - t)
+			t = maxf(t, ways[0][0])
+			strike.call(ways.pop_front()[1])
 		await _wait(game, float(s) - t)
-		if ways.size() > 0 and t == 0.0:
-			# `smite=3/0.6/-0.9/20`: how, how high, how far to their right, how hard
-			world.smite(folk[0], int(ways[0]), float(ways[1]), float(ways[2]), float(ways[3]), side if ways.size() < 5 else -ahead)
+		if ways.size() > 0 and ways[0][0] < 0.0:
+			strike.call(ways.pop_front()[1])
 		t = float(s)
 		if args.has("tell"):
 			for id in folk:

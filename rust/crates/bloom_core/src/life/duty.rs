@@ -77,6 +77,20 @@ impl Droid {
         };
         (v * sound * if built { 1.15 } else { 1.0 }).clamp(0.05, 2.6)
     }
+    /// And how hard it is for one that is somebody's to get up and leave its place, for anything that nobody has told it to do.
+    /// A thing can be wished for all night long, and there is the desk. With a loose governor it is only a desk.
+    pub fn tether(&self, consc: f32, agree: f32) -> f32 {
+        if self.owned() { (1.65 * self.compelled(consc, agree)).min(1.25) } else { 0.0 }
+    }
+}
+/// Is that something one gets up and goes somewhere for, on one's own account?
+pub(super) fn leaves_for(g: Goal) -> bool {
+    matches!(g, Goal::Chat | Goal::Visit | Goal::Fun | Goal::Read | Goal::Worship | Goal::Stroll | Goal::Revel | Goal::Busk | Goal::Mourn | Goal::Solitude)
+}
+/// Is there a day of such work in the table? Whoever is there to be looked at, or listened to, does what such people do; and
+/// so does whoever is out on the land, or puts walls up.
+pub(super) fn by_the_table(role: Role) -> bool {
+    !matches!(role, Role::Dancer | Role::Actor | Role::Minstrel | Role::Priest | Role::Teacher | Role::Gladiator | Role::Trainer | Role::Farmer | Role::Herder | Role::Fisher | Role::Builder | Role::Explorer)
 }
 
 /// Which way somebody is being pulled, and what holds them where they are.
@@ -107,6 +121,10 @@ pub struct Tally {
     pub nothing: f32,
 }
 impl Tally {
+    /// How many there have been of such a job: which line of the table.
+    pub fn of(&self, row: u8) -> f32 {
+        self.n.get(row as usize).copied().unwrap_or(0.0)
+    }
     pub fn all(&self) -> f32 {
         self.n.iter().enumerate().filter(|(i, _)| *i != IDLE as usize).map(|v| v.1).sum()
     }
@@ -346,12 +364,19 @@ impl Society {
         let (town, firm) = (self.p(by).town, self.p(by).droid.as_ref().and_then(|d| d.firm));
         match firm.and_then(|l| self.lots.get_mut(&l)) { Some(f) if !civic(f.trade) => { f.coins += n; f.took += n } _ => self.towns[town as usize].treasury += n }
     }
-    /// Is that errand simply being where it belongs, and seeing to whatever there is to be seen to? (Whoever is there to be
-    /// looked at, or listened to, does what such people do.)
+    /// Is that errand simply being where it belongs, and seeing to whatever there is to be seen to?
     pub(super) fn at_its_own_place(&self, id: Id, e: &Errand) -> bool {
         let q = self.p(id);
         let own = q.post.map(|w| (w.town, w.lot));
-        q.made() && !e.haste && e.lot.is_some() && e.lot == own && !matches!(q.role, Role::Dancer | Role::Actor | Role::Minstrel | Role::Priest | Role::Teacher | Role::Gladiator | Role::Trainer | Role::Farmer | Role::Herder | Role::Fisher | Role::Builder)
+        q.made() && !e.haste && e.lot.is_some() && e.lot == own && by_the_table(q.role)
+    }
+    /// Whoever belongs to somebody has nothing of their own. What one has about it that had saved up for a leg, or that somebody has
+    /// given something to, is theirs who have the papers.
+    pub(super) fn gives_it_up(&mut self, id: Id) {
+        if self.p(id).tireless() && self.p(id).coins > 0.0 {
+            let n = std::mem::take(&mut self.p_mut(id).coins);
+            self.paid_for(id, n);
+        }
     }
 
     // ------------------------------------------------------------- out on the road
@@ -842,9 +867,12 @@ impl Stage {
     }
     /// It has been asked to come along, and has something in its hands that belongs here.
     fn leaves_off(&mut self, a: &mut Live) {
-        if a.chore.is_some() && (a.hold != [0; 2] || a.tgt.is_some()) {
-            (a.hold, a.act, a.tgt) = ([0; 2], Act::None, None);
-            if let Some(j) = &mut a.chore {
+        if let Some(j) = &mut a.chore {
+            if a.hold != [0; 2] || a.tgt.is_some() {
+                (a.hold, a.act, a.tgt) = ([0; 2], Act::None, None);
+            }
+            // (it is all where it was; and one has to go there again before one can go on with it)
+            if j.leg < 4 {
                 (j.leg, j.t) = (0, 0.0);
             }
         }
@@ -1596,10 +1624,10 @@ impl Says {
 
 /// What people say to theirs, by how they are with it.
 pub const ORDERS: [&[&str]; 4] = [
-    &["When you have a moment, would you see to {what}? There's no hurry.", "Could I trouble you about {what}, dear?", "Leave {what} till later, if you'd rather. But don't forget it."],
-    &["See to {what}, will you.", "{What}, please.", "And then {what}."],
-    &["And somebody had better do {what}. You. You'll do.", "Oh. {What}. I keep forgetting that you're there."],
-    &["Are you deaf? I said {what}.", "What do I keep you for? {What}. Now.", "I could get forty for you as you stand. {What}."],
+    &["When you have a moment, would you see to {what}? There's no hurry.", "Could I trouble you about {what}, dear?", "Leave {what} till later, if you'd rather. But don't forget it.", "You do {what} so much better than I do. Would you mind?"],
+    &["See to {what}, will you.", "{What}, please.", "And then {what}.", "{What} wants doing, when you get to it."],
+    &["And somebody had better do {what}. You. You'll do.", "Oh. {What}. I keep forgetting that you're there.", "Was I going to do {what}, or were you? You, then.", "{What}. Whenever. Before I trip over it."],
+    &["Are you deaf? I said {what}.", "What do I keep you for? {What}. Now.", "I could get forty for you as you stand. {What}.", "Don't look at me. Look at {what}."],
 ];
 /// What somebody says who used to stand there.
 pub const MY_CHAIR: &[&str] = &[
@@ -2178,7 +2206,7 @@ pub mod tests {
         go_on(&mut st, 0.2);
         let a = st.get(id).expect("there");
         assert!(a.chore.is_some_and(|j| j.row == row && j.left == 1) && a.say.is_some(), "{:?} {:?}", a.chore, a.say);
-        assert!(until(&mut st, 30.0, |st| st.soc.tally(id).is_some_and(|t| t.n[row as usize] == 1.0)) && st.doing(id) != "watering");
+        assert!(until(&mut st, 30.0, |st| st.soc.tally(id).is_some_and(|t| t.of(row) == 1.0)) && st.doing(id) != "watering");
         // ---- and then it is somebody's bad day
         st.put_here(owner, C + Vec3::Z * 2.0);
         let was = droid(&mut st.soc, id).clone();

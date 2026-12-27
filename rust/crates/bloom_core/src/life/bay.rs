@@ -199,7 +199,7 @@ impl Society {
         f.staff.iter().copied().filter(|i| { let q = self.p(*i); q.alive() && can(q.role) && !q.put() && works::hands_of(q, None) > 0 }).collect()
     }
     /// And those of them who are at it now.
-    fn at_work(&self, l: Place) -> Vec<Id> {
+    pub(super) fn at_work(&self, l: Place) -> Vec<Id> {
         let all = self.fitters(l);
         let mut v: Vec<Id> = self.present(l).filter(|i| all.contains(i) && self.errands[*i as usize].as_ref().is_some_and(|e| e.goal == Goal::Work)).collect();
         v.sort_unstable();
@@ -521,7 +521,7 @@ impl Society {
         }
         d.own = [0.0; 5];
         (d.on, d.owner, d.firm) = (false, who, (who == 0).then_some(l));
-        let hours = 3.0 + 0.004 * book::model(class, model).price;
+        let hours = put_together(book::model(class, model).price);
         // on a shelf, for the time being, with the other heads
         let shelf = self.free_place(l, |k| matches!(k, p::WAKING_FRAME | p::HEAD_SHELF));
         match shelf {
@@ -795,6 +795,11 @@ impl Society {
 
 /// How much of the price of a new one goes into it: what is bought in. The rest is wages, and what is left.
 const STUFF: f32 = 0.5;
+
+/// How many hours it takes one pair of hands to make a new one of a model that costs so much.
+pub fn put_together(price: f32) -> f32 {
+    3.0 + 0.004 * price
+}
 
 /// What a bench does to a part. Off a rough one it is as good as was asked, and looks like it: there is solder down the side, and
 /// it is half way back again to what it was.

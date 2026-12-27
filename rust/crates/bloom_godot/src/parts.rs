@@ -21,7 +21,6 @@ use bloom_core::life::hands::{Box_, Thing};
 use bloom_core::life::item::Stack;
 use bloom_core::life::made::Draft;
 use bloom_core::life::person::{Id, Role, PLAYER};
-use bloom_core::life::stage::Stage;
 use bloom_core::rng::Rng;
 use bloom_core::world::berths;
 use bloom_core::world::chunk::Store;
@@ -364,34 +363,6 @@ impl Bit {
         if let Some(n) = &mut self.node {
             n.set_instance_shader_parameter("cell_light", &v.to_variant());
         }
-    }
-}
-
-/// What hangs where on the racks of the two houses is known to whoever keeps their stock. Until they say so for themselves, it hangs
-/// in the order in which it is kept, every arm on a peg for arms, and none on two of them.
-trait Racked {
-    fn racked(&self) -> Vec<(u32, u8, &Lump)>;
-}
-impl Racked for Stage {
-    fn racked(&self) -> Vec<(u32, u8, &Lump)> {
-        let mut out: Vec<(u32, u8, &Lump)> = vec![];
-        let mut pegs: BTreeMap<(u16, u16), Vec<Prop>> = BTreeMap::new();
-        for q in self.about(self.you.pos, 60.0, 40.0, |q| berths::hangs(q.kind).is_some()) {
-            if let Some(l) = self.soc.land.lot_at(q.pos[0] as i32, q.pos[2] as i32) {
-                pegs.entry(l).or_default().push(q);
-            }
-        }
-        for (l, mut racks) in pegs {
-            racks.sort_by_key(|q| q.id);
-            let mut free: Vec<(u32, u8, Seat)> = racks.iter().flat_map(|q| (0..berths::pegs(q.kind) as u8).filter_map(|i| Some((q.id, i, berths::hangs(q.kind)?)))).collect();
-            for s in self.soc.lots.get(&l).into_iter().flat_map(|f| f.stock.iter()).filter_map(|s| s.lump.as_deref()) {
-                if let Some(i) = free.iter().position(|f| f.2.kind() == s.seat().kind()) {
-                    let f = free.remove(i);
-                    out.push((f.0, f.1, s));
-                }
-            }
-        }
-        out
     }
 }
 

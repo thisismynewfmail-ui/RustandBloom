@@ -850,8 +850,10 @@ impl Stage {
             j.begun = j.begun.saturating_add(1);
             a.hold = [0; 2];
         } else if j.leg % 2 == 1 {
-            // the hand goes up again to where it was
-            j.t = 0.0;
+            // the hand goes up again to where it was; if one is still standing there, and has not been pushed, or run away, or been
+            // half way down the street meanwhile
+            let stood = if j.leg == 1 { j.from } else { j.to };
+            (j.leg, j.t) = (j.leg - ((a.pos - stood).length() > j.ok + 0.9) as u8, 0.0);
         }
         j.seen = self.time;
         a.halt();
@@ -1452,7 +1454,7 @@ mod tests {
         st.get(id).is_some_and(|a| a.hold.contains(&goods(b.kind)) && a.chore.is_some_and(|j| j.id == b.id && j.leg == 2))
     }
     fn seen_to(st: &Stage, id: Id, r: &str) -> f32 {
-        st.soc.tally(id).map_or(0.0, |t| t.n[row(r) as usize])
+        st.soc.tally(id).map_or(0.0, |t| t.of(row(r)))
     }
 
     /// There is a book on a table that ought not to be there. She has it in her hand when somebody speaks to her; and when they

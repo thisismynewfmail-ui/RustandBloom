@@ -1296,7 +1296,8 @@ impl BloomBlaze {
                     continue;
                 }
                 let life = self.rng.range(0.05, 0.11) * stay;
-                self.creep(who, r, limb, u, BLUE, (0.004 + 0.005 * e.fit * self.rng.f32()) * away, 1.2 + 1.2 * e.fit, life);
+                let far = (0.004 + 0.005 * e.fit * self.rng.f32()) * away;
+                self.creep(who, r, limb, u, BLUE, far, 1.2 + 1.2 * e.fit, life);
             }
             let f = self.waver(0.7);
             self.glims.push(Glim { at: neck + (self.eye - neck).normalize_or_zero() * 0.6 + Vec3::Y * 0.1, hue: BLUE, power: (0.35 + 0.6 * e.fit) * f, range: 4.0 });
