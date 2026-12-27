@@ -231,7 +231,9 @@ pub fn pane_face(m: &Mask, st: &FaceState) -> Canvas {
         if s < 0.0 {
             // nothing, but for the light on the glass: a window in it, that is somebody else's
             let pane_ = (8.0..19.0).contains(&fx) && (7.0..19.0).contains(&fy) && (fx + fy * 0.22 - 15.4).abs() > 0.9 && (fy - 13.0).abs() > 0.8 && (0.62..0.93).contains(&r);
-            if pane_ { c.put(x, y, [236, 250, 255, 255]) } else if r < 0.985 && r > 0.93 && fy < 13.0 && (y + x / 2) % 7 < 5 || r > 1.02 && (x == 2 || x == 3) { c.put(x, y, [198, 226, 234, 255]) } else { c.put(x, y, [200, 226, 232, 1]) }
+            // (of the back of it there are six columns, and so one of them is a broad light already)
+            let behind = r > 1.02 && x == 4 && (3..10).contains(&y) && y != 6;
+            if pane_ { c.put(x, y, [236, 250, 255, 255]) } else if r < 0.985 && r > 0.93 && fy < 13.0 && (y + x / 2) % 7 < 5 || behind { c.put(x, y, [198, 226, 234, 255]) } else { c.put(x, y, [200, 226, 232, 1]) }
             return;
         }
         // water, lighter where the lamp in the foot of it is, and a skin of soap on top

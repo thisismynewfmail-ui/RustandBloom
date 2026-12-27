@@ -88,7 +88,7 @@ pub const FIRST: [Model; 10] = [
         Build { tall: 137.5, kilos: 66.0, mould: Some(&TOPI_CAST), neck: 4.0 * 53.0 / TOPI, } Paint { shell: 0x3E6A44, second: 0x9AA4A2, trim: 0xB48A44, joint: 0x8E969A, rubber: 0x232326, glow: 0xDCF07A, }
         Can { speed: 0.66, lift: 0.55, deft: 1.25, hit: 1.6, guard: 0.12, } Mind { consc: 0.80, open: 0.72, extra: 0.20, agree: 0.70, aggro: 0.12, empathy: 0.66, passion: 0.62, novelty: 0.24, }
         topi topi_paint topi_face),
-    rover!("pane" "Pane" "Clearview Ladderless" 390.0 6.0 "Does the outsides of windows, and so it has seen a good deal. People have taken to drawing the curtains. It does those panes twice."
+    rover!("pane" "Pane" "Pell & Daughters, Ladderless" 390.0 6.0 "Does the outsides of windows, and so it has seen a good deal. People have taken to drawing the curtains. It does those panes twice."
         ["curious" "shy" "diligent" "daydreamer"] [Caretaker Servant Glazier Painter] [METRO KURO] Paws true It
         Build { tall: 103.1, kilos: 14.0, mould: Some(&PANE_CAST), neck: 2.6 * 53.0 / PANE, } Paint { shell: 0x4A90BE, second: 0xD6DBDC, trim: 0xE4BE48, joint: 0xB0B8C0, rubber: 0x93392E, glow: 0xBFF4FF, }
         Can { speed: 0.70, lift: 0.18, deft: 0.8, hit: 0.35, guard: 0.05, sight: 1.4, } Mind { consc: 0.78, open: 0.78, extra: 0.30, agree: 0.70, neuro: 0.72, empathy: 0.82, novelty: 0.62, aggro: 0.10, passion: 0.60, }
