@@ -2579,6 +2579,15 @@ fn minster(k: &mut Work) {
             }
         }
     }
+    // a crown of lamps on a chain behind it, so that the square has something of it at night
+    k.ring(cx as f32, (nz + 5) as f32, 2.6, 3.6, ry - 1, st(trim, shape::SLAB_TOP));
+    k.about(cx as f32, (nz + 5) as f32, 3.4, 12, 0.0, |c, x, z, _| c.soft(x, ry, z, st(LANTERN, 0)));
+    k.fill((cx - 3, ry - 1, nz + 5), (cx + 3, ry - 1, nz + 5), st(trim, shape::BEAM_X));
+    let mut y = ry;
+    while y < 60 && k.free(cx, y, nz + 5) {
+        k.put(cx, y, nz + 5, CHAIN);
+        y += 1;
+    }
     // the gable over it, with a light in the point
     for q in [-4, 0, 4] {
         k.fill((cx + q, ATTIC + 4, nz - 1), (cx + q, ATTIC + if q == 0 { 11 } else { 6 }, nz - 1), LATTICE);
