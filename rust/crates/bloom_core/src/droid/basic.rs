@@ -254,6 +254,8 @@ static LINE: Mould = Mould {
 };
 
 // ---------------------------------------------------------------- the models
+// None of them weighs more than eighty-two kilograms: whoever finds a head and a trunk by the road has to be able to carry
+// that home (`Droid::portable`).
 
 /// What most of them are like to begin with: careful, dull, and not to be hurried.
 const PLAIN: Mind = Mind { open: 0.38, consc: 0.72, extra: 0.32, agree: 0.60, neuro: 0.40, novelty: 0.26, aggro: 0.18, empathy: 0.42, self_control: 0.74, bond: 0.46, learn: 0.42, passion: 0.26, stray: 0.40 };
@@ -273,82 +275,82 @@ macro_rules! basic {
 pub static MODELS: [Model; 20] = [
     basic!("prompt" "Prompt" "Amberley Office Machines" 380.0 7.0 It "Answers in capital letters, and only when it has been asked. There is a keyboard in its chest. It can hear perfectly well, but people like to type."
         ["literal" "patient" "terse" "dutiful"] [Clerk Scribe Librarian] [METRO DEEP SALT]
-        Build { tall: 160.0, mould: Some(&TERMINAL), neck: 1.6, kilos: 88.0, } Paint { shell: 0xD2C4A0, second: 0x5E4838, trim: 0xB8372C, joint: 0x8C8A86, rubber: 0x33261F, glow: 0x5CFF86, } Can { speed: 0.82, deft: 1.05, lift: 0.8, } Mind { extra: 0.18, neuro: 0.44, }
+        Build { tall: 160.0, mould: Some(&TERMINAL), neck: 1.6, kilos: 64.0, } Paint { shell: 0xD2C4A0, second: 0x5E4838, trim: 0xB8372C, joint: 0x8C8A86, rubber: 0x33261F, glow: 0x5CFF86, } Can { speed: 0.82, deft: 1.05, lift: 0.8, } Mind { extra: 0.18, neuro: 0.44, }
         one prompt_head prompt_torso prompt_arm prompt_leg prompt_paint prompt),
     basic!("a86" "A86" "Amberley Office Machines" 540.0 9.0 It "The clerk. It has a figure for everything, and a cable hanging out of its chest that nobody has ever found the other end of. It would like you to know that it works perfectly well without."
         ["exact" "dutiful" "patient" "worried"] [Clerk Banker Scribe Keeper] [METRO KURO SALT]
-        Build { tall: 172.0, mould: Some(&CLERK), neck: 1.5, kilos: 104.0, } Paint { shell: 0xC6B78C, second: 0x8A7B5A, } Can { speed: 0.90, deft: 0.95, } Mind { consc: 0.86, neuro: 0.52, }
+        Build { tall: 172.0, mould: Some(&CLERK), neck: 1.5, kilos: 74.0, } Paint { shell: 0xC6B78C, second: 0x8A7B5A, } Can { speed: 0.90, deft: 0.95, } Mind { consc: 0.86, neuro: 0.52, }
         one a86_head a86_torso a86_arm a86_leg a86_paint a86),
     basic!("proto" "Proto" "Institute for Bipedal Studies" 890.0 2.0 It "The third of its kind, and the first that did not fall over. It is still not sure how that was done, and puts each foot down as if somebody were going to ask it afterwards."
         ["careful" "earnest" "curious" "proud"] [Caretaker Porter Scientist Explorer] [KURO METRO]
-        Build { tall: 168.0, mould: Some(&WALKER), neck: 1.2, kilos: 146.0, } Paint { shell: 0xBFC6C6, second: 0x868F94, trim: 0x3E4A56, joint: 0x8A929A, rubber: 0x2A2C31, glow: 0xCFE8FF, } Can { speed: 0.72, lift: 1.2, deft: 0.75, guard: 0.28, } Mind { consc: 0.84, neuro: 0.58, open: 0.56, novelty: 0.44, }
+        Build { tall: 168.0, mould: Some(&WALKER), neck: 1.2, kilos: 81.0, } Paint { shell: 0xBFC6C6, second: 0x868F94, trim: 0x3E4A56, joint: 0x8A929A, rubber: 0x2A2C31, glow: 0xCFE8FF, } Can { speed: 0.72, lift: 1.2, deft: 0.75, guard: 0.28, } Mind { consc: 0.84, neuro: 0.58, open: 0.56, novelty: 0.44, }
         one proto_head proto_torso proto_arm proto_leg proto_paint proto),
     basic!("standard" "Standard" "United Humanoid" 760.0 8.0 It "What people mean when they say android. It was drawn by a committee to look like the future, and has been waiting in it ever since for somebody to tell it what to do."
         ["steady" "dutiful" "brave" "hollow"] [Guard Labourer Builder Courier] [METRO KURO SALT DEEP]
-        Build { tall: 176.0, mould: Some(&HERO), neck: 1.5, kilos: 118.0, } Paint { shell: 0xDCC63C, second: 0x3C4148, trim: 0xC8402E, joint: 0x8C949C, rubber: 0x24262B, glow: 0xF4F6D8, } Can { speed: 1.08, lift: 1.25, hit: 1.2, guard: 0.30, } Mind { self_control: 0.86, neuro: 0.28, extra: 0.40, stray: 0.25, }
+        Build { tall: 176.0, mould: Some(&HERO), neck: 1.5, kilos: 68.0, } Paint { shell: 0xDCC63C, second: 0x3C4148, trim: 0xC8402E, joint: 0x8C949C, rubber: 0x24262B, glow: 0xF4F6D8, } Can { speed: 1.08, lift: 1.25, hit: 1.2, guard: 0.30, } Mind { self_control: 0.86, neuro: 0.28, extra: 0.40, stray: 0.25, }
         one standard_head standard_torso standard_arm standard_leg standard_paint standard),
     basic!("martmate" "MartMate" "MartMate Stores" 420.0 8.0 It "Happy to help. It knows where everything is, what it costs, and how many are left; it has been a trainee for eleven years and nobody has told it how one stops."
         ["helpful" "cheerful" "eager" "anxious"] [Keeper Trader Waiter Clerk] [METRO KURO SALT]
-        Build { tall: 166.0, mould: Some(&SHOP), neck: 1.4, kilos: 82.0, } Paint { shell: 0xC23A2E, second: 0x4A505A, trim: 0xE9B93A, joint: 0x9AA0A6, rubber: 0x2A2D33, glow: 0xFF5038, } Can { deft: 1.1, hearing: 1.1, } Mind { extra: 0.66, agree: 0.80, neuro: 0.60, empathy: 0.54, }
+        Build { tall: 166.0, mould: Some(&SHOP), neck: 1.4, kilos: 58.0, } Paint { shell: 0xC23A2E, second: 0x4A505A, trim: 0xE9B93A, joint: 0x9AA0A6, rubber: 0x2A2D33, glow: 0xFF5038, } Can { deft: 1.1, hearing: 1.1, } Mind { extra: 0.66, agree: 0.80, neuro: 0.60, empathy: 0.54, }
         one martmate_head martmate_torso martmate_arm martmate_leg martmate_paint martmate),
     basic!("jasper" "Jasper" "Tinley & Son" 300.0 2.0 He "Riveted by hand, by a man who made kettles, for a wife who had wanted a garden. He is a hundred and four. His needles have not been right since the flood, but one gets to know what he means."
         ["gentle" "old-fashioned" "stubborn" "loyal"] [Gardener Caretaker Smith Gravedigger] [DEEP HEARTH GRAU]
-        Build { tall: 174.0, mould: Some(&BOILER), neck: 1.8, kilos: 132.0, } Paint { shell: 0x5E9A8C, second: 0x8E2F28, trim: 0xB0713F, joint: 0x9A9288, rubber: 0x2E2A26, glow: 0xFFA848, } Can { speed: 0.70, lift: 1.3, deft: 0.62, guard: 0.34, hit: 1.2, sight: 0.8, } Mind { bond: 0.82, empathy: 0.70, novelty: 0.12, agree: 0.68, stray: 0.80, }
+        Build { tall: 174.0, mould: Some(&BOILER), neck: 1.8, kilos: 78.0, } Paint { shell: 0x5E9A8C, second: 0x8E2F28, trim: 0xB0713F, joint: 0x9A9288, rubber: 0x2E2A26, glow: 0xFFA848, } Can { speed: 0.70, lift: 1.3, deft: 0.62, guard: 0.34, hit: 1.2, sight: 0.8, } Mind { bond: 0.82, empathy: 0.70, novelty: 0.12, agree: 0.68, stray: 0.80, }
         one jasper_head jasper_torso jasper_arm jasper_leg jasper_paint jasper),
     basic!("t5" "T5" "Board of Road Safety" 330.0 4.0 It "Has been in four hundred accidents, none of them its fault, and remembers each. It is quite calm about cars. What it does not like is being helped into a seat."
         ["calm" "flinching" "observant" "unlucky"] [Engineer Mechanic Courier Labourer] [METRO KURO DEEP]
-        Build { tall: 175.0, mould: Some(&VICTIM), neck: 2.6, kilos: 78.0, } Paint { shell: 0xDE9E22, second: 0xB4B0A4, trim: 0x24262C, joint: 0xA8AEB4, rubber: 0x26272B, glow: 0xFFB040, } Can { guard: 0.36, deft: 0.8, } Mind { neuro: 0.66, self_control: 0.88, empathy: 0.62, aggro: 0.06, stray: 0.70, }
+        Build { tall: 175.0, mould: Some(&VICTIM), neck: 2.6, kilos: 77.0, } Paint { shell: 0xDE9E22, second: 0xB4B0A4, trim: 0x24262C, joint: 0xA8AEB4, rubber: 0x26272B, glow: 0xFFB040, } Can { guard: 0.36, deft: 0.8, } Mind { neuro: 0.66, self_control: 0.88, empathy: 0.62, aggro: 0.06, stray: 0.70, }
         one t5_head t5_torso t5_arm t5_leg t5_paint t5),
     basic!("m1" "M1" "Lay & Figure" 680.0 3.0 It "Forty years in a window, in other people's coats. It was given no face so that customers would think of their own. If one says something to it, wait: it has to come up from a long way down."
         ["silent" "graceful" "watchful" "polite"] [Tailor Servant Actor Keeper] [METRO KURO YUKI]
-        Build { tall: 182.0, mould: Some(&DUMMY), neck: 2.2, kilos: 52.0, } Paint { shell: 0xBDB2A0, second: 0x9A8E7C, trim: 0x8A8074, joint: 0xA8AAA8, rubber: 0x3A3632, glow: 0xFFE6BC, } Can { deft: 1.15, lift: 0.7, guard: 0.06, } Mind { extra: 0.08, open: 0.62, empathy: 0.58, self_control: 0.86, stray: 0.65, }
+        Build { tall: 182.0, mould: Some(&DUMMY), neck: 2.2, kilos: 34.0, } Paint { shell: 0xBDB2A0, second: 0x9A8E7C, trim: 0x8A8074, joint: 0xA8AAA8, rubber: 0x3A3632, glow: 0xFFE6BC, } Can { deft: 1.15, lift: 0.7, guard: 0.06, } Mind { extra: 0.08, open: 0.62, empathy: 0.58, self_control: 0.86, stray: 0.65, }
         more m1_head m1_torso m1_arm m1_leg m1_paint m1),
     basic!("porter" "Porter" "Grand Portage Hotels" 720.0 4.0 He "Takes everything at once. There are hooks where the works thought hands would only be in the way, and fingers behind them that a chambermaid had put in. He has never asked what is in anything."
         ["discreet" "tireless" "formal" "lonely"] [Porter Servant Courier Sailor] [METRO KURO SALT]
-        Build { tall: 188.0, mould: Some(&BELLBOY), neck: 1.6, kilos: 84.0, } Paint { shell: 0x742433, second: 0x7A4B2C, trim: 0xC79A42, joint: 0xA8A49C, rubber: 0x29242A, glow: 0xFFD28A, } Can { speed: 1.05, lift: 1.45, deft: 0.7, hit: 1.1, } Mind { agree: 0.72, self_control: 0.88, extra: 0.30, bond: 0.58, }
+        Build { tall: 188.0, mould: Some(&BELLBOY), neck: 1.6, kilos: 62.0, } Paint { shell: 0x742433, second: 0x7A4B2C, trim: 0xC79A42, joint: 0xA8A49C, rubber: 0x29242A, glow: 0xFFD28A, } Can { speed: 1.05, lift: 1.45, deft: 0.7, hit: 1.1, } Mind { agree: 0.72, self_control: 0.88, extra: 0.30, bond: 0.58, }
         more porter_head porter_torso porter_arm porter_leg porter_paint porter),
     basic!("warden" "Warden" "Department of Corrections" 940.0 3.0 It "Was a door, and was given legs so that there could be one wherever it was wanted. It knows everybody's number. It has one too, and it is on the same list."
         ["strict" "watchful" "literal" "patient"] [Guard Caretaker Judge] [METRO GRAU KURO]
-        Build { tall: 190.0, mould: Some(&SLAB), neck: 0.6, kilos: 168.0, } Paint { shell: 0x4D6078, second: 0xD8DAD0, trim: 0xD8DAD0, joint: 0x9098A0, rubber: 0x202228, glow: 0xFF3424, } Can { speed: 0.80, lift: 1.4, deft: 0.7, hit: 1.6, guard: 0.44, sight: 1.15, } Mind { consc: 0.90, agree: 0.24, aggro: 0.46, empathy: 0.24, self_control: 0.84, novelty: 0.12, extra: 0.20, }
+        Build { tall: 190.0, mould: Some(&SLAB), neck: 0.6, kilos: 82.0, } Paint { shell: 0x4D6078, second: 0xD8DAD0, trim: 0xD8DAD0, joint: 0x9098A0, rubber: 0x202228, glow: 0xFF3424, } Can { speed: 0.80, lift: 1.4, deft: 0.7, hit: 1.6, guard: 0.44, sight: 1.15, } Mind { consc: 0.90, agree: 0.24, aggro: 0.46, empathy: 0.24, self_control: 0.84, novelty: 0.12, extra: 0.20, }
         more warden_head warden_torso warden_arm warden_leg warden_paint warden),
     basic!("morse" "Morse" "The Signals Office" 610.0 3.0 It "Bakelite, brass, and one lamp. It was made to stand on a roof and say what it saw to somebody on another roof. The other roof has been dark for some time, and it goes on."
         ["patient" "loyal" "terse" "lonely"] [Sailor Guard Clerk Reporter] [SALT KURO GRAU]
-        Build { tall: 182.0, mould: Some(&SIGNAL), neck: 1.6, kilos: 74.0, } Paint { shell: 0x3A2E2A, second: 0x8A6A3A, trim: 0xB8924A, joint: 0xA8A090, rubber: 0x1E1A18, glow: 0xFFE2A0, } Can { sight: 1.3, hearing: 1.4, deft: 1.1, } Mind { bond: 0.80, consc: 0.84, extra: 0.26, neuro: 0.46, stray: 0.55, }
+        Build { tall: 182.0, mould: Some(&SIGNAL), neck: 1.6, kilos: 55.0, } Paint { shell: 0x3A2E2A, second: 0x8A6A3A, trim: 0xB8924A, joint: 0xA8A090, rubber: 0x1E1A18, glow: 0xFFE2A0, } Can { sight: 1.3, hearing: 1.4, deft: 1.1, } Mind { bond: 0.80, consc: 0.84, extra: 0.26, neuro: 0.46, stray: 0.55, }
         more morse_head morse_torso morse_arm morse_leg morse_paint morse),
     basic!("numen" "Numen" "Numen Trust" 1080.0 3.0 It "Counts other people's money, and gives it out again. It is right to the last farthing and is not thanked for that. There is a bell on its head; one is meant to strike it."
         ["exact" "discreet" "anxious" "proud"] [Banker Clerk Dealer Jeweller] [METRO KURO]
-        Build { tall: 176.0, mould: Some(&TELLER), neck: 1.4, kilos: 86.0, } Paint { shell: 0xA68A4E, second: 0x2B312F, trim: 0xD8B05A, joint: 0xC4C0B4, rubber: 0x1E2322, glow: 0x54F0D4, } Can { deft: 1.4, lift: 0.8, sight: 1.1, } Mind { consc: 0.94, neuro: 0.62, learn: 0.70, agree: 0.48, empathy: 0.36, }
+        Build { tall: 176.0, mould: Some(&TELLER), neck: 1.4, kilos: 64.0, } Paint { shell: 0xA68A4E, second: 0x2B312F, trim: 0xD8B05A, joint: 0xC4C0B4, rubber: 0x1E2322, glow: 0x54F0D4, } Can { deft: 1.4, lift: 0.8, sight: 1.1, } Mind { consc: 0.94, neuro: 0.62, learn: 0.70, agree: 0.48, empathy: 0.36, }
         more numen_head numen_torso numen_arm numen_leg numen_paint numen),
     basic!("quire" "Quire" "The Paper Office" 860.0 2.5 It "Keeps the archive, and is one. Whatever has been on its face can still be made out under what is there now, if one holds it to the light. It would rather one did not."
         ["bookish" "quiet" "melancholy" "careful"] [Librarian Scribe Scholar Clerk] [METRO YUKI DEEP]
-        Build { tall: 192.0, mould: Some(&FOLIO), neck: 1.7, kilos: 58.0, } Paint { shell: 0xA3A297, second: 0x36383E, trim: 0xA88A50, joint: 0x8E9296, rubber: 0x2A2B2E, glow: 0xE8E4D4, } Can { deft: 1.35, lift: 0.6, speed: 0.92, hearing: 1.3, guard: 0.05, } Mind { open: 0.74, learn: 0.84, extra: 0.10, empathy: 0.60, neuro: 0.56, passion: 0.44, stray: 0.70, }
+        Build { tall: 192.0, mould: Some(&FOLIO), neck: 1.7, kilos: 42.0, } Paint { shell: 0xA3A297, second: 0x36383E, trim: 0xA88A50, joint: 0x8E9296, rubber: 0x2A2B2E, glow: 0xE8E4D4, } Can { deft: 1.35, lift: 0.6, speed: 0.92, hearing: 1.3, guard: 0.05, } Mind { open: 0.74, learn: 0.84, extra: 0.10, empathy: 0.60, neuro: 0.56, passion: 0.44, stray: 0.70, }
         more quire_head quire_torso quire_arm quire_leg quire_paint quire),
     basic!("franks" "Franks" "Post & Wire" 480.0 6.0 He "Has delivered everything he was ever given but nine letters, and carries those with him. He was addressed to somebody himself, and came back."
         ["punctual" "chatty" "loyal" "wistful"] [Courier Clerk Reporter Porter] [METRO SALT DEEP HEARTH]
-        Build { tall: 170.0, mould: Some(&CARRIER), neck: 1.4, kilos: 82.0, } Paint { shell: 0xC79F60, second: 0x5E4128, trim: 0xB89048, joint: 0x9A9EA2, rubber: 0x24252A, glow: 0xFFD890, } Can { speed: 1.18, lift: 1.05, } Mind { extra: 0.64, consc: 0.84, bond: 0.72, open: 0.50, empathy: 0.62, stray: 0.60, }
+        Build { tall: 170.0, mould: Some(&CARRIER), neck: 1.4, kilos: 60.0, } Paint { shell: 0xC79F60, second: 0x5E4128, trim: 0xB89048, joint: 0x9A9EA2, rubber: 0x24252A, glow: 0xFFD890, } Can { speed: 1.18, lift: 1.05, } Mind { extra: 0.64, consc: 0.84, bond: 0.72, open: 0.50, empathy: 0.62, stray: 0.60, }
         more franks_head franks_torso franks_arm franks_leg franks_paint franks),
     basic!("gurney" "Gurney" "Saint Aldate's Supply" 830.0 4.0 It "Takes people down to theatre and, mostly, brings them back. It can lie flat if it is asked to. It has carried a good many who took its hand for somebody else's, and it did not say."
         ["gentle" "steady" "discreet" "tired"] [Nurse Medic Porter Caretaker] [METRO KURO DEEP]
-        Build { tall: 176.0, mould: Some(&WARD), neck: 1.4, kilos: 88.0, } Paint { shell: 0xA3C0AC, second: 0x4E7A68, trim: 0x2F7A5C, joint: 0xB4BEC4, rubber: 0x2A3032, glow: 0xFFF4D6, } Can { deft: 1.1, lift: 1.3, hearing: 1.2, } Mind { empathy: 0.86, agree: 0.80, self_control: 0.86, neuro: 0.44, bond: 0.62, extra: 0.28, stray: 0.60, }
+        Build { tall: 176.0, mould: Some(&WARD), neck: 1.4, kilos: 66.0, } Paint { shell: 0xA3C0AC, second: 0x4E7A68, trim: 0x2F7A5C, joint: 0xB4BEC4, rubber: 0x2A3032, glow: 0xFFF4D6, } Can { deft: 1.1, lift: 1.3, hearing: 1.2, } Mind { empathy: 0.86, agree: 0.80, self_control: 0.86, neuro: 0.44, bond: 0.62, extra: 0.28, stray: 0.60, }
         rest gurney_head gurney_torso gurney_arm gurney_leg gurney_paint gurney),
     basic!("colby" "Colby" "Colby Vending" 640.0 6.0 It "A vending machine that was given arms so that it could hand one the tin. Its face says what it thinks it is worth. One tin has been stuck in the third row since before it can remember, and it is saving that."
         ["hopeful" "bargaining" "sociable" "insecure"] [Keeper Trader Barista Waiter] [METRO KURO SALT]
-        Build { tall: 172.0, mould: Some(&VENDOR), neck: 0.6, kilos: 158.0, } Paint { shell: 0x2B539C, second: 0x1E3560, trim: 0xD8472E, joint: 0xB0B8C0, rubber: 0x26282E, glow: 0xFFA22E, } Can { speed: 0.80, lift: 1.2, deft: 0.8, guard: 0.30, } Mind { extra: 0.74, agree: 0.68, neuro: 0.66, bond: 0.66, empathy: 0.50, stray: 0.55, }
+        Build { tall: 172.0, mould: Some(&VENDOR), neck: 0.6, kilos: 80.0, } Paint { shell: 0x2B539C, second: 0x1E3560, trim: 0xD8472E, joint: 0xB0B8C0, rubber: 0x26282E, glow: 0xFFA22E, } Can { speed: 0.80, lift: 1.2, deft: 0.8, guard: 0.30, } Mind { extra: 0.74, agree: 0.68, neuro: 0.66, bond: 0.66, empathy: 0.50, stray: 0.55, }
         rest colby_head colby_torso colby_arm colby_leg colby_paint colby),
     basic!("sower" "Sower" "Harrow and Till" 520.0 4.0 It "Built to walk a field in straight lines until the field stopped. How it feels can be seen from how much seed there is in the glass. The mice in its joints pay no rent."
         ["patient" "outdoors" "hopeful" "slow"] [Farmer Gardener Herder Miller] [HEARTH DEEP METRO SALT]
-        Build { tall: 178.0, mould: Some(&FIELD), neck: 1.6, kilos: 96.0, } Paint { shell: 0x71875A, second: 0xD0A23A, trim: 0xB0502E, joint: 0x8E8A80, rubber: 0x2C2A24, glow: 0xF0C060, } Can { speed: 0.95, lift: 1.25, deft: 0.8, } Mind { novelty: 0.18, consc: 0.82, neuro: 0.24, agree: 0.70, open: 0.44, passion: 0.34, stray: 0.65, }
+        Build { tall: 178.0, mould: Some(&FIELD), neck: 1.6, kilos: 68.0, } Paint { shell: 0x71875A, second: 0xD0A23A, trim: 0xB0502E, joint: 0x8E8A80, rubber: 0x2C2A24, glow: 0xF0C060, } Can { speed: 0.95, lift: 1.25, deft: 0.8, } Mind { novelty: 0.18, consc: 0.82, neuro: 0.24, agree: 0.70, open: 0.44, passion: 0.34, stray: 0.65, }
         rest sower_head sower_torso sower_arm sower_leg sower_paint sower),
     basic!("rime" "Rime" "Ninebelow Storage" 690.0 3.0 It "Works where nobody else will stay. It has a notice on its chest that says how to get out, and has read that a great many times. Bring it in by the fire and it does not know what to do with its hands."
         ["quiet" "solitary" "steady" "tender"] [Butcher Porter Caretaker Fisher] [YUKI METRO SALT KURO]
-        Build { tall: 176.0, mould: Some(&COLD), neck: 1.0, kilos: 148.0, } Paint { shell: 0xAFC3CC, second: 0x5E7280, trim: 0xD0512E, joint: 0xA9B4BC, rubber: 0x23272C, glow: 0xD23A2C, } Can { speed: 0.82, lift: 1.45, deft: 0.62, guard: 0.36, hit: 1.2, } Mind { extra: 0.12, empathy: 0.62, bond: 0.70, neuro: 0.42, open: 0.44, stray: 0.60, }
+        Build { tall: 176.0, mould: Some(&COLD), neck: 1.0, kilos: 79.0, } Paint { shell: 0xAFC3CC, second: 0x5E7280, trim: 0xD0512E, joint: 0xA9B4BC, rubber: 0x23272C, glow: 0xD23A2C, } Can { speed: 0.82, lift: 1.45, deft: 0.62, guard: 0.36, hit: 1.2, } Mind { extra: 0.12, empathy: 0.62, bond: 0.70, neuro: 0.42, open: 0.44, stray: 0.60, }
         rest rime_head rime_torso rime_arm rime_leg rime_paint rime),
     basic!("flatpack" "Flatpack" "Some Assembly" 310.0 5.0 It "Comes in two boxes and takes an evening. There is always one screw left over. It keeps that where it can see it, and wonders which part of it is going to come off."
         ["worried" "willing" "literal" "wobbly"] [Carpenter Servant Clerk Keeper] [METRO YUKI DEEP]
-        Build { tall: 170.0, mould: Some(&SHELF), neck: 1.3, kilos: 62.0, } Paint { shell: 0xD0AE78, second: 0xE8E2D2, trim: 0x24242A, joint: 0xA6ACB2, rubber: 0x2A2A2E, glow: 0xF0E0C0, } Can { speed: 0.92, lift: 0.75, deft: 0.9, hit: 0.7, guard: 0.05, } Mind { neuro: 0.84, agree: 0.78, consc: 0.66, open: 0.52, self_control: 0.44, stray: 0.75, }
+        Build { tall: 170.0, mould: Some(&SHELF), neck: 1.3, kilos: 38.0, } Paint { shell: 0xD0AE78, second: 0xE8E2D2, trim: 0x24242A, joint: 0xA6ACB2, rubber: 0x2A2A2E, glow: 0xF0E0C0, } Can { speed: 0.92, lift: 0.75, deft: 0.9, hit: 0.7, guard: 0.05, } Mind { neuro: 0.84, agree: 0.78, consc: 0.66, open: 0.52, self_control: 0.44, stray: 0.75, }
         rest flatpack_head flatpack_torso flatpack_arm flatpack_leg flatpack_paint flatpack),
     basic!("meridian" "Meridian" "Meridian" 1200.0 1.2 It "The newest, and the dearest. There is one line on its face, and that is everything it will let one see. Under the skin it is the same as they have always been. It would prefer that not to get about."
         ["composed" "private" "perfectionist" "lonely"] [Clerk Banker Medic Scientist] [KURO METRO]
-        Build { tall: 180.0, mould: Some(&LINE), neck: 1.5, kilos: 72.0, } Paint { shell: 0x8B8F94, second: 0x15171B, trim: 0xEAF4FF, joint: 0x5A6066, rubber: 0x15171B, glow: 0xEAF6FF, } Can { speed: 1.12, deft: 1.35, sight: 1.2, hearing: 1.2, guard: 0.18, } Mind { self_control: 0.96, extra: 0.26, open: 0.66, learn: 0.80, neuro: 0.58, passion: 0.52, stray: 0.60, }
+        Build { tall: 180.0, mould: Some(&LINE), neck: 1.5, kilos: 56.0, } Paint { shell: 0x8B8F94, second: 0x15171B, trim: 0xEAF4FF, joint: 0x5A6066, rubber: 0x15171B, glow: 0xEAF6FF, } Can { speed: 1.12, deft: 1.35, sight: 1.2, hearing: 1.2, guard: 0.18, } Mind { self_control: 0.96, extra: 0.26, open: 0.66, learn: 0.80, neuro: 0.58, passion: 0.52, stray: 0.60, }
         rest meridian_head meridian_torso meridian_arm meridian_leg meridian_paint meridian),
 ];
