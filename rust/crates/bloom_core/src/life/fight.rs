@@ -585,7 +585,7 @@ impl Stage {
             }
         }
         if arm.has(Trick::Heat) {
-            w.heat = (w.heat + 0.12).min(1.0);
+            w.warm(0.12);
             k *= 1.0 + 0.4 * w.heat;
         }
         if arm.how.bleeds() {
