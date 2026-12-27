@@ -18,7 +18,7 @@
 use super::*;
 use crate::kit::{Bone, Cut, Face, Palm, F, P3};
 use crate::look::*;
-use crate::paint::{Mat, Weave};
+use crate::paint::{Mat, Tile, Weave};
 use glam::{Vec2, Vec3};
 
 // ------------------------------------------------------------------ tools of this corner of the shop
@@ -677,12 +677,26 @@ pub fn wooden_scales(b: &mut Bench, s: &mut Seat, _: &Spec) {
 
 /// Leather with a seam, and cord bound round both ends of it.
 pub fn bound_leather(b: &mut Bench, s: &mut Seat, k: &Spec) {
+    let l = b.look;
     let [a, z, _] = s.crown;
-    let hide = if k.class == Class::Stick || k.maker == Maker::Cinderlock { LEATHER.toned(0.8, 0.85) } else { b.look.wrap.weave(Weave::Plain) };
-    sleeve(b, s, k, a - 0.1, z + 0.1, 0.7, hide).draw(F::LoR, |t, _| for u in (1..t.w - 1).step_by(2) { let c = CORD.at(4); t.put(u, 1, c) });
-    sleeve(b, s, k, a, a - 1.6, 1.0, CORD);
-    sleeve(b, s, k, z + 1.7, z + 0.05, 1.0, CORD);
+    // one strap, wound on the slant: every turn shows its edge, and a line of stitches holds the last of it down
+    sleeve(b, s, k, a - 0.1, z + 0.1, 0.7, strapping(b)).draw(F::Round, |t, _| turns(t))
+        .draw(F::LoR, |t, _| for u in (1..t.w - 1).step_by(2) { t.own(u, 1, 5) });
+    sleeve(b, s, k, a, a - 1.0, 1.0, l.trim);
+    sleeve(b, s, k, z + 1.1, z + 0.05, 1.0, l.trim);
     file(b);
+}
+/// What the hand closes on, as a smooth strap: whatever is drawn on it has to be seen.
+fn strapping(b: &Bench) -> Mat {
+    b.look.wrap.weave(Weave::Plain).grain(0.0).fleck((0, 0.0))
+}
+/// The edges of a strap that has been wound round it: a dark line on the slant, every fourth square, and a light one beside it.
+fn turns(t: &mut Tile) {
+    for v in 0..t.h {
+        for u in 0..t.w {
+            match (u + v / 2).rem_euclid(4) { 0 => t.lift(u, v, -2), 1 => t.lift(u, v, 1), _ => {} }
+        }
+    }
 }
 
 /// Silk or cotton laced over and over, so that the ray skin shows between in a row of diamonds.
@@ -985,7 +999,7 @@ pub fn cog_guard(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A disc across the haft with teeth round it.
 fn cog(b: &mut Bench, z: f32, r: f32, thick: f32, teeth: i32, mat: Mat) {
-    b.oct([0.0, 0.0], r, z + thick * 0.5, z - thick * 0.5, mat).draw(F::Ends, |t, _| { let c = mat.at(1); let m = t.w / 2; t.put(m, m, c); t.put(m - 1, m, c) });
+    b.oct([0.0, 0.0], r, z + thick * 0.5, z - thick * 0.5, mat).draw(F::Ends, |t, _| { let c = mat.at(1); let m = t.w / 2; t.rect(m - 1 + t.w % 2, m - 1 + t.w % 2, 2 - t.w % 2, 2 - t.w % 2, c) });
     for i in 0..teeth {
         b.turned([0.0; 3], [0.0, 0.0, i as f32 * 360.0 / teeth as f32], |b| { b.cube([0.0, r + 0.45, z], [1.2, 1.3, thick * 0.74], mat); });
     }
@@ -1225,7 +1239,7 @@ pub fn capped_foot(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn valve_foot(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.tail[0];
-    let paint = if k.whim[3] < 0.6 { LACQUER.weave(Weave::Plain).toned(0.85, 0.95) } else { l.trim };
+    let paint = if k.whim[3] < 0.6 { VALVE_RED } else { l.trim };
     b.bar([0.0, 0.0], s.tail[2] + 0.9, z + 0.4, z - 1.2, l.trim);
     b.oct([0.0, 0.0], 0.8, z + 3.2, z + 0.3, l.dark);
     b.turned([0.0, 0.0, z], [0.0, 90.0, 0.0], |b| b.moved([-2.4, 0.0, 0.0], |b| forge(b, [0.0, 2.5, z + 2.5], 0.8, paint, &[".@@@.", "@.%.@", "@%*%@", "@.%.@", ".@@@."])));
@@ -1294,9 +1308,9 @@ pub fn horn_foot(b: &mut Bench, s: &mut Seat, _: &Spec) {
 pub fn eyed_foot(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let z = s.tail[0];
-    b.bar([0.0, 0.0], 4.2, z + 1.2, z - 0.4, l.dark);
+    b.bar([0.0, 0.0], 4.2, z + 1.2, z - 0.4, l.dark).print(F::Back, 0, 0, &["....", ".ed.", ".dc.", "...."]);
     b.bar([0.0, 0.0], 4.6, z + 0.5, z - 0.15, l.trim);
-    b.plate(0.0, 1.5, z + 3.5, &["232", "1.3", "121"], l.trim);
+    b.plate(0.0, 1.5, z + 3.5, &["343", "2.4", "232"], l.trim);
     file(b);
 }
 
@@ -2381,14 +2395,14 @@ pub fn banded_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.bar([0.0, 0.0], 2.7, tail, nose, l.wood);
     let from = s.crown[1];
     b.bar([0.0, 0.0], 3.7, from + 0.1, from - 1.0, l.metal);
-    // as many lengths of bronze as there is room for
+    // as many lengths of brass as there is room for
     let room = from - 1.4 - (nose + 4.4);
     let n = (room / 8.0).floor().max(1.0);
     let step = room / n;
     for i in 0..n as i32 {
         let z = from - 1.4 - i as f32 * step;
         let long = (step * (0.45 + 0.25 * k.whim[0])).max(3.0);
-        b.bar([0.0, 0.0], 3.2, z - 0.6, z - 0.6 - long, BRONZE).band(0, 1, OXIDE).band((long.round() as i32 - 1).max(1), 1, OXIDE);
+        b.bar([0.0, 0.0], 3.2, z - 0.6, z - 0.6 - long, l.trim);
         b.bar([0.0, 0.0], 3.7, z - 0.5 - long, z - 1.6 - long, l.metal);
     }
     file(b);
@@ -2403,14 +2417,14 @@ pub fn steam_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let long = (a - e).max(3.0);
     b.bar([0.0, 0.0], 3.5, a + 0.3, a - 0.9, l.trim);
     b.bar([0.0, 0.0], 3.5, a - long + 0.8, a - long - 0.4, l.trim);
-    b.rod([0.0, 2.9, a - 0.2], [0.0, 2.9, a - long + 0.2], 0.95, false, COPPER);
+    b.rod([0.0, 2.9, a - 0.2], [0.0, 2.9, a - long + 0.2], 0.95, false, l.trim);
     b.cube([0.0, 2.1, a - 0.3], [1.2, 1.8, 1.2], l.trim);
     b.cube([0.0, 2.1, a - long + 0.2], [1.2, 1.8, 1.2], l.trim);
     // the cock
     let q = a - long * (0.4 + 0.25 * k.whim[0]);
     b.cube([0.0, 2.9, q], [1.6, 1.6, 1.8], l.dark);
     b.cube([0.0, 4.2, q], [0.6, 1.4, 0.6], l.trim);
-    b.cube([0.0, 5.0, q], [0.7, 0.7, 2.6], LACQUER.weave(Weave::Plain));
+    b.cube([0.0, 5.0, q], [0.7, 0.7, 2.6], VALVE_RED);
     file(b);
 }
 
@@ -2774,11 +2788,11 @@ pub fn piston_axe(b: &mut Bench, s: &mut Seat, _: &Spec) {
         b.bar([0.0, 0.0], 4.2, z - 5.0, z - 6.0, l.trim);
     });
     b.on(Bone::Prong, |b| {
-        b.cube([0.0, -2.6, z], [1.6, 2.4, 1.6], STEEL);
+        b.cube([0.0, -2.6, z], [1.6, 2.4, 1.6], l.accent);
         forge(b, [0.0, -3.2, z + 4.0], 1.3, l.blade, &[".@@@@@@.", ".@@@@@@.", "@@@@@@@@", "@@@@@@@@", "--------"]);
     });
     b.slides(Bone::Prong, [0.0, -1.6, 0.0]);
-    b.rod([1.2, 2.6, z + 1.4], [1.0, 1.2, z + 6.0], 0.7, false, COPPER);
+    b.rod([1.2, 2.6, z + 1.4], [1.0, 1.2, z + 6.0], 0.7, false, l.trim);
     s.port[1] = 6.0;
     axe_edge(b, z, -8.0, 8.0);
     file(b);
@@ -3046,7 +3060,7 @@ pub fn boiler_head(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let r = 5.0 + k.whim[2] * 0.6;
     b.bar([0.0, 0.0], 3.5, z + 1.6, z - 0.2, l.metal);
     b.bar([0.0, 0.0], r + 0.7, z, z - 1.1, l.trim);
-    b.bar([0.0, 0.0], r, z - 1.0, z - 7.2, l.dark).draw(F::Flanks, |t, _| { let c = l.metal.at(4); for u in (0..t.w).step_by(2) { t.put(u, 1, c); t.put(u, t.h - 2, c) } });
+    b.bar([0.0, 0.0], r, z - 1.0, z - 7.2, l.dark).draw(F::Flanks, |t, _| for u in [0, t.w - 1] { t.lift(u, 1, 2); t.lift(u, t.h - 2, 2) });
     b.bar([0.0, 0.0], r + 0.7, z - 7.1, z - 8.2, l.trim);
     b.bar([0.0, 0.0], 3.2, z - 8.1, z - 9.4, l.dark);
     // four studs round the middle, for conversation
@@ -3055,7 +3069,7 @@ pub fn boiler_head(b: &mut Bench, s: &mut Seat, k: &Spec) {
     }
     b.turned([0.0, 0.0, z - 1.0], [0.0, 0.0, -45.0], |b| {
         b.cube([0.0, r * 0.5 + 0.7, z - 2.2], [0.7, 1.6, 0.7], l.trim);
-        b.cube([0.0, r * 0.5 + 1.7, z - 2.2], [2.4, 0.6, 0.6], LACQUER);
+        b.cube([0.0, r * 0.5 + 1.7, z - 2.2], [2.4, 0.6, 0.6], VALVE_RED);
     });
     mace_done(b, s, z, z - 9.4, r * 0.7 + 1.0);
     file(b);
@@ -3462,15 +3476,15 @@ pub fn piston_hammer(b: &mut Bench, s: &mut Seat, k: &Spec) {
     });
     b.on(Bone::Prong, |b| {
         b.turned([0.0, 0.0, z], [90.0, 0.0, 0.0], |b| {
-            b.bar([0.0, 0.0], 2.8, z + 5.6, z + 1.0, STEEL);
+            b.bar([0.0, 0.0], 2.8, z + 5.6, z + 1.0, l.accent);
             b.bar([0.0, 0.0], 5.4, z + 8.2, z + 5.0, l.metal);
             b.bar([0.0, 0.0], 5.8, z + 8.9, z + 7.9, l.dark);
         });
     });
     b.slides(Bone::Prong, [0.0, -2.0, 0.0]);
     // from the haft to the cylinder
-    b.rod([1.9, 5.6, z + 1.8], [1.9, 5.2, z + 5.6], 0.9, false, COPPER);
-    b.rod([1.9, 5.4, z + 5.4], [1.5, 1.2, z + 7.4], 0.9, false, COPPER);
+    b.rod([1.9, 5.6, z + 1.8], [1.9, 5.2, z + 5.6], 0.9, false, l.trim);
+    b.rod([1.9, 5.4, z + 5.4], [1.5, 1.2, z + 7.4], 0.9, false, l.trim);
     b.cube([1.6, 1.2, z + 7.6], [1.6, 1.6, 1.8], l.trim);
     if k.whim[2] < 0.6 {
         gauge(b, [0.0, 0.8, z + 5.0], l.trim);
@@ -3486,7 +3500,7 @@ pub fn boiler_maul(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let h = 6.0 + k.whim[2] * 1.4;
     b.cube([0.0, 0.0, z], [3.9, 3.6, 7.4], l.metal);
     b.turned([0.0, 0.0, z], [90.0, 0.0, 0.0], |b| {
-        b.bar([0.0, 0.0], 5.4, z + h, z - h, l.dark).draw(F::Flanks, |t, _| { let c = l.metal.at(5); for u in (1..t.w).step_by(3) { t.put(u, 0, c); t.put(u, t.h - 1, c) } });
+        b.bar([0.0, 0.0], 5.4, z + h, z - h, l.dark).draw(F::Flanks, |t, _| for u in (1..t.w - 1).step_by(4) { t.lift(u, 1, 2); t.lift(u, t.h - 2, 2) });
         for q in [h + 0.2, -h + 1.0, 0.6] {
             b.bar([0.0, 0.0], 6.1, z + q, z + q - 1.2, l.trim);
         }
@@ -4800,19 +4814,18 @@ fn prod_trigger(b: &mut Bench, trigger: Mat, guard: Mat) {
 pub fn prod_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (tail, nose) = prodded(b, s, k);
-    // one piece of wood all the way, and everything else round it
+    // one piece of oak all the way, and everything else round it
     b.bar([0.0, 0.0], 2.8, tail, nose - 0.4, l.wood);
-    b.bar([0.0, 0.0], 4.3, 10.6, 9.5, l.metal);
-    b.bar([0.0, 0.0], 4.3, -0.4, -1.5, l.metal);
-    // the hold for the other hand
-    let hide = LEATHER.toned(0.8, 0.85);
-    b.bar([0.0, 0.0], 3.5, -1.4, -2.6, hide);
-    b.bar([0.0, 0.0], 3.2, -2.5, -7.1, CORD);
-    b.bar([0.0, 0.0], 3.5, -7.0, -8.1, hide);
-    // and what is left of the shaft
-    b.bar([0.0, 0.0], 3.9, -8.0, -9.2, l.metal);
-    b.bar([0.0, 0.0], 3.3, -9.1, -14.1, BRONZE).band(0, 1, OXIDE).band(4, 1, OXIDE);
-    b.bar([0.0, 0.0], 3.9, -14.0, -15.1, l.metal);
+    b.bar([0.0, 0.0], 4.3, 10.6, 9.5, l.dark);
+    b.bar([0.0, 0.0], 4.3, -0.4, -1.5, l.dark);
+    // the hold for the other hand, bound like the first
+    b.bar([0.0, 0.0], 3.7, -1.4, -2.5, l.trim);
+    b.bar([0.0, 0.0], 3.4, -2.4, -7.2, strapping(b)).draw(F::Round, |t, _| turns(t));
+    b.bar([0.0, 0.0], 3.7, -7.1, -8.1, l.trim);
+    // and the shaft goes on in a brass tube between two bands of iron
+    b.bar([0.0, 0.0], 3.9, -8.0, -9.2, l.dark);
+    b.bar([0.0, 0.0], 3.3, -9.1, -14.1, l.trim);
+    b.bar([0.0, 0.0], 3.9, -14.0, -15.1, l.dark);
     prod_trigger(b, l.trim, l.dark);
     file(b);
 }
@@ -4822,21 +4835,20 @@ pub fn boiler_tube_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (tail, nose) = prodded(b, s, k);
     b.oct([0.0, 0.0], 1.7, tail, nose - 0.4, l.metal);
-    let hide = LEATHER.toned(0.8, 0.85);
-    b.bar([0.0, 0.0], 3.3, -1.8, -7.8, hide);
+    b.bar([0.0, 0.0], 3.3, -1.8, -7.8, strapping(b)).draw(F::Round, |t, _| turns(t));
     for z in [10.7, -0.4, -7.7] {
         b.oct([0.0, 0.0], 2.4, z, z - 1.4, l.trim);
         b.oct([0.0, 0.0], 2.1, z - 1.35, z - 1.9, l.dark);
     }
     // the thinner one runs along the top from the second collar to the head
-    b.rod([0.0, 3.0, -8.4], [0.0, 3.0, nose + 1.4], 1.1, true, COPPER);
+    b.rod([0.0, 3.0, -8.4], [0.0, 3.0, nose + 1.4], 1.1, true, l.trim);
     b.cube([0.0, 2.4, -8.5], [1.5, 2.0, 1.5], l.trim);
     b.cube([0.0, 2.4, nose + 1.4], [1.4, 2.0, 1.4], l.trim);
     let q = (-8.4 + nose + 1.4) * 0.5 + (k.whim[0] - 0.5) * 2.0;
     b.cube([0.0, 3.0, q], [1.8, 1.8, 1.8], l.dark);
     b.turned([0.0, 3.0, q], [0.0, 0.0, -50.0], |b| {
         b.cube([0.0, 4.3, q], [0.6, 1.4, 0.6], l.trim);
-        b.cube([0.0, 5.1, q], [2.4, 0.6, 2.4], LACQUER.weave(Weave::Plain));
+        b.cube([0.0, 5.1, q], [2.4, 0.6, 2.4], VALVE_RED);
     });
     prod_trigger(b, l.trim, l.dark);
     file(b);
@@ -5033,28 +5045,41 @@ pub fn caged_cell(b: &mut Bench, s: &mut Seat, _: &Spec) {
     for q in [z + 4.8, z - 3.7] {
         b.bar([0.0, y], 6.6, q, q - 1.1, l.trim).print(F::Ends, 1, 1, &["g...g", ".....", ".....", ".....", "g...g"]);
     }
-    b.bar([0.0, y], 5.8, z + 3.8, z - 3.8, l.dark).vents(F::Flanks, 3, 1, 1, 4, 2, 2, true).print(F::Flanks, 1, 0, &["d....d", "......", "......", "......", "......", "c....c"]);
+    // a window in every wall of it, with a frame of brass and two bars
+    b.bar([0.0, y], 5.8, z + 3.8, z - 3.8, l.dark).print(F::Flanks, 0, 0, &["........", ".eeffee.", "._h_h_d.", "._g_g_c.", ".bbccbb.", "........"]);
     dark_inside(b, y, 5.6, z + 3.7, z - 3.7);
     b.on(Bone::Mag, |b| {
-        b.bar([0.0, y], 4.4, z + 1.6, z - 2.8, l.glow.weave(Weave::Vein));
-        b.bar([0.0, y], 4.7, z + 2.6, z + 1.5, l.trim);
-        b.bar([0.0, y], 4.7, z - 2.7, z - 3.6, l.trim);
+        b.bar([0.0, y], 4.4, z + 2.4, z - 2.4, l.glow);
+        b.bar([0.0, y], 4.7, z + 3.4, z + 2.3, l.trim);
+        b.bar([0.0, y], 4.7, z - 2.3, z - 3.4, l.trim);
         // it hangs by a neck from the plate that closes the box, and comes out with it
         b.cube([0.0, y - 3.5, z - 0.4], [1.3, 1.6, 4.2], l.dark);
-        b.cube([0.0, y - 4.4, z - 0.4], [3.0, 1.0, 5.0], l.dark);
-        b.plate(0.0, y - 4.8, z + 1.1, &["2.2", "212"], l.trim);
+        b.cube([0.0, y - 4.4, z - 0.4], [3.0, 1.0, 5.0], l.trim);
+        b.plate(0.0, y - 4.8, z + 1.1, &["2.2", "212"], l.dark);
         b.at.mag = Some(b.spot([0.0, y - 5.6, z - 0.4]));
     });
     b.slides(Bone::Mag, [0.0, -9.0, 0.0]);
-    gauge(b, [0.0, y + 4.0, z + 2.0], l.trim);
-    // a switch, with a red knob on it
+    warning(b, [0.0, y + 4.0, z + 0.2]);
+    // a switch, with a brass knob on it
     b.turned([0.0, y, z], [0.0, 0.0, -45.0], |b| {
-        b.cube([0.9, y + 3.1, z + 2.3], [2.6, 0.7, 2.0], l.metal);
-        b.rod([0.9, y + 3.2, z + 2.7], [0.5, y + 4.8, z + 1.8], 0.6, false, l.trim);
-        b.cube([0.4, y + 4.9, z + 1.7], [1.2, 1.1, 1.2], LACQUER);
+        b.cube([0.9, y + 3.1, z + 2.3], [2.6, 0.7, 2.0], l.dark);
+        b.rod([0.9, y + 3.2, z + 2.7], [0.5, y + 4.8, z + 1.8], 0.6, false, l.dark);
+        b.cube([0.4, y + 4.9, z + 1.7], [1.2, 1.1, 1.2], l.trim);
     });
     b.at.lamp = Some(([0.0, y, z].into(), 0.6));
     file(b);
+}
+/// A little plate of cream enamel in a brass rim, tilted toward whoever holds it: lightning, in black. It is the only
+/// thing anybody was ever told about how it works.
+fn warning(b: &mut Bench, at: P3) {
+    let l = b.look;
+    let [x, y, z] = at;
+    b.cube([x, y + 0.5, z], [1.3, 1.8, 2.6], l.dark);
+    b.turned([x, y + 1.5, z], [16.0, 0.0, -20.0], |b| {
+        b.cube([x, y + 1.7, z], [4.2, 1.0, 7.2], l.trim);
+        // (the squares of a top run from the back to the front, and its rows from left to right)
+        b.cube([x, y + 2.1, z], [3.0, 0.6, 6.0], COACH_CREAM.grain(0.0)).print(F::Top, 0, 0, &["g..g..", ".g.gg.", "..gg.g"]);
+    });
 }
 
 /// So that one does not look through a cage and out at the other side of it: two sheets of darkness, crossed.
@@ -5238,16 +5263,22 @@ pub fn car_battery(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn coil_head(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let z = s.nose + 0.4;
-    b.bar([0.0, 0.0], 4.6, z, z - 0.9, PORCELAIN);
-    b.on(Bone::Coil, |b| for i in 0..4 {
-        b.bar([0.0, 0.0], if i % 2 == 0 { 4.3 } else { 3.7 }, z - 0.85 - i as f32 * 0.95, z - 1.85 - i as f32 * 0.95, if i % 2 == 0 { COIL } else { COIL.toned(0.7, 1.0) });
-    });
-    b.bar([0.0, 0.0], 4.6, z - 4.6, z - 5.5, PORCELAIN);
-    b.bar([0.0, 0.0], 5.2, z - 5.4, z - 9.0, l.dark);
-    b.bar([0.0, 0.0], 5.7, z - 5.9, z - 6.9, l.trim);
+    b.bar([0.0, 0.0], 4.8, z, z - 0.9, l.dark);
+    wound(b, 4.3, z - 0.85, 4);
+    b.bar([0.0, 0.0], 4.8, z - 4.6, z - 5.5, l.dark);
+    b.bar([0.0, 0.0], 5.2, z - 5.4, z - 9.0, l.trim);
+    b.bar([0.0, 0.0], 5.7, z - 6.4, z - 7.4, l.dark);
     s.nose = z - 9.0;
     s.bore = 5.2;
     file(b);
+}
+/// So many turns of wire, one square each: a light one, and one that lies deeper and is darker.
+fn wound(b: &mut Bench, side: f32, z: f32, n: i32) {
+    let wire = b.look.trim.turned(3.0).toned(0.96, 1.2);
+    b.on(Bone::Coil, |b| for i in 0..n {
+        let q = z - i as f32 * 0.95;
+        b.bar([0.0, 0.0], if i % 2 == 0 { side } else { side - 0.6 }, q, q - 1.0, if i % 2 == 0 { wire } else { wire.toned(0.7, 1.0) });
+    });
 }
 
 /// Shaped like a bell, or a mouth.
@@ -5709,12 +5740,18 @@ fn sparks(b: &mut Bench, s: &mut Seat, pairs: &[(f32, f32)]) {
 
 /// Two forks of copper on porcelain, one above the other. The thin tips are where it jumps.
 pub fn forked_prongs(b: &mut Bench, s: &mut Seat, _: &Spec) {
+    let l = b.look;
     let z = s.nose + 0.2;
     let y = s.bore * 0.385;
-    let foot = |b: &mut Bench| stub(b, y, z, s.bore * 0.4);
+    let side = s.bore * 0.4;
+    let foot = |b: &mut Bench| {
+        b.bar([0.0, y], side, z, z - 1.1, l.dark);
+        b.bar([0.0, y], side * 0.7, z - 1.05, z - 1.55, l.dark.toned(0.8, 1.0));
+        b.bar([0.0, y], side, z - 1.5, z - 2.3, l.dark);
+    };
     foot(b);
     b.turned([0.0, 0.0, z], [0.0, 0.0, 180.0], foot);
-    let (c, tip) = (COPPER, COPPER.toned(1.2, 1.0));
+    let (c, tip) = (l.trim, l.trim.toned(1.2, 1.0));
     jaws(b, z - 2.3, y, |b| {
         b.cube([0.0, y + 0.1, z - 3.0], [1.3, 1.3, 1.6], c);
         b.cube([0.0, y + 0.6, z - 4.2], [1.15, 3.6, 1.0], c);
@@ -5900,7 +5937,7 @@ pub fn knuckle_strap(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let [a, z, _] = s.crown;
     // it is made fast to the trigger guard, or to the haft where there is none
     let front = if k.maker == Maker::Hob { [z + 1.0, -2.2] } else { [z + 3.6, -5.0] };
-    strap(b, &[front, [z + 5.2, -5.8], [a - 1.2, -5.2], [a + 0.4, -2.6]], 1.8, 0.55, LEATHER);
+    strap(b, &[front, [z + 5.2, -5.8], [a - 1.2, -5.2], [a + 0.4, -2.6]], 1.8, 0.55, strapping(b));
     b.cube([0.0, -5.85, z + 5.6], [2.2, 0.8, 1.1], l.trim);
     file(b);
 }
@@ -5926,9 +5963,10 @@ pub fn funnel_guard(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// Two covered wires from the hold to the coil, one above and one below.
 pub fn clipped_wires(b: &mut Bench, s: &mut Seat, _: &Spec) {
+    let l = b.look;
     let z = s.port[2];
     let (end, mid) = (s.face - 0.2, (z + s.face) * 0.5);
-    for (r, m) in [(0.0, LACQUER.weave(Weave::Plain).toned(0.8, 0.9)), (180.0, TAPE)] {
+    for (r, m) in [(0.0, l.wrap.weave(Weave::Plain).toned(1.2, 1.2)), (180.0, l.dark)] {
         b.turned([0.0; 3], [0.0, 0.0, r], |b| {
             b.rod([0.0, 2.6, z + 0.6], [0.0, 3.3, mid + 1.4], 0.45, false, m);
             b.rod([0.0, 3.3, mid + 1.6], [0.0, 3.4, mid - 1.0], 0.45, false, m);
