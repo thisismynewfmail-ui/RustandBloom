@@ -577,8 +577,9 @@ pub fn surgeons_handle(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     hilted(b, s, k, 1.0, 1.7);
     let z = s.tail[0] + 1.4;
-    b.cube([0.0, 0.0, z * 0.5], [0.8, 1.7, z], l.blade);
-    b.cube([0.0, 0.0, 2.6], [1.1, 1.9, 3.0], l.metal.weave(Weave::Ribs));
+    // a flat handle in the colour of whoever owns it, ribs where the finger lies, and a line let in down the middle
+    b.cube([0.0, 0.0, z * 0.5], [0.8, 1.7, z], l.metal);
+    b.cube([0.0, 0.0, 2.6], [1.1, 1.9, 3.0], l.dark.weave(Weave::Ribs));
     b.cube([0.0, 0.0, z - 0.8], [1.0, 2.0, 1.4], l.trim);
     file(b);
 }
@@ -1501,10 +1502,11 @@ pub fn saw_back(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let n = squares(k.long + 1.6);
     let z = s.nose;
-    let end = blade(b, z, n, 0.7, l.blade, Ground::Groove, |u| {
-        let left = n - u;
-        (if left <= 1 { 0 } else { -2 + (left <= 3) as i32 }, if left <= 3 { 1 } else { 2 })
-    });
+    // a pale back, a groove under it, the flat, and a ground edge that runs up to the point
+    let long = |c: &str, short: i32| c.repeat((n - short).max(1) as usize);
+    let rows = [format!("{}...", long("W", 3)), format!("{}UVV5", long("T", 4)), format!("{}55.", long("U", 3)), format!("{}...", long("5", 3))];
+    forge(b, [0.0, 2.0, z], 0.7, l.blade, &[&rows[0], &rows[1], &rows[2], &rows[3]]);
+    let end = z - n as f32;
     let teeth: String = (0..(n - 5).max(1)).map(|i| if i % 2 == 0 { '3' } else { '.' }).collect();
     b.plate(0.0, 3.0, z - 1.0, &[&teeth], l.blade);
     let_in(b, s, k, end, 0.0);
@@ -1517,7 +1519,8 @@ pub fn bayonet_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let n = (k.long + 6.0).round().max(8.0) as usize;
     let z = s.nose;
     // two squares high, the upper row the paler one, and two squares longer than the lower: as they are in the pictures
-    let (upper, lower) = ("*".repeat(n), format!("{}..", "~".repeat(n - 2)));
+    let tone = |u: usize, mid: u8, m: usize| char::from(mid - (4 * u.abs_diff(m * 11 / 20) / m) as u8);
+    let (upper, lower): (String, String) = ((0..n).map(|u| tone(u, b'X', n)).collect(), (0..n - 2).map(|u| tone(u, b'U', n)).chain("..".chars()).collect());
     forge(b, [0.0, 1.0, z], 0.8, l.blade, &[&upper, &lower]);
     b.cube([0.0, 1.4, z - 0.9], [1.5, 3.4, 1.4], l.metal);
     b.turned([0.0, 4.0, z - 0.9], [0.0, 90.0, 0.0], |b| forge(b, [0.0, 6.0, z + 1.1], 1.0, l.metal, &[".@@.", "@..@", "@..@", ".@@."]));
@@ -1793,7 +1796,7 @@ pub fn folding_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn surgical_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.nose;
-    let rows: &[&str] = if k.whim[0] < 0.5 { &["@@@...", "@@@@@.", ".-----"] } else { &["@@@@@-", "@@@---", ".--..."] };
+    let rows: &[&str] = if k.whim[0] < 0.5 { &["TUUT..", "UVVVX.", ".XXXXX"] } else { &["TUUUVX", "UVVXX.", "XXX..."] };
     forge(b, [0.0, 1.4, z], 0.35, l.blade, rows);
     b.cube([0.0, 0.0, z + 0.3], [0.9, 1.3, 1.4], l.dark);
     bare_blade(b, s, z - 6.0, 0.0);
@@ -2908,8 +2911,8 @@ pub fn trench_spade(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let z = s.nose + 1.0;
     b.oct([0.0, 0.0], 2.2, z + 1.0, z - 1.0, l.dark);
     b.bar([0.0, 0.0], 2.2, z - 0.9, z - 3.0, l.trim);
-    forge(b, [0.0, 4.5, z - 2.4], 0.7, l.metal, &["@@@@@@@@@.", "@@@@@@@@@@..", "@e@@@@@@@@@.", "%%%@@@@@@@@@", "%%%%%%@@@@@@", "%%%@@@@@@@@@", "@e@@@@@@@@@.", "@@@@@@@@@@..", "@@@@@@@@@."]);
-    b.plate(0.0, -4.5, z - 2.4, &["344555443"], l.blade);
+    forge(b, [0.0, 4.5, z - 2.4], 0.7, l.metal, &["IJJJJJJII.", "IJKKKKKKJI..", "IeKKLLLKKJI.", "HIJKKKKKKKJI", "KLLLLLLLKKJI", "GGGHHHHHIJJI", "HeHIIIIIIIH.", "HHIIIIIIHH..", "GHHHHHHGG."]);
+    b.plate(0.0, -4.5, z - 2.4, &["345555443"], l.blade);
     b.plate(0.0, 5.5, z - 2.4, &["233444332"], l.blade);
     b.cube([0.0, 0.0, z - 5.0], [1.3, 1.4, 4.6], l.dark);
     s.port = [0.0, 5.0, z - 6.0];

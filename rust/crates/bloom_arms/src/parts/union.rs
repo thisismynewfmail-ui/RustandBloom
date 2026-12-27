@@ -449,8 +449,8 @@ pub fn service_pistol(b: &mut Bench, s: &mut Seat, k: &Spec) {
     chamber(b);
     b.on(Bone::Bolt, |b| {
         let c = b.cube([0.0, 0.25, 4.5], [2.7, 2.9, 9.0], l.metal);
-        // grooves to pull it back by, upright or aslant
-        let c = if k.whim[0] < 0.5 { c.print(F::Sides, 1, 0, &["0.0.0", "0.0.0", "0.0.0"]) } else { c.print(F::Sides, 1, 0, &["0.0.0.", ".0.0.0", "..0.0."]) };
+        // grooves to pull it back by, three narrow ones or two broad
+        let c = if k.whim[0] < 0.5 { c.print(F::Sides, 1, 0, &["0.0.0", "0.0.0", "0.0.0"]) } else { c.print(F::Sides, 1, 0, &["00.00", "00.00", "00.00"]) };
         c.print(F::R, 6, 0, &["#dc"]).print(F::Top, 6, 0, &["...", "#dc", "#dc"]).print(F::Back, 0, 1, &[".#.", "hhh"]);
         b.at.bolt = Some([0.0, 1.0, 7.4].into());
     });
@@ -2101,9 +2101,10 @@ pub fn pair_of_pipes(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let end = s.nose - n;
         b.on(tipped(k), |b| {
             for x in [1.75, -1.75] { b.bar([x, 0.0], 2.45, s.nose - (x + 1.75) * 0.02, end - (x + 1.75) * 0.02, l.trim).draw(F::Front, |t, _| t.rect(0, 0, t.w, t.h, crate::paint::VOID)); }
-            b.cube([0.0, 0.0, s.nose - 0.9], [5.4, 3.0, 1.5], l.metal);
+            // (each strap goes right round both of them)
+            b.cube([0.0, 0.0, s.nose - 0.9], [7.2, 3.75, 1.5], l.metal);
             b.cube([0.0, 0.3, (s.nose + end) * 0.5], [1.0, 1.7, n - 1.0], l.dark);
-            b.cube([0.0, 0.0, end + 1.1], [5.2, 2.7, 1.1], l.metal);
+            b.cube([0.0, 0.0, end + 1.2], [7.1, 3.65, 1.1], l.metal);
             dropped_wood(b, s, k, 2.6, end);
         });
         if k.action == Action::Break { brass(b, 1.75, s.nose, 1.9); }
