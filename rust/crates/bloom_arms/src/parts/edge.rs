@@ -761,15 +761,16 @@ pub fn nailed_velvet(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// Ribbed rubber, with a swell under each finger.
 pub fn ribbed_rubber(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let [a, z, h] = s.crown;
-    sleeve(b, s, k, a - 0.05, z + 0.05, 0.6, RUBBER);
+    let m = Mat { fleck: (0, 0.0), ..b.look.dark }.weave(Weave::Ribs).sheen(0.2).fall(0.3).grain(0.3);
+    sleeve(b, s, k, a - 0.05, z + 0.05, 0.6, m);
     if flat(k.class) {
         let n = ((a - z) / 2.2) as i32;
         for i in 0..n {
-            b.cube([0.0, -h - 0.5, z + 1.2 + i as f32 * 2.2], [s.wide + 0.2, 0.6, 1.2], RUBBER.toned(1.2, 1.0));
+            b.cube([0.0, -h - 0.5, z + 1.2 + i as f32 * 2.2], [s.wide + 0.2, 0.6, 1.2], m.toned(1.25, 1.0).weave(Weave::Plain));
         }
     } else {
-        sleeve(b, s, k, a, a - 1.0, 1.1, RUBBER.weave(Weave::Plain));
-        sleeve(b, s, k, z + 1.0, z, 1.1, RUBBER.weave(Weave::Plain));
+        sleeve(b, s, k, a, a - 1.0, 1.1, m.weave(Weave::Plain));
+        sleeve(b, s, k, z + 1.0, z, 1.1, m.weave(Weave::Plain));
     }
     file(b);
 }
@@ -5462,7 +5463,7 @@ pub fn slim_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn umbrella_crook(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     batoned(b, s, 2.4);
-    let m = if k.whim[0] < 0.5 { REDWOOD.weave(Weave::Glass) } else { l.wood };
+    let m = if k.whim[0] < 0.5 { l.wrap.weave(Weave::Plain) } else { l.wood };
     b.bar([0.0, 0.0], 2.3, 9.4, -4.4, l.dark);
     b.bar([0.0, 0.0], 2.9, -0.4, -1.4, l.accent);
     b.bar([0.0, 0.0], 2.7, 9.8, 8.8, l.accent);
@@ -5535,7 +5536,7 @@ pub fn paired_cells(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [z, y] = s.well;
     let up = s.tail[2] * 0.707 + 0.6;
-    let sleeve = [TAG, l.accent, SLATE][(k.whim[0] * 2.99) as usize].weave(Weave::Plain);
+    let sleeve = [l.accent, l.trim, l.wood][(k.whim[0] * 2.99) as usize].weave(Weave::Plain);
     b.cube([0.0, y + up, z - 0.2], [3.0, 1.0, 5.6], l.dark);
     b.on(Bone::Mag, |b| {
         for x in [0.95, -0.95] {
@@ -5591,7 +5592,7 @@ pub fn drawn_shaft(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn furled_umbrella(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (z, end) = (s.nose + 0.4, s.nose - k.long * 0.70);
-    let cloth = [PLASTIC, LACQUER.toned(0.5, 0.8), VERDIGRIS.toned(0.5, 0.9), SLATE.toned(0.5, 1.0)][(k.whim[1] * 3.99) as usize].weave(Weave::Grain);
+    let cloth = Mat { fleck: (0, 0.0), ..[l.wood, l.metal, l.metal, l.accent.sheen(0.2)][(k.whim[1] * 3.4) as usize] }.weave(Weave::Plain).grain(0.3).clump(3.0).belly(0.4);
     let n = z - end;
     b.bar([0.0, 0.0], 1.6, z, end - 2.6, l.blade);
     let mut q = z - 1.0;
