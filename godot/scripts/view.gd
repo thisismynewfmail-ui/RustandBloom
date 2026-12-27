@@ -199,8 +199,14 @@ func _beasts(w: BloomWorld, cam: Camera3D) -> void:
 		await get_tree().process_frame
 		if i > 60 and w.herd_size().y == 0 and left == 0:
 			break
+	# and what it costs to draw them, once everything is there
+	w.herd_cost()
+	for i in 60:
+		w.frame(1.0 / 60.0, cam.position)
+		await get_tree().process_frame
 	RenderingServer.render_loop_enabled = true
-	print("%s drawn, still wet %s" % [w.herd_size().x, w.herd_size().y])
+	var ms: Vector2 = w.herd_cost()
+	print("%s drawn, still wet %s; a frame of them takes %.2f ms, %.2f at worst" % [w.herd_size().x, w.herd_size().y, ms.x, ms.y])
 
 
 ## `herd=<name>`: the most of a kind that stand together, seen from a little way off and above (`off`, `lift`).
