@@ -576,11 +576,12 @@ pub fn drain_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
             q.dabs(c, seat, Stuff::Metal, t.trim);
         }
         Seat::Torso => {
+            // (which round of the town it was given; it has that on either side of it)
+            let round = format!("{}{}", ["B", "C", "E", "F", "H", "L"][(q.l.seed % 6) as usize], number(q.l.seed, 2));
             plot(c, q, PIPE, 0.5, &|o| {
                 let mut i = patched(q, o, PIPE.rows, orange.seam((o.y - 9.9).abs() + 0.3));
-                // which round of the town it was given, on either side of it
                 let (l, r) = ((27 - o.py, o.gx - 13), (o.py - 16, 75 - o.gx));
-                if shell::written("B14", l.0, l.1) || shell::written("B14", r.0, r.1) { i = Ink::new(Rgb::hex(0xE8E2D0), Stuff::Enamel) }
+                if shell::written(&round, l.0, l.1) || shell::written(&round, r.0, r.1) { i = Ink::new(Rgb::hex(0xE8E2D0), Stuff::Enamel) }
                 // two white bands, so that it may be seen by whoever is still looking
                 if (3.4..4.6).contains(&o.y) || (15.6..16.8).contains(&o.y) { i = Ink::new(Rgb::hex(0xD8D6CC), Stuff::Enamel) }
                 Some(slimed(o.gx, 88, o.py, -0.02, i))
