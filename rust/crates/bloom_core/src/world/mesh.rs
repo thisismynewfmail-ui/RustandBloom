@@ -59,7 +59,7 @@ pub struct SectionMesh {
     pub solid: Mesh,
     pub cut: Mesh,
     pub blend: Mesh,
-    /// Grass, flowers and whatever goes in a pocket: too fine to cast shadows or to be seen from afar.
+    /// Grass and flowers, cups, and furniture under a roof: they cast no shadows and are not seen from afar.
     pub plant: Mesh,
 }
 impl SectionMesh {
@@ -635,9 +635,11 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
             }
             best
         };
-        // a cup casts no shadow worth having, and nobody sees it from the next street
+        // a cup casts no shadow worth having, nor does anything with a roof over it, and nobody sees
+        // either from the next street
         let d = pr.def();
-        put_model(&mut out, &quads, at, Quat::from_rotation_y(pr.yaw), d.carry || d.size.iter().all(|v| *v < 27.0), light);
+        let roofed = light(at + Vec3::Y * 0.3)[3] < 14.5;
+        put_model(&mut out, &quads, at, Quat::from_rotation_y(pr.yaw), roofed || d.carry || d.size.iter().all(|v| *v < 27.0), light);
     }
     Some(out)
 }
