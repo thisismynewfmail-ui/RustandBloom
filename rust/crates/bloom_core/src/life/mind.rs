@@ -324,7 +324,7 @@ pub fn weigh(p: &Person, ph: &Pheno, c: &Clock, m: &Moment, t: &Thought) -> Vec<
             Goal::Trade if p.role == Role::Trader => (0.72 + 0.15 * q.novelty - ill - m.dark as u8 as f32 * 0.6, "prices are better elsewhere"),
             Goal::Explore if p.role == Role::Explorer => (0.70 + 0.22 * q.novelty - ill * 1.5 - foul * 0.6 - m.dark as u8 as f32 * 0.9, "the edge of the map"),
             Goal::Guard | Goal::Build | Goal::Forage | Goal::Trade | Goal::Explore => continue,
-            Goal::Rest => (pang(n.comfort) * 0.7 + (0.4 - p.body.wind).max(0.0) + ill * 0.6 + if age > 62.0 { 0.12 } else { 0.0 }, "tired feet"),
+            Goal::Rest => (pang(n.comfort) * 0.7 + (0.4 - p.body.wind).max(0.0) + ill * 0.6 + if age > 62.0 { 0.12 } else { 0.0 }, if cell.is_some() { "there is sand in the joints" } else { "tired feet" }),
             Goal::Chat => (some(pang(n.company) * 0.75 + 0.10 * q.extra + if m.friend { 0.12 } else { 0.0 } + f.surprise * 0.3 + f.fear * 0.15), if n.company < 0.2 { "has not spoken to a soul all day" } else { "wants to talk" }),
             Goal::Drinkup if minor => continue,
             Goal::Drinkup => (some(evening * (0.40 + 0.16 * q.extra + 0.52 * m.eve + 0.15 * m.feast + pang(n.fun) * 0.5 + pang(n.company) * 0.3 + f.sadness * 0.15)) - poor * 0.5 - foul * 0.12 - if shift { 0.6 } else { 0.0 }, if m.eve > 0.4 { "there is nothing to get up for" } else { "the lamps are lit at the tavern" }),

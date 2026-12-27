@@ -137,6 +137,8 @@ pub struct Society {
     pub trail: Vec<f32>,
     pub known: FxHashSet<(i32, i32)>,
     pub rng: Rng,
+    /// the dice of those who were made (`other_dice`)
+    pub(super) oil: Rng,
     /// game minutes to a real second
     pub pace: f32,
     pub aging: bool,
@@ -361,7 +363,9 @@ impl Society {
         s.already_out();
         for i in 2..s.people.len() as Id {
             if s.people[i as usize].alive() && !s.march(i) {
+                s.other_dice(i);
                 s.first(i);
+                s.other_dice(i);
             }
         }
         // the boards have been filling up since before you came
@@ -417,6 +421,7 @@ impl Society {
             trail: vec![0.0; (MAP * MAP) as usize],
             known: Default::default(),
             rng: Rng::new(hash(seed, &[0x50C])),
+            oil: Rng::new(hash(seed, &[0x50C, 0xD401D])),
             pace: 0.6,
             aging: true,
             oldest: 0.0,
@@ -683,10 +688,12 @@ impl Society {
                 continue;
             }
             if self.errands[id as usize].as_ref().is_some_and(|e| ticks(e.until) <= ticks(t) + 1) {
+                self.other_dice(id);
                 self.finish(id);
                 if self.people[id as usize].alive() {
                     self.next(id);
                 }
+                self.other_dice(id);
                 n += 1;
             }
         }
@@ -2269,7 +2276,9 @@ impl Society {
     fn overnight(&mut self, id: Id, year: f32) {
         let i = id as usize;
         if self.people[i].made() {
+            self.other_dice(id);
             self.night_of(id);
+            self.other_dice(id);
             return;
         }
         let now = self.clock.t;

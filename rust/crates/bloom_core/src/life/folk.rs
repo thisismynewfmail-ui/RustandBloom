@@ -240,7 +240,7 @@ pub fn work_clothes(p: &Person, of: u8, cold: f32, r: &mut Rng) -> Vec<wardrobe:
 /// Give someone clothes fit for their purse, their work and the weather.
 pub fn clothe(p: &mut Person, of: u8, clock: &Clock, cold: f32, r: &mut Rng) {
     if p.made() {
-        super::made::clothe(p, cold, r);
+        super::made::clothe(p, of, cold, r);
         return;
     }
     let adult = p.adult(clock);

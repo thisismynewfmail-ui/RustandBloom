@@ -1295,7 +1295,7 @@ mod tests {
     fn every_watch_in_its_own() {
         let mut s = world(5);
         let clock = s.clock;
-        let v: Vec<Id> = (2..s.people.len() as Id).filter(|i| s.p(*i).alive() && s.p(*i).adult(&clock) && s.p(*i).role != Role::Stock && s.p(*i).guise.is_none()).collect();
+        let v: Vec<Id> = (2..s.people.len() as Id).filter(|i| s.p(*i).alive() && !s.p(*i).made() && s.p(*i).adult(&clock) && s.p(*i).role != Role::Stock && s.p(*i).guise.is_none()).collect();
         let tag = |g: &Garment| g.def().tags.iter().find_map(|t| t.strip_prefix("watch").and_then(|k| k.parse::<u8>().ok()).map(|_| g.def().tags.iter().filter_map(|t| t.strip_prefix("watch").and_then(|k| k.parse::<u8>().ok())).collect::<Vec<_>>()));
         let mut seen: std::collections::BTreeMap<u8, std::collections::BTreeSet<(&str, &str)>> = Default::default();
         let (mut watch, mut fire, mut old) = (0, 0, 0);
