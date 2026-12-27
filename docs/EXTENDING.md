@@ -83,7 +83,7 @@ building for every people and walks into every room.
 **A room.** A line in `ROOMS` in `civ/arch.rs`: what goes along the walls, in the corners, in the middle, by
 purpose; the notation is on the page about [props](systems/props.md). Name it in a plan. If it has a bench nobody works at yet, see *a trade*.
 
-**A way to dress a wall:** [facades](systems/facades.md).
+**A way to dress a wall, or the sign a trade hangs out:** [facades](systems/facades.md).
 
 **A structure only one people builds:** [own structures](systems/own-structures.md).
 
