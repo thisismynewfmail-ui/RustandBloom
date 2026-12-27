@@ -106,7 +106,9 @@ pub fn woven(m: &Mat, l: &Lit, w: i32, h: i32, seed: u64) -> Vec<i8> {
                 }
             }
         }
-        Weave::Wrap if w > 2 => each(&|u, v| calm(u, v, 0.2) + [-2, 1, 0][(u + v * 2 + from).rem_euclid(3) as usize]),
+        // turn beside turn, three squares to each: its lit side, its body, and the dark where the next one begins. They lean, but
+        // no more than one square on the whole of a face, or it is not cord any more but a chessboard
+        Weave::Wrap if w > 2 => each(&|u, v| calm(u, v, 0.0) + [1, 0, -1][(u + v * 2 / h + from).rem_euclid(3) as usize]),
         Weave::Rope if w > 2 => each(&|u, v| calm(u, v, 0.0) + [1, 0, -2][(u + v + from).rem_euclid(3) as usize]),
         Weave::Rot if room => each(&|u, v| {
             // it starts at the edges and at the foot, and what is eaten is eaten in patches

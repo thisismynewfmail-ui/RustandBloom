@@ -44,9 +44,27 @@ pub struct Spot {
     pub far: f32,
     /// is this where it is ground thin?
     pub thin: bool,
+    /// Magazines and grips stand, and are painted lying down: `u` runs up them. This is `u`, `v`, `w`, `h`, `s` and `t` as
+    /// somebody sees them who looks at the weapon from the side ([`Spot::upright`]).
+    pub stood: Option<[i32; 6]>,
     pub seed: u64,
 }
 impl Spot {
+    /// The same square with its face set upright: what is written on it can be read, and what runs down runs down.
+    pub fn upright(&self) -> Spot {
+        match self.stood {
+            Some([u, v, w, h, s, t]) => Spot { u, v, w, h, s, t, stood: None, ..*self },
+            None => *self,
+        }
+    }
+    /// Is all of a drawing of so many squares by so many on this face, whose square (x, y) this is? Half a rose is a stain.
+    fn whole(&self, x: i32, y: i32, w: i32, h: i32) -> bool {
+        self.u >= x && self.u - x + w <= self.w && self.v >= y && self.v - y + h <= self.h
+    }
+    /// Rows from the top, for whatever is a drawing and not a ring: over the top of a thing they go on to the other side.
+    fn row(&self) -> i32 {
+        if matches!(self.way, Facing::Top | Facing::Under) { self.v } else { -self.t }
+    }
     /// Chance that is the same for all squares of one number.
     pub fn luck(&self, a: i32, b: i32) -> f32 {
         at(a, b, self.seed)
@@ -144,11 +162,13 @@ pub fn nothing(_: &Skin, _: &Spot) -> Ink {
 /// Stripes, `size` wide and `gap` apart; `lean` squares further along for every square up. 0 are rings, 1 is what is
 /// painted on whatever one had better not touch.
 pub fn stripes(k: &Skin, q: &Spot) -> Ink {
+    let q = if k.lean != 0.0 { q.upright() } else { *q };
     let x = (q.s as f32 + k.lean * q.t as f32 + (k.at * 16.0).floor()).rem_euclid(k.size + k.gap);
     one(x < k.size)
 }
 /// A broad stripe with a narrow one of the second colour on either side of it.
 pub fn regimental(k: &Skin, q: &Spot) -> Ink {
+    let q = if k.lean != 0.0 { q.upright() } else { *q };
     let x = (q.s as f32 + k.lean * q.t as f32 + (k.at * 16.0).floor()).rem_euclid(k.size + k.gap);
     if x < 1.0 || (k.size - 1.0..k.size).contains(&x) { TWO } else { one(x < k.size) }
 }
@@ -160,6 +180,7 @@ pub fn chevrons(k: &Skin, q: &Spot) -> Ink {
 }
 /// Stripes that begin at the top or at the foot and come to a point before they get to the other side.
 pub fn tiger(k: &Skin, q: &Spot) -> Ink {
+    let q = q.upright();
     let wide = (k.size + k.gap).max(2.0);
     let n = (q.s as f32 / wide).floor() as i32;
     let (long, from_top) = (0.45 + 0.75 * q.luck(n, 3), (n & 1 == 0) ^ (q.luck(n, 5) < 0.2));
@@ -171,6 +192,7 @@ pub fn tiger(k: &Skin, q: &Spot) -> Ink {
 /// Patches, squared off as if somebody had cut them with a ruler; `size` is how long they are. `gap` is how much of what
 /// was there is left, 0 .. 1.
 pub fn camo(k: &Skin, q: &Spot) -> Ink {
+    let q = q.upright();
     let (a, b) = (k.size.max(2.0) as i32, (k.size * 0.6).max(1.0).round() as i32);
     let row = q.t.div_euclid(b);
     // (every row slips a little, and the rim of a patch is a step)
@@ -181,8 +203,9 @@ pub fn camo(k: &Skin, q: &Spot) -> Ink {
 }
 /// The same, coming apart into single squares where one patch meets the next.
 pub fn digital(k: &Skin, q: &Spot) -> Ink {
+    let q = q.upright();
     let (du, dv) = ((q.luck(q.s.div_euclid(2), q.t + 31) * 3.0) as i32 - 1, (q.luck(q.s + 57, q.t.div_euclid(2)) * 3.0) as i32 - 1);
-    camo(k, &Spot { s: q.s + du, t: q.t + dv, ..*q })
+    camo(k, &Spot { s: q.s + du, t: q.t + dv, ..q })
 }
 /// From `at` of the way on it is the first colour; before that, over `size` squares, it comes in fingers. `lean` -1: from
 /// the back end.
@@ -204,7 +227,8 @@ pub fn halves(k: &Skin, q: &Spot) -> Ink {
 }
 /// Lines along the piece: the first is `size` thick, `at` of the way down each face; a second one runs under it.
 pub fn line(k: &Skin, q: &Spot) -> Ink {
-    if q.h < 3 || matches!(q.way, Facing::End) {
+    // (on something short it would be a cross with whatever stands beside it)
+    if q.h < 3 || q.w < 6 || matches!(q.way, Facing::End) {
         return LEAVE;
     }
     let from = ((q.h as f32 - k.size) * k.at).round() as i32;
@@ -213,6 +237,7 @@ pub fn line(k: &Skin, q: &Spot) -> Ink {
 }
 /// Squares, `size` to a side. `gap` 0: all over; else only over so much of the length, from `at` on.
 pub fn chequers(k: &Skin, q: &Spot) -> Ink {
+    let q = q.upright();
     if k.gap > 0.0 && !(k.at..k.at + k.gap).contains(&q.along) {
         return LEAVE;
     }
@@ -228,6 +253,7 @@ pub fn flames(k: &Skin, q: &Spot) -> Ink {
 }
 /// Paint that has run down from the upper edge of every face, `size` squares at the most.
 pub fn drips(k: &Skin, q: &Spot) -> Ink {
+    let q = q.upright();
     let long = match q.way {
         Facing::Top => q.h,
         Facing::Side | Facing::Upper | Facing::End => 1 + (q.luck(q.s, 17).powi(2) * k.size) as i32,
@@ -237,6 +263,11 @@ pub fn drips(k: &Skin, q: &Spot) -> Ink {
 }
 /// Cracks, and what has been poured into them; the second colour is where they meet. `size` is how far apart they are.
 pub fn cracks(k: &Skin, q: &Spot) -> Ink {
+    let q = q.upright();
+    // (on a small thing one cannot see that it is a crack)
+    if q.w * q.h < 14 {
+        return LEAVE;
+    }
     let n = k.size.max(3.0);
     let (x, y) = (q.s as f32, q.t as f32);
     let (cx, cy) = ((x / n).floor() as i32, (y / n).floor() as i32);
@@ -252,12 +283,14 @@ pub fn cracks(k: &Skin, q: &Spot) -> Ink {
 }
 /// Dots in rows, `size` squares apart, every other row between those of the last.
 pub fn dots(k: &Skin, q: &Spot) -> Ink {
+    let q = q.upright();
     let n = k.size.max(2.0) as i32;
     let row = q.t.div_euclid(2);
     one(q.t & 1 == 0 && (q.s + (row & 1) * (n / 2)).rem_euclid(n) == 0)
 }
 /// Tartan: broad bands both ways, a thin line of the second colour between them, darker where they cross.
 pub fn tartan(k: &Skin, q: &Spot) -> Ink {
+    let q = q.upright();
     let n = (k.size + k.gap).max(4.0) as i32;
     let (x, y) = (q.s.rem_euclid(n), q.t.rem_euclid(n));
     let (a, b) = (x < k.size as i32, y < k.size as i32);
@@ -293,6 +326,7 @@ pub fn serpent(k: &Skin, q: &Spot) -> Ink {
 }
 /// Rime: down from every upper edge, uneven, pale at its rim.
 pub fn frost(k: &Skin, q: &Spot) -> Ink {
+    let q = q.upright();
     let deep = match q.way { Facing::Top => 99, Facing::Under | Facing::Lower => 0, _ => 1 + (q.luck(q.s.div_euclid(2), 23) * k.size) as i32 };
     if q.v < deep - 1 { Ink(1, 1) } else { one(q.v < deep) }
 }
@@ -313,14 +347,17 @@ fn wide(rows: &[&str]) -> i32 {
 }
 /// A drawing in letters, over and over like wallpaper: `1` and `2` the two materials, `3` and `4` the same a step lighter,
 /// `+` and `-` what is there a step lighter and darker, a full stop leaves it. `gap` squares are left between one
-/// and the next, and every row of them begins `lean` squares further on.
+/// and the next, and every row of them begins `lean` squares further on. With a gap between them there are only whole ones.
 pub fn motif(k: &Skin, q: &Spot) -> Ink {
+    let q = q.upright();
     let (w, h) = (wide(k.rows) + k.gap as i32, (k.rows.len() as i32 + k.gap as i32).max(1));
-    let y = (-q.t).div_euclid(h);
-    letter(k.rows, (q.s + y * k.lean as i32).rem_euclid(w), (-q.t).rem_euclid(h))
+    let row = q.row().div_euclid(h);
+    let (x, y) = ((q.s + row * k.lean as i32).rem_euclid(w), q.row().rem_euclid(h));
+    if k.gap >= 1.0 && !q.whole(x, y, wide(k.rows), k.rows.len() as i32) { LEAVE } else { letter(k.rows, x, y) }
 }
 /// The same in one row along the middle of every face that is high enough for it, as many as go on it whole.
 pub fn frieze(k: &Skin, q: &Spot) -> Ink {
+    let q = q.upright();
     let (w, h) = (wide(k.rows), k.rows.len() as i32);
     let step = w + k.gap as i32;
     let n = (q.w + k.gap as i32 - 2) / step.max(1);
@@ -333,6 +370,7 @@ pub fn frieze(k: &Skin, q: &Spot) -> Ink {
 }
 /// Writing: a row like a frieze, but every sign is another one. `rows` has them one below the other, each `size` rows high.
 pub fn script(k: &Skin, q: &Spot) -> Ink {
+    let q = q.upright();
     let (w, h) = (wide(k.rows), (k.size as i32).max(1));
     let (all, step) = (k.rows.len() as i32 / h, w + (k.gap as i32).max(1));
     let n = (q.w + (k.gap as i32).max(1) - 2) / step;
@@ -352,13 +390,14 @@ pub fn script(k: &Skin, q: &Spot) -> Ink {
 /// One of the drawings in `rows`, each `size` rows high, on some of the squares of a wide net and not on others: spots,
 /// roses, fallen leaves. `gap` is how far apart they are, `at` how many of the places are taken.
 pub fn strewn(k: &Skin, q: &Spot) -> Ink {
+    let q = q.upright();
     let (w, h) = (wide(k.rows), (k.size as i32).max(1));
     let all = (k.rows.len() as i32 / h).max(1);
     let (a, b) = (w + k.gap as i32, h + (k.gap * 0.5).ceil() as i32);
-    let row = (-q.t).div_euclid(b);
+    let row = q.row().div_euclid(b);
     let s = q.s + (q.luck(row, 61) * a as f32) as i32;
-    let (col, x, y) = (s.div_euclid(a), s.rem_euclid(a), (-q.t).rem_euclid(b));
-    if q.luck(col, row + 400) > k.at || x >= w || y >= h {
+    let (col, x, y) = (s.div_euclid(a), s.rem_euclid(a), q.row().rem_euclid(b));
+    if q.luck(col, row + 400) > k.at || x >= w || y >= h || !q.whole(x, y, w, h) {
         return LEAVE;
     }
     letter(&k.rows[((q.luck(col + 9, row) * all as f32) as i32 % all * h) as usize..], x, y)
@@ -406,7 +445,13 @@ pub fn lay(b: &mut Bench, k: &Skin, d: &mut Dice) {
         return;
     }
     let (lo, hi) = b.faces.iter().flat_map(|f| f.p).fold((Vec3::MAX, Vec3::MIN), |b, p| (b.0.min(p), b.1.max(p)));
-    let size = (hi - lo).max(Vec3::splat(1.0));
+    // How long it is, and how high, is said of the thing itself: a bayonet does not make it longer, and what hangs under it
+    // or stands on it does not make it higher.
+    let span = |on: u16, axis: usize| {
+        let v = b.faces.iter().filter(|f| slot(f.slot) & on != 0).flat_map(|f| f.p).fold((f32::MAX, f32::MIN), |r, p| (r.0.min(p[axis]), r.1.max(p[axis])));
+        if v.0 < v.1 - 1.0 { v } else { (lo[axis], hi[axis].max(lo[axis] + 1.0)) }
+    };
+    let (long, high) = (span(ALL & !(slot(Slot::Under) | slot(Slot::Sight) | slot(Slot::Charm)), 2), span(slot(Slot::Frame) | slot(Slot::Barrel) | slot(Slot::Stock) | slot(Slot::Muzzle), 1));
     let lies = lies(b);
     // whole squares, counted from an edge that the next face has as well
     let along = |l: &Lie| (hi.z - l.at.z).round() as i32;
@@ -431,6 +476,10 @@ pub fn lay(b: &mut Bench, k: &Skin, d: &mut Dice) {
         let foot = l.at + l.down * t.h as f32;
         let (first, second) = (k.mats[0], k.mats[1]);
         let steel = t.mat.role == Role::Blade;
+        // (which way up it is: from the back and from the top, whatever way it was painted)
+        let stands = l.along.y.abs() > 0.8 && matches!(t.way, Facing::Side | Facing::End);
+        let far = l.at + l.along * t.w as f32 + l.down * t.h as f32;
+        let (top, back) = (l.at.y.max(far.y).round() as i32, (hi.z - l.at.z.max(far.z)).round() as i32);
         for v in 0..t.h {
             for u in 0..t.w {
                 let Some(step) = t.step(u, v) else { continue };
@@ -443,11 +492,15 @@ pub fn lay(b: &mut Bench, k: &Skin, d: &mut Dice) {
                     Facing::Under => l.at.y.round() as i32 - 1 - v.min(t.h - 1 - v),
                 };
                 let s = along(l) + u;
-                let (low, high) = blade.get(&s).filter(|_| steel).copied().unwrap_or((up - (t.h - 1 - v), up + v));
+                let stood = stands.then(|| {
+                    let (x, y) = (if l.down.z < 0.0 { v } else { t.h - 1 - v }, if l.along.y > 0.0 { t.w - 1 - u } else { u });
+                    [x, y, t.h, t.w, back + x, top - 1 - y]
+                });
+                let (low, upper) = blade.get(&s).filter(|_| steel).copied().unwrap_or((up - (t.h - 1 - v), up + v));
                 let q = Spot {
-                    edge: (up - low).max(0), back: (high - up).max(0), thin: l.thin,
-                    far: if steel { (s - ends.0) as f32 / (ends.1 - ends.0).max(1) as f32 } else { (hi.z - p.z) / size.z },
-                    s, t: up, along: (hi.z - p.z) / size.z, up: (p.y - lo.y) / size.y,
+                    edge: (up - low).max(0), back: (upper - up).max(0), thin: l.thin, stood,
+                    far: if steel { (s - ends.0) as f32 / (ends.1 - ends.0).max(1) as f32 } else { (long.1 - p.z) / (long.1 - long.0) },
+                    s, t: up, along: (long.1 - p.z) / (long.1 - long.0), up: (p.y - high.0) / (high.1 - high.0),
                     u, v, w: t.w, h: t.h, way: t.way, side: if l.n.x > 0.3 { 1 } else if l.n.x < -0.3 { -1 } else { 0 }, slot: l.slot, role: t.mat.role, step, seed,
                 };
                 let Ink(which, by) = (k.draw)(k, &q);

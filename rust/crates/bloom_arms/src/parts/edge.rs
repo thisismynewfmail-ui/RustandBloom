@@ -823,7 +823,7 @@ pub fn chequered_scales(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn cord_whipping(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [a, z, _] = held(b, s, k);
-    let cord = if l.wrap.weave == Weave::Wrap { l.wrap } else { CORD };
+    let cord = l.wrap.weave(Weave::Wrap);
     sleeve(b, s, k, a, z + 0.1, 0.6, cord);
     sleeve(b, s, k, a - 1.0, a - 1.9, 0.85, cord.toned(0.8, 1.0));
     sleeve(b, s, k, z + 2.0, z + 1.1, 0.85, cord.toned(0.8, 1.0));
@@ -1438,10 +1438,8 @@ fn back_at(b: &Bench, z: f32) -> f32 {
 }
 
 /// Let a blade into its hilt, now that it is made: where it ends, and how high its point lies.
-fn let_in(b: &mut Bench, s: &mut Seat, k: &Spec, end: f32, tip: f32) {
-    let z = s.nose;
+fn let_in(b: &mut Bench, s: &mut Seat, _: &Spec, end: f32, tip: f32) {
     bare_blade(b, s, end, tip);
-    show_grade(b, k, 0.0, z - 1.4, z + (end - z) * 0.62);
 }
 
 /// The same for blades that have no flat to show anything on.
@@ -1450,40 +1448,6 @@ fn bare_blade(b: &mut Bench, s: &mut Seat, end: f32, tip: f32) {
     b.at.edge = Some([[0.0, 0.0, z - 1.6].into(), [0.0, tip, end].into()]);
     s.port = [0.4, back_at(b, z - 5.0).min(4.0), z - 4.0];
     s.nose = end;
-}
-
-/// What it cost shows on the flat of a blade: rust on one that nobody has cared for, and letters or a vine let into a dear
-/// one in another metal.
-fn show_grade(b: &mut Bench, k: &Spec, y: f32, from: f32, to: f32) {
-    let l = b.look;
-    let n = ((from - to).max(0.0) as usize).min(22);
-    if n < 4 || (1..3).contains(&k.grade) {
-        return;
-    }
-    // (on whatever is thickest there; and where the blade has gone off to one side there is nothing to put it on)
-    let thick = |u: usize, v: i32| {
-        let (z, y) = (from - u as f32 - 0.5, y + 0.5 - v as f32);
-        b.lumps.iter().filter(|q| q.lo.z < z && q.hi.z > z && q.lo.y < y && q.hi.y > y && q.hi.x - q.lo.x > 0.2 && q.hi.x - q.lo.x < 1.6).fold(0.0f32, |m, q| m.max(q.hi.x))
-    };
-    let x = (0..n).fold(0.0f32, |m, u| m.max(thick(u, 0)));
-    let seed = b.dice.fork("grade").next();
-    let at = |u: usize, v: i32| crate::dice::at(u as i32, v, seed);
-    let row = |v: i32| -> String {
-        (0..n).map(|u| {
-            if thick(u, v) <= 0.0 {
-                return '.';
-            }
-            if k.grade == 0 {
-                return if at(u / 2, v) < 0.2 { char::from(b'1' + (at(u, v + 9) * 3.0) as u8) } else { '.' };
-            }
-            // a running pattern, the same all the way
-            match (u as i32 + v * 2 + (k.whim[1] * 5.0) as i32) % (4 + (k.whim[2] * 2.0) as i32) { 0 | 2 => '4', 1 => '3', _ => '.' }
-        }).collect()
-    };
-    let (one, two) = (row(0), row(1));
-    let mat = match k.grade { 0 => RUST, 3 => l.dark.toned(1.3, 1.0), _ => l.trim };
-    let rows: &[&str] = if k.grade == 0 { &[&one, &two] } else { &[&one] };
-    b.both(|b| { b.plate(x + 0.04, y + 1.0, from, rows, mat); });
 }
 
 /// The back cut away toward the point, so that it goes in easily.

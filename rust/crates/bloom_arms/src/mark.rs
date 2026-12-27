@@ -82,8 +82,11 @@ pub fn written(s: &str, ink: char) -> Vec<String> {
 
 /// Is anything standing before this place, so that nobody would see what is written there?
 fn hidden(b: &Bench, p: Vec3, n: Vec3) -> bool {
-    let q = p + n * 0.35;
-    b.lumps.iter().any(|l| (l.lo + 0.05).cmple(q).all() && (l.hi - 0.05).cmpge(q).all())
+    // (a thin band is in the way as well as a thick one)
+    [0.12, 0.35].iter().any(|d| {
+        let q = p + n * *d;
+        b.lumps.iter().any(|l| (l.lo + 0.05).cmple(q).all() && (l.hi - 0.05).cmpge(q).all())
+    })
 }
 /// Where on a painting there are so many squares together that are still the material's own, as near to its middle as may be.
 fn room(b: &Bench, i: usize, l: &Lie, w: i32, h: i32) -> Option<(i32, i32)> {
@@ -167,7 +170,8 @@ pub fn chip(b: &mut Bench, much: f32, through: bool, d: &mut Dice) {
         let (soft, shows): (bool, [Rgba; 2]) = match t.mat.role {
             Role::Wrap => continue,
             Role::Wood => (true, [Mat { ramp: t.mat.ramp.map(|c| blend(c, 0xD2B48C, 0.30)), ..t.mat }.at(5), t.mat.at(5)]),
-            _ if !through && painted(&t.mat) => (false, [bare.at(4), bare.at(2)]),
+            // (what a part has brought along with it, a tennis ball or a brick, is that all the way through)
+            _ if !through && t.mat.role != Role::Own && painted(&t.mat) => (false, [bare.at(4), bare.at(2)]),
             _ => (false, [t.mat.at(5), t.mat.at(4)]),
         };
         // (somebody's drawing is left alone, except on blades, which are nothing else)
