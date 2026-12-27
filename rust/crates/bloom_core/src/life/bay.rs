@@ -1447,15 +1447,28 @@ impl Stage {
         let l = self.soc.errands[a.id as usize].as_ref().and_then(|e| e.lot).filter(|l| matches!(self.soc.arch(*l), ANDROID_FACTORY | RECYCLER))?;
         let job = self.soc.works.jobs.iter().find(|j| j.hands == a.id && !j.ready() && j.stand != 0 && j.lot == l).map(|j| (j.prop(), j.whom(), match j.what { Held::On(_, s) => s, _ => Seat::Torso }));
         let Some((q, whom, seat)) = job else {
+            let part = self.soc.works.jobs.iter().filter(|j| j.hands == a.id && !j.ready() && j.lot == l).find_map(|j| match j.what { Held::Part(x) => Some(x), _ => None });
             let e = self.soc.errands[a.id as usize].clone()?;
             let s = self.soc.spot(l, e.spot).copied()?;
             let d = crate::world::block::DIR[s.dir as usize % 4];
             let post = Vec3::from(s.at) + Vec3::new(d.0 as f32, 0.0, d.1 as f32);
-            if (a.pos - post).length() < 1.4 {
-                return None;
+            if (a.pos - post).length() > 1.4 {
+                a.act = Act::None;
+                return match self.go(a, post, 0.45, Pace::Walk, dt) { Reach::Going(v) => Some(v), _ => None };
             }
-            a.act = Act::None;
-            return match self.go(a, post, 0.45, Pace::Walk, dt) { Reach::Going(v) => Some(v), _ => None };
+            // something that nobody has on: it lies before them, and is turned over, and held under the lamp
+            let Some(x) = part else {
+                // (and when it is done it is not carried about)
+                if matches!(super::item::def(a.hold[0]).kind, super::item::What::Part) {
+                    (a.hold, a.act) = ([0; 2], Act::None);
+                }
+                return None;
+            };
+            let top = Vec3::from(s.at) + Vec3::Y * 0.98;
+            a.halt();
+            self.turn(a, yaw_of(top - a.pos), dt);
+            self.bends_over(a, top, Stack::part(x).id, dt);
+            return Some(Vec3::ZERO);
         };
         // at the end of it where the trouble is
         let along = match seat { Seat::Head => -0.72, Seat::Torso => -0.15, s if s.arm() => -0.35, _ => 0.45 };
@@ -1480,27 +1493,32 @@ impl Stage {
             }
             return Some(Vec3::ZERO);
         }
-        a.tgt = Some(aim);
-        if a.sub <= 0.0 {
-            a.act = *a.rng.pick(&[Act::Operate, Act::Sew, Act::Sew, Act::Operate, Act::Hammer, Act::Push, Act::Think]);
-            a.hold = [0, match a.act { Act::Sew => super::item::goods(p::SOLDER_IRON), Act::Hammer => HAMMER, _ => 0 }];
-            a.sub = a.rng.range(3.0, 7.5);
-            (a.rate, a.tgt) = (a.rng.range(0.85, 1.1), Some(aim));
-        }
-        let hot = a.act == Act::Sew;
-        if hot && a.rng.chance(dt * 2.4) {
-            self.events.push(Event::Spark { at: aim });
-        }
-        if a.rng.chance(dt * 0.45) {
-            let name = match a.act { Act::Sew => "crackle", Act::Hammer => "hammer", Act::Push => "metal", _ => "servo" };
-            self.events.push(Event::Sound { name, at: aim, loud: 0.35 });
-        }
+        self.bends_over(a, aim, 0, dt);
         // whoever is awake up there looks at the hand, and at the face behind it
         if let Some(id) = whom.filter(|_| a.rng.chance(dt * 0.4)) {
             let eye = a.eye();
             self.mail.push((id, super::stage::Msg::Look { at: if a.rng.chance(0.6) { aim } else { eye }, who: a.id, pull: 0.9 }));
         }
         Some(Vec3::ZERO)
+    }
+}
+
+impl Stage {
+    /// At it, just there, with whatever it takes, one thing after another; and it sparks. `with`: what is in the other hand.
+    fn bends_over(&mut self, a: &mut Live, aim: Vec3, with: u16, dt: f32) {
+        a.tgt = Some(aim);
+        if a.sub <= 0.0 {
+            a.act = *a.rng.pick(&[Act::Operate, Act::Sew, Act::Sew, Act::Operate, Act::Hammer, Act::Push, Act::Think]);
+            a.hold = [with, match a.act { Act::Sew => super::item::goods(p::SOLDER_IRON), Act::Hammer => HAMMER, _ => 0 }];
+            (a.sub, a.rate) = (a.rng.range(3.0, 7.5), a.rng.range(0.85, 1.1));
+        }
+        if a.act == Act::Sew && a.rng.chance(dt * 2.4) {
+            self.events.push(Event::Spark { at: aim });
+        }
+        if a.rng.chance(dt * 0.45) {
+            let name = match a.act { Act::Sew => "crackle", Act::Hammer => "hammer", Act::Push => "metal", _ => "servo" };
+            self.events.push(Event::Sound { name, at: aim, loud: 0.35 });
+        }
     }
 }
 
@@ -1911,8 +1929,11 @@ pub(super) mod tests {
         let best = st.soc.bench_of(w).expect("a bench").best;
         assert!(st.bench_parts(PLAYER, w).iter().any(|o| o.which == Which::Fitted(id, Seat::ArmL)));
         let bill = st.mend_part(PLAYER, w, Which::Fitted(id, Seat::ArmL), 5).expect("it is paid for");
+        // (and an arm that nobody has on, for whoever else is there)
+        st.me().bag.slots[6] = Some(Stack::part(Lump::from(Limb { grade: 0, ..Limb::new(Class::Basic, 0, Seat::ArmR, 8) })));
+        st.mend_part(PLAYER, w, Which::Slot(6), 3).expect("and so is that");
         let (mut lies, mut at_it, mut sparks, mut acts) = (0, 0, 0, std::collections::BTreeSet::new());
-        let mut ticks = 0;
+        let (mut ticks, mut turned) = (0, 0);
         while st.soc.works.jobs.iter().any(|j| j.has(id)) && ticks < 20 * 60 * 12 {
             st.tick(0.05);
             ticks += 1;
@@ -1924,12 +1945,21 @@ pub(super) mod tests {
                     acts.insert(format!("{:?}", f.act));
                 }
             }
+            turned += st.live.iter().flatten().any(|f| f.hold[0] == super::super::item::DROID_ARM && st.soc.fitters(w).contains(&f.id)) as i32;
             sparks += st.events.iter().filter(|e| matches!(e, Event::Spark { .. })).count();
             st.events.clear();
         }
-        eprintln!("{:.1} hours by the bill; {ticks} ticks, {lies} lying down, {at_it} with somebody at it ({acts:?}), {sparks} sparks", bill.hours);
+        // (whoever has it in hand has it in their hand)
+        for _ in 0..20 * 60 * 6 {
+            if turned > 0 || st.soc.works.jobs.iter().all(|j| j.who != PLAYER) {
+                break;
+            }
+            st.tick(0.05);
+            turned += st.live.iter().flatten().any(|f| f.hold[0] == super::super::item::DROID_ARM && st.soc.fitters(w).contains(&f.id)) as i32;
+        }
+        eprintln!("{:.1} hours by the bill; {ticks} ticks, {lies} lying down, {at_it} with somebody at it ({acts:?}), {sparks} sparks; {turned} with the arm in somebody's hand", bill.hours);
         assert!(st.soc.works.jobs.iter().all(|j| !j.has(id)), "nobody has finished it");
-        assert!(lies > 200 && at_it > 100 && sparks > 0 && acts.len() > 1);
+        assert!(lies > 200 && at_it > 100 && sparks > 0 && acts.len() > 1 && turned > 0);
         for _ in 0..100 {
             st.tick(0.05);
         }

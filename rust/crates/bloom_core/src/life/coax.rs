@@ -453,7 +453,11 @@ impl Parley {
             Ask::Name => { s.p_mut(id).tie_mut(PLAYER, now).known += 0.12; feel(s, 0.02, 0.01); of(s, Cog::Who, None, r) }
             Ask::Make => of(s, Cog::Make, None, r),
             Ask::Whose => { mood(s, "sadness", 0.03); of(s, Cog::Whose, None, r) }
-            Ask::Work => of(s, if s.p(id).droid.as_ref().is_some_and(|d| d.berth.fixed()) { Cog::Placed } else { Cog::Work }, None, r),
+            Ask::Work => {
+                let l = of(s, if s.p(id).droid.as_ref().is_some_and(|d| d.berth.fixed()) { Cog::Placed } else { Cog::Work }, None, r);
+                // (and how many of them it has been today, for it has counted: `duty`)
+                match s.tells_of_its_day(id, r) { Some(d) => format!("{l} {}", super::clockwork::voice(d, s.p(id), r)), None => l }
+            }
             Ask::Mark => {
                 let at = Case::new(s, id, PLAYER, None).and_then(|m| talked_of(&m).into_iter().map(|x| x.0).find(|x| !self.coax.seats.contains(x)));
                 self.next_part(s);

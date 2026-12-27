@@ -114,6 +114,10 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
         let job = if q.role == Role::None { "You have no work, and you were made to have some.".to_string() } else { format!("You are {}{work}, because that is what you are for.", an(q.role.title())) };
         o.say(0, format!(" {job}"));
         o.say(1, format!(" {}", duty(&m)));
+        let day = s.so_far_today(id);
+        if !day.is_empty() {
+            o.say(2, format!(" What you have done since midnight, and you have counted: {day}"));
+        }
     }
     let v = parts(s, id);
     if !v.is_empty() {
@@ -146,6 +150,10 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
     let wounds = q.body.describe();
     if !wounds.is_empty() { state.push(format!("you are damaged ({})", wounds.join(", "))) }
     o.say(1, format!("\nRight now {}.", list(&state)));
+    let ails = crate::life::spark::ails(q, true);
+    if !ails.is_empty() {
+        o.say(1, format!(" {}", ails.join(" ")));
+    }
     let mut mood: Vec<(&str, f32)> = crate::mood::Mood::NAMES.iter().map(|m| (*m, q.mood.get(m))).filter(|m| m.1 > 0.18).collect();
     mood.sort_by(|a, b| b.1.total_cmp(&a.1));
     if !mood.is_empty() {

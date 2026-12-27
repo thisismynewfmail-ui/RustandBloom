@@ -881,8 +881,11 @@ mod tests {
         st.soc.clock.t = (st.soc.clock.t / DAY).floor() * DAY + 12.0 * HOUR;
         let id = head(&mut st, Class::Nandroid, Vec3::new(8.5, 64.0, 8.5));
         let (mut came, mut word) = (0, 0);
+        let mut had = vec![];
         for k in 0..10 {
-            let who = somebody(&mut st, Vec3::new(3.5, 64.0, 8.5), &[]);
+            // (ten different people: one of them by themselves may be somebody who only ever has a word for it)
+            let who = somebody(&mut st, Vec3::new(3.5, 64.0, 8.5), &had);
+            had.push(who);
             {
                 let q = st.soc.p_mut(who);
                 (q.crowded, q.need.company) = (0.0, 0.2);
@@ -904,5 +907,103 @@ mod tests {
         go_on(&mut st, 200.0);
         let n = st.events.iter().filter(|e| matches!(e, Event::Say { who, .. } if *who == id)).count();
         assert!((2..80).contains(&n), "{n}");
+    }
+
+    /// Whoever was made does not walk past, and does none of the worst of it: the head is spoken to, brought back to whoever has the papers,
+    /// or taken home; and it is then with whoever has the one who brought it. Nobody who was made has anybody.
+    #[test]
+    fn whoever_was_made_does_not_walk_past() {
+        let mut s = super::super::made::tests::corner();
+        let (who, id) = (super::super::made::tests::one(&mut s, Class::Nandroid), super::super::made::tests::one(&mut s, Class::Basic));
+        s.p_mut(id).droid.as_mut().expect("made").take(Seat::Torso);
+        s.refit(id);
+        let town = s.p(who).town;
+        let e = s.entry((town, 0));
+        s.put_android(id, Berth::Free, e);
+        let clock = s.clock;
+        let boss = s.mortals(town as usize).find(|i| *i > PLAYER && s.p(*i).adult(&clock) && s.p(*i).home.is_some()).expect("somebody");
+        s.give_android(who, boss);
+        {
+            let d = s.p_mut(id).droid.as_deref_mut().expect("made");
+            (d.owner, d.firm, d.price) = (0, None, None);
+        }
+        let mut r = Rng::new(8);
+        let count = |s: &Society, r: &mut Rng| {
+            let mut n = BTreeMap::<&str, usize>::new();
+            for _ in 0..600 {
+                let k = match s.designs_on(who, id, true, r).expect("they have stopped for it") { Bear::Word => "word", Bear::Home => "home", Bear::Return(_) => "return", Bear::Into(..) => "into", Bear::Aside => "aside", w => panic!("{w:?}") };
+                *n.entry(k).or_default() += 1;
+            }
+            n
+        };
+        let n = count(&s, &mut r);
+        assert!(n["home"] > 100 && n["word"] > 60 && !n.contains_key("return"), "{n:?}");
+        // it is somebody's: then papers are papers
+        let other = s.mortals(town as usize).filter(|i| *i > PLAYER && *i != boss && s.p(*i).adult(&clock)).find(|i| s.p(*i).home.is_some()).expect("somebody else");
+        s.give_android(id, other);
+        s.p_mut(who).droid.as_deref_mut().expect("made").govern = 0.95;
+        s.put_android(id, Berth::Free, e);
+        let n = count(&s, &mut r);
+        assert!(n["return"] > n.get("home").copied().unwrap_or(0) * 2, "{n:?}");
+        // ---- and home with it
+        {
+            let d = s.p_mut(id).droid.as_deref_mut().expect("made");
+            (d.owner, d.firm) = (0, None);
+        }
+        s.takes_home(who, id, &mut r);
+        let q = s.p(id);
+        assert!(q.droid.as_ref().is_some_and(|d| d.owner == boss && d.berth.bearer().is_none()) && q.home.map(|h| (h.town, h.lot)) == s.p(who).home.map(|h| (h.town, h.lot)));
+        assert!(q.memory.iter().any(|m| m.act == Deed::Kind && m.by == who) && q.tie(who).is_some_and(|t| t.like > 0.2));
+        // whoever sees one of them come home with a head has seen somebody do a kindness, and nobody has been robbed
+        assert!(s.p(boss).memory.iter().all(|m| !(m.act == Deed::Stole && m.by == who)));
+    }
+
+    /// Two in the morning, a head in a lamp, and somebody who needs the money. Not at noon, not with anybody looking, and not somebody who is
+    /// well off and minds what is whose.
+    #[test]
+    fn somebody_has_a_screwdriver() {
+        use super::super::berth::tests::put_prop;
+        let mut st = Stage::new(world(5), floor());
+        let q = put_prop(&mut st, p::HEAD_LAMP, Vec3::new(8.5, 64.0, 8.5), 0.0);
+        let id = head(&mut st, Class::Basic, Vec3::new(8.5, 64.0, 7.4));
+        let who = somebody(&mut st, Vec3::new(8.5, 64.0, 6.6), &[]);
+        go_on(&mut st, 0.2);
+        st.lift(who, id).expect("up");
+        st.put_in(who, id, q.id, None).expect("in");
+        st.dismiss(who);
+        let thief = somebody(&mut st, Vec3::new(8.5, 64.0, 6.6), &[who]);
+        let at = |st: &mut Stage, h: f64| { let t = &mut st.soc.clock.t; *t = (*t / DAY).floor() * DAY + DAY + h * HOUR; };
+        let odds = |st: &mut Stage| {
+            go_on(st, 0.1);
+            let i = st.at[&thief];
+            let mut a = st.live[i].take().expect("there");
+            let n = (0..200).filter(|_| st.has_a_screwdriver(&mut a, id)).count();
+            st.live[i] = Some(a);
+            n
+        };
+        at(&mut st, 2.0);
+        {
+            let q = st.soc.p_mut(thief);
+            q.coins = 3.0;
+            q.tags.push("sly".into());
+        }
+        assert!((10..80).contains(&odds(&mut st)));
+        st.soc.p_mut(thief).coins = 400.0;
+        assert_eq!(odds(&mut st), 0);
+        st.soc.p_mut(thief).coins = 3.0;
+        at(&mut st, 12.0);
+        assert_eq!(odds(&mut st), 0);
+        at(&mut st, 2.0);
+        let watch = somebody(&mut st, Vec3::new(13.5, 64.0, 6.6), &[who, thief]);
+        assert_eq!(odds(&mut st), 0, "somebody is looking");
+        st.dismiss(watch);
+        // ---- and out with it
+        go_on(&mut st, 1.0);
+        assert!(st.the_thing(q.id, q.pos.into()).expect("the lamp").fill > 0.5);
+        st.events.clear();
+        st.lift(thief, id).expect("out");
+        go_on(&mut st, 1.0);
+        assert!(st.the_thing(q.id, q.pos.into()).expect("the lamp").fill < 0.5, "the street is light, and nobody is in it");
+        assert!(st.events.iter().any(|e| matches!(e, Event::Say { who, .. } if *who == id)), "it does not say a word");
     }
 }

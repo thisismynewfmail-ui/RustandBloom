@@ -61,7 +61,16 @@ impl Vehicle {
 impl Society {
     /// Whoever goes about on something: where that is. Nothing, if it is not in the books any more.
     pub(super) fn rides_along(&self, v: Vid, i: u8) -> Option<Vec3> {
-        self.fleet.get(v).and_then(|v| v.nook(i)).map(|m| m.translation.into())
+        let q = self.fleet.get(v)?;
+        // (somebody is out with it, and nobody sees them: then it is on the road)
+        if let Some(t) = self.fleet.trips.values().find(|t| t.id == v && t.gone).filter(|_| !q.placed) {
+            return Some(t.whereabouts(self.clock.t).into());
+        }
+        q.nook(i).map(|m| m.translation.into())
+    }
+    /// Is it on something that is not to be seen just now, though it may be near?
+    pub(super) fn out_with_the_cart(&self, id: Id) -> bool {
+        matches!(self.p(id).droid.as_ref().map(|d| d.berth), Some(Berth::Rig(v, _)) if self.fleet.get(v).is_some_and(|v| !v.placed))
     }
 }
 
@@ -82,6 +91,20 @@ impl Stage {
         let there = self.whoever_is_aboard(v.id);
         let far = |i: &u8| v.nook(*i).map_or(f32::MAX, |m| (Vec3::from(m.translation) + Vec3::Y * 0.18 - at).length());
         (0..nooks(v.make).len() as u8).filter(|i| !v.sat_on(*i) && there.iter().all(|(j, _)| i != j)).min_by(|a, b| far(a).total_cmp(&far(b)))
+    }
+
+    /// Something comes down onto the boards of a cart, between the sides of it: which, and where there is room on it. (At the side of it it
+    /// only bounces off, and of a coach there is only the roof to be had from up there, and one rolls off that.)
+    pub(super) fn lands_on_a_cart(&self, at: Vec3, vel: Vec3) -> Option<(Vid, u8)> {
+        if vel.y > -0.6 {
+            return None;
+        }
+        let v = self.soc.fleet.near.iter().filter_map(|i| self.soc.fleet.get(*i)).filter(|v| v.placed && !v.down && !matches!(v.make, Make::Coach | Make::Bicycle) && (v.pos - at).length_squared() < 9.0).find(|v| {
+            let q = Quat::from_rotation_y(v.yaw) * Quat::from_rotation_x(v.m.pitch) * Quat::from_rotation_z(v.m.roll);
+            let p = q.inverse() * (at - v.pos) * 32.0;
+            v.spec().hull.iter().any(|h| p.x > h[0] + 2.0 && p.x < h[3] - 2.0 && p.z > h[2] + 2.0 && p.z < h[5] - 2.0 && p.y > h[1] + 4.0 && p.y < h[4] + 8.0)
+        })?;
+        self.room_aboard(v.id, at).map(|i| (v.id, i))
     }
 
     /// Out of the hands and onto a cart, or into a boat.
@@ -150,6 +173,11 @@ impl Stage {
     pub(super) fn mind_riders(&mut self) {
         let v: Vec<(Id, Vid, u8)> = self.live.iter().flatten().filter(|a| a.lay.is_some()).filter_map(|a| match self.soc.p(a.id).droid.as_ref()?.berth { Berth::Rig(v, i) => Some((a.id, v, i)), _ => None }).collect();
         for (id, v, i) in v {
+            if self.soc.out_with_the_cart(id) {
+                // somebody has driven off with it, and it is out of sight
+                self.dismiss(id);
+                continue;
+            }
             let (gone, sat, by) = self.soc.fleet.get(v).map_or((true, false, 0), |q| (q.down, q.sat_on(i), q.crew.iter().copied().find(|c| *c != 0).unwrap_or(0)));
             if gone {
                 self.falls_out(id, Vec3::new(0.4, 0.6, -0.3));
@@ -203,7 +231,8 @@ mod tests {
     use crate::droid::Class;
 
     fn cart(st: &mut Stage, m: Make, at: Vec3, yaw: f32) -> Vid {
-        let v = Vehicle { placed: true, owner: PLAYER, ..Vehicle::new(0x51AB, m, 2, 2, 7, at, yaw) };
+        let mut v = Vehicle::new(0x51AB, m, 2, 2, 7, at, yaw);
+        (v.placed, v.owner) = (true, PLAYER);
         st.soc.fleet.all.insert(v.id, Box::new(v));
         st.soc.fleet.near.push(0x51AB);
         0x51AB

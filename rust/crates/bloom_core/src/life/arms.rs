@@ -207,7 +207,8 @@ impl Person {
             .iter()
             .map(|d| {
                 let like = if d.class == Some(w.piece.class) { 1.0 } else if d.how == w.harm { 0.7 } else if w.extra.is_some_and(|e| e.0 == d.how) { 0.5 } else if d.maker.is_some() && d.maker == Some(w.piece.maker) { 0.25 } else { 0.0 };
-                d.now(now) * like
+                // (in whoever was made, what current has done does not wear off: `spark`)
+                self.still_dreads(d, now) * like
             })
             .fold(0.0, f32::max)
     }

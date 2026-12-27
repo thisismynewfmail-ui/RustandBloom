@@ -828,6 +828,8 @@ pub struct Solid {
     pub b: Vec<[f32; 6]>,
     /// swinging a leg over: fences and low walls are no obstacle just now
     pub over: bool,
+    /// for whatever only falls: a fence is as high as it is, and no higher
+    pub bare: bool,
     tmp: Vec<[f32; 6]>,
 }
 
@@ -866,7 +868,7 @@ impl Solid {
                         let (fx, fy, fz) = (x as f32, y as f32, z as f32);
                         self.b.push([b[0] + fx, b[1] + fy, b[2] + fz, b[3] + fx, b[4] + fy, b[5] + fz]);
                     }
-                    if low(s) {
+                    if low(s) && !self.bare {
                         // nobody hops a fence by accident
                         if let Some(l) = self.b.last_mut() {
                             l[4] += 0.4;

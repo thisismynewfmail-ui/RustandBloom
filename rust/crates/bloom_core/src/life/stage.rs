@@ -945,14 +945,18 @@ impl Stage {
             }
             !drives
         });
-        let room = self.most.saturating_sub(self.live.iter().flatten().filter(|a| !a.put).count());
-        // (for some there is no room where they say they are: they do not keep the others out)
-        let mut left = room.min(12);
-        for (_, id) in v.into_iter().take(room.min(12) * 3) {
-            self.embody(id);
-            left -= self.at.contains_key(&id) as usize;
-            if left == 0 {
-                break;
+        // (those who were made have a number of their own, a quarter as many, and keep nobody who was born out of the street)
+        let (tin, folk): (Vec<(f32, Id)>, Vec<(f32, Id)>) = v.into_iter().partition(|q| self.soc.p(q.1).made());
+        for (v, most, made) in [(folk, self.most, false), (tin, self.most / 4, true)] {
+            let room = most.saturating_sub(self.live.iter().flatten().filter(|a| !a.put && self.soc.p(a.id).made() == made).count());
+            // (for some there is no room where they say they are: they do not keep the others out)
+            let mut left = room.min(12);
+            for (_, id) in v.into_iter().take(room.min(12) * 3) {
+                self.embody(id);
+                left -= self.at.contains_key(&id) as usize;
+                if left == 0 {
+                    break;
+                }
             }
         }
         if self.time as i32 % 8 == 0 {
@@ -1860,8 +1864,8 @@ impl Stage {
             self.live_through(a, dt);
             return;
         }
-        if a.react.is_none() && a.chat.is_none() && a.bound == Bound::Free && self.you.here && self.soc.p(a.id).follows == PLAYER && !self.soc.called_over(a.id) && !matches!(a.plan.front(), Some(Step::See)) {
-            // (they have looked at whatever it was, and are still coming along)
+        if a.react.is_none() && a.chat.is_none() && a.bound == Bound::Free && self.you.here && self.soc.p(a.id).made() && self.soc.p(a.id).follows == PLAYER && !self.soc.called_over(a.id) && !matches!(a.plan.front(), Some(Step::See)) {
+            // (it has looked at whatever it was, and is still coming along)
             a.react = React::Follow { who: PLAYER };
         }
         let react = a.react;

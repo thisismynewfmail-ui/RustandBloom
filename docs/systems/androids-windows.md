@@ -33,6 +33,7 @@ at another socket, which is one step (`Stage::shift_part`) and costs one grade.
 | `able`, `bars`, `person` | what it can do, against a person's 1; how long the bar for that is; and how long a person's would be |
 | `lasts` | hours that are left in the cell |
 | `say` | what it makes of itself, in its own words; nothing, if there is nobody in |
+| `today` | what it has done since midnight, in a sentence (`Society::so_far_today`) |
 | `house`, `offer` | the house one is standing in, if that deals in androids, and what they would give |
 
 Everything that does something (`droid_fit`, `droid_strip`, `droid_shift`, `droid_switch`, `droid_cell`, `droid_bid`, `droid_name`, `droid_free`, `droid_lift`, `droid_down`,
@@ -81,7 +82,7 @@ Selling one is the same everywhere: `Stage::bid_for` says what the house one is 
 ### The rest
 
 F2 has *Parts* where other people have a body, and leaves out needs an android has not got. The talk window has PARTS, PICK UP and MEND. The party shows cell, soundness and dread in place of blood, food
-and sleep, and gives orders through `droid_bid`. F6 has a tool of its own (`droid_make`, `droid_tweak`).
+and sleep, and gives orders through `droid_bid`; below those who walk along are those one has the papers for who are somewhere else (`droids_mine`), the emptiest cell first. F6 has a tool of its own (`droid_make`, `droid_tweak`).
 
 ## Adding to it
 

@@ -926,6 +926,8 @@ impl Stage {
             }
             let (at, berth, along) = { let p = self.soc.p(id); (Vec3::from(p.at), p.droid.as_ref().map_or(Berth::Free, |d| d.berth), p.follows == PLAYER) };
             let stood = self.get(id).filter(|a| a.put && a.anchored).map(|a| a.pos);
+            // (something is not on them any more that was on them a moment ago, or is: that can be heard)
+            let changed = self.get(id).filter(|a| a.look_key != self.soc.p(id).look_key()).map(|a| a.pos + Vec3::Y * if a.seat > 0.3 { a.seat + 0.1 } else { 0.9 });
             match (berth, stood) {
                 (Berth::Free, Some(from)) => {
                     // off the bench, or down from the plinth, onto the floor beside it
@@ -940,6 +942,11 @@ impl Stage {
                 }
                 (Berth::Free, None) => self.refit(id),
                 _ => self.put_android(id, berth, at),
+            }
+            if let Some(at) = changed {
+                self.events.push(Event::Sound { name: "servo", at, loud: 0.45 });
+                self.events.push(Event::Sound { name: "metal", at, loud: 0.3 });
+                self.events.push(Event::Spark { at });
             }
         }
         for (tone, line) in std::mem::take(&mut self.soc.works.word) {

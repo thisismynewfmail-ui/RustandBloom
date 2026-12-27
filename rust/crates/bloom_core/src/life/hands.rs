@@ -649,8 +649,8 @@ impl Stage {
         part.n = k;
         let theirs = self.belongs(from.0);
         let b = self.open_box(to.0);
-        // (nor may what cannot leave a bag be turned out of it to make room)
-        if to.1 >= b.slots.len() || to.0 != from.0 && b.slots[to.1].as_ref().is_some_and(|t| t.locked()) {
+        // (nor is a head with somebody in it turned out of a bag to make room)
+        if to.1 >= b.slots.len() || to.0 != from.0 && b.slots[to.1].as_ref().is_some_and(|t| t.lump.is_some() && t.locked()) {
             self.open_box(from.0).slots[from.1] = Some(s);
             return false;
         }
@@ -2005,6 +2005,7 @@ mod tests {
         }
         for _ in 0..200 {
             st.loose(0.05);
+            st.strewn(0.05);
         }
         assert_eq!(st.things.len(), 3, "they were walked into a bag");
         for t in &st.things {

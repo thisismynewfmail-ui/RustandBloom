@@ -490,6 +490,7 @@ fn dossier(st: &Stage, id: Id) -> Option<VarDictionary> {
     out.set("wears", wears);
     out.set("wear", &wear);
     out.set("health", d.health());
+    out.set("ails", &bloom_core::life::spark::ails(p, false).iter().map(GString::from).collect::<PackedStringArray>());
     out.set("strange", odd.strange);
     out.set("worth", d.worth());
     out.set("new", m.price);
@@ -499,6 +500,7 @@ fn dossier(st: &Stage, id: Id) -> Option<VarDictionary> {
     out.set("mass", d.mass());
     out.set("tall", d.tall());
     out.set("away", d.away);
+    out.set("today", s.so_far_today(id).as_str());
     out.set("follows", p.follows == PLAYER);
     out.set("collared", st.leash(id).is_some());
     out.set("in_sight", st.get(id).is_some());
@@ -655,6 +657,27 @@ impl BloomWorld {
     #[func]
     fn droid_stow(&mut self, id: i64) -> GString {
         said(self.put_away(id as Id))
+    }
+    /// Those one has the papers for who are somewhere else just now: at home, at work, or left standing. As `party` tells of those who walk
+    /// along, and `elsewhere`; the emptiest first, for somebody will have to see to that.
+    #[func]
+    fn droids_mine(&self) -> VarArray {
+        self.stage(|st| {
+            let mut v: Vec<(f32, Id)> = st.soc.people.iter().skip(2).filter(|p| p.alive() && p.follows != PLAYER).filter_map(|p| p.droid.as_ref().filter(|d| d.owner == PLAYER).map(|d| (d.charge, p.id))).collect();
+            v.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+            v.into_iter()
+                .map(|(_, id)| {
+                    let p = st.soc.p(id);
+                    let mut d = vdict! { "id" => id as i64, "name" => p.name().as_str(), "role" => p.role.title(), "like" => p.tie(PLAYER).map_or(0.0, |t| t.like), "status" => st.soc.status(id).as_str(), "near" => st.get(id).is_some(), "elsewhere" => true };
+                    let berth = st.berth_words(id);
+                    d.set("where", if berth.is_empty() { st.post_words(id) } else { berth }.as_str());
+                    d.set("follow", st.would_bid(PLAYER, id, Bid::Follow).err().unwrap_or_default().as_str());
+                    about(p, &mut d);
+                    d.to_variant()
+                })
+                .collect()
+        })
+        .unwrap_or_default()
     }
     /// Whom one has in one's hands, and in one's bag: their numbers, the one in the hands first (nought, if there is none).
     #[func]

@@ -581,9 +581,14 @@ impl Stage {
             (j.leg, j.t) = (j.leg - 1, 0.0);
         }
         (j.seen, j.t) = (self.time, j.t + dt);
+        let of = |st: &Stage, id: Id| st.soc.tally(id).map_or(0.0, |t| t.of(j.row));
+        let was = of(self, a.id);
         let v = self.at_it(a, j, dt);
         if a.chore.is_none() {
             a.hold = [0; 2];
+            // (whoever has sent it is told; and so they are if it could not be got at)
+            let k = if of(self, a.id) > was { Says::Done } else { Says::Cannot };
+            a.tend.owes = Some((self.time + 0.4, PLAYER, k));
             if a.react.is_none() {
                 a.react = std::mem::take(&mut a.tend.then);
             }

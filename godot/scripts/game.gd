@@ -917,6 +917,9 @@ func _photograph() -> void:
 		await _linger(4.0)
 	# androids, and pieces of them: `droids=`, `heads=`, `pieces=`, `bear=`, `shelve=`
 	await preload("res://scripts/studio_parts.gd").play(self, args)
+	if args.has("work"):
+		# somebody at work, wherever that is: `work=dusting` (`studio_work.gd`)
+		await preload("res://scripts/studio_work.gd").run(self, args)
 	if args.has("tour"):
 		await _tour()
 		return

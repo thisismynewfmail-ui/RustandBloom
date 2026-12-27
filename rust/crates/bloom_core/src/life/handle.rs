@@ -1667,7 +1667,8 @@ pub mod tests {
                     n = v.len();
                     let was = state(&st);
                     let t = st.enact(v[i], &a);
-                    let more = !matches!(t, Then::Nothing | Then::Say(_));
+                    // (what is a place for somebody says that there is nobody in it, and that is all one gets out of it: `porter`)
+                    let more = !matches!(t, Then::Nothing | Then::Say(_)) || matches!(&t, Then::Say(w) if !w.is_empty() && crate::world::berths::sockets(k as u16) > 0);
                     if !more && was == state(&st) {
                         idle.push(format!("{} ({:?} at {fill})", d.name, v[i]));
                     }

@@ -2130,10 +2130,12 @@ impl BloomWorld {
         let st = sim.stage.lock();
         let bag = &st.soc.p(PLAYER).bag;
         if bench as u16 == ST_SEWING {
+            // (what the works sends its nandroids out in is sewn by whoever has one to put it on, and nobody else is asked)
+            let has = st.soc.p(PLAYER).made() || !st.soc.androids_of(PLAYER).is_empty();
             return wardrobe::DEFS
                 .iter()
                 .enumerate()
-                .filter(|(_, d)| !d.tags.contains(&"stock"))
+                .filter(|(_, d)| !d.tags.contains(&"stock") && (has || !d.tags.contains(&"nandroid")))
                 .map(|(i, d)| {
                     let (c, l) = item::sewing_cost(i as u16);
                     let need: VarArray = [(CLOTH, c), (THREAD, 1), (LEATHER, l)].iter().filter(|x| x.1 > 0).map(|(i, n)| vdict! { "id" => *i as i64, "n" => *n as i64, "name" => item::def(*i).name, "have" => bag.count(*i) as i64 }.to_variant()).collect();

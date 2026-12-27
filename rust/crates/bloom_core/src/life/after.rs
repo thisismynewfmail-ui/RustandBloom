@@ -570,7 +570,7 @@ mod tests {
             }
         }
         eprintln!("afraid {fear:.2}, {far:.1} m off, and said {said:?}");
-        assert!(fear > 0.35 && (far > 5.6 || !said.is_empty()));
+        assert!(fear > 0.35 && (far > 6.0 || !said.is_empty()));
         // ---- in bed
         let mut l = Live::new(a, Vec3::new(5.5, 64.0, 5.5), 0.0, 1.65, 7);
         l.plan.push_front(Step::Stay(Stay::Bed));

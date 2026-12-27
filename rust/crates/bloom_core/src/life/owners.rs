@@ -248,8 +248,13 @@ impl Society {
     fn is_fetched(&mut self, id: Id) {
         let Some(d) = self.p(id).droid.as_deref() else { return };
         let away = d.owner > PLAYER && d.berth == Berth::Free && !d.moves() && !self.live.contains(&id) && !self.being_seen_to(id, None) && self.both_in(self.p(id).town).iter().any(|l| self.is_in(id, *l));
-        if let Some(h) = self.p(d.owner).home.map(|h| (h.town, h.lot)).filter(|h| away && h.0 == self.p(id).town) {
-            let at = self.on_the_table(h, d.owner);
+        let owner = d.owner;
+        let Some(h) = self.p(owner).home.map(|h| (h.town, h.lot)).filter(|h| away && h.0 == self.p(id).town) else { return };
+        if self.p(id).prone() {
+            let mut r = daily(self, 0x7AB1, id as i64);
+            self.takes_home(owner, id, &mut r);
+        } else {
+            let at = self.beside_a_chair(h, owner);
             self.put_android(id, Berth::Free, at);
         }
     }
@@ -388,7 +393,6 @@ impl Society {
             return None;
         }
         let name = self.p(who).given.clone();
-        let home = self.p(id).home.map(|h| (h.town, h.lot));
         if live {
             // (whoever is looking sees them get down, and go along)
             let d = self.people[who as usize].droid.as_deref_mut().expect("it was made");
@@ -399,14 +403,14 @@ impl Society {
             let at = self.entry(l);
             self.put_android(who, Berth::Free, at);
         } else {
-            // home, under somebody's arm, and onto the table
-            let at = home.map_or(self.p(id).at, |h| self.on_the_table(h, id));
-            self.put_android(who, Berth::Free, at);
+            // home, under somebody's arm, and onto the table, or into whatever they have with a place for one (`finders`)
+            let mut r = daily(self, 0x7AB1, who as i64);
+            self.takes_home(id, who, &mut r);
         }
         Some(Dealt { what: name, bill: price, with: if whole { who } else { 0 }, ..Dealt::default() })
     }
-    /// Somewhere in the house where one would put somebody who is only a head: where they sit, or by the bed.
-    fn on_the_table(&self, l: Place, who: Id) -> [f32; 3] {
+    /// Somewhere in the house where one would leave somebody who cannot stand up by themselves: by the chair, or by the bed.
+    fn beside_a_chair(&self, l: Place, who: Id) -> [f32; 3] {
         let e = self.entry(l);
         let Some(lot) = self.land.towns.get(l.0 as usize).and_then(|t| t.lots.get(l.1 as usize)) else { return e };
         let bed = self.p(who).home.filter(|h| (h.town, h.lot) == l).and_then(|h| lot.spots.get(h.spot as usize)).map(|s| s.at);
@@ -602,18 +606,9 @@ impl Society {
         self.with_a_spanner(town, &tin, &mut r);
         self.would_like_one(town, &mut r);
         self.nobody_to_do_it(town);
-        // whoever was being carried home has been carried home, and is on the table
+        // (whoever has a head under their arm puts it down somewhere by themselves: `heads_by_night`)
         for id in tin {
             self.is_fetched(id);
-            let q = self.p(id);
-            let Some(w) = q.droid.as_ref().filter(|d| d.owner > PLAYER).and_then(|d| d.berth.bearer().filter(|w| *w == d.owner)) else { continue };
-            if self.live.contains(&id) || self.live.contains(&w) {
-                continue;
-            }
-            if let Some(h) = self.p(w).home.map(|h| (h.town, h.lot)) {
-                let at = self.on_the_table(h, w);
-                self.put_android(id, Berth::Free, at);
-            }
         }
         // and what nobody means any more, or who is not there to mean it
         let now = self.clock.t;

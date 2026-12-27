@@ -281,7 +281,7 @@ func _things() -> void:
 					_glint(q)
 			continue
 		if e.has("pose"):
-			q = {"node": null, "look": 0, "at": e["at"], "to": e["at"], "pose": e["pose"], "rest": e["rest"], "was": e["pose"], "roll": 0.0 if e["rest"] else 1.0}
+			q = {"node": null, "look": 0, "at": e["at"], "to": e["at"], "pose": e["pose"], "rest": e["rest"], "was": e["pose"], "tumbles": not e.has("part"), "roll": 0.0 if e["rest"] or e.has("part") else 1.0}
 			_loose[k] = q
 			_put(q, e)
 			continue
@@ -351,7 +351,9 @@ func _lie(q: Dictionary, dt: float) -> void:
 		_stir(q, dt)
 	var k := 1.0 - exp(-dt * 18.0)
 	q["was"] = (q["was"] as Transform3D).interpolate_with(q["pose"], k)
-	q["roll"] = move_toward(q["roll"], 0.0 if q["rest"] else 1.0, dt * (7.0 if q["rest"] else 3.0))
+	# (a weapon is turned over in the air for the look of it. A piece of somebody falls as such a thing does, corner by corner: how it is
+	# turned at every moment is known already)
+	q["roll"] = move_toward(q["roll"], 0.0 if q["rest"] or not q["tumbles"] else 1.0, dt * (7.0 if q["rest"] else 3.0))
 	var at: Transform3D = q["was"]
 	if q["roll"] > 0.0:
 		q["turn"] = float(q.get("turn", 0.0)) + dt * 7.0 * q["roll"]

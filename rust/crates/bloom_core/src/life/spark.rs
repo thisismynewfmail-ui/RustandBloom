@@ -223,11 +223,15 @@ impl Person {
     /// How much there is for them in that sound, 0..1. What anybody who was born is afraid of wears off by and by (`Dread::now`).
     /// This does not.
     pub fn knows_that_sound(&self, now: f64) -> f32 {
-        if !self.made() {
-            return self.flinches_at(How::Shock, now);
+        self.lore.dread.iter().filter(|d| d.how == How::Shock).map(|d| self.still_dreads(d, now)).fold(0.0, f32::max)
+    }
+    /// What is left of a dread by now. Somebody who was born gets over most things, a little every day. So does somebody who was made,
+    /// but for current: there is nothing in there for that to wear off.
+    pub fn still_dreads(&self, d: &super::arms::Dread, now: f64) -> f32 {
+        if d.how != How::Shock || !self.made() {
+            return d.now(now);
         }
-        let left = |d: &super::arms::Dread| d.depth * (0.7 + 0.3 * (-((now - d.when) / DAY).max(0.0) as f32 / 9.0).exp());
-        self.lore.dread.iter().filter(|d| d.how == How::Shock).map(left).fold(0.0, f32::max)
+        d.depth * (0.7 + 0.3 * (-((now - d.when) / DAY).max(0.0) as f32 / 9.0).exp())
     }
     /// How far their voice has come to pieces, 0..1: what current has left of it, what a blow on the head has, and what it is
     /// like when there is hardly anything left to speak with.
@@ -240,6 +244,57 @@ impl Person {
         let head = if d.head.grade < 2 { 0.10 } else { 0.0 };
         w.map_or(0.0, |w| w.garble).max(head).max(0.5 * self.body.ring).max(0.7 * self.body.shock).min(1.0)
     }
+}
+
+/// So many hours, as one would say it to somebody.
+fn soon(h: f32) -> String {
+    match h { h if h < 0.75 => "less than an hour".into(), h if h < 1.5 => "an hour".into(), h if h < 40.0 => format!("{} hours", h.round()), h => format!("{} days", (h / 24.0).round()) }
+}
+/// What is the matter inside one of them, a sentence to each thing, the worst first: for whoever has it on the bench, and for itself
+/// (`own`: said to whoever it is about). Nothing, if nothing is.
+pub fn ails(p: &Person, own: bool) -> Vec<String> {
+    let Some(d) = &p.droid else { return vec![] };
+    let w = p.body.wires.as_deref().cloned().unwrap_or_default();
+    let (it, its) = if own { ("you", "your") } else { ("it", "its") };
+    let mut v = vec![];
+    if w.fit > 0.0 {
+        v.push(format!("There is current in {it}, and it is not letting go."));
+    }
+    if w.drain > 0.0 {
+        v.push(format!("There is a hole in {its} cell: {}, and {it} stop{}.", soon(d.charge / w.drain.max(0.01)), if own { "" } else { "s" }));
+    }
+    if w.smoulder > 0.05 {
+        v.push(format!("Something has caught inside {it}, and burns on slowly. {}", if own { "You can smell it." } else { "One can smell it." }));
+    }
+    for s in Seat::ALL {
+        if w.torn[s.i()] > 0.05 {
+            v.push(if s == Seat::Head { format!("Below {its} neck there is nothing but the ends of cables, and they are spitting.") } else { format!("Where {its} {} was the ends of the cables are spitting.", s.name()) });
+        }
+    }
+    for (i, s) in Seat::LIMBS.into_iter().enumerate() {
+        if p.body.limp[i] > 0.5 && d.limb(s).is_some_and(|l| !l.broken()) {
+            v.push(format!("{} {} does not answer.", if own { "Your" } else { "Its" }, s.name()));
+        }
+    }
+    let flow = d.flow(&p.body);
+    if flow > 0.01 {
+        let from = d.runs_from(&p.body);
+        let what = match (d.limb(from).map_or(d.class(), |l| l.class), from.arm() || from.leg()) { (Class::Nandroid | Class::Fembot, false) => "Something pale", (Class::Basic, false) => "Coolant", (Class::Labor, true) => "Hydraulic oil", _ => "Oil" };
+        v.push(format!("{what} is running out of {its} {}: {}, and there will be none left.", if from == Seat::Torso { "side" } else { from.name() }, soon((1.0 - w.low) / flow)));
+    }
+    if w.low > 0.10 {
+        v.push(match w.low { l if l > 0.95 => format!("{} dry, and every joint grinds.", if own { "You are" } else { "It is" }), l if l > 0.5 => format!("More than half of what there was in {it} has run out."), _ => format!("Some of what there was in {it} has run out.") });
+    }
+    if w.plugs.iter().any(|n| *n > 0) {
+        v.push(format!("Somebody has stopped {} with whatever they had on them.", if w.plugs.iter().map(|n| *n as u32).sum::<u32>() > 1 { "the holes" } else { "a hole" }));
+    }
+    if w.garble > 0.12 {
+        v.push(if w.garble > 0.5 { format!("{} voice comes to pieces.", if own { "Your" } else { "Its" }) } else { format!("{} voice sticks now and then.", if own { "Your" } else { "Its" }) });
+    }
+    if p.body.chill > 0.3 {
+        v.push(format!("{} frozen through, and as brittle as a cup.", if own { "You are" } else { "It is" }));
+    }
+    v
 }
 
 // ---------------------------------------------------------------------------------------- how it talks
@@ -496,6 +551,9 @@ fn cried(c: Class, how: How, s: Seat, r: &mut Rng) -> String {
 const SHOUTS: &[&str] = &["Leave it alone!", "That's enough! It's had enough!", "What has it ever done to you?", "You wouldn't do that to a dog.", "Stop that! Look at it! It can feel that!", "Turn it off! Turn that OFF!", "Are you proud of yourself?", "Somebody stop them!"];
 const LAUGHS: &[&str] = &["Look at it go!", "Do it again!", "Ha! It dances!", "Give it another one!", "It's only a doll!", "Ours did that once.", "Smell that? That's money, that is."];
 const AVERTS: &[&str] = &["I didn't see that.", "They don't feel it. They say they don't feel it.", "Somebody ought to do something.", "Keep walking. Don't look.", "It's none of our business.", "They can always make another.", "It'll be theirs, I expect."];
+/// And whoever has the papers for it, who is standing there: as they would say it of somebody, and as they would say it of a chair.
+const MINE: &[&str] = &["Get away from {him}! Get AWAY from {him}!", "Stop it! You're hurting {him}!", "That is {name}, and {he} has done nothing to you!", "Take your hands off {him}!"];
+const PAID: &[&str] = &["Do you know what that cost me?", "That's my property you're at!", "You'll pay for every part of that.", "I've got the papers for that. You put that down!", "That is not yours to break."];
 const ASKS: &[&str] = &["Whose is that?", "Is that yours?", "Has it got papers?", "If it's yours, do it indoors.", "Somebody will be wanting to be paid for that.", "Is there an owner? No? Then I don't know what you want me to do."];
 const SMALL: &[&str] = &["Why is it shaking?", "Make it stop!", "Is it broken?", "It's looking at me.", "It's crying. It's crying and there's nothing coming out."];
 
@@ -1467,7 +1525,7 @@ impl Stage {
         let like = |i: Id| q.tie(i).map_or(0.0, |t| t.like);
         let (care, kin) = (like(who), like(by));
         let (law, made, class) = (q.role.law(), q.droid.as_ref().map(|d| d.class()), them.class());
-        let (owner, owned) = (them.owner, them.owned());
+        let (owner, brawn) = (them.owner, q.muscle);
         let near = (at - a.pos).length();
         let eyes = at + Vec3::Y * 1.1;
         let till = self.time + 5.0;
@@ -1511,6 +1569,36 @@ impl Stage {
             a.focus = Focus { at: eyes, who: by, pull: 1.4, until: till };
             if !a.anchored {
                 a.react = React::Gawk { at, who: by, t: 3.5 };
+            }
+            return;
+        }
+        if owner == a.id && by != a.id && by != 0 {
+            // ---- it is theirs. What that is to them is between the two of them
+            let fond = care > 0.25;
+            a.feel("anger", 0.45 + 0.4 * t.aggro);
+            a.feel(if fond { "fear" } else { "surprise" }, 0.4);
+            if a.say.is_none() {
+                let (name, [he, him, ..]) = (v.given.clone(), v.spoken_of());
+                let l = a.rng.pick(if fond { MINE } else { PAID }).replace("{name}", &name).replace("{him}", him).replace("{he}", he);
+                self.speak(a, by, l, 1.0);
+            }
+            if fond {
+                a.spark.help = Some((who, self.time + 60.0));
+            }
+            a.focus = Focus { at: eyes, who: by, pull: 1.8, until: till };
+            if a.anchored || !a.react.is_none() && !matches!(a.react, React::Gawk { .. } | React::Startle { .. }) {
+                return;
+            }
+            // (between somebody and what is theirs, or on them; or as far off as they can shout from)
+            let hot = 0.55 * t.aggro + 0.20 * brawn.min(1.5) - 0.45 * t.neuro + if fond { 0.30 } else { 0.05 };
+            a.chat = None;
+            if hot > 0.42 && self.soc.may_strike(a.id, by) {
+                a.react = React::Fight { foe: by, t: 0.01 };
+            } else if hot > 0.18 {
+                a.plan.push_front(Step::Near { who: by, gap: 1.4, pace: Pace::Run });
+                a.t = 0.0;
+            } else {
+                a.react = React::Gawk { at, who: by, t: 4.0 };
             }
             return;
         }
@@ -1560,7 +1648,6 @@ impl Stage {
             }
             _ => if !a.anchored && a.react.is_none() { a.react = React::Gawk { at, who, t: 3.0 + 2.0 * a.rng.f32() } },
         }
-        let _ = owned;
     }
 
     // ------------------------------------------------------------- what lies in the road

@@ -118,6 +118,8 @@ pub struct Tally {
     pub n: Vec<f32>,
     /// hours of nothing at all
     pub nothing: f32,
+    /// what somebody else has had for it, if that is the player
+    pub earned: f32,
 }
 impl Tally {
     /// How many there have been of such a job: which line of the table.
@@ -127,9 +129,33 @@ impl Tally {
     pub fn all(&self) -> f32 {
         self.n.iter().enumerate().filter(|(i, _)| *i != IDLE as usize).map(|v| v.1).sum()
     }
-    /// What there was most of.
+    /// What there was most of, if there was more than one of it.
     fn most(&self) -> Option<(usize, f32)> {
-        self.n.iter().copied().enumerate().filter(|(i, v)| *v >= 1.0 && tale(*i).is_some()).max_by(|a, b| a.1.total_cmp(&b.1))
+        self.n.iter().copied().enumerate().filter(|(i, v)| *v >= 1.5 && tale(*i).is_some()).max_by(|a, b| a.1.total_cmp(&b.1))
+    }
+    /// The same, as it would say it itself: which of six ways of putting things (`way`).
+    fn said(&self, way: usize, r: &mut Rng) -> Option<String> {
+        let (row, n) = self.most()?;
+        let s = Slots { what: tale(row)?.into(), you: number(n.round() as u32), hours: self.nothing, ..Default::default() };
+        // (there is not always a word about the hours of nothing to be had: there may have been none)
+        let v: Vec<&&str> = Says::Day.lines(way).iter().filter(|l| self.nothing >= 0.75 || !l.contains("{hours}")).collect();
+        Some(s.fill(if v.is_empty() { "{You} {what}." } else { **r.pick(&v) }))
+    }
+    /// All of it in one sentence: "Eleven books, two floors, and six hours of nothing."
+    pub fn told(&self) -> String {
+        let mut n: Vec<(&str, f32)> = vec![];
+        for (i, v) in self.n.iter().enumerate() {
+            let Some(w) = tale(i) else { continue };
+            match n.iter_mut().find(|x| x.0 == w) { Some(x) => x.1 += v, None => n.push((w, *v)) }
+        }
+        n.retain(|x| x.1 >= 0.5);
+        n.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let mut v: Vec<String> = n.iter().take(3).map(|x| so_many(x.1.round().max(1.0) as u32, x.0)).collect();
+        if self.nothing >= 0.75 {
+            v.push(format!("{} of nothing", hours(self.nothing)));
+        }
+        let Some(last) = v.pop() else { return String::new() };
+        super::talk::cap(&if v.is_empty() { format!("{last}.") } else { format!("{}, and {last}.", v.join(", ")) })
     }
 }
 
@@ -259,6 +285,16 @@ impl Society {
     pub fn tally(&self, id: Id) -> Option<&Tally> {
         self.done.get(&id)
     }
+    /// The same, for whoever has it and would like to know.
+    pub fn so_far_today(&self, id: Id) -> String {
+        self.done.get(&id).map_or(String::new(), |t| t.told())
+    }
+    /// It has been at work somewhere, and somebody else has had the money. (Only the player is told how much; the others know.)
+    pub(super) fn brings_in(&mut self, id: Id, to: Id, n: f32) {
+        if to == PLAYER && n > 0.0 && self.p(id).made() {
+            self.done.entry(id).or_default().earned += n;
+        }
+    }
 
     /// Hours at work, wherever they were put in. What there is to do is reckoned by the table; in sight it has done it with
     /// its own hands, and only what comes of it for everybody else is to be seen to. (What the shop makes of it, and who
@@ -372,6 +408,7 @@ impl Society {
     pub(super) fn paid_for(&mut self, by: Id, n: f32) {
         if let Some(w) = self.purse_of(by, None) {
             self.p_mut(w).coins += n;
+            self.brings_in(by, w, n);
             return;
         }
         let (town, firm) = (self.p(by).town, self.p(by).droid.as_ref().and_then(|d| d.firm));
@@ -485,6 +522,7 @@ impl Society {
                 let n = (q.role.wage() * hours / 8.0 * k).min(self.towns[town].treasury.max(0.0));
                 self.towns[town].treasury -= n;
                 self.p_mut(w).coins += n;
+                self.brings_in(id, w, n);
             }
             return true;
         };
@@ -595,12 +633,24 @@ impl Society {
     fn sums_up(&mut self, id: Id, t: &Tally, r: &mut Rng) {
         let now = self.clock.t;
         let idle = (t.nothing / 20.0).min(1.0);
+        if self.p(id).droid.as_ref().is_some_and(|d| d.owner == PLAYER) {
+            // (whoever has the papers hears of it. Nobody has asked)
+            let (day, coins) = (t.told(), t.earned);
+            if !day.is_empty() {
+                let line = format!("{}: {}{}", self.name(id), small(&day), if coins >= 0.5 { format!(" \u{a4}{coins:.0} for you.") } else { String::new() });
+                self.ledger.push(line);
+            }
+        }
+        let text = t.said(way(self.p(id)), r).filter(|_| r.chance(0.22));
         let q = self.p_mut(id);
         q.mood.add("boredom", 0.10 * idle);
-        let Some((row, n)) = t.most().filter(|_| r.chance(0.22)) else { return };
-        let what = tale(row).unwrap_or("jobs");
-        let text = Slots { what: what.into(), you: number((n.round() as u32).max(1)), hours: t.nothing, ..Default::default() }.fill(r.pick(Says::Day.lines(way(q))));
-        q.note(now, text, 0.18, vec![]);
+        if let Some(text) = text {
+            q.note(now, text, 0.18, vec![]);
+        }
+    }
+    /// What it has been doing all day, if somebody were to ask: what there has been most of, in its own way of putting it.
+    pub(super) fn tells_of_its_day(&self, id: Id, r: &mut Rng) -> Option<String> {
+        self.done.get(&id)?.said(way(self.p(id)), r)
     }
 
     /// One more day in somebody's house. Most of them there is nothing to be told about.
@@ -848,7 +898,7 @@ impl Stage {
         if let Some((at, to, k)) = a.tend.owes.filter(|o| self.time >= o.0) {
             a.tend.owes = None;
             // (not if they have gone meanwhile, or something else has happened)
-            if self.time - at < 5.0 && a.say.is_none() && a.react.is_none() && self.shade(to).is_some_and(|s| !s.down && (s.pos - a.pos).length() < 14.0) {
+            if self.time - at < 5.0 && a.say.is_none() && !a.react.urgent() && self.shade(to).is_some_and(|s| !s.down && (s.pos - a.pos).length() < 14.0) {
                 self.says_to(a, to, k, 0.45);
             }
         }
@@ -1220,13 +1270,14 @@ impl Stage {
         if self.time < a.tend.bid || !a.react.is_none() || a.chat.is_some() || a.busy_with_you || a.say.is_some() || a.bound != Bound::Free || matches!(a.stance, Stance::Lie | Stance::Side | Stance::Down) {
             return;
         }
-        // (nobody looks round for it every second)
-        a.tend.bid = self.time + a.rng.range(6.0, 12.0);
+        // (nobody looks round for it every second; and whoever has none of them about them throws no dice over it)
+        let me = a.pos;
         let q = self.soc.p(a.id);
+        let about = q.made() || q.adult(&self.soc.clock) && self.near(me, 7.5).any(|s| s.id != a.id && s.kind == Being::Person && self.soc.p(s.id).made());
+        a.tend.bid = self.time + if about { a.rng.range(6.0, 12.0) } else { 9.0 };
         if q.made() || !q.adult(&self.soc.clock) {
             return;
         }
-        let me = a.pos;
         let v: Vec<Id> = self.near(me, 7.5).filter(|s| s.id != a.id && s.kind == Being::Person && !s.down).map(|s| s.id).filter(|i| self.soc.p(*i).droid.as_ref().is_some_and(|d| d.on && d.boot <= 0.0)).collect();
         for id in v {
             let q = self.soc.p(a.id);
@@ -1536,6 +1587,22 @@ pub fn number(n: u32) -> String {
         _ => n.to_string(),
     }
 }
+/// With a small letter to begin with, for the middle of a sentence.
+fn small(t: &str) -> String {
+    let mut c = t.chars();
+    c.next().map_or(String::new(), |f| f.to_lowercase().chain(c).collect())
+}
+/// "eleven books", "one story", "one person as far as their door".
+pub fn so_many(n: u32, what: &str) -> String {
+    let one = |w: &str| match w {
+        "shelves" => "shelf".to_string(),
+        "stories" => "story".into(),
+        "cups of tea" => "cup of tea".into(),
+        "people as far as their doors" => "person as far as their door".into(),
+        w => w.trim_end_matches('s').into(),
+    };
+    format!("{} {}", number(n), if n == 1 { one(what) } else { what.into() })
+}
 /// What there have been so many of, at the end of a day; nothing, where it would only be counting.
 pub fn tale(row: usize) -> Option<&'static str> {
     Some(match ROWS[row].name {
@@ -1620,11 +1687,13 @@ pub enum Says {
     Morning,
     /// it has been away, and there it all is
     Again,
+    /// what somebody has pointed at has been seen to
+    Done,
 }
 impl Says {
-    pub const ALL: [Says; 32] = [
+    pub const ALL: [Says; 33] = [
         Says::Itch(1), Says::Itch(2), Says::Itch(3), Says::Back, Says::Thread(0), Says::Thread(1), Says::Thread(2), Says::Desk, Says::Broke, Says::Where, Says::Low, Says::Empty, Says::Woken, Says::Told, Says::Cannot, Says::Tray, Says::Nurse, Says::Home,
-        Says::Found, Says::Blamed, Says::Another, Says::Day, Says::Face, Says::Evening, Says::Story, Says::Page, Says::Glass, Says::Wiped, Says::Answers, Says::Stays, Says::Morning, Says::Again,
+        Says::Found, Says::Blamed, Says::Another, Says::Day, Says::Face, Says::Evening, Says::Story, Says::Page, Says::Glass, Says::Wiped, Says::Answers, Says::Stays, Says::Morning, Says::Again, Says::Done,
     ];
     fn number(self) -> i64 {
         Says::ALL.iter().position(|s| *s == self).unwrap_or(99) as i64
@@ -1888,6 +1957,14 @@ impl Says {
                 &["Here. Where was it.", "Right. Work."],
                 &["It has all come back. Of course it has.", "There is my line."],
                 &["It has stopped pulling. That is the only nice thing about it.", "Back. One of us is happy."],
+            ],
+            Says::Done => [
+                &["Done. Is there a next one?", "That is seen to. You may look."],
+                &["There you go. Anything else, while I'm up?", "All yours. You could say thank you. People do, I've heard."],
+                &["There. Was there anything else? There is usually something else.", "It is done. I hope that it is how you like it."],
+                &["Done."],
+                &["It is clean now. I should not touch it, if I were you."],
+                &["It is done. It would like another one. I would not."],
             ],
         };
         v[way.min(5)]
@@ -2655,6 +2732,11 @@ pub mod tests {
         }
         assert_eq!([hours(0.8), hours(9.2), hours(25.0), hours(49.0)].map(|h| h.to_string()), ["an hour", "nine hours", "a day", "two days"]);
         assert_eq!([number(0), number(14), number(40), number(73), number(120)], ["no", "fourteen", "forty", "seventy-three", "120"]);
+        assert_eq!([so_many(1, "shelves"), so_many(1, "cups"), so_many(3, "stories")], ["one shelf", "one cup", "three stories"]);
+        let mut t = Tally { n: vec![0.0; ROWS.len()], nothing: 6.2, ..Default::default() };
+        (t.n[chores::row("putting a book back") as usize], t.n[chores::row("putting a shelf in order") as usize], t.n[chores::row("sweeping") as usize]) = (8.0, 3.0, 1.0);
+        assert_eq!(t.told(), "Eleven books, one floor, and six hours of nothing.");
+        assert_eq!(Tally::default().told(), "");
     }
 
     /// Put away in the middle of it and taken out again: what it has done today it has done, and it is as far from home as it

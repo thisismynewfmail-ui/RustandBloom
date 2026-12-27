@@ -50,7 +50,8 @@ func _load() -> void:
 			data = world.acquaintances()
 			far = world.thread(with) if with > 0 else world.letters()
 		"board": data = [world.board()]
-		"party": data = world.party()
+		# (and after those who walk along, those one has the papers for who are somewhere else)
+		"party": data = world.party() + world.droids_mine()
 		"standing":
 			data = world.standing(true)
 			far = world.standing(false)
@@ -298,7 +299,9 @@ func _party(z: Rect2, whole: Rect2) -> void:
 	if data.is_empty():
 		nothing(z, "person", "You walk alone. Someone who likes you, or owes you, or has nowhere better to be might come if asked.")
 		return
-	_tally(z, "one of them" if data.size() == 1 else "%d of them" % data.size())
+	var away := data.filter(func(p): return p.get("elsewhere", false)).size()
+	var along := data.size() - away
+	_tally(z, ("nobody" if along == 0 else ("one of them" if along == 1 else "%d of them" % along)) + ("" if away == 0 else ", and %s elsewhere who %s yours" % ["one" if away == 1 else str(away), "is" if away == 1 else "are"]))
 	rows("q", z, data.size(), 104.0, _companion, false)
 	pager("q", whole, 4)
 
@@ -310,8 +313,11 @@ func _companion(i: int, b: Rect2) -> void:
 	var face := _face({"alive": true, "love": 0.0, "like": p["like"]})
 	_shown(Rect2(g.position + Vector2(8, 8), Vector2(g.size.y - 16, g.size.y - 16)), face[0], true, face[1])
 	var x := g.position.x + g.size.y + 4.0
-	UI.text(self, Vector2(x, g.position.y + 23), sentence(p["status"]), 14, Color("8fcdb8"), "text", 0, 580.0 if p["near"] else 480.0)
-	if not p["near"]:
+	UI.text(self, Vector2(x, g.position.y + 23), sentence(p["status"]), 14, Color("8fcdb8"), "text", 0, 320.0 if p.get("elsewhere", false) else (580.0 if p["near"] else 480.0))
+	var away: bool = p.get("elsewhere", false)
+	if away:
+		UI.text(self, Vector2(x + 580, g.position.y + 23), UI.fit(p["where"] if p["where"] != "" else ("not with you" if p["near"] else "out of sight"), 13, "text", 250.0), 13, UI.AMBER if p["charge"] < 0.2 else UI.DIM, "text", 2)
+	elif not p["near"]:
 		UI.text(self, Vector2(x + 580, g.position.y + 23), "out of sight", 13, UI.DIM, "text", 2)
 	var made: bool = p["droid"]
 	for j in 3:
@@ -323,6 +329,11 @@ func _companion(i: int, b: Rect2) -> void:
 		UI.text(self, Vector2(x + 154 + j * 196, y + 14), str(roundi(v * 100.0)), 13, UI.mood(v), "label")
 	if made:
 		hot("whole%d" % i, Rect2(g.position + Vector2(8, 8), Vector2(g.size.y - 16, g.size.y - 16)), func(): game.open("droid", {"id": p["id"]}), "Look it over, part by part")
+	if away:
+		# (it can be called, if it can hear one; and it has a page, wherever it is)
+		button("o%d0" % i, Rect2(g.end.x - 242, g.get_center().y - 19, 112, 38), "Follow", _order.bind(p, "follow"), {"emblem": "figure", "size": 15, "off": p["follow"] != "", "tip": p["follow"]})
+		button("o%d1" % i, Rect2(g.end.x - 124, g.get_center().y - 19, 112, 38), "Look", func(): game.open("droid", {"id": p["id"]}), {"emblem": "lens", "size": 15, "tip": "Its own page"})
+		return
 	for j in 3:
 		button("o%d%d" % [i, j], Rect2(g.end.x - 360 + j * 118, g.get_center().y - 19, 112, 38), ["Follow", "Wait", "Go home"][j], _order.bind(p, ["follow", "wait", "home"][j]), {"tone": "green" if j < 2 else "metal", "emblem": ["figure", "hourglass", "homestead"][j], "size": 15})
 

@@ -477,8 +477,13 @@ impl Stage {
     fn hard(&self, r: &mut Reader, c: Vec3, far: f32) -> Vec<[f32; 6]> {
         let (lo, hi) = (c - Vec3::splat(far), c + Vec3::splat(far));
         let mut sol = Solid::default();
+        sol.bare = true;
         sol.gather(r, None, lo, hi);
         let mut v = std::mem::take(&mut sol.b);
+        // (and whatever stands there on wheels)
+        for q in self.soc.fleet.near.iter().filter_map(|i| self.soc.fleet.get(*i)).filter(|q| q.placed && (q.pos - c).length_squared() < (far + 3.0).powi(2)) {
+            v.extend(q.told.iter().filter(|b| b[0] < hi.x && b[3] > lo.x && b[2] < hi.z && b[5] > lo.z && b[1] < hi.y && b[4] > lo.y).copied());
+        }
         for q in self.about(c, far + 1.7, 4.5, |q| q.fill > props::AWAY) {
             if let Some(bed) = super::scrap::bed_of(&q) {
                 // (what is thrown on a belt lies on the belt, and not on the crate it was delivered in)
@@ -511,6 +516,13 @@ impl Stage {
         let mut r = Reader::new(&store);
         let c = l.fall.at + l.fall.turn * l.stone.heavy;
         if !self.store.loaded(c.x as i32, c.z as i32) {
+            return;
+        }
+        if let Some((v, i)) = self.lands_on_a_cart(c, l.fall.vel) {
+            // (it was thrown there, or has rolled off something onto it)
+            self.events.push(Event::Sound { name: "knock", at: c, loud: 0.6 });
+            self.soc.put_android(a.id, Berth::Rig(v, i), c.into());
+            self.cries(a, super::plaint::Cue::Aboard, 0, 0.6);
             return;
         }
         let far = l.stone.reach() + l.fall.vel.length() * dt + 0.2;
@@ -1773,7 +1785,8 @@ pub mod tests {
         let mut st = room();
         let mut v = vec![];
         for r in 0..7 {
-            let q = put_prop(&mut st, p::HEAD_SHELF, Vec3::new(2.5 + 3.0 * r as f32, 64.0, 12.5), std::f32::consts::PI);
+            // (they look out into the room, where everybody is)
+            let q = put_prop(&mut st, p::HEAD_SHELF, Vec3::new(2.5 + 3.0 * r as f32, 64.0, 12.5), 0.0);
             for i in 0..berths::sockets(q.kind) as u8 {
                 let id = head(&mut st, Class::ALL[(r + i as usize) % 5], Vec3::new(2.5 + 3.0 * r as f32, 64.0, 10.5));
                 let m = st.seat_in(&q, i, id).expect("a place");

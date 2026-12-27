@@ -434,6 +434,18 @@ func _can(r: Rect2) -> void:
 		draw_rect(b, Color("3a0616"))
 		UI.hair(self, Rect2(b.position, Vector2(3, b.size.y)), UI.RED)
 		UI.text(self, b.position + Vector2(14, 18), "Without: %s" % ", ".join(v), 14, Color("ffc2cc"), "bold", 0, b.size.x - 24.0)
+		y = b.end.y + 1.0
+	# (and whatever is the matter inside, for as far as there is room for it: the worst is said first)
+	for l: String in who.get("ails", []):
+		var w := UI.flow(l, 14, r.size.x - 28.0).slice(0, 3)
+		var b := UI.snap(Rect2(r.position.x, y + 2.0, r.size.x, w.size() * 18.0 + 9.0))
+		if b.end.y > r.end.y:
+			break
+		draw_rect(b, Color("2a1c08"))
+		UI.hair(self, Rect2(b.position, Vector2(3, b.size.y)), UI.AMBER)
+		for i in w.size():
+			UI.text(self, b.position + Vector2(14, 18 + i * 18.0), w[i], 14, Color("ffd9a0"))
+		y = b.end.y + 1.0
 
 
 ## All of it once more, part by part: which that is, whose it was, and how much it has become its own.
@@ -552,8 +564,14 @@ func _undress(slot: String) -> void:
 	_look()
 
 
-## What has been done to it, the latest first.
+## What it has done since midnight, and what has been done to it, the latest first.
 func _past(r: Rect2) -> void:
+	var day: String = who.get("today", "")
+	if day != "":
+		var y := r.position.y + UI.heading(self, r.position, "So far today", r.size.x)
+		y += para(Vector2(r.position.x + 2, y - 4), day, r.size.x - 8.0, 15, INK, 3) + 10.0
+		y += UI.heading(self, Vector2(r.position.x, y), "And what has been done to it", r.size.x)
+		r = Rect2(r.position.x, y, r.size.x, r.end.y - y)
 	var v: Array = who["past"]
 	rows("past", r, v.size(), 50.6, func(i: int, b: Rect2):
 		var c := _line(b)
@@ -629,6 +647,11 @@ func _who(r: Rect2) -> void:
 	_meter(Rect2(r.position.x, y + 58, r.size.x, 29), 2, "uneasy" if who["dread"] > 0.3 else "comfort", "Bears it", 1.0 - who["dread"], UI.tone(1.0 - who["dread"]), who["bears"])
 	_meter(Rect2(r.position.x, y + 87, r.size.x, 29), 3, "knot", "Governor", who["govern"], "ice", who["governed"])
 	y += 126.0
+	# ---- what there has been of the day so far. It has counted
+	var today: String = who.get("today", "")
+	if today != "" and r.end.y - y > 420.0:
+		UI.text(self, Vector2(r.position.x + 2.0, y + 9.0), "Since midnight: " + today.left(1).to_lower() + today.substr(1), 14, SUB, "text", 0, r.size.x - 4.0)
+		y += 22.0
 	# ---- and what it makes of whoever is reading this: whether it does as it is told hangs on that as well
 	var foot := 0.0
 	if r.end.y - y > 396.0 and who["alive"]:

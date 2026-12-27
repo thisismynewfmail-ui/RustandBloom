@@ -3,7 +3,7 @@
 **Code:** `life/berth.rs` (picked up, put down, put in, dropped, thrown, kicked; how they lie there), `life/tumble.rs` (how a thing with corners falls and rolls), `life/porter.rs`
 (what one's own hands can do with one), `life/attended.rs` (what they do where they have been put, and what it does to them), `life/finders.rs` (what other people do about them),
 `life/comedown.rs` (who is there in the first place, and how they came to it), `life/aboard.rs` (on a cart, a bicycle or a boat), `life/plaint.rs` (what they say). What the button for the hand does with whoever is in it is decided in
-`life/carry.rs` ([on the screen and in the hand](androids-on-screen.md)), and `porter.rs` asks it: the key and the button cannot come to differ.
+`life/carry.rs` ([on the screen and in the hand](androids-on-screen.md)), and `life/porter.rs` asks it: the key and the button cannot come to differ.
 **Seen in the game:** any town of Meridian or Kurogane after dark. The lamps that burn are the ones with somebody in them. In the recycling centre there is a wall of them. F6, *People*, from
 "an android" on; take the body off one with a wrench.
 
@@ -52,7 +52,7 @@ It sees from where its eyes are: as far round as eyes go in a head that cannot b
 another slot puts it in the bag, and going back brings it out (`mind_your_hands`). Whoever is struck hard, knocked down or killed lets go (`lets_fall`, `drops`). Whoever takes one out of somebody
 else's lamp has stolen it, if anybody saw.
 
-`porter.rs` has the verbs. Pointing at a head: *Talk*, *Take out* or *Pick up*, *Kick it*. With one in the hand, pointing at a lamp, a table, a body, a cart: *Put in*, *Put down*, *Put it on*. Where that would be is
+`life/porter.rs` has the verbs. Pointing at a head: *Talk*, *Take out* or *Pick up*, *Kick it*. With one in the hand, pointing at a lamp, a table, a body, a cart: *Put in*, *Put down*, *Put it on*. Where that would be is
 said once, by `Stage::onto`, and done once, by `Stage::hand_on` (`life/carry.rs`): the right mouse button does it wherever one points, and so does the key, but on a door or a loom, which are to be used. With nothing
 in the hand the button opens [their page](androids-windows.md), which has a key to pick them up.
 
@@ -70,7 +70,7 @@ There is a seat beside whoever drives, boards in the back, a rack behind the sad
 
 `Society::trade_there` is what they are to a place, by the kind of thing they are in (`world/berths.rs`):
 
-* **Light.** An attended lamp burns when somebody is in it, awake, who thinks it is dark: a frightened one lights up early. With nobody in it it is dark (`sees_to`, `seen_to`; `lamps.rs` leaves them alone).
+* **Light.** An attended lamp burns when somebody is in it, awake, who thinks it is dark: a frightened one lights up early. With nobody in it it is dark (`sees_to`, `seen_to`; `life/lamps.rs` leaves them alone).
 * **Signal.** Says when one may cross. Carts wait for it (`held_up`), and people on foot go (`waved_across`).
 * **Reckon.** Has the books of the house in its head and says what they come to (`comes_to`); a day's work goes up to an eighth further there (`reckoned`).
 * **Till.** Names a price for whatever is in one's hand. The shop is open in its hours whoever has not come in (`minds_the_till`), and whoever has a hand in the drawer is seen (`always_there`).
@@ -87,7 +87,7 @@ them counts towards the hundred and twenty (`muster`).
 Out of sight `sits_there` does the same sum for the hours that have gone by: who is there, who passes, who is on the same shelf. `Perch` keeps it: `quiet`, hours since anybody had a word for it; `mute`, how
 far it has given up asking (nought to one); `done`, how often it was of use; `by` and `since`. A day of silence one can bear. A week changes people.
 
-What they say is in `plaint.rs`, by what has happened (`Cue`), by class, and by trade.
+What they say is in `life/plaint.rs`, by what has happened (`Cue`), by class, and by trade.
 
 ## Other people
 
@@ -106,8 +106,8 @@ At midnight `heads_by_night` does all of this for those nobody is looking at, wi
 
 ## Who is there in the first place
 
-`people_the_places` runs after everybody else is made (`folk::populate`), and for a world saved before there were any (`heads` in `save.rs`): forty to sixty in a capital, half of that in a town, a few in a village, one
-or two abroad. Half the lamps, tills and signals have somebody in them; the others are for whoever the player finds. Each is an android like any other who has come down to a head (`come_down_to`), mostly those
+`people_the_places` runs after everybody else is made (`folk::populate`), and for a world saved before there were any (`heads` in `save.rs`): as many as there are
+people to have used them up: forty to sixty in a great capital, seven to two dozen in a town, a few in a village, one or two abroad. Half the lamps, tills and signals have somebody in them; the others are for whoever the player finds. Each is an android like any other who has come down to a head (`come_down_to`), mostly those
 who were bought for the house, with a past that says when the body went. A glass bell always has somebody under it: they are found when one first looks (`under_glass`).
 
 ## Going about on what there is
@@ -117,7 +117,7 @@ fallen in. There is no chair for whoever goes on tracks or is over two metres te
 
 ## Adding to it
 
-* **A thing with a place for a head:** `spots` and `trade_of` in `world/berths.rs`. If it is something new they do there: a `Trade`, a line in `at_it` (`plaint.rs`), and what comes of it.
+* **A thing with a place for a head:** `spots` and `trade_of` in `world/berths.rs`. If it is something new they do there: a `Trade`, a line in `at_it` (`life/plaint.rs`), and what comes of it.
 * **Something else people do with one:** a `Bear`, its weight in `designs_on`, `whither` and `delivers` in sight, `brings` out of it.
 * **Something else they say:** a `Cue`, and its lines.
 * **Another heavy thing that rolls:** a `Stone`, and `tumble` it.

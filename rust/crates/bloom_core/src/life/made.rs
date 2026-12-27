@@ -566,7 +566,8 @@ pub(super) fn suits(c: Class, role: Role) -> f32 {
         Class::Fembot => match role { Keeper | Waiter | Clerk | Nurse | Barkeep | Barista | Dealer => 1.1, Librarian | Teacher | Servant | Scribe | Apothecary | Cook | Scientist | Actor | Minstrel => 0.8, Guard | Caretaker | Gardener | Baker => 0.3, Mechanic | Firefighter => 0.15, _ => 0.03 },
         Class::Nandroid => match role { Servant => 1.7, Librarian | Nurse | Teacher => 1.5, Scribe | Clerk | Waiter | Keeper | Cook | Baker | Gardener | Apothecary | Barista => 0.6, Labourer | Porter | Miner | Guard | Mechanic | Firefighter => 0.02, _ => 0.25 },
         Class::Labor => match role { Labourer | Porter | Miner => 1.7, Firefighter | Farmer => 0.8, Guard | Mechanic => 0.5, _ => 0.0 },
-        Class::Misc => match role { Caretaker => 1.7, Gardener | Porter => 0.8, Labourer | Farmer | Miner => 0.4, Servant => 0.35, Librarian | Waiter => 0.12, _ => 0.02 },
+        // (a dog at the gate, and a lantern that goes ahead of people)
+        Class::Misc => match role { Caretaker => 1.7, Gardener | Porter => 0.8, Labourer | Farmer | Miner => 0.4, Servant => 0.35, Guard => 0.3, Librarian | Waiter => 0.12, _ => 0.02 },
     }
 }
 
@@ -698,7 +699,8 @@ fn settle(land: &Land, ti: usize, folk: &[Id], all: &mut Vec<Person>, lots: &mut
         let mut p = android(id, &Draft { years, means: o.means, house: o.house.clone(), ..Draft::new(c, o.role, town, culture) }, clock, &mut r);
         p.house = Some(if o.owner != 0 { all[o.owner as usize].class() } else { o.means.round().clamp(0.0, 4.0) as u8 });
         clothe(&mut p, t.culture, cold, &mut r);
-        if o.role.armed() {
+        // (whoever has something to hold it with)
+        if o.role.armed() && p.droid.as_ref().is_some_and(|d| d.able().hands > 0 && d.gear() != Gear::Paws) {
             super::arms::equip(&mut p, clock);
         }
         if let Some(d) = &mut p.droid {
@@ -1489,7 +1491,7 @@ impl Stage {
     /// somebody's bag is in the dark, and not to be seen at all.
     pub(super) fn as_it_was_put(&mut self, id: Id) {
         let q = self.soc.p(id);
-        let Some(d) = q.droid.as_ref().filter(|d| !matches!(d.berth, Berth::Bagged(_))) else { return };
+        let Some(d) = q.droid.as_ref().filter(|d| !matches!(d.berth, Berth::Bagged(_)) && !self.soc.out_with_the_cart(id)) else { return };
         let fixed = d.berth != Berth::Free;
         let at = Vec3::from(self.soc.whereabouts(id));
         let mut a = self.body_of(id, at);

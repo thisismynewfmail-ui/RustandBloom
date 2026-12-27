@@ -1665,6 +1665,9 @@ impl Society {
                 f.paid += n;
             }
             self.people[purse.map_or(0, |w| w as usize)].coins += n;
+            if made {
+                self.brings_in(id, purse.unwrap_or(0), n);
+            }
             let p = &mut self.people[i];
             if n < wage * 0.4 && !own && !made {
                 p.mood.anger = (p.mood.anger + 0.12).min(1.0);

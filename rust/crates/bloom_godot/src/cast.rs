@@ -74,7 +74,7 @@ impl Doll {
     fn new(rig: Gd<NpcRig>, key: u64, p: Puppet, at: f64) -> Doll {
         let node = Affine3A::from_rotation_translation(Quat::from_rotation_y(p.yaw), p.pos);
         // (spread, so that not everybody is due in the same frame)
-        let beat = p.id % 16;
+        let beat = if p.make.is_some() { p.id % 16 } else { p.id % 5 };
         Doll { rig, key, was: p.clone(), at, hands: Default::default(), arm: Default::default(), slung: Default::default(), lit: Lit::default(), stale: 0.0, owed: 0.0, beat, age: 0, hidden: false, pos: p.pos, yaw: p.yaw, vel: Vec3::ZERO, node, bits: Default::default(), rut: None, collar: None, born: None, now: p }
     }
     /// Is this only a head, or a head on a trunk, that lies as it was put?
@@ -418,8 +418,8 @@ impl Cast {
     pub fn hear(&mut self, v: Vec<Puppet>) {
         for p in &v {
             if let Some(d) = self.dolls.get_mut(&p.id) {
-                // (a head has been put somewhere else, and has not flown there)
-                let far = p.make.is_some() && (p.pos - d.now.pos).length() > 3.0;
+                // (whoever has been put somewhere else has not flown there)
+                let far = (p.pos - d.now.pos).length() > 3.0;
                 d.was = std::mem::replace(&mut d.now, p.clone());
                 if far {
                     d.was = d.now.clone();
@@ -539,7 +539,7 @@ impl Cast {
             }
             // (two tailors do not always finish in the order in which they began. What somebody looked like before their arm came off
             // is of no use any more to anybody who has seen them since)
-            let stale = self.latest.iter().find(|p| p.id == id).is_some_and(|p| p.key != key) && (self.dolls.contains_key(&id) || self.ready.contains_key(&id));
+            let stale = look.droid.is_some() && self.latest.iter().find(|p| p.id == id).is_some_and(|p| p.key != key) && (self.dolls.contains_key(&id) || self.ready.contains_key(&id));
             if !stale {
                 self.ready.insert(id, (key, look, mesh));
             }
@@ -678,6 +678,8 @@ impl Cast {
             }
             let hang = |rig: &NpcRig| lie.as_ref().and_then(|l| rig.anim.as_ref().map(|a| laid::node(a, l, yaw)));
             let node = match (&perch, hang(&d.rig.bind())) {
+                // (whoever was born is looked for upright over their seat, as they always were, however it leans)
+                (Some(_), _) if !d.made() => Affine3A::from_rotation_translation(Quat::from_rotation_y(yaw), pos),
                 (Some(p), _) => conv::af(&p.node),
                 (_, Some(n)) => n,
                 _ => Affine3A::from_rotation_translation(Quat::from_rotation_y(yaw), pos),
@@ -704,7 +706,8 @@ impl Cast {
                 if talks { e.min(if behind { 12 } else { 3 }) } else { e }
             } else if behind { 5 } else if dist < 15.0 { 1 } else if dist < 34.0 { 2 } else if dist < 60.0 { 3 } else { 5 };
             // the body follows every frame even when the joints do not
-            let moved = d.node != node;
+            // (a seat that only leans takes whoever sits in it along)
+            let moved = d.node != node || perch.is_some();
             d.node = node;
             if moved || d.age < 8 {
                 match &perch {

@@ -149,8 +149,8 @@ const CURTAIN: &[Lock] = &[
 ];
 /// Cut straight across, in three blocks.
 const BLUNT: &[Lock] = &[
-    Lock { p: &[[0.0, 14.1, -3.4], [0.0, 14.5, -7.2], [0.0, 12.4, -8.7], [0.0, 9.9, -8.2]], w: [4.6, 4.8, 4.6], t: 1.0, out: [0.0, 0.35, -1.0], made: Made::Combed(4), shade: 1.03, sway: Sway::Head, pair: false },
-    Lock { p: &[[4.7, 14.0, -3.3], [4.9, 14.3, -6.9], [5.0, 12.2, -8.3], [5.0, 9.7, -7.9]], w: [4.4, 4.7, 4.5], t: 1.0, out: [0.12, 0.35, -1.0], made: Made::Combed(4), shade: 0.93, sway: Sway::Head, pair: true },
+    Lock { p: &[[0.0, 14.1, -3.4], [0.0, 14.5, -7.2], [0.0, 12.6, -8.7], [0.0, 10.35, -8.25]], w: [4.6, 4.8, 4.6], t: 1.0, out: [0.0, 0.35, -1.0], made: Made::Combed(4), shade: 1.03, sway: Sway::Head, pair: false },
+    Lock { p: &[[4.7, 14.0, -3.3], [4.9, 14.3, -6.9], [5.0, 12.6, -8.3], [5.0, 10.45, -8.0]], w: [4.4, 4.7, 4.5], t: 1.0, out: [0.12, 0.35, -1.0], made: Made::Combed(4), shade: 0.93, sway: Sway::Head, pair: true },
 ];
 /// Little curls along the forehead.
 const CURLETS: &[Lock] = &[
@@ -1110,7 +1110,9 @@ fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
     let ir = if m.cast.ghost && i == 1 { base.shift(0.05, 0.9, 1.3) } else { base };
     let dim = if m.on { ((0.16 - m.charge) / 0.16).clamp(0.0, 1.0) * 0.6 } else { 0.0 } + if m.age() > 2.6 && i == (m.seed % 2) as usize { 0.35 + 0.3 * (st.clock * 9.0).sin().max(0.0) } else { 0.0 };
     let dark = |c: Rgb| if dim > 0.01 { c.lerp(Rgb::hex(0x1A1C24), dim.min(0.9)) } else { c };
-    let lid_c = t.shell.mix(Rgb::hex(0x9A8E86), 0.46);
+    // (measured off the third and the fifth in the picture: one smooth dome in the colour of the shell, the darker the lower she
+    // carries it, and a thin line round the top of it)
+    let lid_c = t.shell.mix(Rgb::hex(0x9A8E7A), (0.40 - (a.lid - 0.55).max(0.0) * 3.7).max(0.14));
     let ink = Rgb::hex(0x211E20);
     // the glass, whatever its colour, is lit from behind: this is how pale it is where
     let [_, ia, ib] = ir.lab();
@@ -1143,15 +1145,11 @@ fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
             }
             let (tp, lw) = (top(px), low(px));
             if py < tp || py > lw || shut {
-                // a lid, with the fold in it
+                // a lid
                 let up = py < tp || shut;
-                let k = if up { ((tp - py) / (tp - (cy - ry)).max(1.0)).max(-0.4) } else { 0.5 };
-                let mut col = lid_c.lerp(t.shell, if up { 0.25 + 0.5 * k } else { 0.45 });
-                if up && !shut && (k - 0.52).abs() < 0.05 && tp - (cy - ry) > 5.0 {
-                    col = lid_c.scale(0.80);
-                }
-                if d > 0.93 {
-                    col = col.scale(0.86);
+                let mut col = if up { lid_c } else { lid_c.lerp(t.shell, 0.45) };
+                if d > 0.895 {
+                    col = col.scale(if up && py < cy + 0.15 * ry { 0.70 } else { 0.86 });
                 }
                 c.set(x, y, col);
                 continue;

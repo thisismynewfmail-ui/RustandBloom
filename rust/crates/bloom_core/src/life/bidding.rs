@@ -30,6 +30,8 @@ type Place = (u16, u16);
 
 /// How far off one can be and still lay a hand on somebody, metres.
 pub const REACH: f32 = 4.6;
+/// And how far a voice carries, for whoever is told something.
+const VOICE: f32 = 45.0;
 /// What a power cell out of somebody's bag is worth to one of them.
 const CELL_GIVES: f32 = 0.34;
 /// How whole somebody has to be for a house to put them in its window.
@@ -138,6 +140,9 @@ impl Stage {
         let (q, d) = (self.soc.p(id), self.its_body(id)?);
         if d.berth != Berth::Free {
             return Err(format!("{} goes where it is carried.", q.given));
+        }
+        if by == PLAYER && (self.get(id).is_none() || (self.stands_at(id) - self.stands_at(by)).length() > VOICE) {
+            return Err(format!("{} is too far off to hear that.", q.given));
         }
         if matches!(b, Bid::Follow | Bid::Home) && d.go() == Go::Not {
             return Err(format!("{} has nothing to go on. It would have to be carried.", q.given));
@@ -661,6 +666,10 @@ mod tests {
         assert!(st.soc.p(id).follows == PLAYER && st.get(id).is_some_and(|a| a.react == React::Follow { who: PLAYER }));
         assert_eq!(st.bid(PLAYER, id, Bid::Wait), Ok(()));
         assert!(st.get(id).is_some_and(|a| a.react == React::Held { by: PLAYER }));
+        // from the other end of the street it does not hear one
+        st.you.pos.x += 60.0;
+        assert!(st.bid(PLAYER, id, Bid::Follow).unwrap_err().contains("too far off"));
+        st.you.pos.x -= 60.0;
         // it has been given reason, and there is hardly anything left that would stop it
         st.soc.p_mut(id).follows = 0;
         let now = st.soc.clock.t;
