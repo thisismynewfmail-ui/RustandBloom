@@ -32,7 +32,8 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [genes, bodies, clothes and faces](systems/bodies.md) ·
 [animation](systems/animation.md) ·
 [skirts, robes and capes](systems/cloth.md) ·
-[wounds, sickness and fighting](systems/health-and-fighting.md)
+[wounds, sickness and fighting](systems/health-and-fighting.md) ·
+[weapons: who makes them, who holds them, what they do](systems/weapons.md)
 
 **The world**
 [blocks, land, light and weather](systems/world.md) ·

@@ -32,6 +32,8 @@ Four more make a picture and stop, for looking at without starting the game: `lo
 the interface), `glyphs -- out.ppm` (every pictogram), `tiles -- out.ppm 0 200` (block textures, as they lie on a wall),
 `map 42 out.ppm` (the chart of a world).
 
+`hear -- folder arm.shot.1.7.1 cry.burn.1 thunder` writes sounds to files, to be played or looked at; with no names, all of what weapons say.
+
 ### Looking at buildings
 
 `look` traces rays through the real blocks, textures and furniture. It takes seconds, so it is the way to draw a facade:

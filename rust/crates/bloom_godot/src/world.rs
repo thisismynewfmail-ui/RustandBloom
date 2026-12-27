@@ -254,8 +254,6 @@ impl BloomWorld {
 
     /// Take in what the simulation has done and show it.
     fn show_life(&mut self, dt: f32, cam: Vector3, look: Vector3, wind: glam::Vec2) {
-        // (whatever the gunsmith has finished meanwhile, one of them a frame)
-        crate::arms::frame();
         if let (None, Some(t)) = (&self.sim, &self.terrain) {
             let (store, night) = (t.bind().store.clone(), self.clock.is_night() as u8 as f32);
             let mut me: Gd<Node3D> = self.base().clone().upcast();
@@ -610,6 +608,8 @@ impl BloomWorld {
             self.clock.t += dt * self.time_scale;
         }
         self.charts.ways_t -= dt as f32;
+        // whatever the gunsmith has finished meanwhile
+        crate::arms::frame();
         let (Some(t), Some(s)) = (self.terrain.clone(), self.sky.clone()) else { return 0 };
         let (mut t, mut s) = (t, s);
         let left = t.bind_mut().stream(cam, self.budget_ms);
@@ -675,6 +675,13 @@ impl BloomWorld {
         }
     }
 
+    /// So much more of it by hand, whoever is looking on staying where they are.
+    #[func]
+    fn live_on(&self, seconds: f32) {
+        if let Some(s) = &self.sim {
+            s.step((seconds / crate::sim::STEP).round().max(1.0) as i32);
+        }
+    }
     /// For photographs: put the audience here and run the stage by hand.
     #[func]
     fn rehearse(&mut self, at: Vector3, seconds: f32) {

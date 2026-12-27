@@ -1334,12 +1334,12 @@ impl Society {
             Maker::Visitor => of(land.map.wonders.iter().enumerate().filter(|w| w.1.kind == Sight::Crater).map(|w| Lies::Sight(w.0 as u32)).collect(), &mut d),
             _ => {
                 let x = d.f();
-                if x < 0.42 {
+                if x < 0.20 {
                     of(deserted(&|p, l| p.kind != Size::Works && !fallen::elder(p) && plan::strongbox(&l.order)), &mut d)
-                } else if x < 0.50 {
+                } else if x < 0.25 {
                     of(land.map.wonders.iter().enumerate().filter(|w| w.1.kind == Sight::Carcass).map(|w| Lies::Sight(w.0 as u32)).collect(), &mut d)
-                } else if x < 0.90 {
-                    if x < 0.74 { self.on_somebody(k, &mut d) } else { self.in_a_window(k, &mut d) }
+                } else if x < 0.70 {
+                    if x < 0.57 { self.on_somebody(k, &mut d) } else { self.in_a_window(k, &mut d) }
                     Lies::Abroad
                 } else {
                     // people tell of it here as well, but nobody has it

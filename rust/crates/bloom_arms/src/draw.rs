@@ -93,12 +93,13 @@ impl Model {
                 if b.iter().any(|b| *b < -1e-5) {
                     continue;
                 }
-                let z = p[0].z * b[0] + p[1].z * b[1] + p[2].z * b[2];
+                let s = q[0] * b[0] + q[1] * b[1] + q[2] * b[2];
+                // (how far off a point is does not go evenly across the picture; one over it does)
+                let z = if persp { 1.0 / s - far } else { p[0].z * b[0] + p[1].z * b[1] + p[2].z * b[2] };
                 let i = (y * out.w + x) as usize;
                 if z >= depth[i] {
                     continue;
                 }
-                let s = q[0] * b[0] + q[1] * b[1] + q[2] * b[2];
                 let t = (uv[0] * q[0] * b[0] + uv[1] * q[1] * b[1] + uv[2] * q[2] * b[2]) / s;
                 let px = self.px[((t.y * self.h as f32) as i32).clamp(0, self.h - 1) as usize * self.w as usize + ((t.x * self.w as f32) as i32).clamp(0, self.w - 1) as usize];
                 if px[3] < 64 {

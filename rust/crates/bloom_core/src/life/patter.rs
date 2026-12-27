@@ -297,6 +297,8 @@ pub fn arms(k: super::talk::Say) -> &'static [&'static str] {
         Burning => &["Put it out! Put it out!", "I'm burning! Help me!", "Aaah! Water! Somebody!"],
         Still => &["It still goes numb when the weather turns.", "You see that mark? That's from the {thing}.", "I can't hear one of those crackle without my teeth hurting."],
         Dreamt => &["I dreamt of that {thing} again.", "I woke up and my arm was jumping by itself.", "I heard it crackle. In my sleep. I heard it."],
+        After => &["What is wrong with you?!", "Keep that thing away from me!", "Don't. Don't you dare come closer.", "I did nothing to you. Nothing!", "Not again. Not that {thing} again.", "Somebody! Somebody stop them!", "I can still feel it. Oh God, I can still feel it."],
+        PutAway => &["Put that away. Not in the street.", "The {thing}. Out of my sight, if you please.", "We carry those. You don't, not like that.", "I'll not ask twice about the {thing}."],
         Offer => &["I've a {thing} I could part with.", "You look as if you could use a {thing}."],
         Want => &["You wouldn't sell that {thing}, would you?", "I've had my eye on a {thing}."],
     }

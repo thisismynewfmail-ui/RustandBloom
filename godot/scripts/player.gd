@@ -140,7 +140,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if not alive or game.busy() or hovering:
 		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var k: float = deg_to_rad(0.24) * Prefs.v["sensitivity"] * 1.6 * (0.45 if _raise > 0.5 else 1.0)
+		var k: float = deg_to_rad(0.24) * Prefs.v["sensitivity"] * 1.6 * (0.45 / maxf(_trig.get("glass", 1.0) * 0.6, 1.0) if _raise > 0.5 else 1.0)
 		yaw = wrapf(yaw - e.relative.x * k, -PI, PI)
 		pitch = clampf(pitch - e.relative.y * k * (-1.0 if Prefs.v["invert"] else 1.0), -1.54, 1.54)
 		_lean += e.relative * 0.0011
@@ -241,6 +241,10 @@ func _process(dt: float) -> void:
 	game.hud.aim = aimed if free else {}
 	game.hud.hold = hold
 	game.hud.scoped = _raise > 0.8
+	game.hud.glass = _trig.get("glass", 1.0) if _raise > 0.86 and _trig.has("weapon") else 1.0
+	if game.hud.glass > 1.0:
+		game.hud.glass_by = _trig["weapon"]["maker"]
+		game.hud.glass_wound = _trig.get("charge", 0.0)
 	game.hud.compass = -yaw
 
 
@@ -425,7 +429,10 @@ func _place_camera(dt: float, me: Dictionary) -> void:
 	_raise = _trig.get("sight", 0.0)
 	var fov: float = Prefs.v["fov"]
 	fov += clampf((move["speed"] - 3.6) * 3.2, 0.0, 7.0)
-	cam.fov = lerpf(cam.fov, lerpf(fov, fov * 0.62, _raise), 1.0 - exp(-dt * 12.0))
+	# along the sights one looks harder; through a glass everything is as much nearer as the glass makes it
+	var glass: float = _trig.get("glass", 1.0)
+	var near := fov * 0.62 if glass <= 1.0 else rad_to_deg(2.0 * atan(tan(deg_to_rad(fov) * 0.5) / glass))
+	cam.fov = lerpf(cam.fov, lerpf(fov, near, _raise), 1.0 - exp(-dt * 12.0))
 	world.face(-cam.global_basis.z)
 	if world.sky:
 		cam.attributes = null
@@ -443,7 +450,8 @@ func _dress(dt: float) -> void:
 	at.y -= _low_hands * 0.55
 	hand.position = at
 	hand.rotation = Vector3(s.y * 0.9, -s.x * 0.9, -s.x * 0.6)
-	hand.visible = third == 0 and not hovering and not fly and game.hud.me.get("alive", true) and ride.is_empty()
+	# (with one's eye to a glass there is nothing else to be seen)
+	hand.visible = third == 0 and not hovering and not fly and game.hud.me.get("alive", true) and ride.is_empty() and not (_raise > 0.9 and _trig.get("glass", 1.0) > 1.0)
 	if hold.has("bust"):
 		# always the same picture: from the top of the hat to the waist
 		var b: Vector2 = hold["bust"]

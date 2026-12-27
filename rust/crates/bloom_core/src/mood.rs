@@ -13,6 +13,8 @@ macro_rules! mood {
             pub fn list(&self) -> Vec<f32> { vec![$(self.$f),*] }
             pub fn get(&self, n: &str) -> f32 { match n { $(stringify!($f) => self.$f,)* _ => 0.0 } }
             pub fn add(&mut self, n: &str, v: f32) { match n { $(stringify!($f) => self.$f = (self.$f + v).clamp(0.0, 1.0),)* _ => {} } }
+            /// Only so much of it is left.
+            pub fn fade_one(&mut self, n: &str, k: f32) { match n { $(stringify!($f) => self.$f *= k,)* _ => {} } }
             /// Drift toward another mood.
             pub fn toward(&mut self, o: &Mood, k: f32) { $(self.$f += (o.$f - self.$f) * k;)* }
             pub fn fade(&mut self, k: f32) { $(self.$f *= k;)* }

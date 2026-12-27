@@ -32,6 +32,10 @@ var spread := 0.0
 var compass := 0.0
 var mode := ""  # small word under the crosshair
 var scoped := false
+## how much nearer things look through whatever one has one's eye to; 1 for nothing
+var glass := 1.0
+var glass_by := 2  # whose glass it is, as the gunsmiths are numbered
+var glass_wound := 0.0
 var kept_t := 0.0
 var jar := Canister.new()
 
@@ -158,6 +162,8 @@ func _draw() -> void:
 	if me.is_empty():
 		return
 	UI.tune(self)
+	if glass > 1.0:
+		Eyeglass.paint(self, size, glass, glass_by, _clock, Vector2(sin(_clock * 1.3), cos(_clock * 1.7)) * size.y * 0.0025, glass_wound)
 	_words()
 	_notes()
 	if _quiet > 0.98 and not (game.busy() and game.screen.keeps_dials):

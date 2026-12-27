@@ -572,6 +572,24 @@ impl Stage {
         self.events.clear();
     }
 
+    /// The same, with everything that flies, and without forgetting what happened: for looking at a fight.
+    #[cfg(test)]
+    pub(super) fn sit_in_loud(&mut self, dt: f32) {
+        self.time += dt;
+        for i in 0..self.live.len() {
+            let Some(mut a) = self.live[i].take() else { continue };
+            self.live_one(&mut a, dt);
+            self.live[i] = Some(a);
+        }
+        self.fly(dt);
+        self.bodies(dt);
+    }
+    #[cfg(test)]
+    pub(super) fn glance_for_test(&mut self) {
+        self.paths = 5;
+        self.glance();
+    }
+
     /// A bell in this town is heard by everybody in it.
     fn hear_bells(&mut self) {
         for (town, by) in std::mem::take(&mut self.soc.tolled) {
@@ -1498,8 +1516,8 @@ impl Stage {
                 return;
             }
         }
-        if self.reeling(a, dt) {
-            self.drift(a, want, dt);
+        if let Some(v) = self.reeling(a, dt) {
+            self.drift(a, v, dt);
             self.live_through(a, dt);
             return;
         }
@@ -1519,6 +1537,10 @@ impl Stage {
                 self.turn(a, a.bearing, dt * 0.6);
             }
             want = self.follow_plan(a, dt);
+        }
+        if a.knee > 0.0 {
+            // on one knee: they can still do things with their hands
+            want = Vec3::ZERO;
         }
         if a.dizzy > 0.5 && want.length_squared() > 0.01 {
             // the street will not stay where it is

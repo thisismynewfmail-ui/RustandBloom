@@ -124,8 +124,7 @@ impl Stage {
                 continue;
             }
             let s = if *item == SHOCK_STICK {
-                // for cattle, on paper; and something to feed it with
-                self.me().bag.give(CELL, 6);
+                // for cattle, on paper
                 Stack::armed(super::arms::shock_stick())
             } else {
                 Stack { data: 0, ..Stack::new(*item, 1) }
@@ -136,6 +135,10 @@ impl Stage {
                 _ => {
                     let _ = self.me().bag.add(s);
                 }
+            }
+            if *item == SHOCK_STICK {
+                // and something to feed it with
+                self.me().bag.give(CELL, 6);
             }
         }
     }

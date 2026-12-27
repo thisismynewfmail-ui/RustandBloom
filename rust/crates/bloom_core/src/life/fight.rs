@@ -759,6 +759,13 @@ impl Stage {
         a.feel("pain", (force * ph.med.pain * if matches!(how, How::Shock | How::Whip | How::Fire | How::Acid) { 1.4 } else { 1.0 }).min(1.0));
         a.feel("fear", (0.35 + 0.5 * dread + if arm.has(Trick::Dread) { 0.3 } else { 0.0 }).min(1.0));
         a.feel("surprise", 0.7);
+        {
+            // and what is still there when the fright itself is over
+            let m = &mut self.soc.p_mut(a.id).mood;
+            m.add("fear", 0.14 + 0.55 * dread);
+            m.add("sadness", 0.06 + 0.22 * dread);
+            m.fade_one("joy", 0.35);
+        }
         if a.rng.chance(0.4) {
             a.feel("anger", 0.25 + 0.3 * t.aggro);
         }
@@ -784,7 +791,7 @@ impl Stage {
         let q = self.soc.p(a.id);
         let grown = q.adult(&self.soc.clock);
         let armed = best_slot(q, 5.0, false).is_some_and(|i| q.bag.slots[i].as_ref().is_some_and(|s| s.facts().is_some_and(|f| q.know(&f) > 0.2)));
-        let bold = 0.35 * t.aggro - 0.3 * t.neuro + if armed { 0.7 } else { 0.0 } + q.muscle - 0.6 - 1.1 * dread - if how == How::Shock { 0.25 } else { 0.0 };
+        let bold = 0.35 * t.aggro - 0.3 * t.neuro + if armed { 0.7 } else { 0.0 } + q.muscle + super::arms::nerve(q.role) - 0.6 - 1.1 * dread - 0.5 * (1.0 - q.body.health() / 100.0).clamp(0.0, 1.0) - if how == How::Shock { 0.25 } else { 0.0 };
         let near = self.shade(by).map_or(9.0, |s| (s.pos - a.pos).length());
         a.react = if b.downed || b.killed || !q.body.conscious() || swept {
             React::Down { t: if b.downed || b.killed { 3.0 + b.depth * 6.0 } else { 1.4 + b.depth * 2.0 } }
@@ -929,4 +936,258 @@ pub fn hull(s: &Shade) -> (Vec3, Vec3) {
 /// Name of the thing in someone's hand, for lines and labels.
 pub fn arm_name(id: u16) -> &'static str {
     if id == 0 { "bare hands" } else { item::def(id).name }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::med::Hurt;
+    use super::super::ropes::tests::floor;
+    use super::super::society::tests::world;
+    use super::*;
+    use crate::anim::wield::Grasp;
+
+    /// A floor, and on it somebody who may be anybody, at `x`, looking down the x axis one way or the other.
+    fn stage() -> Stage {
+        let mut st = Stage::new(world(5), floor());
+        st.soc.people[PLAYER as usize].died = None;
+        st.me().bag = Bag::sized(36);
+        st
+    }
+    fn put(st: &mut Stage, x: f32, adult: bool, but: &[Id]) -> Id {
+        let c = st.soc.clock;
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); !but.contains(i) && p.alive() && p.adult(&c) == adult && p.age(&c) > 8.0 && p.role != Role::Stock && p.body.gait() > 0.9 && p.muscle > 0.25 }).expect("somebody");
+        let i = st.live.len();
+        st.live.push(Some(Box::new(Live::new(id, Vec3::new(x, 64.0, 5.0), if x < 12.0 { -std::f32::consts::FRAC_PI_2 } else { std::f32::consts::FRAC_PI_2 }, 1.7, id as u64))));
+        st.at.insert(id, i);
+        st.soc.live.insert(id);
+        let p = st.soc.p_mut(id);
+        p.bag = Bag::sized(24);
+        p.lore = Default::default();
+        id
+    }
+    /// A twentieth of a second, with everything in it.
+    fn pass(st: &mut Stage) {
+        st.glance_for_test();
+        st.sit_in_loud(0.05);
+        st.events.clear();
+    }
+    fn give(st: &mut Stage, id: Id, p: Piece, ready: bool) {
+        let b = &mut st.soc.p_mut(id).bag;
+        b.add(Stack::armed(p));
+        if feed(p.class) != 0 {
+            b.give(feed(p.class), 60);
+        }
+        if ready {
+            let a = st.get_mut(id).expect("on the stage");
+            a.wield.take(p, p.facts().load as u16, 9.0);
+            a.wield.begin(Do::Ready, 0.0);
+        }
+    }
+    fn of(m: Maker, c: Class) -> Piece {
+        Piece::of_number(c, m, 2, 5)
+    }
+
+    /// Current through the arm that has the rifle in it: the rifle is on the ground, the arm hangs, there are two burnt
+    /// dots on it, and the one it was done to will know a prod again. The arm comes back. The rest does not go.
+    #[test]
+    fn current_through_an_arm() {
+        let mut st = stage();
+        let id = put(&mut st, 5.0, true, &[]);
+        give(&mut st, id, of(Maker::Union, Class::Rifle), true);
+        st.tick(0.05);
+        let stick = super::super::arms::shock_stick();
+        let arm = Stack::armed(stick).arm().expect("a weapon");
+        let d = Vec3::new(0.0, 0.0, 1.0);
+        st.wound_at(id, PLAYER, 0.55, 0.9, 0.25, &arm, 1.6, d);
+        let p = st.soc.p(id);
+        let w = p.body.wounds.iter().find(|w| w.kind == Hurt::Prongs).expect("two dots");
+        assert_eq!(w.part, Part::ForeArmR);
+        assert!((w.u - 0.25).abs() < 0.01 && p.body.limp[1] > 0.6 && p.body.arms()[1] < 0.45, "{:?}", p.body.limp);
+        let was = p.lore.dread[0];
+        assert!(was.how == How::Shock && was.part == Part::ForeArmR && was.by == PLAYER && was.depth > 0.1 && was.class == Some(Class::Stick));
+        assert!(st.things.iter().any(|t| t.stack.piece.is_some_and(|q| q.class == Class::Rifle)), "still in their hand");
+        let a = st.get(id).expect("there");
+        assert!(a.wield.piece.is_none() && a.daze > 0.3 && a.reel.is_some_and(|r| r.part == Part::ForeArmR && r.how == How::Shock));
+        for _ in 0..700 {
+            st.sit_in(0.05);
+            st.bodies(0.05);
+        }
+        let p = st.soc.p(id);
+        assert!(p.body.limp[1] < 0.05 && p.body.arms()[1] > 0.6, "{:?}", p.body.limp);
+        assert!(p.lore.dread[0].now(st.soc.clock.t) > was.depth * 0.8);
+    }
+
+    /// Every kind of harm does its own kind of damage wherever it lands, and nobody comes out of it impossible.
+    #[test]
+    fn each_harm_is_its_own() {
+        let mut st = stage();
+        for (n, how) in How::ALL.into_iter().enumerate() {
+            for (h, side, part) in [(0.90, 0.0, Part::Head), (0.68, 0.0, Part::Chest), (0.66, 0.9, Part::UpArmR), (0.55, -0.9, Part::ForeArmL), (0.35, 0.4, Part::ThighR), (0.15, -0.4, Part::ShinL)] {
+                let id = put(&mut st, 5.0, true, &[]);
+                st.soc.p_mut(id).body = Default::default();
+                st.soc.p_mut(id).wear.items.clear();
+                st.sit_in(0.05);
+                let arm = Arm { how, damage: 26.0, reach: 2.0, flies: how.lead(), ..Arm::BARE };
+                st.wound_at(id, 0, h, side, 0.0, &arm, 1.0, Vec3::NEG_X);
+                let b = &st.soc.p(id).body;
+                let w = b.wounds.iter().find(|w| w.kind != Hurt::Break).unwrap_or_else(|| panic!("{how:?} left nothing"));
+                assert_eq!(w.part, part, "{how:?} at {h} {side}");
+                match how {
+                    How::Edge | How::Point | How::Gun | How::Bow | How::Heavy | How::Shot => assert!(b.bleeding() > 0.012, "{how:?} at {part:?}: {}", b.bleeding()),
+                    How::Shock | How::Fire | How::Cold | How::Acid | How::Toxin | How::Sonic | How::Blunt => assert!(b.bleeding() < 0.012, "{how:?} at {part:?}: {}", b.bleeding()),
+                    // (it depends)
+                    _ => {}
+                }
+                assert!(b.blood.is_finite() && b.pain.is_finite() && b.pain > 0.0, "{how:?}");
+                match how {
+                    How::Fire => assert!(b.alight > 0.2),
+                    How::Cold => assert!(b.chill > 0.2),
+                    How::Acid => assert!(b.acid > 0.2),
+                    How::Toxin => assert!(b.toxin > 0.1),
+                    How::Sonic | How::Blast => assert!(b.ring > 0.3),
+                    How::Shock => assert!(b.shock > 0.3),
+                    _ => {}
+                }
+                // and off again, for the next one
+                let i = st.at.remove(&id).expect("there");
+                st.live[i] = None;
+                st.soc.live.remove(&id);
+                st.soc.p_mut(id).body = Default::default();
+                let _ = n;
+            }
+        }
+    }
+
+    /// Two who know their business: they shoot, they run dry, they load again out of their own pockets.
+    #[test]
+    fn soldiers_shoot_and_load() {
+        let mut st = stage();
+        let a = put(&mut st, 4.0, true, &[]);
+        let b = put(&mut st, 18.0, true, &[a]);
+        for i in [a, b] {
+            let q = st.soc.p_mut(i);
+            (q.role, q.culture) = (Role::Soldier, 2);
+            q.fate.deathless = true;
+            give(&mut st, i, of(Maker::Union, Class::Carbine), false);
+        }
+        let full = st.soc.p(a).bag.count(ROUND);
+        st.get_mut(a).expect("there").react = React::Fight { foe: b, t: 0.0 };
+        st.get_mut(b).expect("there").react = React::Fight { foe: a, t: 0.0 };
+        let (mut shots, mut loads, mut hits, mut aimed) = (0, 0, 0, false);
+        for _ in 0..900 {
+            for i in [a, b] {
+                let l = st.get_mut(i).expect("there");
+                if !matches!(l.react, React::Fight { .. } | React::Down { .. }) {
+                    l.react = React::Fight { foe: if i == a { b } else { a }, t: 1.0 };
+                }
+                aimed |= l.wield.what == Do::Aim && l.wield.at.is_some();
+                loads += (l.wield.what == Do::Load) as i32;
+            }
+            st.glance_for_test();
+            st.sit_in_loud(0.05);
+            for e in std::mem::take(&mut st.events) {
+                match e { Event::Fired { ends, .. } => { shots += 1; hits += ends.iter().any(|e| e.who != 0) as i32 } _ => {} }
+            }
+        }
+        assert!(shots > 30 && aimed && hits > 3, "{shots} shots, {hits} hits, aimed: {aimed}");
+        assert!(loads > 10 && [a, b].iter().any(|i| st.soc.p(*i).bag.count(ROUND) < full), "nobody ever loaded: {shots} shots, {loads} steps of loading, {} of {full} left, {:?} {:?}", st.soc.p(a).bag.count(ROUND), st.get(a).map(|a| (a.wield.load, a.wield.what, a.react)), st.get(b).map(|a| (a.wield.load, a.wield.what, a.react)));
+    }
+
+    /// A farmer's daughter with something that fell with a star. She turns it over; she does not open fire like a
+    /// soldier. What she finds out she keeps.
+    #[test]
+    fn nobody_is_born_knowing_a_ray_pistol() {
+        let mut st = stage();
+        let a = put(&mut st, 4.0, true, &[]);
+        let b = put(&mut st, 10.0, true, &[a]);
+        {
+            let q = st.soc.p_mut(a);
+            (q.role, q.culture) = (Role::Farmer, 0);
+            q.skills = [0.1; 16];
+        }
+        st.soc.p_mut(b).fate.deathless = true;
+        st.soc.p_mut(a).fate.deathless = true;
+        let ray = of(Maker::Visitor, Class::Ray);
+        give(&mut st, a, ray, true);
+        assert!(st.soc.p(a).know(&ray.facts()) < 0.1);
+        st.get_mut(a).expect("there").react = React::Fight { foe: b, t: 0.0 };
+        let (mut puzzled, mut first, mut struck) = (0, None, false);
+        for k in 0..700 {
+            let l = st.get_mut(a).expect("there");
+            l.react = React::Fight { foe: b, t: 1.0 };
+            puzzled += (l.wield.what == Do::Puzzle) as i32;
+            struck |= matches!(l.wield.what, Do::Swing(_));
+            st.glance_for_test();
+            st.sit_in_loud(0.05);
+            if first.is_none() && st.events.iter().any(|e| matches!(e, Event::Loosed { by, .. } | Event::Fired { by, .. } if *by == a)) {
+                first = Some(k);
+            }
+            st.events.clear();
+        }
+        assert!(puzzled > 25, "looked at it for {puzzled} steps");
+        assert!(first.is_none_or(|k| k > 30), "fired at step {first:?}");
+        assert!(struck || first.is_some(), "and then nothing at all");
+        assert!(st.soc.p(a).lore.hand(Class::Ray) > 0.03);
+    }
+
+    /// Having a pistol pointed at them people do something about it; having a thing pointed at them that they do not
+    /// take for a weapon, they ask what it is.
+    #[test]
+    fn being_pointed_at() {
+        for (p, sees) in [(of(Maker::Union, Class::Revolver), true), (of(Maker::Visitor, Class::Ray), false)] {
+            let mut st = stage();
+            let a = put(&mut st, 5.0, true, &[]);
+            {
+                let q = st.soc.p_mut(a);
+                (q.role, q.culture) = (Role::Baker, 0);
+                q.ties.clear();
+            }
+            st.you = You { pos: Vec3::new(9.0, 64.0, 5.0), eye: Vec3::new(9.0, 65.6, 5.0), look: Vec3::new(-1.0, -0.12, 0.0).normalize(), yaw: std::f32::consts::FRAC_PI_2, here: true, drawn: true, arm: Some(Grasp { what: Do::Aim, ..Grasp::of(p) }), ..Default::default() };
+            let mut did = None;
+            for _ in 0..120 {
+                pass(&mut st);
+                let l = st.get_mut(a).expect("there");
+                l.seen = vec![Seen { id: PLAYER, at: Vec3::new(9.0, 64.0, 5.0), sure: 1.0, clear: 1.0, t: 0.0 }];
+                if !l.react.is_none() {
+                    did = Some(l.react);
+                    break;
+                }
+            }
+            match did.expect("nobody stands there and does nothing") {
+                React::Gawk { .. } => assert!(!sees),
+                React::Yield { .. } | React::Flee { .. } | React::Cower { .. } | React::Fight { .. } => assert!(sees),
+                r => panic!("{r:?}"),
+            }
+            assert_eq!(st.soc.p(a).memory.iter().any(|m| m.act == Deed::Menaced && m.by == PLAYER), sees);
+        }
+    }
+
+    /// Somebody drops a good rifle. A grown man who could use one picks it up; a child leaves it where it is.
+    #[test]
+    fn a_rifle_in_the_road() {
+        for adult in [true, false] {
+            let mut st = stage();
+            let a = put(&mut st, 5.0, adult, &[]);
+            if adult {
+                let q = st.soc.p_mut(a);
+                (q.role, q.culture, q.muscle) = (Role::Explorer, 2, 0.6);
+                q.tags = vec!["greedy".into(), "adventurous".into()];
+            }
+            let mut p = of(Maker::Union, Class::Rifle);
+            p.grade = 4;
+            st.drop_at(Stack::armed(p), Vec3::new(7.0, 64.2, 5.0), Vec3::ZERO);
+            st.get_mut(a).expect("there").plan.push_back(Step::Stay(Stay::Still));
+            let mut had = false;
+            for _ in 0..900 {
+                st.loose(0.05);
+                pass(&mut st);
+                had |= st.soc.p(a).bag.iter().any(|s| s.piece == Some(p));
+                let l = st.get_mut(a).expect("there");
+                if l.plan.is_empty() {
+                    l.plan.push_back(Step::Stay(Stay::Still));
+                }
+            }
+            assert_eq!(had, adult, "grown: {adult}");
+        }
+    }
 }

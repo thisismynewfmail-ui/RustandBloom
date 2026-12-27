@@ -132,7 +132,9 @@ began earlier get it when they come back.
 
 **A switch in F6:** [switches](systems/creative-and-switches.md).
 **A sound.** An arm in `make` in `sound.rs`, and its name in `Event::Sound { name: "yours", .. }`. A test fails if
-the simulation asks for one nobody has made. **A pictogram.** A line in `SHAPES` in `world/glyph.rs`. **A key, a frame,
+the simulation asks for one nobody has made. What belongs to weapons is an arm of `recipe` in `sound/arms.rs` instead, and
+stands in `common` if it has to be ready before a fight; how the work of a new maker sounds is in `hand` and `manner` there.
+`cargo run --profile quick -p bloom_core --example hear` writes any of them to a file. **A pictogram.** A line in `SHAPES` in `world/glyph.rs`. **A key, a frame,
 any piece of metal.** An arm in `sheets` in `world/plate.rs`, and its name in `KINDS`. Both are explained under
 [the interface](systems/interface.md).
 
