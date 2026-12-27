@@ -334,7 +334,7 @@ impl Society {
         let at = [bench.0 as f32 + 0.5, bench.1 as f32, bench.2 as f32 + 0.5];
         let p = self.p_mut(who);
         p.plan.retain(|s| s.at.is_none());
-        p.plan.insert(0, Intent { goal: super::mind::Goal::Work, lot: None, who: 0, hour: 8.0, why: "there is work to do".into(), task: 0, at: Some(at) });
+        p.plan.insert(0, Intent { goal: super::mind::Goal::Work, lot: None, who: 0, hour: 8.0, why: "there is work to do".into(), task: 0, at: Some(at), from: 0.0 });
     }
 
     /// A day at the player's own places: what was made, what was sold, who was paid.

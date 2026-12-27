@@ -12,7 +12,7 @@
 //!         npcs/<town>/<id> <name>.json
 //! ```
 
-use crate::civ::history::History;
+use crate::civ::history::{History, Settlement};
 use crate::civ::atlas;
 use crate::civ::land::{Land, MadeDo};
 use crate::civ::names;
@@ -473,14 +473,18 @@ impl Keeper {
     /// they were kept is laid out afresh, by the same planner that made it.
     pub fn land(&self, map: Arc<Map>, say: &(dyn Fn(&str, f32) + Sync)) -> Result<Land, String> {
         let mut h = self.history()?;
+        let old = match fs::read(self.dir.join("towns.lz4")) { Ok(b) => Some(atlas::read(&b)?), Err(_) => None };
+        // (the chronicle is put down before the map is. If the lights went out in between, it speaks of a place that has never
+        // been drawn, and everything else in the folder is from before it was founded: so it was not)
+        if let Some(n) = old.as_ref().map(|o| o.0.len()).filter(|n| h.places.len() > *n) {
+            h = h.until(n);
+            h.since = h.since.iter().filter(|e| e.place.is_none_or(|p| (p as usize) < n)).cloned().collect();
+        }
         // (a world put away before its places had anything to tell)
         crate::civ::annals::reckon(&mut h, &map);
-        match fs::read(self.dir.join("towns.lz4")) {
-            Ok(b) => {
-                let (towns, roads) = atlas::read(&b)?;
-                Land::again(map, h, towns, roads)
-            }
-            Err(_) => Ok(Land::settle(map, h, say)),
+        match old {
+            Some((towns, roads)) => Land::again(map, h, towns, roads),
+            None => Ok(Land::settle(map, h, say)),
         }
     }
 
@@ -632,6 +636,9 @@ impl Keeper {
         // machines do not wait about for anybody to come back
         st.herd = b.herd.into_iter().filter(|c| !c.kind().machine).collect();
         for c in &mut st.herd {
+            if c.owner == PLAYER && c.pen == 0.0 {
+                c.pen = -1.0;
+            }
             c.look = c.pos + Vec3::Y;
         }
         st.pens = b.pens.into_iter().collect();
@@ -798,6 +805,14 @@ mod tests {
         let to = s2.soc.clock.t + 600.0;
         assert!(s2.soc.advance(to) > 500);
         assert_eq!(k2.write(&copy(&s2, "Oakacre", false)).map(|n| n > 100), Ok(true));
+        // the lights go out between the chronicle and the map: it speaks of a village that has never been drawn
+        let mut h = k2.history().expect("readable");
+        let n = h.places.len();
+        let extra = Settlement { id: n as u16, name: "Never Drawn".into(), ..h.places[0].clone() };
+        h.places.push(extra);
+        fs::write(dir.join("history.json"), serde_json::to_vec(&h).expect("json")).expect("written");
+        let again = Keeper::new(&dir).land(s2.soc.land.map.clone(), &|_, _| {}).expect("it can be opened all the same");
+        assert_eq!((again.towns.len(), again.history.places.len()), (n, n));
         let _ = fs::remove_dir_all(&dir);
     }
 }

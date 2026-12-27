@@ -136,6 +136,8 @@ pub struct Herd {
     dolls: FxHashMap<Id, Doll>,
     /// everything that is not made of iron
     pub flocks: Flocks,
+    /// they are standing for a picture, and whoever lives here waits until that is over
+    pub posed: bool,
     latest: Vec<Shape>,
     clock: f64,
     pub steps: Vec<(Vec3, f32, bool)>,

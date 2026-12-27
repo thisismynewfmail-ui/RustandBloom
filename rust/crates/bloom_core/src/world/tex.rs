@@ -1289,7 +1289,11 @@ pub fn marks(layer: u16) -> u8 {
             // (a lamp that is out neither shines nor burns)
             .chain(lamps().iter().map(|_| 0))
             .collect()
-    })[layer as usize]
+    })
+    // (a lamp that is out has a layer of its own behind all the others, and nothing in it shines)
+    .get(layer as usize)
+    .copied()
+    .unwrap_or(0)
 }
 
 /// The relief of every texture, layer for layer: which way each texel leans (right and down, 128
@@ -1371,6 +1375,16 @@ pub fn mean(layer: u16) -> Rgb {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Whatever may be asked about a layer has an answer for every layer there is, those of the lamps that are out as well.
+    #[test]
+    fn every_layer_is_known() {
+        assert!(all().len() > names().count(), "no lamp can go out");
+        assert_eq!(all().len(), relief().len());
+        for l in 0..all().len() as u16 {
+            let _ = (shuffles(l), marks(l));
+        }
+    }
+
     #[test]
     fn painted_and_tiling() {
         let a = all();
@@ -1391,6 +1405,10 @@ mod tests {
         for (n, c) in names().zip(&r) {
             let lean = c.px.iter().map(|p| p[0] as f32 - 128.0).sum::<f32>() / c.px.len() as f32;
             assert!(lean.abs() < 9.0, "{n} leans by {lean}");
+        }
+        // whatever can be asked of a picture can be asked of all of them, with a name or without
+        for k in 0..a.len() as u16 {
+            let _ = (marks(k), shuffles(k), mean(k), out(k));
         }
     }
 }

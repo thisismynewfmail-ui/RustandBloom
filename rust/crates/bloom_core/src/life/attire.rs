@@ -189,7 +189,7 @@ pub fn worn(p: &Person) -> Worn {
     } else {
         (Garb::Day, 0.0)
     };
-    w.posing = w.garb == Garb::Uniform && !p.role.law() && !matches!(p.role, Role::Soldier | Role::Gladiator | Role::Actor | Role::Ruler);
+    w.posing = w.garb == Garb::Uniform && !p.role.law() && !matches!(p.role, Role::Soldier | Role::Gladiator | Role::Actor | Role::Ruler | Role::Firefighter);
     w
 }
 /// In the words of whoever tells it afterwards.
@@ -1152,6 +1152,20 @@ mod tests {
     }
 
     /// Children are dressed, and nobody and nothing can change that.
+    #[test]
+    fn nobody_is_dealt_a_uniform() {
+        let s = world(5);
+        let mut r = Rng::new(3);
+        let mut n = 0;
+        for i in (20..s.people.len() as Id).filter(|i| { let q = s.p(*i); q.alive() && q.adult(&s.clock) && matches!(q.culture, CROWN | METRO) && !q.role.law() }).take(700) {
+            let mut q = s.p(i).clone();
+            crate::life::folk::clothe(&mut q, &s.clock, 0.3, &mut r);
+            assert!(!worn(&q).posing, "{}, a {}, was dealt a uniform", q.name(), q.role.title());
+            n += 1;
+        }
+        assert!(n > 500, "only {n}");
+    }
+
     #[test]
     fn children_stay_dressed() {
         let mut s = world(5);

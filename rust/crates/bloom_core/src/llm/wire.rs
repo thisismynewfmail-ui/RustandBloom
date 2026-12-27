@@ -188,7 +188,7 @@ fn whole_of(s: &str) -> Option<(Value, usize)> {
     // wherever it could have stopped and still have been whole
     let mut cuts: Vec<(usize, Vec<char>)> = vec![];
     let tidy = |w: String| serde_json::from_str::<Value>(&w).ok();
-    let back = |o: &str, cuts: &[(usize, Vec<char>)]| cuts.iter().rev().take(80).find_map(|(n, st)| tidy(o[..*n].chars().chain(st.iter().rev().copied()).collect()));
+    let back = |o: &str, cuts: &[(usize, Vec<char>)]| cuts.iter().rev().filter(|c| c.0 <= o.len()).take(80).find_map(|(n, st)| tidy(o.get(..*n)?.chars().chain(st.iter().rev().copied()).collect()));
     for (i, c) in s.char_indices() {
         if text {
             match c {
@@ -288,6 +288,10 @@ fn read(v: &Value) -> Result<Reply, String> {
         let from = text.find("<think>").map_or(0, |i| i + 7).min(end);
         thought = text[from..end].trim().to_string();
         text = text[end + 8..].to_string();
+    } else if let Some(a) = text.find("<think>") {
+        // (stopped in the middle of it: then nothing has been said yet)
+        thought = text[a + 7..].trim().to_string();
+        text.truncate(a);
     }
     let mut calls: Vec<Call> = m["tool_calls"]
         .as_array()
@@ -482,6 +486,14 @@ pub mod tests {
         assert_eq!(object("{\"a\": 1, \"b\": {\"c\": [1, 2, 3], \"d"), Some(json!({ "a": 1, "b": { "c": [1, 2, 3] } })));
         assert_eq!(objects("{\"a\":1}\n{\"a\":2} and {\"a\":3").len(), 3);
         assert!(object("I would rather not.").is_none() && object("{{{").is_none());
+        // blanks and commas where none belong: whatever comes of it, one gets over it
+        assert_eq!(object("{\"a\": 1, \"b\": foo\n  ,\n}"), Some(json!({ "a": 1 })));
+        assert_eq!(object("{\"a\": 1, \"b\": foo  ,}"), Some(json!({ "a": 1 })));
+        let _ = object("{'a': 1,,,}");
+        // what was only thought is not said, even if it was thinking when it was stopped
+        let (url, _) = serve(|_, _| (200, spoken("<think>Okay, the traveller asks me for the way to the")));
+        let r = chat(&Dial { url, ..Default::default() }, &[Turn::new(Who::User, "Which way?")], &[], 5).expect("an answer");
+        assert_eq!((r.text.as_str(), r.thought.starts_with("Okay, the traveller")), ("", true));
         // written out as if it were an answer
         const T: &[Tool] = &[Tool { name: "go", about: "walk somewhere", args: &[("place", "text", "where to"), ("with", "list", "whom to take")] }];
         let (url, heard) = serve(|_, _| (200, spoken("I will. {\"name\": \"go\", \"arguments\": {\"place\": \"the well\"}} {\"name\": \"fly\"}")));

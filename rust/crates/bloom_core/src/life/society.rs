@@ -693,6 +693,7 @@ impl Society {
             self.today += 1;
             self.midnight();
         }
+        self.arrivals();
         self.carters();
         self.roll_on();
         self.postman();
@@ -1296,7 +1297,7 @@ impl Society {
                     let n = if e.goal == Goal::Drinkup { 2.2 } else { e.lot.map_or(0.0, |l| trade::fee(self.arch(l))) };
                     self.pay(id, e.lot, n);
                 }
-                if e.goal == Goal::Drinkup || e.goal == Goal::Revel && self.people[i].adult(&self.clock) {
+                if matches!(e.goal, Goal::Drinkup | Goal::Revel) && self.people[i].adult(&self.clock) {
                     let p = &mut self.people[i];
                     let ph = p.pheno();
                     p.body.drunk = (p.body.drunk + 0.12 * hours * (1.0 - 0.3 * ph.temper.self_control)).clamp(0.0, 0.85);
@@ -2408,7 +2409,7 @@ impl Society {
         let clock = self.clock;
         let idle: Vec<Id> = self.towns[ti].folk.iter().copied().filter(|i| {
             let p = self.p(*i);
-            p.post.is_none() && matches!(p.role, Role::None | Role::Labourer | Role::Beggar | Role::Wanderer) && (18.0..64.0).contains(&p.age(&clock))
+            p.post.is_none() && matches!(p.role, Role::None | Role::Labourer | Role::Beggar | Role::Wanderer) && (18.0..64.0).contains(&p.age(&clock)) && !self.is_away(*i)
         }).collect();
         if idle.is_empty() {
             return;
@@ -2464,14 +2465,17 @@ impl Society {
     pub fn raid(&mut self, works: u16, town: u16) -> Vec<Id> {
         let clock = self.clock;
         let s = self.land.history.places[town as usize].clone();
-        let mut out: Vec<(f32, Id)> = self.towns[town as usize].folk.iter().copied().filter(|i| !self.live.contains(i) && self.p(*i).adult(&clock)).map(|i| { let a = self.whereabouts(i); ((a[0] - s.x as f32).hypot(a[2] - s.z as f32), i) }).collect();
+        let reach = self.land.towns[town as usize].radius + 120.0;
+        let far = |q: &Society, i: Id| { let a = q.whereabouts(i); (a[0] - s.x as f32).hypot(a[2] - s.z as f32) };
+        // (whoever is out in the hills, or on the road, is not to be found here)
+        let mut out: Vec<(f32, Id)> = self.towns[town as usize].folk.iter().copied().filter(|i| !self.live.contains(i) && self.p(*i).adult(&clock) && self.trek_of(*i).is_none() && !self.is_away(*i)).map(|i| (far(self, i), i)).filter(|q| q.0 < reach).collect();
         out.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
         out.truncate(24);
         let arms = self.towns[town as usize].folk.iter().filter(|i| self.p(**i).role.law()).count() as f32;
         let n = (self.rng.int(1, 3) as f32 - arms * 0.12).max(0.0).round() as usize;
         // was anybody awake, and looking out? One of the watch on duty, most likely
         let up = |s: &Society, i: Id| s.errands[i as usize].as_ref().is_some_and(|e| e.goal != Goal::Sleep && e.arrive <= s.clock.t);
-        let eyes: Vec<Id> = self.towns[town as usize].folk.iter().copied().filter(|i| !self.live.contains(i) && self.p(*i).adult(&clock) && up(self, *i)).collect();
+        let eyes: Vec<Id> = self.towns[town as usize].folk.iter().copied().filter(|i| !self.live.contains(i) && self.p(*i).adult(&clock) && up(self, *i) && far(self, *i) < reach).collect();
         let watch = eyes.iter().filter(|i| self.p(**i).role.law()).count() as f32;
         let seer = (!eyes.is_empty() && self.rng.chance((0.02 * eyes.len() as f32 + 0.16 * watch).min(0.85))).then(|| eyes.iter().copied().find(|i| self.p(*i).role.law()).unwrap_or_else(|| *self.rng.pick(&eyes)));
         let mut taken = vec![];

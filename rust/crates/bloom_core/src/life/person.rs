@@ -212,6 +212,9 @@ pub struct Intent {
     /// a particular spot, when it is nobody's address
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<[f32; 3]>,
+    /// not before this moment
+    #[serde(default)]
+    pub from: f64,
 }
 
 /// What someone is for, in the town's reckoning.

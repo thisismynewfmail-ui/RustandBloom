@@ -207,7 +207,7 @@ pub fn sort_of(land: &Land, ti: usize, folk: usize) -> (Sort, u8) {
     let [mut pit, mut net, mut farm, mut mill, mut wall, mut bell] = [0.0f32; 6];
     let mut roofs = 0.0f32;
     for (i, l) in t.lots.iter().enumerate() {
-        if l.plot != 0 && !land.stands((ti as u16, i as u16)) {
+        if !land.stands((ti as u16, i as u16)) {
             continue;
         }
         roofs += 1.0;
@@ -462,7 +462,8 @@ impl Stage {
         let (line, road) = road_to(land, from, to);
         // what is not road is longer than it looks
         let far = line.windows(2).map(|w| gap(w[0], w[1])).sum::<f32>() * if road { 1.04 } else { 1.32 };
-        let wheels = self.soc.fleet.mine.and_then(|v| self.soc.fleet.get(v)).is_some_and(|v| v.make != super::drive::Make::Rowboat);
+        // (whoever only sits in it goes where somebody else drives)
+        let wheels = self.ridden().is_some_and(|(v, seat)| seat == 0 && self.soc.fleet.get(v).is_some_and(|v| v.make != super::drive::Make::Rowboat));
         let mut q = Quote { far, foot: far / if wheels { By::Wheels.pace() } else { By::Foot.pace() }, wheels, line, ..Default::default() };
         q.why = self.kept_from(to);
         let here = land.towns.iter().any(|t| t.culture < HUSK && !self.soc.towns[t.place as usize].folk.is_empty() && matches!(t.kind, Size::Capital | Size::Town | Size::Village) && (((t.x0 + t.n / 2) as f32 - from[0]).hypot((t.z0 + t.n / 2) as f32 - from[1]) < t.radius + 160.0));
@@ -548,16 +549,18 @@ impl Stage {
         let with: Vec<Id> = self.live.iter().flatten().filter(|a| a.id != PLAYER && self.soc.p(a.id).alive() && (self.soc.p(a.id).follows == PLAYER || a.react == React::Follow { who: PLAYER } || self.leash(a.id).is_some_and(|l| l.held) || roped.contains(&a.id))).map(|a| a.id).collect();
         let me = self.you.pos;
         let beasts: Vec<Id> = self.herd.iter().filter(|b| b.alive() && b.owner == PLAYER && b.pen < 0.0 && (b.pos - me).length() < 60.0).map(|b| b.id).collect();
-        let wheels = self.soc.fleet.mine.filter(|_| by == By::Wheels);
+        let wheels = self.ridden().filter(|r| r.1 == 0 && by == By::Wheels).map(|r| r.0);
         self.unseat_you();
+        // whoever comes gets down from whatever they were sitting in, and up again when everybody is there
+        for id in &with {
+            self.get_down(*id);
+        }
         for i in 0..self.live.len() {
             if self.live[i].as_ref().is_some_and(|a| !with.contains(&a.id)) {
+                // (just as if one had walked away from them: whoever is tied up stays tied up, and carts go on to where they were going)
                 let a = self.live[i].take().expect("seen on the line above");
                 self.at.remove(&a.id);
-                self.soc.p_mut(a.id).at = a.pos.into();
-                if self.soc.p(a.id).alive() {
-                    self.soc.resume(a.id);
-                }
+                self.retire(*a);
             }
         }
         self.nook = None;
@@ -746,10 +749,14 @@ impl Stage {
         if let Some(v) = t.wheels {
             let want = at + Vec3::new(-1.6, 0.0, 0.4);
             let p = self.space.beside(&store, at, 4, |q| (q - want).length()).unwrap_or(want);
+            let mut team = vec![];
             if let Some(v) = self.soc.fleet.get_mut(v) {
-                (v.pos, v.crew) = (p, [0; 6]);
+                v.pos = p;
                 v.arrive(t.far);
+                // (its beasts are put to it again when it stands on its wheels)
+                team = std::mem::take(&mut v.team);
             }
+            self.herd.retain(|b| !team.contains(&b.id) || b.owner == PLAYER);
         }
         self.haul_in();
         self.muster_t = 0.0;
@@ -893,6 +900,71 @@ mod tests {
             assert!(st.soc.clock.t > t0 && st.trip.is_none());
             let _ = (purse, notes);
         }
+    }
+
+    /// Going away on one's own cart: the horse is there when one arrives, whoever is tied up at home is still tied up, whoever sat
+    /// beside one gets down with one; and whoever only sits in somebody else's coach goes nowhere with it.
+    #[test]
+    fn nobody_is_forgotten_on_the_way() {
+        use super::super::drive::{Make, Vehicle};
+        use super::super::live::{Bound, Live};
+        let mut st = Stage::new(world(5), Arc::new(Store::default()));
+        let land = st.soc.land.clone();
+        let home = land.history.capital(HEARTH).expect("a capital").id;
+        let t = st.soc.clock.t;
+        let m = st.me();
+        (m.died, m.born, m.coins, m.town) = (None, t - 30.0 * 48.0 * 1440.0, 50.0, home);
+        m.bag = Bag::sized(12);
+        st.you.here = true;
+        st.you.pos = st.way_in(home, [0.0, 0.0]);
+        let me = st.you.pos;
+        let to = land.towns.iter().filter(|t| t.place != home && !st.soc.towns[t.place as usize].folk.is_empty() && t.kind == Size::Village).map(|t| t.place).min_by_key(|p| { let (a, b) = (&land.history.places[*p as usize], &land.history.places[home as usize]); (a.x - b.x).pow(2) + (a.z - b.z).pow(2) }).expect("a village");
+        st.soc.bearings.learn(to, Ken::Been);
+        let clock = st.soc.clock;
+        let v: Vec<Id> = (20..4000).filter(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) && p.role != Role::Stock && st.soc.trek_of(*i).is_none() }).take(3).collect();
+        let (tied, friend, coachman) = (v[0], v[1], v[2]);
+        for (k, i) in [tied, friend, coachman].into_iter().enumerate() {
+            let mut a = Live::new(i, me + Vec3::new(3.0 + k as f32, 0.0, 2.0), 0.0, 1.7, i as u64);
+            if i == tied { a.bound = Bound::Tied }
+            st.live.push(Some(Box::new(a)));
+            st.at.insert(i, st.live.len() - 1);
+            st.soc.live.insert(i);
+        }
+        st.soc.p_mut(friend).follows = PLAYER;
+        let cart = |st: &mut Stage, make: Make, by: f32, crew: [Id; 6], owner: Id| {
+            let id = st.soc.fleet.number();
+            let mut v = Vehicle::new(id, make, HEARTH, 2, 7, me + Vec3::new(by, 0.0, 0.0), 0.0);
+            (v.placed, v.crew, v.owner, v.horses) = (true, crew, owner, make.spec().team as u8);
+            st.soc.fleet.put(v)
+        };
+        let coach = cart(&mut st, Make::Coach, 8.0, [coachman, PLAYER, 0, 0, 0, 0], coachman);
+        st.soc.fleet.mine = Some(coach);
+        assert!(!st.quote(to).wheels, "a passenger does not hold the reins");
+        st.unseat_you();
+        st.soc.fleet.get_mut(coach).expect("it").crew = [0; 6];
+        let wain = cart(&mut st, Make::Wain, -4.0, [PLAYER, friend, 0, 0, 0, 0], PLAYER);
+        st.soc.fleet.mine = Some(wain);
+        st.get_mut(friend).expect("there").ride = Some((wain, 1));
+        st.get_mut(friend).expect("there").anchored = true;
+        let horse = st.spawn(super::super::beast::HORSE, me + Vec3::new(-4.0, 0.0, -3.0), 3);
+        st.beast_mut(horse).expect("there").hitch = wain;
+        st.soc.fleet.get_mut(wain).expect("it").team = vec![horse];
+        assert!(st.quote(to).wheels);
+        st.set_off(to, By::Foot).expect("nothing keeps one");
+        assert_eq!(st.bonds.get(&tied), Some(&Bound::Tied), "whoever was tied up has been let go");
+        assert!(st.trip.as_ref().is_some_and(|t| t.by == By::Wheels && t.wheels == Some(wain) && t.with == [friend]));
+        st.trip.as_mut().expect("on the way").left = 0.2;
+        while st.trip.as_ref().is_some_and(|t| t.at.is_none()) {
+            st.tick(0.05);
+        }
+        let at = st.trip.as_ref().and_then(|t| t.at).expect("there");
+        st.step_down(at).expect("the end of it");
+        let v = st.soc.fleet.get(wain).expect("it came along");
+        assert!((v.pos - at).length() < 8.0 && v.crew == [0; 6] && v.auto.is_none());
+        assert_eq!((v.horses, v.team.len()), (1, 0), "the horse is to be put to it again, and is not lost");
+        assert!(st.beast(horse).is_none(), "and does not stand about in the old town");
+        let a = st.get(friend).expect("whoever came along");
+        assert!(a.ride.is_none() && !a.anchored && (a.pos - at).length() < 8.0, "{:?} at {}", a.ride, a.pos);
     }
 
     /// What a long way does to somebody, and what it does not; and that one may turn round.

@@ -23,6 +23,8 @@ var asked := ""
 func begin(_o: Dictionary) -> void:
 	randomize()
 	o["seed"] = randi() % 1000000
+	# (a setting for all worlds: the page shows how it stands)
+	o["mind"] = bool(Prefs.v["llm_all"])
 	me["seed"] = randi() % 1000000
 	o["name"] = BloomArt.word(o["seed"])
 	stage = Diorama.new()
@@ -271,8 +273,8 @@ func _begin() -> void:
 	var w := {"seed": int(o["seed"]), "name": Worlds.free_name(o["name"])}
 	if o["lore"]:
 		w["lore"] = 1
-	if o["mind"]:
-		Prefs.put("llm_all", true)
+	if o["mind"] != bool(Prefs.v["llm_all"]):
+		Prefs.put("llm_all", o["mind"])
 	game.start(w, me.duplicate())
 
 

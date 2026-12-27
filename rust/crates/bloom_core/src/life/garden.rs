@@ -33,6 +33,11 @@ impl Society {
             p.post = None;
             p.makeup = 0.0;
             p.ink.clear();
+            // nor what they had drunk, what they had said they would come to, or somebody else's skin
+            (p.guise, p.body.drunk, p.garb) = (None, 0.0, Default::default());
+            p.plan.clear();
+            p.closet.clear();
+            p.trunk.clear();
             for t in &mut p.ties {
                 t.love = 0.0;
                 if matches!(t.kin, Kin::Spouse | Kin::Sweetheart | Kin::Ex) {
@@ -57,6 +62,13 @@ impl Society {
             // what fitted one life does not suit the other
             let mut r = self.rng.fork("dress");
             folk::clothe(self.p_mut(id), &c, 0.3, &mut r);
+        }
+        if was && !now && id != PLAYER {
+            // and whatever they were in the middle of was no business of a child's
+            self.drop_errand(id);
+            if !self.live.contains(&id) {
+                self.next(id);
+            }
         }
     }
 
@@ -209,11 +221,23 @@ impl Stage {
         true
     }
 
+    /// Out of whatever they were at, with empty hands: there is nothing in it for a child.
+    pub fn put_down(&mut self, id: Id) {
+        self.get_down(id);
+        let Some(i) = self.at.get(&id).copied() else { return };
+        let Some(mut a) = self.live[i].take() else { return };
+        self.dismount(&mut a);
+        (a.hold, a.act, a.tgt, a.chat) = ([0; 2], crate::anim::clip::Act::None, None, None);
+        a.plan.clear();
+        a.way.clear();
+        self.live[i] = Some(a);
+    }
     /// Put an imported skin on somebody grown, in place of their clothes, or take it off.
     pub fn disguise(&mut self, id: Id, g: Option<Arc<crate::body::guise::Guise>>) -> bool {
         let c = self.soc.clock;
         let p = self.soc.p_mut(id);
-        if !p.adult(&c) {
+        // (nobody puts one on a child; taking one off is always allowed)
+        if g.is_some() && !p.adult(&c) {
             return false;
         }
         // whatever would hide it comes off, and can go back on over it
@@ -360,7 +384,14 @@ mod tests {
         let mut s = world(5);
         let id = (20..4000).find(|i| s.p(*i).partner > 1 && s.p(*i).adult(&s.clock)).expect("a married person");
         let mate = s.p(id).partner;
+        // (in the middle of an evening out, with another one promised)
+        s.p_mut(id).body.drunk = 0.5;
+        s.p_mut(id).plan.push(Intent { goal: super::super::mind::Goal::Drinkup, lot: None, who: 0, hour: -1.0, why: "they said they would".into(), task: 0, at: None, from: 0.0 });
         s.set_age(id, 12.0);
+        assert!(s.p(id).body.drunk == 0.0 && s.p(id).plan.is_empty() && s.p(id).guise.is_none());
+        assert!(s.errands[id as usize].as_ref().is_none_or(|e| !matches!(e.goal, super::super::mind::Goal::Drinkup | super::super::mind::Goal::Work | super::super::mind::Goal::Court)));
+        s.p_mut(id).plan.push(Intent { goal: super::super::mind::Goal::Drinkup, lot: None, who: 0, hour: -1.0, why: "somebody asked them".into(), task: 0, at: None, from: 0.0 });
+        assert!(s.intend(id).is_none(), "a child keeps no such appointment");
         let p = s.p(id);
         assert!((p.age(&s.clock) - 12.0).abs() < 0.01 && !p.adult(&s.clock));
         assert_eq!((p.partner, p.role, p.expecting.is_none(), s.p(mate).partner), (0, Role::Child, true, 0));
@@ -369,8 +400,18 @@ mod tests {
         assert!(s.p(id).wear.items.iter().all(|g| g.def().for_minors()));
         let mut st = Stage::new(s, Default::default());
         assert!(!st.undress(id, Slot::OuterTop, true), "nobody undresses a child");
+        assert!(st.disguise(id, None), "whatever they have on that is not theirs can always be taken off");
+        // nobody hands them drink or tobacco, whoever it is and however they go about it
+        let wine = (0..crate::world::props::DEFS.len() as u16).find(|k| crate::world::props::grown(*k) && matches!(crate::world::props::DEFS[*k as usize].what, crate::world::props::Use::Drink(..))).map(super::super::item::goods).expect("something strong");
+        st.me().bag = super::super::item::Bag::sized(12);
+        st.me().bag.give(wine, 2);
+        let slot = st.me().bag.find(|s| s.id == wine).expect("in the bag");
+        assert!(!st.may_have(id, wine) && st.gift(id, slot).is_none() && st.deal(id, slot, 1, true).is_err());
+        assert!(!st.shift((super::super::hands::Box_::Me, slot), (super::super::hands::Box_::Person(id), 0), 1));
+        assert!(st.me().bag.count(wine) == 2 && st.soc.p(id).bag.count(wine) == 0);
         let man = st.soc.conjure(3, true, 40.0, 0, Role::Smith, [0.0; 3]);
         assert!(st.soc.p(man).adult(&st.soc.clock) && st.soc.errands[man as usize].is_some());
+        assert!(st.gift(man, slot).is_some() && st.soc.p(man).bag.count(wine) == 1, "a grown man may have it");
         assert!(st.undress(man, Slot::OuterTop, true) && !st.undress(man, Slot::InnerTop, true));
     }
 }

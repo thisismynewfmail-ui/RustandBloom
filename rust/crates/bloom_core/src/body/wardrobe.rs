@@ -184,7 +184,7 @@ defs! {
     apronshirt "shirt and work apron" OuterTop Cloth [top 0.0, hem 13.5, sleeve 10.0, ease 0.45, neck N::Collar, front Fr::Bib, extra X::Apron] Linen WHITES HIDES [Solid] Any ["smith" "butcher" "baker" "maker" "hearth" "grau" "deep"] 0.25 0.35 0.1 30.0;
     raggedtop "scavenged top" OuterTop Cloth [top 0.4, hem 12.5, sleeve 5.0, ease 0.6, neck N::Scoop, extra X::Scarf] Canvas EARTH INK [Panel Solid] Any ["salt" "poor" "thug" "outcast"] 0.0 0.3 0.05 5.0;
     vest "waistcoat and shirt" OuterTop Cloth [top 0.0, hem 13.0, sleeve 17.0, ease 0.2, neck N::Collar, front Fr::Buttons, extra X::Tie] Wool ROYAL WHITES [Panel] Any ["crown" "banker" "tavern" "office" "rich"] 0.85 0.4 0.0 84.0;
-    uniform "constable's tunic" OuterTop Cloth [top 0.0, hem 14.2, sleeve 17.5, ease 0.25, neck N::Collar, front Fr::Double, extra X::Belt] Wool DENIMS METAL [Solid Yoke] Any ["guard" "crown" "metro" "police"] 0.7 0.5 0.15 66.0;
+    uniform "constable's tunic" OuterTop Cloth [top 0.0, hem 14.2, sleeve 17.5, ease 0.25, neck N::Collar, front Fr::Double, extra X::Belt] Wool DENIMS METAL [Solid Yoke] Any ["guard" "police"] 0.7 0.5 0.15 66.0;
     paperstock "stock smock" OuterTop Cloth [top 0.4, hem 13.0, sleeve 4.0, skirt 8.0, flare 0.1, ease 0.8, neck N::Crew, extra X::Tag] Synthetic HARVEST INK [Hazard] Any ["stock"] 0.0 0.1 0.0 0.5;
     // ---- outer bottoms ----------------------------------------------------
     trousers "work trousers" OuterBottom Cloth [top 11.5, hem 20.0, legs 24.0, ease 0.35] Canvas EARTH EARTH [Solid Panel] Any ["hearth" "salt" "deep" "maker" "farmer" "explorer"] 0.25 0.45 0.0 20.0;

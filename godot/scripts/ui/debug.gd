@@ -64,7 +64,8 @@ func deeper() -> bool:
 
 
 func _exit_tree() -> void:
-	_space.queue_free()
+	if is_instance_valid(_space):
+		_space.queue_free()
 
 
 func _process(dt: float) -> void:

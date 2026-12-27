@@ -1796,6 +1796,12 @@ impl BloomWorld {
         let Some(sim) = &self.sim else { return GString::new() };
         match sim.stage.lock().deal(id as Id, slot as usize, n as u16, selling) { Ok(_) => GString::new(), Err(e) => GString::from(&e) }
     }
+    /// Why somebody cannot be given what is in that pocket.
+    #[func]
+    fn not_for(&self, id: i64, slot: i64) -> GString {
+        let young = self.sim.as_ref().is_some_and(|s| { let mut st = s.stage.lock(); let item = st.me().bag.slots.get(slot as usize).and_then(|s| s.as_ref()).map(|s| s.id); item.is_some_and(|i| !st.may_have(id as Id, i)) });
+        GString::from(if young { bloom_core::life::stage::Stage::TOO_YOUNG } else { "You cannot give that away." })
+    }
     #[func]
     fn gift(&self, id: i64, slot: i64) -> GString {
         self.sim.as_ref().and_then(|s| s.stage.lock().gift(id as Id, slot as usize)).map_or(GString::new(), |s| GString::from(&s))
