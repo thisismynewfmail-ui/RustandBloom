@@ -105,6 +105,28 @@ func paint() -> void:
 		3: _past(z)
 		4: _make(z)
 	_who(Rect2(x + 475.0, q.position.y, q.end.x - x - 475.0, q.size.y))
+	_foretell()
+
+
+## What would come of letting go of it here: said beside the pointer before it is done, for it cannot be undone.
+func _foretell() -> void:
+	var at := over.get_slice("/", 1)
+	if held.is_empty() or not over.get_slice("/", 0) in ["part", "row", "me", "spare"] or _lifted() == at:
+		return
+	var from := _lifted()
+	var words := ""
+	if over.begins_with("part/") or over.begins_with("row/"):
+		var no := _would(at)
+		if no != "":
+			words = no if no != "." else "That is not a part of anybody."
+		elif from != "":
+			words = "Out of one socket and into the other: that costs it a grade%s." % (", and the one that is there as well" if who["parts"].has(at) else "")
+		elif who["parts"].has(at):
+			words = "The %s that is there comes off for it, a grade the worse, and goes into your bag." % DroidCard.called(at)
+	elif from != "":
+		words = "Off with it: it loses a grade%s." % (", and everything that hangs on it comes along" if from == "torso" else "")
+	if words != "":
+		UI.hint(self, mouse + Vector2(12, 14), words)
 
 
 # ------------------------------------------------------------- what is fitted

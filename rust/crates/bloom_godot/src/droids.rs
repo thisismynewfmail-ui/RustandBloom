@@ -664,12 +664,17 @@ impl BloomWorld {
 
     // ---- one part
 
-    /// All there is to say of a part the interface has been shown (`card` says what is in it).
+    /// All there is to say of a part the interface has been shown (`card` says what is in it). Nothing, while the books are being
+    /// written in: they say whose it was, and one may ask again.
     #[func]
     fn part_card(&self, no: i64) -> VarDictionary {
         let Some(l) = seen(no) else { return VarDictionary::new() };
         let who = if l.limb.soul != 0 { l.limb.soul } else { l.limb.first };
-        let whose = self.sim.as_ref().and_then(|s| s.stage.try_lock()).and_then(|st| {
+        let st = self.sim.as_ref().map(|s| s.stage.try_lock());
+        if matches!(st, Some(None)) {
+            return VarDictionary::new();
+        }
+        let whose = st.flatten().and_then(|st| {
             let q = st.soc.people.get(who as usize).filter(|_| who != 0)?;
             Some(match (l.limb.soul != 0, q.alive()) { (true, _) => format!("It is {}.", q.name()), (_, true) => format!("It was {}'s, when it was new.", q.name()), _ => format!("It was {}'s. There is nobody of that name any more.", q.name()) })
         });
