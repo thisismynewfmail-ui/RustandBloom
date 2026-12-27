@@ -10,8 +10,6 @@ use super::Seat;
 use crate::body::face::{FaceState, FACE};
 use crate::body::mesh::W;
 use crate::body::paint::Part;
-use crate::body::shape::Sec;
-use crate::body::skeleton::B;
 use crate::color::{Canvas, Rgb};
 use glam::{Quat, Vec2, Vec3};
 

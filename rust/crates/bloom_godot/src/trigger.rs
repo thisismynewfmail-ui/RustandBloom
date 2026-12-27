@@ -105,7 +105,7 @@ impl Trigger {
                     st.me().practise(Skill::Aim, 0.08);
                 }
                 Owed::Blow { s, charge, arm } => self.lands(st, s, charge, &arm, eye, look),
-                Owed::In(n) => st.put_in(PLAYER, &mut self.wield, n),
+                Owed::In(n) => st.feed_in(PLAYER, &mut self.wield, n),
             }
             // whatever is in it is written on it, so that it is still in it when it changes hands
             if let Some(s) = st.me().bag.slots.get_mut(slot).and_then(|s| s.as_mut()).filter(|s| s.arms() == self.wield.piece) {

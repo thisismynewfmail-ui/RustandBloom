@@ -7,7 +7,7 @@ use super::fem_look::temper;
 use super::kit::{self, *};
 use super::shell::{self, written, Coat, Ink, Stuff};
 use super::Seat;
-use crate::body::mesh::{V, W, WHITE};
+use crate::body::mesh::{W, WHITE};
 use crate::body::paint::Part;
 use crate::body::skeleton::B;
 use crate::color::Rgb;

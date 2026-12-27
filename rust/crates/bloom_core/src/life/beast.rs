@@ -915,7 +915,7 @@ impl Stage {
             // whatever one of them has hold of, it lets go of
             let held = self.beast_mut(id).map_or(0, |c| std::mem::take(&mut c.grab));
             if held != 0 {
-                self.set_down(held);
+                self.unhand(held);
             }
             return false;
         }
@@ -1013,7 +1013,7 @@ impl Stage {
         }
         let (owner, pen, pos) = (c.owner, c.pen, c.pos);
         if dropped != 0 {
-            self.set_down(dropped);
+            self.unhand(dropped);
         }
         if dead {
             if by == PLAYER {
@@ -1058,7 +1058,7 @@ impl Stage {
         }
         dead
     }
-    fn set_down(&mut self, who: Id) {
+    fn unhand(&mut self, who: Id) {
         if let Some(a) = self.get_mut(who) {
             a.bound = Bound::Free;
             a.stance = crate::anim::Stance::Stand;
