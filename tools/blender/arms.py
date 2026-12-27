@@ -61,7 +61,14 @@ def build(d, mat):
     parts = {}
     for p in d["parts"]:
         me = bpy.data.meshes.new(p["bone"])
-        i = p["idx"]
+        # (a sheet has a front and a back in the same place; one of them is enough here, and two would shade each other)
+        i, seen = [], set()
+        for j in range(0, len(p["idx"]), 6):
+            quad = p["idx"][j:j + 6]
+            key = frozenset(tuple(round(c, 2) for c in p["pos"][q]) for q in quad)
+            if key not in seen:
+                seen.add(key)
+                i += quad
         me.from_pydata([TURN.to_3x3() @ (Vector(v) * k) for v in p["pos"]], [], [i[j:j + 3] for j in range(0, len(i), 3)])
         uv = me.uv_layers.new(name="paint")
         for loop in me.loops:
@@ -123,7 +130,10 @@ def stage(root, parts):
     mid, size = (lo + hi) * 0.5, (hi - lo).length
     cam = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
     cam.data.lens = 85
-    cam.location = mid + Vector((1.0, 0.45, 0.22)).normalized() * size * 2.1
+    # what is swung stands on its hilt, and wants a picture that is higher than it is wide
+    tall = max(p.z for p in pts) - min(p.z for p in pts) > 1.6 * (max(p.y for p in pts) - min(p.y for p in pts))
+    scene.render.resolution_x, scene.render.resolution_y = (500, 1200) if tall else (1200, 500)
+    cam.location = mid + Vector((1.0, 0.45, 0.22)).normalized() * size * 2.9
     cam.rotation_euler = (mid - cam.location).to_track_quat("-Z", "Y").to_euler()
     sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
     sun.data.energy = 3.2
@@ -151,7 +161,7 @@ def main():
     bpy.ops.wm.save_as_mainfile(filepath=out, compress=True)
     if len(a) > 2:
         r = bpy.context.scene.render
-        r.engine, r.resolution_x, r.resolution_y, r.filepath = "CYCLES", 1200, 500, os.path.abspath(a[2])
+        r.engine, r.filepath = "CYCLES", os.path.abspath(a[2])
         bpy.context.scene.cycles.samples, bpy.context.scene.cycles.device = 24, "CPU"
         bpy.ops.render.render(write_still=True)
     print("made", out, "with", len(parts), "parts and", bpy.context.scene.frame_end, "frames")
