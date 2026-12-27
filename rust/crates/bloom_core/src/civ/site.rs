@@ -45,7 +45,7 @@ impl Planner<'_> {
         // (its own dice: whatever is added to a table later does not move the rest of the town)
         for a in PLAIN as u16..COUNT as u16 {
             let q = &ARCHES[a as usize];
-            let Some(own) = q.own.filter(|_| builds(c, a) && q.cat != Cat::Mega) else { continue };
+            let Some(own) = q.own.filter(|_| builds(c, a) && q.cat != Cat::Mega && !super::lately::due(c, a)) else { continue };
             let mut dice = Rng::new(self.s.seed).fork(q.name);
             let (from, per) = own.want;
             // a capital has one of each; elsewhere a place is known for some of them and not for others
@@ -168,7 +168,11 @@ impl Planner<'_> {
     /// Room for something huge away from the square. The streets that ran through there stop at a new
     /// road round the edge of it.
     pub(super) fn precinct(&mut self, a: u16) -> bool {
-        let o = self.order(a, 4.0);
+        self.apart(a, 4.0)
+    }
+    /// The same, for as much as somebody means to spend on it.
+    pub(super) fn apart(&mut self, a: u16, tier: f32) -> bool {
+        let o = self.order(a, tier);
         let (w, d) = plan::footprint(&o);
         let (cx, cz, rad) = (self.s.x, self.s.z, self.t.radius);
         const PAD: i32 = 5;

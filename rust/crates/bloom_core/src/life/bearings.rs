@@ -218,6 +218,7 @@ pub fn sort_of(land: &Land, ti: usize, folk: usize) -> (Sort, u8) {
             FIELD | ORCHARD | PASTURE | GREENHOUSE => farm += 0.6,
             BARN | WINDMILL | WATERMILL | DAIRY | GRANARY | COOP | STABLE | APIARY => farm += 1.0,
             FACTORY | FOUNDRY | GENERATOR | GLASSWORKS | WAREHOUSE => mill += 1.0,
+            RECYCLER | ANDROID_FACTORY => mill += 0.35,
             POTTERY | SAWMILL | MASON | TANNERY | SOAPWORKS | SMITHY => mill += 0.35,
             MEGA_KEEP | BARRACKS => wall += 2.0,
             WATCHTOWER | GATEHOUSE => wall += 0.7,

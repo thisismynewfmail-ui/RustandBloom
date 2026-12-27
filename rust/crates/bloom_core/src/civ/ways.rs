@@ -26,7 +26,7 @@ fn real(c: &Canvas, x: i32, y: i32, z: i32) -> State {
 }
 
 /// Every surface of a drawing, and which of them somebody coming in from the street gets to.
-struct Walk {
+pub(super) struct Walk {
     w: i32,
     d: i32,
     below: i32,
@@ -35,7 +35,7 @@ struct Walk {
     seen: Vec<bool>,
 }
 impl Walk {
-    fn of(c: &Canvas) -> Walk {
+    pub(super) fn of(c: &Canvas) -> Walk {
         let furn: Vec<[f32; 6]> = c.props.iter().filter(|q| props::DEFS[q.kind as usize].solid).map(|q| { let b = prop_box(q); [b[0], b[1] + c.below as f32, b[2], b[3], b[4] + c.below as f32, b[5]] }).collect();
         let row = (c.w * c.d) as usize;
         let top = c.b.chunks(row).rposition(|l| l.iter().any(|s| *s != KEEP && *s != AIR)).unwrap_or(0) as i32;
@@ -106,7 +106,7 @@ impl Walk {
         }
     }
     /// Has anybody been within arm's reach of there?
-    fn near(&self, x: i32, y: i32, z: i32) -> bool {
+    pub(super) fn near(&self, x: i32, y: i32, z: i32) -> bool {
         (-1..=1).any(|a| (-1..=1).any(|b| self.at(x + a, z + b).any(|i| self.seen[i] && (self.v[i].y as i32 - self.below - y).abs() <= 1)))
     }
     /// Has anybody stood with their feet in this cell, or on the stair just under it?

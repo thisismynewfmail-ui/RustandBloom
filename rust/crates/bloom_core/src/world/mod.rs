@@ -1,4 +1,5 @@
 //! The voxel world: materials, terrain, light, meshes.
+pub mod berths;
 pub mod block;
 pub mod carts;
 pub mod chart;

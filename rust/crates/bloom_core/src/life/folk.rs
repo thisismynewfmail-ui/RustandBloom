@@ -266,7 +266,7 @@ pub fn role_at(bench: block::Id, a: u16) -> Role {
             MASON => Role::Mason,
             BOATYARD | MEGA_HULK => Role::Shipwright,
             FACTORY => Role::Labourer,
-            GARAGE | ELECTRONICS => Role::Mechanic,
+            GARAGE | ELECTRONICS | ANDROID_FACTORY | RECYCLER => Role::Mechanic,
             SAWMILL => Role::Woodcutter,
             GLASSWORKS => Role::Glazier,
             BINDERY | BOOKSHOP => Role::Printer,
@@ -384,6 +384,9 @@ pub fn wares(a: u16) -> &'static [(&'static str, u16)] {
         CAMP => &[("travel ration", 6), ("rope", 2), ("bandage", 4), ("cut of meat", 3)],
         APIARY => &[("honey", 10), ("beeswax", 10)],
         GARAGE | GENERATOR => &[("oil", 10), ("gear", 10), ("wire", 12), ("scrap metal", 20)],
+        // (and what is sold here by the piece, which is another matter: whoever deals in parts puts them there)
+        ANDROID_FACTORY => &[("power cell", 16), ("circuit board", 10), ("wire", 20), ("oil", 12), ("spring", 16), ("gear", 14), ("rubber", 10)],
+        RECYCLER => &[("scrap metal", 60), ("wire", 24), ("gear", 18), ("spring", 14), ("circuit board", 4), ("rubber", 14), ("spent cell", 20), ("oil", 4)],
         BANK => &[("gold ingot", 6), ("silver ingot", 10)],
         CHAPEL | CATHEDRAL | TEMPLE | SHRINE | MONASTERY | PAGODA => &[("candle", 16), ("healing herbs", 8), ("loaf of bread", 6), ("book", 3)],
         SCHOOL => &[("book", 10), ("paper", 20), ("ink", 4)],
@@ -396,7 +399,7 @@ pub fn wares(a: u16) -> &'static [(&'static str, u16)] {
 pub fn sells(a: u16) -> bool {
     let a = arch::kin(a);
     let d = &ARCHES[a as usize];
-    matches!(d.cat, Cat::Shop | Cat::Table) || matches!(a, POTTERY | GLASSWORKS | SOAPWORKS | DAIRY | WINERY | FISHERY | SMITHY | JOINERY | CLUB | CASINO | PHARMACY | BINDERY | CAMP | MEGA_HULK)
+    matches!(d.cat, Cat::Shop | Cat::Table) || matches!(a, POTTERY | GLASSWORKS | SOAPWORKS | DAIRY | WINERY | FISHERY | SMITHY | JOINERY | CLUB | CASINO | PHARMACY | BINDERY | CAMP | MEGA_HULK | RECYCLER)
 }
 
 /// Which of two or three weapons somebody had used to be a throw of these dice, and what there was to load it with
