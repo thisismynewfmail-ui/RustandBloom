@@ -349,7 +349,7 @@ pub(super) fn parcel_face(m: &Mask, st: &FaceState) -> Canvas {
         visage::crack(&mut c, m, (4.0 + 30.0 * m.h(1, 7), 9.0), (20.0 + 30.0 * m.h(1, 8), 42.0), 60, 0.9);
         visage::crack(&mut c, m, (50.0, 14.0 + 18.0 * m.h(2, 7)), (24.0, 24.0 + 10.0 * m.h(2, 8)), 90, 0.8);
     }
-    visage::wear(&mut c, m, st, false);
+    weathered(&mut c, m, st, false, &[((15.0, 18.2), (9.0, 9.0), luck(m, 0)), ((37.0, 18.2), (9.0, 9.0), luck(m, 1)), ((26.0, 35.0), (34.0, 8.0), 0.55)]);
     c
 }
 
@@ -629,7 +629,9 @@ pub(super) fn plug_face(m: &Mask, st: &FaceState) -> Canvas {
     for (i, (cx, cy)) in holes.into_iter().enumerate() {
         let side = i as f32 * 2.0 - 1.0;
         let gone = st.ruined[i] > 0.35;
-        let lid = if gone { 1.0 } else { lid * awake(m, st) };
+        // (in the end one of the springs goes, and that one hangs)
+        let slack = luck(m, i) < 1.0 && m.age() > 3.1;
+        let lid = if gone { 1.0 } else { lid * awake(m, st) * if slack { 0.46 } else { 1.0 } };
         let shut = lid < 0.12;
         let top = |px: f32| -7.0 + 14.0 * (1.0 - lid.min(1.0)) - slant * side * px * 0.62 + slant.abs() * 2.2;
         let low = 7.0 - 6.4 * ((st.squint[0] + st.squint[1]) * 0.5);
@@ -708,7 +710,8 @@ pub(super) fn plug_face(m: &Mask, st: &FaceState) -> Canvas {
             last = to;
         }
     }
-    visage::wear(&mut c, m, st, m.age() > 1.4);
+    // (the plate flakes, and cracks; but what is a hole in it stays one)
+    weathered(&mut c, m, st, m.age() > 1.4, &[(holes[0], (7.6, 7.6), 1.0), (holes[1], (7.6, 7.6), 1.0), ((26.0, cy), (w, h), 1.0)]);
     c
 }
 
@@ -1000,7 +1003,7 @@ pub(super) fn bead_face(m: &Mask, st: &FaceState) -> Canvas {
             visage::crack(&mut c, m, (31.0, 20.0), (31.0 + a.cos() * 22.0, 20.0 + a.sin() * 22.0), 40 + i * 17, 0.9);
         }
     }
-    visage::wear(&mut c, m, st, false);
+    weathered(&mut c, m, st, false, &[((26.0, 26.0), (11.0, 11.0), 0.8)]);
     c
 }
 
@@ -1322,7 +1325,7 @@ pub(super) fn binny_face(m: &Mask, st: &FaceState) -> Canvas {
         // yesterday's paper makes as good a tongue as any
         disc(&mut c, (27.0, 41.0 + 2.0 * open), (8.0, 2.8), &mut |c, x, y, d| c.set(x, y, if d > 0.8 { Rgb::hex(0x9A9484) } else if y % 2 == 0 && x % 4 != 0 { Rgb::hex(0x8A8678) } else { Rgb::hex(0xDDD8C8) }));
     }
-    visage::wear(&mut c, m, st, false);
+    weathered(&mut c, m, st, false, &[((14.0, 12.0), (7.4, 8.4), luck(m, 0)), ((38.0, 12.0), (7.4, 8.4), luck(m, 1)), ((26.0, 37.0), (26.0, 10.0), 0.6)]);
     c
 }
 
@@ -1711,6 +1714,6 @@ pub(super) fn sandwich_face(m: &Mask, st: &FaceState) -> Canvas {
     if how == Feel::Fond || st.blush > 0.4 {
         for side in [-1.0f32, 1.0] { disc(&mut c, (26.0 + side * 16.0, 25.0), (4.0, 2.4), &mut |c, x, y, _| c.over(x, y, Rgb::hex(0xF08A70), 0.4)) }
     }
-    visage::wear(&mut c, m, st, false);
+    weathered(&mut c, m, st, false, &[((15.6, 14.4), (6.4, 6.8), luck(m, 0)), ((36.4, 14.4), (6.4, 6.8), luck(m, 1)), ((mx, my), (w, h + 2.0), 0.85)]);
     c
 }

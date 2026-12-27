@@ -394,7 +394,7 @@ pub(super) fn samovar_face(m: &Mask, st: &FaceState) -> Canvas {
             c.set(x, py, col);
         }
     }
-    visage::wear(&mut c, m, st, false);
+    weathered(&mut c, m, st, false, &[((16.4, 22.0), (6.4, 6.4), luck(m, 0)), ((35.6, 22.0), (6.4, 6.4), luck(m, 1)), ((26.0, 41.0), (half, 4.0), 0.8)]);
     c
 }
 
@@ -425,6 +425,16 @@ fn cabinet(k: &mut Kit) {
     let (g, y0) = (k.hk(), k.s.chin);
     let p = |x: f32, y: f32, z: f32| v3(x * g, y0 + y * g, z * g);
     let q = |y: f32, hw: f32, hd: f32| slice(y0 + y * g, hw * g, hd * g, hd * g, 0.25 * g);
+    if shell::open(&k.l) {
+        // he was made by somebody who knew that one day it would be looked at
+        for (x, z) in [(4.85f32, -3.1f32), (-4.85, -3.1), (4.85, 3.1), (-4.85, 3.1)] {
+            k.block(p(x, 5.0, z), Vec3::new(0.7, 7.6, 0.7) * g, Quat::IDENTITY, 0.12 * g, Dab::Bone, HEAD);
+        }
+        for s in [1.0f32, -1.0] {
+            k.block(p(s * 5.0, 6.1, 0.0), Vec3::new(0.45, 0.8, 6.0) * g, Quat::IDENTITY, 0.1 * g, Dab::Bone, HEAD);
+        }
+        k.block(p(0.0, 5.4, 3.2), Vec3::new(9.4, 0.8, 0.45) * g, Quat::IDENTITY, 0.1 * g, Dab::Bone, HEAD);
+    }
     cased(k, DRAWERS, &[(0.0, q(8.6, 5.3, 3.6)), (13.0, q(1.2, 5.3, 3.6))], HEAD);
     // the cornice, the plinth, four feet
     k.hull(p(0.0, 0.0, 0.0), Quat::IDENTITY, &[[9.7 * g, 5.3 * g, 3.6 * g, 0.0, 0.0], [9.4 * g, 6.0 * g, 4.3 * g, 0.0, 0.0], [9.0 * g, 6.0 * g, 4.3 * g, 0.0, 0.0], [8.5 * g, 5.4 * g, 3.7 * g, 0.0, 0.0]], 0.10, Dab::Shell, &|_| HEAD);
@@ -516,6 +526,17 @@ fn truck(k: &mut Kit) {
         castor(k, p(s * 6.4, 2.4, 10.6), 5.6 * u, 2.4 * u, 1.5 * u, Dab::JointDark, LEVEL);
     }
     k.block(p(0.0, 6.1, 0.0), Vec3::new(17.0, 1.5, 27.2) * u, Quat::IDENTITY, 0.3 * u, Dab::ShellDark, CHEST);
+    if shell::open(&k.l) {
+        // what the boards at either end of him were nailed to: a post at every corner, and two rails across
+        for z in [-12.5f32, 12.5] {
+            for s in [1.0f32, -1.0] {
+                k.block(p(s * 7.4, 18.9, z), Vec3::new(1.2, 24.6, 1.2) * u, Quat::IDENTITY, 0.18 * u, Dab::Bone, CHEST);
+            }
+            for y in [12.6f32, 25.2] {
+                k.block(p(0.0, y, z), Vec3::new(14.0, 1.1, 0.8) * u, Quat::IDENTITY, 0.15 * u, Dab::Bone, CHEST);
+            }
+        }
+    }
     // ---- a board at either end, with a hole to put one's hand through
     for (i, z) in [-12.9f32, 12.9].into_iter().enumerate() {
         let q = |y: f32, hw: f32| Sec { cz: z * u, ..slice(y * u, hw * u, 0.75 * u, 0.75 * u, 0.2 * u) };
@@ -785,7 +806,7 @@ pub(super) fn dewey_face(m: &Mask, st: &FaceState) -> Canvas {
         for py in y - 1..y + 6 { for px in 26 - l / 2 - 2..26 + l / 2 + 3 { if py < 45 { c.set(px, py, Rgb::hex(0xEDE4CC).scale(if m.on { 1.0 } else { 0.66 })) } } }
         visage::say(&mut c, said, 26, y, if m.on { ink } else { Rgb::hex(0x7A6E60) });
     }
-    visage::wear(&mut c, m, st, false);
+    weathered(&mut c, m, st, false, &[((14.0, 16.4), (10.0, 9.0), luck(m, 0)), ((38.0, 16.4), (10.0, 9.0), luck(m, 1)), ((26.0, my), (w, h), 0.7)]);
     c
 }
 
@@ -1165,7 +1186,7 @@ pub(super) fn kidney_face(m: &Mask, st: &FaceState) -> Canvas {
             last = Some(y);
         }
     }
-    visage::wear(&mut c, m, st, false);
+    weathered(&mut c, m, st, false, &[((13.9, 18.6), (10.6, 10.6), luck(m, 0)), ((38.1, 18.6), (10.6, 10.6), luck(m, 1)), ((26.0, 40.0), (19.0, 8.0), 0.65)]);
     c
 }
 

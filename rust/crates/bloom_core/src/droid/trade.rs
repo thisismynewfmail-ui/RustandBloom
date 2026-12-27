@@ -9,7 +9,7 @@
 use super::book::*;
 use super::kit::*;
 use super::shell::{self, Coat, Ink, Stuff, FINE};
-use super::visage::Mask;
+use super::visage::{self, Mask};
 use super::{trade_hall as hall, trade_night as night, trade_street as street, Seat};
 use crate::body::face::{FaceState, Glint, FACE};
 use crate::body::mesh::{rows, Unwrap, V, W, WHITE};
@@ -422,6 +422,21 @@ pub(super) fn swatches(c: &mut Canvas, q: &Coat, seat: Seat, n: i32, list: &[(u3
 
 // ------------------------------------------------------------------------------------------------ faces
 
+/// Wear, for a face that is not all of one piece. The plate of it flakes and cracks; a lamp, a drum, a flame or a hole is behind
+/// the plate and does not go with it, and that is how one can still tell what somebody thinks of whom there is little left.
+/// `behind`: the middle of each, how wide and how high, and how much of it is spared.
+pub(super) fn weathered(c: &mut Canvas, m: &Mask, st: &FaceState, porcelain: bool, behind: &[((f32, f32), (f32, f32), f32)]) {
+    let clean = c.clone();
+    visage::wear(c, m, st, porcelain);
+    for &(at, r, share) in behind {
+        disc(c, at, r, &mut |c, x, y, _| if m.h(900 + x as i64 / 3, y as i64 / 2) < share { let i = (y * FACE + x) as usize; c.px[i] = clean.px[i] });
+    }
+}
+/// How much there is left of either eye, nought being their right. In fair order all of it; and after that one of the two has
+/// always had the better luck.
+pub(super) fn luck(m: &Mask, i: usize) -> f32 {
+    if m.age() > 2.6 && i == (m.seed % 2) as usize { 0.35 } else { 1.0 }
+}
 /// What all that is in a face comes to, for whoever has only a word or a picture to say it with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Feel { Calm, Glad, Fond, Sad, Weeping, Afraid, Startled, Angry, Hurt, Tired }

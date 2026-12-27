@@ -409,7 +409,7 @@ pub(super) fn nickel_face(m: &Mask, st: &FaceState) -> Canvas {
         } }
     }
     if m.age() > 1.9 { visage::crack(&mut c, m, (3.0, 9.0 + 12.0 * m.h(5, 1)), (30.0 + 18.0 * m.h(5, 2), 36.0), 70, 0.85) }
-    visage::wear(&mut c, m, st, false);
+    weathered(&mut c, m, st, false, &[((9.0, 23.0), (8.0, 14.0), luck(m, 0)), ((43.0, 23.0), (8.0, 14.0), luck(m, 1)), ((26.0, 23.0), (8.0, 12.0), 0.75)]);
     c
 }
 
@@ -831,6 +831,6 @@ pub(super) fn wick_face(m: &Mask, st: &FaceState) -> Canvas {
         visage::crack(&mut c, m, (10.0, 8.0 + 10.0 * m.h(4, 1)), (24.0 + 14.0 * m.h(4, 2), 46.0), 80, 0.8);
         if m.age() > 2.9 { visage::crack(&mut c, m, (43.0, 16.0), (26.0, 30.0 + 12.0 * m.h(4, 3)), 95, 0.9) }
     }
-    visage::wear(&mut c, m, st, false);
+    weathered(&mut c, m, st, false, &[(eyes[0], (7.0, 14.0), luck(m, 0)), (eyes[1], (7.0, 14.0), luck(m, 1)), ((26.0, 42.0), (13.0, 6.0), 0.9)]);
     c
 }
