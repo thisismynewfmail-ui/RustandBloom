@@ -50,6 +50,11 @@ fn sheet(s: &Society, n: &bloom_core::life::board::Notice) -> VarDictionary {
     }
 }
 
+/// Something written, for the screen that shows it.
+pub fn leaf(g: &bloom_core::life::pen::Page) -> VarDictionary {
+    vdict! { "title" => g.title.as_str(), "text" => g.text.as_str(), "paper" => g.paper.text(), "sign" => g.paper.sign(), "hand" => g.hand.as_str(), "due" => false }
+}
+
 impl BloomWorld {
     /// A choice from the list, or anything else, put to whoever is being spoken to.
     pub fn put(&mut self, p: &mut Parley, c: Option<Choice>, words: Option<String>) {
@@ -121,7 +126,14 @@ impl BloomWorld {
             let (busy, queued) = b.load();
             let log: VarArray = b.log.iter().take(14).map(|l| vdict! { "what" => l.what.as_str(), "came" => l.came.as_str(), "secs" => l.secs, "used" => l.used.0 as i64 + l.used.1 as i64 }.to_variant()).collect();
             let trouble = b.trouble.take();
-            vdict! { "on" => b.on, "all" => b.whole, "up" => b.up(), "busy" => busy as i64, "queued" => queued as i64, "quiet" => b.quiet, "in" => b.used.0 as i64, "out" => b.used.1 as i64, "log" => &log, "trouble" => trouble.unwrap_or_default().as_str() }
+            // what somebody was asked before it was done, what they said, and how far that moved the scale
+            let s = &st.soc;
+            let asked: VarArray = s.ear.verdicts.iter().take(6).map(|v| {
+                let ways: VarArray = v.ways.iter().map(|w| vdict! { "text" => w.0.as_str(), "own" => w.1, "moved" => w.2 }.to_variant()).collect();
+                vdict! { "about" => v.about.as_str(), "who" => if v.who > 0 { s.p(v.who).given.as_str() } else { "" }, "said" => v.said.as_str(), "done" => v.done.as_str(), "ways" => &ways, "ago" => (s.clock.t - v.t) as f32 }.to_variant()
+            }).collect();
+            let open: PackedStringArray = s.ear.asked.iter().map(|q| GString::from(&q.about)).collect::<Vec<_>>().into();
+            vdict! { "on" => b.on, "all" => b.whole, "up" => b.up(), "busy" => busy as i64, "queued" => queued as i64, "quiet" => b.quiet, "in" => b.used.0 as i64, "out" => b.used.1 as i64, "log" => &log, "asked" => &asked, "open" => &open, "trouble" => trouble.unwrap_or_default().as_str() }
         })
         .unwrap_or_default()
     }
@@ -190,7 +202,11 @@ impl BloomWorld {
             let mine: VarArray = v.iter().filter(|n| n.taker == PLAYER).map(|n| sheet(s, n).to_variant()).collect();
             let asked: VarArray = s.notices.iter().filter(|n| n.by == PLAYER).map(|n| sheet(s, n).to_variant()).collect();
             let news: PackedStringArray = here.map(|t| s.towns[t as usize].news.iter().rev().take(6).map(|n| GString::from(&n.text)).collect::<Vec<_>>()).unwrap_or_default().into();
-            vdict! { "town" => here.map_or("", |t| s.land.history.places[t as usize].name.as_str()), "open" => &open, "mine" => &mine, "asked" => &asked, "news" => &news }
+            // what else hangs there: letters for the player, and what is for everybody to read
+            let card = |l: &bloom_core::life::post::Leaf| vdict! { "id" => l.id as i64, "title" => l.page.title.as_str(), "text" => l.page.text.as_str(), "paper" => l.page.paper.text(), "sign" => l.page.paper.sign(), "by" => l.page.hand.as_str(), "read" => l.read, "days" => ((s.clock.t - l.page.when) / bloom_core::time::DAY) as f32 }.to_variant();
+            let letters: VarArray = here.map(|t| s.letters_for_you(t).map(card).collect()).unwrap_or_default();
+            let pinned: VarArray = here.map(|t| s.on_board(t).take(8).map(card).collect()).unwrap_or_default();
+            vdict! { "letters" => &letters, "pinned" => &pinned, "town" => here.map_or("", |t| s.land.history.places[t as usize].name.as_str()), "open" => &open, "mine" => &mine, "asked" => &asked, "news" => &news }
         })
         .unwrap_or_default()
     }
@@ -278,14 +294,84 @@ impl BloomWorld {
         });
     }
 
-    /// The page of a book that is still being written: its words, or whether to wait.
+    /// The page of something that is still being written: its words, or whether to wait. With `enough` nobody waits any longer.
     #[func]
-    fn page_of(&self, seed: i64, kind: i64) -> VarDictionary {
-        self.stage(|st| match st.page(seed as u32, kind as u16) {
-            Some((a, b)) => vdict! { "title" => a.as_str(), "text" => b.as_str(), "due" => false },
+    fn page_of(&self, seed: i64, kind: i64, enough: bool) -> VarDictionary {
+        self.stage(|st| match st.page(seed as u32, kind as u16, enough) {
+            Some(g) => leaf(&g),
             None => vdict! { "due" => st.page_due(seed as u32, kind as u16) },
         })
         .unwrap_or_default()
+    }
+    /// Take a letter that is waiting here, or read what somebody has pinned up. Empty if it has gone.
+    #[func]
+    fn read_letter(&self, id: i64) -> VarDictionary {
+        self.stage(|st| st.take_letter(id as u32).map(|g| leaf(&g))).flatten().unwrap_or_default()
+    }
+    /// For testing: somebody hereabouts writes to the player, and it is at the board. Which letter.
+    #[func]
+    fn show_letter(&self) -> i64 {
+        use bloom_core::life::pen::{Matter, Why};
+        use bloom_core::life::post::Spot;
+        let Some(town) = self.here() else { return 0 };
+        self.stage(|st| {
+            let clock = st.soc.clock;
+            let by = st.soc.towns[town as usize].folk.iter().copied().find(|i| *i > PLAYER && st.soc.p(*i).alive() && st.soc.p(*i).adult(&clock))?;
+            Some(st.soc.take_up_pen(by, Why::Thanks, Matter { to: PLAYER, news: "you held the ladder".into(), ..Default::default() }, Spot::Waiting(town), None) as i64)
+        })
+        .flatten()
+        .unwrap_or(0)
+    }
+    /// For testing: the council here puts its heads together, and somebody has been called a liar. How many are being asked.
+    #[func]
+    fn show_questions(&self) -> i64 {
+        let Some(town) = self.here() else { return 0 };
+        self.stage(|st| {
+            let clock = st.soc.clock;
+            let t = &mut st.soc.towns[town as usize];
+            (t.zeal, t.treasury) = (1.0, t.treasury.max(600.0));
+            st.soc.deliberate(town as usize);
+            let v: Vec<Id> = st.soc.towns[town as usize].folk.iter().copied().filter(|i| *i > PLAYER && st.soc.p(*i).alive() && st.soc.p(*i).adult(&clock)).take(2).collect();
+            if let [a, b] = v[..] {
+                st.soc.slighted(a, b, "has been called a liar at the well");
+            }
+            (st.soc.ear.asked.len() + st.soc.ear.verdicts.len()) as i64
+        })
+        .unwrap_or(0)
+    }
+    /// For pictures: such things side by side, on the ground or on whatever is there, so far apart.
+    #[func]
+    fn show_goods(&self, names: PackedStringArray, at: Vector3, yaw: f32, gap: f32) {
+        self.stage(|st| {
+            let n = names.len() as f32;
+            for (i, name) in names.as_slice().iter().enumerate() {
+                let Some(k) = bloom_core::world::props::kind(&name.to_string()) else { continue };
+                let off = (i as f32 - (n - 1.0) * 0.5) * gap;
+                let pos = [at.x + yaw.cos() * off, at.y, at.z - yaw.sin() * off];
+                st.stand_prop(bloom_core::world::props::Prop { id: 0, kind: k, pos, yaw, culture: 0, tier: 2, seed: 7 + i as u32 * 13, fill: 1.0, owner: PLAYER });
+            }
+        });
+    }
+    /// Does the player have that letter about them?
+    #[func]
+    fn has_letter(&self, id: i64) -> bool {
+        self.stage(|st| st.soc.p(PLAYER).bag.iter().any(|s| s.data == bloom_core::life::post::LEAF + id as u32 && s.text.is_some())).unwrap_or(false)
+    }
+    /// For a test and for pictures: something of a kind to read, written here and now.
+    #[func]
+    fn show_page(&self, kind: GString, seed: i64) -> VarDictionary {
+        let at = self.play.pos;
+        let Some(k) = bloom_core::world::props::kind(&kind.to_string()) else { return VarDictionary::new() };
+        self.stage(|st| {
+            let q = bloom_core::world::props::Prop { id: 0, kind: k, pos: at.into(), yaw: 0.0, culture: 0, tier: 2, seed: seed as u32, fill: 1.0, owner: 0 };
+            leaf(&st.fresh(&q))
+        })
+        .unwrap_or_default()
+    }
+    /// What hangs on the walls round about and can be read: what sort of thing, where, which way it faces, and how it is headed.
+    #[func]
+    fn papers(&self) -> VarArray {
+        self.stage(|st| st.papers.values().map(|u| vdict! { "id" => u.q.id as i64, "name" => bloom_core::world::props::DEFS[u.q.kind as usize].name, "at" => Vector3::new(u.q.pos[0], u.q.pos[1], u.q.pos[2]), "yaw" => u.q.yaw, "label" => u.label.as_str(), "title" => u.page.title.as_str(), "text" => u.page.text.as_str(), "told" => u.page.told }.to_variant()).collect()).unwrap_or_default()
     }
 
     /// What is in somebody's head, for whoever is allowed to look: their journal and plan.

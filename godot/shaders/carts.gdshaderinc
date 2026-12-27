@@ -12,10 +12,9 @@ instance uniform float lantern = 0.0;
 instance uniform vec4 worn = vec4(0.0);
 // how long it has stood in the snow
 instance uniform float stood = 0.0;
-global uniform vec3 sky_ambient;
-global uniform vec4 weather;  // wetness, snow cover, season 0..4, rain intensity
-global uniform vec3 sky_horizon;
-global uniform vec3 sky_zenith;
+// toward the lamps; is the sun on it
+instance uniform vec4 lamp_from = vec4(0.0, 0.0, 0.0, 1.0);
+#include "res://shaders/light.gdshaderinc"
 
 const int GLOW = 1;
 const int CUT = 2;
@@ -34,12 +33,7 @@ varying vec3 wpos;
 varying vec3 wnrm;
 varying vec3 texel_view;
 varying float gloss;
-
-float hash12(vec2 p) {
-	vec3 q = fract(vec3(p.xyx) * 0.1031);
-	q += dot(q, q.yzx + 33.33);
-	return fract((q.x + q.y) * q.z);
-}
+varying float cloud;
 
 float grain(vec2 p, float k) {
 	return hash12(p + k * 57.0) * 0.34 + hash12(floor(p / 3.0) + k * 31.0) * 0.36 + hash12(floor(p / 8.0) + k * 17.0) * 0.30;
@@ -54,20 +48,11 @@ void vertex() {
 	seat = vec2(COLOR.b * 4.0, COLOR.a);
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	cloud = under_clouds(wpos, air.x);
 }
 
-float lamp_curve(float l) {
-	return l / (3.4 - 2.4 * l);
-}
-
-// As in voxel.gdshaderinc: open sky, lamps, and a little for the eye.
 vec3 room_light(vec3 n) {
-	vec3 a = n * n;
-	float face = a.x * 0.74 + a.z * 0.88 + a.y * (n.y > 0.0 ? 1.0 : 0.56);
-	float s = cell_light.a * cell_light.a * (0.35 + 0.65 * cell_light.a);
-	vec3 lamp = vec3(lamp_curve(cell_light.r), lamp_curve(cell_light.g), lamp_curve(cell_light.b));
-	lamp /= 1.0 + dot(sky_ambient, vec3(1.0)) * s * 1.9;
-	return (sky_ambient * s + lamp * 1.12 * (0.72 + 0.28 * face) + vec3(0.010, 0.011, 0.015)) * face;
+	return light_round(cell_light, n, lamp_from.xyz, cloud);
 }
 
 // What a polished thing sees over one's shoulder. Bands of it, so that it slides across a panel

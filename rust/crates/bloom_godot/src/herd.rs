@@ -12,6 +12,7 @@ use bloom_core::life::live::{wrap, yaw_of};
 use bloom_core::life::person::Id;
 use bloom_core::life::space;
 use bloom_core::world::chunk::{Reader, Store};
+use bloom_core::world::lit::{Air, Lit};
 use glam::{Mat3, Quat, Vec3};
 use godot::classes::{MeshInstance3D, OmniLight3D, PackedScene, ResourceLoader, Shader, ShaderMaterial, SpotLight3D, Texture2D};
 use godot::prelude::*;
@@ -86,9 +87,9 @@ impl Rig {
         }
         Some(Rig { node, joints, meshes, legs })
     }
-    pub fn light(&mut self, v: Vector4, life: f32, beat: f32) {
+    pub fn light(&mut self, v: &Lit, life: f32, beat: f32) {
         for m in &mut self.meshes {
-            m.set_instance_shader_parameter("cell_light", &v.to_variant());
+            conv::lit(m, v);
             m.set_instance_shader_parameter("life", &life.to_variant());
             m.set_instance_shader_parameter("beat", &beat.to_variant());
         }
@@ -127,6 +128,7 @@ struct Doll {
     beat: u32,
     pos: Vec3,
     lift: f32,
+    lit: Lit,
 }
 
 #[derive(Default)]
@@ -137,6 +139,9 @@ pub struct Herd {
     latest: Vec<Shape>,
     clock: f64,
     pub steps: Vec<(Vec3, f32, bool)>,
+    pub air: Air,
+    /// where a hoof or a foot came down: how it was turned, and how large it is
+    pub prints: Vec<(Vec3, f32, f32)>,
 }
 
 impl Herd {
@@ -185,13 +190,14 @@ impl Herd {
         g.set_param(godot::classes::light_3d::Param::ENERGY, 0.9);
         g.set_position(Vector3::new(0.0, k.size[1] * 0.8 * (k.fly == 0.0) as u8 as f32, 0.0));
         node.clone().add_child(&g);
-        Some(Doll { node, rig: Box::new(rig), was: s.clone(), now: s.clone(), at: 0.0, lamp, glow: Some(g), fall: 0.0, look: s.look, beat: s.id % 7, pos: s.pos, lift: 0.0 })
+        Some(Doll { node, rig: Box::new(rig), was: s.clone(), now: s.clone(), at: 0.0, lamp, glow: Some(g), fall: 0.0, look: s.look, beat: s.id % 7, pos: s.pos, lift: 0.0, lit: Lit::default() })
     }
 
     pub fn show(&mut self, dt: f32, cam: Vec3, parent: &mut Gd<Node3D>, store: &Arc<Store>, frozen: bool) {
         self.clock += dt as f64;
-        self.flocks.show(if frozen { 0.0 } else { dt }, self.clock, cam, parent, store);
+        self.flocks.show(if frozen { 0.0 } else { dt }, self.clock, cam, parent, store, &self.air);
         self.steps.append(&mut self.flocks.steps);
+        self.prints.append(&mut self.flocks.prints);
         // one new body a frame is plenty
         let new = self.latest.iter().filter(|s| !self.dolls.contains_key(&s.id)).min_by(|a, b| (a.pos - cam).length_squared().total_cmp(&(b.pos - cam).length_squared())).cloned();
         if let Some(s) = new {
@@ -220,14 +226,14 @@ impl Herd {
             let dead = d.now.urge == Urge::Dead;
             d.fall = (d.fall + if dead { dt * 1.6 } else { -dt * 2.0 }).clamp(0.0, 1.0);
             d.look += (d.now.look - d.look) * (1.0 - (-dt * 6.0).exp());
-            if d.beat % 8 == 1 {
-                let l = r.light(pos.x.floor() as i32, (pos.y + 0.8).floor() as i32, pos.z.floor() as i32);
-                let q = |s: u32| (l >> s & 15) as f32 / 15.0;
-                d.rig.light(Vector4::new(q(8), q(4), q(0), q(12)), if dead { 0.0 } else { 1.0 }, d.now.strike);
+            if d.beat % if far < 14.0 { 3 } else { 8 } == 1 {
+                d.lit.feel(&mut r, pos + Vec3::Y * (kind(d.now.kind).size[1] * d.now.size * 0.7).clamp(0.3, 2.2), dt * if far < 14.0 { 3.0 } else { 8.0 }, &self.air);
+                d.rig.light(&d.lit, if dead { 0.0 } else { 1.0 }, d.now.strike);
             }
             let speed = Vec3::new(d.now.vel.x, 0.0, d.now.vel.z).length();
             let steps = pose_machine(&mut d.rig, &d.now, dt, speed, time, d.fall, pos, yaw, d.look, &mut d.lift, &mut r);
             for s in steps {
+                self.prints.push((s, yaw, if d.now.kind == SHEPHERD { 0.34 } else { 0.16 }));
                 self.steps.push((s, if d.now.kind == SHEPHERD { 1.0 } else { 0.35 }, true));
             }
             if let Some(l) = &mut d.lamp {
@@ -366,6 +372,8 @@ struct Engine {
     at: Vec3,
     seed: f32,
     was: f32,
+    lit: Lit,
+    look: f32,
 }
 
 #[derive(Default)]
@@ -374,6 +382,7 @@ pub struct Engines {
     t: f32,
     /// noises made since last asked: name, where, how loud
     pub noise: Vec<(&'static str, Vec3, f32)>,
+    pub air: Air,
 }
 
 impl Engines {
@@ -395,7 +404,7 @@ impl Engines {
             let Some(mut rig) = Rig::load(name) else { continue };
             rig.node.set_transform(place(at, Quat::from_rotation_y(yaw), 1.0));
             parent.add_child(&rig.node);
-            self.all.insert(k, Engine { rig, what, at, seed: (k.1 as f32 * 0.37 + k.2 as f32 * 1.7).fract() * 10.0, was: 0.0 });
+            self.all.insert(k, Engine { rig, what, at, seed: (k.1 as f32 * 0.37 + k.2 as f32 * 1.7).fract() * 10.0, was: 0.0, lit: Lit::default(), look: 0.0 });
             // one at a time: loading is not free
             return;
         }
@@ -529,7 +538,15 @@ impl Engines {
                 }
                 _ => {}
             }
-            g.light(Vector4::new(q(8), q(4), q(0), q(12)), 1.0, beat);
+            let mut l = e.lit;
+            if e.look <= 0.0 {
+                e.look = 0.25;
+                l.feel(&mut r, e.at + Vec3::Y * 2.5, 0.25, &self.air);
+                l.cell = [q(8), q(4), q(0), q(12)];
+                e.lit = l;
+            }
+            e.look -= dt;
+            g.light(&l, 1.0, beat);
         }
     }
 }

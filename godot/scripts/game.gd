@@ -51,7 +51,13 @@ func _ready() -> void:
 	ears = Sounds.new()
 	ears.game = self
 	add_child(ears)
-	if args.has("title"):
+	if args.has("title") and args.has("drill"):
+		# (from the front door: `drill.gd` presses the keys)
+		open("title")
+		var k: Node = load("res://scripts/drill.gd").new()
+		k.game = self
+		add_child(k)
+	elif args.has("title"):
 		open("title")
 		_photograph_title()
 	elif args.has("play") or args.has("shot"):
@@ -94,6 +100,9 @@ func _notification(what: int) -> void:
 
 
 func leave() -> void:
+	if playing and world.travelling().get("on", false):
+		# nobody is written down as being on the road
+		world.travel_off()
 	if playing and folder != "":
 		await keep(true)
 	get_tree().quit()
@@ -102,6 +111,9 @@ func leave() -> void:
 ## Put the world away. It goes on living while it is written down.
 func keep(wait := false) -> void:
 	if not playing or folder == "" or (args.has("shot") and not args.has("trip")):
+		return
+	if world.travelling().get("on", false):
+		# nobody is anywhere just now: when they get there
 		return
 	while world.saving() == "busy":
 		await get_tree().process_frame
@@ -167,7 +179,8 @@ func start(opts: Dictionary, who: Dictionary) -> void:
 	folder = opts.get("name", "")
 	lore = opts.has("lore")
 	if lore:
-		opts["lore"] = Prefs.mind()
+		# whoever tells the past begins with the people one is born among
+		opts["lore"] = Prefs.mind().merged({"first": int(who.get("culture", 0))})
 	world = BloomWorld.new()
 	add_child(world)
 	move_child(world, 0)
@@ -175,6 +188,13 @@ func start(opts: Dictionary, who: Dictionary) -> void:
 	opts["pace"] = 1440.0 / (maxf(Prefs.v["day"], 1.0) * 60.0)
 	world.begin(opts)
 	making = true
+
+
+## Leave off making a world. Whatever is still at work on it finishes by itself.
+func abandon() -> void:
+	if making and world:
+		world.give_up()
+		drop_world()
 
 
 func drop_world() -> void:
@@ -259,6 +279,7 @@ func _arrive() -> void:
 	free_mouse(false)
 	var slip: String = world.slip()
 	if slip != "":
+		print(slip)
 		hud.toast(slip, "warn")
 	if args.has("shot"):
 		_photograph()
@@ -330,6 +351,7 @@ func prefer() -> void:
 	world.prefer({"aging": Prefs.v["aging"], "oldest": Prefs.v["stop_aging"], "season": Prefs.v["season"], "day": Prefs.v["day"], "folk": Prefs.v["folk"], "bright": Prefs.v["bright_night"]})
 	world.mind_set(Prefs.mind())
 	world.sky.shadow_distance(float(Prefs.v["shadows"]))
+	world.sky.dress(int(Prefs.v["finery"]))
 	world.terrain.view = int(Prefs.v["view"])
 
 
@@ -439,6 +461,9 @@ func _input(e: InputEvent) -> void:
 		player.chase()
 	elif e.is_action("photo"):
 		_photo()
+	elif e.is_action("minimap"):
+		Prefs.v["minimap"] = not Prefs.v["minimap"]
+		Prefs.save()
 	else:
 		for k in KEYS:
 			if e.is_action(k):
@@ -513,7 +538,7 @@ func outcome(d: Dictionary) -> void:
 	elif d.has("mirror"):
 		open("bag", {"mirror": true})
 	elif d.has("book"):
-		open("pages", {"page": "book", "title": d["book"], "text": d["text"], "seed": d.get("seed", 0), "kind": d.get("kind", 0)})
+		open("pages", {"page": "book", "title": d["book"], "text": d["text"], "paper": d.get("paper", "Book"), "sign": d.get("sign", "book"), "seed": d.get("seed", 0), "kind": d.get("kind", 0)})
 	elif d.has("board"):
 		open("pages", {"page": "board"})
 	elif d.has("talk"):
@@ -523,6 +548,9 @@ func outcome(d: Dictionary) -> void:
 	elif d.has("sleep"):
 		open("sleep")
 	elif d.has("map"):
+		var n: int = world.map_unfold()
+		if n > 0:
+			hud.toast("You compare your map with the one on somebody's wall. %s now." % ("One more place is on it" if n == 1 else "%d more places are on it" % n), "map")
 		open("map")
 	elif d.has("phone"):
 		open("pages", {"page": "phone"})
@@ -553,7 +581,10 @@ func _photograph() -> void:
 	if args.has("hour"):
 		world.set_time(float(args["hour"]), float(args.get("season", "0.8")))
 	if args.has("cloud") or args.has("rain"):
-		world.pin_weather({"cloud": float(args.get("cloud", "0.3")), "rain": float(args.get("rain", "0")), "temp": 14.0, "wind": 4.0, "thunder": float(args.get("thunder", "0"))})
+		var air := {"cloud": 0.3, "rain": 0.0, "temp": 14.0, "wind": 4.0, "thunder": 0.0, "snow": 0.0, "wet": 0.0, "fog": 0.0, "dust": 0.0, "ash": 0.0}
+		for k in air:
+			air[k] = float(args.get(k, str(air[k])))
+		world.pin_weather(air)
 	if args.has("give"):
 		for g in String(args["give"]).split(","):
 			var kv := g.split(":")
@@ -664,6 +695,29 @@ func _photograph() -> void:
 		if not args.has("wild"):
 			world.garden(true)
 		await _linger(2.5)
+	if args.has("goods"):
+		# things side by side at one's feet: `goods=ledger,recipe_on_a_card gap=0.5 off=1.2`
+		var at := world.settle(world.player_spot() + player.look_dir() * Vector3(1, 0, 1) * float(args.get("off", "1.3")))
+		world.show_goods(PackedStringArray(Array(String(args["goods"]).replace("_", " ").split(","))), at, player.yaw + PI, float(args.get("gap", "0.5")))
+		world.god(true)
+		await _linger(3.0)
+	if args.has("wall"):
+		# in front of something that hangs there: `wall=bill_on_the_wall n=2 back=2.2 aside=0.5`
+		await _linger(float(args.get("for", "8")))
+		var v: Array = world.papers().filter(func(p): return p["name"] == String(args["wall"]).replace("_", " "))
+		v.sort_custom(func(a, b): return a["at"].distance_squared_to(world.player_spot()) < b["at"].distance_squared_to(world.player_spot()))
+		print("%d of them hang here" % v.size())
+		if v.size() > 0:
+			var p: Dictionary = v[int(args.get("n", "0")) % v.size()]
+			var out := Vector3(-sin(p["yaw"]), 0, -cos(p["yaw"]))
+			print("[%s] %s: %s" % [p["label"], p["title"], p["text"]])
+			world.god(true)
+			world.garden(true)
+			var t0 := Time.get_ticks_msec()
+			while Time.get_ticks_msec() - t0 < 4000:
+				world.player_at(p["at"] + out * float(args.get("back", "2.2")) + out.cross(Vector3.UP) * float(args.get("aside", "0")) - Vector3(0, float(args.get("low", "1.3")), 0))
+				player.look_at_point(p["at"] + Vector3(0, 0.3, 0))
+				await get_tree().process_frame
 	var met := 0
 	if args.has("near"):
 		# walk up to somebody
@@ -814,6 +868,8 @@ func _in_the_saddle() -> void:
 ## Many screens in one go: `tour=bag,meet,talk,...`, each saved beside the first.
 func _tour() -> void:
 	var id: int = world.who_near(int(args.get("near", "0")))
+	# (windows are photographed a good deal quicker with nothing going on behind them)
+	_blind(args.has("blind"))
 	for t in String(args["tour"]).split(","):
 		var p := t.split(":")
 		var n := p[0]
@@ -829,6 +885,18 @@ func _tour() -> void:
 			# a few words to whoever is nearest, and their thread
 			world.text_to(id, String(o["send"]).replace("_", " "))
 			o["with"] = id
+		if o.has("read"):
+			# something to read, written here and now: `pages:read~letter:n~3`
+			var g: Dictionary = world.show_page(String(o["read"]).replace("_", " "), int(o.get("n", 1)))
+			o.merge({"page": "book", "title": g["title"], "text": g["text"], "paper": g["paper"], "sign": g["sign"]})
+		if o.has("letter"):
+			world.show_letter()
+		if o.has("ask"):
+			# somebody has to decide something, and is asked first (with `mind=`)
+			world.live(true, 1.0)
+			for i in 4:
+				world.show_questions()
+				await _linger(2.5)
 		if n == "debug":
 			_debug()
 			overlay.full = not o.has("half") and not o.has("town")

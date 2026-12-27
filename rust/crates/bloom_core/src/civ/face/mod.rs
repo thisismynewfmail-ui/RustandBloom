@@ -16,6 +16,7 @@ use super::style::*;
 use crate::rng::Rng;
 use crate::world::block::*;
 
+pub mod badge;
 pub mod crown;
 pub mod deep;
 pub mod grau;
@@ -83,7 +84,7 @@ pub fn lift(s: &Style, front: Front) -> i32 {
     if s.culture == SALT && s.fam == salt::STILTS && matches!(front, Front::House | Front::Shop) { 3 } else { 0 }
 }
 
-/// What goes on once the roofs are up: dormers, crests, letters, stacks.
+/// What goes on once the roofs are up: dormers, crests, letters, stacks, and the badge of the trade.
 pub fn crown_it(c: &mut Canvas, sh: &Shell, arch: u16, r: &mut Rng) {
     match sh.st.culture {
         CROWN => crown::top(c, sh, arch, r),
@@ -97,6 +98,7 @@ pub fn crown_it(c: &mut Canvas, sh: &Shell, arch: u16, r: &mut Rng) {
         OSSU => ossu::top(c, sh, arch, r),
         _ => {}
     }
+    badge::wear(c, sh, arch, r);
 }
 
 /// One stretch of wall, one storey high, and what one needs to dress it.

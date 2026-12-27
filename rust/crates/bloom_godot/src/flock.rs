@@ -12,6 +12,7 @@ use bloom_core::life::beast::*;
 use bloom_core::life::live::wrap;
 use bloom_core::life::person::Id;
 use bloom_core::life::space;
+use bloom_core::world::lit::{Air, Lit};
 use bloom_core::world::chunk::{Reader, Store};
 use bloom_core::world::fauna::{self, Look, Skin};
 use crossbeam_channel::{unbounded, Receiver, Sender};
@@ -56,7 +57,8 @@ struct Pup {
     layer: Option<u32>,
     wears: Look,
     asked: Look,
-    light: [f32; 4],
+    /// the light it stands in, and what the weather has left on it
+    lit: Lit,
     wet: f32,
     beat: u32,
     owed: f32,
@@ -76,6 +78,8 @@ pub struct Flocks {
     clock: f64,
     /// where feet came down: where, how hard, and whether it was iron
     pub steps: Vec<(Vec3, f32, bool)>,
+    /// where a foot has been set down, which way it points, and how large it is
+    pub prints: Vec<(Vec3, f32, f32)>,
     /// milliseconds a frame of them takes, smoothed, and the most it took
     pub ms: (f32, f32),
 }
@@ -92,7 +96,7 @@ impl Default for Flocks {
                 }
             }
         });
-        Flocks { kinds: Default::default(), pups: Default::default(), sheet: None, rows: 0, numbers: vec![], jobs, dry, clock: 0.0, steps: vec![], ms: (0.0, 0.0) }
+        Flocks { kinds: Default::default(), pups: Default::default(), sheet: None, rows: 0, numbers: vec![], jobs, dry, clock: 0.0, steps: vec![], prints: vec![], ms: (0.0, 0.0) }
     }
 }
 
@@ -251,7 +255,7 @@ impl Flocks {
                 }
                 None => {
                     let beat = s.id % 7;
-                    self.pups.insert(s.id, Pup { kind: s.kind, look: s.look, pos: s.pos, was: s.clone(), at: clock, walk: Walker::default(), layer: None, wears: Look::default(), asked: Look { seed: s.hide.seed ^ 1, ..s.hide }, light: [0.0, 0.0, 0.0, 1.0], wet: 0.0, beat, owed: 0.0, fresh: true, now: s });
+                    self.pups.insert(s.id, Pup { kind: s.kind, look: s.look, pos: s.pos, was: s.clone(), at: clock, walk: Walker::default(), layer: None, wears: Look::default(), asked: Look { seed: s.hide.seed ^ 1, ..s.hide }, lit: Lit::default(), wet: 0.0, beat, owed: 0.0, fresh: true, now: s });
                 }
             }
         }
@@ -263,7 +267,7 @@ impl Flocks {
         (dry, self.pups.len() - dry)
     }
 
-    pub fn show(&mut self, dt: f32, clock: f64, cam: Vec3, parent: &mut Gd<Node3D>, store: &Arc<Store>) {
+    pub fn show(&mut self, dt: f32, clock: f64, cam: Vec3, parent: &mut Gd<Node3D>, store: &Arc<Store>, air: &Air) {
         let began = std::time::Instant::now();
         self.clock = clock;
         // ---- hides that are dry: a few a frame
@@ -305,23 +309,24 @@ impl Flocks {
                 p.owed = 0.0;
                 if far < 24.0 && !p.now.air {
                     self.steps.extend(p.walk.steps.iter().filter(|s| s.1 > 0.55).map(|s| (s.0, (s.1 * 0.22).min(0.6), false)));
+                    self.prints.extend(p.walk.steps.iter().filter(|s| s.1 > 0.3).map(|s| (s.0, yaw, (s.1 * 0.16).clamp(0.05, 0.22))));
                 }
                 p.walk.steps.clear();
             }
             if p.fresh || p.beat % 8 == 1 {
-                let l = r.light(pos.x.floor() as i32, (pos.y + 0.6).floor() as i32, pos.z.floor() as i32);
-                let q = |s: u32| (l >> s & 15) as f32 / 15.0;
-                p.light = [q(8), q(4), q(0), q(12)];
+                p.lit.feel(&mut r, pos + Vec3::Y * (kind(p.kind).size[1] * p.now.size * 0.7).clamp(0.3, 2.2), dt.max(1e-3) * 8.0, air);
             }
             p.fresh = false;
             p.pos = pos;
             let swims = p.now.water > 0.3;
             p.wet = if swims { 1.0 } else { (p.wet - dt * 0.03).max(0.0) };
             let start = self.numbers.len() / 4;
-            self.numbers.extend(p.light);
+            self.numbers.extend(p.lit.cell);
             let hunts = matches!(nature::nature(p.kind).hours, nature::Hours::Night | nature::Hours::Dusk | nature::Hours::Any) as u8 as f32;
             let flash = if p.kind == FIREFLY { ((time * 1.7 + p.now.id as f32).sin() * 1.6).max(0.0) * 2.6 } else { 2.0 };
-            self.numbers.extend([((1.0 - p.now.hp) * 0.42).clamp(0.0, 0.42) * (p.now.hide.eaten == 0) as u8 as f32, p.wet, if p.now.urge == Urge::Dead { 0.0 } else { hunts }, flash]);
+            self.numbers.extend([((1.0 - p.now.hp) * 0.42).clamp(0.0, 0.42) * (p.now.hide.eaten == 0) as u8 as f32, p.wet.max(p.lit.wet), if p.now.urge == Urge::Dead { 0.0 } else { hunts }, flash]);
+            self.numbers.extend([p.lit.from.x, p.lit.from.y, p.lit.from.z, p.lit.sun]);
+            self.numbers.extend([p.lit.wet.max(p.wet), p.lit.snow * (p.wet < 0.5) as u8 as f32, p.lit.dust, 0.0]);
             for m in &p.walk.m {
                 let (x, y, z, t) = (m.matrix3.x_axis, m.matrix3.y_axis, m.matrix3.z_axis, m.translation);
                 self.numbers.extend([x.x, y.x, z.x, t.x, x.y, y.y, z.y, t.y, x.z, y.z, z.z, t.z]);

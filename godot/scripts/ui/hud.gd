@@ -48,6 +48,14 @@ var _beat := 0.0
 var _clock := 0.0
 var _quiet := 0.0  # 1 while a screen has the floor
 var _seen := Rect2()  # what is looked at, as it lies on the screen
+var _mini_map: Texture2D
+var _mini_at := Rect2()
+var _mini_t := -9.0
+var _mini_look := -9.0
+var _mini_places := []
+var _mini_life := []
+var _mini_pins := []
+var _mini_signs := {}
 var _seen_t := 0.0
 
 
@@ -85,6 +93,8 @@ func hurt(v: float) -> void:
 
 
 func _process(dt: float) -> void:
+	if not is_instance_valid(world) or world.is_queued_for_deletion():
+		return
 	_clock += dt
 	var fresh: Dictionary = world.me() if Engine.get_process_frames() % 6 == 0 or me.is_empty() else {}
 	if not fresh.is_empty():
@@ -147,7 +157,8 @@ func _look(dt: float) -> void:
 
 
 func _draw() -> void:
-	if me.is_empty():
+	# (while one world is being put away and the next is not there yet, there is nobody to look out for)
+	if me.is_empty() or game.player == null or not is_instance_valid(world):
 		return
 	UI.tune(self)
 	_words()
@@ -172,6 +183,10 @@ func _draw() -> void:
 	draw_set_transform(Vector2(0, -off))
 	_bar()
 	draw_set_transform(Vector2.ZERO)
+	if Prefs.v["minimap"]:
+		draw_set_transform(Vector2(dials, 0))
+		_mini()
+		draw_set_transform(Vector2.ZERO)
 
 
 # ------------------------------------------------------------- left: who, when, how one does
@@ -621,9 +636,83 @@ func _side() -> void:
 	UI.bar(self, Rect2(c + Vector2(-60, 21), Vector2(120, 11)), 1.0 - me["lit"], "ice")
 
 
+# ------------------------------------------------------------- the small map
+
+const MINI := 92.0  # from its middle to its edge
+const MINI_WIDE := 420.0  # metres across
+
+## A window on the chart round one's feet: north is up, as it is on the large one.
+func _mini() -> void:
+	var c := Vector2(size.x - MINI - 26.0, MINI + 24.0)
+	var me_at: Vector3 = game.player.cam.global_position
+	var at := Vector2(me_at.x, me_at.z)
+	var step := MINI_WIDE / (MINI * 2.0 * UI.k)
+	var got: Dictionary = world.map_got(1)
+	if not got.is_empty():
+		_mini_map = got["image"]
+		_mini_at = got["at"]
+	# a piece a good deal larger than the glass, so that it need not be drawn again at every step
+	if _clock - _mini_t > 0.5 and (_mini_map == null or _mini_at.get_center().distance_to(at) > MINI_WIDE * 0.22 or _clock - _mini_t > 30.0):
+		_mini_t = _clock
+		var w := MINI_WIDE * 1.6
+		world.map_ask(1, at.x - w * 0.5, at.y - w * 0.5, step, roundi(w / step), roundi(w / step), 15)
+	if _clock - _mini_look > 1.0:
+		_mini_look = _clock
+		_mini_places = world.map_places().filter(func(p): return Vector2(p["at"].x, p["at"].z).distance_to(at) < 5000.0)
+		_mini_life = world.map_life().filter(func(p): return p["kind"] != "herd")
+		_mini_pins = world.map_pins()
+	var eight := PackedVector2Array()
+	for i in 8:
+		eight.append(c + Vector2.from_angle((i + 0.5) * TAU / 8.0) * MINI)
+	var rim := PackedVector2Array()
+	for i in 8:
+		rim.append(c + Vector2.from_angle((i + 0.5) * TAU / 8.0) * (MINI + 7.0))
+	draw_colored_polygon(rim, Color("17181e"))
+	draw_colored_polygon(eight, Color("020b0b"))
+	if _mini_map != null:
+		var uv := PackedVector2Array()
+		for p in eight:
+			uv.append((at + (p - c) / (MINI * 2.0) * MINI_WIDE - _mini_at.position) / _mini_at.size)
+		draw_colored_polygon(eight, Color(1, 1, 1, 0.94), uv, _mini_map)
+	var k := MINI * 2.0 / MINI_WIDE
+	var inside := func(p: Vector2, far: float) -> bool: return absf(p.x - c.x) < far and absf(p.y - c.y) < far and absf(p.x - c.x) + absf(p.y - c.y) < far * 1.42
+	for p in _mini_life:
+		var q: Vector2 = c + (Vector2(p["at"].x, p["at"].z) - at) * k
+		if inside.call(q, MINI * 0.90):
+			var icon: String = {"party": "party", "cart": "cart", "with": "person", "dear": "heart", "tame": "paw", "herd": "paw", "machine": "claw", "mine": "cart"}.get(p["kind"], "party")
+			UI.icon(self, q, "ringback", 14.0, Color(0, 0.05, 0.05, 0.75))
+			UI.icon(self, q, icon, 10.0, p["tone"])
+	for p in _mini_places:
+		var q: Vector2 = c + (Vector2(p["at"].x, p["at"].z) - at) * k
+		if inside.call(q, MINI * 0.86):
+			var key := "%d %d %d %d %s" % [p["sort"], p["size"], p["culture"], p["ken"], p["gone"]]
+			if not _mini_signs.has(key):
+				_mini_signs[key] = BloomArt.seal(p["sort"], p["size"], p["culture"], p["ken"], p["gone"], roundi(20.0 * UI.k))
+			draw_texture_rect(_mini_signs[key], Rect2(q - Vector2(10, 10), Vector2(20, 20)), false)
+	for p in _mini_pins:
+		var d := (Vector2(p["at"]) - at) * k
+		var q := c + d
+		if not inside.call(q, MINI * 0.88):
+			q = c + d.normalized() * MINI * 0.86
+		UI.icon(self, q + Vector2(0, -6), "pin", 15.0, UI.AMBER)
+	# oneself
+	var d := Vector2(sin(compass), -cos(compass))
+	var n := Vector2(-d.y, d.x)
+	draw_colored_polygon([c + d * 11, c - d * 7.5 + n * 7.5, c - d * 3, c - d * 7.5 - n * 7.5], Color("200410"))
+	draw_colored_polygon([c + d * 8.5, c - d * 5.5 + n * 5.2, c - d * 2, c - d * 5.5 - n * 5.2], UI.ROSE)
+	eight.append(eight[0])
+	rim.append(rim[0])
+	draw_polyline(rim, Color("5b5e6b"), 1.6, true)
+	draw_polyline(eight, Color(UI.GLOW, 0.75), 1.4, true)
+	for i in 4:
+		var a := i * TAU / 4.0
+		var p := c + Vector2(sin(a), -cos(a)) * (MINI * 0.924 + 3.6)
+		draw_rect(Rect2(p - Vector2(2.4, 2.4), Vector2(4.8, 4.8)), UI.AMBER if i == 0 else UI.GLOW)
+
+
 ## What has just happened, in small windows at the upper right.
 func _notes() -> void:
-	var y := 26.0
+	var y := 26.0 + (MINI * 2.0 + 18.0 if Prefs.v["minimap"] and _quiet < 0.5 else 0.0)
 	for i in range(toasts.size() - 1, -1, -1):
 		var t: Dictionary = toasts[i]
 		var a := clampf(t["t"] * 5.0, 0.0, 1.0) * clampf((5.0 - t["t"]) * 1.5, 0.0, 1.0)

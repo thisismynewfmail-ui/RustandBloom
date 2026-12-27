@@ -124,6 +124,7 @@ fn raise(o: &Order) -> Plan {
         if a.cat != Cat::Husk && o.arch != RUIN {
             ways::open_up(&mut c);
         }
+        board(&mut c, o);
         return Plan { order: *o, c, bulk, storeys };
     }
     let mut wings = masses(a, o, mass, &st, body, floors, &mut r);
@@ -167,8 +168,29 @@ fn raise(o: &Order) -> Plan {
     rooms::furnish(&mut c, &sh, a.ground, a.upper, &mut r);
     yard(&mut c, &sh, o, body, &mut r);
     ways::open_up(&mut c);
+    board(&mut c, o);
     let bulk = bulk_of(&sh);
     Plan { order: *o, c, bulk, storeys: n }
+}
+
+/// The hours, on a board beside the door, on whichever side there is a wall for it and no lamp in front.
+fn board(c: &mut Canvas, o: &Order) {
+    if !keeps_hours(o.arch) {
+        return;
+    }
+    let Some((x, y, z)) = c.marks.iter().find(|m| m.kind == MarkKind::Entry).map(|m| m.at) else { return };
+    let door = |c: &Canvas, a: i32| fast()[id(c.get(a, y, z + 1)) as usize].kind == Kind::Door;
+    if !door(c, x) {
+        return;
+    }
+    let side = [1, -1, 2, -2].into_iter().find(|k| {
+        let (w, f) = (c.get(x + k, y + 1, z + 1), c.get(x + k, y + 1, z));
+        !door(c, x + k) && w != KEEP && !passable(w) && (f == KEEP || f == AIR)
+    });
+    if let Some(k) = side {
+        // (no dice: the same building is to come out of the same order)
+        c.prop(p::DOOR_BOARD, (x + k) as f32 + 0.5, y as f32 + 1.02, z as f32 + 0.965, 0.0, o.culture, o.tier, o.seed as u32);
+    }
 }
 
 fn raise_shell(c: &mut Canvas, sh: &mut Shell, r: &mut Rng) {

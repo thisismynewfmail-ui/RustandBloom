@@ -21,7 +21,7 @@ fn words(v: &[&str]) -> PackedStringArray {
 
 impl BloomWorld {
     /// A look at the stage, if nobody is busy with it.
-    fn peek<R>(&self, f: impl FnOnce(&bloom_core::life::stage::Stage) -> R) -> Option<R> {
+    pub fn peek<R>(&self, f: impl FnOnce(&bloom_core::life::stage::Stage) -> R) -> Option<R> {
         self.sim.as_ref()?.stage.try_lock().map(|st| f(&st))
     }
 }

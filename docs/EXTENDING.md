@@ -22,14 +22,14 @@
 
 ## Which files does a new system touch?
 
-Say, letters that people write to one another:
+Say, letters that people write to one another ([this is how it was done](systems/written-things.md)):
 
 | | |
 |---|---|
 | `life/post.rs` | the system: its structs, `impl Society` for out of sight, `impl Stage` for in sight, its tests |
 | `life/mod.rs` | `pub mod post;` |
 | `life/person.rs` | what each person carries of it, `#[serde(default)]`; and in `folk::newborn` |
-| `life/mind.rs` | if they may *want* to: a `Goal`, and its weight in `weigh` |
+| `life/mind.rs` | if they may *want* to: a `Goal`, and its weight in `weigh` (letters need none: people write in passing) |
 | `life/society.rs` | where it happens for people out of sight: `finish_after`, the nightly round |
 | `life/stage.rs`, `life/live.rs` | a `Step`, scripted in `script`, played each tick |
 | `life/talk.rs` | a `Topic`, and lines |
@@ -38,7 +38,7 @@ Say, letters that people write to one another:
 | `life/estate.rs` | `re` for every person's number it keeps |
 | `bloom_godot/src/` | a `#[func]` to ask, in a file of its own |
 | `godot/scripts/` | something to look at |
-| `docs/systems/post.md` | a page |
+| `docs/systems/written-things.md` | a page |
 
 Small additions touch one table. Those are below.
 
@@ -84,7 +84,7 @@ building for every people and walks into every room.
 **A room.** A line in `ROOMS` in `civ/arch.rs`: what goes along the walls, in the corners, in the middle, by
 purpose; the notation is on the page about [props](systems/props.md). Name it in a plan. If it has a bench nobody works at yet, see *a trade*.
 
-**A way to dress a wall:** [facades](systems/facades.md).
+**A way to dress a wall, or the sign a trade hangs out:** [facades](systems/facades.md).
 
 **A structure only one people builds:** [own structures](systems/own-structures.md).
 

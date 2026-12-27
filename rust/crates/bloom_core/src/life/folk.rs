@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 pub const CULTURE_TAG: [&str; 10] = ["hearth", "crown", "metro", "kuro", "grau", "yuki", "deep", "salt", "ossu", "stock"];
 
 /// A building as a going concern: whose it is, who works there, what is on the shelves.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Firm {
     pub name: String,
     pub owner: Id,
@@ -52,11 +52,29 @@ pub struct Firm {
     /// who else has money in it, and how large a part
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shares: Vec<(Id, f32)>,
+    /// shut in the middle of the day, from and until
+    #[serde(default)]
+    pub noon: (f32, f32),
+    /// the day of the week on which it does not open; 7 for none (`hours`)
+    #[serde(default = "super::hours::never")]
+    pub rest: u8,
+    /// when somebody who works there last left off
+    #[serde(default)]
+    pub tended: f64,
+}
+impl Default for Firm {
+    fn default() -> Firm {
+        Firm {
+            name: String::new(), owner: 0, staff: vec![], benches: vec![], stock: Bag::default(), coins: 0.0, open: (0.0, 0.0), trade: 0, took: 0.0, paid: 0.0, earn: 0.0, calls: 0, grade: 0, shares: vec![],
+            noon: (0.0, 0.0), rest: super::hours::NEVER, tended: 0.0,
+        }
+    }
 }
 impl Firm {
+    /// Do its hours take in this one, on a day when it opens?
     pub fn is_open(&self, hour: f32) -> bool {
         let (a, b) = self.open;
-        (hour >= a && hour < b) || hour + 24.0 < b
+        ((hour >= a && hour < b) || hour + 24.0 < b) && !(hour >= self.noon.0 && hour < self.noon.1)
     }
 }
 
@@ -447,6 +465,9 @@ pub fn newborn(genome: Genome, culture: u8, family: &str, born: f64, town: u16, 
         hand: None,
         wear: Default::default(),
         closet: vec![],
+        garb: Default::default(),
+        trunk: vec![],
+        soaked: 0.0,
         ties: vec![],
         memory: vec![],
         habit: vec![],
@@ -475,6 +496,7 @@ pub fn newborn(genome: Genome, culture: u8, family: &str, born: f64, town: u16, 
         plight: None,
         words: vec![],
         dressed: 0,
+        rota: None,
         pheno: None,
     }
 }

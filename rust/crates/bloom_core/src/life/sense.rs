@@ -465,14 +465,7 @@ impl Stage {
             }
             return;
         }
-        if s.bare > 0.75 && !busy && s.kind != Being::Beast {
-            a.feel("surprise", 0.6);
-            a.feel("shame", 0.2);
-            if a.rng.chance(0.6) {
-                self.utter(a, s.id, &Topic::Naked);
-            }
-            // and look away again, as one does
-            a.focus = Focus { at: s.eye, who: s.id, pull: 1.0, until: self.time + 0.9 };
+        if !busy && self.sees_dress(a, s) {
             return;
         }
         let d = (s.pos - a.pos).length();
@@ -528,7 +521,7 @@ impl Stage {
         let Some(mut a) = self.live[i].take() else { return };
         match m {
             Msg::Chat { from, turns } => {
-                let free = a.react.is_none() && a.chat.is_none() && !a.busy_with_you && !matches!(a.plan.front(), Some(Step::Stay(Stay::Bed)));
+                let free = a.react.is_none() && a.chat.is_none() && !a.busy_with_you && !matches!(a.plan.front(), Some(Step::Stay(Stay::Bed))) && !a.plan.iter().take(2).any(|s| s.firm());
                 if free && self.soc.p(to).alive() {
                     a.chat = Some(Chat { with: from, lead: false, left: turns, next: 0.0, mine: false, last: None, secs: 0.0, told: false });
                     a.halt();
@@ -557,6 +550,8 @@ impl Stage {
                 self.told(to, from, &word);
                 return;
             }
+            Msg::Out { lot, now } => self.asked_out(&mut a, lot, now),
+            Msg::Stung { from, how } => self.stung(&mut a, from, how),
             Msg::Felt(f) => self.touched(&mut a, f),
             Msg::Look { at, who, pull } => a.focus = Focus { at, who, pull, until: self.time + 1.5 },
         }
@@ -892,6 +887,9 @@ impl Stage {
     pub fn stay(&mut self, a: &mut Live, k: Stay, dt: f32) -> Vec3 {
         let mut want = Vec3::ZERO;
         a.sub -= dt;
+        if matches!(k, Stay::Serve | Stay::Bench | Stay::Mill | Stay::Teach) {
+            self.last_orders(a);
+        }
         match k {
             Stay::Bed => {
                 a.act = Act::None;
@@ -1003,6 +1001,10 @@ impl Stage {
             Stay::Mill | Stay::Patrol | Stay::Field => {
                 let field = k == Stay::Field;
                 if !field && self.give_room(a) {
+                    return want;
+                }
+                if k == Stay::Patrol && a.goal.is_none() && a.sub <= 0.0 && a.rng.chance(0.7) && self.next_door(a) {
+                    a.sub = a.rng.range(3.0, 7.0);
                     return want;
                 }
                 if k == Stay::Mill && a.sub <= 0.0 && a.goal.is_none() && a.rng.chance(0.5) {
@@ -1124,6 +1126,7 @@ impl Stage {
                 a.act = if a.heat.fear + self.soc.p(a.id).mood.fear > 0.6 { Act::Cower } else { Act::HugSelf };
             }
             Stay::Build => return self.build_on(a, dt),
+            Stay::Busk => self.busk(a),
             Stay::Beg => {
                 a.stance = Stance::Floor;
                 let me = a.pos;

@@ -78,7 +78,7 @@ void fragment() {
 	if (!inside && stood > 0.0 && n.y > 0.5 && cell_light.a > 0.9 && weather.y > 0.001) {
 		vec2 q = floor(tex.xz * 32.0);
 		if (hash12(q) * 0.5 + hash12(floor(q / 4.0) + 7.0) * 0.5 < weather.y * 1.2 * stood) {
-			c = mix(vec3(0.86, 0.91, 0.98), vec3(1.0), hash12(q + 3.0)) * 0.94;
+			c = mix(vec3(0.72, 0.78, 0.87), vec3(0.88, 0.91, 0.95), hash12(q + 3.0));
 			gloss = 0.0;
 		}
 	}
@@ -99,12 +99,13 @@ void fragment() {
 
 void light() {
 	float d = max(dot(NORMAL, LIGHT), 0.0);
-	DIFFUSE_LIGHT += LIGHT_COLOR / PI * d * ATTENUATION;
+	float over = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? cloud : 1.0);
+	DIFFUSE_LIGHT += LIGHT_COLOR / PI * d * over;
 	if (gloss > 0.01 && d > 0.0) {
 		vec3 h = normalize(LIGHT + texel_view);
 		float s = pow(max(dot(NORMAL, h), 0.0), 220.0);
 		// (three steps of it, as the painter of everything else would have done)
 		s = floor(s * 3.0 + 0.6) / 3.0;
-		SPECULAR_LIGHT += LIGHT_COLOR / PI * s * gloss * ATTENUATION * 0.9;
+		SPECULAR_LIGHT += LIGHT_COLOR / PI * s * gloss * over * 0.9;
 	}
 }

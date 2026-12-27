@@ -9,7 +9,6 @@ use super::person::{Id, *};
 use super::space::{self, Solid};
 use super::stage::*;
 use crate::anim::clip::Act;
-use crate::rng::hash;
 use crate::world::block::{self, *};
 use crate::world::chunk::Reader;
 use crate::world::props::{self, p, Prop, Use};
@@ -53,7 +52,9 @@ pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, P
     SwitchOn, SwitchOff, Kindle, Douse, Warm, Clear, Wipe, Rinse, Serve, Call, Buy, Bank, Write, Hide, Wear, Dress, Throw, Rummage, Post, Collect, Rock, Kick, Right, Hook, Unhook, Push, Turn, Fill, Tip, Brew,
     Work, Train, Study, Tell, Weigh, Paint, Hang, Water, Pray, Smoke, Smell, Breathe, Keep, Ring, Dose, Listen,
     // carts, bicycles and boats (`drive`)
-    Mount, Shafts, Haul, Back, Mend, Launch, Harness, Strip }
+    Mount, Shafts, Haul, Back, Mend, Launch, Harness, Strip,
+    /// the coat off somebody's back
+    Coat }
 impl Verb {
     pub fn text(self) -> &'static str {
         match self {
@@ -71,6 +72,7 @@ impl Verb {
             Verb::Water => "Water what grows here", Verb::Pray => "Pray", Verb::Smoke => "Smoke", Verb::Smell => "Breathe it in", Verb::Breathe => "Put your face to it", Verb::Keep => "Keep it company", Verb::Ring => "Ring",
             Verb::Dose => "Take the cure", Verb::Listen => "Listen",
             Verb::Mount => "Get on", Verb::Shafts => "Take the shafts", Verb::Haul => "Drag them down", Verb::Back => "Look in the back", Verb::Mend => "Mend it", Verb::Launch => "Push it off",
+            Verb::Coat => "Take their coat",
             Verb::Harness => "Harness", Verb::Strip => "Take it apart",
         }
     }
@@ -102,7 +104,7 @@ impl Verb {
 
 /// What a use of the hands leaves for the interface to do.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Then { Nothing, Say(String), OpenBox(Box_), OpenBench(block::Id), OpenTalk(Id), OpenTrade(Id), OpenMirror, OpenBook { title: String, text: String, key: Option<(u32, u16)> }, OpenBoard, SitAt { at: Vec3, yaw: f32, h: f32 }, SleepAt { at: Vec3, yaw: f32, h: f32 }, Tune(&'static str), OpenPhone }
+pub enum Then { Nothing, Say(String), OpenBox(Box_), OpenBench(block::Id), OpenTalk(Id), OpenTrade(Id), OpenMirror, OpenBook { title: String, text: String, paper: super::pen::Paper, key: Option<(u32, u16)> }, OpenBoard, SitAt { at: Vec3, yaw: f32, h: f32 }, SleepAt { at: Vec3, yaw: f32, h: f32 }, Tune(&'static str), OpenPhone }
 
 /// What the player starts out with, by slot on the belt. Whoever began before something was
 /// thought of is given it when they come back. (A bit of `Stage::gifts` for each, in order:
@@ -252,6 +254,9 @@ impl Stage {
                     v.push(Verb::Search);
                 } else if matches!(kin, React::Down { .. }) || !q.body.conscious() {
                     v.extend([Verb::Tend, Verb::Search, Verb::Bind]);
+                    if self.has_coat(*id) {
+                        v.push(Verb::Coat);
+                    }
                 } else {
                     v.push(Verb::Talk);
                     if q.role == Role::Stock {
@@ -267,6 +272,9 @@ impl Stage {
                     v.push(Verb::Shove);
                     if self.soc.p(PLAYER).bag.count(CUFFS) + self.soc.p(PLAYER).bag.count(ROPE_COIL) > 0 && matches!(kin, React::Yield { .. }) {
                         v.push(Verb::Bind);
+                    }
+                    if matches!(kin, React::Yield { .. }) && self.has_coat(*id) {
+                        v.push(Verb::Coat);
                     }
                 }
             }
@@ -335,6 +343,10 @@ impl Stage {
                 let s = self.bed(prop.id).and_then(|b| self.soc.strain(b.strain));
                 (s.map_or("flower".into(), |s| s.name.clone()), if prop.fill < 0.95 { "not open yet".into() } else { String::new() })
             }
+            Aim::Prop { prop, .. } if prop.kind == p::DOOR_BOARD => {
+                let f = self.soc.land.lot_at(prop.pos[0].floor() as i32, prop.pos[2].floor() as i32).and_then(|l| self.soc.lots.get(&l));
+                (if prop.fill > 0.5 { "open".into() } else { "shut".into() }, f.map_or(String::new(), |f| format!("{}: {}", f.name, super::hours::board(f))))
+            }
             Aim::Prop { prop, .. } => {
                 let o = self.whose(prop);
                 (prop.called(), if o != 0 { format!("belongs to {}", self.soc.p(o).given) } else { String::new() })
@@ -344,7 +356,10 @@ impl Stage {
                 if b.kind == block::Kind::Model || b.kind == block::Kind::Door {
                     let o = self.bench_owner(*cell);
                     let whose = if o != 0 { format!("{}'s", self.soc.p(o).given) } else { String::new() };
-                    (b.name.to_string(), if b.kind == block::Kind::Door && meta(*state) & 16 != 0 { "locked".into() } else { whose })
+                    // (what it says on the board by the door, if there is one)
+                    let shop = self.soc.land.lot_at(cell.0, cell.2).filter(|l| crate::civ::arch::keeps_hours(self.soc.drawn(*l))).and_then(|l| self.soc.lots.get(&l)).filter(|f| f.open != (0.0, 24.0));
+                    let hours = shop.map_or(String::new(), |f| format!(". Open {}", super::hours::board(f)));
+                    (b.name.to_string(), if b.kind == block::Kind::Door && meta(*state) & 16 != 0 { format!("locked{hours}") } else { whose })
                 } else {
                     (b.name.to_string(), String::new())
                 }
@@ -760,7 +775,8 @@ impl Stage {
             let q = c.props.remove(i);
             c.version += 1;
             c.ground += 1;
-            c.edited = true;
+            // (a bill off a wall is nobody's work, and the wall is as it was)
+            c.edited |= !super::papers::hung(q.id);
             q
         };
         self.changed((q.pos[0].floor() as i32, q.pos[1].floor() as i32, q.pos[2].floor() as i32));
@@ -881,7 +897,35 @@ impl Stage {
         let now = self.soc.clock.t;
         match v {
             Verb::Talk => Then::OpenTalk(id),
-            Verb::Trade => Then::OpenTrade(id),
+            Verb::Trade => {
+                let l = self.soc.p(id).post.map(|p| (p.town, p.lot));
+                if let Some(no) = l.and_then(|l| self.soc.turned_away(PLAYER, l)) {
+                    self.mail.push((id, Msg::Say { from: PLAYER, topic: super::talk::Topic::NotLikeThat(no), secs: 0.0 }));
+                    return Then::Nothing;
+                }
+                Then::OpenTrade(id)
+            }
+            Verb::Coat => {
+                let Some(g) = self.soc.take_coat(id) else { return Then::Say("There is nothing there to take.".into()) };
+                let (what, name) = (g.def().name, self.soc.p(id).given.clone());
+                let left = self.me().bag.add(super::item::Stack::garment(g));
+                if let Some(s) = left {
+                    // (no room for it: it stays where it was)
+                    if let Some(g) = s.wear { self.soc.p_mut(id).wear.put(g); }
+                    return Then::Say("You have nowhere to put it.".into());
+                }
+                let k = self.soc.p(id).look_key();
+                if let Some(a) = self.get_mut(id) {
+                    a.look_key = k;
+                    a.dress.t = 0.0;
+                    a.feel("fear", 0.4);
+                }
+                let at = self.you.pos;
+                let seen = self.onlookers(&[PLAYER]);
+                let awake = self.soc.p(id).body.conscious();
+                self.soc.wrong(if awake { Deed::Robbed } else { Deed::Stole }, PLAYER, id, -0.6, at.into(), &seen);
+                Then::Say(format!("You take the {what} off {name}."))
+            }
             Verb::Search => Then::OpenBox(Box_::Person(id)),
             Verb::Tend => {
                 let k = self.me().skill(Skill::Medicine);
@@ -1005,7 +1049,8 @@ impl Stage {
                 let owner = self.whose(q);
                 if let Some(q) = self.lift(q.id, cx, cz) {
                     // (an empty cup is still a cup, and a gilt one is still gilt)
-                    let s = self.bagged(&q);
+                    let mut s = self.bagged(&q);
+                    self.bind_text(&mut s, &q);
                     let worth = s.value();
                     self.give(s);
                     self.events.push(Event::Sound { name: "pop", at, loud: 0.4 });
@@ -1141,55 +1186,20 @@ impl Stage {
         }
     }
 
-    /// What is written in a book, letter or paper: always the same for the same copy.
-    pub fn text_of(&self, seed: u32, kind: u16) -> (String, String) {
-        let h = &self.soc.land.history;
-        let mut r = crate::rng::Rng::new(hash(self.soc.seed, &[seed as i64, kind as i64]));
-        let town = self.soc.land.town_at(self.you.pos.x as i32, self.you.pos.z as i32).map_or(0, |t| t.place);
-        let c = h.places[town as usize].culture;
-        if kind == p::NEWSPAPER {
-            let mut v: Vec<&super::society::News> = self.soc.notable.iter().rev().take(30).collect();
-            v.truncate(8);
-            return (format!("The {} Crier", h.places[town as usize].name), if v.is_empty() { "Fair weather, and nothing to report.".into() } else { v.iter().map(|n| format!("{}.", n.text)).collect::<Vec<_>>().join("\n\n") });
-        }
-        if kind == p::LETTER {
-            let f = &self.soc.towns[town as usize].folk;
-            if f.len() > 2 {
-                let a = self.soc.p(*r.pick(f));
-                let to = a.ties.iter().max_by(|x, y| (x.like + x.love).total_cmp(&(y.like + y.love))).map(|t| self.soc.p(t.who).given.clone()).unwrap_or("whoever finds this".into());
-                let m = a.memory.iter().max_by(|x, y| x.feel.abs().total_cmp(&y.feel.abs())).map(|m| self.soc.tell(m)).unwrap_or_default();
-                return (format!("A letter from {}", a.given), format!("{to},\n\n{}{}I have been thinking that I would like {}. Do not laugh.\n\nCome and see me when the road is dry.\n\n{}", m, if m.is_empty() { "" } else { ". I think of it more than I say. " }, a.dream, a.given));
-            }
-        }
-        let tales: Vec<_> = h.lore.tales.iter().filter(|t| t.culture == c || r.chance(0.2)).collect();
-        if !tales.is_empty() && r.chance(0.45) {
-            let t = r.pick(&tales);
-            return (t.title.clone(), t.text.clone());
-        }
-        let mine: Vec<_> = h.events.iter().filter(|e| e.cultures.contains(&c) || r.chance(0.12)).collect();
-        if mine.is_empty() {
-            return ("An empty book".into(), "Somebody meant to write in this.".into());
-        }
-        let k = r.below(mine.len());
-        let span: Vec<String> = mine.iter().cycle().skip(k).take(6).map(|e| format!("In the year {}. {}", e.year, e.text)).collect();
-        let title = match r.below(4) { 0 => format!("A Short History of {}", h.places[town as usize].name), 1 => "What the Old People Said".into(), 2 => format!("{} and Its Enemies", crate::civ::style::PEOPLES[c as usize]), _ => "The Chronicle, Abridged".into() };
-        (title, span.join("\n\n"))
-    }
-
     // ------------------------------------------------------------- making
 
     /// Everything a bench offers, and whether the bag can supply it.
     pub fn recipes(&self, bench: block::Id) -> Vec<(usize, bool)> {
         let bag = &self.soc.p(PLAYER).bag;
-        RECIPES.iter().enumerate().filter(|(_, r)| r.station == bench || r.station == 0 && bench == 0).map(|(i, r)| (i, r.take.iter().all(|(id, n)| bag.count(*id) >= *n as u32))).collect()
+        RECIPES.iter().enumerate().filter(|(_, r)| r.station == bench || r.station == 0 && bench == 0).map(|(i, r)| (i, r.take.iter().all(|(id, n)| bag.enough(*id) >= *n as u32))).collect()
     }
     pub fn make(&mut self, recipe: usize) -> bool {
         let Some(r) = RECIPES.get(recipe) else { return false };
-        if !r.take.iter().all(|(id, n)| self.soc.p(PLAYER).bag.count(*id) >= *n as u32) {
+        if !r.take.iter().all(|(id, n)| self.soc.p(PLAYER).bag.enough(*id) >= *n as u32) {
             return false;
         }
         for (id, n) in r.take {
-            self.me().bag.take(*id, *n);
+            self.me().bag.spend(*id, *n);
         }
         let skill = self.me().skill(r.skill);
         let g = if r.station == 0 { 0.0 } else { self.at_bench.map_or(0, |c| self.grade(c)) as f32 };
@@ -1216,7 +1226,10 @@ impl Stage {
         if have.is_empty() {
             return None;
         }
-        RECIPES.iter().position(|r| r.station == 0 && r.take.len() == have.len() && r.take.iter().all(|(i, n)| have.iter().any(|h| h.0 == *i && h.1 >= *n as u32)))
+        // (the largest thing it could be: a log less, and it might have been something smaller)
+        let fits = |r: &&item::Recipe| r.station == 0 && r.take.len() == have.len() && r.take.iter().all(|(i, n)| have.iter().any(|h| item::will_do(*i, h.0) && h.1 >= *n as u32));
+        let best = RECIPES.iter().filter(fits).max_by_key(|r| (r.take.iter().all(|(i, _)| have.iter().any(|h| h.0 == *i)), r.take.iter().map(|t| t.1).sum::<u16>()))?;
+        RECIPES.iter().position(|r| std::ptr::eq(r, best))
     }
 
     /// Cut and sew a garment at a tailor's table.

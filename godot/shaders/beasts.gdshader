@@ -1,25 +1,25 @@
 // Animals. All of a kind are drawn at once: where each bone of each of them is comes on a sheet of
-// numbers, `poses`, and which hide it wears is a layer of `hides`. Shaded as people are, in flat
-// planes: tops bright, sides a step darker, undersides darkest.
+// numbers, `poses`, and which hide it wears is a layer of `hides`. In the same light as everything else
+// (`light.gdshaderinc`), and out in the same weather.
 // INSTANCE_CUSTOM  where this one's numbers begin on the sheet, its hide
 // CUSTOM0          first bone, second bone, how much of the second
-// On the sheet     light where it stands (lamps rgb, sky a); blood, wet, light from the eyes, fire;
-//                  then three rows of four for every bone
+// On the sheet     light where it stands (lamps rgb, sky a); blood, wet, light from the eyes, fire; toward the lamps
+//                  and is the sun on it; wet, snow, dust; then three rows of four for every bone
 shader_type spatial;
 render_mode cull_disabled, specular_disabled, ambient_light_disabled;
+#include "res://shaders/light.gdshaderinc"
 
 uniform sampler2DArray hides : source_color, filter_nearest_mipmap, repeat_disable;
 uniform sampler2D poses : filter_nearest, repeat_disable;
-global uniform vec3 sky_ambient;
-global uniform vec3 sky_horizon;
-global uniform vec3 sky_zenith;
-global uniform vec4 weather;  // wetness, snow cover, season 0..4, rain intensity
 
 const int WIDE = 256;
 
 varying flat float hide;
 varying flat vec4 cell;
 varying flat vec4 state;
+varying flat vec4 lamps;
+varying flat vec4 lain;
+varying float cloud;
 varying vec3 world_n;
 varying vec3 world_p;
 
@@ -32,8 +32,10 @@ void vertex() {
 	hide = INSTANCE_CUSTOM.y;
 	cell = number(at);
 	state = number(at + 1);
-	int a = at + 2 + int(CUSTOM0.x * 255.0 + 0.5) * 3;
-	int b = at + 2 + int(CUSTOM0.y * 255.0 + 0.5) * 3;
+	lamps = number(at + 2);
+	lain = number(at + 3);
+	int a = at + 4 + int(CUSTOM0.x * 255.0 + 0.5) * 3;
+	int b = at + 4 + int(CUSTOM0.y * 255.0 + 0.5) * 3;
 	float t = CUSTOM0.z;
 	vec4 x = number(a), y = number(a + 1), z = number(a + 2);
 	if (t > 0.002) {
@@ -47,13 +49,9 @@ void vertex() {
 	NORMAL = n / max(length(n), 1e-6);
 	world_n = NORMAL;
 	world_p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	cloud = under_clouds(world_p, air.x);
 }
 
-float hash12(vec2 p) {
-	vec3 q = fract(vec3(p.xyx) * 0.1031);
-	q += dot(q, q.yzx + 33.33);
-	return fract((q.x + q.y) * q.z);
-}
 bool is(float a, float code) {
 	return abs(a * 255.0 - code) < 2.5;
 }
@@ -68,8 +66,6 @@ void fragment() {
 	float code = texelFetch(hides, ivec3(ivec2(px), int(hide + 0.5)), 0).a;
 	vec3 c = t.rgb;
 	vec3 n = normalize(world_n) * (FRONT_FACING ? 1.0 : -1.0);
-	vec3 a = n * n;
-	float face = a.x * 0.80 + a.z * 0.92 + a.y * (n.y > 0.0 ? 1.08 : 0.62);
 	float shine = is(code, 230.0) ? 0.55 : is(code, 250.0) ? 0.9 : 0.0;
 	// blood, in clots
 	float g = hash12(px) * 0.45 + hash12(floor(px / 3.0) + 7.0) * 0.55;
@@ -77,18 +73,17 @@ void fragment() {
 		c = mix(vec3(0.16, 0.006, 0.008), vec3(0.30, 0.012, 0.010), hash12(px + 3.0));
 		shine = 0.5;
 	}
-	// rain, or the river it has just come out of
-	float wet = max(state.y, weather.x * smoothstep(0.86, 1.0, cell.a));
-	c *= 1.0 - 0.34 * wet * (1.0 - shine);
-	shine = max(shine, wet * 0.35);
-	vec3 amb = sky_ambient * cell.a + cell.rgb * 1.25;
+	// rain, or the river it has just come out of; snow on its back, dust in its coat
+	lie_on(c, n, px, vec3(lain.x * (1.0 - shine), lain.y, lain.z));
+	shine = max(shine, lain.x * 0.35);
+	vec3 amb = light_round(cell, n, lamps.xyz, cloud);
 	vec3 v = normalize(CAMERA_POSITION_WORLD - world_p);
 	vec3 r = reflect(-v, n);
 	float fres = 0.05 + 0.55 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
 	vec3 seen = mix(sky_horizon * 0.35, mix(sky_horizon, sky_zenith, smoothstep(0.0, 0.7, r.y)), smoothstep(-0.1, 0.15, r.y)) * cell.a * cell.a + cell.rgb * 0.5;
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
-	EMISSION = c * amb * face + seen * fres * shine;
+	EMISSION = c * amb + seen * fres * shine;
 	if (is(code, 220.0)) {
 		// thin enough for the light to come through from behind
 		EMISSION += c * sky_ambient * cell.a * 0.35;
@@ -102,6 +97,7 @@ void fragment() {
 }
 
 void light() {
-	float d = clamp((dot(NORMAL, LIGHT) + 0.15) / 1.15, 0.0, 1.0);
-	DIFFUSE_LIGHT += LIGHT_COLOR / PI * d * ATTENUATION;
+	float shade = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? cloud : 1.0);
+	float d = clamp((dot(NORMAL, LIGHT) + 0.10) / 1.10, 0.0, 1.0);
+	DIFFUSE_LIGHT += LIGHT_COLOR / PI * d * shade;
 }

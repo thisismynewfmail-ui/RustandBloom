@@ -152,7 +152,9 @@ pub fn likes(q: Quarter, a: u16) -> f32 {
         Quarter::Night => match a {
             CLUB | CASINO | MUSIC_HALL | THEATRE | ARCADE | NOODLES | HOTEL | BATHHOUSE => 1.0,
             TAVERN | STREETFOOD | RESTAURANT | MART | TEAHOUSE => 0.8,
-            _ => match cat { Cat::Play => 0.8, Cat::Table => 0.6, _ => 0.0 },
+            // (nobody puts swings up here)
+            PLAYGROUND | GYM | ARENA | PARK => 0.0,
+            _ => match cat { Cat::Play => 0.6, Cat::Table => 0.6, _ => 0.0 },
         },
         Quarter::Faith => match cat { Cat::Faith => 1.0, _ => if matches!(a, SCHOOL | ORPHANAGE | CLINIC | SOAPWORKS | GRAVEYARD) { 0.6 } else { 0.0 } },
         Quarter::Garrison => match a {
@@ -473,8 +475,8 @@ pub fn chart(t: &Town) -> Field<u8> {
             let wx = x + fbm2(t.seed as u32 ^ 0x3A, x * 0.017, z * 0.017, 2) * 22.0;
             let wz = z + fbm2(t.seed as u32 ^ 0x3B, x * 0.017, z * 0.017, 2) * 22.0;
             let k = (0..t.wards.len()).min_by(|i, j| {
-                // the heart is smaller than its share of the land
-                let d = |k: usize| (t.wards[k].x as f32 - wx).hypot(t.wards[k].z as f32 - wz) * if t.wards[k].kind == Quarter::Heart { 1.12 } else { 1.0 };
+                // the heart is smaller than its share of the land, and what lives at night spreads into the next street
+                let d = |k: usize| (t.wards[k].x as f32 - wx).hypot(t.wards[k].z as f32 - wz) * match t.wards[k].kind { Quarter::Heart => 1.12, Quarter::Night => 0.78, _ => 1.0 };
                 d(*i).total_cmp(&d(*j))
             });
             v.push(k.unwrap_or(0) as u8);

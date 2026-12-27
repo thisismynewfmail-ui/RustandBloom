@@ -25,8 +25,11 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [company and solitude](systems/company.md) ·
 [feelings and showing them](systems/emotion.md) ·
 [talking and the page it is kept on](systems/talking.md) ·
+[whatever is written](systems/written-things.md) ·
 [the language model](systems/language-model.md) ·
-[wrongdoing and the watch](systems/law.md)
+[wrongdoing and the watch](systems/law.md) ·
+[shops that shut, lamps, and nights](systems/day-and-night.md) ·
+[what one has on, and what it does to one](systems/attire.md)
 
 **Bodies**
 [genes, bodies, clothes and faces](systems/bodies.md) ·
@@ -37,6 +40,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 **The world**
 [blocks, land, light and weather](systems/world.md) ·
 [peoples, towns and buildings](systems/towns.md) ·
+[what is remembered](systems/lore.md) ·
 [how each people dresses a wall](systems/facades.md) ·
 [what only one people builds](systems/own-structures.md) ·
 [places that grow, and new ones](systems/settlements.md) ·
@@ -47,6 +51,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [money, work and property](systems/economy.md)
 
 **The player**
+[the map, and getting about](systems/map.md) ·
 [items, hands and crafting](systems/items-and-hands.md) ·
 [furniture, goods and what they are for](systems/props.md) ·
 [creative mode, capsules and the switches](systems/creative-and-switches.md) ·

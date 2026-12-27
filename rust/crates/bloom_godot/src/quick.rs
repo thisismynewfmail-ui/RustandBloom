@@ -166,6 +166,8 @@ impl Quick {
             if !quads.is_empty() {
                 node.set_mesh(&terrain.bind().quads_by(quads, four(light)));
             }
+            // (the shader for loose things asks what holds them for their light, not their corners)
+            node.set_instance_shader_parameter("cell_light", &{ let l = four(light).map(|v| v / 15.0); Vector4::new(l[0], l[1], l[2], l[3]) }.to_variant());
             node.set_cast_shadows_setting(ShadowCastingSetting::OFF);
             let (on, base) = match p.on { Some(i) => (Some(i as usize), p.at - list[i as usize].0.at), None => (None, p.at) };
             node.set_position(conv::v3(base / 32.0));

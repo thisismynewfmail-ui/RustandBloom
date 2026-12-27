@@ -6,6 +6,7 @@ use super::person::{Id, Role, PLAYER};
 use super::society::Society;
 use crate::civ::arch::ARCHES;
 use crate::civ::style::*;
+use crate::civ::telling::{Fame, Knot};
 use crate::rng::Rng;
 
 type Lines = &'static [&'static str];
@@ -210,6 +211,47 @@ fn dearest(s: &Society, town: usize, r: &mut Rng) -> Option<String> {
     None
 }
 
+/// What there is between two places, as it comes up over a fence.
+fn between_us(k: Knot, other: &str, year: i64, r: &mut Rng) -> String {
+    let v: &[&str] = match k {
+        Knot::Grudge => &["Somebody from {o} was at the bar. Nobody served him. It's about the year {y}.", "I wouldn't buy a hen from anybody in {o}. Not after {y}.", "My mother spat when she said {o}. She'd never been. It's how it's said."],
+        Knot::Debt => &["We still owe {o} for {y}. Don't bring it up.", "Nobody's paid {o} what they were promised. It's been long enough that it's a saying.", "They count it every winter in {o}, what's owed from {y}. We count it too. It comes out different."],
+        Knot::Treaty => &["We don't fight with {o}. It's written down somewhere.", "There's a paper with {o}'s name on it in the hall. Nobody's allowed to touch it. That's how it keeps.", "Whatever else, we answer when {o} rings its bell. Since {y}."],
+        Knot::Trade => &["The cart from {o} is late. It's been late since {y}.", "Half of what I'm wearing came from {o}. The good half.", "If the road to {o} washes out we'll be eating turnips by the month's end."],
+        Knot::Kin => &["I've an aunt in {o}. Everybody has an aunt in {o}.", "They're cousins, in {o}. You can tell by the ears.", "Half of {o} came from here in {y}, and the other half says that it was the other way about."],
+    };
+    v[r.below(v.len())].replace("{o}", other).replace("{y}", &year.to_string())
+}
+
+/// Something that is told of the place, or of its people, by somebody who had it from somebody: short enough for the street.
+pub fn past(s: &Society, a: Id, r: &mut Rng) -> Option<String> {
+    let me = s.p(a);
+    let h = &s.land.history;
+    let l = &h.lore;
+    let mut v: Vec<String> = vec![];
+    if let Some(p) = l.people(me.culture) {
+        v.extend(p.sayings.iter().map(|x| format!("{x} That's what we say.")));
+        if !p.taboo.is_empty() {
+            v.push(format!("You don't {}. My grandmother got up out of her chair to say so.", p.taboo.trim_end_matches('.')));
+        }
+        v.extend(p.custom(s.clock.month_index()).map(str::to_string));
+    }
+    for b in l.bonds_of(me.town).take(4) {
+        v.push(between_us(b.knot, &h.places[b.other(me.town) as usize].name, b.year, r));
+    }
+    for q in l.souls_of(me.town).take(3) {
+        v.push(match q.fame {
+            Fame::Crime => format!("Shut the door at night. People did, in {}'s time, and look.", q.name),
+            Fame::Hero | Fame::Saint => format!("They ought to have another {}. They'd not know what to do with one.", q.name),
+            Fame::Maker => format!("{} made that. You can't get anybody to make one now.", q.name),
+            Fame::Fool => format!("Don't be a {}. Everybody here knows what I mean.", q.name),
+        });
+    }
+    v.extend(l.legends_of(me.town).map(|x| format!("My gran had it that {}", x.strip_prefix("They say ").unwrap_or(x))).filter(|x| x.starts_with("My gran had it that ") && x[20..].starts_with(|c: char| c.is_lowercase())));
+    v.retain(|x| x.len() < 165);
+    (!v.is_empty()).then(|| v.swap_remove(r.below(v.len())))
+}
+
 /// Something true about the town, as somebody who lives there would mention it.
 pub fn abroad(s: &Society, a: Id, b: Id, r: &mut Rng) -> Option<String> {
     let me = s.p(a);
@@ -218,6 +260,7 @@ pub fn abroad(s: &Society, a: Id, b: Id, r: &mut Rng) -> Option<String> {
     let name = &s.land.history.places[ti].name;
     let mut v: Vec<String> = vec![];
     v.extend(dearest(s, ti, r));
+    v.extend(past(s, a, r));
     if let Some(q) = (!t.sites.is_empty()).then(|| &t.sites[r.below(t.sites.len())]) {
         if let Some(l) = s.land.towns[ti].lots.get(q.lot as usize) {
             let k = ARCHES[l.order.arch as usize].name;

@@ -20,6 +20,7 @@ use crate::rng::{hash, Rng};
 use crate::world::block::DIR;
 use crate::world::map::Map;
 use crate::world::props::p;
+use rustc_hash::FxHashMap;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
@@ -290,6 +291,41 @@ impl<'a> Planner<'a> {
         None
     }
 
+    /// The shortest way over open ground from a piece of street that is cut off to one that is not, if it is a short one.
+    fn step_across(&self, lost: &[usize], seen: &[bool]) -> Option<Vec<(f32, f32)>> {
+        const FAR: u16 = 36;
+        let n = self.t.n;
+        let mut from: FxHashMap<usize, (usize, u16)> = lost.iter().map(|i| (*i, (*i, 0))).collect();
+        let mut open: std::collections::VecDeque<usize> = lost.iter().copied().collect();
+        while let Some(i) = open.pop_front() {
+            let d = from[&i].1;
+            let (x, z) = (i as i32 % n, i as i32 / n);
+            for (dx, dz) in DIR {
+                let (a, b) = (x + dx, z + dz);
+                if a < 1 || b < 1 || a >= n - 1 || b >= n - 1 {
+                    continue;
+                }
+                let j = (b * n + a) as usize;
+                if from.contains_key(&j) {
+                    continue;
+                }
+                if seen[j] {
+                    let mut way = vec![j, i];
+                    while from[way.last().expect("two of them")].0 != *way.last().expect("two of them") {
+                        way.push(from[way.last().expect("two of them")].0);
+                    }
+                    return Some(way.into_iter().rev().map(|i| ((self.t.x0 + i as i32 % n) as f32 + 0.5, (self.t.z0 + i as i32 / n) as f32 + 0.5)).collect());
+                }
+                let free = matches!(self.t.tile.at(j), WILD | GREEN | WALK) && !self.t.wet.at(j) && self.t.hold.at(j) == 0 && (self.t.h2.at(j) - self.t.h2.at(i)).abs() <= 3;
+                if free && d < FAR {
+                    from.insert(j, (i, d + 1));
+                    open.push_back(j);
+                }
+            }
+        }
+        None
+    }
+
     /// Streets that something has been built across are joined up again, round it.
     pub(super) fn rejoin(&mut self) {
         for _ in 0..8 {
@@ -326,10 +362,18 @@ impl<'a> Planner<'a> {
             for v in &lost {
                 let at = |i: usize| (self.t.x0 + i as i32 % n, self.t.z0 + i as i32 / n);
                 let from: Vec<(i32, i32)> = v.iter().step_by((v.len() / 5).max(1)).map(|i| at(*i)).filter(|p| self.clear(p.0, p.1, false).is_some()).take(3).collect();
-                let way = from.iter().find_map(|p| self.way_to(*p, 140.0, true, &|x, z| self.i(x, z).is_some_and(|i| seen[i])));
+                // (it may only be a step from one end to the other, where a finer search sees nothing but corners)
+                let way = self.step_across(v, &seen).or_else(|| from.iter().find_map(|p| self.way_to(*p, 140.0, true, &|x, z| self.i(x, z).is_some_and(|i| seen[i]))));
                 if let Some(way) = way {
                     for w in super::streets::simplify(&way, 0.9).windows(2) {
-                        self.street_over(w[0], w[1], 1.6, 0.0, f32::INFINITY);
+                        if (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1) < 4.0 {
+                            // too short to be called a street, and still one has to get across
+                            let s = Street { a: [w[0].0, w[0].1], b: [w[1].0, w[1].1], half: 1.6, walk: 0.0, name: 0 };
+                            self.pave(&s);
+                            self.lanes.push(s);
+                        } else {
+                            self.street_over(w[0], w[1], 1.6, 0.0, f32::INFINITY);
+                        }
                     }
                     joined = true;
                     break;

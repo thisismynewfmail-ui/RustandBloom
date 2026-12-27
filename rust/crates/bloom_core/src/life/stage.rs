@@ -138,6 +138,8 @@ pub struct Shade {
     pub hurt: f32,
     pub blood: f32,
     pub bare: f32,
+    /// how they are dressed, as anybody can see (`attire`)
+    pub worn: super::attire::Worn,
     pub foe: Id,
     pub down: bool,
     pub lit: f32,
@@ -159,6 +161,10 @@ pub enum Msg {
     Look { at: Vec3, who: Id, pull: f32 },
     /// somebody has come to report something
     Word { from: Id, word: Box<super::law::Word> },
+    /// this place is shutting: finish up, or go
+    Out { lot: Place, now: bool },
+    /// somebody has let it be seen what they think of what one has on
+    Stung { from: Id, how: f32 },
 }
 
 /// A sound with a place, for ears.
@@ -187,7 +193,7 @@ pub struct Stage {
     pub shades: Vec<Shade>,
     pub grid: FxHashMap<(i32, i32), Vec<u16>>,
     pub time: f32,
-    muster_t: f32,
+    pub(super) muster_t: f32,
     paths: i32,
     sol: Solid,
     pub most: usize,
@@ -202,6 +208,9 @@ pub struct Stage {
     pub chests: FxHashMap<(i32, i32, i32), item::Bag>,
     /// a piece of ground being looked at, before anybody breaks it
     pub looking: Option<Box<super::groundwork::Look>>,
+    /// the player is on the road, and the world goes by
+    pub trip: Option<Box<super::bearings::Trip>>,
+    about_t: f32,
     /// what has been put up at each camp near here, and in which column it stands
     pub pitched: FxHashMap<u32, Vec<(u32, (i32, i32))>>,
     pub(super) camp_t: f32,
@@ -231,8 +240,15 @@ pub struct Stage {
     pub(super) din: Vec<Noise>,
     pub(super) stock_t: f32,
     doors_t: f32,
-    /// the street door of every lot that has been looked at
-    fronts: FxHashMap<(u16, u16), Option<(i32, i32, i32)>>,
+    /// the street doors of every lot that has been looked at (`hours`)
+    pub(super) fronts: FxHashMap<Place, Arc<Vec<(i32, i32, i32)>>>,
+    /// who has been told that a place is shutting, and when; and by whom, and how often
+    pub(super) ushered: FxHashMap<Id, f32>,
+    pub(super) asked: FxHashMap<(Id, Id), u8>,
+    /// who has a light on (`lamps`)
+    pub(super) lamps: super::lamps::Lamps,
+    /// what the player has on, and how it sits (`attire`)
+    pub yours: super::attire::Dress,
     pub(super) raid_t: f32,
     pub brain: crate::llm::brain::Brain,
     pub flood: super::water::Flood,
@@ -274,6 +290,11 @@ pub struct Stage {
     pub(super) lie: super::drive::Lie,
     /// stretches of road with something coming along them
     pub(super) sweeps: Vec<super::drive::Sweep>,
+    /// what hangs on the walls round the player for the time being, by the number it hangs there under
+    pub papers: FxHashMap<u32, super::papers::Up>,
+    pub(super) papers_t: f32,
+    /// and what somebody has torn down
+    pub taken: FxHashSet<u32>,
 }
 
 /// What a body's state does to its face.
@@ -355,6 +376,8 @@ impl Stage {
             things: vec![],
             chests: FxHashMap::default(),
             looking: None,
+            trip: None,
+            about_t: 0.0,
             pitched: Default::default(),
             camp_t: 0.0,
             behind: Default::default(),
@@ -374,6 +397,10 @@ impl Stage {
             stock_t: 0.0,
             doors_t: 1.0,
             fronts: FxHashMap::default(),
+            ushered: FxHashMap::default(),
+            asked: FxHashMap::default(),
+            lamps: Default::default(),
+            yours: Default::default(),
             raid_t: 30.0,
             brain: Default::default(),
             flood: Default::default(),
@@ -399,6 +426,9 @@ impl Stage {
             yard_t: 0.0,
             lie: Default::default(),
             sweeps: vec![],
+            papers: FxHashMap::default(),
+            papers_t: 0.0,
+            taken: FxHashSet::default(),
         }
     }
 
@@ -415,6 +445,10 @@ impl Stage {
             // nothing moves but what the gardener moves
             self.swing_ropes(dt);
             self.glance();
+            return;
+        }
+        if self.trip.is_some() {
+            self.travel_on();
             return;
         }
         let mut t = Stopwatch::new(std::mem::take(&mut self.laps));
@@ -459,12 +493,19 @@ impl Stage {
         self.wind_down();
         self.keep_you(dt);
         t.lap(6);
+        self.about_t -= dt;
+        if self.about_t <= 0.0 {
+            self.about_t = 1.0;
+            self.get_bearings();
+        }
         self.doors_t -= dt;
         if self.doors_t <= 0.0 {
             self.doors_t = 5.0;
             self.mind_doors();
             self.read_ledger();
         }
+        self.mind_lamps(dt);
+        self.mind_yours();
         t.lap(7);
         self.stir_witnesses();
         self.ponder(dt);
@@ -537,6 +578,7 @@ impl Stage {
                 hurt: q.body.plight(),
                 blood: q.body.bleeding(),
                 bare: q.wear.exposure(),
+                worn: a.dress.worn,
                 foe: if let React::Fight { foe, .. } = a.react { foe } else { 0 },
                 down: matches!(a.react, React::Down { .. }) || !q.alive(),
                 lit: a.lit,
@@ -560,6 +602,7 @@ impl Stage {
                 hurt: q.body.plight(),
                 blood: q.body.bleeding(),
                 bare: q.wear.exposure(),
+                worn: self.yours.worn,
                 foe: 0,
                 down: !q.body.conscious(),
                 lit: if self.hidden() { 0.0 } else { y.lit },
@@ -767,6 +810,9 @@ impl Stage {
             a.pos = p;
         }
         self.soc.live.insert(id);
+        if !kept {
+            self.dressed_for(id, there);
+        }
         self.script(&mut a, there);
         if kept {
             // exactly where they were left, unless somebody has filled that in
@@ -1034,6 +1080,9 @@ impl Stage {
                 let role = self.soc.p(a.id).role;
                 match spot {
                     Some(sp) => {
+                        if let Some(l) = e.lot.filter(|_| !there) {
+                            s.extend(self.open_up(a, l));
+                        }
                         let serve = matches!(sp.what, SpotKind::Bench(b) if matches!(b, ST_COUNTER | ST_REGISTER | ST_ESPRESSO | ST_TAP | ST_STALL | ST_GUARD | ST_DESK));
                         // the keeper stands behind, the customer in front
                         let f = front(&sp);
@@ -1050,6 +1099,9 @@ impl Stage {
                         s.push_back(Step::Stay(Stay::Bench));
                     }
                     None => {
+                        if let Some(l) = e.lot.filter(|_| !there) {
+                            s.extend(self.open_up(a, l));
+                        }
                         s.push_back(Step::Go { to, ok: 2.0, pace: brisk });
                         s.push_back(Step::Stay(match role {
                             Role::Farmer | Role::Miner | Role::Woodcutter | Role::Mason | Role::Gardener | Role::Fisher | Role::Herder | Role::Gravedigger => Stay::Field,
@@ -1098,6 +1150,23 @@ impl Stage {
             }
             Goal::Captive => {
                 s.push_back(Step::Stay(Stay::Still));
+            }
+            Goal::Revel => {
+                let f = self.soc.feast(self.soc.p(a.id).town);
+                s.push_back(Step::Go { to, ok: 1.8, pace: Pace::Walk });
+                let mood = f.map(|f| f.mood);
+                let k = a.rng.f32();
+                s.push_back(match mood {
+                    Some(super::nights::Mood_::Remember) => Step::Hold { right: CANDLE, left: 0 },
+                    Some(super::nights::Mood_::Table) if k < 0.7 => Step::Hold { right: goods(self.fare(a.id, if k < 0.4 { Goal::Eat } else { Goal::Drinkup }, None)), left: 0 },
+                    _ => Step::Hold { right: 0, left: 0 },
+                });
+                s.push_back(Step::Mingle { turns: 5 });
+                s.push_back(Step::Stay(match mood { Some(super::nights::Mood_::Remember) => Stay::Still, Some(super::nights::Mood_::Dance) if k < 0.6 => Stay::Dance, _ => if k < 0.8 { Stay::Mill } else { Stay::Watch } }));
+            }
+            Goal::Busk => {
+                s.push_back(Step::Go { to, ok: 1.2, pace: Pace::Walk });
+                s.push_back(Step::Stay(Stay::Busk));
             }
             Goal::Eat | Goal::Drink | Goal::Drinkup => {
                 let out = e.lot != home;
@@ -1238,6 +1307,13 @@ impl Stage {
             Goal::Hide => {
                 s.push_back(Step::Go { to, ok: 1.8, pace: Pace::Run });
                 s.push_back(Step::Stay(Stay::Hide));
+            }
+        }
+        // a full house has a line outside it
+        if let Some(l) = e.lot.filter(|l| !there && matches!(e.goal, Goal::Drinkup | Goal::Fun) && matches!(self.soc.arch(*l), CLUB | CASINO | MUSIC_HALL | THEATRE | TAVERN | INN | NOODLES)) {
+            if self.soc.room_for_more(l) <= 0 && self.front_door(l).is_some() {
+                s.push_front(Step::Line { lot: l });
+                s.push_front(Step::Go { to: Vec3::from(self.soc.entry(l)), ok: 3.4, pace: Pace::Walk });
             }
         }
         if there {
@@ -1404,6 +1480,8 @@ impl Stage {
             }
             want = self.follow_plan(a, dt);
         }
+        self.mind_dress(a);
+        want = self.carry_oneself(a, want);
         if a.dizzy > 0.5 && want.length_squared() > 0.01 {
             // the street will not stay where it is
             let w = (self.time * 1.9 + a.id as f32).sin() * (a.dizzy / 6.0).min(1.0) * 0.9;
@@ -1482,7 +1560,7 @@ impl Stage {
         a.t += dt;
         let now = self.soc.clock.t;
         let over = self.soc.errands[a.id as usize].as_ref().is_none_or(|e| now >= e.until && (a.arrived || now >= e.until + 90.0)) || self.pressing(a);
-        if over && !matches!(a.plan.front(), Some(Step::Do { .. } | Step::Talk { .. } | Step::Order { .. } | Step::Show { .. } | Step::Tell | Step::Call | Step::Toll | Step::Rescue { .. })) || a.plan.is_empty() {
+        if over && !matches!(a.plan.front(), Some(Step::Do { .. } | Step::Talk { .. } | Step::Order { .. } | Step::Show { .. } | Step::Tell | Step::Call | Step::Toll | Step::Rescue { .. })) && !a.plan.front().is_some_and(|s| s.firm()) || a.plan.is_empty() {
             self.turn_page(a);
             return Vec3::ZERO;
         }
@@ -1630,6 +1708,94 @@ impl Stage {
                 self.arrive(a);
                 want = self.stay(a, *k, dt);
             }
+            Step::Usher { lot } => {
+                let (v, over) = self.usher(a, *lot, dt);
+                (want, done) = (v, over);
+                if done {
+                    a.act = Act::None;
+                }
+            }
+            Step::Lamps { lot, on } => {
+                let (v, over) = self.go_round(a, *lot, *on, dt);
+                (want, done) = (v, over);
+            }
+            Step::Sign { lot, open } => {
+                if a.t - dt <= 0.0 {
+                    let at = self.board_of(*lot).map(|q| Vec3::from(q.pos) + Vec3::Y * 0.2);
+                    (a.act, a.tgt) = (if at.is_some() { Act::Open } else { Act::None }, at);
+                }
+                if let Some(at) = a.tgt {
+                    self.turn(a, yaw_of(at - a.pos), dt);
+                }
+                if a.t > 0.9 {
+                    if let Some(at) = self.turn_board(*lot, *open) {
+                        self.events.push(Event::Sound { name: "tick", at, loud: 0.4 });
+                    }
+                    (a.act, a.tgt, done) = (Act::None, None, true);
+                }
+            }
+            Step::Key { lot, shut } => {
+                let at = self.front_door(*lot).map(|c| Vec3::new(c.0 as f32 + 0.5, c.1 as f32 + 1.0, c.2 as f32 + 0.5));
+                if let Some(at) = at {
+                    self.turn(a, yaw_of(at - a.pos), dt);
+                    (a.act, a.tgt) = (Act::Open, Some(at));
+                }
+                // (not before it has fallen to behind them)
+                let ajar = *shut && a.t < 4.0 && !a.doors.is_empty();
+                if a.t > 0.9 && !ajar || at.is_none() {
+                    if self.bolt(*lot, *shut) {
+                        if let Some(at) = at {
+                            self.events.push(Event::Sound { name: "click", at, loud: 0.55 });
+                        }
+                    }
+                    if !*shut {
+                        self.soc.ajar.remove(lot);
+                        let now = self.soc.clock.t;
+                        if let Some(f) = self.soc.lots.get_mut(lot) {
+                            f.tended = now;
+                        }
+                    }
+                    (a.act, a.tgt, done) = (Act::None, None, true);
+                }
+            }
+            Step::Try { cell, lot } => done = self.try_door(a, *cell, *lot, dt),
+            Step::Line { lot } => {
+                let (v, over) = self.stand_in_line(a, *lot, dt);
+                want = v;
+                if a.plan.is_empty() {
+                    return want;
+                }
+                done = over;
+                if done {
+                    a.act = Act::None;
+                }
+            }
+            Step::Along { who, lot } => {
+                let (v, over) = self.bring_home(a, *who, *lot, dt);
+                (want, done) = (v, over);
+                if done {
+                    (a.act, a.tgt) = (Act::None, None);
+                }
+            }
+            Step::Sick => done = self.be_sick(a, dt),
+            Step::Dress { garb } => done = self.change_into(a, *garb),
+            Step::Borrow { from } => done = self.beg_coat(a, *from, dt),
+            Step::Lend { to } => {
+                let s = self.shade(*to).copied().filter(|s| (s.pos - a.pos).length() < 3.0);
+                if let Some(s) = s {
+                    self.turn(a, yaw_of(s.pos - a.pos), dt);
+                    if a.t - dt <= 0.0 {
+                        self.utter(a, *to, &Topic::TakeMyCoat);
+                        (a.act, a.tgt) = (Act::Serve, Some(s.pos + Vec3::Y * 1.2));
+                    }
+                }
+                if a.t > 1.5 || s.is_none() {
+                    if s.is_some() && self.lend_coat(a.id, *to) {
+                        a.look_key = self.soc.p(a.id).look_key();
+                    }
+                    (a.act, a.tgt, done) = (Act::None, None, true);
+                }
+            }
             Step::Board(id) => done = self.board(a, *id),
             Step::Drive(_) => {
                 // (one does that sitting in it)
@@ -1671,7 +1837,13 @@ impl Stage {
                     let hot = self.soc.p(a.id).has_tag("hot-tempered") || self.soc.p(a.id).mood.anger + a.heat.anger > 0.5;
                     (a.act, a.tgt) = (if hot { Act::KickDirt } else { *a.rng.pick(&[Act::ScratchHead, Act::Sigh, Act::Shrug]) }, None);
                     a.feel(if hot { "anger" } else { "sadness" }, 0.12);
-                    self.utter_at(a, 0, &Topic::Nobody, 0.4);
+                    // (one reads the board, if there is one, and is wiser)
+                    let l = self.soc.errands[a.id as usize].as_ref().and_then(|e| e.lot).filter(|l| keeps_hours(self.soc.drawn(*l)));
+                    let t = match l.and_then(|l| self.soc.lots.get(&l)) { Some(f) if f.open != (0.0, 24.0) => Topic::TooLate(super::hours::board(f)), _ => Topic::Nobody };
+                    if let Some(l) = l {
+                        self.soc.read_board(a.id, l);
+                    }
+                    self.utter_at(a, 0, &t, 0.4);
                 }
                 if a.t > 3.6 {
                     a.act = Act::None;
@@ -1874,7 +2046,8 @@ impl Stage {
             }
         }
         // the last one out locks up
-        let shop = self.soc.errands[a.id as usize].as_ref().filter(|e| e.goal == Goal::Work).and_then(|e| e.lot);
+        let was = self.soc.errands[a.id as usize].as_ref().filter(|_| a.arrived).map(|e| (e.goal, e.lot));
+        let shop = was.filter(|w| w.0 == Goal::Work).and_then(|w| w.1);
         self.soc.finish_after(a.id, a.lived);
         self.soc.p_mut(a.id).at = a.pos.into();
         if !self.soc.p(a.id).alive() {
@@ -1883,64 +2056,16 @@ impl Stage {
         self.soc.next(a.id);
         a.lived = 0.0;
         self.script(a, false);
+        self.change_between(a);
         if self.soc.p(a.id).word.is_none() {
             self.tempted(a);
         }
         if let Some(l) = shop {
-            self.lock_up(a, l);
+            self.close_up(a, l);
+        } else if let Some((Goal::Drinkup | Goal::Fun | Goal::Revel, l)) = was {
+            self.homeward(a, l);
         }
         a.look_key = self.soc.p(a.id).look_key();
-    }
-
-    fn lock_up(&mut self, a: &mut Live, l: (u16, u16)) {
-        let hour = self.soc.clock.hour();
-        let Some(f) = self.soc.lots.get(&l) else { return };
-        if f.is_open(hour) || f.staff.iter().any(|w| *w != a.id && self.soc.errands[*w as usize].as_ref().is_some_and(|e| e.lot == Some(l) && e.goal == Goal::Work)) {
-            return;
-        }
-        let e = self.soc.entry(l);
-        if let Some(c) = self.door_near(Vec3::from(e), 3) {
-            a.plan.push_front(Step::Lock { cell: c, shut: true });
-            a.plan.push_front(Step::Do { act: Act::Open, secs: 0.9, at: Some(Vec3::new(c.0 as f32 + 0.5, c.1 as f32 + 1.0, c.2 as f32 + 0.5)) });
-            a.plan.push_front(Step::Go { to: Vec3::from(e), ok: 1.2, pace: Pace::Walk });
-        }
-    }
-    /// The hour comes when shops are shut and houses bolted, whether or not anyone is
-    /// there to see the key turned.
-    fn mind_doors(&mut self) {
-        let c = self.you.pos;
-        let hour = self.soc.clock.hour();
-        let night = !(6.0..22.0).contains(&hour);
-        let Some(t) = self.soc.land.town_at(c.x as i32, c.z as i32).cloned() else { return };
-        for (li, l) in t.lots.iter().enumerate() {
-            let e = Vec3::new(l.entry[0] as f32 + 0.5, l.entry[1] as f32, l.entry[2] as f32 + 0.5);
-            let key = (t.place, li as u16);
-            let a = l.order.arch;
-            if (e.x - c.x).hypot(e.z - c.z) > 80.0 || super::sense::public(a) || !self.soc.land.stands(key) || !self.store.loaded(l.entry[0], l.entry[2]) {
-                continue;
-            }
-            let up = |i: Id| self.soc.errands[i as usize].as_ref().is_some_and(|e| e.goal != Goal::Sleep && e.arrive <= self.soc.clock.t);
-            let bolt = if ARCHES[a as usize].cat == Cat::Home {
-                // an empty house, or one where everybody is abed
-                !self.soc.present(key).any(up) && (night || self.soc.present(key).next().is_none())
-            } else {
-                self.soc.lots.get(&key).is_some_and(|f| !f.is_open(hour)) && !self.soc.present(key).any(|i| self.soc.errands[i as usize].as_ref().is_some_and(|e| e.goal == Goal::Work && e.arrive <= self.soc.clock.t))
-            };
-            let door = *self.fronts.entry(key).or_insert(None);
-            let Some(d) = door.or_else(|| self.door_near(e, 3)) else { continue };
-            self.fronts.insert(key, Some(d));
-            // nobody has a door locked in their face
-            if bolt && self.near(Vec3::new(d.0 as f32 + 0.5, d.1 as f32, d.2 as f32 + 0.5), 2.4).next().is_some() {
-                continue;
-            }
-            let Some(s) = self.store.get(d.0, d.1, d.2) else { continue };
-            if (meta(s) & 16 != 0) != bolt {
-                if bolt && meta(s) & 4 != 0 {
-                    self.swing(d, false);
-                }
-                space::latch(&self.store, d.0, d.1, d.2, bolt);
-            }
-        }
     }
 
     fn door_near(&self, at: Vec3, r: i32) -> Option<(i32, i32, i32)> {

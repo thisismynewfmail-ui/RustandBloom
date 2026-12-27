@@ -17,6 +17,7 @@ use bloom_core::life::ropes::End;
 use bloom_core::life::sense;
 use bloom_core::life::space;
 use bloom_core::life::stage::CHORES;
+use bloom_core::life::attire::Garb;
 use bloom_core::world::block;
 use bloom_core::world::chunk::Reader;
 use glam::Vec3;
@@ -54,6 +55,17 @@ fn step_text(s: &Step, st: &bloom_core::life::stage::Stage) -> String {
         Step::Vain { .. } => "tries a door that will not open".into(),
         Step::Fetch { item: i, .. } => format!("see whether the {} is still there", item::def(*i).name),
         Step::Rescue { who: w } => format!("get {} out of there", who(w)),
+        Step::Usher { .. } => "see everybody out".into(),
+        Step::Lamps { on, .. } => if *on { "light the lamps".into() } else { "put out the lamps".into() },
+        Step::Sign { open, .. } => format!("turn the board to {}", if *open { "open" } else { "shut" }),
+        Step::Key { shut, .. } => if *shut { "lock up".into() } else { "unlock".into() },
+        Step::Try { .. } => "try the handle".into(),
+        Step::Line { .. } => "wait in line at the door".into(),
+        Step::Along { who: w, .. } => format!("see {} home", who(w)),
+        Step::Sick => "be sick".into(),
+        Step::Dress { garb } => format!("change into {}", match garb { Garb::Night => "what one sleeps in", Garb::Bath => "a towel", Garb::Best => "their best", Garb::Mourning => "black", Garb::Work | Garb::Uniform => "their work clothes", _ => "something decent" }),
+        Step::Borrow { from } => format!("ask {} for a coat", who(from)),
+        Step::Lend { to } => format!("lend {} a coat", who(to)),
         Step::Board(_) => "get on".into(),
         Step::Drive(_) => "drive there".into(),
         Step::Show { act, secs, .. } => format!("let it out: {} for {secs:.0} s", act.name().replace('_', " ")),
@@ -517,6 +529,24 @@ impl BloomWorld {
                 vdict! { "id" => r.id as i64, "pts" => &pts, "tails" => &tails, "chain" => r.chain, "len" => r.len, "strain" => r.strain, "who" => who }.to_variant()
             })
             .collect()
+    }
+    /// What is at a spot, by its name.
+    #[func]
+    fn block_at(&self, at: Vector3) -> GString {
+        let Some(t) = &self.terrain else { return GString::new() };
+        let store = t.bind().store.clone();
+        store.get(at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32).map_or(GString::new(), |s| GString::from(block::BLOCKS[(block::id(s) as usize).min(block::BLOCKS.len() - 1)].name))
+    }
+    /// For testing: three blocks one on another in the air, that nobody else would have put there.
+    #[func]
+    fn show_marks(&self, at: Vector3) {
+        self.stage(|st| {
+            for (k, b) in [block::RED_BRICK, block::OAK_LOG, block::GLASS].into_iter().enumerate() {
+                let c = (at.x.floor() as i32, at.y.floor() as i32 + k as i32, at.z.floor() as i32);
+                space::put(&st.store, c.0, c.1, c.2, b);
+                st.changed(c);
+            }
+        });
     }
 
     // ------------------------------------------------------------- under the skin

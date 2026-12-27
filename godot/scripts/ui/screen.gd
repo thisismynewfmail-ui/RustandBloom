@@ -8,6 +8,7 @@ var game: Node
 var world: BloomWorld
 var age := 0.0
 var mouse := Vector2.ZERO
+var pointer := Vector2.INF  # where the mouse is said to be, when nobody holds one (`drill.gd`)
 var over := ""
 var held := {}  # box, i, n, item: what the cursor carries
 var frees := true  # does it want the mouse
@@ -78,7 +79,7 @@ func _draw() -> void:
 	_slant = Transform2D.IDENTITY
 	_tip = ""
 	_card = null
-	mouse = get_local_mouse_position()
+	mouse = get_local_mouse_position() if pointer == Vector2.INF else pointer
 	paint()
 	for k in _fields.keys():
 		if not _used.has(k):

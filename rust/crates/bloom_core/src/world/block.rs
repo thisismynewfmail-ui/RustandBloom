@@ -732,6 +732,32 @@ pub fn fast() -> &'static [Fast; 1024] {
     })
 }
 
+/// A lamp that has been put out keeps its place and its shape: this bit of its detail is set, which no shape uses.
+pub const OUT: u16 = 32;
+
+/// Is this a light that somebody can put out? (Fires, crystals and advertisements are not.)
+pub fn lamp(i: Id) -> bool {
+    matches!(i, LAMP | LAMP_WARM | LAMP_TUBE | LAMP_STREET | TORCH | LANTERN | PAPER_LANTERN | CANDLE | NEON_PINK..=NEON_FRAME | GLYPH_PINK..=GLYPH_PAPER | AD_CROSS | NEON_BAR_AMBER..=NEON_BAR_WHITE)
+}
+/// A lamp, and it is out.
+#[inline]
+pub fn unlit(s: State) -> bool {
+    meta(s) & OUT != 0 && lamp(id(s))
+}
+/// The same lamp, burning or not.
+pub fn lit(s: State, on: bool) -> State {
+    if !lamp(id(s)) { s } else if on { st(id(s), meta(s) & !OUT) } else { st(id(s), meta(s) | OUT) }
+}
+/// The facts of a state as it is just now: a lamp that is out shines on nobody, and looks it.
+#[inline]
+pub fn facts(s: State) -> &'static Fast {
+    if meta(s) & OUT != 0 && lamp(id(s)) { &dull()[id(s) as usize] } else { &fast()[id(s) as usize] }
+}
+fn dull() -> &'static [Fast] {
+    static F: OnceLock<Vec<Fast>> = OnceLock::new();
+    F.get_or_init(|| fast().iter().map(|q| Fast { kind: q.kind, flags: q.flags & !f::GLOW, layers: q.layers.map(tex::out), light: 0 }).collect())
+}
+
 /// Fills its cell completely and hides what is behind it.
 #[inline]
 pub fn full_opaque(s: State) -> bool {
@@ -748,6 +774,28 @@ pub fn dims(s: State) -> u16 {
         Kind::Leaves => 1,
         Kind::Liquid => 1,
         _ if full_opaque(s) => 15,
+        _ => 0,
+    }
+}
+
+/// Which sides of its cell a cut block closes, so that no light gets past it there: bit 0 to 3 north,
+/// east, south, west, 4 above, 5 below. A roof is mostly stairs, and a wall between two rooms may be a
+/// board.
+#[inline]
+pub fn closes(s: State) -> u8 {
+    let q = &fast()[id(s) as usize];
+    if q.kind != Kind::Mat || q.flags & f::OPAQUE == 0 || q.flags & f::CUT != 0 {
+        return 0;
+    }
+    match meta(s) & 31 {
+        shape::CUBE => 63,
+        shape::SLAB | shape::CARPET => 32,
+        shape::SLAB_TOP | shape::CEIL => 16,
+        v @ 3..=6 => 32 | 1 << (v - shape::STAIR),
+        v @ 7..=10 => 16 | 1 << (v - shape::STAIR_TOP),
+        v @ 11..=14 => 1 << (v - shape::PANEL),
+        v @ 22..=25 => 1 << (v - shape::PLATE),
+        v @ 28..=31 => { let k = v - shape::PLATE_L; 1 << k | 1 << ((k + 1) % 4) }
         _ => 0,
     }
 }
@@ -1005,6 +1053,22 @@ mod tests {
         for (i, b) in BLOCKS.iter().enumerate() {
             assert_eq!(by_name(b.name), Some(i as u16), "duplicate name {}", b.name);
         }
+    }
+    #[test]
+    fn a_lamp_that_is_out() {
+        for i in (0..COUNT as u16).filter(|i| lamp(*i)) {
+            for m in [0, 1, shape::CEIL, shape::PLATE] {
+                let (on, off) = (st(i, m), lit(st(i, m), false));
+                assert!(unlit(off) && !unlit(on) && lit(off, true) == on && id(off) == i, "{}", BLOCKS[i as usize].name);
+                assert!(facts(on).light != 0 && facts(off).light == 0 && facts(off).flags & f::GLOW == 0);
+                assert!((passable(on), full_opaque(on), stand_height(on)) == (passable(off), full_opaque(off), stand_height(off)), "putting it out moves nothing");
+                let (mut a, mut b) = (vec![], vec![]);
+                boxes(on, 0, &mut a);
+                boxes(off, 0, &mut b);
+                assert_eq!(a, b);
+            }
+        }
+        assert!(!unlit(st(ST_FORGE, 33)) && lit(st(FIRE, 0), false) == st(FIRE, 0), "what is no lamp has no switch");
     }
     #[test]
     fn stairs_turn_corners() {

@@ -16,12 +16,16 @@ pub const F_LEAF: u8 = 4;
 pub const F_WATER: u8 = 8;
 /// Vertex moves in the wind.
 pub const F_SWAY: u8 = 16;
-/// Built or furnished: snow does not settle indoors but may on roofs.
+/// Built or furnished: snow does not settle indoors but may on roofs. (On a picture of snow it says the opposite
+/// of hard: a layer that fell there, whose edges are round.)
 pub const F_MODEL: u8 = 32;
 /// Part of a tree's crown: stirs rather than sways.
 pub const F_CROWN: u8 = 64;
 /// Every block shows a different part of its picture (`tex::shuffles`).
 pub const F_SHUFFLE: u8 = 128;
+/// Beside what `tex::marks` says of the picture: nothing stands between this and the sky, so that
+/// rain and snow reach it.
+pub const M_OPEN: u8 = 128;
 
 #[derive(Default, Clone)]
 pub struct Mesh {
@@ -32,21 +36,23 @@ pub struct Mesh {
     pub light: Vec<[u8; 4]>,
     /// layer low, layer high, flags, occlusion
     pub info: Vec<[u8; 4]>,
+    /// dye, and `tex::marks` with `M_OPEN`
     pub tint: Vec<[u8; 4]>,
     pub idx: Vec<u32>,
 }
 
 impl Mesh {
     #[allow(clippy::too_many_arguments)]
-    fn quad(&mut self, p: [Vec3; 4], n: Vec3, uv: [[f32; 2]; 4], layer: u16, flags: [u8; 4], l: [[f32; 4]; 4], ao: [f32; 4], tint: [u8; 3]) {
+    fn quad(&mut self, p: [Vec3; 4], n: Vec3, uv: [[f32; 2]; 4], layer: u16, flags: [u8; 4], l: [[f32; 4]; 4], ao: [f32; 4], tint: [u8; 3], open: bool) {
         let b = self.pos.len() as u32;
+        let marks = super::tex::marks(layer) | if open { M_OPEN } else { 0 };
         for i in 0..4 {
             self.pos.push(p[i].into());
             self.nrm.push(n.into());
             self.uv.push(uv[i]);
             self.light.push(l[i].map(|v| (v * 17.0).clamp(0.0, 255.0) as u8));
             self.info.push([layer as u8, (layer >> 8) as u8, flags[i], (ao[i] * 255.0) as u8]);
-            self.tint.push([tint[0], tint[1], tint[2], 255]);
+            self.tint.push([tint[0], tint[1], tint[2], marks]);
         }
         // split along the darker diagonal so occlusion does not streak
         if ao[0] + ao[2] >= ao[1] + ao[3] {
@@ -81,6 +87,22 @@ fn px(x: i32, y: i32, z: i32) -> usize {
 pub struct Pad {
     s: Vec<State>,
     l: Vec<u16>,
+    /// how deep new snow lies here, in eighths of a block, for what is not a whole block: column by
+    /// column, nought if it does not
+    deep: Vec<f32>,
+}
+
+/// How deep snow lies at one spot, in eighths, where `white` has come down: it drifts.
+fn drifted(x: i32, z: i32, white: u8) -> f32 {
+    white as f32 * 0.5 + perlin2(9, x as f32 * 0.09, z as f32 * 0.09) + hash01(9, &[x as i64, z as i64]) * 0.8 - 0.4
+}
+/// People tread it away where they walk.
+fn trodden(q: &Fast) -> bool {
+    q.kind != Kind::Leaves && q.flags & (f::NATURAL | f::ROOF) == 0
+}
+/// Does new snow stay where this much light falls?
+fn cold(l: u16) -> bool {
+    l >> 12 == 15 && (l & 15).max(l >> 4 & 15).max(l >> 8 & 15) <= 9
 }
 
 impl Pad {
@@ -101,7 +123,7 @@ impl Pad {
             }
         }
         let n = (P * P * P) as usize;
-        let mut p = Pad { s: vec![AIR; n], l: vec![0xF000; n] };
+        let mut p = Pad { s: vec![AIR; n], l: vec![0xF000; n], deep: vec![] };
         let y0 = sy * 32;
         let ft = fast();
         for z in -1..33 {
@@ -116,11 +138,14 @@ impl Pad {
                 }
                 if c.white > 0 {
                     // what has fallen since: on whatever lies open to the sky and is not kept warm
-                    let drift = perlin2(9, (c.cx * 32 + lx) as f32 * 0.09, (c.cz * 32 + lz) as f32 * 0.09) + hash01(9, &[(c.cx * 32 + lx) as i64, (c.cz * 32 + lz) as i64]) * 0.8 - 0.4;
+                    let deep = drifted(c.cx * 32 + lx, c.cz * 32 + lz, c.white);
+                    if p.deep.is_empty() {
+                        p.deep = vec![0.0; (P * P) as usize];
+                    }
+                    p.deep[((z + 1) * P + x + 1) as usize] = deep.max(0.01);
                     for y in 0..33 {
                         let i = px(x, y, z);
-                        let l = p.l[i];
-                        if l >> 12 != 15 || (l & 15).max(l >> 4 & 15).max(l >> 8 & 15) > 9 || !(p.s[i] == AIR || id(p.s[i]) == SNOW_LAYER) {
+                        if !(p.s[i] == AIR || id(p.s[i]) == SNOW_LAYER) || !cold(p.l[i]) {
                             continue;
                         }
                         let b = p.s[px(x, y - 1, z)];
@@ -128,9 +153,7 @@ impl Pad {
                         if !(full_opaque(b) || q.kind == Kind::Leaves) || q.flags & f::GLOW != 0 {
                             continue;
                         }
-                        // people tread it away where they walk
-                        let trodden = q.kind != Kind::Leaves && q.flags & (f::NATURAL | f::ROOF) == 0;
-                        let deep = c.white as f32 * 0.5 + drift - if trodden { 1.0 } else { 0.0 };
+                        let deep = deep - if trodden(q) { 1.0 } else { 0.0 };
                         if deep > 0.5 {
                             let have = if p.s[i] == AIR { 0 } else { meta(p.s[i]) & 7 };
                             p.s[i] = st(SNOW_LAYER, ((deep - 0.5) as u16).min(4).max(have));
@@ -144,6 +167,15 @@ impl Pad {
     #[inline]
     fn st(&self, x: i32, y: i32, z: i32) -> State {
         self.s[px(x, y, z)]
+    }
+    /// Is there nothing between this cell and the sky?
+    #[inline]
+    fn open(&self, x: i32, y: i32, z: i32) -> bool {
+        self.l[px(x, y, z)] >> 12 == 15 && self.l[px(x, (y + 1).min(32), z)] >> 12 == 15
+    }
+    /// Eighths of a block of new snow in this column.
+    fn snow(&self, x: i32, z: i32) -> f32 {
+        if self.deep.is_empty() { 0.0 } else { self.deep[((z + 1) * P + x + 1) as usize] }
     }
 }
 
@@ -171,11 +203,29 @@ const FACES: [Face; 6] = [
 struct Key {
     layer: u16,
     flags: u8,
+    open: bool,
     l: [u16; 4],
     ao: [u8; 4],
 }
 
 const AO: [f32; 4] = [0.42, 0.62, 0.81, 1.0];
+
+/// The side of a cell (as `closes` counts them) that lies this way.
+fn side(d: (i32, i32, i32)) -> u8 {
+    match d {
+        (0, 0, -1) => 0,
+        (1, 0, 0) => 1,
+        (0, 0, 1) => 2,
+        (-1, 0, 0) => 3,
+        (0, 1, 0) => 4,
+        _ => 5,
+    }
+}
+/// Is there a board between a cell and its neighbour this way?
+#[inline]
+fn boarded(a: State, b: State, way: (i32, i32, i32)) -> bool {
+    (a != AIR && closes(a) >> side(way) & 1 != 0) || (b != AIR && closes(b) >> side((-way.0, -way.1, -way.2)) & 1 != 0)
+}
 
 /// Light and occlusion at the four corners of a cube face.
 fn corners(p: &Pad, x: i32, y: i32, z: i32, f: &Face) -> ([u16; 4], [u8; 4]) {
@@ -188,6 +238,9 @@ fn corners(p: &Pad, x: i32, y: i32, z: i32, f: &Face) -> ([u16; 4], [u8; 4]) {
         let (i0, i1, i2, i3) = (c(0, 0), c(a, 0), c(0, b), c(a, b));
         let (s1, s2, s3) = (full_opaque(p.s[i1]), full_opaque(p.s[i2]), full_opaque(p.s[i3]));
         ao[i] = if s1 && s2 { 0 } else { 3 - (s1 as u8 + s2 as u8 + s3 as u8) };
+        let (wa, wb) = ((f.r.0 * a, f.r.1 * a, f.r.2 * a), (f.u.0 * b, f.u.1 * b, f.u.2 * b));
+        let (s1, s2) = (s1 || boarded(p.s[i0], p.s[i1], wa), s2 || boarded(p.s[i0], p.s[i2], wb));
+        let s3 = s3 || (s1 || boarded(p.s[i1], p.s[i3], wb)) && (s2 || boarded(p.s[i2], p.s[i3], wa));
         let mut sum = [0u32; 4];
         let mut n = 0;
         for (j, blocked) in [(i0, false), (i1, s1), (i2, s2), (i3, s3 || (s1 && s2))] {
@@ -233,19 +286,23 @@ impl Cell {
         let mut c = [[0.0f32; 4]; 8];
         for (i, o) in c.iter_mut().enumerate() {
             let (dx, dy, dz) = ((i & 1) as i32 * 2 - 1, (i >> 1 & 1) as i32 * 2 - 1, (i >> 2 & 1) as i32 * 2 - 1);
-            let mut n = 1.0;
+            let mut n = [1.0f32; 4];
             *o = own;
             for (a, b, d) in [(dx, 0, 0), (0, dy, 0), (0, 0, dz), (dx, dy, 0), (0, dy, dz), (dx, 0, dz), (dx, dy, dz)] {
                 let j = px(x + a, y + b, z + d);
                 if !full_opaque(p.s[j]) {
                     let v = unpack(p.l[j]);
                     for k in 0..4 {
-                        o[k] += v[k];
+                        // (light loses a level a step: one that differs by more is behind something,
+                        // and a roof is not to be darkened by the attic under it)
+                        if (v[k] - own[k]).abs() <= 3.0 {
+                            o[k] += v[k];
+                            n[k] += 1.0;
+                        }
                     }
-                    n += 1.0;
                 }
             }
-            for v in o.iter_mut() {
+            for (v, n) in o.iter_mut().zip(n) {
                 *v /= n;
             }
         }
@@ -274,6 +331,10 @@ fn piece(m: &mut Mesh, p: &Pad, c: &Cell, at: (i32, i32, i32), b: &[f32; 6], lay
     let o = Vec3::new(at.0 as f32, at.1 as f32, at.2 as f32);
     let (lo, hi) = (Vec3::new(b[0], b[1], b[2]), Vec3::new(b[3], b[4], b[5]));
     let (mid, half) = ((lo + hi) * 0.5, (hi - lo) * 0.5);
+    let open = p.open(at.0, at.1, at.2);
+    // fallen snow has no hard edges: its steps are not grounded like the steps of a stair
+    let soft = super::tex::marks(layers[0]) & super::tex::SNOWY != 0;
+    let fl = if soft { fl | F_MODEL } else { fl };
     for (fi, f) in FACES.iter().enumerate() {
         let (n, r, u) = (v3(f.n), v3(f.r), v3(f.u));
         let flush = match fi {
@@ -301,8 +362,46 @@ fn piece(m: &mut Mesh, p: &Pad, c: &Cell, at: (i32, i32, i32), b: &[f32; 6], lay
             c.at(s.x, s.y, s.z)
         });
         // inner corners of stairs and slabs still want grounding
-        let ao = v.map(|q| if fi == 4 && q.y < 0.6 && !flush { 0.90 } else if fi != 4 && q.y < 0.02 && full_opaque(p.st(at.0 + f.n.0, at.1 - 1, at.2 + f.n.2)) { 0.78 } else { 1.0 });
-        m.quad(v.map(|q| q + o), n, uv, layers[f.t], [fl; 4], l, ao, tint);
+        let ao = v.map(|q| if soft { 1.0 } else if fi == 4 && q.y < 0.6 && !flush { 0.90 } else if fi != 4 && q.y < 0.02 && full_opaque(p.st(at.0 + f.n.0, at.1 - 1, at.2 + f.n.2)) { 0.78 } else { 1.0 });
+        m.quad(v.map(|q| q + o), n, uv, layers[f.t], [fl; 4], l, ao, tint, open);
+    }
+}
+
+/// New snow on what is not a whole block: on the treads of a stair and a roof, along a rail, on a post.
+/// `deep` in eighths. It lies a texel proud of whatever it lies on.
+fn cap(m: &mut Mesh, p: &Pad, c: &Cell, at: (i32, i32, i32), bx: &[[f32; 6]], deep: f32, near: impl Fn(usize) -> State) {
+    let high = ((deep * 2.2).floor() / 32.0).clamp(0.0, 0.34);
+    if high < 0.02 {
+        return;
+    }
+    let white = [super::tex::id("snow"); 3];
+    // where nothing stands beside it, it hangs over a little
+    let lip = |i: usize| if near(i) == AIR { 1.0 / 32.0 } else { 0.0 };
+    let lips = [lip(0), lip(1), lip(2), lip(3)];
+    for (k, b) in bx.iter().enumerate() {
+        // what stands on this piece covers part of it
+        let over = bx.iter().enumerate().find(|(j, o)| *j != k && (o[1] - b[4]).abs() < 0.01 && o[0] < b[3] - 0.01 && o[3] > b[0] + 0.01 && o[2] < b[5] - 0.01 && o[5] > b[2] + 0.01).map(|v| v.1);
+        let mut bare = vec![];
+        match over {
+            None => bare.push([b[0], b[2], b[3], b[5]]),
+            Some(o) => {
+                // the strips left and right of it, and before and behind
+                if o[0] > b[0] + 0.01 { bare.push([b[0], b[2], o[0], b[5]]) }
+                if o[3] < b[3] - 0.01 { bare.push([o[3], b[2], b[3], b[5]]) }
+                if o[2] > b[2] + 0.01 { bare.push([o[0], b[2], o[3], o[2]]) }
+                if o[5] < b[5] - 0.01 { bare.push([o[0], o[5], o[3], b[5]]) }
+            }
+        }
+        for [x0, z0, x1, z1] in bare {
+            // a rail holds less than a roof does
+            let h = high.min((x1 - x0).min(z1 - z0) * 0.6);
+            if h < 0.02 {
+                continue;
+            }
+            let (e0, e1, e2, e3) = (if z0 <= 0.001 { lips[0] } else { 0.0 }, if x1 >= 0.999 { lips[1] } else { 0.0 }, if z1 >= 0.999 { lips[2] } else { 0.0 }, if x0 <= 0.001 { lips[3] } else { 0.0 });
+            let q = [x0 - e3, b[4], z0 - e0, x1 + e1, b[4] + h, z1 + e2];
+            piece(m, p, c, at, &q, white, F_SHUFFLE, [255; 3], |i| i == 5 || i < 4 && full_opaque(near(i)));
+        }
     }
 }
 
@@ -332,7 +431,7 @@ fn put_model(out: &mut SectionMesh, quads: &[Quad], at: Vec3, yaw: Quat, small: 
         };
         let fl = F_MODEL | if q.flags & Q_GLOW != 0 { F_GLOW } else { 0 };
         let low = if n.y > -0.5 { 1.0 } else { 0.7 };
-        m.quad(p, n, q.uv.map(|v| [v.x, v.y]), q.layer, [fl; 4], l, [low; 4], q.tint);
+        m.quad(p, n, q.uv.map(|v| [v.x, v.y]), q.layer, [fl; 4], l, [low; 4], q.tint, l[0][3] > 14.5);
     }
 }
 
@@ -368,14 +467,14 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                     if s == AIR {
                         continue;
                     }
-                    let q = &ft[id(s) as usize];
+                    let q = facts(s);
                     if q.kind == Kind::Leaves {
                         // foliage is lit flat per face, so whole flanks of a crown merge
                         let j = px(x + f.n.0, y + f.n.1, z + f.n.2);
                         let n = p.s[j];
                         if !full_opaque(n) && ft[id(n) as usize].kind != Kind::Leaves {
                             let shade = if f.n.1 < 0 { 1 } else { 3 };
-                            mask[i] = Some(Key { layer: q.layers[1], flags: vflags(q) | F_CROWN, l: [p.l[j]; 4], ao: [shade; 4] });
+                            mask[i] = Some(Key { layer: q.layers[1], flags: vflags(q) | F_CROWN, open: p.l[j] >> 12 == 15, l: [p.l[j]; 4], ao: [shade; 4] });
                             any = true;
                         }
                         continue;
@@ -389,7 +488,8 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                         continue;
                     }
                     let (l, ao) = corners(&p, x, y, z, f);
-                    mask[i] = Some(Key { layer: q.layers[f.t], flags: vflags(q), l, ao });
+                    let open = p.l[px(x + f.n.0, y + f.n.1, z + f.n.2)] >> 12 == 15;
+                    mask[i] = Some(Key { layer: q.layers[f.t], flags: vflags(q), open, l, ao });
                     any = true;
                 }
             }
@@ -432,7 +532,7 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                     let (w, h) = (w as f32, h as f32);
                     let uv = [[0.0, 0.0], [0.0, h], [w, h], [w, 0.0]];
                     let to = if k.flags & F_CROWN != 0 { &mut out.cut } else { &mut out.solid };
-                    to.quad(v, n, uv, k.layer, [k.flags; 4], k.l.map(unpack), k.ao.map(|i| AO[i as usize]), [255; 3]);
+                    to.quad(v, n, uv, k.layer, [k.flags; 4], k.l.map(unpack), k.ao.map(|i| AO[i as usize]), [255; 3], k.open);
                     a += w as usize;
                 }
             }
@@ -448,7 +548,7 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                 if s == AIR {
                     continue;
                 }
-                let q = &ft[id(s) as usize];
+                let q = facts(s);
                 let m = meta(s);
                 if q.kind == Kind::Leaves || (q.kind == Kind::Mat && m & 31 == shape::CUBE) {
                     continue;
@@ -462,6 +562,7 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                 let at = (x, y, z);
                 let o = Vec3::new(x as f32, y as f32, z as f32);
                 let (wx, wz) = (cx * 32 + x, cz * 32 + z);
+                let open = p.open(x, y, z);
                 let h = |k: i64| hash01(17, &[wx as i64, (sy * 32 + y) as i64, wz as i64, k]);
                 match q.kind {
                     Kind::Mat | Kind::Glass => {
@@ -486,6 +587,10 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                                 full_opaque(n) || (n == s && (level && i < 4 || q.kind == Kind::Glass && matches!(v, shape::CUBE | shape::PANE)))
                             });
                         }
+                        let deep = p.snow(x, z) - if trodden(q) { 1.2 } else { 0.0 };
+                        if deep > 0.5 && nb(4) == AIR && cold(p.l[px(x, y, z)]) && q.flags & f::GLOW == 0 && !matches!(v, shape::CARPET | shape::CEIL | shape::PANE) {
+                            cap(&mut out.solid, &p, &cell, at, &bx, deep, nb);
+                        }
                     }
                     Kind::Liquid => {
                         let above = ft[id(nb(4)) as usize].kind == Kind::Liquid;
@@ -501,7 +606,7 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                                 let d = Vec3::new(q2.cos(), 0.0, q2.sin()) * 0.48;
                                 let c = Vec3::new(0.5 + (h(2) - 0.5) * 0.2, 0.0, 0.5 + (h(3) - 0.5) * 0.2);
                                 let v = [c - d + Vec3::Y, c - d, c + d, c + d + Vec3::Y];
-                                out.plant.quad(v.map(|t| t + o), Vec3::Y, [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]], q.layers[0], [F_SWAY, 0, 0, F_SWAY], v.map(|t| cell.at(t.x, t.y, t.z)), [1.0; 4], [255; 3]);
+                                out.plant.quad(v.map(|t| t + o), Vec3::Y, [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]], q.layers[0], [F_SWAY, 0, 0, F_SWAY], v.map(|t| cell.at(t.x, t.y, t.z)), [1.0; 4], [255; 3], false);
                             }
                         }
                         piece(&mut out.blend, &p, &cell, at, &b, layers, fl, [255; 3], |i| {
@@ -514,6 +619,15 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                     }
                     Kind::Plant | Kind::Crop => {
                         let i = id(s);
+                        // snow lies between the stalks, and in the end over them
+                        let deep = if cold(p.l[px(x, y, z)]) && full_opaque(nb(5)) { p.snow(x, z) } else { 0.0 };
+                        if deep > 0.5 {
+                            let level = ((deep - 0.5) as u16).min(4);
+                            piece(&mut out.solid, &p, &cell, at, &[0.0, 0.0, 0.0, 1.0, (level + 1) as f32 / 8.0, 1.0], [super::tex::id("snow"); 3], F_SHUFFLE, [255; 3], |k| k == 5 || k < 4 && full_opaque(nb(k)));
+                            if level >= 3 && matches!(i, SHORT_GRASS | FERN) {
+                                continue;
+                            }
+                        }
                         let tall = match i {
                             TALL_GRASS | DRY_GRASS | REED => 1.35 + 0.25 * h(1),
                             LAVENDER | SUNFLOWER => 1.15 + 0.2 * h(1),
@@ -530,7 +644,7 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                             let n = Vec3::Y; // lit like the ground they grow from
                             let g = fl | if i == FIRE { 0 } else { F_SWAY };
                             let to = if i == FIRE { &mut out.cut } else { &mut out.plant };
-                            to.quad(v, n, [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]], layer, [g, fl, fl, g], [l1, l0, l0, l1], [1.0, 0.72, 0.72, 1.0], [255; 3]);
+                            to.quad(v, n, [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]], layer, [g, fl, fl, g], [l1, l0, l0, l1], [1.0, 0.72, 0.72, 1.0], [255; 3], open);
                         };
                         if q.kind == Kind::Crop {
                             for t in [0.22, 0.78] {
@@ -587,19 +701,23 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                         let y0 = if m & 7 > 0 { 0.2 } else { 0.0 };
                         let b = [0.5 - w + ox, y0, 0.5 - w + oz, 0.5 + w + ox, y0 + top, 0.5 + w + oz];
                         piece(&mut out.solid, &p, &cell, at, &b, q.layers, F_MODEL, [255; 3], |_| false);
+                        if unlit(s) {
+                            continue;
+                        }
                         let hot = [[15.0, 13.0, 9.0, 0.0]; 4];
                         for (dx, dz) in [(0.13, 0.0), (0.0, 0.13)] {
                             let c = o + Vec3::new(0.5 + ox, y0 + top - 0.02, 0.5 + oz);
                             let r = Vec3::new(dx, 0.0, dz);
                             let v = [c - r + Vec3::Y * 0.3, c - r, c + r, c + r + Vec3::Y * 0.3];
-                            out.cut.quad(v, Vec3::Y, [[0.12, 0.0], [0.12, 1.0], [0.88, 1.0], [0.88, 0.0]], q.layers[0], [F_GLOW | F_SWAY, F_GLOW, F_GLOW, F_GLOW | F_SWAY], hot, [1.0; 4], [255; 3]);
+                            out.cut.quad(v, Vec3::Y, [[0.12, 0.0], [0.12, 1.0], [0.88, 1.0], [0.88, 0.0]], q.layers[0], [F_GLOW | F_SWAY, F_GLOW, F_GLOW, F_GLOW | F_SWAY], hot, [1.0; 4], [255; 3], false);
                         }
                     }
                     Kind::Lantern => {
                         let hang = m & 1 == 1;
                         let y0 = if hang { 0.22 } else { 0.0 };
                         let hot = Cell([[15.0, 13.0, 9.0, 4.0]; 8]);
-                        piece(&mut out.solid, &p, &hot, at, &[0.32, y0 + 0.06, 0.32, 0.68, y0 + 0.44, 0.68], [q.layers[1]; 3], F_GLOW | F_MODEL, [255; 3], |_| false);
+                        let (by, glow) = if unlit(s) { (&cell, 0) } else { (&hot, F_GLOW) };
+                        piece(&mut out.solid, &p, by, at, &[0.32, y0 + 0.06, 0.32, 0.68, y0 + 0.44, 0.68], [q.layers[1]; 3], glow | F_MODEL, [255; 3], |_| false);
                         let cap = [q.layers[0]; 3];
                         piece(&mut out.solid, &p, &cell, at, &[0.29, y0 + 0.44, 0.29, 0.71, y0 + 0.52, 0.71], cap, F_MODEL, [255; 3], |_| false);
                         piece(&mut out.solid, &p, &cell, at, &[0.29, y0, 0.29, 0.71, y0 + 0.06, 0.71], cap, F_MODEL, [255; 3], |_| false);
@@ -637,12 +755,12 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                         };
                         let v = [a + Vec3::Y, a, b, b + Vec3::Y];
                         let n = (b - a).cross(Vec3::Y);
-                        out.cut.quad(v.map(|t| t + o), n, [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]], q.layers[1], [fl; 4], v.map(|t| cell.at(t.x, t.y, t.z)), [1.0; 4], [255; 3]);
+                        out.cut.quad(v.map(|t| t + o), n, [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]], q.layers[1], [fl; 4], v.map(|t| cell.at(t.x, t.y, t.z)), [1.0; 4], [255; 3], open);
                     }
                     Kind::Chain => {
                         for (a, b) in [(Vec3::new(0.15, 0.0, 0.15), Vec3::new(0.85, 0.0, 0.85)), (Vec3::new(0.85, 0.0, 0.15), Vec3::new(0.15, 0.0, 0.85))] {
                             let v = [a + Vec3::Y, a, b, b + Vec3::Y];
-                            out.cut.quad(v.map(|t| t + o), Vec3::Z, [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]], q.layers[1], [fl; 4], v.map(|t| cell.at(t.x, t.y, t.z)), [1.0; 4], [255; 3]);
+                            out.cut.quad(v.map(|t| t + o), Vec3::Z, [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]], q.layers[1], [fl; 4], v.map(|t| cell.at(t.x, t.y, t.z)), [1.0; 4], [255; 3], open);
                         }
                     }
                     Kind::Model => {
@@ -745,6 +863,52 @@ mod tests {
             // Godot wants clockwise fronts, so the geometric normal is reversed
             assert!(g.dot(nn) < -0.99, "{g} {nn}");
         }
+    }
+
+    #[test]
+    fn snow_lies_on_rails_and_roofs_and_between_the_grass() {
+        let n = field(|x, y, z| match (x, y, z) {
+            (_, y, _) if y < 4 => GRASS,
+            (4, 4, 4) => TALL_GRASS,
+            (8, 4, 4) => st(OAK, shape::FENCE),
+            (12, 4, 4) => st(ROOF_RED, shape::STAIR),
+            // and one that has a lid on it
+            (20, 4, 20) => st(ROOF_RED, shape::STAIR),
+            (18..=22, 9, 18..=22) => STONE,
+            _ => AIR,
+        });
+        let white = |n: &[ColRef; 9]| {
+            let snow = crate::world::tex::id("snow");
+            let m = build(n, 0).unwrap().solid;
+            // how high it reaches over each cell, from the triangles that look up
+            let mut top = FxHashMap::<(i32, i32), f32>::default();
+            for q in 0..m.pos.len() / 4 {
+                let i = q * 4;
+                if m.info[i][0] as u16 | (m.info[i][1] as u16) << 8 != snow || m.nrm[i][1] < 0.5 {
+                    continue;
+                }
+                let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+                for p in &m.pos[i..i + 4] {
+                    (lo, hi) = ([lo[0].min(p[0]), lo[1].min(p[2])], [hi[0].max(p[0]), hi[1].max(p[2])]);
+                }
+                for z in (lo[1] + 0.1).floor() as i32..=(hi[1] - 0.1).floor() as i32 {
+                    for x in (lo[0] + 0.1).floor() as i32..=(hi[0] - 0.1).floor() as i32 {
+                        let t = top.entry((x, z)).or_insert(0.0);
+                        *t = t.max(m.pos[i][1]);
+                    }
+                }
+            }
+            top
+        };
+        assert!(white(&n).is_empty());
+        n.iter().for_each(|c| c.write().white = 6);
+        let t = white(&n);
+        let at = |x: i32, z: i32| t.get(&(x, z)).copied().unwrap_or(0.0);
+        assert!(at(30, 30) > 4.1, "on open ground");
+        assert!(at(4, 4) > 4.1, "round the stalks of the grass");
+        assert!(at(8, 4) > 5.0, "on the post of a fence: {}", at(8, 4));
+        assert!(at(12, 4) > 5.0, "on the upper step of a stair: {}", at(12, 4));
+        assert!(at(20, 20) == 0.0 || at(20, 20) > 9.0, "nothing under a roof: {}", at(20, 20));
     }
 
     #[test]

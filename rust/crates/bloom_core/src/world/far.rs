@@ -119,7 +119,15 @@ pub fn build(g: &Generator, level: usize, tx: i32, tz: i32) -> FarMesh {
                 let v = 0.94 + 0.04 * (hash01(3, &[(wx / step / 3) as i64, (wz / step / 3) as i64]) * 4.0).floor();
                 // coarser land steps in taller courses, which also merges into fewer faces
                 let q = [2, 4, 8][level];
-                Cell { y: ((h + q / 2) / q * q + 1).max(w + 1), c: c.scale(v), k }
+                let (mut c, mut k, mut h) = (c.scale(v), k, h);
+                if level == 2 {
+                    // nobody can tell one tree from another out there, but a wood is still dark, and stands higher
+                    if let Some((leaf, top)) = canopy(g, wx, wz, step) {
+                        (c, k) = (tex::mean(tex::id(leaf)).scale(0.74 * v), if tinted(leaf) { LEAFY } else { PLAIN });
+                        h += (top * 0.6) as i32;
+                    }
+                }
+                Cell { y: ((h + q / 2) / q * q + 1).max(w + 1), c, k }
             };
         }
     }
@@ -207,6 +215,16 @@ pub fn build(g: &Generator, level: usize, tx: i32, tz: i32) -> FarMesh {
         }
     }
     m
+}
+
+/// What a square of country is grown over with, if it is a wood: what the leaves are like, and how tall.
+fn canopy(g: &Generator, x: i32, z: i32, step: i32) -> Option<(&'static str, f32)> {
+    if g.map.biome_at(x as f32, z as f32).trees() < 0.30 {
+        return None;
+    }
+    let found: Vec<_> = (0..6).filter_map(|i| g.tree_in((x - step / 2 + i * 11).div_euclid(LATTICE), (z - step / 2 + (i * 29) % step).div_euclid(LATTICE))).collect();
+    let o = found.iter().map(|t| t.4.outline()).find(|o| o.far != Far::Not && o.far != Far::Bare)?;
+    (found.len() >= 3).then_some((o.leaf, o.top))
 }
 
 fn trees(g: &Generator, level: usize, ox: i32, oz: i32, m: &mut FarMesh) {

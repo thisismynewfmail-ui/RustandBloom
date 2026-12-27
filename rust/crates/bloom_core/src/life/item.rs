@@ -454,6 +454,27 @@ impl Bag {
     }
 }
 
+/// Boards are boards: whatever asks for oak is content with any of them, or nobody could make so much as
+/// a workbench in a country where only redwoods grow.
+const BOARDS: [Id; 7] = [OAK, BIRCH, SPRUCE, DARK_OAK, CHERRY, TEAK, GREY_WOOD];
+pub fn will_do(want: u16, have: u16) -> bool {
+    want == have || want == OAK && BOARDS.contains(&have)
+}
+impl Bag {
+    /// How many there are of what a recipe asks for, and of whatever would do instead.
+    pub fn enough(&self, want: u16) -> u32 {
+        self.iter().filter(|s| will_do(want, s.id)).map(|s| s.n as u32).sum()
+    }
+    /// Take what a recipe asks for: the very thing first, then what would do instead.
+    pub fn spend(&mut self, want: u16, n: u16) -> u16 {
+        let mut got = self.take(want, n);
+        for b in BOARDS.into_iter().filter(|b| *b != want && will_do(want, *b)) {
+            got += self.take(b, n - got);
+        }
+        got
+    }
+}
+
 /// How something is made. `station` 0 is by hand, in the two-by-two of one's lap.
 pub struct Recipe {
     pub station: Id,
@@ -505,6 +526,23 @@ recipes! {
     0, [THREAD => 6] -> ROPE_COIL => 1, 4.0 Craft;
     0, [GRAIN => 1] -> WHEAT_SEED => 2, 1.0 Farm;
     0, [HAY => 4] -> g(p::COT) => 1, 3.0 Craft;
+    // what the farther country gives: every log splits into the boards nearest to it
+    0, [PINE_LOG => 1] -> SPRUCE => 4, 2.0 Craft;
+    0, [REDWOOD_LOG => 1] -> TEAK => 4, 2.0 Craft;
+    0, [JUNGLE_LOG => 1] -> TEAK => 4, 2.0 Craft;
+    0, [MANGROVE_LOG => 1] -> TEAK => 4, 2.0 Craft;
+    0, [ACACIA_LOG => 1] -> OAK => 4, 2.0 Craft;
+    0, [WILLOW_LOG => 1] -> BIRCH => 4, 2.0 Craft;
+    0, [JACARANDA_LOG => 1] -> BIRCH => 4, 2.0 Craft;
+    0, [PALM_LOG => 1] -> BIRCH => 3, 2.0 Craft;
+    0, [DEAD_LOG => 1] -> GREY_WOOD => 4, 2.0 Craft;
+    0, [BAMBOO => 1] -> STICK => 4, 1.0 Craft;
+    0, [BAMBOO => 4] -> BAMBOO_WALL => 2, 3.0 Craft;
+    0, [SALT_CRUST => 1] -> SALT_LUMP => 3, 2.0 Craft;
+    0, [ALOE_BLOOM => 2] -> SALVE => 1, 3.0 Medicine;
+    0, [HANGING_MOSS => 3] -> BANDAGE => 2, 3.0 Medicine;
+    0, [AGAVE => 1] -> THREAD => 4, 3.0 Craft;
+    0, [SEAGRASS => 6] -> ROPE_COIL => 1, 5.0 Craft;
     // workbench
     ST_WORKBENCH, [STICK => 2, COBBLE => 3] -> PICKAXE => 1, 5.0 Craft;
     ST_WORKBENCH, [STICK => 2, COBBLE => 2] -> AXE => 1, 5.0 Craft;
@@ -536,6 +574,13 @@ recipes! {
     ST_SAW, [OAK_LOG => 1] -> OAK => 6, 2.0 Craft;
     ST_SAW, [SPRUCE_LOG => 1] -> SPRUCE => 6, 2.0 Craft;
     ST_SAW, [DARK_LOG => 1] -> DARK_OAK => 6, 2.0 Craft;
+    ST_SAW, [PINE_LOG => 1] -> SPRUCE => 6, 2.0 Craft;
+    ST_SAW, [REDWOOD_LOG => 1] -> TEAK => 6, 2.0 Craft;
+    ST_SAW, [JUNGLE_LOG => 1] -> TEAK => 6, 2.0 Craft;
+    ST_SAW, [MANGROVE_LOG => 1] -> TEAK => 6, 2.0 Craft;
+    ST_SAW, [ACACIA_LOG => 1] -> OAK => 6, 2.0 Craft;
+    ST_SAW, [WILLOW_LOG => 1] -> BIRCH => 6, 2.0 Craft;
+    ST_SAW, [JACARANDA_LOG => 1] -> BIRCH => 6, 2.0 Craft;
     ST_SAW, [OAK => 1] -> STICK => 6, 1.0 Craft;
     ST_SAW, [OAK => 8, CLOTH => 4, NAILS => 6] -> g(p::ARMCHAIR) => 1, 14.0 Craft;
     ST_SAW, [DARK_OAK => 10, NAILS => 8] -> g(p::WARDROBE) => 1, 14.0 Craft;
@@ -549,6 +594,8 @@ recipes! {
     ST_FORGE, [IRON_INGOT => 2, COAL => 1] -> STEEL_INGOT => 2, 8.0 Metal;
     ST_FORGE, [SCRAP => 4, COAL => 1] -> IRON_INGOT => 1, 6.0 Metal;
     ST_FORGE, [OAK_LOG => 2] -> CHARCOAL => 4, 6.0 Metal;
+    ST_FORGE, [PINE_LOG => 2] -> CHARCOAL => 3, 6.0 Metal;
+    ST_FORGE, [PEAT => 3] -> CHARCOAL => 2, 6.0 Metal;
     ST_ANVIL, [IRON_INGOT => 1] -> NAILS => 24, 4.0 Metal;
     ST_ANVIL, [IRON_INGOT => 1, STICK => 1] -> KNIFE => 1, 6.0 Metal;
     ST_ANVIL, [IRON_INGOT => 2, STICK => 1] -> CLEAVER => 1, 7.0 Metal;
@@ -594,6 +641,13 @@ recipes! {
     ST_STOVE, [MAIZE => 2] -> g(p::MEAL) => 1, 5.0 Cook;
     ST_STOVE, [g(p::MEAT) => 1, SALT_LUMP => 1] -> RATION => 2, 6.0 Cook;
     ST_STOVE, [HERBS => 1] -> g(p::TEACUP) => 2, 3.0 Cook;
+    ST_STOVE, [MUSHROOM_BROWN => 3] -> g(p::STEW) => 1, 5.0 Cook;
+    ST_STOVE, [CACTUS => 1, SALT_LUMP => 1] -> g(p::STEW) => 1, 6.0 Cook;
+    ST_STOVE, [KELP => 2, g(p::FISH) => 1, GRAIN => 1] -> g(p::SUSHI) => 3, 6.0 Cook;
+    ST_STOVE, [KELP => 3] -> g(p::NOODLES) => 1, 5.0 Cook;
+    ST_STOVE, [CROCUS => 3, GRAIN => 1] -> g(p::MEAL) => 1, 6.0 Cook;
+    ST_STOVE, [CLOVER => 3] -> g(p::TEACUP) => 2, 3.0 Cook;
+    ST_STOVE, [WILD_ROSE => 1] -> g(p::TEACUP) => 2, 3.0 Cook;
     ST_BUTCHER, [g(p::MEAT) => 3, SALT_LUMP => 1] -> g(p::HAM) => 1, 6.0 Cook;
     ST_BUTCHER, [BONE => 2] -> GLUE => 1, 4.0 Craft;
     ST_CHEESE, [MILK => 3] -> g(p::CHEESE) => 1, 8.0 Cook;
@@ -605,6 +659,14 @@ recipes! {
     ST_BREWER, [CORNFLOWER => 2] -> DYE => 2, 4.0 Craft;
     ST_BREWER, [POPPY => 2] -> DYE => 2, 4.0 Craft;
     ST_BREWER, [GOLDENROD => 2] -> DYE => 2, 4.0 Craft;
+    ST_BREWER, [IRIS => 2] -> DYE => 2, 4.0 Craft;
+    ST_BREWER, [BLUEBELL => 3] -> DYE => 2, 4.0 Craft;
+    ST_BREWER, [HYDRANGEA => 2] -> DYE => 2, 4.0 Craft;
+    ST_BREWER, [SPIDER_LILY => 2] -> DYE => 2, 4.0 Craft;
+    ST_BREWER, [CROCUS => 2] -> DYE => 2, 4.0 Craft;
+    ST_BREWER, [HEATHER => 3, GRAIN => 2] -> g(p::TANKARD) => 4, 8.0 Cook;
+    ST_BREWER, [AGAVE => 3, SUGAR => 1] -> g(p::BOTTLE) => 2, 12.0 Cook;
+    ST_BREWER, [KELP => 4] -> GLUE => 1, 5.0 Craft;
     ST_ESPRESSO, [SUGAR => 1] -> g(p::MUG) => 3, 2.5 Cook;
     ST_BEEHIVE, [] -> HONEY => 1, 9.0 Animals;
     // cloth
@@ -644,6 +706,15 @@ recipes! {
     ST_APOTHECARY, [HERBS => 4, SULFUR => 1] -> ANTIDOTE => 1, 9.0 Medicine;
     ST_APOTHECARY, [MUSHROOM_CAP => 5] -> POISON => 1, 9.0 Medicine;
     ST_APOTHECARY, [HERBS => 5] -> SEDATIVE => 1, 9.0 Medicine;
+    // what is in them is in them: salicin in the bark, a heart's poison in the bells, silymarin in the seed
+    ST_APOTHECARY, [WILLOW_LOG => 1] -> PAINKILLER => 2, 6.0 Medicine;
+    ST_APOTHECARY, [FOXGLOVE => 3, SUGAR => 1] -> STIMULANT => 1, 8.0 Medicine;
+    ST_APOTHECARY, [FOXGLOVE => 6] -> POISON => 1, 9.0 Medicine;
+    ST_APOTHECARY, [THISTLE => 4, HERBS => 1] -> ANTIDOTE => 1, 9.0 Medicine;
+    ST_APOTHECARY, [PEONY => 3] -> SEDATIVE => 1, 9.0 Medicine;
+    ST_APOTHECARY, [POPPY => 8] -> PAINKILLER => 3, 8.0 Medicine;
+    ST_APOTHECARY, [HANGING_MOSS => 2, g(p::BOTTLE) => 1] -> ANTISEPTIC => 3, 6.0 Medicine;
+    ST_APOTHECARY, [GLOW_MOSS => 2, MUSHROOM_BROWN => 4] -> ANTIBIOTIC => 1, 10.0 Medicine;
     ST_APOTHECARY, [HERBS => 3, SUGAR => 2] -> STIMULANT => 1, 8.0 Medicine;
     ST_SURGERY, [THREAD => 2, NAILS => 1] -> SUTURES => 2, 5.0 Medicine;
     ST_SURGERY, [LEATHER => 1, IRON_INGOT => 1] -> TOURNIQUET => 2, 5.0 Medicine;
@@ -769,6 +840,29 @@ mod tests {
         // benches that people own all have something to do or somebody to serve
         for b in [ST_WORKBENCH, ST_FORGE, ST_ANVIL, ST_OVEN, ST_STOVE, ST_LOOM, ST_WHEEL, ST_KILN, ST_APOTHECARY, ST_PRESS, ST_LAB, ST_BREWER, ST_CHEESE, ST_MILL, ST_SAW, ST_TANNER] {
             assert!(made_at(b).count() > 0, "{}", BLOCKS[b as usize].name);
+        }
+    }
+    #[test]
+    fn any_board_makes_a_workbench_and_every_log_makes_boards() {
+        let mut b = Bag::sized(6);
+        b.give(TEAK, 3);
+        assert!(b.enough(OAK) == 3 && b.enough(DARK_OAK) == 0);
+        b.give(OAK, 2);
+        b.give(BIRCH, 9);
+        assert_eq!(b.spend(OAK, 4), 4);
+        assert_eq!((b.count(OAK), b.count(BIRCH)), (0, 7), "the oak first, then the next best");
+        assert_eq!(b.spend(OAK, 50), 10);
+        assert!(b.is_empty());
+        // whatever grows can be split by hand into something to build with
+        for (i, d) in BLOCKS.iter().enumerate().filter(|(_, d)| d.name.ends_with(" log")) {
+            assert!(made_at(0).any(|r| r.take == [(i as u16, 1)] && BOARDS.contains(&r.make.0)), "{}", d.name);
+        }
+        // in one's lap nothing but what lies there says what is meant: no two may ask for just the same
+        let lap: Vec<&Recipe> = made_at(0).collect();
+        for (i, a) in lap.iter().enumerate() {
+            for c in &lap[i + 1..] {
+                assert!(a.take != c.take, "{} or {}?", def(a.make.0).name, def(c.make.0).name);
+            }
         }
     }
     #[test]

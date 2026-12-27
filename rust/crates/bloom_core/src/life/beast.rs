@@ -781,6 +781,11 @@ impl Stage {
     /// Teeth, tusks, or something that was once a farm implement.
     fn bite(&mut self, c: &mut Creature, prey: Id, dir: Vec3) {
         let q = c.kind();
+        if !is_beast(prey) && prey != PLAYER && !self.soc.p(prey).adult(&self.soc.clock) {
+            // nobody under age, whoever sent it: it thinks better of it, and goes
+            (c.urge, c.t, c.pant, c.goal) = (if q.machine { Urge::Scan } else { Urge::Rest }, 0.0, 30.0, Some(c.pos - dir * 16.0));
+            return;
+        }
         c.strike = 1.0;
         c.cool = if q.machine { 1.5 } else { 1.1 };
         self.events.push(Event::Sound { name: if q.machine { "slash" } else { "flesh" }, at: c.pos + Vec3::Y * q.size[1] * 0.6, loud: 0.8 });
@@ -1220,6 +1225,7 @@ impl Stage {
             }
             let size = c.stature(now);
             self.shades.push(Shade {
+                worn: Default::default(),
                 id: c.id, pos: c.pos, vel: c.vel, yaw: c.yaw, eye: c.pos + Vec3::Y * q.size[1] * size * 0.85, tall: q.size[1] * size, stance: crate::anim::Stance::Stand, drawn: false, sneak: false, hurt: 0.0, blood: 0.0, bare: 0.0, foe: 0,
                 down: !c.alive(), lit: 1.0, kind: if q.machine { Being::Machine } else { Being::Beast }, wide: q.size[0].max(q.size[2] * 0.6) * 0.5 * size,
             });
@@ -1284,6 +1290,31 @@ mod tests {
             st.feed(hare, goods(p::APPLE));
         }
         assert_eq!(st.beast(hare).expect("there").owner, PLAYER);
+    }
+
+    /// Whoever sent it and whatever it is: no teeth in a child.
+    #[test]
+    fn nothing_bites_a_child() {
+        let mut soc = world(5);
+        let clock = soc.clock;
+        let small = (20..4000).find(|i| !soc.p(*i).adult(&clock) && soc.p(*i).alive()).expect("a child");
+        let grown = (20..4000).find(|i| soc.p(*i).adult(&clock) && soc.p(*i).alive()).expect("a grown person");
+        soc.pace = 0.6;
+        let mut st = Stage::new(soc, field());
+        for k in [WOLF, LION, RASPER, TICK, CROCODILE, HOUND, BEAR] {
+            let id = st.spawn(k, Vec3::new(3.0, 64.0, 3.0), 7);
+            let mut c = st.beast(id).expect("just made").clone();
+            let was = st.soc.p(small).body.clone();
+            st.bite(&mut c, small, Vec3::X);
+            assert_eq!(format!("{:?}", was), format!("{:?}", st.soc.p(small).body), "{} bit a child", kind(k).name);
+            assert!(!matches!(c.urge, Urge::Hunt(_) | Urge::Stalk(_)), "{} is still after it", kind(k).name);
+            let whole = format!("{:?}", st.soc.p(grown).body);
+            (c.cool, c.urge) = (0.0, Urge::Hunt(grown));
+            st.bite(&mut c, grown, Vec3::X);
+            if k != HOUND {
+                assert_ne!(whole, format!("{:?}", st.soc.p(grown).body), "{} has no teeth", kind(k).name);
+            }
+        }
     }
 
     #[test]

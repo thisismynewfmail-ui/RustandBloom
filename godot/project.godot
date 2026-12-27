@@ -30,6 +30,7 @@ common/physics_ticks_per_second=60
 textures/canvas_textures/default_texture_filter=0
 renderer/rendering_method="forward_plus"
 anti_aliasing/quality/msaa_3d=1
+anti_aliasing/quality/use_debanding=true
 lights_and_shadows/directional_shadow/size=4096
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2
 occlusion_culling/use_occlusion_culling=false
@@ -51,6 +52,10 @@ sky_zenith={
 weather={
 "type": "vec4",
 "value": Vector4(0, 0, 0.6, 0)
+}
+air={
+"type": "vec4",
+"value": Vector4(0.2, 0, 0, 0)
 }
 wind={
 "type": "vec4",

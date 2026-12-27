@@ -177,6 +177,11 @@ func _draw() -> void:
 	var m: Dictionary = world.mind_state() if Prefs.v["llm_on"] or Prefs.v["llm_all"] else {}
 	if not m.is_empty() and not full:
 		_model(m, Rect2(14, 336, 678, 62 + 38 * mini(m["log"].size(), 7)))
+		var from: float = 56.0 if _w.is_empty() else 112.0 + 19.0 * _w["lines"].size()
+		var much := 0
+		for v in m.get("asked", []):
+			much += 72 + 14 * mini((v["ways"] as Array).size(), 5)
+		_advice(m, Rect2(size.x - 474, from, 460, clampf(64.0 + 17.0 * (m["open"] as PackedStringArray).size() + much, 74.0, maxf(size.y - from - 210.0, 74.0))))
 	if full and not _d.is_empty():
 		_mind(Rect2(size.x - 654, 56, 640, minf(size.y - 260, 640)))
 		_plans(Rect2(14, 336, 376, minf(size.y - 556, 480)))
@@ -217,6 +222,43 @@ func _model(m: Dictionary, r: Rect2) -> void:
 		UI.text(self, Vector2(q.position.x, y), "> %s (%.1fs)" % [l["what"], l["secs"]], 14, UI.AMBER, "mono", 0, q.size.x)
 		UI.text(self, Vector2(q.position.x + 14, y + 17), String(l["came"]).replace("\n", " "), 14, UI.TEXT, "mono", 0, q.size.x - 14)
 		y += 38
+
+
+## What somebody was asked before it was done: what they said to it, and how far that moved each side of the scale.
+func _advice(m: Dictionary, r: Rect2) -> void:
+	var open: PackedStringArray = m.get("open", PackedStringArray())
+	var q := _pane(r, "Asked, before it was done", "chat", "%d still thinking about it" % open.size() if open.size() > 0 else "")
+	var y := q.position.y + 13
+	for o in open.slice(0, 2):
+		_say(Vector2(q.position.x, y), o + " ...", 13, UI.AMBER, 0, q.size.x)
+		y += 17
+	for v in m.get("asked", []):
+		var ways: Array = v["ways"]
+		var said := UI.flow("\"%s\"" % v["said"], 13, q.size.x - 12) if v["said"] != "" else PackedStringArray()
+		if y + 34 + mini(said.size(), 2) * 15 + mini(ways.size(), 5) * 14 > q.end.y:
+			break
+		_say(Vector2(q.position.x, y), v["about"], 15, HI, 0, q.size.x - 78)
+		_say(Vector2(q.end.x, y), "%d min ago" % int(v["ago"]), 12, UI.DIM, 2)
+		y += 16
+		for l in said.slice(0, 2):
+			_say(Vector2(q.position.x + 12, y), l, 13, UI.TEXT)
+			y += 15
+		# what each way weighed, and how far it was moved: green toward it, red away
+		for w in ways.slice(0, 5):
+			var x := q.end.x - 128.0
+			_say(Vector2(q.position.x + 12, y), w["text"], 12, UI.DIM, 0, q.size.x - 150)
+			var a := x + clampf(w["own"], 0.0, 1.6) / 2.0 * 128.0
+			var b := x + clampf(w["own"] + w["moved"], 0.0, 1.95) / 2.0 * 128.0
+			draw_rect(Rect2(x, y - 8, 128, 8), LO)
+			draw_rect(Rect2(x, y - 8, minf(a, b) - x, 8), UI.CARD_HIGH.lightened(0.12))
+			draw_rect(Rect2(minf(a, b), y - 8, absf(b - a), 8), Color(HI if b >= a else NO, 0.8))
+			y += 14
+		if v["done"] != "":
+			_say(Vector2(q.position.x + 12, y), "and so: " + v["done"], 13, UI.AMBER, 0, q.size.x - 12)
+			y += 16
+		y += 7
+	if open.is_empty() and m.get("asked", []).is_empty():
+		_say(Vector2(q.position.x, y), "Nobody has been asked anything yet." if m["all"] else "Nobody is asked: the model only speaks (Settings).", 14, UI.DIM)
 
 
 ## The network: every sense, what lies between, and a leaning to each goal.
