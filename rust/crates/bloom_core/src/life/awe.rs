@@ -210,10 +210,8 @@ impl Stage {
     /// It is pointed at them.
     fn covered(&mut self, a: &mut Live, s: &Shade, g: &Glimpse) {
         if let React::Yield { to, t } = a.react {
-            // nobody puts their hands down before it is lowered
-            if to == s.id {
-                a.react = React::Yield { to, t: t.max(1.6) };
-            }
+            // nobody puts their hands down before it is lowered, nor before the others are, if there are more of them
+            a.react = React::Yield { to, t: t.max(1.6) };
             return;
         }
         if a.react.urgent() || a.bound != Bound::Free || a.ride.is_some() || matches!(a.plan.front(), Some(Step::Stay(Stay::Bed))) {
