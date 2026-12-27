@@ -236,18 +236,23 @@ pub struct Society {
     pub decree: Fate,
     /// everything with wheels, and the boats
     pub fleet: super::drive::Fleet,
+    /// doors that somebody forgot to lock behind them (`hours`)
+    pub ajar: FxHashSet<(u16, u16)>,
 }
 
 /// What each kind of place is good for.
 pub fn serves(a: u16) -> &'static [Goal] {
     use Goal::*;
     match arch::kin(a) {
-        BAKERY | STREETFOOD | NOODLES | MARKET_HALL => &[Eat, Shop],
+        BAKERY | MARKET_HALL => &[Eat, Shop],
+        // (a bowl, and a bottle to go with it)
+        STREETFOOD | NOODLES => &[Eat, Shop, Drinkup],
         CAFE | TEAHOUSE => &[Eat, Drink, Chat, Court, Rest, Read],
         TAVERN | INN | MEGA_HULK => &[Eat, Drink, Drinkup, Chat, Court],
         RESTAURANT | HOTEL => &[Eat, Court, Drinkup],
         CLUB | CASINO => &[Drinkup, Fun],
-        THEATRE | MUSIC_HALL | ARCADE | GYM | ARENA => &[Fun, Court],
+        MUSIC_HALL => &[Fun, Court, Drinkup],
+        THEATRE | ARCADE | GYM | ARENA => &[Fun, Court],
         BATHHOUSE => &[Wash, Fun, Chat, Rest],
         BANDSTAND | MONUMENT | OBSERVATORY | ARCH | WHARF | LIGHTHOUSE => &[Stroll, Court, Fun],
         PARK => &[Stroll, Court, Play, Rest, Chat, Read],
@@ -302,6 +307,7 @@ impl Society {
         let mut s = Society::bare(land, clock, people, lots, seed);
         s.fleet.stock(&s.land, &mut s.people, &s.clock);
         s.index();
+        s.keep_all_hours();
         s.common_knowledge();
         // not everybody has just been, and not everybody is just going
         for i in 2..s.people.len() as Id {
@@ -427,6 +433,7 @@ impl Society {
             tolled: vec![],
             decree: Fate::default(),
             fleet: Default::default(),
+            ajar: Default::default(),
             land,
         }
     }
@@ -436,6 +443,7 @@ impl Society {
         let dead: Vec<bool> = people.iter().map(|p| !p.alive()).collect();
         let mut s = Society::bare(land, clock, people, lots, seed);
         s.index();
+        s.keep_all_hours();
         // (worlds put away before anybody remembered anything)
         s.settle_everybody();
         for (i, e) in errands {
@@ -713,6 +721,9 @@ impl Society {
             alarm: t.alarm,
             sites: !t.sites.is_empty(),
             call: self.call(p.town),
+            feast: self.feast(p.town).is_some() as u8 as f32,
+            eve: if (15.0..24.0).contains(&self.clock.hour()) || self.clock.hour() < 5.0 { self.eve(id) } else { 0.0 },
+            market: self.market_day(p.town) == self.clock.weekday(),
             handy: if t.sites.is_empty() || p.role == Role::Builder { 0.0 } else { self.handy(id) },
         }
     }
@@ -811,13 +822,15 @@ impl Society {
                 if w.town != town {
                     return None;
                 }
-                let (_, end) = q.role.shift();
+                let (_, end) = q.shift();
                 let h = if hour + 24.0 < end { hour + 24.0 } else { hour };
-                span = span.min((end - h).max(0.6));
+                // (up to the dinner hour, where there is one)
+                let end = q.rota.map_or(end, |r| if r.noon.1 > r.noon.0 && h < r.noon.0 { r.noon.0 } else { end });
+                span = span.min((end - h).max(0.25));
                 place = Some(((w.town, w.lot), w.spot));
             }
             Goal::Learn => {
-                span = (q.role.shift().1 - hour).clamp(1.0, 5.0);
+                span = (q.shift().1 - hour).clamp(1.0, 5.0);
                 place = self.pick_place(id, g).map(|l| (l, self.seat(l)));
             }
             Goal::Guard => {
@@ -826,10 +839,18 @@ impl Society {
                 if let Some(w) = desk.filter(|_| crate::rng::hash01(id as u64, &[now as i64]) < 0.4) {
                     place = Some(((w.town, w.lot), w.spot));
                 } else {
-                    let l = self.pick_any(town)?;
+                    let l = self.beat(town)?;
                     place = Some((l, u16::MAX));
                     span = span.min(1.2);
                 }
+            }
+            Goal::Revel => {
+                let (l, at) = self.revel_place(id)?;
+                (place, to) = (l.map(|l| (l, u16::MAX)), Some(at));
+            }
+            Goal::Busk => {
+                let (_, at) = self.corner_for(id)?;
+                to = Some(at);
             }
             Goal::Build => {
                 let v = &self.towns[town as usize].sites;
@@ -1059,7 +1080,7 @@ impl Society {
             let friends = q.haunts.iter().filter(|o| matches!(o.what, super::recall::About::Soul(_)) && o.lot == Some(l) && o.worth > 0.2 && now - o.when < 2.0 * DAY).count() as f32;
             let heads = h.heads.min(9.0) * if matches!(g, Goal::Relieve | Goal::Wash) { -0.12 } else if lively { taste } else { taste.min(0.0) };
             let r = crate::rng::hash01(id as u64, &[l.1 as i64, now as i64 / 30]) * 0.5;
-            let s = r - d / reach - (lot.order.tier as f32 - class).abs() * 0.18 + friends.min(3.0) * 0.30 * social.warm * 1.6 + heads + h.worth * 0.75 + (firm - 0.6) * 0.3 - self.thinks_shut(h, hour) * 1.7 - q.dreads(self.entry(l), now) * 1.8;
+            let s = r + if lively { self.draw(l) - (self.room_for_more(l) <= 0) as u8 as f32 * 0.35 } else { 0.0 } - d / reach - (lot.order.tier as f32 - class).abs() * 0.18 + friends.min(3.0) * 0.30 * social.warm * 1.6 + heads + h.worth * 0.75 + (firm - 0.6) * 0.3 - self.thinks_shut(h, hour) * 1.7 - q.dreads(self.entry(l), now) * 1.8;
             if best.is_none_or(|b| s > b.0) {
                 best = Some((s, l));
             }
@@ -1165,6 +1186,15 @@ impl Society {
         if self.people[i].role.law() && e.lot.is_some_and(|l| serves(self.arch(l)).contains(&Goal::Guard)) {
             self.brief(id);
         }
+        // (whoever is in sight does all this with their own hands)
+        if !self.live.contains(&id) {
+            match (e.goal, e.lot) {
+                (Goal::Work, Some(l)) => { self.leave_off(id, l); }
+                (Goal::Guard, Some(l)) if hours > 0.05 => self.found_ajar(id, l),
+                (Goal::Drinkup | Goal::Revel | Goal::Fun, _) if !shut => self.after_hours(id, &e, hours),
+                _ => {}
+            }
+        }
         self.drop_errand(id);
     }
 
@@ -1192,12 +1222,19 @@ impl Society {
                 }
             }
             Goal::Shop => self.shop(id, e.lot),
-            Goal::Chat | Goal::Visit | Goal::Court | Goal::Drinkup | Goal::Fun | Goal::Play | Goal::Learn | Goal::Worship => {
+            Goal::Busk => {
+                // a hat on the ground, and an evening's worth of small change
+                let n = hours * self.rng.range(0.6, 2.6) * (0.5 + self.people[i].skill(Skill::Art)) * (0.6 + self.land.towns[town as usize].wealth * 0.3);
+                self.people[i].coins += n;
+                self.towns[town as usize].treasury = (self.towns[town as usize].treasury - n).max(0.0);
+                self.people[i].practise(Skill::Art, hours);
+            }
+            Goal::Chat | Goal::Visit | Goal::Court | Goal::Drinkup | Goal::Fun | Goal::Play | Goal::Learn | Goal::Worship | Goal::Revel => {
                 if matches!(e.goal, Goal::Drinkup | Goal::Fun) {
                     let n = if e.goal == Goal::Drinkup { 2.2 } else { e.lot.map_or(0.0, |l| trade::fee(self.arch(l))) };
                     self.pay(id, e.lot, n);
                 }
-                if e.goal == Goal::Drinkup {
+                if e.goal == Goal::Drinkup || e.goal == Goal::Revel && self.people[i].adult(&self.clock) {
                     let p = &mut self.people[i];
                     let ph = p.pheno();
                     p.body.drunk = (p.body.drunk + 0.12 * hours * (1.0 - 0.3 * ph.temper.self_control)).clamp(0.0, 0.85);
@@ -1955,6 +1992,7 @@ impl Society {
             self.vacancies(ti);
             self.itchy_feet(ti);
             self.ventures(ti);
+            self.keep_hours(ti as u16);
             self.carts(ti);
             self.roads(ti);
             self.moot.push_back(ti as u16);
@@ -2238,6 +2276,7 @@ impl Society {
     }
 
     pub(super) fn leave_post(&mut self, id: Id) {
+        self.p_mut(id).rota = None;
         if let Some(b) = self.p(id).post {
             if let Some(f) = self.lots.get_mut(&(b.town, b.lot)) {
                 f.staff.retain(|x| *x != id);
@@ -2468,6 +2507,8 @@ fn doing(g: Goal) -> Doing {
         Goal::Solitude => Doing::Resting,
         Goal::Report => Doing::Walking,
         Goal::Captive => Doing::Captive,
+        Goal::Revel => Doing::Dancing,
+        Goal::Busk => Doing::Playing,
     }
 }
 
@@ -2498,7 +2539,12 @@ pub mod tests {
         let mut late = std::collections::BTreeMap::new();
         for h in 0..24 * days {
             done += s.advance(start + (h + 1) as f64 * HOUR);
-            let m = match s.clock.hour() as i32 { 11 => &mut noon, 2 => &mut late, _ => continue };
+            if std::env::var("SAY").is_ok() && s.clock.hour() as i32 == 11 {
+                let n = s.errands.iter().flatten().filter(|e| e.goal == Goal::Work).count();
+                eprintln!("  {}: {} at work of {}", crate::time::DAYS[s.clock.weekday()], n, s.errands.iter().flatten().count());
+            }
+            // (on the day of rest there is not much to be seen of it)
+            let m = match s.clock.hour() as i32 { 11 if s.clock.weekday() < 6 => &mut noon, 2 => &mut late, _ => continue };
             for e in s.errands.iter().flatten() {
                 *m.entry(format!("{:?}", e.goal)).or_insert(0usize) += 1;
             }

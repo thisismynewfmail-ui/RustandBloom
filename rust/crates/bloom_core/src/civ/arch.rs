@@ -130,6 +130,19 @@ pub fn kin(a: u16) -> u16 {
     ARCHES.get(a as usize).and_then(|q| q.own).map_or(a, |o| o.like)
 }
 
+/// Does such a place keep hours, and have a door to say so on?
+pub fn keeps_hours(a: u16) -> bool {
+    let q = &ARCHES[a as usize];
+    let k = kin(a);
+    !matches!(q.front, super::shell::Front::Open)
+        && match q.cat {
+            Cat::Shop | Cat::Table | Cat::Craft => k != HOTEL,
+            Cat::Play => !matches!(k, BANDSTAND | ARENA | PLAYGROUND | PARK),
+            Cat::Civic => matches!(k, LIBRARY | MUSEUM | BANK | POST_OFFICE | TOWN_HALL | GUILDHALL | COURTHOUSE | PRESS_HOUSE | SCHOOL | ACADEMY),
+            _ => matches!(k, DAIRY | WINERY | FISHERY | BREWERY),
+        }
+}
+
 arch! {
     // ---- homes, from the bottom up
     SHACK "shack" Home (5, 7) (5, 7) (1, 1) (0, 0) [Box] Blank 3 Some(Roof::Shed), "one:garret", "", "", "crates,laundry", (0, 0, 2) no(&[OSSU]);

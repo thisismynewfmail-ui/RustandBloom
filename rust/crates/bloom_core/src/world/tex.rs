@@ -1087,18 +1087,46 @@ fn every() -> impl Iterator<Item = &'static (&'static str, Paint)> {
     LIST.iter().chain(build::LIST).chain(wild::LIST)
 }
 
-/// All textures in layer order.
+/// All textures in layer order. After the paintings come the lamps among them once more, as they look when they are out.
 pub fn all() -> &'static Vec<Canvas> {
     static A: OnceLock<Vec<Canvas>> = OnceLock::new();
     A.get_or_init(|| {
-        every()
+        let mut v: Vec<Canvas> = every()
             .map(|(n, f)| {
                 let mut p = P::new(n);
                 f(&mut p);
                 p.c
             })
-            .collect()
+            .collect();
+        for l in lamps() {
+            let mut c = v[*l as usize].clone();
+            for p in c.px.iter_mut().filter(|p| p[3] == GLOW) {
+                // grey glass, with a memory of its colour
+                let q = Rgb(p[0], p[1], p[2]);
+                let q = q.mix(Rgb::hex(0x8A8F96), 0.55).scale(0.16 + 0.30 * q.lum());
+                *p = [q.0, q.1, q.2, 255];
+            }
+            v.push(c);
+        }
+        v
     })
+}
+/// Paintings that shine somewhere and belong to a lamp.
+fn lamps() -> &'static Vec<u16> {
+    static L: OnceLock<Vec<u16>> = OnceLock::new();
+    L.get_or_init(|| {
+        use super::block::{lamp, BLOCKS};
+        // (the ironwork round the glass is the same either way)
+        let glass = |n: &&str| !matches!(*n, "clad" | "cladding_black" | "steel_dark" | "oak_log" | "dark_planks" | "wax");
+        let mut v: Vec<u16> = BLOCKS.iter().enumerate().filter(|b| lamp(b.0 as u16)).flat_map(|b| b.1.tex).filter(glass).map(id).collect();
+        v.sort_unstable();
+        v.dedup();
+        v
+    })
+}
+/// The picture of a lamp when it is out; of anything else, what it always looks like.
+pub fn out(layer: u16) -> u16 {
+    lamps().binary_search(&layer).map_or(layer, |k| (every().count() + k) as u16)
 }
 
 /// What a painted surface is like to touch: how deep its relief goes, how rough, how much metal.
@@ -1152,16 +1180,21 @@ pub fn shuffles(layer: u16) -> bool {
             "needles", "glacier", "frost_soil", "glow_moss", "mycelium", "green_wall", "concrete", "concrete_dark", "concrete_white", "asphalt", "terrazzo", "carpet_office", "hedge", "bio_flesh", "bio_vein", "bio_bone",
         ];
         names().map(|n| set.contains(&n) || n.starts_with("plaster_") || n.starts_with("leaves_") || n.starts_with("ore_")).collect()
-    })[layer as usize]
+    })
+    .get(layer as usize)
+    .is_some_and(|v| *v)
 }
 
 /// The relief of every texture, layer for layer: which way each texel leans (right and down, 128
 /// is level), how rough it is, how much of a metal. Read out of the painting itself: what is
 /// painted lighter stands higher, which is how masonry, planks and tiles are painted here.
 pub fn relief() -> Vec<Canvas> {
+    let dim = lamps().iter().map(|l| every().nth(*l as usize).expect("a painting").0);
     every()
+        .map(|n| n.0)
+        .chain(dim)
         .zip(all())
-        .map(|((name, _), c)| {
+        .map(|(name, c)| {
             let (deep, rough, metal) = feel(name);
             let lum = |x: i32, y: i32| {
                 let p = c.get(wrap(x), wrap(y));

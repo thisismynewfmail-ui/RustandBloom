@@ -34,6 +34,17 @@ pub enum Topic {
     Burst(&'static str, bool),
     /// held, or touched on the arm; and were they glad of it
     Touched(bool, bool),
+    // ---- shutting up shop (`hours`)
+    /// it is time to go: how often one has been told, 0 for the first warning
+    Shutting(u8),
+    /// come for nothing, and what the board by the door says
+    TooLate(String),
+    /// one of the watch, at a door that ought not to have opened: on somebody, or on nobody
+    WhoIsThere, Ajar,
+    // ---- a night out (`nights`)
+    InLine, SeeHome, GoodNight,
+    /// what is being kept today, and what one says of it
+    Feast(&'static str, &'static str),
 }
 
 type Lines = &'static [&'static str];
@@ -215,6 +226,20 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
         Topic::Noted(false) => add(&["Is there? I'll try it.", "I'll remember that.", "I must have walked past it a dozen times.", "That's good to know.", "Is it any good? I'll go and see."]),
         Topic::Noted(true) => add(&["I'll keep away, then.", "Why, what happened there?", "I never liked the look of it.", "Thank you for telling me."]),
         Topic::Nobody => add(&["Nobody in.", "Shut. Of course it is.", "I came all this way."]),
+        Topic::Shutting(0) => add(&["Last orders, please.", "We shut in a few minutes.", "Finish up, if you would.", "Ten minutes, everybody."]),
+        Topic::Shutting(1) => {
+            add(&["We're closing.", "That's it for today. Mind the step.", "I'm locking up. Off you go.", "Time. Home with you."]);
+            if has("kind") || has("gentle") { add(&["I'm sorry, love. I've to lock up now.", "Come back tomorrow, there's a dear."]) }
+        }
+        Topic::Shutting(2) => add(&["I said we're shut. Out, please.", "The door is behind you.", "Do you live here? No. Then go home."]),
+        Topic::Shutting(_) => add(&["Out. Now. Or I fetch the watch.", "I'll not say it again. Out!", "You've had your chance to walk."]),
+        Topic::TooLate(_) => add(&["Shut. {hours}, it says.", "Too late. {hours}.", "It says {hours}. Well, there's always tomorrow.", "{hours}. I might have known."]),
+        Topic::WhoIsThere => add(&["Who's in there? Come out where I can see you.", "You! What are you doing in here?", "The watch. Hands where I can see them."]),
+        Topic::Ajar => add(&["Not locked. Somebody was in a hurry.", "Hello? Watch! No? Nobody.", "Left open again. I'll have a word in the morning."]),
+        Topic::InLine => add(&["Is it always like this?", "They say it's worth it.", "I've been here since ten.", "Who's playing tonight?", "If they let him in and not me, I'm going home.", "My feet have gone."]),
+        Topic::SeeHome => add(&["Come on. I'll walk you home.", "You're not going by yourself. Not at this hour.", "Lean on me. Which way is it?", "I'm going that way anyway."]),
+        Topic::GoodNight => add(&["Good night, {you}.", "In you go. Sleep well.", "Drink some water.", "Thanks for walking with me.", "Until tomorrow."]),
+        Topic::Feast(..) => add(&["It's {feast}! {says}", "Haven't you heard? {feast}. {says}", "{says} That's {feast} for you."]),
         Topic::Found(_) => add(&["There it is.", "Still here, then. Mine now.", "Somebody will miss this. Not me."]),
         Topic::Gone => add(&["It was right here.", "Somebody's had it.", "I'm sure I saw it here."]),
         Topic::Burst(f, worst) => match (*f, *worst) {
@@ -354,6 +379,12 @@ pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
     if let Topic::Avoid(way) = t {
         o = o.replace("{way}", way);
     }
+    if let Topic::TooLate(h) = t {
+        o = o.replace("{hours}", h);
+    }
+    if let Topic::Feast(n, says) = t {
+        o = o.replace("{feast}", n).replace("{says}", says);
+    }
     if let Topic::Price(_, p) = t {
         o = o.replace("{price}", &format!("{:.0} coins", p.ceil()));
     }
@@ -453,6 +484,9 @@ pub fn topic(s: &Society, a: Id, b: Id, r: &mut Rng) -> Topic {
         if r.chance(0.45 + if x.has_tag("gossip") { 0.3 } else { 0.0 }) {
             return Topic::Tale(m.clone());
         }
+    }
+    if let Some(f) = s.feast(x.town).filter(|_| r.chance(0.18)) {
+        return Topic::Feast(f.name, f.says);
     }
     let k: Vec<f32> = w.iter().map(|x| x.1).collect();
     w[r.weighted(&k)].0.clone()
@@ -749,7 +783,7 @@ impl Parley {
                 (_, Some(p)) => {
                     let f = s.lots.get(&(p.town, p.lot)).map_or("the place".into(), |f| f.name.clone());
                     let mine = s.lots.get(&(p.town, p.lot)).is_some_and(|f| f.owner == id);
-                    let (a, b) = role.shift();
+                    let (a, b) = s.p(id).shift();
                     format!("{} {} from {} until {}. {}", if mine { "I keep" } else { "I work at" }, f, clock(a), clock(b), say(s, Topic::Work, r))
                 }
                 _ => format!("I'm a {}. {}", role.title(), say(s, Topic::Work, r)),

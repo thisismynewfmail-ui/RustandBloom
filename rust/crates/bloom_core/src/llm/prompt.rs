@@ -83,7 +83,7 @@ pub fn card(s: &Society, id: Id) -> String {
     }
     if let Some(p) = q.post {
         if let Some(f) = s.lots.get(&(p.town, p.lot)) {
-            let (a, b) = q.role.shift();
+            let (a, b) = q.shift();
             o += &format!(" You {} {}, from {:.0}:00 to {:.0}:00.", if f.owner == id { "own and run" } else { "work at" }, f.name, a % 24.0, b % 24.0);
         }
     }

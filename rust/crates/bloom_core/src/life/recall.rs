@@ -315,8 +315,7 @@ impl Society {
     /// Is the door open to a caller at the hour they get there? (What is so, not what
     /// anybody thinks.)
     pub fn received(&self, l: Place, t: f64) -> bool {
-        let hour = ((t / HOUR) % 24.0) as f32;
-        self.lots.get(&l).is_none_or(|f| f.is_open(hour))
+        self.keeps_open(l, t)
     }
 
     /// Coming away from somewhere: what they will think of it next time.
@@ -368,7 +367,7 @@ impl Society {
         if t.is_some_and(|t| t.known > 0.22) || kin {
             // one knows roughly when a friend is at work
             let hour = self.clock.hour();
-            let (a, b) = o.role.shift();
+            let (a, b) = o.shift();
             if let Some(p) = o.post.filter(|_| hour >= a && hour < b) {
                 return Some((Some((p.town, p.lot)), self.entry((p.town, p.lot))));
             }

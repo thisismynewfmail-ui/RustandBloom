@@ -335,6 +335,10 @@ impl Stage {
                 let s = self.bed(prop.id).and_then(|b| self.soc.strain(b.strain));
                 (s.map_or("flower".into(), |s| s.name.clone()), if prop.fill < 0.95 { "not open yet".into() } else { String::new() })
             }
+            Aim::Prop { prop, .. } if prop.kind == p::DOOR_BOARD => {
+                let f = self.soc.land.lot_at(prop.pos[0].floor() as i32, prop.pos[2].floor() as i32).and_then(|l| self.soc.lots.get(&l));
+                (if prop.fill > 0.5 { "open".into() } else { "shut".into() }, f.map_or(String::new(), |f| format!("{}: {}", f.name, super::hours::board(f))))
+            }
             Aim::Prop { prop, .. } => {
                 let o = self.whose(prop);
                 (prop.called(), if o != 0 { format!("belongs to {}", self.soc.p(o).given) } else { String::new() })
@@ -344,7 +348,10 @@ impl Stage {
                 if b.kind == block::Kind::Model || b.kind == block::Kind::Door {
                     let o = self.bench_owner(*cell);
                     let whose = if o != 0 { format!("{}'s", self.soc.p(o).given) } else { String::new() };
-                    (b.name.to_string(), if b.kind == block::Kind::Door && meta(*state) & 16 != 0 { "locked".into() } else { whose })
+                    // (what it says on the board by the door, if there is one)
+                    let shop = self.soc.land.lot_at(cell.0, cell.2).filter(|l| crate::civ::arch::keeps_hours(self.soc.drawn(*l))).and_then(|l| self.soc.lots.get(&l)).filter(|f| f.open != (0.0, 24.0));
+                    let hours = shop.map_or(String::new(), |f| format!(". Open {}", super::hours::board(f)));
+                    (b.name.to_string(), if b.kind == block::Kind::Door && meta(*state) & 16 != 0 { format!("locked{hours}") } else { whose })
                 } else {
                     (b.name.to_string(), String::new())
                 }
