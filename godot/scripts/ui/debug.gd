@@ -1,6 +1,8 @@
 extends Control
 ## Under the skin (F7). Once for how the machine runs; twice to open the head of
-## whoever is nearest the crosshair: their senses, their nerves, their plans.
+## whoever is nearest the crosshair: their senses, their nerves, their plans; three times
+## to take the lid off the place itself: what its council wants, what is going up and which
+## block each builder has in mind, whom they are doing it with, and who is out exploring.
 
 const HI := UI.GLOW
 const LO := Color("03251c")
@@ -9,11 +11,19 @@ const NO := UI.RED  # what holds back, what is late, what hurts
 var game: Node
 var world: BloomWorld
 var full := false
+var town := false
 var id := 0
 var pin := 0
 
 var _v := {}
 var _d := {}
+var _c := {}
+var _hands := []
+var _sites := []
+var _scent := []
+var _away := []
+var _held: Array[Rect2] = []
+var _slow := 0.0
 var _t := 0.0
 var _x := PackedFloat32Array()
 var _senses := PackedStringArray()
@@ -41,6 +51,15 @@ func _ready() -> void:
 	_space.mesh = _im
 	_space.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(_space)
+
+
+## One layer further in. False if there are no more.
+func deeper() -> bool:
+	if town:
+		return false
+	town = full
+	full = not full
+	return true
 
 
 func _exit_tree() -> void:
@@ -72,6 +91,17 @@ func _process(dt: float) -> void:
 			var d: Dictionary = world.inner(id)
 			if not d.is_empty():
 				_d = d
+		if town:
+			_hands = world.build_claims()
+			_sites = world.building_sites()
+			_scent = world.build_scent()
+			_slow -= 0.1
+			if _slow <= 0.0:
+				_slow = 1.0
+				var c: Dictionary = world.council()
+				if not c.is_empty():
+					_c = c
+				_away = world.treks(0.0)
 	_draw_space()
 	queue_redraw()
 
@@ -131,6 +161,13 @@ func _draw() -> void:
 		draw_polyline(pts, Color(HI, 0.16), 6.0, true)
 		draw_polyline(pts, HI, 1.5, true)
 	_say(g.position + Vector2(5, 13), "%d MB" % int(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0), 12, UI.DIM)
+	if town and not _c.is_empty():
+		_held = [Rect2(size.x - 654, 56, 640, minf(size.y - 300, 520)), Rect2(14, 336, 520, minf(size.y - 520, 560)), Rect2(362, 56, minf(size.x - 1036, 420), 268), Rect2(14, 56, 340, 268), Rect2(0, size.y - 190, size.x, 190), Rect2(size.x * 0.5 - 240, 0, 480, 50)]
+		_council(_held[0])
+		_place(_held[1])
+		_abroad(_held[2])
+		_labels()
+		return
 	if not full:
 		_chores(Rect2(362, 56, 330, 44 + 18 * _v.get("chores", []).size()))
 	var m: Dictionary = world.mind_state() if Prefs.v["llm_on"] or Prefs.v["llm_all"] else {}
@@ -262,10 +299,158 @@ func _plans(r: Rect2) -> void:
 		y += 17
 
 
+# ------------------------------------------------------------- the place
+
+func _meter(r: Rect2, k: float, col: Color) -> void:
+	draw_rect(r, Color(0, 0, 0, 0.6))
+	draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(k, 0.0, 1.0), r.size.y)), col)
+
+
+## What the council weighs, and how it comes out: the net itself for whatever is wanted most, and the
+## rest of the list beside it.
+func _council(r: Rect2) -> void:
+	var q := _pane(r, "The council of %s" % _c["name"], "mind", "%s of %d, %d coins" % [_c["kind"], _c["people"], int(_c["purse"])])
+	var layers: Array = _c["layers"]
+	var names: PackedStringArray = _c["minds"]
+	var left := q.position.x + 112.0
+	var right := q.position.x + q.size.x * 0.56
+	var tall := q.size.y - 8.0
+	var spot := func(l: int, i: int) -> Vector2:
+		return Vector2(lerpf(left, right, l / float(maxi(layers.size() - 1, 1))), q.position.y + (i + 0.5) * tall / layers[l].size())
+	for l in layers.size() - 1:
+		for i in layers[l].size():
+			for j in layers[l + 1].size():
+				var w: float = layers[l][i] * layers[l + 1][j]
+				if absf(w) > 0.10:
+					draw_line(spot.call(l, i), spot.call(l + 1, j), Color(HI if w > 0 else NO, clampf(absf(w) * 0.5, 0.04, 0.6)), 1.0)
+	for l in layers.size():
+		for i in layers[l].size():
+			var p: Vector2 = spot.call(l, i)
+			var v: float = layers[l][i]
+			draw_rect(Rect2(p - Vector2(5, 5), Vector2(10, 10)), Color("35a485"))
+			draw_rect(Rect2(p - Vector2(4, 4), Vector2(8, 8)), LO)
+			draw_rect(Rect2(p - Vector2(3, 3), Vector2(6, 6)), Color(HI if v >= 0.0 else NO, clampf(absf(v), 0.10, 1.0)))
+			if l == 0 and i < names.size():
+				_say(p + Vector2(-10, 4), names[i], 12, Color(UI.TEXT, 0.45 + 0.55 * clampf(absf(v), 0.0, 1.0)), 2, 104)
+	var x := right + 22.0
+	var wide := q.end.x - x
+	var y := q.position.y + 13
+	for w in _c["wants"]:
+		_say(Vector2(x, y), w["name"], 15, HI, 0, wide - 74)
+		_meter(Rect2(q.end.x - 68, y - 10, 68, 10), w["v"] / 1.6, UI.CARD_HIGH.lightened(0.12))
+		y += 16
+		for l in UI.flow(w["why"], 13, wide).slice(0, 2):
+			_say(Vector2(x, y), l, 13, UI.DIM)
+			y += 14
+		y += 6
+		if y > q.end.y - 20:
+			break
+
+
+## What is going up, what there is to do it with, and what has been said about it.
+func _place(r: Rect2) -> void:
+	var q := _pane(r, "What %s is building" % _c["name"], "hammer", "call for hands %.0f%%, zeal %.0f%%" % [_c["call"] * 100.0, _c["zeal"] * 100.0])
+	var x := q.position.x
+	var y := q.position.y + 13
+	if _c["sites"].is_empty() and _c["chosen"].is_empty():
+		_say(Vector2(x, y), "Nothing, today.", 15, UI.DIM)
+		y += 20
+	for s in _c["chosen"]:
+		_say(Vector2(x, y), "%s, as soon as the ground has been looked at: %s" % [s["name"], s["why"]], 14, UI.AMBER, 0, q.size.x)
+		y += 18
+	for s in _c["sites"]:
+		_say(Vector2(x, y), s["name"], 15, HI, 0, 190)
+		_meter(Rect2(x + 196, y - 10, 110, 10), s["done"], UI.CARD_HIGH.lightened(0.12))
+		_say(Vector2(q.end.x, y), "%d%%, %d at it%s" % [int(s["done"] * 100.0), s["hands"], ", %s in charge" % s["foreman"] if s["foreman"] != "" else ""], 13, UI.TEXT, 2)
+		y += 16
+		for l in [["because ", s["why"]], ["wants ", s["need"]], ["none left of ", s["short"]], ["using ", s["instead"]]]:
+			if l[1] != "":
+				for f in UI.flow(l[0] + l[1], 13, q.size.x - 12).slice(0, 2):
+					_say(Vector2(x + 12, y), f, 13, UI.AMBER if l[0] == "none left of " else UI.DIM)
+					y += 14
+		y += 6
+		if y > q.end.y - 190:
+			break
+	if _c["road"] != "":
+		_say(Vector2(x, y), _c["road"], 14, UI.TEXT, 0, q.size.x)
+		y += 18
+	_say(Vector2(x, y), "In the yard", 13, UI.GLOW)
+	_say(Vector2(q.end.x, y), "%d beds free, %d benches idle" % [_c["beds"], _c["jobs"]], 13, UI.DIM, 2)
+	y += 5
+	var n := 0
+	for s in _c["yard"]:
+		var at := Vector2(x + (n % 2) * q.size.x * 0.52, y + 13 + (n / 2) * 15)
+		_say(at, s["name"], 12, UI.TEXT, 0, 128)
+		_meter(Rect2(at.x + 134, at.y - 8, 60, 8), s["have"] / 1500.0, UI.AMBER if s["want"] > 20.0 else UI.CARD_HIGH.lightened(0.12))
+		_say(at + Vector2(q.size.x * 0.47, 0), "%d" % int(s["have"]), 12, HI, 2)
+		n += 1
+	y += 20 + ((n + 1) / 2) * 15
+	for l in _c["news"]:
+		if y > q.end.y:
+			break
+		_say(Vector2(x, y), "- " + l, 13, UI.DIM, 0, q.size.x)
+		y += 15
+
+
+## Whoever is a long way from their own door.
+func _abroad(r: Rect2) -> void:
+	if r.size.x < 200:
+		return
+	var q := _pane(r, "Out exploring", "map", "%d parties" % _away.size())
+	var y := q.position.y + 12
+	var me: Vector3 = game.player.cam.global_position
+	var v := _away.duplicate()
+	v.sort_custom(func(a, b): return Vector3(a["at"]).distance_squared_to(me) < Vector3(b["at"]).distance_squared_to(me))
+	for t in v:
+		if y > q.end.y - 12:
+			break
+		var more: int = t["who"].size() - 1
+		_say(Vector2(q.position.x, y), "%s%s of %s" % [t["lead"], " +%d" % more if more > 0 else "", t["from"]], 13, HI, 0, q.size.x - 60)
+		_say(Vector2(q.end.x, y), "%.1f km" % (Vector3(t["at"]).distance_to(me) / 1000.0), 13, UI.TEXT, 2)
+		y += 14
+		_say(Vector2(q.position.x + 10, y), "%s %s; food for %.0f days" % [t["leg"], t["aim"], maxf(t["food"], 0.0)], 12, UI.DIM, 0, q.size.x - 10)
+		y += 17
+
+
+## Beside each builder: what is in their hands, where it is to go, and why there. Nearest first, and
+## none on top of another.
+func _labels() -> void:
+	var cam: Camera3D = game.player.cam
+	var eye := cam.global_position
+	var v := _hands.filter(func(h): return not cam.is_position_behind(h["from"]) and eye.distance_to(h["from"]) < 40.0)
+	v.sort_custom(func(a, b): return eye.distance_squared_to(a["from"]) < eye.distance_squared_to(b["from"]))
+	var taken: Array[Rect2] = _held.duplicate()
+	var room := Rect2(Vector2.ZERO, size).grow(-8)
+	for h in v.slice(0, 8):
+		var head := cam.unproject_position(h["from"] + Vector3(0, 1.95, 0))
+		var a := "%s, %s: %s" % [h["name"], h["phase"], h["what"]]
+		var b := "because %s%s" % [h["why"], ", with %s" % h["with"] if h["with"] != "" else ""]
+		var wide := maxf(UI.width(a, 14), UI.width(b, 13)) + 14.0
+		var r := Rect2(head - Vector2(wide * 0.5, 46), Vector2(wide, 36))
+		var ok := false
+		for i in 14:
+			if room.encloses(r) and not taken.any(func(q): return q.intersects(r)):
+				ok = true
+				break
+			r.position.y = head.y - 46 - 40 * ((i + 2) / 2) * (1 if i % 2 == 0 else -1)
+		if not ok:
+			continue
+		taken.append(r)
+		var foot := Vector2(clampf(head.x, r.position.x, r.end.x), r.end.y if r.end.y < head.y else r.position.y)
+		draw_line(foot, head, Color(HI, 0.5), 1.0)
+		draw_rect(r, Color(LO, 0.72))
+		draw_rect(r, Color(HI, 0.35), false, 1.0)
+		_say(r.position + Vector2(7, 15), a, 14, HI)
+		_say(r.position + Vector2(7, 30), b, 13, UI.TEXT)
+
+
 # ------------------------------------------------------------- in the world itself
 
 func _draw_space() -> void:
 	_im.clear_surfaces()
+	if town:
+		_draw_works()
+		return
 	if not full or not _d.has("eye"):
 		return
 	var eye: Vector3 = _d["eye"]
@@ -333,6 +518,46 @@ func _draw_space() -> void:
 	_im.surface_end()
 
 
+## Every block still to come, faint; the one each builder has in mind, bright, with the others they were
+## tempted by as bright as they were tempted; a line to whoever they are doing it with; the scent of what has
+## just been laid; and the outline of whatever has only been decided on.
+func _draw_works() -> void:
+	var cam: Vector3 = game.player.cam.global_position
+	_im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _mat)
+	_tri(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0, 0, 0, 0))
+	# (light is added to light here: small seeds in the middle of each block, or a big site is a white wall)
+	for s in _sites:
+		for c in s["cells"]:
+			_cube(Vector3(c) + Vector3.ONE * 0.5, 0.09, Color(1.0, 0.62, 0.2, 0.30))
+		for c in s["dig"]:
+			_cube(Vector3(c) + Vector3.ONE * 0.5, 0.09, Color(1.0, 0.16, 0.12, 0.30))
+	for s in _scent:
+		_cube(s["at"], 0.52, Color(0.7, 0.4, 1.0, 0.10 * s["v"]))
+	for c in _hands:
+		var chest: Vector3 = c["from"] + Vector3(0, 1.0, 0)
+		_bar(chest, c["to"], 0.02, Color(1.0, 0.55, 0.15, 0.6))
+		_cage(c["to"], 0.505, 0.022, Color(1.0, 0.55, 0.15, 0.95))
+		for e in c["eyed"]:
+			_cage(e["at"], 0.30, 0.010, Color(1.0, 0.9, 0.3, clampf(e["v"], 0.10, 0.9)))
+			_bar(chest, e["at"], 0.006, Color(1.0, 0.9, 0.3, clampf(e["v"] * 0.4, 0.03, 0.4)))
+		if c.has("mate"):
+			_bar(chest, c["mate"], 0.022, Color(0.4, 1.0, 0.7, 0.7))
+	for s in _c.get("sites", []) + _c.get("chosen", []):
+		var lo: Vector3 = s["lo"]
+		var hi: Vector3 = lo + s["size"]
+		var col := Color(0.35, 1.0, 0.8, 0.55)
+		for a in [[lo, Vector3(hi.x, lo.y, lo.z)], [lo, Vector3(lo.x, lo.y, hi.z)], [Vector3(hi.x, lo.y, hi.z), Vector3(hi.x, lo.y, lo.z)], [Vector3(hi.x, lo.y, hi.z), Vector3(lo.x, lo.y, hi.z)]]:
+			var up := Vector3(0, hi.y - lo.y, 0)
+			_bar(a[0] + Vector3(0, 1, 0), a[1] + Vector3(0, 1, 0), 0.05, col)
+			_bar(a[0] + up, a[1] + up, 0.05, col)
+			_bar(a[0], a[0] + up, 0.05, col)
+	for t in _away:
+		var at: Vector3 = t["at"]
+		if at.distance_to(cam) < 400.0:
+			_bar(at, at + Vector3(0, 40, 0), 0.12, Color(0.4, 0.8, 1.0, 0.35))
+	_im.surface_end()
+
+
 func _tri(a: Vector3, b: Vector3, c: Vector3, ca: Color, cb: Color, cc: Color) -> void:
 	_im.surface_set_color(ca)
 	_im.surface_add_vertex(a)
@@ -350,6 +575,18 @@ func _bar(a: Vector3, b: Vector3, w: float, c: Color) -> void:
 	var s := d.cross((a + b) * 0.5 - cam.global_position).normalized() * w
 	_tri(a - s, a + s, b + s, c, c, c)
 	_tri(a - s, b + s, b - s, c, c, c)
+
+
+## The twelve edges of a block.
+func _cage(p: Vector3, h: float, w: float, c: Color) -> void:
+	for a in 3:
+		var along := Vector3.ZERO
+		along[a] = h
+		for i in 4:
+			var o := Vector3.ZERO
+			o[(a + 1) % 3] = h if i & 1 else -h
+			o[(a + 2) % 3] = h if i & 2 else -h
+			_bar(p + o - along, p + o + along, w, c)
 
 
 func _cube(p: Vector3, h: float, c: Color) -> void:

@@ -127,9 +127,9 @@ waste bin
 post box
 bicycle
 handcart
-motor car
+covered load
 hydrant
-traffic cone
+warning cone
 signpost
 gravestone
 scarecrow
@@ -179,7 +179,7 @@ log pile
 mine cart
 street lamp
 road sign
-traffic light
+tram signal
 tram shelter
 rowing boat
 meat hook

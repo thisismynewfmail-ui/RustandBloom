@@ -134,7 +134,7 @@ fn yields(r: Role) -> &'static [(u16, f32, u8)] {
 pub fn labour(role: Role, bench: block::Id, skill: f32, hours: f32, season: f32, f: &mut Firm, m: &mut Market, r: &mut Rng) -> (f32, u16) {
     let mut worth = 0.0;
     let mut last = 0;
-    let deft = 0.45 + 0.9 * skill;
+    let deft = (0.45 + 0.9 * skill) * (1.0 + 0.2 * f.grade as f32);
     for (id, per, peak) in yields(role) {
         let when = if *peak == 9 { 1.0 } else { 0.35 + 0.65 * (((season - *peak as f32) * std::f32::consts::FRAC_PI_2).cos() * 0.5 + 0.5) };
         let n = (per * hours * deft * when * r.range(0.7, 1.3) + r.f32()).floor();

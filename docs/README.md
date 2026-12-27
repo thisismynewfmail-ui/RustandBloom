@@ -39,6 +39,8 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [peoples, towns and buildings](systems/towns.md) ·
 [how each people dresses a wall](systems/facades.md) ·
 [what only one people builds](systems/own-structures.md) ·
+[places that grow, and new ones](systems/settlements.md) ·
+[explorers](systems/explorers.md) ·
 [beasts and machines](systems/beasts.md) ·
 [plants and water](systems/plants-and-water.md) ·
 [money, work and property](systems/economy.md)

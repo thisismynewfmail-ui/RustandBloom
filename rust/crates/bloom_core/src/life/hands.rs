@@ -596,6 +596,10 @@ impl Stage {
         }
         self.settle_props(c);
         if by == PLAYER {
+            // (a mine has no say in what is built on the hill above it)
+            if solid_ground(s) && self.store.col(c.0 >> 5, c.2 >> 5).is_some_and(|q| q.read().top[((c.2 & 31) * 32 + (c.0 & 31)) as usize] as i32 <= c.1 + 3) {
+                self.soc.mine.insert((c.0 >> 2, c.2 >> 2));
+            }
             let o = self.landlord(c.0, c.2);
             if o != 0 && !matches!(fast()[id(s) as usize].kind, block::Kind::Plant) {
                 self.caught(o, 6.0);
@@ -692,6 +696,8 @@ impl Stage {
         self.changed(c);
         self.events.push(Event::Sound { name: dig_sound(s), at: Vec3::new(c.0 as f32 + 0.5, c.1 as f32 + 0.5, c.2 as f32 + 0.5), loud: 0.5 });
         self.me().practise(Skill::Build, 0.02);
+        // (nobody builds a house on somebody else's wall)
+        self.soc.mine.insert((c.0 >> 2, c.2 >> 2));
         true
     }
 
@@ -1403,6 +1409,10 @@ fn shaped(form: u16, d: usize, top: bool) -> u16 {
         10 => shape::CARPET,
         _ => shape::CUBE,
     }
+}
+
+fn solid_ground(s: State) -> bool {
+    matches!(fast()[id(s) as usize].kind, block::Kind::Mat | block::Kind::Glass)
 }
 
 pub fn dig_sound(s: State) -> &'static str {

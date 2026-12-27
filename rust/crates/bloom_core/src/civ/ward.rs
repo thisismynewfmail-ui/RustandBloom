@@ -6,6 +6,7 @@
 //! has its own name, purse, street plan and way of building, and everything put up there later goes by them.
 
 use super::arch::*;
+use super::grow::Field;
 use super::history::Kind;
 use super::names;
 use super::style::*;
@@ -290,7 +291,7 @@ fn words(c: u8, q: Quarter) -> &'static [&'static str] {
 }
 
 /// A name for a neighbourhood that nobody else in town has yet.
-fn christen(c: u8, q: Quarter, of: u8, had: &[String], r: &mut Rng) -> String {
+pub(super) fn christen(c: u8, q: Quarter, of: u8, had: &[String], r: &mut Rng) -> String {
     for k in 0..24 {
         let w = *r.pick(words(c, q));
         let own = match q {
@@ -453,13 +454,17 @@ pub fn lay_out(t: &Town, ways: &[(f32, f32)], capital_of: u8, r: &mut Rng) -> Ve
 }
 
 /// Side of a cell of the map of wards, metres.
-const FINE: i32 = 4;
+pub(super) const FINE: i32 = 4;
+/// How many steps of the chart there are across a town's map.
+pub(super) fn across(t: &Town) -> i32 {
+    (t.n + FINE - 1) / FINE
+}
 
 /// Which ward each few metres of a town belong to: the nearest, along a wandering border.
-pub fn chart(t: &Town) -> Vec<u8> {
+pub fn chart(t: &Town) -> Field<u8> {
     let m = (t.n + FINE - 1) / FINE;
     if t.wards.is_empty() {
-        return vec![];
+        return Field::all(0, 0);
     }
     let mut v = Vec::with_capacity((m * m) as usize);
     for b in 0..m {
@@ -475,7 +480,7 @@ pub fn chart(t: &Town) -> Vec<u8> {
             v.push(k.unwrap_or(0) as u8);
         }
     }
-    v
+    v.into_iter().collect()
 }
 
 impl Town {
@@ -483,7 +488,8 @@ impl Town {
     pub fn ward_ix(&self, x: i32, z: i32) -> Option<usize> {
         let (a, b) = ((x - self.x0).div_euclid(FINE), (z - self.z0).div_euclid(FINE));
         let m = (self.n + FINE - 1) / FINE;
-        (a >= 0 && b >= 0 && a < m && b < m).then(|| self.chart.get((b * m + a) as usize).map(|k| *k as usize)).flatten()
+        let i = (b * m + a) as usize;
+        (a >= 0 && b >= 0 && a < m && b < m && i < self.chart.len()).then(|| self.chart.at(i) as usize)
     }
     pub fn ward_at(&self, x: i32, z: i32) -> Option<&Ward> {
         self.ward_ix(x, z).and_then(|k| self.wards.get(k))

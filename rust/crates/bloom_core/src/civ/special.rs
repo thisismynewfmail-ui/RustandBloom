@@ -124,7 +124,7 @@ pub fn raise(o: &Order, st: &Style, w: i32, d: i32, b: Body, floors: i32, r: &mu
         GATEHOUSE => gatehouse(&mut j),
         LIGHTHOUSE => lighthouse(&mut j, floors),
         STATION => station(&mut j),
-        CARPARK => carpark(&mut j, floors),
+        BIKE_TOWER => bike_tower(&mut j, floors),
         RADIO_MAST => mast(&mut j),
         CLOCK_TOWER => clock_tower(&mut j, floors),
         WATER_TOWER => water_tower(&mut j),
@@ -1127,66 +1127,97 @@ fn station(j: &mut Job) -> Out {
     (c, 3, b)
 }
 
-fn carpark(j: &mut Job, floors: i32) -> Out {
+/// Decks round a drum, joined by one long ramp that goes round and round, with a bicycle on every hook.
+fn bike_tower(j: &mut Job, floors: i32) -> Out {
     let (x0, z0, x1, z1) = j.b;
-    let mut c = j.canvas(floors * 4 + 6, 2);
+    let mut c = j.canvas(floors * 4 + 9, 2);
     let s = j.st;
-    let m = if s.culture == KURO { CONCRETE_DARK } else { CONCRETE };
-    for f in 0..=floors {
-        let y = f * 4;
-        // the ramp takes the east bay of every deck
-        for z in z0..=z1 {
-            for x in x0..=x1 {
-                let ramp = x >= x1 - 4 && x < x1 && z > z0 + 3 && z < z1 - 3;
-                if f > 0 && ramp && (z - z0) % 100 < z1 - z0 - 6 {
-                    c.put(x, y, z, AIR);
-                    continue;
-                }
-                c.put(x, y, z, if f == 0 { ASPHALT } else { m });
+    let dark = s.culture == KURO;
+    let (deck, post, glow) = if dark { (CONCRETE_DARK, STEEL_DARK, NEON_BAR_CYAN) } else { (CONCRETE_WHITE, OAK, LAMP_TUBE) };
+    let (cx, cz) = ((x0 + x1) as f32 * 0.5, (z0 + z1) as f32 * 0.5);
+    let r = ((x1 - x0).min(z1 - z0)) as f32 * 0.5;
+    let core = 2.4;
+    let top = floors * 4;
+    // so far round the drum, 0..1, from the way in
+    let round = |x: f32, z: f32| ((x - cx).atan2(-(z - cz)) / std::f32::consts::TAU + 1.0).fract();
+    for z in z0..=z1 {
+        for x in x0..=x1 {
+            let (px, pz) = (x as f32 - cx, z as f32 - cz);
+            let d = px.hypot(pz);
+            if d > r + 0.4 {
+                continue;
             }
-        }
-        if f < floors {
-            let len = z1 - z0 - 7;
-            for z in z0 + 4..z1 - 3 {
-                let t = (z - z0 - 4) as f32 / len as f32 * 8.0;
-                let h = t as i32;
-                for x in x1 - 4..x1 {
-                    c.put(x, y + 1 + h / 2, z, st(m, if h % 2 == 0 { shape::SLAB } else { shape::CUBE }));
-                    for k in y + 1..y + 1 + h / 2 {
-                        c.put(x, k, z, m);
-                    }
-                }
-            }
-            for x in (x0..=x1).step_by(6) {
-                for z in [z0, z1, (z0 + z1) / 2] {
-                    if x < x1 - 4 || x == x1 {
-                        for k in 1..4 {
-                            c.put(x, y + k, z, m);
+            let t = round(x as f32, z as f32);
+            c.put(x, 0, z, if d > r - 1.0 { deck } else { PAVER_DARK });
+            for f in 0..=floors {
+                let y = f * 4;
+                if d <= core {
+                    // the drum itself, and a lift for whoever cannot face the ramp
+                    if f < floors {
+                        for k in 1..=4 {
+                            c.put(x, y + k, z, if d > core - 1.0 { if t < 0.08 || t > 0.92 { AIR } else { GLASS_DARK } } else { AIR });
                         }
                     }
+                    if d < 0.9 {
+                        for k in 1..=4 {
+                            c.put(x, y + k, z, if f < floors { st(LADDER, S as u16) } else { AIR });
+                        }
+                    }
+                    continue;
+                }
+                if d < r - 3.4 {
+                    // the ramp, half a step at a time
+                    if f < floors {
+                        let h = (t * 8.0) as i32;
+                        let q = y + 1 + h / 2;
+                        for k in y + 1..q {
+                            c.put(x, k, z, if k + 1 == q { deck } else { AIR });
+                        }
+                        c.put(x, q, z, if h % 2 == 0 { st(deck, shape::SLAB) } else { deck });
+                        for k in q + 1..q + 4 {
+                            c.put(x, k, z, AIR);
+                        }
+                    }
+                } else if f > 0 {
+                    c.put(x, y, z, if d > r - 0.7 { glow } else { deck });
+                    if f <= floors && d > r - 0.7 && f < floors {
+                        c.put(x, y + 1, z, st(BARS, shape::PANE));
+                    }
                 }
             }
-            for i in 0..3 {
-                if j.r.chance(0.6) {
-                    j.prop(&mut c, p::CAR, (x0 + 4 + i * 4) as f32, (y + 1) as f32, z1 as f32 - 2.6, 0.0);
-                }
-            }
-            c.put(x0 + 4, y + 3, (z0 + z1) / 2 - 2, st(LAMP_TUBE, shape::CEIL));
         }
-        if f > 0 {
-            for x in x0..=x1 {
-                for z in [z0, z1] {
-                    c.put(x, y + 1, z, st(m, shape::PANEL + if z == z0 { N as u16 } else { S as u16 }));
-                }
+    }
+    // the frame that holds it all up, leaning in a little toward the top
+    for k in 0..12 {
+        let a = (k as f32 + 0.5) / 12.0 * std::f32::consts::TAU;
+        for y in 1..=top + 4 {
+            let q = r - 0.2 - (y as f32 / (top + 4) as f32).powi(3) * 1.6;
+            c.put((cx + a.sin() * q).round() as i32, y, (cz - a.cos() * q).round() as i32, st(post, shape::POST));
+        }
+    }
+    for f in 0..floors {
+        for k in 0..16 {
+            let a = (k as f32 + 0.5) / 16.0 * std::f32::consts::TAU;
+            let (x, z) = (cx + a.sin() * (r - 1.7), cz - a.cos() * (r - 1.7));
+            if f == 0 && !(0.12..0.88).contains(&(k as f32 / 16.0)) || !j.r.chance(0.72) {
+                continue;
             }
-            for z in z0..=z1 {
-                c.put(x0, y + 1, z, st(m, shape::PANEL + W as u16));
-                c.put(x1, y + 1, z, st(m, shape::PANEL + E as u16));
+            j.prop(&mut c, p::BICYCLE, x + 0.5, (f * 4 + 1) as f32, z + 0.5, -a);
+        }
+        let a = (f as f32 * 0.37 + 0.3) * std::f32::consts::TAU;
+        c.put((cx + a.sin() * (r - 3.0)).round() as i32, f * 4 + 4, (cz - a.cos() * (r - 3.0)).round() as i32, st(LAMP_TUBE, shape::CEIL));
+    }
+    // and a hat, so that the saddles stay dry
+    for z in z0..=z1 {
+        for x in x0..=x1 {
+            let d = (x as f32 - cx).hypot(z as f32 - cz);
+            if d <= r - 0.6 {
+                c.put(x, top + 4 + ((r - d) * 0.45) as i32, z, if dark { STEEL_DARK } else if d < core { GLASS } else { ROOF_WOOD });
             }
         }
     }
     j.entry(&mut c, (x0 + x1) / 2, 0);
-    (c, floors, vec![bulk([x0, 0, z0], [x1 + 1, floors * 4 + 2, z1 + 1], 0.0, m, m, false)])
+    (c, floors, vec![bulk([x0 + 1, 0, z0 + 1], [x1, top + 6, z1], 0.2, deck, post, true)])
 }
 
 fn gatehouse(j: &mut Job) -> Out {

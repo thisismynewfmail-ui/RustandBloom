@@ -14,8 +14,7 @@
 
 use crate::civ::history::History;
 use crate::civ::atlas;
-use crate::civ::land::Land;
-use crate::civ::town::Town;
+use crate::civ::land::{Land, MadeDo};
 use crate::civ::names;
 use crate::life::beast::Creature;
 use crate::life::folk::{Firm, Lots};
@@ -27,6 +26,7 @@ use crate::life::person::{Id, Person, PLAYER};
 use crate::life::ropes::Rope;
 use crate::life::society::{News, Society, TownState};
 use crate::life::stage::Stage;
+use crate::life::trek::{Camp, Trek};
 use crate::nn::Mlp;
 use crate::rng::hash_str;
 use crate::time::Clock;
@@ -134,6 +134,52 @@ struct Books {
     /// what the player has been given for nothing, so that it is not given twice
     #[serde(default)]
     gifts: u32,
+    /// what each people has learned about what a place wants, and where to put it
+    #[serde(default)]
+    councils: Vec<Mlp>,
+    #[serde(default)]
+    surveyors: Vec<Mlp>,
+    /// what was built of other stuff than it was drawn in, and how worn each lot is that somebody has seen to
+    #[serde(default)]
+    made_do: Vec<((u16, u16), Vec<MadeDo>)>,
+    #[serde(default)]
+    care: Vec<((u16, u16), u8)>,
+    /// ground the player has made their own
+    #[serde(default)]
+    mine: Vec<(i32, i32)>,
+    #[serde(default)]
+    away: Vec<((u16, u16), Vec<Id>)>,
+    #[serde(default)]
+    fetching: Vec<(Id, crate::life::yard::Stuff)>,
+    #[serde(default)]
+    parties: Vec<crate::life::settle::Party>,
+    /// tents that are up, and where
+    #[serde(default)]
+    pitched: Vec<(u32, Vec<(u32, (i32, i32))>)>,
+    #[serde(default)]
+    treks: Vec<Trek>,
+    #[serde(default)]
+    lost: Vec<Trek>,
+    #[serde(default)]
+    next_trek: u32,
+    #[serde(default)]
+    next_find: u32,
+    #[serde(default)]
+    camps: Vec<Camp>,
+    #[serde(default)]
+    whispers: Vec<((i32, i32), f32)>,
+    #[serde(default)]
+    tracks: Vec<((u32, u32), f32)>,
+    #[serde(default)]
+    journals: Vec<(Id, u16, f64, Vec<String>)>,
+    #[serde(default)]
+    pacts: Vec<((u16, u16), f32)>,
+    #[serde(default)]
+    nose: Option<Mlp>,
+    #[serde(default)]
+    back_since: Vec<(Id, f64)>,
+    #[serde(default)]
+    told: Vec<crate::life::society::Find>,
     /// how many cells wide the map was when `trail` was numbered
     #[serde(default = "first_width")]
     wide: u32,
@@ -150,7 +196,9 @@ pub struct Copy_ {
     lots: Vec<((u16, u16), Firm)>,
     books: Books,
     land: Vec<Patch>,
-    towns: Vec<Arc<Town>>,
+    map: atlas::Survey,
+    /// how often the map had been added to
+    edition: u32,
     /// The air is not the stage's to know: whoever keeps it adds it.
     pub weather: Option<Weather>,
 }
@@ -227,7 +275,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
                 let r = s.land.rising.read();
                 for (ti, t) in v.iter_mut().enumerate() {
                     for q in &mut t.sites {
-                        q.laid = r.get(&(ti as u16, q.lot)).map_or(vec![], |r| r.laid.iter().enumerate().filter(|b| *b.1).map(|b| b.0 as u32).collect());
+                        q.put_away(r.get(&(ti as u16, q.lot)));
                     }
                 }
                 v
@@ -269,10 +317,32 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             creative: st.creative,
             decree: s.decree,
             gifts: st.gifts,
+            councils: s.councils.clone(),
+            surveyors: s.surveyors.clone(),
+            made_do: s.land.made_do.read().iter().map(|(k, v)| (*k, v.clone())).collect(),
+            care: s.land.care.read().iter().map(|(k, v)| (*k, *v)).collect(),
+            mine: s.mine.iter().copied().collect(),
+            away: s.away.iter().map(|(k, v)| (*k, v.clone())).collect(),
+            fetching: s.fetching.iter().map(|(k, v)| (*k, *v)).collect(),
+            parties: s.parties.clone(),
+            pitched: st.pitched.iter().map(|(k, v)| (*k, v.clone())).collect(),
+            treks: s.treks.clone(),
+            lost: s.lost.clone(),
+            next_trek: s.next_trek,
+            next_find: s.next_find,
+            camps: s.camps.clone(),
+            whispers: s.whispers.clone(),
+            tracks: s.tracks.iter().map(|(k, v)| (*k, *v)).collect(),
+            journals: s.journals.clone(),
+            pacts: s.pacts.iter().map(|(k, v)| (*k, *v)).collect(),
+            nose: Some(s.nose.clone()),
+            back_since: s.back_since.iter().map(|(k, v)| (*k, *v)).collect(),
+            told: s.told.clone(),
             wide: MAP as u32,
         },
         land,
-        towns: s.land.towns.now(),
+        map: atlas::Survey::of(&s.land),
+        edition: s.land.edition(),
         weather: None,
     }
 }
@@ -283,6 +353,8 @@ pub struct Keeper {
     pub dir: PathBuf,
     wrote: FxHashMap<Id, (u64, PathBuf)>,
     chronicle: u64,
+    /// which edition of the map is on disk, if this keeper put it there
+    drawn: Option<u32>,
 }
 
 fn write(p: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -317,16 +389,17 @@ impl Keeper {
     /// Write a copy out. Returns how many people had changed.
     pub fn write(&mut self, c: &Copy_) -> Result<usize, String> {
         fs::create_dir_all(&self.dir).map_err(|e| format!("{}: {e}", self.dir.display()))?;
-        let h = text(&*c.history)?;
+        let h = text(&c.history.until(c.map.towns.len()))?;
         let k = hash_str(1, &String::from_utf8_lossy(&h));
         if k != self.chronicle {
             write(&self.dir.join("history.json"), &h)?;
             self.chronicle = k;
         }
-        // towns do not move: once is enough
+        // towns do not move: once is enough, until somebody adds to one
         let atlas = self.dir.join("towns.lz4");
-        if !atlas.exists() {
-            write(&atlas, &atlas::write(c.towns.iter().map(|t| &**t))?)?;
+        if !atlas.exists() || self.drawn.unwrap_or(0) != c.edition {
+            write(&atlas, &atlas::write(&c.map)?)?;
+            self.drawn = Some(c.edition);
         }
         write(&self.dir.join("society.json"), &text(&c.books)?)?;
         write(&self.dir.join("economy.json"), &text(&c.lots)?)?;
@@ -375,7 +448,10 @@ impl Keeper {
     pub fn land(&self, map: Arc<Map>, say: &(dyn Fn(&str, f32) + Sync)) -> Result<Land, String> {
         let h = self.history()?;
         match fs::read(self.dir.join("towns.lz4")) {
-            Ok(b) => Land::again(map, h, atlas::read(&b)?),
+            Ok(b) => {
+                let (towns, roads) = atlas::read(&b)?;
+                Land::again(map, h, towns, roads)
+            }
             Err(_) => Ok(Land::settle(map, h, say)),
         }
     }
@@ -451,6 +527,8 @@ impl Keeper {
         }
         // plots built on since the beginning are no longer empty
         *land.gone.lock() = b.gone.into_iter().collect();
+        *land.made_do.write() = b.made_do.into_iter().collect();
+        *land.care.write() = b.care.into_iter().collect();
         let mut soc = Society::restore(land, b.clock, people, lots, card.seed, b.errands);
         soc.nets = b.nets;
         // (minds put away before there were as many senses, or as many things to want)
@@ -458,9 +536,24 @@ impl Keeper {
         if b.eyes.len() == soc.eyes.len() {
             soc.eyes = b.eyes;
         }
+        if b.councils.len() == soc.councils.len() && b.surveyors.len() == soc.surveyors.len() {
+            (soc.councils, soc.surveyors) = (b.councils, b.surveyors);
+        }
+        (soc.mine, soc.away, soc.fetching) = (b.mine.into_iter().collect(), b.away.into_iter().collect(), b.fetching.into_iter().collect());
+        soc.parties = b.parties;
+        (soc.treks, soc.lost, soc.next_trek, soc.next_find, soc.camps, soc.whispers, soc.journals) = (b.treks, b.lost, b.next_trek, b.next_find, b.camps, b.whispers, b.journals);
+        (soc.tracks, soc.pacts) = (b.tracks.into_iter().collect(), b.pacts.into_iter().collect());
+        (soc.back_since, soc.told) = (b.back_since.into_iter().collect(), b.told);
+        if let Some(n) = b.nose {
+            soc.nose = n;
+        }
         for (t, mut o) in soc.towns.iter_mut().zip(b.towns) {
             // who lives where is worked out afresh; the rest is as it was
             (o.folk, o.uses) = (std::mem::take(&mut t.folk), std::mem::take(&mut t.uses));
+            if o.yard == Default::default() {
+                // (put away before there were yards)
+                o.yard = std::mem::take(&mut t.yard);
+            }
             *t = o;
         }
         soc.raise_sites();
@@ -511,6 +604,7 @@ impl Keeper {
         st.bonds = b.bonds.into_iter().collect();
         (st.offers, st.next_offer, st.messages) = (b.offers, b.next_offer, b.messages);
         st.brain.library = b.library;
+        st.pitched = b.pitched.into_iter().collect();
         st.grades = b.grades.into_iter().collect();
         (st.sown, st.beds) = (b.sown.into_iter().collect(), b.beds);
         // those in capsules are nowhere, and the diary is to leave them be

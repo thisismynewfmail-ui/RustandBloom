@@ -1,0 +1,1601 @@
+//! Going to see what is there.
+//!
+//! Some people cannot leave a hill alone. They think about it for a week, put by bread and torches, talk a
+//! friend or two into it, and are gone before it is light. Out there they go by what the land lets them see
+//! from where they stand, by the scent that better days have left on the ground, and by how much is left in the
+//! bag. What they find is really there: the ground they stand on is made, as it is for anybody, and looked at.
+//! Before dark they stop, make a fire, and sleep in turns. What they come home with, or ring up about, is
+//! told, written down, and thought over; and then others go: to dig, to say good day, to take it, or to live
+//! there. Where enough feet have gone the grass stops growing, and that is how most roads begin.
+
+use super::item::{self, *};
+use super::mind::{Errand, Goal};
+use super::person::{Id, *};
+use super::society::*;
+use super::yard;
+use crate::civ::arch::{self, *};
+use crate::civ::growth;
+use crate::civ::history::Kind as Size;
+use crate::civ::land::Link;
+use crate::civ::names;
+use crate::civ::style::*;
+use crate::nn::Mlp;
+use crate::rng::{hash01, Rng};
+use crate::time::{DAY, HOUR};
+use crate::world::block::{self, *};
+use crate::world::chunk::{Column, CS};
+use crate::world::gen::Generator;
+use crate::world::map::{mi, Biome, CELL, MAP, SEA};
+use crate::world::chunk::Reader;
+use crate::world::props::{p, Prop};
+use super::stage::Stage;
+use glam::Vec3;
+use rustc_hash::FxHashMap;
+use serde::{Deserialize, Serialize};
+
+/// What a party has gone out for.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Aim {
+    /// whatever there is
+    See,
+    /// somebody who ought to have been back by now
+    Seek(Id),
+    /// a load of something somebody found: which of the town's finds
+    Fetch(u32),
+    /// to say good day to the people of another place
+    Call(u16),
+    /// to take what they have
+    Raid(u16),
+}
+impl Aim {
+    pub fn text(self, s: &Society) -> String {
+        let place = |t: u16| s.land.history.places[t as usize].name.clone();
+        match self {
+            Aim::See => "to see what is there".into(),
+            Aim::Seek(i) => format!("looking for {}", s.p(i).given),
+            Aim::Fetch(_) => "to bring some of it home".into(),
+            Aim::Call(t) => format!("to say good day in {}", place(t)),
+            Aim::Raid(t) => format!("to take what they can from {}", place(t)),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Leg {
+    /// getting ready: bread, torches, a rope
+    #[default]
+    Pack,
+    Walk,
+    /// looking at something, or at work on it
+    Look,
+    /// feet up for a while
+    Rest,
+    Camp,
+}
+
+/// What sort of thing was found.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Sort { #[default] Rumour, Ore, Gems, Timber, Plants, Fish, Soil, Cave, Wonder, Ruin, People, Machines, Room }
+
+/// Something seen out there.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Seen {
+    pub sort: Sort,
+    pub at: [i32; 3],
+    pub what: String,
+    pub worth: f32,
+    /// what could be carried home from it, and how much of it there is
+    pub item: u16,
+    pub left: f32,
+    /// a settlement, counted from 1
+    pub place: u16,
+}
+
+/// People a long way from home.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Trek {
+    pub id: u32,
+    pub lead: Id,
+    pub who: Vec<Id>,
+    pub home: u16,
+    pub aim: Aim,
+    pub leg: Leg,
+    pub since: f64,
+    /// this leg of it: when it began, when it is over, from where to where
+    pub began: f64,
+    pub until: f64,
+    pub from: [f32; 3],
+    pub to: [f32; 3],
+    /// days that what is in the bags will last all of them
+    pub food: f32,
+    /// the cells they have come through
+    pub path: Vec<(i32, i32)>,
+    /// and mean to go through
+    pub way: Vec<(i32, i32)>,
+    pub goal: (i32, i32),
+    /// going back
+    pub back: bool,
+    pub nights: u8,
+    /// what they have seen and not told anybody at home yet
+    pub finds: Vec<Find>,
+    /// how good a trip it has been so far, and what they went by when they chose it
+    pub worth: f32,
+    pub x: Vec<f32>,
+    /// blocks' worth, or goods, on their backs
+    pub load: Vec<(u16, f32)>,
+    /// whoever keeps the notebook writes a line now and then
+    #[serde(default)]
+    pub notes: Vec<String>,
+}
+impl Trek {
+    /// Where they are, as near as anybody could say.
+    pub fn at(&self, t: f64) -> [f32; 3] {
+        let k = if self.until > self.began && self.leg == Leg::Walk { ((t - self.began) / (self.until - self.began)).clamp(0.0, 1.0) as f32 } else { 1.0 };
+        [self.from[0] + (self.to[0] - self.from[0]) * k, self.from[1] + (self.to[1] - self.from[1]) * k, self.from[2] + (self.to[2] - self.from[2]) * k]
+    }
+}
+
+/// How many things a scout weighs about a piece of country they have not been to.
+pub const NOSE: usize = 9;
+/// What an old hand would say about where to go.
+fn wise(x: &[f32]) -> f32 {
+    0.55 * x[0] + 0.40 * x[1] + 0.20 * x[2] + 0.14 * x[3] + 0.10 * x[4] - 0.45 * x[5] - 0.75 * x[6] + 0.25 * x[7] + 0.10 * x[8]
+}
+/// A nose for country, taught the obvious and left to learn the rest.
+pub fn nose(seed: u64) -> Mlp {
+    let mut n = Mlp::new(&[NOSE, 14, 8, 1], seed);
+    let mut r = Rng::new(seed ^ 0x9053);
+    for _ in 0..5000 {
+        let x: Vec<f32> = (0..NOSE).map(|_| r.f32()).collect();
+        n.teach(&x, wise(&x), 0.03);
+    }
+    n
+}
+
+// ------------------------------------------------------------- eyes
+
+/// What can be told by walking over a piece of ground and looking at it: rock with something in it, a way
+/// down into the dark, standing timber, whatever is worth picking.
+pub fn spy(c: &Column) -> Vec<Seen> {
+    let (ox, oz) = (c.cx * CS, c.cz * CS);
+    let mut ore: FxHashMap<u16, (u32, [i32; 3])> = FxHashMap::default();
+    let (mut logs, mut log_at, mut herbs, mut herb_at, mut mouth, mut mouth_at) = (0u32, [0; 3], 0u32, [0; 3], 0u32, [0; 3]);
+    let top = |x: i32, z: i32| c.top[(z * CS + x) as usize] as i32;
+    for z in 1..CS - 1 {
+        for x in 1..CS - 1 {
+            let t = top(x, z);
+            // trees: down from the top until there is ground
+            let mut y = t;
+            while y > (t - 34).max(1) {
+                let b = id(c.get(x, y, z));
+                let q = &fast()[b as usize];
+                if q.flags & f::WOOD != 0 && q.flags & f::NATURAL != 0 {
+                    logs += 1;
+                    log_at = [ox + x, y, oz + z];
+                } else if q.kind == block::Kind::Mat && b != AIR {
+                    break;
+                } else if matches!(b, LAVENDER | GLOWCAP | BERRY_BUSH | MUSHROOM | GOLDENROD) {
+                    herbs += 1;
+                    herb_at = [ox + x, y, oz + z];
+                }
+                y -= 1;
+            }
+            // rock that shows, and what is in it
+            for d in 0..7 {
+                let h = y - d;
+                if h < 2 {
+                    break;
+                }
+                let b = id(c.get(x, h, z));
+                if matches!(b, ORE_COAL | ORE_COPPER | ORE_IRON | ORE_SILVER | ORE_GOLD | ORE_RUBY | ORE_SAPPHIRE | ORE_SALT | ORE_SULFUR | CRYSTAL | CRYSTAL_BLUE | CRYSTAL_GREEN | ORE_MARROW) {
+                    let bare = DIR.iter().any(|(a, b2)| c.get(x + a, h, z + b2) == AIR) || c.get(x, h + 1, z) == AIR;
+                    if bare || d < 2 {
+                        let e = ore.entry(b).or_insert((0, [ox + x, h, oz + z]));
+                        e.0 += 1;
+                    }
+                }
+            }
+            // a hole one could walk into: air with a roof on it, open to the side
+            for h in (y - 9).max(3)..y - 2 {
+                if c.get(x, h, z) == AIR && c.get(x, h + 1, z) == AIR && c.get(x, h - 1, z) != AIR && DIR.iter().any(|(a, b)| top(x + a, z + b) <= h) {
+                    mouth += 1;
+                    mouth_at = [ox + x, h, oz + z];
+                }
+            }
+        }
+    }
+    let mut v = vec![];
+    for (b, (n, at)) in ore {
+        let (what, worth, sort, item) = match b {
+            ORE_COAL => ("coal showing in the bank", 0.55, Sort::Ore, item::COAL),
+            ORE_COPPER => ("copper staining the rocks", 0.7, Sort::Ore, ORE_COPPER),
+            ORE_IRON => ("a seam of iron in the rock", 0.8, Sort::Ore, ORE_IRON),
+            ORE_SILVER => ("silver, a thread of it, in white stone", 0.9, Sort::Gems, ORE_SILVER),
+            ORE_GOLD => ("gold, enough to fall out over", 1.0, Sort::Gems, ORE_GOLD),
+            ORE_RUBY => ("gem-bearing rock, red ones", 1.0, Sort::Gems, ORE_RUBY),
+            ORE_SAPPHIRE => ("gem-bearing rock, blue ones", 1.0, Sort::Gems, ORE_SAPPHIRE),
+            ORE_SALT => ("rock salt one could cut in blocks", 0.5, Sort::Ore, item::SALT_LUMP),
+            ORE_SULFUR => ("sulphur, by the smell before the sight of it", 0.5, Sort::Ore, item::SULFUR),
+            ORE_MARROW => ("a vein in the rock that is not stone", 0.2, Sort::Ore, ORE_MARROW),
+            _ => ("crystals that hum when one leans on them", 0.95, Sort::Gems, b),
+        };
+        // (what shows is the least of it)
+        v.push(Seen { sort, at, what: what.into(), worth: (worth + (n as f32 * 0.01).min(0.1)).min(1.0), item, left: n as f32 * 9.0, place: 0 });
+    }
+    if mouth > 9 {
+        v.push(Seen { sort: Sort::Cave, at: mouth_at, what: "a cave that breathes".into(), worth: 0.5, item: 0, left: 0.0, place: 0 });
+    }
+    if logs > 70 {
+        v.push(Seen { sort: Sort::Timber, at: log_at, what: "good straight timber, acres of it".into(), worth: 0.45 + (logs as f32 / 900.0).min(0.2), item: OAK_LOG, left: logs as f32 * 14.0, place: 0 });
+    }
+    if herbs > 14 {
+        v.push(Seen { sort: Sort::Plants, at: herb_at, what: "a slope thick with healing herbs".into(), worth: 0.5, item: item::HERBS, left: herbs as f32 * 3.0, place: 0 });
+    }
+    v.sort_by(|a, b| b.worth.total_cmp(&a.worth).then(a.at.cmp(&b.at)));
+    v
+}
+
+fn cell_of(at: [f32; 3]) -> (i32, i32) {
+    ((at[0] / CELL) as i32, (at[2] / CELL) as i32)
+}
+fn on_map(c: (i32, i32)) -> bool {
+    (4..MAP - 4).contains(&c.0) && (4..MAP - 4).contains(&c.1)
+}
+
+impl Society {
+    pub fn trek_of(&self, id: Id) -> Option<&Trek> {
+        self.treks.iter().find(|t| t.who.contains(&id))
+    }
+    fn trek_ix(&self, id: Id) -> Option<usize> {
+        self.treks.iter().position(|t| t.who.contains(&id))
+    }
+
+    /// Somewhere dry and not too steep to stand in a cell of the map.
+    fn footing(&self, c: (i32, i32)) -> [f32; 3] {
+        let m = &self.land.map;
+        let (x, z) = ((c.0 as f32 + 0.5) * CELL, (c.1 as f32 + 0.5) * CELL);
+        let mut best = (f32::MAX, x, z);
+        for k in 0..9 {
+            let (a, b) = (((k % 3) - 1) as f32 * 9.0, ((k / 3) - 1) as f32 * 9.0);
+            let (h, w) = m.ground(x + a, z + b);
+            let steep = (m.ground(x + a + 3.0, z + b).0 - h).abs() + (m.ground(x + a, z + b + 3.0).0 - h).abs();
+            let v = steep + if w > h { 60.0 + w - h } else { 0.0 } + (a.abs() + b.abs()) * 0.05;
+            if v < best.0 {
+                best = (v, x + a, z + b);
+            }
+        }
+        [best.1, self.land.level(best.1, best.2), best.2]
+    }
+
+    /// Weigh up a piece of country nobody at home has told them about.
+    fn sniff(&self, c: (i32, i32), home: (i32, i32), reach: f32) -> [f32; NOSE] {
+        let m = &self.land.map;
+        let i = mi(c.0, c.1);
+        let mut new = 0.0;
+        for b in -2..=2 {
+            for a in -2..=2 {
+                new += !self.known.contains(&(c.0 + a, c.1 + b)) as u8 as f32 / 25.0;
+            }
+        }
+        // how much one would see from it
+        let round = [(3, 0), (-3, 0), (0, 3), (0, -3)].iter().map(|(a, b)| m.h[mi((c.0 + a).clamp(0, MAP - 1), (c.1 + b).clamp(0, MAP - 1))]).sum::<f32>() / 4.0;
+        let d = ((c.0 - home.0) as f32).hypot((c.1 - home.1) as f32) / reach.max(1.0);
+        let b = Biome::from_u8(m.biome[i]);
+        [
+            new,
+            self.trail[i].clamp(0.0, 1.5) / 1.5,
+            ((m.h[i] - round) / 30.0 + 0.3).clamp(0.0, 1.0),
+            m.rough[i].min(1.0),
+            (m.lake[i] > 0.0 || m.flow[i] > 80.0) as u8 as f32,
+            d.min(1.0),
+            (-self.trail[i]).clamp(0.0, 1.0).max((b == Biome::Blight) as u8 as f32 * 0.8),
+            self.whispers.iter().filter(|w| (w.0 .0 - c.0).abs().max((w.0 .1 - c.1).abs()) < 5).map(|w| w.1).fold(0.0, f32::max),
+            b.trees(),
+        ]
+    }
+
+    /// Where to go next, for somebody whose legs and bag will take them so many cells from home.
+    fn choose_country(&mut self, id: Id, reach: f32) -> Option<((i32, i32), Vec<f32>)> {
+        let home = { let s = &self.land.history.places[self.p(id).town as usize]; (s.x >> 5, s.z >> 5) };
+        let bold = self.p(id).nature().temper.novelty.clamp(-1.0, 2.0);
+        let mut best: Option<(f32, (i32, i32), [f32; NOSE])> = None;
+        for _ in 0..46 {
+            let a = self.rng.f32() * std::f32::consts::TAU;
+            let d = self.rng.range(0.25, 1.0) * reach;
+            let c = (home.0 + (a.cos() * d) as i32, home.1 + (a.sin() * d) as i32);
+            if !on_map(c) || self.land.map.h[mi(c.0, c.1)] <= SEA + 0.5 {
+                continue;
+            }
+            let x = self.sniff(c, home, reach);
+            let v = self.nose.run(&x) + bold * 0.08 * x[0] + self.rng.f32() * 0.14;
+            if best.is_none_or(|b| v > b.0) {
+                best = Some((v, c, x));
+            }
+        }
+        best.map(|b| (b.1, b.2.to_vec()))
+    }
+
+    // ------------------------------------------------------------- getting ready
+
+    /// Somebody has decided to go and look. Works out how far, talks to friends, and starts packing. What they
+    /// do first, or nothing if there is no bread to be had.
+    pub(super) fn set_out(&mut self, lead: Id) -> Option<Errand> {
+        let ti = self.p(lead).town as usize;
+        if self.trek_ix(lead).is_some() || self.land.towns[ti].culture >= HUSK {
+            return None;
+        }
+        // they have only just got their boots off
+        let q = self.p(lead);
+        let t = q.nature().temper;
+        if self.back_since.get(&lead).is_some_and(|b| self.clock.t - b < (5.5 - 1.6 * t.novelty as f64).clamp(2.0, 9.0) * DAY) {
+            return None;
+        }
+        let bold = 1.0 + 0.35 * t.novelty.clamp(-0.8, 2.0) + 0.5 * q.skill(Skill::Endure);
+        let reach = (self.rng.range(12.0, 40.0) * bold).min(90.0);
+        let (goal, x) = self.choose_country(lead, reach)?;
+        let mut who = vec![lead];
+        // nobody sensible goes alone, and not everybody is sensible
+        let want = 1 + self.rng.below(if t.extra > 0.2 { 4 } else { 3 });
+        for _ in 0..want {
+            match self.companion_for(&who) {
+                Some(w) => who.push(w),
+                None => break,
+            }
+        }
+        self.go(lead, who, Aim::See, goal, x)
+    }
+
+    /// A friend of any of them with itchy feet and nothing better to do.
+    fn companion_for(&mut self, who: &[Id]) -> Option<Id> {
+        let lead = who[0];
+        let town = self.p(lead).town;
+        let clock = self.clock;
+        let mut v: Vec<(f32, Id)> = vec![];
+        for w in who {
+            for t in &self.p(*w).ties {
+                let i = t.who;
+                if i <= PLAYER || t.like < 0.25 || who.contains(&i) || v.iter().any(|x| x.1 == i) {
+                    continue;
+                }
+                let p = self.p(i);
+                if !p.alive() || p.town != town || !p.adult(&clock) || p.age(&clock) > 60.0 || self.live.contains(&i) || p.follows != 0 || p.plight.is_some() || p.body.plight() > 0.2 || self.trek_ix(i).is_some() || self.is_away(i) {
+                    continue;
+                }
+                let itch = match p.role { Role::Explorer => 0.7, Role::Hunter | Role::Wanderer => 0.4, Role::None | Role::Labourer => 0.25, _ => continue };
+                let n = p.nature().temper;
+                v.push((itch + 0.25 * n.novelty + 0.4 * t.like + 0.2 * p.mood.boredom - p.children.len() as f32 * 0.08, i));
+            }
+        }
+        v.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        v.first().filter(|x| x.0 > 0.42).map(|x| x.1)
+    }
+
+    /// A party, an aim and a place: pack, and go in the morning.
+    pub fn go(&mut self, lead: Id, who: Vec<Id>, aim: Aim, goal: (i32, i32), x: Vec<f32>) -> Option<Errand> {
+        let ti = self.p(lead).town;
+        let start = self.middle(ti);
+        let a = cell_of(start);
+        let way = self.over_land(a, goal)?;
+        // there and back at a day's walk a day, a day to look about, and something over for the careful
+        let far = way.len() as f32 * CELL;
+        let days = 2.0 * far / 1100.0 + 1.0 + 0.6 * self.p(lead).nature().temper.consc.clamp(0.0, 1.5);
+        let need = days * who.len() as f32;
+        let mut got = 0.0;
+        let mut packed: Vec<(u16, u16)> = vec![];
+        let m = &mut self.towns[ti as usize].market;
+        let mut larder: Vec<(u16, f32, f32)> = m.goods.iter().filter_map(|(i, g)| if let What::Food { food, .. } = item::def(*i).kind { (food > 0.1 && g.stock >= 2.0).then_some((*i, food, g.stock)) } else { None }).collect();
+        larder.sort_by(|a, b| (b.1 * b.2.min(20.0)).total_cmp(&(a.1 * a.2.min(20.0))).then(a.0.cmp(&b.0)));
+        for (i, food, stock) in larder {
+            if got >= need {
+                break;
+            }
+            let n = ((need - got) / (food * 0.9)).ceil().min(stock * 0.4).floor();
+            if n >= 1.0 {
+                m.good(i).stock -= n;
+                m.good(i).want += n * 0.15;
+                got += n * food * 0.9;
+                packed.push((i, n as u16));
+            }
+        }
+        if got < need * 0.35 {
+            // the shelves are bare. Another week
+            return None;
+        }
+        let bill = 0.4 * need;
+        if self.towns[ti as usize].treasury > 60.0 { self.towns[ti as usize].treasury -= bill } else { self.p_mut(lead).coins = (self.p(lead).coins - bill).max(0.0) }
+        for (i, n) in packed.iter().take(4) {
+            self.p_mut(lead).bag.give(*i, (*n).min(6));
+        }
+        if self.p(lead).bag.count(TORCH) == 0 {
+            self.p_mut(lead).bag.give(TORCH, 4);
+        }
+        let now = self.clock.t;
+        let hour = self.clock.hour() as f64;
+        // whoever packs in the evening leaves in the morning
+        let ready = now + self.rng.range(0.7, 2.2) as f64 * HOUR;
+        let until = if (5.0..14.0).contains(&hour) { ready } else { now + (24.0 + 6.0 - hour).rem_euclid(24.0) * HOUR + self.rng.f32() as f64 * HOUR };
+        self.next_trek += 1;
+        let at = self.p(lead).at;
+        let with = match who.len() { 1 => "By myself, which is how I like it".to_string(), n => format!("There are {n} of us") };
+        let note = format!("{}. Going out {}. {with}, and there is bread for {:.0} days.", self.clock.date(), aim.text(self), got / who.len() as f32);
+        self.treks.push(Trek { id: self.next_trek, lead, who: who.clone(), home: ti, aim, leg: Leg::Pack, since: now, began: now, until, from: at, to: at, food: got / who.len() as f32, path: vec![a], way, goal, back: false, nights: 0, finds: vec![], worth: 0.0, x, load: vec![], notes: vec![note] });
+        let k = self.treks.len() - 1;
+        for w in who.iter().copied().filter(|w| *w != lead) {
+            self.drop_errand(w);
+            let e = self.leg_errand(k, w);
+            self.set(w, e);
+        }
+        Some(self.leg_errand(k, lead))
+    }
+
+    /// A way across country, cell by cell, by whatever is easiest: roads where there are any.
+    fn over_land(&self, a: (i32, i32), b: (i32, i32)) -> Option<Vec<(i32, i32)>> {
+        if a == b {
+            return Some(vec![b]);
+        }
+        let v = self.land.roads.line(&self.land.map, mi(a.0, a.1), mi(b.0, b.1))?;
+        Some(v.into_iter().skip(1).map(|k| (k as i32 % MAP, k as i32 / MAP)).collect())
+    }
+
+    /// What one of them is doing on this leg.
+    fn leg_errand(&self, k: usize, id: Id) -> Errand {
+        let t = &self.treks[k];
+        let p = self.p(id);
+        let with = if id == t.lead { t.who.iter().copied().find(|w| *w != id).unwrap_or(0) } else { t.lead };
+        let home = p.home.map(|h| (h.town, h.lot));
+        let names = |s: &Society| t.who.iter().filter(|w| **w != id).map(|w| s.p(*w).given.clone()).collect::<Vec<_>>().join(" and ");
+        let (goal, lot, to, arrive, why) = match t.leg {
+            Leg::Pack => (Goal::Rest, home, home.map_or(p.at, |h| self.entry(h)), t.began, format!("packing: bread for {:.0} days, torches, a rope", t.food)),
+            Leg::Walk => (Goal::Explore, None, t.to, t.until, if t.back { "home, with something to tell".into() } else { t.aim.text(self) }),
+            Leg::Look => (Goal::Explore, None, t.to, t.began, match t.aim { Aim::Fetch(_) => "as much of it as can be carried".into(), _ => t.finds.last().map_or("something over there".into(), |f| f.what.clone()) }),
+            Leg::Rest => (Goal::Rest, None, t.to, t.began, "their feet hurt".into()),
+            Leg::Camp => (Goal::Sleep, None, t.to, t.began, if t.who.len() > 1 { format!("a fire, and {} to keep the other half of the night", names(self)) } else { "a fire, and nobody for miles".into() }),
+        };
+        // (each beside the others and not on top of them)
+        let a = hash01(id as u64, &[t.id as i64]) * std::f32::consts::TAU;
+        let to = if lot.is_none() { [to[0] + a.cos() * 1.7, to[1], to[2] + a.sin() * 1.7] } else { to };
+        Errand { goal, lot, spot: u16::MAX, with, set_out: t.began, arrive, until: t.until, from: if t.leg == Leg::Walk { t.from } else { p.at }, to, why, task: 0, haste: false }
+    }
+
+    // ------------------------------------------------------------- out there
+
+    /// Called whenever one of them has finished what they were at: the first to ask decides for all.
+    /// False if they are nobody's business but their own again.
+    pub(super) fn march(&mut self, id: Id) -> bool {
+        let Some(k) = self.trek_ix(id) else { return false };
+        if self.treks[k].until <= self.clock.t + 1.0 {
+            self.onward(k);
+        }
+        let Some(k) = self.trek_ix(id) else { return false };
+        let mut e = self.leg_errand(k, id);
+        if e.until <= self.clock.t {
+            e.until = self.clock.t + 5.0;
+        }
+        self.set(id, e);
+        true
+    }
+
+    fn leg(&mut self, k: usize, leg: Leg, hours: f64) {
+        let now = self.clock.t;
+        let t = &mut self.treks[k];
+        (t.leg, t.began, t.until, t.from) = (leg, now, now + hours * HOUR, t.to);
+    }
+
+    /// The leg is over. What now?
+    fn onward(&mut self, k: usize) {
+        // who is still here to ask
+        let who: Vec<Id> = self.treks[k].who.iter().copied().filter(|i| self.p(*i).alive() && self.p(*i).role != Role::Stock && self.p(*i).plight.is_none()).collect();
+        if who.is_empty() {
+            self.lost.push(self.treks.swap_remove(k));
+            return;
+        }
+        if !who.contains(&self.treks[k].lead) {
+            self.treks[k].lead = who[0];
+        }
+        self.treks[k].who = who.clone();
+        let lead = self.treks[k].lead;
+        let now = self.clock.t;
+        let was = self.treks[k].leg;
+        let at = self.treks[k].to;
+        let c = cell_of(at);
+        match was {
+            Leg::Pack => {
+                let ti = self.treks[k].home;
+                let to = self.middle(ti);
+                self.treks[k].to = to;
+                let text = format!("{} left {} {}", if who.len() > 1 { format!("{} and {} more", self.name(lead), who.len() - 1) } else { self.name(lead) }, self.land.history.places[ti as usize].name, self.treks[k].aim.text(self));
+                self.towns[ti as usize].news.push(News { t: now, town: ti, act: Deed::Explored, by: lead, to: 0, text });
+            }
+            Leg::Walk => {
+                self.treks[k].path.push(c);
+                if self.treks[k].path.len() > 200 {
+                    self.treks[k].path.remove(0);
+                }
+                self.tread(k);
+                if self.peril(k) {
+                    return;
+                }
+                // home again?
+                let ti = self.treks[k].home as usize;
+                let s = &self.land.history.places[ti];
+                if self.treks[k].back && self.treks[k].way.is_empty() && ((s.x as f32 - at[0]).hypot(s.z as f32 - at[2]) < self.land.towns[ti].radius + 60.0) {
+                    self.home_again(k);
+                    return;
+                }
+                let new = self.look_round_from(k);
+                if new > 0 {
+                    let h = self.rng.range(0.4, 1.5) as f64;
+                    self.leg(k, Leg::Look, h);
+                    return;
+                }
+                if self.treks[k].way.is_empty() && !self.treks[k].back && self.arrived(k) {
+                    return;
+                }
+            }
+            Leg::Look => {
+                if let Aim::Fetch(f) = self.treks[k].aim {
+                    if !self.treks[k].back && self.treks[k].way.is_empty() {
+                        self.dig_out(k, f, now);
+                        self.turn_back(k);
+                    }
+                }
+            }
+            Leg::Camp => {
+                self.treks[k].nights = self.treks[k].nights.saturating_add(1);
+                let day = self.clock.date();
+                let line = format!("{day}. {}", ["Slept badly. Something walked round the fire and did not come into the light.", "Frost on the blankets. Nobody complained, which worries me.", "Woke before the others and watched it get light. Worth the feet.", "Rain in the bread.", "Nothing in the night but our own snoring.", "We counted ourselves twice this morning. The same both times."][self.rng.below(6)]);
+                self.note(k, line);
+            }
+            Leg::Rest => {}
+        }
+        // ---- the state they are in
+        let (mut tired, mut hungry, mut hurt) = (0.0f32, 0.0f32, 0.0f32);
+        for i in &who {
+            let p = self.p(*i);
+            tired = tired.max(1.0 - p.need.sleep);
+            hungry = hungry.max(1.0 - p.need.food);
+            hurt = hurt.max(p.body.plight());
+        }
+        if hungry > 0.45 && self.treks[k].food > 0.0 {
+            // they eat as they go
+            self.treks[k].food -= 0.34;
+            for i in &who {
+                let n = &mut self.p_mut(*i).need;
+                n.food = (n.food + 0.62).min(1.0);
+                n.water = (n.water + 0.7).min(1.0);
+            }
+        } else if hungry > 0.45 {
+            // off the country, which gives what it gives
+            let luck = self.rng.range(0.1, 0.5) * (0.5 + self.p(lead).skill(Skill::Endure));
+            for i in &who {
+                let n = &mut self.p_mut(*i).need;
+                n.food = (n.food + luck).min(1.0);
+                n.water = (n.water + 0.6).min(1.0);
+            }
+        }
+        for i in &who {
+            // out here a bush is a bush
+            let n = &mut self.p_mut(*i).need;
+            (n.relief, n.water) = (n.relief.max(0.7), n.water.max(0.5));
+            n.fun = (n.fun + 0.05).min(1.0);
+            n.company = (n.company + if who.len() > 1 { 0.08 } else { -0.03 }).clamp(0.0, 1.0);
+        }
+        let hour = self.clock.hour();
+        let dark = self.clock.is_night() || !(5.5..20.0).contains(&hour);
+        let mind = self.p(lead).nature().temper;
+        // ---- turn back?
+        if !self.treks[k].back {
+            let home = { let s = &self.land.history.places[self.treks[k].home as usize]; (s.x >> 5, s.z >> 5) };
+            let far = ((c.0 - home.0) as f32).hypot((c.1 - home.1) as f32) * CELL * 1.25;
+            let days = far / 1100.0;
+            let slack = self.treks[k].food - days;
+            let nerve = 0.55 + 0.25 * mind.novelty - 0.2 * mind.neuro + 0.1 * (who.len() as f32 - 1.0) - self.treks[k].worth.min(1.5) * 0.18;
+            if slack < 0.45 - nerve * 0.3 || hurt > 0.3 || self.treks[k].worth > 1.7 && self.rng.chance(0.4) || self.treks[k].nights > 9 {
+                self.turn_back(k);
+            }
+        }
+        // ---- stop for the night, stop for a bit, or go on
+        if dark && was != Leg::Camp {
+            if self.treks[k].back && self.treks[k].way.len() < 5 {
+                // it is hardly worth unpacking
+            } else {
+                self.pitch(k);
+                return;
+            }
+        }
+        if (tired > 0.72 || hurt > 0.15) && !matches!(was, Leg::Camp | Leg::Rest) {
+            let h = self.rng.range(0.5, 1.2) as f64;
+            self.leg(k, Leg::Rest, h);
+            return;
+        }
+        if self.treks[k].way.is_empty() {
+            if self.treks[k].back {
+                // not at the door yet: by the shortest way
+                let s = &self.land.history.places[self.treks[k].home as usize];
+                let to = (s.x >> 5, s.z >> 5);
+                if to != c {
+                    if let Some(w) = self.over_land(c, to) {
+                        self.treks[k].way = w;
+                    }
+                }
+                if self.treks[k].way.is_empty() {
+                    self.home_again(k);
+                    return;
+                }
+            } else {
+                // there is always the next hill
+                let left = (self.treks[k].food * 1100.0 / CELL * 0.4).max(4.0);
+                match self.next_hill(lead, c, left).and_then(|(g, x)| Some((g, x, self.over_land(c, g)?))) {
+                    Some((g, x, w)) => {
+                        let t = &mut self.treks[k];
+                        (t.goal, t.x, t.way) = (g, x, w);
+                    }
+                    None => self.turn_back(k),
+                }
+            }
+        }
+        // ---- the next stretch
+        let n = 4 + self.rng.below(3);
+        let t = &mut self.treks[k];
+        let n = n.min(t.way.len());
+        if n == 0 {
+            let h = 0.5;
+            self.leg(k, Leg::Rest, h);
+            return;
+        }
+        let through: Vec<(i32, i32)> = t.way.drain(..n).collect();
+        let last = through[n - 1];
+        t.path.extend(&through[..n - 1]);
+        let to = self.footing(last);
+        let hours = self.walk(at, to) / HOUR * (1.0 + 0.4 * self.land.map.rough[mi(last.0, last.1)] as f64);
+        self.leg(k, Leg::Walk, hours.max(0.2));
+        self.treks[k].to = to;
+    }
+
+    /// From where they stand: somewhere near that looks worth the walk.
+    fn next_hill(&mut self, id: Id, from: (i32, i32), left: f32) -> Option<((i32, i32), Vec<f32>)> {
+        let home = { let s = &self.land.history.places[self.p(id).town as usize]; (s.x >> 5, s.z >> 5) };
+        let mut best: Option<(f32, (i32, i32), [f32; NOSE])> = None;
+        for _ in 0..26 {
+            let a = self.rng.f32() * std::f32::consts::TAU;
+            let d = self.rng.range(4.0, 14.0f32.min(left).max(5.0));
+            let c = (from.0 + (a.cos() * d) as i32, from.1 + (a.sin() * d) as i32);
+            if !on_map(c) || self.land.map.h[mi(c.0, c.1)] <= SEA + 0.5 {
+                continue;
+            }
+            let x = self.sniff(c, home, 60.0);
+            let v = self.nose.run(&x) + self.rng.f32() * 0.12;
+            if best.is_none_or(|b| v > b.0) {
+                best = Some((v, c, x));
+            }
+        }
+        best.filter(|b| b.0 > 0.16).map(|b| (b.1, b.2.to_vec()))
+    }
+
+    fn turn_back(&mut self, k: usize) {
+        let at = cell_of(self.treks[k].to);
+        let s = &self.land.history.places[self.treks[k].home as usize];
+        let to = (s.x >> 5, s.z >> 5);
+        // the way they came is the way they know, unless there is an easier one
+        let way = self.over_land(at, to).unwrap_or_else(|| self.treks[k].path.iter().rev().copied().collect());
+        let t = &mut self.treks[k];
+        t.back = true;
+        t.way = way;
+    }
+
+    /// Before dark: somewhere out of the wind, near water if there is any, and not next to a machine.
+    fn pitch(&mut self, k: usize) {
+        let at = self.treks[k].to;
+        let m = &self.land.map;
+        let mut best = (f32::MAX, at);
+        for q in 0..12 {
+            let a = q as f32 * 0.5236;
+            let r = 6.0 + (q % 3) as f32 * 9.0;
+            let (x, z) = (at[0] + a.cos() * r, at[2] + a.sin() * r);
+            let (h, w) = m.ground(x, z);
+            if w > h || self.land.lot_at(x as i32, z as i32).is_some() {
+                continue;
+            }
+            let steep = (m.ground(x + 4.0, z).0 - h).abs() + (m.ground(x, z + 4.0).0 - h).abs();
+            let v = steep * 1.5 + (m.ground(x + 14.0, z).0.max(m.ground(x - 14.0, z).0) - h).min(0.0).abs() * 0.1;
+            if v < best.0 {
+                best = (v, [x, self.land.level(x, z), z]);
+            }
+        }
+        let hour = self.clock.hour() as f64;
+        let hours = (24.0 + 5.6 + self.rng.f32() as f64 - hour).rem_euclid(24.0).clamp(3.0, 11.0);
+        self.treks[k].to = best.1;
+        self.leg(k, Leg::Camp, hours);
+        self.treks[k].from = best.1;
+        self.camps.push(Camp { at: best.1, trek: self.treks[k].id, n: self.treks[k].who.len() as u8, since: self.clock.t, until: self.treks[k].until, culture: self.p(self.treks[k].lead).culture });
+        if self.camps.len() > 900 {
+            self.camps.remove(0);
+        }
+    }
+
+    fn note(&mut self, k: usize, line: String) {
+        let v = &mut self.treks[k].notes;
+        v.push(line);
+        if v.len() > 24 {
+            v.remove(1);
+        }
+    }
+
+    /// Feet leave something behind. Where enough of them have gone the same way there is a path, and nobody
+    /// decided on it.
+    fn tread(&mut self, k: usize) {
+        let t = &self.treks[k];
+        let n = t.who.len() as f32;
+        let new = t.path.len().min(8);
+        let v: Vec<(i32, i32)> = t.path[t.path.len() - new..].to_vec();
+        let c = self.p(t.lead).culture;
+        self.wear_path(&v, n, c);
+    }
+    pub(super) fn wear_path(&mut self, v: &[(i32, i32)], n: f32, culture: u8) {
+        for w in v.windows(2) {
+            let (a, b) = (mi(w[0].0, w[0].1), mi(w[1].0, w[1].1));
+            if a == b || (w[0].0 - w[1].0).abs() > 1 || (w[0].1 - w[1].1).abs() > 1 {
+                continue;
+            }
+            let e = self.tracks.entry((a.min(b) as u32, a.max(b) as u32)).or_insert(0.0);
+            *e += n;
+            if *e < 26.0 || self.land.roads.onward(a).contains(&b) {
+                continue;
+            }
+            // enough. The grass has given up
+            for l in self.land.roads.stretches(&self.land.map, &[a, b], 0.8, culture) {
+                let l = Link { half: 0.8, ..l };
+                if self.land.pave(l) {
+                    self.paved.push((l.a, l.b));
+                }
+            }
+        }
+    }
+
+    /// The wild takes its share, and so does what lives in it. True if there is nothing left to decide.
+    fn peril(&mut self, k: usize) -> bool {
+        let (lead, at) = (self.treks[k].lead, self.treks[k].to);
+        let c = cell_of(at);
+        let night = self.clock.is_night();
+        let i = mi(c.0, c.1);
+        // machines, if there are any about
+        let near = self.land.history.places.iter().filter(|s| s.kind == Size::Works && s.ended.is_none()).map(|s| ((s.x as f32 - at[0]).hypot(s.z as f32 - at[2]), s.id)).min_by(|a, b| a.0.total_cmp(&b.0)).filter(|n| n.0 < 620.0);
+        if let Some((d, w)) = near {
+            let odds = (0.10 - d / 9000.0).max(0.0) * if night { 2.4 } else { 1.0 } / (self.treks[k].who.len() as f32).sqrt();
+            if self.rng.chance(odds) {
+                let clock = self.clock;
+                let who: Vec<Id> = self.treks[k].who.iter().copied().filter(|i| self.p(*i).adult(&clock) && !self.live.contains(i)).collect();
+                if !who.is_empty() {
+                    let one = *self.rng.pick(&who);
+                    let name = self.p(one).given.clone();
+                    self.seize(one, w);
+                    self.treks[k].who.retain(|x| *x != one);
+                    self.note(k, format!("They took {name}. We heard it counting."));
+                    self.trail[i] = (self.trail[i] - 1.2).max(-1.5);
+                    if self.treks[k].who.is_empty() {
+                        self.lost.push(self.treks.swap_remove(k));
+                        return true;
+                    }
+                    if one == lead {
+                        self.treks[k].lead = self.treks[k].who[0];
+                    }
+                    self.turn_back(k);
+                }
+            }
+        }
+        let steep = self.land.map.rough[i];
+        if self.rng.chance(0.0016 + 0.004 * steep + if night { 0.002 } else { 0.0 }) {
+            let who = { let v = &self.treks[k].who; v[self.rng.below(v.len())] };
+            if self.live.contains(&who) {
+                return false;
+            }
+            let ph = self.p_mut(who).pheno();
+            let part = *self.rng.pick(&[super::med::Part::ShinL, super::med::Part::ShinR, super::med::Part::ForeArmR, super::med::Part::ForeArmL]);
+            let force = self.rng.range(8.0, 30.0);
+            let hit = self.people[who as usize].body.strike(part, item::How::Blunt, force, 0.0, &ph.med, &mut self.rng);
+            let name = self.p(who).given.clone();
+            if hit.killed {
+                self.die(who, "a fall, a long way from anybody", 0);
+                self.note(k, format!("{name} fell. We have put stones over the place."));
+            } else {
+                self.note(k, format!("{name} fell on the scree. It is bound up. We go slower."));
+            }
+        }
+        // somebody else's fire
+        let other = self.treks.iter().enumerate().find(|(j, o)| *j != k && o.leg != Leg::Pack && (o.to[0] - at[0]).hypot(o.to[2] - at[2]) < 120.0).map(|(j, o)| (j, o.lead));
+        if let Some((j, them)) = other.filter(|_| self.rng.chance(0.4)) {
+            self.share_a_fire(k, j, them);
+        }
+        false
+    }
+
+    /// Two parties meet a long way from anywhere, and are gladder of it than either would say.
+    fn share_a_fire(&mut self, k: usize, j: usize, them: Id) {
+        let lead = self.treks[k].lead;
+        if lead == them || !self.p(them).alive() {
+            return;
+        }
+        // (once is a meeting. After that they are only walking the same way)
+        let given = self.p(them).given.clone();
+        if self.treks[k].notes.iter().any(|n| n.starts_with("Met ") && n.contains(&given)) {
+            return;
+        }
+        self.meet(lead, them, 0.6);
+        let _ = self.gossip(lead, them);
+        let _ = self.gossip(them, lead);
+        // what each has seen is no secret unless it is worth something
+        let share = |v: &[Find]| v.iter().filter(|f| f.worth < 0.75 || f.worth < 0.0).map(|f| (f.cell, f.worth.abs() * 0.6 + 0.2)).collect::<Vec<_>>();
+        let (a, b) = (share(&self.treks[k].finds), share(&self.treks[j].finds));
+        self.whispers.extend(a.into_iter().chain(b));
+        let n = self.whispers.len().saturating_sub(160);
+        self.whispers.drain(..n);
+        let (x, y) = (self.p(them).given.clone(), self.land.history.places[self.treks[j].home as usize].name.clone());
+        let line = match self.rng.below(4) {
+            0 => format!("Met {x} and company, out of {y}. Shared a fire and lied a little about what we had seen."),
+            1 => format!("Met {x}, from {y}. Neither of us would say where we were going, so we talked about boots."),
+            2 => format!("Somebody else's smoke. It was {x} from {y}, and they had salt."),
+            _ => format!("Met {x} of {y} coming the other way. They said there was nothing behind them. I looked at their bags."),
+        };
+        self.note(k, line);
+    }
+
+    /// What there is to see from here, that nobody at home knows of. How many things.
+    fn look_round_from(&mut self, k: usize) -> usize {
+        let at = self.treks[k].to;
+        let c = cell_of(at);
+        let ti = self.treks[k].home as usize;
+        let lead = self.treks[k].lead;
+        let high = self.land.map.h[mi(c.0, c.1)] > [(4, 0), (-4, 0), (0, 4), (0, -4)].iter().map(|(a, b)| self.land.map.h[mi((c.0 + a).clamp(0, MAP - 1), (c.1 + b).clamp(0, MAP - 1))]).fold(0.0, f32::max);
+        let r = if high { 4 } else { 1 };
+        // (nobody walks home to say that there is a wood behind the wood)
+        let old_hat: Vec<(i32, i32)> = (-6..=6).flat_map(|b| (-6..=6).map(move |a| (c.0 + a, c.1 + b))).filter(|q| self.known.contains(q)).collect();
+        for b in -r..=r {
+            for a in -r..=r {
+                if a * a + b * b <= r * r + 1 && on_map((c.0 + a, c.1 + b)) {
+                    self.known.insert((c.0 + a, c.1 + b));
+                }
+            }
+        }
+        let v = self.seen_from(ti, c, r);
+        let mut n = 0;
+        for s in v {
+            // once is enough
+            let old = |f: &Find| f.sort == s.sort && (s.place != 0 && f.place == s.place || s.place == 0 && (f.cell.0 - (s.at[0] >> 5)).abs().max((f.cell.1 - (s.at[2] >> 5)).abs()) < 7 && (f.item == s.item || matches!(s.sort, Sort::Wonder | Sort::Cave | Sort::Room)));
+            let stale = s.sort != Sort::Machines && old_hat.contains(&(s.at[0] >> 5, s.at[2] >> 5));
+            if stale || self.towns[ti].finds.iter().any(old) || self.treks[k].finds.iter().any(old) || n >= 2 {
+                continue;
+            }
+            n += 1;
+            self.next_find += 1;
+            let f = Find { id: self.next_find, cell: (s.at[0] >> 5, s.at[2] >> 5), at: s.at, what: s.what.clone(), worth: s.worth, by: lead, t: self.clock.t, sort: s.sort, item: s.item, left: s.left, place: s.place, trips: 0 };
+            // a trail worth following grows stronger, one that is not is remembered too
+            for (a, b) in [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let j = mi((f.cell.0 + a).clamp(0, MAP - 1), (f.cell.1 + b).clamp(0, MAP - 1));
+                self.trail[j] = (self.trail[j] + s.worth * 0.5).clamp(-1.5, 3.0);
+            }
+            let day = self.clock.date();
+            self.note(k, format!("{day}. {}, {} of home.", names::cap(&s.what), super::talk::compass(s.at[0] - self.land.history.places[ti].x, s.at[2] - self.land.history.places[ti].z)));
+            let t = &mut self.treks[k];
+            t.worth += s.worth.abs();
+            t.finds.push(f.clone());
+            for i in t.who.clone() {
+                let p = self.p_mut(i);
+                p.practise(Skill::Endure, 1.5);
+                p.need.purpose = (p.need.purpose + 0.3 * s.worth.max(0.0)).min(1.0);
+                p.mood.joy = (p.mood.joy + 0.25 * s.worth.max(0.0)).min(1.0);
+                p.mood.fear = (p.mood.fear + 0.4 * (-s.worth).max(0.0)).min(1.0);
+                p.mood.surprise = (p.mood.surprise + 0.3).min(1.0);
+            }
+            // those who have a handset do not wait to be asked how it was
+            let phone = self.treks[k].who.iter().any(|i| self.p(*i).bag.count(HANDSET) > 0);
+            if phone {
+                let f = self.treks[k].finds.pop().expect("just pushed");
+                self.reported(ti, f, true);
+            }
+        }
+        n
+    }
+
+    /// Somebody has been to have a look at a cell for the town, and tells it what is there.
+    pub fn look_over(&mut self, id: Id, c: (i32, i32)) {
+        let c = (c.0.clamp(0, MAP - 1), c.1.clamp(0, MAP - 1));
+        let ti = self.p(id).town as usize;
+        for b in -2..=2 {
+            for a in -2..=2 {
+                if on_map((c.0 + a, c.1 + b)) {
+                    self.known.insert((c.0 + a, c.1 + b));
+                }
+            }
+        }
+        for s in self.seen_from(ti, c, 2).into_iter().take(2) {
+            self.next_find += 1;
+            let j = mi((s.at[0] >> 5).clamp(0, MAP - 1), (s.at[2] >> 5).clamp(0, MAP - 1));
+            self.trail[j] = (self.trail[j] + s.worth * 0.5).clamp(-1.5, 3.0);
+            let f = Find { id: self.next_find, cell: (s.at[0] >> 5, s.at[2] >> 5), at: s.at, what: s.what, worth: s.worth, by: id, t: self.clock.t, sort: s.sort, item: s.item, left: s.left, place: s.place, trips: 0 };
+            self.reported(ti, f, false);
+        }
+        self.p_mut(id).practise(Skill::Endure, 6.0);
+    }
+
+    /// Everything of note that can be seen from a cell, whoever is standing in it.
+    fn seen_from(&mut self, ti: usize, c: (i32, i32), r: i32) -> Vec<Seen> {
+        let (x, z) = (c.0 * 32 + 16, c.1 * 32 + 16);
+        let mut v = vec![];
+        let far = 150.0 + r as f32 * 40.0;
+        self.has_met(ti, u16::MAX);
+        let met = &self.towns[ti].met;
+        // smoke, or a roof line, or the lack of either
+        for s in self.land.history.places.iter() {
+            if s.id as usize == ti || ((s.x - x) as f32).hypot((s.z - z) as f32) > far + self.land.towns.get(s.id as usize).map_or(0.0, |t| t.radius) {
+                continue;
+            }
+            let at = [s.x, 0, s.z];
+            let id = s.id + 1;
+            match s.kind {
+                Size::Works => v.push(Seen { sort: Sort::Machines, at, what: "a place where the ground hums and nothing grows".into(), worth: -0.9, item: 0, left: 0.0, place: id }),
+                Size::Ruin => v.push(Seen { sort: Sort::Ruin, at, what: format!("the ruins of {}", s.name), worth: if s.purpose == "lost" { 1.0 } else { 0.6 }, item: 0, left: if s.purpose == "lost" { 60.0 } else { 14.0 }, place: id }),
+                _ if s.ended.is_some() => v.push(Seen { sort: Sort::Ruin, at, what: format!("{}, with nobody in it", s.name), worth: 0.5, item: 0, left: 8.0, place: id }),
+                _ => if !met.contains(&s.id) {
+                    v.push(Seen { sort: Sort::People, at, what: format!("people: a {} called {}", match s.kind { Size::Capital => "city", Size::Town => "town", Size::Village => "village", _ => "handful of houses" }, s.name), worth: 0.65, item: 0, left: 0.0, place: id });
+                },
+            }
+        }
+        for w in &self.land.map.wonders {
+            if ((w.x - x) as f32).hypot((w.z - z) as f32) < far + w.r as f32 {
+                let item = w.kind.yields().first().copied().unwrap_or(0);
+                v.push(Seen { sort: Sort::Wonder, at: [w.x, w.y, w.z], what: w.name(), worth: 0.9, item, left: if item != 0 { 160.0 } else { 0.0 }, place: 0 });
+            }
+        }
+        // and the ground they are standing on, looked at as closely as anybody would. (On the far side of the
+        // world, now and then: making ground is not free, and there are hundreds of them out)
+        let you = self.p(PLAYER).at;
+        let near = (you[0] - x as f32).hypot(you[2] - z as f32) < 5000.0;
+        if self.land.map_at(x, z).is_none() && (near || hash01(self.seed, &[c.0 as i64, c.1 as i64, 0x5EE]) < 0.25) {
+            let g = Generator { map: self.land.map.clone(), over: Some(self.land.clone()) };
+            v.extend(spy(&g.column(c.0, c.1)));
+        }
+        let i = mi(c.0, c.1);
+        let b = Biome::from_u8(self.land.map.biome[i]);
+        if self.land.map.lake[i] > 0.0 && hash01(self.seed, &[c.0 as i64 >> 2, c.1 as i64 >> 2, 0xF15]) < 0.4 {
+            v.push(Seen { sort: Sort::Fish, at: [x, 0, z], what: "a lake that boils with fish".into(), worth: 0.5, item: item::goods(p::FISH), left: 120.0, place: 0 });
+        }
+        if b.fertile() > 0.85 && growth::room_for_more(&self.land.map, x, z).is_some_and(|q| q > 0.85) && hash01(self.seed, &[c.0 as i64 >> 2, c.1 as i64 >> 2, 0x500]) < 0.35 && self.land.history.places.iter().all(|s| ((s.x - x) as f32).hypot((s.z - z) as f32) > 420.0) {
+            v.push(Seen { sort: Sort::Room, at: [x, 0, z], what: "black earth, water, and nobody".into(), worth: 0.6, item: 0, left: 0.0, place: 0 });
+        }
+        v.sort_by(|a, b| b.worth.abs().total_cmp(&a.worth.abs()));
+        v
+    }
+
+    /// Do the people of one place know there is another? Everybody knows their neighbours, and where their own
+    /// people live.
+    pub fn has_met(&mut self, ti: usize, other: u16) -> bool {
+        if self.towns[ti].met.is_empty() {
+            let me = self.land.history.places[ti].clone();
+            let near = self.neighbours(ti);
+            let v: Vec<u16> = self.land.history.places.iter().filter(|s| s.id == me.id || near.contains(&s.id) || s.ended.is_none() && s.culture == me.culture && matches!(s.kind, Size::Capital | Size::Town) || s.ended.is_none() && s.kind != Size::Works && ((s.x - me.x) as f32).hypot((s.z - me.z) as f32) < 1500.0 || s.kind == Size::Capital).map(|s| s.id).collect();
+            self.towns[ti].met = v;
+        }
+        self.towns[ti].met.contains(&other)
+    }
+
+    /// They have got to where they were going. True if that leads to something that takes time.
+    fn arrived(&mut self, k: usize) -> bool {
+        let (aim, lead, home) = (self.treks[k].aim, self.treks[k].lead, self.treks[k].home);
+        match aim {
+            Aim::See => {
+                // was it worth it? They will know better which sort of country to choose
+                let t = &self.treks[k];
+                if t.x.len() == NOSE {
+                    let guess = self.nose.run(&t.x);
+                    let x = t.x.clone();
+                    let good = (t.worth * 0.5).min(1.0);
+                    self.nose.teach(&x, guess * 0.7 + good * 0.3, 0.015);
+                }
+                false
+            }
+            Aim::Fetch(_) => {
+                let h = self.rng.range(4.0, 8.0) as f64;
+                self.leg(k, Leg::Look, h);
+                true
+            }
+            Aim::Seek(who) => {
+                let gone = self.p(who).role == Role::Stock || !self.p(who).alive();
+                let text = if gone { format!("We found where {} had camped. The fire was cold and the boots were still there.", self.p(who).given) } else { format!("{} is not here, and was.", self.p(who).given) };
+                self.note(k, text);
+                self.turn_back(k);
+                false
+            }
+            Aim::Call(to) => {
+                self.good_day(k, lead, home, to);
+                let h = self.rng.range(4.0, 14.0) as f64;
+                self.turn_back(k);
+                self.leg(k, Leg::Rest, h);
+                true
+            }
+            Aim::Raid(to) => {
+                self.fall_upon(k, home, to);
+                if k < self.treks.len() && self.treks[k].home == home {
+                    self.turn_back(k);
+                }
+                false
+            }
+        }
+    }
+
+    /// Pick, shovel, axe and basket.
+    fn dig_out(&mut self, k: usize, f: u32, now: f64) {
+        let hours = ((now - self.treks[k].began) / HOUR).max(0.5) as f32;
+        let ti = self.treks[k].home as usize;
+        let hands: f32 = self.treks[k].who.iter().map(|i| { let p = self.p(*i); 0.5 + 0.7 * p.skill(p.role.skill()).max(p.skill(Skill::Endure)) }).sum();
+        let who = self.treks[k].who.clone();
+        let Some(q) = self.towns[ti].finds.iter_mut().find(|q| q.id == f) else { return };
+        let rate = match q.sort { Sort::Gems => 0.5, Sort::Ore => 3.0, Sort::Timber => 7.0, Sort::Plants => 5.0, Sort::Fish => 5.0, _ => 1.4 };
+        let n = (hours * hands * rate).min(q.left).min(60.0 * who.len() as f32).floor();
+        q.left -= n;
+        q.trips += 1;
+        let (item, what) = (q.item, q.what.clone());
+        if item != 0 && n > 0.0 {
+            self.treks[k].load.push((item, n));
+        }
+        self.note(k, format!("{} hours at it. As much as we can carry of {what}.", hours.round()));
+        for i in who {
+            self.p_mut(i).practise(Skill::Endure, hours);
+            let role = self.p(i).role;
+            self.p_mut(i).practise(role.skill(), hours * 0.6);
+        }
+    }
+
+    // ------------------------------------------------------------- home
+
+    fn home_again(&mut self, k: usize) {
+        let t = self.treks.swap_remove(k);
+        let ti = t.home as usize;
+        let now = self.clock.t;
+        let days = ((now - t.since) / DAY).max(0.1) as f32;
+        for (item, n) in &t.load {
+            match yard::worth(*item) {
+                Some((s, w)) => {
+                    self.towns[ti].yard.put(s, w * n * 2.0);
+                    self.towns[ti].market.good(*item).stock += n * 0.5;
+                }
+                None => self.towns[ti].market.good(*item).stock += *n,
+            }
+            let v = item::def(*item).value * n;
+            self.towns[ti].treasury += v * 0.25;
+            for i in &t.who {
+                self.p_mut(*i).coins += v * 0.35 / t.who.len() as f32;
+            }
+        }
+        for i in &t.who {
+            self.back_since.insert(*i, now);
+            self.drop_errand(*i);
+            let wage = Role::Explorer.wage() * days * 0.7;
+            let p = self.p_mut(*i);
+            p.at = t.to;
+            p.coins += wage;
+            p.practise(Skill::Endure, days * 4.0);
+            p.mood.pride = (p.mood.pride + 0.25 * t.worth.min(2.0)).min(1.0);
+            p.need.fun = (p.need.fun + 0.3).min(1.0);
+        }
+        // whoever they are glad to see hears it all, and more than once
+        let lead = t.lead;
+        let n = t.finds.len();
+        for f in t.finds {
+            self.reported(ti, f, false);
+        }
+        if n == 0 && t.load.is_empty() && t.aim == Aim::See {
+            let text = format!("{} came back to {} after {:.0} days and had nothing to tell but the weather", self.name(lead), self.land.history.places[ti].name, days.max(1.0));
+            self.towns[ti].news.push(News { t: now, town: t.home, act: Deed::Explored, by: lead, to: 0, text });
+        } else if !t.load.is_empty() {
+            let what: Vec<String> = t.load.iter().map(|(i, n)| yard::some_of(*i, *n as u32)).collect();
+            let text = format!("{} and company came home to {} with {}", self.name(lead), self.land.history.places[ti].name, what.join(" and "));
+            self.towns[ti].news.push(News { t: now, town: t.home, act: Deed::Explored, by: lead, to: 0, text });
+        }
+        self.journals.push((lead, t.home, now, t.notes));
+        let k = self.journals.len().saturating_sub(120);
+        self.journals.drain(..k);
+        self.tiredly_home(&t.who);
+    }
+    fn tiredly_home(&mut self, who: &[Id]) {
+        for i in who {
+            if self.p(*i).alive() && self.errands[*i as usize].is_none() && !self.live.contains(i) {
+                self.next(*i);
+            }
+        }
+    }
+
+    /// The town hears of something, and somebody writes it down. What comes of it is `ventures`.
+    pub fn reported(&mut self, ti: usize, f: Find, rang: bool) {
+        let s = self.land.history.places[ti].clone();
+        let d = ((f.at[0] - s.x) as f32).hypot((f.at[2] - s.z) as f32) / 1000.0;
+        let way = super::talk::compass(f.at[0] - s.x, f.at[2] - s.z);
+        let by = f.by;
+        let text = if rang {
+            format!("{} rang {} from {}: {}", self.name(by), s.name, if d < 0.4 { "the next field".to_string() } else { format!("{d:.1} km {way}") }, f.what)
+        } else {
+            format!("{} came back to {} with news of {}, {}", self.name(by), s.name, f.what, if d < 0.4 { "hardly out of sight".to_string() } else { format!("{d:.1} km to the {way}") })
+        };
+        if f.sort == Sort::People && f.place > 0 && !self.towns[ti].met.contains(&(f.place - 1)) {
+            self.towns[ti].met.push(f.place - 1);
+        }
+        if f.sort == Sort::Machines {
+            self.towns[ti].alarm = (self.towns[ti].alarm + 0.2).min(1.0);
+        }
+        self.known.insert(f.cell);
+        let worth = f.worth;
+        let what = f.what.clone();
+        let cry = format!("{}'s explorers have found {} {}", s.name, f.what, if d < 0.4 { "close by".to_string() } else { format!("to the {way}") });
+        let t = &mut self.towns[ti];
+        t.finds.push(f);
+        if t.finds.len() > 60 {
+            // what is worked out, and what was never much, is forgotten first
+            let k = (0..t.finds.len()).min_by(|a, b| { let v = |i: usize| { let q = &t.finds[i]; q.worth.abs() + (q.left > 0.0) as u8 as f32 * 0.3 + (q.t / DAY / 400.0) as f32 }; v(*a).total_cmp(&v(*b)) }).unwrap_or(0);
+            t.finds.remove(k);
+        }
+        let n = News { t: self.clock.t, town: ti as u16, act: Deed::Explored, by, to: 0, text: text.clone() };
+        t.news.push(n.clone());
+        self.cry(ti as u16, cry);
+        if worth.abs() > 0.55 {
+            self.notable.push(n);
+            if by > PLAYER {
+                let m = Memory { when: self.clock.t, act: Deed::Explored, by, to: 0, place: ti as u16, feel: worth * 0.6, sure: 1.0, from: 0, note: what };
+                self.p_mut(by).remember(m);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------- what comes of it
+
+    /// Overnight, in every place: is there anything out there that somebody ought to be doing something about?
+    pub(super) fn ventures(&mut self, ti: usize) {
+        let folk = self.towns[ti].folk.len();
+        if folk < 6 || self.land.towns[ti].culture >= HUSK {
+            return;
+        }
+        let out = self.treks.iter().filter(|t| t.home as usize == ti && t.aim != Aim::See).count();
+        if out > folk / 60 {
+            return;
+        }
+        let now = self.clock.t;
+        let head = self.p(self.head_of(ti)).nature().temper;
+        let c = (self.land.towns[ti].culture as usize).min(8);
+        let mut v: Vec<(f32, Aim, (i32, i32))> = vec![];
+        // somebody is late
+        for t in &self.lost {
+            if t.home as usize == ti && now - t.since > 5.0 * DAY && now - t.since < 40.0 * DAY {
+                v.push((0.9, Aim::Seek(t.lead), *t.path.last().unwrap_or(&t.goal)));
+            }
+        }
+        for t in &self.treks {
+            if t.home as usize == ti && now - t.since > 16.0 * DAY && !t.back {
+                v.push((0.6, Aim::Seek(t.lead), t.goal));
+            }
+        }
+        for f in &self.towns[ti].finds {
+            let fresh = 1.0 - ((now - f.t) / DAY / 60.0).min(0.7) as f32;
+            match f.sort {
+                Sort::Ore | Sort::Gems | Sort::Timber | Sort::Plants | Sort::Fish | Sort::Wonder | Sort::Ruin if f.left > 4.0 => {
+                    let short = match yard::worth(f.item) { Some((s, _)) => (self.towns[ti].yard.want[s as usize] / 80.0).min(1.0), None => 0.2 };
+                    v.push(((f.worth * 0.6 + short * 0.4) * fresh + 0.1 * head.consc, Aim::Fetch(f.id), f.cell));
+                }
+                Sort::People if f.place > 0 => {
+                    let o = f.place - 1;
+                    if self.pacts.contains_key(&pair(ti as u16, o)) || self.towns[o as usize].folk.is_empty() {
+                        continue;
+                    }
+                    v.push((0.62 * fresh + 0.15 * head.extra + 0.1 * head.agree, Aim::Call(o), f.cell));
+                }
+                _ => {}
+            }
+        }
+        // old scores
+        let near = self.towns[ti].met.clone();
+        for o in near {
+            let q = &self.land.history.places[o as usize];
+            if q.culture >= HUSK || q.culture as usize == c || q.ended.is_some() || self.towns[o as usize].folk.is_empty() {
+                continue;
+            }
+            let how = self.between(ti as u16, o);
+            let far = { let s = &self.land.history.places[ti]; ((q.x - s.x) as f32).hypot((q.z - s.z) as f32) };
+            if how < -0.45 && far < 5200.0 {
+                let greed = 0.35 * head.aggro - 0.25 * head.empathy - 0.2 * head.agree + (-how - 0.45) * 0.8 + 0.2 * (self.towns[o as usize].treasury / 900.0).min(1.0);
+                v.push((greed - 0.15, Aim::Raid(o), (q.x >> 5, q.z >> 5)));
+            }
+        }
+        v.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let Some((w, aim, cell)) = v.into_iter().next() else { return };
+        if w < 0.3 || self.rng.f32() > w * 0.55 {
+            return;
+        }
+        self.send(ti, aim, cell);
+    }
+
+    /// Get a party together for something in particular.
+    pub fn send(&mut self, ti: usize, aim: Aim, cell: (i32, i32)) -> bool {
+        let clock = self.clock;
+        let want = match aim { Aim::Fetch(_) => 3 + self.rng.below(3), Aim::Seek(_) => 3, Aim::Call(_) => 2 + self.rng.below(2), Aim::Raid(_) => 5 + self.rng.below(5), Aim::See => 2 };
+        let mut v: Vec<(f32, Id)> = vec![];
+        for i in self.towns[ti].folk.clone() {
+            let p = self.p(i);
+            if i <= PLAYER || !p.adult(&clock) || p.age(&clock) > 60.0 || self.live.contains(&i) || p.follows != 0 || p.plight.is_some() || p.body.plight() > 0.2 || self.trek_ix(i).is_some() || self.is_away(i) || matches!(p.role, Role::Stock | Role::Ruler) {
+                continue;
+            }
+            let t = p.nature().temper;
+            let s = match (aim, p.role) {
+                (Aim::Fetch(_), Role::Miner | Role::Woodcutter | Role::Labourer) => 0.9,
+                (Aim::Fetch(_) | Aim::Seek(_), Role::Explorer | Role::Hunter) => 0.7,
+                (Aim::Fetch(_), Role::None | Role::Wanderer | Role::Farmer) => 0.4,
+                (Aim::Seek(q), _) if p.tie(q).is_some_and(|t| t.like > 0.35) => 0.9,
+                (Aim::Seek(_), Role::Guard | Role::None | Role::Wanderer) => 0.4,
+                (Aim::Call(_), Role::Trader | Role::Mayor) => 0.9,
+                (Aim::Call(_), Role::Explorer | Role::Courier | Role::Clerk | Role::Banker | Role::Priest) => 0.6,
+                (Aim::Raid(_), Role::Soldier | Role::Raider | Role::Gladiator) => 1.0,
+                (Aim::Raid(_), Role::Guard | Role::Hunter) => 0.6,
+                (Aim::Raid(_), Role::None | Role::Labourer) if t.aggro > 0.6 => 0.5,
+                (Aim::See, Role::Explorer) => 1.0,
+                _ => continue,
+            };
+            v.push((s + 0.15 * t.novelty + 0.3 * hash01(i as u64, &[clock.day()]), i));
+        }
+        v.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        v.truncate(want);
+        if v.len() < 2.min(want) {
+            return false;
+        }
+        let who: Vec<Id> = v.iter().map(|x| x.1).collect();
+        // somebody who has been there shows the way, if they can be had
+        let lead = who.iter().copied().find(|i| self.p(*i).role == Role::Explorer).unwrap_or(who[0]);
+        self.drop_errand(lead);
+        match self.go(lead, who, aim, cell, vec![]) {
+            Some(e) => {
+                self.set(lead, e);
+                true
+            }
+            None => {
+                self.next(lead);
+                false
+            }
+        }
+    }
+
+    /// How two places stand with one another: what has passed between them, or what their peoples think.
+    pub fn between(&self, a: u16, b: u16) -> f32 {
+        self.pacts.get(&pair(a, b)).copied().unwrap_or_else(|| {
+            let (c, d) = (self.land.history.places[a as usize].culture as usize, self.land.history.places[b as usize].culture as usize);
+            if c == d { 0.5 } else if c < 9 && d < 9 { self.land.history.ties[c][d] } else { -1.0 }
+        })
+    }
+
+    /// Hats off, something small wrapped in cloth, and a great deal depends on who happens to open the door.
+    fn good_day(&mut self, k: usize, lead: Id, home: u16, to: u16) {
+        let host = self.head_of(to as usize);
+        if host == 0 {
+            return;
+        }
+        let (a, b) = (self.p(lead).nature().temper, self.p(host).nature().temper);
+        let old = self.between(home, to);
+        let talk = self.p(lead).skill(Skill::Talk).max(self.p(lead).skill(Skill::Trade));
+        let v = (old * 0.6 + 0.25 * talk + 0.12 * a.agree + 0.16 * b.agree + 0.08 * b.open - 0.14 * b.aggro + self.rng.normal(0.08, 0.16)).clamp(-1.0, 1.0);
+        self.pacts.insert(pair(home, to), v);
+        self.meet(lead, host, 1.5);
+        for (t, o) in [(home, to), (to, home)] {
+            self.has_met(t as usize, o);
+            if !self.towns[t as usize].met.contains(&o) {
+                self.towns[t as usize].met.push(o);
+            }
+        }
+        let (x, y) = (self.land.history.places[home as usize].name.clone(), self.land.history.places[to as usize].name.clone());
+        let text = if v > 0.25 {
+            // carts will follow, and in time something for them to run on
+            for (t, o) in [(home, to), (to, home)] {
+                let mut n = self.neighbours(t as usize);
+                if !n.contains(&o) {
+                    n.push(o);
+                    self.near.insert(t, n);
+                }
+            }
+            let (ha, hb) = (self.land.towns[home as usize].kind, self.land.towns[to as usize].kind);
+            let half = if matches!(ha, Size::Town | Size::Capital) || matches!(hb, Size::Town | Size::Capital) { 2.3 } else { 1.4 };
+            self.road_to(home as usize, to, half);
+            format!("{x} and {y} have agreed to buy from one another, and there is to be a road")
+        } else if v > -0.35 {
+            format!("the people of {y} were polite to the people of {x}, and shut the door")
+        } else {
+            for i in [home, to] {
+                self.towns[i as usize].alarm = (self.towns[i as usize].alarm + 0.1).min(1.0);
+            }
+            format!("{} went from {x} to say good day in {y} and was sent home with a stone through a hat", self.name(lead))
+        };
+        self.note(k, format!("{}.", names::cap(&text)));
+        let n = News { t: self.clock.t, town: home, act: if v > 0.25 { Deed::Paid } else { Deed::Explored }, by: lead, to: host, text };
+        for t in [home, to] {
+            self.towns[t as usize].news.push(News { town: t, ..n.clone() });
+        }
+        self.notable.push(n);
+    }
+
+    /// In the small hours, with blackened faces. It goes the way such things go.
+    fn fall_upon(&mut self, k: usize, home: u16, to: u16) {
+        let clock = self.clock;
+        let arms = |s: &Society, i: Id| 0.4 + 1.6 * s.p(i).skill(Skill::Fight).max(s.p(i).skill(Skill::Aim)) + if s.p(i).role.law() { 0.5 } else { 0.0 };
+        let who: Vec<Id> = self.treks[k].who.iter().copied().filter(|i| !self.live.contains(i)).collect();
+        let ours: f32 = who.iter().map(|i| arms(self, *i)).sum();
+        let up: Vec<Id> = self.towns[to as usize].folk.iter().copied().filter(|i| self.p(*i).adult(&clock) && !self.live.contains(i) && (self.p(*i).role.law() || self.rng_peek(*i) < 0.12)).collect();
+        let theirs: f32 = up.iter().map(|i| arms(self, *i)).sum::<f32>() * 0.8;
+        let odds = (ours + 0.5) / (ours + theirs + 1.0);
+        let won = self.rng.chance(odds);
+        let (x, y) = (self.land.history.places[home as usize].name.clone(), self.land.history.places[to as usize].name.clone());
+        // some do not come home
+        let mut dead = vec![];
+        for (side, risk) in [(&who, 0.10 * (1.0 - odds)), (&up, 0.07 * odds)] {
+            for i in side.iter().copied().take(12) {
+                if self.rng.chance(risk) {
+                    dead.push(i);
+                }
+            }
+        }
+        for i in dead.iter().take(3) {
+            self.die(*i, &format!("the night {x} came to {y}"), 0);
+        }
+        let mut took = 0.0;
+        if won {
+            took = (self.towns[to as usize].treasury * self.rng.range(0.12, 0.35)).max(0.0);
+            self.towns[to as usize].treasury -= took;
+            self.towns[home as usize].treasury += took * 0.7;
+            for i in &who {
+                self.p_mut(*i).coins += took * 0.3 / who.len().max(1) as f32;
+            }
+            let goods: Vec<(u16, f32)> = { let mut g: Vec<(u16, f32)> = self.towns[to as usize].market.goods.iter().filter(|g| g.1.stock > 10.0).map(|(i, g)| (*i, g.stock * g.price)).collect(); g.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0))); g.truncate(3); g };
+            for (i, _) in goods {
+                let n = (self.towns[to as usize].market.good(i).stock * 0.25).floor();
+                self.towns[to as usize].market.good(i).stock -= n;
+                if k < self.treks.len() {
+                    self.treks[k].load.push((i, n));
+                }
+            }
+        }
+        self.pacts.insert(pair(home, to), (self.between(home, to) - 0.35).max(-1.0));
+        self.towns[to as usize].alarm = 1.0;
+        let n = dead.len().min(3);
+        let text = if won { format!("people from {x} fell upon {y} in the night and carried off {took:.0} coins' worth{}", if n > 0 { format!("; {n} dead") } else { String::new() }) } else { format!("people from {x} came to {y} in the night and were seen off{}", if n > 0 { format!("; {n} dead") } else { String::new() }) };
+        let news = News { t: self.clock.t, town: to, act: Deed::Lost, by: 0, to: 0, text };
+        self.towns[to as usize].news.push(news.clone());
+        self.towns[home as usize].news.push(News { town: home, ..news.clone() });
+        self.notable.push(news);
+        for i in up {
+            if self.p(i).alive() {
+                let m = Memory { when: self.clock.t, act: Deed::Fought, by: 0, to: 0, place: to, feel: -0.8, sure: 1.0, from: 0, note: format!("the night they came from {x}") };
+                self.p_mut(i).remember(m);
+                self.p_mut(i).mood.fear = (self.p(i).mood.fear + 0.4).min(1.0);
+            }
+        }
+    }
+    fn rng_peek(&self, i: Id) -> f32 {
+        hash01(self.seed ^ i as u64, &[self.clock.day(), 0x9A1D])
+    }
+
+    /// Something that everybody in a place is talking about by supper.
+    pub(super) fn cry(&mut self, town: u16, text: String) {
+        self.cries.push((town, text));
+        let k = self.cries.len().saturating_sub(60);
+        self.cries.drain(..k);
+    }
+
+    /// Overnight: scents fade, paths nobody uses close over, old fires are lost in the grass.
+    pub(super) fn fade(&mut self) {
+        let now = self.clock.t;
+        self.tracks.retain(|_, v| { *v *= 0.93; *v > 0.6 });
+        let k = self.notable.len().saturating_sub(500);
+        self.notable.drain(..k);
+        for t in &mut self.towns {
+            let k = t.news.len().saturating_sub(90);
+            t.news.drain(..k);
+        }
+        self.back_since.retain(|_, t| now - *t < 12.0 * DAY);
+        self.camps.retain(|c| now - c.until < 4.0 * DAY);
+        self.whispers.iter_mut().for_each(|w| w.1 *= 0.93);
+        self.whispers.retain(|w| w.1 > 0.08);
+        self.lost.retain(|t| now - t.since < 60.0 * DAY);
+    }
+
+    /// There are always a few who will go and look, however many the place has lost.
+    pub(super) fn itchy_feet(&mut self, ti: usize) {
+        let clock = self.clock;
+        let n = self.towns[ti].folk.len();
+        if n < 5 || self.land.towns[ti].culture >= HUSK {
+            return;
+        }
+        let want = match self.land.towns[ti].kind { Size::Capital => 12, Size::Town => 9, Size::Village => 3 + (ti % 2), Size::Hamlet => 2, _ => 0 }.min(n / 6).max((n >= 8) as usize);
+        let have = self.towns[ti].folk.iter().filter(|i| self.p(**i).role == Role::Explorer).count();
+        if have >= want {
+            return;
+        }
+        let who = self.towns[ti].folk.iter().copied().filter(|i| { let p = self.p(*i); *i > PLAYER && p.adult(&clock) && p.age(&clock) < 55.0 && p.post.is_none() && p.children.is_empty() && matches!(p.role, Role::None | Role::Labourer | Role::Wanderer | Role::Hunter) }).max_by(|a, b| { let v = |i: Id| { let t = self.p(i).nature().temper; t.novelty + 0.3 * t.open }; v(*a).total_cmp(&v(*b)) });
+        if let Some(i) = who.filter(|i| self.p(*i).nature().temper.novelty > 0.0) {
+            self.p_mut(i).role = Role::Explorer;
+        }
+    }
+}
+
+/// Somebody's fire, or what is left of it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Camp {
+    pub at: [f32; 3],
+    pub trek: u32,
+    pub n: u8,
+    pub since: f64,
+    pub until: f64,
+    pub culture: u8,
+}
+
+impl Stage {
+    /// Bedding laid out round a fire, the same way every time it is asked.
+    pub(super) fn beds_out(&self, at: Vec3, r: f32) -> Vec<Prop> {
+        let (x0, x1) = ((at.x - r) as i32 >> 5, (at.x + r) as i32 >> 5);
+        let (z0, z1) = ((at.z - r) as i32 >> 5, (at.z + r) as i32 >> 5);
+        let mut v = vec![];
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                if let Some(c) = self.store.col(x, z) {
+                    v.extend(c.read().props.iter().filter(|q| q.kind == p::BEDROLL && (Vec3::from(q.pos) - at).length() < r).cloned());
+                }
+            }
+        }
+        v.sort_by_key(|q| q.id);
+        v
+    }
+
+    /// Tents go up where anybody has stopped for the night within sight of here, and come down in the morning.
+    /// What stays is a ring of black stones, for a few days.
+    pub(super) fn make_camp(&mut self, dt: f32) {
+        self.camp_t -= dt;
+        if self.camp_t > 0.0 {
+            return;
+        }
+        self.camp_t = 2.0;
+        let (c, now) = (self.you.pos, self.soc.clock.t);
+        let near: Vec<Camp> = self.soc.camps.iter().filter(|q| (q.at[0] - c.x).hypot(q.at[2] - c.z) < 150.0 && self.store.loaded(q.at[0] as i32, q.at[2] as i32)).copied().collect();
+        for q in near {
+            let key = q.trek * 64 + (q.since / DAY) as u32 % 64;
+            let there = self.pitched.get(&key).map_or(0, |v| v.len());
+            let awake = now < q.until;
+            if awake && there == 0 {
+                let mut put = vec![(p::CAMPFIRE, 0.0, 0.0, 0.0), (p::POT, 0.55, 0.25, 0.0)];
+                for i in 0..q.n.max(1) {
+                    let a = i as f32 / q.n.max(1) as f32 * std::f32::consts::TAU + 0.4;
+                    put.push((p::BEDROLL, a.cos() * 2.5, a.sin() * 2.5, a + 1.57));
+                }
+                for i in 0..q.n.div_ceil(2) {
+                    let a = i as f32 * 1.9 + 1.2;
+                    put.push((p::TENT, a.cos() * 5.4, a.sin() * 5.4, -a - 1.57));
+                }
+                let mut v = vec![];
+                for (kind, dx, dz, yaw) in put {
+                    let (x, z) = (q.at[0] + dx, q.at[2] + dz);
+                    let (h, _) = { let mut r = Reader::new(&self.store); super::space::footing(&mut r, x, q.at[1] + 1.5, z) };
+                    if (h - q.at[1]).abs() > 1.6 {
+                        continue;
+                    }
+                    self.next_prop += 1;
+                    let id = self.next_prop;
+                    let one = Prop { id, kind, pos: [x, h, z], yaw, culture: q.culture, tier: 1, seed: q.trek ^ id, fill: 1.0, owner: 0 };
+                    if self.stand_prop(one) {
+                        v.push((id, ((x.floor() as i32) >> 5, (z.floor() as i32) >> 5)));
+                    }
+                }
+                self.pitched.insert(key, v);
+            } else if !awake && there > 1 {
+                // everything but the fire goes back in the bags
+                let v = self.pitched.remove(&key).unwrap_or_default();
+                let mut keep = vec![];
+                for (i, (id, at)) in v.into_iter().enumerate() {
+                    if i == 0 { keep.push((id, at)) } else { self.lift(id, at.0, at.1); }
+                }
+                if let Some((id, at)) = keep.first().copied() {
+                    if let Some(f) = self.lift(id, at.0, at.1) {
+                        self.stand_prop(Prop { fill: 0.0, ..f });
+                    }
+                }
+                self.pitched.insert(key, keep);
+            } else if !awake && there == 0 {
+                // somebody was here
+                let (h, _) = { let mut r = Reader::new(&self.store); super::space::footing(&mut r, q.at[0], q.at[1] + 1.5, q.at[2]) };
+                self.next_prop += 1;
+                let id = self.next_prop;
+                self.stand_prop(Prop { id, kind: p::CAMPFIRE, pos: [q.at[0], h, q.at[2]], yaw: 0.0, culture: q.culture, tier: 1, seed: q.trek, fill: 0.0, owner: 0 });
+                self.pitched.insert(key, vec![(id, ((q.at[0] as i32) >> 5, (q.at[2] as i32) >> 5))]);
+            }
+        }
+        // and after that the grass has it
+        let live: Vec<u32> = self.soc.camps.iter().map(|q| q.trek * 64 + (q.since / DAY) as u32 % 64).collect();
+        let old: Vec<u32> = self.pitched.keys().copied().filter(|k| !live.contains(k)).collect();
+        for k in old {
+            for (id, at) in self.pitched.remove(&k).unwrap_or_default() {
+                self.lift(id, at.0, at.1);
+            }
+        }
+    }
+}
+
+fn pair(a: u16, b: u16) -> (u16, u16) {
+    (a.min(b), a.max(b))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::society::tests::world;
+    use super::*;
+    use std::sync::Arc;
+
+    #[test]
+    fn an_old_hand_goes_by_what_they_see() {
+        let n = nose(4);
+        let mut r = Rng::new(2);
+        let mut off = 0.0;
+        for _ in 0..300 {
+            let x: Vec<f32> = (0..NOSE).map(|_| r.f32()).collect();
+            off += (n.run(&x) - wise(&x)).abs() / 300.0;
+        }
+        assert!(off < 0.12, "off by {off}");
+    }
+
+    /// Six days of it, all over the world, with nobody looking: they go, they camp, they see things that are
+    /// there, they come home and tell, and others follow.
+    #[test]
+    fn out_and_back() {
+        let mut s = world(5);
+        let start = s.clock.t;
+        let (mut most, mut nights, mut party) = (0, 0, 0);
+        let known = s.known.len();
+        for _ in 0..24 * 6 {
+            s.advance(s.clock.t + HOUR);
+            most = most.max(s.treks.len());
+            nights = nights.max(s.treks.iter().map(|t| t.nights).max().unwrap_or(0));
+            party = party.max(s.treks.iter().map(|t| t.who.len()).max().unwrap_or(0));
+            for t in &s.treks {
+                assert!(t.who.contains(&t.lead), "a party without its leader");
+                let p = t.at(s.clock.t);
+                assert!(p[0] > 0.0 && p[2] > 0.0 && p[1] > 1.0);
+                // they are where their errand says they are
+                for i in &t.who {
+                    if let Some(e) = &s.errands[*i as usize] {
+                        assert!(e.until >= s.clock.t - HOUR * 1.1, "{} has stopped: {}", s.p(*i).given, s.status(*i));
+                    }
+                }
+            }
+        }
+        let finds: Vec<&Find> = s.towns.iter().flat_map(|t| t.finds.iter()).collect();
+        let mut by: std::collections::BTreeMap<String, usize> = Default::default();
+        finds.iter().for_each(|f| *by.entry(format!("{:?}", f.sort)).or_insert(0) += 1);
+        let all = s.people.iter().filter(|p| p.alive() && p.role == Role::Explorer).count();
+        eprintln!("{all} explorers in {} places; {most} parties out at once, up to {party} strong and {nights} nights; {} cells of new country; {} finds: {by:?}", s.towns.iter().filter(|t| !t.folk.is_empty()).count(), s.known.len() - known, finds.len());
+        eprintln!("{} camps, {} worn ways, {} journals, {} pacts, {} lost", s.camps.len(), s.tracks.len(), s.journals.len(), s.pacts.len(), s.lost.len());
+        for n in s.notable.iter().filter(|n| n.act == Deed::Explored).take(12) {
+            eprintln!("  {}", n.text);
+        }
+        for (who, town, _, notes) in s.journals.iter().filter(|j| j.3.len() > 4).take(2) {
+            eprintln!("{} of {}:\n   {}", s.name(*who), s.land.history.places[*town as usize].name, notes.join("\n   "));
+        }
+        assert!(most > 40 && nights >= 2 && party >= 2, "nobody goes anywhere");
+        assert!(finds.len() > 60 && by.len() >= 5, "nobody finds anything");
+        assert!(!s.journals.is_empty() && s.clock.t > start);
+        // what they say is there, is there
+        let g = Generator { map: s.land.map.clone(), over: Some(s.land.clone()) };
+        let fresh = Generator { map: s.land.map.clone(), over: Some(world(5).land.clone()) };
+        let (mut n, mut right) = (0, 0);
+        for f in finds.iter().filter(|f| matches!(f.sort, Sort::Ore | Sort::Gems | Sort::Timber)).take(40) {
+            n += 1;
+            let c = g.column(f.at[0] >> 5, f.at[2] >> 5);
+            let b = c.get(f.at[0] & 31, f.at[1], f.at[2] & 31);
+            // (a road may have been cut through it since)
+            let was = fresh.column(f.at[0] >> 5, f.at[2] >> 5).get(f.at[0] & 31, f.at[1], f.at[2] & 31);
+            let ok = [b, was].iter().any(|b| fast()[id(*b) as usize].flags & (f::ROCK | f::WOOD) != 0 && *b != AIR);
+            if !ok {
+                eprintln!("{:?} at {:?} is {}, near {:?}", f.sort, f.at, crate::world::block::BLOCKS[id(b) as usize].name, s.land.towns.iter().map(|t| (((t.x0 + t.n / 2 - f.at[0]) as f32).hypot((t.z0 + t.n / 2 - f.at[2]) as f32) - t.radius) as i32).min());
+            }
+            right += ok as i32;
+        }
+        assert!(right == n && n > 5, "{right} of {n} are what they said");
+        let _ = Arc::strong_count(&s.land);
+    }
+}

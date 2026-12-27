@@ -37,7 +37,9 @@ const DO := [
 ]
 
 var id := 0
-var mode := ""  # "", trade, gift
+var mode := ""  # "", trade, gift, yard
+var yard := -1
+var _lack := {}
 var who := {}
 var talk := {}
 var goods := {}
@@ -447,6 +449,10 @@ func _answered(d: Dictionary) -> void:
 	_voice()
 	if talk.has("trade"):
 		_counter_open("gift" if log.size() > 1 and log[-2]["text"] == "I brought you something." else "trade")
+	elif talk.has("yard"):
+		yard = int(talk["yard"])
+		_lack = world.council()
+		_counter_open("yard")
 	elif talk.has("rent"):
 		game.shut(self)
 		game.open("sleep", {"rent": true})
@@ -743,7 +749,7 @@ func _give(slot: int) -> void:
 func _counter(r: Rect2) -> void:
 	r = UI.snap(r)
 	hot("counter", r, Callable())
-	var q := UI.window(self, r, "Trade" if mode == "trade" else "Present", "scales" if mode == "trade" else "gift")
+	var q := UI.window(self, r, {"trade": "Trade", "yard": "The common yard"}.get(mode, "Present"), {"trade": "scales", "yard": "hammer"}.get(mode, "gift"))
 	shut_key("back", r, func(): _counter_shut(); _fetch(), "Put it all away")
 	var half := (q.size.x - 18.0) * 0.5
 	if mode == "trade":
@@ -755,6 +761,32 @@ func _counter(r: Rect2) -> void:
 			UI.lit(self, Vector2(c.end.x - 36, c.position.y + 22), "%.1f" % goods.get("purse" if m == 0 else "coins", 0.0), 17, UI.AMBER, "label", 2)
 			_shelf(Rect2(c.position.x, c.end.y + 8, half, q.end.y - c.end.y - 34), goods.get("theirs" if m == 0 else "mine", []), m == 1)
 		UI.text(self, Vector2(q.position.x + 2, q.end.y - 4), "Click to buy or sell one, right-click for the lot. Second-hand loses a grade.", 15, UI.DIM)
+	elif mode == "yard":
+		UI.prompt(self, Rect2(q.position, Vector2(q.size.x, 32)), "For the yard at %s" % _lack.get("name", "the town"))
+		_shelf(Rect2(q.position.x, q.position.y + 40, half, q.size.y - 66), goods.get("mine", []), true)
+		var c := Rect2(q.position.x + half + 18.0, q.position.y + 40, half, q.size.y - 66)
+		UI.card(self, c, UI.ROW_LOW, Color("2c2f42"))
+		var y := c.position.y + 22
+		var none := true
+		for s in _lack.get("sites", []):
+			none = false
+			UI.lit(self, Vector2(c.position.x + 12, y), String(s["name"]).capitalize(), 16, UI.GLOW, "label", 0, half - 90)
+			UI.text(self, Vector2(c.end.x - 12, y), "%d%%" % int(s["done"] * 100.0), 15, UI.AMBER, "label", 2)
+			y += 18
+			for l in UI.flow("Still wants " + s["need"] if s["need"] != "" else "Has everything it needs", 15, half - 24).slice(0, 4):
+				UI.text(self, Vector2(c.position.x + 12, y), l, 15, UI.TEXT)
+				y += 16
+			if s["short"] != "":
+				for l in UI.flow("There is none left of: " + s["short"], 15, half - 24).slice(0, 2):
+					UI.text(self, Vector2(c.position.x + 12, y), l, 15, UI.ROSE)
+					y += 16
+			y += 8
+			if y > c.end.y - 60:
+				break
+		if none:
+			UI.text(self, Vector2(c.position.x + 12, y), "Nothing is being built. Something would be,", 15, UI.DIM)
+			UI.text(self, Vector2(c.position.x + 12, y + 17), "if there were anything to build it with.", 15, UI.DIM)
+		UI.text(self, Vector2(q.position.x + 2, q.end.y - 4), "Click to hand over one, right-click for all of it. Timber, stone, brick, glass and metal go into what is being built; food goes round.", 15, UI.DIM)
 	else:
 		UI.prompt(self, Rect2(q.position, Vector2(q.size.x, 32)), "A present for %s" % who["given"])
 		_shelf(Rect2(q.position.x, q.position.y + 40, q.size.x, q.size.y - 66), goods.get("mine", []), true)
@@ -793,6 +825,18 @@ func _shelf(r: Rect2, v: Array, mine: bool) -> void:
 func _swap(i: int, mine: bool, n: int) -> void:
 	if mode == "gift":
 		_give(i)
+		return
+	if mode == "yard":
+		var v: Dictionary = goods["mine"][i]
+		var said: String = world.donate(yard, int(v["id"]), mini(n, int(v["n"])))
+		if said == "":
+			game.hud.toast("They have no use for that here.", "hammer")
+			game.sound("click", 0.5)
+		else:
+			game.hud.toast("%s%s." % [said.left(1).to_upper(), said.substr(1)], "hammer")
+			game.sound("pop", 0.6)
+			_lack = world.council()
+		goods = world.wares(id)
 		return
 	var e: String = world.deal(id, i, n, mine)
 	if e != "":

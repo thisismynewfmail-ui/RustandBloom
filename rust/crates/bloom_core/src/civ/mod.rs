@@ -5,6 +5,7 @@ pub mod canvas;
 pub mod face;
 pub mod fallen;
 pub mod grow;
+pub mod growth;
 pub mod history;
 pub mod husk;
 pub mod land;

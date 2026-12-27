@@ -594,7 +594,7 @@ pub(super) static LIST: &[(&str, Paint)] = &[
     ("capital", |p| p.capital(hx(0xE0D6BC))),
     ("capital_dark", |p| p.capital(hx(0x7A7D88))),
     ("capital_gold", |p| p.capital(hx(0xE2B04A))),
-    ("medallion", |p| p.medallion(hx(0xD8CBA8))),
+    ("stone_face", |p| p.medallion(hx(0xD8CBA8))),
     ("medallion_dark", |p| p.medallion(hx(0x74777F))),
     ("baluster", |p| p.balusters(hx(0xE0D8C4))),
     ("baluster_dark", |p| p.balusters(hx(0x70737E))),
@@ -745,7 +745,7 @@ pub(super) static LIST: &[(&str, Paint)] = &[
     ("hull_green", |p| p.siding(hx(0x2E5E50), 0.24)),
     ("driftwood", |p| { p.planks(hx(0xB0A894), 3, 1.3); p.over(|p, x, y, c| if p.n(x, y * 3, 6, 9) > 0.70 { c.scale(0.78) } else { c }) }),
     ("barnacles", |p| { p.cobble(hx(0x6E7470), hx(0x3E4644), 5); p.over(|p, x, y, c| { let (_, id, ox, oy) = p.cell(x, y, 8, 0.0); let d = ox.hypot(oy); if id > 0.50 && d < 0.34 { if d < 0.12 { hx(0x2E2A28) } else { hx(0xD0C8B4).scale(1.0 - (ox + oy) * 0.8) } } else if p.n(x, y, 5, 8) > 0.62 { c.mix(hx(0x4E6A3A), 0.6) } else { c } }) }),
-    ("rope", |p| { let r = Ramp::new(hx(0xB49A68), 0.060, 0.4); p.paint(|p, x, y| { let (row, ly) = (y / 8, y % 8); let s = (x + ly * 2 + row * 3) % 6; if ly == 7 { r.at(0) } else { r.at([1, 3, 5, 5, 4, 2][s as usize] - (ly == 6) as i32 * 2 + (p.h(x / 2, y, 1) > 0.8) as i32) } }) }),
+    ("rope_bale", |p| { let r = Ramp::new(hx(0xB49A68), 0.060, 0.4); p.paint(|p, x, y| { let (row, ly) = (y / 8, y % 8); let s = (x + ly * 2 + row * 3) % 6; if ly == 7 { r.at(0) } else { r.at([1, 3, 5, 5, 4, 2][s as usize] - (ly == 6) as i32 * 2 + (p.h(x / 2, y, 1) > 0.8) as i32) } }) }),
     ("sailcloth", |p| p.each(|p, x, y| { let seam = x % 16 == 0; let v = 0.90 + (p.n(x, y, 4, 1) - 0.5) * 0.14 + if (x + y) % 2 == 0 { 0.02 } else { 0.0 }; hx(0xE8DEC4).scale(if seam { v * 0.80 } else { v }).a(255) })),
     // ---- the dry country
     ("adobe", |p| { p.soil(hx(0xC99A66), 0.7, 0.03); p.over(|p, x, y, c| if p.h(x / 3, y, 6) > 0.955 { hx(0xE0C080) } else if (p.n(x, y, 4, 8) - 0.5).abs() < 0.012 { c.scale(0.76) } else { c }) }),

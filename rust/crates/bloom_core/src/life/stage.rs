@@ -192,6 +192,15 @@ pub struct Stage {
     pub woes: VecDeque<(Id, Vec3, Vec3, String)>,
     pub things: Vec<super::hands::Thing>,
     pub chests: FxHashMap<(i32, i32, i32), item::Bag>,
+    /// a piece of ground being looked at, before anybody breaks it
+    pub looking: Option<Box<super::groundwork::Look>>,
+    /// what has been put up at each camp near here, and in which column it stands
+    pub pitched: FxHashMap<u32, Vec<(u32, (i32, i32))>>,
+    pub(super) camp_t: f32,
+    /// columns that a new road or a new village has overtaken
+    pub(super) behind: std::collections::VecDeque<(i32, i32)>,
+    /// how long until the hammering is next heard down the street
+    pub(super) call_t: f32,
     pub ropes: Vec<super::ropes::Rope>,
     /// collars, and the chains on them
     pub leashes: Vec<super::leash::Leash>,
@@ -301,8 +310,9 @@ impl Stopwatch {
 }
 
 impl Stage {
-    pub fn new(soc: Society, store: Arc<Store>) -> Stage {
+    pub fn new(mut soc: Society, store: Arc<Store>) -> Stage {
         let seed = soc.seed;
+        soc.staged = true;
         Stage {
             soc,
             store,
@@ -327,6 +337,11 @@ impl Stage {
             woes: VecDeque::new(),
             things: vec![],
             chests: FxHashMap::default(),
+            looking: None,
+            pitched: Default::default(),
+            camp_t: 0.0,
+            behind: Default::default(),
+            call_t: 0.0,
             ropes: vec![],
             leashes: vec![],
             canister: vec![],
@@ -602,6 +617,22 @@ impl Stage {
                 let d = (w[0] - c.x).hypot(w[2] - c.z);
                 if d < REACH && self.store.loaded(w[0] as i32, w[2] as i32) {
                     v.push((d, *id));
+                }
+            }
+        }
+        // and whoever is a long way from their own door: explorers, and people looking for somewhere to live
+        let t = self.soc.clock.t;
+        let far = self.soc.treks.iter().map(|k| (k.at(t), &k.who)).chain(self.soc.parties.iter().filter_map(|q| Some((self.soc.whereabouts(*q.who.first()?), &q.who))));
+        for (w, who) in far {
+            let d = (w[0] - c.x).hypot(w[2] - c.z);
+            if d < REACH + 30.0 {
+                for id in who {
+                    if !self.at.contains_key(id) && !self.soc.live.contains(id) && !v.iter().any(|q| q.1 == *id) {
+                        let w = self.soc.whereabouts(*id);
+                        if (w[0] - c.x).hypot(w[2] - c.z) < REACH && self.store.loaded(w[0] as i32, w[2] as i32) {
+                            v.push((d, *id));
+                        }
+                    }
                 }
             }
         }
@@ -900,6 +931,26 @@ impl Stage {
             }
         }
         match e.goal {
+            // under the sky: on a roll of blankets, near the fire, with somebody sitting up
+            Goal::Sleep | Goal::Rest if e.lot.is_none() && self.soc.trek_of(a.id).is_some() => {
+                let camp = e.goal == Goal::Sleep;
+                let first = self.soc.trek_of(a.id).is_some_and(|t| t.who.len() > 1 && t.who[(self.soc.clock.hour() / 4.0) as usize % t.who.len()] == a.id);
+                let fire = self.find_prop(to, 7.0, |q| q.kind == p::CAMPFIRE).map(|q| Vec3::from(q.pos));
+                let mine = self.soc.trek_of(a.id).and_then(|t| t.who.iter().position(|w| *w == a.id)).unwrap_or(0);
+                let beds: Vec<props::Prop> = if camp { self.beds_out(fire.unwrap_or(to), 7.0) } else { vec![] };
+                if let Some(q) = beds.get(mine).filter(|_| !first) {
+                    let at = Vec3::from(q.pos);
+                    s.push_back(Step::Go { to: at, ok: 1.3, pace: Pace::Walk });
+                    s.push_back(Step::Lie { at, yaw: q.yaw, h: props::rest_height(q.kind, q.culture, q.tier) });
+                    s.push_back(Step::Stay(Stay::Bed));
+                } else {
+                    let a0 = mine as f32 * 2.1;
+                    let by = fire.map_or(to, |f| f + Vec3::new(a0.cos() * 1.7, 0.0, a0.sin() * 1.7));
+                    s.push_back(Step::Go { to: by, ok: 0.8, pace: Pace::Stroll });
+                    s.push_back(Step::Face(fire.unwrap_or(to)));
+                    s.push_back(Step::Stay(Stay::Still));
+                }
+            }
             Goal::Sleep => {
                 if let Some(sp) = spot {
                     let bed = self.find_prop(to, 0.8, |q| matches!(props::DEFS[q.kind as usize].what, Use::Sleep(_)));
@@ -1093,7 +1144,8 @@ impl Stage {
             }
             Goal::Stroll | Goal::Explore | Goal::Trade | Goal::Forage => {
                 s.push_back(Step::Go { to, ok: 2.5, pace: if e.goal == Goal::Stroll { Pace::Stroll } else { Pace::Walk } });
-                s.push_back(Step::Stay(if e.goal == Goal::Forage { Stay::Field } else { Stay::Mill }));
+                let work = e.goal == Goal::Forage || self.soc.trek_of(a.id).is_some_and(|t| t.leg == super::trek::Leg::Look && matches!(t.aim, super::trek::Aim::Fetch(_)));
+                s.push_back(Step::Stay(if work { Stay::Field } else { Stay::Mill }));
             }
             Goal::Build => {
                 s.push_back(Step::Go { to, ok: 2.5, pace: Pace::Walk });

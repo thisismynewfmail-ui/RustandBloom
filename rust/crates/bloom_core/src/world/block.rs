@@ -461,7 +461,7 @@ blocks! {
     CAPITAL "capital" Mat ["dressed_cream" "capital" "dressed_cream"] D 4.0 OPAQUE|ROCK|FINE, 0.75 6.0;
     CAPITAL_DARK "dark capital" Mat ["gothic_brick" "capital_dark" "gothic_brick"] D 4.0 OPAQUE|ROCK|FINE, 0.65 6.0;
     CAPITAL_GOLD "gilt capital" Mat ["gilt" "capital_gold" "gilt"] D 4.0 OPAQUE|ROCK|FINE, 0.95 18.0;
-    MEDALLION "stone face" Mat ["dressed_cream" "medallion" "dressed_cream"] D 4.0 OPAQUE|ROCK|FINE, 0.7 8.0;
+    MEDALLION "stone face" Mat ["dressed_cream" "stone_face" "dressed_cream"] D 4.0 OPAQUE|ROCK|FINE, 0.7 8.0;
     MEDALLION_DARK "dark stone face" Mat ["gothic_brick" "medallion_dark" "gothic_brick"] D 4.0 OPAQUE|ROCK|FINE, 0.5 8.0;
     BALUSTER "stone balustrade" Glass ["dressed_white" "baluster" "dressed_white"] D 4.0 ROCK|CUT|FINE, 0.6 4.0;
     BALUSTER_DARK "dark balustrade" Glass ["gothic_brick" "baluster_dark" "gothic_brick"] D 4.0 ROCK|CUT|FINE, 0.5 4.0;
@@ -596,7 +596,7 @@ blocks! {
     HULL_GREEN "green hull planking" Mat ["hull_green" "hull_green" "hull_green"] D 2.4 OPAQUE|WOOD, 0.3 1.6;
     DRIFTWOOD "driftwood" Mat ["driftwood" "driftwood" "driftwood"] D 1.6 OPAQUE|WOOD|FLOOR, 0.05 0.4;
     BARNACLES "barnacled stone" Mat ["barnacles" "barnacles" "barnacles"] D 4.0 OPAQUE|ROCK, 0.05 1.0;
-    ROPE_BALE "bale of rope" Mat ["rope" "rope" "rope"] D 1.0 OPAQUE|SOFT, 0.2 1.4;
+    ROPE_BALE "bale of rope" Mat ["rope_bale" "rope_bale" "rope_bale"] D 1.0 OPAQUE|SOFT, 0.2 1.4;
     SAILCLOTH "sailcloth" Mat ["sailcloth" "sailcloth" "sailcloth"] D 0.6 OPAQUE|SOFT, 0.25 1.2;
     ADOBE "adobe" Mat ["adobe" "adobe" "adobe"] D 2.4 OPAQUE|ROCK, 0.15 0.8;
     ADOBE_WHITE "limewashed adobe" Mat ["adobe_white" "adobe_white" "adobe_white"] D 2.4 OPAQUE|ROCK, 0.3 1.0;
@@ -692,6 +692,9 @@ blocks! {
     CORAL_ROSE "rose coral" Liquid ["coral_rose" "coral_rose" "coral_rose"] D 0.0 WATER|NATURAL|CUT, 0.8 0.5;
     CORAL_FLAME "flame coral" Liquid ["coral_flame" "coral_flame" "coral_flame"] D 0.0 WATER|NATURAL|CUT, 0.8 0.5;
     CORAL_VIOLET "violet coral" Liquid ["coral_violet" "coral_violet" "coral_violet"] D 0.0 WATER|NATURAL|CUT, 0.8 0.5;
+    // ---- streets with a tram in them
+    TRAM_RAIL_X "tram rail (crosswise)" Mat ["tram_rail_x" "concrete_dark" "concrete_dark"] D 4.0 OPAQUE|ROCK|FLOOR, 0.1 1.6;
+    TRAM_RAIL_Z "tram rail" Mat ["tram_rail_z" "concrete_dark" "concrete_dark"] D 4.0 OPAQUE|ROCK|FLOOR, 0.1 1.6;
 }
 
 #[inline]

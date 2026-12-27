@@ -922,7 +922,7 @@ pub fn postbox(m: &mut M, s: &Look, f: f32) {
     m.r(6.4, 26.0, 0.0, 0.7, 5.0, 2.4, [if f < 0.5 { 0.0 } else { 90.0 }, 0.0, 0.0], "fruit_yellow", W);
 }
 
-pub fn traffic_cone(m: &mut M, _: &Look, f: f32) {
+pub fn warning_cone(m: &mut M, _: &Look, f: f32) {
     let stack = |m: &mut M| {
         for (y, w, h, t) in [(1.4, 8.4, 3.6, "fruit_orange"), (5.0, 6.6, 3.0, "milk"), (8.0, 5.0, 3.0, "fruit_orange"), (11.0, 3.6, 2.4, "milk"), (13.4, 2.4, 2.6, "fruit_orange")] {
             m.drum(0.0, y, 0.0, w * 0.5, h, t, t, W);
@@ -1084,23 +1084,44 @@ pub fn street_lamp(m: &mut M, s: &Look, f: f32) {
     }
 }
 
-pub fn traffic_light(m: &mut M, _: &Look, f: f32) {
+pub fn tram_signal(m: &mut M, _: &Look, f: f32) {
     m.drum(0.0, 0.0, 0.0, 3.4, 3.0, "steel_dark", "steel_dark", W);
     m.b(0.0, 3.0, 0.0, 2.6, 66.0, 2.6, "steel_dark");
     m.b(0.0, 67.0, 0.4, 9.6, 27.0, 6.4, "cladding_black");
     m.b(0.0, 66.0, 1.6, 13.0, 29.0, 0.8, "steel_dark");
-    for (i, c) in [0x30E070, 0xF0C020, 0xF03030].into_iter().enumerate() {
-        let y = 69.0 + i as f32 * 8.4;
-        m.b(0.0, y - 0.6, -3.0, 7.0, 7.0, 0.5, "steel_dark");
-        m.t(0.0, y, -3.3, 5.4, 5.4, 0.5, "plastic", hx(c).scale(0.35));
-        m.b(0.0, y + 5.6, -4.8, 7.0, 0.8, 4.0, "steel_dark");
+    // a bar of white light: across for wait, upright for come on
+    for i in 0..2 {
+        let y = 70.0 + i as f32 * 12.0;
+        m.b(0.0, y - 0.6, -3.0, 8.0, 8.6, 0.5, "steel_dark");
+        m.b(0.0, y + 8.4, -4.8, 8.0, 0.8, 4.0, "steel_dark");
         if f > 0.5 {
-            // each a third of the time
-            m.quick(Motion::Run { by: Vec3::ZERO, every: 1.0 }, [0.0, y, -3.8], |m| if i == 2 { m.glow(0.0, y + 0.2, -3.8, 5.0, 5.0, 0.4, "lamp_white", hx(c)) } else { m.t(0.0, y + 0.2, -3.7, 5.0, 5.0, 0.2, "plastic", hx(c).scale(0.5)) });
+            let (w, h) = if i == 0 { (1.6, 6.4) } else { (6.4, 1.6) };
+            m.quick(Motion::Run { by: Vec3::ZERO, every: 1.0 }, [0.0, y + 3.6, -3.6], |m| m.glow(0.0, y + 3.6 - h * 0.5, -3.6, w, h, 0.4, "lamp_white", W));
         }
     }
     m.b(3.0, 30.0, 0.0, 2.6, 6.0, 4.0, "fruit_yellow");
     m.glow(4.4, 32.0, 0.0, 0.3, 1.6, 1.6, "lamp_white", hx(0xFF5050));
+}
+
+/// Whatever came off the last cart, stacked on boards and lashed down under a sheet until somebody needs it.
+pub fn covered_load(m: &mut M, s: &Look, _: f32) {
+    for q in [-40.0, 0.0, 40.0] {
+        m.b(0.0, 0.0, q, 46.0, 3.0, 5.0, s.wood2);
+    }
+    m.b(0.0, 3.0, 0.0, 48.0, 2.0, 100.0, s.wood);
+    // the ends of it show
+    m.b(-11.0, 5.0, -36.0, 20.0, 18.0, 24.0, "crate");
+    m.b(11.5, 5.0, -38.0, 19.0, 14.0, 22.0, "crate");
+    m.b(0.0, 5.0, 39.0, 42.0, 15.0, 18.0, "crate");
+    let sheet = s.cloth.scale(0.55);
+    m.t(0.0, 5.0, 2.0, 47.0, 26.0, 60.0, "cloth_twill", sheet);
+    m.t(0.0, 30.0, 0.0, 40.0, 7.0, 46.0, "cloth_twill", sheet.scale(1.08));
+    m.r(6.0, 37.0, -4.0, 24.0, 5.0, 22.0, [0.0, 14.0, 0.0], "cloth_twill", sheet.scale(1.14));
+    m.t(0.0, 22.6, -36.0, 43.0, 2.0, 26.0, "cloth_twill", sheet.scale(0.94));
+    m.t(0.0, 19.6, 39.0, 44.0, 2.0, 20.0, "cloth_twill", sheet.scale(0.94));
+    for q in [-22.0, 6.0, 27.0] {
+        m.b(0.0, 4.4, q, 48.4, 27.4, 1.2, "rope");
+    }
 }
 
 pub fn bedroll(m: &mut M, s: &Look, _: f32) {

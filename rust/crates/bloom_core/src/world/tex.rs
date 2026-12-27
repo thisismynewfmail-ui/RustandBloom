@@ -17,6 +17,17 @@ pub const N: i32 = 32;
 pub const TINT: u8 = 200;
 pub const GLOW: u8 = 245;
 
+/// Across a tram rail, a texel at a time from one side of the block to the other.
+fn tram_rail(q: i32, h: f32, c: Rgb) -> Rgb {
+    match q {
+        11 | 21 => c.scale(0.55),
+        12..=14 => hx(0xC4C8CC).scale(0.88 + h * 0.2),
+        15..=17 => hx(0x15161A),
+        18 | 19 => hx(0x8E9298).scale(0.85 + h * 0.2),
+        20 => hx(0x5A4636),
+        _ => c,
+    }
+}
 fn hx(v: u32) -> Rgb {
     Rgb::hex(v)
 }
@@ -723,6 +734,9 @@ textures! {
     "asphalt" => |p| p.soil(hx(0x46474B), 0.55, 0.06);
     "asphalt_line" => |p| { p.soil(hx(0x46474B), 0.55, 0.06); p.over(|p, x, y, c| if (13..19).contains(&x) && p.h(x / 2, y / 2, 5) > 0.08 { hx(0xE8E4D4) } else { c }) };
     "crosswalk" => |p| { p.soil(hx(0x46474B), 0.55, 0.06); p.over(|p, x, y, c| if x % 16 < 8 && p.h(x / 2, y / 2, 5) > 0.06 { hx(0xE6E4DC) } else { c }) };
+    // a grooved rail let into the setts, worn bright on top and never quite dry in the groove
+    "tram_rail_x" => |p| { p.tiles(hx(0x6A6A70), hx(0x424248), 8, 0.9, false); p.over(|p, x, y, c| tram_rail(y, p.h(x / 3, y, 7), c)) };
+    "tram_rail_z" => |p| { p.tiles(hx(0x6A6A70), hx(0x424248), 8, 0.9, false); p.over(|p, x, y, c| tram_rail(x, p.h(y / 3, x, 7), c)) };
     "paver" => |p| p.tiles(hx(0xB9B6B0), hx(0x86837E), 11, 1.0, false);
     "paver_dark" => |p| p.tiles(hx(0x6A6A70), hx(0x424248), 16, 0.9, false);
     "paver_warm" => |p| p.brick(hx(0xB48C74), hx(0x8E7462), 8, 16, 0.9);
@@ -1112,13 +1126,13 @@ fn feel(name: &str) -> (f32, f32, f32) {
         (2.2, 0.62, 0.0)
     } else if is(&["cobble", "mossy_cobble", "deep_cobble", "field_stone", "gravel", "bark", "barnacles", "cinder", "moss_rock", "lichen_rock", "slate_rock", "cracked_earth", "rustic", "blind_arch", "quatrefoil"]) || name.ends_with("_log") {
         (2.6, 0.84, 0.0)
-    } else if name.contains("brick") || is(&["paver", "plaza", "curb", "sandstone_glyph", "gothic_trim", "stone_trim", "column", "concrete_panel", "dressed", "dentil", "frieze", "capital", "medallion", "baluster", "herring_", "namako", "concrete_rib", "board_concrete"]) {
+    } else if name.contains("brick") || is(&["paver", "plaza", "curb", "sandstone_glyph", "gothic_trim", "stone_trim", "column", "concrete_panel", "dressed", "dentil", "frieze", "capital", "medallion_dark", "stone_face", "baluster", "herring_", "namako", "concrete_rib", "board_concrete"]) {
         (2.2, 0.76, 0.0)
     } else if name.ends_with("_planks") || is(&["beam", "crate", "barrel", "frame", "sign", "books", "siding", "batten", "shutter", "tarred", "hull", "driftwood", "mashrab", "mine_timber", "fin_wood"]) {
         (1.8, 0.70, 0.0)
     } else if is(&["snow"]) {
         (0.7, 0.88, 0.0)
-    } else if is(&["cloth", "wool", "fur", "fleece", "carpet", "gingham", "awning", "plume", "thatch", "roof_moss", "roof_sedum", "hay", "tatami", "reed_mat", "rug", "damask", "paper", "rope", "sailcloth", "leaves", "hedge", "moss", "green_wall", "litter", "needles"]) {
+    } else if is(&["cloth", "wool", "fur", "fleece", "carpet", "gingham", "awning", "plume", "thatch", "roof_moss", "roof_sedum", "hay", "tatami", "reed_mat", "rug", "damask", "medallion", "kilim", "paper", "rope", "sailcloth", "leaves", "hedge", "moss", "green_wall", "litter", "needles"]) {
         (1.4, 0.97, 0.0)
     } else {
         (1.8, 0.92, 0.0)

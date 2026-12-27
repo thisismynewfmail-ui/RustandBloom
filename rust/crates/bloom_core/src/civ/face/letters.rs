@@ -102,7 +102,7 @@ pub fn word(arch: u16) -> Option<&'static str> {
         PRESS_HOUSE => "NEWS",
         MUSEUM => "MUSEUM",
         STATION => "STATION",
-        GARAGE => "GARAGE",
+        GARAGE => "REPAIRS",
         BREWERY => "BEER",
         FACTORY => "WORKS",
         LABORATORY => "LAB",

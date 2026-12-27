@@ -264,8 +264,8 @@ arch! {
     GATEHOUSE "gatehouse" Works (17, 21) (9, 11) (3, 3) (1, 4) [Special] Open 6 Some(Roof::Crown), "one:gate", "one:guardpost", "guard*3", "flags,braziers", (0, 0, 0) no(&[METRO, KURO]);
     LIGHTHOUSE "lighthouse" Works (9, 11) (9, 11) (7, 9) (0, 4) [Special] House 4 R0, "one:keeper", "one:store", "keeper", "barrels", (1, 1, 1) 1 << SALT | 1 << CROWN | 1 << YUKI | 1 << METRO | 1 << HEARTH;
     STATION "railway station" Works (26, 34) (16, 20) (2, 2) (1, 4) [Special] Grand 6 R0, "split:ticket/7,cafe/4,offices/4", "hall:hall;office", "porter*2,stationmaster", "clock,flags", (2, 0, 8) no(&[HEARTH, OSSU, YUKI]);
-    GARAGE "motor garage" Works (12, 16) (11, 15) (1, 2) (0, 3) [Box] Bay 5 R0, "split:garage/8,office/3", FLAT, "mechanic", "bins,tank,cables", (2, 0, 1) MOD;
-    CARPARK "parking tower" Works (18, 24) (18, 24) (4, 7) (0, 3) [Special] Open 4 R0, "one:parking", "one:parking", "attendant", "cables", (1, 0, 0) MOD;
+    GARAGE "machine shop" Works (12, 16) (11, 15) (1, 2) (0, 3) [Box] Bay 5 R0, "split:garage/8,office/3", FLAT, "mechanic", "bins,tank,cables", (2, 0, 1) MOD;
+    BIKE_TOWER "bicycle tower" Works (17, 19) (17, 19) (4, 6) (0, 3) [Special] Open 4 R0, "one:racks", "one:racks", "attendant", "cables", (1, 0, 0) MOD;
     RADIO_MAST "radio mast" Works (9, 11) (9, 11) (1, 1) (1, 4) [Special] Blank 4 R0, "one:signal", "", "engineer", "cables", (1, 1, 1) MOD | 1 << DEEP | 1 << CROWN | 1 << SALT;
     OBSERVATORY "observatory" Works (13, 17) (13, 17) (2, 2) (2, 4) [Round Oct] Grand 5 Some(Roof::Dome), "split:library/6,study/4", "one:observatory", "scholar*2", "statues", (2, 1, 1) ALL;
     CLOCK_TOWER "clock tower" Works (7, 9) (7, 9) (6, 8) (1, 4) [Special] House 4 Some(Roof::Spire), "one:store", "one:store", "caretaker", "clock,flags", (1, 1, 1) no(&[DEEP, SALT]);
@@ -398,7 +398,7 @@ pub static ROOMS: &[(&str, &str)] = &[
     ("gallery", "a:=wall&4 a:painting* c:=statue c:display case*2 w:=bench k:=bust*2 w:=curio&2 c:queue post*2 h:lamp*2 T:=curiotop,=bloom,=keep"),
     ("museum", "c:display case*4 k:suit of armour*2 c:=globe w:=statue w:=curio&3 w:=torture a:=wall&3 w:=bench k:queue post*2 h:lamp*3 T:=curiotop,=curiotop,=read,=keep"),
     ("guild", "c:=long+*2 w:=hearth^o a:banner*4 k:suit of armour*2 w:=cupboard w:=cask*2 w:=curio?5@2 h:=grand|=hang|lamp*2 S:=dish,=strong T:=lamp,=bread,=feast@2,=curiotop?5,=bell"),
-    ("enginebay", "c:handcart^o c:motor car^m w:locker*4 w:barrel*2 w:toolbox w:bucket*3 a:=coatwall h:lamp*2"),
+    ("enginebay", "c:handcart c:bicycle*2^m w:locker*4 w:barrel*2 w:toolbox w:bucket*3 a:=coatwall h:lamp*2"),
     ("barracks", "w:=bunk* w:locker*3 w:weapon rack c:=table+ w:=wash a:=coatwall?6 h:lamp*2 S:=dish,=strong?5 T:=game,=bread,=smoke"),
     ("press", "c:#printing press*2 w:#clerk's desk w:crate*2 w:=files|=store w:=stores a:=clock h:lamp*2 T:=read,=paper,=paper,=typing?5"),
     ("toilets", "w:=privy*3 w:=basins|=wash*2 a:=mirror k:=bin k:broom?5 h:lamp"),
@@ -447,7 +447,7 @@ pub static ROOMS: &[(&str, &str)] = &[
     ("guardpost", "w:weapon rack w:=seat*2 c:=table w:=cask w:=bed?5 w:=brazier?5 a:=coatwall h:=hang|lamp T:=game,=strong,=bread,=lamp"),
     ("keeper", "w:=bed w:=stove w:=desk w:=cask w:=cupboard c:=kneel|=table+ a:=clock a:=coatwall h:=hang|lamp S:=dish,=drink T:=read,=lamp,=topclock,=smoke"),
     ("ticket", "f:#till|service counter|#till w:=bench*4 a:=clock*2 k:=plant*2 k:vending machine^m a:=wall&2 k:=bin*2 h:=grand@2|=hang|lamp h:lamp*3 T:=read,=paper,=bell"),
-    ("garage", "c:motor car*2 w:#workbench*2 w:toolbox w:locker*2 w:barrel w:crate h:lamp*2"),
+    ("garage", "c:gear-wheel table c:bicycle*2 w:#workbench*2 w:#saw table?5 w:toolbox w:locker*2 w:barrel w:crate h:lamp*2"),
     ("signal", "w:#terminal*2^m w:#clerk's desk^o w:=files|=store a:=clock w:#generator w:=seat h:lamp T:=tune?3,=phone,=wire,=paper"),
     ("observatory", "c:telescope w:=books*3 w:=desk+ k:=globe w:=cupboard w:=curio@2 w:=plan h:lamp T:=read,=paper,=desktop,=curiotop"),
     ("studio", "c:easel*3 w:=table*2 a:=wall&4 w:=cupboard w:=seat*2 k:=stand c:=rug h:lamp T:=bloom,=strong,=fruit,=curiotop"),
@@ -476,6 +476,10 @@ pub fn over_the_door(a: u16, culture: u8) -> &'static str {
         FURNITURE => "furniture",
         _ => title(a, culture),
     }
+}
+/// With a word before it: a bakery, an inn, the Stack.
+pub fn some(name: &str) -> String {
+    if name.starts_with("the ") || name.starts_with(char::is_uppercase) { name.to_string() } else { format!("{} {name}", if name.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" }) }
 }
 pub fn title(a: u16, culture: u8) -> &'static str {
     match (a, culture) {

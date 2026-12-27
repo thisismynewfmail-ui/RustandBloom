@@ -450,11 +450,11 @@ const KEYS := {
 }
 
 
-## Once for the numbers, twice for somebody's nerves, three times for none of it.
+## Once for the numbers, twice for somebody's nerves, three times for what the place is building and why, and
+## a fourth for none of it.
 func _debug() -> void:
 	if overlay:
-		if not overlay.full:
-			overlay.full = true
+		if overlay.deeper():
 			return
 		overlay.queue_free()
 		overlay = null
@@ -769,7 +769,8 @@ func _tour() -> void:
 			o["with"] = id
 		if n == "debug":
 			_debug()
-			overlay.full = not o.has("half")
+			overlay.full = not o.has("half") and not o.has("town")
+			overlay.town = o.has("town")
 		elif n != "none":
 			open(n, o)
 		var t0 := Time.get_ticks_msec()

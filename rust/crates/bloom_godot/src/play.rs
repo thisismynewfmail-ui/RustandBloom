@@ -334,6 +334,7 @@ impl BloomWorld {
         for u in v {
             match u {
                 Upshot::OpenTrade => out.set("trade", id as i64),
+                Upshot::OpenYard(t) => out.set("yard", t as i64),
                 Upshot::Follow => {
                     st.soc.p_mut(id).follows = PLAYER;
                     if let Some(a) = st.get_mut(id) {

@@ -44,20 +44,32 @@ impl<T> Grow<T> {
     }
     /// Add one at the end. Says which it is.
     pub fn push(&self, v: T) -> usize {
+        let i = self.put_by(v);
+        self.show();
+        i
+    }
+    /// Put the next one where it belongs without telling anybody: it can be had by its number, but it is not
+    /// counted and nobody comes across it until `show`. For when two lists have to grow together.
+    pub fn put_by(&self, v: T) -> usize {
         let _one = self.adding.lock();
         let i = self.n.load(Ordering::Relaxed);
         let (k, j) = place(i);
         let shelf = self.shelves[k].get_or_init(|| (0..FIRST << k).map(|_| OnceLock::new()).collect());
         let _ = shelf[j].set(v);
-        self.n.store(i + 1, Ordering::Release);
         i
     }
-    pub fn get(&self, i: usize) -> Option<&T> {
-        if i >= self.len() {
-            return None;
+    pub fn show(&self) {
+        let _one = self.adding.lock();
+        if self.any(self.n.load(Ordering::Relaxed)).is_some() {
+            self.n.fetch_add(1, Ordering::Release);
         }
+    }
+    fn any(&self, i: usize) -> Option<&T> {
         let (k, j) = place(i);
         self.shelves[k].get()?.get(j)?.get()
+    }
+    pub fn get(&self, i: usize) -> Option<&T> {
+        if i >= self.len() { None } else { self.any(i) }
     }
     /// While nobody else has it yet, it can still be changed.
     pub fn get_mut(&mut self, i: usize) -> Option<&mut T> {
@@ -82,7 +94,7 @@ impl<T> Index<usize> for Grow<T> {
     type Output = T;
     #[inline]
     fn index(&self, i: usize) -> &T {
-        self.get(i).unwrap_or_else(|| panic!("there are {}, and somebody asked for number {i}", self.len()))
+        self.any(i).unwrap_or_else(|| panic!("there are {}, and somebody asked for number {i}", self.len()))
     }
 }
 impl<T> std::ops::IndexMut<usize> for Grow<T> {
@@ -320,6 +332,14 @@ mod tests {
             }
         });
         assert!(f.iter().enumerate().all(|(i, v)| v == i as i16 - 500));
+        // two lists that belong together
+        let (one, two): (Grow<u8>, Grow<u8>) = Default::default();
+        one.put_by(7);
+        assert!(one.is_empty() && one.get(0).is_none() && one[0] == 7);
+        two.push(8);
+        one.show();
+        one.show();
+        assert!(one.len() == 1 && one.len() == two.len());
         let b: Field<bool> = [true, false, true, true, false].into_iter().collect();
         assert!(b.at(0) && !b.at(1) && b.at(3) && !b.at(4) && b.clone() == b);
     }

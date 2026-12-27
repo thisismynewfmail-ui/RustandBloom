@@ -460,6 +460,10 @@ impl Person {
     pub fn pheno(&mut self) -> Arc<Pheno> {
         self.pheno.get_or_insert_with(|| Arc::new(Pheno::of(&self.genome))).clone()
     }
+    /// The same, for whoever is only looking.
+    pub fn nature(&self) -> Arc<Pheno> {
+        self.pheno.clone().unwrap_or_else(|| Arc::new(Pheno::of(&self.genome)))
+    }
     pub fn has_tag(&self, t: &str) -> bool {
         self.tags.iter().any(|x| x == t)
     }

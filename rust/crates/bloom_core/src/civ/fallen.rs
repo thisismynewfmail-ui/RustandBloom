@@ -75,13 +75,13 @@ pub fn plan_fallen(map: &Map, s: &Settlement, ways: &[(f32, f32)]) -> Town {
     let modern = matches!(s.culture, METRO | KURO);
     t.kit = std::mem::take(&mut t.kit).iter().copied().filter(|k| match k.0 {
         p::STATUE | p::FOUNTAIN | p::WELL => r.chance(0.8),
-        p::STREET_LAMP | p::HYDRANT | p::ROAD_SIGN | p::CAR => modern && r.chance(1.1 - most),
+        p::STREET_LAMP | p::HYDRANT | p::ROAD_SIGN => modern && r.chance(1.1 - most),
         p::BARREL | p::CRATE_S | p::CART | p::SIGNPOST | p::BENCH => r.chance((0.62 - most).max(0.0)),
         _ => false,
     }).collect();
     t.trees = std::mem::take(&mut t.trees).iter().copied().filter(|_| r.chance(0.5)).collect();
-    t.wards.clear();
-    t.chart.clear();
+    t.wards = Default::default();
+    t.chart = super::grow::Field::all(0, 0);
     (t.kind, t.wealth) = (Kind::Ruin, s.wealth);
     t
 }

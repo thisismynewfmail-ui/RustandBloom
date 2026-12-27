@@ -489,6 +489,8 @@ pub struct Choice {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Ask {
     Name, Work, Town, News, Rumour, Trade, Gift, Compliment, Flirt, Marry, Part, Joke, Insult, Threaten, Calm, Apologise, Join, Leave, Heal, Wares, Machines, Rest, Job, Pay, Date, Child, Feelings, Tithe, Hire, Bye,
+    /// something for the common yard; what is going up, and why; and what there is out there
+    Stores, Building, Beyond,
 }
 
 /// What somebody plainly means, when they put it in their own words.
@@ -510,6 +512,9 @@ pub fn meant(t: &str) -> Option<Ask> {
         _ if has(&["work here", "a job", "hiring", "need a hand", "need help"]) => Ask::Job,
         _ if has(&["who are you", "your name", "what are you called"]) => Ask::Name,
         _ if has(&["what do you do", "your work", "your trade", "your job"]) => Ask::Work,
+        _ if has(&["for the yard", "building materials", "some timber", "some stone", "for the town", "for the village", "stores"]) => Ask::Stores,
+        _ if has(&["what are you building", "going up", "the building", "the site", "the new house"]) => Ask::Building,
+        _ if has(&["out there", "beyond", "explored", "what did you find", "your travels", "the map"]) => Ask::Beyond,
         _ if has(&["news", "what's new", "what happened"]) => Ask::News,
         _ if has(&["secret", "rumour", "rumor", "gossip", "rumours", "rumors"]) => Ask::Rumour,
         _ if has(&["machine", "machines", "the husbandry", "taken", "the works"]) => Ask::Machines,
@@ -551,7 +556,7 @@ pub struct Parley {
     pub kept: usize,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub enum Upshot { OpenTrade, Follow, Unfollow, StandDown, Attack, Healed, Rent(f32), Hired, Wed, Paid(f32), Kiss, Leave, Date, TakenOn }
+pub enum Upshot { OpenTrade, /** the scales by the yard: what one has, and what they are short of */ OpenYard(u16), Follow, Unfollow, StandDown, Attack, Healed, Rent(f32), Hired, Wed, Paid(f32), Kiss, Leave, Date, TakenOn }
 
 fn odds(s: &Society, who: Id, base: f32, k: Skill, lean: f32) -> f32 {
     let t = s.p(who).tie(PLAYER).copied().unwrap_or(Tie::new(PLAYER, 0.0));
@@ -574,7 +579,7 @@ impl Parley {
         let (agree, control, aggro) = temper.as_ref().map_or((0.0, 0.0, 0.0), |t| (t.agree, t.self_control, t.aggro));
         let mut v: Vec<Choice> = vec![];
         let mut add = |ask: Ask, text: String, check: Option<(Skill, f32)>| {
-            if !self.used.contains(&ask) || matches!(ask, Ask::Trade | Ask::Bye | Ask::Wares | Ask::Gift) {
+            if !self.used.contains(&ask) || matches!(ask, Ask::Trade | Ask::Bye | Ask::Wares | Ask::Gift | Ask::Stores) {
                 v.push(Choice { ask, text, check });
             }
         };
@@ -626,6 +631,18 @@ impl Parley {
             add(Ask::Wares, "Show me what you have.".into(), None);
         } else {
             add(Ask::Trade, "Care to trade?".into(), None);
+        }
+        if (q.town as usize) < s.towns.len() && s.land.towns[q.town as usize].culture < 9 {
+            let st = &s.towns[q.town as usize];
+            if !st.sites.is_empty() {
+                add(Ask::Building, "What's going up over there?".into(), None);
+            }
+            if matches!(q.role, Role::Builder | Role::Mason | Role::Carpenter | Role::Labourer | Role::Woodcutter | Role::Miner | Role::Mayor | Role::Ruler | Role::Clerk | Role::Shipwright) {
+                add(Ask::Stores, "I've brought something for the yard.".into(), None);
+            }
+            if q.role == Role::Explorer || st.finds.iter().any(|f| f.by == q.id) {
+                add(Ask::Beyond, "What have you seen, out there?".into(), None);
+            }
         }
         if matches!(q.role, Role::Medic | Role::Nurse | Role::Apothecary) && me.body.plight() > 0.05 {
             add(Ask::Heal, "I'm hurt. Can you see to it? (8 coins)".into(), None);
@@ -803,6 +820,49 @@ impl Parley {
             Ask::Hire => if s.p(id).post.is_some() { "I have a place already, and it pays when it says it will.".into() } else { "I'd sooner starve on my own time.".into() },
             Ask::Leave => { self.acts.push(Upshot::Unfollow); "You know where I'll be.".into() }
             Ask::Gift => { self.acts.push(Upshot::OpenTrade); "For me? What is it?".into() }
+            Ask::Stores => {
+                self.acts.push(Upshot::OpenYard(town));
+                let t = &s.towns[town as usize];
+                let short = super::yard::Stuff::ALL.into_iter().filter(|k| t.yard.want[*k as usize] > 8.0).max_by(|a, b| t.yard.want[*a as usize].total_cmp(&t.yard.want[*b as usize]));
+                match short {
+                    Some(k) => format!("Have you now. We're crying out for {}, if that's what's in the bag.", k.text()),
+                    None => "Put it down by the others. There's nobody here who'd say no to it.".into(),
+                }
+            }
+            Ask::Building => {
+                let t = &s.towns[town as usize];
+                match t.sites.first().cloned() {
+                    Some(q) => {
+                        let a = crate::civ::arch::title(s.drawn((town, q.lot)), s.land.towns[town as usize].culture);
+                        let why = if q.why.is_empty() { "somebody thought it was time".to_string() } else { q.why.clone() };
+                        let how = if let Some(k) = q.short.first() { format!(" It would go faster if there were any {} to be had.", k.what.text()) } else if let Some((k, o)) = q.instead.last() { format!(" It ought to be {}. It's {}. You'll not notice from the road.", k.text(), o.text()) } else if q.done > 0.8 { " A few days, and somebody will be hanging curtains.".into() } else { String::new() };
+                        let who = s.p(q.foreman);
+                        let boss = if who.alive() && q.foreman > PLAYER && q.foreman != id { format!(" {} has it in hand.", who.given) } else if q.foreman == id { " It's mine, that one.".into() } else { String::new() };
+                        format!("{}. {}.{boss}{how}", cap(&crate::civ::arch::some(a)), cap(&why))
+                    }
+                    None => "Nothing. Have you seen the state of the last one?".into(),
+                }
+            }
+            Ask::Beyond => {
+                let ti = town as usize;
+                let v: Vec<super::society::Find> = s.towns[ti].finds.iter().filter(|f| f.by == id).cloned().collect();
+                let pages: Vec<String> = s.journals.iter().filter(|j| j.0 == id).flat_map(|j| j.3.iter().skip(1).cloned()).collect();
+                match v.iter().max_by(|a, b| a.worth.abs().total_cmp(&b.worth.abs())) {
+                    Some(f) => {
+                        let h = &s.land.history.places[ti];
+                        let way = compass(f.at[0] - h.x, f.at[2] - h.z);
+                        let d = ((f.at[0] - h.x) as f32).hypot((f.at[2] - h.z) as f32) / 1000.0;
+                        // and now the player knows of it too
+                        s.told.push(f.clone());
+                        let k = s.told.len().saturating_sub(300);
+                        s.told.drain(..k);
+                        feel(s, 0.03, 0.04);
+                        format!("{}. {}, a day's walk and some, {way} of here: {d:.1} kilometres by my reckoning. I'll put it on your map.", cap(&f.what), if f.worth < 0.0 { "I'd not go back" } else { "It's there for whoever wants it" })
+                    }
+                    None if !pages.is_empty() => format!("I wrote it down. Here: \u{201c}{}\u{201d}", r.pick(&pages)),
+                    None => "Grass. Then more grass, with a hill in it. Ask me when I've been further.".into(),
+                }
+            }
             Ask::Compliment if won => { feel(s, 0.07, 0.02); s.p_mut(id).mood.joy = (s.p(id).mood.joy + 0.2).min(1.0); say(s, Topic::Thanks, r) }
             Ask::Compliment => "Hm. What do you want?".into(),
             Ask::Joke if won => { feel(s, 0.06, 0.01); s.p_mut(id).mood.joy = (s.p(id).mood.joy + 0.3).min(1.0); say(s, Topic::Laugh, r) }
@@ -871,7 +931,7 @@ impl Parley {
     }
 }
 
-fn cap(s: &str) -> String {
+pub(super) fn cap(s: &str) -> String {
     let mut c = s.chars();
     c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
 }
