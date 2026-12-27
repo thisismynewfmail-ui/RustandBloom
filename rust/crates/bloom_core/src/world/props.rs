@@ -674,7 +674,7 @@ props! {
     WINE_RACK "wine rack" Store(8), false true [32.0 60.0 15.0] 44.0 0.4 ["wine"] |m, s, f| { goods::plain::wine_rack(m, s, f); }
     // ---- beds --------------------------------------------------------------
     BED "bed" Sleep(0.8), false true [31.0 36.0 62.0] 40.0 0.3 ["bed"] {ALL 1 4} |m, s, f| { goods::works::bed(m, s, f); }
-    DOUBLE_BED "double bed" Sleep(1.0), false true [54.0 41.0 63.0] 90.0 0.45 ["bed" "double"] {CHAIRED 2 4} |m, s, f| { goods::works::double_bed(m, s, f); }
+    DOUBLE_BED "double bed" Sleep(1.0), false true [54.0 41.0 63.0] 90.0 0.45 ["double"] {CHAIRED 2 4} |m, s, f| { goods::works::double_bed(m, s, f); }
     BUNK "bunk bed" Sleep(0.55), false true [32.0 65.0 62.0] 36.0 0.0 ["bunk"] |m, s, f| { goods::works::bunk(m, s, f); }
     COT "straw pallet" Sleep(0.35), false false [26.0 5.0 58.0] 3.0 -0.2 ["bed"] {EVERY 0 1} |m, s, f| { m.b(0.0, 0.0, 0.0, 26.0, 4.0, 56.0, "hay"); m.t(0.0, 4.0, -6.0, 24.0, 0.8, 40.0, "cloth_twill", s.cloth.scale(0.8)); }
     CRADLE "cradle" Rock, false true [18.0 46.0 27.0] 20.0 0.3 ["cradle"] |m, s, f| { goods::plain::cradle(m, s, f); }
@@ -900,8 +900,8 @@ props! {
     RAG_HEAP "heap of rags" Sleep(0.2), false false [32.0 8.0 53.0] 0.5 -0.35 ["bed"] {ALL 0 0} goods::purse::rag_heap;
     ROPE_BED "rope bed" Sleep(0.5), false true [30.0 25.0 60.0] 9.0 0.0 ["bed"] {FRAMED 1 1} goods::purse::rope_bed;
     PANEL_BED "panelled bed" Sleep(0.8), false true [36.0 38.0 64.0] 48.0 0.35 ["bed"] {FRAMED 2 2} goods::purse::panel_bed;
-    FOUR_POSTER "four-poster bed" Sleep(1.0), false true [54.0 76.0 64.0] 220.0 0.7 ["bed" "double"] {FRAMED 3 3} goods::purse::fourposter;
-    STATE_BED "state bed" Sleep(1.1), false true [62.0 86.0 67.0] 900.0 1.0 ["bed" "double"] {FRAMED 4 4} goods::purse::state_bed;
+    FOUR_POSTER "four-poster bed" Sleep(1.0), false true [54.0 76.0 64.0] 220.0 0.7 ["double"] {FRAMED 3 3} goods::purse::fourposter;
+    STATE_BED "state bed" Sleep(1.1), false true [62.0 86.0 67.0] 900.0 1.0 ["double"] {FRAMED 4 4} goods::purse::state_bed;
     // ---- to sit on ----------------------------------------------------------
     LOG_SEAT "sawn log" Sit(0.25), false true [17.0 13.0 13.0] 0.5 -0.05 ["seat"] {ALL 0 0} goods::purse::log_seat;
     THREE_LEGGED "three-legged stool" Sit(0.35), false true [12.0 14.0 12.0] 3.0 0.0 ["seat"] {ALL 1 1} goods::purse::three_legged;
@@ -1196,8 +1196,8 @@ props! {
     BYOBU "folding screen" Admire(0.6), false true [62.0 50.0 9.0] 110.0 0.8 ["screen"] {YUKI 1 4} goods::yuki::byobu;
     HIBACHI "hibachi" Warm(0.8), false true [26.0 24.0 21.0] 34.0 0.5 ["brazier" "hearth"] {YUKI 1 4} goods::yuki::hibachi;
     FUTON "futon" Sleep(0.75), false false [28.0 7.0 60.0] 20.0 0.2 ["bed"] {YUKI 0 2} goods::yuki::futon;
-    WIDE_FUTON "futon for two" Sleep(0.85), false false [48.0 8.0 62.0] 44.0 0.35 ["bed" "double"] {YUKI 1 2} goods::yuki::wide_futon;
-    SILK_FUTON "silk bedding" Sleep(1.0), false false [54.0 21.0 64.0] 420.0 0.9 ["bed" "double"] {EAST 3 4} goods::yuki::silk_futon;
+    WIDE_FUTON "futon for two" Sleep(0.85), false false [48.0 8.0 62.0] 44.0 0.35 ["double"] {YUKI 1 2} goods::yuki::wide_futon;
+    SILK_FUTON "silk bedding" Sleep(1.0), false false [54.0 21.0 64.0] 420.0 0.9 ["double"] {EAST 3 4} goods::yuki::silk_futon;
     TOKONOMA "scroll alcove" Admire(0.8), false true [43.0 66.0 17.0] 160.0 1.0 ["alcove"] {YUKI 2 4} goods::yuki::tokonoma;
     GO_BOARD "go board" Play(0.7), false false [31.0 11.0 17.0] 45.0 0.5 ["gameboard"] {YUKI 1 4} goods::yuki::go_board;
     ZAISU "legless chair" Sit(0.7), false true [30.0 22.0 24.0] 30.0 0.4 ["seat" "easy"] {YUKI 2 4} goods::yuki::zaisu;

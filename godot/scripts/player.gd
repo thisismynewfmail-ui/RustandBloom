@@ -390,7 +390,9 @@ func _hands(dt: float) -> void:
 			_collar(kind)
 	elif not hold.get("gun", false):
 		_use_t -= dt
-		if Input.is_action_just_pressed("alt") or (Input.is_action_pressed("alt") and _use_t <= 0.0 and _use_t > -5.0):
+		# (blocks and seed go on being laid for as long as the button is held; a cup is lifted once)
+		var on: bool = not _held().get("kind", "") in ["goods", "food"]
+		if Input.is_action_just_pressed("alt") or (on and Input.is_action_pressed("alt") and _use_t <= 0.0 and _use_t > -5.0):
 			_use_t = 0.24
 			game.outcome(world.place(yaw + _turn))
 			_aim_t = 0.0

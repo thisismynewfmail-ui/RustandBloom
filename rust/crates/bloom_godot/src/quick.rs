@@ -130,7 +130,7 @@ impl Quick {
         }
         self.going.values_mut().for_each(|g| g.wanted = false);
         self.due.clear();
-        for (k, q) in v {
+        for (_, q) in v {
             let light = light_at(store, q.pos.into());
             match self.going.get_mut(&q.id) {
                 Some(g) if g.is == (q.kind, q.fill, q.pos) && g.light == light => g.wanted = true,
@@ -141,7 +141,6 @@ impl Quick {
                 }
                 None => self.due.push(q),
             }
-            let _ = k;
         }
         self.due.sort_by(|a, b| (Vec3::from(b.pos) - cam).length().total_cmp(&(Vec3::from(a.pos) - cam).length()));
         self.going.retain(|_, g| {

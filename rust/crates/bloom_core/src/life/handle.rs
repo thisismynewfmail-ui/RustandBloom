@@ -111,7 +111,9 @@ pub fn gesture(k: u16) -> (Act, f32) {
         p::YOGA_MAT => return (Act::Stretch, 10.0),
         p::TREADMILL => return (Act::Bounce, 12.0),
         p::POOL_TABLE | p::SHIPS_WHEEL => return (Act::Push, 9.0),
-        p::SWING | p::SLIDE | p::ROCKING_HORSE => return (Act::Cheer, 8.0),
+        // (nobody sits in it; it is pushed all the same)
+        p::SWING => return (Act::Push, 8.0),
+        p::SLIDE | p::ROCKING_HORSE => return (Act::Cheer, 8.0),
         p::TV | p::SCREEN_WALL => return (Act::None, 24.0),
         _ => {}
     }
@@ -997,8 +999,7 @@ impl Stage {
     fn irrigate(&mut self, at: Vec3, r: f32, hours: f64) -> usize {
         let near = |x: f32, z: f32| (x - at.x).hypot(z - at.z) < r;
         let mut n = 0;
-        for (c, s) in self.sown.iter_mut().filter(|(c, _)| near(c.0 as f32 + 0.5, c.2 as f32 + 0.5) && (c.1 as f32 - at.y).abs() < 3.0) {
-            let _ = c;
+        for (_, s) in self.sown.iter_mut().filter(|(c, _)| near(c.0 as f32 + 0.5, c.2 as f32 + 0.5) && (c.1 as f32 - at.y).abs() < 3.0) {
             s.since -= hours * HOUR;
             n += 1;
         }
@@ -1233,7 +1234,6 @@ impl Stage {
         self.had.remove(&q.id);
         self.enjoy(q);
         self.hear("scribble", at, 0.4);
-        let owner = self.whose(q);
         let next = q.fill - 0.35;
         if next > 0.0 {
             self.refill(q, next);
@@ -1243,12 +1243,10 @@ impl Stage {
         let mut s = Stack::new(goods(p::PAINTING), 1);
         s.q = (4.0 - k * 3.0).round().clamp(1.0, 5.0) as u8;
         s.make = Some([self.soc.p(PLAYER).culture as u32, (1.0 + k * 3.4) as u32, q.seed.wrapping_mul(31) ^ self.soc.clock.t as u32 | 1]);
-        s.owner = 0;
         self.give(s);
         self.refill(q, 1.0);
         let m = self.me();
         m.mood.pride = (m.mood.pride + 0.3).min(1.0);
-        let _ = owner;
         Then::Say("It is finished. There is somebody in it whom you do not remember putting there.".into())
     }
 

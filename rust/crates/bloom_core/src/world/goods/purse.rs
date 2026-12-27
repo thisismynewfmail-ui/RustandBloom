@@ -907,7 +907,7 @@ pub fn cartwheel(m: &mut M, s: &Look, f: f32) {
     m.b(0.0, 13.6, 0.0, 2.0, 2.4, 2.0, "steel_dark");
 }
 
-pub fn great_chandelier(m: &mut M, s: &Look, f: f32) {
+pub fn great_chandelier(m: &mut M, _: &Look, f: f32) {
     let on = f > 0.5;
     m.b(0.0, 30.6, 0.0, 6.0, 3.4, 6.0, "gold");
     m.b(0.0, 8.0, 0.0, 1.8, 23.0, 1.8, "gold");
@@ -935,7 +935,6 @@ pub fn great_chandelier(m: &mut M, s: &Look, f: f32) {
             m.swag(at(i), at(i + 1), 2.6, 0.55, "ice", hx(0xF0FAFF));
         }
     }
-    let _ = s;
 }
 
 // -------------------------------------------------------------------- to cook on
@@ -1143,7 +1142,7 @@ pub fn mirror_basin(m: &mut M, s: &Look, f: f32) {
     m.framed(0.0, 40.0, 8.8, 21.0, 21.0, 2.0, "packed_ice", t);
 }
 
-pub fn shell_basin(m: &mut M, s: &Look, f: f32) {
+pub fn shell_basin(m: &mut M, _: &Look, f: f32) {
     for q in LR {
         m.drum(q * 12.0, 0.0, 1.0, 2.6, 2.0, "gold", "gold", W);
         m.drum(q * 12.0, 2.0, 1.0, 1.9, 19.0, "black_marble", "black_marble", W);
@@ -1175,7 +1174,6 @@ pub fn shell_basin(m: &mut M, s: &Look, f: f32) {
     }
     m.framed(0.0, 34.0, 9.6, 26.0, 26.0, 2.6, "packed_ice", "gold");
     m.crest(0.0, 60.0, 8.2, 22.0);
-    let _ = s;
 }
 
 pub fn hip_bath(m: &mut M, s: &Look, f: f32) {
@@ -1725,14 +1723,13 @@ pub fn sun_glass(m: &mut M, _: &Look, _: f32) {
     m.pic(0.0, 9.9, -0.3, 12.2, 12.2, [0.0; 3], "packed_ice", hx(0xE4F0F6));
 }
 
-pub fn bucket_side(m: &mut M, s: &Look, _: f32) {
+pub fn bucket_side(m: &mut M, _: &Look, _: f32) {
     m.drum(0.0, 0.0, 0.0, 6.0, 5.0, "rust_plate", "rust_heavy", W);
     m.drum(0.0, 5.0, 0.0, 5.2, 5.0, "rust_plate", "rust_heavy", W);
     m.drum(0.0, 10.0, 0.0, 4.4, 4.4, "rust_plate", "rust_heavy", W);
     m.drum(0.0, 0.0, 0.0, 6.4, 0.9, "steel_dark", "steel_dark", W);
     m.r(0.0, 14.9, 0.0, 14.0, 1.0, 12.0, [0.0, 10.0, 0.0], "crate", W);
     m.r(-5.8, 6.0, 0.0, 0.6, 9.0, 0.6, [0.0, 0.0, -14.0], "steel_dark", W);
-    let _ = s;
 }
 
 pub fn night_table(m: &mut M, s: &Look, f: f32) {
@@ -1908,7 +1905,7 @@ pub fn candle_clock(m: &mut M, s: &Look, f: f32) {
     m.b(2.2, 1.2, -1.6, 1.2, 0.5, 1.2, "brass");
 }
 
-pub fn cuckoo(m: &mut M, s: &Look, _: f32) {
+pub fn cuckoo(m: &mut M, _: &Look, _: f32) {
     m.b(0.0, 13.0, 0.6, 12.0, 12.0, 5.0, "dark_planks");
     for q in LR {
         m.r(q * 4.6, 27.6, 0.2, 13.0, 1.4, 7.4, [0.0, 0.0, q * -40.0], "roof_wood", W);
@@ -1932,5 +1929,4 @@ pub fn cuckoo(m: &mut M, s: &Look, _: f32) {
         m.b(0.0, 4.6, 0.4, 0.5, 8.6, 0.4, "birch_planks");
         m.r(0.0, 4.0, 0.2, 3.0, 3.0, 0.6, [0.0, 0.0, 45.0], "birch_planks", W);
     });
-    let _ = s;
 }

@@ -1877,6 +1877,20 @@ mod tests {
 
     /// Everything a room of theirs may be furnished with, and everything that was in the
     /// buildings when some were built: so many kinds, and so many looks of them.
+    /// Nobody goes without a bed because of who they are.
+    #[test]
+    fn everybody_has_the_needful() {
+        for c in 0..9u8 {
+            for t in 0..5u8 {
+                for tags in [&["bed"][..], &["double", "bed"], &["table", "kneel"], &["seat", "floorseat"], &["stove", "hearth"], &["lamp"], &["hang"], &["wash", "sink"], &["privy"], &["store", "chest"], &["dish"], &["drink"], &["read"], &["plate"]] {
+                    let any = |tag: &&str| props::known_as(tag).iter().any(|k| props::fits(*k, c, t) && !props::DEFS[*k as usize].tags.contains(&"odd"));
+                    assert!(tags.iter().any(any), "{} {t} have nothing that serves as {tags:?}", props::CULTURES[c as usize]);
+                }
+                assert!(t < 2 || props::known_as("double").iter().any(|k| props::fits(*k, c, t)), "{} {t} sleep alone", props::CULTURES[c as usize]);
+            }
+        }
+    }
+
     #[test]
     fn every_people_and_class_can_furnish_with_a_hundred_things() {
         use super::super::arch::{builds, Cat, ARCHES, COUNT, RUIN};

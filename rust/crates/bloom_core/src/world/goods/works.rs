@@ -751,7 +751,6 @@ pub fn fridge(m: &mut M, s: &Look, f: f32) {
     let t = if s.tier >= 3 { "brushed" } else { "plastic" };
     m.t(0.0, 1.0, 0.4, 22.0, 57.0, 19.0, t, c);
     m.b(0.0, 0.0, 0.8, 20.0, 1.2, 17.0, "steel_dark");
-    let (x0, x1) = if s.tier >= 3 { (-5.5, 5.5) } else { (0.0, 0.0) };
     if f < 0.5 {
         // light, cold, and what there is
         m.glow(0.0, 3.0, -9.0, 19.0, 34.0, 0.4, "lamp_white", hx(0xD8E8F0));
@@ -771,7 +770,7 @@ pub fn fridge(m: &mut M, s: &Look, f: f32) {
             m.t(q * 5.5, 2.0, -9.5, 10.6, 55.0, 1.2, t, c.shift(0.03, 1.0, 0.0));
             m.b(q * 1.4, 20.0, -10.8, 0.9, 20.0, 1.2, if s.tier == 4 { "gold" } else { "steel_dark" });
         }
-        m.glow(x0, 38.0, -10.3, 5.0, 6.0, 0.3, "oled", W);
+        m.glow(-5.5, 38.0, -10.3, 5.0, 6.0, 0.3, "oled", W);
     } else {
         m.t(0.0, 2.0, -9.6, 21.4, 35.0, 1.4, t, c.shift(0.02, 1.0, 0.0));
         m.b(-8.6, 22.0, -10.9, 1.4, 12.0, 1.4, "brushed");
@@ -787,7 +786,6 @@ pub fn fridge(m: &mut M, s: &Look, f: f32) {
         m.r(4.0, 20.0, -10.6, 9.0, 3.0, 0.5, [0.0, 0.0, -30.0], "tin", W);
         m.t(0.0, 0.0, -13.0, 9.0, 0.2, 5.0, "ice", hx(0xA0B0B0));
     }
-    let _ = x1;
 }
 
 pub fn toaster(m: &mut M, s: &Look, f: f32) {

@@ -160,7 +160,7 @@ pub fn smart_speaker(m: &mut M, s: &Look, f: f32) {
     m.glow = g;
 }
 
-pub fn water_cooler(m: &mut M, s: &Look, f: f32) {
+pub fn water_cooler(m: &mut M, _: &Look, f: f32) {
     m.b(0.0, 0.0, 0.0, 12.0, 30.0, 12.0, "cladding_white");
     m.b(0.0, 28.0, 0.0, 13.0, 2.4, 13.0, "steel_dark");
     m.b(0.0, 17.0, -5.4, 9.0, 8.0, 1.8, "steel_dark");
@@ -180,7 +180,6 @@ pub fn water_cooler(m: &mut M, s: &Look, f: f32) {
         m.quick(Motion::Rise { by: 11.0, every: 3.8, at: i as f32 * 0.5 }, [1.0, 33.0, 1.0], |m| m.b(1.0, 33.0, 1.0, 1.4, 1.4, 1.4, "ice"));
     }
     m.b(7.4, 18.0, 0.0, 3.0, 11.0, 3.0, "paper");
-    let _ = s;
 }
 
 pub fn office_chair(m: &mut M, s: &Look, _: f32) {
@@ -289,7 +288,7 @@ pub fn bean_bag(m: &mut M, s: &Look, _: f32) {
     }
 }
 
-pub fn whiteboard(m: &mut M, s: &Look, f: f32) {
+pub fn whiteboard(m: &mut M, _: &Look, f: f32) {
     m.b(0.0, 0.0, 0.4, 56.0, 34.0, 1.4, "brushed");
     m.t(0.0, 1.4, -0.4, 53.4, 31.2, 0.4, "plastic", W);
     m.b(0.0, -1.0, -1.6, 34.0, 1.0, 3.0, "brushed");
@@ -314,7 +313,6 @@ pub fn whiteboard(m: &mut M, s: &Look, f: f32) {
         m.t(x, 0.0, -2.0, 3.0, 0.8, 0.8, "plastic", [hx(0x3060C0), hx(0xC03030), hx(0x303030)][i]);
     }
     m.t(9.0, 0.0, -2.0, 5.0, 1.4, 2.0, "plastic", hx(0x404048));
-    let _ = s;
 }
 
 pub fn microwave(m: &mut M, s: &Look, f: f32) {
@@ -385,7 +383,7 @@ pub fn soda(m: &mut M, s: &Look, f: f32) {
     m.drum(0.0, 4.8, 0.0, 1.5, 0.4, "tin", "tin", W);
     if f < 0.95 { m.b(0.4, 5.15, -0.5, 1.0, 0.15, 0.9, "steel_dark") } else { m.r(0.0, 5.3, 0.0, 0.7, 0.2, 1.4, [0.0, 20.0, 0.0], "brushed", W) }
 }
-pub fn takeaway(m: &mut M, s: &Look, f: f32) {
+pub fn takeaway(m: &mut M, _: &Look, f: f32) {
     m.b(0.0, 0.0, 0.0, 5.0, 1.4, 4.2, "ceramic");
     for q in LR {
         m.r(q * 2.9, 3.2, 0.0, 0.5, 5.4, 5.0, [0.0, 0.0, q * -8.0], "ceramic", W);
@@ -400,7 +398,6 @@ pub fn takeaway(m: &mut M, s: &Look, f: f32) {
     }
     m.bar([0.4, 1.4, 0.2], [3.4, 11.0, 1.6], 0.4, "birch_planks", W);
     m.bar([0.8, 1.4, -0.4], [4.4, 10.8, 0.6], 0.4, "birch_planks", W);
-    let _ = s;
 }
 pub fn burger(m: &mut M, _: &Look, f: f32) {
     m.r(0.0, 0.15, 0.0, 8.4, 0.3, 8.4, [0.0, 20.0, 0.0], "gingham", W);
@@ -414,11 +411,10 @@ pub fn burger(m: &mut M, _: &Look, f: f32) {
         m.b(x + (i as f32 * 1.7).sin() * 1.4 * k, 5.95, (i as f32 * 2.3).cos() * 1.5, 0.35, 0.2, 0.5, "milk");
     }
 }
-pub fn handheld(m: &mut M, s: &Look, f: f32) {
+pub fn handheld(m: &mut M, s: &Look, _: f32) {
     let c = s.one(1, &[hx(0xE05050), hx(0x50A0E0), hx(0x505058), hx(0xF0C040)]);
     m.t(0.0, 0.0, 0.0, 10.0, 1.2, 4.6, "plastic", c);
     m.b(0.0, 1.1, 0.0, 5.6, 0.3, 3.8, "steel_dark");
-    let _ = f;
     m.mat(0.0, 1.45, 0.0, 5.0, 3.2, 0.0, "oled", W);
     if let Some(q) = m.q.last_mut() {
         q.flags |= Q_GLOW;

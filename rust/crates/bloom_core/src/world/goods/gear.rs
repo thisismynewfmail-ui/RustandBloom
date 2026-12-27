@@ -274,14 +274,13 @@ pub fn harp(m: &mut M, s: &Look, f: f32) {
     m.finial(-10.0, 46.6, 0.0, 2.4);
     for i in 0..9 {
         let k = i as f32 / 8.0;
-        let (x, lo, hi) = (7.0 - k * 9.6, 9.0 + k * 27.0, 0.0);
+        let (x, lo) = (7.0 - k * 9.6, 9.0 + k * 27.0);
         let top = [-3.0 - k * 5.0, 39.4 + k * 7.4];
-        let _ = hi;
         m.moves(f < 0.5, Motion::Swing { axis: Vec3::Y, by: 5.0, every: 0.12 + 0.02 * i as f32 }, [x, lo, 0.0], |m| m.bar([x, lo, 0.0], [top[0], top[1], 0.0], 0.24, if i % 7 == 0 { "fruit_red" } else { "brushed" }, W));
     }
 }
 
-pub fn loudspeaker(m: &mut M, s: &Look, f: f32) {
+pub fn loudspeaker(m: &mut M, _: &Look, f: f32) {
     m.b(0.0, 0.0, 0.0, 14.0, 34.0, 12.0, "cladding_black");
     m.b(0.0, 0.6, -6.2, 13.0, 32.8, 0.5, "cloth_rib");
     let on = f < 0.5;
@@ -291,10 +290,9 @@ pub fn loudspeaker(m: &mut M, s: &Look, f: f32) {
         m.moves(on, Motion::Bob { to: Vec3::new(0.0, 0.0, -1.2), every: 0.24 }, [0.0, y, -7.0], |m| m.r(0.0, y, -7.0, r, r, 0.8, [0.0, 0.0, 45.0], "brushed", W));
     }
     m.glow(5.4, 31.6, -6.6, 0.9, 0.9, 0.4, "lamp_white", if on { hx(0x60FF90) } else { hx(0xFF5050) });
-    let _ = s;
 }
 
-pub fn jukebox(m: &mut M, s: &Look, f: f32) {
+pub fn jukebox(m: &mut M, _: &Look, f: f32) {
     let on = f < 0.5;
     m.b(0.0, 0.0, 0.0, 24.0, 32.0, 16.0, "teak_planks");
     m.b(0.0, 32.0, 0.0, 21.0, 7.0, 15.6, "teak_planks");
@@ -316,7 +314,6 @@ pub fn jukebox(m: &mut M, s: &Look, f: f32) {
     for i in 0..5 {
         m.b(0.0, 5.4 + i as f32 * 2.4, -8.9, 13.0, 1.0, 0.4, "cloth_rib");
     }
-    let _ = s;
 }
 
 pub fn decks(m: &mut M, _: &Look, f: f32) {
@@ -480,7 +477,7 @@ pub fn vending(m: &mut M, s: &Look, f: f32) {
     m.quick(Motion::Flicker { on: 0.86 }, [0.0, 16.0, -10.6], |m| m.glow(-3.4, 16.6, -10.6, 17.0, 2.4, 0.4, "neon_bar_pink", W));
 }
 
-pub fn cash_machine(m: &mut M, s: &Look, f: f32) {
+pub fn cash_machine(m: &mut M, _: &Look, f: f32) {
     let c = hx(0x3A62A8);
     m.t(0.0, 0.0, 0.6, 18.0, 48.0, 15.0, "plastic", c);
     m.r(0.0, 34.0, -7.2, 15.0, 12.0, 0.8, [18.0, 0.0, 0.0], "steel_dark", W);
@@ -499,7 +496,6 @@ pub fn cash_machine(m: &mut M, s: &Look, f: f32) {
     }
     m.b(0.0, 45.0, -7.2, 16.0, 2.4, 0.8, "brass");
     m.glow(-6.6, 41.6, -7.2, 1.6, 1.6, 0.5, "bio_eye", hx(0xFFC0C0));
-    let _ = s;
 }
 
 pub fn typewriter(m: &mut M, s: &Look, f: f32) {

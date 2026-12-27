@@ -389,7 +389,7 @@ pub fn hourglass(m: &mut M, s: &Look, _: f32) {
     }
 }
 
-pub fn leeches(m: &mut M, s: &Look, f: f32) {
+pub fn leeches(m: &mut M, _: &Look, f: f32) {
     m.drum(0.0, 0.0, 0.0, 2.8, 1.0, "porcelain", "porcelain", W);
     m.drum(0.0, 1.0, 0.0, 3.4, 5.0, "porcelain", "porcelain", W);
     m.drum(0.0, 6.0, 0.0, 2.6, 1.0, "porcelain", "porcelain", W);
@@ -405,7 +405,6 @@ pub fn leeches(m: &mut M, s: &Look, f: f32) {
         });
         m.r(-3.0, 0.4, -3.4, 2.4, 0.7, 0.8, [0.0, 30.0, 0.0], "leather", hx(0x504048));
     }
-    let _ = s;
 }
 
 pub fn black_bread(m: &mut M, _: &Look, f: f32) {

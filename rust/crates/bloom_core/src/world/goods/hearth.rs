@@ -56,7 +56,7 @@ pub fn box_settle(m: &mut M, s: &Look, f: f32) {
     let (t, c) = painted(s);
     m.b(0.0, 0.0, 0.0, 44.0, 2.0, 17.0, s.wood);
     m.t(0.0, 2.0, 0.4, 43.0, 10.4, 15.6, t, c);
-    m.across(3, 42.0, |m, i, x| {
+    m.across(3, 42.0, |m, _, x| {
         m.t(x, 3.4, -7.8, 11.6, 7.4, 0.8, t, c.scale(0.85));
         if s.tier >= 3 {
             m.r(x, 7.0, -8.4, 2.4, 2.4, 0.5, [0.0, 0.0, 45.0], "fruit_red", W);
@@ -64,7 +64,6 @@ pub fn box_settle(m: &mut M, s: &Look, f: f32) {
                 m.b(x + q * 3.0, 5.4, -8.4, 0.6, 3.6, 0.4, "fruit_green");
             }
         }
-        let _ = i;
     });
     if f < 0.5 {
         m.r(0.0, 17.0, 5.0, 42.0, 10.0, 1.2, [24.0, 0.0, 0.0], s.wood2, W);
@@ -505,7 +504,7 @@ pub fn inglenook(m: &mut M, s: &Look, f: f32) {
     m.t(24.0, 62.6, -15.8, 2.4, 2.4, 2.4, "ceramic", hx(0xF0F0F0));
 }
 
-pub fn pie_window(m: &mut M, s: &Look, _: f32) {
+pub fn pie_window(m: &mut M, _: &Look, _: f32) {
     // cooling on a rack
     m.four(8.0, 5.0, |m, x, z| m.b(x, 0.0, z, 0.8, 1.6, 0.8, "steel_dark"));
     for i in 0..7 {
@@ -525,5 +524,4 @@ pub fn pie_window(m: &mut M, s: &Look, _: f32) {
         m.b(x, 3.6, z, 0.9, 0.35, 0.9, "fruit_red");
     }
     m.steam(-3.6, 4.6, 0.0, 1.4);
-    let _ = s;
 }

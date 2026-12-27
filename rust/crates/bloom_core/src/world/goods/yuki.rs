@@ -493,8 +493,7 @@ pub fn sandal_rack(m: &mut M, s: &Look, f: f32) {
         m.b(10.0, 32.0, 1.0, 2.0, 1.6, 2.0, "plaster_pink");
     }
 }
-pub fn daruma(m: &mut M, s: &Look, f: f32) {
-    let _ = s;
+pub fn daruma(m: &mut M, _: &Look, f: f32) {
     m.drum(0.0, 0.0, 0.0, 2.6, 1.0, "red_lacquer", "red_lacquer", W);
     m.drum(0.0, 1.0, 0.0, 3.4, 3.4, "red_lacquer", "red_lacquer", W);
     m.drum(0.0, 4.4, 0.0, 2.8, 2.0, "red_lacquer", "red_lacquer", W);

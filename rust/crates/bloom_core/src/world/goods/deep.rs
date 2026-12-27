@@ -135,7 +135,7 @@ pub fn pressure_stove(m: &mut M, s: &Look, f: f32) {
     m.b(-5.0, 29.6, -9.8, 0.9, 0.9, 5.0, "dark_planks");
 }
 
-pub fn plunger(m: &mut M, s: &Look, f: f32) {
+pub fn plunger(m: &mut M, _: &Look, f: f32) {
     m.b(0.0, 0.0, 0.0, 12.0, 10.0, 9.0, "crate");
     m.b(0.0, 10.0, 0.0, 12.8, 1.2, 9.8, "steel_dark");
     m.b(0.0, 3.0, -4.7, 8.0, 5.0, 0.4, "hazard");
@@ -153,10 +153,9 @@ pub fn plunger(m: &mut M, s: &Look, f: f32) {
         m.tube([x, y, -4.0], [x, y, 4.0 + i as f32 * 0.3], 1.15, "paper", "fruit_red", W);
     }
     m.b(-10.2, 0.4, 0.0, 5.2, 4.4, 1.0, "rope");
-    let _ = s;
 }
 
-pub fn lunch_pails(m: &mut M, s: &Look, f: f32) {
+pub fn lunch_pails(m: &mut M, _: &Look, f: f32) {
     m.b(0.0, 0.0, 0.0, 34.0, 1.6, 10.0, "grey_planks");
     let c = [hx(0xA0B0A8), hx(0xB08070), hx(0x8090B0)];
     for (i, x) in [-11.0, 0.0, 11.0].into_iter().enumerate() {
@@ -183,7 +182,6 @@ pub fn lunch_pails(m: &mut M, s: &Look, f: f32) {
             m.b(x, 2.4, -3.1, 3.0, 0.5, 0.2, "steel_dark");
         }
     }
-    let _ = s;
 }
 
 pub fn gear_table(m: &mut M, s: &Look, _: f32) {

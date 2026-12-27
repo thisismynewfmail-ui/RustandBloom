@@ -48,8 +48,9 @@ impl Stage {
         let q = self.soc.p(a.id);
         let (adult, need) = (q.adult(&self.soc.clock), q.need);
         let e = self.soc.errands[a.id as usize].as_ref();
-        // one does not eat what is in a shop window
-        let fed = e.is_some_and(|e| matches!(e.goal, Goal::Eat | Goal::Drink | Goal::Drinkup | Goal::Visit | Goal::Court) || e.lot.is_some() && e.lot == q.home.map(|h| (h.town, h.lot)));
+        // one does not eat what is in a shop window, nor wipe down other people's tables
+        let own = e.is_some_and(|e| e.lot.is_some() && e.lot == q.home.map(|h| (h.town, h.lot)));
+        let fed = own || e.is_some_and(|e| matches!(e.goal, Goal::Eat | Goal::Drink | Goal::Drinkup | Goal::Visit | Goal::Court));
         let dark = !(7.0..19.0).contains(&self.soc.clock.hour());
         let mut v: Vec<(f32, Prop)> = vec![];
         for x in self.about(a.pos, r, 3.2, |x| x.fill > AWAY && x.kind != p::BLOSSOM && ok(x.def().what) && (adult || !props::grown(x.kind))) {
@@ -57,6 +58,7 @@ impl Stage {
             let ready = match u {
                 Use::Eat(_) | Use::Drink(..) => x.fill > 0.4 && (!d.carry || fed && x.owner != PLAYER),
                 Use::Tool | Use::Kick | Use::Spout | Use::Relieve => false,
+                Use::Chore(_) | Use::Table | Use::Dish | Use::Store(_) | Use::Launder | Use::Bin | Use::Cook(_) | Use::Bench(_) | Use::Write => own,
                 // up at dusk, and out again by day
                 Use::Light => (x.fill > 0.5) != dark,
                 _ => !(d.carry && x.owner == PLAYER),
@@ -139,9 +141,8 @@ impl Stage {
                     let side = Vec3::new(yaw.cos(), 0.0, -yaw.sin()) * props::elbow_room(kind) * a.rng.range(-1.0, 1.0);
                     self.mount(a, at + side, yaw, props::rest_height(kind, q.culture, q.tier), Stance::Sit);
                 }
-                Use::Light => {
-                    self.flick(&q);
-                }
+                Use::Sleep(_) => self.mount(a, at, yaw, props::rest_height(kind, q.culture, q.tier), Stance::Lie),
+                Use::Light => self.flick(&q),
                 // into the hand with it
                 Use::Eat(_) | Use::Drink(..) | Use::Read(_) | Use::Music(_) | Use::Play(_) | Use::Smoke(_) | Use::Groom(_) | Use::Dish | Use::Scent(_) if d.carry => {
                     a.hold = [0, goods(kind)];
@@ -190,6 +191,15 @@ impl Stage {
                 a.feel("joy", 0.2);
             }
             Use::Play(_) | Use::Admire(_) | Use::Dress | Use::Company(_) => a.feel("joy", 0.15),
+            // it is not given away
+            Use::Vend => {
+                let n = q.coins.clamp(0.0, 1.5);
+                q.coins -= n;
+                if let Some(f) = self.soc.land.lot_at(at.x as i32, at.z as i32).and_then(|l| self.soc.lots.get_mut(&l)) {
+                    f.coins += n;
+                    f.took += n;
+                }
+            }
             _ => {}
         }
         if a.anchored {
@@ -283,7 +293,6 @@ impl Society {
 #[cfg(test)]
 mod tests {
     use super::super::handle::tests::*;
-    use super::super::person::PLAYER;
     use super::*;
     use crate::world::props::DEFS;
 
@@ -413,6 +422,5 @@ mod tests {
             assert_eq!(st.soc.p(kid.id).mood.fear, was);
         }
         assert!(st.soc.p(kid.id).need.comfort + st.soc.p(kid.id).need.fun > 0.9);
-        let _ = PLAYER;
     }
 }

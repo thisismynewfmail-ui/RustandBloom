@@ -236,7 +236,7 @@ pub fn dive_couch(m: &mut M, s: &Look, f: f32) {
     m.vessel(12.0, 0.0, -12.0, 3.0, 6.0, "plastic", hx(0x606870), "water", 0.1);
 }
 
-pub fn meat_printer(m: &mut M, s: &Look, f: f32) {
+pub fn meat_printer(m: &mut M, _: &Look, f: f32) {
     m.b(0.0, 0.0, 0.0, 24.0, 20.0, 18.0, "cladding_white");
     m.b(0.0, 20.0, 0.0, 25.0, 1.4, 19.0, "steel_dark");
     for q in LR {
@@ -262,7 +262,6 @@ pub fn meat_printer(m: &mut M, s: &Look, f: f32) {
     m.b(0.0, 21.4, -8.6, 20.0, 18.0, 0.5, "glass");
     m.lit(5.0, 9.0, -9.2, 10.0, 7.0, [0.0; 3], "oled", W);
     m.pic(-6.0, 6.0, -9.15, 7.0, 10.0, [0.0; 3], "poster_neon", W);
-    let _ = s;
 }
 
 pub fn screen_wall(m: &mut M, s: &Look, f: f32) {
@@ -284,7 +283,7 @@ pub fn screen_wall(m: &mut M, s: &Look, f: f32) {
     }
 }
 
-pub fn hover_lamp(m: &mut M, s: &Look, f: f32) {
+pub fn hover_lamp(m: &mut M, _: &Look, f: f32) {
     m.drum(0.0, 0.0, 0.0, 6.0, 1.4, "cladding_black", "steel_dark", W);
     m.ring(6, 5.2, |m, x, z, a| m.r(x, 1.6, z, 4.6, 0.4, 0.6, [0.0, a, 0.0], "neon_bar_cyan", W));
     let on = f > 0.5;
@@ -305,7 +304,6 @@ pub fn hover_lamp(m: &mut M, s: &Look, f: f32) {
             m.t(0.0, y, 0.0, w, h, d, "ceramic", hx(0x90A0B0));
         }
     }
-    let _ = s;
 }
 
 pub fn strip_light(m: &mut M, s: &Look, f: f32) {
@@ -332,7 +330,7 @@ pub fn strip_light(m: &mut M, s: &Look, f: f32) {
     }
 }
 
-pub fn air_bar(m: &mut M, s: &Look, f: f32) {
+pub fn air_bar(m: &mut M, _: &Look, f: f32) {
     m.b(0.0, 0.0, 0.0, 26.0, 2.0, 12.0, "steel_dark");
     m.b(0.0, 2.0, 1.0, 24.0, 22.0, 9.0, "cladding_black");
     m.b(0.0, 24.0, 0.0, 26.0, 1.4, 12.0, "steel_dark");
@@ -350,7 +348,6 @@ pub fn air_bar(m: &mut M, s: &Look, f: f32) {
         m.bar([x, 40.6, 2.0], [x - 1.0, 35.0, -4.8], 0.8, "bio_conduit", W);
         m.r(x - 1.0, 33.4, -5.0, 3.4, 4.0, 2.4, [10.0, 0.0, 0.0], "plastic", hx(0xD0E0E8));
     }
-    let _ = s;
 }
 
 pub fn cup_noodles(m: &mut M, s: &Look, f: f32) {

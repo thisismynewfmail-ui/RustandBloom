@@ -42,7 +42,7 @@ pub fn bones(m: &mut M, s: &Look, _: f32) {
             }
         }
     }
-    for (i, (x, z)) in [(9.6, 5.0), (9.0, -1.0), (10.2, -7.4)].into_iter().enumerate() {
+    for (x, z) in [(9.6, 5.0), (9.0, -1.0), (10.2, -7.4)] {
         // the same way round, all of them
         m.b(x, 2.0, z, 4.8, 4.0, 5.2, "bio_bone");
         m.b(x, 1.6, z - 1.2, 3.4, 1.4, 3.6, "bio_teeth");
@@ -50,7 +50,6 @@ pub fn bones(m: &mut M, s: &Look, _: f32) {
             m.b(x + q * 1.2, 3.8, z - 2.7, 1.2, 1.2, 0.4, "asphalt");
         }
         m.b(x, 5.9, z + 0.4, 0.8, 0.3, 2.4, "bio_tag");
-        let _ = i;
     }
     m.r(-3.0, 5.4, 9.4, 13.0, 4.4, 3.4, [0.0, 4.0, 0.0], "bio_rib", W);
 }
@@ -159,7 +158,7 @@ pub fn cage(m: &mut M, _: &Look, f: f32) {
     }
     if open {
         for i in 0..5 {
-            m.b(12.4 + 0.0, 3.0, -21.0 - i as f32 * 4.4, 1.1, 46.0, 1.1, "steel_dark");
+            m.b(12.4, 3.0, -21.0 - i as f32 * 4.4, 1.1, 46.0, 1.1, "steel_dark");
         }
         for y in [3.0, 25.0, 48.0] {
             m.b(12.4, y, -30.0, 1.4, 1.4, 20.0, "steel_dark");

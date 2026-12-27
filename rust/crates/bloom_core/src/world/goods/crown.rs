@@ -107,7 +107,7 @@ pub fn harpsichord(m: &mut M, s: &Look, f: f32) {
     m.pic(1.0, 29.0, -10.7, 12.6, 9.0, [14.0, 0.0, 0.0], "stave", W);
 }
 
-pub fn ormolu_clock(m: &mut M, s: &Look, _: f32) {
+pub fn ormolu_clock(m: &mut M, _: &Look, _: f32) {
     m.b(0.0, 0.0, 0.0, 15.0, 1.4, 7.0, "black_marble");
     m.b(0.0, 1.4, 0.0, 13.0, 1.6, 5.6, "gold");
     for q in LR {
@@ -132,7 +132,6 @@ pub fn ormolu_clock(m: &mut M, s: &Look, _: f32) {
     for (i, a) in [-50.0f32, -18.0, 18.0, 50.0].into_iter().enumerate() {
         m.r(a.to_radians().sin() * 2.0, 14.4 + a.to_radians().cos(), 0.0, 0.9, 3.0, 0.8, [0.0, 0.0, -a], if i % 2 == 0 { "gold" } else { "brass" }, W);
     }
-    let _ = s;
 }
 
 pub fn bain_marie(m: &mut M, s: &Look, f: f32) {

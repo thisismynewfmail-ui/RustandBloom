@@ -851,7 +851,7 @@ pub fn cake_case(m: &mut M, s: &Look, _: f32) {
 pub fn lamp_cluster(m: &mut M, s: &Look, f: f32) {
     let c = match s.culture { 2 | 3 => hx(0xE4DDB8), 6 => hx(0xC8A070), 8 => hx(0xE8D8B0), _ => hx(0xD8D0A8) };
     let t = if s.culture == 6 { "copper" } else { "plastic" };
-    for (i, x) in [-10.0, 10.0].into_iter().enumerate() {
+    for x in [-10.0, 10.0] {
         m.b(x, 9.0, 0.0, 1.0, 17.0, 1.0, "steel_dark");
         m.b(x, 25.0, 0.0, 3.6, 1.0, 3.6, "steel_dark");
         m.t(x, 5.4, 0.0, 10.0, 4.0, 10.0, t, c);
@@ -862,7 +862,6 @@ pub fn lamp_cluster(m: &mut M, s: &Look, f: f32) {
         }
         m.t(x, 4.4, 0.0, 13.0, 1.6, 13.0, t, c.scale(0.8));
         if f > 0.5 { m.glow(x, 3.4, 0.0, 12.0, 1.0, 12.0, "lamp_white", W) } else { m.b(x, 3.4, 0.0, 12.0, 1.0, 12.0, "ceramic") }
-        let _ = i;
     }
     m.t(0.0, 2.6, 0.0, 3.0, 3.0, 12.0, t, c.scale(0.86));
 }
