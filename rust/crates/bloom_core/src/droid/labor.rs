@@ -426,3 +426,117 @@ pub fn paint(c: &mut Canvas, q: &Coat, seat: Seat) {
 pub fn face(m: &Mask, st: &FaceState) -> Canvas {
     (art(&m.head).face)(m, st)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::code::Cast;
+    use super::super::form::{self, Figure};
+    use super::super::shell::SHEET;
+    use super::super::{Class, Droid, Limb};
+    use super::*;
+    use crate::body::build::PersonLook;
+    use crate::body::face::FACE;
+    use crate::body::paint::GLOW;
+    use crate::rng::Rng;
+
+    /// There is hardly a nose among the twenty of them, and still one can tell how they are: no two states of one face are
+    /// one face. And when nobody is in, nothing is lit.
+    #[test]
+    fn a_lamp_and_a_shutter_will_do() {
+        let calm = FaceState::default();
+        let states = [
+            ("calm", calm),
+            ("content", FaceState { smile: 0.8, ..calm }),
+            ("sad", FaceState { smile: -0.8, lid: [0.6; 2], furrow: [-0.8; 2], ..calm }),
+            ("frightened", FaceState { smile: -0.5, lid: [1.22; 2], furrow: [-0.7; 2], open: 0.35, ..calm }),
+            ("angry", FaceState { smile: -0.5, lid: [0.78; 2], furrow: [0.9; 2], teeth: 0.6, ..calm }),
+            ("in pain", FaceState { smile: -0.7, lid: [0.12; 2], furrow: [0.4; 2], teeth: 0.9, ..calm }),
+            ("talking", FaceState { smile: 0.2, open: 0.8, ..calm }),
+            ("asleep", FaceState { lid: [0.0; 2], ..calm }),
+        ];
+        let bright = |c: &Canvas| c.px.iter().map(|q| q[..3].iter().map(|v| *v as u32).sum::<u32>()).sum::<u32>();
+        for (i, model) in MODELS.iter().enumerate() {
+            for grade in [5u8, 3, 1] {
+                let m = Mask { head: Limb { grade, ..Limb::new(Class::Labor, i as u8, Seat::Head, 40 + i as u32) }, cast: Cast::plain(), on: true, charge: 0.9, dread: 0.0, seed: 9 };
+                let drawn = states.map(|(what, s)| (what, face(&m, &s)));
+                for (j, (a, p)) in drawn.iter().enumerate() {
+                    assert!(p.w == FACE && p.h == FACE && p.px.iter().all(|q| q[3] > 0), "{} grade {grade}, {a}: a hole in its face", model.id);
+                    for (b, q) in &drawn[j + 1..] {
+                        let n = p.px.iter().zip(&q.px).filter(|(p, q)| p != q).count();
+                        assert!(n >= 12, "{} grade {grade}: is it {a}, or {b}? {n}", model.id);
+                    }
+                }
+                let low = face(&Mask { charge: 0.02, ..m.clone() }, &calm);
+                let off = face(&Mask { on: false, ..m.clone() }, &calm);
+                assert!(off.px.iter().all(|q| q[3] != GLOW), "{} grade {grade}: somebody has left a light on", model.id);
+                let (full, low, off) = (bright(&drawn[0].1), bright(&low), bright(&off));
+                assert!(off < low && low < full, "{} grade {grade}: {full} full, {low} nearly empty, {off} off", model.id);
+            }
+        }
+    }
+
+    /// How many triangles there are to one.
+    fn triangles(d: &Droid) -> usize {
+        let f = Figure::of(d, Cast::plain(), 0.9);
+        let look = PersonLook { pheno: d.model().build.person(0.0), cond: crate::body::shape::Condition { age: 26.0, fat: 0.3, muscle: 0.4, pregnant: 0.0 }, hair: Default::default(), outfit: Default::default(), seed: 5, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: None };
+        let m = form::build(&look, &f);
+        (m.body.idx.len() + m.face.idx.len()) / 3
+    }
+
+    /// None of them is more than there is room for, at any age, nor when it is as good as new and somebody has shot at it: then
+    /// it still has everything on, and one sees what is inside as well.
+    #[test]
+    fn there_is_room_for_every_one_of_them() {
+        let mut r = Rng::new(31);
+        for (i, model) in MODELS.iter().enumerate() {
+            let mut d = Droid::new(Class::Labor, i as u8, &mut r);
+            for (grade, holes) in [(5u8, 0u8), (5, 3), (2, 0), (1, 0)] {
+                d.head.grade = grade;
+                for l in d.limbs.iter_mut().flatten().chain(d.torso.iter_mut()) {
+                    (l.grade, l.holes) = (grade, holes);
+                }
+                let n = triangles(&d);
+                assert!((3_000..=13_000).contains(&n), "{} grade {grade}, {holes} holes: {n} triangles", model.id);
+            }
+        }
+    }
+
+    const CROSSED: [(Seat, Seat); 4] = [(Seat::ArmL, Seat::ArmR), (Seat::ArmR, Seat::ArmL), (Seat::LegL, Seat::LegR), (Seat::LegR, Seat::LegL)];
+
+    /// An arm does not turn into another by going in at the other shoulder: what came off the crane is still a crane's.
+    #[test]
+    fn a_limb_is_whose_it_was() {
+        let mut r = Rng::new(32);
+        for (i, model) in MODELS.iter().enumerate() {
+            for (made, socket) in CROSSED {
+                let mut d = Droid::new(Class::Labor, i as u8, &mut r);
+                let l = d.take(made).unwrap();
+                d.take(socket);
+                let mut e = d.clone();
+                d.fit(l.clone(), made).unwrap();
+                e.fit(l, socket).unwrap();
+                assert_eq!(triangles(&d), triangles(&e), "{}: its {made:?} in the {socket:?}", model.id);
+            }
+        }
+    }
+
+    /// And it is painted as it was: whatever came off the crane is green wherever it is.
+    #[test]
+    fn a_limb_keeps_its_colours() {
+        let coat = |i: u8, made: Seat, socket: Seat| -> [f32; 3] {
+            let l = Limb::new(Class::Labor, i, made, 7);
+            let mut c = Canvas::new(SHEET, SHEET);
+            paint(&mut c, &Coat::of(&l, &l.model().paint), socket);
+            let on: Vec<_> = c.px.iter().filter(|q| q[3] > 0).collect();
+            assert!(on.len() > 400, "{}: {made:?} is hardly painted", l.model().id);
+            [0, 1, 2].map(|j| on.iter().map(|q| q[j] as f32).sum::<f32>() / on.len() as f32)
+        };
+        for (i, model) in MODELS.iter().enumerate() {
+            for (made, socket) in CROSSED {
+                let (home, away) = (coat(i as u8, made, made), coat(i as u8, made, socket));
+                let off: f32 = (0..3).map(|j| (home[j] - away[j]).abs()).sum();
+                assert!(off < 12.0, "{}: its {made:?} in the {socket:?}: {off}", model.id);
+            }
+        }
+    }
+}

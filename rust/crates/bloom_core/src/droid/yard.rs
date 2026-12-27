@@ -94,14 +94,19 @@ impl At {
         let w = self.w;
         k.hull(self.p(c), self.q, &v, ch, d, &move |_| w)
     }
+    /// How many sides something round has: fewer when it is small, and no more on a giant than on anybody else.
+    fn sides(&self, r: f32, n: usize) -> usize {
+        let r = r * self.u.min(1.15);
+        n.min(if r < 0.70 { 6 } else if r < 1.5 { 8 } else { 12 })
+    }
     #[allow(clippy::too_many_arguments)]
     pub fn hub(&self, k: &mut Kit, c: P, axis: P, r: f32, long: f32, n: usize, d: Dab, cap: Dab) {
-        let n = n.min(if r * self.u < 0.70 { 6 } else if r * self.u < 1.5 { 8 } else { 12 });
+        let n = self.sides(r, n);
         k.hub(self.p(c), self.d(axis), r * self.u, long * self.u, n, d, cap, self.w)
     }
     #[allow(clippy::too_many_arguments)]
     pub fn cone(&self, k: &mut Kit, a: P, b: P, ra: f32, rb: f32, n: usize, d: Dab, cap: Dab) {
-        let n = n.min(if ra.max(rb) * self.u < 0.70 { 6 } else if ra.max(rb) * self.u < 1.5 { 8 } else { 12 });
+        let n = self.sides(ra.max(rb), n);
         k.cone(self.p(a), self.p(b), ra * self.u, rb * self.u, n, d, cap, self.w)
     }
     pub fn rod(&self, k: &mut Kit, a: P, b: P, r: f32, d: Dab) {
@@ -400,9 +405,9 @@ pub fn case(k: &mut Kit, part: Part, [r0, r1]: [f32; 2], c: Cut, f: &dyn Fn(Sec,
     let uv = Layer::Skin.uv(unwrap(part));
     k.b.loft(&at, &sec, &t, &|_, _| w, uv, None);
     if shell::open(&k.l) {
-        // it is dark in there. (In a limb one does not see round the corners of it)
+        // it is dark in there. (In a limb, or in hips, one does not see round the corners of it)
         let n = k.b.v.len();
-        let rows: &[f32] = if matches!(part, Part::Torso) { &[r0, a, b, r1] } else { &[a, b] };
+        let rows: &[f32] = if matches!(part, Part::Torso) && r0 < 6.0 { &[r0, a, b, r1] } else { &[a, b] };
         k.b.loft(rows, &sec, &|r| t(r) - 0.13 * u, &|_, _| w, uv, None);
         k.b.v[n..].iter_mut().for_each(|v| v.c = [34, 31, 30, 255]);
     }
