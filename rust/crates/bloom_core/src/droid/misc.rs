@@ -10,7 +10,7 @@ use super::shell::{self, Coat, Ink, Stuff, FINE};
 use super::visage::{self, Mask};
 use super::Seat;
 use crate::body::face::{FaceState, FACE};
-use crate::body::mesh::{Unwrap, W, WHITE};
+use crate::body::mesh::{Unwrap, V, W, WHITE};
 use crate::body::paint::GLOW;
 use crate::body::shape::Sec;
 use crate::body::skeleton::B;
@@ -66,7 +66,7 @@ macro_rules! rover {
 }
 
 /// Whoever is short of a name for it writes down what it does. These are the first ten.
-pub const FIRST: [Model; 3] = [
+pub const FIRST: [Model; 5] = [
     rover!("gutterbrush" "Gutterbrush" "Corporation Works" 1150.0 7.0 "Follows the kerb from the depot to the river and back again, and has done since before the kerb was there. It has asked where all the dirt comes from, and has been told."
         ["diligent" "steady" "daydreamer" "stubborn"] [Labourer Caretaker Servant] [METRO KURO SALT] Tracks false It
         Build { tall: 95.9, kilos: 74.0, mould: Some(&GUTTER_CAST), neck: 9.6 * 53.0 / GUTTER, } Paint { shell: 0xC6B048, second: 0xCFCEC8, trim: 0xB86A2C, joint: 0x7C8088, rubber: 0x232326, glow: 0xF8A838, }
@@ -82,6 +82,16 @@ pub const FIRST: [Model; 3] = [
         Build { tall: 96.9, kilos: 58.0, mould: Some(&PATH_CAST), neck: 13.0 * 53.0 / PATH, } Paint { shell: 0xB9B4A6, second: 0xC88C30, trim: 0xC8502E, joint: 0x9AA2AC, rubber: 0x26272A, glow: 0xA8D4FF, }
         Can { speed: 0.58, lift: 0.35, guard: 0.22, sight: 1.9, } Mind { open: 0.90, novelty: 0.88, neuro: 0.38, extra: 0.30, learn: 0.86, bond: 0.72, stray: 0.7, }
         path path_paint path_face),
+    rover!("topiary" "Topiary" "Verrall & Son, Seedsmen" 640.0 5.0 "Cuts hedges into birds. It was told birds, once, by somebody who has since moved away, and it has not been told anything else."
+        ["gentle" "diligent" "dreamy" "loner"] [Gardener Caretaker Farmer Beekeeper] [METRO YUKI HEARTH] Wheels true It
+        Build { tall: 137.5, kilos: 66.0, mould: Some(&TOPI_CAST), neck: 4.0 * 53.0 / TOPI, } Paint { shell: 0x3E6A44, second: 0x9AA4A2, trim: 0xB48A44, joint: 0x8E969A, rubber: 0x232326, glow: 0xDCF07A, }
+        Can { speed: 0.66, lift: 0.55, deft: 1.25, hit: 1.6, guard: 0.12, } Mind { consc: 0.80, open: 0.72, extra: 0.20, agree: 0.70, aggro: 0.12, empathy: 0.66, passion: 0.62, novelty: 0.24, }
+        topi topi_paint topi_face),
+    rover!("mutt" "Mutt" "Ironside Kennels" 880.0 5.0 "Has guarded the same gate for eleven years. The yard behind it was sold, then cleared, then built over, and nobody has told it that it may stop."
+        ["disciplined" "stubborn" "blunt" "loner"] [Guard Hunter Herder Soldier] [METRO KURO SALT DEEP] Paws true It
+        Build { tall: 141.0, kilos: 62.0, mould: Some(&MUTT_CAST), neck: 4.4, } Paint { shell: 0x58626C, second: 0x33383E, trim: 0xA02C24, joint: 0x9AA0A6, rubber: 0x202124, glow: 0xFF6A3A, }
+        Can { speed: 1.45, lift: 0.45, deft: 0.12, hit: 2.4, guard: 0.62, sight: 1.1, hearing: 2.4, } Mind { consc: 0.92, open: 0.22, extra: 0.26, agree: 0.26, neuro: 0.40, aggro: 0.78, bond: 0.92, self_control: 0.80, novelty: 0.12, empathy: 0.34, }
+        mutt mutt_paint mutt_face),
 ];
 
 // ---------------------------------------------------------------- a bench of their own
@@ -176,6 +186,73 @@ pub fn hoop(k: &mut Kit, c: Vec3, axis: Vec3, r: f32, deep: f32, wide: f32, n: u
         k.flat([p(a, r, h), p(a, i, h), p(b, i, h), p(b, r, h)], u(x, 0.0), up, w, WHITE);
         k.flat([p(a, r, -h), p(a, i, -h), p(b, i, -h), p(b, r, -h)], u(x, 3.0), -up, w, WHITE);
     }
+}
+
+/// Wire, along some points: three-sided, because it is thin. `round`: the last of them is joined to the first.
+pub fn wire(k: &mut Kit, p: &[Vec3], r: f32, closed: bool, d: Dab, w: &dyn Fn(f32) -> W) {
+    let (n, uv) = (p.len(), k.dab(d));
+    let at = |i: i64| if closed { p[i.rem_euclid(n as i64) as usize] } else { p[i.clamp(0, n as i64 - 1) as usize] };
+    let ring = |i: i64| -> [Vec3; 3] {
+        let dir = (at(i + 1) - at(i - 1)).normalize_or(Vec3::Y);
+        let side = dir.cross(if dir.y.abs() > 0.9 { Vec3::X } else { Vec3::Y }).normalize_or(Vec3::X);
+        let up = side.cross(dir);
+        [0.0f32, 1.0, 2.0].map(|j| { let a = (j / 3.0 + 0.25) * TAU; at(i) + (side * a.cos() + up * a.sin()) * r })
+    };
+    let last = if closed { n } else { n - 1 };
+    for i in 0..last {
+        let (a, b) = (ring(i as i64), ring(i as i64 + 1));
+        let (ta, tb) = (i as f32 / last as f32, (i + 1) as f32 / last as f32);
+        let m = (at(i as i64) + at(i as i64 + 1)) * 0.5;
+        for j in 0..3 {
+            let e = (j + 1) % 3;
+            let q = [V { p: a[j], uv: uv + Vec2::new(j as f32 * 2.0 + 0.5, 1.0), w: w(ta), c: WHITE }, V { p: b[j], uv: uv + Vec2::new(j as f32 * 2.0 + 0.5, 5.0), w: w(tb), c: WHITE }, V { p: b[e], uv: uv + Vec2::new(j as f32 * 2.0 + 2.0, 5.0), w: w(tb), c: WHITE }, V { p: a[e], uv: uv + Vec2::new(j as f32 * 2.0 + 2.0, 1.0), w: w(ta), c: WHITE }];
+            let out = (a[j] + a[e] + b[j] + b[e]) * 0.25 - m;
+            if (q[2].p - q[0].p).cross(q[3].p - q[1].p).dot(out) >= 0.0 { k.b.quad(q[0], q[1], q[2], q[3]) } else { k.b.quad(q[3], q[2], q[1], q[0]) }
+        }
+    }
+}
+/// A spring, so thin that it is drawn as wire.
+#[allow(clippy::too_many_arguments)]
+pub fn spring(k: &mut Kit, a: Vec3, b: Vec3, r: f32, turns: f32, thick: f32, d: Dab, wa: W, wb: W) {
+    let (q, n) = (along(a - b), (turns * 8.0) as usize);
+    let p: Vec<Vec3> = (0..=n).map(|i| { let t = i as f32 / n as f32; let g = t * turns * TAU; a.lerp(b, t) + q * Vec3::new(g.sin() * r, 0.0, g.cos() * r) }).collect();
+    wire(k, &p, thick, false, d, &|t| if t < 0.5 { wa } else { wb });
+}
+/// A chain, link by link, hanging from the first of some points along the rest.
+pub fn links(k: &mut Kit, p: &[Vec3], size: f32, d: Dab, w: W) {
+    for (i, v) in p.windows(2).enumerate() {
+        let q = along(v[1] - v[0]) * Quat::from_rotation_y(if i % 2 == 0 { 0.0 } else { TAU * 0.25 });
+        let (c, h) = ((v[0] + v[1]) * 0.5, v[0].distance(v[1]) * 0.5 + size * 0.16);
+        for (x, y, sx, sy) in [(-0.30f32, 0.0f32, 0.16f32, 1.0f32), (0.30, 0.0, 0.16, 1.0)] { k.plate(c + q * Vec3::new(x * size, y, 0.0), Vec3::new(sx * size, sy * h * 1.7, 0.18 * size), q, d, w); }
+        for y in [-1.0f32, 1.0] { k.plate(c + q * Vec3::Y * y * h * 0.86, Vec3::new(0.62 * size, 0.17 * size, 0.18 * size), q, d, w); }
+    }
+}
+/// A leaf, folded along the middle: where it hangs from, which way its tip points and its face looks, and how long it is.
+pub fn leaf(k: &mut Kit, c: Vec3, tip: Vec3, face: Vec3, long: f32, d: Dab, w: W) {
+    let t = tip.normalize_or(Vec3::NEG_Y);
+    let f = (face - t * face.dot(t)).normalize_or(Vec3::Z);
+    let s = t.cross(f);
+    let uv = k.dab(d);
+    for side in [-1.0f32, 1.0] {
+        let p = [c, c + (t * 0.18 + s * side * 0.46 - f * 0.12) * long, c + (t * 0.62 + s * side * 0.34 - f * 0.14) * long, c + t * long + f * 0.04 * long];
+        let u = if side < 0.0 { 0.5 } else { 4.0 };
+        k.flat(p, [uv + Vec2::new(u, 0.5), uv + Vec2::new(u + 2.4, 1.6), uv + Vec2::new(u + 2.4, 4.0), uv + Vec2::new(u, 6.4)], f, w, if side < 0.0 { WHITE } else { [222, 222, 222, 255] });
+    }
+}
+/// A wheel one can see through: a rim, `n` spokes that are bent on the way by `bend`, and a hub.
+#[allow(clippy::too_many_arguments)]
+pub fn spoked(k: &mut Kit, c: Vec3, out: f32, r: f32, wide: f32, n: usize, bend: f32, [rim, spoke, hub]: [Dab; 3], w: W) {
+    hoop(k, c, Vec3::X, r, r * 0.13, wide, (r * 1.6).clamp(14.0, 22.0) as usize, rim, w);
+    let t = (wide * 0.42).min(r * 0.11);
+    for i in 0..n {
+        let q = Quat::from_rotation_x(i as f32 / n as f32 * TAU);
+        let p = [Vec3::Y * r * 0.14, Vec3::new(0.0, r * 0.50, r * bend), Vec3::Y * r * 0.90].map(|p| c + q * p);
+        for v in p.windows(2) {
+            k.plate((v[0] + v[1]) * 0.5, Vec3::new(t, v[0].distance(v[1]) + t * 0.5, t * 1.3), along(v[1] - v[0]), spoke, w);
+        }
+    }
+    k.hub(c, Vec3::X, r * 0.19, wide * 1.5, 8, hub, hub, w);
+    k.hub(c + Vec3::X * out * wide * 0.8, Vec3::X, r * 0.10, wide * 0.4, 6, Dab::JointDark, Dab::JointDark, w);
 }
 
 /// The line a belt takes round some wheels (how far back, how high, how large), all the way round in `n` steps of one
@@ -412,6 +489,13 @@ impl On {
     /// outside.
     pub fn within(&self, x: f32, y: f32, wide: f32, high: f32) -> f32 {
         (wide * 0.5 - (self.x - x).abs()).min(high * 0.5 - (self.y - y).abs())
+    }
+    /// The same on the flank of something that goes on all fours: how far this is toward the tail, or the head, to the right of
+    /// whoever reads it, from row `y`; and how far down from the middle of the flank. In points.
+    pub fn flank(&self, y: f32) -> (i32, i32) {
+        let f = FINE as f32;
+        let (a, b) = (((self.y - y) * f).floor() as i32, (self.x * f).floor() as i32);
+        if self.face == 3 { (-a, b) } else { (a, -b) }
     }
     /// Is there anything of a line of writing here, whose middle is at `x` and its top at `y`? The letters are five points high.
     pub fn says(&self, s: &str, x: f32, y: f32) -> bool {
@@ -1442,4 +1526,695 @@ fn path_face(m: &Mask, st: &FaceState) -> Canvas {
         visage::within(&mut c, m, &|x, y| 7.0 + 6.0 * (m.age() - 3.0) - (x - if m.seed % 2 == 0 { 48.0 } else { 3.0 }).hypot(y - 24.0) + 3.0 * m.h((x / 4.0) as i64, (y / 3.0) as i64) - 1.5);
     }
     c
+}
+
+// ---------------------------------------------------------------- 4 Topiary
+// A scarecrow's crossbeam on a mower. The handle is still on it that somebody used to push; the tank is full of rain; and
+// what it thinks with is a flowerpot with a cage on, up which the ivy has gone.
+const TOPI: f32 = 44.0;
+static TOPI_CAST: Mould = { const G: f32 = 53.0 / TOPI; Mould {
+    torso: &[[0.0, 2.6 * G, 2.0 * G, 2.0 * G], [2.0, 3.8 * G, 3.8 * G, 3.8 * G], [14.0, 4.2 * G, 4.2 * G, 4.2 * G], [20.0, 2.4 * G, 2.4 * G, 2.4 * G]],
+    arm: &[[0.0, 1.0 * G, 1.0 * G], [9.5, 0.9 * G, 0.9 * G], [20.0, 0.8 * G, 0.8 * G]], leg: &[[0.0, 0.6 * G, 6.2 * G, 6.2 * G, 6.0 * G], [26.0, 0.6 * G, 6.2 * G, 6.2 * G, 6.0 * G]],
+    head: [9.6 * G, 12.0 * G, 9.6 * G], shoulder: 27.0 * G, hip: 8.6 * G, crotch: 12.0 * G, knee: 6.2 * G, ankle: 10.0 * G,
+    joint: 1.8 * G, elbow: 10.0 * G, wrist: 17.4 * G, hand: 7.6 * G, reach: 8.8 * G, foot: [9.3 * G, 1.2 * G], neck: 1.0 * G,
+} };
+const TANK: Skin = Skin { x: 0, y: 0, front: 11, side: 11, rows: 14 };
+const POT: Skin = Skin { x: 0, y: 46, front: 8, side: 8, rows: 5 };
+
+fn topi(k: &mut Kit) {
+    match k.seat { Seat::Head => topi_head(k), Seat::Torso => topi_body(k), Seat::ArmL | Seat::ArmR => topi_arm(k), _ => stock(k) }
+}
+fn topi_body(k: &mut Kit) {
+    let u = unit(k, TOPI);
+    let v = |x: f32, y: f32, z: f32| Vec3::new(x, y, z) * u;
+    let (on, level, no) = (W::one(B::Pelvis), W::one(B::ThighR), Quat::IDENTITY);
+    let r = |p: &[(f32, f32)]| p.iter().map(|q| (q.0 * u, q.1 * u)).collect::<Vec<_>>();
+    // ---- the mower: two iron wheels, and a reel between them that goes round faster than they do
+    for side in [-1.0f32, 1.0] {
+        let w = W::one(B::leg(side)[1]);
+        spoked(k, v(side * 6.0, 6.2, 0.0), side, 6.2 * u, 1.15 * u, 7, 0.16, [Dab::Shell, Dab::Shell, Dab::Trim], w);
+        for i in 0..16 {
+            let q = Quat::from_rotation_x((i as f32 + 0.5) / 16.0 * TAU);
+            k.plate(v(side * 6.0, 6.2, 0.0) + q * v(0.0, 6.18, 0.0), v(1.1, 0.22, 0.5), q, Dab::ShellDark, w);
+        }
+        // the cheeks of it, cast in one with a name on them that has been painted over
+        k.hull(v(side * 4.95, 4.6, -1.2), rz(90.0), &[[0.24, 2.6, 4.2, 0.0, 0.0], [-0.24, 2.6, 4.2, 0.0, 0.0]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.62, Dab::Shell, &|_| level);
+        k.bolt(v(side * 5.25, 5.8, -1.2), Vec3::X * side, 0.36 * u, Dab::Trim, level);
+    }
+    k.rod(v(-6.0, 6.2, 0.0), v(6.0, 6.2, 0.0), 0.52 * u, Dab::JointDark, level);
+    let (reel, turn) = (v(0.0, 3.0, -3.9), W::one(B::ToeR));
+    for b in 0..5 {
+        let at = |i: usize, r: f32| { let t = i as f32 / 7.0; let a = (b as f32 / 5.0 + t * 0.34) * TAU; reel + v((t - 0.5) * 9.2, a.cos() * r, a.sin() * r) };
+        for i in 0..7 {
+            let uv = k.dab(Dab::Joint) + Vec2::new(0.5, (i % 3) as f32 * 2.0);
+            let c = [Vec2::ZERO, Vec2::new(0.0, 1.8), Vec2::new(5.8, 1.8), Vec2::new(5.8, 0.0)].map(|q| uv + q);
+            let p = [at(i, 1.85), at(i + 1, 1.85), at(i + 1, 2.72), at(i, 2.72)];
+            let out = (p[2] - p[0]).cross(p[3] - p[1]);
+            k.flat(p, c, out, turn, WHITE);
+        }
+    }
+    for x in [-4.5f32, -1.5, 1.5, 4.5] {
+        k.hub(reel + v(x, 0.0, 0.0), Vec3::X, 0.62 * u, 0.42 * u, 8, Dab::ShellDark, Dab::ShellDark, turn);
+        for i in 0..5 { let q = Quat::from_rotation_x((i as f32 / 5.0 + ((x / 9.2 + 0.5) * 0.34)) * TAU); k.plate(reel + v(x, 0.0, 0.0) + q * v(0.0, 1.2, 0.0), v(0.3, 1.7, 0.4), q, Dab::ShellDark, turn); }
+    }
+    k.rod(reel - v(4.9, 0.0, 0.0), reel + v(4.9, 0.0, 0.0), 0.28 * u, Dab::Joint, turn);
+    k.plate(v(0.0, 0.62, -2.4), v(9.6, 0.24, 1.6), rx(10.0), Dab::Joint, level);
+    // behind it a roller that lays the grass in stripes, and a basket for what comes off
+    k.hub(v(0.0, 1.3, 5.6), Vec3::X, 1.25 * u, 8.8 * u, 10, Dab::Own, Dab::JointDark, level);
+    for side in [-1.0f32, 1.0] { k.plate(v(side * 4.7, 2.7, 3.4), v(0.4, 0.7, 6.0), rx(-28.0), Dab::ShellDark, level); }
+    if there(k, 9, 0.8) {
+        k.hull(v(0.0, 4.6, 3.1), no, &[[1.9, 4.3, 2.2, 0.0, 0.0], [1.5, 4.5, 2.4, 0.0, 0.0], [-1.5, 3.9, 1.7, 0.0, 0.0]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.24, Dab::SecondDark, &|_| on);
+        dipped(k, Seat::LegL, |k| for i in 0..12 { let t = i as f32; leaf(k, v((t * 2.7) % 7.4 - 3.7, 6.5, 1.4 + (t * 1.9) % 3.4), Vec3::new((t * 2.0).sin(), 0.5, (t * 3.1).cos()), Vec3::Y, 1.25 * u, if i % 3 == 0 { Dab::ShellLight } else { Dab::Shell }, on) });
+    }
+    // ---- the handle, for whoever it was: two rods, and a bar of ash that is worn thin in two places
+    for side in [-1.0f32, 1.0] {
+        k.cone(v(side * 3.4, 20.6, 13.0), v(side * 4.6, 6.8, 1.0), 0.30 * u, 0.36 * u, 6, Dab::Shell, Dab::Shell, on);
+        k.cone(v(side * 5.6, 21.0, 13.4), v(side * 4.0, 21.0, 13.4), 0.52 * u, 0.40 * u, 8, Dab::Own, Dab::Own, on);
+        k.cone(v(side * 4.0, 21.0, 13.4), v(side * 1.6, 21.0, 13.4), 0.40 * u, 0.56 * u, 8, Dab::Own, Dab::Own, on);
+    }
+    k.rod(v(-1.6, 21.0, 13.4), v(1.6, 21.0, 13.4), 0.56 * u, Dab::Own, on);
+    k.rod(v(-3.7, 16.2, 9.2), v(3.7, 16.2, 9.2), 0.26 * u, Dab::Shell, on);
+    // ---- the stem, with a scroll on either side of it
+    k.cone(v(0.0, 13.2, 0.3), v(0.0, 5.6, 0.0), 0.82 * u, 1.05 * u, 8, Dab::Shell, Dab::Shell, on);
+    for side in [-1.0f32, 1.0] {
+        let p: Vec<Vec3> = (0..=13).map(|i| { let t = i as f32 / 13.0; let a = t * 1.45 * TAU; let q = 0.5 + 1.75 * (1.0 - t); v(side * (2.75 - a.cos() * q), 10.0 + a.sin() * q, 0.1) }).collect();
+        wire(k, &p, 0.30 * u, false, Dab::Shell, &|_| on);
+    }
+    // ---- the tank: zinc, hooped, with a glass on the front that says how much rain there has been
+    let dented = shell::open(&k.l);
+    if dented {
+        guts(k, v(0.0, 18.4, 0.3), v(4.6, 8.4, 4.6), on);
+    }
+    spun(k, v(0.0, 0.0, 0.3), no, TANK, &r(&[(25.6, 1.4), (25.0, 3.4), (24.2, 3.9), (14.2, 4.25), (13.3, 3.7), (13.0, 1.4)]), 14, on);
+    for y in [23.6f32, 18.8, 14.8] { k.hub(v(0.0, y, 0.3), Vec3::Y, (4.02 + (24.2 - y) * 0.032) * u, 0.42 * u, 14, Dab::JointDark, Dab::JointDark, on); }
+    dipped(k, Seat::LegL, |k| {
+        k.hub(v(0.0, 18.9, -4.15), Vec3::Y, 0.34 * u, 6.0 * u, 6, Dab::Glass, Dab::Glass, on);
+        k.hub(v(0.0, 17.8, -4.17), Vec3::Y, 0.36 * u, 3.6 * u, 6, Dab::Second, Dab::Second, on);
+    });
+    for y in [22.0f32, 15.8] { k.block(v(0.0, y, -4.1), v(1.1, 0.7, 1.0), no, 0.14 * u, Dab::Trim, on); }
+    // the spout, that comes up from the foot of it and ends in a rose
+    k.hose(&[v(2.2, 15.0, -2.8), v(3.0, 15.6, -5.2), v(3.2, 18.6, -7.6), v(3.3, 21.2, -9.4)], 0.46 * u, Dab::Second, &|_| on);
+    k.cone(v(3.34, 22.3, -10.5), v(3.3, 21.0, -9.2), 1.25 * u, 0.5 * u, 10, Dab::Trim, Dab::Trim, on);
+    k.wedge(v(2.8, 19.2, -5.6), v(0.3, 0.34, 4.6), rx(28.0), Vec2::ONE, Dab::Trim, on);
+    // ---- the beam its arms hang from, tied on with wire
+    k.block(v(0.0, 26.0, 0.0), v(16.4, 1.7, 1.9), rz(1.2), 0.3 * u, Dab::Own, W::one(B::Chest));
+    for x in [-1.6f32, 1.6] { k.hub(v(x, 26.0, 0.0), Vec3::X, 1.32 * u, 0.5 * u, 8, Dab::Joint, Dab::Joint, W::one(B::Chest)); }
+    for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
+        k.hub(v(side * 7.5, 26.0 + side * 0.15, 0.0), Vec3::X, 1.24 * u, 0.9 * u, 8, Dab::JointDark, Dab::JointDark, W::one(B::Chest));
+        if k.bare[1 + i] { let a = k.s.arm_at(side); k.socket(Vec3::new(side * (a.x - 0.4 * u), a.joint, 0.0), Vec3::new(side, -0.4, 0.0), 0.9 * u, W::one(B::Chest)); }
+    }
+    // ---- its own plant, that it is bringing on: a geranium in a pot, on a shelf behind, out of the wind
+    if there(k, 12, 0.7) {
+        k.block(v(0.0, 15.2, 6.2), v(3.6, 0.4, 3.6), no, 0.1 * u, Dab::Own, on);
+        dipped(k, Seat::LegL, |k| {
+            k.lathe(v(0.0, 15.4, 6.3), no, &r(&[(2.5, 1.0), (2.4, 1.4), (1.9, 1.42), (1.85, 1.18), (0.0, 0.85)]), 8, Dab::Trim, on);
+            for i in 0..9 { let a = i as f32 * 2.4; let q = Vec3::new(a.sin(), 0.7 + 0.12 * i as f32, a.cos()); leaf(k, v(0.0, 17.7, 6.3) + q * 0.5 * u, q, Vec3::Y, 1.5 * u, if i % 2 == 0 { Dab::Shell } else { Dab::ShellLight }, on); }
+            wire(k, &[v(0.0, 17.6, 6.3), v(0.3, 19.6, 6.5), v(0.2, 21.2, 6.6)], 0.10 * u, false, Dab::ShellDark, &|_| on);
+            for i in 0..6 { let a = i as f32 * 1.05; k.block(v(0.2 + a.sin() * 0.55, 21.3 + (i % 2) as f32 * 0.4, 6.6 + a.cos() * 0.55), v(0.62, 0.55, 0.62), ry(i as f32 * 25.0), 0.1 * u, Dab::Wire, on); }
+        });
+    }
+    // ---- the neck: a wooden stake
+    let w = nape(B::Chest, 26.6 * u, k.s.chin);
+    let top = Vec3::new(0.0, k.s.chin - 0.1 * u, 0.4 * u);
+    k.cone2(top, v(0.0, 26.6, 0.2), 0.86 * u, 1.05 * u, 8, Dab::Own, Dab::Own, w(top.y), w(26.6 * u));
+    k.collar(v(0.0, 27.2, 0.2), Vec3::Y, 1.25 * u, 0.5 * u, Dab::JointDark, w(27.2 * u));
+    scruff(k, 1.0 * u);
+}
+
+/// On their right a pair of hedge shears, on their left a claw, and either of them hangs from two straps and a spring.
+fn topi_arm(k: &mut Kit) {
+    let a = k.arm();
+    let u = unit(k, TOPI);
+    let [_, up, fo, ha, fi, _] = a.upper;
+    let side = k.side();
+    let no = Quat::IDENTITY;
+    let d = |x: f32, y: f32, z: f32| Vec3::new(x, y, z) * u;
+    k.knuckle(a.shoulder, Vec3::X, 1.05 * u, 2.4 * u, W::one(up));
+    let long = a.shoulder.y - a.elbow.y;
+    for x in [-0.62f32, 0.62] {
+        if x < 0.0 || there(k, 3, 0.6) { k.block((a.shoulder + a.elbow) * 0.5 + d(x, 0.0, 0.0), Vec3::new(0.34 * u, long - 0.4 * u, 1.15 * u), no, 0.10 * u, Dab::Shell, W::one(up)); }
+    }
+    k.coil(a.shoulder - Vec3::Y * long * 0.20, a.shoulder - Vec3::Y * long * 0.72, 0.40 * u, 7.0, 0.14 * u, Dab::Joint, W::one(up));
+    k.rod(a.shoulder - Vec3::Y * long * 0.70, a.elbow, 0.20 * u, Dab::Joint, W::one(up));
+    k.knuckle(a.elbow, Vec3::X, 0.92 * u, 2.2 * u, W::one(fo));
+    // the lower half is a tool's handle, of ash, turned, with a ferrule at either end
+    let fore = a.elbow.y - a.wrist.y;
+    let at = |t: f32| a.elbow - Vec3::Y * fore * t;
+    k.lathe(at(1.0), no, &[(fore * 0.86, 0.52 * u), (fore * 0.70, 0.80 * u), (fore * 0.45, 0.66 * u), (fore * 0.22, 0.86 * u), (fore * 0.10, 0.70 * u)], 8, Dab::Own, W::one(fo));
+    k.collar(at(0.12), Vec3::Y, 0.66 * u, 0.7 * u, Dab::Trim, W::one(fo));
+    k.collar(at(0.92), Vec3::Y, 0.80 * u, 0.9 * u, Dab::Trim, W::one(fo));
+    k.ball(a.wrist, Vec3::splat(0.62 * u), Dab::JointDark, W::one(ha));
+    let hinge = a.wrist - Vec3::Y * a.hand * 0.5; // where a hand's fingers begin, and so what a fist will shut
+    if k.made() > 0.0 {
+        // the blades are longer than a hand, and lie the way a hand shuts: one of them is the hand, the other the fingers
+        for (w, lean, s) in [(W::one(ha), -9.0f32, 1.0f32), (W::one(fi), 15.0, -1.0)] {
+            let q = rz(side * lean);
+            let z = s * 0.16;
+            k.rod(hinge + q * d(side * s * -0.5, 0.0, z), a.wrist + d(side * s * 0.35, -0.3, z), 0.30 * u, Dab::Shell, w);
+            set(k, hinge + d(0.0, 0.0, z), q, |k| {
+                k.hull(d(0.0, -3.4, 0.0), no, &[[4.0, 0.42, 0.11, side * s * 0.2, 0.0], [2.8, 0.78, 0.13, side * s * 0.25, 0.0], [-0.8, 0.62, 0.11, side * s * 0.05, 0.0], [-3.8, 0.10, 0.05, side * s * -0.35, 0.0]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.3, Dab::Joint, &|_| w);
+            });
+        }
+        k.bolt(hinge + d(0.0, 0.0, -0.36), Vec3::NEG_Z, 0.46 * u, Dab::Trim, W::one(ha));
+        k.bolt(hinge + d(0.0, 0.0, 0.36), Vec3::Z, 0.46 * u, Dab::Trim, W::one(ha));
+    } else {
+        k.cone(a.wrist - d(0.0, 0.2, 0.0), hinge, 0.42 * u, 0.62 * u, 8, Dab::Joint, Dab::Joint, W::one(ha));
+        k.block(hinge, d(0.9, 0.7, 2.9), no, 0.16 * u, Dab::Joint, W::one(ha));
+        for z in [-1.15f32, 0.0, 1.15] {
+            k.hose(&[hinge + d(0.0, -0.2, z * 0.9), hinge + d(side * 0.35, -2.2, z * 1.2), hinge + d(side * 0.05, -4.0, z * 1.3), hinge + d(-side * 1.5, -4.9, z * 1.35)], 0.20 * u, Dab::Joint, &|_| W::one(fi));
+        }
+        // string, for tying things up kindly
+        k.hub(at(0.52), Vec3::Y, 1.12 * u, 1.5 * u, 8, Dab::Second, Dab::SecondDark, W::one(fo));
+        wire(k, &[at(0.5) + d(side * 1.1, 0.0, 0.0), at(0.7) + d(side * 1.35, 0.0, 0.3), at(1.0) + d(side * 1.0, -1.2, 0.2)], 0.09 * u, false, Dab::Second, &|_| W::one(fo));
+    }
+}
+
+/// A flowerpot with a cage on it, and what lives in the cage.
+fn topi_head(k: &mut Kit) {
+    let u = unit(k, 12.0);
+    let (h, no) = (W::one(B::Head), Quat::IDENTITY);
+    let o = Vec3::new(0.0, k.s.chin, 0.4 * u);
+    let v = |x: f32, y: f32, z: f32| o + Vec3::new(x, y, z) * u;
+    let r = |p: &[(f32, f32)]| p.iter().map(|q| (q.0 * u, q.1 * u)).collect::<Vec<_>>();
+    cuff(k, 1.15 * u, 0.8 * u, Dab::JointDark);
+    spun(k, o, no, POT, &r(&[(2.9, 3.25), (2.7, 3.5), (1.8, 3.5), (1.75, 3.05), (0.3, 2.35), (0.15, 1.2)]), 12, h);
+    k.hub(v(0.0, 2.75, 0.0), Vec3::Y, 3.15 * u, 0.2 * u, 12, Dab::Black, Dab::Black, h);
+    if shell::open(&k.l) {
+        // (what is in a pot when the pot has gone)
+        k.lathe(o, no, &r(&[(2.7, 2.7), (1.4, 2.5), (0.2, 1.5)]), 9, Dab::Rust, h);
+        for i in 0..7 { let g = i as f32 * 2.4; k.hose(&[v(g.sin() * 2.5, 2.2, g.cos() * 2.5), v(g.sin() * 2.7, 1.2, g.cos() * 2.4), v((g + 0.7).sin() * 1.6, 0.1, (g + 0.7).cos() * 1.6)], 0.12 * u, Dab::Own, &|_| h); }
+    }
+    // ---- the cage: eight ribs, three hoops, and a knob on the top to lift it by
+    let egg = |t: f32, g: f32, k_: f32| { let (s, c) = ((t * 0.5 * TAU).sin(), (t * 0.5 * TAU).cos()); v(g.sin() * 4.55 * k_ * s.max(0.0).powf(0.8), 7.0 + c * 4.55 * k_, -g.cos() * 4.55 * k_ * s.max(0.0).powf(0.8)) };
+    for i in 0..8 {
+        let g = i as f32 / 8.0 * TAU;
+        if i > 1 && i != 7 && !there(k, 20 + i as i64, 0.5) { continue }
+        wire(k, &(0..=9).map(|j| egg(0.02 + 0.84 * j as f32 / 9.0, g, 1.0)).collect::<Vec<_>>(), 0.13 * u, false, Dab::JointDark, &|_| h);
+    }
+    for t in [0.24f32, 0.585, 0.79] {
+        wire(k, &(0..16).map(|j| egg(t, j as f32 / 16.0 * TAU, 1.012)).collect::<Vec<_>>(), 0.13 * u, true, Dab::JointDark, &|_| h);
+    }
+    k.lathe(v(0.0, 11.4, 0.0), no, &r(&[(0.75, 0.12), (0.5, 0.42), (0.2, 0.42), (0.0, 0.8), (-0.2, 0.8)]), 8, Dab::Trim, h);
+    // ---- inside it, as dark as the inside of a hedge; and in front of that, looking out, whoever it is
+    let old = shell::age(&k.l);
+    k.dome(v(0.0, 6.9, 0.5), Vec3::new(3.3, 3.8, 3.1) * u, no, -0.98, 0.98, 4, 8, Dab::Black, h);
+    k.bulge(v(0.0, 6.55, -2.55), Vec2::new(7.3, 7.3) * u, 1.0 * u, 6);
+    // ---- the ivy: up the ribs and through them, thickest at the back, and hanging down where nobody has cut it
+    let keep = 1.0 - ((old - 1.6) * 0.30).clamp(0.0, 0.84);
+    let green = [Dab::Shell, Dab::ShellDark, Dab::Shell, Dab::ShellLight, Dab::ShellDark];
+    let n = 92;
+    for i in 0..n {
+        let f = (i as f32 + 0.5) / n as f32;
+        let (y, g) = (1.0 - 2.0 * f * 0.92, i as f32 * 2.39996);
+        let s = (1.0 - y * y).max(0.0).sqrt();
+        let q = Vec3::new(g.sin() * s, y, -g.cos() * s);
+        // (it leaves itself a window)
+        if q.z < -0.30 && (q.x * 1.02).hypot((q.y + 0.10) * 1.06) < 0.80 || hash01(k.l.seed as u64, &[i as i64, 7]) > keep { continue }
+        let j = |m: i64| hash01(k.l.seed as u64 ^ 0x1EAF, &[i as i64, m]) - 0.5;
+        let c = v(0.0, 7.0, 0.0) + q * (4.45 + 0.7 * j(1)) * u;
+        let tip = Vec3::new(q.x * 0.55 + j(2) * 1.1, -0.85, q.z * 0.55 + j(3) * 1.1);
+        leaf(k, c + Vec3::Y * 0.5 * u, tip, q + Vec3::Y * 0.35, (1.75 + 0.8 * j(4)) * u, green[i % 5], h);
+    }
+    // trailers: one behind and one at either side, that swing as hair does
+    let trail = |k: &mut Kit, p: &[Vec3], w: &dyn Fn(f32) -> W, m: usize, off: i64| {
+        wire(k, p, 0.12 * u, false, Dab::Rust, w);
+        for i in 0..m {
+            if hash01(k.l.seed as u64, &[off, i as i64]) > keep { continue }
+            let t = (i as f32 + 0.6) / m as f32;
+            let x = t * (p.len() - 1) as f32;
+            let j = (x as usize).min(p.len() - 2);
+            let c = p[j].lerp(p[j + 1], x - j as f32);
+            let g = i as f32 * 2.2 + off as f32;
+            let out = Vec3::new(g.sin(), 0.25, g.cos());
+            leaf(k, c, Vec3::new(g.sin() * 0.8, -0.7, g.cos() * 0.8), out, (1.75 - 0.65 * t) * u, green[(i + off as usize) % 5], w(t));
+        }
+    };
+    let rest = |b: B| k.rest.at(b);
+    let (t1, t4) = (rest(B::Tail1), rest(B::Tail4));
+    trail(k, &[v(0.4, 4.4, 4.1), Vec3::new(0.3 * u, t1.y, t1.z), Vec3::new(-0.4 * u, (t1.y + t4.y) * 0.5, t4.z + 0.3 * u), Vec3::new(0.2 * u, t4.y, t4.z)], &|t| { let x = t * 3.0; let b = [B::Head, B::Tail1, B::Tail2, B::Tail3]; let i = (x as usize).min(2); W::mix(b[i], b[i + 1], x - i as f32) }, 9, 1);
+    for side in [-1.0f32, 1.0] {
+        let [a, b] = if side > 0.0 { [B::LockR1, B::LockR2] } else { [B::LockL1, B::LockL2] };
+        let low = if side > 0.0 { -3.4 } else { -0.8 };
+        trail(k, &[v(side * 4.2, 6.2, 0.6), v(side * 4.7, 3.4, 0.4), v(side * 4.5, 0.6, 0.7), v(side * 4.9, low, 0.5)], &|t| if t < 0.4 { W::mix(B::Head, a, t / 0.4) } else { W::mix(a, b, (t - 0.4) / 0.4) }, if side > 0.0 { 8 } else { 6 }, 3 + side as i64);
+    }
+}
+
+fn topi_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
+    let t = q.t;
+    let old = shell::age(q.l);
+    let n = |x: i32, y: i32, k: i64| hash01(q.seed ^ 0x70B1, &[x as i64, y as i64, k]);
+    let clay = Rgb::hex(0xA85C3C);
+    match seat {
+        Seat::Head => {
+            plot(c, q, POT, 0.5, &|o| {
+                // clay, with a white bloom on it, and moss on the side that is always wet
+                let i = Ink::new(clay, Stuff::Plastic).seam((o.y - 1.9).abs() + 0.4);
+                Some(if n(o.gx / 2, o.py / 2, 1) < 0.10 { Ink { c: clay.mix(Rgb::hex(0xD8CFC0), 0.45), ..i } } else if o.gx > 20 && o.gx < 42 && n(o.gx / 2, o.py, 2) < 0.28 { Ink { c: Rgb::hex(0x5E7238), s: Stuff::Cloth, ..i } } else { i })
+            });
+            q.dabs(c, seat, Stuff::Cloth, clay);
+            // (the ivy turns as it is neglected: a leaf at a time, and then all of it)
+            let (x, y) = bank(seat);
+            for (i, (g, d)) in [(0x4E7A34u32, 0x8A8A34u32), (0x33562A, 0x7A5A28), (0x7AA04A, 0xA8883A)].into_iter().enumerate() {
+                swatch(c, q, (x + 8 * i as i32, y), Ink::new(Rgb::hex(g).mix(Rgb::hex(d), ((old - 1.2) * 0.34).clamp(0.0, 0.92)), Stuff::Cloth));
+            }
+        }
+        Seat::Torso => {
+            plot(c, q, TANK, 0.35, &|o| {
+                // zinc has a grain like frost on a window
+                let (a, b) = (o.gx / 3 + (o.py / 4) % 2, o.py / 4);
+                let i = Ink::new(t.second, Stuff::Metal).lit((n(a, b, 3) - 0.5) * 1.5 + if o.gx % 44 == 21 { -1.0 } else { 0.0 });
+                let front = (o.gx + 44) % 88 - 44;
+                if shell::written("RAIN", front + 7 - 17, o.py - 13) { return Some(Ink::new(t.shell.scale(0.8), Stuff::Enamel)) }
+                // and where it has stood, green to a line
+                Some(if o.y > 11.0 && n(o.gx / 2, o.py, 4) < 0.10 + 0.22 * (o.y - 11.0) { Ink::new(Rgb::hex(0x64783C), Stuff::Cloth) } else { i })
+            });
+            q.dabs(c, seat, Stuff::Enamel, Rgb::hex(0x9A7448));
+            q.own(c, seat, Rgb::hex(0x9A7448), Stuff::Timber);
+            paints(c, q, Seat::LegL, Stuff::Cloth, Paint { shell: 0x5A8A38, second: 0x5E8E9A, trim: 0xB4643E, ..q.l.model().paint }, 0xB43A3A);
+        }
+        Seat::ArmL | Seat::ArmR => {
+            q.dabs(c, seat, Stuff::Enamel, Rgb::hex(0x9A7448));
+            q.own(c, seat, Rgb::hex(0xA47C4C), Stuff::Timber);
+            // (string)
+            let (x, y) = bank(seat);
+            for (i, up) in [(3, 0.0f32), (4, -1.4)] { swatch(c, q, (x + 8 * i, y), Ink::new(Rgb::hex(0xB8A070), Stuff::Cloth).lit(up)); }
+        }
+        _ => stock_paint(c, q, seat),
+    }
+}
+
+/// Two lamps a long way back in a hedge. The leaves are its lids and its brows; where they part it smiles; when it is glad
+/// there are flowers on it, and when it is not they are brown at the edges.
+fn topi_face(m: &Mask, st: &FaceState) -> Canvas {
+    let mut c = Canvas::new(FACE, FACE);
+    let d = mood(m, st);
+    let glow = m.tints().glow;
+    let old = m.age();
+    // how it is doing, 0 in full leaf .. 1 dead
+    let sere = ((old - 1.4) * 0.26 + (0.5 - 2.6 * m.charge).max(0.0) + (-d.smile).max(0.0) * 0.30 + 0.25 * m.dread + if m.on { 0.0 } else { 0.35 }).clamp(0.0, 1.0);
+    let rage = d.slant.max(0.0) * (0.4 + 0.6 * (-d.smile).max(0.0));
+    let n = |x: i32, y: i32, k: i64| m.h(x as i64 * 64 + y as i64, 700 + k);
+    let dark = Rgb::hex(0x0E140C);
+    all(|x, y, fx, fy| {
+        // (a hedge has no edge: a leaf sticks out here, and there one is missing)
+        if visage::oval(fx - 26.0, fy - 26.0, 24.0, 24.0, 2.5) < 0.94 + 0.12 * (n(x / 4, y / 4, 5) - 0.3) { c.set(x, y, dark) } else { c.put(x, y, [16, 22, 12, 1]) }
+    });
+    // one leaf over another, from the ground up, each hanging as it will, with a rib down it and a shadow under it
+    for row in (0..10).rev() {
+        for col in 0..8 {
+            let j = |k: i64| n(col, row, k) - 0.5;
+            let (bx, by) = (col as f32 * 7.2 - 1.0 + 3.6 * (row % 2) as f32 + j(1) * 3.6, row as f32 * 5.6 - 3.0 + j(2) * 3.0);
+            let (long, a) = (9.4 + 3.4 * j(3), 1.57 + j(4) * 1.5);
+            if visage::oval(bx - 26.0, by + 3.0 - 26.0, 25.0, 25.0, 2.6) > 0.98 { continue }
+            let (ca, sa) = (a.cos(), a.sin());
+            let base = [Rgb::hex(0x47782F), Rgb::hex(0x34602A), Rgb::hex(0x5E9240), Rgb::hex(0x3C6A2C)][(n(col, row, 6) * 3.99) as usize];
+            let base = base.mix([Rgb::hex(0xA88E34), Rgb::hex(0x80592A), Rgb::hex(0x614429)][(n(col, row, 7) * 2.99) as usize], if n(col, row, 8) < sere * 1.15 { 0.9 } else { 0.12 * sere }).mix(Rgb::hex(0x8E3222), rage * 0.66 * n(col, row, 9));
+            for y in (by - 6.0) as i32..(by + 14.0) as i32 {
+                for x in (bx - 11.0) as i32..(bx + 12.0) as i32 {
+                    let shape = |px: f32, py: f32| {
+                        let (dx, dy) = (px - bx, py - by);
+                        let (u, v) = ((dx * ca + dy * sa) / long, (dy * ca - dx * sa) / long);
+                        if !(0.0..1.0).contains(&u) { return (-1.0, v) }
+                        // (broad where it hangs, with a lobe at either side, and then to a point)
+                        let w = if u < 0.30 { 0.22 + 0.9 * u } else if u < 0.44 { 0.49 - 1.5 * (u - 0.30) } else { 0.36 * (1.0 - u) / 0.56 };
+                        (w - v.abs(), v)
+                    };
+                    let (f, v) = shape(x as f32 + 0.5, y as f32 + 0.5);
+                    if f > 0.0 {
+                        let col = if v.abs() < 0.055 { base.scale(1.34) } else if f < 0.09 { base.scale(0.74) } else if v < 0.0 { base.scale(1.10) } else { base.scale(0.92) };
+                        c.set(x, y, col);
+                    } else if shape(x as f32 - 0.7, y as f32 - 0.9).0 > 0.0 && c.get(x, y)[3] > 1 {
+                        c.over(x, y, dark, 0.62);
+                    }
+                }
+            }
+        }
+    }
+    for i in 0..2 {
+        let out = if i == 0 { -1.0f32 } else { 1.0 };
+        let home = 26.0 + out * 10.6;
+        let (cx, cy) = (home + d.gaze[0] * 2.6, 21.5 - d.gaze[1] * 2.4);
+        let lid = if m.on { d.lid[i] } else { 0.86 };
+        for y in 6..38 {
+            for x in (home - 11.0) as i32..(home + 11.0) as i32 {
+                let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+                let e = visage::oval(fx - home, fy - 21.5, 9.6, 10.4, 2.1);
+                if e > 1.0 { continue }
+                let inn = -(fx - home) * out / 9.6;
+                // (the leaves over it have a ragged edge, the same one always)
+                let rag = [0.0f32, 1.6, 2.6, 1.4, 0.2, 1.0, 2.2, 0.8][(x.rem_euclid(8)) as usize];
+                let top = 11.0 + 21.0 * (1.0 - lid.min(1.0)) - 2.5 * (lid - 1.0).max(0.0) * 4.0 + d.slant * inn * 6.4 - d.brow * 1.5 + rag * (0.4 + 0.6 * (1.0 - lid).clamp(0.0, 1.0));
+                let low = 31.6 - d.squint * 7.5 - if d.merry { 9.5 - 0.10 * (fx - home).powi(2) } else { d.smile.max(0.0) * 2.4 } - rag * 0.5;
+                if (if d.merry { fy < 12.0 } else { fy < top }) || fy > low || lid < 0.08 && !d.merry { continue }
+                let p = visage::oval(fx - cx, fy - cy, 6.4, 7.6, 2.0);
+                let hole = 0.22 + 0.40 * d.pupil;
+                if p >= 1.0 { c.set(x, y, dark); continue }
+                // (two bulbs of old glass, with nothing behind them)
+                if !m.on { c.set(x, y, if (fx - cx + 2.4).hypot(fy - cy + 3.0) < 1.4 { Rgb::hex(0x8E978A) } else if p > 0.80 { Rgb::hex(0x4E564C) } else { Rgb::hex(0x343B32) }); continue }
+                let col = if p < hole { Rgb::hex(0x121A0A) } else if p < hole + 0.16 { glow.mix(Rgb::WHITE, 0.55) } else if p > 0.82 { glow.scale(0.62) } else { glow };
+                let col = col.scale(0.28 + 0.72 * d.power);
+                if p < hole { c.set(x, y, col) } else { lit(&mut c, x, y, col) }
+                if (fx - cx + 2.6).hypot(fy - cy + 3.2) < 1.3 { lit(&mut c, x, y, Rgb::hex(0xFBFFE8)) }
+            }
+        }
+    }
+    // where they part
+    let half = 8.5 + 3.0 * d.wide + 1.5 * d.smile.abs();
+    for x in (26.0 - half) as i32..(26.0 + half) as i32 {
+        let v = (x as f32 + 0.5 - 26.0) / half;
+        let y = 40.0 + d.smile * 8.0 * (0.42 - v * v) + [0.0f32, 0.6, -0.4][(x.rem_euclid(3)) as usize];
+        let open = (1.0 - v * v).max(0.0).sqrt() * (1.0 + d.open * 4.6 + if d.teeth { 1.8 } else { 0.0 });
+        for yy in (y - open).round() as i32..=(y + open * 0.8).round() as i32 { c.set(x, yy, dark) }
+        for (e, k) in [((y - open).round() as i32 - 1, 0.55), ((y + open * 0.8).round() as i32 + 1, 0.80)] { c.over(x, e, Rgb::hex(0xA6D468).mix(Rgb::hex(0x9A7A3A), sere), k) }
+        // thorns, that nobody sees until it is hurt
+        if (d.teeth || rage > 0.5) && x % 4 == 1 { for dy in 0..2 { c.set(x, (y - open).round() as i32 + dy, Rgb::hex(0xD8CC9A)); c.set(x + 1, (y + open * 0.8).round() as i32 - dy, Rgb::hex(0xC8B884)) } }
+    }
+    // flowers
+    let glad = if m.on { ((d.smile - 0.30) * 1.7).max(d.blush).clamp(0.0, 1.0) * (1.0 - sere) } else { 0.0 };
+    for (i, (x, y)) in [(7i32, 34i32), (44, 36), (40, 7), (11, 9), (26, 6), (17, 46), (36, 47)].into_iter().enumerate() {
+        if glad * 7.4 <= i as f32 { continue }
+        for p in 0..5 { let a = (p as f32 / 5.0 + i as f32 * 0.13) * TAU; c.disc(x as f32 + 0.5 + a.sin() * 2.2, y as f32 + 0.5 - a.cos() * 2.2, 1.55, if p % 2 == 0 { Rgb::hex(0xF8F0F4) } else { Rgb::hex(0xF0D2E0) }) }
+        c.disc(x as f32 + 0.5, y as f32 + 0.5, 1.2, Rgb::hex(0xF0C040));
+    }
+    // dew
+    if d.tears > 0.05 {
+        for i in 0..2 {
+            let x = if i == 0 { 13 } else { 38 };
+            let q = ((st.clock * 0.5 + i as f32 * 0.45).fract() * 15.0) as i32;
+            for y in 30..(31.0 + 13.0 * d.tears) as i32 { c.over(x, y, Rgb::hex(0xB4DCE4), 0.55) }
+            for (dx, dy) in [(0, 0), (-1, 1), (0, 1), (1, 1), (-1, 2), (0, 2), (1, 2), (0, 3)] { lit(&mut c, x + dx, 30 + q + dy, if dx < 0 { Rgb::WHITE } else { Rgb::hex(0xC8EEF6) }) }
+        }
+    }
+    visage::wear(&mut c, m, st, false);
+    c
+}
+
+// ---------------------------------------------------------------- 6 Mutt
+// Boiler plate, and springs where a dog has muscle. It is drawn standing up, as they all are, so its back is behind it and
+// its belly before; when it goes down on all fours the one is over it and the other under.
+static MUTT_CAST: Mould = Mould {
+    torso: &[[0.0, 2.8, 2.6, 2.6], [1.6, 4.0, 4.4, 3.5], [5.0, 4.4, 5.4, 3.8], [9.0, 3.9, 4.8, 3.6], [10.4, 3.0, 3.4, 3.0], [10.8, 2.2, 2.2, 2.2], [14.0, 2.2, 2.0, 2.2], [14.4, 3.0, 2.8, 3.0], [16.4, 3.6, 3.0, 3.6], [20.0, 2.8, 2.0, 2.9]],
+    arm: &[[0.0, 1.7, 1.9], [4.0, 1.5, 1.7], [9.5, 1.1, 1.3], [13.0, 1.3, 1.5], [18.0, 1.0, 1.1], [20.0, 0.9, 1.0]],
+    leg: &[[0.0, 1.8, 2.6, 2.8, 3.9], [5.0, 1.7, 2.3, 2.6, 3.9], [12.5, 1.2, 1.5, 1.5, 3.9], [18.0, 1.0, 1.2, 1.3, 3.9], [26.0, 0.8, 0.9, 0.9, 3.9]],
+    head: [9.0, 10.5, 12.0], shoulder: 38.0, hip: 19.0, crotch: 17.4, knee: 12.6, ankle: 6.0, joint: 2.2, elbow: 10.4, wrist: 17.8, hand: 3.2, reach: 5.0, foot: [5.2, 3.2], neck: 2.0,
+};
+const HIDE: Skin = Skin { x: 0, y: 0, front: 7, side: 15, rows: 12 };
+const RUMP: Skin = Skin { x: 0, y: 12, front: 7, side: 15, rows: 8 };
+const SKULL: Skin = Skin { x: 0, y: 46, front: 12, side: 12, rows: 9 };
+
+fn mutt(k: &mut Kit) {
+    match k.seat { Seat::Head => mutt_head(k), Seat::Torso => mutt_body(k), Seat::ArmL | Seat::ArmR => mutt_fore(k), _ => mutt_hind(k) }
+}
+fn mutt_body(k: &mut Kit) {
+    let u = k.k;
+    let (y0, no) = (k.s.shoulder - 38.0 * u, Quat::IDENTITY);
+    let v = |x: f32, y: f32, z: f32| Vec3::new(x * u, y0 + y * u, z * u);
+    let (ch, pe) = (W::one(B::Chest), W::one(B::Pelvis));
+    let open = shell::open(&k.l);
+    if open {
+        guts(k, v(0.0, 32.4, -0.4), Vec3::new(5.4, 7.6, 5.4) * u, ch);
+        guts(k, v(0.0, 20.0, 0.4), Vec3::new(4.4, 3.6, 3.6) * u, pe);
+    }
+    // ---- the chest, deep and riveted; and the rump, which is a smaller one of the same
+    let lift = |c: [Cut; 6]| cuts(u, c).map(|mut c| { c[1] += y0; c });
+    wall(k, HIDE, &lift([[0.0, 38.4, 2.4, 2.2, 2.2, 0.7], [1.0, 37.6, 3.6, 3.6, 3.2, 1.0], [3.4, 35.2, 4.3, 5.0, 3.8, 1.2], [6.6, 32.0, 4.5, 5.5, 3.9, 1.2], [10.6, 28.4, 3.9, 4.6, 3.6, 1.1], [11.9, 27.6, 3.0, 3.6, 3.0, 0.9]]), [Some(Dab::ShellLight), Some(Dab::Black)], ch);
+    wall(k, RUMP, &lift([[0.0, 23.2, 2.5, 2.3, 2.6, 0.7], [1.0, 22.6, 3.3, 3.0, 3.4, 1.0], [3.2, 20.6, 3.7, 3.2, 3.8, 1.1], [5.6, 18.4, 3.6, 2.8, 3.7, 1.1], [7.0, 17.0, 3.0, 2.2, 3.2, 0.9], [7.9, 16.4, 2.0, 1.4, 2.4, 0.6]]), [Some(Dab::Black), Some(Dab::ShellDark)], pe);
+    // ---- between them it bends: pleated rubber, a spring down either side, and the ridge of its back in five plates
+    let (a, b) = (v(0.0, 28.4, 0.1), v(0.0, 22.4, 0.2));
+    let mid = |t: f32| W::mix(B::Chest, B::Pelvis, t * t * (3.0 - 2.0 * t));
+    k.bellows(a, b, 2.35 * u, 0.36 * u, 7, &|t| mid(t));
+    for side in [-1.0f32, 1.0] {
+        spring(k, v(side * 2.7, 28.6, -1.2), v(side * 2.5, 22.2, -0.6), 0.55 * u, 7.0, 0.15 * u, Dab::Bone, ch, pe);
+    }
+    for i in 0..6 {
+        let (y, w) = (35.6 - 2.95 * i as f32, if i < 3 { ch } else if i == 3 { mid(0.55) } else { pe });
+        let z = [4.0f32, 4.2, 4.0, 3.2, 3.7, 4.1][i];
+        if !there(k, 10 + i as i64, 0.55) { continue }
+        k.hull(v(0.0, y, z), rx(90.0) * rx(-9.0), &[[0.85, 0.24, 0.9, 0.0, 0.3], [0.2, 0.8, 1.45, 0.0, 0.0], [-0.4, 1.05, 1.55, 0.0, 0.0]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.4, if i == 3 { Dab::Second } else { Dab::ShellDark }, &|_| w);
+    }
+    // bolts along the seams, where a hand would stroke it
+    for side in [-1.0f32, 1.0] {
+        for y in [36.6f32, 34.0, 31.4, 28.9] { k.bolt(v(side * (4.05 - (y - 32.4).abs() * 0.10), y, 2.9), Vec3::new(side, 0.0, 0.5), 0.30 * u, Dab::Joint, ch); }
+        k.boss(v(side * 3.9, 35.8, 0.2), Vec3::X * side, 4.4 * u, 4.6 * u, 0.7 * u, 0.3 * u, Dab::Second, ch);
+        k.boss(v(side * 3.2, 19.2, 0.4), Vec3::X * side, 3.8 * u, 4.4 * u, 0.7 * u, 0.3 * u, Dab::Second, pe);
+    }
+    for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
+        let (a, l) = (k.s.arm_at(side), k.s.leg_at(side));
+        if k.bare[1 + i] { k.socket(Vec3::new(side * 4.2 * u, a.joint, 0.0), Vec3::X * side, 1.2 * u, ch); }
+        if k.bare[3 + i] { k.socket(Vec3::new(side * 3.5 * u, l.hip, 0.2 * u), Vec3::X * side, 1.2 * u, pe); }
+    }
+    // ---- what is left of a tail
+    let p = [v(0.0, 17.2, 2.4), v(0.0, 15.4, 3.2), v(0.0, 14.4, 4.7), v(0.0, 14.2, 6.2)];
+    k.hose(&p, 0.40 * u, Dab::Rubber, &|_| pe);
+    k.hub(p[3], Vec3::Z, 0.56 * u, 0.7 * u, 8, Dab::Joint, Dab::Joint, pe);
+    // ---- the neck: a spring round a hose; and the collar, with as much of its chain as was not cut
+    let (low, high) = (37.4 * u + y0, k.s.chin);
+    let w = nape(B::Chest, low - 1.2 * u, low + 2.4 * u);
+    let top = Vec3::new(0.0, high + 0.2 * u, 0.4 * u);
+    k.bellows(top, v(0.0, 37.2, 0.3), 1.75 * u, 0.30 * u, 6, &|t| w(top.y + (37.2 * u + y0 - top.y) * t));
+    let (q, m) = (along(top - v(0.0, 37.2, 0.3)), 26);
+    let s: Vec<Vec3> = (0..=m).map(|i| { let t = i as f32 / m as f32; let g = t * 3.2 * TAU; v(0.0, 37.6, 0.3).lerp(top, t) + q * Vec3::new(g.sin() * 2.2 * u, 0.0, g.cos() * 2.2 * u) }).collect();
+    wire(k, &s, 0.26 * u, false, Dab::Bone, &|t| w(low + (top.y - low) * t));
+    let c = v(0.0, 39.3, 0.3);
+    hoop(k, c, Vec3::new(0.0, 1.0, -0.10), 3.0 * u, 0.42 * u, 1.3 * u, 14, Dab::Trim, W::one(B::Neck));
+    for i in 0..7 { let g = (i as f32 + 0.5) / 7.0 * TAU; k.bolt(c + Vec3::new(g.sin() * 3.0, 0.0, -g.cos() * 3.0) * u, Vec3::new(g.sin(), 0.0, -g.cos()), 0.42 * u, Dab::Joint, W::one(B::Neck)); }
+    k.block(c + Vec3::new(0.0, -0.1, -3.2) * u, Vec3::new(1.3, 1.5, 0.4) * u, no, 0.1 * u, Dab::Joint, W::one(B::Neck));
+    links(k, &[c + Vec3::new(0.0, -0.4, -3.5) * u, c + Vec3::new(0.15, -1.4, -4.2) * u, c + Vec3::new(0.0, -2.0, -5.0) * u, c + Vec3::new(0.2, -2.3, -6.1) * u], 0.95 * u, Dab::JointDark, W::one(B::Neck));
+    scruff(k, 1.5 * u);
+}
+
+/// A leg in front: a disc at the shoulder, a strut in a spring, a guard down the shin, and four claws.
+fn mutt_fore(k: &mut Kit) {
+    let a = k.arm();
+    let (u, side, no) = (k.k, k.side(), Quat::IDENTITY);
+    let [_, up, fo, ha, fi, _] = a.upper;
+    let d = |x: f32, y: f32, z: f32| Vec3::new(x, y, z) * u;
+    k.lathe(a.shoulder + d(side * 0.2, 0.0, 0.0), rz(-90.0 * side), &[(1.0 * u, 1.5 * u), (0.7 * u, 2.3 * u), (-0.6 * u, 2.4 * u)], 10, Dab::Shell, W::one(up));
+    k.hub(a.shoulder + d(side * 1.25, 0.0, 0.0), Vec3::X, 0.62 * u, 0.5 * u, 6, Dab::Joint, Dab::Joint, W::one(up));
+    let (p, q) = (a.shoulder - d(0.0, 1.6, 0.0), a.elbow + d(0.0, 0.8, 0.0));
+    k.piston(p, q, 0.62 * u, W::one(up), W::one(up));
+    spring(k, p - d(0.0, 0.2, 0.0), q, 1.15 * u, 4.5, 0.22 * u, Dab::Bone, W::one(up), W::one(up));
+    k.wedge(a.shoulder.lerp(a.elbow, 0.52) + d(side * 1.45, 0.0, 0.0), Vec3::new(0.34 * u, (p.y - q.y) * 0.92, 2.6 * u), no, Vec2::new(1.0, 0.66), Dab::Shell, W::one(up));
+    k.knuckle(a.elbow, Vec3::X, 1.05 * u, 2.5 * u, W::one(fo));
+    k.hull(a.elbow + d(0.0, 0.1, 1.2), rx(-20.0), &[[0.9, 0.3, 0.3, 0.0, 0.0], [0.0, 0.7, 0.8, 0.0, 0.0], [-1.0, 0.5, 0.5, 0.0, 0.0]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.4, Dab::ShellDark, &|_| W::one(fo));
+    let long = a.elbow.y - a.wrist.y;
+    let m = a.wrist + d(0.0, 0.2, 0.0);
+    k.cone(a.elbow - d(0.0, 0.7, 0.0), m, 0.52 * u, 0.46 * u, 8, Dab::JointDark, Dab::JointDark, W::one(fo));
+    k.hull(m, no, &[[long * 0.78 / u, 1.05, 1.15, 0.0, -0.25], [long * 0.62 / u, 1.35, 1.40, 0.0, -0.35], [long * 0.16 / u, 1.10, 1.15, 0.0, -0.30], [0.35, 0.90, 0.95, 0.0, -0.20]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.42, Dab::Shell, &|_| W::one(fo));
+    for y in [0.66f32, 0.24] { k.bolt(m + d(0.0, long * y / u, -1.55), Vec3::NEG_Z, 0.26 * u, Dab::Joint, W::one(fo)); }
+    k.hub(a.wrist, Vec3::X, 0.78 * u, 1.9 * u, 8, Dab::Rubber, Dab::JointDark, W::one(ha));
+    paw(k, a.wrist - Vec3::Y * a.hand, a.hand, W::one(ha), W::one(fi));
+}
+/// An iron foot, standing at `c`: a pad, a block over it, four toes and what is at the end of a toe.
+fn paw(k: &mut Kit, c: Vec3, high: f32, w: W, toes: W) {
+    let u = k.k;
+    let d = |x: f32, y: f32, z: f32| Vec3::new(x, y, z) * u;
+    k.hull(c, Quat::IDENTITY, &[[high / u - 0.3, 0.8, 0.9, 0.0, 0.2], [1.5, 1.35, 1.6, 0.0, -0.3], [0.5, 1.5, 2.0, 0.0, -0.5]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.36, Dab::Shell, &|_| w);
+    k.hull(c, Quat::IDENTITY, &[[0.5, 1.55, 2.0, 0.0, -0.5], [0.0, 1.45, 1.9, 0.0, -0.5]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.36, Dab::Rubber, &|_| w);
+    for x in [-1.08f32, -0.36, 0.36, 1.08] {
+        let z = -2.6 + x.abs() * 0.35;
+        k.block(c + d(x, 0.75, z), d(0.62, 1.2, 1.5), rx(8.0), 0.16 * u, Dab::ShellDark, toes);
+        k.wedge(c + d(x, 0.42, z - 1.05), d(0.30, 1.0, 0.34), rx(58.0), Vec2::new(0.25, 0.25), Dab::Joint, toes);
+    }
+}
+fn mutt_hind(k: &mut Kit) {
+    let l = k.leg();
+    let (u, side, no) = (k.k, k.side(), Quat::IDENTITY);
+    let [th, sh, ft, to] = l.bones;
+    let d = |x: f32, y: f32, z: f32| Vec3::new(x, y, z) * u;
+    let at = |r: f32, p: Vec3| Vec3::new(k.s.leg(side, r).cx, p.y, 0.0);
+    let (hip, knee, hock) = (at(1.0, l.hip), at(12.5, l.knee), at(24.0, l.ankle));
+    // the haunch, that everything it does when it goes for somebody comes out of
+    k.lathe(hip + d(side * 0.4, 0.0, 0.0), rz(-90.0 * side), &[(1.0 * u, 1.7 * u), (0.7 * u, 2.6 * u), (-0.7 * u, 2.7 * u)], 10, Dab::Shell, W::one(th));
+    k.hub(hip + d(side * 1.45, 0.0, 0.0), Vec3::X, 0.66 * u, 0.5 * u, 6, Dab::Joint, Dab::Joint, W::one(th));
+    let long = hip.y - knee.y;
+    k.hull(knee, no, &[[long * 0.92 / u, 1.0, 2.0, side * 0.2, 0.2], [long * 0.60 / u, 1.25, 2.1, side * 0.3, 0.1], [long * 0.22 / u, 1.0, 1.4, side * 0.1, -0.1], [0.5, 0.7, 0.9, 0.0, 0.0]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.40, Dab::Shell, &|_| W::one(th));
+    k.knuckle(knee, Vec3::X, 1.0 * u, 2.4 * u, W::one(sh));
+    let low = knee.y - hock.y;
+    k.piston(knee - d(0.0, 0.7, 0.0), hock, 0.56 * u, W::one(sh), W::one(sh));
+    spring(k, knee + d(0.0, 0.2, 1.6), hock + d(0.0, 0.6, 1.1), 0.62 * u, 5.5, 0.18 * u, Dab::Bone, W::one(sh), W::one(sh));
+    k.wedge(knee.lerp(hock, 0.48) + d(side * 0.85, 0.0, -0.2), Vec3::new(0.30 * u, low * 0.72, 2.0 * u), no, Vec2::new(1.0, 0.6), Dab::ShellDark, W::one(sh));
+    k.hub(hock, Vec3::X, 0.86 * u, 1.8 * u, 10, Dab::Rubber, Dab::JointDark, W::one(ft));
+    k.wedge(hock + d(0.0, 0.1, 1.1), d(0.7, 1.1, 1.2), rx(24.0), Vec2::new(1.0, 0.5), Dab::ShellDark, W::one(ft));
+    let sole = Vec3::new(k.s.leg(side, 26.0).cx, l.sole, 0.0);
+    let post = hock.y - l.sole;
+    k.hull(sole, no, &[[post / u - 0.7, 0.75, 0.75, 0.0, 0.0], [2.4, 0.95, 0.95, 0.0, -0.1]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.4, Dab::Shell, &|_| W::one(ft));
+    paw(k, sole, 2.9 * u, W::one(ft), W::one(to));
+}
+
+/// A skull of plate with a jaw on a hinge, two ears that somebody cropped, one of them twice, and a siren between them.
+fn mutt_head(k: &mut Kit) {
+    let u = unit(k, 10.5);
+    let (h, no) = (W::one(B::Head), Quat::IDENTITY);
+    let o = Vec3::new(0.0, k.s.chin, 0.4 * u);
+    let v = |x: f32, y: f32, z: f32| o + Vec3::new(x, y, z) * u;
+    let d = |x: f32, y: f32, z: f32| Vec3::new(x, y, z) * u;
+    cuff(k, 1.9 * u, 1.0 * u, Dab::JointDark);
+    if shell::open(&k.l) {
+        k.block(v(0.0, 5.4, 0.8), d(5.0, 4.6, 4.4), no, 0.5 * u, Dab::Black, h);
+        k.cog(v(1.8, 5.6, 1.4), Vec3::X, 1.7 * u, 0.4 * u, 9, Dab::Joint, h);
+        k.cog(v(-1.8, 4.6, 0.4), Vec3::X, 1.5 * u, 0.4 * u, 8, Dab::Rust, h);
+        for (i, x) in [-1.5f32, 0.2, 1.6].into_iter().enumerate() { k.cable(&[v(x, 7.2, -0.6), v(x * 1.4, 6.6, 2.2), v(x * 0.8, 4.0, 3.2), v(x * 0.4, 1.4, 1.4)], 0.18 * u, i, &|_| h); }
+    }
+    // ---- the box of the skull, and the brow, that leans out over the eyes
+    let cut = |r: f32, y: f32, hw: f32, f: f32, b: f32, ch: f32| [r, o.y + y * u, hw * u, f * u, b * u, ch * u];
+    set(k, Vec3::new(0.0, 0.0, o.z), no, |k| wall(k, SKULL, &[cut(0.0, 9.0, 2.6, 1.0, 2.6, 0.8), cut(1.4, 8.4, 3.6, 2.2, 3.6, 1.0), cut(4.0, 6.2, 4.0, 2.6, 4.0, 1.0), cut(6.6, 3.6, 3.7, 2.6, 3.6, 1.0), cut(8.9, 1.2, 2.6, 1.6, 2.6, 0.8)], [Some(Dab::ShellLight), Some(Dab::ShellDark)], h));
+    let brow = [v(3.45, 8.75, -2.05), v(-3.45, 8.75, -2.05), v(-3.45, 5.0, -2.95), v(3.45, 5.0, -2.95)];
+    k.hull(v(0.0, 6.85, -2.3), rx(-13.5) * rx(90.0), &[[0.5, 3.75, 2.15, 0.0, 0.0], [-0.02, 3.75, 2.15, 0.0, 0.0]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.30, Dab::ShellDark, &|_| h);
+    k.screen(brow.map(|p| p + d(0.0, 0.0, -0.10)), [0.0, 1.0], [0.0, 0.48]);
+    for side in [-1.0f32, 1.0] {
+        k.hull(v(side * 1.98, 8.95, -2.55), rz(side * 3.0) * rx(12.0), &[[0.36, 1.5, 0.5, 0.0, 0.3], [0.05, 1.9, 0.85, 0.0, 0.0], [-0.34, 1.85, 0.7, 0.0, 0.1]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.35, Dab::Shell, &|_| h);
+    }
+    // ---- the muzzle, open below; what is on the sides of it and at the end is alive
+    k.hull(v(0.0, 4.35, -2.3), rx(-94.0), &[[6.3, 1.5, 0.60, 0.0, 0.0], [5.6, 2.05, 0.95, 0.0, 0.0], [0.0, 2.85, 1.35, 0.0, 0.0]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.42, Dab::Shell, &|_| h);
+    k.hull(v(0.0, 3.2, -2.4), rx(-90.0), &[[5.7, 2.0, 1.35, 0.0, -0.1], [0.0, 2.7, 1.8, 0.0, 0.0]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.18, Dab::Black, &|_| h);
+    let (r0, r1, f0) = (v(2.92, 4.6, -2.5), v(2.92, 1.0, -2.5), v(2.18, 4.15, -8.25));
+    let f1 = v(2.18, 1.35, -8.25);
+    let mir = |p: Vec3| Vec3::new(-p.x, p.y, p.z);
+    k.screen([r0, f0, f1, r1], [0.0, 0.38], [0.5, 1.0]);
+    k.screen([f0, mir(f0), mir(f1), f1], [0.38, 0.62], [0.5, 1.0]);
+    k.screen([mir(f0), mir(r0), mir(r1), mir(f1)], [0.62, 1.0], [0.5, 1.0]);
+    k.block(v(0.0, 4.75, -8.05), d(2.1, 1.1, 1.3), rx(6.0), 0.3 * u, Dab::Black, h);
+    // the jaw, on its pin, and the springs that shut it
+    set(k, v(0.0, 1.85, -0.9), rx(-6.0), |k| {
+        k.hull(d(0.0, -0.75, -0.6), rx(-90.0), &[[6.9, 1.3, 0.40, 0.0, 0.25], [6.2, 1.95, 0.66, 0.0, 0.1], [1.4, 2.65, 0.75, 0.0, 0.0], [-0.4, 2.5, 0.6, 0.0, 0.0]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.34, Dab::Shell, &|_| h);
+        for side in [-1.0f32, 1.0] {
+            for i in 0..5 {
+                if there(k, 40 + i + if side > 0.0 { 10 } else { 0 }, 0.7) { let t = i as f32 / 4.0; k.wedge(d(side * (2.35 - 0.62 * t), 0.35, -2.5 - 4.4 * t), d(0.26, if i == 4 { 1.7 } else { 1.0 }, 0.80), rx(180.0), Vec2::new(0.4, 0.15), Dab::Joint, h); }
+            }
+        }
+        for x in [-0.7f32, 0.7] { k.wedge(d(x, 0.25, -7.2), d(0.6, 0.8, 0.24), rx(180.0), Vec2::new(0.2, 0.4), Dab::Joint, h); }
+    });
+    for side in [-1.0f32, 1.0] {
+        k.hub(v(side * 3.75, 2.1, -0.7), Vec3::X, 0.95 * u, 0.6 * u, 8, Dab::JointDark, Dab::Joint, h);
+        spring(k, v(side * 3.85, 5.4, 0.6), v(side * 3.2, 1.5, -3.4), 0.40 * u, 7.0, 0.13 * u, Dab::Bone, h, h);
+        // ears: plate, folded once along the front edge
+        let whole = side > 0.0;
+        let tall = if whole { 3.6 } else { 2.4 };
+        k.hull(v(side * 3.1, 8.7, 0.9), rz(-side * 14.0) * rx(10.0), &[[tall, if whole { 0.16 } else { 0.7 }, 0.12, side * if whole { 0.35 } else { 0.1 }, 0.3], [tall * 0.55, 0.85, 0.24, side * 0.1, 0.1], [-0.4, 1.25, 0.4, 0.0, 0.0]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.3, Dab::ShellDark, &|_| h);
+    }
+    // ---- the siren
+    if there(k, 60, 0.6) {
+        k.hub(v(0.0, 9.35, 1.0), Vec3::Y, 1.55 * u, 1.5 * u, 10, Dab::Second, Dab::JointDark, h);
+        for i in 0..8 { let g = (i as f32 + 0.5) / 8.0 * TAU; k.plate(v(g.sin() * 1.50, 9.45, 1.0 - g.cos() * 1.50), d(0.62, 0.95, 0.12), Quat::from_rotation_y(-g), Dab::Black, h); }
+        k.lathe(v(0.0, 10.15, 1.0), no, &[(1.5 * u, 0.45 * u), (1.2 * u, 0.9 * u), (0.0, 1.05 * u)], 8, Dab::Trim, h);
+        for q in [0.0f32, 90.0] { wire(k, &(0..=8).map(|i| { let g = i as f32 / 8.0 * TAU * 0.5; v(0.0, 10.1, 1.0) + ry(q) * d(g.cos() * 1.3, g.sin() * 1.75, 0.0) }).collect::<Vec<_>>(), 0.10 * u, false, Dab::Joint, &|_| h); }
+    }
+}
+
+fn mutt_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
+    let t = q.t;
+    let plate = Ink::new(t.shell, Stuff::Metal).lit(0.2);
+    let rivet = |x: i32, y: i32, i: Ink| if x.rem_euclid(5) == 2 && y == 0 { i.lit(1.6) } else if x.rem_euclid(5) == 2 && y == 1 { i.lit(-1.6) } else { i };
+    let num = number(q.l.seed, 3);
+    match seat {
+        Seat::Head => {
+            plot(c, q, SKULL, 0.4, &|o| {
+                let i = plate.seam((o.y - 3.0).abs() + 0.3).seam(if o.face == 2 { o.x.abs() + 0.3 } else { 9.0 });
+                Some(rivet(o.gx, o.py - 7, i))
+            });
+            q.dabs(c, seat, Stuff::Metal, t.trim);
+        }
+        Seat::Torso => {
+            for (s, body) in [(HIDE, true), (RUMP, false)] {
+                plot(c, q, s, 0.55, &|o| {
+                    // the number it was given instead of a name, on a patch of white so that it can be read from a car
+                    if body && o.face % 2 == 1 {
+                        let (x, y) = o.flank(8.3);
+                        if (-6..7).contains(&x) && (-5..5).contains(&y) {
+                            if shell::written(&num, x + 5, y + 3) { return Some(Ink::new(Rgb::hex(0x1C1B1A), Stuff::Enamel)) }
+                            return Some(Ink::new(Rgb::hex(0xCFCBBE), Stuff::Enamel).seam((6.5 - (x as f32 + 0.5).abs()).min(5.0 - (y as f32 + 0.5).abs()) * 0.5 + 0.2));
+                        }
+                    }
+                    let i = plate.lit(if o.face == 0 { -1.0 } else { 0.0 }).seam((o.y - if body { 2.2 } else { 1.6 }).abs() + 0.3).seam((o.y - if body { 10.6 } else { 6.2 }).abs() + 0.3);
+                    let i = if body && o.face == 2 { i.seam(o.x.abs() + 0.2) } else { i };
+                    Some(rivet(o.gx, o.py - if body { 5 } else { 4 }, rivet(o.gx + 2, o.py - if body { 22 } else { 13 }, i)))
+                });
+            }
+            q.dabs(c, seat, Stuff::Metal, t.trim);
+        }
+        _ => q.dabs(c, seat, Stuff::Metal, t.trim),
+    }
+}
+
+/// Two slits in a plate, and along the muzzle a row of teeth behind a lip that lifts. There is very little to go by, and it
+/// is enough.
+fn mutt_face(m: &Mask, st: &FaceState) -> Canvas {
+    let mut c = Canvas::new(FACE, FACE);
+    let d = mood(m, st);
+    let t = m.tints();
+    let glow = t.glow;
+    let rage = d.slant.max(0.0);
+    visage::ground(&mut c, m, t.shell.scale(0.94), 0.05);
+    let edge = |c: &mut Canvas, x: i32, y: i32, k: f32| { let p = c.rgb(x, y); c.set(x, y, p.scale(k)) };
+    for x in 0..FACE { for y in [0, 1, 24, 25] { edge(&mut c, x, y, if y % 24 == 0 { 0.6 } else { 0.82 }) } }
+    for y in 0..25 { edge(&mut c, 25, y, 0.62); edge(&mut c, 26, y, 1.16) }
+    for (x, y) in [(2, 3), (49, 3), (2, 20), (49, 20)] { c.set(x, y, t.joint); c.set(x, y + 1, t.shell.scale(0.5)) }
+    for i in 0..2 {
+        let out = if i == 0 { -1.0f32 } else { 1.0 };
+        let home = 26.0 + out * 13.0;
+        let (cx, cy) = (home + d.gaze[0] * 3.6, 9.6 - d.gaze[1] * 2.0);
+        let lid = d.lid[i];
+        for y in 2..24 {
+            for x in (home - 10.0) as i32..(home + 10.0) as i32 {
+                let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+                let inn = -(fx - home) * out / 9.0; // -1 the outer end .. 1 the inner
+                if inn.abs() > 1.0 { continue }
+                // it is cut slanting, and what is over it slants more
+                let (hole0, hole1) = (2.6 + 0.8 * inn, 16.4 + 0.6 * inn - 3.0 * inn * inn);
+                if fy < hole0 || fy > hole1 { if fy > hole0 - 1.1 && fy < hole1 + 1.1 { c.set(x, y, t.shell.scale(0.45)) } continue }
+                let top = 4.6 + 0.8 * inn + 12.4 * (1.0 - lid.min(1.0)) + d.slant * inn * 6.4 + rage * 1.8 - d.brow - (lid - 1.0).max(0.0) * 8.0;
+                let low = hole1 - d.squint * 5.0 - if d.merry { 0.0 } else { d.smile.max(0.0) * 2.0 };
+                let (top, low) = if d.merry { (7.4 + 1.6 * inn * inn, 12.2 - 1.4 * inn * inn) } else { (top, low) };
+                if m.on && (fy < top || fy > low) { c.set(x, y, t.shell.scale(if fy < top && fy > top - 1.2 { 1.25 } else { 0.74 })); continue }
+                if !m.on { c.set(x, y, Rgb::hex(0x121214)); continue }
+                let e = (fx - cx).hypot((fy - cy) * 1.15);
+                let hot = glow.mix(Rgb::hex(0xFF2A18), rage * 0.6);
+                let small = 1.5 + 2.4 * d.pupil;
+                let col = if e < small { Rgb::hex(0xFFF0D8) } else if e < small + 1.6 { hot.mix(Rgb::hex(0xFFE0A0), 0.4) } else { hot.scale((1.02 - 0.075 * (e - small)).max(0.30)) };
+                lit(&mut c, x, y, col.scale(0.30 + 0.70 * d.power));
+            }
+        }
+    }
+    // ---- the muzzle, unrolled: their right side of it, its end from 20 to 32, and their left
+    let bare = (if d.teeth { 1.0 } else { 0.0f32 }).max(rage * 0.9).max((-d.smile - 0.55).max(0.0));
+    let open = d.open * 9.0;
+    let iron = Rgb::hex(0xD8D4C8);
+    for x in 0..FACE {
+        let fx = x as f32 + 0.5;
+        let back = ((fx - 26.0).abs() - 6.0).max(0.0) / 20.0; // 0 the end of it .. 1 the corner of the jaw
+        let y = 41.0 - d.smile * 6.5 * back * back + 1.2 * (1.0 - back);
+        let lift = bare * (6.4 - 2.4 * back) + open * 0.45;
+        let drop = bare * 3.2 + open * 0.75;
+        let (a, b) = ((y - lift).round() as i32, (y + drop).round() as i32);
+        for yy in a..=b.max(a) { c.set(x, yy, if m.on && (d.open > 0.2 || rage > 0.6) && yy > a + 3 && yy < b - 1 { glow.scale(0.34 * d.power) } else { Rgb::hex(0x100E0E) }) }
+        c.over(x, a - 1, Rgb::hex(0xB8BEC2), 0.55);
+        c.over(x, b + 1, Rgb::hex(0x1C1E20), 0.65);
+        if lift + drop > 2.6 {
+            // (a long one near the front on either side)
+            let p = (x as i32 - 26).abs();
+            let fang = (6..9).contains(&p);
+            let n = if fang { [1, 0, 1][(p - 6) as usize] } else { [0, 1, 0, 2][(p % 4) as usize] };
+            let long = (if fang { 6.0 } else { 3.4 }) * ((lift + drop) / 9.0).min(1.0);
+            for j in 0..(long as i32 - n).max(0) { c.set(x, a + j, iron.scale(1.0 - 0.10 * j as f32)) }
+            for j in 0..(long as i32 - 1 - (2 - n).abs()).max(0) { c.set(x, b - j, iron.scale(0.86 - 0.08 * j as f32)) }
+        } else if p_mod(x, 6) == 3 {
+            c.set(x, a - 3, t.joint);
+        }
+    }
+    for x in [22, 23, 28, 29] { for y in 29..32 { c.set(x, y, Rgb::hex(0x0C0C0E)) } }
+    // it has nothing to weep with but grease
+    if d.tears > 0.05 {
+        for i in 0..2 {
+            let x = if i == 0 { 8 } else { 43 };
+            for y in 17..(18.0 + 7.0 * d.tears) as i32 { c.over(x, y, Rgb::hex(0x141210), 0.92); c.over(x + 1, y, Rgb::hex(0x141210), 0.75) }
+            let q = 17 + ((st.clock * 0.5 + i as f32 * 0.4).fract() * 7.0) as i32;
+            for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] { c.set(x + dx, q + dy, Rgb::hex(0x9AA8B0)) }
+        }
+    }
+    visage::wear(&mut c, m, st, false);
+    c
+}
+fn p_mod(a: i32, b: i32) -> i32 {
+    a.rem_euclid(b)
 }
