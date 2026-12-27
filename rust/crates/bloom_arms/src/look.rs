@@ -121,7 +121,7 @@ mats! {
     LAVA "a crack with fire in it" [0x8B2D22, 0xAB2C1C, 0xC93016, 0xD94B16, 0xDD6F1B, 0xCF9840], grain(1.6), glow(0.75);
     TANK "light in a jar" [0x1E8284, 0x2A9A9F, 0x2DB4BC, 0x4BCCD0, 0x79E2E4, 0xADF2F2], fall(0.5), grain(0.7), glow(0.8), sheen(0.7);
     STARGLASS "star glass" [0x204A45, 0x286159, 0x33796D, 0x43917F, 0x5BA893, 0x7CBEAB], fall(0.9), clump(2.4), glow(0.10), sheen(0.7);
-    AMBER_EYE "an amber eye" [0xA2692D, 0xBB802A, 0xD4982B, 0xE4B445, 0xF2D075, 0xFBE9AD], grain(0.8), weave(Weave::Check), glow(0.55), sheen(0.7);
+    AMBER_EYE "an amber eye" [0xA2692D, 0xBB802A, 0xD4982B, 0xE4B445, 0xF2D075, 0xFBE9AD], grain(0.8), fall(0.5), weave(Weave::Glass), glow(0.55), sheen(0.7);
     BONE "bone" [0x928466, 0xA39673, 0xB4A883, 0xC4B997, 0xD3CCAF, 0xE4DEC9], grain(1.1), clump(2.0), sheen(0.15);
     VIOLET "violet cell" [0x594C84, 0x685B97, 0x7A6AAA, 0x8B7CB6, 0x9B90BF, 0xABA4C3], grain(1.4), glow(0.35);
     RED_EYE "red lamp" [0x71211D, 0x911E1A, 0xAF1D1C, 0xC92520, 0xDA4234, 0xD27062], glow(0.7), grain(0.6);

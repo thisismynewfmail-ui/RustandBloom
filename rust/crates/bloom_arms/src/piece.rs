@@ -238,6 +238,13 @@ impl Piece {
             skins[0] = (coat.book[d.weighted(&w)].skin)(&look, &mut d);
         }
         skins.iter().for_each(|s| crate::skin::lay(b, s, &mut d));
+        // blades have a book of their own, unless what lies over the rest lies over them as well
+        if !told && skins.iter().all(|s| s.is_none() || s.on & crate::skin::BLADE == 0) {
+            let mut d = self.dice("steel");
+            if let Some(p) = crate::coats::steel::page(self.maker, self.grade, &mut d) {
+                (p.skins)(&look, &mut d).iter().for_each(|s| crate::skin::lay(b, s, &mut d));
+            }
+        }
         let mut d = self.dice("mark");
         if let Some(m) = look.mark {
             crate::mark::stamp(b, &m, &mut d);

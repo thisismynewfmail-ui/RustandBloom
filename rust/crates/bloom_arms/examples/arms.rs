@@ -247,6 +247,22 @@ fn main() {
             }).collect();
             save(&wall(&v, 4), s(2));
         }
+        // every page of the book of blades, on the blades of one maker
+        "steel" => {
+            let m = maker(s(1)).expect("no such maker");
+            let c = class(s(3)).unwrap_or(Class::Sword);
+            let v: Vec<(Picture, String)> = coats::steel::BOOK.iter().enumerate().map(|(i, page)| {
+                let p = Piece::forge(m, c, 2, &mut Dice::new(n(4, 3) + (i / 4) as u64));
+                let mut b: Bench = p.build();
+                let look = b.look;
+                let mut d = Dice::new(i as u64 + 5);
+                (page.skins)(&look, &mut d).iter().for_each(|k| bloom_arms::skin::lay(&mut b, k, &mut d));
+                let mut q = bloom_arms::Model::of(b);
+                q.stand();
+                (q.picture(400, 200, &View { roll: 62.0, ..View::default() }, |_| Affine3A::IDENTITY), format!("{} {}-{}", page.name, page.grades[0], page.grades[1]))
+            }).collect();
+            save(&wall(&v, 4), s(2));
+        }
         "marks" => {
             let m = maker(s(1)).expect("no such maker");
             let look = piece(&format!("{m:?}//2/3"), &[]).build().look;

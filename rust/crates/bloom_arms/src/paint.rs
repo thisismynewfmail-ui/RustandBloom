@@ -244,6 +244,9 @@ pub struct Tile {
     pub way: Facing,
     /// which step of the ramp each square is, as long as it is the material's own; `DRAWN` for what somebody has put there
     pub step: Vec<i8>,
+    /// and which of those somebody has drawn all the same, in the material's own colours, as blades are: a skin goes over them as
+    /// over the rest, and keeps their light and dark; a mark looks for another place
+    pub hand: Vec<bool>,
 }
 
 /// What a square is when there is nothing there but the dark inside.
@@ -255,7 +258,7 @@ pub const DRAWN: i8 = -1;
 impl Tile {
     pub fn blank(w: i32, h: i32, mat: Mat) -> Tile {
         let n = (w.max(1) * h.max(1)) as usize;
-        Tile { w: w.max(1), h: h.max(1), px: vec![HOLE; n], mat, way: Facing::Side, step: vec![DRAWN; n] }
+        Tile { w: w.max(1), h: h.max(1), px: vec![HOLE; n], mat, way: Facing::Side, step: vec![DRAWN; n], hand: vec![false; n] }
     }
     pub fn get(&self, u: i32, v: i32) -> Rgba {
         self.px[(v.clamp(0, self.h - 1) * self.w + u.clamp(0, self.w - 1)) as usize]
@@ -267,6 +270,10 @@ impl Tile {
     pub fn step(&self, u: i32, v: i32) -> Option<i32> {
         self.place(u, v).map(|i| self.step[i]).filter(|s| *s != DRAWN).map(|s| s as i32)
     }
+    /// Is nothing there yet but the material as it comes?
+    pub fn bare(&self, u: i32, v: i32) -> bool {
+        self.place(u, v).is_some_and(|i| self.step[i] != DRAWN && !self.hand[i])
+    }
     /// Draw a square, on purpose.
     pub fn put(&mut self, u: i32, v: i32, c: Rgba) {
         if let Some(i) = self.place(u, v) {
@@ -277,6 +284,13 @@ impl Tile {
     pub fn own(&mut self, u: i32, v: i32, k: i32) {
         if let Some(i) = self.place(u, v) {
             (self.px[i], self.step[i]) = (self.mat.at(k), k.clamp(0, 5) as i8);
+        }
+    }
+    /// The same, but it is a drawing for all that.
+    pub fn drawn(&mut self, u: i32, v: i32, k: i32) {
+        self.own(u, v, k);
+        if let Some(i) = self.place(u, v) {
+            self.hand[i] = true;
         }
     }
     /// So many steps lighter (or darker) than it is; nothing at all, if it is not the material's own.
@@ -322,6 +336,7 @@ impl Tile {
                 match c {
                     '+' => self.lift(a, b, 1),
                     '-' => self.lift(a, b, -1),
+                    '0'..='5' => self.drawn(a, b, c as i32 - '0' as i32),
                     _ => if let Some(q) = look.ink(c, &self.mat) {
                         self.put(a, b, q);
                     }
@@ -394,8 +409,8 @@ pub struct Clean {
 /// Only what the material has painted by itself counts: a vent or a letter is meant to stand out.
 pub fn measure<'a>(tiles: impl Iterator<Item = &'a Tile>) -> Clean {
     let mut all: [Vec<f32>; 5] = Default::default();
-    for t in tiles.filter(|t| t.w >= 4 && t.h >= 3 && t.step.iter().filter(|s| **s != DRAWN).count() >= 12) {
-        let c = |u: i32, v: i32| t.step(u, v).map(|_| { let p = t.get(u, v); (p[0] as u32) << 16 | (p[1] as u32) << 8 | p[2] as u32 });
+    for t in tiles.filter(|t| t.w >= 4 && t.h >= 3 && (0..t.w * t.h).filter(|i| t.bare(i % t.w, i / t.w)).count() >= 12) {
+        let c = |u: i32, v: i32| t.bare(u, v).then(|| { let p = t.get(u, v); (p[0] as u32) << 16 | (p[1] as u32) << 8 | p[2] as u32 });
         let mut hues: Vec<u32> = vec![];
         let (mut same, mut n, mut steps, mut strewn, mut own) = (0, 0, vec![], 0, 0);
         let (mut lo, mut hi) = (1.0f32, 0.0f32);

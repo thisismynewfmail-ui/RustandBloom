@@ -37,6 +37,13 @@ pub struct Spot {
     pub role: Role,
     /// how light it is there, 0 .. 5
     pub step: i32,
+    /// For blades, which are made of many faces and are one thing all the same: how many squares there are below it and above
+    /// it, and how far along the blade it is, 0 at the hilt .. 1 at the point. (Elsewhere: on its face, and on the weapon)
+    pub edge: i32,
+    pub back: i32,
+    pub far: f32,
+    /// is this where it is ground thin?
+    pub thin: bool,
     pub seed: u64,
 }
 impl Spot {
@@ -366,11 +373,13 @@ pub(crate) struct Lie {
     pub down: Vec3,
     pub n: Vec3,
     pub slot: Slot,
+    /// it is cut out of sheet, and seen from both sides
+    pub thin: bool,
 }
-/// One for every painting; those that no face wears have none.
+/// One for every painting; those that no face wears have none, and what is cut out of sheet only if it is a blade.
 pub(crate) fn lies(b: &Bench) -> Vec<Option<Lie>> {
     let mut out: Vec<Option<Lie>> = b.tiles.iter().map(|_| None).collect();
-    for f in b.faces.iter().filter(|f| !f.two) {
+    for f in b.faces.iter().filter(|f| !f.two || b.tiles[f.tile as usize].mat.role == Role::Blade) {
         let to = &mut out[f.tile as usize];
         if to.is_some() {
             continue;
@@ -385,7 +394,7 @@ pub(crate) fn lies(b: &Bench) -> Vec<Option<Lie>> {
         }
         let along = (p * v.y - q * u.y) / det;
         let down = (q * u.x - p * v.x) / det;
-        *to = Some(Lie { at: f.p[0] - along * a.x - down * a.y, along, down, n: f.n, slot: f.slot });
+        *to = Some(Lie { at: f.p[0] - along * a.x - down * a.y, along, down, n: f.n, slot: f.slot, thin: f.two });
     }
     out
 }
@@ -399,6 +408,21 @@ pub fn lay(b: &mut Bench, k: &Skin, d: &mut Dice) {
     let (lo, hi) = b.faces.iter().flat_map(|f| f.p).fold((Vec3::MAX, Vec3::MIN), |b, p| (b.0.min(p), b.1.max(p)));
     let size = (hi - lo).max(Vec3::splat(1.0));
     let lies = lies(b);
+    // whole squares, counted from an edge that the next face has as well
+    let along = |l: &Lie| (hi.z - l.at.z).round() as i32;
+    // how low and how high the blade reaches, for every square of its length
+    let mut blade: std::collections::BTreeMap<i32, (i32, i32)> = Default::default();
+    if k.on & BLADE != 0 {
+        for (t, l) in b.tiles.iter().zip(&lies) {
+            let Some(l) = l.as_ref().filter(|l| t.mat.role == Role::Blade && slot(l.slot) & k.slots != 0 && t.way == Facing::Side && l.n.x.abs() > 0.7) else { continue };
+            for i in (0..t.w * t.h).filter(|i| t.px[*i as usize] != HOLE) {
+                let (s, up) = (along(l) + i % t.w, l.at.y.round() as i32 - 1 - i / t.w);
+                let q = blade.entry(s).or_insert((up, up));
+                *q = (q.0.min(up), q.1.max(up));
+            }
+        }
+    }
+    let ends = (blade.keys().next().copied().unwrap_or(0), blade.keys().last().copied().unwrap_or(1));
     for (t, l) in b.tiles.iter_mut().zip(&lies) {
         let Some(l) = l else { continue };
         if t.mat.role.bit() & k.on == 0 || slot(l.slot) & k.slots == 0 || t.mat.glow > 0.0 {
@@ -406,11 +430,11 @@ pub fn lay(b: &mut Bench, k: &Skin, d: &mut Dice) {
         }
         let foot = l.at + l.down * t.h as f32;
         let (first, second) = (k.mats[0], k.mats[1]);
+        let steel = t.mat.role == Role::Blade;
         for v in 0..t.h {
             for u in 0..t.w {
                 let Some(step) = t.step(u, v) else { continue };
                 let p = l.at + l.along * (u as f32 + 0.5) + l.down * (v as f32 + 0.5);
-                // whole squares, counted from an edge that the next face has as well
                 let up = match t.way {
                     Facing::Side | Facing::End => l.at.y.round() as i32 - 1 - v,
                     Facing::Upper => foot.y.round() as i32 + t.h - 1 - v,
@@ -418,8 +442,12 @@ pub fn lay(b: &mut Bench, k: &Skin, d: &mut Dice) {
                     Facing::Top => l.at.y.round() as i32 + v.min(t.h - 1 - v),
                     Facing::Under => l.at.y.round() as i32 - 1 - v.min(t.h - 1 - v),
                 };
+                let s = along(l) + u;
+                let (low, high) = blade.get(&s).filter(|_| steel).copied().unwrap_or((up - (t.h - 1 - v), up + v));
                 let q = Spot {
-                    s: (hi.z - l.at.z).round() as i32 + u, t: up, along: (hi.z - p.z) / size.z, up: (p.y - lo.y) / size.y,
+                    edge: (up - low).max(0), back: (high - up).max(0), thin: l.thin,
+                    far: if steel { (s - ends.0) as f32 / (ends.1 - ends.0).max(1) as f32 } else { (hi.z - p.z) / size.z },
+                    s, t: up, along: (hi.z - p.z) / size.z, up: (p.y - lo.y) / size.y,
                     u, v, w: t.w, h: t.h, way: t.way, side: if l.n.x > 0.3 { 1 } else if l.n.x < -0.3 { -1 } else { 0 }, slot: l.slot, role: t.mat.role, step, seed,
                 };
                 let Ink(which, by) = (k.draw)(k, &q);

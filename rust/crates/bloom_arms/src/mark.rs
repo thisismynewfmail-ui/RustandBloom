@@ -91,7 +91,7 @@ fn room(b: &Bench, i: usize, l: &Lie, w: i32, h: i32) -> Option<(i32, i32)> {
     if t.w < w + 2 || t.h < h + 2 {
         return None;
     }
-    let free = |u: i32, v: i32| t.step(u, v).is_some() && !hidden(b, l.at + l.along * (u as f32 + 0.5) + l.down * (v as f32 + 0.5), l.n);
+    let free = |u: i32, v: i32| t.bare(u, v) && !hidden(b, l.at + l.along * (u as f32 + 0.5) + l.down * (v as f32 + 0.5), l.n);
     let open: Vec<bool> = (0..t.w * t.h).map(|i| free(i % t.w, i / t.w)).collect();
     let mut best: Option<(i32, (i32, i32))> = None;
     for v in 1..=t.h - h - 1 {
@@ -117,7 +117,7 @@ pub fn stamp(b: &mut Bench, s: &Stamp, d: &mut Dice) -> bool {
     for side in [1.0f32, -1.0] {
         let order = [Slot::Frame, Slot::Stock, Slot::Mag, Slot::Barrel, Slot::Under, Slot::Grip, Slot::Muzzle, Slot::Sight, Slot::Charm];
         let spot = order.iter().filter(|q| slot(**q) & s.on != 0).find_map(|q| {
-            let mut v: Vec<(usize, &Lie)> = lies.iter().enumerate().filter_map(|(i, l)| Some((i, l.as_ref()?))).filter(|(i, l)| l.slot == *q && l.n.x * side > 0.9 && b.tiles[*i].way == Facing::Side && b.tiles[*i].mat.glow == 0.0).collect();
+            let mut v: Vec<(usize, &Lie)> = lies.iter().enumerate().filter_map(|(i, l)| Some((i, l.as_ref()?))).filter(|(i, l)| l.slot == *q && !l.thin && l.n.x * side > 0.9 && b.tiles[*i].way == Facing::Side && b.tiles[*i].mat.glow == 0.0).collect();
             v.sort_by_key(|(i, _)| -(b.tiles[*i].w * b.tiles[*i].h));
             v.into_iter().find_map(|(i, l)| room(b, i, l, w, h).map(|at| (i, at)))
         });
@@ -159,7 +159,7 @@ pub fn chip(b: &mut Bench, much: f32, through: bool, d: &mut Dice) {
     let bare = b.look.bare;
     let lies = lies(b);
     for (n, (t, l)) in b.tiles.iter_mut().zip(&lies).enumerate() {
-        if l.is_none() || t.mat.glow > 0.0 || matches!(t.way, Facing::Under | Facing::Lower) || t.w * t.h < 6 {
+        if l.as_ref().is_none_or(|l| l.thin) || t.mat.glow > 0.0 || matches!(t.way, Facing::Under | Facing::Lower) || t.w * t.h < 6 {
             continue;
         }
         let seed = seed ^ (n as u64) << 32;
@@ -170,6 +170,9 @@ pub fn chip(b: &mut Bench, much: f32, through: bool, d: &mut Dice) {
             _ if !through && painted(&t.mat) => (false, [bare.at(4), bare.at(2)]),
             _ => (false, [t.mat.at(5), t.mat.at(4)]),
         };
+        // (somebody's drawing is left alone, except on blades, which are nothing else)
+        let blade = t.mat.role == Role::Blade;
+        let open = |t: &crate::paint::Tile, u: i32, v: i32| t.bare(u, v) || blade && t.step(u, v).is_some();
         let run = |a: i32, k: i32| at(a.div_euclid(2) + k * 77, k, seed);
         let share = much * if soft { 0.30 } else { 0.55 };
         let (w, h) = (t.w, t.h);
@@ -177,7 +180,7 @@ pub fn chip(b: &mut Bench, much: f32, through: bool, d: &mut Dice) {
             let end = u < 2 || u >= w - 2;
             for (v, k) in [(0, 1), (h - 1, 2)] {
                 let p = share * match (end, v == 0) { (true, true) => 1.7, (false, true) => 0.9, (true, false) => 0.8, _ => 0.25 };
-                if run(u, k) < p && t.step(u, v).is_some() {
+                if run(u, k) < p && open(t, u, v) {
                     t.px[(v * w + u) as usize] = shows[(run(u, k) > p * 0.6) as usize];
                 }
             }
@@ -185,7 +188,7 @@ pub fn chip(b: &mut Bench, much: f32, through: bool, d: &mut Dice) {
         if h > 2 {
             for v in 0..h {
                 for (u, k) in [(0, 3), (w - 1, 4)] {
-                    if run(v, k) < share * 0.7 && t.step(u, v).is_some() {
+                    if run(v, k) < share * 0.7 && open(t, u, v) {
                         t.px[(v * w + u) as usize] = shows[1];
                     }
                 }

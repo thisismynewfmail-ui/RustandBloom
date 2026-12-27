@@ -44,6 +44,8 @@ pub mod visitor;
 pub mod husbandry;
 pub mod elder;
 pub mod nobody;
+/// blades, whoever makes them
+pub mod steel;
 
 /// A page of a pattern book.
 pub struct Page {
@@ -106,6 +108,7 @@ pub fn by_name(maker: &str) -> &'static [(&'static str, Mat)] {
         "husbandry" => husbandry::mats::MATS,
         "elder" => elder::mats::MATS,
         "nobody" => nobody::mats::MATS,
+        "steel" => steel::mats::MATS,
         _ => crate::look::MATS,
     }
 }
@@ -114,5 +117,6 @@ pub fn mats() -> impl Iterator<Item = &'static (&'static str, Mat)> {
     [
         crate::look::MATS,
         hob::mats::MATS, verrier::mats::MATS, union::mats::MATS, quietline::mats::MATS, raijin::mats::MATS, eisenbart::mats::MATS, shirakawa::mats::MATS, cinderlock::mats::MATS, wrackham::mats::MATS, sethar::mats::MATS, gutter::mats::MATS, tarnish::mats::MATS, visitor::mats::MATS, husbandry::mats::MATS, elder::mats::MATS, nobody::mats::MATS,
+        steel::mats::MATS,
     ].into_iter().flatten()
 }
