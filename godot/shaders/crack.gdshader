@@ -34,7 +34,9 @@ void fragment() {
 	}
 	float line = f2 - f1;
 	float reach = length(uv - 0.5) * 1.35 + hash(t) * 0.12;
-	if (line > 0.17 || reach > done * 1.15) discard;
-	ALBEDO = vec3(0.03, 0.02, 0.05);
-	ALPHA = 0.78;
+	if (line > 0.26 || reach > done * 1.15) discard;
+	// dark in the middle, with a pale lip where it has splintered: it can be seen on coal and on chalk
+	bool lip = line > 0.17;
+	ALBEDO = lip ? vec3(0.78, 0.74, 0.70) : vec3(0.03, 0.02, 0.05);
+	ALPHA = lip ? 0.30 : 0.80;
 }

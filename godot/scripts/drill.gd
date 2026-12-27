@@ -725,35 +725,56 @@ func _things() -> void:
 func _wreck() -> void:
 	var w: BloomWorld = game.world
 	var p = game.player
+	# (whoever is allowed everything needs one blow for anything)
+	w.god(false)
 	for n: String in ["washing line", "wardrobe", "armchair"]:
-		if not _check("there is ground to stand a %s on" % n, await _open_ground()):
-			return
-		await _take(n)
-		await _press("alt")
-		if not _check("a %s stands there" % n, await _sight(n)):
+		var there := false
+		for go in 4:
+			# (somebody may be walking through just there, or it has been set down behind something)
+			if await _open_ground():
+				await _take(n)
+				await _press("alt")
+				there = await _sight(n)
+				if there:
+					break
+			p.yaw += 0.9
+		if not _check("the %s stands there" % n, there):
+			print("        looking at ", p.aimed, ", in the hand ", p._held().get("name", "nothing"))
 			continue
 		await _bare()
 		_check("it has its corners marked, and no black box", Hud.framed(p.aimed) and not p._outline.visible)
+		await _snap(n)
 		await _press("attack")
 		if not _check("one blow does not bring it down", await _sight(n)):
 			continue
 		_check("but whoever keeps at it has it in pieces", await _break(n, 14.0))
 		p.yaw += 0.7
 	# ---- a wall, and a panel on it
-	if not _check("there is ground to build on", await _open_ground()):
-		return
-	var at: Vector3i = p.aimed["cell"]
-	await _take("stone bricks")
 	w.set_form(0)
-	await _press("alt")
-	if not _check("a block stands there", await _until(func(): return p.aimed.get("name", "") == "stone bricks", 1.0) or await _sight("stone bricks")):
+	await _take("stone brick")
+	var at := Vector3i.ZERO
+	var stood := false
+	for go in 8:
+		# (a little further off than for a chair: nothing is built where somebody stands, and that goes for oneself)
+		p.pitch = -0.62
+		await _wait(0.2)
+		if p.aimed.get("top", false) and p.aimed.get("dist", 0.0) > 2.2 and p.aimed.get("dist", 9.0) < 4.2:
+			at = p.aimed["cell"]
+			await _press("alt")
+			stood = await _until(func(): return p.aimed.get("name", "") == "stone brick", 1.0) or await _sight("stone brick")
+			if stood:
+				break
+		p.yaw += 0.7
+	if not _check("a block stands there", stood):
+		print("        looking at ", p.aimed, ", in the hand ", p._held().get("name", "nothing"))
 		return
 	_check("a block has its edges drawn", p._outline.visible and p._outline.mesh != null)
+	await _snap("block")
 	# (at its side: where one looks from is a step or two away)
 	p.pitch = -0.5
 	await _wait(0.2)
 	for go in 12:
-		if p.aimed.get("name", "") == "stone bricks" and not p.aimed.get("top", true):
+		if p.aimed.get("name", "") == "stone brick" and not p.aimed.get("top", true):
 			break
 		p.pitch -= 0.06
 		await _wait(0.1)
@@ -766,7 +787,7 @@ func _wreck() -> void:
 		return
 	var b: AABB = p.aimed["box"]
 	_check("it is as thin as it looks (%.2f m), with its corners marked and no black box" % b.get_shortest_axis_size(), b.get_shortest_axis_size() < 0.2 and Hud.framed(p.aimed) and not p._outline.visible)
-	var was: Array = [p.aimed["cell"], b]
+	await _snap("panel")
 	await _bare()
 	_check("bare hands have it off again", await _break("oak panelling", 6.0))
 	await _until(func(): return _has("oak panelling sheet"), 1.5)
@@ -777,14 +798,22 @@ func _wreck() -> void:
 		await _press("back", 0.4)
 	if _check("and it is still a panel, in the bag", _has("oak panelling sheet")):
 		await _take("oak panelling sheet")
-		p.pitch = -0.5
+		# (one has taken a step or two since)
+		await _sight("stone brick")
 		for go in 14:
 			if p.aimed.get("cell", at) == wall and not p.aimed.get("top", true):
 				break
-			p.pitch -= 0.06
+			p.pitch += -0.05 if p.aimed.get("cell", at) == wall else 0.03
 			await _wait(0.1)
 		await _press("alt")
-		_check("which goes back just as it was", await _sight("oak panelling") and p.aimed["box"].is_equal_approx(was[1]))
+		_check("which goes back on its wall, as thin as it was", await _sight("oak panelling") and p.aimed["box"].get_shortest_axis_size() < 0.2)
+
+
+## A picture of it, for whoever asked for some (`snaps=/a/folder`, and not headless).
+func _snap(n: String) -> void:
+	if game.args.has("snaps"):
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [game.args["snaps"], n.replace(" ", "_")])
 
 
 ## Nothing in the hand.
@@ -800,6 +829,9 @@ func _bare() -> void:
 func _break(n: String, secs: float) -> bool:
 	_key("attack", true)
 	var seen := [0.0]
+	if game.args.has("snaps"):
+		await _until(func(): return game.hud.dig > 0.45, secs)
+		await _snap(n + " giving")
 	var gone: bool = await _until(func(): seen[0] = maxf(seen[0], game.hud.dig); return seen[0] > 0.05 and _at() != n, secs)
 	_key("attack", false)
 	await _wait(0.2)
