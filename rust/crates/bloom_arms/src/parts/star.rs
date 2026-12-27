@@ -49,6 +49,14 @@ fn trigger(b: &mut Bench, y: f32, z: f32) {
 /// A line of single squares through some places (how far along, how high), each touching the next by its corner:
 /// guards, feelers, cables. All of it lies in one sheet at `x`.
 fn wire(b: &mut Bench, x: f32, p: &[[f32; 2]], mat: Mat) {
+    thread(b, x, p, mat, |i, _| ['2', '1', '3', '2', '1', '1', '3'][i % 7]);
+}
+/// The same, but dark where it begins and lighter and lighter toward its end: no square of it is unlike both its neighbours.
+fn strand(b: &mut Bench, x: f32, p: &[[f32; 2]], mat: Mat) {
+    thread(b, x, p, mat, |i, n| ['1', '2', '3', '4'][i * 4 / n]);
+}
+/// What both are made with; `step` says what the so-manieth square of so many is.
+fn thread(b: &mut Bench, x: f32, p: &[[f32; 2]], mat: Mat, step: impl Fn(usize, usize) -> char) {
     let (z, y) = p.iter().fold((f32::MIN, f32::MIN), |m, q| (m.0.max(q[0]), m.1.max(q[1])));
     let (z, y) = (z + 0.5, y + 0.5);
     let mut line: Vec<(usize, usize)> = vec![];
@@ -69,7 +77,7 @@ fn wire(b: &mut Bench, x: f32, p: &[[f32; 2]], mat: Mat) {
     }
     let (w, h) = line.iter().fold((0, 0), |m, c| (m.0.max(c.0 + 1), m.1.max(c.1 + 1)));
     let mut rows = vec![vec!['.'; w]; h];
-    for (i, c) in line.iter().enumerate() { rows[c.1][c.0] = ['2', '1', '3', '2', '1', '1', '3'][i % 7]; }
+    for (i, c) in line.iter().enumerate() { rows[c.1][c.0] = step(i, line.len()); }
     let rows: Vec<String> = rows.into_iter().map(|r| r.into_iter().collect()).collect();
     let rows: Vec<&str> = rows.iter().map(|r| r.as_str()).collect();
     b.plate(x, y, z, &rows, mat);
@@ -205,16 +213,25 @@ fn blade(b: &mut Bench, x: f32, z: f32, n: usize, back: impl Fn(f32) -> f32, edg
 /// The guard before the trigger: along the toe of the grip, and then up to the frame, steeper and steeper.
 fn guard(b: &mut Bench, toe: [f32; 2], up: [f32; 2], mat: Mat) {
     let at = |t: f32| [toe[0] + (up[0] - toe[0]) * t, toe[1] + (up[1] - toe[1]) * t.powf(1.7)];
-    wire(b, 0.0, &[at(0.0), at(0.25), at(0.5), at(0.75), at(1.0)], mat);
+    strand(b, 0.0, &[at(0.0), at(0.25), at(0.5), at(0.75), at(1.0)], mat);
+}
+
+/// Whatever shines in one of theirs has been poured, and has one glint on it; one kind of light comes cut in squares, and a jar of
+/// that as large as a head is a chessboard. (Every frame says so, and the frame is made first.)
+fn poured(b: &mut Bench, k: &Spec) -> Look {
+    if k.grade != 5 && b.look.glow.weave == Weave::Check { b.look.glow = b.look.glow.weave(Weave::Glass); }
+    b.look
 }
 
 /// The skin of the one in the picture is its own; no finish has it, for on a large thing it would be all patches.
 fn moonlit(b: &mut Bench, k: &Spec) -> Look {
+    poured(b, k);
     if k.grade == 5 { b.look = Look { metal: MOON_SKIN, trim: STEM, wood: MOON_PALE, wrap: MOON_BUTT, accent: MOON_GLINT, ..b.look }.sorted(); }
     b.look
 }
 /// And so with the rifle: wine-red from one end to the other, wrist and stock and all.
 fn as_poured(b: &mut Bench, k: &Spec) -> Look {
+    poured(b, k);
     if k.grade == 5 { b.look = Look { metal: GLASS_WINE, trim: GLASS_CLAMP, wood: GLASS_WINE, wrap: GLASS_WINE, ..b.look }.sorted(); }
     b.look
 }
@@ -264,13 +281,13 @@ fn windows(t: &mut Tile, k: &Spec, l: &Look) {
         return;
     }
     // four ways of it; which, is the same on both sides
-    let rows: [&str; 3] = [["DDe", "Dhe", "hhk"], ["EhE", "hdh", "EhE"], ["ede", "dDd", "ede"], ["CDE", "hhh", "ede"]][(k.whim[3] * 3.99) as usize];
+    let rows: [&str; 3] = [["DDe", "Dhe", "hhk"], ["hEh", "EFE", "hEh"], ["ddd", "dEd", "ddd"], ["DEE", "hhh", "DEE"]][(k.whim[3] * 3.99) as usize];
     t.print(l, 1, 1, &rows);
 }
 
 /// Red shell round a big square set on its corner, whose face is a ring round a panel of windows.
 pub fn hum_shell(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let l = b.look;
+    let l = poured(b, k);
     b.cube([0.0, 1.63, 0.44], [3.12, 1.85, 6.5], l.metal).seen(k, F::Sides, &["2233343", "2221132"]).seen(k, F::Front, &["545", "334"]).seen(k, F::Top, &["3333335", "3333343", "3333335"]);
     let belt = k.grade == 5 || k.whim[0] > 0.35;
     b.cube([0.0, -0.86, -0.01], [3.37, 3.14, 5.6], l.metal).print(F::Sides, 0, 1, &[if belt { "hihihi" } else { "" }]).seen(k, F::Sides, &["111111", "hi0i0i", "001101"]).seen(k, F::Front, &["233", "jjj", "233"]).seen(k, F::Top, &["111121", "111121", "111021"]);
@@ -358,7 +375,7 @@ pub fn stepped_fin(b: &mut Bench, s: &mut Seat, _: &Spec) {
 
 /// Smooth as an egg, with a gold band round the middle, a crest, and an opening behind where it is light inside.
 pub fn egg_shell(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let l = b.look;
+    let l = poured(b, k);
     b.cube([0.0, 0.1, 5.2], [2.36, 2.36, 2.2], l.metal);
     round(b, [0.0, 0.1], 2.4, 4.5, -1.6, l.metal);
     b.cube([0.0, 0.0, -2.2], [2.9, 2.9, 2.2], l.metal);
@@ -375,7 +392,7 @@ pub fn egg_shell(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A ring with corners, and inside it, touching nothing much, a lump of light.
 pub fn hollow_ring(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let l = b.look;
+    let l = poured(b, k);
     let (y, z) = (1.3, 2.7);
     b.turned([0.0, y, z], [45.0, 0.0, 0.0], |b| {
         for q in [2.55, -2.55] {
@@ -398,7 +415,7 @@ pub fn hollow_ring(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// Flat and high, running out into a point behind, with gold ribs; and on the one side a lump that is not on the other.
 pub fn leaf_shell(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let l = b.look;
+    let l = poured(b, k);
     let tip = 4.2 + k.whim[1] * 1.6;
     b.cube([0.0, -0.95, 0.6], [2.3, 3.0, 7.0], l.metal);
     b.taper([7.6, tip, 1.2, 0.9], [-2.7, 0.7, 1.86, 1.7], l.metal);
@@ -414,7 +431,7 @@ pub fn leaf_shell(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// Two halves of a shell, not quite shut, and light in the gap.
 pub fn open_clam(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let l = b.look;
+    let l = poured(b, k);
     let gape = 5.0 + k.whim[0] * 6.0;
     b.on(Bone::Coil, |b| { b.cube([0.0, 0.1, 1.0], [2.5, 1.5, 7.4], l.glow); });
     b.turned([0.0, 0.2, -2.4], [-gape, 0.0, 0.0], |b| {
@@ -580,7 +597,7 @@ pub fn whiskers(b: &mut Bench, s: &mut Seat, k: &Spec) {
     // a spear is long enough as it is
     let far = if k.class == Class::Spear { 0.7 } else { 1.0 };
     for (x, a, h) in [(-0.7, 7.0 * far, 3.0 + k.whim[0] * 3.0), (0.0, (9.0 + k.whim[1] * 3.0) * far, 0.6), (0.7, 6.4 * far, -2.6 - k.whim[2] * 2.0)] {
-        wire(b, x, &[[z + 0.4, y + h * 0.1], [z + a * 0.5, y + h], [z + a, y + h * 0.7 - 1.6]], l.trim);
+        strand(b, x, &[[z + 0.4, y + h * 0.1], [z + a * 0.5, y + h], [z + a, y + h * 0.7 - 1.6]], l.trim);
     }
 }
 
@@ -823,7 +840,7 @@ pub fn long_rail(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// Backbones on a string: square blocks on their corners, larger toward the middle, along one thin beam.
 pub fn backbone(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let l = b.look;
+    let l = poured(b, k);
     b.cube([0.0, 0.1, -1.5], [1.7, 1.7, 15.4], l.dark);
     let n = 6;
     for i in 0..n {
@@ -844,11 +861,11 @@ pub fn backbone(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// An upper beam, a lower beam, and between them nothing but a crystal that ought to fall out and does not.
 pub fn hollow_body(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let l = b.look;
+    let l = poured(b, k);
     let top = 2.9 + k.whim[1] * 0.8;
     b.cube([0.0, top, -1.6], [2.6, 1.5, 15.0], l.metal);
     b.cube([0.0, -1.9, -1.2], [2.9, 1.7, 14.2], l.metal);
-    b.cube([0.0, (top - 2.0) * 0.5, 4.8], [3.2, top + 3.9, 2.4], l.metal);
+    b.cube([0.0, (top - 2.0) * 0.5, 4.8], [3.2, top + 3.9, 2.4], l.metal).rest(k, F::Back, 0, 0, &["#D#", "ddd"]).rest(k, F::Back, 0, -1, &["ddd"]);
     b.cube([0.0, (top - 2.55) * 0.5, -7.9], [3.3, top + 3.6, 1.8], l.metal);
     b.on(Bone::Coil, |b| {
         b.cube_r([0.0, 0.45, -1.6], [2.0, 2.4, 2.4], [45.0, 0.0, 0.0], l.glow);
@@ -867,8 +884,8 @@ pub fn hollow_body(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// Plates over plates, like something that rolls itself up when it is touched.
 pub fn plated_body(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let l = b.look;
-    b.cube([0.0, -0.9, -1.0], [3.3, 3.6, 14.0], l.dark);
+    let l = poured(b, k);
+    b.cube([0.0, -0.9, -1.0], [3.3, 3.6, 14.0], l.dark).rest(k, F::Back, 0, -1, &["ddd"]);
     for i in 0..5 {
         let z = 5.4 - i as f32 * 2.75;
         let h = [1.0, 1.6, 1.9, 1.6, 1.0][i];
@@ -1140,7 +1157,7 @@ pub fn wine_body(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.cube_r([0.0, -2.76, 11.24], [1.95, 4.2, 5.2], [45.0, 0.0, 0.0], l.wrap).seen(k, F::Sides, &["31222", "23322", "33423", "23432"]).seen(k, F::Under, &["55555", "55553"]);
     b.cube_r([0.0, -4.31, 12.95], [2.1, 4.2, 1.5], [20.5, 0.0, 0.0], l.wrap).seen(k, F::Sides, &["22", "33", "44", "22"]).seen(k, F::Under, &["kk", "33"]).seen(k, F::Front, &["31", "33", "33", "22"]);
     // the well for the magazine
-    b.cube([0.0, -2.66, 2.97], [3.96, 3.0, 5.1], l.metal).rest(k, F::Sides, 1, 1, &["#.#"]).seen(k, F::Sides, &["1hhh5", "22334", "hhihh"]).seen(k, F::Top, &["2hgh1", "2hgh1", "2hgh1", "0hgg1"]);
+    b.cube([0.0, -2.66, 2.97], [3.96, 3.0, 5.1], l.metal).rest(k, F::Sides, 1, 1, &["hhh"]).seen(k, F::Sides, &["1hhh5", "22334", "hhihh"]).seen(k, F::Top, &["2hgh1", "2hgh1", "2hgh1", "0hgg1"]);
     b.cube([0.0, -4.72, 3.0], [3.0, 1.18, 5.44], if k.grade == 5 { l.dark } else { l.trim }).seen(k, F::Sides, &["12111"]);
     trigger(b, -2.95, 8.95);
     b.plate(0.0, -4.95, 13.2, &[".......3", "23....33", ".23...2.", "...432.."], l.dark);
@@ -1238,10 +1255,10 @@ pub fn shell_and_glass(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// The square with the ring round it, grown as large as it wants to be, a handle over it and a tail behind.
 pub fn choir(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let l = b.look;
+    let l = poured(b, k);
     b.cube_r([0.0, 0.0, 3.0], [4.6, 8.6, 8.6], [45.0, 0.0, 0.0], l.metal).inlay(F::Sides, 2, l.dark).draw(F::Sides, |t, _| {
-        // panes, one square and a dark one by turns: lit crosswise, or from the middle
-        let rows: [&str; 5] = if k.whim[1] > 0.5 { ["D#d#D", "#####", "d#E#d", "#####", "D#d#D"] } else { ["B#C#B", "#####", "C#E#C", "#####", "B#C#B"] };
+        // an eye that looks out of a lit frame, or three bars with the light behind them
+        let rows: [&str; 5] = if k.whim[1] > 0.5 { ["CDDDC", "D###D", "D#F#D", "D###D", "CDDDC"] } else { ["C#D#C", "D#E#D", "D#F#D", "D#E#D", "C#D#C"] };
         t.print(&l, (t.w - 5) / 2, (t.h - 5) / 2, &rows);
     });
     b.bar([0.0, 0.0], 5.0 + k.whim[0], -1.5, -2.3, l.trim);
@@ -1258,7 +1275,7 @@ pub fn choir(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// Turn upon turn of shell, as a snail makes it; one looks at the spiral longer than one meant to.
 pub fn whorl(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let l = b.look;
+    let l = poured(b, k);
     b.cube([0.0, 0.6, 4.2], [4.4, 9.0, 9.0], l.metal).draw(F::Sides, |t, _| {
         // the line of the spiral, from the middle outward, a little darker the further it has got; and nothing crosses it
         let (mut u, mut v, mut du, mut dv, mut run) = (4, 4, 1, 0, 1);
@@ -1281,7 +1298,7 @@ pub fn whorl(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// Four poles and two hoops, and in the middle, on pins, what all of it is for.
 pub fn crystal_nest(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let l = b.look;
+    let l = poured(b, k);
     let r = 3.0 + k.whim[0] * 0.6;
     b.both(|b| for y in [r, -r] { b.cube([r, y, 2.4], [0.9, 0.9, 13.0], l.metal); });
     for z in [8.6, -3.8] {
@@ -1387,7 +1404,7 @@ pub fn halo(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A hilt like a jointed stalk, long enough for two hands.
 pub fn stalk_hilt(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let l = b.look;
+    let l = poured(b, k);
     let two = k.class.two();
     let back = if two { 7.0 } else { 3.6 };
     b.bar([0.0, 0.0], 1.7, back, -3.4, l.wrap);
@@ -1401,7 +1418,7 @@ pub fn stalk_hilt(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A hilt grown round a hand that was not a hand: hollows where nobody has fingers.
 pub fn shell_hilt(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let l = b.look;
+    let l = poured(b, k);
     let two = k.class.two();
     let back = if two { 7.4 } else { 3.8 };
     b.cube([0.0, 0.0, (back - 3.6) * 0.5], [1.7, 2.3, back + 3.6], l.wood);
@@ -1417,7 +1434,7 @@ pub fn shell_hilt(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// Two thin bars with a hand's room between them and the world.
 pub fn split_hilt(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let l = b.look;
+    let l = poured(b, k);
     let two = k.class.two();
     let back = if two { 7.2 } else { 3.8 };
     for y in [0.75, -0.75] { b.cube([0.0, y, (back - 4.0) * 0.5], [1.3, 0.9, back + 4.0], l.dark); }
@@ -1492,7 +1509,7 @@ pub fn light_edge(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A shaft that grew: joint after joint, thinner toward both ends.
 pub fn reed_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let l = b.look;
+    let l = poured(b, k);
     let (back, front) = (k.long * 0.42, -k.long * 0.42);
     let n = 7;
     let step = (back - front) / n as f32;
@@ -1514,7 +1531,7 @@ fn haft(b: &mut Bench, s: &mut Seat, back: f32, front: f32, thick: f32) {
 
 /// Black, straight and thin, with collars of light that nobody has lit.
 pub fn lit_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let l = b.look;
+    let l = poured(b, k);
     let (back, front) = (k.long * 0.42, -k.long * 0.42);
     b.bar([0.0, 0.0], 1.5, back, front, l.dark);
     b.bar([0.0, 0.0], 2.0, back * 0.42, 0.0, l.wrap);
@@ -1525,7 +1542,7 @@ pub fn lit_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// Two stalks wound about each other the whole way up.
 pub fn twined_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let l = b.look;
+    let l = poured(b, k);
     let (back, front) = (k.long * 0.42, -k.long * 0.42);
     let n = 10;
     let step = (back - front) / n as f32;
@@ -1692,15 +1709,15 @@ fn dangle(b: &Bench, s: &Seat, k: &Spec) -> [f32; 3] {
 pub fn evidence_tag(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let [x, y, z] = if k.action == Action::Hand { dangle(b, s, k) } else { s.flank };
     let x = x.abs() + 0.12;
-    // a hole for the string, two lines of somebody's hand, and a seal in the corner
-    let rows = if k.whim[0] > 0.5 { ["44_44", "4###4", "4##44", "44444", "444ii"] } else { ["44_44", "4####", "4###4", "4#444", "44444"] };
+    // a hole for the string, and either a coloured end and a seal, or a stripe across; what it said, one cannot read any more
+    let rows = if k.whim[0] > 0.5 { ["c_cb", "4444", "4444", "44tt", "33ss"] } else { ["4_44", "4444", "cccb", "4444", "3333"] };
     if k.action == Action::Hand {
         // it is carried upright, and down is toward the hand
-        wire(b, x, &[[z, y], [z + 2.0, y - 0.6]], SHELL_PITH);
-        b.on(Bone::Charm, |b| { b.plate_at([x + 0.06, y - 2.6, z + 1.9], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], &rows, SHELL_PITH); });
+        strand(b, x, &[[z, y], [z + 2.0, y - 0.6]], SHELL_PITH);
+        b.on(Bone::Charm, |b| { b.plate_at([x + 0.06, y - 2.1, z + 1.9], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], &rows, SHELL_PITH); });
     } else {
-        wire(b, x, &[[z, y], [z + 0.8, y - 2.0]], SHELL_PITH);
-        b.on(Bone::Charm, |b| { b.plate(x + 0.06, y - 1.9, z + 2.6, &rows, SHELL_PITH); });
+        strand(b, x, &[[z, y], [z + 0.8, y - 2.0]], SHELL_PITH);
+        b.on(Bone::Charm, |b| { b.plate(x + 0.06, y - 1.9, z + 2.4, &rows, SHELL_PITH); });
     }
     b.swings(Bone::Charm, [x, y, z], [1.0, 0.0, 0.0], 24.0);
 }
@@ -1736,7 +1753,7 @@ pub fn feeler(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let [a, z, y] = s.crown;
     let q = a + (z - a) * 0.12;
     let up = 5.0 + k.whim[1] * 3.0;
-    wire(b, 0.6, &[[q, y - 0.6], [q + 0.6, y + up * 0.6], [q + 2.6, y + up]], l.trim);
+    strand(b, 0.6, &[[q, y - 0.6], [q + 0.6, y + up * 0.6], [q + 2.6, y + up]], l.trim);
     b.cube([0.6, y + up + 0.2, q + 3.0], [0.7, 0.7, 0.7], l.glow);
 }
 
@@ -1922,7 +1939,7 @@ pub fn loose_hair(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let r = s.wide * 0.5 + 0.4;
     for (i, t) in [0.0, 72.0, 144.0, 216.0, 288.0].into_iter().enumerate() {
         let long = 4.4 + (i * 3 % 5) as f32 * 0.9 + k.whim[i % 4] * 1.6;
-        b.turned([0.0; 3], [0.0, 0.0, t], |b| wire(b, 0.0, &[[z, r], [z + long * 0.5, r + 1.6], [z + long, r + 1.0]], if i % 2 == 0 { l.trim } else { l.glow }));
+        b.turned([0.0; 3], [0.0, 0.0, t], |b| strand(b, 0.0, &[[z, r], [z + long * 0.5, r + 1.6], [z + long, r + 1.0]], if i % 2 == 0 { l.trim } else { l.glow }));
     }
 }
 

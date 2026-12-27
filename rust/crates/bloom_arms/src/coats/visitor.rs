@@ -54,10 +54,13 @@ mats! {
     /// how black it is four miles down
     SHELL_ABYSS "abyss" [0x0D1721, 0x141F2B, 0x1A2835, 0x21313F, 0x283A4A, 0x2F4355], fall(0.5), grain(0.4), edge(0.6), sheen(0.45);
     SHELL_LIGHTS "small lights" [0x16BBBC, 0x4EC9C6, 0x6FD6D0, 0x8DE3DB, 0xA8EFE7, 0xC2FCF4], fall(0.2), grain(0.2), glow(0.8);
+    /// they carry these themselves, down there
+    SHELL_LANTERN "a lamp on a stalk" [0x9DB23A, 0xB2C650, 0xC6D867, 0xD8E780, 0xE8F39B, 0xF6FBB9], fall(0.2), grain(0.2), glow(0.8);
     SHELL_HONEY "honeycomb" [0x83400A, 0x9A550E, 0xAF6B13, 0xC4831A, 0xD79C24, 0xE8B631], fall(0.55), grain(0.3), weave(Weave::Hex), sheen(0.5);
     SHELL_TOADSTOOL "toadstool red" [0x720115, 0x89111B, 0xA02021, 0xB82E25, 0xD03C29, 0xE94A2B], fall(0.65), grain(0.35), edge(0.6), sheen(0.5);
     SHELL_ROBIN "robin's egg" [0x418291, 0x5293A0, 0x64A5AE, 0x76B7BD, 0x88C9CC, 0x9BDCDB], fall(0.5), grain(0.35), sheen(0.3);
     SHELL_SLAG "crust" [0x1A1414, 0x241D1C, 0x2E2624, 0x382F2D, 0x423836, 0x4D423F], fall(0.35), grain(0.6), sheen(0.15);
+    SHELL_ASH "ash" [0x5C5652, 0x6D6661, 0x7E7671, 0x8F8781, 0xA19891, 0xB3AAA2], fall(0.45), grain(0.6), clump(2.0), sheen(0.05);
     SHELL_EMBER "ember" [0xC43202, 0xD15304, 0xDE6F0C, 0xEE8700, 0xF9A11B, 0xFEBE4D], fall(0.5), grain(0.4), glow(0.6);
     SHELL_CHROME "ship's silver" [0x4E565F, 0x697179, 0x858D94, 0xA2A9AF, 0xC1C7CC, 0xE0E5E9], fall(0.75), grain(0.3), belly(1.4), edge(0.6), sheen(0.95);
     SHELL_MINT "mint" [0x599B87, 0x6EAC96, 0x83BDA6, 0x99CEB6, 0xAEE0C6, 0xC3F2D7], fall(0.5), grain(0.3), edge(0.5), sheen(0.5);
@@ -67,6 +70,7 @@ mats! {
     SHELL_MELON_FLESH "melon" [0xB21F43, 0xC33B50, 0xD4525D, 0xE4676C, 0xF57C7B, 0xFF958F], fall(0.4), grain(0.4), sheen(0.35);
     SHELL_MOTH "moth" [0x614636, 0x725643, 0x846750, 0x96785D, 0xA78A6A, 0xB99C78], fall(0.4), grain(0.8), clump(2.0), sheen(0.05);
     SHELL_SPAWN "frogspawn" [0x1D5246, 0x2E6551, 0x41795B, 0x578C64, 0x6FA06C, 0x89B373], fall(0.8), grain(0.4), edge(0.8), sheen(0.6);
+    SHELL_CLEAR "clear jelly" [0x859B83, 0x97AD92, 0xAABFA2, 0xBDD1B2, 0xD0E3C2, 0xE3F5D3], fall(0.55), grain(0.35), edge(0.6), sheen(0.6);
     SHELL_MORPHO "butterfly blue" [0x14228A, 0x053E9B, 0x0058A6, 0x0070B5, 0x0287C5, 0x179FD4], fall(0.7), grain(0.4), edge(0.7), sheen(0.6);
     SHELL_MAGENTA "magenta" [0x6C0059, 0x850768, 0x9C1D76, 0xB32E83, 0xCB3E8F, 0xE44D9C], fall(0.6), grain(0.4), edge(0.6), sheen(0.5);
     SHELL_DUSK "dusk" [0x342A65, 0x453776, 0x564487, 0x695198, 0x7C5FA9, 0x906DBA], fall(0.5), grain(0.4), edge(0.5), sheen(0.45);
@@ -94,8 +98,8 @@ mats! {
 
 /// (Most of what they make is in small pieces: a drawing has to know what to do on a face that is two squares high.)
 ///
-/// Rings within rings, square on their corners as everything of theirs is: one set in the middle of every large face, and a
-/// second and a third if it is long enough; round what is too low for that, plain bands. `size` is how far they reach.
+/// Rings within rings, square as everything of theirs is: as many side by side as a face has room for, each of them whole; round
+/// what is too low for that, plain bands. `size` is how far apart they stand.
 fn rings(k: &Skin, q: &Spot) -> Ink {
     if q.w < 5 || matches!(q.way, Facing::Under) {
         return skin::LEAVE;
@@ -103,11 +107,16 @@ fn rings(k: &Skin, q: &Spot) -> Ink {
     if q.h < 4 {
         return skin::one(q.u == 1 || q.u == q.w - 2 || q.u == 3 && q.w > 9 || q.u == q.w - 4 && q.w > 9);
     }
-    let r = (k.size as i32).min((q.h + 1) / 2).max(2);
-    let n = (q.w / (2 * r + 2)).max(1);
-    let one = q.w / n;
-    let (x, y) = ((q.u % one * 2 + 1 - one).abs() / 2, (q.v * 2 + 1 - q.h).abs() / 2);
-    match r - x - y { 0 | 2 => skin::ONE, d if d > 0 && x + y == 0 => skin::TWO, _ => skin::LEAVE }
+    let side = (q.h.min(q.w).min(7) - 1) | 1;
+    let step = side + k.size as i32;
+    let n = ((q.w + k.size as i32) / step).max(1);
+    let (x, y) = (q.u - (q.w - n * step + k.size as i32) / 2, q.v - (q.h - side) / 2);
+    if x < 0 || y < 0 || y >= side || x >= n * step || x % step >= side {
+        return skin::LEAVE;
+    }
+    // how far from the middle, whichever way is further
+    let d = (x % step - side / 2).abs().max((y - side / 2).abs());
+    if d == 0 { skin::TWO } else { skin::one((side / 2 - d) % 2 == 0) }
 }
 /// A row of eyes along the middle; small ones where there is no room for large ones.
 fn eyes(k: &Skin, q: &Spot) -> Ink {
@@ -138,7 +147,7 @@ fn belly(k: &Skin, q: &Spot) -> Ink {
 }
 /// One line along the middle that goes a square up here and a square down there, as if it knew why.
 fn seam(k: &Skin, q: &Spot) -> Ink {
-    if q.h < 3 || matches!(q.way, Facing::End | Facing::Under) {
+    if q.h < 3 || q.w < 4 || matches!(q.way, Facing::End | Facing::Under) {
         return skin::LEAVE;
     }
     let n = k.size.max(3.0) as i32;
@@ -183,14 +192,45 @@ fn fissure(k: &Skin, q: &Spot) -> Ink {
     if matches!(q.way, Facing::Under) || q.w < 4 {
         return skin::LEAVE;
     }
-    if q.h < 3 {
-        return skin::one(q.v == 0 && q.u % 7 == 3);
+    // (what is thin has no crack in it, or it would have come apart; and on what is square there is a window as a rule)
+    if q.h < 3 || q.w < q.h + 2 || q.way == Facing::End {
+        return skin::LEAVE;
     }
     let n = k.size.max(3.0) as i32;
     let turn = |i: i32| (q.luck(i, q.w * 5 + q.h) * (q.h - 1) as f32).round();
     let y = |u: i32| { let (i, t) = (u.div_euclid(n), u.rem_euclid(n) as f32 / n as f32); (turn(i) + (turn(i + 1) - turn(i)) * t).round() as i32 };
     let (a, b) = (y(q.u), y(q.u + 1));
     if q.v == a && q.u.rem_euclid(n) == 0 { skin::TWO } else { skin::one(q.v == a || (a.min(b) + 1..a.max(b)).contains(&q.v)) }
+}
+/// Sewn: a line along the middle with stitches across it; on what is low, only the stitches.
+fn sewn(k: &Skin, q: &Spot) -> Ink {
+    if q.h < 3 || q.w < 4 || matches!(q.way, Facing::End | Facing::Under) {
+        return skin::LEAVE;
+    }
+    let (n, y) = (k.size.max(2.0) as i32, q.v - (q.h - 1) / 2);
+    let stitch = (q.u - (q.w - 1) % n / 2).rem_euclid(n) == 0;
+    skin::one(if q.h < 5 { stitch && (0..2).contains(&(y + (q.h & 1))) } else { y == 0 || stitch && y.abs() == 1 })
+}
+/// Bands across the whole of it, and half way down each of them takes one step to the side, as if it had thought better of it.
+fn bars(k: &Skin, q: &Spot) -> Ink {
+    let (n, at) = ((k.size + k.gap) as i32, q.s + (k.at * 16.0) as i32);
+    let low = !matches!(q.way, Facing::Top | Facing::Upper) && (q.h < 4 || q.v >= q.h / 2);
+    skin::one((at + low as i32).rem_euclid(n) < k.size as i32)
+}
+/// What grows on a north slope: a ring with something pale in it, and every one of them whole. One or two to a face; where there is
+/// no room for that, nothing has taken hold.
+fn grown(_: &Skin, q: &Spot) -> Ink {
+    if q.h < 4 || q.w < 5 || matches!(q.way, Facing::Under | Facing::End) {
+        return skin::LEAVE;
+    }
+    let one = (q.w / (q.w / 8).max(1)).max(5);
+    let i = q.u / one;
+    if (i + 1) * one > q.w || q.luck(i + q.w, q.h) > 0.75 {
+        return skin::LEAVE;
+    }
+    let x = q.u % one - (q.luck(i, q.h * 3 + 1) * (one - 4) as f32) as i32 - 1;
+    let y = q.v - (q.luck(i, q.h * 5 + 2) * (q.h - 3) as f32).round() as i32 - 1;
+    match (x.abs(), y.abs()) { (0, 0) => skin::TWO, (a, b) if a.max(b) == 1 => skin::ONE, _ => skin::LEAVE }
 }
 /// Long stripes with ragged sides, from the back to the front: melons, and one or two animals.
 fn rind(k: &Skin, q: &Spot) -> Ink {
@@ -275,7 +315,7 @@ const TALLY: &[&str] = &["e.e.e.f", "e.e.eff", "e.e.f.e", "e.ff..e", "ff.e..e"];
 pub const COAT: Coat = Coat {
     book: &[
         Page { name: "a row of eyes", weight: 1.1, least: 1, skin: |l, _| Skin::new(eyes, l.trim, l.dark).rows(EYE).gap(2.0).over(METAL | DARK | WOOD) },
-        Page { name: "rings within rings", weight: 1.3, least: 1, skin: |l, d| Skin::new(rings, l.trim, l.accent).size(d.range(3.0, 5.0)).over(METAL | WOOD) },
+        Page { name: "rings within rings", weight: 1.3, least: 1, skin: |l, d| Skin::new(rings, l.trim, l.accent).size(d.range(2.0, 4.0)).over(METAL | WOOD) },
         Page { name: "it says something", weight: 1.3, least: 2, skin: |l, _| Skin::new(says, l.glow, l.glow).rows(SIGNS).size(4.0).gap(1.0).over(METAL | DARK) },
         Page { name: "a seam that shines", weight: 1.4, least: 1, skin: |l, d| Skin::new(seam, l.glow, l.glow).size(d.range(4.0, 8.0)).over(METAL) },
         Page { name: "small lights", weight: 1.3, least: 0, skin: |l, d| Skin::new(skin::frieze, l.glow, l.glow).rows(LIGHT).gap(*d.pick(&[1.0, 2.0])).over(METAL | DARK | WOOD) },
@@ -300,9 +340,14 @@ pub const COAT: Coat = Coat {
 
 // ------------------------------------------------------------- finishes
 
+/// What their blades are of: any of it, if one lets it get cold slowly enough to see through.
+fn poured(m: Mat) -> Mat {
+    m.weave(Weave::Glass).sheen(0.7)
+}
+
 /// Two reds, black joints, gold: the one in the picture, and most of the others that were in the crater with it.
 pub fn red_shell(_: &mut Dice) -> Look {
-    Look { metal: HUM_RED, dark: PITCH, trim: HUM_GOLD, wood: SHELL_SCARLET.toned(0.92, 1.0), wrap: PITCH, blade: STARGLASS, accent: HUM_BAND, glow: TANK, ..BARE }
+    Look { metal: HUM_RED, dark: PITCH, trim: HUM_GOLD, wood: SHELL_SCARLET.toned(0.92, 1.0), wrap: PITCH, blade: poured(SHELL_SCARLET.toned(0.95, 0.9)), accent: HUM_BAND, glow: TANK, ..BARE }
 }
 /// Deep teal, new, and over the back of it what is left of the last one, hanging down in rags.
 pub fn shed_skin(d: &mut Dice) -> Look {
@@ -323,32 +368,32 @@ pub fn burnt_shell(d: &mut Dice) -> Look {
     let a = d.range(-8.0, 10.0);
     let hot = SHELL_EMBER.turned(a);
     let rim = if d.chance(0.5) { Skin::new(rimmed, SHELL_RIND.turned(a).toned(0.9, 1.0), hot) } else { Skin::new(capped, hot, hot).size(3.0) };
-    Look { metal: SHELL_BURNT, dark: STEM.toned(0.66, 0.5), trim: SHELL_RIND.turned(a).toned(0.86, 1.0), wood: SHELL_BLOOD.turned(a).toned(0.62, 0.85), wrap: SHELL_JOINT.weave(Weave::Ribs), blade: STARGLASS, accent: hot, glow: TANK, skin: [rim.over(METAL | WOOD), Skin::none()], ..BARE }
+    Look { metal: SHELL_BURNT, dark: STEM.toned(0.66, 0.5), trim: SHELL_RIND.turned(a).toned(0.86, 1.0), wood: SHELL_BLOOD.turned(a).toned(0.62, 0.85), wrap: SHELL_JOINT.weave(Weave::Ribs), blade: poured(SHELL_RIND.turned(a)).glow(0.12), accent: hot, glow: TANK, skin: [rim.over(METAL | WOOD), Skin::none()], ..BARE }
 }
 /// Orange without, white within, and the joints of deep teal.
 pub fn orange_rind(d: &mut Dice) -> Look {
     let a = d.range(-9.0, 8.0);
-    Look { metal: SHELL_RIND.turned(a), dark: MOON_BUTT, trim: SHELL_PITH, wood: SHELL_BLOOD.turned(a), wrap: MOON_BUTT.toned(1.1, 1.0), blade: STARGLASS, accent: SHELL_SEA.toned(1.1, 1.1), glow: TANK, ..BARE }
+    Look { metal: SHELL_RIND.turned(a), dark: MOON_BUTT, trim: SHELL_PITH, wood: SHELL_BLOOD.turned(a), wrap: MOON_BUTT.toned(1.1, 1.0), blade: poured(SHELL_SEA.toned(1.1, 1.0)), accent: SHELL_SEA.toned(1.1, 1.1), glow: TANK, ..BARE }
 }
 /// One thin line of light round a black thing. One sees it coming, and nothing else of it.
 pub fn black_and_cyan(d: &mut Dice) -> Look {
     let a = SHELL_CYAN.turned(d.range(-14.0, 16.0));
     let thin = if d.chance(0.6) { Skin::new(skin::line, a, a).size(1.0).gap(0.0).at(d.range(0.25, 0.5)) } else { Skin::new(seam, a, a).size(6.0) };
-    Look { metal: SHELL_OIL, dark: SHELL_OIL.toned(1.85, 0.8), trim: a.glow(0.15), wood: SHELL_FROG.toned(0.62, 0.55), wrap: SHELL_JOINT.weave(Weave::Ribs), blade: STARGLASS, accent: SHELL_LIGHTS, glow: TANK, skin: [thin.over(METAL | WOOD), Skin::none()], ..BARE }
+    Look { metal: SHELL_OIL, dark: SHELL_OIL.toned(1.85, 0.8), trim: a.glow(0.15), wood: SHELL_CYAN.toned(0.62, 0.8).glow(0.0), wrap: SHELL_JOINT.weave(Weave::Ribs), blade: poured(SHELL_CYAN).glow(0.15), accent: SHELL_LIGHTS, glow: TANK, skin: [thin.over(METAL | WOOD), Skin::none()], ..BARE }
 }
 /// Green, and from the middle on it is blue; it depends on where one stands, and one had better stand elsewhere.
 pub fn beetle(d: &mut Dice) -> Look {
     let a = d.range(-16.0, 14.0);
     let turns = Skin::new(skin::fade, SHELL_BEETLE_BLUE.turned(a), SHELL_BEETLE_BLUE).size(4.0).at(d.range(0.42, 0.62)).over(METAL);
-    Look { metal: SHELL_BEETLE.turned(a), dark: SHELL_JOINT, trim: HUM_GOLD, wood: SHELL_BEETLE_BLUE.turned(a), wrap: SHELL_JOINT, blade: STARGLASS, accent: SHELL_MAGENTA, glow: TANK, skin: [turns, Skin::none()], ..BARE }
+    Look { metal: SHELL_BEETLE.turned(a), dark: SHELL_JOINT, trim: HUM_GOLD, wood: SHELL_BEETLE_BLUE.turned(a), wrap: SHELL_JOINT, blade: poured(SHELL_BEETLE_BLUE.turned(a).toned(1.1, 1.0)), accent: SHELL_MAGENTA, glow: TANK, skin: [turns, Skin::none()], ..BARE }
 }
 pub fn pearl(d: &mut Dice) -> Look {
     let a = d.range(-14.0, 14.0);
-    Look { metal: SHELL_PEARL.turned(a), dark: GLASS_WINE.toned(0.95, 0.9), trim: SHELL_ROSE.turned(a * 0.4), wood: SHELL_BLUSH.turned(a), wrap: GLASS_WINE, blade: STARGLASS.toned(1.2, 0.9), accent: SHELL_SEA, glow: TANK, ..BARE }
+    Look { metal: SHELL_PEARL.turned(a), dark: GLASS_WINE.toned(0.95, 0.9), trim: SHELL_ROSE.turned(a * 0.4), wood: SHELL_BLUSH.turned(a), wrap: GLASS_WINE, blade: poured(SHELL_BLUSH.turned(a)), accent: SHELL_SEA, glow: TANK, ..BARE }
 }
 pub fn strange_gold(d: &mut Dice) -> Look {
     let a = d.range(-5.0, 5.0);
-    Look { metal: ALIEN_GOLD.turned(a), dark: GLASS_WINE.toned(0.8, 1.2), trim: SHELL_PEARL, wood: SHELL_SEAM.toned(0.72, 0.9), wrap: GLASS_WINE, blade: STARGLASS, accent: SHELL_CYAN, glow: TANK, ..BARE }
+    Look { metal: ALIEN_GOLD.turned(a), dark: GLASS_WINE.toned(0.8, 1.2), trim: SHELL_PEARL, wood: SHELL_SEAM.toned(0.72, 0.9), wrap: GLASS_WINE, blade: poured(SHELL_PEARL), accent: SHELL_CYAN, glow: TANK, ..BARE }
 }
 /// There are stars in it. They are not ours.
 pub fn a_piece_of_the_night(d: &mut Dice) -> Look {
@@ -365,7 +410,7 @@ pub fn wasp(d: &mut Dice) -> Look {
 pub fn do_not_lick_it(d: &mut Dice) -> Look {
     let spots = Skin::new(spots, SHELL_JOINT, SHELL_JOINT).gap(2.0).at(0.85).over(METAL | WOOD);
     let blue = SHELL_FROG.turned(*d.pick(&[0.0, 0.0, -22.0]) + d.range(-6.0, 6.0));
-    Look { metal: blue, dark: SHELL_JOINT, trim: SHELL_WASP, wood: SHELL_FROG.toned(0.6, 0.8), wrap: SHELL_JOINT, blade: STARGLASS, accent: SHELL_RIND, glow: TANK, skin: [spots, Skin::none()], ..BARE }
+    Look { metal: blue, dark: SHELL_JOINT, trim: SHELL_WASP, wood: SHELL_FROG.toned(0.6, 0.8), wrap: SHELL_JOINT, blade: poured(SHELL_WASP), accent: SHELL_RIND, glow: TANK, skin: [spots, Skin::none()], ..BARE }
 }
 /// Rose that one can nearly see through, and the rim of it is lit.
 pub fn jellyfish(d: &mut Dice) -> Look {
@@ -375,18 +420,18 @@ pub fn jellyfish(d: &mut Dice) -> Look {
     Look { metal: SHELL_JELLY.turned(a), dark: SHELL_PLUM.toned(0.9, 0.9), trim: SHELL_PEARL, wood: SHELL_JELLY.turned(a - 22.0).toned(0.84, 1.1), wrap: SHELL_PLUM, blade: SHELL_JELLY.toned(1.05, 0.9).weave(Weave::Glass).glow(0.1), accent: rim, glow: TANK, skin: [edge, Skin::none()], ..BARE }
 }
 pub fn coral(d: &mut Dice) -> Look {
-    Look { metal: SHELL_CORAL.turned(d.range(-10.0, 8.0)), dark: SHELL_SEA.toned(0.55, 0.9), trim: SHELL_PITH, wood: SHELL_SEA, wrap: SHELL_SEA.toned(0.6, 0.9), blade: STARGLASS.toned(1.15, 1.0), accent: SHELL_WASP, glow: TANK, ..BARE }
+    Look { metal: SHELL_CORAL.turned(d.range(-10.0, 8.0)), dark: SHELL_SEA.toned(0.55, 0.9), trim: SHELL_PITH, wood: SHELL_SEA, wrap: SHELL_SEA.toned(0.6, 0.9), blade: poured(SHELL_CORAL.toned(1.08, 0.9)), accent: SHELL_WASP, glow: TANK, ..BARE }
 }
 /// White, and closed with red.
 pub fn sewn_shut(d: &mut Dice) -> Look {
     let red = SHELL_SEAM.turned(d.range(-8.0, 6.0));
-    let sewn = if d.chance(0.6) { Skin::new(seam, red, red).size(5.0) } else { Skin::new(skin::frieze, red, red).rows(&["1.1", ".1.", "1.1"]).gap(1.0) };
-    Look { metal: SHELL_CHALK, dark: SHELL_JOINT.toned(1.15, 1.0), trim: red, wood: red.toned(0.74, 0.9), wrap: SHELL_SEAM.toned(0.62, 0.8), blade: SHELL_CHROME, accent: SHELL_CHROME.toned(0.9, 1.0), glow: TANK, skin: [sewn.over(METAL), Skin::none()], ..BARE }
+    let shut = if d.chance(0.6) { Skin::new(sewn, red, red).size(3.0) } else { Skin::new(skin::frieze, red, red).rows(&["1.1", ".1.", "1.1"]).gap(1.0) };
+    Look { metal: SHELL_CHALK, dark: SHELL_JOINT.toned(1.15, 1.0), trim: red, wood: red.toned(0.74, 0.9), wrap: SHELL_SEAM.toned(0.62, 0.8), blade: SHELL_CHROME, accent: SHELL_CHROME.toned(0.9, 1.0), glow: TANK, skin: [shut.over(METAL), Skin::none()], ..BARE }
 }
 /// Grey-green, orange here and there: it has lain on a north slope for a while.
 pub fn lichen(d: &mut Dice) -> Look {
-    let grown = Skin::new(skin::strewn, SHELL_CRUST.turned(d.range(-10.0, 14.0)), SHELL_PITH).rows(&[".11.", "1111", ".111", "11..", "111.", ".1..", "..1.", ".111", "..1."]).size(3.0).gap(4.0).at(0.6).over(METAL | WOOD);
-    Look { metal: SHELL_LICHEN, dark: SHELL_SLAG.toned(1.2, 1.3), trim: SHELL_PITH.toned(0.8, 1.0), wood: SHELL_LICHEN.toned(0.74, 1.0), wrap: SHELL_SLAG, blade: GLASS_GREEN, accent: SHELL_CRUST, glow: TANK, skin: [grown, Skin::none()], ..BARE }
+    let crust = Skin::new(grown, SHELL_CRUST.turned(d.range(-10.0, 14.0)), SHELL_PITH).over(METAL | WOOD);
+    Look { metal: SHELL_LICHEN, dark: SHELL_SLAG.toned(1.2, 1.3), trim: SHELL_CRUST.toned(0.94, 0.95), wood: SHELL_LICHEN.toned(0.74, 1.0), wrap: SHELL_SLAG, blade: GLASS_GREEN, accent: SHELL_PITH, glow: TANK, skin: [crust, Skin::none()], ..BARE }
 }
 /// One is not supposed to be able to see it.
 pub fn ultraviolet(d: &mut Dice) -> Look {
@@ -397,19 +442,20 @@ pub fn lime_and_plum(d: &mut Dice) -> Look {
     let a = d.range(-10.0, 10.0);
     let two = Skin::new(skin::halves, SHELL_PLUM.turned(a), SHELL_PITH).at(d.range(0.44, 0.62)).lean(1.0).over(METAL);
     let both = [two, Skin::none()];
-    Look { metal: SHELL_LIME.turned(a), dark: SHELL_JOINT, trim: SHELL_PITH, wood: SHELL_PLUM.turned(a), wrap: SHELL_PLUM.toned(0.85, 0.9), blade: STARGLASS, accent: SHELL_MAGENTA, glow: TANK, skin: if d.chance(0.5) { both } else { [Skin::none(); 2] }, ..BARE }
+    Look { metal: SHELL_LIME.turned(a), dark: SHELL_JOINT, trim: SHELL_PITH, wood: SHELL_PLUM.turned(a), wrap: SHELL_PLUM.toned(0.85, 0.9), blade: poured(SHELL_MAGENTA.turned(a)), accent: SHELL_MAGENTA, glow: TANK, skin: if d.chance(0.5) { both } else { [Skin::none(); 2] }, ..BARE }
 }
 /// Black, and small lights in rows, as one sees them four miles down before one stops seeing anything.
 pub fn a_long_way_down(d: &mut Dice) -> Look {
-    let lit = SHELL_LIGHTS.turned(d.range(-20.0, 24.0));
+    let lit = SHELL_LANTERN.turned(*d.pick(&[0.0, 0.0, -34.0]) + d.range(-8.0, 8.0));
     let rows = Skin::new(skin::frieze, lit, lit).rows(PIP).gap(1.0).over(METAL | WOOD | DARK);
-    Look { metal: SHELL_ABYSS, dark: SHELL_JOINT.toned(1.7, 0.8), trim: SHELL_SEA.toned(0.82, 0.8), wood: SHELL_SEA.toned(0.46, 0.8), wrap: SHELL_ABYSS.toned(0.9, 1.0), blade: STARGLASS, accent: lit, glow: TANK, skin: [rows, Skin::none()], ..BARE }
+    Look { metal: SHELL_ABYSS, dark: SHELL_JOINT.toned(1.7, 0.8), trim: SHELL_ROBIN.toned(0.86, 0.8), wood: SHELL_SEA.toned(0.66, 0.8), wrap: SHELL_ABYSS.toned(0.9, 1.0), blade: poured(SHELL_LANTERN.toned(0.85, 0.8)).glow(0.2), accent: lit, glow: TANK, skin: [rows, Skin::none()], ..BARE }
 }
 /// Nobody has been able to say whether it is black on white.
 pub fn zebra_possibly(d: &mut Dice) -> Look {
     let (a, b) = if d.chance(0.5) { (SHELL_CHALK, SHELL_JOINT) } else { (SHELL_JOINT, SHELL_CHALK) };
-    let on = Skin::new(skin::tiger, b, b).size(3.0).gap(4.0).over(METAL);
-    Look { metal: a, dark: SHELL_JOINT.toned(1.3, 0.8), trim: SHELL_CHROME.toned(0.72, 1.0), wood: b, wrap: SHELL_JOINT, blade: SHELL_CHROME, accent: SHELL_SCARLET, glow: TANK, skin: [on, Skin::none()], ..BARE }
+    let on = Skin::new(bars, b, b).size(2.0).gap(*d.pick(&[2.0, 3.0])).at(d.f()).over(METAL);
+    let grey = SHELL_CHROME.toned(0.56, 0.5);
+    Look { metal: a, dark: if a.ramp == SHELL_JOINT.ramp { grey } else { SHELL_JOINT }, trim: SHELL_CHROME.toned(0.8, 1.0), wood: b, wrap: SHELL_JOINT, blade: SHELL_CHROME, accent: SHELL_SCARLET, glow: TANK, skin: [on, Skin::none()], ..BARE }
 }
 pub fn honeycomb(d: &mut Dice) -> Look {
     let a = d.range(-8.0, 5.0);
@@ -423,13 +469,13 @@ pub fn not_for_eating(d: &mut Dice) -> Look {
 /// The blue that an egg has if nobody has touched it, and brown specks on it.
 pub fn robins_egg(d: &mut Dice) -> Look {
     let specks = Skin::new(skin::strewn, SHELL_MOTH.toned(0.72, 1.1), SHELL_MOTH).rows(FLECK).size(1.0).gap(4.0).at(0.7).over(METAL | WOOD);
-    Look { metal: SHELL_ROBIN.turned(d.range(-10.0, 8.0)), dark: SHELL_MOTH.toned(0.5, 1.1), trim: SHELL_ROSE, wood: SHELL_ROBIN.toned(0.84, 1.1), wrap: SHELL_MOTH.toned(0.62, 1.1), blade: STARGLASS, accent: SHELL_CORAL, glow: TANK, skin: [specks, Skin::none()], ..BARE }
+    Look { metal: SHELL_ROBIN.turned(d.range(-10.0, 8.0)), dark: SHELL_MOTH.toned(0.5, 1.1), trim: SHELL_ROSE, wood: SHELL_ROBIN.toned(0.84, 1.1), wrap: SHELL_MOTH.toned(0.62, 1.1), blade: poured(SHELL_ROBIN.toned(1.12, 0.9)), accent: SHELL_WASP, glow: TANK, skin: [specks, Skin::none()], ..BARE }
 }
-/// A crust, and in the cracks one sees that it has not gone out.
+/// Ash, and in the crack one sees that it has not gone out.
 pub fn it_has_not_gone_out(d: &mut Dice) -> Look {
     let fire = SHELL_EMBER.turned(d.range(-8.0, 6.0));
-    let cracks = Skin::new(fissure, fire, SHELL_DAWN.glow(0.6)).size(d.range(3.0, 5.0)).over(METAL | WOOD);
-    Look { metal: SHELL_SLAG, dark: STEM.toned(0.60, 0.7), trim: STEM.toned(1.12, 1.1), wood: STEM.toned(0.8, 1.2), wrap: SHELL_JOINT, blade: fire.glow(0.35), accent: fire, glow: TANK, skin: [cracks, Skin::none()], ..BARE }
+    let cracks = Skin::new(fissure, fire, SHELL_DAWN.glow(0.6)).size(d.range(3.0, 5.0)).over(METAL);
+    Look { metal: SHELL_ASH, dark: SHELL_SLAG, trim: SHELL_SCARLET.toned(0.66, 0.85), wood: SHELL_SLAG.toned(1.35, 1.0), wrap: SHELL_SLAG.toned(0.95, 1.0), blade: fire.glow(0.35), accent: fire, glow: TANK, skin: [cracks, Skin::none()], ..BARE }
 }
 /// Silver, without a joint that one could get a knife into; only a line, and the line is lit.
 pub fn mother_ship(d: &mut Dice) -> Look {
@@ -440,8 +486,8 @@ pub fn mother_ship(d: &mut Dice) -> Look {
 /// Pink and mint, on the slant. Do not take one from a stranger.
 pub fn boiled_sweet(d: &mut Dice) -> Look {
     let (a, b) = if d.chance(0.5) { (SHELL_CANDY, SHELL_MINT) } else { (SHELL_MINT, SHELL_CANDY) };
-    let twist = Skin::new(skin::stripes, b, b).size(2.0).gap(2.0).lean(1.0).at(d.f()).over(METAL | WOOD).only(skin::slot(Slot::Barrel) | skin::slot(Slot::Stock) | skin::slot(Slot::Muzzle));
-    Look { metal: a, dark: SHELL_PLUM.toned(1.05, 0.9), trim: b, wood: SHELL_CHALK, wrap: SHELL_PLUM, blade: b.toned(1.05, 1.0).weave(Weave::Glass), accent: SHELL_SCARLET.toned(1.1, 1.1), glow: TANK, skin: [twist, Skin::none()], ..BARE }
+    let twist = Skin::new(skin::stripes, b, b).size(3.0).gap(3.0).lean(1.0).at(d.f()).over(METAL | WOOD).only(skin::slot(Slot::Barrel) | skin::slot(Slot::Stock) | skin::slot(Slot::Muzzle));
+    Look { metal: a, dark: SHELL_PLUM.toned(1.05, 0.9), trim: b, wood: if a.ramp == SHELL_CANDY.ramp { SHELL_CHALK } else { SHELL_PLUM.toned(1.35, 1.0) }, wrap: SHELL_PLUM, blade: b.toned(1.05, 1.0).weave(Weave::Glass), accent: SHELL_SCARLET.toned(1.1, 1.1), glow: TANK, skin: [twist, Skin::none()], ..BARE }
 }
 /// Striped green, and red wherever it has been cut.
 pub fn watermelon(d: &mut Dice) -> Look {
@@ -456,8 +502,9 @@ pub fn moth(d: &mut Dice) -> Look {
 }
 /// Clear jelly, and a black dot in every bit of it. The dots have been counted. There are fewer than there were.
 pub fn frogspawn(d: &mut Dice) -> Look {
-    let dots = Skin::new(skin::dots, SHELL_JOINT, SHELL_JOINT).size(4.0).over(METAL | WOOD);
-    Look { metal: SHELL_SPAWN.turned(d.range(-14.0, 12.0)), dark: SHELL_JOINT, trim: SHELL_LICHEN.toned(1.1, 1.2), wood: SHELL_LIME.toned(0.76, 0.9), wrap: SHELL_SPAWN.toned(0.5, 0.8), blade: SHELL_SPAWN.toned(1.2, 1.1).weave(Weave::Glass), accent: SHELL_LIME, glow: TANK, skin: [dots, Skin::none()], ..BARE }
+    let dots = Skin::new(spots, SHELL_JOINT, SHELL_JOINT).gap(2.0).at(1.0).over(METAL);
+    let a = d.range(-14.0, 10.0);
+    Look { metal: SHELL_CLEAR.turned(a), dark: SHELL_JOINT, trim: SHELL_LIME.toned(0.9, 0.9), wood: SHELL_SPAWN.turned(a), wrap: SHELL_SPAWN.toned(0.5, 0.8), blade: SHELL_CLEAR.turned(a).weave(Weave::Glass), accent: SHELL_WASP, glow: TANK, skin: [dots, Skin::none()], ..BARE }
 }
 /// Blue as only something can be that has no blue in it; black at every edge.
 pub fn pinned_under_glass(d: &mut Dice) -> Look {
@@ -474,11 +521,11 @@ pub fn sunrise_somewhere_else(d: &mut Dice) -> Look {
 pub fn no_name_for_it(d: &mut Dice) -> Look {
     let (a, b) = *d.pick(&[(SHELL_MAGENTA, SHELL_SEA), (SHELL_ULTRA, SHELL_LIME), (SHELL_MORPHO, SHELL_CORAL)]);
     let into = Skin::new(skin::fade, b, b).size(5.0).at(d.range(0.44, 0.56)).over(METAL);
-    Look { metal: a, dark: SHELL_JOINT, trim: ALIEN_GOLD, wood: b, wrap: SHELL_JOINT, blade: SHELL_PEARL.weave(Weave::Glass), accent: SHELL_PEARL, glow: TANK, skin: [into, Skin::none()], ..BARE }
+    Look { metal: a, dark: SHELL_JOINT, trim: ALIEN_GOLD, wood: b, wrap: SHELL_JOINT, blade: poured(b.toned(1.1, 0.95)), accent: SHELL_PEARL, glow: TANK, skin: [into, Skin::none()], ..BARE }
 }
 /// Black that is violet when it moves, gold scales along the back of it, and a pearl. There is only ever one of her.
 pub fn for_the_queen(d: &mut Dice) -> Look {
     let gold = ALIEN_GOLD.turned(d.range(-6.0, 4.0));
-    let crest = if d.chance(0.5) { Skin::new(fringe, gold, gold).size(4.0) } else { Skin::new(rings, gold, SHELL_PEARL).size(4.0) };
-    Look { metal: SHELL_QUEEN, dark: SHELL_PLUM.toned(1.0, 0.8), trim: gold, wood: SHELL_LATE, wrap: SHELL_QUEEN.toned(0.85, 0.9), blade: SHELL_PEARL.weave(Weave::Glass), accent: SHELL_PEARL, glow: TANK, skin: [crest.over(METAL | WOOD), Skin::none()], ..BARE }
+    let crest = if d.chance(0.5) { Skin::new(fringe, gold, gold).size(4.0) } else { Skin::new(rings, gold, SHELL_PEARL).size(3.0) };
+    Look { metal: SHELL_QUEEN, dark: SHELL_PLUM.toned(1.3, 0.9), trim: gold, wood: SHELL_LATE, wrap: SHELL_QUEEN.toned(0.85, 0.9), blade: poured(gold), accent: SHELL_PEARL, glow: TANK, skin: [crest.over(METAL | WOOD), Skin::none()], ..BARE }
 }
