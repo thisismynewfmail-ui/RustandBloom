@@ -28,7 +28,7 @@ doing.
 1. A line in the `clips!` table in `anim/clip.rs`: length, looped or once, whether the feet stay
    put, then spine and head keys, right hand, left hand, and feet if they move. Hands aim at anchors
    on the body (`Sh` shoulder, `Hip`, `Chin`, `Eyes`, `Tgt` whatever they are working on), so it fits a
-   child and a giant alike.
+   child and a giant alike. Write it for the right hand: whoever has only a left one does it with that.
 2. Look at it: add it to `STRIPS` in `godot/scripts/studio.gd` and run
    `tools/shot.sh out.png 1600x900 -- mode=strip set=yours`.
 
