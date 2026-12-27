@@ -430,7 +430,8 @@ impl Vehicle {
     pub fn side(&self, p: Vec3) -> Side {
         let s = self.spec();
         let half = s.half();
-        if s.cargo > 0 && p.z > half.z * 0.25 {
+        // (behind the saddle, and behind the door of a coach)
+        if s.cargo > 0 && p.z > half.z * 0.5 {
             return Side::Back;
         }
         let near = (0..s.seats.len()).min_by(|a, b| {
