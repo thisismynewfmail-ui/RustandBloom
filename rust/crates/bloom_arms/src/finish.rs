@@ -205,7 +205,7 @@ finishes! {
     "coral lipstick" Quietline 0.5 1 (value 1.15, cool 0.06) quietline::coral_lipstick;
     "lilac dusk" Quietline 0.45 2 (value 1.2, cool 0.08) quietline::lilac_dusk;
     "powder blue" Quietline 0.6 0 (value 1.05, cool 0.03) quietline::powder_blue;
-    "houndstooth" Quietline 0.4 2 (value 1.3, cool 0.09) quietline::houndstooth;
+    "checkmate" Quietline 0.4 2 (value 1.25, cool 0.09) quietline::checkmate;
     "pinstripe" Quietline 0.45 1 (value 1.2, cool 0.06) quietline::pinstripe;
     "polka dots" Quietline 0.45 1 (value 1.1, cool 0.06) quietline::polka_dots;
     "quilted" Quietline 0.35 3 (value 1.6, cool 0.13) quietline::quilted;

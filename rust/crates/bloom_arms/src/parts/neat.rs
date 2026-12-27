@@ -348,7 +348,7 @@ fn patch(t: &mut Tile, u: i32, v: i32) {
     }
     t.own(u, v, 5);
     let q = lab(t.mat.ramp[5]);
-    let left = if q[2] > 0.03 && q[1].abs() < 0.03 { 0.35 } else { 0.85 };
+    let left = if q[0] > 0.64 && (0.03..0.10).contains(&q[2]) && q[1].abs() < 0.03 { 0.35 } else { 0.85 };
     let c = rgb([(q[0] + 0.06).min(0.97), q[1] * left, q[2] * left]);
     t.px[(v * t.w + u) as usize][..3].copy_from_slice(&[(c >> 16) as u8, (c >> 8) as u8, c as u8]);
 }
@@ -404,7 +404,7 @@ fn leaves(b: &mut Bench, x: f32, y: f32, z: f32) {
 // ---- Quietline: frames
 
 /// The one for the palm: the magazine goes in behind the hand.
-pub fn palm(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn palm(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let c = case(b, 2.4, [-3.2, 1.55], [9.8, -2.0], l.metal);
     drawn(c, &l, F::Sides, &["333233566634", "####45566655", "223334566655", "112333455432", "011133334322"]);
@@ -437,7 +437,7 @@ pub fn palm(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 
 /// Hardly more than a hand is wide: everything else about it folds.
-pub fn folding(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn folding(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let on = F::Sides;
     drawn(case(b, 2.4, [1.5, 2.0], [4.7, 0.55], l.metal), &l, on, &["1111"]);
@@ -456,7 +456,7 @@ pub fn folding(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 
 /// A block in black and grey stripes behind it takes up the kick.
-pub fn buffered(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn buffered(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let on = F::Sides;
     let c = drawn(case(b, 2.4, [-1.0, 2.04], [0.9, -2.0], l.metal), &l, on, &["233", "333", "233"]);
@@ -493,7 +493,7 @@ pub fn buffered(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 
 /// The one with the tube behind it.
-pub fn tubed(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn tubed(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let on = F::Sides;
     drawn(case(b, 2.4, [-1.7, 1.2], [7.35, -2.05], l.metal), &l, on, &["133455653", "03#####42", "133333322"]);
@@ -514,7 +514,7 @@ pub fn tubed(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 
 /// Khaki above, a strip of alloy below, and a slope at the back.
-pub fn strip(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn strip(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let on = F::Sides;
     drawn(case(b, 2.4, [-0.83, 1.02], [13.85, -2.0], l.metal), &l, on, &["1245665432344543", "2334454543454554"]);
@@ -539,7 +539,7 @@ pub fn strip(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 
 /// As broad as it is high.
-pub fn broad(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn broad(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let on = F::Sides;
     let c = drawn(case(b, 4.48, [-1.92, 0.86], [9.86, -5.31], l.metal), &l, on, &["123334433455441", "234555544555542", "112355323453321"]);
@@ -564,7 +564,7 @@ pub fn broad(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 
 /// A slab with a great square bar run through it from end to end.
-pub fn slabbed(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn slabbed(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let on = F::Sides;
     let c = case(b, 2.4, [-2.68, 3.0], [13.56, -2.26], l.metal);
@@ -588,7 +588,7 @@ pub fn slabbed(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 
 /// The works are behind the hand, under a plate of alloy.
-pub fn behind(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn behind(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let on = F::Sides;
     drawn(case(b, 2.4, [-3.0, 0.0], [17.92, 2.0], l.metal), &l, on, &["1222343222335554", "2345555322422232", "2234532222223324"]);
@@ -617,7 +617,7 @@ pub fn behind(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 
 /// Long, with windows in it, and a rib along the top.
-pub fn windowed(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn windowed(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let on = F::Sides;
     drawn(case(b, 2.8, [-1.25, 2.7], [17.9, 6.3], l.metal), &l, on, &["425544454432", "415550145014", "234550055005", "222323453224"]);
@@ -642,7 +642,7 @@ pub fn windowed(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 
 /// A small evening bag, as far as anybody can see. It is cocked by the clasp.
-pub fn purse(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn purse(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let on = F::Sides;
     drawn(case(b, 2.9, [-1.9, 1.0], [7.4, -4.4], l.metal), &l, on, &["123444443321", "233444444332", "122333333221"]);
@@ -670,7 +670,7 @@ pub fn purse(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 
 /// A tube, a slot and a knob. It is made in an afternoon, and there are a great many of them.
-pub fn plain_tube(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn plain_tube(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let on = F::Sides;
     let c = stave(b, -0.2, 2.85, [9.2, -2.6], l.metal);
@@ -769,7 +769,7 @@ pub fn two_shot(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 
 /// It takes to pieces, and each of the pieces looks like part of an umbrella.
-pub fn takedown(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn takedown(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let on = F::Sides;
     let c = drawn(case(b, 2.3, [-1.5, 1.35], [12.0, -6.4], l.metal), &l, on, &["123344433.333444332", "233444443##34444432", "112333322.223333221"]);
@@ -794,7 +794,7 @@ pub fn takedown(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 
 /// Two rails with nothing between them but the bolt, which one can watch at its work.
-pub fn skeleton(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn skeleton(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let on = F::Sides;
     drawn(case(b, 2.2, [1.1, 2.3], [12.2, -6.2], l.wood), &l, on, &["234344454443443321"]);
@@ -2197,7 +2197,7 @@ const PLATE: &[&str] = &["343", "4j4", "343", "3j3", "232"];
 const PAD: &[&str] = &["44", "11", "34", "11", "33", "11", "23"];
 
 /// A black tube with a plate on the end of it, and the bar it is hung from, in two clamps.
-pub fn tube_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn tube_stock(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let on = F::Sides;
     let z = s.tail[0];
@@ -2257,7 +2257,7 @@ fn let_out(b: &mut Bench, s: &mut Seat, k: &Spec) {
     drawn(cube(b, [0.0, y + 1.0, z + long * 0.5 + 0.2], [0.8, 0.95, long - 1.0], l.metal), &l, on, &["223334455554"]);
     b.rod([0.0, y - 0.8, z + 0.5], [0.0, y - 3.5, z + long], 0.75, false, l.metal);
     let c = drawn(case(b, 2.2, [y - 4.5, y + 1.9], [z + long + 0.95, z + long - 0.05], l.wood), &l, on, &["4", "3", "4", "2", "3", "1"]);
-    drawn(c, &l, F::Front, &["22", "33", "22", "22", "11", "11"]);
+    drawn(drawn(c, &l, F::Front, &["22", "33", "22", "22", "11", "11"]), &l, F::Back, &["34", "4j", "44", "33", "j3", "22"]);
     b.at.butt = Some([0.0, y - 1.3, z + long + 0.95].into());
 }
 
@@ -2333,7 +2333,8 @@ pub fn padded_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     drawn(case(b, 2.4, [y + 1.1, y + 2.4], [far - 1.4, z + 3.0], l.dark), &l, F::Sides, &["33344433", "21212121"]);
     let c = drawn(case(b, 2.1, [y - 4.4, y + 1.8], [far + 0.9, far - 0.15], l.wood), &l, F::Sides, &["4", "3", "4", "2", "3", "1"]);
     clad(c, F::Front, pale(l.wood));
-    drawn(case(b, 2.2, [y - 4.2, y + 1.6], [far + 1.6, far + 0.8], l.dark), &l, F::Sides, &["2", "1", "2", "1", "2", "1"]);
+    let c = drawn(case(b, 2.2, [y - 4.2, y + 1.6], [far + 1.6, far + 0.8], l.dark), &l, F::Sides, &["2", "1", "2", "1", "2", "1"]);
+    drawn(c, &l, F::Back, PAD);
     b.at.butt = Some([0.0, y - 1.3, far + 1.6].into());
 }
 
@@ -2560,13 +2561,13 @@ pub fn panel_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 
 /// The same with a paler strap, and a toe for the little finger to rest on.
-pub fn toed_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn toed_grip(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let side = &["JIH", "J33", "K34", "K45", "K35", "J34", "I23"];
     grasp(b, s, Hold { side, front: &["KK", "23", "45", "55", "55", "45", "24"], foot: &["234", "4456"], toe: 1.1, ..HOLD });
 }
 
 /// Four squares deep.
-pub fn wide_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn wide_grip(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let side = &["HHHI", "J323", "J235", "J454", "J235", "I424"];
     grasp(b, s, Hold { deep: 3.8, tall: 0.95, lean: 22.5, side, front: &["KK", "34", "45", "55", "55", "33"], foot: &["1232", "2222"], ..HOLD });
 }
@@ -2578,19 +2579,19 @@ pub fn short_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 
 /// Fuller where the palm lies, as if it had been squeezed while it was soft.
-pub fn swollen_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn swollen_grip(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let side = &["GHH", "I22", "H33", "H44", "H33", "H23", "G12"];
     grasp(b, s, Hold { deep: 3.1, side, foot: &["122"], swell: 0.6, ..HOLD });
 }
 
 /// With ridges in front, so that each finger knows its place.
-pub fn finger_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn finger_grip(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let side = &["GHH", "I34", "I43", "H34", "H43", "G34", "G23"];
     grasp(b, s, Hold { deep: 2.8, side, foot: &["112", "122"], ridges: true, ..HOLD });
 }
 
 /// Somebody has wound tape round it, and there was a bit left over.
-pub fn taped_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn taped_grip(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let side = &["GHH", "jhi", "hij", "ijh", "jhj", "hii", "gjh"];
     grasp(b, s, Hold { side, front: &["KK", "ij", "ji", "ij", "jj", "ij", "hi"], foot: &["122"], ..HOLD });
     let g = b.at.grip;
@@ -2598,7 +2599,7 @@ pub fn taped_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 
 /// Mother-of-pearl, and a small gold diamond let into it.
-pub fn pearl_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn pearl_grip(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let was = std::mem::replace(&mut b.look.wrap, PEARL.role(Role::Wrap));
     grasp(b, s, Hold { side: &["GHI", "H23", "I34", "I45", "I34", "H34", "H23"], front: &["KK", "34", "45", "55", "45", "34", "33"], foot: &["232"], ..HOLD });
@@ -3003,7 +3004,7 @@ pub fn neon_sight(b: &mut Bench, s: &mut Seat, k: &Spec) {
 // ---- Quietline: under the barrel
 
 /// What is under a barrel is ribbed, dark and light by turns.
-pub fn vented(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn vented(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let y = s.chin[1];
     let Some((z, end)) = below(s, 11.06, 2.0) else { return };
@@ -3022,7 +3023,7 @@ pub fn vented(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 
 /// A panel of alloy with a khaki nose.
-pub fn panelled(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn panelled(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let y = s.chin[1];
     let Some((z, end)) = below(s, 7.0, 2.6) else { return };
@@ -3032,7 +3033,7 @@ pub fn panelled(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 
 /// A block of alloy with ribs all along it, and a plainer one in front.
-pub fn finned(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn finned(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let on = F::Sides;
     let y = s.chin[1];
@@ -3054,7 +3055,7 @@ pub fn finned(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 
 /// A second grip that folds up against the barrel. This one is down.
-pub fn dropped_handle(b: &mut Bench, s: &mut Seat, k: &Spec) {
+pub fn dropped_handle(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let y = s.chin[1];
     let Some((z, end)) = below(s, 8.5, 2.0) else { return };
