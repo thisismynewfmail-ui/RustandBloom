@@ -348,6 +348,13 @@ impl Cast {
             ((d.pos.x - at.x).hypot(d.pos.z - at.z) < r).then_some((d.pos, r))
         })
     }
+    /// Is anybody there, but for one of them: near enough for something that has just gone into them to stop at?
+    pub fn meets(&self, at: Vec3, but: Id) -> bool {
+        self.dolls.iter().any(|(id, d)| {
+            let (r, low, high) = if d.lies() { (0.26, -0.20, 0.34) } else { (0.34 * (d.now.tall / 1.7).clamp(0.7, 1.8), 0.0, d.now.tall + 0.05) };
+            *id != but && (d.pos.x - at.x).hypot(d.pos.z - at.z) < r && at.y > d.pos.y + low && at.y < d.pos.y + high
+        })
+    }
     /// The same for a chain that swings: whoever stands near by, as a pillar as high as their shoulders.
     pub fn pillars(&self, at: Vec3, r: f32, but: Id) -> Vec<Round> {
         self.dolls.iter().filter(|(i, d)| **i != but && !d.lies() && (d.pos.x - at.x).hypot(d.pos.z - at.z) < r).map(|(_, d)| Round { a: d.pos + Vec3::Y * 0.1, b: d.pos + Vec3::Y * (d.now.tall * 0.74).max(0.2), r: 0.17 * (d.now.tall / 1.7).clamp(0.6, 1.8), vel: Vec3::ZERO }).collect()

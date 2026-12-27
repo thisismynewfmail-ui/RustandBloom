@@ -517,7 +517,7 @@ fn model_of(o: &VarDictionary) -> Option<(Class, u8)> {
     match c { Some(c) => Some(named(c).unwrap_or((c, 0))), None if m.is_empty() => Some((Class::Basic, 0)), None => Class::ALL.into_iter().find_map(named) }
 }
 /// Whatever has been asked for of how a part has fared: `grade`, `rust dirt soot oil` 0..1, `holes`, `coat`.
-fn fared(l: &mut Limb, o: &VarDictionary) {
+pub fn fared(l: &mut Limb, o: &VarDictionary) {
     l.grade = number(o, "grade", l.grade as f32).clamp(0.0, 5.0) as u8;
     for (k, s) in [("dirt", Soil::Dirt), ("rust", Soil::Rust), ("soot", Soil::Soot), ("oil", Soil::Oil)] {
         l.get_on(s, number(o, k, 0.0));
@@ -569,11 +569,6 @@ impl BloomWorld {
     fn part_icon(look: i64, px: i64) -> Option<Gd<ImageTexture>> {
         icon(&seen(look)?, px as i32)
     }
-    /// A larger one, for a card: whatever is long lies along the page.
-    #[func]
-    fn part_picture(look: i64, w: i64, h: i64) -> Option<Gd<ImageTexture>> {
-        picture(&seen(look)?, w as i32, h as i32)
-    }
     /// The part itself, its middle at nought, hanging as it does on a body. Nothing, until it has been drawn.
     #[func]
     fn part_mesh(look: i64) -> Option<Gd<ArrayMesh>> {
@@ -621,12 +616,12 @@ impl BloomWorld {
     }
     /// Lay a part down there, or put it into the bag: for pictures and for trying things out.
     #[func]
-    fn part_lay(&self, look: i64, at: Vector3) -> bool {
+    fn show_part(&self, look: i64, at: Vector3) -> bool {
         let Some(l) = seen(look) else { return false };
         self.stage(|st| st.drop_at(Stack::part(l), conv::g3(at) + Vec3::Y * 0.02, Vec3::ZERO)).is_some()
     }
     #[func]
-    fn part_gain(&self, look: i64) -> bool {
+    fn show_gain(&self, look: i64) -> bool {
         let Some(l) = seen(look) else { return false };
         self.stage(|st| st.me().bag.add(Stack::part(l)).is_none()).unwrap_or(false)
     }

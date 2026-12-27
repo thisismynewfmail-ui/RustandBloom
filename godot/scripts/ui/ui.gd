@@ -663,13 +663,9 @@ static func wear(c: CanvasItem, r: Rect2, q: int) -> void:
 		c.draw_rect(snap(Rect2(r.end.x - 5.0, r.end.y - 4.0 - (i + 1) * h, 2.6, h - 1.2)), GRADES[5 - n] if i < n else Color(1, 1, 1, 0.13))
 
 
-## The picture of a thing, for so many units across: of a weapon, that very one (nothing, while it is being drawn); of a piece of
-## somebody that very piece, and until that has been drawn any other of the kind.
+## The picture of a thing, for so many units across: of a weapon, that very one (nothing, while it is being drawn).
 static func pic(s: Dictionary, world: Object, px: float) -> Texture2D:
-	if s.has("tone"):
-		return ArmsCard.icon(s, world, px)
-	var t: Texture2D = world.icon(s["id"], s.get("look", 0))
-	return t if t or not s.has("part") else ArmsCard.instead(world.icon(s["id"], 0))
+	return ArmsCard.icon(s, world, px) if s.has("tone") else world.icon(s["id"], s.get("look", 0))
 
 
 ## What is in a slot: its picture, how many, and what state it is in.
@@ -681,7 +677,7 @@ static func stack(c: CanvasItem, r: Rect2, s: Variant, world: Object, dim := fal
 	if s.has("tone"):
 		ArmsCard.glow(c, r, s, t == null, dim)
 	elif t:
-		aura(c, r, s["hue"].darkened(0.5) if s.has("part") else Color("1f7a68"))
+		aura(c, r)
 	if t:
 		c.draw_texture_rect(t, Rect2(r.get_center() - Vector2(q, q) * 0.5, Vector2(q, q)), false, Color(1, 1, 1, 0.35 if dim else 1.0))
 	if s["max"] == 1:

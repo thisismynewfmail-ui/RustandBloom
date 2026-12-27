@@ -332,10 +332,9 @@ pub fn stack_dict(s: &Stack) -> VarDictionary {
     };
     // how many shots there are in it, of how many
     let room = s.arm().map_or(0, |a| a.load as i64);
-    // (a piece of somebody has more to be said about it than that)
     let mut out = vdict! { "load" => if room > 0 { s.data as i64 } else { 0 }, "room" => room, "id" => s.id as i64, "name" => s.name().as_str(), "n" => s.n as i64, "q" => s.q as i64, "kind" => kind, "value" => s.value(), "weight" => d.weight * s.n as f32, "max" => d.stack as i64, "look" => look as i64, "cut" => s.cut == 0 && s.id < PROP0 && matches!(BLOCKS[s.id as usize].kind, block::Kind::Mat | block::Kind::Glass), "info" => info.as_str(), "stolen" => s.owner != 0, "locked" => s.locked() };
-    crate::cards::tell(s, &mut out);
     crate::parts::tell(s, &mut out);
+    crate::cards::tell(s, &mut out);
     out
 }
 /// The same, by somebody who knows whose arm that was, and who is in that head.
@@ -481,11 +480,6 @@ impl BloomWorld {
         };
         out.set("knows", &knows);
         out.set("arm", arm);
-        out.set("droid", p.made());
-        if let Some(d) = &p.droid {
-            // (in centimetres, as with everybody; and only a head is as tall as a head)
-            out.set("height", d.tall() * 100.0);
-        }
         Some(out)
     }
 

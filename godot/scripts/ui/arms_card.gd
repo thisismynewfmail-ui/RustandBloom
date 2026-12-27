@@ -64,12 +64,6 @@ static func _dry(t: Texture2D) -> Texture2D:
 	return t
 
 
-## Something to look at while one waits for a picture that is still being drawn (`UI.pic`).
-static func instead(t: Texture2D) -> Texture2D:
-	_dry(null)
-	return t
-
-
 # ------------------------------------------------------------- in a slot
 
 ## A small square picture of it, so many units across, or nothing while it is being drawn.

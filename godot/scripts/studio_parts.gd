@@ -307,7 +307,7 @@ static func play(game: Node, args: Dictionary) -> void:
 		if it.is_empty():
 			print("nobody makes ", bits[i])
 			continue
-		w.part_lay(it["look"], row.call(i, bits.size(), off + (0.0 if heads.is_empty() else 0.7)))
+		w.show_part(it["look"], row.call(i, bits.size(), off + (0.0 if heads.is_empty() else 0.7)))
 		print("there lies ", it["name"])
 	for i in int(args.get("shelve", "0")):
 		var o := {"class": CLASSES[i % 5], "model": str(i % 20), "lose": "torso", "seed": str(i + 1)}
@@ -320,7 +320,7 @@ static func play(game: Node, args: Dictionary) -> void:
 		if o.has("seat"):
 			var it: Dictionary = BloomWorld.part_roll(o)
 			if not it.is_empty():
-				w.part_gain(it["look"])
+				w.show_gain(it["look"])
 				w.belt(w.slots(null).find_custom(func(q): return q is Dictionary and q.get("look", 0) == it["look"]))
 				print("in the hand: ", it["name"])
 		else:

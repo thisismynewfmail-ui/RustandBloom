@@ -301,7 +301,9 @@ impl Stage {
         }
         // (somebody up on the box is not to be had by the sleeve)
         let within = |id: Id, far: f32, best: &Aim| matches!(best, Aim::Wheels { id: v, dist, .. } if *dist <= far && self.get(id).is_some_and(|a| a.ride.is_some_and(|r| r.0 == *v)));
-        for s in self.shades.iter().filter(|s| s.id != PLAYER) {
+        // (nor does anybody point at whoever they have between their own hands)
+        let mine = self.in_hand(PLAYER).unwrap_or(PLAYER);
+        for s in self.shades.iter().filter(|s| s.id != PLAYER && s.id != mine) {
             let (lo, hi) = super::fight::hull(s);
             if within(s.id, far, &best) {
                 continue;

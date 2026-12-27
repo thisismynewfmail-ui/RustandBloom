@@ -62,8 +62,8 @@ Which of those one carries is in the hand is the belt's business: the one whose 
 ## Parts
 
 `stack_dict` tells a part apart by `part`, and writes down which one it was (`parts::note`): the number, `look`, is what everything
-is asked for by. `part_icon(look, px)`, `part_picture(look, w, h)` and `part_mesh(look)` answer with nothing while it is being drawn; ask again. Whatever
-paints a slot goes by `UI.pic`, which does.
+is asked for by. `part_icon(look, px)` and `part_mesh(look)` answer with nothing while it is being drawn; ask again. Whatever paints a slot goes by
+`UI.pic`, which does.
 
 What hangs on whose rack is known to whoever keeps the stock (`Stage::racked`); `Pegs` hangs it there.
 

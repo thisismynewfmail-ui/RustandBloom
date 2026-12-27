@@ -1422,7 +1422,7 @@ impl BloomBlaze {
                 }
             }
             // (nobody is drawn with an arrow going on behind them for a moment)
-            let hit = c.is_some_and(|c| q.age > 0.03 && c.near(to, 0.34).any(|(p, id)| id != q.by && to.y > p.y && to.y < p.y + 1.75));
+            let hit = c.is_some_and(|c| q.age > 0.03 && c.meets(to, q.by));
             q.at = to;
             if hit {
                 q.held = dt.max(0.001);
