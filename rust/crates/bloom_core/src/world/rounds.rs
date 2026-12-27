@@ -17,21 +17,21 @@ use bloom_arms::paint::{Mat, Weave, VOID};
 use bloom_arms::Model;
 
 /// Cartridge brass: yellower than what the Cinderlock works call by that name.
-const CASE: Mat = Mat::new([0x56390F, 0x80591C, 0xAC7F2E, 0xD0A244, 0xE9C566, 0xFAE8A6]).fall(0.55).grain(0.6).belly(0.7).edge(0.8);
+const CASE: Mat = Mat::new([0x785526, 0x956B2B, 0xB18331, 0xCB9E40, 0xDEBB5E, 0xEBDA9A]).fall(0.55).grain(0.6).belly(0.7).edge(0.8).sheen(0.75);
 /// The same after it has been fired once: brown at the mouth, and not so bright.
-const FIRED: Mat = Mat::new([0x3E2A12, 0x64481F, 0x8A672F, 0xAC8742, 0xC8A660, 0xE2CB92]).fall(0.6).grain(1.1).belly(0.4).fleck((0x7A4A3A, 0.18));
-const LEAD: Mat = Mat::new([0x2B2C32, 0x41434B, 0x595C65, 0x747782, 0x9599A3, 0xBFC3CB]).fall(0.7).grain(0.8);
-const HULL_RED: Mat = Mat::new([0x450A0E, 0x701318, 0x9C1F22, 0xC4332E, 0xE15747, 0xF59078]).fall(0.6).grain(0.45).edge(0.7);
-const OLIVE: Mat = Mat::new([0x1F2718, 0x313D26, 0x465638, 0x5D6F49, 0x788C5E, 0x9DAF80]).fall(0.6).grain(0.8);
-const YELLOW: Mat = Mat::new([0x6A4A0C, 0x957014, 0xC49A20, 0xE4BC38, 0xF4D664, 0xFFF0AC]).fall(0.5).grain(0.6);
-const TIN_RED: Mat = Mat::new([0x4E1010, 0x78191A, 0xA32826, 0xC63D32, 0xDE5F4A, 0xF09478]).fall(0.5).grain(0.8).fleck((0x7A4A30, 0.10));
-const LINEN: Mat = Mat::new([0x6E604A, 0x918265, 0xB2A384, 0xCEC1A2, 0xE4DABF, 0xF6EFDC]).fall(0.6).grain(0.9).weave(Weave::Check);
-const FELT: Mat = Mat::new([0x7C7058, 0x9E917A, 0xBDB199, 0xD8CDB6, 0xEAE1CD, 0xFAF5E8]).fall(0.4).grain(1.4);
-const FLINT: Mat = Mat::new([0x1C1B1A, 0x2F2D2B, 0x46433F, 0x625E57, 0x8A8474, 0xBDB6A2]).fall(0.9).grain(0.8).clump(2.2).edge(1.2);
-const PLUME: Mat = Mat::new([0x8E887C, 0xB2ACA0, 0xD0CBC0, 0xE6E2D8, 0xF4F1EA, 0xFFFFFF]).fall(0.3).grain(0.7);
+const FIRED: Mat = Mat::new([0x5F4528, 0x77582C, 0x906C33, 0xA6823E, 0xBA9956, 0xC8B27D]).fall(0.6).grain(1.1).belly(0.4).fleck((0x7A4A3A, 0.18)).sheen(0.5);
+const LEAD: Mat = Mat::new([0x37383F, 0x494B54, 0x5C5F68, 0x71747E, 0x858992, 0x9B9FA6]).fall(0.7).grain(0.8).sheen(0.6);
+const HULL_RED: Mat = Mat::new([0x5B181A, 0x7D1C1F, 0xA02224, 0xC0302C, 0xD54F40, 0xD77A64]).fall(0.6).grain(0.45).edge(0.7).sheen(0.45);
+const OLIVE: Mat = Mat::new([0x27301F, 0x37442B, 0x48583A, 0x5B6D47, 0x6F8256, 0x87976C]).fall(0.6).grain(0.8).sheen(0.25);
+const YELLOW: Mat = Mat::new([0x99722E, 0xB1882A, 0xC99F25, 0xDFB734, 0xEFD160, 0xFAEBA8]).fall(0.5).grain(0.6).sheen(0.35);
+const TIN_RED: Mat = Mat::new([0x611C1B, 0x842020, 0xA62A27, 0xC33B31, 0xD75A46, 0xD98369]).fall(0.5).grain(0.8).fleck((0x7A4A30, 0.10)).sheen(0.4);
+const LINEN: Mat = Mat::new([0x8A7A61, 0xA09071, 0xB6A687, 0xCABE9F, 0xDFD5BA, 0xF1EAD7]).fall(0.6).grain(0.9).weave(Weave::Check).sheen(0.05);
+const FELT: Mat = Mat::new([0x94876D, 0xAA9D85, 0xC0B39B, 0xD5CBB4, 0xE7DECB, 0xF7F2E5]).fall(0.4).grain(0.9).sheen(0.05);
+const FLINT: Mat = Mat::new([0x242321, 0x363432, 0x4A4743, 0x5E5A53, 0x746F60, 0x8A8473]).fall(0.9).grain(0.8).clump(2.2).edge(1.2).sheen(0.45);
+const PLUME: Mat = Mat::new([0x9F998C, 0xB5AFA3, 0xCBC6BB, 0xE1DDD3, 0xEFECE5, 0xFAFAFA]).fall(0.3).grain(0.7).sheen(0.05);
 /// A cell that has given all it had.
-const SPENT: Mat = Mat::new([0x141618, 0x202326, 0x2E3236, 0x40454A, 0x565C62, 0x757C83]).fall(0.6).grain(1.2).weave(Weave::Rot);
-const BLUE: Mat = Mat::new([0x14202E, 0x1E3142, 0x2B455A, 0x3C5D76, 0x537B96, 0x7CA6C0]).fall(0.6).grain(0.8);
+const SPENT: Mat = Mat::new([0x141618, 0x202326, 0x2E3236, 0x40454A, 0x53585E, 0x666D73]).fall(0.6).grain(0.9).weave(Weave::Rot).sheen(0.35);
+const BLUE: Mat = Mat::new([0x162231, 0x203345, 0x2C475C, 0x3A5B74, 0x4A708A, 0x60869D]).fall(0.6).grain(0.8).sheen(0.45);
 
 /// Eight corners round a point, `r` to the flats: across, and along.
 fn ring(x: f32, z: f32, r: f32) -> [[f32; 2]; 8] {

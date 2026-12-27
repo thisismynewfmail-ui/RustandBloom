@@ -23,7 +23,9 @@ puzzled out. What was done to somebody with one they remember by the weapon, by 
 ## The gunsmith
 
 `bloom_arms` is a crate of its own, with no people in it and no engine, so that it compiles in seconds and one can look at what
-one is making: `cargo run -p bloom_arms --example arms -- story "Shock Stick" out.png`.
+one is making: `cargo run --profile quick -p bloom_arms --example arms -- look "Shock Stick" out.png` shows both flanks, the top, and what whoever
+holds it sees. Two seconds after a change it is there. (`arms` by itself says what else it can do: walls of them, one weapon in every finish
+of its maker, every material, every mark.)
 
 | File | What it says |
 |---|---|
@@ -31,7 +33,12 @@ one is making: `cargo run -p bloom_arms --example arms -- story "Shock Stick" ou
 | `bloom_arms/src/maker.rs` | sixteen makers: what each makes, for which people, and what all their work does |
 | `bloom_arms/src/parts/mod.rs` | the table of parts, nine `Slot`s; a file for each group of makers beside it |
 | `bloom_arms/src/kit.rs` | the bench parts are made on: boxes, tapers, plates, joints, and the `Points` hands and eyes want to know of |
-| `bloom_arms/src/paint.rs`, `bloom_arms/src/look.rs`, `bloom_arms/src/finish.rs` | materials as ramps of six colours, and which of them a finish uses where |
+| `bloom_arms/src/paint.rs`, `bloom_arms/src/look.rs` | materials as ramps of six colours and how the light lies on them; the eight places they are used in (`Look`), and the letters drawings are made in |
+| `bloom_arms/src/weave.rs` | how a material is worked: planed, chequered, quilted, etched, punched |
+| `bloom_arms/src/skin.rs` | what is laid over a whole weapon: stripes, a dip in another colour, gold corners, a row of chrysanthemums |
+| `bloom_arms/src/mark.rs` | what is stamped on it, and what the years take off its edges |
+| `bloom_arms/src/finish.rs` | the list of finishes |
+| `bloom_arms/src/coats/mod.rs`, `bloom_arms/src/coats/` | what each maker paints with, a file to each: `bloom_arms/src/coats/hob.rs`, `bloom_arms/src/coats/verrier.rs`, `bloom_arms/src/coats/union.rs`, `bloom_arms/src/coats/quietline.rs`, `bloom_arms/src/coats/raijin.rs`, `bloom_arms/src/coats/eisenbart.rs`, `bloom_arms/src/coats/shirakawa.rs`, `bloom_arms/src/coats/cinderlock.rs`, `bloom_arms/src/coats/wrackham.rs`, `bloom_arms/src/coats/sethar.rs`, `bloom_arms/src/coats/gutter.rs`, `bloom_arms/src/coats/tarnish.rs`, `bloom_arms/src/coats/visitor.rs`, `bloom_arms/src/coats/husbandry.rs`, `bloom_arms/src/coats/elder.rs`, `bloom_arms/src/coats/nobody.rs` |
 | `bloom_arms/src/load.rs`, `bloom_arms/src/quirk.rs`, `bloom_arms/src/story.rs`, `bloom_arms/src/name.rs` | what it is loaded with, what else is odd about it, the ones people tell each other about, what it is called |
 | `bloom_arms/src/mech.rs` | the works: what every part and each of the two hands does at any moment of a shot, of loading, of clearing a jam |
 | `bloom_arms/src/frame.rs` | `Piece::facts` and `Piece::frame`: worked out once and kept |
@@ -41,6 +48,22 @@ The storied ones among them were measured off the pictures in `weapon_concept_im
 gunsmith makes of a few numbers:
 
 ![The concept pictures, and the same weapons out of the gunsmith's shop](../img/weapon_references.jpg)
+
+### How they are painted
+
+The pictures were measured face by face, and the paint keeps to what they do (`paint::measure` says how well):
+
+* **A material is six flat colours**, each a small, even step from the next. Nothing lies in between, nothing is strewn.
+* **The light is placed**: a little above the middle of a face, and down from there step by step to the foot and to both ends. Where one step
+  ends may wander by a square, and by no more.
+* **What sets one part off from the next is another material.** Metal, dark and trim have to be told apart at arm's length; a test counts how far apart
+  they are (`Mat::apart`).
+* **Patterns are drawn, and lie under the light.** A `Skin` is measured on the weapon and not on the part, so that a stripe goes on from the frame over the
+  barrel; it is as light at the top and as dark at the foot as what it crosses.
+* **Wear is on the edges**: `Piece::worn` in four steps, bright chips where a holster rubs. The middle of a face stays clean.
+
+`tools/beside.py "Closing Time" out.png` finds from where a reference picture was taken, lays the copy under it, and says how far the outlines and the
+colours are apart.
 
 A weapon is built with its grip at the origin, the muzzle toward -Z, 48 texels to the metre (a body has 32). What is swung stands on
 its hilt: the tip toward +Y, the edge toward -Z. There are no fingers on any of them, and none are laid over them: a hand that
@@ -107,7 +130,10 @@ sets it back to nought at every step, and whoever is to go on holding one starts
 
 * **A part:** a function in the file of its maker under `bloom_arms/src/parts/`, and a line **at the end** of `table!` (weapons are saved by the number of their parts). Then
   `cargo run -p bloom_arms --example arms -- check <maker> all 200` and look at `arms sheet`.
-* **A finish, a quirk, a story:** a line at the end of its table, for the same reason.
+* **A finish:** a function in the file of its maker under `bloom_arms/src/coats/` that says what each of the eight places is made of (and, if it has one, what is laid over it), and a line at the end of `finish.rs`.
+  Look at `arms finishes <maker>`: if it could be taken for one of its neighbours it is not one yet. `arms clean <maker>` says which of its materials are too much alike.
+* **A pattern:** a page in the maker's `COAT.book`, drawn in letters (`skin::motif`, `skin::frieze`, `skin::script`) or by one of the functions in `skin.rs`. **A mark:** a `Stamp` in `COAT.marks`.
+* **A quirk, a story:** a line at the end of its table, for the same reason.
 * **A maker or a kind:** a line in `makers!` or `classes!` (saved by name); then the compiler asks for the rest. A kind also needs an item (`things!` in `life/item.rs`), `id_of`, `feed`, and its
   ways of being swung (`Class::swings`) if it is not fired.
 * **A kind of harm:** `Harm`, its row in `way` (`life/med.rs`), its reaction (`anim/reel.rs`), its sound (`thud` in `life/fight.rs`), its look (`godot/scripts/blaze.gd`),
@@ -124,6 +150,7 @@ sets it back to nought at every step, and whoever is to go on holding one starts
 
 * **Do not put a hand where a picture says it should be.** Mark the place on the weapon (`Points`) and let the arm go there; otherwise it fits one weapon and one arm.
 * **Do not renumber a table.** `ledger` holds them in order.
+* **Do not strew squares.** Not with dice in a part, not with noise in the shader (`arms.gdshader`). Whatever is not where somebody would have put it is mud from two metres off.
 * **Do not call `Piece::model` on the main thread.** It paints the whole weapon. `bloom_godot/src/arms.rs` has it done elsewhere.
 * **Do not give a number to `Prop`** for a weapon that hangs on a wall: props are saved by position. Keep the piece in a table beside them.
 * **Do not decide for people.** If they ought to be afraid of something, let them have seen it done.

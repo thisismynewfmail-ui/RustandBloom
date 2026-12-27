@@ -300,6 +300,9 @@ fn card(p: &Piece) -> VarDictionary {
     let stats: VarArray = v.iter().map(|(k, n, x, t, m)| vdict! { "k" => *k, "name" => *n, "v" => *x, "text" => t.as_str(), "more" => *m }.to_variant()).collect();
     let mut lines = VarArray::new();
     let mut say = |g: &str, s: &str| lines.push(&varray![g, s].to_variant());
+    if let Some(f) = bloom_arms::finish::FINISHES.get(p.finish as usize) {
+        say("brush", &format!("finish: {}", f.id));
+    }
     say("gear", p.maker.gift());
     for q in p.quirk.iter().filter_map(|q| bloom_arms::quirk::at(*q)) {
         say("star", q.line);

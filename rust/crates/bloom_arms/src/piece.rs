@@ -249,7 +249,8 @@ impl Piece {
             }
         }
         // (in the four steps in which `look_key` tells one from another)
-        crate::mark::chip(b, (self.worn.min(100) / 25) as f32 * 0.25, &mut self.dice("worn"));
+        let through = matches!(self.maker, Maker::Visitor | Maker::Elder);
+        crate::mark::chip(b, (self.worn.min(100) / 25) as f32 * 0.25, through, &mut self.dice("worn"));
     }
     pub fn model(&self) -> Model {
         let mut b = self.build();

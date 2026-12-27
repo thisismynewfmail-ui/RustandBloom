@@ -7,7 +7,7 @@
 use crate::dice::{at, Dice};
 use crate::kit::Bench;
 use crate::look::Look;
-use crate::paint::{blend, Facing, Mat, Rgba, Role, DRAWN};
+use crate::paint::{blend, lab, Facing, Mat, Rgba, Role, DRAWN};
 use crate::parts::Slot;
 use crate::skin::{lies, slot, Lie};
 use glam::Vec3;
@@ -141,9 +141,17 @@ pub fn stamp(b: &mut Bench, s: &Stamp, d: &mut Dice) -> bool {
     any
 }
 
+/// Is it a coat of paint, so that something else comes to light where it has gone? Nobody paints a thing in the colour of brass,
+/// copper or iron, and nobody paints chrome.
+fn painted(m: &Mat) -> bool {
+    let q = lab(blend(m.ramp[2], m.ramp[3], 0.5));
+    let (much, hue) = (q[1].hypot(q[2]), q[2].atan2(q[1]).to_degrees());
+    m.sheen < 0.3 || m.sheen < 0.6 && (much > 0.04 && !(25.0..100.0).contains(&hue) || q[0] > 0.72)
+}
 /// Years of it: `much` 0 out of the grease .. 1 carried until nobody knew what colour it had been. The edges go first, in
 /// short bright runs, and then a scratch here and there. Never the middle of a face, never a square by itself in it.
-pub fn chip(b: &mut Bench, much: f32, d: &mut Dice) {
+/// `through`: it is the same all the way through, as stone is, and shells.
+pub fn chip(b: &mut Bench, much: f32, through: bool, d: &mut Dice) {
     let seed = d.next();
     if much < 0.12 {
         return;
@@ -159,7 +167,7 @@ pub fn chip(b: &mut Bench, much: f32, d: &mut Dice) {
         let (soft, shows): (bool, [Rgba; 2]) = match t.mat.role {
             Role::Wrap => continue,
             Role::Wood => (true, [Mat { ramp: t.mat.ramp.map(|c| blend(c, 0xD2B48C, 0.30)), ..t.mat }.at(5), t.mat.at(5)]),
-            _ if t.mat.sheen < 0.3 => (false, [bare.at(4), bare.at(2)]),
+            _ if !through && painted(&t.mat) => (false, [bare.at(4), bare.at(2)]),
             _ => (false, [t.mat.at(5), t.mat.at(4)]),
         };
         let run = |a: i32, k: i32| at(a.div_euclid(2) + k * 77, k, seed);
@@ -225,7 +233,7 @@ mod tests {
         for (m, c) in [(Maker::Union, Class::Rifle), (Maker::Cinderlock, Class::Shotgun), (Maker::Hob, Class::Scatter), (Maker::Visitor, Class::Ray)] {
             for n in 0..6 {
                 let p = Piece::forge(m, c, 2, &mut Dice::new(n));
-                let of = |much: f32| { let mut b = p.build(); chip(&mut b, much, &mut Dice::new(9)); b };
+                let of = |much: f32| { let mut b = p.build(); chip(&mut b, much, false, &mut Dice::new(9)); b };
                 let (new, old) = (of(0.0), of(1.0));
                 assert!(new.tiles.iter().zip(&p.build().tiles).all(|(a, b)| a.px == b.px));
                 for (a, b) in new.tiles.iter().zip(&old.tiles) {
