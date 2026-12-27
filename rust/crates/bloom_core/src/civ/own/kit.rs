@@ -304,6 +304,45 @@ impl<'a> Work<'a> {
         }
         flights % 2 == 1
     }
+    /// A ramp winding up round a middle in half steps, filling the ring from `r0` to `r1`: from the floor `y0`
+    /// to the floor `y1`, up by `rise` (five or more) each time round. It sets out at the share `at` of the way
+    /// round from the front and goes clockwise as a map would show it. `under` is what it stands on: one course
+    /// of it, or solid down to the turn below with `solid`. Says at what share of the way round it arrives.
+    #[allow(clippy::too_many_arguments)]
+    pub fn spiral(&mut self, (cx, cz): (f32, f32), (r0, r1): (f32, f32), (y0, y1): (i32, i32), rise: f32, at: f32, m: Id, under: State, solid: bool) -> f32 {
+        let turns = (y1 - y0) as f32 / rise;
+        let r = r1.ceil() as i32 + 1;
+        let (ix, iz) = (cx.round() as i32, cz.round() as i32);
+        for n in 0..=turns.floor() as i32 {
+            for z in iz - r..=iz + r {
+                for x in ix - r..=ix + r {
+                    let (dx, dz) = (x as f32 - cx, z as f32 - cz);
+                    let q = dx.hypot(dz);
+                    if q < r0 - 0.35 || q > r1 + 0.35 {
+                        continue;
+                    }
+                    let t = (dx.atan2(-dz) / std::f32::consts::TAU - at).rem_euclid(1.0) + n as f32;
+                    if t > turns + 0.02 {
+                        continue;
+                    }
+                    // half blocks climbed so far, and the block the feet are on
+                    let h = (t * rise * 2.0).round() as i32;
+                    let y = y0 + 1 + h.div_euclid(2);
+                    for k in 0..=3 {
+                        self.c.put(x, y + k, z, AIR);
+                    }
+                    if h % 2 == 1 {
+                        self.c.put(x, y, z, st(m, shape::SLAB));
+                    }
+                    let foot = if solid { y0 + 1 } else { y - 1 };
+                    for k in foot..y {
+                        self.c.put(x, k, z, if k == y - 1 && h % 2 == 0 { m } else { under });
+                    }
+                }
+            }
+        }
+        (at + turns).rem_euclid(1.0)
+    }
     /// A ladder on the face of whatever is on its `dir` side.
     pub fn ladder(&mut self, x: i32, z: i32, y0: i32, y1: i32, dir: usize) {
         for y in y0..=y1 {
@@ -422,6 +461,51 @@ impl<'a> Work<'a> {
     pub fn curve(&mut self, pts: &[(Vec3, f32)], m: State) {
         for (a, b) in along(pts) {
             self.limb(a.0, b.0, a.1, b.1, m);
+        }
+    }
+
+    /// Anything smooth, drawn to half a block: `f` says how far a place is from the skin of it, less than
+    /// nought inside, and every block takes whichever shape (whole, half, step, panel) fits best what is in
+    /// it. What is as large as a house then looks carved and not stacked.
+    pub fn sculpt(&mut self, a: Vec3, b: Vec3, f: impl Fn(Vec3) -> f32, m: impl Fn(Vec3) -> Id) {
+        let edge = Vec3::new(self.w as f32, self.c.h as f32, self.d as f32) - 0.5;
+        let (lo, hi) = (a.min(b).max(Vec3::new(0.0, -self.c.below as f32, 0.0)), a.max(b).min(edge));
+        let c = &mut self.c;
+        moulded(lo, hi, f, m, |x, y, z, s| if meta(s) == shape::CUBE || !c.is_solid(x, y, z) { c.put(x, y, z, s) });
+    }
+    /// Lumps pressed together until they have run into one another by `melt` blocks: figures, beasts, whatever
+    /// has muscles. Each keeps its own colour up to the seam.
+    pub fn model(&mut self, v: &[Lump], melt: f32) {
+        let (lo, hi) = span(v, melt);
+        self.sculpt(lo, hi, |p| melted(v, melt, p), |p| skin(v, p));
+    }
+    /// An outline turned about a line: jars, horns, bells, domes with a waist. `at` is the middle of its foot;
+    /// `axis` which way it stands, as in `mover` (1 is upright, 4 hangs down). `wall` thick if it is to be
+    /// hollow, and then what was inside it is gone.
+    pub fn lathe(&mut self, at: Vec3, axis: u8, line: &Line, wall: Option<f32>, m: impl Fn(Vec3) -> Id) {
+        let (w, h) = (line.wide(), line.high());
+        let u = [Vec3::X, Vec3::Y, Vec3::Z, Vec3::NEG_X, Vec3::NEG_Y, Vec3::NEG_Z][axis as usize % 6];
+        let round = (Vec3::ONE - u.abs()) * w;
+        let far = |p: Vec3| { let q = p - at; let y = q.dot(u); line.far((q - u * y).length(), y, !line.bare) };
+        self.drawn((at - round).min(at + u * h - round), (at + round).max(at + u * h + round), far, |_| -9.0, wall, m);
+    }
+    /// An outline drawn out into a vault, along x or z, from one end `a` of the middle line of its floor to the
+    /// other. It has no floor and no ends.
+    pub fn vault(&mut self, a: Vec3, b: Vec3, line: &Line, wall: Option<f32>, m: impl Fn(Vec3) -> Id) {
+        let along_x = (b.x - a.x).abs() > (b.z - a.z).abs();
+        let side = if along_x { Vec3::Z } else { Vec3::X } * line.wide();
+        let far = |p: Vec3| line.far(if along_x { p.z - a.z } else { p.x - a.x }.abs(), p.y - a.y, false);
+        let (e0, e1) = if along_x { (a.x.min(b.x), a.x.max(b.x)) } else { (a.z.min(b.z), a.z.max(b.z)) };
+        let ends = |p: Vec3| { let t = if along_x { p.x } else { p.z }; (e0 - t).max(t - e1) };
+        self.drawn(a.min(b) - side, a.max(b) + side + Vec3::Y * line.high(), far, ends, wall, m);
+    }
+    fn drawn(&mut self, lo: Vec3, hi: Vec3, far: impl Fn(Vec3) -> f32, ends: impl Fn(Vec3) -> f32, wall: Option<f32>, m: impl Fn(Vec3) -> Id) {
+        match wall {
+            None => self.sculpt(lo, hi, |p| far(p).max(ends(p)), m),
+            Some(t) => {
+                self.carve(lo, hi, |p| far(p) < -t * 0.6 && ends(p) < 0.0, |_| AIR);
+                self.sculpt(lo, hi, |p| { let q = far(p); q.max(-t - q).max(ends(p)) }, m);
+            }
         }
     }
 
@@ -634,6 +718,180 @@ impl<'a> Work<'a> {
     pub fn name(&self) -> &'static str {
         ARCHES[self.o.arch as usize].name
     }
+}
+
+/// A lump of something to model with (`Work::model`): a limb, an egg, or a block with its edges worn off.
+#[derive(Clone, Copy)]
+pub struct Lump {
+    a: Vec3,
+    b: Vec3,
+    r: Vec3,
+    kind: u8,
+    m: Id,
+}
+impl Lump {
+    /// Round at both ends, as thick as `r0` at one and `r1` at the other.
+    pub fn limb(a: Vec3, b: Vec3, r0: f32, r1: f32, m: Id) -> Lump {
+        Lump { a, b, r: Vec3::new(r0, r1, 0.0), kind: 0, m }
+    }
+    pub fn egg(at: Vec3, r: Vec3, m: Id) -> Lump {
+        Lump { a: at, b: at, r, kind: 1, m }
+    }
+    /// From corner to corner, `worn` off every edge.
+    pub fn block(lo: Vec3, hi: Vec3, worn: f32, m: Id) -> Lump {
+        Lump { a: lo, b: hi, r: Vec3::splat(worn), kind: 2, m }
+    }
+    fn span(&self) -> (Vec3, Vec3) {
+        let r = match self.kind { 0 => Vec3::splat(self.r.x.max(self.r.y)), 1 => self.r, _ => Vec3::ZERO } + 1.0;
+        (self.a.min(self.b) - r, self.a.max(self.b) + r)
+    }
+    /// How far a place is from the skin of it.
+    fn far(&self, p: Vec3) -> f32 {
+        match self.kind {
+            0 => {
+                let e = self.b - self.a;
+                let t = ((p - self.a).dot(e) / e.length_squared().max(1e-6)).clamp(0.0, 1.0);
+                (p - self.a - e * t).length() - self.r.x - (self.r.y - self.r.x) * t
+            }
+            1 => {
+                let q = (p - self.a) / self.r;
+                let k = q.length();
+                k * (k - 1.0) / (q / self.r).length().max(1e-4)
+            }
+            _ => {
+                let half = (self.b - self.a) * 0.5 - self.r.x;
+                let q = (p - (self.a + self.b) * 0.5).abs() - half;
+                q.max(Vec3::ZERO).length() + q.max_element().min(0.0) - self.r.x
+            }
+        }
+    }
+}
+
+/// How far round about some lumps one has to look.
+fn span(v: &[Lump], melt: f32) -> (Vec3, Vec3) {
+    v.iter().fold((Vec3::splat(1e6), Vec3::splat(-1e6)), |(a, b), l| { let (p, q) = l.span(); (a.min(p - melt * 0.5), b.max(q + melt * 0.5)) })
+}
+/// How far a place is from the skin of lumps that have run together.
+fn melted(v: &[Lump], melt: f32, p: Vec3) -> f32 {
+    v.iter().fold(1e6, |a, l| {
+        let b = l.far(p);
+        let h = (melt - (a - b).abs()).max(0.0) / melt.max(1e-3);
+        a.min(b) - h * h * melt * 0.25
+    })
+}
+fn skin(v: &[Lump], p: Vec3) -> Id {
+    v.iter().map(|l| (l.far(p), l.m)).fold((f32::MAX, AIR), |a, b| if b.0 < a.0 { b } else { a }).1
+}
+/// The same as `sculpt`, for a part that moves: its blocks, counted from the one the still point is in, whose
+/// middle is at (0.5, 0.5, 0.5).
+pub fn cast(a: Vec3, b: Vec3, f: impl Fn(Vec3) -> f32, m: impl Fn(Vec3) -> Id) -> Vec<([i16; 3], State)> {
+    let mut v = vec![];
+    moulded(a, b, f, m, |x, y, z, s| v.push(([x as i16, y as i16, z as i16], s)));
+    v
+}
+/// Lumps run together (`Work::model`), for a part that moves.
+pub fn cast_model(v: &[Lump], melt: f32) -> Vec<([i16; 3], State)> {
+    let (lo, hi) = span(v, melt);
+    cast(lo, hi, |p| melted(v, melt, p), |p| skin(v, p))
+}
+/// Every block of something smooth, and the shape it takes.
+fn moulded(a: Vec3, b: Vec3, f: impl Fn(Vec3) -> f32, m: impl Fn(Vec3) -> Id, mut put: impl FnMut(i32, i32, i32, State)) {
+    let (lo, hi) = (a.min(b).floor().as_ivec3(), a.max(b).ceil().as_ivec3());
+    for y in lo.y..hi.y {
+        for z in lo.z..hi.z {
+            for x in lo.x..hi.x {
+                let p = Vec3::new(x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5);
+                let far = f(p);
+                if far > 1.0 {
+                    continue;
+                }
+                let form = if far < -1.0 { Some(shape::CUBE) } else {
+                    // which eighths of the block are inside: bit 0 east, bit 1 south, bit 2 up
+                    let part = |i: i32, k: i32| if i >> k & 1 == 1 { 0.25 } else { -0.25 };
+                    fitting((0..8).filter(|i| f(p + Vec3::new(part(*i, 0), part(*i, 2), part(*i, 1))) < 0.0).fold(0u8, |w, i| w | 1 << i))
+                };
+                if let Some(form) = form {
+                    put(x, y, z, st(m(p), form));
+                }
+            }
+        }
+    }
+}
+
+/// A smooth line through some points as lumps to model with, as thick at each as it says.
+pub fn lumps(pts: &[(Vec3, f32)], m: Id) -> impl Iterator<Item = Lump> {
+    along(pts).into_iter().map(move |(a, b)| Lump::limb(a.0, b.0, a.1, b.1, m))
+}
+
+/// An outline from the foot up: how far out it is at each height. To be turned (`lathe`) or drawn out
+/// (`vault`), or asked.
+#[derive(Clone)]
+pub struct Line {
+    p: Vec<(f32, f32)>,
+    /// no lid on it, no floor under it
+    open: bool,
+    bare: bool,
+}
+impl Line {
+    /// Through these points, rounded.
+    pub fn new(p: &[(f32, f32)]) -> Line {
+        let v: Vec<(Vec3, f32)> = p.iter().map(|q| (Vec3::new(q.0, q.1, 0.0), 0.0)).collect();
+        let mut out = vec![p[0]];
+        for (_, b) in along(&v) {
+            // (never folded back on itself)
+            let y = b.0.y.max(out[out.len() - 1].1 + 0.01);
+            out.push((b.0.x.max(0.0), y));
+        }
+        Line { p: out, open: false, bare: false }
+    }
+    pub fn open(mut self) -> Line {
+        self.open = true;
+        self
+    }
+    /// For what stands on a floor of its own.
+    pub fn bare(mut self) -> Line {
+        self.bare = true;
+        self
+    }
+    pub fn wide(&self) -> f32 {
+        self.p.iter().fold(0.0, |a, q| a.max(q.0))
+    }
+    pub fn high(&self) -> f32 {
+        self.p[self.p.len() - 1].1
+    }
+    /// How far out it is at a height.
+    pub fn at(&self, y: f32) -> f32 {
+        let k = self.p.partition_point(|q| q.1 <= y).clamp(1, self.p.len() - 1);
+        let (a, b) = (self.p[k - 1], self.p[k]);
+        a.0 + (b.0 - a.0) * ((y - a.1) / (b.1 - a.1)).clamp(0.0, 1.0)
+    }
+    /// How far a place is from the line, less than nought inside. With or without a floor to it.
+    pub fn far(&self, x: f32, y: f32, floor: bool) -> f32 {
+        let (first, last) = (self.p[0], self.p[self.p.len() - 1]);
+        let to = |a: (f32, f32), b: (f32, f32)| {
+            let (ex, ey, px, py) = (b.0 - a.0, b.1 - a.1, x - a.0, y - a.1);
+            let t = ((px * ex + py * ey) / (ex * ex + ey * ey).max(1e-6)).clamp(0.0, 1.0);
+            (px - ex * t).hypot(py - ey * t)
+        };
+        let mut d = self.p.windows(2).map(|w| to(w[0], w[1])).fold(f32::MAX, f32::min);
+        if floor {
+            d = d.min(to((0.0, first.1), first));
+        }
+        if !self.open {
+            d = d.min(to((0.0, last.1), last));
+        }
+        if y > first.1 && y < last.1 && x < self.at(y) { -d } else { d }
+    }
+}
+
+/// The shape that fits best the eighths of a block that are to be filled (see `sculpt`), or nothing.
+fn fitting(w: u8) -> Option<u16> {
+    // the half of a level that lies on each side: N E S W
+    const SIDE: [u8; 4] = [0b0011, 0b1010, 0b1100, 0b0101];
+    let whole = [(0xFF, shape::CUBE), (0x0F, shape::SLAB), (0xF0, shape::SLAB_TOP)].into_iter();
+    let part = (0..4u16).flat_map(|d| { let s = SIDE[d as usize]; [(0x0F | s << 4, shape::STAIR + d), (0xF0 | s, shape::STAIR_TOP + d), (s | s << 4, shape::PANEL + d)] });
+    let (c, form) = whole.chain(part).min_by_key(|(c, _)| (c ^ w).count_ones())?;
+    ((c ^ w).count_ones() < w.count_ones()).then_some(form)
 }
 
 fn wash(i: Id) -> crate::color::Rgb {
