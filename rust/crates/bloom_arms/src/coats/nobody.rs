@@ -51,7 +51,7 @@ mats! {
     ODD_ALLEY_WHITE "alley white" [0xBABBC4, 0xC1C8CE, 0xCBD4D6, 0xD7DFDD, 0xE5EAE5, 0xF3F4EF], grain(0.3), fall(0.42), edge(0.6), sheen(0.5);
     ODD_CAROUSEL_CREAM "fairground cream" [0xCDB38C, 0xD4BE98, 0xDCCAA5, 0xE3D5B2, 0xEBE0C1, 0xF2EBD1], grain(0.4), fall(0.42), belly(1.1), edge(0.4), sheen(0.45);
     ODD_FAIRGROUND_GOLD "fairground gold" [0x9B6335, 0xAF7437, 0xC38738, 0xD29D46, 0xDDB460, 0xE8CB7B], grain(0.6), fall(0.6), belly(1.1), sheen(0.75);
-    ODD_PIANO_BLACK "piano black" [0x0D0C0E, 0x161619, 0x212025, 0x2C2B31, 0x37373D, 0x42434A], grain(0.25), fall(0.6), belly(1.3), edge(0.9), sheen(0.55);
+    ODD_PIANO_BLACK "piano black" [0x131315, 0x1D1C20, 0x27262B, 0x313036, 0x3B3B42, 0x45464D], grain(0.25), fall(0.6), belly(1.3), edge(0.9), sheen(0.55);
     ODD_IVORY "piano ivory" [0xC5B59B, 0xCDC0A7, 0xD6CBB2, 0xDED6BF, 0xE6E1CD, 0xEFECDB], grain(0.3), fall(0.3), sheen(0.4);
     /// paper, for whoever has crayons
     ODD_SCHOOL_PAPER "sugar paper" [0xC8BEAA, 0xD0C8B5, 0xD9D2C0, 0xE1DCCC, 0xEAE7D8, 0xF2F1E5], grain(0.3), fall(0.25), sheen(0.05);
@@ -74,11 +74,11 @@ mats! {
     ODD_SACKING "sacking" [0x554438, 0x604F41, 0x6C5A49, 0x776652, 0x82725C, 0x8C7E67], grain(0.4), fall(0.35), sheen(0.05), weave(Weave::Pebble);
     /// what everything is mended with; it was meant for ducts
     DUCT_TAPE "silver tape" [0x7D8085, 0x878B90, 0x91979A, 0x9CA2A4, 0xA7ADAE, 0xB3B8B9], grain(0.3), fall(0.35), sheen(0.15);
-    ODD_BLACK_TAPE "hockey tape" [0x100E0C, 0x191614, 0x221F1D, 0x2B2826, 0x34312F, 0x3E3B39], grain(0.3), fall(0.35), sheen(0.15);
+    ODD_BLACK_TAPE "hockey tape" [0x151311, 0x1E1B19, 0x282522, 0x312E2C, 0x3B3836, 0x454240], grain(0.3), fall(0.35), sheen(0.15);
     ODD_RED_TAPE "red tape" [0x810817, 0x91181D, 0xA22424, 0xB0342D, 0xBC4539, 0xC85546], grain(0.3), fall(0.35), sheen(0.15);
     ODD_DRIED_BLOOD "what does not come out" [0x300007, 0x3F030B, 0x4F0910, 0x5E1316, 0x6D1F1C, 0x7B2A23], grain(0.6), fall(0.4), sheen(0.2);
     // ---- metal, by where it was
-    ODD_YARD_RUST "yard rust" [0x572319, 0x682C1B, 0x78371B, 0x87431C, 0x945121, 0xA15F27], grain(0.9), fall(0.4), clump(2.0), fleck((0x8A5A28, 0.18)), sheen(0.05);
+    ODD_YARD_RUST "yard rust" [0x572319, 0x682C1B, 0x78371B, 0x87431C, 0x945121, 0xA15F27], grain(0.9), fall(0.4), clump(2.0), fleck((0x96481A, 0.16)), sheen(0.05);
     ODD_POT_BLACK "pot black" [0x140F0E, 0x1D1816, 0x27221F, 0x312B28, 0x3B3631, 0x45403A], grain(0.7), fall(0.5), fleck((0x3A2C22, 0.12));
     ODD_DUSTBIN "dustbin zinc" [0x676D71, 0x737A7D, 0x7F878A, 0x8D9496, 0x9AA2A3, 0xA8AFB0], grain(0.8), fall(0.45), clump(2.2), fleck((0x7C8C94, 0.18)), sheen(0.5);
     ODD_CUTLERY "cutlery" [0x70757C, 0x80868B, 0x90979B, 0xA2A8AB, 0xB4BABB, 0xC6CCCC], grain(0.4), fall(0.6), belly(1.5), edge(0.6), sheen(0.75);
@@ -236,6 +236,10 @@ fn stickers(k: &Skin, q: &Spot) -> Ink {
 /// Strokes in fives, the fifth across the other four. Somebody has been counting something.
 fn tally(_: &Skin, q: &Spot) -> Ink {
     let Some((y, high)) = flank(q) else { return skin::LEAVE };
+    // (on something short one would not know that it was meant)
+    if q.w < 9 {
+        return skin::LEAVE;
+    }
     let x = q.s.rem_euclid(11);
     let (from, to) = ((high - 4).max(0) / 2, high - (high - 4).max(0) / 2);
     if !(from..to).contains(&y) {
@@ -248,16 +252,9 @@ fn tally(_: &Skin, q: &Spot) -> Ink {
 fn embers(k: &Skin, q: &Spot) -> Ink {
     if q.along < k.at { skin::LEAVE } else { skin::cracks(k, q) }
 }
-/// The brace of a door: a cross from corner to corner, `size` squares long, on whatever is large enough for one.
-fn brace(k: &Skin, q: &Spot) -> Ink {
-    let Some((y, high)) = flank(q) else { return skin::LEAVE };
-    let (long, n) = (k.size as i32, q.w / (k.size as i32 + 2));
-    let x = q.u - (q.w - n * (long + 2)) / 2;
-    if high < 5 || x < 0 || x >= n * (long + 2) || x % (long + 2) >= long {
-        return skin::LEAVE;
-    }
-    let up = (x % (long + 2)) * (high - 1) / (long - 1);
-    if y == up || y == high - 1 - up { skin::ONE } else { skin::LEAVE }
+/// A white board along the top of a door and one along its foot, where there is room for both.
+fn door(_: &Skin, q: &Spot) -> Ink {
+    if q.way == Facing::Side && q.h > 4 && q.w > 5 && (q.v == 0 || q.v == q.h - 1) { skin::ONE } else { skin::LEAVE }
 }
 /// Four points of dark wood let into pale: `size` squares long, and they begin at `at` of the way.
 fn splices(k: &Skin, q: &Spot) -> Ink {
@@ -276,8 +273,8 @@ const HEARTS: &[&str] = &["11.11", "13111", "11111", ".111.", "..1..", "", "1.1"
 const STITCHES: &[&str] = &["11.", "...", "...", "11.", "", "11."];
 const STARS: &[&str] = &["..1..", "11111", ".111.", ".1.1.", "", ".1.", "121", ".1.", "", "1"];
 const FISHES: &[&str] = &["1..11.", ".11121", "1..11.", "", "11"];
-const CHIPS: &[&str] = &["-.-.", ".-.-", "", "-..", ".-."];
-const LOZENGES: &[&str] = &["..-..", ".-+-.", "-+++-", ".-+-.", "..-..", "", ".-.", "-+-", ".-.", "", "-"];
+const CHIPS: &[&str] = &["1..1", ".11.", "", "1.", ".1"];
+const LOZENGES: &[&str] = &["..1..", ".1+1.", "1+++1", ".1+1.", "..1..", "", ".1.", "1+1", ".1.", "", "1"];
 /// Roses, as they paint them on the boats: a pale middle, a leaf to either side.
 const ROSES: &[&str] = &[".11..2", "1331.2", "1311.2", ".11.2.", "2.....", "", ".11.", "1331", ".112", "", "13."];
 const ROSEBUDS: &[&str] = &[".11..", "1331.", ".112.", "...2.", "", ".1.", "131", ".12", "", "13.2"];
@@ -294,7 +291,7 @@ const SMILE: &[&str] = &["x.x", "...", "xxx"];
 const GRIN: &[&str] = &["..xxxx..", ".xxxxxx.", "xx#xx#xx", "xxxxxxxx", "x#xxxx#x", ".x####x.", "..xxxx.."];
 const HEART: &[&str] = &["w.w", "www", ".w."];
 const HEART_AND_LETTER: &[&str] = &["ww...ww..", "wwww.www.", "wwfwwwfww", "wwwfwfwww", ".wwwfwww.", "..wwwww..", "...www...", "....w...."];
-const PAW: &[&str] = &["g.g.g", ".....", ".ggg."];
+const PAW: &[&str] = &["g.g.g", ".ggg.", ".ggg."];
 const SKULL: &[&str] = &[".fffff.", "fffffff", "f##f##f", "fff#fff", ".fffff.", ".f#f#f."];
 const BONES: &[&str] = &["f...f", ".fff.", "f...f"];
 const MINE: &[&str] = &["g.g.g.gg..gg", "ggg.g.g.g.g.", "g.g.g.g.g.gg"];
@@ -317,14 +314,14 @@ pub const COAT: Coat = Coat {
         Page { name: "two rings", weight: 1.3, least: 0, skin: |_, d| { let m = spare(d); Skin::new(rings, m, m).size(2.0).gap(2.0).at(d.range(0.5, 0.66)).over(WOOD | METAL) } },
         Page { name: "somebody has been counting", weight: 1.0, least: 0, skin: |l, _| Skin::new(tally, if l.wood.light() > 0.55 { ODD_POT_BLACK } else { ODD_SCHOOL_PAPER }, ODD_POT_BLACK).over(WOOD | METAL) },
         Page { name: "stitches", weight: 1.0, least: 0, skin: |l, _| Skin::new(row, l.accent, l.trim).rows(STITCHES).gap(0.0).over(WOOD | METAL) },
-        Page { name: "zigzag", weight: 1.2, least: 1, skin: |l, _| Skin::new(row, l.accent, l.trim).rows(ZIGZAG).over(WOOD | METAL) },
-        Page { name: "notched", weight: 1.0, least: 1, skin: |l, _| Skin::new(row, l.trim, l.trim).rows(LOZENGES).gap(1.0).over(WOOD) },
-        Page { name: "keep off", weight: 0.9, least: 1, skin: |_, d| Skin::new(keep_off, ODD_BUS_YELLOW, ODD_POT_BLACK).size(2.0).gap(2.0).lean(1.0).at(d.range(0.6, 0.76)).over(WOOD | METAL) },
+        Page { name: "zigzag", weight: 1.2, least: 1, skin: |l, _| Skin::new(row, l.accent, l.trim).rows(ZIGZAG).gap(0.0).over(WOOD | METAL) },
+        Page { name: "notched", weight: 1.0, least: 1, skin: |l, _| Skin::new(row, if l.wood.light() > 0.55 { ODD_CREOSOTE } else { ODD_PEELED }, l.trim).rows(LOZENGES).gap(1.0).over(WOOD) },
+        Page { name: "keep off", weight: 0.9, least: 1, skin: |_, d| Skin::new(keep_off, ODD_BUS_YELLOW, ODD_POT_BLACK).at(d.range(0.6, 0.76)).over(WOOD | METAL) },
         Page { name: "flowers", weight: 1.0, least: 1, skin: |_, d| Skin::new(row, *d.pick(&[ODD_ROSE_PINK, ODD_PICKET, ODD_FIRE_RED, ODD_SEASIDE_BLUE]), ODD_BUS_YELLOW).rows(FLOWERS).gap(1.0).over(WOOD | METAL) },
         Page { name: "hearts", weight: 0.8, least: 1, skin: |_, d| Skin::new(row, *d.pick(&[ODD_FIRE_RED, ODD_ROSE_PINK]), ODD_PICKET).rows(HEARTS).gap(2.0).over(WOOD | METAL) },
-        Page { name: "ribbon", weight: 1.0, least: 2, skin: |_, d| { let m = spare(d); Skin::new(pole, m, m).size(1.0).gap(3.0).over(WOOD | METAL) } },
+        Page { name: "ribbon", weight: 1.0, least: 2, skin: |_, d| { let m = spare(d); Skin::new(pole, m, m).size(2.0).gap(5.0).over(WOOD | METAL) } },
         Page { name: "stars", weight: 0.9, least: 2, skin: |l, _| Skin::new(row, ODD_BUS_YELLOW, l.accent).rows(STARS).gap(2.0).over(WOOD | METAL) },
-        Page { name: "fishes", weight: 0.7, least: 2, skin: |l, _| Skin::new(row, if l.wood.light() > 0.62 { ODD_ENAMEL_BLUE } else { ODD_PICKET }, ODD_POT_BLACK).rows(FISHES).gap(1.0).over(WOOD | METAL) },
+        Page { name: "fishes", weight: 0.7, least: 2, skin: |l, _| Skin::new(row, if l.wood.light() > 0.62 { ODD_ENAMEL_BLUE } else { ODD_PICKET }, ODD_POT_BLACK).rows(FISHES).gap(4.0).over(WOOD | METAL) },
         Page { name: "started, and left it", weight: 0.8, least: 2, skin: |_, d| Skin::new(skin::chequers, ODD_PICKET, *d.pick(&[ODD_FIRE_RED, ODD_POT_BLACK, ODD_ENAMEL_BLUE])).size(2.0).gap(0.16).at(d.range(0.5, 0.7)).over(WOOD | METAL) },
         Page { name: "a string of lights", weight: 0.6, least: 3, skin: |_, _| Skin::new(lights, ODD_BULB_WARM, ODD_BULB_RED).size(6.0).over(WOOD | METAL) },
     ],
@@ -338,7 +335,7 @@ pub const COAT: Coat = Coat {
 };
 /// Stripes from `at` of the way on, for the end that is meant for other people.
 fn keep_off(k: &Skin, q: &Spot) -> Ink {
-    if q.along < k.at { skin::LEAVE } else if (q.s + round(q)).rem_euclid(4) < 2 { skin::ONE } else { skin::TWO }
+    if q.along < k.at { skin::LEAVE } else if (q.s + round(q)).rem_euclid(6) < 3 { skin::ONE } else { skin::TWO }
 }
 
 // ------------------------------------------------------------- finishes
@@ -347,14 +344,14 @@ fn keep_off(k: &Skin, q: &Spot) -> Ink {
 pub fn as_found(d: &mut Dice) -> Look {
     let (wood, metal, trim, wrap, accent) = *d.pick(&[
         (ODD_WEATHERED, ODD_YARD_RUST, ODD_DUSTBIN.toned(0.8, 1.0), ODD_GREEN_TWINE, ODD_BUS_YELLOW),
-        (ODD_PALLET, ODD_DUSTBIN.toned(0.78, 1.0), ODD_YARD_RUST, ODD_DENIM.toned(1.15, 0.8), ODD_BARN_RED),
-        (ODD_CREOSOTE, ODD_YARD_RUST.toned(1.2, 1.0), ODD_DUSTBIN, ODD_TWINE, ODD_LEAF),
+        (ODD_PALLET, ODD_DUSTBIN.toned(0.78, 1.0), ODD_YARD_RUST, ODD_DENIM.toned(1.15, 0.8), ODD_LEAF),
+        (ODD_CREOSOTE, ODD_YARD_RUST.toned(1.2, 1.0), ODD_DUSTBIN, ODD_TWINE, ODD_FIRE_RED),
     ]);
     Look { metal, dark: ODD_POT_BLACK, trim, wood: wood.toned(d.range(0.94, 1.06), 1.0), wrap, blade: EDGE, accent, glow: LAMP, ..BARE }
 }
 /// Paint, and at the end that has been used the board that is under it.
 pub fn painted_fence(d: &mut Dice) -> Look {
-    let (paint, accent) = *d.pick(&[(ODD_PICKET, ODD_LEAF), (ODD_LEAF.toned(0.96, 0.9), ODD_PICKET), (ODD_SEASIDE_BLUE, ODD_PICKET), (ODD_CAROUSEL_CREAM, ODD_BARN_RED)]);
+    let (paint, accent) = *d.pick(&[(ODD_PICKET, ODD_LEAF), (ODD_LEAF.toned(0.96, 0.9), ODD_PICKET), (ODD_SEASIDE_BLUE, ODD_PICKET), (ODD_CAROUSEL_CREAM, ODD_ENAMEL_BLUE)]);
     let bare = Skin::new(skin::fade, ODD_WEATHERED, ODD_WEATHERED).size(4.0).at(d.range(0.86, 0.95)).over(WOOD);
     Look { metal: ODD_YARD_RUST, dark: ODD_POT_BLACK, trim: ODD_DUSTBIN.toned(0.8, 1.0), wood: paint, wrap: ODD_TWINE, blade: EDGE, accent, glow: LAMP, skin: [if d.chance(0.6) { bare } else { Skin::none() }, Skin::none()], ..BARE }
 }
@@ -369,7 +366,7 @@ pub fn wrapped_in_tape(d: &mut Dice) -> Look {
         (ODD_PALLET, ODD_ENAMEL_BLUE.sheen(0.15), ODD_BLACK_TAPE, ODD_BUS_YELLOW), (ODD_WEATHERED, ODD_RED_TAPE, ODD_RED_TAPE, ODD_PICKET),
     ]);
     let turns = Skin::new(skin::stripes, tape, tape).size(d.int(2, 4) as f32).gap(d.int(2, 4) as f32).lean(0.5).over(WOOD | METAL);
-    Look { metal: ODD_DUSTBIN, dark: ODD_POT_BLACK, trim: DUCT_TAPE.toned(0.72, 1.0), wood, wrap, blade: EDGE, accent, glow: LAMP, skin: [turns, Skin::none()], ..BARE }
+    Look { metal: ODD_DUSTBIN.toned(0.74, 1.0), dark: ODD_POT_BLACK, trim: DUCT_TAPE, wood, wrap, blade: EDGE, accent, glow: LAMP, skin: [turns, Skin::none()], ..BARE }
 }
 /// It was pale, before.
 pub fn bloodied(d: &mut Dice) -> Look {
@@ -389,17 +386,17 @@ pub fn scorched(d: &mut Dice) -> Look {
 }
 /// Somebody had a knife and a long winter.
 pub fn whittled(d: &mut Dice) -> Look {
-    let (wood, pale) = *d.pick(&[(ODD_HONEY, ODD_PEELED), (ODD_CREOSOTE.toned(1.12, 1.2), ODD_WILLOW), (ODD_WILLOW, ODD_HONEY)]);
-    let cut = Skin::new(row, pale, pale).rows(if d.chance(0.5) { LOZENGES } else { CHIPS }).gap(if d.chance(0.5) { 0.0 } else { 1.0 }).over(WOOD);
-    Look { metal: ODD_CUTLERY.toned(0.84, 1.0), dark: ODD_POT_BLACK, trim: BRASS, wood, wrap: LEATHER, blade: ODD_CUTLERY, accent: pale, glow: LAMP, skin: [cut, Skin::none()], ..BARE }
+    let (wood, other) = *d.pick(&[(ODD_HONEY, ODD_PEELED), (ODD_CREOSOTE.toned(1.12, 1.2), ODD_WILLOW), (ODD_WILLOW, ODD_CREOSOTE.toned(1.1, 1.0))]);
+    let cut = Skin::new(row, other, other).rows(if d.chance(0.5) { LOZENGES } else { CHIPS }).gap(1.0).over(WOOD);
+    Look { metal: ODD_CUTLERY.toned(0.84, 1.0), dark: ODD_POT_BLACK, trim: BRASS, wood, wrap: LEATHER, blade: ODD_CUTLERY, accent: other, glow: LAMP, skin: [cut, Skin::none()], ..BARE }
 }
 /// Roses, and a gold line round them, as on the boats.
 pub fn painted_by_hand(d: &mut Dice) -> Look {
     let ground = *d.pick(&[ODD_GARDEN_GREEN.toned(0.8, 1.0), ODD_ENAMEL_BLUE.toned(0.9, 1.0), ODD_BARN_RED.toned(0.78, 1.0), ODD_PIANO_BLACK.sheen(0.3)]);
     let rose = *d.pick(&[ODD_ROSE_PINK, ODD_CAROUSEL_CREAM, ODD_FIRE_RED.toned(1.15, 1.0)]);
-    let roses = Skin::new(row, rose, ODD_LEAF.toned(1.1, 1.0)).rows(ROSES).gap(1.0).over(WOOD | METAL);
+    let roses = Skin::new(row, rose, ODD_LEAF.toned(1.1, 1.0)).rows(ROSES).gap(2.0).over(WOOD | METAL);
     let edged = Skin::new(skin::corners, ODD_FAIRGROUND_GOLD, ODD_FAIRGROUND_GOLD).size(2.0).over(WOOD | METAL | DARK);
-    Look { metal: ground.toned(1.25, 1.0), dark: ODD_POT_BLACK, trim: ODD_FAIRGROUND_GOLD, wood: ground, wrap: ODD_OATMEAL, blade: SILVER, accent: ODD_BUS_YELLOW, glow: LAMP, skin: [roses, edged], ..BARE }
+    Look { metal: ODD_CUTLERY, dark: ODD_POT_BLACK, trim: ODD_FAIRGROUND_GOLD, wood: ground, wrap: ODD_OATMEAL, blade: SILVER, accent: ODD_BUS_YELLOW, glow: LAMP, skin: [roses, edged], ..BARE }
 }
 
 // ---- and more
@@ -407,11 +404,11 @@ pub fn painted_by_hand(d: &mut Dice) -> Look {
 /// Traffic flows round it.
 pub fn road_cone(d: &mut Dice) -> Look {
     let bands = Skin::new(rings, ODD_PICKET, ODD_PICKET).size(d.int(3, 4) as f32).gap(3.0).at(d.range(0.46, 0.6)).over(WOOD | METAL);
-    Look { metal: ODD_CONE_ORANGE.toned(0.86, 1.0), dark: ODD_POT_BLACK, trim: ODD_DUSTBIN, wood: ODD_CONE_ORANGE, wrap: ODD_BLACK_TAPE, blade: EDGE, accent: ODD_PICKET, glow: LAMP, skin: [bands, Skin::none()], ..BARE }
+    Look { metal: ODD_CONE_ORANGE.toned(0.8, 1.0), dark: ODD_POT_BLACK, trim: ODD_DUSTBIN, wood: ODD_CONE_ORANGE, wrap: ODD_BLACK_TAPE, blade: EDGE, accent: ODD_PICKET, glow: LAMP, skin: [bands, Skin::none()], ..BARE }
 }
 /// Red, with the corners and the cross of a door in white.
 pub fn barn_door(d: &mut Dice) -> Look {
-    let white = Skin::new(brace, ODD_PICKET, ODD_PICKET).size(9.0).over(WOOD);
+    let white = Skin::new(door, ODD_PICKET, ODD_PICKET).over(WOOD);
     let ends = Skin::new(rings, ODD_PICKET, ODD_PICKET).size(1.0).gap(9.0).at(d.range(0.44, 0.5)).over(WOOD | METAL);
     Look { metal: ODD_POT_BLACK.toned(1.5, 1.0), dark: ODD_POT_BLACK, trim: ODD_DUSTBIN, wood: ODD_BARN_RED.turned(d.range(-4.0, 6.0)), wrap: ODD_SACKING.toned(1.15, 1.2), blade: EDGE, accent: ODD_PICKET, glow: LAMP, skin: [ends, white], ..BARE }
 }
@@ -446,7 +443,7 @@ pub fn chalked_on(d: &mut Dice) -> Look {
 pub fn picnic_blanket(d: &mut Dice) -> Look {
     let (ground, band, line) = *d.pick(&[(ODD_WOOL_RED, ODD_WOOL_GREEN.toned(0.8, 1.0), ODD_BUS_YELLOW), (ODD_WOOL_GREEN, ODD_DENIM.toned(0.75, 1.0), ODD_OATMEAL), (ODD_DENIM.weave(Weave::Plain), ODD_WOOL_RED, ODD_OATMEAL)]);
     let check = Skin::new(skin::tartan, band, line.sheen(0.05)).size(3.0).gap(4.0).over(WOOD | METAL);
-    Look { metal: ODD_DUSTBIN, dark: ODD_POT_BLACK, trim: ODD_CUTLERY, wood: ground, wrap: LEATHER, blade: ODD_CUTLERY, accent: line, glow: LAMP, skin: [check, Skin::none()], ..BARE }
+    Look { metal: ODD_DUSTBIN, dark: ODD_POT_BLACK, trim: BRASS, wood: ground, wrap: LEATHER, blade: ODD_CUTLERY, accent: line, glow: LAMP, skin: [check, Skin::none()], ..BARE }
 }
 /// She had some wool left over, and it looked cold.
 pub fn knitted_over(d: &mut Dice) -> Look {
@@ -467,19 +464,19 @@ pub fn old_jeans(d: &mut Dice) -> Look {
 /// Short back and sides.
 pub fn barbers_pole(d: &mut Dice) -> Look {
     let turns = Skin::new(pole, ODD_FIRE_RED, ODD_ENAMEL_BLUE.toned(1.1, 1.0)).size(d.int(2, 3) as f32).gap(2.0).over(WOOD | METAL);
-    Look { metal: ODD_PICKET, dark: ODD_POT_BLACK, trim: BRASS, wood: ODD_ALLEY_WHITE, wrap: ODD_BLACK_TAPE, blade: SILVER, accent: ODD_FIRE_RED, glow: LAMP, skin: [turns, Skin::none()], ..BARE }
+    Look { metal: ODD_CUTLERY.toned(0.9, 1.0), dark: ODD_POT_BLACK, trim: BRASS, wood: ODD_ALLEY_WHITE, wrap: ODD_BLACK_TAPE, blade: SILVER, accent: ODD_FIRE_RED, glow: LAMP, skin: [turns, Skin::none()], ..BARE }
 }
 /// One came free with every packet, and they ate a good many packets.
 pub fn covered_in_stickers(d: &mut Dice) -> Look {
     let n = d.int(0, 900) as f32;
     let some = |a: Mat, b: Mat, at: f32| Skin::new(stickers, a, b).at(at).gap(n).over(WOOD | METAL);
-    Look { metal: ODD_DUSTBIN, dark: ODD_POT_BLACK, trim: ODD_CUTLERY, wood: ODD_BLACK_TAPE.toned(1.3, 1.0), wrap: ODD_BLACK_TAPE, blade: ODD_CUTLERY, accent: ODD_ROSE_PINK, glow: LAMP, skin: [some(ODD_BUS_YELLOW, ODD_TURQUOISE, 0.0), some(ODD_ROSE_PINK, ODD_PICKET, 1.0)], ..BARE }
+    Look { metal: ODD_DUSTBIN, dark: ODD_POT_BLACK, trim: ODD_PICKET, wood: ODD_BLACK_TAPE.toned(1.3, 1.0), wrap: ODD_BLACK_TAPE, blade: ODD_CUTLERY, accent: ODD_ROSE_PINK, glow: LAMP, skin: [some(ODD_BUS_YELLOW, ODD_TURQUOISE, 0.0), some(ODD_ROSE_PINK, ODD_PICKET, 1.0)], ..BARE }
 }
 /// From the room that was kept for the vicar.
 pub fn front_room_paper(d: &mut Dice) -> Look {
     let ground = *d.pick(&[ODD_WALLPAPER_GREEN, ODD_CAROUSEL_CREAM.sheen(0.1), ODD_SEASIDE_BLUE.toned(1.22, 0.6).sheen(0.1)]);
     let buds = Skin::new(row, ODD_ROSE_PINK, ODD_LEAF).rows(ROSEBUDS).gap(1.0).over(WOOD | METAL);
-    Look { metal: ODD_CUTLERY.toned(0.9, 1.0), dark: ODD_POT_BLACK, trim: BRASS, wood: ground, wrap: ODD_HONEY, blade: ODD_CUTLERY, accent: ODD_ROSE_PINK, glow: LAMP, skin: [buds, Skin::none()], ..BARE }
+    Look { metal: ODD_CUTLERY.toned(0.7, 1.0), dark: ODD_POT_BLACK, trim: BRASS, wood: ground, wrap: ODD_HONEY, blade: ODD_CUTLERY, accent: ODD_ROSE_PINK, glow: LAMP, skin: [buds, Skin::none()], ..BARE }
 }
 /// Red and cream, two squares to a square. One could eat off it, and they did.
 pub fn kitchen_floor(d: &mut Dice) -> Look {
@@ -500,20 +497,20 @@ pub fn his_good_cue(d: &mut Dice) -> Look {
 /// The horse is still going round.
 pub fn off_the_merry_go_round(d: &mut Dice) -> Look {
     let hue = *d.pick(&[ODD_TURQUOISE, ODD_FIRE_RED, ODD_ROSE_PINK]);
-    Look { metal: ODD_FAIRGROUND_GOLD, dark: ODD_BARN_RED.toned(0.7, 1.0), trim: ODD_FAIRGROUND_GOLD.toned(1.1, 1.0), wood: ODD_CAROUSEL_CREAM, wrap: hue.sheen(0.4), blade: SILVER, accent: hue, glow: ODD_BULB_WARM, skin: [Skin::new(pole, ODD_FAIRGROUND_GOLD, hue).size(1.0).gap(4.0).over(WOOD), Skin::none()], ..BARE }
+    Look { metal: ODD_FAIRGROUND_GOLD, dark: ODD_BARN_RED.toned(0.7, 1.0), trim: SILVER, wood: ODD_CAROUSEL_CREAM, wrap: hue.sheen(0.4), blade: SILVER, accent: hue, glow: ODD_BULB_WARM, skin: [Skin::new(pole, ODD_FAIRGROUND_GOLD, hue).size(2.0).gap(4.0).over(WOOD), Skin::none()], ..BARE }
 }
 /// Somewhere there is a tune with a hole in it.
 pub fn a_bit_of_the_piano(d: &mut Dice) -> Look {
     let all = Skin::new(keys, ODD_IVORY, ODD_IVORY).at(d.range(0.32, 0.38)).gap(d.range(0.44, 0.52)).over(WOOD | METAL);
-    Look { metal: ODD_PIANO_BLACK.toned(1.3, 1.0), dark: ODD_PIANO_BLACK.toned(0.86, 1.0), trim: ODD_FAIRGROUND_GOLD, wood: ODD_PIANO_BLACK, wrap: ODD_BARN_RED.toned(0.8, 1.0).sheen(0.05), blade: SILVER, accent: ODD_IVORY, glow: LAMP, skin: [all, Skin::none()], ..BARE }
+    Look { metal: ODD_FAIRGROUND_GOLD.toned(0.9, 1.0), dark: ODD_PIANO_BLACK.toned(0.86, 1.0), trim: ODD_IVORY, wood: ODD_PIANO_BLACK, wrap: ODD_BARN_RED.toned(0.8, 1.0).sheen(0.05), blade: SILVER, accent: ODD_BARN_RED, glow: LAMP, skin: [all, Skin::none()], ..BARE }
 }
 /// Every sign another one, over the arris of a bar as well as on a board.
 fn sums(k: &Skin, q: &Spot) -> Ink {
     let Some((y, high)) = flank(q) else { return skin::LEAVE };
-    let (y, x) = (y - (high - 3) / 2, q.s.rem_euclid(4));
-    if !(0..3).contains(&y) || x == 3 || high < 4 {
+    let (y, x) = (y - (high - 3) / 2, q.s.rem_euclid(5));
+    if !(0..3).contains(&y) || x > 2 || high < 4 || q.w < 7 {
         return skin::LEAVE;
     }
-    let sign = (q.luck(q.s.div_euclid(4), 3) * (k.rows.len() / 3) as f32) as usize;
+    let sign = (q.luck(q.s.div_euclid(5), 3) * (k.rows.len() / 3) as f32) as usize;
     letter(&k.rows[sign * 3..], if q.side < 0 { 2 - x } else { x }, y)
 }

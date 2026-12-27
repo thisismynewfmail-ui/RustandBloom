@@ -829,8 +829,10 @@ pub fn rag_binding(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let [a, z, h] = held(b, s, k);
     let mid = z + (a - z) * (0.35 + 0.3 * k.whim[1]);
     let cloth = if k.whim[2] < 0.7 { l.wrap } else { l.accent }.weave(Weave::Plain);
+    // (a knife has nothing else that could have been painted)
+    let first = if k.maker == Maker::Nobody && k.class == Class::Knife { painted(&l, cloth) } else { cloth.toned(0.86, 1.0) };
     wound(sleeve(b, s, k, a - 0.1, mid, 0.8, cloth), 3);
-    wound(sleeve(b, s, k, mid + 0.6, z + 0.1, 0.5, cloth.toned(0.86, 1.0)), 3);
+    wound(sleeve(b, s, k, mid + 0.6, z + 0.1, 0.5, first), 3);
     let end: &[&str] = if k.whim[3] < 0.35 { &["34.", ".34", ".3.", ".2."] } else if k.whim[3] < 0.7 { &["..34", ".33.", "33..", "2..."] } else { &["343"] };
     b.plate(0.35, -h - 0.2, mid + 2.0, end, cloth);
     file(b);
@@ -889,7 +891,7 @@ pub fn worn_wood(b: &mut Bench, s: &mut Seat, k: &Spec) {
     // (whatever it was painted with, it is not painted there any more)
     let worn = if k.maker == Maker::Nobody { ODD_HONEY.toned(0.84, 0.9) } else { l.wood.toned(0.72, 0.9) };
     let worn = if worn.apart(&l.wood) < 0.09 { l.wood.toned(0.68, 0.9).role(Role::Own) } else { worn };
-    sleeve(b, s, k, a - 0.6, z + 0.6, 0.12, worn);
+    sleeve(b, s, k, a - 0.6, z + 0.6, 0.24, worn);
     file(b);
 }
 
@@ -4537,7 +4539,8 @@ pub fn plaited_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn hose_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (tail, nose) = hafted(b, s, k, 2.4);
-    let skin = painted(&l, [ODD_LEAF, ODD_CONE_ORANGE, ODD_SEASIDE_BLUE][(k.whim[0] * 2.99) as usize]);
+    let hose = [ODD_LEAF, ODD_CONE_ORANGE, ODD_SEASIDE_BLUE][(k.whim[0] * 2.99) as usize];
+    let skin = if k.maker == Maker::Nobody { painted(&l, hose) } else { hose };
     // the line that shows whether it is twisted, and at the end the hole that water came out of
     b.oct([0.0, 0.0], 1.6, tail, nose, skin).draw(F::Sides, |t, _| (0..t.w).for_each(|u| t.lift(u, 0, 2))).print(F::Back, 1, 1, &["#"]);
     for z in [tail - 0.3, s.crown[1] - 0.4, nose + 1.6] {
