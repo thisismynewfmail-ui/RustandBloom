@@ -502,10 +502,12 @@ pub fn topfed(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn lunchbox(b: &mut Bench, s: &mut Seat, k: &Spec) {
     fit(b, |b| {
         let l = b.look;
+        // (one window over two boxes: the light on it does not begin again half way down)
+        let pane = l.accent.fall(0.1).edge(0.0);
         let (up, low) = (b.cube([0.0, 0.8, 0.2], [3.0, 2.0, 17.0], l.metal).dug(), 14);
-        if k.whim[0] < 0.7 { up.panel(F::Sides, 1, 0, low, 0, l.accent) } else { up.panel(F::Sides, 1, 0, 6, 0, l.accent).panel(F::Sides, 9, 0, 6, 0, l.accent) };
+        if k.whim[0] < 0.7 { up.panel(F::Sides, 1, 0, low, 0, pane) } else { up.panel(F::Sides, 1, 0, 6, 0, pane).panel(F::Sides, 9, 0, 6, 0, pane) };
         let c = b.cube([0.0, -1.72, 0.55], [3.0, 3.04, 17.7], l.metal).dug().shut(l.accent, l.blade);
-        if k.whim[0] < 0.7 { c.panel(F::Sides, 2, 0, low, 2, l.accent) } else { c.panel(F::Sides, 2, 0, 6, 2, l.accent).panel(F::Sides, 10, 0, 6, 2, l.accent) };
+        if k.whim[0] < 0.7 { c.panel(F::Sides, 2, 0, low, 2, pane) } else { c.panel(F::Sides, 2, 0, 6, 2, pane).panel(F::Sides, 10, 0, 6, 2, pane) };
         b.cube([0.0, -3.7, -3.4], [3.0, 0.92, 9.6], l.metal).dug();
         b.cube([0.0, 1.95, -0.85], [2.0, 0.5, 14.7], l.metal).dug().filed();
         b.on(Bone::Bolt, |b| {
@@ -1823,8 +1825,9 @@ pub fn copper_rod(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn tray(b: &mut Bench, s: &mut Seat, _: &Spec) {
     fit(b, |b| {
         let ([z, y], l) = (s.chin, b.look);
-        b.cube([0.0, y - 1.5, z - 4.66], [3.8, 3.0, 9.32], l.metal).dug().panel(F::Sides, 1, 1, -1, 0, l.wood);
-        b.cube([0.0, y - 3.2, z - 2.35], [3.72, 1.5, 4.6], l.metal).dug().panel(F::Sides, 1, 0, 0, 0, l.wood).panel(F::Front, 0, 0, 0, 0, l.wood);
+        let pane = l.wood.fall(0.1).edge(0.0);
+        b.cube([0.0, y - 1.5, z - 4.66], [3.8, 3.0, 9.32], l.metal).dug().panel(F::Sides, 1, 1, -1, 0, pane);
+        b.cube([0.0, y - 3.2, z - 2.35], [3.72, 1.5, 4.6], l.metal).dug().panel(F::Sides, 1, 0, 0, 0, pane).panel(F::Front, 0, 0, 0, 0, l.wood);
         b.at.fore = Some(([0.0, y - 3.95, z - 3.2].into(), Palm::Under));
     });
 }
