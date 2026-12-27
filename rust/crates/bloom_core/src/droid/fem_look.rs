@@ -420,7 +420,7 @@ pub const EMBER: Looks = Looks {
     },
     // (what was left of them)
     brow: &["XX.XXX..X.....", "XXXX.XXXX.x..."],
-    lips: &[" UUU.UUU ", "UUUUUUUUU", "dLLLLLLLd", " lllhhll ", "  lllll  "], rouge: [0x74402F, 0x9A5E4C],
+    lips: &["  UUU.UUU  ", "UUUUUUUUUUU", "dLLLLLLLLLd", " lllhlvlll ", "  lllvlll  "], rouge: [0x74402F, 0x9A5E4C],
     lamps: &["o o o", " o o ", "o o o"], flush: 0xFF6A30, cheek: [18.0, 35.0],
     mark: |c, m, _, when| {
         if when == 0 {

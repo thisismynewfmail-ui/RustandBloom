@@ -1136,7 +1136,7 @@ mod tests {
             let tris = form::build(&look, &f).body.idx.len() / 3;
             assert!((5_000..=13_000).contains(&tris), "{}: {tris} triangles", m.id);
             let q = form::loose(&Lump::from(d.head));
-            assert!((q.hi - q.lo).max_element() < 0.62, "{}: {} across", m.id, q.hi - q.lo);
+            assert!((q.hi - q.lo).max_element() < 0.70, "{}: {} across", m.id, q.hi - q.lo);
         }
     }
 
