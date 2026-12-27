@@ -18,6 +18,8 @@ millions of them, and why the one a guard dropped is still that one when a farmh
 Nobody is told what a weapon is. Whoever grew up where cartridges come from knows a cartridge. The work of strangers has to be
 puzzled out. What was done to somebody with one they remember by the weapon, by the harm, and by the place where it hurt.
 
+![Sixty-four weapons of the gunsmiths](../img/weapons.jpg)
+
 ## The gunsmith
 
 `bloom_arms` is a crate of its own, with no people in it and no engine, so that it compiles in seconds and one can look at what
@@ -34,6 +36,11 @@ one is making: `cargo run -p bloom_arms --example arms -- story "Shock Stick" ou
 | `bloom_arms/src/mech.rs` | the works: what every part and each of the two hands does at any moment of a shot, of loading, of clearing a jam |
 | `bloom_arms/src/frame.rs` | `Piece::facts` and `Piece::frame`: worked out once and kept |
 | `bloom_arms/src/check.rs` | what may be wrong with one: a barrel in the air, a hand with nowhere to go |
+
+The storied ones among them were measured off the pictures in `weapon_concept_images/`. Each pair here is such a picture and, beside or below it, what the
+gunsmith makes of a few numbers:
+
+![The concept pictures, and the same weapons out of the gunsmith's shop](../img/weapon_references.jpg)
 
 A weapon is built with its grip at the origin, the muzzle toward -Z, 48 texels to the metre (a body has 32). What is swung stands on
 its hilt: the tip toward +Y, the edge toward -Z. There are no fingers on any of them, and none are laid over them: a hand that
