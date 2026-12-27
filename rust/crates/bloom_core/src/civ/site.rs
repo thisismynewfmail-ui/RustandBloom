@@ -75,27 +75,44 @@ impl Planner<'_> {
             while n < 3 && !v.is_empty() {
                 let i = self.r.below(v.len().min(8));
                 let a = v.swap_remove(i);
-                let mut o = self.order(a, tier + 0.4);
-                o.culture = c;
-                let w = plan::footprint(&o).0;
-                'put: for (f, line, u0, u1, reach, _) in fronts {
-                    let m = (u0 + u1) / 2;
-                    let (x, z) = if f % 2 == 0 { (m, *line) } else { (*line, m) };
-                    if self.t.ward_ix(x, z) != Some(k) {
-                        continue;
-                    }
-                    for u in (u0 - 2..=(u1 + 2 - w).max(u0 - 2)).step_by(3) {
-                        if self.place(&o, *f, u, *line, *reach, self.t.radius).is_some() {
-                            n += 1;
-                            break 'put;
-                        }
-                    }
-                }
+                n += self.put_in(a, c, tier + 0.4, k, fronts) as i32;
                 if v.len() < 2 {
                     break;
                 }
             }
+            // and roofs over their heads, for they came to live here
+            let dwell: &[u16] = match c {
+                METRO | KURO => &[TENEMENT, ROW_HOUSE, APARTMENTS, CAPSULE],
+                CROWN | GRAU => &[ROW_HOUSE, TENEMENT, TOWNHOUSE],
+                _ => &[ROW_HOUSE, COTTAGE, TOWNHOUSE, LODGING],
+            };
+            let mut roofs = 0;
+            for i in 0..12 {
+                let a = dwell[i % dwell.len()];
+                if roofs < 5 && builds(c, a) {
+                    roofs += self.put_in(a, c, tier, k, fronts) as i32;
+                }
+            }
         }
+    }
+    /// Put up one building of some people's, somewhere in one neighbourhood.
+    fn put_in(&mut self, a: u16, culture: u8, tier: f32, ward: usize, fronts: &[super::town::Front]) -> bool {
+        let mut o = self.order(a, tier);
+        o.culture = culture;
+        let w = plan::footprint(&o).0;
+        for (f, line, u0, u1, reach, _) in fronts {
+            let m = (u0 + u1) / 2;
+            let (x, z) = if f % 2 == 0 { (m, *line) } else { (*line, m) };
+            if self.t.ward_ix(x, z) != Some(ward) {
+                continue;
+            }
+            for u in (u0 - 2..=(u1 + 2 - w).max(u0 - 2)).step_by(3) {
+                if self.place(&o, *f, u, *line, *reach, self.t.radius).is_some() {
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     /// The street that does not wake up until dark gets its houses while there is still room in it: one of a sort after

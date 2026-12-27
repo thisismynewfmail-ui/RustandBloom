@@ -621,7 +621,8 @@ impl Society {
         for i in wait {
             // near their own people if they can be
             let kin: Vec<u16> = self.p(i).ties.iter().filter(|t| t.like > 0.4 || t.kin == Kin::Spouse).filter_map(|t| self.p(t.who).home).filter(|h| h.town as usize == ti).map(|h| h.lot).collect();
-            let Some(k) = free.iter().position(|f| kin.contains(&f.lot)).or((!free.is_empty()).then_some(0)) else { return };
+            let own = self.p(i).culture;
+            let Some(k) = free.iter().position(|f| kin.contains(&f.lot)).or_else(|| free.iter().position(|f| t.lots[f.lot as usize].order.culture == own)).or((!free.is_empty()).then_some(0)) else { return };
             let bed = free.remove(k);
             self.p_mut(i).home = Some(bed);
         }
