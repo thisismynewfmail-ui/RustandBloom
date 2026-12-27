@@ -212,6 +212,8 @@ fn passage(k: &mut Work) {
     }
     k.dial((cx, 15, 2), N, 3, ASHLAR_WHITE, GILT, BLACK_MARBLE);
     k.hands(v(cx as f32 + 0.5, 15.5, 1.5), N, 2, STEEL_DARK);
+    k.about(cx as f32, 0.0, 3.0, 12, 0.0417, |c, x, z, _| if c.get(x, 15 + z, 2) == GILT { c.put(x, 15 + z, 2, LAMP_WARM) });
+    k.put(cx, 9, 3, st(LAMP_WARM, shape::SLAB_TOP));
     cap(k, cx as f32, 3.0, 4.0, ROOF_ZINC, |t| 21.0 + 3.4 * t.powf(0.5));
     k.put(cx, 24, 3, st(GOLD, shape::POST));
     k.put(cx, 25, 3, st(GOLD, shape::THIN));
@@ -243,6 +245,9 @@ fn carousel(k: &mut Work) {
     for i in 0..60 {
         let (x, z) = spot(fx, fz, i as f32 / 60.0, 8.9);
         k.soft(x, 1, z, st(WROUGHT, shape::PANE));
+        if i % 6 == 3 {
+            k.soft(x, 2, z, st(LAMP_WARM, shape::POST));
+        }
     }
     // all of it goes round: the boards, the glass, the roof, and what one sits on
     let (red, white) = [(AWNING_RED, SAILCLOTH), (AWNING_GREEN, SAILCLOTH), (AWNING_INDIGO, SAILCLOTH)][k.r.below(3)];
@@ -263,14 +268,16 @@ fn carousel(k: &mut Work) {
             let (y, half) = (h.floor() as i16, h.fract() >= 0.5);
             let low = (7.5 + 4.2 * (1.0 - (q + 1.0).min(8.4) / 8.4).powf(0.8)).floor() as i16;
             for yy in low.min(y - 1).max(6)..y {
-                b.push(([x, yy, z], m));
+                // (a string of bulbs up every other seam)
+                let seam = (x == 0 || z == 0 || x.abs() == z.abs()) && q > 1.0;
+                b.push(([x, yy, z], if seam && yy == y - 1 && (q as i32) % 2 == 0 { LAMP_WARM } else { m }));
             }
             if half {
                 b.push(([x, y, z], st(m, shape::SLAB)));
             }
             if q > 7.4 {
                 b.push(([x, 6, z], if slice.rem_euclid(2) == 0 { FRIEZE_GOLD } else { MEDALLION }));
-                b.push(([x, 5, z], if slice.rem_euclid(4) == 0 { st(LAMP_WARM, shape::SLAB_TOP) } else { st(m, shape::SLAB_TOP) }));
+                b.push(([x, 5, z], if (x + z) % 2 == 0 { st(LAMP_WARM, shape::SLAB_TOP) } else { st(m, shape::SLAB_TOP) }));
             }
             // glass round the engine, so that everybody can see themselves going by
             if q <= 1.9 {
@@ -310,13 +317,21 @@ fn carousel(k: &mut Work) {
     let (bx, bz) = (cx - 8, cz - 8);
     k.fill((bx - 1, 0, bz - 1), (bx + 1, 0, bz + 1), TILE_CHECK);
     for (a, c) in [(-1, -1), (1, -1), (-1, 1), (1, 1)] {
-        k.post(bx + a, bz + c, 1, 3, st(ROOF_PATINA, shape::POST));
+        k.post(bx + a, bz + c, 1, 3, st(BRASS, shape::THIN));
     }
     k.bench(ST_REGISTER, bx, 1, bz - 1, N);
     k.prop(p::BAR_STOOL, bx as f32 + 0.5, 1.0, bz as f32 + 0.6, 0.0);
-    k.put(bx - 1, 1, bz, st(GLAZED_GREEN, shape::SLAB));
-    cap(k, bx as f32, bz as f32, 1.6, ROOF_PATINA, |t| 4.0 + 1.6 * t);
-    k.put(bx, 5, bz, st(GOLD, shape::THIN));
+    // a small tent of the same cloth over it
+    for (y, e) in [(4, 2), (5, 1), (6, 0)] {
+        for x in -e..=e {
+            for z in -e..=e {
+                let m = if (x + z) % 2 == 0 { red } else { white };
+                k.put(bx + x, y, bz + z, if e == 2 && (i32::abs(x) == 2 || i32::abs(z) == 2) { st(m, shape::SLAB_TOP) } else { m });
+            }
+        }
+    }
+    k.put(bx, 7, bz, st(GOLD, shape::THIN));
+    k.put(bx, 3, bz, st(LANTERN, 1));
     let (ox, oz) = (cx + 8, cz + 8);
     k.fill((ox - 1, 1, oz + 1), (ox + 1, 4, oz + 1), PANEL_WHITE);
     for x in ox - 1..=ox + 1 {
@@ -361,7 +376,7 @@ fn iron_lift(k: &mut Work) {
         for (a, b) in [(-r, -r), (r, -r), (-r, r), (r, r)] {
             k.post(cx + a, cz + b, y, y + 9, iron);
             k.put(cx + a, y + 1, cz + b, if f == 0 { base } else { iron });
-            k.put(cx + a, y + 8, cz + b, gold);
+            k.put(cx + a, y + 8, cz + b, LAMP_WARM);
             // a finial at every corner, standing out
             for (ox, oz) in [(a.signum(), 0), (0, b.signum())] {
                 k.post(cx + a + ox, cz + b + oz, y, y + 7, st(iron, shape::POST));
@@ -531,7 +546,7 @@ fn puppets(k: &mut Work) {
     k.fill((x1, 5, z0 - 2), (x1, 13, z0), PANEL_WHITE);
     for x in x0..=x1 {
         k.put(x, 4, z0 - 2, st(GILT, shape::STAIR_TOP + S as u16));
-        k.put(x, 13, z0 - 2, if (x - cx) % 3 == 0 { MEDALLION } else { FRIEZE_GOLD });
+        k.put(x, 13, z0 - 2, if (x - cx) % 2 == 0 { LAMP_WARM } else { FRIEZE_GOLD });
         k.put(x, 13, z0 - 1, GILT);
         k.put(x, 14, z0 - 2, st(GILT, shape::SLAB));
         // curtains, drawn back
@@ -860,6 +875,7 @@ fn clocks(k: &mut Work) {
         }
     }
     k.dial((cx, 17, face), N, 5, ASHLAR_WHITE, GILT, BLACK_MARBLE);
+    k.about(cx as f32, 0.0, 5.0, 12, 0.0417, |c, x, z, _| if c.get(x, 17 + z, face) == GILT { c.put(x, 17 + z, face, LAMP_WARM) });
     k.put(cx, 17, face, GOLD);
     k.hands(v(cx as f32 + 0.5, 17.5, face as f32 - 0.4), N, 4, STEEL_DARK);
     for q in [-1, 1] {
@@ -959,7 +975,7 @@ fn clocks(k: &mut Work) {
     }
     cap(k, rx, rz, 3.4, ROOF_PATINA, |t| 35.0 + 4.6 * t.powf(1.6));
     k.put(cx, 39, rz as i32, st(GOLD, shape::THIN));
-    k.put(cx, 34, rz as i32, st(BRASS, shape::POST));
+    k.put(cx, 34, rz as i32, LAMP_WARM);
     k.put(cx, 33, rz as i32, BRASS);
     k.put(cx, 32, rz as i32, st(BRASS, shape::STAIR_TOP + N as u16));
     let jack = vec![([0, 0, 0], st(STEEL_DARK, shape::POST)), ([0, 1, 0], st(DAMASK_RED, shape::POST)), ([0, 2, 0], st(MEDALLION, shape::POST)), ([1, 1, 0], st(STEEL_DARK, shape::BEAM_X)), ([1, 2, 0], st(IRON, shape::SLAB))];
@@ -1328,9 +1344,17 @@ fn glass_chapel(k: &mut Work) {
     // inside
     k.room("crypt", (cx - 4, z0 + 2, cx + 4, z1 + 3), 1, up - 1);
     k.room("chapel", (cx - 4, z0 + 1, cx + 4, z1 + 3), up + 1, eave);
-    for z in (z0 + 4..z1).step_by(6) {
+    for (i, z) in (z0 + 2..z1 + 2).step_by(2).enumerate() {
+        // a lamp for every year, hung at the height it reached
         for q in [-3, 3] {
-            k.hang(cx + q, eave, z, 8, LAMP_WARM);
+            k.hang(cx + q, eave, z, [8, 3, 10, 5, 2, 9][(i * 2 + (q > 0) as usize * 3) % 6], if i % 2 == 0 { LAMP_WARM } else { st(LAMP_WARM, shape::POST) });
+        }
+    }
+    for y in [up + 3, eave - 2] {
+        for z in (z0 + 3..z1).step_by(6) {
+            for q in [-5, 5] {
+                k.put(cx + q, y, z, st(LAMP_WARM, shape::PLATE + if q < 0 { W } else { E } as u16));
+            }
         }
     }
     k.fill((cx - 5, eave, z0 + 1), (cx + 5, eave, z1), COFFER_BLUE);
@@ -1712,7 +1736,7 @@ fn gaming_boat(k: &mut Work) {
                     k.put(x, y, z, st(if y == 1 { WROUGHT } else { trim }, if y == 1 { shape::PANE } else { shape::PANE }));
                     if (x + z) % 4 == 0 && y < 11 {
                         k.post(x, z, y + 1, y + 3, st(white, shape::POST));
-                        k.put(x, y + 3, z, st(trim, shape::POST));
+                        k.put(x, y + 3, z, st(if (x + z) % 8 == 0 { LAMP_WARM } else { trim }, shape::POST));
                     }
                 }
             }
@@ -1949,7 +1973,7 @@ fn palm_house(k: &mut Work) {
             for y in 2..=h as i32 + 1 {
                 let s = k.c.get(x, y, z);
                 if id(s) == GLASS && (rib || x == cx) {
-                    k.put(x, y, z, st(iron, meta(s)));
+                    k.put(x, y, z, st(if rib && (x - cx).abs() % 4 == 2 && dz == 0.0 { LAMP_WARM } else { iron }, meta(s)));
                 }
             }
         }
@@ -2310,6 +2334,7 @@ fn panorama(k: &mut Work) {
         }
     });
     k.ring(fx, fz, r, r + 1.0, 14, st(trim, shape::SLAB_TOP));
+    k.about(fx, fz, r + 0.7, 24, 0.0208, |c, x, z, _| c.soft(x, 12, z, LAMP_WARM));
     // the colours of every regiment that was in it, and between them the faces of those who paid for the painting
     let hues = [CARPET_RED, DAMASK_BLUE, DAMASK_GOLD, DAMASK_GREEN];
     for z in 0..d {
@@ -2365,6 +2390,7 @@ fn panorama(k: &mut Work) {
             }
         }
     }
+    b.extend([([0, -9, 0], EMBER), ([0, -10, 0], st(STEEL_DARK, shape::SLAB_TOP))]);
     for (x, z) in [(1i16, 1i16), (-1, 1), (1, -1), (-1, -1)] {
         b.extend((-12..=-7i16).map(|y| ([x, y, z], st(ROPE_BALE, shape::THIN))));
     }
@@ -2557,6 +2583,8 @@ fn balance(k: &mut Work) {
     k.ring(fx, fz, r, 15.0, 13, st(trim, shape::CUBE));
     k.ring(fx, fz, 14.4, 15.2, 14, BALUSTER);
     k.ring(fx, fz, r, 14.0, 13, ROOF_ZINC);
+    k.about(fx, fz, 12.5, 24, 0.0, |c, x, z, _| c.soft(x, 11, z, st(LAMP_WARM, shape::SLAB_TOP)));
+    k.about(fx, fz, 13.0, 16, 0.0312, |c, x, z, _| c.soft(x, 14, z, LAMP_WARM));
     // tall windows between them
     for i in 0..12 {
         let a = i as f32 / 12.0;
@@ -2588,6 +2616,7 @@ fn balance(k: &mut Work) {
         }
     }
     k.disc(fx, fz, 3.4, 24, iron);
+    k.about(fx, fz, 4.4, 8, 0.0, |c, x, z, _| c.put(x, 23, z, LAMP));
     k.disc(fx, fz, 3.0, 25, trim);
     k.disc(fx, fz, 2.2, 26, trim);
     for y in 27..=43 {
@@ -2624,7 +2653,7 @@ fn balance(k: &mut Work) {
             for z in -3..=3i16 {
                 let q = (x as f32).hypot(z as f32);
                 if q <= 3.4 {
-                    b.push(([x, -10, z], if q > 2.6 { st(GILT, shape::SLAB) } else { st(BRASS, shape::CARPET) }));
+                    b.push(([x, -10, z], if q > 2.6 { st(if (x + z) % 3 == 0 { LAMP_WARM } else { GILT }, shape::SLAB) } else { st(BRASS, shape::CARPET) }));
                 }
                 // in one pan is what the town is worth. The other is empty, and just as heavy
                 if s < 0.0 && q < 2.2 {
@@ -3640,6 +3669,12 @@ fn grand_opera(k: &mut Work) {
         k.put(x, 21, 3, st(trim, shape::SLAB_TOP));
         k.put(x, 22, 4, st(GILT, shape::SLAB));
         k.put(x, 25, b0, if m == 3 { trim } else { BALUSTER });
+        if m == 0 && bay {
+            k.put(x, 19, 4, st(LANTERN, 1));
+            k.put(x, 8, 5, st(LAMP_WARM, shape::SLAB_TOP));
+        } else if m == 3 {
+            k.put(x, 26, b0, st(LAMP_WARM, shape::POST));
+        }
         // behind the arches the doors
         if x > a0 && x < a1 {
             for y in 3..=9 {
@@ -3886,6 +3921,7 @@ fn grand_opera(k: &mut Work) {
         k.disc(fx, fz, drum - 1.0, y, if y == 29 { wall } else if y == floor { HERRING_OAK } else { AIR });
         k.ring(fx, fz, drum - 1.0, drum, y, if y == 35 { FRIEZE_GOLD } else if y == 34 { DENTIL } else { wall });
     }
+    k.about(fx, fz, drum + 0.9, 16, 0.0312, |c, x, z, _| c.soft(x, 35, z, LAMP_WARM));
     let slice = |x: i32, z: i32| ((x - cx) as f32).atan2((z - hz) as f32) / TAU * 16.0;
     for z in hz - 14..=hz + 14 {
         for x in cx - 14..=cx + 14 {
@@ -3997,6 +4033,10 @@ fn grand_opera(k: &mut Work) {
             }
         }
         k.put(c, 38, 6, st(GOLD, shape::PANEL + S as u16));
+        for t in [-3, 3] {
+            k.put(c + t, 27, 6, LAMP_WARM);
+            k.put(c + t, 27, 9, LAMP_WARM);
+        }
         k.limb(v(c as f32 + 0.5 + q as f32, 35.6, 5.6), v(c as f32 + 0.5 + q as f32 * 2.0, 38.6, 3.6), 0.4, 0.7, BRASS);
     }
 
@@ -4041,6 +4081,10 @@ fn grand_opera(k: &mut Work) {
                 _ => {}
             }
         }
+    }
+    for t in [-7, -5, 5, 7] {
+        k.put(cx + t, 48, sw - 1, LAMP_WARM);
+        k.put(cx + t, 47, sw - 1, trim);
     }
     // the frame, which is worth more than the town, and the curtain, which is up
     for x in cx - 15..=cx + 15 {

@@ -60,6 +60,24 @@ beyond it. What is left `KEEP` is whatever the land has there. Then, as needed:
 * **Never the same twice.** Use `k.r` for sizes, colours and what is in the windows, and the tier for what it is built of.
 * Built inside its own plot: x from 0 to `k.w - 1`, z from 0 to `k.d - 1`, with the way in at the front.
 
+## Learnt the hard way
+
+* Lay the floors first and wind the stair afterwards: `snail` cuts its own way through them, and rails only what is a
+  drop when it is drawn. `switchback` fences its landings: put `AIR` in the rail where a door leads off one.
+* Standing water is drawn from the side as if it were falling. A bowl is glass round air with one layer of water on top.
+* One can look through `GLASS`. The coloured kinds are nearly solid, and `STAINED` is a wall.
+* A lamp on a moving part shines and lights nothing. Hang a still one near it.
+* `house_with` puts a second skin on the upper floors, one block out. A window cut by hand goes through both.
+* Letters stand out if there is a black board behind them, and have to be written twice to be read from both sides.
+
+## What there is
+
+| | fifteen places | two great works |
+| --- | --- | --- |
+| Hearthvale | moot oak, oast houses, dovecote, cider tun, common ovens, hill burrows, shearing ring, maypole green, hedge maze, bell of the counted, wicker works, mill of five sails, bridge inn, house of faces, smoke loft | the Mother Oak, the Long Barrow |
+| the Crownlands | glass passage, carousel, iron lift, puppet theatre, catacomb bar, house of clocks, painters hive, chapel of glass, white elephant, gaming boat, palm house, perfume works, panorama, house of the balance, talking tower | the Iron Tower, the Grand Opera |
+| Meridian, where nobody drives | rail diner, velodrome, open-air cinema, food hall, laundromat, container village, cube houses, harvest wheel, television house, church of two hands, donor centre, crematorium, fish bowl, tram roundhouse, print hall | the Interchange, the Bowl |
+
 ## Looking at one
 
 `cargo run --profile quick -p bloom_core --example look -- out.ppm arch=tower_of_lights culture=3 tier=2`; `cut=z9` to look

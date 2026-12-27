@@ -2,7 +2,7 @@
 //! last thing with an engine in it was put on a plinth and serves pancakes.
 
 use super::crown::{cap, coil, egg, out, pipe, spot};
-use super::kit::{v, Rect, Work};
+use super::kit::{v, Work};
 use super::own;
 use crate::civ::canvas::*;
 use crate::civ::mover::Motion;
@@ -757,7 +757,7 @@ fn laundromat(k: &mut Work) {
                 if (4.4..5.4).contains(&q) {
                     b.push(([x, y, z], if (x + y + z) % 3 == 0 { GRATE } else { STEEL }));
                 } else if q <= 5.4 && z == 4 {
-                    b.push(([x, y, z], STEEL_DARK));
+                    b.push(([x, y, z], if (1.6..2.6).contains(&q) { LAMP } else { STEEL_DARK }));
                 } else if q < 4.4 && (y < -1 || x < -2 && y < 2) && dice.chance(0.62) {
                     let m = cloths[dice.below(cloths.len())];
                     b.push(([x, y, z], if dice.chance(0.4) { st(m, shape::SLAB) } else { m }));
@@ -2214,8 +2214,11 @@ fn roundhouse(k: &mut Work) {
                     k.put(x, y, z, st(band, meta(s)));
                 }
             }
-            if front && off < 0.6 {
-                k.put(x, 9, z, LAMP_WARM);
+            if front && (off < 0.6 || (2.9..3.6).contains(&off)) {
+                k.put(x, if off < 0.6 { 9 } else { 6 }, z, LAMP_WARM);
+            }
+            if off < 0.6 && (r as i32) % 4 == 2 && !front && !back {
+                k.put(x, h - 1, z, st(LAMP, shape::SLAB_TOP));
             }
         }
     }
@@ -2351,7 +2354,7 @@ fn print_hall(k: &mut Work) {
                 let bay = if ez { (x - x0) % 6 } else { (z - z0) % 6 };
                 k.put(x, y, z, if !edge { AIR } else if y == bed - 1 { tint } else if bay == 0 { STEEL } else if y == 1 { CLAD_WHITE } else { GLASS_SHOP });
             }
-            k.put(x, bed, z, if edge { HAZARD } else if (x + z) % 4 == 0 { TREAD_PLATE } else { STEEL });
+            k.put(x, bed, z, if edge { if (x + z) % 5 == 0 { LAMP } else { HAZARD } } else if (x + z) % 4 == 0 { TREAD_PLATE } else { STEEL });
         }
     }
     // the frame: four corners, a lid, and a screw up each that it climbs by
@@ -2369,6 +2372,11 @@ fn print_hall(k: &mut Work) {
     for y in lid - 1..=lid {
         k.walls((x0, z0, x1, z1), y, y, if y == lid { CLAD_BLACK } else { tint });
         k.walls((x0 + 1, z0 + 1, x1 - 1, z1 - 1), y, y, CLAD_BLACK);
+    }
+    for x in (x0 + 4..x1 - 2).step_by(4) {
+        for z in [z0 + 1, z1 - 1] {
+            k.put(x, lid - 1, z, LAMP);
+        }
     }
     // it has been printing the same woman for nine years. The face is last. She is lying down, under a sheet
     let (cz, y0) = ((z0 + z1) as f32 * 0.5 + 0.5, bed as f32 + 0.6);
