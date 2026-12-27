@@ -9,18 +9,18 @@
 use super::book::*;
 use super::kit::*;
 use super::shell::{self, Coat, Ink, Stuff, FINE};
-use super::visage::{self, Mask};
+use super::visage::Mask;
 use super::{trade_hall as hall, trade_night as night, trade_street as street, Seat};
 use crate::body::face::{FaceState, Glint, FACE};
-use crate::body::mesh::{Unwrap, V, W, WHITE};
-use crate::body::paint::GLOW;
+use crate::body::mesh::{rows, Unwrap, V, W, WHITE};
+use crate::body::paint::{self, Layer, Part, GLOW};
 use crate::body::shape::Sec;
 use crate::body::skeleton::B;
 use crate::civ::style::{DEEP, KURO, METRO, SALT, YUKI};
 use crate::color::{Canvas, Rgb};
 use crate::life::person::Role;
 use glam::{Quat, Vec2, Vec3};
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::TAU;
 
 // ------------------------------------------------------------------------------------------------ joinery
 
@@ -28,14 +28,13 @@ pub(super) const fn v3(x: f32, y: f32, z: f32) -> Vec3 {
     Vec3::new(x, y, z)
 }
 /// The head's own bone, the one what stands on the ground hangs from, and the four on either side that a body without legs
-/// has for its wheels: a frame that stays level, and three things that go round.
+/// has for its wheels: a frame that stays level, and two things that go round.
 pub(super) const HEAD: W = W([(B::Head as u8, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)]);
 pub(super) const CHEST: W = W([(B::Chest as u8, 1.0), (0, 0.0), (0, 0.0), (0, 0.0)]);
 pub(super) const LEVEL: W = W([(B::ThighL as u8, 0.5), (B::ThighR as u8, 0.5), (0, 0.0), (0, 0.0)]);
 pub(super) const SHIN: usize = 1;
-pub(super) const FOOT: usize = 2;
 pub(super) const TOE: usize = 3;
-/// Where one of those three goes round, and what hangs on it.
+/// Where one of those two goes round, and what hangs on it.
 pub(super) fn axle(k: &Kit, side: f32, i: usize) -> (Vec3, W) {
     let b = B::leg(side)[i];
     (k.rest.at(b), W::one(b))
@@ -43,8 +42,7 @@ pub(super) fn axle(k: &Kit, side: f32, i: usize) -> (Vec3, W) {
 
 /// A place on the skin layer, in texels: left, top, across, down.
 pub(super) type Cut = (i32, i32, i32, i32);
-/// A body that has no legs has all the room their paint would have had: a strip as long as the layer, and a yard under it.
-pub(super) const STRIP: Cut = (0, 20, 128, 26);
+/// A body that has no legs has all the room their paint would have had, and this much of it is one yard.
 pub(super) const YARD: Cut = (64, 76, 64, 52);
 /// Sixteen swatches do not go far on a cart full of books, or on anything made of three metals. There is more room, for
 /// swatches as large as the rest: on the sheet of a head, in the yard of a body without legs, and on an arm or a leg that is
@@ -186,6 +184,34 @@ pub(super) fn cord(k: &mut Kit, p: &[Vec3], r: f32, n: usize, d: Dab, w: &dyn Fn
     }
 }
 
+/// A sleeve, or one leg of a pair of trousers. It is as the kit's own shells are, with half as many rows to it (nothing about
+/// a pipe changes quickly) and the dark inside it all of one piece: whoever wears four of them would otherwise weigh half as
+/// much again on the day the first one tore.
+pub(super) fn cloth(k: &mut Kit, part: Part, (from, to): (f32, f32), corner: f32, w: W) {
+    let (s, side, thin) = (k.s, k.side(), -0.13 * k.k);
+    let sec = |r: f32| Kit::cast(match part { Part::Arm(_) => s.arm(side, r), _ => s.leg(side, r) }, corner, 0.0);
+    let uv = Layer::Skin.uv(paint::unwrap(part));
+    let mut at = rows(from + 0.42, to - 0.42, 2.6);
+    at.insert(0, from);
+    at.push(to);
+    k.b.loft(&at, &sec, &|_| 0.0, &|_, _| w, uv, None);
+    if shell::open(&k.l) {
+        let n = k.b.v.len();
+        k.b.loft(&[from, to], &sec, &|_| thin, &|_, _| w, uv, None);
+        k.b.v[n..].iter_mut().for_each(|v| v.c = [34, 31, 30, 255]);
+    }
+    k.lid_of(&sec(from), 0.0, true, Dab::ShellLight, w);
+}
+/// What is in a limb that is hardly more than clothes: a length of pipe, two clamps, and a flex tied along it.
+pub(super) fn prop(k: &mut Kit, a: Vec3, b: Vec3, r: f32, w: W) {
+    let o = Vec3::Z * r;
+    k.rod(a, b, r, Dab::JointDark, w);
+    for t in [0.24f32, 0.80] {
+        k.hub(a.lerp(b, t), a - b, r * 1.5, r * 1.3, 8, Dab::Joint, Dab::Joint, w);
+    }
+    cord(k, &[a.lerp(b, 0.08) + o, a.lerp(b, 0.36) + o * 1.9, a.lerp(b, 0.66) + o * 1.3, a.lerp(b, 0.92) + o * 1.7], r * 0.36, 4, Dab::Wire, &|_| w);
+}
+
 /// What there is between a tyre and what it turns on.
 #[derive(Clone, Copy)]
 pub(super) enum Hub {
@@ -228,7 +254,9 @@ pub(super) fn wheel(k: &mut Kit, c: Vec3, side: f32, r: f32, wide: f32, hub: Hub
         }
         Hub::Cap => {
             k.cone(c + x * h * 0.72, c - x * h * 0.72, r * 0.44, r * 0.62, 10, rim, rim, w);
-            k.cone(c + x * h * 0.98, c + x * h * 0.66, r * 0.15, r * 0.24, 8, cap, cap, w);
+            if !lost(k, 940 + (c.z / k.k) as i64 * 2 + side as i64, 1.9) {
+                k.cone(c + x * h * 0.98, c + x * h * 0.66, r * 0.15, r * 0.24, 8, cap, cap, w);
+            }
         }
     }
 }

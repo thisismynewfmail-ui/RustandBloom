@@ -4,7 +4,7 @@
 
 use super::book::*;
 use super::kit::*;
-use super::shell::{self, Coat, Ink, Stuff, FINE};
+use super::shell::{self, Coat, Ink, Stuff};
 use super::trade::*;
 use super::visage::{self, Mask};
 use super::Seat;
@@ -29,6 +29,9 @@ const HULL: Unwrap = Unwrap { x: 0.0, y: 20.0, front: 12.0, side: 19.0 };
 const HATCH: Cut = (62, 20, 12, 10);
 const NOTE: Cut = (74, 20, 9, 6);
 const CASE: Unwrap = Unwrap { x: 0.0, y: 46.0, front: 16.0, side: 10.0 };
+/// Where it has been kicked, in the order of its getting about: which side, how far along, how far down.
+const KICKS: [(usize, i32, i32); 6] = [(1, -3, 1), (3, -4, 2), (2, -9, 3), (1, 10, 3), (3, -16, 2), (2, 4, 6)];
+const SOLE: [&[u8; 6]; 10] = [b".1111.", b"111111", b"1.11.1", b"111111", b"1.11.1", b"111111", b".1111.", b"......", b".1111.", b".1111."];
 const CARD: Cut = (78, 46, 9, 5);
 
 pub(super) fn parcel(k: &mut Kit) {
@@ -126,7 +129,17 @@ fn crate_on_wheels(k: &mut Kit) {
         k.cable(&[p(-5.0, 16.6, -9.0), p(-3.4, 20.0, -4.0), p(-0.8, 24.0, -1.6), p(0.0, 28.6, 0.0)], 0.44 * u, 2, &|_| CHEST);
     }
     let top = q(29.0, 10.8, 14.0, 19.2, 2.6);
-    cased(k, HULL, &[(0.0, top), (0.6, q(28.2, 11.6, 15.4, 19.9, 2.8)), (5.0, q(19.0, 12.4, 19.4, 20.2, 3.0)), (8.6, q(11.6, 12.0, 19.6, 19.8, 3.0)), (10.0, q(8.6, 10.2, 17.0, 17.4, 2.6))], CHEST);
+    let from = k.b.v.len();
+    cased(k, HULL, &[(0.0, top), (0.6, q(28.2, 11.6, 15.4, 19.9, 2.8)), (3.0, q(23.2, 12.1, 17.6, 20.1, 2.9)), (5.0, q(19.0, 12.4, 19.4, 20.2, 3.0)), (8.6, q(11.6, 12.0, 19.6, 19.8, 3.0)), (10.0, q(8.6, 10.2, 17.0, 17.4, 2.6))], CHEST);
+    // where it has been kicked it has gone in, first on the one side and then on the other
+    for (s, much) in [(-1.0f32, 2.6f32), (1.0, 2.0)] {
+        if shell::age(&k.l) > if s < 0.0 { 0.7 } else { 1.6 } {
+            for v in k.b.v[from..].iter_mut().filter(|v| v.p.x * s > 10.0 * u && (0.0..1.6 * u).contains(&v.p.z)) {
+                let y = v.p.y / u;
+                if (22.0..24.0).contains(&y) { v.p.x -= s * much * u } else if (18.0..20.0).contains(&y) { v.p.x -= s * much * 0.7 * u }
+            }
+        }
+    }
     k.lid_of(&top, 0.0, true, Dab::Shell, CHEST);
     k.lid_of(&q(8.6, 10.2, 17.0, 17.4, 2.6), 0.0, false, Dab::Black, CHEST);
     // a rubber lip all the way round it, at the height of a shin
@@ -192,7 +205,6 @@ pub(super) fn parcel_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
     let (plum, cream) = (Ink::new(t.shell, Stuff::Enamel), Ink::new(t.second, Stuff::Enamel));
     let (black, white, red) = (Ink::new(Rgb::hex(0x24222A), Stuff::Enamel), Ink::new(Rgb::hex(0xEFECE4), Stuff::Plastic), Ink::new(Rgb::hex(0xC43A2E), Stuff::Plastic));
     let old = shell::age(q.l);
-    let n = |k: i64| crate::rng::hash01(q.seed ^ 0xB007, &[k]);
     match seat {
         Seat::Head => {
             round(c, q, CASE, 13, 0.2, &|s| {
@@ -223,15 +235,12 @@ pub(super) fn parcel_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
                     }
                     _ => if within(m, y, (-8, 12, 16, 6)) { i = if (m + y).rem_euclid(6) < 3 { red } else { white } },
                 }
-                // somebody's boot
-                for b in 0..if old > 0.8 { 3 + (old * 1.5) as i64 } else { 0 } {
-                    if (n(b * 7) * 4.0) as usize != s.side {
-                        continue;
-                    }
-                    let (bx, by) = ((n(b * 7 + 1) * 24.0) as i32 - 12, 7 + (n(b * 7 + 2) * 7.0) as i32);
+                // somebody's boot, and somebody else's: a sole and a heel, and the place gone in under it
+                for (side, bx, by) in KICKS.into_iter().take(if old > 0.7 { 1 + (old * 1.7) as usize } else { 0 }) {
                     let (dx, dy) = (m - bx, y - by);
-                    if within(dx, dy, (0, 0, 9, 4)) && !(dx == 5 || dx == 0 && (dy == 0 || dy == 3) || dx == 8 && (dy == 0 || dy == 3)) { i = Ink { c: i.c.mix(Rgb::hex(0x4A4038), if dx % 2 == 0 { 0.62 } else { 0.30 }), ..i } }
-                    if dy == 4 && (0..9).contains(&dx) { i = i.lit(1.2) }
+                    if side != s.side || !within(dx, dy, (-1, -1, 8, 12)) { continue }
+                    let on = |x: i32, y: i32| (0..6).contains(&x) && (0..10).contains(&y) && SOLE[y as usize][x as usize] == b'1';
+                    if on(dx, dy) { i = Ink::new(Rgb::hex(0x5E4630), Stuff::Rubber) }
                 }
                 i
             });
@@ -888,18 +897,22 @@ pub(super) fn bead_face(m: &Mask, st: &FaceState) -> Canvas {
     let glow = bright(m, st);
     let how = feel(st);
     let (lid, slant, g) = visage::mien(st);
-    let hue = match how { Feel::Angry | Feel::Hurt => Rgb::hex(0xFF2A1E), Feel::Afraid | Feel::Startled => Rgb::hex(0xFFD8A0), Feel::Sad | Feel::Weeping => Rgb::hex(0x8AA8FF), Feel::Glad | Feel::Fond => Rgb::hex(0xFFB04A), _ => m.tints().glow };
+    let hue = match how { Feel::Angry | Feel::Hurt => Rgb::hex(0xFF2A1E), Feel::Afraid | Feel::Startled => Rgb::hex(0xFFF0C8), Feel::Sad | Feel::Weeping => Rgb::hex(0x7A9CFF), Feel::Glad | Feel::Fond => Rgb::hex(0xFFB84E), _ => m.tints().glow };
     let (cx, cy) = (26.0 + g[0] * 3.4, 26.0 - g[1] * 3.4);
     // the hole: small when it is frightened, whatever the light, and wide when there is something it would like to see
-    let wide = match how { Feel::Afraid | Feel::Startled => 4.2 + 1.0 * (st.clock * 13.0).sin(), Feel::Glad | Feel::Fond => 10.4, Feel::Hurt => 3.4, Feel::Angry => 6.0, _ => 5.6 + 4.6 * st.pupil[0].clamp(0.0, 1.0) };
+    let wide = match how { Feel::Afraid | Feel::Startled => 4.8 + 1.0 * (st.clock * 13.0).sin(), Feel::Glad | Feel::Fond => 12.6, Feel::Hurt => 4.4, Feel::Angry => 9.0, _ => 7.4 + 4.6 * st.pupil[0].clamp(0.0, 1.0) };
     let wide = if m.on { wide } else { 0.0 };
+    // (`a` as the tube goes round: nought to their left, a quarter turn at the bottom)
+    let ring = |a: f32| if !m.on { 0.0 } else { match how { Feel::Calm | Feel::Tired => 0.0, Feel::Sad | Feel::Weeping => (a.sin() * 1.6).clamp(0.0, 0.9), Feel::Glad | Feel::Fond => 0.9, Feel::Afraid | Feel::Startled => if ((a * 3.0 + st.clock * 21.0).sin()) > -0.2 { 1.0 } else { 0.25 }, Feel::Angry => 1.0, Feel::Hurt => if m.h((a * 4.0) as i64, (st.clock * 9.0) as i64) < 0.6 { 1.0 } else { 0.1 } } };
     let gone = st.ruined[0].max(st.ruined[1]) > 0.35;
     disc(&mut c, (26.0, 26.0), (26.0, 26.0), &mut |c, x, y, _| {
         let (px, py) = (x as f32 + 0.5 - 26.0, y as f32 + 0.5 - 26.0);
         let r = px.hypot(py);
         if r > 21.0 {
-            // black, and how far it is to whatever it is looking at, engraved round it
+            // black, and how far it is to whatever it is looking at, engraved round it; and in the black a tube, that nobody
+            // sees until there is something the matter
             let a = py.atan2(px);
+            if (21.4..23.4).contains(&r) && ring(a) > 0.05 { lamp(c, x, y, Rgb::hex(0x1A1416).lerp(hue, ring(a) * glow)); return }
             let tick = (a / TAU * 48.0).rem_euclid(1.0) < 0.36 && r > 23.0;
             c.set(x, y, if r > 25.0 { Rgb::hex(0x2A2C32) } else if tick { Rgb::hex(0xB8BCC2) } else { Rgb::hex(0x15161A) });
             return;
@@ -916,7 +929,8 @@ pub(super) fn bead_face(m: &Mask, st: &FaceState) -> Canvas {
         if q < 14.6 {
             if q < hole {
                 let k = (1.0 - q / hole.max(0.1)).clamp(0.0, 1.0);
-                col = Rgb::hex(0x12060A).lerp(hue, (0.25 + 0.75 * k) * glow);
+                col = Rgb::hex(0x12060A).lerp(hue, (0.42 + 0.58 * k) * glow);
+                if q < hole * 0.34 { col = col.lerp(Rgb::hex(0xFFF4E4), 0.55 * glow) }
                 if glow > 0.05 && !gone { lamp(c, x, y, col); return }
                 col = Rgb::hex(0x08080A);
             } else {
@@ -1460,14 +1474,13 @@ fn sleeve(k: &mut Kit) {
     let part = Part::Arm(side as i8);
     let [_, up, fo, ..] = a.upper;
     if shell::open(&k.l) {
-        k.arm_frame(Works::Scrap);
+        prop(k, a.shoulder, a.elbow, 0.40 * u, W::one(up));
+        prop(k, a.elbow, a.wrist, 0.36 * u, W::one(fo));
     }
     k.knuckle(a.shoulder, Vec3::X, 1.25 * u, 2.6 * u, W::one(up));
-    let cast = |q: Sec, _: f32| Kit::cast(q, 0.42, 0.0);
     for (r0, r1, w) in [(1.6f32, 8.8f32, up), (10.4, 18.2, fo)] {
-        k.shell_of(part, r0, r1, &|_| 0.0, &cast);
-        k.lid_of(&cast(k.s.arm(side, r0), 0.0), 0.0, true, Dab::ShellLight, W::one(w));
-        k.lid_of(&cast(k.s.arm(side, r1), 0.0), 0.0, false, Dab::ShellDark, W::one(w));
+        cloth(k, part, (r0, r1), 0.42, W::one(w));
+        k.lid_of(&Kit::cast(k.s.arm(side, r1), 0.42, 0.0), 0.0, false, Dab::ShellDark, W::one(w));
     }
     k.knuckle(a.elbow, Vec3::X, 1.0 * u, 2.4 * u, W::one(fo));
     // frayed, and turned once already
@@ -1492,17 +1505,16 @@ fn trouser(k: &mut Kit) {
     let (u, side) = (k.k, k.side());
     let part = Part::Leg(side as i8);
     let [th, sh, ft, toe] = l.bones;
-    if shell::open(&k.l) {
-        k.leg_frame(Works::Scrap);
-    }
     let ax = |r: f32, v: Vec3| v3(k.s.leg(side, r).cx, v.y, 0.0);
     let (hip, knee, an) = (ax(1.0, l.hip), ax(12.5, l.knee), ax(24.0, l.ankle));
+    if shell::open(&k.l) {
+        prop(k, hip, knee, 0.52 * u, W::one(th));
+        prop(k, knee, an, 0.46 * u, W::one(sh));
+    }
     k.knuckle(hip, Vec3::X, 1.35 * u, 2.9 * u, W::one(th));
-    let cast = |q: Sec, _: f32| Kit::cast(q, 0.42, 0.0);
     for (r0, r1, w) in [(1.6f32, 11.6f32, th), (13.6, 24.0, sh)] {
-        k.shell_of(part, r0, r1, &|_| 0.0, &cast);
-        k.lid_of(&cast(k.s.leg(side, r0), 0.0), 0.0, true, Dab::ShellLight, W::one(w));
-        k.lid_of(&cast(k.s.leg(side, r1), 0.0), 0.0, false, Dab::Black, W::one(w));
+        cloth(k, part, (r0, r1), 0.42, W::one(w));
+        k.lid_of(&Kit::cast(k.s.leg(side, r1), 0.42, 0.0), 0.0, false, Dab::Black, W::one(w));
     }
     k.knuckle(knee, Vec3::X, 1.25 * u, 3.0 * u, W::one(sh));
     // the shoes: spats, buttons, and hardly anything left to walk on

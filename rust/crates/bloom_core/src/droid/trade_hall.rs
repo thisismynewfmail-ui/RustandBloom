@@ -3,7 +3,7 @@
 
 use super::book::*;
 use super::kit::*;
-use super::shell::{self, Coat, Ink, Stuff, FINE};
+use super::shell::{self, Coat, Ink, Stuff};
 use super::trade::*;
 use super::visage::{self, Mask};
 use super::Seat;
