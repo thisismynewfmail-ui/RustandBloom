@@ -343,6 +343,12 @@ pub fn in_colour(k: &mut Kit, c: u32, f: impl FnOnce(&mut Kit)) {
     f(k);
     paint_over(k, n, Dab::ShellLight, col(c));
 }
+impl Kit<'_> {
+    /// A button that stands up on something.
+    pub fn knob_up(&mut self, c: Vec3, r: f32, high: f32, d: Dab, w: W) {
+        self.cone(c + Vec3::Y * high, c - Vec3::Y * high * 0.2, r * 0.82, r, 8, d, d, w);
+    }
+}
 /// Move everything added since `from`: a drum that was turned upright is laid on its side.
 pub fn moved(k: &mut Kit, from: usize, f: impl Fn(Vec3) -> Vec3) {
     k.b.v[from..].iter_mut().for_each(|v| v.p = f(v.p));

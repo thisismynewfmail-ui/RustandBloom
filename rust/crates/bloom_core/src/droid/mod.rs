@@ -14,6 +14,8 @@ pub mod basic;
 pub mod basic_art;
 pub mod basic_face;
 pub mod basic_kit;
+pub mod basic_more;
+pub mod basic_rest;
 pub mod bench;
 pub mod book;
 pub mod code;

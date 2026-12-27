@@ -926,6 +926,726 @@ pub fn warden(m: &Mask, s: &FaceState) -> Canvas {
     c
 }
 
+// ---------------------------------------------------------------- morse: seven slats, and a lamp behind them
+
+pub fn morse(m: &Mask, s: &FaceState) -> Canvas {
+    let f = Feel::of(m, s);
+    let mut c = Canvas::filled(FACE, FACE, Rgb::hex(0x17120F));
+    let glow = m.tints().glow;
+    const N: i32 = 8;
+    let step = 52.0 / N as f32;
+    let old = m.age();
+    // it speaks in lamps: long, short, and dark between
+    let flash = if f.talks() { if f.open > 0.34 { 1.35 } else { 0.10 } } else { 1.0 };
+    let lamp = if m.on { f.power * flash * match f.mood { Mood::Sad => 0.62, Mood::Weeping => 0.55, Mood::Tired => 0.5, Mood::Hurt => 0.35 + 0.9 * m.h(f.tick(13.0), 1), Mood::Glad => 1.15, _ => 1.0 } } else { 0.0 };
+    let (lx, ly) = (25.5 + f.gaze[0] * 9.0, 25.5 - f.gaze[1] * 8.0 + (-f.smile).max(0.0) * 5.0);
+    for y in 0..FACE {
+        for x in 0..FACE {
+            let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+            let u = (px - 26.0) / 26.0;
+            let below = ((py - 26.0) / 26.0).clamp(-1.0, 1.0);
+            // slats bend with what is felt: the upper ones like brows, the lower ones like a mouth
+            let brow = f.slant * (0.42 - u.abs()) * 11.0 * (0.75 - below * 0.35);
+            let mouth = f.smile * (u * u - 0.35) * 11.0 * (0.45 + 0.65 * below.max(-0.4));
+            let i0 = ((py - brow + mouth) / step).floor();
+            let i = i0 as i64;
+            let tilt = if f.mood == Mood::Hurt { (m.h(i, 5) - 0.5) * 9.0 * u } else if old > 2.6 && m.h(i, 9) < 0.3 { u * 6.0 } else { 0.0 };
+            let yy = py - brow + mouth + tilt;
+            let i = (yy / step).floor();
+            let v = (yy - i * step) / step; // 0 its upper edge .. 1 its lower
+            // how far this one is open
+            let far = ((i + 0.5) - (ly / step)).abs();
+            let mut open = match f.mood {
+                Mood::Angry => if far < 1.0 { 1.0 } else { 0.05 },
+                Mood::Afraid => 0.55 + 0.45 * m.h(i as i64, f.tick(15.0)),
+                Mood::Sad | Mood::Weeping => (0.55 - 0.16 * far).max(0.06),
+                Mood::Glad => (0.95 - 0.16 * far).max(0.25),
+                Mood::Dazed => 0.5 + 0.5 * (f.clock * 6.0 + i).sin(),
+                Mood::Hurt => m.h(i as i64, 3) * 0.8,
+                _ => (0.80 - 0.19 * far).max(0.05),
+            } * f.lid.min(1.15);
+            if f.talks() { open = open.max(0.72 * f.lid.min(1.0)) }
+            let lost = old > 1.7 && m.h(i as i64, 21) < 0.10 * (old - 1.0);
+            let gap = if !m.on && !lost { 0.0 } else if lost { 1.0 } else { 0.72 * open.clamp(0.0, 1.0) };
+            let col = if v > 1.0 - gap {
+                let d = ((px - lx).powi(2) + (py - ly).powi(2)).sqrt() / 26.0;
+                let k = (lamp * (1.25 - 0.75 * d)).clamp(0.0, 1.4);
+                Rgb::hex(0x1E1610).lerp(glow, k.min(1.0)).lerp(Rgb::hex(0xFFFDF2), ((k - 0.62) * 1.5).clamp(0.0, 0.9))
+            } else {
+                // the slat itself, with light on its upper edge and some of the lamp on its lip
+                let e = (1.0 - gap - v) * step;
+                let near = if e < 1.4 && gap > 0.05 { 0.45 * lamp.min(1.0) } else { 0.0 };
+                Rgb::hex(0x4A3A30).scale(if v * step < 1.0 { 1.55 } else { 1.05 - 0.45 * v }).lerp(glow, near)
+            };
+            c.set(x, y, col);
+        }
+    }
+    // the rod that moves them all
+    for y in 3..49 { c.over(26, y, Rgb::hex(0x9A7A40), 0.55); c.over(25, y, Rgb::hex(0x1A120C), 0.45) }
+    if m.on && f.tears > 0.2 {
+        for i in 0..3 { let y = 30 + ((f.clock * 0.6 + 0.33 * i as f32).fract() * 20.0) as i32; c.rect(15 + i * 10, y, 2, 3, glow) }
+    }
+    visage::wear(&mut c, m, s, false);
+    c
+}
+
+// ---------------------------------------------------------------- numen: figures
+
+/// The fourteen strokes of a figure that can be any letter: from where to where, in a box one wide and one high.
+const STROKES: [[f32; 4]; 14] = [
+    [0.12, 0.0, 0.88, 0.0], [1.0, 0.06, 1.0, 0.44], [1.0, 0.56, 1.0, 0.94], [0.12, 1.0, 0.88, 1.0], [0.0, 0.56, 0.0, 0.94], [0.0, 0.06, 0.0, 0.44], [0.10, 0.5, 0.42, 0.5], [0.58, 0.5, 0.90, 0.5],
+    [0.16, 0.12, 0.40, 0.40], [0.5, 0.08, 0.5, 0.42], [0.84, 0.12, 0.60, 0.40], [0.40, 0.60, 0.16, 0.88], [0.5, 0.58, 0.5, 0.92], [0.60, 0.60, 0.84, 0.88],
+];
+
+pub fn numen(m: &Mask, s: &FaceState) -> Canvas {
+    let f = Feel::of(m, s);
+    let mut c = Canvas::filled(FACE, FACE, Rgb::hex(0x0D1412));
+    let glow = m.tints().glow;
+    // a grid in front of it, that one sees when there is nothing else
+    for y in 0..FACE {
+        for x in 0..FACE {
+            let q = Rgb::hex(0x101A17).lerp(Rgb::hex(0x080C0B), (y as f32 / 52.0) * 0.8);
+            c.set(x, y, if y % 4 == 1 { q.scale(1.45) } else { q });
+            if (x + y / 2) % 26 < 3 { c.over(x, y, Rgb::hex(0x8FB0A4), 0.07) }
+        }
+    }
+    let mut l = Lit::new(0, 0, FACE, FACE);
+    let lit = |i: usize, eye: usize| -> bool {
+        // (0 top, 1 and 2 right, 3 bottom, 4 and 5 left, 6 and 7 across, 8 9 10 up from the middle, 11 12 13 down from it)
+        let left = eye == 0;
+        let on: &[usize] = match f.mood {
+            _ if f.lids[eye] < 0.30 => &[6, 7],
+            Mood::Glad => &[11, 13, 0],
+            Mood::Sad => if left { &[10, 11, 3] } else { &[8, 13, 3] },
+            Mood::Weeping => if left { &[10, 11, 3, 12] } else { &[8, 13, 3, 12] },
+            Mood::Angry => if left { &[8, 13, 3] } else { &[10, 11, 3] },
+            Mood::Hurt => if left { &[8, 11] } else { &[10, 13] },
+            Mood::Afraid => &[0, 1, 2, 3, 4, 5, 9, 12],
+            Mood::Tired => &[2, 3, 4, 6, 7],
+            Mood::Dazed => return ((i as i64 + f.tick(12.0)) % 6) < 2,
+            Mood::Calm => &[0, 1, 2, 3, 4, 5],
+        };
+        // where it is looking is one stroke more, inside
+        let look = f.mood == Mood::Calm && (i == 9 && f.gaze[1] > 0.35 || i == 12 && f.gaze[1] < -0.35 || i == 6 && f.gaze[0] < -0.35 || i == 7 && f.gaze[0] > 0.35 || (i == 9 || i == 12) && f.gaze[0].abs() < 0.35 && f.gaze[1].abs() < 0.35 && false);
+        on.contains(&i) || look
+    };
+    for eye in 0..2usize {
+        let (x0, y0, w, h) = (if eye == 0 { 9.0f32 } else { 31.0 } + f.gaze[0] * 1.5, 11.5 - f.brow * 1.5, 11.5f32, 15.5f32);
+        for (i, q) in STROKES.iter().enumerate() {
+            let on = m.on && lit(i, eye);
+            let dead = m.age() > 1.8 && m.h(i as i64, 60 + eye as i64) < 0.10 * (m.age() - 1.2);
+            let v = if on && !dead { 1.0 } else if m.on { 0.13 } else { 0.05 };
+            let n = 14;
+            for j in 0..=n {
+                let t = j as f32 / n as f32;
+                let (x, y) = (x0 + (q[0] + (q[2] - q[0]) * t) * w, y0 + (q[1] + (q[3] - q[1]) * t) * h);
+                l.rect(x.round() as i32, y.round() as i32, 2, 2, v);
+            }
+        }
+        if m.on && f.mood == Mood::Calm && f.lids[eye] >= 0.30 { l.rect((x0 + w * 0.5 + f.gaze[0] * 2.0) as i32, (y0 + h * 0.5 - f.gaze[1] * 3.0) as i32, 3, 3, 0.95) }
+    }
+    // and along the bottom what it is adding up. It adds faster when it is afraid
+    if m.on {
+        let rate = match f.mood { Mood::Afraid => 16.0, Mood::Hurt => 22.0, Mood::Angry => 7.0, _ => 1.2 };
+        let word = if f.low { Some("OVERDRAWN") } else { match f.mood { Mood::Sad => Some("NO FUNDS"), Mood::Weeping => Some("BANKRUPT"), Mood::Angry => Some("REFUSED"), Mood::Glad if !f.talks() => Some("IN CREDIT"), _ => None } };
+        for j in 0..11i64 {
+            let u = (j as f32 - 5.0) / 5.0;
+            let y = 38 - (f.curve(u) * 5.0).round() as i32;
+            let ch = match word { Some(w) => { let o = (11 - w.len() as i64) / 2; w.as_bytes().get((j - o).max(99 * (j < o) as i64) as usize).map_or(' ', |b| *b as char) } None => if j == 3 || j == 7 { ',' } else { char::from(b'0' + (m.h(j, f.tick(rate) + (f.open * 11.0) as i64 * 5) * 9.99) as u8) } };
+            let v = if f.talks() { 0.5 + 0.9 * f.open * m.h(j, (f.open * 17.0) as i64) } else { 0.78 };
+            let mut b = [0u8; 4];
+            l.word(ch.encode_utf8(&mut b), 5 + j as i32 * 4, y, 1, v);
+        }
+        if f.tears > 0.2 { for i in 0..2 { let y = 26 + ((f.clock * 0.7 + 0.5 * i as f32).fract() * 9.0) as i32; l.rect(14 + i * 22, y, 2, 2, 0.8) } }
+    }
+    l.show(&mut c, if m.on { f.power } else { 1.0 }, glow, Rgb::hex(0xE8FFF8), 0.40);
+    // the shade lies over the upper edge of it
+    for y in 0..12 { for x in 0..FACE { c.over(x, y, Rgb::hex(0x0E3A24), 0.40 * (1.0 - y as f32 / 12.0)) } }
+    visage::wear(&mut c, m, s, false);
+    c
+}
+
+// ---------------------------------------------------------------- quire: ink, and what is left of it
+
+/// A face as a pen would draw it: two eyes, two brows, a nose, a mouth.
+fn drawn(c: &mut Canvas, f: &Feel, ink: Rgb, k: f32, (ox, oy): (i32, i32)) {
+    let mut put = |x: f32, y: f32, a: f32| c.over(x.round() as i32 + ox, y.round() as i32 + oy, ink, a * k);
+    for i in 0..2 {
+        let out = if i == 0 { -1.0f32 } else { 1.0 };
+        let cx = 25.5 + out * 9.2;
+        let lid = f.lids[i as usize].min(1.25);
+        let cy = 21.0;
+        let ry = 4.6 * lid;
+        for a in -6i32..=6 {
+            let u = a as f32 / 6.0;
+            let arc = (1.0 - u * u).max(0.0).sqrt();
+            let x = cx + a as f32;
+            let lean = f.slant * -(a as f32) * out * 0.34;
+            if lid > 0.2 {
+                // the upper lid is a heavy line, the lower a light one; a smile pushes the lower one up
+                let up = cy - ry * arc + lean.max(-3.0) * 0.6;
+                let low = cy + 3.6 * arc * (1.0 - 0.9 * f.smile.max(0.0)) - 1.2 * f.smile.max(0.0);
+                put(x, up, 0.95);
+                put(x, up + 1.0, 0.70);
+                if a.abs() < 6 { put(x, low, 0.45) }
+                let (gx, gy) = (f.gaze[0] * 2.6, -f.gaze[1] * 1.8);
+                for y in (up as i32 + 1)..=(low as i32) {
+                    let d = visage::oval(x - cx - gx, y as f32 - cy - gy, if f.mood == Mood::Afraid { 1.5 } else { 2.5 }, if f.mood == Mood::Afraid { 1.8 } else { 3.1 }, 2.0);
+                    if d < 1.0 && !((x - cx - gx + 0.8).abs() < 0.9 && (y as f32 - cy - gy + 1.2).abs() < 0.9) { put(x, y as f32, 0.95) }
+                }
+            } else {
+                put(x, cy + if f.smile > 0.3 { -2.0 * arc } else { 1.6 * arc }, 0.9);
+            }
+        }
+        // a brow is one stroke, thicker in the middle
+        for a in -6i32..=6 {
+            let u = a as f32 / 6.0;
+            let y = 12.4 - f.brow * 2.6 - (1.0 - u * u) * 1.4 + f.slant.max(0.0) * -(a as f32) * out * 0.42 + f.slant.min(0.0) * -(a as f32) * out * 0.46;
+            put(cx + a as f32, y, 0.9);
+            if u.abs() < 0.7 { put(cx + a as f32, y + 1.0, 0.55) }
+        }
+    }
+    for j in 0..6 { put(26.5 + if j > 3 { 1.0 } else { 0.0 }, 25.0 + j as f32, 0.40) }
+    for a in 0..4 { put(24.5 + a as f32, 31.5, 0.42) }
+    let wide = (6.0 + 3.5 * f.wide + 1.5 * f.smile.abs()) as i32;
+    for a in -wide..=wide {
+        let u = a as f32 / wide as f32;
+        let y = 39.0 - f.curve(u) * 5.2;
+        let gape = f.open * 6.5 * (1.0 - u * u);
+        put(25.5 + a as f32, y - gape * 0.35, 0.95);
+        if gape > 1.0 { put(25.5 + a as f32, y + gape * 0.65, 0.8); if f.teeth < 0.4 { for q in 1..gape as i32 { put(25.5 + a as f32, y - gape * 0.35 + q as f32, 0.55) } } }
+        if f.teeth > 0.4 { put(25.5 + a as f32, y + 2.6, 0.9); if a % 3 == 0 { for q in 0..3 { put(25.5 + a as f32, y + q as f32, 0.8) } } }
+        if a.abs() == wide && f.smile > 0.2 { put(25.5 + a as f32 + u.signum(), y - 1.0, 0.6) }
+    }
+    if f.tears > 0.2 {
+        for i in 0..2 {
+            let x = if i == 0 { 13.0 } else { 38.0 };
+            for j in 0..(4.0 + 12.0 * f.tears) as i32 { put(x + if j % 5 < 2 { 0.0 } else { 1.0 }, 27.0 + j as f32, 0.55) }
+        }
+    }
+}
+
+pub fn quire(m: &Mask, s: &FaceState) -> Canvas {
+    let f = Feel::of(m, s);
+    let mut c = Canvas::new(FACE, FACE);
+    let paper = Rgb::hex(0xC9C8BC);
+    for y in 0..FACE {
+        for x in 0..FACE {
+            // (it is made of very small balls, half of them black)
+            let n = m.h(x as i64 / 2, y as i64 / 2) * 0.05 + if m.h(x as i64, y as i64) < 0.05 { -0.05 } else { 0.0 };
+            c.set(x, y, paper.scale(0.96 + n));
+        }
+    }
+    let ink = Rgb::hex(0x26272C);
+    let calm = Feel::of(m, &FaceState::default());
+    // nothing it has shown has ever gone away altogether
+    let faint = 0.085 + 0.035 * m.age();
+    for (i, g) in [
+        Feel { smile: 0.9, lids: [1.0; 2], lid: 1.0, open: 0.5, brow: 0.3, ..calm },
+        Feel { smile: -0.8, slant: -0.9, lids: [0.7; 2], lid: 0.7, tears: 0.8, ..calm },
+        Feel { slant: 0.9, smile: -0.4, teeth: 0.0, lids: [1.0; 2], lid: 1.0, ..calm },
+        Feel { lids: [0.0; 2], lid: 0.0, smile: 0.1, ..calm },
+    ].iter().enumerate() {
+        if (i as f32) < 2.0 + m.age() {
+            drawn(&mut c, g, ink, faint * (1.0 - 0.14 * i as f32), ([-2, 2, 1, -1][i], [1, 2, -2, 0][i]));
+        }
+    }
+    if m.on {
+        let f = if f.mood == Mood::Dazed { Feel { gaze: [(f.clock * 5.0).cos(), (f.clock * 5.0).sin()], ..f } } else { f };
+        drawn(&mut c, &f, ink, (0.35 + 0.65 * f.power).min(1.0), (shake(m, &f, 1), 0));
+        if f.mood == Mood::Hurt || f.mood == Mood::Dazed {
+            // it did not finish: strips of it are of the moment before
+            for b in 0..7 {
+                let y = b * 7 + (m.h(b as i64, f.tick(9.0)) * 4.0) as i32;
+                let by = (m.h(b as i64, f.tick(9.0) + 7) * 13.0) as i32 - 6;
+                for yy in y..y + 3 { let row: Vec<Rgb> = (0..FACE).map(|x| c.rgb(x, yy)).collect(); for x in 0..FACE { c.set(x, yy, row[(x + by).rem_euclid(FACE) as usize]) } }
+            }
+        }
+    }
+    // a line ruled under it, and which page this is
+    for x in 6..44 { c.over(x, 46, ink, 0.35) }
+    let page = if m.on && f.low { "LAST PAGE".to_string() } else { format!("{}", 100 + m.seed % 800) };
+    for dy in 0..5 { for dx in 0..long(&page) { if super::shell::written(&page, dx, dy) { c.over(24 - long(&page) / 2 + dx, 47 + dy, ink, 0.45) } } }
+    visage::wear(&mut c, m, s, false);
+    c
+}
+
+// ---------------------------------------------------------------- franks: two postmarks, and a slot
+
+pub fn franks(m: &Mask, s: &FaceState) -> Canvas {
+    let f = Feel::of(m, s);
+    let t = m.tints();
+    let buff = t.shell.shift(0.045, 0.85, 0.0);
+    let mut c = blank(m, buff);
+    let ink = buff.lerp(Rgb::hex(0x262A3E), if m.on { 0.35 + 0.60 * f.power } else { 0.50 });
+    let (red, blue) = (Rgb::hex(0xB83A30), Rgb::hex(0x2F5096));
+    for y in 0..FACE {
+        for x in 0..FACE {
+            if m.h(x as i64 / 3, y as i64) < 0.10 { c.over(x, y, buff.scale(0.80), 0.25) }
+            // red and blue all round it, but for the top, where the roof has it
+            let e = x.min(FACE - 1 - x).min(43 - y);
+            if e < 3 && y > 7 { c.set(x, y, match (x + y).rem_euclid(12) { 0..=3 => red, 6..=9 => blue, _ => Rgb::hex(0xEDE6D2) }) }
+            // the four corners of an envelope, that meet in the middle
+            let v = 9.0 + (26.0 - (x as f32 + 0.5 - 26.0).abs()) * 0.62;
+            if y as f32 > v && y as f32 <= v + 1.0 && (4..48).contains(&x) { c.over(x, y, buff.scale(0.55), 0.55) }
+        }
+    }
+    // each eye is a postmark: two rings, a date, and lines that wave off to the side
+    for i in 0..2 {
+        let out = if i == 0 { -1.0f32 } else { 1.0 };
+        let (cx, cy) = (26.0 + out * 11.5, 18.0f32);
+        let lid = if m.on { f.lids[i as usize] } else { 0.0 };
+        for y in 9..28 {
+            for x in 3..49 {
+                let (px, py) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+                let d = px.hypot(py);
+                let worn = m.h(x as i64, y as i64 + 90 * i as i64) < 0.12;
+                if ((7.0..8.0).contains(&d) || (5.4..6.0).contains(&d)) && !worn { c.over(x, y, ink, if d > 6.5 { 0.85 } else { 0.45 }) }
+                // (the name of the office goes round between the two)
+                if (6.0..7.0).contains(&d) && ((py.atan2(px) * 7.0) as i32).rem_euclid(3) == 0 && !worn { c.over(x, y, ink, 0.6) }
+                if d >= 5.4 { continue }
+                let up = -3.2 + (1.0 - lid.min(1.4)) * 7.5 + f.slant.max(0.0) * -px * out * 0.55 + f.slant.min(0.0) * px * out * -0.45;
+                let low = 4.6 - f.smile.max(0.0) * 4.6 * (1.0 - (px / 6.0).powi(2));
+                if py < up || py > low {
+                    // struck out, line by line: that is how it shuts them
+                    if y % 2 == 0 && !worn { c.over(x, y, ink, 0.75) }
+                    continue;
+                }
+                let (gx, gy) = (f.gaze[0] * 2.6, -f.gaze[1] * 2.2);
+                let r = match f.mood { Mood::Afraid => 1.5, Mood::Glad => 2.9, _ => 2.6 };
+                if (px - gx).hypot(py - gy) < r { c.over(x, y, ink, 0.97) }
+            }
+        }
+        for j in 0..3 {
+            for a in 0..9 {
+                let x = cx + out * (8.0 + a as f32);
+                let y = cy - 3.0 + 3.0 * j as f32 + (a as f32 * 0.9).sin() * 1.0 - f.brow * 2.0 + f.slant * -(a as f32) * 0.35;
+                if (3.0..49.0).contains(&x) && m.h(a as i64, j as i64 + 40) > 0.12 { c.over(x as i32, y.round() as i32, ink, 0.62) }
+            }
+        }
+    }
+    // a seal, that nobody has broken
+    let wax = Rgb::hex(0x6E2A28);
+    for y in -5i32..=5 {
+        for x in -5i32..=5 {
+            let d = (x as f32).hypot(y as f32) + if m.h(x as i64, y as i64 + 300) < 0.3 { 0.5 } else { 0.0 };
+            if d < 4.3 { c.set(26 + x, 26 + y, wax.shift(if d > 3.0 { -0.05 } else if x + y < -2 { 0.05 } else { 0.0 } + 0.10 * f.blush, 1.0, 0.0)) }
+        }
+    }
+    for (x, y) in [(25, 24), (26, 24), (27, 24), (25, 25), (25, 26), (26, 26), (25, 27), (25, 28)] { c.set(x, y, wax.scale(0.62)) }
+    // the slot. What is put in there it takes away with it
+    let gape = if m.on { 1.4 + f.open * 5.0 } else { 1.0 };
+    for x in 10..42 {
+        let u = (x as f32 + 0.5 - 26.0) / 16.0;
+        let y = 37.0 - if m.on { f.curve(u) * 3.8 } else { 0.0 };
+        for q in -3..=7 {
+            let v = q as f32;
+            let yy = (y + v).round() as i32;
+            if v < -1.0 { c.set(x, yy, t.trim.scale(if q == -3 { 1.12 } else { 0.82 })) } else if v <= gape * (1.0 - u.powi(6)) { c.set(x, yy, Rgb::hex(0x15100E)) } else if v <= gape + 1.0 { c.set(x, yy, t.trim.scale(0.60)) }
+        }
+        if m.on && f.teeth > 0.4 && x % 4 < 2 { for q in 0..3 { c.set(x, (y + q as f32) as i32, t.trim.scale(0.7)) } }
+    }
+    if m.on && f.mood == Mood::Sad || f.mood == Mood::Weeping {
+        // the end of something it did not send
+        for x in 20..33 { for y in 34..38 { c.set(x, y, if y == 34 { Rgb::hex(0xB8B09C) } else { Rgb::hex(0xF0EADA) }) } }
+    }
+    if f.tears > 0.2 && m.on { for i in 0..2 { visage::run_down(&mut c, m, 14 + i * 23, 25, (3.0 + 8.0 * f.tears) as i32, ink, 95 + i as i64) } }
+    if m.on && f.low { say_red(&mut c, "POSTAGE DUE", 12, red) }
+    // where it has been knocked somebody has struck a date on it
+    for i in 0..2 {
+        if s.bruise[i] > 0.05 {
+            let cx = if i == 0 { 10.0 } else { 42.0 };
+            for y in 24..40 { for x in 3..49 { let d = (x as f32 + 0.5 - cx).hypot(y as f32 - 31.0); if ((5.2..6.2).contains(&d) || d < 5.0 && y % 3 == 0) && m.h(x as i64, y as i64) > 0.2 { c.over(x, y, blue, 0.8 * s.bruise[i]) } } }
+        }
+    }
+    visage::wear(&mut c, m, &FaceState { bruise: [0.0; 2], ..*s }, false);
+    c
+}
+fn say_red(c: &mut Canvas, s: &str, y: i32, col: Rgb) {
+    visage::say(c, s, 26, y, col);
+}
+
+// ---------------------------------------------------------------- gurney: five lamps
+
+pub fn gurney(m: &Mask, s: &FaceState) -> Canvas {
+    let f = Feel::of(m, s);
+    let mut c = Canvas::filled(FACE, FACE, Rgb::hex(0x2A3234));
+    let glow = m.tints().glow;
+    // two that are its eyes and three that are its mouth, and all of it is how bright each of them is
+    let low = -f.smile;
+    let mut k = match f.mood {
+        Mood::Glad => [0.95, 0.95, 1.05, 1.05, 0.72],
+        Mood::Sad => [0.36, 0.36, 0.10, 0.10, 0.34],
+        Mood::Weeping => [0.44, 0.44, 0.05, 0.05, 0.26],
+        Mood::Afraid => [1.25, 1.25, 0.12, 0.12, 0.08],
+        Mood::Angry => [1.30, 1.30, 0.85, 0.85, 0.0],
+        Mood::Tired => [0.30, 0.30, 0.16, 0.16, 0.16],
+        Mood::Dazed => { let t = f.tick(6.0).rem_euclid(5); [0, 1, 3, 4, 2].map(|i: i64| if i == t { 1.1 } else { 0.18 }) }
+        Mood::Hurt => [1, 2, 3, 4, 5].map(|i: i64| if m.h(i, f.tick(14.0)) < 0.45 { 0.10 } else { 1.25 }),
+        Mood::Calm => [0.78, 0.78, 0.52 - 0.2 * low, 0.52 - 0.2 * low, 0.58],
+    };
+    for i in 0..2 { k[i] *= f.lids[i].min(1.2); }
+    if f.talks() { for (i, v) in k[2..].iter_mut().enumerate() { *v = 0.25 + 1.1 * f.open * (0.5 + 0.8 * m.h(i as i64, (f.open * 15.0) as i64)) } }
+    // (which way it leans: one side of it is a little brighter than the other)
+    for i in [0usize, 2] { k[i] *= 1.0 - 0.35 * f.gaze[0]; k[i + 1] *= 1.0 + 0.35 * f.gaze[0]; }
+    for (i, (cx, cy)) in [(13.0f32, 12.0f32), (39.0, 12.0), (9.0, 38.0), (43.0, 38.0), (26.0, 40.0)].into_iter().enumerate() {
+        let gone = m.age() > 1.7 && m.h(i as i64, 33) < 0.16 * (m.age() - 1.0);
+        let v = if m.on && !gone { k[i] * f.power } else { 0.0 };
+        let eye = i < 2;
+        for y in 0..FACE {
+            for x in 0..FACE {
+                let (px, py) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+                let d = px.hypot(py) / 7.6;
+                if d > 1.0 { continue }
+                // a mirror cut in facets, a bulb in front of it
+                let a = py.atan2(px);
+                let facet = 0.80 + 0.20 * ((a * 3.0).sin() * (d * 9.0).sin()).signum();
+                let mut q = Rgb::hex(0x56646A).scale(facet * (1.0 - 0.35 * d));
+                if gone { q = if d < 0.35 { Rgb::hex(0x141618) } else { q.scale(0.6) } }
+                let at = (px - if eye { f.gaze[0] * 2.6 } else { 0.0 }).hypot(py + if eye { f.gaze[1] * 2.6 } else { 0.0 }) / 7.6;
+                let heat = v * (1.30 - 0.95 * at) * (0.86 + 0.14 * facet);
+                let tint = if f.mood == Mood::Angry { glow.lerp(Rgb::hex(0xFF7A58), 0.45) } else if f.mood == Mood::Sad || f.mood == Mood::Weeping || f.low { glow.lerp(Rgb::hex(0xF0B060), 0.45) } else { glow };
+                q = q.lerp(tint, heat.clamp(0.0, 1.0)).lerp(Rgb::WHITE, ((heat - 0.80) * 1.4).clamp(0.0, 0.9));
+                if eye && m.on {
+                    // a shutter over each of the upper two, aslant
+                    let out = if i == 0 { -1.0f32 } else { 1.0 };
+                    let up = -7.6 + (1.0 - f.lids[i].min(1.0)) * 11.0 + f.slant.max(0.0) * (-px * out + 4.0) * 0.62 + (-f.slant).max(0.0) * (px * out + 4.0) * 0.50;
+                    if py < up { q = Rgb::hex(0x3A464A).lerp(tint, 0.10 * v) }
+                }
+                c.set(x, y, q);
+            }
+        }
+        if m.on && f.tears > 0.2 && eye {
+            let t = (f.clock * 0.6 + 0.4 * i as f32).fract();
+            for j in 0..4 { c.over(cx as i32, 13 + (t * 5.0) as i32 + j, Rgb::hex(0x9FD4E8), 0.8) }
+        }
+    }
+    visage::wear(&mut c, m, s, false);
+    c
+}
+
+// ---------------------------------------------------------------- colby: what it is worth
+
+/// The seven strokes of a figure: top, upper right, lower right, bottom, lower left, upper left, middle.
+fn seven(c: char) -> u8 {
+    match c {
+        '0' | 'O' => 0b0111111, '1' => 0b0000110, '2' => 0b1011011, '3' => 0b1001111, '4' => 0b1100110, '5' | 'S' => 0b1101101, '6' => 0b1111101, '7' => 0b0000111, '8' => 0b1111111, '9' => 0b1101111, '-' => 0b1000000, '_' => 0b0001000,
+        'E' => 0b1111001, 'R' => 0b1010000, 'N' => 0b1010100, 'H' => 0b1110110, 'I' => 0b0110000, 'L' => 0b0111000, 'P' => 0b1110011, 'F' => 0b1110001, 'U' => 0b0111110, 'A' => 0b1110111, 'D' => 0b1011110, 'T' => 0b1111000, _ => 0,
+    }
+}
+
+pub fn colby(m: &Mask, s: &FaceState) -> Canvas {
+    let f = Feel::of(m, s);
+    let mut c = Canvas::filled(FACE, FACE, Rgb::hex(0x140E0E));
+    let (x0, y0, w, h) = (2, 16, 48, 19);
+    // it goes green when it is asked for, and red when it is hit
+    let hue = match f.mood { Mood::Glad => 0x62F07A, Mood::Angry | Mood::Hurt => 0xFF3A2A, Mood::Afraid => 0xFF7A2A, _ => 0xFFA22E };
+    let glow = m.tints().glow.lerp(Rgb::hex(hue), 0.92);
+    let mut l = Lit::new(x0, y0, w, h);
+    let n = f.tick(4.0) + (f.open * 13.0) as i64 * 3;
+    let price = |v: f32| { let q = (v * 100.0).round() as i32; format!("{}{:02}", q / 100, q % 100) };
+    let (fig, line) = if !m.on { ("   ".to_string(), "") } else if f.low { ("000".into(), "LIGHTS LOW") } else {
+        match f.mood {
+            Mood::Calm => if f.talks() { (price(0.8 + 0.01 * (n * 37).rem_euclid(140) as f32), "THANK YOU") } else { (price(1.20), "CHOOSE ONE") },
+            Mood::Glad => (price(1.5 + f.smile + if f.talks() { 0.01 * (n * 53).rem_euclid(90) as f32 } else { 0.0 }), if f.smile > 0.7 { "ENJOY ENJOY" } else { "THANK YOU" }),
+            Mood::Sad => (price((0.55 + f.smile * 0.5).max(0.05)), "REDUCED"),
+            Mood::Weeping => (price(0.01), "TAKE ONE"),
+            Mood::Afraid => (if f.tick(8.0) % 2 == 0 { "888".into() } else { price(9.99) }, "DO NOT TILT"),
+            Mood::Angry => ("-NO".into(), "SOLD OUT"),
+            Mood::Hurt => ("ERR".into(), "COIN STUCK"),
+            Mood::Dazed => (price((f.tick(12.0) * 37).rem_euclid(990) as f32 / 100.0), "TRY AGAIN"),
+            Mood::Tired => (price(0.90), "EXACT CHANGE"),
+        }
+    };
+    // figures as high as they will go, and they shut like eyes: from above and below at once
+    let open = f.lid.min(1.05);
+    let (dw, dh) = (9i32, 11i32);
+    let lean = |x: i32| -> i32 { let u = (x as f32 - 24.0) / 24.0; -((f.curve(u) * 2.6 - f.slant * (u.abs() - 0.5) * 2.4) as i32) };
+    let mut put = |l: &mut Lit, x: i32, y: i32, v: f32| { let yy = 5.5 + (y as f32 - 5.5) * open.max(0.10); l.dot(x, yy.round() as i32 + 1 + lean(x), v) };
+    for (i, ch) in fig.chars().enumerate() {
+        let x = 7 + i as i32 * 12 + if i > 0 { 2 } else { 0 } + (f.gaze[0] * 2.0).round() as i32;
+        let on = seven(ch);
+        for q in 0..7u32 {
+            let lit = on >> q & 1 == 1 && !(m.age() > 1.8 && m.h(i as i64 * 7 + q as i64, 51) < 0.10 * (m.age() - 1.2));
+            let v = if lit { 1.0 } else if m.on { 0.10 } else { 0.05 };
+            let mid = dh / 2;
+            let (a, b, across) = match q { 0 => (1, 0, true), 1 => (dw - 2, 1, false), 2 => (dw - 2, mid + 1, false), 3 => (1, dh - 2, true), 4 => (0, mid + 1, false), 5 => (0, 1, false), _ => (1, mid - 1, true) };
+            if across { for j in 0..dw - 2 { for t in 0..2 { put(&mut l, x + a + j, b + t, v) } } } else { for j in 0..mid - 1 { for t in 0..2 { put(&mut l, x + a + t, b + j, v) } } }
+        }
+    }
+    if m.on && fig.as_bytes()[1].is_ascii_digit() { for t in 0..4 { put(&mut l, 17 + t % 2 + (f.gaze[0] * 2.0).round() as i32, dh - 2 + t / 2, 1.0) } }
+    // underneath a line that goes past, whether anybody is there or not
+    let long_ = super::shell::long(line);
+    let at = if long_ <= 46 { 24 - long_ / 2 } else { 2 };
+    l.word(line, at, 13 + (f.smile < -0.3) as i32, 1, 0.80);
+    if f.tears > 0.2 { for i in 0..3i64 { let y = 6 + ((f.clock * 0.8 + 0.35 * i as f32).fract() * 12.0) as i32; l.rect(44, y, 2, 2, 0.9 - 0.2 * i as f32) } }
+    l.show(&mut c, if m.on { f.power } else { 1.0 }, glow, Rgb::hex(0xFFF4D8), 0.36);
+    // (it is made of points, and close to one can count them)
+    for y in 0..h { for x in 0..w { if (x + y) % 2 == 1 && l.get(x, y) < 0.3 { c.over(x0 + x, y0 + y, Rgb::hex(0x2A1614), 0.30) } } }
+    visage::scan(&mut c, m, s, x0, y0, w, h, false);
+    visage::wear(&mut c, m, s, false);
+    c
+}
+
+// ---------------------------------------------------------------- sower: how the seed lies
+
+pub fn sower(m: &Mask, s: &FaceState) -> Canvas {
+    let f = Feel::of(m, s);
+    let mut c = Canvas::filled(FACE, FACE, Rgb::hex(0x1C1A12));
+    // it stands high in the glass when all is well, and there is a little less of it with every bad day
+    let full = (0.18 + 0.42 * f.smile + 0.30 * (f.lid - 1.0) - 0.30 * f.tired).clamp(-0.72, 0.80);
+    for i in 0..2i64 {
+        let out = if i == 0 { -1.0f32 } else { 1.0 };
+        let (cx, cy, r) = (if i == 0 { 13.0 } else { 39.0 }, 16.0f32, 12.0f32);
+        let lid = if m.on { f.lids[i as usize].min(1.1) } else { 0.0 };
+        let toss = if !m.on { 0.0 } else if f.talks() { f.open * 5.0 } else { match f.mood { Mood::Afraid => 4.0, Mood::Hurt => 7.0, Mood::Dazed => 4.0, _ => 0.0 } };
+        let level = |px: f32| {
+            // the heap leans: in at the top when it is angry, away when it grieves; it lies like a smile when it is one
+            let h = full * r - f.slant * -px * out * 0.55 + f.smile.max(0.0) * -(1.0 - (px / r).powi(2)) * 3.6 + f.smile.min(0.0) * -(1.0 - (px / r).powi(2)) * 2.4;
+            h + f.gaze[0] * px * 0.16 + toss * (m.h((px * 0.7) as i64 + 40, f.tick(12.0) + (f.open * 9.0) as i64) - 0.4)
+        };
+        for y in 3..30 {
+            for x in 0..FACE {
+                let (px, py) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+                let d = px.hypot(py) / r;
+                if d > 1.0 { continue }
+                let grain = m.h(x as i64 / 2 + (y as i64 / 2 % 2), y as i64 / 2);
+                let mut q = if -py > level(px) {
+                    // dark, with a lamp a long way back in it
+                    let g = (px - f.gaze[0] * 4.0).hypot(py + f.gaze[1] * 3.0 + 3.0) / r;
+                    Rgb::hex(0x17160F).lerp(m.tints().glow, if m.on { (0.62 - g * 0.72).max(0.0) * f.power * lid } else { 0.0 })
+                } else {
+                    // wheat, one grain and another
+                    let edge = (-py - level(px)).abs() < 1.4;
+                    [Rgb::hex(0xD9B25C), Rgb::hex(0xC49A46), Rgb::hex(0xE8CB82), Rgb::hex(0xA87C36)][(grain * 3.99) as usize].scale(if edge { 1.12 } else { 0.98 - 0.25 * (py / r).max(0.0) })
+                };
+                // a wooden shutter comes down over it, as on a hen-house
+                let up = -r + (1.0 - lid) * 2.0 * r;
+                if m.on && py < up || !m.on && py < -r * 0.2 { q = Rgb::hex(0x7E8F62).scale(if (y % 4) == 0 { 0.62 } else { 0.86 }) }
+                if (px + py * 0.7 + 7.0).abs() < 1.1 && d < 0.9 { q = q.lerp(Rgb::WHITE, 0.26) }
+                if d > 0.93 { q = q.scale(0.6) }
+                c.set(x, y, q);
+            }
+        }
+        if toss > 1.0 {
+            for j in 0..(toss * 2.0) as i64 {
+                let (a, b) = (m.h(j, f.tick(12.0)), m.h(j, f.tick(12.0) + 50));
+                c.rect((cx - 8.0 + 16.0 * a) as i32, (cy - 9.0 + 10.0 * b) as i32, 2, 1, Rgb::hex(0xE8CB82));
+            }
+        }
+    }
+    // seven holes, and how many are open, and how they lie
+    let steel = Rgb::hex(0x5E6A4C);
+    for y in 34..48 { for x in 2..50 { c.set(x, y, steel.scale(if y == 36 { 1.2 } else { 0.92 })) } }
+    for j in 0..7i32 {
+        let u = (j - 3) as f32 / 3.0;
+        let y = 40.5 - if m.on { f.curve(u) * 3.6 } else { 0.0 };
+        let wide = if !m.on { 0.6 } else if f.talks() { 0.8 + 2.6 * f.open * m.h(j as i64, (f.open * 15.0) as i64 + 3) } else if f.teeth > 0.4 { 0.7 } else { 1.4 + 0.8 * f.smile.max(0.0) };
+        for dy in -3i32..=3 { for dx in -3i32..=3 { if (dx as f32).hypot(dy as f32) < wide + 0.6 { c.set(26 + (u * 18.0) as i32 + dx, (y + dy as f32).round() as i32, Rgb::hex(0x15140E)) } } }
+        // what it weeps is what it was filled with
+        if m.on && f.tears > 0.2 && j % 2 == 0 { let t = (f.clock * 0.9 + 0.2 * j as f32).fract(); c.rect(26 + (u * 18.0) as i32, y as i32 + (t * 7.0) as i32, 2, 2, Rgb::hex(0xE8CB82)) }
+    }
+    visage::wear(&mut c, m, s, false);
+    c
+}
+
+// ---------------------------------------------------------------- rime: two thermometers
+
+pub fn rime(m: &Mask, s: &FaceState) -> Canvas {
+    let f = Feel::of(m, s);
+    let t = m.tints();
+    let plate = Rgb::hex(0xDCE6EA);
+    let mut c = blank(m, plate);
+    let ink = Rgb::hex(0x33414A);
+    let red = Rgb::hex(0xD23A2C);
+    // how warm it is in there, on the one side and the other
+    let warm = match f.mood { Mood::Glad => 0.86, Mood::Calm => 0.56, Mood::Tired => 0.34, Mood::Sad => 0.24, Mood::Weeping => 0.16, Mood::Afraid => 0.10, Mood::Angry => 1.04, Mood::Hurt => 0.98, Mood::Dazed => 0.5 } + 0.10 * f.blush;
+    for i in 0..2i64 {
+        let out = if i == 0 { -1.0f32 } else { 1.0 };
+        let cx = 26 + (out * 13.0) as i32;
+        let lid = if m.on { f.lids[i as usize].min(1.15) } else { 0.0 };
+        let shiver = if m.on { shake(m, &f, i) as f32 * 0.08 + if f.mood == Mood::Hurt { 0.10 * (f.clock * 24.0 + i as f32).sin() } else if f.mood == Mood::Dazed { 0.35 * (f.clock * 4.0 + 2.0 * i as f32).sin() } else { 0.0 } } else { 0.0 };
+        let old = m.age() > 2.6 && i == (m.seed % 2) as i64;
+        let level = if !m.on { 0.04 } else { ((warm + shiver + 0.07 * f.gaze[1] + 0.05 * f.gaze[0] * out * -1.0) * (0.35 + 0.65 * f.power) * (0.12 + 0.88 * lid)).clamp(0.02, 1.06) };
+        // a scale, in steps, longer every fifth
+        for j in 0..11 {
+            let y = 33 - (j as f32 * 2.5) as i32;
+            let long = if j % 5 == 0 { 5 } else { 3 };
+            for a in 0..long { c.over(cx + (out as i32) * (4 + a), y, ink, if j % 5 == 0 { 0.8 } else { 0.5 }) }
+        }
+        // the tube, and what stands in it
+        for y in 7..42 {
+            for x in cx - 5..=cx + 5 {
+                let (px, py) = (x as f32 - cx as f32, y as f32 - 37.0);
+                let bulb = px.hypot(py) < 4.7;
+                let stem = px.abs() < 2.6 && (8..37).contains(&y);
+                if !bulb && !stem { continue }
+                let edge = if bulb && y > 34 { px.hypot(py) > 3.7 } else { px.abs() > 1.6 };
+                let top = 33.0 - level * 24.0;
+                let full = y as f32 > top;
+                // (when it goes by, the spirit has parted, and there is a gap in it)
+                let parted = old && (y as f32 - top - 7.0).abs() < 1.6;
+                let col = if edge { Rgb::hex(0x9FB4BE) } else if full && !parted { if px < -0.6 { red.shift(0.13, 1.0, 0.0) } else { red } } else { Rgb::hex(0xF4FAFC) };
+                c.set(x, y, if m.on { col } else { col.lerp(Rgb::hex(0x7E8E96), 0.45) });
+            }
+        }
+        // a pointer beside it, that somebody set to where it ought to be, and it leans
+        for a in 0..6 {
+            let y = 13.0 - f.brow * 2.4 + f.slant * (3.0 - a as f32) * -0.85 * 1.0;
+            c.over(cx - (out as i32) * (4 + a), (y + if f.slant < 0.0 { a as f32 * f.slant * 0.1 } else { 0.0 }).round() as i32, ink, 0.9);
+            c.over(cx - (out as i32) * (4 + a), y.round() as i32 + 1, ink, 0.55);
+        }
+    }
+    // a pen on a drum: it draws whatever the day has been, and that is its mouth
+    for x in 16..37 { for y in 39..46 { if (x - 16) % 5 == 0 || (y - 39) % 3 == 0 { c.over(x, y, Rgb::hex(0x8AA0AA), 0.35) } } }
+    let mut was = 42.0f32;
+    for x in 14..39 {
+        let u = (x as f32 - 26.0) / 12.0;
+        let mut y = 42.5 - if m.on { f.curve(u) * 4.6 } else { 0.0 };
+        if m.on && f.talks() { y += (m.h(x as i64, (f.open * 17.0) as i64) - 0.5) * 9.0 * f.open }
+        if m.on && f.teeth > 0.4 { y += if x % 2 == 0 { 2.2 } else { -2.2 } }
+        let (a, b) = (was.min(y).round() as i32, was.max(y).round() as i32);
+        for yy in a..=b.max(a) { c.over(x, yy.clamp(37, 48), if m.on { red.lerp(ink, 0.25) } else { ink }, 0.92) }
+        was = y;
+    }
+    // frost comes in from the edges, further on a bad day, and right across when there is no more current
+    let cold = (0.16 + 0.42 * (-f.smile).max(0.0) + 0.55 * (1.0 - f.power) + if m.on { 0.0 } else { 0.45 } + 0.05 * m.age() - 0.10 * f.smile.max(0.0)).clamp(0.06, 0.95);
+    for y in 0..FACE {
+        for x in 0..FACE {
+            let e = x.min(FACE - 1 - x).min(y - 4).min(47 - y).max(0) as f32 / 22.0;
+            let n = crate::noise::tile_value(m.seed ^ 0x1CE, x as f32 / 3.4, y as f32 / 3.4, 64) * 0.62 + m.h(x as i64 / 2, y as i64 / 2) * 0.30;
+            if e < cold * n { c.over(x, y, Rgb::hex(0xF8FCFE), 0.80) }
+        }
+    }
+    if m.on && f.tears > 0.2 {
+        for i in 0..2 { for j in 0..(3.0 + 5.0 * f.tears) as i32 { c.over(9 + i * 33 + (j % 4 == 3) as i32, 42 + j, Rgb::hex(0x7FC4E4), 0.9) } }
+    }
+    let _ = t;
+    visage::wear(&mut c, m, s, false);
+    c
+}
+
+// ---------------------------------------------------------------- flatpack: figure 1
+
+pub fn flatpack(m: &Mask, s: &FaceState) -> Canvas {
+    let f = Feel::of(m, s);
+    let t = m.tints();
+    let mut c = Canvas::new(FACE, FACE);
+    // birch, with the grain across it
+    for y in 0..FACE {
+        for x in 0..FACE {
+            let g = ((y as f32 * 0.9 + crate::noise::tile_value(m.seed ^ 3, x as f32 / 16.0, y as f32 / 5.0, 64) * 9.0).sin()) * 0.022;
+            c.set(x, y, t.shell.shift(0.022 + g + if m.h(x as i64 / 5, y as i64) < 0.05 { -0.03 } else { 0.0 }, 1.0, 0.0));
+        }
+    }
+    let ink = t.shell.lerp(Rgb::hex(0x17171A), if m.on { 0.35 + 0.62 * f.power } else { 0.34 });
+    let mut dot = |x: f32, y: f32, r: f32| {
+        for dy in -(r.ceil() as i32)..=r.ceil() as i32 { for dx in -(r.ceil() as i32)..=r.ceil() as i32 { if (dx as f32).hypot(dy as f32) <= r { c.over((x + dx as f32).round() as i32, (y + dy as f32).round() as i32, ink, 0.96) } } }
+    };
+    // a round head, as in every set of instructions, drawn with one line. Switched off it is only dotted
+    let (cx, cy, r) = (23.0f32, 27.0f32, 18.5f32);
+    for i in 0..150 {
+        if !m.on && i % 10 < 5 { continue }
+        let a = i as f32 / 150.0 * std::f32::consts::TAU;
+        dot(cx + a.sin() * r, cy - a.cos() * r, 0.8);
+    }
+    if m.on {
+        for i in 0..2 {
+            let out = if i == 0 { -1.0f32 } else { 1.0 };
+            let lid = f.lids[i as usize];
+            let (x, y) = (cx + out * 7.0 + f.gaze[0] * 3.0, cy - 4.0 - f.gaze[1] * 2.4);
+            match f.mood {
+                Mood::Hurt => for q in -3..=3 { dot(x + q as f32, y + q as f32, 0.7); dot(x + q as f32, y - q as f32, 0.7) },
+                Mood::Dazed => for q in 0..16 { let a = q as f32 * 0.8 + f.clock * 5.0; dot(x + a.cos() * q as f32 * 0.28, y + a.sin() * q as f32 * 0.28, 0.5) },
+                _ if lid < 0.25 => for q in -3..=3 { dot(x + q as f32, y + if f.smile > 0.3 { (q * q) as f32 * 0.22 - 1.0 } else { 0.0 }, 0.7) },
+                Mood::Glad => for q in -3..=3 { dot(x + q as f32, y + (q * q) as f32 * 0.34 - 1.6, 0.9) },
+                _ => { let r = if f.mood == Mood::Afraid { 1.4 } else { 2.2 }; for q in 0..(1.0 + 2.6 * lid) as i32 { dot(x, y - 1.3 + q as f32 * 0.9, r) } }
+            }
+            // brows only when there is something the matter: they are not in the drawings
+            if f.slant.abs() > 0.3 {
+                for q in -3..=3 { dot(x + q as f32, y - 6.5 - f.brow * 1.5 + f.slant * -(q as f32) * out * 0.62, 0.7) }
+            }
+            if f.tears > 0.2 { for j in 0..3 { let t = (f.clock * 0.7 + 0.33 * j as f32).fract(); dot(x, y + 5.0 + t * 9.0, 0.9) } }
+        }
+        let wide = 6 + (2.0 * f.smile.abs()) as i32;
+        for q in -wide..=wide {
+            let u = q as f32 / wide as f32;
+            let y = cy + 8.0 - f.curve(u) * 6.5;
+            dot(cx + q as f32, y, 0.8);
+            if f.open > 0.12 && !(f.teeth > 0.4) { dot(cx + q as f32, y + f.open * 8.0 * (1.0 - u * u), 0.8) }
+            if f.teeth > 0.4 { dot(cx + q as f32, y + 3.0, 0.7); if q % 3 == 0 { dot(cx + q as f32, y + 1.5, 0.7) } }
+        }
+        // what is beside the head in the drawing: a balloon, and in it what there is no other sign for
+        let sign = if f.low { "ZZ" } else if f.talks() { "..." } else { match f.mood { Mood::Sad => "?", Mood::Weeping => "?!", Mood::Afraid => "!", Mood::Angry => "NO", Mood::Hurt => "!!", Mood::Dazed => "??", _ => "" } };
+        if !sign.is_empty() {
+            let (bx, by) = (42.0f32, 8.0f32);
+            for i in 0..60 { let a = i as f32 / 60.0 * std::f32::consts::TAU; dot(bx + a.sin() * 8.4, by - a.cos() * 6.6, 0.6) }
+            for q in 0..5 { dot(36.5 - q as f32 * 0.7, 13.5 + q as f32, 0.6) }
+            let red = Rgb::hex(0xB8372C);
+            if sign == "..." { for i in 0..3 { if (f.open * 9.0) as i32 % 3 >= i { c.rect(38 + i * 3, 8, 2, 2, ink) } } } else {
+                for (n, ch) in sign.chars().enumerate() { for (j, row) in glyph(ch).iter().enumerate() { for i in 0..3 { if row >> (2 - i) & 1 == 1 { c.set(43 - long(sign) / 2 + n as i32 * 4 + i, 6 + j as i32, if f.mood == Mood::Sad { ink } else { red }) } } } }
+            }
+        } else {
+            // or else only which figure it is
+            visage::say(&mut c, "FIG 1", 42, 45, ink);
+        }
+    } else {
+        visage::say(&mut c, "FIG 0", 42, 45, ink);
+    }
+    visage::wear(&mut c, m, s, false);
+    c
+}
+
+// ---------------------------------------------------------------- meridian: one line
+
+pub fn meridian(m: &Mask, s: &FaceState) -> Canvas {
+    let f = Feel::of(m, s);
+    let mut c = Canvas::new(FACE, FACE);
+    // black, and as deep as it is high, with the light of some window lying down one side of it
+    for y in 0..FACE {
+        for x in 0..FACE {
+            let (u, v) = ((x as f32 - 25.5) / 26.0, y as f32 / 52.0);
+            let mut q = Rgb::hex(0x181B20).lerp(Rgb::hex(0x07080A), v * 0.8 + 0.2 * u.abs());
+            let band = u + 0.56 + 0.14 * v;
+            if (0.0..0.10).contains(&band) && v < 0.52 { q = q.lerp(Rgb::hex(0x8FA2B2), 0.40 * (1.0 - v * 1.7)) }
+            if (0.15..0.18).contains(&band) && v < 0.42 { q = q.lerp(Rgb::hex(0x8FA2B2), 0.24) }
+            c.set(x, y, q);
+        }
+    }
+    if m.on {
+        let mut l = Lit::new(0, 0, FACE, FACE);
+        let tint = match f.mood { Mood::Angry => m.tints().glow.lerp(Rgb::hex(0xFF5A3C), 0.62), Mood::Hurt => m.tints().glow.lerp(Rgb::hex(0xFF4030), 0.72), Mood::Sad | Mood::Weeping => m.tints().glow.lerp(Rgb::hex(0x5A8AE0), 0.55), Mood::Glad => m.tints().glow.lerp(Rgb::hex(0xFFE0A8), 0.45), _ => m.tints().glow };
+        let mid = 25.5 + f.gaze[0] * 5.0;
+        let base = 25.0 - f.gaze[1] * 5.0 - f.brow * 2.0 + (-f.smile).max(0.0) * 4.0;
+        let wide = (17.0 * f.lid.min(1.15) * match f.mood { Mood::Afraid => 0.52, Mood::Tired => 0.72, Mood::Sad => 0.80, _ => 1.0 }).max(1.0);
+        let n = (wide * 2.0) as i32;
+        let mut was: Option<f32> = None;
+        for i in 0..=n {
+            let u = i as f32 / n.max(1) as f32 * 2.0 - 1.0;
+            let x = mid + u * wide;
+            // afraid it is in two pieces, and neither keeps still
+            if f.mood == Mood::Afraid && u.abs() < 0.22 { was = None; continue }
+            let mut y = base - f.curve(u) * 13.0 + f.slant.max(0.0) * (0.45 - u.abs()) * 12.0 - f.slant.min(0.0) * (u.abs() - 0.45) * 5.0;
+            if f.mood == Mood::Afraid { y += shake(m, &f, i as i64 / 3) as f32 }
+            if f.talks() { y += ((i as f32 * 1.1).sin() * 3.0 + (i as f32 * 2.7 + 1.0).sin() * 4.0) * f.open * (1.0 - u * u) }
+            if f.mood == Mood::Hurt { y += (m.h(i as i64 / 3, f.tick(15.0)) - 0.5) * 15.0; if m.h(i as i64 / 3, f.tick(15.0) + 90) < 0.25 { was = None; continue } }
+            if f.mood == Mood::Dazed { y += (u * 5.0 + f.clock * 6.0).sin() * 5.0 }
+            let v = (1.0 - u.abs().powi(4) * 0.55) * match f.mood { Mood::Sad => 0.72, Mood::Weeping => 0.66, Mood::Tired => 0.5, _ => 1.0 };
+            let (a, b) = match was { Some(w) => (w.min(y).round() as i32, w.max(y).round() as i32), None => (y.round() as i32, y.round() as i32) };
+            for yy in a..=b { l.dot(x.round() as i32, yy, v); if f.mood == Mood::Glad || f.mood == Mood::Angry { l.dot(x.round() as i32, yy + 1, v * 0.85) } }
+            was = Some(y);
+        }
+        if f.tears > 0.2 {
+            // some of it comes away at the ends, and goes down the glass
+            for i in 0..2 { let t = (f.clock * 0.45 + 0.5 * i as f32).fract(); let x = (mid + if i == 0 { -wide } else { wide }) as i32; for j in 0..5 { l.dot(x, (base + 3.0 + t * 20.0) as i32 - j, 0.9 - 0.17 * j as f32) } }
+        }
+        if m.age() > 1.8 { l.each(|x, _, v| if m.h(x as i64, 71) < 0.10 * (m.age() - 1.2) { v * 0.15 } else { v }) }
+        l.show(&mut c, f.power, tint, Rgb::WHITE, 0.42);
+    }
+    visage::wear(&mut c, m, s, true);
+    c
+}
+
 /// So many points of a line that shakes: for whatever trembles when it is afraid.
 pub fn shake(m: &Mask, f: &Feel, k: i64) -> i32 {
     if f.mood == Mood::Afraid || f.sweat > 0.5 { (hash01(m.seed, &[k, f.tick(14.0)]) * 2.99) as i32 - 1 } else { 0 }
