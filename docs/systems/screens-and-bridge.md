@@ -69,7 +69,7 @@ that any two of them are further apart than two shots out of the same barrel. Sc
 | `hit(how, block, at, force)`, `flesh(how, at, force)` | it meets a wall, or somebody. A load of shot is one blow, and the plain sound the simulation sends for the same blow is left out |
 | `cry(who, how, force, at)` | it hurts. In the pitch of whoever it is (`throat`); children are startled, shortly, and that is all |
 | `works(name, weapon, at)` | hands at work: the name of a `Cue` |
-| `hum(id, kind, at, level)` | goes on for as long as this is called every frame: `HUMS` has the kinds, `charge` for a shock stick held down |
+| `hum(id, kind, at, level)` | goes on for as long as this is called every frame: `HUMS` has the kinds, `charge` for a shock stick held down. What is in one's own hands, what crackles in somebody else's, and whoever is alight are looked after without it |
 | `whizz(from, to)`, `fall(kind, at)` | one goes past one's head; a case comes down |
 
 Nothing of this is made while somebody waits for it. While a world is being made a thread makes what every fight is made of and what every

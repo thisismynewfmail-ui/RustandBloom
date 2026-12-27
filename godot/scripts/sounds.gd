@@ -128,7 +128,7 @@ func works(n: String, weapon: Dictionary, p: Vector3) -> void:
 	arms.works(n, weapon, p)
 
 
-## Called every frame, or nearly, for as long as it lasts: `hum charge gather spin draw jet arc beam wave burn acid steam star wet stone`.
+## Called every frame, or nearly, for as long as it lasts: `hum charge gather spin draw jet arc beam wave burn acid steam star wet stone pilot`.
 func hum(id: int, kind: String, p: Vector3, level: float) -> void:
 	arms.hum(id, kind, p, level)
 
