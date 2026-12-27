@@ -571,7 +571,7 @@ impl BloomWorld {
                 q.pos = at;
                 q.vel = Vec3::ZERO;
                 q.eye = at + Vec3::Y * (h + q.tall * 0.44);
-                return vdict! { "pos" => conv::v3(q.pos), "eye" => conv::v3(q.eye), "sitting" => true, "yaw" => yaw, "speed" => 0.0, "ground" => true, "water" => 0.0 };
+                return vdict! { "pos" => conv::v3(q.pos), "eye" => conv::v3(q.eye), "sitting" => true, "yaw" => yaw, "speed" => 0.0, "vel" => Vector3::ZERO, "ground" => true, "water" => 0.0, "ladder" => false, "fell" => 0.0, "step" => false, "floor" => "wood", "crouch" => false, "wall" => Vector3::ZERO };
             }
         }
         if let Some((at, left)) = q.lifted {

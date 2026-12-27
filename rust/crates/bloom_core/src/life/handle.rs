@@ -232,8 +232,11 @@ impl Stage {
         self.turn_to(q, GOING, if q.fill == GOING { 1.0 } else { q.fill }, secs, 0);
     }
     /// Somebody picks it up. It will be put back, with so much left in it, when they let go of it.
+    /// (Across the town nobody can tell whether the cup is on the table or in the hand.)
     pub(super) fn borrow(&mut self, q: &Prop, back: f32, who: Id) {
-        self.turn_to(q, AWAY, back, 1e9, who);
+        if (Vec3::from(q.pos) - self.you.pos).length() < 34.0 {
+            self.turn_to(q, AWAY, back, 1e9, who);
+        }
     }
     fn turn_to(&mut self, q: &Prop, fill: f32, back: f32, secs: f32, who: Id) {
         let col = ((q.pos[0].floor() as i32) >> 5, (q.pos[2].floor() as i32) >> 5);
@@ -1344,7 +1347,7 @@ impl Stage {
                 let t = self.find_prop(q.pos.into(), 1.6, |t| rest_on(t, by, r).is_some_and(|s| (s.y - q.pos[1]).abs() < 0.06))?;
                 q.def().carry.then(|| rest_on(&t, by, r)).flatten()
             }),
-            Aim::Block { at, normal, .. } if normal.y > 0.5 => Some(Vec3::new((at.x * 8.0).round() / 8.0, at.y, (at.z * 8.0).round() / 8.0)),
+            Aim::Block { at, normal, dist, .. } if normal.y > 0.5 && *dist < 4.6 => Some(Vec3::new((at.x * 8.0).round() / 8.0, at.y, (at.z * 8.0).round() / 8.0)),
             _ => None,
         }
     }

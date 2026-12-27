@@ -152,7 +152,7 @@ impl Stage {
         for cx in x0..=x1 {
             for cz in z0..=z1 {
                 let Some(c) = self.store.col(cx, cz) else { continue };
-                for q in &c.read().props {
+                for q in c.read().props.iter().filter(|q| q.fill > props::AWAY) {
                     let b = space::prop_box(q);
                     // small things are easier to point at than they look
                     let grow = if b[3] - b[0] < 0.3 { 0.06 } else { 0.0 };

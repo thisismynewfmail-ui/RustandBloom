@@ -60,8 +60,8 @@ any moment: no mesh is built twice for a pendulum.
 
 1. **A piece.** A function in the file of `world/goods/` where it belongs, of a `M`, a `Look` and a fill. Texels, 32 to the
    metre; origin at the bottom in the middle; the front looks to -z, the wall is behind it at +z. Then a line at the *end* of
-   `props!`, with `{WHO lo hi}` and the function. `examples/goods.rs sizes` prints the size to write in it. Then the ledger:
-   `cargo run -p bloom_core --example ledger`.
+   `props!`, with `{WHO lo hi}` and the function. `cargo run -p bloom_core --example goods -- sizes` prints the size to write
+   in it. Then the ledger: `cargo run -p bloom_core --example ledger`.
 2. **Something it does while it is used.** Look at `f`: under a half it is open, or running.
 3. **Something that moves.** `m.quick(Motion::…, point, |m| …)`: what is built inside is loose, and moves about the point.
    `m.moves(running, …)` only while it runs.
