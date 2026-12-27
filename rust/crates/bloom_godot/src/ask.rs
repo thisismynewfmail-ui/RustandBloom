@@ -265,8 +265,27 @@ impl BloomWorld {
         let crowd = self.cast.as_ref().map_or(0, |c| c.near(self.play.pos, 11.0).count()) as f32;
         let works = self.here().and_then(|t| self.land.as_ref().map(|l| l.history.places[t as usize].kind == Size::Works)).unwrap_or(false);
         let deep = open < 0.05 && p.y < 58.0;
-        let call = if works { "groan" } else if deep { "groan" } else if open < 0.4 { "" } else if night { if self.here().is_none() { "howl" } else { "" } } else if l.rain > 0.2 { "" } else if l.temp < 2.0 { "crow" } else { "bird" };
-        vdict! { "open" => open, "wind" => l.wind.length(), "rain" => if l.snowing { 0.0 } else { l.rain }, "crickets" => if night && warm { 1.0 } else { 0.0 }, "crowd" => (crowd - 2.0).max(0.0), "machine" => if works { 0.7 } else { 0.0 }, "call" => call, "thunder" => l.thunder }
+        // who sings here at this hour, and who can be heard from over the hill
+        let (mut choir, mut call, mut near) = (VarDictionary::new(), "", true);
+        if works || deep {
+            call = "groan";
+        } else if open > 0.2 {
+            if let Some(g) = &t.bind().gen {
+                use bloom_core::life::beast::web;
+                let b = g.map.biome_at(p.x, p.z);
+                let town = if self.here().is_some() { 0.4 } else { 1.0 };
+                for (n, v) in web::choir(b, &self.clock, l.temp, l.rain) {
+                    choir.set(n, v * town);
+                }
+                if self.here().is_none() && l.rain < 0.4 {
+                    let k = (self.clock.t * 7.0) as i64;
+                    call = web::from_afar(b, &self.clock, bloom_core::rng::hash01(p.x as u64 >> 6 ^ (p.z as u64 >> 6) << 20, &[k]));
+                    near = false;
+                }
+            }
+        }
+        let crickets = if night && warm && !choir.contains_key("dread") { 1.0 } else { 0.0 };
+        vdict! { "open" => open, "wind" => l.wind.length(), "rain" => if l.snowing { 0.0 } else { l.rain }, "crickets" => crickets, "crowd" => (crowd - 2.0).max(0.0), "machine" => if works { 0.7 } else { 0.0 }, "call" => call, "near" => near, "choir" => &choir, "thunder" => l.thunder }
     }
     /// Which people's music belongs here now; nothing, most of the time.
     #[func]

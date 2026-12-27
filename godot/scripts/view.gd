@@ -154,7 +154,8 @@ func _parade(w: BloomWorld, cam: Camera3D, at: Vector3) -> void:
 
 
 ## Animals in their own country, with nobody else in the world: `beasts=<seconds to let them live first>`, `beast=<name>` to
-## stand before the nearest of a kind (`off`, `orbit`, `lift`, `aim`), `act=<part of what it is doing>` to choose among them.
+## stand before the nearest of a kind (`off`, `orbit`, `lift`, `aim`), `act=<part of what it is doing>` to choose among them,
+## `herd=<name>` to look over the most of them that stand together.
 func _beasts(w: BloomWorld, cam: Camera3D) -> void:
 	w.face(-cam.global_basis.z)
 	RenderingServer.render_loop_enabled = false
@@ -176,17 +177,22 @@ func _beasts(w: BloomWorld, cam: Camera3D) -> void:
 			print("there is no %s here" % k)
 		else:
 			print("%s, %s [%s] at %s" % [pick["name"], pick["doing"], pick["urge"], pick["at"]])
+	if args.has("herd"):
+		_overlook(w, cam, all)
 	# the ground where they are has to be there, and their hides dry
+	var way := Vector2(deg_to_rad(num("orbit", 40.0)), num("lift", 0.25))
 	for i in 900:
 		if i % 3 == 0:
 			w.rehearse(cam.position, 0.05)
 		if pick.size() > 0:
 			for b in w.beasts():
 				if b["id"] == pick["id"]:
-					var a: float = b["yaw"] + deg_to_rad(num("orbit", 40.0))
 					var d := num("off", 1.6) * maxf(b["long"], b["tall"]) + 0.4
 					var eye: Vector3 = b["at"] + Vector3(0, b["tall"] * num("eye", 0.55), 0)
-					cam.position = eye + Vector3(-sin(a) * d, num("lift", 0.25) * d, -cos(a) * d)
+					if i < 40:
+						way = _clear_way(w, eye, b["yaw"], d)
+					var a: float = b["yaw"] + way.x
+					cam.position = eye + Vector3(-sin(a) * d, way.y * d, -cos(a) * d)
 					cam.position.y = maxf(cam.position.y, w.terrain.ground_height(cam.position.x, cam.position.z) + 0.4)
 					cam.look_at(eye + Vector3(0, num("aim", 0.0), 0))
 		var left: int = w.frame(0.05 / 3.0, cam.position)
@@ -195,6 +201,52 @@ func _beasts(w: BloomWorld, cam: Camera3D) -> void:
 			break
 	RenderingServer.render_loop_enabled = true
 	print("%s drawn, still wet %s" % [w.herd_size().x, w.herd_size().y])
+
+
+## `herd=<name>`: the most of a kind that stand together, seen from a little way off and above (`off`, `lift`).
+func _overlook(w: BloomWorld, cam: Camera3D, all: Array) -> void:
+	var k := String(args["herd"]).replace("_", " ")
+	var best := []
+	for a in all:
+		if a["name"] != k:
+			continue
+		var by: Array = all.filter(func(b): return b["name"] == k and b["at"].distance_to(a["at"]) < 22.0)
+		if by.size() > best.size():
+			best = by
+	if best.is_empty():
+		print("there is no %s here" % k)
+		return
+	var mid := Vector3.ZERO
+	for b in best:
+		mid += b["at"]
+	mid /= best.size()
+	var wide := 2.0
+	for b in best:
+		wide = maxf(wide, b["at"].distance_to(mid) + b["long"])
+	var d := num("off", 1.5) * wide + 2.0
+	var eye := mid + Vector3(0, num("eye", 1.0), 0)
+	var way := _clear_way(w, eye, 0.0, d)
+	cam.position = eye + Vector3(-sin(way.x) * d, way.y * d, -cos(way.x) * d)
+	cam.position.y = maxf(cam.position.y, w.terrain.ground_height(cam.position.x, cam.position.z) + 0.6)
+	cam.look_at(mid + Vector3(0, num("aim", 0.4), 0))
+	print("%d of them round %s" % [best.size(), mid])
+
+
+## From which side something can be seen with nothing in between: round it by so much, and so steep.
+func _clear_way(w: BloomWorld, eye: Vector3, yaw: float, d: float) -> Vector2:
+	for lift: float in [num("lift", 0.25), 0.4, 0.6, 0.9]:
+		for turn: float in [num("orbit", 40.0), -num("orbit", 40.0), 75.0, -75.0, 110.0, -110.0, 20.0, 150.0, -150.0]:
+			var a := yaw + deg_to_rad(turn)
+			var by := Vector3(-sin(a) * d, lift * d, -cos(a) * d)
+			var open := true
+			for k in range(1, 9):
+				var p := eye + by * k / 8.0
+				if w.terrain.ground_height(p.x, p.z) > p.y - 0.15:
+					open = false
+					break
+			if open:
+				return Vector2(deg_to_rad(turn), lift)
+	return Vector2(deg_to_rad(num("orbit", 40.0)), 1.0)
 
 
 ## People the stage: `folk=<seconds to rehearse>`, `near=<n>` to stand before the nth nearest,

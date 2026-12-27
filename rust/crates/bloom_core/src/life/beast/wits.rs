@@ -289,7 +289,16 @@ impl Stage {
             return;
         }
         // ---- bed
-        if (!awake || c.rest < 0.12) && c.alarm < 0.3 {
+        if !awake && n.hours == Hours::Dusk && sun > 0.0 && c.rest > 0.25 && c.alarm < 0.3 {
+            // the middle of the day goes by lying down, with the head up, and now and then a mouthful
+            if g.chance(0.72) {
+                (c.urge, c.t, c.seek) = (Urge::Rest, 0.0, g.range(18.0, 50.0));
+                if !matches!(c.doing, Doing::Lie) {
+                    c.goal = self.seek(me, 26.0, |p| p.cover as f32, |p| p.tree_at);
+                }
+                return;
+            }
+        } else if (!awake || c.rest < 0.12) && c.alarm < 0.3 {
             self.to_bed(c, n, r, &mut g);
             return;
         }

@@ -2,11 +2,12 @@
 
 **Code:** what there is and what people do with it, `life/beast.rs`; what each kind is like, `life/beast/nature.rs`; who
 lives where, `life/beast/web.rs`; the land as an animal sees it, `life/beast/lay.rs`; what it notices and wants,
-`life/beast/wits.rs`; how it gets about, `life/beast/ways.rs`.
+`life/beast/wits.rs`; how it gets about, `life/beast/ways.rs`; what people make of it, `life/beast/folk.rs`.
 **Bodies:** `world/fauna.rs`, and under it `world/fauna/book.rs` (a page for every kind), `world/fauna/four.rs` (four
 legs), `world/fauna/horn.rs`, `world/fauna/wing.rs`, `world/fauna/odd.rs` (fish, snakes, insects, swarms),
 `world/fauna/pelt.rs` (hides), `world/fauna/shop.rs` (the tools they are cut with). How they move: `anim/beast.rs`.
 **On screen:** `bloom_godot/src/flock.rs`, `bloom_godot/src/herd.rs` (machines), `godot/shaders/beasts.gdshader`.
+**Heard:** `sound/voices.rs`; who sings where and when, `choir` in `life/beast/web.rs`.
 **Machines:** `tools/blender/machines.py` and `tools/blender/kit.py`; their works, `civ/husk.rs`.
 
 ## The idea
@@ -61,7 +62,7 @@ under eighteen, and carry them to the works, where a person's `Role` becomes `St
 3. its body in `world/fauna/book.rs`: `Four` for legs, `Bird` for wings. Look at it with
    `cargo run -p bloom_core --example beasts -- out.png names=moose doing=graze strip=6`;
 4. where it lives, in `dwellers` or `swimmers` in `life/beast/web.rs`. A test says if it would starve there;
-5. its voice in `make` in `sound.rs`. A test says if it has none.
+5. its voice in `voice` in `sound/voices.rs`, and how far that carries. A test says if it has none.
 
 **A machine:** a line with `machine` true, a `.glb` of the same name in `godot/assets/machines/` made with
 `tools/blender/machines.py` (joints are found by name and moved by `pose_machine`), and what it does in `engine`.

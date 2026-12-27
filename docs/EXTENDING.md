@@ -71,7 +71,7 @@ tags. A length for `skirt` in its cut is all it takes to make it hang: [cloth](s
 loosen the inner slots.
 
 **A creature.** A line at the end of `kinds!` in `life/beast.rs`, what it is like in `life/beast/nature.rs`, its body in
-`world/fauna/book.rs`, where it lives in `life/beast/web.rs`, and its voice in `sound.rs`; a machine needs a model instead:
+`world/fauna/book.rs`, where it lives in `life/beast/web.rs`, and its voice in `sound/voices.rs`; a machine needs a model instead:
 see [beasts](systems/beasts.md).
 
 ### Places

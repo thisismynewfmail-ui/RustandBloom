@@ -660,6 +660,32 @@ recipes! {
     ST_GRAFTER, [NERVE => 1, STEEL_INGOT => 2, CELL => 1] -> PROD => 1, 16.0 Science;
     ST_RENDERER, [BONE => 4] -> MARROW => 1, 10.0 Science;
     ST_VAT, [MARROW => 2, SUGAR => 2] -> AMBER => 1, 14.0 Science;
+    // ---- what comes off animals
+    0, [TALLOW => 1, THREAD => 1] -> CANDLE => 2, 3.0 Craft;
+    0, [SINEW => 1] -> THREAD => 3, 2.0 Craft;
+    0, [QUILL => 2, THREAD => 1] -> NEEDLE => 1, 3.0 Craft;
+    0, [DUNG => 4, HAY => 1] -> CHARCOAL => 2, 4.0 Farm;
+    0, [PELT => 2, STICK => 2] -> g(p::COT) => 1, 4.0 Craft;
+    ST_TANNER, [PELT => 1, SALT_LUMP => 1] -> LEATHER => 1, 8.0 Craft;
+    ST_TANNER, [SCALY => 1, SALT_LUMP => 1] -> LEATHER => 2, 9.0 Craft;
+    ST_TANNER, [PELT => 3, THREAD => 2] -> g(p::RUG) => 1, 12.0 Art;
+    ST_BUTCHER, [HORN => 2] -> GLUE => 2, 4.0 Craft;
+    ST_BUTCHER, [ANTLER => 1] -> GLUE => 2, 4.0 Craft;
+    ST_BUTCHER, [CHITIN => 2] -> GLUE => 1, 4.0 Craft;
+    ST_BUTCHER, [g(p::MEAT) => 1, TALLOW => 1, BERRIES => 2] -> RATION => 3, 6.0 Cook;
+    ST_BREWER, [TALLOW => 2, SALT_LUMP => 1] -> SOAP => 4, 5.0 Craft;
+    ST_BREWER, [TALLOW => 3] -> OIL => 1, 5.0 Craft;
+    ST_APOTHECARY, [VENOM => 1, HERBS => 1] -> ANTIDOTE => 2, 8.0 Medicine;
+    ST_APOTHECARY, [VENOM => 2] -> POISON => 1, 8.0 Medicine;
+    ST_APOTHECARY, [MUSK => 1, HERBS => 2] -> STIMULANT => 2, 8.0 Medicine;
+    ST_APOTHECARY, [ANTLER => 1, HERBS => 2] -> PAINKILLER => 3, 6.0 Medicine;
+    ST_SURGERY, [SINEW => 2, NAILS => 1] -> SUTURES => 3, 5.0 Medicine;
+    ST_WORKBENCH, [GUANO => 2, CHARCOAL => 1] -> GUNPOWDER => 2, 4.0 Science;
+    ST_WORKBENCH, [CARAPACE => 1, IRON_INGOT => 1] -> g(p::BUCKET) => 2, 6.0 Craft;
+    ST_FORGE, [IRON_PLATE => 2, COAL => 1] -> IRON_INGOT => 2, 6.0 Metal;
+    ST_JEWELER, [IVORY => 1] -> g(p::TOY) => 2, 9.0 Art;
+    ST_JEWELER, [IVORY => 2, GOLD_INGOT => 1] -> g(p::TROPHY) => 1, 14.0 Art;
+    ST_JEWELER, [ANTLER => 2, OAK => 1] -> g(p::TROPHY) => 1, 9.0 Art;
 }
 
 /// What a bench is good for.
