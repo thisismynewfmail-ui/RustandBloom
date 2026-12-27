@@ -634,6 +634,16 @@ func _photograph() -> void:
 			gear = {"at": l["entry"] + Vector3(0, float(args.get("gl", "2.4")), 0) - out * (2.0 if back > 0.0 else 12.0)}
 			world.garden(not args.has("live"))
 			world.god(true)
+	# or in the street of a quarter: `ward=Night` (Homes, Harbour, ...), `up` above it, `turn` degrees round
+	if args.has("ward"):
+		var q: Dictionary = world.quarter_near(String(args["ward"]))
+		if not q.is_empty():
+			print("ward ", args["ward"], ": ", q["name"], " in ", q["town"])
+			var along: Vector3 = Vector3(q["along"]).rotated(Vector3.UP, deg_to_rad(float(args.get("turn", "0"))))
+			stand = q["at"] - along * float(args.get("back", "10")) + along.cross(Vector3.UP) * float(args.get("side", "0")) + Vector3(0, float(args.get("up", "2.2")), 0)
+			gear = {"at": q["at"] + along * 10.0 + Vector3(0, float(args.get("gl", "2.0")), 0)}
+			world.garden(not args.has("live"))
+			world.god(true)
 	while Time.get_ticks_msec() - t < float(args.get("after", "8")) * 1000.0 or world.frame(0.0, player.cam.global_position) > 0 and Time.get_ticks_msec() - t < 150000:
 		if stand != Vector3.ZERO:
 			world.player_at(stand)

@@ -496,8 +496,107 @@ impl Town {
     pub fn ward_at(&self, x: i32, z: i32) -> Option<&Ward> {
         self.ward_ix(x, z).and_then(|k| self.wards.get(k))
     }
+    /// The street a spot is on, or beside, no further off than `far` metres from its edge: its number among `ways`.
+    pub fn way_at(&self, x: f32, z: f32, far: f32) -> Option<usize> {
+        let mut best: Option<(f32, usize)> = None;
+        for s in self.streets.iter().filter(|s| s.name > 0) {
+            let (d, l) = ((s.b[0] - s.a[0], s.b[1] - s.a[1]), (s.b[0] - s.a[0]).hypot(s.b[1] - s.a[1]).max(0.01));
+            let t = (((x - s.a[0]) * d.0 + (z - s.a[1]) * d.1) / (l * l)).clamp(0.0, 1.0);
+            let off = (x - s.a[0] - d.0 * t).hypot(z - s.a[1] - d.1 * t) - s.half - s.walk;
+            if off < far && best.is_none_or(|b| off < b.0) {
+                best = Some((off, s.name as usize - 1));
+            }
+        }
+        best.map(|b| b.1)
+    }
+    pub fn street_name(&self, x: f32, z: f32, far: f32) -> Option<&str> {
+        self.way_at(x, z, far).and_then(|k| self.ways.get(k)).map(|s| s.as_str())
+    }
+    /// The houses that carry the plates: for each street the first and the last that stand on it, and one between if it is
+    /// long. `(lot, number among ways)`
+    pub fn corners(&self) -> Vec<(u16, usize)> {
+        let mut along: Vec<Vec<(f32, u16)>> = vec![vec![]; self.ways.len()];
+        let axis: Vec<Option<([f32; 2], [f32; 2])>> = (0..self.ways.len()).map(|k| {
+            let v: Vec<_> = self.streets.iter().filter(|s| s.name as usize == k + 1).collect();
+            // from its first stretch's beginning to whatever end of it is furthest from there
+            let a = v.first()?.a;
+            let b = v.iter().flat_map(|s| [s.a, s.b]).max_by(|p, q| (p[0] - a[0]).hypot(p[1] - a[1]).total_cmp(&(q[0] - a[0]).hypot(q[1] - a[1])))?;
+            Some((a, b))
+        }).collect();
+        for (i, l) in self.lots.iter().enumerate().filter(|l| l.1.plot == 0 && !matches!(l.1.arch().cat, Cat::Farm | Cat::Husk | Cat::Mega)) {
+            let (x, z) = (l.entry[0] as f32 + 0.5, l.entry[2] as f32 + 0.5);
+            let Some(k) = self.way_at(x, z, 5.0) else { continue };
+            if let Some((a, b)) = axis[k] {
+                along[k].push((((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / (b[0] - a[0]).hypot(b[1] - a[1]).max(0.01), i as u16));
+            }
+        }
+        let mut v = vec![];
+        for (k, mut l) in along.into_iter().enumerate() {
+            l.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+            let (Some(f), Some(t)) = (l.first().copied(), l.last().copied()) else { continue };
+            v.push((f.1, k));
+            if t.0 - f.0 > 90.0 {
+                let m = (f.0 + t.0) * 0.5;
+                v.extend(l.iter().min_by(|a, b| (a.0 - m).abs().total_cmp(&(b.0 - m).abs())).map(|q| (q.1, k)));
+            }
+            if t.1 != f.1 {
+                v.push((t.1, k));
+            }
+        }
+        v.dedup();
+        v
+    }
     /// How well off the people of a spot are: of the neighbourhood, or of the town if it has none.
     pub fn tier_of(&self, x: i32, z: i32) -> f32 {
         self.ward_at(x, z).map_or(self.wealth, |w| w.tier)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::civ::history::History;
+    use crate::civ::land::Land;
+    use crate::world::block;
+    use crate::world::map::Map;
+    use std::sync::Arc;
+
+    /// Every quarter and every street of a capital has a name, one can say which one is standing in, and the plates hang on
+    /// walls and not in the air.
+    #[test]
+    fn everything_has_a_name() {
+        let map = Arc::new(Map::generate(5));
+        let h = History::write(&map);
+        let land = Land::settle(map, h, &|_, _| {});
+        let (mut hung, mut bare) = (0, 0);
+        for t in land.towns.iter().filter(|t| t.kind == Kind::Capital && t.culture < 9) {
+            let mut names: Vec<&str> = t.wards.iter().map(|w| w.name.as_str()).collect();
+            let n = names.len();
+            names.sort();
+            names.dedup();
+            assert!(n >= 12 && names.len() == n && names.iter().all(|s| !s.is_empty()), "{names:?}");
+            assert!(t.ways.len() >= 8, "{} streets have a name", t.ways.len());
+            // whoever steps out of a door knows what street they are in, nearly always
+            let v: Vec<bool> = t.lots.iter().filter(|l| l.plot == 0).map(|l| t.street_name(l.entry[0] as f32, l.entry[2] as f32, 24.0).is_some()).collect();
+            let known = v.iter().filter(|k| **k).count();
+            assert!(known * 100 > v.len() * 75, "{known} of {}", v.len());
+            let c = t.corners();
+            // (nobody hangs one where nobody lives)
+            assert!(c.len() * 2 > t.ways.len(), "{} plates for {} streets", c.len(), t.ways.len());
+            for (l, _) in c.into_iter().take(14) {
+                let q = land.raise(t.place, l);
+                match q.plate() {
+                    Some((x, y, z)) => {
+                        hung += 1;
+                        let c = &q.plan.c;
+                        assert!(!block::passable(c.get(x, y, z + 1)) && !block::passable(c.get(x + 1, y, z + 1)), "in the air");
+                        assert!([x, x + 1].iter().all(|a| matches!(c.get(*a, y, z), crate::civ::canvas::KEEP | block::AIR)), "behind something");
+                    }
+                    None => bare += 1,
+                }
+            }
+        }
+        eprintln!("{hung} plates hang, {bare} have no wall for it");
+        assert!(hung > bare * 3 && hung > 60, "{hung} hang, {bare} do not");
     }
 }

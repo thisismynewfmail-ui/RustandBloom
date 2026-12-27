@@ -43,6 +43,11 @@ var _slot := 0
 var _badges := {}
 var _town := ""
 var _town_t := 0.0
+var _ward := ""
+var _ward_t := 0.0
+var _street := ""
+var _street_t := 0.0
+var _turning := 0.0  # how long one has been on a street that is not the one last named
 var _hurt := 0.0
 var _beat := 0.0
 var _clock := 0.0
@@ -109,6 +114,8 @@ func _process(dt: float) -> void:
 	_hurt = move_toward(_hurt, 0.0, dt * 0.8)
 	_name_t = maxf(_name_t - dt, 0.0)
 	_town_t = maxf(_town_t - dt, 0.0)
+	_ward_t = maxf(_ward_t - dt, 0.0)
+	_street_t = maxf(_street_t - dt, 0.0)
 	if me.is_empty():
 		return
 	var v: PackedFloat32Array = me["needs"]
@@ -123,6 +130,15 @@ func _process(dt: float) -> void:
 	if me["town"] != _town:
 		_town = me["town"]
 		_town_t = 5.0
+	if me["ward"] != _ward:
+		_ward = me["ward"]
+		_ward_t = 5.0 if _ward != "" else 0.0
+	# a street is one's street once one has taken a few steps along it, not at every crossing
+	_turning = _turning + dt if me["street"] != _street and me["street"] != "" else 0.0
+	if _turning > 1.4:
+		_street = me["street"]
+		_street_t = 4.0
+		_turning = 0.0
 	jar.step(dt, me["creative"])
 	_flower = move_toward(_flower, 1.0 if me["creative"] else 0.0, dt * 4.0)
 	_look(dt)
@@ -624,6 +640,16 @@ func _bar() -> void:
 		UI.over(self, Vector2(size.x * 0.5, 116), s, 34, Color(UI.GLOW, a), "head", 1)
 		for side in [-1.0, 1.0]:
 			UI.hair(self, Rect2(size.x * 0.5 + side * (tw * 0.5 + 18.0) - (110.0 * open if side < 0.0 else 0.0), 103, 110.0 * open, 1.5), Color(UI.GLOW, 0.6 * a))
+	# the quarter under it, and what one says of it; and the street
+	var y := 142.0 if _town_t > 0.0 else 108.0
+	if _ward_t > 0.0:
+		var b := clampf((5.0 - _ward_t) * 1.5 - (0.5 if _town_t > 0.0 else 0.0), 0.0, 1.0) * clampf(_ward_t, 0.0, 1.0)
+		UI.over(self, Vector2(size.x * 0.5, y), _ward, 21, Color(UI.ICE, b), "label", 1)
+		UI.over(self, Vector2(size.x * 0.5, y + 20), me["ward_is"], 13, Color(UI.TEXT, 0.85 * b), "text", 1)
+		y += 42.0
+	if _street_t > 0.0:
+		var b := clampf((4.0 - _street_t) * 2.0, 0.0, 1.0) * clampf(_street_t, 0.0, 1.0)
+		UI.over(self, Vector2(size.x * 0.5, y), _street, 15, Color(UI.AMBER, 0.95 * b), "label", 1)
 
 
 ## How well one is hidden, while hiding.

@@ -32,6 +32,10 @@ pub struct Marks {
     words: FxHashMap<u32, (Board, String)>,
     /// what the boards by the doors say, for as long as one is near enough to read them
     hours: FxHashMap<(u16, u16), (Board, String)>,
+    /// plates with the names of streets, by town, lot and street; nothing where the house has no wall for one
+    plates: FxHashMap<(u16, u16, u16), Option<Board>>,
+    /// which houses of a town carry them
+    corners: Option<(u16, Vec<(u16, usize)>)>,
     t: f32,
     clock: f32,
 }
@@ -141,9 +145,10 @@ impl Marks {
         self.name(names, parent, &st.store);
         self.write(cam, parent, st);
         self.on_doors(doors, parent, st);
+        self.on_corners(cam, parent, land, st);
         // neon burns by itself, for as long as somebody is there to have it on; paint is only as bright as what falls on it
         let mut r = Reader::new(&st.store);
-        for (b, neon) in self.signs.iter_mut().map(|(k, b)| { let lit = b.lit && on.contains(&(k.0, k.1)); (b, lit) }).chain(self.hours.values_mut().chain(self.words.values_mut()).map(|b| (&mut b.0, false))) {
+        for (b, neon) in self.signs.iter_mut().map(|(k, b)| { let lit = b.lit && on.contains(&(k.0, k.1)); (b, lit) }).chain(self.hours.values_mut().chain(self.words.values_mut()).map(|b| (&mut b.0, false))).chain(self.plates.values_mut().flatten().map(|b| (b, false))) {
             if neon {
                 b.node.set_modulate(b.ink);
                 continue;
@@ -152,6 +157,62 @@ impl Marks {
             let (sky, lamp) = ((l >> 12 & 15) as f32 / 15.0, |k: u16| (l >> k & 15) as f32 / 15.0);
             let by = |a: f32, k: u16| (a * sky * 1.15 + lamp(k) * 0.9 + 0.03).min(1.0) * if b.lit { 0.35 } else { 1.0 };
             b.node.set_modulate(Color::from_rgb(b.ink.r * by(amb.x, 8), b.ink.g * by(amb.y, 4), b.ink.b * by(amb.z, 0)));
+        }
+    }
+
+    /// Plates with the names of streets, on the corners of the houses that stand at their ends.
+    fn on_corners(&mut self, cam: Vec3, parent: &mut Gd<Node3D>, land: &Land, st: &Stage) {
+        let t = land.town_at(cam.x as i32, cam.z as i32);
+        if t.map(|t| t.place) != self.corners.as_ref().map(|c| c.0) {
+            self.plates.drain().for_each(|(_, b)| if let Some(mut b) = b { b.node.queue_free() });
+            self.corners = t.map(|t| (t.place, t.corners()));
+        }
+        let (Some(t), Some((_, list))) = (t, &self.corners) else { return };
+        let far = |l: u16| { let e = t.lots[l as usize].entry; (e[0] as f32 - cam.x).hypot(e[2] as f32 - cam.z) };
+        self.plates.retain(|k, b| {
+            let stay = far(k.1) < 85.0;
+            if !stay {
+                if let Some(b) = b { b.node.queue_free() }
+            }
+            stay
+        });
+        let mut todo: Vec<(u16, usize)> = list.iter().copied().filter(|(l, k)| far(*l) < 62.0 && !self.plates.contains_key(&(t.place, *l, *k as u16)) && land.stands((t.place, *l))).collect();
+        todo.sort_by(|a, b| far(a.0).total_cmp(&far(b.0)));
+        for (l, k) in todo.into_iter().take(3) {
+            let house = land.raise(t.place, l);
+            let stand = t.lots[l as usize].stand;
+            let spot = house.plate();
+            let key = (t.place, l, k as u16);
+            let Some((x, y, z)) = spot else { self.plates.insert(key, None); continue };
+            let (wx, wz) = stand.point(x as f32 + 1.0, z as f32 + 1.0);
+            let yaw = -(stand.dir(0) as f32) * std::f32::consts::FRAC_PI_2;
+            let out = Vec3::new(-yaw.sin(), 0.0, -yaw.cos());
+            let at = Vec3::new(wx, (stand.y + y) as f32 + 0.55, wz) + out * 0.045;
+            let cell = (at + out * 0.3).floor().as_ivec3();
+            // not until the wall is there to be seen
+            if st.store.get(cell.x, cell.y, cell.z).is_none() {
+                continue;
+            }
+            let modern = matches!(t.culture, METRO | KURO | DEEP);
+            let mut n = Label3D::new_alloc();
+            let says = &t.ways[k];
+            n.set_text(&if modern { says.to_uppercase() } else { titled(says) });
+            if let Some(f) = ResourceLoader::singleton().load(if modern { "res://assets/fonts/Fredoka-600.ttf" } else { "res://assets/fonts/PirataOne.ttf" }).and_then(|r| r.try_cast::<Font>().ok()) {
+                n.set_font(&f);
+            }
+            // pale letters with a dark edge, which can be read on any wall
+            n.set_font_size(48);
+            n.set_outline_size(14);
+            n.set_outline_modulate(match t.culture { METRO => Color::from_rgb(0.05, 0.22, 0.14), CROWN => Color::from_rgb(0.08, 0.14, 0.30), KURO => Color::from_rgb(0.10, 0.04, 0.12), _ => Color::from_rgb(0.14, 0.09, 0.06) });
+            n.set_pixel_size((1.9 / says.chars().count().max(7) as f32 / 24.0).min(0.0085));
+            n.set_billboard_mode(BillboardMode::DISABLED);
+            n.set_draw_flag(godot::classes::label_3d::DrawFlags::DOUBLE_SIDED, false);
+            n.set_draw_flag(godot::classes::label_3d::DrawFlags::SHADED, false);
+            n.set_visibility_range_end(48.0);
+            n.set_cast_shadows_setting(ShadowCastingSetting::OFF);
+            n.set_transform(Transform3D::new(Basis::from_axis_angle(Vector3::UP, yaw + std::f32::consts::PI), conv::v3(at)));
+            parent.add_child(&n);
+            self.plates.insert(key, Some(Board { node: n, ink: Color::from_rgb(0.96, 0.94, 0.86), lit: false, at: (cell.x, cell.y, cell.z) }));
         }
     }
 

@@ -12,6 +12,7 @@ use super::style::*;
 use super::town::{Planner, Street, GREEN, LOT, PLAZA_T, ROAD, WALK, WILD};
 use super::ward::{self, Quarter};
 use crate::noise::perlin2;
+use crate::rng::Rng;
 use crate::world::block::DIR;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -117,6 +118,54 @@ impl Planner<'_> {
         self.join_up();
         self.prune();
         self.embank();
+        self.baptise(&mut r);
+    }
+
+    /// Whatever has no name yet gets one: what runs on in a straight line is one street, and it is called as whoever lives in
+    /// that quarter would call it.
+    fn baptise(&mut self, r: &mut Rng) {
+        let v: Vec<usize> = (0..self.lanes.len()).filter(|k| self.lanes[*k].name == 0).collect();
+        let way = |s: &Street| { let d = (s.b[0] - s.a[0], s.b[1] - s.a[1]); let l = d.0.hypot(d.1).max(0.01); ((d.0 / l, d.1 / l), l) };
+        let mut of: Vec<usize> = (0..v.len()).collect();
+        for i in 0..v.len() {
+            for j in 0..i {
+                let (p, q) = (self.lanes[v[i]], self.lanes[v[j]]);
+                let ((d, _), (e, _)) = (way(&p), way(&q));
+                if (d.0 * e.0 + d.1 * e.1).abs() < 0.90 {
+                    continue;
+                }
+                // end to end, or with a crossing between them
+                let gap = [p.a, p.b].iter().flat_map(|a| [q.a, q.b].map(|b| { let g = (b[0] - a[0], b[1] - a[1]); (g.0 * d.1 - g.1 * d.0, g.0.hypot(g.1)) })).any(|(side, far)| far < 15.0 && side.abs() < 3.5);
+                if gap {
+                    let (a, b) = (of[i], of[j]);
+                    of.iter_mut().filter(|o| **o == a).for_each(|o| *o = b);
+                }
+            }
+        }
+        let mut all: Vec<usize> = of.clone();
+        all.sort_unstable();
+        all.dedup();
+        for g in all {
+            let mine: Vec<usize> = (0..v.len()).filter(|i| of[*i] == g).map(|i| v[i]).collect();
+            // (a few steps between two houses is nobody's street)
+            if mine.iter().map(|k| way(&self.lanes[*k]).1).sum::<f32>() < 16.0 || self.t.ways.len() > 250 {
+                continue;
+            }
+            let s = self.lanes[mine[0]];
+            let c = self.t.ward_at(((s.a[0] + s.b[0]) * 0.5) as i32, ((s.a[1] + s.b[1]) * 0.5) as i32).map_or(self.s.culture, |w| w.culture);
+            let mut n = names::street(c, false, r);
+            for _ in 0..12 {
+                if !self.t.ways.iter().any(|w| *w == n) {
+                    break;
+                }
+                n = names::street(c, false, r);
+            }
+            self.t.ways.push(n);
+            let k = self.t.ways.len().min(255) as u8;
+            for i in mine {
+                self.lanes[i].name = k;
+            }
+        }
     }
 
     /// Take up the few yards of street that lead nowhere.

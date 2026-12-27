@@ -482,7 +482,20 @@ impl Society {
         let (dx, dz) = (h.at[0] - from[0], h.at[2] - from[2]);
         let d = dx.hypot(dz);
         let way = super::talk::compass(dx as i32, dz as i32);
-        if d < 14.0 { "just here".into() } else if d < 60.0 { format!("a little way {way}") } else if d < 180.0 { format!("over to the {way}") } else { format!("a good walk {way}") }
+        let on = self.address(h.at, 26.0);
+        let on = if on.is_empty() { on } else { format!(", {on}") };
+        if d < 14.0 { "just here".into() } else if d < 60.0 { format!("a little way {way}{on}") } else if d < 180.0 { format!("over to the {way}{on}") } else { format!("a good walk {way}{on}") }
+    }
+    /// Where a spot is, as one says it to somebody who has to find it: "on Butter Row, in Cheapacre". Nothing, where nobody
+    /// has given anything a name.
+    pub fn address(&self, at: [f32; 3], far: f32) -> String {
+        let Some(t) = self.land.map_at(at[0] as i32, at[2] as i32) else { return String::new() };
+        match (t.street_name(at[0], at[2], far), t.ward_at(at[0] as i32, at[2] as i32).map(|w| w.name.as_str())) {
+            (Some(s), Some(w)) if s != w => format!("on {s}, in {w}"),
+            (Some(s), _) => format!("on {s}"),
+            (None, Some(w)) => format!("in {w}"),
+            _ => String::new(),
+        }
     }
 }
 

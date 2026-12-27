@@ -313,7 +313,23 @@ impl BloomWorld {
             signs.push(sign);
         }
         let streets: PackedFloat32Array = t.streets.iter().flat_map(|s| [s.a[0], s.a[1], s.b[0], s.b[1], s.half * 2.0]).collect::<Vec<_>>().into();
-        vdict! { "houses" => &houses, "names" => &names, "signs" => &signs, "streets" => &streets, "at" => Vector2::new(t.x0 as f32, t.z0 as f32), "wide" => t.n as f32 }
+        // each neighbourhood about the middle of its share, and each street along its longest stretch
+        let mut mid: Vec<(i64, i64, i64)> = vec![(0, 0, 0); t.wards.len()];
+        for b in (0..t.n).step_by(8) {
+            for a in (0..t.n).step_by(8) {
+                let (x, z) = (t.x0 + a, t.z0 + b);
+                if let Some(k) = t.ward_ix(x, z).filter(|_| ((x - t.x0 - t.n / 2) as f32).hypot((z - t.z0 - t.n / 2) as f32) < t.radius) {
+                    let m = &mut mid[k];
+                    *m = (m.0 + x as i64, m.1 + z as i64, m.2 + 1);
+                }
+            }
+        }
+        let wards: VarArray = t.wards.iter().zip(&mid).filter(|(_, m)| m.2 > 2).map(|(w, m)| vdict! { "name" => w.name.as_str(), "says" => w.kind.says(), "kind" => format!("{:?}", w.kind).as_str(), "at" => Vector2::new((m.0 / m.2) as f32, (m.1 / m.2) as f32), "size" => m.2 * 64 }.to_variant()).collect();
+        let ways: VarArray = t.ways.iter().enumerate().filter_map(|(k, n)| {
+            let s = t.streets.iter().filter(|s| s.name as usize == k + 1).max_by(|a, b| { let l = |s: &bloom_core::civ::town::Street| (s.b[0] - s.a[0]).hypot(s.b[1] - s.a[1]); l(a).total_cmp(&l(b)) })?;
+            Some(vdict! { "name" => n.as_str(), "a" => Vector2::new(s.a[0], s.a[1]), "b" => Vector2::new(s.b[0], s.b[1]) }.to_variant())
+        }).collect();
+        vdict! { "wards" => &wards, "ways" => &ways, "houses" => &houses, "names" => &names, "signs" => &signs, "streets" => &streets, "at" => Vector2::new(t.x0 as f32, t.z0 as f32), "wide" => t.n as f32 }
     }
     /// Everywhere with a name, whether one knows of it or not: for whoever is testing.
     #[func]
