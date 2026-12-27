@@ -2543,9 +2543,10 @@ pub mod tests {
     use crate::civ::history::{History, NOW};
     use crate::world::map::Map;
 
-    /// A world with everybody in it. (Making one takes a while: it is made once, and everybody gets their own copy.)
+    /// A world with everybody in it. (Making one takes a while: it is made once for all the tests, and each of them gets
+    /// its own copy to do things to. Some of them found a town on it.)
     pub fn world(seed: u64) -> Society {
-        type Made = (Arc<Land>, Vec<Person>, Lots);
+        type Made = (Land, Vec<Person>, Lots);
         static MADE: parking_lot::Mutex<Vec<(u64, Arc<Made>)>> = parking_lot::Mutex::new(Vec::new());
         let clock = Clock::new(NOW, 4);
         let made = {
@@ -2555,7 +2556,7 @@ pub mod tests {
                 None => {
                     let m = Arc::new(Map::generate(seed));
                     let h = History::write(&m);
-                    let land = Arc::new(Land::settle(m, h, &|_, _| {}));
+                    let land = Land::settle(m, h, &|_, _| {});
                     let (people, lots) = folk::populate(&land, &clock, seed, &|_, _| {});
                     let w = Arc::new((land, people, lots));
                     if v.len() > 2 {
@@ -2566,7 +2567,12 @@ pub mod tests {
                 }
             }
         };
-        Society::new(made.0.clone(), clock, made.1.clone(), made.2.clone(), seed)
+        let t = std::time::Instant::now();
+        let land = Arc::new(made.0.twin());
+        let u = t.elapsed().as_secs_f32();
+        let s = Society::new(land, clock, made.1.clone(), made.2.clone(), seed);
+        eprintln!("a copy of the land in {u:.2} s, and of everybody in {:.2} s", t.elapsed().as_secs_f32() - u);
+        s
     }
 
     #[test]

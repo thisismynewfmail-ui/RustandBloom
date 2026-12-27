@@ -328,6 +328,14 @@ pub fn lines(k: Say, m: &Matter) -> Pool {
             v.when(m.class == Some(Class::Revolver), &["I like a thing you can hear the clicks on."]);
             v.when(matches!(m.class, Some(Class::Long | Class::Rail)), &["You could knock on a door in the next town with that."]);
             v.when(m.class == Some(Class::Rotary), &["Do you need a permit for that, or a cart?"]);
+            v.any(&["Well, that's handsome.", "You could hang that in a hall.", "I'd know that {thing} again anywhere.", "They don't make them like that. They never did, come to think.", "Now I feel underdressed.", "Somebody went without sleep for that.", "Turn it round. Slowly. Oh, that's nice.", "I want to say something clever, and all I've got is: look at that.", "My neighbour has one. Not like that. Nobody's is like that.", "I'd polish that every evening, and twice on Restdays.", "Is it heavy? It looks as if it ought to be.", "You'll have people following you down the street. I already am.", "If that had a chair, I'd offer it a drink.", "That's the first sensible thing I've seen all day.", "That would look well on me. Everything does, but that would.", "Leave it to me in your will. I'm only half joking.", "It's got a face, that one. A good one.", "Would you mind walking past again?", "One doesn't need a {thing}. One does want that {thing}.", "I'd have it framed.", "That's how a {thing} ought to look. I didn't know until now.", "Does it know how good it looks? It looks as if it knows.", "I'd be nicer to you than I usually am, with that on you.", "Whoever sold you that is sorry by now."]);
+            v.folk(m, [
+                &["That'd stop a fox by being looked at.", "Our smith would cry into his apron."], &["It makes the rest of the room look borrowed.", "I believe that is what they call restraint. Or the opposite."],
+                &["Can I get a picture? Not for anything. Just to have.", "That's nicer than my flat."], &["Someone's been saving up. Or someone's been busy.", "I'd lock my door with that inside."],
+                &["It would be an honour to be shot with that. A short one.", "Black goes with everything. So does that."], &["I should like to see it when it snows.", "It has good manners."],
+                &["My gran would've pulled a cart for that!", "That's not metal, that's music!"], &["I'd not throw that overboard for ballast.", "She'd fetch a harbour, and change."],
+                &["You carry a small piece of noon.", "I would walk a day for a look at that."], &["It has been kept clean. Somebody was allowed to.", "I like it. I am allowed to like things now."],
+            ]);
         }
 
         // ------------------------------------------------------------- and one they would not be seen dead with
@@ -501,9 +509,17 @@ pub fn lines(k: Say, m: &Matter) -> Pool {
         }
         // the moment it is done to them. (Teeth that chatter cut it up by themselves: `talk::tone`)
         Say::Struck => {
-            v.any(&["Agh!", "Aah! Ah. Ah.", "Why? WHY?", "Help me. Please.", "It hurts. God, it hurts.", "My {part}! My {part}!"]);
+            v.any(&[
+                "Agh!", "Aah! Ah. Ah.", "Why? WHY?", "Help me. Please.", "It hurts. God, it hurts.", "My {part}! My {part}!", "Ow! OW!", "No! No, no, NO!", "What did you DO?", "Somebody! SOMEBODY!", "I haven't done anything! I haven't DONE anything!",
+                "Get away! Get AWAY from me!", "Oh. Oh no. Oh no.", "Stop it! Just STOP it!", "I'm hurt. I'm really hurt.", "Is it bad? Tell me it's not bad.", "That... that really...", "Not my {part}! I need that!", "I felt that go in. I FELT that.", "You're mad! You're stark MAD!",
+                "Ah! Ah, that's... ah!", "Enough! ENOUGH!", "Mercy! Have some MERCY!", "I give up! I give UP!", "Don't let me fall. Don't let me...",
+            ]);
             v.folk(m, [
-                &["Oh, mother! Oh, MOTHER!"], &["You dare! You DARE!"], &["What is WRONG with you?"], &["Should have... should have ducked."], &["Good. GOOD. I was nearly bored."], &["Ah. ...Ah."], &["You ROTTEN...!"], &["I'm holed! I'm HOLED!"], &["The sun SAW that!"], &["One. Please let it only be one."],
+                &["Oh, mother! Oh, MOTHER!", "The bell! Somebody ring the BELL!", "I've got animals to feed! You can't... ah!"], &["You dare! You DARE!", "This is... this is an OUTRAGE!", "Fetch somebody! Fetch EVERYBODY!"],
+                &["What is WRONG with you?", "Call someone! Call SOMEONE!", "This isn't happening. This isn't HAPPENING."], &["Should have... should have ducked.", "You're dead. You hear me? You're DEAD.", "Cheap shot! That was a CHEAP...!"],
+                &["Good. GOOD. I was nearly bored.", "Is this how it is? Is this how it ENDS?", "I will write your name down. I will WRITE it."], &["Ah. ...Ah.", "I did not see that. I should have seen that.", "Forgive me. I must... I must sit."],
+                &["You ROTTEN...!", "I'll have your BEARD for that!", "Right in the {part}! Right in the ROTTEN {part}!"], &["I'm holed! I'm HOLED!", "All hands! ALL HANDS!", "I'll see you drown! I'll see you DROWN!"],
+                &["The sun SAW that!", "My blood is on your sand! On YOURS!", "May your well go DRY!"], &["One. Please let it only be one.", "I complied! I COMPLIED!", "Which rule was it? WHICH RULE?"],
             ]);
             match m.sore.map(|d| d.how) {
                 Some(How::Shock) => {
@@ -588,6 +604,10 @@ pub fn lines(k: Say, m: &Matter) -> Pool {
         Say::Asleep => {
             v.any(&["No. No, I said I would...", "Not the {part}... not the {part}...", "Turn it off. Turn it... off...", "No more. No more.", "Mmm. Don't. Don't, don't...", "I'm standing. I'm standing still...", "Who's there? Who's... no..."]);
             v.when(m.who_known(), &["{who}... no. {who}, please..."]);
+            v.any(&["I'll be good. I'll be good...", "It's only the wind. It's only... no...", "Mum. Mum, the light...", "They're up. My hands are up...", "Not by the window...", "I can't move. I can't...", "Where's my other... where's...", "Run. Why aren't we running...", "Put it... put it down...", "Let go. Let go of the {part}...", "I heard it. It's in the... it's in the wall...", "One more step. One more... no.", "Shut the door. Shut it. Shut the...", "It's not mine. It isn't mine...", "Behind you. Behind... mm."]);
+            v.when(m.shock(), &["It's crackling. Make it stop crackling...", "My teeth. My teeth are... no..."]);
+            v.when(m.gun(), &["Get down. Get down, get down...", "That was close. That was... that was close..."]);
+            v.when(m.harm() == Some(How::Fire), &["It's burning. Somebody. It's burning..."]);
         }
         Say::Away => {
             v.any(&[
@@ -605,6 +625,14 @@ pub fn lines(k: Say, m: &Matter) -> Pool {
             v.when(m.b != 0, &["Stay there. You stay THERE.", "I've nothing for you. I've nothing. Leave me alone.", "Keep your hands where I can see them. Both of them."]);
             v.when(is("hot-tempered"), &["You. You've got a nerve, showing your face in this street."]);
             v.when(is("steady"), &["That's close enough, {you}."]);
+            v.any(&["My legs have already decided. I'm going.", "If I don't look at them they're not there.", "I've left something on the stove. Somewhere else.", "There's another street. There's always another street.", "Breathe. Only breathe. They'll walk past.", "Of all the people. Of all the streets.", "I can feel it in my {part} from here.", "Somebody stand next to me. Anybody.", "They've seen me. Have they seen me?", "I knew it would be a bad day. The cat knew.", "It's got the same walk. It's got the same boots. It's them."]);
+            v.folk(m, [
+                &["Round the back. Through the beans. Quick."], &["I find I have a previous engagement. As of now."],
+                &["I'm getting off here. I'm not on anything. I'm getting off."], &["Eyes down. Just passing."],
+                &["Stand straight. They like it when one bends."], &["Let there be a street between us. Two streets."],
+                &["Not me. Not twice. Down the shaft I go."], &["Hard about! Hard about!"],
+                &["May the sun be in their eyes."], &["I am not here. I am not on the list."],
+            ]);
         }
 
         // on their feet again, and whoever did it is still there
@@ -694,14 +722,38 @@ pub fn lines(k: Say, m: &Matter) -> Pool {
         Say::Dear => {
             v.any(&["How much? For THAT?", "I wanted the one. Not the shop.", "I could buy a cow for that. The cow would like me.", "You're joking. You're not joking.", "I'll give you half, and we'll both be ashamed of ourselves.", "Does that come with somebody to carry it?"]);
             v.folk(m, [&["I've sold land for less."], &["I see we have stopped pretending to be friends."], &["There's a fellow two streets over."], &["Try again. Slower."], &["For that I could be buried with music."], &["It is a very round number. It could be a little less round."], &["{price}? Did you dig it up yourself?"], &["I'd want the ship as well, at that."], &["Your price has climbed a palm tree. Call it down."], &["That is too many."]]);
+            v.any(&["That's not a price. That's a ransom.", "For that I'd want it to do the washing as well.", "My house didn't cost that. It's not a good house, but still.", "Say it again, and look at me while you say it.", "I'll come back when I'm rich. Don't wait up.", "I've got buttons and a good heart. What will that get me?", "And what does the other half of it cost?", "I think you've read that upside down."]);
+            v.folk(m, [
+                &["That's three winters of wood, that is."], &["How brave of you to say it out loud."],
+                &["Is that with the rent included?"], &["You practised that in a mirror. It shows."],
+                &["One could be ransomed from the dead for less."], &["I will go for a walk, and the number will also go for a walk."],
+                &["I've dug for a year and not seen that in one heap!"], &["Is it made out of whales?"],
+                &["Even the sun does not ask so much, and it comes every day."], &["I do not have that many. Nobody was given that many."],
+            ]);
         }
         Say::Low => {
             v.any(&["You insult me. Say something else.", "That wouldn't cover the oil.", "I've children. Well. I've a cat.", "At that price I'd sooner shoot myself with it.", "Come back when you've stopped laughing.", "Up a bit. Up a bit more."]);
             v.folk(m, [&["I'll put it back in the straw, then."], &["I shall assume that was a cough."], &["Cute. No."], &["Door's there."], &["I have heard better jokes at funerals."], &["I will pretend the wind took that."], &["Ha! You're all right. No!"], &["I'd throw it back in the sea first."], &["The donkey also laughed."], &["That is not the number on the tag."]]);
+            v.any(&["That's an offer for the string it's tied with.", "I've had better offers from the cat.", "Is that before or after you rob me?", "I'd be paying you to take it.", "My mother is alive, and she'd hear about it.", "Try that on somebody who's had a drink.", "No. And I'm hurt. And no.", "You dropped something. The other half of the money.", "I'll wait while you find your real purse.", "At that price I'm keeping it out of spite."]);
+            v.folk(m, [
+                &["The hens would be ashamed of you."], &["I am too well brought up to have heard that."],
+                &["Is that the deposit?"], &["Funny. Try a number."],
+                &["The gravedigger charges more, and he only does it once."], &["Let us both look out of the window for a moment, and begin again."],
+                &["I've picked bigger out of my boots!"], &["That'd not buy the barnacles."],
+                &["You have measured with the wrong hand."], &["That is less. I know less. I have had less."],
+            ]);
         }
         Say::Done => {
             v.any(&["Done. Before I change my mind.", "Go on, then. It's yours. Look after it.", "There. Mind how you go with that.", "Shake on it. Careful, that's the end that...", "Sold. I'll miss it. No, I won't.", "You've robbed me. Come again."]);
             v.folk(m, [&["Done. And you'll stay for a cup of something."], &["Then we are both gentlemen, or both fools."], &["Deal. No refunds."], &["Done. We never met."], &["So be it. Clean it on Restdays."], &["Then it goes with you. It will rain on both of you now."], &["DONE! Who's buying?"], &["Spit and shake. Good."], &["It is done, and the sun saw it."], &["It has been moved to your column."]]);
+            v.any(&["There you are. Treat it better than I did.", "Done. Don't tell anybody what you paid.", "It's yours. The noise is yours, too.", "Good. Now neither of us has slept on it.", "Take it before they hear about it at home.", "That's that, then. I'll look for it when it rains.", "Done. It likes to be kept dry.", "Right. Count it out. No, slower.", "A pleasure. Nearly.", "It's an odd feeling, that. Like giving away a dog."]);
+            v.folk(m, [
+                &["Done, and mind the kick. It's got a kick like our Bess."], &["Consider it a gift, for which you have paid."],
+                &["Done. You want a bag? I've got a bag."], &["Yours. You never saw me, and I never liked it."],
+                &["May it outlast you. It has outlasted others."], &["Done. I shall find something else to dust."],
+                &["Sold! And I'll carve your name in it for a pint!"], &["She's yours. Talk to her in fog."],
+                &["Done. Eat something, now. One does not sell standing up."], &["It is yours. I have not owned enough things to be good at this."],
+            ]);
         }
 
         // ------------------------------------------------------------- one's own
@@ -727,6 +779,14 @@ pub fn lines(k: Say, m: &Matter) -> Pool {
             v.folk(m, [&["It keeps the wolf off. The wolf's never remarked on it."], &["How kind of you to notice. How sad for you that you did."], &["Yeah, well. Rent was due."], &["Ugly's fine. Ugly gets left alone."], &["It is not meant to be liked."], &["It has been a hard winter. For everything."], &["Ugly? You've seen my brother!"], &["She floats, doesn't she?"], &["The camel is ugly also. Try crossing without one."], &["It was what there was."]]);
             v.when(is("hot-tempered"), &["Would you like a closer look? Would you?"]);
             v.when(is("shy") || is("anxious"), &["I know. I know, I'm sorry, I know."]);
+            v.any(&["It's paid for. Is yours?", "I've grown fond of it. You could learn from that.", "Nobody's laughed at it twice.", "It doesn't like you either.", "Handsome is as handsome does. And it does.", "I'll pass that on. It'll be hurt.", "There's a lot of it about. Opinions."]);
+            v.folk(m, [
+                &["It's kept the rain off three of us. Sideways, but it did."], &["I was told it was a statement. I see it has been heard."],
+                &["It was on offer. So were you, I heard."], &["You look at it like that when it's dark, see how you feel."],
+                &["It was made for somebody in mourning. So was I."], &["I did not choose it for its looks. Nor my friends."],
+                &["She's got character! Like my aunt! Who bit people!"], &["You've not seen it in the right weather. There isn't one."],
+                &["A thorn is not there to be admired."], &["It is mine. That is the whole of it."],
+            ]);
         }
         // what it is, told to somebody who asked. (What it does comes after: `lesson`)
         Say::Explain => {
@@ -739,12 +799,28 @@ pub fn lines(k: Say, m: &Matter) -> Pool {
             v.any(&["No idea. It was in a ditch.", "I was hoping you'd tell me.", "I don't know. It's warm, and people leave me alone.", "Nobody's been able to say. One of them ran.", "Do you know, I've never liked to ask.", "It came to me with a note. The note said sorry."]);
             v.when(m.hums(), &["It hums. That's all I've got."]);
             v.folk(m, [&["It keeps the butter soft. Beyond that, I couldn't say."], &["A conversation piece. This is the conversation."], &["It came with the coat."], &["Need-to-know. I don't."], &["It has not told me."], &["I have asked it. It is thinking."], &["Paperweight! Best paperweight I've had!"], &["It came up in the net. I threw it back. It came up again."], &["A question, in the shape of a thing."], &["It had no label."]]);
+            v.any(&["It's never done anything. That's what worries me.", "I pressed something once. I don't press things now.", "It came with the house. So did the stain.", "Ask me something easier.", "I was told not to hold it by that end. I don't know which end that is.", "It's a... it's one of those. You know. I don't know.", "The dog won't stay in a room with it.", "I've had it three weeks. It's had me three weeks."]);
+            v.folk(m, [
+                &["It's good for cracking nuts. After that, you're on your own."], &["The man said it was all the rage. He didn't say whose."],
+                &["There was a leaflet. The leaflet was mostly warnings."], &["It opens doors. Mostly because people run."],
+                &["It is older than the question."], &["It is something that somebody once needed very much."],
+                &["Found it behind a wall! Should've left the wall!"], &["It points north. I've decided it points north."],
+                &["My grandfather would not say. He would only cover it with a cloth."], &["I was told to carry it. Nobody told me what."],
+            ]);
         }
         Say::Oh => {
             v.any(&["So that's what it is.", "And people carry that about?", "I thought it was a lamp.", "I'll stand further off, then.", "Well, I never. And you just hold it?", "I'm sorry I asked.", "Does it hurt? It looks as if it hurts.", "Huh. And I nearly touched it."]);
             v.folk(m, [&["I'll tell them at home. They'll not believe me."], &["How perfectly horrid. May I see it again?"], &["Good to know. Really good to know."], &["Noted. Backing away."], &["There is always another way to do it. People are so inventive."], &["Then I am glad it is asleep."], &["You wouldn't want to drop that down a shaft!"], &["Sea take it. Whatever next."], &["The old ones would have made it a god, and been careful of it."], &["So that is what it was for."]]);
             v.when(is("curious"), &["What happens if you do it twice?"]);
             v.when(is("squeamish"), &["Stop. Stop there. I've got the idea."]);
+            v.any(&["You're having me on.", "And there's a hole in the end of it, so that's... oh. Oh, I see.", "That explains the last tenant.", "Right. Right. And you sleep in the same room?", "Somebody thought of that. Somebody sat down and thought of that.", "Good. Fine. Point it over there, then.", "I shan't sleep now. Thank you.", "I was going to lean on it."]);
+            v.folk(m, [
+                &["And I took it for a churn."], &["How very thorough of them."],
+                &["Okay. Okay! Wow. Okay."], &["So it's one of THOSE."],
+                &["One admires the patience that went into it."], &["It looked so quiet, standing there."],
+                &["And I had my dinner next to it!"], &["I'd have used it for an anchor."],
+                &["The fathers of our fathers had a stick. It was enough."], &["There was a room for those. We did not go into the room."],
+            ]);
         }
 
         // ------------------------------------------------------------- what they would give a good deal for
@@ -760,6 +836,7 @@ pub fn lines(k: Say, m: &Matter) -> Pool {
         Say::Tease => {
             v.any(&["What would YOU do with {a}?", "You'd shoot your own foot. I'd pay to see it.", "Then ask. They can only say no.", "Save up, then. Start with the pudding.", "You said that about the ladder.", "I'd hide it from you, if I had one."]);
             v.folk(m, [&["You can't even keep a hen in."], &["And where would you wear it?"], &["You can't afford the tram and you want {a}?"], &["Everybody wants one. Then everybody's got one. Then look."], &["Want less. It is cheaper."], &["The moon is also nice to look at."], &["You? HA! You'd be under it!"], &["You get seasick on the quay."], &["The jackal also wanted the lion's coat."], &["They would only take it off you again."]]);
+            v.any(&["You'd give it a name and cry when it rusted.", "You're scared of the kettle.", "And who's going to carry it up the stairs for you?", "Have you told your knees?", "That's not a wish. That's a cry for help.", "Buy a hat. People look at a hat as well.", "You'd have it a week, and then it would have you."]);
         }
 
         // ------------------------------------------------------------- those who know about such things
@@ -781,6 +858,14 @@ pub fn lines(k: Say, m: &Matter) -> Pool {
             ]);
             v.when(m.law(), &["We're doing what we can. That's what we say. We're doing what we can."]);
             v.when(is("anxious"), &["I count the children twice. I haven't GOT any children."]);
+            v.any(&["It's gone quiet. I don't like the quiet either.", "The baker opens late now. He says it's the flour.", "You can tell who's frightened. They've started saying good evening.", "I bought a second bolt. For the first bolt.", "My sister writes that it's the same where she is.", "People cross the road now. I cross it, too. We meet in the middle.", "There's a hole in the signpost. It's quite a neat one."]);
+            v.folk(m, [
+                &["The dogs are in at night now. All of them. In the bed."], &["One has begun to seat people away from the windows."],
+                &["My delivery came with a hole in it."], &["Pick a doorway before you need one."],
+                &["The bell-ringer has asked for a raise."], &["Nobody has swept the glass. As if it might be needed again."],
+                &["I sleep in my helmet! Do you? I do!"], &["The gulls have gone inland. When did gulls ever go inland?"],
+                &["The well is guarded. When I was small it was only full."], &["They are counting again. I know what comes after counting."],
+            ]);
         }
 
         // ------------------------------------------------------------- to somebody it was done to
@@ -794,12 +879,28 @@ pub fn lines(k: Say, m: &Matter) -> Pool {
         }
         Say::Same => {
             v.any(&["Mine was the {part}. You never get used to it.", "I know. I had it {ago}. I know.", "Does yours jump, too? At night?", "Nobody tells you about the noise, do they. After.", "It was {with}, with me. I still can't say it without looking behind me."]);
+            v.any(&["I still sleep on the other side because of it.", "You'll find you count things. Doors, mostly.", "They say it goes. It goes out, and it comes home for supper.", "I've a mark to show for it. I don't show it.", "Sit down. I'll not ask. I know.", "The weather gets into it. It'll get into yours.", "I laughed, at the time. I don't know why I tell people that.", "Does it come back when a door slams? Mine does.", "It gets smaller. It does. It never gets small.", "I was two years before I could stand with my back to a room."]);
+            v.folk(m, [
+                &["I told it to the cow. It helped, a bit."], &["One was told not to mention it. One mentions it to you."],
+                &["There's a group. We meet above the noodle place."], &["Nobody says it out loud here. So. Same."],
+                &["We carry it. It is what shoulders are for."], &["I put it in a drawer. I know which drawer."],
+                &["I went down and shouted it into the deep bit. Do that. It's good!"], &["It's like the swell. You get your legs. Then there's a big one."],
+                &["The sun was there, and did nothing. I have not forgiven it."], &["There were forty of us who could say that."],
+            ]);
         }
 
         // ------------------------------------------------------------- answers to a straight question
         Say::Never => {
             v.any(&["I've never had one in my hand, and I'd like to keep it that way.", "I leave that to them that's paid for it.", "I've got a broom. It's never had to be loaded.", "Nothing. I've got a loud voice and I know where the watch house is."]);
             v.folk(m, [&["There's a poker by the fire. That's as far as I go."], &["Sharp words, mostly."], &["I've got a handset and a good pair of shoes."], &["If I told you I had nothing, would you believe me? Good. Don't."], &["My reputation."], &["Only an umbrella. It is a good umbrella."], &["Two fists and a brother!"], &["A knife for the nets, and I'm sentimental about it."], &["The law of the guest. It has worked so far."], &["We are not given any."]]);
+            v.any(&["I wouldn't know which end to apologise to.", "I've been meaning to learn. I've been meaning to learn the flute, as well.", "I shout, and then I run. I've got good at both.", "I minded one once, for a friend. I gave it back before the end of the sentence.", "I'd only hurt somebody. That's what they're for, I know. That's why.", "I can throw a plate.", "Not so much as a catapult.", "The dog does all that.", "I'm the one who holds the coats."]);
+            v.folk(m, [
+                &["A bucket. You'd be surprised what a bucket will do."], &["I have people for that. They have people for that."],
+                &["I've got a whistle on my keys. It's a very loud whistle."], &["Me? I just know people."],
+                &["I have outlived everybody who asked me that. By being elsewhere."], &["I close the door quietly. It is a kind of weapon."],
+                &["My head! Feel that! Solid!"], &["I can swear in four harbours. It clears a deck."],
+                &["A long shadow and a clean conscience."], &["I had one thing that was mine, and it was a spoon."],
+            ]);
         }
     }
     p

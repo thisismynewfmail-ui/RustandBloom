@@ -169,6 +169,10 @@ pub fn lay_out(seed: u64, l: Place, f: &mut Firm, culture: u8, tier: u8) {
         }
         let _ = f.stock.add(s);
     }
+    load_up(f);
+}
+/// And something to put in every one of them.
+fn load_up(f: &mut Firm) {
     for (id, n) in rounds(f) {
         let have = f.stock.count(id) as u16;
         if have < n {
@@ -410,6 +414,8 @@ impl Society {
             None if c.is_long() || w.weight > 6.0 => -0.55,
             None => -0.05,
         };
+        // (and one of the sort that they have carried all along always goes with it)
+        let fits = if p.bag.iter().any(|s| s.piece.is_some_and(|q| q.class == c && !c.is_tool())) { fits.max(0.08) } else { fits };
         let wish = p.lore.wish.map_or(0.0, |q| {
             let k = if q.piece.is_some_and(|x| same(&x, &w.piece)) { 0.7 } else if q.class == c { 0.22 + if q.maker == Some(w.piece.maker) { 0.2 } else { 0.0 } } else { 0.0 };
             k * q.want
@@ -654,13 +660,16 @@ impl Society {
         let role = self.people[i].role;
         let suits = |c: Class| !c.is_tool() || calling(role).iter().any(|k| k.0 == c);
         let theirs = self.people[i].bag.iter().filter_map(|s| s.piece).find(|q| suits(q.class));
-        let Some(q) = theirs else {
-            if served {
+        let q = match theirs {
+            Some(q) => q,
+            None if served => {
                 self.issue(id, places);
-            } else {
-                self.lacks(id, Why::Trade, 0.8, day);
+                // (and what goes into it, there and then)
+                let p = &self.people[i];
+                let Some(q) = p.bag.iter().find(|s| p.on_loan(s)).and_then(|s| s.piece) else { return };
+                q
             }
-            return;
+            None => return self.lacks(id, Why::Trade, 0.8, day),
         };
         // a day with it is a day with it
         let p = &mut self.people[i];
@@ -682,7 +691,9 @@ impl Society {
         let mut n = want - has;
         for l in places {
             let Some(f) = self.lots.get_mut(l) else { continue };
-            for r in f.stock.pull(it, n) {
+            // (a shop keeps a few back for whoever comes in for one)
+            let spare = if is_armoury(f.trade) { n } else { n.min((f.stock.count(it) as u16).saturating_sub(2)) };
+            for r in f.stock.pull(it, spare) {
                 n -= r.n;
                 let _ = self.people[i].bag.add(r);
             }
@@ -1390,7 +1401,9 @@ impl Society {
         let mut v: Vec<Place> = self.lots.iter().filter(|(l, f)| matches!(f.trade, ARMS) && !f.staff.is_empty() && maker.people().is_none_or(|c| self.land.towns[l.0 as usize].culture == c)).map(|x| *x.0).collect();
         v.sort_unstable();
         let Some(s) = self.famous(k).filter(|_| !v.is_empty()) else { return };
-        let _ = self.lots.get_mut(d.pick(&v)).expect("one of them").stock.add(s);
+        let f = self.lots.get_mut(d.pick(&v)).expect("one of them");
+        let _ = f.stock.add(s);
+        load_up(f);
     }
 
     /// An expedition has been all day in a dead town. Sometimes one of them comes out with something under his arm.
@@ -1632,7 +1645,7 @@ mod tests {
             assert!(n == 0 || f.stock.slots.iter().filter(|s| s.is_none()).count() >= 4, "{} is full to the ceiling", f.name);
             e.2 += f.stock.iter().filter(|s| s.ticket().is_some()).count() as u32;
             for (it, _) in rounds(f) {
-                assert!(f.stock.count(it) > 0, "{} has nothing to load a {} with", f.name, def(it).name);
+                assert!(f.stock.count(it) > 0, "{} has no {}, and these: {:?}", f.name, def(it).name, f.stock.iter().map(|s| (s.name(), s.n)).collect::<Vec<_>>());
             }
         }
         let of = |a: u16| shops.get(&a).copied().unwrap_or_default();
@@ -1729,14 +1742,17 @@ mod tests {
         {
             let p = s.p_mut(guard);
             (p.role, p.coins) = (Role::Guard, 900.0);
+            // (who has stood at a gate before)
+            p.lore.learn(&Piece::plain(Class::Carbine), 0.6);
             p.lore.lack = Some(Lack { why: Why::Trade, want: 0.8, tried: 0 });
         }
         let window = [of(Maker::Union, Class::Knife, 4, 3), of(Maker::Union, Class::Carbine, 2, 4), of(Maker::Union, Class::Stick, 1, 5)];
         put(s, l, &window);
         assert_eq!(s.deal_in_arms(guard, l).and_then(|b| b.bought).and_then(|s| s.piece).map(|q| q.class), Some(Class::Carbine));
         // ---- one that is worse than the new one goes over the counter
-        let old = Piece { worn: 60, ..of(Maker::Union, Class::Pistol, 1, 6) };
+        let old = Piece { worn: 60, ..of(Maker::Union, Class::Carbine, 1, 6) };
         let out = s.p(guard).bag.slots.iter().position(|s| s.as_ref().is_some_and(|s| s.piece.is_some())).expect("the carbine");
+        s.p_mut(guard).lore.lent = None;
         s.p_mut(guard).bag.slots[out] = Some(Stack::armed(old));
         s.p_mut(guard).coins = 1500.0;
         s.p_mut(guard).lore.lack = Some(Lack { why: Why::Trade, want: 0.8, tried: 0 });
@@ -1940,13 +1956,15 @@ mod tests {
         let was = known(s);
         eprintln!("{:?}, and on somebody or in a shop {was:?}", s.tales);
         assert!(was.iter().all(|k| *k <= 1));
-        for t in s.tales.clone() {
-            assert!(t.at == Lies::Abroad || was[t.story as usize] == 0);
-            if let Lies::Lot(a, b) = t.at {
-                assert!(s.left_behind((a, b)).iter().any(|s| s.piece.is_some_and(|q| q.story == t.story + 1)));
-                s.lift_the_lid((a, b));
-                assert_eq!(known(s)[t.story as usize], 1);
-            }
+        // (two of them may lie in one box: then whoever opens it has found both)
+        let lie: Vec<(u16, Place)> = s.tales.iter().filter_map(|t| match t.at { Lies::Lot(a, b) => Some((t.story, (a, b))), _ => None }).collect();
+        assert!(s.tales.iter().all(|t| t.at == Lies::Abroad || was[t.story as usize] == 0));
+        for (k, l) in &lie {
+            assert!(s.left_behind(*l).iter().any(|s| s.piece.is_some_and(|q| q.story == k + 1)));
+        }
+        for (k, l) in &lie {
+            s.lift_the_lid(*l);
+            assert_eq!(known(s)[*k as usize], 1);
         }
         let tales = s.tales.clone();
         s.spread_tales();

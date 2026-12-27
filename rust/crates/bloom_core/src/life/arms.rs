@@ -731,4 +731,36 @@ mod tests {
         // (0: they do not look at all. 1: it is all they look at)
         assert!(gain[0] > 0.08 && gain[1] > gain[0] * 1.4 && gain[1] < 0.95, "{gain:?} of {n}");
     }
+
+    /// What people make of what their own people make, and of what strangers do. For whoever changes a number in `fancy`:
+    /// `cargo test -p bloom_core life::arms::tests::tastes -- --ignored --nocapture`
+    #[test]
+    #[ignore = "a table to look at, not a test"]
+    fn tastes() {
+        for c in 0..9u8 {
+            let own = Maker::of_people(c)[0].0;
+            let far = Maker::of_people((c + 4) % 9)[0].0;
+            let mut line = format!("{own:?} and {far:?}:");
+            for m in [own, far] {
+                let (mut go, mut like, mut yes) = (vec![], vec![], 0);
+                for seed in 0..80u64 {
+                    let (mut p, clock) = someone(c, Role::Clerk, seed + 7);
+                    let mut r = Rng::new(seed);
+                    folk::clothe(&mut p, &clock, 0.5, &mut r);
+                    p.tags = folk::persona(&p.pheno().temper, &mut r);
+                    for k in 0..6 {
+                        let kinds = m.makes();
+                        let q = Piece::of_number(kinds[(seed as usize + k) % kinds.len()].0, m, (k % 4) as u8, seed * 6 + k as u64);
+                        go.push(becomes(&p.wear, &q));
+                        like.push(p.fancy(&q.facts(), clock.t));
+                        yes += (like[like.len() - 1] > 0.45) as u32;
+                    }
+                }
+                let of = |v: &[f32]| { let m = v.iter().sum::<f32>() / v.len() as f32; (m, (v.iter().map(|x| (x - m).powi(2)).sum::<f32>() / v.len() as f32).sqrt()) };
+                let (a, b) = (of(&go), of(&like));
+                line += &format!("  goes {:+.2} ±{:.2}, liked {:+.2} ±{:.2}, a third {}%;", a.0, a.1, b.0, b.1, yes * 100 / like.len() as u32);
+            }
+            println!("{line}");
+        }
+    }
 }
