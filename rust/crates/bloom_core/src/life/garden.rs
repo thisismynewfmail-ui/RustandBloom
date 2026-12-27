@@ -1,6 +1,7 @@
 //! The gardener's hand: everything the world can be made to do from outside it.
 
 use super::folk;
+use super::item::Stack;
 use super::live::*;
 use super::person::{Id, *};
 use super::society::Society;
@@ -186,6 +187,32 @@ impl Stage {
     }
     pub fn machines(&self) -> usize {
         self.shades.iter().filter(|s| s.kind == Being::Machine).count()
+    }
+
+    /// Put a weapon into somebody's hands. From there on it is theirs: what they make of it, and whether they hold it
+    /// the right way round, is up to them. Never into the hands of anybody under eighteen.
+    pub fn press_on(&mut self, id: Id, s: Stack) -> Result<(), String> {
+        if id == PLAYER {
+            self.give(s);
+            return Ok(());
+        }
+        let clock = self.soc.clock;
+        let Some(p) = self.soc.people.get(id as usize).filter(|p| p.alive()) else { return Err("They are past wanting one.".into()) };
+        if !p.adult(&clock) {
+            return Err("Not to a child.".into());
+        }
+        if p.bag.slots.iter().all(|s| s.is_some()) {
+            return Err(format!("{} has no pocket free for it.", p.given));
+        }
+        let name = p.given.clone();
+        let Some(mut a) = self.at.get(&id).copied().and_then(|i| self.live[i].take()) else { return Err(format!("{name} is not here to take it.")) };
+        let free = a.bound == Bound::Free;
+        if free {
+            self.has_got(&mut a, Stack { owner: 0, ..s });
+        }
+        let i = self.at[&id];
+        self.live[i] = Some(a);
+        if free { Ok(()) } else { Err(format!("{name}'s hands are tied.")) }
     }
 
     /// Take something off somebody or put it back on. Only grown people, and never the

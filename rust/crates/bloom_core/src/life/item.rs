@@ -616,6 +616,15 @@ recipes! {
     0, [THREAD => 6] -> ROPE_COIL => 1, 4.0 Craft;
     0, [GRAIN => 1] -> WHEAT_SEED => 2, 1.0 Farm;
     0, [HAY => 4] -> g(p::COT) => 1, 3.0 Craft;
+    // what goes into weapons, put together in one's lap; and taken apart again
+    0, [WOOL => 1] -> WADDING => 12, 1.5 Craft;
+    0, [FEATHER => 2] -> FLETCHING => 4, 1.5 Craft;
+    0, [GUN_FLINT => 1] -> ARROWHEAD => 2, 2.0 Craft;
+    0, [STICK => 1, ARROWHEAD => 2, FLETCHING => 2] -> ARROW => 2, 2.0 Craft;
+    0, [LEAD_SHOT => 1, WADDING => 1, GUNPOWDER => 1] -> POWDER_SHOT => 4, 2.0 Craft;
+    0, [ROUND => 3] -> GUNPOWDER => 1, 1.5 Craft;
+    0, [HEAVY_ROUND => 2] -> GUNPOWDER => 1, 1.5 Craft;
+    0, [SHELL => 2] -> GUNPOWDER => 1, 1.5 Craft;
     // workbench
     ST_WORKBENCH, [STICK => 2, COBBLE => 3] -> PICKAXE => 1, 5.0 Craft;
     ST_WORKBENCH, [STICK => 2, COBBLE => 2] -> AXE => 1, 5.0 Craft;
@@ -640,6 +649,18 @@ recipes! {
     ST_WORKBENCH, [COAL => 1, SULFUR => 1] -> GUNPOWDER => 3, 4.0 Science;
     ST_WORKBENCH, [COPPER_INGOT => 1, GUNPOWDER => 2] -> ROUND => 12, 5.0 Metal;
     ST_WORKBENCH, [PAPER_SHEET => 1, GUNPOWDER => 3, SCRAP => 1] -> SHELL => 6, 5.0 Metal;
+    // whoever picks up after themselves makes two out of one: a case is good for a dozen times
+    ST_WORKBENCH, [BRASS_CASE => 10, LEAD_BULLET => 10, PRIMER => 10, GUNPOWDER => 1] -> ROUND => 10, 5.0 Metal;
+    ST_WORKBENCH, [BRASS_CASE => 8, LEAD_BULLET => 8, PRIMER => 8, GUNPOWDER => 2] -> HEAVY_ROUND => 8, 6.0 Metal;
+    ST_WORKBENCH, [HULL => 6, LEAD_SHOT => 3, WADDING => 6, PRIMER => 6, GUNPOWDER => 1] -> SHELL => 6, 5.0 Metal;
+    ST_WORKBENCH, [SPENT_CELL => 1, CELL_CORE => 1] -> CELL => 1, 3.0 Science;
+    ST_WORKBENCH, [IRON_INGOT => 1, GUNPOWDER => 3, FUSE => 2, PRIMER => 2] -> BOMB => 2, 8.0 Metal;
+    ST_WORKBENCH, [STICK => 6, ARROWHEAD => 12, FLETCHING => 12] -> ARROW => 12, 5.0 Craft;
+    ST_WORKBENCH, [COPPER_INGOT => 1, SULFUR => 1] -> PRIMER => 30, 6.0 Science;
+    ST_WORKBENCH, [PAPER_SHEET => 1] -> WADDING => 8, 3.0 Craft;
+    ST_WORKBENCH, [THREAD => 2, GUNPOWDER => 1] -> FUSE => 14, 4.0 Science;
+    ST_WORKBENCH, [COBBLE => 2] -> GUN_FLINT => 3, 4.0 Craft;
+    ST_WORKBENCH, [OIL => 1, WAX => 1] -> GUN_OIL => 2, 4.0 Craft;
     ST_WORKBENCH, [SPRUCE => 4, STICK => 4] -> ST_LOOM => 1, 12.0 Craft;
     ST_WORKBENCH, [OAK => 5, IRON_INGOT => 2] -> ST_SAW => 1, 12.0 Craft;
     ST_WORKBENCH, [OAK => 6, LEATHER => 1] -> ST_BOARD => 1, 8.0 Craft;
@@ -660,6 +681,9 @@ recipes! {
     ST_FORGE, [IRON_INGOT => 2, COAL => 1] -> STEEL_INGOT => 2, 8.0 Metal;
     ST_FORGE, [SCRAP => 4, COAL => 1] -> IRON_INGOT => 1, 6.0 Metal;
     ST_FORGE, [OAK_LOG => 2] -> CHARCOAL => 4, 6.0 Metal;
+    ST_FORGE, [SCRAP => 3, COAL => 1] -> LEAD_BULLET => 16, 5.0 Metal;
+    ST_FORGE, [SCRAP => 3, COAL => 1] -> LEAD_SHOT => 10, 5.0 Metal;
+    ST_FORGE, [BRASS_CASE => 40] -> COPPER_INGOT => 1, 5.0 Metal;
     ST_ANVIL, [IRON_INGOT => 1] -> NAILS => 24, 4.0 Metal;
     ST_ANVIL, [IRON_INGOT => 1, STICK => 1] -> KNIFE => 1, 6.0 Metal;
     ST_ANVIL, [IRON_INGOT => 2, STICK => 1] -> CLEAVER => 1, 7.0 Metal;
@@ -677,6 +701,9 @@ recipes! {
     ST_ANVIL, [COPPER_INGOT => 1] -> GEAR => 2, 5.0 Metal;
     ST_ANVIL, [STEEL_INGOT => 1] -> SPRING => 3, 5.0 Metal;
     ST_ANVIL, [COPPER_INGOT => 1] -> WIRE => 6, 4.0 Metal;
+    ST_ANVIL, [COPPER_INGOT => 1] -> BRASS_CASE => 40, 5.0 Metal;
+    ST_ANVIL, [IRON_INGOT => 1] -> ARROWHEAD => 18, 5.0 Metal;
+    ST_ANVIL, [SPENT_CELL => 3] -> COPPER_INGOT => 1, 4.0 Metal;
     ST_ANVIL, [STEEL_INGOT => 3, SPRING => 2, OAK => 1] -> REVOLVER => 1, 22.0 Metal;
     ST_ANVIL, [STEEL_INGOT => 4, SPRING => 3] -> PISTOL => 1, 24.0 Metal;
     ST_ANVIL, [STEEL_INGOT => 5, SPRING => 2, DARK_OAK => 3] -> RIFLE => 1, 28.0 Metal;
@@ -713,6 +740,7 @@ recipes! {
     ST_BREWER, [GRAIN => 4, SUGAR => 1] -> g(p::BOTTLE) => 2, 12.0 Cook;
     ST_BREWER, [WAX => 2] -> CANDLE => 4, 4.0 Craft;
     ST_BREWER, [OIL => 1, SALT_LUMP => 1] -> SOAP => 4, 5.0 Craft;
+    ST_BREWER, [OIL => 2, SULFUR => 1, SCRAP => 1] -> FUEL => 1, 7.0 Science;
     ST_BREWER, [CORNFLOWER => 2] -> DYE => 2, 4.0 Craft;
     ST_BREWER, [POPPY => 2] -> DYE => 2, 4.0 Craft;
     ST_BREWER, [GOLDENROD => 2] -> DYE => 2, 4.0 Craft;
@@ -760,6 +788,9 @@ recipes! {
     ST_SURGERY, [LEATHER => 1, IRON_INGOT => 1] -> TOURNIQUET => 2, 5.0 Medicine;
     ST_LAB, [HERBS => 4, POISON => 1] -> MORPHINE => 2, 12.0 Science;
     ST_LAB, [COPPER_INGOT => 1, SULFUR => 1] -> CELL => 2, 7.0 Science;
+    ST_LAB, [COPPER_INGOT => 1, SULFUR => 1, WIRE => 1] -> CELL_CORE => 3, 7.0 Science;
+    ST_LAB, [STAR_GLASS => 1, CELL_CORE => 1, GLASS => 1] -> STAR_JAR => 1, 10.0 Science;
+    ST_LAB, [STAR_JAR => 1] -> STAR_GLASS => 1, 4.0 Science;
     ST_LAB, [COPPER_INGOT => 1, GLASS => 1, WIRE => 2] -> BOARD => 1, 9.0 Science;
     ST_LAB, [MARROW => 2, WIRE => 2] -> NERVE => 1, 16.0 Science;
     // electrics
@@ -850,10 +881,39 @@ mod tests {
                 assert!(exists(*i));
             }
             assert!(r.station == 0 || BLOCKS[r.station as usize].kind == crate::world::block::Kind::Model);
+            assert!(r.take.iter().all(|t| t.0 != r.make.0 && t.1 > 0) && r.make.1 > 0 && r.secs > 0.0, "{} out of itself", def(r.make.0).name);
         }
         // benches that people own all have something to do or somebody to serve
         for b in [ST_WORKBENCH, ST_FORGE, ST_ANVIL, ST_OVEN, ST_STOVE, ST_LOOM, ST_WHEEL, ST_KILN, ST_APOTHECARY, ST_PRESS, ST_LAB, ST_BREWER, ST_CHEESE, ST_MILL, ST_SAW, ST_TANNER] {
             assert!(made_at(b).count() > 0, "{}", BLOCKS[b as usize].name);
+        }
+    }
+    /// Every weapon can be fed with something, everything it is fed with can be made of what goes into it, all of
+    /// that comes from somewhere, and what is left over is good for something.
+    #[test]
+    fn whatever_goes_into_a_weapon_can_be_made() {
+        let made = |i: u16| RECIPES.iter().any(|r| r.make.0 == i);
+        let used = |i: u16| RECIPES.iter().any(|r| r.take.iter().any(|t| t.0 == i));
+        for c in Class::ALL {
+            let a = Stack::armed(Piece::plain(*c)).arm().expect("it is a weapon");
+            assert_eq!(a.fed(), a.ammo != 0, "{c:?}");
+            assert!(a.ammo == 0 || matches!(def(a.ammo).kind, What::Ammo) && made(a.ammo), "nobody can make what a {} is fed with", c.name());
+        }
+        for i in [BRASS_CASE, LEAD_BULLET, LEAD_SHOT, PRIMER, WADDING, GUN_FLINT, CELL_CORE, STAR_GLASS, FUSE, ARROWHEAD, FLETCHING, GUN_OIL] {
+            assert!(made(i), "{} comes from nowhere", def(i).name);
+        }
+        // (oil is for weapons, and not for making anything else of)
+        for i in [BRASS_CASE, HULL, LEAD_BULLET, LEAD_SHOT, PRIMER, WADDING, GUN_FLINT, CELL_CORE, SPENT_CELL, STAR_GLASS, FUSE, ARROWHEAD, FLETCHING] {
+            assert!(used(i), "{} is good for nothing", def(i).name);
+        }
+        // nobody gets rich by taking something apart and putting it together again
+        for r in RECIPES.iter().filter(|r| r.take.len() == 1) {
+            let worth = |i: u16, n: u16| def(i).value * n as f32;
+            if let Some(b) = RECIPES.iter().find(|b| b.take.len() == 1 && b.take[0].0 == r.make.0 && b.make.0 == r.take[0].0 && matches!(def(r.make.0).kind, What::Ammo | What::Material) && b.make.0 >= THING0) {
+                let round = worth(r.make.0, r.make.1) / worth(r.take[0].0, r.take[0].1) * worth(b.make.0, b.make.1) / worth(b.take[0].0, b.take[0].1);
+                let n = r.make.1 as f32 / r.take[0].1 as f32 * b.make.1 as f32 / b.take[0].1 as f32;
+                assert!(n <= 1.0, "{} into {} and back: {n} times as many, {round} times the worth", def(r.take[0].0).name, def(r.make.0).name);
+            }
         }
     }
     #[test]

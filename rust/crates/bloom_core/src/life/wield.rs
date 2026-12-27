@@ -282,6 +282,14 @@ impl Stage {
         if got > 0 && matches!(id, CELL) {
             self.soc.p_mut(who).bag.add(Stack::new(SPENT_CELL, 1));
         }
+        // (and so is the brass, for whoever stoops for it: about every second one is found again)
+        let left = match id { ROUND | HEAVY_ROUND => BRASS_CASE, SHELL => HULL, _ => 0 };
+        if who == PLAYER && left != 0 {
+            let n = (0..got).filter(|_| self.rng.chance(0.55)).count() as u16;
+            if n > 0 {
+                self.soc.p_mut(who).bag.add(Stack::new(left, n));
+            }
+        }
     }
     /// What is in the weapon is written on the weapon, so that it is still in it when it changes hands.
     pub(super) fn tell_bag(&mut self, a: &Live) {

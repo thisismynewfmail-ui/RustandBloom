@@ -1,7 +1,7 @@
 # Items, hands and crafting
 
 **Code:** `life/item.rs` (what there is, recipes, bags), `life/hands.rs` (what the player's hands do), `world/things.rs`
-(shapes and pictures); the bridge, `bloom_godot/src/play.rs`; the keys, `godot/scripts/player.gd`; the bag,
+(shapes and pictures), `world/rounds.rs` (the shapes of what weapons are fed with, and of what that is made of); the bridge, `bloom_godot/src/play.rs`; the keys, `godot/scripts/player.gd`; the bag,
 `godot/scripts/ui/bag.gd`.
 
 ## Numbers
@@ -19,6 +19,19 @@ is `locked` cannot leave the bag.
 and leaves a `Then` for the interface (open a box, sit, sleep, read). `place` in `bloom_godot/src/play.rs` is the other button:
 use what is in the hand on what is under the crosshair. What furniture and goods are for, with a verb or in the hand, is
 `life/handle.rs`: [props](props.md).
+
+## Lying about
+
+What is dropped is a `Thing`: it falls, comes to rest, and is swept up by whoever walks over it. A weapon is not. It lies on
+its flattest side at its full length (`Thing::lies`: the crosshair, the corners round it and the picture of it all go by
+that), and stays there until somebody bends down for it. Litter is gone after half an hour, a plain weapon after an hour and
+a half; a fine one lies there until somebody wants it.
+
+## Making and mending
+
+A bench offers what is in `RECIPES`. Weapons that come off one are pieces of their own (`smithed`), better with skill and with
+the bench. What has been used and is worn can be oiled in one's lap or put right at a bench (`mends`), and brass that has
+been fired once can be filled again.
 
 ## Adding to it
 

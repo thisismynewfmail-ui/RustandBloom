@@ -114,3 +114,38 @@ mushroom
 travel ration
 nutrient slurry
 NPC collar
+shock stick
+submachine gun
+long rifle
+blunderbuss
+rotary gun
+thumper
+ray pistol
+rail gun
+arc thrower
+flame thrower
+emitter
+hatchet
+board with a nail in it
+sledgehammer
+billhook
+whip
+heavy cartridge
+powder and shot
+star jar
+fuel canister
+thumper bomb
+brass case
+spent shell
+lead bullet
+lead shot
+primer
+wadding
+gun flint
+cell core
+spent cell
+splinter of star glass
+fuse
+arrowhead
+fletching
+gun oil

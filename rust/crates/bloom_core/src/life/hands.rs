@@ -13,7 +13,8 @@ use crate::rng::hash;
 use crate::world::block::{self, *};
 use crate::world::chunk::Reader;
 use crate::world::props::{self, p, Prop, Use};
-use glam::Vec3;
+use bloom_arms::dice::Dice;
+use glam::{Affine3A, Quat, Vec3};
 use serde::{Deserialize, Serialize};
 
 /// Slots across the belt; the rest of the bag comes after them.
@@ -41,6 +42,62 @@ pub struct Thing {
     pub vel: Vec3,
     pub age: f32,
     pub rest: bool,
+    /// which way it came to lie, for what is long enough to lie one way or another
+    #[serde(default)]
+    pub yaw: f32,
+}
+impl Thing {
+    /// A weapon lies on its flattest side, as long as it is: from its own metres to the world's, and the box it fills
+    /// in its own. Nothing, for whatever is only a handful of something.
+    pub fn lies(&self) -> Option<(Affine3A, Vec3, Vec3)> {
+        class_of(self.stack.id)?;
+        let f = self.stack.arms()?.frame();
+        let (lo, hi) = (f.lo / 48.0, f.hi / 48.0);
+        // (whatever has no parts to it has no size either: a lump, then)
+        let (lo, hi) = if (hi - lo).min_element() > 0.0 && (hi - lo).max_element() < 5.0 { (lo, hi) } else { (Vec3::splat(-0.05), Vec3::splat(0.05)) };
+        let size = hi - lo;
+        const QUARTER: f32 = std::f32::consts::FRAC_PI_2;
+        let down = if size.x <= size.y && size.x <= size.z { Quat::from_rotation_z(QUARTER) } else if size.z < size.y { Quat::from_rotation_x(QUARTER) } else { Quat::IDENTITY };
+        // its middle over the spot, and the lowest of it on the ground
+        let mid = down * ((lo + hi) * 0.5);
+        let half = (down * (size * 0.5)).abs();
+        let off = Vec3::new(-mid.x, half.y - mid.y + 0.004, -mid.z);
+        let turn = Quat::from_rotation_y(self.yaw);
+        Some((Affine3A::from_rotation_translation(turn * down, self.pos + turn * off), lo, hi))
+    }
+    /// Turned until neither end of it is in a wall, if there is any way of turning it that does that.
+    fn fit(&mut self, r: &mut Reader) {
+        let Some((at, lo, hi)) = self.lies() else { return };
+        let size = hi - lo;
+        let long = if size.x >= size.y && size.x >= size.z { Vec3::X } else if size.y >= size.z { Vec3::Y } else { Vec3::Z };
+        let (d, half, mid) = (at.transform_vector3(long), size.max_element() * 0.5, self.pos + Vec3::Y * 0.1);
+        // (it has a breadth as well: its greatest size and the next lie on the ground)
+        let broad = (size.element_sum() - size.max_element() - size.min_element()) * 0.4;
+        let mut best = (-1.0, self.yaw);
+        for k in 0..8 {
+            let by = ((k + 1) / 2) as f32 * if k % 2 == 0 { 1.0 } else { -1.0 } * std::f32::consts::PI / 8.0;
+            let v = Quat::from_rotation_y(by) * d;
+            let side = v.cross(Vec3::Y) * broad;
+            let mut room = |v: Vec3| [side, -side].map(|o| space::cast(r, mid + o, v, half, false).map_or(half, |h| h.dist)).into_iter().fold(half, f32::min);
+            let free = room(v).min(room(-v));
+            if free > best.0 + 0.02 {
+                best = (free, self.yaw + by);
+            }
+            if free > half - 0.01 {
+                break;
+            }
+        }
+        self.yaw = best.1;
+    }
+    /// How many seconds it lies there before the weather has it. A good weapon is not litter: sooner or later
+    /// somebody comes by who wants it.
+    fn lasts(&self) -> f32 {
+        match self.stack.piece {
+            Some(p) if p.grade >= 3 || p.story != 0 => f32::INFINITY,
+            Some(_) => 5400.0,
+            None => 1800.0,
+        }
+    }
 }
 
 /// Anywhere items can be kept.
@@ -123,18 +180,22 @@ impl Stage {
             if self.me().bag.count(*item) > 0 {
                 continue;
             }
-            let s = if *item == SHOCK_STICK {
-                // for cattle, on paper; and something to feed it with
-                self.me().bag.give(CELL, 6);
-                Stack::armed(super::arms::shock_stick())
-            } else {
-                Stack { data: 0, ..Stack::new(*item, 1) }
-            };
+            let s = if *item == SHOCK_STICK { Stack::armed(super::arms::shock_stick()) } else { Stack { data: 0, ..Stack::new(*item, 1) } };
             let v = &mut self.me().bag.slots;
             match v.get_mut(*slot) {
                 Some(q) if q.is_none() => *q = Some(s),
                 _ => {
                     let _ = self.me().bag.add(s);
+                }
+            }
+            if *item == SHOCK_STICK {
+                // for cattle, on paper; and something to feed it with, which goes into the bag and not onto the belt
+                let cells = Stack::new(CELL, 6);
+                match self.me().bag.slots.iter_mut().skip(BELT).find(|q| q.is_none()) {
+                    Some(q) => *q = Some(cells),
+                    None => {
+                        let _ = self.me().bag.add(cells);
+                    }
                 }
             }
         }
@@ -183,7 +244,19 @@ impl Stage {
         }
         for t in &self.things {
             let h = Vec3::splat(0.17);
-            if let Some((d, _)) = space::ray_box(eye, inv, t.pos - h, t.pos + h) {
+            let hit = if class_of(t.stack.id).is_none() {
+                space::ray_box(eye, inv, t.pos - h, t.pos + h)
+            } else if (t.pos - eye).length() > reach + 2.0 {
+                None
+            } else {
+                // as long as it is, and lying as it lies; and no harder to point at for being flat
+                t.lies().and_then(|(at, lo, hi)| {
+                    let own = at.inverse();
+                    let d = own.transform_vector3(dir).map(|v| if v.abs() < 1e-6 { 1e6 } else { 1.0 / v });
+                    space::ray_box(own.transform_point3(eye), d, lo - 0.05, hi + 0.05)
+                })
+            };
+            if let Some((d, _)) = hit {
                 if d - 0.1 < far {
                     far = d;
                     best = Aim::Thing { id: t.id, dist: d };
@@ -225,10 +298,20 @@ impl Stage {
                 let b = space::prop_box(prop);
                 Some((Vec3::new(b[0], b[1], b[2]), Vec3::new(b[3], b[4], b[5])))
             }
-            Aim::Thing { id, .. } => self.things.iter().find(|t| t.id == *id).map(|t| (t.pos - Vec3::splat(0.17), t.pos + Vec3::splat(0.17))),
+            Aim::Thing { id, .. } => self.things.iter().find(|t| t.id == *id).map(|t| match self.corners(a) {
+                Some(v) => v.iter().fold((Vec3::MAX, Vec3::MIN), |b, p| (b.0.min(*p), b.1.max(*p))),
+                None => (t.pos - Vec3::splat(0.17), t.pos + Vec3::splat(0.17)),
+            }),
             Aim::Wheels { id, .. } => self.soc.fleet.get(*id).map(|v| { let b = super::drive::bounds(v.make, &v.place()); (Vec3::new(b[0], b[1], b[2]), Vec3::new(b[3], b[4], b[5])) }),
             Aim::Person { id, .. } | Aim::Beast { id, .. } => self.shades.iter().find(|s| s.id == *id).map(super::fight::hull),
         }
+    }
+
+    /// The same for something long that lies askew: its own eight corners.
+    pub fn corners(&self, a: &Aim) -> Option<[Vec3; 8]> {
+        let Aim::Thing { id, .. } = a else { return None };
+        let (at, lo, hi) = self.things.iter().find(|t| t.id == *id)?.lies()?;
+        Some(std::array::from_fn(|i| at.transform_point3(Vec3::new(if i & 1 == 0 { lo.x } else { hi.x }, if i & 2 == 0 { lo.y } else { hi.y }, if i & 4 == 0 { lo.z } else { hi.z }))))
     }
 
     /// Who does this spot belong to, if not the player or everyone?
@@ -492,9 +575,13 @@ impl Stage {
     }
     pub fn drop_at(&mut self, stack: Stack, pos: Vec3, vel: Vec3) {
         self.next_thing += 1;
-        self.things.push(Thing { id: self.next_thing, stack, pos, vel, age: 0.0, rest: false });
+        // (as it happened to fall)
+        let yaw = (self.next_thing as f32 * 2.399).rem_euclid(std::f32::consts::TAU);
+        self.things.push(Thing { id: self.next_thing, stack, pos, vel, age: 0.0, rest: false, yaw });
         if self.things.len() > 400 {
-            self.things.remove(0);
+            // the oldest that nobody would miss
+            let k = self.things.iter().position(|t| t.lasts().is_finite()).unwrap_or(0);
+            self.things.remove(k);
         }
     }
 
@@ -509,7 +596,9 @@ impl Stage {
         for t in &mut self.things {
             t.age += dt;
             let d = me - t.pos;
-            if here && t.age > 0.8 && d.length() < 1.6 {
+            // (a weapon stays where it is until somebody bends down for it: one looks at it first, and may leave it)
+            let arm = class_of(t.stack.id).is_some();
+            if here && !arm && t.age > 0.8 && d.length() < 1.6 {
                 // drawn in, as things are
                 t.rest = false;
                 t.vel = d.normalize_or_zero() * 6.0;
@@ -533,21 +622,33 @@ impl Stage {
                 t.vel.x *= 0.7;
                 t.vel.z *= 0.7;
                 t.rest = t.vel.length() < 0.15;
+                if t.rest && arm {
+                    t.fit(&mut r);
+                }
             }
         }
         for id in got {
             self.pick_up(id);
         }
-        self.things.retain(|t| t.age < 1800.0);
+        self.things.retain(|t| t.age < t.lasts());
     }
     pub fn pick_up(&mut self, id: u32) {
-        let Some(i) = self.things.iter().position(|t| t.id == id) else { return };
+        self.bagged_up(id);
+    }
+    /// Into the bag with it. Says whether there was room for all of it.
+    fn bagged_up(&mut self, id: u32) -> bool {
+        let Some(i) = self.things.iter().position(|t| t.id == id) else { return true };
         let t = self.things.swap_remove(i);
         let pos = t.pos;
-        self.events.push(Event::Sound { name: "pop", at: pos, loud: 0.4 });
-        if let Some(left) = self.me().bag.add(t.stack.clone()) {
+        let left = self.me().bag.add(t.stack.clone());
+        if left.as_ref().is_none_or(|l| l.n < t.stack.n) {
+            self.events.push(Event::Sound { name: if class_of(t.stack.id).is_some() { "arm.draw" } else { "pop" }, at: pos, loud: 0.4 });
+        }
+        let all = left.is_none();
+        if let Some(left) = left {
             self.things.push(Thing { stack: left, age: -2.0, ..t });
         }
+        all
     }
 
     // ------------------------------------------------------------- breaking and building
@@ -840,8 +941,17 @@ impl Stage {
             Aim::Person { id, .. } => self.with_person(v, *id),
             Aim::Prop { prop, .. } => self.with_prop(v, prop),
             Aim::Thing { id, .. } => {
-                self.pick_up(*id);
-                Then::Nothing
+                // whose was it? If they are there to see it go, and it is not lying there because of a quarrel, they mind
+                let whose = self.things.iter().find(|t| t.id == *id).filter(|t| t.stack.owner > PLAYER).map(|t| (t.stack.owner, t.stack.value()));
+                // (one that people tell each other about has a name, and not an article)
+                let arm = self.things.iter().find(|t| t.id == *id).filter(|t| class_of(t.stack.id).is_some()).map(|t| format!("{}{}", if t.stack.piece.is_some_and(|p| p.story != 0) { "" } else { "the " }, t.stack.name()));
+                if !self.bagged_up(*id) {
+                    return Then::Say("There is no room for it.".into());
+                }
+                if let Some((who, worth)) = whose.filter(|w| self.soc.p(w.0).alive() && self.get(w.0).is_some_and(|a| !a.react.urgent())) {
+                    self.caught(who, worth);
+                }
+                arm.map_or(Then::Nothing, |n| Then::Say(format!("You pick up {n}.")))
             }
             Aim::Block { cell, state, .. } => self.with_block(v, *cell, *state),
             Aim::Beast { id, .. } => self.with_beast(v, *id),
@@ -1189,6 +1299,9 @@ impl Stage {
         RECIPES.iter().enumerate().filter(|(_, r)| r.station == bench || r.station == 0 && bench == 0).map(|(i, r)| (i, r.take.iter().all(|(id, n)| bag.count(*id) >= *n as u32))).collect()
     }
     pub fn make(&mut self, recipe: usize) -> bool {
+        if recipe >= MEND {
+            return self.mend_arm(recipe - MEND);
+        }
         let Some(r) = RECIPES.get(recipe) else { return false };
         if !r.take.iter().all(|(id, n)| self.soc.p(PLAYER).bag.count(*id) >= *n as u32) {
             return false;
@@ -1199,7 +1312,9 @@ impl Stage {
         let skill = self.me().skill(r.skill);
         let g = if r.station == 0 { 0.0 } else { self.at_bench.map_or(0, |c| self.grade(c)) as f32 };
         let mut s = Stack::new(r.make.0, r.make.1);
-        if s.def().stack == 1 {
+        if let Some(c) = class_of(s.id) {
+            s = self.smithed(c, skill, g);
+        } else if s.def().stack == 1 {
             // a first knife is rarely a good one, but a good bench forgives a lot
             s.q = (3.4 - skill * 2.8 - g * 0.55 + self.rng.normal(0.0, 0.5)).round().clamp(1.0, 5.0) as u8;
         } else if self.rng.chance(skill * 0.4 + g * 0.15) {
@@ -1207,6 +1322,50 @@ impl Stage {
         }
         self.me().practise(r.skill, r.secs * 0.12);
         self.give(s);
+        true
+    }
+    /// A weapon off one's own bench, with nothing in it. It is rough work to begin with; later it is what one's own
+    /// people are known for.
+    fn smithed(&mut self, c: Class, skill: f32, bench: f32) -> Stack {
+        let grade = (skill * 2.8 + bench * 0.5 + self.rng.normal(0.0, 0.45)).round().clamp(0.0, 4.0) as u8;
+        let culture = self.soc.p(PLAYER).culture;
+        let own = Maker::of_people(culture).iter().map(|m| m.0).find(|m| m.can_make(c));
+        let rough = [Maker::Nobody, Maker::Gutter, Maker::Tarnish, Maker::Hob].into_iter().find(|m| m.can_make(c));
+        let by = if grade >= 2 { own.or(rough) } else { rough.or(own) }.or_else(|| Maker::ALL.iter().copied().find(|m| m.can_make(c))).unwrap_or(Maker::Nobody);
+        let mut d = Dice::new(self.rng.next_u64());
+        Stack { data: 0, ..Stack::armed(Piece::forge(by, c, grade, &mut d)) }
+    }
+
+    /// Weapons in the bag that somebody ought to see to, and what that takes here: what `make` calls it, which place
+    /// in the bag it is, what is needed, and whether that is to hand. In one's lap one can clean and oil; at a bench
+    /// one can put things right.
+    pub fn mends(&self, bench: block::Id) -> Vec<(usize, usize, Vec<(u16, u16)>, bool)> {
+        let bag = &self.soc.p(PLAYER).bag;
+        let base = MEND + if bench == 0 { 0 } else { AT_BENCH };
+        let v = bag.slots.iter().enumerate().filter_map(|(i, s)| mending(s.as_ref()?, bench != 0).filter(|_| matches!(bench, 0 | ST_WORKBENCH | ST_ANVIL)).map(|need| (i, need)));
+        v.map(|(i, need)| { let can = need.iter().all(|(id, n)| bag.count(*id) >= *n as u32); (base + i, i, need, can) }).collect()
+    }
+    fn mend_arm(&mut self, k: usize) -> bool {
+        let (bench, slot) = (k >= AT_BENCH, k % AT_BENCH);
+        let bag = &self.soc.p(PLAYER).bag;
+        let Some(need) = bag.slots.get(slot).and_then(|s| s.as_ref()).and_then(|s| mending(s, bench)) else { return false };
+        if !need.iter().all(|(id, n)| bag.count(*id) >= *n as u32) {
+            return false;
+        }
+        for (id, n) in &need {
+            self.me().bag.take(*id, *n);
+        }
+        let skill = self.me().skill(Skill::Metal);
+        let g = self.at_bench.filter(|_| bench).map_or(0, |c| self.grade(c)) as f32;
+        if let Some(s) = self.me().bag.slots[slot].as_mut() {
+            let was = wear(s);
+            let now = if bench { was.saturating_sub(38 + (40.0 * skill + 8.0 * g) as u8) } else { was.saturating_sub(14 + (14.0 * skill) as u8).max(LAP) };
+            s.q = 1 + now / 21;
+            if let Some(p) = &mut s.piece {
+                p.worn = now;
+            }
+        }
+        self.me().practise(Skill::Metal, 0.5);
         true
     }
     /// Lay things on the two-by-two of one's lap and see whether they are anything.
@@ -1422,6 +1581,31 @@ impl Stage {
     }
 }
 
+/// Where the list of what can be made ends, and places in the bag begin: weapons to be put right, in one's lap or,
+/// so many further on, at a bench.
+const MEND: usize = 10_000;
+const AT_BENCH: usize = 1000;
+/// How far a rag and a drop of oil will go, with nothing but one's lap to work on.
+const LAP: u8 = 20;
+/// How far gone a weapon is, 0 .. 100.
+fn wear(s: &Stack) -> u8 {
+    s.piece.map_or((s.q.clamp(1, 5) - 1) * 21, |p| p.worn)
+}
+/// What it takes to put a weapon right, if there is anything to be done about it.
+fn mending(s: &Stack, bench: bool) -> Option<Vec<(u16, u16)>> {
+    let c = class_of(s.id)?;
+    let worn = wear(s);
+    if worn <= if bench { 2 } else { LAP } {
+        return None;
+    }
+    let mut v = vec![(GUN_OIL, 1)];
+    if bench && worn > 45 {
+        // something in it is past oiling
+        v.push(if c.flies() { (SPRING, 1) } else { (IRON_INGOT, 1) });
+    }
+    Some(v)
+}
+
 /// Which of the four winds a yaw points toward.
 pub fn facing(yaw: f32) -> usize {
     ((-yaw / std::f32::consts::FRAC_PI_2).round() as i32).rem_euclid(4) as usize
@@ -1455,4 +1639,169 @@ fn solid_ground(s: State) -> bool {
 pub fn dig_sound(s: State) -> &'static str {
     let q = &fast()[id(s) as usize];
     if q.flags & f::METAL != 0 { "metal" } else if q.flags & f::ROCK != 0 { "stone" } else if q.flags & f::WOOD != 0 { "wood" } else if q.flags & f::BIO != 0 { "flesh" } else if matches!(q.kind, block::Kind::Glass) { "glass" } else if matches!(q.kind, block::Kind::Leaves | block::Kind::Plant | block::Kind::Crop | block::Kind::Vine) { "leaves" } else { "soil" }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::handle::tests::room;
+    use super::*;
+
+    fn fall(st: &mut Stage, secs: f32) {
+        for _ in 0..(secs / 0.05) as i32 {
+            st.loose(0.05);
+        }
+    }
+
+    /// A rifle put down at one's feet stays there, as long as it is, lying flat; one can point at either end of it,
+    /// and it is in the bag when one bends down for it and not before. A cartridge comes by itself.
+    #[test]
+    fn a_weapon_lies_where_it_fell() {
+        let mut st = room();
+        for c in Class::ALL {
+            st.things.clear();
+            st.me().bag = Bag::sized(BAG);
+            let p = Piece::plain(*c);
+            let at = st.you.pos + Vec3::new(0.9, 1.0, 0.0);
+            st.drop_at(Stack::armed(p), at, Vec3::ZERO);
+            st.drop_at(Stack::new(ROUND, 5), at, Vec3::ZERO);
+            fall(&mut st, 4.0);
+            assert_eq!(st.me().bag.count(ROUND), 5, "a cartridge is swept up");
+            assert_eq!(st.things.len(), 1, "{c:?} was swept up with it");
+            let t = st.things[0].clone();
+            assert!(t.rest && (t.pos.y - 64.0).abs() < 0.03, "{c:?} hangs at {}", t.pos);
+            let (_, lo, hi) = t.lies().expect("it is a weapon");
+            let v = st.corners(&Aim::Thing { id: t.id, dist: 1.0 }).expect("it has corners");
+            let (low, high) = v.iter().fold((f32::MAX, f32::MIN), |b, p| (b.0.min(p.y), b.1.max(p.y)));
+            let thin = (hi - lo).min_element();
+            assert!(low > 63.99 && (high - low - thin).abs() < 0.02, "{c:?} is {thin} thick and takes up {low} .. {high}");
+            // along its greatest length, near both ends of it, from where one stands
+            let long = if (hi - lo).x == (hi - lo).max_element() { 1 } else if (hi - lo).y == (hi - lo).max_element() { 2 } else { 4 };
+            let end = |far: bool| (0..8).filter(|i| (i & long != 0) == far).map(|i| v[i]).sum::<Vec3>() / 4.0;
+            for k in [0.12, 0.5, 0.88] {
+                let to = end(false).lerp(end(true), k);
+                let hit = st.aim(st.you.eye, to - st.you.eye, 4.6);
+                assert_eq!(hit, Aim::Thing { id: t.id, dist: if let Aim::Thing { dist, .. } = hit { dist } else { 0.0 } }, "{c:?} cannot be pointed at {k} of the way along it");
+            }
+            let a = Aim::Thing { id: t.id, dist: 1.0 };
+            assert_eq!(st.verbs(&a), vec![Verb::Take]);
+            st.enact(Verb::Take, &a);
+            assert!(st.things.is_empty() && st.me().bag.iter().any(|s| s.piece == Some(p)));
+        }
+    }
+
+    /// Against a wall it comes to lie along it, and not through it.
+    #[test]
+    fn it_does_not_stick_into_the_wall() {
+        let mut st = room();
+        for z in 0..9 {
+            for y in 64..67 {
+                space::put(&st.store, 6, y, z, STONE);
+            }
+        }
+        for k in 0..12 {
+            st.things.clear();
+            st.drop_at(Stack::armed(Piece::plain(Class::Long)), Vec3::new(5.7, 65.0, 4.5), Vec3::ZERO);
+            st.things[0].yaw = k as f32 * 0.53;
+            fall(&mut st, 3.0);
+            let v = st.corners(&Aim::Thing { id: st.things[0].id, dist: 1.0 }).expect("it has corners");
+            let far = v.iter().map(|p| p.x).fold(f32::MIN, f32::max);
+            assert!(far < 6.12, "{k}: it reaches {far}");
+        }
+    }
+
+    /// Litter goes after half an hour, a plain weapon after an hour and a half, and a fine one is there until
+    /// somebody takes it, however much has been dropped since.
+    #[test]
+    fn good_ones_are_not_litter() {
+        let mut st = room();
+        st.you.here = false;
+        let of = |g: u8| Stack::armed(Piece::of_number(Class::Sword, Maker::Hob, g, 7));
+        let at = st.you.pos + Vec3::new(3.0, 0.5, 0.0);
+        for s in [of(1), of(3), Stack::new(COAL, 3)] {
+            st.drop_at(s, at, Vec3::ZERO);
+        }
+        let left = |st: &Stage| st.things.iter().map(|t| t.stack.piece.map_or(9, |p| p.grade)).collect::<Vec<_>>();
+        st.things.iter_mut().for_each(|t| t.age = 1790.0);
+        assert_eq!(left(&st), [1, 3, 9]);
+        fall(&mut st, 20.0);
+        assert_eq!(left(&st), [1, 3]);
+        st.things.iter_mut().for_each(|t| t.age = 9000.0);
+        fall(&mut st, 0.1);
+        assert_eq!(left(&st), [3]);
+        for _ in 0..450 {
+            st.drop_at(Stack::new(COAL, 1), at, Vec3::ZERO);
+        }
+        assert!(st.things.len() <= 400 && left(&st).contains(&3), "it was thrown out with the coal");
+    }
+
+    /// What is made at a bench is a weapon in particular, with nothing in it; and one that is badly worn can be put
+    /// right, for oil and a spring at a bench and for oil alone in one's lap, but not as well.
+    #[test]
+    fn made_and_mended() {
+        let mut st = room();
+        let of = |i: u16| RECIPES.iter().position(|r| r.make.0 == i).expect("somebody knows how");
+        for i in [PISTOL, SWORD, BOW, BATON, SPEAR, CARBINE] {
+            st.me().bag = Bag::sized(BAG);
+            for (id, n) in RECIPES[of(i)].take {
+                st.me().bag.give(*id, *n);
+            }
+            assert!(st.make(of(i)));
+            let v: Vec<Stack> = st.me().bag.iter().cloned().collect();
+            assert!(v.len() == 1 && v[0].id == i && v[0].data == 0 && v[0].piece.is_some_and(|p| p.maker.can_make(p.class)), "{v:?}");
+        }
+        let mut p = Piece::plain(Class::Rifle);
+        p.worn = 70;
+        st.me().bag = Bag::sized(BAG);
+        st.me().bag.add(Stack::armed(p));
+        assert!(st.mends(0).iter().all(|m| !m.3) && !st.make(st.mends(0)[0].0), "without oil");
+        st.me().bag.give(GUN_OIL, 9);
+        let lap = st.mends(0)[0].clone();
+        assert!(lap.3 && lap.2 == [(GUN_OIL, 1)]);
+        while let Some(m) = st.mends(0).first().cloned() {
+            assert!(st.make(m.0));
+        }
+        let now = |st: &mut Stage| st.me().bag.iter().find_map(|s| s.piece).map_or(0, |p| p.worn);
+        assert_eq!(now(&mut st), LAP, "a rag only goes so far");
+        assert_eq!(st.me().bag.iter().find(|s| s.piece.is_some()).map(|s| s.q), Some(1));
+        let bench = st.mends(ST_WORKBENCH);
+        assert!(bench.len() == 1 && st.make(bench[0].0));
+        assert_eq!(now(&mut st), 0);
+        assert!(st.mends(ST_WORKBENCH).is_empty() && st.mends(ST_OVEN).is_empty());
+    }
+
+    /// The stick is on the seventh key and the collar on the eighth, and what feeds the stick is not in anybody's way.
+    #[test]
+    fn what_one_starts_with() {
+        let mut st = room();
+        st.me().bag = Bag::sized(BAG);
+        st.gifts = 0;
+        st.welcome();
+        let b = &st.me().bag.slots;
+        let on = |i: usize| b[i].as_ref().map(|s| s.id);
+        assert_eq!((on(6), on(7)), (Some(SHOCK_STICK), Some(COLLAR)));
+        assert!(b[6].as_ref().is_some_and(|s| s.piece.is_some() && s.data > 0));
+        assert_eq!(b[..BELT].iter().flatten().count(), 2);
+        assert_eq!(st.me().bag.count(CELL), 6);
+    }
+
+    /// Whoever is handed a weapon by the gardener has it: in the hand and in the bag. A child has not.
+    #[test]
+    fn into_their_hands() {
+        let mut st = room();
+        let clock = st.soc.clock;
+        let find = |st: &Stage, grown: bool| (20..6000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) == grown && p.role != Role::Stock && p.bag.slots.iter().any(|s| s.is_none()) }).expect("somebody");
+        let (id, kid) = (find(&st, true), find(&st, false));
+        for (k, i) in [id, kid].into_iter().enumerate() {
+            st.live.push(Some(Box::new(Live::new(i, Vec3::new(2.5 + k as f32 * 2.0, 64.0, 2.5), 0.0, 1.6, 3))));
+            st.at.insert(i, k);
+        }
+        let p = Piece::of_number(Class::Rail, Maker::Visitor, 3, 5);
+        assert_eq!(st.press_on(id, Stack::armed(p)), Ok(()));
+        let a = st.get(id).expect("there");
+        assert_eq!(a.wield.piece, Some(p));
+        assert!(matches!(a.plan.front(), Some(Step::Admire { .. })), "they look at it");
+        assert!(st.soc.p(id).bag.iter().any(|s| s.piece == Some(p)));
+        assert!(st.press_on(kid, Stack::armed(p)).is_err());
+        assert!(st.get(kid).is_some_and(|a| a.wield.piece.is_none()) && !st.soc.p(kid).bag.iter().any(|s| s.piece.is_some()));
+    }
 }
