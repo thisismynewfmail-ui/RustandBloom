@@ -14,7 +14,7 @@ instance uniform vec4 cell_light = vec4(0.0, 0.0, 0.0, 1.0);
 instance uniform vec4 lamp_from = vec4(0.0, 0.0, 0.0, 1.0); // toward the lamps; is the sun on it
 instance uniform vec4 weathered = vec4(0.0);                // wet, snow, dust
 instance uniform vec2 inset = vec2(1.0, 0.0);
-instance uniform vec4 soil = vec4(0.0);                 // blood, soot, wet, which one it is
+instance uniform vec4 soil = vec4(0.0);                 // blood, soot at the muzzle, wet, which one it is
 instance uniform vec4 pulse = vec4(1.0, 0.0, 0.0, 1.0); // charge, heat, running along it, beats a second
 #include "res://shaders/lid.gdshaderinc"
 
@@ -26,8 +26,10 @@ varying float far_out; // 0 at the fist .. 1 where it ends
 varying float polish;  // of this face, 0 wood .. 1 bright metal
 varying float gloss;   // worked out in fragment(), wanted again in light()
 
-float grain(vec2 p, float k) {
-	return hash12(p + k * 57.0) * 0.34 + hash12(floor(p / 3.0) + k * 31.0) * 0.36 + hash12(floor(p / 8.0) + k * 17.0) * 0.30;
+// Whatever lands on it lies in patches of whole squares, two by two and larger: the painting underneath is drawn square by
+// square (`bloom_arms/src/paint.rs`), and nothing may strew single ones over it.
+float patches(vec2 p, float k) {
+	return hash12(floor(p / 2.0) + k * 57.0) * 0.30 + hash12(floor(p / 4.0) + k * 31.0) * 0.40 + hash12(floor(p / 9.0) + k * 17.0) * 0.30;
 }
 
 void vertex() {
@@ -53,10 +55,10 @@ void fragment() {
 	vec2 px = floor(UV * vec2(textureSize(atlas, 0)));
 	vec3 c = paint;
 	gloss = polish;
-	// soot round the muzzle, blood from the far end back
-	if (grain(px + 40.0, soil.w) < soil.y * smoothstep(0.55, 1.0, far_out)) { c *= 0.35; gloss *= 0.3; }
-	if (grain(px * vec2(1.0, 0.5) + 80.0, soil.w) < soil.x * (0.12 + 0.88 * far_out * far_out)) {
-		c = mix(vec3(0.17, 0.006, 0.008), vec3(0.30, 0.012, 0.010), hash12(px + 3.0));
+	// soot where it comes out, as long as it is hot; blood from the far end back
+	c *= 1.0 - 0.45 * soil.y * step(0.94, far_out);
+	if (patches(px * vec2(1.0, 0.5) + 80.0, soil.w) < soil.x * (0.12 + 0.88 * far_out * far_out)) {
+		c = mix(vec3(0.17, 0.006, 0.008), vec3(0.30, 0.012, 0.010), step(0.5, hash12(floor(px / 2.0) + 3.0)));
 		gloss = 0.7;
 		on *= 0.35;
 	}
@@ -65,13 +67,17 @@ void fragment() {
 	gloss = max(gloss, 0.55 * wet);
 
 	vec3 n = normalize(world_n) * (FRONT_FACING ? 1.0 : -1.0);
-	// (the wet of it is seen to above; snow and dust lie on it as on whoever has it)
-	lie_on(c, n, px, weathered.xyz * vec3(0.0, 0.6, 1.0));
+	// (the wet of it is seen to above.) Snow lies on top of it in patches; dust only makes what looks up a little paler
+	float up = smoothstep(0.30, 0.80, n.y);
+	if (patches(px, 5.0) < weathered.y * 0.7 * up) c = vec3(0.86, 0.91, 0.98);
+	c = mix(c, vec3(0.46, 0.34, 0.20), 0.30 * weathered.z * up);
 	vec3 v = normalize(wpos - CAMERA_POSITION_WORLD);
 	vec3 r = reflect(v, n);
 	vec3 sky = mix(sky_horizon * 0.16, mix(sky_horizon, sky_zenith, smoothstep(0.05, 0.75, r.y)), smoothstep(-0.10, 0.04, r.y));
 	vec3 around = sky * cell_light.a * cell_light.a + cell_light.rgb * 0.5;
 	float fres = (0.05 + 0.42 * pow(1.0 - clamp(-dot(v, n), 0.0, 1.0), 4.0)) * gloss;
+	// metal shows the sky in its own colour: a red shell with blue on it would be mud
+	around *= mix(vec3(1.0), c / max(max(c.r, max(c.g, c.b)), 0.02), 0.75 * (1.0 - wet));
 	float beat = 0.5 + 0.5 * sin((TIME * pulse.w - far_out * pulse.z) * TAU);
 	ALBEDO = c * (1.0 - on);
 	ROUGHNESS = 1.0;

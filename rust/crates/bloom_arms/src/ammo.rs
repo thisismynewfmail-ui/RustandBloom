@@ -112,7 +112,7 @@ const EMBER: Mat = Mat::new([0x701806, 0xAE300A, 0xE65814, 0xFF8C2C, 0xFFBC58, 0
 const FEATHER: Mat = Mat::new([0x62605E, 0x86837F, 0xA8A49E, 0xC6C1B9, 0xDFDBD2, 0xF6F3EC]).fall(0.3).grain(0.8);
 
 /// Ammunition has a look of its own, whoever fires it.
-const LOOK: Look = Look { metal: TUNGSTEN, dark: RUBBER, trim: CASE, wood: ASH, wrap: LEATHER, blade: EDGE, accent: PAPER_RED, glow: CHARGE };
+const LOOK: Look = Look { metal: TUNGSTEN, dark: RUBBER, trim: CASE, wood: ASH, wrap: LEATHER, blade: EDGE, accent: PAPER_RED, glow: CHARGE, ..BARE };
 
 // ------------------------------------------------------------- tools
 

@@ -5,6 +5,7 @@
 pub mod ammo;
 pub mod check;
 pub mod class;
+pub mod coats;
 pub mod dice;
 pub mod draw;
 pub mod finish;
@@ -13,6 +14,7 @@ pub mod kit;
 pub mod load;
 pub mod look;
 pub mod maker;
+pub mod mark;
 pub mod mech;
 pub mod model;
 pub mod name;
@@ -20,7 +22,9 @@ pub mod paint;
 pub mod parts;
 pub mod piece;
 pub mod quirk;
+pub mod skin;
 pub mod story;
+pub mod weave;
 
 pub use frame::Frame;
 pub use class::{Action, Class, Era, Harm, Hold};

@@ -58,7 +58,7 @@ fn cook(m: &Model) -> Cooked {
         c.pos.extend(p.pos.iter().map(|v| conv::v3(*v * M)));
         c.nrm.extend(p.nrm.iter().map(|v| conv::v3(*v)));
         c.uv.extend(p.uv.iter().map(|v| Vector2::new(v.x, v.y)));
-        c.col.extend(p.pos.iter().map(|v| Color::from_rgba((v.length() / far).min(1.0), 0.42, 0.0, 1.0)));
+        c.col.extend(p.pos.iter().zip(&p.sheen).map(|(v, s)| Color::from_rgba((v.length() / far).min(1.0), *s, 0.0, 1.0)));
         c.bone.extend(p.pos.iter().flat_map(|_| [p.bone as i32, 0, 0, 0]));
         c.wgt.extend(p.pos.iter().flat_map(|_| [1.0, 0.0, 0.0, 0.0]));
         // (the engine takes a face to be seen from the front when it runs clockwise)
@@ -255,7 +255,8 @@ impl Arm {
         let mut m = MeshInstance3D::new_alloc();
         m.set_mesh(&l.mesh);
         m.set_instance_shader_parameter("inset", &inset.to_variant());
-        m.set_instance_shader_parameter("soil", &Vector4::new(0.0, p.worn as f32 / 160.0, 0.0, (p.seed % 97) as f32 / 97.0).to_variant());
+        // (what the years have done to it is in the paint already: `bloom_arms::mark::chip`)
+        m.set_instance_shader_parameter("soil", &Vector4::new(0.0, 0.0, 0.0, (p.seed % 97) as f32 / 97.0).to_variant());
         if inset.y > 0.0 {
             m.set_cast_shadows_setting(ShadowCastingSetting::OFF);
         }
@@ -298,7 +299,7 @@ impl Arm {
         node.set_instance_shader_parameter("cell_light", &light.to_variant());
         let live = if s.load > 0 || f.weapon.load == 0 { 0.35 } else { 0.0 };
         node.set_instance_shader_parameter("pulse", &Vector4::new((live + s.charge * 1.6).min(2.0), s.heat, 1.0, 1.2 + s.charge * 7.0).to_variant());
-        node.set_instance_shader_parameter("soil", &Vector4::new(s.blood, (s.piece.worn as f32 / 160.0 + s.heat * 0.4).min(1.0), 0.0, (s.piece.seed % 97) as f32 / 97.0).to_variant());
+        node.set_instance_shader_parameter("soil", &Vector4::new(s.blood, s.heat.min(1.0), 0.0, (s.piece.seed % 97) as f32 / 97.0).to_variant());
         let mag = match s.mag {
             Kept::In => None,
             Kept::Gone => Some(Affine3A::from_scale(Vec3::splat(1e-4))),
