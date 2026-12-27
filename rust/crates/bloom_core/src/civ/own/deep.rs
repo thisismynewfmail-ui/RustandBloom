@@ -259,15 +259,34 @@ fn baths(k: &mut Work) {
     k.fill((a0, 0, z1), (a1, 0, b1), RUSTIC_DARK);
     k.walls((a0, z1, a1, b1), 1, 9, if rich { DARK_BRICK } else { RIVETED });
     k.hollow((a0 + 1, z1 + 1, a1 - 1, b1 - 1), 1, 9);
-    k.fill((a0 - 1, 10, z1 - 1), (a1 + 1, 10, b1 + 1), band);
-    k.fill((a0, 11, z1), (a1, 11, b1), st(band, shape::SLAB));
+    for x in a0 - 1..=a1 + 1 {
+        // (bent like the roof of any cab, and out over the back)
+        let q = (x - cx).abs();
+        let y = [13, 13, 13, 12, 12, 11, 11, 10, 10][q as usize];
+        for z in z1..=d - 1 {
+            if q <= 7 && (z == z1 || z == b1) {
+                k.fill((x, 10, z), (x, y - 1, z), if rich { DARK_BRICK } else { RIVETED });
+            } else if q < 7 && z < b1 {
+                k.fill((x, 10, z), (x, y - 1, z), AIR);
+            }
+            let s = if q == 8 { st(band, shape::SLAB_TOP) } else if z == z1 || z == d - 1 || q == 7 { band } else { plate };
+            k.put(x, y, z, s);
+        }
+        if q % 2 == 1 && q < 8 && y > 10 {
+            k.put(x, y, d - 1, st(band, shape::SLAB_TOP));
+        }
+    }
     for x in [a0, a1] {
         for z in [z1, b1] {
             k.fill((x, 1, z), (x, 9, z), band);
         }
         k.fill((x, 4, z1 + 2), (x, 6, z1 + 4), GLASS_AMBER);
     }
-    k.fill((cx - 4, 4, b1), (cx + 4, 6, b1), GLASS_AMBER);
+    for q in [-1, 1] {
+        k.about((cx + q * 4) as f32, 7.0, 1.6, 12, 0.0, |c, x, y, _| c.put(x, y, b1, band));
+        k.fill((cx + q * 4 - 1, 7, b1), (cx + q * 4 + 1, 7, b1), GLASS_AMBER);
+        k.fill((cx + q * 4, 6, b1), (cx + q * 4, 8, b1), GLASS_AMBER);
+    }
     for y in 1..=9 {
         for x in a0 + 1..a1 {
             k.put(x, y, z1, if near(x, y, 2.0) && y > 1 { MAGMA } else if near(x, y, 3.0) { band } else if y == 5 && (x - cx).abs() == 5 { GAUGES } else { STEEL_DARK });
@@ -599,6 +618,20 @@ fn beam(k: &mut Work) {
     for q in [-3, 3] {
         k.fill((cx + q, 9, mz - 3), (cx + q, 9, mz + 3), MINE_TIMBER);
     }
+    // ---- a stage under the beam, for whoever greases it. He goes out there every two hours, whatever the weather
+    let (s0, s1) = (z0 - 5, z0 - 2);
+    k.fill((x0, 14, s0), (x1, 14, s1), DARK_OAK);
+    k.fill((cx - 1, 14, s0), (cx + 1, 14, s0), DARK_OAK);
+    for x in [x0, cx - 3, cx + 3, x1] {
+        k.fill((x, 13, s0), (x, 13, s1), st(MINE_TIMBER, 0));
+        k.strut((x, 12, s0 + 1), (x, 9, s1), MINE_TIMBER);
+    }
+    k.rail((x0, s0, x1, s1), 15, st(iron, shape::FENCE));
+    k.fill((x0 + 1, 15, s1), (x1 - 1, 15, s1), AIR);
+    k.fill((x0 + 2, 15, z0), (x0 + 2, 16, z0), AIR);
+    k.door(x0 + 2, 15, z0 - 1, N, DOOR_PLANK);
+    k.put(x1 - 1, 16, s1, st(LANTERN, 0));
+    k.put(x1 - 1, 15, s1, st(MINE_TIMBER, shape::POST));
     // ---- inside: the cylinder goes up through all of it
     for y in 1..=12 {
         k.disc(cx as f32, cz as f32, 1.6, y, if y % 5 == 1 { BRASS } else { RIVETED });
@@ -2429,7 +2462,7 @@ fn assay(k: &mut Work) {
     let (x0, x1, z0, z1) = (2, w - 3, 5, d - 3);
     let mz = (z0 + z1) / 2;
     let rich = k.o.tier >= 3;
-    let (board, band, stud) = if rich { (TEAK, BRASS, GOLD) } else { (DARK_OAK, RIVETED, BRASS) };
+    let (board, band, stud) = if rich { (k.pick(&[SIDING_BLACK, DARK_OAK, LACQUER_BLACK]), BRASS, GOLD) } else { (DARK_OAK, RIVETED, BRASS) };
     // ---- a strongbox, with bands round it, and a lid
     let hz = (z1 - z0) as f32 * 0.5;
     let lid = |z: i32, y: i32| ((z as f32 - z0 as f32 - hz) / (hz + 0.4)).hypot((y - 9) as f32 / 7.4) <= 1.0;
