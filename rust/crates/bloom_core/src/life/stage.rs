@@ -2295,9 +2295,11 @@ impl Stage {
             let e = flat(n.at - a.pos).normalize_or_zero();
             dir = (dir + e * (0.8 - dist) * 0.7).normalize_or(dir);
         }
+        // whoever we are after is not in our way
+        let after = match a.react { React::Fight { foe, .. } => foe, React::Arrest { who, .. } | React::Help { who, .. } | React::Follow { who } => who, _ => 0 };
         // somebody is standing just where we are bound: wait our turn
         let me = a.pos;
-        if last && a.far.is_empty() && dist < 2.2 && a.queue < 24.0 {
+        if last && after == 0 && a.far.is_empty() && dist < 2.2 && a.queue < 24.0 {
             let there = flat(to);
             if self.near(to, 1.1).any(|s| s.id != a.id && s.kind == Being::Person && flat(s.pos - to).length() < 0.62 && s.vel.length() < 0.25 && (s.pos.y - to.y).abs() < 1.2) {
                 a.queue += dt;
@@ -2320,7 +2322,7 @@ impl Stage {
             let ahead = -r.dot(dir) / q;
             if q < 0.62 {
                 push += r / q * (0.62 - q) * 2.6 * ease;
-            } else if ahead > 0.6 {
+            } else if ahead > 0.6 && s.id != after {
                 // keep to the right
                 let right = Vec3::new(-dir.z, 0.0, dir.x);
                 push += right * (1.7 - q) * 0.45 * ease;

@@ -199,22 +199,22 @@ classes! {
     Carbine "carbine" "carbines" Shoulder Auto Modern Gun [26.0 x 1, pace 0.11, load 30, spread 1.3, reach 110.0, kick 0.28, reload 2.0, kg 3.2, noise 80.0, speed 0.0, value 260.0];
     Rifle "rifle" "rifles" Shoulder Bolt Common Heavy [62.0 x 1, pace 1.05, load 5, spread 0.25, reach 160.0, kick 0.60, reload 2.8, kg 3.6, noise 90.0, speed 0.0, value 160.0];
     Long "long rifle" "long rifles" Shoulder Bolt Modern Heavy [94.0 x 1, pace 1.45, load 4, spread 0.08, reach 260.0, kick 0.80, reload 2.8, kg 5.2, noise 105.0, speed 0.0, value 380.0];
-    Shotgun "shotgun" "shotguns" Shoulder Pump Common Shot [13.0 x 8, pace 0.95, load 6, spread 5.0, reach 34.0, kick 0.72, reload 3.0, kg 3.4, noise 85.0, speed 0.0, value 140.0];
-    Scatter "blunderbuss" "blunderbusses" Shoulder Muzzle Old Shot [10.0 x 14, pace 1.10, load 1, spread 9.0, reach 20.0, kick 0.90, reload 4.6, kg 3.9, noise 90.0, speed 0.0, value 70.0];
+    Shotgun "shotgun" "shotguns" Shoulder Pump Common Shot [13.0 x 8, pace 0.95, load 6, spread 3.6, reach 34.0, kick 0.72, reload 3.0, kg 3.4, noise 85.0, speed 0.0, value 140.0];
+    Scatter "blunderbuss" "blunderbusses" Shoulder Muzzle Old Shot [11.0 x 14, pace 1.10, load 1, spread 6.5, reach 20.0, kick 0.90, reload 4.6, kg 3.9, noise 90.0, speed 0.0, value 70.0];
     /// a bundle of barrels, and the arms to carry it
     Rotary "rotary gun" "rotary guns" Hip Spin Modern Gun [19.0 x 1, pace 0.055, load 160, spread 3.4, reach 80.0, kick 0.34, reload 4.2, kg 11.0, noise 95.0, speed 0.0, value 620.0];
     /// it lobs things that go off
     Thumper "thumper" "thumpers" Shoulder Break Modern Blast [80.0 x 1, pace 1.30, load 2, spread 1.8, reach 70.0, kick 0.70, reload 2.6, kg 4.2, noise 80.0, speed 26.0, value 420.0];
     // ---- what does not use lead
-    Ray "ray pistol" "ray pistols" Pistol Cell Star Plasma [26.0 x 1, pace 0.30, load 16, spread 0.7, reach 55.0, kick 0.12, reload 1.8, kg 0.8, noise 24.0, speed 52.0, value 520.0];
+    Ray "ray pistol" "ray pistols" Pistol Cell Star Plasma [34.0 x 1, pace 0.30, load 16, spread 0.7, reach 55.0, kick 0.12, reload 1.8, kg 0.8, noise 24.0, speed 52.0, value 520.0];
     Rail "rail gun" "rail guns" Shoulder Jars Star Heavy [120.0 x 1, pace 1.70, load 3, spread 0.05, reach 300.0, kick 0.66, reload 3.6, kg 5.4, noise 70.0, speed 0.0, value 980.0];
     Arc "arc thrower" "arc throwers" Shoulder Cell Coil Shock [9.0 x 1, pace 0.14, load 50, spread 1.0, reach 11.0, kick 0.05, reload 2.2, kg 4.0, noise 26.0, speed 0.0, value 460.0];
     Flamer "flame thrower" "flame throwers" Hip Tank Modern Fire [5.0 x 1, pace 0.08, load 120, spread 5.0, reach 9.0, kick 0.05, reload 3.4, kg 8.0, noise 22.0, speed 15.0, value 360.0];
     /// a box with a grille on the front, and things standing in front of it had better not
     Emitter "emitter" "emitters" Hip Cell Husk Beam [7.0 x 1, pace 0.10, load 80, spread 1.6, reach 22.0, kick 0.08, reload 2.8, kg 9.0, noise 20.0, speed 0.0, value 700.0];
     // ---- string
-    Bow "bow" "bows" Bow Draw Old Bow [34.0 x 1, pace 1.30, load 1, spread 1.6, reach 46.0, kick 0.05, reload 1.0, kg 0.9, noise 3.0, speed 46.0, value 18.0];
-    Crossbow "crossbow" "crossbows" Shoulder Windlass Old Bow [52.0 x 1, pace 1.00, load 1, spread 0.8, reach 60.0, kick 0.18, reload 2.6, kg 2.8, noise 4.0, speed 62.0, value 45.0];
+    Bow "bow" "bows" Bow Draw Old Bow [44.0 x 1, pace 1.30, load 1, spread 1.6, reach 46.0, kick 0.05, reload 1.0, kg 0.9, noise 3.0, speed 46.0, value 18.0];
+    Crossbow "crossbow" "crossbows" Shoulder Windlass Old Bow [60.0 x 1, pace 1.00, load 1, spread 0.8, reach 60.0, kick 0.18, reload 2.6, kg 2.8, noise 4.0, speed 62.0, value 45.0];
     // ---- for close by
     Knife "knife" "knives" Fist Hand Plain Edge [22.0 x 1, pace 0.45, load 0, spread 0.0, reach 1.5, kick 0.0, reload 0.0, kg 0.3, noise 6.0, speed 0.0, value 6.0];
     Cleaver "cleaver" "cleavers" Fist Hand Plain Edge [28.0 x 1, pace 0.65, load 0, spread 0.0, reach 1.5, kick 0.0, reload 0.0, kg 0.7, noise 6.0, speed 0.0, value 9.0];

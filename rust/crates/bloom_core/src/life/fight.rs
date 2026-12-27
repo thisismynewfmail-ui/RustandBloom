@@ -57,6 +57,33 @@ fn comfort(c: Class) -> (f32, f32) {
         _ => (0.0, 0.0),
     }
 }
+/// How much of an unsteady hand gets as far as the target: a stock, a long barrel and something to look through take
+/// most of it out.
+fn wavers(c: Class) -> f32 {
+    match c {
+        Class::Rotary => 1.25,
+        Class::Pistol | Class::Revolver => 1.1,
+        Class::Ray | Class::Smg | Class::Flamer => 1.0,
+        Class::Scatter | Class::Thumper | Class::Arc | Class::Emitter | Class::Bow => 0.8,
+        Class::Shotgun | Class::Carbine => 0.72,
+        Class::Crossbow | Class::Rifle => 0.55,
+        Class::Rail => 0.40,
+        Class::Long => 0.32,
+        _ => 1.0,
+    }
+}
+/// Which way to send something so that it comes down at `to` (from here): its speed, and how fast it falls.
+fn lob(to: Vec3, speed: f32, fall: f32) -> Vec3 {
+    let far = Vec3::new(to.x, 0.0, to.z).length();
+    if speed <= 0.0 || fall <= 0.0 || far < 1.0 {
+        return to;
+    }
+    let v = speed * speed;
+    let under = v * v - fall * (fall * far * far + 2.0 * to.y * v);
+    // (out of reach: as far as it will go)
+    let slope = if under > 0.0 { (v - under.sqrt()) / (fall * far) } else { 1.0 };
+    Vec3::new(to.x, slope * far, to.z)
+}
 /// How long they hold the trigger: shots at a time.
 fn burst(c: Class) -> (i32, i32) {
     match c {
@@ -323,10 +350,13 @@ impl Stage {
                     a.aim = if hi > 1 { 0.0 } else { steady * 0.6 };
                 }
                 let lead = if arm.speed > 0.0 { dist / arm.speed } else { 0.04 };
-                let drop = if arm.how == How::Bow || arm.how == How::Blast { 0.5 * if arm.how == How::Bow { 7.0 } else { 13.0 } * lead * lead } else { 0.0 };
-                let aim = s.eye - Vec3::Y * (0.30 + 0.25 * a.rng.f32()) + s.vel * lead * (0.3 + 0.7 * skill) + Vec3::Y * drop;
+                let aim = s.eye - Vec3::Y * (0.30 + 0.25 * a.rng.f32()) + s.vel * lead * (0.3 + 0.7 * skill);
                 let from = a.eye() - Vec3::Y * 0.12 + dir_of(a.yaw) * 0.45;
-                let wild = 4.6 * (1.0 - skill) * (1.0 + 0.7 * fear) + (1.0 - a.wield.sure) * 3.0 + a.wield.heat * 1.6;
+                // what falls on its way has to be sent up a little
+                let aim = from + lob(aim - from, arm.speed, super::bolts::weighs(arm.how, arm.class()));
+                // (and taking one's time helps)
+                let hasty = 1.25 - 0.35 * (a.aim - steady).clamp(0.0, 1.0);
+                let wild = (4.6 * (1.0 - skill) * (1.0 + 0.7 * fear) + (1.0 - a.wield.sure) * 3.0) * wavers(c) * hasty + a.wield.heat * 1.6;
                 let charge = if bow { 0.0 } else { a.wield.charge };
                 let hot = if arm.has(Trick::Heat) { 1.0 + 0.5 * a.wield.heat } else { 1.0 };
                 self.discharge(a.id, arm, from, aim - from, wild, hot, charge);
@@ -1188,6 +1218,83 @@ mod tests {
                 }
             }
             assert_eq!(had, adult, "grown: {adult}");
+        }
+    }
+
+    /// Somebody who knows how to use it, and somebody who stands there, `far` metres off: how long until they are down
+    /// (none: not in 25 seconds), and in how many hits.
+    fn match_of(c: Class, far: f32, k: usize, tell: bool) -> (Option<f32>, usize, usize) {
+        let mut st = stage();
+        let mut but = vec![];
+        for _ in 0..k {
+            let id = put(&mut st, -40.0, true, &but);
+            st.live.pop();
+            st.at.remove(&id);
+            st.soc.live.remove(&id);
+            but.push(id);
+        }
+        let a = put(&mut st, 6.0, true, &but);
+        but.push(a);
+        let b = put(&mut st, 6.0 + far, true, &but);
+        {
+            let q = st.soc.p_mut(a);
+            (q.role, q.muscle) = (Role::Soldier, 0.7);
+            q.skills = [0.6; 16];
+            q.fate.deathless = true;
+            q.lore.learn(&Piece::plain(c), 1.0);
+            st.soc.p_mut(b).body = Default::default();
+        }
+        give(&mut st, a, Piece::plain(c), true);
+        if feed(c) != 0 {
+            st.soc.p_mut(a).bag.give(feed(c), 60);
+        }
+        let (mut hits, mut shots) = (0, 0);
+        for i in 0..500 {
+            if let Some(l) = st.get_mut(b).filter(|l| !matches!(l.react, React::Down { .. })) {
+                l.react = React::None;
+                l.plan.clear();
+                l.plan.push_back(Step::Stay(Stay::Still));
+            }
+            st.get_mut(a).expect("there").react = React::Fight { foe: b, t: 1.0 };
+            st.glance_for_test();
+            st.sit_in_loud(0.05);
+            for e in std::mem::take(&mut st.events) {
+                hits += matches!(e, Event::Strike { who, .. } if who == b) as usize;
+                shots += matches!(e, Event::Fired { by, .. } | Event::Arced { by, .. } if by == a) as usize;
+            }
+            if tell && i % 10 == 0 {
+                let l = st.get(a).expect("there");
+                let seen = l.seen.iter().find(|q| q.id == b).map(|q| (q.sure, q.t));
+                println!("{:5.2} at {:.1} m: {:?} aim {:.2} cool {:.2} burst {} load {} jammed {} seen {seen:?} vel {:.1} | {shots} shots, {hits} hits | way {}/{} tries {} vain {:?} goal {:?} pos {:.2} foe {:.2} sees {:.2} stance {:?} queue {:.1} stuck {:.1}", i as f32 * 0.05, (st.get(b).map_or(Vec3::ZERO, |l| l.pos) - l.pos).length(), l.wield.what, l.aim, l.cool, l.burst, l.wield.load, l.wield.jammed, l.vel.length(), l.wi, l.way.len(), l.tries, l.vain, l.goal, l.pos, st.get(b).map_or(Vec3::ZERO, |l| l.pos), { let to = st.get(b).map_or(Vec3::ZERO, |l| l.eye()); let store = st.store.clone(); space::sight(&mut Reader::new(&store), l.eye(), to - Vec3::Y * 0.4) }, l.stance, l.queue, l.stuck);
+            }
+            if !st.soc.p(b).alive() || st.get(b).is_some_and(|l| matches!(l.react, React::Down { .. })) {
+                return (Some(i as f32 * 0.05), hits, shots);
+            }
+        }
+        (None, hits, shots)
+    }
+
+    /// How long it takes with each kind, at each distance. For whoever changes a number:
+    /// `cargo test -p bloom_core life::fight::tests::table -- --ignored --nocapture`, and with `KIND=rifle FAR=20 WHO=1` one of
+    /// them, step by step.
+    #[test]
+    #[ignore = "a table to look at, not a test"]
+    fn table() {
+        let var = |k: &str| std::env::var(k).ok();
+        let kinds: Vec<Class> = Class::ALL.iter().copied().filter(|c| var("KIND").is_none_or(|k| k.split(',').any(|k| k == c.name()))).collect();
+        if let (Some(far), Some(who)) = (var("FAR"), var("WHO")) {
+            println!("{:?}", match_of(kinds[0], far.parse().expect("metres"), who.parse().expect("a number"), true));
+            return;
+        }
+        for c in kinds {
+            let mut line = format!("{:14}", c.name());
+            for far in [2.0f32, 8.0, 20.0, 40.0].into_iter().take(if c.flies() { 4 } else { 1 }) {
+                let v: Vec<_> = (0..5).map(|k| match_of(c, far, k, false)).collect();
+                let down: Vec<f32> = v.iter().filter_map(|r| r.0).collect();
+                let of = |f: fn(&(Option<f32>, usize, usize)) -> usize| v.iter().map(f).sum::<usize>() as f32 / 5.0;
+                line += &format!(" | {far:>2} m: {}/5 in {:4.1} s, {:4.1} of {:4.1}", down.len(), down.iter().sum::<f32>() / down.len().max(1) as f32, of(|r| r.1), of(|r| r.2));
+            }
+            println!("{line}");
         }
     }
 }

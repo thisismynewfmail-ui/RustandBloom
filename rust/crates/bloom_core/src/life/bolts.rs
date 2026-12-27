@@ -47,7 +47,7 @@ pub struct Bolt {
 }
 
 /// How hard a thing falls that has been let go of.
-fn weighs(how: How, c: Option<Class>) -> f32 {
+pub(super) fn weighs(how: How, c: Option<Class>) -> f32 {
     match (how, c) {
         (How::Bow, _) => 7.0,
         (How::Blast, _) | (_, Some(Class::Thumper)) => 13.0,
@@ -76,8 +76,10 @@ impl Stage {
         let shots = arm.pellets.max(1) as u32 * if arm.has(Trick::Triple) { 3 } else { 1 };
         let k = if arm.has(Trick::Triple) { k * 0.55 } else { k };
         let mut ends = vec![];
+        // (an unsteady hand sends all of it the wrong way, and not each pellet somewhere else)
+        let dir = scatter(dir, spread, &mut self.rng);
         for _ in 0..shots {
-            let d = scatter(dir, arm.spread + spread, &mut self.rng);
+            let d = scatter(dir, arm.spread, &mut self.rng);
             if arm.speed > 0.0 {
                 let v = d * arm.speed * self.rng.range(0.96, 1.04);
                 self.loose_bolt(by, arm, from, v, k);
