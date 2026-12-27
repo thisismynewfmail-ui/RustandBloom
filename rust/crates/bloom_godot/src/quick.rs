@@ -179,11 +179,4 @@ impl Quick {
         parent.add_child(&root);
         self.going.insert(q.id, Going { root, parts, is: (q.kind, q.fill, q.pos), light, pos: q.pos.into(), yaw: q.yaw, late: q.seed as f32 % 97.0, wanted: true });
     }
-
-    pub fn forget(&mut self) {
-        for (_, g) in self.going.drain() {
-            g.root.free();
-        }
-        self.due.clear();
-    }
 }

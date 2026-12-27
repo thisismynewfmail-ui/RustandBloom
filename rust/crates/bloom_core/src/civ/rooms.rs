@@ -19,6 +19,12 @@ const TAKEN: u8 = 2;
 /// Walked through; nothing may be put here.
 const LANE: u8 = 3;
 
+/// What nobody minds having two of, where there is the room.
+const MORE: [&str; 27] = [
+    "easy", "couch", "side", "books", "plant", "stand", "wall", "walllamp", "curio", "chest", "rug", "bench", "shelf", "wallshelf", "holywall", "kitchenwall", "goods", "stores", "supplies", "cask", "screen", "hang", "cluster", "bookstand",
+    "craft", "cupboard", "low",
+];
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rect {
     pub x0: i32,
@@ -751,22 +757,35 @@ impl Floor<'_> {
         self.used.clear();
         self.dye = r.next_u64() as u32;
         for it in compiled(kind) {
-            if !it.meant_for(&st) || !r.chance(it.chance) {
-                continue;
+            if it.meant_for(&st) && r.chance(it.chance) {
+                self.put(it, q, r);
             }
-            match it.place {
-                b'!' => self.special(it.special, q, r),
-                b'w' | b'k' => self.along_walls(it, q, r),
-                b'c' => self.in_the_middle(it, q, r),
-                b'f' => self.counter(it, q, r),
-                b'a' => self.on_the_wall(it, q, r),
-                b'h' => self.overhead(it, q, r),
-                b'r' => self.rows(it, q, r),
-                b'b' => self.booths(it, q, r),
-                _ => {}
+        }
+        // a big room has more in it than a small one, if there was money for it: another chair,
+        // another picture, one more thing in the corner
+        let more = ((q.area() as f32 * [0.0, 0.5, 0.8, 1.0, 1.15][st.tier.min(4) as usize] - 24.0) / 30.0).clamp(0.0, 3.0);
+        for round in 0..more.ceil() as i32 {
+            for it in compiled(kind) {
+                if it.meant_for(&st) && matches!(it.goods.first(), Some(What::Any(t)) if MORE.contains(t)) && r.chance(0.6 * (more - round as f32).min(1.0)) {
+                    self.put(&Item { n: 1, apart: false, ..it.clone() }, q, r);
+                }
             }
         }
         self.dress_tops(start, kind, r);
+    }
+
+    fn put(&mut self, it: &Item, q: Rect, r: &mut Rng) {
+        match it.place {
+            b'!' => self.special(it.special, q, r),
+            b'w' | b'k' => self.along_walls(it, q, r),
+            b'c' => self.in_the_middle(it, q, r),
+            b'f' => self.counter(it, q, r),
+            b'a' => self.on_the_wall(it, q, r),
+            b'h' => self.overhead(it, q, r),
+            b'r' => self.rows(it, q, r),
+            b'b' => self.booths(it, q, r),
+            _ => {}
+        }
     }
 
     /// What a token stands for in this room: the thing it names, or the first sort of thing it

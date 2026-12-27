@@ -700,7 +700,7 @@ props! {
     PLATE "plate" Dish, true false [12.0 4.0 9.0] 1.5 0.05 ["plate"] |m, s, f| { goods::plain::plate(m, s, f); }
     BREAD "loaf of bread" Eat(0.35), true false [13.0 7.0 13.0] 2.0 0.15 ["bread"] {ALL 1 4} |m, s, f| { goods::plain::bread(m, s, f); }
     CAKE "cake" Eat(0.5), true false [12.0 10.0 12.0] 9.0 0.5 ["party"] {ALL 1 4} |m, s, f| { goods::works::cake(m, s, f); }
-    PIE "pie" Eat(0.55), true false [11.0 3.0 11.0] 6.0 0.25 ["sweet" "dish"] {ALL 1 3} |m, s, f| { goods::works::pie(m, s, f); }
+    PIE "pie" Eat(0.55), true false [11.0 3.0 11.0] 6.0 0.25 ["sweet"] {ALL 1 3} |m, s, f| { goods::works::pie(m, s, f); }
     PASTRY "pastry" Eat(0.25), true false [8.0 4.0 8.0] 2.0 0.2 ["sweet"] {ALL 1 4} |m, s, f| { goods::works::pastry(m, s, f); }
     CHEESE "wheel of cheese" Eat(0.5), true false [11.0 5.0 12.0] 8.0 0.2 ["larder"] |m, s, f| { goods::works::cheese(m, s, f); }
     APPLE "apple" Eat(0.12), true false [3.0 4.0 3.0] 0.6 0.1 ["fruit"] |m, s, f| { goods::works::apple(m, s, f); }

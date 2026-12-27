@@ -37,13 +37,13 @@ pub struct BloomWorld {
     pub weather: Option<Weather>,
     /// Test hook: pins the local weather to one state.
     pinned: Option<Local>,
-    shown: Vec<(String, Vector3, Vector3)>,
+    shown: Vec<(String, Vector3, Vector3, VarArray)>,
     pub land: Option<Arc<Land>>,
     pub sim: Option<Arc<Sim>>,
     pub cast: Option<Cast>,
     pub herd: crate::herd::Herd,
     /// furniture with something moving in it
-    quick: crate::quick::Quick,
+    pub quick: crate::quick::Quick,
     /// something that went less than well in the making, told once
     slip: Arc<Mutex<String>>,
     pub engines: crate::herd::Engines,
@@ -133,6 +133,20 @@ impl BloomWorld {
                     arch::title(p.plan.order.arch, culture).to_string(),
                     Vector3::new(s.x as f32 + w as f32 * 0.5, y as f32 + 1.0, s.z as f32 + d as f32 * 0.5),
                     Vector3::new(w as f32, h as f32, d as f32),
+                    // and what is inside it, room by room
+                    p.plan.c.rooms.iter().map(|r| {
+                        let (a, b) = (s.point(r.x0 as f32, r.z0 as f32), s.point(r.x1 as f32 + 1.0, r.z1 as f32 + 1.0));
+                        let lo = Vector3::new(a.0.min(b.0), (s.y + r.y) as f32, a.1.min(b.1));
+                        // (the corner with the least standing in it, to look from, and the one across)
+                        let corner = |k: usize| (if matches!(k, 1 | 2) { r.x1 as f32 + 0.62 } else { r.x0 as f32 + 0.38 }, if k > 1 { r.z1 as f32 + 0.62 } else { r.z0 as f32 + 0.38 });
+                        let clear = |k: usize| {
+                            let c = corner(k);
+                            p.plan.c.props.iter().filter(|q| (q.pos[1] - r.y as f32).abs() < 2.4).map(|q| { let d = &bloom_core::world::props::DEFS[q.kind as usize].size; (q.pos[0] - c.0).hypot(q.pos[2] - c.1) - d[0].max(d[2]) / 64.0 }).fold(9.0f32, f32::min)
+                        };
+                        let k = (0..4).max_by(|a, b| clear(*a).total_cmp(&clear(*b))).unwrap_or(0);
+                        let at = |k: usize| { let c = corner(k); let w = s.point(c.0, c.1); Vector3::new(w.0, (s.y + r.y) as f32, w.1) };
+                        vdict! { "eye" => at(k), "to" => at((k + 2) % 4), "kind" => r.kind, "box" => Aabb::new(lo, Vector3::new((a.0 - b.0).abs(), 3.0, (a.1 - b.1).abs())) }.to_variant()
+                    }).collect(),
                 )
             })
             .collect();
@@ -449,7 +463,7 @@ impl BloomWorld {
     /// Where the exhibited buildings stand: centre and size, for the camera.
     #[func]
     fn exhibits(&self) -> VarArray {
-        self.shown.iter().map(|(n, a, b)| vdict! { "name" => n.as_str(), "at" => *a, "size" => *b }.to_variant()).collect()
+        self.shown.iter().map(|(n, a, b, r)| vdict! { "name" => n.as_str(), "at" => *a, "size" => *b, "rooms" => r }.to_variant()).collect()
     }
 
     /// The middle of the largest place of a kind: `capital town village hamlet works ruin`.

@@ -55,6 +55,8 @@ fn step_text(s: &Step, st: &bloom_core::life::stage::Stage) -> String {
         Step::Fetch { item: i, .. } => format!("see whether the {} is still there", item::def(*i).name),
         Step::Rescue { who: w } => format!("get {} out of there", who(w)),
         Step::Show { act, secs, .. } => format!("let it out: {} for {secs:.0} s", act.name().replace('_', " ")),
+        Step::Handle { kind, .. } => format!("use the {}", bloom_core::world::props::DEFS[*kind as usize].name),
+        Step::Grab { kind, .. } => format!("pick up the {}", bloom_core::world::props::DEFS[*kind as usize].name),
     }
 }
 
@@ -532,6 +534,9 @@ impl BloomWorld {
             d.set("columns", t.store.cols.read().len() as i64);
             d.set("waiting", t.waiting() as i64);
         }
+        let (n, parts) = self.quick.count();
+        d.set("moving", n as i64);
+        d.set("parts", parts as i64);
         d
     }
 

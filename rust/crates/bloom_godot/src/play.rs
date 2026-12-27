@@ -743,9 +743,10 @@ impl BloomWorld {
             d.set("box", Aabb::new(conv::v3(lo), conv::v3(hi - lo)));
         }
         match &a {
-            Aim::Block { cell, dist, .. } => {
+            Aim::Block { cell, dist, normal, .. } => {
                 d.set("cell", Vector3i::new(cell.0, cell.1, cell.2));
                 d.set("dist", *dist);
+                d.set("top", normal.y > 0.5);
             }
             Aim::Prop { dist, .. } | Aim::Thing { dist, .. } | Aim::Beast { dist, .. } => d.set("dist", *dist),
             Aim::Person { id, dist, .. } => {
@@ -926,6 +927,12 @@ impl BloomWorld {
             out.set("done", true);
         }
         out
+    }
+
+    /// Are they sitting on something?
+    #[func]
+    fn is_seated(&self) -> bool {
+        self.play.seat.is_some()
     }
 
     /// Hit whatever thing is under the crosshair: cups break, cones fly, lamps bleed.

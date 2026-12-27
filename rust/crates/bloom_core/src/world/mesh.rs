@@ -59,7 +59,7 @@ pub struct SectionMesh {
     pub solid: Mesh,
     pub cut: Mesh,
     pub blend: Mesh,
-    /// Grass and flowers: too fine to cast shadows or to be seen from afar.
+    /// Grass, flowers and whatever goes in a pocket: too fine to cast shadows or to be seen from afar.
     pub plant: Mesh,
 }
 impl SectionMesh {
@@ -286,13 +286,15 @@ fn station_model(b: Id, culture: u8) -> Arc<Vec<Quad>> {
         .clone()
 }
 
-fn put_model(out: &mut SectionMesh, quads: &[Quad], at: Vec3, yaw: Quat, light: impl Fn(Vec3) -> [f32; 4]) {
+fn put_model(out: &mut SectionMesh, quads: &[Quad], at: Vec3, yaw: Quat, small: bool, light: impl Fn(Vec3) -> [f32; 4]) {
     for q in quads {
         let p = q.p.map(|v| at + yaw * (v / 32.0));
         let n = yaw * q.n;
         let l = p.map(|v| light(v + n * 0.06));
         let m = if q.flags & Q_BLEND != 0 {
             &mut out.blend
+        } else if small {
+            &mut out.plant
         } else if q.flags & Q_CUT != 0 {
             &mut out.cut
         } else {
@@ -307,7 +309,7 @@ fn put_model(out: &mut SectionMesh, quads: &[Quad], at: Vec3, yaw: Quat, light: 
 /// A model on its own, evenly lit.
 pub fn loose(quads: &[Quad], light: [f32; 4]) -> SectionMesh {
     let mut out = SectionMesh::default();
-    put_model(&mut out, quads, Vec3::ZERO, Quat::IDENTITY, |_| light);
+    put_model(&mut out, quads, Vec3::ZERO, Quat::IDENTITY, false, |_| light);
     out
 }
 
@@ -606,7 +608,7 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                             let r = v - o;
                             cell.at(r.x, r.y, r.z)
                         };
-                        put_model(&mut out, &quads, o + Vec3::new(0.5, 0.0, 0.5), yaw, l);
+                        put_model(&mut out, &quads, o + Vec3::new(0.5, 0.0, 0.5), yaw, false, l);
                     }
                     Kind::Air | Kind::Leaves => {}
                 }
@@ -633,7 +635,9 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
             }
             best
         };
-        put_model(&mut out, &quads, at, Quat::from_rotation_y(pr.yaw), light);
+        // a cup casts no shadow worth having, and nobody sees it from the next street
+        let d = pr.def();
+        put_model(&mut out, &quads, at, Quat::from_rotation_y(pr.yaw), d.carry || d.size.iter().all(|v| *v < 27.0), light);
     }
     Some(out)
 }
