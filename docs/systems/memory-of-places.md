@@ -15,6 +15,7 @@ Nobody looks anything up. A shop nobody has shown somebody does not exist for th
 | `Soul(id)` | where somebody was last seen | 9 |
 | `Ground` | country that paid for the walk (foraging) | 3 |
 | `Dread` | somewhere to keep away from | 5 |
+| `Sight(code)` | something in the ground, or against the sky, worth stopping for | 6 |
 
 A `Haunt` knows how firm it was when last gone over (`sure`), how it has been there (`worth`,
 -1 to 1), on how many occasions (`times`), at which hours it was found open or shut (a bit per

@@ -52,10 +52,14 @@ impl Mlp {
 
     /// Lean the answer for `x` toward `want`. Returns how far off it was.
     pub fn teach(&mut self, x: &[f32], want: f32, rate: f32) -> f32 {
+        self.lean(x, &[want], rate)
+    }
+    /// The same for a network with several answers. Returns how far off the first of them was.
+    pub fn lean(&mut self, x: &[f32], want: &[f32], rate: f32) -> f32 {
         let a = self.layers(x);
         let n = self.size.len();
-        let off = a[n - 1][0] - want;
-        let mut d = vec![off.clamp(-2.0, 2.0)];
+        let off = a[n - 1][0] - want[0];
+        let mut d: Vec<f32> = a[n - 1].iter().zip(want).map(|(v, w)| (v - w).clamp(-2.0, 2.0)).collect();
         let mut end = self.w.len();
         for k in (0..n - 1).rev() {
             let (ni, no) = (self.size[k], self.size[k + 1]);

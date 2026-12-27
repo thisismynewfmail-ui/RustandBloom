@@ -6,25 +6,24 @@ void fragment() {
 	if (cut_off(wpos, (flags & MODEL) != 0)) discard;
 #endif
 	vec3 n = normalize(wnrm);
-	Skin k = skin(UV, n);
+	Skin k = skin(UV, n, VERTEX, mat3(INV_VIEW_MATRIX));
 	vec3 c = k.tex.rgb * dye;
 	if ((flags & (GRASS | LEAF)) != 0 && k.tex.a < 0.90) {
 		// pasture is never one green: broad drifts, stepped so they stay square
 		vec2 q = floor(wpos.xz) * 0.043;
 		float drift = sin(q.x * 1.7 + sin(q.y * 1.3) * 1.9) * 0.5 + sin(q.y * 2.3 + sin(q.x * 0.9) * 2.1) * 0.5;
-		c *= leaf_tint * (1.26 + 0.17 * drift + 0.12 * (hash12(floor(wpos.xz)) - 0.5)) * vec3(1.0 + 0.08 * drift, 1.0, 1.0 - 0.06 * drift);
+		c *= leaf_tint * (0.95 + 0.15 * drift + 0.12 * (hash12(floor(wpos.xz)) - 0.5)) * vec3(1.0 + 0.08 * drift, 1.0, 1.0 - 0.06 * drift);
 	}
 	cloud_now = under_clouds(wpos, ground_now.z);
-	settle(c, k, n);
-	float shine = max(float(flags & GLOW), lit_texel(k.tex.a, vec3(k.at, float(layer))));
-	vec3 view = normalize(CAMERA_POSITION_WORLD - wpos);
+	settle(c, k, n, CAMERA_POSITION_WORLD);
+	vec3 view = mat3(INV_VIEW_MATRIX) * VIEW;
 	metal_now = k.metal;
 	ALBEDO = c;
 	ROUGHNESS = k.rough;
 	METALLIC = 0.0;
 	SPECULAR = 0.5 * (1.0 - k.rough);
 	NORMAL = normalize((VIEW_MATRIX * vec4(k.n, 0.0)).xyz);
-	EMISSION = c * light_around(k.n, n, k.lamp_dir) * (1.0 - 0.45 * k.metal) + sheen(k.n, view, k.rough, k.metal, c, k.lamp_dir) + c * shine * 2.1;
+	EMISSION = c * light_around(k.n, n, k.lamp_dir) * (1.0 - 0.45 * k.metal) + sheen(k.n, view, k.rough, k.metal, c, k.lamp_dir) + c * k.shine * 2.1;
 #ifdef OPEN
 	if (!FRONT_FACING) {
 		// one looks into the wall itself

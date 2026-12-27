@@ -185,6 +185,12 @@ impl NpcRig {
         }
     }
 
+    /// The same with where the lamps are, whether the sun is on them, and what has come down on them.
+    pub fn lit(&mut self, l: &bloom_core::world::lit::Lit) {
+        if let Some(i) = &mut self.inst {
+            conv::lit(i, l);
+        }
+    }
     /// What has been done to all of them at once, laid over their colours: scorched, frosted, lit up from inside by
     /// what goes through them (`person.gdshader`, and [`crate::blaze::wash`] for what it comes from).
     pub fn wash(&mut self, v: Vector4) {

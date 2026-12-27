@@ -36,6 +36,9 @@ pub struct Party {
     pub yard: Yard,
     /// why there, in the words of whoever had been
     pub why: String,
+    /// and why it is called that
+    #[serde(default)]
+    pub called: String,
 }
 
 /// A road being brought somewhere.
@@ -120,7 +123,7 @@ impl Society {
             }
             let id = 2 + self.rng.below(alive.saturating_sub(2).max(1)) as Id;
             let p = self.p(id);
-            if !p.alive() || !p.adult(&clock) || p.age(&clock) > 62.0 || self.live.contains(&id) || p.town as usize >= self.towns.len() || matches!(p.role, Role::Stock | Role::Ruler | Role::Mayor | Role::Captain) || p.follows != 0 || p.plight.is_some() || self.is_away(id) {
+            if !p.alive() || !p.adult(&clock) || p.age(&clock) > 62.0 || self.live.contains(&id) || p.town as usize >= self.towns.len() || matches!(p.role, Role::Stock | Role::Ruler | Role::Mayor | Role::Captain) || p.follows != 0 || p.plight.is_some() || self.is_away(id) || self.trek_of(id).is_some() {
                 continue;
             }
             let (ti, c) = (p.town as usize, p.culture);
@@ -150,7 +153,7 @@ impl Society {
             }
             let Some((v, o)) = best.filter(|b| push + b.0 > 0.52 + self.rng.f32() * 0.36) else { continue };
             let all = self.household(id);
-            if self.openings(o as usize).0 < all.len() as i32 || all.iter().any(|i| self.live.contains(i)) {
+            if self.openings(o as usize).0 < all.len() as i32 || all.iter().any(|i| self.live.contains(i) || self.is_away(*i) || self.trek_of(*i).is_some()) {
                 continue;
             }
             let _ = v;
@@ -164,6 +167,7 @@ impl Society {
     pub fn remove_to(&mut self, who: &[Id], to: u16, why: &str) {
         let Some(head) = who.first().copied() else { return };
         let from = self.p(head).town;
+        let left = self.p(head).home.map(|h| (h.town, h.lot)).filter(|h| self.dwellers(*h).iter().all(|i| who.contains(i)) && self.p(head).adult(&self.clock));
         // beds first: whoever gets there and finds nothing has only themselves to blame
         let mut taken: FxHashMap<(u16, u16), u8> = FxHashMap::default();
         for i in &self.towns[to as usize].folk {
@@ -189,7 +193,9 @@ impl Society {
         // under one roof, if there is a roof with room for all of them
         let mut by: FxHashMap<u16, usize> = FxHashMap::default();
         free.iter().for_each(|f| *by.entry(f.lot).or_insert(0) += 1);
-        free.sort_by_key(|f| { let n = by[&f.lot]; (n < who.len(), arch::kin(t.lots[f.lot as usize].order.arch) == CAMP, n, f.lot, f.spot) });
+        // and among their own, if there are any of them there
+        let own = self.p(head).culture;
+        free.sort_by_key(|f| { let n = by[&f.lot]; let o = t.lots[f.lot as usize].order.culture; (n < who.len(), o != own && (o != t.culture || t.wards.iter().any(|w| w.culture == own)), arch::kin(t.lots[f.lot as usize].order.arch) == CAMP, n, f.lot, f.spot) });
         let now = self.clock.t;
         let armoury = self.armouries(from as usize).first().copied();
         for (k, id) in who.iter().copied().enumerate() {
@@ -218,6 +224,11 @@ impl Society {
             self.set(id, Errand { goal: Goal::Rest, lot, spot: u16::MAX, with: if id == head { who.get(1).copied().unwrap_or(0) } else { head }, set_out: now, arrive, until: arrive + 1.5 * HOUR, from: at, to: dest, why: format!("they live in {place} now"), task: 0, haste: false });
         }
         let (a, b) = (self.land.history.places[from as usize].name.clone(), self.land.history.places[to as usize].name.clone());
+        // they leave a word on the door
+        if let Some(h) = left.filter(|h| h.0 == from) {
+            let what = super::talk::cap(&why.replace("for them where they were", "for us").replace("they wanted", "we wanted"));
+            self.take_up_pen(head, super::pen::Why::Farewell, super::pen::Matter { place: b.clone(), what, ..Default::default() }, super::post::Spot::Door(h.0, h.1), None);
+        }
         let who = if who.len() > 1 { format!("the {} family", self.p(head).family) } else { self.name(head) };
         self.towns[from as usize].news.push(News { t: now, town: from, act: Deed::Joined, by: head, to: 0, text: format!("{who} left for {b}: {why}") });
         self.towns[to as usize].news.push(News { t: now, town: to, act: Deed::Joined, by: head, to: 0, text: format!("{who} came from {a} to live here: {why}") });
@@ -229,9 +240,12 @@ impl Society {
 
     // ------------------------------------------------------------- beginning somewhere
 
-    /// Is there somewhere to go, and are there enough people who would rather be there than here?
-    pub(super) fn go_forth(&mut self) {
+    /// Whoever set out to begin a place and has got there begins it, at whatever hour that is.
+    pub(super) fn arrivals(&mut self) {
         let now = self.clock.t;
+        if !self.parties.iter().any(|p| p.arrive <= now) {
+            return;
+        }
         let due: Vec<Party> = {
             let (a, b): (Vec<_>, Vec<_>) = std::mem::take(&mut self.parties).into_iter().partition(|p| p.arrive <= now);
             self.parties = b;
@@ -240,6 +254,9 @@ impl Society {
         for p in due {
             self.settle_down(p);
         }
+    }
+    /// Is there somewhere to go, and are there enough people who would rather be there than here?
+    pub(super) fn go_forth(&mut self) {
         let new = self.land.towns.len().saturating_sub(self.land.history.places.iter().filter(|p| p.founded < NOW).count());
         if self.parties.len() > 2 || new > 90 {
             return;
@@ -251,7 +268,7 @@ impl Society {
             let ti = self.rng.below(n);
             let t = &self.land.towns[ti];
             let folk = self.towns[ti].folk.len();
-            if t.culture >= HUSK || folk < 22 || self.towns[ti].treasury < 220.0 {
+            if t.culture >= HUSK || self.land.history.places[ti].kept() || folk < 22 || self.towns[ti].treasury < 220.0 {
                 continue;
             }
             let near = ((t.x0 + t.n / 2) as f32 - you[0]).hypot((t.z0 + t.n / 2) as f32 - you[2]) < 3000.0;
@@ -295,8 +312,10 @@ impl Society {
         let clock = self.clock;
         let Some((at, why)) = self.somewhere(ti) else { return false };
         let folk = self.towns[ti].folk.clone();
-        let fit = |s: &Society, i: Id| { let p = s.p(i); i > PLAYER && p.adult(&clock) && p.age(&clock) < 55.0 && !s.live.contains(&i) && p.follows == 0 && p.plight.is_none() && !matches!(p.role, Role::Ruler | Role::Mayor | Role::Stock) && !s.is_away(i) };
-        let lead = folk.iter().copied().filter(|i| fit(self, *i)).max_by(|a, b| {
+        let fit = |s: &Society, i: Id| { let p = s.p(i); i > PLAYER && p.adult(&clock) && p.age(&clock) < 55.0 && !s.live.contains(&i) && p.follows == 0 && p.plight.is_none() && !matches!(p.role, Role::Ruler | Role::Mayor | Role::Stock) && !s.is_away(i) && s.trek_of(i).is_none() };
+        // (nobody leaves a husband behind who is somewhere in the hills with a notebook)
+        let whole = |s: &Society, i: Id| s.household(i).iter().all(|q| s.trek_of(*q).is_none() && !s.is_away(*q));
+        let lead = folk.iter().copied().filter(|i| fit(self, *i) && whole(self, *i)).max_by(|a, b| {
             let v = |i: Id| { let p = self.p(i); let t = p.nature().temper; self.restless(i) + 0.3 * t.novelty + 0.25 * t.extra + 0.2 * t.consc + (p.role == Role::Explorer) as u8 as f32 * 0.35 + p.skill(Skill::Talk) * 0.3 };
             v(*a).total_cmp(&v(*b))
         });
@@ -308,7 +327,7 @@ impl Society {
             let next = folk
                 .iter()
                 .copied()
-                .filter(|i| !who.contains(i) && fit(self, *i))
+                .filter(|i| !who.contains(i) && fit(self, *i) && whole(self, *i))
                 .map(|i| {
                     let fond = who.iter().filter_map(|w| self.p(i).tie(*w)).map(|t| t.like).fold(0.0, f32::max);
                     let use_ = match self.p(i).role { Role::Builder | Role::Carpenter | Role::Farmer | Role::Mason | Role::Woodcutter | Role::Hunter | Role::Labourer => 0.2, _ => 0.0 };
@@ -361,8 +380,46 @@ impl Society {
         self.towns[ti].news.push(n.clone());
         self.cry(ti as u16, format!("{}.", n.text));
         self.notable.push(n);
-        self.parties.push(Party { lead, who, from: ti as u16, at, arrive, name, coins, yard, why });
+        let called = crate::civ::phrase::phrase(&mut self.rng.fork("called"), &["it was written on the side of the cart", "that was the first word anybody said there", "{who} had a [grandmother|cow] of that name", "nobody could think of anything better, and it was getting dark", "it is what one shouts there, and what comes back", "they drew it out of a hat, and it was the only one that was not somebody's surname"], &[("who", &self.p(lead).given.clone())]);
+        self.parties.push(Party { lead, who, from: ti as u16, at, arrive, name, coins, yard, why, called });
+        self.think_of_a_name(lead);
         true
+    }
+
+    /// What is it to be called? There is time to think about it, on the way.
+    pub(super) fn think_of_a_name(&mut self, lead: Id) {
+        use super::advice::*;
+        let Some(from) = self.parties.iter().find(|p| p.lead == lead).map(|p| p.from) else { return };
+        if !self.worth_asking(from) {
+            return;
+        }
+        self.advised(Matter::Name(lead), 9.0, |s| {
+            let q = s.parties.iter().find(|p| p.lead == lead)?;
+            let home = &s.land.history.places[q.from as usize];
+            let b = Biome::from_u8(s.land.map.biome[mi(q.at.0 >> 5, q.at.1 >> 5)]);
+            let others: Vec<String> = s.land.history.places.iter().filter(|p| p.culture == home.culture).take(24).map(|p| p.name.clone()).collect();
+            Some(Question {
+                matter: Matter::Name(lead), who: lead, about: format!("What {} calls the new place", s.p(lead).given),
+                facts: vec![format!("{} and {} others have left {} to begin a village of their own, {:.1} km to the {}, in {}.", s.name(lead), q.who.len() - 1, home.name, ((q.at.0 - home.x) as f32).hypot((q.at.1 - home.z) as f32) / 1000.0, super::talk::compass(q.at.0 - home.x, q.at.1 - home.z), b.name()), format!("Why there: {}.", q.why), format!("For the time being they call it {}.", q.name), format!("Other places of theirs are called {}. It must not be one of those.", others.join(", "))],
+                ways: vec![], asked: 0.0, until: 0.0, sent: false,
+            })
+        });
+    }
+    /// Somebody has thought of a better name. It has to be one, and nobody else's.
+    pub(super) fn christen(&mut self, lead: Id, name: &str, said: &str) {
+        let Some(name) = super::advice::a_name(name).filter(|n| !self.land.history.places.iter().any(|p| p.name.eq_ignore_ascii_case(n))) else { return };
+        let Some(k) = self.parties.iter().position(|p| p.lead == lead) else { return };
+        let old = std::mem::replace(&mut self.parties[k].name, name.clone());
+        if said.len() > 6 {
+            self.parties[k].called = said.trim_end_matches('.').to_string();
+        }
+        for i in self.parties[k].who.clone() {
+            if let Some(e) = self.errands[i as usize].as_mut() {
+                e.why = e.why.replace(&old, &name);
+            }
+        }
+        let about = format!("What {} calls the new place", self.p(lead).given);
+        self.verdict(&about, name);
     }
 
     /// They are there. Tents first.
@@ -382,12 +439,15 @@ impl Society {
         let mid = self.middle(id);
         for i in &who {
             self.drop_errand(*i);
+            self.leave_post(*i);
             self.towns[q.from as usize].folk.retain(|x| x != i);
             self.towns[id as usize].folk.push(*i);
+            // (whoever is looked at stays where they are)
+            let seen = self.live.contains(i);
             let p = self.p_mut(*i);
             p.town = id;
             p.home = None;
-            p.at = mid;
+            if !seen { p.at = mid }
             p.mood.pride = (p.mood.pride + 0.5).min(1.0);
             p.need.purpose = 1.0;
         }
@@ -426,6 +486,7 @@ impl Society {
         let far = ((home.x - q.at.0) as f32).hypot((home.z - q.at.1) as f32);
         let way = super::talk::compass(q.at.0 - home.x, q.at.1 - home.z);
         let text = format!("{} was founded by {} with {} from {}, {:.1} km to the {way}: {}", q.name, self.name(q.lead), if who.len() == 2 { "one other".into() } else { format!("{} others", who.len() - 1) }, home.name, far / 1000.0, q.why);
+        let text = if q.called.is_empty() { text } else { format!("{text}. It is called {} because {}", q.name, q.called.trim_start_matches("Because ").trim_start_matches("because ")) };
         self.land.history.since.push(Event { year: year.max(NOW), deed: Turn::Founding, cultures: vec![home.culture], place: Some(id), people: vec![self.name(q.lead)], text: text.clone() });
         let n = News { t: now, town: id, act: Deed::Built, by: q.lead, to: 0, text };
         self.towns[id as usize].news.push(n.clone());
@@ -501,8 +562,22 @@ impl Society {
             if let Some(line) = self.land.roads.line(&self.land.map, goal, cell) {
                 let to = s.parent.unwrap_or(ti as u16);
                 self.towns[ti].road = Some(Roadworks { to, line: line.into_iter().rev().map(|c| c as u32).collect(), done: 0, half: 1.4, sweat: 0.0 });
+                return;
             }
         }
+        // whoever they have agreed with and cannot get a cart to: that was promised
+        let (me, door) = (ti as u16, self.land.roads.door(ti));
+        let mut far: Vec<(i32, u16)> = self.pacts.iter().filter(|(k, v)| **v > super::council::AGREED && (k.0 == me || k.1 == me)).map(|(k, _)| if k.0 == me { k.1 } else { k.0 }).filter(|o| !self.towns[*o as usize].folk.is_empty() && !self.land.roads.joined(door, self.land.roads.door(*o as usize))).map(|o| { let p = &self.land.history.places[o as usize]; ((p.x - s.x).abs().max((p.z - s.z).abs()), o) }).collect();
+        far.sort_unstable();
+        for (_, o) in far {
+            if self.road_to(ti, o, self.width_between(me, o)) {
+                return;
+            }
+        }
+    }
+    /// A road between two hamlets is a cart wide; where a town lies at one end, two can pass.
+    pub(super) fn width_between(&self, a: u16, b: u16) -> f32 {
+        if [a, b].iter().any(|t| matches!(self.land.towns[*t as usize].kind, Size::Town | Size::Capital)) { 2.3 } else { 1.4 }
     }
 
     /// Begin a road to somewhere in particular. False if there is no way, or they are busy with another.
@@ -518,5 +593,95 @@ impl Society {
         }
         self.towns[ti].road = Some(Roadworks { to, line: line.into_iter().map(|c| c as u32).collect(), done: 0, half, sweat: 0.0 });
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::society::tests::world;
+    use super::*;
+
+    /// A road that has been promised is dug stretch by stretch, night after night, until one can drive along it; and then people do.
+    #[test]
+    fn a_road_is_dug_to_its_end() {
+        let mut s = world(5);
+        let all: Vec<u16> = (0..s.towns.len() as u16).filter(|t| s.towns[*t as usize].folk.len() > 25 && s.land.towns[*t as usize].culture < HUSK && s.towns[*t as usize].road.is_none() && matches!(s.land.towns[*t as usize].kind, Size::Village | Size::Town)).collect();
+        let far = |s: &Society, a: u16, b: u16| { let (p, q) = (&s.land.history.places[a as usize], &s.land.history.places[b as usize]); ((p.x - q.x) as f32).hypot((p.z - q.z) as f32) };
+        // two places near one another that have no straight way between them
+        let mut pairs: Vec<(u16, u16)> = all.iter().flat_map(|a| all.iter().filter(move |b| *b > a).map(move |b| (*a, *b))).filter(|p| far(&s, p.0, p.1) < 2600.0).collect();
+        pairs.sort_by(|p, q| far(&s, p.0, p.1).total_cmp(&far(&s, q.0, q.1)));
+        let (a, b) = pairs.into_iter().find(|p| s.road_to(p.0 as usize, p.1, 1.4)).expect("everybody has a road to everybody");
+        let (ti, paved) = (a as usize, s.paved.len());
+        let w = s.towns[ti].road.clone().expect("begun");
+        s.settled_between(a, b, 0.6);
+        let mut nights = 0;
+        while s.towns[ti].road.is_some() {
+            s.towns[ti].treasury = s.towns[ti].treasury.max(200.0);
+            s.roads(ti);
+            nights += 1;
+            assert!(nights < 400, "it is never finished: {} of {} stretches", s.towns[ti].road.as_ref().map_or(0, |r| r.done), w.line.len());
+        }
+        assert!(s.paved.len() > paved, "nothing was laid");
+        // every step of it can be driven
+        assert!(w.line.windows(2).all(|q| s.land.roads.onward(q[0] as usize).contains(&(q[1] as usize)) || s.land.roads.onward(q[1] as usize).contains(&(q[0] as usize))), "there is a gap in it");
+        assert!(s.land.roads.joined(s.land.roads.door(ti), s.land.roads.door(b as usize)));
+        assert!(s.neighbours(ti).contains(&b) && s.towns[ti].news.iter().any(|n| n.text.contains("is finished")));
+        eprintln!("{} nights for {:.0} m from {} to {}", nights, far(&s, a, b), s.land.history.places[ti].name, s.land.history.places[b as usize].name);
+    }
+
+    /// A handful of people who have had enough set out, get where they were going at whatever hour that is, and begin. Nobody is
+    /// taken along who is out in the hills with a notebook, nobody turns round and goes home for supper first, and nobody
+    /// keeps a post in a place they have left.
+    #[test]
+    fn they_begin_when_they_get_there() {
+        let mut s = world(5);
+        assert!(s.treks.len() > 20, "nobody is out anywhere");
+        let ti = (0..s.towns.len())
+            .find(|ti| {
+                let p = s.land.history.places[*ti].clone();
+                if s.land.towns[*ti].culture >= HUSK || s.towns[*ti].folk.len() < 40 {
+                    return false;
+                }
+                for z in -85..=85 {
+                    for x in -85..=85 {
+                        s.known.insert(((p.x >> 5) + x, (p.z >> 5) + z));
+                    }
+                }
+                s.towns[*ti].treasury = 900.0;
+                s.set_forth(*ti)
+            })
+            .expect("nobody has had enough of anywhere");
+        let q = s.parties.last().expect("they have just set out");
+        let (who, at, arrive) = (q.who.clone(), q.at, q.arrive);
+        assert!(who.iter().all(|i| s.trek_of(*i).is_none() && s.p(*i).post.is_none() && s.p(*i).town as usize == ti));
+        let n = s.land.towns.len();
+        s.advance(arrive - 2.0);
+        assert_eq!(s.land.towns.len(), n, "there before anybody has got there");
+        for i in &who {
+            assert!(s.p(*i).post.is_none(), "{} was given a post on the way out", s.name(*i));
+            let e = s.errands[*i as usize].as_ref().expect("on the road");
+            assert!((e.to[0] - at.0 as f32).hypot(e.to[2] - at.1 as f32) < 30.0, "{} is going somewhere else: {}", s.name(*i), e.why);
+        }
+        s.advance(arrive + 6.0);
+        assert_eq!(s.land.towns.len(), n + 1, "they are there, and have not begun");
+        let new = n as u16;
+        for i in who.iter().filter(|i| s.p(**i).alive()) {
+            let p = s.p(*i);
+            assert!(p.town == new && s.towns[n].folk.contains(i) && !s.towns[ti].folk.contains(i));
+            assert!(p.post.is_none_or(|q| q.town == new) && !s.lots.iter().any(|(l, f)| l.0 != new && f.staff.contains(i)), "{} still has a post at home", s.name(*i));
+            let w = s.whereabouts(*i);
+            assert!((w[0] - at.0 as f32).hypot(w[2] - at.1 as f32) < 260.0, "{} is {:.0} m off", s.name(*i), (w[0] - at.0 as f32).hypot(w[2] - at.1 as f32));
+        }
+        eprintln!("{} people of {} have begun {}", who.len(), s.land.history.places[ti].name, s.land.history.places[n].name);
+        // ---- and nobody builds on the high road, or on what is the neighbours'
+        let t = s.land.towns[ti].clone();
+        let on = |x: i32, z: i32| s.land.high_road(x, z) || s.land.neighbour(ti as u16, x, z);
+        let v = growth::drafts(&s.land.map, &s.now(ti), &t, COTTAGE, &growth::Hint { pull: &[], barred: &|x, z| s.land.neighbour(ti as u16, x, z), road: &|x, z| s.land.high_road(x, z), tier: None, most: 9 }, 77);
+        assert!(!v.is_empty(), "there is nowhere left to build");
+        for d in &v {
+            let (w, h) = d.stand.span();
+            let n = (d.stand.z..d.stand.z + h).flat_map(|z| (d.stand.x..d.stand.x + w).map(move |x| (x, z))).filter(|c| on(c.0, c.1)).count();
+            assert!(n * 30 < (w * h) as usize, "{n} of {} cells of a cottage stand on the road", w * h);
+        }
     }
 }

@@ -127,7 +127,7 @@ fn gets_there(culture: u8, power: Power, least: f32) {
     st.tick(0.05);
     // somebody with one of them by the kerb, and somewhere to go that is worth it
     let c = st.you.pos;
-    let mine: Vec<(Vid, Id)> = st.soc.fleet.all.values().filter(|v| v.owner > PLAYER && v.spec().power == power && v.crew == [0; 6] && (v.pos.x - c.x).hypot(v.pos.z - c.z) < 60.0).map(|v| (v.id, v.owner)).collect();
+    let mine: Vec<(Vid, Id)> = st.soc.fleet.all.values().filter(|v| v.owner > PLAYER && v.spec().power == power && v.crew == [0; 6] && (v.pos.x - c.x).hypot(v.pos.z - c.z) < 85.0).map(|v| (v.id, v.owner)).collect();
     let lots = st.soc.land.towns[st.soc.land.town_at(c.x as i32, c.z as i32).expect("in it").place as usize].lots.len() as u16;
     let place = st.soc.land.town_at(c.x as i32, c.z as i32).expect("in it").place;
     let mut plan = None;
@@ -147,7 +147,7 @@ fn gets_there(culture: u8, power: Power, least: f32) {
         for l in 0..lots {
             let to = st.soc.entry((place, l));
             let far = (to[0] - from.x).hypot(to[2] - from.z);
-            if (90.0..170.0).contains(&far) && (to[0] - c.x).hypot(to[2] - c.z) < 95.0 && st.soc.land.stands((place, l)) {
+            if (90.0..210.0).contains(&far) && (to[0] - c.x).hypot(to[2] - c.z) < 125.0 && st.soc.land.stands((place, l)) {
                 // (whoever is out of sight does not ride off in front of whoever is looking: so, in sight)
                 st.soc.p_mut(who).at = from.into();
                 let new = st.soc.live.insert(who);

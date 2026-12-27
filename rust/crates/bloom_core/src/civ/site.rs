@@ -75,27 +75,94 @@ impl Planner<'_> {
             while n < 3 && !v.is_empty() {
                 let i = self.r.below(v.len().min(8));
                 let a = v.swap_remove(i);
-                let mut o = self.order(a, tier + 0.4);
-                o.culture = c;
-                let w = plan::footprint(&o).0;
-                'put: for (f, line, u0, u1, reach, _) in fronts {
-                    let m = (u0 + u1) / 2;
-                    let (x, z) = if f % 2 == 0 { (m, *line) } else { (*line, m) };
-                    if self.t.ward_ix(x, z) != Some(k) {
-                        continue;
-                    }
-                    for u in (u0 - 2..=(u1 + 2 - w).max(u0 - 2)).step_by(3) {
-                        if self.place(&o, *f, u, *line, *reach, self.t.radius).is_some() {
-                            n += 1;
-                            break 'put;
-                        }
-                    }
-                }
+                n += self.put_in(a, c, tier + 0.4, k, fronts) as i32;
                 if v.len() < 2 {
                     break;
                 }
             }
+            // and roofs over their heads, for they came to live here
+            let dwell: &[u16] = match c {
+                METRO | KURO => &[TENEMENT, ROW_HOUSE, APARTMENTS, CAPSULE],
+                CROWN | GRAU => &[ROW_HOUSE, TENEMENT, TOWNHOUSE],
+                _ => &[ROW_HOUSE, COTTAGE, TOWNHOUSE, LODGING],
+            };
+            let mut roofs = 0;
+            for i in 0..12 {
+                let a = dwell[i % dwell.len()];
+                if roofs < 5 && builds(c, a) {
+                    roofs += self.put_in(a, c, tier, k, fronts) as i32;
+                }
+            }
         }
+    }
+    /// Put up one building of some people's, somewhere in one neighbourhood.
+    fn put_in(&mut self, a: u16, culture: u8, tier: f32, ward: usize, fronts: &[super::town::Front]) -> bool {
+        let mut o = self.order(a, tier);
+        o.culture = culture;
+        let w = plan::footprint(&o).0;
+        for (f, line, u0, u1, reach, _) in fronts {
+            let m = (u0 + u1) / 2;
+            let (x, z) = if f % 2 == 0 { (m, *line) } else { (*line, m) };
+            if self.t.ward_ix(x, z) != Some(ward) {
+                continue;
+            }
+            for u in (u0 - 2..=(u1 + 2 - w).max(u0 - 2)).step_by(3) {
+                if self.place(&o, *f, u, *line, *reach, self.t.radius).is_some() {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// The street that does not wake up until dark gets its houses while there is still room in it: one of a sort after
+    /// another, for as long as they fit. Says what it got, so that the town does not count it twice.
+    pub(super) fn evening(&mut self, fronts: &[super::town::Front]) -> Vec<u16> {
+        let list: &[u16] = match self.s.culture {
+            HEARTH => &[TAVERN, MUSIC_HALL, INN, STREETFOOD, RESTAURANT, TAVERN],
+            CROWN => &[MUSIC_HALL, TAVERN, CLUB, RESTAURANT, CASINO, CAFE],
+            METRO => &[CLUB, NOODLES, TAVERN, ARCADE, CASINO, MART, STREETFOOD],
+            KURO => &[NOODLES, CLUB, STREETFOOD, ARCADE, TAVERN, CASINO, NOODLES],
+            GRAU => &[TAVERN, MUSIC_HALL, CASINO, TAVERN, RESTAURANT],
+            YUKI => &[TEAHOUSE, NOODLES, MUSIC_HALL, TAVERN, STREETFOOD, BATHHOUSE],
+            DEEP => &[TAVERN, MUSIC_HALL, STREETFOOD, TAVERN, CLUB, CASINO],
+            SALT => &[TAVERN, MUSIC_HALL, STREETFOOD, CLUB, TAVERN, CASINO],
+            OSSU => &[TEAHOUSE, MUSIC_HALL, STREETFOOD, TAVERN, CLUB, RESTAURANT],
+            _ => return vec![],
+        };
+        let n = if self.s.kind == Kind::Capital { 6 } else { 4 };
+        let wards: Vec<(usize, f32, f32, f32)> = self.t.wards.iter().enumerate().filter(|w| w.1.kind == super::ward::Quarter::Night).map(|(k, w)| (k, w.x as f32, w.z as f32, w.tier)).collect();
+        let mut got = vec![];
+        // (what does not go in the first time may yet be built smaller)
+        for k in 0..list.len() * 3 {
+            let (a, again) = (&list[k % list.len()], (k / list.len()) as f32);
+            let Some(&(ward, x, z, tier)) = wards.get(k % wards.len().max(1)) else { break };
+            if got.len() >= n * wards.len().min(2) || again > 0.0 && got.iter().filter(|g| *g == a).count() >= list.iter().filter(|l| *l == a).count() * wards.len() {
+                continue;
+            }
+            let o = self.order(*a, tier + 0.2 - again * 0.9);
+            let w = plan::footprint(&o).0;
+            // round the middle of it, door by door
+            let mut at: Vec<(f32, usize, i32)> = vec![];
+            for (i, (f, line, u0, u1, _, _)) in fronts.iter().enumerate() {
+                for u in (u0 - 2..=(u1 + 2 - w).max(u0 - 2)).step_by(3) {
+                    let m = u + w / 2;
+                    let (px, pz) = if f % 2 == 0 { (m, *line) } else { (*line, m) };
+                    // (where there is no room left in the street itself, round the corner from it)
+                    let far = (px as f32 - x).hypot(pz as f32 - z);
+                    if self.t.ward_ix(px, pz) == Some(ward) {
+                        at.push((far, i, u));
+                    } else if far < 78.0 {
+                        at.push((far + 60.0, i, u));
+                    }
+                }
+            }
+            at.sort_by(|a, b| a.0.total_cmp(&b.0));
+            if at.into_iter().any(|(_, i, u)| { let (f, line, _, _, reach, _) = fronts[i]; self.place(&o, f, u, line, reach, self.t.radius).is_some() }) {
+                got.push(*a);
+            }
+        }
+        got
     }
 
     /// Room for something huge away from the square. The streets that ran through there stop at a new

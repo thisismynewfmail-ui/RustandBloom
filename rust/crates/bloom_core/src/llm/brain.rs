@@ -6,18 +6,16 @@
 //! would have without it.
 
 use super::prompt;
+use super::quill::Library;
 use super::tools;
 use super::wire::{self, Dial, Reply, Tool, Turn, Who};
 use crate::life::beast;
-use crate::life::item::*;
 use crate::life::live::React;
 use crate::life::person::{Id, *};
 use crate::life::stage::Stage;
 use crate::life::talk::Parley;
-use crate::world::props::p;
 use parking_lot::{Condvar, Mutex, RwLock};
 use rustc_hash::{FxHashMap, FxHashSet};
-use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::sync::Arc;
@@ -35,6 +33,10 @@ pub enum Aim {
     /// what to carry away from a conversation
     Reflect { with: Id },
     Write { key: (u32, u16) },
+    /// what stands over so many doors
+    Sign { of: Vec<super::signs::Door> },
+    /// what is to be done, before it is
+    Counsel { on: crate::life::advice::Matter },
     /// what goes through a head, for somebody who can hear it
     Muse,
 }
@@ -84,17 +86,29 @@ impl Pool {
             self.busy.fetch_add(1, Relaxed);
             let d = self.dial.read().clone();
             let secs = if matches!(job.aim, Aim::Talk | Aim::Muse) { 90 } else { 180 };
-            let r = wire::chat(&d, &fit(&job.turns, &d), &job.kit, secs);
+            let mut d = d;
+            if matches!(job.aim, Aim::Write { .. }) {
+                // (two pages of a book are more than anybody says in one breath)
+                d.most = d.most.max(900).min(d.context / 3);
+            }
+            // (whatever comes back, somebody has to be left to ask the next question)
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| wire::chat(&d, &fit(&job.turns, &d, &job.kit), &job.kit, secs))).unwrap_or_else(|_| Err("The answer made no sense.".into()));
             self.done.lock().push((job, r));
             self.busy.fetch_sub(1, Relaxed);
         }
     }
 }
 
+/// How many letters of words a model has room for, after its answer and the tools it is told of.
+pub(super) fn room(d: &Dial, kit: &[&Tool]) -> usize {
+    let all = d.context.saturating_sub(d.most + 120) as usize * 7 / 2;
+    all.saturating_sub(kit.iter().map(|t| t.size()).sum()).max(1600)
+}
+
 /// Cut a conversation down to what the model can hold: the oldest of it goes first, the
 /// person themselves never does.
-fn fit(turns: &[Turn], d: &Dial) -> Vec<Turn> {
-    let room = (d.context.saturating_sub(d.most + 1400)).max(700) as usize * 7 / 2;
+fn fit(turns: &[Turn], d: &Dial, kit: &[&Tool]) -> Vec<Turn> {
+    let room = room(d, kit);
     let mut v = turns.to_vec();
     let size = |v: &[Turn]| v.iter().map(|t| t.content.len() + 40).sum::<usize>();
     while size(&v) > room && v.len() > 2 {
@@ -104,13 +118,14 @@ fn fit(turns: &[Turn], d: &Dial) -> Vec<Turn> {
             v.remove(1);
         }
     }
-    if size(&v) > room {
-        let c = &mut v[0].content;
-        let mut k = room.min(c.len());
-        while !c.is_char_boundary(k) {
-            k -= 1;
-        }
-        c.truncate(k);
+    let over = size(&v).saturating_sub(room);
+    let c = &mut v[0].content;
+    if over > 0 && c.len() > over + 1200 {
+        // out of the middle of it: who they are stands at the beginning, and what they must not do at the end
+        let at = |k: usize| (0..=k).rev().find(|k| c.is_char_boundary(*k)).unwrap_or(0);
+        let end = at(c.len().saturating_sub(1000));
+        let from = at(end.saturating_sub(over + 8));
+        c.replace_range(from..end, "\n...\n");
     }
     v
 }
@@ -122,13 +137,6 @@ pub struct Trace {
     pub came: String,
     pub secs: f32,
     pub used: (u32, u32),
-}
-
-/// Everything the model has been asked to write, kept so that a book says the same thing
-/// twice.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct Library {
-    pub pages: Vec<((u32, u16), String, String)>,
 }
 
 #[derive(Default)]
@@ -150,7 +158,15 @@ pub struct Brain {
     /// what two people are going to say to one another
     pub scripts: FxHashMap<(Id, Id), VecDeque<(Id, String)>>,
     pub library: Library,
-    asked: FxHashSet<(u32, u16)>,
+    pub(super) asked: FxHashSet<(u32, u16)>,
+    /// names over doors that are thought of and not yet painted, and how often each has been asked for
+    pub(super) signs: Vec<super::signs::Sign>,
+    pub(super) tried: FxHashMap<super::signs::Door, u8>,
+    /// whose turn it is, of papers and doors
+    doors_first: bool,
+    /// seconds until somebody looks round for something to be read, and how long a page takes to be written
+    reading: f32,
+    pub(super) pace: f32,
     pub log: VecDeque<Trace>,
     /// seconds before it is worth trying again
     pub quiet: f32,
@@ -229,7 +245,12 @@ impl Brain {
         self.waiting.values().any(|w| w.0 == Aim::Talk)
     }
 
-    fn send(&mut self, aim: Aim, who: Id, turns: Vec<Turn>, kit: Vec<&'static Tool>, round: u8, since: Instant) {
+    /// Is that being written now?
+    pub(super) fn writing(&self, key: (u32, u16)) -> bool {
+        self.waiting.values().any(|w| w.0 == Aim::Write { key })
+    }
+
+    pub(super) fn send(&mut self, aim: Aim, who: Id, turns: Vec<Turn>, kit: Vec<&'static Tool>, round: u8, since: Instant) {
         let Some(p) = &self.pool else { return };
         self.next += 1;
         let j = Job { id: self.next, aim: aim.clone(), who, turns, kit, round, since };
@@ -241,7 +262,7 @@ impl Brain {
     }
 
     fn note_down(&mut self, j: &Job, r: &Result<Reply, String>, name: &str) {
-        let what = match &j.aim { Aim::Talk => format!("{name}, to you"), Aim::Chat { .. } => format!("{name}, overheard"), Aim::Think => format!("{name}, thinking"), Aim::Reflect { .. } => format!("{name}, looking back"), Aim::Write { .. } => "something written".into(), Aim::Muse => format!("{name}, to themselves") };
+        let what = match &j.aim { Aim::Talk => format!("{name}, to you"), Aim::Chat { .. } => format!("{name}, overheard"), Aim::Think => format!("{name}, thinking"), Aim::Reflect { .. } => format!("{name}, looking back"), Aim::Write { .. } => if j.who > PLAYER { format!("{name}, writing") } else { "something written".into() }, Aim::Sign { of } => format!("what stands over {}", if of.len() == 1 { "a door".to_string() } else { format!("{} doors", of.len()) }), Aim::Counsel { .. } => format!("{name}, asked what to do"), Aim::Muse => format!("{name}, to themselves") };
         let (came, used) = match r {
             Ok(r) => {
                 let mut v: Vec<String> = r.calls.iter().map(|c| format!("{}({})", c.name, c.args.as_object().map_or(String::new(), |m| m.values().map(|v| v.as_str().map_or(v.to_string(), str::to_string)).collect::<Vec<_>>().join(", ")))).collect();
@@ -304,13 +325,22 @@ fn parse_chat(t: &str, a: (Id, &str), b: (Id, &str)) -> (VecDeque<(Id, String)>,
 impl Stage {
     /// Called every step: take in answers, send out questions.
     pub fn ponder(&mut self, dt: f32) {
+        // whoever has something to decide only waits if there is somebody to wait for
+        self.soc.ear.open = self.brain.whole && self.brain.up();
         if !self.brain.on {
             return;
         }
         self.brain.quiet = (self.brain.quiet - dt).max(0.0);
         self.brain.t -= dt;
+        self.brain.reading -= dt;
         self.gather_answers();
-        if self.brain.t > 0.0 || !self.brain.up() || self.brain.talking() || self.you.in_talk {
+        if self.brain.t > 0.0 {
+            return;
+        }
+        if !self.brain.signs.is_empty() {
+            self.hang_out();
+        }
+        if !self.brain.up() || self.brain.talking() || self.you.in_talk {
             return;
         }
         self.brain.t = 0.25;
@@ -328,18 +358,33 @@ impl Stage {
             }
             return;
         }
+        // ---- somebody has to decide something tonight
+        if self.brain.whole && self.put_question() {
+            return;
+        }
+        // ---- something lies about that is going to be read
+        if self.brain.reading <= 0.0 && queued == 0 {
+            // (in turn: in a town there is no end to either)
+            self.brain.doors_first = !self.brain.doors_first;
+            let asked = if self.brain.doors_first { self.ask_names() || self.look_ahead() } else { self.look_ahead() || self.ask_names() };
+            self.brain.reading = if asked { 2.5 } else { 1.0 };
+            if busy + 1 >= most {
+                return;
+            }
+        }
         if self.brain.whole {
             if let Some(who) = self.next_mind() {
                 let now = self.soc.clock.t;
                 self.brain.last.insert(who, now);
-                let (t, k) = (self.think_turns(who), tools::kit(self, who, false, true));
+                let k = self.tools_for(who, false, true);
+                let t = self.think_turns(who, &k);
                 self.brain.send(Aim::Think, who, t, k, 0, Instant::now());
             }
         }
     }
 
     /// Whatever has come back since last time.
-    fn gather_answers(&mut self) {
+    pub(super) fn gather_answers(&mut self) {
         let Some(pool) = self.brain.pool.clone() else { return };
         for (j, r) in std::mem::take(&mut *pool.done.lock()) {
             if self.brain.waiting.remove(&j.id).is_none() {
@@ -354,6 +399,13 @@ impl Stage {
                     self.brain.quiet = (6.0 * self.brain.fails as f32).min(90.0);
                     if self.brain.fails == 1 {
                         self.brain.trouble = Some(e.clone());
+                    }
+                    match &j.aim {
+                        // it may be asked for again, when somebody answers
+                        Aim::Write { key } => { self.brain.asked.remove(key); }
+                        Aim::Sign { of } => of.iter().for_each(|d| { self.brain.tried.remove(d); }),
+                        Aim::Counsel { on } => self.take_counsel(*on, None),
+                        _ => {}
                     }
                 }
             }
@@ -412,19 +464,41 @@ impl Stage {
 
     // ------------------------------------------------------------- what is asked
 
-    fn mind(&self, who: Id, about: &[Id], words: &str, n: usize) -> String {
+    fn mind(&self, who: Id, about: &[Id], words: &str, n: usize) -> prompt::Brief {
         let s = &self.soc;
-        let v = prompt::recall(s, who, about, words, n);
-        let mut o = format!("{}\n\n{}", prompt::card(s, who), prompt::scene(self, who));
-        if !v.is_empty() {
-            o += &format!("\n\nWhat you remember:\n- {}", v.join("\n- "));
+        let mut o = prompt::Brief::default();
+        prompt::who(s, who, &mut o);
+        prompt::here(self, who, &mut o);
+        prompt::known(self, who, &mut o);
+        // (the best of it stays longest, and it is told in the order it happened)
+        let all = prompt::recall(s, who, about, words, n);
+        let best = prompt::recall(s, who, about, words, n.min(5));
+        if !best.is_empty() {
+            o.say(2, format!("\n\nWhat you remember:\n- {}", best.join("\n- ")));
         }
-        o + "\n\n" + &prompt::rules(s, who)
+        let more: Vec<String> = all.into_iter().filter(|x| !best.contains(x)).collect();
+        if !more.is_empty() {
+            o.say(4, format!("\nAnd besides:\n- {}", more.join("\n- ")));
+        }
+        o.say(0, format!("\n\n{}", prompt::rules(s, who)));
+        o
+    }
+    /// How much of it they can be told, with those tools in their hands and so much besides.
+    fn space(&self, kit: &[&'static Tool], besides: usize) -> usize {
+        let d = self.brain.pool.as_ref().map(|p| p.dial.read().clone()).unwrap_or_default();
+        room(&d, kit).saturating_sub(besides).max(1200)
+    }
+    /// The tools there is room for: they may take half of it, and no more.
+    fn tools_for(&self, who: Id, you: bool, whole: bool) -> Vec<&'static Tool> {
+        let d = self.brain.pool.as_ref().map(|p| p.dial.read().clone()).unwrap_or_default();
+        tools::handy(tools::kit(self, who, you, whole), d.context.saturating_sub(d.most) as usize * 7 / 4)
     }
 
-    fn think_turns(&self, who: Id) -> Vec<Turn> {
+    fn think_turns(&self, who: Id, kit: &[&'static Tool]) -> Vec<Turn> {
         let near: Vec<Id> = self.get(who).map(|a| self.near(a.pos, 12.0).filter(|x| x.id != who && x.id < beast::BEAST0).map(|x| x.id).collect()).unwrap_or_default();
-        let sys = format!("{}\n\n{TOOLSMITH}", self.mind(who, &near, &self.soc.p(who).dream, 14));
+        let mut sys = self.mind(who, &near, &self.soc.p(who).dream, 14);
+        sys.say(0, format!("\n\n{TOOLSMITH}"));
+        let sys = sys.fit(self.space(kit, 900));
         let offers = self.soc.notices.iter().filter(|n| n.to == who && n.taker == 0).map(|n| format!(" {} asks you: \"{}\" ({:.0} coins; take_work {} to agree).", self.soc.p(n.by).name(), n.text, n.pay, n.id)).collect::<String>();
         vec![
             Turn::new(Who::System, sys),
@@ -432,7 +506,7 @@ impl Stage {
         ]
     }
 
-    fn talk_turns(&self, t: &Parley, decided: Option<&str>) -> Vec<Turn> {
+    fn talk_turns(&self, t: &Parley, decided: Option<&str>, kit: &[&'static Tool]) -> Vec<Turn> {
         let s = &self.soc;
         let who = t.with;
         let last = t.said.iter().rev().find(|x| x.0).map_or("", |x| x.1.as_str());
@@ -440,17 +514,26 @@ impl Stage {
         let me = s.p(PLAYER);
         let standing: Vec<&str> = crate::life::talk::standing(s, Some(s.p(who).town)).iter().take(3).map(|x| x.0).collect();
         let mut sys = self.mind(who, &[PLAYER], last, 12);
-        sys += &format!("\n\nYou are speaking with {you}{}. ", if t.phone { ", by telephone" } else { "" });
-        sys += &match s.p(who).tie(PLAYER) { Some(k) => format!("To you they are this: {}. ", prompt::feeling(k)), None => "You have never seen them before. ".into() };
-        sys += &format!("They look to be {} or so{}. In this town they are known as {}.", (me.age(&s.clock) / 5.0).round() as i32 * 5, if me.body.plight() > 0.2 { ", and hurt" } else { "" }, if standing.is_empty() { "nobody in particular".into() } else { standing.join(", ") });
+        sys.say(0, format!("\n\nYou are speaking with {you}{}. ", if t.phone { ", by telephone" } else { "" }));
+        sys.say(1, match s.p(who).tie(PLAYER) { Some(k) => format!("To you they are this: {}. ", prompt::feeling(k)), None => "You have never seen them before. ".into() });
+        sys.say(2, format!("They look to be {} or so{}.{} In this town they are known as {}.", (me.age(&s.clock) / 5.0).round() as i32 * 5, if me.body.plight() > 0.2 { ", and hurt" } else { "" }, if t.phone { String::new() } else { prompt::looks(s, PLAYER) }, if standing.is_empty() { "nobody in particular".into() } else { standing.join(", ") }));
         if t.hostile && !t.calmed {
-            sys += " You were a breath away from violence. They can still talk you out of it, if what they say deserves it.";
+            sys.say(0, " You were a breath away from violence. They can still talk you out of it, if what they say deserves it.");
         }
-        sys += &format!("\n\nAnswer with only the words you say aloud, one to three sentences. {}", if self.brain.whole { TOOLSMITH } else { "You may also call tools to show a feeling or remember something." });
         let before: Vec<String> = s.p(who).words.iter().rev().skip(t.said.len().min(t.kept)).filter(|w| w.by != Voice::Mind).take(14).map(|w| match w.by { Voice::You => format!("They said: {}", w.text), Voice::Them => format!("You said: {}", w.text), _ => format!("({})", w.text.replace("You ", "They ")) }).collect();
         if !before.is_empty() {
-            sys += &format!("\n\nWhat has passed between the two of you before, oldest first:\n{}", before.into_iter().rev().collect::<Vec<_>>().join("\n"));
+            // the end of it stays longest
+            let (near, far) = before.split_at(before.len().min(5));
+            let line = |v: &[String]| v.iter().rev().cloned().collect::<Vec<_>>().join("\n");
+            if !far.is_empty() {
+                sys.say(5, format!("\n\nLonger ago the two of you spoke, oldest first:\n{}", line(far)));
+            }
+            sys.say(2, format!("\n\nWhat has passed between the two of you before, oldest first:\n{}", line(near)));
         }
+        sys.say(0, format!("\n\nAnswer with only the words you say aloud, one to three sentences. {}", if self.brain.whole { TOOLSMITH } else { "You may also call tools to show a feeling or remember something." }));
+        // the end of the conversation has to fit as well
+        let talk: usize = t.said.iter().rev().take(8).map(|x| x.1.len() + 40).sum::<usize>() + 500;
+        let sys = sys.fit(self.space(kit, talk));
         let mut v = vec![Turn::new(Who::System, sys), Turn::new(Who::User, if t.phone { "(Your handset rings. It is them.)" } else { "(They come up to you.)" })];
         for (mine, x) in &t.said {
             let role = if *mine { Who::User } else { Who::Assistant };
@@ -535,14 +618,11 @@ impl Stage {
                 }
             }
             Aim::Write { key } => {
-                let t = r.text.trim();
-                let (a, b) = t.split_once('\n').unwrap_or(("Untitled", t));
-                if b.trim().len() > 20 {
-                    let title = a.trim().trim_start_matches('#').trim_start_matches("Title:").trim().trim_matches(['"', '*', ' ']).chars().take(80).collect();
-                    self.brain.library.pages.push((key, title, b.trim().replace("**", "")));
-                }
-                self.brain.asked.remove(&key);
+                self.brain.pace = self.brain.pace * 0.7 + j.since.elapsed().as_secs_f32() * 0.3;
+                self.put_in_words(key, &r)
             }
+            Aim::Sign { of } => self.hear_names(&of, &r),
+            Aim::Counsel { on } => self.take_counsel(on, Some(&r)),
             Aim::Talk | Aim::Muse => {}
         }
     }
@@ -575,7 +655,7 @@ impl Stage {
             return false;
         }
         let you = prompt::called(&self.soc, who, PLAYER);
-        let sys = self.mind(who, &[PLAYER], "", 8);
+        let sys = self.mind(who, &[PLAYER], "", 8).fit(self.space(&[], 500));
         let ask = format!("{you} is standing in front of you. Nobody can hear what you think. What is going through your head at this moment? One short sentence, in the first person, exactly as you would think it. Do not say it to anybody.");
         self.brain.send(Aim::Muse, who, vec![Turn::new(Who::System, sys), Turn::new(Who::User, ask)], vec![], 0, Instant::now());
         true
@@ -596,8 +676,8 @@ impl Stage {
         if !self.brain.up() {
             return false;
         }
-        let turns = self.talk_turns(t, decided);
-        let kit = tools::kit(self, t.with, true, self.brain.whole && decided.is_none());
+        let kit = self.tools_for(t.with, true, self.brain.whole && decided.is_none());
+        let turns = self.talk_turns(t, decided, &kit);
         self.brain.ready = None;
         self.brain.waiting.retain(|_, w| w.0 != Aim::Talk);
         self.brain.send(Aim::Talk, t.with, turns, kit, 0, Instant::now());
@@ -676,35 +756,6 @@ impl Stage {
         }
     }
 
-    // ------------------------------------------------------------- things to read
-
-    /// The words on something, if they have been written. Asks for them if not.
-    pub fn page(&mut self, seed: u32, kind: u16) -> Option<(String, String)> {
-        let key = (seed, kind);
-        if let Some(x) = self.brain.library.pages.iter().find(|x| x.0 == key) {
-            return Some((x.1.clone(), x.2.clone()));
-        }
-        if self.brain.up() && self.brain.asked.insert(key) {
-            let (title, facts) = self.text_of(seed, kind);
-            let town = self.soc.land.town_at(self.you.pos.x as i32, self.you.pos.z as i32).map_or(0, |t| t.place);
-            let q = &self.soc.land.history.places[town as usize];
-            let c = q.culture as usize;
-            let lore = self.soc.land.history.lore.peoples.iter().find(|x| x.culture as usize == c).map_or(String::new(), |x| x.brief());
-            let ask = match kind {
-                p::NEWSPAPER => format!("Write today's edition of a small-town newspaper for {}. First line: its name. Then three or four short items made out of the news below, and one advertisement.", q.name),
-                p::LETTER => "Rewrite this as a private letter somebody left lying about: specific, unguarded, a little sad or a little funny. First line: a title for it.".to_string(),
-                _ => format!("Write two or three pages of a real book from {}: a history, a manual, a sermon, a cookery book, a memoir or a children's tale, whichever suits. First line: the title. It should lean on the facts below but have a voice of its own.", crate::civ::style::PEOPLES[c.min(8)]),
-            };
-            let sys = format!("You are the many hands that write what people read in a dark, strange, pastoral world. It is the year {}. Machines come at night and count people. Nobody knows where the nine peoples came from. {lore} Never mention games or models. No markdown.", self.soc.clock.year());
-            self.brain.send(Aim::Write { key }, 0, vec![Turn::new(Who::System, sys), Turn::new(Who::User, format!("{ask}\n\nFACTS\n{title}\n{facts}"))], vec![], 0, Instant::now());
-        }
-        None
-    }
-    /// Still being written?
-    pub fn page_due(&self, seed: u32, kind: u16) -> bool {
-        self.brain.up() && self.brain.asked.contains(&(seed, kind))
-    }
-
     /// Somebody who has been wronged, helped or frightened thinks about it at once.
     pub fn stir_witnesses(&mut self) {
         if !self.brain.whole {
@@ -716,20 +767,12 @@ impl Stage {
         }
     }
 
-    /// Hand a written thing its words, so that it keeps them when it is carried off.
-    pub fn bind_text(&mut self, s: &mut Stack, seed: u32) {
-        if s.text.is_none() {
-            if let Some(k) = prop_of(s.id).filter(|k| matches!(*k, p::BOOK | p::LETTER | p::NEWSPAPER)) {
-                let (t, x) = self.page(seed, k).unwrap_or_else(|| self.text_of(seed, k));
-                s.text = Some(format!("{t}\n\n{x}"));
-            }
-        }
-    }
 }
 
 #[cfg(test)]
 pub mod tests {
     use super::*;
+    use crate::life::item::*;
     use crate::life::live::Live;
     use crate::life::mind::Goal;
     use crate::life::ropes::tests::floor;
@@ -754,7 +797,16 @@ pub mod tests {
         st.sit_in(0.05);
         (st, ids)
     }
-    fn said(text: &str, calls: Vec<(&str, Value)>) -> (u16, Value) {
+    /// Go on until something is so, or for eight seconds.
+    pub fn until(st: &mut Stage, ok: impl Fn(&Stage) -> bool) -> bool {
+        let from = Instant::now();
+        while !ok(st) && from.elapsed().as_secs() < 8 {
+            st.ponder(0.3);
+            std::thread::sleep(Duration::from_millis(4));
+        }
+        ok(st)
+    }
+    pub fn said(text: &str, calls: Vec<(&str, Value)>) -> (u16, Value) {
         let c: Vec<Value> = calls.into_iter().enumerate().map(|(i, (n, a))| json!({ "id": format!("c{i}"), "type": "function", "function": { "name": n, "arguments": a.to_string() } })).collect();
         (200, json!({ "choices": [{ "message": { "role": "assistant", "content": text, "tool_calls": c } }], "usage": { "prompt_tokens": 900, "completion_tokens": 30 } }))
     }
@@ -772,6 +824,8 @@ pub mod tests {
         let (mut st, ids) = staged(2);
         let who = ids[0];
         let bread = by_name("loaf of bread").expect("bread");
+        // (whoever it is may have some already)
+        let had = st.soc.p(who).bag.count(bread);
         st.soc.p_mut(who).bag.give(bread, 2);
         let n = std::sync::atomic::AtomicUsize::new(0);
         let (url, heard) = serve(move |_, _| match n.fetch_add(1, Relaxed) {
@@ -785,7 +839,7 @@ pub mod tests {
         assert!(st.ask_mind(&mut t, None));
         wait(&mut st, &mut t);
         assert_eq!(t.said.last(), Some(&(false, "\"Eat. Then talk.\"".trim_matches('"').to_string())));
-        assert_eq!((st.soc.p(PLAYER).bag.count(bread), st.soc.p(who).bag.count(bread)), (2, 0), "the bread changed hands");
+        assert_eq!((st.soc.p(PLAYER).bag.count(bread), st.soc.p(who).bag.count(bread)), (2, had), "the bread changed hands");
         assert!(st.soc.p(who).tie(PLAYER).expect("a tie").like > 0.25);
         assert!(st.soc.p(who).journal.iter().any(|x| x.text.contains("asked nicely")));
         let h = heard.lock().expect("log");
@@ -856,6 +910,60 @@ pub mod tests {
         assert_eq!((e.goal, e.with, e.why.as_str()), (Goal::Visit, ids[1], "to clear the air"), "the first step is under way");
         assert!(q.plan.len() == 1 && q.plan[0].goal == Goal::Eat && q.plan[0].hour == 19.0);
         assert!(st.brain.log.iter().any(|l| l.came.contains("go(")));
+    }
+
+    /// Whatever a model has room for, somebody knows who they are, whom they are speaking to and what is not said; and the more
+    /// room there is, the more they know.
+    #[test]
+    fn as_much_as_there_is_room_for() {
+        let (mut st, ids) = staged(2);
+        let who = ids[0];
+        let now = st.soc.clock.t;
+        for i in 0..30 {
+            st.soc.p_mut(who).note(now - i as f64 * 9000.0, format!("Something happened on the day that I call number {i}, and it had to do with a goose, a ladder, and the wrong door."), 0.5, vec![]);
+            st.soc.p_mut(who).keep_word(now, if i % 2 == 0 { Voice::You } else { Voice::Them }, format!("And this was said, the time before number {i}."));
+        }
+        let ti = st.soc.p(who).town as usize;
+        st.soc.towns[ti].finds.push(crate::life::society::Find { what: "a door in a hill".into(), by: ids[1], t: now, at: [9000, 70, 9000], ..Default::default() });
+        let mut t = Parley { with: who, ..Default::default() };
+        t.said.push((true, "Do you know the goose?".into()));
+        let mut had = 0;
+        for context in [2048u32, 4096, 8192, 16384, 65536] {
+            st.brain.set(true, true, Dial { url: "http://127.0.0.1:9/v1".into(), context, ..Default::default() });
+            let kit = st.tools_for(who, true, true);
+            let v = st.talk_turns(&t, None, &kit);
+            let size = v.iter().map(|t| t.content.len() + 40).sum::<usize>() + kit.iter().map(|t| t.size()).sum::<usize>();
+            let sys = &v[0].content;
+            eprintln!("{context}: {} letters of prompt, {} tools, {size} in all of {}", sys.len(), kit.len(), (context - 400) * 7 / 2);
+            assert!(size <= (context as usize - 400) * 7 / 2, "{size} is too much for {context}");
+            assert!(sys.starts_with("The year is") || sys.starts_with("You are"), "{sys}");
+            assert!(sys.contains(&st.soc.p(who).name()) && sys.contains("Stay in character") && sys.contains("You are speaking with") && sys.contains("Answer with only the words"), "{context}: {sys}");
+            assert!(v.last().is_some_and(|l| l.content.contains("the goose")));
+            assert!(sys.len() >= had && kit.len() >= 8, "{} tools", kit.len());
+            had = sys.len();
+            // nothing is cut off in the middle
+            assert_eq!(fit(&v, &Dial { context, ..Default::default() }, &kit), v);
+            if context == 16384 {
+                eprintln!("{sys}");
+                for x in ["You have on", "People in your life", "Your family", "Prices:", "a door in a hill", "What is told of", "What has passed between", "What you remember"] {
+                    assert!(sys.contains(x), "nothing about: {x}");
+                }
+            }
+        }
+        // and everybody knows which street their own door is on
+        let v: Vec<String> = st.soc.land.towns[ti].lots.iter().filter(|l| l.plot == 0).map(|l| st.soc.address([l.entry[0] as f32, l.entry[1] as f32, l.entry[2] as f32], 14.0)).collect();
+        let (all, both) = (v.iter().filter(|a| !a.is_empty()).count(), v.iter().filter(|a| a.contains(", in ")).count());
+        eprintln!("of {} doors {all} are somewhere with a name, and {both} on a street that has one: {:?}", v.len(), v.iter().filter(|a| a.contains(", in ")).step_by(both / 3 + 1).collect::<Vec<_>>());
+        assert!(all * 10 > v.len() * 9 && both > 10);
+        // and in the street they know where they are, and are told it once
+        let door = st.soc.land.towns[ti].lots.iter().filter(|l| l.plot == 0).map(|l| [l.entry[0] as f32, l.entry[1] as f32, l.entry[2] as f32]).find(|a| st.soc.address(*a, 14.0).contains(", in ")).expect("a street with a name");
+        st.get_mut(who).expect("somebody").pos = door.into();
+        let (at, sees) = (st.soc.address(door, 14.0), prompt::scene(&st, who));
+        assert!(sees.contains(&format!(", {at}.")) && sees.matches(" one says: ").count() == 1, "{at}: {sees}");
+        // something that was never measured is cut where it hurts least
+        let long = Turn::new(Who::System, format!("You are Ada. {} Stay in character always.", "And so on. ".repeat(3000)));
+        let v = fit(&[long], &Dial { context: 2048, ..Default::default() }, &[]);
+        assert!(v[0].content.len() < 6000 && v[0].content.starts_with("You are Ada") && v[0].content.ends_with("Stay in character always."));
     }
 
     #[test]

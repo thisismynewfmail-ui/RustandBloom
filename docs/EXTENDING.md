@@ -22,14 +22,14 @@
 
 ## Which files does a new system touch?
 
-Say, letters that people write to one another:
+Say, letters that people write to one another ([this is how it was done](systems/written-things.md)):
 
 | | |
 |---|---|
 | `life/post.rs` | the system: its structs, `impl Society` for out of sight, `impl Stage` for in sight, its tests |
 | `life/mod.rs` | `pub mod post;` |
 | `life/person.rs` | what each person carries of it, `#[serde(default)]`; and in `folk::newborn` |
-| `life/mind.rs` | if they may *want* to: a `Goal`, and its weight in `weigh` |
+| `life/mind.rs` | if they may *want* to: a `Goal`, and its weight in `weigh` (letters need none: people write in passing) |
 | `life/society.rs` | where it happens for people out of sight: `finish_after`, the nightly round |
 | `life/stage.rs`, `life/live.rs` | a `Step`, scripted in `script`, played each tick |
 | `life/talk.rs` | a `Topic`, and lines |
@@ -39,7 +39,7 @@ Say, letters that people write to one another:
 | `life/tidings.rs` | if somebody can be seen doing it, a word for it in `doing`; what the player is told goes through `toast` |
 | `bloom_godot/src/` | a `#[func]` to ask, in a file of its own |
 | `godot/scripts/` | something to look at |
-| `docs/systems/post.md` | a page |
+| `docs/systems/written-things.md` | a page |
 
 Small additions touch one table. Those are below.
 
@@ -74,8 +74,9 @@ who wears it, tags, formality, warmth, protection, price. The cut fits every bod
 tags. A length for `skirt` in its cut is all it takes to make it hang: [cloth](systems/cloth.md). Never remove or
 loosen the inner slots.
 
-**A creature.** A line at the end of `kinds!` in `life/beast.rs`, its body in `world/fauna.rs` (`build`), and
-where it lives in `Stage::stock`. A machine also needs a model: see [beasts](systems/beasts.md).
+**A creature.** A line at the end of `kinds!` in `life/beast.rs`, what it is like in `life/beast/nature.rs`, its body in
+`world/fauna/book.rs`, where it lives in `life/beast/web.rs`, and its voice in `sound/voices.rs`; a machine needs a model instead:
+see [beasts](systems/beasts.md).
 
 ### Places
 

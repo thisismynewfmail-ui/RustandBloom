@@ -15,6 +15,10 @@ A `Stack` is some of one thing: how many, its grade (1 fine to 5 ruined), `data`
 flower, whose neck a collar is round), a garment, words written on it, and whose it was before it was stolen. A stack that
 is `locked` cannot leave the bag.
 
+A block remembers how it has been cut (`cut`, by the numbers of `FORMS` in `life/hands.rs`): a sheet that lined a wall comes off as a
+sheet, is a sheet in the bag, in the hand and on the ground (`Stack::look`), and goes back on the wall it is pressed against. Two of
+them in a corner are one block and two sheets. Whole blocks are cut when they are laid, to the shape the player has chosen.
+
 ## Pointing and doing
 
 `Stage::aim` says what a line of sight meets (`Aim`). `verbs` lists what could be done with it, best first; `enact` does it
@@ -22,8 +26,18 @@ and leaves a `Then` for the interface (open a box, sit, sleep, read). `place` in
 use what is in the hand on what is under the crosshair. What furniture and goods are for, with a verb or in the hand, is
 `life/handle.rs`: [props](props.md).
 
-Whatever can be used is shown with corners of light round it, and its first two verbs on the strip under the compass, with
-their keys (`_aimed` in `godot/scripts/ui/hud.gd`). What belongs to somebody says so there, and `Take` is called `Steal`.
+**What is marked, and how.** Masonry has its edges drawn, just as it is cut and joined (`block::edges`, `aim_frame`). Whatever hangs on
+it, stands on it or can be used is a thing (`block::apart`) and has corners of light round the room it really takes up (`Stage::extent`), like
+furniture; nothing has both. No edges are drawn for a cell that furniture stands in or before (`Stage::crowded`): they would run right through it.
+
+What can be done with it is on the strip under the compass, the first two verbs with their keys (`_aimed` in
+`godot/scripts/ui/hud.gd`). What belongs to somebody says so there, and `Take` is called `Steal`.
+
+**Breaking.** Everything gives to whoever keeps at it, with bare hands if need be: `dig` in the bridge, `Stage::holds_out` and `Stage::undo`
+in `life/wreck.rs`. What a thing is made of, and how much of that there is, is read off its own faces; so a new thing can be broken,
+sounds right and leaves something behind without anybody writing that down. A new texture has to be put to its material in
+`wreck::stuff`: a test says so. What was in it falls out, what stood on it comes down. A single blow is `Stage::knock`. A weapon does its
+work blow by blow, each for as much as it takes to strike (`worked` in `bloom_godot/src/trigger.rs`).
 
 ## Lying about
 
@@ -51,7 +65,12 @@ is, by a number that everything else about it is asked by (`tell` in `bloom_godo
 
 ## Making and mending
 
-A bench offers what is in `RECIPES`. Weapons that come off one are pieces of their own (`smithed`), better with skill and with
+`RECIPES` in `life/item.rs`: a bench (or nought for one's own lap), what it takes, what it makes. Boards are boards: whatever
+asks for oak takes any of them (`will_do`, `Bag::enough`, `Bag::spend`), or nobody could make a workbench where only redwoods
+grow. In one's lap nothing but what lies there says what is meant: no two recipes there may ask for just the same, and of
+two that both fit the larger is meant. A test holds that, and that every log can be split into something to build with.
+
+Weapons that come off a bench are pieces of their own (`smithed`), better with skill and with
 the bench. What has been used and is worn can be oiled in one's lap or put right at a bench (`mends`), and brass that has
 been fired once can be filled again.
 
@@ -71,7 +90,8 @@ been fired once can be filled again.
 
 ## Tests
 
-`cargo test -p bloom_core -- life::item life::hands`: a bag can be put in order; a weapon lies where it fell and is not
-litter, is made and mended, and goes into somebody's hands. The collar is tested in `life::leash`, a bench in a room of
-one's own in `life::rooms`, an errand from the board in `life::board`. The rest is only tried by the clumsy player of
+`cargo test -p bloom_core -- life::item life::hands life::wreck world::block`: a bag can be put in order; a weapon lies where it
+fell and is not litter, is made and mended, and goes into somebody's hands; everything there is can be broken, and leaves something
+behind. The collar is tested in `life::leash`, a bench in a room of one's own in `life::rooms`, an errand from the board in
+`life::board`. In the game, `drill=things,wreck,pack,frames`. The rest is only tried by the clumsy player of
 [the tests](../TESTING.md), who presses everything.

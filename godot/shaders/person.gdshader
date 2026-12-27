@@ -1,34 +1,37 @@
-// People. Flat pixel planes with block-style face shading: tops bright, sides a
-// step darker, undersides darkest, so the silhouette reads as built from blocks.
+// People. Flat pixel planes in the same light as the blocks round them (`light.gdshaderinc`), lamps on the
+// side the lamps are, and on them whatever comes down out of the sky.
 shader_type spatial;
 render_mode cull_disabled, specular_disabled, ambient_light_disabled;
+#include "res://shaders/light.gdshaderinc"
 
 uniform sampler2D atlas : source_color, filter_nearest_mipmap, repeat_disable;
-// How much cast shadow is let off. Faces stay readable under a fringe or a hat.
+// How much of the shadow a hat or a fringe throws on its own wearer is let off, so that faces can be read.
+// Out of the sun altogether (`lamp_from.w`) nothing is let off.
 uniform float shadow_relief : hint_range(0.0, 1.0) = 0.0;
 // Light where this person stands: rgb from lamps, a from the sky.
 instance uniform vec4 cell_light = vec4(0.0, 0.0, 0.0, 1.0);
+instance uniform vec4 lamp_from = vec4(0.0, 0.0, 0.0, 1.0); // toward the lamps; is the sun on them
+instance uniform vec4 weathered = vec4(0.0);                // wet, snow, dust
 // What has been done to all of them at once (`blaze::wash`): a colour, and how much of it is laid over theirs. What is
 // above one in the colour is light, and an amount above one is that much of them in patches: soot, frost, sour stuff.
 instance uniform vec4 wash = vec4(0.0);
 // One's own arms: x narrows the lens on them, y brings them in front of the world.
 instance uniform vec2 inset = vec2(1.0, 0.0);
-global uniform vec3 sky_ambient;
 #include "res://shaders/lid.gdshaderinc"
 
 varying vec3 world_n;
+varying vec3 wpos;
+varying float cloud;
+varying float high; // above their feet
 varying flat float upstairs;
-
-float hash12(vec2 p) {
-	vec3 q = fract(vec3(p.xyx) * 0.1031);
-	q += dot(q, q.yzx + 33.33);
-	return fract((q.x + q.y) * q.z);
-}
 
 void vertex() {
 	// nobody is cut in half: whoever stands above the cut is not shown at all
 	upstairs = float(cut_off(MODEL_MATRIX[3].xyz + vec3(0.0, 0.3, 0.0), false));
 	world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	cloud = under_clouds(wpos, air.x);
+	high = wpos.y - MODEL_MATRIX[3].y;
 	POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	POSITION.xy *= inset.x;
 	POSITION.z = mix(POSITION.z, POSITION.w, inset.y);
@@ -46,21 +49,23 @@ void fragment() {
 	}
 	c = mix(c, min(wash.rgb, vec3(1.0)), laid);
 	vec3 n = normalize(world_n) * (FRONT_FACING ? 1.0 : -1.0);
-	vec3 a = n * n;
-	float face = a.x * 0.80 + a.z * 0.92 + a.y * (n.y > 0.0 ? 1.08 : 0.62);
-	vec3 amb = sky_ambient * cell_light.a + cell_light.rgb * 1.25;
+	// (snow stays on hat and shoulders; whatever walks shakes it off)
+	lie_on(c, n, floor(UV * vec2(textureSize(atlas, 0))), weathered.xyz * vec3(1.0, mix(0.10, 1.25, smoothstep(0.75, 1.15, high)), 1.0));
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	// what shines by itself is marked in alpha. From the picture at its full size: in a smaller
 	// one any texel beside an empty one may come out at the same value, and edges light up
 	float mark = textureLod(atlas, UV, 0.0).a;
 	float glow = step(0.9, mark) * step(mark, 0.985);
-	EMISSION = c * amb * face + c * glow * 2.6 + max(wash.rgb - 1.0, vec3(0.0)) * laid * (0.55 + 0.45 * face);
+	vec3 a = n * n;
+	float face = a.x * 0.74 + a.z * 0.88 + a.y * (n.y > 0.0 ? 1.04 : 0.50);
+	EMISSION = c * light_round(cell_light, n, lamp_from.xyz, cloud) + c * glow * 2.6 + max(wash.rgb - 1.0, vec3(0.0)) * laid * (0.55 + 0.45 * face);
 }
 
 void light() {
-	float shade = mix(ATTENUATION, 1.0, LIGHT_IS_DIRECTIONAL ? shadow_relief : 0.0);
+	float own = LIGHT_IS_DIRECTIONAL ? shadow_relief * lamp_from.w : 0.0;
+	float shade = mix(ATTENUATION, 1.0, own) * (LIGHT_IS_DIRECTIONAL ? cloud : 1.0);
 	// a slight wrap keeps planes from dropping to black at grazing angles
-	float d = clamp((dot(NORMAL, LIGHT) + 0.15) / 1.15, 0.0, 1.0);
+	float d = clamp((dot(NORMAL, LIGHT) + 0.10) / 1.10, 0.0, 1.0);
 	DIFFUSE_LIGHT += LIGHT_COLOR / PI * d * shade;
 }

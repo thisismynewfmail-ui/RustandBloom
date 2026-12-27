@@ -141,7 +141,7 @@ impl BloomWorld {
                         let who: PackedStringArray = t.who.iter().map(|i: &Id| GString::from(&s.p(*i).given)).collect::<Vec<_>>().into();
                         vdict! {
                             "id" => t.id as i64, "lead" => s.p(t.lead).given.as_str(), "lead_id" => t.lead as i64, "who" => &who, "at" => Vector3::new(p[0], p[1], p[2]), "home" => t.home as i64, "from" => s.land.history.places[t.home as usize].name.as_str(),
-                            "culture" => s.land.history.places[t.home as usize].culture as i64, "aim" => t.aim.text(s).as_str(), "leg" => match t.leg { Leg::Pack => "packing", Leg::Walk => if t.back { "going home" } else { "walking" }, Leg::Look => "looking at something", Leg::Rest => "resting their feet", Leg::Camp => "camped" },
+                            "culture" => s.land.history.places[t.home as usize].culture as i64, "aim" => t.aim.text(s).as_str(), "leg" => match t.leg { Leg::Pack => "packing", Leg::Walk => if t.back { "going home" } else { "walking" }, Leg::Look => "looking at something", Leg::Rest => "resting their feet", Leg::Camp => "camped", Leg::Fall => "in among the houses, with blackened faces" },
                             "goal" => Vector2::new(t.goal.0 as f32 * 32.0 + 16.0, t.goal.1 as f32 * 32.0 + 16.0), "path" => &path, "food" => t.food, "nights" => t.nights as i64, "found" => t.finds.len() as i64, "back" => t.back,
                         }
                         .to_variant()

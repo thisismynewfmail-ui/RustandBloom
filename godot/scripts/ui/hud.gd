@@ -62,6 +62,8 @@ var _veil: Pane
 var _heads := Node2D.new()
 var _middle: Pane
 var _sign: Pane
+var _part: Pane  # the quarter one has come to,
+var _lane: Pane  # and the street
 var _strip: Pane
 var _roof: Pane
 var _dial: Control
@@ -110,6 +112,11 @@ var _slot := 0
 var _drawn := false  # is there a weapon in the hand, and up?
 var _town := ""
 var _town_t := 0.0
+var _ward := ""
+var _ward_t := 0.0
+var _street := ""
+var _street_t := 0.0
+var _turning := 0.0  # how long one has been on a street that is not the one last named
 var _hurt := 0.0
 var _clock := 0.0
 var _quiet := 0.0  # 1 while a window has the page
@@ -184,6 +191,8 @@ func _init() -> void:
 	_middle = _pane(_paint_middle)
 	arms.works = _pane(arms.paint_works)
 	_sign = _pane(_paint_sign)
+	_part = _pane(_paint_part)
+	_lane = _pane(_paint_lane)
 	_strip = _pane(_paint_strip)
 	_roof = _pane(_paint_roof)
 	_dial = glass(_roof)
@@ -295,6 +304,8 @@ func _process(dt: float) -> void:
 	_alone = move_toward(_alone, 1.0 if _above() else 0.0, dt * 6.0)
 	_hurt = move_toward(_hurt, 0.0, dt * 0.8)
 	_town_t = maxf(_town_t - dt, 0.0)
+	_ward_t = maxf(_ward_t - dt, 0.0)
+	_street_t = maxf(_street_t - dt, 0.0)
 	if me.is_empty():
 		return
 	_follow(dt)
@@ -342,6 +353,15 @@ func _follow(dt: float) -> void:
 	if me["town"] != _town:
 		_town = me["town"]
 		_town_t = 5.0
+	if me["ward"] != _ward:
+		_ward = me["ward"]
+		_ward_t = 5.0 if _ward != "" else 0.0
+	# a street is one's street once one has taken a few steps along it, not at every crossing
+	_turning = _turning + dt if me["street"] != _street and me["street"] != "" else 0.0
+	if _turning > 1.4:
+		_street = me["street"]
+		_street_t = 4.0
+		_turning = 0.0
 	var on: bool = me["creative"]
 	if not on:
 		_banner = -1.0
@@ -392,7 +412,7 @@ func _notice(dt: float) -> void:
 
 ## Is this shown with corners of light round it? Then nothing else goes round it.
 static func framed(a: Dictionary) -> bool:
-	return a.has("box") and a.get("name", "") != "" and (a["kind"] != "block" or a["verbs"].size() > 0)
+	return a.has("box") and a.get("name", "") != "" and (a["kind"] != "block" or a.get("piece", false) or a["verbs"].size() > 0)
 
 
 ## Follow what is under the crosshair with a frame round it.
@@ -1402,6 +1422,28 @@ func _welcome(clear: float) -> void:
 	_sign.fade(a * clear)
 	if _sign.visible:
 		_sign.keep([_town, _banner >= 0.0, 1.0 if _banner >= 0.0 else clampf((5.0 - _town_t) * 2.2, 0.0, 1.0)])
+	# the quarter under it, and what one says of it; and the street
+	var named := _town_t > 0.0 and _banner < 0.0
+	var room := clear if _banner < 0.0 or _banner > 5.0 else 0.0
+	var y := 160.0 if named else 126.0
+	_part.fade(clampf((5.0 - _ward_t) * 1.5 - (0.5 if named else 0.0), 0.0, 1.0) * clampf(_ward_t, 0.0, 1.0) * room)
+	if _part.visible:
+		_part.hang(Vector2(0, y))
+		_part.keep([_ward, me["ward_is"]])
+		y += 42.0
+	_lane.fade(clampf((4.0 - _street_t) * 2.0, 0.0, 1.0) * clampf(_street_t, 0.0, 1.0) * room)
+	if _lane.visible:
+		_lane.hang(Vector2(0, y))
+		_lane.keep([_street])
+
+
+func _paint_part(c: Pane) -> void:
+	UI.over(c, Vector2(size.x * 0.5, 0.0), _ward, 21, UI.ICE, "label", 1)
+	UI.over(c, Vector2(size.x * 0.5, 20.0), me["ward_is"], 13, Color(UI.TEXT, 0.85), "text", 1)
+
+
+func _paint_lane(c: Pane) -> void:
+	UI.over(c, Vector2(size.x * 0.5, 0.0), _street, 15, Color(UI.AMBER, 0.95), "label", 1)
 
 
 func _paint_sign(c: Pane) -> void:

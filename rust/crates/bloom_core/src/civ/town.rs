@@ -76,6 +76,10 @@ impl Lot {
     pub fn arch(&self) -> &'static Arch {
         &ARCHES[self.order.arch as usize]
     }
+    /// Is there enough of it left to live in? (`wear`)
+    pub fn roofed(&self) -> bool {
+        self.order.wear < 40
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -206,6 +210,8 @@ pub fn plan_town(map: &Map, s: &Settlement, ways: &[(f32, f32)]) -> Town {
             p.square();
             p.build(ways);
             p.rejoin();
+            // (what was laid round the great works since has no name yet)
+            p.baptise(&mut Rng::new(crate::rng::hash(seed, &[0xBA97])));
             p.dress();
         }
     }
@@ -739,11 +745,13 @@ impl Planner<'_> {
             };
         }
         let fronts = self.fronts();
-        // what makes the place theirs chooses its ground first, the largest before the rest
+        // two quarters are what they are because of what stands in them: those houses come before anybody else's
+        let lit = self.evening(&fronts);
+        self.from_home(&fronts);
+        // then what makes the place theirs chooses its ground, the largest before the rest
         let mut own = own;
         own.sort_by_key(|(a, _)| { let q = &ARCHES[*a as usize]; std::cmp::Reverse(q.w.1 * q.d.1) });
         self.deal(&own, &fronts);
-        self.from_home(&fronts);
         // ---- the programme
         let mut jobs: Vec<(u16, u8)> = vec![];
         for (a, from, per, zone) in NEEDS {
@@ -755,6 +763,7 @@ impl Planner<'_> {
             }
             let n = 1 + (people - from) / per;
             let n = match *a { FIELD => n.min(14), PASTURE | ORCHARD => n.min(5), _ => n.min(9) };
+            let n = n.saturating_sub(lit.iter().filter(|l| *l == a).count() as u32);
             for _ in 0..n {
                 jobs.push((*a, *zone));
             }
@@ -764,7 +773,7 @@ impl Planner<'_> {
             for a in 0..PLAIN as u16 {
                 let k = &ARCHES[a as usize];
                 let shore = matches!(a, WHARF | BOATYARD | FISHERY | LIGHTHOUSE);
-                if builds(c, a) && !matches!(k.cat, Cat::Mega | Cat::Husk | Cat::Home) && !matches!(a, RUIN | CAMP | QUARRY | GATEHOUSE | WELLHOUSE | WATERMILL) && !(shore && !self.s.coast) && !jobs.iter().any(|j| j.0 == a) {
+                if builds(c, a) && !matches!(k.cat, Cat::Mega | Cat::Husk | Cat::Home) && !matches!(a, RUIN | CAMP | QUARRY | GATEHOUSE | WELLHOUSE | WATERMILL) && !(shore && !self.s.coast) && !lit.contains(&a) && !jobs.iter().any(|j| j.0 == a) {
                     jobs.push((a, 3));
                 }
             }

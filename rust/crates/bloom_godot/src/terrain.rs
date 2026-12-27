@@ -9,6 +9,7 @@ use bloom_core::world::gen::Generator;
 use bloom_core::world::map::{CELL, MAP};
 use bloom_core::world::mesh::{self, Mesh, SectionMesh};
 use bloom_core::world::far::{self, FarMesh, LEVELS};
+use bloom_core::world::tread::{self, Tread};
 use bloom_core::world::weather::Drifts;
 use bloom_core::world::{light, props, tex};
 use crossbeam_channel::{unbounded, Receiver, Sender};
@@ -76,7 +77,7 @@ pub struct BloomTerrain {
     blend: Option<Gd<ShaderMaterial>>,
     #[export]
     loose: Option<Gd<ShaderMaterial>>,
-    items: std::cell::RefCell<FxHashMap<u16, Gd<ArrayMesh>>>,
+    items: std::cell::RefCell<FxHashMap<u32, Gd<ArrayMesh>>>,
     #[export]
     #[init(val = 10)]
     view: i32,
@@ -103,6 +104,10 @@ pub struct BloomTerrain {
     drifts: Drifts,
     /// Whoever is walking near the viewer: position and reach.
     pub feet: Vec<Vector4>,
+    /// where they have been
+    pub tread: Tread,
+    tread_tex: Option<Gd<ImageTexture>>,
+    tread_t: f32,
     #[export]
     #[init(val = 1.0)]
     horizon_scale: f32,
@@ -238,7 +243,8 @@ impl BloomTerrain {
     }
     /// Let the lying snow follow the weather: a few columns at a time, nearest first, so that it comes
     /// on in patches while it is falling, and goes the same way.
-    pub fn whiten(&mut self, d: Drifts) {
+    /// Or all of it `now`, when the weather was put there by hand.
+    pub fn whiten(&mut self, d: Drifts, now: bool) {
         let mut late: Vec<(i32, Key, u8)> = vec![];
         for (k, s) in &self.slots {
             if !s.lit || s.pending != 0 {
@@ -249,13 +255,13 @@ impl BloomTerrain {
             let want = d.at((k.0 * 32 + 16) as f32, c.max_top() as f32, (k.1 * 32 + 16) as f32);
             // (each has a will of its own about when, or a whole hillside would jump at once)
             let j = (k.0 * 7 + k.1 * 13) & 1;
-            if (want as i32 - c.white as i32).abs() > j || (want == 0) != (c.white == 0) {
+            if (want as i32 - c.white as i32).abs() > j || (want == 0) != (c.white == 0) || now && want != c.white {
                 late.push((self.pri(*k), *k, want));
             }
         }
         self.drifts = d;
         late.sort_unstable();
-        let some = if late.len() > 60 { 14 } else { 5 };
+        let some = if now { late.len() } else if late.len() > 60 { 14 } else { 5 };
         for (_, k, want) in late.into_iter().take(some) {
             let Some(c) = self.store.col(k.0, k.1) else { continue };
             let (lo, hi) = {
@@ -417,12 +423,13 @@ impl BloomTerrain {
         am
     }
 
-    /// The mesh of any item, made once.
-    pub fn item(&self, id: u16) -> Gd<ArrayMesh> {
+    /// The mesh of any item as it looks (`Stack::look`), made once.
+    pub fn item(&self, id: u32) -> Gd<ArrayMesh> {
         if let Some(m) = self.items.borrow().get(&id) {
             return m.clone();
         }
-        let m = self.quads(&bloom_core::world::things::model(id, 1, 2));
+        let (what, cut) = (id as u16, (id >> 16) as u8);
+        let m = self.quads(&if cut != 0 { bloom_core::world::things::cut_model(what, cut) } else { bloom_core::world::things::model(what, 1, 2) });
         self.items.borrow_mut().insert(id, m.clone());
         m
     }
@@ -430,6 +437,29 @@ impl BloomTerrain {
     /// Pieces of world still being made or lit.
     pub fn waiting(&self) -> usize {
         self.queued.len() + self.backlog.len()
+    }
+
+    /// Show the prints, a few times a second at most. `fast` is how quickly snow or wind fills them.
+    pub fn show_tread(&mut self, dt: f32, eye: Vector3, fast: f32) {
+        self.tread.follow(crate::conv::g3(eye));
+        self.tread.fill(dt, fast);
+        self.tread_t -= dt;
+        if self.tread_tex.is_some() && (!self.tread.dirty || self.tread_t > 0.0) {
+            return;
+        }
+        (self.tread_t, self.tread.dirty) = (0.12, false);
+        let Some(i) = Image::create_from_data(tread::S, tread::S, false, Format::R8, &PackedByteArray::from(self.tread.v.clone())) else { return };
+        match &mut self.tread_tex {
+            Some(t) => t.update(&i),
+            None => {
+                self.tread_tex = ImageTexture::create_from_image(&i);
+                if let Some(t) = &self.tread_tex {
+                    for m in [&mut self.solid, &mut self.cut, &mut self.blend].into_iter().flatten() {
+                        m.set_shader_parameter("tread", &t.to_variant());
+                    }
+                }
+            }
+        }
     }
 
     /// Tell the grass where feet are.
@@ -440,9 +470,11 @@ impl BloomTerrain {
         }
     }
 
-    /// Height of whatever is overhead in a 64 m square around `at`, for rain.
-    pub fn roofs(&self, x0: i32, z0: i32) -> Vec<f32> {
+    /// Height of whatever is overhead in a 64 m square, for rain; and what lamps shine on what comes down
+    /// there, about as high as `eye`.
+    pub fn roofs(&self, x0: i32, z0: i32, eye: f32) -> (Vec<f32>, Vec<u8>) {
         let mut v = vec![0.0; 64 * 64];
+        let mut lamps = vec![0u8; 64 * 64 * 4];
         for cz in z0 >> 5..=(z0 + 63) >> 5 {
             for cx in x0 >> 5..=(x0 + 63) >> 5 {
                 let Some(c) = self.store.col(cx, cz) else { continue };
@@ -465,12 +497,15 @@ impl BloomTerrain {
                             }
                             y += 1;
                         }
-                        v[((wz - z0) * 64 + wx - x0) as usize] = h as f32;
+                        let i = ((wz - z0) * 64 + wx - x0) as usize;
+                        v[i] = h as f32;
+                        let l = c.light_at(x, h.max(eye as i32), z);
+                        lamps[i * 4..i * 4 + 4].copy_from_slice(&[8, 4, 0, 12].map(|s| (l >> s & 15) as u8 * 17));
                     }
                 }
             }
         }
-        v
+        (v, lamps)
     }
 
     fn place(&mut self, k: Key, s: i32, v: u32, m: Option<Box<SectionMesh>>) {
@@ -706,7 +741,7 @@ impl BloomTerrain {
     }
 
     #[func]
-    fn ground_height(&self, x: f32, z: f32) -> f32 {
+    pub(crate) fn ground_height(&self, x: f32, z: f32) -> f32 {
         self.gen.as_ref().map_or(64.0, |g| {
             let (h, w) = g.height(x.floor() as i32, z.floor() as i32);
             h.max(w) as f32 + 1.0

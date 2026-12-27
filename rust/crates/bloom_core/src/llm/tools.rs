@@ -3,7 +3,7 @@
 
 use super::iron;
 use super::prompt;
-use super::wire::{Call, Tool};
+use super::wire::{self, Call, Tool};
 use crate::civ::arch::ARCHES;
 use crate::life::beast;
 use crate::life::board::{How, Task};
@@ -12,7 +12,9 @@ use crate::life::item::{self, *};
 use crate::life::law;
 use crate::life::live::*;
 use crate::life::mind::Goal;
+use crate::life::pen::{Page, Paper, Why};
 use crate::life::person::{Id, *};
+use crate::life::post::Spot;
 use crate::life::society::Society;
 use crate::life::stage::{Event, Stage};
 use crate::life::talk::{Parley, Upshot};
@@ -42,6 +44,7 @@ tools! {
     REMEMBER "remember" "Keep something in mind for good: a promise, a name, a suspicion, a plan." [("text", "text", "what to remember, in your own words"), ("weight", "number", "how much it matters, 1 to 10")];
     RECALL "recall" "Search your own memory." [("about", "text", "who or what to think back on")];
     FEEL "feel" "Let a feeling take hold. It shows on your face." [("emotion", "joy|sadness|anger|fear|disgust|surprise|love|shame|pride|boredom|grief", "which"), ("strength", "number", "0 to 1")];
+    DRESS "weigh_dress" "Make up your mind about what you have on, here and now, and act on it. Leave out whatever is nought." [("shame", "number", "0 to 10"), ("cold", "number", "0 to 10"), ("pride", "number", "0 to 10"), ("cover", "number", "0 to 10, cover yourself with your arms"), ("hide", "number", "0 to 10, get out of sight"), ("hurry", "number", "0 to 10, walk faster, close to the wall"), ("ask", "number", "0 to 10, ask somebody for a coat"), ("home", "number", "0 to 10, go home and change"), ("brazen", "number", "0 to 10, let them look")];
     REGARD "regard" "Change what you think of somebody." [("person", "text", "who"), ("like", "number", "change in liking, -1 to 1"), ("trust", "number", "change in trust, -1 to 1"), ("why", "text", "optional, the reason")];
     LOOK "look" "Look round properly: who is here, what is within reach, what is for sale." [];
     ABOUT "about" "Everything you know of one person." [("person", "text", "who")];
@@ -61,7 +64,7 @@ tools! {
     FLEE "flee" "Run." [("from", "text", "whom or what")];
     YIELD "stand_down" "Let it go: put up your weapon, and make others put up theirs." [];
     WATCH "call_watch" "Shout for the guards." [("person", "text", "whom they should take"), ("why", "text", "what was done")];
-    WRITE "write" "Write a letter, a note or a book, and keep it on you." [("kind", "letter|note|book", "which"), ("title", "text", "what it is called, or whom it is to"), ("text", "text", "every word of it")];
+    WRITE "write" "Write a letter, a note or a book. A letter goes by post to whomever it is for; what is for everybody is pinned to the notice board; anything else you keep on you." [("kind", "letter|note|book", "which"), ("title", "text", "what it is called"), ("to", "text", "optional, whom it is for, or 'everybody'"), ("text", "text", "every word of it")];
     MAKE "make" "Make something at your own bench from what is in stock." [("item", "text", "what")];
     TREAT "treat" "See to somebody's wounds, if you know how." [("person", "text", "whose")];
     RAISE "raise" "Have a new building started on an empty plot in your town." [("what", "text", "what sort of building")];
@@ -106,12 +109,28 @@ pub struct Message {
     pub read: bool,
 }
 
+/// What one can do without, when there is little room for being told about it: last first.
+const SPARE: [&str; 21] = ["remember", "feel", "regard", "end_talk", "say", "go", "give", "open_shop", "offer", "pay", "follow", "stay_behind", "attack", "stand_down", "flee", "take_work", "call_watch", "recall", "hire", "look", "write"];
+
+/// As many of the tools as can be told of in so many letters.
+pub fn handy(mut v: Vec<&'static Tool>, most: usize) -> Vec<&'static Tool> {
+    let rank = |t: &Tool| SPARE.iter().position(|n| *n == t.name).unwrap_or(SPARE.len());
+    while v.len() > 8 && v.iter().map(|t| t.size()).sum::<usize>() > most {
+        let i = (0..v.len()).max_by_key(|i| (rank(v[*i]), *i)).unwrap_or(0);
+        v.remove(i);
+    }
+    v
+}
+
 /// The tools it makes sense to hand somebody now.
 pub fn kit(st: &Stage, who: Id, you: bool, whole: bool) -> Vec<&'static Tool> {
     let s = &st.soc;
     let q = s.p(who);
     let grown = q.adult(&s.clock);
     let mut v = vec![&REMEMBER, &RECALL, &FEEL, &REGARD];
+    if grown && st.get(who).is_some_and(|a| a.dress.worn.undress > 0.3 || a.dress.worn.mess() > 0.4 || a.dress.worn.posing || a.dress.sits.cold > 0.5) {
+        v.push(&DRESS);
+    }
     if you {
         v.push(&END);
         if q.post.is_some_and(|p| s.lots.get(&(p.town, p.lot)).is_some_and(|f| folk::sells(f.trade))) || q.role == Role::Trader {
@@ -278,21 +297,27 @@ impl Stage {
 
     /// Give up a number of something to somebody else. Returns what went.
     fn pass(&mut self, from: Id, to: Id, item: u16, n: u16, sold: bool) -> Option<Stack> {
-        let b = &mut self.soc.p_mut(from).bag;
-        let k = b.find(|s| s.id == item)?;
-        let s = b.slots[k].as_mut()?;
-        let mut t = s.clone();
-        t.n = n.min(s.n);
-        s.n -= t.n;
-        if s.n == 0 {
-            b.slots[k] = None;
+        let (mut left, mut all): (u16, Option<Stack>) = (n, None);
+        while left > 0 {
+            // (it may be in more pockets than one)
+            let b = &mut self.soc.p_mut(from).bag;
+            let Some(k) = b.find(|s| s.id == item) else { break };
+            let Some(s) = b.slots[k].as_mut() else { break };
+            let mut t = s.clone();
+            t.n = left.min(s.n);
+            s.n -= t.n;
+            if s.n == 0 {
+                b.slots[k] = None;
+            }
+            left -= t.n.max(1);
+            if sold {
+                t.trade();
+            }
+            t.owner = 0;
+            match &mut all { Some(a) => a.n += t.n, None => all = Some(t.clone()) }
+            if to == PLAYER { self.give(t) } else { let _ = self.soc.p_mut(to).bag.add(t); }
         }
-        if sold {
-            t.trade();
-        }
-        t.owner = 0;
-        if to == PLAYER { self.give(t.clone()) } else { let _ = self.soc.p_mut(to).bag.add(t.clone()); }
-        Some(t)
+        all
     }
 
     /// What the player does about an offer.
@@ -311,6 +336,9 @@ impl Stage {
             return Ok("You say you will do it.".into());
         }
         let (seller, buyer) = if o.sells { (o.from, PLAYER) } else { (PLAYER, o.from) };
+        if !self.may_have(buyer, o.item) {
+            return Err(Stage::TOO_YOUNG.into());
+        }
         if self.soc.p(buyer).coins < o.price {
             return Err("There is not the money for it.".into());
         }
@@ -365,6 +393,17 @@ impl Stage {
                 let about: Vec<Id> = person(self, who, t, false).into_iter().collect();
                 let v = prompt::recall(&self.soc, who, &about, t, 8);
                 if v.is_empty() { "Nothing comes to mind.".into() } else { v.join("\n") }
+            }
+            "weigh_dress" => {
+                if !grown(self, who) {
+                    return "You are dressed as you should be.".into();
+                }
+                let v: Vec<f32> = crate::life::attire::Sits::NAMES.iter().map(|k| (num(c, k).unwrap_or(0.0) / 10.0).clamp(0.0, 1.0)).collect();
+                let till = self.time + 180.0;
+                let Some(a) = self.get_mut(who) else { return "Nobody can see you.".into() };
+                a.dress.told = Some((crate::life::attire::Sits::of(&v), till));
+                (a.dress.t, a.dress.seek) = (0.0, 0.0);
+                "You will go by that.".into()
             }
             "feel" => {
                 let (e, v) = (text(c, "emotion").to_lowercase(), num(c, "strength").unwrap_or(0.5).clamp(0.0, 1.0));
@@ -430,7 +469,7 @@ impl Stage {
                 }
                 let hour = num(c, "hour").map_or(-1.0, |h| h.rem_euclid(24.0));
                 let why = if text(c, "why").is_empty() { "they made up their mind to".to_string() } else { text(c, "why").to_string() };
-                let step = Intent { goal: g, lot, who: with, hour, why, task: 0, at: None };
+                let step = Intent { goal: g, lot, who: with, hour, why, task: 0, at: None, from: 0.0 };
                 let q = self.soc.p_mut(who);
                 if q.plan.len() >= 8 {
                     q.plan.remove(0);
@@ -481,6 +520,9 @@ impl Stage {
                 if matches!(item::def(k).kind, What::Weapon(_) | What::Ammo) && !grown(self, i) {
                     return "Not to a child.".into();
                 }
+                if !self.may_have(i, k) {
+                    return Stage::TOO_YOUNG.into();
+                }
                 let Some(s) = self.pass(who, i, k, n, false) else { return format!("You have no {}.", item::def(k).name) };
                 let what = s.said();
                 let worth = s.value() * s.n as f32;
@@ -507,6 +549,9 @@ impl Stage {
                 let (seller, buyer) = if sells { (who, i) } else { (i, who) };
                 if matches!(item::def(k).kind, What::Weapon(_) | What::Ammo) && !(grown(self, who) && grown(self, i)) {
                     return "No. Not that, and not at that age.".into();
+                }
+                if !self.may_have(buyer, k) {
+                    return if sells { Stage::TOO_YOUNG.into() } else { "Nobody would sell you that at your age.".into() };
                 }
                 if self.soc.p(who).bag.count(k) < n as u32 && sells {
                     return format!("You do not have {}.", item::some(n, item::def(k).name));
@@ -663,8 +708,22 @@ impl Stage {
                     return "The page stays empty.".into();
                 }
                 let kind = match text(c, "kind") { "book" => p::BOOK, _ => p::LETTER };
-                let mut s = Stack::new(goods(kind), 1);
                 let by = self.soc.p(who).name();
+                // ---- it is for somebody, and goes to them
+                let to = text(c, "to").to_string();
+                let title = wire::one_line(text(c, "title"), 80);
+                let page = |paper| Page { paper, title: if title.is_empty() { format!("From {by}") } else { title.clone() }, text: format!("{}\n\n{by}", t.chars().take(2400).collect::<String>()), by: who, hand: by.clone(), when: now, told: true, ..Default::default() };
+                let everybody = matches!(to.trim().to_lowercase().as_str(), "everybody" | "everyone" | "all" | "the board" | "board" | "the town");
+                if kind == p::LETTER && everybody {
+                    let town = self.soc.p(who).town;
+                    self.soc.leave(Why::Chat, 0, page(Paper::Note), Spot::Board(town), 6.0);
+                    return "It is on the notice board, for everybody to read.".into();
+                }
+                if let Some(o) = person(self, who, &to, false).filter(|o| kind == p::LETTER && !to.trim().is_empty() && *o != who) {
+                    self.soc.leave(Why::Chat, o, page(Paper::Letter), Spot::Sent(now + 5.0 * crate::time::HOUR), 25.0);
+                    return format!("It is in the post. {} will have it by the morning.", if o == PLAYER { "The traveller".to_string() } else { self.soc.p(o).given.clone() });
+                }
+                let mut s = Stack::new(goods(kind), 1);
                 s.text = Some(format!("{}\n\n{t}\n\n{by}", text(c, "title")));
                 let _ = self.soc.p_mut(who).bag.add(s);
                 self.soc.p_mut(who).practise(Skill::Art, 0.5);
@@ -825,5 +884,27 @@ impl Stage {
             return format!("{} says no. You pin it to the board instead.", self.soc.p(to).given);
         }
         format!("It goes up on the board as #{id}, with {pay:.0} coins put by.")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::brain::tests::staged;
+    use super::*;
+
+    /// What is paid for is handed over: all of it, out of however many pockets.
+    #[test]
+    fn all_of_it() {
+        let (mut st, v) = staged(2);
+        let (a, b) = (v[0], v[1]);
+        let k = item::all().find(|k| (2..17).contains(&item::def(*k).stack) && st.may_have(b, *k)).expect("something that comes in small heaps");
+        let n = item::def(k).stack as u16 * 2 + 1;
+        for i in [a, b] {
+            st.soc.p_mut(i).bag = crate::life::item::Bag::sized(16);
+        }
+        st.soc.p_mut(a).bag.give(k, n + 3);
+        let s = st.pass(a, b, k, n, true).expect("they have it");
+        assert_eq!((s.n, st.soc.p(a).bag.count(k), st.soc.p(b).bag.count(k)), (n, 3, n as u32));
+        assert_eq!(st.pass(a, b, k, 40, false).map(|s| s.n), Some(3), "no more than there is");
     }
 }

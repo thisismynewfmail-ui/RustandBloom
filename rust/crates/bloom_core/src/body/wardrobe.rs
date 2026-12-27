@@ -120,6 +120,22 @@ const HIDES: &[u32] = &[0x5B4030, 0x3E2E26, 0x7A5638, 0x2A2220, 0x8B6A48];
 const METAL: &[u32] = &[0x8D949C, 0x70767F, 0xA7A48F, 0x5C5F66];
 const SANDS: &[u32] = &[0xD8C39A, 0xB9925A, 0xE6DCC4, 0x9C5B3C, 0x3F7C80];
 const HARVEST: &[u32] = &[0xB9B6A6, 0x9FA39A, 0xC4B8A4];
+// what the watch of each people wears is one colour, or it would not be a uniform
+const WARDEN: &[u32] = &[0x3F5A38];
+const CONSTABLE: &[u32] = &[0x2B3A5E];
+const SHELL: &[u32] = &[0x1A1E27];
+const SHELL_LIT: &[u32] = &[0x21E6D1];
+const TOWN_RED: &[u32] = &[0x7E1F2C];
+const TOWN_GOLD: &[u32] = &[0xC9A348];
+const INDIGO: &[u32] = &[0x2C3F74];
+const LACQUER: &[u32] = &[0x221C20];
+const PIT: &[u32] = &[0x7A4A22];
+const BRASSY: &[u32] = &[0xC79A3C];
+const HARBOUR: &[u32] = &[0x1F3A46];
+const SIGNAL: &[u32] = &[0xB2402E];
+const TEAL: &[u32] = &[0x2F7F86];
+const LINEN: &[u32] = &[0xE3D7B8];
+const FIRE: &[u32] = &[0x9E3420];
 const LEGGING: &[u32] = &[0x1F2026, 0x3B3E4C, 0x50364A, 0x2C4744, 0x5A5D66, 0x6B4A5C];
 
 macro_rules! defs {
@@ -184,7 +200,7 @@ defs! {
     apronshirt "shirt and work apron" OuterTop Cloth [top 0.0, hem 13.5, sleeve 10.0, ease 0.45, neck N::Collar, front Fr::Bib, extra X::Apron] Linen WHITES HIDES [Solid] Any ["smith" "butcher" "baker" "maker" "hearth" "grau" "deep"] 0.25 0.35 0.1 30.0;
     raggedtop "scavenged top" OuterTop Cloth [top 0.4, hem 12.5, sleeve 5.0, ease 0.6, neck N::Scoop, extra X::Scarf] Canvas EARTH INK [Panel Solid] Any ["salt" "poor" "thug" "outcast"] 0.0 0.3 0.05 5.0;
     vest "waistcoat and shirt" OuterTop Cloth [top 0.0, hem 13.0, sleeve 17.0, ease 0.2, neck N::Collar, front Fr::Buttons, extra X::Tie] Wool ROYAL WHITES [Panel] Any ["crown" "banker" "tavern" "office" "rich"] 0.85 0.4 0.0 84.0;
-    uniform "constable's tunic" OuterTop Cloth [top 0.0, hem 14.2, sleeve 17.5, ease 0.25, neck N::Collar, front Fr::Double, extra X::Belt] Wool DENIMS METAL [Solid Yoke] Any ["guard" "crown" "metro" "police"] 0.7 0.5 0.15 66.0;
+    uniform "constable's tunic" OuterTop Cloth [top 0.0, hem 14.2, sleeve 17.5, ease 0.25, neck N::Collar, front Fr::Double, extra X::Belt] Wool CONSTABLE METAL [Solid] Any ["watch1" "watch2"] 0.7 0.5 0.15 66.0;
     paperstock "stock smock" OuterTop Cloth [top 0.4, hem 13.0, sleeve 4.0, skirt 8.0, flare 0.1, ease 0.8, neck N::Crew, extra X::Tag] Synthetic HARVEST INK [Hazard] Any ["stock"] 0.0 0.1 0.0 0.5;
     // ---- outer bottoms ----------------------------------------------------
     trousers "work trousers" OuterBottom Cloth [top 11.5, hem 20.0, legs 24.0, ease 0.35] Canvas EARTH EARTH [Solid Panel] Any ["hearth" "salt" "deep" "maker" "farmer" "explorer"] 0.25 0.45 0.0 20.0;
@@ -241,9 +257,9 @@ defs! {
     beanie "beanie" Hat Beanie [ease 0.0] Knit SNOW WHITES [Ribs] Any ["yuki" "metro" "salt" "kuro"] 0.1 0.6 0.0 12.0;
     tophat "top hat" Hat TopHat [ease 0.0] Silk INK ROYAL [Solid] Any ["crown" "banker" "noble" "rich"] 1.0 0.3 0.0 95.0;
     fedora "fedora" Hat Fedora [ease 0.0] Wool EARTH INK [Solid] Any ["crown" "metro" "detective" "musician"] 0.75 0.3 0.0 48.0;
-    kettlehelm "kettle helm" Hat Helmet [ease 0.0] Plate METAL METAL [Solid] Any ["grau" "guard" "soldier"] 0.3 0.2 0.6 110.0;
+    kettlehelm "kettle helm" Hat Helmet [ease 0.0] Plate METAL METAL [Solid] Any ["watch4" "levy4"] 0.3 0.2 0.6 110.0;
     hardhat "lamp helmet" Hat Hard [ease 0.0] Plate BRIGHT METAL [Solid] Any ["deep" "miner" "builder"] 0.1 0.1 0.5 36.0;
-    kabuto "kabuto" Hat Kabuto [ease 0.0] Plate SNOW METAL [Solid] Any ["yuki" "soldier"] 0.6 0.3 0.65 300.0;
+    kabuto "kabuto" Hat Kabuto [ease 0.0] Plate SNOW METAL [Solid] Any ["yuki"] 0.6 0.3 0.65 300.0;
     beret "beret" Hat Beret [ease 0.0] Wool ROYAL INK [Solid] Any ["crown" "artist" "scholar" "metro"] 0.55 0.3 0.0 26.0;
     bonnet "bonnet" Hat Bonnet [ease 0.0] Cotton WHITES PASTEL [Solid] F ["hearth" "crown" "servant"] 0.4 0.3 0.0 12.0;
     circlet "circlet" Hat Crown [ease 0.0] Plate METAL BRIGHT [Solid] Any ["noble" "leader" "ossu" "grau"] 1.0 0.0 0.0 800.0;
@@ -273,6 +289,30 @@ defs! {
     pendant "pendant" Neck Cloth [extra X::Pendant] Plate METAL BRIGHT [Solid] Any ["rich" "priest" "ossu" "noble" "soft"] 0.7 0.0 0.0 120.0;
     backpack "canvas pack" Back Cloth [extra X::Pack] Canvas EARTH HIDES [Panel] Any ["explorer" "young" "salt" "deep"] 0.1 0.1 0.05 44.0;
     quiver "quiver" Back Cloth [extra X::Quiver] Leather HIDES RUSTIC [Solid] Any ["hunter" "grau"] 0.1 0.0 0.0 24.0;
+    // ---- for the night, the bath and the graveside: nobody is dealt these, one has them (`life/attire.rs`)
+    nightshirt "nightshirt" OuterTop Cloth [top 0.2, hem 13.5, sleeve 15.0, skirt 12.0, flare 0.30, ease 0.9, neck N::Collar, front Fr::Buttons] Cotton WHITES PASTEL [Solid StripeV] Any ["bed"] 0.05 0.3 0.0 12.0;
+    nightgown "nightgown" OuterTop Cloth [top 0.4, hem 13.0, sleeve 8.0, skirt 18.0, flare 0.45, ease 0.6, neck N::Square, extra X::Bow] Cotton PASTEL WHITES [Solid Floral] F ["bed"] 0.1 0.25 0.0 18.0;
+    dressinggown "dressing gown" Jacket Cloth [top 0.0, hem 13.0, sleeve 17.5, skirt 17.0, flare 0.25, ease 0.8, neck N::Wrap, front Fr::Open, extra X::Belt] Wool ROYAL RUSTIC [Solid Plaid] Any ["bed"] 0.1 0.6 0.0 38.0;
+    towelwrap "bath towel" OuterTop Cloth [top 2.6, hem 13.0, skirt 9.0, flare 0.12, ease 0.35, neck N::Strap] Cotton WHITES PASTEL [Solid StripeH] Any ["bath"] 0.0 0.1 0.0 4.0;
+    mourningcoat "mourning coat" Jacket Cloth [top 0.0, hem 13.0, sleeve 18.5, skirt 18.0, flare 0.25, ease 0.5, neck N::High, front Fr::Double] Wool INK INK [Solid] Any ["mourning"] 0.7 0.7 0.0 60.0;
+    // ---- the watch of each people, and whoever puts fires out: dealt to them and to nobody else (`life/folk.rs`)
+    wardencoat "warden's coat" OuterTop Cloth [top 0.0, hem 14.2, sleeve 16.0, skirt 5.0, flare 0.25, ease 0.5, neck N::Collar, front Fr::Laces, extra X::Belt] Wool WARDEN HIDES [Yoke] Any ["watch0"] 0.45 0.5 0.12 52.0;
+    wardenhat "warden's hat" Hat WideBrim [ease 0.0] Wool WARDEN HIDES [Solid] Any ["watch0" "levy0"] 0.4 0.3 0.0 24.0;
+    kepi "kepi" Hat Cap [ease 0.0] Wool CONSTABLE TOWN_GOLD [Panel] Any ["watch1" "levy1"] 0.7 0.2 0.05 30.0;
+    peakedcap "peaked cap" Hat Cap [ease 0.0] Wool LACQUER METAL [Panel] Any ["watch2" "levy2"] 0.7 0.2 0.05 28.0;
+    shellcoat "security shell" OuterTop Cloth [top 0.0, hem 13.6, sleeve 17.5, ease 0.35, neck N::High, front Fr::Zip, extra X::Pads] Synthetic SHELL SHELL_LIT [Circuit] Any ["watch3"] 0.5 0.4 0.3 140.0;
+    shellhelm "security helmet" Hat Hard [ease 0.0] Synthetic SHELL SHELL_LIT [Solid] Any ["watch3" "levy3"] 0.4 0.2 0.45 90.0;
+    towntabard "town tabard" OuterTop Cloth [top 0.0, hem 14.0, sleeve 16.0, skirt 9.0, flare 0.2, ease 0.55, neck N::High, front Fr::Tabard, extra X::Belt] Wool TOWN_RED TOWN_GOLD [Panel] Any ["watch4"] 0.55 0.5 0.3 70.0;
+    watchhaori "watchman's surcoat" OuterTop Cloth [top 0.0, hem 13.5, sleeve 10.0, skirt 8.0, flare 0.2, ease 0.7, neck N::Wrap, front Fr::Wrap, extra X::Obi] Cotton INDIGO WHITES [Chevron] Any ["watch5"] 0.6 0.4 0.1 66.0;
+    jingasa "lacquered war hat" Hat Straw [ease 0.0] Straw LACQUER TOWN_GOLD [Solid] Any ["watch5" "levy5"] 0.5 0.1 0.3 40.0;
+    gatecoat "gate warden's coat" OuterTop Cloth [top 0.0, hem 14.0, sleeve 17.0, skirt 4.0, flare 0.15, ease 0.6, neck N::High, front Fr::Double, extra X::Pads] Leather PIT BRASSY [Panel] Any ["watch6"] 0.4 0.55 0.3 78.0;
+    gatehelm "brass helm" Hat Hard [ease 0.0] Plate BRASSY METAL [Solid] Any ["watch6" "levy6"] 0.3 0.2 0.5 64.0;
+    harbourcoat "harbour coat" OuterTop Cloth [top 0.0, hem 14.4, sleeve 18.0, skirt 6.0, flare 0.15, ease 0.5, neck N::High, front Fr::Double] Wool HARBOUR WHITES [Solid] Any ["watch7"] 0.55 0.6 0.1 58.0;
+    watchcap "watch cap" Hat Beanie [ease 0.0] Knit SIGNAL WHITES [Ribs] Any ["watch7" "levy7"] 0.2 0.6 0.0 12.0;
+    corselet "linen corselet" OuterTop Cloth [top 0.2, hem 13.5, sleeve 4.0, skirt 10.0, flare 0.15, ease 0.3, neck N::Square, extra X::Belt] Linen LINEN TEAL [Chevron] Any ["watch8"] 0.5 0.15 0.25 60.0;
+    headcloth "striped headcloth" Hat Coif [ease 0.0] Linen TEAL LINEN [StripeV] Any ["watch8" "levy8"] 0.5 0.1 0.0 14.0;
+    firecoat "fire coat" OuterTop Cloth [top 0.0, hem 14.4, sleeve 18.0, skirt 7.0, flare 0.2, ease 0.75, neck N::High, front Fr::Double, extra X::Belt] Canvas FIRE BRASSY [Yoke] Any ["fire"] 0.35 0.6 0.2 60.0;
+    firehelm "fire helmet" Hat Helmet [ease 0.0] Plate BRASSY FIRE [Solid] Any ["fire"] 0.3 0.2 0.5 58.0;
 }
 
 pub fn def(id: &str) -> Option<u16> {
@@ -441,6 +481,47 @@ impl Def {
     pub fn for_minors(&self) -> bool {
         PLAIN.contains(&self.id)
     }
+    /// Kept for one occasion or one calling, and not dealt to anybody without it.
+    pub fn private(&self) -> bool {
+        self.tags.iter().any(|t| matches!(*t, "stock" | "bed" | "bath" | "mourning" | "fire") || t.starts_with("watch"))
+    }
+}
+
+/// What is worn in the cities that nobody has found: undyed, or black, long, wrapped and tied, with a band in the colour of the
+/// house. Nothing in it has ever had a button.
+pub fn elder(male: bool, adult: bool, house: &str, fine: f32, cold: f32, rng: &mut Rng) -> Outfit {
+    const BONE: u32 = 0xE9E2D0;
+    const NIGHT: u32 = 0x1C1B22;
+    let band = [0x4E8C7C, 0xC6A04A, 0x8A3F2C, 0x5A4E78, 0x3E6E9A][(crate::rng::hash_str(7, house) % 5) as usize];
+    let mut o = dress(male, adult, &[("ossu", 1.0), ("grau", 0.5)], 0.4, 0.3, 0.2, rng);
+    o.items.retain(|g| matches!(g.slot(), Slot::InnerTop | Slot::InnerBottom));
+    let (cloth, other) = if rng.chance(0.45) { (NIGHT, BONE) } else { (BONE, NIGHT) };
+    let mut v: Vec<(&str, u32, u32, Pattern)> = vec![("footwraps", BONE, BONE, Pattern::Ribs), ("sandals", 0x3A2A20, band, Pattern::Solid)];
+    if !adult {
+        v.extend([("tunic", cloth, band, Pattern::Yoke), ("hakama", other, band, Pattern::Solid)]);
+    } else if rng.chance(0.6) {
+        v.push(("robe", cloth, band, if fine > 0.6 { Pattern::Brocade } else { Pattern::Panel }));
+    } else {
+        v.extend([("haori", cloth, band, Pattern::StripeV), ("hakama", other, band, Pattern::Solid)]);
+    }
+    if adult && fine > 0.9 {
+        v.push(("circlet", 0xC6A04A, band, Pattern::Solid));
+    } else if rng.chance(0.55) {
+        v.push(("coif", BONE, band, Pattern::Solid));
+    }
+    if rng.chance(0.15 + 0.7 * cold) {
+        v.push(("cloak", NIGHT, band, Pattern::Solid));
+    }
+    for (id, a, b, pat) in v {
+        let q = (2.7 - 1.5 * fine + rng.normal(0.0, 0.5)).round().clamp(1.0, 3.0) as u8;
+        o.put(Garment { seed: rng.next_u64() as u32, ..Garment::named(id, a, b, pat, q) });
+    }
+    o
+}
+
+/// Is there something in this place that goes with their calling and with no other? (A smock is never dealt: it is put on them.)
+fn called(slot: Slot, tags: &[(&str, f32)]) -> bool {
+    DEFS.iter().any(|d| d.slot == slot && d.private() && !d.tags.contains(&"stock") && affinity(d, tags) > 0.0)
 }
 
 /// Dress someone from their tags. `wealth` 0..1 sets price range and condition.
@@ -448,10 +529,12 @@ pub fn dress(male: bool, adult: bool, tags: &[(&str, f32)], wealth: f32, formal:
     let mut out = Outfit::default();
     let choose = |slot: Slot, need: bool, out: &mut Outfit, rng: &mut Rng| {
         let budget = 8.0 + 520.0 * wealth.powf(2.2);
+        // whoever has a calling with clothes of its own wears those, and no others
+        let own = called(slot, tags);
         let w: Vec<f32> = DEFS
             .iter()
             .map(|d| {
-                if d.slot != slot || (d.sex == Sex::F && male) || (d.sex == Sex::M && !male) || d.tags.contains(&"stock") || (!adult && !d.for_minors()) {
+                if d.slot != slot || (d.sex == Sex::F && male) || (d.sex == Sex::M && !male) || d.private() != own || d.tags.contains(&"stock") || (!adult && !d.for_minors()) {
                     return 0.0;
                 }
                 let a = affinity(d, tags);
@@ -473,7 +556,7 @@ pub fn dress(male: bool, adult: bool, tags: &[(&str, f32)], wealth: f32, formal:
             // nothing matches the tags: fall back to anything wearable
             let any: Vec<f32> = DEFS
                 .iter()
-                .map(|d| if d.slot == slot && !((d.sex == Sex::F && male) || (d.sex == Sex::M && !male)) && !d.tags.contains(&"stock") && (adult || d.for_minors()) { 1.0 / d.price } else { 0.0 })
+                .map(|d| if d.slot == slot && !((d.sex == Sex::F && male) || (d.sex == Sex::M && !male)) && !d.private() && (adult || d.for_minors()) { 1.0 / d.price } else { 0.0 })
                 .collect();
             rng.weighted(&any)
         } else {
@@ -495,7 +578,7 @@ pub fn dress(male: bool, adult: bool, tags: &[(&str, f32)], wealth: f32, formal:
     if rng.chance(0.30) {
         choose(Slot::Face, false, &mut out, rng);
     }
-    if rng.chance(0.25) {
+    if rng.chance(0.25) || called(Slot::Hat, tags) {
         choose(Slot::Hat, false, &mut out, rng);
     }
     if rng.chance(0.12 + 0.75 * cold + if formal > 0.7 { 0.4 } else { 0.0 }) {

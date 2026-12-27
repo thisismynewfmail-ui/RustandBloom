@@ -73,6 +73,9 @@ pub struct Column {
     /// How deep the snow lies, in steps of an eighth of a block. Only drawn: it comes and goes with the
     /// weather, and is nobody's work to be saved.
     pub white: u8,
+    /// Somebody has been round and seen to its lamps (`life/lamps.rs`). A column that has only just been laid out
+    /// burns every light it has.
+    pub tended: bool,
 }
 
 impl Column {
@@ -91,6 +94,7 @@ impl Column {
             version: 1,
             ground: 1,
             white: 0,
+            tended: false,
         }
     }
     /// Local coordinates.
@@ -130,8 +134,18 @@ impl Column {
                             }
                         }
                     }
-                    if dims(self.get(x, y, z)) > 0 {
+                    let v = self.get(x, y, z);
+                    if dims(v) > 0 {
                         break;
+                    }
+                    // a slab or a stair has its own cell open to the sky, and nothing below it
+                    match if v == AIR { 0 } else { closes(v) } {
+                        c if c & 16 != 0 => break,
+                        c if c & 32 != 0 => {
+                            y -= 1;
+                            break;
+                        }
+                        _ => {}
                     }
                     y -= 1;
                 }

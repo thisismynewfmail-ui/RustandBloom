@@ -159,7 +159,8 @@ impl Society {
                     }
                 }
             }
-            let owed = armoury::restock(self.seed, (ti as u16, li), f, m, purse, &mut arms, &mut self.pack, s.culture, land.towns[ti].lots[li as usize].order.tier);
+            let order = &land.towns[ti].lots[li as usize].order;
+            let owed = armoury::restock(self.seed, (ti as u16, li), f, m, purse, &mut arms, &mut self.pack, order.culture, order.tier);
             for (maker, bill) in owed {
                 if let Some(f) = self.lots.get_mut(&(ti as u16, maker)) {
                     f.coins += bill;

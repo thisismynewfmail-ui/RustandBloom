@@ -6,6 +6,14 @@ const TABS := [["Play", "palm"], ["Picture", "focus"], ["Sound", "alarm"], ["Wor
 const PARTS := {"forward": "On foot", "use": "In the hand", "bag": "Windows", "vitals": "On the page", "bell": "On wheels, and in the saddle", "inspect": "Beyond the ordinary", "menu": "Everything stands still", "slot1": "The belt"}
 const ROW := 51.0  # how high a line of a page is
 
+## What each of them is.
+const FINERY := [
+	"Flat walls and plain light. For machines without a graphics card worth the name.",
+	"Every surface has its relief and its sheen, lamps have halos, rain splashes.",
+	"And water and puddles mirror what stands beside them. A middling card is glad to do it.",
+	"And light stands in the air: shafts through fog, dust and leaves. Asks for a good card.",
+]
+
 var tab := 0
 var waiting := []  # command, which
 var server := {}
@@ -155,13 +163,18 @@ static func _by(command: String) -> String:
 
 
 func _picture(z: Rect2) -> void:
-	var g := _panel(Rect2(z.position, Vector2(z.size.x, _high(5))), "How much is drawn")
-	_slide(_line(g, 0, "Near distance", "How far the world is there in full"), "view", 4.0, 16.0, "%d columns", 1.0)
-	_slide(_line(g, 1, "Shadows reach", "How far off things still cast one"), "shadows", 40.0, 260.0, "%d m", 5.0)
-	_slide(_line(g, 2, "People drawn", "The nearest first"), "folk", 30.0, 220.0, "%d", 5.0)
-	_slide(_line(g, 3, "Sharpness", "Over 1 is finer than the screen"), "scale", 0.5, 1.5, "%.2f", 0.05)
-	_slide(_line(g, 4, "Flashes and flicker", "Of weapons, and of being struck by one"), "flicker", 0.0, 1.0, "%.2f", 0.05)
-	var y := z.position.y + _high(5) + 8.0
+	const HIGH := 44.0
+	var g := _panel(Rect2(z.position, Vector2(z.size.x, _high(6, HIGH))), "How much is drawn")
+	_slide(_line(g, 0, "Near distance", "How far the world is there in full", HIGH), "view", 4.0, 16.0, "%d columns", 1.0)
+	_slide(_line(g, 1, "Shadows reach", "How far off things still cast one", HIGH), "shadows", 40.0, 260.0, "%d m", 5.0)
+	_slide(_line(g, 2, "People drawn", "The nearest first", HIGH), "folk", 30.0, 220.0, "%d", 5.0)
+	_slide(_line(g, 3, "Sharpness", "Over 1 is finer than the screen", HIGH), "scale", 0.5, 1.5, "%.2f", 0.05)
+	var f := clampi(int(Prefs.v["finery"]), 0, 3)
+	var l := _line(g, 4, "Finery", ["Flat walls and plain light", "Relief and sheen, halos, splashes", "And water and puddles that mirror", "And shafts of light in the air"][f], HIGH)
+	for i in 4:
+		button("f%d" % i, Rect2(l.position.x + 300 + i * 104.0, l.get_center().y - 17, 98, 34), ["plain", "good", "fine", "finest"][i], func(): _put("finery", i), {"on": f == i, "size": 14, "tip": FINERY[i]})
+	_slide(_line(g, 5, "Flashes and flicker", "Of weapons, and of being struck by one", HIGH), "flicker", 0.0, 1.0, "%.2f", 0.05)
+	var y := z.position.y + _high(6, HIGH) + 8.0
 	var at := _pair(z, y, z.end.y - y)
 	g = _panel(Rect2(at[0].position, Vector2(at[0].size.x, _high(2))), "The screen")
 	_switch(_line(g, 0), "vsync", "Wait for the screen", "No tearing, and the picture a little later")
@@ -174,9 +187,9 @@ func _picture(z: Rect2) -> void:
 	UI.text(self, Vector2(g.position.x + 132, m - 2), "pictures a second", 15, UI.TEXT, "label")
 	UI.bar(self, Rect2(g.position.x + 132, m + 7, g.size.x - 150, 14), n / 60.0, UI.tone(n / 60.0))
 	g = _panel(at[1], "If the picture stutters")
-	var row := (at[1].size.y - 34.0) / 4.0
-	for i in 4:
-		var v: Array = [["focus", "Bring sharpness down first.", "Nothing else is worth as much."], ["clear", "Then how far shadows reach.", "Far ones are hardly missed."], ["company", "Then how many people are drawn.", "A crowd is a great deal of work."], ["atlas", "Near distance last.", "Beyond it the land is drawn from memory."]][i]
+	var row := (at[1].size.y - 34.0) / 5.0
+	for i in 5:
+		var v: Array = [["lamp", "Bring finery down first.", "Nothing else is worth as much."], ["focus", "Then sharpness.", "Half as many dots, half as much work."], ["clear", "Then how far shadows reach.", "Far ones are hardly missed."], ["company", "Then how many people are drawn.", "A crowd is a great deal of work."], ["atlas", "Near distance last.", "Beyond it the land is drawn from memory."]][i]
 		var b := _line(g, i, "", "", row)
 		UI.emblem(self, Vector2(b.position.x + 28, b.get_center().y), v[0], 24.0)
 		_words(b, 56.0, v[1], v[2], b.size.x - 66.0)

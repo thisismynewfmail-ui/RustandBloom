@@ -118,16 +118,36 @@ pub fn given(culture: u8, male: bool, r: &mut Rng) -> &'static str {
     let p = PEOPLE[(culture as usize).min(8)];
     r.pick(if male { p.1 } else { p.0 })
 }
+/// Is that a man's name among these people? For somebody of whom only the name is left.
+pub fn a_man(culture: u8, full: &str) -> bool {
+    let p = PEOPLE[(culture as usize).min(8)];
+    full.split(' ').any(|w| p.1.contains(&w)) && !full.split(' ').any(|w| p.0.contains(&w))
+}
 /// This name, or if a brother or sister has it already, the next one on the list that nobody has.
 pub fn unlike(culture: u8, male: bool, name: &str, taken: &[String]) -> String {
     let free = |n: &str| !taken.iter().any(|t| t == n);
     let p = PEOPLE[(culture as usize).min(8)];
-    let v = if male { p.1 } else { p.0 };
+    // (whoever was here before has a list of their own)
+    let e = if male { ELDER.1 } else { ELDER.0 };
+    let v = if e.contains(&name) { e } else if male { p.1 } else { p.0 };
     let at = v.iter().position(|n| *n == name).unwrap_or(0);
     if free(name) { name.into() } else { v.iter().cycle().skip(at).take(v.len()).find(|n| free(n)).map_or_else(|| name.into(), |n| n.to_string()) }
 }
 pub fn family(culture: u8, r: &mut Rng) -> &'static str {
     r.pick(PEOPLE[(culture as usize).min(8)].2)
+}
+
+/// What people are called in the cities that nobody has found, and what their house has always looked after.
+const ELDER: (Parts, Parts, Parts) = (
+    &["Ysmara", "Thessa", "Oonith", "Aunelle", "Ulaia", "Qarune", "Ilmith", "Nahlia", "Vorenna", "Ebbath", "Zhaen", "Hyrille", "Mhoren", "Xethia"],
+    &["Uthren", "Ilmar", "Qaroth", "Vorun", "Zhael", "Hyrim", "Oomen", "Nahlos", "Ebbar", "Mhorin", "Aunis", "Thessur", "Xethan", "Ysander"],
+    &["Ninthstair", "Lowlamp", "Doorward", "Sweptcourt", "Bellcount", "Longwick", "Stillwell", "Underroot", "Ashkeep", "Hushgate", "Paleshutter", "Evenwater", "Lastcandle", "Firstkey"],
+);
+pub fn elder(male: bool, r: &mut Rng) -> &'static str {
+    r.pick(if male { ELDER.1 } else { ELDER.0 })
+}
+pub fn elder_house(r: &mut Rng) -> &'static str {
+    r.pick(ELDER.2)
 }
 
 /// Order of names follows the culture's custom.

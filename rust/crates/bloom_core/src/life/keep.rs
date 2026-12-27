@@ -250,7 +250,7 @@ impl Stage {
         // under a blanket
         let feels = bundled(self.air(), 1.6);
         let slept = self.body_through(hours, 0.0, feels);
-        self.hours_go_by(slept);
+        self.let_pass(self.soc.clock.t + slept as f64 * 60.0);
         let ph = self.me().pheno();
         super::mind::spend(self.me(), &ph, Goal::Sleep, slept);
         self.sleep_off(slept);
@@ -320,22 +320,6 @@ impl Stage {
         self.soc.people.iter().skip(2).filter(along).map(|p| p.id).collect()
     }
 
-    /// The world goes on for a while with nobody looking.
-    pub(super) fn hours_go_by(&mut self, hours: f32) {
-        for i in 0..self.live.len() {
-            if let Some(a) = self.live[i].take() {
-                self.at.remove(&a.id);
-                let id = a.id;
-                self.soc.p_mut(id).at = a.pos.into();
-                if self.soc.p(id).alive() {
-                    self.soc.resume(id);
-                }
-            }
-        }
-        let t = self.soc.clock.t + hours as f64 * 60.0;
-        self.soc.advance(t);
-    }
-
     /// Whoever goes about with the player, a step behind them wherever they are now.
     pub(super) fn gather(&mut self, with: Vec<Id>) {
         let at = self.you.pos;
@@ -355,7 +339,7 @@ impl Stage {
         let lots = &self.soc.land.towns[town as usize].lots;
         let door = lots.iter().find(|l| l.spots.iter().any(|s| matches!(s.room, "cell" | "cells"))).map(|l| Vec3::new(l.entry[0] as f32 + 0.5, l.entry[1] as f32, l.entry[2] as f32 + 0.5));
         self.body_through(hours, 0.0, 14.0);
-        self.hours_go_by(hours);
+        self.let_pass(self.soc.clock.t + hours as f64 * 60.0);
         let ph = self.me().pheno();
         super::mind::spend(self.me(), &ph, Goal::Captive, hours);
         self.sleep_off(hours * 0.4);

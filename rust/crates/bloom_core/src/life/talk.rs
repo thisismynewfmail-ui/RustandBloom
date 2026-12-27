@@ -7,7 +7,7 @@
 use super::patter;
 use super::after;
 use super::folk;
-use super::item::{Piece, Skill};
+use super::item::{self, Piece, Skill};
 use super::leash::Bearing;
 use super::person::{Id, *};
 use super::say;
@@ -36,6 +36,35 @@ pub enum Topic {
     Burst(&'static str, bool),
     /// held, or touched on the arm; and were they glad of it
     Touched(bool, bool),
+    // ---- shutting up shop (`hours`)
+    /// it is time to go: how often one has been told, 0 for the first warning
+    Shutting(u8),
+    /// come for nothing, and what the board by the door says
+    TooLate(String),
+    /// one of the watch, at a door that ought not to have opened: on somebody, or on nobody
+    WhoIsThere, Ajar,
+    // ---- a night out (`nights`)
+    InLine, SeeHome, GoodNight,
+    /// what is being kept today, and what one says of it
+    Feast(&'static str, &'static str),
+    // ---- what somebody has on (`attire`)
+    /// said across the street: 0 of too little, 1 of the state it is in
+    Dress(u8),
+    /// by whoever thinks it is their business
+    Decent,
+    LendMe, TakeMyCoat, NoCoat, Brazen,
+    /// to somebody in uniform, and to somebody in a uniform that is not theirs
+    Officer, NotYours,
+    /// at the door of a good house
+    NotLikeThat(&'static str),
+    /// an animal: its name; 0 get away from it, 1 look at that, 2 get out of there
+    Beast(String, u8),
+    /// strangers in the shops at night
+    Raiders,
+    /// somebody has come in from outside, where nobody ever has (`civ::fallen`)
+    Outside,
+    /// something in the ground, or against the sky: what, and which way it is; nothing, if one is standing before it
+    Sight(String, String),
     /// about a weapon: what is being said of it, and what it is called
     Arms(Say, String),
 }
@@ -216,6 +245,7 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
         Topic::Beg => add(&["Spare a coin?", "Anything at all. I've not eaten.", "God bless you, spare something."]),
         Topic::Pray => add(&["Keep them safe. Keep me honest.", "Let the count be wrong tonight.", "Thank you for the bread, and the wall."]),
         Topic::Halt => add(&["Stop there!", "You! Hands where I can see them!", "Don't make me run."]),
+        Topic::Raiders => add(&["Thieves! Thieves in the shops!", "They're at the doors! Get inside!", "Watch! WATCH!", "Not our people. Those are not our people!", "Bar the door! Put the light out!", "They've come over the hill!"]),
         Topic::Shock => add(&["What in the...", "Did you see that?", "No. No, no, no."]),
         Topic::Naked => add(&["You'll catch your death!", "Where are your clothes?", "Oh! I'll just, um. Look over there."]),
         Topic::Blood => add(&["You're bleeding!", "Is that yours?", "Sit down before you fall down."]),
@@ -300,6 +330,41 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
         Topic::Noted(false) => add(&["Is there? I'll try it.", "I'll remember that.", "I must have walked past it a dozen times.", "That's good to know.", "Is it any good? I'll go and see."]),
         Topic::Noted(true) => add(&["I'll keep away, then.", "Why, what happened there?", "I never liked the look of it.", "Thank you for telling me."]),
         Topic::Nobody => add(&["Nobody in.", "Shut. Of course it is.", "I came all this way."]),
+        Topic::Shutting(0) => add(&["Last orders, please.", "We shut in a few minutes.", "Finish up, if you would.", "Ten minutes, everybody."]),
+        Topic::Shutting(1) => {
+            add(&["We're closing.", "That's it for today. Mind the step.", "I'm locking up. Off you go.", "Time. Home with you."]);
+            if has("kind") || has("gentle") { add(&["I'm sorry, love. I've to lock up now.", "Come back tomorrow, there's a dear."]) }
+        }
+        Topic::Shutting(2) => add(&["I said we're shut. Out, please.", "The door is behind you.", "Do you live here? No. Then go home."]),
+        Topic::Shutting(_) => add(&["Out. Now. Or I fetch the watch.", "I'll not say it again. Out!", "You've had your chance to walk."]),
+        Topic::TooLate(_) => add(&["Shut. {hours}, it says.", "Too late. {hours}.", "It says {hours}. Well, there's always tomorrow.", "{hours}. I might have known."]),
+        Topic::WhoIsThere => add(&["Who's in there? Come out where I can see you.", "You! What are you doing in here?", "The watch. Hands where I can see them."]),
+        Topic::Ajar => add(&["Not locked. Somebody was in a hurry.", "Hello? Watch! No? Nobody.", "Left open again. I'll have a word in the morning."]),
+        Topic::InLine => add(&["Is it always like this?", "They say it's worth it.", "I've been here since ten.", "Who's playing tonight?", "If they let him in and not me, I'm going home.", "My feet have gone."]),
+        Topic::SeeHome => add(&["Come on. I'll walk you home.", "You're not going by yourself. Not at this hour.", "Lean on me. Which way is it?", "I'm going that way anyway."]),
+        Topic::GoodNight => add(&["Good night, {you}.", "In you go. Sleep well.", "Drink some water.", "Thanks for walking with me.", "Until tomorrow."]),
+        Topic::Dress(0) => {
+            add(&["Forget something?", "Lost a bet, did you?", "Mind the draught!", "That's a brave choice of hat.", "Is it washing day already?", "The bed's the other way!"]);
+            if warm > 0.3 { add(&["{you}! What on earth?", "Oh, {you}. Not again."]) }
+        }
+        Topic::Dress(_) => add(&["Did you sleep in a ditch?", "Good grief. The baths are that way.", "You might have been rained on and rolled in it.", "Somebody's had a day.", "Stand downwind, would you?"]),
+        Topic::Decent => {
+            add(&["Cover yourself!", "There are people about.", "Go home and get dressed.", "Have you no shame at all?"]);
+            if has("kind") { add(&["Let's get you indoors, shall we?", "You'll want something round your shoulders."]) }
+        }
+        Topic::LendMe => add(&["Could I... your coat. Please. Don't ask.", "Lend me your coat? Only as far as home.", "Please. Anything. A scarf.", "I need something to put on. Quickly."]),
+        Topic::TakeMyCoat => add(&["Here. Put this on.", "Take my coat. No, take it.", "Come here. You're blue.", "Bring it back when you can."]),
+        Topic::NoCoat => add(&["It's the only one I've got.", "I'm cold myself. Sorry.", "Ask somebody who knows you."]),
+        Topic::Brazen => add(&["Never seen a pair of knees?", "Take a good look, it's free.", "I'm comfortable. Are you?", "What? It's a warm evening."]),
+        Topic::Officer => add(&["Officer.", "Evening, constable.", "Nothing going on here, officer.", "Good to see one of you about, for once."]),
+        Topic::NotYours => add(&["I know everybody who wears that. I don't know you.", "Where did you get that uniform?", "That belongs to one of ours. Take it off."]),
+        Topic::NotLikeThat(s) => v.push(s),
+        Topic::Feast(..) => add(&["It's {feast}! {says}", "Haven't you heard? {feast}. {says}", "{says} That's {feast} for you."]),
+        Topic::Sight(_, w) if w.is_empty() => add(&["Look. {What}.", "Do you see that? {What}.", "There. {What}.", "Well, I'll be. {What}.", "Hold on. {What}.", "Would you look at that. {What}."]),
+        Topic::Sight(..) => add(&["There's {what}, {way}. I stood in front of it.", "I saw something, {way}. {What}.", "{What}, {way}. Don't tell everybody.", "You go out that way, don't you? {What}, {way}."]),
+        Topic::Beast(_, 0) => add(&["{Beast}! There's {a_beast}!", "Get back. {A_beast}. Get back from it.", "Don't run. {A_beast}, there. Don't run.", "{A_beast}! Get the children in!", "There. By there. {A_beast}."]),
+        Topic::Beast(_, 1) => add(&["Look. {A_beast}.", "There's {a_beast} again.", "Would you look at that. {A_beast}.", "Shh. {A_beast}, over there."]),
+        Topic::Beast(..) => add(&["Out of it! Go on! Out!", "That's my dinner you're standing in!", "Hoi! Get out of there!", "Not again. Not the whole row. Hoi!", "Go on! Hup! Off with you!"]),
         Topic::Found(_) => add(&["There it is.", "Still here, then. Mine now.", "Somebody will miss this. Not me."]),
         Topic::Gone => add(&["It was right here.", "Somebody's had it.", "I'm sure I saw it here."]),
         Topic::Burst(f, worst) => match (*f, *worst) {
@@ -334,6 +399,7 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
         Topic::Touched(false, true) => add(&["Thank you.", "That's kind.", "I'm all right. Really.", "Mm. Thanks."]),
         Topic::Touched(false, false) => add(&["Don't touch me.", "Do you mind?", "My arm's fine where it was."]),
         Topic::Greet => {}
+        Topic::Outside => add(patter::at_last()),
     }
     if warm < -0.3 && matches!(t, Topic::Work | Topic::Weather | Topic::Small | Topic::Town) {
         v = vec!["What do you want?", "I've nothing to say to you.", "Hm.", "Is there something you need?"];
@@ -365,7 +431,12 @@ impl Society {
 
 /// One line from `a` to `b`.
 pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
-    if matches!(t, Topic::Small | Topic::Comfort | Topic::Dream) {
+    // whoever has never been out talks of what there is to talk of
+    if s.p(a).elder && s.p(a).age(&s.clock) >= 13.0 && matches!(t, Topic::Small | Topic::Dream | Topic::Town | Topic::Work | Topic::Joke | Topic::Mutter) && r.chance(0.85) {
+        let l = if s.p(b).elder || b == 0 || r.chance(0.5) { patter::house_talk() } else { patter::from_outside() };
+        return r.pick(l).to_string();
+    }
+    if matches!(t, Topic::Small | Topic::Comfort | Topic::Dream) && !s.p(a).elder {
         // every people has its own way of putting things
         if let Some(l) = s.land.history.lore.peoples.iter().find(|l| l.culture == s.p(a).culture && !l.sayings.is_empty()) {
             if r.chance(0.2) {
@@ -403,6 +474,8 @@ pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
     let arms = match t { Topic::Arms(k, x) => Some(say::said(s, a, b, *k, x, r)), Topic::Pain => say::cry(s, a, b, r), _ => None };
     let l: Vec<&'static str> = if arms.is_some() {
         vec![]
+    } else if *t == Topic::Greet && me.elder && warm > -0.35 {
+        if you.elder { patter::house_hello() } else if known < 0.15 { patter::from_outside() } else { &["{you}. You stayed.", "There you are, {you}. The chair is still warm.", "Swept, {you}? No. How would you be. Come in."] }.to_vec()
     } else if *t == Topic::Greet {
         if warm < -0.35 { vec!["Oh. You.", "What do you want?", "Not today, {you}."] } else if known < 0.08 { vec!["Hello. I don't think we've met.", "Can I help you?", "You're not from {town}, are you?"] } else { greeting(me.culture, s.clock.hour()).to_vec() }
     } else {
@@ -443,8 +516,23 @@ pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
     if let Topic::Where(x, what, way) = t {
         o = o.replace("{place}", x).replace("{what}", what).replace("{way}", way);
     }
+    if let Topic::Sight(n, way) = t {
+        let up = n.chars().next().map(|c| c.to_uppercase().collect::<String>() + &n[c.len_utf8()..]).unwrap_or_default();
+        o = o.replace("{What}", &up).replace("{what}", n).replace("{way}", way);
+    }
+    if let Topic::Beast(n, _) = t {
+        let one = item::some(1, n);
+        let up = |w: &str| w.chars().next().map(|c| c.to_uppercase().collect::<String>() + &w[c.len_utf8()..]).unwrap_or_default();
+        o = o.replace("{Beast}", &up(n)).replace("{a_beast}", &one).replace("{A_beast}", &up(&one));
+    }
     if let Topic::Avoid(way) = t {
         o = o.replace("{way}", way);
+    }
+    if let Topic::TooLate(h) = t {
+        o = o.replace("{hours}", h);
+    }
+    if let Topic::Feast(n, says) = t {
+        o = o.replace("{feast}", n).replace("{says}", says);
     }
     if let Topic::Price(_, p) = t {
         o = o.replace("{price}", &format!("{:.0} coins", p.ceil()));
@@ -464,7 +552,9 @@ pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
 }
 
 fn sky(s: &Society, r: &mut Rng) -> &'static str {
-    let v: Lines = if s.rain > 0.5 {
+    let v: Lines = if s.choke > 0.35 {
+        &["Mouth shut, eyes half shut. That's all there is to do about it.", "It gets into the bread.", "You can taste the hills in it.", "My uncle walked out into one of these. He may be walking yet."]
+    } else if s.rain > 0.5 {
         &["Rain like that gets into the walls.", "I've never seen it come down so hard.", "The gutters are singing.", "I saw a hen go past. Floating."]
     } else if s.rain > 0.08 {
         &["It's only a bit of wet.", "Good for the fields, they say.", "Soft weather.", "Not enough to stay in for, too much to go out in."]
@@ -565,6 +655,9 @@ pub fn topic(s: &Society, a: Id, b: Id, r: &mut Rng) -> Topic {
             return Topic::Tale(m.clone());
         }
     }
+    if let Some(f) = s.feast(x.town).filter(|_| r.chance(0.18)) {
+        return Topic::Feast(f.name, f.says);
+    }
     w.extend(say::on_mind(s, a, b).into_iter().map(|(k, t)| (t, k)));
     let k: Vec<f32> = w.iter().map(|x| x.1).collect();
     w[r.weighted(&k)].0.clone()
@@ -578,7 +671,7 @@ pub fn reply(s: &Society, a: Id, b: Id, to: &Topic, r: &mut Rng) -> Topic {
         Topic::Bye => Topic::Bye,
         Topic::Joke if like > -0.2 => Topic::Laugh,
         Topic::Compliment => Topic::Thanks,
-        Topic::Where(..) => Topic::Noted(false),
+        Topic::Where(..) | Topic::Sight(..) => Topic::Noted(false),
         Topic::Avoid(_) => Topic::Noted(true),
         Topic::Insult => if like < -0.1 || s.p(a).has_tag("hot-tempered") { Topic::Insult } else { Topic::Refuse },
         Topic::Flirt => if s.p(a).tie(b).is_some_and(|t| t.love > 0.2) { Topic::Flirt } else { Topic::Refuse },
@@ -608,6 +701,8 @@ pub enum Ask {
     Stores, Building, Beyond,
     /// what they ride, for a day
     Borrow,
+    /// what is told of the place, and how it stands with those round about
+    Past, Neighbours,
     // ---- weapons, and what they leave behind
     /// put one's own away
     Stow,
@@ -658,6 +753,8 @@ pub fn meant(t: &str) -> Option<Ask> {
         _ if has(&["what are you building", "going up", "the building", "the site", "the new house"]) => Ask::Building,
         _ if has(&["out there", "beyond", "explored", "what did you find", "your travels", "the map"]) => Ask::Beyond,
         _ if has(&["news", "what's new", "what happened"]) => Ask::News,
+        _ if has(&["the old days", "a story", "the history", "founded", "a legend", "the past", "long ago"]) => Ask::Past,
+        _ if has(&["neighbours", "neighbors", "the next town", "the other towns", "other places"]) => Ask::Neighbours,
         _ if has(&["secret", "rumour", "rumor", "gossip", "rumours", "rumors"]) => Ask::Rumour,
         _ if has(&["machine", "machines", "the husbandry", "taken", "the works"]) => Ask::Machines,
         _ if has(&["how are you", "how do you feel", "are you alright", "are you all right"]) => Ask::Feelings,
@@ -753,7 +850,7 @@ impl Parley {
         let (agree, control, aggro) = temper.as_ref().map_or((0.0, 0.0, 0.0), |t| (t.agree, t.self_control, t.aggro));
         let mut v: Vec<Choice> = vec![];
         let mut add = |ask: Ask, text: String, check: Option<(Skill, f32)>| {
-            if !self.used.contains(&ask) || matches!(ask, Ask::Trade | Ask::Bye | Ask::Wares | Ask::Gift | Ask::Stores | Ask::Stow | Ask::Haggle | Ask::Deal) {
+            if !self.used.contains(&ask) || matches!(ask, Ask::Trade | Ask::Bye | Ask::Wares | Ask::Gift | Ask::Stores | Ask::Stow | Ask::Haggle | Ask::Deal) || matches!(ask, Ask::Past | Ask::Neighbours) && self.used.iter().filter(|a| **a == ask).count() < 4 {
                 v.push(Choice { ask, text, check });
             }
         };
@@ -802,6 +899,10 @@ impl Parley {
         }
         add(Ask::Work, "What do you do here?".into(), None);
         add(Ask::Town, "Tell me about this place.".into(), None);
+        if s.land.towns[q.town as usize].culture < 9 {
+            add(Ask::Past, if self.used.contains(&Ask::Past) { "And what else is told of it?" } else { "Is there a story to it?" }.into(), None);
+            add(Ask::Neighbours, if self.used.contains(&Ask::Neighbours) { "And the others?" } else { "How do you get on with the places round about?" }.into(), None);
+        }
         add(Ask::News, "Any news?".into(), None);
         add(Ask::Rumour, "And the things people don't say out loud?".into(), Some((Skill::Talk, odds(s, self.with, 0.30, Skill::Talk, t.trust * 0.3))));
         add(Ask::Machines, "What do you know about the machines?".into(), None);
@@ -980,11 +1081,15 @@ impl Parley {
                 (_, Some(p)) => {
                     let f = s.lots.get(&(p.town, p.lot)).map_or("the place".into(), |f| f.name.clone());
                     let mine = s.lots.get(&(p.town, p.lot)).is_some_and(|f| f.owner == id);
-                    let (a, b) = role.shift();
+                    let (a, b) = s.p(id).shift();
                     format!("{} {} from {} until {}. {}", if mine { "I keep" } else { "I work at" }, f, clock(a), clock(b), say(s, Topic::Work, r))
                 }
                 _ => format!("I'm a {}. {}", role.title(), say(s, Topic::Work, r)),
             },
+            Ask::Town if s.land.history.places[town as usize].kept() => {
+                let (name, n) = (&s.land.history.places[town as usize].name, s.towns[town as usize].folk.len());
+                format!("{name} was here before there were years. Whoever built it asked us to keep it, and was going to come back. There are {n} of us, and one chair over. {}", r.pick(patter::no_way_on()))
+            }
             Ask::Town => {
                 let q = &s.land.history.places[town as usize];
                 let e = s.land.history.about(town);
@@ -1009,6 +1114,33 @@ impl Parley {
                     }
                     None => "Nothing worth the breath. Quiet's good.".into(),
                 }
+            }
+            Ask::Past => {
+                let v = s.tales_of(town, s.p(id).at);
+                // (whoever is little only knows the ones with something in the dark)
+                let v = if s.p(id).age(&s.clock) < 13.0 { s.land.history.lore.legends_of(town).map(str::to_string).collect() } else { v };
+                match v.into_iter().find(|x| !self.said.iter().any(|(_, t)| t.contains(x.as_str()))) {
+                    Some(x) => { feel(s, 0.01, 0.01); let lead = *r.pick(&["", "", "Well. ", "I had it from my mother. ", "Sit down, then. "]); format!("{lead}{x}") }
+                    None => "That's all I know. The rest of it's only true.".into(),
+                }
+            }
+            Ask::Neighbours => {
+                let v: Vec<(u16, String)> = s.land.history.lore.bonds_of(town).map(|b| (b.other(town), b.text.clone())).collect();
+                match v.into_iter().find(|x| !self.said.iter().any(|(_, t)| t.contains(x.1.as_str()))) {
+                    Some((o, x)) => {
+                        let _ = s.hear_of(o);
+                        let how = match s.between(town, o) { k if k > 0.45 => "They're all right.", k if k > 0.1 => "We get by.", k if k > -0.2 => "We nod.", k if k > -0.5 => "We don't sit at one table.", _ => "I'd not go there with our mud on my boots." };
+                        format!("{x} {how}")
+                    }
+                    None => "Those are the ones worth talking about.".into(),
+                }
+            }
+            Ask::Rumour if won && r.chance(0.5) && s.clue_here(town).is_some() => {
+                // something that lies about in this town, and that gives away another
+                let (ruin, clue) = s.clue_here(town).unwrap_or_default();
+                s.clues.push(ruin);
+                s.bearings.learn(ruin, super::bearings::Ken::Told);
+                format!("Not so loud. There's something here that nobody will throw away, and nobody will read out. It goes: \"{clue}\"")
             }
             Ask::Rumour if won => {
                 let v: Vec<Memory> = s.p(id).memory.iter().filter(|m| m.feel < -0.3).cloned().collect();
@@ -1153,8 +1285,15 @@ impl Parley {
                 None => "Done with what?".into(),
             },
             Ask::Wares | Ask::Trade => {
+                let at = s.p(id).post.map(|p| (p.town, p.lot));
+                let shut = at.is_some_and(|l| folk::sells(s.arch(l)) && s.barred(l));
                 if s.p(id).tie(PLAYER).is_some_and(|t| t.like < -0.5) {
                     "Not with you.".into()
+                } else if let Some(no) = at.and_then(|l| s.turned_away(PLAYER, l)) {
+                    no.into()
+                } else if shut && s.p(id).role != Role::Trader {
+                    // (the shop is locked, and they are on their way home)
+                    say(s, Topic::Closed, r)
                 } else {
                     self.acts.push(Upshot::OpenTrade);
                     let stall = s.p(id).post.is_some_and(|p| s.lots.get(&(p.town, p.lot)).is_some_and(|f| folk::sells(f.trade) && f.stock.iter().any(|x| x.n > 0) && (f.owner == id || f.staff.contains(&id))));
@@ -1259,6 +1398,7 @@ impl Parley {
             Ask::Insult => {
                 feel(s, -0.18, -0.08);
                 s.p_mut(id).mood.anger = (s.p(id).mood.anger + 0.4).min(1.0);
+                s.slighted(id, PLAYER, "has been insulted by the traveller, to their face");
                 let hot = s.p_mut(id).pheno().temper.aggro + s.p(id).mood.anger > 1.1;
                 if hot && s.p(id).adult(&s.clock) { self.hostile = true; self.calmed = false; say(s, Topic::Threat, r) } else { say(s, Topic::Insult, r) }
             }

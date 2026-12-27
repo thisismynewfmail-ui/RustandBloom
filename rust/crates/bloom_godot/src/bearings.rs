@@ -136,8 +136,8 @@ impl BloomWorld {
                     let (sort, size) = sort_of(l, p.id as usize, folk);
                     Some(
                         vdict! {
-                            "id" => p.id as i64, "name" => p.name.as_str(), "sort" => sort as i64, "what" => sort.text(), "size" => size as i64, "culture" => p.culture as i64, "people_name" => PEOPLES[(p.culture as usize).min(9)],
-                            "at" => Vector3::new(p.x as f32, 0.0, p.z as f32), "founded" => p.founded, "gone" => p.ended.is_some() || p.kind == Size::Ruin, "hidden" => bearings::hidden(p), "ken" => ken as i64, "folk" => folk as i64,
+                            "id" => p.id as i64, "name" => p.name.as_str(), "sort" => sort as i64, "what" => sort.text(), "size" => size as i64, "culture" => p.culture as i64, "people_name" => if p.lost() { "whoever was here before" } else { PEOPLES[(p.culture as usize).min(9)] },
+                            "at" => Vector3::new(p.x as f32, 0.0, p.z as f32), "founded" => p.founded, "gone" => (p.ended.is_some() || p.kind == Size::Ruin) && folk == 0, "hidden" => p.kept(), "ken" => ken as i64, "folk" => folk as i64,
                             "wealth" => p.wealth, "radius" => l.towns[p.id as usize].radius, "mine" => mine == Some(p.id), "capital" => p.kind == Size::Capital, "tone" => realm_colour(p.culture),
                         }
                         .to_variant(),
@@ -217,7 +217,7 @@ impl BloomWorld {
                 let h = &s.land.history.places[t.home as usize];
                 let path: PackedVector2Array = t.path.iter().rev().take(26).rev().map(|c| Vector2::new(c.0 as f32 * 32.0 + 16.0, c.1 as f32 * 32.0 + 16.0)).collect::<Vec<_>>().into();
                 let who: Vec<&str> = t.who.iter().filter(|i| **i != t.lead).map(|i: &Id| s.p(*i).given.as_str()).collect();
-                let doing = match t.leg { Leg::Pack => "packing", Leg::Walk => if t.back { "on the way home" } else { "walking" }, Leg::Look => "looking at something", Leg::Rest => "resting their feet", Leg::Camp => "camped for the night" };
+                let doing = match t.leg { Leg::Pack => "packing", Leg::Walk => if t.back { "on the way home" } else { "walking" }, Leg::Look => "looking at something", Leg::Rest => "resting their feet", Leg::Camp => "camped for the night", Leg::Fall => "in among the houses, with blackened faces" };
                 let note = format!("Of {}, {}. {doing}{}.", h.name, t.aim.text(s), if who.is_empty() { String::new() } else { format!(", with {}", who.join(", ")) });
                 v.push(&vdict! { "kind" => "party", "id" => t.id as i64, "who" => t.lead as i64, "at" => Vector3::new(p[0], p[1], p[2]), "name" => s.p(t.lead).given.as_str(), "more" => who.len() as i64, "culture" => h.culture as i64, "tone" => realm_colour(h.culture), "note" => bloom_core::life::talk::cap(&note).as_str(), "path" => &path }.to_variant());
             }
@@ -276,7 +276,6 @@ impl BloomWorld {
     /// where, and how wide).
     #[func]
     fn town_plan(&self, id: i64) -> VarDictionary {
-        use bloom_core::civ::arch::Cat;
         let Some(t) = self.land.as_ref().and_then(|l| l.towns.get(id as usize)) else { return VarDictionary::new() };
         let (mut houses, mut names, mut signs) = (PackedFloat32Array::new(), PackedStringArray::new(), PackedStringArray::new());
         let called: Vec<String> = self.stage(|st| (0..t.lots.len()).map(|i| st.soc.lots.get(&(t.place, i as u16)).map_or(String::new(), |f| f.name.clone())).collect()).unwrap_or_default();
@@ -288,32 +287,26 @@ impl BloomWorld {
             let a = l.arch();
             let n = called.get(i).filter(|n| !n.is_empty()).map_or_else(|| a.name.to_string(), |n| format!("{n}, {}", a.name));
             names.push(&GString::from(&n));
-            let sign = match (a.cat, a.name) {
-                (_, "bakery" | "grocer" | "butcher" | "fishmonger" | "greengrocer") => "food",
-                (_, "apothecary" | "clinic" | "hospital" | "surgery") => "bandage",
-                (_, "tailor") => "shirt",
-                (_, "bookshop" | "library" | "school" | "university") => "book",
-                (_, "gunsmith" | "armourer" | "barracks") => "gun",
-                (_, "smithy" | "blacksmith" | "forge") => "hammer",
-                (_, "jail" | "prison" | "constabulary" | "police station") => "cuffs",
-                (_, "florist") => "bloom",
-                (_, "bank") => "coin",
-                (Cat::Home, _) => "",
-                (Cat::Shop, _) => "bag",
-                (Cat::Table, _) => "food",
-                (Cat::Civic, _) => "crown",
-                (Cat::Faith, _) => "star",
-                (Cat::Craft, _) => "hammer",
-                (Cat::Farm, _) => "grow",
-                (Cat::Works, _) => "gear",
-                (Cat::Play, _) => "music",
-                (Cat::Mega, _) => "globe",
-                (Cat::Husk, _) => "hook",
-            };
-            signs.push(sign);
+            signs.push(bloom_core::civ::arch::house_sign(l.order.arch));
         }
         let streets: PackedFloat32Array = t.streets.iter().flat_map(|s| [s.a[0], s.a[1], s.b[0], s.b[1], s.half * 2.0]).collect::<Vec<_>>().into();
-        vdict! { "houses" => &houses, "names" => &names, "signs" => &signs, "streets" => &streets, "at" => Vector2::new(t.x0 as f32, t.z0 as f32), "wide" => t.n as f32 }
+        // each neighbourhood about the middle of its share, and each street along its longest stretch
+        let mut mid: Vec<(i64, i64, i64)> = vec![(0, 0, 0); t.wards.len()];
+        for b in (0..t.n).step_by(8) {
+            for a in (0..t.n).step_by(8) {
+                let (x, z) = (t.x0 + a, t.z0 + b);
+                if let Some(k) = t.ward_ix(x, z).filter(|_| ((x - t.x0 - t.n / 2) as f32).hypot((z - t.z0 - t.n / 2) as f32) < t.radius) {
+                    let m = &mut mid[k];
+                    *m = (m.0 + x as i64, m.1 + z as i64, m.2 + 1);
+                }
+            }
+        }
+        let wards: VarArray = t.wards.iter().zip(&mid).filter(|(_, m)| m.2 > 2).map(|(w, m)| vdict! { "name" => w.name.as_str(), "says" => w.kind.says(), "kind" => format!("{:?}", w.kind).as_str(), "at" => Vector2::new((m.0 / m.2) as f32, (m.1 / m.2) as f32), "size" => m.2 * 64 }.to_variant()).collect();
+        let ways: VarArray = t.ways.iter().enumerate().filter_map(|(k, n)| {
+            let s = t.streets.iter().filter(|s| s.name as usize == k + 1).max_by(|a, b| { let l = |s: &bloom_core::civ::town::Street| (s.b[0] - s.a[0]).hypot(s.b[1] - s.a[1]); l(a).total_cmp(&l(b)) })?;
+            Some(vdict! { "name" => n.as_str(), "a" => Vector2::new(s.a[0], s.a[1]), "b" => Vector2::new(s.b[0], s.b[1]) }.to_variant())
+        }).collect();
+        vdict! { "wards" => &wards, "ways" => &ways, "houses" => &houses, "names" => &names, "signs" => &signs, "streets" => &streets, "at" => Vector2::new(t.x0 as f32, t.z0 as f32), "wide" => t.n as f32 }
     }
     /// Everywhere with a name, whether one knows of it or not: for whoever is testing.
     #[func]
@@ -325,7 +318,7 @@ impl BloomWorld {
             .iter()
             .map(|p| {
                 vdict! {
-                    "id" => p.id as i64, "name" => p.name.as_str(), "kind" => format!("{:?}", p.kind).as_str(), "culture" => p.culture as i64, "people_name" => PEOPLES[(p.culture as usize).min(9)], "at" => Vector3::new(p.x as f32, 0.0, p.z as f32),
+                    "id" => p.id as i64, "name" => p.name.as_str(), "kind" => format!("{:?}", p.kind).as_str(), "culture" => p.culture as i64, "people_name" => if p.lost() { "whoever was here before" } else { PEOPLES[(p.culture as usize).min(9)] }, "at" => Vector3::new(p.x as f32, 0.0, p.z as f32),
                     "founded" => p.founded, "gone" => p.ended.is_some(), "folk" => folk.get(p.id as usize).copied().unwrap_or(0) as i64, "wealth" => p.wealth, "purpose" => p.purpose.as_str(),
                 }
                 .to_variant()
@@ -339,11 +332,22 @@ impl BloomWorld {
         let past: PackedStringArray = l.history.about(id as u16).iter().map(|e| GString::from(&format!("{}. {}", e.year, e.text))).collect::<Vec<_>>().into();
         let news: PackedStringArray = self.stage(|st| st.soc.towns[id as usize].news.iter().rev().take(8).map(|n| GString::from(n.text.as_str())).collect::<Vec<_>>()).unwrap_or_default().into();
         let p = &l.history.places[id as usize];
-        // what a storyteller added, if one was asked to
+        // what is told of it (`civ::annals`): how it began, who came of it, how it stands with the others, and what is only said
         let w = &l.history.lore;
-        let said: PackedStringArray = w.legends.iter().filter(|q| q.0 == id as u16).map(|q| GString::from(q.1.as_str())).collect::<Vec<_>>().into();
+        let id = id as u16;
+        let list = |v: Vec<String>| -> PackedStringArray { v.iter().map(|s| GString::from(s.as_str())).collect::<Vec<_>>().into() };
+        let said = list(w.legends_of(id).map(str::to_string).collect());
+        let began = list(w.founding(id).map(str::to_string).into_iter().collect());
+        let souls = list(w.souls_of(id).map(|q| q.text.clone()).collect());
+        let bonds = list(w.bonds_of(id).map(|b| b.text.clone()).collect());
+        // and what the player has found out that nobody will say
+        let secret = self.stage(|st| {
+            let k = w.secret_of(id)?;
+            if st.soc.truths.contains(&id) { Some(vec![k.truth.clone()]) } else if st.soc.clues.contains(&id) { Some(vec![format!("{} Something may still lie {}.", k.clue, k.spot)]) } else { None }
+        }).flatten().unwrap_or_default();
+        let secret = list(secret);
         let folk: PackedStringArray = w.peoples.iter().filter(|q| q.culture == p.culture).flat_map(|q| q.lines()).map(|s| GString::from(&s)).collect::<Vec<_>>().into();
-        vdict! { "past" => &past, "news" => &news, "said" => &said, "folk" => &folk, "ruler" => l.history.ruler(p.culture) }
+        vdict! { "past" => &past, "news" => &news, "said" => &said, "folk" => &folk, "began" => &began, "souls" => &souls, "bonds" => &bonds, "secret" => &secret, "ruler" => l.history.ruler(p.culture) }
     }
 
     // ------------------------------------------------------------- what one has written on it
@@ -472,6 +476,11 @@ impl BloomWorld {
             d
         })
         .unwrap_or_default()
+    }
+    /// Turn round. One is where one was, some hours later.
+    #[func]
+    fn travel_off(&self) -> bool {
+        self.stage(|st| st.turn_back()).unwrap_or(false)
     }
     /// One is there and there is ground to stand on: get down. Where one has come to, and what there is to tell of the road.
     #[func]

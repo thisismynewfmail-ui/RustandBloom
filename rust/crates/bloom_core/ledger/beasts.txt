@@ -17,3 +17,83 @@ shepherd
 thresher
 counter
 suture
+hare
+squirrel
+moose
+elk
+reindeer
+ibex
+chamois
+bison
+wild horse
+gazelle
+giraffe
+elephant
+mammoth
+oryx
+buffalo
+zebra
+camel
+tapir
+tortoise
+marmot
+beaver
+lynx
+snow leopard
+leopard
+tiger
+lion
+white bear
+hyena
+jackal
+badger
+otter
+wolverine
+monitor lizard
+crocodile
+viper
+heron
+crane
+flamingo
+duck
+goose
+gull
+eagle
+vulture
+owl
+grouse
+starlings
+finches
+bats
+trout
+pike
+carp
+eel
+minnows
+mackerel
+shark
+jellyfish
+crab
+frog
+wild bees
+butterflies
+fireflies
+moths
+seal
+rasper
+calf tick
+sexton beetle
+lancet
+tear moths
+slough eel
+ossifrage
+wind scorpion
+pit jaw
+bone cracker
+nailback
+iron snail
+rust rat
+cinder adder
+ember salamander
+vent crab
+cyst sow

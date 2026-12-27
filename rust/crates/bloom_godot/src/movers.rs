@@ -9,6 +9,7 @@ use crate::world::BloomWorld;
 use bloom_core::civ::mover::Mover;
 use bloom_core::civ::place::Placed;
 use bloom_core::world::chunk::{Reader, Store};
+use bloom_core::world::lit::{Air, Lit};
 use glam::{Quat, Vec3};
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
 use godot::classes::MeshInstance3D;
@@ -27,6 +28,7 @@ struct Part {
     reach: f32,
     node: Gd<MeshInstance3D>,
     seen: bool,
+    lit: Lit,
 }
 impl Part {
     fn mover(&self, k: u16) -> &Mover {
@@ -39,6 +41,7 @@ pub struct Movers {
     all: FxHashMap<Key, Part>,
     t: f64,
     frame: usize,
+    pub air: Air,
 }
 
 /// How far off a part that size is still worth moving.
@@ -77,7 +80,7 @@ impl Movers {
                 node.set_cast_shadows_setting(if reach > 2.5 { ShadowCastingSetting::ON } else { ShadowCastingSetting::OFF });
                 parent.add_child(&node);
                 let yaw = Quat::from_rotation_y(-(s.rot as f32) * std::f32::consts::FRAC_PI_2);
-                self.all.insert(key, Part { of: of.clone(), at, yaw, reach, node, seen: true });
+                self.all.insert(key, Part { of: of.clone(), at, yaw, reach, node, seen: true, lit: Lit::default() });
                 made += 1;
                 if made == 3 {
                     return;
@@ -109,7 +112,9 @@ impl Movers {
                 let c = at.floor().as_ivec3();
                 let v = [(0, 0, 0), (0, 2, 0), (1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1)].map(|(a, b, c2)| r.light(c.x + a, c.y + b, c.z + c2));
                 let q = |s: u32| v.iter().map(|l| l >> s & 15).max().unwrap_or(0) as f32 / 15.0;
-                p.node.set_instance_shader_parameter("cell_light", &Vector4::new(q(8), q(4), q(0), q(12)).to_variant());
+                p.lit.feel(&mut r, at, dt * 12.0, &self.air);
+                p.lit.cell = [q(8), q(4), q(0), q(12)];
+                conv::lit(&mut p.node, &p.lit);
             }
         }
     }

@@ -44,13 +44,15 @@ pub struct Trigger {
     pub climb: [f32; 2],
     /// a blow that was asked for from elsewhere
     pub nudge: bool,
+    /// seconds of work that blows have done to a wall, or to a thing, since the last frame: `player.gd` hands them on to `dig`
+    worked: f32,
     /// what has happened since the last frame, for the screen
     flashes: u32,
     ammo: u32,
 }
 impl Default for Trigger {
     fn default() -> Self {
-        Trigger { wield: Wield::default(), stack: None, owed: vec![], held: 0.0, spent: false, idle: 0.0, rng: Rng::new(0x7216), sight: 0.0, look: Vec3::NEG_Z, turn: [0.0; 2], know: 1.0, climb: [0.0; 2], nudge: false, flashes: 0, ammo: 0 }
+        Trigger { wield: Wield::default(), stack: None, owed: vec![], held: 0.0, spent: false, idle: 0.0, rng: Rng::new(0x7216), sight: 0.0, look: Vec3::NEG_Z, turn: [0.0; 2], know: 1.0, climb: [0.0; 2], nudge: false, worked: 0.0, flashes: 0, ammo: 0 }
     }
 }
 
@@ -147,7 +149,11 @@ impl Trigger {
             }
         } else {
             // the wall, then
-            match st.aim(eye, look, reach) {
+            let at = st.aim(eye, look, reach);
+            if matches!(at, Aim::Prop { .. } | Aim::Block { .. } | Aim::Wheels { .. }) {
+                self.worked += arm.pace.max(0.3) * (1.0 + charge);
+            }
+            match at {
                 a @ Aim::Prop { .. } => {
                     st.knock(&a);
                 }
@@ -155,6 +161,7 @@ impl Trigger {
                     st.events.push(Event::Scar { at, normal, on: bloom_core::world::block::id(state), how: arm.how, size: 0.35 });
                     st.events.push(Event::Sound { name: if arm.how == How::Shock && self.wield.load > 0 { "arm.spit" } else { "arm.clash" }, at, loud: 0.5 });
                 }
+                Aim::Wheels { .. } => st.events.push(Event::Sound { name: "arm.clash", at: eye + look * arm.reach, loud: 0.5 }),
                 _ => {}
             }
         }
@@ -386,8 +393,8 @@ impl BloomWorld {
         }
         self.news.extend(out);
         let t = &mut self.play.trig;
-        let shots = std::mem::take(&mut t.flashes);
-        let mut d = vdict! { "shots" => shots as i64, "climb" => t.climb[0], "swerve" => t.climb[1], "sight" => t.sight, "charge" => t.wield.charge, "heat" => t.wield.heat, "glass" => t.wield.piece.map_or(1.0, |p| p.glass()) };
+        let (shots, worked) = (std::mem::take(&mut t.flashes), std::mem::take(&mut t.worked));
+        let mut d = vdict! { "shots" => shots as i64, "climb" => t.climb[0], "swerve" => t.climb[1], "sight" => t.sight, "charge" => t.wield.charge, "heat" => t.wield.heat, "worked" => worked, "glass" => t.wield.piece.map_or(1.0, |p| p.glass()) };
         if let Some(p) = t.wield.piece {
             d.set("weapon", &crate::arms::brief(&p));
         }

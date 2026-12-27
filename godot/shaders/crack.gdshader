@@ -1,4 +1,4 @@
-// Fractures that spread from the middle of a face as it is worked at.
+// Fractures that spread through a thing as it is worked at: from the middle of a face, and of every metre of a larger one.
 shader_type spatial;
 render_mode unshaded, cull_back, shadows_disabled, depth_draw_never;
 
@@ -13,13 +13,14 @@ float hash(vec2 p) {
 }
 
 void vertex() {
-	at = VERTEX + 0.5;
+	at = VERTEX;
 	nrm = NORMAL;
 }
 
 void fragment() {
 	vec3 a = abs(nrm);
 	vec2 uv = a.x > 0.5 ? at.zy : (a.y > 0.5 ? at.xz : at.xy);
+	uv = fract(uv);
 	vec2 t = floor(uv * 32.0);
 	// ridges between jittered cells make branching lines
 	vec2 g = t / 7.0;
@@ -33,7 +34,9 @@ void fragment() {
 	}
 	float line = f2 - f1;
 	float reach = length(uv - 0.5) * 1.35 + hash(t) * 0.12;
-	if (line > 0.17 || reach > done * 1.15) discard;
-	ALBEDO = vec3(0.03, 0.02, 0.05);
-	ALPHA = 0.78;
+	if (line > 0.26 || reach > done * 1.15) discard;
+	// dark in the middle, with a pale lip where it has splintered: it can be seen on coal and on chalk
+	bool lip = line > 0.17;
+	ALBEDO = lip ? vec3(0.78, 0.74, 0.70) : vec3(0.03, 0.02, 0.05);
+	ALPHA = lip ? 0.30 : 0.80;
 }

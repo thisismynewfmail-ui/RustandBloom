@@ -8,7 +8,7 @@ A world is a folder. Everything a person might want to read is plain text.
 |---|---|---|
 | `world.json` | the title page's card, the seed, `version` | name |
 | `history.json` | six centuries | name |
-| `society.json` | the `Books`: clock, towns, minds, errands, ropes, leashes, capsules, switches, the places one has been to... | name |
+| `society.json` | the `Books`: clock, towns, minds, errands, ropes, leashes, capsules, switches, the places one has been to; every letter there is (`desk`), and whatever has been read (`library`)... | name |
 | `economy.json` | every business and home | name |
 | `npcs/<town>/<id> <name>.json` | one person each; the dead lie in `graves` | name |
 | `towns.lz4` | streets, plots and benches as they were first laid out | name |

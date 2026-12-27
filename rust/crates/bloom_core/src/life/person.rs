@@ -96,6 +96,12 @@ pub enum Deed {
     Wrecked,
     /// held a weapon on somebody
     Menaced,
+    /// was seen about in what one does not go about in
+    Exposed,
+    /// wore a uniform that was not theirs to wear
+    Posed,
+    /// an animal was seen that one would rather not have about, or has bitten somebody; its name is in the note
+    Beast,
 }
 impl Deed {
     /// How it leaves people feeling about whoever did it, and how much it is worth telling.
@@ -115,6 +121,7 @@ impl Deed {
             Deed::Wed | Deed::Born => (0.2, 0.55),
             Deed::Died | Deed::Vanished => (0.0, 0.85),
             Deed::Machine => (0.0, 1.0),
+            Deed::Beast => (0.0, 0.6),
             Deed::Arrested => (-0.25, 0.55),
             Deed::Kissed | Deed::Courted | Deed::Danced => (0.05, 0.4),
             Deed::Parted | Deed::Refused => (0.0, 0.4),
@@ -125,6 +132,8 @@ impl Deed {
             Deed::Menaced => (-0.45, 0.6),
             Deed::Escaped => (0.0, 0.8),
             Deed::Told => (-0.05, 0.2),
+            Deed::Exposed => (0.0, 0.55),
+            Deed::Posed => (-0.3, 0.5),
             _ => (0.02, 0.08),
         }
     }
@@ -135,9 +144,9 @@ impl Deed {
             Deed::Kissed => "kissed", Deed::Courted => "courted", Deed::Refused => "turned down", Deed::Wed => "married", Deed::Parted => "left", Deed::Born => "had a child with",
             Deed::Died => "buried", Deed::Worked => "worked beside", Deed::Fired => "dismissed", Deed::Built => "built something for", Deed::Found => "found", Deed::Arrested => "arrested",
             Deed::Fled => "ran from", Deed::Fought => "fought", Deed::Won => "beat", Deed::Lost => "lost to", Deed::Vanished => "was the last to see", Deed::Machine => "saw a machine take",
-            Deed::Trespass => "broke in on", Deed::Begged => "begged from", Deed::Danced => "danced with", Deed::Prayed => "prayed for", Deed::Drunk => "drank with", Deed::Confided => "confided in",
+            Deed::Exposed => "was seen in the wrong clothes by", Deed::Posed => "wore the uniform of", Deed::Trespass => "broke in on", Deed::Begged => "begged from", Deed::Danced => "danced with", Deed::Prayed => "prayed for", Deed::Drunk => "drank with", Deed::Confided => "confided in",
             Deed::Lied => "lied to", Deed::Joined => "went off with", Deed::Paid => "paid", Deed::Praised => "praised", Deed::Shocked => "put a current through", Deed::Explored => "explored with",
-            Deed::Wonder => "marvelled with", Deed::Nightmare => "dreamed of", Deed::Seized => "held captive", Deed::Escaped => "got away from", Deed::Told => "told the watch about", Deed::Menaced => "pointed a weapon at", Deed::Wrecked => "drove into something belonging to", Deed::Robbed => "robbed",
+            Deed::Wonder => "marvelled with", Deed::Nightmare => "dreamed of", Deed::Seized => "held captive", Deed::Escaped => "got away from", Deed::Told => "told the watch about", Deed::Menaced => "pointed a weapon at", Deed::Wrecked => "drove into something belonging to", Deed::Robbed => "robbed", Deed::Beast => "met a beast with",
         }
     }
 }
@@ -206,6 +215,9 @@ pub struct Intent {
     /// a particular spot, when it is nobody's address
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<[f32; 3]>,
+    /// not before this moment
+    #[serde(default)]
+    pub from: f64,
 }
 
 /// What someone is for, in the town's reckoning.
@@ -442,6 +454,23 @@ pub struct Person {
     /// what they last chose to have on: anything else is somebody else's doing
     #[serde(default)]
     pub dressed: u64,
+    /// what they have on it for, and what hangs in the wardrobe meanwhile (`attire`)
+    #[serde(default)]
+    pub garb: super::attire::Garb,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trunk: Vec<(super::attire::Garb, Vec<Garment>)>,
+    /// one of those who were here before anybody, out of a city that nobody has found (`civ::fallen`)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub elder: bool,
+    /// 0 dry .. 1 wet through
+    #[serde(default)]
+    pub soaked: f32,
+    /// the calling their work clothes were made for
+    #[serde(default)]
+    pub suited: Option<Role>,
+    /// when they are wanted at work, when that is not simply as their trade usually has it (`hours`)
+    #[serde(skip)]
+    pub rota: Option<super::hours::Rota>,
     /// what they know of weapons, and what they cannot forget about one
     #[serde(default, skip_serializing_if = "super::arms::Lore::is_none")]
     pub lore: super::arms::Lore,
@@ -455,6 +484,10 @@ impl Person {
     }
     pub fn age(&self, c: &Clock) -> f32 {
         c.age(self.born)
+    }
+    /// Hours on duty: their own, or those of the trade. The end may pass midnight.
+    pub fn shift(&self) -> (f32, f32) {
+        self.rota.map_or(self.role.shift(), |r| (r.from, r.to))
     }
     pub fn adult(&self, c: &Clock) -> bool {
         self.age(c) >= 18.0

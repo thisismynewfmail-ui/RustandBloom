@@ -8,6 +8,8 @@ const PAGES := [
 	["bag", {}], ["bag", {"mirror": true}], ["bag", {"bench": 245, "name": "oven"}], ["map", {}], ["market", {}], ["settings", {}], ["pause", {}], ["admin", {}], ["sleep", {}],
 	["help", {}], ["say", {}], ["sleep", {"cell": 3.0}],
 	["pages", {"page": "people"}], ["pages", {"page": "standing"}], ["pages", {"page": "party"}], ["pages", {"page": "phone"}], ["pages", {"page": "board"}], ["pages", {"page": "book", "title": "A test", "text": "Words. ", "seed": 7, "kind": 0}],
+	["pages", {"page": "book", "title": "Ada to Tom", "text": "Tom,\n\nWords, and more of them.\n\nAda", "paper": "Letter", "sign": "letter"}], ["pages", {"page": "book", "title": "By Nell, eight", "text": "this is us", "paper": "Drawing", "sign": "heart"}],
+	["pages", {"page": "book", "title": "Tom Marsh", "text": "Tom Marsh\n560 to 611\n\nMind the step.", "paper": "Gravestone", "sign": "skull"}],
 ]
 const WALKS := ["forward", "forward", "forward", "back", "left", "right"]
 ## Buttons that would end the test, leave the machine, or change how it is played for good.

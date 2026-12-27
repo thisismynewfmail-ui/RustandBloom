@@ -69,6 +69,8 @@ Everything is reached from `bloom_core/src/lib.rs`.
 | `life/stage.rs`, `life/live.rs`, `life/sense.rs` | everybody in sight: bodies, senses, reactions | [minds](systems/minds.md), [senses](systems/senses.md) |
 | `life/recall.rs` | what people know of where things are | [memory of places](systems/memory-of-places.md) |
 | `life/law.rs` | how word reaches the watch | [law](systems/law.md) |
+| `life/hours.rs`, `life/lamps.rs`, `life/nights.rs` | when places shut and who locks them; who has a light on; evenings, feasts and market days | [day and night](systems/day-and-night.md) |
+| `life/attire.rs` | what everybody has on, what the place asks for, and what they make of the difference | [attire](systems/attire.md) |
 | `life/aware.rs` | noticing that one is held, and trying to get out | [awareness](systems/awareness.md) |
 | `life/presence.rs` | how much company somebody can take, and how little | [company](systems/company.md) |
 | `life/passion.rs` | feelings that get out | [emotion](systems/emotion.md) |
@@ -85,8 +87,11 @@ Everything is reached from `bloom_core/src/lib.rs`.
 | `life/tidings.rs` | what the player is told, and what can be read off somebody at a glance | [tidings](systems/tidings.md) |
 | `life/council.rs`, `life/yard.rs`, `life/build.rs`, `life/groundwork.rs`, `life/settle.rs`, `civ/growth.rs` | what a place wants, what it has to build with, the crews that put it up together, and new villages | [settlements](systems/settlements.md) |
 | `life/trek.rs` | explorers: going to see what is there, and telling | [explorers](systems/explorers.md) |
+| `life/elders.rs`, `civ/fallen.rs` | cities older than anybody, and the few of them that were never empty | [lost cities](systems/lost-cities.md) |
 | `life/bearings.rs`, `world/chart.rs`, `world/seals.rs` | what the player knows of the country; the map; going there | [the map](systems/map.md) |
-| `llm/` | a language model as somebody's voice, or their whole mind | [the language model](systems/language-model.md) |
+| `civ/annals.rs`, `civ/telling.rs`, `civ/creed.rs`, `civ/phrase.rs` | what is remembered of those six centuries, and by whom | [what is remembered](systems/lore.md) |
+| `life/pen.rs`, `life/inkwell.rs`, `life/post.rs`, `life/papers.rs` | everything that can be read, who wrote it and why; letters; what hangs on walls | [whatever is written](systems/written-things.md) |
+| `llm/`, `life/advice.rs` | a language model as somebody's voice, or their whole mind; and as a word in the ear of whoever has to decide | [the language model](systems/language-model.md) |
 | `save.rs`, `ledger.rs` | a world as a folder; what must never be renumbered | [saves](SAVES.md) |
 
 To add to any of it, read [EXTENDING](EXTENDING.md) first. To check it, [TESTING](TESTING.md).

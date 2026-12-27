@@ -189,7 +189,7 @@ impl Stage {
         let q = self.soc.p(a.id);
         let t = q.tie(n.by).copied().unwrap_or(Tie::new(n.by, 0.0));
         let e = q.pheno.as_ref().map_or(0.0, |p| p.temper.empathy);
-        let busy = matches!(a.plan.front(), Some(Step::Stay(Stay::Bench | Stay::Serve | Stay::Bed | Stay::Teach | Stay::Study)));
+        let busy = matches!(a.plan.front(), Some(Step::Stay(Stay::Bench | Stay::Serve | Stay::Bed | Stay::Teach | Stay::Study))) || a.plan.iter().take(2).any(|s| s.firm());
         let will = 0.12 + 0.35 * s.warm + 0.5 * (0.6 - q.need.company).max(0.0) + 0.4 * t.like + 0.10 * e - 0.8 * q.crowded - if busy { 0.5 } else { 0.0 } - 0.3 * t.fear;
         a.focus = Focus { at: n.at, who: n.by, pull: 0.9, until: self.time + 2.4 };
         let k = a.rng.f32();

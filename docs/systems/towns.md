@@ -32,7 +32,17 @@ a way from each neighbourhood to the next, along what is already there where it 
 streets of its own, as far apart as its kind wants (`Quarter::block`) and as crooked as its people make them (`wander`).
 What is joined to nothing is joined or taken up. `Planner::deal` gives every trade the best address in a quarter where it
 belongs, `homes` and at the last `squeeze` see to it that there are as many beds as people. Quays, heights and the great
-works have their own rules: `civ/site.rs`.
+works have their own rules: `civ/site.rs`. So have two quarters, which get their houses before anybody else comes for the
+ground: the one that lives at night (`evening`), and the one that people from elsewhere built (`from_home`: some shops, and
+roofs over their heads). `folk::settle_town` gives those beds to families of that people, `employ` has one of theirs keep the
+shop, and whoever moves in later looks among their own first (`remove_to`).
+
+**Everything has a name.** `ward::christen` names the quarters; the great ways are named as they are laid, and
+`Planner::baptise` names the rest: what runs on in a straight line is one street, called as whoever lives in that quarter
+would call it. `Town::street_name` and `ward_at` say what a spot is called, and `Society::address` puts it as one says it to
+somebody ("on Butter Row, in Cheapacre"). That is what people say when they give directions, what a signpost says, and what
+the language model is told. The player sees it under the name of the town on walking in (`godot/scripts/ui/hud.gd`), on the
+map when close, and on plates at the corners (`Town::corners`, `Placed::plate`).
 
 A town is added to while everybody is reading it, and nobody waits for a lock to find out where a wall is. Its lots,
 streets, lamps and trees are lists that only get longer and never move what is in them, and its ground is a field of small
@@ -45,7 +55,9 @@ and whoever was still reading the old one can finish (`civ::land::Towns`).
 and boarded windows, which is what a poor street has; then the roof, the floors and the tops of the walls, with the rubble
 round their feet and a tree in it. A place the chronicle says fell silent (`Kind::Ruin`) is planned as it stood on its last
 evening and then aged by the years since (`civ/fallen.rs`). The few whose purpose is `lost` are older than the nine peoples:
-all their ways of building at once, in black stone (`style::ELDER`), and nobody knows where they are until somebody goes.
+all their ways of building at once, in black stone (`style::ELDER`), and nobody knows where they are until somebody goes. What
+their people had on them still lies about there (`finds`), and a few things that ought not to have been made. Two or three of them
+[are lived in](lost-cities.md).
 
 To look at towns without the game: `cargo run --profile quick -p bloom_core --example town -- 5 out.ppm capital` (or `town`,
 `village`, `hamlet`), with `purse` after it to see who has money, or `scan` instead to count beds in every place there is.

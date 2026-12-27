@@ -149,3 +149,19 @@ fuse
 arrowhead
 fletching
 gun oil
+fur pelt
+antler
+horn
+ivory
+tallow
+sinew
+claw
+venom
+musk
+scaly hide
+carapace
+chitin
+quill
+iron scale
+guano
+dung

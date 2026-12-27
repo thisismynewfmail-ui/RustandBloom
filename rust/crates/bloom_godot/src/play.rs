@@ -33,16 +33,38 @@ use bloom_core::world::block::{self, *};
 use bloom_core::world::chunk::Reader;
 use bloom_core::world::things;
 use glam::Vec3;
-use godot::classes::ImageTexture;
+use godot::classes::{ArrayMesh, ImageTexture};
 use godot::prelude::*;
 use rustc_hash::FxHashMap;
 use std::sync::atomic::Ordering::Relaxed;
+
+/// What is being worked at.
+#[derive(Clone, Copy, PartialEq)]
+enum Work { Cell((i32, i32, i32)), Prop(u32), Wheels(u32) }
+/// How far along it is; how long it takes with what is in the hand; and how long ago the last blow fell. It does not matter
+/// whether one keeps at it or lands blow after blow.
+#[derive(Clone, Copy)]
+struct Dig { what: Work, done: f32, need: f32, with: u16, rest: f32 }
+const FORGET: f32 = 2.5;
+fn work_of(a: &Aim) -> Option<(Work, f32)> {
+    Some(match a {
+        Aim::Block { cell, dist, .. } => (Work::Cell(*cell), *dist),
+        Aim::Prop { prop, dist, .. } => (Work::Prop(prop.id), *dist),
+        Aim::Wheels { id, dist, .. } => (Work::Wheels(*id), *dist),
+        _ => return None,
+    })
+}
 
 #[derive(Default)]
 pub struct Play {
     pub on: bool,
     /// the weather over their head
     pub sky: bloom_core::world::weather::Local,
+    /// how they are lit, and what has come down on them
+    pub lit: bloom_core::world::lit::Lit,
+    /// where they have just set a foot, and which one is next
+    pub print: Option<(Vec3, f32, f32)>,
+    left_foot: bool,
     pub pos: Vec3,
     pub vel: Vec3,
     pub touch: Touch,
@@ -58,7 +80,7 @@ pub struct Play {
     sol: Solid,
     space: Space,
     aimed: Option<Aim>,
-    dig: Option<((i32, i32, i32), f32)>,
+    dig: Option<Dig>,
     cool: f32,
     pub parley: Option<Parley>,
     icons: FxHashMap<(u16, u64), Gd<ImageTexture>>,
@@ -87,6 +109,8 @@ pub struct Play {
     rng: Option<Rng>,
     /// what the hand holds, and how much is left in it
     item: Option<(u16, u32)>,
+    /// the same as it looks (`Stack::look`)
+    look_of: u32,
     /// more of what that takes, in the bag
     spare: u32,
     /// share of a grown man's strength
@@ -231,7 +255,8 @@ fn draft(o: &VarDictionary, clock: &Clock, town: u16) -> (Person, Rng) {
     p.fat = 0.10 + 0.5 * ph.fat_set;
     p.muscle = 0.2 + 0.5 * ph.muscle;
     p.skills = [0.08; 16];
-    folk::clothe(&mut p, clock, 0.35, &mut r);
+    let of = p.culture;
+    folk::clothe(&mut p, of, clock, 0.35, &mut r);
     (p, r)
 }
 
@@ -280,7 +305,7 @@ pub fn stack_dict(s: &Stack) -> VarDictionary {
         What::Block => "block", What::Goods => "goods", What::Material => "material", What::Food { .. } => "food", What::Use(_) => "tool", What::Weapon(_) => "weapon", What::Ammo => "ammo",
         What::Heal(_) => "medicine", What::Seed(_) => "seed", What::Wear => "clothing", What::Coin => "coin",
     };
-    let look = s.wear.as_ref().map_or(if matches!(s.id, FLOWER_SEED | CUT_FLOWER) { s.data as u64 } else { 0 }, |g| g.seed as u64 ^ (g.quality as u64) << 32 ^ (g.def as u64) << 40);
+    let look = s.wear.as_ref().map_or(if matches!(s.id, FLOWER_SEED | CUT_FLOWER) { s.data as u64 } else { s.cut as u64 }, |g| g.seed as u64 ^ (g.quality as u64) << 32 ^ (g.def as u64) << 40);
     let info = match d.kind {
         What::Food { food, water, drunk, .. } => format!("feeds {:.0}, quenches {:.0}{}", food * 100.0, water * 100.0, if drunk > 0.0 { ", strong" } else { "" }),
         What::Weapon(a) if a.ammo != 0 => format!("harm {:.0}, {} in it", a.damage * a.pellets as f32, s.data),
@@ -291,7 +316,7 @@ pub fn stack_dict(s: &Stack) -> VarDictionary {
     };
     // how many shots there are in it, of how many
     let room = s.arm().map_or(0, |a| a.load as i64);
-    let mut out = vdict! { "load" => if room > 0 { s.data as i64 } else { 0 }, "room" => room, "id" => s.id as i64, "name" => s.name().as_str(), "n" => s.n as i64, "q" => s.q as i64, "kind" => kind, "value" => s.value(), "weight" => d.weight * s.n as f32, "max" => d.stack as i64, "look" => look as i64, "cut" => s.id < PROP0 && matches!(BLOCKS[s.id as usize].kind, block::Kind::Mat | block::Kind::Glass), "info" => info.as_str(), "stolen" => s.owner != 0, "locked" => s.locked() };
+    let mut out = vdict! { "load" => if room > 0 { s.data as i64 } else { 0 }, "room" => room, "id" => s.id as i64, "name" => s.name().as_str(), "n" => s.n as i64, "q" => s.q as i64, "kind" => kind, "value" => s.value(), "weight" => d.weight * s.n as f32, "max" => d.stack as i64, "look" => look as i64, "cut" => s.cut == 0 && s.id < PROP0 && matches!(BLOCKS[s.id as usize].kind, block::Kind::Mat | block::Kind::Glass), "info" => info.as_str(), "stolen" => s.owner != 0, "locked" => s.locked() };
     crate::cards::tell(s, &mut out);
     out
 }
@@ -314,7 +339,7 @@ impl BloomWorld {
             Then::OpenTalk(i) => vdict! { "talk" => i as i64 },
             Then::OpenTrade(i) => vdict! { "trade" => i as i64 },
             Then::OpenMirror => vdict! { "mirror" => true },
-            Then::OpenBook { title, text, key } => vdict! { "book" => title.as_str(), "text" => text.as_str(), "seed" => key.map_or(0, |k| k.0 as i64), "kind" => key.map_or(0, |k| k.1 as i64) },
+            Then::OpenBook { title, text, paper, key } => vdict! { "book" => title.as_str(), "text" => text.as_str(), "paper" => paper.text(), "sign" => paper.sign(), "seed" => key.map_or(0, |k| k.0 as i64), "kind" => key.map_or(0, |k| k.1 as i64) },
             Then::OpenBoard => vdict! { "board" => true },
             Then::SitAt { at, yaw, h } => {
                 self.play.seat = Some((at, yaw, h));
@@ -813,6 +838,10 @@ impl BloomWorld {
             if q.stride > if mode == 1 { 1.75 } else { 1.25 } {
                 q.stride = 0.0;
                 step = true;
+                q.left_foot = !q.left_foot;
+                let way = if flat > 0.6 { bloom_core::life::live::yaw_of(Vec3::new(q.vel.x, 0.0, q.vel.z)) } else { q.yaw };
+                let side = Vec3::new(way.cos(), 0.0, -way.sin()) * if q.left_foot { -0.10 } else { 0.10 };
+                q.print = Some((q.pos + side, way, 0.12));
             }
         }
         let floor = dig_sound(q.touch.floor);
@@ -876,13 +905,28 @@ impl BloomWorld {
         let (name, sub) = st.label(&a);
         let room = st.extent(&a);
         let hand = st.hand_does(&a).unwrap_or("");
+        // masonry has its edges drawn. What hangs on it, stands on it or can be used is a thing, and is marked as things are; and no
+        // line goes through a piece of furniture
+        let (mut piece, mut frame, mut key) = (false, false, 0u64);
+        match &a {
+            Aim::Block { cell, next, state, .. } => {
+                piece = block::apart(*state) || !verbs.is_empty();
+                frame = !piece && !st.crowded(*cell) && !st.crowded(*next);
+                key = bloom_core::rng::hash(*state as u64, &[cell.0 as i64, cell.1 as i64, cell.2 as i64]);
+                for v in st.shape_of(*cell, *state).iter().flatten() {
+                    key = bloom_core::rng::hash(key, &[(v * 64.0) as i64]);
+                }
+            }
+            Aim::Prop { prop, .. } => key = bloom_core::rng::hash(prop.id as u64, &[prop.kind as i64, (prop.fill * 64.0) as i64]),
+            _ => {}
+        }
         // what lies there, as a slot would show it; and something long has corners of its own
         let lying = if let Aim::Thing { id, .. } = &a { st.things.iter().find(|t| t.id == *id).map(|t| stack_dict(&t.stack)) } else { None };
         let corners = st.corners(&a);
         drop(st);
         let kind = match &a { Aim::Beast { .. } => "beast", Aim::None => "none", Aim::Block { .. } => "block", Aim::Prop { .. } => "prop", Aim::Wheels { .. } => "wheels", Aim::Person { .. } => "person", Aim::Thing { .. } => "thing" };
         let v: PackedStringArray = verbs.iter().map(|v| GString::from(v.text())).collect::<Vec<_>>().into();
-        let mut d = vdict! { "kind" => kind, "name" => name.as_str(), "sub" => sub.as_str(), "verbs" => &v, "hand" => hand };
+        let mut d = vdict! { "kind" => kind, "name" => name.as_str(), "sub" => sub.as_str(), "verbs" => &v, "hand" => hand, "key" => key as i64 };
         if let Some((lo, hi)) = room {
             d.set("box", Aabb::new(conv::v3(lo), conv::v3(hi - lo)));
         }
@@ -895,6 +939,8 @@ impl BloomWorld {
         match &a {
             Aim::Block { cell, dist, normal, .. } => {
                 d.set("cell", Vector3i::new(cell.0, cell.1, cell.2));
+                d.set("piece", piece);
+                d.set("frame", frame);
                 d.set("dist", *dist);
                 d.set("top", normal.y > 0.5);
             }
@@ -954,33 +1000,74 @@ impl BloomWorld {
         FORMS[self.play.form as usize].into()
     }
 
-    /// Keep at a block. Returns how far along, or -1 when there is nothing to break.
+    /// Keep at whatever is under the crosshair: a block, a wardrobe, somebody's cart. Returns how far along, or -1 when there is
+    /// nothing to break.
     #[func]
     fn dig(&mut self, dt: f32) -> f32 {
-        let Some(Aim::Block { cell, state, dist, .. }) = &self.play.aimed else { self.play.dig = None; return -1.0 };
-        let (cell, state) = (*cell, *state);
-        if *dist > 4.6 {
-            return -1.0;
-        }
-        let Some(sim) = self.sim.clone() else { return -1.0 };
+        let hit = self.play.aimed.clone().and_then(|a| work_of(&a).filter(|w| w.1 <= 4.6).map(|w| (a, w.0)));
+        let (Some((a, what)), Some(sim)) = (hit, self.sim.clone()) else { self.play.dig = None; return -1.0 };
         let mut st = sim.stage.lock();
         let tool = st.soc.p(PLAYER).bag.slots.get(self.play.slot).cloned().flatten();
-        let need = st.toughness(state, tool.as_ref());
-        let was = match self.play.dig { Some((c, t)) if c == cell => t, _ => 0.0 };
-        let now = was + dt / need;
-        if now >= 1.0 {
-            st.smash(cell, PLAYER, true);
-            self.play.dig = None;
-            self.play.aimed = None;
+        let with = tool.as_ref().map_or(0, |t| t.id);
+        let was = self.play.dig.filter(|d| d.what == what);
+        // (what it takes is read off the thing itself, once for each)
+        let need = match was { Some(d) if d.with == with => d.need, _ => match st.holds_out(&a, tool.as_ref()) { Some(n) => n, None => { self.play.dig = None; return -1.0 } } };
+        let done = was.map_or(0.0, |d| d.done) + dt / need;
+        // (a weapon has a stroke of its own: `trigger.rs`)
+        if !self.play.trig.armed() {
+            self.play.act = Some((match what { _ if with == PICKAXE => Act::Mine, Work::Cell(_) => Act::Swing, _ if with == 0 => Act::Punch, _ => Act::Swing }, 0.3));
+        }
+        if done >= 1.0 {
+            let under = match &a { Aim::Prop { prop, .. } => Some(space::prop_box(prop)), _ => None };
+            st.undo(&a);
+            // (nobody goes on sitting on what is not there)
+            if let (Some(b), Some((at, ..))) = (under, self.play.seat) {
+                if at.x > b[0] - 0.2 && at.x < b[3] + 0.2 && at.z > b[2] - 0.2 && at.z < b[5] + 0.2 {
+                    self.play.seat = None;
+                }
+            }
+            (self.play.dig, self.play.aimed) = (None, None);
             return 1.0;
         }
-        self.play.dig = Some((cell, now));
-        self.play.act = Some((if matches!(tool.map(|t| t.id), Some(PICKAXE)) { Act::Mine } else { Act::Swing }, 0.3));
-        now
+        self.play.dig = Some(Dig { what, done, need, with, rest: 0.0 });
+        done
     }
+    /// The hand is taken away. What has been done stays done for a moment (`FORGET`).
     #[func]
-    fn dig_stop(&mut self) {
-        self.play.dig = None;
+    fn dig_stop(&mut self) {}
+    /// What a blow at it sounds like.
+    #[func]
+    fn rings(&self) -> GString {
+        let (Some(sim), Some(a)) = (&self.sim, &self.play.aimed) else { return "swish".into() };
+        sim.stage.try_lock().map_or("wood", |st| st.rings(a)).into()
+    }
+    /// The edges of the block under the crosshair, as it is cut and joined to its neighbours: thin rods, from the corner of its
+    /// cell.
+    #[func]
+    fn aim_frame(&self) -> Option<Gd<ArrayMesh>> {
+        let (Some(sim), Some(Aim::Block { cell, state, .. })) = (&self.sim, &self.play.aimed) else { return None };
+        let b = sim.stage.lock().shape_of(*cell, *state);
+        const T: f32 = 0.007;
+        let mut q = vec![];
+        for [a, b] in block::edges(&b) {
+            let (lo, hi) = (Vec3::from(a) - T, Vec3::from(b) + T);
+            let (c, h) = ((lo + hi) * 0.5, (hi - lo) * 0.5);
+            for (n, r, u) in [
+                (Vec3::NEG_Z, Vec3::NEG_X, Vec3::Y), (Vec3::Z, Vec3::X, Vec3::Y), (Vec3::NEG_X, Vec3::Z, Vec3::Y),
+                (Vec3::X, Vec3::NEG_Z, Vec3::Y), (Vec3::Y, Vec3::NEG_X, Vec3::Z), (Vec3::NEG_Y, Vec3::NEG_X, Vec3::NEG_Z),
+            ] {
+                let (o, r, u) = (c + n * h, r * h, u * h);
+                q.push(([o - r + u, o - r - u, o + r - u, o + r + u], n));
+            }
+        }
+        conv::faces(&q, 0.0)
+    }
+    /// The faces of whatever is under the crosshair, a hair in front of it, for the cracks: the mesh, and where it belongs.
+    #[func]
+    fn aim_shell(&self) -> VarDictionary {
+        let (Some(sim), Some(a)) = (&self.sim, &self.play.aimed) else { return VarDictionary::new() };
+        let Some((at, q)) = sim.stage.lock().shell(a) else { return VarDictionary::new() };
+        conv::faces(&q, 0.004).map_or_else(VarDictionary::new, |m| vdict! { "mesh" => &m, "at" => conv::v3(at) })
     }
 
     /// Use what is in the hand on what is under the crosshair: build, set down, sow, eat.
@@ -1006,7 +1093,8 @@ impl BloomWorld {
         let mut used = false;
         match s.def().kind {
             What::Block => {
-                used = st.build(&a, s.id, self.play.form, turn);
+                // (what has been cut already goes down as it is)
+                used = st.build(&a, s.id, if s.cut != 0 { s.cut as u16 } else { self.play.form }, turn);
                 if used && s.id == SAPLING {
                     if let Aim::Block { cell, next, .. } = &a {
                         let c = if st.store.get(cell.0, cell.1, cell.2).is_some_and(|b| id(b) == SAPLING) { *cell } else { *next };
@@ -1079,7 +1167,7 @@ impl BloomWorld {
             _ => {}
         }
         if used {
-            st.me().bag.take(s.id, 1);
+            st.take_from(slot);
             self.play.act = Some((Act::Place, 0.4));
             out.set("done", true);
         }
@@ -1096,7 +1184,13 @@ impl BloomWorld {
     #[func]
     fn knock(&mut self) -> VarDictionary {
         let (Some(sim), Some(a)) = (self.sim.clone(), self.play.aimed.clone()) else { return VarDictionary::new() };
-        let t = sim.stage.lock().knock(&a);
+        let mut st = sim.stage.lock();
+        let t = st.knock(&a);
+        if matches!(&a, Aim::Prop { prop, .. } if !st.has_prop(prop)) {
+            // (that was all it took)
+            self.play.aimed = None;
+        }
+        drop(st);
         self.play.act = Some((Act::Punch, 0.4));
         self.then(t)
     }
@@ -1222,11 +1316,14 @@ impl BloomWorld {
         let [arms, low, full, sits, seated] = q.rigs.as_mut_slice() else { return VarDictionary::new() };
         q.cool = (q.cool - dt).max(0.0);
         q.kick *= (-dt * 9.0).exp();
+        if let Some(d) = &mut q.dig { d.rest += dt }
+        q.dig = q.dig.filter(|d| d.rest < FORGET);
         if let Some(mut st) = sim.stage.try_lock() {
             let clock = st.soc.clock;
             let p = st.soc.p(PLAYER);
             q.gait = p.body.gait() * if p.body.wind < 0.03 { 0.8 } else { 1.0 };
             q.item = p.bag.slots.get(q.slot).and_then(|s| s.as_ref().map(|s| (s.id, s.data)));
+            q.look_of = p.bag.slots.get(q.slot).and_then(|s| s.as_ref().map(|s| s.look())).unwrap_or(0);
             q.spare = q.item.and_then(|i| class_of(i.0)).map_or(0, |c| p.bag.count(feed(c)));
             q.muscle = p.muscle;
             q.signs = signs(p, 1.0);
@@ -1266,9 +1363,9 @@ impl BloomWorld {
         }
         let store = terrain.bind().store.clone();
         let mut r = Reader::new(&store);
-        let l = r.light(q.pos.x.floor() as i32, (q.pos.y + 1.0).floor() as i32, q.pos.z.floor() as i32);
-        let f = |s: u32| (l >> s & 15) as f32 / 15.0;
-        let light = Vector4::new(f(8), f(4), f(0), f(12));
+        let air = self.sky.as_ref().map_or_else(Default::default, |s| s.bind().air);
+        q.lit.feel(&mut r, q.pos + Vec3::Y * 1.2, dt, &air);
+        let light = q.lit;
         let led = self.grip.holds().is_some();
         let on_chain = led && q.holding(COLLAR);
         self.grip.strain *= (-dt * 4.0).exp();
@@ -1285,6 +1382,7 @@ impl BloomWorld {
         let armed = q.trig.wield.grasp().filter(|_| !on_chain);
         // a weapon is held by the animator, and not by whoever holds cups
         let id = if armed.is_some() || class_of(what).is_some() { 0 } else { what };
+        let look = if q.look_of as u16 == id { q.look_of } else { id as u32 };
         if let Some(b) = &mut q.blow {
             b.t += dt;
         }
@@ -1359,16 +1457,17 @@ impl BloomWorld {
                 }
                 out.set("eye", a.shape.h / 32.0 * 0.925);
             }
-            rig.light(light);
+            rig.lit(&light);
             rig.wash(crate::blaze::wash(&q.woe, q.blow.as_ref()));
             rig.apply();
         }
         let (g, shown) = arms.bind().anim.as_ref().map_or((None, None), |a| (Some(a.grip(true)), a.weapon().cloned()));
         if let Some(g) = g {
             out.set("grip", conv::xf(&g, 1.0 / 32.0));
-            q.held[0].show(arms, id, &g, true, &terrain, light, Vector2::new(ARM_LENS, 0.92), 1);
+            q.held[0].show(arms, look, &g, true, &terrain, &light, Vector2::new(ARM_LENS, 0.92), 1);
             let mut on = arms.clone().upcast::<Node3D>();
-            q.arms[0].show(&mut on, shown.as_ref().filter(|_| !third), light, Vector2::new(ARM_LENS, 0.92), 1, false);
+            q.arms[0].show(&mut on, shown.as_ref().filter(|_| !third), conv::cell(&light), Vector2::new(ARM_LENS, 0.92), 1, false);
+            q.arms[0].lit(&light);
             if armed.is_some() && !third {
                 // where the end of it is, in the space of the arms: what comes out of it comes out there
                 out.set("muzzle", conv::v3(q.arms[0].muzzle));
@@ -1417,7 +1516,7 @@ impl BloomWorld {
                 }));
                 frames = Some((a.frames.clone(), a.grip(true), a.weapon().cloned(), hung));
             }
-            rig.light(if third { light } else { Vector4::new(0.55, 0.50, 0.46, 0.55) });
+            if third { rig.lit(&light) } else { rig.light(Vector4::new(0.84, 0.82, 0.80, 0.55)) }
             rig.wash(crate::blaze::wash(&q.woe, q.blow.as_ref()));
             rig.show(true);
         }
@@ -1432,16 +1531,18 @@ impl BloomWorld {
         let id = if rides { 0 } else { id };
         if let Some((fr, g, shown, hung)) = frames {
             let mut rig = if rides { seated.bind_mut() } else { low.bind_mut() };
-            rig.light(light);
+            rig.lit(&light);
             rig.wash(crate::blaze::wash(&q.woe, q.blow.as_ref()));
             rig.mimic(&fr);
             drop(rig);
             out.set("head", at * conv::xf(&fr.0[B::Head.i()], 1.0 / 32.0));
-            q.held[1].show(full, id, &g, true, &terrain, light, Vector2::new(1.0, 0.0), 2);
+            q.held[1].show(full, if id == 0 { 0 } else { look }, &g, true, &terrain, &light, Vector2::new(1.0, 0.0), 2);
             let mut on = full.clone().upcast::<Node3D>();
-            q.arms[1].show(&mut on, shown.as_ref(), light, Vector2::new(1.0, 0.0), 2, false);
+            q.arms[1].show(&mut on, shown.as_ref(), conv::cell(&light), Vector2::new(1.0, 0.0), 2, false);
+            q.arms[1].lit(&light);
             for (i, h) in hung.into_iter().enumerate() {
-                q.slung[i].rest(&mut on, h.map(|h| h.0), h.map_or(glam::Affine3A::IDENTITY, |h| h.1), light, 2, false);
+                q.slung[i].rest(&mut on, h.map(|h| h.0), h.map_or(glam::Affine3A::IDENTITY, |h| h.1), conv::cell(&light), 2, false);
+                q.slung[i].lit(&light);
             }
             if third && armed.is_some() {
                 out.set("muzzle", at * conv::v3(q.arms[1].muzzle));
@@ -1474,7 +1575,7 @@ impl BloomWorld {
                 out.set("bust", Vector2::new(top, a.shape.torso(10.5).y / 32.0));
                 out.set("aside", (conv::xf(&a.frames.0[B::Head.i()], 1.0 / 32.0) * Vector3::new(0.0, 0.25, 0.0)).x);
             }
-            rig.light(Vector4::new(0.46, 0.47, 0.50, 0.0));
+            rig.light(Vector4::new(0.80, 0.80, 0.82, 0.0));
             rig.show(true);
         }
         out
@@ -1483,7 +1584,7 @@ impl BloomWorld {
     /// A mesh for any item, for hands, floors and shop windows.
     #[func]
     fn item_mesh(&self, id: i64) -> Option<Gd<godot::classes::ArrayMesh>> {
-        Some(self.terrain.as_ref()?.bind().item(id as u16))
+        Some(self.terrain.as_ref()?.bind().item(id as u32))
     }
     /// The picture of an item. `look` picks out a particular garment, or a particular weapon: that one is drawn while one
     /// waits, and there is nothing to be had until it is ready.
@@ -1521,6 +1622,8 @@ impl BloomWorld {
         } else if matches!(id, FLOWER_SEED | CUT_FLOWER) {
             let l = self.stage(|st| st.soc.strain(look as u32).map(|s| s.look)).flatten();
             things::flower_icon(id == FLOWER_SEED, l.unwrap_or(things::ANY_FLOWER), px)
+        } else if id < PROP0 && look != 0 {
+            things::cut_icon(id, look as u8, px)
         } else {
             things::icon(id, 1, px)
         };
@@ -1542,12 +1645,15 @@ impl BloomWorld {
         let belt: VarArray = (0..BELT).map(|i| p.bag.slots.get(i).and_then(|s| s.as_ref()).map_or(Variant::nil(), |s| stack_dict(s).to_variant())).collect();
         let town = st.soc.land.town_at(self.play.pos.x as i32, self.play.pos.z as i32).map_or("the wild", |t| st.soc.land.history.places[t.place as usize].name.as_str());
         let alarm = st.soc.land.town_at(self.play.pos.x as i32, self.play.pos.z as i32).map_or(0.0, |t| st.soc.towns[t.place as usize].alarm);
+        // which part of it, and which street
+        let part = st.soc.land.town_at(self.play.pos.x as i32, self.play.pos.z as i32).map(|t| (t.ward_at(self.play.pos.x as i32, self.play.pos.z as i32), t.street_name(self.play.pos.x, self.play.pos.z, 1.5)));
+        let (ward, street) = part.map_or((None, ""), |p| (p.0, p.1.unwrap_or("")));
         let foes = st.live.iter().flatten().filter(|a| matches!(a.react, React::Fight { foe: PLAYER, .. } | React::Arrest { who: PLAYER, .. })).count();
         let seen = st.live.iter().flatten().map(|a| a.seen.iter().find(|s| s.id == PLAYER && s.t < 0.6).map_or(0.0, |s| s.sure)).fold(0.0f32, f32::max);
         vdict! {
             "needs" => &needs, "belt" => &belt, "slot" => self.play.slot as i64, "coins" => p.coins, "blood" => b.blood, "pain" => b.pain, "wits" => b.wits, "wind" => b.wind, "shock" => b.shock, "drunk" => b.drunk, "heat" => b.heat,
             "ill" => b.ill, "toxin" => b.toxin, "nausea" => b.nausea, "bleeding" => b.bleeding(), "harm" => &b.harm().iter().map(|v| v.to_variant()).collect::<VarArray>(), "alive" => p.alive(), "awake" => b.conscious(), "eyes" => Vector2::new(b.eyes()[1], b.eyes()[0]), "wanted" => st.bounty(), "illness" => b.illness.as_str(), "feels" => st.keep.feels, "mood" => p.mood.top().0,
-            "date" => st.soc.clock.date().as_str(), "t" => st.soc.clock.t, "time" => st.soc.clock.clock().as_str(), "hour" => st.soc.clock.hour(), "season" => st.soc.clock.season(), "town" => town, "alarm" => alarm, "foes" => foes as i64, "seen" => seen, "lit" => sim.you.lock().lit, "crouch" => self.play.crouch,
+            "date" => st.soc.clock.date().as_str(), "t" => st.soc.clock.t, "time" => st.soc.clock.clock().as_str(), "hour" => st.soc.clock.hour(), "season" => st.soc.clock.season(), "town" => town, "ward" => ward.map_or("", |w| w.name.as_str()), "ward_is" => ward.map_or("", |w| w.kind.says()), "street" => street, "dress" => &vdict! { "shame" => st.yours.sits.shame, "cold" => st.yours.sits.cold, "pride" => st.yours.sits.pride, "eyes" => st.yours.eyes as i64, "wet" => p.soaked, "in" => bloom_core::life::attire::in_words(&st.yours.worn) }, "alarm" => alarm, "foes" => foes as i64, "seen" => seen, "lit" => sim.you.lock().lit, "crouch" => self.play.crouch,
             "name" => p.given.as_str(), "form" => FORMS[self.play.form as usize], "cause" => p.cause.as_str(), "creative" => st.creative, "god" => st.god, "health" => (b.health() * 0.01).clamp(0.0, 1.0), "chain" => self.grip.holds().map_or(String::new(), |i| st.soc.p(i).given.clone()).as_str(), "kept" => st.canister.len() as i64,
         }
     }
@@ -1708,7 +1814,7 @@ impl BloomWorld {
             .iter()
             .filter(|t| (t.pos - self.play.pos).length() < 40.0)
             .map(|t| {
-                let mut d = vdict! { "id" => t.id as i64, "item" => t.stack.id as i64, "at" => conv::v3(t.pos), "age" => t.age };
+                let mut d = vdict! { "id" => t.id as i64, "item" => t.stack.look() as i64, "at" => conv::v3(t.pos), "age" => t.age };
                 if let (Some((at, ..)), Some(p)) = (t.lies(), t.stack.arms()) {
                     d.set("look", crate::cards::note(&p));
                     d.set("pose", conv::xf(&at, 1.0));
@@ -1853,7 +1959,7 @@ impl BloomWorld {
         mends
             .chain(st.recipes(bench as u16).into_iter().map(|(i, can)| {
                 let r = &RECIPES[i];
-                let need: VarArray = r.take.iter().map(|(id, n)| vdict! { "id" => *id as i64, "n" => *n as i64, "name" => item::def(*id).name, "have" => bag.count(*id) as i64 }.to_variant()).collect();
+                let need: VarArray = r.take.iter().map(|(id, n)| vdict! { "id" => *id as i64, "n" => *n as i64, "name" => item::def(*id).name, "have" => bag.enough(*id) as i64 }.to_variant()).collect();
                 vdict! { "index" => i as i64, "id" => r.make.0 as i64, "name" => item::def(r.make.0).name, "n" => r.make.1 as i64, "need" => &need, "can" => can, "secs" => r.secs, "skill" => r.skill.name() }.to_variant()
             }))
             .collect()
@@ -1966,6 +2072,12 @@ impl BloomWorld {
     fn deal(&self, id: i64, slot: i64, n: i64, selling: bool) -> GString {
         let Some(sim) = &self.sim else { return GString::new() };
         match sim.stage.lock().deal(id as Id, slot as usize, n as u16, selling) { Ok(_) => GString::new(), Err(e) => GString::from(&e) }
+    }
+    /// Why somebody cannot be given what is in that pocket.
+    #[func]
+    fn not_for(&self, id: i64, slot: i64) -> GString {
+        let young = self.sim.as_ref().is_some_and(|s| { let mut st = s.stage.lock(); let item = st.me().bag.slots.get(slot as usize).and_then(|s| s.as_ref()).map(|s| s.id); item.is_some_and(|i| !st.may_have(id as Id, i)) });
+        GString::from(if young { bloom_core::life::stage::Stage::TOO_YOUNG } else { "You cannot give that away." })
     }
     #[func]
     fn gift(&self, id: i64, slot: i64) -> GString {

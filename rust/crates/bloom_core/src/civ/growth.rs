@@ -64,8 +64,10 @@ pub struct Growth {
 pub struct Hint<'a> {
     /// places worth being near, and how much
     pub pull: &'a [(f32, f32, f32)],
-    /// ground that is somebody's although nothing of the town's stands on it
-    pub taken: &'a dyn Fn(i32, i32) -> bool,
+    /// ground that is somebody's although nothing of the town's stands on it: no lane is laid there and nothing is built
+    pub barred: &'a dyn Fn(i32, i32) -> bool,
+    /// ground that a lane may cross and a house may not stand on: the high road
+    pub road: &'a dyn Fn(i32, i32) -> bool,
     /// built for a purse of this size, or for whatever is usual there
     pub tier: Option<f32>,
     /// how many places to come back with
@@ -609,6 +611,7 @@ fn built(t: &Town, p: &Planner) -> Vec<usize> {
 pub fn drafts(map: &Map, s: &Settlement, t: &Town, a: u16, hint: &Hint, seed: u64) -> Vec<Draft> {
     let q = &ARCHES[a as usize];
     let mut p = Planner::again(map, s, t, seed);
+    let taken = |x: i32, z: i32| (hint.barred)(x, z) || (hint.road)(x, z);
     let site = q.own.map(|o| o.site);
     let quay = kin(a) == WHARF || site == Some(Site::Quay);
     let shore = quay || matches!(kin(a), BOATYARD | FISHERY | LIGHTHOUSE) || site == Some(Site::Shore);
@@ -617,7 +620,7 @@ pub fn drafts(map: &Map, s: &Settlement, t: &Town, a: u16, hint: &Hint, seed: u6
         let last = p.t.lots.last().filter(|_| there).map(|l| (l.order, l.stand));
         let Some((order, stand)) = last else { return vec![] };
         let (w, d) = stand.span();
-        if (stand.z..stand.z + d).step_by(3).any(|z| (stand.x..stand.x + w).step_by(3).any(|x| (hint.taken)(x, z))) {
+        if (stand.z..stand.z + d).step_by(3).any(|z| (stand.x..stand.x + w).step_by(3).any(|x| taken(x, z))) {
             return vec![];
         }
         let new = p.lanes[t.streets.len()..].to_vec();
@@ -629,7 +632,7 @@ pub fn drafts(map: &Map, s: &Settlement, t: &Town, a: u16, hint: &Hint, seed: u6
     let zone = Planner::zone(a);
     let limit = t.radius + if zone == 4 { 30.0 } else { 22.0 };
     let mut out: Vec<Draft> = vec![];
-    let clear = |s: &Stand| { let (w, d) = s.span(); !(s.z..s.z + d).step_by(2).any(|z| (s.x..s.x + w).step_by(2).any(|x| (hint.taken)(x, z))) };
+    let clear = |s: &Stand| { let (w, d) = s.span(); !(s.z..s.z + d).step_by(2).any(|z| (s.x..s.x + w).step_by(2).any(|x| taken(x, z))) };
     let apart = |out: &[Draft], s: &Stand| out.iter().all(|o| (o.stand.x - s.x).abs() + (o.stand.z - s.z).abs() > 13);
     // ---- along the streets there are
     let fronts = p.fronts();
@@ -663,7 +666,7 @@ pub fn drafts(map: &Map, s: &Settlement, t: &Town, a: u16, hint: &Hint, seed: u6
         let (half, walk) = if zone >= 3 || p.r.chance(0.4) { lane } else { side };
         let len = p.r.range(22.0, 46.0);
         let path = p.feel(from, dir, len, half);
-        if path.len() < 4 || p.crowds(&path[1..]) || path.iter().any(|q| (hint.taken)(q.0 as i32, q.1 as i32)) || path.iter().any(|q| p.dist(q.0, q.1) > limit) {
+        if path.len() < 4 || p.crowds(&path[1..]) || path.iter().any(|q| (hint.barred)(q.0 as i32, q.1 as i32)) || path.iter().any(|q| p.dist(q.0, q.1) > limit) {
             continue;
         }
         let bits: Vec<Street> = path.windows(2).map(|w| Street { a: [w[0].0, w[0].1], b: [w[1].0, w[1].1], half, walk, name: 0 }).collect();
@@ -727,7 +730,7 @@ pub fn drafts(map: &Map, s: &Settlement, t: &Town, a: u16, hint: &Hint, seed: u6
             let held: Vec<(u32, u8, i16)> = (stand.z..stand.z + sd).flat_map(|b| (stand.x..stand.x + sw).map(move |q| (q, b))).filter_map(|(q, b)| p.i(q, b)).map(|i| (i as u32, p.t.tile.at(i), p.t.h2.at(i))).collect();
             held.iter().for_each(|c| p.t.tile.set(c.0 as usize, LOT));
             let way = p.way_between(door, 110.0);
-            if let Some(way) = way.filter(|w| w.len() > 1 && w.iter().step_by(3).all(|q| !(hint.taken)(q.0 as i32, q.1 as i32))) {
+            if let Some(way) = way.filter(|w| w.len() > 1 && w.iter().step_by(3).all(|q| !(hint.barred)(q.0 as i32, q.1 as i32))) {
                 let line = super::streets::simplify(&way, 0.8);
                 let bits: Vec<Street> = line.windows(2).map(|w| Street { a: [w[0].0, w[0].1], b: [w[1].0, w[1].1], half: 1.2, walk: 0.0, name: 0 }).collect();
                 let was = p.lay(&bits);
@@ -974,12 +977,12 @@ mod tests {
             for a in [COTTAGE, ROW_HOUSE, BAKERY, FIELD, SMITHY, SCHOOL].into_iter().filter(|a| builds(c, *a)) {
                 let t = land.towns[p.id as usize].clone();
                 let seed = 7 + a as u64;
-                let v = drafts(&land.map, p, &t, a, &Hint { pull: &[], taken: &|_, _| false, tier: None, most: 6 }, seed);
+                let v = drafts(&land.map, p, &t, a, &Hint { pull: &[], barred: &|_, _| false, road: &|_, _| false, tier: None, most: 6 }, seed);
                 // a town that is full thinks of itself as a larger one, and looks again
                 let (t, v) = if v.is_empty() {
                     land.enlarge(p);
                     let t = land.towns[p.id as usize].clone();
-                    let v = drafts(&land.map, p, &t, a, &Hint { pull: &[], taken: &|_, _| false, tier: None, most: 6 }, seed);
+                    let v = drafts(&land.map, p, &t, a, &Hint { pull: &[], barred: &|_, _| false, road: &|_, _| false, tier: None, most: 6 }, seed);
                     (t, v)
                 } else {
                     (t, v)

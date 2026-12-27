@@ -2,6 +2,8 @@ class_name Game
 extends Node
 ## What the program is doing right now: the title, a world being made, or a life.
 
+## Which compiled library these scripts belong to: `rust/crates/bloom_core/tests/bridge.rs` says what it has to be.
+const EDITION := "bloom-bridge-feca3030"
 const SCREENS := {
 	"title": "res://scripts/ui/title.gd", "bag": "res://scripts/ui/bag.gd", "meet": "res://scripts/ui/meet.gd", "person": "res://scripts/ui/person.gd", "pages": "res://scripts/ui/pages.gd",
 	"pause": "res://scripts/ui/pause.gd", "settings": "res://scripts/ui/settings.gd", "map": "res://scripts/ui/map.gd", "market": "res://scripts/ui/market.gd", "admin": "res://scripts/ui/admin.gd",
@@ -27,11 +29,15 @@ var lore := false
 var _mind_t := 0.0
 var _kept := 0.0
 var _keeping := false
+var _wrong := ""     # what went wrong when the world was last written down
+var _warned := -60000
 var _marks := []
 var _marks_t := 0.0
 
 
 func _ready() -> void:
+	if String(BloomWorld.edition()) != EDITION:
+		push_error("The library in godot/bin is %s and these scripts belong to %s: build it with tools/build.sh." % [BloomWorld.edition(), EDITION])
 	for a in OS.get_cmdline_user_args():
 		var kv := a.split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
@@ -51,7 +57,13 @@ func _ready() -> void:
 	ears = Sounds.new()
 	ears.game = self
 	add_child(ears)
-	if args.has("title"):
+	if args.has("title") and args.has("drill"):
+		# (from the front door: `drill.gd` presses the keys)
+		open("title")
+		var k: Node = load("res://scripts/drill.gd").new()
+		k.game = self
+		add_child(k)
+	elif args.has("title"):
 		open("title")
 		_photograph_title()
 	elif args.has("play") or args.has("shot"):
@@ -94,30 +106,54 @@ func _notification(what: int) -> void:
 
 
 func leave() -> void:
-	if playing and folder != "":
-		await keep(true)
+	if playing and world.travelling().get("on", false):
+		# nobody is written down as being on the road
+		world.travel_off()
+	if playing and folder != "" and not await put_away():
+		return
 	get_tree().quit()
 
 
-## Put the world away. It goes on living while it is written down.
-func keep(wait := false) -> void:
+## Write the world down before one goes. If that cannot be done one is told, and stays; whoever says so a second time goes all the
+## same. (A full disk is no reason to be shut in.)
+func put_away() -> bool:
+	var e: String = await keep(true)
+	if e == "" or Time.get_ticks_msec() - _warned < 20000:
+		return true
+	_warned = Time.get_ticks_msec()
+	hud.toast("%s Leave again to go without it." % e, "warn")
+	return false
+
+
+## What has become of the last writing down: `busy`, `idle`, `done`, or what went wrong. (It is said once, so there is one place that asks.)
+func _saved() -> String:
+	var s: String = world.saving()
+	if s != "busy" and s != "idle":
+		_wrong = "" if s == "done" else s
+	return s
+
+
+## Put the world away. It goes on living while it is written down. With `wait` one hears what went wrong, if anything did.
+func keep(wait := false) -> String:
 	if not playing or folder == "" or (args.has("shot") and not args.has("trip")):
-		return
+		return ""
 	if world.travelling().get("on", false):
 		# nobody is anywhere just now: when they get there
-		return
-	while world.saving() == "busy":
+		return ""
+	_kept = 0.0
+	while _saved() == "busy":
 		await get_tree().process_frame
 	var dir := ProjectSettings.globalize_path("%s/%s" % [Worlds.ROOT, folder])
 	DirAccess.make_dir_recursive_absolute(dir)
+	_wrong = ""
 	world.save(dir, folder, lore)
 	_keeping = true
 	var i := await view_of(Vector2i(480, 270))
 	if i:
 		i.save_png(dir + "/picture.png")
-	_kept = 0.0
-	while wait and world.saving() == "busy":
+	while wait and _saved() == "busy":
 		await get_tree().process_frame
+	return _wrong
 
 
 func _photo() -> void:
@@ -170,7 +206,8 @@ func start(opts: Dictionary, who: Dictionary) -> void:
 	folder = opts.get("name", "")
 	lore = opts.has("lore")
 	if lore:
-		opts["lore"] = Prefs.mind()
+		# whoever tells the past begins with the people one is born among
+		opts["lore"] = Prefs.mind().merged({"first": int(who.get("culture", 0))})
 	world = BloomWorld.new()
 	add_child(world)
 	move_child(world, 0)
@@ -180,14 +217,26 @@ func start(opts: Dictionary, who: Dictionary) -> void:
 	making = true
 
 
+## Leave off making a world. Whatever is still at work on it finishes by itself.
+func abandon() -> void:
+	# (also while one is being set down in it, which goes on for a while after the world itself is made)
+	if world and not playing:
+		world.give_up()
+		drop_world()
+
+
 func drop_world() -> void:
 	playing = false
 	making = false
+	# (no window looks into a world that is not there any more)
+	while screen and screen.name != "title":
+		shut(screen)
 	if player:
 		player.alive = false
-	for n in [player, hud, fx, world]:
-		if n:
+	for n in [overlay, player, hud, fx, world]:
+		if is_instance_valid(n):
 			n.queue_free()
+	overlay = null
 	player = null
 	hud = null
 	fx = null
@@ -243,6 +292,7 @@ func _arrive() -> void:
 		Prefs.changed.connect(prefer)
 	hud.portrait = player.portrait.get_texture()
 	# wait for ground to stand on
+	var w := world
 	var t0 := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t0 < 90000:
 		world.budget_ms = 40.0
@@ -250,6 +300,9 @@ func _arrive() -> void:
 		if world.player_ready() and (left < 60 or Time.get_ticks_msec() - t0 > 25000):
 			break
 		await get_tree().process_frame
+		if not is_instance_valid(w) or w != world:
+			# somebody has thought better of it, or has begun another
+			return
 	_tick("there is ground to stand on")
 	world.player_at(world.settle(at))
 	world.budget_ms = 3.0
@@ -262,6 +315,7 @@ func _arrive() -> void:
 	free_mouse(false)
 	var slip: String = world.slip()
 	if slip != "":
+		print(slip)
 		hud.toast(slip, "warn")
 	if args.has("shot"):
 		_photograph()
@@ -281,7 +335,7 @@ func _process(dt: float) -> void:
 	if _kept > 300.0:
 		keep()
 	if _keeping:
-		var s: String = world.saving()
+		var s := _saved()
 		if s != "busy":
 			_keeping = false
 			if s in ["done", "idle"]:
@@ -336,6 +390,7 @@ func prefer() -> void:
 	world.prefer({"aging": Prefs.v["aging"], "oldest": Prefs.v["stop_aging"], "season": Prefs.v["season"], "day": Prefs.v["day"], "folk": Prefs.v["folk"], "bright": Prefs.v["bright_night"]})
 	world.mind_set(Prefs.mind())
 	world.sky.shadow_distance(float(Prefs.v["shadows"]))
+	world.sky.dress(int(Prefs.v["finery"]))
 	world.terrain.view = int(Prefs.v["view"])
 
 
@@ -557,7 +612,7 @@ func outcome(d: Dictionary) -> void:
 	elif d.has("mirror"):
 		open("bag", {"mirror": true})
 	elif d.has("book"):
-		open("pages", {"page": "book", "title": d["book"], "text": d["text"], "seed": d.get("seed", 0), "kind": d.get("kind", 0)})
+		open("pages", {"page": "book", "title": d["book"], "text": d["text"], "paper": d.get("paper", "Book"), "sign": d.get("sign", "book"), "seed": d.get("seed", 0), "kind": d.get("kind", 0)})
 	elif d.has("board"):
 		open("pages", {"page": "board"})
 	elif d.has("talk"):
@@ -592,6 +647,14 @@ func _photograph_title() -> void:
 		for i in 20:
 			await get_tree().process_frame
 		open(args["screen"], {"tab": int(args.get("tab", "0"))})
+	if args.has("mind"):
+		Prefs.v["llm_url"] = args["mind"]
+	if args.has("lore"):
+		screen.o["lore"] = true
+	if args.has("making"):
+		# a world on its way, `making=20` seconds in (with `lore mind=`: while somebody tells its past)
+		screen._begin()
+		await get_tree().create_timer(float(args["making"])).timeout
 	for i in 90:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -603,7 +666,10 @@ func _photograph() -> void:
 	if args.has("hour"):
 		world.set_time(float(args["hour"]), float(args.get("season", "0.8")))
 	if args.has("cloud") or args.has("rain"):
-		world.pin_weather({"cloud": float(args.get("cloud", "0.3")), "rain": float(args.get("rain", "0")), "temp": 14.0, "wind": 4.0, "thunder": float(args.get("thunder", "0"))})
+		var air := {"cloud": 0.3, "rain": 0.0, "temp": 14.0, "wind": 4.0, "thunder": 0.0, "snow": 0.0, "wet": 0.0, "fog": 0.0, "dust": 0.0, "ash": 0.0}
+		for k in air:
+			air[k] = float(args.get(k, str(air[k])))
+		world.pin_weather(air)
 	if args.has("give"):
 		for g in String(args["give"]).split(","):
 			var kv := g.split(":")
@@ -657,6 +723,16 @@ func _photograph() -> void:
 			var back := float(args.get("back", "9"))
 			stand = l["entry"] + out * back + out.cross(Vector3.UP) * float(args.get("side", "0")) + Vector3(0, float(args.get("up", "0.6")), 0)
 			gear = {"at": l["entry"] + Vector3(0, float(args.get("gl", "2.4")), 0) - out * (2.0 if back > 0.0 else 12.0)}
+			world.garden(not args.has("live"))
+			world.god(true)
+	# or in the street of a quarter: `ward=Night` (Homes, Harbour, ...), `up` above it, `turn` degrees round
+	if args.has("ward"):
+		var q: Dictionary = world.quarter_near(String(args["ward"]))
+		if not q.is_empty():
+			print("ward ", args["ward"], ": ", q["name"], " in ", q["town"])
+			var along: Vector3 = Vector3(q["along"]).rotated(Vector3.UP, deg_to_rad(float(args.get("turn", "0"))))
+			stand = q["at"] - along * float(args.get("back", "10")) + along.cross(Vector3.UP) * float(args.get("side", "0")) + Vector3(0, float(args.get("up", "2.2")), 0)
+			gear = {"at": q["at"] + along * 10.0 + Vector3(0, float(args.get("gl", "2.0")), 0)}
 			world.garden(not args.has("live"))
 			world.god(true)
 	# or anywhere at all: `spot=x,y,z look=x,y,z` (`cargo run -p bloom_core --example finds` says where there is something)
@@ -740,6 +816,29 @@ func _photograph() -> void:
 		if not args.has("wild"):
 			world.garden(true)
 		await _linger(2.5)
+	if args.has("goods"):
+		# things side by side at one's feet: `goods=ledger,recipe_on_a_card gap=0.5 off=1.2`
+		var at := world.settle(world.player_spot() + player.look_dir() * Vector3(1, 0, 1) * float(args.get("off", "1.3")))
+		world.show_goods(PackedStringArray(Array(String(args["goods"]).replace("_", " ").split(","))), at, player.yaw + PI, float(args.get("gap", "0.5")))
+		world.god(true)
+		await _linger(3.0)
+	if args.has("wall"):
+		# in front of something that hangs there: `wall=bill_on_the_wall n=2 back=2.2 aside=0.5`
+		await _linger(float(args.get("for", "8")))
+		var v: Array = world.papers().filter(func(p): return p["name"] == String(args["wall"]).replace("_", " "))
+		v.sort_custom(func(a, b): return a["at"].distance_squared_to(world.player_spot()) < b["at"].distance_squared_to(world.player_spot()))
+		print("%d of them hang here" % v.size())
+		if v.size() > 0:
+			var p: Dictionary = v[int(args.get("n", "0")) % v.size()]
+			var out := Vector3(-sin(p["yaw"]), 0, -cos(p["yaw"]))
+			print("[%s] %s: %s" % [p["label"], p["title"], p["text"]])
+			world.god(true)
+			world.garden(true)
+			var t0 := Time.get_ticks_msec()
+			while Time.get_ticks_msec() - t0 < 4000:
+				world.player_at(p["at"] + out * float(args.get("back", "2.2")) + out.cross(Vector3.UP) * float(args.get("aside", "0")) - Vector3(0, float(args.get("low", "1.3")), 0))
+				player.look_at_point(p["at"] + Vector3(0, 0.3, 0))
+				await get_tree().process_frame
 	var met := 0
 	if args.has("near"):
 		# walk up to somebody
@@ -949,6 +1048,38 @@ func _tour() -> void:
 			# a few words to whoever is nearest, and their thread
 			world.text_to(id, String(o["send"]).replace("_", " "))
 			o["with"] = id
+		if o.has("read"):
+			# something to read, written here and now: `pages:read~letter:n~3`
+			var g: Dictionary = world.show_page(String(o["read"]).replace("_", " "), int(o.get("n", 1)))
+			o.merge({"page": "book", "title": g["title"], "text": g["text"], "paper": g["paper"], "sign": g["sign"]})
+		if o.has("letter"):
+			world.show_letter()
+		if o.has("ask"):
+			# somebody has to decide something, and is asked first (with `mind=`)
+			world.live(true, 1.0)
+			for i in 4:
+				world.show_questions()
+				await _linger(2.5)
+		if o.has("door"):
+			# before a business somebody has thought of a name for (with `mind=`): `none:door~0:back~6:after~20`
+			world.live(true, 1.0)
+			await _linger(float(o.get("after", 15)))
+			var v: Array = world.fronts().filter(func(f): return f["told"])
+			print("over the doors: ", ", ".join(v.map(func(f): return f["front"])))
+			if not v.is_empty():
+				var f: Dictionary = v[int(o["door"]) % v.size()]
+				var at: Vector3 = world.premises(f["town"], f["lot"])["door"]
+				var room := func(d: Vector3) -> float: return world.clear_to(at + Vector3(0, 1.3, 0) + d * 0.9, d, 14.0)
+				var out := [Vector3.FORWARD, Vector3.RIGHT, Vector3.BACK, Vector3.LEFT]
+				out.sort_custom(func(a, b): return room.call(a) > room.call(b))
+				var stand: Vector3 = world.settle(at + out[0] * float(o.get("back", 6)))
+				world.god(true)
+				var t2 := Time.get_ticks_msec()
+				while Time.get_ticks_msec() - t2 < 2500:
+					# (one looks from where one stands, and that is known a moment later)
+					world.player_at(stand)
+					player.look_at_point(at + Vector3(0, 2.2, 0))
+					await get_tree().process_frame
 		if n == "debug":
 			_debug()
 			overlay.full = not o.has("half") and not o.has("town")

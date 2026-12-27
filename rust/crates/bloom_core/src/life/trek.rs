@@ -13,7 +13,7 @@ use super::mind::{Errand, Goal};
 use super::person::{Id, *};
 use super::society::*;
 use super::yard;
-use crate::civ::arch::{self, *};
+use crate::civ::arch;
 use crate::civ::growth;
 use crate::civ::history::Kind as Size;
 use crate::civ::land::Link;
@@ -46,6 +46,8 @@ pub enum Aim {
     Call(u16),
     /// to take what they have
     Raid(u16),
+    /// down a hole somebody found, with torches
+    Under(u32),
 }
 impl Aim {
     pub fn text(self, s: &Society) -> String {
@@ -56,6 +58,7 @@ impl Aim {
             Aim::Fetch(_) => "to bring some of it home".into(),
             Aim::Call(t) => format!("to say good day in {}", place(t)),
             Aim::Raid(t) => format!("to take what they can from {}", place(t)),
+            Aim::Under(_) => "to see how far down it goes".into(),
         }
     }
 }
@@ -71,11 +74,36 @@ pub enum Leg {
     /// feet up for a while
     Rest,
     Camp,
+    /// in somebody else's town in the middle of the night, with their hands in the tills
+    Fall,
 }
 
 /// What sort of thing was found.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Sort { #[default] Rumour, Ore, Gems, Timber, Plants, Fish, Soil, Cave, Wonder, Ruin, People, Machines, Room }
+impl Sort {
+    /// In the order above.
+    pub const ALL: [Sort; 13] = [Sort::Rumour, Sort::Ore, Sort::Gems, Sort::Timber, Sort::Plants, Sort::Fish, Sort::Soil, Sort::Cave, Sort::Wonder, Sort::Ruin, Sort::People, Sort::Machines, Sort::Room];
+}
+
+/// What a block in a bank is to somebody who knows what they are looking at: in words, how good, which sort, and what
+/// is carried home from it.
+pub fn vein(b: block::Id) -> Option<(&'static str, f32, Sort, u16)> {
+    Some(match b {
+        ORE_COAL => ("coal showing in the bank", 0.55, Sort::Ore, item::COAL),
+        ORE_COPPER => ("copper staining the rocks", 0.7, Sort::Ore, ORE_COPPER),
+        ORE_IRON => ("a seam of iron in the rock", 0.8, Sort::Ore, ORE_IRON),
+        ORE_SILVER => ("silver, a thread of it, in white stone", 0.9, Sort::Gems, ORE_SILVER),
+        ORE_GOLD => ("gold, enough to fall out over", 1.0, Sort::Gems, ORE_GOLD),
+        ORE_RUBY => ("gem-bearing rock, red ones", 1.0, Sort::Gems, ORE_RUBY),
+        ORE_SAPPHIRE => ("gem-bearing rock, blue ones", 1.0, Sort::Gems, ORE_SAPPHIRE),
+        ORE_SALT => ("rock salt one could cut in blocks", 0.5, Sort::Ore, item::SALT_LUMP),
+        ORE_SULFUR => ("sulphur, by the smell before the sight of it", 0.5, Sort::Ore, item::SULFUR),
+        ORE_MARROW => ("a vein in the rock that is not stone", 0.2, Sort::Ore, ORE_MARROW),
+        CRYSTAL | CRYSTAL_BLUE | CRYSTAL_GREEN => ("crystals that hum when one leans on them", 0.95, Sort::Gems, b),
+        _ => return None,
+    })
+}
 
 /// Something seen out there.
 #[derive(Clone, Debug, PartialEq)]
@@ -126,6 +154,13 @@ pub struct Trek {
     /// whoever keeps the notebook writes a line now and then
     #[serde(default)]
     pub notes: Vec<String>,
+    /// for people who have come to rob: which doors, how many of them went in, and what they had in their pockets then
+    #[serde(default)]
+    pub marks: Vec<u16>,
+    #[serde(default)]
+    pub strong: u8,
+    #[serde(default)]
+    pub purse: f32,
 }
 impl Trek {
     /// Where they are, as near as anybody could say.
@@ -187,7 +222,7 @@ pub fn spy(c: &Column) -> Vec<Seen> {
                     break;
                 }
                 let b = id(c.get(x, h, z));
-                if matches!(b, ORE_COAL | ORE_COPPER | ORE_IRON | ORE_SILVER | ORE_GOLD | ORE_RUBY | ORE_SAPPHIRE | ORE_SALT | ORE_SULFUR | CRYSTAL | CRYSTAL_BLUE | CRYSTAL_GREEN | ORE_MARROW) {
+                if vein(b).is_some() {
                     let bare = DIR.iter().any(|(a, b2)| c.get(x + a, h, z + b2) == AIR) || c.get(x, h + 1, z) == AIR;
                     if bare || d < 2 {
                         let e = ore.entry(b).or_insert((0, [ox + x, h, oz + z]));
@@ -206,19 +241,7 @@ pub fn spy(c: &Column) -> Vec<Seen> {
     }
     let mut v = vec![];
     for (b, (n, at)) in ore {
-        let (what, worth, sort, item) = match b {
-            ORE_COAL => ("coal showing in the bank", 0.55, Sort::Ore, item::COAL),
-            ORE_COPPER => ("copper staining the rocks", 0.7, Sort::Ore, ORE_COPPER),
-            ORE_IRON => ("a seam of iron in the rock", 0.8, Sort::Ore, ORE_IRON),
-            ORE_SILVER => ("silver, a thread of it, in white stone", 0.9, Sort::Gems, ORE_SILVER),
-            ORE_GOLD => ("gold, enough to fall out over", 1.0, Sort::Gems, ORE_GOLD),
-            ORE_RUBY => ("gem-bearing rock, red ones", 1.0, Sort::Gems, ORE_RUBY),
-            ORE_SAPPHIRE => ("gem-bearing rock, blue ones", 1.0, Sort::Gems, ORE_SAPPHIRE),
-            ORE_SALT => ("rock salt one could cut in blocks", 0.5, Sort::Ore, item::SALT_LUMP),
-            ORE_SULFUR => ("sulphur, by the smell before the sight of it", 0.5, Sort::Ore, item::SULFUR),
-            ORE_MARROW => ("a vein in the rock that is not stone", 0.2, Sort::Ore, ORE_MARROW),
-            _ => ("crystals that hum when one leans on them", 0.95, Sort::Gems, b),
-        };
+        let Some((what, worth, sort, item)) = vein(b) else { continue };
         // (what shows is the least of it)
         v.push(Seen { sort, at, what: what.into(), worth: (worth + (n as f32 * 0.01).min(0.1)).min(1.0), item, left: n as f32 * 9.0, place: 0 });
     }
@@ -231,6 +254,26 @@ pub fn spy(c: &Column) -> Vec<Seen> {
     if herbs > 14 {
         v.push(Seen { sort: Sort::Plants, at: herb_at, what: "a slope thick with healing herbs".into(), worth: 0.5, item: item::HERBS, left: herbs as f32 * 3.0, place: 0 });
     }
+    v.sort_by(|a, b| b.worth.total_cmp(&a.worth).then(a.at.cmp(&b.at)));
+    v
+}
+
+/// The same with a torch, from below: whatever is in the walls of the hollow places well under the grass.
+pub fn inside(c: &Column) -> Vec<Seen> {
+    let (ox, oz) = (c.cx * CS, c.cz * CS);
+    let mut ore: FxHashMap<u16, (u32, [i32; 3])> = FxHashMap::default();
+    for z in 1..CS - 1 {
+        for x in 1..CS - 1 {
+            for y in 4..c.top[(z * CS + x) as usize] as i32 - 8 {
+                let b = id(c.get(x, y, z));
+                if vein(b).is_some() && (c.get(x, y + 1, z) == AIR || DIR.iter().any(|(a, d)| c.get(x + a, y, z + d) == AIR)) {
+                    let e = ore.entry(b).or_insert((0, [ox + x, y, oz + z]));
+                    e.0 += 1;
+                }
+            }
+        }
+    }
+    let mut v: Vec<Seen> = ore.into_iter().filter_map(|(b, (n, at))| vein(b).map(|(what, worth, sort, item)| Seen { sort, at, what: what.into(), worth, item, left: n as f32 * 9.0, place: 0 })).collect();
     v.sort_by(|a, b| b.worth.total_cmp(&a.worth).then(a.at.cmp(&b.at)));
     v
 }
@@ -416,9 +459,10 @@ impl Society {
         let until = if (5.0..14.0).contains(&hour) { ready } else { now + (24.0 + 6.0 - hour).rem_euclid(24.0) * HOUR + self.rng.f32() as f64 * HOUR };
         self.next_trek += 1;
         let at = self.p(lead).at;
-        let with = match who.len() { 1 => "By myself, which is how I like it".to_string(), n => format!("There are {n} of us") };
-        let note = format!("{}. Going out {}. {with}, and there is bread for {:.0} days.", self.clock.date(), aim.text(self), got / who.len() as f32);
-        self.treks.push(Trek { id: self.next_trek, lead, who: who.clone(), home: ti, aim, leg: Leg::Pack, since: now, began: now, until, from: at, to: at, food: got / who.len() as f32, path: vec![a], way, goal, back: false, nights: 0, finds: vec![], worth: 0.0, x, load: vec![], notes: vec![note] });
+        let (n, k) = (format!("{:.0}", (got / who.len() as f32).max(1.0)), crate::civ::phrase::number(who.len()));
+        let first = crate::civ::phrase::sentence(&mut self.rng.fork("first line"), super::inkwell::SETTING_OUT[(who.len() > 1) as usize], &[("aim", &aim.text(self)), ("n", &n), ("k", &k)]);
+        let note = format!("{}. {}", self.clock.date(), first.replace("for 1 days", "for a day"));
+        self.treks.push(Trek { id: self.next_trek, lead, who: who.clone(), home: ti, aim, leg: Leg::Pack, since: now, began: now, until, from: at, to: at, food: got / who.len() as f32, path: vec![a], way, goal, back: false, nights: 0, finds: vec![], worth: 0.0, x, load: vec![], notes: vec![note], marks: vec![], strong: 0, purse: 0.0 });
         let k = self.treks.len() - 1;
         for w in who.iter().copied().filter(|w| *w != lead) {
             self.drop_errand(w);
@@ -441,16 +485,27 @@ impl Society {
     fn leg_errand(&self, k: usize, id: Id) -> Errand {
         let t = &self.treks[k];
         let p = self.p(id);
+        if let (Leg::Fall, Aim::Raid(to), false) = (t.leg, t.aim, t.marks.is_empty()) {
+            // from one door to the next, and never two of them at one if there are enough
+            let (now, turn) = (self.clock.t, ((self.clock.t - t.began) / 11.0).max(0.0) as usize);
+            let l = (to, t.marks[(t.who.iter().position(|w| *w == id).unwrap_or(0) + turn) % t.marks.len()]);
+            let door = self.entry(l);
+            let arrive = now + self.walk(p.at, door) * 0.45;
+            return Errand { goal: Goal::Steal, lot: Some(l), spot: u16::MAX, with: 0, set_out: now, arrive, until: (arrive + 7.0).min(t.until.max(now + 1.0)), from: p.at, to: door, why: t.aim.text(self), task: 0, haste: true };
+        }
         let with = if id == t.lead { t.who.iter().copied().find(|w| *w != id).unwrap_or(0) } else { t.lead };
         let home = p.home.map(|h| (h.town, h.lot));
         let names = |s: &Society| t.who.iter().filter(|w| **w != id).map(|w| s.p(*w).given.clone()).collect::<Vec<_>>().join(" and ");
         let (goal, lot, to, arrive, why) = match t.leg {
             Leg::Pack => (Goal::Rest, home, home.map_or(p.at, |h| self.entry(h)), t.began, format!("packing: bread for {:.0} days, torches, a rope", t.food)),
             Leg::Walk => (Goal::Explore, None, t.to, t.until, if t.back { "home, with something to tell".into() } else { t.aim.text(self) }),
-            Leg::Look => (Goal::Explore, None, t.to, t.began, match t.aim { Aim::Fetch(_) => "as much of it as can be carried".into(), _ => t.finds.last().map_or("something over there".into(), |f| f.what.clone()) }),
+            Leg::Look => (Goal::Explore, None, t.to, t.began, match t.aim { Aim::Fetch(_) if t.way.is_empty() => "as much of it as can be carried".into(), Aim::Under(_) if t.way.is_empty() => "down there, with a torch, and a rope round somebody".into(), _ => t.finds.last().map_or("something over there".into(), |f| f.what.clone()) }),
             Leg::Rest => (Goal::Rest, None, t.to, t.began, "their feet hurt".into()),
+            Leg::Fall => (Goal::Explore, None, t.to, t.began, t.aim.text(self)),
             Leg::Camp => (Goal::Sleep, None, t.to, t.began, if t.who.len() > 1 { format!("a fire, and {} to keep the other half of the night", names(self)) } else { "a fire, and nobody for miles".into() }),
         };
+        // what they have stopped for they go up to, and do not look at from the middle of the field
+        let to = if t.leg == Leg::Look { self.before_them(id).map_or(to, |f| [f.at[0] as f32 + 0.5, f.at[1] as f32, f.at[2] as f32 + 0.5]) } else { to };
         // (each beside the others and not on top of them)
         let a = hash01(id as u64, &[t.id as i64]) * std::f32::consts::TAU;
         let to = if lot.is_none() { [to[0] + a.cos() * 1.7, to[1], to[2] + a.sin() * 1.7] } else { to };
@@ -481,6 +536,7 @@ impl Society {
         for k in (0..self.treks.len()).rev() {
             if self.treks[k].who.iter().all(|i| { let p = self.p(*i); !p.alive() || p.role == Role::Stock }) {
                 let t = self.treks.swap_remove(k);
+                self.leave_notebook(&t);
                 self.lost.push(t);
             }
         }
@@ -493,11 +549,17 @@ impl Society {
     }
 
     /// The leg is over. What now?
-    fn onward(&mut self, k: usize) {
+    pub(super) fn onward(&mut self, k: usize) {
+        if self.treks[k].leg == Leg::Fall {
+            // (first what came of it, whoever is left to go home and tell)
+            self.aftermath(k);
+        }
         // who is still here to ask
         let who: Vec<Id> = self.treks[k].who.iter().copied().filter(|i| self.p(*i).alive() && self.p(*i).role != Role::Stock && self.p(*i).plight.is_none()).collect();
         if who.is_empty() {
-            self.lost.push(self.treks.swap_remove(k));
+            let t = self.treks.swap_remove(k);
+            self.leave_notebook(&t);
+            self.lost.push(t);
             return;
         }
         if !who.contains(&self.treks[k].lead) {
@@ -544,20 +606,36 @@ impl Society {
                 }
             }
             Leg::Look => {
-                if let Aim::Fetch(f) = self.treks[k].aim {
-                    if !self.treks[k].back && self.treks[k].way.is_empty() {
+                let there = !self.treks[k].back && self.treks[k].way.is_empty();
+                match self.treks[k].aim {
+                    Aim::Fetch(f) if there => {
                         self.dig_out(k, f, now);
                         self.turn_back(k);
                     }
+                    Aim::Under(f) if there => {
+                        self.go_under(k, f);
+                        self.turn_back(k);
+                    }
+                    _ => {}
                 }
             }
             Leg::Camp => {
                 self.treks[k].nights = self.treks[k].nights.saturating_add(1);
                 let day = self.clock.date();
-                let line = format!("{day}. {}", ["Slept badly. Something walked round the fire and did not come into the light.", "Frost on the blankets. Nobody complained, which worries me.", "Woke before the others and watched it get light. Worth the feet.", "Rain in the bread.", "Nothing in the night but our own snoring.", "We counted ourselves twice this morning. The same both times."][self.rng.below(6)]);
-                self.note(k, line);
+                // (nobody writes the same thing twice in one notebook)
+                let own = if self.treks[k].who.len() > 1 { super::inkwell::NIGHT_TOGETHER } else { super::inkwell::NIGHT_ALONE };
+                let mut r = self.rng.fork("night");
+                for _ in 0..4 {
+                    let which = if r.chance(0.35) { own } else { super::inkwell::NIGHT };
+                    let l = crate::civ::phrase::sentence(&mut r, which, &[]);
+                    if !self.treks[k].notes.iter().any(|n| n.contains(&l[..l.len().min(24)])) {
+                        self.note(k, format!("{day}. {l}"));
+                        break;
+                    }
+                }
             }
             Leg::Rest => {}
+            Leg::Fall => self.turn_back(k),
         }
         // ---- the state they are in
         let (mut tired, mut hungry, mut hurt) = (0.0f32, 0.0f32, 0.0f32);
@@ -601,8 +679,22 @@ impl Society {
             let days = far / 1100.0;
             // (there is bread where a raid is going)
             let slack = if matches!(self.treks[k].aim, Aim::Raid(_)) { 1.0 } else { self.treks[k].food - days };
-            let nerve = 0.55 + 0.25 * mind.novelty - 0.2 * mind.neuro + 0.1 * (who.len() as f32 - 1.0) - self.treks[k].worth.min(1.5) * 0.18;
-            if slack < 0.45 - nerve * 0.3 || hurt > 0.3 || self.treks[k].worth > 1.7 && self.rng.chance(0.4) || self.treks[k].nights > 9 {
+            let mut nerve = 0.55 + 0.25 * mind.novelty - 0.2 * mind.neuro + 0.1 * (who.len() as f32 - 1.0) - self.treks[k].worth.min(1.5) * 0.18;
+            // whoever thought about it by the fire has made up their mind, a little (`sleep_on_it`)
+            let id = self.treks[k].id;
+            let word = if was == Leg::Camp { self.advised(super::advice::Matter::Road(id), 0.0, |_| None).flatten() } else { None };
+            let push = word.as_ref().map_or(0.0, |a| (a.toward(1) - a.toward(0)).clamp(-0.6, 0.6));
+            nerve += push;
+            if let Some(a) = word.filter(|a| !a.said.is_empty()) {
+                let line = format!("{}. {}", self.clock.date(), a.said);
+                self.note(k, line);
+            }
+            let home = slack < 0.45 - nerve * 0.3 || hurt > 0.3 + push.max(0.0) * 0.2 || self.treks[k].worth > 1.7 && self.rng.chance(0.4 - push * 0.4) || self.treks[k].nights > 9 || push < -0.2 && nerve < 0.42;
+            if push != 0.0 {
+                let about = format!("{} and company: on, or home", self.p(lead).given);
+                self.verdict(&about, if home { "turned back" } else { "went on" });
+            }
+            if home {
                 self.turn_back(k);
             }
         }
@@ -759,6 +851,7 @@ impl Society {
         if self.camps.len() > 900 {
             self.camps.remove(0);
         }
+        self.sleep_on_it(k);
     }
 
     fn note(&mut self, k: usize, line: String) {
@@ -818,10 +911,16 @@ impl Society {
                     let name = self.p(one).given.clone();
                     self.seize(one, w);
                     self.treks[k].who.retain(|x| *x != one);
-                    self.note(k, format!("They took {name}. We heard it counting."));
+                    // (whoever was alone writes nothing more)
+                    if !self.treks[k].who.is_empty() {
+                        let line = [format!("They took {name}. We heard it counting."), format!("They took {name}. It was very gentle about it. We ran."), format!("{name} went to look at the light. There is no light now, and there is no {name}.")][self.rng.below(3)].clone();
+                        self.note(k, line);
+                    }
                     self.trail[i] = (self.trail[i] - 1.2).max(-1.5);
                     if self.treks[k].who.is_empty() {
-                        self.lost.push(self.treks.swap_remove(k));
+                        let t = self.treks.swap_remove(k);
+                        self.leave_notebook(&t);
+                        self.lost.push(t);
                         return true;
                     }
                     if one == lead {
@@ -844,7 +943,11 @@ impl Society {
             let name = self.p(who).given.clone();
             if hit.killed {
                 self.die(who, "a fall, a long way from anybody", 0);
-                self.note(k, format!("{name} fell. We have put stones over the place."));
+                if self.treks[k].who.len() > 1 {
+                    self.note(k, format!("{name} fell. We have put stones over the place."));
+                }
+            } else if who == self.treks[k].lead {
+                self.note(k, "I fell on the scree. It is bound up. It could have been the other leg, and that is all the good there is to say of it.".into());
             } else {
                 self.note(k, format!("{name} fell on the scree. It is bound up. We go slower."));
             }
@@ -878,12 +981,7 @@ impl Society {
         let n = self.whispers.len().saturating_sub(160);
         self.whispers.drain(..n);
         let (x, y) = (self.p(them).given.clone(), self.land.history.places[self.treks[j].home as usize].name.clone());
-        let line = match self.rng.below(4) {
-            0 => format!("Met {x} and company, out of {y}. Shared a fire and lied a little about what we had seen."),
-            1 => format!("Met {x}, from {y}. Neither of us would say where we were going, so we talked about boots."),
-            2 => format!("Somebody else's smoke. It was {x} from {y}, and they had salt."),
-            _ => format!("Met {x} of {y} coming the other way. They said there was nothing behind them. I looked at their bags."),
-        };
+        let line = crate::civ::phrase::sentence(&mut self.rng.fork("met"), super::inkwell::MET, &[("x", &x), ("y", &y)]);
         self.note(k, line);
     }
 
@@ -922,7 +1020,14 @@ impl Society {
                 self.trail[j] = (self.trail[j] + s.worth * 0.5).clamp(-1.5, 3.0);
             }
             let day = self.clock.date();
-            self.note(k, format!("{day}. {}, {} of home.", names::cap(&s.what), super::talk::compass(s.at[0] - self.land.history.places[ti].x, s.at[2] - self.land.history.places[ti].z)));
+            let more = crate::civ::phrase::phrase(&mut self.rng.fork("seen"), super::inkwell::SEEN, &[]);
+            self.note(k, format!("{day}. {}, {} of home.{more}", names::cap(&s.what), super::talk::compass(s.at[0] - self.land.history.places[ti].x, s.at[2] - self.land.history.places[ti].z)));
+            // in a town that fell silent there is something to be read, for whoever stays long enough to read it
+            if let Some(q) = (s.sort == Sort::Ruin && s.place > 0).then(|| self.land.history.lore.secret_of(s.place - 1).map(|q| q.truth.clone())).flatten() {
+                let first = q.split_inclusive(['.', '!', '?']).take(2).collect::<String>();
+                let line = [format!("I went in alone. {} I have not told the others", first.trim()), format!("It is all there, if one looks. {} We ate outside the wall", first.trim()), format!("{} It was scratched in the plaster, at the height of a child", first.trim())][self.rng.below(3)].clone();
+                self.note(k, format!("{line}."));
+            }
             let t = &mut self.treks[k];
             t.worth += s.worth.abs();
             t.finds.push(f.clone());
@@ -965,11 +1070,10 @@ impl Society {
         self.p_mut(id).practise(Skill::Endure, 6.0);
     }
 
-    /// Everything of note that can be seen from a cell, whoever is standing in it.
-    fn seen_from(&mut self, ti: usize, c: (i32, i32), r: i32) -> Vec<Seen> {
-        let (x, z) = (c.0 * 32 + 16, c.1 * 32 + 16);
+    /// What stands against the sky within so many metres: other people's roofs, or the lack of anybody under them, and whatever the
+    /// land has that nobody would believe.
+    pub(super) fn landmarks(&mut self, ti: usize, x: i32, z: i32, far: f32) -> Vec<Seen> {
         let mut v = vec![];
-        let far = 150.0 + r as f32 * 40.0;
         self.has_met(ti, u16::MAX);
         let met = &self.towns[ti].met;
         // smoke, or a roof line, or the lack of either
@@ -981,7 +1085,11 @@ impl Society {
             let id = s.id + 1;
             match s.kind {
                 Size::Works => v.push(Seen { sort: Sort::Machines, at, what: "a place where the ground hums and nothing grows".into(), worth: -0.9, item: 0, left: 0.0, place: id }),
-                Size::Ruin => v.push(Seen { sort: Sort::Ruin, at, what: format!("the ruins of {}", s.name), worth: if s.purpose == "lost" { 1.0 } else { 0.6 }, item: 0, left: if s.purpose == "lost" { 60.0 } else { 14.0 }, place: id }),
+                // smoke, where there is nobody
+                Size::Ruin if s.kept() => if !met.contains(&s.id) {
+                    v.push(Seen { sort: Sort::People, at, what: format!("a city that is on no map, with people in it; over the gate it says {}", s.name), worth: 1.0, item: 0, left: 0.0, place: id });
+                },
+                Size::Ruin => v.push(Seen { sort: Sort::Ruin, at, what: format!("the ruins of {}", s.name), worth: if s.lost() { 1.0 } else { 0.6 }, item: 0, left: if s.lost() { 60.0 } else { 14.0 }, place: id }),
                 _ if s.ended.is_some() => v.push(Seen { sort: Sort::Ruin, at, what: format!("{}, with nobody in it", s.name), worth: 0.5, item: 0, left: 8.0, place: id }),
                 _ => if !met.contains(&s.id) {
                     v.push(Seen { sort: Sort::People, at, what: format!("people: a {} called {}", match s.kind { Size::Capital => "city", Size::Town => "town", Size::Village => "village", _ => "handful of houses" }, s.name), worth: 0.65, item: 0, left: 0.0, place: id });
@@ -994,6 +1102,13 @@ impl Society {
                 v.push(Seen { sort: Sort::Wonder, at: [w.x, w.y, w.z], what: w.name(), worth: 0.9, item, left: if item != 0 { 160.0 } else { 0.0 }, place: 0 });
             }
         }
+        v
+    }
+
+    /// Everything of note that can be seen from a cell, whoever is standing in it.
+    fn seen_from(&mut self, ti: usize, c: (i32, i32), r: i32) -> Vec<Seen> {
+        let (x, z) = (c.0 * 32 + 16, c.1 * 32 + 16);
+        let mut v = self.landmarks(ti, x, z, 150.0 + r as f32 * 40.0);
         // and the ground they are standing on, looked at as closely as anybody would. (On the far side of the
         // world, now and then: making ground is not free, and there are hundreds of them out)
         let you = self.p(PLAYER).at;
@@ -1017,10 +1132,14 @@ impl Society {
     /// Do the people of one place know there is another? Everybody knows their neighbours, and where their own
     /// people live.
     pub fn has_met(&mut self, ti: usize, other: u16) -> bool {
+        if self.towns[ti].met.is_empty() && self.land.history.places[ti].kept() {
+            self.towns[ti].met = vec![ti as u16];
+        }
         if self.towns[ti].met.is_empty() {
             let me = self.land.history.places[ti].clone();
             let near = self.neighbours(ti);
-            let v: Vec<u16> = self.land.history.places.iter().filter(|s| s.id == me.id || near.contains(&s.id) || s.ended.is_none() && s.culture == me.culture && matches!(s.kind, Size::Capital | Size::Town) || s.ended.is_none() && s.kind != Size::Works && ((s.x - me.x) as f32).hypot((s.z - me.z) as f32) < 1500.0 || s.kind == Size::Capital).map(|s| s.id).collect();
+            let bound: Vec<u16> = self.land.history.lore.bonds_of(me.id).map(|b| b.other(me.id)).collect();
+            let v: Vec<u16> = self.land.history.places.iter().filter(|s| s.id == me.id || near.contains(&s.id) || bound.contains(&s.id) || s.ended.is_none() && s.culture == me.culture && matches!(s.kind, Size::Capital | Size::Town) || s.ended.is_none() && s.kind != Size::Works && ((s.x - me.x) as f32).hypot((s.z - me.z) as f32) < 1500.0 || s.kind == Size::Capital).map(|s| s.id).collect();
             self.towns[ti].met = v;
         }
         self.towns[ti].met.contains(&other)
@@ -1041,7 +1160,7 @@ impl Society {
                 }
                 false
             }
-            Aim::Fetch(_) => {
+            Aim::Fetch(_) | Aim::Under(_) => {
                 let h = self.rng.range(4.0, 8.0) as f64;
                 self.leg(k, Leg::Look, h);
                 true
@@ -1060,6 +1179,7 @@ impl Society {
                 self.leg(k, Leg::Rest, h);
                 true
             }
+            Aim::Raid(to) if self.looked_at(to) && self.storm(k, to) => true,
             Aim::Raid(to) => {
                 self.fall_upon(k, home, to);
                 if k < self.treks.len() && self.treks[k].home == home {
@@ -1095,6 +1215,53 @@ impl Society {
             self.p_mut(i).practise(Skill::Endure, hours);
             let role = self.p(i).role;
             self.p_mut(i).practise(role.skill(), hours * 0.6);
+        }
+    }
+
+    /// Down with torches as far as anybody dares. What a torch shows down there is there: the ground is made, and looked at from
+    /// the inside.
+    fn go_under(&mut self, k: usize, f: u32) {
+        let ti = self.treks[k].home as usize;
+        let lead = self.treks[k].lead;
+        let Some(q) = self.towns[ti].finds.iter().find(|q| q.id == f).cloned() else { return };
+        // each time they go a little further in
+        let (dx, dz) = [(0, 0), (1, 0), (0, 1), (-1, 0), (0, -1)][q.trips as usize % 5];
+        let g = Generator { map: self.land.map.clone(), over: Some(self.land.clone()) };
+        let mut shown: Vec<Seen> = vec![];
+        for c in [(q.cell.0, q.cell.1), (q.cell.0 + dx, q.cell.1 + dz)].into_iter().collect::<std::collections::BTreeSet<_>>().into_iter().filter(|c| on_map(*c)) {
+            shown.extend(inside(&g.column(c.0, c.1)));
+        }
+        shown.retain(|s| !self.towns[ti].finds.iter().chain(&self.treks[k].finds).any(|o| o.item == s.item && (o.at[0] - s.at[0]).abs().max((o.at[2] - s.at[2]).abs()) < 24));
+        shown.sort_by(|a, b| b.worth.total_cmp(&a.worth).then(a.at.cmp(&b.at)));
+        let line = match shown.into_iter().next() {
+            Some(s) => {
+                // a pocketful, to show that it is true
+                let n = self.rng.range(3.0, 9.0).floor().min(s.left);
+                self.treks[k].load.push((s.item, n));
+                self.next_find += 1;
+                let what = format!("{}, down in the dark", s.what);
+                let line = format!("{}, a long way in. One of us held the rope and one of us held the torch", names::cap(&what));
+                self.treks[k].worth += s.worth;
+                self.treks[k].finds.push(Find { id: self.next_find, cell: (s.at[0] >> 5, s.at[2] >> 5), at: s.at, what, worth: s.worth * 0.9, by: lead, t: self.clock.t, sort: s.sort, item: s.item, left: s.left, place: 0, trips: 0 });
+                line
+            }
+            None => {
+                // there is always something down there
+                let (i, n, l) = [(item::GUANO, 9.0, "It goes down and down. Bats, and six hundred years of them on the floor. We filled two sacks"), (item::MUSHROOM_CAP, 7.0, "It opens out like a church. Nothing in it but mushrooms, and we ate some"), (item::BONE, 5.0, "Something had carried its dinner in there for a long time. We did not wait to be introduced")][self.rng.below(3)];
+                self.treks[k].load.push((i, n));
+                l.into()
+            }
+        };
+        self.note(k, format!("{line}."));
+        if let Some(q) = self.towns[ti].finds.iter_mut().find(|q| q.id == f) {
+            q.trips += 1;
+        }
+        for i in self.treks[k].who.clone() {
+            let p = self.p_mut(i);
+            p.practise(Skill::Endure, 3.0);
+            p.mood.fear = (p.mood.fear + 0.25).min(1.0);
+            p.mood.pride = (p.mood.pride + 0.25).min(1.0);
+            p.bag.take(TORCH, 1);
         }
     }
 
@@ -1144,7 +1311,10 @@ impl Society {
             let text = format!("{} and company came home to {} with {}", self.name(lead), self.land.history.places[ti].name, what.join(" and "));
             self.towns[ti].news.push(News { t: now, town: t.home, act: Deed::Explored, by: lead, to: 0, text });
         }
+        self.publish(lead, t.home, &t.notes);
         self.journals.push((lead, t.home, now, t.notes));
+        // and there is somebody whom they would tell where it is
+        self.minded.push_back(lead);
         let k = self.journals.len().saturating_sub(120);
         self.journals.drain(..k);
         self.tiredly_home(&t.who);
@@ -1232,6 +1402,8 @@ impl Society {
                     let short = match yard::worth(f.item) { Some((s, _)) => (self.towns[ti].yard.want[s as usize] / 80.0).min(1.0), None => 0.2 };
                     v.push(((f.worth * 0.6 + short * 0.4) * fresh + 0.1 * head.consc, Aim::Fetch(f.id), f.cell));
                 }
+                // somebody is going to want to know how far down it goes. Not for ever
+                Sort::Cave if f.trips < 4 => v.push(((0.44 + 0.15 * head.novelty + 0.1 * head.aggro) * fresh / (1.0 + 0.5 * f.trips as f32), Aim::Under(f.id), f.cell)),
                 Sort::People if f.place > 0 => {
                     let o = f.place - 1;
                     if self.pacts.contains_key(&pair(ti as u16, o)) || self.towns[o as usize].folk.is_empty() {
@@ -1257,11 +1429,87 @@ impl Society {
             }
         }
         v.sort_by(|a, b| b.0.total_cmp(&a.0));
+        // ---- talked over first, if there is anybody to talk it over with
+        if v.first().is_some_and(|x| x.0 >= 0.24) && self.worth_asking(ti as u16) {
+            let best: Vec<(f32, Aim)> = v.iter().take(6).map(|x| (x.0, x.1)).collect();
+            match self.weigh_up(ti, &best) {
+                Some(None) => return,
+                Some(Some(a)) => {
+                    v.iter_mut().for_each(|x| x.0 += a.toward(aim_key(x.1)));
+                    // they may be told to leave well alone
+                    let stay = a.toward(STAY);
+                    v.iter_mut().for_each(|x| x.0 -= stay.max(0.0));
+                    v.sort_by(|a, b| b.0.total_cmp(&a.0));
+                }
+                None => {}
+            }
+        }
         let Some((w, aim, cell)) = v.into_iter().next() else { return };
+        let about = format!("What {} does about what has been found", self.land.history.places[ti].name);
         if w < 0.3 || self.rng.f32() > w * 0.55 {
+            self.verdict(&about, "nothing, today");
             return;
         }
-        self.send(ti, aim, cell);
+        let done = aim.text(self);
+        if self.send(ti, aim, cell) {
+            self.verdict(&about, format!("sent people {done}"));
+        }
+    }
+
+    /// What speaks for each of the things a place could send people out for.
+    fn weigh_up(&mut self, ti: usize, v: &[(f32, Aim)]) -> Option<Option<super::advice::Advice>> {
+        use super::advice::*;
+        self.advised(Matter::Venture(ti as u16), 1.0, |s| {
+            let q = &s.land.history.places[ti];
+            let t = &s.towns[ti];
+            let mut facts = vec![format!("{} people live there; {:.0} coins in the chest{}.", t.folk.len(), t.treasury, if t.alarm > 0.3 { "; they are afraid" } else { "" })];
+            let mut ways: Vec<Way> = vec![];
+            for (w, aim) in v {
+                let text = match *aim {
+                    Aim::Fetch(f) => match t.finds.iter().find(|q| q.id == f) { Some(f) => format!("send people to bring home some of what was found: {}", f.what), None => continue },
+                    Aim::Seek(i) => format!("send people to look for {}, who has not come back", s.p(i).name()),
+                    Aim::Under(f) => match t.finds.iter().find(|q| q.id == f) { Some(f) if f.trips > 0 => "send people further down the cave they have been in before".into(), Some(_) => "send people with torches into the cave that was found, to see how far down it goes".into(), None => continue },
+                    Aim::Call(o) | Aim::Raid(o) => {
+                        let p = &s.land.history.places[o as usize];
+                        facts.push(format!("{} is {} place of {} people, of {}. How they stand: {:+.1} of 1.", p.name, if p.culture == q.culture { "a" } else { "a foreign" }, s.towns[o as usize].folk.len(), crate::civ::style::PEOPLES[(p.culture as usize).min(8)], s.between(ti as u16, o)));
+                        facts.extend(s.land.history.lore.bonds_of(q.id).filter(|b| b.other(q.id) == o).map(|b| b.text.clone()));
+                        if matches!(aim, Aim::Call(_)) { format!("call on the people of {}, and offer to trade", p.name) } else { format!("fall upon {} by night, and take what one can", p.name) }
+                    }
+                    Aim::See => continue,
+                };
+                if !ways.iter().any(|w| w.text == text) {
+                    ways.push(Way { key: aim_key(*aim), text, own: *w });
+                }
+            }
+            ways.push(Way { key: STAY, text: "leave well alone, and mind their own fields".into(), own: 0.0 });
+            Some(Question { matter: Matter::Venture(ti as u16), who: s.head_of(ti), about: format!("What {} does about what has been found", q.name), facts, ways, asked: 0.0, until: 0.0, sent: false })
+        })
+    }
+
+    /// By the fire, the whole of a night: go on, or turn back?
+    pub(super) fn sleep_on_it(&mut self, k: usize) {
+        use super::advice::*;
+        let t = &self.treks[k];
+        let (id, home, lead, at) = (t.id, t.home, t.lead, t.to);
+        let me = self.p(PLAYER).at;
+        if t.back || !(self.worth_asking(home) || (at[0] - me[0]).hypot(at[2] - me[2]) < 3000.0) {
+            return;
+        }
+        self.advised(Matter::Road(id), 11.0, |s| {
+            let t = s.treks.iter().find(|t| t.id == id)?;
+            let h = &s.land.history.places[home as usize];
+            let far = (at[0] - h.x as f32).hypot(at[2] - h.z as f32) / 1000.0;
+            let mut facts = vec![
+                format!("They are {far:.1} km {} of {}, {} of them, {} nights out, with bread for {:.1} days each.", super::talk::compass(at[0] as i32 - h.x, at[2] as i32 - h.z), h.name, t.who.len(), t.nights, t.food.max(0.0)),
+                format!("They went out {}.", t.aim.text(s)),
+            ];
+            let hurt: Vec<String> = t.who.iter().filter(|i| s.p(**i).body.plight() > 0.12).map(|i| s.p(*i).given.clone()).collect();
+            if !hurt.is_empty() { facts.push(format!("{} is hurt.", hurt.join(" and "))) }
+            facts.push(if t.finds.is_empty() { "They have found nothing yet.".into() } else { format!("They have found {}.", t.finds.iter().map(|f| f.what.clone()).collect::<Vec<_>>().join("; ")) });
+            facts.extend(t.notes.iter().rev().take(4).rev().map(|n| format!("From the notebook: {n}")));
+            let bold = s.p(lead).nature().temper.novelty;
+            Some(Question { matter: Matter::Road(id), who: lead, about: format!("{} and company: on, or home", s.p(lead).given), facts, ways: vec![Way { key: 1, text: "go on, further out".into(), own: 0.55 + 0.25 * bold }, Way { key: 0, text: "turn back, while there is bread".into(), own: 0.45 }], asked: 0.0, until: 0.0, sent: false })
+        });
     }
 
     /// A few people round a fire, with hardly a coin between them and something under their coats; and over the hill
@@ -1297,7 +1545,7 @@ impl Society {
     /// Get a party together for something in particular.
     pub fn send(&mut self, ti: usize, aim: Aim, cell: (i32, i32)) -> bool {
         let clock = self.clock;
-        let want = match aim { Aim::Fetch(_) => 3 + self.rng.below(3), Aim::Seek(_) => 3, Aim::Call(_) => 2 + self.rng.below(2), Aim::Raid(_) => 5 + self.rng.below(5), Aim::See => 2 };
+        let want = match aim { Aim::Fetch(_) => 3 + self.rng.below(3), Aim::Seek(_) => 3, Aim::Call(_) => 2 + self.rng.below(2), Aim::Raid(_) => 5 + self.rng.below(5), Aim::Under(_) => 3, Aim::See => 2 };
         let mut v: Vec<(f32, Id)> = vec![];
         for i in self.towns[ti].folk.clone() {
             let p = self.p(i);
@@ -1318,6 +1566,8 @@ impl Society {
                 (Aim::Raid(_), Role::Soldier | Role::Raider | Role::Gladiator) => 1.0,
                 (Aim::Raid(_), Role::Guard | Role::Hunter) => 0.6,
                 (Aim::Raid(_), Role::None | Role::Labourer) if t.aggro > 0.6 => 0.5,
+                (Aim::Under(_), Role::Explorer | Role::Miner) => 0.9,
+                (Aim::Under(_), Role::Hunter | Role::Guard | Role::Wanderer | Role::None) => 0.35 + 0.2 * t.novelty,
                 (Aim::See, Role::Explorer) => 1.0,
                 _ => continue,
             };
@@ -1348,7 +1598,9 @@ impl Society {
     pub fn between(&self, a: u16, b: u16) -> f32 {
         self.pacts.get(&pair(a, b)).copied().unwrap_or_else(|| {
             let (c, d) = (self.land.history.places[a as usize].culture as usize, self.land.history.places[b as usize].culture as usize);
-            if c == d { 0.5 } else if c < 9 && d < 9 { self.land.history.ties[c][d] } else { -1.0 }
+            let old = if c == d { 0.5 } else if c < 9 && d < 9 { self.land.history.ties[c][d] } else { return -1.0 };
+            // and what is told of the two of them in particular (`civ::annals`)
+            (old + self.bonds.get(&pair(a, b)).copied().unwrap_or(0.0) * 0.6).clamp(-1.0, 1.0)
         })
     }
 
@@ -1358,11 +1610,14 @@ impl Society {
         if host == 0 {
             return;
         }
+        if let Some(t) = self.first_met(to, lead) {
+            self.note(k, t);
+        }
         let (a, b) = (self.p(lead).nature().temper, self.p(host).nature().temper);
         let old = self.between(home, to);
         let talk = self.p(lead).skill(Skill::Talk).max(self.p(lead).skill(Skill::Trade));
         let v = (old * 0.6 + 0.25 * talk + 0.12 * a.agree + 0.16 * b.agree + 0.08 * b.open - 0.14 * b.aggro + self.rng.normal(0.08, 0.16)).clamp(-1.0, 1.0);
-        self.pacts.insert(pair(home, to), v);
+        self.settled_between(home, to, v);
         self.meet(lead, host, 1.5);
         for (t, o) in [(home, to), (to, home)] {
             self.has_met(t as usize, o);
@@ -1371,20 +1626,14 @@ impl Society {
             }
         }
         let (x, y) = (self.land.history.places[home as usize].name.clone(), self.land.history.places[to as usize].name.clone());
-        let text = if v > 0.25 {
-            // carts will follow, and in time something for them to run on
-            for (t, o) in [(home, to), (to, home)] {
-                let mut n = self.neighbours(t as usize);
-                if !n.contains(&o) {
-                    n.push(o);
-                    self.near.insert(t, n);
-                }
+        let text = if v > super::council::AGREED {
+            // carts will follow, and in time something for them to run on (`think_of_a_road` sees to it, if they are busy with another)
+            let there = self.land.roads.joined(self.land.roads.door(home as usize), self.land.roads.door(to as usize));
+            if !there {
+                self.road_to(home as usize, to, self.width_between(home, to));
             }
-            let (ha, hb) = (self.land.towns[home as usize].kind, self.land.towns[to as usize].kind);
-            let half = if matches!(ha, Size::Town | Size::Capital) || matches!(hb, Size::Town | Size::Capital) { 2.3 } else { 1.4 };
-            self.road_to(home as usize, to, half);
-            format!("{x} and {y} have agreed to buy from one another, and there is to be a road")
-        } else if v > -0.35 {
+            format!("{x} and {y} have agreed to buy from one another{}", if there { "" } else { ", and there is to be a road" })
+        } else if v > super::council::FOES {
             format!("the people of {y} were polite to the people of {x}, and shut the door")
         } else {
             for i in [home, to] {
@@ -1393,7 +1642,7 @@ impl Society {
             format!("{} went from {x} to say good day in {y} and was sent home with a stone through a hat", self.name(lead))
         };
         self.note(k, format!("{}.", names::cap(&text)));
-        let n = News { t: self.clock.t, town: home, act: if v > 0.25 { Deed::Paid } else { Deed::Explored }, by: lead, to: host, text };
+        let n = News { t: self.clock.t, town: home, act: if v > super::council::AGREED { Deed::Paid } else { Deed::Explored }, by: lead, to: host, text };
         for t in [home, to] {
             self.towns[t as usize].news.push(News { town: t, ..n.clone() });
         }
@@ -1450,9 +1699,100 @@ impl Society {
                 }
             }
         }
-        self.pacts.insert(pair(home, to), (self.between(home, to) - 0.35).max(-1.0));
+        self.tell_of_it(home, to, won, took, dead.len().min(3), up);
+    }
+
+    /// Is the player there to see what goes on in a place?
+    fn looked_at(&self, town: u16) -> bool {
+        let (y, m) = (self.p(PLAYER).at, &self.land.history.places[town as usize]);
+        !self.live.is_empty() && self.p(PLAYER).alive() && (y[0] - m.x as f32).hypot(y[2] - m.z as f32) < self.land.towns[town as usize].radius + 90.0
+    }
+    /// Is this one of a party that is robbing a town just now? Which town?
+    pub fn raider(&self, id: Id) -> Option<u16> {
+        if !self.storming {
+            return None;
+        }
+        self.trek_of(id).filter(|t| t.leg == Leg::Fall).and_then(|t| if let Aim::Raid(to) = t.aim { Some(to) } else { None })
+    }
+    /// Where they are, if there are any in this town.
+    pub fn stormed(&self, town: u16) -> Option<[f32; 3]> {
+        self.treks.iter().filter(|t| self.storming && t.leg == Leg::Fall && t.aim == Aim::Raid(town)).find_map(|t| t.marks.first()).map(|l| self.entry((town, *l)))
+    }
+
+    /// The same in front of somebody's eyes: nothing is reckoned. They run in, break open what is worth it, and run out again;
+    /// the bell is rung, the watch turns out, and what comes of it comes of it. False if there is nothing there to take.
+    fn storm(&mut self, k: usize, to: u16) -> bool {
+        let who = self.treks[k].who.clone();
+        let (m, y) = (self.middle(to), self.p(PLAYER).at);
+        let gap = |a: [f32; 3], b: [f32; 3]| (a[0] - b[0]).hypot(a[2] - b[2]);
+        let mut v: Vec<(f32, u16)> = (0..self.land.towns[to as usize].lots.len() as u16)
+            .filter(|l| self.land.stands((to, *l)))
+            .filter_map(|l| {
+                let f = self.lots.get(&(to, l)).filter(|f| !super::trade::civic(f.trade) && arch::ARCHES[f.trade as usize].cat != arch::Cat::Home && f.owner != PLAYER)?;
+                let worth = f.coins.min(200.0) + f.stock.iter().map(|s| s.value() * s.n as f32).sum::<f32>().min(300.0);
+                let e = self.entry((to, l));
+                (worth > 12.0).then(|| (gap(e, y) * 0.7 + gap(e, m) * 0.3 - worth * 0.12, l))
+            })
+            .collect();
+        if v.is_empty() || who.is_empty() {
+            return false;
+        }
+        v.sort_by(|a, b| a.0.total_cmp(&b.0));
+        v.truncate(who.len().clamp(2, 5));
+        let purse = who.iter().map(|i| self.p(*i).coins).sum();
+        let t = &mut self.treks[k];
+        (t.marks, t.strong, t.purse) = (v.into_iter().map(|x| x.1).collect(), who.len() as u8, purse);
+        self.leg(k, Leg::Fall, 0.8);
+        self.storming = true;
+        for i in &who {
+            self.drop_errand(*i);
+            let e = self.leg_errand(k, *i);
+            self.set(*i, e);
+        }
+        // somebody has seen torches on the road. Whoever keeps the peace runs to where the noise is
         self.towns[to as usize].alarm = 1.0;
-        let n = dead.len().min(3);
+        let (now, there) = (self.clock.t, self.entry((to, self.treks[k].marks[0])));
+        let watch: Vec<Id> = self.towns[to as usize].folk.iter().copied().filter(|i| self.p(*i).role.law() && self.p(*i).alive() && self.p(*i).body.gait() > 0.5 && self.trek_of(*i).is_none()).take(9).collect();
+        if let Some(w) = watch.first() {
+            self.toll(to, *w);
+        }
+        for i in watch {
+            if self.live.contains(&i) {
+                continue;
+            }
+            self.drop_errand(i);
+            let at = self.p(i).at;
+            let arrive = now + self.walk(at, there) * 0.5;
+            self.set(i, Errand { goal: Goal::Guard, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive, until: arrive.max(now) + 40.0, from: at, to: there, why: "the bell: there are strangers in the shops".into(), task: 0, haste: true });
+        }
+        true
+    }
+
+    /// Such a night has an end, and be it that nobody is left who could say so.
+    pub(super) fn dawn(&mut self) {
+        let now = self.clock.t;
+        while let Some(k) = self.treks.iter().position(|t| t.leg == Leg::Fall && now > t.until + 6.0) {
+            self.onward(k);
+        }
+    }
+
+    /// It is over. Who is still on their feet, and what do they have on them that they did not come with?
+    fn aftermath(&mut self, k: usize) {
+        let t = &self.treks[k];
+        let Aim::Raid(to) = t.aim else { return };
+        let (home, who, purse, strong) = (t.home, t.who.clone(), t.purse, t.strong as usize);
+        self.storming = self.treks.iter().enumerate().any(|(i, t)| i != k && t.leg == Leg::Fall);
+        let took = (who.iter().filter(|i| self.p(**i).alive()).map(|i| self.p(*i).coins).sum::<f32>() - purse).max(0.0);
+        let dead = strong.saturating_sub(who.iter().filter(|i| self.p(**i).alive()).count());
+        let up: Vec<Id> = self.towns[to as usize].folk.iter().copied().filter(|i| self.live.contains(i) || self.p(*i).role.law()).collect();
+        self.tell_of_it(home, to, took > 4.0, took, dead, up);
+    }
+
+    /// What is said of it in both places, and what it does to them.
+    fn tell_of_it(&mut self, home: u16, to: u16, won: bool, took: f32, n: usize, up: Vec<Id>) {
+        let (x, y) = (self.land.history.places[home as usize].name.clone(), self.land.history.places[to as usize].name.clone());
+        self.settled_between(home, to, self.between(home, to) - 0.35);
+        self.towns[to as usize].alarm = 1.0;
         let text = if won { format!("people from {x} fell upon {y} in the night and carried off {took:.0} coins' worth{}", if n > 0 { format!("; {n} dead") } else { String::new() }) } else { format!("people from {x} came to {y} in the night and were seen off{}", if n > 0 { format!("; {n} dead") } else { String::new() }) };
         let news = News { t: self.clock.t, town: to, act: Deed::Lost, by: 0, to: 0, text };
         self.towns[to as usize].news.push(news.clone());
@@ -1491,6 +1831,17 @@ impl Society {
         self.camps.retain(|c| now - c.until < 4.0 * DAY);
         self.whispers.iter_mut().for_each(|w| w.1 *= 0.93);
         self.whispers.retain(|w| w.1 > 0.08);
+        // a journey is over when nobody is left to go on with it: what they wrote lies where they fell
+        let mut k = 0;
+        while k < self.treks.len() {
+            if self.treks[k].who.iter().any(|i| self.p(*i).alive() && self.p(*i).role != Role::Stock) {
+                k += 1;
+                continue;
+            }
+            let t = self.treks.swap_remove(k);
+            self.leave_notebook(&t);
+            self.lost.push(t);
+        }
         self.lost.retain(|t| now - t.since < 60.0 * DAY);
     }
 
@@ -1506,7 +1857,7 @@ impl Society {
         if have >= want {
             return;
         }
-        let who = self.towns[ti].folk.iter().copied().filter(|i| { let p = self.p(*i); *i > PLAYER && p.adult(&clock) && p.age(&clock) < 55.0 && p.post.is_none() && p.children.is_empty() && matches!(p.role, Role::None | Role::Labourer | Role::Wanderer | Role::Hunter) }).max_by(|a, b| { let v = |i: Id| { let t = self.p(i).nature().temper; t.novelty + 0.3 * t.open }; v(*a).total_cmp(&v(*b)) });
+        let who = self.towns[ti].folk.iter().copied().filter(|i| { let p = self.p(*i); *i > PLAYER && p.adult(&clock) && p.age(&clock) < 55.0 && p.post.is_none() && p.children.is_empty() && matches!(p.role, Role::None | Role::Labourer | Role::Wanderer | Role::Hunter) && !self.is_away(*i) }).max_by(|a, b| { let v = |i: Id| { let t = self.p(i).nature().temper; t.novelty + 0.3 * t.open }; v(*a).total_cmp(&v(*b)) });
         if let Some(i) = who.filter(|i| self.p(*i).nature().temper.novelty > 0.0) {
             self.p_mut(i).role = Role::Explorer;
         }
@@ -1613,6 +1964,12 @@ impl Stage {
     }
 }
 
+/// The number a venture goes by when it is talked over.
+fn aim_key(a: Aim) -> i64 {
+    match a { Aim::See => 0, Aim::Seek(i) => 1 << 32 | i as i64, Aim::Fetch(f) => 2 << 32 | f as i64, Aim::Call(t) => 3 << 32 | t as i64, Aim::Raid(t) => 4 << 32 | t as i64, Aim::Under(f) => 6 << 32 | f as i64 }
+}
+const STAY: i64 = 5 << 32;
+
 fn pair(a: u16, b: u16) -> (u16, u16) {
     (a.min(b), a.max(b))
 }
@@ -1622,6 +1979,173 @@ mod tests {
     use super::super::society::tests::world;
     use super::*;
     use std::sync::Arc;
+
+    /// What two places have agreed on lasts: carts go there however far it is, whatever else is built in the world and whenever the
+    /// world is opened again. A raid ends it.
+    #[test]
+    fn an_agreement_holds() {
+        use super::super::yard::Stuff;
+        let mut s = world(5);
+        let fit = |s: &Society, t: u16| s.towns[t as usize].folk.len() > 20 && s.land.towns[t as usize].culture < HUSK && matches!(s.land.towns[t as usize].kind, Size::Town | Size::Capital | Size::Village);
+        let a = (0..s.towns.len() as u16).find(|t| fit(&s, *t) && s.neighbours(*t as usize).len() == 6).expect("a place with neighbours");
+        let near = s.neighbours(a as usize);
+        let b = (0..s.towns.len() as u16).rev().find(|t| *t != a && fit(&s, *t) && !near.contains(t) && s.land.roads.joined(s.land.roads.door(a as usize), s.land.roads.door(*t as usize))).expect("somewhere far off with a road to it");
+        assert!(!s.neighbours(b as usize).contains(&a));
+        s.settled_between(a, b, 0.6);
+        assert!(s.neighbours(a as usize).contains(&b) && s.neighbours(b as usize).contains(&a), "no carts between two that have agreed");
+        // a road is finished somewhere else, a village is founded, the world is put away and opened: all that is reckoned again
+        s.near.clear();
+        assert!(s.neighbours(a as usize).contains(&b), "forgotten as soon as anything else happens");
+        // what is short here and plentiful there comes over
+        let i = Stuff::Metal as usize;
+        for t in s.neighbours(a as usize) {
+            s.towns[t as usize].yard.have[i] = 0.0;
+        }
+        (s.towns[a as usize].yard.have[i], s.towns[a as usize].yard.want[i], s.towns[a as usize].treasury) = (0.0, 90.0, 900.0);
+        s.towns[b as usize].yard.have[i] = 2000.0;
+        s.carts(a as usize);
+        assert!(s.towns[a as usize].yard.have[i] > 9.0, "nobody drove");
+        // ---- and then one night
+        s.settled_between(a, b, -0.6);
+        assert!(!s.neighbours(a as usize).contains(&b) && !s.neighbours(b as usize).contains(&a));
+        let home = *near.iter().find(|t| s.pacts.get(&pair(a, **t)).is_none()).expect("a neighbour");
+        s.settled_between(a, home, -0.9);
+        assert!(!s.neighbours(a as usize).contains(&home), "carts still go to people one has fallen out with");
+    }
+
+    /// People who come to rob a town that the player stands in are seen to do it: they run from door to door, the bell is rung,
+    /// people run or stand up to them, they carry off what they carry off, and both places remember it. Where nobody looks on it
+    /// is reckoned, and comes to the same sort of thing.
+    #[test]
+    fn they_come_in_the_night() {
+        use super::super::live::React;
+        use super::super::stage::{Event, Stage};
+        use crate::anim::clip::Act;
+        use glam::Vec3;
+        let mut s = world(5);
+        let shops = |s: &Society, t: usize| s.lots.iter().filter(|(l, f)| l.0 as usize == t && !f.staff.is_empty() && f.coins > 15.0 && arch::ARCHES[f.trade as usize].cat == arch::Cat::Shop).count();
+        let watch = |s: &Society, t: usize| s.towns[t].folk.iter().filter(|i| s.p(**i).role.law() && s.trek_of(**i).is_none()).count();
+        let to = (0..s.towns.len()).filter(|t| s.land.towns[*t].culture < HUSK && s.land.towns[*t].kind == Size::Town && watch(&s, *t) >= 2).max_by_key(|t| shops(&s, *t)).expect("a town with a watch") as u16;
+        // ---- far away, where nobody sees it
+        let mut near: Vec<usize> = (0..s.towns.len()).filter(|t| *t != to as usize && s.land.towns[*t].culture < HUSK && s.land.towns[*t].culture != s.land.towns[to as usize].culture && s.towns[*t].folk.len() > 60).collect();
+        near.sort_by_key(|t| { let (a, b) = (&s.land.history.places[*t], &s.land.history.places[to as usize]); (a.x - b.x).pow(2) + (a.z - b.z).pow(2) });
+        let send = |s: &mut Society, home: usize| {
+            let q = s.land.history.places[to as usize].clone();
+            if !s.send(home, Aim::Raid(to), (q.x >> 5, q.z >> 5)) {
+                return None;
+            }
+            let k = s.treks.len() - 1;
+            // they lie in the grass at the edge of it, and it is half past one
+            let (m, r) = (s.middle(to), s.land.towns[to as usize].radius);
+            let edge = [m[0] + r * 0.8, m[1], m[2]];
+            let now = s.clock.t;
+            let t = &mut s.treks[k];
+            (t.leg, t.from, t.to, t.began, t.until) = (Leg::Walk, edge, edge, now - 60.0, now);
+            t.way.clear();
+            for i in t.who.clone() {
+                s.p_mut(i).at = edge;
+            }
+            Some(k)
+        };
+        s.advance((s.clock.t / DAY).floor() * DAY + DAY + 1.5 * HOUR);
+        s.p_mut(PLAYER).at = [100.0, 70.0, 100.0];
+        // the nearest that has people for such a thing, and a way there
+        let (home, k) = near.iter().find_map(|t| send(&mut s, *t).map(|k| (*t as u16, k))).expect("nobody will go");
+        let before = s.between(home, to);
+        // (whoever comes somewhere new may stop to look at something first)
+        let go_in = |s: &mut Society, id: u32| {
+            for _ in 0..12 {
+                let Some(k) = s.treks.iter().position(|t| t.id == id) else { return };
+                if s.treks[k].back || s.treks[k].leg == Leg::Fall {
+                    return;
+                }
+                let now = s.clock.t;
+                (s.treks[k].leg, s.treks[k].until) = (Leg::Walk, now);
+                s.treks[k].way.clear();
+                s.onward(k);
+            }
+        };
+        let id = s.treks[k].id;
+        go_in(&mut s, id);
+        assert!(!s.storming && s.between(home, to) < before - 0.2, "{} and then {}", before, s.between(home, to));
+        assert!(s.towns[to as usize].news.iter().any(|n| n.text.contains("in the night")) && s.towns[home as usize].news.iter().any(|n| n.text.contains("in the night")));
+        // ---- and with somebody in the square
+        let mut st = Stage::new(s, Default::default());
+        let c = st.soc.middle(to);
+        super::super::hours::tests::lay(&st, c, 4);
+        let y = Vec3::from(c) + Vec3::new(0.0, 1.0, 0.0);
+        (st.you.pos, st.you.here) = (y, true);
+        let t = st.soc.clock.t;
+        let me = st.soc.p_mut(PLAYER);
+        (me.at, me.died, me.born, me.town) = (y.into(), None, t - 30.0 * 48.0 * DAY, to);
+        for _ in 0..60 {
+            st.tick(0.05);
+        }
+        st.soc.p_mut(PLAYER).at = y.into();
+        let before = st.soc.between(home, to);
+        let k = send(&mut st.soc, home as usize).expect("and nobody a second time");
+        let (id, who) = (st.soc.treks[k].id, st.soc.treks[k].who.clone());
+        go_in(&mut st.soc, id);
+        assert!(st.soc.storming, "{:?}", st.soc.treks.iter().find(|t| t.id == id).map(|t| (t.leg, t.back, t.who.len())));
+        assert!(who.iter().all(|i| st.soc.raider(*i) == Some(to)));
+        let (mut bell, mut seen, mut ran, mut stood, mut broke) = (false, std::collections::HashSet::new(), 0, 0, 0);
+        let pace = st.soc.pace;
+        for n in 0..20 * 400 {
+            st.tick(0.05);
+            for e in st.events.drain(..) {
+                bell |= matches!(e, Event::Sound { name: "bell", .. });
+            }
+            for i in &who {
+                if let Some(a) = st.get(*i) {
+                    seen.insert(*i);
+                    broke += (a.act == Act::Kick || a.act == Act::PickUp) as i32;
+                }
+            }
+            for a in st.live.iter().flatten().filter(|a| !who.contains(&a.id)) {
+                match a.react {
+                    React::Flee { .. } => ran += 1,
+                    React::Fight { foe, .. } if who.contains(&foe) => stood += 1,
+                    _ => {}
+                }
+            }
+            if !st.soc.storming {
+                eprintln!("over after {:.0} s, {pace} minutes a second", n as f32 * 0.05);
+                break;
+            }
+        }
+        eprintln!("{} of {} came past; {broke} steps at a door or a shelf, {ran} of running, {stood} of standing up to them, bell {bell}", seen.len(), who.len());
+        assert!(!st.soc.storming, "it never ends");
+        assert!(bell && seen.len() * 2 >= who.len() && broke > 0 && ran + stood > 0);
+        // (it cannot be worse than as bad as it can be)
+        assert!(st.soc.between(home, to) <= (before - 0.2).max(-1.0), "{before}, and now {}", st.soc.between(home, to));
+        let t = st.soc.treks.iter().find(|t| t.id == id);
+        assert!(t.is_none_or(|t| t.back && t.leg != Leg::Fall), "they are still there");
+        let n = st.soc.towns[to as usize].news.iter().rev().find(|n| n.text.contains("in the night")).expect("nobody talks about it");
+        eprintln!("{}", n.text);
+    }
+
+    /// When the last of a party is gone their journey is over, and what they wrote lies where they fell. Machines that come to a
+    /// town in the night take whoever is in the town, and not whoever is by a fire in the hills.
+    #[test]
+    fn the_last_of_them() {
+        let mut s = world(5);
+        let (k, n) = (s.treks.iter().position(|t| t.who.len() < 3).expect("a small party"), s.treks.len());
+        let (lead, who) = (s.treks[k].lead, s.treks[k].who.clone());
+        for i in &who {
+            s.die(*i, "the cold", 0);
+        }
+        s.fade();
+        assert!(s.treks.len() == n - 1 && s.treks.iter().all(|t| t.lead != lead), "the dead are still on their way");
+        assert!(s.lost.iter().any(|t| t.lead == lead), "and nobody knows that they are lost");
+        let works = s.land.history.places.iter().find(|p| p.kind == Size::Works).expect("a works").id;
+        let town = s.land.history.capital(0).expect("a capital").id;
+        let out: Vec<Id> = s.towns[town as usize].folk.iter().copied().filter(|i| s.trek_of(*i).is_some()).collect();
+        assert!(!out.is_empty(), "nobody of the capital is out");
+        for _ in 0..25 {
+            let v = s.raid(works, town);
+            assert!(v.iter().all(|i| !out.contains(i)), "somebody was taken from their camp");
+        }
+    }
 
     #[test]
     fn an_old_hand_goes_by_what_they_see() {
@@ -1633,6 +2157,55 @@ mod tests {
             off += (n.run(&x) - wise(&x)).abs() / 300.0;
         }
         assert!(off < 0.12, "off by {off}");
+    }
+
+    /// A cave is something to go down. What they bring up and what they say is there, is; and the way down is not for ever.
+    #[test]
+    fn a_cave_is_something_to_go_down() {
+        let mut s = world(5);
+        let g = Generator { map: s.land.map.clone(), over: Some(s.land.clone()) };
+        // somewhere with something in the walls of a hollow place, well below the grass
+        let mid = s.land.history.places[0].clone();
+        let (cell, shown) = (0..4000)
+            .map(|i| { let a = i as f32 * 0.61; let r = 6.0 + (i as f32).sqrt() * 1.3; ((mid.x >> 5) + (a.cos() * r) as i32, (mid.z >> 5) + (a.sin() * r) as i32) })
+            .filter(|c| on_map(*c) && s.land.map_at(c.0 * 32 + 16, c.1 * 32 + 16).is_none())
+            .find_map(|c| { let v = inside(&g.column(c.0, c.1)); (!v.is_empty()).then_some((c, v)) })
+            .expect("hollow places with something in them");
+        let ti = (0..s.towns.len()).find(|t| s.towns[*t].folk.len() > 60 && s.land.towns[*t].culture < HUSK).expect("a town");
+        s.next_find += 1;
+        let f = s.next_find;
+        s.towns[ti].finds = vec![Find { id: f, cell, at: [cell.0 * 32 + 16, 60, cell.1 * 32 + 16], what: "a cave that breathes".into(), worth: 0.6, t: s.clock.t, sort: Sort::Cave, ..Default::default() }];
+        // one evening or another somebody is sent
+        let mut sent = false;
+        for _ in 0..120 {
+            s.ventures(ti);
+            if s.treks.iter().any(|t| t.aim == Aim::Under(f)) {
+                sent = true;
+                break;
+            }
+            s.treks.retain(|t| t.home as usize != ti);
+        }
+        assert!(sent, "it breathes, and nobody wants to know");
+        let k = s.treks.iter().position(|t| t.aim == Aim::Under(f)).expect("just seen");
+        assert!(s.treks[k].who.len() >= 2 && s.p(s.treks[k].lead).bag.count(TORCH) > 0, "nobody goes down there alone, or in the dark");
+        s.go_under(k, f);
+        let t = s.treks[k].clone();
+        assert!(!t.load.is_empty(), "they came up with nothing");
+        let q = t.finds.last().expect("something to tell");
+        let b = id(g.column(q.at[0] >> 5, q.at[2] >> 5).get(q.at[0] & 31, q.at[1], q.at[2] & 31));
+        assert_eq!(vein(b).map(|v| v.3), Some(q.item), "they said {} and it is {}", q.what, BLOCKS[b as usize].name);
+        assert!(shown.iter().any(|x| x.item == q.item) || q.cell != cell);
+        eprintln!("{}: {:?}", q.what, t.load);
+        // four times, and then everybody knows how far down it goes
+        for _ in 0..5 {
+            s.go_under(k, f);
+        }
+        s.treks.clear();
+        for _ in 0..60 {
+            s.ventures(ti);
+            assert!(!s.treks.iter().any(|t| t.aim == Aim::Under(f)), "still going down it");
+            s.treks.clear();
+        }
     }
 
     /// Six days of it, all over the world, with nobody looking: they go, they camp, they see things that are

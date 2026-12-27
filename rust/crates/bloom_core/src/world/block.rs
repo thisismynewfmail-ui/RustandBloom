@@ -732,6 +732,32 @@ pub fn fast() -> &'static [Fast; 1024] {
     })
 }
 
+/// A lamp that has been put out keeps its place and its shape: this bit of its detail is set, which no shape uses.
+pub const OUT: u16 = 32;
+
+/// Is this a light that somebody can put out? (Fires, crystals and advertisements are not.)
+pub fn lamp(i: Id) -> bool {
+    matches!(i, LAMP | LAMP_WARM | LAMP_TUBE | LAMP_STREET | TORCH | LANTERN | PAPER_LANTERN | CANDLE | NEON_PINK..=NEON_FRAME | GLYPH_PINK..=GLYPH_PAPER | AD_CROSS | NEON_BAR_AMBER..=NEON_BAR_WHITE)
+}
+/// A lamp, and it is out.
+#[inline]
+pub fn unlit(s: State) -> bool {
+    meta(s) & OUT != 0 && lamp(id(s))
+}
+/// The same lamp, burning or not.
+pub fn lit(s: State, on: bool) -> State {
+    if !lamp(id(s)) { s } else if on { st(id(s), meta(s) & !OUT) } else { st(id(s), meta(s) | OUT) }
+}
+/// The facts of a state as it is just now: a lamp that is out shines on nobody, and looks it.
+#[inline]
+pub fn facts(s: State) -> &'static Fast {
+    if meta(s) & OUT != 0 && lamp(id(s)) { &dull()[id(s) as usize] } else { &fast()[id(s) as usize] }
+}
+fn dull() -> &'static [Fast] {
+    static F: OnceLock<Vec<Fast>> = OnceLock::new();
+    F.get_or_init(|| fast().iter().map(|q| Fast { kind: q.kind, flags: q.flags & !f::GLOW, layers: q.layers.map(tex::out), light: 0 }).collect())
+}
+
 /// Fills its cell completely and hides what is behind it.
 #[inline]
 pub fn full_opaque(s: State) -> bool {
@@ -748,6 +774,28 @@ pub fn dims(s: State) -> u16 {
         Kind::Leaves => 1,
         Kind::Liquid => 1,
         _ if full_opaque(s) => 15,
+        _ => 0,
+    }
+}
+
+/// Which sides of its cell a cut block closes, so that no light gets past it there: bit 0 to 3 north,
+/// east, south, west, 4 above, 5 below. A roof is mostly stairs, and a wall between two rooms may be a
+/// board.
+#[inline]
+pub fn closes(s: State) -> u8 {
+    let q = &fast()[id(s) as usize];
+    if q.kind != Kind::Mat || q.flags & f::OPAQUE == 0 || q.flags & f::CUT != 0 {
+        return 0;
+    }
+    match meta(s) & 31 {
+        shape::CUBE => 63,
+        shape::SLAB | shape::CARPET => 32,
+        shape::SLAB_TOP | shape::CEIL => 16,
+        v @ 3..=6 => 32 | 1 << (v - shape::STAIR),
+        v @ 7..=10 => 16 | 1 << (v - shape::STAIR_TOP),
+        v @ 11..=14 => 1 << (v - shape::PANEL),
+        v @ 22..=25 => 1 << (v - shape::PLATE),
+        v @ 28..=31 => { let k = v - shape::PLATE_L; 1 << k | 1 << ((k + 1) % 4) }
         _ => 0,
     }
 }
@@ -872,6 +920,88 @@ pub fn boxes(s: State, c: u8, out: &mut Vec<[f32; 6]>) {
         Kind::Chain => out.push([0.40, 0.0, 0.40, 0.60, 1.0, 0.60]),
         _ => {}
     }
+}
+
+/// How a block is cut, as whoever cuts one would say it: its place in `life::hands::FORMS`. Nought is whole.
+pub fn cut(s: State) -> u8 {
+    if !matches!(fast()[id(s) as usize].kind, Kind::Mat | Kind::Glass) {
+        return 0;
+    }
+    match meta(s) & 31 {
+        shape::SLAB | shape::SLAB_TOP => 1,
+        3..=10 => 2,
+        11..=14 => 3,
+        shape::WALL => 4,
+        shape::FENCE => 5,
+        shape::BEAM_X | shape::BEAM_Z => 6,
+        shape::POST => 7,
+        shape::PANE => 8,
+        22..=25 | 28..=31 => SHEET,
+        shape::CARPET => 10,
+        shape::CEIL => 11,
+        shape::THIN => 12,
+        _ => 0,
+    }
+}
+/// The cut of whatever lines a wall.
+pub const SHEET: u8 = 9;
+
+/// Is it a thing on a wall, on a floor or by itself, rather than a piece of the building: a lining, a rug, a ladder, a lamp, a
+/// bench? One looks at it as one looks at furniture.
+pub fn apart(s: State) -> bool {
+    match fast()[id(s) as usize].kind {
+        Kind::Mat | Kind::Glass => matches!(meta(s) & 31, shape::CARPET | shape::CEIL | shape::THIN | 22..=25 | 28..=31),
+        Kind::Air | Kind::Liquid | Kind::Leaves | Kind::Layer => false,
+        _ => true,
+    }
+}
+
+/// The edges one sees on a cut block: wherever two of its faces meet, and not where two of the boxes do that it is put together
+/// from. Both ends of each, unit cube coordinates.
+pub fn edges(bs: &[[f32; 6]]) -> Vec<[[f32; 3]; 2]> {
+    // everything happens on the lines where some box begins or ends
+    let mut cut: [Vec<f32>; 3] = Default::default();
+    for (k, c) in cut.iter_mut().enumerate() {
+        c.extend(bs.iter().flat_map(|b| [b[k], b[k + 3]]));
+        c.sort_by(f32::total_cmp);
+        c.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
+    }
+    let n = [0, 1, 2].map(|k| cut[k].len() as i32 - 1);
+    let full = |c: [i32; 3]| {
+        (0..3).all(|k| (0..n[k]).contains(&c[k])) && {
+            let m = [0, 1, 2].map(|k| (cut[k][c[k] as usize] + cut[k][c[k] as usize + 1]) * 0.5);
+            bs.iter().any(|b| (0..3).all(|k| b[k] < m[k] && m[k] < b[k + 3]))
+        }
+    };
+    let mut out = vec![];
+    for k in 0..3 {
+        let (u, v) = ((k + 1) % 3, (k + 2) % 3);
+        for i in 0..=n[u] {
+            for j in 0..=n[v] {
+                let mut from: Option<f32> = None;
+                for t in 0..=n[k] {
+                    // the four corners of space that meet along this line
+                    let q = [(-1, -1), (0, -1), (0, 0), (-1, 0)].map(|(a, b)| {
+                        let mut c = [0; 3];
+                        (c[k], c[u], c[v]) = (t, i + a, j + b);
+                        t < n[k] && full(c)
+                    });
+                    let some = q.iter().filter(|x| **x).count();
+                    let sharp = some % 2 == 1 || some == 2 && q[0] == q[2];
+                    let here = cut[k][(t as usize).min(n[k] as usize)];
+                    if sharp {
+                        from.get_or_insert(here);
+                    } else if let Some(a) = from.take() {
+                        let (mut p, mut o) = ([0.0; 3], [0.0; 3]);
+                        (p[k], p[u], p[v]) = (a, cut[u][i as usize], cut[v][j as usize]);
+                        (o[k], o[u], o[v]) = (here, p[u], p[v]);
+                        out.push([p, o]);
+                    }
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Raised quadrants of a stair. `form`: 0 straight, 1/2 outer corner missing the
@@ -1005,6 +1135,52 @@ mod tests {
         for (i, b) in BLOCKS.iter().enumerate() {
             assert_eq!(by_name(b.name), Some(i as u16), "duplicate name {}", b.name);
         }
+    }
+    #[test]
+    fn a_lamp_that_is_out() {
+        for i in (0..COUNT as u16).filter(|i| lamp(*i)) {
+            for m in [0, 1, shape::CEIL, shape::PLATE] {
+                let (on, off) = (st(i, m), lit(st(i, m), false));
+                assert!(unlit(off) && !unlit(on) && lit(off, true) == on && id(off) == i, "{}", BLOCKS[i as usize].name);
+                assert!(facts(on).light != 0 && facts(off).light == 0 && facts(off).flags & f::GLOW == 0);
+                assert!((passable(on), full_opaque(on), stand_height(on)) == (passable(off), full_opaque(off), stand_height(off)), "putting it out moves nothing");
+                let (mut a, mut b) = (vec![], vec![]);
+                boxes(on, 0, &mut a);
+                boxes(off, 0, &mut b);
+                assert_eq!(a, b);
+            }
+        }
+        assert!(!unlit(st(ST_FORGE, 33)) && lit(st(FIRE, 0), false) == st(FIRE, 0), "what is no lamp has no switch");
+    }
+    /// However a block is cut: its edges lie on it from end to end, they go as far as it goes and no further, and there is none
+    /// where two of its boxes only lie side by side.
+    #[test]
+    fn edges_follow_the_shape() {
+        let mut bs = vec![];
+        for (m, n) in [(shape::CUBE, 12), (shape::SLAB, 12), (shape::PLATE, 12), (shape::CARPET, 12), (shape::STAIR, 18), (shape::PLATE_L, 18), (shape::POST, 12)] {
+            boxes(st(OAK, m), 0, &mut bs);
+            assert_eq!(edges(&bs).len(), n, "shape {m}");
+        }
+        for s in (0..32).map(|m| st(OAK, m)).chain((0..4).map(|m| st(LADDER, m))).chain((0..8).map(|m| st(DOOR_OAK, m))) {
+            for c in 0..16 {
+                boxes(s, c, &mut bs);
+                let e = edges(&bs);
+                let on = |p: [f32; 3]| bs.iter().any(|b| (0..3).all(|k| p[k] > b[k] - 1e-3 && p[k] < b[k + 3] + 1e-3));
+                let deep = |p: [f32; 3]| bs.iter().any(|b| (0..3).all(|k| p[k] > b[k] + 1e-3 && p[k] < b[k + 3] - 1e-3));
+                for [a, b] in &e {
+                    for t in 0..=8 {
+                        let p = [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * t as f32 / 8.0);
+                        assert!(on(p) && !deep(p), "{s} {c}: {p:?} is not on the edge of it");
+                    }
+                }
+                let far = |k: usize, up: bool| if up { (bs.iter().map(|b| b[k + 3]).fold(0.0, f32::max), e.iter().flatten().map(|p| p[k]).fold(0.0, f32::max)) } else { (bs.iter().map(|b| b[k]).fold(1.0, f32::min), e.iter().flatten().map(|p| p[k]).fold(1.0, f32::min)) };
+                assert!((0..3).all(|k| { let (l, h) = (far(k, false), far(k, true)); (l.0 - l.1).abs() < 1e-3 && (h.0 - h.1).abs() < 1e-3 }), "{s} {c}");
+            }
+        }
+        // what lines a wall is a thing on it, and so is a ladder; a wall is a wall
+        assert!(apart(st(PANEL_OAK, shape::PLATE + 2)) && apart(st(LADDER, 0)) && apart(st(ST_COUNTER, 0)) && apart(st(DOOR_OAK, 0)));
+        assert!(!apart(st(PANEL_OAK, 0)) && !apart(st(OAK, shape::STAIR)) && !apart(GRASS));
+        assert!(cut(st(PANEL_OAK, shape::PLATE + 3)) == SHEET && cut(st(PANEL_OAK, shape::PLATE_L)) == SHEET && cut(PANEL_OAK) == 0 && cut(st(LADDER, 2)) == 0);
     }
     #[test]
     fn stairs_turn_corners() {

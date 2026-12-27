@@ -262,7 +262,6 @@ mod tests {
     use super::super::arch::*;
     use super::super::plan::{build, Order};
     use super::super::style::*;
-    use super::*;
 
     #[test]
     fn it_goes_downhill_from_there() {

@@ -1,6 +1,7 @@
 //! The animator: turns intent, feeling and terrain into a moving body.
 
 pub mod affect;
+pub mod beast;
 pub mod chain;
 pub mod clip;
 pub mod cloth;

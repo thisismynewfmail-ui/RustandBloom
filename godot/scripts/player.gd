@@ -39,6 +39,7 @@ var _land := 0.0
 var _aim_t := 0.0
 var _use_t := -1.0
 var _again := 0.0
+var _blow_t := 0.0  # for how long what a weapon has done to a wall is still shown
 var _turn := 0.0
 var _low := false
 var _was_ground := true
@@ -47,6 +48,8 @@ var _outline := MeshInstance3D.new()
 var _crack := MeshInstance3D.new()
 var _crack_mat := ShaderMaterial.new()
 var _digging := false
+var _framed := 0  # which block the edges are drawn for,
+var _cracked := 0  # and which thing the cracks are in
 var _sick := 0.0
 var _low_hands := 0.0
 var _drag := Vector2.ZERO  # how far a chain has pulled the view round
@@ -96,29 +99,13 @@ func _ready() -> void:
 		lamp.light_energy = l[2]
 		lamp.light_cull_mask = 2
 		portrait.add_child(lamp)
-	# the edge of whatever one is about to dig
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for axis in 3:
-		for a in [-0.5, 0.5]:
-			for b in [-0.5, 0.5]:
-				var rod := BoxMesh.new()
-				rod.size = Vector3.ONE * 0.014
-				rod.size[axis] = 1.018
-				var at := Vector3.ZERO
-				at[(axis + 1) % 3] = a * 1.004
-				at[(axis + 2) % 3] = b * 1.004
-				st.append_from(rod, 0, Transform3D(Basis.IDENTITY, at))
+	# the edges of the block one is about to dig, and the cracks in whatever is being worked at (`_mark`)
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.albedo_color = Color(0.06, 0.04, 0.10)
-	_outline.mesh = st.commit()
 	_outline.material_override = m
 	_outline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var box := BoxMesh.new()
-	box.size = Vector3.ONE * 1.006
 	_crack_mat.shader = load("res://shaders/crack.gdshader")
-	_crack.mesh = box
 	_crack.material_override = _crack_mat
 	_crack.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for n in [_outline, _crack]:
@@ -557,35 +544,34 @@ func _hands(dt: float) -> void:
 	world.reel(false)
 	# a weapon is a business of its own: both buttons belong to it
 	_load_t = _load_t + dt if Input.is_action_pressed("shape") else 0.0
+	var thing: bool = kind in ["block", "prop", "wheels"]
 	if _wield(dt, Input.is_action_pressed("attack"), Input.is_action_pressed("alt"), _load_t > 0.45 and _load_t - dt <= 0.45):
-		_stop_digging()
+		# (a blow that has met a wall or a thing has done as much to it as its weight is worth: whoever goes on has it in pieces)
+		var worth: float = _trig.get("worked", 0.0)
+		_blow_t -= dt
+		if worth > 0.0 and thing:
+			_blow_t = 1.6
+			_work(kind, worth, false)
+		elif _blow_t <= 0.0 or not thing:
+			_stop_digging()
 		return
-	# left hand: break or strike
+	_blow_t = 0.0
+	# left hand: break or strike. Everything there is gives in the end to whoever keeps at it, with nothing but their fists if need be
 	if kind in ["person", "beast"] and Input.is_action_pressed("attack"):
 		_stop_digging()
 		world.attack()
 	elif Input.is_action_pressed("attack"):
-		if kind == "block":
-			var d: float = world.dig(dt)
-			game.hud.dig = d if d >= 0.0 else -1.0
-			if d >= 1.0:
-				game.hud.dig = -1.0
-				_aim_t = 0.0
-			elif d >= 0.0:
-				_digging = true
-				_again -= dt
-				_crack_mat.set_shader_parameter("done", d)
-				if _again <= 0.0:
-					_again = 0.27
-					game.sound("dig", 0.5)
+		var fresh := Input.is_action_just_pressed("attack")
+		if thing:
+			if fresh and kind == "prop":
+				# (a cup is gone with one blow, a cone goes down the street, and some lamps bleed)
+				game.outcome(world.knock())
+			# blow by blow, or with the button held down: it comes to the same
+			_work(kind, dt + (0.2 if fresh else 0.0), true)
 		else:
 			_stop_digging()
-			if Input.is_action_just_pressed("attack"):
-				# cups break, cones go down the street, and some lamps bleed
-				if kind == "prop":
-					game.outcome(world.knock())
-				else:
-					world.attack()
+			if fresh:
+				world.attack()
 	else:
 		_stop_digging()
 	# right hand: put, sow, eat
@@ -709,6 +695,26 @@ func _tied() -> bool:
 var _form := 0
 
 
+## So many seconds of work at whatever is in front of one: further along with it, or through. `loud`: with a blow to be heard now and
+## then. (A weapon makes a noise of its own.)
+func _work(kind: String, secs: float, loud: bool) -> void:
+	var d: float = world.dig(secs)
+	game.hud.dig = d if d >= 0.0 else -1.0
+	if d >= 1.0 or d < 0.0:
+		_digging = false
+		_again = 0.0
+		game.hud.dig = -1.0
+		_aim_t = 0.0
+		return
+	_digging = true
+	_crack_mat.set_shader_parameter("done", d)
+	_again -= secs
+	if loud and _again <= 0.0:
+		_again = 0.27
+		var s: String = "dig" if kind == "block" else world.rings()
+		game.sound("knock" if s == "glass" else s, 0.5)
+
+
 func _stop_digging() -> void:
 	if _digging:
 		_digging = false
@@ -717,11 +723,18 @@ func _stop_digging() -> void:
 
 
 func _mark() -> void:
-	var on: bool = aimed.get("kind", "") == "block" and not game.busy() and not hold.get("raised", false) and not hold.get("gun", false) and third < 2
-	# (what can be used has corners of light round it, and wants no box as well)
-	_outline.visible = on and not Hud.framed(aimed)
-	_crack.visible = on and _digging
-	if on:
-		var c: Vector3i = aimed["cell"]
-		_outline.global_position = Vector3(c) + Vector3.ONE * 0.5
-		_crack.global_position = _outline.global_position
+	var free: bool = not game.busy() and not hold.get("raised", false) and not hold.get("gun", false) and third < 2
+	var key: int = aimed.get("key", 0)
+	# masonry has its edges drawn, just as it is cut. Whatever hangs on it or stands on it, and whatever can be used, has corners of
+	# light round it instead (`hud.gd`), and nothing has both
+	_outline.visible = free and aimed.get("frame", false) and not Hud.framed(aimed)
+	if _outline.visible and key != _framed:
+		_framed = key
+		_outline.mesh = world.aim_frame()
+		_outline.global_position = Vector3(aimed["cell"])
+	if _digging and key != _cracked:
+		_cracked = key
+		var s: Dictionary = world.aim_shell()
+		_crack.mesh = s.get("mesh")
+		_crack.global_position = s.get("at", Vector3.ZERO)
+	_crack.visible = free and _digging and key == _cracked

@@ -47,7 +47,7 @@ void fragment() {
 	metal_now = 0.0;
 	if ((flags & WATER) != 0) {
 		vec4 clim = textureLod(climate, wpos.xz / map_size, 0.0);
-		vec3 body = mix(vec3(0.030, 0.105, 0.135), vec3(0.020, 0.170, 0.175), smoothstep(0.4, 0.9, clim.r));
+		vec3 body = mix(vec3(0.020, 0.080, 0.112), vec3(0.014, 0.140, 0.158), smoothstep(0.4, 0.9, clim.r));
 		body = mix(body, vec3(0.16, 0.018, 0.016), clim.a * 0.85);
 		vec3 around = light_around(vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0)) + sun_colour * sun_state.w * max(sun_state.y, 0.0) * 0.30 * cloud_now * cell.a;
 		float clock = TIME;
@@ -81,9 +81,9 @@ void fragment() {
 			float drop = max(wpos.y - floor_at.y, 0.0);
 			vec2 cq = floor(floor_at.xz * 16.0) / 16.0;
 			float ca = abs(soft_noise(cq * 1.5 + clock * 0.35) - soft_noise(cq * 1.7 - clock * 0.31 + 4.0));
-			under *= 1.0 + 1.5 * pow(1.0 - clamp(ca * 2.6, 0.0, 1.0), 5.0) * sun_state.w * max(sun_state.y, 0.0) * cloud_now * exp(-drop * 0.35) * smoothstep(0.05, 0.4, drop);
-			vec3 soak = exp(-deep * mix(vec3(0.42, 0.15, 0.115), vec3(0.5, 0.9, 0.9), clim.a));
-			vec3 c = under * soak + body * around * (1.0 - exp(-deep * 0.34)) * 2.4;
+			under *= 1.0 + 0.62 * pow(1.0 - clamp(ca * 2.6, 0.0, 1.0), 5.0) * sun_state.w * max(sun_state.y, 0.0) * cloud_now * exp(-drop * 0.35) * smoothstep(0.05, 0.4, drop);
+			vec3 soak = exp(-(deep + 0.25) * mix(vec3(0.62, 0.23, 0.19), vec3(0.5, 0.9, 0.9), clim.a));
+			vec3 c = under * soak * (1.0 - 0.18 * smoothstep(0.0, 0.5, deep)) + body * around * (1.0 - exp(-deep * 0.34)) * 1.45;
 			float f = mix(0.022, 1.0, pow(1.0 - max(dot(view, m), 0.0), 5.0));
 			vec3 r = reflect(-view, m);
 			r.y = abs(r.y);
@@ -120,16 +120,15 @@ void fragment() {
 			ROUGHNESS = 0.4;
 		}
 	} else {
-		Skin k = skin(UV, n);
+		Skin k = skin(UV, n, VERTEX, mat3(INV_VIEW_MATRIX));
 		vec3 c = k.tex.rgb * dye;
 		float f = pow(1.0 - abs(dot(view, k.n)), 4.0);
 		vec3 r = reflect(-view, k.n);
 		vec3 sky = mix(sky_horizon, sky_zenith, smoothstep(-0.1, 0.6, r.y)) * cell.a * cell.a;
 		// panes answer the sky a little differently from one to the next
 		float pane = 0.75 + 0.5 * hash12(floor(wpos.xz * 1.0 - n.xz * 0.5) + floor(wpos.y));
-		float shine = max(float(flags & GLOW), shines(k.tex.a));
 		ALBEDO = c;
-		EMISSION = c * light_around(k.n, n, k.lamp_dir) + sky * (0.07 + 0.62 * f) * pane + c * shine * 2.1;
+		EMISSION = c * light_around(k.n, n, k.lamp_dir) + sky * (0.07 + 0.62 * f) * pane + c * k.shine * 2.1;
 		ALPHA = clamp(k.tex.a + (0.08 + f * 0.45) * dot(sky, vec3(0.4)), 0.0, 1.0);
 		ROUGHNESS = 0.12;
 		SPECULAR = 0.5;

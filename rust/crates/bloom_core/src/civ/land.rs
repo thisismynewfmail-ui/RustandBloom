@@ -547,6 +547,7 @@ impl Tally {
         (0..4).map(move |k| (w >> (k * 16)) as u16).filter(|v| *v > 0).map(|v| v - 1)
     }
     fn add(&self, cell: usize, i: u16) {
+        #[allow(deprecated)]
         let _ = self.0[cell].fetch_update(AtomicOrd::AcqRel, AtomicOrd::Acquire, |w| {
             let k = (0..4).find(|k| matches!((w >> (k * 16)) as u16, 0) || (w >> (k * 16)) as u16 == i + 1)?;
             Some(w | (i as u64 + 1) << (k * 16))
@@ -575,6 +576,28 @@ pub struct Land {
     pub care: RwLock<FxHashMap<(u16, u16), u8>>,
     /// goes up by one whenever something is added to the map that was not there when the story began
     edition: AtomicU32,
+}
+
+#[cfg(test)]
+impl Land {
+    /// The same land as it was settled, for somebody else to change: tests need a world each, and one takes ten seconds.
+    /// (A town that grows does so where it is, and so each of them has its own.)
+    pub fn twin(&self) -> Land {
+        let r = &self.roads;
+        Land {
+            map: self.map.clone(),
+            history: Arc::new((*self.history).clone()),
+            roads: Roads { links: r.links.clone(), near: r.near.clone(), graph: r.graph.clone(), first_door: r.first_door.clone(), later: Default::default(), any: Default::default(), webs: Default::default() },
+            towns: Towns(self.towns.iter().map(|t| [Arc::new((**t).clone())].into_iter().collect()).collect()),
+            index: Tally(self.index.0.iter().map(|w| AtomicU64::new(w.load(AtomicOrd::Acquire))).collect()),
+            plans: Default::default(),
+            gone: Mutex::new(self.gone.lock().clone()),
+            rising: Default::default(),
+            made_do: Default::default(),
+            care: RwLock::new(self.care.read().clone()),
+            edition: Default::default(),
+        }
+    }
 }
 
 /// A building part-built: every block of it in the order it should go up, and which are in.
@@ -609,16 +632,6 @@ struct PlanCache {
     order: std::collections::VecDeque<(u16, u16)>,
 }
 
-#[cfg(test)]
-impl Land {
-    /// Another just like it, for a test that means to build on it. (As it was settled: nothing that has been added
-    /// since.)
-    pub fn twin(&self) -> Land {
-        let roads = Roads { links: self.roads.links.iter().cloned().collect(), near: self.roads.near.clone(), graph: self.roads.graph.clone(), first_door: self.roads.first_door.iter().copied().collect(), ..Default::default() };
-        // (a town that grows does so where it is: each of them needs its own)
-        Land::of(self.map.clone(), (*self.history).clone(), roads, self.towns.iter().map(|t| Arc::new((**t).clone())).collect())
-    }
-}
 impl Land {
     /// Settle a world. `say` hears how it is going: a line of history and how far along.
     pub fn settle(map: Arc<Map>, history: History, say: &(dyn Fn(&str, f32) + Sync)) -> Land {
@@ -801,6 +814,14 @@ impl Land {
     pub fn map_at(&self, x: i32, z: i32) -> Option<&Arc<Town>> {
         self.here(x, z).map(|i| &self.towns[i as usize]).find(|t| t.ix(x, z).is_some())
     }
+    /// Does this spot belong to some other place than the one that asks, whatever its own map says?
+    pub fn neighbour(&self, but: u16, x: i32, z: i32) -> bool {
+        self.here(x, z).filter(|i| *i != but).map(|i| &self.towns[i as usize]).any(|t| t.ix(x, z).is_some_and(|i| t.hold.at(i) > 0))
+    }
+    /// Is this the road out in the country, or its verge? (Under a town's own ground there may be one still, that nobody sees.)
+    pub fn high_road(&self, x: i32, z: i32) -> bool {
+        self.town_at(x, z).is_none() && self.roads.at(&self.map, x as f32 + 0.5, z as f32 + 0.5).is_some_and(|r| r.0 < r.1 + 2.0)
+    }
     /// How high one stands out of doors at a spot: as the builders levelled it, or as it grew.
     pub fn level(&self, x: f32, z: f32) -> f32 {
         let (i, k) = (x.floor() as i32, z.floor() as i32);
@@ -828,7 +849,7 @@ impl Land {
         for i in self.here(x, z) {
             for (k, l) in self.towns[i as usize].lots.iter().enumerate() {
                 let (w, d) = l.stand.span();
-                if x >= l.stand.x && x < l.stand.x + w && z >= l.stand.z && z < l.stand.z + d && (l.plot == 0 || self.stands((i, k as u16))) {
+                if x >= l.stand.x && x < l.stand.x + w && z >= l.stand.z && z < l.stand.z + d && self.stands((i, k as u16)) {
                     return Some((i, k as u16));
                 }
             }
@@ -1365,11 +1386,8 @@ impl Overlay for Land {
                         continue;
                     }
                     for (k, l) in t.lots.iter().enumerate() {
-                        if l.plot > 0 && !self.stands((i, k as u16)) {
-                            continue;
-                        }
                         let (x, z) = (l.stand.x as f32 + 2.0, l.stand.z as f32 + 2.0);
-                        if x < x0 || x >= x1 || z < z0 || z >= z1 {
+                        if x < x0 || x >= x1 || z < z0 || z >= z1 || !self.stands((i, k as u16)) {
                             continue;
                         }
                         for m in &l.mass {
@@ -1433,6 +1451,19 @@ mod tests {
     use super::*;
     use crate::rng::Rng;
     use crate::world::gen::Generator;
+
+    /// What has been taken down is not there, whoever asks: the lot under a better house is the better house's.
+    #[test]
+    fn what_is_gone_is_gone() {
+        let s = crate::life::society::tests::world(5);
+        let (t, l) = s.land.towns.iter().find_map(|t| t.lots.iter().position(|l| l.plot == 0).map(|l| (t.place, l as u16))).expect("a house");
+        let q = s.land.towns[t as usize].lots[l as usize].stand;
+        let (w, d) = q.span();
+        let mid = (q.x + w / 2, q.z + d / 2);
+        assert_eq!(s.land.lot_at(mid.0, mid.1), Some((t, l)));
+        s.land.gone.lock().insert((t, l));
+        assert_ne!(s.land.lot_at(mid.0, mid.1), Some((t, l)), "it is still said to stand there");
+    }
 
     #[test]
     fn a_settled_world() {

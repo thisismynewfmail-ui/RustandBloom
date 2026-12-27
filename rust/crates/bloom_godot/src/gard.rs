@@ -17,6 +17,7 @@ use bloom_core::life::ropes::End;
 use bloom_core::life::sense;
 use bloom_core::life::space;
 use bloom_core::life::stage::CHORES;
+use bloom_core::life::attire::Garb;
 use bloom_core::life::tidings::Tone;
 use bloom_core::world::block;
 use bloom_core::world::chunk::Reader;
@@ -61,6 +62,17 @@ fn step_text(s: &Step, st: &bloom_core::life::stage::Stage) -> String {
         Step::Try { piece, theirs, .. } => if *theirs { format!("turn over the {}, which is theirs now", piece.class.name()) } else { format!("part with the {}", piece.class.name()) },
         Step::Goad { .. } => "get behind one of the animals with a stick".into(),
         Step::Rescue { who: w } => format!("get {} out of there", who(w)),
+        Step::Usher { .. } => "see everybody out".into(),
+        Step::Lamps { on, .. } => if *on { "light the lamps".into() } else { "put out the lamps".into() },
+        Step::Sign { open, .. } => format!("turn the board to {}", if *open { "open" } else { "shut" }),
+        Step::Key { shut, .. } => if *shut { "lock up".into() } else { "unlock".into() },
+        Step::Rattle { .. } => "try the handle".into(),
+        Step::Line { .. } => "wait in line at the door".into(),
+        Step::Along { who: w, .. } => format!("see {} home", who(w)),
+        Step::Sick => "be sick".into(),
+        Step::Dress { garb } => format!("change into {}", match garb { Garb::Night => "what one sleeps in", Garb::Bath => "a towel", Garb::Best => "their best", Garb::Mourning => "black", Garb::Work | Garb::Uniform => "their work clothes", _ => "something decent" }),
+        Step::Borrow { from } => format!("ask {} for a coat", who(from)),
+        Step::Lend { to } => format!("lend {} a coat", who(to)),
         Step::Board(_) => "get on".into(),
         Step::Drive(_) => "drive there".into(),
         Step::Show { act, secs, .. } => format!("let it out: {} for {secs:.0} s", act.name().replace('_', " ")),
@@ -188,8 +200,12 @@ impl BloomWorld {
     fn set_age(&self, id: i64, years: f32) {
         self.stage(|st| {
             let id = id as Id;
+            let was = st.soc.p(id).adult(&st.soc.clock);
             st.soc.set_age(id, years);
             let clock = st.soc.clock;
+            if was && !st.soc.p(id).adult(&clock) {
+                st.put_down(id);
+            }
             let (key, tall) = {
                 let p = st.soc.p_mut(id);
                 let ph = p.pheno();
@@ -261,6 +277,20 @@ impl BloomWorld {
         })
         .unwrap_or(0)
     }
+    /// Put somebody into what they have for an occasion: `Work`, `Night`, `Best`, ...
+    #[func]
+    fn put_into(&self, id: i64, garb: GString) -> bool {
+        let g = match garb.to_string().as_str() { "Work" => Garb::Work, "Night" => Garb::Night, "Best" => Garb::Best, "Bath" => Garb::Bath, "Mourning" => Garb::Mourning, _ => Garb::Day };
+        self.stage(|st| {
+            let ok = st.soc.change(id as Id, g);
+            let k = st.soc.p(id as Id).look_key();
+            if let Some(a) = st.get_mut(id as Id) {
+                a.look_key = k;
+            }
+            ok
+        })
+        .unwrap_or(false)
+    }
     /// Every kind of creature there is.
     #[func]
     fn creatures() -> PackedStringArray {
@@ -284,7 +314,66 @@ impl BloomWorld {
         let Some((_, t, i, l)) = best else { return VarDictionary::new() };
         let (sw, sd) = l.stand.span();
         let name = self.stage(|st| st.soc.lots.get(&(t.place, i as u16)).map_or(String::new(), |f| f.name.clone())).unwrap_or_default();
-        vdict! { "entry" => Vector3::new(l.entry[0] as f32 + 0.5, l.entry[1] as f32, l.entry[2] as f32 + 0.5), "mid" => Vector3::new(l.stand.x as f32 + sw as f32 * 0.5, l.stand.y as f32, l.stand.z as f32 + sd as f32 * 0.5), "size" => Vector2::new(sw as f32, sd as f32), "name" => name.as_str(), "place" => land.history.places[t.place as usize].name.as_str() }
+        vdict! { "town" => t.place as i64, "lot" => i as i64, "entry" => Vector3::new(l.entry[0] as f32 + 0.5, l.entry[1] as f32, l.entry[2] as f32 + 0.5), "mid" => Vector3::new(l.stand.x as f32 + sw as f32 * 0.5, l.stand.y as f32, l.stand.z as f32 + sd as f32 * 0.5), "size" => Vector2::new(sw as f32, sd as f32), "name" => name.as_str(), "place" => land.history.places[t.place as usize].name.as_str() }
+    }
+    /// The nearest quarter of a kind (`Night`, `Homes`, ...): a spot in its street, which way that runs, and what it is called.
+    #[func]
+    fn quarter_near(&self, kind: GString) -> VarDictionary {
+        let (Some(land), me, k) = (&self.land, self.play.pos, kind.to_string()) else { return VarDictionary::new() };
+        let mut v: Vec<(f32, u16, usize)> = land.towns.iter().flat_map(|t| t.wards.iter().enumerate().filter(|w| format!("{:?}", w.1.kind) == k).map(move |(i, w)| ((w.x as f32 - me.x).hypot(w.z as f32 - me.z), t.place, i))).collect();
+        v.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (_, t, w) in v {
+            let t = &land.towns[t as usize];
+            // the longest stretch of street in it, by the houses people go to in the evening if there are any
+            let q = &t.wards[w];
+            let merry = |x: f32, z: f32| t.lots.iter().filter(|l| bloom_core::life::hours::merry(l.order.arch) && (l.entry[0] as f32 - x).hypot(l.entry[2] as f32 - z) < 26.0).count() as f32;
+            let best = t.streets.iter().filter(|s| s.name > 0).flat_map(|s| (1..4).map(move |i| { let f = i as f32 / 4.0; (s, s.a[0] + (s.b[0] - s.a[0]) * f, s.a[1] + (s.b[1] - s.a[1]) * f) })).filter(|(_, x, z)| t.ward_ix(*x as i32, *z as i32) == Some(w))
+                .max_by(|a, b| { let s = |q2: &(&bloom_core::civ::town::Street, f32, f32)| merry(q2.1, q2.2) * 20.0 - (q2.1 - q.x as f32).hypot(q2.2 - q.z as f32) + q2.0.half * 2.0; s(a).total_cmp(&s(b)) });
+            let Some((s, x, z)) = best else { continue };
+            let d = Vector3::new(s.b[0] - s.a[0], 0.0, s.b[1] - s.a[1]).normalized();
+            return vdict! { "at" => Vector3::new(x, land.level(x, z), z), "along" => d, "name" => q.name.as_str(), "town" => land.history.places[t.place as usize].name.as_str(), "place" => t.place as i64 };
+        }
+        VarDictionary::new()
+    }
+    /// How a building stands just now: is it open, locked, lit, and what does its board say?
+    #[func]
+    fn premises(&self, town: i64, lot: i64) -> VarDictionary {
+        self.stage(|st| {
+            let l = (town as u16, lot as u16);
+            let Some(f) = st.soc.lots.get(&l) else { return VarDictionary::new() };
+            let (hours, open) = (bloom_core::life::hours::board(f), st.soc.keeps_open(l, st.soc.clock.t));
+            let (barred, manned, inside) = (st.soc.barred(l), st.soc.attended(l), st.soc.present(l).count());
+            let door = st.front_door(l);
+            let bolted = door.and_then(|d| st.store.get(d.0, d.1, d.2)).is_some_and(|s| block::meta(s) & 16 != 0);
+            let (all, lit) = st.lit_in(l);
+            let board = st.board_of(l).map_or(-1.0, |q| q.fill);
+            vdict! { "hours" => hours.as_str(), "open" => open, "barred" => barred, "manned" => manned, "inside" => inside as i64, "door" => door.map_or(Vector3::ZERO, |d| Vector3::new(d.0 as f32 + 0.5, d.1 as f32, d.2 as f32 + 0.5)), "bolted" => bolted, "lamps" => all as i64, "lit" => lit as i64, "board" => board }
+        })
+        .unwrap_or_default()
+    }
+    /// Who is out for the evening within so many metres, in the street or in a house that is not theirs, and what for: how many of
+    /// each, whether one can see them or not.
+    #[func]
+    fn out_and_about(&self, r: f32) -> VarDictionary {
+        use bloom_core::life::mind::Goal::*;
+        let (me, Some(t)) = (self.play.pos, self.here()) else { return VarDictionary::new() };
+        self.stage(|st| {
+            let mut n: std::collections::BTreeMap<String, i64> = Default::default();
+            for i in &st.soc.towns[t as usize].folk {
+                let Some(e) = st.soc.errands[*i as usize].as_ref().filter(|e| matches!(e.goal, Drinkup | Fun | Revel | Busk | Court | Chat | Visit | Eat | Play)) else { continue };
+                if e.lot.is_some() && e.lot == st.soc.p(*i).home.map(|h| (h.town, h.lot)) {
+                    continue;
+                }
+                let w = st.get(*i).map_or_else(|| st.soc.whereabouts(*i), |a| a.pos.into());
+                if (w[0] - me.x).hypot(w[2] - me.z) < r {
+                    *n.entry(format!("{:?}", e.goal)).or_insert(0) += 1;
+                }
+            }
+            let mut d = VarDictionary::new();
+            n.into_iter().for_each(|(k, v)| d.set(k.as_str(), v));
+            d
+        })
+        .unwrap_or_default()
     }
     /// Where the nearest machine of a kind is bolted down, and which way it faces.
     #[func]
@@ -641,7 +730,10 @@ impl BloomWorld {
         d.set("act", a.act.name());
         d.set("focus", conv::v3(a.focus.at));
         d.set("pull", if a.focus.until > st.time { a.focus.pull } else { 0.0 });
-        let seen: VarArray = a.seen.iter().map(|q| vdict! { "id" => q.id as i64, "name" => if q.id == PLAYER { "you".to_string() } else if (q.id as usize) < s.people.len() { s.p(q.id).given.clone() } else { "something".into() }.as_str(), "at" => conv::v3(q.at), "sure" => q.sure, "clear" => q.clear }.to_variant()).collect();
+        if let Some(q) = &a.spotted {
+            d.set("spotted", format!("{}, {:.0} m", q.what, (q.at - a.eye()).length()).as_str());
+        }
+        let seen: VarArray = a.seen.iter().map(|q| vdict! { "id" => q.id as i64, "name" => if q.id == PLAYER { "you".to_string() } else if (q.id as usize) < s.people.len() { s.p(q.id).given.clone() } else { st.beast(q.id).map_or("something".into(), |c| c.kind().name.to_string()) }.as_str(), "at" => conv::v3(q.at), "sure" => q.sure, "clear" => q.clear }.to_variant()).collect();
         d.set("seen", &seen);
         let felt: VarArray = a.felt.iter().map(|q| vdict! { "part" => q.part.name(), "kind" => format!("{:?}", q.kind).as_str(), "force" => q.force, "t" => q.t, "at" => conv::v3(a.pos + Vec3::Y * a.tall * part_height(q.part)) }.to_variant()).collect();
         d.set("felt", &felt);

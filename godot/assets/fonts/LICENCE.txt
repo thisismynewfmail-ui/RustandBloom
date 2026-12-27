@@ -18,6 +18,14 @@ Fredoka               Copyright The Fredoka Project Authors
 Pirata One            Copyright Rodrigo Fuenzalida and Nicolas Massi, with Reserved
                       Font Name "Pirata"
 
+Used for what people write themselves: letters and diaries, crayons and blackboards, walls:
+
+Caveat                Copyright 2014 The Caveat Project Authors
+                      (https://github.com/googlefonts/caveat)
+Gochi Hand            Copyright (c) 2011, Juan Pablo del Peral, with Reserved Font Names
+                      "Gochi" and "Gochi Hand"
+Covered By Your Grace Copyright (c) 2010, Kimberly Geswein (kimberlygeswein.com)
+
 "Bloom Text", "Bloom Signal" and "Bloom Terminal" have been given names of their own because the
 licence reserves the names of the originals. Nothing about the letters has been changed.
 

@@ -25,7 +25,7 @@ const COMMANDS := [
 const SHARED := [["vitals", "chase"], ["people", "capsule"]]
 
 var v := {
-	"fov": 90.0, "sensitivity": 0.30, "invert": false, "view": 9, "shadows": 120.0, "folk": 120, "bob": 0.7, "sway": true, "blood": 1.0, "ui": 1.0,
+	"fov": 90.0, "sensitivity": 0.30, "invert": false, "view": 9, "finery": 2, "shadows": 120.0, "folk": 120, "bob": 0.7, "sway": true, "blood": 1.0, "ui": 1.0,
 	"vsync": true, "fullscreen": false, "scale": 1.0, "master": 0.8, "voices": 0.8, "world": 0.9, "music": 0.5, "subtitles": true, "bubbles": true, "names": true, "crosshair": true, "vitals": true, "minimap": true,
 	"flicker": 1.0,  # how much there may be of flashes, and of whatever jumps about on the picture
 	"bright_night": false, "aging": true, "stop_aging": 0, "season": -1, "day": 40.0, "hold_crouch": true, "auto_jump": false,

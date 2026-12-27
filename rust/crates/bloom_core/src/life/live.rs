@@ -1,6 +1,7 @@
 //! A person in the flesh: where they stand, what their hands are doing, what they mean
 //! to do next.
 
+use super::estate::Place;
 use super::med::Part;
 use super::person::Id;
 use super::space::{Bulk, Touch, Way};
@@ -70,6 +71,37 @@ pub enum Step {
     Board(u32),
     /// and off, to the kerb nearest to where the errand is
     Drive(u32),
+    // ---- a shop that shuts (`hours`)
+    /// see out whoever is still in there
+    Usher { lot: Place },
+    /// light its lamps, or put them out
+    Lamps { lot: Place, on: bool },
+    /// turn the board by the door
+    Sign { lot: Place, open: bool },
+    /// turn the key in it
+    Key { lot: Place, shut: bool },
+    /// put a hand to a door to see whether it is locked
+    Rattle { cell: (i32, i32, i32), lot: Place },
+    // ---- nights (`nights`)
+    /// wait outside until there is room
+    Line { lot: Place },
+    /// see somebody to their door
+    Along { who: Id, lot: Place },
+    /// what drink does in the end
+    Sick,
+    // ---- what one has on (`attire`)
+    /// get into something else
+    Dress { garb: super::attire::Garb },
+    /// ask somebody for the coat off their back
+    Borrow { from: Id },
+    /// and give it, asked or not
+    Lend { to: Id },
+}
+impl Step {
+    /// Is it something nobody leaves off halfway, for a chat or because the hour has struck?
+    pub fn firm(&self) -> bool {
+        matches!(self, Step::Usher { .. } | Step::Lamps { .. } | Step::Sign { .. } | Step::Key { .. } | Step::Rattle { .. } | Step::Sick | Step::Dress { .. } | Step::Borrow { .. } | Step::Lend { .. } | Step::Along { .. })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -82,7 +114,7 @@ impl Pace {
 
 /// How the time is spent once there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stay { Bed, Bench, Serve, Seat, Mill, Field, Patrol, Pray, Dance, Watch, Study, Teach, Play, Hide, Build, Beg, Mourn, Still, /** by oneself */ Alone }
+pub enum Stay { Bed, Bench, Serve, Seat, Mill, Field, Patrol, Pray, Dance, Watch, Study, Teach, Play, Hide, Build, Beg, Mourn, Still, /** by oneself */ Alone, /** with a guitar, for whoever stops */ Busk }
 
 /// Whatever has hold of someone's attention.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -222,6 +254,8 @@ pub struct Live {
     pub heat: Mood,
     pub react: React,
     pub met: FxHashMap<Id, f64>,
+    /// what the eyes rest on, when it is neither a person nor an animal
+    pub spotted: Option<super::findings::Spotted>,
     // ---- speaking
     pub say: Option<Line>,
     pub chat: Option<Chat>,
@@ -280,6 +314,15 @@ pub struct Live {
     pub leap: Option<(Vec3, f32, f32)>,
     /// when they will next look out for whatever is coming
     pub leap_t: f32,
+    // ---- hours (`hours`)
+    /// when whoever keeps a shop will next look at the clock
+    pub clock_t: f32,
+    /// doors one of the watch has had a hand to lately
+    pub tried_doors: Vec<(Place, f32)>,
+    // ---- clothes (`attire`)
+    pub dress: super::attire::Dress,
+    /// whose clothes they have already made up their mind about, and when; `true` for whoever they asked for a coat
+    pub gaped: Vec<(Id, f32, bool)>,
     // ---- a weapon (`wield`), and what it is like to be at the other end of one
     pub wield: Wield,
     /// the latest blow, as the body has it
@@ -356,6 +399,7 @@ impl Live {
             heat: Mood::default(),
             react: React::None,
             met: FxHashMap::default(),
+            spotted: None,
             say: None,
             chat: None,
             busy_with_you: false,
@@ -391,6 +435,10 @@ impl Live {
             ride: None,
             leap: None,
             leap_t: 0.0,
+            clock_t: 0.0,
+            tried_doors: vec![],
+            dress: Default::default(),
+            gaped: vec![],
             wield: Wield::default(),
             reel: None,
             daze: 0.0,

@@ -62,6 +62,7 @@ pub fn price(m: &Memory) -> f32 {
             Deed::Hit | Deed::Shocked => 10.0,
             Deed::Trespass => 5.0,
             Deed::Cheated => 4.0,
+            Deed::Posed => 9.0,
             _ => 0.0,
         }
 }

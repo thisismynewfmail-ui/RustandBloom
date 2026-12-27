@@ -5,6 +5,8 @@ pub mod arms;
 use crate::rng::{hash_str, Rng};
 use std::f32::consts::{PI, TAU};
 
+pub mod voices;
+
 pub const RATE: f32 = 32000.0;
 
 /// A strip of tape being recorded onto.
@@ -150,10 +152,10 @@ impl Tape {
 }
 
 /// Sounds that go on until told to stop.
-pub const LOOPS: &[&str] = &["wind", "rain", "crickets", "fire", "machine", "murmur", "heart", "water", "ironshod", "freewheel"];
-/// Is it one of them, or one of those that weapons make?
+pub const LOOPS: &[&str] = &["wind", "sand", "rain", "crickets", "fire", "machine", "murmur", "heart", "water", "ironshod", "freewheel"];
+/// Is it one of them, one of the choirs of animals, or one of those that weapons make?
 pub fn round(name: &str) -> bool {
-    LOOPS.contains(&name) || arms::round(name)
+    LOOPS.contains(&name) || voices::DAWNS.contains(&name) || arms::round(name)
 }
 
 /// Make a sound by name. `take` gives each playing its own accidents.
@@ -223,6 +225,7 @@ pub fn make(name: &str, take: u32) -> Vec<i16> {
         "sob" => { let mut a = t(1.7); let f = v(330.0, 520.0); for i in 0..4 { let x = i as f32 * v(0.24, 0.36); a.hiss(x, 0.10, 1500.0, 2300.0, 0.5, 0.03, 0.35); a.slide(x + 0.08, 0.17, f * v(0.95, 1.15), f * 0.82, 0.35, 0.03, 0.6 - 0.09 * i as f32); a.slide(x + 0.08, 0.17, f * 2.02, f * 1.7, 0.3, 0.03, 0.2); } a.dull(3000.0); a.done(0.42) }
         "laugh" => { let mut a = t(1.3); let f = v(300.0, 470.0); for i in 0..5 { let x = i as f32 * 0.155; a.hiss(x, 0.04, 1900.0, 1300.0, 0.5, 0.008, 0.30); a.slide(x + 0.02, 0.09, f * (1.18 - 0.05 * i as f32), f * (1.0 - 0.05 * i as f32), 0.22, 0.012, 0.7 - 0.08 * i as f32); a.slide(x + 0.02, 0.09, f * 2.3, f * 1.95, 0.2, 0.012, 0.22); } a.dull(3400.0); a.done(0.42) }
         "gasp" => { let mut a = t(0.5); a.hiss(0.0, 0.32, 900.0, 2700.0, 0.45, 0.09, 1.0); a.slide(0.05, 0.2, v(420.0, 520.0), 640.0, 0.5, 0.06, 0.18); a.done(0.32) }
+        "retch" => { let mut a = t(1.5); let f = v(150.0, 230.0); for i in 0..3 { let x = i as f32 * v(0.20, 0.30); a.slide(x, 0.20, f * 1.5, f * 0.8, 0.8, 0.02, 0.5); a.hiss(x, 0.16, 900.0, 420.0, 0.5, 0.02, 0.6); } a.hiss(0.85, 0.5, 1700.0, 500.0, 0.8, 0.03, 0.7); a.done(0.4) }
         "click" => { let mut a = t(0.07); a.ring(0.0, 1250.0, 0.008, 0.8); a.ring(0.0, 520.0, 0.012, 0.6); a.done(0.35) }
         "tick" => { let mut a = t(0.05); a.ring(0.0, v(1700.0, 1900.0), 0.006, 0.8); a.done(0.25) }
         "pop" => { let mut a = t(0.12); a.slide(0.0, 0.09, 330.0, v(760.0, 900.0), 0.0, 0.003, 1.0); a.done(0.35) }
@@ -237,7 +240,12 @@ pub fn make(name: &str, take: u32) -> Vec<i16> {
         "bell" => { let mut a = t(5.0); let f = 220.0 * 2f32.powf((take % 7) as f32 / 12.0); for (k, d, w) in [(0.5, 2.4, 0.5), (1.0, 1.9, 1.0), (1.19, 1.3, 0.6), (1.5, 0.9, 0.4), (2.0, 0.8, 0.6), (2.74, 0.4, 0.3), (3.76, 0.25, 0.2)] { a.ring(0.0, f * k, d * 0.7, w); } a.hiss(0.0, 0.03, 3000.0, 1000.0, 0.8, 0.001, 0.5); a.done(0.8) }
         "bird" => { let mut a = t(0.9); let f = v(2300.0, 4200.0); let n = 2 + (take % 4); for i in 0..n { let x = i as f32 * v(0.09, 0.16); a.slide(x, v(0.05, 0.11), f * v(0.85, 1.1), f * v(0.8, 1.4), 0.0, 0.01, v(0.4, 1.0)); } a.done(0.3) }
         "crow" => { let mut a = t(1.2); for i in 0..3 { a.slide(i as f32 * 0.33, 0.24, 620.0, 480.0, 0.7, 0.02, 0.6); a.hiss(i as f32 * 0.33, 0.24, 1500.0, 1100.0, 0.4, 0.02, 0.6); } a.dull(3200.0); a.done(0.4) }
-        "howl" => { let mut a = t(3.6); a.slide(0.0, 1.1, 260.0, 470.0, 0.15, 0.3, 0.7); a.slide(0.95, 2.4, 470.0, 300.0, 0.15, 0.25, 0.9); a.room(1.0, 0.7); a.done(0.5) }
+        "rumble" => { let mut a = t(5.0); a.slide(0.0, 4.6, v(26.0, 34.0), v(20.0, 26.0), 0.9, 1.2, 1.0); a.hiss(0.0, 4.6, 120.0, 70.0, 0.6, 1.4, 0.8); a.hiss(1.0, 2.8, 420.0, 180.0, 0.5, 0.9, 0.25); a.dull(420.0); a.done(0.6) }
+        "sand" => {
+            let mut a = t(9.0);
+            for i in 0..9 { a.hiss(i as f32 * 0.9, 2.6, v(2600.0, 4200.0), v(3000.0, 5200.0), 0.5, 1.0, v(0.3, 0.8)); a.hiss(i as f32 * 0.9, 2.8, v(500.0, 900.0), v(400.0, 800.0), 0.3, 1.0, v(0.2, 0.5)); }
+            a.looped(2.0).done(0.4)
+        }
         "groan" => { let mut a = t(3.0); a.slide(0.0, 2.6, v(60.0, 80.0), v(38.0, 52.0), 0.9, 0.5, 0.9); a.hiss(0.0, 2.6, 240.0, 120.0, 0.25, 0.6, 0.5); a.dull(700.0); a.room(1.0, 0.8); a.done(0.6) }
         "servo" => { let mut a = t(0.5); a.slide(0.0, 0.42, v(320.0, 420.0), v(520.0, 700.0), 0.55, 0.04, 0.6); a.hiss(0.0, 0.42, 2800.0, 3600.0, 0.3, 0.04, 0.25); a.dull(3800.0); a.done(0.35) }
         "scream" => { let mut a = t(1.3); let f = v(620.0, 820.0); a.slide(0.0, 1.1, f, f * 0.72, 0.6, 0.05, 0.7); a.slide(0.0, 1.1, f * 1.98, f * 1.5, 0.4, 0.05, 0.3); a.hiss(0.0, 1.1, 2200.0, 1500.0, 0.4, 0.04, 0.5); a.dull(3600.0); a.room(0.7, 0.4); a.done(0.6) }
@@ -338,7 +346,12 @@ pub fn make(name: &str, take: u32) -> Vec<i16> {
             a.looped(1.0).done(0.28)
         }
         "heart" => { let mut a = t(1.9); for x in [0.0, 0.22, 0.9, 1.12] { a.slide(x, 0.16, 74.0, 42.0, 0.0, 0.01, if x == 0.0 || x == 0.9 { 1.0 } else { 0.7 }); } a.looped(0.1).done(0.8) }
-        _ => { let mut a = t(0.08); a.ring(0.0, 700.0, 0.01, 0.6); a.done(0.3) }
+        // somebody at a corner with a guitar, six strings one after the other
+        "strum" => { let mut a = t(2.0); let f = [98.0, 110.0, 130.8][take as usize % 3]; for (i, k) in [1.0, 1.5, 2.0, 2.5, 3.0, 4.0].iter().enumerate() { a.pluck(i as f32 * v(0.011, 0.018), f * k, 1.7, 0.55, v(0.6, 0.9)); } a.room(0.4, 0.3); a.done(0.45) }
+        // horn on horn, and something being eaten
+        "clash" => { let mut a = t(0.8); for f in [310.0, 520.0, 1240.0] { a.ring(0.0, f * v(0.95, 1.05), v(0.03, 0.07), 0.8); } a.hiss(0.0, 0.04, 2400.0, 700.0, 0.8, 0.0008, 1.2); for i in 0..3 { a.ring(0.09 + i as f32 * v(0.05, 0.11), v(380.0, 900.0), 0.03, 0.35); } a.room(0.8, 0.45); a.done(0.72) }
+        "crunch" => { let mut a = t(0.6); for _ in 0..9 { let x = v(0.0, 0.36); a.hiss(x, 0.022, v(900.0, 3200.0), 500.0, 0.8, 0.0008, v(0.4, 1.2)); a.ring(x, v(240.0, 620.0), 0.010, 0.5); } a.hiss(0.0, 0.4, 420.0, 240.0, 0.5, 0.05, 0.4); a.done(0.45) }
+        _ => voices::voice(name, take).unwrap_or_else(|| { let mut a = t(0.08); a.ring(0.0, 700.0, 0.01, 0.6); a.done(0.3) }),
     }
 }
 
@@ -528,9 +541,9 @@ mod tests {
     /// Nothing in the simulation, in the bridge, in the works of a weapon or in the scripts asks for a sound that nobody has made.
     #[test]
     fn every_sound_asked_for_exists() {
-        let here = include_str!("sound.rs");
-        let here = &here[..here.find("#[cfg(test)]").expect("the end of it")];
-        let known = |n: &str| if n.starts_with("arm.") || n.starts_with("cry.") { arms::make(n, 0).is_some() } else { here.contains(&format!("\"{n}\"")) };
+        // (what animals say is in a file of its own)
+        let [here, beasts] = [include_str!("sound.rs"), include_str!("sound/voices.rs")].map(|t| &t[..t.find("#[cfg(test)]").expect("the end of it")]);
+        let known = |n: &str| if n.starts_with("arm.") || n.starts_with("cry.") { arms::make(n, 0).is_some() } else { [here, beasts].iter().any(|t| t.contains(&format!("\"{n}\""))) };
         let core = Path::new(env!("CARGO_MANIFEST_DIR"));
         let mut v = vec![];
         for d in ["src", "../bloom_godot/src"] {
@@ -587,7 +600,7 @@ mod tests {
     }
     #[test]
     fn sounds_are_heard_and_end() {
-        for n in ["soil_step", "stone_step", "wood_step", "metal", "glass", "door_open", "door_shut", "pistol", "shotgun", "zap", "coin", "thunder", "bell", "bird", "wind", "rain", "fire", "machine", "heart", "murmur", "chain", "chain_taut", "collar", "door_rattle", "capsule_in", "capsule_out", "ding", "sob", "laugh", "gasp", "bikebell", "bump", "oar", "ironshod", "freewheel", "sweep", "cloth", "rattle", "pour", "steam", "flush", "scribble", "match", "drawer", "page", "breath", "pulse", "crackle", "bubbles", "phrase_string", "phrase_key", "phrase_wind", "phrase_drum"] {
+        for n in ["soil_step", "stone_step", "wood_step", "metal", "glass", "door_open", "door_shut", "pistol", "shotgun", "zap", "coin", "thunder", "bell", "bird", "owl", "gull", "parrot", "frog", "rumble", "wind", "sand", "rain", "fire", "machine", "heart", "murmur", "chain", "chain_taut", "collar", "door_rattle", "capsule_in", "capsule_out", "ding", "sob", "laugh", "gasp", "bikebell", "bump", "oar", "ironshod", "freewheel", "sweep", "cloth", "rattle", "pour", "steam", "flush", "scribble", "match", "drawer", "page", "breath", "pulse", "crackle", "bubbles", "phrase_string", "phrase_key", "phrase_wind", "phrase_drum"] {
             fit(n, 1);
         }
         for k in 0..5 {

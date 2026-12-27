@@ -36,7 +36,7 @@ pub(super) fn disguise(q: &Prop) -> Vec<Verb> {
 }
 
 /// How far off, and which way.
-fn way(from: Vec3, to: [f32; 2]) -> String {
+pub(super) fn way(from: Vec3, to: [f32; 2]) -> String {
     let d = Vec3::new(to[0] - from.x, 0.0, to[1] - from.z);
     let w = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"][((d.x.atan2(-d.z) / std::f32::consts::FRAC_PI_4).round() as i32).rem_euclid(8) as usize];
     let l = d.length();
@@ -77,7 +77,7 @@ impl Stage {
             }
             p::SOFT_BOOK => {
                 let (title, text) = self.ledger_of_you();
-                Then::OpenBook { title, text, key: None }
+                Then::OpenBook { title, text, paper: super::pen::Paper::Book, key: None }
             }
             p::LISTENING_PICTURE => {
                 let said = self.soc.people.iter().skip(1).filter(|a| a.town == self.soc.p(PLAYER).town || a.id == PLAYER).flat_map(|a| a.memory.iter().filter(|m| m.feel.abs() > 0.4)).nth(r.below(24));
@@ -206,53 +206,6 @@ impl Stage {
 
     // ------------------------------------------------------------- read, played, read off
 
-    /// What is written on something.
-    pub(super) fn written_on(&mut self, q: &Prop) -> (String, String) {
-        let town = self.soc.land.town_at(q.pos[0] as i32, q.pos[2] as i32).map(|t| t.place);
-        let place = |s: &Stage| town.map_or("nowhere in particular".to_string(), |t| s.soc.land.history.places[t as usize].name.clone());
-        let me = Vec3::from(q.pos);
-        let near = |s: &Stage, n: usize| {
-            let mut v: Vec<(f32, String)> = s.soc.land.history.places.iter().map(|p| { let to = [p.x as f32, p.z as f32]; ((to[0] - me.x).hypot(to[1] - me.z), format!("{}, {}, {}", p.name, PEOPLES[p.culture as usize % PEOPLES.len()], way(me, to))) }).filter(|v| v.0 > 60.0).collect();
-            v.sort_by(|a, b| a.0.total_cmp(&b.0));
-            v.into_iter().take(n).map(|v| v.1).collect::<Vec<_>>()
-        };
-        match q.kind {
-            p::SIGNPOST | p::ROAD_SIGN => ("The signpost".into(), near(self, 4).join("\n")),
-            p::GLOBE | p::ATLAS => (if q.kind == p::GLOBE { "The globe" } else { "An atlas" }.into(), format!("You put your finger on {}, and look what lies about it.\n\n{}\n\nSomebody has drawn small circles round eleven of the towns, in red. {}", place(self), near(self, 9).join("\n"), "You cannot find what they have in common.")),
-            p::HANG_SIGN | p::MENU_BOARD | p::PRICE_SLATE => {
-                let lot = self.soc.land.lot_at(q.pos[0] as i32, q.pos[2] as i32);
-                let firm = lot.and_then(|l| self.soc.lots.get(&l));
-                let list: Vec<String> = firm.map(|f| f.stock.iter().take(9).map(|s| format!("{}, {:.1}", s.name(), s.def().value * 1.3)).collect()).unwrap_or_default();
-                (firm.map_or("A sign".into(), |f| f.name.clone()), if list.is_empty() { "There is nothing today.".into() } else { format!("{}\n\nAsk about the meat.", list.join("\n")) })
-            }
-            p::TOMBSTONE => {
-                let gone: Vec<&Person> = self.soc.people.iter().skip(2).filter(|a| !a.alive() && town.is_none_or(|t| a.town == t)).collect();
-                let text = match gone.get(q.seed as usize % gone.len().max(1)) {
-                    Some(a) => format!("{}\n\n{} years.\n\n{}", a.name(), a.age(&self.soc.clock) as i32, ["The earth is not as flat as it should be.", "Somebody still comes. The flowers are from this week.", "The stone has been put back a hand's breadth from where it was."][q.seed as usize % 3]),
-                    None => "The name has been taken off, carefully, with a chisel. The dates have been left.".into(),
-                };
-                ("A gravestone".into(), text)
-            }
-            p::BLACKBOARD | p::WHITEBOARD => ("On the board".into(), ["Seven nines are sixty-three.\nSeven tens are seventy.\n\nWho moved the map?\nNobody moved the map.", "Today:\n\nThe rivers of the south.\nHow a bell is cast.\nWhat to do when you hear one.", "Please leave this up.\n\nPlease leave this up.\n\nIT IS NOT A LIFT."][q.seed as usize % 3].into()),
-            p::DATA_SLATE => {
-                let c = &self.soc;
-                ("A slate, unlocked".into(), town.map_or("No signal out here. It has been looking for one for a long time.".into(), |t| format!("{}\n\nResidents: {}\nAsleep: {}\nWithout a post: {}\nOverdue: 1\n\nThe last line is highlighted, and it has your photograph.", place(self), c.towns[t as usize].folk.len(), c.towns[t as usize].folk.iter().filter(|i| c.errands[**i as usize].as_ref().is_some_and(|e| e.goal == super::mind::Goal::Sleep)).count(), c.towns[t as usize].folk.iter().filter(|i| c.p(**i).post.is_none()).count())))
-            }
-            p::ALMANAC => {
-                let c = self.soc.clock;
-                ("The almanac".into(), format!("{}, {}.\n\n{}", c.date(), c.season_name(), "Sow above the ground when the moon grows, and below it when she shrinks.\nDo not cut hair on Ashday.\nIf the hens are quiet, count them.\nIf the hens are quiet and the number is right, look up."))
-            }
-            p::DIARY => {
-                let v = self.soc.towns.get(town.unwrap_or(0) as usize).map(|t| &t.folk).filter(|f| !f.is_empty()).map(|f| f[q.seed as usize % f.len()]);
-                match v.map(|i| self.soc.p(i)) {
-                    Some(a) => (format!("{}'s diary", a.given), a.memory.iter().rev().take(5).map(|m| format!("{}.", self.soc.tell(m))).chain([format!("I want {}. I have not told anybody.", a.dream)]).collect::<Vec<_>>().join("\n\n")),
-                    None => ("A diary".into(), "Every page says the same: Nothing today.".into()),
-                }
-            }
-            _ => self.page(q.seed, q.kind).unwrap_or_else(|| self.text_of(q.seed, q.kind)),
-        }
-    }
-
     /// How it came out.
     pub(super) fn game(&mut self, q: &Prop) -> String {
         let wits = self.soc.p(PLAYER).skill(Skill::Science);
@@ -293,7 +246,7 @@ impl Stage {
                 if mine > best { format!("{mine}. A new high score. It asks for three letters, and fills them in itself.") } else { format!("{mine}. The best is {best}, by {who}.") }
             }
             p::TV | p::SCREEN_WALL => {
-                let n = self.soc.notable.iter().rev().take(6).map(|n| n.text.clone()).collect::<Vec<_>>();
+                let n = self.soc.notable.iter().rev().filter(|n| self.soc.heard_of(n.town)).take(6).map(|n| n.text.clone()).collect::<Vec<_>>();
                 if n.is_empty() || r.chance(0.3) { ["A woman is cooking something. She does not say what. The audience claps.", "The weather. The woman in front of the map does not blink, and then does, as if somebody had told her to.", "An advertisement for a holiday by the sea. All the families are the same family."][r.below(3)].into() } else { format!("The news. {}. And now, for the children.", n[r.below(n.len())]) }
             }
             p::POOL_TABLE => { let n = r.below(4); format!("You sink {}.", ["none, and tear the cloth a little", "one", "two, one of them on purpose", "three running"][n]) }
@@ -423,6 +376,15 @@ impl Stage {
                 format!("{}. They are standing very close together, and not one of them is looking at whoever held the brush.", capital(&folk::list(&v)))
             }
             p::VASE | p::POT_PLANT | p::WEED_TIN | p::HERB_POTS | p::REED_URN | p::ORANGE_TREE | p::BONSAI => ["It has been watered today.", "One leaf has gone, and it has put out two for it.", "It has turned itself towards the door."][(h(3) * 3.0) as usize % 3].into(),
+            // whoever is remembered here, and what for
+            p::STATUE | p::BUST if h(8) < 0.8 => {
+                let at = self.soc.land.town_at(q.pos[0] as i32, q.pos[2] as i32).map(|t| t.place).unwrap_or_else(|| self.soc.nearest_place(q.pos[0], q.pos[2]));
+                let v: Vec<&crate::civ::annals::Soul> = self.soc.land.history.lore.souls_of(at).filter(|s| s.fame != crate::civ::telling::Fame::Crime).collect();
+                match v.get(q.seed as usize % v.len().max(1)) {
+                    Some(s) => format!("{}, it says at the foot of it. {}", s.name, s.text),
+                    None => "Somebody famous here, for something nobody will quite say.".into(),
+                }
+            }
             p::STATUE | p::BUST | p::FIGUREHEAD => ["Somebody famous here, for something nobody will quite say.", "The hands are very good. They were done from the life, and the life was not asked.", "The nose has been rubbed bright, for luck. Whose, it does not say."][(h(4) * 3.0) as usize % 3].into(),
             p::ARMOUR => "Empty. You lift the visor to be sure, and it is a while before you let it down again.".into(),
             p::GOLD_BARS => format!("{:.0} kilos, stamped, and not one of the stamps is from here.", 60.0 + h(5) * 90.0),
@@ -435,6 +397,7 @@ impl Stage {
             p::LUCKY_COIN => "Worn smooth. Whoever it was lucky for has let it go.".into(),
             p::SCARAB => "It has a name cut under it, and the name has been cut out.".into(),
             p::CORN_DOLLY => "The last sheaf, made into somebody. She must be kept until the next one.".into(),
+            p::TOKONOMA | p::BYOBU | p::SHRINE_HANGING | p::TAPESTRY | p::BANNER | p::HERALDIC_SCREEN if h(9) < 0.5 && self.soc.land.history.lore.people(q.culture).is_some_and(|l| !l.origin.is_empty()) => format!("It tells how {c} came here. {}", self.soc.land.history.lore.people(q.culture).map_or("", |l| &l.origin)),
             p::TOKONOMA | p::BYOBU | p::SHRINE_HANGING | p::TAPESTRY | p::BANNER | p::HERALDIC_SCREEN => format!("The hunt, as {c} tell it. It goes from the right to the left, and the ones at the left are running on two legs."),
             _ => {
                 let made = ["made to be mended", "made to last, and it has", "good work, and somebody was proud of it", "finer than it needs to be"][(q.tier.min(4) as usize).saturating_sub(1)];

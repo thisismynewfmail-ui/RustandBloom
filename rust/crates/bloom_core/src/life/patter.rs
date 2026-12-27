@@ -6,6 +6,7 @@ use super::person::{Id, Role, PLAYER};
 use super::society::Society;
 use crate::civ::arch::ARCHES;
 use crate::civ::style::*;
+use crate::civ::telling::{Fame, Knot};
 use crate::rng::Rng;
 
 type Lines = &'static [&'static str];
@@ -210,6 +211,77 @@ fn dearest(s: &Society, town: usize, r: &mut Rng) -> Option<String> {
     None
 }
 
+/// What there is between two places, as it comes up over a fence.
+fn between_us(k: Knot, other: &str, year: i64, r: &mut Rng) -> String {
+    let v: &[&str] = match k {
+        Knot::Grudge => &["Somebody from {o} was at the bar. Nobody served him. It's about the year {y}.", "I wouldn't buy a hen from anybody in {o}. Not after {y}.", "My mother spat when she said {o}. She'd never been. It's how it's said."],
+        Knot::Debt => &["We still owe {o} for {y}. Don't bring it up.", "Nobody's paid {o} what they were promised. It's been long enough that it's a saying.", "They count it every winter in {o}, what's owed from {y}. We count it too. It comes out different."],
+        Knot::Treaty => &["We don't fight with {o}. It's written down somewhere.", "There's a paper with {o}'s name on it in the hall. Nobody's allowed to touch it. That's how it keeps.", "Whatever else, we answer when {o} rings its bell. Since {y}."],
+        Knot::Trade => &["The cart from {o} is late. It's been late since {y}.", "Half of what I'm wearing came from {o}. The good half.", "If the road to {o} washes out we'll be eating turnips by the month's end."],
+        Knot::Kin => &["I've an aunt in {o}. Everybody has an aunt in {o}.", "They're cousins, in {o}. You can tell by the ears.", "Half of {o} came from here in {y}, and the other half says that it was the other way about."],
+    };
+    v[r.below(v.len())].replace("{o}", other).replace("{y}", &year.to_string())
+}
+
+/// Something that is told of the place, or of its people, by somebody who had it from somebody: short enough for the street.
+pub fn past(s: &Society, a: Id, r: &mut Rng) -> Option<String> {
+    let me = s.p(a);
+    let h = &s.land.history;
+    let l = &h.lore;
+    let mut v: Vec<String> = vec![];
+    if let Some(p) = l.people(me.culture) {
+        v.extend(p.sayings.iter().map(|x| format!("{x} That's what we say.")));
+        if !p.taboo.is_empty() {
+            v.push(format!("You don't {}. My grandmother got up out of her chair to say so.", p.taboo.trim_end_matches('.')));
+        }
+        v.extend(p.custom(s.clock.month_index()).map(str::to_string));
+    }
+    for b in l.bonds_of(me.town).take(4) {
+        v.push(between_us(b.knot, &h.places[b.other(me.town) as usize].name, b.year, r));
+    }
+    for q in l.souls_of(me.town).take(3) {
+        v.push(match q.fame {
+            Fame::Crime => format!("Shut the door at night. People did, in {}'s time, and look.", q.name),
+            Fame::Hero | Fame::Saint => format!("They ought to have another {}. They'd not know what to do with one.", q.name),
+            Fame::Maker => format!("{} made that. You can't get anybody to make one now.", q.name),
+            Fame::Fool => format!("Don't be a {}. Everybody here knows what I mean.", q.name),
+        });
+    }
+    v.extend(l.legends_of(me.town).map(|x| format!("My gran had it that {}", x.strip_prefix("They say ").unwrap_or(x))).filter(|x| x.starts_with("My gran had it that ") && x[20..].starts_with(|c: char| c.is_lowercase())));
+    v.retain(|x| x.len() < 165);
+    (!v.is_empty()).then(|| v.swap_remove(r.below(v.len())))
+}
+
+// ---- in the cities that nobody has found (`civ::fallen`)
+
+/// What has been ready to be said, for longer than there have been years, to the first who should come in from outside.
+pub fn at_last() -> Lines {
+    &[
+        "You are late. It does not matter. Sit down.", "Is it over? We were to wait inside until it was over.", "We kept it swept. You will want to see the stairs first.", "There is a chair for you. There has always been a chair for you.",
+        "Which of them sent you? No. Eat something, and then tell us.", "You are smaller than we were told.",
+    ]
+}
+/// To somebody from outside, when it is no longer the first time that there is one.
+pub fn from_outside() -> Lines {
+    &["You are the one who came in. We have been told.", "Do you sleep, where you come from?", "May I touch your sleeve? It has buttons on it.", "Say something about the outside. A small thing will do.", "Mind the step. It was swept this morning.", "The children have drawn you. They got the hat right."]
+}
+/// Good day, among people who have known each other's houses since before there were years.
+pub fn house_hello() -> Lines {
+    &["The stairs are clean, {you}.", "Swept, {you}?", "A quiet morning to your house, {you}.", "All here, {you}.", "Nobody at the gate, {you}. All is well."]
+}
+/// What they talk about.
+pub fn house_talk() -> Lines {
+    &[
+        "I did the ninth stair twice. Nobody will know. I will know.", "My grandmother heard somebody knock once. It was a branch.", "They say there are nine peoples outside. Nine. Who would need nine?", "I dreamt that somebody stood in the gate, and it was only evening.",
+        "The lamps burnt evenly last night. Every one of them.", "When whoever built it comes back they will look at the corners first.", "We are nearly finished, you know.", "There is one chair over at our table. I laid for it, as one does.",
+        "The dust comes from outside. I sometimes look at it for a long time.", "My house has always had the bell. I count it, and it comes out.", "Somebody ought to grow tired of it. Nobody ever has.", "The black stone keeps the warmth. Put your hand on it.",
+    ]
+}
+/// What they know of the way to anywhere else.
+pub fn no_way_on() -> Lines {
+    &["There is the wall, and then there is the wood. You came out of it, so there must be another side to it.", "Past the gate? We have not looked. One was asked not to.", "There is nowhere else. There are only people who are late."]
+}
+
 /// Something true about the town, as somebody who lives there would mention it.
 pub fn abroad(s: &Society, a: Id, b: Id, r: &mut Rng) -> Option<String> {
     let me = s.p(a);
@@ -218,6 +290,7 @@ pub fn abroad(s: &Society, a: Id, b: Id, r: &mut Rng) -> Option<String> {
     let name = &s.land.history.places[ti].name;
     let mut v: Vec<String> = vec![];
     v.extend(dearest(s, ti, r));
+    v.extend(past(s, a, r));
     if let Some(q) = (!t.sites.is_empty()).then(|| &t.sites[r.below(t.sites.len())]) {
         if let Some(l) = s.land.towns[ti].lots.get(q.lot as usize) {
             let k = ARCHES[l.order.arch as usize].name;
@@ -269,7 +342,8 @@ mod tests {
     /// Every trade has something to say for itself, and nobody runs on.
     #[test]
     fn nobody_is_lost_for_words() {
-        let all: Vec<&str> = super::super::garden::roles().into_iter().flat_map(|r| trade(r.1)).chain((0..9).flat_map(folkways)).chain(young()).chain(small_hello()).chain(babble()).chain(idle()).copied().collect();
+        let all: Vec<&str> = super::super::garden::roles().into_iter().flat_map(|r| trade(r.1)).chain((0..9).flat_map(folkways)).chain(young()).chain(small_hello()).chain(babble()).chain(idle()).chain(at_last()).chain(from_outside()).chain(house_talk()).chain(no_way_on()).copied().collect();
+        assert!(house_hello().iter().all(|l| l.contains("{you}")));
         assert!(all.iter().all(|l| l.len() < 110 && !l.contains('{') && l.ends_with(['.', '?', '!', '\''])), "{:?}", all.iter().find(|l| l.len() >= 110 || !l.ends_with(['.', '?', '!'])));
         assert!((0..9).all(|c| folkways(c).len() >= 4));
         let n = all.iter().collect::<std::collections::HashSet<_>>().len();

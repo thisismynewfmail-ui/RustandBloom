@@ -290,6 +290,23 @@ things! {
     ARROWHEAD "arrowhead" Material, 64 0.3 0.02 (0xC8CED8 0x7A828E);
     FLETCHING "fletching" Material, 64 0.2 0.005 (0xEDE8DE 0xA83A2E);
     GUN_OIL "gun oil" Material, 16 3.0 0.2 (0xD8B45A 0x2E2A24);
+    // ---- off animals
+    PELT "fur pelt" Material, 32 7.0 0.6 (0x9A7048 0x6A4A2C);
+    ANTLER "antler" Material, 16 5.0 0.8 (0xB89A6E 0x7E6240);
+    HORN "horn" Material, 16 3.0 0.4 (0x6E5C44 0x3A2E22);
+    IVORY "ivory" Material, 16 36.0 1.6 (0xF0E8D2 0xC4B48E);
+    TALLOW "tallow" Material, 32 1.2 0.4 (0xEDE2BE 0xC2AE7C);
+    SINEW "sinew" Material, 32 1.6 0.1 (0xE4D2B4 0xA88E6A);
+    CLAW "claw" Material, 32 4.0 0.05 (0x3E342A 0x1E1814);
+    VENOM "venom" Material, 16 14.0 0.05 (0xC8D24A 0x6E7A1E);
+    MUSK "musk" Material, 16 18.0 0.05 (0x5E4028 0x34220F);
+    SCALY "scaly hide" Material, 32 8.0 0.9 (0x6A7046 0x3E4428);
+    CARAPACE "carapace" Material, 8 9.0 1.4 (0x7A5A34 0x4A341C);
+    CHITIN "chitin" Material, 32 3.0 0.3 (0x3A2418 0x6E4426);
+    QUILL "quill" Material, 64 0.8 0.02 (0xE4DCC8 0x2E241C);
+    IRON_PLATE "iron scale" Material, 32 5.0 0.7 (0x4E4640 0x8A5A34);
+    GUANO "guano" Material, 64 0.6 0.3 (0xD8D2BE 0x9A9276);
+    DUNG "dung" Material, 64 0.2 0.4 (0x5A4428 0x3A2A16);
 }
 
 fn table() -> &'static HashMap<u16, Def> {
@@ -413,6 +430,12 @@ pub struct Stack {
     /// Of a weapon: which one. (`data` is how many are in it.)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub piece: Option<Piece>,
+    /// Of a block: how it has been cut (`block::cut`), and it goes down the way it is cut. Nought is whole.
+    #[serde(default, skip_serializing_if = "whole")]
+    pub cut: u8,
+}
+fn whole(v: &u8) -> bool {
+    *v == 0
 }
 /// What `data` says of a cup that is empty and clean.
 pub const WASHED: u32 = 999;
@@ -422,11 +445,13 @@ fn one() -> u8 {
 fn is_zero(v: &u32) -> bool {
     *v == 0
 }
+/// What a block is called when it has been cut (`block::cut`).
+const CUTS: [&str; 13] = ["", "slab", "stair", "half wall", "wall", "fence", "beam", "post", "pane", "sheet", "mat", "ceiling sheet", "pole"];
 impl Stack {
     pub fn new(id: u16, n: u16) -> Stack {
         // (a weapon that nobody has said anything more about is a plain one, and as full as those are)
         let data = match def(id).kind { What::Weapon(_) => class_of(id).map_or(0, |c| Piece::plain(c).facts().load as u32), What::Food { .. } => 100, _ => 0 };
-        Stack { id, n, q: 1, data, wear: None, text: None, owner: 0, make: None, piece: None }
+        Stack { id, n, q: 1, data, wear: None, text: None, owner: 0, make: None, piece: None, cut: 0 }
     }
     /// A weapon out of the smith's hands, with as much in it as it holds.
     pub fn armed(p: Piece) -> Stack {
@@ -446,7 +471,7 @@ impl Stack {
         Some(Arm { how: w.harm, damage: w.damage, reach: w.reach, pace: w.pace, ammo: feed(p.class), load: w.load, spread: w.spread, pellets: w.pellets, two: p.class.two(), noise: w.noise, flies: p.class.flies(), speed: w.speed, kick: w.kick, reload: w.reload, extra: w.extra, jam: w.jam, knack: w.knack, brawn: w.brawn, piece: Some(p) })
     }
     pub fn garment(g: Garment) -> Stack {
-        Stack { id: WEAR0 + g.def, n: 1, q: g.quality, data: 0, wear: Some(g), text: None, owner: 0, make: None, piece: None }
+        Stack { id: WEAR0 + g.def, n: 1, q: g.quality, data: 0, wear: Some(g), text: None, owner: 0, make: None, piece: None, cut: 0 }
     }
     pub fn def(&self) -> &'static Def {
         def(self.id)
@@ -466,8 +491,16 @@ impl Stack {
             None if self.ticket().is_some() => self.text.clone().unwrap_or_default(),
             None if self.piece.is_some() => self.facts().map_or_else(String::new, |w| w.name.clone()),
             None if self.drained() => props::empty(self.def().name),
-            None => self.def().name.to_string(),
+            None => match CUTS.get(self.cut as usize) {
+                // (a carpet is one already)
+                Some(c) if !c.is_empty() && !self.def().name.ends_with(c) && !(self.cut == 10 && self.def().name.contains("carpet")) => format!("{} {c}", self.def().name),
+                _ => self.def().name.to_string(),
+            },
         }
+    }
+    /// What it looks like in the hand, on the ground and in a slot: the item, and how it has been cut.
+    pub fn look(&self) -> u32 {
+        self.id as u32 | (self.cut as u32) << 16
     }
     /// So many of it, as a person would say it: "two loaves of bread", "a No. 4 Bellows Gun", "Old Mercy".
     pub fn said(&self) -> String {
@@ -504,7 +537,7 @@ impl Stack {
         }
     }
     fn joins(&self, o: &Stack) -> bool {
-        self.id == o.id && self.q == o.q && self.wear.is_none() && o.wear.is_none() && self.text == o.text && self.owner == o.owner && self.make == o.make && self.piece == o.piece && self.def().stack > 1 && self.data == o.data
+        self.id == o.id && self.q == o.q && self.wear.is_none() && o.wear.is_none() && self.text == o.text && self.owner == o.owner && self.make == o.make && self.piece == o.piece && self.cut == o.cut && self.def().stack > 1 && self.data == o.data
     }
 }
 
@@ -598,7 +631,7 @@ impl Bag {
         };
         // (one revolver is not like another: by what it is called, then, and the fuller of two first)
         let own = |s: &Stack| s.piece.map(|p| (s.name(), std::cmp::Reverse(s.data), p.seed));
-        v.sort_by(|a, b| (rank(a.def().kind), a.def().name, a.id, a.q).cmp(&(rank(b.def().kind), b.def().name, b.id, b.q)).then(b.n.cmp(&a.n)).then_with(|| own(a).cmp(&own(b))));
+        v.sort_by(|a, b| (rank(a.def().kind), a.def().name, a.id, a.cut, a.q).cmp(&(rank(b.def().kind), b.def().name, b.id, b.cut, b.q)).then(b.n.cmp(&a.n)).then_with(|| own(a).cmp(&own(b))));
         let mut out: Vec<Stack> = vec![];
         for mut s in v {
             let max = s.def().stack.max(1);
@@ -625,6 +658,27 @@ impl Bag {
     }
     pub fn is_empty(&self) -> bool {
         self.slots.iter().all(|s| s.is_none())
+    }
+}
+
+/// Boards are boards: whatever asks for oak is content with any of them, or nobody could make so much as
+/// a workbench in a country where only redwoods grow.
+const BOARDS: [Id; 7] = [OAK, BIRCH, SPRUCE, DARK_OAK, CHERRY, TEAK, GREY_WOOD];
+pub fn will_do(want: u16, have: u16) -> bool {
+    want == have || want == OAK && BOARDS.contains(&have)
+}
+impl Bag {
+    /// How many there are of what a recipe asks for, and of whatever would do instead.
+    pub fn enough(&self, want: u16) -> u32 {
+        self.iter().filter(|s| will_do(want, s.id)).map(|s| s.n as u32).sum()
+    }
+    /// Take what a recipe asks for: the very thing first, then what would do instead.
+    pub fn spend(&mut self, want: u16, n: u16) -> u16 {
+        let mut got = self.take(want, n);
+        for b in BOARDS.into_iter().filter(|b| *b != want && will_do(want, *b)) {
+            got += self.take(b, n - got);
+        }
+        got
     }
 }
 
@@ -688,6 +742,23 @@ recipes! {
     0, [ROUND => 3] -> GUNPOWDER => 1, 1.5 Craft;
     0, [HEAVY_ROUND => 2] -> GUNPOWDER => 1, 1.5 Craft;
     0, [SHELL => 2] -> GUNPOWDER => 1, 1.5 Craft;
+    // what the farther country gives: every log splits into the boards nearest to it
+    0, [PINE_LOG => 1] -> SPRUCE => 4, 2.0 Craft;
+    0, [REDWOOD_LOG => 1] -> TEAK => 4, 2.0 Craft;
+    0, [JUNGLE_LOG => 1] -> TEAK => 4, 2.0 Craft;
+    0, [MANGROVE_LOG => 1] -> TEAK => 4, 2.0 Craft;
+    0, [ACACIA_LOG => 1] -> OAK => 4, 2.0 Craft;
+    0, [WILLOW_LOG => 1] -> BIRCH => 4, 2.0 Craft;
+    0, [JACARANDA_LOG => 1] -> BIRCH => 4, 2.0 Craft;
+    0, [PALM_LOG => 1] -> BIRCH => 3, 2.0 Craft;
+    0, [DEAD_LOG => 1] -> GREY_WOOD => 4, 2.0 Craft;
+    0, [BAMBOO => 1] -> STICK => 4, 1.0 Craft;
+    0, [BAMBOO => 4] -> BAMBOO_WALL => 2, 3.0 Craft;
+    0, [SALT_CRUST => 1] -> SALT_LUMP => 3, 2.0 Craft;
+    0, [ALOE_BLOOM => 2] -> SALVE => 1, 3.0 Medicine;
+    0, [HANGING_MOSS => 3] -> BANDAGE => 2, 3.0 Medicine;
+    0, [AGAVE => 1] -> THREAD => 4, 3.0 Craft;
+    0, [SEAGRASS => 6] -> ROPE_COIL => 1, 5.0 Craft;
     // workbench
     ST_WORKBENCH, [STICK => 2, COBBLE => 3] -> PICKAXE => 1, 5.0 Craft;
     ST_WORKBENCH, [STICK => 2, COBBLE => 2] -> AXE => 1, 5.0 Craft;
@@ -731,6 +802,13 @@ recipes! {
     ST_SAW, [OAK_LOG => 1] -> OAK => 6, 2.0 Craft;
     ST_SAW, [SPRUCE_LOG => 1] -> SPRUCE => 6, 2.0 Craft;
     ST_SAW, [DARK_LOG => 1] -> DARK_OAK => 6, 2.0 Craft;
+    ST_SAW, [PINE_LOG => 1] -> SPRUCE => 6, 2.0 Craft;
+    ST_SAW, [REDWOOD_LOG => 1] -> TEAK => 6, 2.0 Craft;
+    ST_SAW, [JUNGLE_LOG => 1] -> TEAK => 6, 2.0 Craft;
+    ST_SAW, [MANGROVE_LOG => 1] -> TEAK => 6, 2.0 Craft;
+    ST_SAW, [ACACIA_LOG => 1] -> OAK => 6, 2.0 Craft;
+    ST_SAW, [WILLOW_LOG => 1] -> BIRCH => 6, 2.0 Craft;
+    ST_SAW, [JACARANDA_LOG => 1] -> BIRCH => 6, 2.0 Craft;
     ST_SAW, [OAK => 1] -> STICK => 6, 1.0 Craft;
     ST_SAW, [OAK => 8, CLOTH => 4, NAILS => 6] -> g(p::ARMCHAIR) => 1, 14.0 Craft;
     ST_SAW, [DARK_OAK => 10, NAILS => 8] -> g(p::WARDROBE) => 1, 14.0 Craft;
@@ -747,6 +825,8 @@ recipes! {
     ST_FORGE, [SCRAP => 3, COAL => 1] -> LEAD_BULLET => 16, 5.0 Metal;
     ST_FORGE, [SCRAP => 3, COAL => 1] -> LEAD_SHOT => 10, 5.0 Metal;
     ST_FORGE, [BRASS_CASE => 40] -> COPPER_INGOT => 1, 5.0 Metal;
+    ST_FORGE, [PINE_LOG => 2] -> CHARCOAL => 3, 6.0 Metal;
+    ST_FORGE, [PEAT => 3] -> CHARCOAL => 2, 6.0 Metal;
     ST_ANVIL, [IRON_INGOT => 1] -> NAILS => 24, 4.0 Metal;
     ST_ANVIL, [IRON_INGOT => 1, STICK => 1] -> KNIFE => 1, 6.0 Metal;
     ST_ANVIL, [IRON_INGOT => 2, STICK => 1] -> CLEAVER => 1, 7.0 Metal;
@@ -795,6 +875,13 @@ recipes! {
     ST_STOVE, [MAIZE => 2] -> g(p::MEAL) => 1, 5.0 Cook;
     ST_STOVE, [g(p::MEAT) => 1, SALT_LUMP => 1] -> RATION => 2, 6.0 Cook;
     ST_STOVE, [HERBS => 1] -> g(p::TEACUP) => 2, 3.0 Cook;
+    ST_STOVE, [MUSHROOM_BROWN => 3] -> g(p::STEW) => 1, 5.0 Cook;
+    ST_STOVE, [CACTUS => 1, SALT_LUMP => 1] -> g(p::STEW) => 1, 6.0 Cook;
+    ST_STOVE, [KELP => 2, g(p::FISH) => 1, GRAIN => 1] -> g(p::SUSHI) => 3, 6.0 Cook;
+    ST_STOVE, [KELP => 3] -> g(p::NOODLES) => 1, 5.0 Cook;
+    ST_STOVE, [CROCUS => 3, GRAIN => 1] -> g(p::MEAL) => 1, 6.0 Cook;
+    ST_STOVE, [CLOVER => 3] -> g(p::TEACUP) => 2, 3.0 Cook;
+    ST_STOVE, [WILD_ROSE => 1] -> g(p::TEACUP) => 2, 3.0 Cook;
     ST_BUTCHER, [g(p::MEAT) => 3, SALT_LUMP => 1] -> g(p::HAM) => 1, 6.0 Cook;
     ST_BUTCHER, [BONE => 2] -> GLUE => 1, 4.0 Craft;
     ST_CHEESE, [MILK => 3] -> g(p::CHEESE) => 1, 8.0 Cook;
@@ -807,6 +894,14 @@ recipes! {
     ST_BREWER, [CORNFLOWER => 2] -> DYE => 2, 4.0 Craft;
     ST_BREWER, [POPPY => 2] -> DYE => 2, 4.0 Craft;
     ST_BREWER, [GOLDENROD => 2] -> DYE => 2, 4.0 Craft;
+    ST_BREWER, [IRIS => 2] -> DYE => 2, 4.0 Craft;
+    ST_BREWER, [BLUEBELL => 3] -> DYE => 2, 4.0 Craft;
+    ST_BREWER, [HYDRANGEA => 2] -> DYE => 2, 4.0 Craft;
+    ST_BREWER, [SPIDER_LILY => 2] -> DYE => 2, 4.0 Craft;
+    ST_BREWER, [CROCUS => 2] -> DYE => 2, 4.0 Craft;
+    ST_BREWER, [HEATHER => 3, GRAIN => 2] -> g(p::TANKARD) => 4, 8.0 Cook;
+    ST_BREWER, [AGAVE => 3, SUGAR => 1] -> g(p::BOTTLE) => 2, 12.0 Cook;
+    ST_BREWER, [KELP => 4] -> GLUE => 1, 5.0 Craft;
     ST_ESPRESSO, [SUGAR => 1] -> g(p::MUG) => 3, 2.5 Cook;
     ST_BEEHIVE, [] -> HONEY => 1, 9.0 Animals;
     // cloth
@@ -846,6 +941,15 @@ recipes! {
     ST_APOTHECARY, [HERBS => 4, SULFUR => 1] -> ANTIDOTE => 1, 9.0 Medicine;
     ST_APOTHECARY, [MUSHROOM_CAP => 5] -> POISON => 1, 9.0 Medicine;
     ST_APOTHECARY, [HERBS => 5] -> SEDATIVE => 1, 9.0 Medicine;
+    // what is in them is in them: salicin in the bark, a heart's poison in the bells, silymarin in the seed
+    ST_APOTHECARY, [WILLOW_LOG => 1] -> PAINKILLER => 2, 6.0 Medicine;
+    ST_APOTHECARY, [FOXGLOVE => 3, SUGAR => 1] -> STIMULANT => 1, 8.0 Medicine;
+    ST_APOTHECARY, [FOXGLOVE => 6] -> POISON => 1, 9.0 Medicine;
+    ST_APOTHECARY, [THISTLE => 4, HERBS => 1] -> ANTIDOTE => 1, 9.0 Medicine;
+    ST_APOTHECARY, [PEONY => 3] -> SEDATIVE => 1, 9.0 Medicine;
+    ST_APOTHECARY, [POPPY => 8] -> PAINKILLER => 3, 8.0 Medicine;
+    ST_APOTHECARY, [HANGING_MOSS => 2, g(p::BOTTLE) => 1] -> ANTISEPTIC => 3, 6.0 Medicine;
+    ST_APOTHECARY, [GLOW_MOSS => 2, MUSHROOM_BROWN => 4] -> ANTIBIOTIC => 1, 10.0 Medicine;
     ST_APOTHECARY, [HERBS => 3, SUGAR => 2] -> STIMULANT => 1, 8.0 Medicine;
     ST_SURGERY, [THREAD => 2, NAILS => 1] -> SUTURES => 2, 5.0 Medicine;
     ST_SURGERY, [LEATHER => 1, IRON_INGOT => 1] -> TOURNIQUET => 2, 5.0 Medicine;
@@ -865,6 +969,32 @@ recipes! {
     ST_GRAFTER, [NERVE => 1, STEEL_INGOT => 2, CELL => 1] -> PROD => 1, 16.0 Science;
     ST_RENDERER, [BONE => 4] -> MARROW => 1, 10.0 Science;
     ST_VAT, [MARROW => 2, SUGAR => 2] -> AMBER => 1, 14.0 Science;
+    // ---- what comes off animals
+    0, [TALLOW => 1, THREAD => 1] -> CANDLE => 2, 3.0 Craft;
+    0, [SINEW => 1] -> THREAD => 3, 2.0 Craft;
+    0, [QUILL => 2, THREAD => 1] -> NEEDLE => 1, 3.0 Craft;
+    0, [DUNG => 4, HAY => 1] -> CHARCOAL => 2, 4.0 Farm;
+    0, [PELT => 2, STICK => 2] -> g(p::COT) => 1, 4.0 Craft;
+    ST_TANNER, [PELT => 1, SALT_LUMP => 1] -> LEATHER => 1, 8.0 Craft;
+    ST_TANNER, [SCALY => 1, SALT_LUMP => 1] -> LEATHER => 2, 9.0 Craft;
+    ST_TANNER, [PELT => 3, THREAD => 2] -> g(p::RUG) => 1, 12.0 Art;
+    ST_BUTCHER, [HORN => 2] -> GLUE => 2, 4.0 Craft;
+    ST_BUTCHER, [ANTLER => 1] -> GLUE => 2, 4.0 Craft;
+    ST_BUTCHER, [CHITIN => 2] -> GLUE => 1, 4.0 Craft;
+    ST_BUTCHER, [g(p::MEAT) => 1, TALLOW => 1, BERRIES => 2] -> RATION => 3, 6.0 Cook;
+    ST_BREWER, [TALLOW => 2, SALT_LUMP => 1] -> SOAP => 4, 5.0 Craft;
+    ST_BREWER, [TALLOW => 3] -> OIL => 1, 5.0 Craft;
+    ST_APOTHECARY, [VENOM => 1, HERBS => 1] -> ANTIDOTE => 2, 8.0 Medicine;
+    ST_APOTHECARY, [VENOM => 2] -> POISON => 1, 8.0 Medicine;
+    ST_APOTHECARY, [MUSK => 1, HERBS => 2] -> STIMULANT => 2, 8.0 Medicine;
+    ST_APOTHECARY, [ANTLER => 1, HERBS => 2] -> PAINKILLER => 3, 6.0 Medicine;
+    ST_SURGERY, [SINEW => 2, NAILS => 1] -> SUTURES => 3, 5.0 Medicine;
+    ST_WORKBENCH, [GUANO => 2, CHARCOAL => 1] -> GUNPOWDER => 2, 4.0 Science;
+    ST_WORKBENCH, [CARAPACE => 1, IRON_INGOT => 1] -> g(p::BUCKET) => 2, 6.0 Craft;
+    ST_FORGE, [IRON_PLATE => 2, COAL => 1] -> IRON_INGOT => 2, 6.0 Metal;
+    ST_JEWELER, [IVORY => 1] -> g(p::TOY) => 2, 9.0 Art;
+    ST_JEWELER, [IVORY => 2, GOLD_INGOT => 1] -> g(p::TROPHY) => 1, 14.0 Art;
+    ST_JEWELER, [ANTLER => 2, OAK => 1] -> g(p::TROPHY) => 1, 9.0 Art;
 }
 
 /// What a bench is good for.
@@ -916,7 +1046,8 @@ pub fn drops(s: State, r: &mut Rng) -> Vec<Stack> {
         BIO_TAG => one(TAG, r.int(2, 6) as u16),
         BIO_CONDUIT => if r.chance(0.3) { one(NERVE, 1) } else { one(SCRAP, 1) },
         RUST_PLATE | RUST_HEAVY | CORRUGATED_RUST => one(SCRAP, r.int(1, 3) as u16),
-        _ => one(i, 1),
+        // (what has been cut stays as it is, and what lines a corner is two sheets)
+        _ => vec![Stack { cut: block::cut(s), ..Stack::new(i, if matches!(block::fast()[i as usize].kind, block::Kind::Mat) && matches!(meta(s) & 31, 28..=31) { 2 } else { 1 }) }],
     }
 }
 
@@ -1026,6 +1157,29 @@ mod tests {
                 let round = worth(r.make.0, r.make.1) / worth(r.take[0].0, r.take[0].1) * worth(b.make.0, b.make.1) / worth(b.take[0].0, b.take[0].1);
                 let n = r.make.1 as f32 / r.take[0].1 as f32 * b.make.1 as f32 / b.take[0].1 as f32;
                 assert!(n <= 1.0, "{} into {} and back: {n} times as many, {round} times the worth", def(r.take[0].0).name, def(r.make.0).name);
+            }
+        }
+    }
+    #[test]
+    fn any_board_makes_a_workbench_and_every_log_makes_boards() {
+        let mut b = Bag::sized(6);
+        b.give(TEAK, 3);
+        assert!(b.enough(OAK) == 3 && b.enough(DARK_OAK) == 0);
+        b.give(OAK, 2);
+        b.give(BIRCH, 9);
+        assert_eq!(b.spend(OAK, 4), 4);
+        assert_eq!((b.count(OAK), b.count(BIRCH)), (0, 7), "the oak first, then the next best");
+        assert_eq!(b.spend(OAK, 50), 10);
+        assert!(b.is_empty());
+        // whatever grows can be split by hand into something to build with
+        for (i, d) in BLOCKS.iter().enumerate().filter(|(_, d)| d.name.ends_with(" log")) {
+            assert!(made_at(0).any(|r| r.take == [(i as u16, 1)] && BOARDS.contains(&r.make.0)), "{}", d.name);
+        }
+        // in one's lap nothing but what lies there says what is meant: no two may ask for just the same
+        let lap: Vec<&Recipe> = made_at(0).collect();
+        for (i, a) in lap.iter().enumerate() {
+            for c in &lap[i + 1..] {
+                assert!(a.take != c.take, "{} or {}?", def(a.make.0).name, def(c.make.0).name);
             }
         }
     }

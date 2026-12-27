@@ -48,6 +48,19 @@ pub struct Settlement {
     pub purpose: String,
 }
 
+/// What a lost city is for in which somebody still lives.
+pub const KEPT: &str = "lost, and lived in";
+impl Settlement {
+    /// One of the cities of whoever was here before anybody (`fallen`): on no map, and nobody's neighbour.
+    pub fn lost(&self) -> bool {
+        self.purpose.starts_with("lost")
+    }
+    /// And there are people in it yet. Everybody else has it down as a place that ended, and goes by that.
+    pub fn kept(&self) -> bool {
+        self.purpose == KEPT
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Deed {
     Founding,
@@ -101,9 +114,9 @@ pub struct History {
     /// what has happened since the story began
     #[serde(default)]
     pub since: Grow<Event>,
-    /// what a language model has added to it, if one was asked
+    /// what is told of it: by `annals`, or by a language model if one was asked
     #[serde(default)]
-    pub lore: crate::llm::lore::Lore,
+    pub lore: super::annals::Lore,
 }
 
 /// How much a people likes the look of a piece of land.
@@ -246,6 +259,7 @@ impl History {
         }
         h.settle_accounts(map, &mut r);
         h.events.sort_by_key(|e| e.year);
+        super::annals::reckon(&mut h, map);
         h
     }
 
@@ -654,6 +668,35 @@ impl History {
             let who = self.person(c, r);
             self.rulers.push((c, who, NOW - r.int(1, 30) as i64));
         }
+        self.keep_alight();
+    }
+
+    /// Two or three of the lost cities were never empty. Not the nearest, or somebody would have smelt the bread; and not the
+    /// furthest, or nobody ever will: some days' walk from the nearest town. Somebody once saw a light there. (With dice of its own, so
+    /// that everything else is where it always was.)
+    fn keep_alight(&mut self) {
+        let mut r = Rng::new(hash(self.seed, &[0xE1DE2]));
+        let town = |p: &&Settlement| p.culture < 9 && matches!(p.kind, Kind::Capital | Kind::Town | Kind::Village);
+        let near = |h: &History, q: &Settlement| h.living().filter(town).map(|p| (((p.x - q.x) as f32).hypot((p.z - q.z) as f32) as i32, p.id)).min().unwrap_or((0, 0));
+        let mut v: Vec<(i32, u16, u16)> = self.places.iter().filter(|p| p.lost()).map(|p| { let n = near(self, p); (n.0, p.id, n.1) }).collect();
+        // (and one with a wall about it, if there is the choice: there has to be a gate for somebody to come in by)
+        v.sort_by_key(|x| { let off = if x.0 < 1100 { 9000 } else { (x.0 - 2600).abs() }; (off + !matches!(self.places[x.1 as usize].culture, GRAU | OSSU) as i32 * 1300, x.1) });
+        let n = match v.len() { 0 | 1 => v.len(), 2..=4 => 2, _ => 3 };
+        for (_, id, by) in v.into_iter().take(n) {
+            let q = &mut self.places[id as usize];
+            q.purpose = KEPT.into();
+            q.people = r.int(36, 52) as u32;
+            let (c, from) = { let p = &self.places[by as usize]; (p.culture, p.name.clone()) };
+            let who = self.person(c, &mut r);
+            let what = *r.pick(&[
+                "a broom leaning at a door in the wild, and the bristles wet",
+                "a stair with nobody on it, and a candle burning on every ninth step",
+                "washing on a line, all of it white, between two towers that were dead before there were years",
+                "somebody who was sweeping a street of black stone, and who looked up, and put a finger to their lips",
+                "a light in a window, and then in the next, and the next, as if it was being carried to bed",
+            ]);
+            self.tell(r.int(540, NOW as i32 - 3) as i64, Deed::Omen, &[c], None, vec![who.clone()], format!("{who} came home to {from} out of the wild and spoke of {what}. It was put down to the mushrooms."));
+        }
     }
 
     /// Who holds the seat of a people now.
@@ -694,6 +737,17 @@ mod tests {
         assert!((8000..24000).contains(&folk));
         assert!(h.places.iter().filter(|p| p.kind == Kind::Capital).count() == 9);
         assert!(h.places.iter().any(|p| p.kind == Kind::Ruin) && h.places.iter().filter(|p| p.kind == Kind::Works).count() >= 7);
+        // two or three of the lost cities are lived in; and whoever only asks who is alive does not hear of it
+        let kept: Vec<_> = h.places.iter().filter(|p| p.kept()).collect();
+        assert!((2..=3).contains(&kept.len()) && kept.iter().all(|p| p.lost() && p.kind == Kind::Ruin && p.ended.is_some() && (36..=52).contains(&p.people)), "{kept:?}");
+        assert!(h.places.iter().any(|p| p.lost() && !p.kept()) && !h.living().any(|p| p.lost()));
+        for p in &kept {
+            let far = h.living().filter(|q| q.people > 20).map(|q| ((p.x - q.x) as f32).hypot((p.z - q.z) as f32)).fold(1e9, f32::min);
+            eprintln!("  {}, {} people, {far:.0} m from the nearest town", p.name, p.people);
+            assert!(h.living().all(|q| ((p.x - q.x) as f32).hypot((p.z - q.z) as f32) > 400.0), "{} has neighbours", p.name);
+            assert!(!h.events.iter().any(|e| e.text.contains(&p.name)), "{} is in the chronicle", p.name);
+        }
+        assert!(h.events.iter().filter(|e| e.text.ends_with("It was put down to the mushrooms.")).count() == kept.len(), "nobody has seen a light");
         let mut names = std::collections::HashSet::new();
         for p in &h.places {
             assert!(names.insert(p.name.clone()) || p.kind == Kind::Outpost || p.kind == Kind::Works, "two places called {}", p.name);

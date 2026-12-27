@@ -17,6 +17,9 @@ var _have := ""
 var _tunes := {}
 var _t := 0.0
 var _wild_t := 6.0
+var _choir := {}
+var _far := {}  # how far off a sound can be heard
+var _later := []  # voices that were not ready when they were wanted
 var _song_due := false
 var _wheels := {}  # which cart, which sound: its player, and how loud it means to be
 var _wheel_t := 0.0
@@ -39,7 +42,7 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_flat.append(p)
-	for n in ["wind", "rain", "crickets", "murmur", "machine", "heart"]:
+	for n in ["wind", "sand", "rain", "crickets", "murmur", "machine", "heart"]:
 		var p := AudioStreamPlayer.new()
 		p.bus = "World"
 		p.volume_db = -60.0
@@ -56,26 +59,42 @@ func _ready() -> void:
 	add_child(arms)
 
 
+## Nothing, if it is a voice that is still being made: ask again in a moment.
 func _get_sound(n: String) -> AudioStream:
-	var s: AudioStream = arms.ready_made(n)
-	if s:
-		return s
+	var made: AudioStream = arms.ready_made(n)
+	if made:
+		return made
 	# three takes of each, so that no two steps are quite alike
 	var k := "%s%d" % [n, randi() % 3]
 	if not _cache.has(k):
-		_cache[k] = BloomArt.sound(n, k.hash() & 0xFFFF)
+		var s: Variant = BloomArt.noise(n, k.hash() & 0xFFFF)
+		if s == null:
+			return null
+		_cache[k] = s
 	return _cache[k]
 
 
-func at(n: String, p: Vector3, loud := 1.0, pitch := 1.0) -> void:
+func at(n: String, p: Vector3, loud := 1.0, pitch := 1.0, wait := 1.0) -> void:
 	if arms.takes(n, p, loud, pitch):
 		return
+	# an animal is heard a good deal further than a door
+	if not _far.has(n):
+		var c := BloomArt.carry(n)
+		_far[n] = c if c > 0.0 else 70.0
+	var far: float = _far[n]
 	var cam := get_viewport().get_camera_3d()
-	if cam and cam.global_position.distance_to(p) > 70.0 * maxf(loud, 0.4):
+	if cam and cam.global_position.distance_to(p) > far * maxf(loud, 0.4):
+		return
+	var s := _get_sound(n)
+	if s == null:
+		if wait > 0.0:
+			_later.append([n, p, loud, pitch, wait])
 		return
 	var a := _pool[_i]
 	_i = (_i + 1) % _pool.size()
-	a.stream = _get_sound(n)
+	a.stream = s
+	a.max_distance = far
+	a.unit_size = 5.0 * sqrt(far / 70.0) * far / 70.0 if far > 70.0 else 5.0
 	a.global_position = p
 	a.volume_db = linear_to_db(clampf(loud, 0.02, 1.5))
 	a.pitch_scale = pitch * randf_range(0.94, 1.06)
@@ -86,9 +105,12 @@ func at(n: String, p: Vector3, loud := 1.0, pitch := 1.0) -> void:
 func flat(n: String, v := 1.0) -> void:
 	if arms.takes(n, arms.ear(), v, 1.0, true):
 		return
+	var s := _get_sound(n)
+	if s == null:
+		return
 	var a := _flat[_j]
 	_j = (_j + 1) % _flat.size()
-	a.stream = _get_sound(n)
+	a.stream = s
 	a.volume_db = linear_to_db(clampf(v, 0.02, 1.2) * 0.7)
 	a.pitch_scale = randf_range(0.96, 1.04)
 	a.play()
@@ -153,6 +175,9 @@ func _process(dt: float) -> void:
 				_cache[k] = BloomArt.syllable(v, k.hash() & 0xFF)
 			a.stream = _cache[k]
 			a.bus = "Voices"
+			# (whatever this one played last may have been heard a good deal further)
+			a.unit_size = 5.0
+			a.max_distance = 70.0
 			var h: Vector3 = game.world.head_of(s["who"]) if game.world else Vector3.ZERO
 			a.global_position = h if h != Vector3.ZERO else s["at"]
 			a.volume_db = linear_to_db(clampf(s["loud"], 0.1, 1.4) * 0.8)
@@ -172,12 +197,25 @@ func _process(dt: float) -> void:
 		if s:
 			_song_due = false
 			_play_song(s)
+	if _later.size() > 0:
+		var v := _later
+		_later = []
+		for q: Array in v:
+			at(q[0], q[1], q[2], q[3], q[4] - dt)
 	_air(dt)
 	_rolling(dt)
 	_score(dt)
 
 
 func _bed(n: String, v: float, dt: float) -> void:
+	if not _beds.has(n):
+		if v <= 0.002:
+			return
+		var q := AudioStreamPlayer.new()
+		q.bus = "World"
+		q.volume_db = -60.0
+		add_child(q)
+		_beds[n] = q
 	var p: AudioStreamPlayer = _beds[n]
 	var now := db_to_linear(p.volume_db)
 	v *= arms.dulls(n)
@@ -189,7 +227,10 @@ func _bed(n: String, v: float, dt: float) -> void:
 		return
 	if not p.playing:
 		if not _cache.has(n):
-			_cache[n] = BloomArt.sound(n, 1)
+			var s: Variant = BloomArt.noise(n, 1)
+			if s == null:
+				return
+			_cache[n] = s
 		p.stream = _cache[n]
 		p.play(randf() * 3.0)
 	p.volume_db = linear_to_db(maxf(now, 0.001))
@@ -203,8 +244,15 @@ func _air(dt: float) -> void:
 	var open: float = a.get("open", 0.0)
 	arms.air(open)
 	_bed("wind", clampf(a.get("wind", 0.0) * 0.05, 0.0, 0.8) * (0.25 + 0.75 * open), dt)
+	_bed("sand", clampf(a.get("dust", 0.0) * 1.1 - 0.1, 0.0, 0.9) * (0.2 + 0.8 * open), dt)
 	_bed("rain", clampf(a.get("rain", 0.0) * 1.1, 0.0, 0.9) * (0.3 + 0.7 * open), dt)
 	_bed("crickets", a.get("crickets", 0.0) * open * 0.5, dt)
+	# whoever sings here at this hour; and those who sang where we were a moment ago fade
+	var choir: Dictionary = a.get("choir", {})
+	for n: String in choir:
+		_choir[n] = true
+	for n: String in _choir:
+		_bed(n, choir.get(n, 0.0) * open, dt)
 	_bed("murmur", clampf(a.get("crowd", 0.0) * 0.05, 0.0, 0.5), dt)
 	_bed("machine", a.get("machine", 0.0), dt)
 	var me: Dictionary = game.hud.me if game.playing else {}
@@ -215,7 +263,9 @@ func _air(dt: float) -> void:
 		var c: String = a.get("call", "")
 		if c != "":
 			var cam := get_viewport().get_camera_3d()
-			at(c, cam.global_position + Vector3(randf_range(-26, 26), randf_range(2, 9), randf_range(-26, 26)), randf_range(0.4, 0.9))
+			# (somebody over the hill, whom one is not going to see)
+			var off := Vector3(randf_range(-26, 26), randf_range(2, 9), randf_range(-26, 26)) if a.get("near", true) else Vector3(0, 6, randf_range(80, 150)).rotated(Vector3.UP, randf() * TAU)
+			at(c, cam.global_position + off, randf_range(0.4, 0.9))
 
 
 ## Iron on stones, and a freewheel: each goes on for as long as the wheels do, and turns with them.

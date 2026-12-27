@@ -709,7 +709,7 @@ mod tests {
         let (mut gain, mut n) = ([0.0f32; 2], 0);
         for seed in 0..220u64 {
             let (mut p, clock) = someone(METRO, Role::Clerk, seed + 40);
-            folk::clothe(&mut p, &clock, 0.6, &mut Rng::new(seed));
+            folk::clothe(&mut p, METRO, &clock, 0.6, &mut Rng::new(seed));
             let cloth: Vec<Piece> = (0..8).map(|k| Piece::of_number(Class::Revolver, Maker::Cinderlock, 2, seed * 8 + k)).collect();
             let all = cloth.iter().map(|q| becomes(&p.wear, q)).sum::<f32>() / 8.0;
             let most = cloth.iter().map(|q| becomes(&p.wear, q)).fold(-9.0f32, f32::max) - all;
@@ -747,7 +747,7 @@ mod tests {
                 for seed in 0..80u64 {
                     let (mut p, clock) = someone(c, Role::Clerk, seed + 7);
                     let mut r = Rng::new(seed);
-                    folk::clothe(&mut p, &clock, 0.5, &mut r);
+                    folk::clothe(&mut p, c, &clock, 0.5, &mut r);
                     p.tags = folk::persona(&p.pheno().temper, &mut r);
                     for k in 0..6 {
                         let kinds = m.makes();

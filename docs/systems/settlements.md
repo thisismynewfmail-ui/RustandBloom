@@ -18,7 +18,8 @@ something. What a place can build is what its people know how to draw and what i
 **The council** (`Society::deliberate`). A few places an evening put their heads together, never all at once. `wants` lists
 everything this people builds and weighs `MINDS` things about each: whether a place this size ought to have one, beds,
 what people went looking for and did not find (`lack`), prices, idle hands, fear, what the explorers found. The first network
-(`council`) turns that into how much it is wanted; `reason` says why in words, and the words stay with the building for good.
+(`council`) turns that into how much it is wanted; `reason` says why in words, and the words stay with the building for good. With a [language
+model](language-model.md) in charge the place is asked first, sleeps on it for an hour, and what is said leans on the scale.
 
 **The ground.** A plot that was set aside for such a thing is used first. Otherwise `growth::drafts` looks for a handful of
 places, along the streets there are or along a lane that nobody has worn yet, which feels its way round the hills
@@ -49,8 +50,9 @@ by the shovelful, by hand.
 
 **Moving on** (`life/settle.rs`). Somebody without a bed or a friend hears of a place that has room and goes, with whoever is theirs
 (`household`). When everywhere they know of is full, a dozen or so set out for a spot an explorer liked, and camp there. `found`
-gives it a name, a plan and a place on the map, and it is a village like any other from its first morning. Roads follow, a
-stretch at a time, dug from the side that wants them.
+gives it a name, a plan and a place on the map, and it is a village like any other from its first morning; that begins when they get
+there, at whatever hour that is (`arrivals`). Roads follow, a stretch at a time, dug from the side that wants them. Nobody is taken along
+who is out exploring, and nobody builds on the high road or on what is the neighbours' (`Land::high_road`, `Land::neighbour`).
 
 ## Adding to it
 

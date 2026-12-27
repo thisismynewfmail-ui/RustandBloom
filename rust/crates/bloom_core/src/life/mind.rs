@@ -65,6 +65,8 @@ goals! {
     Report "tell somebody what they saw" (0.1 0.25) [];
     Captive "wait for a chance" (0.6 1.6) [company 0.02];
     Arm "see about a weapon" (0.3 0.8) [purpose 0.10, safety 0.05];
+    Revel "keep the feast" (1.0 3.2) [fun 0.38, company 0.35, food 0.20, water 0.20, purpose 0.05];
+    Busk "play in the street" (0.8 2.4) [fun 0.12, purpose 0.12, company 0.10];
 }
 pub const NG: usize = Goal::ALL.len();
 
@@ -109,6 +111,12 @@ pub struct Moment {
     /// how badly hands are wanted at whatever is being built, and how much they are one to lend theirs
     pub call: f32,
     pub handy: f32,
+    /// 0 a day like any other .. 1 the whole place is keeping a feast (`nights`)
+    pub feast: f32,
+    /// and how much of an evening it promises to be: tomorrow is a day off, friends are going
+    pub eve: f32,
+    /// it is market day
+    pub market: bool,
 }
 
 const NI: usize = 42;
@@ -216,11 +224,11 @@ pub fn senses(p: &Person, ph: &Pheno, c: &Clock, m: &Moment) -> [f32; NI] {
 
 /// The hour someone would like to be in bed, and up.
 pub fn bedtime(p: &Person, ph: &Pheno, age: f32) -> (f32, f32) {
-    let (_, end) = p.role.shift();
+    let (start, end) = p.shift();
     let natural = if age < 12.0 { 20.0 } else if age < 18.0 { 21.8 } else { 21.6 + 3.0 * ph.temper.chrono };
-    let bed = if p.role != Role::None && end > 23.0 { end + 1.0 } else { natural };
+    // (nobody goes up to bed with customers in the shop)
+    let bed = if p.role == Role::None { natural } else if end > 23.0 { end + 1.0 } else { natural.max(end + 0.6) };
     let long = if age < 12.0 { 10.0 } else if age > 60.0 { 7.0 } else { 8.0 };
-    let (start, _) = p.role.shift();
     // early starts mean early nights
     let up = (bed + long).min(if p.role == Role::None { 34.0 } else { 24.0 + start - 1.0 });
     (up - long, up)
@@ -230,12 +238,19 @@ pub fn asleep_hours(hour: f32, (bed, up): (f32, f32)) -> bool {
     h >= bed && h < up
 }
 pub fn on_shift(p: &Person, m: &Moment) -> bool {
-    let (a, b) = p.role.shift();
-    let h = if m.hour + 24.0 < b { m.hour + 24.0 } else { m.hour };
-    h >= a && h < b && !day_off(p, m.weekday)
+    let (a, b) = p.shift();
+    // (the small hours belong to the evening before)
+    let late = m.hour + 24.0 < b;
+    let (h, day) = if late { (m.hour + 24.0, (m.weekday + 6) % 7) } else { (m.hour, m.weekday) };
+    let noon = p.rota.is_some_and(|r| h >= r.noon.0 && h < r.noon.1);
+    h >= a && h < b && !noon && !day_off(p, day) && !(m.feast > 0.5 && super::nights::spared(p.role))
 }
 /// Most keep one day in seven; the watch, the inns and the sick do not.
 pub fn day_off(p: &Person, weekday: usize) -> bool {
+    if let Some(r) = p.rota {
+        // where a place never shuts, they take theirs in turn
+        return weekday == if r.off < 7 { r.off as usize } else { (p.id % 7) as usize };
+    }
     match p.role {
         Role::Guard | Role::Captain | Role::Soldier | Role::Medic | Role::Nurse | Role::Barkeep | Role::Cook | Role::Waiter | Role::Priest | Role::Monk | Role::Ruler | Role::Servant | Role::Herder | Role::Minstrel => {
             // they take theirs in turn
@@ -259,8 +274,10 @@ pub fn weigh(p: &Person, ph: &Pheno, c: &Clock, m: &Moment, t: &Thought) -> Vec<
     let age = p.age(c);
     let minor = age < 18.0;
     let shift = on_shift(p, m);
-    let sleepy = asleep_hours(m.hour, bedtime(p, ph, age));
-    let evening = (1.0 - ((m.hour - 20.0) / 3.2).powi(2)).max(0.0);
+    // (nobody looks at the clock on a night like this)
+    let up_late = if minor { m.feast * 1.0 } else { m.feast * 3.0 + m.eve * (3.0 + 1.4 * q.extra.max(-0.8) + 0.8 * p.has_tag("night owl") as u8 as f32 + 0.8 * p.has_tag("life of the party") as u8 as f32) };
+    let sleepy = { let (bed, up) = bedtime(p, ph, age); asleep_hours(m.hour, (bed + up_late, up + up_late * 0.5)) };
+    let evening = { let h = if m.hour < 5.0 { m.hour + 24.0 } else { m.hour }; let e = m.eve.max(m.feast); (1.0 - ((h - 20.0 - 1.9 * e) / (3.2 + 2.6 * e)).powi(2)).max(0.0) };
     let meal = [7.3f32, 12.6, 18.8].iter().map(|h| (1.0 - ((m.hour - h) / 1.1).powi(2)).max(0.0)).fold(0.0, f32::max);
     let foul = m.rain * 0.7 + (m.cold - 0.6).max(0.0);
     let poor = (1.0 - p.coins / 14.0).clamp(0.0, 1.0);
@@ -293,8 +310,12 @@ pub fn weigh(p: &Person, ph: &Pheno, c: &Clock, m: &Moment, t: &Thought) -> Vec<
             Goal::Rest => (pang(n.comfort) * 0.7 + (0.4 - p.body.wind).max(0.0) + ill * 0.6 + if age > 62.0 { 0.12 } else { 0.0 }, "tired feet"),
             Goal::Chat => (some(pang(n.company) * 0.75 + 0.10 * q.extra + if m.friend { 0.12 } else { 0.0 } + f.surprise * 0.3 + f.fear * 0.15), if n.company < 0.2 { "has not spoken to a soul all day" } else { "wants to talk" }),
             Goal::Drinkup if minor => continue,
-            Goal::Drinkup => (some(evening * (0.42 + 0.16 * q.extra + pang(n.fun) * 0.5 + pang(n.company) * 0.3 + f.sadness * 0.15)) - poor * 0.5 - foul * 0.12 - if shift { 0.6 } else { 0.0 }, "the lamps are lit at the tavern"),
-            Goal::Fun => (pang(n.fun) * 0.75 + f.boredom * 0.35 + evening * 0.12 - poor * 0.15 - if shift { 0.45 } else { 0.0 }, "bored"),
+            Goal::Drinkup => (some(evening * (0.40 + 0.16 * q.extra + 0.52 * m.eve + 0.15 * m.feast + pang(n.fun) * 0.5 + pang(n.company) * 0.3 + f.sadness * 0.15)) - poor * 0.5 - foul * 0.12 - if shift { 0.6 } else { 0.0 }, if m.eve > 0.4 { "there is nothing to get up for" } else { "the lamps are lit at the tavern" }),
+            Goal::Fun => (pang(n.fun) * 0.75 + f.boredom * 0.35 + evening * (0.12 + 0.14 * m.eve) - poor * 0.15 - if shift { 0.45 } else { 0.0 }, "bored"),
+            Goal::Revel if m.feast < 0.5 || (4.0..11.0).contains(&m.hour) => continue,
+            Goal::Revel => (some(0.34 + evening * 0.62 + 0.10 * q.extra + pang(n.fun) * 0.35 + pang(n.company) * 0.25) + f.grief * 0.2 - foul * 0.4 - ill * 1.4 - if shift { 0.7 } else { 0.0 }, "it comes round once a year"),
+            Goal::Busk if minor || !super::nights::musical(p) => continue,
+            Goal::Busk => (0.22 + evening * 0.45 + poor * 0.30 + 0.10 * q.extra + 0.15 * m.feast - foul * 0.9 - over * 0.3 - if shift { 0.9 } else { 0.0 }, "somebody will stop and listen"),
             Goal::Read if age < 7.0 => continue,
             Goal::Read => (pang(n.fun) * 0.4 + 0.12 * q.open + foul * 0.25 + if p.has_tag("bookish") { 0.25 } else { 0.0 } - if shift { 0.4 } else { 0.0 }, "a good book"),
             Goal::Worship => (pang(n.purpose) * 0.35 + f.grief * 0.35 + f.fear * 0.15 + if p.has_tag("devout") { 0.30 } else { 0.0 } + if m.weekday == 6 && m.hour > 8.0 && m.hour < 12.0 { 0.35 } else { 0.0 } - if shift { 0.4 } else { 0.0 }, "something to believe in"),
@@ -306,8 +327,8 @@ pub fn weigh(p: &Person, ph: &Pheno, c: &Clock, m: &Moment, t: &Thought) -> Vec<
             Goal::Court => (0.18 + f.love * 0.5 + 0.12 * q.passion + pang(n.company) * 0.4 + evening * 0.2 - if shift { 0.7 } else { 0.0 }, "cannot stop thinking of them"),
             Goal::Visit => (some(pang(n.company) * 0.5 + 0.08 * q.bond) + if m.friend { 0.10 } else { -0.2 } - if shift { 0.6 } else { 0.0 } - foul * 0.15, "has not seen them in a while"),
             Goal::Shop if minor => continue,
-            Goal::Shop => (0.10 + (0.5 - larder(p)).max(0.0) * 0.8 + shabby(p) * 0.35 - poor * 0.4 - if shift { 0.5 } else { 0.0 } - if (8.5..19.0).contains(&m.hour) { 0.0 } else { 0.6 }, "the cupboard is bare"),
-            Goal::Stroll => (pang(n.fun) * 0.35 + 0.08 + 0.10 * q.novelty + f.boredom * 0.2 + over * 0.25 - foul * 0.6 - if shift { 0.5 } else { 0.0 } - m.dark as u8 as f32 * 0.25, "a turn about the town"),
+            Goal::Shop => (0.10 + if m.market && m.hour < 15.0 { 0.28 } else { 0.0 } + (0.5 - larder(p)).max(0.0) * 0.8 + shabby(p) * 0.35 - poor * 0.4 - if shift { 0.5 } else { 0.0 } - if (8.5..19.0).contains(&m.hour) { 0.0 } else { 0.6 }, "the cupboard is bare"),
+            Goal::Stroll => (pang(n.fun) * 0.35 + 0.08 + 0.10 * q.novelty + f.boredom * 0.2 + over * 0.25 - foul * 0.6 - if shift { 0.5 } else { 0.0 } - m.dark as u8 as f32 * (0.25 - 0.2 * m.eve), "a turn about the town"),
             Goal::Beg if minor || p.coins > 6.0 => continue,
             Goal::Beg => (poor * 0.4 + pang(n.food) * 0.4 + if p.role == Role::Beggar { 0.35 } else { -0.35 } - f.shame * 0.3 - 0.1 * q.consc, "nothing left to sell"),
             Goal::Steal if minor => continue,

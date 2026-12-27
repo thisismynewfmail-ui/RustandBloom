@@ -323,7 +323,8 @@ impl Stage {
     /// Whatever has gone into the bag from a table: a stack that remembers what it is.
     pub(super) fn bagged(&self, q: &Prop) -> Stack {
         let d = q.def();
-        let mut s = Stack::new(goods(q.kind), 1);
+        // (what has been taken off a wall is a sheet of paper)
+        let mut s = Stack::new(goods(if matches!(q.kind, p::PINNED_NOTE | p::BILL) { p::LETTER } else { q.kind }), 1);
         s.owner = if q.owner != 0 && q.owner != PLAYER { q.owner } else { self.whose(q) };
         let food = matches!(s.def().kind, What::Food { .. });
         if food {
@@ -362,7 +363,7 @@ impl Stage {
         (-3..=3).any(|x| (-3..=3).any(|z| (-2..=0).any(|y| self.store.get(c.x + x, c.y + y, c.z + z).is_some_and(|s| id(s) == WATER)))).then_some(None)
     }
     /// Everything within so many metres, and no more than `up` above or below.
-    pub(super) fn about(&self, at: Vec3, r: f32, up: f32, ok: impl Fn(&Prop) -> bool) -> Vec<Prop> {
+    pub fn about(&self, at: Vec3, r: f32, up: f32, ok: impl Fn(&Prop) -> bool) -> Vec<Prop> {
         let mut v = vec![];
         for cx in ((at.x - r).floor() as i32) >> 5..=((at.x + r).floor() as i32) >> 5 {
             for cz in ((at.z - r).floor() as i32) >> 5..=((at.z + r).floor() as i32) >> 5 {
@@ -510,9 +511,10 @@ impl Stage {
             Verb::Read => {
                 self.enjoy(q);
                 self.hear(sound, at, 0.4);
-                self.start(q, 12.0);
-                let (title, text) = self.written_on(q);
-                Then::OpenBook { title, text, key: self.page_due(q.seed, q.kind).then_some((q.seed, q.kind)) }
+                if !super::papers::hung(q.id) {
+                    self.start(q, 12.0);
+                }
+                self.open_page(q)
             }
             Verb::Play => {
                 self.enjoy(q);
@@ -566,7 +568,9 @@ impl Stage {
             Verb::Store => {
                 self.start(q, 9.0);
                 self.hear(sound, at, 0.5);
-                Then::OpenBox(match self.soc.land.lot_at(q.pos[0] as i32, q.pos[2] as i32) { Some((t, l)) => Box_::Lot(t, l), None => Box_::Chest(q.pos[0].floor() as i32, q.pos[1].floor() as i32, q.pos[2].floor() as i32) })
+                // (somebody's own box, even in somebody else's house)
+                let c = (q.pos[0].floor() as i32, q.pos[1].floor() as i32, q.pos[2].floor() as i32);
+                Then::OpenBox(match self.soc.land.lot_at(c.0, c.2) { Some((t, l)) if !self.chests.contains_key(&c) => Box_::Lot(t, l), _ => Box_::Chest(c.0, c.1, c.2) })
             }
             Verb::Switch | Verb::SwitchOn | Verb::SwitchOff | Verb::Kindle | Verb::Douse => {
                 let lit = q.fill > 0.5;
@@ -1107,20 +1111,20 @@ impl Stage {
         if self.freshly(q, 22.0 * HOUR) < 0.95 {
             return Then::Say("Nothing more today.".into());
         }
-        let from = self.soc.people.iter().skip(2).filter(|a| a.alive()).filter_map(|a| a.tie(PLAYER).map(|t| (t.like + t.love, a.id))).filter(|t| t.0 > 0.12).max_by(|a, b| a.0.total_cmp(&b.0)).map(|t| t.1);
-        let Some(from) = from else {
-            self.me().need.add("company", -0.02);
-            return Then::Say("A card saying that somebody was here to read the meter. You have no meter.".into());
-        };
-        let a = self.soc.p(from);
-        let what = a.memory.iter().filter(|m| m.by == PLAYER || m.to == PLAYER).max_by(|x, y| x.feel.abs().total_cmp(&y.feel.abs())).map(|m| self.soc.tell(m));
-        let text = format!("{}{}. Come and see me when you are next this way.\n\n{}", "I hope this finds you, and before anybody else.\n\n", what.map_or("I have been thinking about you".into(), |w| format!("{w}. I have thought about it since")), a.given);
-        let given = a.given.clone();
-        let mut s = Stack::new(goods(p::LETTER), 1);
-        s.text = Some(format!("A letter from {given}\n{text}"));
-        self.give(s);
-        self.me().need.add("company", 0.12);
-        Then::Say(format!("There is a letter for you, from {given}."))
+        // what has come by post; or else whoever thinks most of them has thought of them
+        let town = self.soc.land.town_at(q.pos[0] as i32, q.pos[2] as i32).map(|t| t.place).unwrap_or(self.soc.p(PLAYER).town);
+        let mut id = self.soc.letters_for_you(town).next().map(|l| l.id);
+        if id.is_none() {
+            let from = self.soc.people.iter().skip(2).filter(|a| a.alive()).filter_map(|a| a.tie(PLAYER).map(|t| (t.like + t.love, a.id))).filter(|t| t.0 > 0.12).max_by(|a, b| a.0.total_cmp(&b.0)).map(|t| t.1);
+            id = from.map(|from| self.soc.take_up_pen(from, super::pen::Why::Chat, super::pen::Matter { to: PLAYER, ..Default::default() }, super::post::Spot::Waiting(town), None));
+        }
+        match id.and_then(|id| self.take_letter(id)) {
+            Some(g) => Then::Say(format!("There is a letter for you{}.", if g.hand.is_empty() { ", and nobody has signed it".into() } else { format!(", from {}", g.hand) })),
+            None => {
+                self.me().need.add("company", -0.02);
+                Then::Say("A card saying that somebody was here to read the meter. You have no meter.".into())
+            }
+        }
     }
 
     /// Clothes off a stand and onto oneself, or into the bag.
@@ -1314,6 +1318,7 @@ impl Stage {
             // off the table and across the room
             if let Some(q) = self.lift(q.id, col.0, col.1) {
                 let mut s = self.bagged(&q);
+                self.bind_text(&mut s, &q);
                 s.owner = owner;
                 let v = self.you.look * 2.6 + Vec3::Y * 1.6;
                 self.drop_at(s, at + Vec3::Y * 0.1, v);
@@ -1395,6 +1400,7 @@ impl Stage {
             let Some(mut q) = self.unbagged(&s, at, yaw) else { return Some(Then::Nothing) };
             // (what is stolen is still stolen when it stands on somebody's shelf)
             q.owner = PLAYER;
+            self.unbind_text(&s, &mut q);
             if self.stand_prop(q) {
                 self.take_from(slot);
                 self.hear(if props::brittle(k) { "tick" } else { "knock" }, at, 0.35);
@@ -1414,10 +1420,18 @@ impl Stage {
             self.enjoy(&q);
             self.hear("page", q.pos.into(), 0.4);
             let (title, text) = t.split_once('\n').unwrap_or(("", t));
-            return Some(Then::OpenBook { title: title.into(), text: text.into(), key: None });
+            return Some(self.open_words(k, title, text.trim_start_matches('\n')));
         }
         let v = self.uses(&q);
         let verb = *v.first()?;
+        if verb == Verb::Read {
+            // from now on it says this, wherever it is read
+            let mut one = s.clone();
+            self.bind_text(&mut one, &q);
+            if let Some(Some(x)) = self.me().bag.slots.get_mut(slot) {
+                x.text = one.text;
+            }
+        }
         let t = match verb {
             v if waits(v) => Then::Say(format!("Put the {} down first.", d.name)),
             Verb::Store => self.unpack(slot, &s),
@@ -1429,7 +1443,7 @@ impl Stage {
         }
         Some(t)
     }
-    pub(super) fn take_from(&mut self, slot: usize) {
+    pub fn take_from(&mut self, slot: usize) {
         let b = &mut self.me().bag.slots[slot];
         match b {
             Some(s) if s.n > 1 => s.n -= 1,

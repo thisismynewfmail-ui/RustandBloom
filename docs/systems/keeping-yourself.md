@@ -29,7 +29,7 @@ who is near. The ten needs and the body are the same as anybody's, and so is wha
 * **Pay.** Whoever has been given a post ("Work for me?") is paid for each full hour they are at the place between six and
   nine in the evening, by the same rule as everybody's there (`Society::toil`): out of the till, or by the town.
 * **Sleep.** `sleep` lets the body live through the hours first: wounds knit, drink wears off, blood comes back. Whoever
-  bleeds too much for it wakes before morning. Then the world goes on (`hours_go_by`), and whoever goes about with the
+  bleeds too much for it wakes before morning. Then the world goes on (`let_pass`), and whoever goes about with the
   player is beside them when they wake (`gather`).
 * **The cell.** Whoever cannot pay a fine owes the rest in hours. `serve` lets them go by, on bread and water, and one is
   let out at the door.

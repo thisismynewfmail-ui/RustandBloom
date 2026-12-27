@@ -14,6 +14,18 @@ pub fn g3(v: Vector3) -> glam::Vec3 {
     glam::Vec3::new(v.x, v.y, v.z)
 }
 
+/// The lamps and the sky where something is, as the shaders have them.
+pub fn cell(l: &bloom_core::world::lit::Lit) -> Vector4 {
+    let c = l.cell;
+    Vector4::new(c[0], c[1], c[2], c[3])
+}
+/// Tell something that moves how it is lit, and what has come down on it.
+pub fn lit(m: &mut Gd<godot::classes::MeshInstance3D>, l: &bloom_core::world::lit::Lit) {
+    m.set_instance_shader_parameter("cell_light", &cell(l).to_variant());
+    m.set_instance_shader_parameter("lamp_from", &Vector4::new(l.from.x, l.from.y, l.from.z, l.sun).to_variant());
+    m.set_instance_shader_parameter("weathered", &Vector4::new(l.wet, l.snow, l.dust, 0.0).to_variant());
+}
+
 /// A skinning matrix with its translation brought from texels to metres.
 pub fn xf(m: &glam::Affine3A, scale: f32) -> Transform3D {
     let (x, y, z, t) = (m.matrix3.x_axis, m.matrix3.y_axis, m.matrix3.z_axis, m.translation);
@@ -21,6 +33,21 @@ pub fn xf(m: &glam::Affine3A, scale: f32) -> Transform3D {
         Basis::from_cols(Vector3::new(x.x, x.y, x.z), Vector3::new(y.x, y.y, y.z), Vector3::new(z.x, z.y, z.z)),
         Vector3::new(t.x, t.y, t.z) * scale,
     )
+}
+
+/// Bare faces as a mesh, each moved out by `off` the way it looks: for marks on things, which need no picture on them.
+pub fn faces(q: &[([glam::Vec3; 4], glam::Vec3)], off: f32) -> Option<Gd<ArrayMesh>> {
+    if q.is_empty() {
+        return None;
+    }
+    let mut a = VarArray::new();
+    a.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
+    a.set(ArrayType::VERTEX.ord() as usize, &PackedVector3Array::from(q.iter().flat_map(|(p, n)| p.map(|p| v3(p + *n * off))).collect::<Vec<_>>()).to_variant());
+    a.set(ArrayType::NORMAL.ord() as usize, &PackedVector3Array::from(q.iter().flat_map(|(_, n)| [v3(*n); 4]).collect::<Vec<_>>()).to_variant());
+    a.set(ArrayType::INDEX.ord() as usize, &PackedInt32Array::from((0..q.len() as i32).flat_map(|i| [0, 2, 1, 0, 3, 2].map(|k| i * 4 + k)).collect::<Vec<_>>()).to_variant());
+    let mut m = ArrayMesh::new_gd();
+    m.add_surface_from_arrays(PrimitiveType::TRIANGLES, &a.upcast_any_array());
+    Some(m)
 }
 
 /// Append a skinned surface. Returns its index.

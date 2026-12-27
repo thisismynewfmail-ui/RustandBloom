@@ -355,6 +355,12 @@ impl Arm {
         node.set_instance_shader_parameter("cell_light", &light.to_variant());
     }
 
+    /// The same light as falls on whoever has it: from where, whether the sun is on it, and what has come down on it.
+    pub fn lit(&mut self, l: &bloom_core::world::lit::Lit) {
+        let more = self.cargo.iter_mut().flatten().map(|c| &mut c.1);
+        self.node.iter_mut().chain(more).chain(self.lash.iter_mut().map(|l| &mut l.0)).for_each(|m| conv::lit(m, l));
+    }
+
     fn roll_up(&mut self) {
         if let Some((n, s)) = self.lash.take() {
             RenderingServer::singleton().free_rid(s);

@@ -1,13 +1,14 @@
 extends Screen
 ## The front door: a ruin in flower, somebody waiting in it, and the way in.
 
-const FOLK := ["Hearthland", "The Crown", "Metro", "Kurogane", "Grauwald", "Yukihana", "The Deepworks", "Saltmarch", "Ossuun"]
 const ABOUT := ["Green valleys, market crosses, long suppers.", "Stone, heraldry, debts of honour.", "Glass towers and corner cafes.", "Neon, noodles, and other people's data.", "Concrete, sirens, and the long war.", "Snow, tea, and red gates.", "Halls under the mountain.", "Tar, rope and bad weather.", "Bone temples in the dry country."]
 const PLACES := [["Village", "homestead"], ["Town", "town"], ["Capital", "crown"]]
 const HINTS := ["The bell means the same thing everywhere.", "Rust on the outside. You do not want to know about the inside.", "Shopkeepers go home at night. So should you.", "Anyone can be talked to. Not everyone can be talked round.", "They count us. Nobody knows what they do with the number."]
 const LEFT := 56.0  # where every window here begins
 const TOP := 194.0
 
+## What the peoples are called: the same names that everybody uses who lives there.
+var _folk: Array = BloomWorld.map_realms().slice(0, 9).map(func(r): return String(r["name"]).substr(0, 1).to_upper() + String(r["name"]).substr(1))
 var stage: Diorama
 var page := ""  # "", new, load
 var worlds := []
@@ -17,7 +18,10 @@ var making := false
 var born := false  # is it for the person described here that a world is being made?
 var told := []
 var done := 0.0
+var listening := false  # the world is waiting for a storyteller
 var word := ""
+var signal_ := ""  # what whoever would tell the lore says of itself
+var asked := ""
 var _was := "-"  # which page was open a moment ago, and how long this one has been
 var _here := 0.0
 var _doomed := ""  # the world whose bin was pressed once, and until when that counts
@@ -27,6 +31,8 @@ var _doomed_till := 0
 func begin(_o: Dictionary) -> void:
 	randomize()
 	o["seed"] = randi() % 1000000
+	# (a setting for all worlds: the page shows how it stands)
+	o["mind"] = bool(Prefs.v["llm_all"])
 	me["seed"] = randi() % 1000000
 	o["name"] = BloomArt.word(o["seed"])
 	stage = Diorama.new()
@@ -41,7 +47,10 @@ func finish() -> void:
 
 
 func key(e: InputEventKey) -> bool:
-	if e.is_action("menu") and page != "" and not making:
+	if e.is_action("menu") and making:
+		_leave_off()
+		return true
+	if e.is_action("menu") and page != "":
 		_back()
 		return true
 	return false
@@ -56,10 +65,26 @@ func _process(dt: float) -> void:
 	if making and game.world:
 		var p: Dictionary = game.world.progress()
 		done = lerpf(done, p["done"], 1.0 - exp(-dt * 3.0))
-		if told.is_empty() or told[-1] != p["text"]:
+		listening = p["listening"]
+		if p["text"] != "" and (told.is_empty() or told[-1] != p["text"]):
 			told.append(p["text"])
 			if told.size() > 8:
 				told.pop_front()
+	elif page == "new" and (o["lore"] or o["mind"]):
+		_sound_out()
+
+
+## Is there anybody at the other end of the wire? Asked once for every address, while the page is open.
+func _sound_out() -> void:
+	var at: String = str(Prefs.v["llm_url"]) + str(Prefs.v["llm_key"])
+	if asked != at:
+		asked = at
+		signal_ = "..."
+		BloomArt.inspect("title", Prefs.v["llm_url"], Prefs.v["llm_key"])
+	elif signal_ == "...":
+		var d = BloomArt.collect("title")
+		if d:
+			signal_ = "%s. The world will tell its own past." % String(d["error"]).trim_suffix(".") if d.has("error") else "%s is listening." % (d["model"] if d.get("model", "") != "" else "It")
 
 
 func failed(why: String) -> void:
@@ -95,7 +120,7 @@ func paint() -> void:
 	# whoever is standing there, and what this is
 	if now == "new" or making and born:
 		var name := ("%s %s" % [me["given"], me["family"]]).strip_edges()
-		_plate(name if name != "" else "Nobody yet", "%d, %s" % [int(me["age"]), FOLK[me["culture"]]], "crest%d" % me["culture"])
+		_plate(name if name != "" else "Nobody yet", "%d, %s" % [int(me["age"]), _folk[me["culture"]]], "crest%d" % me["culture"])
 	else:
 		var fav: Dictionary = Prefs.v["favourite"]
 		if fav.has("name"):
@@ -347,7 +372,9 @@ func _new() -> void:
 	var q := got[0]
 	var wide := q.size.x
 	# the world
-	var g := _panel(Rect2(q.position, Vector2(wide, 142)), "The world")
+	# (and a line more for whoever is to tell it)
+	var more := 32.0 if o["lore"] or o["mind"] else 0.0
+	var g := _panel(Rect2(q.position, Vector2(wide, 142 + more)), "The world")
 	var x := g.position.x + 12.0
 	var y := g.position.y + 10.0
 	UI.text(self, Vector2(x, y + 24), "Name", 15, UI.TEXT, "label")
@@ -356,10 +383,15 @@ func _new() -> void:
 	field("seed", Rect2(x + 380, y, 150, 36), str(o["seed"]), func(t): o["seed"] = int(t) if String(t).is_valid_int() else String(t).hash())
 	button("dice", Rect2(g.end.x - 142, y, 130, 36), "Another", func(): o["seed"] = randi() % 1000000; o["name"] = BloomArt.word(o["seed"]), {"tone": "metal", "icon": "swap", "size": 15, "tip": "Another world"})
 	var half := (g.size.x - 6.0) * 0.5
-	_switch(Rect2(g.position.x + 2, g.end.y - 52, half, 50), "lore", "Language model writes the lore", "Books and names, on top of the reckoning")
-	_switch(Rect2(g.position.x + 4 + half, g.end.y - 52, half, 50), "mind", "True LLM Mode", "It is everyone's mind. Slow, and strange.")
+	_switch(Rect2(g.position.x + 2, g.end.y - 52 - more, half, 50), "lore", "Language model writes the lore", "Books and names, on top of the reckoning")
+	_switch(Rect2(g.position.x + 4 + half, g.end.y - 52 - more, half, 50), "mind", "True LLM Mode", "It is everyone's mind. Slow, and strange.")
+	if more > 0.0:
+		var ok := signal_.ends_with("listening.")
+		UI.icon(self, Vector2(x + 8, g.end.y - 16), "signal", 16, UI.GLOW if ok else UI.AMBER)
+		UI.text(self, Vector2(x + 24, g.end.y - 11), "%s: %s" % [Prefs.v["llm_url"], signal_ if signal_ != "" else "..."], 14, UI.TEXT if ok else UI.AMBER, "text", 0, g.size.x - 170)
+		button("wire", Rect2(g.end.x - 122, g.end.y - 30, 118, 27), "Change", func(): asked = ""; game.open("settings", {"tab": 5}), {"icon": "gear", "size": 13, "tone": "metal"})
 	# and whoever walks into it
-	g = _panel(Rect2(q.position.x, q.position.y + 150, wide, q.size.y - 150 - 64), "You")
+	g = _panel(Rect2(q.position.x, q.position.y + 150 + more, wide, q.size.y - 150 - 64 - more), "You")
 	y = g.position.y + 12.0
 	field("given", Rect2(x, y, 214, 36), me["given"], func(t): me["given"] = t, "Given name")
 	field("family", Rect2(x + 222, y, 214, 36), me["family"], func(t): me["family"] = t, "Family name")
@@ -373,11 +405,11 @@ func _new() -> void:
 	y += UI.heading(self, Vector2(x, y), "Of the people of", g.size.x - 24, UI.DIM)
 	var cw := (g.size.x - 24.0 - 12.0) / 3.0
 	var ask: int = me["culture"]
-	for i in FOLK.size():
+	for i in _folk.size():
 		var k := "c%d" % i
 		if over == k:
 			ask = i
-		button(k, Rect2(x + (i % 3) * (cw + 6), y + (i / 3) * 45, cw, 40), FOLK[i], func(): me["culture"] = i; _sketch(), {"on": me["culture"] == i, "icon": "crest%d" % i, "left": true, "size": 16})
+		button(k, Rect2(x + (i % 3) * (cw + 6), y + (i / 3) * 45, cw, 40), _folk[i], func(): me["culture"] = i; _sketch(), {"on": me["culture"] == i, "icon": "crest%d" % i, "left": true, "size": 16})
 	y += 137.0
 	var b := UI.snap(Rect2(x, y, g.size.x - 24, 28))
 	draw_rect(b, Color("00231b"))
@@ -412,8 +444,8 @@ func _begin() -> void:
 	var w := {"seed": int(o["seed"]), "name": Worlds.free_name(o["name"])}
 	if o["lore"]:
 		w["lore"] = 1
-	if o["mind"]:
-		Prefs.put("llm_all", true)
+	if o["mind"] != bool(Prefs.v["llm_all"]):
+		Prefs.put("llm_all", o["mind"])
 	game.start(w, me.duplicate())
 
 
@@ -442,7 +474,24 @@ func _making() -> void:
 	var b := UI.snap(Rect2(q.position.x, q.end.y - 36, q.size.x, 36))
 	draw_rect(b, Color("00231b"))
 	UI.emblem(self, b.position + Vector2(20, 18), "bulb", 19.0)
-	UI.text(self, b.position + Vector2(38, 23.5), HINTS[int(age / 7.0) % HINTS.size()], 16, Color("a4ecd4"), "text", 0, b.size.x - 50)
+	# (nobody has to sit it out)
+	button("leave", Rect2(b.end.x - 126, b.position.y + 2, 124, 32), "Leave off", _leave_off, {"icon": "back", "tone": "metal", "size": 15, "tip": "Back to the menu. Nothing has been made yet." if born else "Back to the saved worlds"})
+	var room := b.size.x - 178.0
+	if listening:
+		button("hush", Rect2(b.end.x - 372, b.position.y + 2, 240, 32), "Go on without the model", func(): game.world.hush(), {"icon": "chip", "tone": "amber", "size": 15, "tip": "What it has told by now is kept. The world tells the rest itself."})
+		room -= 246.0
+	UI.text(self, b.position + Vector2(38, 23.5), HINTS[int(age / 7.0) % HINTS.size()], 16, Color("a4ecd4"), "text", 0, room)
+
+
+## Think better of it.
+func _leave_off() -> void:
+	game.abandon()
+	making = false
+	listening = false
+	told = []
+	page = "new" if born else "load"
+	if born:
+		_sketch()
 
 
 # ------------------------------------------------------------- going back

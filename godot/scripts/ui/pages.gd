@@ -8,6 +8,9 @@ const FOLK := [["people", "Who you know", "company", "People you know"], ["party
 var page := ""
 var title := ""
 var text := ""
+var paper := "Book"  # what it is written on (`leaf.gd`), and the pictogram for that
+var mark := "book"
+var under := ""  # what was open before: a letter goes back on the board
 var leaf := 0
 var data := []
 var far := []
@@ -21,15 +24,23 @@ var _folded := {}  # what is on the page of a book, cut into lines, by how wide 
 
 
 func begin(o: Dictionary) -> void:
-	keeps = "desk"
 	page = o.get("page", "book")
 	title = o.get("title", "")
 	text = o.get("text", "")
+	paper = o.get("paper", "Book")
+	mark = o.get("sign", "book")
+	under = o.get("under", "")
 	stops = page == "book"
+	_aside_with()
 	with = o.get("with", 0)
 	if o.get("kind", 0) > 0:
 		due = [o["seed"], o["kind"]]
 	_load()
+
+
+## What lies there as it is, a letter or a stone, has the whole table to itself; whatever is shown on glass leaves the consoles be.
+func _aside_with() -> void:
+	keeps = "" if page == "book" and Leaf.KINDS.has(paper) else "desk"
 
 
 func _load() -> void:
@@ -52,19 +63,23 @@ func _process(dt: float) -> void:
 		_t = 0.0
 		_load()
 	if not due.is_empty():
-		var d: Dictionary = world.page_of(due[0], due[1])
+		# (nobody looks at an empty page for long: after a few seconds it says what it would have said anyway)
+		var d: Dictionary = world.page_of(due[0], due[1], age > 6.0)
 		if d.has("text"):
 			title = d["title"]
 			text = d["text"]
 			due = []
-			age = 0.0
+			age = maxf(age, 0.3)
 			game.sound("leaves", 0.3)
-		elif not d.get("due", false) or age > 45.0:
+		elif not d.get("due", false):
 			due = []
 
 
-## The key of another of the three pages about people turns to it.
+## The key of another of the three pages about people turns to it. And what was taken off a board goes back on it.
 func key(e: InputEventKey) -> bool:
+	if page == "book" and under != "" and e.pressed and not e.echo and e.keycode == KEY_ESCAPE:
+		put_away()
+		return true
 	for f: Array in FOLK:
 		if e.is_action(f[0]) and page != f[0] and FOLK.any(func(g: Array): return g[0] == page):
 			_turn(f[0])
@@ -81,10 +96,47 @@ func _turn(to: String) -> void:
 func paint() -> void:
 	dim(0.35)
 	match page:
-		"book": _book()
+		"book":
+			if Leaf.KINDS.has(paper): _sheet()
+			else: _book()
 		"phone": _phone()
 		"board": _board()
 		_: _folk()
+
+
+## Away with it: and back to where it was taken from.
+func put_away() -> void:
+	if under == "":
+		close()
+		return
+	page = under
+	under = ""
+	stops = false
+	_aside_with()
+	age = 0.3
+	_load()
+	game.sound("leaves", 0.3)
+
+
+## Something on one sheet: it lies there as it is, and under it stands what it is.
+func _sheet() -> void:
+	var words := text if due.is_empty() else text.substr(0, int(age * 26.0) % (mini(text.length(), 170) + 1)) + "_"
+	var n := Leaf.sheets(paper, title, words)
+	leaf = clampi(leaf, 0, n - 1)
+	modulate.a = clampf(age / 0.12, 0.0, 1.0)
+	var r := Leaf.show(self, paper, title, words, leaf)
+	hot("sheet", r, Callable())
+	var b := Rect2(size.x * 0.5 - 330, minf(r.end.y + 16.0, size.y - 58.0), 660, 44)
+	UI.shadow(self, b, 10)
+	UI.card(self, b, UI.CARD, UI.EDGE)
+	UI.icon(self, b.position + Vector2(25, 22), mark, 25)
+	var kind := UI.width(paper.to_upper(), 12, "label")
+	UI.text(self, b.position + Vector2(48, 27), paper.to_upper(), 12, UI.DIM, "label")
+	var turn := 134.0 if n > 1 else 0.0
+	UI.lit(self, b.position + Vector2(60 + kind, 28), title, 17, UI.GLOW, "label", 0, b.size.x - 60 - kind - 142 - turn)
+	if n > 1:
+		button("turn", Rect2(b.end.x - 268, b.position.y + 6, 126, 32), "Turn over" if leaf < n - 1 else "Turn back", func(): leaf = (leaf + 1) % n; game.sound("leaves", 0.4), {"size": 14})
+	button("done", Rect2(b.end.x - 134, b.position.y + 6, 126, 32), "Put away", put_away, {"size": 14, "tone": "metal"})
 
 
 # ------------------------------------------------------------- glass
@@ -324,30 +376,34 @@ func _standing(z: Rect2) -> void:
 # ------------------------------------------------------------- books
 
 const PER := 20  # lines to a page of a book
+## Whatever is written by hand, and by what sort of a hand.
+const HANDS := {"Diary": "hand", "Notebook": "hand", "Ledger": "hand", "Ship's papers": "hand", "Slate": "mono"}
 
-## A log: what it is called, and what it says, two pages at a time. A letter, or a sign, is all
-## on one, and the window is no larger than that takes.
+## A log: what it is called, and what it says, two pages at a time. What is short is all on one, and the window is no
+## larger than that takes. (What has only one sheet to it lies there as it is: `_sheet`.)
 func _book() -> void:
 	const SIDE := 150.0
 	# (as much of it as there is, while the hand is still moving)
-	var said := text if due.is_empty() else text.substr(0, int(age * 18.0) % 140) + "_"
+	var said := text if due.is_empty() else text.substr(0, int(age * 26.0) % 170) + "_"
+	var hand: String = HANDS.get(paper, "text")
+	var px := 23 if hand == "hand" else 17
 	var wide := 446.0
-	var lines := _lines(said, wide - 40.0)
+	var lines := _lines(said, wide - 40.0, px, hand)
 	var leaves := 2 if lines.size() > PER else 1
 	if leaves == 1:
 		wide = 560.0
-		lines = _lines(said, wide - 40.0)
+		lines = _lines(said, wide - 40.0, px, hand)
 	var room := wide * leaves + 12.0 * (leaves - 1)
 	var top := UI.flow(title, 22, room - 40.0, "label")
 	var head := 20.0 + top.size() * 28.0
 	var r := middle(SIDE + 12.0 + room + 85.0, 690.0 if leaves == 2 else clampf(head + lines.size() * 27.0 + 110.0, 430.0, 690.0))
-	var q := sheet(r, "Log", "news", "lamp_green")
+	var q := sheet(r, "Log" if paper == "Book" else paper, "news" if paper == "Book" else mark, "lamp_green")
 	r.position = q.position - Vector2(23, 24)
 	# at the side: what sort of thing it is, and how far one has got
 	var g := UI.panel(self, Rect2(q.position, Vector2(SIDE, 196)), "Read")
 	_blue(g)
-	UI.icon(self, g.get_center() + Vector2(2, 3), "book", 88, Color("101a2c"))
-	UI.icon(self, g.get_center(), "book", 88, Color("d6e4f6"))
+	UI.icon(self, g.get_center() + Vector2(2, 3), mark, 88, Color("101a2c"))
+	UI.icon(self, g.get_center(), mark, 88, Color("d6e4f6"))
 	var pages := maxi(ceili(lines.size() / float(PER * leaves)), 1)
 	leaf = clampi(leaf, 0, pages - 1)
 	g = _panel(Rect2(q.position + Vector2(0, 206), Vector2(SIDE, 132)), "Leaf")
@@ -369,7 +425,7 @@ func _book() -> void:
 		for i in PER:
 			var j := (leaf * leaves + s) * PER + i
 			if j < lines.size():
-				UI.text(self, p.position + Vector2(20, 34 + i * step), lines[j], 17, Color("a4ecd4"))
+				UI.text(self, p.position + Vector2(20, 34 + i * step), lines[j], px, Color("a4ecd4"), hand)
 	# the keys one turns it with, where any list has them
 	var kx := r.end.x - UI.FRAME[4] - 32.0
 	var y := r.end.y - UI.FRAME[3] - 193.0
@@ -383,15 +439,15 @@ func _book() -> void:
 		if can:
 			hot(k[0], b, func(): leaf = to; game.sound("leaves", 0.4))
 		y += b.size.y + 5.0
-	button("done", Rect2(kx, y + 4.0, 27, 44), "", close, {"icon": "enter", "tip": "Put it away"})
+	button("done", Rect2(kx, y + 4.0, 27, 44), "", put_away, {"icon": "enter", "tip": "Put it away"})
 
 
 ## A text in lines so wide. (A long book is not cut up again for every frame.)
-func _lines(s: String, wide: float) -> PackedStringArray:
-	var was: Array = _folded.get(wide, [])
+func _lines(s: String, wide: float, px := 17, hand := "text") -> PackedStringArray:
+	var was: Array = _folded.get([wide, hand], [])
 	if was.is_empty() or was[0] != s:
-		was = [s, UI.flow(s, 17, wide)]
-		_folded[wide] = was
+		was = [s, UI.flow(s, px, wide, hand)]
+		_folded[[wide, hand]] = was
 	return was[1]
 
 
@@ -525,6 +581,19 @@ func _board() -> void:
 	var c := Rect2(q.position, Vector2(wide, q.size.y))
 	var z := _panel(c, "Work in %s" % (town if town != "" else "these parts") if not writing else "Something of your own", wide - 234.0)
 	_edge_key("own", Rect2(c.end.x - 208, c.position.y + 2, 200, 22), "Pin up your own" if not writing else "Back to the board", "pen" if not writing else "back", func(): writing = not writing, "Pin up something of your own" if not writing else "")
+	# letters for whoever is standing here, and whatever else people have pinned up
+	var also: Array = d.get("letters", []).map(func(l): return [l, true]) + d.get("pinned", []).map(func(l): return [l, false])
+	if not writing and also.size() > 0:
+		var tall := 104.0
+		z.size.y -= tall + 10.0
+		var wide4 := (z.size.x - 16.0 - 30.0) / 4.0
+		var first := clampi(_from, 0, maxi(also.size() - 4, 0))
+		for i in mini(also.size() - first, 4):
+			_leaflet(also[first + i][0], also[first + i][1], Rect2(z.position.x + 8.0 + i * (wide4 + 10.0), z.end.y + 2.0, wide4, tall))
+		if also.size() > 4:
+			for k in [["pback", "back", -1, 0], ["pnext", "arrow", 1, 1]]:
+				var kb := Rect2(z.position.x + (z.size.x - 28.0 if k[3] == 1 else 2.0), z.end.y + 40.0, 26, 30)
+				button(k[0], kb, "", func(): _from = clampi(first + k[2], 0, also.size() - 4), {"icon": k[1]})
 	if writing:
 		_pin(z)
 	else:
@@ -609,6 +678,44 @@ func _bare(r: Rect2) -> void:
 	draw_rect(r, Color("000c08"))
 	UI.frame(self, r, Color("06251c"), 1.0)
 	UI.icon(self, r.get_center(), "pin", 26.0, Color("0a3427"))
+
+
+var _from := 0
+
+
+## Something pinned up that is not work: a letter for you, a complaint, somebody who is missed.
+func _leaflet(l: Dictionary, mine: bool, r: Rect2) -> void:
+	var k := "l%d" % l["id"]
+	var on := warm(k) > 0.3
+	UI.card(self, r, UI.CARD_HIGH if on else UI.CARD, UI.AMBER if mine else (UI.ICE if on else Color.TRANSPARENT))
+	UI.icon(self, r.position + Vector2(22, 22), l["sign"], 25, UI.AMBER if mine else UI.GLOW)
+	UI.text(self, r.position + Vector2(42, 20), "FOR YOU" if mine else String(l["paper"]).to_upper(), 11, UI.AMBER if mine else UI.DIM, "label", 0, r.size.x - 50)
+	UI.text(self, r.position + Vector2(42, 37), l["title"], 15, UI.GLOW, "label", 0, r.size.x - 50)
+	var body := String(l["text"]).split("\n\n")
+	# (the date and the greeting are not what one reads from across the square)
+	var shown: String = " ".join(body.slice(1 if body.size() > 2 else 0))
+	var t := UI.flow("Sealed, and it has your name on it." if mine else shown, 14, r.size.x - 22.0)
+	for i in mini(t.size(), 3):
+		UI.text(self, r.position + Vector2(12, 58 + i * 17), t[i], 14, UI.TEXT if not l["read"] else UI.DIM)
+	hot(k, r, _open_letter.bind(l["id"]), "Take it, and read it" if mine else "Read it")
+
+
+func _open_letter(id: int) -> void:
+	var g: Dictionary = world.read_letter(id)
+	if g.is_empty():
+		game.hud.toast("It has gone.", "warn", "letter")
+		_load()
+		return
+	page = "book"
+	under = "board"
+	title = g["title"]
+	text = g["text"]
+	paper = g["paper"]
+	mark = g["sign"]
+	_aside_with()
+	leaf = 0
+	age = 0.0
+	game.sound("leaves", 0.4)
 
 
 ## One notice: what is wanted, in whose words, and what it pays.

@@ -1,35 +1,31 @@
-// Weapons: plates with a picture of their own, bloodied, wetted, red hot, and lit from inside.
+// Weapons: plates with a picture of their own, bloodied, wetted, red hot, and lit from inside; in the same light as
+// whoever holds them and the wall behind (`light.gdshaderinc`).
 shader_type spatial;
 render_mode cull_disabled, ambient_light_disabled, specular_schlick_ggx;
+#include "res://shaders/light.gdshaderinc"
 
 // alpha as `bloom_arms/src/paint.rs` has it: 0 a hole, 255 matter, 254 down to 128 shines, the lower the more
 uniform sampler2D atlas : source_color, filter_nearest_mipmap, repeat_disable;
-// as on people (`person.gdshader`): how much cast shadow is let off
+// as on people (`person.gdshader`): how much cast shadow is let off, where the sun is on them at all
 uniform float shadow_relief : hint_range(0.0, 1.0) = 0.30;
 
-// numbered in the order they stand here; the first two are those of `voxel_loose` and must stay the first two
+// numbered in the order they stand here; the first four are those of `voxel_loose` and must stay the first four
 instance uniform vec4 cell_light = vec4(0.0, 0.0, 0.0, 1.0);
+instance uniform vec4 lamp_from = vec4(0.0, 0.0, 0.0, 1.0); // toward the lamps; is the sun on it
+instance uniform vec4 weathered = vec4(0.0);                // wet, snow, dust
 instance uniform vec2 inset = vec2(1.0, 0.0);
 instance uniform vec4 soil = vec4(0.0);                 // blood, soot, wet, which one it is
 instance uniform vec4 pulse = vec4(1.0, 0.0, 0.0, 1.0); // charge, heat, running along it, beats a second
-global uniform vec3 sky_ambient;
-global uniform vec3 sky_horizon;
-global uniform vec3 sky_zenith;
-global uniform vec4 weather;
 #include "res://shaders/lid.gdshaderinc"
 
 varying vec3 world_n;
 varying flat float upstairs;
 varying vec3 wpos;
+varying float cloud;
 varying float far_out; // 0 at the fist .. 1 where it ends
 varying float polish;  // of this face, 0 wood .. 1 bright metal
 varying float gloss;   // worked out in fragment(), wanted again in light()
 
-float hash12(vec2 p) {
-	vec3 q = fract(vec3(p.xyx) * 0.1031);
-	q += dot(q, q.yzx + 33.33);
-	return fract((q.x + q.y) * q.z);
-}
 float grain(vec2 p, float k) {
 	return hash12(p + k * 57.0) * 0.34 + hash12(floor(p / 3.0) + k * 31.0) * 0.36 + hash12(floor(p / 8.0) + k * 17.0) * 0.30;
 }
@@ -42,6 +38,7 @@ void vertex() {
 	polish = COLOR.g;
 	world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	cloud = under_clouds(wpos, air.x);
 	POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	POSITION.xy *= inset.x;
 	POSITION.z = mix(POSITION.z, POSITION.w, inset.y);
@@ -63,14 +60,13 @@ void fragment() {
 		gloss = 0.7;
 		on *= 0.35;
 	}
-	float wet = max(soil.z, weather.w * smoothstep(0.80, 1.0, cell_light.a));
+	float wet = max(max(soil.z, weathered.x), weather.w * smoothstep(0.80, 1.0, cell_light.a));
 	c *= 1.0 - 0.22 * wet * (1.0 - gloss);
 	gloss = max(gloss, 0.55 * wet);
 
 	vec3 n = normalize(world_n) * (FRONT_FACING ? 1.0 : -1.0);
-	vec3 a = n * n;
-	float face = a.x * 0.80 + a.z * 0.92 + a.y * (n.y > 0.0 ? 1.08 : 0.62);
-	vec3 amb = sky_ambient * cell_light.a + cell_light.rgb * 1.25 + vec3(0.013, 0.015, 0.021);
+	// (the wet of it is seen to above; snow and dust lie on it as on whoever has it)
+	lie_on(c, n, px, weathered.xyz * vec3(0.0, 0.6, 1.0));
 	vec3 v = normalize(wpos - CAMERA_POSITION_WORLD);
 	vec3 r = reflect(v, n);
 	vec3 sky = mix(sky_horizon * 0.16, mix(sky_horizon, sky_zenith, smoothstep(0.05, 0.75, r.y)), smoothstep(-0.10, 0.04, r.y));
@@ -80,7 +76,7 @@ void fragment() {
 	ALBEDO = c * (1.0 - on);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
-	EMISSION = c * amb * face * (1.0 - fres) * (1.0 - on) + around * fres;
+	EMISSION = c * light_round(cell_light, n, lamp_from.xyz, cloud) * (1.0 - fres) * (1.0 - on) + around * fres;
 	EMISSION += paint * on * (0.34 + pulse.x * (0.9 + 0.8 * beat));
 	EMISSION += vec3(1.0, 0.24, 0.05) * pow(pulse.y * far_out, 2.0) * polish * 2.0;
 }
@@ -88,7 +84,7 @@ void fragment() {
 void light() {
 	// (one's own body, which one does not see, and what it holds stand in one's light)
 	float relief = inset.y > 0.0 ? max(shadow_relief, 0.6) : shadow_relief;
-	float shade = mix(ATTENUATION, 1.0, LIGHT_IS_DIRECTIONAL ? relief : 0.0);
+	float shade = mix(ATTENUATION, 1.0, LIGHT_IS_DIRECTIONAL ? relief * lamp_from.w : 0.0) * (LIGHT_IS_DIRECTIONAL ? cloud : 1.0);
 	float d = clamp((dot(NORMAL, LIGHT) + 0.15) / 1.15, 0.0, 1.0);
 	DIFFUSE_LIGHT += LIGHT_COLOR / PI * d * shade;
 	if (gloss > 0.05) {

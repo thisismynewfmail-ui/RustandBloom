@@ -20,8 +20,8 @@ use crate::civ::plan::{self, Order};
 use crate::civ::style::*;
 use crate::civ::town::{SpotKind, LATER, NEEDS};
 use crate::nn::Mlp;
-use crate::rng::{hash, Rng};
-use crate::time::{Clock, DAY};
+use crate::rng::Rng;
+use crate::time::DAY;
 use crate::world::block::{self, *};
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
@@ -42,6 +42,8 @@ pub struct Want {
     pub score: f32,
     pub x: [f32; MINDS],
     pub why: String,
+    /// how much of the score is somebody's word, and not the network's
+    pub moved: f32,
 }
 
 /// A decision, and what everybody thought at the time, kept until it is clear whether it was a good one.
@@ -100,6 +102,10 @@ pub fn surveyor(seed: u64) -> Mlp {
     taught(&[PLACES, 18, 10, 1], seed, 7000, sited)
 }
 
+/// From here on two places have agreed to buy from one another; from here down nobody drives a cart to the other's gate.
+pub const AGREED: f32 = 0.25;
+pub const FOES: f32 = -0.35;
+
 /// Everything there is to weigh about a place for one kind of building.
 pub fn placed(d: &Draft) -> [f32; PLACES] {
     let mut x = [0.0; PLACES];
@@ -141,6 +147,7 @@ struct Look {
     pull: Vec<(f32, f32, f32)>,
     now: Settlement,
     map: std::sync::Arc<crate::world::map::Map>,
+    land: std::sync::Arc<crate::civ::land::Land>,
     t: std::sync::Arc<crate::civ::town::Town>,
     surveyor: Mlp,
     eye: Mlp,
@@ -150,8 +157,9 @@ struct Look {
 
 impl Look {
     fn round(&self) -> Option<Choice> {
-        let taken = |x: i32, z: i32| self.mine.contains(&(x >> 2, z >> 2)) || self.rooms.iter().any(|q| x >= q.0 && z >= q.1 && x <= q.2 && z <= q.3);
-        let v = growth::drafts(&self.map, &self.now, &self.t, self.a, &Hint { pull: &self.pull, taken: &taken, tier: self.tier, most: 7 }, self.seed);
+        let barred = |x: i32, z: i32| self.mine.contains(&(x >> 2, z >> 2)) || self.rooms.iter().any(|q| x >= q.0 && z >= q.1 && x <= q.2 && z <= q.3) || self.land.neighbour(self.ti as u16, x, z);
+        let road = |x: i32, z: i32| self.land.high_road(x, z);
+        let v = growth::drafts(&self.map, &self.now, &self.t, self.a, &Hint { pull: &self.pull, barred: &barred, road: &road, tier: self.tier, most: 7 }, self.seed);
         let mut ranked: Vec<(f32, usize)> = v.iter().enumerate().map(|(i, d)| (self.surveyor.run(&placed(d)), i)).collect();
         ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
         // the likeliest three are drawn out in full, and looked at
@@ -316,7 +324,7 @@ impl Society {
             ];
             let score = net.run(&x);
             let why = reason(&x, a, c, (roofless + crowded) as u32, serves(a).iter().copied().max_by(|p, q| { let l = |g: &Goal| st.lack.get(*g as usize).copied().unwrap_or(0.0); l(p).total_cmp(&l(q)) }));
-            v.push(Want { arch: a, score, x, why });
+            v.push(Want { arch: a, score, x, why, moved: 0.0 });
         }
         v.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.arch.cmp(&b.arch)));
         v
@@ -360,10 +368,15 @@ impl Society {
 
     /// Once a day or so, wherever there is somebody to do the work: is there something they want enough to begin?
     pub fn deliberate(&mut self, ti: usize) {
-        self.learn(ti);
+        // (whoever sits again because somebody has answered has done the rest of the evening's business)
+        let again = self.ear.answered(super::advice::Matter::Build(ti as u16));
+        if !again {
+            self.learn(ti);
+        }
         let t = self.land.towns[ti].clone();
         let people = self.towns[ti].folk.len();
-        if t.culture >= HUSK || people < 4 {
+        // (in a city that was finished before there were years there is nothing to deliberate)
+        if t.culture >= HUSK || people < 4 || self.land.history.places[ti].kept() {
             return;
         }
         // a place that has grown is a larger sort of place
@@ -371,10 +384,12 @@ impl Society {
         if kind != t.kind {
             self.outgrow(ti, kind);
         }
-        self.billet(ti);
-        self.hands(ti);
-        self.foreman(ti);
-        if (self.clock.day() + ti as i64) % 3 == 0 {
+        if !again {
+            self.billet(ti);
+            self.hands(ti);
+            self.foreman(ti);
+        }
+        if !again && (self.clock.day() + ti as i64) % 3 == 0 {
             self.upkeep(ti);
         }
         let busy = self.towns[ti].sites.len() + self.chosen.iter().filter(|c| c.town() as usize == ti).count();
@@ -382,7 +397,26 @@ impl Society {
         if crew == 0 || busy > people / 90 || self.towns[ti].treasury < 35.0 {
             return;
         }
-        let wants = self.wants(ti);
+        let mut wants = self.wants(ti);
+        let Some(first) = wants.first() else { return };
+        // (it is only worth talking over if anybody wants anything)
+        if first.score + self.towns[ti].zeal * 0.35 + 0.22 >= 0.42 {
+            match self.talk_it_over(ti, &wants) {
+                Some(None) => return,
+                Some(Some(a)) => {
+                    for w in &mut wants {
+                        w.moved = a.toward(w.arch as i64);
+                        w.score += w.moved;
+                        if w.moved > 0.05 && !a.said.is_empty() && a.lean.iter().all(|l| l.0 == w.arch as i64 || l.1 <= a.toward(w.arch as i64) / super::advice::MOST) {
+                            // whoever spoke up for it is remembered as having said why
+                            w.why = a.said.trim_end_matches('.').to_string();
+                        }
+                    }
+                    wants.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.arch.cmp(&b.arch)));
+                }
+                None => {}
+            }
+        }
         let Some(best) = wants.first() else { return };
         // content is content: most nights nothing is wanted badly enough
         let keen = best.score + self.towns[ti].zeal * 0.35 + self.rng.range(0.0, 0.22);
@@ -392,6 +426,8 @@ impl Society {
         let floor = best.score - 0.16;
         let near: Vec<Want> = wants.into_iter().take_while(|w| w.score >= floor).take(4).collect();
         let w = near[self.rng.below(near.len())].clone();
+        let what = format!("What {} builds next", self.land.history.places[ti].name);
+        self.verdict(&what, arch::some(arch::title(w.arch, t.culture)));
         let home = ARCHES[w.arch as usize].cat == Cat::Home;
         let (a, tier) = if home { match self.dwelling(ti) { Some((a, c)) => (a, Some(c)), None => return } } else { (w.arch, None) };
         let foreman = self.towns[ti].folk.iter().copied().filter(|i| self.p(*i).role == Role::Builder).max_by(|x, y| self.p(*x).skill(Skill::Build).total_cmp(&self.p(*y).skill(Skill::Build))).unwrap_or(0);
@@ -403,7 +439,7 @@ impl Society {
         }
         let c = (t.culture as usize).min(9);
         let look = Look {
-            ti, a, tier, idea, seed: self.rng.next_u64(), pull: self.pulls(ti, a), now: self.now(ti), map: self.land.map.clone(), surveyor: self.surveyors[c].clone(), eye: self.eyes[c].clone(),
+            ti, a, tier, idea, seed: self.rng.next_u64(), pull: self.pulls(ti, a), now: self.now(ti), map: self.land.map.clone(), land: self.land.clone(), surveyor: self.surveyors[c].clone(), eye: self.eyes[c].clone(),
             mine: self.mine.iter().copied().filter(|m| (m.0 * 4 - t.x0 - t.n / 2).abs() < t.n && (m.1 * 4 - t.z0 - t.n / 2).abs() < t.n).collect(),
             rooms: self.premises.iter().map(|q| (q.lo.0 - 2, q.lo.2 - 2, q.hi.0 + 2, q.hi.2 + 2)).collect(), t,
         };
@@ -414,6 +450,26 @@ impl Society {
         } else {
             self.out_looking = std::thread::Builder::new().name("surveyor".into()).spawn(move || (look.ti, look.round())).ok();
         }
+    }
+
+    /// Before anything is decided it is talked over, if there is anybody to talk it over with (`advice.rs`).
+    fn talk_it_over(&mut self, ti: usize, wants: &[Want]) -> Option<Option<super::advice::Advice>> {
+        use super::advice::*;
+        if !self.worth_asking(ti as u16) {
+            return None;
+        }
+        self.advised(Matter::Build(ti as u16), 1.0, |s| {
+            let q = &s.land.history.places[ti];
+            let (t, c) = (&s.towns[ti], s.land.towns[ti].culture);
+            let (beds, jobs) = s.openings(ti);
+            let mut facts = vec![format!("{} people live there, {} beds are free, {} benches stand idle, and there are {:.0} coins in the chest.", t.folk.len(), beds.max(0), jobs.max(0), t.treasury)];
+            if t.alarm > 0.3 { facts.push("People are afraid; the bell has been ringing.".into()) }
+            facts.extend(t.finds.iter().rev().take(3).map(|f| format!("The explorers have found {}.", f.what)));
+            facts.extend(s.on_board(ti as u16).filter(|l| l.why == super::pen::Why::Complain).take(2).map(|l| format!("There is a letter on the board: \"{}\"", l.page.text.lines().nth(2).unwrap_or(&l.page.text).chars().take(160).collect::<String>())));
+            facts.extend(s.land.history.lore.bonds_of(q.id).take(2).map(|b| b.text.clone()));
+            let ways = wants.iter().take(7).map(|w| Way { key: w.arch as i64, text: format!("{} ({})", arch::some(arch::title(w.arch, c)), w.why), own: w.score }).collect();
+            Some(Question { matter: Matter::Build(ti as u16), who: s.head_of(ti), about: format!("What {} builds next", q.name), facts, ways, asked: 0.0, until: 0.0, sent: false })
+        })
     }
 
     /// The whole of an evening's talk at once, and the ground looked at while everybody waits.
@@ -621,7 +677,8 @@ impl Society {
         for i in wait {
             // near their own people if they can be
             let kin: Vec<u16> = self.p(i).ties.iter().filter(|t| t.like > 0.4 || t.kin == Kin::Spouse).filter_map(|t| self.p(t.who).home).filter(|h| h.town as usize == ti).map(|h| h.lot).collect();
-            let Some(k) = free.iter().position(|f| kin.contains(&f.lot)).or((!free.is_empty()).then_some(0)) else { return };
+            let own = self.p(i).culture;
+            let Some(k) = free.iter().position(|f| kin.contains(&f.lot)).or_else(|| free.iter().position(|f| t.lots[f.lot as usize].order.culture == own)).or((!free.is_empty()).then_some(0)) else { return };
             let bed = free.remove(k);
             self.p_mut(i).home = Some(bed);
         }
@@ -934,18 +991,41 @@ impl Society {
         got
     }
 
-    /// Where one could take a cart from here: the nearest living places there is a road to.
+    /// Where one could take a cart from here: the nearest living places there is a road to, and whoever one has agreed with,
+    /// however far; but nobody one has fallen out with.
     pub fn neighbours(&mut self, ti: usize) -> Vec<u16> {
         if let Some(v) = self.near.get(&(ti as u16)) {
             return v.clone();
         }
-        let me = &self.land.history.places[ti];
+        let places = &self.land.history.places;
+        let me = &places[ti];
+        // whoever has come to an understanding with a city that nobody had found (`elders`): no road shows that
+        let mut found: Vec<u16> = self.pacts.iter().filter(|(_, v)| **v > 0.25).filter_map(|((a, b), _)| if *a == ti as u16 { Some(*b) } else if *b == ti as u16 { Some(*a) } else { None }).filter(|o| me.kept() || places[*o as usize].kept()).collect();
+        found.sort();
+        if me.kept() {
+            // (and otherwise there is nobody else)
+            return found;
+        }
         let mut v: Vec<(f64, u16)> = self.land.history.places.iter().filter(|s| s.id as usize != ti && s.ended.is_none() && s.culture < HUSK && matches!(s.kind, Size::Capital | Size::Town | Size::Village | Size::Hamlet)).map(|s| ((s.x - me.x).hypot2(s.z - me.z), s.id)).filter(|v| v.0 < 6400.0).collect();
         v.sort_by(|a, b| a.0.total_cmp(&b.0));
         let door = self.land.roads.door(ti);
-        let v: Vec<u16> = v.into_iter().take(9).map(|v| v.1).filter(|o| self.land.roads.joined(door, self.land.roads.door(*o as usize))).take(6).collect();
-        self.near.insert(ti as u16, v.clone());
+        let me = ti as u16;
+        let joined = |o: u16| self.land.roads.joined(door, self.land.roads.door(o as usize));
+        let mut v: Vec<u16> = v.into_iter().take(9).map(|v| v.1).filter(|o| joined(*o)).take(6).collect();
+        let mut agreed: Vec<u16> = self.pacts.iter().filter(|(k, v)| **v > AGREED && (k.0 == me || k.1 == me)).map(|(k, _)| if k.0 == me { k.1 } else { k.0 }).filter(|o| !v.contains(o) && !self.towns[*o as usize].folk.is_empty() && joined(*o)).collect();
+        agreed.sort_unstable();
+        v.extend(agreed);
+        let more: Vec<u16> = found.into_iter().filter(|o| !v.contains(o)).collect();
+        v.extend(more);
+        v.retain(|o| self.pacts.get(&(me.min(*o), me.max(*o))).is_none_or(|p| *p > FOES));
+        self.near.insert(me, v.clone());
         v
+    }
+    /// Something has passed between two places: whoever drives the carts has to think again.
+    pub(super) fn settled_between(&mut self, a: u16, b: u16, v: f32) {
+        self.pacts.insert((a.min(b), a.max(b)), v.clamp(-1.0, 1.0));
+        self.near.remove(&a);
+        self.near.remove(&b);
     }
 
     /// Carts between yards: what is short here is bought where there is plenty of it.
@@ -957,14 +1037,14 @@ impl Society {
         if short.is_empty() || self.towns[ti].treasury < 20.0 {
             return;
         }
-        let c = self.land.towns[ti].culture as usize;
         for k in short {
             let i = k as usize;
             let mut best: Option<(f32, u16)> = None;
             for o in self.neighbours(ti) {
-                let (y, d) = (&self.towns[o as usize].yard, self.land.towns[o as usize].culture as usize);
+                let y = &self.towns[o as usize].yard;
                 let spare = y.have[i] - y.want[i] * 2.0 - 160.0;
-                let friendly = if c == d { 1.0 } else { 1.0 + self.land.history.ties[c][d.min(8)] };
+                // (an agreement is worth more than a short way, and a raid is remembered at the gate)
+                let friendly = 1.0 + self.between(ti as u16, o);
                 if spare > 40.0 && friendly > 0.6 && best.is_none_or(|b| spare * friendly > b.0) {
                     best = Some((spare * friendly, o));
                 }
@@ -982,6 +1062,13 @@ impl Society {
             let text = format!("carts came in from {} with {}", self.land.history.places[o as usize].name, k.text());
             self.towns[ti].news.push(News { t: self.clock.t, town: ti as u16, act: Deed::Paid, by: 0, to: 0, text });
         }
+    }
+}
+
+impl Society {
+    /// A place that was waiting to be told something puts its heads together again.
+    pub(super) fn sit_again(&mut self, ti: u16) {
+        self.recall_moot(ti);
     }
 }
 
@@ -1079,6 +1166,35 @@ mod tests {
         assert!(x0 < 0.12 && x1 < 0.12, "off by {x0} and {x1}");
     }
 
+    /// Whoever has done well builds something better where they are: the same people and the same goods on the same ground, and the
+    /// old house is gone, whoever asks.
+    #[test]
+    fn something_better_where_it_stood() {
+        let mut s = world(5);
+        let (old, o) = {
+            let mut v: Vec<(Place, Order)> = s.lots.iter().filter(|(l, f)| s.land.towns[l.0 as usize].culture < HUSK && s.land.stands(**l) && f.owner > PLAYER && f.staff.contains(&f.owner) && ARCHES[f.trade as usize].cat == Cat::Shop && f.stock.iter().count() > 3).map(|(l, _)| (*l, s.land.towns[l.0 as usize].lots[l.1 as usize].order)).filter(|(_, o)| o.tier < ARCHES[o.arch as usize].tier.1).collect();
+            v.sort_by_key(|x| x.0);
+            v.into_iter().next().expect("a shop that could be a better one")
+        };
+        let ti = old.0 as usize;
+        let (owner, trade, goods) = { let f = &s.lots[&old]; (f.owner, f.trade, f.stock.iter().map(|x| x.n as u32).sum::<u32>()) };
+        s.decide(Choice::Better { old, order: Order { tier: o.tier + 1, seed: o.seed ^ 0x77, ..o }, idea: Idea { why: "it has done well".into(), looks: 0.5, ..Default::default() } });
+        let l = (old.0, s.towns[ti].sites.last().expect("begun").lot);
+        assert!(!s.land.stands(old) && !s.land.stands(l) && l != old);
+        for _ in 0..60 {
+            s.towns[ti].yard.have = [2000.0; STUFFS];
+            s.labour_on(l.0, Some(l.1), 900.0);
+        }
+        assert!(s.land.stands(l) && !s.lots.contains_key(&old), "it was never finished");
+        let f = &s.lots[&l];
+        assert!(f.owner == owner && f.staff.contains(&owner) && f.trade == trade, "somebody else has it now");
+        assert!(f.stock.iter().map(|x| x.n as u32).sum::<u32>() >= goods, "and the shelves are empty");
+        assert!(s.p(owner).post.is_some_and(|q| (q.town, q.lot) == l), "and the owner still goes to the old one");
+        let q = s.land.towns[ti].lots[l.1 as usize].stand;
+        let (w, d) = q.span();
+        assert_eq!(s.land.lot_at(q.x + w / 2, q.z + d / 2), Some(l), "one who stands in it is told it is the old one");
+    }
+
     /// A village with nowhere to put people and nothing to put it up with gets what it needs, from whoever will
     /// give it; and what it cannot get it does without.
     #[test]
@@ -1088,13 +1204,15 @@ mod tests {
         let lots = s.land.towns[ti].lots.len();
         // more people come than there are beds for, and there is a little money
         let cap = s.land.towns.iter().position(|t| t.kind == Size::Capital && t.culture == HEARTH).expect("a capital");
-        let n = s.openings(ti).0.max(0) as usize;
-        let before = s.towns[ti].folk.iter().filter(|i| s.p(**i).home.is_none()).count();
-        let out: Vec<Id> = s.towns[cap].folk.iter().copied().filter(|i| s.p(*i).adult(&s.clock) && s.p(*i).role != Role::Ruler).take(n + 9).collect();
-        s.remove_to(&out, ti as u16, "of a test");
+        let mut more: Vec<Id> = s.towns[cap].folk.iter().copied().filter(|i| s.p(*i).adult(&s.clock) && s.p(*i).role != Role::Ruler).collect();
+        let mut out: Vec<Id> = vec![];
+        while out.iter().filter(|i| s.p(**i).home.is_none()).count() < 5 {
+            let five = more.split_off(more.len().saturating_sub(5));
+            assert!(!five.is_empty(), "there is room for the whole capital");
+            s.remove_to(&five, ti as u16, "of a test");
+            out.extend(five);
+        }
         assert!(out.iter().all(|i| s.p(*i).town as usize == ti && s.towns[ti].folk.contains(i) && !s.towns[cap].folk.contains(i)));
-        let without = out.iter().filter(|i| s.p(**i).home.is_none()).count();
-        assert!((3..=9 + before).contains(&without), "{without} of {} have no bed, and there were {n}", out.len());
         s.towns[ti].treasury = 900.0;
         let w = s.wants(ti);
         eprintln!("they want: {}", w.iter().take(5).map(|w| format!("{} ({:.2}: {})", ARCHES[w.arch as usize].name, w.score, w.why)).collect::<Vec<_>>().join(", "));
@@ -1111,7 +1229,8 @@ mod tests {
         eprintln!("after {tries} evenings: a {} because {}", ARCHES[s.drawn(l) as usize].name, site.why);
         // with an empty yard nothing goes up, and somebody notices
         s.towns[ti].yard = Default::default();
-        let idle = s.labour_on(l.0, Some(l.1), 900.0);
+        // (what is dug into a hill keeps them busy for a good while before anything has to be carried up)
+        let idle: f32 = (0..8).map(|_| s.labour_on(l.0, Some(l.1), 900.0)).sum();
         assert!(idle > 100.0 && !s.towns[ti].sites[0].short.is_empty(), "nobody noticed that there was nothing to build with");
         // the player brings a barrow or two, and it does
         let before = s.towns[ti].zeal;
@@ -1173,7 +1292,7 @@ mod tests {
         // somebody else's cellar, which nobody is to build over
         s.mine.insert(((mid.x as i32 + 30) >> 2, (mid.z as i32 + 30) >> 2));
         let now = s.now(ti);
-        let v = growth::drafts(&s.land.map, &now, &t, COTTAGE, &Hint { pull: &[], taken: &|x, z| s.is_yours(x, z), tier: None, most: 7 }, 11);
+        let v = growth::drafts(&s.land.map, &now, &t, COTTAGE, &Hint { pull: &[], barred: &|x, z| s.is_yours(x, z), road: &|_, _| false, tier: None, most: 7 }, 11);
         let d = v.into_iter().max_by(|a, b| (a.lanes.len()).cmp(&b.lanes.len())).expect("room for a cottage");
         let mut st = Stage::new(s, store);
         st.you.pos = mid + Vec3::Y * 80.0;

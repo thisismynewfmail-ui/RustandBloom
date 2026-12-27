@@ -23,6 +23,11 @@ Three things have to be told apart at the size of a fingernail, and each has a p
 **whose** (the colour, `REALM`). A place one has been to is lit from inside and has a yellow stud; one that one has only been told of is faint; one with nobody in it has a broken ring.
 `sort_of` decides by what stands there today: a village with a pit is a mining town the week the pit is sunk.
 
+Close enough to see houses, a town's quarters are written where they lie, each in the colour of its kind, and once a street
+is as wide as its name is high, that is written along it (`_quarters` in `godot/scripts/ui/map.gd`, from `town_plan`).
+On the houses there are pictures of what one goes there for (`house_sign` in `civ/arch.rs`): cuffs on the watch, a bed on an inn with rooms, nothing on
+a house somebody only lives in. What only one people builds shows the picture of what it stands for.
+
 ## The key
 
 Five pages (`PAGES` in `godot/scripts/ui/map.gd`), each a list of kinds with how many of them are on the map. Nothing chosen shows everything; a click shows only that kind, more clicks add more, a double click
@@ -33,7 +38,7 @@ is that kind alone. The entries come from the same lists the map is drawn from, 
 `Stage::quote` says how far it is by road, how long on foot, riding or in a coach, what that costs, and why one cannot go, if one cannot. `set_off` begins a `Trip`: everybody who follows the player, or
 is on the end of a chain or a rope they hold, is taken along, everybody else goes back to being a long way off, and from then on `Stage::tick` is `travel_on`: the clock runs as
 fast as the machine can make it, and the world lives through every hour. The road costs meals and nights (`road_wears`), but it does not kill. At the end `way_in` looks for a level, dry bit of street with the sky
-over it, by the ground itself and not by the plan of it; the screen waits for that ground to be there, and `step_down` puts everybody on their feet.
+over it, by the ground itself and not by the plan of it; the screen waits for that ground to be there, and `step_down` puts everybody on their feet. Until then one may think better of it (`turn_back`).
 
 Nothing is saved while one is on the road (`godot/scripts/game.gd`, `keep`): there is nowhere to say that one is. As soon as one has arrived, everything is (`_travel_on`).
 
