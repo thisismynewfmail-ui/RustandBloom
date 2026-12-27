@@ -1,8 +1,11 @@
 //! People and everything they do.
+pub mod arms;
 pub mod aware;
+pub mod awe;
 pub mod bearings;
 pub mod beast;
 pub mod board;
+pub mod bolts;
 pub mod build;
 pub mod capsule;
 pub mod closely;
@@ -41,4 +44,5 @@ pub mod talk;
 pub mod trade;
 pub mod trek;
 pub mod water;
+pub mod wield;
 pub mod yard;

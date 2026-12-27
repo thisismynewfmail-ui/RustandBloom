@@ -101,6 +101,8 @@ pub enum Urge {
     /// sweeping a street with its light
     Scan,
     Dead,
+    /// goaded: that way, and it does not ask why
+    Driven(Vec3),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -449,6 +451,19 @@ impl Stage {
                     }
                     None => c.urge = Urge::Graze,
                 },
+                Urge::Driven(way) => {
+                    // a jump, a few steps at a run, and then on at a trot until it has forgotten why
+                    if c.t >= 0.0 {
+                        let a = (c.id as f32 * 1.7 + self.time * 0.6).sin() * 0.25;
+                        (want, speed) = (glam::Quat::from_rotation_y(a) * way, if c.t < 0.7 { q.run } else { q.walk * 2.2 });
+                        c.look = eye + way * 3.0;
+                    }
+                    if c.t > 5.0 {
+                        c.urge = Urge::Graze;
+                        // and here it stays
+                        c.home = c.pos;
+                    }
+                }
                 Urge::Flee(from) => {
                     let d = c.pos - from;
                     (want, speed) = (d + dir_of(c.yaw) * 0.5, q.run);
@@ -595,7 +610,7 @@ impl Stage {
     /// What it notices, and what that makes it want.
     fn instinct(&mut self, c: &mut Creature, night: bool) {
         let q = c.kind();
-        if matches!(c.urge, Urge::Haul) {
+        if matches!(c.urge, Urge::Haul | Urge::Driven(_)) {
             return;
         }
         let me = c.pos;
@@ -729,7 +744,7 @@ impl Stage {
                 return;
             }
         }
-        let arm = Arm { how: if q.machine { How::Edge } else { How::Point }, damage: q.harm, reach: q.reach, pace: 1.0, ammo: 0, load: 0, spread: 0.0, pellets: 1, two: false, noise: 6.0 };
+        let arm = Arm { how: if q.machine { How::Edge } else { How::Point }, damage: q.harm, reach: q.reach, pace: 1.0, noise: 6.0, ..Arm::BARE };
         let h = (q.size[1] * 0.6 / self.target(prey).map_or(1.7, |t| t.2)).clamp(0.12, 0.9);
         let side = self.rng.range(-0.7, 0.7);
         self.wound(prey, c.id, h, side, &arm, 1.0, dir);
@@ -781,6 +796,54 @@ impl Stage {
     }
 
     /// Harm done to something that is not a person. True if that was the end of it.
+    /// Current that was made for hides: it hurts, and it says which way to go. The rest of them take the hint.
+    /// True if that is all that comes of it.
+    pub(super) fn goad(&mut self, id: Id, by: Id, arm: &Arm, dir: Vec3) -> bool {
+        if arm.how != How::Shock || !matches!(arm.class(), Some(Class::Stick | Class::Prod | Class::Baton)) {
+            return false;
+        }
+        let Some((q, pos, hitch, owner)) = self.beast(id).filter(|c| c.alive()).map(|c| (c.kind(), c.pos, c.hitch, c.owner)) else { return false };
+        if q.machine {
+            // whatever one of them has hold of, it lets go of
+            let held = self.beast_mut(id).map_or(0, |c| std::mem::take(&mut c.grab));
+            if held != 0 {
+                self.set_down(held);
+            }
+            return false;
+        }
+        if q.bold > 0.3 && owner == 0 {
+            return false;
+        }
+        let way = Vec3::new(dir.x, 0.0, dir.z).normalize_or(Vec3::NEG_Z);
+        let at = pos + Vec3::Y * q.size[1] * 0.55;
+        if let Some(c) = self.beast_mut(id) {
+            c.hp = (c.hp - 0.8).max(1.0);
+            c.trust = (c.trust - 0.03).max(0.0);
+            (c.stun, c.t, c.goal) = (0.22, 0.0, None);
+            c.vel.y = 2.6;
+            if hitch != 0 {
+                // between the shafts it can only pull
+                c.vel += way * 1.5;
+            } else {
+                c.urge = Urge::Driven(way);
+            }
+        }
+        self.events.push(Event::Sound { name: q.call, at, loud: 1.0 });
+        let k = self.beast(id).map_or(0, |c| c.kind);
+        for c in &mut self.herd {
+            let d = (c.pos - pos).length();
+            if c.id != id && c.kind == k && c.alive() && c.hitch == 0 && d < 9.0 {
+                // (one after another, as such news travels)
+                c.urge = Urge::Driven(glam::Quat::from_rotation_y((c.id as f32 * 2.1).sin() * 0.3) * way);
+                (c.t, c.goal) = (-0.12 * d, None);
+            }
+        }
+        if by > 0 && !is_beast(by) {
+            self.soc.p_mut(by).practise(Skill::Animals, 0.3);
+        }
+        true
+    }
+
     pub fn hurt_beast(&mut self, id: Id, by: Id, harm: f32, dir: Vec3) -> bool {
         let Some(i) = self.herd.iter().position(|c| c.id == id) else { return false };
         let c = &mut self.herd[i];
@@ -1035,8 +1098,7 @@ impl Stage {
             let q = c.kind();
             self.shades.push(Shade {
                 id: c.id, pos: c.pos, vel: c.vel, yaw: c.yaw, eye: c.pos + Vec3::Y * q.size[1] * 0.85, tall: q.size[1], stance: crate::anim::Stance::Stand, drawn: false, sneak: false, hurt: 0.0, blood: 0.0, bare: 0.0, foe: 0,
-                down: !c.alive(), lit: 1.0, kind: if q.machine { Being::Machine } else { Being::Beast }, wide: q.size[0].max(q.size[2] * 0.6) * 0.5,
-            });
+                down: !c.alive(), lit: 1.0, kind: if q.machine { Being::Machine } else { Being::Beast }, wide: q.size[0].max(q.size[2] * 0.6) * 0.5, arm: None });
         }
     }
 }

@@ -475,6 +475,7 @@ pub fn newborn(genome: Genome, culture: u8, family: &str, born: f64, town: u16, 
         plight: None,
         words: vec![],
         dressed: 0,
+        lore: Default::default(),
         pheno: None,
     }
 }

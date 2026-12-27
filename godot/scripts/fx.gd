@@ -17,6 +17,8 @@ var _stain_mat := ShaderMaterial.new()
 var _quad := QuadMesh.new()
 var _line_mat := StandardMaterial3D.new()
 var _cords: Array[MultiMeshInstance3D] = []
+## everything weapons do
+var blaze: Node3D = preload("res://scripts/blaze.gd").new()
 
 
 func _ready() -> void:
@@ -60,6 +62,8 @@ func _ready() -> void:
 	_light.omni_range = 9.0
 	_light.light_color = Color(1.0, 0.75, 0.4)
 	add_child(_light)
+	blaze.setup(self)
+	add_child(blaze)
 
 
 ## A handful of cubes thrown from a point.
@@ -136,16 +140,20 @@ static func _petals() -> Gradient:
 	return _ramp
 
 
-func flash(at: Vector3) -> void:
-	_light.light_color = Color(1.0, 0.75, 0.4)
+## A weapon goes off, in one's own hand or in somebody else's: what it is, where the end of it is, which way it looks.
+func flash(weapon: Dictionary, at: Vector3, way: Vector3) -> void:
+	_light.light_color = weapon.get("hue", Color(1.0, 0.75, 0.4)) if int(weapon.get("load", 0)) > 0 else Color(1.0, 0.75, 0.4)
 	_light.global_position = at
 	_light.light_energy = 5.0
 	_light.visible = true
 	_light_t = 0.06
+	blaze.flash(weapon, at, way)
 
 
 func take(v: Array) -> void:
 	for e in v:
+		if blaze.take(e):
+			continue
 		match e["kind"]:
 			"say":
 				game.hud.said(e)
@@ -164,8 +172,6 @@ func take(v: Array) -> void:
 						_stain(l["at"], l["normal"], l["size"], l["seed"])
 			"shot":
 				_tracer(e["from"], e["to"])
-				if e["by"] != 1:
-					flash(e["from"])
 			"spark":
 				burst(e["at"], Vector3.UP, 9, Color(1.0, 0.8, 0.4), 4.0, 0.3, 0.6)
 			"thrown":

@@ -36,6 +36,10 @@ pub struct NpcRig {
     pub layer: u32,
     #[init(val = Vector2::new(1.0, 0.0))]
     pub inset: Vector2,
+    /// for the studio: a weapon to hold, and an eye to hold it up to
+    pub armed: Option<bloom_core::anim::wield::Grasp>,
+    pub view: Option<bloom_core::anim::wield::View>,
+    arm: crate::arms::Arm,
     #[export]
     body_material: Option<Gd<ShaderMaterial>>,
     #[export]
@@ -118,13 +122,11 @@ impl NpcRig {
             inst.set_surface_override_material(1, &m);
         }
         let style = Style::of(look.pheno.male, look.pheno.temper.extra, look.pheno.temper.neuro, 0.6);
-        let old = self.anim.take();
-        let mut anim = Animator::new(p.shape.clone(), style, true, look.seed);
-        if let Some(o) = old {
-            // a change of coat should not break one's stride
-            anim.pose = o.pose;
-            anim.frames = o.frames;
-        }
+        // a change of coat, or another hole in it, should not break one's stride
+        let anim = match self.anim.take() {
+            Some(mut a) => { a.refit(p.shape.clone(), style, true); a }
+            None => Animator::new(p.shape.clone(), style, true, look.seed),
+        };
         self.anim = Some(anim);
         self.face_tex = Some(ft);
         self.face_key = self.face.key();
@@ -383,11 +385,72 @@ impl NpcRig {
                 seat: f("seat", 0.45),
                 wind: v("wind").unwrap_or_default(),
                 hold: [0, hold],
+                arm: self.armed.as_ref(),
+                view: self.view,
+                reel: None,
+                woe: Default::default(),
                 ground: &flat,
             },
         );
         self.face = a.face;
         self.apply();
+    }
+
+    /// Give them a weapon: `story` one that is told of, or `maker`, `class`, `grade` and `seed`. Its name comes back.
+    #[func]
+    fn take_arms(&mut self, d: VarDictionary) -> GString {
+        let st = |k: &str| d.get(k).map(|v| v.to_string()).unwrap_or_default();
+        let n = |k: &str, or: i64| st(k).parse::<i64>().unwrap_or(or);
+        let p = crate::arms::made(&st("story"), &st("maker"), &st("class"), n("grade", 2) as u8, n("seed", 1) as u64);
+        let Some(p) = p else { return GString::from("nobody makes those") };
+        self.armed = Some(bloom_core::anim::wield::Grasp::of(p));
+        GString::from(&p.facts().name)
+    }
+    /// What they are doing with it: `what`, `t`, `of`, `at`, `charge`, `heat`, `need`, `manner`, `left`, `sure`.
+    #[func]
+    fn wield(&mut self, d: VarDictionary) {
+        use bloom_core::anim::wield::Do;
+        let Some(g) = &mut self.armed else { return };
+        let f = |k: &str, or: f32| d.get(k).and_then(|v| v.try_to::<f64>().ok()).map_or(or, |v| v as f32);
+        g.what = match d.get("what").map(|v| v.to_string()).unwrap_or_default().as_str() {
+            "draw" => Do::Draw, "stow" => Do::Stow, "ready" => Do::Ready, "aim" => Do::Aim, "fire" => Do::Fire, "load" => Do::Load, "clear" => Do::Clear, "charge" => Do::Charge, "warn" => Do::Warn, "block" => Do::Block,
+            "admire" => Do::Admire, "puzzle" => Do::Puzzle, "offer" => Do::Offer, "swing" => Do::Swing(f("n", 0.0) as u8), _ => Do::Carry,
+        };
+        let w = g.piece.facts();
+        (g.t, g.of) = (f("t", 0.0), f("of", 0.0));
+        g.at = d.get("at").and_then(|v| v.try_to::<Vector3>().ok()).map(conv::g3);
+        (g.charge, g.heat, g.sure) = (f("charge", 0.0), f("heat", 0.0), f("sure", 0.9));
+        g.need = f("need", w.load as f32) as u8;
+        g.load = f("load", w.load as f32) as u16;
+        (g.manner, g.left) = (f("manner", 0.0) as u8, f("left", 0.0) > 0.5);
+        g.shots = f("shots", g.shots as f32) as u32;
+        g.blood = f("blood", 0.0);
+        self.view = d.get("eye").and_then(|v| v.try_to::<Vector3>().ok()).map(|e| bloom_core::anim::wield::View { eye: conv::g3(e) * 32.0, sight: f("sight", 0.0), turn: [0.0; 2], run: f("run", 0.0) });
+    }
+    /// Draw it where the hands have it by now, at once.
+    #[func]
+    fn show_arms(&mut self, lens: Vector2) {
+        let s = self.anim.as_ref().and_then(|a| a.weapon()).cloned();
+        let mut on = self.to_gd().upcast::<Node3D>();
+        let mut arm = std::mem::take(&mut self.arm);
+        let layer = self.layer;
+        {
+            let _guard = self.base_mut();
+            arm.show(&mut on, s.as_ref(), Vector4::new(0.0, 0.0, 0.0, 1.0), lens, layer, true);
+        }
+        self.arm = arm;
+    }
+    /// Keep only the arms, seen through a longer lens: one's own.
+    #[func]
+    fn only_arms(&mut self, lens: Vector2) {
+        self.inset = lens;
+        if let (Some(mut p), Some(l)) = (self.person.take(), self.look.take()) {
+            NpcRig::trim(&mut p, |b| [B::FArmL, B::FArmR, B::UArmL, B::UArmR].iter().any(|r| build::descends(b, *r)));
+            if let Some(mut i) = self.inst.take() {
+                i.queue_free();
+            }
+            self.wear(p, l);
+        }
     }
 
     /// Strike a named bone from a direction, as a bullet or fist would.

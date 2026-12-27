@@ -88,10 +88,22 @@ pub struct Play {
     pub left: f32,
     /// what hands and feet are doing: onward or back, which way, and whether they hold it still
     pub drive: (f32, f32, bool),
+    /// the weapon in the hand, and the finger on it
+    pub trig: crate::trigger::Trigger,
+    /// how well they shoot, and how well they fight
+    pub skill: [f32; 2],
+    /// the same weapon in the hands of each of one's bodies: the arms one sees, and the whole of one
+    arms: [crate::arms::Arm; 2],
+    slung: [crate::arms::Arm; 2],
+    hung: [Option<bloom_arms::Piece>; 2],
+    /// the last blow one has had, and what has not passed off yet
+    blow: Option<bloom_core::anim::reel::Reel>,
+    woe: bloom_core::anim::reel::Woe,
+    shock: f32,
 }
 
 /// The arms are seen through a longer lens than the world, or they would stretch.
-const ARM_LENS: f32 = 1.45;
+pub const ARM_LENS: f32 = 1.45;
 
 impl Play {
     /// The word from the simulation on what one sits in.
@@ -744,7 +756,7 @@ impl BloomWorld {
                 let mut r = self.play.rng.take().unwrap_or(Rng::new(3));
                 let b = st.me().body.strike(part, How::Blunt, force, 0.0, &ph.med, &mut r);
                 self.play.rng = Some(r);
-                self.news.push(Event::Hurt { part, force: b.depth });
+                self.news.push(Event::Hurt { part, force: b.depth, how: How::Blunt });
             }
         }
         let q = &self.play;
@@ -770,7 +782,7 @@ impl BloomWorld {
         });
         let drive = q.ride.filter(|r| r.1 == 0 && q.left <= 0.0).map(|_| bloom_core::life::drive::Want { go: q.drive.0, turn: q.drive.1, hold: q.drive.2 });
         let mut y = sim.you.lock();
-        *y = You { drive, pos: q.pos, eye: q.eye, vel: q.vel, yaw: q.yaw, look: q.look, crouch: q.crouch, tall: q.tall, held: if drawn { q.item.map_or(0, |i| i.0) } else { 0 }, drawn, lit, in_talk: frozen, here: q.on, noise: 0.0, hand: if self.grip.palm.distance(q.eye) < 2.6 { self.grip.palm } else { q.eye - Vec3::Y * 0.5 + q.look * 0.4 }, reel: self.grip.reel, slot: q.slot, sky: q.sky };
+        *y = You { drive, pos: q.pos, eye: q.eye, vel: q.vel, yaw: q.yaw, look: q.look, crouch: q.crouch, tall: q.tall, held: if drawn { q.item.map_or(0, |i| i.0) } else { 0 }, drawn, lit, in_talk: frozen, here: q.on, noise: 0.0, arm: q.trig.wield.grasp(), hand: if self.grip.palm.distance(q.eye) < 2.6 { self.grip.palm } else { q.eye - Vec3::Y * 0.5 + q.look * 0.4 }, reel: self.grip.reel, slot: q.slot, sky: q.sky };
     }
 
     // ------------------------------------------------------------- hands
@@ -1002,11 +1014,15 @@ impl BloomWorld {
         self.then(t)
     }
 
-    /// Strike, stab, or pull the trigger. Returns seconds until the next, or -1.
+    /// Hit out with a tool, or with one's fists. (`trigger` is for weapons.) Returns seconds until the next, or -1.
     #[func]
-    fn attack(&mut self, aiming: bool) -> f32 {
+    fn attack(&mut self) -> f32 {
         if self.play.cool > 0.0 {
             return -1.0;
+        }
+        if self.play.trig.armed() {
+            self.play.trig.nudge = true;
+            return 0.0;
         }
         let Some(sim) = self.sim.clone() else { return -1.0 };
         let mut st = sim.stage.lock();
@@ -1014,54 +1030,33 @@ impl BloomWorld {
         let held = st.soc.p(PLAYER).bag.slots.get(slot).cloned().flatten();
         let muscle = st.soc.p(PLAYER).muscle;
         let arm = match held.as_ref().map(|s| s.def().kind) {
-            Some(What::Weapon(a)) => a,
-            Some(What::Use(_)) => Arm { how: How::Blunt, damage: 14.0, reach: 1.7, pace: 0.7, ammo: 0, load: 0, spread: 0.0, pellets: 1, two: false, noise: 4.0 },
-            _ => Arm { how: How::Blunt, damage: 7.0 + 8.0 * muscle, reach: 1.5, pace: 0.5, ammo: 0, load: 0, spread: 0.0, pellets: 1, two: false, noise: 3.0 },
+            // what cuts wood cuts, and what digs is a club with an edge to it
+            Some(What::Use(Tool::Axe | Tool::Sickle | Tool::Shears | Tool::Saw)) => Arm { how: How::Edge, damage: 20.0, reach: 1.7, pace: 0.75, ..Arm::BARE },
+            Some(What::Use(Tool::Pick)) => Arm { how: How::Point, damage: 22.0, reach: 1.8, pace: 0.85, ..Arm::BARE },
+            Some(What::Use(Tool::Hammer | Tool::Shovel | Tool::Hoe)) => Arm { how: How::Club, damage: 20.0, reach: 1.8, pace: 0.8, ..Arm::BARE },
+            Some(What::Use(_)) => Arm { damage: 12.0, reach: 1.6, pace: 0.7, ..Arm::BARE },
+            _ => Arm { damage: 7.0 + 8.0 * muscle, reach: 1.5, pace: 0.5, noise: 3.0, ..Arm::BARE },
         };
         let (eye, look) = (self.play.eye, self.play.look);
-        let skill = st.soc.p(PLAYER).skill(if matches!(arm.how, How::Gun | How::Bow) { Skill::Aim } else { Skill::Fight });
-        if matches!(arm.how, How::Gun | How::Bow) {
-            let Some(s) = st.me().bag.slots.get_mut(slot).and_then(|s| s.as_mut()) else { return -1.0 };
-            if s.data == 0 {
-                st.events.push(Event::Sound { name: "click", at: eye, loud: 0.4 });
-                drop(st);
-                return self.reload();
+        let skill = st.soc.p(PLAYER).skill(Skill::Fight);
+        let mut rng = self.play.rng.take().unwrap_or(Rng::new(9));
+        self.play.act = Some((match arm.how { How::Edge => Act::Slash, _ if held.is_some() => Act::Swing, _ => if rng.chance(0.2) { Act::Kick } else { Act::Punch } }, arm.pace * 0.95));
+        self.play.rng = Some(rng);
+        match st.aim(eye, look, arm.reach + 0.5) {
+            Aim::Person { id, h, side, dist, .. } if dist < arm.reach + 0.5 => {
+                let k = 0.75 + 0.5 * muscle + 0.35 * skill;
+                st.wound(id, PLAYER, h, side, &arm, k, look);
+                st.me().practise(Skill::Fight, 0.2);
             }
-            s.data -= 1;
-            let moving = self.play.vel.length().min(5.0) * 0.5;
-            let spread = arm.spread * if aiming { 0.55 } else { 1.5 } + moving + 3.2 * (1.0 - skill) * if aiming { 0.5 } else { 1.0 };
-            let from = eye + look * 0.35 - Vec3::Y * 0.05;
-            st.shoot(PLAYER, from, look, &arm, spread);
-            st.me().practise(Skill::Aim, 0.08);
-            self.play.act = Some((Act::Fire, 0.16));
-            self.play.kick += 0.02 + arm.damage * arm.pellets as f32 * 0.0006;
-        } else {
-            if arm.how == How::Shock {
-                let ok = st.me().bag.slots.get_mut(slot).and_then(|s| s.as_mut()).is_some_and(|s| if s.data > 0 { s.data -= 1; true } else { false });
-                if !ok {
-                    drop(st);
-                    return self.reload();
-                }
+            Aim::Beast { id, dist, .. } if dist < arm.reach + 0.8 => {
+                let k = 0.75 + 0.5 * muscle + 0.35 * skill;
+                st.wound(id, PLAYER, 0.5, 0.0, &arm, k, look);
+                st.me().practise(Skill::Fight, 0.2);
             }
-            let mut rng = self.play.rng.take().unwrap_or(Rng::new(9));
-            self.play.act = Some((match arm.how { How::Edge => Act::Slash, How::Point | How::Shock => Act::Stab, _ if held.is_some() => Act::Swing, _ => if rng.chance(0.2) { Act::Kick } else { Act::Punch } }, arm.pace * 0.9));
-            self.play.rng = Some(rng);
-            match st.aim(eye, look, arm.reach + 0.5) {
-                Aim::Person { id, h, side, dist, .. } if dist < arm.reach + 0.5 => {
-                    let k = 0.75 + 0.5 * muscle + 0.35 * skill;
-                    st.wound(id, PLAYER, h, side, &arm, k, look);
-                    st.me().practise(Skill::Fight, 0.2);
-                }
-                Aim::Beast { id, dist, .. } if dist < arm.reach + 0.8 => {
-                    let k = 0.75 + 0.5 * muscle + 0.35 * skill;
-                    st.wound(id, PLAYER, 0.5, 0.0, &arm, k, look);
-                    st.me().practise(Skill::Fight, 0.2);
-                }
-                _ => st.events.push(Event::Sound { name: "swish", at: eye, loud: 0.4 }),
-            }
-            let w = &mut st.me().body.wind;
-            *w = (*w - 0.05).max(0.0);
+            _ => st.events.push(Event::Sound { name: "swish", at: eye, loud: 0.4 }),
         }
+        let w = &mut st.me().body.wind;
+        *w = (*w - 0.05).max(0.0);
         self.play.cool = arm.pace;
         arm.pace
     }
@@ -1079,31 +1074,7 @@ impl BloomWorld {
             self.play.look = (at + Vec3::Y * 1.2 - self.play.eye).normalize_or(self.play.look);
         }
         self.play.cool = 0.0;
-        self.attack(false)
-    }
-
-    #[func]
-    fn reload(&mut self) -> f32 {
-        let Some(sim) = self.sim.clone() else { return -1.0 };
-        let mut st = sim.stage.lock();
-        let slot = self.play.slot;
-        let Some(s) = st.soc.p(PLAYER).bag.slots.get(slot).cloned().flatten() else { return -1.0 };
-        let What::Weapon(a) = s.def().kind else { return -1.0 };
-        if a.load == 0 || s.data >= a.load as u32 {
-            return -1.0;
-        }
-        let need = if a.how == How::Shock { 1 } else { (a.load as u32 - s.data) as u16 };
-        let got = st.me().bag.take(a.ammo, need);
-        if got == 0 {
-            return -1.0;
-        }
-        if let Some(s) = st.me().bag.slots.get_mut(slot).and_then(|s| s.as_mut()) {
-            s.data = if a.how == How::Shock { a.load as u32 } else { s.data + got as u32 };
-        }
-        st.events.push(Event::Sound { name: "reload", at: self.play.eye, loud: 0.5 });
-        self.play.act = Some((Act::Reload, 1.6));
-        self.play.cool = 1.7;
-        1.7
+        self.attack()
     }
 
     /// Let go of what is in the hand.
@@ -1173,6 +1144,16 @@ impl BloomWorld {
             q.signs = signs(p, 1.0);
             q.mood = p.mood;
             q.hurt = p.body.harm();
+            q.skill = [p.skill(Skill::Aim), p.skill(Skill::Fight)];
+            (q.woe, q.shock) = (bloom_core::anim::reel::Woe::of(&p.body), p.body.shock);
+            q.hung = bloom_core::life::stage::slung(p, q.trig.wield.piece);
+            if st.blow.map(|b| b.n) != q.blow.map(|b| b.n) {
+                q.blow = st.blow;
+            }
+            let free = q.ride.is_none() && q.lifted.is_none();
+            let slot = q.slot;
+            q.trig.sees(&mut st, slot, free);
+            let p = st.soc.p(PLAYER);
             let key = p.look_key();
             if key != q.key {
                 q.key = key;
@@ -1213,8 +1194,13 @@ impl BloomWorld {
         let [arms, low, full, sits, seated] = q.rigs.as_mut_slice() else { return VarDictionary::new() };
         // (a collar that is round somebody's neck is not also in the hand)
         let id = if on_chain { things::CHAIN_END } else { q.item.filter(|s| s.0 != COLLAR || s.1 == 0).map_or(0, |s| s.0) };
-        let weapon = if on_chain { None } else if let What::Weapon(a) = item::def(id.max(1)).kind { (id != 0).then_some(a) } else { None };
-        let idle = match weapon { Some(a) if a.how == How::Bow => Act::DrawBow, Some(a) if a.how == How::Gun && a.two => Act::AimRifle, Some(a) if a.how == How::Gun => Act::AimPistol, _ => Act::None };
+        let armed = q.trig.wield.grasp().filter(|_| !on_chain);
+        // a weapon is held by the animator, and not by whoever holds cups
+        let id = if armed.is_some() || class_of(id).is_some() { 0 } else { id };
+        if let Some(b) = &mut q.blow {
+            b.t += dt;
+        }
+        let idle = Act::None;
         if let Some((_, t)) = &mut q.act {
             *t -= dt;
             if *t <= 0.0 {
@@ -1224,7 +1210,13 @@ impl BloomWorld {
         let act = q.act.map_or(idle, |a| a.0);
         let grip = if on_chain { 1 } else { crate::cast::grip_of(id) };
         let flat = Vec3::new(q.vel.x, 0.0, q.vel.z);
-        let mut out = vdict! { "item" => id as i64, "load" => q.item.map_or(0, |s| s.1) as i64, "kick" => q.kick, "busy" => q.act.is_some(), "gun" => weapon.is_some_and(|a| a.load > 0), "ammo" => weapon.map_or(0, |a| a.ammo) as i64, "raised" => idle != Act::None, "gait" => q.gait };
+        let (raised, facts) = (armed.is_some_and(|g| g.what.raised()), armed.map(|g| g.piece.facts()));
+        let mut out = vdict! {
+            "item" => q.item.map_or(0, |s| s.0) as i64, "load" => armed.map_or(0, |g| g.load) as i64, "kick" => q.kick, "busy" => q.act.is_some() || q.trig.wield.busy(),
+            "gun" => facts.as_ref().is_some_and(|f| f.piece.class.flies()), "arm" => armed.is_some(), "fed" => facts.as_ref().is_some_and(|f| f.load > 0), "raised" => raised,
+            "ammo" => facts.as_ref().map_or(0, |f| feed(f.piece.class)) as i64, "loading" => armed.is_some_and(|g| matches!(g.what, bloom_core::anim::wield::Do::Load | bloom_core::anim::wield::Do::Clear)),
+            "charge" => armed.map_or(0.0, |g| g.charge), "heat" => armed.map_or(0.0, |g| g.heat), "jammed" => q.trig.wield.jammed, "gait" => q.gait,
+        };
 
         // ---- the arms, in a space of their own below the eye
         {
@@ -1234,10 +1226,11 @@ impl BloomWorld {
                 let ahead = Vec3::new(0.0, a.shape.h / 32.0 * 0.86, -2.4);
                 a.update(dt, &Drive {
                     pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::new(0.0, 0.0, -flat.length().min(2.4) * (1.0 - raise)), stance: Stance::Stand, act, rate: 1.0, tgt: Some(ahead), gaze: Some(ahead * Vec3::new(1.0, 1.0, 3.0)),
-                    mood: Default::default(), signs: Default::default(), talk: 0.0, hurt: [0.0; 6], shock: 0.0, seat: 0.0, wind: Vec3::ZERO, hold: [if grip == 2 { 2 } else { 0 }, grip], ground: &ground,
+                    mood: Default::default(), signs: Default::default(), talk: 0.0, hurt: [0.0; 6], shock: q.shock * 0.6, seat: 0.0, wind: Vec3::ZERO, hold: [if grip == 2 { 2 } else { 0 }, grip],
+                    arm: armed.as_ref(), view: armed.map(|_| q.trig.view(Vec3::new(0.0, a.shape.h * 0.925, 0.0), flat.length())), reel: q.blow, woe: q.woe, ground: &ground,
                 });
                 // nothing going on: hold what one holds where it can be seen
-                let free = q.act.is_none() && idle == Act::None;
+                let free = q.act.is_none() && armed.is_none();
                 q.carry += (if free { 1.0 } else { 0.0 } - q.carry) * (1.0 - (-dt * if free { 9.0 } else { 26.0 }).exp());
                 if q.carry > 0.01 {
                     let h = a.shape.h * 0.925;
@@ -1278,10 +1271,20 @@ impl BloomWorld {
             rig.light(light);
             rig.apply();
         }
-        let g = arms.bind().anim.as_ref().map(|a| a.grip(true));
+        let (g, shown) = arms.bind().anim.as_ref().map_or((None, None), |a| (Some(a.grip(true)), a.weapon().cloned()));
         if let Some(g) = g {
             out.set("grip", conv::xf(&g, 1.0 / 32.0));
             q.held[0].show(arms, id, &g, true, &terrain, light, Vector2::new(ARM_LENS, 0.92), 1);
+            let mut on = arms.clone().upcast::<Node3D>();
+            q.arms[0].show(&mut on, shown.as_ref().filter(|_| !third), light, Vector2::new(ARM_LENS, 0.92), 1, false);
+            if armed.is_some() && !third {
+                // where the end of it is, in the space of the arms: what comes out of it comes out there
+                out.set("muzzle", conv::v3(q.arms[0].muzzle));
+                out.set("way", conv::v3(q.arms[0].way));
+                out.set("eject", conv::v3(q.arms[0].eject));
+                let v: VarArray = q.arms[0].prongs.iter().flat_map(|p| p.map(|v| conv::v3(v).to_variant())).collect();
+                out.set("prongs", &v);
+            }
         }
 
         // ---- the body in the world: it turns after the head, as anyone's does
@@ -1311,12 +1314,16 @@ impl BloomWorld {
             if let Some(a) = &mut rig.anim {
                 a.update(dt, &Drive {
                     pos, yaw, vel, stance, act: if perch.is_some() { Act::None } else { act }, rate: 1.0, tgt: Some(q.eye + q.look * 2.4), gaze: Some(q.eye + q.look * 6.0), mood: q.mood, signs: q.signs, talk: 0.0, hurt: q.hurt, shock: 0.0, seat, wind: Vec3::ZERO,
-                    hold: [if grip == 2 { 2 } else { 0 }, grip], ground: &ground,
+                    hold: [if grip == 2 { 2 } else { 0 }, grip], arm: armed.as_ref().filter(|_| perch.is_none()), view: None, reel: q.blow, woe: q.woe, ground: &ground,
                 });
                 if let Some(p) = &perch {
                     p.hold(a);
                 }
-                frames = Some((a.frames.clone(), a.grip(true)));
+                let hung = q.hung.map(|p| p.map(|p| {
+                    let (b, at) = bloom_core::anim::wield::stowed(&a.shape, &a.rest, &p.frame(), false);
+                    (p, glam::Affine3A::from_scale(Vec3::splat(1.0 / 32.0)) * a.frames.0[b.i()] * at)
+                }));
+                frames = Some((a.frames.clone(), a.grip(true), a.weapon().cloned(), hung));
             }
             rig.light(if third { light } else { Vector4::new(0.55, 0.50, 0.46, 0.55) });
             rig.show(true);
@@ -1330,13 +1337,25 @@ impl BloomWorld {
         seated.set_visible(!third && rides);
         out.set("riding", rides);
         let id = if rides { 0 } else { id };
-        if let Some((fr, g)) = frames {
+        if let Some((fr, g, shown, hung)) = frames {
             let mut rig = if rides { seated.bind_mut() } else { low.bind_mut() };
             rig.light(light);
             rig.mimic(&fr);
             drop(rig);
             out.set("head", at * conv::xf(&fr.0[B::Head.i()], 1.0 / 32.0));
             q.held[1].show(full, id, &g, true, &terrain, light, Vector2::new(1.0, 0.0), 2);
+            let mut on = full.clone().upcast::<Node3D>();
+            q.arms[1].show(&mut on, shown.as_ref(), light, Vector2::new(1.0, 0.0), 2, false);
+            for (i, h) in hung.into_iter().enumerate() {
+                q.slung[i].rest(&mut on, h.map(|h| h.0), h.map_or(glam::Affine3A::IDENTITY, |h| h.1), light, 2, false);
+            }
+            if third && armed.is_some() {
+                out.set("muzzle", at * conv::v3(q.arms[1].muzzle));
+                out.set("way", at.basis * conv::v3(q.arms[1].way));
+                out.set("eject", at * conv::v3(q.arms[1].eject));
+                let v: VarArray = q.arms[1].prongs.iter().flat_map(|p| p.map(|v| (at * conv::v3(v)).to_variant())).collect();
+                out.set("prongs", &v);
+            }
         }
 
         // ---- the double: whatever the body is doing, it stands and faces whoever looks at it,
@@ -1355,7 +1374,7 @@ impl BloomWorld {
                 let eye = a.shape.h / 32.0 * 0.90;
                 a.update(dt, &Drive {
                     pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Stand, act: Act::None, rate: 1.0, tgt: None, gaze: Some(Vec3::new(q.glance.0 * 1.6, eye + q.glance.1, -2.2)), mood: q.mood, signs: q.signs, talk: 0.0,
-                    hurt: [q.hurt[0], q.hurt[1], q.hurt[2], q.hurt[3], 0.0, 0.0], shock: 0.0, seat: 0.0, wind: Vec3::ZERO, hold: [0, 0], ground: &flat,
+                    hurt: [q.hurt[0], q.hurt[1], q.hurt[2], q.hurt[3], 0.0, 0.0], shock: 0.0, seat: 0.0, wind: Vec3::ZERO, hold: [0, 0], arm: None, view: None, reel: None, woe: Default::default(), ground: &flat,
                 });
                 // from the crown of the hat to the waist
                 out.set("bust", Vector2::new(top, a.shape.torso(10.5).y / 32.0));
@@ -1487,7 +1506,22 @@ impl BloomWorld {
                     Event::Shot { from, to, by } => vdict! { "kind" => "shot", "from" => conv::v3(from), "to" => conv::v3(to), "by" => by as i64 },
                     Event::Spark { at } => vdict! { "kind" => "spark", "at" => conv::v3(at) },
                     Event::Toast(t) => vdict! { "kind" => "toast", "text" => t.as_str() },
-                    Event::Hurt { part, force } => vdict! { "kind" => "hurt", "part" => part.name(), "force" => force },
+                    Event::Hurt { part, force, how } => vdict! { "kind" => "hurt", "part" => part.name(), "force" => force, "how" => how as i64 },
+                    Event::Fired { by, piece, from, ends, charge } => {
+                        let v: VarArray = ends.iter().map(|e| vdict! { "at" => conv::v3(e.at), "normal" => conv::v3(e.normal), "on" => e.on as i64, "who" => e.who as i64 }.to_variant()).collect();
+                        vdict! { "kind" => "fired", "by" => by as i64, "from" => conv::v3(from), "ends" => &v, "charge" => charge, "weapon" => &crate::arms::brief(&piece) }
+                    }
+                    Event::Loosed { id, by, piece, from, vel, fall } => vdict! { "kind" => "loosed", "id" => id as i64, "by" => by as i64, "from" => conv::v3(from), "vel" => conv::v3(vel), "fall" => fall, "weapon" => &crate::arms::brief(&piece) },
+                    Event::Bounced { id, at, vel } => vdict! { "kind" => "bounced", "id" => id as i64, "at" => conv::v3(at), "vel" => conv::v3(vel) },
+                    Event::Landed { id, at, normal, on, who } => vdict! { "kind" => "landed", "id" => id as i64, "at" => conv::v3(at), "normal" => conv::v3(normal), "on" => on as i64, "who" => who as i64 },
+                    Event::Arced { by, piece, path, force } => {
+                        let v: PackedVector3Array = path.iter().map(|p| conv::v3(*p)).collect();
+                        vdict! { "kind" => "arced", "by" => by as i64, "path" => &v, "force" => force, "weapon" => &crate::arms::brief(&piece) }
+                    }
+                    Event::Burst { at, how, size } => vdict! { "kind" => "burst", "at" => conv::v3(at), "how" => how as i64, "size" => size },
+                    Event::Scar { at, normal, on, how, size } => vdict! { "kind" => "scar", "at" => conv::v3(at), "normal" => conv::v3(normal), "on" => on as i64, "how" => how as i64, "size" => size },
+                    Event::Strike { who, part, dir, force, how, at } => vdict! { "kind" => "strike", "who" => who as i64, "part" => part.name(), "dir" => conv::v3(dir), "force" => force, "how" => how as i64, "at" => conv::v3(at) },
+                    Event::Worked { by, cue, at } => vdict! { "kind" => "worked", "by" => by as i64, "cue" => cue as i64, "name" => cue.sound(), "at" => conv::v3(at), "action" => self.cast.as_ref().and_then(|c| c.weapon_of(by)).or(self.play.trig.wield.piece.filter(|_| by == PLAYER)).map_or(0, |p| p.action() as i64) },
                     Event::Carried { at } => { self.play.lifted = Some((at, 0.2)); return None }
                     Event::Thrown { at, vel } => {
                         // off one's feet, and wherever that leads
@@ -1523,6 +1557,17 @@ impl BloomWorld {
             out.push(&vdict! { "kind" => "step", "who" => id as i64, "at" => conv::v3(at), "loud" => v }.to_variant());
         }
         out
+    }
+    /// Where the end of somebody's weapon is, which way it looks, and where spent cases come out of it: nothing, if
+    /// they have none in their hands.
+    #[func]
+    fn muzzle_of(&self, id: i64) -> VarArray {
+        self.cast.as_ref().and_then(|c| c.muzzle(id as Id)).map_or_else(VarArray::new, |m| varray![conv::v3(m.0), conv::v3(m.1), conv::v3(m.2)])
+    }
+    /// Wherever a weapon hums in somebody's hands: from where to where a spark may jump, how strongly, and whose it is.
+    #[func]
+    fn sparks(&self) -> VarArray {
+        self.cast.as_ref().map_or_else(VarArray::new, |c| c.sparks().map(|(id, a, b, k)| varray![conv::v3(a), conv::v3(b), k, id as i64].to_variant()).collect())
     }
     /// Where someone's head is, for the words above it.
     #[func]

@@ -293,7 +293,7 @@ impl BloomWorld {
             match e {
                 Event::Block { x, z, .. } => terrain.clone().bind_mut().touched(*x, *z),
                 Event::Door { x, y, z } => terrain.clone().bind_mut().redraw(*x, *y, *z),
-                Event::Strike { who, part, dir, force } => cast.strike(*who, *part, *dir, *force),
+                Event::Strike { who, part, dir, force, how, .. } => cast.strike(*who, *part, *dir, *force, *how),
                 Event::Tugged { dir, force } => {
                     self.grip.jerk += *dir * *force;
                     self.grip.strain = 1.0;
@@ -301,7 +301,7 @@ impl BloomWorld {
                 _ => {}
             }
         }
-        self.news.extend(fresh.into_iter().filter(|e| !matches!(e, Event::Block { .. } | Event::Door { .. } | Event::Strike { .. })));
+        self.news.extend(fresh.into_iter().filter(|e| !matches!(e, Event::Block { .. } | Event::Door { .. })));
         cast.wind = glam::Vec3::new(wind.x, 0.0, wind.y);
         let store = terrain.bind().store.clone();
         let mut me: Gd<Node3D> = self.base().clone().upcast();

@@ -1,0 +1,482 @@
+//! What a weapon does to people before anybody has used it, and for a while after somebody has.
+//!
+//! Having one pointed at them, people do what they are like: put their hands up, go for their own, run, or ask
+//! what on earth that is supposed to be. Whoever has felt one before does not need to be shown it twice. Carried
+//! past them, a fine one is looked at. Left lying about, one is picked up by somebody who wants it, and wants it
+//! for their own reasons: because theirs is worse, because it would fetch something, because it goes with the
+//! coat.
+
+use super::arms::{worth_taking, Wish};
+use super::item::*;
+use super::live::*;
+use super::person::{Id, *};
+use super::space;
+use super::stage::*;
+use super::talk::{Say, Topic};
+use super::wield::Pull;
+use crate::anim::clip::Act;
+use crate::anim::wield::Do;
+use crate::anim::Stance;
+use crate::world::chunk::Reader;
+use glam::Vec3;
+
+impl Live {
+    /// How far they shrink from whatever is being held up in front of them, 0 .. 1.
+    pub fn cringe(&self) -> f32 {
+        if self.under.0 == 0 || self.wield.what.raised() { 0.0 } else { (self.heat.fear * 1.2 * (self.under.1 * 4.0).min(1.0)).min(1.0) }
+    }
+}
+
+impl Stage {
+    /// For a moment after a blow nothing gets decided. True while that lasts.
+    pub(super) fn reeling(&mut self, a: &mut Live, dt: f32) -> bool {
+        if let Some(r) = &mut a.reel {
+            r.t += dt;
+            if r.t > 40.0 {
+                a.reel = None;
+            }
+        }
+        let body = &self.soc.p(a.id).body;
+        let (alight, limp) = (body.alight, body.limp);
+        if a.knee > 0.0 {
+            a.knee -= dt;
+            if !matches!(a.react, React::Down { .. }) {
+                a.stance = if a.knee > 0.0 { Stance::Kneel } else { Stance::Stand };
+            }
+        }
+        if alight > 0.12 && !a.anchored && self.on_fire(a, alight, dt) {
+            return true;
+        }
+        // it takes a moment to find out that an arm is not answering
+        if a.ache_t > 0.0 {
+            a.ache_t -= dt;
+            if a.ache_t <= 0.0 && a.say.is_none() && limp.iter().any(|l| *l > 0.3) && a.daze <= 0.0 {
+                let arm = limp[0].max(limp[1]) >= limp[2].max(limp[3]);
+                self.utter(a, 0, &Topic::Arms(Say::Numb, if arm { "arm" } else { "leg" }.into()));
+            }
+        } else if limp.iter().any(|l| *l > 0.85) {
+            a.ache_t = 2.6;
+        }
+        if a.daze > 0.0 {
+            a.daze -= dt;
+            if !matches!(a.react, React::Down { .. }) {
+                a.act = Act::None;
+                a.tgt = None;
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Somebody burning runs, and then remembers what one is supposed to do.
+    fn on_fire(&mut self, a: &mut Live, alight: f32, dt: f32) -> bool {
+        if a.say.is_none() {
+            self.utter(a, 0, &Topic::Arms(Say::Burning, String::new()));
+        }
+        a.feel("fear", dt * 2.0);
+        a.feel("pain", dt * 1.5);
+        let wits = self.soc.p_mut(a.id).pheno().temper.self_control;
+        a.sub += dt;
+        if a.sub < 1.4 + 1.6 * (1.0 - wits) {
+            // anywhere, as long as it is away from themselves
+            let turn = (self.time * 2.3 + a.id as f32).sin() * 1.4;
+            let v = dir_of(a.yaw + turn * dt * 3.0);
+            self.turn(a, yaw_of(v), dt * 2.0);
+            a.act = Act::None;
+            self.drift(a, v * 3.4, dt);
+            return true;
+        }
+        // down, and over and over
+        a.stance = Stance::Down;
+        a.act = Act::None;
+        let b = &mut self.soc.p_mut(a.id).body;
+        b.alight = (alight - dt * 0.55).max(0.0);
+        if b.alight <= 0.12 {
+            b.alight = 0.0;
+            a.sub = 0.0;
+            a.react = React::Down { t: 1.4 };
+        }
+        true
+    }
+
+    /// Weapons in sight: pointed at them, pointed at somebody else, or simply carried by.
+    pub(super) fn under_arms(&mut self, a: &mut Live, dt: f32) {
+        a.calm += dt;
+        a.minds_t -= dt;
+        let tick = (self.time * 20.0) as u32 + a.id;
+        // put away what is not needed any more
+        if a.wield.ready() && a.react.is_none() && a.calm > 5.0 && tick % 10 == 0 {
+            self.at_ease(a);
+        }
+        if tick % 4 != 0 {
+            return;
+        }
+        let me = a.pos + Vec3::Y * a.tall * 0.66;
+        let mut worst: Option<(f32, Shade, Glimpse)> = None;
+        for s in self.near(a.pos, 32.0) {
+            let Some(g) = s.arm.filter(|_| s.id != a.id) else { continue };
+            let far = (s.pos - a.pos).length();
+            if far > 3.0 && !a.seen.iter().any(|q| q.id == s.id && q.sure > 0.4 && q.t < 0.8) {
+                continue;
+            }
+            let at_me = g.at(s.eye, me) || g.at(s.eye, a.eye());
+            let v = if at_me { 100.0 } else if g.what.raised() { 20.0 } else { 0.0 } - far;
+            if worst.is_none_or(|w| v > w.0) {
+                worst = Some((v, *s, g));
+            }
+        }
+        let Some((v, s, g)) = worst else {
+            a.under = (0, 0.0);
+            return;
+        };
+        if v > 60.0 {
+            a.under = (s.id, if a.under.0 == s.id { a.under.1 + dt * 4.0 } else { dt });
+            // (not twitching at everybody who swings round with something in their hand)
+            if a.under.1 > 0.22 && (a.minds_t <= 0.0 || matches!(a.react, React::Yield { .. })) && a.daze <= 0.0 {
+                self.covered(a, &s, &g);
+            }
+            return;
+        }
+        a.under = (0, 0.0);
+        if v < 0.0 && a.minds_t <= 0.0 && a.react.is_none() && !a.busy_with_you && (s.pos - a.pos).length() < 8.0 && a.rng.chance(0.03) {
+            self.looks_it_over(a, &s, &g);
+        }
+    }
+
+    /// It is pointed at them.
+    fn covered(&mut self, a: &mut Live, s: &Shade, g: &Glimpse) {
+        if let React::Yield { to, t } = a.react {
+            // nobody puts their hands down before it is lowered
+            if to == s.id {
+                a.react = React::Yield { to, t: t.max(1.6) };
+            }
+            return;
+        }
+        if a.react.urgent() || a.bound != Bound::Free || a.ride.is_some() || matches!(a.plan.front(), Some(Step::Stay(Stay::Bed))) {
+            return;
+        }
+        let (f, now) = (g.piece.facts(), self.soc.clock.t);
+        let ph = self.soc.p_mut(a.id).pheno();
+        let q = self.soc.p(a.id);
+        let grown = q.adult(&self.soc.clock);
+        let far = (s.pos - a.pos).length();
+        let name = g.piece.class.name().to_string();
+        a.minds_t = a.rng.range(3.0, 6.0);
+        a.focus = Focus { at: s.eye, who: s.id, pull: 1.6, until: self.time + 2.0 };
+        if g.piece.class.reach_is_short() && far > f.reach + 1.6 {
+            // a blade at the other end of the street is a man with a blade
+            a.feel("fear", 0.12);
+            return;
+        }
+        if !q.sees_weapon(&f) {
+            // some sort of lamp?
+            a.feel("surprise", 0.45);
+            if a.say.is_none() {
+                self.utter(a, s.id, &Topic::Arms(Say::What, String::new()));
+            }
+            a.react = React::Gawk { at: s.pos, who: s.id, t: 2.4 };
+            a.minds_t = 9.0;
+            return;
+        }
+        let dread = q.flinches(&f, now);
+        let t = q.tie(s.id).copied();
+        let (like, trust) = t.map_or((0.0, 0.0), |t| (t.like, t.trust));
+        let law = q.role.law();
+        if like > 0.5 && dread < 0.3 && trust > 0.2 && !matches!(g.what, Do::Fire | Do::Swing(_)) {
+            a.feel("surprise", 0.3);
+            if a.say.is_none() {
+                self.utter(a, s.id, &Topic::Arms(Say::Elsewhere, name));
+            }
+            a.minds_t = 12.0;
+            return;
+        }
+        let armed = super::fight::best_arm(q, false).is_some();
+        let hum = 0.25 * g.charge * (f.harm == How::Shock) as u8 as f32;
+        let awe = 0.55 * f.dire + 0.9 * dread + hum;
+        a.feel("fear", (0.30 + awe + 0.2 * ph.temper.neuro).min(1.0));
+        a.feel("surprise", 0.5);
+        let bold = 0.45 * ph.temper.aggro + 0.35 * ph.temper.self_control - 0.45 * ph.temper.neuro + 0.5 * q.role.armed() as u8 as f32 + 0.6 * law as u8 as f32 + 0.25 * armed as u8 as f32 + 0.25 * q.skill(Skill::Fight) - awe - 0.2;
+        // to have a weapon held on one is something done to one
+        if s.id != 0 && s.kind != Being::Machine {
+            let town = q.town;
+            if !q.memory.iter().any(|m| m.act == Deed::Menaced && m.by == s.id && (now - m.when).abs() < 60.0) {
+                self.soc.deed(Deed::Menaced, s.id, a.id, town, None, name.clone());
+                let seen = self.onlookers(&[s.id, a.id]);
+                self.soc.wrong(Deed::Menaced, s.id, a.id, Deed::Menaced.weigh().0, a.pos.into(), &seen);
+                let k = self.soc.p_mut(a.id).tie_mut(s.id, now);
+                (k.fear, k.trust, k.like) = ((k.fear + 0.25 + 0.3 * awe).min(1.0), (k.trust - 0.3).max(-1.0), (k.like - 0.15).max(-1.0));
+            }
+        }
+        a.chat = None;
+        a.halt();
+        let mut say = Topic::Arms(if dread > 0.18 { Say::Again } else { Say::Covered }, name);
+        a.react = if !grown {
+            React::Flee { from: s.pos, t: 10.0 }
+        } else if bold > 0.42 && (armed || far < 2.5) {
+            say = if law { Topic::Halt } else { Topic::Threat };
+            if law && s.kind != Being::Machine { React::Arrest { who: s.id, t: 0.0 } } else { React::Fight { foe: s.id, t: 0.0 } }
+        } else if far > 13.0 || f.piece.class.reach_is_short() && far > 3.2 {
+            React::Flee { from: s.pos, t: 9.0 }
+        } else if dread > 0.55 && a.rng.chance(0.4) {
+            // they would do anything not to have that again
+            React::Cower { t: 5.0 }
+        } else {
+            React::Yield { to: s.id, t: 3.0 }
+        };
+        if a.say.is_none() || dread > 0.18 {
+            self.utter(a, s.id, &say);
+        }
+    }
+
+    /// Somebody goes by with a weapon on them, or in their hand and lowered.
+    fn looks_it_over(&mut self, a: &mut Live, s: &Shade, g: &Glimpse) {
+        let (f, now) = (g.piece.facts(), self.soc.clock.t);
+        let grown = self.soc.p(a.id).adult(&self.soc.clock);
+        let liking = self.soc.p_mut(a.id).fancy(&f, now);
+        let q = self.soc.p(a.id);
+        let dread = q.flinches(&f, now);
+        a.minds_t = a.rng.range(20.0, 60.0);
+        let name = f.name.clone();
+        if dread > 0.15 {
+            // it is only being carried. They know that
+            a.feel("fear", 0.3 + 0.6 * dread);
+            a.focus = Focus { at: s.pos + Vec3::Y, who: s.id, pull: 1.4, until: self.time + 1.6 };
+            a.elbow = Some(s.pos);
+            if dread > 0.5 && (s.pos - a.pos).length() < 4.5 && !self.soc.p(a.id).role.law() {
+                self.utter(a, s.id, &Topic::Arms(Say::Again, g.piece.class.name().into()));
+                a.react = React::Flee { from: s.pos, t: 4.0 };
+            }
+            return;
+        }
+        if !q.sees_weapon(&f) {
+            if a.rng.chance(0.4) {
+                a.focus = Focus { at: s.pos + Vec3::Y, who: s.id, pull: 1.2, until: self.time + 2.5 };
+                self.utter(a, s.id, &Topic::Arms(Say::What, String::new()));
+            }
+            return;
+        }
+        if liking > 0.34 && grown {
+            a.focus = Focus { at: s.pos + Vec3::Y, who: s.id, pull: 1.3, until: self.time + 3.0 };
+            a.feel("joy", 0.15);
+            if a.chat.is_none() && a.rng.chance(0.55) {
+                self.utter(a, s.id, &Topic::Arms(Say::Nice, name));
+            }
+            let w = &mut self.soc.p_mut(a.id).lore.wish;
+            if w.is_none_or(|w| w.want < liking) {
+                *w = Some(Wish { class: g.piece.class, maker: Some(g.piece.maker), piece: Some(g.piece), want: liking, since: now, whose: s.id });
+            }
+        } else if liking < -0.42 && grown && a.chat.is_none() && a.rng.chance(0.3) {
+            self.utter(a, s.id, &Topic::Arms(Say::Ugly, name));
+        }
+    }
+
+    /// Nothing has happened for a while. Whoever carries one for a living has it in their hands all the same, when
+    /// they are on duty; everybody else puts it away.
+    fn at_ease(&mut self, a: &mut Live) {
+        let on_duty = matches!(a.plan.front(), Some(Step::Stay(Stay::Patrol))) || self.soc.errands[a.id as usize].as_ref().is_some_and(|e| e.goal == super::mind::Goal::Guard);
+        let long = a.wield.class().is_some_and(|c| c.is_long());
+        if on_duty && long {
+            a.wield.go_on(Do::Carry);
+        } else if matches!(a.wield.what, Do::Admire | Do::Puzzle | Do::Offer) {
+        } else {
+            a.wield.stow();
+        }
+        (a.fumble, a.burst, a.warned) = (0.0, 0, 0);
+    }
+
+    // ------------------------------------------------------------- what is lying about
+
+    /// Is there a weapon in sight that nobody is holding, and do they want it?
+    pub(super) fn eye_arms(&mut self, a: &mut Live) -> bool {
+        if a.wield.busy() || a.bound != Bound::Free || a.ride.is_some() || a.chat.is_some() || a.busy_with_you {
+            return false;
+        }
+        let clock = self.soc.clock;
+        if !self.soc.p(a.id).adult(&clock) {
+            return false;
+        }
+        let danger = a.heat.fear.max(1.0 - self.soc.p(a.id).need.safety);
+        let mut best: Option<(f32, Step, Vec3)> = None;
+        let mut add = |v: f32, s: Step, at: Vec3| if v > 0.34 && best.as_ref().is_none_or(|b| v > b.0) {
+            best = Some((v, s, at));
+        };
+        let around: Vec<(u32, Vec3, Stack)> = self.things.iter().filter(|t| t.rest && t.stack.piece.is_some() && (t.pos - a.pos).length() < 14.0).map(|t| (t.id, t.pos, t.stack.clone())).collect();
+        for (id, at, s) in around {
+            let far = (at - a.pos).length();
+            let v = worth_taking(self.soc.p_mut(a.id), &s, &clock, danger) - far * 0.012;
+            add(v, Step::Arm { thing: id }, at);
+        }
+        // and whoever is past needing theirs
+        let dead: Vec<(Id, Vec3)> = self.shades.iter().filter(|s| s.kind == Being::Person && s.down && (s.pos - a.pos).length() < 12.0 && !self.soc.p(s.id).alive()).map(|s| (s.id, s.pos)).collect();
+        for (id, at) in dead {
+            let v: Vec<Stack> = self.soc.p(id).bag.slots.iter().flatten().filter(|s| s.piece.is_some()).cloned().collect();
+            for mut s in v {
+                s.owner = id;
+                let v = worth_taking(self.soc.p_mut(a.id), &s, &clock, danger) - (at - a.pos).length() * 0.012 - 0.10;
+                add(v, Step::Strip { who: id }, at);
+            }
+        }
+        let Some((_, step, at)) = best else { return false };
+        let store = self.store.clone();
+        let mut r = Reader::new(&store);
+        if space::sight(&mut r, a.eye(), at + Vec3::Y * 0.4) < 0.4 {
+            return false;
+        }
+        a.plan.push_front(step);
+        a.plan.push_front(Step::Go { to: at, ok: 1.0, pace: if danger > 0.5 { Pace::Run } else { Pace::Walk } });
+        a.t = 0.0;
+        true
+    }
+
+    /// Down on one knee, and it is theirs. True when that is over.
+    pub(super) fn pick_arm(&mut self, a: &mut Live, thing: u32, dt: f32) -> bool {
+        let Some(i) = self.things.iter().position(|t| t.id == thing) else { return true };
+        let at = self.things[i].pos;
+        if (at - a.pos).length() > 2.4 {
+            return true;
+        }
+        self.turn(a, yaw_of(at - a.pos), dt);
+        a.stance = Stance::Kneel;
+        a.act = Act::PickUp;
+        a.tgt = Some(at);
+        a.sub += dt;
+        if a.sub < 0.85 {
+            return false;
+        }
+        a.sub = 0.0;
+        a.stance = Stance::Stand;
+        a.act = Act::None;
+        a.tgt = None;
+        let t = self.things.swap_remove(i);
+        self.has_got(a, t.stack);
+        true
+    }
+    /// The same off somebody who will not miss it.
+    pub(super) fn strip(&mut self, a: &mut Live, who: Id, dt: f32) -> bool {
+        let Some(s) = self.shade(who).copied().filter(|s| (s.pos - a.pos).length() < 2.6) else { return true };
+        if self.soc.p(who).alive() {
+            return true;
+        }
+        self.turn(a, yaw_of(s.pos - a.pos), dt);
+        a.stance = Stance::Kneel;
+        a.act = Act::Sew;
+        a.tgt = Some(s.pos + Vec3::Y * 0.2);
+        a.sub += dt;
+        if a.sub < 1.9 {
+            return false;
+        }
+        a.sub = 0.0;
+        a.stance = Stance::Stand;
+        a.act = Act::None;
+        a.tgt = None;
+        let clock = self.soc.clock;
+        let v: Vec<(usize, Stack)> = self.soc.p(who).bag.slots.iter().enumerate().filter_map(|(i, s)| s.clone().filter(|s| s.piece.is_some()).map(|s| (i, s))).collect();
+        let mut best: Option<(f32, usize)> = None;
+        for (i, s) in v {
+            let w = worth_taking(self.soc.p_mut(a.id), &s, &clock, 0.3);
+            if best.is_none_or(|b| w > b.0) {
+                best = Some((w, i));
+            }
+        }
+        if let Some((_, i)) = best {
+            let mut s = self.soc.p_mut(who).bag.slots[i].take().expect("found it there");
+            // (a dead man's gun is nobody's; everybody who saw it knows whose it was)
+            s.owner = 0;
+            // and what goes in it
+            let ammo = s.arms().map_or(0, |p| feed(p.class));
+            if ammo != 0 {
+                let n = self.soc.p(who).bag.count(ammo).min(40) as u16;
+                let n = self.soc.p_mut(who).bag.take(ammo, n);
+                if n > 0 {
+                    self.soc.p_mut(a.id).bag.add(Stack::new(ammo, n));
+                }
+            }
+            self.has_got(a, s);
+        }
+        true
+    }
+    /// It is in their hands. Now what is it?
+    fn has_got(&mut self, a: &mut Live, s: Stack) {
+        let (Some(p), Some(f)) = (s.arms(), s.facts()) else { return };
+        let now = self.soc.clock.t;
+        self.events.push(Event::Sound { name: "arm.draw", at: a.pos + Vec3::Y, loud: 0.5 });
+        let load = s.data as u16;
+        // (what belonged to somebody else belongs to them now, as far as they are concerned)
+        let theft = s.owner != 0 && s.owner != a.id && self.soc.p(s.owner).alive();
+        let from = s.owner;
+        if self.soc.p_mut(a.id).bag.add(Stack { owner: 0, ..s }).is_some() {
+            return;
+        }
+        if theft {
+            let seen = self.onlookers(&[a.id]);
+            self.soc.wrong(Deed::Stole, a.id, from, Deed::Stole.weigh().0 * 0.5, a.pos.into(), &seen);
+        }
+        let liking = self.soc.p_mut(a.id).fancy(&f, now);
+        let q = self.soc.p_mut(a.id);
+        let know = q.know(&f);
+        q.lore.learn(&p, 0.04);
+        if q.lore.wish.is_some_and(|w| w.piece == Some(p) || w.class == p.class) {
+            q.lore.wish = None;
+        }
+        let note = format!("picked up {} {}", if f.name.starts_with(['A', 'E', 'I', 'O', 'U', 'a', 'e', 'i', 'o', 'u']) { "an" } else { "a" }, f.name);
+        q.remember(Memory { when: now, act: Deed::Found, by: a.id, to: 0, place: q.town, feel: 0.2 + 0.4 * liking.max(0.0), sure: 1.0, from: 0, note });
+        a.wield.manner = (a.id.wrapping_mul(0x9E37_79B9) >> 24) as u8;
+        a.wield.take(p, load, 3.0);
+        a.hold = [0, id_of(p.class)];
+        a.calm = 0.0;
+        a.feel("joy", 0.25 * liking.max(0.0));
+        a.wield.begin(if know < 0.25 { Do::Puzzle } else { Do::Admire }, 0.0);
+        let secs = if know < 0.25 { a.rng.range(3.5, 7.0) } else { 1.4 + 3.0 * liking.max(0.0) };
+        a.plan.push_front(Step::Admire { secs });
+        a.t = 0.0;
+        if a.say.is_none() {
+            let t = if know < 0.25 { Say::Puzzle } else if liking > 0.1 { Say::Mine } else { return };
+            self.utter(a, 0, &Topic::Arms(t, f.name.clone()));
+        }
+    }
+    /// Turned over for a while. Whoever does not know what it is may find out.
+    pub(super) fn turn_over(&mut self, a: &mut Live, secs: f32, dt: f32) -> bool {
+        let Some(f) = a.wield.facts() else { return true };
+        a.calm = 0.0;
+        let at = a.pos + dir_of(a.yaw) * 0.4 + Vec3::Y * a.tall * 0.62;
+        a.focus = Focus { at, who: 0, pull: 1.5, until: self.time + 0.3 };
+        if a.wield.what == Do::Puzzle && a.wield.load > 0 && a.rng.chance(dt * 0.05) {
+            let mut r = a.rng.fork("thumb");
+            if a.wield.pull(&mut r, 0.5) == Pull::Bang {
+                let arm = self.arm_in_hand(a, 0.5);
+                let dir = Vec3::new(a.rng.gauss() * 0.7, a.rng.range(-0.8, 1.0), a.rng.gauss() * 0.7).normalize_or(Vec3::Y);
+                self.discharge(a.id, &arm, at + dir * 0.3, dir, 2.0, 1.0, 0.0);
+                self.soc.p_mut(a.id).lore.learn(&f.piece, 0.4);
+                self.tell_bag(a);
+                a.feel("surprise", 1.0);
+                a.feel("fear", 0.5);
+                self.utter(a, 0, &Topic::Arms(Say::Oops, String::new()));
+                a.react = React::Startle { t: 0.9 };
+                return true;
+            }
+        }
+        if a.t < secs {
+            return false;
+        }
+        let now = self.soc.clock.t;
+        self.soc.p_mut(a.id).lore.learn(&f.piece, 0.05);
+        // not worth the weight of it?
+        if self.soc.p_mut(a.id).fancy(&f, now) < -0.30 && f.value < 30.0 && !self.soc.p(a.id).role.armed() {
+            let v = dir_of(a.yaw) * 1.2 + Vec3::Y;
+            self.drop_arm(a, v);
+        } else {
+            a.wield.stow();
+        }
+        true
+    }
+}
+
+/// Is it something that has to touch one to do anything?
+pub trait Short {
+    fn reach_is_short(self) -> bool;
+}
+impl Short for Class {
+    fn reach_is_short(self) -> bool {
+        !self.flies()
+    }
+}

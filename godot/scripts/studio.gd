@@ -3,6 +3,7 @@ extends Node3D
 ## Run: godot --path godot res://scenes/studio.tscn -- mode=turn out=/tmp/x.png
 
 const Strip := preload("res://scripts/studio_strip.gd")
+const Arms := preload("res://scripts/studio_arms.gd")
 
 var args := {}
 var shots := 0
@@ -25,6 +26,8 @@ func _ready() -> void:
 		"ages": _ages()
 		"marks": _marks()
 		"dresses": _dresses()
+		"arms": Arms.fill(self, args)
+		"own": Arms.own(self, args)
 	for i in 6:
 		await get_tree().process_frame
 	if args.has("out"):

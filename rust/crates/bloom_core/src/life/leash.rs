@@ -136,7 +136,7 @@ impl Stage {
         let at = self.get(who).map_or(Vec3::ZERO, |a| a.pos);
         self.events.push(Event::Sound { name: "collar", at: at + Vec3::Y * 1.4, loud: 0.9 });
         self.noises.push(Noise { at, loud: 5.0, by: PLAYER, dire: false, plea: Plea::None });
-        self.events.push(Event::Strike { who, part: Part::Neck, dir: self.you.look, force: 0.25 });
+        self.events.push(Event::Strike { who, part: Part::Neck, dir: self.you.look, force: 0.25, how: super::item::How::Blunt, at: Vec3::ZERO });
         if let Some(a) = self.get_mut(who) {
             a.bound = Bound::Led;
             a.chat = None;
@@ -319,7 +319,7 @@ impl Stage {
         a.feel("anger", 0.18);
         a.feel("pain", 0.25);
         let at = a.pos;
-        self.events.push(Event::Strike { who, part: Part::Neck, dir, force: 0.55 });
+        self.events.push(Event::Strike { who, part: Part::Neck, dir, force: 0.55, how: super::item::How::Blunt, at: Vec3::ZERO });
         self.events.push(Event::Sound { name: "chain_taut", at: at + Vec3::Y * 1.3, loud: 0.8 });
         self.soc.p_mut(who).tie_mut(PLAYER, 0.0).like -= 0.02;
     }
@@ -411,7 +411,7 @@ impl Stage {
                 if was < 60.0 && l.pull > 160.0 {
                     // the slack runs out
                     let force = (0.12 + opening * 0.10 + l.pull * 0.0002).min(0.7);
-                    self.events.push(Event::Strike { who: l.who, part: Part::Neck, dir: flat, force });
+                    self.events.push(Event::Strike { who: l.who, part: Part::Neck, dir: flat, force, how: super::item::How::Blunt, at: Vec3::ZERO });
                     self.events.push(Event::Sound { name: "chain_taut", at: neck, loud: (0.3 + force).min(1.0) });
                     if opening > 2.4 && !matches!(l.bearing, Bearing::Meek | Bearing::Jest) {
                         l.rough = (l.rough + 0.08).min(1.0);

@@ -20,5 +20,6 @@ pub fn materials(name: &'static str, make: impl FnOnce() -> Vec<Gd<ShaderMateria
 }
 
 pub fn give_back() {
+    crate::arms::give_back();
     drop(KEPT.with(|k| std::mem::take(&mut *k.borrow_mut())));
 }

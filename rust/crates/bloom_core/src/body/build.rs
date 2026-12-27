@@ -56,7 +56,7 @@ pub struct Mark {
     pub seed: u32,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum MarkKind { Bullet, Slash, Bruise, Burn, Bite, Shock, Suture, Graft, Tattoo, Barcode }
+pub enum MarkKind { Bullet, Slash, Bruise, Burn, Bite, Shock, Suture, Graft, Tattoo, Barcode, /** a raised stripe */ Welt, /** two burnt dots side by side */ Prongs, /** a round hole with charred edges */ Scorch, /** a scatter of small holes */ Pellets, /** where it came out again */ Exit, Frost, Acid }
 
 #[derive(Clone)]
 pub struct PersonMesh {

@@ -107,7 +107,7 @@ pub enum Then { Nothing, Say(String), OpenBox(Box_), OpenBench(block::Id), OpenT
 /// What the player starts out with, by slot on the belt. Whoever began before something was
 /// thought of is given it when they come back. (A bit of `Stage::gifts` for each, in order:
 /// add to the end.)
-const WELCOME: [(usize, u16); 1] = [(7, COLLAR)];
+const WELCOME: [(usize, u16); 2] = [(7, COLLAR), (6, SHOCK_STICK)];
 
 impl Stage {
     /// Hand over anything on the list that they have never had.
@@ -123,8 +123,13 @@ impl Stage {
             if self.me().bag.count(*item) > 0 {
                 continue;
             }
-            let mut s = Stack::new(*item, 1);
-            s.data = 0;
+            let s = if *item == SHOCK_STICK {
+                // for cattle, on paper; and something to feed it with
+                self.me().bag.give(CELL, 6);
+                Stack::armed(super::arms::shock_stick())
+            } else {
+                Stack { data: 0, ..Stack::new(*item, 1) }
+            };
             let v = &mut self.me().bag.slots;
             match v.get_mut(*slot) {
                 Some(q) if q.is_none() => *q = Some(s),
@@ -947,7 +952,7 @@ impl Stage {
                         a.react = React::Fight { foe: PLAYER, t: 0.0 };
                     }
                 }
-                self.events.push(Event::Strike { who: id, part: Part::Chest, dir, force: 0.1 });
+                self.events.push(Event::Strike { who: id, part: Part::Chest, dir, force: 0.1, how: How::Blunt, at: Vec3::ZERO });
                 Then::Nothing
             }
             Verb::Bind => {

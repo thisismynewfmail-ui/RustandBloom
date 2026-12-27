@@ -4,7 +4,9 @@
 use super::med::Part;
 use super::person::Id;
 use super::space::{Bulk, Touch, Way};
+use super::wield::Wield;
 use crate::anim::clip::Act;
+use crate::anim::reel::Reel;
 use crate::anim::Stance;
 use crate::mood::Mood;
 use crate::rng::Rng;
@@ -44,6 +46,12 @@ pub enum Step {
     Vain { door: Vec3 },
     /// something that was seen lying about: is it still there?
     Fetch { item: u16, at: Vec3 },
+    /// a weapon that is lying there: pick it up, and see what it is
+    Arm { thing: u32 },
+    /// or off somebody who is past needing it
+    Strip { who: Id },
+    /// turn over what one has in one's hand for a while
+    Admire { secs: f32 },
     /// get somebody out of wherever they are shut in
     Rescue { who: Id },
     /// what is felt, done with the whole body
@@ -266,6 +274,31 @@ pub struct Live {
     pub leap: Option<(Vec3, f32, f32)>,
     /// when they will next look out for whatever is coming
     pub leap_t: f32,
+    // ---- a weapon (`wield`), and what it is like to be at the other end of one
+    pub wield: Wield,
+    /// the latest blow, as the body has it
+    pub reel: Option<Reel>,
+    /// seconds more in which nothing can be done
+    pub daze: f32,
+    /// and on one knee
+    pub knee: f32,
+    /// how many more before they let go of the trigger
+    pub burst: u8,
+    /// until it is thought about again whether this is the right weapon
+    pub mull: f32,
+    /// not knowing what one has in one's hands: seconds until something is tried, less than nothing while it is being
+    /// looked at; over 1 it has been given up as anything but a stick
+    pub fumble: f32,
+    /// how often they have shown it instead of using it
+    pub warned: u8,
+    /// seconds since there was any call for it
+    pub calm: f32,
+    /// who has a weapon pointed at them, and for how long
+    pub under: (Id, f32),
+    /// when they will next make anything of somebody's weapon
+    pub minds_t: f32,
+    /// something that is still going on in the limb it was done to: how long before they say so
+    pub ache_t: f32,
 }
 
 /// How someone is held.
@@ -352,6 +385,18 @@ impl Live {
             ride: None,
             leap: None,
             leap_t: 0.0,
+            wield: Wield::default(),
+            reel: None,
+            daze: 0.0,
+            knee: 0.0,
+            burst: 0,
+            mull: 0.0,
+            fumble: 0.0,
+            warned: 0,
+            calm: 0.0,
+            under: (0, 0.0),
+            minds_t: 0.0,
+            ache_t: 0.0,
         }
     }
     pub fn eye(&self) -> Vec3 {

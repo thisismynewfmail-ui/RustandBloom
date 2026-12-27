@@ -1,0 +1,407 @@
+//! The player's own weapon: what the finger does, and what the weapon in the hand makes of it.
+//!
+//! The hand never waits for the world. What one sees and hears of one's own shot happens in the frame in which the
+//! trigger is pulled; whom it hit is worked out as soon as the simulation has a moment to spare, which is hardly
+//! ever later than the next frame but one.
+
+use crate::conv;
+use crate::world::BloomWorld;
+use bloom_arms::mech::{Cue, Swing};
+use bloom_core::anim::wield::{Do, View};
+use bloom_core::life::hands::Aim;
+use bloom_core::life::item::*;
+use bloom_core::life::live::dir_of;
+use bloom_core::life::person::PLAYER;
+use bloom_core::life::stage::{Event, Stage};
+use bloom_core::life::wield::{Did, Pull, Wield};
+use bloom_core::rng::Rng;
+use glam::Vec3;
+use godot::prelude::*;
+
+/// Something that has been done and still has to be told to the simulation.
+enum Owed {
+    Shot { from: Vec3, look: Vec3, spread: f32, hot: f32, charge: f32, arm: Arm },
+    Blow { s: Swing, charge: f32, arm: Arm },
+    In(u8),
+}
+
+pub struct Trigger {
+    pub wield: Wield,
+    /// the stack it is, as the bag had it last
+    stack: Option<Stack>,
+    owed: Vec<Owed>,
+    /// seconds the finger has been on it
+    held: f32,
+    /// it has been used for something since the finger came down
+    spent: bool,
+    /// seconds since anything was done with it
+    idle: f32,
+    rng: Rng,
+    pub sight: f32,
+    look: Vec3,
+    turn: [f32; 2],
+    know: f32,
+    /// pushed back by it: upward, and to one side
+    pub climb: [f32; 2],
+    /// a blow that was asked for from elsewhere
+    pub nudge: bool,
+    /// what has happened since the last frame, for the screen
+    flashes: u32,
+    ammo: u32,
+}
+impl Default for Trigger {
+    fn default() -> Self {
+        Trigger { wield: Wield::default(), stack: None, owed: vec![], held: 0.0, spent: false, idle: 0.0, rng: Rng::new(0x7216), sight: 0.0, look: Vec3::NEG_Z, turn: [0.0; 2], know: 1.0, climb: [0.0; 2], nudge: false, flashes: 0, ammo: 0 }
+    }
+}
+
+impl Trigger {
+    pub fn armed(&self) -> bool {
+        self.wield.piece.is_some()
+    }
+    /// A weapon that is used by holding it down until it has gathered itself.
+    fn gathers(&self, a: &Arm) -> bool {
+        a.has(Trick::Gather) && a.flies && a.pace >= 0.2
+    }
+
+    /// What is in the slot, as the bag has it now.
+    pub fn sees(&mut self, st: &mut Stage, slot: usize, free: bool) {
+        let s = st.soc.p(PLAYER).bag.slots.get(slot).cloned().flatten().filter(|s| free && class_of(s.id).is_some());
+        let want = s.as_ref().and_then(|s| s.arms());
+        if want != self.wield.piece {
+            if self.wield.piece.is_some() {
+                // down with the one before up with the other
+                if self.wield.what != Do::Stow {
+                    self.wield.begin(Do::Stow, 0.20);
+                }
+            } else if let (Some(s), Some(p)) = (&s, want) {
+                let f = p.facts();
+                self.know = st.soc.p(PLAYER).know(&f);
+                self.wield.take(p, s.data as u16, 1.7);
+                (self.held, self.spent, self.idle) = (0.0, true, 0.0);
+                if self.know < 0.3 && st.soc.p(PLAYER).lore.hand(p.class) < 0.05 {
+                    st.me().lore.learn(&p, 0.08);
+                }
+                st.events.push(Event::Sound { name: if p.class.flies() { "arm.draw" } else if p.class.base().harm == How::Edge { "arm.unsheathe" } else { "cloth" }, at: st.you.pos + Vec3::Y, loud: 0.4 });
+            }
+        }
+        if let Some(a) = s.as_ref().and_then(|s| s.arm()) {
+            self.ammo = st.soc.p(PLAYER).bag.count(a.ammo) as u32;
+        }
+        self.stack = s;
+        self.wield.left = st.soc.p(PLAYER).body.arms()[1] < 0.2 && self.wield.piece.is_some_and(|p| !p.class.two());
+    }
+
+    /// Everything that is owed to the simulation, now that it is listening.
+    pub fn pays(&mut self, st: &mut Stage, slot: usize, eye: Vec3, look: Vec3) {
+        for o in std::mem::take(&mut self.owed) {
+            match o {
+                Owed::Shot { from, look, spread, hot, charge, arm } => {
+                    st.discharge(PLAYER, &arm, from, look, spread, hot, charge);
+                    if let Some(p) = arm.piece {
+                        st.me().lore.learn(&p, 0.01);
+                    }
+                    st.me().practise(Skill::Aim, 0.08);
+                }
+                Owed::Blow { s, charge, arm } => self.lands(st, s, charge, &arm, eye, look),
+                Owed::In(n) => st.put_in(PLAYER, &mut self.wield, n),
+            }
+            // whatever is in it is written on it, so that it is still in it when it changes hands
+            if let Some(s) = st.me().bag.slots.get_mut(slot).and_then(|s| s.as_mut()).filter(|s| s.arms() == self.wield.piece) {
+                s.data = self.wield.load as u32;
+            }
+        }
+    }
+
+    /// A blow arrives, in whatever is in front of one.
+    fn lands(&mut self, st: &mut Stage, s: Swing, charge: f32, arm: &Arm, eye: Vec3, look: Vec3) {
+        let (muscle, skill) = (st.soc.p(PLAYER).muscle, st.soc.p(PLAYER).skill(Skill::Fight));
+        let k = (0.75 + 0.5 * muscle + 0.35 * skill) * (1.0 - (arm.brawn - muscle).max(0.0) * 0.5) * if arm.how == How::Shock { 1.0 } else { 1.0 + 0.7 * charge };
+        let reach = arm.reach + 0.5;
+        let hit = match st.aim(eye, look, reach) {
+            Aim::Person { id, h, side, dist, .. } if dist < reach => Some((id, h, side)),
+            Aim::Beast { id, dist, .. } if dist < reach + 0.3 => Some((id, 0.5, 0.0)),
+            _ => None,
+        };
+        let flat = Vec3::new(look.x, 0.0, look.z).normalize_or(Vec3::NEG_Z);
+        let foe = hit.map_or(0, |h| h.0);
+        let others: Vec<_> = st.in_the_way(PLAYER, Vec3::new(eye.x, eye.y - 1.5, eye.z), flat, arm.reach, foe, arm, s).into_iter().map(|q| q.id).filter(|i| *i != foe).collect();
+        let mut any = false;
+        if let Some((id, h, side)) = hit {
+            st.strike_with(PLAYER, &mut self.wield, id, h, side, arm, k, look, charge);
+            any = true;
+        }
+        // a wide one takes in whoever else is standing there; so does one that was a little off
+        for (n, id) in others.into_iter().enumerate() {
+            if n > 0 && hit.is_none() && !arm.has(Trick::Sweep) {
+                break;
+            }
+            let h = self.rng.range(0.45, 0.8);
+            let side = self.rng.range(-0.6, 0.6);
+            st.strike_with(PLAYER, &mut self.wield, id, h, side, arm, k * 0.8, look, charge);
+            any = true;
+        }
+        if any {
+            st.me().practise(Skill::Fight, 0.2);
+            if let Some(p) = arm.piece {
+                st.me().lore.learn(&p, 0.012);
+            }
+        } else {
+            // the wall, then
+            match st.aim(eye, look, reach) {
+                a @ Aim::Prop { .. } => {
+                    st.knock(&a);
+                }
+                Aim::Block { at, normal, state, .. } => {
+                    st.events.push(Event::Scar { at, normal, on: bloom_core::world::block::id(state), how: arm.how, size: 0.35 });
+                    st.events.push(Event::Sound { name: if arm.how == How::Shock && self.wield.load > 0 { "arm.spit" } else { "arm.clash" }, at, loud: 0.5 });
+                }
+                _ => {}
+            }
+        }
+        let w = &mut st.me().body.wind;
+        *w = (*w - 0.05).max(0.0);
+    }
+
+    /// One frame of it. `pull` while the finger is down, `alt` while the other one is.
+    #[allow(clippy::too_many_arguments)]
+    fn frame(&mut self, dt: f32, pull: bool, alt: bool, load: bool, admire: bool, eye: Vec3, look: Vec3, speed: f32, skill: [f32; 2], out: &mut Vec<Event>) {
+        // how fast one is turning, for whatever is a moment behind
+        let (a, b) = (bloom_core::life::live::yaw_of(self.look), bloom_core::life::live::yaw_of(look));
+        let q = [bloom_core::life::live::wrap(b - a).to_degrees() / dt.max(1e-3), (look.y.asin() - self.look.y.asin()).to_degrees() / dt.max(1e-3)];
+        self.turn = [0, 1].map(|i| self.turn[i] + (q[i] - self.turn[i]) * (1.0 - (-dt * 22.0).exp()));
+        self.look = look;
+        self.idle += dt;
+        for c in &mut self.climb {
+            *c *= (-dt * 9.0).exp();
+        }
+        let Some(arm) = self.stack.as_ref().and_then(|s| s.arm()).filter(|a| a.piece == self.wield.piece) else {
+            // whatever was in the hand is on its way down
+            self.wield.step(dt);
+            self.sight *= (-dt * 12.0).exp();
+            return;
+        };
+        let f = self.wield.facts().expect("there is one in the hand");
+        let gun = arm.flies;
+        let bow = f.action == Action::Draw;
+        let spins = f.action == Action::Spin;
+        let hums = !gun && arm.how == How::Shock;
+        let gathers = self.gathers(&arm);
+        let sights = alt && gun && !self.wield.busy();
+        self.sight += ((sights || alt && gun && matches!(self.wield.what, Do::Fire)) as u8 as f32 - self.sight) * (1.0 - (-dt * if arm.brawn > 0.4 { 8.0 } else { 13.0 }).exp());
+        self.wield.sure = (0.45 + 0.35 * skill[0] + 0.2 * self.know - 0.05 * speed).clamp(0.05, 1.0);
+        self.wield.at = Some(eye + look * 24.0);
+        if load && gun | hums {
+            if self.wield.jammed {
+                self.wield.unjam(0.3 + 0.7 * self.know);
+            } else if self.wield.reload(self.ammo.min(999) as u16, 0.35 + 0.35 * skill[0] + 0.3 * self.know) {
+                self.idle = 0.0;
+            } else if self.ammo == 0 && (self.wield.load as u32) < arm.load as u32 && !self.wield.busy() {
+                out.push(Event::Sound { name: "arm.dry", at: eye, loud: 0.4 });
+            }
+        }
+        if admire && !self.wield.busy() {
+            self.wield.begin(if self.know < 0.25 { Do::Puzzle } else { Do::Admire }, 4.2);
+            self.idle = 0.0;
+        }
+        // ---- the finger
+        let down = pull || std::mem::take(&mut self.nudge);
+        let (was, held) = (self.held, if down { self.held + dt } else { 0.0 });
+        self.held = held;
+        let first = down && was <= 0.0;
+        let let_go = !down && was > 0.0;
+        if first {
+            self.spent = false;
+        }
+        if down || let_go || alt {
+            self.idle = 0.0;
+        }
+        let looking = matches!(self.wield.what, Do::Admire | Do::Puzzle);
+        if (down || alt) && looking {
+            self.wield.go_on(Do::Ready);
+        }
+        // loading one at a time can be broken off to use what is in it already
+        if first && self.wield.what == Do::Load && self.wield.load > 0 && bloom_arms::mech::Works::of(&f).singly() {
+            self.wield.begin(Do::Ready, 0.0);
+        }
+        if gun {
+            let free = self.wield.ready();
+            if bow {
+                if down && free && self.wield.load > 0 {
+                    self.wield.go_on(Do::Charge);
+                    self.wield.charge = (self.wield.charge + dt * (0.85 + 0.6 * skill[0])).min(1.0);
+                } else if let_go && self.wield.what == Do::Charge {
+                    if self.wield.charge > 0.22 {
+                        self.shoots(&arm, eye, look, alt, speed, skill[0], out);
+                    } else {
+                        self.wield.go_on(Do::Ready);
+                    }
+                } else if free && self.wield.load == 0 {
+                    // the next one comes by itself, as long as there are any
+                    self.wield.reload(self.ammo.min(9) as u16, 0.5 + 0.5 * skill[0]);
+                }
+            } else if gathers {
+                if down && free && self.wield.load > 0 {
+                    if held > 0.16 {
+                        self.wield.go_on(Do::Charge);
+                        self.wield.charge = (self.wield.charge + dt * 1.1).min(1.0);
+                    }
+                } else if let_go && !self.spent {
+                    self.shoots(&arm, eye, look, alt, speed, skill[0], out);
+                }
+                if first && self.wield.load == 0 {
+                    self.shoots(&arm, eye, look, alt, speed, skill[0], out);
+                }
+            } else if spins {
+                if down {
+                    if free {
+                        self.wield.go_on(Do::Charge);
+                    }
+                    self.wield.spin = (self.wield.spin + dt * 1.5).min(1.0);
+                    if self.wield.spin >= 1.0 {
+                        self.shoots(&arm, eye, look, alt, speed, skill[0], out);
+                    }
+                } else if self.wield.what == Do::Charge {
+                    self.wield.go_on(Do::Ready);
+                }
+            } else {
+                let auto = matches!(f.action, Action::Auto | Action::Open | Action::Cell | Action::Tank) && arm.pace < 0.2;
+                if first || down && auto {
+                    self.shoots(&arm, eye, look, alt, speed, skill[0], out);
+                }
+            }
+            if self.wield.ready() && !matches!(self.wield.what, Do::Charge | Do::Admire | Do::Puzzle) {
+                self.wield.go_on(if alt { Do::Aim } else if speed > 4.3 || self.idle > 14.0 { Do::Carry } else { Do::Ready });
+            }
+        } else {
+            // ---- what is held in the hand: a tap, or held down and let go
+            let free = self.wield.ready();
+            if down && free && !self.spent && held > 0.20 && (hums && self.wield.load > 0 || !hums) {
+                self.wield.go_on(Do::Charge);
+                let was = self.wield.charge;
+                self.wield.charge = (self.wield.charge + dt * if hums { 0.95 } else { 1.3 }).min(1.0);
+                if hums && (was * 9.0) as i32 != (self.wield.charge * 9.0) as i32 {
+                    out.push(Event::Sound { name: "arm.spit", at: eye + look * 1.2, loud: 0.25 + 0.4 * self.wield.charge });
+                }
+            }
+            if let_go && !self.spent && free {
+                self.spent = true;
+                let c = self.wield.charge;
+                if self.wield.swing(0.95 + 0.35 * skill[1]) {
+                    self.wield.charge = c;
+                    out.push(Event::Sound { name: if f.weight > 1.9 { "arm.heave" } else { "swish" }, at: eye, loud: 0.4 });
+                    if hums && self.wield.load == 0 {
+                        out.push(Event::Sound { name: "arm.dry", at: eye, loud: 0.4 });
+                    }
+                }
+            }
+            if self.wield.ready() && self.wield.what != Do::Charge && !looking {
+                if alt && hums {
+                    // held out in front of them, crackling
+                    self.wield.go_on(Do::Warn);
+                    if self.wield.load > 0 {
+                        self.wield.charge = (self.wield.charge + dt * 2.6).min(0.55);
+                        if self.rng.chance(dt * 9.0) {
+                            out.push(Event::Sound { name: "arm.spit", at: eye + look * 1.2, loud: 0.45 });
+                        }
+                    }
+                } else if alt {
+                    self.wield.go_on(Do::Block);
+                } else {
+                    self.wield.go_on(if speed > 4.3 || self.idle > 14.0 { Do::Carry } else { Do::Ready });
+                }
+            }
+        }
+        // ---- and the works of it
+        for d in self.wield.step(dt) {
+            match d {
+                Did::Heard(c) => out.push(Event::Worked { by: PLAYER, cue: c, at: eye }),
+                Did::In(n) => self.owed.push(Owed::In(n)),
+                Did::Lands(s) => {
+                    let charge = self.wield.charge;
+                    self.owed.push(Owed::Blow { s, charge, arm: if gun { bloom_core::life::fight::butt(&arm) } else { arm } });
+                    if hums && self.wield.load > 0 {
+                        self.climb[0] += 0.010 + 0.02 * charge;
+                    }
+                }
+                Did::Done(_) => {}
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn shoots(&mut self, arm: &Arm, eye: Vec3, look: Vec3, alt: bool, speed: f32, skill: f32, out: &mut Vec<Event>) {
+        self.spent = true;
+        let charge = self.wield.charge;
+        let mut r = self.rng.fork("trigger");
+        match self.wield.pull(&mut r, 0.0) {
+            Pull::Bang => {
+                let bow = self.wield.facts().is_some_and(|f| f.action == Action::Draw);
+                let aimed = self.sight;
+                let true_ = arm.has(Trick::True) && self.wield.heat < 0.12;
+                let spread = if true_ { -arm.spread } else { arm.spread * (0.5 - 0.9 * aimed) + speed.min(5.0) * 0.5 + 3.0 * (1.0 - skill) * (1.0 - 0.6 * aimed) + self.wield.heat * 2.2 };
+                let from = eye + look * 0.35 - Vec3::Y * 0.05;
+                let hot = if arm.has(Trick::Heat) { 1.0 + 0.5 * self.wield.heat } else { 1.0 };
+                let (hot, c) = if bow { (0.35 + 0.65 * charge, 0.0) } else { (hot, charge) };
+                let arm = if bow { Arm { speed: arm.speed * (0.45 + 0.55 * charge), ..*arm } } else { *arm };
+                self.owed.push(Owed::Shot { from, look, spread, hot, charge: c, arm });
+                self.wield.charge = 0.0;
+                self.flashes += 1;
+                let up = (0.010 + 0.055 * arm.kick) * (1.0 - 0.25 * alt as u8 as f32) * (1.0 + 0.5 * charge);
+                self.climb[0] = (self.climb[0] + up).min(0.16);
+                self.climb[1] += self.rng.range(-0.5, 0.5) * up;
+            }
+            Pull::Click => {
+                out.push(Event::Sound { name: "arm.dry", at: eye, loud: 0.5 });
+                if self.ammo > 0 {
+                    self.wield.reload(self.ammo.min(999) as u16, 0.35 + 0.35 * skill + 0.3 * self.know);
+                }
+            }
+            Pull::Jam => {
+                out.push(Event::Sound { name: "arm.dry", at: eye, loud: 0.7 });
+                out.push(Event::Worked { by: PLAYER, cue: Cue::Latch, at: eye });
+            }
+            Pull::Not => {}
+        }
+    }
+
+    pub fn view(&self, eye: Vec3, speed: f32) -> View {
+        View { eye, sight: self.sight, turn: self.turn, run: (speed / 5.0).min(1.0) }
+    }
+}
+
+#[godot_api(secondary)]
+impl BloomWorld {
+    /// The weapon in the hand, for a frame: is the finger down, is the other button, is it to be loaded, or looked
+    /// at? What the screen has to show of it at once: `shots` that have gone off, and what the camera does about it.
+    #[func]
+    fn trigger(&mut self, dt: f32, pull: bool, alt: bool, load: bool, admire: bool) -> VarDictionary {
+        let speed = Vec3::new(self.play.vel.x, 0.0, self.play.vel.z).length();
+        let (eye, look) = (self.play.eye, self.play.look);
+        let skill = self.play.skill;
+        let mut out = vec![];
+        self.play.trig.frame(dt.min(0.1), pull, alt, load, admire, eye, look, speed, skill, &mut out);
+        if let Some(st) = self.sim.clone().as_ref().and_then(|s| s.stage.try_lock()).as_deref_mut() {
+            let slot = self.play.slot;
+            self.play.trig.pays(st, slot, eye, look);
+        }
+        self.news.extend(out);
+        let t = &mut self.play.trig;
+        let shots = std::mem::take(&mut t.flashes);
+        let mut d = vdict! { "shots" => shots as i64, "climb" => t.climb[0], "swerve" => t.climb[1], "sight" => t.sight, "charge" => t.wield.charge, "heat" => t.wield.heat };
+        if let Some(p) = t.wield.piece {
+            d.set("weapon", &crate::arms::brief(&p));
+        }
+        d
+    }
+}
+
+/// Where a fist that is not holding anything in particular would strike from.
+pub fn ahead(yaw: f32) -> Vec3 {
+    dir_of(yaw)
+}
+
+/// The far end of it, as it is seen through one's own lens (`Play::fist`): the camera's space to the world's.
+pub fn seen_through(cam: Transform3D, lens: f32, p: Vector3) -> Vec3 {
+    conv::g3(cam * Vector3::new(p.x * lens, p.y * lens, p.z))
+}

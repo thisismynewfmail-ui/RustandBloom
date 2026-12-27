@@ -1,4 +1,5 @@
 //! Godot binding for Rust & Bloom.
+mod arms;
 mod art;
 mod ask;
 mod bearings;
@@ -21,6 +22,7 @@ mod rig;
 mod sim;
 mod sky;
 mod terrain;
+mod trigger;
 mod world;
 
 use godot::prelude::*;

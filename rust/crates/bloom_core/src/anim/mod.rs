@@ -7,6 +7,8 @@ pub mod cloth;
 pub mod expr;
 pub mod ik;
 pub mod links;
+pub mod reel;
+pub mod wield;
 
 use crate::body::face::FaceState;
 use crate::body::shape::Shape;
@@ -106,6 +108,13 @@ pub struct Drive<'a> {
     pub wind: Vec3,
     /// Hands currently full: [left, right], 1 = one-handed, 2 = needs both
     pub hold: [u8; 2],
+    /// A weapon in them, and what is being done with it.
+    pub arm: Option<&'a wield::Grasp>,
+    /// Of one's own arms: where the eye is.
+    pub view: Option<wield::View>,
+    /// The latest blow.
+    pub reel: Option<reel::Reel>,
+    pub woe: reel::Woe,
     pub ground: Ground<'a>,
 }
 
@@ -193,6 +202,7 @@ pub struct Animator {
     mood: Mood,
     /// off the ground: texels
     air: Follow<f32>,
+    arms: wield::Wielding,
 }
 
 fn deg(v: f32) -> f32 {
@@ -292,6 +302,7 @@ impl Animator {
             gait: style,
             mood: Mood::default(),
             air: Follow::default(),
+            arms: Default::default(),
             rest,
             shape,
         }
@@ -335,6 +346,17 @@ impl Animator {
             (1, A::Belly)
         };
         self.clutch = Some(Clutch { side, a, t: secs });
+    }
+
+    /// The same person in another shape: other clothes, a new wound. Whatever they were in the middle of, they
+    /// go on with.
+    pub fn refit(&mut self, shape: Shape, style: Style, tail: bool) {
+        self.rest = Rest::new(&shape);
+        self.style = style;
+        self.chains = Chains::new(&self.rest, tail, shape.s);
+        self.cloth = Cloth::new(&shape, &self.rest);
+        self.frames = Frames::solve(&self.rest, &self.pose);
+        self.shape = shape;
     }
 
     pub fn teleport(&mut self) {
@@ -652,7 +674,8 @@ impl Animator {
             -(roll_walk * 0.95 + 5.0 * sway * st.sway) - limp_roll * 0.7 + bk.spine[2] - lean.z * 0.4 + (af.list - af.roll * 0.8) * mild,
         ]);
         let bow = self.bow.to(self.bow_goal, 0.11, dt);
-        let sp = rx(-bow) * sp;
+        let (armed, cheek) = self.brace(dt, d);
+        let sp = rx(-bow) * sp * euler(armed);
         let half = Quat::IDENTITY.slerp(sp, 0.5);
         let fl_q = Quat::from_scaled_axis(flin * 0.5);
         pose.rot[B::Spine.i()] = fl_q * half;
@@ -744,7 +767,7 @@ impl Animator {
         fr = Frames::solve(&self.rest, pose);
         // the clip has the head, and what is felt has whatever the clip leaves
         let hush = 1.0 - 0.7 * self.act_w * (bk.head.iter().map(|v| v.abs()).sum::<f32>() > 12.0) as i32 as f32;
-        let nod = [bk.head[0] + af.nod * hush, bk.head[1] + af.shake * hush, bk.head[2] + af.tilt * hush];
+        let nod = [bk.head[0] + af.nod * hush + cheek[0], bk.head[1] + af.shake * hush + cheek[1], bk.head[2] + af.tilt * hush + cheek[2]];
         self.look(pose, &fr, dt, d, nod, hflin);
         fr = Frames::solve(&self.rest, pose);
         // frightened, and with nothing for the hands to do: they come up of themselves
@@ -759,6 +782,7 @@ impl Animator {
             }
         }
         self.hands(pose, &mut fr, d, &local);
+        self.wield(pose, &mut fr, dt, d, &local);
     }
 
     /// Keep feet planted where they land; choose where the next step falls.
@@ -1546,7 +1570,7 @@ mod tests {
         Drive {
             pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Stand, act: Act::None, rate: 1.0, tgt: None, gaze: None,
             mood: Mood::default(), signs: Signs { light: 1.0, ..Default::default() }, talk: 0.0, hurt: [0.0; 6], shock: 0.0, seat: 0.45,
-            wind: Vec3::ZERO, hold: [0, 0], ground: g,
+            wind: Vec3::ZERO, hold: [0, 0], arm: None, view: None, reel: None, woe: Default::default(), ground: g,
         }
     }
 

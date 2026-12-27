@@ -34,6 +34,46 @@ pub enum Topic {
     Burst(&'static str, bool),
     /// held, or touched on the arm; and were they glad of it
     Touched(bool, bool),
+    /// about a weapon: what is being said of it, and what it is called
+    Arms(Say, String),
+}
+
+/// What people say about weapons, and to them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Say {
+    /// with one pointed at them
+    Covered,
+    /// and they know what it does, from the last time
+    Again,
+    /// and they have no idea what it is
+    What,
+    /// pointed at them by somebody they like
+    Elsewhere,
+    /// shown to somebody, so that it need not be used
+    Warn,
+    /// a fine one, on somebody else
+    Nice,
+    /// they would not be seen dead with it
+    Ugly,
+    /// just picked up, and pleased with it
+    Mine,
+    /// just picked up, and no idea
+    Puzzle,
+    Dry,
+    Jam,
+    /// it went off
+    Oops,
+    /// a limb that will not do as it is told
+    Numb,
+    /// on fire
+    Burning,
+    /// it is a while ago, and it still hurts
+    Still,
+    /// what they dreamt of
+    Dreamt,
+    /// selling one, and buying one
+    Offer,
+    Want,
 }
 
 type Lines = &'static [&'static str];
@@ -61,6 +101,7 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
     let mut v: Vec<&'static str> = vec![];
     let mut add = |l: Lines| v.extend_from_slice(l);
     match t {
+        Topic::Arms(k, _) => add(super::patter::arms(*k)),
         Topic::Bye => add(&["Well. I should get on.", "See you, {you}.", "Mind how you go.", "I've kept you long enough.", "Until next time."]),
         Topic::Weather => add(&["{sky}", "{sky} My knees knew yesterday.", "{sky} It'll turn, it always does.", "{sky} I've the washing out, too.", "{sky} You'd think somebody was in charge of it."]),
         Topic::Work => {

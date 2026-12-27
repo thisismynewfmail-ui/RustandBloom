@@ -4,11 +4,12 @@
 //! them, a few at a time, and poses them.
 
 use crate::conv;
+use crate::arms::Arm;
 use crate::rig::NpcRig;
 use crate::terrain::BloomTerrain;
 use bloom_core::anim::clip::Act;
 use bloom_core::anim::links::Round;
-use bloom_core::anim::{Drive, Stance};
+use bloom_core::anim::{wield, Drive, Stance};
 use bloom_core::body::build::{self, PersonLook, PersonMesh};
 use bloom_core::body::drape::{COLS, ROWS};
 use bloom_core::body::skeleton::B;
@@ -39,6 +40,9 @@ struct Doll {
     /// when `now` arrived, seconds
     at: f64,
     hands: [Held; 2],
+    /// the weapon in them, and what hangs on their back and at their hip
+    arm: Arm,
+    slung: [Arm; 2],
     lit: Vector4,
     owed: f32,
     beat: u32,
@@ -265,14 +269,34 @@ impl Cast {
     pub fn near(&self, at: Vec3, r: f32) -> impl Iterator<Item = (Vec3, Id)> + '_ {
         self.dolls.iter().filter(move |(_, d)| (d.pos.x - at.x).hypot(d.pos.z - at.z) < r).map(|(i, d)| (d.pos, *i))
     }
-    pub fn strike(&mut self, id: Id, part: bloom_core::life::med::Part, dir: Vec3, force: f32) {
+    /// Which weapon somebody has in their hands, as far as anybody can see.
+    pub fn weapon_of(&self, id: Id) -> Option<bloom_arms::Piece> {
+        self.dolls.get(&id).and_then(|d| d.arm.piece())
+    }
+    /// Where the end of it is, and which way it looks; and where spent cases come out.
+    pub fn muzzle(&self, id: Id) -> Option<(Vec3, Vec3, Vec3)> {
+        let d = self.dolls.get(&id)?;
+        d.arm.piece()?;
+        let q = Quat::from_rotation_y(d.yaw);
+        Some((d.pos + q * d.arm.muzzle, q * d.arm.way, d.pos + q * d.arm.eject))
+    }
+    /// The pairs of points between which sparks jump, on whatever hums in somebody's hands, and how loudly it hums.
+    pub fn sparks(&self) -> impl Iterator<Item = (Id, Vec3, Vec3, f32)> + '_ {
+        self.dolls.iter().filter(|(_, d)| !d.arm.prongs.is_empty()).filter_map(|(id, d)| {
+            let c = d.now.arm.filter(|g| g.load > 0 && g.charge > 0.05)?.charge;
+            let q = Quat::from_rotation_y(d.yaw);
+            Some(d.arm.prongs.iter().map(move |p| (*id, d.pos + q * p[0], d.pos + q * p[1], c)))
+        }).flatten()
+    }
+    pub fn strike(&mut self, id: Id, part: bloom_core::life::med::Part, dir: Vec3, force: f32, how: item::How) {
         if let Some(d) = self.dolls.get_mut(&id) {
             let yaw = d.yaw;
             let mut rig = d.rig.bind_mut();
             if let Some(a) = &mut rig.anim {
                 let local = Quat::from_rotation_y(-yaw) * dir;
-                a.hit(part.bone(), local, 14.0 * force + 5.0);
-                if force > 0.12 {
+                // (current does not push)
+                a.hit(part.bone(), local, (14.0 * force + 5.0) * if how == item::How::Shock { 0.4 } else { 1.0 });
+                if force > 0.12 || matches!(how, item::How::Shock | item::How::Whip | item::How::Acid | item::How::Fire) {
                     a.clutch(part.bone(), local.z > 0.0, 2.0 + force * 6.0);
                 }
             }
@@ -353,7 +377,7 @@ impl Cast {
             let tall = mesh.shape.h / 32.0;
             rig.bind_mut().wear(*mesh, *look);
             let p = Puppet { id, tall, ..Default::default() };
-            self.inside.insert(id, Doll { rig, key, was: p.clone(), at: self.clock, hands: Default::default(), lit: Vector4::new(0.0, 0.0, 0.0, 1.0), owed: 0.0, beat: 0, pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, collar: None, born: None, now: p });
+            self.inside.insert(id, Doll { rig, key, was: p.clone(), at: self.clock, hands: Default::default(), arm: Default::default(), slung: Default::default(), lit: Vector4::new(0.0, 0.0, 0.0, 1.0), owed: 0.0, beat: 0, pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, collar: None, born: None, now: p });
         }
         for (k, id) in self.kept.iter().enumerate() {
             let Some(d) = self.inside.get_mut(id) else { continue };
@@ -373,7 +397,7 @@ impl Cast {
                 }
                 let ground = |_: f32, _: f32, _: f32| (pos.y, Vec3::Y);
                 a.update(dt, &Drive {
-                    pos, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Swim, act: Act::None, rate: 0.55, tgt: None, gaze: None, mood: d.now.mood, signs: d.now.signs, talk: 0.0, hurt: [0.0; 6], shock: 0.0, seat: 0.0, wind: Vec3::ZERO, hold: [0; 2], ground: &ground,
+                    pos, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Swim, act: Act::None, rate: 0.55, tgt: None, gaze: None, mood: d.now.mood, signs: d.now.signs, talk: 0.0, hurt: [0.0; 6], shock: 0.0, seat: 0.0, wind: Vec3::ZERO, hold: [0; 2], arm: None, view: None, reel: None, woe: Default::default(), ground: &ground,
                 });
             }
             rig.light(Vector4::new(0.74, 0.86, 0.90, 0.0));
@@ -414,7 +438,7 @@ impl Cast {
                     rig.bind_mut().dress_defaults();
                     parent.add_child(&rig);
                     rig.bind_mut().wear(*mesh, *look);
-                    self.dolls.insert(id, Doll { rig, key, was: p.clone(), at: self.clock, hands: Default::default(), lit: Vector4::new(0.0, 0.0, 0.0, 1.0), owed: 0.0, beat: id % 5, pos: p.pos, yaw: p.yaw, vel: Vec3::ZERO, collar: None, born: None, now: p });
+                    self.dolls.insert(id, Doll { rig, key, was: p.clone(), at: self.clock, hands: Default::default(), arm: Default::default(), slung: Default::default(), lit: Vector4::new(0.0, 0.0, 0.0, 1.0), owed: 0.0, beat: id % 5, pos: p.pos, yaw: p.yaw, vel: Vec3::ZERO, collar: None, born: None, now: p });
                 }
             }
         }
@@ -551,7 +575,11 @@ impl Cast {
                         shock: p.shock,
                         seat: p.seat,
                         wind: self.wind,
-                        hold: p.hold.map(grip_of),
+                        hold: if p.arm.is_some() { [0; 2] } else { p.hold.map(grip_of) },
+                        arm: p.arm.as_ref().filter(|_| perch.is_none()),
+                        view: None,
+                        reel: p.reel,
+                        woe: p.woe,
                         ground: &ground,
                     },
                 );
@@ -596,9 +624,19 @@ impl Cast {
             }
             // what is in the hands
             let grips = rig.anim.as_ref().map(|a| [a.grip(false), a.grip(true)]);
+            let shown = rig.anim.as_ref().and_then(|a| a.weapon()).filter(|_| dist < 90.0).cloned();
+            let hung = [0, 1].map(|i| p.slung[i].filter(|_| dist < 45.0).and_then(|q| rig.anim.as_ref().map(|a| {
+                let (b, at) = wield::stowed(&a.shape, &a.rest, &q.frame(), false);
+                (q, Affine3A::from_scale(Vec3::splat(1.0 / 32.0)) * a.frames.0[b.i()] * at)
+            })));
             drop(rig);
+            let mut on = d.rig.clone().upcast::<Node3D>();
+            d.arm.show(&mut on, shown.as_ref(), d.lit, Vector2::new(1.0, 0.0), layer, false);
+            for (i, h) in hung.into_iter().enumerate() {
+                d.slung[i].rest(&mut on, h.map(|h| h.0), h.map_or(Affine3A::IDENTITY, |h| h.1), d.lit, layer, false);
+            }
             for s in 0..2 {
-                let want = if dist < 45.0 { p.hold[s] } else { 0 };
+                let want = if dist < 45.0 && p.arm.is_none() { p.hold[s] } else { 0 };
                 if let Some(g) = &grips {
                     d.hands[s].show(&mut d.rig, want, &g[s], s == 1, terrain, d.lit, Vector2::new(1.0, 0.0), layer);
                 }

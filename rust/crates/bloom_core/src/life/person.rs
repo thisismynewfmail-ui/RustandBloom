@@ -94,6 +94,8 @@ pub enum Deed {
     Robbed,
     /// drove something of theirs into the ground, or something else into it
     Wrecked,
+    /// held a weapon on somebody
+    Menaced,
 }
 impl Deed {
     /// How it leaves people feeling about whoever did it, and how much it is worth telling.
@@ -120,6 +122,7 @@ impl Deed {
             Deed::Seized => (-0.9, 0.95),
             Deed::Robbed => (-0.6, 0.7),
             Deed::Wrecked => (-0.35, 0.45),
+            Deed::Menaced => (-0.45, 0.6),
             Deed::Escaped => (0.0, 0.8),
             Deed::Told => (-0.05, 0.2),
             _ => (0.02, 0.08),
@@ -134,7 +137,7 @@ impl Deed {
             Deed::Fled => "ran from", Deed::Fought => "fought", Deed::Won => "beat", Deed::Lost => "lost to", Deed::Vanished => "was the last to see", Deed::Machine => "saw a machine take",
             Deed::Trespass => "broke in on", Deed::Begged => "begged from", Deed::Danced => "danced with", Deed::Prayed => "prayed for", Deed::Drunk => "drank with", Deed::Confided => "confided in",
             Deed::Lied => "lied to", Deed::Joined => "went off with", Deed::Paid => "paid", Deed::Praised => "praised", Deed::Shocked => "used a baton on", Deed::Explored => "explored with",
-            Deed::Wonder => "marvelled with", Deed::Nightmare => "dreamed of", Deed::Seized => "held captive", Deed::Escaped => "got away from", Deed::Told => "told the watch about", Deed::Wrecked => "drove into something belonging to", Deed::Robbed => "robbed",
+            Deed::Wonder => "marvelled with", Deed::Nightmare => "dreamed of", Deed::Seized => "held captive", Deed::Escaped => "got away from", Deed::Told => "told the watch about", Deed::Menaced => "held a weapon on", Deed::Wrecked => "drove into something belonging to", Deed::Robbed => "robbed",
         }
     }
 }
@@ -439,6 +442,9 @@ pub struct Person {
     /// what they last chose to have on: anything else is somebody else's doing
     #[serde(default)]
     pub dressed: u64,
+    /// what they know of weapons, and what they cannot forget about one
+    #[serde(default, skip_serializing_if = "super::arms::Lore::is_none")]
+    pub lore: super::arms::Lore,
     #[serde(skip)]
     pub pheno: Option<Arc<Pheno>>,
 }

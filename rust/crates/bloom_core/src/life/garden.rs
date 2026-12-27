@@ -337,7 +337,7 @@ mod tests {
         st.at.insert(id, 0);
         st.soc.live.insert(id);
         st.ordain(id, "god", true);
-        let arm = Arm { how: How::Edge, damage: 60.0, reach: 2.0, pace: 0.5, ammo: 0, load: 0, spread: 0.0, pellets: 1, two: false, noise: 4.0 };
+        let arm = Arm { how: How::Edge, damage: 60.0, reach: 2.0, pace: 0.5, ..Arm::BARE };
         for k in 0..40 {
             st.wound(id, 0, 0.3 + 0.016 * k as f32, 0.1, &arm, 1.0, Vec3::Z);
             st.tick(0.05);

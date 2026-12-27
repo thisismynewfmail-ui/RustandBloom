@@ -23,7 +23,13 @@ var nudge := Vector3.ZERO  # a step one takes while a window has the floor
 var _face_cam := Camera3D.new()
 var _stride := 0.0
 var _lean := Vector2.ZERO
+## One's own arms are seen through a longer lens (`ARM_LENS` in `play.rs`)
+const LENS := 1.45
 var _raise := 0.0
+## what the weapon in the hand said last, whether it is to be loaded, and how long that key has been down
+var _trig := {}
+var _load := false
+var _t_look := 0.0
 var _kick := 0.0
 var _land := 0.0
 var _aim_t := 0.0
@@ -202,7 +208,7 @@ func _process(dt: float) -> void:
 	hold = world.player_frame(dt, _raise, third > 0 or hovering)
 	_dress(dt)
 	world.player_palm(cam.global_transform, hand.transform, third > 0 or hovering)
-	world.player_tell(-cam.global_basis.z if third == 0 else look_dir(), hold.get("raised", false) or (hold.get("gun", false)), game.busy() and game.screen.stops)
+	world.player_tell(-cam.global_basis.z if third == 0 else look_dir(), hold.get("arm", false) or hold.get("raised", false), game.busy() and game.screen.stops)
 	_aim_t -= dt
 	if _aim_t <= 0.0 and free:
 		_aim_t = 0.05
@@ -399,7 +405,10 @@ func _place_camera(dt: float, me: Dictionary) -> void:
 	_drag = _drag.lerp(Vector2(side.x, side.y + 0.35) * pull.w, 1.0 - exp(-dt * 14.0))
 	shake += pull.w * pull.w * 0.006
 	_kick = lerpf(_kick, hold.get("kick", 0.0), 1.0 - exp(-dt * 30.0))
-	var rot := Vector3(pitch + _kick + sin(t * 1.1) * _sick * 0.04 + _drag.y * 0.035 + randf_range(-shake, shake), yaw + sin(t * 0.7) * _sick * 0.05 - _drag.x * 0.05 + randf_range(-shake, shake), roll - _drag.x * 0.05)
+	# what the weapon does to one's aim comes on top, and goes off again
+	pitch = minf(pitch + float(_trig.get("climb", 0.0)) * dt * 1.4, PI * 0.49)
+	yaw += float(_trig.get("swerve", 0.0)) * dt * 1.2
+	var rot := Vector3(pitch + _kick + float(_trig.get("climb", 0.0)) + sin(t * 1.1) * _sick * 0.04 + _drag.y * 0.035 + randf_range(-shake, shake), yaw + sin(t * 0.7) * _sick * 0.05 - _drag.x * 0.05 + randf_range(-shake, shake), roll - _drag.x * 0.05)
 	if not me.get("alive", true):
 		eye = move["pos"] + Vector3(0, 0.35, 0)
 		rot = Vector3(-0.1, yaw, 1.2)
@@ -413,9 +422,7 @@ func _place_camera(dt: float, me: Dictionary) -> void:
 			cam.basis = Basis.looking_at(d.normalized() * Vector3(1, 1, 1) * -1.0)
 		var far: float = world.clear_to(eye, d.normalized(), d.length())
 		cam.position = eye + d.normalized() * maxf(far - 0.2, 0.2)
-	var gun: bool = hold.get("gun", false)
-	var want := 1.0 if gun and not game.busy() and Input.is_action_pressed("alt") else 0.0
-	_raise = lerpf(_raise, want, 1.0 - exp(-dt * 12.0))
+	_raise = _trig.get("sight", 0.0)
 	var fov: float = Prefs.v["fov"]
 	fov += clampf((move["speed"] - 3.6) * 3.2, 0.0, 7.0)
 	cam.fov = lerpf(cam.fov, lerpf(fov, fov * 0.62, _raise), 1.0 - exp(-dt * 12.0))
@@ -481,9 +488,8 @@ func _hands(dt: float) -> void:
 			world.throw(Input.is_key_pressed(KEY_CTRL))
 			game.sound("swish", 0.4)
 	if Input.is_action_just_pressed("shape"):
-		if hold.get("gun", false):
-			if world.reload() < 0.0:
-				game.sound("click", 0.5)
+		if hold.get("arm", false):
+			_load = true
 		else:
 			_form += -1 if Input.is_key_pressed(KEY_SHIFT) else 1
 			game.hud.toast("Cutting blocks as: %s" % world.set_form(_form), "hammer")
@@ -507,14 +513,23 @@ func _hands(dt: float) -> void:
 		return
 	_pull_t = 0.0
 	world.reel(false)
-	# left hand: break or strike
-	var arm: bool = hold.get("gun", false) or kind in ["person", "beast"] or _weapon()
-	if arm and Input.is_action_pressed("attack"):
+	# a weapon is a business of its own: both buttons belong to it
+	if hold.get("arm", false) or _trig.has("weapon"):
 		_stop_digging()
-		if kind == "prop" and not hold.get("gun", false) and Input.is_action_just_pressed("attack"):
-			game.outcome(world.knock())
-		if world.attack(_raise > 0.5) >= 0.0 and hold.get("gun", false):
-			game.fx.flash(cam.global_transform * Vector3(0.12, -0.12, -0.9))
+		_t_look = _t_look + dt if Input.is_action_pressed("shape") else 0.0
+		var over := _t_look > 0.45 and _t_look - dt <= 0.45
+		_trig = world.trigger(dt, Input.is_action_pressed("attack"), Input.is_action_pressed("alt"), _load and not over, over)
+		_load = false
+		for i in int(_trig.get("shots", 0)):
+			game.fx.flash(_trig["weapon"], muzzle(), way())
+		if int(_trig.get("shots", 0)) > 0:
+			_land = minf(_land + 0.01, 0.03)
+		return
+	_trig = {}
+	# left hand: break or strike
+	if kind in ["person", "beast"] and Input.is_action_pressed("attack"):
+		_stop_digging()
+		world.attack()
 	elif Input.is_action_pressed("attack"):
 		if kind == "block":
 			var d: float = world.dig(dt)
@@ -536,14 +551,14 @@ func _hands(dt: float) -> void:
 				if kind == "prop":
 					game.outcome(world.knock())
 				else:
-					world.attack(false)
+					world.attack()
 	else:
 		_stop_digging()
 	# right hand: put, sow, eat
 	if collar:
 		if Input.is_action_just_pressed("alt"):
 			_collar(kind)
-	elif not hold.get("gun", false):
+	else:
 		_use_t -= dt
 		# (blocks and seed go on being laid for as long as the button is held; a cup is lifted once)
 		var on: bool = not _held().get("kind", "") in ["goods", "food"]
@@ -589,6 +604,25 @@ var _form := 0
 
 func _weapon() -> bool:
 	return _held().get("kind", "") == "weapon"
+
+
+## Where the end of one's weapon is, as one sees it, and which way it looks; the place of anything else on it is
+## found in the same way.
+func muzzle() -> Vector3:
+	return seen(hold.get("muzzle", Vector3(0.12, -0.12, -0.9)))
+
+
+func seen(p: Vector3) -> Vector3:
+	if third > 0 or hovering:
+		return p
+	var q := hand.transform * p
+	return cam.global_transform * Vector3(q.x * LENS, q.y * LENS, q.z)
+
+
+func way() -> Vector3:
+	if third > 0 or hovering:
+		return hold.get("way", look_dir())
+	return (cam.global_basis * (hand.basis * Vector3(hold.get("way", Vector3.FORWARD)))).normalized()
 
 
 func _stop_digging() -> void:

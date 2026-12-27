@@ -106,7 +106,7 @@ impl Stage {
                 let (mut r2, m) = (self.rng.fork("doll"), self.me());
                 let ph = m.pheno();
                 m.body.strike(Part::HandL, How::Point, 4.0, 0.0, &ph.med, &mut r2);
-                self.events.push(Event::Hurt { part: Part::HandL, force: 0.2 });
+                self.events.push(Event::Hurt { part: Part::HandL, force: 0.2, how: How::Point });
                 say("They are real, and there are thirty-two. It has not been fed.")
             }
             p::RIB_BASKET | p::BREATHING_WARDROBE => {

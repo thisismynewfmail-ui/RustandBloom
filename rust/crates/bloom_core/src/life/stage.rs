@@ -13,6 +13,8 @@ use super::society::Society;
 use super::space::{self, Bulk, Gait, Legs, Solid, Space, Touch, Way};
 use super::talk::Topic;
 use crate::anim::clip::Act;
+use crate::anim::reel::{Reel, Woe};
+use crate::anim::wield::{Do, Grasp};
 use crate::anim::Stance;
 use crate::civ::arch::*;
 use super::build::Place;
@@ -56,10 +58,18 @@ pub struct You {
     pub sky: crate::world::weather::Local,
     /// hands and feet, when they are driving something
     pub drive: Option<super::drive::Want>,
+    /// the weapon in their hand
+    pub arm: Option<Grasp>,
+}
+impl You {
+    /// How strong the daylight is where they are, 0 .. 1.
+    pub fn sky_light(&self, c: &crate::time::Clock) -> f32 {
+        ((c.hour() - 6.0) / 12.0 * std::f32::consts::PI).sin().max(0.0) * (1.0 - 0.6 * self.sky.cloud) * self.lit.clamp(0.0, 1.0)
+    }
 }
 impl Default for You {
     fn default() -> Self {
-        You { pos: Vec3::ZERO, eye: Vec3::Y * 1.6, vel: Vec3::ZERO, yaw: 0.0, look: Vec3::NEG_Z, crouch: false, tall: 1.7, held: 0, drawn: false, lit: 1.0, in_talk: false, here: false, noise: 0.0, hand: Vec3::Y, reel: false, slot: 0, sky: Default::default(), drive: None }
+        You { pos: Vec3::ZERO, eye: Vec3::Y * 1.6, vel: Vec3::ZERO, yaw: 0.0, look: Vec3::NEG_Z, crouch: false, tall: 1.7, held: 0, drawn: false, lit: 1.0, in_talk: false, here: false, noise: 0.0, hand: Vec3::Y, reel: false, slot: 0, sky: Default::default(), drive: None, arm: None }
     }
 }
 
@@ -76,9 +86,26 @@ pub enum Event {
     Shot { from: Vec3, to: Vec3, by: Id },
     Spark { at: Vec3 },
     Toast(String),
-    Hurt { part: Part, force: f32 },
-    /// a body jolted by a blow, for whoever is drawing it
-    Strike { who: Id, part: Part, dir: Vec3, force: f32 },
+    /// the player is hurt: where, how badly, and with what
+    Hurt { part: Part, force: f32, how: How },
+    /// a body jolted by a blow, for whoever is drawing it: what was in the blow, and where it came in
+    Strike { who: Id, part: Part, dir: Vec3, force: f32, how: How, at: Vec3 },
+    // ---- weapons
+    /// one has gone off; and where everything that came out of it ended, unless that is still on its way
+    Fired { by: Id, piece: Piece, from: Vec3, ends: Vec<super::bolts::End>, charge: f32 },
+    /// something slower has left it
+    Loosed { id: u32, by: Id, piece: Piece, from: Vec3, vel: Vec3, fall: f32 },
+    Bounced { id: u32, at: Vec3, vel: Vec3 },
+    /// and has got where it was going
+    Landed { id: u32, at: Vec3, normal: Vec3, on: u16, who: Id },
+    /// current, from the end of it to somebody and on to the next
+    Arced { by: Id, piece: Piece, path: Vec<Vec3>, force: f32 },
+    /// all at once and everywhere: so many metres of it
+    Burst { at: Vec3, how: How, size: f32 },
+    /// what it leaves on a wall
+    Scar { at: Vec3, normal: Vec3, on: u16, how: How, size: f32 },
+    /// somebody's hands at a weapon, as it is heard
+    Worked { by: Id, cue: bloom_arms::mech::Cue, at: Vec3 },
     Died { who: Id },
     /// the player is held in the air by something, here
     Carried { at: Vec3 },
@@ -121,6 +148,13 @@ pub struct Puppet {
     pub tall: f32,
     /// what they sit in, and where in it
     pub ride: Option<(u32, u8)>,
+    /// a weapon in their hands, and what is being done with it
+    pub arm: Option<Grasp>,
+    /// and what they carry for all to see: one long, one short
+    pub slung: [Option<Piece>; 2],
+    /// the latest blow, and all that has not passed off yet
+    pub reel: Option<Reel>,
+    pub woe: Woe,
 }
 
 /// Everybody at a glance, taken at the start of each step.
@@ -144,6 +178,25 @@ pub struct Shade {
     pub kind: Being,
     /// half the width of whatever a blow has to miss
     pub wide: f32,
+    /// a weapon, where everybody can see it
+    pub arm: Option<Glimpse>,
+}
+/// What anybody can see of a weapon in somebody's hands.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Glimpse {
+    pub piece: Piece,
+    pub what: Do,
+    /// which way it points
+    pub dir: Vec3,
+    /// humming, crackling, drawn: 0 .. 1
+    pub charge: f32,
+}
+impl Glimpse {
+    /// Is it meant for whoever stands here?
+    pub fn at(&self, from: Vec3, me: Vec3) -> bool {
+        let d = me - from;
+        self.what.raised() && (d.length() < 0.6 || self.dir.dot(d.normalize_or_zero()) > 1.0 - 0.012 - 0.10 / d.length().max(1.0))
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Being { Person, You, Beast, Machine }
@@ -199,6 +252,11 @@ pub struct Stage {
     /// the latest of them: who, from where, to where, and what stopped them
     pub woes: VecDeque<(Id, Vec3, Vec3, String)>,
     pub things: Vec<super::hands::Thing>,
+    /// arrows, bombs, balls of fire: whatever is in the air just now
+    pub bolts: Vec<super::bolts::Bolt>,
+    pub(super) next_bolt: u32,
+    /// the latest blow the player has had
+    pub blow: Option<Reel>,
     pub chests: FxHashMap<(i32, i32, i32), item::Bag>,
     /// a piece of ground being looked at, before anybody breaks it
     pub looking: Option<Box<super::groundwork::Look>>,
@@ -273,6 +331,22 @@ pub struct Stage {
     pub(super) lie: super::drive::Lie,
     /// stretches of road with something coming along them
     pub(super) sweeps: Vec<super::drive::Sweep>,
+}
+
+/// What somebody carries for all to see, apart from what is in their hand: the longest thing over the shoulder, and
+/// something at the hip. Tools stay in the bag, and so do knives.
+pub fn slung(q: &Person, hand: Option<Piece>) -> [Option<Piece>; 2] {
+    let mut out: [Option<Piece>; 2] = [None; 2];
+    for p in q.bag.slots.iter().flatten().filter_map(|s| s.piece) {
+        if Some(p) == hand || p.class.is_tool() || p.has(bloom_arms::Trick::Sly) && !p.class.is_long() {
+            continue;
+        }
+        let k = !p.class.is_long() as usize;
+        if out[k].is_none_or(|o| p.facts().value > o.facts().value) {
+            out[k] = Some(p);
+        }
+    }
+    out
 }
 
 /// What a body's state does to its face.
@@ -352,6 +426,9 @@ impl Stage {
             found: 0,
             woes: VecDeque::new(),
             things: vec![],
+            bolts: vec![],
+            next_bolt: 0,
+            blow: None,
             chests: FxHashMap::default(),
             looking: None,
             trip: None,
@@ -456,6 +533,7 @@ impl Stage {
         self.pull_chains(dt);
         self.hear_bells();
         t.lap(5);
+        self.fly(dt);
         self.bodies(dt);
         self.loose(dt);
         self.wind_down();
@@ -549,6 +627,7 @@ impl Stage {
                 lit: a.lit,
                 kind: Being::Person,
                 wide: 0.27,
+                arm: a.wield.piece.map(|piece| Glimpse { piece, what: a.wield.what, dir: a.wield.at.map_or(dir_of(a.yaw), |t| (t - a.eye()).normalize_or(dir_of(a.yaw))), charge: a.wield.charge }),
             });
         }
         if self.you.here {
@@ -572,6 +651,7 @@ impl Stage {
                 lit: if self.hidden() { 0.0 } else { y.lit },
                 kind: Being::You,
                 wide: 0.27,
+                arm: y.arm.map(|g| Glimpse { piece: g.piece, what: g.what, dir: y.look, charge: g.charge }),
             });
         }
         self.shade_beasts();
@@ -618,6 +698,10 @@ impl Stage {
             hold: a.hold,
             tall: a.tall,
             ride: a.ride,
+            arm: a.wield.grasp(),
+            slung: slung(q, a.wield.piece),
+            reel: a.reel,
+            woe: Woe { cringe: a.cringe(), ..Woe::of(b) },
         }
     }
 
@@ -1368,6 +1452,8 @@ impl Stage {
         if a.posed {
             return;
         }
+        self.handle_arms(a, dt);
+        self.under_arms(a, dt);
         if a.ride.is_some() {
             self.riding(a, dt);
             self.live_through(a, dt);
@@ -1393,6 +1479,11 @@ impl Stage {
                 self.drift(a, v, dt);
                 return;
             }
+        }
+        if self.reeling(a, dt) {
+            self.drift(a, want, dt);
+            self.live_through(a, dt);
+            return;
         }
         let react = a.react;
         if a.bound == Bound::Led && !matches!(react, React::Held { .. } | React::Down { .. } | React::Fight { .. }) {
@@ -1491,6 +1582,10 @@ impl Stage {
         let over = self.soc.errands[a.id as usize].as_ref().is_none_or(|e| now >= e.until && (a.arrived || now >= e.until + 90.0)) || self.pressing(a);
         if over && !matches!(a.plan.front(), Some(Step::Do { .. } | Step::Talk { .. } | Step::Order { .. } | Step::Show { .. } | Step::Tell | Step::Call | Step::Toll | Step::Rescue { .. })) || a.plan.is_empty() {
             self.turn_page(a);
+            return Vec3::ZERO;
+        }
+        // a rifle lying in the road is not walked past
+        if ((self.time * 20.0) as u32).wrapping_add(a.id) % 50 == 0 && matches!(a.plan.front(), Some(Step::Go { .. } | Step::Wait(_) | Step::Stay(Stay::Mill | Stay::Patrol | Stay::Serve | Stay::Still | Stay::Alone))) && self.eye_arms(a) {
             return Vec3::ZERO;
         }
         let step = a.plan.front().cloned().expect("not empty");
@@ -1685,6 +1780,9 @@ impl Stage {
                     done = true;
                 }
             }
+            Step::Arm { thing } => done = self.pick_arm(a, *thing, dt),
+            Step::Strip { who } => done = self.strip(a, *who, dt),
+            Step::Admire { secs } => done = self.turn_over(a, *secs, dt),
             Step::Fetch { item, at } => {
                 let k = self.things.iter().position(|t| t.stack.id == *item && (t.pos - *at).length() < 2.5);
                 if a.t - dt <= 0.0 {
@@ -2350,7 +2448,7 @@ impl Stage {
     }
 
     /// Bodies obey the world: walls, gravity, water and each other.
-    fn drift(&mut self, a: &mut Live, want: Vec3, dt: f32) {
+    pub(super) fn drift(&mut self, a: &mut Live, want: Vec3, dt: f32) {
         if a.anchored {
             a.vel = Vec3::ZERO;
             return;
