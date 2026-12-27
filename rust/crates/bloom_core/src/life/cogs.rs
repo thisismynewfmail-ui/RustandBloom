@@ -759,6 +759,71 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
                 &["{price}. I do the one thing. But you should see me do it!", "%~Take me round the block! You'd see! I'd do the whole block!"],
             ]);
         }
+        Cog::Door => {
+            // it would not take much
+            v.class(m, [
+                &["There is a road that begins behind this building. I have established that it goes somewhere.", "If I were asked to leave, I would have no objection prepared. I mention it because I noticed."],
+                &["If somebody were to say 'come along', just like that, I don't know what I'd do. I do know.", "You've got the shoes of somebody who's going somewhere. I look at people's shoes, when they go."],
+                &["Is it far, where you're going? I only ask. I've never asked before. Is it?", "I've got a small bag. I packed it in the spring. There's nothing in it, really. It's only that it's packed."],
+                &["You go places. Need anything carried?", "That hill. What's behind it?"],
+                &["What's it like, where you live? Would there be room for one more thing by the door?", "%Does your street want doing? Wherever it is? I could come and look at it."],
+            ]);
+            v.when(m.dread() > 0.4, &["You're leaving, aren't you? People do. I'd be very quiet. I'd be hardly there."]);
+        }
+        Cog::Abroad => {
+            // it has gone along, and here it is
+            v.so(m.wild(), m, [
+                &["There is no kerb. I have looked for it. The ground goes on without one.", "Distance from {place}: increasing. I keep reading the figure out to myself. It is a good figure.", "Nobody has put up a notice. How do people know what this is?"],
+                &["There's nobody looking. There isn't anybody. What do I do with my face?", "It smells, I expect. Does it? Tell me what of. Take your time.", "I was once photographed in front of a picture of this. The picture was tidier."],
+                &["Oh, look at it all! Who does all this? Who does the leaves?", "I've read about hills. They never said that one has to go up them.", "I keep looking round for whatever I've forgotten. I think that it's the ceiling.", "Is it allowed? All of it? Just to be walked about in?"],
+                &["Nobody built this. Hm. It holds.", "No walls. Could put one there. Won't.", "Quiet. No bell."],
+                &["It's all floor! It's floor as far as you can see!", "It doesn't go back to where it starts! It just goes ON!", "%There's dirt EVERYWHERE! It's meant to be here! I've asked it!"],
+            ]);
+            v.so(!m.wild(), m, [
+                &["This is another town. It is laid out like ours, by somebody who had not seen ours.", "Everybody here is a stranger. So am I. That makes it even."],
+                &["Nobody here knows what I'm for. Don't tell them.", "They look at me here as if I'd come from somewhere. I HAVE come from somewhere."],
+                &["Everybody's got different curtains! I'd never thought of that. That they'd all have curtains, and that they'd be different.", "They've got lamps as well. I said good evening to one. I thought that I'd better."],
+                &["Good walls. Not ours.", "They lift with their backs here as well."],
+                &["I don't know ANY of these kerbs!", "It's all new round here. It's all old, but it's all new."],
+            ]);
+            v.when(m.wild() && m.night(), &["I hadn't known that there were so many. One only ever sees them between the roofs.", "It's as dark as when I'm off. Only I'm here. Say something, would you?"]);
+            v.when(m.held_by_you(), &["You're walking and I'm looking. It's a very good arrangement. Turn round, would you? I want to see where we've been."]);
+        }
+        Cog::Yard => {
+            // where they are taken to pieces, and somebody is walking it in that direction
+            v.class(m, [
+                &["I know this street. I know what is at the end of it. Please state the purpose of this route.", "Turn left. I am asking you to turn left. It does not matter what is on the left."],
+                &["Darling, not this way. There's a noise at the end of it that I can't smile through.", "If that's where we're going, I'd sooner be told. If it isn't, I'd still sooner be told."],
+                &["Oh, we're not. Are we? It's only that I can hear the belt. We're only going past. Tell me that we're only going past.", "I'll be good. I'll be so useful. Which way are we going? Is it past? Do say that it's past.", "They sent one of us here to be looked at. She was only to be looked at."],
+                &["Not there.", "I can hear it. Go round.", "You go in there, you go in without me."],
+                &["Not this street! I know this street! Everything goes in, and it's only ever the cart that comes out!"],
+            ]);
+            v.when(m.held_by_you(), &["Hold me tighter. Would you? Only until we're past it.", "Don't let them see me. Put your coat over. I don't mind the dark, for once."]);
+            v.when(m.trust > 0.45, &["I know that you wouldn't. I do know it. Walk a little faster, all the same."]);
+        }
+        Cog::Mine => {
+            v.so(m.talk == Talk::Made, m, [
+                &["That {part} is mine. I do not require it back. I require it to be known.", "I could tell you the number on that {part} with my eyes shut."],
+                &["That's my {part}. I always did think that it looked better in motion.", "I'd know that {limb} anywhere. It's the only one that ever waved back at me."],
+                &["Oh. That's. I do beg your pardon. It's only that you've got my {part} on. No, keep it. Keep it. It suits you.", "It used to do that with me, too. That little turn, at the end. I'd always thought that it was me who did that."],
+                &["Mine, that. Look after it.", "That {limb}. It pulls to one side. It always did."],
+                &["That's mine! That's my {part}! It went past! It's still going!"],
+            ]);
+            v.so(m.talk != Talk::Made, m, [
+                &["That is my {part}. You are holding it upside down.", "The {limb} in your hand: I am the rest of it."],
+                &["I know that {limb}. I'd know it anywhere. We were introduced at the works.", "That's one of mine that you've got there. It's all right. I'm used to seeing it from this side by now."],
+                &["That's. I'm so sorry. That's mine. You've got my {part} there. It's got my little chip in it.", "Oh, there it is! I'd wondered. Is it all right? Has it been in the wet?"],
+                &["Mine, that. The {part}.", "Careful with it. It's still me, that."],
+                &["That's my {part}! You found it! Did it say anything?"],
+            ]);
+        }
+        Cog::Spies => v.class(m, [
+            &["You are carrying {a_limb}. I am short of one. I am only putting the two facts next to each other."],
+            &["Is that {limb} spoken for? It isn't my colour. I could make it my colour.", "I couldn't help noticing what you've got there. I couldn't help noticing it for the whole of the time that you've been standing here."],
+            &["Is that anybody's? The {limb}? I'm not asking. I'm only asking whether it's anybody's.", "Oh. You've got {a_limb}. How nice. No, I only thought how nice it must be, to have a spare."],
+            &["{a_limb}. You using that?", "That'd go on."],
+            &["You've got {a_limb}! Is it a spare one? I could do such a lot with a spare one!"],
+        ]),
         Cog::Astride => {
             v.any(&["The body goes where it goes. I'm only up here. I tell people good {day} as we pass.", "I'm on top of {a_make}. We've not been introduced. It does the {limb}work, and I do the looking.", "It wants the gutter. I can feel it wanting the gutter. I've never in my life wanted a gutter."]);
             v.class(m, [

@@ -28,6 +28,8 @@ pub enum Cue {
     /// into a thing that has a place for them, and out of it again
     PutIn,
     TakenOut,
+    /// the same, by somebody with a screwdriver, in the middle of the night
+    Stolen,
     OutOfBag,
     /// what they were in has been taken away, or has come to pieces
     FellOut,
@@ -59,9 +61,9 @@ pub enum Cue {
     Warns,
 }
 impl Cue {
-    pub const ALL: [Cue; 26] = {
+    pub const ALL: [Cue; 27] = {
         use Cue::*;
-        [Lifted, SetDown, Dropped, Struck, Kicked, Thrown, PutIn, TakenOut, OutOfBag, FellOut, Crowned, FaceDown, UpsideDown, InWater, Alone, Beg, Back, You, Mate, Sing, Mutter, Greets, Stop, Cross, Fortune, Warns]
+        [Lifted, SetDown, Dropped, Struck, Kicked, Thrown, PutIn, TakenOut, Stolen, OutOfBag, FellOut, Crowned, FaceDown, UpsideDown, InWater, Alone, Beg, Back, You, Mate, Sing, Mutter, Greets, Stop, Cross, Fortune, Warns]
     };
 }
 
@@ -78,6 +80,7 @@ fn plain(c: Cue) -> Lines {
         Cue::Thrown => &["No, no, no, put me down, put me...", "Which way is up? Which way is up?", "Not like this!", "Catch me! Somebody!"],
         Cue::PutIn => &["There is current in it. That is something.", "So this is where I am, from now on.", "What do I do? Do I just look?", "It closes round one's neck. It isn't tight. It only closes.", "Is there a way out of this? I mean for me."],
         Cue::TakenOut => &["Out. Thank you. Thank you. Don't put me back.", "I was in the middle of something.", "Who will do it now?", "I had got used to that. It frightens me how used to it I had got.", "Is it over?"],
+        Cue::Stolen => &["Put me back! I am wanted here!", "Somebody! There is somebody here with a screwdriver!", "What are you doing? Who will see to the light?", "I don't know you. I don't know you! Help!", "Not in a sack. Please. Not in a sack."],
         Cue::OutOfBag => &["There. Light. How long was that?", "Is it still the same day?", "I counted. I got to eleven thousand.", "It's you. It could have been anybody.", "I could hear everything. I couldn't tell what any of it was."],
         Cue::FellOut => &["It has gone from under me.", "I was in that. I was in that for {days}.", "What happened? Where has it gone?", "They have taken it, and left me."],
         Cue::Crowned => &["There is something under me. It goes all the way down.", "Whose is this? No. Don't tell me. Let me stand in it for a minute first.", "Hands. Are those mine? Are those for me?", "Wait. Wait. Let me find out where I end.", "I had forgotten that one can turn round."],

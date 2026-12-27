@@ -50,7 +50,7 @@ another slot puts it in the bag, and going back brings it out (`mind_your_hands`
 else's lamp has stolen it, if anybody saw.
 
 `porter.rs` has the verbs. Pointing at a head: *Talk*, *Take out* or *Pick up*, *Kick it*. With one in the hand, pointing at a lamp, a table, a body: *Put in*, *Put down*, *Put it on*; the
-right mouse button does the first of those.
+right mouse button does the first of those. With nothing in the hand it opens [their page](androids-windows.md), which has a key to pick them up.
 
 Furniture that is broken, carried off or built over lets go of whoever was in it (`taken_away`, `falls_out`, and `turned_out` for a house that is pulled down); furniture that has only been moved takes them along.
 

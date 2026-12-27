@@ -458,6 +458,9 @@ impl Stage {
                     if q.post.is_some_and(|p| folk::sells(self.soc.arch((p.town, p.lot)))) || q.role == Role::Trader {
                         v.push(Verb::Trade);
                     }
+                    if self.mends_for_one(*id).is_some() {
+                        v.push(Verb::Bench);
+                    }
                     v.push(Verb::Comfort);
                     v.push(Verb::Shove);
                     if self.soc.p(PLAYER).bag.count(CUFFS) + self.soc.p(PLAYER).bag.count(ROPE_COIL) > 0 && matches!(kin, React::Yield { .. }) {
@@ -1212,6 +1215,7 @@ impl Stage {
                 self.soc.wrong(if awake { Deed::Robbed } else { Deed::Stole }, PLAYER, id, -0.6, at.into(), &seen);
                 Then::Say(format!("You take the {what} off {name}."))
             }
+            Verb::Bench => self.mends_for_one(id).map_or(Then::Nothing, |lot| Then::OpenWorks { lot, page: 0 }),
             Verb::Search => Then::OpenBox(Box_::Person(id)),
             Verb::Tend if self.soc.p(id).made() => Then::Say(self.patch(PLAYER, id).unwrap_or_else(|e| e)),
             Verb::Tend => {

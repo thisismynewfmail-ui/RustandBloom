@@ -48,7 +48,7 @@ func begin(o: Dictionary) -> void:
 		whose = v.filter(func(p): return int(p["id"]) == _want)[0]["whose"]
 	# (whatever is the matter with what one has come about)
 	for p: Dictionary in v:
-		if whose != "" and p["whose"] == whose and p["part"]["grade"] < 5:
+		if whose != "" and p["whose"] == whose and not p["mend"].is_empty():
 			chosen[_key(p)] = true
 
 

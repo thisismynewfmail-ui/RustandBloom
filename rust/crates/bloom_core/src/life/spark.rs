@@ -19,8 +19,7 @@
 //! they go on looking.
 
 use super::beast::is_beast;
-use super::build::Place;
-use super::iron::{Skin, SEIZES};
+use super::iron::Skin;
 use super::item::*;
 use super::live::*;
 use super::med::{Blow, Body, Part};
@@ -1904,6 +1903,10 @@ pub(super) mod tests {
         assert_eq!((lying.len(), parts(&st)), (1, had), "one lump, and as many arms and legs in the world as before");
         assert!(st.events.iter().any(|e| matches!(e, Event::Rent { who, off: true, .. } if *who == id)) && st.events.iter().any(|e| matches!(e, Event::Leak { .. })));
         assert!(droid(&st, id).past.iter().any(|p| p.what == Change::Shot && p.seat == Some(Seat::ArmR)), "and it will not forget it");
+        // that is the same to her as if somebody had unscrewed it, and she knows whose hand it was
+        assert!(st.soc.p(id).memory.iter().any(|m| m.act == Deed::Unlimbed && m.to == id && m.by == by) && st.soc.p(id).mood.grief > 0.05 && droid(&st, id).dread > 0.0);
+        // (she stays where she is for once: what she would do is go and get it)
+        if let Some(a) = st.get_mut(id) { a.posed = true; }
         // it does not know yet
         let was = st.things.iter().find(|t| t.id == lying[0]).map(|t| t.yaw).expect("it lies there");
         assert!(st.quick(lying[0]) > 0.3);
@@ -1917,6 +1920,65 @@ pub(super) mod tests {
         st.soc.p_mut(id).droid.as_mut().expect("made").fit(lump, Seat::ArmR).expect("it fits");
         st.refit(id);
         assert!(parts(&st) == had && droid(&st, id).limbs[1].is_some() && st.soc.p(id).body.arms()[1] > 0.0 && droid(&st, id).able().hands == 2);
+    }
+
+    /// Nobody has told it to. When there is nobody about who might do it again it goes and gets its arm, holds it to the shoulder until
+    /// it holds, and looks at the hand; and one that has lost a leg sits down in the road and sees to that. It is a grade the worse for it.
+    #[test]
+    fn it_goes_and_gets_what_has_come_off_it() {
+        for (c, s, h, side) in [(Class::Nandroid, Seat::ArmR, 0.68, 0.98), (Class::Basic, Seat::ArmL, 0.68, -0.98), (Class::Fembot, Seat::LegR, 0.2, 0.6)] {
+            let mut st = street();
+            let id = put(&mut st, c, 5.0);
+            let had = parts(&st);
+            for _ in 0..80 {
+                if droid(&st, id).limb(s).is_none() { break }
+                hit(&mut st, id, 0, How::Edge, 70.0, h, side);
+            }
+            let lies = |st: &Stage| st.things.iter().filter(|t| t.stack.lump.is_some()).count();
+            assert!(droid(&st, id).limb(s).is_none() && lies(&st) == 1 && parts(&st) == had, "{c:?}: {}", droid(&st, id).describe());
+            let was = st.things.iter().find_map(|t| t.stack.lump.as_ref()).expect("it lies there").limb;
+            // (it has rolled some way off)
+            for t in &mut st.things { t.pos += Vec3::X * 3.5; }
+            let (mut went, mut held, mut said) = (false, false, vec![]);
+            go(&mut st, 100.0, |st| {
+                let a = st.get(id).expect("here");
+                went |= matches!(a.plan.front(), Some(Step::Regain { .. }));
+                held |= matches!(a.plan.front(), Some(Step::Refit { .. }));
+                if let Some(l) = a.say.as_ref().filter(|l| said.last() != Some(&l.text)) { said.push(l.text.clone()) }
+            });
+            eprintln!("{c:?}: {said:?}");
+            let d = droid(&st, id);
+            assert!(went && held, "{c:?} has not gone for it: {went} {held} {:?}", st.get(id).map(|a| (a.react, a.pos, a.plan.clone())));
+            assert!(d.limb(s).is_some_and(|l| l.seed == was.seed && l.grade == was.grade) && lies(&st) == 0 && parts(&st) == had, "{c:?}: {}", d.describe());
+            assert!(d.past.last().is_some_and(|p| p.what == Change::Fitted && p.by == id) && st.soc.p(id).body.limp.iter().all(|l| *l < 0.05) && !said.is_empty());
+        }
+    }
+
+    /// Somebody who means well kneels down beside one that cannot help itself, and has picked up on the way what was lying there. What is past
+    /// mending is put down beside it, and not thrown away.
+    #[test]
+    fn somebody_puts_it_on_again() {
+        let mut st = street();
+        let id = put(&mut st, Class::Nandroid, 5.0);
+        let by = born(&st, 1)[0];
+        stand(&mut st, by, Vec3::new(9.0, 64.0, 5.0));
+        let had = parts(&st);
+        for (h, side) in [(0.68, 0.98), (0.68, -0.98)] {
+            for _ in 0..80 {
+                if droid(&st, id).able().hands < if side > 0.0 { 2 } else { 1 } { break }
+                hit(&mut st, id, 0, How::Edge, 70.0, h, side);
+            }
+        }
+        assert!(droid(&st, id).able().hands == 0 && parts(&st) == had);
+        // one of the two is done for
+        let lumps = |st: &Stage| st.things.iter().filter(|t| t.stack.lump.is_some()).count();
+        if let Some(l) = st.things.iter_mut().find_map(|t| t.stack.lump.as_mut()) { l.limb.grade = 0; }
+        go(&mut st, 30.0, |_| {});
+        assert!(lumps(&st) == 2 && droid(&st, id).able().hands == 0, "it has done that without hands");
+        st.kneels_by(id, by);
+        assert!(lumps(&st) == 1 && droid(&st, id).able().hands == 1 && parts(&st) == had, "{}", droid(&st, id).describe());
+        assert!(st.soc.p(id).memory.iter().any(|m| m.act == Deed::Healed && m.by == by) && st.soc.p(id).tie(by).is_some_and(|t| t.like > 0.1));
+        assert!(st.soc.p(id).body.wires.as_ref().is_none_or(|w| w.off.is_empty()));
     }
 
     /// What it had in the hand falls with the hand.

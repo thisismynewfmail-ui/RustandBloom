@@ -465,10 +465,12 @@ func _read(a: Dictionary) -> void:
 		for i in mini(verbs.size(), 3):
 			keys.append([Prefs.hint("use"), Prefs.hint("other"), "Shift " + Prefs.hint("other")][i])
 			keys.append(verbs[i].to_lower())
-	# (what the right button does with whatever is in the hand is said over the belt; with nothing in it, it is said here)
-	if a.get("lift", false) and a.get("hand", "") != "" and not me["belt"][_slot] is Dictionary:
+	# (what the right button does with whatever is in the hand is said over the belt; with nothing in it, it is said here. Nothing is said
+	# twice: an arm that lies there is picked up with one key or the other, and kicked with one or the other)
+	var does: PackedStringArray = a["verbs"] if a["kind"] != "person" else PackedStringArray()
+	if a.get("lift", false) and a.get("hand", "") != "" and not me["belt"][_slot] is Dictionary and not does.has("Pick up"):
 		keys += ["Shift " + Prefs.hint("alt") if a["kind"] == "person" else Prefs.hint("alt"), a["hand"].to_lower()]
-	if a.get("kick", false) and not hold.get("arm", false):
+	if a.get("kick", false) and not hold.get("arm", false) and not does.has("Kick it"):
 		keys += [Prefs.hint("attack"), "kick it"]
 	_says = [Screen.sentence(a["name"]) if a["kind"] == "person" else UI.titled(a["name"]), a["sub"], keys]
 

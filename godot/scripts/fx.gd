@@ -271,6 +271,9 @@ func _things() -> void:
 			if e.has("pose"):
 				q["pose"] = e["pose"]
 				q["rest"] = e["rest"]
+				q["quick"] = float(e.get("quick", 0.0))
+				if q["quick"] > 0.0 and q["node"] != null and not q.has("shut"):
+					_wakes(q, e["look"])
 				if q["node"] == null or q["look"] != e["look"]:
 					# (what has been trodden on, or shot, does not look as it did)
 					_put(q, e)
@@ -304,12 +307,33 @@ func _put(q: Dictionary, e: Dictionary) -> void:
 	if q["node"] != null:
 		q["node"].queue_free()
 	q["look"] = e["look"]
+	q.erase("shut")
 	var m := MeshInstance3D.new()
 	m.mesh = mesh
 	add_child(m)
 	q["node"] = m
 	m.global_transform = q["was"]
 	_glint(q)
+
+
+## It has not stopped yet: from now on it is one with a second shape to it, the same with its hand shut (`BloomWorld.part_restless`).
+func _wakes(q: Dictionary, look: int) -> void:
+	var mesh = world.part_restless(look)
+	if mesh != null:
+		q["node"].mesh = mesh
+		q["shut"] = 0.0
+		q["for"] = randf() * 9.0
+
+
+## And that one opens and shuts. Nobody has told it. In fits, each a little less than the last; and then it stays as it is.
+func _stir(q: Dictionary, dt: float) -> void:
+	q["for"] += dt
+	var t: float = q["for"]
+	var left: float = q["quick"]
+	var fit := clampf(sin(t * 1.9) + sin(t * 0.73) + 0.9, 0.0, 1.0) * clampf(left * 2.5, 0.0, 1.0)
+	var want := 0.30 + fit * (0.45 * sin(t * 5.3) + 0.25 * sin(t * 13.7) + 0.12 * sin(t * 31.0))
+	q["shut"] = lerpf(q["shut"], clampf(want, 0.0, 1.0), 1.0 - exp(-dt * 22.0))
+	q["node"].set_blend_shape_value(0, q["shut"])
 
 
 ## The light it lies in. (Weapons are lit as people are, and lamps would make them brighter than the floor.)
@@ -323,6 +347,8 @@ func _glint(q: Dictionary) -> void:
 func _lie(q: Dictionary, dt: float) -> void:
 	if q["node"] == null:
 		return
+	if q.has("shut") and (q["quick"] > 0.0 or absf(q["shut"] - 0.30) > 0.01):
+		_stir(q, dt)
 	var k := 1.0 - exp(-dt * 18.0)
 	q["was"] = (q["was"] as Transform3D).interpolate_with(q["pose"], k)
 	q["roll"] = move_toward(q["roll"], 0.0 if q["rest"] else 1.0, dt * (7.0 if q["rest"] else 3.0))

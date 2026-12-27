@@ -456,6 +456,7 @@ impl Stage {
         if self.soc.p(a.id).made() && self.soc.p(s.id).made() && self.soc.own_on_another(a.id, s.id) {
             // it is on somebody else, and it moves
             a.focus = Focus { at: s.eye, who: s.id, pull: 1.3, until: self.time + 6.0 };
+            self.sees_its_own(a, s.id);
         }
         match s.kind {
             Being::Machine => {

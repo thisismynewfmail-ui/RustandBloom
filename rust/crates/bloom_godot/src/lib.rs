@@ -27,6 +27,7 @@ mod play;
 mod powers;
 mod quick;
 mod racks;
+mod restless;
 mod rig;
 mod sim;
 mod sky;

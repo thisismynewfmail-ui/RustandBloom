@@ -21,7 +21,7 @@ use crate::world::props::Prop;
 use glam::{Affine3A, Quat, Vec3};
 
 /// As far as one reaches with something in both hands, metres; and with a boot.
-const REACH: f32 = 3.4;
+pub const REACH: f32 = 3.4;
 const BOOT: f32 = 2.4;
 
 /// Where something goes that is let go of.

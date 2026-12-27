@@ -81,6 +81,10 @@ impl Doll {
     fn lies(&self) -> bool {
         self.now.lie.is_some()
     }
+    /// Were they put together, or born? (Whoever was born is as people are, and measured as people always were.)
+    fn made(&self) -> bool {
+        self.now.make.is_some()
+    }
     /// How large their head is: across, from the end of the neck to the crown, and front to back, metres.
     fn skull(&self) -> Option<Vec3> {
         self.rig.bind().anim.as_ref().map(|a| laid::size(&a.shape))
@@ -299,9 +303,9 @@ impl Cast {
     /// The middle of somebody's face, however large a head they have and whichever way it lies.
     pub fn face(&self, id: Id) -> Option<Vec3> {
         let (d, t) = (self.dolls.get(&id)?, self.head(id)?);
-        let high = d.rig.bind().anim.as_ref()?.shape.head_h / 32.0;
-        // (0.18 of a metre up in a head of the usual size)
-        Some(conv::g3(t.origin + t.basis.col_b() * high * 0.457))
+        // (which is 0.18 of a metre up in a head of the usual size)
+        let up = if d.made() { d.rig.bind().anim.as_ref()?.shape.head_h / 32.0 * 0.457 } else { 0.18 };
+        Some(conv::g3(t.origin + t.basis.col_b() * up))
     }
     /// Where words over their head go: along their own neck while they stand on their feet, and straight up over whoever lies there.
     pub fn crown(&self, id: Id) -> Option<Vec3> {
@@ -310,8 +314,8 @@ impl Cast {
             return Some(self.skull_at(id)? + Vec3::Y * (d.skull()?.max_element() * 0.5 + 0.12));
         }
         let t = self.head(id)?;
-        let high = d.rig.bind().anim.as_ref()?.shape.head_h / 32.0;
-        Some(conv::g3(t.origin + t.basis.col_b() * (high + 0.066)))
+        let up = if d.made() { d.rig.bind().anim.as_ref()?.shape.head_h / 32.0 + 0.066 } else { 0.46 };
+        Some(conv::g3(t.origin + t.basis.col_b() * up))
     }
     /// The middle of the skull.
     fn skull_at(&self, id: Id) -> Option<Vec3> {
@@ -357,13 +361,20 @@ impl Cast {
     /// Is anybody there, but for one of them: near enough for something that has just gone into them to stop at?
     pub fn meets(&self, at: Vec3, but: Id) -> bool {
         self.dolls.iter().any(|(id, d)| {
-            let (r, low, high) = if d.lies() { (0.26, -0.20, 0.34) } else { (0.34 * (d.now.tall / 1.7).clamp(0.7, 1.8), 0.0, d.now.tall + 0.05) };
+            let (r, low, high) = if d.lies() { (0.26, -0.20, 0.34) } else if d.made() { (0.34 * (d.now.tall / 1.7).clamp(0.7, 1.8), 0.0, d.now.tall + 0.05) } else { (0.34, 0.0, 1.75) };
             *id != but && (d.pos.x - at.x).hypot(d.pos.z - at.z) < r && at.y > d.pos.y + low && at.y < d.pos.y + high
         })
     }
     /// The same for a chain that swings: whoever stands near by, as a pillar as high as their shoulders.
     pub fn pillars(&self, at: Vec3, r: f32, but: Id) -> Vec<Round> {
-        self.dolls.iter().filter(|(i, d)| **i != but && !d.lies() && (d.pos.x - at.x).hypot(d.pos.z - at.z) < r).map(|(_, d)| Round { a: d.pos + Vec3::Y * 0.1, b: d.pos + Vec3::Y * (d.now.tall * 0.74).max(0.2), r: 0.17 * (d.now.tall / 1.7).clamp(0.6, 1.8), vel: Vec3::ZERO }).collect()
+        self.dolls
+            .iter()
+            .filter(|(i, d)| **i != but && !d.lies() && (d.pos.x - at.x).hypot(d.pos.z - at.z) < r)
+            .map(|(_, d)| {
+                let (high, wide) = if d.made() { ((d.now.tall * 0.74).max(0.2), 0.17 * (d.now.tall / 1.7).clamp(0.6, 1.8)) } else { (1.25, 0.17) };
+                Round { a: d.pos + Vec3::Y * 0.1, b: d.pos + Vec3::Y * high, r: wide, vel: Vec3::ZERO }
+            })
+            .collect()
     }
     /// Whoever is in the player's hands: their doll, for `palms.rs` to move and to look like.
     pub fn doll_in_hand(&mut self, id: Id) -> Option<(&mut Gd<NpcRig>, &Puppet, u64)> {
@@ -407,7 +418,8 @@ impl Cast {
     pub fn hear(&mut self, v: Vec<Puppet>) {
         for p in &v {
             if let Some(d) = self.dolls.get_mut(&p.id) {
-                let far = (p.pos - d.now.pos).length() > 3.0;
+                // (a head has been put somewhere else, and has not flown there)
+                let far = p.make.is_some() && (p.pos - d.now.pos).length() > 3.0;
                 d.was = std::mem::replace(&mut d.now, p.clone());
                 if far {
                     d.was = d.now.clone();
@@ -484,8 +496,8 @@ impl Cast {
             let Some(d) = self.inside.get_mut(id) else { continue };
             let t = self.clock as f32 * 0.7 + (*id % 97) as f32;
             let at = SHELF + Vec3::new(0.0, -(k as f32) * SHELF_GAP, 0.0);
-            // (a capsule is as long as people are. Whoever is larger is made smaller in there, like everybody, only more so)
-            let small = (1.86 / d.now.tall.max(0.2)).min(1.0);
+            // (a capsule is as long as people are. A loader is made smaller in there, like everybody, only more so)
+            let small = if d.made() { (1.86 / d.now.tall.max(0.2)).min(1.0) } else { 1.0 };
             let pos = at + Vec3::new((t * 0.6).sin() * 0.05, 0.10 * t.sin() - d.now.tall * small * 0.5, 0.0);
             for h in &mut d.hands {
                 h.clear();
@@ -680,7 +692,7 @@ impl Cast {
             (d.beat, d.age) = (d.beat.wrapping_add(1), d.age.saturating_add(1));
             let to = pos - c;
             // (whatever is larger than people are is as far off as it looks)
-            let dist = to.length() / (d.now.tall / 1.7).max(1.0);
+            let dist = to.length() / if d.made() { (d.now.tall / 1.7).max(1.0) } else { 1.0 };
             let behind = dist > 5.0 && to.dot(eye) < 0.0;
             let talks = part.as_ref().unwrap_or(&d.now).talk > 0.0;
             let every = if *id == self.sitter || star.is_some() {
@@ -796,7 +808,7 @@ impl Cast {
             let node = d.node;
             d.stale += step;
             if d.beat % if still { every * 6 } else if dist < 12.0 { 2 } else { 6 } == 0 || d.age < 8 || *id == self.sitter {
-                let mid = if lie.is_some() { pos + Vec3::Y * 0.2 } else { pos + Vec3::Y * (d.now.tall * 0.62).clamp(0.2, 1.3) };
+                let mid = if lie.is_some() { pos + Vec3::Y * 0.2 } else { pos + Vec3::Y * (d.now.tall * 0.62).clamp(if d.now.make.is_some() { 0.2 } else { 0.4 }, 1.3) };
                 d.lit.feel(&mut cell.borrow_mut(), mid, std::mem::take(&mut d.stale), &self.air);
                 // whoever sits for the small window is seen, even at the bottom of a mine
                 let mut l = d.lit;
@@ -810,8 +822,10 @@ impl Cast {
             let layer = if *id == self.sitter { 1 | 8 } else { 1 };
             rig.wash(crate::blaze::wash(&d.now.woe, d.now.reel.map(|r| Reel { t: r.t + (self.clock - d.at) as f32, ..r }).as_ref()));
             rig.layers(layer);
-            let close = dist < 26.0 && (dist < 4.0 || paints > 0 || star.is_some());
-            paints -= rig.show(close) as i32;
+            // (it is a hundred heads on the shelves of a yard that would take too long; people one meets in the street never did)
+            let made = d.now.make.is_some();
+            let close = dist < 26.0 && (!made || dist < 4.0 || paints > 0 || star.is_some());
+            paints -= (rig.show(close) && made) as i32;
             rig.cast_shadow(if dist < if lie.is_some() { 12.0 } else { 40.0 } { ShadowCastingSetting::ON } else { ShadowCastingSetting::OFF });
             // what is round the neck, if there are shoulders for it to rest on
             let iron = shackled.contains(id) && rig.anim.as_ref().is_some_and(|a| a.has_trunk());
@@ -944,7 +958,8 @@ pub fn rounds_at(a: &Animator, node: &Affine3A, vel: Vec3) -> Vec<Round> {
         }
     }
     let head = at(B::Head);
-    let up = turn * (a.frames.rot(B::Head) * Vec3::Y) * (s.head_h / 12.6).max(0.2);
+    // (heads that people are born with, large and small, and then those that nobody was born with)
+    let up = turn * (a.frames.rot(B::Head) * Vec3::Y) * if (7.5..=14.4).contains(&s.head_h) { 1.0 } else { (s.head_h / 12.6).max(0.2) };
     add(head + up * 0.12, head + up * 0.26, s.head_w * 0.44);
     for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
         let thick = |q: bloom_core::body::shape::Sec| q.hw.max(q.hf).max(q.hb) + 0.7;

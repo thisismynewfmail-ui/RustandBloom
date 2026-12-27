@@ -89,6 +89,10 @@ cogs! {
     Torn, Back,
     /// with a price on it
     Ticket,
+    /// it would not take much, and it has noticed; it has gone along, and is where it has never been; and that is the yard, over there
+    Door, Abroad, Yard,
+    /// its own arm, on somebody else, or in somebody's hand; and somebody's, that would do
+    Mine, Spies,
     /// on top of somebody else's body
     Astride,
     /// it has been promised something, and nothing has come of it yet
@@ -261,8 +265,9 @@ pub struct Gist {
     /// it has already said so
     #[serde(skip)]
     pub low: bool,
+    /// the part that it has seen in the player's hand, and has said something about
     #[serde(skip)]
-    pub torn: u8,
+    pub spied: u32,
 }
 
 impl Person {
@@ -637,6 +642,28 @@ impl<'a> Case<'a> {
     pub fn night(&self) -> bool {
         self.s.clock.is_night()
     }
+    /// The streets it is in at this moment, by the number of their town; nothing, where there are none.
+    fn streets(&self) -> Option<u16> {
+        let at = self.s.whereabouts(self.me.id);
+        self.s.land.town_at(at[0].floor() as i32, at[2].floor() as i32).map(|t| t.place)
+    }
+    /// It is going along with somebody, or is being carried, out of the streets that it knows.
+    pub fn abroad(&self) -> bool {
+        (self.me.follows != 0 || self.d.berth.bearer().is_some()) && self.streets() != Some(self.me.town)
+    }
+    /// And there are no streets.
+    pub fn wild(&self) -> bool {
+        self.streets().is_none()
+    }
+    /// Somebody is taking it past the place where they are taken to pieces.
+    pub fn yard_near(&self) -> bool {
+        if self.me.follows == 0 && self.d.berth.bearer().is_none() {
+            return false;
+        }
+        let at = self.s.whereabouts(self.me.id);
+        let Some(t) = self.streets() else { return false };
+        self.s.land.towns[t as usize].lots.iter().enumerate().any(|(i, l)| machina::unmakes(l.order.arch) && (l.entry[0] as f32 - at[0]).hypot(l.entry[2] as f32 - at[2]) < 34.0 && self.s.land.stands((t, i as u16)))
+    }
     // ---- whose it is
     pub fn owned(&self) -> bool {
         self.d.owned()
@@ -811,6 +838,7 @@ impl<'a> Case<'a> {
             "maker" => maker(&d.head),
             "part" => word(self.seat).into(),
             "limb" => if self.seat == Seat::Torso { "body" } else { self.seat.kind() }.into(),
+            "a_limb" => match self.seat { Seat::Torso => "a body", s if s.arm() => "an arm", _ => "a leg" }.into(),
             "side" => if self.seat.side() < 0.0 { "left" } else if self.seat.side() > 0.0 { "right" } else { "one" }.into(),
             // (a left arm in the right shoulder is called after the arm)
             "other" => if self.limb.map_or(self.seat, |l| l.seat).side() < 0.0 { "left" } else { "right" }.into(),
@@ -1056,6 +1084,10 @@ fn apt(m: &Case, k: Cog) -> Cog {
         // (there is no weather in a bag)
         Cog::Weather => !matches!(m.perch, Perch::Bag(_)),
         Cog::Kindred => m.talk == Talk::Made,
+        Cog::Abroad => m.abroad(),
+        Cog::Yard => m.yard_near(),
+        Cog::Door => m.goes() && m.me.follows == 0,
+        Cog::Spies => m.lacking(),
         _ => true,
     };
     if ok {
@@ -1066,6 +1098,7 @@ fn apt(m: &Case, k: Cog) -> Cog {
         Cog::Lifted | Cog::Aired | Cog::InHand | Cog::InBag | Cog::Placed | Cog::PutIn | Cog::Dropped if m.portable() || m.fixed() => match m.perch { Perch::Hand(_) => Cog::InHand, Perch::Bag(_) => Cog::InBag, Perch::About | Perch::Rig => Cog::Small, _ => Cog::Placed },
         Cog::Kindred => Cog::Hello,
         Cog::Weather => Cog::InBag,
+        Cog::Abroad | Cog::Yard | Cog::Door | Cog::Spies => Cog::Small,
         Cog::Back => Cog::Work,
         Cog::Torn | Cog::Ticket | Cog::Owed | Cog::Astride | Cog::Low | Cog::Down | Cog::Missing | Cog::Strange | Cog::Worn => Cog::Small,
         Cog::Vowed | Cog::Kept | Cog::Mended | Cog::Fitted => Cog::Thanks,
@@ -1263,7 +1296,7 @@ pub(super) fn cue(s: &Society, id: Id, to: Id, c: super::plaint::Cue, r: &mut Rn
 
 /// How loudly it is said, 0 .. 1.
 pub fn loud(k: Cog) -> f32 {
-    match k { Cog::Pain | Cog::Fear | Cog::Burning | Cog::Rolled | Cog::Lonely => 1.0, Cog::Woken | Cog::Shed | Cog::Threat | Cog::Defied | Cog::Plead | Cog::Lifted => 0.7, Cog::Mutter | Cog::Pray | Cog::Aside | Cog::Haunted | Cog::Eyed | Cog::Head => 0.25, _ => 0.5 }
+    match k { Cog::Pain | Cog::Fear | Cog::Burning | Cog::Rolled | Cog::Lonely => 1.0, Cog::Yard | Cog::Mine => 0.6, Cog::Woken | Cog::Shed | Cog::Threat | Cog::Defied | Cog::Plead | Cog::Lifted => 0.7, Cog::Mutter | Cog::Pray | Cog::Aside | Cog::Haunted | Cog::Eyed | Cog::Head => 0.25, _ => 0.5 }
 }
 /// What the hands do meanwhile, of whoever has any; and what those of whoever is listening do.
 pub fn gesture(k: Cog, seat: Option<Seat>, r: &mut Rng) -> Act {
@@ -1275,7 +1308,8 @@ pub fn gesture(k: Cog, seat: Option<Seat>, r: &mut Rng) -> Act {
         Cog::Insult | Cog::Threat | Cog::Order | Cog::Eyed | Cog::Head => Act::Point,
         Cog::No | Cog::Defied | Cog::Stay | Cog::Selling => Act::ShakeHead,
         Cog::Yes | Cog::Thanks | Cog::Praised | Cog::Vowed | Cog::Cowed => Act::Nod,
-        Cog::Torn | Cog::Owed | Cog::Beg | Cog::Want => Act::Wring,
+        Cog::Torn | Cog::Owed | Cog::Beg | Cog::Want | Cog::Yard => Act::Wring,
+        Cog::Mine => Act::Point,
         Cog::Mood | Cog::Worn | Cog::Haunted => *r.pick(&[Act::HugSelf, Act::Shrug, Act::Gesture]),
         Cog::Envy => Act::CrossArms,
         Cog::Comfort | Cog::Civil => Act::Nod,
@@ -1334,6 +1368,17 @@ fn of_itself(s: &Society, a: Id, b: Id) -> Vec<(f32, Topic)> {
     }
     if m.ticket() {
         add(1.6, Cog::Ticket, None);
+    }
+    // ---- and where it is being taken; or would be, if anybody were to ask
+    if m.me.follows != 0 || d.berth.bearer().is_some() {
+        if m.yard_near() {
+            add(3.0 * (0.4 + d.dread + 0.6 * m.temper().neuro), Cog::Yard, None);
+        } else if m.abroad() {
+            add(1.8 * talk, Cog::Abroad, None);
+        }
+    } else if b == PLAYER && m.goes() && !m.ticket() {
+        let l = super::coax::lean(s, a, b).map_or(0.0, |l| l.odds);
+        add(4.0 * (l - 0.60).max(0.0), Cog::Door, None);
     }
     // ---- what has been said to it
     if let Some(w) = g.and_then(|g| g.vows.iter().find(|w| w.by == b)) {
@@ -1461,6 +1506,8 @@ pub fn reply(s: &Society, a: Id, b: Id, to: &Topic, r: &mut Rng) -> Option<Topic
             Topic::Droid(Cog::Pity, _) => droid(if d.lacks().next().is_some() { Cog::Missing } else { Cog::Thanks }),
             Topic::Droid(Cog::Child, _) => droid(*r.pick(&[Cog::Hello, Cog::Yes, Cog::Joke, Cog::Praise])),
             Topic::Droid(Cog::Aside, _) => droid(if r.chance(0.7) { Cog::Aside } else { Cog::Laugh }),
+            // (whoever has it on did not ask for it, mostly)
+            Topic::Droid(Cog::Mine, _) => droid(*r.pick(&[Cog::Sorry, Cog::Strange, Cog::Strange])),
             Topic::Droid(Cog::Kindred, _) => droid(*r.pick(&[Cog::Whose, Cog::Kindred, Cog::Story, Cog::Before])),
             Topic::Droid(Cog::Missing | Cog::Strange | Cog::Torn | Cog::Low | Cog::Worn | Cog::Haunted | Cog::Placed, _) if r.chance(0.6) => droid(Cog::Comfort),
             Topic::Where(..) | Topic::Sight(..) | Topic::Avoid(_) | Topic::Arms(..) | Topic::Tale(_) => None,
@@ -1480,7 +1527,7 @@ pub fn reply(s: &Society, a: Id, b: Id, to: &Topic, r: &mut Rng) -> Option<Topic
         Cog::Praise => Some(Topic::Thanks),
         Cog::Insult | Cog::Threat | Cog::Defied => Some(if warm < 0.1 { Topic::Insult } else { Topic::Sorry }),
         Cog::Missing | Cog::Strange | Cog::Worn | Cog::Low | Cog::Torn | Cog::Haunted | Cog::Placed | Cog::Astride | Cog::Beg | Cog::Mood | Cog::Shed | Cog::Pain => if warm > 0.1 { if r.chance(0.5) { Some(Topic::Comfort) } else { droid(Cog::Civil) } } else { droid(Cog::Order) },
-        Cog::Down | Cog::Plead | Cog::Want | Cog::Owed => if warm > 0.25 { Some(Topic::Sorry) } else { Some(Topic::Refuse) },
+        Cog::Down | Cog::Plead | Cog::Want | Cog::Owed | Cog::Door | Cog::Spies => if warm > 0.25 { Some(Topic::Sorry) } else { Some(Topic::Refuse) },
         _ => None,
     }
 }
@@ -1912,6 +1959,23 @@ impl Stage {
             return;
         }
         let hush = self.soc.p(id).gist().is_some_and(|g| g.hush > now);
+        // ---- something in the player's hand that is not theirs, or that nobody would miss
+        if let Some(l) = self.part_in_hand().filter(|l| l.limb.soul == 0 && (self.you.pos - me).length() < 6.0).map(|l| l.limb) {
+            if self.soc.p(id).gist().is_some_and(|g| g.spied != l.seed) {
+                self.soc.p_mut(id).gist_mut().spied = l.seed;
+                let d = self.soc.p(id).droid.as_deref().expect("made");
+                let own = l.first == id || d.past.iter().any(|p| matches!(p.what, Change::Lost | Change::Shot) && p.limb.is_some_and(|x| x.seed == l.seed));
+                let at = d.lacks().find(|s| l.seat.goes(*s) && !l.broken());
+                if let Some((k, s)) = if own { Some((Cog::Mine, l.seat)) } else { at.filter(|_| !hush).map(|s| (Cog::Spies, s)) } {
+                    // (that it has come off need not be said as well)
+                    self.soc.p_mut(id).gist_mut().queue.retain(|q| !own || q.0 != Cog::Shed);
+                    a.feel("surprise", if own { 0.6 } else { 0.25 });
+                    self.utter(a, PLAYER, &Topic::Droid(k, Some(s)));
+                    self.busy_hands(a, if own { Cog::Shed } else { Cog::Missing }, Some(s));
+                    return;
+                }
+            }
+        }
         // ---- what it has still to say
         if let Some((k, seat, _, to)) = self.soc.p(id).gist().and_then(|g| g.queue.first().copied()) {
             let near = |st: &Stage, w: Id| w != 0 && st.shade(w).is_some_and(|s| (s.pos - me).length() < 9.0);
@@ -1966,6 +2030,21 @@ impl Stage {
             let w = by.into_iter().filter(|w| *w > PLAYER && self.get(*w).is_some_and(|l| l.say.is_none() && l.chat.is_none() && l.react.is_none() && !l.busy_with_you && l.seen.iter().any(|s| s.id == id && s.sure > 0.5 && s.t < 1.5))).min_by_key(|w| hash(*w as u64, &[id as i64, now as i64]));
             if let Some(w) = w {
                 self.remark_on(a, w);
+            }
+        }
+    }
+
+    /// It has seen its own arm on somebody else (`works`). It says so, to whoever has it on.
+    pub(super) fn sees_its_own(&mut self, a: &mut Live, on: Id) {
+        let Some((_, l)) = self.soc.mine_on(a.id, on) else { return };
+        if a.say.is_some() || a.chat.is_some() || a.busy_with_you || a.react.urgent() || self.soc.p(a.id).gist().is_some_and(|g| g.hush > self.soc.clock.t) {
+            return;
+        }
+        let t = Topic::Droid(Cog::Mine, Some(l.seat));
+        self.utter(a, on, &t);
+        if on != PLAYER {
+            if let Some(back) = reply(&self.soc, on, a.id, &t, &mut a.rng) {
+                self.mail.push((on, Msg::Say { from: a.id, topic: back, secs: 3.4 }));
             }
         }
     }

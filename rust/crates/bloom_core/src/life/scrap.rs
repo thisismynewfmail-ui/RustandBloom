@@ -232,7 +232,6 @@ impl Society {
             self.works.belt.push((l, Load::Head(id)));
             return;
         };
-        q.yaw = s.yaw;
         // whoever is on either side of it is the first it gets to know
         let by: Vec<Id> = self.towns[l.0 as usize].folk.iter().copied().filter(|i| *i != id && matches!(self.p(*i).droid.as_ref().map(|d| d.berth), Some(Berth::Set(q, i)) if q == s.prop && i.abs_diff(s.place) == 1)).collect();
         for o in by {
@@ -241,14 +240,7 @@ impl Society {
                 t.known = (t.known + 0.15).min(1.0);
             }
         }
-        if self.live.contains(&id) {
-            let q = &mut self.people[id as usize];
-            q.at = s.at;
-            q.droid.as_deref_mut().expect("just looked").berth = Berth::Set(s.prop, s.place);
-            self.works.touched.push(id);
-        } else {
-            self.put_android(id, Berth::Set(s.prop, s.place), s.at);
-        }
+        self.sits_in(id, 0, &s);
     }
 
     // ------------------------------------------------------------- the belt
@@ -283,7 +275,7 @@ impl Society {
         }
         // ---- or somebody. The shelves only hold so many
         let heads = self.on_the_shelves(l);
-        let room = self.furniture(l, |k| berths::sockets(k) > 0 && k != p::HEAD_CRADLE && k != p::HEAD_TILL && k != p::HEAD_SIGNAL).iter().map(|q| berths::sockets(q.kind)).sum::<usize>();
+        let room = self.places_in(l).iter().filter(|q| !berths::trade_of(q.kind).is_some_and(|t| t.work())).count();
         if heads.len() * 20 > room * 19 && r.chance(0.12) {
             let cheap = |i: &Id| self.p(*i).droid.as_deref().map_or(0.0, |d| d.price.unwrap_or_else(|| d.worth()));
             if let Some(id) = heads.into_iter().min_by(|a, b| cheap(a).total_cmp(&cheap(b))) {
@@ -445,8 +437,7 @@ impl Society {
         }
         let land = self.land.clone();
         let t = &land.towns[l.0 as usize];
-        let taken: Vec<(u32, u8)> = self.towns[l.0 as usize].folk.iter().filter_map(|i| match self.p(*i).droid.as_ref()?.berth { Berth::Set(q, i) => Some((q, i)), _ => None }).collect();
-        let free: Vec<berths::Place> = berths::in_street(t).into_iter().filter(|q| !taken.contains(&(q.prop, q.place))).collect();
+        let free: Vec<berths::Place> = self.places_outside(l.0).iter().filter(|q| berths::trade_of(q.kind).is_some_and(|t| t.work()) && self.whoever_is_in(q.prop).iter().all(|o| o.0 != q.place)).copied().collect();
         if free.is_empty() {
             return;
         }
@@ -486,7 +477,6 @@ impl Society {
     fn is_put_to_use(&mut self, id: Id, hall: Option<Place>, s: berths::Place) {
         let now = self.clock.t;
         let q = &mut self.people[id as usize];
-        q.yaw = s.yaw;
         q.home = hall.map(|h| Post { town: h.0, lot: h.1, spot: u16::MAX }).or(q.home);
         q.need.purpose = (q.need.purpose + 0.3).min(1.0);
         q.mood.surprise = 0.6;
@@ -494,7 +484,7 @@ impl Society {
         (d.owner, d.firm, d.price) = (0, hall, None);
         d.dread = (d.dread - 0.1).max(0.0);
         d.remember(Past { when: now, what: Change::Sold, seat: None, limb: None, by: 0 });
-        self.put_android(id, Berth::Set(s.prop, s.place), s.at);
+        self.sits_in(id, 0, &s);
     }
 
     // ------------------------------------------------------------- the heap, and those who live off it
@@ -1254,6 +1244,8 @@ mod tests {
         for i in new {
             let (q, d) = (s.p(i), droid(&s, i));
             assert!(d.owner == 0 && d.price.is_none() && d.firm.is_some_and(|l| l != y) && q.home.is_some() && d.on);
+            // (and it is a lamp, or a till, and not only somewhere to be)
+            assert!(s.trade_there(i).is_some_and(|t| t.work()), "{} does nothing there", q.name());
         }
         in_order(&s);
     }

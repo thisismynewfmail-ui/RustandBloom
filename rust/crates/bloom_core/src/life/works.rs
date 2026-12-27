@@ -503,7 +503,7 @@ impl Society {
             (Change::Lost, Leave::Force) => (format!("{hand} took my {part}. I was there for all of it."), 0.9),
             (Change::Lost, _) => (format!("{hand} had my {part} taken off. Nobody asked me. There is a draught where it was."), 0.8),
             (Change::Fitted, _) if mine => (format!("I have my own {part} back. It knew where to go."), 0.85),
-            (Change::Fitted, Leave::Own) => (format!("I have a {part} again. It is a {kind}.{of} I paid for it, and I put it on, and I walked up and down.", kind = l.label()), 0.8),
+            (Change::Fitted, Leave::Own) => (format!("I have a {part} again. It is a {kind}.{of} I put it on myself, and then I stood there and moved it.", kind = l.label()), 0.8),
             (Change::Fitted, _) if empty => (format!("There is a {part} on me again. It is a {kind}.{of}"), 0.65),
             (Change::Fitted, _) => (format!("They have put another {part} on me. It is a {kind}.{of} It does as I say, and then a little more."), 0.6),
             _ => return None,
@@ -754,8 +754,28 @@ impl Stage {
         }
         self.soc.goes_on(id, by, how, at, l).map_err(|e| e.1)?;
         self.soc.p_mut(by).bag.slots[slot] = None;
+        if at == Seat::Torso {
+            self.stands_beside_it(id);
+        }
         self.what_it_meant(by, id, how, Change::Fitted, at, &l.limb);
         Ok(())
+    }
+    /// There is a body under somebody again who was only a head. Whatever they sat in, and whoever had hold of them: they stand beside that now,
+    /// or lie there, and the ticket for them is worth nothing.
+    fn stands_beside_it(&mut self, id: Id) {
+        let berth = self.soc.p(id).droid.as_ref().map_or(Berth::Free, |d| d.berth);
+        self.soc.p_mut(id).perch = None;
+        if berth == Berth::Free {
+            return;
+        }
+        let from = berth.bearer().map_or_else(|| self.where_is(id), |w| self.where_is(w));
+        if let Some(w) = berth.bearer() {
+            self.soc.ticket_gone(w, id);
+        }
+        let to = self.step_off(from, 2, |q| (q - from).length()).unwrap_or(from);
+        self.put_android(id, Berth::Free, to);
+        // (out of a bag nobody has been seen for a while)
+        self.put_here(id, to);
     }
     /// A part comes off, into somebody's bag: that place in it, or wherever there is one. What is more than they can hold lies where
     /// it came off.
@@ -1035,6 +1055,35 @@ mod tests {
         st.me().bag.slots[slot].as_mut().and_then(|s| s.lump.as_mut()).expect("still there").limb.mend(1);
         st.fit_part(PLAYER, id, Seat::LegL, slot).expect("there is a frame in it now");
         assert_eq!(grades(&st.soc, id)[4], Some(1));
+    }
+
+    /// Somebody who is only a head is given a body out of a bag, wherever they are just then: in a socket, or in the hands of whoever gives it to them.
+    /// They get down from there, and stand on it; and nobody has a ticket for them any more.
+    #[test]
+    fn a_body_for_whoever_had_none() {
+        for held in [false, true] {
+            let mut st = room();
+            let id = beside(&mut st, Class::Nandroid, PLAYER);
+            let body = st.soc.comes_off(id, PLAYER, Leave::Papers, Seat::Torso).expect("a body");
+            st.refit(id);
+            if held {
+                st.lift(PLAYER, id).expect("a head is not heavy");
+                assert!(st.soc.p(PLAYER).bag.iter().any(|s| s.locked()));
+            } else {
+                let at = st.where_is(id) + Vec3::Y * 1.1;
+                st.put_android(id, Berth::Set(77, 0), at);
+            }
+            assert!(st.soc.p(id).put());
+            let slot = st.soc.p(PLAYER).bag.slots.iter().position(|s| s.is_none()).expect("room");
+            st.me().bag.slots[slot] = Some(Stack::part(body));
+            st.fit_part(PLAYER, id, Seat::Torso, slot).expect("it is a body");
+            let (q, d) = (st.soc.p(id), droid(&st.soc, id));
+            assert!(d.whole() && d.berth == Berth::Free && !q.put() && q.perch.is_none() && st.soc.p(PLAYER).bag.iter().all(|s| s.lump.is_none()), "{held}: {:?}", d.berth);
+            for _ in 0..20 {
+                st.tick(0.05);
+            }
+            assert!(st.get(id).is_some_and(|a| !a.put && a.lay.is_none() && a.go == Go::Walk && (a.pos.y - 64.0).abs() < 0.3), "{held}: {:?}", st.get(id).map(|a| a.pos));
+        }
     }
 
     /// Whoever has the papers, a friend, and nobody else; unless there is nobody in to say no, or nothing to say it with.

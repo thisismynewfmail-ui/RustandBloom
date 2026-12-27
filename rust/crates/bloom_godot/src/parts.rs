@@ -17,6 +17,7 @@ use bloom_core::body::mesh::Surf;
 use bloom_core::color::Canvas;
 use bloom_core::droid::form::{self, Loose};
 use bloom_core::droid::{book, Class, Droid, Limb, Lump, Seat, Soil, GRADE_HUE};
+use bloom_core::life::carry;
 use bloom_core::life::hands::{Box_, Thing};
 use bloom_core::life::item::Stack;
 use bloom_core::life::made::Draft;
@@ -445,6 +446,12 @@ impl Pegs {
             }
             h.wanted
         });
+    }
+    /// Which of the pieces that hang on a piece of furniture one is looking at: its peg, and what it is. One points at what one sees: whatever
+    /// has not been drawn yet is not there to be pointed at.
+    pub fn looked_at(&self, q: &Prop, eye: Vec3, dir: Vec3) -> Option<(u8, Lump)> {
+        let h = self.up.get(&q.id).filter(|h| h.hung && h.kind == q.kind)?;
+        carry::looked_at(q, &h.list, eye, dir).filter(|x| x.1 < carry::REACH).map(|x| h.list[x.0])
     }
     /// How many there are, for whoever counts.
     pub fn count(&self) -> usize {

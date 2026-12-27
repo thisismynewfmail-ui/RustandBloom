@@ -5,6 +5,10 @@
 //! money for such things, and ask nothing. Somebody has a lamp on the corner with nobody in it. And somebody has had a bad day.
 //! (Nobody does that who is not grown: whoever is small squats down, and asks what it is called.)
 //!
+//! And then there are those who were made themselves. They do not kick it, nor sell it, and they do not look away: that could be
+//! them, and they know it. What they can do about it is not much, for nobody can be theirs; but they can carry one home, to where
+//! they are kept, and somebody finds it on the kitchen table in the morning (`fellow_feeling`).
+//!
 //! What it is to be is weighed in one place (`designs_on`), by who they are, what they are short of and whose it is, and it is the
 //! same whether anybody is looking or not. In sight they go there, bend down, and carry it (`bears`), and somebody else may be
 //! quicker. Out of sight it is done at midnight, for the day that has gone (`heads_by_night`).
@@ -13,7 +17,6 @@ use super::berth::Bear;
 use super::estate::Place;
 use super::live::*;
 use super::person::*;
-use super::plaint::Cue;
 use super::society::Society;
 use super::space;
 use super::stage::*;
@@ -52,14 +55,17 @@ impl Society {
                     let at = self.p(id).at;
                     let indoors = self.land.lot_at(at[0].floor() as i32, at[2].floor() as i32);
                     let home = self.p(id).home.map(|h| (h.town, h.lot));
-                    if indoors.is_some() && indoors == home || self.land.town_at(at[0] as i32, at[2] as i32).is_none_or(|t| t.place as usize != ti) {
+                    // (it may be a long way from where anybody knows it. It is who lives there that finds it)
+                    let Some(here) = self.land.town_at(at[0].floor() as i32, at[2].floor() as i32).map(|t| t.place as usize) else { continue };
+                    if indoors.is_some() && indoors == home {
                         continue;
                     }
-                    // it lies in the street, and can be heard
+                    // it lies in the street, and can be heard; or on somebody's floor, and cannot be overlooked
                     let mute = self.p(id).perch.as_ref().map_or(0.0, |k| k.mute);
-                    let loud = if self.p(id).wakeful() { 0.42 * (1.0 - mute) + 0.10 } else { 0.08 };
+                    let loud = if indoors.is_some() { 0.9 } else if self.p(id).wakeful() { 0.42 * (1.0 - mute) + 0.10 } else { 0.08 };
                     if r.chance(loud) {
-                        let Some(w) = self.passer_by(ti, id, &mut r) else { continue };
+                        let found = match indoors { Some(l) => self.somebody_of(l, &mut r), None => self.passer_by(here, id, &mut r) };
+                        let Some(w) = found else { continue };
                         let b = self.designs_on(w, id, true, &mut r);
                         self.brings(w, id, b, &mut r);
                     }
@@ -84,7 +90,23 @@ impl Society {
         if v.contains(&owner) && r.chance(0.6) {
             return Some(owner);
         }
+        // and there are those who are about when nobody else is, because nobody has told them to stop
+        let made: Vec<Id> = self.towns[ti].folk.iter().copied().filter(|i| *i != id && *i > PLAYER && !self.live.contains(i) && self.steps_out(*i)).collect();
+        if !made.is_empty() && r.chance((2.0 * made.len() as f32 / (2.0 * made.len() as f32 + v.len() as f32)).min(0.4)) {
+            return Some(*r.pick(&made));
+        }
         (!v.is_empty()).then(|| *r.pick(&v))
+    }
+    /// Whoever lives in that house, or works there, and is grown.
+    fn somebody_of(&self, l: Place, r: &mut Rng) -> Option<Id> {
+        let at = |w: Option<Post>| w.is_some_and(|w| (w.town, w.lot) == l);
+        let v: Vec<Id> = self.mortals(l.0 as usize).filter(|i| *i > PLAYER && !self.live.contains(i) && { let q = self.p(*i); (at(q.home) || at(q.post)) && q.adult(&self.clock) && q.role != Role::Stock }).collect();
+        (!v.is_empty()).then(|| *r.pick(&v))
+    }
+    /// One of those who were made, awake, on their own feet, and with a hand to do anything with.
+    fn steps_out(&self, i: Id) -> bool {
+        let q = self.p(i);
+        q.alive() && q.wakeful() && !q.put() && q.droid.as_ref().is_some_and(|d| d.able().hands > 0 && d.price.is_none())
     }
     fn thief(&self, ti: usize, r: &mut Rng) -> Option<Id> {
         let v: Vec<Id> = self.mortals(ti).filter(|i| *i > PLAYER && !self.live.contains(i) && { let q = self.p(*i); q.adult(&self.clock) && q.role != Role::Stock && !q.role.law() && q.coins < 40.0 && (q.has_tag("sly") || q.has_tag("greedy") || q.nature().temper.agree < -0.5) }).collect();
@@ -101,6 +123,9 @@ impl Society {
         let grown = q.adult(&self.clock);
         if d.owner == who {
             return Some(Bear::Home);
+        }
+        if q.made() {
+            return self.fellow_feeling(who, id, sure, r);
         }
         if !grown {
             // (whoever is small stops, and squats down, and asks what it is called)
@@ -134,6 +159,38 @@ impl Society {
         }
         Some(w[r.weighted(&k)].0)
     }
+    /// The same for somebody who was made, and has it all before them. Papers are papers, to whoever goes by them: what belongs to
+    /// somebody is brought back to them. What belongs to nobody they cannot leave there; and there is not one of them who would
+    /// put a boot to it, or ask what it would fetch.
+    fn fellow_feeling(&self, who: Id, id: Id, sure: bool, r: &mut Rng) -> Option<Bear> {
+        let (q, d) = (self.p(who), self.p(id).droid.as_ref()?);
+        let me = q.droid.as_ref()?;
+        if me.able().hands == 0 {
+            return Some(Bear::Word).filter(|_| sure || r.chance(0.4));
+        }
+        let ph = q.nature();
+        let t = &ph.temper;
+        let like = q.tie(id).map_or(0.0, |t| t.like);
+        let (awake, only_head) = (self.p(id).wakeful(), d.torso.is_none());
+        let theirs = d.owner != 0 && self.p(d.owner).alive() && self.p(d.owner).town == q.town;
+        // (whoever is held to the letter of it goes by whose it is; whoever is not, by what it is like down there)
+        let law = me.govern.clamp(0.0, 1.0);
+        let soft = (0.35 + 0.55 * t.empathy + 0.25 * t.agree + 0.4 * me.dread + 0.6 * like).max(0.0);
+        let w = [
+            (Bear::Word, 0.9 + 0.5 * t.extra.max(0.0)),
+            (Bear::Home, if awake { 0.25 + 0.9 * soft } else { 0.15 + 0.4 * soft } * if theirs { 0.6 - 0.45 * law } else { 1.0 }),
+            (Bear::Return(d.owner), if theirs { 0.35 + 0.5 * t.consc.max(0.0) + 0.8 * law } else { 0.0 }),
+            (Bear::Into(0, 0), if only_head && awake { 0.12 + 0.35 * t.consc.max(0.0) } else { 0.0 }),
+            (Bear::Aside, 0.25 + 0.2 * t.consc.max(0.0)),
+        ];
+        let k: Vec<f32> = w.iter().map(|x| x.1).collect();
+        // (work is work, and pulls: but this is harder to go past than most things are)
+        let odds = 0.42 + 0.22 * soft.min(1.0) - 0.22 * law * (q.doing == Doing::Working) as u8 as f32;
+        if !sure && !r.chance(odds) {
+            return None;
+        }
+        Some(w[r.weighted(&k)].0)
+    }
     /// Where they give money for a head in that town, and ask nothing: the yard, or whoever lends on things.
     pub(super) fn where_they_buy(&self, town: u16) -> Option<Place> {
         let t = self.land.towns.get(town as usize)?;
@@ -153,8 +210,8 @@ impl Society {
         match what {
             Some(Bear::Home) => self.takes_home(who, id, r),
             Some(Bear::Return(o)) => {
-                let glad = self.p_mut(o).tie_mut(who, now);
-                (glad.like, glad.trust) = ((glad.like + 0.12).min(1.0), (glad.trust + 0.12).min(1.0));
+                let town = self.p(o).town;
+                self.deed(Deed::Kind, who, o, town, None, String::new());
                 self.takes_home(o, id, r);
             }
             Some(Bear::Sell(l)) => self.sells_it(who, id, l, r),
@@ -202,13 +259,16 @@ impl Society {
         };
         let (at, berth, kind) = self.somewhere_in(id, h, r);
         let now = self.clock.t;
+        if self.p(id).droid.as_ref().is_some_and(|d| d.owner != who) {
+            self.deed(Deed::Kind, who, id, h.0, None, String::new());
+        }
         self.found_a_home(who, id, h);
         self.put_android(id, berth, at);
         let k = self.p_mut(id).perch_mut();
         (k.by, k.since, k.kind, k.turn) = (who, now, kind, [0.0; 4]);
         self.meet(id, who, 1.0);
         let t = self.p_mut(id).tie_mut(who, now);
-        (t.like, t.trust) = ((t.like + 0.3).min(1.0), (t.trust + 0.25).min(1.0));
+        (t.like, t.trust) = ((t.like + 0.2).min(1.0), (t.trust + 0.18).min(1.0));
     }
     /// The papers, if nobody has any; and among whom it lives.
     pub(super) fn found_a_home(&mut self, who: Id, id: Id, l: Place) {
@@ -217,13 +277,17 @@ impl Society {
         let house = self.p(who).class();
         self.kept_at(id, l);
         if whose == 0 || gone {
+            // (whoever was made has nobody: it is with whoever has them, or it is as free as they are)
+            let (boss, firm) = self.p(who).droid.as_ref().map_or((who, None), |q| (q.owner, q.firm));
             if let Some(d) = self.p_mut(id).droid.as_deref_mut() {
-                (d.owner, d.firm, d.price) = (who, None, None);
+                (d.owner, d.firm, d.price) = (boss, firm, None);
             }
             let now = self.clock.t;
             let p = self.p_mut(id);
             p.house = Some(house);
-            p.tie_mut(who, now).kin = Kin::Boss;
+            if boss != 0 {
+                p.tie_mut(boss, now).kin = Kin::Boss;
+            }
         }
     }
     /// A place for a head in a house: a thing made for one, if there is one with nobody in it; the top of a table; a corner.
@@ -295,6 +359,11 @@ impl Society {
     }
     /// Money changes hands, and so does it. The yard has what it has in its till, and gives no more than that.
     pub(super) fn sells_it(&mut self, who: Id, id: Id, l: Place, r: &mut Rng) {
+        if self.arch(l) == RECYCLER {
+            // (a yard has scales, and a purse of its own: the town's)
+            self.sent_to_the_yard(id, who, l);
+            return;
+        }
         let worth = self.p(id).droid.as_ref().map_or(0.0, |d| d.worth());
         let price = (worth * 0.34).round().max(1.0).min(self.lots.get(&l).map_or(0.0, |f| f.coins * 0.5));
         if let Some(f) = self.lots.get_mut(&l) {
@@ -355,7 +424,8 @@ fn tipped(r: &mut Rng) -> Quat {
 impl Stage {
     /// Somebody on their feet has made out that there is a head there, and that there is somebody in it.
     pub(super) fn comes_across(&mut self, a: &mut Live, s: &Shade) -> bool {
-        if !s.head || a.anchored || a.hands == 0 && !self.soc.p(a.id).made() || self.soc.p(a.id).made() || (s.pos - a.pos).length() > 12.0 {
+        let made = self.soc.p(a.id).made();
+        if !s.head || a.anchored || a.hands == 0 && !made || (s.pos - a.pos).length() > 12.0 || self.soc.p(a.id).follows != 0 {
             return false;
         }
         let b = self.soc.p(s.id).droid.as_ref().map_or(Berth::Free, |d| d.berth);
@@ -371,11 +441,23 @@ impl Stage {
         let what = match b {
             // (whoever has a place is in its place)
             Berth::Free => { let mut r = a.rng.fork("heads"); self.soc.designs_on(a.id, s.id, false, &mut r) }
+            Berth::Set(..) if !made && self.has_a_screwdriver(a, s.id) => self.soc.where_they_buy(self.soc.p(a.id).town).map(Bear::Sell),
             Berth::Set(..) if self.soc.trade_there(s.id).is_some_and(|t| t.spoken_to() || t == Trade::Show) => a.rng.chance(0.10 + 0.15 * (0.6 - self.soc.p(a.id).need.company).max(0.0)).then_some(Bear::Word),
             _ => None,
         };
         let Some(what) = what else { return false };
         self.means_to(a, s.id, what)
+    }
+    /// It is the middle of the night, there is a head in a lamp that somebody would give money for, and there is nobody about but the
+    /// one in the lamp. There are people who think of that. (Out of sight it comes to the same: `heads_by_night`.)
+    fn has_a_screwdriver(&self, a: &mut Live, id: Id) -> bool {
+        let (q, hour) = (self.soc.p(a.id), self.soc.clock.hour());
+        let sort = q.adult(&self.soc.clock) && !q.role.law() && q.coins < 40.0 && (q.has_tag("sly") || q.has_tag("greedy") || q.nature().temper.agree < -0.5);
+        if !sort || (5.0..22.5).contains(&hour) || !self.soc.trade_there(id).is_some_and(|t| matches!(t, Trade::Light | Trade::Signal | Trade::Answer | Trade::Fortune)) {
+            return false;
+        }
+        let alone = !self.near(a.pos, 24.0).any(|s| s.id != a.id && !s.head && !s.down && matches!(s.kind, Being::Person | Being::You) && !matches!(s.stance, crate::anim::Stance::Lie | crate::anim::Stance::Side));
+        alone && a.rng.chance(0.18)
     }
     /// The first moment of making out that there is a head there, and that it is looking.
     pub(super) fn meets_a_head(&mut self, a: &mut Live, s: &Shade, busy: bool) {
@@ -425,9 +507,8 @@ impl Stage {
     }
     /// They have come because it called; and they do not only go away again. (What they do comes after the talk.)
     pub(super) fn stops_for(&mut self, a: &mut Live, id: Id) {
-        let made = self.soc.p(a.id).made();
         let loose = self.soc.p(id).droid.as_ref().is_some_and(|d| d.berth == Berth::Free);
-        if made || !loose || self.in_hand(a.id).is_some() || a.plan.iter().any(|p| matches!(p, Step::Bear { .. })) {
+        if !loose || self.in_hand(a.id).is_some() || a.plan.iter().any(|p| matches!(p, Step::Bear { .. })) {
             return;
         }
         let mut r = a.rng.fork("came");
@@ -441,7 +522,7 @@ impl Stage {
         let Some(i) = self.at.get(&who).copied() else { return };
         let Some(mut a) = self.live[i].take() else { return };
         let q = self.soc.p(who);
-        let free = !q.made() && a.react.is_none() && a.chat.is_none() && !a.busy_with_you && !a.anchored && q.role != Role::Stock && !a.plan.iter().any(|p| matches!(p, Step::Bear { .. })) && !a.plan.iter().take(2).any(|p| p.firm()) && self.in_hand(who).is_none();
+        let free = !a.put && a.react.is_none() && a.chat.is_none() && !a.busy_with_you && !a.anchored && q.role != Role::Stock && !a.plan.iter().any(|p| matches!(p, Step::Bear { .. })) && !a.plan.iter().take(2).any(|p| p.firm()) && self.in_hand(who).is_none();
         let soft = { let ph = q.nature(); let t = &ph.temper; 0.22 + 0.16 * t.empathy + 0.10 * t.agree - 0.4 * q.crowded + 0.5 * q.tie(id).map_or(0.0, |t| t.like) };
         if free && a.rng.chance(soft.clamp(0.03, 0.75)) {
             let mut r = a.rng.fork("asked");
@@ -536,9 +617,11 @@ impl Stage {
                     (a.act, a.tgt) = (Act::None, None);
                     return nothing;
                 }
-                let kind = self.soc.p(a.id).nature().temper.empathy > -0.1;
+                let (kind, made) = (self.soc.p(a.id).nature().temper.empathy > -0.1, self.soc.p(a.id).made());
                 if a.say.is_none() {
                     let l = match what {
+                        // (whoever was made knows what that is like, or can work it out)
+                        _ if made => *a.rng.pick(&["I have you. I have you with both hands.", "You are coming with me. I shall say that I found you.", "They will say that I ought to have left you there.", "Is there anybody whom I ought to tell?", "Don't look down. I have got you.", "It could have been me. Come along."]),
                         Bear::Sell(_) => *a.rng.pick(&["Somebody'll give something for this.", "Quiet, you. You're worth more quiet.", "Let's see what they'll say to you."]),
                         Bear::Return(_) => *a.rng.pick(&["I know whose you are.", "They'll be looking for you."]),
                         _ if kind => *a.rng.pick(&["There, there. I've got you.", "Come on, then. Let's have you out of the wet.", "All right. All right. Up you come.", "Who's left you here, then?"]),
@@ -554,7 +637,7 @@ impl Stage {
             (a.act, a.tgt) = (Act::Behold, None);
         }
         a.sub += dt;
-        let (to, near) = match self.whither(a, who, what) { Some(v) => v, None => { self.lays_down(a, who); return nothing } };
+        let (to, near) = match self.whither(a, what) { Some(v) => v, None => { self.lays_down(a, who); return nothing } };
         if a.sub < 1.5 {
             return (Vec3::ZERO, false);
         }
@@ -592,7 +675,7 @@ impl Stage {
         a.met.insert(who, self.soc.clock.t);
     }
     /// Where they are going with it, and how near is near enough.
-    fn whither(&mut self, a: &Live, who: Id, what: Bear) -> Option<(Vec3, f32)> {
+    fn whither(&mut self, a: &Live, what: Bear) -> Option<(Vec3, f32)> {
         let at = |s: &Stage, l: Place| Vec3::from(s.soc.entry(l));
         match what {
             Bear::Home => self.soc.p(a.id).home.map(|h| (at(self, (h.town, h.lot)), 1.0)),
@@ -715,8 +798,9 @@ mod tests {
     /// yard, or still there: every one of them somewhere, with somebody in it. No child had anything to do with it but to talk.
     #[test]
     fn what_becomes_of_them_by_night() {
-        let mut s = world(5);
-        let t = s.land.history.living().filter(|h| h.culture == METRO && h.kind != Size::Works).max_by_key(|h| s.souls(h.id as usize)).expect("a city").id;
+        // (three towns, and nobody else: a month goes by in this)
+        let mut s = super::super::made::tests::corner();
+        let t = s.land.history.living().filter(|h| h.culture == METRO && h.kind != Size::Works).max_by_key(|h| s.souls(h.id as usize)).expect("a town").id;
         let e: Vec<[f32; 3]> = (0..s.land.towns[t as usize].lots.len() as u16).filter(|l| s.land.stands((t, *l))).map(|l| s.entry((t, l))).filter(|e| s.land.lot_at(e[0] as i32, e[2] as i32).is_none()).take(24).collect();
         let mut ids = vec![];
         for (k, at) in e.iter().enumerate() {

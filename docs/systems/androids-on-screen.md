@@ -53,7 +53,7 @@ Which of those one carries is in the hand is the belt's business: the one whose 
 
 | | |
 |---|---|
-| right button | with a part or a head in the hand: down, into a thing with a place for it, onto a body that lacks it, or onto a body that lies there without a head (`Stage::onto` says which, and the strip shows it; `Stage::hand_on` does it). With nothing in the hand: take up whoever lies there |
+| right button | with nothing in the hand, on anybody who was made: their page, with a key to pick up whoever is nothing but a head (Shift takes them straight into both hands). With a part or a head in the hand: down, into a thing with a place for it, onto a body that lacks it, or onto a body that lies there without a head (`Stage::onto` says which, and the strip shows it; `Stage::hand_on` does it). |
 | left button | with no weapon in the hand, a boot for whatever lies there with nobody's legs under it (`Stage::boot`); never the fist |
 | use | talk to whoever one points at, or else to whoever is in one's hands |
 | the second key for a thing | their page: what they are made of |

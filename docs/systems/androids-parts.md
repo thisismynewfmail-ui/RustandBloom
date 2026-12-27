@@ -36,13 +36,18 @@ and `goes_on`, or, with their own hands and in sight, through `Stage::fit_part`,
 | `Force` | they were tied, or on the ground, or had no hand to lift against it |
 
 and otherwise it is no, and why. For somebody else it takes two hands. What one takes without a right to it has the owner's name on
-it in the bag, and whoever saw it has seen a theft.
+it in the bag, and whoever saw it has seen a theft. How long it takes (`Society::takes`) goes by the hands that do it, by what has
+rusted in, and by whether anybody is holding still for it: that is how long a thief has to stand there.
+
+**Beforehand** they see it coming (`sees_it_coming`): what for, who is waiting there, and what was done to them the last time they lay
+under such a lamp.
 
 **What it is like** (`felt`) goes by that, by how much of its own the part had become (`Droid::own`), and by what it is: fear and
 grief at a loss, more for one's own than for one that never was; nothing much for a wreck of an arm that one had for a week; joy
 at a good one, disgust at a dirty one, and nothing like the joy at one's own. Whoever was switched off feels none of it. It is
 kept for them (`Unfelt`), and when they are on again they count (`finds_out`). They know whose hand it was if it was
-the one on the switch.
+the one on the switch. Each limb is a memory of its own, however soon the next one came after it (`Person::remember`), and in the evening they
+write it down: which part, whose it was, and whose hands those were (`what_it_writes`).
 
 **Afterwards.** Every night a strange part is a little less strange (`settles`): half of it is theirs in a season, and nearly all in a year,
 sooner if it is a good one and later for whoever is easily frightened. Until then they look at the hand, and try it (`at_its_own_hands`), and now and
@@ -52,8 +57,9 @@ carry (`Bent`, added to what they would like to do next in `life/mind.rs`). When
 it (`own_on_another`); two who are friends give them back (`give_back`).
 
 `Droid::about` says what there is to say of one part to whoever has it on: whose it is, how strong and clever against what they were drawn with,
-whether it is on the wrong side, and the number that is stencilled on it. `clumsy` is how likely a cup is to break in that hand,
-`fit_for` how far this body will do for such a trade.
+whether it is on the wrong side, and the number that is stencilled on it. `clumsy` is how likely such a hand is to come down harder than it was
+meant to, less so as they learn to hold back: it is what becomes of a cup (`life/chores.rs`). `handy` is what the two hands are worth between them,
+and so how much of a day's fine work gets done (`Droid::gets_done`). A maid with a builder's arm is a worse maid and a better porter.
 
 ### Benches
 
@@ -64,8 +70,8 @@ order they came, and if nobody has asked for anything, the worst of what hangs o
 anybody is looking or not, nothing is done while the shop is empty, and all of it is kept with the world.
 
 Whoever it is about lies on the bench for as long as it takes, or stands in a frame. In a good house they are switched off for it; in the
-others somebody says that it will not be long. In sight (`at_the_works`, `fitting`) they go over when it is their turn and lie down, and
-the fitter is bent over just that place, with an iron or a hammer, and it sparks.
+others somebody says that it will not be long. In sight (`at_the_works`, `fitting`) they go over when it is their turn, whomever they came with
+(`called_over`), and lie down, and the fitter is bent over just that place, with an iron or a hammer, and it sparks.
 
 How well it is done is the house's: `bench_of` has the best grade there is to be had, by how good a house it is and who works there. Without
 a fitter there is none. In a street that has no works there may be somebody who does it for six tenths of the money (`rough`): it
@@ -75,6 +81,9 @@ holds, there is solder down the side, and it is half way back again before it ha
 whether it can feel its hands; then the body, then one limb after another. The first face it sees is the fitter's. If somebody has paid
 for it, it is theirs from the beginning; if not, it gets a ticket and stands in the window.
 
+A house that makes them has something behind it (`behind_it`), and whoever owns it leaves that in the till (`left_in_the_till`): what stands in the
+window has all been bought in before anybody buys any of it.
+
 **The window** is a row of people on round lights. They are on, they know each other, and every night the ticket is written
 again and is a little lower (`window_at_night`). They can read. At half of what they are worth they are sent to the yard.
 
@@ -83,13 +92,15 @@ again and is a little lower (`window_at_night`). They can read. At half of what 
 A yard gives money for anything and does not ask. Somebody whose papers were handed over the counter (`sent_to_the_yard`) is laid on the
 sorting belt and taken to pieces, awake if they were awake. What can still be sold is hung up, the rest goes on the belt
 (`kept_or_not`), and the head is put on a shelf with a price on it, because it is worth more than the rest and there is somebody in
-it. There it waits, facing the press. Somebody may buy it, and has bought somebody (`Stage::buy_droid`); the town takes one now and
-then for a lamp or a till (`one_for_the_town`); and when the shelves are full the ones that would bring least go up
-(`in_the_yard`). Whoever is still on the shelves has seen it (`seen_from_the_shelves`), and it was the one from the next
-place but two.
+it. There it waits, facing the press. Somebody may buy it, and has bought somebody (`Stage::buy_droid`): it is fetched down for them and put
+into their hands. The town takes one now and then for a lamp or a signal (`one_for_the_town`), and some shop or office for its till, its
+terminal or its door (`one_for_a_house`); and when the shelves are full the ones that would bring least go up (`in_the_yard`). Whoever is
+still on the shelves has seen it (`seen_from_the_shelves`), and it was the one from the next place but two.
 
-In sight the belt and the press are what they look like (`belts`): whatever lies on the one is carried to the other, whoever put it there, and what
-comes over the top falls in. A head too. The switch stops them.
+In sight the belt and the press are what they look like (`belts`). A belt has a bed and two cheeks, and the press is open at the top (`bed_of`):
+things fall on the one as they fall on anything (`tumble.rs`), come to lie, and are carried to the other, whoever put them there; and what comes
+over the top falls in. A head too. If it was somebody's hand that laid it there, then that is who did it, to whoever saw it and to the watch
+(`put_into_it`). The switch stops them, and what lies in the hopper lies there until it is thrown again.
 
 One in whom nothing does as it is told any more may be gone before anybody has turned round. And whoever is out of work and not
 too proud goes through the heap by hand (`heap_for`, `gleaned`; the player: `through_the_heap`).
@@ -99,7 +110,8 @@ too proud goes through the heap by hand (`heap_for`, `gleaned`; the player: `thr
 At midnight whoever has the papers looks at the state it is in, and whoever is their own looks at themselves (`thinks_of`). What
 comes of that is a `Want`: to have something mended, to have one put on, to swap a good one for a bad one and keep the
 difference, to be rid of somebody, to buy one, to sell what is in the bag, or to lift an arm off somebody at night. It goes by money,
-by how fond they are of them, and by temper. Whoever has not got the money saves up, and the want is there meanwhile and says so (`much`,
+by how fond they are of them, and by temper; and what is bought goes by who is buying (`best_buy`): a poor house takes what is cheap, and a good one
+what is good, and what goes with the rest. Whoever has not got the money saves up, and the want is there meanwhile and says so (`much`,
 under a half). Then somebody has to go: `Goal::Refit` is an errand like any other, and what is agreed on at its end is agreed on in one place,
 seen or unseen (`about_a_part`; at the counter, `over_a_part`).
 

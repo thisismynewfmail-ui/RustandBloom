@@ -1240,7 +1240,8 @@ impl BloomBlaze {
                 continue;
             }
             let near = who == PLAYER && !self.mine.third;
-            if (e.alight > 0.05 || e.acid > 0.05 || e.fit > 0.0 || torn > 0.05) && self.ill.len() < 10 {
+            // (whoever burns is heard before whoever only spits)
+            if (e.alight > 0.05 || e.acid > 0.05) && self.ill.len() < 8 || (e.fit > 0.0 || torn > 0.05) && self.ill.len() < 10 {
                 self.ill.push((who, r[r.len().min(5) - 1].a, [e.alight, e.acid, e.fit, torn]));
             }
             if e.fit > 0.0 || torn > 0.03 || e.smoke > 0.03 {

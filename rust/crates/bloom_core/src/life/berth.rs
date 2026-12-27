@@ -21,7 +21,6 @@ use super::space::{self, Solid};
 use super::stage::*;
 use super::tidings::Tone;
 use super::tumble::{collar, tumble, Fall, Knock, Post, Round, Stone};
-use crate::anim::clip::Act;
 use crate::anim::Stance;
 use crate::body::shape::PX;
 use crate::droid::code::Cast;
@@ -987,7 +986,6 @@ impl Stage {
     /// read that; and the one who has it now can.
     pub fn crown(&mut self, by: Id, id: Id, at: usize) -> Result<(), String> {
         self.carried_by(by, id)?;
-        let name = self.soc.p(id).given.clone();
         let Some(t) = self.things.get(at) else { return Err("It is not there any more.".into()) };
         let Some(l) = t.stack.lump.as_deref().copied().filter(|l| l.limb.seat == Seat::Torso) else { return Err("There is no socket on that for a head.".into()) };
         let (pos, thing) = (t.pos, t.id);

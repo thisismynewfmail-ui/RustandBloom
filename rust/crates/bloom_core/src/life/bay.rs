@@ -572,23 +572,37 @@ impl Society {
         // on a shelf, for the time being, with the other heads
         let shelf = self.free_place(l, |k| matches!(k, p::WAKING_FRAME | p::HEAD_SHELF));
         match shelf {
-            Some(s) => {
-                self.people[id as usize].yaw = s.yaw;
-                self.put_android(id, Berth::Set(s.prop, s.place), s.at);
-            }
+            Some(s) => self.sits_in(id, 0, &s),
             None => self.refit(id),
         }
         self.book_in(l, who, Held::New(id, rest), Ask::Make, Bill { coins, hours });
         id
     }
     /// A place for a head in a house that nobody is in.
-    pub(super) fn free_place(&self, l: Place, ok: impl Fn(u16) -> bool) -> Option<berths::Place> {
-        let all = self.furniture(l, |k| berths::sockets(k) > 0 && ok(k));
-        let taken: Vec<(u32, u8)> = self.towns[l.0 as usize].folk.iter().filter_map(|i| match self.p(*i).droid.as_ref()?.berth { Berth::Set(q, i) => Some((q, i)), _ => None }).collect();
-        all.iter().flat_map(|q| (0..berths::sockets(q.kind) as u8).map(move |i| (q, i))).find(|(q, i)| !taken.contains(&(q.id, *i))).map(|(q, i)| {
-            let m = berths::placed(q, i);
-            berths::Place { prop: q.id, place: i, kind: q.kind, at: m.translation.into(), yaw: yaw_of(m.transform_vector3(Vec3::NEG_Z)), lot: Some(l.1), tier: q.tier }
-        })
+    pub(super) fn free_place(&mut self, l: Place, ok: impl Fn(u16) -> bool) -> Option<berths::Place> {
+        if !self.land.stands(l) {
+            return None;
+        }
+        let all = self.places_in(l);
+        all.iter().find(|q| ok(q.kind) && self.whoever_is_in(q.prop).iter().all(|o| o.0 != q.place)).copied()
+    }
+    /// Somebody who is only a head sits in such a place from now on, and does whatever is done there (`Perch::kind`: a lamp nobody knows to be a lamp
+    /// gives no light).
+    pub(super) fn sits_in(&mut self, id: Id, by: Id, s: &berths::Place) {
+        let now = self.clock.t;
+        self.people[id as usize].yaw = s.yaw;
+        if self.live.contains(&id) {
+            // (whoever is looking sees it done: `Stage::stirred`)
+            self.people[id as usize].at = s.at;
+            if let Some(d) = self.people[id as usize].droid.as_deref_mut() {
+                d.berth = Berth::Set(s.prop, s.place);
+            }
+            self.works.touched.push(id);
+        } else {
+            self.put_android(id, Berth::Set(s.prop, s.place), s.at);
+        }
+        let k = self.people[id as usize].perch_mut();
+        (k.by, k.since, k.kind, k.turn) = (by, now, Some(s.kind), Quat::from_rotation_y(s.yaw).to_array());
     }
     /// So far has it got, and so much of it is on, or off.
     fn gets_on(&mut self, k: usize) {
@@ -1058,6 +1072,18 @@ impl Stage {
                 Ok(l)
             }
         }
+    }
+    /// Is that somebody who sees to such things for whoever comes by, and is at it now? And has one anything with one that could be seen to? In a
+    /// street that has no works it is the smith, or the man at the garage, and one has to ask him.
+    pub(super) fn mends_for_one(&self, id: Id) -> Option<Place> {
+        let q = self.soc.p(id);
+        if !matches!(q.role, Role::Mechanic | Role::Engineer | Role::Scientist | Role::Smith | Role::Keeper) {
+            return None;
+        }
+        let l = q.post.map(|w| (w.town, w.lot))?;
+        let me = self.soc.p(PLAYER);
+        let with = me.made() || me.bag.iter().any(|s| s.lump.is_some()) || self.live.iter().flatten().any(|a| { let q = self.soc.p(a.id); q.made() && (q.follows == PLAYER || q.droid.as_ref().is_some_and(|d| d.owner == PLAYER)) });
+        (with && self.soc.at_work(l).contains(&id) && self.soc.bench_of(l).is_some()).then_some(l)
     }
     fn bench_here(&self, l: Place) -> Result<Bench, String> {
         self.soc.bench_of(l).ok_or_else(|| if self.soc.lots.get(&l).is_some_and(|f| f.trade == ANDROID_FACTORY) { "There is nobody here who could do that.".to_string() } else { "This is no place to have that done.".into() })
@@ -1665,6 +1691,33 @@ pub(super) mod tests {
         assert!(by.iter().all(|(t, v)| v.iter().all(|b| *b >= if *t >= 3 { 5 } else { 3 })) && by.len() > 1);
         let rough: Vec<Bench> = s.lots.keys().filter_map(|l| s.bench_of(*l)).filter(|b| b.rough).collect();
         assert!(rough.len() > 3 && rough.iter().all(|b| (2..=3).contains(&b.best)), "{rough:?}");
+    }
+
+    /// Where there is no works there is somebody with a soldering iron, for the player as for anybody: one goes up to them with an arm in one's bag,
+    /// and pays less, and it is not as good. With nothing to be seen to there is nothing to be said about it.
+    #[test]
+    fn the_smith_does_it_for_one_as_well() {
+        let (s, _, _) = both();
+        let mut st = Stage::new(s, floor());
+        come_in(&mut st);
+        let street = |s: &Society| s.lots.keys().copied().filter(|l| s.bench_of(*l).is_some_and(|b| b.rough) && s.land.stands(*l)).min();
+        let l = street(&st.soc).expect("somebody with a soldering iron");
+        until(&mut st.soc, 6.0, |s| !s.at_work(l).is_empty()).expect("a morning in the street");
+        let id = st.soc.at_work(l)[0];
+        assert!(st.mends_for_one(id).is_none(), "there is nothing to be seen to");
+        let x = Limb { grade: 1, ..Limb::new(Class::Basic, 0, Seat::ArmL, 8) };
+        st.me().bag.slots[2] = Some(Stack::part(Lump::from(x)));
+        assert_eq!(st.mends_for_one(id), Some(l));
+        let other = st.soc.mortals(l.0 as usize).find(|i| *i > PLAYER && st.soc.fitters(l).iter().all(|f| f != i) && st.soc.p(*i).role == Role::Baker).unwrap_or(4000);
+        assert!(st.mends_for_one(other).is_none());
+        st.me().coins = 500.0;
+        assert!(st.respray(PLAYER, l, Which::Slot(2), 3).is_err() && st.me().bag.slots[2].is_some(), "there is no booth in a smithy");
+        let bill = st.mend_part(PLAYER, l, Which::Slot(2), 3).expect("it can be done");
+        assert!(bill.coins < x.mending(3).0 && st.me().bag.slots[2].is_none());
+        until(&mut st.soc, 5.0, |s| s.works.jobs.iter().all(|j| j.who != PLAYER || j.ready())).expect("somebody does it");
+        assert_eq!(st.call_for(PLAYER, l), 1);
+        let y = st.me().bag.slots[2].as_ref().and_then(|s| s.lump.as_deref()).expect("where it was before").limb;
+        assert!((1..=3).contains(&y.grade) && y.wear > 0 && y.soil(crate::droid::Soil::Oil) > 0.0 && y.mended == 1, "{y:?}");
     }
 
     /// The lamp over a bench is the same everywhere. Whoever has lost an arm under one knows it again; with somebody they trust it is not so bad;

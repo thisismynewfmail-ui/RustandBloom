@@ -12,31 +12,21 @@
 //! Whether anybody is looking makes no difference to any of it. Near the player it is done by hand, and out of sight by
 //! arithmetic, and it comes to the same.
 
-use super::berth::{Bear, Perch};
 use super::estate::Place;
 use super::live::*;
-use super::made::{self, Draft};
 use super::person::*;
 use super::plaint::{self, Cue};
 use super::society::Society;
-use super::space;
 use super::stage::*;
 use super::talk::Topic;
-use crate::anim::clip::Act;
-use crate::civ::arch::{ARCHES, PAWN, RECYCLER};
-use crate::civ::history::Kind as Size;
-use crate::civ::land::Land;
 use crate::civ::own::machina;
-use crate::civ::style::HUSK;
-use crate::droid::book::{self, Voice};
-use crate::droid::{Berth, Change, Class, Past, Seat};
+use crate::droid::Berth;
 use crate::rng::{hash, hash01, Rng};
-use crate::time::{Clock, DAY, HOUR};
+use crate::time::HOUR;
 use crate::world::berths::{self, Trade};
 use crate::world::chunk::Reader;
-use crate::world::props::{self, p, Prop};
+use crate::world::props::Prop;
 use glam::{Quat, Vec3};
-use std::sync::Arc;
 
 /// Below what height of the sun somebody in a lamp thinks it dark enough. (Not everybody thinks so at the same moment.)
 const DUSK: f32 = 0.07;
@@ -242,7 +232,7 @@ impl Stage {
     pub(super) fn cues(&mut self, id: Id, c: Cue, to: Id) {
         let Some(i) = self.at.get(&id).copied() else { return };
         let Some(mut a) = self.live[i].take() else { return };
-        self.cries(&mut a, c, to, match c { Cue::Kicked | Cue::Thrown | Cue::Dropped | Cue::Warns => 0.95, Cue::Mutter | Cue::Sing => 0.25, _ => 0.5 });
+        self.cries(&mut a, c, to, match c { Cue::Kicked | Cue::Thrown | Cue::Dropped | Cue::Warns | Cue::Stolen => 0.95, Cue::Mutter | Cue::Sing => 0.25, _ => 0.5 });
         self.live[i] = Some(a);
     }
 
@@ -332,7 +322,13 @@ impl Stage {
                 if trade.is_some_and(|t| t.work()) {
                     self.soc.p_mut(id).need.add("purpose", -0.12);
                 }
-                Cue::TakenOut
+                if theirs && by != PLAYER && self.soc.p(id).tie(by).is_none_or(|t| t.trust < 0.2) {
+                    // it can do nothing about it but shout
+                    self.noises.push(Noise { at, loud: 26.0, by: id, dire: false, plea: Plea::None });
+                    Cue::Stolen
+                } else {
+                    Cue::TakenOut
+                }
             }
             _ => Cue::Lifted,
         };
@@ -779,16 +775,17 @@ fn eyes_in_head(a: &mut Live, time: f32) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::berth::tests::{go_on, head, put_prop, somebody};
+    use super::super::berth::tests::{go_on, head, put_prop};
     use super::super::folk;
     use super::super::handle::tests::room;
     use super::super::hands::{Aim, Then, Verb};
-    use super::super::ropes::tests::floor;
     use super::super::society::tests::world;
     use super::*;
-    use crate::civ::history::NOW;
-    use crate::civ::style::{KURO, METRO};
-    use std::collections::BTreeMap;
+    use crate::civ::history::Kind as Size;
+    use crate::droid::{Class, Seat};
+    use crate::time::DAY;
+    use crate::world::props::p;
+    use crate::civ::style::METRO;
 
     fn at_hour(s: &mut Society, h: f64) {
         let day = (s.clock.t / DAY).floor() * DAY;
@@ -866,7 +863,8 @@ mod tests {
     /// Somebody who has not been spoken to for weeks asks less and less. Somebody whom people come and ask things does not.
     #[test]
     fn it_goes_quiet() {
-        let mut s = world(5);
+        // (three towns, and nobody else: weeks go by in this)
+        let mut s = super::super::made::tests::corner();
         let id = super::super::made::tests::one(&mut s, Class::Nandroid);
         s.p_mut(id).droid.as_mut().expect("made").take(Seat::Torso);
         s.refit(id);
@@ -883,7 +881,7 @@ mod tests {
         assert!(s.p(id).alive() && s.status(id).contains("lies where it was dropped"), "{}", s.status(id));
         assert!(s.p(id).need.company < 0.4);
         // and picked up again, and among people, it comes back
-        let t = s.land.history.living().find(|h| h.culture == METRO && h.kind == Size::Town).expect("a town").id;
+        let t = s.p(id).town;
         let boss = s.mortals(t as usize).find(|i| *i > PLAYER && s.p(*i).adult(&s.clock) && s.p(*i).home.is_some()).expect("somebody");
         let mut r = Rng::new(1);
         s.takes_home(boss, id, &mut r);

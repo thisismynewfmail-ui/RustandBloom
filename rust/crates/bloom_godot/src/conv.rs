@@ -64,6 +64,11 @@ pub fn add_still(mesh: &mut Gd<ArrayMesh>, s: &Surf) -> i32 {
     add(mesh, s, false)
 }
 fn add(mesh: &mut Gd<ArrayMesh>, s: &Surf, bones: bool) -> i32 {
+    mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays(s, bones).upcast_any_array());
+    mesh.get_surface_count() - 1
+}
+/// A surface as the engine takes it: an array of arrays.
+pub fn arrays(s: &Surf, bones: bool) -> VarArray {
     let mut a = VarArray::new();
     a.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
     let p3 = |v: &Vec<[f32; 3]>| PackedVector3Array::from(v.iter().map(|p| Vector3::new(p[0], p[1], p[2])).collect::<Vec<_>>());
@@ -92,8 +97,7 @@ fn add(mesh: &mut Gd<ArrayMesh>, s: &Surf, bones: bool) -> i32 {
         &PackedInt32Array::from(s.idx.iter().map(|i| *i as i32).collect::<Vec<_>>()).to_variant(),
     );
     let _ = ArrayFormat::VERTEX;
-    mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &a.upcast_any_array());
-    mesh.get_surface_count() - 1
+    a
 }
 
 pub fn image(c: &Canvas, mips: bool) -> Gd<Image> {

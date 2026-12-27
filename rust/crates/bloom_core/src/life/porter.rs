@@ -10,7 +10,6 @@ use super::carry::Onto;
 use super::hands::{Aim, Then, Verb};
 use super::handle::capital;
 use super::item::Stack;
-use super::live::*;
 use super::person::*;
 use super::plaint::Cue;
 use super::stage::*;

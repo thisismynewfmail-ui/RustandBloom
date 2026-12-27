@@ -15,7 +15,7 @@ use bloom_core::body::wardrobe::{self, Slot};
 use bloom_core::civ::history::Kind as Size;
 use bloom_core::droid::book::Voice as Pitch;
 use bloom_core::droid::code::Cast as Boards;
-use bloom_core::droid::Class as Trade;
+use bloom_core::droid::{Class as Trade, Lump};
 use bloom_core::life::folk;
 use bloom_core::life::hands::*;
 use bloom_core::life::item::{self, *};
@@ -116,6 +116,8 @@ pub struct Play {
     look_of: u32,
     /// whoever is between one's hands, or a piece of somebody
     pub palms: crate::palms::Palms,
+    /// and the piece of somebody on a rack that was last pointed at: which rack, which peg, and what it is
+    peg: Option<(u32, u8, Lump)>,
     /// more of what that takes, in the bag
     spare: u32,
     /// share of a grown man's strength
@@ -310,6 +312,20 @@ fn box_to(b: Box_) -> Variant {
     }
 }
 
+/// Whose rack is that, if it is not one's own, nor everybody's?
+fn whose_rack(st: &Stage, a: &Aim) -> Id {
+    if let Aim::Prop { prop, .. } = a { st.landlord(prop.pos[0].floor() as i32, prop.pos[2].floor() as i32) } else { 0 }
+}
+/// What the keys are for (`Stage::keys`); and one of them takes down what hangs on a rack, if that is what one is looking at. In somebody
+/// else's house that is the last thing one would do, and is called what it is.
+fn keys(st: &Stage, a: &Aim, hangs: bool) -> Vec<Verb> {
+    let mut v = st.keys(a);
+    if hangs {
+        if whose_rack(st, a) == 0 { v.insert(0, Verb::Take) } else { v.push(Verb::Steal) }
+    }
+    v
+}
+
 /// How high somebody speaks, 1 being the middle of all voices.
 pub fn voice_of(st: &mut Stage, id: Id) -> f32 {
     let clock = st.soc.clock;
@@ -371,9 +387,14 @@ pub fn told(st: &Stage, s: &Stack) -> VarDictionary {
 }
 
 impl BloomWorld {
-    /// Take up whoever lies there and is nothing but a head, or a head on a trunk; or out of whatever they have been put into.
+    /// Take up whoever lies there and is nothing but a head, or a head on a trunk; or out of whatever they have been put into. Or a piece of
+    /// somebody, off the ground or off its peg.
     fn take_up(&mut self, a: &Aim) -> VarDictionary {
-        let Some(id) = self.stage(|st| st.takes_up(a)).flatten() else { return VarDictionary::new() };
+        let Some(id) = self.stage(|st| st.takes_up(a)).flatten() else {
+            // (nobody robs a shop with a slip of the wrong finger: there is a key for that, and it says so)
+            let theirs = self.play.peg.is_some() && self.stage(|st| whose_rack(st, a) != 0).unwrap_or(true);
+            return if theirs { VarDictionary::new() } else { self.take_part(a) };
+        };
         match self.stage(|st| st.lift(PLAYER, id)) {
             Some(Ok(())) => {
                 self.play.act = Some((Act::PickUp, 0.5));
@@ -383,6 +404,22 @@ impl BloomWorld {
             Some(Err(e)) => vdict! { "say" => e.as_str() },
             None => VarDictionary::new(),
         }
+    }
+    fn take_part(&mut self, a: &Aim) -> VarDictionary {
+        let (peg, slot) = (self.play.peg.filter(|p| matches!(a, Aim::Prop { prop, .. } if prop.id == p.0)), self.play.slot);
+        let t = self.stage(|st| {
+            st.you.slot = slot;
+            match peg {
+                Some((prop, i, _)) => Some(st.off_a_peg(prop, i).map_or_else(Then::Say, |()| Then::Nothing)),
+                None => st.take_part(a),
+            }
+        });
+        let Some(Some(t)) = t else { return VarDictionary::new() };
+        self.play.act = Some((Act::PickUp, 0.5));
+        (self.play.aimed, self.play.peg) = (None, None);
+        let mut out = self.then(t);
+        out.set("up", 0i64);
+        out
     }
     /// Whoever is between one's hands goes into the bag at one's own word, from some page or other. The belt turns away from their place in
     /// the same moment: whoever's ticket lies in the place that is chosen is in one's hands, and they would be out again before the bag
@@ -987,12 +1024,20 @@ impl BloomWorld {
         // mid-step, what was true a moment ago will do
         let Some(st) = sim.stage.try_lock() else { return self.last_aim.clone().unwrap_or_default() };
         let a = st.aim(self.play.eye, self.play.look, reach);
-        let verbs = st.verbs(&a);
-        let (name, sub) = st.label(&a);
+        // (an arm on a rack is an arm, and not the rack)
+        let peg = if let Aim::Prop { prop, .. } = &a { self.pegs.looked_at(prop, self.play.eye, self.play.look).map(|(i, l)| (prop.id, i, l)) } else { None };
+        let verbs = keys(&st, &a, peg.is_some());
+        let (mut name, mut sub) = st.label(&a);
+        if let Some((.., l)) = &peg {
+            sub = if sub.is_empty() { format!("on the {name}") } else { sub };
+            name = l.label();
+        }
         let room = st.extent(&a);
         // what the right button would do: with a piece of somebody, with whatever else is in the hand, and with nothing in it
         let (part, up) = (st.onto(&a), st.takes_up(&a));
-        let hand = match &part { Some(Ok(o)) => o.text(), Some(Err(_)) => "", None => st.hand_does(&a).or(up.map(|_| "Pick it up")).unwrap_or("") };
+        let bare = st.stack_in_hand().is_none();
+        let loose = bare && (peg.is_some() && whose_rack(&st, &a) == 0 || st.loose_part(&a));
+        let hand = match &part { Some(Ok(o)) => o.text(), Some(Err(_)) => "", None => st.hand_does(&a).or((up.is_some() || loose).then_some(if peg.is_some() { "Take it down" } else { "Pick it up" })).unwrap_or("") };
         let (droid, boot) = (matches!(&a, Aim::Person { id, .. } if st.soc.p(*id).made()), st.bootable(&a));
         // masonry has its edges drawn. What hangs on it, stands on it or can be used is a thing, and is marked as things are; and no
         // line goes through a piece of furniture
@@ -1010,8 +1055,12 @@ impl BloomWorld {
             _ => {}
         }
         // what lies there, as a slot would show it; and something long has corners of its own
-        let lying = if let Aim::Thing { id, .. } = &a { st.things.iter().find(|t| t.id == *id).map(|t| told(&st, &t.stack)) } else { None };
-        let corners = st.corners(&a);
+        let mut lying = if let Aim::Thing { id, .. } = &a { st.things.iter().find(|t| t.id == *id).map(|t| told(&st, &t.stack)) } else { None };
+        let mut corners = st.corners(&a);
+        if let (Some((_, i, l)), Aim::Prop { prop, .. }) = (&peg, &a) {
+            (lying, corners) = (Some(told(&st, &Stack::part(*l))), Some(bloom_core::life::carry::round_it(prop, *i, l)));
+            key = bloom_core::rng::hash(key, &[*i as i64, l.key() as i64]);
+        }
         drop(st);
         // (a head lies the way it lies, and a loader is broader than what a blow has to miss)
         let (corners, room) = match (&a, &self.cast) {
@@ -1020,7 +1069,7 @@ impl BloomWorld {
         };
         let kind = match &a { Aim::Beast { .. } => "beast", Aim::None => "none", Aim::Block { .. } => "block", Aim::Prop { .. } => "prop", Aim::Wheels { .. } => "wheels", Aim::Person { .. } => "person", Aim::Thing { .. } => "thing" };
         let v: PackedStringArray = verbs.iter().map(|v| GString::from(v.text())).collect::<Vec<_>>().into();
-        let mut d = vdict! { "kind" => kind, "name" => name.as_str(), "sub" => sub.as_str(), "verbs" => &v, "hand" => hand, "key" => key as i64, "droid" => droid, "lift" => up.is_some(), "kick" => boot };
+        let mut d = vdict! { "kind" => kind, "name" => name.as_str(), "sub" => sub.as_str(), "verbs" => &v, "hand" => hand, "key" => key as i64, "droid" => droid, "lift" => up.is_some() || loose, "kick" => boot };
         if let Some((lo, hi)) = room {
             d.set("box", Aabb::new(conv::v3(lo), conv::v3(hi - lo)));
         }
@@ -1045,7 +1094,7 @@ impl BloomWorld {
             }
             Aim::None => {}
         }
-        self.play.aimed = Some(a);
+        (self.play.aimed, self.play.peg) = (Some(a), peg);
         self.last_aim = Some(d.clone());
         d
     }
@@ -1065,9 +1114,14 @@ impl BloomWorld {
     #[func]
     fn act(&mut self, n: i32) -> VarDictionary {
         let (Some(sim), Some(a)) = (self.sim.clone(), self.play.aimed.clone()) else { return VarDictionary::new() };
+        let peg = self.play.peg.filter(|p| matches!(&a, Aim::Prop { prop, .. } if prop.id == p.0));
         let mut st = sim.stage.lock();
-        let v = st.verbs(&a);
+        let v = keys(&st, &a, peg.is_some());
         let Some(verb) = v.get(n.max(0) as usize).copied() else { return VarDictionary::new() };
+        if let (Verb::Take | Verb::Steal, Some(_)) = (verb, peg) {
+            drop(st);
+            return self.take_part(&a);
+        }
         let t = st.enact(verb, &a);
         drop(st);
         self.play.act = match verb {
@@ -1809,7 +1863,7 @@ impl BloomWorld {
     fn happenings(&mut self) -> VarArray {
         // names and voices come from the living. If they are busy the words can wait a frame
         let talk = self.news.iter().any(|e| matches!(e, Event::Say { .. }));
-        let mut heard: FxHashMap<Id, (String, f32, f32)> = FxHashMap::default();
+        let mut heard: FxHashMap<Id, (String, f32, f32, Vec3)> = FxHashMap::default();
         if talk {
             match self.sim.as_ref().and_then(|s| s.stage.try_lock()) {
                 Some(mut st) => {
@@ -1819,7 +1873,9 @@ impl BloomWorld {
                             heard.entry(*who).or_insert_with(|| {
                                 let pitch = voice_of(&mut st, *who);
                                 let p = st.soc.p(*who);
-                                (if p.tie(PLAYER).is_some_and(|t| t.known > 0.05) { p.given.clone() } else { p.stranger(&st.soc.clock).to_string() }, pitch, p.broken_up())
+                                // (whoever is in the bag has no head to be seen, and is heard from there)
+                                let at = if p.droid.as_ref().is_some_and(|d| d.berth.bearer() == Some(PLAYER)) { st.you.pos + Vec3::Y * 0.9 } else { Vec3::ZERO };
+                                (if p.tie(PLAYER).is_some_and(|t| t.known > 0.05) { p.given.clone() } else { p.stranger(&st.soc.clock).to_string() }, pitch, p.broken_up(), at)
                             });
                         }
                     }
@@ -1839,8 +1895,9 @@ impl BloomWorld {
             .filter_map(|e| {
                 Some(match e {
                     Event::Say { who, to, text, secs, loud } => {
-                        let (name, pitch, broken) = heard.get(&who).cloned().unwrap_or((String::new(), 1.0, 0.0));
-                        vdict! { "kind" => "say", "pitch" => pitch, "broken" => broken, "who" => who as i64, "to" => to as i64, "name" => name.as_str(), "text" => text.as_str(), "secs" => secs, "loud" => loud, "at" => place(&self.cast, who) }
+                        let (name, pitch, broken, bag) = heard.get(&who).cloned().unwrap_or((String::new(), 1.0, 0.0, Vec3::ZERO));
+                        let at = Some(place(&self.cast, who)).filter(|p| *p != Vector3::ZERO).unwrap_or(conv::v3(bag));
+                        vdict! { "kind" => "say", "pitch" => pitch, "broken" => broken, "who" => who as i64, "to" => to as i64, "name" => name.as_str(), "text" => text.as_str(), "secs" => secs, "loud" => loud, "at" => at }
                     }
                     Event::Sound { name, at, loud } => vdict! { "kind" => "sound", "name" => name, "at" => conv::v3(at), "loud" => loud },
                     Event::Blood { at, dir, amount } => vdict! { "kind" => "blood", "at" => conv::v3(at), "dir" => conv::v3(dir), "amount" => amount, "lands" => &drops(&self.terrain, at, dir, amount) },
@@ -1951,6 +2008,8 @@ impl BloomWorld {
                     d.set("rest", t.rest);
                 } else if let Some((at, look)) = crate::parts::lying(t) {
                     d.set("part", true);
+                    // (how much there is still going on in it: `restless.rs`)
+                    d.set("quick", st.quick(t.id));
                     d.set("look", look);
                     d.set("pose", conv::xf(&at, 1.0));
                     d.set("rest", t.rest);
