@@ -341,6 +341,23 @@ finishes! {
     "shell in black" Shirakawa 0.35 4 (value 2.0, cool 0.15) shirakawa::shell_in_black;
     // ---- (so much for Shirakawa)
     // ---- Wrackham, more
+    "waterline" Wrackham 0.8 0 () wrackham::waterline;
+    "fisherman's jersey" Wrackham 0.7 0 (cool 0.02) wrackham::fishermans_jersey;
+    "lighthouse" Wrackham 0.5 1 (value 1.05, cool 0.03) wrackham::lighthouse;
+    "signal flags" Wrackham 0.4 2 (value 1.2, cool 0.06) wrackham::signal_flags;
+    "scrimshaw" Wrackham 0.45 2 (value 1.35, cool 0.08) wrackham::scrimshaw;
+    "storm petrel" Wrackham 0.6 1 (cool 0.05) wrackham::storm_petrel;
+    "grown over" Wrackham 0.4 3 (value 1.35, cool 0.09, odd 0.01) wrackham::grown_over;
+    "kelp" Wrackham 0.6 0 (value 0.9) wrackham::kelp;
+    "herring" Wrackham 0.5 1 (value 1.1, cool 0.03) wrackham::herring;
+    "ghost ship" Wrackham 0.5 4 (value 1.8, cool 0.16, weight 0.95, odd 0.02) wrackham::ghost_ship;
+    "rum ration" Wrackham 0.8 0 () wrackham::rum_ration;
+    "gone aground" Wrackham 0.7 0 (value 0.75, cool -0.04, weight 1.03) wrackham::gone_aground;
+    "oilskin" Wrackham 0.6 0 (value 0.95) wrackham::oilskin;
+    "copper-bottomed" Wrackham 0.5 2 (value 1.25, cool 0.05, weight 1.02) wrackham::copper_bottomed;
+    "half boiled" Wrackham 0.4 3 (value 1.4, cool 0.08) wrackham::half_boiled;
+    "sea post" Wrackham 0.4 3 (value 1.4, cool 0.10, weight 0.96) wrackham::sea_post;
+    "pieces of eight" Wrackham 0.45 4 (value 2.2, cool 0.15, weight 1.04) wrackham::pieces_of_eight;
     // ---- (so much for Wrackham)
     // ---- Sethar, more
     // ---- (so much for Sethar)
