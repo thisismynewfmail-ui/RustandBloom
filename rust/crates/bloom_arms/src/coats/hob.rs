@@ -75,33 +75,35 @@ mats! {
 // ------------------------------------------------------------- patterns and marks
 
 /// An ear of it, lying down.
-const WHEAT: &[&str] = &["3.3.3...", ".3.3.311", "3.3.3..."];
+const WHEAT: &[&str] = &["3.3.3...", "11111111", "3.3.3..."];
 const HEARTS: &[&str] = &["1.1", "111", ".1."];
 const BIG_HEART: &[&str] = &[".1.1.", "11111", ".111.", "..1.."];
 const TULIP: &[&str] = &["1.1.1", "11111", ".111.", "2.2.2", ".222."];
+const BUDS: &[&str] = &["1.1", "111", ".2."];
 const DAISIES: &[&str] = &[".3...", "32322", ".3..."];
 /// They go to the muzzle, and nobody has ever seen one come back.
 const HENS_FEET: &[&str] = &["..1", "11.", "..1"];
 const SHOES: &[&str] = &["1..1", "1..1", ".11."];
-const LEAVES: &[&str] = &["1...1.", ".1111.", "..1..1"];
-const BRIAR: &[&str] = &["1..2..", ".11.11", "2..1.."];
+const LEAVES: &[&str] = &["1.1...", "111111", "...1.1"];
+const BRIAR: &[&str] = &["1..2..", "111111", ".2..1."];
 const PLATE_RIM: &[&str] = &["..1..", ".121.", "1...1"];
 
 pub const COAT: Coat = Coat {
     book: &[
         // as every wheelwright's apprentice has to learn it
         Page { name: "lined out", weight: 1.4, least: 0, skin: |l, d| Skin::new(skin::line, l.trim, l.accent).size(1.0).gap(*d.pick(&[0.0, 2.0])).at(d.range(0.2, 0.5)).over(METAL | WOOD) },
-        Page { name: "wheat ears", weight: 1.4, least: 1, skin: |l, _| Skin::new(garland, l.accent, l.accent).rows(WHEAT).gap(2.0).over(METAL | WOOD) },
-        Page { name: "hearts", weight: 1.1, least: 1, skin: |l, _| Skin::new(garland, l.accent, l.accent).rows(HEARTS).gap(2.0).over(METAL | WOOD) },
+        Page { name: "wheat ears", weight: 1.4, least: 1, skin: |l, _| Skin::new(garland, plain_to_see(l), plain_to_see(l)).rows(WHEAT).gap(2.0).over(METAL | WOOD) },
+        Page { name: "hearts", weight: 1.1, least: 1, skin: |l, _| Skin::new(garland, plain_to_see(l), plain_to_see(l)).rows(HEARTS).gap(2.0).over(METAL | WOOD) },
         Page { name: "tulips", weight: 0.8, least: 2, skin: |l, _| Skin::new(garland, l.accent, l.trim).rows(TULIP).gap(2.0).over(METAL | WOOD) },
         Page { name: "a chain of daisies", weight: 1.0, least: 1, skin: |l, _| Skin::new(garland, HOB_LINEN, l.accent).rows(DAISIES).over(METAL | WOOD) },
-        Page { name: "somebody's hen", weight: 0.9, least: 0, skin: |l, _| Skin::new(garland, l.trim, l.trim).rows(HENS_FEET).gap(3.0).over(METAL | WOOD) },
-        Page { name: "stitched", weight: 1.2, least: 0, skin: |l, _| Skin::new(stitched, l.trim, l.accent).size(2.0).gap(1.0).over(WOOD) },
-        Page { name: "horseshoes", weight: 0.9, least: 1, skin: |l, _| Skin::new(garland, l.trim, l.accent).rows(SHOES).gap(3.0).over(METAL | WOOD) },
+        Page { name: "somebody's hen", weight: 0.9, least: 0, skin: |l, _| Skin::new(garland, plain_to_see(l), plain_to_see(l)).rows(HENS_FEET).gap(3.0).over(METAL | WOOD) },
+        Page { name: "stitched", weight: 1.2, least: 0, skin: |l, _| Skin::new(stitched, if l.wood.light() < 0.58 { CORD } else { LEATHER }, l.accent).size(2.0).gap(1.0).over(WOOD).only(skin::slot(Slot::Stock) | skin::slot(Slot::Under) | skin::slot(Slot::Grip)) },
+        Page { name: "horseshoes", weight: 0.9, least: 1, skin: |l, _| Skin::new(garland, plain_to_see(l), plain_to_see(l)).rows(SHOES).gap(3.0).over(METAL | WOOD) },
         Page { name: "hooped", weight: 1.2, least: 0, skin: |l, d| Skin::new(skin::stripes, l.trim, l.trim).size(1.0).gap(*d.pick(&[5.0, 6.0, 8.0])).at(d.f()).over(METAL | WOOD).only(skin::slot(Slot::Barrel) | skin::slot(Slot::Muzzle)) },
-        Page { name: "cart corners", weight: 1.1, least: 0, skin: |l, d| Skin::new(skin::corners, l.trim, l.accent).size(d.range(2.0, 4.0)).over(METAL | WOOD) },
-        Page { name: "trailing leaves", weight: 0.8, least: 3, skin: |l, _| Skin::new(garland, l.accent, l.trim).rows(LEAVES).over(METAL | WOOD) },
-        Page { name: "a clean apron", weight: 0.6, least: 2, skin: |l, d| Skin::new(gingham, l.accent, HOB_LINEN).size(2.0).gap(0.16).at(d.range(0.05, 0.2)).over(METAL | WOOD) },
+        Page { name: "edged", weight: 1.2, least: 0, skin: |l, _| Skin::new(edged, plain_to_see(l), l.accent).over(METAL | WOOD) },
+        Page { name: "trailing leaves", weight: 0.8, least: 3, skin: |l, _| Skin::new(garland, plain_to_see(l), l.trim).rows(LEAVES).over(METAL | WOOD) },
+// (or it is somebody else's by Michaelmas)
+        Page { name: "painted at the end", weight: 1.0, least: 0, skin: |l, d| Skin::new(skin::fade, plain_to_see(l), l.accent).size(1.0).lean(-1.0).at(d.range(0.84, 0.92)).over(METAL | WOOD) },
     ],
     marks: &[
         Stamp::drawn(&["ee...ee", "e.....e", "ee...ee", ".ee.ee.", "..eee.."]).weight(1.4),
@@ -116,13 +118,57 @@ pub const COAT: Coat = Coat {
     laid: [8, 20, 45, 70, 90, 0],
     marked: [15, 40, 50, 60, 70, 0],
 };
-/// A `frieze`; and where something is too narrow for it, a nail with a bright head every five squares, so that it is seen to go on.
+/// Hafts and thin barrels: a square on its corner, whose four sides one sees two at a time.
+fn round(q: &Spot) -> bool {
+    matches!(q.way, Facing::Upper | Facing::Lower)
+}
+/// Two rings, and two more an arm further on: on hafts, and all the way round a barrel.
+fn hoops(q: &Spot) -> Ink {
+    // (the sides of an eight-sided barrel are a hair longer and shorter than one another: each counts from its own back end, and not far)
+    let barrel = q.slot == Slot::Barrel && q.way != Facing::End;
+    skin::one(q.w > 5 && q.h > 1 && (round(q) || barrel) && matches!(if barrel { q.u + 14 } else { q.s }.rem_euclid(16), 0 | 2))
+}
+/// A `frieze` on whatever is flat and broad enough to have one, and along the shoulder of a barrel. A haft has no shoulder:
+/// there would be half a tulip on each of four sides, and nobody could tell what it was. It gets hoops. (And a stock has a
+/// cushion on it, as a rule, just where the flowers would be.)
 fn garland(k: &Skin, q: &Spot) -> Ink {
-    if q.h > k.rows.len() as i32 {
-        return skin::frieze(k, q);
+    if q.slot != Slot::Barrel {
+        return if round(q) { hoops(q) } else if q.slot == Slot::Stock { skin::LEAVE } else { skin::frieze(k, q) };
     }
-    let from = (q.w - 1) % 5 / 2;
-    skin::one(q.h > 2 && q.w > 7 && q.v == (q.h - 1) / 2 && q.u >= from.max(1) && q.u < q.w - 1 && (q.u - from) % 5 == 0 && !matches!(q.way, Facing::End | Facing::Under))
+    // (no barrel is so thick that a whole tulip would go on it)
+    let rows = match k.rows.len() { 5 => BUDS, 4 => HEARTS, _ => k.rows };
+    let (w, gap) = (rows[0].len() as i32, (k.gap as i32).max(1));
+    // (a few in the middle and bare iron on either side of them: a barrel that is all flowers is wallpaper)
+    let n = ((q.w - 2 + gap) / (w + gap)).min(if w > 4 { 2 } else { 4 });
+    if q.h < 3 || n < 1 {
+        return hoops(q);
+    }
+    let (x, y) = (q.u - (q.w - n * (w + gap) + gap) / 2, q.v - (q.h - rows.len() as i32) / 2);
+    if matches!(q.way, Facing::Lower | Facing::Under | Facing::End) || x < 0 || x >= n * (w + gap) || y < 0 {
+        return skin::LEAVE;
+    }
+    match rows.get(y as usize).and_then(|r| r.as_bytes().get((x % (w + gap)) as usize)) { Some(b'1') => skin::ONE, Some(b'2') => skin::TWO, Some(b'3') => Ink(1, 1), _ => skin::LEAVE }
+}
+/// One rim of whatever is flat, picked out as one picks out the edge of a tailboard: the upper one, and of a stock the lower.
+fn edged(_: &Skin, q: &Spot) -> Ink {
+    if q.way == Facing::Side && q.slot != Slot::Barrel && q.h > 3 && q.w > 3 { skin::one(q.v == if q.slot == Slot::Stock { q.h - 1 } else { 0 }) } else { hoops(q) }
+}
+/// Rings on what is round, and nothing anywhere else.
+fn rings(k: &Skin, q: &Spot) -> Ink {
+    if round(q) && q.w > 5 { skin::stripes(k, q) } else { skin::LEAVE }
+}
+/// The front half of a handle dipped in paint, so that one finds the thing again in the grass; and a line where it stops.
+fn dipped(k: &Skin, q: &Spot) -> Ink {
+    if !round(q) || q.along < k.at { skin::LEAVE } else if q.along < k.at + 0.035 { skin::TWO } else { skin::ONE }
+}
+/// Dipped as a cottage is, up to a line; a haft stands on its foot, and so has its foot in the tar and not one side of it.
+fn tarred(k: &Skin, q: &Spot) -> Ink {
+    if round(q) && q.slot == Slot::Frame { skin::one(q.along < 0.3) } else { skin::dip(k, q) }
+}
+/// Whichever of the two that things are trimmed with is the easier to see on both the iron and the wood.
+fn plain_to_see(l: &Look) -> Mat {
+    let far = |m: &Mat| m.apart(&l.metal).min(m.apart(&l.wood));
+    if far(&l.trim) > far(&l.accent) { l.trim } else { l.accent }
 }
 /// What grows: it hangs from the upper edges in tufts, three squares long, and leaves as much alone as it takes.
 fn creeping(k: &Skin, q: &Spot) -> Ink {
@@ -142,14 +188,10 @@ fn stitched(k: &Skin, q: &Spot) -> Ink {
     }
     skin::one((q.v == 1 || q.v == q.h - 2) && (q.s as f32).rem_euclid(k.size + k.gap) < k.size)
 }
-/// Bands both ways: where two cross the first colour, where there is one the second, and between them the cloth. With a `gap`
-/// only over so much of the length from `at` on, as if somebody had tied it round.
+/// Bands both ways: where two cross the first colour, where there is one the second, and between them the cloth.
 fn gingham(k: &Skin, q: &Spot) -> Ink {
-    if k.gap > 0.0 && !(k.at..k.at + k.gap).contains(&q.along) {
-        return skin::LEAVE;
-    }
     let n = k.size as i32;
-    match (q.s.div_euclid(n) & 1 == 0, q.t.div_euclid(n) & 1 == 0) { (true, true) => skin::ONE, (false, false) if k.gap == 0.0 => skin::LEAVE, _ => skin::TWO }
+    match (q.s.div_euclid(n) & 1 == 0, q.t.div_euclid(n) & 1 == 0) { (true, true) => skin::ONE, (false, false) => skin::LEAVE, _ => skin::TWO }
 }
 
 // ------------------------------------------------------------- finishes
@@ -160,7 +202,7 @@ pub fn smithy_grey(d: &mut Dice) -> Look {
 }
 /// What hangs over the mantelpiece and is taken down for weddings.
 pub fn sunday_grey(_: &mut Dice) -> Look {
-    Look { metal: SMITHY, dark: IRON, trim: SMITHY.toned(0.8, 1.0), wood: OILED, wrap: LEATHER, blade: EDGE, accent: BRASS, glow: LAMP, ..BARE }
+    Look { metal: SMITHY, dark: IRON, trim: HOB_RUBBED, wood: OILED, wrap: LEATHER, blade: EDGE, accent: BRASS, glow: LAMP, ..BARE }
 }
 /// Out of the chimney, and one coal came with it.
 pub fn soot(d: &mut Dice) -> Look {
@@ -186,13 +228,15 @@ pub fn cart_blue(d: &mut Dice) -> Look {
     let lined = Skin::new(skin::line, HOB_MILK_PAINT, HOB_MILK_PAINT).size(1.0).gap(0.0).at(0.25).over(WOOD);
     Look { metal: SMITHY.toned(0.95, 0.8), dark: HOB_TAR, trim: HOB_MILK_PAINT, wood: HOB_CART_BLUE.turned(d.range(-10.0, 8.0)).toned(d.range(1.05, 1.2), 1.0), wrap: HOB_HARNESS, blade: EDGE, accent: HOB_CART_RED, glow: LAMP, skin: [lined, Skin::none()], ..BARE }
 }
+/// Red boards, and white wherever two of them meet.
 pub fn barn_red(d: &mut Dice) -> Look {
-    Look { metal: HOB_FIRE_BLACK.toned(1.3, 0.8), dark: HOB_TAR, trim: HOB_LIMEWASH, wood: HOB_BARN_RED.toned(d.range(1.0, 1.12), 1.05), wrap: LEATHER.toned(0.8, 0.8), blade: EDGE, accent: BRASS, glow: LAMP, ..BARE }
+    let white = Skin::new(edged, HOB_LIMEWASH, HOB_LIMEWASH).over(WOOD);
+    Look { metal: HOB_FIRE_BLACK.toned(1.3, 0.8), dark: HOB_TAR, trim: HOB_LIMEWASH, wood: HOB_BARN_RED.toned(d.range(1.0, 1.12), 1.05), wrap: LEATHER.toned(0.8, 0.8), blade: EDGE, accent: BRASS, glow: LAMP, skin: [white, Skin::none()], ..BARE }
 }
 /// The best is not lent out.
 pub fn the_second_best_china(d: &mut Dice) -> Look {
     let blue = HOB_WILLOW.turned(d.range(-6.0, 6.0));
-    let rim = Skin::new(garland, blue, blue).rows(*d.pick(&[PLATE_RIM, DAISIES, LEAVES])).gap(1.0).over(METAL | WOOD);
+    let rim = Skin::new(garland, blue, blue).rows(*d.pick(&[PLATE_RIM, DAISIES, HEARTS])).gap(2.0).over(METAL | WOOD);
     Look { metal: HOB_CROCKERY, dark: HOB_WILLOW.toned(0.72, 0.8), trim: blue, wood: HOB_CROCKERY.toned(1.02, 0.9), wrap: HOB_HARNESS, blade: SILVER, accent: GOLD, glow: LAMP, skin: [rim, Skin::none()], ..BARE }
 }
 /// Red and white, two squares to a check. There will be crumbs.
@@ -205,7 +249,7 @@ pub fn picnic_cloth(d: &mut Dice) -> Look {
 pub fn dower_chest(d: &mut Dice) -> Look {
     let flower = *d.pick(&[HOB_POPPY, HOB_POPPY, HOB_CART_YELLOW]);
     let row = Skin::new(garland, flower, HOB_MILK_PAINT).rows(*d.pick(&[TULIP, TULIP, BIG_HEART])).gap(2.0).over(WOOD | METAL);
-    Look { metal: HOB_CHEST_BLUE.toned(0.95, 1.0), dark: HOB_FIRE_BLACK.toned(0.9, 1.0), trim: HOB_MILK_PAINT, wood: HOB_CHEST_BLUE.toned(1.25, 1.2), wrap: LEATHER, blade: EDGE, accent: flower, glow: LAMP, skin: [row, Skin::none()], ..BARE }
+    Look { metal: HOB_CHEST_BLUE.toned(1.05, 1.1), dark: HOB_FIRE_BLACK.toned(0.9, 1.0), trim: HOB_MILK_PAINT, wood: HOB_CHEST_BLUE.toned(1.45, 1.3), wrap: LEATHER, blade: EDGE, accent: flower, glow: LAMP, skin: [row, Skin::none()], ..BARE }
 }
 /// The last load, with everybody sitting on top of it.
 pub fn harvest_home(d: &mut Dice) -> Look {
@@ -225,11 +269,11 @@ pub fn first_frost(d: &mut Dice) -> Look {
 /// Two blue bands, so that it comes back to the right dairy.
 pub fn milk_churn(d: &mut Dice) -> Look {
     let bands = Skin::new(skin::regimental, HOB_CART_BLUE.toned(1.1, 1.0), HOB_CHURN).size(3.0).gap(*d.pick(&[8.0, 10.0])).at(d.f()).over(METAL);
-    Look { metal: HOB_CHURN, dark: HOB_FIRE_BLACK, trim: HOB_CART_BLUE.toned(1.05, 1.0), wood: *d.pick(&[HOB_NEW_ASH.toned(1.08, 0.7), HOB_CART_BLUE.toned(1.1, 1.0)]), wrap: LEATHER, blade: EDGE, accent: HOB_LINEN, glow: LAMP, skin: [bands, Skin::none()], ..BARE }
+    Look { metal: HOB_CHURN, dark: HOB_FIRE_BLACK, trim: HOB_CART_BLUE.toned(1.05, 1.0), wood: HOB_LIMEWASH.toned(0.98, 1.3).weave(Weave::Grain), wrap: LEATHER, blade: EDGE, accent: HOB_LINEN, glow: LAMP, skin: [bands, Skin::new(rings, HOB_CART_BLUE.toned(1.1, 1.0), HOB_CHURN).size(2.0).gap(8.0).over(WOOD)], ..BARE }
 }
 /// He let nobody touch it, and then he was dead and everybody did.
 pub fn grandfathers(d: &mut Dice) -> Look {
-    Look { metal: BLUED.toned(d.range(1.0, 1.1), 0.8), dark: HOB_FIRE_BLACK.toned(0.9, 1.0), trim: OLD_SILVER, wood: HOB_BLACK_WALNUT.toned(1.05, 1.1), wrap: HOB_BLACK_WALNUT.weave(Weave::Check), blade: SILVER, accent: OLD_SILVER.toned(1.1, 0.8), glow: LAMP, ..BARE }
+    Look { metal: BLUED.toned(d.range(1.0, 1.1), 0.8), dark: HOB_FIRE_BLACK.toned(0.82, 1.0), trim: OLD_SILVER, wood: HOB_BLACK_WALNUT.toned(1.05, 1.1), wrap: HOB_BLACK_WALNUT.weave(Weave::Check), blade: SILVER, accent: OLD_SILVER.toned(1.1, 0.8), glow: LAMP, skin: [Skin::new(rings, OLD_SILVER, OLD_SILVER).size(1.0).gap(9.0).over(WOOD), Skin::none()], ..BARE }
 }
 /// Green all over, and red where the birds have not been yet.
 pub fn hips_and_haws(d: &mut Dice) -> Look {
@@ -238,13 +282,13 @@ pub fn hips_and_haws(d: &mut Dice) -> Look {
 }
 /// White above, tar below: the same bucket as the cottage.
 pub fn whitewashed(d: &mut Dice) -> Look {
-    let foot = Skin::new(skin::dip, HOB_TAR, HOB_TAR).at(d.range(0.34, 0.50)).over(METAL | WOOD);
+    let foot = Skin::new(tarred, HOB_TAR, HOB_TAR).at(d.range(0.34, 0.50)).over(METAL | WOOD);
     Look { metal: HOB_LIMEWASH, dark: HOB_TAR, trim: HOB_FIRE_BLACK.toned(1.35, 1.0), wood: HOB_LIMEWASH.toned(0.94, 1.1).weave(Weave::Grain), wrap: CORD, blade: EDGE, accent: HOB_CART_BLUE.toned(1.2, 1.0), glow: LAMP, skin: [foot, Skin::none()], ..BARE }
 }
 /// Four things that were left over, and all four of them were paint.
 pub fn whatever_was_in_the_shed(d: &mut Dice) -> Look {
     let (a, b, c) = *d.pick(&[(HOB_CART_BLUE.toned(1.2, 0.9), HOB_BARN_RED, HOB_CART_YELLOW), (HOB_LEAF, HOB_SMOKED_OAK, HOB_APRON_PINK), (BROWNED, HOB_CART_GREEN.toned(1.1, 1.0), HOB_MILK_PAINT), (HOB_MUSTARD, HOB_CART_BLUE.toned(1.1, 0.9), HOB_LIMEWASH)]);
-    Look { metal: a, dark: HOB_FIRE_BLACK, trim: c, wood: b, wrap: CORD, blade: EDGE_RUST, accent: HOB_RUBBED, glow: LAMP, ..BARE }
+    Look { metal: a, dark: HOB_FIRE_BLACK, trim: c, wood: b, wrap: CORD, blade: EDGE_RUST, accent: HOB_RUBBED, glow: LAMP, skin: [Skin::new(dipped, a, c).at(d.range(0.3, 0.5)).over(WOOD), Skin::none()], ..BARE }
 }
 /// Black and white, and pink underneath. She is called Duchess.
 pub fn heifer(d: &mut Dice) -> Look {
@@ -254,7 +298,8 @@ pub fn heifer(d: &mut Dice) -> Look {
 /// The colour of the pantry door, and what is behind it.
 pub fn duck_egg(d: &mut Dice) -> Look {
     let other = *d.pick(&[HOB_MILK_PAINT, HOB_MILK_PAINT, HOB_NEW_ASH.weave(Weave::Plain)]);
-    Look { metal: HOB_DUCK_EGG.turned(d.range(-14.0, 14.0)), dark: HOB_FIRE_BLACK.toned(1.2, 1.0), trim: other, wood: CHERRY.toned(0.8, 0.9), wrap: LEATHER, blade: EDGE, accent: HOB_CART_RED, glow: LAMP, ..BARE }
+    let egg = HOB_DUCK_EGG.turned(d.range(-14.0, 14.0));
+    Look { metal: egg, dark: HOB_FIRE_BLACK.toned(1.2, 1.0), trim: other, wood: CHERRY.toned(0.8, 0.9), wrap: LEATHER, blade: EDGE, accent: HOB_CART_RED, glow: LAMP, skin: [Skin::new(dipped, egg, other).at(0.36).over(WOOD), Skin::none()], ..BARE }
 }
 /// Mustard and brown, checked, with one button missing.
 pub fn the_good_waistcoat(d: &mut Dice) -> Look {
@@ -264,12 +309,12 @@ pub fn the_good_waistcoat(d: &mut Dice) -> Look {
 /// Blue ribbon, gold letters. The marrow was enormous.
 pub fn first_prize(d: &mut Dice) -> Look {
     let gold = GOLD.toned(1.05, 1.0);
-    let edged = Skin::new(skin::corners, gold, gold).size(3.0).over(METAL | WOOD);
-    Look { metal: HOB_SHOW_BLUE.toned(d.range(1.0, 1.12), 1.0), dark: HOB_TAR, trim: gold, wood: HOB_LINEN, wrap: HOB_SHOW_BLUE.toned(0.9, 1.0).weave(Weave::Wrap), blade: SILVER, accent: HOB_APRON_RED.toned(1.1, 1.2), glow: LAMP, skin: [edged, Skin::none()], ..BARE }
+    let rim = Skin::new(edged, gold, gold).over(METAL | WOOD);
+    Look { metal: HOB_SHOW_BLUE.toned(d.range(1.0, 1.12), 1.0), dark: HOB_TAR, trim: gold, wood: HOB_LINEN, wrap: HOB_SHOW_BLUE.toned(0.9, 1.0).weave(Weave::Wrap), blade: SILVER, accent: HOB_APRON_RED.toned(1.1, 1.2), glow: LAMP, skin: [rim, Skin::new(dipped, HOB_SHOW_BLUE.toned(1.05, 1.0), gold).at(0.4).over(WOOD)], ..BARE }
 }
 /// She took a winter over it. Every ear of it is gold, and let in with a needle.
 pub fn what_the_eldest_made(d: &mut Dice) -> Look {
     let gold = GOLD.toned(d.range(0.98, 1.08), 1.0);
-    let ears = Skin::new(garland, gold, gold).rows(*d.pick(&[WHEAT, WHEAT, LEAVES])).gap(1.0).over(METAL | WOOD);
-    Look { metal: HOB_FIRE_BLACK.toned(1.2, 0.8), dark: HOB_TAR.toned(0.9, 0.6), trim: gold, wood: HOB_BLACK_WALNUT.toned(1.35, 1.35), wrap: HOB_HARNESS.weave(Weave::Rope), blade: SILVER, accent: HOB_CROCKERY, glow: LAMP, skin: [ears, Skin::none()], ..BARE }
+    let ears = Skin::new(garland, gold, gold).rows(*d.pick(&[WHEAT, WHEAT, LEAVES])).gap(2.0).over(METAL | WOOD);
+    Look { metal: HOB_TAR.toned(1.35, 1.4), dark: HOB_FIRE_BLACK.toned(0.8, 0.8), trim: gold, wood: HOB_BLACK_WALNUT.toned(1.45, 1.45), wrap: HOB_HARNESS.weave(Weave::Rope), blade: SILVER, accent: HOB_CROCKERY, glow: LAMP, skin: [ears, Skin::none()], ..BARE }
 }

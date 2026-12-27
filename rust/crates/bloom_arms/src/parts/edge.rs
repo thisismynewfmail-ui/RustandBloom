@@ -788,8 +788,8 @@ pub fn rag_binding(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn bone_handle(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let [a, z, _] = s.crown;
     let (mid, bone) = ((a + z) * 0.5 - 0.6, BONE);
-    b.taper([a + 0.3, -0.3, 2.9, 3.9], [mid, 0.1, 2.3, 2.7], bone);
-    b.taper([mid, 0.1, 2.3, 2.7], [z, 0.0, 2.7, 3.4], bone);
+    b.taper([a + 0.3, -0.3, 2.9, 3.9], [mid, 0.1, 2.3, 2.7], bone).print(F::Sides, 2, 1, &["h"]);
+    b.taper([mid, 0.1, 2.3, 2.7], [z, 0.0, 2.7, 3.4], bone).print(F::Sides, 1, 1, &["h"]);
     b.cube([0.0, -1.6, a - 0.5], [1.6, 1.0, 1.4], bone);
     file(b);
 }
@@ -966,12 +966,22 @@ pub fn sail_guard(b: &mut Bench, s: &mut Seat, k: &Spec) {
     file(b);
 }
 
+/// The end of a thing that looks at whoever holds it: a pin through the middle of it, burred over.
+fn pinned(c: Cut) -> Cut {
+    c.draw(F::Back, |t, _| if t.w > 2 && t.h > 2 {
+        let (u, v) = (t.w / 2, (t.h - 1) / 2);
+        let (lit, dull) = (t.mat.at(5), t.mat.at(0));
+        t.put(u, v, lit);
+        t.put(u, v + 1, dull);
+    })
+}
+
 /// A horseshoe, the right way up when the thing is hung on a nail.
 pub fn horseshoe_guard(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let z = s.face - 0.5;
     b.cube([0.0, 0.0, z], [2.7, 3.4, 1.4], l.metal);
-    b.turned([0.0, 0.0, z], [0.0, 90.0, 0.0], |b| forge(b, [0.0, 3.5, z + 3.5], 1.0, l.metal, &["@@...@@", "@%...%@", "@@...@@", "@%...%@", "@@...@@", ".@%@%@.", "..@@@.."]));
+    b.turned([0.0, 0.0, z], [0.0, 90.0, 0.0], |b| forge(b, [0.0, 3.5, z + 3.5], 1.0, l.metal, &["@@...@@", "@h...h@", "@@...@@", "@h...h@", "@@...@@", ".@h@h@.", "..@@@.."]));
     file(b);
 }
 
@@ -1135,7 +1145,7 @@ pub fn flower_cap(b: &mut Bench, s: &mut Seat, _: &Spec) {
 pub fn beaked_pommel(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let z = s.tail[0];
-    b.taper([z + 1.8, -0.8, 2.4, 3.6], [z - 0.3, 0.0, 2.4, 3.2], l.trim);
+    pinned(b.taper([z + 1.8, -0.8, 2.4, 3.6], [z - 0.3, 0.0, 2.4, 3.2], l.trim));
     b.cube([0.0, -2.2, z + 1.5], [1.7, 1.8, 1.4], l.trim);
     b.cube([0.0, -0.2, z + 1.2], [2.6, 0.8, 0.8], l.dark);
     s.tail[0] = z + 1.8;
@@ -1239,7 +1249,7 @@ pub fn ball_foot(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let z = s.tail[0];
     b.bar([0.0, 0.0], s.tail[2] + 0.5, z + 0.2, z - 1.0, l.trim);
     b.bar([0.0, 0.0], s.tail[2] + 0.9, z + 2.4, z + 0.1, l.wood);
-    b.bar([0.0, 0.0], s.tail[2] - 0.2, z + 3.0, z + 2.3, l.wood);
+    pinned(b.bar([0.0, 0.0], s.tail[2] - 0.2, z + 3.0, z + 2.3, l.trim));
     s.tail[0] = z + 2.8;
     file(b);
 }
@@ -1419,9 +1429,9 @@ pub fn wrist_thong(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// It hangs round the neck of the one in front.
 pub fn cow_bell(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = s.tail[0] - 0.4;
-    let m = if k.whim[1] < 0.5 { BRASS } else { b.look.trim };
+    let m = if k.whim[1] < 0.5 { b.look.accent } else { b.look.trim };
     dangling(b, [0.0, -0.8, z], |b| {
-        b.cube([0.0, -0.8, z + 0.8], [0.5, 0.5, 2.0], LEATHER);
+        b.cube([0.0, -0.8, z + 0.8], [0.5, 0.5, 2.0], b.look.wrap);
         b.taper([z + 4.4, -0.8, 3.2, 3.8], [z + 1.2, -0.8, 1.8, 2.2], m);
         b.cube([0.0, -0.8, z + 4.6], [1.0, 1.0, 0.9], b.look.dark);
     });
@@ -1807,7 +1817,7 @@ pub fn kitchen_cleaver(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let n = k.long.round().clamp(9.0, 15.0) as usize;
     let deep = 6 + (k.whim[0] * 1.9) as usize;
-    let rows: Vec<String> = (0..deep).map(|v| (0..n).map(|u| if v + 1 == deep { '-' } else if (v, u + 3) == (1, n) || (v, u) == (0, 0) { '.' } else if v + 2 == deep { '*' } else { '@' }).collect()).collect();
+    let rows: Vec<String> = (0..deep).map(|v| (0..n).map(|u| if v + 1 == deep { '-' } else if (v, u + 3) == (1, n) || (v, u) == (0, 0) { '.' } else if v + 2 == deep { '*' } else if (2..4).contains(&v) && (u == 3 || u == 5) || v == 4 && u == 4 { 'i' } else { '@' }).collect()).collect();
     let rows: Vec<&str> = rows.iter().map(|r| r.as_str()).collect();
     forge(b, [0.0, 2.0, s.nose], 0.8, l.blade, &rows);
     let end = s.nose - n as f32;
@@ -1833,7 +1843,7 @@ pub fn beet_cleaver(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let n = k.long.round().clamp(10.0, 15.0) as usize;
     let rows: Vec<String> = [('.', "-@@@.."), ('.', "..@@@."), ('.', "...@@@"), ('@', "@@@@@@"), ('@', "@@@@@@"), ('@', "@@@@@."), ('*', "****.."), ('-', "---...")]
-        .iter().map(|(c, e)| c.to_string().repeat(n - 6) + e).collect();
+        .iter().enumerate().map(|(v, (c, e))| { let mut r = c.to_string().repeat(n - 6) + e; if v == 4 { r.replace_range(2..3, "i"); r.replace_range(4..5, "i"); } r }).collect();
     let rows: Vec<&str> = rows.iter().map(|r| r.as_str()).collect();
     forge(b, [0.0, 5.0, s.nose], 0.8, l.blade, &rows);
     let end = s.nose - n as f32;
@@ -2067,7 +2077,7 @@ pub fn scythe_sword(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let wide = if left <= 1 { 1 } else if left <= 6 { 2 } else if left < n * 2 / 3 { 3 } else { 4 };
         (2 - c - wide, 2 - (down * (t + 0.02) * t).round() as i32)
     });
-    b.cube([0.0, 2.1, s.nose - n as f32 * 0.16], [1.1, 0.8, n as f32 * 0.3], l.blade.toned(0.75, 1.0));
+    b.cube([0.0, 2.1, s.nose - n as f32 * 0.16], [1.1, 0.8, n as f32 * 0.3], l.dark);
     let_in(b, s, k, end, 1.5 - down);
     file(b);
 }
@@ -2350,7 +2360,7 @@ pub fn hedge_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.rod([0.0, 0.0, tail], [0.0, 0.0, -4.0], 2.6, true, l.wood);
     b.rod([0.0, 0.0, -3.85], [0.0, sag, a], 2.74, true, l.wood);
     b.rod([0.0, sag, a + 0.15], [0.0, 0.0, nose], 2.6, true, l.wood);
-    b.taper([tail + 0.8, -0.7, 2.6, 4.2], [tail - 2.6, -0.1, 2.5, 3.2], l.wood);
+    b.taper([tail + 0.8, -0.7, 2.6, 4.2], [tail - 2.6, -0.1, 2.5, 3.2], l.wood).print(F::Back, 0, 0, &["qqq", "qnq", "qnq", "ppp"]);
     // knots
     for q in [k.whim[1], 1.0 - k.whim[1] * 0.7] {
         let z = -5.0 + (nose + 6.0) * q * 0.9;
@@ -2364,7 +2374,7 @@ pub fn hedge_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn cart_spoke(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (tail, nose) = hafted(b, s, k, 2.6);
-    b.cube([0.0, 0.0, tail - 1.0], [2.4, 3.4, 3.6], l.wood);
+    b.cube([0.0, 0.0, tail - 1.0], [2.4, 3.4, 3.6], l.wood).print(F::Back, 0, 0, &["qq", "nq", "pp"]);
     let long = tail - 2.6 - nose;
     let z = lengths(b, tail - 2.6, &[(long * 0.14, 2.9, l.wood), (long * 0.5, 2.5, l.wood), (long * 0.14, 2.8, l.wood), (long * 0.22, 2.4, l.wood)]);
     b.bar([0.0, 0.0], 3.2, s.crown[1] - 0.4, s.crown[1] - 1.5, l.metal);
@@ -3868,7 +3878,7 @@ pub fn war_scythe(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let n = 23 + (k.whim[2] * 4.0) as i32;
     let up = 3.0 + k.whim[3] * 2.0;
     let end = bent(b, z + 0.6, n, up, 3, 0.8, l.blade, Ground::One);
-    b.cube([0.0, 2.2, z - 4.2], [1.2, 0.8, 9.0], l.blade.toned(0.72, 1.0));
+    b.cube([0.0, 2.2, z - 4.2], [1.2, 0.8, 9.0], l.dark);
     b.bar([0.0, 0.0], s.bore + 1.1, z + 5.8, z + 4.8, l.metal);
     b.at.edge = Some([[0.0, 0.0, z].into(), [0.0, up, end].into()]);
     s.nose = end;
@@ -3894,7 +3904,7 @@ pub fn reapers_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
             (back(u) - broad.round() as i32, back(u))
         });
         // the rib along its back is what keeps so thin a thing from folding up
-        blade(b, z - 1.4, n * 3 / 4, 1.3, l.blade.toned(0.66, 1.0), Ground::None, |u| (back(u) - 1, back(u)));
+        blade(b, z - 1.4, n * 3 / 4, 1.3, l.dark, Ground::None, |u| (back(u) - 1, back(u)));
     });
     b.at.edge = Some([[0.0, -2.0, z + 2.0].into(), [0.0, -(n as f32), z + bow - 2.0].into()]);
     s.port = [0.0, 1.8, z + 4.0];
@@ -4539,7 +4549,7 @@ pub fn carters_whip(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let way: Vec<Vec3> = fall(end[2] + 0.2, 0.7, 16.0 + k.whim[2] * 5.0, 3.6).iter().map(|p| *p + Vec3::Y * end[1]).collect();
         thong(b, &way, 0.85, 0.5, hide);
         let p = way[way.len() - 1];
-        b.cube([p.x, p.y, p.z + 0.9], [0.8, 0.8, 1.9], LACQUER.weave(Weave::Plain));
+        b.cube([p.x, p.y, p.z + 0.9], [0.8, 0.8, 1.9], l.accent);
     });
     b.swings(Bone::Charm, end, [1.0, 0.0, 0.0], 60.0);
     b.at.edge = Some([[0.0, 0.0, z].into(), end.into()]);
@@ -4868,7 +4878,7 @@ pub fn drovers_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn crook_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (tail, nose) = prodded(b, s, k);
-    let wood = l.wood.toned(1.25, 1.0);
+    let wood = l.wood;
     b.bar([0.0, 0.0], 2.6, tail, nose - 0.4, wood);
     let way = [Vec3::new(0.0, 0.0, tail - 0.4), Vec3::new(0.0, 0.9, tail + 1.8), Vec3::new(0.0, -0.7, tail + 3.8), Vec3::new(0.0, -3.9, tail + 3.7), Vec3::new(0.0, -5.4, tail + 1.6)];
     for (i, p) in way.windows(2).enumerate() {
@@ -4883,7 +4893,7 @@ pub fn crook_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let n = ((-9.4 - nose - 0.8) / 1.7) as i32;
     for i in 0..n {
         let z = -9.6 - i as f32 * 1.7;
-        b.bar([0.0, 0.0], 3.1, z, z - 0.8, COPPER);
+        b.bar([0.0, 0.0], 3.1, z, z - 0.8, l.accent);
     }
     prod_trigger(b, l.trim, l.dark);
     s.tail = [tail + 4.4, -1.2, 2.4];
@@ -5100,9 +5110,9 @@ pub fn twin_jars(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.slides(Bone::Mag, [0.0, -8.0, 0.0]);
     // straps over both, and the wire that joins them
     for q in [1.8, -2.0] {
-        b.cube([0.0, y, z + q], [out * 2.0 + 4.3, 4.3, 1.0], LEATHER.toned(0.85, 0.9));
+        b.cube([0.0, y, z + q], [out * 2.0 + 4.3, 4.3, 1.0], l.wrap);
     }
-    b.cube([0.0, y, z + 4.6], [out * 2.0, 0.6, 0.6], COPPER);
+    b.cube([0.0, y, z + 4.6], [out * 2.0, 0.6, 0.6], l.trim);
     b.at.lamp = Some(([0.0, y, z].into(), 0.7));
     file(b);
 }
@@ -5121,9 +5131,9 @@ pub fn little_dynamo(b: &mut Bench, s: &mut Seat, _: &Spec) {
         b.oct([0.0, c[1]], 3.1, z + 2.9, z + 2.1, l.trim);
         b.oct([0.0, c[1]], 3.1, z - 2.1, z - 2.9, l.trim);
     });
-    forge(b, [0.0, c[1] + 6.0, z + 4.5], 1.8, LACQUER.weave(Weave::Plain).toned(0.8, 0.95), &["..@@@@@..", ".@@@@@@@.", "@@@...@@@", "@@.....@@", "@@.....@@", "gg.....gg", "jj.....jj"]);
+    forge(b, [0.0, c[1] + 6.0, z + 4.5], 1.8, l.accent, &["..@@@@@..", ".@@@@@@@.", "@@@...@@@", "@@.....@@", "@@.....@@", "gg.....gg", "jj.....jj"]);
     b.on(Bone::Crank, |b| {
-        b.cube([3.4, c[1], z], [1.6, 1.0, 1.0], STEEL);
+        b.cube([3.4, c[1], z], [1.6, 1.0, 1.0], l.blade);
         b.cube([4.0, c[1] - 1.8, z], [0.7, 4.4, 1.0], l.metal);
         b.cube([5.2, c[1] - 3.6, z], [2.4, 1.2, 1.2], l.wood);
         b.at.mag = Some([5.2, c[1] - 3.6, z].into());
@@ -5254,7 +5264,7 @@ pub fn coil_head(b: &mut Bench, s: &mut Seat, _: &Spec) {
 pub fn bell_head(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let z = s.nose + 0.4;
-    let brass = if l.accent == BRASS { l.accent } else { l.trim };
+    let brass = l.trim;
     b.bar([0.0, 0.0], 3.9, z, z - 1.0, l.dark);
     b.on(Bone::Coil, |b| for i in 0..3 {
         b.bar([0.0, 0.0], if i % 2 == 0 { 3.9 } else { 3.4 }, z - 0.95 - i as f32, z - 2.0 - i as f32, if i % 2 == 0 { COIL } else { COIL.toned(0.7, 1.0) });
