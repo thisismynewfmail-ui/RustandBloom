@@ -3478,7 +3478,7 @@ fn match_lock(b: &mut Bench, x: f32, y: f32, z: f32, arm: Mat, k: &Spec) {
         // the match: its coal just over the pan, and the rest of it hanging out behind
         b.rod([px, y + tall - 0.6, z + 0.5], [px, y + 2.2, z - 0.35], 0.75, false, cord);
         b.cube([px, y + 1.75, z - 0.45], [1.05, 1.0, 1.05], l.glow);
-        b.plate(px, y + tall + 1.8, z + 4.2, &[".344.", "3...3", "2....", "2....", "1...."], cord);
+        b.plate(px, y + tall + 1.8, z + 4.2, &["33443", "3...3", "2....", "2....", "1...."], cord);
     });
     b.swings(Bone::Hammer, [px, y - 1.6, z + 4.4], [1.0, 0.0, 0.0], 50.0);
     b.at.hammer = Some([px, y + tall + 0.6, z + 2.8].into());
@@ -3510,7 +3510,7 @@ pub fn plain_matchlock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let x = w * 0.5;
     b.cube([x + 0.15, -2.5, 0.6], [0.7, 2.5, 9.2], l.trim).print(F::R, 0, 0, &[".........", "g.......g", "........."]);
     match_lock(b, x + 0.2, 0.2, -3.4, l.trim, k);
-    trigger(b, under + 0.1, 3.4, l.trim, &["...2", "...1", "1222"], l.trim);
+    trigger(b, under + 0.1, 3.4, l.trim, &["2..2", "1..1", "1222"], l.trim);
     b.gem(x - 0.3, -2.9, 6.4, 1.9, 0.4, l.trim).print(F::Sides, 0, 0, &["ed", "dc"]);
     matchlock_seat(s, bore, -7.6, w, under);
     apart(b, new);
@@ -3541,7 +3541,7 @@ pub fn dragon_matchlock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     match_lock(b, x + 0.35, 0.3, -3.4, l.trim, k);
     b.on(Bone::Hammer, |b| {
         // horns, brow, an eye and an upper jaw; the pan does for a lower one
-        b.plate(x + 1.9, 7.6, 0.6, &["34..3....", ".343.4...", "...34445.", "..3344#44", "....34.43"], l.trim);
+        b.plate(x + 1.9, 7.6, 0.6, &["33..33...", ".33..34..", "..344445.", "..3444#44", "...344.43"], l.trim);
     });
     trigger(b, under + 0.1, 3.2, l.trim, &[".....2", "2...13", "3...2.", ".1222."], l.trim);
     matchlock_seat(s, bore, -8.0, w, under);
@@ -3570,7 +3570,7 @@ pub fn roofed_matchlock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     for z in [3.4, -6.6] {
         b.cube_r([x + 2.6, y + 0.4, z], [1.2, 0.8, 1.2], [0.0, 45.0, 0.0], l.trim);
     }
-    trigger(b, under + 0.1, 3.4, l.trim, &["...2", "...1", "1222"], l.trim);
+    trigger(b, under + 0.1, 3.4, l.trim, &["2..2", "1..1", "1222"], l.trim);
     matchlock_seat(s, bore, -7.6, w, under);
     apart(b, new);
 }
@@ -3591,7 +3591,7 @@ pub fn coiled_matchlock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.slab(&ring(2.5), x - 0.2, x + 0.5, l.trim).print(F::R, 0, 0, &["34443", "4ggg3", "3g2g3", "3g333", "2gggg"]);
     b.cube([x + 0.2, -2.4, -2.8], [0.6, 1.4, 6.0], l.trim);
     match_lock(b, x + 0.1, 0.2, -3.4, l.trim, k);
-    trigger(b, under + 0.1, 3.0, l.trim, &["...2", "...1", "...2", "122."], l.trim);
+    trigger(b, under + 0.1, 3.0, l.trim, &["2..2", "1..1", "1..2", "1222"], l.trim);
     matchlock_seat(s, bore, -7.6, w, under);
     apart(b, new);
 }
@@ -3638,16 +3638,11 @@ pub fn bamboo_barrel(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let (from, end) = (s.nose + 0.3, s.nose - (k.long * 1.12).max(15.0));
     let n = 4 + (k.whim[0] * 1.99) as i32;
     let step = (from - end - 2.0) / n as f32;
-    let leaf = |t: &mut Tile, _: &mut crate::dice::Dice| if k.grade > 0 {
-        // a leaf, engraved, in every other length of it
-        for i in (0..n).step_by(2) {
-            t.print(&l, (2.0 + i as f32 * step + 2.6) as i32, 0, &["..ed", ".edc", "c..."]);
-        }
-    };
-    b.bar([0.0, 0.0], s.bore * 0.96, from, end, l.metal).draw(F::Upper, leaf);
+    b.bar([0.0, 0.0], s.bore * 0.96, from, end, l.metal);
     for i in 0..n {
         let z = from - 2.0 - i as f32 * step;
-        b.bar([0.0, 0.0], s.bore + 0.7, z, z - 0.8, l.metal.toned(1.3, 1.0));
+        // the first knuckle and the last are gilt, on one that somebody paid for
+        b.bar([0.0, 0.0], s.bore + 0.7, z, z - 0.8, if k.grade > 0 && (i == 0 || i == n - 1) { l.trim } else { l.metal.toned(1.3, 1.0) });
         b.bar([0.0, 0.0], s.bore + 0.3, z - 0.75, z - 1.6, l.metal.toned(0.75, 1.0));
     }
     thimbles(b, s, &[from - 2.0 - step * 1.5, from - 2.0 - step * (n as f32 - 0.8)], l.trim);
@@ -3710,8 +3705,10 @@ pub fn wound_barrel(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let iron = l.metal.toned(1.2, 1.0).weave(Weave::Plain).grain(0.3);
     // where one turn of the strip ends and the next begins: a dark seam, always as far along for every square down
     let seams = |t: &mut Tile, _: &mut crate::dice::Dice| for v in 0..t.h { for u in 0..t.w {
-        let light = if t.way == Facing::Upper { 3 - (v * 2 >= t.h) as i32 } else { 2 - (v > 0) as i32 };
-        t.own(u, v, light + match (u + v).rem_euclid(6) { 0 => -2, 1 => 1, _ => 0 });
+        let (light, down) = if t.way == Facing::Upper { (3, v) } else { (2, v + t.h) };
+        // (one face takes it over from the other, so that it runs round; and every other strip came out of a darker fire)
+        let turn = (u + down).rem_euclid(14);
+        t.own(u, v, light - (turn >= 7) as i32 - (turn == 6 || turn == 13) as i32);
     } };
     b.bar([0.0, 0.0], s.bore * 1.04, from, mid, iron).draw(F::Flanks, seams);
     b.bar([0.0, 0.0], s.bore * 0.9, mid, end, iron).draw(F::Flanks, seams);
@@ -3766,7 +3763,7 @@ pub fn dragon_mouth(b: &mut Bench, s: &mut Seat, _: &Spec) {
         b.plate(s.bore * 0.5 - 0.1, r + 0.3, z - 2.4, &["4444", "4.4."], teeth);
         b.plate(s.bore * 0.5 - 0.2, -r + 0.9, z - 3.2, &["4.4", "444"], teeth);
         // horns, laid back, and whiskers
-        b.plate(s.bore * 0.5 + 0.1, r + 4.4, z + 4.8, &["34......", ".334....", "...333..", ".....222"], l.trim);
+        b.plate(s.bore * 0.5 + 0.1, r + 4.4, z + 4.8, &["344.....", "..334...", "...3333.", "......22"], l.trim);
         b.plate(s.bore * 0.5 + 0.55, r - 0.4, z + 0.2, &["....3", "..33.", "33..."], l.trim);
     });
     b.bar([0.0, 0.0], s.bore * 0.96, z - 0.8, z - 5.4, l.metal).bore(1 + (s.bore > 4.0) as i32);

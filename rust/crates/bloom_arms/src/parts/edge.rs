@@ -784,7 +784,7 @@ pub fn crossed_lacing(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn bare_ray(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [a, z, _] = s.crown;
-    sleeve(b, s, k, a - 0.05, z + 0.05, 0.3, l.accent.weave(Weave::Plain)).draw(F::Round, |t, _| {
+    sleeve(b, s, k, a - 0.05, z + 0.05, 0.3, l.accent.weave(Weave::Plain).grain(0.0)).draw(F::Round, |t, _| {
         // the grains of it, in rows, every other row between those of the last
         for v in 0..t.h { for u in 0..t.w { if (u + (v & 1) * 2) % 4 == 0 { t.lift(u, v, if v == t.h - 1 { 1 } else { -1 }) } } }
     });
@@ -1701,7 +1701,8 @@ fn drawn_out(b: &mut Bench, k: &Spec, z: f32, n: i32, thick: f32, body: Mat, edg
     let step = |u: i32, y: i32| -> i32 {
         let (a, c) = v[u as usize];
         let (up, down, high) = (c - 1 - y, y - a, c - a);
-        let lit = shine.contains(&u) as i32;
+        // (light on steel leans)
+        let lit = shine.contains(&(u + down)) as i32;
         if n - u <= 2 { return 4 }
         if two {
             return if down == 0 { 3 } else if up == 0 { 5 } else if high >= 5 && down == high / 2 { 4 } else if down < high / 2 { 1 + lit } else { 2 + lit };
@@ -1711,7 +1712,9 @@ fn drawn_out(b: &mut Bench, k: &Spec, z: f32, n: i32, thick: f32, body: Mat, edg
             (0, _) => 5,
             (1, _) if high > 4 => 4,
             (1, 0) => 2 + climbs as i32 * 2,
-            (1, _) | (2, 1..) if climbs => 4,
+            // (on something three or four squares high it only touches the flat, or there is no flat left)
+            (1, _) => 3 + climbs as i32,
+            (2, 1..) if climbs && high > 4 => 4,
             (_, 0) => 1,
             _ => 2 + lit,
         }
@@ -2408,11 +2411,12 @@ pub fn folded_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     file(b);
 }
 
-/// Black all over but for the edge. It was never meant to be looked at.
+/// Black all over but for the edge, and black in the way its steel would be if nobody had lit a lamp. It was never meant to be
+/// looked at.
 pub fn night_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let n = squares((k.long * 0.88).max(12.0));
-    let end = drawn_out(b, k, s.nose, n, 0.85, l.dark.toned(1.1, 1.0).sheen(0.6), l.blade, false, |u| (match n - u { 1 => 0, 2 | 3 => -1, _ => -2 }, if n - u == 1 { 1 } else { 2 }));
+    let end = drawn_out(b, k, s.nose, n, 0.85, l.blade.toned(0.44, 1.5).sheen(0.4).toned(1.0, 1.0), l.blade, false, |u| (match n - u { 1 => 0, 2 | 3 => -1, _ => -2 }, if n - u == 1 { 1 } else { 2 }));
     bare_blade(b, s, end, 1.0);
     file(b);
 }
@@ -2423,9 +2427,11 @@ pub fn carved_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let n = squares(k.long * 0.98);
     let z = s.nose;
     let up = 2.6 + k.whim[1] * 1.4;
-    let end = drawn_out(b, &Spec { grade: k.grade.min(3), ..*k }, z, n, 0.85, l.blade, l.blade, false, sweep(n, up, 4));
-    // its head is toward the point, and it has one eye open
-    let beast: &[&str] = if k.whim[2] < 0.5 { &["..dd...dd...dee.", "cd..dcd..dcdee#f"] } else { &["dd...dd...dd.eef", "..ddc..ddc..de#e"] };
+    // (one drawing is enough for a blade: whatever else the finish lays on steel stays off this one)
+    let steel = l.blade.role(crate::paint::Role::Own);
+    let end = drawn_out(b, &Spec { grade: k.grade.min(2), ..*k }, z, n, 0.85, steel, steel, false, sweep(n, up, 4));
+    // its head is toward the point, it has one eye open, and all of it hangs together
+    let beast: &[&str] = if k.whim[2] < 0.5 { &[".ddd..ddd..dee..", "dc.cddc.cddcee#f"] } else { &["dd.cddc.cddcee#f", ".cddc.cddc..eee."] };
     b.both(|b| { b.plate(0.46, 1.0, z - 2.4, beast, l.trim); });
     bare_blade(b, s, end, up + 1.0);
     file(b);
