@@ -460,7 +460,7 @@ pub const SERAPH: Looks = Looks {
     lamps: &["  o  ", " ooo ", "  o  "], flush: 0xE08A40, cheek: [17.6, 35.0],
     mark: |c, m, _, when| {
         if when == 0 {
-            // leaf by leaf, and where people have kissed her or wiped her there is none left
+            // leaf by leaf; there is none left on the cheek that is kissed at festivals, nor where a verger wipes it afterwards
             for y in 0..FACE {
                 for x in 0..FACE {
                     let (fx, fy) = (x as f32, y as f32);

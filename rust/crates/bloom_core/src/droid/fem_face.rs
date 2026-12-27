@@ -261,6 +261,7 @@ pub fn paint(l: &Looks, m: &Mask, st: &FaceState) -> Canvas {
     }
     mouth(&mut c, m, l, st, skin);
     seams(&mut c, l, skin);
+    if m.on { leak(&mut c, &mut lit, m, l, st) }
     (l.mark)(&mut c, m, st, 1);
     visage::wear(&mut c, m, st, false);
     gasket(&mut c, l, skin);
@@ -400,7 +401,10 @@ fn eye(c: &mut Canvas, lit: &mut Lamps, m: &Mask, l: &Looks, st: &FaceState, i: 
     let (ring, core) = (col(e.ring), Rgb::hex(e.core));
     let between = ring.mix(Rgb::hex(0x2A1E1C), 0.66);
     let (mw, mh) = (e.map[0].len() as i32, e.map.len() as i32);
-    let g = st.gaze[i];
+    // (what she makes of herself: past a point the ring will not keep still)
+    let dread = if m.on { ((m.dread - 0.35) / 0.65).clamp(0.0, 1.0) } else { 0.0 };
+    let shy = |j: i64| { let t = (st.clock * 11.0).floor() as i64; if m.h(t, 401 + j) < 0.55 * dread { if m.h(t, 411 + j) < 0.5 { -1.0f32 } else { 1.0 } } else { 0.0 } };
+    let g = [st.gaze[i][0] + 0.30 * shy(0), st.gaze[i][1] + 0.45 * shy(1)];
     let (ix, iy) = if e.sight == Sight::Nine { ((cx - 4.0).round() as i32, (cy - 4.0).round() as i32) } else { ((cx - mw as f32 * 0.5 + g[0].clamp(-1.0, 1.0) * 2.8 + l.slip[0]).round() as i32, (cy - mh as f32 * 0.5 - g[1].clamp(-1.0, 1.0) * 1.7 - l.slip[1]).round() as i32) };
     for y in (cy - 9.0) as i32..=(cy + 9.0) as i32 {
         for x in x0..=x1 {
@@ -722,6 +726,41 @@ fn seams(c: &mut Canvas, l: &Looks, skin: Rgb) {
                     trace(c, &[(x0 - 1.0, y0), (x1 - 1.0, y1)], mirror, ink.mix(skin, 0.45), 0.8);
                 }
             }
+        }
+    }
+}
+
+/// Nobody is told what she makes of it all, and her face goes on doing its work. But the plate does not sit as close as it did,
+/// and what is lit behind it gets out along the seams: from the temples first, and at the worst of it as far as her chin.
+fn leak(c: &mut Canvas, lit: &mut Lamps, m: &Mask, l: &Looks, st: &FaceState) {
+    let d = ((m.dread - 0.25) / 0.75).clamp(0.0, 1.0);
+    if d <= 0.0 {
+        return;
+    }
+    // (hers are lit at the best of times: then it is another colour)
+    let ring = if l.eyes.sight == Sight::Nine { Rgb::hex(l.flush) } else { m.cast.iris(Rgb::hex(l.eyes.ring)) };
+    for s in l.seams {
+        let long: f32 = s.windows(2).map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1)).sum();
+        let mut gone = 0.0;
+        for w in s.windows(2) {
+            let ((x0, y0), (x1, y1)) = (w[0], w[1]);
+            let n = (x1 - x0).abs().max((y1 - y0).abs()).ceil().max(1.0) as i32;
+            for i in 0..n {
+                let t = i as f32 / n as f32;
+                let at = (gone + (x1 - x0).hypot(y1 - y0) * t) / long.max(0.1);
+                let (x, y) = ((x0 + (x1 - x0) * t) as i32, (y0 + (y1 - y0) * t) as i32);
+                for mirror in [false, true] {
+                    // (it beats, slowly, and not on both sides together)
+                    let beat = 0.80 + 0.20 * (st.clock * 1.7 + y as f32 * 0.12 + mirror as i32 as f32 * 1.4).sin();
+                    let k = ((d * 1.25 - at) * 3.0).clamp(0.0, 1.0) * beat;
+                    let x = if mirror { 51 - x } else { x };
+                    if k > 0.18 {
+                        lit.put(c, x, y, ring.scale(0.45 + 0.55 * k));
+                        c.over(if mirror { x - 1 } else { x + 1 }, y, ring, 0.26 * k);
+                    }
+                }
+            }
+            gone += (x1 - x0).hypot(y1 - y0);
         }
     }
 }

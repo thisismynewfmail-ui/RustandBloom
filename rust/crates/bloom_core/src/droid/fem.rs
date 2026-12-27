@@ -983,13 +983,7 @@ pub fn lay(k: &mut Kit, locks: &[&[Lock]], rolled: bool, tint: fn(f32) -> [u8; 3
         }
     }
     if k.clad.hat {
-        // none of it through the crown
-        let (x, z) = (k.s.head_w / 13.0, k.s.head_d / 13.0);
-        for v in &mut k.b.v[at..] {
-            let t = (((v.p.y - chin) / hk - 8.4) / 1.6).clamp(0.0, 1.0);
-            let q = Vec3::new(v.p.x.clamp(-6.9 * x, 6.9 * x), v.p.y.min(chin + 13.1 * hk), v.p.z.clamp(-7.1 * z, 6.7 * z));
-            v.p = v.p.lerp(q, t);
-        }
+        press(k, at);
     }
     // where there is only a head it lies round her
     if fem_brush::alone(k) {
@@ -1000,6 +994,22 @@ pub fn lay(k: &mut Kit, locks: &[&[Lock]], rolled: bool, tint: fn(f32) -> [u8; 3
                 let turn = low * 0.36 / hk;
                 v.p = Vec3::new(v.p.x, chin - 0.6 * hk + 0.07 * low * (turn * 5.0).sin() - 0.03 * low, v.p.z) + Quat::from_rotation_y(turn * 0.5 * v.p.x.signum()) * o * low * 0.26;
             }
+        }
+    }
+}
+
+/// Whatever has been put on her head since `from`, made to go inside a hat: none of it through the crown, and what is at the
+/// sides no further out than a cloth would be that is tied over it.
+pub fn press(k: &mut Kit, from: usize) {
+    let (x, z, chin, hk) = (k.s.head_w / 13.0, k.s.head_d / 13.0, k.s.chin, k.hk());
+    for v in &mut k.b.v[from..] {
+        let up = (v.p.y - chin) / hk;
+        let t = ((up - 8.4) / 1.6).clamp(0.0, 1.0);
+        let q = Vec3::new(v.p.x.clamp(-6.9 * x, 6.9 * x), v.p.y.min(chin + 13.1 * hk), v.p.z.clamp(-7.1 * z, 6.7 * z));
+        v.p = v.p.lerp(q, t);
+        if up > 2.0 {
+            v.p.x = v.p.x.clamp(-7.1 * x, 7.1 * x);
+            v.p.z = v.p.z.min(7.1 * z);
         }
     }
 }
@@ -1082,4 +1092,66 @@ pub fn paint(c: &mut Canvas, q: &Coat, seat: Seat) {
 
 pub fn face(m: &Mask, st: &FaceState) -> Canvas {
     fem_face::paint(&art(&m.head).look, m, st)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::code::Cast;
+    use super::super::form::{self, Figure};
+    use super::super::{Class, Droid, Limb, Lump};
+    use super::*;
+    use crate::body::build::PersonLook;
+    use crate::rng::Rng;
+
+    fn all() -> impl Iterator<Item = (u8, &'static Model, &'static Art)> {
+        MODELS.iter().enumerate().map(|(i, m)| (i as u8, m, art(&Limb::new(Class::Fembot, i as u8, Seat::Head, 1))))
+    }
+
+    /// They are kept by their place in the catalogue, so that is where they stay; and nobody has another's eyes, brows or mouth.
+    #[test]
+    fn nobody_has_anothers_face() {
+        const IDS: [&str; 20] = ["vesper", "halcyon", "rosalind", "kestrel", "mirage", "saffron", "juno", "onyx", "tallow", "isolde", "pixel", "marlowe", "calypso", "dahlia", "ember", "seraph", "cobalt", "nyx", "bronwen", "sable"];
+        assert!(MODELS.iter().map(|m| m.id).eq(IDS));
+        for (i, m, a) in all() {
+            assert!((900.0..=3200.0).contains(&m.price) && (0.3..=9.0).contains(&m.common) && (166.0..=184.0).contains(&m.build.tall), "{}", m.id);
+            for (_, n, b) in all().filter(|o| o.0 > i) {
+                assert!((a.look.eyes.map, a.look.eyes.ring) != (b.look.eyes.map, b.look.eyes.ring), "{} looks at one with the eyes of {}", m.id, n.id);
+                assert!(a.look.brow != b.look.brow && a.look.lips != b.look.lips && a.look.skin != b.look.skin, "{} and {}", m.id, n.id);
+                assert!(a.locks.is_empty() || !std::ptr::eq(a.locks, b.locks), "{} and {} went to the same hairdresser", m.id, n.id);
+            }
+            for l in a.locks.iter().flat_map(|g| g.iter()) {
+                assert!(l.p.len() >= 2 && l.w.iter().all(|w| *w > 0.1 && *w < 14.0) && l.shade > 0.4, "{}", m.id);
+            }
+        }
+    }
+
+    /// A new one is no heavier than she may be; and a head by itself has gathered up its hair.
+    #[test]
+    fn none_of_them_is_heavy() {
+        let mut r = Rng::new(31);
+        for (i, m, _) in all() {
+            let d = Droid::new(Class::Fembot, i, &mut r);
+            let f = Figure::of(&d, Cast::plain(), 1.0);
+            let look = PersonLook { pheno: m.build.person(0.0), cond: crate::body::shape::Condition { age: 26.0, fat: 0.3, muscle: 0.4, pregnant: 0.0 }, hair: Default::default(), outfit: Default::default(), seed: 5, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: None };
+            let tris = form::build(&look, &f).body.idx.len() / 3;
+            assert!((5_000..=13_000).contains(&tris), "{}: {tris} triangles", m.id);
+            let q = form::loose(&Lump::from(d.head));
+            assert!((q.hi - q.lo).max_element() < 0.62, "{}: {} across", m.id, q.hi - q.lo);
+        }
+    }
+
+    /// What is lit behind her face is lit while she is in, and more of it when she blushes, or cannot bear it; and then it goes out.
+    #[test]
+    fn the_lights_go_out() {
+        let lit = |c: &Canvas| c.px.iter().filter(|p| p[3] == crate::body::paint::GLOW).count();
+        for (i, model, _) in all() {
+            let m = Mask { head: Limb::new(Class::Fembot, i, Seat::Head, 77 + i as u32), cast: Cast::plain(), on: true, charge: 0.9, dread: 0.0, seed: 6 };
+            let calm = FaceState::default();
+            let base = lit(&face(&m, &calm));
+            assert!(base >= 8, "{}: {base} lit", model.id);
+            assert!(lit(&face(&m, &FaceState { blush: 1.0, ..calm })) >= base + 6, "{} does not blush", model.id);
+            assert!(lit(&face(&Mask { dread: 1.0, ..m.clone() }, &calm)) >= base + 24, "{} bears it too well", model.id);
+            assert_eq!(lit(&face(&Mask { on: false, dread: 1.0, ..m.clone() }, &FaceState { blush: 1.0, ..calm })), 0, "somebody is still in {}", model.id);
+        }
+    }
 }

@@ -75,7 +75,7 @@ pub fn pixel(k: &mut Kit) {
                 }
             }
             if !k.clad.hips && !k.clad.skirt && kept(k, 2) {
-                // on her hip, where a purse would hang: a slot, and what it costs
+                // on her hip, where a purse would hang: a coin box, and what a game costs
                 let (c, n) = skin(k, 2.25, 14.7);
                 let q = facing(Vec3::Y, Vec3::new(n.x, 0.0, n.z));
                 let at = |x: f32, y: f32, z: f32| c + q * Vec3::new(x, y, -z) * u;
@@ -298,7 +298,7 @@ pub fn calypso(k: &mut Kit) {
                 k.bolt(o + q * Vec3::new(t.sin(), t.cos(), 0.0) * 1.28 * u + n * 0.12 * u, n, 0.17 * u, Dab::JointDark, CHEST);
             }
             if kept(k, 1) {
-                // to be blown three times
+                // a whistle: three blasts, and then somebody has to swim
                 for s in [1.0f32, -1.0] {
                     groove(k, Part::Torso, &[(s * 2.0, 0.7), (s * 0.7, 2.6), (0.0, 4.4)], 0.14 * u, Dab::Rubber, &|q, r| { let q = cut(q, r); crate::body::shape::Sec { hf: q.hf + 0.05 * u, hw: q.hw + 0.05 * u, ..q } });
                 }
@@ -413,6 +413,7 @@ pub fn dahlia(k: &mut Kit) {
             let hk = k.hk();
             // z, how far out they are rooted, how many, how long, how wide, how far they lean back, and the first of them
             const RING: [(f32, f32, usize, f32, f32, f32, f32); 9] = [(-5.0, 5.9, 15, 2.5, 2.3, -0.55, 0.5), (-3.8, 6.3, 16, 3.4, 2.7, -0.06, 0.0), (-2.0, 6.5, 16, 3.7, 2.9, 0.46, 0.5), (0.0, 6.6, 16, 3.7, 2.9, 0.86, 0.0), (2.2, 6.3, 16, 3.6, 2.9, 1.10, 0.5), (4.3, 5.5, 14, 3.3, 2.7, 1.40, 0.0), (6.0, 4.2, 12, 2.9, 2.4, 1.90, 0.5), (7.1, 2.7, 9, 2.4, 2.0, 2.9, 0.0), (7.8, 1.2, 6, 1.9, 1.6, 5.0, 0.5)];
+            let from = k.b.v.len();
             let keep = match k.l.grade { 0 | 1 => 0.22, 2 => 0.62, _ => 1.0 };
             for (n, (z, r, count, long, wide, back, first)) in RING.into_iter().enumerate() {
                 for i in 0..count {
@@ -433,6 +434,7 @@ pub fn dahlia(k: &mut Kit) {
                     petal(k, c, o, up, long * (0.94 + 0.14 * h(4)) * hk, wide * hk, 0.20, dyed(1.0 + 3.0 * h(5)) + Vec2::new(h(6) * 24.0, 0.0), [(light * 0.52) as u8, light as u8], HEAD);
                 }
             }
+            if k.clad.hat { press(k, from) }
         }
         Seat::Torso => {
             if !k.clad.chest && kept(k, 1) {
@@ -446,7 +448,7 @@ pub fn dahlia(k: &mut Kit) {
                 }
             }
             if !k.clad.hips && !k.clad.skirt && kept(k, 2) {
-                // and what she does it with
+                // and her secateurs
                 let (c, n) = skin(k, -4.7, 14.2);
                 let q = facing(Vec3::new(0.12, 1.0, 0.0), n);
                 let at = |x: f32, y: f32, z: f32| c + q * Vec3::new(x, y, -z) * u;
@@ -567,7 +569,7 @@ pub fn seraph_coat(q: &Coat, a: &At, i: Ink) -> Ink {
     let (x, y) = (a.x + 60.0, a.y);
     let (lx, ly) = ((x / 3.5).floor(), (y / 3.0 + 0.5 * ((x / 3.5).floor() % 2.0)).floor());
     let leaf = hash01(q.seed ^ 0x1EAF, &[lx as i64, ly as i64]);
-    // where people touch her there is none left: hands, shoulders, knees, and round the slot
+    // like any saint in a porch she has been touched for luck, and there the leaf has gone: hands, shoulders, knees, the alms box
     let touch = match a.part {
         Part::Torso => ((1.0 - (a.x.hypot((y - 3.9) * 1.1)) / 3.6).max(0.0) * 0.7).max((1.0 - (y - 16.6).abs() / 3.4).max(0.0) * 0.26 * (a.x.abs() > 5.0) as u8 as f32),
         Part::Arm(_) => ((y - 11.0) / 9.0).max(0.0) * 0.75 + (1.0 - y / 2.6).max(0.0) * 0.34,
@@ -611,7 +613,7 @@ pub fn seraph(k: &mut Kit) {
             }
         }
         Seat::Torso if !k.clad.chest => {
-            // it takes anything up to two inches
+            // pennies, and buttons, and once a note
             let (c, q) = seat(k, 0.0, 2.7, 4.3);
             let at = |x: f32, y: f32, z: f32| c + q * Vec3::new(x, y, -z) * u;
             k.block(at(0.0, 0.0, 0.10), Vec3::new(2.5, 1.9, 0.30) * u, q, 0.12 * u, Dab::Trim, CHEST);
@@ -620,7 +622,7 @@ pub fn seraph(k: &mut Kit) {
             for (x, y) in [(1.0f32, 0.70f32), (-1.0, 0.70), (1.0, -0.70), (-1.0, -0.70)] {
                 k.bolt(at(x, y, 0.27), q * Vec3::NEG_Z, 0.11 * u, Dab::JointDark, CHEST);
             }
-            // and is emptied on Mondays, by somebody with a key
+            // it is emptied on Mondays, by somebody with a key
             let (c, q) = seat(k, 0.0, 6.6, 9.3);
             let at = |x: f32, y: f32, z: f32| c + q * Vec3::new(x, y, -z) * u;
             let v = [at(-1.35, 1.10, 0.04), at(1.35, 1.10, 0.04), at(1.35, -1.10, 0.04), at(-1.35, -1.10, 0.04)];
@@ -954,7 +956,7 @@ pub fn sable_coat(q: &Coat, a: &At, i: Ink) -> Ink {
         Part::Neck => wood.lit(0.5),
         Part::Head => wood.lit(-0.6),
         _ => {
-            // flock: it is darker one way than the other, and one can see where a hand has gone over it
+            // flock: it is darker brushed one way than the other, and it was always the window side that was brushed
             let nap = tile_value(q.seed ^ 0x4A9, (a.x + 40.0) / 5.0, a.y / 3.4, 64);
             let i = Ink { s: Stuff::Cloth, ..i }.lit((h - 0.5) * 1.1 + if nap > 0.60 { 1.3 } else if nap < 0.34 { -0.9 } else { 0.0 });
             // worn to the back, where coats hung from it
@@ -1048,7 +1050,7 @@ pub fn sable(k: &mut Kit) {
             k.hub(at(0.0, -0.25, 0.38), n, 0.18 * u, 0.24 * u, 8, Dab::Trim, Dab::Trim, PELVIS);
         }
         Seat::ArmL | Seat::ArmR if k.l.seat == Seat::ArmR && !k.clad.chest && k.clad.sleeve == 0 => {
-            // she was stuffed once. It is still a good place for pins
+            // that shoulder is horsehair yet, and takes pins
             let [_, up, ..] = B::arm(k.side());
             let (l, side, w) = (k.arm(), k.side(), W::one(up));
             let seed = k.l.seed as u64;

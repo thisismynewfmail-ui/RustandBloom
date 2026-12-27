@@ -577,7 +577,7 @@ pub fn mirage(k: &mut Kit) {
             k.flat([c + x + y, c - x + y, c - x - y, c + x - y], [uv; 4], -Vec3::X * side, W::one(ha), WHITE);
         }
         Seat::LegL | Seat::LegR if k.l.seat == Seat::LegL && k.clad.legs < 20 => {
-            // what the rod went into, that held her up
+            // a socket in her calf: in the window she was stood on a rod
             let [_, sh, ..] = B::leg(k.side());
             let q = k.s.leg(k.side(), 18.0);
             let c = Vec3::new(q.cx, q.y, q.hb + 0.05 * u);
