@@ -21,7 +21,7 @@ own! {
     PIGEON_TOWER "pigeon tower" Farm (21, 21) (21, 21) (3, 3) (0, 3) "one:coop", "farmhand*2", "", COOP (26, 210) Outer pigeons;
     JACKAL_HOUSE "embalmers' house" Faith (21, 21) (38, 38) (2, 2) (1, 4) "one:crypt", "gravedigger,priest,nurse", "", GRAVEYARD (60, 420) Middle jackal;
     TOWER_OF_SILENCE "tower of silence" Faith (35, 35) (35, 35) (1, 1) (0, 4) "one:shrine", "gravedigger*2,priest", "", GRAVEYARD (90, 900) Height silence;
-    SPEAKING_HEAD "speaking head" Faith (27, 27) (28, 28) (2, 2) (0, 4) "one:shrine", "priest", "", SHRINE (36, 520) Land speaking_head;
+    SPEAKING_HEAD "speaking head" Faith (29, 29) (28, 28) (2, 2) (0, 4) "one:shrine", "priest", "", SHRINE (36, 520) Land speaking_head;
     SUN_BARGE "barge of the dead" Faith (42, 42) (20, 20) (1, 1) (1, 4) "one:shrine", "priest,monk", "", SHRINE (110, 700) Middle barge;
     ICE_DOME "ice dome" Farm (25, 25) (29, 29) (2, 2) (0, 3) "one:granary", "porter*2", "", GRANARY (54, 420) Outer ice_dome;
     HOUSE_OF_WINDS "house of winds" Home (31, 31) (19, 19) (5, 5) (2, 4) "one:lobby", "caretaker,servant", "", APARTMENTS (120, 420) Inner winds;
@@ -29,6 +29,8 @@ own! {
     TABLET_HOUSE "house of tablets" Civic (25, 25) (28, 28) (3, 3) (1, 4) "one:library", "librarian,scribe*3", "", LIBRARY (80, 600) Inner tablets;
     GLASS_FURNACES "glass furnaces" Craft (31, 31) (28, 28) (1, 1) (0, 3) "one:glassworks", "apprentice*2,labourer", "", GLASSWORKS (90, 480) Outer glass_furnaces;
     BULL_COURT "bull court" Play (41, 41) (43, 43) (1, 1) (1, 4) "one:arena", "gladiator*3,herder,priest", "", ARENA (200, 900) Middle bull_court;
+    WINGED_BULL "the Winged Bull" Mega (65, 65) (90, 90) (9, 9) (3, 4) "one:temple", "ruler,priest*8,guard*6,acolyte*6", "", MEGA_ZIGGURAT (0, 1) Crown winged_bull;
+    CARVED_CLIFF "the Carved Cliff" Mega (92, 92) (68, 68) (9, 9) (3, 4) "one:temple", "ruler,priest*6,guard*6,mason*6,cook*3", "", MEGA_TEMPLE (0, 1) Crown carved_cliff;
 }
 
 /// The pointed arch of these people: how high the opening is so far from the middle of it.
@@ -935,136 +937,6 @@ fn silence(k: &mut Work) {
     k.focus(cx, 1, 2, S);
     k.entry(cx, 0);
     k.far([cx - 13, 0, cz - 13], [cx + 14, high, cz + 14], 0.05, wall, SANDSTONE, false);
-}
-
-fn speaking_head(k: &mut Work) {
-    // there is a body under it, they say, standing up. It opens its eyes when nobody has asked it anything
-    k.sheet(30, 6);
-    let (cx, mx) = (k.w / 2, (k.w / 2) as f32 + 0.5);
-    let stone = [SANDSTONE, SANDSTONE, RED_SANDSTONE, SANDSTONE_BRICK, SANDSTONE_BRICK][k.o.tier as usize];
-    let (a, b) = if k.o.tier >= 3 { (GLAZED_LAPIS, GILT) } else { (SANDSTONE_GLYPH, stone) };
-    let mid = v(mx, 8.0, 16.0);
-    for z in 1..k.d - 1 {
-        for x in 1..k.w - 1 {
-            // the sand has come up round it
-            let q = ((x as f32 + 0.5 - mx) / 11.5).hypot((z as f32 + 0.5 - 17.0) / 11.0);
-            if q < 1.0 {
-                k.put(x, 0, z, SAND);
-                if q > 0.62 && q < 0.9 && z > 8 {
-                    k.put(x, 1, z, if q < 0.8 { SAND } else { st(SAND, shape::SLAB) });
-                }
-            }
-        }
-    }
-    let at = |x: f32, y: f32, z: f32| mid + v(x, y, z);
-    let mut head = vec![
-        // skull, jaw, cheeks
-        Lump::egg(at(0.0, 1.5, 0.0), v(7.2, 9.0, 7.6), stone),
-        Lump::egg(at(0.0, -5.0, -2.2), v(5.8, 5.4, 6.0), stone),
-        Lump::egg(at(-3.6, -1.4, -5.0), v(2.4, 2.2, 2.0), stone),
-        Lump::egg(at(3.6, -1.4, -5.0), v(2.4, 2.2, 2.0), stone),
-        // the neck, and as much of the shoulders as anybody has dug down to
-        Lump::limb(at(0.0, -9.0, 2.0), at(0.0, -2.0, 2.0), 8.4, 7.6, stone),
-    ];
-    // a headcloth in stripes, falling to the shoulders it may or may not have
-    for i in 0..9 {
-        let y = 9.6 - i as f32 * 2.0;
-        let r = if i < 2 { 5.6 + i as f32 * 1.6 } else { 8.2 + (i as f32 - 2.0) * 0.36 };
-        let m = if i % 2 == 0 { a } else { b };
-        for s in [-1.0f32, 1.0] {
-            head.push(Lump::limb(at(s * r * 0.35, y + 0.4, -0.6 + i as f32 * 0.24), at(s * r, y - 0.6, 1.4 + i as f32 * 0.1), 1.35, 1.25, m));
-        }
-        head.push(Lump::limb(at(-r * 0.8, y, 3.0), at(r * 0.8, y, 3.0), 2.6, 2.6, m));
-    }
-    let turn = glam::Quat::from_rotation_z(0.11) * glam::Quat::from_rotation_x(-0.05);
-    k.model_as(&head, 1.5, v(mx, 2.0, 16.0), turn);
-    // brows, nose and lips, set on afterwards so that they keep their edges
-    k.model_as(&[
-        Lump::limb(at(-5.4, 3.0, -5.6), at(-1.4, 4.0, -7.8), 0.8, 0.9, stone),
-        Lump::limb(at(5.4, 3.0, -5.6), at(1.4, 4.0, -7.8), 0.8, 0.9, stone),
-        Lump::limb(at(0.0, 3.8, -7.6), at(0.0, -0.4, -10.0), 0.8, 1.35, stone),
-        Lump::egg(at(-1.2, -0.7, -8.8), v(0.9, 0.8, 1.1), stone),
-        Lump::egg(at(1.2, -0.7, -8.8), v(0.9, 0.8, 1.1), stone),
-        Lump::limb(at(-3.0, -2.8, -7.0), at(0.0, -2.4, -8.6), 0.7, 0.9, stone),
-        Lump::limb(at(3.0, -2.8, -7.0), at(0.0, -2.4, -8.6), 0.7, 0.9, stone),
-    ], 0.3, v(mx, 2.0, 16.0), turn);
-    // a band across the forehead, and the snake on it
-    let set = |p: Vec3| v(mx, 2.0, 16.0) + turn * (p - v(mx, 2.0, 16.0));
-    k.model(&[Lump::limb(set(at(-5.6, 6.6, -4.4)), set(at(0.0, 7.0, -7.0)), 0.8, 0.9, b), Lump::limb(set(at(0.0, 7.0, -7.0)), set(at(5.6, 6.6, -4.4)), 0.9, 0.8, b), Lump::limb(set(at(0.0, 7.0, -7.4)), set(at(0.0, 10.0, -8.6)), 0.7, 0.8, GILT), Lump::limb(set(at(0.0, 10.0, -8.6)), set(at(0.0, 9.4, -9.8)), 0.7, 0.4, GILT)], 0.4);
-    // hollow: a room to ask in, and over it a smaller one, behind the eyes, for whoever answers
-    let low = v(mx, 1.0, 17.0);
-    k.carve(low - v(6.0, 0.0, 6.0), low + v(6.0, 6.0, 6.0), |p| ((p - low) / v(5.6, 6.6, 5.6)).length() < 1.0 && p.y > 1.0 && p.y < 7.0, |_| AIR);
-    let up = v(mx, 8.0, 17.0);
-    k.carve(up - v(6.0, 0.0, 6.0), up + v(6.0, 6.5, 6.0), |p| ((p - up) / v(5.4, 6.4, 5.2)).length() < 1.0 && p.y > 8.0, |_| AIR);
-    k.carve(v(mx - 6.0, 0.0, 11.0), v(mx + 6.0, 0.9, 23.0), |p| (p - v(mx, 0.5, 17.0)).with_y(0.0).length() < 5.9, |p| if (p.x as i32 + p.z as i32) % 2 == 0 { TILE_MOSAIC } else { SANDSTONE_BRICK });
-    k.carve(v(mx - 6.0, 7.0, 11.0), v(mx + 6.0, 7.9, 23.0), |p| (p - v(mx, 7.5, 17.0)).with_y(0.0).length() < 5.6, |_| stone);
-    // in by the mouth, between the teeth
-    for z in 5..=13 {
-        for x in cx - 2..=cx + 2 {
-            let e = (x - cx).abs();
-            for y in 1..=4 {
-                if y <= 4 - e / 2 {
-                    k.put(x, y, z, AIR);
-                }
-            }
-            k.put(x, 0, z, if e == 2 { stone } else { PLASTER_RED });
-        }
-    }
-    for x in cx - 2..=cx + 2 {
-        k.put(x, 4 - (x - cx).abs() / 2, 7, st(MARBLE, shape::SLAB_TOP));
-    }
-    k.floor((cx - 1, 0, cx + 1, 6), 0, |_, z| if z % 2 == 0 { SANDSTONE_BRICK } else { SAND });
-    // the eyes roll shut and open again like a doll's
-    for s in [-1.0f32, 1.0] {
-        let e = set(at(s * 3.0, 1.2, -6.2));
-        k.carve(e - 3.0, e + 3.0, |p| (p - e).length() < 1.9 && p.z < e.z + 0.8, |_| AIR);
-        let eye = cast(v(-2.0, -2.0, -2.0), v(3.0, 3.0, 3.0), |p| (p - 0.5).length() - 1.55, |p| { let q = p - 0.5; if q.z < -0.2 && q.x.hypot(q.y) < 0.62 { OBSIDIAN } else if q.z < 0.0 && q.x.hypot(q.y) < 1.05 { LAMP_WARM } else if q.z < 0.1 && q.y.abs() < 1.1 { PLASTER_WHITE } else { stone } });
-        k.mover(e + v(0.0, 0.0, 0.2), Motion::Swing { axis: 0, far: 1.35, every: 21.0, late: 0.0 }, eye);
-        // (a little of its light falls through into the room behind)
-        k.put(e.x.floor() as i32, e.y.floor() as i32 + 1, e.z.floor() as i32 + 3, GLASS_AMBER);
-    }
-    // half its face is gone on one side, and lies about
-    let wound = v(mx - 7.6, 12.0, 9.6);
-    k.carve(wound - 5.0, wound + 5.0, |p| (p - wound).length() < 3.6 + ((p.x * 1.7).sin() + (p.y * 2.3).cos()) * 0.4 && (p - v(mx, 9.0, 17.0)).length() > 7.2, |_| AIR);
-    for (x, z, r) in [(4.0f32, 5.0f32, 1.5f32), (6.4, 3.4, 0.9), (2.6, 9.0, 1.1), (22.6, 6.0, 0.9)] {
-        k.model(&[Lump::egg(v(x, 0.9, z), v(r * 1.2, r, r), stone)], 0.0);
-    }
-    k.bench(ST_ALTAR, cx, 1, 21, N);
-    for (x, z) in [(cx - 3, 20), (cx + 3, 20)] {
-        k.prop(p::CANDLES, x as f32 + 0.5, 1.0, z as f32 + 0.5, 0.0);
-    }
-    for (x, z) in [(-1.6, 17.0), (0.0, 16.4), (1.6, 17.0)] {
-        k.prop(p::CUSHION, mx + x, 1.0, z, 0.0);
-    }
-    k.place("shrine", (cx - 4, 13, cx + 4, 21), 1);
-    k.put(cx, 6, 17, st(LANTERN, 1));
-    // the way up is behind the tongue
-    k.flight((cx + 4, 1, 19), N, 7, 1, stone, KEEP);
-    for y in 8..=10 {
-        for z in 11..=12 {
-            k.put(cx + 4, y, z, AIR);
-            k.put(cx + 3, y, z, AIR);
-        }
-    }
-    k.floor((cx + 3, 11, cx + 4, 12), 7, |_, _| stone);
-    k.prop(p::CUSHION, mx - 1.0, 8.0, 14.6, 0.0);
-    k.bench(ST_LECTERN, cx, 8, 12, S);
-    k.prop(p::BED, mx - 3.0, 8.0, 18.4, 0.0);
-    k.prop(p::TRUNK, mx - 0.4, 8.0, 21.2, 0.0);
-    k.put(cx, 13, 17, st(LANTERN, 1));
-    k.place("monkcell", (cx - 4, 13, cx + 3, 21), 8);
-    for (x, z) in [(3, 20), (24, 21), (23, 12)] {
-        let t = [Tree::Palm, Tree::Olive][(x + z) as usize % 2];
-        k.tree(t, x, 1, z);
-    }
-    for x in [cx - 4, cx + 4] {
-        k.prop(p::BRAZIER, x as f32 + 0.5, 1.0, 4.4, 0.0);
-    }
-    k.meadow((1, 1, k.w - 2, k.d - 2), 1, 0.03, &[DEAD_BUSH, DRY_GRASS, AGAVE]);
-    k.sign(cx, 5, 4, N);
-    k.entry(cx, 0);
-    k.storeys = 2;
-    k.far([cx - 8, 0, 8], [cx + 9, 19, 24], 0.25, stone, a, false);
 }
 
 fn barge(k: &mut Work) {
@@ -2020,4 +1892,831 @@ fn bull_court(k: &mut Work) {
     for s in [-8, 6] {
         k.far([cx + s, high + 2, 2], [cx + s + 3, high + 13, 6], 0.5, GILT, GILT, false);
     }
+}
+
+/// A face cut in stone, looking toward the street: its middle, and how large (thirteen high and ten across at
+/// one). Flat planes and hard edges, as they cut them.
+fn visage(at: Vec3, s: f32, stone: Id, lips: Id) -> Vec<Lump> {
+    let q = |x: f32, y: f32, z: f32| at + v(x, y, z) * s;
+    let b = |a: Vec3, b: Vec3, worn: f32, m: Id| Lump::block(a.min(b), a.max(b), worn * s, m);
+    let mut f = vec![
+        b(q(-5.2, -7.0, -5.0), q(5.2, 7.6, 6.0), 2.0, stone),
+        b(q(-5.0, 2.7, -6.3), q(5.0, 4.1, -3.0), 0.35, stone),
+        b(q(-0.85, -2.0, -6.9), q(0.85, 3.4, -3.0), 0.3, stone),
+        b(q(-1.55, -2.7, -8.1), q(1.55, -1.0, -3.0), 0.45, stone),
+        b(q(-2.7, -4.3, -6.3), q(2.7, -3.4, -3.0), 0.3, lips),
+        b(q(-2.3, -5.5, -6.0), q(2.3, -4.6, -3.0), 0.3, lips),
+    ];
+    for x in [-1.0, 1.0] {
+        f.push(Lump::egg(q(x * 3.7, -1.5, -4.6), v(1.6, 1.5, 1.3) * s, stone));
+    }
+    f
+}
+/// Its eyes, as they are when they are open: whites, a line of black round them, and a light behind.
+fn gaze(k: &mut Work, at: Vec3, s: f32, white: Id, iris: Id) {
+    for x in [-1.0f32, 1.0] {
+        let e = at + v(x * 2.75, 1.5, -5.0) * s;
+        let (a, b) = (v(1.75, 1.15, 0.9) * s, v(1.35, 0.8, 1.2) * s);
+        k.carve(e - a, e + a, |p| ((p - e) / a).abs().max_element() < 1.0, |_| BLACK_MARBLE);
+        k.carve(e - b, e + b, |p| ((p - e) / b).abs().max_element() < 1.0, |p| if (p.x - e.x).abs() < 0.62 * s { iris } else { white });
+    }
+}
+
+fn speaking_head(k: &mut Work) {
+    // there is a body under it, they say, standing up. It opens its eyes when nobody has asked it anything
+    k.sheet(32, 6);
+    let (cx, mx) = (k.w / 2, (k.w / 2) as f32 + 0.5);
+    let stone = [SANDSTONE, SANDSTONE, RED_SANDSTONE, SANDSTONE_BRICK, LIMESTONE_BRICK][k.o.tier as usize];
+    let (a, b) = if k.o.tier >= 3 { (GLAZED_LAPIS, GILT) } else { (SANDSTONE_GLYPH, stone) };
+    let (cz, s) = (15.5f32, 1.42f32);
+    let at = v(mx, 9.4, cz);
+    for z in 1..k.d - 1 {
+        for x in 1..k.w - 1 {
+            // the sand has come up round it
+            let q = ((x as f32 + 0.5 - mx) / 13.0).hypot((z as f32 + 0.5 - 16.5) / 11.5);
+            if q < 1.0 {
+                k.put(x, 0, z, SAND);
+                if q > 0.7 && q < 0.92 && z > 9 {
+                    k.put(x, 1, z, if q < 0.82 { SAND } else { st(SAND, shape::SLAB) });
+                }
+            }
+        }
+    }
+    // a headcloth in stripes behind the ears, falling to the shoulders it may or may not have
+    let cloth = move |p: Vec3| {
+        let y = p.y - 1.0;
+        let wide = if y > 17.0 { 8.6 - (y - 17.0) * 1.3 } else { 8.6 + (17.0 - y) * 0.24 };
+        let deep = if y > 17.0 { 7.4 - (y - 17.0) * 1.1 } else { 7.4 };
+        (((p.x - mx) / wide).powi(4) + ((p.z - cz - 2.4) / deep).powi(4)).powf(0.25) * 7.4 - 7.4
+    };
+    k.sculpt(v(0.0, 0.0, 4.0), v(k.w as f32, 24.0, 27.0), |p| cloth(p).max(p.y - 23.0).max(-p.y - 1.0).max(cz - 3.4 - p.z), move |p| if ((p.y + (p.x - mx).abs() * 0.35) as i32) % 3 == 0 { b } else { a });
+    k.model(&visage(at, s, stone, if k.o.tier >= 3 { PLASTER_RED } else { stone }), 0.5);
+    // a band across the forehead, and the snake on it
+    k.model(&[Lump::block(at + v(-7.6, 7.2, -7.6), at + v(7.6, 9.2, 2.0), 0.6, b), Lump::limb(at + v(0.0, 8.6, -7.8), at + v(0.0, 12.2, -9.0), 0.9, 0.95, GILT), Lump::limb(at + v(0.0, 12.2, -9.0), at + v(0.0, 11.4, -10.6), 0.9, 0.5, GILT)], 0.3);
+    // hollow: a room to ask in, and over it a smaller one, behind the eyes, for whoever answers
+    let mz = 17.0f32;
+    for (y0, y1, r) in [(1.0f32, 7.0f32, 5.7f32), (8.0, 14.0, 5.3)] {
+        k.carve(v(mx - 6.0, y0, mz - 6.0), v(mx + 6.0, y1, mz + 6.0), |p| (p - v(mx, p.y, mz)).length() < r - (p.y - y0) * 0.18 && p.y > y0 && p.y < y1, |_| AIR);
+        k.carve(v(mx - 7.0, y0 - 1.0, mz - 7.0), v(mx + 7.0, y0 - 0.1, mz + 7.0), |p| p.y < y0 && (p - v(mx, p.y, mz)).length() < r + 0.6, |p| if y0 < 2.0 && (p.x as i32 + p.z as i32) % 2 == 0 { TILE_MOSAIC } else { stone });
+    }
+    // in by the mouth, between the teeth
+    for z in 4..=13 {
+        for x in cx - 2..=cx + 2 {
+            let e = (x - cx).abs();
+            for y in 1..=4 {
+                if y <= 4 - e / 2 {
+                    k.put(x, y, z, AIR);
+                }
+            }
+            k.put(x, 0, z, if e == 2 { stone } else { PLASTER_RED });
+        }
+    }
+    for x in cx - 2..=cx + 2 {
+        k.put(x, 4 - (x - cx).abs() / 2, 9, st(MARBLE, shape::SLAB_TOP));
+    }
+    k.floor((cx - 1, 0, cx + 1, 6), 0, |_, z| if z % 2 == 0 { SANDSTONE_BRICK } else { SAND });
+    // the eyes roll shut and open again like a doll's
+    for x in [-1.0f32, 1.0] {
+        let e = at + v(x * 2.75, 1.5, -4.4) * s;
+        k.carve(e - 3.0, e + 3.0, |p| ((p - e) / v(2.5, 1.9, 2.3)).abs().max_element() < 1.0 && p.z < e.z + 2.0, |_| AIR);
+        let eye = cast(v(-3.0, -3.0, -3.0), v(4.0, 4.0, 4.0), |p| { let q = p - 0.5; (v(0.0, q.y, q.z).length() - 1.75).max(q.x.abs() - 2.0) }, |p| { let q = p - 0.5; if q.z < 0.0 && q.x.abs() < 0.7 && q.y.abs() < 0.8 { OBSIDIAN } else if q.z < 0.0 && q.x.abs() < 1.3 && q.y.abs() < 1.0 { LAMP_WARM } else if q.z < 0.0 && q.y.abs() < 1.0 { PLASTER_WHITE } else { stone } });
+        k.mover(e, Motion::Swing { axis: 0, far: 1.35, every: 21.0, late: 0.0 }, eye);
+        // (a little of its light falls through into the room behind)
+        k.put(e.x.floor() as i32, e.y.floor() as i32, e.z.floor() as i32 + 2, GLASS_AMBER);
+        k.put(e.x.floor() as i32, e.y.floor() as i32, e.z.floor() as i32 + 3, AIR);
+    }
+    // half of it is gone on one side, and lies about
+    let wound = v(mx - 9.6, 17.0, 12.0);
+    k.carve(wound - 5.0, wound + 5.0, |p| (p - wound).length() < 3.9 + ((p.x * 1.7).sin() + (p.y * 2.3).cos()) * 0.4, |_| AIR);
+    for (x, z, r) in [(4.0f32, 4.6f32, 1.6f32), (6.6, 3.0, 0.9), (2.4, 8.0, 1.2), (24.6, 5.0, 0.9)] {
+        k.model(&[Lump::block(v(x - r * 1.2, -0.4, z - r), v(x + r * 1.2, r * 1.3, z + r), 0.3, if r > 1.1 { a } else { stone })], 0.0);
+    }
+    k.bench(ST_ALTAR, cx, 1, 21, N);
+    for x in [cx - 2, cx + 2] {
+        k.prop(p::CANDLES, x as f32 + 0.5, 1.0, 21.0, 0.0);
+    }
+    for (x, z) in [(-1.6, 17.0), (0.0, 16.4), (1.6, 17.0)] {
+        k.prop(p::CUSHION, mx + x, 1.0, z, 0.0);
+    }
+    k.place("shrine", (cx - 4, 13, cx + 4, 21), 1);
+    k.put(cx, 6, 17, st(LANTERN, 1));
+    // the way up is behind the tongue
+    k.flight((cx + 4, 1, 20), N, 7, 1, stone, KEEP);
+    for y in 8..=10 {
+        for z in 12..=14 {
+            k.put(cx + 4, y, z, AIR);
+            k.put(cx + 3, y, z, AIR);
+        }
+    }
+    k.floor((cx + 3, 12, cx + 4, 13), 7, |_, _| stone);
+    k.bench(ST_LECTERN, cx, 8, 13, S);
+    k.prop(p::BED, mx - 2.6, 8.0, 18.0, 0.0);
+    k.prop(p::TRUNK, mx - 0.2, 8.0, 20.8, 0.0);
+    k.put(cx, 13, 17, st(LANTERN, 1));
+    k.place("monkcell", (cx - 3, 13, cx + 3, 20), 8);
+    for (x, z) in [(2, 22), (26, 23), (26, 11)] {
+        let t = [Tree::Palm, Tree::Olive][(x + z) as usize % 2];
+        k.tree(t, x, 1, z);
+    }
+    for x in [cx - 4, cx + 4] {
+        k.prop(p::BRAZIER, x as f32 + 0.5, 1.0, 3.6, 0.0);
+    }
+    k.meadow((1, 1, k.w - 2, k.d - 2), 1, 0.03, &[DEAD_BUSH, DRY_GRASS, AGAVE]);
+    k.sign(cx, 5, 3, N);
+    k.entry(cx, 0);
+    k.storeys = 2;
+    k.far([cx - 9, 0, 8], [cx + 10, 23, 26], 0.2, stone, a, false);
+}
+
+fn winged_bull(k: &mut Work) {
+    // it was not built. They have the accounts for the wings, and for the crown, and for the stairs that were cut
+    // inside it; there is no account for the bull
+    k.sheet(100, 6);
+    let (w, d) = (k.w, k.d);
+    let (cx, mx) = (w / 2, (w / 2) as f32 + 0.5);
+    let gold = if k.o.tier >= 3 { GILT } else { SANDSTONE_GLYPH };
+    let (hide, hair, dye) = (if k.o.tier >= 4 { LIMESTONE_BRICK } else { SANDSTONE_BRICK }, GLAZED_LAPIS, RED_SANDSTONE);
+    // ---- a plinth with a street through it
+    for z in 2..d - 2 {
+        for x in 4..w - 4 {
+            let e = (x - 4).min(w - 5 - x).min(z - 2).min(d - 3 - z);
+            let lane = (x - cx).abs() <= 4;
+            for y in 0..=2 {
+                k.put(x, y, z, if y > e { AIR } else if lane { if y == 0 { if (x + z) % 2 == 0 { TILE_TERRACOTTA } else { SANDSTONE_BRICK } } else { AIR } } else if e == y { st(SANDSTONE_BRICK, if y == 0 { shape::CUBE } else { shape::SLAB }) } else if y == 2 { if (x + z) % 7 == 0 { RED_SANDSTONE } else { SANDSTONE_BRICK } } else { HIERO });
+            }
+        }
+    }
+    k.footing((4, 2, w - 5, d - 3), -1, SANDSTONE);
+    for z in (8..d - 8).step_by(9) {
+        for s in [-1, 1] {
+            k.flight((cx + s * 5, 1, z), if s > 0 { E } else { W }, 2, 3, SANDSTONE_BRICK, SANDSTONE);
+        }
+    }
+    // ---- the beast: five legs, so that it stands whichever way one looks at it
+    let mut b = vec![
+        Lump::limb(v(mx, 41.0, 30.0), v(mx, 41.0, 68.0), 14.6, 14.0, hide),
+        Lump::egg(v(mx, 43.0, 25.0), v(15.0, 16.0, 12.0), hide),
+        Lump::egg(v(mx, 42.0, 72.0), v(14.4, 14.6, 11.0), hide),
+        Lump::limb(v(mx, 50.0, 24.0), v(mx, 62.0, 18.0), 11.0, 8.6, hide),
+    ];
+    for s in [-1.0f32, 1.0] {
+        let x = mx + s * 9.8;
+        b.push(Lump::limb(v(x, 34.0, 25.0), v(x, 20.0, 24.0), 7.0, 5.4, hide));
+        b.push(Lump::block(v(x - 5.2, 2.0, 18.6), v(x + 5.2, 26.0, 29.4), 1.6, hide));
+        b.push(Lump::block(v(x - 5.8, 2.0, 17.0), v(x + 5.8, 7.0, 30.0), 1.2, BLACK_MARBLE));
+        b.push(Lump::limb(v(x + s * 1.6, 34.0, 38.0), v(x + s * 1.8, 14.0, 42.0), 4.6, 3.4, hide));
+        b.push(Lump::limb(v(x + s * 1.8, 14.0, 42.0), v(x + s * 1.8, 4.0, 40.0), 3.4, 3.2, hide));
+        b.push(Lump::block(v(x + s * 1.8 - 3.8, 2.0, 36.0), v(x + s * 1.8 + 3.8, 6.0, 43.6), 1.0, BLACK_MARBLE));
+        b.push(Lump::limb(v(x, 38.0, 70.0), v(x, 24.0, 74.0), 8.6, 5.8, hide));
+        b.push(Lump::block(v(x - 5.2, 2.0, 67.6), v(x + 5.2, 26.0, 78.4), 1.6, hide));
+        b.push(Lump::block(v(x - 5.8, 2.0, 66.0), v(x + 5.8, 7.0, 79.0), 1.2, BLACK_MARBLE));
+    }
+    k.model(&b, 3.4);
+    // curls down the chest, the ribs and the haunch, in rows
+    k.sculpt(v(mx - 9.0, 26.0, 8.0), v(mx + 9.0, 60.0, 24.0), |p| { let y = p.y; let half = 8.4 - (44.0 - y).max(0.0) * 0.32; let front = 13.4 + (44.0 - y).max(0.0) * 0.36; (((p.x - mx).abs() - half).max(front + ((p.x * 1.57).sin() * (p.y * 1.57).sin()).abs() * 1.0 - p.z)).max(p.z - 24.0).max(28.0 - y).max(y - 60.0) }, |p| if (p.y as i32) % 5 == 0 { gold } else { hair });
+    // ---- the wings: feathers laid in three rows, the longest under the rest
+    for s in [-1.0f32, 1.0] {
+        for (row, n, far, r) in [(0, 10, 15.8f32, 2.3f32), (1, 8, 17.0, 2.0), (2, 6, 18.0, 1.7)] {
+            let wx = mx + s * far;
+            let long: Vec<(Vec3, Vec3)> = (0..n).map(|j| {
+                let t = j as f32 / (n - 1) as f32;
+                let root = v(wx, 40.0 + t * 14.0, 30.0 - t * 2.0);
+                let len = [54.0, 34.0, 18.0][row] * (0.72 + 0.28 * t);
+                let up = 0.06 + t * 0.46;
+                (root, root + v(0.0, len * up, len * (1.0 - up * up).max(0.1).sqrt()))
+            }).collect();
+            let near = |p: Vec3| long.iter().enumerate().map(|(j, (a, b))| { let e = *b - *a; let q = v(wx, p.y, p.z); let t = ((q - *a).dot(e) / e.length_squared()).clamp(0.0, 1.0); ((q - *a - e * t).length() - r, j, t) }).fold((99.0f32, 0usize, 0.0f32), |a, b| if b.0 < a.0 { b } else { a });
+            k.sculpt(v(wx - 2.0, 34.0, 22.0), v(wx + 2.0, 92.0, d as f32), |p| near(p).0.max((p.x - wx).abs() - 0.95), |p| { let (q, j, t) = near(p); if t > 0.93 { gold } else if q > -0.75 { hide } else if (j + row) % 3 == 0 { hair } else if (j + row) % 3 == 1 { dye } else { hide } });
+        }
+        k.model(&[Lump::egg(v(mx + s * 16.0, 47.0, 30.0), v(3.6, 9.0, 6.4), gold)], 0.0);
+    }
+    // ---- the head
+    let (at, s) = (v(mx, 66.0, 14.0), 1.45f32);
+    k.model(&[Lump::block(v(mx - 9.0, 52.0, 13.0), v(mx + 9.0, 72.0, 28.0), 2.4, hair), Lump::block(v(mx - 10.4, 50.0, 15.0), v(mx + 10.4, 60.0, 27.0), 2.4, hair)], 1.0);
+    k.model(&visage(at, s, hide, PLASTER_RED), 0.5);
+    gaze(k, at, s, MARBLE, LAMP_WARM);
+    // brows like bows, a beard in bands down to the breast
+    for x in [-1.0f32, 1.0] {
+        k.model(&[Lump::limb(at + v(x * 1.2, 4.6, -9.4), at + v(x * 7.0, 5.4, -8.6), 0.9, 0.7, hair)], 0.0);
+        k.model(&[Lump::limb(at + v(x * 7.0, 2.0, -1.0), at + v(x * 12.4, 0.6, 0.0), 1.7, 0.7, hide), Lump::limb(at + v(x * 7.6, 1.9, -1.6), at + v(x * 11.6, 0.7, -0.9), 0.9, 0.4, dye)], 0.3);
+        k.sculpt(at + v(x * 9.4 - 2.0, -9.0, -3.0), at + v(x * 9.4 + 2.0, -1.0, 3.0), |p| ((p - at - v(x * 9.4, -5.0, 0.0)).length() - 1.6).abs() - 0.5, |_| gold);
+    }
+    k.sculpt(v(mx - 8.5, 40.0, 0.0), v(mx + 8.5, 63.0, 16.0), |p| { let half = 7.4 - (46.0 - p.y).max(0.0) * 0.4; let curl = ((p.x * 1.57 + (p.y as i32 / 3) as f32 * 1.57).sin()).abs() * 0.7; ((p.x - mx).abs() - half).max(5.4 + curl - p.z).max(p.z - 15.0).max(41.0 - p.y).max(p.y - 59.6 - ((p.x - mx).abs() - 3.6).max(0.0) * 2.4) }, |p| if (p.y as i32) % 6 == 0 { gold } else { hair });
+    // ---- the crown: a tower with three pairs of horns on it and feathers round the top
+    let base = 75.0f32;
+    k.lathe(v(mx, base, 17.0), 1, &Line::new(&[(8.4, 0.0), (8.6, 3.0), (8.4, 9.0), (9.0, 14.0)]).open().bare(), Some(1.6), |p| { let y = p.y - base; if y < 2.0 { gold } else if (y as i32) % 4 == 3 { GLAZE_ROSETTE } else { hide } });
+    for i in 0..3 {
+        let y = base + 1.6 + i as f32 * 2.6;
+        for x in [-1.0f32, 1.0] {
+            let h: Vec<Lump> = lumps(&[(v(mx + x * 8.4, y, 16.0), 1.0), (v(mx + x * 7.4, y + 0.6, 10.4), 0.95), (v(mx + x * 3.6, y + 1.6, 7.8), 0.8), (v(mx + x * 0.8, y + 3.4, 7.6), 0.4)], gold).collect();
+            k.model(&h, 0.3);
+        }
+    }
+    for i in 0..18 {
+        let t = i as f32 / 18.0 * std::f32::consts::TAU;
+        let (x, z) = ((mx + t.sin() * 8.6).floor() as i32, (17.0 - t.cos() * 8.6).floor() as i32);
+        k.post(x, z, 89, if i % 2 == 0 { 91 } else { 90 }, if i % 2 == 0 { gold } else { hair });
+    }
+    // ---- inside: the barrel of it is one hall, fifty long, on two rows of columns
+    let (f0, hz0, hz1) = (33, 24, 59);
+    let vault = Line::new(&[(9.6, 0.0), (9.8, 6.0), (8.4, 11.4), (5.0, 14.8), (0.0, 16.6)]).bare();
+    let hall = |p: Vec3| vault.far((p.x - mx).abs(), p.y - f0 as f32 - 1.0, false);
+    k.carve(v(mx - 10.0, f0 as f32 + 1.0, hz0 as f32), v(mx + 10.0, 52.0, 78.0), |p| hall(p) < 0.0 && p.y > f0 as f32 + 1.0 && p.z < 77.0, |_| AIR);
+    k.sculpt(v(mx - 11.0, f0 as f32 + 1.0, hz0 as f32 - 1.0), v(mx + 11.0, 53.0, 78.0), |p| { let q = hall(p); q.max(-1.0 - q).max(f0 as f32 + 1.0 - p.y).max(p.z - 77.0).max(hz0 as f32 - p.z) }, |p| { let z = (p.z as i32 - hz0).rem_euclid(6); if z == 0 { gold } else if p.y > 44.0 { COFFER_BLUE } else if (p.y as i32) == 37 { GLAZE_BEAST } else if (p.y as i32) == 42 { HIERO } else { ADOBE_WHITE } });
+    k.floor((cx - 10, hz0 - 4, cx + 10, 76), f0, |x, z| if (x - cx).abs() <= 1 { TILE_MOSAIC } else if (x + z) % 2 == 0 { MARBLE } else { BLACK_MARBLE });
+    for z in (hz0 + 6..hz1 - 2).step_by(6) {
+        for s in [-1, 1] {
+            k.column(cx + s * 6, z, f0 + 1, f0 + 13, SANDSTONE_GLYPH, gold);
+            k.prop(p::BRAZIER, (cx + s * 4) as f32 + 0.5, f0 as f32 + 1.0, z as f32 + 3.5, 0.0);
+        }
+        k.hang(cx, f0 + 15, z + 3, 5, st(LANTERN, 1));
+        // between the feathers, on either side, a slit that lets in the evening
+        for s in [-1, 1] {
+            for y in f0 + 3..=f0 + 5 {
+                for q in 9..21 {
+                    if !k.free(cx + s * q, y, z + 3) {
+                        k.put(cx + s * q, y, z + 3, if q == 10 { GLASS_AMBER } else { AIR });
+                    }
+                }
+            }
+        }
+        k.prop(p::CUSHION, cx as f32 - 1.5, f0 as f32 + 1.0, z as f32 + 0.5, 0.0);
+        k.prop(p::CUSHION, cx as f32 + 2.5, f0 as f32 + 1.0, z as f32 + 0.5, 0.0);
+    }
+    // up the legs, all four of them
+    for (x, z) in [(cx - 10, 24), (cx + 10, 24), (cx - 10, 73)] {
+        for y in 3..=f0 + 3 {
+            k.fill((x - 2, y, z - 2), (x + 2, y, z + 2), if y <= f0 { hide } else { AIR });
+        }
+        k.winding((x, z), 1, 2, f0, SANDSTONE_BRICK, SANDSTONE_GLYPH);
+        let s = if x < cx { 1 } else { -1 };
+        for q in 2..=7 {
+            for h in 3..=5 {
+                k.put(x + s * q, h, z - 2, AIR);
+            }
+            if q > 2 {
+                k.fill((x + s * q, 1, z - 2), (x + s * q, 2, z - 2), SANDSTONE_BRICK);
+            }
+        }
+        k.flight(((x + s * 6).max(x + s * 7), 1, z - 4), S, 2, 2, SANDSTONE_BRICK, SANDSTONE);
+        k.door(x + s * 5, 3, z - 2, if s > 0 { E } else { W }, DOOR_GILT);
+        for y in (8..f0).step_by(8) {
+            k.put(x, y, z - 2 + 1, LAMP_WARM);
+        }
+        for q in 1..=4 {
+            for h in 1..=3 {
+                for b in -2..=2 {
+                    k.put(x + s * (1 + q), f0 + h, z + b, AIR);
+                }
+            }
+        }
+    }
+    // the fourth has a stage in it that goes up and down with whatever is offered
+    let (lx, lz) = (cx + 10, 73);
+    k.fill((lx - 2, 3, lz - 2), (lx + 2, f0 + 3, lz + 2), AIR);
+    k.fill((lx - 7, 3, lz - 1), (lx - 3, 6, lz + 1), AIR);
+    for z in lz - 1..=lz + 1 {
+        k.put(lx - 3, 3, z, st(BARS, shape::PANE));
+        k.put(lx - 3, f0 + 1, z, st(BARS, shape::PANE));
+    }
+    let stage: Vec<([i16; 3], State)> = (-2..=2i16).flat_map(|x| (-2..=2i16).map(move |z| ([x, 0, z], if x.abs() == 2 && z.abs() == 2 { BRASS } else { TEAK }))).chain((1..=4i16).map(|y| ([0, y, 0], CHAIN))).collect();
+    k.mover(v(lx as f32 + 0.5, 2.5, lz as f32 + 0.5), Motion::Slide { axis: 1, far: f0 as f32 - 2.0, every: 54.0, rest: 0.2, late: 0.0 }, stage);
+    // the altar at the breast of it, and behind the altar a stair to the head
+    let az = hz0 + 1;
+    k.bench(ST_ALTAR, cx, f0 + 1, az + 1, S);
+    for s in [-1, 1] {
+        k.prop(p::CANDLES, mx + s as f32 * 1.6, f0 as f32 + 1.0, az as f32 + 1.4, 0.0);
+        k.prop(p::STATUE, mx + s as f32 * 4.4, f0 as f32 + 1.0, az as f32 + 1.0, 2.0);
+    }
+    k.focus(cx, f0 + 1, az + 3, S);
+    k.place("temple", (cx - 8, hz0, cx + 8, hz1 - 1), f0 + 1);
+    let up = 60;
+    let nz = 21;
+    k.fill((cx - 2, f0 + 1, nz - 2), (cx + 2, up + 3, nz + 2), hide);
+    k.winding((cx, nz), 1, f0, up, SANDSTONE_BRICK, SANDSTONE_GLYPH);
+    for z in nz - 2..=nz + 3 {
+        for h in 1..=3 {
+            k.put(cx - 2, f0 + h, z, AIR);
+        }
+        k.put(cx - 2, f0, z, SANDSTONE_BRICK);
+    }
+    for x in cx - 5..=cx - 2 {
+        for h in 1..=3 {
+            k.put(x, f0 + h, nz + 3, AIR);
+            k.put(x, f0 + h, nz + 4, AIR);
+        }
+    }
+    for y in (f0 + 6..up).step_by(7) {
+        k.put(cx, y, nz - 1, LAMP_WARM);
+    }
+    // ---- behind the eyes: a room with two windows, and somebody always at them
+    k.fill((cx - 6, up + 1, 9), (cx + 6, up + 9, 24), AIR);
+    k.floor((cx - 7, 8, cx + 7, 25), up, |x, z| if (x + z) % 2 == 0 { TILE_STAR } else { CARPET_RED });
+    k.fill((cx - 2, up + 1, nz - 2), (cx + 2, up + 3, nz + 2), AIR);
+    k.winding((cx, nz), 1, f0, up, SANDSTONE_BRICK, SANDSTONE_GLYPH);
+    k.fill((cx - 1, up + 1, nz - 1), (cx + 1, up + 3, nz + 1), AIR);
+    k.floor((cx - 1, nz - 1, cx + 1, nz + 1), up, |_, _| SANDSTONE_GLYPH);
+    for s in [-1.0f32, 1.0] {
+        let e = at + v(s * 2.75, 1.5, -5.0) * 1.45;
+        for y in 0..2 {
+            for x in -1..=1 {
+                for z in 6..=9 {
+                    k.put(e.x as i32 + x, e.y as i32 + y - 1, z, if z == 7 { if x == 0 { GLASS_AMBER } else { GLASS_FROST } } else { AIR });
+                }
+            }
+        }
+        k.prop(p::BENCH, e.x, up as f32 + 1.0, 10.6, 0.0);
+        for y in 1..=6 {
+            k.put(cx + s as i32 * 6, up + y, 12, if y % 2 == 0 { HIERO } else { gold });
+        }
+    }
+    k.prop(p::THRONE, mx, up as f32 + 1.0, 17.2, 0.0);
+    k.prop(p::GLOBE, mx - 4.0, up as f32 + 1.0, 15.0, 0.0);
+    k.prop(p::BRAZIER, mx + 4.2, up as f32 + 1.0, 15.4, 0.0);
+    k.hang(cx, up + 9, 14, 3, st(LANTERN, 1));
+    k.place("throne", (cx - 6, 9, cx + 6, 19), up + 1);
+    // and up again, through the crown, to stand on the top of its head in the wind
+    let (tx, tz) = (cx + 4, 20);
+    k.winding((tx, tz), 0, up, 88, SANDSTONE_BRICK, SANDSTONE_GLYPH);
+    k.fill((tx - 1, up + 1, tz - 2), (tx + 1, up + 3, tz - 2), AIR);
+    for y in [75, 88] {
+        k.disc(cx as f32, 16.5, 7.0, y, if y == 88 { SANDSTONE_BRICK } else { TILE_MOSAIC });
+    }
+    for y in 76..88 {
+        k.disc(cx as f32, 16.5, 6.6, y, AIR);
+    }
+    k.winding((tx, tz), 0, up, 88, SANDSTONE_BRICK, SANDSTONE_GLYPH);
+    k.fill((tx, 89, tz), (tx, 91, tz), AIR);
+    for i in 0..6 {
+        let t = i as f32 / 6.0 * std::f32::consts::TAU + 0.5;
+        let (x, z) = ((mx + t.sin() * 5.4).floor() as i32, (17.0 - t.cos() * 5.4).floor() as i32);
+        if (x - tx).abs() > 1 || (z - tz).abs() > 1 {
+            k.prop(p::BOOKCASE, x as f32 + 0.5, 76.0, z as f32 + 0.5, t / std::f32::consts::FRAC_PI_2);
+        }
+    }
+    k.bench(ST_DESK, cx - 3, 76, 14, E);
+    k.prop(p::TELESCOPE, mx - 2.0, 89.0, 14.4, 0.0);
+    k.prop(p::BENCH, mx - 1.0, 89.0, 21.0, 0.0);
+    k.hang(cx, 87, 16, 2, st(LANTERN, 1));
+    k.lathe(v(mx, 89.0, 17.0), 1, &Line::new(&[(1.4, 0.0), (1.0, 0.8), (1.7, 1.8)]), None, |p| if p.y > 90.0 { EMBER } else { gold });
+    k.put(cx, 91, 16, FIRE);
+    k.place("observatory", (cx - 5, 12, cx + 5, 21), 76);
+    // ---- the belly: whoever serves it lives behind the hall, on three floors
+    for y in f0 + 1..=50 {
+        for x in cx - 10..=cx + 10 {
+            if hall(v(x as f32 + 0.5, y as f32 + 0.5, hz1 as f32)) < 0.0 {
+                k.put(x, y, hz1, if y == 37 { HIERO } else { ADOBE_WHITE });
+            }
+        }
+    }
+    for y in [39, 45] {
+        for z in hz1 + 1..=76 {
+            for x in cx - 10..=cx + 10 {
+                if hall(v(x as f32 + 0.5, y as f32 + 0.5, z as f32)) < 0.0 {
+                    k.put(x, y, z, TILE_TERRACOTTA);
+                }
+            }
+        }
+    }
+    k.switchback((cx - 1, hz1 + 1), S, 6, f0, 45, SANDSTONE_BRICK, AIR);
+    k.door(cx - 3, f0 + 1, hz1, N, DOOR_BLUE);
+    for (y, kinds) in [(f0, ["scullery", "library"]), (39, ["dorm", "dorm"]), (45, ["monkcell", "monkcell"])] {
+        for (i, s) in [-1, 1].into_iter().enumerate() {
+            let wx = if s < 0 { cx - 3 } else { cx + 2 };
+            for z in hz1 + 1..=75 {
+                for h in 1..=5 {
+                    let x = wx;
+                    if k.free(x, y + h, z) && z > hz1 + 9 {
+                        k.put(x, y + h, z, ADOBE_WHITE);
+                    }
+                }
+            }
+            k.door(wx, y + 1, hz1 + 11, if s < 0 { E } else { W }, DOOR_PLANK);
+            let (a, b) = if s < 0 { (cx - 8, wx - 1) } else { (wx + 1, cx + 8) };
+            k.room(kinds[i], (a, hz1 + 10, b, 68), y + 1, y + 6);
+        }
+        k.soft(cx - 3, y + 4, hz1 + 4, st(LANTERN, 1));
+    }
+    // ---- the tail, and the birds
+    let tail = cast_model(&lumps(&[(v(0.5, 0.5, 0.5), 1.5), (v(0.5, -8.0, 1.6), 1.2), (v(0.5, -20.0, 0.8), 1.0), (v(0.5, -26.0, 0.4), 1.8), (v(0.5, -31.0, 0.6), 0.6)], hide).collect::<Vec<_>>(), 0.4);
+    k.mover(v(mx, 45.0, 84.0), Motion::Swing { axis: 2, far: 0.12, every: 15.0, late: 0.0 }, tail);
+    birds(k, v(mx, 96.0, 20.0), &[(14.0, 0, 0.0), (17.0, 2, 0.35), (12.0, 3, 0.7)], BLACK_BRICK, BLACK_BRICK, 0.03);
+    // ---- what stands along the street under it
+    for z in (12..d - 10).step_by(12) {
+        for s in [-1, 1] {
+            if !(16..32).contains(&z) && !(64..82).contains(&z) {
+                k.lathe(v(mx + s as f32 * 7.5, 3.0, z as f32), 1, &Line::new(&[(1.2, 0.0), (0.8, 8.0), (0.0, 9.4)]), None, |p| if p.y > 11.0 { gold } else { HIERO });
+            }
+            k.prop(p::BRAZIER, (cx + s * 4) as f32 + 0.5, 1.0, z as f32 + 4.5, 0.0);
+        }
+    }
+    k.bench(ST_GUARD, cx - 3, 1, 6, N);
+    k.bench(ST_STALL, cx + 3, 1, 48, W);
+    k.sign(cx, 6, 3, N);
+    k.entry(cx, 0);
+    k.storeys = 9;
+    k.far([cx - 14, 26, 14], [cx + 15, 56, 82], 0.1, hide, hide, false);
+    for s in [-15, 4] {
+        k.far([cx + s, 0, 18], [cx + s + 11, 28, 30], 0.05, hide, hide, false);
+        k.far([cx + s, 0, 66], [cx + s + 11, 28, 79], 0.05, hide, hide, false);
+    }
+    k.far([cx - 10, 50, 6], [cx + 11, 74, 28], 0.05, hide, hair, false);
+    k.far([cx - 8, 74, 9], [cx + 9, 91, 26], 0.0, gold, gold, false);
+    for s in [-19, 15] {
+        k.far([cx + s, 40, 26], [cx + s + 4, 72, 84], 0.3, hair, gold, false);
+    }
+}
+
+fn carved_cliff(k: &mut Work) {
+    // the front of it was finished in one man's life. They are still cutting at the back, and have met rooms there
+    // that nobody cut
+    k.sheet(78, 6);
+    let (w, d) = (k.w, k.d);
+    let (cx, mx) = (w / 2, w as f32 * 0.5);
+    let flat = 52; // the top of it
+    let beds = [MESA_RED, MESA_OCHRE, RED_SANDSTONE, MESA_RED, MESA_CREAM, MESA_RED, MESA_VIOLET, RED_SANDSTONE];
+    let seed = k.r.below(1000) as u32;
+    let bed = move |x: f32, y: f32, z: f32| beds[((y + crate::noise::fbm2(seed, x * 0.05, z * 0.05, 2) * 5.0 + 40.0) / 2.6) as usize % 8];
+    // ---- the rock
+    let (hx, hz, mid) = (mx - 2.0, d as f32 * 0.5 - 6.0, d as f32 * 0.5 + 5.0);
+    for y in -6..=flat + 1 {
+        for z in 0..d {
+            for x in 0..w {
+                let p = v(x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5);
+                let (a, b) = ((p.x - mx).abs() - hx + 11.0, (p.z - mid).abs() - hz + 11.0);
+                let q = a.max(0.0).hypot(b.max(0.0)) + a.max(b).min(0.0) - 11.0 + y.max(0) as f32 * 0.05;
+                if q > 4.0 {
+                    continue;
+                }
+                let n = if q > -5.0 { crate::noise::fbm3(seed, p.x * 0.09, p.y * 0.05, p.z * 0.09, 3) * 6.0 + if (y / 5) % 2 == 0 { 0.7 } else { -0.5 } } else { 0.0 };
+                if q + n > 0.0 || y > flat && q + n > -3.0 - crate::noise::fbm2(seed + 1, p.x * 0.2, p.z * 0.2, 2) * 4.0 {
+                    continue;
+                }
+                k.put(x, y, z, if y == flat + 1 { st(bed(p.x, p.y, p.z), shape::SLAB) } else { bed(p.x, p.y, p.z) });
+            }
+        }
+    }
+    let (rose, trim, gold) = (ASHLAR_ROSE, if k.o.tier >= 4 { MARBLE_BRICK } else { SANDSTONE_BRICK }, if k.o.tier >= 3 { GILT } else { SANDSTONE_GLYPH });
+    // ---- the front: a bay cut back into the cliff, and a palace left standing in it
+    let (fz, half, pod) = (17, 20, 3);
+    for y in 1..=48 {
+        for x in cx - half..cx + half {
+            let e = (x as f32 + 0.5 - mx).abs();
+            if y as f32 > 42.0 + (half as f32 - e).min(6.0) {
+                continue;
+            }
+            for z in 0..fz {
+                k.put(x, y, z, AIR);
+            }
+            k.put(x, y, fz, rose);
+            k.put(x, y, fz + 1, rose);
+        }
+    }
+    let deck = |k: &mut Work, (x0, x1): (i32, i32), z0: i32, y: i32, m: Id| { for x in x0..x1 { for z in z0..fz { k.put(x, y, z, m); } } };
+    for i in 0..pod {
+        k.fill((cx - 17 + i, 1, fz - 9 + i * 2), (cx + 16 - i, i + 1, fz - 1), SANDSTONE_BRICK);
+        for x in cx - 17 + i..=cx + 16 - i {
+            k.put(x, i + 1, fz - 9 + i * 2, st(SANDSTONE_BRICK, shape::STAIR + S as u16));
+        }
+    }
+    // the lower order: six columns, a porch behind the middle four
+    let shaft = |k: &mut Work, x: f32, z: f32, y0: i32, y1: i32, r: f32| {
+        k.lathe(v(x, y0 as f32, z), 1, &Line::new(&[(r + 0.7, 0.0), (r + 0.5, 0.9), (r, 1.4), (r * 0.94, (y1 - y0) as f32 - 2.0), (r + 0.8, (y1 - y0) as f32 - 0.4), (r + 1.0, (y1 - y0) as f32 + 1.0)]), None, |p| if p.y < y0 as f32 + 1.0 || p.y > y1 as f32 - 1.0 { gold } else { COLUMN });
+    };
+    for x in cx - 12..cx + 12 {
+        for y in pod + 1..=pod + 13 {
+            for z in fz..=fz + 4 {
+                k.put(x, y, z, if z == fz + 4 { if (y - pod) % 5 == 0 { trim } else { rose } } else { AIR });
+            }
+            k.put(x, pod, fz + 4, trim);
+        }
+        for z in fz..=fz + 4 {
+            k.put(x, pod, z, if (x + z) % 2 == 0 { MARBLE } else { rose });
+            k.put(x, pod + 14, z, COFFER_BLUE);
+        }
+    }
+    for q in [4.0f32, 10.0, 16.0] {
+        for s in [-1.0f32, 1.0] {
+            shaft(k, mx + s * q, fz as f32 - 1.6, pod + 1, pod + 14, 1.25);
+        }
+    }
+    let ent = pod + 15;
+    deck(k, (cx - 18, cx + 18), fz - 3, ent, trim);
+    deck(k, (cx - 18, cx + 18), fz - 3, ent + 1, HIERO);
+    deck(k, (cx - 19, cx + 19), fz - 4, ent + 2, trim);
+    for i in 0..5 {
+        // a gable over the middle, with an eagle that has lost its head
+        for x in cx - 12 + i * 2..cx + 12 - i * 2 {
+            k.fill((x, ent + 3 + i, fz - 2), (x, ent + 3 + i, fz - 1), if x < cx - 10 + i * 2 || x >= cx + 10 - i * 2 { trim } else { rose });
+            if x < cx - 10 + i * 2 || x >= cx + 10 - i * 2 {
+                k.put(x, ent + 3 + i, fz - 3, st(trim, if x < cx { shape::STAIR + E as u16 } else { shape::STAIR + W as u16 }));
+            }
+        }
+    }
+    k.model(&[Lump::limb(v(mx, ent as f32 + 3.6, fz as f32 - 2.4), v(mx, ent as f32 + 6.0, fz as f32 - 2.4), 0.9, 0.7, gold), Lump::limb(v(mx, ent as f32 + 5.4, fz as f32 - 2.4), v(mx - 4.6, ent as f32 + 5.6, fz as f32 - 2.3), 0.9, 0.4, gold), Lump::limb(v(mx, ent as f32 + 5.4, fz as f32 - 2.4), v(mx + 4.6, ent as f32 + 5.6, fz as f32 - 2.3), 0.9, 0.4, gold)], 0.3);
+    // the upper order: a round house in the middle, half a gable on either hand
+    let up = ent + 8;
+    deck(k, (cx - 18, cx + 18), fz - 3, up, trim);
+    for s in [-1.0f32, 1.0] {
+        for q in [9.4f32, 16.0] {
+            shaft(k, mx + s * q, fz as f32 - 1.4, up + 1, up + 11, 1.05);
+        }
+        let (a, b) = if s < 0.0 { (cx - 18, cx - 8) } else { (cx + 8, cx + 18) };
+        deck(k, (a, b), fz - 3, up + 12, trim);
+        for i in 0..4 {
+            let n = 10 - i * 2;
+            let (a, b) = if s < 0.0 { (cx - 8 - n, cx - 8) } else { (cx + 8, cx + 8 + n) };
+            k.fill((a, up + 13 + i, fz - 2), (b - 1, up + 13 + i, fz - 1), if i == 3 { gold } else { rose });
+        }
+        // a niche with somebody in it. The faces have been taken off all of them, carefully
+        let x = mx + s * 12.6;
+        k.carve(v(x - 2.0, up as f32 + 1.0, fz as f32 - 0.5), v(x + 2.0, up as f32 + 10.0, fz as f32 + 1.0), |p| (p.x - x).abs() < 1.9 && p.y < up as f32 + 8.0 && p.z < fz as f32 + 1.0, |_| AIR);
+        k.model(&[Lump::limb(v(x, up as f32 + 1.4, fz as f32), v(x, up as f32 + 5.0, fz as f32), 0.95, 0.8, trim), Lump::egg(v(x, up as f32 + 6.6, fz as f32), v(0.6, 0.8, 0.5), trim)], 0.2);
+    }
+    let round = v(mx, up as f32 + 1.0, fz as f32 + 0.5);
+    k.lathe(round, 1, &Line::new(&[(5.4, 0.0), (5.4, 12.0)]).bare(), Some(1.0), |p| if (p.y as i32 - up) % 11 == 1 { gold } else { rose });
+    for i in 0..5 {
+        let t = (i as f32 - 2.0) * 0.72;
+        shaft(k, mx + t.sin() * 6.0, round.z - t.cos() * 6.0, up + 1, up + 11, 0.7);
+    }
+    k.lathe(round + Vec3::Y * 12.0, 1, &Line::new(&[(7.0, 0.0), (6.8, 1.0), (3.6, 3.6), (1.2, 5.4), (1.0, 6.4)]), None, |p| if p.y < up as f32 + 14.4 { trim } else { rose });
+    k.lathe(round + Vec3::Y * 18.0, 1, &Line::new(&[(0.9, 0.0), (2.0, 1.4), (2.1, 2.8), (0.8, 4.0), (1.2, 4.8)]), None, |_| GILT);
+    for x in cx - 1..=cx {
+        // its window looks down the whole of the street
+        for y in up + 3..=up + 7 {
+            for z in fz - 7..=fz - 3 {
+                if !k.free(x, y, z) {
+                    k.put(x, y, z, GLASS_AMBER);
+                }
+            }
+        }
+    }
+    // ---- the great hall behind the porch, and the hole in its roof that goes right up to the sky
+    let (hx0, hx1, hz0, hz1, top) = (cx - 13, cx + 12, fz + 6, fz + 32, 24);
+    k.fill((hx0 - 1, pod, hz0 - 1), (hx1 + 1, top + 1, hz1 + 1), rose);
+    k.fill((hx0, pod + 1, hz0), (hx1, top, hz1), AIR);
+    k.floor((hx0, hz0, hx1, hz1), pod, |x, z| if (x - cx).abs() <= 1 || x == cx - 1 { TILE_MOSAIC } else if (x + z) % 2 == 0 { MARBLE } else { ASHLAR_ROSE });
+    for z in hz0..=hz1 {
+        for x in hx0..=hx1 {
+            let (a, b) = (x == hx0 || x == hx1, z == hz0 || z == hz1);
+            let i = if a { z - hz0 } else { x - hx0 };
+            if (a || b) && i % 5 == 2 {
+                for y in pod + 1..=top {
+                    k.put(x, y, z, if y == pod + 1 || y == top - 1 { gold } else { COLUMN });
+                }
+            }
+            if a || b {
+                k.put(x, top, z, trim);
+                k.put(x, 14, z, HIERO);
+            }
+            if (x + z) % 4 == 0 && !(a || b) {
+                k.put(x, top + 1, z, COFFER_BLUE);
+            }
+        }
+    }
+    for (q, high) in [(0, 9), (-9, 6), (8, 6)] {
+        for x in cx + q - 2..cx + q + 2 {
+            for y in pod + 1..=pod + high {
+                for z in fz + 4..hz0 {
+                    if (q == 0) || (x >= cx + q - 1 && x < cx + q + 1) {
+                        k.put(x, y, z, AIR);
+                    }
+                }
+            }
+            k.floor((x, fz + 4, x, hz0), pod, |_, _| trim);
+        }
+        k.fill((cx + q - 3, pod + high + 1, fz + 3), (cx + q + 2, pod + high + 1, fz + 3), gold);
+    }
+    for y in top + 1..=flat + 2 {
+        k.disc(mx - 0.5, (hz0 + hz1) as f32 * 0.5, 2.6, y, AIR);
+    }
+    let my = (hz0 + hz1) / 2;
+    k.pool((cx - 3, my - 2, cx + 2, my + 3), pod, 2, MARBLE);
+    k.bench(ST_ALTAR, cx, pod + 2, hz1 - 1, N);
+    k.floor((cx - 4, hz1 - 3, cx + 4, hz1 - 1), pod + 1, |_, z| if z == hz1 - 3 { st(trim, shape::STAIR + S as u16) } else { trim });
+    k.bench(ST_ALTAR, cx, pod + 2, hz1 - 1, N);
+    for s in [-1.0f32, 1.0] {
+        k.prop(p::BRAZIER, mx + s * 3.0, pod as f32 + 2.0, hz1 as f32 - 0.5, 0.0);
+        k.prop(p::STATUE, mx + s * 8.0, pod as f32 + 1.0, hz1 as f32 - 1.0, 0.0);
+        for z in [hz0 + 4, hz0 + 7] {
+            k.prop(p::BENCH, mx + s * 5.0, pod as f32 + 1.0, z as f32 + 0.5, 2.0);
+        }
+        for z in [hz0 + 3, my, hz1 - 4] {
+            k.hang((mx + s * 7.0) as i32, top, z, 8, st(LANTERN, 1));
+        }
+    }
+    k.place("temple", (hx0 + 1, hz0 + 1, hx1 - 1, hz1 - 1), pod + 1);
+    // rooms off it, three to a side
+    for (i, kind) in ["crypt", "strongroom", "library", "scullery", "messhall", "study"].into_iter().enumerate() {
+        let s = if i % 2 == 0 { -1 } else { 1 };
+        let z0 = hz0 + (i as i32 / 2) * 9;
+        let (x0, x1) = if s < 0 { (hx0 - 9, hx0 - 2) } else { (hx1 + 2, hx1 + 9) };
+        k.fill((x0, pod + 1, z0), (x1, pod + 5, z0 + 7), AIR);
+        k.floor((x0, z0, x1, z0 + 7), pod, |x, z| if (x + z) % 2 == 0 { TILE_TERRACOTTA } else { trim });
+        let x = if s < 0 { hx0 - 1 } else { hx1 + 1 };
+        k.put(x, pod + 3, z0 + 5, gold);
+        k.door(x, pod + 1, z0 + 5, if s < 0 { E } else { W }, DOOR_BLUE);
+        for h in 1..=2 {
+            k.put(if s < 0 { hx0 } else { hx1 }, pod + h, z0 + 5, AIR);
+        }
+        k.room(kind, (x0, z0, x1, z0 + 7), pod + 1, pod + 6);
+    }
+    // ---- the city: in both shoulders of the cliff, floor over floor, streets of doors
+    let kinds = [["store", "smithy", "warehouse"], ["tavern", "scullery", "flat"], ["flat", "flat", "flat"], ["flat", "dorm", "flat"], ["flat", "flat", "workshop"], ["pottery", "flat", "monkcell"], ["monkcell", "archive", "crypt"]];
+    for s in [-1i32, 1] {
+        let (x0, x1) = if s < 0 { (cx - 38, cx - 24) } else { (cx + 23, cx + 37) };
+        for f in 0..7 {
+            let y = pod + f * 6;
+            // the street, two wide, along the inside of the face
+            k.fill((x0, y + 1, 27), (x1, y + 4, 28), AIR);
+            k.floor((x0, 27, x1, 28), y, |x, z| if (x + z) % 5 == 0 { TILE_TERRACOTTA } else { trim });
+            for x in [x0 + 3, x1 - 3] {
+                k.put(x, y + 4, 27, st(LANTERN, 1));
+            }
+            for (n, (a, b, c, e)) in [(x0, 18, x0 + 6, 25), (x1 - 6, 18, x1, 25), (if s < 0 { x0 } else { x1 - 5 }, 31, if s < 0 { x0 + 5 } else { x1 }, 38)].into_iter().enumerate() {
+                k.fill((a, y + 1, b), (c, y + 5, e), AIR);
+                k.floor((a, b, c, e), y, |x, z| if (x + z) % 2 == 0 { ADOBE } else { TILE_TERRACOTTA });
+                let (dx, dz, dir) = ((a + c) / 2, if n < 2 { 26 } else { 29 }, if n < 2 { S } else { N });
+                for z in if n < 2 { 26..=26 } else { 29..=30 } {
+                    for h in 1..=2 {
+                        k.put(dx, y + h, z, AIR);
+                    }
+                }
+                k.door(dx, y + 1, dz, dir, [DOOR_BLUE, DOOR_PLANK, DOOR_GREEN, DOOR_RED][(n + f as usize) % 4]);
+                k.room(if kinds[f as usize][n] == "archive" { "library" } else { kinds[f as usize][n] }, (a, b, c, e), y + 1, y + 6);
+                k.soft((a + c) / 2, y + 5, (b + e) / 2, st(LANTERN, 1));
+                if n < 2 {
+                    // its window in the cliff: a frame, a sill, a light at night
+                    for q in 0..2 {
+                        for h in 2..=3 {
+                            let x = (a + c) / 2 + q;
+                            for z in (0..18).rev() {
+                                if k.free(x, y + h, z) {
+                                    if h == 3 {
+                                        k.put(x, y + 4, z, st(trim, shape::SLAB));
+                                        k.put(x, y + 1, z, st(trim, shape::SLAB_TOP));
+                                    }
+                                    break;
+                                }
+                                k.put(x, y + h, z, if z == 16 { GLASS_AMBER } else { AIR });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // and the stair they all share, up to the light
+        let sx = if s < 0 { cx - 25 } else { cx + 23 };
+        k.fill((sx - 1, pod + 1, 29), (sx + 2, flat - 1, 39), rose);
+        k.switchback((sx, 30), S, 6, pod, pod + 48, SANDSTONE_BRICK, AIR);
+        for f in 0..=8 {
+            let y = pod + f * 6;
+            if f % 2 == 0 {
+                for x in sx..=sx + 1 {
+                    for h in 1..=3 {
+                        k.put(x, y + h, 29, AIR);
+                    }
+                    k.put(x, y, 29, trim);
+                }
+            } else {
+                // on the odd floors it lands at the far end, and one walks back beside it
+                let wx = if s < 0 { sx - 2 } else { sx + 2 };
+                for z in 29..=37 {
+                    for h in 1..=3 {
+                        k.put(wx, y + h, z, AIR);
+                    }
+                    k.put(wx, y, z, trim);
+                }
+                k.put(wx, y + 4, 33, st(LANTERN, 1));
+                let gap = if s < 0 { sx - 1 } else { sx + 2 };
+                for h in 1..=3 {
+                    k.put(gap, y + h, 37, AIR);
+                    k.put(gap, y + h, 29, AIR);
+                }
+                k.put(gap, y, 37, trim);
+            }
+        }
+    }
+    // the two halves of it are joined, high up, behind the round house: its keeper lives inside
+    let link = pod + 24;
+    k.fill((cx - 24, link + 1, 27), (cx + 23, link + 4, 28), AIR);
+    k.floor((cx - 24, 27, cx + 23, 28), link, |x, z| if (x + z) % 5 == 0 { TILE_TERRACOTTA } else { trim });
+    for x in (cx - 20..cx + 20).step_by(8) {
+        k.put(x, link + 4, 27, st(LANTERN, 1));
+    }
+    k.fill((cx - 1, link + 1, fz + 1), (cx, link + 4, 26), AIR);
+    k.floor((cx - 1, fz - 4, cx, 26), link, |_, _| trim);
+    k.disc(mx - 0.5, fz as f32, 4.2, link, TILE_MOSAIC);
+    for y in link + 1..=link + 8 {
+        k.disc(mx - 0.5, fz as f32, 4.2, y, AIR);
+    }
+    k.prop(p::BED, mx + 2.6, link as f32 + 1.0, fz as f32 + 0.6, 0.0);
+    k.bench(ST_DESK, cx - 4, link + 1, fz, E);
+    k.prop(p::STOOL, mx - 1.8, link as f32 + 1.0, fz as f32 + 1.6, 0.0);
+    k.put(cx, link + 6, fz, st(LANTERN, 1));
+    for y in link + 7..=link + 9 {
+        k.soft(cx, y, fz, CHAIN);
+    }
+    k.place("keeper", (cx - 4, fz - 3, cx + 3, fz + 3), link + 1);
+    // ---- the top: a flat place, a table with a groove cut round it, two needles, water, and trees
+    for z in 14..d - 5 {
+        for x in 6..w - 6 {
+            if !k.free(x, flat, z) || !k.free(x, flat + 1, z) {
+                k.put(x, flat + 1, z, AIR);
+                if !k.free(x, flat - 1, z) {
+                    let q = (x as f32 + 0.5 - mx).hypot(z as f32 - 38.0);
+                    k.put(x, flat - 1, z, if q < 15.0 && (q as i32) % 4 == 0 { SANDSTONE_GLYPH } else if q < 15.0 { SANDSTONE_BRICK } else if (x * 3 + z * 5) % 11 == 0 { MOSS } else { MESA_OCHRE });
+                    for y in flat..=flat + 3 {
+                        if !(y == flat && k.r.chance(0.02)) {
+                            k.put(x, y, z, AIR);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for y in top + 1..=flat {
+        k.disc(mx - 0.5, my as f32, 2.6, y, AIR);
+    }
+    k.ring(mx - 0.5, my as f32, 2.6, 3.6, flat, st(trim, shape::WALL));
+    for s in [-1i32, 1] {
+        let sx = if s < 0 { cx - 25 } else { cx + 23 };
+        for z in 30..=38 {
+            for x in sx - 1..=sx + 2 {
+                let rim = x == sx - 1 || x == sx + 2 || z == 38;
+                if rim {
+                    k.put(x, flat, z, st(trim, shape::WALL));
+                }
+            }
+        }
+        for z in 28..=30 {
+            for x in sx..=sx + 1 {
+                for h in 0..=2 {
+                    k.put(x, flat + h, z, AIR);
+                }
+            }
+        }
+        k.lathe(v(mx + s as f32 * 9.0, flat as f32, 28.0), 1, &Line::new(&[(1.5, 0.0), (1.0, 12.0), (0.0, 14.0)]), None, |p| if p.y > flat as f32 + 12.0 { GILT } else { HIERO });
+        for (x, z) in [(30, 24), (32, 44), (18, 50)] {
+            let t = [Tree::Olive, Tree::Palm, Tree::Cypress][(x + z) as usize % 3];
+            k.put(cx + s * x, flat - 1, z, MOSS);
+            k.tree(t, cx + s * x, flat, z);
+        }
+    }
+    k.fill((cx - 3, flat, 50), (cx + 2, flat + 1, 53), RED_SANDSTONE);
+    k.floor((cx - 2, 51, cx + 1, 52), flat + 1, |_, _| st(RED_SANDSTONE, shape::SLAB));
+    k.floor((cx - 1, 49, cx, 49), flat, |_, _| st(RED_SANDSTONE, shape::STAIR + S as u16));
+    k.prop(p::BRAZIER, mx - 5.0, flat as f32, 51.0, 0.0);
+    k.prop(p::BRAZIER, mx + 5.0, flat as f32, 51.0, 0.0);
+    k.bench(ST_ALTAR, cx, flat, 47, N);
+    for x in [-12.0f32, 12.0] {
+        k.prop(p::BENCH, mx + x, flat as f32, 38.0, if x < 0.0 { 1.0 } else { 3.0 });
+    }
+    k.place("shrine", (cx - 10, 30, cx + 10, 48), flat);
+    // ---- water comes over the edge on the one side, and pots go up for more
+    let wx = cx + 27;
+    for x in wx..=wx + 2 {
+        for z in 16..24 {
+            k.put(x, flat - 1, z, WATER);
+            k.put(x, flat, z, AIR);
+        }
+        for y in (1..flat).rev() {
+            let Some(z) = (0..26).find(|z| !k.free(x, y, *z)) else { continue };
+            k.put(x, y, (z - 1).max(0), WATER);
+        }
+    }
+    k.pool((wx - 2, 4, wx + 5, 9), 0, 2, SANDSTONE_BRICK);
+    for i in 0..5 {
+        k.mover(v(cx as f32 - 28.5, 2.5, 8.5), Motion::Slide { axis: 1, far: flat as f32 - 1.0, every: 46.0, rest: 0.04, late: i as f32 / 5.0 }, vec![([i as i16 % 2, 0, 0], st(TILE_TERRACOTTA, shape::POST)), ([i as i16 % 2, 1, 0], CHAIN)]);
+    }
+    k.gear(v(cx as f32 - 28.0, flat as f32 + 3.5, 9.5), 3, 2, 0.06, TEAK, BRASS);
+    k.strut((cx - 28, flat - 1, 14), (cx - 28, flat + 3, 10), TEAK);
+    // a door in the middle of the cliff with nothing under it. The step is worn
+    for y in 30..=32 {
+        for z in (0..20).rev() {
+            if k.free(cx - 30, y, z) {
+                if y == 30 {
+                    k.put(cx - 30, 29, z + 1, st(trim, shape::STAIR + S as u16));
+                    k.door(cx - 30, 30, z + 2, N, DOOR_BLACK);
+                    for h in 0..2 {
+                        k.put(cx - 30, 30 + h, z + 1, AIR);
+                    }
+                }
+                break;
+            }
+        }
+    }
+    birds(k, v(mx, flat as f32 + 14.0, 36.0), &[(16.0, 0, 0.0), (20.0, 3, 0.4), (13.0, 5, 0.75)], BLACK_BRICK, BLACK_BRICK, 0.025);
+    for s in [-1, 1] {
+        k.prop(p::BRAZIER, mx + s as f32 * 14.0, 1.0, 5.5, 0.0);
+        k.bench(ST_STALL, cx + s * 22, 1, 6, N);
+        k.lathe(v(mx + s as f32 * 19.0, 1.0, 5.0), 1, &Line::new(&[(1.4, 0.0), (0.9, 9.0), (0.0, 10.6)]), None, |p| if p.y > 10.0 { gold } else { HIERO });
+    }
+    k.floor((cx - 5, 0, cx + 4, fz - 9), 0, |x, z| if (x + z) % 2 == 0 { TILE_TERRACOTTA } else { SANDSTONE_BRICK });
+    k.sign(cx, pod + 11, fz - 1, N);
+    k.entry(cx, 0);
+    k.storeys = 9;
+    k.far([3, 0, 14], [w - 3, 30, d - 2], 0.04, MESA_RED, MESA_OCHRE, false);
+    k.far([6, 30, 15], [w - 6, flat, d - 4], 0.06, RED_SANDSTONE, MESA_OCHRE, false);
+    k.far([cx - 18, 0, fz - 4], [cx + 18, 46, fz + 1], 0.0, rose, trim, false);
 }
