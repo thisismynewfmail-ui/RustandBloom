@@ -43,21 +43,22 @@ fn notice(k: &mut Kit) {
     let (g, y0) = (k.hk(), k.s.chin);
     let p = |x: f32, y: f32, z: f32| v3(x * g, y0 + y * g, z * g);
     let q = |y: f32, hw: f32, hf: f32, hb: f32| slice(y0 + y * g, hw * g, hf * g, hb * g, 0.7 * g);
+    // (everybody who comes to a door is taller than it is, so it is hung to look up)
+    let (hinge, up) = (p(0.0, 2.2, 0.4), rx(14.0));
+    let first = k.b.v.len();
     cased(k, CASE, &[(0.0, q(11.9, 7.0, 2.4, 2.6)), (1.0, q(11.4, 7.7, 3.0, 3.5)), (12.0, q(2.2, 7.7, 3.0, 3.2)), (13.0, q(1.5, 7.0, 2.5, 2.4))], HEAD);
     k.lid_of(&q(11.9, 7.0, 2.4, 2.6), 0.0, true, Dab::SecondDark, HEAD);
     k.lid_of(&q(1.5, 7.0, 2.5, 2.4), 0.0, false, Dab::SecondDark, HEAD);
     // the glass, let into a black frame, and the hood over it, that keeps the sun off
     k.block(p(0.0, 7.1, -3.0), Vec3::new(14.8, 9.0, 0.8) * g, Quat::IDENTITY, 0.35 * g, Dab::Black, HEAD);
-    let e = |x: f32, y: f32| p(x, y, -3.46);
+    let e = |x: f32, y: f32| hinge + up * (p(x, y, -3.46) - hinge);
     k.screen([e(6.9, 11.2), e(-6.9, 11.2), e(-6.9, 3.0), e(6.9, 3.0)], [0.0, 1.0], [0.20, 0.794]);
-    let from = k.b.v.len();
-    k.plate(p(0.0, 12.0, -2.2), Vec3::new(16.8, 0.55, 8.4) * g, Quat::IDENTITY, Dab::Shell, HEAD);
-    turn(k, from, p(0.0, 12.0, 2.0), rx(-7.0));
+    k.plate(p(0.0, 12.1, -1.5), Vec3::new(16.8, 0.55, 7.0) * g, rx(-1.5), Dab::Shell, HEAD);
     for s in [1.0f32, -1.0] {
         if lost(k, 1 + s as i64, 2.4) {
             continue;
         }
-        k.wedge(p(s * 8.15, 8.2, -2.7), Vec3::new(0.5, 7.4, 6.4) * g, Quat::IDENTITY, Vec2::new(1.0, 0.30), Dab::Shell, HEAD);
+        k.wedge(p(s * 8.15, 8.2, -2.1), Vec3::new(0.5, 7.6, 5.6) * g, Quat::IDENTITY, Vec2::new(1.0, 0.34), Dab::Shell, HEAD);
         // what it feels its way along a hedge with
         k.hub(p(s * 8.0, 5.0, 0.6), Vec3::X, 1.75 * g, 0.9 * g, 10, Dab::Black, Dab::Black, HEAD);
         k.hub(p(s * 8.4, 5.0, 0.6), Vec3::X, 1.15 * g, 0.7 * g, 10, Dab::Glow, Dab::JointDark, HEAD);
@@ -69,20 +70,22 @@ fn notice(k: &mut Kit) {
         k.plate(p(0.3, 1.50, -3.75), Vec3::new(4.7, 0.16, 2.6) * g, q, Dab::Second, HEAD);
         pane(k, p(0.3, 1.50, -3.75) + q * v3(0.0, 0.10, 0.0) * g, q * Vec3::NEG_X, q * Vec3::Z, (4.5 * g, 2.5 * g), CARD, HEAD);
     }
-    // the turntable under it
-    k.cone(p(0.0, 1.7, 0.2), p(0.0, 0.5, 0.2), 2.9 * g, 2.3 * g, 12, Dab::JointDark, Dab::JointDark, HEAD);
-    k.hub(p(0.0, 0.2, 0.2), Vec3::Y, 2.6 * g, 0.7 * g, 12, Dab::Black, Dab::Black, HEAD);
     // the port at the back, and what cools it
     k.slots(p(0.0, 8.8, 3.52), Vec3::X, Vec3::Y, 7.0 * g, 3.4 * g, 4, Dab::Black, HEAD);
+    turn(k, first, hinge, up);
+    // the turntable under it, and the hinge
+    k.hub(hinge - Vec3::Y * 0.7 * g, Vec3::X, 1.35 * g, 7.4 * g, 10, Dab::Black, Dab::Joint, HEAD);
+    k.cone(p(0.0, 1.5, 0.2), p(0.0, 0.4, 0.2), 2.4 * g, 2.5 * g, 12, Dab::JointDark, Dab::JointDark, HEAD);
+    k.hub(p(0.0, 0.2, 0.2), Vec3::Y, 2.6 * g, 0.7 * g, 12, Dab::Black, Dab::Black, HEAD);
     // and the flag, on something that whips about
     let whip = W::one(B::Ahoge);
-    k.hub(p(0.6, 12.5, -1.0), Vec3::Y, 0.62 * g, 1.0 * g, 8, Dab::Black, Dab::Black, HEAD);
+    k.hub(p(0.6, 12.6, 1.7), Vec3::Y, 0.62 * g, 1.0 * g, 8, Dab::Black, Dab::Black, HEAD);
     let tall = if lost(k, 6, 2.8) { 16.5 } else { 25.0 };
-    k.rod(p(0.6, tall, -1.0), p(0.6, 12.6, -1.0), 0.17 * g, Dab::JointDark, whip);
+    k.rod(p(0.6, tall, 1.7), p(0.6, 12.8, 1.7), 0.17 * g, Dab::JointDark, whip);
     if tall > 20.0 {
-        k.ball(p(0.6, 25.2, -1.0), Vec3::splat(0.40 * g), Dab::Glow, whip);
+        k.ball(p(0.6, 25.2, 1.7), Vec3::splat(0.40 * g), Dab::Glow, whip);
         let torn = shell::age(&k.l) > 1.6;
-        let at = |t: f32, y: f32| p(0.7 + 0.9 * (t * 5.0).sin() * t, 22.2 + y * (2.4 - 1.5 * t), -0.8 + 8.2 * t);
+        let at = |t: f32, y: f32| p(0.7 + 0.9 * (t * 5.0).sin() * t, 22.2 + y * (2.4 - 1.5 * t), 1.9 + 8.2 * t);
         for i in 0..if torn { 3 } else { 5 } {
             let (a, b) = (i as f32 / 5.0, (i + 1) as f32 / 5.0);
             let uv = k.dab(Dab::Trim);
