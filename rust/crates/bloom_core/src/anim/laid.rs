@@ -6,7 +6,7 @@
 //!
 //! What it does by itself goes on all the while. It leans to whom it is looking at, it nods, and when it is beside itself it
 //! rocks. So it is not the head as it is this moment that is held to its place, but the head as it would be if it kept still:
-//! on the end of its neck it turns about that, and on its cheek it rocks on whatever edge is under it.
+//! on the end of its neck it turns about that, as far as its jaw lets it, and on its cheek it rocks on whatever edge is under it.
 //!
 //! The space of a head has the end of its neck at nought and the crown above it, metres; it looks to -z (`world::berths::seat_at`
 //! gives the places there are for one in the same way).
@@ -43,7 +43,10 @@ pub fn node(a: &Animator, lie: &Affine3A, yaw: f32) -> Affine3A {
     let turn = turn_of(lie);
     if (turn * Vec3::Y).y > STANDS {
         let end = a.frames.0[B::Head.i()].transform_point3(-a.rest.at(B::Head));
-        return Affine3A::from_rotation_translation(q, Vec3::from(lie.translation) - q * end / 32.0);
+        // (and where that would take a corner of its jaw through whatever it stands on, it comes up on that corner)
+        let (r, w, d, jaw) = (q * a.frames.rot(B::Head), s.head_w * 0.5, s.head_d * 0.5, 0.55 * s.head_h / 12.6);
+        let low = [(-w, -d), (w, -d), (-w, d), (w, d)].into_iter().map(|(x, z)| (r * Vec3::new(x, jaw, z)).y).fold(0.0, f32::min);
+        return Affine3A::from_rotation_translation(q, Vec3::from(lie.translation) - q * end / 32.0 - Vec3::Y * low / 32.0);
     }
     let mid = middle(s);
     let low = lowest(s, q.inverse() * turn);
@@ -133,8 +136,8 @@ mod tests {
         assert!(n > 80, "{n}");
     }
 
-    /// It is beside itself, and rocks: on the end of its neck without the neck going anywhere, and on its cheek without
-    /// going into the ground.
+    /// It is beside itself, and rocks: on the end of its neck, which goes nowhere but up a little when a corner of the jaw comes down, and on
+    /// its cheek without going into the ground.
     #[test]
     fn it_rocks_and_stays_where_it_is() {
         for (what, mut a, m) in sorts() {
@@ -146,7 +149,7 @@ mod tests {
                 let low = |a: &Animator, at: &Affine3A| { let s = size(&a.shape); corners(s, at).iter().map(|p| p.y).fold(f32::MAX, f32::min) };
                 let mut d = drive(&FLAT, &m, Stance::Stand);
                 (d.pos, d.mood.fear, d.mood.sadness) = (lie.translation.into(), 1.0, 0.6);
-                let (mut far, mut sunk, mut most) = (0.0f32, 0.0f32, 0.0f32);
+                let (mut far, mut aside, mut sunk, mut most) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
                 for f in 0..180 {
                     d.gaze = Some(d.pos + Vec3::new(1.5, 1.0, -0.5));
                     a.update(1.0 / 60.0, &d);
@@ -154,15 +157,17 @@ mod tests {
                         continue;
                     }
                     let at = drawn(&a, &node(&a, lie, 0.0));
-                    far = far.max((at.translation - lie.translation).length());
+                    let gone = Vec3::from(at.translation - lie.translation);
+                    (far, aside) = (far.max(gone.length()), aside.max(gone.x.hypot(gone.z)).max(-gone.y));
                     sunk = sunk.max(low(&a, lie) - low(&a, &at));
                     most = most.max(turn_of(&at).angle_between(turn_of(lie)).to_degrees());
                 }
                 let stands = (turn_of(lie) * Vec3::Y).y > STANDS;
                 assert!(most > 4.0, "{what}, way {k}: it takes it very quietly: {most}");
-                assert!(if stands { far < 0.002 } else { far < 0.09 }, "{what}, way {k}: the end of its neck went {:.1} cm", far * 100.0);
-                // (as if it were a box from the end of its neck up: there is a finger's length of neck before there is any jaw)
-                assert!(sunk < if stands { 0.062 } else { 0.05 }, "{what}, way {k}: {:.1} cm into the ground", sunk * 100.0);
+                assert!(if stands { aside < 0.002 && far < 0.07 } else { far < 0.09 }, "{what}, way {k}: the end of its neck went {:.1} cm, and {:.1} of that aside", far * 100.0, aside * 100.0);
+                // (as if it were a box from the end of its neck up: there is a finger's breadth of neck before there is any jaw, and that is as far
+                // as a corner of such a box goes down that comes up on its jaw)
+                assert!(sunk < if stands { 0.035 } else { 0.05 }, "{what}, way {k}: {:.1} cm into the ground", sunk * 100.0);
             }
         }
     }

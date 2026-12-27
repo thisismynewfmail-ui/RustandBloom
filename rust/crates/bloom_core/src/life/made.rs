@@ -1798,7 +1798,11 @@ pub mod tests {
         for (l, f) in &lots {
             let g = &with[l];
             let staff: Vec<Id> = g.staff.iter().copied().filter(|i| (*i as usize) < n).collect();
-            assert_eq!((&f.name, f.owner, &f.staff, &f.stock), (&g.name, g.owner, &staff, &g.stock));
+            // (where they are made, and where they are broken up, there are parts on the pegs from the first morning: `bay::lay_out`. All that
+            // was there before is there as well, and nobody else has a thing more)
+            let goods = |b: &super::super::item::Bag| b.iter().filter(|s| s.lump.is_none()).cloned().collect::<Vec<Stack>>();
+            assert_eq!((&f.name, f.owner, &f.staff, goods(&f.stock)), (&g.name, g.owner, &staff, goods(&g.stock)));
+            assert!(f.stock == g.stock || matches!(f.trade, ANDROID_FACTORY | RECYCLER), "{} has something that it had not", f.name);
             // (a house that makes them has something behind it, since all that stands in its window is bought in first; and nobody else has a coin more)
             assert!(f.coins == g.coins || f.trade == crate::civ::arch::ANDROID_FACTORY && g.coins > f.coins, "{}: {} and {}", f.name, f.coins, g.coins);
             for (a, b) in f.benches.iter().zip(&g.benches) {

@@ -473,6 +473,8 @@ const KEEP_IT: Lines = &["Says who?", "I found it. It's mine now.", "There's no 
 const TO_THE_WATCH: Lines = &["Right. We'll see what the watch says to that.", "I'm going for the watch. Don't you go anywhere with {him}.", "You'll hear about this. All of you saw it!"];
 /// It has come away from them.
 const COME_ON: Lines = &["There. That's it. Home.", "Come on. It's all right. I'm not angry with you.", "Good. In front of me, where I can see you."];
+/// The same, if it is only a head by now, and in their own two hands.
+const GOT_YOU: Lines = &["There. I've got you.", "It's all right. I've got you. We'll see about the rest.", "Both hands, now. Nobody's going to drop you.", "Look at you. Well. Home, first."];
 /// They have had it put up on the board that it is gone, and here somebody comes with it.
 const FOUND: Lines = &["{name}! There you are! Where did you find {him}?", "Oh, you've brought {him}. You've brought {him}! I'd stopped putting the light on.", "That's {name}. That is {name}, isn't it? Bless you. Bless you, whoever you are."];
 const FOUND_IT: Lines = &["That's the one. That's the one on the board. Well, there are honest people, then.", "So it does work, putting up a sheet. Good. It's got a day's work to catch up on."];
@@ -834,12 +836,12 @@ impl Stage {
         }
         a.feel("joy", 0.35);
         a.feel("anger", -0.3);
+        let lies = self.soc.p(it).prone() && self.soc.p(it).droid.as_ref().is_some_and(|d| !d.berth.fixed());
         if a.say.is_none() || a.say.as_ref().is_some_and(|l| l.t > 1.0) {
-            let l = self.puts_it(a, COME_ON, &g);
+            let l = self.puts_it(a, if lies { GOT_YOU } else { COME_ON }, &g);
             self.speak(a, it, l, 0.5);
         }
         self.soc.lets_it_rest(a.id, it);
-        let lies = self.soc.p(it).prone() && self.soc.p(it).droid.as_ref().is_some_and(|d| !d.berth.fixed());
         if lies {
             // (whoever has nothing to go on is carried)
             a.plan.retain(|p| !matches!(p, Step::Claim { .. }));
@@ -978,16 +980,23 @@ mod tests {
         let by = somebody(&mut st, Vec3::new(4.2, 64.0, 5.0), &[]);
         let friend = somebody(&mut st, Vec3::new(8.0, 64.0, 7.0), &[by]);
         let cold = somebody(&mut st, Vec3::new(2.0, 64.0, 8.0), &[by, friend]);
+        // (and three more who like it. There are those who like somebody, and look at their shoes)
+        let mut fond = vec![friend];
+        for k in 0..3 {
+            let mut not = fond.clone();
+            not.extend([by, cold]);
+            fond.push(somebody(&mut st, Vec3::new(8.0 - 1.2 * k as f32, 64.0, 8.6), &not));
+        }
         let now = st.soc.clock.t;
         let boss = (cold + 1..9000).find(|i| { let q = st.soc.p(*i); q.alive() && !q.made() && q.adult(&st.soc.clock) }).expect("somebody");
         (droid(&mut st.soc, id).owner, droid(&mut st.soc, id).firm) = (boss, None);
-        for (w, like) in [(friend, 0.9), (cold, -0.9)] {
+        for (w, like) in fond.iter().map(|w| (*w, 0.9)).chain([(cold, -0.9)]) {
             let t = st.soc.p_mut(w).tie_mut(id, now);
             (t.like, t.known) = (like, 0.5);
         }
         // it is held, and says no
         if let Some(a) = st.get_mut(id) { a.bound = Bound::Tied; }
-        for w in [friend, cold] { looks_at(&mut st, w, &[id, by]); }
+        for w in fond.iter().copied().chain([cold]) { looks_at(&mut st, w, &[id, by]); }
         st.throw_switch(by, id, false).expect("there is a switch at the back of the neck");
         assert!(!st.soc.p(id).droid.as_ref().expect("made").on);
         let saw = |st: &Stage, w: Id| st.soc.p(w).memory.iter().find(|m| m.act == Deed::Stilled && m.by == by && m.to == id).map(|m| m.feel);
@@ -1003,7 +1012,8 @@ mod tests {
             t += 1;
         }
         assert!(st.soc.p(id).droid.as_ref().expect("made").on, "nobody has switched it on again");
-        assert!(st.soc.p(id).tie(friend).is_some_and(|t| t.like > 0.1), "and it knows who that was");
+        let w = st.soc.p(id).droid.as_ref().and_then(|d| d.past.iter().rev().find(|p| p.what == Change::Woken)).map_or(0, |p| p.by);
+        assert!(fond.contains(&w) && st.soc.p(id).tie(w).is_some_and(|t| t.like > 0.1), "and it knows who that was: {w}");
     }
 
     /// It hangs on the board that she is gone, and somebody comes along the street with her. That is not a thief: she goes home, and nobody has to
@@ -1209,6 +1219,8 @@ mod tests {
                 st.lift(thief, id).expect("it lay there");
                 st.soc.p_mut(owner).memory.clear();
                 looks_at(&mut st, thief, &[]);
+                // (he is on his way somewhere with it: to whoever it belongs to, or home)
+                if let Some(a) = st.get_mut(thief) { a.plan.push_front(Step::Bear { who: id, what: if good { Bear::Return(owner) } else { Bear::Home } }); }
                 looks_at(&mut st, owner, &[id, thief]);
                 assert!(beholds(&mut st, owner, id), "that is the face of somebody they know");
                 st.events.clear();
@@ -1220,7 +1232,8 @@ mod tests {
                 watch += (has == Some(Berth::Held(thief)) && st.soc.blames(owner, thief, id)) as i32;
                 assert!(st.soc.p(id).alive());
             }
-            assert!(if good { back >= 4 } else { watch >= 2 }, "good: {good}, {back} given back, and {watch} who hold on to it");
+            // (there are owners who pull harder than he does)
+            assert!(if good { back >= 4 } else { watch >= 1 && back + watch == 6 }, "good: {good}, {back} given back, and {watch} who hold on to it");
         }
     }
 

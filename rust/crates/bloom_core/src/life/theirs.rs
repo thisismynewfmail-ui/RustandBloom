@@ -811,11 +811,11 @@ mod tests {
         let (id, who) = a_house(&mut s, Class::Nandroid, true);
         s.p_mut(who).tie_mut(id, 0.0).like = 1.0;
         s.die(who, "old age", 0);
-        assert!(s.left_it_its_papers(who, id), "she had been with them for eleven years");
-        assert!(s.p(id).droid.as_ref().is_some_and(|d| !d.owned()) && s.p(id).journal.iter().any(|n| n.text.contains("in two pieces")));
+        let read = |s: &Society, id: Id| s.p(id).journal.iter().any(|n| n.text.contains("in two pieces"));
+        assert!(s.p(id).droid.as_ref().is_some_and(|d| !d.owned()) && read(&s, id), "she had been with them for eleven years");
         let (id, who) = a_house(&mut s, Class::Basic, false);
         s.die(who, "old age", 0);
-        assert!(!s.left_it_its_papers(who, id) && s.p(id).droid.as_ref().is_some_and(|d| d.owner == who));
+        assert!(!read(&s, id) && s.p(id).droid.as_ref().is_some_and(|d| d.owned() && d.owner != who));
     }
 
     /// One in the morning, and the bed has not been slept in. It gets its coat. It finds them where they are, and asks; and they come home with it, or it goes home by itself. It does not ask

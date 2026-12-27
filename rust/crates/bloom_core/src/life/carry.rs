@@ -489,7 +489,7 @@ mod tests {
             for yaw in [0.0f32, 1.3, -2.4] {
                 let q = Prop { id: 9, kind, pos: [31.5, 64.0, -7.25], yaw, culture: 2, tier: 2, seed: 1, fill: 1.0, owner: 0 };
                 let up: Vec<(u8, Lump)> = (0..berths::pegs(kind) as u8).map(|i| (i, Lump::from(crate::droid::Limb::new(Class::ALL[i as usize % 3], 0, seat, r.next_u64() as u32)))).collect();
-                assert!(up.len() > 2);
+                assert!(up.len() >= 2, "there would be nothing to choose between");
                 let front = Quat::from_rotation_y(yaw) * Vec3::NEG_Z;
                 for (i, (peg, l)) in up.iter().enumerate() {
                     let v = round_it(&q, *peg, l);

@@ -129,11 +129,15 @@ impl Society {
     }
     /// How an hour with one of them is taken by somebody who was born: how much of what is pleasant about it counts with them, and how much they would
     /// give to have it over. With anybody who was born all of it counts, and there is nothing of the other.
+    /// (Whoever says good morning to one every day for a year does not love it for that. Everybody comes to be as fond of one as they can be of any such,
+    /// being who they are, and the nearer they are to that the less another good morning does. What it does for them counts in full: that is a deed)
     pub(super) fn takes_kindly(&self, who: Id, with: Id) -> (f32, f32) {
         if !made(self, with) || self.p(who).made() {
             return (1.0, 0.0);
         }
-        (self.minds_for(who, with), 0.02 * regard(self, who, Some(with)).1)
+        let (warm, uneasy) = regard(self, who, Some(with));
+        let like = self.p(who).tie(with).map_or(0.0, |t| t.like);
+        (((0.6 * warm - 0.02 - like) / 0.5).clamp(0.0, 1.0), 0.012 * uneasy)
     }
     /// One of them has come round a corner, and somebody has jumped. That is nothing; and it is one more time.
     pub(super) fn has_had_a_start(&mut self, who: Id, eerie: f32) {
@@ -639,10 +643,10 @@ mod tests {
         assert!(s.gets_through(her, a) < 0.35);
     }
 
-    /// The same civil half hour, every day for a month. To somebody with a heart it comes to something; somebody who has never thought that there was anybody
+    /// The same civil hour, every day for a month. To somebody with a heart it comes to something; somebody who has never thought that there was anybody
     /// there still does not; and up in the hills they are glad when it has gone. What an hour among people comes to is what it was.
     #[test]
-    fn a_civil_half_hour_every_day() {
+    fn a_civil_hour_every_day() {
         let mut s = world(5);
         let it = one(&mut s, Class::Basic);
         let v = grown(&s, s.p(it).town as usize, 4);
@@ -657,12 +661,12 @@ mod tests {
             (0..10).map(|_| {
                 s.p_mut(*w).ties.retain(|t| t.who != it);
                 s.p_mut(it).ties.clear();
-                for _ in 0..30 { s.meet(*w, it, 0.5); }
+                for _ in 0..30 { s.meet(*w, it, 1.0); }
                 s.p(*w).tie(it).map_or(0.0, |t| t.like)
             }).sum::<f32>() / 10.0
         }).collect();
         eprintln!("with a heart {:.2}, without {:.2}, and up in the hills {:.2}", like[0], like[1], like[2]);
-        assert!(like[0] > like[1] + 0.08 && like[0] > like[2] + 0.08 && like[0] > 0.1);
+        assert!(like[0] > like[1] + 0.08 && like[0] > like[2] + 0.08 && like[0] > 0.05);
     }
 
     /// Somebody has struck one of them, and that is told to two people. To one of them it was done to somebody. That somebody has struck a

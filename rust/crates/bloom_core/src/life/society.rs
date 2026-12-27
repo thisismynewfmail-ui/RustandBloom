@@ -2684,7 +2684,10 @@ impl Society {
         let grown = heirs.iter().copied().find(|h| self.people[*h as usize].adult(&self.clock));
         let tin: FxHashSet<Id> = self.towns[town as usize].folk.iter().copied().filter(|x| self.people[*x as usize].made()).collect();
         for d in self.androids_of(id) {
-            self.falls_to(d, grown.unwrap_or(0));
+            // (in some drawers there is an envelope with its name on it: `theirs`)
+            if !self.left_it_its_papers(id, d) {
+                self.falls_to(d, grown.unwrap_or(0));
+            }
         }
         for f in self.lots.iter_mut().filter(|(k, f)| k.0 == town && (f.owner == id || f.staff.contains(&id))).map(|x| x.1) {
             f.staff.retain(|x| *x != id);

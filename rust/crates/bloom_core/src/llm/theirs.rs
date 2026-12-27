@@ -252,13 +252,16 @@ mod tests {
     fn names(st: &Stage, who: Id) -> Vec<&'static str> {
         tools::kit(st, who, false, true).iter().map(|t| t.name).filter(|n| *n != "weigh_dress").collect()
     }
-    /// So many people who stand there and have nowhere to go.
+    /// So many people who stand there and have nowhere to go, and are nothing to one another. (The first two of a town are as a rule married, and then what belongs to the one goes by the word of the other.)
     fn waiting(n: usize) -> (Stage, Vec<Id>) {
         let (mut st, v) = staged(n);
         for i in &v {
             if let Some(a) = st.get_mut(*i) {
                 a.plan = [Step::Wait(5000.0)].into();
             }
+            let q = st.soc.p_mut(*i);
+            q.partner = 0;
+            q.children.clear();
         }
         (st, v)
     }
