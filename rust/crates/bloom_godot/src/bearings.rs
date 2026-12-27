@@ -132,7 +132,7 @@ impl BloomWorld {
                     if ken == Ken::Not && !st.creative {
                         return None;
                     }
-                    let folk = s.towns.get(p.id as usize).map_or(0, |t| t.folk.len());
+                    let folk = if (p.id as usize) < s.towns.len() { s.souls(p.id as usize) } else { 0 };
                     let (sort, size) = sort_of(l, p.id as usize, folk);
                     Some(
                         vdict! {
@@ -312,7 +312,7 @@ impl BloomWorld {
     #[func]
     fn places(&self) -> VarArray {
         let Some(l) = &self.land else { return VarArray::new() };
-        let folk: Vec<usize> = self.stage(|st| st.soc.towns.iter().map(|t| t.folk.len()).collect()).unwrap_or_default();
+        let folk: Vec<usize> = self.stage(|st| (0..st.soc.towns.len()).map(|t| st.soc.souls(t)).collect()).unwrap_or_default();
         l.history
             .places
             .iter()

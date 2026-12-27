@@ -303,7 +303,7 @@ pub fn stack_dict(s: &Stack) -> VarDictionary {
     let d = s.def();
     let kind = match d.kind {
         What::Block => "block", What::Goods => "goods", What::Material => "material", What::Food { .. } => "food", What::Use(_) => "tool", What::Weapon(_) => "weapon", What::Ammo => "ammo",
-        What::Heal(_) => "medicine", What::Seed(_) => "seed", What::Wear => "clothing", What::Coin => "coin",
+        What::Heal(_) => "medicine", What::Seed(_) => "seed", What::Wear => "clothing", What::Coin => "coin", What::Part => "part",
     };
     let look = s.wear.as_ref().map_or(if matches!(s.id, FLOWER_SEED | CUT_FLOWER) { s.data as u64 } else { s.cut as u64 }, |g| g.seed as u64 ^ (g.quality as u64) << 32 ^ (g.def as u64) << 40);
     let info = match d.kind {
@@ -565,14 +565,14 @@ impl BloomWorld {
                 st.uncollar(w.who);
             }
             // someone dear if there is anyone, else whoever is closest
-            let dear = st.soc.p(PLAYER).ties.iter().filter(|t| t.like + t.love > 0.2).map(|t| t.who).filter(|i| !st.kept(*i)).filter(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) && p.role != Role::Stock }).max_by(|a, b| { let v = |i: &Id| st.soc.p(PLAYER).tie(*i).map_or(0.0, |t| t.like + t.love); v(a).total_cmp(&v(b)) });
+            let dear = st.soc.p(PLAYER).ties.iter().filter(|t| t.like + t.love > 0.2).map(|t| t.who).filter(|i| !st.kept(*i)).filter(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) && !p.made() && p.role != Role::Stock }).max_by(|a, b| { let v = |i: &Id| st.soc.p(PLAYER).tie(*i).map_or(0.0, |t| t.like + t.love); v(a).total_cmp(&v(b)) });
             let id = dear.or_else(|| {
                 let d = |i: &Id| { let w = st.soc.whereabouts(*i); (w[0] - at.x).hypot(w[2] - at.z) };
-                st.soc.towns[town as usize].folk.iter().copied().filter(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) }).min_by(|a, b| d(a).total_cmp(&d(b)))
+                st.soc.mortals(town as usize).filter(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) }).min_by(|a, b| d(a).total_cmp(&d(b)))
             })?;
             let w = Vec3::from(st.soc.whereabouts(id));
             st.dismiss(id);
-            st.soc.inhabit(id);
+            st.inhabit(id);
             let p = st.me();
             p.bag.slots.resize(BAG, None);
             p.at = w.into();
@@ -856,11 +856,10 @@ impl BloomWorld {
         if fell > 10.2 && !soft {
             if let Some(sim) = &self.sim {
                 let mut st = sim.stage.lock();
-                let ph = st.me().pheno();
                 let force = (fell - 9.5) * 4.4;
                 let part = if fell > 17.0 { bloom_core::life::med::Part::Hips } else { bloom_core::life::med::Part::ShinL };
                 let mut r = self.play.rng.take().unwrap_or(Rng::new(3));
-                let b = st.me().body.strike(part, How::Blunt, force, 0.0, &ph.med, &mut r);
+                let b = st.me().hurt(part, How::Blunt, force, 0.0, &mut r);
                 self.play.rng = Some(r);
                 self.news.push(Event::Hurt { part, force: b.depth, how: How::Blunt });
                 self.news.push(Event::Toast(Tone::Harm, "You land hard.".into()));

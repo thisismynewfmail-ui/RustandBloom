@@ -285,11 +285,18 @@ impl Society {
             }
             let Some(staff) = self.lots.get(&key).map(|f| f.staff.clone()) else { continue };
             let staff: Vec<(Id, Role)> = staff.into_iter().map(|i| (i, self.p(i).role)).filter(|(i, _)| self.p(*i).alive() && self.p(*i).post.is_some_and(|q| (q.town, q.lot) == key)).collect();
+            // (whoever does not sleep is there when nobody else is, and makes nobody else's day any shorter)
+            let (tin, staff): (Vec<_>, Vec<_>) = staff.into_iter().partition(|s| self.p(s.0).tireless());
             let front = staff.iter().filter(|s| serves_there(s.1)).count();
             let q = t.ward_at(l.stand.x + l.stand.w / 2, l.stand.z + l.stand.d / 2).map(|w| w.kind);
             let h = hours(a, c, q, t.kind, front.max(1), l.order.seed);
+            // and where there is one of those behind the counter there is no call for shutting
+            let round = tin.iter().any(|s| serves_there(s.1) && self.able(s.0));
             if let Some(f) = self.lots.get_mut(&key) {
-                (f.open, f.noon, f.rest) = (h.open, h.noon, h.rest);
+                (f.open, f.noon, f.rest) = if round { ((0.0, 24.0), (0.0, 0.0), NEVER) } else { (h.open, h.noon, h.rest) };
+            }
+            for (i, _) in tin {
+                self.p_mut(i).rota = Some(Rota { from: 0.0, to: 24.0, noon: (0.0, 0.0), off: NEVER });
             }
             // each sort of work divides the day among those who do it
             let kind = |r: Role| if serves_there(r) && !matches!(r, Role::Medic | Role::Nurse | Role::Baker) { Role::Keeper } else if matches!(r, Role::Guard | Role::Soldier) { Role::Guard } else { r };
@@ -312,7 +319,7 @@ impl Society {
     /// Would somebody who works there turn up at all today: alive, at large, and on their feet?
     pub fn able(&self, id: Id) -> bool {
         let q = self.p(id);
-        q.alive() && q.role != Role::Stock && q.follows == 0 && q.plight.as_ref().is_none_or(|p| p.sure < 0.5) && q.body.ill < 0.6 && self.trek_of(id).is_none()
+        q.alive() && q.role != Role::Stock && q.droid.as_ref().is_none_or(|d| d.moves() && d.charge > 0.02) && q.follows == 0 && q.plight.as_ref().is_none_or(|p| p.sure < 0.5) && q.body.ill < 0.6 && self.trek_of(id).is_none()
     }
     /// When somebody whom a place cannot open without has next to be there: in the morning, after the dinner hour, and
     /// when the lamps have to be seen to and the key turned.
@@ -997,7 +1004,7 @@ pub(crate) mod tests {
         assert!(locked(&st), "it is not locked at {}", st.soc.clock.clock());
         assert!(st.board_of(l).is_some_and(|q| q.fill < 0.5), "the board still says open");
         assert!(st.lit_in(l).1 == 0, "{:?} lamps burn in a shop that is shut", st.lit_in(l));
-        for k in ["Usher", "Lamps", "Sign", "Key", "Try"] {
+        for k in ["Usher", "Lamps", "Sign", "Key", "Rattle"] {
             assert!(seen.iter().any(|s| s.contains(k)), "no {k} in {seen:?}");
         }
         assert!(st.soc.barred(l) && !st.soc.ajar.contains(&l));

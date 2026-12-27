@@ -165,7 +165,7 @@ pub fn worn(p: &Person) -> Worn {
     }
     // a coat hides most things
     let coat = on(Slot::Jacket).map_or(1.0, |g| if g.def().cut.skirt > 8.0 || g.def().id == "cloak" { 0.42 } else { 0.75 });
-    let bare = p.wear.exposure().min(1.0);
+    let bare = p.bare().min(1.0);
     (w.garb, w.undress) = if bare >= 0.95 {
         (Garb::Under, coat)
     } else if is(Slot::OuterTop, BATH) {
@@ -401,7 +401,7 @@ impl Society {
     pub fn change(&mut self, id: Id, to: Garb) -> bool {
         let clock = self.clock;
         let q = self.p(id);
-        if id <= PLAYER || !q.adult(&clock) || !q.alive() || q.guise.is_some() || q.role == Role::Stock || q.plight.as_ref().is_some_and(|p| p.sure > 0.4) || q.follows == PLAYER {
+        if id <= PLAYER || q.made() || !q.adult(&clock) || !q.alive() || q.guise.is_some() || q.role == Role::Stock || q.plight.as_ref().is_some_and(|p| p.sure > 0.4) || q.follows == PLAYER {
             return false;
         }
         let whole = q.wear.items.iter().any(|g| g.slot() == Slot::OuterTop) && q.wear.exposure() < 0.45;
@@ -593,7 +593,7 @@ impl Stage {
         self.get_wet(a.id, a.touch.water, roofed, 1.2);
         a.dress.worn = worn(self.soc.p(a.id));
         // (whatever happens to a child's clothes, it is no business of theirs or of anybody's)
-        if !self.soc.p(a.id).adult(&self.soc.clock) {
+        if !self.soc.p(a.id).adult(&self.soc.clock) || self.soc.p(a.id).made() {
             a.dress.sits = Sits { cold: a.dress.sits.cold, ..Default::default() };
             a.dress.worn.undress = 0.0;
             return;
@@ -1214,7 +1214,7 @@ mod tests {
         let c = st.soc.middle(town);
         super::super::hours::tests::lay(&st, c, 4);
         // somebody who lives near, and is not made of brass
-        let id = st.soc.towns[town as usize].folk.iter().copied().filter(|i| { let q = st.soc.p(*i); q.adult(&st.soc.clock) && q.body.gait() > 0.9 && q.guise.is_none() }).min_by(|a, b| {
+        let id = st.soc.towns[town as usize].folk.iter().copied().filter(|i| { let q = st.soc.p(*i); !q.made() && q.adult(&st.soc.clock) && q.body.gait() > 0.9 && q.guise.is_none() }).min_by(|a, b| {
             let d = |i: Id| st.soc.p(i).home.map_or(1e9, |h| { let e = st.soc.entry((h.town, h.lot)); ((e[0] - c[0]).hypot(e[2] - c[2]) - 45.0).abs() });
             d(*a).total_cmp(&d(*b))
         }).expect("somebody");
@@ -1225,7 +1225,7 @@ mod tests {
         let t = st.soc.clock.t;
         st.soc.set(id, Errand { goal: Goal::Stroll, lot: None, spot: u16::MAX, with: 0, set_out: t, arrive: t, until: t + 40.0, from: at.into(), to: at.into(), why: String::new(), haste: false, task: 0 });
         // (and there is somebody there to see it)
-        let some: Vec<Id> = st.soc.towns[town as usize].folk.iter().copied().filter(|i| *i != id && { let q = st.soc.p(*i); q.adult(&st.soc.clock) && q.body.gait() > 0.9 && !q.role.law() && !st.soc.live.contains(i) }).take(5).collect();
+        let some: Vec<Id> = st.soc.towns[town as usize].folk.iter().copied().filter(|i| *i != id && { let q = st.soc.p(*i); !q.made() && q.adult(&st.soc.clock) && q.body.gait() > 0.9 && !q.role.law() && !st.soc.live.contains(i) }).take(5).collect();
         for (k, o) in some.into_iter().enumerate() {
             let to: [f32; 3] = (at + Vec3::new(4.0 + k as f32 * 1.5, 0.0, 3.0 - k as f32 * 1.6)).into();
             st.soc.set(o, Errand { goal: Goal::Stroll, lot: None, spot: u16::MAX, with: 0, set_out: t, arrive: t, until: t + 25.0, from: to, to, why: String::new(), haste: false, task: 0 });

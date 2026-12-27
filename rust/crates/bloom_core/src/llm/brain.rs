@@ -784,7 +784,7 @@ pub mod tests {
     pub fn staged(n: usize) -> (Stage, Vec<Id>) {
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
-        let ids: Vec<Id> = st.soc.people.iter().skip(2).filter(|p| p.age(&c) > 25.0 && p.role != Role::Stock && p.post.is_some() && p.town == 0).map(|p| p.id).take(n).collect();
+        let ids: Vec<Id> = st.soc.people.iter().skip(2).filter(|p| !p.made() && p.age(&c) > 25.0 && p.role != Role::Stock && p.post.is_some() && p.town == 0).map(|p| p.id).take(n).collect();
         st.you = crate::life::stage::You { pos: Vec3::new(2.0, 64.0, 2.0), eye: Vec3::new(2.0, 65.6, 2.0), here: true, ..Default::default() };
         st.soc.p_mut(PLAYER).bag = Bag::sized(36);
         for (k, id) in ids.iter().enumerate() {

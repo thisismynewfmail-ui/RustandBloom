@@ -392,7 +392,7 @@ fn look_at_the_towns() {
     use crate::civ::town::*;
     use crate::world::props::kind;
     let s = crate::life::society::tests::world(5);
-    let adults = |t: u16| s.people.iter().filter(|p| p.alive() && p.town == t && p.adult(&s.clock)).count();
+    let adults = |t: u16| s.people.iter().filter(|p| p.alive() && !p.made() && p.town == t && p.adult(&s.clock)).count();
     for (i, t) in s.land.towns.iter().enumerate() {
         let k = |n: &str| t.kit.iter().filter(|q| Some(q.0) == kind(n)).count();
         let slant = t.streets.iter().filter(|s| (s.a[0] - s.b[0]).abs() > 0.5 && (s.a[1] - s.b[1]).abs() > 0.5).count();

@@ -4,6 +4,7 @@
 //! 1000, tools and materials at 2000, clothing at 3000.
 
 use crate::body::wardrobe::{self, Garment};
+use crate::droid::{self, Limb, Lump, Seat};
 use crate::rng::Rng;
 pub use bloom_arms::{Action, Class, Harm as How, Hold, Maker, Piece, Trick};
 use crate::world::block::{self, *};
@@ -30,6 +31,8 @@ pub enum What {
     Seed(u16),
     Wear,
     Coin,
+    /// Of an android: `Stack::lump` says which one.
+    Part,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -307,6 +310,11 @@ things! {
     IRON_PLATE "iron scale" Material, 32 5.0 0.7 (0x4E4640 0x8A5A34);
     GUANO "guano" Material, 64 0.6 0.3 (0xD8D2BE 0x9A9276);
     DUNG "dung" Material, 64 0.2 0.4 (0x5A4428 0x3A2A16);
+    // what androids are put together from. These are only the names of them: what one weighs and fetches is its own affair
+    DROID_HEAD "android head" Part, 1 180.0 5.5 (0xD8D4CC 0x3A3E48);
+    DROID_TORSO "android torso" Part, 1 95.0 26.0 (0xD8D4CC 0x3A3E48);
+    DROID_ARM "android arm" Part, 1 40.0 4.5 (0xD8D4CC 0x3A3E48);
+    DROID_LEG "android leg" Part, 1 40.0 8.0 (0xD8D4CC 0x3A3E48);
 }
 
 fn table() -> &'static HashMap<u16, Def> {
@@ -388,6 +396,16 @@ pub const fn goods(kind: u16) -> u16 {
     PROP0 + kind
 }
 
+/// Which part of an android an item is. (There is one name for an arm, whichever side it goes on.)
+pub fn seat_of(id: u16) -> Option<Seat> {
+    match id { DROID_HEAD => Some(Seat::Head), DROID_TORSO => Some(Seat::Torso), DROID_ARM => Some(Seat::ArmR), DROID_LEG => Some(Seat::LegR), _ => None }
+}
+/// What stays where it fell until somebody bends down for it, and is not walked into the bag like a lump of coal: a weapon, and
+/// anything that was a piece of somebody.
+pub fn stays(id: u16) -> bool {
+    class_of(id).is_some() || seat_of(id).is_some()
+}
+
 /// Which kind of weapon an item is.
 pub fn class_of(id: u16) -> Option<Class> {
     static M: OnceLock<HashMap<u16, Class>> = OnceLock::new();
@@ -430,6 +448,9 @@ pub struct Stack {
     /// Of a weapon: which one. (`data` is how many are in it.)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub piece: Option<Piece>,
+    /// Of a piece of an android: which one, and what is still fitted to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lump: Option<Box<Lump>>,
     /// Of a block: how it has been cut (`block::cut`), and it goes down the way it is cut. Nought is whole.
     #[serde(default, skip_serializing_if = "whole")]
     pub cut: u8,
@@ -451,7 +472,14 @@ impl Stack {
     pub fn new(id: u16, n: u16) -> Stack {
         // (a weapon that nobody has said anything more about is a plain one, and as full as those are)
         let data = match def(id).kind { What::Weapon(_) => class_of(id).map_or(0, |c| Piece::plain(c).facts().load as u32), What::Food { .. } => 100, _ => 0 };
-        Stack { id, n, q: 1, data, wear: None, text: None, owner: 0, make: None, piece: None, cut: 0 }
+        // (and an arm that nobody has said anything more about is as plain an arm as there is)
+        let lump = seat_of(id).map(|s| Box::new(Lump::from(Limb::new(droid::Class::Basic, 0, s, id as u32))));
+        Stack { id, n, q: 1, data, wear: None, text: None, owner: 0, make: None, piece: None, lump, cut: 0 }
+    }
+    /// A piece of an android, with whatever is still fitted to it.
+    pub fn part(l: Lump) -> Stack {
+        let id = match l.limb.seat { Seat::Head => DROID_HEAD, Seat::Torso => DROID_TORSO, s if s.arm() => DROID_ARM, _ => DROID_LEG };
+        Stack { id, n: 1, q: 6 - l.limb.grade.clamp(1, 5), data: 0, wear: None, text: None, owner: 0, make: None, piece: None, lump: Some(Box::new(l)), cut: 0 }
     }
     /// A weapon out of the smith's hands, with as much in it as it holds.
     pub fn armed(p: Piece) -> Stack {
@@ -471,14 +499,19 @@ impl Stack {
         Some(Arm { how: w.harm, damage: w.damage, reach: w.reach, pace: w.pace, ammo: feed(p.class), load: w.load, spread: w.spread, pellets: w.pellets, two: p.class.two(), noise: w.noise, flies: p.class.flies(), speed: w.speed, kick: w.kick, reload: w.reload, extra: w.extra, jam: w.jam, knack: w.knack, brawn: w.brawn, piece: Some(p) })
     }
     pub fn garment(g: Garment) -> Stack {
-        Stack { id: WEAR0 + g.def, n: 1, q: g.quality, data: 0, wear: Some(g), text: None, owner: 0, make: None, piece: None, cut: 0 }
+        Stack { id: WEAR0 + g.def, n: 1, q: g.quality, data: 0, wear: Some(g), text: None, owner: 0, make: None, piece: None, lump: None, cut: 0 }
     }
     pub fn def(&self) -> &'static Def {
         def(self.id)
     }
-    /// A collar that is round somebody's neck: the one thing in a bag that cannot leave it.
+    /// A collar that is round somebody's neck, and a head with somebody in it: the things in a bag that cannot leave it like
+    /// any other. (Whoever is in that head has gone nowhere: `Droid::berth` says where they are.)
     pub fn locked(&self) -> bool {
-        self.id == COLLAR && self.data != 0
+        self.id == COLLAR && self.data != 0 || self.lump.as_ref().is_some_and(|l| l.limb.soul != 0)
+    }
+    /// Kilograms, all of it.
+    pub fn mass(&self) -> f32 {
+        self.lump.as_ref().map_or(self.def().weight, |l| l.mass()) * self.n as f32
     }
     /// What somebody who did not know what it was has written on the ticket, and what they want for it.
     pub fn ticket(&self) -> Option<(&str, f32)> {
@@ -490,6 +523,7 @@ impl Stack {
             Some(g) => g.label(),
             None if self.ticket().is_some() => self.text.clone().unwrap_or_default(),
             None if self.piece.is_some() => self.facts().map_or_else(String::new, |w| w.name.clone()),
+            None if self.lump.is_some() => self.lump.as_ref().map_or_else(String::new, |l| l.label()),
             None if self.drained() => props::empty(self.def().name),
             None => match CUTS.get(self.cut as usize) {
                 // (a carpet is one already)
@@ -517,6 +551,9 @@ impl Stack {
         if let Some(w) = self.facts().filter(|_| self.piece.is_some()) {
             return w.value;
         }
+        if let Some(l) = &self.lump {
+            return l.worth();
+        }
         let worn = [1.0, 0.8, 0.55, 0.3, 0.12][(self.q.clamp(1, 5) - 1) as usize];
         self.def().value * worn * if self.drained() { 0.4 } else { 1.0 }
     }
@@ -537,7 +574,7 @@ impl Stack {
         }
     }
     fn joins(&self, o: &Stack) -> bool {
-        self.id == o.id && self.q == o.q && self.wear.is_none() && o.wear.is_none() && self.text == o.text && self.owner == o.owner && self.make == o.make && self.piece == o.piece && self.cut == o.cut && self.def().stack > 1 && self.data == o.data
+        self.id == o.id && self.q == o.q && self.wear.is_none() && o.wear.is_none() && self.lump.is_none() && o.lump.is_none() && self.text == o.text && self.owner == o.owner && self.make == o.make && self.piece == o.piece && self.cut == o.cut && self.def().stack > 1 && self.data == o.data
     }
 }
 
@@ -627,10 +664,10 @@ impl Bag {
         let from = from.min(self.slots.len());
         let mut v: Vec<Stack> = self.slots[from..].iter_mut().filter_map(Option::take).collect();
         let rank = |w: What| match w {
-            What::Weapon(_) => 0, What::Ammo => 1, What::Use(_) => 2, What::Heal(_) => 3, What::Food { .. } => 4, What::Block => 5, What::Goods => 6, What::Material => 7, What::Seed(_) => 8, What::Wear => 9, What::Coin => 10,
+            What::Weapon(_) => 0, What::Ammo => 1, What::Use(_) => 2, What::Heal(_) => 3, What::Food { .. } => 4, What::Block => 5, What::Goods => 6, What::Material => 7, What::Seed(_) => 8, What::Wear => 9, What::Coin => 10, What::Part => 11,
         };
         // (one revolver is not like another: by what it is called, then, and the fuller of two first)
-        let own = |s: &Stack| s.piece.map(|p| (s.name(), std::cmp::Reverse(s.data), p.seed));
+        let own = |s: &Stack| s.piece.map(|p| p.seed).or(s.lump.as_ref().map(|l| l.limb.seed)).map(|seed| (s.name(), std::cmp::Reverse(s.data), seed));
         v.sort_by(|a, b| (rank(a.def().kind), a.def().name, a.id, a.cut, a.q).cmp(&(rank(b.def().kind), b.def().name, b.id, b.cut, b.q)).then(b.n.cmp(&a.n)).then_with(|| own(a).cmp(&own(b))));
         let mut out: Vec<Stack> = vec![];
         for mut s in v {
@@ -651,7 +688,7 @@ impl Bag {
         }
     }
     pub fn weight(&self) -> f32 {
-        self.iter().map(|s| s.def().weight * s.n as f32).sum()
+        self.iter().map(|s| s.mass()).sum()
     }
     pub fn worth(&self) -> f32 {
         self.iter().map(|s| s.value() * s.n as f32).sum()
@@ -1196,5 +1233,42 @@ mod tests {
         let mut s = Stack::new(SWORD, 1);
         s.trade();
         assert_eq!(s.q, 2);
+    }
+
+    /// A part is one part: it has a name and a price of its own, it lies beside another of its kind and does not melt into it,
+    /// and with somebody in it it does not leave the bag.
+    #[test]
+    fn a_part_is_itself() {
+        use crate::droid::{Class as Kind, Limb, Lump, Seat};
+        let arm = |seed: u32| Stack::part(Lump::from(Limb::new(Kind::Nandroid, 0, Seat::ArmL, seed)));
+        let mut b = Bag::sized(9);
+        for k in [3, 1, 2] {
+            assert!(b.add(arm(k)).is_none());
+        }
+        let mut old = Limb::new(Kind::Labor, 0, Seat::LegR, 5);
+        old.taken_off();
+        old.taken_off();
+        let _ = b.add(Stack::part(Lump::from(old)));
+        b.give(OAK, 3);
+        b.tidy(0);
+        assert_eq!((b.count(DROID_ARM), b.iter().count(), b.slots[0].as_ref().map(|s| s.id)), (3, 5, Some(OAK)));
+        let mut whole = Lump::from(Limb::new(Kind::Labor, 0, Seat::Torso, 7));
+        whole.on = [Some(Limb::new(Kind::Labor, 0, Seat::ArmL, 8)), None, None, None];
+        let t = Stack::part(whole);
+        assert!(t.id == DROID_TORSO && t.mass() > whole.limb.mass() && t.value() == whole.worth() && t.name().contains("one limb"), "{}", t.name());
+        let leg = b.iter().find(|s| s.id == DROID_LEG).expect("the leg");
+        assert!(leg.q == 3 && leg.name().starts_with("worn") && leg.said().starts_with("a worn"), "{}", leg.said());
+        assert!(arm(1).value() > leg.value() * 0.1 && !arm(1).locked() && stays(DROID_ARM) && !stays(SCRAP));
+        let mut head = Limb::new(Kind::Fembot, 0, Seat::Head, 9);
+        assert!(!Stack::part(head.into()).locked());
+        head.soul = 40;
+        assert!(Stack::part(head.into()).locked());
+        // whatever is only called one is one, and it comes back out of the box as it went in
+        for id in [DROID_HEAD, DROID_TORSO, DROID_ARM, DROID_LEG] {
+            let s = Stack::new(id, 1);
+            assert!(s.lump.as_ref().is_some_and(|l| l.limb.soul == 0 && seat_of(id).is_some_and(|q| q.goes(l.limb.seat) || q == l.limb.seat)) && s.value() > 0.0);
+            assert_eq!(serde_json::from_str::<Stack>(&serde_json::to_string(&t).expect("json")).expect("read"), t);
+        }
+        assert!(!serde_json::to_string(&Stack::new(OAK, 1)).expect("json").contains("lump"));
     }
 }

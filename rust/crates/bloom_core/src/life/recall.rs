@@ -216,6 +216,10 @@ impl Society {
     /// What somebody who has lived here for years would know without being told.
     pub fn settle_in(&mut self, id: Id) {
         let i = id as usize;
+        if self.people[i].made() {
+            self.shown_round(id);
+            return;
+        }
         let (clock, now) = (self.clock, self.clock.t);
         let (town, at) = (self.people[i].town, self.people[i].home.map_or(self.people[i].at, |h| self.entry((h.town, h.lot))));
         let age = self.people[i].age(&clock);

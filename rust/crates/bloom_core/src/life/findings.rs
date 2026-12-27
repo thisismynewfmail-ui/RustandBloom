@@ -440,7 +440,7 @@ pub(super) mod tests {
         let mut st = Stage::new(world(5), bank(what));
         st.soc.pace = 0.0;
         let clock = st.soc.clock;
-        let who = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) && p.role != Role::Stock && p.plight.is_none() && p.follows == 0 && st.soc.trek_of(*i).is_none() && p.bag.count(crate::life::item::HANDSET) == 0 }).expect("somebody");
+        let who = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&clock) && p.role != Role::Stock && p.plight.is_none() && p.follows == 0 && st.soc.trek_of(*i).is_none() && p.bag.count(crate::life::item::HANDSET) == 0 }).expect("somebody");
         st.soc.p_mut(who).role = role;
         st.soc.errands[who as usize] = Some(super::super::mind::Errand { goal: Goal::Stroll, lot: None, spot: u16::MAX, with: 0, set_out: clock.t, arrive: clock.t, until: clock.t + 600.0, from: [-14.0, 64.0, 4.0], to: [26.0, 64.0, 4.0], why: "to get out for a bit".into(), task: 0, haste: false });
         let mut l = Live::new(who, Vec3::new(-14.0, 64.0, 4.0), yaw_of(Vec3::X), 1.7, 9);
@@ -523,7 +523,7 @@ pub(super) mod tests {
         let mut s = world(5);
         let clock = s.clock;
         let ti = (0..s.towns.len()).find(|t| s.towns[*t].folk.len() > 60).expect("a town");
-        let v: Vec<Id> = s.towns[ti].folk.iter().copied().filter(|i| { let p = s.p(*i); *i > PLAYER && p.alive() && p.adult(&clock) && p.bag.count(crate::life::item::HANDSET) == 0 && s.trek_of(*i).is_none() }).take(2).collect();
+        let v: Vec<Id> = s.towns[ti].folk.iter().copied().filter(|i| { let p = s.p(*i); *i > PLAYER && p.alive() && !p.made() && p.adult(&clock) && p.bag.count(crate::life::item::HANDSET) == 0 && s.trek_of(*i).is_none() }).take(2).collect();
         let (a, b) = (v[0], v[1]);
         (s.p_mut(a).role, s.p_mut(b).role) = (Role::Baker, Role::Explorer);
         let h = s.land.history.places[ti].clone();

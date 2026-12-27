@@ -320,7 +320,7 @@ pub fn abroad(s: &Society, a: Id, b: Id, r: &mut Rng) -> Option<String> {
     if a != PLAYER && b != PLAYER && s.p(PLAYER).alive() && s.land.town_at(s.p(PLAYER).at[0] as i32, s.p(PLAYER).at[2] as i32).is_some_and(|t| t.place as usize == ti) && me.tie(PLAYER).is_none_or(|t| t.known < 0.15) {
         v.push(["There's a stranger in town. Looks at everything as if it's new.", "Have you seen that traveller? Doesn't say much. Buys bread."][r.below(2)].into());
     }
-    let n = t.folk.len();
+    let n = s.souls(ti);
     if n > 30 {
         v.push(format!("{n} of us in {name}, at the last count. I'd like to know who's counting."));
     }

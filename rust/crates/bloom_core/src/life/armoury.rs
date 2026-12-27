@@ -622,7 +622,7 @@ impl Society {
             }
             if self.people[id as usize].role.armed() {
                 self.fit_out(id, &places, served);
-            } else if (id as i64 + day) % 5 == 0 {
+            } else if (id as i64 + day) % 5 == 0 && !self.people[id as usize].made() {
                 self.think_of_arms(id);
             }
         }
@@ -892,11 +892,10 @@ impl Society {
     /// And lands where it lands. Says whether they are dead of it, and of what.
     pub(super) fn cut_down(&mut self, a: Id, b: Id, arm: &Arm, q: &Piece, part: Part) -> Option<&'static str> {
         let (m, skill) = (self.p(a).muscle, self.p(a).skill(if arm.flies { Skill::Aim } else { Skill::Fight }));
-        let med = self.people[b as usize].pheno();
         let cover = super::fight::armour(self.p(b), part);
         let hit = Hit { part, how: arm.how, power: arm.damage * if arm.flies { 0.8 } else { 0.55 + 0.4 * m + 0.2 * skill }, cover, place: None, touch: !arm.flies };
         let now = self.clock.t;
-        let blow = self.people[b as usize].body.take(&hit, &med.med, &mut self.rng);
+        let blow = self.people[b as usize].suffer(&hit, &mut self.rng);
         self.people[b as usize].brand(arm.how, Some(q), part, a, blow.depth, now);
         if arm.flies {
             self.spend_rounds(a, 2);
@@ -1554,7 +1553,7 @@ mod tests {
     }
     /// Somebody grown, in the middle of life, who has nothing of the kind.
     fn somebody(s: &Society, ok: impl Fn(&Person) -> bool) -> Id {
-        s.people.iter().skip(2).find(|p| p.alive() && (25.0..50.0).contains(&p.age(&s.clock)) && p.role != Role::Stock && !p.bag.iter().any(|s| s.piece.is_some()) && ok(p)).expect("somebody like that").id
+        s.people.iter().skip(2).find(|p| p.alive() && !p.made() && (25.0..50.0).contains(&p.age(&s.clock)) && p.role != Role::Stock && !p.bag.iter().any(|s| s.piece.is_some()) && ok(p)).expect("somebody like that").id
     }
     fn a_shop(s: &Society, trade: u16) -> Place {
         let mut v: Vec<Place> = s.lots.iter().filter(|(_, f)| f.trade == trade && !f.staff.is_empty()).map(|x| *x.0).collect();

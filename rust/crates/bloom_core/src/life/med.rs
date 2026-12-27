@@ -288,6 +288,13 @@ fn way(how: How) -> Way {
     }
 }
 
+/// What somebody who does not bleed has to know of it (`iron`): the share of it iron plate would stop, how it tells on a
+/// head, and how dead it leaves a limb.
+pub(super) fn told(how: How) -> (f32, f32, f32) {
+    let w = way(how);
+    (w.stop, w.vital[0], w.numb)
+}
+
 impl Body {
     pub fn has(&self, p: Part) -> bool {
         self.lost >> p as u32 & 1 == 0 || self.grafted >> p as u32 & 1 == 1

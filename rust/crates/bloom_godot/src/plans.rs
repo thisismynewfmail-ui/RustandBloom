@@ -114,7 +114,7 @@ impl BloomWorld {
             let news: PackedStringArray = q.news.iter().rev().filter(|n| matches!(n.act, bloom_core::life::person::Deed::Built | bloom_core::life::person::Deed::Explored | bloom_core::life::person::Deed::Paid | bloom_core::life::person::Deed::Joined)).take(5).map(|n| GString::from(&n.text)).collect::<Vec<_>>().into();
             let (beds, jobs) = s.openings(ti);
             Some(vdict! {
-                "name" => s.land.history.places[ti].name.as_str(), "kind" => format!("{:?}", t.kind).to_lowercase().as_str(), "people" => q.folk.len() as i64, "purse" => q.treasury, "zeal" => q.zeal, "call" => s.call(t.place),
+                "name" => s.land.history.places[ti].name.as_str(), "kind" => format!("{:?}", t.kind).to_lowercase().as_str(), "people" => s.souls(ti) as i64, "purse" => q.treasury, "zeal" => q.zeal, "call" => s.call(t.place),
                 "beds" => beds as i64, "jobs" => jobs as i64, "wants" => &list, "layers" => &layers, "minds" => &words(&MINDFUL), "noticed" => &words(&NOTICED), "sites" => &sites, "chosen" => &chosen, "yard" => &yard, "news" => &news,
                 "road" => q.road.as_ref().map_or(String::new(), |r| format!("a road toward {}, {} of {} stretches", s.land.history.places[r.to as usize].name, r.done, r.line.len())).as_str(),
             })

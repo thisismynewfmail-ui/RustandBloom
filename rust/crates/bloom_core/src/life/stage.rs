@@ -19,6 +19,7 @@ use crate::anim::Stance;
 use crate::civ::arch::*;
 use super::build::Place;
 use crate::civ::town::{SpotKind, LOT, ROAD, WALL_T, WILD};
+use crate::droid::Go;
 use crate::rng::{hash, Rng};
 use crate::world::block::{self, *};
 use crate::world::chunk::{Reader, Store};
@@ -706,16 +707,17 @@ impl Stage {
                 tall: a.tall,
                 stance: a.stance,
                 drawn: a.drawn,
-                sneak: matches!(a.stance, Stance::Crouch | Stance::Crawl) && !a.anchored,
+                // (whoever goes on their belly because they have to is not hiding from anybody)
+                sneak: matches!(a.stance, Stance::Crouch | Stance::Crawl) && !a.anchored && a.go != Go::Drag,
                 hurt: q.body.plight(),
                 blood: q.body.bleeding(),
-                bare: q.wear.exposure(),
+                bare: q.bare(),
                 worn: a.dress.worn,
                 foe: if let React::Fight { foe, .. } = a.react { foe } else { 0 },
                 down: matches!(a.react, React::Down { .. }) || !q.alive(),
                 lit: a.lit,
                 kind: Being::Person,
-                wide: 0.27,
+                wide: if q.made() { a.bulk.r + 0.07 } else { 0.27 },
                 arm: a.wield.piece.map(|piece| Glimpse { piece, what: a.wield.what, dir: a.wield.at.map_or(dir_of(a.yaw), |t| (t - a.eye()).normalize_or(dir_of(a.yaw))), charge: a.wield.charge }),
             });
         }
@@ -734,7 +736,7 @@ impl Stage {
                 sneak: y.crouch,
                 hurt: q.body.plight(),
                 blood: q.body.bleeding(),
-                bare: q.wear.exposure(),
+                bare: q.bare(),
                 worn: self.yours.worn,
                 foe: 0,
                 down: !q.body.conscious(),
@@ -869,7 +871,8 @@ impl Stage {
         v.sort_by(|a, b| a.0.total_cmp(&b.0));
         // whoever comes driving into sight is on the stage before anybody else, and over the number
         v.retain(|(_, id)| {
-            let drives = self.soc.fleet.trips.get(id).is_some_and(|t| t.gone);
+            // (and so is whoever can neither come nor go: a head on a shelf keeps nobody out)
+            let drives = self.soc.fleet.trips.get(id).is_some_and(|t| t.gone) || self.soc.p(*id).put();
             if drives {
                 self.embody(*id);
             }
@@ -952,6 +955,10 @@ impl Stage {
         if self.at.contains_key(&id) || !self.soc.p(id).alive() || id < 2 {
             return;
         }
+        if self.soc.p(id).put() {
+            self.as_it_was_put(id);
+            return;
+        }
         let clock = self.soc.clock;
         let w = Vec3::from(self.soc.whereabouts(id));
         let there = self.soc.errands[id as usize].as_ref().is_some_and(|e| e.arrive <= clock.t);
@@ -1019,25 +1026,26 @@ impl Stage {
     }
 
     /// A body for somebody, at a point, before it steps onto the stage.
-    fn body_of(&mut self, id: Id, at: Vec3) -> Live {
+    pub(super) fn body_of(&mut self, id: Id, at: Vec3) -> Live {
         let clock = self.soc.clock;
         let q = self.soc.p_mut(id);
         let ph = q.pheno();
         let tall = crate::body::shape::Shape::new(&ph, &crate::body::shape::Condition { age: q.age(&clock), fat: q.fat, muscle: q.muscle, pregnant: 0.0 }).h / 32.0;
         let mut a = Live::new(id, at, q.yaw, tall, self.soc.seed);
         a.bound = self.bonds.get(&id).copied().unwrap_or_default();
+        self.as_it_stands(&mut a);
         a
     }
 
     /// Onto the stage, just where they are.
-    fn enter(&mut self, mut a: Live) {
+    pub(super) fn enter(&mut self, mut a: Live) {
         let id = a.id;
         self.soc.live.insert(id);
         self.bonds.remove(&id);
         a.was = a.pos;
         a.gaze = a.pos + dir_of(a.yaw) * 5.0 + Vec3::Y * a.tall;
         a.look_key = self.soc.p(id).look_key();
-        if self.soc.p(id).follows == PLAYER && a.react.is_none() && a.bound == Bound::Free {
+        if self.soc.p(id).follows == PLAYER && a.react.is_none() && a.bound == Bound::Free && !a.put {
             // they said they would come along, and that was before the night or the journey
             a.react = React::Follow { who: PLAYER };
         }
@@ -1542,6 +1550,14 @@ impl Stage {
                 s.push_back(Step::Go { to, ok: 1.8, pace: Pace::Run });
                 s.push_back(Step::Stay(Stay::Hide));
             }
+            Goal::Charge => {
+                // to whatever has a lead to it, and to stand there with one's face to it; or against the wall, where they are kept
+                let q = self.find_prop(to, 12.0, |q| super::made::has_socket(q.kind));
+                let at = q.map_or(to, |q| Vec3::from(q.pos));
+                s.push_back(Step::Go { to: at, ok: 1.1, pace: brisk });
+                s.push_back(Step::Face(at));
+                s.push_back(Step::Stay(Stay::Still));
+            }
         }
         // a full house has a line outside it
         if let Some(l) = e.lot.filter(|l| !there && matches!(e.goal, Goal::Drinkup | Goal::Fun) && matches!(self.soc.arch(*l), CLUB | CASINO | MUSIC_HALL | THEATRE | TAVERN | INN | NOODLES)) {
@@ -1671,6 +1687,9 @@ impl Stage {
         if a.posed {
             return;
         }
+        if self.stays_there(a, dt) {
+            return;
+        }
         self.handle_arms(a, dt);
         self.under_arms(a, dt);
         if a.ride.is_some() {
@@ -1738,7 +1757,7 @@ impl Stage {
     }
 
     /// Hours pass on the stage as they do off it, only one at a time.
-    fn live_through(&mut self, a: &mut Live, dt: f32) {
+    pub(super) fn live_through(&mut self, a: &mut Live, dt: f32) {
         a.idle += dt;
         if a.idle < 1.0 {
             return;
@@ -1778,6 +1797,10 @@ impl Stage {
     fn tempted(&mut self, a: &mut Live) {
         let now = self.soc.clock.t;
         let q = self.soc.p(a.id);
+        if q.made() {
+            // (there is nothing in it for somebody who owns nothing)
+            return;
+        }
         let poor = (1.0 - q.coins / 30.0).clamp(0.0, 1.0);
         let greed = 0.25 * q.has_tag("greedy") as u8 as f32 + 0.2 * q.has_tag("sly") as u8 as f32 + 0.1 * q.has_tag("thrifty") as u8 as f32 - 0.25 * q.has_tag("honest") as u8 as f32;
         let me = a.pos;
@@ -2112,7 +2135,7 @@ impl Stage {
             Step::Strip { who } => done = self.strip(a, *who, dt),
             Step::Admire { secs } => done = self.turn_over(a, *secs, dt),
             Step::Fetch { item, at } => {
-                let k = self.things.iter().position(|t| t.stack.id == *item && (t.pos - *at).length() < 2.5);
+                let k = self.things.iter().position(|t| t.stack.id == *item && t.stack.lump.is_none() && (t.pos - *at).length() < 2.5);
                 if a.t - dt <= 0.0 {
                     a.act = if k.is_some() { Act::PickUp } else { Act::ScratchHead };
                     a.tgt = Some(*at);
@@ -2365,8 +2388,7 @@ impl Stage {
     // ------------------------------------------------------------- walking
 
     pub fn legs(&self, a: &Live) -> Legs {
-        let b = &self.soc.p(a.id).body;
-        let sound = b.gait() > 0.5;
+        let sound = self.soc.p(a.id).gait() > 0.5 && matches!(a.go, Go::Walk | Go::Trot);
         // (a collar is round the neck: it ties neither hands nor feet)
         let loose = matches!(a.bound, Bound::Free | Bound::Led);
         let q = self.soc.p(a.id);
@@ -2382,7 +2404,8 @@ impl Stage {
                 *k = [l.stand.x - 2, l.stand.z - 2, l.stand.x + w + 2, l.stand.z + d + 2];
             }
         }
-        Legs { tall: a.tall, swim: true, crawl: sound, jump: sound && loose, arms: loose && b.arms().iter().any(|a| *a > 0.45), drop: 3.3 + a.dare, key: q.role.law(), keys, haul: a.haul, squeeze: false, scout: false }
+        let climbs = q.droid.as_ref().map_or_else(|| q.body.arms().iter().any(|a| *a > 0.45), |d| d.able().ladders);
+        Legs { tall: a.tall, swim: a.go != Go::Roll, crawl: sound, jump: sound && loose, arms: loose && climbs, drop: 3.3 + a.dare, key: q.role.law(), keys, haul: a.haul, squeeze: false, scout: false }
     }
 
     /// The floor under a spot. Jars stand on shelves and voices come from head height, but what
@@ -2484,7 +2507,7 @@ impl Stage {
                 return if a.far.is_empty() && flat(to - a.pos).length() <= ok + 0.6 { Reach::There } else { Reach::Going(a.vel * 0.8) };
             }
         }
-        let body = self.soc.p(a.id).body.gait();
+        let body = self.soc.p(a.id).gait();
         let mut v = pace.speed() * (0.9 + 0.2 * (hash(a.id as u64, &[5]) % 100) as f32 / 100.0) * (0.75 + 0.25 * a.tall / 1.65) * body;
         // somebody dragging a leg is not to be hurried
         let hurry = (v / 1.2).clamp(0.1, 1.0);
@@ -2493,6 +2516,7 @@ impl Stage {
             Gait::Crawl => Stance::Crawl,
             Gait::Climb => Stance::Climb,
             Gait::Swim => Stance::Swim,
+            _ if a.go == Go::Drag => Stance::Crawl,
             _ => if pace == Pace::Sneak { Stance::Crouch } else { Stance::Stand },
         };
         v *= match w.gait { Gait::Crouch => 0.6, Gait::Crawl => 0.42, Gait::Swim => 0.6, _ => 1.0 };
@@ -2824,9 +2848,7 @@ impl Stage {
     fn landed(&mut self, a: &mut Live, v: f32) {
         let force = (v - 9.0) * 4.2;
         let part = if a.rng.chance(0.5) { Part::ShinL } else { Part::ShinR };
-        let q = self.soc.p_mut(a.id);
-        let ph = q.pheno();
-        q.body.strike(part, How::Blunt, force, 0.0, &ph.med, &mut a.rng);
+        self.soc.p_mut(a.id).hurt(part, How::Blunt, force, 0.0, &mut a.rng);
         self.events.push(Event::Sound { name: "thud", at: a.pos, loud: 0.8 });
         a.feel("pain", force / 60.0);
         a.dare = 0.0;
@@ -2881,7 +2903,7 @@ mod tests {
             }
         }
         let mut st = Stage::new(world(5), store);
-        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
+        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
         let from = Vec3::new(4.5, 66.0, 2.5);
         // the far bank cannot be reached without a swim; a cage beyond it cannot be reached at all
         for (x, z) in (19..24).flat_map(|z| [(2, z), (7, z)]).chain((2..8).flat_map(|x| [(x, 19), (x, 23)])) {
@@ -2914,7 +2936,7 @@ mod tests {
     fn nobody_climbs_the_air() {
         use super::super::society::tests::world;
         let mut st = Stage::new(world(5), super::super::ropes::tests::floor());
-        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive()).expect("somebody");
+        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made()).expect("somebody");
         let mut a = Live::new(id, Vec3::new(4.5, 65.5, 4.5), 0.0, 1.6, 3);
         a.stance = Stance::Climb;
         a.vel.y = 2.2;
@@ -2948,7 +2970,7 @@ mod tests {
             }
         }
         let mut st = Stage::new(world(5), store);
-        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
+        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
         for up in [1.49, 2.3, 6.0] {
             let mut a = Live::new(id, Vec3::new(5.5, 64.0 + up, 4.45), 0.0, 1.6, 3);
             let there = (0..500).any(|_| {
@@ -2975,7 +2997,7 @@ mod tests {
             }
         }
         let mut st = Stage::new(world(5), store.clone());
-        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
+        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
         let (from, to) = (Vec3::new(5.5, 64.0, 5.5), Vec3::new(5.5, 64.0, 14.5));
         assert!(!st.space.path(&store, from, to, 0.6, &Legs::default(), 9000).1, "nobody hops a wall who need not");
         assert!(st.space.path(&store, from, to, 0.6, &Legs { squeeze: true, ..Default::default() }, 9000).1, "and nobody is kept in by one");
@@ -2998,7 +3020,7 @@ mod tests {
     fn to_the_foot_of_the_shelf() {
         use super::super::society::tests::world;
         let mut st = Stage::new(world(5), super::super::ropes::tests::floor());
-        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
+        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
         for up in [0.0, 0.5, 1.6, 2.2] {
             let mut a = Live::new(id, Vec3::new(4.5, 64.0, 4.5), 0.0, 1.6, 3);
             let there = (0..400).any(|_| {
@@ -3025,7 +3047,7 @@ mod tests {
             }
         }
         let mut st = Stage::new(world(5), store);
-        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
+        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
         let climb = |st: &mut Stage| {
             let mut a = Live::new(id, Vec3::new(4.5, 64.0, 4.5), 0.0, 1.6, 3);
             let to = Vec3::new(4.5, 65.0, 16.5);
@@ -3065,7 +3087,7 @@ mod tests {
         }
         for (from, to) in [(Vec3::new(4.5, 65.6, 5.5), Vec3::new(20.5, 67.0, 26.5)), (Vec3::new(18.5, 65.5, 15.9), Vec3::new(3.5, 67.0, 19.5)), (Vec3::new(12.5, 65.5, 13.8), Vec3::new(12.5, 66.0, 16.5))] {
             let mut st = Stage::new(world(5), store.clone());
-            let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
+            let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
             st.live.push(Some(Box::new(Live::new(id, from, 0.0, 1.78, 3))));
             st.at.insert(id, 0);
             let mut a = st.live[0].take().expect("just put there");

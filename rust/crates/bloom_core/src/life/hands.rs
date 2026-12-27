@@ -49,14 +49,21 @@ impl Thing {
     /// A weapon lies on its flattest side, as long as it is: from its own metres to the world's, and the box it fills
     /// in its own. Nothing, for whatever is only a handful of something.
     pub fn lies(&self) -> Option<(Affine3A, Vec3, Vec3)> {
-        class_of(self.stack.id)?;
-        let f = self.stack.arms()?.frame();
-        let (lo, hi) = (f.lo / 48.0, f.hi / 48.0);
+        let part = self.stack.lump.as_ref();
+        let (lo, hi) = match part {
+            Some(l) => l.bulk(),
+            None => {
+                class_of(self.stack.id)?;
+                let f = self.stack.arms()?.frame();
+                (f.lo / 48.0, f.hi / 48.0)
+            }
+        };
         // (whatever has no parts to it has no size either: a lump, then)
         let (lo, hi) = if (hi - lo).min_element() > 0.0 && (hi - lo).max_element() < 5.0 { (lo, hi) } else { (Vec3::splat(-0.05), Vec3::splat(0.05)) };
         let size = hi - lo;
         const QUARTER: f32 = std::f32::consts::FRAC_PI_2;
-        let down = if size.x <= size.y && size.x <= size.z { Quat::from_rotation_z(QUARTER) } else if size.z < size.y { Quat::from_rotation_x(QUARTER) } else { Quat::IDENTITY };
+        // (a head is set down on its neck, by anybody)
+        let down = if part.is_some_and(|l| l.limb.seat == crate::droid::Seat::Head) { Quat::IDENTITY } else if size.x <= size.y && size.x <= size.z { Quat::from_rotation_z(QUARTER) } else if size.z < size.y { Quat::from_rotation_x(QUARTER) } else { Quat::IDENTITY };
         // its middle over the spot, and the lowest of it on the ground
         let mid = down * ((lo + hi) * 0.5);
         let half = (down * (size * 0.5)).abs();
@@ -92,6 +99,8 @@ impl Thing {
     /// somebody comes by who wants it.
     fn lasts(&self) -> f32 {
         match self.stack.piece {
+            // (nothing in the weather has any use for it)
+            _ if self.stack.lump.is_some() => f32::INFINITY,
             Some(p) if p.grade >= 3 || p.story != 0 => f32::INFINITY,
             Some(_) => 5400.0,
             None => 1800.0,
@@ -271,7 +280,7 @@ impl Stage {
         }
         for t in &self.things {
             let h = Vec3::splat(0.17);
-            let hit = if class_of(t.stack.id).is_none() {
+            let hit = if !item::stays(t.stack.id) {
                 space::ray_box(eye, inv, t.pos - h, t.pos + h)
             } else if (t.pos - eye).length() > reach + 2.0 {
                 None
@@ -592,7 +601,8 @@ impl Stage {
         part.n = k;
         let theirs = self.belongs(from.0);
         let b = self.open_box(to.0);
-        if to.1 >= b.slots.len() {
+        // (nor may what cannot leave a bag be turned out of it to make room)
+        if to.1 >= b.slots.len() || to.0 != from.0 && b.slots[to.1].as_ref().is_some_and(|t| t.locked()) {
             self.open_box(from.0).slots[from.1] = Some(s);
             return false;
         }
@@ -682,8 +692,10 @@ impl Stage {
         self.things.push(Thing { id: self.next_thing, stack, pos, vel, age: 0.0, rest: false, yaw });
         if self.things.len() > 400 {
             // the oldest that nobody would miss
-            let k = self.things.iter().position(|t| t.lasts().is_finite()).unwrap_or(0);
-            self.things.remove(k);
+            let k = self.things.iter().position(|t| t.lasts().is_finite()).or_else(|| self.things.iter().position(|t| t.stack.lump.is_none()));
+            if let Some(k) = k {
+                self.things.remove(k);
+            }
         }
     }
 
@@ -699,7 +711,7 @@ impl Stage {
             t.age += dt;
             let d = me - t.pos;
             // (a weapon stays where it is until somebody bends down for it: one looks at it first, and may leave it)
-            let arm = class_of(t.stack.id).is_some();
+            let arm = item::stays(t.stack.id);
             if here && !arm && t.age > 0.8 && d.length() < 1.6 {
                 // drawn in, as things are
                 t.rest = false;
@@ -1073,7 +1085,7 @@ impl Stage {
                 // whose was it? If they are there to see it go, and it is not lying there because of a quarrel, they mind
                 let whose = self.things.iter().find(|t| t.id == *id).filter(|t| t.stack.owner > PLAYER).map(|t| (t.stack.owner, t.stack.value()));
                 // (one that people tell each other about has a name, and not an article)
-                let arm = self.things.iter().find(|t| t.id == *id).filter(|t| class_of(t.stack.id).is_some()).map(|t| format!("{}{}", if t.stack.piece.is_some_and(|p| p.story != 0) { "" } else { "the " }, t.stack.name()));
+                let arm = self.things.iter().find(|t| t.id == *id).filter(|t| item::stays(t.stack.id)).map(|t| format!("{}{}", if t.stack.piece.is_some_and(|p| p.story != 0) { "" } else { "the " }, t.stack.name()));
                 if !self.bagged_up(*id) {
                     return Then::Say("There is no room for it.".into());
                 }
@@ -1897,7 +1909,7 @@ mod tests {
     fn into_their_hands() {
         let mut st = room();
         let clock = st.soc.clock;
-        let find = |st: &Stage, grown: bool| (20..6000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) == grown && p.role != Role::Stock && p.bag.slots.iter().any(|s| s.is_none()) }).expect("somebody");
+        let find = |st: &Stage, grown: bool| (20..6000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&clock) == grown && p.role != Role::Stock && p.bag.slots.iter().any(|s| s.is_none()) }).expect("somebody");
         let (id, kid) = (find(&st, true), find(&st, false));
         for (k, i) in [id, kid].into_iter().enumerate() {
             st.live.push(Some(Box::new(Live::new(i, Vec3::new(2.5 + k as f32 * 2.0, 64.0, 2.5), 0.0, 1.6, 3))));
@@ -1911,5 +1923,55 @@ mod tests {
         assert!(st.soc.p(id).bag.iter().any(|s| s.piece == Some(p)));
         assert!(st.press_on(kid, Stack::armed(p)).is_err());
         assert!(st.get(kid).is_some_and(|a| a.wield.piece.is_none()) && !st.soc.p(kid).bag.iter().any(|s| s.piece.is_some()));
+    }
+
+    /// An arm that somebody has lost lies where it fell, whoever walks over it, however long it is and whatever is dropped on top
+    /// of it; and nobody sweeps it up.
+    #[test]
+    fn a_part_lies_where_it_fell() {
+        use super::super::{ropes::tests::floor, society::tests::world};
+        use crate::droid::{Class as Kind, Limb, Lump, Seat};
+        let mut st = Stage::new(world(5), floor());
+        st.soc.people[1].died = None;
+        st.you.here = true;
+        st.you.pos = Vec3::new(4.0, 64.0, 4.0);
+        let at = Vec3::new(4.4, 64.6, 4.2);
+        for (k, s) in [Seat::ArmL, Seat::Head, Seat::Torso].into_iter().enumerate() {
+            st.drop_at(Stack::part(Lump::from(Limb::new(Kind::Labor, 0, s, k as u32))), at + Vec3::X * k as f32, Vec3::ZERO);
+        }
+        for _ in 0..200 {
+            st.loose(0.05);
+        }
+        assert_eq!(st.things.len(), 3, "they were walked into a bag");
+        for t in &st.things {
+            let (m, lo, hi) = t.lies().expect("it has a size");
+            let low = (0..8).map(|i| m.transform_point3(Vec3::new(if i & 1 == 0 { lo.x } else { hi.x }, if i & 2 == 0 { lo.y } else { hi.y }, if i & 4 == 0 { lo.z } else { hi.z })).y).fold(f32::MAX, f32::min);
+            assert!(t.rest && (low - 64.0).abs() < 0.03 && (hi - lo).max_element() < 2.5 && (hi - lo).min_element() > 0.05, "{} at {low}", t.stack.name());
+        }
+        // a year of it
+        st.things.iter_mut().for_each(|t| t.age = 3.0e7);
+        for k in 0..450 {
+            st.drop_at(Stack::new(COAL, 1), Vec3::new(30.0 + (k % 20) as f32, 64.2, 30.0), Vec3::ZERO);
+        }
+        for _ in 0..450 {
+            st.drop_at(Stack::armed(Piece { grade: 5, ..Piece::plain(Class::Knife) }), Vec3::new(-30.0, 64.2, 30.0), Vec3::ZERO);
+        }
+        st.loose(0.05);
+        assert_eq!(st.things.iter().filter(|t| t.stack.lump.is_some()).count(), 3);
+        assert!(st.things.len() <= 401);
+        // one bends down for it
+        let id = st.things.iter().find(|t| t.stack.id == DROID_ARM).expect("the arm").id;
+        st.me().bag = Bag::sized(4);
+        assert!(matches!(st.enact(Verb::Take, &Aim::Thing { id, dist: 1.0 }), Then::Say(s) if s.contains("arm")));
+        assert_eq!(st.me().bag.count(DROID_ARM), 1);
+        // and a head with somebody in it is not put away in a chest, nor pushed out of the bag into one
+        let mut head = Limb::new(Kind::Fembot, 0, Seat::Head, 9);
+        head.soul = 40;
+        let k = st.me().bag.slots.iter().position(|s| s.is_none()).expect("room");
+        st.me().bag.slots[k] = Some(Stack::part(head.into()));
+        st.chests.insert((1, 64, 1), Bag::sized(9));
+        st.chests.get_mut(&(1, 64, 1)).expect("there").give(COAL, 3);
+        assert!(!st.shift((Box_::Me, k), (Box_::Chest(1, 64, 1), 4), 1) && !st.shift((Box_::Chest(1, 64, 1), 0), (Box_::Me, k), 3));
+        assert!(st.me().bag.slots[k].as_ref().is_some_and(|s| s.locked()) && st.chests[&(1, 64, 1)].count(COAL) == 3);
     }
 }

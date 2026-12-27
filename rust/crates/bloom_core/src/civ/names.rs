@@ -152,7 +152,12 @@ pub fn elder_house(r: &mut Rng) -> &'static str {
 
 /// Order of names follows the culture's custom.
 pub fn full(culture: u8, given: &str, family: &str) -> String {
-    if matches!(culture, 3 | 5) { format!("{family} {given}") } else { format!("{given} {family}") }
+    if family.is_empty() {
+        return given.to_string();
+    }
+    // (a number off a plate is not a family, and goes behind the name everywhere)
+    let plate = family.ends_with(|c: char| c.is_ascii_digit());
+    if matches!(culture, 3 | 5) && !plate { format!("{family} {given}") } else { format!("{given} {family}") }
 }
 
 /// Names for the houses people drink, eat and sleep in.

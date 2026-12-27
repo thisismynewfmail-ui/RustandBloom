@@ -301,7 +301,7 @@ impl Stage {
         while left > 0 {
             // (it may be in more pockets than one)
             let b = &mut self.soc.p_mut(from).bag;
-            let Some(k) = b.find(|s| s.id == item) else { break };
+            let Some(k) = b.find(|s| s.id == item && !s.locked()) else { break };
             let Some(s) = b.slots[k].as_mut() else { break };
             let mut t = s.clone();
             t.n = left.min(s.n);

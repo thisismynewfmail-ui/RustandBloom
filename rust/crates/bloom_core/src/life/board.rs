@@ -330,9 +330,8 @@ impl Society {
                     self.pay_for(&n);
                     self.p_mut(id).plan.retain(|p| p.task != e.task);
                 } else {
-                    let ph = self.p_mut(id).pheno();
                     let force = self.rng.range(10.0, 34.0);
-                    let hit = self.people[id as usize].body.strike(super::med::Part::ForeArmL, How2::Point, force, 0.1, &ph.med, &mut self.rng);
+                    let hit = self.people[id as usize].hurt(super::med::Part::ForeArmL, How2::Point, force, 0.1, &mut self.rng);
                     give_up(self);
                     if hit.killed {
                         self.die(id, "a hunt that went badly", 0);
@@ -380,7 +379,7 @@ impl Society {
                 self.notices.push(n);
             }
         }
-        let folk = self.towns[ti as usize].folk.clone();
+        let folk: Vec<Id> = self.mortals(ti as usize).collect();
         if folk.len() < 14 {
             return;
         }
@@ -529,7 +528,7 @@ mod tests {
     #[test]
     fn tomorrow_is_tomorrow() {
         let mut s = world(5);
-        let id = (20..4000).find(|i| s.p(*i).alive() && s.p(*i).adult(&s.clock) && s.p(*i).home.is_some() && s.p(*i).plan.is_empty() && s.p(*i).plight.is_none()).expect("somebody");
+        let id = (20..4000).find(|i| s.p(*i).alive() && !s.p(*i).made() && s.p(*i).adult(&s.clock) && s.p(*i).home.is_some() && s.p(*i).plan.is_empty() && s.p(*i).plight.is_none()).expect("somebody");
         let day = (s.clock.t / crate::time::DAY).floor() * crate::time::DAY;
         s.advance(day + 19.6 * HOUR);
         s.p_mut(id).need = Default::default();
@@ -547,7 +546,7 @@ mod tests {
         let mut s = world(5);
         let ti = (0..s.towns.len()).max_by_key(|t| s.towns[*t].folk.len()).expect("a town") as u16;
         s.p_mut(PLAYER).town = ti;
-        let by = s.towns[ti as usize].folk.iter().copied().find(|i| s.p(*i).coins > 40.0 && s.p(*i).post.is_none() && s.p(*i).adult(&s.clock)).expect("somebody with money");
+        let by = s.towns[ti as usize].folk.iter().copied().find(|i| !s.p(*i).made() && s.p(*i).coins > 40.0 && s.p(*i).post.is_none() && s.p(*i).adult(&s.clock)).expect("somebody with money");
         let had = s.p(by).coins;
         let apple = item::by_name("apple").expect("apples");
         let id = s.ask_for(by, ti, Task::Fetch { item: apple, n: 3 }, 9.0, "apples".into(), How::Board, 0).expect("asked");

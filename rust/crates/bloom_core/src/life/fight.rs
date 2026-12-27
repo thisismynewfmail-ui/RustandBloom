@@ -598,8 +598,7 @@ impl Stage {
         self.events.push(Event::Sound { name: "arm.catch", at: a.eye(), loud: 0.8 });
         let at = a.eye() - Vec3::Y * 0.3 + dir_of(a.yaw) * 0.5;
         self.events.push(Event::Burst { at, how: How::Fire, size: 0.5 });
-        let ph = self.soc.p_mut(a.id).pheno();
-        self.soc.p_mut(a.id).body.take(&Hit { part: Part::HandR, how: How::Fire, power: 5.0, cover: 0.2, place: None, touch: true }, &ph.med, &mut a.rng);
+        self.soc.p_mut(a.id).suffer(&Hit { part: Part::HandR, how: How::Fire, power: 5.0, cover: 0.2, place: None, touch: true }, &mut a.rng);
         a.wield.jammed = true;
         a.feel("surprise", 0.8);
         let _ = arm;
@@ -716,14 +715,13 @@ impl Stage {
             k *= 1.3;
         }
         let now = self.soc.clock.t;
-        let ph = self.soc.p_mut(who).pheno();
-        let cover = armour(self.soc.p(who), part);
+        let (cover, made) = (armour(self.soc.p(who), part), self.soc.p(who).made());
         let was = self.soc.p(who).body.conscious();
         let hit = Hit { part, how: arm.how, power: arm.damage * k * if arm.has(Trick::Tame) { 0.6 } else { 1.0 }, cover, place: Some([super::med::round_the(part, turn), down_the(part, h)]), touch: arm.reach < 4.5 };
-        let mut b = self.soc.p_mut(who).body.take(&hit, &ph.med, &mut self.rng);
+        let mut b = self.soc.p_mut(who).suffer(&hit, &mut self.rng);
         if let Some((how, share)) = arm.extra {
             // and whatever it was loaded with
-            let c = self.soc.p_mut(who).body.take(&Hit { how, power: arm.damage * k * share, ..hit }, &ph.med, &mut self.rng);
+            let c = self.soc.p_mut(who).suffer(&Hit { how, power: arm.damage * k * share, ..hit }, &mut self.rng);
             b = Blow { depth: b.depth.max(c.depth), broke: b.broke | c.broke, severed: b.severed | c.severed, blinded: b.blinded | c.blinded, downed: b.downed | c.downed, killed: b.killed | c.killed, winded: b.winded | c.winded, numbed: b.numbed.or(c.numbed) };
         }
         {
@@ -736,7 +734,7 @@ impl Stage {
                 body.limp.iter_mut().for_each(|l| *l = (*l + 0.15).min(1.0));
             }
         }
-        if arm.has(Trick::Thirst) && by > 0 && !super::beast::is_beast(by) {
+        if arm.has(Trick::Thirst) && by > 0 && !super::beast::is_beast(by) && !made {
             let body = &mut self.soc.p_mut(by).body;
             body.blood = (body.blood + 0.02 * b.depth).min(1.0);
         }
@@ -750,7 +748,10 @@ impl Stage {
         self.holed(who);
         self.tell_blow(who, by, arm, part);
         // blood finds its way onto everything
-        if arm.how.bleeds() || b.depth > 0.6 && !matches!(arm.how, How::Shock | How::Fire | How::Cold | How::Beam) {
+        if made {
+            // (and where there is none, there are sparks)
+            self.events.push(Event::Spark { at });
+        } else if arm.how.bleeds() || b.depth > 0.6 && !matches!(arm.how, How::Shock | How::Fire | How::Cold | How::Beam) {
             self.events.push(Event::Blood { at, dir, amount: b.depth });
             for g in &mut self.soc.p_mut(who).wear.items {
                 g.blood = (g.blood + b.depth * 0.12).min(1.0);
@@ -844,7 +845,7 @@ impl Stage {
         let q = self.soc.p(a.id);
         let grown = q.adult(&self.soc.clock);
         let armed = best_slot(q, 5.0, false).is_some_and(|i| q.bag.slots[i].as_ref().is_some_and(|s| s.facts().is_some_and(|f| q.know(&f) > 0.2)));
-        let bold = 0.35 * t.aggro - 0.3 * t.neuro + if armed { 0.7 } else { 0.0 } + q.muscle + super::arms::nerve(q.role) - 0.6 - 1.1 * dread - 0.5 * (1.0 - q.body.health() / 100.0).clamp(0.0, 1.0) - if how == How::Shock { 0.25 } else { 0.0 };
+        let bold = 0.35 * t.aggro - 0.3 * t.neuro + if armed { 0.7 } else { 0.0 } + q.muscle + super::arms::nerve(q.role) - 0.6 - 1.1 * dread - 0.5 * (1.0 - q.health() / 100.0).clamp(0.0, 1.0) - if how == How::Shock { 0.25 } else { 0.0 };
         let near = self.shade(by).map_or(9.0, |s| (s.pos - a.pos).length());
         a.react = if b.downed || b.killed || !q.body.conscious() || swept {
             React::Down { t: if b.downed || b.killed { 3.0 + b.depth * 6.0 } else { 1.4 + b.depth * 2.0 } }
@@ -909,6 +910,10 @@ impl Stage {
             if !self.soc.p(id).alive() || still && self.soc.p(id).body == Default::default() {
                 continue;
             }
+            if self.soc.p(id).made() {
+                self.ticks_over(i, dt);
+                continue;
+            }
             let effort = (a.vel.length() / 5.0).min(1.0);
             let (pos, down) = (a.pos, matches!(a.react, React::Down { .. }));
             let ph = self.soc.p_mut(id).pheno();
@@ -967,15 +972,7 @@ impl Stage {
                 c.stun = c.stun.max(if iron { 3.5 } else { 2.0 } * (0.7 + 0.3 * k));
             }
         }
-        // teeth and knives do little to plate; weight and lead do more, and heat does most
-        let harm = arm.damage * k * match (iron, arm.how) {
-            (true, How::Edge | How::Point | How::Bow | How::Whip) => 0.35,
-            (true, How::Gun | How::Shot | How::Club | How::Fire) => 0.6,
-            (true, How::Toxin) => 0.0,
-            (true, How::Shock) => 1.8,
-            (true, How::Plasma | How::Acid | How::Blast | How::Heavy) => 1.25,
-            _ => 1.0,
-        };
+        let harm = arm.damage * k * if iron { super::iron::bites(arm.how) } else { 1.0 };
         if self.goad(who, by, arm, dir) {
             let at = self.beast(who).map(|c| c.pos + Vec3::Y * c.kind().size[1] * 0.55).unwrap_or_default();
             self.events.push(Event::Strike { who, part: Part::Hips, dir, force: 0.4, how: How::Shock, at });
@@ -1027,7 +1024,7 @@ mod tests {
     }
     fn put(st: &mut Stage, x: f32, adult: bool, but: &[Id]) -> Id {
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); !but.contains(i) && p.alive() && p.adult(&c) == adult && p.age(&c) > 8.0 && p.role != Role::Stock && p.body.gait() > 0.9 && p.muscle > 0.25 }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); !but.contains(i) && p.alive() && !p.made() && p.adult(&c) == adult && p.age(&c) > 8.0 && p.role != Role::Stock && p.body.gait() > 0.9 && p.muscle > 0.25 }).expect("somebody");
         let i = st.live.len();
         st.live.push(Some(Box::new(Live::new(id, Vec3::new(x, 64.0, 5.0), if x < 12.0 { -std::f32::consts::FRAC_PI_2 } else { std::f32::consts::FRAC_PI_2 }, 1.7, id as u64))));
         st.at.insert(id, i);
