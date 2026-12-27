@@ -106,7 +106,7 @@ impl Grade {
     }
 }
 /// Steps to a side of the table the grade is handed over in.
-const LUT: usize = 24;
+const LUT: usize = 17;
 
 /// Where the viewer stands, as far as the air is concerned.
 #[derive(Clone, Copy, Default)]
@@ -274,9 +274,9 @@ impl INode3D for BloomSky {
         for (i, v) in [0.0f32, 0.9, 1.0, 0.55, 0.22, 0.0, 0.0].into_iter().enumerate() {
             env.set_glow_level(i as i32, v);
         }
-        env.set_glow_intensity(0.55);
+        env.set_glow_intensity(0.72);
         env.set_glow_bloom(0.0);
-        env.set_glow_hdr_bleed_threshold(1.15);
+        env.set_glow_hdr_bleed_threshold(1.05);
         env.set_glow_hdr_luminance_cap(6.0);
         env.set_adjustment_enabled(true);
         let mut we = WorldEnvironment::new_alloc();
@@ -486,7 +486,7 @@ impl BloomSky {
         }
         // (the sky answers twice, the second time fainter)
         let lightning = self.flash.max(if (0.22..0.34).contains(&self.strike) && l.thunder > 0.02 { 0.45 } else { 0.0 });
-        amb = [amb[0] + lightning * 0.40, amb[1] + lightning * 0.46, amb[2] + lightning * 0.60];
+        amb = [amb[0] + lightning * 0.27, amb[1] + lightning * 0.32, amb[2] + lightning * 0.43];
         amb = amb.map(|v| v * self.knob("amb", 1.0));
         self.ambient = vec(amb) * self.brightness;
 
@@ -685,7 +685,8 @@ impl BloomSky {
         let (mode, amount, tint, tint2, op) = if blight > 0.25 {
             (SPORE, 0.8 * blight, c(0.80, 0.42, 0.36), c(0.62, 0.66, 0.40), 0.85)
         } else if l.ash > 0.12 {
-            (if day < 0.45 && b == Biome::Volcanic { EMBER } else { FLAKE }, (l.ash * 1.3).min(1.0), if day < 0.45 { c(1.0, 0.46, 0.12) } else { c(0.34, 0.31, 0.31) }, if day < 0.45 { c(0.95, 0.24, 0.06) } else { c(0.60, 0.57, 0.55) }, 0.92)
+            // by day it is flakes; at night, on the mountain itself, one sees which of them still burn
+            if day < 0.45 && b == Biome::Volcanic { (EMBER, (l.ash * 0.8).min(1.0), c(1.0, 0.46, 0.12), c(0.95, 0.24, 0.06), 0.92) } else { (FLAKE, (l.ash * 1.3).min(1.0), c(0.34, 0.31, 0.31), c(0.60, 0.57, 0.55), 0.92) }
         } else if matches!(b, Biome::CherryGrove | Biome::Jacaranda | Biome::FlowerSea) && l.temp > 2.0 && rain < 0.4 {
             let v = if spring { 0.75 } else { 0.22 };
             if b == Biome::Jacaranda { (LEAF, v + gale * 0.4, c(0.66, 0.52, 0.92), c(0.80, 0.70, 0.98), 0.95) } else { (LEAF, v + gale * 0.4, c(0.98, 0.72, 0.83), c(1.0, 0.90, 0.94), 0.95) }
