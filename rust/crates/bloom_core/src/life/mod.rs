@@ -67,6 +67,7 @@ pub mod post;
 pub mod presence;
 pub mod findings;
 pub mod recall;
+pub mod regard;
 pub mod rooms;
 pub mod ropes;
 pub mod say;

@@ -582,22 +582,37 @@ fn on_belt(kind: u16, at: Vec3, long: f32) -> bool {
 fn in_the_mouth(at: Vec3) -> bool {
     at.x.abs() < 1.05 && (-1.0..1.0).contains(&at.z) && (1.45..2.35).contains(&at.y)
 }
+/// Is it going?
+fn goes_round(q: &Prop) -> bool {
+    q.fill > 0.5 || q.fill == GOING
+}
 /// What there is of a belt, or of the press, for something to lie on and to knock against: boxes, in the world. A belt has a bed, and two
 /// cheeks that keep things on it; and the press is open at the top, or nothing would go in. (To whoever walks about there they are as
-/// solid as they are large.)
-pub(super) fn bed_of(q: &Prop) -> Option<Vec<[f32; 6]>> {
+/// solid as they are large.) `time`: seconds, by the clock that the belts go by.
+pub(super) fn bed_of(q: &Prop, time: f32) -> Option<Vec<[f32; 6]>> {
     let mut v: Vec<[f32; 6]> = vec![];
     match q.kind {
-        p::CONVEYOR | p::CLIMBING_BELT => {
-            // (a slope is laid in steps, each of them lower than a hand is thick)
-            let (n, long) = if q.kind == p::CLIMBING_BELT { (20, REACH) } else { (1, 1.50) };
-            let w = 2.0 * long / n as f32;
-            for i in 0..n {
-                let x = w * i as f32 - long;
+        p::CONVEYOR => {
+            let top = height_on(q.kind, 0.0)?;
+            v.push([-1.50, top - 0.14, -0.40, 1.50, top, 0.40]);
+            v.extend([-0.40, 0.34].map(|z| [-1.50, top, z, 1.50, top + 0.12, z + 0.06]));
+        }
+        p::CLIMBING_BELT => {
+            // from bar to bar it is a step, and the steps go up with it: whatever is round sits in the corner of one, and does not roll down again
+            let w = 2.0 * REACH / 12.0;
+            let along = if goes_round(q) { (time * SPEED) % w } else { 0.0 };
+            for i in -1..12 {
+                let x = w * i as f32 - REACH + along;
+                let (a, b) = (x.max(-REACH), (x + w).min(REACH));
+                if b - a < 0.01 {
+                    continue;
+                }
                 let top = height_on(q.kind, x + w * 0.5)?;
-                v.push([x, top - 0.14, -0.40, x + w, top, 0.40]);
-                v.extend([-0.40, 0.34].map(|z| [x, top, z, x + w, top + 0.12, z + 0.06]));
+                v.push([a, top - 0.20, -0.40, b, top, 0.40]);
+                v.extend([-0.40, 0.34].map(|z| [a, top, z, b, top + 0.16, z + 0.06]));
             }
+            // (and there is a plate across the foot of it)
+            v.push([-REACH - 0.07, 0.10, -0.36, -REACH - 0.02, 0.62, 0.36]);
         }
         p::CRUSHER => {
             v.push([-1.16, 0.0, -0.76, 1.16, 1.66, 0.88]);
@@ -752,7 +767,7 @@ impl Stage {
         let moving = std::mem::take(&mut self.moving);
         self.load_up(&moving);
         let press: Vec<&Prop> = moving.iter().filter(|q| q.kind == p::CRUSHER).collect();
-        let on = |q: &Prop| q.fill > 0.5 || q.fill == GOING;
+        let on = |q: &Prop| goes_round(q);
         // (whichever way it was built, it runs towards the press, if there is one)
         let run = |q: &Prop| Quat::from_rotation_y(q.yaw) * Vec3::X;
         // (what it does to anything that lies on it: along, and up with the slope; or over the end)

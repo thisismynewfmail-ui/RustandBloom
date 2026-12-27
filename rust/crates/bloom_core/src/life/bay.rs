@@ -798,11 +798,14 @@ impl Society {
 
     // ------------------------------------------------------------- the window
 
-    /// How many more could stand in it, on a plinth, in a case, or at a post.
+    /// The round lights in it that nobody stands on.
+    fn bare_plinths(&self, l: Place) -> Vec<Prop> {
+        self.furniture(l, |k| k == p::PLINTH).into_iter().filter(|q| self.whoever_is_in(q.id).is_empty()).collect()
+    }
+    /// How many more could stand there than do, or will when they are finished.
     fn room_in_the_window(&self, l: Place) -> Option<usize> {
-        let all = self.furniture(l, |k| matches!(k, p::PLINTH)).len();
-        let there = self.on_offer(l).len() + self.works.jobs.iter().filter(|j| j.lot == l && j.who == 0 && j.whom().is_some()).count();
-        Some(all.saturating_sub(there))
+        let coming = self.works.jobs.iter().filter(|j| j.lot == l && j.who == 0 && matches!(j.what, Held::New(..))).count();
+        Some(self.bare_plinths(l).len().saturating_sub(coming))
     }
     /// Everybody with a ticket on who belongs to the house.
     pub(super) fn on_offer(&self, l: Place) -> Vec<Id> {
@@ -810,7 +813,7 @@ impl Society {
     }
     /// It stands in the window from now on, on a round light, and there is a ticket on it.
     pub(super) fn into_the_window(&mut self, l: Place, id: Id, price: f32) {
-        let taken: Vec<u32> = self.towns[l.0 as usize].folk.iter().filter_map(|i| match self.p(*i).droid.as_ref()?.berth { Berth::Set(q, _) => Some(q), _ => None }).collect();
+        let taken: Vec<u32> = self.towns[l.0 as usize].folk.iter().filter(|i| **i != id).filter_map(|i| match self.p(*i).droid.as_ref()?.berth { Berth::Set(q, _) => Some(q), _ => None }).collect();
         let spot = self.furniture(l, |k| matches!(k, p::PLINTH | p::CHARGING_POST | p::PACKING_CASE)).into_iter().filter(|q| !taken.contains(&q.id)).min_by_key(|q| ([p::PLINTH, p::CHARGING_POST, p::PACKING_CASE].iter().position(|k| *k == q.kind), q.id));
         self.leave_post(id);
         let q = &mut self.people[id as usize];
@@ -855,6 +858,17 @@ impl Society {
                 if let Some(y) = self.house_in(l.0, false) {
                     self.sent_to_the_yard(id, 0, y);
                 }
+            }
+        }
+        // ---- there is a light with nobody on it. Whoever is next is had out of the case, or off the post
+        if !self.bare_plinths(l).is_empty() {
+            let plinths: Vec<u32> = self.furniture(l, |k| k == p::PLINTH).iter().map(|q| q.id).collect();
+            let next = self.on_offer(l).into_iter().find(|i| !self.live.contains(i) && self.p(*i).droid.as_ref().is_some_and(|d| matches!(d.berth, Berth::Set(q, _) if !plinths.contains(&q)) || d.berth == Berth::Free));
+            if let Some((id, price)) = next.and_then(|i| Some((i, self.p(i).droid.as_ref()?.price?))) {
+                if self.p(id).droid.as_ref().is_some_and(|d| !d.on && !d.head.broken()) {
+                    self.wake(id, 0);
+                }
+                self.into_the_window(l, id, price);
             }
         }
     }

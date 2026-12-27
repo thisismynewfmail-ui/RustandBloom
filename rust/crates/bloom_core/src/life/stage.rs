@@ -1499,7 +1499,8 @@ impl Stage {
                 } else {
                     s.push_back(Step::Mingle { turns: 6 });
                 }
-                s.push_back(Step::Stay(if e.goal == Goal::Chat { Stay::Mill } else { Stay::Seat }));
+                // (and there is no chair to be had under a lamp)
+                s.push_back(Step::Stay(if e.goal == Goal::Chat || e.lot.is_none() { Stay::Mill } else { Stay::Seat }));
             }
             Goal::Fun => {
                 let a0 = arch.unwrap_or(PARK);

@@ -1031,6 +1031,11 @@ impl Society {
                     .map(|t| (t.like + ((now - t.last) / DAY).min(8.0) as f32 * 0.1, t.who))
                     .collect();
                 v.sort_by(|a, b| b.0.total_cmp(&a.0));
+                if let Some((host, to)) = v.first().and_then(|x| self.up_in_a_lamp(id, x.1)) {
+                    // (who was made, and is in a lamp out there: one stands under it)
+                    let arrive = now + self.journey(id, at, to, g, false);
+                    return Some(Errand { goal: g, lot: None, spot: u16::MAX, with: host, set_out: now, arrive, until: arrive + (span as f64).min(0.7) * HOUR, from: at, to, why: why.to_string(), task: 0, haste: false });
+                }
                 let (host, l) = v.iter().take(6).find_map(|x| match self.would_look(id, x.1) { Some((Some(l), _)) if l.0 == town && Some(l) != homely => Some((x.1, l)), _ => None })?;
                 with = host;
                 place = Some((l, self.seat(l)));
@@ -1865,6 +1870,10 @@ impl Society {
             // whose arm is that?
             let _ = self.give_back(a, b) || self.own_on_another(a, b) | self.own_on_another(b, a);
         }
+        if self.p(a).stand != 0.0 || self.p(b).stand != 0.0 {
+            // (one of them has had to do with somebody who was made, and it comes up)
+            self.of_one_mind(a, b, 0.03 * hours.min(2.0));
+        }
         let (x, y) = (self.p_mut(a).pheno(), self.p_mut(b).pheno());
         let alike = 1.0 - ((x.temper.open - y.temper.open).abs() + (x.temper.extra - y.temper.extra).abs() * 0.7 + (x.temper.agree - y.temper.agree).abs()) / 5.5;
         let grown = self.p(a).adult(&clock) && self.p(b).adult(&clock);
@@ -2130,6 +2139,7 @@ impl Society {
             _ => {}
         }
         p.remember(m.clone());
+        self.thinks_of_them(who, m);
     }
 
     /// Something happened. Those it happened to know; those who were there saw.
@@ -2143,6 +2153,9 @@ impl Society {
                 let f = if i == by { feel * 0.4 } else { feel };
                 self.p_mut(i).remember(Memory { feel: f, ..m.clone() });
             }
+        }
+        if to > PLAYER && self.p(to).alive() {
+            self.thinks_of_them(to, &m);
         }
         // what the player has done to somebody stands between them with all that has been said
         if let Some(l) = (by == PLAYER && to > PLAYER).then(|| super::say::to_face(self, &m)).flatten() {
@@ -2347,6 +2360,7 @@ impl Society {
             for id in folk {
                 // (one that has walked off behind somebody is missed, wherever it is by now)
                 self.missed(id);
+                self.sleeps_on_it(id);
                 if self.live.contains(&id) || !self.p(id).alive() {
                     continue;
                 }

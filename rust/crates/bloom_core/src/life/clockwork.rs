@@ -917,8 +917,8 @@ fn braces(t: &str, mut word: impl FnMut(&str) -> String) -> String {
 // ----------------------------------------------------------------------- how people look at them
 
 /// What somebody makes of one of them: how far it is somebody to them, below nought a thing; and how far it makes the hair
-/// stand up on their neck. That is a matter of heart before anything, then of where they grew up, and it wears off with
-/// every one that one gets to know.
+/// stand up on their neck. That is a matter of heart before anything, then of where they grew up, and of what they have seen of
+/// them and been told of them since (`regard.rs`); and it wears off with every one that one gets to know.
 pub fn regard(s: &Society, who: Id, it: Option<Id>) -> (f32, f32) {
     let q = s.p(who);
     let ph = q.nature();
@@ -927,10 +927,10 @@ pub fn regard(s: &Society, who: Id, it: Option<Id>) -> (f32, f32) {
     let tie = it.and_then(|i| q.tie(i).copied());
     let (like, known) = tie.map_or((0.0, 0.0), |t| (t.like, t.known));
     let small = it.and_then(|i| s.p(i).droid.as_ref()).map_or(0.0, |d| [0.0, 0.06, 0.14, -0.05, -0.04][d.class() as usize]);
-    let warm = 1.1 * (t.empathy - 0.5) + 0.5 * (t.agree - 0.5) + 0.35 * (t.open - 0.5) - 0.5 * (t.aggro - 0.5) + 0.1 * (has("kind") + has("gentle") + has("caring")) - 0.15 * (has("cold") + has("greedy")) - 0.05 * has("blunt") + small + 0.6 * like + 0.25 * known;
+    let warm = 1.1 * (t.empathy - 0.5) + 0.5 * (t.agree - 0.5) + 0.35 * (t.open - 0.5) - 0.5 * (t.aggro - 0.5) + 0.1 * (has("kind") + has("gentle") + has("caring")) - 0.15 * (has("cold") + has("greedy")) - 0.05 * has("blunt") + small + 0.6 * like + 0.25 * known + 0.55 * q.stand;
     // those who build them have got used to it; nobody else has
     let far = match q.culture { METRO => 0.05, KURO => 0.0, DEEP | SALT => 0.25, YUKI => 0.32, CROWN => 0.40, HEARTH => 0.50, OSSU => 0.52, GRAU => 0.60, _ => 0.30 };
-    let uneasy = far + 0.3 * (t.neuro - 0.5) + 0.2 * has("superstitious") + 0.08 * has("devout") - 0.2 * (t.open - 0.5) - 0.6 * known;
+    let uneasy = far + 0.3 * (t.neuro - 0.5) + 0.2 * has("superstitious") + 0.08 * has("devout") - 0.2 * (t.open - 0.5) - 0.6 * known - 0.35 * q.stand;
     (warm.clamp(-1.0, 1.0), uneasy.clamp(0.0, 1.0))
 }
 
@@ -948,6 +948,9 @@ pub struct View<'a> {
     pub mine: bool,
     /// where it is; or on its feet, and so for all of them
     pub perch: Perch,
+    /// what they have come to think of all of them, and what it was that did that
+    pub stand: f32,
+    why: Option<&'a Memory>,
     /// only a head, or put into something
     pub head: bool,
     pub lack: bool,
@@ -959,6 +962,10 @@ pub struct View<'a> {
     seat: Seat,
 }
 impl<'a> View<'a> {
+    /// There is something that they have seen of them, or been told, and have not forgotten.
+    pub fn has_seen(&self) -> bool {
+        self.why.is_some()
+    }
     fn new(s: &'a Society, a: Id, b: Id, k: Cog, seat: Option<Seat>) -> View<'a> {
         let (me, you) = (s.p(a), s.p(b));
         // whom it is about: the one before them, or theirs, or one that they know
@@ -971,7 +978,7 @@ impl<'a> View<'a> {
         let has = |f: fn(u16) -> bool| t.is_some_and(|t| t.lots.iter().enumerate().any(|(i, l)| f(l.order.arch) && s.land.stands((me.town, i as u16))));
         let seat = seat.or_else(|| Some(notable(d?, it?))).unwrap_or(Seat::ArmL);
         View {
-            s, me, you, b, warm, uneasy, perch: it.map_or(Perch::About, |i| perch(s.p(i))), it: it.map(|i| s.p(i)), mine: d.is_some_and(|d| d.owner == a), head: d.is_some_and(|d| d.torso.is_none() || d.berth.fixed()), lack: d.is_some_and(|d| d.torso.is_some() && d.lacks().next().is_some()),
+            s, me, you, b, warm, uneasy, perch: it.map_or(Perch::About, |i| perch(s.p(i))), stand: me.stand, why: if me.stand.abs() > 0.12 { super::regard::because(s, a) } else { None }, it: it.map(|i| s.p(i)), mine: d.is_some_and(|d| d.owner == a), head: d.is_some_and(|d| d.torso.is_none() || d.berth.fixed()), lack: d.is_some_and(|d| d.torso.is_some() && d.lacks().next().is_some()),
             odd: d.is_some_and(|d| d.limb(seat).is_some_and(|l| Some(l.first) != it)), yard: matches!(k, Cog::Of) && has(machina::unmakes), works: matches!(k, Cog::Of) && has(machina::makes),
             kids: me.children.iter().any(|c| s.p(*c).alive() && s.p(*c).age(&s.clock) < 13.0), seat,
         }
@@ -993,6 +1000,7 @@ impl<'a> View<'a> {
             "limb" => if self.seat == Seat::Torso { "body" } else { self.seat.kind() }.into(),
             "price" => count(it.map_or(400.0, |q| self.s.asking(self.me.id, q.id))),
             "pet" => it.map_or("you".into(), |q| pet_name(self.me.id, q)),
+            "seen" => self.why.map_or("I've seen one".into(), |m| self.s.tell_as(m, self.me.id).trim_end_matches('.').to_string()),
             "day" => match self.s.clock.hour() { h if (4.0..12.0).contains(&h) => "morning", h if (12.0..18.0).contains(&h) => "afternoon", _ => "evening" }.into(),
             "you" => if self.b == 0 { "you".into() } else { self.you.given.clone() },
             _ => String::new(),
@@ -1581,6 +1589,8 @@ impl Society {
         let now = self.clock.t;
         let both = self.p(a).made() && self.p(b).made();
         match k {
+            // people, among themselves
+            _ if !self.p(a).made() && !self.p(b).made() => self.of_one_mind(a, b, 0.12),
             Cog::Aside | Cog::Kindred | Cog::Comfort | Cog::Missing | Cog::Strange if both => {
                 for i in [a, b] {
                     if let Some(d) = self.p_mut(i).droid.as_deref_mut() {

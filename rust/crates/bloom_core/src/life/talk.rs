@@ -772,6 +772,9 @@ pub enum Ask {
     SellOne,
     Theirs,
     Androids,
+    /// and, when they have said what they make of them: that there is somebody in there; or that there is not
+    Defend,
+    Decry,
 }
 
 /// The words of it, and a space between each and the next, and at either end.
@@ -1506,7 +1509,7 @@ impl Parley {
             Ask::Pay if won => { s.p_mut(PLAYER).coins -= 15.0; s.p_mut(id).coins += 15.0; self.settle(s, true); "I never saw you.".into() }
             Ask::Pay => { feel(s, -0.05, -0.1); "You think that's what this is about?".into() }
             // (of these nobody is asked who does not know the answer: `coax`)
-            Ask::Make | Ask::Whose | Ask::Before | Ask::Hurts | Ask::Want | Ask::Set | Ask::Vouch | Ask::Danger | Ask::NoOrder | Ask::Return | Ask::Mend | Ask::Fit | Ask::Off | Ask::Wake | Ask::Quiet | Ask::Free | Ask::Cost | Ask::Buy | Ask::SellOne | Ask::Theirs | Ask::Androids => "I don't know what you mean.".into(),
+            Ask::Make | Ask::Whose | Ask::Before | Ask::Hurts | Ask::Want | Ask::Set | Ask::Vouch | Ask::Danger | Ask::NoOrder | Ask::Return | Ask::Mend | Ask::Fit | Ask::Off | Ask::Wake | Ask::Quiet | Ask::Free | Ask::Cost | Ask::Buy | Ask::SellOne | Ask::Theirs | Ask::Androids | Ask::Defend | Ask::Decry => "I don't know what you mean.".into(),
             Ask::Bye => {
                 self.over = true;
                 if self.hostile && !self.calmed { self.acts.push(Upshot::Attack); say(s, Topic::Threat, r) } else { self.acts.push(Upshot::Leave); say(s, Topic::Bye, r) }

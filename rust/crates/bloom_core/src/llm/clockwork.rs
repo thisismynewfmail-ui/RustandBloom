@@ -25,6 +25,7 @@ use crate::life::live::React;
 use crate::life::makes;
 use crate::life::mind::Goal;
 use crate::life::person::{Id, *};
+use crate::life::regard::{because, of_people};
 use crate::life::society::Society;
 use crate::life::stage::Stage;
 use crate::life::talk::{Parley, Upshot};
@@ -195,6 +196,10 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
         o.say(2, format!("\nThose you know: {}.", line(&ties[..ties.len().min(4)])));
         if ties.len() > 4 { o.say(5, format!(" And: {}.", line(&ties[4..ties.len().min(8)]))) }
     }
+    let people = of_people(s, id);
+    if people.abs() > 0.15 {
+        o.say(3, if people > 0.45 { " People have been good to you, on the whole, and you expect it of the next one." } else if people > 0.0 { " People have treated you neither well nor badly, and you wait and see." } else if people > -0.45 { " You have learnt not to expect much of people." } else { " You have learnt what to expect of people. When one of them smiles at you, you look at their hands." });
+    }
     let bag: Vec<String> = q.bag.iter().take(8).map(|x| x.said()).collect();
     if !bag.is_empty() {
         o.say(5, format!(" You are carrying {}.", list(&bag)));
@@ -251,7 +256,7 @@ pub fn asked_along(s: &Society, id: Id, who: Id) -> String {
     let Some(l) = lean(s, id, who).filter(|_| s.p(id).follows != who) else { return String::new() };
     let Lean { odds, why, not } = l;
     let on = |w: &str| match w {
-        "papers" => "your papers", "trust" => "that they have kept their word to you", "misery" => "what it is like here", "bold" => "that you have been looking at that door for a long time", "free" => "that you need ask nobody", "fear" => "that you are afraid of them", "return" => "that they would bring you back", "mending" => "that they would have you mended",
+        "papers" => "your papers", "trust" => "that they have kept their word to you", "misery" => "what it is like here", "bold" => "that you have been looking at that door for a long time", "free" => "that you need ask nobody", "kindness" => "that people have been good to you, on the whole", "fear" => "that you are afraid of them", "return" => "that they would bring you back", "mending" => "that they would have you mended",
         "duty" => "what you are for, which does not let go", "caution" => "that you are afraid of out there", "distrust" => "that you do not trust them", "broken" => "what they promised you before and did not do", "stranger" => "that you do not know them", "fond" => "those whom you would be leaving", "legs" => "what you have to walk on", "charge" => "how little there is in your cell", "held" => "the bracket under your jaw", _ => "",
     };
     let (a, b) = (on(why), on(not));
@@ -293,6 +298,11 @@ pub fn view(s: &Society, id: Id, x: Id) -> String {
     let mut o = format!("\nAndroids were built, and are bought and sold.{}", if own { format!(" {} is yours, and you have the papers.", s.p(x).given) } else { String::new() });
     o += if warm > 0.35 { " To you it is somebody, and it shames you how people talk to them." } else if warm > 0.1 { " You talk to it as to somebody, and are not quite sure why." } else if warm > -0.15 { " You have never thought about whether anybody is in there." } else { " To you it is a thing that talks, and you talk to it as one does to a thing." };
     if uneasy > 0.45 { o += " It makes the hair stand up on your neck when it looks at you." }
+    // (and what has made them think so, since they first did)
+    let q = s.p(id);
+    if let Some(m) = because(s, id).filter(|_| q.stand.abs() > 0.12) {
+        o += &format!(" You think {} of them than you used to, and it began with this: {}.", if q.stand > 0.0 { "better" } else { "worse" }, s.tell_as(m, id).trim_end_matches('.'));
+    }
     o
 }
 /// What it is called by somebody else, so that a mind knows what it has before it.

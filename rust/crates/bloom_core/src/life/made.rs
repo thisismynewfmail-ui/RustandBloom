@@ -1212,9 +1212,10 @@ impl Society {
             self.towns[to as usize].folk.push(id);
         }
         let at = self.entry((home.town, home.lot));
+        let household = ARCHES[self.arch((home.town, home.lot)) as usize].cat == Cat::Home;
         let p = self.p_mut(id);
         (p.town, p.home, p.role) = (to, Some(Post { spot: u16::MAX, ..home }), Role::Servant);
-        p.post = Some(Post { spot: u16::MAX, ..home });
+        p.post = p.home.filter(|_| household);
         if !p.put() {
             p.at = at;
         }
@@ -1271,10 +1272,12 @@ impl Society {
         // (and whatever it had is theirs with it)
         let had = std::mem::take(&mut p.coins);
         self.p_mut(to).coins += had;
+        // (whoever lives over the shop, or in the watch house, has no household there that anybody could be posted to)
+        let household = home.is_some_and(|h| h.town == town && ARCHES[self.arch((h.town, h.lot)) as usize].cat == Cat::Home);
         let p = self.p_mut(id);
         if let Some(h) = home {
             p.home = Some(Post { spot: u16::MAX, ..h });
-            if h.town == town {
+            if household {
                 p.post = p.home;
             }
         }

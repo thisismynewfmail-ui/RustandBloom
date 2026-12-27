@@ -72,6 +72,19 @@ impl Society {
         let far = |i: Id| { let a = self.p(i).at; (a[0] - at[0]).hypot(a[2] - at[2]) };
         self.heads.seated().filter(|i| self.p(*i).wakeful() && self.trade_there(*i) == Some(Trade::Answer)).map(|i| (far(i), i)).filter(|v| v.0 < 160.0).min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1))).map(|v| v.1)
     }
+    /// Somebody whom one would go to see, and who is nowhere that has a door to it: up in a lamp, or in a post on the corner. Where one
+    /// stands to talk to them. (Whoever has got to know them knows where that is. They have not gone anywhere since.)
+    pub(super) fn up_in_a_lamp(&self, id: Id, who: Id) -> Option<(Id, [f32; 3])> {
+        let (q, o) = (self.p(id), self.p(who));
+        let out = o.wakeful() && o.prone() && matches!(o.droid.as_ref()?.berth, Berth::Set(..)) && q.tie(who)?.known > 0.15;
+        let (x, z) = (o.at[0].floor() as i32, o.at[2].floor() as i32);
+        if !out || self.land.lot_at(x, z).is_some() || self.land.town_at(x, z).is_none_or(|t| t.place != q.town) {
+            return None;
+        }
+        let f = dir_of(o.yaw) * 1.1;
+        let (x, z) = (o.at[0] + f.x, o.at[2] + f.z);
+        Some((who, [x, self.land.level(x, z), z]))
+    }
     /// Is somebody in that lamp, awake, and is it dark enough for them? (A signal burns by day as well.)
     pub(super) fn seen_to(&self, prop: u32) -> bool {
         self.whoever_is_in(prop).into_iter().any(|(_, i)| self.p(i).wakeful() && (self.trade_there(i) == Some(Trade::Signal) || self.clock.sun_height() < DUSK))
@@ -964,5 +977,37 @@ mod tests {
         let h = s.p(who).place(l).copied().expect("they know of it now");
         assert_eq!(h.from, id, "{h:?}");
         assert!(s.p(id).perch.as_ref().is_some_and(|k| k.done >= 1) && s.p(id).tie(who).is_some());
+    }
+
+    /// Somebody who has got to be fond of whoever is in the lamp on the corner goes to see them there, and not to the house that has the
+    /// papers; and when they have been, there has been somebody.
+    #[test]
+    fn one_goes_to_see_them_where_they_are() {
+        let mut s = super::super::made::tests::corner();
+        let id = super::super::made::tests::one(&mut s, Class::Fembot);
+        s.p_mut(id).droid.as_mut().expect("made").take(Seat::Torso);
+        s.refit(id);
+        let t = s.p(id).town;
+        let clock = s.clock;
+        let who = s.mortals(t as usize).find(|i| *i > PLAYER && s.p(*i).adult(&clock) && s.p(*i).home.is_some()).expect("somebody");
+        let h = s.p(who).home.expect("just looked");
+        let e = s.entry((h.town, h.lot));
+        let at = s.land.street_by(e[0] as i32, e[2] as i32).expect("a street");
+        s.put_android(id, Berth::Set(4244, 0), [at[0], at[1] + 2.4, at[2]]);
+        s.p_mut(id).perch_mut().kind = Some(p::HEAD_LAMP);
+        assert!(s.up_in_a_lamp(who, id).is_none(), "they do not know each other");
+        let now = s.clock.t;
+        {
+            let k = s.p_mut(who).tie_mut(id, now - 3.0 * DAY);
+            (k.like, k.known, k.last) = (0.7, 0.5, now - 3.0 * DAY);
+        }
+        let (host, to) = s.up_in_a_lamp(who, id).expect("they know where that is");
+        assert!(host == id && (to[0] - at[0]).hypot(to[2] - at[2]) < 1.5 && (to[1] - at[1]).abs() < 1.5, "{to:?} {at:?}");
+        s.p_mut(who).ties.retain(|t| t.who == id);
+        let e2 = s.arrange(who, super::super::mind::Goal::Visit, "has not seen them in a while").expect("they set out");
+        assert!(e2.with == id && e2.lot.is_none() && e2.to == to, "{e2:?}");
+        // whoever is put away in a house is visited in the house, like anybody
+        s.put_android(id, Berth::Free, e);
+        assert!(s.up_in_a_lamp(who, id).is_none());
     }
 }

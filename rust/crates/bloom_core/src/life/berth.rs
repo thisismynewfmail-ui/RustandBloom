@@ -492,7 +492,7 @@ impl Stage {
             v.extend(q.told.iter().filter(|b| b[0] < hi.x && b[3] > lo.x && b[2] < hi.z && b[5] > lo.z && b[1] < hi.y && b[4] > lo.y).copied());
         }
         for q in self.about(c, far + 1.7, 4.5, |q| q.fill > props::AWAY) {
-            if let Some(bed) = super::scrap::bed_of(&q) {
+            if let Some(bed) = super::scrap::bed_of(&q, self.time) {
                 // (what is thrown on a belt lies on the belt, and not on the crate it was delivered in)
                 v.extend(bed.into_iter().filter(|b| b[0] < hi.x && b[3] > lo.x && b[2] < hi.z && b[5] > lo.z && b[1] < hi.y && b[4] > lo.y));
                 continue;

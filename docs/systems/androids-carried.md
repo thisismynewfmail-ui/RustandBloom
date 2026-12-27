@@ -102,6 +102,8 @@ so the more they are held to the letter of it (`Droid::govern`). It is then with
 **In the middle of the night**, with nobody about, there are those who have a screwdriver with them (`has_a_screwdriver`): out of the lamp with it, and off to where they buy such things. It can do nothing about that but shout (`Cue::Stolen`), and the
 lamp is dark.
 
+Whoever has got to be fond of somebody in a lamp or a signal goes to see them where they are, and stands under it to talk (`Goal::Visit`, by `up_in_a_lamp`): there is no door to it, and no need to ask whether they are in.
+
 At midnight `heads_by_night` does all of this for those nobody is looking at, with the same `designs_on`: for a head in the road by whoever comes past there, wherever it is from; for one on somebody's floor or on somebody's cart, by whose that is.
 
 ## Who is there in the first place

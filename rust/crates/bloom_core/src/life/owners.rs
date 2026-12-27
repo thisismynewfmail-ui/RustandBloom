@@ -12,7 +12,7 @@
 use super::bay::{Ask, Held, ROUGH};
 use super::item::Stack;
 use super::live::{Live, yaw_of};
-use super::made::{kept_up, strain};
+use super::made::{calls_for, kept_up, strain, suits};
 use super::person::{Deed, Id, Kin, Memory, Role, PLAYER};
 use super::society::Society;
 use super::stage::{Event, Msg, Stage};
@@ -630,6 +630,7 @@ impl Society {
         let mut r = daily(self, 0x0712, town as i64);
         self.with_a_spanner(town, &tin, &mut r);
         self.would_like_one(town, &mut r);
+        self.a_place_would_like_one(town, &mut r);
         self.nobody_to_do_it(town);
         // (whoever has a head under their arm puts it down somewhere by themselves: `heads_by_night`)
         for id in tin {
@@ -743,21 +744,67 @@ impl Society {
             return;
         }
         let clock = self.clock;
-        for _ in 0..3 {
-            let i = folk[r.below(folk.len())];
+        let has: Vec<Id> = self.towns[town as usize].folk.iter().filter_map(|i| self.p(*i).droid.as_ref().map(|d| d.owner)).filter(|o| *o != 0).collect();
+        for i in folk {
             let q = self.p(i);
-            if !q.adult(&clock) || q.home.is_none() || q.role == Role::Stock || self.live.contains(&i) || self.is_away(i) || self.works.wants.contains_key(&i) || self.trek_of(i).is_some() {
+            let n = has.iter().filter(|o| **o == i).count();
+            // whoever has money and has none thinks of it now and then, and whoever has one, of another. And whoever comes home to nobody thinks of it
+            // more often than they would say, and looks in at the yard, where there are some that cost less
+            let alone = q.partner == 0 && (q.need.company < 0.35 || q.mood.grief > 0.3 || q.has_tag("loner"));
+            let odds = if n == 0 && q.class() >= 3 { 0.022 } else if n == 1 && q.class() >= 4 { 0.008 } else if n == 0 && alone { 0.010 } else { 0.0 };
+            if odds == 0.0 || !r.chance(odds) {
                 continue;
             }
-            let has = self.androids_of(i).len();
             let spare = self.spare(Purse::Of(i));
-            let alone = q.partner == 0 && (q.need.company < 0.35 || q.mood.grief > 0.3 || q.has_tag("loner"));
-            let odds = if has == 0 && q.class() >= 3 { 0.30 } else if has == 1 && q.class() >= 4 { 0.10 } else if has == 0 && alone && spare > 5.0 { 0.35 } else { 0.0 };
-            if !r.chance(odds) {
+            if spare < 5.0 || !q.adult(&clock) || q.home.is_none() || q.role == Role::Stock || self.live.contains(&i) || self.is_away(i) || self.works.wants.contains_key(&i) || self.trek_of(i).is_some() {
                 continue;
             }
             let (coins, now) = (spare, self.clock.t);
             self.works.wants.insert(i, Want { aim: Aim::Buy, whom: 0, seat: None, much: 0.75, coins, since: now, tried: 0 });
+        }
+    }
+
+    /// A shop, a school, the town: what a place would have one for, if it could (`made::calls_for`). It takes one out of the window that was drawn for
+    /// such work, or as near to that as there is money for; and those who have been doing that work until now may look on while it is shown the way.
+    fn a_place_would_like_one(&mut self, town: u16, r: &mut Rng) {
+        let Some(w) = self.house_in(town, true).filter(|_| r.chance(0.22)) else { return };
+        let there: Vec<Id> = self.on_offer(w).into_iter().filter(|i| !self.live.contains(i)).collect();
+        let some: Vec<Place> = (0..self.land.towns[town as usize].lots.len() as u16).map(|l| (town, l)).filter(|l| *l != w && self.land.stands(*l) && self.lots.get(l).is_some_and(|f| !f.staff.is_empty() && f.owner != PLAYER) && ARCHES[self.arch(*l) as usize].cat != Cat::Home && !calls_for(self.arch(*l)).is_empty()).collect();
+        if there.is_empty() || some.is_empty() {
+            return;
+        }
+        let l = some[r.below(some.len())];
+        let of = if civic(self.arch(l)) { Purse::Town(town) } else { Purse::Till(l) };
+        // (it is not bought every day)
+        let most = self.spare(of) * 1.6;
+        let staff: Vec<Id> = self.lots[&l].staff.iter().copied().filter(|i| self.p(*i).made()).collect();
+        let open: Vec<(Role, f32)> = calls_for(self.arch(l)).iter().filter(|c| staff.iter().filter(|i| self.p(**i).role == c.0).count() < c.1 as usize).map(|c| (c.0, c.2)).collect();
+        let best = there.iter().flat_map(|i| open.iter().map(move |o| (*i, *o))).filter_map(|(i, (role, pull))| {
+            let d = self.p(i).droid.as_deref()?;
+            let price = d.price.filter(|p| *p <= most)?;
+            let fits = suits(d.class(), role) * if d.model().jobs.contains(&role) { 1.6 } else { 1.0 } * pull.sqrt();
+            (fits > 0.35).then_some((fits * d.health() - 0.4 * price / most, i, role, price))
+        }).max_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((_, id, role, price)) = best else { return };
+        self.pays(of, w, price);
+        let (now, at) = (self.clock.t, self.entry(w));
+        if let Some(d) = self.people[id as usize].droid.as_deref_mut() {
+            d.remember(Past { when: now, what: Change::Sold, seat: None, limb: None, by: 0 });
+            (d.price, d.dread) = (None, (d.dread - 0.12).max(0.0));
+        }
+        if self.p(id).droid.as_ref().is_some_and(|d| !d.on && !d.head.broken()) {
+            self.wake(id, 0);
+        }
+        self.put_android(id, Berth::Free, at);
+        self.assign_android(id, l, role);
+        let place = self.lots.get(&l).map_or(String::new(), |f| f.name.clone());
+        let q = &mut self.people[id as usize];
+        q.need.purpose = (q.need.purpose + 0.35).min(1.0);
+        q.mood.joy = (q.mood.joy + 0.2).min(1.0);
+        q.note(now, format!("I am a {} now, at {place}. They asked what I cost, and not what I am called.", role.title()), 0.6, vec![]);
+        // (whoever works there is told, and says good morning, or does not)
+        for o in self.lots.get(&l).map_or(vec![], |f| f.staff.clone()).into_iter().filter(|o| *o != id && *o > PLAYER).take(2) {
+            self.meet(o, id, 0.4);
         }
     }
 
@@ -1218,6 +1265,11 @@ mod tests {
         let (mut s, w, _) = both();
         let start = s.clock.t;
         let kinds = |s: &Society| everyone(s).filter(|q| q.town == w.0).count();
+        for ti in s.houses().iter().filter(|h| h.1 && !s.lots[&h.0].staff.is_empty()).map(|h| h.0.0) {
+            let mut v = [0; 5];
+            s.mortals(ti as usize).for_each(|i| v[s.p(i).class().min(4) as usize] += 1);
+            eprintln!("town {ti}: by how well off they are {v:?}, {:.0} put by; in the window {:?}", s.towns[ti as usize].treasury, s.on_offer(s.house_in(ti, true).expect("one of them")).iter().filter_map(|i| droid(&s, *i).price).collect::<Vec<_>>());
+        }
         let first = kinds(&s);
         let mut asked: std::collections::BTreeMap<String, usize> = Default::default();
         let mut open: std::collections::BTreeMap<u32, String> = Default::default();
@@ -1251,6 +1303,8 @@ mod tests {
                 }
             }
         }
+        let since = |what: Change| everyone(&s).flat_map(|q| droid(&s, q.id).past.iter().map(|p| (p.what, p.when))).filter(|p| p.0 == what && p.1 > start).count();
+        eprintln!("{} of them have changed hands, {} parts have come off and {} gone on; {} are new", since(Change::Sold), since(Change::Lost), since(Change::Fitted), everyone(&s).filter(|q| q.born > start).count());
         let done = open.keys().filter(|k| s.works.jobs.iter().all(|j| j.id != **k)).count();
         for i in alive.iter().filter(|i| !s.p(**i).alive()) {
             *gone.entry(s.p(*i).cause.clone()).or_default() += 1;

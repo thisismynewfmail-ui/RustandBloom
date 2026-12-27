@@ -1,7 +1,7 @@
 # What androids say, and what is said to them
 
 **Code:** whose words they are and whether they are true, `life/clockwork.rs`; the words, `life/cogs.rs`; what is peculiar to each model, `life/makes.rs`; what one can ask of one, and what comes
-of it, `life/coax.rs`; what they put on paper, `life/scrawl.rs`; with a model behind them, `llm/clockwork.rs`.
+of it, `life/coax.rs`; what people come to think of them, and they of people, `life/regard.rs`; what they put on paper, `life/scrawl.rs`; with a model behind them, `llm/clockwork.rs`.
 **Seen in the game:** E on one of them, and the keys in the talk window; a head on a shelf that says good evening; an arm in one's hand, and somebody who knows whose it is; the notice board, when one has walked off.
 
 ## The idea
@@ -57,8 +57,22 @@ Two others make them speak of their own accord, and the three keep out of one an
   hands those are. What has been said by cue is not said again by the queue.
 * whoever ought to be somewhere else, or is running low, says so at its own pace ([at work](androids-at-work.md)).
 
-People who catch sight of one say something to it, or about it (`remark_on`); what they say to a head depends on whether it is in a lamp, in somebody's hands or in the wet. `regard` is what somebody makes of one: how far it is somebody to them, and
-how far it makes the hair stand up on their neck. It comes of their temper, where they grew up, and whether they know this one.
+### What people make of them
+
+`clockwork::regard` is what somebody makes of one: how far it is somebody to them, and how far it makes the hair stand up on their neck. It decides whether they talk to it or give it an order, what they say about all of them, whether theirs is for sale, and
+what a language model that speaks for them is told. It is the sum of
+
+* their temper, and where they grew up (nobody in Grauholt has one about the house);
+* whether they know this one, and like it;
+* and `Person::stand` (saved; nought for whoever has never had to do with one): what has happened since. `regard::moved_by` weighs everything that they see or are told of (`Society::hear`) in which one of them did something, or had it done to them:
+  what one does is put down to all; what is done to one moves whoever has it in them. At night whoever has one about gets used to it, children first (`sleeps_on_it`). And an opinion goes from one to the other when they talk, as far as they listen to
+  one another (`of_one_mind`). The player can say what they think as well (`Ask::Defend`, `Ask::Decry`), once they have asked.
+
+So a village that has never seen one makes up its mind about all of them by what the first one does there. `regard::because` finds the thing that did it, and they say so.
+
+People who catch sight of one say something to it, or about it (`remark_on`), each people in its own way (`cogs::among`); what they say to a head depends on whether it is in a lamp, in somebody's hands or in the wet.
+
+The other way about: `of_people` is what one of them expects of people, going by all of those that it knows. It counts when a stranger asks it to come along.
 
 ### What it sees
 
@@ -83,7 +97,7 @@ and if the day has gone by and it is not, it is broken. Both are remembered, and
 | the shelf, the heap, lying where somebody dropped it, and its dread | somebody else's papers |
 | it is bold | it is cautious |
 | it is nobody's | it does not know you, does not trust you, or was promised something and got nothing |
-| it is afraid of you, and governed | whoever it would be leaving, and their children |
+| it is afraid of you, and governed; or people have been good to it | whoever it would be leaving, and their children |
 | you have given your word that it will be brought back, or mended | one leg; an empty cell; the bracket under its jaw |
 
 When it says no there are reasons to give (`Vouch`, `Danger`, `NoOrder`, `Return`, `Mend`), and then one may ask again. Each counts for as much as it touches this one. `Upshot::Droid(Come)` is what must then be
@@ -125,9 +139,10 @@ Then read it. `life::coax::tests::read_aloud --ignored --nocapture` prints a con
 * Call them machines. That is the word for what comes at night.
 * Laugh at them. They may; and they do.
 * Look for androids by going through all people. `Case` and `regard` ask only after whoever is there.
+* Change anything about anybody who was born because there are androids in the world. `stand` is nought until one of them has come into it, and then it counts for nothing but them.
 * Put a word that is said to them among those that are said to anybody (`talk::meant`).
 
 ## Tests
 
-`cargo test -p bloom_core -- life::clockwork life::cogs life::makes life::coax life::scrawl llm::clockwork`: every line can be said by every class at every grade in every berth, with no gap in it and nothing in it that only somebody
-with a pulse could say; a cautious one needs reasons and a bold one is half way out of the door; promises; what is agreed is done; a prompt that fits the smallest model and still says what it is.
+`cargo test -p bloom_core -- life::clockwork life::cogs life::makes life::coax life::regard life::scrawl llm::clockwork`: every line can be said by every class at every grade in every berth, with no gap in it and nothing in it that only somebody
+with a pulse could say; a cautious one needs reasons and a bold one is half way out of the door; promises; what is agreed is done; what they see changes what they think, and an opinion goes round; a prompt that fits the smallest model and still says what it is.

@@ -111,6 +111,8 @@ pub fn lean(s: &Society, id: Id, who: Id) -> Option<Lean> {
     let word = (1.0 - 0.4 * broken + 0.3 * kept).clamp(0.0, 1.4);
     let boss = if d.owner != 0 && !own { me.tie(d.owner).copied() } else { None };
     let shut_in = matches!(m.perch, Perch::Shelf | Perch::Heap);
+    // (of somebody whom it does not know it expects what it has had from the others)
+    let people = super::regard::of_people(s, id) * (1.0 - m.known / 0.5).clamp(0.0, 1.0);
     let mut v: Vec<(f32, &'static str)> = vec![
         // ---- for
         (if own { 0.55 } else { 0.0 }, "papers"),
@@ -118,6 +120,7 @@ pub fn lean(s: &Society, id: Id, who: Id) -> Option<Lean> {
         (0.45 * (d.dread - 0.25).max(0.0) + if shut_in { 0.45 } else { 0.0 } + if m.perch == Perch::Left { 0.42 } else { 0.0 } + if matches!(m.perch, Perch::In(w) if !w.work()) { 0.15 } else { 0.0 }, "misery"),
         (0.95 * bold.max(0.0), "bold"),
         (if d.owned() { 0.0 } else { 0.18 }, "free"),
+        (0.22 * people.max(0.0), "kindness"),
         (0.34 * m.fear * (0.3 + 0.7 * d.govern), "fear"),
         (if vow(|v| v == Vowed::Return) { (0.10 + 0.42 * duty + 0.20 * (-bold).max(0.0)) * word } else { 0.0 }, "return"),
         (if vow(|v| matches!(v, Vowed::Mend | Vowed::Part(_))) { (0.12 + 0.28 * (1.0 - m.worst())) * word } else { 0.0 }, "mending"),
@@ -125,7 +128,7 @@ pub fn lean(s: &Society, id: Id, who: Id) -> Option<Lean> {
         (-0.62 * duty, "duty"),
         (if d.owned() && !own { -0.24 * d.govern } else { 0.0 }, "papers"),
         (0.95 * bold.min(0.0), "caution"),
-        (-0.50 * (-m.trust).max(0.0) - 0.30 * (-m.like).max(0.0) - 0.25 * m.fear * (1.0 - d.govern), "distrust"),
+        (-0.50 * (-m.trust).max(0.0) - 0.30 * (-m.like).max(0.0) - 0.25 * m.fear * (1.0 - d.govern) + 0.26 * people.min(0.0), "distrust"),
         (-0.17 * broken, "broken"),
         (-0.24 * (1.0 - m.known / 0.25).max(0.0) * (1.0 - 1.4 * bold.max(0.0)), "stranger"),
         (boss.map_or(0.0, |t| -0.28 * t.like.max(0.0)) - if !own && m.kids() { 0.16 } else { 0.0 }, "fond"),
@@ -191,6 +194,8 @@ pub fn meant(t: &str) -> Option<Ask> {
         _ if has(&["not safe here", "isn't safe here", "you're in danger", "scrap you", "be scrapped"]) => Ask::Danger,
         _ if has(&["you're free", "you are free", "set you free", "tear up your papers", "nobody's now"]) => Ask::Free,
         _ if has(&["this would fit", "put this arm", "put this leg", "an arm for you", "a leg for you", "this arm on"]) => Ask::Fit,
+        _ if has(&["somebody in there", "they're somebody", "they are somebody", "they're people", "they are people", "they feel things", "they're alive", "they are alive"]) => Ask::Defend,
+        _ if has(&["they're things", "they are things", "only things", "just things", "nobody in there", "they don't feel"]) => Ask::Decry,
         _ if has(&["the androids", "androids"]) => Ask::Androids,
         _ => return None,
     })
@@ -203,7 +208,7 @@ impl Parley {
         let v = self.choices(s);
         let made = s.p(self.with).made();
         let find = |a: Ask| v.iter().find(|c| c.ask == a).cloned();
-        meant(t).filter(|a| made || matches!(a, Ask::SellOne | Ask::Theirs | Ask::Androids)).and_then(find).or_else(|| super::talk::meant(t).and_then(find))
+        meant(t).filter(|a| made || matches!(a, Ask::SellOne | Ask::Theirs | Ask::Androids | Ask::Defend | Ask::Decry)).and_then(find).or_else(|| super::talk::meant(t).and_then(find))
     }
     /// Told something in so many words that is none of the things it knows an answer to: it says so, or it says what it would have said
     /// next in any case.
@@ -684,6 +689,14 @@ impl Parley {
         if new(Ask::Androids) && crate::droid::book::seen_among(s.land.towns.get(q.town as usize).map_or(q.culture, |t| t.culture)) > 4.0 {
             v.push(Choice { ask: Ask::Androids, text: "What do you make of them? The androids.".into(), check: None });
         }
+        if [Ask::Androids, Ask::Theirs, Ask::SellOne].iter().any(|a| self.used.contains(a)) && !self.used.iter().any(|a| matches!(a, Ask::Defend | Ask::Decry)) {
+            // (nobody is talked out of what they have seen; but there are things that one has only never been told)
+            let (warm, _) = regard(s, self.with, None);
+            let trust = q.tie(PLAYER).map_or(0.0, |t| t.trust);
+            let odds = |base: f32| Some((Skill::Talk, (base + me.skill(Skill::Talk) * 0.35 + 0.25 * trust).clamp(0.03, 0.95)));
+            v.push(Choice { ask: Ask::Defend, text: "There's somebody in there. I've talked to them.".into(), check: odds(0.38 + 0.45 * warm) });
+            v.push(Choice { ask: Ask::Decry, text: "They're things. They say what they were built to say.".into(), check: odds(0.38 - 0.45 * warm) });
+        }
         v
     }
     /// And what comes of that.
@@ -693,6 +706,19 @@ impl Parley {
         let of = |s: &Society, k: Cog, r: &mut Rng| line(s, id, PLAYER, &Topic::Droid(k, None), r);
         Some(match ask {
             Ask::Androids => of(s, Cog::Of, r),
+            Ask::Defend | Ask::Decry => {
+                let up = if ask == Ask::Defend { 1.0 } else { -1.0 };
+                let q = s.p_mut(id);
+                q.stand = (q.stand + up * if won { 0.16 } else { -0.02 } * (1.0 - 0.5 * q.stand.abs())).clamp(-1.0, 1.0);
+                let t = q.tie_mut(PLAYER, now);
+                t.like = (t.like + if won { 0.02 } else { -0.02 }).clamp(-1.0, 1.0);
+                r.pick(match (ask, won) {
+                    (Ask::Defend, true) => &["I know. I do know. It's only that if I say so I'll have to do something about it.", "You think so? One of them asked me how I'd slept, once. Nobody else had.", "I've said 'sorry' to one, when I bumped into it. I've been wondering ever since whom I said it to."][..],
+                    (Ask::Defend, false) => &["That's what they're built to make you think. It's in the brochure.", "You want to be careful. That's how it starts. Next you'll be asking it how it is.", "I've got a kettle that sings. I don't ask it what about."],
+                    (_, true) => &["That's what I say. It's easier, if you say it.", "I suppose so. It'd be a great deal to have on one's mind, if it weren't.", "Well, somebody had to say it. I'll sleep better."],
+                    _ => &["You've never had one sit up with you, then.", "Say that again when there's one standing behind you. Go on. Look it in the face.", "Somebody built me as well, in a manner of speaking. I say what I was brought up to say."],
+                }).to_string()
+            }
             Ask::Theirs => {
                 let it = one_of_theirs(s, id)?;
                 let long = s.p(it).droid.as_ref().and_then(|d| d.past.iter().rev().find(|p| p.what == Change::Sold).map(|p| p.when)).unwrap_or(s.p(it).born);
@@ -1231,6 +1257,31 @@ pub mod tests {
             }
             let of = |v: &mut Vec<f32>, k: f32| { v.sort_by(f32::total_cmp); v[((v.len() - 1) as f32 * k) as usize] * 100.0 };
             println!("{k:>34} {:>5} {:>3.0} {:>3.0} {:>3.0}  {:>3.0} {:>3.0} {:>3.0}  {not:?}", ids.len(), of(&mut first, 0.1), of(&mut first, 0.5), of(&mut first, 0.9), of(&mut last, 0.1), of(&mut last, 0.5), of(&mut last, 0.9));
+        }
+    }
+
+    /// Somebody can be told that there is somebody in there, and may come to think so; or that there is not. And that is how they talk of
+    /// them afterwards, and to them.
+    #[test]
+    fn there_is_somebody_in_there() {
+        let mut s = world(5);
+        let mut r = Rng::new(14);
+        s.people[PLAYER as usize].died = None;
+        let it = one(&mut s, Class::Nandroid);
+        let c = s.clock;
+        let who = (20..9000).find(|i| { let p = s.p(*i); p.alive() && !p.made() && p.adult(&c) && p.town == s.p(it).town }).expect("somebody");
+        for (ask, up) in [(Ask::Defend, true), (Ask::Decry, false)] {
+            s.p_mut(who).stand = 0.0;
+            let was = regard(&s, who, Some(it)).0;
+            let mut p = Parley::open(&s, who, false, &mut r);
+            assert!(choice(&p, &s, ask).is_none(), "one does not begin with that");
+            let a = choice(&p, &s, Ask::Androids).expect("there are some about");
+            p.say(&mut s, &a, &mut r);
+            let a = choice(&p, &s, ask).expect("and now one may say so");
+            p.say(&mut s, &Choice { check: Some((Skill::Talk, 1.0)), ..a }, &mut r);
+            for x in &p.said { eprintln!("{} {}", if x.0 { ">" } else { " " }, x.1) }
+            assert!((regard(&s, who, Some(it)).0 > was) == up && s.p(who).stand.abs() > 0.1);
+            assert!(choice(&p, &s, Ask::Defend).is_none() && choice(&p, &s, Ask::Decry).is_none(), "once is enough");
         }
     }
 

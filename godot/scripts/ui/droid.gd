@@ -685,35 +685,61 @@ static func _long(hours: float) -> String:
 	return "%d hours" % roundi(hours) if hours < 60.0 else "%d days" % roundi(hours / 24.0)
 
 
+## Everything there is to press about it: what it can be told, and what can be done with it. Nobody tells a head to come along; what one does
+## with one of those is take it up, and so that key comes first there, and is the largest.
 func _keys(r: Rect2) -> void:
-	var y := r.position.y + UI.heading(self, r.position, "What it can be told", r.size.x)
+	var head: bool = who["portable"]
+	var y := r.position.y
 	var w := (r.size.x - 6.0) * 0.5
-	var h := minf((r.end.y - y - 24.0) / 6.0, 42.0)
-	var at := func(n: int) -> Rect2: return Rect2(r.position.x + (n % 2) * (w + 6.0), y + (n / 2) * h + (24.0 if n > 3 else 0.0), w, h - 5.0)
-	for i in BIDS.size():
-		var q: Array = BIDS[i]
-		var no: String = who["bids"][q[0]]
-		button("bid_" + q[0], at.call(i), q[1], _tell.bind(q[0]), {"emblem": q[2], "left": true, "size": 15, "off": no != "", "tip": no if no != "" else q[3], "on": q[0] == "follow" and who["follows"] and no == "" and who["status"].begins_with("with you")})
-	UI.heading(self, Vector2(r.position.x, y + 2.0 * h + 2.0), "What can be done with it", r.size.x)
+	var h := 0.0
+	var names: Array
+	if head:
+		y += UI.heading(self, r.position, "What can be done with it", r.size.x)
+		_lift_key(Rect2(r.position.x, y, r.size.x, 46), 18)
+		y += 53.0
+		names = ["stow", "talk", "switch", "cell", "into", "mend", "sell", "free"]
+		h = minf((r.end.y - y) / 4.0, 44.0)
+	else:
+		y += UI.heading(self, r.position, "What it can be told", r.size.x)
+		h = minf((r.end.y - y - 24.0) / 6.0, 42.0)
+		for i in BIDS.size():
+			var q: Array = BIDS[i]
+			var no: String = who["bids"][q[0]]
+			button("bid_" + q[0], Rect2(r.position.x + (i % 2) * (w + 6.0), y + (i / 2) * h, w, h - 5.0), q[1], _tell.bind(q[0]), {"emblem": q[2], "left": true, "size": 15, "off": no != "", "tip": no if no != "" else q[3], "on": q[0] == "follow" and who["follows"] and no == "" and who["status"].begins_with("with you")})
+		y += 2.0 * h + 2.0
+		y += UI.heading(self, Vector2(r.position.x, y), "What can be done with it", r.size.x) - 2.0
+		names = ["switch", "cell", "lift", "into", "talk", "mend", "sell", "free"]
+	for i in names.size():
+		_key(names[i], Rect2(r.position.x + (i % 2) * (w + 6.0), y + (i / 2) * h, w, h - 5.0))
+
+
+## Up into both hands, off the ground or out of whatever it is in; or down again.
+func _lift_key(b: Rect2, px: int) -> void:
+	var with: bool = who["with"] == 1
+	var no: String = "One can carry a head, or a head on a trunk" if not who["portable"] else who["near"]
+	var word: String = "Put it down" if with and who["berth"] == "held" else ("Take it out" if with or who["berth"] == "set" else "Pick it up")
+	button("lift", b, word, _set_down if word == "Put it down" else _lift, {"emblem": "palm", "left": px < 17, "size": px, "tone": "amber" if who["portable"] else "green", "off": no != "", "tip": no if no != "" else ("" if word != "Pick it up" else "In both hands. It sees where you go")})
+
+
+func _key(n: String, b: Rect2) -> void:
 	var mine: bool = who["owner"] == 1
 	var on: bool = who["on"]
-	var held_: bool = who["berth"] == "held" and who["with"] == 1
-	var bagged: bool = who["berth"] == "bagged" and who["with"] == 1
-	button("switch", at.call(4), "Switch it off" if on else "Switch it on", _switch.bind(not on), {"icon": "power", "left": true, "size": 15, "tone": "red" if on else "amber", "off": who["may"] != "" or who["near"] != "", "tip": who["may"] if who["may"] != "" else (who["near"] if who["near"] != "" else ("It will know nothing of anything until somebody switches it on again" if on else "The switch is at the back of the neck"))})
-	button("cell", at.call(5), "Put a cell in", func(): _heard(world.droid_cell(id), "click"); _look(), {"emblem": "cell", "left": true, "size": 15, "off": who["charge"] > 0.97, "tip": "A power cell out of your bag is a third of what it holds" if who["charge"] <= 0.97 else "It is as full as it goes"})
-	if held_ or bagged:
-		button("lift", at.call(6), "Put it down" if held_ else "Take it out", _set_down if held_ else _lift, {"emblem": "palm", "left": true, "size": 15, "tone": "amber"})
-		button("stow", at.call(7), "Into the bag", _stow, {"icon": "bag", "left": true, "size": 15, "off": bagged, "tip": "It is dark in there" if held_ else "That is where it is"})
-	else:
-		button("lift", at.call(6), "Pick it up", _lift, {"emblem": "palm", "left": true, "size": 15, "tone": "amber" if who["portable"] else "green", "off": not who["portable"] or who["near"] != "", "tip": "One can carry a head, or a head on a trunk" if not who["portable"] else who["near"]})
-		button("into", at.call(7), "Look into it", func(): game.open("person", {"id": id}), {"emblem": "lens", "left": true, "size": 15, "tip": "What it needs, feels, knows and remembers (%s)" % Prefs.hint("inspect")})
-	button("talk", at.call(8), "Talk", _talk, {"emblem": "talk", "left": true, "size": 15, "off": not on, "tip": "" if on else "There is nobody in to talk to"})
+	var may: String = who["may"] if who["may"] != "" else who["near"]
 	var house: Dictionary = who["house"]
 	var makes: bool = house.get("makes", false)
-	button("mend", at.call(9), "Have it mended", func(): game.open("works", {"lot": house["lot"], "id": id}), {"emblem": "toolbox", "left": true, "size": 15, "off": not makes, "tip": "" if makes else "At an android factory. A machine there finds every part one has brought"})
 	var offer: float = who.get("offer", -1.0)
-	_twice_over("sell", at.call(10), "Sell it, %s" % _coins(offer) if offer >= 0.0 else "Sell it", "Sell %s?" % who["given"], _sell, {"emblem": "coin", "left": true, "size": 15, "off": offer < 0.0 or not mine, "tip": ("It will stand there with a ticket on it, and know what it was to you" if makes else "When it is its turn they take it to pieces. The head goes onto a shelf, and stays awake") if offer >= 0.0 else String(who.get("offer_not", "Nobody here deals in androids. An android factory does, or a yard."))})
-	_twice_over("free", at.call(11), "Set it free", "Tear them up?", _free, {"emblem": "wings", "left": true, "size": 15, "off": not mine, "tip": "The papers are torn up, and it does as it likes from then on" if mine else "One tears up papers that one has"})
+	match n:
+		"lift": _lift_key(b, 15)
+		"switch": button(n, b, "Switch it off" if on else "Switch it on", _switch.bind(not on), {"icon": "power", "left": true, "size": 15, "tone": "red" if on else "amber", "off": may != "", "tip": may if may != "" else ("It will know nothing of anything until somebody switches it on again" if on else "The switch is at the back of the neck")})
+		"cell": button(n, b, "Put a cell in", func(): _heard(world.droid_cell(id), "click"); _look(), {"emblem": "cell", "left": true, "size": 15, "off": who["charge"] > 0.97 or who["near"] != "", "tip": "It is as full as it goes" if who["charge"] > 0.97 else (who["near"] if who["near"] != "" else "A power cell out of your bag is a third of what it holds")})
+		"stow":
+			var in_it: bool = who["berth"] == "bagged" and who["with"] == 1
+			button(n, b, "Into the bag", _stow, {"icon": "bag", "left": true, "size": 15, "off": in_it or who["near"] != "", "tip": "That is where it is" if in_it else (who["near"] if who["near"] != "" else "It is dark in there")})
+		"into": button(n, b, "Look into it", func(): game.open("person", {"id": id}), {"emblem": "lens", "left": true, "size": 15, "tip": "What it needs, feels, knows and remembers (%s)" % Prefs.hint("inspect")})
+		"talk": button(n, b, "Talk", _talk, {"emblem": "talk", "left": true, "size": 15, "off": not on, "tip": "" if on else "There is nobody in to talk to"})
+		"mend": button(n, b, "Have it mended", func(): game.open("works", {"lot": house["lot"], "id": id}), {"emblem": "toolbox", "left": true, "size": 15, "off": not makes, "tip": "" if makes else "At an android factory. A machine there finds every part one has brought"})
+		"sell": _twice_over(n, b, "Sell it, %s" % _coins(offer) if offer >= 0.0 else "Sell it", "Sell %s?" % who["given"], _sell, {"emblem": "coin", "left": true, "size": 15, "off": offer < 0.0 or not mine, "tip": ("It will stand there with a ticket on it, and know what it was to you" if makes else "When it is its turn they take it to pieces. The head goes onto a shelf, and stays awake") if offer >= 0.0 else String(who.get("offer_not", "Nobody here deals in androids. An android factory does, or a yard."))})
+		"free": _twice_over(n, b, "Set it free", "Tear them up?", _free, {"emblem": "wings", "left": true, "size": 15, "off": not mine, "tip": "The papers are torn up, and it does as it likes from then on" if mine else "One tears up papers that one has"})
 
 
 func _tell(what: String) -> void:
@@ -741,7 +767,10 @@ func _set_down() -> void:
 		close()
 
 
+## (What lies there has to be taken up before it can be put away. That is one thing to whoever presses the key.)
 func _stow() -> void:
+	if who["berth"] != "held" and not _heard(world.droid_lift(id), "pop"):
+		return
 	_heard(world.droid_stow(id), "cloth")
 	_look()
 

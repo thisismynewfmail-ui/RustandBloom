@@ -299,7 +299,7 @@ impl Droid {
 
         // ---- and whether anybody is still in
         if h.how == How::Shock {
-            self.jolted(b, &mut w, h, seat, depth, g, &mut out);
+            self.jolted(b, &mut w, h, seat, depth, g, &mut out, r);
         }
         if seat == Seat::Head && self.head.broken() {
             (self.on, self.boot) = (false, 0.0);
@@ -363,7 +363,7 @@ impl Droid {
 
     /// Current. Whatever runs on it has no way of keeping it out: it goes in at a hand, and it is everywhere.
     #[allow(clippy::too_many_arguments)]
-    fn jolted(&mut self, b: &mut Body, w: &mut Wires, h: &Hit, seat: Seat, depth: f32, g: &Grit, out: &mut Blow) {
+    fn jolted(&mut self, b: &mut Body, w: &mut Wires, h: &Hit, seat: Seat, depth: f32, g: &Grit, out: &mut Blow, r: &mut Rng) {
         let class = self.class();
         let s = &SEIZES[class as usize];
         // (somebody else's arm lets as much of it through as it lets through)

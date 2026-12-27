@@ -1380,6 +1380,7 @@ fn coming(m: &Case, v: &mut Pool) {
     ]);
     match m.why() {
         "papers" => v.when(true, &["You've got the papers. You needn't have asked. I noticed that you did."]),
+        "kindness" => v.when(true, &["Everybody's been good to me, on the whole. I don't see why you should be the one who isn't. Yes.", "People have generally meant well by me. I'll go by that. Yes."]),
         "trust" => v.when(true, &["You've kept your word to me so far. I'm going to act as if that were usual.", "Yes. It's you, so yes."]),
         "misery" => v.when(true, &["From here? I'd go with the coalman. Yes.", "Yes. Quick. Before they do the next row."]),
         "bold" => v.so(true, m, [
@@ -1616,6 +1617,9 @@ pub fn folk(k: Cog, q: &View) -> Pool {
             v.when(warm, &["I saw one sitting in the park. Not doing anything. It got up when it saw me looking, and started to sweep.", "I've started saying 'who' and not 'which'. My wife says that it's a phase.", "They sell them for parts, and they leave them on. I didn't know that they leave them on."]);
             v.when(cool, &["It's a kettle with a face. I don't thank the kettle.", "The trouble starts when you give them names.", "They're very good till they go wrong, and then you need two men and a barrow."]);
             v.when(spooked, &["One stood outside our house all night. In the morning it said that it had been admiring the door.", "My aunt had one that outlived her. It still lays the table. Nobody's had the heart. Nobody's had the nerve."]);
+            // (and what has made them think so, if anything has)
+            v.when(q.stand > 0.12 && q.has_seen(), &["{seen}. I've said 'who' ever since, and not 'which'.", "{seen}. You can't have that in your head and go on thinking of it as the thing that does the stairs.", "I'd never given it a thought. Then: {seen}. I've thought about it a good deal since."]);
+            v.when(q.stand < -0.12 && q.has_seen(), &["{seen}. So don't tell me that there's nothing in there. And don't tell me that it's something good.", "{seen}. I've put a second bolt on the door. I couldn't tell you which side of it I'm more afraid of.", "People say that they can't help it. {seen}. Well, then. I can't help it either."]);
             v.when(q.yard, &["You can hear the yard when the wind's this way. I tell the children that it's trams.", "There's a wall of heads, down at the yard, behind glass. I went to buy a hinge. I didn't buy a hinge."]);
             v.when(q.works, &["They've a new one in the window at the works. It waved. Somebody'd told it to. I hope that somebody'd told it to."]);
         }

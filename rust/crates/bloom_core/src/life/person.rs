@@ -500,6 +500,10 @@ pub struct Person {
     /// what one of those makes of where it has got to, and what it has been promised (`clockwork`)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gist: Option<Box<super::clockwork::Gist>>,
+    /// what somebody who was born has come to think of those who were made, over and above what they are like and where they grew up:
+    /// -1 things .. 1 somebody. Nought for whoever has never had to do with one (`regard`)
+    #[serde(default, skip_serializing_if = "super::regard::nought")]
+    pub stand: f32,
     #[serde(skip)]
     pub pheno: Option<Arc<Pheno>>,
 }

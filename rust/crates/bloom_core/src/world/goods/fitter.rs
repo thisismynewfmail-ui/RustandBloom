@@ -435,6 +435,9 @@ pub fn climbing_belt(m: &mut M, s: &Look, f: f32) {
     m.tube([e[0], e[1] - 1.0, -10.6], [e[0], e[1] - 1.0, 10.6], 2.6, "steel_dark", "steel_dark", W);
     let e = q.p([-long * 0.5, 0.0, 0.0]);
     m.tube([e[0], e[1] - 1.0, -10.6], [e[0], e[1] - 1.0, 10.6], 2.6, "steel_dark", "steel_dark", W);
+    // a plate across the foot of it, for what is round and would sooner not
+    m.t(-46.4, 3.0, 0.0, 1.6, 17.0, 23.0, t, c);
+    m.b(-47.4, 14.0, 0.0, 0.7, 2.6, 21.0, "hazard");
     // what drives it
     m.b(-30.0, 0.0, -14.0, 12.0, 9.0, 8.0, "steel_dark");
     m.t(-30.0, 9.0, -14.0, 9.0, 3.0, 6.0, t, c);
