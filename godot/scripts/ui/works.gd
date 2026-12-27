@@ -95,9 +95,15 @@ func _one(p: Dictionary) -> void:
 		game.sound("coin", 0.4)
 		if _job.is_empty():
 			bad = false
-			var n := "It is done" if _all == 1 else "All %d are done" % _all
-			said = "%s: %s, and %s of their time." % [n, _coins(_spent), _hours(_took)]
 			game.sound("pop", 0.6)
+			_look()
+			var n := "It is" if _all == 1 else "All %d are" % _all
+			if d.get("tickets", []).is_empty():
+				said = "%s done: %s, and %s of their time." % [n, _coins(_spent), _hours(_took)]
+			else:
+				# (work takes its time, and somebody has to do it)
+				said = "%s on a ticket, and paid for: %s. About %s of work." % [n, _coins(_spent), _hours(_took)]
+			return
 	_look()
 
 
@@ -149,6 +155,7 @@ func _found(r: Rect2, whole: Rect2) -> void:
 			x += w + 5.0
 		y += 36.0
 	var list := _shown()
+	r.size.y -= _tickets(r)
 	if list.is_empty():
 		nothing(Rect2(r.position.x, y, r.size.x, r.end.y - y), "part_arm", "It has found nothing. Bring a part of somebody, in your bag or on them.")
 		return
@@ -196,6 +203,29 @@ func _found(r: Rect2, whole: Rect2) -> void:
 	var ill := list.filter(func(p): return p["part"]["grade"] < 5 or p["part"]["wear"] > 7 or p["part"]["holes"] > 0)
 	button("ill", Rect2(r.position.x, r.end.y - 40, w, 38), "Whatever wants mending (%d)" % ill.size(), func(): for p in ill: chosen[_key(p)] = true, {"emblem": "tick", "size": 14, "off": ill.is_empty()})
 	button("none", Rect2(r.position.x + w + 8.0, r.end.y - 40, w, 38), "None of it", func(): chosen.clear(), {"icon": "cross", "size": 14, "off": chosen.is_empty()})
+
+
+## What one has left here, and how it is getting on: at the foot of `r`. Returns how much room that has taken.
+func _tickets(r: Rect2) -> float:
+	var t: Array = d.get("tickets", [])
+	if t.is_empty():
+		return 0.0
+	var n := mini(t.size(), 4)
+	var high := 28.0 + n * 29.0 + 10.0
+	var y := r.end.y - high + 6.0
+	var ready := t.filter(func(q): return q["left"] <= 0.0 and int(q["whom"]) == 0)
+	y += UI.heading(self, Vector2(r.position.x, y), "Left here" if t.size() <= n else "Left here, %d in all" % t.size(), r.size.x - (170.0 if not ready.is_empty() else 0.0))
+	if not ready.is_empty():
+		button("call", Rect2(r.end.x - 160.0, y - 27.0, 160.0, 26.0), "Take what is ready", func(): world.works_call(lot); game.sound("cloth", 0.6); _look(), {"tone": "amber", "size": 13})
+	for i in n:
+		var q: Dictionary = t[i]
+		var b := UI.snap(Rect2(r.position.x, y + i * 29.0, r.size.x, 27))
+		draw_rect(b, LINE_LOW)
+		var done: bool = q["left"] <= 0.0
+		UI.sign_at(self, Vector2(b.position.x + 16, b.get_center().y), "check" if done else "hourglass", 15.0)
+		UI.text(self, Vector2(b.position.x + 32, b.get_center().y + 5), sentence(q["label"]), 14, NAME if done else SUB, "text", 0, b.size.x - 200.0)
+		UI.text(self, Vector2(b.end.x - 10, b.get_center().y + 5), "ready" if done else ("%s to go" % _hours(q["left"]) if q["begun"] else "waits its turn"), 14, UI.GLOW if done else UI.AMBER if q["begun"] else UI.DIM, "text", 2, 160.0)
+	return high
 
 
 func _choose(id: String) -> void:

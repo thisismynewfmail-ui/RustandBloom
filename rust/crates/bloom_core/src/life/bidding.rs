@@ -558,9 +558,9 @@ fn says(c: Class, on: On) -> &'static [&'static str] {
             On::Ruin => &["Stand over there, in front of the light. There. Now I am twenty-five.", "The {part} is going. I can hear them deciding what to do about me."],
             On::Away => &["They will have put somebody else at my table. {hours} hours is all it takes.", "I keep listening for the door. It is not even my door."],
             On::Ticket => &["{coins}. I have been worth more in worse light.", "Smile, they said. As if there were another one in the box."],
-            On::Carried => &["Careful with the face. It is the part I use.", "I have been carried over a threshold before. There was more of me."],
+            On::Carried => &["Careful with the face. It is the part I use.", "I have been carried out of places before. There was more of me."],
             On::Fitted => &["People stop. They always did. Now I cannot walk off.", "I have the best window in the street. It is somebody else's idea of a joke."],
-            On::Afraid => &["I know that look. I was sold to it once.", "Whatever you want, say it from where you are."],
+            On::Afraid => &["I know that look. It is how one looks at a thing one has paid for.", "Whatever you want, say it from where you are."],
             On::Own => &["Mine. The hands, the name, the whole evening. I keep forgetting to be somewhere.", "Nobody tells me when to smile. You would be surprised how seldom I do."],
         },
         Class::Basic => match on {
