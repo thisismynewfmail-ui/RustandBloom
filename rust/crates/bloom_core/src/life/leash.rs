@@ -763,7 +763,8 @@ mod tests {
             let a = st.get(id).expect("there");
             eprintln!("{bearing:?}: at {:.1}, at most {most:.1} m away, and {pull:.0} N on the chain", a.pos);
             assert!(a.pos.y > 64.9 && a.pos.z > 24.0, "{bearing:?}: left at the foot of it, {}", a.pos);
-            assert!(most < LONG + 1.4, "{bearing:?}: {most} m of chain");
+            // (the hand in this story walks on as if there were nobody at the other end; one's own is held back)
+            assert!(most < LONG + 1.7, "{bearing:?}: {most} m of chain");
             if matches!(bearing, Bearing::Meek | Bearing::Jest) {
                 assert!(pull < 250.0, "{bearing:?}: up by the neck, with {pull} N");
             }

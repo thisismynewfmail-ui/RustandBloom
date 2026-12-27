@@ -805,6 +805,12 @@ impl Society {
             self.set(id, e);
             return;
         }
+        if self.time_to_go(id) {
+            if let Some(e) = self.arrange(id, Goal::Work, "it is nearly time") {
+                self.set(id, e);
+                return;
+            }
+        }
         let ph = self.people[i].pheno();
         let m = self.moment(id);
         let net = &self.nets[(self.people[i].culture as usize).min(9)];
@@ -1052,7 +1058,12 @@ impl Society {
         if vain {
             span = 0.06;
         }
-        let until = if g == Goal::Work || g == Goal::Learn || g == Goal::Sleep { (now + span as f64 * HOUR).max(arrive + 20.0) } else { arrive + span as f64 * HOUR };
+        let until = match g {
+            Goal::Work | Goal::Learn | Goal::Sleep => (now + span as f64 * HOUR).max(arrive + 20.0),
+            Goal::Trade | Goal::Heal | Goal::Hide | Goal::Report => arrive + span as f64 * HOUR,
+            // whoever has a door to open keeps an eye on the clock
+            _ => self.by_the_clock(id, to, arrive, arrive + span as f64 * HOUR),
+        };
         Some(Errand { goal: g, lot, spot, with, set_out: now, arrive, until, from: at, to, why: why.to_string(), task: 0, haste: false })
     }
 

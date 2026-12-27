@@ -64,7 +64,7 @@ impl Paper {
             p::NEWSPAPER => Paper::News,
             p::DIARY => Paper::Diary,
             p::SIGNPOST | p::ROAD_SIGN => Paper::Post,
-            p::HANG_SIGN | p::HOURS_CARD => Paper::Sign,
+            p::HANG_SIGN | p::HOURS_CARD | p::DOOR_BOARD => Paper::Sign,
             p::PRICE_SLATE | p::MENU_BOARD => Paper::Prices,
             p::TOMBSTONE => Paper::Stone,
             p::BLACKBOARD | p::WHITEBOARD => Paper::Board,

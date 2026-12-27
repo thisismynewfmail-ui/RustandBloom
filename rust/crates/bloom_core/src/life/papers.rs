@@ -132,7 +132,10 @@ impl Stage {
                 let shop = self.soc.lots.get(&key).filter(|f| !f.name.is_empty() && f.owner > 0 && !matches!(l.arch().cat, Cat::Home | Cat::Faith | Cat::Mega) && !matches!(arch::kin(l.order.arch), MONUMENT | ARCH | CLOCK_TOWER)).map(|f| (f.is_open(hour), f.owner));
                 if let Some((open, owner)) = shop {
                     let card = number(0x10_0000 + (own(1, 0) & 0xF_FFFF));
-                    self.hang_up(card, l, 0, p::HOURS_CARD, own(1, 0), &mut todo, |st| Some(st.fresh(&at_door(l, p::HOURS_CARD, own(1, 0)))));
+                    // (where a board hangs by the door, it says all that)
+                    if self.board_of(key).is_none() {
+                        self.hang_up(card, l, 0, p::HOURS_CARD, own(1, 0), &mut todo, |st| Some(st.fresh(&at_door(l, p::HOURS_CARD, own(1, 0)))));
+                    }
                     if let (Some(u), Some(f)) = (self.papers.get_mut(&card), self.soc.lots.get(&key)) {
                         // (it is turned round when the shop is shut)
                         let (a, b) = f.open;
