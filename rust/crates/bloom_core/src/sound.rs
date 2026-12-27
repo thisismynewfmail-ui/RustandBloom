@@ -341,6 +341,8 @@ pub fn make(name: &str, take: u32) -> Vec<i16> {
             a.looped(1.0).done(0.28)
         }
         "heart" => { let mut a = t(1.9); for x in [0.0, 0.22, 0.9, 1.12] { a.slide(x, 0.16, 74.0, 42.0, 0.0, 0.01, if x == 0.0 || x == 0.9 { 1.0 } else { 0.7 }); } a.looped(0.1).done(0.8) }
+        // somebody at a corner with a guitar, six strings one after the other
+        "strum" => { let mut a = t(2.0); let f = [98.0, 110.0, 130.8][take as usize % 3]; for (i, k) in [1.0, 1.5, 2.0, 2.5, 3.0, 4.0].iter().enumerate() { a.pluck(i as f32 * v(0.011, 0.018), f * k, 1.7, 0.55, v(0.6, 0.9)); } a.room(0.4, 0.3); a.done(0.45) }
         // horn on horn, and something being eaten
         "clash" => { let mut a = t(0.8); for f in [310.0, 520.0, 1240.0] { a.ring(0.0, f * v(0.95, 1.05), v(0.03, 0.07), 0.8); } a.hiss(0.0, 0.04, 2400.0, 700.0, 0.8, 0.0008, 1.2); for i in 0..3 { a.ring(0.09 + i as f32 * v(0.05, 0.11), v(380.0, 900.0), 0.03, 0.35); } a.room(0.8, 0.45); a.done(0.72) }
         "crunch" => { let mut a = t(0.6); for _ in 0..9 { let x = v(0.0, 0.36); a.hiss(x, 0.022, v(900.0, 3200.0), 500.0, 0.8, 0.0008, v(0.4, 1.2)); a.ring(x, v(240.0, 620.0), 0.010, 0.5); } a.hiss(0.0, 0.4, 420.0, 240.0, 0.5, 0.05, 0.4); a.done(0.45) }
