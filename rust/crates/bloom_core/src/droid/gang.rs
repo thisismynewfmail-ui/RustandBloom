@@ -50,8 +50,7 @@ pub fn yellowback(k: &mut Kit) {
                 s.hub(k, [7.1, 5.4, 0.8], [1.0, 0.0, 0.0], 1.35, 0.5, 8, Dab::Rubber, Dab::JointDark);
             }
             for m in [-1.0f32, 1.0] {
-                h.flip(m).slab(k, [6.42, 5.4, 4.6], [0.30, 0.26, 3.4], Dab::Black);
-                h.flip(m).slab(k, [6.30, 10.0, 0.0], [0.60, 0.26, 9.8], Dab::Black);
+                h.flip(m).slab(k, [6.36, 10.0, -0.2], [0.60, 0.26, 7.4], Dab::Black);
             }
             // a box behind for whatever keeps it going when the rest of it is not there
             h.block(k, [0.0, 5.0, 7.3], [8.2, 5.8, 1.7], 0.5, Dab::Second);
@@ -836,8 +835,7 @@ pub fn pitpony(k: &mut Kit) {
             t.wedge(k, [0.0, -2.4, 0.0], [0.62, 1.9, 1.0], [0.35, 0.72], Dab::Joint);
         }
         Seat::LegL | Seat::LegR => {
-            let [hi, kn, _, ft] = leg(k, &PL, Works::Hydraulic);
-            let _ = hi;
+            let [_, kn, _, ft] = leg(k, &PL, Works::Hydraulic);
             if kept(k, 1) {
                 kn.slack(k, 1).block(k, [0.0, -0.1, -2.35], [3.8, 3.4, 1.1], 0.42, Dab::Own);
             }

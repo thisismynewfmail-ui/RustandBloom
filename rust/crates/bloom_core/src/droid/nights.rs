@@ -250,7 +250,8 @@ pub fn brandmeister(k: &mut Kit) {
             let h = head_at(k);
             neck_end(k, 2.7);
             h.block(k, [0.0, 4.6, 0.4], [11.0, 8.4, 11.4], 1.4, Dab::Rubber);
-            h.hull(k, [0.0, 0.0, 0.0], &[[12.6, 2.6, 3.6, 0.0, 0.3], [11.9, 4.6, 5.6, 0.0, 0.2], [10.2, 6.0, 7.0, 0.0, 0.1], [7.9, 6.4, 7.5, 0.0, 0.0]], 0.48, Dab::Joint);
+            let prof = [(12.9f32, 0.4f32), (12.5, 2.7), (11.6, 4.6), (10.1, 5.9), (7.9, 6.4)].map(|q| (q.0 * h.u, q.1 * h.u));
+            k.turned(h.p([0.0, 0.0, 0.0]), Quat::IDENTITY, &prof, 12, (0.0, 46.0), 52.0, 13.0, 1.17, h.w);
             h.hull(k, [0.0, 0.0, 0.0], &[[8.3, 6.6, 7.7, 0.0, 0.0], [7.7, 7.2, 8.7, 0.0, 0.0], [7.2, 7.1, 8.6, 0.0, 0.0]], 0.46, Dab::Shell);
             let s = h.to([0.0, 6.9, 7.6]).turn(-24.0, 0.0, 0.0);
             s.block(k, [0.0, -1.9, 0.4], [11.6, 4.4, 0.7], 0.26, Dab::Shell);
@@ -371,12 +372,11 @@ pub fn brandmeister(k: &mut Kit) {
         }
         Seat::LegL | Seat::LegR => {
             let n = k.b.v.len();
-            let [hi, kn, ..] = leg(k, &FL, Works::Hydraulic);
+            let [_, kn, ..] = leg(k, &FL, Works::Hydraulic);
             let below = |v: &crate::body::mesh::V| v.p.y < kn.o.y;
             let first = k.b.v[n..].chunks(4).position(|f| f.iter().all(below)).map_or(k.b.v.len(), |i| n + i * 4);
             swap(k, first, Dab::ShellLight, Dab::Second);
             swap(k, first, Dab::ShellDark, Dab::Second);
-            let _ = hi;
             if kept(k, 1) {
                 kn.slack(k, 1).hull(k, [0.0, -0.1, -1.95], &[[1.8, 1.0, 0.4, 0.0, 0.2], [1.1, 1.7, 0.8, 0.0, 0.0], [-0.8, 1.7, 0.85, 0.0, 0.0], [-1.7, 1.0, 0.4, 0.0, 0.2]], 0.46, Dab::Joint);
             }
@@ -398,6 +398,11 @@ pub fn brandmeister_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
     let body = |part: Part, p: Pt| -> Ink {
         let i = enamel(t.shell);
         match part {
+            // the helmet: steel, gone over every evening, so that there is always a sky in it and a street under that
+            Part::Head => {
+                let sky = match p.y { 0..=9 => 0.0, 10..=17 => -0.5, 18..=20 => -1.4, _ => 0.2 };
+                enamel(Rgb::hex(0xC6CCD4)).lit(sky + if p.g.rem_euclid(17) == 8 { -1.0 } else { 0.0 })
+            }
             Part::Torso if p.y < 21 => if p.f % 2 == 1 && lined(p, -6, 6, 4, 17) || p.f == 2 && lined(p, -11, 11, 3, 17) || p.f == 0 && lined(p, -13, 13, 2, 19) { gold(i) } else { i },
             Part::Leg(_) if p.y >= 30 => enamel(t.second).lit(if p.y == 30 { 0.8 } else { 0.0 }),
             Part::Leg(_) => if (p.out || p.f == 0) && lined(p, -6, 6, 6, 20) { gold(i) } else { i },
@@ -556,8 +561,10 @@ pub fn timberjack(k: &mut Kit) {
                 s.block(k, [2.2, -0.2, 0.0], [0.5, 2.2, 3.4], 0.14, Dab::Own);
             }
             if left && kept(k, 2) {
-                // the saw: hinged at the wrist, and folded up along the arm to well above the elbow
-                let s = el.to([2.75, -7.4, 0.0]).turn(0.0, -90.0, 0.0).turn(-7.0, 0.0, 0.0).to([0.0, 7.4, 0.0]).slack(k, 2);
+                // the saw: hinged at the wrist, and folded up along the arm to well above the elbow, its flat turned half to
+                // the front, so that whoever it walks towards knows what it is
+                let s = el.to([3.5, -7.4, -0.2]).turn(0.0, -52.0, 0.0).turn(-5.0, 0.0, -3.0).to([0.0, 7.4, 0.0]).slack(k, 2);
+                s.block(k, [0.0, -6.6, 1.5], [1.8, 1.6, 1.6], 0.24, Dab::Second);
                 s.block(k, [0.0, -7.4, 0.3], [4.4, 3.6, 2.2], 0.40, Dab::Trim);
                 s.block(k, [0.3, -9.9, 0.3], [2.8, 1.6, 1.6], 0.34, Dab::Rubber);
                 s.handle(k, [-1.6, -8.8, -0.7], [1.6, -8.8, -0.7], [0.0, 0.0, -1.1], 0.28, Dab::Black);
@@ -581,7 +588,7 @@ pub fn timberjack(k: &mut Kit) {
             fist(k, 1.05, Dab::Rubber, Some(Dab::Second));
         }
         Seat::LegL | Seat::LegR => {
-            let [hi, kn, an, ft] = leg(k, &JL, Works::Hydraulic);
+            let [hi, kn, an, _] = leg(k, &JL, Works::Hydraulic);
             for (i, (z, h)) in [(-1.0f32, 6.4f32), (0.9, 5.6)].into_iter().enumerate() {
                 if kept(k, 4 + i as i64) { hi.to([2.05, -5.0 - 0.3 * i as f32, z]).slack(k, 4 + i as i64).block(k, [0.0, 0.0, 0.0], [0.7, h, 1.75], 0.16, Dab::Own) }
             }
@@ -593,7 +600,6 @@ pub fn timberjack(k: &mut Kit) {
             an.block(k, [-1.4, 0.3, 0.0], [2.2, 0.5, 1.3], 0.14, Dab::JointDark);
             an.cone(k, [-2.3, 0.5, 0.0], [-2.7, -1.9, 0.0], 0.40, 0.05, 6, Dab::Joint, Dab::Joint);
             foot(k, 7.6, 4.4, 1.6, [3.3, 1.9, 3.3], Dab::Second);
-            let _ = ft;
         }
     }
 }

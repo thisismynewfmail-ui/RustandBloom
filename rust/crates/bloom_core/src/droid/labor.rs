@@ -322,7 +322,7 @@ pub static MODELS: [Model; 20] = [
         GIANT Build { tall: 306.0, neck: 0.6, kilos: 940.0, } Paint { shell: 0x4F918C, second: 0x3C464C, trim: 0xE6E2D6, glow: 0xFFE2A4, livery: Livery::Hazard, badge: Badge::Word("12T"), }
         Can { speed: 0.70, lift: 12.0, deft: 0.45, hit: 5.5, guard: 0.60, sight: 1.2, } Mind { neuro: 0.22, self_control: 0.88, extra: 0.28, empathy: 0.66, aggro: 0.18, }
         gang::goliath, gang::goliath_paint, gang::goliath_face),
-    lab!("bollard" "Bollard" "Ministry of Ways" 1450.0 7.0 It "Stands in the road so that something does. It has been driven into eleven times, and remembers every number plate."
+    lab!("bollard" "Bollard" "Ministry of Ways" 1550.0 7.0 It "Stands in the road so that something does. It has been driven into eleven times, and remembers every number plate."
         ["stubborn" "patient" "honest" "cheerful"] [Labourer Builder Guard] [METRO KURO]
         STUMP Build { tall: 172.0, neck: 0.8, kilos: 310.0, } Paint { shell: 0xDC5E20, second: 0x4A4E54, trim: 0x1E1F24, joint: 0x9AA2AC, rubber: 0x232428, glow: 0xFFA41C, livery: Livery::Bands, badge: Badge::Number, }
         Can { speed: 0.72, lift: 3.4, guard: 0.72, sight: 0.9, } Mind { neuro: 0.24, consc: 0.86, agree: 0.66, extra: 0.58, novelty: 0.20, aggro: 0.22, }
@@ -407,7 +407,7 @@ pub static MODELS: [Model; 20] = [
         FLUE Build { tall: 230.0, neck: 0.8, kilos: 250.0, } Paint { shell: 0x24232A, second: 0xC4C0B8, trim: 0xDAD6CC, joint: 0xA49A8C, rubber: 0x1C1B1F, glow: 0xFF9A38, livery: Livery::Piping, badge: Badge::Flame, }
         Can { speed: 0.80, lift: 3.4, deft: 1.15, hit: 1.6, guard: 0.46, hearing: 1.3, } Mind { empathy: 0.96, agree: 0.82, aggro: 0.04, extra: 0.16, neuro: 0.38, self_control: 0.92, open: 0.66, bond: 0.70, }
         nights::cinder, nights::cinder_paint, nights::cinder_face),
-    lab!("graft" "Graft" "Nobody in particular" 950.0 5.0 It "Six went into the yard one winter, and in the spring this walked out. It answers to any of their names. It does not dream, it says, it is reminded."
+    lab!("graft" "Graft" "Nobody in particular" 1500.0 5.0 It "Six went into the yard one winter, and in the spring this walked out. It answers to any of their names. It does not dream, it says, it is reminded."
         ["restless" "dreamy" "kind" "messy"] [Labourer Porter Mechanic Beggar] [METRO KURO DEEP SALT GRAU]
         PATCH Build { tall: 206.0, neck: 0.8, kilos: 330.0, } Paint { shell: 0x8A6A2C, second: 0x545A5E, trim: 0x20222A, joint: 0xA4A8AC, rubber: 0x232428, glow: 0xFFE2A4, livery: Livery::Patchwork, badge: Badge::None, }
         Can { speed: 0.86, lift: 3.8, deft: 0.58, hit: 3.0, guard: 0.44, sight: 0.9, hearing: 0.9, } Mind { neuro: 0.66, open: 0.72, consc: 0.46, bond: 0.66, passion: 0.60, self_control: 0.44, novelty: 0.56, empathy: 0.68, stray: 1.0, }

@@ -70,7 +70,7 @@ pub fn cleaver(k: &mut Kit) {
                 c.block(k, [5.1, y, -5.0], [2.6, 0.9, 0.9], 0.18, Dab::JointDark);
                 c.hub(k, [6.0, y, -5.0], [0.0, 1.0, 0.0], 0.55, 1.7, 8, Dab::Joint, Dab::Joint);
             }
-            c.decal(k, [1.2, -4.8, -5.26], On::Front, 5.6, [0, 0, 34, 20]);
+            c.decal(k, [0.9, -4.7, -5.26], On::Front, 6.4, [0, 0, 40, 24]);
             c.hub(k, [2.9, -8.4, -5.25], [0.0, 0.0, 1.0], 1.0, 0.3, 10, Dab::JointDark, Dab::ShellLight);
             c.to([2.9, -8.4, -5.45]).turn(0.0, 0.0, 38.0).slab(k, [0.0, 0.3, 0.0], [0.16, 0.8, 0.06], Dab::Trim);
             // over the shoulders a rail, and on the rail what hangs from it
@@ -97,7 +97,7 @@ pub fn cleaver(k: &mut Kit) {
             f.block(k, [0.0, -0.5, -4.3], [10.8, 0.9, 0.6], 0.2, Dab::Trim);
         }
         Seat::ArmL | Seat::ArmR => {
-            let [sh, el, _, ha] = arm(k, &CA, Works::Box);
+            let [sh, el, ..] = arm(k, &CA, Works::Box);
             let right = k.made() > 0.0;
             if kept(k, 1) {
                 let s = sh.to([0.25, 0.75, 0.0]).slack(k, 1);
@@ -119,9 +119,8 @@ pub fn cleaver(k: &mut Kit) {
                 f.arc(k, [0.1, -11.4, -1.5], [1.0, 0.0, 0.0], 1.55, 0.50, 8, 0.0, 0.58, Dab::Joint);
             }
             ram(k, sh.p([-0.5, -1.2, 1.9]), el.p([-0.5, -0.9, 1.8]), 0.44 * u, Dab::Second, sh.w, el.w);
-            let _ = ha;
-            // gloves, to the elbow, of a blue one does not find in anything that is alive
-            el.band_at(k, 14.6, 0.16, 7.6, Dab::Own);
+            // (its gloves are turned over at the top, once)
+            el.band_at(k, 11.7, 0.22, 1.0, Dab::Own);
             fist(k, 1.06, Dab::Own, None);
         }
         Seat::LegL | Seat::LegR => {
@@ -140,8 +139,12 @@ pub fn cleaver_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
     let seed = q.seed;
     let (joint, blood) = (Rgb::hex(0x8A9490), Rgb::hex(0x7A2A26));
     let body = |part: Part, p: Pt| -> Ink {
-        // boots
+        // boots; and gloves, to the elbow, of a blue one does not find in anything that is alive
         if matches!(part, Part::Leg(_)) && p.y >= 29 { return Ink::new(Rgb::hex(0xC4CAC4), Stuff::Rubber) }
+        if matches!(part, Part::Arm(_)) && p.y >= 21 {
+            let fold = (p.y + (p.x as f32 * 0.9 + p.f as f32).sin().round() as i32).rem_euclid(6);
+            return ink(0x7FA6B4, Stuff::Rubber).lit(match fold { 0 => -0.7, 1 => 0.5, _ => 0.0 });
+        }
         let h = |i: i32, j: i32| hash01(seed, &[i as i64, j as i64, p.f as i64]);
         let row = p.y.div_euclid(4);
         let course = match part { Part::Torso => row == 1, Part::Arm(_) => row == 5, _ => false };
@@ -158,10 +161,9 @@ pub fn cleaver_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
     let pics = |x: i32, y: i32| -> Option<Ink> {
         if seat != Seat::Torso { return None }
         // passed fit, by somebody, in ink that does not come off
-        let (dx, dy) = ((x as f32 - 16.5) / 16.5, (y as f32 - 9.5) / 9.5);
-        let d = dx.hypot(dy);
-        let on = (0.86..1.0).contains(&d) || d < 0.8 && (shell::written("PASSED", x - 5, y - 4) || shell::written(&format!("{:03}", seed % 997), x - 11, y - 11));
-        (on && hash01(seed, &[x as i64, y as i64, 3]) < 0.86).then(|| ink(0x5E3A78, Stuff::Cloth))
+        let d = ((x as f32 - 19.5) / 20.0).hypot((y as f32 - 11.0) / 11.5);
+        let on = (0.89..1.0).contains(&d) || shell::written("PASSED", x - 8, y - 5) || shell::written(&format!("{:03}", seed % 997), x - 14, y - 13);
+        (on && hash01(seed, &[x as i64, y as i64, 3]) < 0.95).then(|| ink(0x5E3A78, Stuff::Cloth))
     };
     // rings through rings, as close as one can draw them
     let mail = |x: i32, y: i32| { let j = (y + x.div_euclid(2) % 2).rem_euclid(3); ink(0x949EA4, Stuff::Plastic).lit(match j { 0 => 1.3, 1 => 0.0, _ => -1.5 }) };
@@ -215,11 +217,12 @@ pub fn cleaver_face(m: &Mask, st: &FaceState) -> Canvas {
             let r = j as f32 * 0.5;
             let (x, y) = (26.0 + side * a.sin() * r, 33.0 - a.cos() * r);
             c.set(x as i32, y as i32, col);
-            if r < long * 0.75 { c.set(x as i32, (y + 1.0) as i32, col) }
+            if r < long * 0.80 { c.set(x as i32, (y + 1.0) as i32, col) }
+            if r < long * 0.45 { c.set(x as i32, (y - 1.0) as i32, col) }
         }
     }
-    c.disc(26.0, 33.0, 2.6, black);
-    c.disc(26.0, 33.0, 1.2, red);
+    c.disc(26.0, 33.0, 2.2, black);
+    c.disc(26.0, 33.0, 0.8, Rgb::hex(0x8A929A));
     // what it says is so many kilos and so many grams
     c.rect(16, 38, 20, 8, black);
     c.rect(17, 39, 18, 6, Rgb::hex(0xD8D4C4));
@@ -879,7 +882,7 @@ pub fn fathom(k: &mut Kit) {
             // a lead on its breast, cast in the shape that was usual, with what it weighs on it
             let l = c.to([0.0, -7.6, -6.1]);
             l.sheet(k, [0.0, 0.0, 0.0], &[[0.0, -3.4], [2.6, -0.6], [2.7, 1.5], [1.4, 2.5], [0.0, 1.7], [-1.4, 2.5], [-2.7, 1.5], [-2.6, -0.6]], 1.2, 0.28, Dab::Second);
-            l.say(k, "28", [0.0, 0.5, -0.62], On::Front, 1.5, Dab::SecondDark);
+            l.say(k, "28", [0.0, 0.5, -0.62], On::Front, 1.7, Dab::Black);
             c.strap(k, &[[1.5, -5.4, -6.0], [2.4, -2.6, -5.4], [3.0, -0.2, -3.6]], [1.0, 0.0, 0.0], 0.8, Dab::Trim);
             c.strap(k, &[[-1.5, -5.4, -6.0], [-2.4, -2.6, -5.4], [-3.0, -0.2, -3.6]], [1.0, 0.0, 0.0], 0.8, Dab::Trim);
             // the line it came down on, in three turns, on its back. The other end of that is not made fast to anything

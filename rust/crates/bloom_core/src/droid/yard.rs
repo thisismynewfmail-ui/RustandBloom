@@ -383,7 +383,6 @@ pub fn link(k: &mut Kit, a: Vec3, b: Vec3, r: f32, side: f32, w: W) {
 /// texels) its upper and its lower edge are broken.
 #[derive(Clone, Copy)]
 pub struct Cut { pub corner: f32, pub top: [f32; 2], pub low: [f32; 2] }
-pub const CUT: Cut = Cut { corner: 0.32, top: [0.60, 0.55], low: [0.90, 0.75] };
 pub const fn cut(corner: f32, top: [f32; 2], low: [f32; 2]) -> Cut {
     Cut { corner, top, low }
 }
@@ -478,17 +477,9 @@ impl Pt {
     pub fn e(&self) -> i32 {
         self.half - 1 - self.a()
     }
-    pub fn within(&self, x0: i32, x1: i32, y0: i32, y1: i32) -> bool {
-        (x0..x1).contains(&self.x) && (y0..y1).contains(&self.y)
-    }
     /// How far inside a rectangle, or less than nought: 0 on its outermost line.
     pub fn deep(&self, x0: i32, x1: i32, y0: i32, y1: i32) -> i32 {
         (self.x - x0).min(x1 - 1 - self.x).min(self.y - y0).min(y1 - 1 - self.y)
-    }
-    /// Is there anything of a line of writing here, its middle at `x` and its top at `y`, `n` points to every one of a letter's?
-    pub fn text(&self, s: &str, x: i32, y: i32, n: i32) -> bool {
-        let l = shell::long(s) * n;
-        shell::written(s, (self.x - x + l / 2).div_euclid(n), (self.y - y).div_euclid(n))
     }
 }
 pub fn enamel(c: Rgb) -> Ink {
@@ -714,7 +705,10 @@ pub fn sockets(k: &mut Kit, r: f32, neck: f32) {
     let (a, b) = (s.leg_at(-1.0), s.leg_at(1.0));
     let (low, hip) = (s.torso(16.6).y, a.hip.min(b.hip) - 0.4 * u);
     if low > hip {
-        k.block(Vec3::new((b.x - a.x) * 0.5, (low + hip) * 0.5, 0.0), Vec3::new(a.x + b.x, low - hip, 2.6 * u), Quat::IDENTITY, 0.35 * u, Dab::Rubber, pe);
+        // (a beam from the one to the other, and a cheek between them, that they turn against)
+        let x = (b.x - a.x) * 0.5;
+        k.plate(Vec3::new(x, (low + hip) * 0.5, 0.0), Vec3::new(a.x + b.x, low - hip, 2.6 * u), Quat::IDENTITY, Dab::Rubber, pe);
+        k.block(Vec3::new(x, (low + hip) * 0.5 - 0.7 * u, 0.0), Vec3::new((a.x + b.x - 3.6 * u).max(1.3 * u), low - hip + 1.4 * u, 3.8 * u), Quat::IDENTITY, 0.6 * u, Dab::Rubber, pe);
     }
     for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
         let a = s.arm_at(side);
