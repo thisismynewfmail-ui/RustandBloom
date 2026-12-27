@@ -270,18 +270,19 @@ const PINE: &[&str] = &[
 
 pub const COAT: Coat = Coat {
     book: &[
-        Page { name: "a row of waves", weight: 1.3, least: 1, skin: |l, _| Skin::new(rows_of, l.trim, l.trim).rows(WAVES).gap(0.0).over(METAL | WOOD) },
-        Page { name: "hemp leaf", weight: 1.0, least: 1, skin: |l, _| Skin::new(rows_of, l.trim, l.accent).rows(HEMP).gap(1.0).over(WOOD | METAL) },
-        Page { name: "arrow feathers", weight: 0.9, least: 1, skin: |l, _| Skin::new(rows_of, l.trim, l.trim).rows(FEATHERS).gap(1.0).over(METAL | WOOD) },
-        Page { name: "tortoise", weight: 0.8, least: 2, skin: |l, _| Skin::new(rows_of, l.trim, l.accent).rows(TORTOISE).gap(0.0).over(WOOD | METAL) },
-        Page { name: "pine bark", weight: 0.8, least: 1, skin: |l, _| Skin::new(rows_of, l.trim, l.accent).rows(BARK).gap(3.0).over(WOOD | METAL) },
-        Page { name: "mist", weight: 1.4, least: 2, skin: |l, d| Skin::new(scattered, l.trim, l.trim).rows(CLOUD).size(3.0).gap(5.0).at(d.range(0.5, 0.8)).over(WOOD | METAL) },
+        // (what is drawn goes on the lacquer; iron is left alone, for there is a ring or a knuckle on most of it already)
+        Page { name: "a row of waves", weight: 1.3, least: 1, skin: |l, _| Skin::new(rows_of, l.trim, l.trim).rows(WAVES).gap(0.0).over(WOOD) },
+        Page { name: "hemp leaf", weight: 1.0, least: 1, skin: |l, _| Skin::new(rows_of, l.trim, l.accent).rows(HEMP).gap(1.0).over(WOOD) },
+        Page { name: "arrow feathers", weight: 0.9, least: 1, skin: |l, _| Skin::new(rows_of, l.trim, l.trim).rows(FEATHERS).gap(1.0).over(WOOD) },
+        Page { name: "tortoise", weight: 0.8, least: 2, skin: |l, _| Skin::new(rows_of, l.trim, l.accent).rows(TORTOISE).gap(0.0).over(WOOD) },
+        Page { name: "pine bark", weight: 0.8, least: 1, skin: |l, _| Skin::new(rows_of, l.trim, l.accent).rows(BARK).gap(3.0).over(WOOD) },
+        Page { name: "mist", weight: 1.4, least: 2, skin: |l, d| Skin::new(scattered, l.trim, l.trim).rows(CLOUD).size(3.0).gap(5.0).at(d.range(0.5, 0.8)).over(WOOD) },
         Page { name: "one gold line", weight: 1.3, least: 0, skin: |l, d| Skin::new(skin::line, l.trim, l.accent).size(1.0).gap(0.0).at(d.range(0.2, 0.7)).over(WOOD | DARK) },
         Page { name: "rings", weight: 1.2, least: 0, skin: |l, d| Skin::new(skin::stripes, l.trim, l.trim).size(1.0).gap(*d.pick(&[7.0, 9.0])).over(WOOD | METAL) },
         Page { name: "both ends dipped", weight: 1.0, least: 0, skin: |l, d| Skin::new(tips, l.dark, l.trim).at(d.range(0.10, 0.17)).over(WOOD | METAL) },
         Page { name: "corners", weight: 1.0, least: 1, skin: |l, _| Skin::new(skin::corners, l.trim, l.trim).size(3.0).over(METAL | WOOD) },
-        Page { name: "fallen petals", weight: 0.9, least: 2, skin: |l, d| Skin::new(scattered, l.accent, l.trim).rows(BLOSSOMS).size(3.0).gap(4.0).at(d.range(0.45, 0.7)).over(WOOD | METAL) },
-        Page { name: "mended", weight: 0.6, least: 3, skin: |l, d| Skin::new(skin::cracks, l.trim, l.trim).size(d.range(8.0, 11.0)).over(WOOD | METAL) },
+        Page { name: "fallen petals", weight: 0.9, least: 2, skin: |l, d| Skin::new(scattered, l.accent, l.trim).rows(BLOSSOMS).size(3.0).gap(4.0).at(d.range(0.45, 0.7)).over(WOOD) },
+        Page { name: "mended", weight: 0.6, least: 3, skin: |l, d| Skin::new(skin::cracks, l.trim, l.trim).size(d.range(8.0, 11.0)).over(WOOD) },
     ],
     marks: &[
         Stamp::drawn(LEAVES), Stamp::drawn(WAVE), Stamp::drawn(HILL), Stamp::drawn(CRANE).least(1), Stamp::drawn(BUTTERFLY).least(1), Stamp::drawn(FAN),
@@ -350,12 +351,12 @@ pub fn mended_with_gold(d: &mut Dice) -> Look {
 }
 pub fn fallen_maples(d: &mut Dice) -> Look {
     let leaf = PERSIMMON.turned(d.range(-14.0, 6.0));
-    let leaves = Skin::new(scattered, leaf, GATE_RED).rows(MAPLE).size(3.0).gap(3.0).at(d.range(0.65, 0.85)).over(WOOD | METAL);
+    let leaves = Skin::new(scattered, leaf, GATE_RED).rows(MAPLE).size(3.0).gap(3.0).at(d.range(0.65, 0.85)).over(WOOD);
     Look { metal: GUARD_IRON.stained(0x4A3424, 0.45).toned(1.15, 1.1), dark: PITCH.toned(0.75, 1.0), trim: SHRINE_GOLD.toned(0.84, 0.7), wood: LEAF_BROWN.toned(0.86, 1.0), wrap: cord(PERSIMMON).toned(0.88, 1.0), blade: DAWN_STEEL, accent: leaf.weave(Weave::Plain), glow: COAL, skin: [leaves, Skin::none()], ..BARE }
 }
 /// The tree by the well flowers before anybody has said that it may.
 pub fn plum_by_night(d: &mut Dice) -> Look {
-    let petals = Skin::new(scattered, BLOSSOM.toned(1.0, d.range(0.9, 1.1)), SHRINE_GOLD.toned(1.2, 1.0)).rows(BLOSSOMS).size(3.0).gap(3.0).at(0.7).over(WOOD | METAL);
+    let petals = Skin::new(scattered, BLOSSOM.toned(1.0, d.range(0.9, 1.1)), SHRINE_GOLD.toned(1.2, 1.0)).rows(BLOSSOMS).size(3.0).gap(3.0).at(0.7).over(WOOD);
     Look { metal: GUARD_IRON.toned(1.2, 0.8), dark: PITCH.toned(0.85, 1.0), trim: ROSE, wood: PLUM_BLACK, wrap: cord(BLOSSOM).toned(0.9, 0.95), blade: PLUM_STEEL, accent: BLOSSOM, glow: COAL, skin: [petals, Skin::none()], ..BARE }
 }
 /// White, black at the tips of it, and red in one place.
@@ -387,7 +388,7 @@ pub fn moonless(_: &mut Dice) -> Look {
 /// One hears it three valleys off, and one's feet have gone before one knows it.
 pub fn festival_drum(d: &mut Dice) -> Look {
     let heads = Skin::new(drumheads, PAPER, URUSHI).over(WOOD);
-    Look { metal: GUARD_IRON.toned(0.85, 0.7), dark: PITCH.toned(0.68, 0.5), trim: GUARD_IRON.toned(1.5, 0.4), wood: DRUM_WOOD.toned(d.range(0.92, 1.05), 1.1), wrap: cord(DRUM_WOOD).toned(1.0, 1.1), blade: SAND_STEEL.toned(0.95, 0.6), accent: GATE_RED.weave(Weave::Plain), glow: COAL, skin: [heads, Skin::none()], ..BARE }
+    Look { metal: RIVER_STONE.toned(1.05, 0.5), dark: PITCH.toned(0.62, 0.5), trim: GUARD_IRON.toned(0.88, 0.6), wood: DRUM_WOOD.toned(d.range(1.12, 1.25), 0.95), wrap: cord(GATE_RED), blade: SAND_STEEL.toned(0.95, 0.6), accent: PAPER, glow: COAL, skin: [heads, Skin::none()], ..BARE }
 }
 /// Ribs of split bamboo under oiled paper. It does not keep anything out.
 pub fn paper_lantern(d: &mut Dice) -> Look {
