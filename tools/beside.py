@@ -25,7 +25,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PICTURES = os.path.join(ROOT, "weapon_concept_images")
 WALL = np.array([77, 105, 113])
 
-# picture, and where on it (left, top, right, bottom); which way it is looked at to begin with: yaw, pitch
+# picture, and where on it (left, top, right, bottom); which way it is looked at to begin with: yaw, pitch, and how it leans
 PAIRS = {
     "The Long Argument": ("concept_rifle_01", None, (30, 6)),
     "Closing Time": ("concept_shotgun_scrap_00", None, (30, 6)),
@@ -38,7 +38,7 @@ PAIRS = {
     "Whisper": ("concept_pistol_scrap_01", None, (28, 4)),
     "Fever": ("concept_pistol_scrap_00", None, (28, 4)),
     "The Kiln": ("concept_rifle_scrap_00", None, (30, 6)),
-    "Two Opinions": ("concept_spear_scrap_00", None, (30, 12)),
+    "Two Opinions": ("concept_spear_scrap_00", None, (120, 50, -105)),
     "It Hums": ("concept_pistol_alien_00", None, (30, 6)),
     "Three Moons": ("concept_railgun_alien_00", None, (30, 6)),
     "Patience of Glass": ("concept_sniper_alien_00", None, (28, 4)),
@@ -133,7 +133,13 @@ def picture(name):
         mask = np.zeros(rgb.shape[:2], bool)
         for m in islands(rgb):
             mask[y0:y1, x0:x1] |= m[y0:y1, x0:x1]
-    ys, xs = np.nonzero(mask)
+    # (some of them have a hair or two beside the weapon that belongs to nothing: whatever is not two squares thick does not count)
+    core = mask[:-1, :-1] & mask[1:, :-1] & mask[:-1, 1:] & mask[1:, 1:]
+    solid = np.zeros_like(mask)
+    for dy in (0, 1):
+        for dx in (0, 1):
+            solid[dy : dy + core.shape[0], dx : dx + core.shape[1]] |= core
+    ys, xs = np.nonzero(solid)
     y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
     return rgb[y0:y1, x0:x1], mask[y0:y1, x0:x1], start
 
@@ -146,33 +152,43 @@ def arms():
 
 
 def drawn(tool, name, w, h, v):
-    """The weapon as it looks from there, its outline fitted into the same frame."""
+    """The weapon as it looks from there: `v` is yaw, pitch, how many of its lengths away, how far it leans; then how much wider
+    than the picture it is (some of them are cut off at the rim), and how far it is off the middle, across and down."""
+    yaw, pitch, near, roll, wide, dx, dy = v
+    big, tall = max(8, round(w * wide)), h * 3
     with tempfile.NamedTemporaryFile(suffix=".png") as f:
-        subprocess.run([tool, "one", name, f.name, str(w), str(h), *(f"{x:.3f}" for x in v)], check=True, stderr=subprocess.DEVNULL)
+        subprocess.run([tool, "one", name, f.name, str(big), str(tall), *(f"{x:.3f}" for x in (yaw, pitch, max(near, 0.25), 1.0, roll))], check=True, stderr=subprocess.DEVNULL)
         a = np.asarray(Image.open(f.name).convert("RGB")).astype(int)
-    m = np.abs(a - WALL).sum(2) > 3
-    return a, m
+    x, y = round((big - w) / 2 + dx * w), round((tall - h) / 2 + dy * h)
+    out = np.broadcast_to(WALL, (h, w, 3)).copy()
+    x0, x1, y0, y1 = max(x, 0), min(x + w, big), max(y, 0), min(y + h, tall)
+    if x1 > x0 and y1 > y0:
+        out[y0 - y : y1 - y, x0 - x : x1 - x] = a[y0:y1, x0:x1]
+    return out, np.abs(out - WALL).sum(2) > 3
 
 
 def fit(tool, name, w, h, mask, start):
-    def miss(v, k=1):
-        a, m = drawn(tool, name, w // k, h // k, (v[0], v[1], max(v[2], 0.25), 1.0, v[3]))
-        q = mask[::k, ::k][: m.shape[0], : m.shape[1]]
-        m = m[: q.shape[0], : q.shape[1]]
+    k = max(1, w // 260)
+    q = mask[::k, ::k]
+
+    def miss(v):
+        m = drawn(tool, name, q.shape[1], q.shape[0], v)[1]
         return 1 - (q & m).sum() / max((q | m).sum(), 1)
 
     # from both flanks, coarsely; then closer and closer round the best
-    tries = [(y + s, p, n, 0.0) for s in ((0, 180) if start[0] < 90 else (0,)) for y in (start[0] - 10, start[0], start[0] + 14) for p in (start[1] - 3, start[1] + 6) for n in (0.8, 1.6)]
-    k = max(1, w // 260)
+    lean = start[2] if len(start) > 2 else 0.0
+    tries = [(y + s, p, n, lean, 1.0, 0.0, 0.0) for s in ((0, 180) if start[0] < 90 and lean == 0 else (0,)) for y in (start[0] - 10, start[0], start[0] + 14) for p in (start[1] - 3, start[1] + 6) for n in (0.8, 1.6)]
     with ThreadPoolExecutor(4) as pool:
-        best = min(zip(pool.map(lambda v: miss(v, k), tries), tries))
-        step = np.array([8.0, 5.0, 0.4, 3.0])
-        for _ in range(7):
-            v = np.array(best[1])
-            near = [tuple(v + step * np.array(d)) for d in ((1, 0, 0, 0), (-1, 0, 0, 0), (0, 1, 0, 0), (0, -1, 0, 0), (0, 0, 1, 0), (0, 0, -1, 0), (0, 0, 0, 1), (0, 0, 0, -1), (1, 1, 0, 0), (-1, -1, 0, 0), (1, -1, 0, 0), (-1, 1, 0, 0))]
-            now = min(zip(pool.map(lambda v: miss(v, k), near), near))
+        best = min(zip(pool.map(miss, tries), tries))
+        step = np.array([8.0, 5.0, 0.4, 3.0, 0.06, 0.04, 0.04])
+        ways = [np.eye(7)[i] * s for i in range(7) for s in (1, -1)] + [np.array(d + (0,) * 5) for d in ((1, 1), (-1, -1), (1, -1), (-1, 1))]
+        for _ in range(16):
+            near = [tuple(np.array(best[1]) + step * d) for d in ways]
+            now = min(zip(pool.map(miss, near), near))
             if now[0] < best[0] - 1e-4:
                 best = now
+            elif step[0] < 0.6:
+                break
             else:
                 step /= 2
     return best[1]
@@ -182,7 +198,7 @@ def beside(tool, name, out):
     rgb, mask, start = picture(name)
     h, w = mask.shape
     v = fit(tool, name, w, h, mask, start)
-    a, m = drawn(tool, name, w, h, (v[0], v[1], max(v[2], 0.25), 1.0, v[3]))
+    a, m = drawn(tool, name, w, h, v)
     both = mask & m
     far = np.linalg.norm(lab(rgb)[both] - lab(a)[both], axis=1)
     top = np.where(mask[..., None], rgb, WALL)
