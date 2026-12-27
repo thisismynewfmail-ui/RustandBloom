@@ -628,6 +628,13 @@ impl BloomWorld {
         Vector2i::new(a as i32, b as i32)
     }
 
+    /// Milliseconds a frame of them takes: on the average, and the most since this was last asked.
+    #[func]
+    fn herd_cost(&mut self) -> Vector2 {
+        let m = &mut self.herd.flocks.ms;
+        Vector2::new(m.0, std::mem::take(&mut m.1))
+    }
+
     /// Where the exhibited buildings stand: centre and size, for the camera.
     #[func]
     fn exhibits(&self) -> VarArray {

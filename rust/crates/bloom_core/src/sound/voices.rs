@@ -98,7 +98,8 @@ pub fn carry(name: &str) -> Option<f32> {
     }
     let of = LIKE.iter().find(|l| l.0 == name).map_or(name, |l| l.1);
     Some(match of {
-        "howl" | "roar_cat" | "trumpet" => 420.0,
+        // (the last is no animal, but a mountain; it is heard from as far off)
+        "howl" | "roar_cat" | "trumpet" | "rumble" => 420.0,
         "bugle" | "whoop" | "crane" => 340.0,
         "bellow" | "roar" | "bray" | "owl" | "eagle" => 220.0,
         "honk" | "crow" | "gull" | "yowl" | "yip" | "whistle" | "scream_bird" | "neigh" | "moo" | "bark" => 170.0,
@@ -473,6 +474,10 @@ mod tests {
                 assert!(DAWNS.contains(c) || s[s.len() - 1].abs() < 2500, "{c} is cut off");
             }
             n += 1;
+        }
+        // whatever `air` in the bridge sets down over the hill has to carry from there
+        for c in ["rumble", "howl", "owl", "crow", "gull"] {
+            assert!(carry(c).is_some_and(|f| f > 160.0), "{c} would not be heard");
         }
         eprintln!("{n} voices");
     }

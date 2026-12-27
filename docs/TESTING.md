@@ -52,7 +52,8 @@ cargo run --profile quick -p bloom_core --example look -- out.ppm arch=bakery,ta
 `cargo run --profile quick -p bloom_core --example beasts -- out.png names=moose,wolf` draws them without the engine: `doing=graze`,
 `speed=run strip=6` for the phases of a gait, `age`, `male`, `winter`, `eaten`, `air`, `yaw`, `zoom`. In the engine,
 `parade=1` stands them in rows and `beasts=60` lets a country live for a minute first, with nobody else in the world
-(see the head of `godot/scripts/view.gd`): `biome=savanna beasts=60 beast=lion off=3`.
+(see the head of `godot/scripts/view.gd`): `biome=savanna beasts=60 beast=lion off=3`, or `herd=zebra` for all of them.
+`--example voices -- folder howl,bugle` writes voices as files, to listen to.
 
 ### Looking at places
 
