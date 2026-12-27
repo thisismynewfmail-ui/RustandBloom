@@ -443,7 +443,7 @@ pub fn great_hilt(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let [z, a, _] = s.crown;
     b.cube([0.0, 0.0, (z + a) * 0.5], [1.9, 2.4, z - a], l.wood);
     b.cube([0.0, 0.0, 0.5], [2.8, 3.4, 1.0], l.trim);
-    b.cube([0.0, 0.0, 8.8], [2.9, 3.4, 0.9], l.trim);
+    b.cube([0.0, 0.0, 8.8], [2.9, 3.4, 0.9], l.dark);
     b.cube([0.0, 0.0, z - 0.3], [2.6, 3.0, 0.8], l.trim);
     // the part of the blade that is not sharp, in leather
     b.cube([0.0, 0.0, -3.4], [1.3, 3.2, 6.0], l.wrap);
@@ -459,7 +459,7 @@ pub fn chain_hilt(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let n = ((z - a - 1.0) / 1.9) as i32;
     for i in 0..n {
         let q = a + 1.2 + i as f32 * (z - a - 2.0) / n as f32;
-        b.turned([0.0, 0.0, q], [if i % 2 == 0 { 14.0 } else { -14.0 }, 0.0, 0.0], |b| { b.cube([0.0, 0.0, q], [2.6, 3.2, 0.8], l.metal.toned(1.25, 1.0)); });
+        b.turned([0.0, 0.0, q], [if i % 2 == 0 { 14.0 } else { -14.0 }, 0.0, 0.0], |b| { b.cube([0.0, 0.0, q], [2.6, 3.2, 0.8], l.metal); });
     }
     b.cube([0.0, 0.0, 0.5], [2.8, 3.5, 1.0], l.trim);
     b.cube([0.0, 0.0, z - 0.3], [2.7, 3.3, 0.9], l.trim);
@@ -729,13 +729,13 @@ pub fn wire_binding(b: &mut Bench, s: &mut Seat, k: &Spec) {
     file(b);
 }
 
-/// Velvet, once red, held on with rows of brass nails.
+/// Velvet, held on with a row of brass nails.
 pub fn nailed_velvet(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [a, z, _] = s.crown;
-    let cloth = l.accent.weave(Weave::Plain).toned(0.72, 0.9).grain(0.6);
+    let cloth = l.wrap.weave(Weave::Plain);
     let step = 3 + (k.whim[1] * 1.9) as i32;
-    sleeve(b, s, k, a - 0.05, z + 0.05, 0.5, cloth).draw(F::Flanks, |t, _| for u in 0..t.w { for v in 0..t.h { if v == t.h / 2 && u % step == 1 { let c = l.trim.at(4); t.put(u, v, c) } } });
+    sleeve(b, s, k, a - 0.05, z + 0.05, 0.5, cloth).draw(F::Flanks, |t, _| for u in 0..t.w { for v in 0..t.h { if v == t.h / 2 && u % step == 1 { t.put(u, v, l.trim.at(4)) } } });
     sleeve(b, s, k, a, a - 0.7, 0.8, l.trim);
     sleeve(b, s, k, z + 0.7, z, 0.8, l.trim);
     file(b);
@@ -856,7 +856,7 @@ pub fn rondel(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.face;
     let r = 2.7 + k.whim[0] * 0.4;
-    b.oct([0.0, 0.0], r, z + 0.1, z - 0.8, l.metal);
+    b.oct([0.0, 0.0], r, z + 0.1, z - 0.8, l.dark);
     b.oct([0.0, 0.0], r * 0.6, z - 0.75, z - 1.4, l.trim);
     file(b);
 }
@@ -866,7 +866,7 @@ pub fn swept_guard(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let h = match k.class { Class::Great => 7.4, Class::Knife => 3.6, _ => 5.0 } + k.whim[0] * 1.4;
     let z = s.face - 0.5;
-    b.cube([0.0, 0.0, z], [2.7, 3.6, 1.7], l.metal);
+    b.cube([0.0, 0.0, z], [2.7, 3.6, 1.7], l.dark);
     b.gem(1.3, 0.0, z, 1.6, 0.4, l.trim);
     for q in [1.0, -1.0] {
         b.rod([0.0, q * 1.4, z], [0.0, q * h * 0.7, z - 0.6], 1.3, false, l.metal);
@@ -1046,7 +1046,7 @@ pub fn guard_chain(b: &mut Bench, s: &mut Seat, _: &Spec) {
 pub fn haft_disc(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.crown[1] - 0.3;
-    b.oct([0.0, 0.0], 3.0 + k.whim[1] * 0.6, z, z - 0.8, l.metal);
+    b.oct([0.0, 0.0], 3.0 + k.whim[1] * 0.6, z, z - 0.8, l.dark);
     b.bar([0.0, 0.0], s.bore + 0.9, z - 0.7, z - 1.7, l.trim);
     file(b);
 }
@@ -1065,7 +1065,7 @@ pub fn square_pommel(b: &mut Bench, s: &mut Seat, k: &Spec) {
     file(b);
 }
 
-/// A wheel with a cross on it. They put one on everything.
+/// A wheel with a stone in the middle of it, on both sides, so that neither hand feels passed over.
 pub fn wheel_pommel(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.tail[0];
@@ -1074,8 +1074,8 @@ pub fn wheel_pommel(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.cube([0.0, 0.0, z + 0.2], [1.8, 2.2, 1.0], l.dark);
     b.turned([0.0, 0.0, c], [0.0, 90.0, 0.0], |b| { b.oct([0.0, 0.0], r, c + 0.8, c - 0.8, l.metal); });
     b.both(|b| {
-        b.cube([0.85, 0.0, c], [0.4, r * 1.5, 0.8], l.trim);
-        b.cube([0.85, 0.0, c], [0.36, 0.8, r * 1.5], l.trim);
+        b.cube_r([0.85, 0.0, c], [0.4, r * 1.1, r * 1.1], [45.0, 0.0, 0.0], l.trim);
+        b.cube_r([0.95, 0.0, c], [0.4, r * 0.5, r * 0.5], [45.0, 0.0, 0.0], l.accent);
     });
     s.tail[0] = c + r;
     file(b);
@@ -1910,19 +1910,87 @@ fn arm(k: &Spec) -> f32 {
     (28.6 + (k.long - 29.0) * 0.30).clamp(27.0, 31.6)
 }
 
+/// Plate for Eisenbart's heads and blades, cut as `forge` cuts it, but polished: the light lies in the middle of its length
+/// and goes down toward both ends in long clean steps, no square of it by chance. `@` is thick, `%` thick and in the
+/// groove, `-` ground thin; any letter of `Look::ink` is let into the thick of it, flush. A full stop is nothing.
+fn polished(b: &mut Bench, at: P3, thick: f32, mat: Mat, rows: &[&str]) {
+    let g: Vec<Vec<char>> = rows.iter().map(|r| r.chars().collect()).collect();
+    let (w, h) = (g.iter().map(|r| r.len()).max().unwrap_or(0), g.len());
+    let get = |u: usize, v: usize| g.get(v).and_then(|r| r.get(u)).copied().unwrap_or('.');
+    let (seed, l) = (b.dice.next(), b.look);
+    // where one step ends is a square or two further on in the next row
+    let step = |u: usize, v: usize| {
+        let q = ((u as f32 + 0.5 + (crate::dice::at(v as i32, 3, seed) - 0.5) * 3.0) / w as f32 - 0.45).abs() * 2.0;
+        let k = 2.0 + 1.5 * (0.7 - q * q * 1.5) - v as f32 / h as f32 * 0.7 + match get(u, v) { '%' => -1.7, '-' => 1.4, _ => 0.0 };
+        k.round() as i32
+    };
+    let paint = |t: &mut crate::paint::Tile, u0: usize, v0: usize| for v in 0..t.h { for u in 0..t.w {
+        let (x, y) = (u0 + u as usize, v0 + v as usize);
+        match get(x, y) { '@' | '%' | '-' => t.own(u, v, step(x, y)), c => if let Some(q) = l.ink(c, &mat) { t.put(u, v, q) } }
+    } };
+    let thin: Vec<String> = g.iter().map(|r| r.iter().map(|c| if *c == '-' { '3' } else { '.' }).collect()).collect();
+    if thin.iter().any(|r| r.contains('3')) {
+        let thin: Vec<&str> = thin.iter().map(|s| s.as_str()).collect();
+        b.plate(at[0], at[1], at[2], &thin, mat).draw(F::All, |t, _| for v in 0..t.h { for u in 0..t.w { if get(u as usize, v as usize) == '-' { t.own(u, v, step(u as usize, v as usize)) } } });
+    }
+    let body = |u: usize, v: usize| !matches!(get(u, v), '.' | '-');
+    let mut done = vec![false; w * h];
+    for v in 0..h {
+        for u in 0..w {
+            if done[v * w + u] || !body(u, v) { continue }
+            let free = |x: usize, y: usize, done: &[bool]| !done[y * w + x] && body(x, y);
+            let e = (u..w).take_while(|x| free(*x, v, &done)).last().unwrap_or(u) + 1;
+            let d = (v..h).take_while(|y| (u..e).all(|x| free(x, *y, &done))).last().unwrap_or(v) + 1;
+            (v..d).for_each(|y| (u..e).for_each(|x| done[y * w + x] = true));
+            // (each a hair longer below, and a hair thinner than what is above it: or a line of light shows where they meet)
+            b.cube([at[0], at[1] - (v + d) as f32 * 0.5 - 0.03, at[2] - (u + e) as f32 * 0.5], [thick - 0.02 * v as f32, (d - v) as f32 + 0.06, (e - u) as f32], mat).draw(F::Sides, |t, _| paint(t, u, v));
+        }
+    }
+}
+/// What a drawing on a blade is let in with: silver or gold where one could see it on the steel, and black where not.
+fn engraved(b: &Bench) -> char {
+    if b.look.trim.apart(&b.look.blade) > 0.16 { 'd' } else { 'h' }
+}
+
+/// A long blade of that, with an edge above and below; `shape` as for `blade`. Where it is broad enough there is a groove
+/// down the middle, and on one that has been paid for the first half of the groove has silver in it. Says where it ends.
+fn polished_blade(b: &mut Bench, k: &Spec, [z, thick]: [f32; 2], n: i32, back: bool, shape: impl Fn(i32) -> (i32, i32)) -> f32 {
+    let n = n.max(3);
+    let v: Vec<(i32, i32)> = (0..n).map(&shape).collect();
+    let (lo, hi) = v.iter().fold((i32::MAX, i32::MIN), |q, s| (q.0.min(s.0), q.1.max(s.1)));
+    let wire = ["ddd.", "dd.", "d.."][(k.whim[1] * 2.99) as usize].as_bytes();
+    let ink = engraved(b);
+    let rows: Vec<String> = (0..hi - lo).map(|r| {
+        let y = hi - 1 - r;
+        v.iter().enumerate().map(|(u, (a, c))| {
+            let (up, down, high) = (c - 1 - y, y - a, c - a);
+            if y < *a || y >= *c { '.' }
+            else if down == 0 || back && up == 0 { '-' }
+            else if (high >= 5 && up == high / 2 || high == 4 && up == 1) && u > 0 && (u as i32) < n * 7 / 10 {
+                let inlaid = k.grade >= 3 && u > 1 && (u as i32) < n * 45 / 100 && wire[u % wire.len()] == b'd';
+                if inlaid { ink } else { '%' }
+            }
+            else { '@' }
+        }).collect()
+    }).collect();
+    let rows: Vec<&str> = rows.iter().map(|r| r.as_str()).collect();
+    polished(b, [0.0, hi as f32, z], thick, b.look.blade, &rows);
+    z - n as f32
+}
+
 /// Two edges, a groove down the middle, and no nonsense.
 pub fn arming_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let n = squares(arm(k));
     let broad = k.whim[0] < 0.5;
-    let end = blade(b, s.nose, n, 0.8, l.blade, if broad { Ground::Fuller } else { Ground::Two }, |u| {
+    let end = polished_blade(b, k, [s.nose, 0.8], n, true, |u| {
         let left = n - u;
         if left <= 2 { (0, 1) } else if left <= 5 || !broad { (-1, 2) } else { (-2, 3) }
     });
     if !broad {
-        b.cube([0.0, 0.5, s.nose - n as f32 * 0.3], [1.1, 0.9, n as f32 * 0.56], l.blade.toned(0.7, 1.0));
+        b.cube([0.0, 0.5, s.nose - n as f32 * 0.3], [1.1, 0.9, n as f32 * 0.56], l.blade);
     }
-    let_in(b, s, k, end, 0.5);
+    bare_blade(b, s, end, 0.5);
     file(b);
 }
 
@@ -2239,29 +2307,27 @@ pub fn hot_wire(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// As long as a boy, and broad enough to be seen coming.
 pub fn double_hander(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let l = b.look;
     let n = squares(k.long);
-    let end = blade(b, s.nose, n, 0.95, l.blade, Ground::Fuller, |u| {
+    let end = polished_blade(b, k, [s.nose, 0.95], n, true, |u| {
         let left = n - u;
         if left <= 2 { (0, 1) } else if left <= 6 { (-1, 2) } else { (-2, 3) }
     });
-    let_in(b, s, k, end, 0.5);
+    bare_blade(b, s, end, 0.5);
     file(b);
 }
 
 /// It runs in waves, like something that is still burning.
 pub fn flame_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let l = b.look;
     let n = squares(k.long * 0.96);
     let turn = 5 + (k.whim[0] * 2.9) as i32;
-    let end = blade(b, s.nose, n, 0.9, l.blade, Ground::Fuller, |u| {
+    let end = polished_blade(b, k, [s.nose, 0.9], n, true, |u| {
         let left = n - u;
         if left <= 2 { return (0, 1) }
         // one side of it turns a little after the other
         let w = |u: i32| if u < 6 { 0 } else { (u / turn) % 2 };
         if left <= 5 { (-1, 2) } else { (-2 + w(u), 2 + w(u + 2)) }
     });
-    let_in(b, s, k, end, 0.5);
+    bare_blade(b, s, end, 0.5);
     file(b);
 }
 
@@ -2269,17 +2335,21 @@ pub fn flame_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn headsman_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let n = (k.long * 0.84).round().max(16.0) as usize;
+    let ink = engraved(b);
     let rows: Vec<String> = (0..7).map(|v| (0..n).map(|u| match (v, u, n - u) {
         (0, _, 1) | (6, _, 1) => '.',
         (0, ..) | (6, ..) => '-',
-        (3, u, r) if u > 1 && r > 9 => '%',
+        // three holes near the end of it, and a branch of thorns from the hilt to there on a dear one
         (2, _, 3) | (4, _, 3) | (3, _, 5) => '.',
+        (3, u, r) if u > 1 && r > 9 => if k.grade > 2 { ink } else { '%' },
+        (2, u, r) if k.grade > 2 && r > 10 && u % 8 == 4 => ink,
+        (4, u, r) if k.grade > 2 && r > 10 && u % 8 == 0 && u > 0 => ink,
         _ => '@',
     }).collect()).collect();
     let rows: Vec<&str> = rows.iter().map(|r| r.as_str()).collect();
-    forge(b, [0.0, 3.5, s.nose], 1.0, l.blade, &rows);
+    polished(b, [0.0, 3.5, s.nose], 1.0, l.blade, &rows);
     let end = s.nose - n as f32;
-    let_in(b, s, k, end, 0.0);
+    bare_blade(b, s, end, 0.0);
     file(b);
 }
 
@@ -2287,9 +2357,9 @@ pub fn headsman_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn parrying_hooks(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let z = s.face - 6.2;
-    b.cube([0.0, 0.0, z - 0.6], [1.5, 5.8, 1.4], l.metal);
+    b.cube([0.0, 0.0, z - 0.6], [1.5, 5.8, 1.4], l.dark);
     for q in [0.0, 180.0] {
-        b.turned([0.0, 0.0, z], [0.0, 0.0, q], |b| forge(b, [0.0, 6.0, z + 0.6], 0.9, l.blade, &["..--", ".@@-", "@@@.", "@@.."]));
+        b.turned([0.0, 0.0, z], [0.0, 0.0, q], |b| polished(b, [0.0, 6.0, z + 0.6], 0.9, l.blade, &["..--", ".@@-", "@@@.", "@@.."]));
     }
     file(b);
 }
@@ -2426,7 +2496,7 @@ pub fn ringed_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
         b.bar([0.0, 0.0], 3.3, q, q - 0.9, l.trim);
     }
     let long = (tail - nose) * 0.24;
-    b.turned([0.0; 3], [0.0, 0.0, 45.0], |b| b.both(|b| { b.cube([1.45, 0.0, nose + 1.0 + long * 0.5], [0.5, 1.2, long], l.metal); }));
+    b.turned([0.0; 3], [0.0, 0.0, 45.0], |b| b.both(|b| { b.cube([1.45, 0.0, nose + 1.0 + long * 0.5], [0.5, 1.2, long], l.dark); }));
     file(b);
 }
 
@@ -2434,15 +2504,14 @@ pub fn ringed_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn fluted_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (tail, nose) = hafted(b, s, k, 2.4);
-    let dark = l.metal.toned(1.3, 1.0);
-    b.bar([0.0, 0.0], 2.4, tail, nose, dark.weave(Weave::Ribs));
+    b.bar([0.0, 0.0], 2.4, tail, nose, l.metal);
     let from = s.crown[1] - 0.6;
     let n = 7;
     let step = ((from - nose - 6.0) / n as f32).clamp(0.5, 2.2);
     let a = from - 1.4 - k.whim[0] * 2.0;
     // each square a little further round than the last
     for i in 0..n {
-        b.turned([0.0; 3], [0.0, 0.0, i as f32 * 90.0 / n as f32], |b| { b.bar([0.0, 0.0], 2.8, a - i as f32 * step, a - (i + 1) as f32 * step + 0.02, dark); });
+        b.turned([0.0; 3], [0.0, 0.0, i as f32 * 90.0 / n as f32], |b| { b.bar([0.0, 0.0], 2.8, a - i as f32 * step, a - (i + 1) as f32 * step + 0.02, l.dark); });
     }
     for z in [a + 0.9, a - n as f32 * step + 0.1] {
         b.bar([0.0, 0.0], 3.4, z, z - 0.9, l.trim);
@@ -2933,11 +3002,11 @@ pub fn flanged_head(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = s.nose + 1.6;
     let n = 6 + (k.whim[2] * 2.9) as i32;
     b.bar([0.0, 0.0], 3.4, z + 1.2, z, l.trim);
-    b.bar([0.0, 0.0], 2.7, z, z - 7.4, l.metal);
+    b.bar([0.0, 0.0], 2.7, z, z - 7.4, l.dark);
     b.bar([0.0, 0.0], 3.2, z - 7.2, z - 8.4, l.trim);
-    let rows: &[&str] = if k.whim[3] < 0.5 { &["...--..", ".-*@@-.", "-@@@@@-", "@@@@@@@"] } else { &["..---..", ".-@@@-.", ".@@@@@.", "@@@@@@@"] };
+    let rows: &[&str] = if k.whim[3] < 0.5 { &["...--..", ".-@@@-.", "-@@@@@-", "@@@@@@@"] } else { &["..---..", ".-@@@-.", ".@@@@@.", "@@@@@@@"] };
     for i in 0..n {
-        b.turned([0.0; 3], [0.0, 0.0, i as f32 * 360.0 / n as f32], |b| forge(b, [0.0, 5.2, z - 0.1], 0.6, l.blade, rows));
+        b.turned([0.0; 3], [0.0, 0.0, i as f32 * 360.0 / n as f32], |b| polished(b, [0.0, 5.2, z - 0.1], 0.6, l.blade, rows));
     }
     mace_done(b, s, z, z - 8.4, 5.0);
     file(b);
@@ -2949,9 +3018,9 @@ pub fn morning_star(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = s.nose - 2.2;
     let long = 5.4 + k.whim[2];
     b.bar([0.0, 0.0], 3.3, z + 5.2, z + 3.6, l.trim);
-    b.oct([0.0, 0.0], 2.3, z + 3.7, z + 2.4, l.metal);
+    b.oct([0.0, 0.0], 2.3, z + 3.7, z + 2.4, l.dark);
     b.oct([0.0, 0.0], 3.3, z + 2.45, z - 2.0, l.metal);
-    b.oct([0.0, 0.0], 2.3, z - 1.95, z - 3.2, l.metal);
+    b.oct([0.0, 0.0], 2.3, z - 1.95, z - 3.2, l.dark);
     star(b, z + 0.2, 3.0, long, 8, l.blade);
     thorn(b, [0.0, 0.0, z - 3.0], [0.0, 0.0, z - long - 1.0], 1.8, 0.3, l.blade);
     mace_done(b, s, z + 3.0, z - 3.4, long);
@@ -3007,18 +3076,18 @@ fn chain(b: &mut Bench, at: P3, way: P3, n: i32, mat: Mat) {
     }
 }
 
-/// A cross, black, with bright edges, and no more forgiving than most.
+/// The cross that is carried in front, three leaves at the end of each arm. It is no more forgiving than most.
 pub fn iron_cross(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.nose + 1.4;
     b.bar([0.0, 0.0], 3.3, z + 1.0, z - 0.8, l.trim);
     let rows: &[&str] = if k.whim[2] < 0.5 {
-        &["....deeed....", "....d%%%d....", ".....d%d.....", ".....d%d.....", "dd...d%d...dd", "e%ddd@@@ddd%e", "e%%%%@v@%%%%e", "e%ddd@@@ddd%e", "dd...d%d...dd", ".....d%d.....", ".....d%d.....", "....d%%%d....", "....deeed...."]
+        &["......d......", ".....@@@.....", ".....@@@.....", ".....@%@.....", "..@..@%@..@..", ".@@@@@%@@@@@.", "d@%%%%v%%%%@d", ".@@@@@%@@@@@.", "..@..@%@..@..", ".....@%@.....", ".....@@@.....", ".....@@@.....", "......d......"]
     } else {
-        &["....ded......", "....d%d......", "....d%d......", "ddddd%ddddddd", "e%%%%v%%%%%%e", "ddddd%ddddddd", "....d%d......", "....d%d......", "....ded......"]
+        &["....@@@......", "....@%@......", "....@%@......", "@@@@@%@@@@@@@", "@%%%%v%%%%%%@", "@@@@@%@@@@@@@", "....@%@......", "....@%@......", "....@@@......"]
     };
     let half = rows.len() as f32 * 0.5;
-    forge(b, [0.0, half, z - 0.4], 2.0, l.metal.toned(1.15, 1.0), rows);
+    polished(b, [0.0, half, z - 0.4], 2.0, l.metal, rows);
     b.both(|b| { b.gem(1.0, 0.0, z - 0.4 - if k.whim[2] < 0.5 { 6.5 } else { 5.5 }, 1.6, 0.4, l.accent); });
     mace_done(b, s, z - 1.0, z - 13.4, half);
     s.port = [0.0, 1.8, z + 2.0];
@@ -3574,13 +3643,13 @@ pub fn horned_spear(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = socket(b, s, l.metal);
     let n = 15 + (k.whim[2] * 3.0) as i32;
-    let end = blade(b, z + 0.6, n, 0.9, l.blade, Ground::Fuller, |u| {
+    let end = polished_blade(b, k, [z + 0.6, 0.9], n, true, |u| {
         let left = n - u;
         let w = if left <= 2 { 0 } else if left <= 5 { 1 } else { 2 };
         (-w, w + 1)
     });
     for q in [0.0, 180.0] {
-        b.turned([0.0, 0.5, z], [0.0, 0.0, q], |b| forge(b, [0.09, 6.0, z + 0.6], 0.8, l.blade, &["...--", "..-@-", ".-@@.", "-@@..", "@@@.."]));
+        b.turned([0.0, 0.5, z], [0.0, 0.0, q], |b| polished(b, [0.09, 6.0, z + 0.6], 0.8, l.blade, &["...--", "..-@-", ".-@@.", "-@@..", "@@@.."]));
     }
     b.gem(0.6, 0.5, z - 0.6, 2.0, 0.5, l.accent);
     spear_done(b, s, z, end);
@@ -3911,10 +3980,10 @@ pub fn halberd(b: &mut Bench, s: &mut Seat, k: &Spec) {
     } else {
         &["...@@@...", "..@@@@@..", ".@@@_@@@.", "@@@___@@@", "@@@@_@@@@", "@@@@@@@@@", "---@@@---", "...---..."]
     };
-    b.cube([0.0, 0.0, z + 0.6], [2.6, 4.0, 7.0], l.metal);
-    forge(b, [0.0, -1.2, z + 5.0], 1.0, l.blade, rows);
+    b.cube([0.0, 0.0, z + 0.6], [2.6, 4.0, 7.0], l.metal).print(F::Sides, 2, 0, &[".d.", "dwd", "dvd"]);
+    polished(b, [0.0, -1.2, z + 5.0], 1.0, l.blade, rows);
     // behind: a beak that hooks down
-    forge(b, [0.0, 7.4, z + 3.6], 1.0, l.blade, &["-.....", "-@-...", ".-@@-.", "..@@@.", "..@@@.", ".@@@@."]);
+    polished(b, [0.0, 7.4, z + 3.6], 1.0, l.blade, &["-.....", "-@-...", ".-@@-.", "..@@@.", "..@@@.", ".@@@@."]);
     let end = z - 15.0 - k.whim[3] * 3.0;
     b.bar([0.0, 0.0], 1.7, z - 2.6, end + 6.0, l.blade);
     thorn(b, [0.0, 0.0, end + 6.0], [0.0, 0.0, end], 2.4, 0.2, l.blade);
@@ -3933,8 +4002,8 @@ pub fn long_crescent(b: &mut Bench, s: &mut Seat, k: &Spec) {
         &["....................--", "..................@@@-", "................@@@@-.", "@@.............@@@@@-.", "@@@@@@@@@@@@@@@@@@@@-.", ".@@@@@@@@@@@@@@@@@@-..", ".-@@@@@@@@@@@@@@@@-...", "..--@@@@@@@@@@@@--....", "....------------......"]
     };
     // it lies along under the end of the pole, and goes on past it
-    forge(b, [0.0, 2.0, z + 12.0], 1.0, l.blade, rows);
-    b.cube([0.0, -1.2, z + 11.0], [2.2, 3.4, 1.8], l.metal);
+    polished(b, [0.0, 2.0, z + 12.0], 1.0, l.blade, rows);
+    b.cube([0.0, -1.2, z + 11.0], [2.2, 3.4, 1.8], l.dark);
     b.bar([0.0, 0.0], s.bore + 0.6, z + 11.8, z + 10.2, l.trim);
     b.at.edge = Some([[0.0, -5.0, z + 9.0].into(), [0.0, 1.0, z - 10.0].into()]);
     s.port = [0.0, 1.8, z + 4.0];
@@ -3948,15 +4017,15 @@ pub fn crows_beak(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let pole = k.class == Class::Bill;
     let z = if pole { socket(b, s, l.metal) + 0.6 } else { s.nose + 1.0 };
     b.cube([0.0, 0.0, z - 1.4], [2.8, 4.4, 4.6], l.metal);
-    b.cube([0.0, 0.0, z - 1.4], [3.3, 3.0, 3.0], l.trim);
+    b.cube([0.0, 0.0, z - 1.4], [3.9, 3.0, 3.0], l.trim);
     // the hammer, below
-    b.cube([0.0, -3.4, z - 1.4], [2.4, 3.0, 2.8], l.metal);
+    b.cube([0.0, -3.4, z - 1.4], [2.4, 3.0, 2.8], l.dark);
     b.cube([0.0, -5.0, z - 1.4], [3.2, 1.0, 3.6], l.metal);
     for (x, q) in [(1.0, 1.2), (-1.0, 1.2), (1.0, -1.2), (-1.0, -1.2)] {
         thorn(b, [x, -5.3, z - 1.4 + q], [x * 1.3, -7.4, z - 1.4 + q * 1.3], 1.5, 0.3, l.blade);
     }
     // the beak, above, bent toward the holder
-    forge(b, [0.0, 9.2, z + 3.8], 1.2, l.blade, &["--.....", ".@@-...", ".@@@-..", "..@@@..", "..@@@@.", "...@@@.", "...@@@."]);
+    polished(b, [0.0, 9.2, z + 3.8], 1.2, l.blade, &["--.....", ".@@-...", ".@@@-..", "..@@@..", "..@@@@.", "...@@@.", "...@@@."]);
     let mut end = z - 3.6;
     if pole {
         // (a mace has whatever goes on the end of a mace)
@@ -3975,12 +4044,12 @@ pub fn glaive(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = socket(b, s, l.metal);
     let n = 18 + (k.whim[2] * 3.0) as i32;
-    let end = blade(b, z + 0.6, n, 0.95, l.blade, Ground::Groove, |u| {
+    let end = polished_blade(b, k, [z + 0.6, 0.95], n, false, |u| {
         let left = n - u;
         let low = if u < 2 { -1 } else if u < 4 { -2 } else { -3 } + match left { 1 => 4, 2 => 3, 3 => 2, 4 | 5 => 1, _ => 0 };
         (low, if left < 7 { 2 } else { 3 - (u < 2) as i32 }.max(low + 1))
     });
-    forge(b, [0.0, 6.0, z - 6.4], 0.8, l.blade, &["--...", ".-@-.", "..@@@"]);
+    polished(b, [0.0, 6.0, z - 6.4], 0.8, l.blade, &["--...", ".-@-.", "..@@@"]);
     b.at.edge = Some([[0.0, -2.0, z].into(), [0.0, 1.5, end].into()]);
     s.nose = end;
     file(b);
@@ -4670,8 +4739,8 @@ pub fn bladed_lash(b: &mut Bench, s: &mut Seat, k: &Spec) {
             if i > 0 {
                 // (each a hair beside the last, where they lie over one another)
                 let up_at = |h: f32| (p[0] + up * h + Vec3::X * if i % 2 == 0 { 0.04 } else { -0.04 }).to_array();
-                b.plate_at(up_at(1.5), (d * 0.9).to_array(), (up * -1.0).to_array(), &[".45."], l.blade);
-                b.plate_at(up_at(0.5), (d * 0.9).to_array(), (up * -1.0).to_array(), &["3444", ".35."], l.blade);
+                b.plate_at(up_at(1.5), (d * 0.9).to_array(), (up * -1.0).to_array(), &[".44."], l.blade);
+                b.plate_at(up_at(0.5), (d * 0.9).to_array(), (up * -1.0).to_array(), &["3443", ".33."], l.blade);
             }
         }
         let (e, d) = (way[way.len() - 1], (way[way.len() - 1] - way[way.len() - 2]).normalize_or(Vec3::Z));

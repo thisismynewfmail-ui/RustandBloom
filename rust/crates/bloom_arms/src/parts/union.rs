@@ -983,9 +983,9 @@ pub fn birds_head(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let l = b.look;
         let [z, y] = s.hand;
         b.turned([0.0, y, z], [-21.8, 0.0, 0.0], |b| {
-            b.cube([0.0, y - 2.0, z + 0.07], [2.4, 4.6, 3.2], l.wood);
+            b.cube([0.0, y - 2.0, z + 0.07], [2.4, 4.6, 3.2], l.wood).print(F::Sides, 0, 1, &[".d.", "dwd", "dvd"]);
             b.cube([0.0, y - 4.9, z + 0.25], [2.7, 2.0, 3.9], l.wood);
-            b.cube([0.0, y - 6.2, z + 0.75], [2.4, 1.0, 2.8], l.wood);
+            b.cube([0.0, y - 6.2, z + 0.75], [2.4, 1.0, 2.8], l.dark);
             b.cube([0.0, y - 5.9, z - 1.1], [0.9, 0.9, 0.9], l.trim);
             b.at.grip = b.spot([0.0, y - 3.0, z]);
             foot(b, s, k, y - 6.7, z);
@@ -1405,7 +1405,7 @@ pub fn swept_wrist(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let l = b.look;
         let [z, y] = s.hand;
         b.turned([0.0, y, z], [-52.0, 0.0, 0.0], |b| {
-            b.cube([0.0, y - 2.6, z], [2.2, 6.4, 3.0], l.wood).draw(F::Sides, |t, _| for v in 2..t.h - 1 { for u in 0..t.w { if (u + v) % 2 == 0 { let c = t.mat.at(0); t.put(u, v, c) } } });
+            b.cube([0.0, y - 2.6, z], [2.2, 6.4, 3.0], l.wood.weave(crate::paint::Weave::Check));
             b.cube([0.0, y - 6.0, z - 0.1], [2.5, 0.7, 3.2], if k.whim[2] < 0.5 { l.dark } else { l.trim });
             b.at.grip = b.spot([0.0, y - 3.0, z]);
             foot(b, s, k, y - 6.3, z);
@@ -2476,10 +2476,33 @@ pub fn shoulder_hook(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 // ------------------------------------------------------------------------------------------------ Eisenbart & Söhne: what it is made of
 
-/// Thin lines of silver let into both flanks, `x` out from the middle: at these heights, from there to there.
-fn lines(b: &mut Bench, x: f32, heights: &[f32], from: f32, to: f32) {
-    let silver = b.look.trim;
-    b.both(|b| for y in heights { b.cube([x, *y, (from + to) * 0.5], [0.16, 0.26, from - to], silver); });
+/// One row of silver let into a face from there to there, a little darker toward its ends.
+fn silver_row(t: &mut crate::paint::Tile, v: i32, from: i32, to: i32, m: Mat) {
+    let to = to.min(t.w);
+    for u in from.max(0)..to { t.put(u, v, m.at(if u < from + 2 || u >= to - 2 { 2 } else { 3 })) }
+}
+/// A piece of something else let into a face: where, and how many squares each way.
+fn let_piece(t: &mut crate::paint::Tile, d: &mut crate::dice::Dice, [u, v, w, h]: [i32; 4], m: Mat) {
+    let q = crate::paint::Tile::of(m, w, h, crate::paint::Facing::Side, d);
+    for y in 0..q.h { for x in 0..q.w { t.put(u + x, v + y, q.get(x, y)) } }
+}
+/// What the hand sees of a grip when nothing else is in the way: the back of it, cut in squares between a rim above and one below.
+fn cut_back(c: Cut<'_>) {
+    c.draw(F::Back, |t, _| for v in 1..t.h - 1 { for u in 0..t.w { if (u + v) % 2 == 0 { t.lift(u, v, -1) } } });
+}
+
+/// What is set to the shoulder looks at whoever carries it all day: a screw above and one below, or a little
+/// window, or where there is the room for it both.
+fn chapel_heel(c: Cut<'_>, l: Look) {
+    c.draw(F::Back, |t, _| {
+        let (m, n) = (t.w / 2, t.h);
+        if n < 4 { return }
+        if n < 7 || n > 8 || t.w < 3 { for v in [1, n - 2] { t.put(m, v, l.trim.at(4)) } }
+        if n > 6 && t.w > 2 {
+            for (x, y) in [(0, -1), (-1, 0), (1, 0), (-1, 1), (1, 1)] { t.put(m + x, n / 2 + y, l.trim.at(3 - y.max(0))) }
+            for y in 0..2 { t.put(m, n / 2 + y, l.accent.at(3 - y)) }
+        }
+    });
 }
 /// Pointed windows one after another: three squares wide with a silver shoulder either side of the point, or a single
 /// slit where there is not the room. `what` is what one sees through them.
@@ -2501,9 +2524,10 @@ fn great_window(t: &mut crate::paint::Tile, u: i32, v: i32, high: i32, what: cra
     t.put(u + 2, v + 1, what);
     t.put(u + 3, v + 1, silver.at(3));
     for y in v + 2..v + high {
-        t.put(u, y, silver.at(2 + y % 2));
-        for x in 1..4 { t.put(u + x, y, if x == 2 { silver.at(1) } else { what }) }
-        t.put(u + 4, y, silver.at(2 + (y + 1) % 2));
+        let side = silver.at(if y < v + 4 { 3 } else { 2 });
+        t.put(u, y, side);
+        for x in 1..4 { t.put(u + x, y, if x == 2 { silver.at(2) } else { what }) }
+        t.put(u + 4, y, side);
     }
 }
 /// A roof with a ridge, over a wall so wide: where the eaves are, and where the ridge.
@@ -2553,10 +2577,9 @@ fn pointed_guard(b: &mut Bench, z: f32, y: f32, wide: usize, mat: Mat) {
 /// The magazine in front of the trigger, a bolt with two ears behind, and a handle like a broom's. Undertakers carried them.
 pub fn broom_frame(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    b.cube([0.0, -0.4, 2.8], [2.4, 3.6, 11.0], l.metal).draw(F::Sides, |t, _| { let c = t.mat.at(0); for u in 2..5 { t.put(u, 1, c); t.put(u, 2, c) } for u in 6..t.w - 1 { t.put(u, 1, c) } });
-    lines(b, 1.2, &[1.05, -1.85], 8.2, -2.6);
-    b.cube([0.0, 1.75, 2.4], [1.8, 0.8, 10.4], l.metal);
-    b.cube([0.0, -2.6, -0.9], [2.2, 1.2, 4.0], l.metal);
+    b.cube([0.0, -0.4, 2.8], [2.4, 3.6, 11.0], l.metal).draw(F::Sides, |t, d| { let_piece(t, d, [3, 1, t.w - 5, 1], l.dark); silver_row(t, t.h - 1, 1, t.w - 1, l.trim) });
+    b.cube([0.0, 1.75, 2.4], [1.8, 0.8, 10.4], l.dark);
+    b.cube([0.0, -2.6, -0.9], [2.2, 1.2, 4.0], l.dark);
     b.gem(1.2, -0.6, 5.6, 1.3, 0.25, l.trim);
     b.on(Bone::Bolt, |b| {
         b.cube([0.0, 1.0, 9.0], [1.4, 1.4, 2.6], l.trim);
@@ -2565,9 +2588,9 @@ pub fn broom_frame(b: &mut Bench, s: &mut Seat, k: &Spec) {
     });
     b.slides(Bone::Bolt, [0.0, 0.0, 3.8]);
     raven_hammer(b, 8.6, -0.9);
-    b.on(Bone::Trigger, |b| { b.plate(0.0, -2.2, 3.4, &["3", "2"], l.metal); });
+    b.on(Bone::Trigger, |b| { b.plate(0.0, -2.2, 3.4, &["3", "2"], l.trim); });
     b.swings(Bone::Trigger, [0.0, -2.2, 2.9], [1.0, 0.0, 0.0], 20.0);
-    pointed_guard(b, 5.4, -2.2, if k.whim[0] < 0.5 { 5 } else { 6 }, l.metal);
+    pointed_guard(b, 5.4, -2.2, if k.whim[0] < 0.5 { 5 } else { 6 }, l.dark);
     if k.whim[1] < 0.5 { lace(b, 3.1, 1.4, -2.4, 2, l.trim); }
     *s = Seat { nose: -2.7, face: -2.8, chin: [-3.0, -1.6], tail: [8.3, -1.0, 3.0], hand: [6.8, -2.1], well: [-0.9, -3.1], crown: [7.4, -2.4, 2.15], flank: [1.22, -0.8, 2.0], wide: 2.4, port: [1.3, 1.4, 1.4], bore: 1.9 };
 }
@@ -2575,23 +2598,20 @@ pub fn broom_frame(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// The slide has a roof on it, and windows. One takes one's hat off to it.
 pub fn chapel_pistol(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    b.cube([0.0, -2.2, 4.4], [2.5, 2.0, 9.2], l.metal);
-    lines(b, 1.25, &[-3.0], 8.9, -0.1);
-    b.cube([0.0, -1.9, -2.4], [2.2, 1.4, 4.8], l.metal);
-    b.cube_r([0.0, -2.2, 9.4], [2.0, 0.9, 2.8], [18.0, 0.0, 0.0], l.metal);
+    b.cube([0.0, -2.2, 4.4], [2.5, 2.0, 9.2], l.dark);
+    b.cube([0.0, -1.9, -2.4], [2.2, 1.4, 4.8], l.dark);
+    b.cube_r([0.0, -2.2, 9.4], [2.0, 0.9, 2.8], [18.0, 0.0, 0.0], l.dark);
     chamber(b);
     b.on(Bone::Bolt, |b| {
-        let silver = l.trim;
         b.cube([0.0, -0.1, 4.5], [2.9, 2.2, 9.0], l.metal).draw(F::Sides, |t, _| for u in (1..6).step_by(2) { let c = t.mat.at(0); t.put(u, 1, c) }).print(F::R, 6, 0, &["##"]);
-        lines(b, 1.45, &[-0.9], 8.9, 0.1);
-        gable(b, 1.55, 1.0, 2.35, 9.05, 0.03, l.metal).draw(F::Upper, |t, _| for u in 0..t.w { let c = if u % 3 == 1 { silver.at(2) } else { t.mat.at(3) }; t.put(u, t.h - 1, c) });
+        gable(b, 1.55, 1.0, 2.35, 9.05, 0.03, l.metal).draw(F::Upper, |t, _| silver_row(t, t.h - 1, 0, t.w, l.trim));
         b.at.bolt = Some([0.0, 1.2, 7.6].into());
     });
     b.slides(Bone::Bolt, [0.0, 0.0, 3.4]);
     raven_hammer(b, 8.8, -1.5);
-    b.on(Bone::Trigger, |b| { b.plate(0.0, -3.1, 3.4, &["3", "2"], l.metal); });
+    b.on(Bone::Trigger, |b| { b.plate(0.0, -3.1, 3.4, &["3", "2"], l.trim); });
     b.swings(Bone::Trigger, [0.0, -3.1, 2.9], [1.0, 0.0, 0.0], 20.0);
-    pointed_guard(b, 5.4, -3.1, if k.whim[0] < 0.5 { 5 } else { 6 }, l.metal);
+    pointed_guard(b, 5.4, -3.1, if k.whim[0] < 0.5 { 5 } else { 6 }, l.dark);
     cross(b, 1.25, -2.2, 1.2, 1.7, l.trim);
     *s = Seat { nose: 0.0, face: -0.2, chin: [-0.8, -2.55], tail: [9.5, -0.6, 3.6], hand: [6.9, -3.1], well: [9.4, -10.2], crown: [8.6, 0.6, 2.2], flank: [1.27, -2.2, 4.0], wide: 2.9, port: [1.5, 1.0, 2.4], bore: 2.9 };
 }
@@ -2599,22 +2619,21 @@ pub fn chapel_pistol(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// A joint that breaks upward like a knee each time it goes off, with a wheel on either side to do it by hand.
 pub fn knee_joint(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    b.cube([0.0, -0.6, 3.2], [2.3, 2.8, 10.0], l.metal);
-    lines(b, 1.15, &[0.5, -1.75], 8.1, -1.4);
-    b.cube([0.0, -2.3, 4.6], [2.1, 1.0, 6.4], l.metal);
-    b.cube([0.0, 0.2, -2.0], [2.6, 2.8, 1.2], l.metal);
+    b.cube([0.0, -0.6, 3.2], [2.3, 2.8, 10.0], l.metal).draw(F::Sides, |t, _| silver_row(t, t.h - 1, 1, t.w - 1, l.trim));
+    b.cube([0.0, -2.3, 4.6], [2.1, 1.0, 6.4], l.dark);
+    b.cube([0.0, 0.2, -2.0], [2.6, 2.8, 1.2], l.dark);
     // the joint, lying flat: the shin of it stays where it is, the thigh comes up with the wheels
     b.cube([0.0, 1.2, 2.2], [1.5, 1.0, 5.0], l.trim);
     b.on(Bone::Bolt, |b| {
-        b.cube([0.0, 1.22, 6.8], [1.3, 0.9, 4.8], l.metal);
+        b.cube([0.0, 1.22, 6.8], [1.3, 0.9, 4.8], l.dark);
         b.both(|b| { b.cube_r([1.3, 1.5, 5.0], [0.9, 1.7, 1.7], [45.0, 0.0, 0.0], l.trim).draw(F::R, |t, _| { let c = t.mat.at(0); t.put(0, 0, c); t.put(1, 1, c) }); });
         b.cube([0.0, 1.5, 5.0], [2.2, 0.6, 0.6], l.metal);
         b.at.bolt = Some([1.7, 1.5, 5.0].into());
     });
     b.join(crate::kit::Joint { bone: Bone::Bolt, pivot: [0.0, 1.0, 8.8].into(), axis: [1.0, 0.0, 0.0].into(), turn: 62.0, slide: [0.0, 0.0, 0.0].into(), on: Bone::Body });
-    b.on(Bone::Trigger, |b| { b.plate(0.0, -2.75, 3.6, &["3", "2"], l.metal); });
+    b.on(Bone::Trigger, |b| { b.plate(0.0, -2.75, 3.6, &["3", "2"], l.trim); });
     b.swings(Bone::Trigger, [0.0, -2.75, 3.1], [1.0, 0.0, 0.0], 20.0);
-    pointed_guard(b, 5.4, -2.75, 5, l.metal);
+    pointed_guard(b, 5.4, -2.75, 5, l.dark);
     cross(b, 1.15, -1.0, 7.0, 1.6, l.trim);
     if k.whim[1] < 0.4 { b.gem(1.05, -2.3, 2.2, 0.9, 0.2, l.accent); }
     *s = Seat { nose: -2.55, face: -2.6, chin: [-2.7, -1.5], tail: [8.2, -1.4, 2.8], hand: [6.4, -2.7], well: [9.4, -9.6], crown: [3.9, -1.8, 1.7], flank: [1.17, -1.0, 1.0], wide: 2.3, port: [0.0, 1.6, 1.6], bore: 1.9 };
@@ -2624,12 +2643,11 @@ pub fn knee_joint(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn great_revolver(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     b.cube([0.0, -1.3, 4.5], [3.0, 6.6, 2.0], l.metal);
-    lines(b, 1.1, &[1.45, 2.05], 5.3, -4.8);
-    b.cube([0.0, -1.0, 3.6], [4.6, 4.2, 0.6], l.metal);
+    b.cube([0.0, -1.0, 3.6], [4.6, 4.2, 0.6], l.dark);
     b.cube([0.0, 1.75, 0.2], [2.2, 1.1, 10.4], l.metal);
-    gable(b, 1.15, 2.28, 3.1, 5.3, -4.9, l.metal).draw(F::Upper, |t, _| for u in 0..t.w { let c = l.trim.at(if u % 2 == 0 { 2 } else { 1 }); t.put(u, 0, c) });
+    gable(b, 1.15, 2.28, 3.1, 5.3, -4.9, l.dark).draw(F::Upper, |t, _| silver_row(t, 0, 0, t.w, l.trim));
     b.cube([0.0, -1.2, -4.2], [2.6, 6.0, 1.7], l.metal);
-    b.cube([0.0, -5.8, 0.4], [1.9, 0.9, 9.4], l.metal);
+    b.cube([0.0, -5.8, 0.4], [1.9, 0.9, 9.4], l.dark);
     b.cube_r([0.0, -3.0, 5.9], [2.3, 4.6, 3.0], [-24.0, 0.0, 0.0], l.metal);
     b.gem(1.5, -1.2, 4.6, 1.8, 0.3, l.trim);
     b.gem(1.8, -1.2, 4.6, 0.8, 0.15, l.accent);
@@ -2638,11 +2656,11 @@ pub fn great_revolver(b: &mut Bench, s: &mut Seat, k: &Spec) {
         b.bar([0.0, -2.1], 1.0, -5.0, -9.4, l.trim);
         b.bar([0.0, -2.1], 1.5, -8.9, -10.0, l.trim);
     });
-    wheel(b, k, -2.1, 3.3, 3.25, -3.3, [-1.0, -5.5], l.metal, true);
+    wheel(b, k, -2.1, 3.3, 3.25, -3.3, [-1.0, -5.5], l.dark, true);
     raven_hammer(b, 5.4, 0.0);
-    b.on(Bone::Trigger, |b| { b.plate(0.0, -6.2, 2.8, &["3", "2"], l.metal); });
+    b.on(Bone::Trigger, |b| { b.plate(0.0, -6.2, 2.8, &["3", "2"], l.trim); });
     b.swings(Bone::Trigger, [0.0, -6.1, 2.4], [1.0, 0.0, 0.0], 24.0);
-    pointed_guard(b, 4.9, -6.2, 6, l.metal);
+    pointed_guard(b, 4.9, -6.2, 6, l.dark);
     if k.whim[0] < 0.5 { lace(b, 4.0, 3.0, -4.8, 2, l.trim); }
     *s = Seat { nose: -5.0, face: -5.05, chin: [-5.6, -3.0], tail: [7.0, -1.0, 5.0], hand: [6.6, -4.0], well: [9.0, -11.0], crown: [4.6, -4.8, 2.95], flank: [1.5, -3.4, 4.4], wide: 3.0, port: [1.6, -1.2, 3.4], bore: 2.6 };
 }
@@ -2651,28 +2669,27 @@ pub fn great_revolver(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn hinged_revolver(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     b.cube([0.0, -1.2, 4.3], [2.8, 6.0, 1.9], l.metal);
-    b.cube([0.0, -0.9, 3.4], [4.3, 3.8, 0.6], l.metal);
-    b.cube([0.0, -5.4, 0.2], [1.8, 0.9, 9.0], l.metal);
-    b.cube([0.0, -4.6, -4.2], [2.4, 1.8, 1.8], l.metal);
+    b.cube([0.0, -0.9, 3.4], [4.3, 3.8, 0.6], l.dark);
+    b.cube([0.0, -5.4, 0.2], [1.8, 0.9, 9.0], l.dark);
+    b.cube([0.0, -4.6, -4.2], [2.4, 1.8, 1.8], l.dark);
     b.gem(1.2, -4.5, -4.2, 1.2, 0.4, l.trim);
     b.cube_r([0.0, -2.8, 5.8], [2.2, 4.4, 2.8], [-24.0, 0.0, 0.0], l.metal);
     // what goes with the barrel: the strap over the top, the front of it, and the latch
     b.on(Bone::Hinge, |b| {
         b.cube([0.0, 1.6, -0.2], [2.0, 1.0, 8.4], l.metal);
-        lines(b, 1.0, &[1.35, 1.9], 3.9, -4.3);
-        gable(b, 1.05, 2.08, 2.8, 4.0, -4.45, l.metal).draw(F::Upper, |t, _| for u in 0..t.w { let c = l.trim.at(if u % 2 == 0 { 2 } else { 1 }); t.put(u, 0, c) });
+        gable(b, 1.05, 2.08, 2.8, 4.0, -4.45, l.dark).draw(F::Upper, |t, _| silver_row(t, 0, 0, t.w, l.trim));
         b.cube([0.0, -1.0, -3.9], [2.5, 5.2, 1.5], l.metal);
         b.cube([0.0, 1.9, 4.6], [3.0, 1.2, 1.0], l.trim);
     });
     b.swings(Bone::Hinge, [0.0, -4.5, -4.2], [1.0, 0.0, 0.0], -55.0);
-    wheel(b, k, -1.95, 3.0, 3.05, -3.1, [0.0, -5.0], l.metal, k.whim[0] < 0.6);
+    wheel(b, k, -1.95, 3.0, 3.05, -3.1, [0.0, -5.0], l.dark, k.whim[0] < 0.6);
     b.hang(Bone::Cylinder, Bone::Hinge);
     b.joints.retain(|j| j.bone != Bone::Crane);
     b.at.gate = Some([0.0, -3.4, 1.4].into());
     raven_hammer(b, 5.1, -0.2);
-    b.on(Bone::Trigger, |b| { b.plate(0.0, -5.8, 2.6, &["3", "2"], l.metal); });
+    b.on(Bone::Trigger, |b| { b.plate(0.0, -5.8, 2.6, &["3", "2"], l.trim); });
     b.swings(Bone::Trigger, [0.0, -5.7, 2.2], [1.0, 0.0, 0.0], 24.0);
-    pointed_guard(b, 4.6, -5.8, 5, l.metal);
+    pointed_guard(b, 4.6, -5.8, 5, l.dark);
     *s = Seat { nose: -4.6, face: -4.65, chin: [-5.2, -2.6], tail: [6.8, -1.0, 4.6], hand: [6.4, -3.8], well: [8.8, -10.8], crown: [4.0, -4.4, 2.65], flank: [1.42, -3.2, 4.2], wide: 2.8, port: [0.0, 0.0, 3.0], bore: 2.4 };
 }
 
@@ -2680,17 +2697,16 @@ pub fn hinged_revolver(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn nave(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     b.cube([0.0, -0.4, 1.4], [3.0, 3.0, 13.0], l.metal).draw(F::Sides, |t, _| lancets(t, 6, 4, 0, 1, crate::paint::VOID, l.trim));
-    lines(b, 1.5, &[-1.7], 7.8, -5.0);
-    gable(b, 1.62, 1.05, 2.5, 7.85, -5.05, l.metal).draw(F::Upper, |t, _| for u in (0..t.w).step_by(3) { for v in 0..t.h { let c = t.mat.at(0); t.put(u, v, c) } });
+    gable(b, 1.62, 1.05, 2.5, 7.85, -5.05, l.dark).draw(F::Upper, |t, _| silver_row(t, 0, 0, t.w, l.trim));
     b.cube([0.0, -2.6, 2.0], [2.6, 1.6, 13.6], l.wood);
-    b.cube([0.0, -3.5, 1.0], [1.9, 0.5, 6.4], l.metal);
+    b.cube([0.0, -3.5, 1.0], [1.9, 0.5, 6.4], l.dark);
     // buttresses
-    b.both(|b| for z in [6.6, 2.9, -1.1, -4.6] { b.cube_r([1.7, -0.7, z], [0.5, 2.9, 0.7], [0.0, 0.0, -9.0], l.metal); });
+    b.both(|b| for z in [6.6, 2.9, -1.1, -4.6] { b.cube_r([1.7, -0.7, z], [0.5, 2.9, 0.7], [0.0, 0.0, -9.0], l.dark); });
     hand_bolt(b, 0.1, 11.4, 3.0, 1.5);
     b.cube([0.0, 0.45, 8.0], [1.5, 1.1, 1.2], l.trim);
-    b.on(Bone::Trigger, |b| { b.plate(0.0, -3.3, 5.4, &["3", "2"], l.metal); });
+    b.on(Bone::Trigger, |b| { b.plate(0.0, -3.3, 5.4, &["3", "2"], l.trim); });
     b.swings(Bone::Trigger, [0.0, -3.3, 5.0], [1.0, 0.0, 0.0], 22.0);
-    pointed_guard(b, 7.6, -3.3, 7, l.metal);
+    pointed_guard(b, 7.6, -3.3, 7, l.dark);
     if k.whim[0] < 0.6 { lace(b, 4.1, 5.0, -4.6, 3, l.trim); }
     *s = Seat { nose: -5.0, face: -5.1, chin: [-5.0, -1.2], tail: [8.9, -1.6, 3.4], hand: [8.2, -2.7], well: [0.8, -3.7], crown: [7.2, -4.4, 2.3], flank: [1.52, -0.8, -3.0], wide: 3.0, port: [1.6, 0.8, 1.8], bore: 2.6 };
 }
@@ -2698,10 +2714,9 @@ pub fn nave(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// One at a time, and each of them meant. The loop under the hand is thrown down to open it.
 pub fn arched_lever(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    b.cube([0.0, -0.7, 2.0], [2.7, 5.4, 8.6], l.metal).draw(F::Sides, |t, _| great_window(t, if k.whim[1] < 0.5 { 1 } else { 3 }, 0, 5, l.dark.at(0), l.trim));
-    lines(b, 1.35, &[1.7, -3.1], 6.2, -2.2);
-    b.cube([0.0, 2.25, -0.4], [2.2, 0.7, 4.0], l.metal);
-    b.cube([0.0, -2.2, -3.0], [2.4, 2.4, 1.8], l.metal);
+    b.cube([0.0, -0.7, 2.0], [2.7, 5.4, 8.6], l.metal).draw(F::Sides, |t, _| great_window(t, if k.whim[1] < 0.5 { 1 } else { 3 }, 0, 5, crate::paint::VOID, l.trim));
+    b.cube([0.0, 2.25, -0.4], [2.2, 0.7, 4.0], l.dark);
+    b.cube([0.0, -2.2, -3.0], [2.4, 2.4, 1.8], l.dark);
     // the block that drops
     b.on(Bone::Bolt, |b| {
         b.cube([0.0, 1.5, 3.4], [1.7, 2.4, 2.4], l.trim);
@@ -2711,11 +2726,11 @@ pub fn arched_lever(b: &mut Bench, s: &mut Seat, k: &Spec) {
     raven_hammer(b, 5.8, 0.9);
     b.on(Bone::Lever, |b| {
         b.cube([0.0, -3.6, 1.6], [1.0, 0.8, 5.6], l.trim);
-        b.plate(0.0, -3.5, 5.0, &["....3", "....3", "3..3d", "d33d."], l.metal);
-        b.plate(0.0, -3.5, 12.0, &[".d343d.", "33...33", "3.....3", "42...34", ".33.33.", "..ded.."], l.metal);
+        b.plate(0.0, -3.5, 5.0, &["....3", "....3", "3..3d", "d33d."], l.dark);
+        b.plate(0.0, -3.5, 12.0, &[".d343d.", "33...33", "3.....3", "42...34", ".33.33.", "..ded.."], l.dark);
     });
     b.swings(Bone::Lever, [0.0, -3.4, -0.6], [1.0, 0.0, 0.0], 70.0);
-    b.on(Bone::Trigger, |b| { b.plate(0.0, -3.3, 4.2, &["3", "2"], l.metal); });
+    b.on(Bone::Trigger, |b| { b.plate(0.0, -3.3, 4.2, &["3", "2"], l.trim); });
     b.swings(Bone::Trigger, [0.0, -3.3, 3.8], [1.0, 0.0, 0.0], 22.0);
     if k.whim[0] < 0.5 { b.gem(1.35, 0.4, -0.9, 1.4, 0.25, l.trim); }
     *s = Seat { nose: -2.3, face: -3.9, chin: [-3.95, -1.0], tail: [6.25, -0.8, 4.0], hand: [7.0, -2.4], well: [0.6, -4.2], crown: [2.2, -2.2, 2.6], flank: [1.37, -0.6, 1.0], wide: 2.7, port: [0.0, 2.6, 3.2], bore: 2.6 };
@@ -2724,11 +2739,11 @@ pub fn arched_lever(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// All ribs and no flesh: a cage of black iron round a silver bolt that is drawn straight back.
 pub fn ribbed_bolt(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    b.bar([0.0, 0.2], 2.4, 7.4, -5.4, l.trim).print(F::UpR, 6, 0, &["####", "####"]);
+    b.bar([0.0, 0.2], 2.2, 7.4, -5.4, l.trim).print(F::UpR, 6, 0, &["####", "####"]);
     let rows = |t: &mut crate::paint::Tile, _: &mut crate::dice::Dice| lancets(t, 1, 4, 1, t.h - 2, crate::paint::HOLE, l.trim);
     b.cube([0.0, -0.4, 0.9], [3.2, 4.4, 13.2], l.metal).draw(F::Sides, rows);
-    b.cube([0.0, 2.0, 0.9], [2.0, 0.7, 13.6], l.metal);
-    b.cube([0.0, -2.9, 1.2], [2.5, 1.0, 13.4], l.metal);
+    b.cube([0.0, 2.0, 0.9], [2.0, 0.7, 13.6], l.dark);
+    b.cube([0.0, -2.9, 1.2], [2.5, 1.0, 13.4], l.dark);
     b.cube([0.0, -0.4, 7.6], [2.8, 3.6, 0.6], l.dark);
     b.on(Bone::Bolt, |b| {
         b.bar([0.0, 0.2], 1.5, 10.2, 7.0, l.trim);
@@ -2737,9 +2752,9 @@ pub fn ribbed_bolt(b: &mut Bench, s: &mut Seat, k: &Spec) {
         b.at.bolt = Some([3.4, 0.9, 6.2].into());
     });
     b.slides(Bone::Bolt, [0.0, 0.0, 5.0]);
-    b.on(Bone::Trigger, |b| { b.plate(0.0, -3.3, 5.0, &["3", "2"], l.metal); });
+    b.on(Bone::Trigger, |b| { b.plate(0.0, -3.3, 5.0, &["3", "2"], l.trim); });
     b.swings(Bone::Trigger, [0.0, -3.3, 4.6], [1.0, 0.0, 0.0], 22.0);
-    pointed_guard(b, 7.0, -3.3, 6, l.metal);
+    pointed_guard(b, 7.0, -3.3, 6, l.dark);
     if k.whim[0] < 0.5 { lace(b, 4.2, 6.4, -5.0, 3, l.trim); }
     *s = Seat { nose: -5.6, face: -5.7, chin: [-5.8, -1.1], tail: [8.1, -1.0, 4.0], hand: [7.4, -3.2], well: [0.0, -3.4], crown: [6.8, -4.8, 2.35], flank: [1.62, -2.0, 7.0], wide: 3.2, port: [1.7, 1.0, 1.6], bore: 2.6 };
 }
@@ -2748,15 +2763,14 @@ pub fn ribbed_bolt(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn crypt_thumper(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     b.cube([0.0, -0.8, 3.4], [3.2, 5.4, 7.0], l.metal).draw(F::Sides, |t, _| great_window(t, 1, 0, 5, crate::paint::VOID, l.trim));
-    lines(b, 1.6, &[1.6, -3.2], 6.8, 0.0);
-    gable(b, 1.7, 1.86, 3.1, 7.0, -0.15, l.metal);
-    b.cube([0.0, -2.9, -0.9], [2.4, 1.6, 2.2], l.metal);
+    gable(b, 1.7, 1.86, 3.1, 7.0, -0.15, l.dark).draw(F::Upper, |t, _| silver_row(t, 0, 0, t.w, l.trim));
+    b.cube([0.0, -2.9, -0.9], [2.4, 1.6, 2.2], l.dark);
     b.gem(1.2, -2.9, -0.9, 1.6, 0.5, l.trim);
     b.swings(Bone::Hinge, [0.0, -2.9, -0.9], [1.0, 0.0, 0.0], -42.0);
     raven_hammer(b, 7.0, -0.4);
-    b.on(Bone::Trigger, |b| { b.plate(0.0, -3.5, 4.8, &["3", "2"], l.metal); });
+    b.on(Bone::Trigger, |b| { b.plate(0.0, -3.5, 4.8, &["3", "2"], l.trim); });
     b.swings(Bone::Trigger, [0.0, -3.5, 4.4], [1.0, 0.0, 0.0], 22.0);
-    pointed_guard(b, 7.0, -3.5, 6, l.metal);
+    pointed_guard(b, 7.0, -3.5, 6, l.dark);
     if k.whim[0] < 0.6 { lace(b, 4.7, 6.0, 0.4, 2, l.trim); }
     *s = Seat { nose: -0.05, face: -0.2, chin: [-2.1, -2.4], tail: [6.95, -1.4, 4.0], hand: [7.2, -2.9], well: [1.0, -3.4], crown: [6.4, 0.6, 2.9], flank: [1.62, -1.4, 5.0], wide: 3.2, port: [0.0, 0.0, 0.4], bore: 3.2 };
 }
@@ -2765,9 +2779,8 @@ pub fn crypt_thumper(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn bell_ringer(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     b.cube([0.0, -1.0, 2.6], [3.4, 6.4, 9.0], l.metal).draw(F::Sides, |t, _| great_window(t, 2, 0, 6, if k.whim[1] < 0.5 { crate::paint::VOID } else { l.accent.at(2) }, l.trim));
-    lines(b, 1.7, &[1.8, -3.9], 7.0, -1.7);
-    b.cube([0.0, 2.5, 2.6], [2.4, 0.8, 8.4], l.metal);
-    b.cube([0.0, -0.4, -2.3], [4.4, 4.6, 1.2], l.metal);
+    b.cube([0.0, 2.5, 2.6], [2.4, 0.8, 8.4], l.dark);
+    b.cube([0.0, -0.4, -2.3], [4.4, 4.6, 1.2], l.dark);
     b.on(Bone::Bolt, |b| {
         b.cube([0.0, 2.6, 4.4], [1.8, 1.4, 2.6], l.trim);
         b.at.bolt = Some([0.0, 3.2, 4.4].into());
@@ -2775,12 +2788,12 @@ pub fn bell_ringer(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.slides(Bone::Bolt, [0.0, 0.0, 2.4]);
     b.on(Bone::Lever, |b| {
         b.cube([0.0, -4.5, 2.2], [1.1, 0.9, 6.4], l.trim);
-        b.plate(0.0, -4.4, 6.2, &[".....3", ".....3", "3...3d", "d3333."], l.metal);
-        b.plate(0.0, -4.2, 12.9, &[".d343d.", "33...33", "3.....3", "42...34", ".33.33.", "..ded.."], l.metal);
+        b.plate(0.0, -4.4, 6.2, &[".....3", ".....3", "3...3d", "d3333."], l.dark);
+        b.plate(0.0, -4.2, 12.9, &[".d343d.", "33...33", "3.....3", "42...34", ".33.33.", "..ded.."], l.dark);
     });
     b.swings(Bone::Lever, [0.0, -4.3, -0.4], [1.0, 0.0, 0.0], 70.0);
     raven_hammer(b, 6.8, 0.4);
-    b.on(Bone::Trigger, |b| { b.plate(0.0, -4.1, 5.0, &["3", "2"], l.metal); });
+    b.on(Bone::Trigger, |b| { b.plate(0.0, -4.1, 5.0, &["3", "2"], l.trim); });
     b.swings(Bone::Trigger, [0.0, -4.1, 4.6], [1.0, 0.0, 0.0], 22.0);
     *s = Seat { nose: -2.85, face: -2.95, chin: [-3.0, -2.0], tail: [7.05, -1.2, 4.6], hand: [7.8, -3.0], well: [0.6, -5.0], crown: [2.4, -1.4, 2.9], flank: [1.72, -0.6, 2.0], wide: 3.4, port: [1.8, 1.6, 2.4], bore: 3.2 };
 }
@@ -2795,8 +2808,8 @@ pub fn vaulted_nose(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let (w, end) = (s.wide, s.nose - n);
         let top = s.crown[2].min(2.2);
         b.on(slide(k), |b| {
-            b.cube([0.0, top - 2.3, s.nose - n * 0.5], [w - 0.04, 2.2, n], l.metal).draw(F::Sides, |t, _| { for u in (1..t.w - 1).step_by(2) { t.put(u, 1, crate::paint::HOLE); let c = l.trim.at(3); t.put(u, 0, c) } }).draw(F::Front, |t, _| hole(t, l.trim.at(3)));
-            gable(b, w * 0.5 + 0.08, top - 1.2, top + 0.15, s.nose - 0.02, end - 0.05, l.metal).draw(F::Upper, |t, _| for u in 0..t.w { let c = if u % 3 == 1 { l.trim.at(2) } else { t.mat.at(3) }; t.put(u, t.h - 1, c) });
+            b.cube([0.0, top - 2.3, s.nose - n * 0.5], [w - 0.04, 2.2, n], l.metal).draw(F::Sides, |t, _| { silver_row(t, 0, 0, t.w, l.trim); for u in (1..t.w - 1).step_by(2) { t.put(u, 1, crate::paint::HOLE) } }).draw(F::Front, |t, _| hole(t, l.trim.at(3)));
+            gable(b, w * 0.5 + 0.08, top - 1.2, top + 0.15, s.nose - 0.02, end - 0.05, l.dark);
             if k.whim[0] < 0.6 { lace(b, top + 1.4, s.nose - 0.4, end + 1.4, 2, l.trim); }
         });
         b.bar([0.0, 0.0], 1.7, s.nose + 0.4, end - 0.8, l.trim).bore(1);
@@ -2814,7 +2827,7 @@ pub fn mourning_rings(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let (end, side) = (s.nose - n, if small { 1.9 } else { 2.5 });
         b.on(tipped(k), |b| {
             b.bar([0.0, 0.0], side, s.nose + 0.3, end, l.metal).bore(1);
-            b.bar([0.0, 0.0], side + 0.7, s.nose + 0.2, s.nose - 1.3, l.metal);
+            b.bar([0.0, 0.0], side + 0.7, s.nose + 0.2, s.nose - 1.3, l.dark);
             let m = 3 + (k.whim[1] * 3.0) as i32;
             for i in 0..m {
                 let z = s.nose - n * (0.24 + 0.7 * i as f32 / (m - 1) as f32);
@@ -2835,9 +2848,9 @@ pub fn crested(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let n = k.long * if small { 0.95 } else { 0.9 };
         let (end, side) = (s.nose - n, if small { 2.1 } else { 2.7 });
         b.on(tipped(k), |b| {
-            b.bar([0.0, 0.0], side, s.nose + 0.3, end, l.metal).draw(F::Upper, |t, _| for u in 0..t.w { let c = l.trim.at(if u % 4 == 1 { 3 } else { 1 }); t.put(u, 0, c) }).bore(1);
+            b.bar([0.0, 0.0], side, s.nose + 0.3, end, l.metal).draw(F::Upper, |t, _| silver_row(t, 0, 0, t.w, l.trim)).bore(1);
             lace(b, side * 0.707 + 1.7, s.nose - 0.6, end + 1.6, if k.whim[2] < 0.5 { 2 } else { 3 }, l.trim);
-            b.bar([0.0, 0.0], side + 0.7, end + 1.4, end - 0.1, l.metal).draw(F::Front, |t, _| hole(t, l.trim.at(3)));
+            b.bar([0.0, 0.0], side + 0.7, end + 1.4, end - 0.1, l.dark).draw(F::Front, |t, _| hole(t, l.trim.at(3)));
         });
         stand(s, k, end + 0.6);
         *s = Seat { nose: end - 0.1, bore: side, ..*s };
@@ -2853,9 +2866,9 @@ pub fn long_aisle(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let n = (k.long * if small { 0.9 } else { 0.74 } / 4.0).round().max(2.0) * 4.0 + 1.0;
         let (z, end, w) = (s.nose, s.nose - n, if small { 2.6 } else { 3.0 });
         b.on(tipped(k), |b| {
-            b.cube([0.0, -0.45, z - n * 0.5], [w, 4.0, n], l.metal).draw(F::Sides, |t, _| { lancets(t, 1, 4, 0, 2, crate::paint::HOLE, l.trim); for u in 0..t.w { let c = l.trim.at(1 + (u % 4 == 0) as i32); t.put(u, t.h - 1, c) } }).draw(F::Front, |t, _| hole(t, l.trim.at(3)));
-            gable(b, w * 0.5 + 0.1, 1.5, 2.6, z - 0.04, end - 0.06, l.metal).draw(F::Upper, |t, _| for u in 0..t.w { let c = l.trim.at(if u % 4 == 2 { 3 } else { 1 }); t.put(u, 0, c) });
-            b.bar([0.0, 0.0], 1.9, z + 0.3, end - if small { 0.9 } else { 4.5 + k.whim[1] * 3.0 }, l.trim).bore(1);
+            b.cube([0.0, -0.45, z - n * 0.5], [w, 4.0, n], l.metal).draw(F::Sides, |t, _| { lancets(t, 1, 4, 0, 2, crate::paint::HOLE, l.trim); silver_row(t, t.h - 1, 0, t.w, l.trim) }).draw(F::Front, |t, _| hole(t, l.trim.at(3)));
+            gable(b, w * 0.5 + 0.1, 1.5, 2.6, z - 0.04, end - 0.06, l.dark).draw(F::Upper, |t, _| silver_row(t, 0, 0, t.w, l.trim));
+            b.bar([0.0, 0.0], if small { 1.76 } else { 1.9 }, z + 0.3, end - if small { 0.9 } else { 4.5 + k.whim[1] * 3.0 }, l.trim).bore(1);
         });
         let far = end - if small { 0.9 } else { 4.5 + k.whim[1] * 3.0 };
         stand(s, k, if small { end + 0.6 } else { s.crown[1] });
@@ -2865,7 +2878,7 @@ pub fn long_aisle(b: &mut Bench, s: &mut Seat, k: &Spec) {
     });
 }
 
-/// Flat-sided and thick, with a cross let into it in silver every hand's breadth.
+/// Flat-sided and thick, with a branch of thorns let into it in silver from one end to the other.
 pub fn graven_slab(b: &mut Bench, s: &mut Seat, k: &Spec) {
     fit(b, s, k, |b, s, k| {
         let l = b.look;
@@ -2873,11 +2886,21 @@ pub fn graven_slab(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let n = k.long * if small { 0.88 } else { 0.82 };
         let (z, end, w) = (s.nose, s.nose - n, if small { 2.5 } else { 2.8 });
         b.on(tipped(k), |b| {
-            b.cube([0.0, -0.2, z - n * 0.5], [w, 3.9, n], l.metal).draw(F::Sides, |t, _| {
-                let mut u = 2;
-                while u + 3 < t.w { for (x, v) in [(1, 0), (0, 1), (1, 1), (2, 1), (1, 2), (1, 3)] { let c = l.trim.at(if v == 1 { 4 } else { 3 }); t.put(u + x, v, c) } u += 5; }
+            b.cube([0.0, -0.2, z - n * 0.5], [w, 3.9, n], l.metal).draw(F::Sides, |t, d| {
+                // a collar at either end, and between them the branch: a thorn on it every hand's breadth
+                let_piece(t, d, [0, 0, 1, t.h], l.dark);
+                let_piece(t, d, [t.w - 1, 0, 1, t.h], l.dark);
+                if t.w < 15 {
+                    // (no room for a branch: one small window)
+                    let m = t.w / 2;
+                    for (x, v, k) in [(0, 0, 4), (-1, 1, 3), (1, 1, 3), (-1, 2, 3), (1, 2, 3), (-1, 3, 2), (0, 3, 2), (1, 3, 2)] { t.put(m + x, v, l.trim.at(k)) }
+                    for (v, k) in [(1, 4), (2, 2)] { t.put(m, v, l.accent.at(k)) }
+                    return;
+                }
+                silver_row(t, 2, 2, t.w - 2, l.trim);
+                for u in (4..t.w - 3).step_by(4) { t.put(u, 1, l.trim.at(4)) }
             }).draw(F::Front, |t, _| hole(t, l.trim.at(3)));
-            b.cube([0.0, 1.95, z - n * 0.5], [w * 0.5, 0.5, n - 0.5], l.trim);
+            b.cube([0.0, 1.95, z - n * 0.5], [w * 0.5, 0.5, n - 0.5], l.dark);
             b.bar([0.0, 0.0], 1.7, z + 0.3, end - 0.6, l.trim).bore(1);
         });
         stand(s, k, end + 0.4);
@@ -2895,9 +2918,9 @@ pub fn grape_barrel(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let end = s.nose - n;
         b.on(tipped(k), |b| {
             b.bar([0.0, 0.0], 1.9, s.nose + 0.3, end, l.metal).bore(1);
-            b.bar([0.0, -2.5], 2.5, s.nose + 0.2, end + n * 0.3, l.metal).draw(F::Front, |t, _| t.rect(0, 0, t.w, t.h, crate::paint::VOID));
+            b.bar([0.0, -2.5], 2.5, s.nose + 0.2, end + n * 0.3, l.dark).draw(F::Front, |t, _| t.rect(0, 0, t.w, t.h, crate::paint::VOID));
             b.bar([0.0, -2.5], 2.9, end + n * 0.3 + 1.0, end + n * 0.3 - 0.08, l.trim).draw(F::Front, |t, _| t.rect(1, 1, t.w - 2, t.h - 2, crate::paint::VOID));
-            for q in [0.12, 0.55] { b.cube([0.0, -1.2, s.nose - n * q], [2.2, 4.4, 1.0], l.metal); }
+            for q in [0.12, 0.55] { b.cube([0.0, -1.2, s.nose - n * q], [2.2, 4.4, 1.0], l.trim); }
             b.bar([0.0, 0.0], 2.4, end + 1.0, end + 0.2, l.trim);
         });
         stand(s, k, end + 0.6);
@@ -2914,11 +2937,11 @@ pub fn bell(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let n = halves((k.long * 0.78).max(8.5));
         let end = s.nose - n;
         b.on(tipped(k), |b| {
-            b.bar([0.0, 0.0], 2.9, s.nose, end + 5.0, l.metal);
-            cone(b, [0.0, 0.0], [2.9, 3.7], end + 5.2, end + 2.6, l.metal).draw(F::Flanks, |t, _| for v in 0..t.h { let c = l.trim.at(2); t.put(t.w - 1, v, c) });
+            b.bar([0.0, 0.0], 2.9, s.nose, end + 5.0, l.dark);
+            cone(b, [0.0, 0.0], [2.9, 3.7], end + 5.2, end + 2.6, l.metal).draw(F::Flanks, |t, _| for v in 0..t.h { t.put(t.w - 1, v, l.trim.at(if v == 0 { 3 } else { 2 })) });
             cone(b, [0.0, 0.0], [3.7, 5.2], end + 2.6, end + 0.5, l.metal);
             b.bar([0.0, 0.0], 5.4, end + 0.55, end, l.trim).draw(F::Front, |t, _| t.rect(1, 1, t.w - 2, t.h - 2, crate::paint::VOID));
-            b.bar([0.0, 0.0], 3.5, s.nose - 0.1, s.nose - 1.5, l.metal);
+            b.bar([0.0, 0.0], 3.5, s.nose - 0.1, s.nose - 1.5, l.trim);
             dropped_wood(b, s, k, 2.9, end + 1.4);
         });
         if k.action == Action::Break { brass(b, 0.0, s.nose, 2.2); }
@@ -2939,8 +2962,8 @@ pub fn organ_pipes(b: &mut Bench, s: &mut Seat, k: &Spec) {
             for (i, (x, y, q)) in [(1.75, 1.2, 0.8), (-1.75, 1.2, 0.8), (2.3, -0.7, 0.62), (-2.3, -0.7, 0.62)].into_iter().enumerate() {
                 b.bar([x, y], 1.5, s.nose - 0.04 - i as f32 * 0.04, s.nose - n * q - 0.13, l.trim).draw(F::Front, |t, _| t.rect(0, 0, t.w, t.h, crate::paint::VOID)).draw(F::Upper, |t, _| for v in 0..t.h { t.put(t.w - 3, v, crate::paint::VOID) });
             }
-            b.cube([0.0, 0.0, s.nose - 1.1], [6.2, 4.0, 1.8], l.metal);
-            b.cube([0.0, 0.2, s.nose - n * 0.45], [6.4, 1.2, 1.0], l.metal);
+            b.cube([0.0, 0.0, s.nose - 1.1], [6.2, 4.0, 1.8], l.dark);
+            b.cube([0.0, 0.2, s.nose - n * 0.45], [6.4, 1.2, 1.0], l.dark);
             dropped_wood(b, s, k, 2.8, end + 0.6);
         });
         if k.action == Action::Break { brass(b, 0.0, s.nose, 2.2); }
@@ -2957,7 +2980,7 @@ pub fn stone_font(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let n = halves((k.long * 0.72).max(8.0));
         let end = s.nose - n;
         b.on(tipped(k), |b| {
-            b.bar([0.0, 0.0], 3.0, s.nose, end + n * 0.6, l.metal);
+            b.bar([0.0, 0.0], 3.0, s.nose, end + n * 0.6, l.dark);
             b.cube([0.0, 0.0, end + n * 0.33], [4.8, 4.8, n * 0.58], l.metal).draw(F::Round, |t, _| great_window(t, (t.w - 5) / 2, 0, 5, crate::paint::VOID, l.trim));
             b.cube([0.0, 0.0, end + 0.35], [5.3, 5.3, 0.76], l.trim).draw(F::Front, |t, _| t.rect(1, 1, t.w - 2, t.h - 2, crate::paint::VOID));
             b.cube([0.0, 0.0, end + n * 0.62], [5.2, 5.2, 0.6], l.trim);
@@ -2977,7 +3000,7 @@ pub fn crown_of_thorns(b: &mut Bench, s: &mut Seat, k: &Spec) {
     up_front(b, s, k, |b, s, k| {
         let l = b.look;
         let (z, m) = (s.nose + 0.4, (s.bore + 0.6).clamp(2.5, 3.9));
-        b.bar([0.0, 0.0], m, z, z - 1.7, l.metal).draw(F::Front, |t, _| if t.w > 3 { t.rect(1, 1, t.w - 2, t.h - 2, crate::paint::VOID) } else { hole(t, l.trim.at(3)) });
+        b.bar([0.0, 0.0], m, z, z - 1.7, l.dark).draw(F::Front, |t, _| if t.w > 3 { t.rect(1, 1, t.w - 2, t.h - 2, crate::paint::VOID) } else { hole(t, l.trim.at(3)) });
         let lean = 18.0 + k.whim[0] * 30.0;
         for i in 0..8 {
             let a = i as f32 * 45.0;
@@ -3002,7 +3025,7 @@ pub fn west_front(b: &mut Bench, s: &mut Seat, k: &Spec) {
         b.cube([0.0, -0.1, z - n * 0.5], [3.4, 3.8, n], l.metal).draw(F::Sides, |t, _| lancets(t, 1, 9, 0, 2, crate::paint::HOLE, l.trim)).draw(F::Front, |t, _| hole(t, l.trim.at(3)));
         b.bar([0.0, 0.0], 1.6, z - 0.2, z - n - 0.5, l.trim).bore(1);
         b.both(|b| {
-            b.cube([1.3, 2.1, z - n + 0.7], [0.95, 1.3, 1.0], l.metal);
+            b.cube([1.3, 2.1, z - n + 0.7], [0.95, 1.3, 1.0], l.dark);
             b.hull([[0.8, 2.7, z - n + 1.25], [1.8, 2.7, z - n + 1.25], [1.36, 4.4 + k.whim[1], z - n + 0.76], [1.24, 4.4 + k.whim[1], z - n + 0.76], [0.8, 2.7, z - n + 0.15], [1.8, 2.7, z - n + 0.15], [1.36, 4.4 + k.whim[1], z - n + 0.64], [1.24, 4.4 + k.whim[1], z - n + 0.64]], l.trim);
         });
         s.nose = z - n - 0.5;
@@ -3036,8 +3059,8 @@ pub fn black_cloth(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let (x, y) = if k.class == Class::Thumper { (side * 0.52, -side * 0.24) } else { (0.0, -side * 0.72) };
         b.cube([x, y, z - 1.2], [1.0, 0.9, 1.1], TAPE);
         dangles(b, tipped(k), [x, y, z - 1.2], 24.0, |b| {
-            b.plate(x + 0.32, y - 0.2, z - 0.4, &["23", "12", "21", "1.", "2."], TAPE);
-            b.plate(x - 0.1, y - 0.2, z - 1.4, &["12", "21", ".1", ".2"], TAPE);
+            b.plate(x + 0.32, y - 0.2, z - 0.4, &["34", "24", "23", "2.", "1."], TAPE);
+            b.plate(x - 0.1, y - 0.2, z - 1.4, &["23", "23", ".2", ".1"], TAPE);
         });
         if k.whim[3] < 0.5 { b.bar([0.0, 0.0], side - 0.2, s.nose + 0.7, s.nose - 0.1, l.trim).bore(1); s.nose -= 0.1; }
         b.at.muzzle = [0.0, 0.0, s.nose].into();
@@ -3053,11 +3076,11 @@ pub fn pew_end(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let top = y + (h * 0.5).min(1.8);
         b.hull([[-1.2, top - 3.6, z + 4.0], [1.2, top - 3.6, z + 4.0], [1.2, top - 0.6, z + 4.0], [-1.2, top - 0.6, z + 4.0], [-1.3, top - h.min(3.8), z - 0.1], [1.3, top - h.min(3.8), z - 0.1], [1.3, top, z - 0.1], [-1.3, top, z - 0.1]], l.wood);
         let m = n - 3.8;
-        b.cube([0.0, top - 2.4, z + 3.8 + m * 0.5], [2.7, 4.4, m], l.wood).draw(F::Sides, |t, _| { lancets(t, 1, 4, 1, 3, l.metal.at(0), l.trim); for u in 0..t.w { let c = l.trim.at(2); t.put(u, 0, c) } });
+        b.cube([0.0, top - 2.4, z + 3.8 + m * 0.5], [2.7, 4.4, m], l.wood).draw(F::Sides, |t, _| { lancets(t, 1, 4, 1, 3, crate::paint::VOID, l.trim); silver_row(t, 0, 0, t.w, l.trim) });
         b.hull([[-1.3, top - 7.2, z + n], [1.3, top - 7.2, z + n], [1.3, top - 4.5, z + n], [-1.3, top - 4.5, z + n], [-1.3, top - 4.9, z + 5.2], [1.3, top - 4.9, z + 5.2], [1.3, top - 4.5, z + 5.2], [-1.3, top - 4.5, z + 5.2]], l.wood);
-        b.cube([0.0, top - 3.7, z + n + 0.3], [2.9, 7.5, 0.8], l.metal);
+        chapel_heel(b.cube([0.0, top - 3.7, z + n + 0.3], [2.9, 7.5, 0.8], l.dark), l);
         // a finial on the comb
-        b.cube([0.0, top + 0.25, z + n - 0.8], [1.5, 1.0, 1.6], l.metal);
+        b.cube([0.0, top + 0.25, z + n - 0.8], [1.5, 1.0, 1.6], l.dark);
         b.hull([[-0.6, top + 0.7, z + n - 0.2], [0.6, top + 0.7, z + n - 0.2], [0.1, top + 2.3, z + n - 0.7], [-0.1, top + 2.3, z + n - 0.7], [-0.6, top + 0.7, z + n - 1.4], [0.6, top + 0.7, z + n - 1.4], [0.1, top + 2.3, z + n - 0.9], [-0.1, top + 2.3, z + n - 0.9]], l.trim);
         b.at.butt = Some([0.0, top - 3.6, z + n + 0.7].into());
     });
@@ -3070,14 +3093,14 @@ pub fn coffin_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let [z, y, h] = s.tail;
         let top = y + (h * 0.5).min(1.6);
         b.cube([0.0, top - 1.0, z + 2.0], [2.2, 1.9, 4.6], l.metal);
-        if h > 3.0 { b.cube_r([0.0, top - 2.9, z + 2.4], [1.7, 1.1, 5.0], [-14.0, 0.0, 0.0], l.metal); }
+        if h > 3.0 { b.cube_r([0.0, top - 2.9, z + 2.4], [1.7, 1.1, 5.0], [-14.0, 0.0, 0.0], l.dark); }
         let (c, e) = (top - 2.4, z + 3.6);
         // foot, shoulder, head: seen from the side it narrows both ways
-        let edge = |t: &mut crate::paint::Tile, _: &mut crate::dice::Dice| for u in 0..t.w { let c = l.trim.at(3); t.put(u, 0, c); t.put(u, t.h - 1, c) };
+        let edge = |t: &mut crate::paint::Tile, _: &mut crate::dice::Dice| for u in 0..t.w { t.put(u, 0, l.trim.at(3)); t.put(u, t.h - 1, l.trim.at(2)) };
         b.slab(&[[e + 7.0, c + 3.3], [e, c + 1.7], [e, c - 1.7], [e + 7.0, c - 3.3]], -1.5, 1.5, l.wood).draw(F::Sides, edge);
         b.slab(&[[e + 9.6, c + 2.2], [e + 7.02, c + 3.28], [e + 7.02, c - 3.28], [e + 9.6, c - 2.2]], -1.46, 1.46, l.wood).draw(F::Sides, edge);
         cross(b, 1.5, c, e + 5.2, 4.2, l.trim);
-        b.cube([0.0, c, e + 9.9], [2.7, 4.7, 0.8], l.metal);
+        chapel_heel(b.cube([0.0, c, e + 9.9], [2.7, 4.7, 0.8], l.dark), l);
         b.both(|b| { b.cube([1.62, c - 2.0, e + 2.6], [0.3, 0.5, 1.8], l.trim); });
         if k.whim[1] < 0.5 { b.cube([0.0, c + 3.2, e + 6.6], [1.3, 0.6, 2.4], l.wrap); }
         b.at.butt = Some([0.0, c, e + 10.3].into());
@@ -3092,10 +3115,9 @@ pub fn flying_buttress(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let top = y + (h * 0.5).min(1.6);
         let n = 11.4 + k.whim[0] * 1.6;
         b.cube([0.0, top - 0.8, z + n * 0.5 - 0.2], [2.0, 1.6, n + 0.2], l.metal);
-        lines(b, 1.0, &[top - 0.2, top - 1.4], z + n - 0.6, z + 0.2);
-        b.cube([0.0, top - 2.5, z + 0.8], [2.2, (h - 1.0).max(2.4), 1.8], l.metal);
-        b.cube([0.0, top - 3.4, z + n], [2.6, 7.4, 1.0], l.metal);
-        b.cube([0.0, top - 3.4, z + n + 0.65], [2.3, 7.0, 0.5], l.wrap);
+        b.cube([0.0, top - 2.5, z + 0.8], [2.2, (h - 1.0).max(2.4), 1.8], l.dark);
+        b.cube([0.0, top - 3.4, z + n], [2.6, 7.4, 1.0], l.dark);
+        chapel_heel(b.cube([0.0, top - 3.4, z + n + 0.65], [2.6, 7.0, 0.5], l.wrap.weave(crate::paint::Weave::Plain)), l);
         // each springs from the beam and comes down on the plate
         for (a, c, e) in [(z + 1.4, top - 2.2, top - 6.0), (z + 5.0, top - 1.2, top - 3.4)] {
             let m = (a + z + n) * 0.5;
@@ -3116,13 +3138,13 @@ pub fn folded_wing(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let top = y + (h * 0.5).min(1.7);
         b.cube([0.0, top - 1.4, z + 2.0], [2.3, 2.8, 4.4], l.wood);
         let fall = 9.0 + k.whim[0] * 5.0;
-        for (i, (w, up, len)) in [(2.4, 0.0, 9.4), (2.9, -1.5, 10.2), (2.5, -3.0, 9.0)].into_iter().enumerate() {
+        for (i, (w, up, len)) in [(2.4, 0.0, 9.0), (2.7, -1.5, 8.8), (2.5, -3.0, 8.8)].into_iter().enumerate() {
             b.turned([0.0, top + up - 0.9, z + 2.6], [fall * (0.6 + i as f32 * 0.55), 0.0, 0.0], |b| {
-                b.cube([0.0, top + up - 0.9, z + 2.6 + len * 0.5], [w, 1.9, len], l.wood).draw(F::Sides, |t, _| { for u in 0..t.w { let c = l.trim.at(2); t.put(u, t.h - 1, c) } for v in 0..t.h { let c = l.trim.at(3); t.put(0, v, c) } });
+                b.cube([0.0, top + up - 0.9, z + 2.6 + len * 0.5], [w, 1.9, len], l.wood).draw(F::Sides, |t, _| silver_row(t, t.h - 1, 0, t.w, l.trim));
             });
         }
         let e = z + 11.8;
-        b.cube_r([0.0, top - 4.6, e], [2.6, 7.2, 1.1], [2.0, 0.0, 0.0], l.metal);
+        chapel_heel(b.cube_r([0.0, top - 4.6, e], [2.6, 7.2, 1.1], [2.0, 0.0, 0.0], l.dark), l);
         b.at.butt = Some([0.0, top - 4.4, e + 0.8].into());
     });
 }
@@ -3135,7 +3157,7 @@ pub fn broom_handle(b: &mut Bench, s: &mut Seat, k: &Spec) {
         b.turned([0.0, y, z], [-13.0, 0.0, 0.0], |b| {
             let f = |t: &mut crate::paint::Tile, _: &mut crate::dice::Dice| for v in (1..t.h).step_by(2) { for u in 0..t.w { let c = t.mat.at(0); t.put(u, v, c) } };
             b.hull([[-1.45, y - 7.2, z + 2.0], [1.45, y - 7.2, z + 2.0], [1.05, y + 0.4, z + 1.4], [-1.05, y + 0.4, z + 1.4], [-1.45, y - 7.2, z - 1.8], [1.45, y - 7.2, z - 1.8], [1.05, y + 0.4, z - 1.4], [-1.05, y + 0.4, z - 1.4]], l.wood).draw(F::Round, f).draw(F::Ends, f);
-            b.cube([0.0, y - 7.5, z + 0.1], [3.1, 0.7, 4.0], l.metal);
+            b.cube([0.0, y - 7.5, z + 0.1], [3.1, 0.7, 4.0], l.dark);
             b.plate(0.0, y - 7.7, z + 1.0, &["2.2", ".2."], l.trim);
             b.at.grip = b.spot([0.0, y - 3.4, z]);
             foot(b, s, k, y - 7.9, z);
@@ -3144,17 +3166,16 @@ pub fn broom_handle(b: &mut Bench, s: &mut Seat, k: &Spec) {
     });
 }
 
-/// Black leather, and silver wire wound over it crosswise so that it does not turn in a wet hand.
+/// Black leather, and silver wire wound over it so that it does not turn in a wet hand.
 pub fn wired_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
     fit(b, s, k, |b, s, k| {
         let l = b.look;
         let [z, y] = s.hand;
         b.turned([0.0, y, z], [-18.0, 0.0, 0.0], |b| {
-            let step = if k.whim[1] < 0.5 { 3 } else { 4 };
-            let wire = |t: &mut crate::paint::Tile, _: &mut crate::dice::Dice| for v in 0..t.h { for u in 0..t.w { if (u + v) % step == 0 { let c = l.trim.at(2 + (u % 2)); t.put(u, v, c) } } };
-            b.cube([0.0, y - 3.3, z], [2.5, 7.2, 3.7], l.wrap).draw(F::Sides, wire).draw(F::Ends, wire);
+            let wire = |t: &mut crate::paint::Tile, _: &mut crate::dice::Dice| for v in 0..t.h { if v == 1 || v == t.h - 2 { for u in 0..t.w { t.put(u, v, l.trim.at(if u == 0 || u == t.w - 1 { 2 } else { 3 })) } } };
+            b.cube([0.0, y - 3.3, z], [2.5, 7.2, 3.7], l.wrap.weave(crate::paint::Weave::Plain)).draw(F::Sides, wire).draw(F::Ends, wire);
             b.cube([0.0, y - 7.3, z], [3.0, 0.9, 4.3], l.trim);
-            b.cube([0.0, y - 8.1, z], [2.2, 0.8, 3.2], l.metal);
+            b.cube([0.0, y - 8.1, z], [2.2, 0.8, 3.2], l.dark);
             b.at.grip = b.spot([0.0, y - 3.2, z]);
             foot(b, s, k, y - 8.45, z);
         });
@@ -3168,9 +3189,9 @@ pub fn crossed_slabs(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let l = b.look;
         let [z, y] = s.hand;
         b.turned([0.0, y, z], [-20.0, 0.0, 0.0], |b| {
-            b.cube([0.0, y - 3.4, z], [2.1, 7.4, 4.0], l.metal);
-            b.hull([[-1.55, y - 6.9, z + 1.9], [1.55, y - 6.9, z + 1.9], [1.35, y - 0.2, z + 1.5], [-1.35, y - 0.2, z + 1.5], [-1.55, y - 6.9, z - 1.6], [1.55, y - 6.9, z - 1.6], [1.35, y - 0.2, z - 1.4], [-1.35, y - 0.2, z - 1.4]], l.wood).draw(F::Sides, |t, _| { let u = t.w / 2; for v in 1..t.h - 1 { let c = l.trim.at(3); t.put(u, v, c) } for x in -1..=1 { let c = l.trim.at(4); t.put(u + x, 2, c) } });
-            b.cube([0.0, y - 7.3, z + 0.2], [3.2, 0.7, 4.4], l.metal);
+            cut_back(b.cube([0.0, y - 3.4, z], [2.1, 7.4, 4.0], l.dark));
+            b.hull([[-1.55, y - 6.9, z + 1.9], [1.55, y - 6.9, z + 1.9], [1.35, y - 0.2, z + 1.5], [-1.35, y - 0.2, z + 1.5], [-1.55, y - 6.9, z - 1.6], [1.55, y - 6.9, z - 1.6], [1.35, y - 0.2, z - 1.4], [-1.35, y - 0.2, z - 1.4]], l.wood).draw(F::Sides, |t, _| { let u = t.w / 2; for v in 1..t.h - 1 { t.put(u, v, l.trim.at(if v < 4 { 3 } else { 2 })) } for x in -1..=1 { t.put(u + x, 2, l.trim.at(3)) } });
+            b.cube([0.0, y - 7.3, z + 0.2], [3.2, 0.7, 4.4], l.trim);
             b.at.grip = b.spot([0.0, y - 3.3, z]);
             foot(b, s, k, y - 7.7, z);
         });
@@ -3184,9 +3205,9 @@ pub fn claw_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let l = b.look;
         let [z, y] = s.hand;
         b.turned([0.0, y, z], [-23.0, 0.0, 0.0], |b| {
-            b.cube([0.0, y - 2.9, z], [2.4, 6.2, 3.4], l.wrap);
+            cut_back(b.cube([0.0, y - 2.9, z], [2.4, 6.2, 3.4], l.wrap));
             b.cube([0.0, y - 0.3, z - 0.1], [2.8, 0.8, 3.9], l.trim);
-            b.cube([0.0, y - 6.3, z], [2.8, 0.9, 3.8], l.metal);
+            b.cube([0.0, y - 6.3, z], [2.8, 0.9, 3.8], l.dark);
             b.cube([0.0, y - 7.3, z], [1.8, 1.6, 2.2], l.accent);
             for (x, q) in [(1.15, 0.9), (-1.15, 0.9), (1.15, -0.9), (-1.15, -0.9)] { b.hull([[x - 0.3, y - 6.6, z + q + 0.35], [x + 0.3, y - 6.6, z + q + 0.35], [x + 0.3, y - 6.2, z + q + 0.35], [x - 0.3, y - 6.2, z + q + 0.35], [x - 0.3, y - 6.6, z + q - 0.35], [x + 0.3, y - 6.6, z + q - 0.35], [x + 0.3, y - 6.2, z + q - 0.35], [x - 0.3, y - 6.2, z + q - 0.35]], l.trim); b.rod([x, y - 6.4, z + q], [x * 0.7, y - 8.4 - k.whim[0] * 0.6, z + q * 0.6], 0.5, false, l.trim); }
             b.at.grip = b.spot([0.0, y - 3.0, z]);
@@ -3216,7 +3237,7 @@ pub fn coffin_mag(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let n = if k.class == Class::Pistol { 4.2 } else { 5.6 } + k.whim[0] * 1.4;
         b.on(Bone::Mag, |b| {
             b.cube([0.0, y + 0.2, z], [1.9, 1.6, 3.4], l.metal);
-            let edge = |t: &mut crate::paint::Tile, _: &mut crate::dice::Dice| for v in 0..t.h { let c = l.trim.at(2 + v % 2); t.put(0, v, c); t.put(t.w - 1, v, c) };
+            let edge = |t: &mut crate::paint::Tile, _: &mut crate::dice::Dice| for v in 0..t.h { let c = l.trim.at(3 - (v > 1) as i32); t.put(0, v, c); t.put(t.w - 1, v, c) };
             b.slab(&[[z + 1.8, y - 0.3], [z - 1.8, y - 0.3], [z - 2.7, y - n * 0.42], [z + 2.7, y - n * 0.42]], -1.1, 1.1, l.dark).draw(F::Sides, edge);
             b.slab(&[[z + 2.68, y - n * 0.42], [z - 2.68, y - n * 0.42], [z - 1.7, y - n], [z + 1.7, y - n]], -1.06, 1.06, l.dark).draw(F::Sides, edge);
             cross(b, 1.1, y - n * 0.5, z, n * 0.52, l.trim);
@@ -3227,14 +3248,14 @@ pub fn coffin_mag(b: &mut Bench, s: &mut Seat, k: &Spec) {
     });
 }
 
-/// A plain box that runs out to a point, like a spire hung upside down.
+/// A plain box with a red window in it that runs out to a point, like a spire hung upside down.
 pub fn spire_mag(b: &mut Bench, s: &mut Seat, k: &Spec) {
     fit(b, s, k, |b, s, k| {
         let l = b.look;
         if !ahead(s, k) {
             up_the_grip(b, s, 2.2 + k.whim[1], |b, y, z| {
                 b.cube([0.0, y - 0.2, z], [2.4, 0.7, 3.6], l.trim);
-                b.hull([[-0.2, y - 2.2, z + 0.3], [0.2, y - 2.2, z + 0.3], [0.9, y - 0.5, z + 1.4], [-0.9, y - 0.5, z + 1.4], [-0.2, y - 2.2, z - 0.3], [0.2, y - 2.2, z - 0.3], [0.9, y - 0.5, z - 1.4], [-0.9, y - 0.5, z - 1.4]], l.metal);
+                b.hull([[-0.2, y - 2.2, z + 0.3], [0.2, y - 2.2, z + 0.3], [0.9, y - 0.5, z + 1.4], [-0.9, y - 0.5, z + 1.4], [-0.2, y - 2.2, z - 0.3], [0.2, y - 2.2, z - 0.3], [0.9, y - 0.5, z - 1.4], [-0.9, y - 0.5, z - 1.4]], l.dark);
             });
             return;
         }
@@ -3242,7 +3263,7 @@ pub fn spire_mag(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let n = if k.class == Class::Pistol { 3.4 } else { 4.6 } + k.whim[1] * 1.6;
         let w = if k.class == Class::Pistol { 3.4 } else { 4.6 };
         b.on(Bone::Mag, |b| {
-            b.cube([0.0, y + 0.6 - n * 0.5, z], [2.0, n + 1.2, w], l.dark).draw(F::Sides, |t, _| for v in 2..t.h - 1 { let c = l.accent.at(3); if v % 2 == 0 { t.put(t.w / 2, v, c) } });
+            b.cube([0.0, y + 0.6 - n * 0.5, z], [2.0, n + 1.2, w], l.dark).draw(F::Sides, |t, _| { let m = t.w / 2; for (v, k) in [(1, 4), (2, 3), (3, 2)] { t.put(m, v, l.accent.at(k)) } for (x, v) in [(0, 0), (-1, 1), (1, 1), (-1, 2), (1, 2), (-1, 3), (1, 3), (0, 4)] { t.put(m + x, v, l.trim.at(3 - v / 3)) } });
             b.cube([0.0, y - n - 0.2, z], [2.4, 0.6, w + 0.5], l.trim);
             b.hull([[-0.25, y - n - 3.0, z + 0.4], [0.25, y - n - 3.0, z + 0.4], [0.95, y - n - 0.4, z + w * 0.42], [-0.95, y - n - 0.4, z + w * 0.42], [-0.25, y - n - 3.0, z - 0.4], [0.25, y - n - 3.0, z - 0.4], [0.95, y - n - 0.4, z - w * 0.42], [-0.95, y - n - 0.4, z - w * 0.42]], l.dark);
             b.at.mag = Some(b.spot([0.0, y - n, z]));
@@ -3258,7 +3279,7 @@ pub fn reliquary(b: &mut Bench, s: &mut Seat, k: &Spec) {
         if !ahead(s, k) {
             up_the_grip(b, s, 0.8, |b, y, z| {
                 b.cube([0.0, y - 0.8, z], [2.8, 1.8, 4.2], l.trim).print(F::Sides, 1, 0, &["AC"]);
-                b.cube([0.0, y - 1.8, z], [2.2, 0.4, 3.4], l.metal);
+                b.cube([0.0, y - 1.8, z], [2.2, 0.4, 3.4], l.dark);
             });
             return;
         }
@@ -3266,10 +3287,10 @@ pub fn reliquary(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let small = k.class == Class::Pistol;
         let (n, w) = (if small { 4.0 } else { 5.4 } + k.whim[2] * 1.2, if small { 3.8 } else { 5.4 });
         b.on(Bone::Mag, |b| {
-            b.cube([0.0, y + 0.2, z], [1.9, 1.4, w - 0.6], l.metal);
-            b.cube([0.0, y - 0.2 - n * 0.5, z], [2.6, n, w], l.metal).draw(F::Sides, |t, _| { let from = (t.w - 3) / 2; for v in 1..t.h - 1 { for x in 0..3 { if v > 1 || x == 1 { let c = l.glow.at(1 + (v + x) % 3); t.put(from + x, v, c) } } } });
+            b.cube([0.0, y + 0.2, z], [1.9, 1.4, w - 0.6], l.dark);
+            b.cube([0.0, y - 0.2 - n * 0.5, z], [2.6, n, w], l.metal).draw(F::Sides, |t, _| { let from = (t.w - 3) / 2; for v in 1..t.h - 1 { for x in 0..3 { if v > 1 || x == 1 { t.put(from + x, v, l.glow.at((5 - (v - 2).abs() - (x == 2) as i32).max(1))) } } } });
             b.both(|b| for q in [w * 0.5, -w * 0.5] { b.cube([1.3, y - 0.2 - n * 0.5, z + q], [0.5, n + 0.5, 0.5], l.trim); });
-            b.cube([0.0, y - n - 0.4, z], [3.0, 0.7, w + 0.6], l.metal);
+            b.cube([0.0, y - n - 0.4, z], [3.0, 0.7, w + 0.6], l.dark);
             b.at.mag = Some(b.spot([0.0, y - n * 0.8, z]));
         });
         b.slides(Bone::Mag, [0.0, -n - 4.0, 0.4]);
@@ -3292,8 +3313,8 @@ pub fn cross_post(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let [a, _, y] = s.crown;
         let up = if k.class.two() { 1.6 } else { 0.9 };
         b.on(if k.class.two() { Bone::Body } else { slide(k) }, |b| {
-            b.cube([0.0, y + 0.1, a - 0.9], [1.9, 0.7, 1.6], l.metal);
-            b.both(|b| { b.cube_r([0.62, y + 0.4 + up * 0.5, a - 0.8], [0.45, up + 0.6, 0.9], [0.0, 0.0, 12.0], l.metal); });
+            b.cube([0.0, y + 0.1, a - 0.9], [1.9, 0.7, 1.6], l.dark);
+            b.both(|b| { b.cube_r([0.62, y + 0.4 + up * 0.5, a - 0.8], [0.45, up + 0.6, 0.9], [0.0, 0.0, 12.0], l.dark); });
         });
         let (z, foot, bone) = sill(s, k);
         b.on(bone, |b| {
@@ -3320,8 +3341,8 @@ pub fn raven_post(b: &mut Bench, s: &mut Seat, k: &Spec) {
             b.both(|b| { b.cube([0.42, y + 1.95, z - 1.0], [0.08, 0.26, 0.26], RED_EYE); });
         });
         b.on(if k.class.two() { Bone::Body } else { slide(k) }, |b| {
-            b.cube([0.0, y + 0.15, a - 0.9], [1.9, 0.8, 1.6], l.metal);
-            b.both(|b| { b.cube([0.65, y + 1.2, a - 0.8], [0.5, 1.6, 0.8], l.metal); });
+            b.cube([0.0, y + 0.15, a - 0.9], [1.9, 0.8, 1.6], l.dark);
+            b.both(|b| { b.cube([0.65, y + 1.2, a - 0.8], [0.5, 1.6, 0.8], l.dark); });
         });
         b.at.eye = [0.0, y + 2.0, a].into();
     });
@@ -3334,7 +3355,7 @@ pub fn black_glass(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let [a, z, y] = s.crown;
         let (mid, up) = ((a + z) * 0.5, y + 3.7);
         for q in [2.6, -2.6] {
-            b.cube([0.0, y + 0.2, mid + q], [2.0, 0.8, 2.0], l.metal);
+            b.cube([0.0, y + 0.2, mid + q], [2.0, 0.8, 2.0], l.trim);
             b.both(|b| { b.cube_r([0.62, y + 1.5, mid + q], [0.5, 2.6, 1.2], [0.0, 0.0, 14.0], l.metal); });
             b.bar([0.0, up], 2.7, mid + q + 0.45, mid + q - 0.45, l.trim);
         }
@@ -3356,7 +3377,7 @@ pub fn two_windows(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let l = b.look;
         let [a, z, y] = s.crown;
         for (q, m, rows) in [(a - 0.9, 0.5, ["..4..", ".3_3.", "3___3", "3___3", "3___3", "33433"]), (z + 0.9, 0.42, ["..5..", ".4_4.", "4_4_4", "4_4_4", "4_4_4", "44544"])] {
-            b.cube([0.0, y + 0.1, q], [2.6 * m * 2.0, 0.7, 1.2], l.metal);
+            b.cube([0.0, y + 0.1, q], [2.6 * m * 2.0, 0.7, 1.2], l.dark);
             b.plate_at([-2.5 * m, y + 0.3 + 6.0 * m, q], [m, 0.0, 0.0], [0.0, -m, 0.0], &rows, l.trim);
         }
         b.at.eye = [0.0, y + 1.7, a].into();
@@ -3370,7 +3391,7 @@ pub fn vaulted_fore(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let [z, y] = s.chin;
         let n = (((z - s.nose - 3.0) / 4.0).floor() * 4.0 + 1.0).clamp(5.0, 13.0);
         b.cube([0.0, y - 1.5, z - n * 0.5], [2.5, 3.0, n], l.wood).draw(F::Sides, |t, _| { let mut u = 1; while u + 2 < t.w { t.put(u + 1, t.h - 2, crate::paint::VOID); for x in 0..3 { t.put(u + x, t.h - 1, crate::paint::VOID) } u += 4 } });
-        b.cube([0.0, y - 0.3, z - n * 0.5], [2.7, 0.8, n - 0.3], l.metal);
+        b.cube([0.0, y - 0.3, z - n * 0.5], [2.7, 0.8, n - 0.3], l.dark);
         b.cube([0.0, y - 1.5, z - n - 0.4], [2.9, 3.3, 1.0], l.trim);
         if k.whim[0] < 0.6 { b.hull([[-0.6, y - 2.8, z - n - 0.1], [0.6, y - 2.8, z - n - 0.1], [0.6, y - 2.4, z - n - 0.1], [-0.6, y - 2.4, z - n - 0.1], [-0.12, y - 3.9, z - n - 2.8], [0.12, y - 3.9, z - n - 2.8], [0.12, y - 3.6, z - n - 2.8], [-0.12, y - 3.6, z - n - 2.8]], l.trim); }
         b.at.fore = Some(([0.0, y - 3.0, z - n * 0.5].into(), Palm::Under));
@@ -3385,7 +3406,7 @@ pub fn sword_below(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let n = (z - s.nose - 6.0).clamp(5.0, 9.0);
         b.cube([0.0, y - 1.2, z - n * 0.5], [2.4, 2.4, n], l.wood);
         let (q, c) = (z - n - 0.4, y - 1.7);
-        b.cube([0.0, y - 0.8, q], [2.7, 2.8, 1.2], l.metal);
+        b.cube([0.0, y - 0.8, q], [2.7, 2.8, 1.2], l.dark);
         b.cube([0.0, c - 0.4, q - 2.2], [1.1, 1.3, 3.4], l.wrap);
         // the guard of it stands up and down
         b.cube([0.0, c - 0.6, q - 4.2], [0.8, 4.6, 0.8], l.trim);
@@ -3396,8 +3417,8 @@ pub fn sword_below(b: &mut Bench, s: &mut Seat, k: &Spec) {
             (0..m).map(|i| {
                 let tip = m - 1 - i;
                 if tip < [4, 0, 2][r] { return '.' }
-                let light = (i as f32 / m as f32 * 3.0 + if i % 5 == 2 { 1.0 } else { 0.0 }) as usize;
-                match r { 0 => ['2', '3', '3', '4'][light.min(3)], 1 if tip < 6 => ['3', '4'][i % 2], 1 => ['0', '1', '1', '2'][light.min(3)], _ => ['3', '4', '4', '5'][light.min(3)] }
+                let light = 3 - ((i as f32 / m as f32 - 0.42).abs() * 6.0 + r as f32 * 0.3) as usize;
+                match r { 0 => ['2', '3', '3', '4'][light.min(3)], 1 if tip < 6 => '3', 1 => ['0', '1', '1', '2'][light.min(3)], _ => ['3', '4', '4', '5'][light.min(3)] }
             }).collect()
         };
         let rows = [blade(0), blade(1), blade(2)];
@@ -3416,7 +3437,7 @@ pub fn two_spires(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let n = (z - s.nose - 4.0).clamp(6.0, 11.0);
         b.taper([z, y - 1.2, 2.6, 2.5], [z - n, y - 1.0, 2.2, 2.1], l.wood);
         let q = z - n - 0.9;
-        b.cube([0.0, y - 0.9, q], [2.6, 2.5, 1.9], l.metal);
+        b.cube([0.0, y - 0.9, q], [2.6, 2.5, 1.9], l.dark);
         b.gem(1.3, y - 0.9, q, 1.2, 0.2, l.trim);
         let lean = if k.whim[1] < 0.5 { 5.0 } else { -12.0 };
         b.both(|b| b.turned([0.9, y - 1.8, q], [lean, 0.0, 22.0], |b| {
@@ -3435,9 +3456,9 @@ pub fn mercy_dagger(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let [z, y] = s.chin;
         b.on(tipped(k), |b| {
         bracket(b, s, k, z - 1.2);
-        b.cube([0.0, y - 0.45, z - 1.2], [1.8, 1.1, 2.6], l.metal);
+        b.cube([0.0, y - 0.45, z - 1.2], [1.8, 1.1, 2.6], l.dark);
         b.cube([0.0, y - 1.1, z - 2.9], [1.0, 2.8, 0.8], l.trim);
-        b.plate(0.0, y - 0.6, z - 3.2, &["3344554432211", "22.2.2......."], l.blade);
+        b.plate(0.0, y - 0.6, z - 3.2, &["3444554443322", "2222222......"], l.blade);
         });
         b.at.edge = Some([[0.0, y - 1.1, z - 3.2].into(), [0.0, y - 1.1, z - 16.0].into()]);
     });
@@ -3895,9 +3916,9 @@ pub fn warning_sign(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn headstone_revolver(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     b.cube([0.0, -1.0, 4.4], [3.0, 6.0, 2.0], l.metal);
-    b.cube([0.0, 1.9, 0.0], [2.4, 1.0, 9.0], l.metal);
+    b.cube([0.0, 1.9, 0.0], [2.4, 1.0, 9.0], l.dark);
     b.cube([0.0, -1.0, -4.1], [2.8, 5.8, 1.5], l.metal);
-    b.cube([0.0, -5.3, 0.2], [1.9, 0.9, 9.0], l.metal);
+    b.cube([0.0, -5.3, 0.2], [1.9, 0.9, 9.0], l.dark);
     b.cube_r([0.0, -2.8, 5.8], [2.2, 4.4, 2.8], [-23.0, 0.0, 0.0], l.metal);
     // the stone on the right stays; the one on the left goes with the crane
     let stone = |b: &mut Bench, x: f32| {
@@ -3906,13 +3927,13 @@ pub fn headstone_revolver(b: &mut Bench, s: &mut Seat, k: &Spec) {
         b.cube([x, 1.85, 0.0], [0.58, 0.7, 2.6], l.trim);
     };
     stone(b, 3.35);
-    b.cube([1.9, 2.0, 0.0], [2.9, 0.5, 1.6], l.metal);
+    b.cube([1.9, 2.0, 0.0], [2.9, 0.5, 1.6], l.dark);
     b.on(Bone::Crane, |b| { stone(b, -3.35); b.cube([-1.7, -4.4, -3.2], [3.6, 0.8, 0.7], l.metal); b.cube([0.0, -3.0, -3.25], [1.6, 3.44, 0.5], l.metal); });
-    wheel(b, k, -1.7, 2.75, 3.0, -3.0, [-0.6, -5.0], l.metal, false);
+    wheel(b, k, -1.7, 2.75, 3.0, -3.0, [-0.6, -5.0], l.dark, false);
     raven_hammer(b, 5.2, 0.3);
-    b.on(Bone::Trigger, |b| { b.plate(0.0, -5.7, 2.6, &["3", "2"], l.metal); });
+    b.on(Bone::Trigger, |b| { b.plate(0.0, -5.7, 2.6, &["3", "2"], l.trim); });
     b.swings(Bone::Trigger, [0.0, -5.6, 2.2], [1.0, 0.0, 0.0], 24.0);
-    pointed_guard(b, 4.8, -5.7, 6, l.metal);
+    pointed_guard(b, 4.8, -5.7, 6, l.dark);
     *s = Seat { nose: -4.8, face: -4.85, chin: [-5.4, -2.8], tail: [6.8, -1.0, 4.8], hand: [6.5, -3.8], well: [8.9, -10.9], crown: [4.6, -4.6, 2.45], flank: [1.52, -3.0, 4.4], wide: 3.0, port: [1.6, -1.2, 3.2], bore: 2.4 };
 }
 
@@ -3920,11 +3941,10 @@ pub fn headstone_revolver(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn bellows_thumper(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     b.cube([0.0, -1.0, 2.8], [3.3, 6.0, 9.0], l.metal).draw(F::Sides, |t, _| great_window(t, 2, 0, 5, l.accent.at(1), l.trim));
-    lines(b, 1.65, &[1.7, -3.7], 7.2, -1.6);
-    gable(b, 1.75, 2.06, 3.2, 7.4, -1.75, l.metal);
-    b.cube([0.0, -4.3, 1.0], [2.2, 0.8, 4.6], l.metal);
+    gable(b, 1.75, 2.06, 3.2, 7.4, -1.75, l.dark).draw(F::Upper, |t, _| silver_row(t, 0, 0, t.w, l.trim));
+    b.cube([0.0, -4.3, 1.0], [2.2, 0.8, 4.6], l.dark);
     b.both(|b| { b.rod([1.0, -3.2, -1.4], [1.0, -3.2, -15.0], 0.7, false, l.trim); });
-    b.cube([0.0, -2.9, -15.0], [3.4, 2.6, 1.0], l.metal);
+    b.cube([0.0, -2.9, -15.0], [3.4, 2.6, 1.0], l.dark);
     b.on(Bone::Pump, |b| {
         b.cube([0.0, -3.2, -7.0], [3.4, 3.4, 0.8], l.wood);
         b.cube([0.0, -3.2, -13.0], [3.4, 3.4, 0.8], l.wood);
@@ -3933,9 +3953,9 @@ pub fn bellows_thumper(b: &mut Bench, s: &mut Seat, k: &Spec) {
     });
     b.slides(Bone::Pump, [0.0, 0.0, 5.0]);
     raven_hammer(b, 7.2, 0.0);
-    b.on(Bone::Trigger, |b| { b.plate(0.0, -4.0, 5.2, &["3", "2"], l.metal); });
+    b.on(Bone::Trigger, |b| { b.plate(0.0, -4.0, 5.2, &["3", "2"], l.trim); });
     b.swings(Bone::Trigger, [0.0, -4.0, 4.8], [1.0, 0.0, 0.0], 22.0);
-    pointed_guard(b, 7.4, -4.0, 6, l.metal);
+    pointed_guard(b, 7.4, -4.0, 6, l.dark);
     if k.whim[0] < 0.6 { lace(b, 4.8, 6.4, -1.4, 3, l.trim); }
     *s = Seat { nose: -1.6, face: -1.7, chin: [-1.8, -5.0], tail: [7.25, -1.4, 4.2], hand: [7.6, -3.4], well: [0.4, -4.8], crown: [6.8, -1.0, 3.0], flank: [1.67, -2.0, 6.0], wide: 3.3, port: [1.7, 0.4, 2.0], bore: 3.0 };
 }
@@ -3946,7 +3966,7 @@ pub fn garnet_beads(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let l = b.look;
         let [a, _, y] = s.crown;
         b.on(if k.class.two() { Bone::Body } else { slide(k) }, |b| {
-            b.cube([0.0, y + 0.2, a - 0.9], [2.2, 0.8, 1.5], l.metal);
+            b.cube([0.0, y + 0.2, a - 0.9], [2.2, 0.8, 1.5], l.dark);
             b.both(|b| { b.cube([0.75, y + 0.8, a - 0.8], [0.6, 0.8, 1.0], l.trim); b.cube([0.75, y + 0.85, a - 0.25], [0.36, 0.36, 0.14], RED_EYE.glow(0.9)); });
         });
         let (z, foot, bone) = sill(s, k);
@@ -3965,14 +3985,14 @@ pub fn grave_lamp(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let [z, y] = s.chin;
         let q = z - if k.class.two() { 5.0 } else { 2.6 };
         if k.class.two() { b.cube([0.0, y - 0.7, z - 3.4], [2.3, 1.7, 6.8], l.wood); b.at.fore = Some(([0.0, y - 1.7, z - 1.8].into(), Palm::Under)); }
-        b.on(tipped(k), |b| { bracket(b, s, k, q); b.cube([0.0, y - 0.5, q], [1.6, 1.2, 2.0], l.metal); });
+        b.on(tipped(k), |b| { bracket(b, s, k, q); b.cube([0.0, y - 0.5, q], [1.6, 1.2, 2.0], l.dark); });
         let top = y - if k.class.two() { 1.9 } else { 1.2 };
         dangles(b, tipped(k), [0.0, top, q], 20.0, |b| {
-            b.hull([[-1.2, top - 1.0, q + 1.2], [1.2, top - 1.0, q + 1.2], [0.25, top + 0.1, q + 0.25], [-0.25, top + 0.1, q + 0.25], [-1.2, top - 1.0, q - 1.2], [1.2, top - 1.0, q - 1.2], [0.25, top + 0.1, q - 0.25], [-0.25, top + 0.1, q - 0.25]], l.metal);
+            b.hull([[-1.2, top - 1.0, q + 1.2], [1.2, top - 1.0, q + 1.2], [0.25, top + 0.1, q + 0.25], [-0.25, top + 0.1, q + 0.25], [-1.2, top - 1.0, q - 1.2], [1.2, top - 1.0, q - 1.2], [0.25, top + 0.1, q - 0.25], [-0.25, top + 0.1, q - 0.25]], l.dark);
             b.cube([0.0, top + 0.2, q], [0.4, 0.9, 0.4], l.trim);
             b.cube([0.0, top - 2.1, q], [1.5, 2.3, 1.5], l.glow);
             for (x, d) in [(0.85, 0.85), (-0.85, 0.85), (0.85, -0.85), (-0.85, -0.85)] { b.cube([x, top - 2.1, q + d], [0.35, 2.4, 0.35], l.trim); }
-            b.cube([0.0, top - 3.4, q], [2.3, 0.5, 2.3], l.metal);
+            b.cube([0.0, top - 3.4, q], [2.3, 0.5, 2.3], l.dark);
             b.at.lamp = Some((b.spot([0.0, top - 2.1, q]), 0.6));
         });
     });
@@ -3986,7 +4006,7 @@ pub fn blessed_flask(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let n = 3.6 + k.whim[0] * 1.2;
         b.on(tipped(k), |b| {
         bracket(b, s, k, z - 1.8);
-        b.cube([0.0, y - 0.3, z - 1.8], [1.4, 0.9, 3.0], l.metal);
+        b.cube([0.0, y - 0.3, z - 1.8], [1.4, 0.9, 3.0], l.dark);
         b.bar([0.0, y - 1.5], 1.7, z - 0.6, z - 0.6 - n, l.accent);
         for q in [0.1, 0.62] { b.bar([0.0, y - 1.5], 2.0, z - 0.6 - n * q, z - 1.1 - n * q, l.trim); }
         b.bar([0.0, y - 1.5], 0.9, z - 0.5 - n, z - 1.7 - n, l.trim);
@@ -4147,8 +4167,8 @@ pub fn black_ribbon(b: &mut Bench, s: &mut Seat, k: &Spec) {
             b.cube_r([x + 0.25, y + 0.45, z - 1.0], [0.5, 1.1, 1.7], [-24.0, 0.0, 0.0], silk);
         });
         dangles(b, carried(k), [x, y, z], 24.0, |b| {
-            b.plate_at([x + 0.3, y - 0.3, z + 0.9], [0.0, 0.0, -0.8], [0.0, -0.95, 0.15], &["23", "12", "31", "12", "2_"], silk);
-            b.plate_at([x + 0.2, y - 0.3, z + 0.1], [0.0, 0.0, -0.8], [0.0, -0.95, -0.2], &["12", "23", "11", "_2"], silk);
+            b.plate_at([x + 0.3, y - 0.3, z + 0.9], [0.0, 0.0, -0.8], [0.0, -0.95, 0.15], &["34", "24", "23", "13", "1_"], silk);
+            b.plate_at([x + 0.2, y - 0.3, z + 0.1], [0.0, 0.0, -0.8], [0.0, -0.95, -0.2], &["23", "23", "12", "_1"], silk);
         });
     });
 }

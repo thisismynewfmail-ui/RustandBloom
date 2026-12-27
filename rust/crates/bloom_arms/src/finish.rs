@@ -205,6 +205,22 @@ finishes! {
     // ---- Raijin, more
     // ---- (so much for Raijin)
     // ---- Eisenbart, more
+    "the west window" Eisenbart 0.6 3 (value 1.7, cool 0.12) eisenbart::the_west_window;
+    "all the candles" Eisenbart 0.6 1 (cool 0.03) eisenbart::all_the_candles;
+    "the family vault" Eisenbart 0.6 3 (value 1.7, cool 0.10, weight 1.04) eisenbart::the_family_vault;
+    "lined in crimson" Eisenbart 0.6 2 (value 1.3, cool 0.08) eisenbart::lined_in_crimson;
+    "ash Wednesday" Eisenbart 0.7 0 (value 0.9) eisenbart::ash_wednesday;
+    "the bishop's own" Eisenbart 0.5 3 (value 1.7, cool 0.10) eisenbart::the_bishops_own;
+    "the verger's brass" Eisenbart 0.6 1 (value 1.15, cool 0.03) eisenbart::the_vergers_brass;
+    "rain on slate" Eisenbart 0.7 1 (cool 0.03) eisenbart::rain_on_slate;
+    "briar and rose" Eisenbart 0.55 2 (value 1.3, cool 0.08) eisenbart::briar_and_rose;
+    "the bone chapel" Eisenbart 0.5 2 (value 1.25, cool 0.08) eisenbart::the_bone_chapel;
+    "midwinter mass" Eisenbart 0.45 4 (value 2.0, cool 0.12) eisenbart::midwinter_mass;
+    "the last carriage" Eisenbart 0.5 4 (value 2.2, cool 0.14) eisenbart::the_last_carriage;
+    "dug up again" Eisenbart 0.6 0 (value 0.7, cool -0.04) eisenbart::dug_up_again;
+    "plain deal" Eisenbart 0.6 0 (value 0.75, weight 0.97) eisenbart::plain_deal;
+    "lead off the roof" Eisenbart 0.6 0 (value 0.8, weight 1.05) eisenbart::lead_off_the_roof;
+    "half mourning" Eisenbart 0.6 2 (value 1.25, cool 0.06) eisenbart::half_mourning;
     // ---- (so much for Eisenbart)
     // ---- Shirakawa, more
     // ---- (so much for Shirakawa)
