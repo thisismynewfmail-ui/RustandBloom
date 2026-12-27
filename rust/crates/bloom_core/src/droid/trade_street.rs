@@ -23,7 +23,7 @@ use std::f32::consts::{PI, TAU};
 pub(super) static CRATE: Mould = Mould {
     torso: &[[0.0, 11.0, 15.0, 19.0], [3.0, 12.0, 18.0, 20.0], [12.0, 12.4, 20.0, 20.0], [18.0, 11.4, 19.0, 19.0], [20.0, 10.0, 17.0, 17.0]],
     leg: &[[0.0, 1.0, 1.0, 1.0, 14.6], [12.5, 1.0, 1.0, 1.0, 14.6], [24.0, 1.0, 1.0, 1.0, 14.6], [26.0, 1.0, 1.0, 1.0, 14.6]],
-    head: [24.0, 19.9, 12.0], shoulder: 29.5, hip: 12.0, crotch: 8.5, knee: 6.3, ankle: 21.0, joint: -20.5, reach: 18.6, foot: [32.6, 5.0], neck: 2.2, ..PLAIN
+    head: [21.0, 17.4, 10.5], shoulder: 29.5, hip: 12.0, crotch: 8.5, knee: 6.3, ankle: 21.0, joint: -20.5, reach: 18.6, foot: [32.6, 5.0], neck: 2.2, ..PLAIN
 };
 const HULL: Unwrap = Unwrap { x: 0.0, y: 20.0, front: 12.0, side: 19.0 };
 const HATCH: Cut = (62, 20, 12, 10);
