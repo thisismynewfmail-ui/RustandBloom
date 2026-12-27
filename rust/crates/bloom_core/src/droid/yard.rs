@@ -674,11 +674,16 @@ pub fn head_at(k: &Kit) -> At {
     At::new(Vec3::new(0.0, k.s.chin, 0.0), k.hk(), 1.0, B::Head)
 }
 
-/// Where things are fitted to a trunk: a black gasket at each shoulder, `r` through its half, a ring to take a neck, and
-/// a socket wherever there is nothing in it.
+/// Where things are fitted to a trunk: a black gasket at each shoulder, `r` through its half, a ring to take a neck, a yoke
+/// under the hips for the legs to hang from, and a socket wherever there is nothing in it.
 pub fn sockets(k: &mut Kit, r: f32, neck: f32) {
     let (s, u) = (k.s, k.k);
-    let ch = W::one(B::Chest);
+    let (ch, pe) = (W::one(B::Chest), W::one(B::Pelvis));
+    let (a, b) = (s.leg_at(-1.0), s.leg_at(1.0));
+    let (low, hip) = (s.torso(16.6).y, a.hip.min(b.hip) - 0.4 * u);
+    if low > hip {
+        k.block(Vec3::new((b.x - a.x) * 0.5, (low + hip) * 0.5, 0.0), Vec3::new(a.x + b.x, low - hip, 2.6 * u), Quat::IDENTITY, 0.35 * u, Dab::Rubber, pe);
+    }
     for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
         let a = s.arm_at(side);
         let row = (s.shoulder - a.joint) / (s.shoulder - s.crotch) * 20.0;
@@ -689,7 +694,7 @@ pub fn sockets(k: &mut Kit, r: f32, neck: f32) {
             k.socket(Vec3::new(side * x1, a.joint, 0.0), Vec3::X * side, r * 0.80 * u, ch);
         }
         if k.bare[3 + i] {
-            k.socket(Vec3::new(side * s.leg_at(side).x, s.torso(18.6).y, 0.0), Vec3::NEG_Y, 1.5 * u, W::one(B::Pelvis));
+            k.socket(Vec3::new(side * s.leg_at(side).x, s.leg_at(side).hip + 0.2 * u, 0.0), Vec3::X * side, 1.05 * u, pe);
         }
     }
     let c = Vec3::new(0.0, s.shoulder + 0.05 * u, 0.2 * u);
@@ -784,8 +789,9 @@ pub fn trunk_bones(k: &mut Kit, of: Works) {
     a.hub(k, [1.5, 0.0, -1.3], [1.0, 0.0, 0.0], 1.35, 3.2, 10, Dab::JointDark, Dab::Joint);
     a.hub(k, [-0.4, 0.0, -1.3], [1.0, 0.0, 0.0], 0.9, 0.8, 8, Dab::Rust, Dab::Joint);
     let (b, ..) = at(4.0);
-    b.hub(k, [-1.7, 0.0, -1.2], [0.0, 1.0, 0.0], 0.95, 2.0, 8, Dab::Glow, Dab::Joint);
-    for y in [-1.15f32, 1.15] { b.slab(k, [-1.7, y, -1.2], [2.3, 0.4, 2.3], Dab::JointDark) }
+    b.hub(k, [-1.7, 0.0, -1.2], [0.0, 1.0, 0.0], 0.80, 2.4, 6, Dab::Glow, Dab::Joint);
+    for y in [-1.3f32, -0.42, 0.42, 1.3] { b.slab(k, [-1.7, y, -1.2], [2.2, 0.36, 2.2], Dab::JointDark) }
+    for (x, z) in [(-2.55f32, -2.05f32), (-0.85, -2.05), (-1.7, -0.15)] { b.slab(k, [x, 0.0, z], [0.34, 2.6, 0.34], Dab::Rust) }
     let (ch, pe) = (W::one(B::Chest), W::one(B::Pelvis));
     for (x, z, n, to) in [(-0.5f32, -2.3f32, 0usize, 15.0f32), (2.4, -0.4, 1, 14.0), (-2.6, 0.2, 2, 15.5)] {
         let (p, q) = (s.torso(3.0).y, s.torso(to).y);
@@ -872,21 +878,26 @@ pub fn fist(k: &mut Kit, g: f32, skin: Dab, back: Option<Dab>) {
         h.block(k, [0.80, -0.95, 0.0], [0.42, 1.55, 2.2], 0.14, d);
     }
     let f = h.on(fi);
-    // (each a little narrower at its upper end than the one it comes out of, so that one can count them)
-    let knob = |k: &mut Kit, at: &At, long: f32, wide: f32, thick: f32| at.wedge(k, [0.0, -long * 0.5, 0.0], [thick * 0.90, long * 0.95, wide * 0.92], [1.10, 1.06], skin);
+    let uv = k.dab(skin);
+    // (every one wider at its knuckle than where it comes out of the last, and not of one shade with its neighbour: otherwise
+    // four of them are a mitten)
+    let knob = |k: &mut Kit, at: &At, long: f32, wide: f32, thick: f32, c: u8| {
+        let w = at.w;
+        k.b.cut(at.p([0.0, -long * 0.5, 0.0]), v3([thick * 0.86, long * 0.96, wide * 0.84]) * at.u, at.q, Vec2::new(1.16, 1.18), uv, [c, c, c, 255], &|_| w);
+    };
     for i in 0..4 {
-        let z = (-1.11 + 0.74 * i as f32) * fore;
-        let short = if i == 3 { 0.84 } else { 1.0 };
-        let mut at = f.to([0.10, -2.02, z]);
-        for (long, bend, thick) in [(1.12f32, -9.0f32, 1.02f32), (0.98, -17.0, 0.94), (0.76, -20.0, 0.84)] {
-            at = at.turn(0.0, 0.0, bend);
-            knob(k, &at, long * short, 0.68, thick);
+        let n = i as f32 - 1.5;
+        let short = [0.94f32, 1.0, 0.96, 0.80][i];
+        let mut at = f.to([0.10, -2.02, 0.76 * n * fore]).turn(-3.5 * n * fore, 0.0, 0.0);
+        for (j, (long, bend, thick)) in [(1.12f32, -7.0f32, 1.02f32), (0.98, -17.0, 0.94), (0.76, -21.0, 0.84)].into_iter().enumerate() {
+            at = at.turn(1.6 * n * fore * j as f32, 0.0, bend - 1.7 * i as f32);
+            knob(k, &at, long * short, 0.68, thick, if i % 2 == 0 { 255 } else { 206 });
             at = at.to([0.0, -long * short * 0.94, 0.0]);
         }
     }
     let mut at = h.on(th).to([-0.45, -0.75, -1.45 * fore]).turn(38.0 * fore, 0.0, -14.0);
     for (long, bend) in [(1.25f32, -30.0f32), (0.95, -12.0)] {
-        knob(k, &at, long, 0.82, 0.82);
+        knob(k, &at, long, 0.86, 0.86, 255);
         at = at.to([0.0, -long * 0.92, 0.0]).turn(bend * fore, 0.0, -10.0);
     }
 }

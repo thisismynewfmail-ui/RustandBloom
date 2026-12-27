@@ -91,28 +91,28 @@ pub fn yellowback(k: &mut Kit) {
             let b = c.slack(k, 1);
             let z = 5.1 + guest(k)[1];
             b.block(k, [0.0, -4.6, 4.25], [8.6, 7.4, 0.9], 0.34, Dab::Shell);
-            b.say(k, "HR-2", [0.0, -2.6, 4.74], On::Back, 2.0, Dab::Trim);
-            b.say(k, &k.serial(5), [0.0, -5.6, 4.74], On::Back, 1.0, Dab::Trim);
+            b.say(k, "HR-2", [0.0, -2.5, 4.74], On::Back, 2.0, Dab::Trim);
+            b.say(k, &k.serial(5), [0.0, -4.9, 4.74], On::Back, 1.0, Dab::Trim);
             for m in [-1.0f32, 1.0] {
                 let s = b.flip(m);
                 s.block(k, [5.0, 1.6, z], [1.15, 27.0, 1.5], 0.24, Dab::Second);
                 s.slab(k, [5.0, 1.6, z + 0.77], [0.42, 26.0, 0.10], Dab::Black);
                 s.slab(k, [4.6, -7.2, z - 0.9], [1.6, 1.3, 1.6], Dab::SecondDark);
                 if kept(k, 20 + m as i64) {
-                    s.wedge(k, [2.55, -7.6, z + 1.25], [1.5, 9.6, 0.42], [1.0, 1.0], Dab::JointDark);
+                    s.slab(k, [2.55, -8.35, z + 1.25], [1.5, 8.1, 0.42], Dab::JointDark);
                     s.slab(k, [2.55, -12.0, z + 0.55], [1.5, 0.9, 1.8], Dab::JointDark);
-                    s.slab(k, [2.55, -3.2, z + 1.48], [1.52, 0.9, 0.06], Dab::Joint);
+                    s.slab(k, [2.55, -4.75, z + 1.48], [1.52, 0.9, 0.06], Dab::Joint);
                 }
             }
-            for (y, d) in [(-11.6f32, Dab::Second), (-1.0, Dab::Second), (14.5, Dab::Second)] {
-                b.block(k, [0.0, y, z + if y < 0.0 { 0.2 } else { 0.0 }], [11.2, 1.15, 1.2], 0.24, d);
+            for y in [-11.6f32, 0.3, 14.5] {
+                b.block(k, [0.0, y, z + if y < 1.0 { 0.2 } else { 0.0 }], [11.2, 1.15, 1.2], 0.24, Dab::Second);
             }
             b.block(k, [0.0, 14.5, z], [7.4, 1.8, 1.8], 0.30, Dab::Trim);
             b.decal(k, [0.0, 14.5, z - 0.91], On::Front, 6.7, [0, 8, 38, 7]);
             b.decal(k, [0.0, 14.5, z + 0.91], On::Back, 6.7, [0, 8, 38, 7]);
             for x in [-1.0f32, 1.0] {
-                // (what lifts it: two chains, down the middle)
-                b.slab(k, [x * 0.8, 5.0, z + 0.1], [0.34, 18.2, 0.34], Dab::JointDark);
+                // (what lifts it: a chain by either upright)
+                b.slab(k, [x * 3.9, 7.4, z + 0.1], [0.34, 13.6, 0.34], Dab::JointDark);
             }
             // hips: a belt, a plate each side, and an eye to be towed by
             p.block(k, [0.0, -0.25, 0.0], [11.4, 0.95, 7.3], 0.30, Dab::Second);
@@ -1526,6 +1526,9 @@ pub fn slag(k: &mut Kit) {
     }
     // (what shows under a lip at row `r`, on the plate below it, that begins at `a`, ends at `b` and stands out by `f`)
     let glow = |k: &mut Kit, part: Part, r: f32, [a, b, f]: [f32; 3], corner: f32, w: W| {
+        if shell::age(&k.l) >= 3.4 {
+            return; // (there is hardly a plate left for it to be under, and not much of a fire)
+        }
         let r = r + 0.10;
         let q = match part { Part::Torso => k.s.torso(r), Part::Arm(_) => k.s.arm(k.side(), r), _ => k.s.leg(k.side(), r) };
         let e = f * k.k * ((r - a) / (b - a)).clamp(0.0, 1.0);
@@ -1567,6 +1570,10 @@ pub fn slag(k: &mut Kit) {
                 if i > 0 {
                     glow(k, Part::Torso, DOWN[i][1], [DOWN[i - 1][0], DOWN[i - 1][1], 0.85], 0.42, w);
                 }
+            }
+            // (the lowest of them has a floor in it, that the legs go up through)
+            for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
+                if k.bare[3 + i] { k.socket(Vec3::new(side * k.s.leg_at(side).x, k.s.torso(19.9).y + 0.5 * u, 0.0), Vec3::NEG_Y, 1.5 * u, pe) }
             }
             // before the belly the plates are cut away: there is a wall there, with a hole in it that was last opened this morning
             square(k, 0, |k| c.block(k, [0.0, -7.2, -6.75], [7.6, 6.4, 1.7], 0.36, Dab::Own));
@@ -1795,26 +1802,26 @@ pub fn brandmeister(k: &mut Kit) {
             }
             c.chain(k, &[[2.6, -8.9, -5.7], [0.0, -10.0, -5.6], [-2.6, -8.9, -5.7]], 0.62, Dab::Joint);
             // a reel, as wide as its back, with all that is left of a hundred yards of hose
-            let r = c.to([0.0, -1.9, 10.0 + 0.7 * guest(k)[1]]);
-            r.hub(k, [0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 1.0, 14.6, 8, Dab::JointDark, Dab::Joint);
+            let r = c.to([0.0, -2.4, 9.1 + 0.7 * guest(k)[1]]);
+            r.hub(k, [0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 1.0, 13.0, 8, Dab::JointDark, Dab::Joint);
             if kept(k, 5) {
                 let w = c.w;
-                k.bellows(r.p([6.0, 0.0, 0.0]), r.p([-6.0, 0.0, 0.0]), 4.5 * u, 0.46 * u, 8, &move |_| w);
+                k.bellows(r.p([5.3, 0.0, 0.0]), r.p([-5.3, 0.0, 0.0]), 3.8 * u, 0.42 * u, 7, &move |_| w);
             }
             for m in [-1.0f32, 1.0] {
                 if kept(k, 6 + m as i64) {
                     let f = r.flip(m).slack(k, 6 + m as i64);
-                    f.hub(k, [6.25, 0.0, 0.0], [1.0, 0.0, 0.0], 5.5, 0.40, 12, Dab::Joint, Dab::Shell);
-                    f.hub(k, [6.45, 0.0, 0.0], [1.0, 0.0, 0.0], 1.7, 0.4, 10, Dab::Joint, Dab::Joint);
+                    f.hub(k, [5.5, 0.0, 0.0], [1.0, 0.0, 0.0], 4.7, 0.40, 12, Dab::Joint, Dab::Shell);
+                    f.hub(k, [5.7, 0.0, 0.0], [1.0, 0.0, 0.0], 1.5, 0.4, 10, Dab::Joint, Dab::Joint);
                     for a in 0..6 {
-                        f.turn(60.0 * a as f32, 0.0, 0.0).block(k, [6.50, 3.4, 0.0], [0.26, 2.7, 0.9], 0.10, Dab::Joint);
+                        f.turn(60.0 * a as f32, 0.0, 0.0).block(k, [5.75, 2.9, 0.0], [0.26, 2.2, 0.8], 0.10, Dab::Joint);
                     }
                 }
                 let s = r.flip(m);
-                s.to([5.0, -2.2, -3.2]).turn(-32.0, 0.0, 0.0).block(k, [0.0, 0.0, 0.0], [0.9, 1.6, 7.6], 0.2, Dab::Second);
-                s.block(k, [5.0, -4.3, -5.6], [1.5, 3.2, 1.4], 0.24, Dab::Second);
+                s.to([4.4, -1.9, -2.8]).turn(-32.0, 0.0, 0.0).block(k, [0.0, 0.0, 0.0], [0.9, 1.6, 6.8], 0.2, Dab::Second);
+                s.block(k, [4.4, -3.8, -4.8], [1.5, 3.2, 1.4], 0.24, Dab::Second);
             }
-            square(k, 0, |k| { r.rod(k, [7.4, 0.0, 0.0], [7.4, 2.6, 0.9], 0.30, Dab::Own); r.rod(k, [7.3, 2.6, 0.9], [9.0, 2.6, 0.9], 0.42, Dab::Own) });
+            square(k, 0, |k| { r.rod(k, [6.6, 0.0, 0.0], [6.6, 2.3, 0.8], 0.30, Dab::Own); r.rod(k, [6.5, 2.3, 0.8], [8.0, 2.3, 0.8], 0.42, Dab::Own) });
             p.block(k, [0.0, -0.2, 0.0], [10.8, 1.0, 7.2], 0.30, Dab::Second);
             p.block(k, [0.0, -0.2, -3.6], [2.4, 1.6, 0.5], 0.2, Dab::Joint);
             for m in [-1.0f32, 1.0] {

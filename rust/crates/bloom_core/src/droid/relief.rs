@@ -848,6 +848,11 @@ pub fn fathom(k: &mut Kit) {
                     h.rod(k, [m * 7.5, 6.9 + t, -2.7], [m * 7.5, 6.9 + t, 3.1], 0.24, Dab::JointDark);
                 }
             }
+            if shell::open(&k.l) {
+                // the hoops it was beaten over. They outlast it
+                h.arc(k, [0.0, 6.7, 0.0], [0.0, 0.0, 1.0], 6.35, 0.55, 10, -0.02, 0.52, Dab::JointDark);
+                h.arc(k, [0.0, 6.7, 0.0], [1.0, 0.0, 0.0], 6.35, 0.55, 14, 0.0, 0.70, Dab::JointDark);
+            }
             // where the air came in, and where it was let out
             square(k, 0, |k| h.hose(k, &[[-1.4, 9.4, 5.4], [-1.6, 9.8, 7.4], [-2.0, 7.4, 8.4], [-2.2, 5.0, 8.2]], 0.95, Dab::Own));
             h.hub(k, [-2.2, 4.6, 8.2], [0.0, 1.0, 0.0], 1.25, 1.2, 8, Dab::JointDark, Dab::Black);
@@ -1508,9 +1513,9 @@ pub fn gladius(k: &mut Kit) {
                 if kept(k, 30 + i as i64) { p.on(B::FlapF).slack(k, 30 + i as i64).turn(5.0, 0.0, 0.0).wedge(k, [x, -4.4, -3.6], [2.3, 4.8, 0.6], [0.8, 1.0], if i % 2 == 0 { Dab::Shell } else { Dab::Trim }) }
             }
             // on its back who pays for it, and where one takes hold of it to drag it out
-            c.block(k, [0.0, -4.6, 4.7], [8.8, 6.6, 1.5], 0.44, Dab::Shell);
-            c.decal(k, [0.0, -3.4, 5.47], On::Back, 7.6, [0, 14, 44, 12]);
-            c.decal(k, [0.0, -6.1, 5.47], On::Back, 5.6, [0, 28, 40, 12]);
+            c.block(k, [-0.7, -4.6, 4.7], [8.8, 6.6, 1.5], 0.44, Dab::Shell);
+            c.decal(k, [-1.0, -3.4, 5.47], On::Back, 7.4, [0, 14, 44, 12]);
+            c.decal(k, [-1.0, -6.1, 5.47], On::Back, 5.6, [0, 28, 40, 12]);
             c.handle(k, [-2.4, -0.4, 4.8], [2.4, -0.4, 4.8], [0.0, 0.9, 1.0], 0.34, Dab::JointDark);
         }
         Seat::ArmL | Seat::ArmR => {
@@ -1518,15 +1523,21 @@ pub fn gladius(k: &mut Kit) {
             let left = k.made() < 0.0;
             if left {
                 // the shoulder that goes in first: three plates, five spikes, and a notch for every one that did not get up
+                // (what is on a plate goes when the plate goes)
                 for (i, (y, w, z, h, a)) in [(-2.3f32, 6.0f32, 6.4f32, 2.2f32, 12.0f32), (-0.4, 6.6, 7.2, 2.4, 6.0), (1.7, 6.4, 7.0, 2.6, -4.0)].into_iter().enumerate() {
-                    if kept(k, 3 + i as i64) { sh.to([0.9, y, 0.0]).turn(0.0, 0.0, a).slack(k, 3 + i as i64).block(k, [0.0, 0.0, 0.0], [w, h, z], 0.60, [Dab::Second, Dab::Shell, Dab::Shell][i]) }
+                    if !kept(k, 3 + i as i64) { continue }
+                    let s = sh.to([0.9, y, 0.0]).turn(0.0, 0.0, a).slack(k, 3 + i as i64);
+                    s.block(k, [0.0, 0.0, 0.0], [w, h, z], 0.60, [Dab::Second, Dab::Shell, Dab::Shell][i]);
+                    if i == 1 {
+                        for z in [-1.4f32, 1.4] { s.to([3.2, 0.2, z]).turn(0.0, 0.0, -84.0).cone(k, [0.0, 2.3, 0.0], [0.0, 0.0, 0.0], 0.06, 0.70, 6, Dab::JointDark, Dab::JointDark) }
+                        for i in 0..6 { s.slab(k, [3.32, -0.4, -2.4 + 0.42 * i as f32], [0.12, 1.1, 0.16], Dab::JointDark) }
+                    } else if i == 2 {
+                        for (i, (z, a)) in [(-2.4f32, 24.0f32), (0.0, 0.0), (2.4, -24.0)].into_iter().enumerate() {
+                            if kept(k, 7 + i as i64) { s.to([1.1, 1.0, z]).turn(-a * 0.6, 0.0, -30.0).cone(k, [0.0, 3.0, 0.0], [0.0, 0.0, 0.0], 0.06, 0.78, 6, Dab::JointDark, Dab::JointDark) }
+                        }
+                        s.block(k, [-2.6, 1.5, 0.0], [0.9, 3.4, 5.8], 0.34, Dab::JointDark);
+                    }
                 }
-                for (i, (z, a)) in [(-2.4f32, 24.0f32), (0.0, 0.0), (2.4, -24.0)].into_iter().enumerate() {
-                    if kept(k, 7 + i as i64) { sh.to([2.0, 2.6, z]).turn(-a * 0.6, 0.0, -34.0).cone(k, [0.0, 3.1, 0.0], [0.0, 0.0, 0.0], 0.06, 0.78, 6, Dab::JointDark, Dab::JointDark) }
-                }
-                for z in [-1.4f32, 1.4] { sh.to([4.1, 0.0, z]).turn(0.0, 0.0, -78.0).cone(k, [0.0, 2.3, 0.0], [0.0, 0.0, 0.0], 0.06, 0.70, 6, Dab::JointDark, Dab::JointDark) }
-                for i in 0..6 { sh.slab(k, [4.27, -0.9, -2.4 + 0.42 * i as f32], [0.12, 1.1, 0.16], Dab::JointDark) }
-                sh.block(k, [-1.7, 3.2, 0.0], [0.9, 3.6, 6.0], 0.34, Dab::JointDark);
             } else if kept(k, 1) {
                 // and the other has a pad of leather on it, for show
                 let s = sh.to([0.25, 0.8, 0.0]).slack(k, 1);
@@ -1595,10 +1606,11 @@ pub fn gladius_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
         let on = shell::written(s, (x - (w - shell::long(s) * n) / 2).div_euclid(n), (y - (h - 5 * n) / 2).div_euclid(n));
         Some(ink(if on { fore } else { back }, Stuff::Plastic))
     };
+    let made = if q.l.seat.leg() && seat.leg() { q.l.seat } else { seat };
     let pics = |x: i32, y: i32| -> Option<Ink> {
-        match seat {
+        match made {
             Seat::Torso => {
-                if x < 36 && y < 12 { return label(x, y, 34, 12, "KRAK", 0xE6E2D6, 0xA82420) }
+                if x < 36 && y < 12 { return label(x, y, 34, 12, "THUD", 0xE6E2D6, 0xA82420) }
                 if y < 20 && (36..50).contains(&x) {
                     // half a face, that was somebody's: the eye is shut, and the cheek still has its colour
                     let (x, y) = (x - 36, y);
@@ -1607,11 +1619,11 @@ pub fn gladius_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
                     let c = if x == edge || y == 18 || y == 0 { 0x6A625C } else if y == 9 && (3..10).contains(&x) || y == 10 && (x == 3 || x == 9 || x == 6) { 0x2A2624 } else if y == 5 && (4..9).contains(&x) { 0x5A3A2A } else if (3..7).contains(&x) && (12..15).contains(&y) { 0xC48A8A } else if y == 16 && x > 8 { 0x4A3430 } else { 0xCFCBC8 };
                     return Some(ink(c, Stuff::Porcelain));
                 }
-                if (14..26).contains(&y) && x < 44 { return label(x, y - 14, 44, 12, "TUSK OIL", 0x24262A, 0xE0AE1C) }
-                if (28..40).contains(&y) && x < 40 { return label(x, y - 28, 40, 12, "VOLT", 0xE0AE1C, 0x24262A) }
+                if (14..26).contains(&y) && x < 44 { return label(x, y - 14, 44, 12, "OLD SUMP", 0x24262A, 0xE0AE1C) }
+                if (28..40).contains(&y) && x < 40 { return label(x, y - 28, 40, 12, "OHMS", 0xE0AE1C, 0x24262A) }
                 None
             }
-            Seat::LegL => if (16..26).contains(&y) { label(x, y - 16, 24, 10, "KRAK", 0xE6E2D6, 0xA82420) } else { None },
+            Seat::LegL => if (16..26).contains(&y) { label(x, y - 16, 24, 10, "THUD", 0xE6E2D6, 0xA82420) } else { None },
             Seat::LegR => if y < 14 && x < 20 { label(x, y, 20, 14, "HR-2", 0xD8AC22, 0x20222A) } else { None },
             _ => None,
         }
@@ -1989,9 +2001,11 @@ pub fn graft(k: &mut Kit) {
         }
         seat => {
             // somebody else's, whole; then what it took to make it fit
-            let part = match super::labor::MODELS[donor(seat)].art { super::book::Art::Labor(a) => a.part, _ => unreachable!("they are all of one class") };
+            // (whose it was goes by what it was made to be, not by the socket somebody has put it in)
+            let made = if k.l.seat.arm() == seat.arm() { k.l.seat } else { seat };
+            let part = match super::labor::MODELS[donor(made)].art { super::book::Art::Labor(a) => a.part, _ => unreachable!("they are all of one class") };
             let own = k.k;
-            if seat == Seat::ArmL { k.k *= 1.20 }
+            if made == Seat::ArmL { k.k *= 1.12 }
             part(k);
             k.k = own;
             if seat.arm() {
@@ -2015,13 +2029,12 @@ pub fn graft(k: &mut Kit) {
 }
 pub fn graft_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
     if seat.arm() || seat.leg() {
-        let m = &super::labor::MODELS[donor(q.l.seat)];
+        let made = if q.l.seat.arm() == seat.arm() { q.l.seat } else { seat };
+        let m = &super::labor::MODELS[donor(made)];
         let paint = match m.art { super::book::Art::Labor(a) => a.paint, _ => unreachable!("they are all of one class") };
         // (a coat of the donor's colours over it, whatever the head on it is painted)
         let own = super::Limb { coat: q.l.coat, ..*q.l };
-        paint(c, &Coat::of(&own, &m.paint), seat);
-        // and the ticket, which every one of them has, in the square nobody else is using
-        return;
+        return paint(c, &Coat::of(&own, &m.paint), seat);
     }
     let t = q.t;
     let seed = q.seed;
