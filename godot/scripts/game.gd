@@ -94,6 +94,9 @@ func _notification(what: int) -> void:
 
 
 func leave() -> void:
+	if playing and world.travelling().get("on", false):
+		# nobody is written down as being on the road
+		world.travel_off()
 	if playing and folder != "":
 		await keep(true)
 	get_tree().quit()

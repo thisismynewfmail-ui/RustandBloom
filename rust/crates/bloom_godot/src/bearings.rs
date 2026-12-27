@@ -473,6 +473,11 @@ impl BloomWorld {
         })
         .unwrap_or_default()
     }
+    /// Turn round. One is where one was, some hours later.
+    #[func]
+    fn travel_off(&self) -> bool {
+        self.stage(|st| st.turn_back()).unwrap_or(false)
+    }
     /// One is there and there is ground to stand on: get down. Where one has come to, and what there is to tell of the road.
     #[func]
     fn travel_end(&mut self, at: Vector3) -> VarDictionary {

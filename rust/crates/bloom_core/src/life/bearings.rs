@@ -703,6 +703,20 @@ impl Stage {
         Vec3::new(want.x, h.max(w).max(SEA) + 1.0, want.y)
     }
 
+    /// Think better of it. One stands where one set out from, some hours later, with whoever was going to come; or, if one
+    /// is as good as there, there.
+    pub fn turn_back(&mut self) -> bool {
+        match self.trip.as_ref().map(|t| t.at) {
+            Some(Some(at)) => self.step_down(at).is_some(),
+            Some(None) => {
+                self.trip = None;
+                self.muster_t = 0.0;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// One is there, and the ground is too: everybody gets down.
     pub fn step_down(&mut self, at: Vec3) -> Option<(String, Vec<String>)> {
         let t = self.trip.take_if(|t| t.at.is_some())?;
@@ -881,7 +895,7 @@ mod tests {
         }
     }
 
-    /// What a long way does to somebody, and what it does not.
+    /// What a long way does to somebody, and what it does not; and that one may turn round.
     #[test]
     fn a_long_way() {
         let mut st = Stage::new(world(5), Arc::new(Store::default()));
@@ -898,7 +912,12 @@ mod tests {
         // no coins, no coach
         assert!(st.set_off(far, By::Coach).is_err());
         st.me().body.wounds.clear();
+        let from = st.you.pos;
         st.set_off(far, By::Foot).expect("on one's own feet");
+        st.tick(0.05);
+        assert!(st.turn_back() && st.trip.is_none() && st.you.pos == from && !st.turn_back(), "one cannot turn round");
+        let t = st.soc.clock.t;
+        st.set_off(far, By::Foot).expect("and set out again");
         let hours = st.trip.as_ref().expect("on the way").hours;
         assert!((3.0..40.0).contains(&hours), "{hours} hours");
         while st.trip.as_ref().is_some_and(|t| t.at.is_none()) {

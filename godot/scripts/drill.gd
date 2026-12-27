@@ -405,14 +405,18 @@ func _jar() -> void:
 	await _wait(1.5)
 	await _press("back", 1.0)
 	# at the ground a step or two ahead, and at nobody: J at somebody would draw them in too
+	var down := false
 	for go in 12:
 		game.player.pitch = -0.75
 		await _wait(0.12)
 		if game.player.aimed.get("kind", "") != "person":
-			break
+			# (and if there is no room to stand there, somewhere else)
+			await _press("capsule")
+			down = await _until(func(): return w.canister().is_empty(), 0.8)
+			if down:
+				break
 		game.player.yaw += 0.6
-	await _press("capsule")
-	if not _check("J sets them down again", await _until(func(): return w.canister().is_empty(), 2.0)):
+	if not _check("J sets them down again", down):
 		print("        because: ", w.capsule(), " looking at ", game.player.aimed.get("kind", "nothing"), " from ", w.player_spot())
 	_check("where one is looking (%.1f m)" % _gap(id), await _until(func(): return _gap(id) < 4.5, 1.0))
 	await _press("creative")

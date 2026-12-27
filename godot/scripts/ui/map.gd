@@ -1118,11 +1118,20 @@ func _road(v: Rect2) -> void:
 	var s: String = "There it is." if _arrive >= 0.0 else (sentence(n[n.size() - 1]) + "." if not n.is_empty() else ("The horses know the way." if going["coach"] else "One foot, and then the other."))
 	if going["with"] > 0:
 		s += " %d with you." % going["with"]
-	UI.text(self, Vector2(r.position.x + 16, r.position.y + 76), s, 14, UI.TEXT, "text", 0, 440)
+	UI.text(self, Vector2(r.position.x + 16, r.position.y + 76), s, 14, UI.TEXT, "text", 0, 330)
 	if _arrive < 0.0:
-		UI.text(self, Vector2(r.end.x - 16, r.position.y + 76), "%.0f hours to go" % ceilf(going["left"]), 14, UI.DIM, "text", 2)
+		UI.text(self, Vector2(r.end.x - 138, r.position.y + 76), "%.0f hours to go" % ceilf(going["left"]), 14, UI.DIM, "text", 2)
+		button("turn", Rect2(r.end.x - 126, r.position.y + 60, 114, 25), "TURN BACK", _turn_back, {"tone": "metal", "size": 12, "tip": "You stand where you set out from, some hours later"})
 	if _arrive >= 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.015, 0.02, clampf(_arrive * 1.6, 0.0, 1.0)))
+
+
+func _turn_back() -> void:
+	if _arrive < 0.0 and world.travel_off():
+		going = {}
+		game.sound("soil_step", 0.6)
+		game.hud.toast("You think better of it, and turn round.", "boots")
+		_home()
 
 
 func close() -> void:
