@@ -252,6 +252,45 @@ pub static TOR: Mould = Mould {
     head: [9.0, 11.0, 9.4], shoulder: 41.4, hip: 20.6, crotch: 19.0, knee: 10.9, ankle: 3.0, joint: 2.60, elbow: 13.0, wrist: 22.8, hand: 6.2, reach: 11.90, foot: [8.8, 6.2], neck: 2.30,
 };
 
+/// Broad where people can see it, and lighter on its feet than one would think.
+pub static CHAMP: Mould = Mould {
+    torso: &[
+        [0.0, 6.40, 3.80, 3.80], [2.0, 7.20, 4.40, 4.10], [5.0, 6.90, 4.50, 4.10], [8.0, 5.80, 4.00, 3.80], [10.2, 5.00, 3.50, 3.50], [10.4, 2.80, 2.40, 2.40], [12.8, 2.80, 2.40, 2.40],
+        [13.0, 5.40, 3.50, 3.50], [17.0, 4.60, 3.00, 3.20], [18.0, 3.40, 2.40, 2.60], [20.0, 3.00, 2.20, 2.40],
+    ],
+    arm: &[[0.0, 2.00, 2.20], [3.0, 2.05, 2.25], [8.2, 1.95, 2.10], [9.5, 1.60, 1.70], [11.0, 2.05, 2.20], [14.0, 2.15, 2.30], [18.8, 1.80, 1.95], [20.0, 1.40, 1.50]],
+    leg: &[
+        [0.0, 2.30, 2.45, 2.45, 2.95], [2.0, 2.40, 2.60, 2.60, 2.95], [6.0, 2.45, 2.70, 2.55, 2.95], [10.9, 2.15, 2.35, 2.25, 2.95], [12.5, 1.80, 1.80, 1.80, 2.95],
+        [15.0, 2.20, 2.20, 2.35, 2.95], [18.5, 2.35, 2.30, 2.60, 2.95], [23.3, 2.05, 2.00, 2.10, 2.95], [24.5, 1.30, 1.30, 1.30, 2.95], [26.0, 1.30, 1.30, 1.30, 2.95],
+    ],
+    head: [9.2, 10.4, 10.0], shoulder: 41.4, hip: 22.6, crotch: 21.0, knee: 12.0, ankle: 2.7, joint: 2.00, elbow: 11.4, wrist: 19.8, hand: 5.0, reach: 9.80, foot: [7.8, 4.9], neck: 2.00,
+};
+/// Tall, narrow, and buttoned to the chin.
+pub static FLUE: Mould = Mould {
+    torso: &[
+        [0.0, 5.10, 3.50, 3.50], [1.6, 5.80, 3.90, 3.90], [5.0, 5.90, 4.00, 3.90], [9.6, 5.60, 3.80, 3.80], [10.4, 5.60, 3.80, 3.80], [14.0, 5.80, 3.90, 4.00], [17.6, 5.60, 3.80, 3.90], [18.2, 3.40, 2.40, 2.60], [20.0, 3.00, 2.20, 2.40],
+    ],
+    arm: &[[0.0, 1.70, 1.90], [3.0, 1.70, 1.90], [8.5, 1.62, 1.80], [9.5, 1.40, 1.50], [10.8, 1.70, 1.85], [14.0, 1.72, 1.88], [19.0, 1.60, 1.72], [20.0, 1.20, 1.30]],
+    leg: &[
+        [0.0, 2.00, 2.10, 2.10, 2.55], [2.0, 2.05, 2.20, 2.20, 2.55], [11.0, 1.90, 2.05, 2.00, 2.55], [12.5, 1.65, 1.65, 1.65, 2.55],
+        [14.8, 1.95, 1.95, 2.05, 2.55], [18.5, 1.95, 1.95, 2.15, 2.55], [23.5, 1.80, 1.80, 1.90, 2.55], [24.5, 1.20, 1.20, 1.20, 2.55], [26.0, 1.20, 1.20, 1.20, 2.55],
+    ],
+    head: [8.4, 9.6, 9.0], shoulder: 42.4, hip: 22.8, crotch: 21.2, knee: 12.4, ankle: 2.6, joint: 1.80, elbow: 11.6, wrist: 20.6, hand: 5.0, reach: 8.20, foot: [7.4, 4.2], neck: 1.80,
+};
+/// Whatever came out when they were put together.
+pub static PATCH: Mould = Mould {
+    torso: &[
+        [0.0, 6.40, 4.00, 4.00], [2.0, 7.10, 4.50, 4.30], [6.0, 7.00, 4.50, 4.30], [10.2, 6.10, 3.90, 3.90], [10.4, 2.90, 2.50, 2.50], [12.8, 2.90, 2.50, 2.50],
+        [13.0, 5.60, 3.60, 3.60], [17.0, 4.80, 3.10, 3.30], [18.0, 3.50, 2.50, 2.70], [20.0, 3.10, 2.30, 2.50],
+    ],
+    arm: &[[0.0, 2.10, 2.30], [3.0, 2.10, 2.30], [8.2, 2.05, 2.20], [9.5, 1.70, 1.80], [11.2, 2.20, 2.40], [14.0, 2.30, 2.50], [18.9, 2.00, 2.15], [20.0, 1.50, 1.60]],
+    leg: &[
+        [0.0, 2.10, 2.30, 2.30, 2.90], [2.0, 2.20, 2.40, 2.40, 2.90], [6.0, 2.20, 2.45, 2.40, 2.90], [11.0, 2.05, 2.25, 2.20, 2.90], [12.5, 1.80, 1.80, 1.80, 2.90],
+        [15.0, 2.10, 2.10, 2.20, 2.90], [19.0, 2.25, 2.20, 2.40, 2.90], [23.3, 2.00, 1.95, 2.05, 2.90], [24.5, 1.25, 1.25, 1.25, 2.90], [26.0, 1.25, 1.25, 1.25, 2.90],
+    ],
+    head: [9.8, 9.8, 10.0], shoulder: 41.8, hip: 22.2, crotch: 20.6, knee: 12.0, ankle: 2.7, joint: 2.10, elbow: 11.8, wrist: 20.6, hand: 5.4, reach: 10.00, foot: [7.6, 4.8], neck: 2.00,
+};
+
 // ---------------------------------------------------------------- the list
 
 /// What they are made of when nobody has said otherwise.
@@ -273,7 +312,7 @@ macro_rules! lab {
 }
 use super::book::Art as Art_;
 
-pub static MODELS: [Model; 17] = [
+pub static MODELS: [Model; 20] = [
     lab!("yellowback" "Yellowback" "Hallam & Rudge" 1900.0 9.0 It "Lifts what four men lift, and does not go home at five. They were painted yellow so that nobody would walk into one, and they are the ones who are walked into."
         ["dutiful" "steady" "gentle" "plain-spoken"] [Labourer Builder Porter] []
         LIFTER Build { tall: 190.0, neck: 0.9, kilos: 260.0, } Paint { shell: 0xDAAE22, livery: Livery::Hazard, badge: Badge::Number, } Can { lift: 4.2, } Mind { empathy: 0.62, }
@@ -358,6 +397,21 @@ pub static MODELS: [Model; 17] = [
         TOR Build { tall: 266.0, neck: 0.6, kilos: 980.0, } Paint { shell: 0x76766E, second: 0x5E7238, trim: 0xB0402A, joint: 0x9AA0A0, rubber: 0x24241F, glow: 0xB8D86A, livery: Livery::Plain, badge: Badge::None, }
         Can { speed: 0.58, lift: 9.0, deft: 0.30, hit: 6.0, guard: 0.95, sight: 0.8, hearing: 0.7, } Mind { neuro: 0.12, extra: 0.08, novelty: 0.12, self_control: 0.94, open: 0.40, passion: 0.18, aggro: 0.16, }
         relief::basalt, relief::basalt_paint, relief::basalt_face),
+    lab!("gladius" "Gladius" "Sporting Automata" 5400.0 3.0 It "Won, mostly. The flames are painted on and the dents are not. They come to see it lose, and it has never been told that that is what they are shouting."
+        ["brave" "proud" "restless" "hot-tempered"] [Gladiator Trainer Guard] [METRO KURO]
+        CHAMP Build { tall: 218.0, neck: 0.8, kilos: 340.0, } Paint { shell: 0x35254E, second: 0x4E5258, trim: 0x3A2A24, joint: 0xC0CAD6, rubber: 0x201E24, glow: 0xFF4A20, livery: Livery::Flames, badge: Badge::Star, }
+        Can { speed: 1.18, lift: 4.2, deft: 0.62, hit: 6.0, guard: 0.72, sight: 1.1, } Mind { aggro: 0.72, extra: 0.74, neuro: 0.46, self_control: 0.48, passion: 0.76, novelty: 0.62, empathy: 0.46, stray: 0.80, }
+        relief::gladius, relief::gladius_paint, relief::gladius_face),
+    lab!("cinder" "Cinder" "Eventide Appliances" 3100.0 3.0 He "He is the last to touch anybody, and he takes his time. Families have written to the works about his hands."
+        ["gentle" "kind" "reserved" "patient"] [Gravedigger Caretaker Priest] [METRO KURO DEEP]
+        FLUE Build { tall: 230.0, neck: 0.8, kilos: 250.0, } Paint { shell: 0x24232A, second: 0xC4C0B8, trim: 0xDAD6CC, joint: 0xA49A8C, rubber: 0x1C1B1F, glow: 0xFF9A38, livery: Livery::Piping, badge: Badge::Flame, }
+        Can { speed: 0.80, lift: 3.4, deft: 1.15, hit: 1.6, guard: 0.46, hearing: 1.3, } Mind { empathy: 0.96, agree: 0.82, aggro: 0.04, extra: 0.16, neuro: 0.38, self_control: 0.92, open: 0.66, bond: 0.70, }
+        relief::cinder, relief::cinder_paint, relief::cinder_face),
+    lab!("graft" "Graft" "Nobody in particular" 950.0 5.0 It "Six went into the yard one winter, and in the spring this walked out. It answers to any of their names. It does not dream, it says, it is reminded."
+        ["restless" "dreamy" "kind" "messy"] [Labourer Porter Mechanic Beggar] [METRO KURO DEEP SALT GRAU]
+        PATCH Build { tall: 206.0, neck: 0.8, kilos: 330.0, } Paint { shell: 0x8A6A2C, second: 0x545A5E, trim: 0x20222A, joint: 0xA4A8AC, rubber: 0x232428, glow: 0xFFE2A4, livery: Livery::Patchwork, badge: Badge::None, }
+        Can { speed: 0.86, lift: 3.8, deft: 0.58, hit: 3.0, guard: 0.44, sight: 0.9, hearing: 0.9, } Mind { neuro: 0.66, open: 0.72, consc: 0.46, bond: 0.66, passion: 0.60, self_control: 0.44, novelty: 0.56, empathy: 0.68, stray: 1.0, }
+        relief::graft, relief::graft_paint, relief::graft_face),
 ];
 fn art(l: &super::Limb) -> &'static Art {
     match l.model().art { Art_::Labor(a) => a, _ => match MODELS[0].art { Art_::Labor(a) => a, _ => unreachable!("it is one of these") } }

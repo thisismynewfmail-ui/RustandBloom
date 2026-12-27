@@ -171,7 +171,7 @@ pub fn yellowback_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
     let body = |part: Part, p: Pt| -> Ink {
         let i = enamel(t.shell);
         match part {
-            Part::Leg(_) => match p.y { 40..=43 => warn([q.l.model().paint.trim, q.l.model().paint.shell], p.g, p.y, 3).seam(if p.y == 40 { 0.8 } else { 9.0 }), _ => i },
+            Part::Leg(_) => match p.y { 40..=43 => warn([0x20222A, 0xDAAE22], p.g, p.y, 3).seam(if p.y == 40 { 0.8 } else { 9.0 }), _ => i },
             Part::Torso if p.y >= 26 => i,
             Part::Torso => if p.f != 0 && p.y == 13 { i.seam(0.6) } else { i },
             Part::Arm(_) => if p.y == 27 && p.f == 0 { i.seam(0.7) } else { i },
