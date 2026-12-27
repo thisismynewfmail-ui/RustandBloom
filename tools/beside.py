@@ -69,13 +69,13 @@ PAIRS = {
     "Garden Party": ("concept_weapons_hiddencivil_00", (235, 585, 562, 748), (24, 8)),
     "Reading Glasses": ("concept_weapons_hiddencivil_00", (76, 243, 236, 384), (24, 8)),
     "Tip Jar": ("concept_weapons_hiddencivil_00", (72, 375, 226, 499), (24, 8)),
-    "Vending Machine": ("concept_weapons_futuristic_00", (111, 73, 328, 239), (204, 8)),
-    "Quarterly Report": ("concept_weapons_futuristic_00", (468, 3, 638, 176), (204, 8)),
-    "Doorbell": ("concept_weapons_futuristic_00", (389, 157, 639, 375), (204, 8)),
-    "Minibar": ("concept_weapons_futuristic_00", (15, 257, 336, 448), (204, 8)),
-    "Tumble Dryer": ("concept_weapons_futuristic_00", (328, 373, 651, 589), (204, 8)),
-    "Last Train": ("concept_weapons_futuristic_00", (3, 463, 321, 680), (204, 8)),
-    "Karaoke": ("concept_weapons_futuristic_00", (356, 593, 674, 742), (204, 8)),
+    "Vending Machine": ("concept_weapons_futuristic_00", (111, 73, 328, 239), (146, 8)),
+    "Quarterly Report": ("concept_weapons_futuristic_00", (468, 3, 638, 176), (146, 8)),
+    "Doorbell": ("concept_weapons_futuristic_00", (389, 157, 639, 375), (146, 8)),
+    "Minibar": ("concept_weapons_futuristic_00", (15, 257, 336, 448), (146, 8)),
+    "Tumble Dryer": ("concept_weapons_futuristic_00", (328, 373, 651, 589), (146, 8)),
+    "Last Train": ("concept_weapons_futuristic_00", (3, 463, 321, 680), (146, 8)),
+    "Karaoke": ("concept_weapons_futuristic_00", (356, 593, 674, 742), (146, 8)),
 }
 
 

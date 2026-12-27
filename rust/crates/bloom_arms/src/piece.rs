@@ -231,7 +231,9 @@ impl Piece {
         let (coat, look, g) = (crate::coats::of(self.maker), b.look, self.grade.min(5) as usize);
         let mut d = self.dice("skin");
         let mut skins = look.skin;
-        if d.below(100) < coat.laid[g] as usize && skins.iter().all(|s| s.is_none()) && !coat.book.is_empty() {
+        // (what people tell each other about looks as they tell it: nothing is laid over that)
+        let told = self.story().is_some();
+        if !told && d.below(100) < coat.laid[g] as usize && skins.iter().all(|s| s.is_none()) && !coat.book.is_empty() {
             let w: Vec<f32> = coat.book.iter().map(|p| if p.least <= self.grade { p.weight } else { 0.0 }).collect();
             skins[0] = (coat.book[d.weighted(&w)].skin)(&look, &mut d);
         }
@@ -239,7 +241,7 @@ impl Piece {
         let mut d = self.dice("mark");
         if let Some(m) = look.mark {
             crate::mark::stamp(b, &m, &mut d);
-        } else if d.below(100) < coat.marked[g] as usize && !coat.marks.is_empty() {
+        } else if !told && d.below(100) < coat.marked[g] as usize && !coat.marks.is_empty() {
             let w: Vec<f32> = coat.marks.iter().map(|m| if m.least <= self.grade { m.weight } else { 0.0 }).collect();
             // (a crest may be too large for a pocket pistol: then something smaller)
             for _ in 0..4 {

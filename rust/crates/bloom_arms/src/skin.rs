@@ -33,6 +33,8 @@ pub struct Spot {
     /// 1 on its right flank, -1 on its left, 0 on neither
     pub side: i32,
     pub slot: Slot,
+    /// what it is made of there: metal, wood ..
+    pub role: Role,
     /// how light it is there, 0 .. 5
     pub step: i32,
     pub seed: u64,
@@ -418,7 +420,7 @@ pub fn lay(b: &mut Bench, k: &Skin, d: &mut Dice) {
                 };
                 let q = Spot {
                     s: (hi.z - l.at.z).round() as i32 + u, t: up, along: (hi.z - p.z) / size.z, up: (p.y - lo.y) / size.y,
-                    u, v, w: t.w, h: t.h, way: t.way, side: if l.n.x > 0.3 { 1 } else if l.n.x < -0.3 { -1 } else { 0 }, slot: l.slot, step, seed,
+                    u, v, w: t.w, h: t.h, way: t.way, side: if l.n.x > 0.3 { 1 } else if l.n.x < -0.3 { -1 } else { 0 }, slot: l.slot, role: t.mat.role, step, seed,
                 };
                 let Ink(which, by) = (k.draw)(k, &q);
                 let i = (v * t.w + u) as usize;
