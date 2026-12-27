@@ -105,13 +105,18 @@ fn room(b: &Bench, i: usize, l: &Lie, w: i32, h: i32) -> Option<(i32, i32)> {
     if t.w < w + 2 || t.h < h + 2 {
         return None;
     }
-    let free = |u: i32, v: i32| t.bare(u, v) && !hidden(b, l.at + l.along * (u as f32 + 0.5) + l.down * (v as f32 + 0.5), l.n);
-    let open: Vec<bool> = (0..t.w * t.h).map(|i| free(i % t.w, i / t.w)).collect();
+    // (what is all of one skin will do as well; a row of roses will not)
+    let kind = |u: i32, v: i32| match t.by[(v * t.w + u) as usize] {
+        k if k != 1 && t.step(u, v).is_some() && !hidden(b, l.at + l.along * (u as f32 + 0.5) + l.down * (v as f32 + 0.5), l.n) => k,
+        _ => u8::MAX,
+    };
+    let open: Vec<u8> = (0..t.w * t.h).map(|i| kind(i % t.w, i / t.w)).collect();
     let mut best: Option<(i32, (i32, i32))> = None;
     for v in 1..=t.h - h - 1 {
         for u in 1..=t.w - w - 1 {
             // (and a bare square all round it, or it is one more spot among others)
-            if (v - 1..v + h + 1).all(|y| (u - 1..u + w + 1).all(|x| open[(y * t.w + x) as usize])) {
+            let kind = open[(v * t.w + u) as usize];
+            if kind != u8::MAX && (v - 1..v + h + 1).all(|y| (u - 1..u + w + 1).all(|x| open[(y * t.w + x) as usize] == kind)) {
                 let off = (2 * u + w - t.w).abs() + 2 * (2 * v + h - t.h).abs();
                 if best.is_none_or(|b| off < b.0) {
                     best = Some((off, (u, v)));
@@ -187,7 +192,7 @@ pub fn chip(b: &mut Bench, much: f32, through: bool, d: &mut Dice) {
         };
         // (somebody's drawing is left alone, except on blades, which are nothing else)
         let blade = t.mat.role == Role::Blade;
-        let open = |t: &crate::paint::Tile, u: i32, v: i32| t.bare(u, v) || blade && t.step(u, v).is_some();
+        let open = |t: &crate::paint::Tile, u: i32, v: i32| t.step(u, v).is_some() && (blade || t.by[(v * t.w + u) as usize] != 1);
         let run = |a: i32, k: i32| at(a.div_euclid(2) + k * 77, k, seed);
         let share = much * if soft { 0.30 } else { 0.55 };
         let (w, h) = (t.w, t.h);

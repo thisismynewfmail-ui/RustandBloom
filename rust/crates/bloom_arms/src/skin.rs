@@ -163,8 +163,10 @@ pub fn nothing(_: &Skin, _: &Spot) -> Ink {
 /// painted on whatever one had better not touch.
 pub fn stripes(k: &Skin, q: &Spot) -> Ink {
     let q = if k.lean != 0.0 { q.upright() } else { *q };
-    let x = (q.s as f32 + k.lean * q.t as f32 + (k.at * 16.0).floor()).rem_euclid(k.size + k.gap);
-    one(x < k.size)
+    // (what leans is two squares wide at the least, or it is a chessboard)
+    let (size, gap) = if k.lean != 0.0 { (k.size.max(2.0), k.gap.max(2.0)) } else { (k.size, k.gap) };
+    let x = (q.s as f32 + k.lean * q.t as f32 + (k.at * 16.0).floor()).rem_euclid(size + gap);
+    one(x < size)
 }
 /// A broad stripe with a narrow one of the second colour on either side of it.
 pub fn regimental(k: &Skin, q: &Spot) -> Ink {
@@ -512,6 +514,9 @@ pub fn lay(b: &mut Bench, k: &Skin, d: &mut Dice) {
                 let step = (step + by).clamp(0, 5);
                 t.px[i] = m.at(step);
                 t.step[i] = step as i8;
+                if which > 0 {
+                    t.by[i] = 1 + which;
+                }
             }
         }
     }

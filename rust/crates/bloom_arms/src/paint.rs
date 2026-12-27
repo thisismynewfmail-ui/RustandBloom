@@ -244,9 +244,10 @@ pub struct Tile {
     pub way: Facing,
     /// which step of the ramp each square is, as long as it is the material's own; `DRAWN` for what somebody has put there
     pub step: Vec<i8>,
-    /// and which of those somebody has drawn all the same, in the material's own colours, as blades are: a skin goes over them as
-    /// over the rest, and keeps their light and dark; a mark looks for another place
-    pub hand: Vec<bool>,
+    /// And who has been at it all the same: 0 nobody; 1 somebody who drew something in the material's own colours, as blades are
+    /// drawn (a skin goes over that as over the rest, and keeps its light and dark); 2 and 3 a skin, with its first and with its
+    /// second material. A mark wants a place that is all of one kind.
+    pub by: Vec<u8>,
 }
 
 /// What a square is when there is nothing there but the dark inside.
@@ -258,7 +259,7 @@ pub const DRAWN: i8 = -1;
 impl Tile {
     pub fn blank(w: i32, h: i32, mat: Mat) -> Tile {
         let n = (w.max(1) * h.max(1)) as usize;
-        Tile { w: w.max(1), h: h.max(1), px: vec![HOLE; n], mat, way: Facing::Side, step: vec![DRAWN; n], hand: vec![false; n] }
+        Tile { w: w.max(1), h: h.max(1), px: vec![HOLE; n], mat, way: Facing::Side, step: vec![DRAWN; n], by: vec![0; n] }
     }
     pub fn get(&self, u: i32, v: i32) -> Rgba {
         self.px[(v.clamp(0, self.h - 1) * self.w + u.clamp(0, self.w - 1)) as usize]
@@ -272,7 +273,7 @@ impl Tile {
     }
     /// Is nothing there yet but the material as it comes?
     pub fn bare(&self, u: i32, v: i32) -> bool {
-        self.place(u, v).is_some_and(|i| self.step[i] != DRAWN && !self.hand[i])
+        self.place(u, v).is_some_and(|i| self.step[i] != DRAWN && self.by[i] == 0)
     }
     /// Draw a square, on purpose.
     pub fn put(&mut self, u: i32, v: i32, c: Rgba) {
@@ -283,21 +284,30 @@ impl Tile {
     /// The material's own, so many steps up: what is laid over it later is laid over this as well.
     pub fn own(&mut self, u: i32, v: i32, k: i32) {
         if let Some(i) = self.place(u, v) {
-            (self.px[i], self.step[i]) = (self.mat.at(k), k.clamp(0, 5) as i8);
+            (self.px[i], self.step[i], self.by[i]) = (self.mat.at(k), k.clamp(0, 5) as i8, 0);
         }
     }
     /// The same, but it is a drawing for all that.
     pub fn drawn(&mut self, u: i32, v: i32, k: i32) {
         self.own(u, v, k);
         if let Some(i) = self.place(u, v) {
-            self.hand[i] = true;
+            self.by[i] = 1;
         }
     }
     /// So many steps lighter (or darker) than it is; nothing at all, if it is not the material's own.
     pub fn lift(&mut self, u: i32, v: i32, by: i32) {
-        if let Some(k) = self.step(u, v) {
+        let Some((k, i)) = self.step(u, v).zip(self.place(u, v)) else { return };
+        let who = self.by[i];
+        if who < 2 {
             self.own(u, v, k + by);
+            self.by[i] = who;
+            return;
         }
+        // (a skin's colours are not known here, but a step is a step)
+        let (to, p) = ((k + by).clamp(0, 5), self.px[i]);
+        let q = lab((p[0] as u32) << 16 | (p[1] as u32) << 8 | p[2] as u32);
+        let c = rgb([(q[0] + 0.05 * (to - k) as f32).clamp(0.17, 0.97), q[1], q[2]]);
+        (self.px[i], self.step[i]) = ([(c >> 16) as u8, (c >> 8) as u8, c as u8, p[3]], to as i8);
     }
     pub fn rect(&mut self, u: i32, v: i32, w: i32, h: i32, c: Rgba) {
         for y in v..v + h {

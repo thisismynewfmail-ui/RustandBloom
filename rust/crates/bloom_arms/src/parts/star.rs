@@ -6,7 +6,7 @@ use super::*;
 use crate::class::{Action, Class, Hold};
 use crate::kit::{Bone, Cut, Palm, F};
 use crate::dice::Dice;
-use crate::look::{Look, ASH, BONE, COPPER, CORD, DRIFT, FLESH, HEAD_BRASS, HEAD_GREY, HEAD_HIDE, HEAD_STUD, GLASS_CLAMP, GLASS_WINE, HUM_GREEN, LACQUER, MOON_BUTT, MOON_GLINT, MOON_JAR, MOON_PALE, MOON_SKIN, SHELL_PITH, STEM, STEEL, TAPE};
+use crate::look::{Look, ASH, BONE, COPPER, CORD, DRIFT, FLESH, HEAD_BRASS, HEAD_GREY, HEAD_HIDE, HEAD_STUD, GLASS_CLAMP, GLASS_WINE, HUM_GREEN, MOON_BUTT, MOON_GLINT, MOON_JAR, MOON_PALE, MOON_SKIN, SHELL_PITH, STEM, STEEL, TAPE};
 use crate::paint::{Facing, Mat, Tile, Weave, Role};
 use glam::Vec3;
 
