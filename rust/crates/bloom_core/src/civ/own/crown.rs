@@ -9,7 +9,7 @@ use crate::civ::shell::{Front, Wing};
 use crate::civ::style::*;
 use crate::world::block::*;
 use crate::world::flora::Tree;
-use crate::world::props::p;
+use crate::world::props::{p, DEFS};
 use glam::Vec3;
 use std::f32::consts::TAU;
 
@@ -59,6 +59,14 @@ pub(super) fn cap(k: &mut Work, fx: f32, fz: f32, r: f32, m: Id, h: impl Fn(f32)
             }
         }
     }
+}
+/// Take away the furniture that reaches into so much of a room, so that a stair can stand there.
+fn clear_out(k: &mut Work, lo: Vec3, hi: Vec3) {
+    k.c.props.retain(|q| {
+        let [w, h, d] = DEFS[q.kind as usize].size.map(|v| v / 32.0);
+        let (at, far) = (Vec3::from(q.pos), w.max(d) * 0.5);
+        at.x + far <= lo.x || at.x - far >= hi.x || at.z + far <= lo.z || at.z - far >= hi.z || at.y + h <= lo.y || at.y >= hi.y
+    });
 }
 /// The three stones these people build with, by what they can pay.
 fn stone(k: &mut Work) -> (Id, Id, Id) {
@@ -1088,7 +1096,7 @@ fn clocks(k: &mut Work) {
     k.prop(p::LONGCASE, x0 as f32 + 1.4, 20.0, z1 as f32 - 4.0, 1.0);
     // his stair goes over the door of the workshop below, and whatever stood at the foot of it has been moved
     let (sx, sz) = (x1 - 1, z0 + 6);
-    k.c.props.retain(|q| !((13.5..19.0).contains(&q.pos[1]) && q.pos[0] > sx as f32 - 5.0 && q.pos[2] > sz as f32 - 1.0 && q.pos[2] < sz as f32 + 1.0));
+    clear_out(k, v(sx as f32 - 5.0, 14.0, sz as f32 - 1.0), v(sx as f32 + 1.0, 19.0, sz as f32 + 1.0));
     k.fill((sx - 5, 14, sz - 1), (sx, 18, sz), AIR);
     k.flight((sx, 14, sz), W, 6, 1, trim, KEEP);
     k.verge((sx - 5, sz - 1, sx, sz + 1), 20, WROUGHT);

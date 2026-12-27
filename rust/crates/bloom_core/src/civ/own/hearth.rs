@@ -1824,6 +1824,8 @@ fn smoke_loft(k: &mut Work) {
     // somebody has to sit up with it
     for (x, y, z) in [(x1 - 1, 7, z1 - 1), (x1 - 1, 13, z1 - 2)] {
         k.prop(p::STOOL, x as f32 + 0.5, y as f32, z as f32 + 0.5, 1.0);
+        k.put(x - 1, y + 4, z, st(DARK_LOG, shape::BEAM_X));
+        k.put(x - 1, y + 3, z, st(LANTERN, 1));
     }
     for y in [1, 7, 13] {
         k.place("smokehouse", (x0 + 1, z0 + 1, x1 - 1, z1 - 1), y);
@@ -2038,7 +2040,7 @@ fn mother_oak(k: &mut Work) {
     k.place("guild", (cx - 9, cz - 9, cx + 9, cz + 9), 1);
     // and over it everything a village has, one floor on another
     let sides = [(cx - 6, cz + 6, cx + 6, cz + 10), (cx - 6, cz - 10, cx + 6, cz - 6), (cx + 6, cz - 5, cx + 10, cz + 5), (cx - 10, cz - 5, cx - 6, cz + 5)];
-    let plan: [[&'static str; 4]; 7] = [["dining", "tavern", "lounge", "cellar"], ["bakehouse", "kitchen", "store", "scullery"], ["weaving", "classroom", "sewing", "library"], ["dorm", "bedroom", "bedroom", "dorm"], ["granary", "store", "smokehouse", "granary"], ["council", "library", "offices", "study"], ["", "", "", "shrine"]];
+    let plan: [[&'static str; 4]; 7] = [["dining", "", "lounge", "cellar"], ["bakehouse", "kitchen", "store", "scullery"], ["weaving", "classroom", "sewing", "library"], ["dorm", "bedroom", "bedroom", "dorm"], ["granary", "store", "smokehouse", "granary"], ["council", "library", "offices", "study"], ["", "", "", "shrine"]];
     for (f, kinds) in plan.into_iter().enumerate() {
         let y = floors[f + 1];
         let up = floors.get(f + 2).copied().unwrap_or(top);
@@ -2060,6 +2062,24 @@ fn mother_oak(k: &mut Work) {
         let (x, z) = spot(fx, fz, i as f32 / 4.0 + 0.125, 7.4);
         k.put(x, 7, z, st(LANTERN, 1));
     }
+    // the bar on the first floor is where all of them meet. It is not left to chance who can get to it
+    let y = floors[1] + 1;
+    for x in cx - 3..=cx + 3 {
+        if (x - cx) % 2 == 0 {
+            k.bench(ST_TAP, x, y, cz - 8, N);
+        } else {
+            k.put(x, y, cz - 8, st(DARK_OAK, shape::SLAB_TOP));
+            k.prop(p::STOOL, x as f32 + 0.5, y as f32, cz as f32 - 6.5, 0.0);
+        }
+    }
+    for x in [-2.3, -1.2, 2.2] {
+        k.prop(p::BARREL, mid.x + x, y as f32, cz as f32 - 9.5, 2.0);
+    }
+    for (q, on) in [(-1.0f32, p::CHESS), (1.0, p::PIE)] {
+        k.laid(p::TABLE, mid.x + q * 6.2, y as f32, cz as f32 - 6.8, 0.0, p::STOOL, &[if q < 0.0 { E } else { W }, S], &[p::TANKARD, on, p::TANKARD]);
+    }
+    k.prop(p::GUITAR, mid.x + 0.6, y as f32, cz as f32 - 9.6, 2.0);
+    k.place("tavern", (cx - 6, cz - 9, cx + 6, cz - 6), y);
     // the boughs. Three of them have a path along the top and somebody living at the end of it
     let mut tips = vec![];
     for i in 0..8 {
