@@ -217,6 +217,29 @@ finishes! {
     // ---- Tarnish, more
     // ---- (so much for Tarnish)
     // ---- Visitor, more
+    "wasp" Visitor 0.55 0 (cool 0.02) visitor::wasp;
+    "do not lick it" Visitor 0.5 1 (value 1.15, cool 0.06) visitor::do_not_lick_it;
+    "jellyfish" Visitor 0.45 2 (value 1.3, cool 0.09, weight 0.97) visitor::jellyfish;
+    "coral" Visitor 0.5 0 (cool 0.03) visitor::coral;
+    "sewn shut" Visitor 0.45 2 (value 1.2, cool 0.06) visitor::sewn_shut;
+    "lichen" Visitor 0.45 0 (value 0.8, cool -0.05) visitor::lichen;
+    "ultraviolet" Visitor 0.45 2 (value 1.35, cool 0.1) visitor::ultraviolet;
+    "lime and plum" Visitor 0.5 0 () visitor::lime_and_plum;
+    "a long way down" Visitor 0.45 3 (value 1.7, cool 0.12) visitor::a_long_way_down;
+    "zebra, possibly" Visitor 0.45 1 (value 1.1, cool 0.04) visitor::zebra_possibly;
+    "honeycomb" Visitor 0.45 1 (value 1.2, cool 0.05) visitor::honeycomb;
+    "not for eating" Visitor 0.45 0 (value 0.95, cool 0.02) visitor::not_for_eating;
+    "robin's egg" Visitor 0.45 1 (value 1.1, cool 0.05) visitor::robins_egg;
+    "it has not gone out" Visitor 0.45 3 (value 1.7, cool 0.13) visitor::it_has_not_gone_out;
+    "mother ship" Visitor 0.4 3 (value 1.9, cool 0.14) visitor::mother_ship;
+    "boiled sweet" Visitor 0.4 1 (value 1.1, cool 0.04) visitor::boiled_sweet;
+    "watermelon" Visitor 0.4 1 (value 1.05, cool 0.03) visitor::watermelon;
+    "moth" Visitor 0.45 0 (value 0.85, cool -0.02) visitor::moth;
+    "frogspawn" Visitor 0.45 0 (value 0.8, cool -0.03) visitor::frogspawn;
+    "pinned under glass" Visitor 0.4 2 (value 1.4, cool 0.09) visitor::pinned_under_glass;
+    "sunrise somewhere else" Visitor 0.4 3 (value 1.8, cool 0.14) visitor::sunrise_somewhere_else;
+    "no name for it" Visitor 0.5 4 (value 2.2, cool 0.18) visitor::no_name_for_it;
+    "for the queen" Visitor 0.5 4 (value 2.4, cool 0.2) visitor::for_the_queen;
     // ---- (so much for Visitor)
     // ---- Husbandry, more
     // ---- (so much for Husbandry)

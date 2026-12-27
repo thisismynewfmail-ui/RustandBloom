@@ -220,11 +220,11 @@ fn windows(t: &mut Tile, d: &mut Dice, k: &Spec, l: &Look) {
 /// Red shell round a big square set on its corner, whose face is a ring round a panel of windows.
 pub fn hum_shell(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    b.cube([0.0, 1.63, 0.44], [3.12, 1.85, 6.5], l.metal).seen(k, F::Sides, &["2223444", "2221232"]).seen(k, F::Front, &["545", "434"]).seen(k, F::Top, &["3333335", "3333343", "3333335"]);
+    b.cube([0.0, 1.63, 0.44], [3.12, 1.85, 6.5], l.metal).seen(k, F::Sides, &["2233343", "2221132"]).seen(k, F::Front, &["545", "334"]).seen(k, F::Top, &["3333335", "3333343", "3333335"]);
     let belt = k.grade == 5 || k.whim[0] > 0.35;
-    b.cube([0.0, -0.86, -0.01], [3.37, 3.14, 5.6], l.metal).print(F::Sides, 0, 1, &[if belt { "hihihi" } else { "" }]).seen(k, F::Sides, &["112121", "hihihi", "111211"]).seen(k, F::Front, &["333", "jjj", "333"]).seen(k, F::Top, &["111121", "111121", "111121"]);
-    b.cube_r([0.0, 2.11, 1.46], [3.04, 3.0, 5.62], [-23.0, 0.0, 0.0], l.metal).seen(k, F::Sides, &["334332", "223221"]).seen(k, F::Top, &["345433", "454354", "345433"]);
-    b.cube_r([0.0, 1.02, 3.4], [3.71, 5.02, 5.02], [45.0, 0.0, 0.0], l.metal).seen(k, F::Sides, &["12234", "1...3", "2...2", "1...2", "11122"]).seen(k, F::Under, &["33333", "22222", "22222", "33333"]).seen(k, F::Front, &["4444", "4334", "3223", "3223", "3223"]).draw(F::Sides, |t, d| windows(t, d, k, &l));
+    b.cube([0.0, -0.86, -0.01], [3.37, 3.14, 5.6], l.metal).print(F::Sides, 0, 1, &[if belt { "hihihi" } else { "" }]).seen(k, F::Sides, &["111111", "hi0i0i", "001101"]).seen(k, F::Front, &["233", "jjj", "233"]).seen(k, F::Top, &["111121", "111121", "111021"]);
+    b.cube_r([0.0, 2.11, 1.46], [3.04, 3.0, 5.62], [-23.0, 0.0, 0.0], l.metal).seen(k, F::Sides, &["433334", "223221"]).seen(k, F::Top, &["345433", "454354", "345433"]);
+    b.cube_r([0.0, 1.02, 3.4], [3.71, 5.02, 5.02], [45.0, 0.0, 0.0], l.metal).seen(k, F::Sides, &["11234", "1...3", "1...2", "0...1", "00112"]).seen(k, F::Under, &["21333", "22222", "22222", "33333"]).seen(k, F::Front, &["2444", "3334", "3223", "2223", "1223"]).draw(F::Sides, |t, d| windows(t, d, k, &l));
     trigger(b, -2.4, 1.05);
     aged(b, k, 0);
     *s = Seat { nose: -2.7, face: -2.7, chin: [-2.7, -3.95], tail: [6.95, 1.02, 5.0], hand: [2.1, -2.43], well: [-4.5, -1.4], crown: [3.4, -2.0, 2.5], flank: [1.7, -0.8, 0.5], wide: 3.4, port: [1.7, 1.6, -1.0], bore: 1.0 };
@@ -237,9 +237,9 @@ pub fn banded(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let light = if k.grade == 5 { l.accent } else { l.glow };
     let thin = if k.grade == 5 { 6.75 } else { (k.long * 0.65).clamp(4.6, 10.0) };
     let z = s.nose;
-    b.bar([0.0, 0.0], 2.83, z, z - 5.48, l.dark).band(1, 1, light).band(3, 1, light).band(5, 1, l.metal).seen(k, F::Upper, &["3v3v3K", "2u2u2J", "2t2t2I"]).seen(k, F::Lower, &["1s2s1I", "I011IH", "IHIGHH"]).seen(k, F::Front, &["LLH", "LGG", "HGG"]);
-    b.bar([0.0, 0.0], 2.31, z - 5.48, z - 6.5, l.metal).seen(k, F::Upper, &["4", "3"]).seen(k, F::Lower, &["2", "1"]).seen(k, F::Front, &["43", "22"]);
-    b.bar([0.0, 0.0], 1.0, z - 6.5, z - 6.5 - thin, l.dark).band(1, 1, l.trim).band(4, 1, l.trim).seen(k, F::Upper, &["3b32b23"]).seen(k, F::Lower, &["2a23a34"]);
+    b.bar([0.0, 0.0], 2.83, z, z - 5.48, l.dark).band(1, 1, light).band(3, 1, light).band(5, 1, l.metal).seen(k, F::Upper, &["3v3v3K", "2u2u2J", "1t1t1I"]).seen(k, F::Lower, &["1s2s1I", "I112IH", "I112HH"]).seen(k, F::Front, &["LLH", "LGG", "HGG"]);
+    b.bar([0.0, 0.0], 2.31, z - 5.48, z - 6.5, l.metal).seen(k, F::Upper, &["4", "2"]).seen(k, F::Lower, &["2", "1"]).seen(k, F::Front, &["42", "32"]);
+    b.bar([0.0, 0.0], 1.0, z - 6.5, z - 6.5 - thin, l.dark).band(1, 1, l.trim).band(4, 1, l.trim).seen(k, F::Upper, &["3b32b23"]).seen(k, F::Lower, &["2a22a24"]);
     b.at.lamp = Some(([0.0, 0.0, z - 2.7].into(), 0.4));
     s.nose = z - 6.4 - thin;
     s.bore = 1.0;
@@ -261,7 +261,7 @@ pub fn block_and_aerial(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn loop_tail(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let [z, y, _] = s.tail;
-    for (a, rows) in [(46.4f32, [".235.", "2...2", "1...1", ".0.0.", ".0.0."]), (0.0, [".343.", "1...1", "1...1", ".0.0.", ".0.0."]), (-46.4, [".555.", "3...3", "2...2", ".1.1.", ".1.1."])] {
+    for (a, rows) in [(46.4f32, [".235.", "2...2", "1...1", ".0.0.", ".0.0."]), (0.0, [".343.", "1...1", "1...1", ".0.0.", ".0.0."]), (-46.4, [".332.", "1...3", "1...2", ".0.1.", ".1.1."])] {
         let (sn, cs) = a.to_radians().sin_cos();
         let (y, z) = (y + sn * 5.2, z - sn.abs() * 1.42 + cs * 3.85);
         b.plate_at([2.5, y, z], [-1.0, 0.0, 0.0], [0.0, -sn, -cs], &rows, l.trim);
@@ -273,7 +273,7 @@ pub fn hum_cell(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [z, y] = s.well;
     b.on(Bone::Mag, |b| {
-        snug(b, [0.0, y - 1.27, z - 0.05], [2.11, 2.56, 3.52], l.metal).seen(k, F::Sides, &["1234", "1112", "1111"]).seen(k, F::Front, &["53", "23", "22"]).seen(k, F::Top, &["2222", "2222"]);
+        snug(b, [0.0, y - 1.27, z - 0.05], [2.11, 2.56, 3.52], l.metal).seen(k, F::Sides, &["1233", "0112", "0001"]).seen(k, F::Front, &["52", "22", "22"]).seen(k, F::Top, &["2222", "0000"]);
         b.gem(1.05, y - 1.22, z - 0.05, 0.99, 0.48, l.trim).seen(k, F::Round, &["1"]).seen(k, F::Front, &["2"]);
         b.at.mag = Some([0.0, y - 2.5, z].into());
     });
@@ -285,19 +285,19 @@ pub fn hum_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [z, y] = s.hand;
     b.turned([0.0, y, z], [-21.7, 0.0, 0.0], |b| {
-        b.cube([0.0, y - 2.7, z], [2.45, 6.6, 2.86], l.dark).seen(k, F::Sides, &["121", "123", "111", "123", "111", "123", "111"]).seen(k, F::Front, &["33", "43", "32", "55", "32", "45", "32"]);
-        b.cube([0.0, y - 6.49, z - 0.5], [2.45, 0.98, 3.86], l.dark).seen(k, F::Sides, &["1121"]).seen(k, F::Top, &["0020", "0022"]).seen(k, F::Front, &["32"]);
+        b.cube([0.0, y - 2.7, z], [2.45, 6.6, 2.86], l.dark).seen(k, F::Sides, &["101", "113", "001", "112", "011", "112", "112"]).seen(k, F::Front, &["23", "33", "22", "55", "22", "35", "22"]);
+        b.cube([0.0, y - 6.49, z - 0.5], [2.45, 0.98, 3.86], l.dark).seen(k, F::Sides, &["0112"]).seen(k, F::Top, &["0002", "0000"]).seen(k, F::Front, &["22"]);
         b.at.grip = b.spot([0.0, y - 3.0, z]);
     });
     b.at.rake = 21.7;
-    if k.grade == 5 { b.plate(0.0, y - 1.92, z - 0.15, &[".....3", "....3.", "....3.", "..23..", "12...."], l.dark); } else { guard(b, [z - 0.6, y - 6.4], before(s), l.dark); }
+    if k.grade == 5 { b.plate(0.0, y - 1.92, z - 0.15, &[".....3", "....3.", "....2.", "..12..", "01...."], l.dark); } else { guard(b, [z - 0.6, y - 6.4], before(s), l.dark); }
 }
 
 /// Steps going up toward the eye: something to aim by, or something else entirely.
 pub fn stepped_fin(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let z = (s.face + s.nose) * 0.5 + 1.4;
-    b.plate(0.0, s.bore * 0.7 + 2.98, z, &["43..", ".21.", ".121", ".111"], l.metal);
+    b.plate(0.0, s.bore * 0.7 + 2.98, z, &["43..", ".21.", ".110", ".111"], l.metal);
     if b.at.eye == Vec3::ZERO {
         b.at.eye = [0.0, s.crown[2] + 1.0, s.crown[0]].into();
     }
@@ -655,13 +655,13 @@ pub fn two_feelers(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// A long back in shed skin, a heavier block before it with a square on its corner on each flank.
 pub fn moon_body(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    b.cube([0.0, 1.12, -0.85], [4.08, 4.04, 7.0], l.metal).seen(k, F::Sides, &["0012npp", "2A3m2nq", "1003mpq", "000013n"]).seen(k, F::Top, &["0003344", "0003344", "0003344", "0003344"]).seen(k, F::Front, &["uu4u", "qu4.", "4...", "2..."]);
+    b.cube([0.0, 1.12, -0.85], [4.08, 4.04, 7.0], l.metal).seen(k, F::Sides, &["00125pp", "2s3425q", "10034pq", "0000135"]).seen(k, F::Top, &["0003344", "0003344", "0003344", "0003ujl"]).seen(k, F::Front, &["uumx", "qmm.", "m...", "2..."]);
     b.cube([0.0, -1.4, -1.8], [4.04, 1.02, 5.4], l.metal).seen(k, F::Sides, &["10022"]);
-    b.cube([0.0, -0.52, -7.12], [4.12, 5.08, 5.12], l.metal).seen(k, F::Sides, &["o445o", "on.4m", "m...2", "22.23", "00321"]).seen(k, F::Front, &["3t..", "2...", "....", "....", "2210"]);
-    b.cube([0.0, 2.39, 4.17], [4.6, 2.28, 3.0], l.metal).seen(k, F::Sides, &["122", "001"]).seen(k, F::Front, &["jj.jj", "j...j"]);
-    b.cube([0.0, 0.14, 4.13], [4.0, 1.96, 2.56], l.metal).seen(k, F::Sides, &["011", "h10"]);
+    b.cube([0.0, -0.52, -7.12], [4.12, 5.08, 5.12], l.metal).seen(k, F::Sides, &["ommpo", "o5.m4", "4...2", "22.23", "00321"]).seen(k, F::Front, &["4s..", "2...", "....", "....", "2210"]);
+    b.cube([0.0, 2.39, 4.17], [4.6, 2.28, 3.0], l.metal).seen(k, F::Sides, &["122", "001"]).seen(k, F::Front, &["hh.jj", "2...j"]);
+    b.cube([0.0, 0.14, 4.13], [4.0, 1.96, 2.56], l.metal).seen(k, F::Sides, &["011", "g10"]);
     b.cube_r([0.0, -0.9, 4.3], [2.2, 3.0, 3.0], [45.0, 0.0, 0.0], l.dark);
-    b.gem(2.06, -0.54, -7.1, 3.0, 0.45, l.metal).seen(k, F::Sides, &["oop", "n05", "244"]).seen(k, F::Front, &["t", "v", "t"]).seen(k, F::Under, &["254"]);
+    b.gem(2.06, -0.54, -7.1, 3.0, 0.45, l.metal).seen(k, F::Sides, &["oop", "50p", "2mm"]).seen(k, F::Front, &["s", "n", "s"]).seen(k, F::Under, &["ipt"]);
     trigger(b, -1.6, -0.03);
     aged(b, k, 0);
     *s = Seat { nose: -9.68, face: -9.68, chin: [-4.6, -3.06], tail: [5.42, 0.42, 2.0], hand: [2.2, -1.87], well: [-7.1, -3.06], crown: [5.6, 2.7, 3.52], flank: [2.05, 0.0, -1.0], wide: 4.1, port: [2.1, 1.0, -1.0], bore: 3.0 };
@@ -674,10 +674,10 @@ pub fn gallery(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = s.nose;
     let n = if k.grade == 5 { 7 } else { ((k.long - 8.0) / 2.0).round().clamp(4.0, 8.0) as i32 };
     let (low, up) = ((2 * n - 1) as f32, (2 * n + 2) as f32);
-    b.cube([0.0, 2.45, z + 3.0 - (up + 3.0) * 0.5], [4.0, 0.98, up + 3.0], l.metal).seen(k, F::Sides, &["4o555o5qq44n3oon433"]).seen(k, F::Top, &["4o44c4434usuu4pppus", "4o4c444444s2uuuppus", "4o44c44444s4uuuup4s", "mc444c444mmn4uppuu4"]).seen(k, F::Front, &["3321"]);
-    b.cube([0.0, -1.07, z - low * 0.5], [4.12, 2.02, low + 0.2], l.metal).seen(k, F::Sides, &["A22n3mn43n432", "20022m3n22111"]).seen(k, F::Top, &["1m1121s244m4s", "22223s23n4ss1", "144us422sn110", "1m5m432m44011"]).seen(k, F::Front, &["j12j", "j11j"]);
-    b.bar([0.0, 0.0], 3.0, z + 0.5, z - 1.1, l.metal).seen(k, F::Upper, &["4u", "44", "ss"]).draw(F::Front, |t, _| { let c = l.dark.at(1); t.rect(0, 0, t.w, t.h, c) });
-    b.bar([0.0, 0.0], 3.0, z - low + 0.02, z - up, l.metal).seen(k, F::Upper, &["2s4", "ss4", "22s"]).seen(k, F::Lower, &["3t2", "1t2", "002"]);
+    b.cube([0.0, 2.45, z + 3.0 - (up + 3.0) * 0.5], [4.0, 0.98, up + 3.0], l.metal).seen(k, F::Sides, &["mopppopqqmm53oo5m33"]).seen(k, F::Top, &["4o44c4434u4unqqqpu4", "4o4c444444suuuuuqn4", "4orucqu44n4nuuupqn4", "55mommnmm44nuuqquun"]).seen(k, F::Front, &["4421"]);
+    b.cube([0.0, -1.07, z - low * 0.5], [4.12, 2.02, low + 0.2], l.metal).seen(k, F::Sides, &["t225345m35m32", "2002243522111"]).seen(k, F::Top, &["1m112422s444s", "224442m4424k1", "1m44m224n2000", "1lu3m421nm0k0"]).seen(k, F::Front, &["h12j", "h11j"]);
+    b.bar([0.0, 0.0], 3.0, z + 0.5, z - 1.1, l.metal).seen(k, F::Upper, &["4g", "mm", "33"]).draw(F::Front, |t, _| { let c = l.dark.at(1); t.rect(0, 0, t.w, t.h, c) });
+    b.bar([0.0, 0.0], 3.0, z - low + 0.02, z - up, l.metal).seen(k, F::Upper, &["23m", "33m", "223"]).seen(k, F::Lower, &["3s3", "2s3", "003"]);
     let rows: Vec<String> = (0..2).map(|v| (0..2 * n).map(|u| if u % 2 == 0 { '.' } else if v == 0 { if u < 6 { '4' } else { '3' } } else if u == 5 || u == 7 { '3' } else { '2' }).collect()).collect();
     let rows: Vec<&str> = rows.iter().map(|r| r.as_str()).collect();
     b.both(|b| { b.plate(1.9, 1.96, z, &rows, l.wood); });
@@ -692,7 +692,7 @@ pub fn moon_mouth(b: &mut Bench, s: &mut Seat, k: &Spec) {
     if !b.at.prongs.is_empty() { return; }
     let l = b.look;
     let z = s.nose + 0.05;
-    b.bar([0.0, 0.0], 4.0, z, z - 2.0, l.metal).seen(k, F::Upper, &["4u", "4u", "nu", "2s"]).seen(k, F::Lower, &["12", "12", "02", "01"]).bore(2).seen(k, F::Front, &["w5t3", "wjh3", "thh1", "11j2"]);
+    b.bar([0.0, 0.0], 4.0, z, z - 2.0, l.metal).seen(k, F::Upper, &["mu", "mu", "5u", "23"]).seen(k, F::Lower, &["23", "23", "03", "01"]).bore(2).seen(k, F::Front, &["wus4", "whg4", "sgg1", "11h2"]);
     s.nose = z - 2.0;
     b.at.muzzle = [0.0, 0.0, s.nose].into();
 }
@@ -701,15 +701,15 @@ pub fn moon_mouth(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn stalks(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [z, y, _] = s.tail;
-    b.bar([0.0, y], 1.7, z + 8.7, z - 0.3, l.trim).seen(k, F::Upper, &["122212211", "001111111"]).seen(k, F::Lower, &["001001100", "000000000"]);
-    b.cube([0.0, y - 4.16, z + 7.15], [1.9, 1.62, 3.0], l.trim).seen(k, F::Sides, &["001", "000"]).seen(k, F::Top, &["111", "121"]);
+    b.bar([0.0, y], 1.7, z + 8.7, z - 0.3, l.trim).seen(k, F::Upper, &["0222122g1", "kk0011001"]).seen(k, F::Lower, &["001001100", "000000000"]);
+    b.cube([0.0, y - 4.16, z + 7.15], [1.9, 1.62, 3.0], l.trim).seen(k, F::Sides, &["001", "jjj"]).seen(k, F::Top, &["111", "011"]);
     if b.at.grip == Vec3::ZERO {
-        b.cube_r([0.0, y - 5.36, z + 2.6], [1.8, 1.6, 6.8], [-20.5, 0.0, 0.0], l.trim).seen(k, F::Sides, &["1111100", "0010000"]).seen(k, F::Top, &["1212111", "1211110"]);
+        b.cube_r([0.0, y - 5.36, z + 2.6], [1.8, 1.6, 6.8], [-20.5, 0.0, 0.0], l.trim).seen(k, F::Sides, &["0111000", "0000jj0"]).seen(k, F::Top, &["1212111", "12110k0"]);
     } else {
         // there is no grip down there for it to come from: it leans on the other
         b.rod([0.0, y - 4.2, z + 6.4], [0.0, y - 0.4, z + 0.6], 1.6, false, l.trim);
     }
-    b.cube([0.0, y - 1.38, z + 9.6], [2.73, 8.46, 2.0], l.wrap).seen(k, F::Sides, &["11", "23", "33", "23", "32", "12", "11", "00"]).seen(k, F::Top, &["31", "33", "32"]).seen(k, F::Front, &["344", "445", "444", "424", "443", "224", "022", "000"]);
+    b.cube([0.0, y - 1.38, z + 9.6], [2.73, 8.46, 2.0], l.wrap).seen(k, F::Sides, &["12", "22", "22", "22", "22", "12", "00", "00"]).seen(k, F::Top, &["33", "13", "33"]).seen(k, F::Front, &["344", "44t", "444", "413", "443", "114", "022", "000"]);
     b.at.butt = Some([0.0, y - 1.2, z + 10.6].into());
 }
 
@@ -718,7 +718,7 @@ pub fn moon_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [z, y] = s.hand;
     b.turned([0.0, y, z], [-22.0, 0.0, 0.0], |b| {
-        b.cube([0.0, y - 2.85, z], [2.43, 7.6, 3.96], l.metal).seen(k, F::Sides, &["24o4", "24o4", "14o4", "034o", "02n4", "011n", "0012", "2011"]).seen(k, F::Front, &["wv", "wv", "wx", "wx", "vw", "44", "34", "kk"]);
+        b.cube([0.0, y - 2.85, z], [2.43, 7.6, 3.96], l.metal).seen(k, F::Sides, &["2mom", "2mom", "1mom", "03mo", "025m", "0115", "0012", "2011"]).seen(k, F::Front, &["xv", "xx", "xx", "xx", "vx", "t4", "4t", "11"]);
         b.plate(0.0, y - 6.65, z + 1.98, &["G..G", "GGG."], l.dark);
         b.at.grip = b.spot([0.0, y - 3.2, z]);
     });
@@ -735,8 +735,8 @@ pub fn three_jars(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let z = z + 4.72 * ((n - 1) as f32 * 0.5 - i as f32);
         let top = mouth(s, z) + 0.1;
         b.cube_r([0.0, (top + y - 1.0) * 0.5, z], [2.0, top - y + 1.0, 2.0], [0.0, 45.0, 0.0], l.dark);
-        let (side, end) = [(["442", "331", "220"], ["234", "133", "012"]), (["333", "332", "120"], ["234", "233", "012"]), (["443", "341", "320"], ["344", "333", "113"])][i as usize % 3];
-        b.cube_r([0.0, y - 2.54, z], [3.0, 3.1, 3.0], [0.0, 45.0, 0.0], light).seen(k, F::Sides, &side).seen(k, F::Ends, &end).seen(k, F::Top, &["255", "315", "533"]);
+        let (side, end) = [(["441", "331", "110"], ["134", "133", "011"]), (["443", "331", "110"], ["134", "133", "011"]), (["443", "341", "310"], ["344", "333", "113"])][i as usize % 3];
+        b.cube_r([0.0, y - 2.54, z], [3.0, 3.1, 3.0], [0.0, 45.0, 0.0], light).seen(k, F::Sides, &side).seen(k, F::Ends, &end).seen(k, F::Top, &["155", "311", "521"]);
     });
     b.slides(Bone::Mag, [0.0, -8.0, 0.0]);
     b.at.mag = Some([0.0, y - 2.5, z].into());
@@ -747,10 +747,10 @@ pub fn three_jars(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn horned_rail(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [a, z, y] = s.crown;
-    snug(b, [0.0, y - 0.25, (a - 3.0 + z) * 0.5], [2.1, 0.6, a - 3.0 - z], l.metal).seen(k, F::Sides, &["20133322222h32233222"]).seen(k, F::Top, &["00221134111442422432", "10022312111331311222"]);
+    snug(b, [0.0, y - 0.25, (a - 3.0 + z) * 0.5], [2.1, 0.6, a - 3.0 - z], l.metal).seen(k, F::Sides, &["20133322222g32233222"]).seen(k, F::Top, &["0023224n222mm2n22m4m", "0g023k42122442412n2h"]);
     snug(b, [0.0, y + 0.05, z + 0.62], [0.75, 0.4, 0.8], l.dark);
     snug(b, [0.0, y + 0.35, z + 0.62], [0.45, 0.5, 0.5], l.metal).seen(k, F::All, &["2"]);
-    b.both(|b| { b.cube_r([0.62, y + 0.1, a - 1.45], [0.7, 0.9, 1.8], [-14.0, 0.0, 0.0], l.metal).seen(k, F::Sides, &["22"]).seen(k, F::Top, &["1g"]).seen(k, F::Front, &["h"]); });
+    b.both(|b| { b.cube_r([0.62, y + 0.1, a - 1.45], [0.7, 0.9, 1.8], [-14.0, 0.0, 0.0], l.metal).seen(k, F::Sides, &["20"]).seen(k, F::Top, &["gg"]).seen(k, F::Front, &["h"]); });
     b.at.eye = [0.0, y + 0.75, a + 1.0].into();
 }
 
@@ -759,8 +759,8 @@ pub fn long_rail(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (z, y, end) = (s.face + 5.08, s.chin[1], s.nose + 3.9);
     let top = (if s.well[0] < s.face { s.well[1] } else { y } - 4.08).min(mag_end(b).map_or(0.0, |m| m[1]));
-    snug(b, [0.0, top - 0.49, (2.0 + end) * 0.5], [2.16, 0.98, 2.0 - end], l.metal).seen(k, F::Sides, &["h001123m33m444mn3nm3433h22"]).seen(k, F::Top, &["11143323334m22222222222223", "11233222234442222122221112"]).seen(k, F::Front, &["23"]);
-    let mut rows = vec!["2.2.K", "K.K.K", "1.1.1", "1.1.1", "0.0.0"];
+    snug(b, [0.0, top - 0.49, (2.0 + end) * 0.5], [2.16, 0.98, 2.0 - end], l.metal).seen(k, F::Sides, &["gg011234334mmm453543m33g22"]).seen(k, F::Top, &["122532244mmm22232222222224", "0224322234mm42222l2222j112"]).seen(k, F::Front, &["24"]);
+    let mut rows = vec!["2.2.1", "1.1.0", "0.0.0", "0.0.0", "0.0.0"];
     rows.truncate((y - top).round().clamp(1.0, 5.0) as usize);
     b.plate(0.0, y, z, &rows, l.wood);
     // where the jars do not come down to it, it needs a post in front as well
@@ -1075,21 +1075,21 @@ pub fn belly_pod(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// Wine-red shell, rounded behind, with an eye of amber in a black frame, and a wrist that flows down out of it.
 pub fn wine_body(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    b.cube([0.0, -0.16, 8.3], [3.5, 4.04, 5.2], l.metal).seen(k, F::Sides, &["33.23", "3...3", "11.11", "11111"]).seen(k, F::Front, &["4kk4", "cccc", "1111", "1111"]);
-    b.taper([12.55, -0.02, 3.3, 3.9], [10.8, -0.02, 3.3, 3.9], l.metal).seen(k, F::Sides, &["43", "33", "31", "11"]);
-    b.taper([14.85, 0.02, 1.9, 1.06], [12.5, -0.02, 3.3, 3.9], l.metal).seen(k, F::Sides, &["334", "332", "220"]);
+    b.cube([0.0, -0.16, 8.3], [3.5, 4.04, 5.2], l.metal).seen(k, F::Sides, &["3i.23", "3...3", "11.11", "11111"]).seen(k, F::Front, &["5kk2", "jjjj", "1111", "1111"]);
+    b.taper([12.55, -0.02, 3.3, 3.9], [10.8, -0.02, 3.3, 3.9], l.metal).seen(k, F::Sides, &["43", "33", "11", "11"]);
+    b.taper([14.85, 0.02, 1.9, 1.06], [12.5, -0.02, 3.3, 3.9], l.metal).seen(k, F::Sides, &["334", "322", "200"]);
     // two tongues of it, over and under the barrel
     for (y, h, row) in [(1.5, 0.6, "21c"), (-0.7, 1.0, "111")] { b.cube([0.0, y, 4.3], [2.3, h, 3.0], l.metal).seen(k, F::Sides, &[row]); }
-    b.cube([0.0, -2.55, 8.0], [2.2, 0.8, 4.0], l.dark).seen(k, F::Sides, &["1112"]);
-    b.cube([0.0, 2.43, 7.8], [2.0, 1.08, 8.7], l.dark).seen(k, F::Sides, &["221111111"]);
+    b.cube([0.0, -2.55, 8.0], [2.2, 0.8, 4.0], l.dark).seen(k, F::Sides, &["1122"]);
+    b.cube([0.0, 2.43, 7.8], [2.0, 1.08, 8.7], l.dark).seen(k, F::Sides, &["221211111"]);
     b.cube([0.0, 3.17, 7.2], [1.86, 0.62, 8.3], l.dark).seen(k, F::Sides, &["11122112"]);
-    b.gem(1.72, 0.3, 7.75, 2.95, 0.5, l.dark).seen(k, F::Sides, &["122", "112", "112"]).seen(k, F::Under, &["433"]).seen(k, F::Front, &["3", "3", "3"]);
-    b.gem(2.1, 0.33, 7.75, 2.0, 0.3, l.accent).seen(k, F::Sides, &["23", "31"]).seen(k, F::Under, &["01"]).seen(k, F::Front, &["2", "0"]);
+    b.gem(1.72, 0.3, 7.75, 2.95, 0.5, l.dark).seen(k, F::Sides, &["1l2", "112", "112"]).seen(k, F::Under, &["443"]).seen(k, F::Front, &["1", "1", "2"]);
+    b.gem(2.1, 0.33, 7.75, 2.0, 0.3, l.accent).seen(k, F::Sides, &["23", "31"]).seen(k, F::Under, &["jj"]).seen(k, F::Front, &["1", "k"]);
     // the wrist: two lengths of it, the one before leaning further than the one behind
-    b.cube_r([0.0, -2.76, 11.24], [1.95, 4.2, 5.2], [45.0, 0.0, 0.0], l.wrap).seen(k, F::Sides, &["31122", "23322", "33423", "23432"]).seen(k, F::Under, &["55553", "55543"]);
-    b.cube_r([0.0, -4.31, 12.95], [2.1, 4.2, 1.5], [20.5, 0.0, 0.0], l.wrap).seen(k, F::Sides, &["22", "33", "34", "32"]).seen(k, F::Under, &["34", "33"]).seen(k, F::Front, &["11", "33", "33", "22"]);
+    b.cube_r([0.0, -2.76, 11.24], [1.95, 4.2, 5.2], [45.0, 0.0, 0.0], l.wrap).seen(k, F::Sides, &["31222", "23322", "33423", "23432"]).seen(k, F::Under, &["55555", "55553"]);
+    b.cube_r([0.0, -4.31, 12.95], [2.1, 4.2, 1.5], [20.5, 0.0, 0.0], l.wrap).seen(k, F::Sides, &["22", "33", "44", "22"]).seen(k, F::Under, &["kk", "33"]).seen(k, F::Front, &["31", "33", "33", "22"]);
     // the well for the magazine
-    b.cube([0.0, -2.66, 2.97], [3.96, 3.0, 5.1], l.metal).seen(k, F::Sides, &["1hha5", "22334", "ahiha"]).seen(k, F::Top, &["2aga1", "2aga1", "2aga1", "2aga1"]);
+    b.cube([0.0, -2.66, 2.97], [3.96, 3.0, 5.1], l.metal).seen(k, F::Sides, &["1hhh5", "22334", "hhihh"]).seen(k, F::Top, &["2hgh1", "2hgh1", "2hgh1", "0hgg1"]);
     b.cube([0.0, -4.72, 3.0], [3.0, 1.18, 5.44], l.dark).seen(k, F::Sides, &["12111"]);
     trigger(b, -2.95, 8.95);
     b.plate(0.0, -4.95, 13.2, &[".......3", "23....33", ".23...2.", "...432.."], l.dark);
@@ -1104,9 +1104,12 @@ pub fn slotted_shroud(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let before = b.tiles.len();
     let l = b.look;
     let z = s.nose;
-    b.bar([0.0, 0.0], 2.0, z, z - 19.2, l.dark).seen(k, F::Upper, &["3...............454", "2...............343"]).seen(k, F::Lower, &["2...............244", "2...............222"]);
-    b.bar([0.0, 0.0], 3.52, z - 1.7, z - 9.15, l.dark).print(F::Upper, 0, 0, &["4151515", "3151515"]).seen(k, F::Upper, &["4151515", "3151515", "3042314", "3334333"]).seen(k, F::Lower, &["2234432", "2222222", "1211211", "1111121"]).seen(k, F::Front, &["5555", "3333", "2222", "2222"]);
-    b.bar([0.0, 0.0], 2.85, z - 9.15, z - 16.2, l.dark).print(F::Upper, 0, 1, &["4151514"]).seen(k, F::Upper, &["4441553", "4151514", "3334333"]).seen(k, F::Lower, &["2232232", "2222122", "1113222"]).seen(k, F::Front, &["544", "443", "432"]);
+    b.bar([0.0, 0.0], 2.0, z, z - 19.2, l.dark).seen(k, F::Upper, &["3...............454", "2...............343"]).seen(k, F::Lower, &["2...............245", "2...............222"]);
+    // (black in the picture; on the others the half that is nearer to one is of what the frame is of)
+    let near = if k.grade == 5 { l.dark } else { l.metal };
+    b.bar([0.0, 0.0], 3.52, z - 1.7, z - 9.15, near).print(F::Upper, 0, 0, &["4151515", "3151515"]).seen(k, F::Upper, &["4151515", "3042314", "3042314", "3334333"]).seen(k, F::Lower, &["2234432", "3222222", "1211211", "1111121"]).seen(k, F::Front, &["5553", "3333", "2222", "2222"]);
+    b.bar([0.0, 0.0], 2.85, z - 9.15, z - 16.2, l.dark).print(F::Upper, 0, 1, &["4151514"]).seen(k, F::Upper, &["4441554", "4151514", "3334333"]).seen(k, F::Lower, &["2232232", "2222122", "1114222"]).seen(k, F::Front, &["544", "443", "432"]);
+    if k.grade != 5 { b.bar([0.0, 0.0], 3.9, z - 8.8, z - 9.6, l.trim); }
     s.nose = z - 19.15;
     s.bore = 2.0;
     aged(b, k, before);
@@ -1117,7 +1120,7 @@ pub fn small_mouth(b: &mut Bench, s: &mut Seat, k: &Spec) {
     if !b.at.prongs.is_empty() { return; }
     let l = b.look;
     let z = s.nose;
-    b.bar([0.0, 0.0], 2.95, z, z - 1.0, l.dark).seen(k, F::Upper, &["4", "3", "3"]).seen(k, F::Lower, &["3", "2", "2"]).bore(1).seen(k, F::Front, &["544", "4#2", "423"]);
+    b.bar([0.0, 0.0], 2.95, z, z - 1.0, l.dark).seen(k, F::Upper, &["4", "3", "3"]).seen(k, F::Lower, &["3", "2", "2"]).bore(1).seen(k, F::Front, &["544", "412", "423"]);
     s.nose = z - 1.0;
     b.at.muzzle = [0.0, 0.0, s.nose].into();
 }
@@ -1126,10 +1129,10 @@ pub fn small_mouth(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn shell_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [z, y, _] = s.tail;
-    b.cube_r([0.0, y - 3.09, z + 7.06], [2.04, 3.2, 14.9], [22.5, 0.0, 0.0], l.wood).seen(k, F::Sides, &["g011122433343343", "gg1111133322343", "0000h0011111222"]).seen(k, F::Under, &["222222233333444", "222232232223222"]).seen(k, F::Front, &["33", "33", "22"]);
-    b.taper([z + 14.4, y - 1.1, 1.7, 5.2], [z + 0.6, y - 0.1, 1.7, 3.2], l.wood).seen(k, F::Sides, &["11112222233333", "11111122233342", "11111112223322", "11111111222222"]).seen(k, F::Top, &["11223344442133", "11223344233233"]);
-    b.cube([0.0, y - 0.28, z + 9.4], [2.45, 4.16, 8.8], l.dark).seen(k, F::Sides, &["133333321", "113333221", "111222211", "111111111"]).seen(k, F::Top, &["334444321", "214232322"]).seen(k, F::Front, &["33", "32", "22", "22"]);
-    b.cube([0.0, y - 2.55, z + 14.9], [2.5, 8.2, 1.05], l.dark).seen(k, F::Sides, &["1", "1", "1", "0", "1", "0", "0", "1"]).seen(k, F::Front, &["222", "222", "333", "222", "222", "111", "111", "000"]);
+    b.cube_r([0.0, y - 3.09, z + 7.06], [2.04, 3.2, 14.9], [22.5, 0.0, 0.0], l.wood).seen(k, F::Sides, &["g011123333333433", "gg1111333322343.", "0000h0111111222."]).seen(k, F::Under, &["222222222222322", "222223223233243"]).seen(k, F::Front, &["33", "33", "22"]);
+    b.taper([z + 14.4, y - 1.1, 1.7, 5.2], [z + 0.6, y - 0.1, 1.7, 3.2], l.wood).seen(k, F::Sides, &["11112222233333", "h1111122233342", "h1111112233322", "11111111222222"]).seen(k, F::Top, &["11223344412233", "11223344231223"]);
+    b.cube([0.0, y - 0.28, z + 9.4], [2.45, 4.16, 8.8], l.dark).seen(k, F::Sides, &["133333321", "113332221", "111222111", "111111111"]).seen(k, F::Top, &["22211h011", "h22221h01"]).seen(k, F::Front, &["3l", "32", "22", "22"]);
+    b.cube([0.0, y - 2.55, z + 14.9], [2.5, 8.2, 1.05], l.dark).seen(k, F::Sides, &["1", "1", "1", "h", "1", "h", "h", "1"]).seen(k, F::Front, &["122", "122", "233", "122", "122", "012", "011", "000"]);
     b.at.butt = Some([0.0, y - 2.4, z + 15.4].into());
 }
 
@@ -1155,12 +1158,12 @@ pub fn tube_rail(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let long = (z - s.nose - 1.4).clamp(5.0, 14.8);
         (long, (1..9).filter_map(|i| roof(b, z - long * i as f32 / 9.0)).fold(1.8, f32::max) + 0.8)
     };
-    b.bar([0.0, up], 0.98, z + 0.2, z - long, l.dark).seen(k, F::Upper, &["112344343112212"]).seen(k, F::Lower, &["222222243222112"]).seen(k, F::Front, &["3"]);
+    b.bar([0.0, up], 0.98, z + 0.2, z - long, l.dark).seen(k, F::Upper, &["111134343112212"]).seen(k, F::Lower, &["222222243222112"]).seen(k, F::Front, &["3"]);
     for q in [0.669 * long, 0.858 * long] {
         let low = if k.grade == 5 { 0.8 } else { roof(b, z - q - 0.5).unwrap_or(0.0).min(up - 0.6) - 0.2 };
         snug(b, [0.0, (up + low) * 0.5, z - q - 0.5], [1.2, up - low, 1.0], l.dark).seen(k, F::Sides, &["3", "3"]).seen(k, F::Front, &["5", "4"]);
     }
-    b.cube([0.0, up + 1.0, z - 0.919 * long], [0.5, 1.2, 0.55], l.dark).seen(k, F::Sides, &["1"]);
+    b.cube([0.0, up + 0.8, z - 0.919 * long], [0.5, 0.8, 0.55], l.dark).seen(k, F::Sides, &["1"]);
     b.at.eye = [0.0, up + 1.4, a + 1.0].into();
 }
 
@@ -1169,13 +1172,13 @@ pub fn shell_and_glass(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let Some([z, y]) = chin(b, s, 8.0) else { return };
     let z = clear(b, z, &[0.0, -7.0, 0.01, -3.17, -6.92, -7.92, -9.72, -10.72, -12.5, -13.5]).min(z + 0.2);
-    b.cube([0.0, y - 1.5, z - 3.5], [3.96, 3.0, 7.0], l.metal).seen(k, F::Sides, &["4443321", "3433311", "3332111"]).seen(k, F::Top, &["2221222", "2221222", "2221222", "2221222"]).seen(k, F::Front, &["4444", "2332", "2222"]);
+    b.cube([0.0, y - 1.5, z - 3.5], [3.96, 3.0, 7.0], l.metal).seen(k, F::Sides, &["5543321", "3433311", "3332111"]).seen(k, F::Top, &["2221222", "2221222", "2221222", "3332210"]).seen(k, F::Front, &["4i44", "2i32", "2222"]);
     b.cube([0.0, y - 3.54, z - 1.58], [2.92, 1.06, 3.18], l.metal).seen(k, F::Sides, &["112"]).seen(k, F::Front, &["222"]);
-    b.bar([0.0, -3.17], 0.96, z - 6.6, z - 11.8, l.dark).seen(k, F::Upper, &["11213"]).seen(k, F::Lower, &["22222"]);
-    for q in [6.92, 9.72] { b.cube([0.0, -2.3, z - q - 0.5], [1.2, 1.8, 1.0], l.dark).seen(k, F::Sides, &["2", "1"]).seen(k, F::Front, &["1", "4"]); }
+    b.bar([0.0, -3.17], 0.96, z - 6.6, z - 11.8, l.dark).seen(k, F::Upper, &["012h3"]).seen(k, F::Lower, &["22222"]);
+    for q in [6.92, 9.72] { b.cube([0.0, -2.3, z - q - 0.5], [1.2, 1.8, 1.0], l.dark).seen(k, F::Sides, &["2", "1"]).seen(k, F::Front, &["2", "3"]); }
     b.cube([0.0, -1.5, z - 13.0], [2.5, 2.64, 1.0], l.trim).seen(k, F::Sides, &["2", "2", "1"]).seen(k, F::Front, &["433", "433", "433"]);
-    b.cube([0.0, -3.84, z - 13.0], [0.75, 1.95, 1.0], l.trim).seen(k, F::Sides, &["2", "1"]).seen(k, F::Front, &["3", "3"]);
-    b.plate(0.0, -2.9, z - 12.0, &["112233344444343212", "0101112222111001.."], l.blade);
+    b.cube([0.0, -3.84, z - 13.0], [0.75, 1.95, 1.0], l.trim).seen(k, F::Sides, &["2", "2"]).seen(k, F::Front, &["2", "1"]);
+    b.plate(0.0, -2.9, z - 12.0, if k.grade == 5 { &["112244455555441212", "0010111222211101.."] } else { &["112233444555443321", "0001112223332211.."] }, l.blade);
     b.at.fore = Some(([0.0, y - 3.0, z - 4.0].into(), Palm::Under));
     b.at.edge = Some([[0.0, -3.4, z - 13.3].into(), [0.0, -3.4, z - 30.0].into()]);
 }
