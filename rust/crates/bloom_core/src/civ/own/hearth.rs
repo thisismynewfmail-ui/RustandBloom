@@ -1258,7 +1258,7 @@ fn tally_bell(k: &mut Work) {
     }
     k.mover(v(cx as f32 + 0.5, 18.5, mz as f32 + 0.5), Motion::Swing { axis: 2, far: 0.42, every: 6.4, late: 0.1 }, b);
     k.room("chapel", (cx - 4, z0 + 1, cx + 3, z1 - 1), 1, 6);
-    k.place("archive", (cx - 4, z0 + 1, cx + 4, z1 - 1), 7);
+    k.place("library", (cx - 4, z0 + 1, cx + 4, z1 - 1), 7);
     k.prop(p::BENCH, cx as f32 - 2.5, 7.0, z1 as f32 - 0.5, 0.0);
     k.prop(p::BENCH, cx as f32 + 0.5, 7.0, z0 as f32 + 1.5, 2.0);
     for x in [cx - 2, cx + 2] {

@@ -35,16 +35,16 @@ own! {
 }
 
 /// Where one comes to by going so much of the way round from the front, sunwise, and so far out.
-fn out(cx: f32, cz: f32, share: f32, r: f32) -> (f32, f32) {
+pub(super) fn out(cx: f32, cz: f32, share: f32, r: f32) -> (f32, f32) {
     let (s, c) = (share * TAU).sin_cos();
     (cx + s * r, cz - c * r)
 }
-fn spot(cx: f32, cz: f32, share: f32, r: f32) -> (i32, i32) {
+pub(super) fn spot(cx: f32, cz: f32, share: f32, r: f32) -> (i32, i32) {
     let (x, z) = out(cx, cz, share, r);
     (x.round() as i32, z.round() as i32)
 }
 /// A round roof of any profile, as high as `h` says at so much of the way in from the edge.
-fn cap(k: &mut Work, fx: f32, fz: f32, r: f32, m: Id, h: impl Fn(f32) -> f32) {
+pub(super) fn cap(k: &mut Work, fx: f32, fz: f32, r: f32, m: Id, h: impl Fn(f32) -> f32) {
     let n = r.ceil() as i32 + 1;
     let (cx, cz) = (fx.round() as i32, fz.round() as i32);
     let at = |x: i32, z: i32| 1.0 - (x as f32 - fx).hypot(z as f32 - fz) / (r + 0.35);
@@ -315,8 +315,8 @@ fn carousel(k: &mut Work) {
     k.bench(ST_REGISTER, bx, 1, bz - 1, N);
     k.prop(p::BAR_STOOL, bx as f32 + 0.5, 1.0, bz as f32 + 0.6, 0.0);
     k.put(bx - 1, 1, bz, st(GLAZED_GREEN, shape::SLAB));
-    cap(k, bx as f32, bz as f32, 1.9, ROOF_PATINA, |t| 4.0 + 2.4 * t.powf(1.3));
-    k.put(bx, 6, bz, st(GOLD, shape::THIN));
+    cap(k, bx as f32, bz as f32, 1.6, ROOF_PATINA, |t| 4.0 + 1.6 * t);
+    k.put(bx, 5, bz, st(GOLD, shape::THIN));
     let (ox, oz) = (cx + 8, cz + 8);
     k.fill((ox - 1, 1, oz + 1), (ox + 1, 4, oz + 1), PANEL_WHITE);
     for x in ox - 1..=ox + 1 {
@@ -1352,11 +1352,11 @@ fn glass_chapel(k: &mut Work) {
 }
 
 /// How far outside an egg a point is; below nothing is inside.
-fn egg(q: Vec3, c: Vec3, r: Vec3) -> f32 {
+pub(super) fn egg(q: Vec3, c: Vec3, r: Vec3) -> f32 {
     (((q - c) / r).length() - 1.0) * r.min_element()
 }
 /// The same for a pipe from one place to another, as wide as `ra` at one end and `rb` at the other.
-fn pipe(q: Vec3, a: Vec3, b: Vec3, ra: f32, rb: f32) -> f32 {
+pub(super) fn pipe(q: Vec3, a: Vec3, b: Vec3, ra: f32, rb: f32) -> f32 {
     let t = ((q - a).dot(b - a) / (b - a).length_squared()).clamp(0.0, 1.0);
     (q - a.lerp(b, t)).length() - (ra + (rb - ra) * t)
 }
@@ -1803,7 +1803,7 @@ fn gaming_boat(k: &mut Work) {
     k.prop(p::ARMCHAIR, cut as f32 - 0.6, 11.0, 17.5, 1.0);
     k.bench(ST_DESK, cut - 1, 11, a0 + 2, S);
     k.prop(p::TELESCOPE, cut as f32 + 1.0, 11.0, a1 as f32 - 1.4, 1.0);
-    k.place("captain", (p0 + 1, a0 + 2, p1 - 1, a1 - 2), 11);
+    k.place("keeper", (p0 + 1, a0 + 2, p1 - 1, a1 - 2), 11);
     // doors: from the side deck into everything
     for (x, z, dir) in [(h0 + 3, a0, N), (h0 + 3, a1, S), (h1 - 3, a0, N), (h1 - 3, a1, S)] {
         for y in [1, 6] {
@@ -1944,11 +1944,11 @@ fn palm_house(k: &mut Work) {
             // ribs: straight across the nave, and fanwise round the ends
             let turn = (x - cx) as f32;
             let dz = (z as f32 - za).min(0.0) + (z as f32 - zb).max(0.0);
-            let a = turn.atan2(dz.abs() + 0.001) / TAU * 20.0;
-            let rib = if dz == 0.0 { (z - cz) % 4 == 0 } else { (a - a.round()).abs() / 20.0 * TAU * far(x, z) < 0.55 };
+            let a = turn.atan2(dz.abs() + 0.001) / TAU * 12.0;
+            let rib = if dz == 0.0 { (z - cz) % 6 == 0 } else { (a - a.round()).abs() / 12.0 * TAU * far(x, z) < 0.55 };
             for y in 2..=h as i32 + 1 {
                 let s = k.c.get(x, y, z);
-                if id(s) == GLASS && (rib || x == cx || y == 5 || y == 13) {
+                if id(s) == GLASS && (rib || x == cx) {
                     k.put(x, y, z, st(iron, meta(s)));
                 }
             }
@@ -2017,7 +2017,7 @@ fn palm_house(k: &mut Work) {
     k.ring(cx as f32, cz as f32, 5.2, 6.7, 8, GRATE);
     k.snail((cx as f32, cz as f32 + 9.0), (0.8, 1.8), (0, 8), 0.5, 5.33, iron, WROUGHT);
     k.post(cx, cz + 9, 1, 10, st(iron, shape::POST));
-    k.brink((cx - 7, cz - 7, cx + 7, cz + 7), 9, WROUGHT);
+    k.verge((cx - 7, cz - 7, cx + 7, cz + 7), 9, WROUGHT);
     k.about(cx as f32, cz as f32, 6.2, 8, 0.0625, |c, x, z, _| c.fill((x, 1, z), (x, 7, z), st(iron, shape::POST)));
     for z in cz - 7..=cz + 7 {
         for x in cx - 7..=cx + 7 {
@@ -2482,7 +2482,7 @@ fn panorama(k: &mut Work) {
     k.fill((cx - 2, 9, cz - 2), (cx + 2, 12, cz + 2), AIR);
     k.snail((fx, fz), (0.8, 2.0), (0, 8), 0.0, 5.33, DARK_OAK, WROUGHT);
     k.post(cx, cz, 1, 14, st(GILT, shape::POST));
-    k.brink((cx - 5, cz - 5, cx + 5, cz + 5), 9, WROUGHT);
+    k.verge((cx - 5, cz - 5, cx + 5, cz + 5), 9, WROUGHT);
     // a parasol over it, so that nobody can see where the light comes from
     cap(k, fx, fz, 5.4, DAMASK_RED, |t| 13.0 + 2.0 * t);
     k.ring(fx, fz, 4.8, 5.4, 12, st(DAMASK_GOLD, shape::SLAB_TOP));
@@ -2708,7 +2708,7 @@ fn balance(k: &mut Work) {
     };
     turret(k, 0.625, 8.2);
     turret(k, 0.375, 8.2);
-    k.brink((cx - 11, cz - 11, cx + 11, cz + 11), up + 3, WROUGHT);
+    k.verge((cx - 11, cz - 11, cx + 11, cz + 11), up + 3, WROUGHT);
     for i in 0..8 {
         let a = i as f32 / 8.0;
         if i % 4 != 0 && i != 3 && i != 5 {
@@ -2739,7 +2739,7 @@ fn balance(k: &mut Work) {
     k.post(sx, sz, deep, 1, st(BRASS, shape::POST));
     k.fill((sx, deep, sz - 4), (sx, deep + 2, sz - 2), AIR);
     k.door(sx, deep, sz - 3, N, DOOR_STEEL);
-    k.brink((sx - 3, sz - 3, sx + 3, sz + 3), 2, WROUGHT);
+    k.verge((sx - 3, sz - 3, sx + 3, sz + 3), 2, WROUGHT);
     k.bench(ST_VAULT, cx - 3, deep, cz - 4, S);
     k.bench(ST_VAULT, cx + 3, deep, cz - 4, S);
     k.bench(ST_DESK, cx + 3, deep, cz + 3, N);
@@ -2822,7 +2822,7 @@ fn horn(k: &mut Work, a: Vec3, b: Vec3, c: Vec3, wide: f32, lining: Id) {
     };
     k.carve(lo, hi, |q| { let (far, _, size, _) = on(q); far <= size && (q - c).dot(out) <= 0.4 }, |q| {
         let (far, t, size, edge) = on(q);
-        if t > 0.6 && far < size - 1.3 { AIR } else if t > 0.965 || t > 0.6 && edge > 0.74 { GILT } else if t > 0.6 && (q - at(t)).dot(out) > -0.2 * size && far < size { lining } else { BRASS }
+        if t > 0.6 && far < size - 1.3 { AIR } else if t > 0.965 && edge < 0.2 { LAMP_WARM } else if t > 0.965 || t > 0.6 && edge > 0.74 { GILT } else if t > 0.6 && (q - at(t)).dot(out) > -0.2 * size && far < size { lining } else { BRASS }
     });
 }
 
@@ -2885,7 +2885,7 @@ fn talking_tower(k: &mut Work) {
         for z in -e..=e {
             for x in -e..=e {
                 if y == room || k.free(cx + x, y, cz + z) && (x as f32).hypot(z as f32) > 3.6 {
-                    k.put(cx + x, y, cz + z, if y == room { if x.abs() == 8 || z.abs() == 8 { GILT } else { HERRING_DARK } } else { wood });
+                    k.put(cx + x, y, cz + z, if y == room { if x.abs() == 8 || z.abs() == 8 { if (x + z) % 4 == 0 { LAMP_WARM } else { GILT } } else { HERRING_DARK } } else { wood });
                 }
             }
         }
@@ -2938,7 +2938,7 @@ fn talking_tower(k: &mut Work) {
     for y in (eave + 4..room - 2).step_by(6) {
         k.put(cx + 3, y, cz, st(LAMP_WARM, shape::SLAB_TOP));
     }
-    k.brink((cx - 3, cz - 3, cx + 3, cz + 3), room + 1, WROUGHT);
+    k.verge((cx - 3, cz - 3, cx + 3, cz + 3), room + 1, WROUGHT);
     // they sit all round it with trumpets to their ears, and write
     for (i, (x, z, dir)) in [(-4, -5, S), (0, -5, S), (4, -5, S), (-5, 0, E), (5, 0, W), (-4, 5, N), (4, 5, N)].into_iter().enumerate() {
         k.bench([ST_DESK, ST_LECTERN, ST_DESK][i % 3], cx + x, room + 1, cz + z, dir);
@@ -3008,7 +3008,7 @@ fn talking_tower(k: &mut Work) {
 
 /// A stair in steps of half a block, winding up inside something that leans: `mid` says where its middle is at a height.
 #[allow(clippy::too_many_arguments)]
-fn coil(k: &mut Work, mid: impl Fn(f32) -> (f32, f32), (r0, r1): (f32, f32), (y0, y1): (i32, i32), from: f32, rise: f32, m: Id, rail: Id) {
+pub(super) fn coil(k: &mut Work, mid: impl Fn(f32) -> (f32, f32), (r0, r1): (f32, f32), (y0, y1): (i32, i32), from: f32, rise: f32, m: Id, rail: Id) {
     let lap = (rise * 2.0).round() as i32;
     let mut treads = vec![];
     for t in 0..=(y1 - y0) * 2 {
@@ -3374,7 +3374,7 @@ fn iron_tower(k: &mut Work) {
         }
         k.room(["restaurant", "museum", "kitchen", "concert"][i], (r.0 + 1, r.1 + 1, r.2 - 1, r.3 - 1), y, p1 + 5);
     }
-    k.brink((cx - e, cz - e, cx + e, cz + e), p1 + 1, WROUGHT);
+    k.verge((cx - e, cz - e, cx + e, cz + e), p1 + 1, WROUGHT);
     for (sx, sz) in corners {
         k.prop(p::TELESCOPE, fx + 0.5 + sx as f32 * 20.0, y as f32, fz + 0.5 + sz as f32 * 20.0, if sz < 0 { 0.0 } else { 2.0 });
         for t in [8.6f32] {
@@ -3405,13 +3405,13 @@ fn iron_tower(k: &mut Work) {
         }
         k.room(["cafe", "", "tavern"][i], (r.0 + 1, r.1 + 1, r.2 - 1, r.3 - 1), y, p2 + 6);
     }
-    k.brink((cx - e2, cz - e2, cx + e2, cz + e2), y, WROUGHT);
+    k.verge((cx - e2, cz - e2, cx + e2, cz + e2), y, WROUGHT);
     k.prop(p::TELESCOPE, fx + 0.5, y as f32, fz - 12.0, 0.0);
     k.prop(p::TELESCOPE, fx + 0.5, y as f32, fz + 13.0, 2.0);
     k.prop(p::EASEL, fx + 12.4, y as f32, fz - 1.4, 1.0);
     k.prop(p::STOOL, fx + 12.4, y as f32, fz + 1.6, 1.0);
     // the landing
-    k.brink((cx - 8, cz - 8, cx + 8, cz + 8), half + 1, WROUGHT);
+    k.verge((cx - 8, cz - 8, cx + 8, cz + 8), half + 1, WROUGHT);
     for q in [-1.0f32, 1.0] {
         k.prop(p::BENCH, fx + 0.5 + q * 4.0, half as f32 + 1.0, fz + 0.5, if q < 0.0 { 1.0 } else { 3.0 });
         k.prop(p::TELESCOPE, fx + 0.5, half as f32 + 1.0, fz + 0.5 + q * 6.6, if q < 0.0 { 0.0 } else { 2.0 });
@@ -3442,7 +3442,7 @@ fn iron_tower(k: &mut Work) {
     k.place("study", (cx - 7, cz + 3, cx - 3, cz + 7), t);
     // over that the wind, a light, and an iron needle that hums
     let top = p3 + 6;
-    k.brink((cx - 9, cz - 9, cx + 9, cz + 9), top + 1, WROUGHT);
+    k.verge((cx - 9, cz - 9, cx + 9, cz + 9), top + 1, WROUGHT);
     for (a, b) in corners {
         k.post(cx + a * 4, cz + b * 4, top + 1, top + 4, iron);
         k.prop(p::TELESCOPE, fx + 0.5 + a as f32 * 7.0, top as f32 + 1.0, fz + 0.5 + b as f32 * 7.0, if b < 0 { 0.0 } else { 2.0 });
@@ -3727,7 +3727,7 @@ fn grand_opera(k: &mut Work) {
         k.column(x, z, 3, 9, BLACK_MARBLE, CAPITAL_GOLD);
         k.column(x, z, 11, 21, ASHLAR_ROSE, CAPITAL_GOLD);
     }
-    k.brink((hall.0, hall.1, hall.2, hall.3), 11, WROUGHT);
+    k.verge((hall.0, hall.1, hall.2, hall.3), 11, WROUGHT);
     // a glass sky for it, standing out of the roof
     let sky = (hall.0 - 1, 12, hall.2 + 1, 25);
     k.hollow((hall.0, 13, hall.2, 24), 22, 24);
@@ -3943,7 +3943,7 @@ fn grand_opera(k: &mut Work) {
         }
         k.floor((x - 3, z - 3, x + 3, z + 3), 33, |_, _| trim);
         cap(k, x as f32, z as f32, 4.2, green, |t| 34.0 + 5.0 * t.powf(1.3));
-        k.brink((x - 3, z - 3, x + 3, z + 3), 29, WROUGHT);
+        k.verge((x - 3, z - 3, x + 3, z + 3), 29, WROUGHT);
         let (dx, dz) = ((x - cx) as f32 / 20.5, (z - hz) as f32 / 20.5);
         for zz in hz - 16..hz {
             for xx in cx - 16..=cx + 16 {
@@ -4161,7 +4161,7 @@ fn grand_opera(k: &mut Work) {
         }
         k.fill((t0 + 1, y, s1), (t1 - 1, y, s1), GREY_WOOD);
         k.hollow((t0 + 1, s1, t1 - 1, s1), y + 1, y + 3);
-        k.brink((t0 + 1, s0, t1 - 1, s1), y + 1, WROUGHT);
+        k.verge((t0 + 1, s0, t1 - 1, s1), y + 1, WROUGHT);
         k.bench(ST_LEVER, cx - 15, y + 1, 66, E);
         k.bench(ST_LEVER, cx + 15, y + 1, 72, W);
     }
@@ -4303,7 +4303,7 @@ fn grand_opera(k: &mut Work) {
     for (x, z) in [(-2.4f32, 3.0f32), (3.6, 2.8), (2.4, -4.2), (-4.6, -2.4), (5.0, 1.4)] {
         k.prop(p::CANDLES, fx + 0.5 + x, y as f32, iz as f32 + 0.5 + z, 0.0);
     }
-    k.place("music", (cx - 4, iz - 4, cx + 4, iz + 3), y);
+    k.place("concert", (cx - 4, iz - 4, cx + 4, iz + 3), y);
     // and a boat, which comes over by itself
     k.carry(v(fx + 8.0, wy as f32 + 0.9, 41.5), Motion::Slide { axis: 2, far: 7.0, every: 47.0, rest: 0.2, late: 0.0 }, vec![([0, 0, -2], st(DARK_OAK, shape::THIN)), ([0, 1, -2], st(DARK_OAK, shape::THIN)), ([0, 2, -2], st(LANTERN, 0))], &[(p::BOAT, [0.5, 0.0, 0.0], 0.0), (p::DUMMY, [0.5, 0.2, 0.9], 0.0)]);
     for (x, z) in [(cx - 9, 33), (cx + 9, 33), (cx + 16, 70), (cx - 9, 70), (cx, 33), (cx + 2, 68)] {
@@ -4328,8 +4328,8 @@ fn grand_opera(k: &mut Work) {
         k.hollow((cx - 14, z, cx - 11, z), y, y + 2);
     }
     k.flight((cx - 13, wy + 1, 33), N, 3, 2, STONE_BRICK, STONE_BRICK);
-    k.brink((cx - 14, 13, cx - 9, 27), ground + 1, WROUGHT);
-    k.brink((cx + 9, 74, cx + 14, 79), 1, WROUGHT);
+    k.verge((cx - 14, 13, cx - 9, 27), ground + 1, WROUGHT);
+    k.verge((cx + 9, 74, cx + 14, 79), 1, WROUGHT);
 
     k.sign(cx, 8, 4, N);
     for q in [-1.0f32, 1.0] {

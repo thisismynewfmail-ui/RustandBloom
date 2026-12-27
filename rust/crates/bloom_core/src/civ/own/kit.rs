@@ -336,7 +336,7 @@ impl<'a> Work<'a> {
 
     /// A rail wherever the floor under one's feet at height `y` ends in the air. Where it is only a step down, or a
     /// stair begins, it stays open.
-    pub fn brink(&mut self, (x0, z0, x1, z1): Rect, y: i32, m: Id) {
+    pub fn verge(&mut self, (x0, z0, x1, z1): Rect, y: i32, m: Id) {
         let gone = |k: &Self, x: i32, h: i32, z: i32| match k.c.get(x, h, z) { AIR => true, KEEP => h > 0, _ => false };
         for z in z0..=z1 {
             for x in x0..=x1 {

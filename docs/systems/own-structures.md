@@ -44,6 +44,9 @@ beyond it. What is left `KEEP` is whatever the land has there. Then, as needed:
 | use | `room` furnishes a space by its name in `arch::ROOMS`; `place` only names it; `bench`, `prop`, `focus`, `smoke`, `sign`, `word` |
 | motion | `mover`, `gear`, `hands`; how a thing moves is a `Motion` |
 | from afar | `far`, or nothing, and it is guessed |
+| in half steps | `drape` lays a skin over any shape, `snail` winds a stair between any two radii, `barrel_vault` spans a hall; `verge` puts a rail wherever a floor ends in the air (lay the floors first) |
+| laid out | `laid`: a table with its chairs drawn up and what is on it; `dial`, with `hands`, a clock of any size |
+| in one piece | `carry`: a mover with furniture on it; `arms`: sails or spokes; `paddles`: a wheel with boards |
 
 ## What it has to be
 
