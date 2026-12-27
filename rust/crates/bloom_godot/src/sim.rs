@@ -108,7 +108,11 @@ impl Sim {
         let mut sent = FxHashMap::default();
         let mut st = self.stage.lock();
         st.you = self.you.lock().clone();
-        for _ in 0..n {
+        for i in 0..n {
+            // (an audience that nobody on the stage can see still wants something to look at)
+            if !st.you.here && i % 30 == 0 && st.soc.land.towns.is_empty() {
+                st.stock();
+            }
             st.tick(STEP);
         }
         self.publish(&mut st, &mut sent, Instant::now());

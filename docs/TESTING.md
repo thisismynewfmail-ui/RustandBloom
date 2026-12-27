@@ -26,6 +26,7 @@ that would have caught the bug you just fixed.
 | `years` | seed, days, culture | purses and stomachs steady; births about match deaths; crimes reported |
 | `floors` | seed, culture, kind | every bed and bench can be reached |
 | `lost` | seed, days, culture | none lost, or a handful in thousands; nobody who thinks they are held and is not; see [walking](systems/walking.md) |
+| `wild` | seed, country, minutes, hour, season; or `years` seed, country, years, share shot | who is about and what they do all day, milliseconds a step; numbers that settle |
 | `ledger` | | see [saves](SAVES.md) |
 
 Four more make a picture and stop, for looking at without starting the game: `looks -- out.ppm` (every key, frame and dial of
@@ -44,6 +45,13 @@ cargo run --profile quick -p bloom_core --example look -- out.ppm arch=bakery,ta
 `yaw pitch zoom hour size=1280x720` as one would expect. `cut=y4` lifts everything above four metres off, to see the rooms;
 `cut=z6` slices the front away; `at=x,y,z` stands inside. Only the last look belongs in the engine itself
 (`tools/shot.sh out.png 1280x720 res://scenes/view.tscn -- exhibit=1 only=bakery`).
+
+### Looking at animals
+
+`cargo run --profile quick -p bloom_core --example beasts -- out.png names=moose,wolf` draws them without the engine: `doing=graze`,
+`speed=run strip=6` for the phases of a gait, `age`, `male`, `winter`, `eaten`, `air`, `yaw`, `zoom`. In the engine,
+`parade=1` stands them in rows and `beasts=60` lets a country live for a minute first, with nobody else in the world
+(see the head of `godot/scripts/view.gd`): `biome=savanna beasts=60 beast=lion off=3`.
 
 ### Looking at places
 

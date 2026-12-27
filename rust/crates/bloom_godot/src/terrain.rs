@@ -740,7 +740,7 @@ impl BloomTerrain {
     }
 
     #[func]
-    fn ground_height(&self, x: f32, z: f32) -> f32 {
+    pub(crate) fn ground_height(&self, x: f32, z: f32) -> f32 {
         self.gen.as_ref().map_or(64.0, |g| {
             let (h, w) = g.height(x.floor() as i32, z.floor() as i32);
             h.max(w) as f32 + 1.0

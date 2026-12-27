@@ -154,6 +154,8 @@ pub struct Society {
     pub choke: f32,
     /// animals lost from each farm, until they are bred back
     pub culled: FxHashMap<(u16, u16), u8>,
+    /// how many of each kind there are in the valleys where somebody has interfered
+    pub wild: super::beast::Wild,
     /// blocks laid since the stage last looked: where, and what
     pub laid: Vec<([i32; 3], crate::world::block::State)>,
     /// and buildings finished, with what is to be stood about them
@@ -402,6 +404,7 @@ impl Society {
             cold: 0.3,
             choke: 0.0,
             culled: Default::default(),
+            wild: Default::default(),
             premises: vec![],
             next_room: 0,
             dead_ends: Default::default(),
@@ -2022,6 +2025,8 @@ impl Society {
         if self.today % 3 == 0 {
             self.culled.retain(|_, n| { *n -= 1; *n > 0 });
         }
+        let land = self.land.clone();
+        self.wild.pass(&land.map, &self.clock);
         self.carts_home();
         self.keep_shop();
         self.share_out();

@@ -293,6 +293,7 @@ impl BloomWorld {
         if let (None, Some(t)) = (&self.sim, &self.terrain) {
             let (store, night) = (t.bind().store.clone(), self.clock.is_night() as u8 as f32);
             let mut me: Gd<Node3D> = self.base().clone().upcast();
+            self.herd.show(dt, conv::g3(cam), &mut me, &store, false);
             self.yard.exhibit(&store, conv::g3(cam));
             for _ in 0..24 {
                 self.yard.show(dt / 24.0, conv::g3(cam), night, &mut me, &store, false);
@@ -355,7 +356,7 @@ impl BloomWorld {
         self.iron.show(if frozen { 0.0 } else { dt }, &self.grip.tethers, self.grip.palm, you, &cast, &mut me, &store, cast.wind);
         self.cast = Some(cast);
         let c = conv::g3(cam);
-        self.herd.show(dt, c, &mut me, &terrain, &store, frozen);
+        self.herd.show(dt, c, &mut me, &store, frozen);
         if let Some(land) = self.land.clone() {
             let sim = self.sim.clone();
             let amb = self.sky.as_ref().map_or(Vector3::ONE, |s| s.bind().ambient);
@@ -395,6 +396,7 @@ impl BloomWorld {
         let seed = int("seed", 1) as u64;
         let wild = int("wild", 0) != 0 || opts.contains_key("exhibit");
         let empty = int("empty", 0) != 0;
+        let beasts = wild && int("beasts", 0) != 0;
         let month = int("month", 4).clamp(1, 30) as u32;
         let pace = opts.get("pace").and_then(|v| v.try_to::<f64>().ok()).unwrap_or(0.6) as f32;
         let told = self.told.clone();
@@ -437,6 +439,13 @@ impl BloomWorld {
             let map = Arc::new(Map::generate(seed));
             let mut weather = Weather::new(&map);
             weather.spin_up(&clock);
+            if beasts {
+                // nobody in it but the animals
+                let mut soc = bloom_core::life::beast::web::wilderness(map.clone(), clock, seed);
+                soc.pace = pace;
+                say("ready", 1.0);
+                return Ok(Fresh { map, land: None, soc: Some(soc), old: None, weather });
+            }
             if wild {
                 say("ready", 1.0);
                 return Ok(Fresh { map, land: None, soc: None, old: None, weather });
@@ -589,6 +598,34 @@ impl BloomWorld {
         }
         self.yard.hear(v, None);
         out
+    }
+
+    /// Stand one of each kind of animal on the ground at `at`, in rows, for the camera: `names` whole names between
+    /// commas (or `first` and `count`), `doing` as in `Doing`, `gait` stand, walk or run, `age`, `sex`, `season`,
+    /// `eaten`, `air`, `across` and `gap`. They go through the motions on the spot.
+    #[func]
+    fn parade(&mut self, at: Vector3, opts: VarDictionary) -> VarArray {
+        let t = self.terrain.clone();
+        crate::flock::parade(&mut self.herd, conv::g3(at), &opts, |x, z| t.as_ref().map_or(at.y, |t| t.bind().ground_height(x, z)))
+    }
+    /// Every animal about: what, where, how it is turned, how large, and what it is doing.
+    #[func]
+    fn beasts(&self) -> VarArray {
+        let Some(sim) = &self.sim else { return VarArray::new() };
+        let mut st = sim.stage.lock();
+        st.shapes()
+            .iter()
+            .map(|s| {
+                let k = bloom_core::life::beast::kind(s.kind);
+                vdict! { "id" => s.id, "name" => k.name, "at" => conv::v3(s.pos), "yaw" => s.yaw, "tall" => k.size[1] * s.size, "long" => k.size[2] * s.size, "doing" => format!("{:?}", s.doing).as_str(), "urge" => format!("{:?}", s.urge).split('(').next().unwrap_or(""), "air" => s.air, "age" => s.age }.to_variant()
+            })
+            .collect()
+    }
+    /// How many of them are drawn, and how many hides are still wet.
+    #[func]
+    fn herd_size(&self) -> Vector2i {
+        let (a, b) = self.herd.flocks.count();
+        Vector2i::new(a as i32, b as i32)
     }
 
     /// Where the exhibited buildings stand: centre and size, for the camera.

@@ -228,6 +228,10 @@ pub struct Stage {
     /// squares of country already given their animals
     pub cells: rustc_hash::FxHashSet<(i32, i32)>,
     pub next_beast: u32,
+    /// the country as the animals see it
+    pub(super) lay: super::beast::Lay,
+    /// what was loud enough to frighten them, since the last step
+    pub(super) din: Vec<Noise>,
     pub(super) stock_t: f32,
     doors_t: f32,
     /// the street door of every lot that has been looked at
@@ -375,6 +379,8 @@ impl Stage {
             pens: FxHashMap::default(),
             cells: Default::default(),
             next_beast: 0,
+            lay: Default::default(),
+            din: vec![],
             stock_t: 0.0,
             doors_t: 1.0,
             fronts: FxHashMap::default(),
@@ -446,6 +452,7 @@ impl Stage {
         }
         t.lap(2);
         let noises = std::mem::take(&mut self.noises);
+        self.din.extend(noises.iter().filter(|n| n.loud >= 15.0));
         for i in 0..self.live.len() {
             let Some(mut a) = self.live[i].take() else { continue };
             self.notice(&mut a, &noises, dt);

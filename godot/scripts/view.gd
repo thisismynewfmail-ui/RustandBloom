@@ -25,6 +25,8 @@ func _ready() -> void:
 			opts[k] = int(num(k, 0))
 	if args.has("only"):
 		opts["only"] = args["only"]
+	if args.has("beasts"):
+		opts["beasts"] = 1
 	w.open(opts)
 	_air(w)
 	var at := _spot(w)
@@ -53,9 +55,13 @@ func _ready() -> void:
 	RenderingServer.render_loop_enabled = true
 	if args.has("folk"):
 		await _folk(w, cam)
+	if args.has("parade"):
+		await _parade(w, cam, at)
+	if args.has("beasts"):
+		await _beasts(w, cam)
 	# let particles and clouds take their places
 	for i in 4:
-		w.frame(1.3 if not args.has("folk") else 0.001, cam.position)
+		w.frame(1.3 if not (args.has("folk") or args.has("beasts") or args.has("parade")) else 0.001, cam.position)
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	print("%d draw calls, %d k primitives" % [
@@ -204,6 +210,77 @@ func _more(w: BloomWorld, cam: Camera3D, at: Vector3) -> void:
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(dir.path_join(kv[0] + ".png"))
+
+
+## `parade` stands one of each animal in rows before the camera: see `BloomWorld.parade` for the words that go with
+## it (`names`, `first`, `count`, `doing`, `gait`, `age`, `sex`...), and `dist`, `rise`, `swing`, `aim` for the camera.
+func _parade(w: BloomWorld, cam: Camera3D, at: Vector3) -> void:
+	var opts := {}
+	for k: String in args:
+		opts[k] = float(args[k]) if String(args[k]).is_valid_float() else args[k]
+	var all: Array = w.parade(at, opts)
+	var lo := Vector3.INF
+	var hi := -Vector3.INF
+	for v in all:
+		lo = lo.min(v["at"])
+		hi = hi.max(v["at"] + Vector3(0, v["tall"], 0))
+	var mid := (lo + hi) * 0.5
+	var a := deg_to_rad(num("swing", 0.0))
+	var d := num("dist", maxf(hi.x - lo.x, 3.0) * 0.75 + (hi.z - lo.z) * 0.6)
+	cam.position = mid + Vector3(sin(a) * d, num("rise", d * 0.3), cos(a) * d)
+	cam.look_at(mid + Vector3(0, num("aim", 0.0), 0))
+	RenderingServer.render_loop_enabled = false
+	for i in 600:
+		w.frame(1.0 / 60.0, cam.position)
+		await get_tree().process_frame
+		if w.herd_size().y == 0 and i > int(num("frames", 90)):
+			break
+	RenderingServer.render_loop_enabled = true
+	print("%d of them, %s hides wet" % [all.size(), w.herd_size().y])
+
+
+## Animals in their own country, with nobody else in the world: `beasts=<seconds to let them live first>`, `beast=<name>` to
+## stand before the nearest of a kind (`off`, `orbit`, `lift`, `aim`), `act=<part of what it is doing>` to choose among them.
+func _beasts(w: BloomWorld, cam: Camera3D) -> void:
+	w.face(-cam.global_basis.z)
+	RenderingServer.render_loop_enabled = false
+	w.rehearse(cam.position, num("beasts", 20.0))
+	var all: Array = w.beasts()
+	all.sort_custom(func(a, b): return a["at"].distance_to(cam.position) < b["at"].distance_to(cam.position))
+	var names := {}
+	for b in all:
+		names[b["name"]] = names.get(b["name"], 0) + 1
+	print("about: ", names)
+	var pick := {}
+	if args.has("beast"):
+		var k := String(args["beast"]).replace("_", " ")
+		for b in all:
+			if b["name"] == k and (not args.has("act") or String(args["act"]).to_lower() in String(b["doing"]).to_lower()) and b["age"] > 0.9:
+				pick = b
+				break
+		if pick.is_empty():
+			print("there is no %s here" % k)
+		else:
+			print("%s, %s [%s] at %s" % [pick["name"], pick["doing"], pick["urge"], pick["at"]])
+	# the ground where they are has to be there, and their hides dry
+	for i in 900:
+		if i % 3 == 0:
+			w.rehearse(cam.position, 0.05)
+		if pick.size() > 0:
+			for b in w.beasts():
+				if b["id"] == pick["id"]:
+					var a: float = b["yaw"] + deg_to_rad(num("orbit", 40.0))
+					var d := num("off", 1.6) * maxf(b["long"], b["tall"]) + 0.4
+					var eye: Vector3 = b["at"] + Vector3(0, b["tall"] * num("eye", 0.55), 0)
+					cam.position = eye + Vector3(-sin(a) * d, num("lift", 0.25) * d, -cos(a) * d)
+					cam.position.y = maxf(cam.position.y, w.terrain.ground_height(cam.position.x, cam.position.z) + 0.4)
+					cam.look_at(eye + Vector3(0, num("aim", 0.0), 0))
+		var left: int = w.frame(0.05 / 3.0, cam.position)
+		await get_tree().process_frame
+		if i > 60 and w.herd_size().y == 0 and left == 0:
+			break
+	RenderingServer.render_loop_enabled = true
+	print("%s drawn, still wet %s" % [w.herd_size().x, w.herd_size().y])
 
 
 ## People the stage: `folk=<seconds to rehearse>`, `near=<n>` to stand before the nth nearest,

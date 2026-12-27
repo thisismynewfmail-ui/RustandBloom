@@ -90,6 +90,8 @@ struct Books {
     #[serde(default)]
     culled: Vec<((u16, u16), u8)>,
     #[serde(default)]
+    wild: crate::life::beast::Wild,
+    #[serde(default)]
     ropes: Vec<Rope>,
     #[serde(default)]
     bonds: Vec<(Id, Bound)>,
@@ -308,6 +310,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             cells: st.cells.iter().copied().collect(),
             next_beast: st.next_beast,
             culled: s.culled.iter().map(|(k, v)| (*k, *v)).collect(),
+            wild: s.wild.clone(),
             ropes: st.ropes.clone(),
             bonds: st.live.iter().flatten().filter(|a| !matches!(a.bound, Bound::Free | Bound::Led)).map(|a| (a.id, a.bound)).chain(st.bonds.iter().map(|(k, v)| (*k, *v))).collect(),
             premises: s.premises.clone(),
@@ -585,6 +588,7 @@ impl Keeper {
         }
         (soc.owed, soc.owed_t) = (b.owed, b.owed_t);
         soc.culled = b.culled.into_iter().collect();
+        soc.wild = b.wild;
         soc.strains = b.strains;
         (soc.premises, soc.next_room, soc.fresh) = (b.premises, b.next_room, b.fresh);
         (soc.notices, soc.next_notice, soc.kills) = (b.notices, b.next_notice, b.kills.into_iter().collect());

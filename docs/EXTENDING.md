@@ -70,8 +70,9 @@ who wears it, tags, formality, warmth, protection, price. The cut fits every bod
 tags. A length for `skirt` in its cut is all it takes to make it hang: [cloth](systems/cloth.md). Never remove or
 loosen the inner slots.
 
-**A creature.** A line at the end of `kinds!` in `life/beast.rs`, its body in `world/fauna.rs` (`build`), and
-where it lives in `Stage::stock`. A machine also needs a model: see [beasts](systems/beasts.md).
+**A creature.** A line at the end of `kinds!` in `life/beast.rs`, what it is like in `life/beast/nature.rs`, its body in
+`world/fauna/book.rs`, where it lives in `life/beast/web.rs`, and its voice in `sound.rs`; a machine needs a model instead:
+see [beasts](systems/beasts.md).
 
 ### Places
 

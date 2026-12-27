@@ -207,6 +207,23 @@ things! {
     SLOP "nutrient slurry" Food { food: 0.30, water: 0.18, wake: 0.0, drunk: 0.0 }, 16 0.4 0.5 (0xC0A880 0x7A6A4A);
     // (add to the end: what is in people's pockets is saved by number)
     COLLAR "NPC collar" Use(Tool::Collar), 1 30.0 2.6 (0x6E747E 0x3C4048);
+    // ---- off animals
+    PELT "fur pelt" Material, 32 7.0 0.6 (0x9A7048 0x6A4A2C);
+    ANTLER "antler" Material, 16 5.0 0.8 (0xB89A6E 0x7E6240);
+    HORN "horn" Material, 16 3.0 0.4 (0x6E5C44 0x3A2E22);
+    IVORY "ivory" Material, 16 36.0 1.6 (0xF0E8D2 0xC4B48E);
+    TALLOW "tallow" Material, 32 1.2 0.4 (0xEDE2BE 0xC2AE7C);
+    SINEW "sinew" Material, 32 1.6 0.1 (0xE4D2B4 0xA88E6A);
+    CLAW "claw" Material, 32 4.0 0.05 (0x3E342A 0x1E1814);
+    VENOM "venom" Material, 16 14.0 0.05 (0xC8D24A 0x6E7A1E);
+    MUSK "musk" Material, 16 18.0 0.05 (0x5E4028 0x34220F);
+    SCALY "scaly hide" Material, 32 8.0 0.9 (0x6A7046 0x3E4428);
+    CARAPACE "carapace" Material, 8 9.0 1.4 (0x7A5A34 0x4A341C);
+    CHITIN "chitin" Material, 32 3.0 0.3 (0x3A2418 0x6E4426);
+    QUILL "quill" Material, 64 0.8 0.02 (0xE4DCC8 0x2E241C);
+    IRON_PLATE "iron scale" Material, 32 5.0 0.7 (0x4E4640 0x8A5A34);
+    GUANO "guano" Material, 64 0.6 0.3 (0xD8D2BE 0x9A9276);
+    DUNG "dung" Material, 64 0.2 0.4 (0x5A4428 0x3A2A16);
 }
 
 fn table() -> &'static HashMap<u16, Def> {
