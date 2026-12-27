@@ -52,7 +52,7 @@ pub fn gurney_head(k: &mut Kit) {
     s.collar(k, 1.45, 0.6, Dab::Joint);
     for side in [-1.0f32, 1.0] {
         let g = s.side(side, 5.5, mid, -0.9);
-        g.grab(k, [side * 0.0, 1.3], [side * 0.0, -1.3], 0.24, 0.75, Dab::Joint);
+        g.grab(k, [0.0, 1.3], [0.0, -1.3], 0.24, 0.75, Dab::Joint);
     }
     let b = s.back(mid, 2.1);
     b.cup(k, 0.0, 0.0, [1.3, 1.1], [-0.4, 0.6], 10, Dab::ShellDark, Dab::ShellDark);
@@ -150,7 +150,7 @@ pub fn gurney_arm(k: &mut Kit) {
     let (l, u, side) = (k.arm(), k.k, k.side());
     let [_, up, fo, ha, ..] = l.upper;
     k.hull(l.shoulder, Quat::IDENTITY, &[[1.32 * u, 0.7 * u, 0.8 * u, 0.0, 0.0], [0.9 * u, 1.32 * u, 1.45 * u, 0.0, 0.0], [-0.3 * u, 1.50 * u, 1.65 * u, 0.0, 0.0], [-0.7 * u, 1.38 * u, 1.5 * u, 0.0, 0.0]], 0.5, Dab::Shell, &|_| W::one(up));
-    if k.clad.sleeve < 9 {
+    if k.clad.sleeve < 3 {
         let o = GURNEY.on(k, 5.6, Side::Out);
         in_colour(k, LINEN, |k| o.pad(k, [0.0, 0.2, 2.2, 2.0], 0.06, 0.06, Dab::ShellLight));
         o.go(0.0, 0.0, 0.06).slab(k, [0.0, 0.2, 0.42, 1.4], 0.0, 0.03, Dab::Trim);
@@ -174,7 +174,7 @@ pub fn gurney_arm(k: &mut Kit) {
 
 pub fn gurney_leg(k: &mut Kit) {
     GURNEY_LEG.draw(k);
-    let (l, u, side) = (k.leg(), k.k, k.side());
+    let (l, u) = (k.leg(), k.k);
     if k.clad.legs < 14 {
         let o = GURNEY_LEG.on(k, 17.6, Side::Out);
         o.slab(k, [0.0, 0.0, 0.42, 6.4], -0.1, 0.16, Dab::Joint);
@@ -194,7 +194,6 @@ pub fn gurney_leg(k: &mut Kit) {
         let c = Vec3::new(l.ankle.x, l.sole + 0.78 * u, l.foot * 0.40);
         k.hub(c, X, 0.78 * u, 0.62 * u, 12, Dab::Rubber, Dab::Joint, W::one(l.bones[2]));
         k.block(c + Vec3::new(0.0, 0.62, -0.35) * u, Vec3::new(1.1, 0.7, 0.9) * u, Quat::IDENTITY, 0.12 * u, Dab::JointDark, W::one(l.bones[2]));
-        let _ = side;
     }
 }
 
@@ -497,10 +496,8 @@ pub fn sower_torso(k: &mut Kit) {
     for x in [-2.9f32, 2.9] { let s = Spot { c: Vec3::new(x * u, k.s.shoulder + 0.08 * u, 0.0), r: X, u: Vec3::NEG_Z, w: b.w, e: u }; s.slab(k, [0.0, -0.3, 0.9, 5.2], -0.05, 0.20, Dab::JointDark) }
     // a belt of rope
     let q = cut(k.s.torso(14.0), 0.0);
-    let n = k.b.v.len();
     k.band(&q, 0.24 * u, 0.42 * u, Dab::Own, W::one(B::Pelvis));
     k.band(&Sec { y: q.y - 0.44 * u, ..q }, 0.24 * u, 0.42 * u, Dab::Own, W::one(B::Pelvis));
-    let _ = n;
     let h = Spot::on(&q, Side::Front, 0.0, B::Pelvis, u);
     k.ball(h.at(-1.5, -0.2, 0.35), Vec3::splat(0.55 * u), Dab::Own, h.w);
     for d in [-0.25f32, 0.35] { k.hose(&[h.at(-1.5, -0.4, 0.40), h.at(-1.5 + d, -1.6, 0.45), h.at(-1.5 + d * 1.8, -2.9, 0.40)], 0.19 * u, Dab::Own, &|_| W::one(B::Pelvis)) }
@@ -520,7 +517,7 @@ pub fn sower_arm(k: &mut Kit) {
     if !k.clad.gloves {
         k.grip(l.wrist - Y * 0.25 * u, l.hand, Dab::JointDark, Some(Dab::Second));
     }
-    if k.made() > 0.0 && k.clad.sleeve < 9 {
+    if k.made() > 0.0 && k.clad.sleeve < 3 {
         // the pipe the seed comes down, that it holds between two fingers
         let o = |r: f32, d: f32| { let q = k.s.arm(side, r); Vec3::new(q.cx + side * 0.3 * u, q.y, q.hb + d * u) };
         let (a, b, c, d, e) = (o(1.6, 0.5), o(5.4, 0.45), o(9.4, 0.75), o(14.0, 0.45), o(18.4, 0.55));
@@ -554,7 +551,6 @@ pub fn sower_leg(k: &mut Kit) {
 }
 
 pub fn sower_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
-    let t = q.t;
     let seed = q.seed;
     coat(c, q, seat, Stuff::Enamel, (0xCDB067, Stuff::Cloth), 0xFFC860, &|x: &Tx, i: Ink| {
         let (h, g) = (half(x), x.gx * 2 + x.sub[0]);
@@ -567,7 +563,7 @@ pub fn sower_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
             Part::Head if h % 5 == 0 => i.seam(0.6),
             Part::Arm(_) if h == 20 => i.seam(0.5),
             Part::Leg(_) if h >= 40 => Ink { c: i.c.mix(Rgb::hex(0x6B5236), 0.55), ..i },
-            _ => { let _ = t; i }
+            _ => i
         }
     });
 }
@@ -765,7 +761,7 @@ pub fn rime_arm(k: &mut Kit) {
     }
     let p = Part::Arm(side as i8);
     let c = |q: Sec| RIME.cut(q);
-    if k.clad.sleeve < 9 { ribs(k, p, (4.6, 8.0), 2, 0.16, up, &c) }
+    if k.clad.sleeve < 3 { ribs(k, p, (4.6, 8.0), 2, 0.16, up, &c) }
     if k.clad.sleeve < 12 {
         ribs(k, p, (11.8, 17.6), 3, 0.18, fo, &c);
         let b = RIME.on(k, 17.9, Side::Back);
@@ -800,7 +796,6 @@ pub fn rime_leg(k: &mut Kit) {
 }
 
 pub fn rime_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
-    let t = q.t;
     let seed = q.seed;
     let frost = Rgb::hex(FROST);
     coat(c, q, seat, Stuff::Enamel, (0x6A7E8A, Stuff::Cloth), 0x9AF0B0, &|x: &Tx, i: Ink| {
@@ -808,9 +803,7 @@ pub fn rime_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
         // it gathers toward every edge, and goes no further than it can breathe
         let edge = match x.part { Part::Torso => (h as f32 * 0.5).min((25 - h).abs() as f32 * 0.5), Part::Arm(_) => ((h - 5).abs().min((h - 36).abs())) as f32 * 0.5, Part::Leg(_) => ((h - 4).abs().min((h - 45).abs())) as f32 * 0.5, _ => 3.0 };
         let n = crate::noise::tile_value(seed ^ 0xF2057, g as f32 / 3.0, h as f32 / 3.0, 64);
-        let i = if n > 0.34 + 0.16 * edge { Ink { c: i.c.mix(frost, 0.72), ..i }.lit(0.4) } else { i };
-        let _ = t;
-        i
+        if n > 0.34 + 0.16 * edge { Ink { c: i.c.mix(frost, 0.72), ..i }.lit(0.4) } else { i }
     });
 }
 
@@ -1019,7 +1012,7 @@ pub fn flatpack_arm(k: &mut Kit) {
     let o = Spot { c: l.shoulder + X * side * 0.42 * u, r: Vec3::new(0.0, 0.0, -side), u: Y, w: W::one(up), e: u };
     cam(k, &o, 0.0, 0.0, 0.95, 45.0);
     k.rod(l.shoulder + X * side * 0.3 * u, l.shoulder - X * side * 1.6 * u, 0.62 * u, Dab::Joint, W::one(up));
-    if k.clad.sleeve < 9 { o.text(k, if k.made() > 0.0 { "D" } else { "C" }, 0.0, -3.6, 1.1, Dab::Black) }
+    if k.clad.sleeve < 3 { o.text(k, if k.made() > 0.0 { "D" } else { "C" }, 0.0, -3.6, 1.1, Dab::Black) }
     if k.clad.sleeve < 12 {
         let p = Spot { c: l.elbow.lerp(l.wrist, 0.46) + X * side * 1.13 * u, r: o.r, u: Y, w: W::one(fo), e: u };
         if side > 0.0 { p.go(0.0, 0.0, 0.0).turn(90.0).text(k, "OTHER WAY ROUND", 0.0, 0.0, 0.46, Dab::Black) } else { cam(k, &p, 0.0, 1.7, 0.42, 45.0); cam(k, &p, 0.0, -1.9, 0.42, 45.0) }
@@ -1054,11 +1047,7 @@ pub fn flatpack_leg(k: &mut Kit) {
     }
     // and below that a leg as a table has them, thinner toward the floor
     let h = knee - ankle;
-    for (d, dx) in [(Dab::Shell, 0.0f32)] {
-        let n = k.b.v.len();
-        k.hull(at((knee + ankle) * 0.5 + 0.1 * u) + X * dx, Quat::IDENTITY, &[[h * 0.5 - 0.5 * u, b.hw * 0.92, b.hf * 0.92, 0.0, 0.0], [h * 0.5 - 1.1 * u, b.hw * 0.98, b.hf * 0.98, 0.0, 0.0], [-h * 0.5 + 0.4 * u, b.hw * 0.62, b.hf * 0.62, 0.0, 0.0]], 0.14, d, &|_| W::one(sh));
-        let _ = n;
-    }
+    k.hull(at((knee + ankle) * 0.5 + 0.1 * u), Quat::IDENTITY, &[[h * 0.5 - 0.5 * u, b.hw * 0.92, b.hf * 0.92, 0.0, 0.0], [h * 0.5 - 1.1 * u, b.hw * 0.98, b.hf * 0.98, 0.0, 0.0], [-h * 0.5 + 0.4 * u, b.hw * 0.62, b.hf * 0.62, 0.0, 0.0]], 0.14, Dab::Shell, &|_| W::one(sh));
     k.rod(at(ankle + 1.2 * u), at(ankle - 1.2 * u), 0.5 * u, Dab::Joint, W::one(ft));
     if k.clad.legs < 14 {
         let f = Spot { c: at(knee - h * 0.42) - Vec3::Z * b.hf * 0.86, r: Vec3::NEG_X, u: Y, w: W::one(sh), e: u }.lean(-4.0);
@@ -1135,9 +1124,7 @@ pub fn meridian_torso(k: &mut Kit) {
     }
     k.cone(Vec3::new(0.0, n1, 0.25 * u), Vec3::new(0.0, n0 - 0.2 * u, 0.10 * u), 1.22 * u, 1.75 * u, 12, Dab::Shell, Dab::ShellDark, W::one(B::Neck));
     // (one skin from the neck to the hips: it gives where a body gives)
-    let n = k.b.v.len();
     k.shell_of(p, 0.0, 20.0, &|r| if r > 19.9 { -0.15 * u } else { 0.0 }, &cut);
-    let _ = n;
     if whole(k) {
         k.lid_of(&cut(k.s.torso(0.0), 0.0), 0.0, true, Dab::ShellLight, W::one(B::Chest));
         k.lid_of(&cut(k.s.torso(20.0), 20.0), -0.15 * u, false, Dab::ShellDark, W::one(B::Pelvis));

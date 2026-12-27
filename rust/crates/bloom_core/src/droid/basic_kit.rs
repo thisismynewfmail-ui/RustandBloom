@@ -630,6 +630,8 @@ impl Limbs {
                 Turn::Ball(r, d) => k.ball(c, Vec3::splat(r * u), d, W::one(w)),
                 Turn::Disc(r, long, cover, d) => {
                     k.hub(c, Vec3::X, r * u, long * u, 10, Dab::Rubber, Dab::Black, W::one(w));
+                    // (it would wear a hole in a sleeve)
+                    if if arm { k.clad.sleeve > 9 } else { k.clad.legs > 11 } { continue }
                     let e = c + Vec3::X * side * long * 0.5 * u;
                     k.cone(e + Vec3::X * side * 0.34 * u, e - Vec3::X * side * 0.10 * u, cover * 0.80 * u, cover * u, 12, d, d, W::one(w));
                     k.hub(e + Vec3::X * side * 0.38 * u, Vec3::X, cover * 0.30 * u, 0.16 * u, 8, Dab::JointDark, Dab::Joint, W::one(w));

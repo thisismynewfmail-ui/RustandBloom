@@ -219,7 +219,7 @@ pub fn porter_torso(k: &mut Kit) {
     let cut = |q: Sec, _: f32| Kit::cast(q, 0.40, 0.03);
     let (n0, n1) = nape(k);
     k.hub(Vec3::new(0.0, (n0 + n1) * 0.5, 0.3 * u), Y, 1.15 * u, n1 - n0, 10, Dab::Rubber, Dab::Black, W::one(B::Neck));
-    casting(k, p, (15.6, 19.4), 0.24, B::Pelvis, [Dab::Black, Dab::Black], &|q, r| Kit::cast(Sec { hw: q.hw - 0.35 * u, hf: q.hf - 0.3 * u, hb: q.hb - 0.3 * u, ..q }, 0.42, r * 0.0));
+    casting(k, p, (15.6, 19.4), 0.24, B::Pelvis, [Dab::Black, Dab::Black], &|q, _| Kit::cast(Sec { hw: q.hw - 0.35 * u, hf: q.hf - 0.3 * u, hb: q.hb - 0.3 * u, ..q }, 0.42, 0.0));
     casting(k, p, (0.0, 15.9), 0.26, B::Chest, ENDS, &cut);
     sockets(k, 1.1, 1.05, 1.35);
     // the jacket bends where a body does, though it is not cloth
@@ -1041,11 +1041,11 @@ pub fn quire_torso(k: &mut Kit) {
 pub fn quire_arm(k: &mut Kit) {
     QUIRE.draw(k);
     let (l, u, side) = (k.arm(), k.k, k.side());
-    let [_, up, fo, ha, ..] = l.upper;
+    let [_, up, _, ha, ..] = l.upper;
     // held on with a split pin, as papers are
     let c = l.shoulder;
     k.hub(c, X, 1.30 * u, 1.9 * u, 12, Dab::Shell, Dab::ShellLight, W::one(up));
-    k.dome(c + X * side * 0.95 * u, Vec3::splat(0.80 * u), Quat::from_rotation_z(-side * std::f32::consts::FRAC_PI_2), 0.0, 1.0, 2, 10, Dab::Trim, W::one(up));
+    if k.clad.sleeve == 0 { k.dome(c + X * side * 0.95 * u, Vec3::splat(0.80 * u), Quat::from_rotation_z(-side * std::f32::consts::FRAC_PI_2), 0.0, 1.0, 2, 10, Dab::Trim, W::one(up)) }
     k.hub(l.wrist + Y * 0.1 * u, Y, 0.55 * u, 1.0 * u, 8, Dab::Joint, Dab::JointDark, W::one(ha));
     if !k.clad.gloves {
         // white cotton gloves
@@ -1062,7 +1062,6 @@ pub fn quire_arm(k: &mut Kit) {
             o.tile(k, [side * (if i % 5 == 0 { 0.62 } else { 0.86 }), y, if i % 5 == 0 { 1.0 } else { 0.52 }, 0.07], 0.03, Dab::Second);
             if i % 5 == 0 { o.text(k, ["0", "5", "10"][i / 5], side * -0.35, y, 0.50, Dab::Second) }
         }
-        let _ = fo;
     }
 }
 
@@ -1345,7 +1344,6 @@ pub fn franks_leg(k: &mut Kit) {
 }
 
 pub fn franks_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
-    let t = q.t;
     let serge = Rgb::hex(0x3B4660);
     let red = Rgb::hex(AIR[0]);
     coat(c, q, seat, Stuff::Cloth, (0x2F5096, Stuff::Enamel), 0xFF5030, &|x: &Tx, i: Ink| {
@@ -1356,7 +1354,7 @@ pub fn franks_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
             Part::Torso if h < 26 && x.face == 0 && ((off(x).abs() * 1.15 + h as f32 * 0.5 - 10.4).abs() < 0.35) && h < 18 => i.seam(0.9),
             Part::Torso if h >= 26 => Ink { c: serge, s: Stuff::Cloth, ..i },
             Part::Leg(_) => if x.face % 2 == 1 && !x.inner() && off(x).abs() < 0.3 { Ink { c: red, s: Stuff::Cloth, ..i } } else { Ink { c: serge, s: Stuff::Cloth, ..i } },
-            _ => { let _ = t; i }
+            _ => i
         }
     });
 }

@@ -816,8 +816,8 @@ pub fn m1(m: &Mask, s: &FaceState) -> Canvas {
     for y in 0..FACE {
         for x in 0..FACE {
             let (px, py) = ((x as f32 - 25.5).abs() - 9.5, y as f32 - 21.0);
-            let d = visage::oval(px, py, 6.5, 4.2, 2.0);
-            if d < 1.0 { c.over(x, y, t.shell.mix(Rgb::hex(0x6A5E50), 0.5), 0.20 * (1.0 - d)) }
+            let d = visage::oval(px, py, 9.0, 6.0, 2.0);
+            if d < 1.0 { c.over(x, y, t.shell.mix(Rgb::hex(0x6A5E50), 0.6), 0.46 * (1.0 - d)) }
             let d = visage::oval(x as f32 - 25.5, y as f32 - 37.5, 6.0, 1.8, 2.0);
             if d < 1.0 { c.over(x, y, t.shell.mix(Rgb::hex(0x6A5E50), 0.5), 0.14 * (1.0 - d)) }
         }
@@ -1126,7 +1126,7 @@ pub fn numen(m: &Mask, s: &FaceState) -> Canvas {
             Mood::Calm => &[0, 1, 2, 3, 4, 5],
         };
         // where it is looking is one stroke more, inside
-        let look = f.mood == Mood::Calm && (i == 9 && f.gaze[1] > 0.35 || i == 12 && f.gaze[1] < -0.35 || i == 6 && f.gaze[0] < -0.35 || i == 7 && f.gaze[0] > 0.35 || (i == 9 || i == 12) && f.gaze[0].abs() < 0.35 && f.gaze[1].abs() < 0.35 && false);
+        let look = f.mood == Mood::Calm && (i == 9 && f.gaze[1] > 0.35 || i == 12 && f.gaze[1] < -0.35 || i == 6 && f.gaze[0] < -0.35 || i == 7 && f.gaze[0] > 0.35);
         on.contains(&i) || look
     };
     for eye in 0..2usize {
@@ -1517,9 +1517,9 @@ pub fn sower(m: &Mask, s: &FaceState) -> Canvas {
                     let edge = (-py - level(px)).abs() < 1.4;
                     [Rgb::hex(0xD9B25C), Rgb::hex(0xC49A46), Rgb::hex(0xE8CB82), Rgb::hex(0xA87C36)][(grain * 3.99) as usize].scale(if edge { 1.12 } else { 0.98 - 0.25 * (py / r).max(0.0) })
                 };
-                // a wooden shutter comes down over it, as on a hen-house
+                // a wooden shutter comes down over it, as on a hen-house: all the way, when they have gone home
                 let up = -r + (1.0 - lid) * 2.0 * r;
-                if m.on && py < up || !m.on && py < -r * 0.2 { q = Rgb::hex(0x7E8F62).scale(if (y % 4) == 0 { 0.62 } else { 0.86 }) }
+                if m.on && py < up || !m.on && py < r * 0.66 { q = Rgb::hex(0x7E8F62).scale(if (y % 4) == 0 { 0.62 } else { 0.86 }) }
                 if (px + py * 0.7 + 7.0).abs() < 1.1 && d < 0.9 { q = q.lerp(Rgb::WHITE, 0.26) }
                 if d > 0.93 { q = q.scale(0.6) }
                 c.set(x, y, q);
@@ -1551,7 +1551,6 @@ pub fn sower(m: &Mask, s: &FaceState) -> Canvas {
 
 pub fn rime(m: &Mask, s: &FaceState) -> Canvas {
     let f = Feel::of(m, s);
-    let t = m.tints();
     let plate = Rgb::hex(0xDCE6EA);
     let mut c = blank(m, plate);
     let ink = Rgb::hex(0x33414A);
@@ -1621,7 +1620,6 @@ pub fn rime(m: &Mask, s: &FaceState) -> Canvas {
     if m.on && f.tears > 0.2 {
         for i in 0..2 { for j in 0..(3.0 + 9.0 * f.tears) as i32 { c.over(15 + i * 22 + (j % 4 == 3) as i32, 33 + j, Rgb::hex(0x5FB4DC), 0.95) } }
     }
-    let _ = t;
     aged(&mut c, m, s, Old::Paint);
     c
 }

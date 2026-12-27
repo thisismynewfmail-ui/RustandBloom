@@ -146,7 +146,7 @@ pub fn a86_arm(k: &mut Kit) {
     if !k.clad.gloves {
         k.grip(l.wrist - Y * 0.35 * u, l.hand * 0.90, Dab::Rubber, Some(Dab::Second));
     }
-    if k.clad.sleeve < 9 {
+    if k.clad.sleeve < 3 {
         let q = cut(sec(k, p, 5.2), 0.0);
         let f = Spot::on(&q, Side::Front, side, up, u);
         f.slits(k, [0.0, 0.25, 1.9, 3.7], 5, Dab::Black);
@@ -308,10 +308,7 @@ pub fn prompt_torso(k: &mut Kit) {
     b.pad(k, [-2.2, -2.3, 4.2, 1.9], 0.08, 0.08, Dab::Second);
     b.go(0.0, 0.0, 0.1).text(k, &k.serial(6), -2.2, -2.3, 0.7, Dab::ShellLight);
     // its lead goes round two hooks, and has been cut
-    for (i, x) in [1.6f32, 3.7].into_iter().enumerate() {
-        b.slab(k, [x, -2.2, 0.4, 0.5], 0.0, 0.9, Dab::Second);
-        let _ = i;
-    }
+    for x in [1.6f32, 3.7] { b.slab(k, [x, -2.2, 0.4, 0.5], 0.0, 0.9, Dab::Second) }
     for j in 0..3 {
         let z = 0.25 + 0.22 * j as f32;
         k.hose(&[b.at(1.3, -2.2, z), b.at(1.7, -1.6, z), b.at(3.7, -1.6, z), b.at(4.1, -2.2, z), b.at(3.7, -2.8, z), b.at(1.7, -2.8, z), b.at(1.3, -2.2, z)], 0.15 * u, Dab::Black, &|_| W::one(B::Chest));
@@ -522,7 +519,7 @@ pub fn proto_arm(k: &mut Kit) {
     if !k.clad.gloves {
         mitten(k, l.wrist - Y * 0.35 * u, l.hand, Dab::Shell, Dab::SecondDark);
     }
-    if k.clad.sleeve < 9 {
+    if k.clad.sleeve < 3 {
         // elbows are what it falls on
         let o = PROTO.on(k, 10.9, Side::Out);
         let o = Spot { w: W::one(fo), ..o };
@@ -689,11 +686,9 @@ pub fn standard_torso(k: &mut Kit) {
 pub fn standard_arm(k: &mut Kit) {
     STANDARD.draw(k);
     let (l, u, side) = (k.arm(), k.k, k.side());
-    let [_, up, fo, ha, ..] = l.upper;
+    let [_, up, _, ha, ..] = l.upper;
     if k.clad.sleeve == 0 && !gone(k, 2, 2.6, 0.45) {
         // a guard like the bow of a boat, seen from the front as a wing
-        let f = Spot { c: l.shoulder, r: X * side, u: Y, w: W::one(up), e: u };
-        let _ = &f;
         let w = [[-1.6f32, 1.9f32], [1.1, 2.75], [2.7, 1.5], [2.3, -1.9], [1.3, -2.3], [-1.2, 0.4]];
         let g = Spot { c: l.shoulder, r: Vec3::NEG_X, u: Y, w: W::one(up), e: u };
         let v: Vec<[f32; 2]> = if side < 0.0 { w.iter().rev().copied().collect() } else { w.iter().map(|q| [-q[0], q[1]]).collect() };
@@ -711,21 +706,19 @@ pub fn standard_arm(k: &mut Kit) {
         let o = STANDARD.on(k, 14.2, Side::Out);
         o.prism(k, &[[-1.0, -2.6], [1.0, -2.6], [1.5, 1.6], [0.0, 3.6], [-1.5, 1.6]], -0.3, 0.5, Dab::ShellLight);
         o.go(0.0, 0.0, 0.5).slits(k, [0.0, -0.6, 1.0, 2.0], 4, Dab::Second);
-        let _ = fo;
     }
 }
 
 pub fn standard_leg(k: &mut Kit) {
     STANDARD_LEG.draw(k);
-    let (l, u, side) = (k.leg(), k.k, k.side());
-    let [th, sh, ..] = l.bones;
+    let (l, u) = (k.leg(), k.k);
+    let sh = l.bones[1];
     if k.clad.legs < 4 && !k.clad.skirt {
         let f = STANDARD_LEG.on(k, 5.4, Side::Front);
         f.slits(k, [0.0, 0.6, 1.5, 0.9], 3, Dab::Second);
         let o = STANDARD_LEG.on(k, 5.6, Side::Out);
         o.prism(k, &[[-1.2, -3.0], [1.2, -3.0], [1.5, 1.8], [0.8, 2.8], [-0.8, 2.8], [-1.5, 1.8]], -0.3, 0.34, Dab::Shell);
         o.go(0.0, 0.0, 0.34).text(k, &k.serial(2), 0.0, 0.6, 1.0, Dab::Second);
-        let _ = th;
     }
     if k.clad.legs < 14 {
         // knees that come to a point
@@ -741,7 +734,6 @@ pub fn standard_leg(k: &mut Kit) {
         // over the ankle, a cuff cut away in front
         let c = Vec3::new(l.ankle.x, l.ankle.y + 0.5 * u, 0.1 * u);
         k.hull(c, Quat::IDENTITY, &[[0.9 * u, 1.35 * u, 1.5 * u, 0.0, 0.0], [0.4 * u, 1.55 * u, 1.75 * u, 0.0, 0.0], [-0.7 * u, 1.75 * u, 2.0 * u, 0.0, 0.0]], 0.4, Dab::Second, &|_| W::one(l.bones[2]));
-        let _ = side;
     }
 }
 
@@ -1305,7 +1297,7 @@ pub fn t5_arm(k: &mut Kit) {
         let o = Spot { c: l.shoulder + X * side * 1.85 * u + Y * 0.1 * u, r: Vec3::new(0.0, 0.0, -side), u: Y, w: W::one(up), e: u };
         o.target(k, 0.0, 0.2, 1.0, 0.08, Dab::ShellLight);
     }
-    if k.clad.sleeve < 9 {
+    if k.clad.sleeve < 3 {
         let o = T5.on(k, 5.6, Side::Out);
         sewn(k, &o, [-1.2, 0.3], [1.3, -0.5], 4, 0.8);
     }
