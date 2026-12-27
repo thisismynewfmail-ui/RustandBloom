@@ -345,8 +345,8 @@ pub fn goliath(k: &mut Kit) {
                 }
             }
             p.hub(k, [0.0, -2.0, -4.4], [1.0, 0.0, 0.0], 1.35, 5.8, 10, Dab::JointDark, Dab::JointDark);
-            for i in 0..5 {
-                p.hub(k, [-2.0 + 1.0 * i as f32, -2.0, -4.4], [1.0, 0.0, 0.0], 1.72, 0.74, 10, Dab::Joint, Dab::Rubber);
+            for i in 0..4 {
+                p.hub(k, [-1.92 + 1.28 * i as f32, -2.0, -4.4], [1.0, 0.0, 0.0], 1.72, 0.96, 8, Dab::Joint, Dab::Rubber);
             }
         }
         Seat::ArmL | Seat::ArmR => {
@@ -368,8 +368,8 @@ pub fn goliath(k: &mut Kit) {
             if kept(k, 2) {
                 let f = el.slack(k, 2);
                 f.block(k, [3.25, -4.6, 0.0], [0.8, 5.0, 4.2], 0.24, Dab::Second);
-                f.bolts(k, [3.68, -2.8, -1.4], [3.68, -6.4, -1.4], 3, [1.0, 0.0, 0.0], 0.27, Dab::Joint);
-                f.bolts(k, [3.68, -2.8, 1.4], [3.68, -6.4, 1.4], 3, [1.0, 0.0, 0.0], 0.27, Dab::Joint);
+                f.bolts(k, [3.68, -2.8, -1.4], [3.68, -6.4, -1.4], 2, [1.0, 0.0, 0.0], 0.30, Dab::Joint);
+                f.bolts(k, [3.68, -2.8, 1.4], [3.68, -6.4, 1.4], 2, [1.0, 0.0, 0.0], 0.30, Dab::Joint);
             }
             grab(k, &ha);
         }
@@ -395,7 +395,7 @@ pub fn goliath(k: &mut Kit) {
             for m in [-1.0f32, 1.0] {
                 for (at, z) in [(ft, 2.3f32), (toe, -4.4)] {
                     at.flip(m).hub(k, [3.35, 0.75, z], [0.0, 1.0, 0.0], 1.05, 1.5, 8, Dab::JointDark, Dab::Joint);
-                    at.flip(m).hub(k, [3.35, 0.22, z], [0.0, 1.0, 0.0], 1.40, 0.44, 8, Dab::Black, Dab::Black);
+                    at.flip(m).slab(k, [3.35, 0.22, z], [2.7, 0.44, 2.7], Dab::Black);
                 }
             }
         }

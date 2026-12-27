@@ -7,13 +7,13 @@ use super::visage::{self, Mask};
 use super::yard::*;
 use super::Seat;
 use crate::body::face::{FaceState, FACE};
-use crate::body::mesh::W;
+use crate::body::mesh::{W, WHITE};
 use crate::body::paint::Part;
 use crate::body::shape::Sec;
 use crate::body::skeleton::B;
 use crate::color::{Canvas, Rgb};
 use crate::rng::hash01;
-use glam::{Quat, Vec3};
+use glam::{Quat, Vec2, Vec3};
 
 const HAND: f32 = std::f32::consts::TAU;
 
@@ -1048,7 +1048,15 @@ const TL: Leg = Leg { thigh: [2.0, 10.8], shin: [15.2, 23.4], cuts: [cut(0.28, [
 /// A wheel with a counterweight and a pin, for a rod to go to: where the pin is.
 fn wheel(k: &mut Kit, s: &At, r: f32, a: f32) -> Vec3 {
     s.hub(k, [0.0, 0.0, 0.0], [1.0, 0.0, 0.0], r, 0.7, 12, Dab::JointDark, Dab::Black);
-    s.eye(k, [0.20, 0.0, 0.0], [1.0, 0.0, 0.0], r * 0.86, 0.5, 12, Dab::Second);
+    // (its tyre: a flat ring, and the lip one sees inside of that)
+    let uv = k.dab(Dab::Second);
+    let at = |i: usize, q: f32, x: f32| { let g = i as f32 / 12.0 * HAND; s.p([x, g.cos() * q, g.sin() * q]) };
+    for i in 0..12 {
+        let t = |x: f32, y: f32| uv + Vec2::new(x, (i % 5) as f32 + y);
+        let (a, b, inn) = (at(i, r * 0.98, 0.46), at(i + 1, r * 0.98, 0.46), r * 0.74);
+        k.flat([a, b, at(i + 1, inn, 0.46), at(i, inn, 0.46)], [t(0.5, 0.0), t(0.5, 1.0), t(2.0, 1.0), t(2.0, 0.0)], s.d([1.0, 0.0, 0.0]), s.w, WHITE);
+        k.flat([at(i, inn, 0.46), at(i + 1, inn, 0.46), at(i + 1, inn, 0.30), at(i, inn, 0.30)], [t(2.0, 0.0), t(2.0, 1.0), t(2.6, 1.0), t(2.6, 0.0)], s.o * 2.0 - a - b, s.w, WHITE);
+    }
     let t = s.turn(a, 0.0, 0.0);
     t.block(k, [0.30, r * 0.52, 0.0], [0.4, r * 0.62, r * 1.05], 0.14, Dab::Second);
     for g in [60.0f32, 120.0] { t.turn(g, 0.0, 0.0).slab(k, [0.24, 0.0, 0.0], [0.3, r * 1.6, 0.34], Dab::Second) }

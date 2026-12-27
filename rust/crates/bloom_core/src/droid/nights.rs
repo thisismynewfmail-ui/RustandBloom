@@ -1141,11 +1141,11 @@ fn weld(k: &mut Kit, s: &At, p: &[P], size: f32) {
     let mut n = 0;
     for w in v.windows(2) {
         let long = (w[1] - w[0]).length();
-        let m = (long / (size * 0.80 * s.u)).ceil().max(1.0) as usize;
+        let m = (long / (size * 1.12 * s.u)).ceil().max(1.0) as usize;
         for i in 0..m {
             let h = hash01(k.l.seed as u64 ^ 0x3E1D, &[n, 2]);
             let c = w[0].lerp(w[1], (i as f32 + 0.5) / m as f32);
-            k.plate(c, Vec3::new(size * (0.9 + 0.3 * h), size, size * 0.8) * s.u, facing(w[1] - w[0], c - s.o) * Quat::from_rotation_y((h - 0.5) * 0.8), if h < 0.24 { Dab::Rust } else { Dab::JointDark }, s.w);
+            k.plate(c, Vec3::new(size * (0.9 + 0.3 * h), size * 1.36, size * 0.8) * s.u, facing(w[1] - w[0], c - s.o) * Quat::from_rotation_y((h - 0.5) * 0.8), if h < 0.24 { Dab::Rust } else { Dab::JointDark }, s.w);
             n += 1;
         }
     }
