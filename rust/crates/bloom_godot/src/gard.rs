@@ -17,6 +17,7 @@ use bloom_core::life::ropes::End;
 use bloom_core::life::sense;
 use bloom_core::life::space;
 use bloom_core::life::stage::CHORES;
+use bloom_core::life::attire::Garb;
 use bloom_core::world::block;
 use bloom_core::world::chunk::Reader;
 use glam::Vec3;
@@ -62,6 +63,9 @@ fn step_text(s: &Step, st: &bloom_core::life::stage::Stage) -> String {
         Step::Line { .. } => "wait in line at the door".into(),
         Step::Along { who: w, .. } => format!("see {} home", who(w)),
         Step::Sick => "be sick".into(),
+        Step::Dress { garb } => format!("change into {}", match garb { Garb::Night => "what one sleeps in", Garb::Bath => "a towel", Garb::Best => "their best", Garb::Mourning => "black", Garb::Work | Garb::Uniform => "their work clothes", _ => "something decent" }),
+        Step::Borrow { from } => format!("ask {} for a coat", who(from)),
+        Step::Lend { to } => format!("lend {} a coat", who(to)),
         Step::Board(_) => "get on".into(),
         Step::Drive(_) => "drive there".into(),
         Step::Show { act, secs, .. } => format!("let it out: {} for {secs:.0} s", act.name().replace('_', " ")),

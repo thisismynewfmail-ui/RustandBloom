@@ -273,6 +273,12 @@ defs! {
     pendant "pendant" Neck Cloth [extra X::Pendant] Plate METAL BRIGHT [Solid] Any ["rich" "priest" "ossu" "noble" "soft"] 0.7 0.0 0.0 120.0;
     backpack "canvas pack" Back Cloth [extra X::Pack] Canvas EARTH HIDES [Panel] Any ["explorer" "young" "salt" "deep"] 0.1 0.1 0.05 44.0;
     quiver "quiver" Back Cloth [extra X::Quiver] Leather HIDES RUSTIC [Solid] Any ["hunter" "grau"] 0.1 0.0 0.0 24.0;
+    // ---- for the night, the bath and the graveside: nobody is dealt these, one has them (`life/attire.rs`)
+    nightshirt "nightshirt" OuterTop Cloth [top 0.2, hem 13.5, sleeve 15.0, skirt 12.0, flare 0.30, ease 0.9, neck N::Collar, front Fr::Buttons] Cotton WHITES PASTEL [Solid StripeV] Any ["bed"] 0.05 0.3 0.0 12.0;
+    nightgown "nightgown" OuterTop Cloth [top 0.4, hem 13.0, sleeve 8.0, skirt 18.0, flare 0.45, ease 0.6, neck N::Square, extra X::Bow] Cotton PASTEL WHITES [Solid Floral] F ["bed"] 0.1 0.25 0.0 18.0;
+    dressinggown "dressing gown" Jacket Cloth [top 0.0, hem 13.0, sleeve 17.5, skirt 17.0, flare 0.25, ease 0.8, neck N::Wrap, front Fr::Open, extra X::Belt] Wool ROYAL RUSTIC [Solid Plaid] Any ["bed"] 0.1 0.6 0.0 38.0;
+    towelwrap "bath towel" OuterTop Cloth [top 2.6, hem 13.0, skirt 9.0, flare 0.12, ease 0.35, neck N::Strap] Cotton WHITES PASTEL [Solid StripeH] Any ["bath"] 0.0 0.1 0.0 4.0;
+    mourningcoat "mourning coat" Jacket Cloth [top 0.0, hem 13.0, sleeve 18.5, skirt 18.0, flare 0.25, ease 0.5, neck N::High, front Fr::Double] Wool INK INK [Solid] Any ["mourning"] 0.7 0.7 0.0 60.0;
 }
 
 pub fn def(id: &str) -> Option<u16> {
@@ -385,6 +391,10 @@ impl Def {
     pub fn for_minors(&self) -> bool {
         PLAIN.contains(&self.id)
     }
+    /// Kept for one occasion, and nothing to be sent out in.
+    pub fn private(&self) -> bool {
+        self.tags.iter().any(|t| matches!(*t, "stock" | "bed" | "bath" | "mourning"))
+    }
 }
 
 /// Dress someone from their tags. `wealth` 0..1 sets price range and condition.
@@ -395,7 +405,7 @@ pub fn dress(male: bool, adult: bool, tags: &[(&str, f32)], wealth: f32, formal:
         let w: Vec<f32> = DEFS
             .iter()
             .map(|d| {
-                if d.slot != slot || (d.sex == Sex::F && male) || (d.sex == Sex::M && !male) || d.tags.contains(&"stock") || (!adult && !d.for_minors()) {
+                if d.slot != slot || (d.sex == Sex::F && male) || (d.sex == Sex::M && !male) || d.private() || (!adult && !d.for_minors()) {
                     return 0.0;
                 }
                 let a = affinity(d, tags);
@@ -417,7 +427,7 @@ pub fn dress(male: bool, adult: bool, tags: &[(&str, f32)], wealth: f32, formal:
             // nothing matches the tags: fall back to anything wearable
             let any: Vec<f32> = DEFS
                 .iter()
-                .map(|d| if d.slot == slot && !((d.sex == Sex::F && male) || (d.sex == Sex::M && !male)) && !d.tags.contains(&"stock") && (adult || d.for_minors()) { 1.0 / d.price } else { 0.0 })
+                .map(|d| if d.slot == slot && !((d.sex == Sex::F && male) || (d.sex == Sex::M && !male)) && !d.private() && (adult || d.for_minors()) { 1.0 / d.price } else { 0.0 })
                 .collect();
             rng.weighted(&any)
         } else {

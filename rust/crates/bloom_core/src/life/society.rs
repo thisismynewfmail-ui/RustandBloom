@@ -238,6 +238,8 @@ pub struct Society {
     pub fleet: super::drive::Fleet,
     /// doors that somebody forgot to lock behind them (`hours`)
     pub ajar: FxHashSet<(u16, u16)>,
+    /// what each people thinks one can go out in (`attire`); empty until somebody asks
+    pub mores: Vec<crate::nn::Mlp>,
 }
 
 /// What each kind of place is good for.
@@ -434,6 +436,7 @@ impl Society {
             decree: Fate::default(),
             fleet: Default::default(),
             ajar: Default::default(),
+            mores: vec![],
             land,
         }
     }
@@ -1874,6 +1877,8 @@ impl Society {
             Deed::Found => format!("{a} found {}", m.note),
             Deed::Arrested => format!("{b} was arrested in {place}"),
             Deed::Built => format!("{} has been finished in {place}", m.note),
+            Deed::Exposed => format!("{a} was seen about {place} in {}", if m.note.is_empty() { "a state" } else { &m.note }),
+            Deed::Posed => format!("{a} went about {place} in a uniform that was not theirs"),
             Deed::Wonder => m.note.clone(),
             Deed::Explored => format!("{a} came back to {place} with news of {}", m.note),
             _ => format!("{a} {} {b} in {place}", m.act.verb()),

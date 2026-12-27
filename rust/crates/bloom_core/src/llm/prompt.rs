@@ -114,6 +114,9 @@ pub fn card(s: &Society, id: Id) -> String {
     if q.expecting.is_some() { state.push("expecting a child".into()) }
     let wounds = q.body.describe();
     if !wounds.is_empty() { state.push(format!("hurt ({})", wounds.join(", "))) }
+    if age >= 18.0 {
+        o += &format!("\n{}", s.dress_words(id));
+    }
     let mut mood: Vec<(&str, f32)> = crate::mood::Mood::NAMES.iter().map(|m| (*m, q.mood.get(m))).filter(|m| m.1 > 0.18).collect();
     mood.sort_by(|a, b| b.1.total_cmp(&a.1));
     o += &format!("\nRight now you are {}.", if state.is_empty() { "well enough".into() } else { folk::list(&state) });
