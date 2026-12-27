@@ -1782,15 +1782,17 @@ mod tests {
     fn who_stands_at_the_gate(s: &mut Society) {
         let l = a_shop(s, WATCH_HOUSE);
         let id = somebody(s, |p| p.town == l.0 && !p.role.armed());
-        let n = stands(&s.lots[&l]);
+        // (a town may have more than one place where it keeps them)
+        let left = |s: &Society| s.armouries(l.0 as usize).iter().map(|a| stands(&s.lots[a])).sum::<usize>();
+        let n = left(s);
         assert!(n > 0);
         s.p_mut(id).role = Role::Guard;
         s.see_to_arms(l.0 as usize);
         let p = s.p(id);
         let got = p.bag.iter().find(|s| p.on_loan(s)).and_then(|s| s.piece).expect("something to stand there with");
-        assert_eq!(stands(&s.lots[&l]), n - 1);
+        assert_eq!(left(s), n - 1);
         let it = feed(got.class);
-        assert!(it == 0 || p.bag.count(it) > 0 || s.lots[&l].stock.count(it) == 0, "and something to put in it");
+        assert!(it == 0 || p.bag.count(it) > 0 || s.armouries(l.0 as usize).iter().all(|a| s.lots[a].stock.count(it) == 0), "and something to put in it");
         let own = Piece::of_number(Class::Knife, Maker::Hob, 2, 77);
         let _ = s.p_mut(id).bag.add(Stack::armed(own));
         s.p_mut(id).role = Role::None;
