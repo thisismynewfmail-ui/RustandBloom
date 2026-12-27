@@ -1219,7 +1219,7 @@ pub fn chassis(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// For what does not stop when it is asked: lorries, mostly. A square tunnel with a handle to carry it by.
 pub fn big_bolt(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    b.cube([0.0, 0.0, 2.6], [3.4, 3.4, 14.0], l.metal).draw(F::Back, |t, _| closed(t, l.dark, crate::paint::VOID)).print(F::R, 5, 0, &["#####", "#dcc#"]).draw(F::Sides, |t, _| for u in (0..t.w).step_by(4) { seam(t, u) });
+    b.cube([0.0, 0.0, 2.6], [3.4, 3.4, 14.0], l.metal).draw(F::Back, |t, _| closed(t, l.dark, crate::paint::VOID)).print(F::R, 3, 0, &["####", "#dc#"]).draw(F::Sides, |t, _| for u in (0..t.w).step_by(4) { seam(t, u) });
     b.cube([0.0, -2.3, 3.6], [2.6, 1.5, 10.0], l.dark);
     b.cube([0.0, -2.6, -2.2], [3.0, 2.2, 4.4], l.metal);
     b.cube([0.0, 0.0, -5.0], [4.1, 4.1, 1.4], l.dark);
@@ -1407,7 +1407,7 @@ pub fn walnut_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let (h, top) = (h.min(3.8), y + h.min(3.8) * 0.5);
         // wrist, comb, butt
         b.hull([[-1.15, top - 3.7, z + 4.6], [1.15, top - 3.7, z + 4.6], [1.15, top - 0.9, z + 4.6], [-1.15, top - 0.9, z + 4.6], [-1.3, top - h, z - 0.1], [1.3, top - h, z - 0.1], [1.3, top, z - 0.1], [-1.3, top, z - 0.1]], l.wood);
-        b.hull([[-1.4, top - 7.4, z + n], [1.4, top - 7.4, z + n], [1.4, top - 0.5, z + n], [-1.4, top - 0.5, z + n], [-1.22, top - 3.9, z + 4.4], [1.22, top - 3.9, z + 4.4], [1.22, top - 0.1, z + 4.4], [-1.22, top - 0.1, z + 4.4]], l.wood);
+        b.hull([[-1.4, top - 7.4, z + n], [1.4, top - 7.4, z + n], [1.4, top - 0.5, z + n], [-1.4, top - 0.5, z + n], [-1.22, top - 3.9, z + 4.4], [1.22, top - 3.9, z + 4.4], [1.22, top - 0.1, z + 4.4], [-1.22, top - 0.1, z + 4.4]], l.wood).draw(F::Sides, |t, _| if k.whim[1] >= 0.5 { let (a, c) = (l.trim.at(4), l.trim.at(2)); for (u, v, q) in [(2, 2, a), (3, 2, a), (2, 3, a), (3, 3, c)] { t.put(u, v, q) } });
         b.cube([0.0, top - 3.95, z + n + 0.3], [2.6, 6.7, 0.8], l.dark).draw(F::Back, |t, _| padded(t, l.trim.at(3)));
         if k.whim[1] < 0.5 { b.gem(1.32, top - 3.4, z + n - 2.6, 1.6, 0.25, l.trim); }
         b.cube([0.0, top - 6.2, z + n - 2.4], [0.7, 1.4, 0.7], l.trim);
@@ -4101,7 +4101,10 @@ pub fn car_number(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let of: Vec<usize> = (0..n).map(|_| b.dice.below(10)).collect();
         let rows: Vec<String> = (0..5).map(|v| of.iter().map(|q| FIGURES[*q][v]).collect::<Vec<_>>().join("_")).collect();
         let rows: Vec<&str> = rows.iter().map(|r| r.as_str()).collect();
-        decal(b, s, true, if k.class.two() { 0.5 } else { 0.4 }, &rows, l.accent);
+        // not under six cartridges, where only its feet would show
+        let [x, y, z] = s.flank;
+        let bare = !b.lumps.iter().any(|q| q.lo.x < -x - 0.2 && q.hi.x > -x - 0.6 && q.lo.y < y + 0.8 && q.hi.y > y - 0.8 && q.lo.z < z + 1.0 && q.hi.z > z - 1.0);
+        decal(b, s, bare, if k.class.two() { 0.44 } else { 0.36 }, &rows, l.accent);
     });
 }
 

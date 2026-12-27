@@ -44,7 +44,7 @@ mats! {
     CAB_YELLOW "cab yellow" [0x965D1F, 0xA9711A, 0xBD860F, 0xCF9C1A, 0xDFB334, 0xEFCB4A], fall(0.45), grain(0.8), belly(1.1), sheen(0.4);
     CONE_ORANGE "cone orange" [0x903210, 0xA9410D, 0xC35008, 0xD86516, 0xE67F2E, 0xF49842], fall(0.45), grain(0.8), belly(1.1), sheen(0.3);
     /// for people who stand in the road
-    VEST_YELLOW "vest yellow" [0x718115, 0x869708, 0x9BAE00, 0xB2C41F, 0xCBD951, 0xE5EF75], fall(0.4), grain(0.8), sheen(0.2);
+    VEST_YELLOW "vest yellow" [0x859300, 0x97A700, 0xAABC00, 0xBFCF2F, 0xD6E262, 0xEEF48A], fall(0.28), grain(0.8), sheen(0.2);
     /// so that nobody mistakes it for one that works
     DRILL_BLUE "drill blue" [0x154070, 0x1B558C, 0x216BA9, 0x3681BF, 0x5598CF, 0x73AFDE], fall(0.45), grain(0.8), belly(1.2), edge(0.5), sheen(0.3);
     CANTEEN_CREAM "canteen enamel" [0xA1916C, 0xB2A37F, 0xC3B591, 0xD5C8A7, 0xE5DBBF, 0xF6EED8], fall(0.5), grain(0.8), edge(0.5), sheen(0.45);
@@ -69,11 +69,18 @@ fn beat(k: &Skin, q: &Spot) -> Ink {
 /// Two rows of large squares, one above the other, wherever one looks: the upper row on whatever faces up, the lower on whatever faces down.
 fn cake(k: &Skin, q: &Spot) -> Ink {
     use crate::paint::Facing::*;
+    if q.slot == Slot::Sight {
+        return skin::LEAVE;
+    }
     let row = match q.way { Top | Upper => 0, Lower | Under => 1, _ => (q.v * 2 >= q.h) as i32 };
     skin::one((q.s.div_euclid(k.size as i32) + row) & 1 == 0)
 }
 /// One band right round it, from `at` of the way on, `size` hundredths of it wide, with an edge of the second colour.
 fn belt(k: &Skin, q: &Spot) -> Ink {
+    // (not round what one looks through)
+    if q.slot == Slot::Sight {
+        return skin::LEAVE;
+    }
     let x = (q.along - k.at) * 100.0;
     if !(0.0..k.size).contains(&x) { skin::LEAVE } else if k.gap > 0.0 && (x < k.gap || x > k.size - k.gap) { skin::TWO } else { skin::ONE }
 }
@@ -89,8 +96,8 @@ fn business_end(k: &Skin, q: &Spot) -> Ink {
 
 const SLASHES: &[&str] = &[".11", "11."];
 const STARS: &[&str] = &["..1..", "11111", ".111.", ".1.1."];
-const WAYS: &[&str] = &["1..", ".1.", "1.."];
-const LAUREL: &[&str] = &["1.1.1.", ".1.1.1", "1.1.1."];
+const WAYS: &[&str] = &["11..", ".11.", "11.."];
+const KEY: &[&str] = &["111.", "1.1.", "1.11"];
 const PORTCULLIS: &[&str] = &["1.1.", "1111", "1.1."];
 const TALLY: &[&str] = &["1.1.1.1..", "1.1.1.1..", "1.1.1.1.."];
 
@@ -178,11 +185,11 @@ pub const COAT: Coat = Coat {
         Page { name: "corners", weight: 1.0, least: 1, skin: |l, d| Skin::new(skin::corners, l.trim, l.accent).size(d.range(2.0, 4.0)).over(METAL | DARK | WOOD) },
         Page { name: "this end", weight: 0.9, least: 1, skin: |l, _| Skin::new(skin::frieze, l.accent, l.accent).rows(WAYS).gap(1.0).over(METAL | WOOD) },
         Page { name: "a sash", weight: 0.9, least: 1, skin: |l, d| Skin::new(sash, l.accent, SERVICE_WHITE).size(7.0).gap(2.0).lean(if d.chance(0.5) { 1.0 } else { -1.0 }).at(d.range(0.34, 0.6)).over(METAL | WOOD | DARK) },
-        Page { name: "two halves", weight: 0.7, least: 1, skin: |l, d| Skin::new(skin::halves, l.dark, l.accent).lean(1.0).at(d.range(0.40, 0.55)).over(METAL | WOOD) },
+        Page { name: "two halves", weight: 0.7, least: 1, skin: |l, d| Skin::new(skin::halves, l.dark, l.accent).lean(1.0).at(d.range(0.50, 0.64)).over(METAL | WOOD) },
         Page { name: "stars", weight: 0.8, least: 2, skin: |l, _| Skin::new(skin::frieze, l.accent, l.accent).rows(STARS).gap(2.0).over(METAL | WOOD) },
         Page { name: "the count", weight: 0.6, least: 2, skin: |l, _| Skin::new(skin::frieze, l.accent, l.accent).rows(TALLY).over(METAL | WOOD) },
         Page { name: "portcullis", weight: 0.7, least: 3, skin: |l, _| Skin::new(skin::frieze, l.trim, l.trim).rows(PORTCULLIS).over(METAL | DARK) },
-        Page { name: "laurels", weight: 0.9, least: 3, skin: |l, _| Skin::new(skin::frieze, l.accent, l.accent).rows(LAUREL).over(METAL | WOOD) },
+        Page { name: "a key pattern", weight: 0.9, least: 3, skin: |l, _| Skin::new(skin::frieze, l.accent, l.accent).rows(KEY).over(METAL | WOOD) },
         Page { name: "piped", weight: 0.8, least: 3, skin: |l, _| Skin::new(skin::piping, l.trim, l.accent).over(METAL | WOOD) },
     ],
     marks: &[
@@ -211,10 +218,10 @@ pub fn impounded(d: &mut Dice) -> Look {
 /// Black on black, and between the blacks a grey, so that one can find the magazine.
 pub fn black_polymer(d: &mut Dice) -> Look {
     let grey = GRAPHITE.toned(d.range(0.94, 1.1), 1.0);
-    Look { metal: POLYMER.toned(1.12, 0.8), dark: grey, trim: STEEL.toned(1.05, 0.5), wood: POLYMER.toned(1.35, 0.7), wrap: RUBBER.weave(Weave::Check), blade: EDGE.toned(0.9, 0.6), accent: *d.pick(&[ENGINE_RED, SERVICE_WHITE, CONE_ORANGE]), glow: LAMP, ..BARE }
+    Look { metal: POLYMER.toned(1.12, 0.8), dark: grey, trim: STEEL.toned(1.3, 0.4), wood: POLYMER.toned(1.35, 0.7), wrap: RUBBER.weave(Weave::Check), blade: EDGE.toned(0.9, 0.6), accent: *d.pick(&[ENGINE_RED, SERVICE_WHITE, CONE_ORANGE]), glow: LAMP, ..BARE }
 }
 pub fn olive_drab(d: &mut Dice) -> Look {
-    Look { metal: SERVICE_OLIVE.turned(d.range(-6.0, 6.0)).toned(d.range(0.96, 1.08), 1.0), dark: SERVICE_BLACK, trim: SERVICE_IRON.toned(0.95, 0.7), wood: SERVICE_WOOD.toned(1.2, 1.1), wrap: WEBBING, blade: SERVICE_EDGE, accent: CAB_YELLOW, glow: LAMP, ..BARE }
+    Look { metal: SERVICE_OLIVE.turned(d.range(-6.0, 6.0)).toned(d.range(0.96, 1.08), 1.0), dark: SERVICE_BLACK, trim: SERVICE_PALE.toned(0.96, 0.7), wood: SERVICE_WOOD.toned(1.2, 1.1), wrap: WEBBING, blade: SERVICE_EDGE, accent: CAB_YELLOW, glow: LAMP, ..BARE }
 }
 pub fn desert_issue(d: &mut Dice) -> Look {
     Look { metal: SERVICE_SAND.toned(d.range(0.95, 1.04), 1.0), dark: SERVICE_BLACK, trim: SERVICE_IRON.toned(1.05, 1.2), wood: SAND_BROWN, wrap: LEATHER.toned(0.8, 0.8), blade: EDGE, accent: PARADE_RED.toned(1.1, 1.0), glow: LAMP, ..BARE }
@@ -226,7 +233,7 @@ pub fn riot_blue(d: &mut Dice) -> Look {
 /// Whitewash over whatever it was, put on with a broom.
 pub fn winter_issue(d: &mut Dice) -> Look {
     let thaw = Skin::new(skin::camo, SERVICE_WHITE.toned(0.78, 1.2), SERVICE_IRON.toned(1.15, 1.0)).size(4.0).gap(d.range(0.70, 0.82)).over(METAL | WOOD);
-    Look { metal: SERVICE_WHITE, dark: SERVICE_IRON, trim: GRAPHITE, wood: SERVICE_WHITE.toned(0.88, 1.6), wrap: SERVICE_WOOD.toned(1.1, 1.0).weave(Weave::Wrap), blade: EDGE, accent: SERVICE_BLUE.toned(1.1, 1.0), glow: LAMP, skin: [thaw, Skin::none()], ..BARE }
+    Look { metal: SERVICE_WHITE, dark: SERVICE_IRON, trim: GRAPHITE.toned(1.3, 1.0), wood: SERVICE_WHITE.toned(0.88, 1.6), wrap: SERVICE_WOOD.toned(1.1, 1.0).weave(Weave::Wrap), blade: EDGE, accent: SERVICE_BLUE.toned(1.1, 1.0), glow: LAMP, skin: [thaw, Skin::none()], ..BARE }
 }
 /// It has been past a great many ministers and has never been loaded.
 pub fn parade_nickel(d: &mut Dice) -> Look {
@@ -236,7 +243,7 @@ pub fn parade_nickel(d: &mut Dice) -> Look {
 /// For thirty years of something, and signed for.
 pub fn presentation(d: &mut Dice) -> Look {
     let gold = GOLD.toned(d.range(0.96, 1.06), 1.0);
-    let wreath = Skin::new(skin::frieze, gold, gold).rows(*d.pick(&[LAUREL, PORTCULLIS])).over(METAL);
+    let wreath = Skin::new(skin::frieze, gold, gold).rows(*d.pick(&[KEY, PORTCULLIS])).over(METAL);
     Look { metal: MIDNIGHT, dark: SERVICE_BLACK, trim: gold, wood: HIGH_POLISH, wrap: RAY, blade: FOLDED, accent: ENGINE_RED, glow: LAMP, skin: [wreath, Skin::none()], ..BARE }
 }
 
@@ -245,7 +252,7 @@ pub fn presentation(d: &mut Dice) -> Look {
 /// Trees.
 pub fn woodland_issue(d: &mut Dice) -> Look {
     let trees = Skin::new(skin::camo, FIELD_BROWN, SERVICE_BLACK).size(d.range(4.0, 5.9).floor()).gap(d.range(0.36, 0.5)).over(METAL | WOOD);
-    Look { metal: LEAF_GREEN.turned(d.range(-10.0, 6.0)), dark: SERVICE_BLACK, trim: SERVICE_IRON.toned(0.9, 0.8), wood: LEAF_GREEN.toned(1.0, 0.9), wrap: WEBBING, blade: SERVICE_EDGE, accent: SERVICE_SAND, glow: LAMP, skin: [trees, Skin::none()], ..BARE }
+    Look { metal: LEAF_GREEN.turned(d.range(-10.0, 6.0)), dark: SERVICE_BLACK, trim: SERVICE_IRON.toned(1.14, 0.9), wood: LEAF_GREEN.toned(1.0, 0.9), wrap: WEBBING, blade: SERVICE_EDGE, accent: SERVICE_SAND, glow: LAMP, skin: [trees, Skin::none()], ..BARE }
 }
 /// Pavement.
 pub fn city_issue(d: &mut Dice) -> Look {
@@ -255,7 +262,7 @@ pub fn city_issue(d: &mut Dice) -> Look {
 /// The one with the squares. It is a different desert, and a different contractor.
 pub fn the_other_desert(d: &mut Dice) -> Look {
     let dust = Skin::new(skin::digital, SAND_BROWN, FIELD_BROWN).size(5.0).gap(d.range(0.55, 0.7)).over(METAL | WOOD);
-    Look { metal: SERVICE_SAND.turned(-6.0), dark: FIELD_BROWN.toned(0.72, 0.8), trim: SERVICE_BLACK.toned(1.1, 1.0), wood: SERVICE_SAND.toned(0.96, 1.0), wrap: WEBBING, blade: EDGE, accent: SERVICE_OLIVE, glow: LAMP, skin: [dust, Skin::none()], ..BARE }
+    Look { metal: SERVICE_SAND.turned(-6.0), dark: FIELD_BROWN.toned(0.72, 0.8), trim: GRAPHITE.toned(1.05, 0.6), wood: SERVICE_SAND.toned(0.96, 1.0), wrap: WEBBING, blade: EDGE, accent: SERVICE_OLIVE, glow: LAMP, skin: [dust, Skin::none()], ..BARE }
 }
 /// Orange, with a white sleeve: it stood in the road for eight months.
 pub fn traffic_cone(d: &mut Dice) -> Look {
@@ -312,7 +319,7 @@ pub fn drill_purpose(d: &mut Dice) -> Look {
 /// White, with a red stripe along the middle and a blue line under it. They have never known that it is called that.
 pub fn jam_sandwich(d: &mut Dice) -> Look {
     let jam = Skin::new(skin::line, ENGINE_RED, SERVICE_BLUE.toned(1.2, 1.1)).size(1.0).gap(2.0).at(d.range(0.3, 0.5)).over(METAL | WOOD);
-    Look { metal: SERVICE_WHITE, dark: SERVICE_BLUE.toned(0.72, 0.7), trim: CAB_YELLOW, wood: SERVICE_WHITE.toned(0.92, 0.8), wrap: POLYMER.weave(Weave::Check), blade: SILVER, accent: ENGINE_RED, glow: GAS_FLAME, skin: [jam, Skin::none()], ..BARE }
+    Look { metal: SERVICE_WHITE, dark: SERVICE_BLUE.toned(0.72, 0.7), trim: PARADE_NICKEL.toned(0.8, 0.8), wood: SERVICE_WHITE.toned(0.92, 0.8), wrap: POLYMER.weave(Weave::Check), blade: SILVER, accent: ENGINE_RED, glow: GAS_FLAME, skin: [jam, Skin::none()], ..BARE }
 }
 /// Squares of yellow and blue as large as a hand, on the principle that it is better to be seen.
 pub fn battenburg(d: &mut Dice) -> Look {
@@ -332,7 +339,7 @@ pub fn canteen_enamel(d: &mut Dice) -> Look {
 }
 /// Silver, green baize, crimson: it lies between the port and the grapes.
 pub fn mess_silver(d: &mut Dice) -> Look {
-    let chased = Skin::new(skin::frieze, MESS_SILVER.toned(0.62, 1.1), MESS_SILVER).rows(LAUREL).over(METAL);
+    let chased = Skin::new(skin::frieze, MESS_SILVER.toned(0.62, 1.1), MESS_SILVER).rows(KEY).over(METAL);
     Look { metal: MESS_SILVER, dark: BAIZE.toned(0.82, 0.8), trim: SCOURED_BRASS, wood: EBONY.toned(1.15, 1.2), wrap: BAIZE, blade: SILVER, accent: PARADE_RED.toned(d.range(1.1, 1.25), 1.1), glow: LAMP, skin: [chased, Skin::none()], ..BARE }
 }
 /// Bearskin, tunic, belt and buttons.
