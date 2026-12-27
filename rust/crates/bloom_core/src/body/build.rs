@@ -1547,7 +1547,7 @@ mod tests {
     #[test]
     fn wounds_stay_where_they_are() {
         let kinds = [MarkKind::Bullet, MarkKind::Slash, MarkKind::Bruise, MarkKind::Burn, MarkKind::Bite, MarkKind::Shock, MarkKind::Suture, MarkKind::Graft, MarkKind::Welt, MarkKind::Prongs, MarkKind::Scorch, MarkKind::Pellets, MarkKind::Exit, MarkKind::Frost, MarkKind::Acid, MarkKind::Bandage];
-        let cut = [MarkKind::Bullet, MarkKind::Slash, MarkKind::Prongs, MarkKind::Scorch, MarkKind::Pellets, MarkKind::Exit, MarkKind::Acid];
+        let cut = [MarkKind::Bullet, MarkKind::Slash, MarkKind::Prongs, MarkKind::Scorch, MarkKind::Pellets, MarkKind::Exit, MarkKind::Acid, MarkKind::Welt];
         let blank = Canvas::filled(ATLAS, ATLAS, Rgb::hex(0x808080));
         for (pi, part) in PART_LIST.iter().enumerate() {
             let u = paint::unwrap(*part);

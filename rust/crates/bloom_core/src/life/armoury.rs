@@ -133,6 +133,10 @@ fn next_in(seed: u64, l: Place, f: &mut Firm, r: &Rack, culture: u8, tier: u8) -
 
 /// What goes into the weapons that stand there, and how much of each such a place likes to have in the drawer.
 pub(super) fn rounds(f: &Firm) -> Vec<(u16, u16)> {
+    if f.trade == MUSEUM {
+        // (behind glass, and empty)
+        return vec![];
+    }
     let dealer = f.trade == ARMS || is_armoury(f.trade);
     let mut v: Vec<(u16, u16)> = vec![];
     for q in f.stock.iter().filter_map(|s| s.piece) {
@@ -395,8 +399,8 @@ impl Society {
         }
         let taste = p.fancy(&w, now);
         let c = w.piece.class;
-        let better = (((p.trusts(&a, &w, 8.0, false) + 6.0) / (mine + 6.0)).ln() * 0.45).clamp(-0.8, 1.1);
-        let (use_, like) = match why { Why::Trade => (1.0, 0.5), Why::Fright => (0.9, 0.5), Why::Fancy => (0.25, 1.35), Why::Rounds | Why::Rid => (0.5, 0.6) };
+        let better = (((p.trusts(&a, &w, 8.0, false) + 6.0) / (mine + 6.0)).ln() * 0.55).clamp(-0.8, 1.1);
+        let (use_, like) = match why { Why::Trade => (1.0, 0.35), Why::Fright => (0.9, 0.5), Why::Fancy => (0.25, 1.35), Why::Rounds | Why::Rid => (0.5, 0.6) };
         // does it go with the work? A hunter wants to hit something at the edge of a wood; nobody takes a rifle to
         // the bank
         let fits = match calling(p.role).iter().find(|k| k.0 == c).map(|k| k.1) {
@@ -435,7 +439,7 @@ impl Society {
         out.keeper = self.present(l).find(|x| *x != id && self.lots[&l].staff.contains(x)).unwrap_or(0);
 
         // ---- what they have, and what they would give for the best of it
-        let value = |p: &Person, s: &Stack| s.arm().zip(s.facts()).map_or(0.0, |(a, w)| p.trusts(&a, &w, 8.0, false));
+        let value = |p: &Person, s: &Stack| p.leans_on(s);
         let p = &self.people[i];
         let mine: Vec<(usize, f32)> = p.bag.slots.iter().enumerate().filter_map(|(k, s)| s.as_ref().filter(|s| s.piece.is_some()).map(|s| (k, value(p, s)))).collect();
         let best = mine.iter().map(|m| m.1).fold(6.0, f32::max);
@@ -463,6 +467,8 @@ impl Society {
             // (the old one goes over the counter, unless there is still something it is better at)
             let changes = |p: &Person, s: &Stack| old.as_ref().is_some_and(|(like, was, _, o)| (!armed || o.piece.map(|q| q.class.is_long()) == s.piece.map(|q| q.class.is_long())) && (*was < value(p, s) || *like < -0.1));
             let there: Vec<(usize, Stack, f32)> = self.lots[&l].stock.slots.iter().enumerate().filter_map(|(k, s)| s.as_ref().filter(|s| s.piece.is_some()).map(|s| (k, s.clone(), s.value() * self.dear(l.0, s).clamp(0.5, 3.0) * 1.2))).collect();
+            // (whoever really wants one is not so particular)
+            let least = 0.33 - 0.2 * (self.people[i].lore.lack.map_or(0.0, |k| k.want) - 0.5).max(0.0);
             let mut pick: Option<(f32, usize, f32)> = None;
             for (k, s, price) in &there {
                 let back = if back >= 1.0 && changes(&self.people[i], s) { back } else { 0.0 };
@@ -470,7 +476,7 @@ impl Society {
                     continue;
                 }
                 let v = self.tempts(id, s, *price, purse + back * 0.8, why, best);
-                if v > 0.33 && pick.is_none_or(|b| v > b.0) {
+                if v > least && pick.is_none_or(|b| v > b.0) {
                     pick = Some((v, *k, *price));
                 }
             }
@@ -1494,8 +1500,14 @@ pub(super) fn would_have(s: &mut Society, id: Id, q: &Stack, price: f32) -> bool
     }
     let why = s.p(id).lore.lack.map_or(Why::Fancy, |k| k.why);
     let purse = s.p(id).coins * 0.6;
-    let mine = arms::best_slot(s.p(id), 8.0, false).and_then(|k| s.p(id).bag.slots[k].as_ref()).and_then(|q| Some(s.p(id).trusts(&q.arm()?, &*q.facts()?, 8.0, false))).unwrap_or(6.0);
+    let mine = arms::best_slot(s.p(id), 8.0, false).and_then(|k| s.p(id).bag.slots[k].as_ref()).map_or(6.0, |q| s.p(id).leans_on(q));
     s.tempts(id, q, price, purse, why, mine) > 0.33
+}
+impl Person {
+    /// What one of their own is worth to them in a fight, worn as it is.
+    fn leans_on(&self, s: &Stack) -> f32 {
+        s.arm().zip(s.facts()).map_or(0.0, |(a, w)| self.trusts(&a, &w, 8.0, false) * (1.0 - w.piece.worn as f32 / 170.0).max(0.4))
+    }
 }
 /// Is a thing of this kind one in particular, and not so many of its kind?
 pub fn is_arm(id: u16) -> bool {
@@ -1581,7 +1593,8 @@ mod tests {
                 let it = feed(q.class);
                 assert!(it == 0 || !p.role.armed() || p.bag.count(it) > 0 || p.bag.iter().any(|s| s.piece == Some(*q) && s.data > 0), "{} has a {} and nothing to put in it", p.name(), q.class.name());
             }
-            assert!(!matches!(p.role, Role::Guard | Role::Soldier) || p.lore.lent.is_some() && p.bag.iter().any(|s| p.on_loan(s)), "{}'s belongs to the town", p.name());
+            // (out of the town's armoury, unless they had one of their own already)
+            assert!(!matches!(p.role, Role::Guard | Role::Soldier) || if p.lore.lent.is_some() { p.bag.iter().any(|s| p.on_loan(s)) } else { v.iter().any(|q| !q.class.is_tool()) }, "{}'s belongs to the town: {:?}, {:?}, {:?}, {:?}", p.name(), p.role, p.lore.lent, p.bag.iter().filter_map(|s| s.piece).map(|q| (q.maker, q.class, q.seed)).collect::<Vec<_>>(), p.age(&clock));
         }
         let mut v: Vec<_> = by.iter().filter(|q| q.1 .1 > 0).collect();
         v.sort_by_key(|q| std::cmp::Reverse(q.1 .1));

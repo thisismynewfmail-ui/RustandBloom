@@ -593,12 +593,12 @@ impl Body {
         let to = (100.0 - was.max(1.0) - secs).clamp(0.0, 99.0);
         if d > to {
             self.ease(to / d);
-            // a cut that closes is gone all at once, and the last of it would come back as
-            // more than its second's worth: the worst of the others keeps that much
-            let over = to - self.harmed();
-            if let Some(w) = self.wounds.iter_mut().max_by(|a, b| a.depth.total_cmp(&b.depth)).filter(|_| over > 0.0) {
-                w.depth += over / (12.0 + 38.0 * w.part.weight().2);
-            }
+        }
+        // a cut that closes is gone all at once, and the last of it would come back as more than its second's worth,
+        // whether it closed just now or while nobody was looking: the worst of the others keeps that much
+        let over = to - self.harmed();
+        if let Some(w) = self.wounds.iter_mut().max_by(|a, b| a.depth.total_cmp(&b.depth)).filter(|_| over > 0.0) {
+            w.depth += over / (12.0 + 38.0 * w.part.weight().2);
         }
         self.wits = self.wits.max(0.55);
         self.shock = self.shock.min(0.6);

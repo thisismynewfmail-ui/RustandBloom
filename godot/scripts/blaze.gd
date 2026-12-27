@@ -343,7 +343,7 @@ func _loosed(e: Dictionary) -> void:
 	if by != 1 and game and how != How.FIRE:
 		var vel: Vector3 = e["vel"]
 		var ear: Vector3 = game.player.cam.global_position
-		var t := (ear - e["from"]).dot(vel) / maxf(vel.length_squared(), 1.0)
+		var t: float = (ear - e["from"]).dot(vel) / maxf(vel.length_squared(), 1.0)
 		if t > 0.05 and t < 3.0 and (e["from"] + vel * t).distance_to(ear) < 4.0 and _passing.size() < 8:
 			_passing.append([t, e["from"], e["from"] + vel * (t + 0.5), how])
 	air.fly(e["id"], by, a[0], e["from"], e["vel"], e["fall"], at, hue, a[3], _m[a[1]] if a[1] != "" else -1, a[2])

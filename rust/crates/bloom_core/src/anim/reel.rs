@@ -439,7 +439,7 @@ const ROWS: &[Row] = &[
     ]),
     // ---- an arrow stays. They look at it, and close a hand round it
     row(ARROW, ARM, E, &[
-        K(0.0, Be(&THROWN, 0.7)), K(0.0, Near(Arm::Flung)), K(0.24, Look(Place)), K(0.4, Be(&OVER_ARM, 0.9)), K(0.26, Far(HOVER)), K(0.4, Near(Arm::At(&CRADLE))), K(0.8, Far(SHAFT)), K(0.9, Shake(7.0, 0.9)), K(4.4, Over),
+        K(0.0, Be(&THROWN, 0.7)), K(0.0, Near(Arm::Flung)), K(0.24, Look(Place)), K(0.26, Far(HOVER)), K(0.4, Be(&OVER_ARM, 0.9)), K(0.4, Near(Arm::At(&CRADLE))), K(0.8, Far(SHAFT)), K(0.9, Shake(7.0, 0.9)), K(4.4, Over),
     ]),
     row(ARROW, LEG, E, &[
         K(0.0, Be(&LEG_OUT, 0.8)), K(0.0, Struck(Leg::Swept)), K(0.0, Far(Arm::At(&BALANCE))), K(0.26, Look(Place)), K(0.26, Near(HOVER)), K(0.3, Struck(Leg::Light)), K(0.4, Be(&LAME, 1.1)), K(0.7, Near(SHAFT)), K(0.9, Shake(7.0, 0.9)), K(1.0, Far(PRESS)), K(4.4, Over),
@@ -2451,14 +2451,15 @@ mod tests {
     #[test]
     fn every_blow_everywhere() {
         let mut bad = vec![];
-        let mut look = |a: &Animator, what: &dyn Fn() -> String| {
+        let mut look = |a: &Animator, soft: bool, what: &dyn Fn() -> String| {
             for (i, m) in a.frames.0.iter().enumerate() {
                 let t: Vec3 = m.translation.into();
                 assert!(t.is_finite() && t.length() < 160.0, "{} {t}: {}", NAMES[i], what());
             }
             let low = a.lowest(&a.frames);
             let hands = [false, true].map(|r| a.grip(r).translation.y);
-            if low < -1.2 || hands[0].min(hands[1]) < -0.6 {
+            // (a bed gives a little under whoever drops into it)
+            if low < if soft { -2.8 } else { -1.2 } || hands[0].min(hands[1]) < -0.6 {
                 bad.push(format!("{}: {low:.1}, hands {:.1} and {:.1}", what(), hands[0], hands[1]));
             }
         };
@@ -2479,12 +2480,14 @@ mod tests {
                         // struck hard, they are down before they know it, and up again after a while
                         d.stance = if st == Stance::Stand && r.force > 1.0 && f < 24 { Stance::Down } else { st };
                         a.update(1.0 / 15.0, &d);
-                        look(&a, &|| format!("{how:?} on the {part:?}, {st:?}, {:.1} s", r.t));
+                        look(&a, st == Stance::Lie, &|| format!("{how:?} on the {part:?}, {st:?}, {:.1} s", r.t));
                     }
                 }
             }
         }
-        assert!(bad.is_empty(), "{} times, in texels:\n  {}", bad.len(), bad.iter().take(30).cloned().collect::<Vec<_>>().join("\n  "));
+        // (every so many of them, so that one sees all sorts)
+        let some: Vec<String> = bad.iter().step_by((bad.len() / 40).max(1)).cloned().collect();
+        assert!(bad.is_empty(), "{} times, in texels:\n  {}", bad.len(), some.join("\n  "));
     }
 
     /// The smaller ones take it as anybody would, and get over it.
