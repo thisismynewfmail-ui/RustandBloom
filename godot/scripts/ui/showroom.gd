@@ -12,6 +12,7 @@ var lot := Vector2i.ZERO
 var d := {}
 var tab := 0
 var pick := {}  # which offer
+var made := {}  # and of one who stands there, all there is to know (`world.droid`)
 var coat := 0
 var sprays := []
 var said := ""
@@ -134,9 +135,9 @@ func _choose(q: Dictionary) -> void:
 	pick = q
 	said = ""
 	coat = 0
+	made = world.droid(q["id"]) if q.has("id") else {}
 	if q.has("id"):
-		var who: Dictionary = world.droid(q["id"])
-		_sit(int(q["id"]), who.get("tall", 1.65))
+		_sit(int(q["id"]), made.get("tall", 1.65))
 		turn = 0.0
 	else:
 		_sit(0, 1.65)
@@ -171,7 +172,7 @@ func paint() -> void:
 	_brochure(Rect2(f.end.x + 14, z.position.y, z.end.x - f.end.x - 14, z.size.y))
 	if f.end.y + 34.0 < z.end.y:
 		var here := _those(0).size()
-		para(Vector2(f.position.x + 2, f.end.y + 6), ("There %s on a plinth." % ("is one of them" if here == 1 else "are %d of them" % here) if here > 0 else "Nobody stands on the plinths just now.") + " What is ordered is made while you wait.", f.size.x - 6.0, 14, UI.DIM, 3)
+		para(Vector2(f.position.x + 2, f.end.y + 6), ("There %s on a plinth." % ("is one of them" if here == 1 else "are %d of them" % here) if here > 0 else "Nobody stands on the plinths just now.") + " Whoever is ordered is put together here.", f.size.x - 6.0, 14, UI.DIM, 3)
 
 
 func _offers(r: Rect2, whole: Rect2) -> void:
@@ -253,7 +254,9 @@ func _brochure(r: Rect2) -> void:
 		DroidCard.ability(self, Rect2(r.position.x, y, r.size.x, 22), i, does[i]["name"], does[i]["v"], does[i]["text"], 0.4057)
 		y += 22.0
 	y += 8.0
-	if not pick.has("id"):
+	if pick.has("id") and not made.is_empty():
+		_pieces(Rect2(r.position.x, y, r.size.x, 100))
+	elif not pick.has("id"):
 		UI.text(self, Vector2(r.position.x, y + 14), "In %s" % (String(sprays[coat - 1]["name"]) if coat > 0 else "the colours it was drawn in"), 14, NAME, "label")
 		_swatches(Rect2(r.position.x, y + 20, r.size.x, 104), sprays, coat, func(i): coat = i; _dress_stand())
 	var short: bool = pick["price"] > d.get("coins", 0.0)
@@ -262,9 +265,31 @@ func _brochure(r: Rect2) -> void:
 		para(Vector2(r.position.x, foot - 72.0), said, r.size.x, 15, UI.AMBER if bad else UI.GLOW, 2)
 	if pick.has("id"):
 		var w := (r.size.x - 8.0) * 0.5
-		button("ask", Rect2(r.position.x, foot - 40, w, 34), "Talk to %s" % String(pick["name"]).get_slice(" ", 0), func(): game.open("meet", {"id": int(pick["id"]), "talk": true}), {"emblem": "talk", "size": 14, "off": not pick["on"]})
+		button("ask", Rect2(r.position.x, foot - 40, w, 34), "Talk to %s" % made.get("given", "it"), func(): game.open("meet", {"id": int(pick["id"]), "talk": true}), {"emblem": "talk", "size": 14, "off": not pick["on"]})
 		button("over", Rect2(r.position.x + w + 8.0, foot - 40, w, 34), "Look it over", func(): game.open("droid", {"id": int(pick["id"])}), {"emblem": "lens", "size": 14})
-	button("buy", Rect2(r.position.x, foot, r.size.x, 50), "%s, %s" % ["Take %s home" % String(pick["name"]).get_slice(" ", 0) if pick.has("id") else "Have one made", _coins(pick["price"])], _buy, {"emblem": "coin", "tone": "amber", "size": 18, "off": short, "tip": "You have not got that. It is %s more" % _coins(pick["price"] - d.get("coins", 0.0)) if short else ""})
+	button("buy", Rect2(r.position.x, foot, r.size.x, 50), "%s, %s" % ["Take %s home" % made.get("given", "it") if pick.has("id") else "Have one made", _coins(pick["price"])], _buy, {"emblem": "coin", "tone": "amber", "size": 18, "off": short, "tip": "You have not got that. It is %s more" % _coins(pick["price"] - d.get("coins", 0.0)) if short else ""})
+
+
+## The six parts of whoever stands there, with nothing said that is not so.
+func _pieces(r: Rect2) -> void:
+	var w := (r.size.x - 5.0 * 5.0) / 6.0
+	for i in 6:
+		var at: String = ["head", "torso", "left_arm", "right_arm", "left_leg", "right_leg"][i]
+		var b := UI.snap(Rect2(r.position.x + i * (w + 5.0), r.position.y, w, minf(w, 76.0)))
+		var s = made["parts"].get(at)
+		if s is Dictionary:
+			UI.slot(self, b, false, warm("piece" + at) > 0.3)
+			UI.stack(self, b, s, world)
+			hot("piece" + at, b, Callable())
+			if over == "piece" + at:
+				_card = [s, ""]
+		elif made["sockets"].has(at):
+			UI.ramp(self, b, Color("3a0616"), Color("1c0309"))
+			UI.frame(self, b, Color(UI.RED, 0.6), 1.0)
+			UI.icon(self, b.get_center(), DroidCard.SIGN[at], b.size.y * 0.55, Color(UI.RED, 0.6))
+		else:
+			UI.stud(self, b)
+		UI.text(self, Vector2(b.get_center().x, b.end.y + 15.0), DroidCard.called(at), 12, SUB if s is Dictionary else LACK if made["sockets"].has(at) else UI.FAINT, "text", 1, w)
 
 
 func _buy() -> void:

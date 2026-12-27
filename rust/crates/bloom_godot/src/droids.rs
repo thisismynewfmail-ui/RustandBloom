@@ -42,6 +42,9 @@ use std::hash::{Hash, Hasher};
 
 type Place = (u16, u16);
 
+/// Whoever is no further off than this has come along with one, metres.
+const WITH_ONE: f32 = 9.0;
+
 fn lot_of(l: Vector2i) -> Place {
     (l.x.max(0) as u16, l.y.max(0) as u16)
 }
@@ -108,6 +111,7 @@ pub fn tell(s: &Stack, d: &mut VarDictionary) {
     put("broken", q.broken().to_variant());
     put("wear", (q.wear as i64).to_variant());
     put("holes", (q.holes as i64).to_variant());
+    put("coat", (q.coat as i64).to_variant());
     put("mass", l.mass().to_variant());
     put("coins", coins.to_variant());
     put("hours", hours.to_variant());
@@ -794,32 +798,31 @@ impl BloomWorld {
         self.stage(|st| {
             let y = st.yard_of(l);
             let parts: VarArray = y.parts.iter().enumerate().map(|(i, (x, price))| { let mut d = part_dict(*x); d.set("price", *price); d.set("at", i as i64); d.to_variant() }).collect();
-            let heads: VarArray = y
-                .heads
-                .iter()
-                .filter_map(|(id, price)| {
-                    let p = st.soc.p(*id);
-                    let d = p.droid.as_deref()?;
-                    let mut q = part_dict(Lump::from(d.head));
-                    q.set("id", *id as i64);
-                    q.set("price", *price);
-                    q.set("called", p.name().as_str());
-                    q.set("say", st.speaks_of_itself(*id).as_str());
-                    q.set("body", d.describe().as_str());
-                    q.set("on", d.on);
-                    q.set("charge", d.charge);
-                    q.set("sort", d.class().name());
-                    Some(q.to_variant())
-                })
-                .collect();
+            // (a face, a name, and what they have to say for themselves)
+            let one = |id: Id, price: f32| {
+                let p = st.soc.p(id);
+                let d = p.droid.as_deref()?;
+                let mut q = part_dict(Lump::from(d.head));
+                q.set("id", id as i64);
+                q.set("price", price);
+                q.set("called", p.name().as_str());
+                q.set("given", p.given.as_str());
+                q.set("say", st.speaks_of_itself(id).as_str());
+                q.set("body", d.describe().as_str());
+                q.set("on", d.on);
+                q.set("charge", d.charge);
+                q.set("sort", d.class().name());
+                Some(q.to_variant())
+            };
+            let heads: VarArray = y.heads.iter().filter_map(|(id, price)| one(*id, *price)).collect();
             let yours: VarArray = st.soc.p(PLAYER).bag.slots.iter().enumerate().filter_map(|(i, s)| { let s = s.as_ref().filter(|s| !s.locked())?; let l = s.lump.as_deref()?; let mut d = part_dict(*l); d.set("price", l.worth() * y.pays); d.set("at", i as i64); Some(d.to_variant()) }).collect();
             // whoever is with one, and could be taken to pieces here
-            let near: Vec<Id> = st.live.iter().flatten().map(|a| a.id).filter(|i| st.soc.p(*i).droid.as_ref().is_some_and(|d| d.owner == PLAYER) && st.near_enough(PLAYER, *i).is_ok()).collect();
+            let near: Vec<Id> = st.live.iter().flatten().filter(|a| (a.pos - st.you.pos).length() < WITH_ONE).map(|a| a.id).filter(|i| st.soc.p(*i).droid.as_ref().is_some_and(|d| d.owner == PLAYER)).collect();
             let held = st.soc.p(PLAYER).bag.iter().filter_map(|s| s.lump.as_ref()).map(|l| l.limb.soul).filter(|i| *i != 0);
             let mut who: Vec<Id> = near.into_iter().chain(held).collect();
             who.sort_unstable();
             who.dedup();
-            let with: VarArray = who.into_iter().filter_map(|id| { let p = st.soc.p(id); let d = p.droid.as_deref()?; let mut q = part_dict(Lump::from(d.head)); q.set("id", id as i64); q.set("called", p.name().as_str()); q.set("body", d.describe().as_str()); q.set("on", d.on); q.set("say", st.speaks_of_itself(id).as_str()); q.set("price", d.worth() * y.pays); Some(q.to_variant()) }).collect();
+            let with: VarArray = who.into_iter().filter_map(|id| one(id, st.soc.p(id).droid.as_deref()?.worth() * y.pays)).collect();
             let mut d = house(st, l).unwrap_or_default();
             d.extend_dictionary(&vdict! { "parts" => &parts, "heads" => &heads, "pays" => y.pays, "yours" => &yours, "with" => &with, "coins" => st.soc.p(PLAYER).coins }, true);
             d

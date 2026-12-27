@@ -5,7 +5,7 @@ extends DroidPage
 ## somewhere to go it has not come off, for whatever comes off is worth a grade less from then on.
 
 ## The pages under the pack, and their pictures.
-const TABS := [["Can do", "medal"], ["Parts", "part"], ["Wears", "suit"], ["Past", "hourglass"], ["Make", "doc"]]
+const TABS := [["Able", "medal"], ["Parts", "part"], ["Dress", "suit"], ["Past", "hourglass"], ["Make", "doc"]]
 const GLASS := Vector2(252, 452)  # what the figure stands behind
 const BIG := 78.0  # a place on the figure
 const PX := 47.95  # and one for anything else
@@ -570,7 +570,33 @@ func _who(r: Rect2) -> void:
 	_meter(Rect2(r.position.x, y + 58, r.size.x, 29), 2, "uneasy" if who["dread"] > 0.3 else "comfort", "Bears it", 1.0 - who["dread"], UI.tone(1.0 - who["dread"]), who["bears"])
 	_meter(Rect2(r.position.x, y + 87, r.size.x, 29), 3, "knot", "Governor", who["govern"], "ice", who["governed"])
 	y += 126.0
-	_keys(Rect2(r.position.x, y, r.size.x, r.end.y - y))
+	# ---- and what it makes of whoever is reading this: whether it does as it is told hangs on that as well
+	var foot := 0.0
+	if r.end.y - y > 396.0 and who["alive"]:
+		foot = 106.0
+		var z := Rect2(r.position.x, r.end.y - foot, r.size.x, foot)
+		var h := UI.heading(self, z.position, "What it makes of you", z.size.x)
+		for i in 3:
+			var e: Array = [["like", "Likes you", "fun", "cannot stand you", "is fond of you"], ["trust", "Trusts you", "safety", "would not turn its back on you", "would go anywhere with you"], ["fear", "Fears you", "uneasy", "", "flinches when you move"]][i]
+			_leaning(Rect2(z.position.x, z.position.y + h + i * 27.0, z.size.x, 27), i, e, who[e[0]])
+	_keys(Rect2(r.position.x, y, r.size.x, r.end.y - y - foot))
+
+
+## Something it feels for one, which may be less than nothing: from the middle to the right, or to the left. In words as well, for
+## whoever does not care for gauges.
+func _leaning(b: Rect2, i: int, t: Array, v: float) -> void:
+	b = UI.snap(Rect2(b.position, b.size - Vector2(0, 2)))
+	var m := b.get_center().y
+	draw_rect(b, LINE if i % 2 == 0 else LINE_LOW)
+	UI.sign_at(self, Vector2(b.position.x + 17, m), t[2], 18.0)
+	UI.text(self, Vector2(b.position.x + 34, m + 5), t[1], 14, NAME, "label", 0, 92.0)
+	var g := Rect2(b.position.x + 128, m - 5, b.size.x * 0.27, 10)
+	if t[3] == "":
+		UI.thread(self, g, v, UI.RED if v > 0.3 else UI.DIM)
+	else:
+		UI.either(self, g, v)
+	var how: String = t[4] if v > 0.6 else (t[3] if v < -0.45 else ["does", "somewhat", "hardly", "not much"][0 if v > 0.35 else (1 if v > 0.12 else (2 if v > -0.12 else 3))])
+	UI.text(self, Vector2(g.end.x + 10, m + 5), how, 14, SUB, "text", 0, b.size.x - 146.0 - g.size.x)
 
 
 static func _long(hours: float) -> String:
@@ -580,7 +606,7 @@ static func _long(hours: float) -> String:
 func _keys(r: Rect2) -> void:
 	var y := r.position.y + UI.heading(self, r.position, "What it can be told", r.size.x)
 	var w := (r.size.x - 6.0) * 0.5
-	var h := minf((r.end.y - y - 24.0) / 7.0, 42.0)
+	var h := minf((r.end.y - y - 24.0) / 6.0, 42.0)
 	var at := func(n: int) -> Rect2: return Rect2(r.position.x + (n % 2) * (w + 6.0), y + (n / 2) * h + (24.0 if n > 3 else 0.0), w, h - 5.0)
 	for i in BIDS.size():
 		var q: Array = BIDS[i]

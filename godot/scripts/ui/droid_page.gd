@@ -88,12 +88,13 @@ func _on_glass(f: Rect2, at: Vector3) -> Vector2:
 	return f.position + face.cam.unproject_position(at) * f.size / Vector2(face.size)
 
 
-## The figure on the blue of a screen; and if nobody can see it, why, in a word or two. It is turned by dragging it.
+## The figure on the blue of a screen; and if nobody can see it, why, in a word or two (or nothing, for whoever has something
+## else to show). It is turned by dragging it.
 func _behind_glass(f: Rect2, why: String) -> void:
 	UI.ramp(self, f, Color("3f719c"), Color("234766"))
 	if _there:
 		draw_texture_rect(face.get_texture(), f, false)
-	else:
+	elif why != "":
 		UI.emblem(self, f.get_center() - Vector2(0, 24), "droid", 84.0, 0.35)
 		var v := UI.flow(why, 14, f.size.x - 24.0)
 		for i in v.size():

@@ -173,14 +173,24 @@ func _found(r: Rect2, whole: Rect2) -> void:
 		UI.text(self, Vector2(q.end.x + 10, c.position.y + 38), sentence(p["whose"]), 13, SUB, "text", 0, 214.0)
 		DroidCard.pips(self, Vector2(c.position.x + 380.0, c.position.y + 17.0), s["grade"], s["hue"])
 		UI.text(self, Vector2(c.position.x + 380.0, c.position.y + 38.0), s["grade_name"], 13, s["hue"], "bold", 2)
+		hot(k, c, _choose.bind(id))
+		if over == k:
+			_card = [s, ""]
+		if tab == 1:
+			# (here it is what colour it is that one wants to know)
+			var had: int = s.get("coat", 0)
+			var dab := UI.snap(Rect2(c.end.x - 40.0, c.position.y + 11.0, 28.0, c.size.y - 22.0))
+			draw_rect(dab, sprays[had - 1]["hue"] if had > 0 else Color("0a1a16"))
+			UI.frame(self, dab, UI.EDGE, 1.0)
+			if had == 0:
+				draw_line(dab.position + Vector2(3, dab.size.y - 3), Vector2(dab.end.x - 3, dab.position.y + 3), UI.DIM, 1.5, true)
+			UI.text(self, Vector2(dab.position.x - 10.0, c.get_center().y + 5), sprays[had - 1]["name"] if had > 0 else "as it came", 14, SUB, "text", 2, 150.0)
+			return
 		var next: Array = p["mend"].filter(func(x): return x["to"] > s["grade"])
 		var all: Array = p["mend"].filter(func(x): return x["to"] == 5)
 		UI.text(self, Vector2(c.end.x - 12, c.position.y + 20), "as new" if next.is_empty() else "%s: %s" % [["", "bare", "failing", "worn", "sound", "pristine"][next[0]["to"]], _coins(next[0]["coins"])], 14, UI.COIN if not next.is_empty() else UI.DIM, "label", 2)
 		if next.size() > 1:
-			UI.text(self, Vector2(c.end.x - 12, c.position.y + 38), "pristine: %s" % _coins(all[0]["coins"]), 13, SUB, "text", 2)
-		hot(k, c, _choose.bind(id))
-		if over == k:
-			_card = [s, ""], false)
+			UI.text(self, Vector2(c.end.x - 12, c.position.y + 38), "pristine: %s" % _coins(all[0]["coins"]), 13, SUB, "text", 2), false)
 	pager("p", whole)
 	var w := (r.size.x - 8.0) * 0.5
 	var ill := list.filter(func(p): return p["part"]["grade"] < 5 or p["part"]["wear"] > 7 or p["part"]["holes"] > 0)

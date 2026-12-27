@@ -176,7 +176,7 @@ func _shelves(r: Rect2) -> void:
 			if t:
 				# (whoever is off is only a shape there)
 				draw_texture_rect(t, c, false, Color.WHITE if h["on"] else Color(0.45, 0.48, 0.55))
-			UI.text(self, Vector2(c.get_center().x, y + 23.0), String(h["called"]).get_slice(" ", 0), 13, (UI.TEXT if h["on"] else UI.DIM) if not on else UI.GLOW, "label", 1, px - 6.0)
+			UI.text(self, Vector2(c.get_center().x, y + 23.0), h["called"], 13, (UI.TEXT if h["on"] else UI.DIM) if not on else UI.GLOW, "label", 1, px - 6.0)
 			hot(k, Rect2(c.position, Vector2(c.size.x, px + 22.0)), _pick.bind(int(h["id"])))
 			if over == k:
 				_tip = "%s, a %s. %s" % [h["called"], h["sort"], _coins(h["price"])])
@@ -194,8 +194,9 @@ func _pick(id: int) -> void:
 ## Whoever has been chosen: a face, a few words of their own, and what can be done about it.
 func _one(r: Rect2, h: Dictionary, belt: bool) -> void:
 	var f := UI.snap(Rect2(r.position + Vector2((r.size.x - GLASS.x) * 0.5, 0), GLASS))
-	_behind_glass(f, "Not to be seen from here")
+	_behind_glass(f, "")
 	if not _there:
+		# (too far off for the glass: then as it was when it was written down)
 		DroidCard.picture(self, f.grow(-50.0), h, world, 0.9)
 	var y := f.end.y + 8.0
 	UI.lit(self, Vector2(r.position.x + 2, y + 18), h["called"], 19, UI.GLOW if h["on"] else Color("d8a8b0"), "head", 0, r.size.x - 4.0)
@@ -213,10 +214,10 @@ func _one(r: Rect2, h: Dictionary, belt: bool) -> void:
 	button("ask", Rect2(r.position.x, foot - 42, w, 36), "Talk", func(): game.open("meet", {"id": id, "talk": true}), {"emblem": "talk", "size": 15, "off": not h["on"]})
 	button("over", Rect2(r.position.x + w + 8.0, foot - 42, w, 36), "Look it over", func(): game.open("droid", {"id": id}), {"emblem": "lens", "size": 15})
 	if belt:
-		_twice_over("belt", Rect2(r.position.x, foot, r.size.x, 46), "Onto the belt, for %s" % _coins(h["price"]), "That is the end of %s" % String(h["called"]).get_slice(" ", 0), _end_of.bind(id, String(h["called"])), {"emblem": "press", "tone": "red", "size": 17})
+		_twice_over("belt", Rect2(r.position.x, foot, r.size.x, 46), "Onto the belt, for %s" % _coins(h["price"]), "That is the end of %s" % h["given"], _end_of.bind(id, String(h["called"])), {"emblem": "press", "tone": "red", "size": 17})
 	else:
 		var short: bool = h["price"] > d.get("coins", 0.0)
-		button("buy", Rect2(r.position.x, foot, r.size.x, 46), "Take %s away, %s" % [String(h["called"]).get_slice(" ", 0), _coins(h["price"])], _buy.bind(id), {"emblem": "coin", "tone": "amber", "size": 17, "off": short, "tip": "You have not got that" if short else ""})
+		button("buy", Rect2(r.position.x, foot, r.size.x, 46), "Take %s away, %s" % [h["given"], _coins(h["price"])], _buy.bind(id), {"emblem": "coin", "tone": "amber", "size": 17, "off": short, "tip": "You have not got that" if short else ""})
 
 
 func _buy(id: int) -> void:
@@ -250,16 +251,6 @@ func _belt(r: Rect2) -> void:
 		x += 34.0
 	for i in 9:
 		draw_circle(Vector2(g.position.x + 40.0 + i * (g.size.x - 80.0) / 8.0, y + 46.0), 10.0, Color("24262e"))
-	# the jaws at the end of it
-	var bite := absf(sin(age * 2.2))
-	for side in [-1.0, 1.0]:
-		var m := Vector2(g.end.x - 62.0, y - 30.0 + side * (18.0 + 26.0 * bite))
-		var teeth := PackedVector2Array([m + Vector2(-46, side * 60), m + Vector2(-46, 0)])
-		for i in 5:
-			teeth.append(m + Vector2(-46.0 + (i + 0.5) * 18.4, -side * 16.0))
-			teeth.append(m + Vector2(-46.0 + (i + 1.0) * 18.4, 0))
-		teeth.append(m + Vector2(46, side * 60))
-		draw_colored_polygon(teeth, Color("5c2430") if side > 0.0 else Color("6a2c38"))
 	# what lies on it: whatever was brought in this morning, on its way
 	var parts: Array = d.get("parts", [])
 	for i in mini(parts.size(), 7):
@@ -269,6 +260,7 @@ func _belt(r: Rect2) -> void:
 		var t := ArmsCard._dry(world.part_picture(parts[i]["lump"], roundi(96 * UI.k), roundi(60 * UI.k)))
 		if t:
 			draw_texture_rect(t, Rect2(g.position.x + at, y - 56.0, 96, 60), false)
+	_jaws(Rect2(g.end.x - 116.0, y - 150.0, 104.0, 196.0))
 	para(Vector2(g.position.x + 14, g.position.y + 8), "Whatever goes onto it comes out at the other end by the kilo. They pay %d in the hundred of what it was worth." % roundi(d.get("pays", 0.0) * 100.0), g.size.x - 28.0, 15, SUB, 3)
 	para(Vector2(g.position.x + 14, g.end.y - 62), "The shelves face this way. Nobody has ever said why.", g.size.x - 28.0, 14, UI.DIM, 2)
 	# whoever is with one
@@ -290,6 +282,35 @@ func _belt(r: Rect2) -> void:
 	var one := v.filter(func(h): return int(h["id"]) == pick)
 	if not one.is_empty():
 		_one(Rect2(a.end.x + 14, r.position.y, r.end.x - a.end.x - 14, r.size.y), one[0], true)
+
+
+## What stands at the end of it, and does not stand still: steel above and steel below, and the light of the furnace between.
+func _jaws(r: Rect2) -> void:
+	var bite := pow(absf(sin(age * 1.9)), 0.6)
+	var gap := 10.0 + 58.0 * bite
+	var mid := r.end.y - 66.0
+	draw_rect(r, Color("0a0406"))
+	UI.halo(self, Rect2(r.position.x + 8.0, mid - gap * 0.5 - 6.0, r.size.x - 16.0, gap + 12.0), Color(1.0, 0.28, 0.12, 0.10 + 0.10 * bite), 10)
+	UI.ramp(self, Rect2(r.position.x + 6.0, mid - gap * 0.5, r.size.x - 12.0, gap), Color("5a1408"), Color("a83a14"))
+	var w := (r.size.x - 8.0) / 5.0
+	for side: float in [-1.0, 1.0]:
+		var edge := mid + side * gap * 0.5
+		var far := r.position.y if side < 0.0 else r.end.y
+		var b := Rect2(r.position.x + 4.0, minf(edge, far), r.size.x - 8.0, absf(far - edge))
+		UI.ramp(self, b, Color("6c7078") if side < 0.0 else Color("4a4d56"), Color("3a3d45") if side < 0.0 else Color("24262c"))
+		for i in 5:
+			var x := b.position.x + i * w
+			var tooth := PackedVector2Array([Vector2(x, edge), Vector2(x + w * 0.5, edge - side * 17.0), Vector2(x + w, edge)])
+			draw_colored_polygon(tooth, Color("7c808a") if side < 0.0 else Color("565a64"))
+			draw_polyline(PackedVector2Array([tooth[0], tooth[1]]), Color("b4b8c2"), 1.2, true)
+		# (the stripes that say: not your hand)
+		var s := Rect2(b.position.x, edge + side * 14.0 - (7.0 if side > 0.0 else 0.0), b.size.x, 7.0)
+		draw_rect(s, Color("1a1408"))
+		var k := s.position.x + 2.0
+		while k < s.end.x - 8.0:
+			draw_colored_polygon(PackedVector2Array([Vector2(k, s.end.y), Vector2(k + 5.0, s.position.y), Vector2(k + 11.0, s.position.y), Vector2(k + 6.0, s.end.y)]), Color("c8961e"))
+			k += 14.0
+	UI.frame(self, r, Color("05060a"), 2.0)
 
 
 func _end_of(id: int, name: String) -> void:
