@@ -41,7 +41,7 @@ static func fill(st: Node3D, args: Dictionary) -> void:
 		var at := Vector3(((cols - 1) * 0.5 - i % cols) * wide, (rows - 1 - i / cols) * tall, 0.0)
 		if head:
 			at.y += 1.45 - float(what.get("tall", 1.6)) * 0.90
-		top = maxf(top, float(what.get("tall", 1.6)))
+		top = maxf(top, float(what.get("top", what.get("tall", 1.6))))
 		r.position += at
 		r.rotation.y = deg_to_rad(float(stand[i][2]))
 	if args.has("night"):

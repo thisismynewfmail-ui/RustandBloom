@@ -2048,6 +2048,7 @@ impl BloomBlaze {
     /// How much may flicker, 0 .. 1: `Prefs`.
     #[func]
     fn flicker(&self, k: f32) {
+        bloom_core::anim::reel::CALM.store(k < 0.5, Relaxed);
         CALM.store(k < 0.5, Relaxed);
     }
     /// How hard it rains.

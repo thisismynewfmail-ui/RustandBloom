@@ -7,10 +7,13 @@ extends RefCounted
 ## where on the part, `mark=1` leaves the wound on them, `stance=sit`, `do=aim`, `view`, `speed`, `male=1`, `who=7` for anybody.
 ## `how=none` strikes nobody: for what goes on by itself, `alight=1`, `chill=1`, `ring=1`, `cringe=1`, `limp_al=1`...
 ## `own=1` shows one's own arms, as one sees them, at the first of the moments.
+##
+## `droid=nandroid` (`model`, `grade`, `lose`, `mix`, `wear`) does it to somebody who was put together, and `fit=0.7` is current that has
+## hold of them and is not letting go. The whole of it, with somebody in there, is to be had in the game: `studio_range.gd`.
 
 const STEP := 1.0 / 60.0
 const EYE := Vector3(0, 1.52, 0)
-const WOES := ["limp_al", "limp_ar", "limp_ll", "limp_lr", "alight", "chill", "acid", "ring", "cringe"]
+const WOES := ["limp_al", "limp_ar", "limp_ll", "limp_lr", "alight", "chill", "acid", "ring", "cringe", "fit", "smoke", "torn_neck", "torn_al", "torn_ar", "torn_ll", "torn_lr"]
 
 
 static func _some(args: Dictionary, key: String, or_else: String) -> PackedStringArray:
@@ -33,7 +36,13 @@ static func fill(st: Node3D, args: Dictionary) -> void:
 		var part := parts[mini(j, parts.size() - 1)]
 		for i in n:
 			var r: NpcRig = st._rig()
-			if args.has("who"):
+			if args.has("droid"):
+				var o := {"class": args["droid"], "seed": args.get("seed", "1"), "wear": args.get("wear", "nanuniform,lobecap" if args["droid"] == "nandroid" else "")}
+				for k in ["model", "grade", "lose", "mix", "holes", "soot"]:
+					if args.has(k):
+						o[k] = args[k]
+				r.build_droid(o)
+			elif args.has("who"):
 				r.build_random(int(args["who"]), args.get("male", "0") == "1", args.get("tag", "metro"), 0.5, 30.0)
 			else:
 				r.build_reference()

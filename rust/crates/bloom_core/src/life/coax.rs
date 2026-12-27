@@ -205,6 +205,11 @@ impl Parley {
         let find = |a: Ask| v.iter().find(|c| c.ask == a).cloned();
         meant(t).filter(|a| made || matches!(a, Ask::SellOne | Ask::Theirs | Ask::Androids)).and_then(find).or_else(|| super::talk::meant(t).and_then(find))
     }
+    /// Told something in so many words that is none of the things it knows an answer to: it says so, or it says what it would have said
+    /// next in any case.
+    pub fn at_a_loss(&self, s: &Society, r: &mut Rng) -> String {
+        if r.chance(0.6) { said(s, self.with, PLAYER, Cog::Puzzled, None, r) } else { line(s, self.with, PLAYER, &super::talk::topic(s, self.with, PLAYER, r), r) }
+    }
     /// Is it standing before one, or at least to be got at? (Nobody is lifted out of a lamp down a wire.)
     fn here(&self) -> bool {
         !self.phone

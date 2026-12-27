@@ -393,6 +393,7 @@ impl Stage {
                 v.news = true;
             }
             self.seats(&v);
+            self.carries_heads(&v);
             let done = v.m.rest > 0.7 && v.crew[0] == 0 && !v.spec().floats() && v.auto.is_none();
             self.soc.fleet.all.insert(id, v);
             if done && self.soc.fleet.get(id).is_some_and(|v| !v.m.asleep) {
@@ -496,6 +497,7 @@ impl Stage {
         if speed < 2.4 {
             return;
         }
+        self.jolts_heads(v, speed);
         let k = ((speed - 2.2) / 15.0).clamp(0.0, 1.0).powf(1.25);
         match worst {
             Bang::Ground { .. } => {

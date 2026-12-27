@@ -1060,9 +1060,11 @@ fn town_yard(k: &mut Work) -> (i32, i32) {
     for x in 5..=10 {
         k.put(x, 5, zb, st(STEEL, if x % 2 == 0 { shape::STAIR_TOP + S as u16 } else { shape::SLAB_TOP }));
     }
-    k.prop(p::CLIMBING_BELT, 7.5, 1.0, 21.2, 1.0);
+    // (up to the very edge of the hopper, or it would only be thrown at it; and its upper legs stand on a pier that was left for them)
+    k.prop(p::CLIMBING_BELT, 7.5, 1.0, 22.1, 1.0);
     k.fill((5, 0, 23), (10, 0, 26), AIR);
     k.floor((5, 23, 10, 26), -1, |_, _| RUST_PLATE);
+    k.put(7, 0, 23, CONCRETE_DARK);
     k.prop(p::CRUSHER, 7.5, 0.0, 24.7, 2.0);
     k.rail((4, 22, 11, 27), 1, st(STEEL_DARK, shape::FENCE));
     for x in 5..=10 {
@@ -1568,9 +1570,10 @@ fn head_wall(k: &mut Work) {
         heap(k, (2, a, 7, b), high - (i == 2) as i32, W);
     }
     // ---- the machine at the end, and the belt up to it
-    k.prop(p::CLIMBING_BELT, 9.5, 1.0, 21.4, 1.0);
+    k.prop(p::CLIMBING_BELT, 9.5, 1.0, 22.3, 1.0);
     k.fill((7, 0, 23), (12, 0, 26), AIR);
     k.floor((7, 23, 12, 26), -1, |_, _| RUST_PLATE);
+    k.put(9, 0, 23, CONCRETE_DARK);
     k.prop(p::CRUSHER, 9.5, 0.0, 24.9, 2.0);
     k.rail((6, 22, 13, 27), 1, st(STEEL_DARK, shape::FENCE));
     for x in 7..=12 {

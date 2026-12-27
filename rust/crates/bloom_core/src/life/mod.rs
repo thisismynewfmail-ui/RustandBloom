@@ -1,4 +1,5 @@
 //! People and everything they do.
+pub mod aboard;
 pub mod advice;
 pub mod after;
 pub mod armoury;

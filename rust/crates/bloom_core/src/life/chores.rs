@@ -472,6 +472,14 @@ pub struct Tend {
     /// there is something coming down the lead; and when it last said that there was not much left
     pub fed: bool,
     pub low: f32,
+    /// what it still has to say to somebody, and when: one lets people finish
+    pub owes: Option<(f32, Id, Says)>,
+    /// what its hands are doing by themselves, with nothing in them, and until when
+    pub motion: Option<(Act, f32)>,
+    /// it has said that it is back
+    pub back: bool,
+    /// what it was about when somebody pointed at something, for when that is seen to: coming along, or waiting there
+    pub then: super::live::React,
 }
 impl Tend {
     fn did(&mut self, row: u8) {
@@ -536,6 +544,9 @@ impl Stage {
         if self.looks_up(a) {
             return Vec3::ZERO;
         }
+        if ((self.time * 20.0) as u32).wrapping_add(a.id) % 24 == 0 && self.has_company(a) {
+            return Vec3::ZERO;
+        }
         let Some(mut j) = a.chore.take().or_else(|| self.another(a)) else {
             self.nothing_to_do(a, dt);
             return Vec3::ZERO;
@@ -556,6 +567,66 @@ impl Stage {
             return Vec3::ZERO;
         }
         self.at_it(a, j, dt)
+    }
+
+    /// One step of the one job somebody has pointed at. True when it is done, or when there is nothing to be done about it.
+    pub(super) fn one_job(&mut self, a: &mut Live, dt: f32) -> (Vec3, bool) {
+        let Some(mut j) = a.chore.take().filter(|j| j.leg < 4) else {
+            self.lay_down(a);
+            a.react = std::mem::take(&mut a.tend.then);
+            return (Vec3::ZERO, true);
+        };
+        if self.time - j.seen > 1.5 && j.leg % 2 == 1 {
+            // (somebody has been talking to it meanwhile. It has not forgotten: it was told)
+            (j.leg, j.t) = (j.leg - 1, 0.0);
+        }
+        (j.seen, j.t) = (self.time, j.t + dt);
+        let v = self.at_it(a, j, dt);
+        if a.chore.is_none() {
+            a.hold = [0; 2];
+            if a.react.is_none() {
+                a.react = std::mem::take(&mut a.tend.then);
+            }
+        }
+        (v, a.chore.is_none())
+    }
+    /// Which line of the table that would be, for a pair of hands like those: what one does about such a thing. (The player's own cup
+    /// is a cup like any other; but nobody puts away their book.)
+    pub fn job_for(q: &Prop, f: &Frame) -> Option<u8> {
+        let any = Prop { owner: if loose_book(&Prop { owner: 0, ..q.clone() }) { q.owner } else { 0 }, ..q.clone() };
+        let ok = |r: &Row| !r.none && r.act != Act::Read && matches!(r.at, At::Thing(ok) if ok(&any)) && r.suits(f);
+        // (what stands there is seen to where it stands, rather than carried about)
+        ROWS.iter().enumerate().filter(|(_, r)| ok(r)).min_by_key(|(i, r)| (r.to.is_some() && !q.def().carry, *i)).map(|(i, _)| i as u8)
+    }
+    /// The job that is to be done about that thing there, from the beginning; or about that somebody.
+    pub(super) fn job_on(&mut self, a: &mut Live, i: u8, at: Vec3, what: Result<&Prop, Id>) -> Option<Chore> {
+        let f = Frame::of(self.soc.p(a.id))?;
+        let c = (at.x.floor() as i32, at.z.floor() as i32);
+        let g = self.soc.land.lot_at(c.0, c.1).map_or(Ground::Street(u16::MAX), |l| Ground::House(l, self.four_walls(l)));
+        // (for whoever is told to there are more ways round than for whoever only wonders)
+        a.tend.tries = 9;
+        let r = &ROWS[i as usize];
+        let (x, all) = match what {
+            Ok(q) => {
+                let one = [Prop { owner: 0, ..q.clone() }];
+                (self.find(a, r.at, &g, &f, &one, 0)?, self.about(at, 15.0, 2.8, |o| o.fill > AWAY && o.id != q.id))
+            }
+            Err(id) => {
+                let s = self.shade(id).copied()?;
+                (Found { stand: s.pos + (a.pos - s.pos).normalize_or_zero() * 0.6, hand: s.eye, ok: 0.9, id, kind: 0 }, vec![])
+            }
+        };
+        let y = match r.to {
+            Some(to) => Some(match self.find(a, to, &g, &f, &all, x.id) {
+                Some(y) => y,
+                // (no sink: then with a cloth, where it stands)
+                None if r.end == End::Washed => Found { stand: x.stand, hand: x.hand, ok: x.ok, id: 0, kind: 0 },
+                None => return None,
+            }),
+            None => None,
+        };
+        let j = self.begun_with(a, i, x, y, &g, &f)?;
+        Some(Chore { left: 1, lot: self.ground_of(a).and_then(|g| g.lot()), ..j })
     }
 
     /// One step of the job in hand.
@@ -651,7 +722,9 @@ impl Stage {
             // (it is the same nothing, with a view)
             self.soc.nothing(a.id, dt * self.soc.pace / 60.0);
         }
-        if r.kneel && last && a.go != Go::Drag {
+        // (down to whoever lies there, as well)
+        let down = matches!(r.at, At::One(Who::Still)) && at.y - a.pos.y < 0.75;
+        if (r.kneel || down) && last && a.go != Go::Drag {
             a.stance = Stance::Kneel;
         }
         let secs = if last { j.secs } else { TAKES };
@@ -681,7 +754,7 @@ impl Stage {
             return Vec3::ZERO;
         }
         // (a cloth is wrung out, now and then, by whoever has two hands to do it with)
-        if j.item == CLOTH && a.hands > 1 && a.rng.chance(0.35) {
+        if j.item == CLOTH && a.hands > 1 && !matches!(a.plan.front(), Some(Step::See)) && a.rng.chance(0.35) {
             a.plan.push_front(Step::Do { act: Act::Wring, secs: 3.6, at: None });
             a.t = 0.0;
         } else if a.rng.chance(0.6) {
@@ -842,8 +915,10 @@ impl Stage {
                 if self.soc.p(j.id).wakeful() {
                     self.mail.push((j.id, Msg::Look { at: a.eye(), who: a.id, pull: 1.2 }));
                     // (whoever has been spoken to at last has an answer; and does not get it out at once)
-                    let secs = 0.6 + a.say.as_ref().map_or(2.0, |l| l.secs);
-                    self.mail.push((j.id, Msg::Say { from: a.id, topic: if r.end == End::Wiped { Topic::Thanks } else { Topic::Greet }, secs }));
+                    let at = self.time + 0.5 + a.say.as_ref().map_or(2.0, |l| l.secs);
+                    if let Some(o) = self.get_mut(j.id) {
+                        o.tend.owes = Some((at, a.id, if r.end == End::Wiped { Says::Wiped } else { Says::Answers }));
+                    }
                 }
             }
             End::Told => {
@@ -864,7 +939,13 @@ impl Stage {
         if let Some(d) = q.droid.as_deref_mut().filter(|_| what == End::Wiped) {
             d.head.soil = d.head.soil.map(|v| v.saturating_sub(5));
         }
+        let key = q.look_key();
+        if let Some(o) = self.get_mut(who) {
+            o.look_key = key;
+        }
+        let q = self.soc.p_mut(who);
         if q.made() && !q.wakeful() {
+            // (nobody will ever know)
             return;
         }
         let (company, comfort, fun, like) = match what { End::Wiped => (0.10, 0.18, 0.0, 0.035), End::Greeted => (0.14, 0.02, 0.04, 0.020), _ => (0.12, 0.08, 0.22, 0.030) };
@@ -879,10 +960,8 @@ impl Stage {
         (t.like, t.known, t.last) = ((t.like + like).min(1.0), (t.known + 0.03).min(1.0), now);
         let t = self.soc.p_mut(a.id).tie_mut(who, now);
         (t.like, t.known, t.last) = ((t.like + like * 0.6).min(1.0), (t.known + 0.03).min(1.0), now);
-        let key = self.soc.p(who).look_key();
         if let Some(o) = self.get_mut(who) {
             o.feel("joy", if what == End::Greeted { 0.12 } else { 0.22 });
-            o.look_key = key;
         }
         a.feel("joy", 0.08);
     }
@@ -1149,6 +1228,11 @@ impl Stage {
             }),
             None => None,
         };
+        self.begun_with(a, i, x, y, g, f)
+    }
+    /// The same, once it is known what it is about: what goes into the hand for it, and what the hand does.
+    fn begun_with(&mut self, a: &mut Live, i: u8, x: Found, y: Option<Found>, g: &Ground, f: &Frame) -> Option<Chore> {
+        let r = &ROWS[i as usize];
         // (what stands beside it already need not be taken there; nor is it carried from one end of the map to the other)
         let sheet = |v: Vec3| ((v.x.floor() as i32) >> 5, (v.z.floor() as i32) >> 5);
         if y.as_ref().is_some_and(|y| r.end == End::Heaped && ((y.hand - x.hand).length() < 2.2 || sheet(y.hand) != sheet(x.hand))) {
@@ -1357,7 +1441,7 @@ impl Stage {
                 Who::Thirsty => s.stance == Stance::Sit && !q.made() && !been(s, 300.0),
                 // (whoever is only asleep is let sleep)
                 Who::Poorly => q.alive() && !q.made() && (matches!(s.stance, Stance::Lie | Stance::Side) && self.goal_of(s.id) == Some(Goal::Heal) || q.body.plight() > 0.15 || q.body.ill > 0.15) && !been(s, 90.0),
-                Who::Dark => self.dark.iter().any(|d| d.0 == s.id),
+                Who::Dark => self.dark.iter().any(|d| d.0 == s.id) && self.lead_near(s.pos),
                 Who::Lone => {
                     let going = s.id == PLAYER || self.soc.errands[s.id as usize].as_ref().is_some_and(|e| e.lot.is_some() && e.lot == q.home.map(|h| (h.town, h.lot)));
                     going && !q.made() && q.home.is_some() && s.vel.length() > 0.3 && !been(s, 390.0) && !self.near(s.pos, 3.2).any(|o| o.id != s.id && o.id != a.id && o.vel.length() > 0.3)
@@ -1511,7 +1595,7 @@ mod tests {
         let mut roles: BTreeSet<u8> = BTreeSet::new();
         for a in 0..ARCHES.len() as u16 {
             for (role, ..) in made::calls_for(a) {
-                if matches!(role, Role::Actor | Role::Minstrel | Role::Teacher | Role::Farmer) || !roles.insert(*role as u8) {
+                if !super::super::duty::by_the_table(*role) || !roles.insert(*role as u8) {
                     // (whoever is there to be listened to does what such people do: `Society::at_its_own_place`)
                     continue;
                 }
@@ -1530,7 +1614,8 @@ mod tests {
         let mut st = room();
         for c in Class::ALL {
             for (k, m) in book::models(c).iter().enumerate() {
-                let Some(role) = m.jobs.first().copied() else { continue };
+                // (what is not in the table is done as people do it: `duty::by_the_table`)
+                let Some(role) = m.jobs.iter().copied().find(|r| super::super::duty::by_the_table(*r)) else { continue };
                 let id = super::super::made::tests::one(&mut st.soc, c);
                 let mut q = st.soc.p(id).clone();
                 (q.role, q.droid) = (role, Some(Box::new(Droid::new(c, k as u8, &mut r))));
@@ -1661,6 +1746,115 @@ mod tests {
                 _ => assert!(back > 0.0 && f.down && f.up < 1.0 && st.get(id).expect("there").go == Go::Drag),
             }
         }
+    }
+
+    /// Somebody stands on a shelf, or what there is of somebody, and it is a long time since anybody had a word for them or a cloth.
+    /// Whoever sees to the place sees to that as well: and afterwards there is less dust on one of them, and both of them have had
+    /// some company.
+    #[test]
+    fn nobody_does_behind_the_ears() {
+        use super::super::person::Person;
+        use crate::droid::{Berth, Soil};
+        let mut st = room();
+        let head = super::super::made::tests::one(&mut st.soc, Class::Fembot);
+        {
+            let d = st.soc.p_mut(head).droid.as_deref_mut().expect("made");
+            d.take(Seat::Torso);
+            d.head.get_on(Soil::Dirt, 0.6);
+        }
+        st.put_android(head, Berth::Free, C + Vec3::Y * 0.02);
+        st.embody(head);
+        assert!(st.get(head).is_some_and(|a| a.put), "it is not there");
+        let id = at_work(&mut st, Class::Nandroid, Role::Nurse, C + Vec3::Z * 3.0);
+        let lonely = |p: &mut Person| p.need.company = 0.05;
+        [head, id].into_iter().for_each(|i| lonely(st.soc.p_mut(i)));
+        st.soc.p_mut(head).perch_mut().quiet = 90.0;
+        let dirt = |st: &Stage| st.soc.p(head).droid.as_ref().map_or(0, |d| d.head.soil.iter().map(|v| *v as u32).sum::<u32>());
+        let was = dirt(&st);
+        let mut said: Vec<(Id, String)> = vec![];
+        let done = until(&mut st, 240.0, |st| {
+            for i in [id, head] {
+                if let Some(l) = st.get(i).and_then(|a| a.say.as_ref()).filter(|l| !said.iter().any(|s| s.0 == i && s.1 == l.text)) { said.push((i, l.text.clone())) }
+            }
+            seen_to(st, id, "wiping somebody's face") > 0.0
+        });
+        go_on(&mut st, 6.0);
+        eprintln!("{said:?}");
+        assert!(done && dirt(&st) < was, "nobody has been near it: {:?}", st.soc.tally(id));
+        assert!(st.soc.p(head).need.company > 0.06 && st.soc.p(id).tie(head).is_some_and(|t| t.like > 0.0) && st.soc.p(head).perch.as_ref().is_some_and(|k| k.quiet < 1.0));
+        assert!(st.soc.p(head).tie(id).is_some_and(|t| t.like > 0.0) && said.iter().any(|s| s.0 == id) && said.iter().any(|s| s.0 == head));
+        // ---- and it is not done again at once
+        let n = seen_to(&st, id, "wiping somebody's face");
+        go_on(&mut st, 60.0);
+        assert!(seen_to(&st, id, "wiping somebody's face") == n);
+    }
+
+    /// There is a child in the room with nobody to talk to. It is told a story, and it was a good one.
+    #[test]
+    fn it_was_about_a_bear() {
+        let mut st = room();
+        let small = st.soc.people.iter().skip(20).find(|q| q.alive() && !q.made() && (5.0..11.0).contains(&q.age(&st.soc.clock))).expect("somebody small").id;
+        st.put_here(small, C + Vec3::X * 2.0);
+        let t = st.soc.clock.t;
+        st.soc.drop_errand(small);
+        st.soc.errands[small as usize] = Some(super::super::mind::Errand { goal: Goal::Rest, lot: None, spot: u16::MAX, with: 0, set_out: t, arrive: t, until: t + 1e6, from: C.into(), to: C.into(), why: String::new(), task: 0, haste: false });
+        let a = st.get_mut(small).expect("there");
+        (a.plan, a.arrived) = ([Step::Stay(Stay::Still)].into(), true);
+        st.soc.p_mut(small).need.fun = 0.2;
+        let id = at_work(&mut st, Class::Nandroid, Role::Servant, C + Vec3::Z * 3.0);
+        assert!(until(&mut st, 400.0, |st| seen_to(st, id, "telling a story") > 0.0), "{:?}", st.soc.tally(id));
+        assert!(st.soc.p(small).need.fun > 0.15 && st.soc.p(small).tie(id).is_some_and(|t| t.like > 0.0), "{:?}", st.soc.p(small).need);
+    }
+
+    /// She walks along behind the player, and the player points at a dead lamp, and at a cup, and at a book that is on the floor. She
+    /// says yes, and sees to it, and comes along again; or stays where she had been told to wait. One who is somebody else's cannot be
+    /// sent at all; and one who has no hands says so.
+    #[test]
+    fn have_it_seen_to() {
+        use super::super::hands::{Aim, Verb};
+        let mut st = room();
+        st.soc.people[1].died = None;
+        (st.you.here, st.you.pos, st.you.eye) = (true, C + Vec3::Z * 4.0, C + Vec3::new(0.0, 1.6, 4.0));
+        let cup = stand(&mut st, p::TEACUP, C, 0.0);
+        stand(&mut st, p::BASIN, C + Vec3::X * 4.0, 1.0);
+        let plant = stand(&mut st, p::POT_PLANT, C - Vec3::X * 3.0, 1.0);
+        let id = at_work(&mut st, Class::Nandroid, Role::Servant, C + Vec3::Z * 3.0);
+        let aim = |q: &Prop| Aim::Prop { prop: Box::new(q.clone()), at: q.pos.into(), dist: 2.0 };
+        go_on(&mut st, 0.1);
+        // ---- somebody else's
+        assert!(!st.verbs(&aim(&cup)).contains(&Verb::Send), "she is not the player's to send");
+        // ---- theirs, and coming along
+        st.soc.p_mut(id).droid.as_deref_mut().expect("made").owner = PLAYER;
+        st.soc.p_mut(id).follows = PLAYER;
+        st.soc.drop_errand(id);
+        let a = st.get_mut(id).expect("there");
+        (a.react, a.chore) = (React::Follow { who: PLAYER }, None);
+        a.plan.clear();
+        go_on(&mut st, 0.1);
+        for (q, name) in [(&cup, "clearing away"), (&plant, "watering")] {
+            assert_eq!(st.verbs(&aim(q)).last(), Some(&Verb::Send), "{:?}", st.verbs(&aim(q)));
+            let was = seen_to(&st, id, name);
+            st.enact(Verb::Send, &aim(q));
+            assert!(st.get(id).is_some_and(|a| a.say.is_some() && a.react.is_none() && a.chore.is_some_and(|j| ROWS[j.row as usize].name == name)), "{:?}", st.get(id).map(|a| (a.react, a.chore)));
+            assert!(until(&mut st, 60.0, |st| seen_to(st, id, name) > was), "{name}: {:?}", st.get(id).map(|a| (a.pos, a.chore, a.plan.clone())));
+            go_on(&mut st, 1.0);
+            assert!(st.get(id).is_some_and(|a| a.react == React::Follow { who: PLAYER } && a.chore.is_none() && a.hold == [0; 2]), "{:?}", st.get(id).map(|a| (a.react, a.chore, a.hold)));
+        }
+        st.wind_down();
+        assert!(now(&st, cup.pos.into()).fill == CLEAN);
+        // ---- told to wait, and sent, and waiting again
+        st.get_mut(id).expect("there").react = React::Held { by: PLAYER };
+        st.enact(Verb::Send, &aim(&plant));
+        let was = seen_to(&st, id, "watering");
+        assert!(until(&mut st, 60.0, |st| seen_to(st, id, "watering") > was));
+        go_on(&mut st, 1.0);
+        assert_eq!(st.get(id).expect("there").react, React::Held { by: PLAYER });
+        // ---- with no hands there is nothing she could be sent for
+        for s in [Seat::ArmL, Seat::ArmR] {
+            st.soc.p_mut(id).droid.as_deref_mut().expect("made").take(s);
+        }
+        st.refit(id);
+        assert!(!st.verbs(&aim(&cup)).contains(&Verb::Send));
     }
 
     /// Cups in hands that were made for girders do not last.

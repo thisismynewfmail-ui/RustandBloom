@@ -97,6 +97,8 @@ pub struct Roll {
     last: FxHashMap<Id, Berth>,
     within: FxHashMap<u32, Vec<Id>>,
     with: FxHashMap<Id, Vec<Id>>,
+    /// on something with wheels (`aboard`)
+    on: FxHashMap<u32, Vec<Id>>,
     /// the places for heads in a house that somebody has asked about, and along the streets of a town
     pub(super) places: FxHashMap<Place, Arc<Vec<berths::Place>>>,
     pub(super) streets: FxHashMap<u16, Arc<Vec<berths::Place>>>,
@@ -108,6 +110,7 @@ impl Roll {
         match self.last.remove(&id) {
             Some(Berth::Set(q, _)) => if let Some(v) = self.within.get_mut(&q) { v.retain(|x| *x != id); if v.is_empty() { self.within.remove(&q); } },
             Some(Berth::Held(w) | Berth::Bagged(w)) => if let Some(v) = self.with.get_mut(&w) { v.retain(|x| *x != id); if v.is_empty() { self.with.remove(&w); } },
+            Some(Berth::Rig(c, _)) => if let Some(v) = self.on.get_mut(&c) { v.retain(|x| *x != id); if v.is_empty() { self.on.remove(&c); } },
             _ => {}
         }
     }
@@ -117,6 +120,7 @@ impl Roll {
         match b {
             Berth::Set(q, _) => self.within.entry(q).or_default().push(id),
             Berth::Held(w) | Berth::Bagged(w) => self.with.entry(w).or_default().push(id),
+            Berth::Rig(c, _) => self.on.entry(c).or_default().push(id),
             _ => {}
         }
     }
@@ -129,7 +133,7 @@ impl Roll {
 impl Society {
     /// Ask everybody where they are.
     pub(super) fn call_roll(&mut self) {
-        (self.heads.last, self.heads.within, self.heads.with) = Default::default();
+        (self.heads.last, self.heads.within, self.heads.with, self.heads.on) = Default::default();
         for i in 2..self.people.len() as Id {
             self.noted(i);
         }
@@ -145,6 +149,12 @@ impl Society {
     /// Who is in a piece of furniture, and in which place of it.
     pub fn whoever_is_in(&self, prop: u32) -> Vec<(u8, Id)> {
         let mut v: Vec<(u8, Id)> = self.heads.within.get(&prop).into_iter().flatten().filter_map(|i| match self.p(*i).droid.as_ref()?.berth { Berth::Set(q, k) if q == prop && self.p(*i).alive() => Some((k, *i)), _ => None }).collect();
+        v.sort_unstable();
+        v
+    }
+    /// Who stands on something with wheels, and in which place on it.
+    pub(super) fn on_wheels(&self, cart: u32) -> Vec<(u8, Id)> {
+        let mut v: Vec<(u8, Id)> = self.heads.on.get(&cart).into_iter().flatten().filter_map(|i| match self.p(*i).droid.as_ref()?.berth { Berth::Rig(q, k) if q == cart && self.p(*i).alive() => Some((k, *i)), _ => None }).collect();
         v.sort_unstable();
         v
     }
@@ -249,6 +259,10 @@ impl Lay {
             Berth::Free => pos,
             _ => Vec3::new(pos.x, self.foot.min(pos.y), pos.z),
         }
+    }
+    /// What everybody else has been told of where they are, and how fast they are going: this, now.
+    pub(super) fn tell(&mut self, vel: Vec3) {
+        self.told = (self.pos(), vel);
     }
     /// So that the lowest of them is there.
     fn stand_at(&mut self, pos: Vec3) {
@@ -394,10 +408,11 @@ impl Stage {
                     }
                 }
             }
-            Berth::Rig(v, i) => {
-                if let Some(v) = self.soc.fleet.get(v) {
-                    let (at, yaw) = v.sits(i as usize);
-                    (l.fall.at, l.fall.turn, l.foot) = (at + Vec3::Y * 0.45, Quat::from_rotation_y(yaw), v.pos.y);
+            // (as long as that moves it takes them along: `carries_heads`. This is for when it only stands there)
+            Berth::Rig(v, i) if !l.rest => {
+                if let Some((v, m)) = self.soc.fleet.get(v).and_then(|v| Some((v, self.rides_at(v, i, a.id)?))) {
+                    let (_, turn, at) = m.to_scale_rotation_translation();
+                    (l.fall.at, l.fall.turn, l.foot, l.rest) = (at, turn, v.pos.y, true);
                 }
             }
             Berth::Free => {
@@ -411,6 +426,9 @@ impl Stage {
                     l.fall.spin += Vec3::Y.cross(pushed) * 2.4;
                     (l.rest, l.fall.still) = (false, 0.0);
                 }
+                if l.rest && self.stumbled_over(&l, a.id) {
+                    (l.rest, l.fall.still, l.t) = (false, 0.0, 0.0);
+                }
                 if !l.rest {
                     self.falls(a, &mut l, dt);
                 }
@@ -423,6 +441,7 @@ impl Stage {
         a.vel = match b {
             Berth::Free if !l.rest => l.fall.vel,
             Berth::Held(w) => self.shade(w).map_or(Vec3::ZERO, |s| s.vel),
+            Berth::Rig(v, _) => self.soc.fleet.get(v).map_or(Vec3::ZERO, |v| v.m.vel),
             _ => Vec3::ZERO,
         };
         l.told = (a.pos, a.vel);
@@ -433,6 +452,14 @@ impl Stage {
         a.lay = Some(l);
     }
 
+    /// Somebody is walking into it where it lies. (Most people see it, and step over. One does not always look.)
+    fn stumbled_over(&self, l: &Lay, id: Id) -> bool {
+        let c = l.fall.at + l.fall.turn * l.stone.heavy;
+        self.near(c, 0.8).any(|s| s.id != id && !s.head && !s.kept && s.vel.length_squared() > 0.25 && (s.pos.y - c.y).abs() < 0.6 && {
+            let d = Vec3::new(c.x - s.pos.x, 0.0, c.z - s.pos.z);
+            d.length() < s.wide * 0.8 + 0.20 && d.dot(s.vel) > 0.0
+        })
+    }
     /// Is there anything before their eyes, and is there light where they are?
     fn looks_out(&self, a: &mut Live, l: &mut Lay) {
         let store = self.store.clone();
@@ -656,7 +683,7 @@ impl Stage {
 
     /// The ticket for somebody the player is carrying: there is never more than one, it lies in the hand if it can, and it goes when
     /// they do. False if there is no room for it.
-    fn ticket_for(&mut self, by: Id, id: Id, on: bool) -> bool {
+    pub(super) fn ticket_for(&mut self, by: Id, id: Id, on: bool) -> bool {
         if !on {
             self.soc.ticket_gone(by, id);
             return true;
@@ -678,7 +705,7 @@ impl Stage {
         true
     }
     /// Is it in this one's hands, or in their bag?
-    fn carried_by(&self, by: Id, id: Id) -> Result<(), String> {
+    pub(super) fn carried_by(&self, by: Id, id: Id) -> Result<(), String> {
         match self.soc.p(id).droid.as_ref().map(|d| d.berth) {
             Some(Berth::Held(w) | Berth::Bagged(w)) if w == by => Ok(()),
             _ => Err(format!("{} is not in {} hands.", self.soc.p(id).given, if by == PLAYER { "your".to_string() } else { format!("{}'s", self.soc.p(by).given) })),
@@ -689,7 +716,7 @@ impl Stage {
         if id == PLAYER && self.you.here { self.you.pos } else { self.get(id).map_or_else(|| self.soc.whereabouts(id).into(), |a| a.pos) }
     }
     /// Near enough to lay hands on it. (Nobody asks where a player is who is not there.)
-    fn within_arms(&self, by: Id, at: Vec3) -> bool {
+    pub(super) fn within_arms(&self, by: Id, at: Vec3) -> bool {
         if by == PLAYER && !self.you.here || by != PLAYER && self.get(by).is_none() {
             return true;
         }
@@ -745,7 +772,7 @@ impl Stage {
         Ok(())
     }
     /// They have come out of a bag, or off a shelf that nobody was looking at: here they are.
-    fn on_stage(&mut self, id: Id) {
+    pub(super) fn on_stage(&mut self, id: Id) {
         if self.at.contains_key(&id) {
             return;
         }
@@ -863,6 +890,10 @@ impl Stage {
         }
         if self.soc.p(id).droid.as_ref().is_some_and(|d| d.berth == Berth::Bagged(by)) {
             return Ok(());
+        }
+        if by == PLAYER && soul_of(self.soc.p(by).bag.slots.get(self.you.slot).and_then(|s| s.as_ref())) == Some(id) {
+            // (away means away: it is not to be out again before the bag is shut, because its place on the belt is chosen still)
+            self.heads.refused = Some(id);
         }
         let at = self.stands_at(by);
         self.put_android(id, Berth::Bagged(by), at);
@@ -1069,6 +1100,16 @@ impl Stage {
     /// Arms, legs, trunks and empty heads, as long as they have not come to lie. (Everything else that is dropped falls as a lump
     /// does: `loose`.)
     pub(super) fn strewn(&mut self, dt: f32) {
+        if self.you.here && self.you.vel.length_squared() > 0.25 {
+            // (one does not always look where one is going)
+            let (me, v) = (self.you.pos, self.you.vel);
+            for t in self.things.iter_mut().filter(|t| t.rest && t.stack.lump.is_some() && (t.pos.y - me.y).abs() < 0.5) {
+                let d = Vec3::new(t.pos.x - me.x, 0.0, t.pos.z - me.z);
+                if d.length_squared() < 0.16 && d.dot(v) > 0.0 {
+                    (t.rest, t.still) = (false, 0.0);
+                }
+            }
+        }
         if !self.things.iter().any(|t| !t.rest && t.stack.lump.is_some()) {
             return;
         }
@@ -1122,6 +1163,7 @@ impl Stage {
         if self.heads.t <= 0.0 {
             self.heads.t = 0.5;
             self.nobody_is_lost();
+            self.mind_riders();
         }
         // what stood under somebody a moment ago has been taken away: put down again somewhere near, or gone for good
         for (prop, at, _) in std::mem::take(&mut self.heads.adrift) {
@@ -1271,7 +1313,7 @@ pub struct Minding {
     /// whose turn it is to be looked in on
     pub(super) turn: usize,
     pub(super) round: f32,
-    /// whom the player has tried in vain to get out of the bag
+    /// who stays in the bag, though it is their place on the belt that is chosen: put away on purpose, or not to be got out
     pub(super) refused: Option<Id>,
     /// how much of what has happened has been looked through for holes in the ground
     pub(super) read: usize,
@@ -1294,7 +1336,7 @@ pub enum Bear {
     Aside,
     /// onto a heap of others: which
     Heap(u32),
-    /// give it to somebody whose it is
+    /// give it to somebody whose it is; 0: to the house it belongs to
     Return(Id),
     /// only say something to it, and go on
     Word,

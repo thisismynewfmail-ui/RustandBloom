@@ -136,7 +136,18 @@ pub fn people_the_places(land: &Land, all: &mut Vec<Person>, lots: &super::folk:
             continue;
         }
         let mut r = Rng::new(hash(seed, &[ti as i64, 0x4EAD5]));
-        let most = match (modern, s.kind) { (true, Size::Capital) => r.int(40, 62), (true, Size::Town) => r.int(14, 24), (true, Size::Village) => r.int(3, 7), (true, _) => 1, (false, Size::Capital) => 2, (false, Size::Town) => 1, _ => 0 } as usize;
+        // (as many as there are people to have used them up: a town of sixty has not had as many bodies wear out as one of a hundred and
+        // forty, and is still a town of people)
+        let souls = folk.len() as f32;
+        let most = match (modern, s.kind) {
+            (true, Size::Capital) => r.int(40, 62).min((0.17 * souls) as i32).max(12),
+            (true, Size::Town) => ((5.0 + 0.13 * souls) * r.range(0.85, 1.15)).round().clamp(7.0, 24.0) as i32,
+            (true, Size::Village) => r.int(3, 7).min((0.18 * souls).round() as i32).max(1),
+            (true, _) => 1,
+            (false, Size::Capital) => 2,
+            (false, Size::Town) => 1,
+            _ => 0,
+        } as usize;
         if most == 0 {
             continue;
         }
@@ -308,7 +319,7 @@ mod tests {
         let mut taken = std::collections::HashSet::new();
         for h in s.land.history.living().filter(|h| matches!(h.culture, METRO | KURO) && s.souls(h.id as usize) > 0) {
             let n = towns.get(&h.id).map_or(0, |v| v.len());
-            let ok = match h.kind { Size::Capital => (22..=62).contains(&n), Size::Town => (6..=24).contains(&n), Size::Village => n <= 7, _ => n <= 1 };
+            let ok = match h.kind { Size::Capital => (12..=62).contains(&n), Size::Town => (6..=24).contains(&n), Size::Village => n <= 7, _ => n <= 1 };
             assert!(ok, "{} ({:?}) has {n}", h.name, h.kind);
         }
         for i in &v {

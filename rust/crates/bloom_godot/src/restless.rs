@@ -43,7 +43,7 @@ fn hung_up(b: Both) -> Option<Gd<ArrayMesh>> {
     other.set(ArrayType::VERTEX.ord() as usize, &v3(&mut shut.iter().map(|q| q.0)));
     other.set(ArrayType::NORMAL.ord() as usize, &v3(&mut shut.iter().map(|q| q.1)));
     let mut shapes: Array<AnyArray> = Array::new();
-    shapes.push(&other.upcast_any_array());
+    shapes.push(other.upcast_any_array());
     let mut mesh = ArrayMesh::new_gd();
     mesh.set_blend_shape_mode(BlendShapeMode::NORMALIZED);
     mesh.add_blend_shape("shut");

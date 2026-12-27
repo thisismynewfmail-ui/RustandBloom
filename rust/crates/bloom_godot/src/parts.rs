@@ -374,8 +374,7 @@ struct Holder {
     root: Gd<Node3D>,
     bits: Vec<Bit>,
     list: Vec<(u8, Lump)>,
-    kind: u16,
-    pos: Vec3,
+    q: Prop,
     light: Vector4,
     hung: bool,
     wanted: bool,
@@ -406,7 +405,7 @@ impl Pegs {
         h.bits.clear();
         for (peg, l) in &h.list {
             let mut b = Bit::default();
-            b.show(&mut h.root, Some(l), &|_, hi| parts::hung(h.kind, *peg, hi), Vector2::new(1.0, 0.0), 1);
+            b.show(&mut h.root, Some(l), &|_, hi| parts::hung(h.q.kind, *peg, hi), Vector2::new(1.0, 0.0), 1);
             b.cell(h.light);
             h.bits.push(b);
         }
@@ -420,7 +419,7 @@ impl Pegs {
             // (lamps would make them brighter than the wall behind them: as `fx.gd` has it for whatever lies about)
             let lamp = |s: u32| { let v = (l >> s & 15) as f32 / 15.0; 0.9 * v / (3.4 - 2.4 * v) };
             let light = Vector4::new(lamp(8), lamp(4), lamp(0), (l >> 12 & 15) as f32 / 15.0);
-            match self.up.get_mut(&q.id).filter(|h| h.kind == q.kind && h.pos == pos) {
+            match self.up.get_mut(&q.id).filter(|h| h.q.kind == q.kind && h.q.pos == q.pos) {
                 Some(h) => {
                     h.wanted = true;
                     if h.list != list || h.light != light {
@@ -433,7 +432,7 @@ impl Pegs {
                     root.set_position(conv::v3(pos));
                     root.set_rotation(Vector3::new(0.0, q.yaw, 0.0));
                     parent.add_child(&root);
-                    if let Some(h) = self.up.insert(q.id, Holder { root, bits: vec![], list, kind: q.kind, pos, light, hung: false, wanted: true }) {
+                    if let Some(h) = self.up.insert(q.id, Holder { root, bits: vec![], list, q, light, hung: false, wanted: true }) {
                         h.root.free();
                     }
                 }
@@ -450,8 +449,12 @@ impl Pegs {
     /// Which of the pieces that hang on a piece of furniture one is looking at: its peg, and what it is. One points at what one sees: whatever
     /// has not been drawn yet is not there to be pointed at.
     pub fn looked_at(&self, q: &Prop, eye: Vec3, dir: Vec3) -> Option<(u8, Lump)> {
-        let h = self.up.get(&q.id).filter(|h| h.hung && h.kind == q.kind)?;
+        let h = self.up.get(&q.id).filter(|h| h.hung && h.q.kind == q.kind)?;
         carry::looked_at(q, &h.list, eye, dir).filter(|x| x.1 < carry::REACH).map(|x| h.list[x.0])
+    }
+    /// All of it, and where the middle of each is.
+    pub fn all(&self) -> impl Iterator<Item = (Vec3, &Lump)> + '_ {
+        self.up.values().filter(|h| h.hung).flat_map(|h| h.list.iter().map(move |(i, l)| (carry::round_it(&h.q, *i, l).iter().sum::<Vec3>() / 8.0, l)))
     }
     /// How many there are, for whoever counts.
     pub fn count(&self) -> usize {
@@ -648,6 +651,11 @@ impl BloomWorld {
     #[func]
     fn parts_hung(&self) -> i64 {
         self.pegs.count() as i64
+    }
+    /// And each of them, for whoever wants to walk up to one: `at`, the middle of it; `look`, which one it is; `name`.
+    #[func]
+    fn parts_up(&self) -> VarArray {
+        self.pegs.all().map(|(at, l)| vdict! { "at" => conv::v3(at), "look" => note(l), "name" => l.label().as_str() }.to_variant()).collect()
     }
 
     /// Put a boot to whatever lies there with nobody's legs under it: a head, or a piece of somebody. `say` why not; `done`, if it went.

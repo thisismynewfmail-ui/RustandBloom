@@ -1000,6 +1000,7 @@ impl Stage {
                 } else {
                     a.stance = if s.sneak { Stance::Crouch } else { Stance::Stand };
                     self.fidget(a, dt);
+                    self.goes_on_by_itself(a);
                 }
             }
         }

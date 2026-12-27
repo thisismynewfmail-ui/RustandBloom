@@ -33,6 +33,10 @@ pub enum Cue {
     OutOfBag,
     /// what they were in has been taken away, or has come to pieces
     FellOut,
+    /// onto a cart, or into a boat
+    Aboard,
+    /// it is going, and they with it
+    Along,
     /// they have a body again
     Crowned,
     FaceDown,
@@ -61,9 +65,9 @@ pub enum Cue {
     Warns,
 }
 impl Cue {
-    pub const ALL: [Cue; 27] = {
+    pub const ALL: [Cue; 29] = {
         use Cue::*;
-        [Lifted, SetDown, Dropped, Struck, Kicked, Thrown, PutIn, TakenOut, Stolen, OutOfBag, FellOut, Crowned, FaceDown, UpsideDown, InWater, Alone, Beg, Back, You, Mate, Sing, Mutter, Greets, Stop, Cross, Fortune, Warns]
+        [Lifted, SetDown, Dropped, Struck, Kicked, Thrown, PutIn, TakenOut, Stolen, OutOfBag, FellOut, Aboard, Along, Crowned, FaceDown, UpsideDown, InWater, Alone, Beg, Back, You, Mate, Sing, Mutter, Greets, Stop, Cross, Fortune, Warns]
     };
 }
 
@@ -83,6 +87,8 @@ fn plain(c: Cue) -> Lines {
         Cue::Stolen => &["Put me back! I am wanted here!", "Somebody! There is somebody here with a screwdriver!", "What are you doing? Who will see to the light?", "I don't know you. I don't know you! Help!", "Not in a sack. Please. Not in a sack."],
         Cue::OutOfBag => &["There. Light. How long was that?", "Is it still the same day?", "I counted. I got to eleven thousand.", "It's you. It could have been anybody.", "I could hear everything. I couldn't tell what any of it was."],
         Cue::FellOut => &["It has gone from under me.", "I was in that. I was in that for {days}.", "What happened? Where has it gone?", "They have taken it, and left me."],
+        Cue::Aboard => &["Where are we going? No. Don't tell me. Let me see it come.", "Not too fast over the stones, please. I have nothing to hold on with.", "Is it far? I hope it is far.", "Don't let me roll.", "I haven't been anywhere since I was put where I was."],
+        Cue::Along => &["There goes a gate. I had forgotten that one goes past things.", "Wind! There is wind!", "I know this road. I knew it. It was longer.", "Who lives there? Does anybody live there?", "Faster. No. Not faster. Like this.", "Look at that. No, there. Did you see? It was only a dog.", "I can see where we have been. Hardly anybody looks at that."],
         Cue::Crowned => &["There is something under me. It goes all the way down.", "Whose is this? No. Don't tell me. Let me stand in it for a minute first.", "Hands. Are those mine? Are those for me?", "Wait. Wait. Let me find out where I end.", "I had forgotten that one can turn round."],
         Cue::FaceDown => &["I can't see anything. I think I am on my face.", "Hello? There is only the ground here.", "Could somebody turn me over? Anybody.", "It is dark, and it is very close."],
         Cue::UpsideDown => &["You are all upside down.", "The street has gone up there.", "I can see everybody's boots.", "Everything is where it was, only the other way up."],

@@ -23,7 +23,7 @@ use super::stage::*;
 use super::talk::Topic;
 use crate::anim::clip::Act;
 use crate::civ::arch::{PAWN, RECYCLER};
-use crate::droid::{Berth, Change, Past};
+use crate::droid::{book, Berth, Change, Past};
 use crate::rng::{hash, Rng};
 use crate::time::DAY;
 use crate::world::berths::{self, Trade};
@@ -66,6 +66,14 @@ impl Society {
                     if r.chance(loud) {
                         let found = match indoors { Some(l) => self.somebody_of(l, &mut r), None => self.passer_by(here, id, &mut r) };
                         let Some(w) = found else { continue };
+                        let b = self.designs_on(w, id, true, &mut r);
+                        self.brings(w, id, b, &mut r);
+                    }
+                }
+                // somebody has left it on somebody's cart
+                Berth::Rig(v, _) => {
+                    let Some(w) = self.fleet.get(v).map(|v| v.owner).filter(|w| *w > PLAYER && !self.live.contains(w) && self.p(*w).alive() && !self.p(*w).made() && self.p(*w).town as usize == ti) else { continue };
+                    if d.owner != w && r.chance(0.6) {
                         let b = self.designs_on(w, id, true, &mut r);
                         self.brings(w, id, b, &mut r);
                     }
@@ -137,19 +145,22 @@ impl Society {
         let (soft, hard) = (0.55 * t.empathy + 0.35 * t.agree + 0.5 * like + 0.25 * has("kind") + 0.2 * has("caring"), 0.6 * t.aggro - 0.6 * t.empathy - 0.6 * like + 0.7 * q.mood.anger + 0.5 * q.body.drunk + 0.3 * has("hot-tempered"));
         let poor = (1.0 - q.coins / 45.0).clamp(0.0, 1.0);
         let grasping = 0.35 * has("greedy") + 0.3 * has("sly") + 0.15 * has("thrifty") - 0.4 * has("honest");
-        let theirs = d.owner != 0 && self.p(d.owner).alive() && self.p(d.owner).town == q.town;
+        let theirs = self.is_somebodys(id, q.town);
         let sells = self.where_they_buy(q.town);
         let only_head = d.torso.is_none();
+        // (it is worse to go past when it is raining into its eyes. And where nobody builds such things a head that says good evening
+        // is not somebody who has had bad luck: it is a head that says good evening)
+        let (wet, odd) = (self.wet_through(id), !book::MAKERS.contains(&q.culture));
         let w = [
-            (Bear::Word, 0.55 + 0.5 * t.extra.max(0.0) + 0.4 * soft.max(0.0)),
-            (Bear::Home, if awake { (0.10 + 0.75 * soft) * if theirs { 0.4 } else { 1.0 } } else { 0.05 + 0.2 * soft }.max(0.0)),
+            (Bear::Word, (0.55 + 0.5 * t.extra.max(0.0) + 0.4 * soft.max(0.0)) * if odd { 0.5 } else { 1.0 }),
+            (Bear::Home, if awake { (0.10 + 0.75 * soft + 0.35 * wet) * if theirs { 0.4 } else { 1.0 } } else { 0.05 + 0.2 * soft }.max(0.0)),
             (Bear::Return(d.owner), if theirs { 0.25 + 0.4 * t.consc.max(0.0) + 0.3 * has("honest") } else { 0.0 }),
-            (Bear::Into(0, 0), if only_head && awake { 0.22 + 0.2 * t.consc.max(0.0) + 0.5 * matches!(q.role, Role::Caretaker | Role::Labourer | Role::Mechanic) as u8 as f32 } else { 0.0 }),
+            (Bear::Into(0, 0), if only_head && awake && !odd { 0.22 + 0.2 * t.consc.max(0.0) + 0.5 * matches!(q.role, Role::Caretaker | Role::Labourer | Role::Mechanic) as u8 as f32 } else { 0.0 }),
             (Bear::Sell(sells.unwrap_or_default()), if sells.is_some() { (0.08 + 0.55 * poor + 0.8 * grasping - 0.45 * soft).max(0.0) * if theirs { 0.6 } else { 1.0 } } else { 0.0 }),
             (Bear::Aside, 0.12 + 0.2 * has("tidy") + 0.35 * (q.role == Role::Caretaker) as u8 as f32),
             // (where there is a heap already, one more is hardly anything)
             (Bear::Heap(0), if only_head && self.land.towns[q.town as usize].kit.iter().any(|k| k.0 == p::HEAD_HEAP) { (0.10 + 0.5 * hard + 0.2 * (q.role == Role::Labourer) as u8 as f32 - 0.3 * soft).max(0.0) } else { 0.0 }),
-            (Bear::Kick, if only_head { (0.45 * (hard - 0.55)).max(0.0) } else { 0.0 }),
+            (Bear::Kick, if only_head { (0.45 * (hard + if odd { 0.3 * t.neuro.max(0.0) } else { 0.0 } - 0.55)).max(0.0) } else { 0.0 }),
         ];
         let k: Vec<f32> = w.iter().map(|x| x.1).collect();
         let all: f32 = k.iter().sum();
@@ -172,13 +183,13 @@ impl Society {
         let t = &ph.temper;
         let like = q.tie(id).map_or(0.0, |t| t.like);
         let (awake, only_head) = (self.p(id).wakeful(), d.torso.is_none());
-        let theirs = d.owner != 0 && self.p(d.owner).alive() && self.p(d.owner).town == q.town;
+        let theirs = self.is_somebodys(id, q.town);
         // (whoever is held to the letter of it goes by whose it is; whoever is not, by what it is like down there)
         let law = me.govern.clamp(0.0, 1.0);
         let soft = (0.35 + 0.55 * t.empathy + 0.25 * t.agree + 0.4 * me.dread + 0.6 * like).max(0.0);
         let w = [
             (Bear::Word, 0.9 + 0.5 * t.extra.max(0.0)),
-            (Bear::Home, if awake { 0.25 + 0.9 * soft } else { 0.15 + 0.4 * soft } * if theirs { 0.6 - 0.45 * law } else { 1.0 }),
+            (Bear::Home, if awake { 0.25 + 0.9 * soft + 0.3 * self.wet_through(id) } else { 0.15 + 0.4 * soft } * if theirs { 0.6 - 0.45 * law } else { 1.0 }),
             (Bear::Return(d.owner), if theirs { 0.35 + 0.5 * t.consc.max(0.0) + 0.8 * law } else { 0.0 }),
             (Bear::Into(0, 0), if only_head && awake { 0.12 + 0.35 * t.consc.max(0.0) } else { 0.0 }),
             (Bear::Aside, 0.25 + 0.2 * t.consc.max(0.0)),
@@ -190,6 +201,15 @@ impl Society {
             return None;
         }
         Some(w[r.weighted(&k)].0)
+    }
+    /// How much of what is coming down comes down on it: 0 dry, or under a roof .. 1 pouring.
+    fn wet_through(&self, id: Id) -> f32 {
+        let at = self.p(id).at;
+        if self.land.lot_at(at[0].floor() as i32, at[2].floor() as i32).is_some() { 0.0 } else { self.rain.clamp(0.0, 1.0) }
+    }
+    /// Has anybody in that town the papers for it: a person, or a house there?
+    fn is_somebodys(&self, id: Id, town: u16) -> bool {
+        self.p(id).droid.as_ref().is_some_and(|d| if d.owner != 0 { self.p(d.owner).alive() && self.p(d.owner).town == town } else { d.firm.is_some_and(|l| l.0 == town && self.land.stands(l)) })
     }
     /// Where they give money for a head in that town, and ask nothing: the yard, or whoever lends on things.
     pub(super) fn where_they_buy(&self, town: u16) -> Option<Place> {
@@ -210,9 +230,16 @@ impl Society {
         match what {
             Some(Bear::Home) => self.takes_home(who, id, r),
             Some(Bear::Return(o)) => {
-                let town = self.p(o).town;
-                self.deed(Deed::Kind, who, o, town, None, String::new());
-                self.takes_home(o, id, r);
+                let boss = self.holder(id);
+                if boss != 0 && boss != who && self.p(boss).alive() {
+                    let town = self.p(boss).town;
+                    self.deed(Deed::Kind, who, boss, town, None, String::new());
+                }
+                // (it may be a house that has the papers, and nobody in particular)
+                match self.p(id).droid.as_ref().and_then(|d| d.firm).filter(|_| o == 0) {
+                    Some(l) => { self.kept_at(id, l); self.stands_in(who, id, l, r) }
+                    None => self.takes_home(o, id, r),
+                }
             }
             Some(Bear::Sell(l)) => self.sells_it(who, id, l, r),
             Some(Bear::Into(..)) => {
@@ -257,18 +284,23 @@ impl Society {
             self.put_android(id, Berth::Free, at);
             return;
         };
-        let (at, berth, kind) = self.somewhere_in(id, h, r);
-        let now = self.clock.t;
         if self.p(id).droid.as_ref().is_some_and(|d| d.owner != who) {
             self.deed(Deed::Kind, who, id, h.0, None, String::new());
         }
         self.found_a_home(who, id, h);
-        self.put_android(id, berth, at);
-        let k = self.p_mut(id).perch_mut();
-        (k.by, k.since, k.kind, k.turn) = (who, now, kind, [0.0; 4]);
+        self.stands_in(who, id, h, r);
         self.meet(id, who, 1.0);
+        let now = self.clock.t;
         let t = self.p_mut(id).tie_mut(who, now);
         (t.like, t.trust) = ((t.like + 0.2).min(1.0), (t.trust + 0.18).min(1.0));
+    }
+    /// Somewhere in that house, by somebody's hand.
+    fn stands_in(&mut self, by: Id, id: Id, l: Place, r: &mut Rng) {
+        let (at, berth, kind) = self.somewhere_in(id, l, r);
+        let now = self.clock.t;
+        self.put_android(id, berth, at);
+        let k = self.p_mut(id).perch_mut();
+        (k.by, k.since, k.kind, k.turn) = (by, now, kind, [0.0; 4]);
     }
     /// The papers, if nobody has any; and among whom it lives.
     pub(super) fn found_a_home(&mut self, who: Id, id: Id, l: Place) {
@@ -376,10 +408,7 @@ impl Society {
             d.remember(Past { when: now, what: Change::Sold, seat: None, limb: None, by: who });
         }
         self.kept_at(id, l);
-        let (at, berth, kind) = self.somewhere_in(id, l, r);
-        self.put_android(id, berth, at);
-        let k = self.p_mut(id).perch_mut();
-        (k.by, k.since, k.kind, k.turn) = (who, now, kind, [0.0; 4]);
+        self.stands_in(who, id, l, r);
         let t = self.p_mut(id).tie_mut(who, now);
         (t.like, t.trust) = ((t.like - 0.45).max(-1.0), (t.trust - 0.5).max(-1.0));
         self.p_mut(id).remember(Memory { when: now, act: Deed::Cheated, by: who, to: id, place: l.0, feel: -0.7, sure: 1.0, from: 0, note: String::new() });
@@ -481,6 +510,13 @@ impl Stage {
             // that could be them. It is what it looks like
             a.feel("fear", if fresh { 0.30 } else { 0.10 });
             a.feel("sadness", 0.15);
+        } else if fresh && !book::MAKERS.contains(&self.soc.p(a.id).culture) {
+            // (nobody has told them that there are such things, or they have been told, and did not believe it)
+            a.feel("surprise", 0.7);
+            a.feel("fear", 0.35);
+            if !busy && d < 9.0 && a.say.is_none() {
+                self.utter(a, 0, &Topic::Shock);
+            }
         } else if fresh {
             a.feel(if soft > 0.0 { "sadness" } else { "disgust" }, 0.06 + 0.06 * soft.abs());
         }
@@ -679,6 +715,7 @@ impl Stage {
         let at = |s: &Stage, l: Place| Vec3::from(s.soc.entry(l));
         match what {
             Bear::Home => self.soc.p(a.id).home.map(|h| (at(self, (h.town, h.lot)), 1.0)),
+            Bear::Return(0) => self.in_hand(a.id).and_then(|h| self.soc.p(h).droid.as_ref()?.firm).map(|l| (at(self, l), 1.0)),
             Bear::Return(o) => {
                 let s = self.shade(o).map(|s| (s.pos, 1.6));
                 s.or_else(|| self.soc.p(o).home.map(|h| (at(self, (h.town, h.lot)), 1.0)))
@@ -736,7 +773,7 @@ impl Stage {
                 a.feel("joy", 0.2);
             }
             Bear::Return(o) => {
-                if self.shade(o).is_some_and(|s| (s.pos - a.pos).length() < 3.0) && o != PLAYER {
+                if o != 0 && self.shade(o).is_some_and(|s| (s.pos - a.pos).length() < 3.0) && o != PLAYER {
                     self.mail.push((o, Msg::Say { from: me, topic: Topic::Thanks, secs: 0.5 }));
                 }
                 self.leaves_the_stage(who);

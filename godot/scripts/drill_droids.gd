@@ -114,6 +114,18 @@ func _droids() -> void:
 	await d._wait(0.5)
 	await d._click("spare/0", 2)
 	d._check("and pressed twice there it is on again", await d._until(func(): return _grade(id, "left_leg") == 3 and _loose().is_empty(), 2.0))
+	# ---- its own pack, below one's own
+	await d._click("t2")
+	w.gain("bandage", 3)
+	await d._wait(0.5)
+	var from: int = w.slots("me").find_custom(func(q): return q is Dictionary and q["name"] == "bandage")
+	var place := "%d/3" % id
+	await d._drag(_spot("me/%d" % from), _spot(place) - _spot("me/%d" % from))
+	d._check("what is let go of over its pack it carries", await d._until(func(): return w.slots(id)[3] is Dictionary and w.slots(id)[3]["name"] == "bandage", 2.0))
+	await d._wait(0.4)
+	await d._drag(_spot(place), _spot("me/20") - _spot(place))
+	d._check("and it can be had back", await d._until(func(): return w.slots(id)[3] == null and w.slots("me")[20] is Dictionary, 2.0))
+	await d._click("t1")
 	# ---- a broken one, one that is not one's own, and a belt that stays a belt
 	w.part_gain(w.part_new({"class": "basic", "model": 0, "seat": "right_arm", "grade": 0})["lump"])
 	await d._wait(0.6)

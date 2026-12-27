@@ -282,7 +282,7 @@ fn main() {
         let mut l: Vec<String> = w.lots.iter().map(|(k, f)| format!("{:?} {} : owner {} staff {:?} benches {:?} coins {:.2} stock {}", k, f.name, f.owner, f.staff, f.benches, f.coins, serde_json::to_string(&f.stock).unwrap_or_default())).collect();
         l.sort();
         file(&dir, "lots", &l);
-        let t: Vec<String> = w.land.towns.iter().map(|t| format!("{} culture {} lots {} : {:?}", t.name, t.culture, t.lots.len(), t.lots.iter().map(|l| (l.order.arch, l.order.culture, l.order.tier, l.order.seed, l.order.w, l.order.d, l.entry, l.plot, l.spots.len())).collect::<Vec<_>>())).collect();
+        let t: Vec<String> = w.land.towns.iter().map(|t| format!("{:?} culture {} lots {} : {:?}", t.place, t.culture, t.lots.len(), t.lots.iter().map(|l| (l.order.arch, l.order.culture, l.order.tier, l.order.seed, l.order.w, l.order.d, l.entry, l.plot, l.spots.len())).collect::<Vec<_>>())).collect();
         file(&dir, "towns", &t);
     }
     if on("looks") {

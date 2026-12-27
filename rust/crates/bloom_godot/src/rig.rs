@@ -409,7 +409,8 @@ impl NpcRig {
         }
         l.droid = Some(std::sync::Arc::new(Figure::of(&d, cast, 0.9)));
         self.set_look(l);
-        vdict! { "name" => d.model().name, "about" => d.describe().as_str(), "tall" => d.tall() }
+        // (`tall` from the soles to the crown, and `top` with whatever is on that: hair, aerials, a cap)
+        vdict! { "name" => d.model().name, "about" => d.describe().as_str(), "tall" => d.tall(), "top" => self.top }
     }
 
     /// The standard character in a given hat, to see how hat and hair meet: `cut` picks how

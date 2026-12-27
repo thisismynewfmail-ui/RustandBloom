@@ -28,6 +28,9 @@ use crate::life::med::Part;
 use bloom_arms::Harm;
 use glam::Mat3;
 
+/// Has somebody said that they cannot do with things that flash? Then what goes on and off in an android's head does so slowly.
+pub static CALM: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// The latest blow, as the body has it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Reel {
@@ -157,6 +160,16 @@ const STARTING: Bear = bear([1.3, 0.0, 0.0], [2.0, 0.0, 0.0], [8.0, 0.0, 0.0], [
 const JUMPED: Bear = bear([0.6, -1.0, 0.2], [0.0, 5.0, 4.0], [-2.0, 15.0, 9.0], [4.0, -20.0, 13.0], [17.0, 0.0, 0.0], 0.0);
 /// bent to see what has been done to it
 const PEERING: Bear = bear([0.6, 0.3, 0.0], [3.0, 3.0, 0.0], [11.0, 8.0, 6.0], [15.0, 6.0, 8.0], [2.0, 0.0, 4.0], 0.0);
+/// drawn out as far as every joint of it goes, and there it stays; and then the head goes round, a tooth of the wheel at a time,
+/// further than it was made to
+const RACKED: Bear = bear([-1.3, 0.0, 1.6], [-5.0, 0.0, 0.0], [-21.0, 0.0, 0.0], [-40.0, 0.0, 3.0], [8.0, 8.0, -15.0], 1.3);
+const RACKED_A: Bear = bear([-1.3, 0.0, 1.6], [-5.0, 0.0, 0.0], [-21.0, 3.0, 0.0], [-33.0, 24.0, 7.0], [9.0, 8.0, -15.0], 1.3);
+const RACKED_B: Bear = bear([-1.3, 0.2, 1.5], [-5.0, 0.0, 0.0], [-20.0, 5.0, 2.0], [-25.0, 47.0, 12.0], [11.0, 8.0, -14.0], 1.3);
+const RACKED_C: Bear = bear([-1.2, 0.3, 1.4], [-5.0, 2.0, 0.0], [-19.0, 7.0, 3.0], [-16.0, 71.0, 17.0], [13.0, 7.0, -13.0], 1.25);
+/// one half of it has let go, and the other has not heard
+const HALVED: Bear = bear([1.4, -2.2, 0.2], [2.0, 9.0, 11.0], [4.0, 17.0, 27.0], [21.0, -14.0, 31.0], [-13.0, 19.0, 0.0], 0.7);
+/// she has herself in hand: upright, shaking with it, and the chin down
+const MASTERED: Bear = bear([1.0, 0.0, -0.4], [2.0, 0.0, 0.0], [7.0, 0.0, 2.0], [9.0, 0.0, 0.0], [17.0, 17.0, 6.0], 0.15);
 
 /// What a hand does to the place where it hurts.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -724,9 +737,41 @@ const IRON: &[Iron] = &[
     ]),
 ];
 
-/// What somebody who runs on current goes through again and again for as long as it has hold of them: the orders, and how much
-/// of them that is. (What comes after is for when it has let go.)
+/// Porcelain, for as long as it has hold of it. It does not go round and round: it comes in waves, and between one and the next she
+/// stands there as if somebody had stopped a clock, and cannot even shake. By then it has been going on for longer than anybody
+/// thought it would; and then it begins again.
+const THROE: &[K] = &[
+    K(0.0, Be(&BOWED, 1.25)), K(0.0, Both(Arm::Stiff(62.0, 18.0, 8.0))), K(0.0, Shake(15.0, 6.5)), K(0.0, Look(Eyes::Up)),
+    K(0.50, Be(&WRUNG, 1.05)), K(0.50, Near(Arm::At(&CLAWS))), K(0.50, Far(Arm::Stiff(84.0, -12.0, 34.0))), K(0.50, Shake(11.0, 8.0)), K(0.50, Look(Eyes::Free)),
+    K(1.0, Be(&UNWRUNG, 1.1)), K(1.0, Near(Arm::Stiff(90.0, 20.0, 20.0))), K(1.0, Far(Arm::At(&CLAWS))), K(1.5, Be(&JACKKNIFED, 1.05)), K(1.5, Both(Arm::At(&DRAWN))), K(1.5, Shake(17.0, 7.0)), K(1.5, Look(Eyes::Down)),
+    K(1.95, Be(&BOWED, 1.4)), K(1.95, Both(Arm::Stiff(26.0, -28.0, 0.0))), K(1.95, Shake(19.0, 9.0)), K(1.95, Look(Eyes::Up)),
+    // ---- as far as it goes
+    K(2.5, Be(&RACKED, 1.0)), K(2.5, Both(Arm::Stiff(80.0, -14.0, 0.0))), K(2.5, Shake(27.0, 1.3)), K(3.1, Be(&RACKED_A, 1.0)), K(3.4, Be(&RACKED_B, 1.0)), K(3.7, Be(&RACKED_C, 1.0)),
+    // ---- an arm drops off to sleep
+    K(4.5, Be(&HALVED, 1.0)), K(4.5, Near(Arm::Dead)), K(4.5, Shake(13.0, 3.0)), K(4.5, Look(Eyes::Down)),
+    // ---- and all of it once more, and worse
+    K(5.2, Be(&BOWED, 1.2)), K(5.2, Near(Arm::Stiff(100.0, 30.0, 0.0))), K(5.2, Shake(18.0, 8.0)), K(5.2, Look(Eyes::Up)), K(5.6, Be(&WRUNG, 1.2)), K(5.6, Both(Arm::At(&CLAWS))), K(5.6, Shake(12.0, 9.0)), K(5.6, Look(Eyes::Free)),
+    K(6.1, Be(&UNWRUNG, 1.2)), K(6.1, Far(Arm::Stiff(70.0, -20.0, 50.0))), K(6.6, Be(&JACKKNIFED, 1.25)), K(6.6, Both(Arm::At(&DRAWN))), K(6.6, Shake(17.0, 8.0)), K(6.6, Look(Eyes::Down)),
+    K(7.1, Be(&BOWED, 1.5)), K(7.1, Both(Arm::Stiff(40.0, -30.0, 0.0))), K(7.1, Shake(20.0, 9.5)), K(7.1, Look(Eyes::Up)), K(7.7, Be(&RACKED, 1.15)), K(7.7, Both(Arm::Stiff(86.0, -10.0, 0.0))), K(7.7, Shake(30.0, 1.1)),
+];
+/// The other one is not having it. Twice she has got herself in hand, and has got her head down and looked at whoever it is; and twice
+/// it has her again.
+const STRUGGLE: &[K] = &[
+    K(0.0, Be(&BOWED, 1.2)), K(0.0, Both(Arm::Stiff(38.0, -22.0, 10.0))), K(0.0, Shake(13.0, 5.0)), K(0.0, Look(Eyes::Up)), K(0.6, Be(&WRUNG, 0.9)), K(0.6, Near(Arm::At(&CLAWS))), K(0.6, Far(Arm::Stiff(64.0, 16.0, 26.0))), K(0.6, Shake(15.0, 6.5)),
+    K(1.2, Be(&CLUTCHING, 0.9)), K(1.2, Near(CLAMP)), K(1.2, Far(Arm::At(&DRAWN))), K(1.2, Shake(9.0, 3.2)), K(1.2, Look(Place)),
+    K(2.0, Be(&BOWED, 1.3)), K(2.0, Both(Arm::Stiff(30.0, -30.0, 0.0))), K(2.0, Shake(17.0, 7.0)), K(2.0, Look(Eyes::Up)), K(2.5, Be(&UNWRUNG, 1.0)), K(2.5, Far(Arm::At(&CLAWS))),
+    K(3.0, Be(&MASTERED, 1.0)), K(3.0, Both(Arm::At(&DRAWN))), K(3.0, Shake(8.0, 2.6)), K(3.0, Look(Eyes::Free)), K(4.2, Be(&WRUNG, 1.1)), K(4.2, Near(Arm::Stiff(76.0, 8.0, 18.0))), K(4.2, Shake(16.0, 6.5)),
+];
+
+/// What somebody who runs on current goes through for as long as it has hold of them: the orders, and how long once through them
+/// is. (What comes after is for when it has let go.) What is over sooner than that goes through what it does for one touch again
+/// and again.
 fn seizure(m: &super::servo::Make) -> Option<(&'static [K], f32)> {
+    match m.class {
+        Class::Nandroid => return Some((THROE, 9.3)),
+        Class::Fembot => return Some((STRUGGLE, 5.0)),
+        _ => {}
+    }
     IRON.iter().find(|q| q.who >> m.class as u8 & 1 == 1 && q.how >> Harm::Shock as u32 & 1 == 1 && q.at == ANY).map(|q| (q.v, q.grips.max(0.35)))
 }
 /// How fast it goes through that.

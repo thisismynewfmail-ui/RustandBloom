@@ -37,6 +37,8 @@ pub enum Onto {
     Crown(u32),
     /// onto a rack, in a house of one's own or where one works: it is with the goods there, town and lot
     Hang(u16, u16),
+    /// a head, onto a cart or into a boat, and in which place on it (`aboard`)
+    Aboard(u32, u8),
 }
 impl Onto {
     /// What the key for it says.
@@ -48,6 +50,7 @@ impl Onto {
             Onto::Fit(..) => "Fit it on",
             Onto::Crown(_) => "Put it on that body",
             Onto::Hang(..) => "Hang it up",
+            Onto::Aboard(..) => "Take it aboard",
         }
     }
 }
@@ -149,6 +152,7 @@ impl Stage {
                 let free = (0..berths::sockets(prop.kind) as u8).filter(|i| there.iter().all(|(j, _)| i != j)).min_by(|a, b| far(a).total_cmp(&far(b)));
                 return Some(free.map(|i| Onto::In(prop.id, i)).ok_or_else(|| "There is somebody in it already.".into()));
             }
+            Aim::Wheels { id, at, dist, .. } if who != 0 && *dist < REACH => return Some(self.room_aboard(*id, *at).map(|i| Onto::Aboard(*id, i)).ok_or_else(|| "There is no room left on it.".into())),
             Aim::Prop { prop, dist, .. } if *dist < REACH && self.rack_for(prop, l).is_some() => return self.rack_for(prop, l).map(|(t, l)| Ok(Onto::Hang(t, l))),
             Aim::Thing { id, dist } if who != 0 && *dist < REACH => {
                 let body = self.things.iter().find(|t| t.id == *id)?.stack.lump.as_deref()?;
@@ -182,6 +186,7 @@ impl Stage {
                 Ok(())
             }
             Onto::In(prop, i) => self.put_in(PLAYER, who, prop, Some(i)),
+            Onto::Aboard(v, i) => self.put_aboard(PLAYER, who, v, Some(i)),
             Onto::Fit(id, s) => self.fit_part(PLAYER, id, s, slot),
             // (what is fitted to that body comes with it; and whoever it is gets up, if there is anything to get up on)
             Onto::Crown(t) => match self.things.iter().position(|q| q.id == t) {

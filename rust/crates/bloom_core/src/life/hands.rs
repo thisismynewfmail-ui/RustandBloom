@@ -136,7 +136,9 @@ pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, P
     // somebody who is only a head, or a part of somebody (`berth`)
     Down, In, Out, On,
     // where androids are made and unmade: what a thing there opens (`bidding::opens`)
-    Bench, Choose, Sift }
+    Bench, Choose, Sift,
+    /// whoever one has with one, and has the papers for, sees to it (`duty`)
+    Send }
 impl Verb {
     pub fn text(self) -> &'static str {
         match self {
@@ -157,7 +159,7 @@ impl Verb {
             Verb::Coat => "Take their coat",
             Verb::Harness => "Harness", Verb::Strip => "Take it apart",
             Verb::Down => "Put down", Verb::In => "Put in", Verb::Out => "Take out", Verb::On => "Put it on",
-            Verb::Bench => "See what can be mended", Verb::Choose => "See who is for sale", Verb::Sift => "See what there is",
+            Verb::Bench => "See what can be mended", Verb::Choose => "See who is for sale", Verb::Sift => "See what there is", Verb::Send => "Have it seen to",
         }
     }
     /// What the arms do meanwhile, and for how many seconds.
@@ -180,6 +182,7 @@ impl Verb {
             Verb::Kick => (Act::Kick, 0.6),
             Verb::Train => (Act::Punch, 1.2),
             Verb::Ring => (Act::Wave, 0.8),
+            Verb::Send => (Act::Point, 1.2),
             Verb::Groom | Verb::Wear | Verb::Smell | Verb::Breathe | Verb::Smoke => (Act::FixHair, 1.4),
             _ => return None,
         })
@@ -433,6 +436,9 @@ impl Stage {
         if let Some((w, all)) = self.with_a_head(a) {
             v = w;
             if all {
+                if matches!(a, Aim::Person { id, dist, .. } if near(*dist) && self.one_to_send(Err(*id)).is_some()) {
+                    v.push(Verb::Send);
+                }
                 return v;
             }
         }
@@ -470,6 +476,9 @@ impl Stage {
                         v.push(Verb::Coat);
                     }
                 }
+                if self.one_to_send(Err(*id)).is_some() {
+                    v.push(Verb::Send);
+                }
             }
             Aim::Prop { prop, dist, .. } if near(*dist) && prop.kind == p::BLOSSOM => {
                 if self.bed(prop.id).is_some() {
@@ -485,6 +494,9 @@ impl Stage {
                 // what hangs on it can be had without going through everything else that is kept there
                 if self.pointed_at(prop, *at).is_some() {
                     if self.kept_by(prop) == 0 { v.insert(0, Verb::Take) } else { v.push(Verb::Steal) }
+                }
+                if self.one_to_send(Ok(prop)).is_some() {
+                    v.push(Verb::Send);
                 }
             }
             Aim::Thing { id, .. } => {
@@ -1114,6 +1126,9 @@ impl Stage {
 
     /// Carry out a verb on whatever is being looked at.
     pub fn enact(&mut self, v: Verb, a: &Aim) -> Then {
+        if v == Verb::Send {
+            return self.sends_somebody(a);
+        }
         if let Some(t) = self.does_with_a_head(v, a) {
             return t;
         }

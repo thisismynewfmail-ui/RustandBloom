@@ -67,7 +67,7 @@ impl Stage {
     /// said in one place for the key and for the button: `Stage::onto`.)
     fn would_go(&self, a: &Aim) -> Option<Verb> {
         match self.onto(a)?.ok()? {
-            Onto::In(..) => Some(Verb::In),
+            Onto::In(..) | Onto::Aboard(..) => Some(Verb::In),
             Onto::Crown(_) => Some(Verb::On),
             Onto::Down(_) => Some(Verb::Down),
             _ => None,
@@ -75,6 +75,10 @@ impl Stage {
     }
     /// How far off somebody may be who is in the thing one is looking at, and still be the one that is meant.
     pub(super) fn behind_glass(&self, best: &Aim, id: Id, far: f32) -> f32 {
+        if let Aim::Wheels { id: v, dist, .. } = best {
+            // (between the boards of a cart)
+            return if matches!(self.soc.p(id).droid.as_ref().map(|d| d.berth), Some(Berth::Rig(q, _)) if q == *v) { dist + 1.6 } else { far };
+        }
         let Aim::Prop { prop, dist, .. } = best else { return far };
         let within = matches!(self.soc.p(id).droid.as_ref().map(|d| d.berth), Some(Berth::Set(q, _)) if q == prop.id);
         if within { dist + 0.9 } else { far }

@@ -799,6 +799,10 @@ impl Society {
             // (in somebody's hands, or in their bag: wherever they are)
             return self.whereabouts(w);
         }
+        if let Some(at) = p.droid.as_ref().and_then(|d| if let crate::droid::Berth::Rig(v, i) = d.berth { self.rides_along(v, i) } else { None }) {
+            // (on a cart: wherever that is)
+            return at.into();
+        }
         let Some(e) = &self.errands[id as usize] else { return p.at };
         if self.live.contains(&id) || e.arrive <= e.set_out {
             return p.at;

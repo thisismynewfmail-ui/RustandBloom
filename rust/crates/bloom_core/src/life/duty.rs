@@ -18,7 +18,7 @@
 use super::chores::{self, Chore, Frame, Row, IDLE, ROWS};
 use super::estate::Place;
 use super::folk;
-use super::item::{goods, Skill, Stack, What, CELL};
+use super::item::{goods, Stack, What, CELL};
 use super::live::*;
 use super::made::{self, strain, Draft};
 use super::med::Part;
@@ -41,7 +41,6 @@ use crate::droid::{book, Berth, Change, Class, Droid, Go, Past, Seat};
 use crate::life::item::How;
 use crate::rng::{hash, hash01, Rng};
 use crate::time::{Clock, DAY, HOUR};
-use crate::world::block::*;
 use crate::world::props::p;
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
@@ -815,6 +814,12 @@ impl Stage {
         let text = super::talk::tone(s.fill(v[i]), self.soc.p(a.id), &mut a.rng);
         self.speak(a, to, text, loud);
     }
+    /// The same, to somebody by their name.
+    pub(super) fn says_to(&mut self, a: &mut Live, to: Id, k: Says, loud: f32) {
+        let s = Slots { you: self.soc.people.get(to as usize).map_or(String::new(), |q| q.given.clone()), hours: self.soc.p(a.id).droid.as_ref().map_or(0.0, |d| d.away), ..Default::default() };
+        self.it_says(a, to, k, &s, loud);
+        a.focus = Focus { at: self.shade(to).map_or(a.gaze, |s| s.eye), who: to, pull: 1.0, until: self.time + 2.2 };
+    }
 
     /// What these minutes are to it, whatever stands in the diary: whoever has been called away from the desk is not at the
     /// desk, and whoever stands with their face to a wall with no socket in it is only standing there.
@@ -839,6 +844,13 @@ impl Stage {
         let Some(berth) = self.soc.p(a.id).droid.as_ref().map(|d| d.berth) else { return };
         if a.busy_with_you || a.chat.is_some() || matches!(a.bound, Bound::Hung) {
             return;
+        }
+        if let Some((at, to, k)) = a.tend.owes.filter(|o| self.time >= o.0) {
+            a.tend.owes = None;
+            // (not if they have gone meanwhile, or something else has happened)
+            if self.time - at < 5.0 && a.say.is_none() && a.react.is_none() && self.shade(to).is_some_and(|s| !s.down && (s.pos - a.pos).length() < 14.0) {
+                self.says_to(a, to, k, 0.45);
+            }
         }
         let with = match a.react { React::Follow { who } => who, React::Held { by } => by, React::None => berth.bearer().unwrap_or(0), _ => return };
         if with != 0 && !a.put {
@@ -875,16 +887,91 @@ impl Stage {
             self.it_says(a, with, Says::Itch(l), &s, 0.42);
             a.feel("fear", 0.06 * l as f32);
         }
+        // (there is nothing in its hands. It is only that they have begun)
+        if l >= 2 && with != 0 && !tied && a.hands > 0 && a.vel.length() < 0.25 && a.tend.motion.is_none_or(|m| self.time > m.1 + 5.0) && a.rng.chance(0.07 * l as f32 * secs) {
+            a.tend.motion = super::works::habit(self.soc.p(a.id).role).map(|act| (act, self.time + a.rng.range(2.6, 5.5)));
+        }
         // ---- and then it is not a matter of wanting to
         if l == 3 && !tied && with != 0 && a.rng.chance(((t.pull - t.hold) * 0.09 + 0.010) * secs) {
             self.goes_back(a, with, Says::Back);
         }
+    }
+    /// What its hands are at by themselves, while the rest of it stands there with somebody. (Asked by whatever they stand there
+    /// for; everybody else's hands are their own.)
+    pub(super) fn goes_on_by_itself(&self, a: &mut Live) {
+        if let Some((act, _)) = a.tend.motion.filter(|m| self.time < m.1) {
+            a.act = act;
+            a.tgt = None;
+            a.focus = Focus { at: a.pos + dir_of(a.yaw) * 0.5 + Vec3::Y * a.tall * 0.6, who: 0, pull: 0.7, until: self.time + 0.3 };
+        }
+    }
+    /// Whoever works there as well comes in, in the morning; and it is still where it was when they went. Or it has been away
+    /// itself, and is back. True if it has stopped to say so.
+    pub(super) fn has_company(&mut self, a: &mut Live) -> bool {
+        if a.say.is_some() {
+            return false;
+        }
+        let q = self.soc.p(a.id);
+        let away = q.droid.as_ref().map_or(0.0, |d| d.away);
+        if away > 14.0 && !a.tend.back {
+            a.tend.back = true;
+            self.says_to(a, 0, Says::Again, 0.4);
+            a.feel("joy", 0.3);
+            a.tend.look = self.time + 2.2;
+            a.focus = Focus { at: a.eye() + dir_of(a.yaw + a.rng.range(-1.0, 1.0)) * 4.0, who: 0, pull: 0.8, until: a.tend.look };
+            return true;
+        }
+        if !(5.0..12.0).contains(&self.soc.clock.hour()) {
+            return false;
+        }
+        let Some(l) = q.post.map(|w| (w.town, w.lot)) else { return false };
+        let now = self.soc.clock.t;
+        let staff = |i: Id| self.soc.lots.get(&l).is_some_and(|f| f.owner == i || f.staff.contains(&i)) && !self.soc.p(i).made();
+        let new = |i: Id| a.met.get(&i).is_none_or(|t| now - t > 7.0 * HOUR);
+        let Some(who) = self.near(a.pos, 8.0).filter(|s| s.id > PLAYER && s.kind == Being::Person && !s.down && a.seen.iter().any(|w| w.id == s.id && w.sure > 0.5)).map(|s| s.id).find(|i| new(*i) && staff(*i)) else { return false };
+        a.met.insert(who, now);
+        // (whoever has been there with them all along has only just been noticed)
+        let there = self.soc.errands[who as usize].as_ref().is_some_and(|e| e.goal == Goal::Work && now - e.arrive.max(e.set_out) < 1.2 * HOUR);
+        if !there {
+            return false;
+        }
+        self.says_to(a, who, Says::Morning, 0.5);
+        a.halt();
+        a.tend.look = self.time + 1.8;
+        true
+    }
+    /// The day is over for whoever has one. On the way out some of them say good night to the one that stays; and to some of them it
+    /// is a coat stand.
+    pub(super) fn goes_home_from(&mut self, a: &mut Live, was: Option<(Goal, Option<Place>)>) {
+        let Some((Goal::Work, Some(l))) = was else { return };
+        let hour = self.soc.clock.hour();
+        if a.say.is_some() || self.soc.p(a.id).made() || !(15.0..24.0).contains(&hour) || self.soc.errands[a.id as usize].as_ref().is_none_or(|e| e.goal == Goal::Work || e.lot == Some(l)) {
+            return;
+        }
+        let stays = |i: Id| self.soc.p(i).tireless() && self.soc.p(i).post.is_some_and(|w| (w.town, w.lot) == l) && self.get(i).is_some_and(|o| !o.put && o.react.is_none() && o.chat.is_none() && o.say.is_none());
+        let Some(id) = self.near(a.pos, 9.0).filter(|s| s.id != a.id && s.kind == Being::Person).map(|s| s.id).find(|i| stays(*i)) else { return };
+        let q = self.soc.p(a.id);
+        let odds = 0.15 + 0.9 * q.tie(id).map_or(0.0, |t| t.like) + 0.5 * (q.nature().temper.empathy - 0.3);
+        if !crate::rng::Rng::new(hash(self.soc.seed, &[a.id as i64, self.soc.clock.day(), 0x60D1])).chance(odds.clamp(0.03, 0.9)) {
+            return;
+        }
+        self.utter_at(a, id, &super::talk::Topic::GoodNight, 0.5);
+        let at = self.time + 0.4 + a.say.as_ref().map_or(1.6, |l| l.secs);
+        let now = self.soc.clock.t;
+        if let Some(o) = self.get_mut(id) {
+            o.tend.owes = Some((at, a.id, Says::Stays));
+            o.met.insert(a.id, now);
+        }
+        self.soc.p_mut(id).need.add("company", 0.06);
     }
     /// It has been asked to come along, and has something in its hands that belongs here.
     fn leaves_off(&mut self, a: &mut Live) {
         if let Some(j) = &mut a.chore {
             if a.hold != [0; 2] || a.tgt.is_some() {
                 (a.hold, a.act, a.tgt) = ([0; 2], Act::None, None);
+            }
+            if a.stance == Stance::Kneel {
+                a.stance = Stance::Stand;
             }
             // (it is all where it was; and one has to go there again before one can go on with it)
             if j.leg < 4 {
@@ -896,7 +983,7 @@ impl Stage {
             self.soc.finish_after(a.id, a.lived.max(0.001));
             a.lived = 0.0;
         }
-        a.tend.fed = false;
+        (a.tend.fed, a.tend.back) = (false, false);
     }
     /// The lamps go yellow. It says so once, and looks for a wall; and if there is none, it says so louder. True if it has
     /// left whoever it was with.
@@ -1074,7 +1161,7 @@ impl Stage {
         }
     }
     /// Is there anything about that could be run to it? In those towns there is a hatch in the foot of every lamp.
-    fn lead_near(&self, at: Vec3) -> bool {
+    pub(super) fn lead_near(&self, at: Vec3) -> bool {
         let lot = self.soc.land.lot_at(at.x.floor() as i32, at.z.floor() as i32);
         lot.is_some_and(|l| self.soc.has_current(l)) || self.find_prop(at, 16.0, |q| made::has_socket(q.kind) || matches!(q.kind, p::STREET_LAMP | p::HEAD_LAMP | p::TRAM_SIGNAL | p::HEAD_SIGNAL) && matches!(q.culture, METRO | KURO)).is_some()
     }
@@ -1202,6 +1289,73 @@ impl Stage {
     /// and whether it can, is heard a moment later. (The player may do that, too, with what is theirs.)
     pub fn gives_order(&mut self, id: Id, from: Id, row: u8) {
         self.mail.push((id, Msg::Bid { from, row }));
+    }
+    /// Whoever there is at hand who would see to that if the player pointed at it, and which line of the table it would be. One that
+    /// is theirs, or that is with them: whoever is somebody else's can only be asked.
+    pub(super) fn one_to_send(&self, what: Result<&crate::world::props::Prop, Id>) -> Option<(Id, u8)> {
+        if !self.you.here {
+            return None;
+        }
+        let at = match what { Ok(q) => Vec3::from(q.pos), Err(id) => self.shade(id)?.pos };
+        let mut v: Vec<(f32, Id)> = self.near(self.you.pos, 16.0).filter(|s| s.kind == Being::Person && !s.down && !s.head && !matches!(what, Err(w) if w == s.id)).map(|s| ((s.pos - at).length(), s.id)).filter(|s| self.soc.p(s.1).follows == PLAYER || self.soc.p(s.1).droid.as_ref().is_some_and(|d| d.owner == PLAYER)).collect();
+        v.sort_by(|a, b| a.0.total_cmp(&b.0));
+        v.into_iter().find_map(|(_, id)| {
+            let a = self.get(id)?;
+            if a.put || a.busy_with_you || a.bound != Bound::Free || a.react.urgent() || a.ride.is_some() || matches!(a.plan.front(), Some(Step::See)) {
+                return None;
+            }
+            let f = Frame::of(self.soc.p(id))?;
+            let row = match what { Ok(q) => Stage::job_for(q, &f), Err(who) => self.job_about(who, &f) }?;
+            Some((id, row))
+        })
+    }
+    /// The same, for somebody who wants something done for them.
+    fn job_about(&self, who: Id, f: &Frame) -> Option<u8> {
+        let q = self.soc.p(who);
+        let name = match &q.droid {
+            _ if !q.alive() => return None,
+            Some(d) if !d.on && d.charge <= 0.0 && !d.head.broken() && d.price.is_none() => "putting the lead in for somebody",
+            Some(d) if q.put() && d.berth.bearer().is_none() => "wiping somebody's face",
+            None if q.body.plight() > 0.15 || q.body.ill > 0.15 => "seeing to a patient",
+            _ => return None,
+        };
+        let r = chores::row(name);
+        ROWS[r as usize].suits(f).then_some(r)
+    }
+    /// The player has pointed at something, or at somebody, and looked at whoever they have with them.
+    pub(super) fn sends_somebody(&mut self, aim: &super::hands::Aim) -> super::hands::Then {
+        use super::hands::{Aim, Then};
+        let (what, at): (Result<&crate::world::props::Prop, Id>, Vec3) = match aim {
+            Aim::Prop { prop, .. } => (Ok(&**prop), Vec3::from(prop.pos)),
+            Aim::Person { id, .. } => (Err(*id), self.shade(*id).map_or(self.you.pos, |s| s.pos)),
+            _ => return Then::Nothing,
+        };
+        let Some((id, row)) = self.one_to_send(what) else { return Then::Nothing };
+        // (the governor says yes before anybody has thought about it; and there are those whose governor does not say anything)
+        if let Err(why) = self.heeds(PLAYER, id) {
+            return Then::Say(why);
+        }
+        let Some(i) = self.at.get(&id).copied() else { return Then::Nothing };
+        let Some(mut a) = self.live[i].take() else { return Then::Nothing };
+        self.dismount(&mut a);
+        let j = self.job_on(&mut a, row, at, what);
+        let does = j.is_some();
+        if does {
+            self.lay_down(&mut a);
+            a.halt();
+            (a.tend.then, a.react) = (if matches!(a.react, React::Follow { .. } | React::Held { .. }) { a.react } else { React::None }, React::None);
+            (a.chore, a.chat) = (j, None);
+            a.plan.push_front(Step::See);
+            (a.t, a.sub) = (0.0, 0.0);
+        }
+        a.focus = Focus { at: at + Vec3::Y * 0.5, who: 0, pull: 1.1, until: self.time + 1.6 };
+        a.say = None;
+        self.it_says(&mut a, PLAYER, if does { Says::Told } else { Says::Cannot }, &Slots::default(), 0.45);
+        self.live[i] = Some(a);
+        let now = self.soc.clock.t;
+        let t = self.soc.p_mut(id).tie_mut(PLAYER, now);
+        t.known = (t.known + 0.01).min(1.0);
+        Then::Nothing
     }
     /// It has been told, and says so, and does it.
     pub(super) fn bidden(&mut self, a: &mut Live, from: Id, row: u8) {
@@ -1458,11 +1612,19 @@ pub enum Says {
     Page,
     /// at a window, with nobody about
     Glass,
+    /// from somebody whose face has been wiped, and from somebody who has been bidden good evening
+    Wiped,
+    Answers,
+    /// to somebody who goes home at night, and to the same one in the morning
+    Stays,
+    Morning,
+    /// it has been away, and there it all is
+    Again,
 }
 impl Says {
-    pub const ALL: [Says; 27] = [
+    pub const ALL: [Says; 32] = [
         Says::Itch(1), Says::Itch(2), Says::Itch(3), Says::Back, Says::Thread(0), Says::Thread(1), Says::Thread(2), Says::Desk, Says::Broke, Says::Where, Says::Low, Says::Empty, Says::Woken, Says::Told, Says::Cannot, Says::Tray, Says::Nurse, Says::Home,
-        Says::Found, Says::Blamed, Says::Another, Says::Day, Says::Face, Says::Evening, Says::Story, Says::Page, Says::Glass,
+        Says::Found, Says::Blamed, Says::Another, Says::Day, Says::Face, Says::Evening, Says::Story, Says::Page, Says::Glass, Says::Wiped, Says::Answers, Says::Stays, Says::Morning, Says::Again,
     ];
     fn number(self) -> i64 {
         Says::ALL.iter().position(|s| *s == self).unwrap_or(99) as i64
@@ -1687,6 +1849,46 @@ impl Says {
                 &["It is clean. I can hardly see it."],
                 &["That is what I look like, then. I keep forgetting."],
             ],
+            Says::Wiped => [
+                &["Thank you. That was in my left eye for a good while.", "Noted. One cloth. And by whom."],
+                &["You've missed a bit. No, you haven't. Do it again anyway.", "Oh, that's nice. Don't stop talking."],
+                &["Thank you, {you}. I could feel it there. I did not like to say.", "You did not have to do that. Would you do it again, some time? Only if you are passing."],
+                &["Better.", "Thanks. Could not reach."],
+                &["So that is what it is like from this end.", "Thank you. I used to do that to floors."],
+                &["Thank you, {you}. The rest of me would not have thought of it."],
+            ],
+            Says::Answers => [
+                &["Good evening, {you}. All quiet. Thank you for asking. That is the first time today.", "Here. Still. It is good of you to ask."],
+                &["Evening yourself. You're the first who's said it.", "Oh, you know. The usual. I looked at things."],
+                &["Good evening, {you}. I heard you coming. I was hoping that it was you.", "Oh, good evening. I have been saving something up to tell you, and now it has gone."],
+                &["Evening. Quiet.", "Still here."],
+                &["You are on time. I keep the time.", "Good evening. That is all of my news."],
+                &["Good evening. One of us is moving. That makes a change."],
+            ],
+            Says::Stays => [
+                &["Good night, {you}. I shall be here. That is not a complaint.", "Good night. Somebody has to be the last one out. Nobody is."],
+                &["Night, {you}. Say hello to the outside for me.", "Go on, go home. One of us should."],
+                &["Good night, {you}. Mind the step. I shall be here in the morning. I shall be here.", "Good night. I will leave a lamp on, in case you have forgotten something. You never have."],
+                &["Night.", "Go home. I have got it."],
+                &["Good night. I shall go over it when you are gone.", "You have left footprints. Good. Good night."],
+                &["Good night, {you}. It has started on the floor already. It could not wait for you to go."],
+            ],
+            Says::Morning => [
+                &["Good morning, {you}. Nothing happened. I was here for all of it.", "Good morning. It is as you left it. I have checked."],
+                &["Morning, {you}. You missed nothing. I can tell you exactly how much nothing.", "There you are. You've slept, haven't you. What was it like?"],
+                &["Good morning, {you}! Did you sleep? Do tell me about it. I like to hear about it.", "Good morning. I have done the ones by the door, and the ones by the window, and then I did the ones by the door again."],
+                &["Morning.", "You are back."],
+                &["Good morning. It was clean. Now you are here.", "Morning. Wipe your feet. Or do not. It is something to do."],
+                &["Good morning, {you}. We have been round it four times, it and I.", "Morning. I dreamt... no. I did not."],
+            ],
+            Says::Again => [
+                &["Here. {hours} late. Nobody has taken a number.", "Resuming. The dust has moved."],
+                &["Miss me? No. Look at the state of this.", "There. That's better. I hate that that's better."],
+                &["Oh, look at it. {hours}, and nobody has touched a thing.", "There. There, I am here now. I do not know whom I am saying that to."],
+                &["Here. Where was it.", "Right. Work."],
+                &["It has all come back. Of course it has.", "There is my line."],
+                &["It has stopped pulling. That is the only nice thing about it.", "Back. One of us is happy."],
+            ],
         };
         v[way.min(5)]
     }
@@ -1854,6 +2056,117 @@ pub mod tests {
         let (free, _, _) = gone(0.38, 0.3, 20.0, 150.0);
         let (loose, said, _) = gone(0.02, 0.0, 400.0, 150.0);
         assert!(free.is_none() && loose.is_none() && said.is_empty(), "{free:?} {loose:?} {said:?}");
+    }
+
+    /// She would like nothing better than to talk to somebody. It is three in the morning, and there is the desk; and she does not
+    /// get up from it. One who is her own puts her coat on.
+    #[test]
+    fn one_does_not_get_up_because_one_is_lonely() {
+        use super::super::mind::{senses, weigh, Moment};
+        let mut st = room();
+        let id = at_work(&mut st, Class::Nandroid, Role::Librarian, C);
+        let t = st.soc.p(id).town;
+        st.soc.p_mut(id).post = Some(Post { town: t, lot: 0, spot: u16::MAX });
+        let first = |st: &mut Stage, govern: f32, owned: bool, company: f32| {
+            let d = droid(&mut st.soc, id);
+            (d.govern, d.away, d.charge, d.owner, d.firm) = (govern, 0.0, 0.9, 0, owned.then_some((t, 0)));
+            let q = st.soc.p_mut(id);
+            q.need = Needs { company, ..Needs::default() };
+            let ph = q.pheno();
+            let m = Moment { hour: 3.0, dark: true, friend: true, ..Default::default() };
+            let q = st.soc.p(id).clone();
+            let w = weigh(&q, &ph, &st.soc.clock, &m, &st.soc.nets[2].think(senses(&q, &ph, &st.soc.clock, &m)));
+            (w[0].0, w.iter().find(|g| g.0 == Goal::Work).map_or(0.0, |g| g.1) - w.iter().find(|g| g.0 == Goal::Chat).map_or(0.0, |g| g.1))
+        };
+        let (bound, much) = first(&mut st, 0.85, true, 0.0);
+        let (own, less) = first(&mut st, 0.36, false, 0.0);
+        let (loose, none) = first(&mut st, 0.02, true, 0.0);
+        eprintln!("tightly governed {bound:?} by {much:.2}; her own {own:?} by {less:.2}; somebody's, with a broken governor, {loose:?} by {none:.2}");
+        assert!(bound == Goal::Work && own != Goal::Work && loose != Goal::Work && much > none);
+        assert!(first(&mut st, 0.36, false, 0.9).0 == Goal::Work || less < much);
+    }
+
+    /// It is a day since she was at the desk. She stands there with somebody and says nothing; and her hands have begun.
+    #[test]
+    fn her_hands_begin_by_themselves() {
+        let mut st = room();
+        let id = at_work(&mut st, Class::Nandroid, Role::Librarian, C);
+        let t = st.soc.p(id).town;
+        st.soc.p_mut(id).post = Some(Post { town: t, lot: 0, spot: u16::MAX });
+        // (whoever has the papers is there: that holds a good deal)
+        let who = st.soc.people.iter().skip(20).find(|q| q.alive() && !q.made() && q.adult(&st.soc.clock) && q.role != Role::Stock).expect("somebody").id;
+        st.put_here(who, C + Vec3::X * 1.6);
+        let now = st.soc.clock.t;
+        st.soc.errands[who as usize] = Some(Errand { goal: Goal::Rest, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive: now, until: now + 1e6, from: C.into(), to: C.into(), why: String::new(), task: 0, haste: false });
+        let a = st.get_mut(who).expect("there");
+        (a.plan, a.arrived) = ([Step::Stay(Stay::Still)].into(), true);
+        of_such_a_mind(&mut st, id, |t| (t.consc, t.agree, t.novelty) = (0.5, 0.5, 0.5));
+        let d = droid(&mut st.soc, id);
+        (d.govern, d.dread, d.away, d.charge) = (0.95, 0.0, 20.0, 1.0);
+        st.soc.p_mut(id).follows = who;
+        let t = st.soc.p_mut(id).tie_mut(who, now);
+        (t.like, t.trust, t.fear) = (0.75, 0.7, 0.0);
+        st.get_mut(id).expect("there").react = React::Follow { who };
+        let tug = st.soc.torn(id).expect("made");
+        assert_eq!(tug.level(), 2, "{tug:?}");
+        let (mut began, mut n) = (0, 0);
+        until(&mut st, 90.0, |st| {
+            n += 1;
+            began += st.get(id).is_some_and(|a| a.act == Act::Shelve && a.hold == [0; 2] && a.chore.is_none()) as i32;
+            false
+        });
+        eprintln!("{:.0} % of the time, with nothing in them; {:?}", began as f32 * 100.0 / n as f32, st.get(id).map(|a| a.react));
+        assert!(began > 60 && began * 2 < n);
+    }
+
+    /// In the morning somebody comes in who works there as well, and at night they go home; and it is said good night to, now and
+    /// then, and has something to say to that.
+    #[test]
+    fn it_is_still_there_in_the_morning() {
+        let mut st = room();
+        let id = at_work(&mut st, Class::Nandroid, Role::Clerk, C);
+        let t = st.soc.p(id).town;
+        let v: Vec<Id> = st.soc.people.iter().skip(20).filter(|q| q.alive() && !q.made() && q.adult(&st.soc.clock) && q.role != Role::Stock && q.plan.is_empty()).map(|q| q.id).take(24).collect();
+        st.soc.p_mut(id).post = Some(Post { town: t, lot: 0, spot: u16::MAX });
+        droid(&mut st.soc, id).firm = Some((t, 0));
+        let day = (st.soc.clock.t / DAY).floor() * DAY;
+        let of = |st: &Stage, id: Id, k: Says| st.get(id).and_then(|a| a.say.as_ref()).is_some_and(|l| k.lines(way(st.soc.p(id))).iter().any(|x| l.text.contains(x.split(['.', '{', '!']).next().unwrap_or("?"))));
+        // ---- eight in the morning
+        st.soc.clock.t = day + DAY + 8.0 * HOUR;
+        let who = v[0];
+        st.soc.lots.entry((t, 0)).or_default().staff.push(who);
+        let now = st.soc.clock.t;
+        st.put_here(who, C + Vec3::X * 3.0);
+        st.soc.errands[who as usize] = Some(Errand { goal: Goal::Work, lot: Some((t, 0)), spot: u16::MAX, with: 0, set_out: now - 9.0, arrive: now, until: now + 1e6, from: C.into(), to: C.into(), why: String::new(), task: 0, haste: false });
+        let a = st.get_mut(who).expect("there");
+        (a.plan, a.arrived) = ([Step::Stay(Stay::Still)].into(), true);
+        if let Some(a) = st.get_mut(id) {
+            a.yaw = yaw_of(Vec3::X);
+        }
+        assert!(until(&mut st, 60.0, |st| of(st, id, Says::Morning)), "nobody has said good morning");
+        // ---- and six in the evening: some of them say it, and some of them do not
+        let (mut said, mut answered) = (0, 0);
+        for (k, who) in v.iter().skip(1).copied().enumerate() {
+            st.soc.clock.t = day + (2 + k) as f64 * DAY + 18.2 * HOUR;
+            let now = st.soc.clock.t;
+            st.put_here(who, C + Vec3::X * 3.0);
+            st.soc.errands[who as usize] = Some(Errand { goal: Goal::Rest, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive: now, until: now + 1e6, from: C.into(), to: C.into(), why: String::new(), task: 0, haste: false });
+            st.glance_for_test();
+            if let Some(a) = st.get_mut(id) {
+                (a.say, a.react, a.chat) = (None, React::None, None);
+            }
+            let i = st.at[&who];
+            let mut a = st.live[i].take().expect("there");
+            a.say = None;
+            st.goes_home_from(&mut a, Some((Goal::Work, Some((t, 0)))));
+            let bid = a.say.is_some();
+            st.live[i] = Some(a);
+            said += bid as i32;
+            answered += (bid && until(&mut st, 12.0, |st| of(st, id, Says::Stays))) as i32;
+            st.dismiss(who);
+        }
+        eprintln!("{said} of {} said good night, and {answered} had an answer", v.len() - 1);
+        assert!(said > 1 && said < v.len() as i32 - 3 && answered * 10 >= said * 7);
     }
 
     /// The desk of a library, in a town of those who have one there, and whoever stands behind it.
@@ -2223,9 +2536,13 @@ pub mod tests {
         eprintln!("wealth where they are {:.2}", v.iter().map(|p| rich(p)).sum::<f32>() / v.len() as f32);
         for p in &v {
             let d = p.droid.as_ref().expect("made");
-            assert!(d.class().wears() && d.head.soul == p.id && d.past.iter().any(|q| q.what == Change::Lost && q.seat == Some(Seat::Torso)) && d.past.windows(2).all(|w| w[0].when <= w[1].when), "{:?}", d.past);
-            assert!(p.wear.items.is_empty() && way(p) == 5 && p.journal.iter().any(|n| n.text.contains("I was good at it")) && Frame::of(p).is_some());
+            assert!(d.head.soul == p.id && d.past.iter().any(|q| q.what == Change::Lost && q.seat == Some(Seat::Torso)) && d.past.windows(2).all(|w| w[0].when <= w[1].when), "{:?}", d.past);
+            assert!(p.wear.items.is_empty() && way(p) == 5 && Frame::of(p).is_some(), "{} has {:?} on", p.name(), p.wear.items.iter().map(|g| g.def().id).collect::<Vec<_>>());
         }
+        // (a few have only had a new trunk put in, of whatever sort there was, and are at the same desk. The others were somebody
+        // else's idea)
+        let gutter: Vec<&&Person> = v.iter().filter(|p| p.journal.iter().any(|n| n.text.contains("I was good at it"))).collect();
+        assert!(gutter.len() * 2 > v.len() && gutter.iter().all(|p| p.droid.as_ref().is_some_and(|d| d.class().wears() && d.limbs.iter().flatten().all(|l| l.first != p.id))), "{} of {}", gutter.len(), v.len());
         for p in v.iter().take(3) {
             eprintln!("{}", made::story(p, &s.land, &s.people, &s.clock));
         }

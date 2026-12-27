@@ -1815,8 +1815,14 @@ impl Animator {
             for e in &mut g.gaze {
                 e[1] = 1.0;
             }
-            if (self.clock * 8.3).fract() + 0.18 * (self.clock * 31.0).sin() > 0.5 {
+            // (a lid with a motor to it is hardly ever all the way down: it flies up again, and there is only the lamp)
+            let made = self.works.is_some();
+            if (self.clock * 8.3).fract() + 0.18 * (self.clock * 31.0).sin() > if made { 0.92 } else { 0.5 } {
                 (g.lid, g.squint, g.brow, g.furrow, g.smile) = ([0.0; 2], [1.0; 2], [-0.6; 2], [1.0; 2], -0.5);
+            }
+            if made && (self.clock * 0.83).fract() < 0.45 {
+                // what there is of a mouth is as wide as it goes
+                (g.open, g.teeth, g.wide) = (1.0, 0.0, 0.6);
             }
         }
         if shut > 0.0 {
@@ -1830,6 +1836,11 @@ impl Animator {
                 *l *= k;
             }
             self.face.power = self.power();
+            if d.signs.current > 0.5 && !d.signs.dead {
+                // more than it was wired for: white, and out, and white
+                let t = self.clock * if reel::CALM.load(std::sync::atomic::Ordering::Relaxed) { 0.12 } else { 1.0 };
+                self.face.power = if (t * 7.1).fract() < 0.20 { 0.25 } else { 1.72 + 0.28 * (t * 23.0).sin() };
+            }
         }
     }
 }

@@ -13,7 +13,7 @@
 use super::estate::Place;
 use super::folk::{self, Lots};
 use super::item::{Skill, Stack};
-use super::live::{dir_of, Live, React, Stay, Step};
+use super::live::{Live, React, Stay, Step};
 use super::mind::{Errand, Goal};
 use super::person::*;
 use super::society::Society;
@@ -1687,9 +1687,13 @@ pub mod tests {
     pub fn everyone(s: &Society) -> impl Iterator<Item = &Person> + '_ {
         s.people.iter().skip(2).filter(|p| p.alive() && p.made())
     }
-    /// The same, without whoever has been put into a lamp (`attended`): those are another matter, and are counted there.
+    /// The same, without whoever has been put into a lamp (`attended`) or stands in a window with a ticket on (`bay`): those are
+    /// another matter, and are counted there.
     fn on_foot(s: &Society) -> impl Iterator<Item = &Person> + '_ {
-        everyone(s).filter(|p| p.perch.is_none())
+        everyone(s).filter(|p| goes_about(p))
+    }
+    fn goes_about(p: &Person) -> bool {
+        p.made() && p.perch.is_none() && p.droid.as_ref().is_some_and(|d| d.price.is_none())
     }
     /// One of a kind, whole and new, in a town of those who make them.
     pub fn one(s: &mut Society, c: Class) -> Id {
@@ -1792,7 +1796,7 @@ pub mod tests {
         let mut by: BTreeMap<u8, (usize, usize)> = BTreeMap::new();
         for p in s.land.history.living().filter(|p| p.culture < HUSK && p.kind != Size::Works && !p.kept()) {
             let ti = p.id as usize;
-            let (n, souls) = (s.towns[ti].folk.iter().filter(|i| s.p(**i).made() && s.p(**i).perch.is_none()).count(), s.souls(ti));
+            let (n, souls) = (s.towns[ti].folk.iter().filter(|i| goes_about(s.p(**i))).count(), s.souls(ti));
             let e = by.entry(p.culture).or_default();
             (e.0, e.1) = (e.0 + n, e.1 + souls);
             if book::MAKERS.contains(&p.culture) && souls > 0 && p.kind != Size::Outpost {
@@ -1813,7 +1817,7 @@ pub mod tests {
         eprintln!("health {rich:.2} with the rich, {poor:.2} with the poor; strange parts {strange:?}");
         assert!(rich > poor + 0.2 && strange[1] > strange[0]);
         // ---- and by the place, whoever has them
-        let mut towns: Vec<(f32, f32)> = (0..s.towns.len()).filter(|t| book::MAKERS.contains(&s.land.towns[*t].culture)).filter_map(|t| { let v: Vec<f32> = s.towns[t].folk.iter().filter(|i| s.p(**i).perch.is_none()).filter_map(|i| s.p(*i).droid.as_ref()).map(|d| d.health()).collect(); (v.len() > 2).then(|| (s.land.towns[t].wealth, v.iter().sum::<f32>() / v.len() as f32)) }).collect();
+        let mut towns: Vec<(f32, f32)> = (0..s.towns.len()).filter(|t| book::MAKERS.contains(&s.land.towns[*t].culture)).filter_map(|t| { let v: Vec<f32> = s.towns[t].folk.iter().filter(|i| goes_about(s.p(**i))).filter_map(|i| s.p(*i).droid.as_ref()).map(|d| d.health()).collect(); (v.len() > 2).then(|| (s.land.towns[t].wealth, v.iter().sum::<f32>() / v.len() as f32)) }).collect();
         towns.sort_by(|a, b| a.0.total_cmp(&b.0));
         let k = (towns.len() / 3).max(1);
         let of = |v: &[(f32, f32)]| v.iter().map(|q| q.1).sum::<f32>() / v.len() as f32;
@@ -1840,6 +1844,39 @@ pub mod tests {
         let (own, lost) = (on_foot(&s).filter(|p| !p.tireless() && p.post.is_some()).count(), on_foot(&s).filter(|p| !p.tireless() && p.post.is_none()).count());
         assert!(own > 3 && lost > 3, "{own} {lost}");
         assert!(on_foot(&s).filter(|p| p.put()).all(|p| p.droid.as_ref().is_some_and(|d| !d.on || d.go() == droid::Go::Not)));
+    }
+
+    /// Those who go about, those who look out of a lamp, and those who stand in a window with a ticket on, all of them together: and
+    /// it is still a town of people. Four of five whom one meets on the pavement were born, and there is no place that has more of
+    /// the others than it has of those.
+    #[test]
+    fn a_town_of_people_with_androids_in_it() {
+        let s = world(5);
+        let mut all: BTreeMap<u8, [usize; 4]> = BTreeMap::new();
+        let mut out = [0usize; 2];
+        for h in s.land.history.living().filter(|h| book::MAKERS.contains(&h.culture) && h.kind != Size::Works && !h.kept()) {
+            let ti = h.id as usize;
+            let of = |f: &dyn Fn(&Person) -> bool| s.towns[ti].folk.iter().filter(|i| f(s.p(**i))).count();
+            let n = [s.souls(ti), of(&|p| goes_about(p)), of(&|p| p.perch.is_some()), of(&|p| p.perch.is_none() && p.droid.as_ref().is_some_and(|d| d.price.is_some()))];
+            let e = all.entry(h.culture).or_default();
+            (0..4).for_each(|k| e[k] += n[k]);
+            if n[0] < 40 {
+                assert!(n[1] + n[2] + n[3] <= n[0] + 2, "{}: {n:?}", h.name);
+                continue;
+            }
+            eprintln!("{:22} {:?} {} people, {} about, {} in something, {} in a window: {:.0} to a hundred", h.name, h.kind, n[0], n[1], n[2], n[3], (n[1] + n[2] + n[3]) as f32 * 100.0 / n[0] as f32);
+            assert!(n[1] * 100 <= n[0] * 37 && (n[1] + n[2] + n[3]) * 100 <= n[0] * 64, "{}: {n:?}", h.name);
+            // ---- on the pavement, and not at home, nor behind a counter
+            for i in &s.towns[ti].folk {
+                let p = s.p(*i);
+                if p.perch.is_none() && p.role != Role::Servant && p.droid.as_ref().is_none_or(|d| d.price.is_none()) { out[p.made() as usize] += 1 }
+            }
+        }
+        eprintln!("people, about, in something, in a window: {all:?}; who goes in and out: {out:?}");
+        assert!(out[0] > out[1] * 4, "{out:?}");
+        for (c, n) in all {
+            assert!((n[1] + n[2] + n[3]) as f32 <= n[0] as f32 * if c == KURO { 0.52 } else { 0.42 }, "{c}: {n:?}");
+        }
     }
 
     /// Whoever stands at the gate has the coat on that goes with it, and hands it in when that is over. Nobody else has anything of
@@ -1891,7 +1928,7 @@ pub mod tests {
     fn sixty_days_without_a_heartbeat() {
         let mut s = corner();
         let ids: Vec<Id> = everyone(&s).map(|p| p.id).collect();
-        let (n, start) = (ids.len(), s.clock.t);
+        let (n, start, about) = (ids.len(), s.clock.t, on_foot(&s).count());
         let days: i32 = std::env::var("DAYS").ok().and_then(|d| d.parse().ok()).unwrap_or(60);
         let flesh = [Goal::Sleep, Goal::Eat, Goal::Drink, Goal::Relieve, Goal::Wash, Goal::Drinkup, Goal::Court, Goal::Heal, Goal::Shop, Goal::Beg, Goal::Steal];
         let mut did: BTreeMap<String, usize> = BTreeMap::new();
@@ -1917,6 +1954,10 @@ pub mod tests {
                 assert!(!p.tireless() || p.coins == 0.0, "{} has {} coins of its own: a {} with {:?}, by way of {:?}", p.name(), p.coins, p.role.title(), s.errands[*i as usize].as_ref().map(|e| e.goal), p.droid.as_ref().map(|d| (d.owner, d.firm, d.price, d.past.iter().rev().take(3).map(|x| x.what).collect::<Vec<_>>())));
             }
         }
+        // ---- and there are about as many of them as there were: what is made and what is broken up come to the same
+        let now = on_foot(&s).count();
+        eprintln!("{about} went about, and {now} do now");
+        assert!((now as f32 / about as f32 - 1.0).abs() < 0.25, "{about} and then {now}");
         let (gone, off) = (ids.iter().filter(|i| !s.p(**i).alive()).count(), everyone(&s).filter(|p| p.droid.as_ref().is_some_and(|d| !d.on)).count());
         let causes: Vec<&str> = ids.iter().filter(|i| !s.p(**i).alive()).map(|i| s.p(*i).cause.as_str()).collect();
         let all: usize = did.values().sum();

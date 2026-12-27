@@ -2,7 +2,7 @@
 
 **Code:** whose words they are and whether they are true, `life/clockwork.rs`; the words, `life/cogs.rs`; what is peculiar to each model, `life/makes.rs`; what one can ask of one, and what comes
 of it, `life/coax.rs`; what they put on paper, `life/scrawl.rs`; with a model behind them, `llm/clockwork.rs`.
-**Seen in the game:** E on one of them, and the keys in the talk window; a head on a shelf that says good evening; the notice board, when one has walked off.
+**Seen in the game:** E on one of them, and the keys in the talk window; a head on a shelf that says good evening; an arm in one's hand, and somebody who knows whose it is; the notice board, when one has walked off.
 
 ## The idea
 
@@ -11,6 +11,8 @@ by whom, how long ago, and how many people have gone by since. A line is only ev
 So nothing here has to be told when somebody takes an arm off, puts a head in a lamp or tears up its papers. They notice.
 
 The same holds with a language model. It is told the same facts, in the second person, and that it is wide awake; it may decide what it likes; and where its duty has hold of it, its feet do not do it.
+
+Nobody who was born says or hears anything here unless one of those who were made is there, or is being talked of.
 
 ## How it works
 
@@ -21,24 +23,49 @@ says (`notable`). `clockwork::line` stands at the top of `talk::line`: it takes 
 washing out or a knee that knew yesterday. What it has no words for goes on to the common ones.
 
 `Case` holds one of them, about to say something, and everything that bears on it: whom it is with (`Talk`), where it is (`Perch`), the part, and what was done to that part. `cogs::lines(cog, &case)` gives a
-`Pool` of lines with weights: five for each class (`v.class`), and more readily what is so just now (`v.when`). `apt` changes a cog that is not so into the next best that is: whoever has both its arms
-does not say how it is to have none. What stands in braces is found by `Case::word`; the list is at the top of `life/cogs.rs`.
+`Pool` of lines with weights: some for each class (`v.class`), and more readily what is so just now (`v.when`). `apt` changes a cog that is not so into the next best that is: whoever has both its arms
+does not say how it is to have none, and there is no weather in a bag. What stands in braces is found by `Case::word`; the list is at the top of `life/cogs.rs`.
 
-A line that begins with `^` is for somebody with a hand, `~` for somebody who gets about, `#` for somebody who has a body.
+| a line that begins with | is for |
+|---|---|
+| `^` | somebody with a hand |
+| `~` | somebody who gets about |
+| `#` | somebody who has a body |
+| `%` | a service machine that lives by picking things up (`makes::gathers`): an urn on wheels does not talk about kerbs |
 
-`voice` is the throat it comes out of. A model may be drawn to speak in capitals, or from a long way down (`makes::Manner`). The rest is damage (`failing`: the grade of the head, what current has just
-been through it, an empty cell): syllables stick, words come twice, a word is lost, the end goes round again. A labour robot says one whole sentence in an hour, and grunts (`Gist::spoke`);
-asked something, it answers.
+Where one has been put, since when and by whom is written down by whoever does it (`berth::Perch`); `set_in` and `put_there` read that, and fall back on what it has noticed itself.
+
+In one conversation it does not say the same thing twice, as long as there is anything else (`said_but`, `Coax::heard`).
+
+### The throat
+
+`voice` is what it comes out of, whoever wrote the words: `talk::tone` sends everything there that an android says. A model may be drawn to speak in capitals, or from a long way down (`makes::Manner`). The rest is
+damage, and there are two sorts. What age and an empty cell have done is there for good (`failing`, `crackle`): a syllable sticks, a word comes twice or not at all, the end goes round again. What current or a blow on the head has
+just done comes last, and passes off (`spark::voice`, `Person::broken_up`: [hurt](androids-hurt.md)). A labour robot says one whole sentence in an hour, and grunts (`Gist::spoke`); asked something, it answers.
 
 ### What it has in mind about itself
 
-`Person::gist` (saved; nobody else has one) is where it was when it last looked, since when, and who put it there; how many have gone by and how many of those said something; and what it has been
+`Person::gist` (saved; nobody else has one) is where it was when it last looked, how many have gone by and how many of those said something, and what it has been
 promised. `Stage::notions`, called from `tick`, gives each of them one look at itself a second, a twentieth of them in each tick. What is not as it was is put into `Gist::queue` and said as soon as there is
-somebody to say it to, or forgotten after three quarters of an hour. In between, whoever is put somewhere, or stands at its work, says something now and then; forty of them on a shelf do not
-all talk at once. Whoever is in the player's bag has no body on the stage and is heard all the same (`from_the_bag`, `speak_from`).
+somebody to say it to, or forgotten after three quarters of an hour. Whoever has gone by while nobody was there to see it is reckoned (`passers`).
 
-People who catch sight of one say something to it, or about it (`remark_on`). `regard` is what somebody makes of one: how far it is somebody to them, and how far it makes the hair stand up on their neck. It comes
-of their temper, where they grew up, and whether they know this one.
+Whoever is in the player's bag has no body on the stage and is heard all the same (`from_the_bag`, `speak_from`).
+
+Two others make them speak of their own accord, and the three keep out of one another's way:
+
+* whoever is lifted, dropped, put into something or left alone for too long has a cue for it at once ([carried](androids-carried.md), `life/plaint.rs`); half of the time the words come from here (`clockwork::cue`), because this is where it is known whose
+  hands those are. What has been said by cue is not said again by the queue.
+* whoever ought to be somewhere else, or is running low, says so at its own pace ([at work](androids-at-work.md)).
+
+People who catch sight of one say something to it, or about it (`remark_on`); what they say to a head depends on whether it is in a lamp, in somebody's hands or in the wet. `regard` is what somebody makes of one: how far it is somebody to them, and
+how far it makes the hair stand up on their neck. It comes of their temper, where they grew up, and whether they know this one.
+
+### What it sees
+
+* **Its own arm on somebody else** (`Cog::Mine`): `works` knows it, `sees_its_own` says it, and whoever has it on answers.
+* **A part in the player's hand**: its own, or one that it is short of (`Cog::Spies`). Once for each part.
+* **Where it is being taken**: past the last lamp for the first time (`Cog::Abroad`), or down the street with the yard at the end of it (`Cog::Yard`).
+* **That it would not take much** (`Cog::Door`): whoever would say yes says something about the road, or about one's shoes. That is how the player can tell.
 
 ### Promises
 
@@ -47,8 +74,8 @@ and if the day has gone by and it is not, it is broken. Both are remembered, and
 
 ### Asking
 
-`Parley::of_it` is the list of what can be said to one, `it_answers` what comes of it, `of_theirs` and `they_answer` the same for people who have one. Whether it comes along is `lean`: the sum of what
-speaks for it and against, with the name of the heaviest on each side, which is also what it gives as its reason.
+`Parley::of_it` is the list of what can be said to one, `it_answers` what comes of it, `of_theirs` and `they_answer` the same for people who have one. What is typed is understood by `Parley::plainly`: `coax::meant` for what is only ever said to one of them, and
+`talk::meant` for what is said to anybody. Whether it comes along is `lean`: the sum of what speaks for it and against, with the name of the heaviest on each side, which is also what it gives as its reason.
 
 | for | against |
 |---|---|
@@ -76,7 +103,7 @@ of them there is a note on their door.
 its parts one by one, how its duty feels, whose it is, what it has been promised; then what it does not tell people. `asked_along` puts `lean` into words, so that a model knows how far it is from the door.
 
 `kit` gives it what a body in that state can do. `act` is asked before `Stage::act_on` does anything: `follow` fails when the pull is strong and nothing speaks for going; without a hand it cannot give, write or
-find its switch; nobody courts or marries. `ask_for_mending` puts a question to the player that is a promise if they say yes. `give_part` is what it says.
+find its switch; nobody courts or marries. `ask_for_mending` puts a question to the player that is a promise if they say yes. `give_part` is what it says, and between two who have one hand each it takes both.
 
 With only words to choose, the world has decided already and the model finds the words; but when it is spoken to freely it may still say yes to coming along.
 
@@ -86,15 +113,19 @@ With only words to choose, the world has decided already and the model finds the
 2. **A model:** a line in `TINTS` (`life/makes.rs`), by the `id` in the book.
 3. **Something new to be meant:** a `Cog` (they are not saved by number), an arm of `cogs::lines`, and if it can be untrue an arm of `apt`. To have it come up by itself, a weight in `of_itself`.
 4. **Something that is done to it:** if it is in `Droid::past` or `Droid::berth` it is noticed already; give it a cog in `take_stock_of_itself`.
-5. **Something to ask:** an `Ask` at the end of the list, in `of_it` and `it_answers`; words for it in `talk::meant`; a label in `ASK` in `godot/scripts/ui/meet.gd`, or nobody will see it; and if the
+5. **Something to ask:** an `Ask` at the end of the list, in `of_it` and `it_answers`; words for it in `coax::meant`; a label in `ASK` in `godot/scripts/ui/meet.gd`, or nobody will see it; and if the
    world decides and not the model, a word in `fixed` in `rust/crates/bloom_godot/src/mind.rs`.
+
+Then read it. `life::coax::tests::read_aloud --ignored --nocapture` prints a conversation with one of every sort, from the first word to the last (`SORT="nandroid, in a"` for some of them, `EACH=3`, `SKIP=1`), and
+`how_far_they_are_from_the_door` how many of each would come along at once, and how many after they had been given every reason there is.
 
 ## Do not
 
-* Write a line that states something it has not looked up. If it says "eleven days", that is `{long}`.
+* Write a line that states something it has not looked up. If it says "eleven days", that is `{long}`; if it says "is that a shop", there is a shop.
 * Call them machines. That is the word for what comes at night.
 * Laugh at them. They may; and they do.
 * Look for androids by going through all people. `Case` and `regard` ask only after whoever is there.
+* Put a word that is said to them among those that are said to anybody (`talk::meant`).
 
 ## Tests
 

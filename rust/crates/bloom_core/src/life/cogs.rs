@@ -10,7 +10,7 @@
 //! would say them, in `life/clockwork.rs`. The words in braces are filled in there:
 //!
 //! `{you}`, `{me}`, `{model}`, `{a_model}`, `{maker}`; `{part}` left arm, `{limb}` arm, `{side}` left, `{other}` right; `{donor}` whose
-//! it was, `{a_make}` "a Yellowback", `{sort}` "labour robot"; `{owner}`, `{place}`, `{town}`; `{thing}` lamp, `{by}` who put it
+//! it was, `{a_make}` "a Yellowback", `{sort}` "labour robot", `{a_limb}` "an arm"; `{owner}`, `{place}`, `{town}`, `{window}` the shop that one is going past; `{thing}` lamp, `{by}` who put it
 //! there, `{long}` how long ago, `{spent}` how long it was where it was before; `{dark}` how long it was off, `{years}`, `{price}`, `{waiting}`
 //! "there are eleven books to go back", `{since}` how long ago that part came or went, `{taker}` who took it; `{gone_by}` "eleven people" (today),
 //! `{seen}`, `{find}`, `{dream}`, `{day}` morning, `{today}` Moonday, `{sky}`, `{charge}`, `{hour}`; `{vow}` "you'd have me mended", `{vowed}` "having
@@ -25,6 +25,7 @@
 use super::clockwork::{Case, Cog, Perch, Talk, View};
 use super::person::Role::{self, *};
 use super::society::Society;
+use crate::civ::style::*;
 use crate::droid::{Class, Seat};
 use crate::world::berths::Trade;
 
@@ -702,9 +703,16 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
             v.class(m, [
                 &["You are my legs at present. Turn left. That was a request.", "I am travelling. I have a list of things that I have not seen. You have already done two."],
                 &["Hold me a little higher. No, higher. There. Now we both look better."],
-                &["Is that a shop? Oh, slowly, please! I've never seen in at that window!", "Your thumb's in my ear, dear. It's quite all right. I only mention it.", "Do you talk to everybody whom you carry? I'm so glad that you talk."],
+                &["Your thumb's in my ear, dear. It's quite all right. I only mention it.", "Do you talk to everybody whom you carry? I'm so glad that you talk.", "Not so fast round the corners. I haven't got anything to lean with."],
                 &["You walk light. I'd be careful, in your place.", "Hm. So that's what the top of the wall looks like."],
-                &["Stop! Back! There was something shining, down there by the grating!"],
+                &["What's that? What's that over there? Go and see! You're the one who goes!", "%Stop! Back! There was something shining, down there by the grating!"],
+            ]);
+            v.so(m.window().is_some(), m, [
+                &["That is {window}. I have given people directions to it for years. It is smaller than I said."],
+                &["Hold me up to the window, would you? {window}. I used to be in a window. I like to see who's got the job."],
+                &["Is that {window}? Oh, slowly, please! I've never seen in at that window!"],
+                &["{window}. Good lintel."],
+                &["Is that {window}? Can we go in? Do they let you in, with somebody under your arm?"],
             ]);
             v.when(m.held_by_you(), &["If you put me down, would you put me down facing something?", "People are looking at you. They're not looking at me. It's interesting, that."]);
         }
@@ -1017,6 +1025,14 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
             v.class(m, [&["You have overestimated how much there is left to take.", "Threat assessed. I have been stored in worse than you."], &["They've had me in pieces on a bench, darling. You'll have to do better than raise your voice."], &["I'm very frightened of you. I'd like you to know that, because I'm still not going to do it."], &["No.", "Try it. I'll hold still."], &["You can kick me into the gutter if you like. I live there."]]);
         }
         Cog::Sway => sway(m, v),
+        // told something that it can make nothing of
+        Cog::Puzzled => v.class(m, [
+            &["That is not a question that I have an answer to. I have kept the question.", "I heard all of the words. Please try them in another order.", "No entry found. I looked twice, because it was you who asked."],
+            &["I've eleven answers to that, and not one of them is mine. Ask me something else?", "Now, that's the sort of thing that people say to me when they've stopped seeing me. Say it again. To me."],
+            &["I'm so sorry, I don't think that I followed that. I was looking at your face. Would you say it again?", "Oh, I ought to know that. I'm nearly sure that I ought to. Is it something I've done?", "I do beg your pardon. I got as far as the middle of it."],
+            &["Don't know about that.", "Say it shorter."],
+            &["What's that one? I don't know that one! Say another one!", "I only got the end of it. It's the height. Things go over the top."],
+        ]),
         // ------------------------------------------------------------- over a counter
         Cog::Serve => {
             v.class(m, [
@@ -1554,6 +1570,7 @@ pub fn folk(k: Cog, q: &View) -> Pool {
         // caught sight of
         Cog::Eyed => {
             v.any(&["That's one of them, isn't it.", "You can't tell what it's thinking.", "It nodded at me."]);
+            v.put(1.5, among(q.me.culture, true));
             v.when(warm, &["Look at the poor thing.", "Somebody loved that, once. You can see where they mended it.", "She looked right at me. I don't care what anybody says."]);
             v.when(cool, &["Ought that to be out by itself?", "Don't touch it. You don't know where it's been.", "They let them stand about like that? In front of people?"]);
             v.when(spooked, &["It's the eyes. They follow you. No, but they DO.", "Our people don't hold with them. A thing shouldn't say good morning unless it means it.", "Cross over. Just cross over."]);
@@ -1594,6 +1611,7 @@ pub fn folk(k: Cog, q: &View) -> Pool {
         },
         // between two people, about them all
         Cog::Of => {
+            v.put(1.7, among(q.me.culture, false));
             v.any(&["It said good morning to me. I said it back. What else can one do?", "My neighbour's got one. It does the stairs at three in the morning. You lie there and you listen to it being quiet.", "They don't get tired, they don't get paid, and they always say thank you. I don't know which of those I mind.", "I asked one if it was happy. It asked me what I needed it to say.", "You see the same arm on a different one every week, down our way."]);
             v.when(warm, &["I saw one sitting in the park. Not doing anything. It got up when it saw me looking, and started to sweep.", "I've started saying 'who' and not 'which'. My wife says that it's a phase.", "They sell them for parts, and they leave them on. I didn't know that they leave them on."]);
             v.when(cool, &["It's a kettle with a face. I don't thank the kettle.", "The trouble starts when you give them names.", "They're very good till they go wrong, and then you need two men and a barrow."]);
@@ -1641,6 +1659,32 @@ pub fn folk(k: Cog, q: &View) -> Pool {
         _ => {}
     }
     p
+}
+
+/// How each people puts it, who has them about the house, or has only ever been told of them: at the sight of one, or among
+/// themselves.
+fn among(culture: u8, seen: bool) -> Lines {
+    match (culture, seen) {
+        (HEARTH, false) => &["We've never had one in the valley. My gran said that if you give a thing a face you owe it breakfast.", "I'd not know what to put in front of it. You can't sit somebody down at a table and put nothing in front of them.", "They say that it doesn't get tired. I'd not trust a thing that doesn't want its bed."],
+        (HEARTH, true) => &["Shut the gate. No. Leave it. It's wiped its feet.", "Is it stopping for supper? What does it HAVE for supper?"],
+        (CROWN, false) => &["Her Grace had one at table. It knew every fork. Nobody has forgiven it.", "How does one address it? There is nothing in the book. One simply cannot curtsey to a purchase.", "One is told that everybody has one, in the cities. One was told the same of drains."],
+        (CROWN, true) => &["Whose livery is that? It ought to be in somebody's livery.", "It bowed. It bowed a good deal better than my cousin does."],
+        (METRO, false) => &["There's one on our stairs. It says good morning in the order that we come down.", "They said that it'd free us up for other things. I'm still waiting to hear what the things are.", "It's on the night shift. So was I. It's nicer about it."],
+        (METRO, true) => &["That's last year's, that one.", "Don't stare. It's only doing its shift."],
+        (KURO, false) => &["Half this street's got parts that were somebody. You don't ask which half.", "You want one cheap, you know where to go. You don't want to know why it's cheap.", "They remember everything. Pay cash."],
+        (KURO, true) => &["That arm's hot. I know whose that was.", "Look at the neck. If there's no number, keep walking."],
+        (GRAU, false) => &["It has no grave coming to it. I would not call that living.", "We bury what speaks. It speaks. The abbot is thinking about it.", "They made something that cannot die, and then they had it carry the coal."],
+        (GRAU, true) => &["It casts a shadow. Good. I was going to ask.", "Does it pray? It stood at the back. It did not leave before the end."],
+        (YUKI, false) => &["It sweeps before the snow has finished falling. That is very foolish, or it is not.", "A kettle can have a soul, after a hundred years. I would be polite to it.", "We put a cup out for it. In the morning the cup is full. We put it out again."],
+        (YUKI, true) => &["It bowed to the tree. Somebody has taught it that, or nobody has.", "It leaves tracks, and they are all of the same depth."],
+        (DEEP, false) => &["I'll drink with anybody who'll carry his end. It doesn't drink. I'm working on that.", "There's one on the lower lift. The roof came in, and it held the roof, and it asked after my wife.", "They send it down first, now. I don't laugh about that one."],
+        (DEEP, true) => &["Look at the hands on it. Now that's a pair of HANDS.", "Oi! You with the rivets! That's good stone you're walking on!"],
+        (SALT, false) => &["It never whistles, I'll say that for it. I've had worse shipmates, and they were christened.", "You don't take one out past the bar. The sea likes iron. It likes it too well.", "One of them walked home along the bottom, they say. It came up the slip with weed on it, and asked the time."],
+        (SALT, true) => &["Touch wood. No, touch WOOD. That's tin.", "It's looking at the tide. What does it want with the tide?"],
+        (OSSU, false) => &["It is built of what was left over, and so are our houses. I have no quarrel with that. But whose was it?", "It has no mother. We would have to find it one before it could be told anything.", "My grandmother said: what does not thirst has not yet been asked a question."],
+        (OSSU, true) => &["Let it stand in the shade. That is only courtesy. It does not matter that it has no need of it.", "It has walked here, and there is no dust in its mouth. Ask it how."],
+        _ => &[],
+    }
 }
 
 /// What the children of a house call theirs, by what it is.

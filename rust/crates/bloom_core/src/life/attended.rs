@@ -104,7 +104,7 @@ impl Society {
             }
             Berth::Held(w) => format!("in the hands of {}: {whole}", if w == PLAYER { "you".into() } else { self.p(w).given.clone() }).replace("the hands of you", "your hands"),
             Berth::Bagged(w) => format!("in {} bag, where it is dark", if w == PLAYER { "your".to_string() } else { format!("{}'s", self.p(w).given) }),
-            Berth::Rig(..) => format!("in the back of a cart: {whole}"),
+            Berth::Rig(v, _) => format!("on {}: {whole}", self.fleet.get(v).map_or("something with wheels".to_string(), |v| if v.owner == PLAYER { format!("your {}", v.spec().name) } else { format!("somebody's {}", v.spec().name) })),
             Berth::Free => {
                 let l = self.land.lot_at(q.at[0].floor() as i32, q.at[2].floor() as i32);
                 let home = l.is_some() && l == q.home.map(|h| (h.town, h.lot));
@@ -159,6 +159,7 @@ impl Society {
         let busy = match (berth, l) {
             (Berth::Bagged(_), _) => 0.0,
             (Berth::Held(_), _) => 1.0,
+            (Berth::Rig(..), _) => 0.6,
             (_, Some(_)) => (folk.len() as f32 * 0.35).min(1.2),
             // (in the street)
             _ if self.land.town_at(at[0] as i32, at[2] as i32).is_some() => if day { 0.9 } else { 0.18 },
@@ -460,6 +461,8 @@ impl Stage {
         eyes_in_head(a, self.time);
         if tick % 40 == 0 {
             self.keeps_count(a, 2.0);
+            // (and whoever has been carried off from somewhere has it on their mind: `duty`)
+            self.itch(a, 2.0);
         }
     }
     /// Who is about: the nearest few, and not every neighbour on the shelf every time.
@@ -586,6 +589,7 @@ impl Stage {
             (3, if a.alone > 0.12 && mates.is_empty() { (0.2 + 1.6 * low) * open } else { 0.0 }),              // is anybody there
             (4, (0.10 + 0.5 * ghost) * (0.4 + 0.6 * open)),                                                    // sings
             (5, 0.22 + 0.3 * mute),                                                                            // to nobody
+            (6, if self.bowls_along(a.id) { 2.2 * (0.4 + 0.6 * open) } else { 0.0 }),                              // of what goes by
         ];
         let k: Vec<f32> = w.iter().map(|x| x.1).collect();
         let what = w[a.rng.weighted(&k)].0;
@@ -617,6 +621,13 @@ impl Stage {
                 self.noises.push(Noise { at: a.pos, loud: 10.0 + 16.0 * low, by: a.id, dire: false, plea: Plea::Company });
             }
             4 => self.cries(a, Cue::Sing, 0, 0.3),
+            6 => {
+                // (to whoever drives, if they are to be heard from there)
+                let to = faces.first().map_or(0, |f| f.1);
+                self.cries(a, Cue::Along, to, 0.5);
+                self.soc.p_mut(a.id).need.add("fun", 0.12);
+                a.feel("joy", 0.18);
+            }
             _ => self.cries(a, Cue::Mutter, 0, 0.22),
         }
     }

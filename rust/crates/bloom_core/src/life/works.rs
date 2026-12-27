@@ -262,7 +262,7 @@ impl Bent {
 }
 
 /// What a hand goes on doing that did it for years, whoever's shoulder it hangs from now.
-fn habit(role: Role) -> Option<Act> {
+pub(super) fn habit(role: Role) -> Option<Act> {
     use Role::*;
     Some(match role {
         Librarian => Act::Shelve,

@@ -1860,7 +1860,7 @@ impl Stage {
             self.live_through(a, dt);
             return;
         }
-        if a.react.is_none() && a.chat.is_none() && a.bound == Bound::Free && self.you.here && self.soc.p(a.id).follows == PLAYER && !self.soc.called_over(a.id) {
+        if a.react.is_none() && a.chat.is_none() && a.bound == Bound::Free && self.you.here && self.soc.p(a.id).follows == PLAYER && !self.soc.called_over(a.id) && !matches!(a.plan.front(), Some(Step::See)) {
             // (they have looked at whatever it was, and are still coming along)
             a.react = React::Follow { who: PLAYER };
         }
@@ -2231,6 +2231,7 @@ impl Stage {
             }
             Step::Lead { who } => done = self.leads(a, *who, dt),
             Step::Cuff { who } => done = self.cuffs(a, *who, dt),
+            Step::See => (want, done) = self.one_job(a, dt),
             Step::Regain { thing } => (want, done) = self.regains(a, *thing, dt),
             Step::Refit { leg } => done = self.puts_on(a, *leg),
             Step::Board(id) => done = self.board(a, *id),
@@ -2511,6 +2512,7 @@ impl Stage {
         } else if let Some((Goal::Drinkup | Goal::Fun | Goal::Revel, l)) = was {
             self.homeward(a, l);
         }
+        self.goes_home_from(a, was);
         a.look_key = self.soc.p(a.id).look_key();
     }
 

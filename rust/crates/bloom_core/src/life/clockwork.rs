@@ -112,6 +112,8 @@ cogs! {
     Cowed, Defied,
     /// given a reason
     Sway,
+    /// told something that it can make nothing of
+    Puzzled,
     // ---- over a counter: what there is; hold still; a bed; and something that is for it
     Serve, Tend, Lodge, Gift,
     // ---- to one another, when nobody is by who was born
@@ -655,6 +657,14 @@ impl<'a> Case<'a> {
     pub fn wild(&self) -> bool {
         self.streets().is_none()
     }
+    /// The nearest window that there is to be looked in at: a shop, or anywhere where people sit. By its name.
+    pub fn window(&self) -> Option<String> {
+        let at = self.s.whereabouts(self.me.id);
+        let t = self.streets()?;
+        let far = |l: &crate::civ::town::Lot| (l.entry[0] as f32 - at[0]).hypot(l.entry[2] as f32 - at[2]);
+        let (i, _) = self.s.land.towns[t as usize].lots.iter().enumerate().filter(|(i, l)| super::folk::sells(l.order.arch) && !machina::unmakes(l.order.arch) && far(l) < 15.0 && self.s.land.stands((t, *i as u16))).min_by(|a, b| far(a.1).total_cmp(&far(b.1)))?;
+        self.s.lots.get(&(t, i as u16)).map(|f| the(&f.name))
+    }
     /// Somebody is taking it past the place where they are taken to pieces.
     pub fn yard_near(&self) -> bool {
         if self.me.follows == 0 && self.d.berth.bearer().is_none() {
@@ -853,6 +863,7 @@ impl<'a> Case<'a> {
             "owner" => if d.owner != 0 { name(d.owner) } else { lot(d.firm).unwrap_or("nobody".into()) },
             "place" => lot(d.firm).or_else(|| lot(me.post.map(|p| (p.town, p.lot)))).or_else(|| lot(me.home.map(|p| (p.town, p.lot)))).unwrap_or("the place".into()),
             "town" => s.land.history.places[me.town as usize].name.clone(),
+            "window" => self.window().unwrap_or("the shop".into()),
             "souls" => count(s.souls(me.town as usize) as f32),
             "thing" => thing(set_in(me)).into(),
             "was" => thing(self.gist().map_or(0, |g| g.was)).into(),

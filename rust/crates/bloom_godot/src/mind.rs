@@ -87,8 +87,13 @@ impl BloomWorld {
                 p.said.push((true, w));
                 if !up || !st.ask_mind(p, None) {
                     // whoever is about to use their fists does not talk of the weather
-                    let t = if p.hostile && !p.calmed { talk::Topic::Threat } else { talk::reply(&st.soc, p.with, PLAYER, &talk::Topic::Small, &mut r) };
-                    let x = talk::line(&st.soc, p.with, PLAYER, &t, &mut r);
+                    let angry = p.hostile && !p.calmed;
+                    let x = if st.soc.p(p.with).made() && !angry {
+                        p.at_a_loss(&st.soc, &mut r)
+                    } else {
+                        let t = if angry { talk::Topic::Threat } else { talk::reply(&st.soc, p.with, PLAYER, &talk::Topic::Small, &mut r) };
+                        talk::line(&st.soc, p.with, PLAYER, &t, &mut r)
+                    };
                     p.said.push((false, x));
                 }
             }
