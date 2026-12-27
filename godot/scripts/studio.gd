@@ -6,6 +6,7 @@ const Cards := preload("res://scripts/studio_cards.gd")
 const Strip := preload("res://scripts/studio_strip.gd")
 const Arms := preload("res://scripts/studio_arms.gd")
 const Reels := preload("res://scripts/studio_reels.gd")
+const Droids := preload("res://scripts/studio_droids.gd")
 
 var args := {}
 var shots := 0
@@ -34,6 +35,7 @@ func _ready() -> void:
 		"own": Arms.own(self, args)
 		"blaze": await preload("res://scripts/studio_blaze.gd").run(self, args)
 		"reels": Reels.fill(self, args)
+		"droids": Droids.fill(self, args)
 	for i in 6:
 		await get_tree().process_frame
 	if args.has("out"):

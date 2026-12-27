@@ -305,6 +305,48 @@ impl NpcRig {
         self.set_look(l);
     }
 
+    /// An android out of the book, for the studio: `class`, `model`, `grade`, `seed`; what is not there (`lose=left_arm,right_leg`, and
+    /// `lose=torso` for only a head), what is there instead (`mix=right_arm:labor:0`), and what it has on (`wear=nanuniform,lobecap`).
+    /// What it is called, what it is, and how tall.
+    #[func]
+    fn build_droid(&mut self, o: VarDictionary) -> VarDictionary {
+        use bloom_core::droid::{code::Cast, form::Figure, founder, Class, Droid, Limb, Lump, Seat};
+        let st = |k: &str| o.get(k).map(|v| v.to_string()).unwrap_or_default();
+        let n = |k: &str, or: u32| st(k).parse::<u32>().unwrap_or(or);
+        let Some(class) = Class::by_name(&st("class")) else { return VarDictionary::new() };
+        let mut r = Rng::new(n("seed", 1) as u64);
+        let mut d = Droid::new(class, n("model", 0) as u8, &mut r);
+        for s in st("lose").split(',').filter_map(Seat::by_name) {
+            d.take(s);
+        }
+        for w in st("mix").split(',') {
+            let q: Vec<&str> = w.split(':').collect();
+            let (Some(s), Some(c)) = (Seat::by_name(q[0]), q.get(1).and_then(|c| Class::by_name(c))) else { continue };
+            let m = q.get(2).and_then(|m| m.parse().ok()).unwrap_or(0);
+            let l = if s == Seat::Torso { Droid::new(c, m, &mut r).take(s) } else { Some(Lump::from(Limb::new(c, m, s, r.next_u64() as u32))) };
+            d.take(s);
+            if let Some(Err(e)) = l.map(|l| d.fit(l, s)) {
+                godot_print!("{w}: {}", e.text());
+            }
+        }
+        for s in Seat::ALL {
+            if let Some(l) = d.limb_mut(s) {
+                l.grade = n("grade", 5).min(5) as u8;
+            }
+        }
+        let cast = Cast::of(&founder(class, &mut r));
+        let mut l = PersonLook::reference(d.model().build.person(cast.size));
+        l.outfit = Default::default();
+        for g in st("wear").split(',').filter(|g| !g.is_empty()) {
+            // (`id` or `id:rrggbb`)
+            let (id, hue) = g.split_once(':').map_or((g, 0x2A2A30), |(a, h)| (a, u32::from_str_radix(h, 16).unwrap_or(0x2A2A30)));
+            l.outfit.put(wardrobe::Garment::named(id, hue, 0xE8E4DC, wardrobe::Pattern::Solid, 1));
+        }
+        l.droid = Some(std::sync::Arc::new(Figure::of(&d, cast, 0.9)));
+        self.set_look(l);
+        vdict! { "name" => d.model().name, "about" => d.describe().as_str(), "tall" => d.tall() }
+    }
+
     /// The standard character in a given hat, to see how hat and hair meet: `cut` picks how
     /// the hair is worn.
     #[func]
