@@ -5,6 +5,7 @@
 
 use crate::body::wardrobe::{self, Garment};
 use crate::rng::Rng;
+pub use bloom_arms::{Action, Class, Harm as How, Hold, Maker, Piece, Trick};
 use crate::world::block::{self, *};
 use crate::world::props::{self, Use};
 use serde::{Deserialize, Serialize};
@@ -34,6 +35,7 @@ pub enum What {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Tool { Axe, Pick, Shovel, Hoe, Hammer, Saw, Sickle, Shears, Needle, Rod, Lockpick, Lighter, Compass, Map, Cuffs, Rope, Phone, Scanner, Collar }
 
+/// What a weapon does, as a fight reckons with it. For one in particular, `Stack::arm`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Arm {
     pub how: How,
@@ -49,9 +51,39 @@ pub struct Arm {
     pub pellets: u8,
     pub two: bool,
     pub noise: f32,
+    /// does it do its work from afar?
+    pub flies: bool,
+    /// metres a second that what it throws travels; 0 is there at once
+    pub speed: f32,
+    /// how hard it comes back, 0 .. 1
+    pub kick: f32,
+    /// seconds to load it from empty
+    pub reload: f32,
+    /// what it does besides, and how much of the harm that is
+    pub extra: Option<(How, f32)>,
+    /// the chance, each time, that nothing happens
+    pub jam: f32,
+    /// how much one has to know of such things, 0 .. 1
+    pub knack: f32,
+    /// and how strong one has to be
+    pub brawn: f32,
+    /// which one it is, when it is one in particular
+    pub piece: Option<Piece>,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum How { Blunt, Edge, Point, Shock, Gun, Bow }
+impl Arm {
+    /// Two hands and a temper. Everything else is laid over this.
+    pub const BARE: Arm = Arm { how: How::Blunt, damage: 9.0, reach: 1.25, pace: 0.7, ammo: 0, load: 0, spread: 0.0, pellets: 1, two: false, noise: 4.0, flies: false, speed: 0.0, kick: 0.0, reload: 0.0, extra: None, jam: 0.0, knack: 0.0, brawn: 0.0, piece: None };
+    /// Does it need something in it to be any use?
+    pub fn fed(&self) -> bool {
+        self.load > 0
+    }
+    pub fn has(&self, t: Trick) -> bool {
+        self.piece.is_some_and(|p| p.has(t))
+    }
+    pub fn class(&self) -> Option<Class> {
+        self.piece.map(|p| p.class)
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Med { Bandage, Splint, Tourniquet, Suture, Antiseptic, Painkiller, Morphine, Antibiotic, Blood, Antidote, Herb, Salve, Stimulant, Sedative, Poison }
@@ -66,12 +98,25 @@ pub struct Def {
     pub hue: (u32, u32),
 }
 
-const fn arm(how: How, damage: f32, reach: f32, pace: f32, two: bool) -> Arm {
-    Arm { how, damage, reach, pace, ammo: 0, load: 0, spread: 0.0, pellets: 1, two, noise: 6.0 }
+/// What each kind of weapon is fed with; 0 for those that are not.
+pub const fn feed(c: Class) -> u16 {
+    match c {
+        Class::Pistol | Class::Smg | Class::Carbine | Class::Rotary => ROUND,
+        Class::Revolver | Class::Rifle | Class::Long => HEAVY_ROUND,
+        Class::Shotgun => SHELL,
+        Class::Scatter => POWDER_SHOT,
+        Class::Thumper => BOMB,
+        Class::Ray | Class::Rail => STAR_JAR,
+        Class::Arc | Class::Emitter | Class::Baton | Class::Prod | Class::Stick => CELL,
+        Class::Flamer => FUEL,
+        Class::Bow | Class::Crossbow => ARROW,
+        _ => 0,
+    }
 }
-#[allow(clippy::too_many_arguments)]
-const fn gun(how: How, damage: f32, reach: f32, pace: f32, ammo: u16, load: u8, spread: f32, pellets: u8, two: bool, noise: f32) -> Arm {
-    Arm { how, damage, reach, pace, ammo, load, spread, pellets, two, noise }
+/// The least a weapon of a kind does: one that nobody has said anything more about.
+const fn armed(c: Class) -> Arm {
+    let b = c.base();
+    Arm { how: b.harm, damage: b.damage, reach: b.reach, pace: b.pace, ammo: feed(c), load: b.load, spread: b.spread, pellets: b.pellets, two: c.two(), noise: b.noise, flies: c.flies(), speed: b.speed, kick: b.kick, reload: b.reload, ..Arm::BARE }
 }
 
 macro_rules! things {
@@ -154,24 +199,24 @@ things! {
     CUFFS "handcuffs" Use(Tool::Cuffs), 4 8.0 0.4 (0xC0C6D0 0x6E7682);
     HANDSET "handset" Use(Tool::Phone), 1 60.0 0.2 (0x24262C 0x3AC8D0);
     // ---- arms
-    KNIFE "knife" Weapon(arm(How::Edge, 22.0, 1.5, 0.45, false)), 1 6.0 0.3 (0xD4DAE2 0x5A3A22);
-    CLEAVER "cleaver" Weapon(arm(How::Edge, 28.0, 1.5, 0.65, false)), 1 9.0 0.7 (0xC4CAD4 0x5A3A22);
-    SCALPEL "scalpel" Weapon(arm(How::Edge, 14.0, 1.3, 0.32, false)), 1 8.0 0.05 (0xE4E8EE 0x9AA0A8);
-    SWORD "sword" Weapon(arm(How::Edge, 38.0, 2.1, 0.70, false)), 1 40.0 1.4 (0xDCE2EA 0xC09A3A);
-    KATANA "curved sword" Weapon(arm(How::Edge, 42.0, 2.2, 0.62, true)), 1 70.0 1.3 (0xE4EAF2 0x2A2A34);
-    GREATSWORD "greatsword" Weapon(arm(How::Edge, 58.0, 2.6, 1.10, true)), 1 90.0 3.4 (0xCCD2DC 0x5A3A22);
-    MACE "mace" Weapon(arm(How::Blunt, 44.0, 1.9, 0.90, false)), 1 30.0 2.4 (0x8A929E 0x5A3A22);
-    CUDGEL "cudgel" Weapon(arm(How::Blunt, 22.0, 1.8, 0.75, false)), 1 2.0 1.4 (0x8A6238 0x5E4026);
-    SPEAR "spear" Weapon(arm(How::Point, 34.0, 3.0, 0.85, true)), 1 16.0 1.8 (0xC8CED8 0x8A6238);
-    BATON "shock baton" Weapon(gun(How::Shock, 9.0, 1.9, 0.60, CELL, 20, 0.0, 1, false, 5.0)), 1 65.0 0.7 (0x2A2E38 0x4AD8F0);
-    PROD "herding prod" Weapon(gun(How::Shock, 16.0, 2.6, 0.80, CELL, 30, 0.0, 1, true, 5.0)), 1 90.0 1.4 (0x5A2A2E 0xF0A030);
-    BOW "bow" Weapon(gun(How::Bow, 34.0, 46.0, 1.30, ARROW, 1, 1.6, 1, true, 3.0)), 1 18.0 0.9 (0x9A6A38 0xE4DCC8);
-    CROSSBOW "crossbow" Weapon(gun(How::Bow, 52.0, 60.0, 2.60, ARROW, 1, 0.8, 1, true, 4.0)), 1 45.0 2.8 (0x7A4A28 0x8A929E);
-    PISTOL "pistol" Weapon(gun(How::Gun, 30.0, 60.0, 0.24, ROUND, 9, 1.4, 1, false, 60.0)), 1 90.0 0.9 (0x34363E 0x5A3A22);
-    REVOLVER "revolver" Weapon(gun(How::Gun, 42.0, 60.0, 0.42, ROUND, 6, 1.1, 1, false, 65.0)), 1 80.0 1.1 (0x9AA0AA 0x6A3E20);
-    RIFLE "rifle" Weapon(gun(How::Gun, 62.0, 160.0, 1.05, ROUND, 5, 0.25, 1, true, 90.0)), 1 160.0 3.6 (0x3A3C44 0x7A4A28);
-    CARBINE "carbine" Weapon(gun(How::Gun, 26.0, 110.0, 0.11, ROUND, 30, 1.3, 1, true, 80.0)), 1 260.0 3.2 (0x24262C 0x3E4048);
-    SHOTGUN "shotgun" Weapon(gun(How::Gun, 13.0, 34.0, 0.95, SHELL, 6, 5.0, 8, true, 85.0)), 1 140.0 3.4 (0x3A3C44 0x8A5A32);
+    KNIFE "knife" Weapon(armed(Class::Knife)), 1 6.0 0.3 (0xD4DAE2 0x5A3A22);
+    CLEAVER "cleaver" Weapon(armed(Class::Cleaver)), 1 9.0 0.7 (0xC4CAD4 0x5A3A22);
+    SCALPEL "scalpel" Weapon(armed(Class::Scalpel)), 1 8.0 0.05 (0xE4E8EE 0x9AA0A8);
+    SWORD "sword" Weapon(armed(Class::Sword)), 1 40.0 1.4 (0xDCE2EA 0xC09A3A);
+    KATANA "curved sword" Weapon(armed(Class::Curved)), 1 70.0 1.3 (0xE4EAF2 0x2A2A34);
+    GREATSWORD "greatsword" Weapon(armed(Class::Great)), 1 90.0 3.4 (0xCCD2DC 0x5A3A22);
+    MACE "mace" Weapon(armed(Class::Mace)), 1 30.0 2.4 (0x8A929E 0x5A3A22);
+    CUDGEL "cudgel" Weapon(armed(Class::Cudgel)), 1 2.0 1.4 (0x8A6238 0x5E4026);
+    SPEAR "spear" Weapon(armed(Class::Spear)), 1 16.0 1.8 (0xC8CED8 0x8A6238);
+    BATON "shock baton" Weapon(armed(Class::Baton)), 1 65.0 0.7 (0x2A2E38 0x4AD8F0);
+    PROD "herding prod" Weapon(armed(Class::Prod)), 1 90.0 1.4 (0x5A2A2E 0xF0A030);
+    BOW "bow" Weapon(armed(Class::Bow)), 1 18.0 0.9 (0x9A6A38 0xE4DCC8);
+    CROSSBOW "crossbow" Weapon(armed(Class::Crossbow)), 1 45.0 2.8 (0x7A4A28 0x8A929E);
+    PISTOL "pistol" Weapon(armed(Class::Pistol)), 1 90.0 0.9 (0x34363E 0x5A3A22);
+    REVOLVER "revolver" Weapon(armed(Class::Revolver)), 1 80.0 1.1 (0x9AA0AA 0x6A3E20);
+    RIFLE "rifle" Weapon(armed(Class::Rifle)), 1 160.0 3.6 (0x3A3C44 0x7A4A28);
+    CARBINE "carbine" Weapon(armed(Class::Carbine)), 1 260.0 3.2 (0x24262C 0x3E4048);
+    SHOTGUN "shotgun" Weapon(armed(Class::Shotgun)), 1 140.0 3.4 (0x3A3C44 0x8A5A32);
     ARROW "arrow" Ammo, 64 0.6 0.05 (0xC8CED8 0xE4DCC8);
     ROUND "cartridge" Ammo, 128 0.8 0.02 (0xE0B050 0xB06A3A);
     SHELL "shotgun shell" Ammo, 64 1.2 0.05 (0xC83A2E 0xE0B050);
@@ -207,6 +252,44 @@ things! {
     SLOP "nutrient slurry" Food { food: 0.30, water: 0.18, wake: 0.0, drunk: 0.0 }, 16 0.4 0.5 (0xC0A880 0x7A6A4A);
     // (add to the end: what is in people's pockets is saved by number)
     COLLAR "NPC collar" Use(Tool::Collar), 1 30.0 2.6 (0x6E747E 0x3C4048);
+    // ---- more arms
+    SHOCK_STICK "shock stick" Weapon(armed(Class::Stick)), 1 48.0 1.6 (0x9A5A38 0x9CD8FF);
+    SMG "submachine gun" Weapon(armed(Class::Smg)), 1 210.0 2.6 (0x34363E 0x5A3A22);
+    LONG_RIFLE "long rifle" Weapon(armed(Class::Long)), 1 380.0 5.2 (0x3A3C44 0x7A4A28);
+    BLUNDERBUSS "blunderbuss" Weapon(armed(Class::Scatter)), 1 70.0 3.9 (0x6E6663 0x4A2A1B);
+    ROTARY_GUN "rotary gun" Weapon(armed(Class::Rotary)), 1 620.0 11.0 (0xB97A4E 0x2A2421);
+    THUMPER "thumper" Weapon(armed(Class::Thumper)), 1 420.0 4.2 (0x4B423C 0x5E3724);
+    RAY_PISTOL "ray pistol" Weapon(armed(Class::Ray)), 1 520.0 0.8 (0x963334 0x4ED0D4);
+    RAIL_GUN "rail gun" Weapon(armed(Class::Rail)), 1 980.0 5.4 (0x33505A 0x4ED0D4);
+    ARC_THROWER "arc thrower" Weapon(armed(Class::Arc)), 1 460.0 4.0 (0x9D8C58 0x9CD8FF);
+    FLAMER "flame thrower" Weapon(armed(Class::Flamer)), 1 360.0 8.0 (0xB97A4E 0xFF8A30);
+    EMITTER "emitter" Weapon(armed(Class::Emitter)), 1 700.0 9.0 (0x6D8F8E 0xE04038);
+    HATCHET "hatchet" Weapon(armed(Class::Hatchet)), 1 12.0 1.0 (0x98928F 0x5E3724);
+    CLUB_BOARD "board with a nail in it" Weapon(armed(Class::Board)), 1 1.0 2.0 (0x887E6E 0x6E6663);
+    SLEDGE "sledgehammer" Weapon(armed(Class::Sledge)), 1 24.0 5.5 (0x57504D 0x98774A);
+    BILLHOOK "billhook" Weapon(armed(Class::Bill)), 1 14.0 2.4 (0x7A7472 0x98774A);
+    WHIP "whip" Weapon(armed(Class::Whip)), 1 14.0 0.9 (0x5C3222 0x35190F);
+    // ---- what they are fed with
+    HEAVY_ROUND "heavy cartridge" Ammo, 96 1.6 0.04 (0xE0B050 0x8A6F5F);
+    POWDER_SHOT "powder and shot" Ammo, 48 1.0 0.08 (0xD8C8A4 0x4A4A50);
+    STAR_JAR "star jar" Ammo, 16 34.0 0.3 (0x4ED0D4 0x04262A);
+    FUEL "fuel canister" Ammo, 8 9.0 1.2 (0xC83A2E 0x2A2826);
+    BOMB "thumper bomb" Ammo, 24 7.0 0.3 (0x4A5A3A 0xE8B848);
+    // ---- and what that is made of
+    BRASS_CASE "brass case" Material, 128 0.1 0.01 (0xE0B050 0xA07A2E);
+    HULL "spent shell" Material, 128 0.05 0.01 (0xC83A2E 0xE0B050);
+    LEAD_BULLET "lead bullet" Material, 128 0.2 0.02 (0x7A7C84 0x5A5C64);
+    LEAD_SHOT "lead shot" Material, 64 0.3 0.1 (0x7A7C84 0x5A5C64);
+    PRIMER "primer" Material, 128 0.2 0.005 (0xC98551 0xE8D040);
+    WADDING "wadding" Material, 64 0.1 0.01 (0xE4DCC8 0xB0A084);
+    GUN_FLINT "gun flint" Material, 32 0.4 0.03 (0x4A4640 0x8A8474);
+    CELL_CORE "cell core" Material, 32 3.0 0.1 (0x9CD8FF 0x1E2E3A);
+    SPENT_CELL "spent cell" Material, 32 1.0 0.2 (0x3A4048 0x1E2E3A);
+    STAR_GLASS "splinter of star glass" Material, 16 24.0 0.05 (0x66B6A0 0x1C524A);
+    FUSE "fuse" Material, 64 0.3 0.01 (0xC8A264 0x3A3436);
+    ARROWHEAD "arrowhead" Material, 64 0.3 0.02 (0xC8CED8 0x7A828E);
+    FLETCHING "fletching" Material, 64 0.2 0.005 (0xEDE8DE 0xA83A2E);
+    GUN_OIL "gun oil" Material, 16 3.0 0.2 (0xD8B45A 0x2E2A24);
     // ---- off animals
     PELT "fur pelt" Material, 32 7.0 0.6 (0x9A7048 0x6A4A2C);
     ANTLER "antler" Material, 16 5.0 0.8 (0xB89A6E 0x7E6240);
@@ -305,6 +388,22 @@ pub const fn goods(kind: u16) -> u16 {
     PROP0 + kind
 }
 
+/// Which kind of weapon an item is.
+pub fn class_of(id: u16) -> Option<Class> {
+    static M: OnceLock<HashMap<u16, Class>> = OnceLock::new();
+    M.get_or_init(|| Class::ALL.iter().map(|c| (id_of(*c), *c)).collect()).get(&id).copied()
+}
+/// And which item a kind of weapon is.
+pub const fn id_of(c: Class) -> u16 {
+    match c {
+        Class::Pistol => PISTOL, Class::Revolver => REVOLVER, Class::Smg => SMG, Class::Carbine => CARBINE, Class::Rifle => RIFLE, Class::Long => LONG_RIFLE, Class::Shotgun => SHOTGUN, Class::Scatter => BLUNDERBUSS,
+        Class::Rotary => ROTARY_GUN, Class::Thumper => THUMPER, Class::Ray => RAY_PISTOL, Class::Rail => RAIL_GUN, Class::Arc => ARC_THROWER, Class::Flamer => FLAMER, Class::Emitter => EMITTER, Class::Bow => BOW,
+        Class::Crossbow => CROSSBOW, Class::Knife => KNIFE, Class::Cleaver => CLEAVER, Class::Scalpel => SCALPEL, Class::Sword => SWORD, Class::Curved => KATANA, Class::Great => GREATSWORD, Class::Hatchet => HATCHET,
+        Class::Mace => MACE, Class::Cudgel => CUDGEL, Class::Board => CLUB_BOARD, Class::Sledge => SLEDGE, Class::Spear => SPEAR, Class::Bill => BILLHOOK, Class::Whip => WHIP, Class::Baton => BATON, Class::Prod => PROD,
+        Class::Stick => SHOCK_STICK,
+    }
+}
+
 /// Some number of one thing.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Stack {
@@ -328,6 +427,9 @@ pub struct Stack {
     /// Of a piece of furniture: whose make, how good, and which copy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub make: Option<[u32; 3]>,
+    /// Of a weapon: which one. (`data` is how many are in it.)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub piece: Option<Piece>,
     /// Of a block: how it has been cut (`block::cut`), and it goes down the way it is cut. Nought is whole.
     #[serde(default, skip_serializing_if = "whole")]
     pub cut: u8,
@@ -347,11 +449,29 @@ fn is_zero(v: &u32) -> bool {
 const CUTS: [&str; 13] = ["", "slab", "stair", "half wall", "wall", "fence", "beam", "post", "pane", "sheet", "mat", "ceiling sheet", "pole"];
 impl Stack {
     pub fn new(id: u16, n: u16) -> Stack {
-        let data = match def(id).kind { What::Weapon(a) => a.load as u32, What::Food { .. } => 100, _ => 0 };
-        Stack { id, n, q: 1, data, wear: None, text: None, owner: 0, make: None, cut: 0 }
+        // (a weapon that nobody has said anything more about is a plain one, and as full as those are)
+        let data = match def(id).kind { What::Weapon(_) => class_of(id).map_or(0, |c| Piece::plain(c).facts().load as u32), What::Food { .. } => 100, _ => 0 };
+        Stack { id, n, q: 1, data, wear: None, text: None, owner: 0, make: None, piece: None, cut: 0 }
+    }
+    /// A weapon out of the smith's hands, with as much in it as it holds.
+    pub fn armed(p: Piece) -> Stack {
+        Stack { data: p.facts().load as u32, q: 1 + p.worn / 21, piece: Some(p), ..Stack::new(id_of(p.class), 1) }
+    }
+    /// Which weapon this is. One that nobody has said anything about is as plain as they come.
+    pub fn arms(&self) -> Option<Piece> {
+        self.piece.or_else(|| class_of(self.id).map(Piece::plain))
+    }
+    pub fn facts(&self) -> Option<std::sync::Arc<bloom_arms::Weapon>> {
+        self.arms().map(|p| p.facts())
+    }
+    /// What it does in a fight, whoever has it.
+    pub fn arm(&self) -> Option<Arm> {
+        let p = self.arms()?;
+        let w = p.facts();
+        Some(Arm { how: w.harm, damage: w.damage, reach: w.reach, pace: w.pace, ammo: feed(p.class), load: w.load, spread: w.spread, pellets: w.pellets, two: p.class.two(), noise: w.noise, flies: p.class.flies(), speed: w.speed, kick: w.kick, reload: w.reload, extra: w.extra, jam: w.jam, knack: w.knack, brawn: w.brawn, piece: Some(p) })
     }
     pub fn garment(g: Garment) -> Stack {
-        Stack { id: WEAR0 + g.def, n: 1, q: g.quality, data: 0, wear: Some(g), text: None, owner: 0, make: None, cut: 0 }
+        Stack { id: WEAR0 + g.def, n: 1, q: g.quality, data: 0, wear: Some(g), text: None, owner: 0, make: None, piece: None, cut: 0 }
     }
     pub fn def(&self) -> &'static Def {
         def(self.id)
@@ -360,9 +480,16 @@ impl Stack {
     pub fn locked(&self) -> bool {
         self.id == COLLAR && self.data != 0
     }
+    /// What somebody who did not know what it was has written on the ticket, and what they want for it.
+    pub fn ticket(&self) -> Option<(&str, f32)> {
+        let t = self.text.as_deref().filter(|_| self.piece.is_some())?;
+        Some((t, 5.0 + (crate::rng::hash_str(3, t) % 38) as f32))
+    }
     pub fn name(&self) -> String {
         match &self.wear {
             Some(g) => g.label(),
+            None if self.ticket().is_some() => self.text.clone().unwrap_or_default(),
+            None if self.piece.is_some() => self.facts().map_or_else(String::new, |w| w.name.clone()),
             None if self.drained() => props::empty(self.def().name),
             None => match CUTS.get(self.cut as usize) {
                 // (a carpet is one already)
@@ -375,11 +502,21 @@ impl Stack {
     pub fn look(&self) -> u32 {
         self.id as u32 | (self.cut as u32) << 16
     }
+    /// So many of it, as a person would say it: "two loaves of bread", "a No. 4 Bellows Gun", "Old Mercy".
+    pub fn said(&self) -> String {
+        match self.facts() { Some(w) if self.n < 2 => bloom_arms::name::called(&w), _ => some(self.n, &self.name()) }
+    }
     /// A cup with nothing in it.
     pub fn drained(&self) -> bool {
         matches!(self.data, 0 | WASHED) && matches!(self.def().kind, What::Food { .. })
     }
     pub fn value(&self) -> f32 {
+        if let Some((_, v)) = self.ticket() {
+            return v;
+        }
+        if let Some(w) = self.facts().filter(|_| self.piece.is_some()) {
+            return w.value;
+        }
         let worn = [1.0, 0.8, 0.55, 0.3, 0.12][(self.q.clamp(1, 5) - 1) as usize];
         self.def().value * worn * if self.drained() { 0.4 } else { 1.0 }
     }
@@ -387,13 +524,20 @@ impl Stack {
     pub fn trade(&mut self) {
         if matches!(self.def().kind, What::Goods | What::Use(_) | What::Weapon(_) | What::Wear) {
             self.q = (self.q + 1).min(5);
+            if let Some(p) = &mut self.piece {
+                // (a good one is not half worn out for having been in a shop window)
+                p.worn = (p.worn + 4).min(100);
+                self.q = 1 + p.worn / 21;
+                // whatever it was sold as, whoever has it now can look at it for themselves
+                self.text = None;
+            }
             if let Some(g) = &mut self.wear {
                 g.trade();
             }
         }
     }
     fn joins(&self, o: &Stack) -> bool {
-        self.id == o.id && self.q == o.q && self.wear.is_none() && o.wear.is_none() && self.text == o.text && self.owner == o.owner && self.make == o.make && self.cut == o.cut && self.def().stack > 1 && self.data == o.data
+        self.id == o.id && self.q == o.q && self.wear.is_none() && o.wear.is_none() && self.text == o.text && self.owner == o.owner && self.make == o.make && self.piece == o.piece && self.cut == o.cut && self.def().stack > 1 && self.data == o.data
     }
 }
 
@@ -458,6 +602,53 @@ impl Bag {
             }
         }
         n - left
+    }
+    /// The same, but it is the things themselves one gets, and not so many of their kind.
+    pub fn pull(&mut self, id: u16, n: u16) -> Vec<Stack> {
+        let (mut left, mut out) = (n, vec![]);
+        for t in &mut self.slots {
+            if left == 0 {
+                break;
+            }
+            let Some(s) = t.as_mut().filter(|s| s.id == id) else { continue };
+            let k = s.n.min(left);
+            out.push(Stack { n: k, ..s.clone() });
+            s.n -= k;
+            left -= k;
+            if s.n == 0 {
+                *t = None;
+            }
+        }
+        out
+    }
+    /// Put everything from a slot on in order: like with like, what one reaches for first, and
+    /// half-empty stacks poured together.
+    pub fn tidy(&mut self, from: usize) {
+        let from = from.min(self.slots.len());
+        let mut v: Vec<Stack> = self.slots[from..].iter_mut().filter_map(Option::take).collect();
+        let rank = |w: What| match w {
+            What::Weapon(_) => 0, What::Ammo => 1, What::Use(_) => 2, What::Heal(_) => 3, What::Food { .. } => 4, What::Block => 5, What::Goods => 6, What::Material => 7, What::Seed(_) => 8, What::Wear => 9, What::Coin => 10,
+        };
+        // (one revolver is not like another: by what it is called, then, and the fuller of two first)
+        let own = |s: &Stack| s.piece.map(|p| (s.name(), std::cmp::Reverse(s.data), p.seed));
+        v.sort_by(|a, b| (rank(a.def().kind), a.def().name, a.id, a.cut, a.q).cmp(&(rank(b.def().kind), b.def().name, b.id, b.cut, b.q)).then(b.n.cmp(&a.n)).then_with(|| own(a).cmp(&own(b))));
+        let mut out: Vec<Stack> = vec![];
+        for mut s in v {
+            let max = s.def().stack.max(1);
+            for t in &mut out {
+                if t.joins(&s) && t.n < max {
+                    let k = (max - t.n).min(s.n);
+                    t.n += k;
+                    s.n -= k;
+                }
+            }
+            if s.n > 0 {
+                out.push(s);
+            }
+        }
+        for (t, s) in self.slots[from..].iter_mut().zip(out) {
+            *t = Some(s);
+        }
     }
     pub fn weight(&self) -> f32 {
         self.iter().map(|s| s.def().weight * s.n as f32).sum()
@@ -542,6 +733,15 @@ recipes! {
     0, [THREAD => 6] -> ROPE_COIL => 1, 4.0 Craft;
     0, [GRAIN => 1] -> WHEAT_SEED => 2, 1.0 Farm;
     0, [HAY => 4] -> g(p::COT) => 1, 3.0 Craft;
+    // what goes into weapons, put together in one's lap; and taken apart again
+    0, [WOOL => 1] -> WADDING => 12, 1.5 Craft;
+    0, [FEATHER => 2] -> FLETCHING => 4, 1.5 Craft;
+    0, [GUN_FLINT => 1] -> ARROWHEAD => 2, 2.0 Craft;
+    0, [STICK => 1, ARROWHEAD => 2, FLETCHING => 2] -> ARROW => 2, 2.0 Craft;
+    0, [LEAD_SHOT => 1, WADDING => 1, GUNPOWDER => 1] -> POWDER_SHOT => 4, 2.0 Craft;
+    0, [ROUND => 3] -> GUNPOWDER => 1, 1.5 Craft;
+    0, [HEAVY_ROUND => 2] -> GUNPOWDER => 1, 1.5 Craft;
+    0, [SHELL => 2] -> GUNPOWDER => 1, 1.5 Craft;
     // what the farther country gives: every log splits into the boards nearest to it
     0, [PINE_LOG => 1] -> SPRUCE => 4, 2.0 Craft;
     0, [REDWOOD_LOG => 1] -> TEAK => 4, 2.0 Craft;
@@ -583,6 +783,18 @@ recipes! {
     ST_WORKBENCH, [COAL => 1, SULFUR => 1] -> GUNPOWDER => 3, 4.0 Science;
     ST_WORKBENCH, [COPPER_INGOT => 1, GUNPOWDER => 2] -> ROUND => 12, 5.0 Metal;
     ST_WORKBENCH, [PAPER_SHEET => 1, GUNPOWDER => 3, SCRAP => 1] -> SHELL => 6, 5.0 Metal;
+    // whoever picks up after themselves makes two out of one: a case is good for a dozen times
+    ST_WORKBENCH, [BRASS_CASE => 10, LEAD_BULLET => 10, PRIMER => 10, GUNPOWDER => 1] -> ROUND => 10, 5.0 Metal;
+    ST_WORKBENCH, [BRASS_CASE => 8, LEAD_BULLET => 8, PRIMER => 8, GUNPOWDER => 2] -> HEAVY_ROUND => 8, 6.0 Metal;
+    ST_WORKBENCH, [HULL => 6, LEAD_SHOT => 3, WADDING => 6, PRIMER => 6, GUNPOWDER => 1] -> SHELL => 6, 5.0 Metal;
+    ST_WORKBENCH, [SPENT_CELL => 1, CELL_CORE => 1] -> CELL => 1, 3.0 Science;
+    ST_WORKBENCH, [IRON_INGOT => 1, GUNPOWDER => 3, FUSE => 2, PRIMER => 2] -> BOMB => 2, 8.0 Metal;
+    ST_WORKBENCH, [STICK => 6, ARROWHEAD => 12, FLETCHING => 12] -> ARROW => 12, 5.0 Craft;
+    ST_WORKBENCH, [COPPER_INGOT => 1, SULFUR => 1] -> PRIMER => 30, 6.0 Science;
+    ST_WORKBENCH, [PAPER_SHEET => 1] -> WADDING => 8, 3.0 Craft;
+    ST_WORKBENCH, [THREAD => 2, GUNPOWDER => 1] -> FUSE => 14, 4.0 Science;
+    ST_WORKBENCH, [COBBLE => 2] -> GUN_FLINT => 3, 4.0 Craft;
+    ST_WORKBENCH, [OIL => 1, WAX => 1] -> GUN_OIL => 2, 4.0 Craft;
     ST_WORKBENCH, [SPRUCE => 4, STICK => 4] -> ST_LOOM => 1, 12.0 Craft;
     ST_WORKBENCH, [OAK => 5, IRON_INGOT => 2] -> ST_SAW => 1, 12.0 Craft;
     ST_WORKBENCH, [OAK => 6, LEATHER => 1] -> ST_BOARD => 1, 8.0 Craft;
@@ -610,6 +822,9 @@ recipes! {
     ST_FORGE, [IRON_INGOT => 2, COAL => 1] -> STEEL_INGOT => 2, 8.0 Metal;
     ST_FORGE, [SCRAP => 4, COAL => 1] -> IRON_INGOT => 1, 6.0 Metal;
     ST_FORGE, [OAK_LOG => 2] -> CHARCOAL => 4, 6.0 Metal;
+    ST_FORGE, [SCRAP => 3, COAL => 1] -> LEAD_BULLET => 16, 5.0 Metal;
+    ST_FORGE, [SCRAP => 3, COAL => 1] -> LEAD_SHOT => 10, 5.0 Metal;
+    ST_FORGE, [BRASS_CASE => 40] -> COPPER_INGOT => 1, 5.0 Metal;
     ST_FORGE, [PINE_LOG => 2] -> CHARCOAL => 3, 6.0 Metal;
     ST_FORGE, [PEAT => 3] -> CHARCOAL => 2, 6.0 Metal;
     ST_ANVIL, [IRON_INGOT => 1] -> NAILS => 24, 4.0 Metal;
@@ -629,6 +844,9 @@ recipes! {
     ST_ANVIL, [COPPER_INGOT => 1] -> GEAR => 2, 5.0 Metal;
     ST_ANVIL, [STEEL_INGOT => 1] -> SPRING => 3, 5.0 Metal;
     ST_ANVIL, [COPPER_INGOT => 1] -> WIRE => 6, 4.0 Metal;
+    ST_ANVIL, [COPPER_INGOT => 1] -> BRASS_CASE => 40, 5.0 Metal;
+    ST_ANVIL, [IRON_INGOT => 1] -> ARROWHEAD => 18, 5.0 Metal;
+    ST_ANVIL, [SPENT_CELL => 3] -> COPPER_INGOT => 1, 4.0 Metal;
     ST_ANVIL, [STEEL_INGOT => 3, SPRING => 2, OAK => 1] -> REVOLVER => 1, 22.0 Metal;
     ST_ANVIL, [STEEL_INGOT => 4, SPRING => 3] -> PISTOL => 1, 24.0 Metal;
     ST_ANVIL, [STEEL_INGOT => 5, SPRING => 2, DARK_OAK => 3] -> RIFLE => 1, 28.0 Metal;
@@ -672,6 +890,7 @@ recipes! {
     ST_BREWER, [GRAIN => 4, SUGAR => 1] -> g(p::BOTTLE) => 2, 12.0 Cook;
     ST_BREWER, [WAX => 2] -> CANDLE => 4, 4.0 Craft;
     ST_BREWER, [OIL => 1, SALT_LUMP => 1] -> SOAP => 4, 5.0 Craft;
+    ST_BREWER, [OIL => 2, SULFUR => 1, SCRAP => 1] -> FUEL => 1, 7.0 Science;
     ST_BREWER, [CORNFLOWER => 2] -> DYE => 2, 4.0 Craft;
     ST_BREWER, [POPPY => 2] -> DYE => 2, 4.0 Craft;
     ST_BREWER, [GOLDENROD => 2] -> DYE => 2, 4.0 Craft;
@@ -736,6 +955,9 @@ recipes! {
     ST_SURGERY, [LEATHER => 1, IRON_INGOT => 1] -> TOURNIQUET => 2, 5.0 Medicine;
     ST_LAB, [HERBS => 4, POISON => 1] -> MORPHINE => 2, 12.0 Science;
     ST_LAB, [COPPER_INGOT => 1, SULFUR => 1] -> CELL => 2, 7.0 Science;
+    ST_LAB, [COPPER_INGOT => 1, SULFUR => 1, WIRE => 1] -> CELL_CORE => 3, 7.0 Science;
+    ST_LAB, [STAR_GLASS => 1, CELL_CORE => 1, GLASS => 1] -> STAR_JAR => 1, 10.0 Science;
+    ST_LAB, [STAR_JAR => 1] -> STAR_GLASS => 1, 4.0 Science;
     ST_LAB, [COPPER_INGOT => 1, GLASS => 1, WIRE => 2] -> BOARD => 1, 9.0 Science;
     ST_LAB, [MARROW => 2, WIRE => 2] -> NERVE => 1, 16.0 Science;
     // electrics
@@ -838,6 +1060,56 @@ mod tests {
             assert_eq!(some(n, a), b);
         }
     }
+    /// Sorting a bag loses nothing, pours together what will go together, and leaves the belt alone.
+    #[test]
+    fn a_bag_can_be_tidied() {
+        let (bread, rope) = (by_name("loaf of bread").expect("bread"), by_name("rope").expect("rope"));
+        let mut b = Bag::sized(20);
+        for (i, (id, n, q)) in [(bread, 3, 1), (rope, 1, 1), (bread, 60, 1), (KNIFE, 1, 3), (bread, 2, 2), (bread, 5, 1), (KNIFE, 1, 1)].into_iter().enumerate() {
+            b.slots[[2, 9, 11, 12, 14, 17, 19][i]] = Some(Stack { q, ..Stack::new(id, n) });
+        }
+        let count = |b: &Bag, id| (b.count(id), b.iter().filter(|s| s.id == id && s.q == 2).map(|s| s.n).sum::<u16>());
+        let was = [bread, rope, KNIFE].map(|i| count(&b, i));
+        b.tidy(9);
+        assert_eq!([bread, rope, KNIFE].map(|i| count(&b, i)), was);
+        assert_eq!(b.slots[2], Some(Stack::new(bread, 3)), "the belt is as one left it");
+        let v: Vec<(u16, u16, u8)> = b.slots[9..].iter().flatten().map(|s| (s.id, s.n, s.q)).collect();
+        let max = def(bread).stack;
+        assert_eq!(v[..2], [(KNIFE, 1, 1), (KNIFE, 1, 3)], "what one reaches for first");
+        let loaves: Vec<_> = v.iter().filter(|s| s.0 == bread).collect();
+        assert!(loaves.iter().filter(|s| s.2 == 1 && s.1 < max).count() <= 1 && loaves.last().is_some_and(|s| s.2 == 2), "{v:?}");
+        assert!(b.slots[9 + v.len()..].iter().all(|s| s.is_none()), "no gaps");
+        let once = b.clone();
+        b.tidy(9);
+        assert_eq!(b, once);
+    }
+    /// Two revolvers are two revolvers: each of them stays the one it is, with what there is in it, and comes before the
+    /// bread. Whichever way round they were, they come out the same.
+    #[test]
+    fn a_weapon_stays_itself_in_a_tidy_bag() {
+        let one = Stack { data: 2, ..Stack::armed(Piece::of_number(Class::Revolver, Maker::Cinderlock, 2, 5)) };
+        let other = Stack { data: 6, ..Stack::armed(Piece::of_number(Class::Revolver, Maker::Cinderlock, 2, 6)) };
+        let plain = Stack { data: 0, ..Stack::armed(Piece::plain(Class::Pistol)) };
+        assert!(one.piece != other.piece);
+        let bread = by_name("loaf of bread").expect("bread");
+        let mut out = vec![];
+        for order in [[0, 1, 2, 3, 4], [4, 3, 2, 1, 0], [2, 4, 1, 0, 3]] {
+            let v = [Stack::new(bread, 2), one.clone(), Stack::new(HEAVY_ROUND, 9), other.clone(), plain.clone()];
+            let mut b = Bag::sized(16);
+            for (at, k) in [10, 11, 13, 14, 15].into_iter().zip(order) {
+                b.slots[at] = Some(v[k].clone());
+            }
+            b.tidy(9);
+            let got: Vec<Stack> = b.slots[9..].iter().flatten().cloned().collect();
+            assert_eq!(got.len(), 5);
+            for s in [&one, &other, &plain] {
+                assert!(got[..3].contains(s), "{} with {} in it: {got:?}", s.name(), s.data);
+            }
+            assert_eq!((got[3].id, got[3].n, got[4].id, got[4].n), (HEAVY_ROUND, 9, bread, 2));
+            out.push(got);
+        }
+        assert!(out.iter().all(|v| *v == out[0]));
+    }
     #[test]
     fn items_and_recipes_are_sound() {
         let mut n = 0;
@@ -853,10 +1125,39 @@ mod tests {
                 assert!(exists(*i));
             }
             assert!(r.station == 0 || BLOCKS[r.station as usize].kind == crate::world::block::Kind::Model);
+            assert!(r.take.iter().all(|t| t.0 != r.make.0 && t.1 > 0) && r.make.1 > 0 && r.secs > 0.0, "{} out of itself", def(r.make.0).name);
         }
         // benches that people own all have something to do or somebody to serve
         for b in [ST_WORKBENCH, ST_FORGE, ST_ANVIL, ST_OVEN, ST_STOVE, ST_LOOM, ST_WHEEL, ST_KILN, ST_APOTHECARY, ST_PRESS, ST_LAB, ST_BREWER, ST_CHEESE, ST_MILL, ST_SAW, ST_TANNER] {
             assert!(made_at(b).count() > 0, "{}", BLOCKS[b as usize].name);
+        }
+    }
+    /// Every weapon can be fed with something, everything it is fed with can be made of what goes into it, all of
+    /// that comes from somewhere, and what is left over is good for something.
+    #[test]
+    fn whatever_goes_into_a_weapon_can_be_made() {
+        let made = |i: u16| RECIPES.iter().any(|r| r.make.0 == i);
+        let used = |i: u16| RECIPES.iter().any(|r| r.take.iter().any(|t| t.0 == i));
+        for c in Class::ALL {
+            let a = Stack::armed(Piece::plain(*c)).arm().expect("it is a weapon");
+            assert_eq!(a.fed(), a.ammo != 0, "{c:?}");
+            assert!(a.ammo == 0 || matches!(def(a.ammo).kind, What::Ammo) && made(a.ammo), "nobody can make what a {} is fed with", c.name());
+        }
+        for i in [BRASS_CASE, LEAD_BULLET, LEAD_SHOT, PRIMER, WADDING, GUN_FLINT, CELL_CORE, STAR_GLASS, FUSE, ARROWHEAD, FLETCHING, GUN_OIL] {
+            assert!(made(i), "{} comes from nowhere", def(i).name);
+        }
+        // (oil is for weapons, and not for making anything else of)
+        for i in [BRASS_CASE, HULL, LEAD_BULLET, LEAD_SHOT, PRIMER, WADDING, GUN_FLINT, CELL_CORE, SPENT_CELL, STAR_GLASS, FUSE, ARROWHEAD, FLETCHING] {
+            assert!(used(i), "{} is good for nothing", def(i).name);
+        }
+        // nobody gets rich by taking something apart and putting it together again
+        for r in RECIPES.iter().filter(|r| r.take.len() == 1) {
+            let worth = |i: u16, n: u16| def(i).value * n as f32;
+            if let Some(b) = RECIPES.iter().find(|b| b.take.len() == 1 && b.take[0].0 == r.make.0 && b.make.0 == r.take[0].0 && matches!(def(r.make.0).kind, What::Ammo | What::Material) && b.make.0 >= THING0) {
+                let round = worth(r.make.0, r.make.1) / worth(r.take[0].0, r.take[0].1) * worth(b.make.0, b.make.1) / worth(b.take[0].0, b.take[0].1);
+                let n = r.make.1 as f32 / r.take[0].1 as f32 * b.make.1 as f32 / b.take[0].1 as f32;
+                assert!(n <= 1.0, "{} into {} and back: {n} times as many, {round} times the worth", def(r.take[0].0).name, def(r.make.0).name);
+            }
         }
     }
     #[test]

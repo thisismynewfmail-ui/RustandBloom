@@ -146,6 +146,8 @@ pub const SHAPES: &[(&str, &str)] = &[
     ("play", "F 22,10 22,90 86,50"),
     ("fast", "F 6,18 6,82 48,50; F 48,18 48,82 92,50"),
     ("faster", "F 2,24 2,76 32,50; F 34,24 34,76 64,50; F 66,24 66,76 97,50"),
+    ("fastest", "F 1,24 1,76 28,50; F 29,24 29,76 56,50; F 57,24 57,76 84,50; B 93,50 9 52 0"),
+    ("bolt", "F 62,2 14,56 44,56 34,98 88,40 56,40 74,2"),
     ("power", "A 50,54 34 11 0.11 0.89; S 11 50,6 50,50"),
     ("disk", "F 10,10 76,10 90,24 90,90 10,90; -B 44,24 40 22 0; -B 50,68 54 32 0; B 56,24 9 16 0; B 50,62 38 5 0; B 50,74 38 5 0"),
     ("exit", "S 9 52,10 12,10 12,90 52,90; F 34,40 64,40 64,20 96,50 64,80 64,60 34,60"),
@@ -184,12 +186,12 @@ pub const SHAPES: &[(&str, &str)] = &[
     ("boots", "F 14,16 22,6 34,6 42,18 40,38 34,50 20,50 14,36; B 28,64 20 17 6; F 60,38 68,28 80,28 88,40 86,60 80,72 66,72 60,58; B 74,87 20 16 6"),
     ("cave", "F 4,90 14,50 36,20 62,12 84,36 96,90; -F 28,90 32,62 50,46 68,60 74,90; S 5 44,46 44,58; S 5 58,50 58,60"),
     ("pick", "S 10 22,94 60,34; F 22,22 50,8 80,20 96,48 84,52 66,34 48,28 28,34"),
-    ("gem", "F 28,10 72,10 96,40 60,92 40,92 4,40; -S 4 4,40 96,40; -S 4 34,40 46,90; -S 4 66,40 54,90; -S 4 34,40 42,10; -S 4 66,40 58,10"),
+    ("gem", "F 28,12 72,12 96,40 57,94 43,94 4,40; -S 4 4,40 96,40; -S 4 34,40 50,90; -S 4 66,40 50,90; -S 4 34,40 42,12; -S 4 66,40 58,12"),
     ("pine", "F 50,2 74,34 62,34 80,60 66,60 86,82 56,82 56,97 44,97 44,82 14,82 34,60 20,60 38,34 26,34"),
     ("wonder", "F 4,94 4,42 24,16 76,16 96,42 96,94 74,94 74,58 60,42 40,42 26,58 26,94; * 50,76 17 6 4; S 5 14,8 26,8"),
     ("sprout", "S 7 50,92 50,46; F 50,56 24,50 12,24 40,28 50,44; F 50,46 74,40 88,12 60,16 50,32; S 7 10,93 90,93"),
     ("fish", "F 4,50 24,30 50,24 72,42 96,24 90,50 96,76 72,58 50,76 24,70; -C 27,46 5"),
-    ("tent", "F 4,86 32,20 48,86; F 38,20 80,20 97,86 54,86; -F 20,86 31,48 40,86; S 5 32,24 32,12; S 5 80,24 80,12"),
+    ("tent", "F 50,14 96,90 4,90; -S 7 50,34 50,90; -F 50,62 64,90 36,90; S 6 50,20 62,4; S 6 50,20 38,4"),
     ("vault", "Z 9 12,8 88,8 88,92 12,92; O 50,50 24 8; S 7 50,14 50,30; S 7 50,70 50,86; S 7 26,50 14,50; S 7 74,50 86,50; C 50,50 7"),
     ("ribbon", "F 24,6 76,6 76,94 50,70 24,94; -S 5 36,24 64,24; -S 5 36,38 64,38"),
     // ways
@@ -208,6 +210,23 @@ pub const SHAPES: &[(&str, &str)] = &[
     ("tower", "F 26,95 32,34 22,34 22,5 34,5 34,16 44,16 44,5 56,5 56,16 66,16 66,5 78,5 78,34 68,34 74,95; -F 42,95 42,72 50,64 58,72 58,95; -S 5 44,46 56,46"),
     ("bed", "F 4,18 13,18 13,48 96,48 96,82 87,82 87,70 13,70 13,82 4,82; F 18,28 42,28 42,43 18,43; F 48,32 90,32 96,43 48,43"),
     ("tram", "F 14,16 86,16 86,80 14,80; -F 23,27 46,27 46,50 23,50; -F 54,27 77,27 77,50 54,50; -S 5 26,65 74,65; F 20,85 36,85 36,95 20,95; F 64,85 80,85 80,95 64,95; S 6 50,16 50,6; S 6 26,6 74,6"),
+    // what a weapon does to whoever is in front of it
+    ("fist", "B 25,42 16 34 4; B 43,40 16 38 4; B 61,40 16 38 4; B 79,42 16 34 4; F 14,64 70,64 86,52 90,62 84,82 74,94 28,94 14,80; -S 4 14,62 66,62 82,50"),
+    ("point", "F 50,2 70,38 50,62 30,38; S 9 50,60 50,97; S 7 34,70 66,70; -S 4 50,14 50,52"),
+    ("bow", "A 26,50 45 8 0.03 0.47; S 3 32,7 32,93; S 7 6,50 80,50; F 74,36 98,50 74,64; S 5 6,38 18,50 6,62"),
+    ("rounds", "F 20,6 29,22 29,50 11,50 11,22; B 20,73 18 38 0; F 50,6 59,22 59,50 41,50 41,22; B 50,73 18 38 0; F 80,6 89,22 89,50 71,50 71,22; B 80,73 18 38 0"),
+    ("slug", "F 50,4 72,30 72,46 28,46 28,30; B 50,68 44 34 0; B 50,92 54 9 0; -S 4 36,56 36,80"),
+    ("shell", "B 50,36 48 58 8; B 50,82 58 22 3; -S 4 38,14 38,60; -S 4 50,14 50,60; -S 4 62,14 62,60"),
+    ("shot", "C 50,50 13; C 22,34 11; C 50,16 11; C 78,34 11; C 78,68 11; C 50,84 11; C 22,68 11"),
+    ("club", "S 11 10,90 40,60; F 34,54 58,14 74,6 92,8 94,26 86,42 46,66; -C 60,40 5; -C 76,24 5; S 6 50,18 40,8; S 6 82,50 92,60; S 6 88,12 96,4"),
+    ("crush", "B 50,26 84 38 6; B 50,72 14 54 0; -S 4 22,8 22,44; -S 4 78,8 78,44; S 6 14,92 30,80; S 6 86,92 70,80"),
+    ("whip", "S 13 8,92 34,66; S 7 34,66 60,72 82,54 74,32 50,34 42,18 58,6 88,12"),
+    ("acid", "F 50,2 66,26 66,38 56,48 44,48 34,38 34,26; F 4,62 30,62 38,76 62,76 70,62 96,62 96,94 4,94; -C 20,80 6; -C 78,82 5"),
+    ("plasma", "C 50,50 17; A 50,50 34 8 0.06 0.38; A 50,50 34 8 0.56 0.88; S 7 84,16 70,30; S 7 16,84 30,70"),
+    ("beam", "B 16,50 24 56 5; S 12 26,50 97,50; S 5 36,30 88,14; S 5 36,70 88,86; -B 16,50 8 30 0"),
+    ("force", "F 4,40 38,40 38,22 70,50 38,78 38,60 4,60; S 11 80,6 88,50 80,94"),
+    ("blast", "* 50,50 48 25 9; -P 50,50 13 8 0.5"),
+    ("venom", "F 30,6 70,6 70,20 62,20 62,40 84,78 76,94 24,94 16,78 38,40 38,20 30,20; -B 40,72 9 12 0; -B 60,72 9 12 0; -F 50,78 45,88 55,88"),
     // whose it is: one for each of the peoples, and for the Husbandry
     ("crest0", "Q 50,50 48 12 5 0; F 50,16 80,44 80,76 20,76 20,44; -F 50,38 64,58 57,70 43,70 36,58; F 50,50 56,60 53,66 47,66 44,60"),
     ("crest1", "Z 6 12,8 88,8 88,54 50,94 12,54; F 24,58 24,26 38,38 50,18 62,38 76,26 76,58 50,82; -S 5 24,50 76,50"),
@@ -230,7 +249,7 @@ pub fn known(name: &str) -> bool {
     SHAPES.iter().any(|s| s.0 == name)
 }
 
-enum S {
+pub(super) enum S {
     /// a filled outline
     F(Vec<Vec2>),
     /// a box: its middle, half its size, which way its width runs, and what is cut off
@@ -243,7 +262,7 @@ enum S {
 }
 
 impl S {
-    fn d(&self, p: Vec2) -> f32 {
+    pub(super) fn d(&self, p: Vec2) -> f32 {
         match self {
             S::F(v) => {
                 let mut d = f32::MAX;
@@ -322,49 +341,68 @@ fn regular(c: Vec2, r: f32, n: usize, turn: f32) -> Vec<Vec2> {
 
 /// Read one line of `SHAPES`.
 fn read(line: &str) -> Vec<(bool, S)> {
-    line.split(';')
-        .map(|part| {
-            let part = part.trim();
-            let (cut, part) = part.strip_prefix('-').map_or((false, part), |p| (true, p));
-            let mut words = part.split_whitespace();
-            let op = words.next().unwrap_or("");
-            let (mut at, mut num) = (vec![], vec![]);
-            for w in words {
-                match w.split_once(',') {
-                    Some((x, y)) => at.push(Vec2::new(x.parse().unwrap_or(0.0), y.parse().unwrap_or(0.0))),
-                    None => num.push(w.parse::<f32>().unwrap_or(0.0)),
-                }
+    line.split(';').map(part).collect()
+}
+
+/// One part of a line: is it cut out, and what it is.
+pub(super) fn part(part: &str) -> (bool, S) {
+    let part = part.trim();
+    let (cut, part) = part.strip_prefix('-').map_or((false, part), |p| (true, p));
+    let mut words = part.split_whitespace();
+    let op = words.next().unwrap_or("");
+    let (mut at, mut num) = (vec![], vec![]);
+    for w in words {
+        match w.split_once(',') {
+            Some((x, y)) => at.push(Vec2::new(x.parse().unwrap_or(0.0), y.parse().unwrap_or(0.0))),
+            None => num.push(w.parse::<f32>().unwrap_or(0.0)),
+        }
+    }
+    let c = at.first().copied().unwrap_or_default();
+    let v = |i: usize| num.get(i).copied().unwrap_or(0.0);
+    let s = match op {
+        "F" => S::F(at),
+        "S" => stroke(&at, v(0), false),
+        "Z" => stroke(&at, v(0), true),
+        "C" => S::C(c, v(0)),
+        "O" => S::Frame(Box::new(S::C(c, v(0) + v(1) * 0.5)), v(1)),
+        "A" => S::A(c, v(0), v(1), v(2), v(3)),
+        "B" => S::B(c, Vec2::new(v(0), v(1)) * 0.5, Vec2::from_angle(v(3).to_radians()), v(2)),
+        "E" => S::Frame(Box::new(S::B(c, Vec2::new(v(0), v(1)) * 0.5, Vec2::from_angle(v(4).to_radians()), v(2))), v(3)),
+        "P" => S::F(regular(c, v(0), v(1) as usize, v(2))),
+        "Q" => S::Frame(Box::new(S::F(regular(c, v(0), v(1) as usize, v(3)))), v(2)),
+        "T" => S::Many(
+            (0..v(1) as usize)
+                .map(|i| {
+                    let a = (i as f32 / v(1) + v(4)) * TAU;
+                    S::B(c + Vec2::new(a.sin(), -a.cos()) * v(0), Vec2::new(v(2), v(3)) * 0.5, Vec2::new(a.cos(), a.sin()), 0.0)
+                })
+                .collect(),
+        ),
+        "*" => {
+            let n = v(2) as usize;
+            S::F((0..n * 2).map(|i| { let a = i as f32 / (n * 2) as f32 * TAU; c + Vec2::new(a.sin(), -a.cos()) * if i % 2 == 0 { v(0) } else { v(1) } }).collect())
+        }
+        _ => S::C(c, 0.0),
+    };
+    (cut, s)
+}
+
+impl S {
+    /// From how high to how low it reaches.
+    pub(super) fn span(&self) -> (f32, f32) {
+        let both = |a: (f32, f32), b: (f32, f32)| (a.0.min(b.0), a.1.max(b.1));
+        match self {
+            S::F(v) => v.iter().map(|p| (p.y, p.y)).fold((f32::MAX, f32::MIN), both),
+            S::B(c, h, along, _) => {
+                let r = (h.x * along.y).abs() + (h.y * along.x).abs();
+                (c.y - r, c.y + r)
             }
-            let c = at.first().copied().unwrap_or_default();
-            let v = |i: usize| num.get(i).copied().unwrap_or(0.0);
-            let s = match op {
-                "F" => S::F(at),
-                "S" => stroke(&at, v(0), false),
-                "Z" => stroke(&at, v(0), true),
-                "C" => S::C(c, v(0)),
-                "O" => S::Frame(Box::new(S::C(c, v(0) + v(1) * 0.5)), v(1)),
-                "A" => S::A(c, v(0), v(1), v(2), v(3)),
-                "B" => S::B(c, Vec2::new(v(0), v(1)) * 0.5, Vec2::from_angle(v(3).to_radians()), v(2)),
-                "E" => S::Frame(Box::new(S::B(c, Vec2::new(v(0), v(1)) * 0.5, Vec2::from_angle(v(4).to_radians()), v(2))), v(3)),
-                "P" => S::F(regular(c, v(0), v(1) as usize, v(2))),
-                "Q" => S::Frame(Box::new(S::F(regular(c, v(0), v(1) as usize, v(3)))), v(2)),
-                "T" => S::Many(
-                    (0..v(1) as usize)
-                        .map(|i| {
-                            let a = (i as f32 / v(1) + v(4)) * TAU;
-                            S::B(c + Vec2::new(a.sin(), -a.cos()) * v(0), Vec2::new(v(2), v(3)) * 0.5, Vec2::new(a.cos(), a.sin()), 0.0)
-                        })
-                        .collect(),
-                ),
-                "*" => {
-                    let n = v(2) as usize;
-                    S::F((0..n * 2).map(|i| { let a = i as f32 / (n * 2) as f32 * TAU; c + Vec2::new(a.sin(), -a.cos()) * if i % 2 == 0 { v(0) } else { v(1) } }).collect())
-                }
-                _ => S::C(c, 0.0),
-            };
-            (cut, s)
-        })
-        .collect()
+            S::Frame(s, _) => s.span(),
+            S::C(c, r) => (c.y - r, c.y + r),
+            S::A(c, r, w, ..) => (c.y - r - w * 0.5, c.y + r + w * 0.5),
+            S::Many(v) => v.iter().map(|s| s.span()).fold((f32::MAX, f32::MIN), both),
+        }
+    }
 }
 
 /// Where a drawing really lies on its field: its middle, and half its longer side.

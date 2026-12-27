@@ -12,15 +12,22 @@ uniform float shadow_relief : hint_range(0.0, 1.0) = 0.0;
 instance uniform vec4 cell_light = vec4(0.0, 0.0, 0.0, 1.0);
 instance uniform vec4 lamp_from = vec4(0.0, 0.0, 0.0, 1.0); // toward the lamps; is the sun on them
 instance uniform vec4 weathered = vec4(0.0);                // wet, snow, dust
+// What has been done to all of them at once (`blaze::wash`): a colour, and how much of it is laid over theirs. What is
+// above one in the colour is light, and an amount above one is that much of them in patches: soot, frost, sour stuff.
+instance uniform vec4 wash = vec4(0.0);
 // One's own arms: x narrows the lens on them, y brings them in front of the world.
 instance uniform vec2 inset = vec2(1.0, 0.0);
+#include "res://shaders/lid.gdshaderinc"
 
 varying vec3 world_n;
 varying vec3 wpos;
 varying float cloud;
 varying float high; // above their feet
+varying flat float upstairs;
 
 void vertex() {
+	// nobody is cut in half: whoever stands above the cut is not shown at all
+	upstairs = float(cut_off(MODEL_MATRIX[3].xyz + vec3(0.0, 0.3, 0.0), false));
 	world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	cloud = under_clouds(wpos, air.x);
@@ -32,8 +39,15 @@ void vertex() {
 
 void fragment() {
 	vec4 t = texture(atlas, UV);
-	if (t.a < 0.5) discard;
+	if (t.a < 0.5 || upstairs > 0.5) discard;
 	vec3 c = t.rgb * COLOR.rgb;
+	float laid = wash.a;
+	if (laid > 1.0) {
+		// (a face is painted several times as finely as the rest, and is not to be covered in dust)
+		vec2 size = vec2(textureSize(atlas, 0)), px = floor(UV * size / (size.x < 100.0 ? 5.0 : 1.0));
+		laid = step(hash12(px) * 0.30 + hash12(floor(px / 3.0) + 31.0) * 0.40 + hash12(floor(px / 7.0) + 17.0) * 0.30, laid - 1.0) * (0.72 + 0.28 * hash12(px + 5.0));
+	}
+	c = mix(c, min(wash.rgb, vec3(1.0)), laid);
 	vec3 n = normalize(world_n) * (FRONT_FACING ? 1.0 : -1.0);
 	// (snow stays on hat and shoulders; whatever walks shakes it off)
 	lie_on(c, n, floor(UV * vec2(textureSize(atlas, 0))), weathered.xyz * vec3(1.0, mix(0.10, 1.25, smoothstep(0.75, 1.15, high)), 1.0));
@@ -43,7 +57,9 @@ void fragment() {
 	// one any texel beside an empty one may come out at the same value, and edges light up
 	float mark = textureLod(atlas, UV, 0.0).a;
 	float glow = step(0.9, mark) * step(mark, 0.985);
-	EMISSION = c * light_round(cell_light, n, lamp_from.xyz, cloud) + c * glow * 2.6;
+	vec3 a = n * n;
+	float face = a.x * 0.74 + a.z * 0.88 + a.y * (n.y > 0.0 ? 1.04 : 0.50);
+	EMISSION = c * light_round(cell_light, n, lamp_from.xyz, cloud) + c * glow * 2.6 + max(wash.rgb - 1.0, vec3(0.0)) * laid * (0.55 + 0.45 * face);
 }
 
 void light() {

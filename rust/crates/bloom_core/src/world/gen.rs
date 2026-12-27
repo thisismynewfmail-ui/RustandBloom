@@ -349,6 +349,8 @@ impl Generator {
                 if (0..34).contains(&lx) && (0..34).contains(&lz) { hm[lz as usize][lx as usize].0 } else { self.height(x, z).0 }
             });
         }
+        // what came down with the star, and what whoever crept into the carcass had with him
+        c.props.extend(sights.iter().flat_map(|w| w.holders(s)).filter(|h| (h.x.div_euclid(32), h.z.div_euclid(32)) == (cx, cz)).map(|h| h.prop(0)));
         c.rebuild_top();
         c
     }
@@ -445,6 +447,7 @@ impl Generator {
         // trees on a jittered five-metre lattice, shared by neighbouring columns
         const G: i32 = LATTICE;
         let reach = flora::REACH;
+        let mut hidden = vec![];
         for gz in (oz - reach).div_euclid(G)..=(oz + 31 + reach).div_euclid(G) {
             for gx in (ox - reach).div_euclid(G)..=(ox + 31 + reach).div_euclid(G) {
                 let Some((tx, tz, k, b, t)) = self.tree_in(gx, gz) else { continue };
@@ -457,6 +460,10 @@ impl Generator {
                 let (h2, _) = m.ground(tx as f32 + 2.5, tz as f32 + 0.5);
                 if (h2 - h as f32).abs() > 5.0 {
                     continue;
+                }
+                if t == flora::Tree::Wreck && k % 61 == 7 {
+                    let a = (k >> 20 & 1023) as f32 / 163.0;
+                    hidden.push((tx + (a.cos() * 3.9).round() as i32, tz + (a.sin() * 3.9).round() as i32, a));
                 }
                 flora::grow(t, k ^ 1, b.snowy(), &mut |dx, dy, dz, v| {
                     let (x, y, z) = (tx + dx - ox, h + 1 + dy, tz + dz - oz);
@@ -475,6 +482,20 @@ impl Generator {
                     }
                 });
             }
+        }
+        // in the lee of a wreck, now and then, what somebody meant to come back for
+        for (wx, wz, a) in hidden {
+            let (x, z) = (wx - ox, wz - oz);
+            if !(0..32).contains(&x) || !(0..32).contains(&z) || clear(wx, wz) || m.sight_at(wx, wz, 2).is_some() {
+                continue;
+            }
+            let (h, w) = hm[z as usize + 1][x as usize + 1];
+            let open = |y: i32| matches!(fast()[id(c.get(x, y, z)) as usize].kind, Kind::Air | Kind::Plant | Kind::Layer);
+            if h < w || !full_opaque(c.get(x, h, z)) || !open(h + 1) || !open(h + 2) {
+                continue;
+            }
+            c.set(x, h + 1, z, AIR);
+            c.props.push(super::wonders::Holder { kind: super::props::p::STRONGBOX, x: wx, y: h + 1, z: wz, yaw: a }.prop(0));
         }
     }
 }
@@ -552,6 +573,44 @@ mod tests {
         }
         eprintln!("{} countries at {:.1} ms a column; {} landmarks of {} kinds; slowest {:.1} ms ({})", all.len(), all.iter().sum::<f32>() / all.len() as f32, m.wonders.len(), seen.len(), slow.0, slow.1);
         assert!(m.wonders.len() > 250 && seen.len() >= 14, "{} landmarks of {} kinds", m.wonders.len(), seen.len());
+    }
+
+    /// What came down with a star lies on the ground beside it, and the box in a carcass stands on its floor, with room
+    /// to lift the lid; and here and there in the rust there is one that nobody has told anybody about.
+    #[test]
+    fn what_there_is_to_be_opened_can_be_got_at() {
+        use crate::world::props::p;
+        let g = Generator { map: Arc::new(Map::generate(5)), over: None };
+        let mut n = [0; 2];
+        for w in g.map.wonders.iter().filter(|w| matches!(w.kind, wonders::Sight::Crater | wonders::Sight::Carcass)) {
+            let k = (w.kind == wonders::Sight::Carcass) as usize;
+            if n[k] >= 9 {
+                continue;
+            }
+            n[k] += 1;
+            for h in w.holders(g.map.seed as u32) {
+                let c = g.column(h.x >> 5, h.z >> 5);
+                let q = c.props.iter().find(|q| q.pos == [h.x as f32 + 0.5, h.y as f32, h.z as f32 + 0.5]).expect("it is where it is said to be");
+                assert!(q.kind == h.kind && q.id >> 31 == 0 && q.id & 1 == 1);
+                let at = |y: i32| c.get(h.x & 31, y, h.z & 31);
+                assert!(full_opaque(at(h.y - 1)) && (0..3).all(|d| at(h.y + d) == AIR), "{} at {} {} {}: {:?}", w.name(), h.x, h.y, h.z, (h.y - 2..h.y + 3).map(at).collect::<Vec<_>>());
+            }
+        }
+        assert!(n[0] >= 5 && n[1] >= 2, "{n:?}");
+        // a stretch of the Rustfields
+        let at: Vec<i32> = (0..MAP * MAP).filter(|i| g.map.biome[*i as usize] == Biome::Rustfields as u8).collect();
+        let mut boxes = 0;
+        let some: Vec<&i32> = at.iter().step_by((at.len() / 160).max(1)).collect();
+        for i in &some {
+            let c = g.column(**i % MAP, **i / MAP);
+            for q in c.props.iter().filter(|q| q.kind == p::STRONGBOX) {
+                let (x, y, z) = (q.pos[0] as i32 & 31, q.pos[1] as i32, q.pos[2] as i32 & 31);
+                assert!(full_opaque(c.get(x, y - 1, z)) && c.get(x, y, z) == AIR);
+                boxes += 1;
+            }
+        }
+        eprintln!("{boxes} boxes in {} columns of the Rustfields", some.len());
+        assert!(boxes > 0 && boxes < some.len() / 2);
     }
 
     /// The passage into a cavern is one a person can walk, from the grass to the water at the bottom.

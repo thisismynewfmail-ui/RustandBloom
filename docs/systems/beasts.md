@@ -61,8 +61,13 @@ is looking (`bagged`) is missing from the valley, and the notice board asks for 
 mountains have in them eats something and is eaten by something; most of them want nothing of people but their blood,
 or their boots. None of them is a machine.
 
-**Machines** come at night to towns whose `culled` number is due. They take grown people from the edges, never anybody
-under eighteen, and carry them to the works, where a person's `Role` becomes `Stock` until somebody lets them out.
+**Machines** come at night to towns whose `culled` number is due. They take grown people from the edges, never anybody under
+eighteen, and carry them to the works, where a person's `Role` becomes `Stock` until somebody lets them out. `raiders`
+sends some for the player now and then, between nine in the evening and half past four, more often the nearer the works
+lie; if any set out, there is a sign of it first for whoever stands under the open sky (`forebode`, on
+[tidings](tidings.md)). A player who is held can tear free (`struggle`), or hang as still as they can: after five seconds
+without turning their head it may lose count of them, set them down and have no use for them for a while (`Kept`, in
+`life/keep.rs`), unless they run. One who is carried off wakes in a pen some hours later, without weapons or tools (`tagged` in `bloom_godot/src/ask.rs`).
 
 ## Adding to it
 
@@ -87,7 +92,7 @@ under eighteen, and carry them to the works, where a person's `Role` becomes `St
 
 ## Tests
 
-`cargo test -p bloom_core --lib life::beast world::fauna sound::voices`: every kind has a body that stands, a hide, a voice,
+`cargo test -p bloom_core --lib -- life::beast world::fauna sound::voices`: every kind has a body that stands, a hide, a voice,
 something to eat and somewhere to live; and in no country does anybody die out or overrun the place, in twelve years, from
 half, from double, or from nearly none.
 

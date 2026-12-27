@@ -40,6 +40,8 @@ What to run, and what it proves.
   repository (`godot/scripts/player.gd`). A test checks that every one of them exists.
 * Explain **why**. What the code does, the code says.
 * Do not paste code that will change. Name the function.
+* Run every command before you write it down. Several tests at once go after two dashes:
+  `cargo test -p bloom_core -- life::med life::law`.
 * The files themselves begin with a paragraph (`//!`) saying what they are for. Keep it true; pages and
   headers should not contradict one another.
 * Plain words. The house style is a person explaining something to another over a workbench.

@@ -6,9 +6,11 @@ use super::live::*;
 use super::mind::Goal;
 use super::person::{Id, *};
 use super::recall::{About, Haunt};
+use super::say;
 use super::space;
 use super::stage::*;
-use super::talk::{self, Topic};
+use super::talk::{self, Say, Topic};
+use super::tidings::Tone;
 use crate::anim::clip::Act;
 use crate::anim::Stance;
 use crate::civ::arch::*;
@@ -180,6 +182,7 @@ impl Stage {
             self.look_about(a);
             self.gaze_over(a);
             self.soc.tell_town(a.id);
+            self.aftermath(a, secs);
         }
     }
 
@@ -413,7 +416,7 @@ impl Stage {
             None => { let t = if a.rng.chance(0.4) { Topic::Outside } else { Topic::Greet }; self.utter(a, s.id, &t) }
         }
         if first.is_some() {
-            self.events.push(Event::Toast(format!("Nobody has ever come to {} from outside. You are the first.", self.soc.land.history.places[town as usize].name)));
+            self.toast(Tone::Omen, format!("Nobody has ever come to {} from outside. You are the first.", self.soc.land.history.places[town as usize].name));
         }
         a.focus = Focus { at: s.eye, who: s.id, pull: 1.2, until: self.time + 4.0 };
         a.react = React::Gawk { at: s.pos, who: s.id, t: 3.5 };
@@ -489,17 +492,30 @@ impl Stage {
             a.react = React::Arrest { who: s.id, t: 0.0 };
             return;
         }
-        if s.drawn && !self.soc.p(s.id).role.law() && like < 0.5 {
-            a.feel("fear", (0.35 - brave * 0.3).clamp(0.0, 0.8));
-            if role.law() {
-                self.utter(a, s.id, &Topic::Halt);
-                a.react = React::Gawk { at: s.pos, who: s.id, t: 3.0 };
-            } else if brave < 0.0 && a.rng.chance(0.5) && !busy {
-                a.react = React::Flee { from: s.pos, t: 6.0 };
-            } else {
-                a.focus = Focus { at: s.eye, who: s.id, pull: 1.1, until: self.time + 3.0 };
-            }
+        // whoever did it to them
+        if self.shies(a, s) {
             return;
+        }
+        if let Some(g) = s.arm.filter(|_| s.drawn && !self.soc.p(s.id).role.law() && like < 0.5) {
+            // a weapon in somebody's hand. Which one, and what are they doing with it?
+            let f = g.piece.facts();
+            let q = self.soc.p(a.id);
+            if q.sees_weapon(&f) {
+                let (dire, tool) = (f.dire + 0.9 * q.flinches(&f, now), g.piece.class.is_tool());
+                let up = g.what.raised() && !tool;
+                a.feel("fear", ((0.35 - brave * 0.3) * if up { 1.0 } else { 0.25 + 0.6 * dire }).clamp(0.0, 0.8));
+                if role.law() && !tool {
+                    self.utter(a, s.id, &if up { Topic::Halt } else { Topic::Arms(Say::PutAway, g.piece.facts().name.clone()) });
+                    a.react = React::Gawk { at: s.pos, who: s.id, t: 3.0 };
+                } else if brave < 0.0 && !busy && a.rng.chance(if up { 0.5 } else { 0.35 * dire }) {
+                    a.react = React::Flee { from: s.pos, t: 6.0 };
+                } else {
+                    a.focus = Focus { at: s.eye, who: s.id, pull: if up { 1.1 } else { 0.9 }, until: self.time + if up { 3.0 } else { 1.6 } };
+                }
+                if up || dire > 0.4 {
+                    return;
+                }
+            }
         }
         if s.foe != 0 && !role.armed() {
             a.feel("fear", 0.25);
@@ -675,8 +691,11 @@ impl Stage {
     /// Say something aloud.
     pub fn utter(&mut self, a: &mut Live, to: Id, t: &Topic) {
         let text = self.soc.small_talk(a.id, to, t, &mut a.rng);
-        let loud = match t { Topic::Alarm | Topic::Fear | Topic::Halt | Topic::Threat | Topic::Pain => 1.0, Topic::Pray => 0.2, _ => 0.5 };
+        let loud = match t { Topic::Alarm | Topic::Fear | Topic::Halt | Topic::Threat | Topic::Pain => 1.0, Topic::Pray => 0.2, Topic::Arms(k, _) => say::loud(*k), _ => 0.5 };
         self.speak(a, to, text, loud);
+        if let Topic::Arms(k, x) = t {
+            self.answer_back(a, to, *k, x);
+        }
     }
     pub fn speak(&mut self, a: &mut Live, to: Id, text: String, loud: f32) {
         let secs = 0.9 + text.chars().count() as f32 * 0.052;
@@ -915,7 +934,7 @@ impl Stage {
                 a.hold = [0; 2];
                 a.drawn = false;
                 let ok = self.soc.p(a.id).body.conscious();
-                a.react = if t - dt <= 0.0 && ok { a.stance = Stance::Stand; React::Startle { t: 0.6 } } else { React::Down { t: (t - dt).max(0.0) } };
+                a.react = if t - dt <= 0.0 && ok { a.stance = Stance::Stand; self.up_again(a) } else { React::Down { t: (t - dt).max(0.0) } };
             }
             React::Held { by } => {
                 if let Some(s) = self.shade(by).copied() {
@@ -978,6 +997,7 @@ impl Stage {
                 if a.sub <= 0.0 {
                     a.sub = a.rng.range(25.0, 70.0);
                     a.stance = if a.rng.chance(0.5) { Stance::Side } else { Stance::Lie };
+                    self.tosses(a);
                 }
             }
             Stay::Bench => {
@@ -1344,6 +1364,7 @@ fn gesture(t: &Topic, r: &mut crate::rng::Rng) -> Act {
         Topic::Comfort => Act::HoldHands,
         Topic::Dream | Topic::Tale(_) => Act::Explain,
         Topic::Where(..) | Topic::Avoid(_) | Topic::Sight(..) => Act::Point,
+        Topic::Arms(k, _) => say::gesture(*k, r),
         _ => *r.pick(&[Act::Gesture, Act::Explain, Act::HandOnHip, Act::Gesture]),
     }
 }
@@ -1352,6 +1373,7 @@ fn listen(t: &Topic, r: &mut crate::rng::Rng) -> Act {
         Topic::Joke => Act::Laugh,
         Topic::Tale(m) if m.feel < -0.5 => Act::ShakeHead,
         Topic::Insult => Act::CrossArms,
+        Topic::Arms(k, _) if say::listen(*k).is_some() => say::listen(*k).unwrap_or(Act::Nod),
         _ => *r.pick(&[Act::Nod, Act::Nod, Act::Think, Act::CrossArms, Act::HandOnHip]),
     }
 }

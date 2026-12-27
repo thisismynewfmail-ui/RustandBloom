@@ -118,6 +118,7 @@ pub fn good_for(g: Goal) -> &'static str {
     match g {
         Goal::Eat => "food", Goal::Drink => "water", Goal::Drinkup => "drink", Goal::Shop => "shopping", Goal::Fun => "fun", Goal::Read => "books", Goal::Wash => "washing", Goal::Heal => "doctoring",
         Goal::Worship => "quiet prayer", Goal::Rest => "sitting down", Goal::Play => "games", Goal::Stroll => "walking", Goal::Work => "work", Goal::Learn => "learning", Goal::Relieve => "privacy", Goal::Guard | Goal::Report => "help",
+        Goal::Arm => "blades and guns",
         _ => "company",
     }
 }
@@ -174,9 +175,10 @@ impl Person {
     pub fn unlearn(&mut self, what: About, at: [f32; 3]) {
         self.haunts.retain(|h| h.what != what || (h.at[0] - at[0]).hypot(h.at[2] - at[2]) > 3.0);
     }
-    /// The nearest thing to dread within reach of a spot, 0 nothing .. 1 the worst.
+    /// The nearest thing to dread within reach of a spot, 0 nothing .. 1 the worst: somewhere something happened, or
+    /// where they last saw whoever did it.
     pub fn dreads(&self, at: [f32; 3], now: f64) -> f32 {
-        self.haunts.iter().filter(|h| h.what == About::Dread).map(|h| { let d = (h.at[0] - at[0]).hypot(h.at[2] - at[2]); h.firm(now) * -h.worth.min(0.0) * (1.0 - d / 26.0).max(0.0) }).fold(0.0, f32::max)
+        self.haunts.iter().filter(|h| h.what == About::Dread).map(|h| { let d = (h.at[0] - at[0]).hypot(h.at[2] - at[2]); h.firm(now) * -h.worth.min(0.0) * (1.0 - d / 26.0).max(0.0) }).fold(self.shuns(at, now), f32::max)
     }
 }
 
@@ -226,9 +228,9 @@ impl Society {
         let minor = [Goal::Eat, Goal::Drink, Goal::Relieve, Goal::Wash, Goal::Play, Goal::Learn, Goal::Heal, Goal::Worship, Goal::Stroll];
         let adult = [Goal::Eat, Goal::Drink, Goal::Relieve, Goal::Wash, Goal::Shop, Goal::Drinkup, Goal::Heal, Goal::Worship, Goal::Stroll, Goal::Chat, Goal::Fun, Goal::Read, Goal::Guard, Goal::Mourn];
         let mut know: Vec<(u16, f32)> = vec![];
-        for g in if grown { &adult[..] } else { &minor[..] } {
-            // the two nearest of each kind, more or less
-            let mut v: Vec<(f32, u16)> = self.towns[town as usize].uses[*g as usize]
+        // the two nearest of each kind, more or less
+        let near = |g: Goal| {
+            let mut v: Vec<(f32, u16)> = self.towns[town as usize].uses[g as usize]
                 .iter()
                 .map(|l| {
                     let e = t.lots[*l as usize].entry;
@@ -236,7 +238,10 @@ impl Society {
                 })
                 .collect();
             v.sort_by(|a, b| a.0.total_cmp(&b.0));
-            know.extend(v.into_iter().take(2).map(|(d, l)| (l, d)));
+            v.into_iter().take(2).map(|(d, l)| (l, d)).collect::<Vec<_>>()
+        };
+        for g in if grown { &adult[..] } else { &minor[..] } {
+            know.extend(near(*g));
         }
         // where the lights are everybody knows who is old enough, whatever they think of it
         if grown {
@@ -249,12 +254,15 @@ impl Society {
                 }
             }
         }
-        // and some they simply came across
-        for _ in 0..(2.0 + 3.0 * (1.0 + new).max(0.0) + (age / 20.0).min(3.0)) as usize {
+        // and some they simply came across. (Where a blade or a gun is to be had is among those: there is only so much
+        // room in a head, and nobody forgets for it where the watch is)
+        let arms = if grown { near(Goal::Arm) } else { vec![] };
+        for _ in arms.len()..(2.0 + 3.0 * (1.0 + new).max(0.0) + (age / 20.0).min(3.0)) as usize {
             let l = self.rng.below(t.lots.len());
             let e = t.lots[l].entry;
             know.push((l as u16, (e[0] as f32 - at[0]).hypot(e[2] as f32 - at[2])));
         }
+        know.extend(arms);
         let post = self.people[i].post.filter(|p| p.town == town).map(|p| p.lot);
         for (l, d) in know {
             let k = (town, l);

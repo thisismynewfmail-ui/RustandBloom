@@ -113,7 +113,7 @@ static func show(c: Screen, kind: String, title: String, words: String, leaf: in
 	var k := minf(1.0, (c.size.y - 110.0) / s.y)
 	var turn := r.randf_range(-0.018, 0.018) if ground in ["paper", "pinned", "card", "crayon", "map", "bill"] else 0.0
 	var mid := Vector2(c.size.x * 0.5, (c.size.y - 66.0) * 0.5 + 22.0 * pow(1.0 - clampf(c.age / 0.22, 0.0, 1.0), 3.0))
-	c.slant(Transform2D(turn, Vector2(k, k), 0.0, mid) * Transform2D(0.0, -s * 0.5))
+	c.draw_set_transform_matrix(Transform2D(turn, Vector2(k, k), 0.0, mid) * Transform2D(0.0, -s * 0.5))
 	_ground(c, ground, s, r, title)
 	# ---- the words
 	var top := room.position.y + px
@@ -129,7 +129,7 @@ static func show(c: Screen, kind: String, title: String, words: String, leaf: in
 			# nobody writes along a ruler
 			p += Vector2(r.randf_range(-1.6, 1.6), r.randf_range(-1.2, 1.2)) * (px / 26.0)
 		_line(c, ground, lines[i], p, font, int(px * 1.36) if ground == "stone" and i == 0 and leaf == 0 else px, ink, q[5], r)
-	c.slant()
+	c.draw_set_transform_matrix(Transform2D.IDENTITY)
 	return Rect2(mid - s * 0.5 * k, s * k)
 
 

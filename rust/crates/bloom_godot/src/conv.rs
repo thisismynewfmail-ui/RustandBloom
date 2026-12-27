@@ -14,10 +14,14 @@ pub fn g3(v: Vector3) -> glam::Vec3 {
     glam::Vec3::new(v.x, v.y, v.z)
 }
 
+/// The lamps and the sky where something is, as the shaders have them.
+pub fn cell(l: &bloom_core::world::lit::Lit) -> Vector4 {
+    let c = l.cell;
+    Vector4::new(c[0], c[1], c[2], c[3])
+}
 /// Tell something that moves how it is lit, and what has come down on it.
 pub fn lit(m: &mut Gd<godot::classes::MeshInstance3D>, l: &bloom_core::world::lit::Lit) {
-    let c = l.cell;
-    m.set_instance_shader_parameter("cell_light", &Vector4::new(c[0], c[1], c[2], c[3]).to_variant());
+    m.set_instance_shader_parameter("cell_light", &cell(l).to_variant());
     m.set_instance_shader_parameter("lamp_from", &Vector4::new(l.from.x, l.from.y, l.from.z, l.sun).to_variant());
     m.set_instance_shader_parameter("weathered", &Vector4::new(l.wet, l.snow, l.dust, 0.0).to_variant());
 }

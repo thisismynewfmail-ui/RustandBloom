@@ -1,9 +1,23 @@
 extends Screen
-## The gardener's view (F6): the world held still under the hand, seen from above.
+## The overseer's view (F6): everything from above, with the roofs off. Along the top the hour,
+## the season and the weather, and what can be done to the world at once; down the left the tools
+## for doing it by hand; at the right whoever has been chosen. The world goes on meanwhile, as
+## fast as one likes, or stands still.
 
+## Each tool: its name, its picture, what it is for, what its page is called (if it has one), and
+## what one does with it.
 const TOOLS := [
-	["hand", "hand", "Move people", ""], ["pose", "person", "Set a figure", "Stance"], ["rope", "rope", "Ropes and chains", "Ropes"], ["people", "people", "Somebody new", "Newcomer"], ["beasts", "ghost", "Animals and machines", "Beasts"],
-	["house", "house", "Raise a building", "Building"], ["blocks", "wall", "Lay blocks", "Blocks"], ["items", "crate", "Furniture and things", "Things"], ["erase", "bin", "Take away", ""], ["sky", "sun", "Hour and weather", "Weather"],
+	["look", "lens", "Look at somebody", "", "Press somebody to see how they are."],
+	["hand", "palm", "Move people", "", "Drag people about. Shift leaves them hanging in the air."],
+	["pose", "figure", "Set a figure", "Stance", "Choose somebody, then a stance."],
+	["rope", "knot", "Ropes and chains", "Ropes", "Choose somebody, then a place to tie them to."],
+	["people", "newcomer", "Somebody new", "Newcomer", "Press the ground where they should stand."],
+	["beasts", "paw", "Animals and machines", "Beasts", "Press the ground. They wake when time does."],
+	["house", "homestead", "Raise a building", "Building", "Press the ground. R turns it."],
+	["blocks", "bricks", "Lay blocks", "Blocks", "Drag out a floor plan."],
+	["items", "box", "Furniture and things", "Things", "Press where it should stand. R turns it."],
+	["arms", "pistol", "Weapons", "Weapons", "Press the ground to lay it there, or somebody to choose them."],
+	["erase", "bin", "Take away", "", "Press what should go."],
 ]
 const FOLK := ["Hearth", "Crown", "Metro", "Kuro", "Grau", "Yuki", "Deep", "Salt", "Ossu"]
 const PARTS := ["wrists", "waist", "chest", "ankles"]
@@ -11,21 +25,48 @@ const TIERS := ["hovel", "plain", "decent", "handsome", "grand"]
 ## Switches that decide what may happen to people: what the world calls them, what the page
 ## calls them, a picture, and what they do. (`garden::SWITCHES`)
 const SWITCHES := [
-	["god", "God Mode", "star", "They can be hurt and will act it, but mend a point a second, never drop below one, and never faint"],
-	["paused", "Paused", "clock", "Their meters are paused: hunger, sleep, company and the rest stand still. They do not know it, and nothing else about them changes"],
+	["god", "God Mode", "crown", "They can be hurt and will act it, but mend a point a second, never drop below one, and never faint"],
+	["paused", "Paused", "hourglass", "Their meters are paused: hunger, sleep, company and the rest stand still. They do not know it, and nothing else about them changes"],
 	["sated", "No hunger", "food", "No hunger and no thirst: food and water stay full. Everything else runs as it always does"],
 ]
+## How fast the world can go: the sign on the key, and how many times life.
+const SPEEDS := [
+	["pause", 0.0, "Held still"], ["play", 1.0, "Let it live"], ["fast", 3.0, "Three times as fast"], ["faster", 10.0, "Ten times as fast"],
+	["fastest", 30.0, "Thirty times as fast, or as fast as this machine can"],
+]
+## How the seasons go by: what it is called, a picture, and how many times as fast as the
+## calendar has them (twelve days to each). Nothing for not at all.
+const TURNS := [["Seasons run", "hourglass", 1.0], ["Seasons held", "pin", 0.0], ["One a day", "clear", 12.0], ["One an hour", "sort", 288.0]]
+const SEASONS := [["Calendar", "doc"], ["Spring", "spring"], ["Summer", "summer"], ["Autumn", "autumn"], ["Winter", "winter"]]
+## Weather one can ask for: cloud, rain, wind, warmth, fog, snow lying, thunder. (Nothing for as
+## it comes, and the last for setting each by hand.)
+const WEATHERS := [
+	["Natural", "fair", {}], ["Clear", "clear", {"cloud": 0.05, "wind": 2.0, "temp": 18.0}], ["Overcast", "cloudy", {"cloud": 0.95, "wind": 4.0, "temp": 12.0}],
+	["Rain", "rain", {"cloud": 1.0, "rain": 0.45, "wind": 5.0, "temp": 11.0, "wet": 1.0}], ["Thunderstorm", "storm", {"cloud": 1.2, "rain": 0.9, "wind": 9.0, "temp": 13.0, "wet": 1.0, "thunder": 0.8}],
+	["Snow", "snowing", {"cloud": 1.0, "rain": 0.5, "wind": 3.0, "temp": -4.0, "snow": 0.8}], ["Fog", "foggy", {"cloud": 0.6, "wind": 0.5, "temp": 8.0, "fog": 0.8}], ["Gale", "windy", {"cloud": 0.5, "wind": 18.0, "temp": 10.0}],
+	["By hand...", "cog", {}],
+]
+## What can be made to happen to the town below: what it is called, its picture, and which.
+const EVENTS := [
+	["The night shift comes", "omen", "raid"], ["Ring the bell", "alarm", "bell"], ["Builders to the nearest plot", "bricks", "crew"], ["Lightning strikes", "storm", "bolt"], ["Everybody is merry", "fun", "merry"],
+	["Everybody is afraid", "uneasy", "fear"], ["Everybody goes hungry", "food", "hunger"], ["Everybody has what they need", "comfort", "plenty"],
+]
+const BAR := 118.0  # how far down the toolbar reaches
+const LEFT := 86.0  # and how far in the tools
 
-var tool := "hand"
+var tool := "look"
 var focus := Vector3.ZERO
-var dist := 16.0
+var lift := 0.0  # how far above the ground one looks: a storey, or two
+var dist := 26.0
 var turn := 0.6
 var tilt := 0.95
 var held_id := 0
 var chosen := 0
 var who := {}
-var run := 0  # 0 still, 1 life, 2 fast
+var run := 1  # which of the speeds
 var god := false
+var open_roofs := true
+var follow := false  # stay with whoever is chosen, or with oneself
 var decrees := {}
 
 var culture := 0
@@ -45,35 +86,44 @@ var high := 1.0
 var items := []
 var item := 0
 var beast := 0
+var beasts := []
 var find := ""
+var give := ""
 var stance := 0
 var act := 0
 var acts := PackedStringArray()
 var age_text := ""
-var sky := {"hour": 12.0, "cloud": 0.3, "rain": 0.0, "wind": 4.0, "temp": 14.0, "fog": 0.0, "snow": 0.0}
-var pinned := false
+var weather := 0
+var sky := {"cloud": 0.3, "rain": 0.0, "wind": 4.0, "temp": 14.0, "fog": 0.0, "snow": 0.0}
+
+var leaf := 0  # how somebody is, or what they wear
+var bench := ArmsBench.new()  # the tool for weapons
 
 var _ghost := MeshInstance3D.new()
 var _from = null
 var _spin := false
 var _slide := false
 var _t := 0.0
+var _lid_t := 0.0
 var _aim := {}
+var _side := 0.0  # how far right the page of a tool reaches
+var _cords := []  # all the ropes there are, as they were when anybody last had time to say
 
 
 func begin(o: Dictionary) -> void:
+	keeps = "left"
 	var p: Player = game.player
 	focus = world.player_spot()
 	turn = p.yaw
 	p.hovering = true
-	world.garden(true)
 	god = world.is_god()
 	decrees = world.decrees()
 	designs = BloomWorld.designs(culture)
 	blocks = BloomWorld.blocks()
 	items = world.all_items()
 	acts = NpcRig.acts()
-	sky["hour"] = float(game.hud.me.get("hour", 12.0))
+	for n in BloomWorld.creatures():
+		beasts.append(UI.titled(n))
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -85,29 +135,44 @@ func begin(o: Dictionary) -> void:
 	_ghost.visible = false
 	world.add_child(_ghost)
 	tool = o.get("tool", tool)
+	bench.begin(self)
 	if o.get("id", 0) > 0:
 		_choose(o["id"])
+	_run(run)
+	game.hud.toast("Overseer view: drag with the right mouse to turn, the middle to pan, the wheel to zoom, %s%s%s%s to move. %s or the LIVE key to return." % [Prefs.hint("forward"), Prefs.hint("left"), Prefs.hint("back"), Prefs.hint("right"), Prefs.hint("admin")])
 
 
 func finish() -> void:
 	if held_id > 0:
 		world.let_go(held_id)
 	_ghost.queue_free()
+	world.lid(false, focus)
 	world.live(true, 1.0)
 	world.garden(false)
 	game.player.hovering = false
 
 
+## Where the lines of the log go, beside whatever stands at the left.
+func log_at() -> Vector2:
+	return Vector2(maxf(LEFT, _side) + 10.0, BAR + 12.0)
+
+
 func key(e: InputEventKey) -> bool:
 	if get_viewport().gui_get_focus_owner() is LineEdit:
-		if e.keycode == KEY_ENTER:
+		if e.keycode == KEY_ENTER or e.keycode == KEY_ESCAPE:
 			get_viewport().gui_get_focus_owner().release_focus()
 			return true
 		return false
+	if e.keycode == KEY_ESCAPE and _dropped != "":
+		_dropped = ""
+		return true
 	if e.is_action("shape"):
 		quarter = (quarter + 1) % 4
 		if chosen > 0 and tool in ["hand", "pose"]:
 			world.turn_person(chosen, PI * 0.25)
+		return true
+	if e.is_action("creative"):
+		game.creative(not game.hud.me.get("creative", false))
 		return true
 	return false
 
@@ -116,21 +181,35 @@ func key(e: InputEventKey) -> bool:
 
 func _process(dt: float) -> void:
 	super(dt)
-	var typing := get_viewport().gui_get_focus_owner() is LineEdit
-	if not typing:
+	var typing_ := get_viewport().gui_get_focus_owner() is LineEdit
+	if not typing_:
 		var i := Input.get_vector("left", "right", "forward", "back")
-		focus += Basis(Vector3.UP, turn) * Vector3(i.x, 0, i.y) * dt * dist * 1.1
+		if i.length() > 0.1:
+			follow = false
+			focus += Basis(Vector3.UP, turn) * Vector3(i.x, 0, i.y) * dt * maxf(dist, 8.0) * 1.1
 		if Input.is_action_pressed("jump"):
-			focus.y += dt * dist * 0.6
+			lift = minf(lift + dt * maxf(dist * 0.4, 6.0), 90.0)
 		if Input.is_action_pressed("crouch"):
-			focus.y -= dt * dist * 0.6
+			lift = maxf(lift - dt * maxf(dist * 0.4, 6.0), -40.0)
+	if follow:
+		var to: Vector3 = world.feet_of(chosen) if chosen > 0 else world.player_spot()
+		if to != Vector3.ZERO:
+			focus = focus.lerp(to, 1.0 - exp(-dt * 6.0))
+			lift = maxf(focus.y - world.land_at(focus), 0.0)
+	else:
+		# the eye keeps to the lie of the land
+		focus.y = lerpf(focus.y, world.land_at(focus) + lift, 1.0 - exp(-dt * 5.0))
 	var cam: Camera3D = game.player.cam
 	var b := Basis.from_euler(Vector3(-tilt, turn, 0))
-	var to := Transform3D(b, focus + b.z * dist)
-	cam.global_transform = cam.global_transform.interpolate_with(to, 1.0 - exp(-dt * 12.0))
+	var at := Transform3D(b, focus + b.z * dist)
+	cam.global_transform = cam.global_transform.interpolate_with(at, 1.0 - exp(-dt * 12.0))
 	cam.fov = lerpf(cam.fov, 55.0, 1.0 - exp(-dt * 8.0))
 	cam.cull_mask = 1 | 2 | 4
 	world.face(-cam.global_basis.z)
+	_lid_t -= dt
+	if _lid_t <= 0.0:
+		_lid_t = 0.15
+		world.lid(open_roofs, focus)
 	_t -= dt
 	if _t <= 0.0:
 		_t = 0.3
@@ -138,6 +217,7 @@ func _process(dt: float) -> void:
 			var w: Dictionary = world.person(chosen)
 			if not w.is_empty():
 				who = w
+			bench.think()
 	if held_id > 0:
 		world.carry(held_id, _point() + Vector3(0, 0.75 + 0.06 * sin(age * 4.0), 0))
 	_show_ghost()
@@ -148,16 +228,22 @@ func _ray() -> Array:
 	return [cam.project_ray_origin(mouse), cam.project_ray_normal(mouse)]
 
 
-## Where the pointer touches the ground, looking past people.
+## Where the pointer touches the ground, looking past people, and past whatever has been cut
+## away.
 func _point() -> Vector3:
 	var r := _ray()
-	return r[0] + r[1] * maxf(world.clear_to(r[0], r[1], 260.0) - 0.01, 0.1)
+	var from: Vector3 = _under_lid(r[0], r[1])
+	return from + r[1] * maxf(world.clear_to(from, r[1], 260.0) - 0.01, 0.1)
+
+
+## With the roofs off a line of sight only begins below them.
+func _under_lid(from: Vector3, dir: Vector3) -> Vector3:
+	return from + dir * world.lid_to(from, dir) if open_roofs else from
 
 
 func _show_ghost() -> void:
-	var on := _on_ui() == false
 	_ghost.visible = false
-	if not on:
+	if _on_ui():
 		return
 	var p := _point()
 	match tool:
@@ -179,9 +265,9 @@ func _show_ghost() -> void:
 			_ghost.visible = true
 			_ghost.scale = (hi - lo) + Vector3.ONE * 0.02
 			_ghost.global_position = (lo + hi) * 0.5
-		"people", "items", "beasts":
+		"people", "items", "beasts", "arms":
 			_ghost.visible = true
-			_ghost.scale = Vector3(0.5, 1.7, 0.5) if tool == "people" else Vector3(0.4, 0.4, 0.4)
+			_ghost.scale = {"people": Vector3(0.5, 1.7, 0.5), "arms": Vector3(0.9, 0.12, 0.9)}.get(tool, Vector3(0.4, 0.4, 0.4))
 			_ghost.global_position = p + Vector3(0, _ghost.scale.y * 0.5, 0)
 
 
@@ -193,7 +279,7 @@ func _on_ui() -> bool:
 	for h in _hot:
 		if h[0].has_point(mouse):
 			return true
-	return false
+	return game.hud.under(mouse) != ""
 
 
 # ------------------------------------------------------------- the hand
@@ -205,6 +291,7 @@ func _gui_input(e: InputEvent) -> void:
 			turn = wrapf(turn - e.relative.x * 0.006, -PI, PI)
 			tilt = clampf(tilt + e.relative.y * 0.005, 0.12, 1.5)
 		elif _slide:
+			follow = false
 			focus += Basis(Vector3.UP, turn) * Vector3(-e.relative.x, 0, -e.relative.y) * dist * 0.0016
 		return
 	if e is InputEventMouseButton:
@@ -217,7 +304,7 @@ func _gui_input(e: InputEvent) -> void:
 		if e.button_index == MOUSE_BUTTON_MIDDLE:
 			_slide = e.pressed
 			return
-		if not _on_ui():
+		if not _on_ui() and not (_aside and not e.pressed):
 			if e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_UP:
 				dist = clampf(dist * 0.88, 1.6, 140.0)
 			elif e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
@@ -239,20 +326,22 @@ func _gui_input(e: InputEvent) -> void:
 
 func _press() -> void:
 	var r := _ray()
-	_aim = world.pick(r[0], r[1], 260.0)
+	_aim = world.pick(_under_lid(r[0], r[1]), r[1], 260.0)
 	var kind: String = _aim.get("kind", "none")
 	match tool:
-		"hand", "pose", "rope":
+		"look", "hand", "pose", "rope":
 			if kind == "person":
 				_choose(_aim["id"])
 				if tool == "hand":
 					held_id = chosen
-					game.sound("pop", 0.5)
+				game.sound("pop", 0.5)
 			elif tool == "rope" and chosen > 0 and kind == "block":
 				var knot: Vector3 = _aim["at"]
 				var d := knot.distance_to(world.feet_of(chosen) + Vector3(0, 1.0, 0))
 				world.tie(chosen, PARTS[part], knot, maxf(d, 0.6), chain)
 				game.sound("knife", 0.6)
+			elif tool == "look":
+				chosen = 0
 		"people":
 			var id: int = world.conjure({"culture": culture, "male": male, "age": years, "role": BloomWorld.trades()[trade]}, world.settle(_point()))
 			_choose(id)
@@ -273,6 +362,11 @@ func _press() -> void:
 			if v.size() > 0:
 				world.stand(v[mini(item, v.size() - 1)]["id"], _point(), turn + quarter * PI * 0.5, culture, tier)
 				game.sound("wood", 0.5)
+		"arms":
+			if kind == "person":
+				_choose(_aim["id"])
+			else:
+				bench.lay(_point())
 		"erase":
 			world.erase()
 
@@ -297,6 +391,7 @@ func _choose(id: int) -> void:
 	chosen = id
 	who = world.person(id)
 	age_text = "%d" % int(who.get("age", 0.0))
+	bench.think()
 
 
 func _found() -> Array:
@@ -305,62 +400,327 @@ func _found() -> Array:
 	return items.filter(func(i): return find.to_lower() in String(i["name"]))
 
 
-# ------------------------------------------------------------- the toolbox
-
-const LEFT := 184.0
+# ------------------------------------------------------------- the page
 
 func paint() -> void:
 	modulate.a = clampf(age / 0.15, 0.0, 1.0)
-	var bar := Rect2(12, 12, LEFT, 488)
-	var q := pane("bar", bar, "Garden", "globe", close, "Back into your own eyes", "lamp_green")
-	var each := (q.size.x + 4.0) * 0.5
-	for i in TOOLS.size():
-		var t: Array = TOOLS[i]
-		_tool("tool" + t[0], Rect2(q.position + Vector2((i % 2) * each, (i / 2) * 50.0), Vector2(each - 4.0, 46)), t[1], func(): tool = t[0]; _from = null; find = "", tool == t[0], t[2])
-	var y := q.position.y + (TOOLS.size() / 2) * 50.0 + 6.0
-	y += UI.heading(self, Vector2(q.position.x, y), "You", q.size.x, UI.TEXT, 12)
-	_tool("god", Rect2(q.position.x, y - 4, each - 4.0, 42), "crown", func(): god = not god; world.god(god), god, "Your own God Mode: nothing hurts, nothing is wanted, everything breaks", UI.AMBER)
-	_tool("flower", Rect2(q.position.x + each, y - 4, each - 4.0, 42), "bloom", func(): game.creative(not game.hud.me.get("creative", false)), game.hud.me.get("creative", false), "Creative mode (%s)" % Prefs.hint("creative"), UI.ROSE)
-	y += 46.0
-	# and the same three for everybody there is
-	y += UI.heading(self, Vector2(q.position.x, y), "Everybody", q.size.x, UI.TEXT, 12)
-	var third := (q.size.x + 3.0) / 3.0
+	_toolbar()
+	_tools()
+	_side = 0.0
+	_panel(Rect2(LEFT + 8.0, BAR + 10.0, 388, 0))
+	if chosen > 0 and tool in ["look", "hand", "pose", "rope", "people"] and not who.is_empty():
+		_inspect(Rect2(size.x - 442, BAR + 10.0, 434, size.y - BAR - 20.0))
+	_plate()
+
+
+## What one is doing, at the foot of the page.
+func _plate() -> void:
+	var tip := ""
+	for t in TOOLS:
+		if t[0] == tool:
+			tip = t[4]
+	if tool == "sky":
+		tip = "Move what should change."
+	var tw := maxf(UI.width("OVERSEER VIEW", 21, "head") + 98.0, UI.width(tip, 14) + 60.0)
+	var a := 520.0
+	var b := size.x - (460.0 if chosen > 0 and tool in ["look", "hand", "pose", "rope", "people"] else 14.0)
+	var x := clampf(size.x * 0.5 - tw * 0.5 - 16.0, a, maxf(b - tw - 32.0, a))
+	var r := UI.snap(Rect2(x, size.y - 72.0, tw + 32.0, 60.0))
+	UI.shadow(self, r, 14, 0.4)
+	draw_rect(r.grow(1.0), Color("00120e"))
+	UI.ramp(self, r, Color("00513f"), Color("00291f"))
+	UI.frame(self, r, Color("12a37d"), 1.5)
+	UI.icon(self, r.position + Vector2(29, 23), "eye", 30.0)
+	UI.lit(self, r.position + Vector2(54, 31), "OVERSEER VIEW", 21, UI.GLOW, "head")
+	var k := Rect2(r.position + Vector2(66 + UI.width("OVERSEER VIEW", 21, "head"), 13), Vector2(maxf(UI.width(Prefs.hint("admin"), 13, "label") + 14.0, 32.0), 21))
+	UI.ramp(self, k, Color("62f4ca"), Color("16a37c"))
+	UI.text(self, Vector2(k.get_center().x, k.end.y - 6.0), Prefs.hint("admin"), 13, Color("063a2d"), "label", 1)
+	hot("back", k, close, "Back into your own eyes")
+	UI.text(self, r.position + Vector2(56, 50), tip, 14, UI.TEXT, "text", 0, r.size.x - 66.0)
+
+
+# ------------------------------------------------------------- along the top
+
+## A dark place let into the bar, with its picture and its name. Returns where the rest begins.
+func _group(x: float, y: float, w: float, sign_name: String, word: String) -> float:
+	var r := UI.snap(Rect2(x, y, w, 40.0))
+	draw_rect(r, Color("000302"))
+	UI.hair(self, Rect2(r.position.x, r.end.y, r.size.x, 1.0), Color("6a6c77"))
+	UI.emblem(self, r.position + Vector2(17, 20), sign_name, 19.0)
+	UI.text(self, r.position + Vector2(33, 25), word, 13, Color("4fcfa8"), "label")
+	return x + 41.0 + UI.width(word, 13, "label")
+
+
+## A key of the bar, with its picture.
+func _word_key(id: String, r: Rect2, sign_name: String, s: String, fn: Callable, on := false, tip := "") -> void:
+	r = UI.snap(r)
+	var hover := warm(id) > 0.4
+	draw_rect(r.grow(3.0), Color("000302"))
+	if on:
+		UI.halo(self, r, Color(UI.GLOW, 0.20), 6)
+		UI.ramp(self, r, Color("16c795"), Color("0a7d5e"))
+		UI.frame(self, r, Color("9ff5dc"), 1.5)
+	else:
+		UI.ramp(self, r, Color("006850") if hover else Color("004736"), Color("004b39") if hover else Color("003227"))
+		UI.frame(self, r, Color("8fd8f2") if hover else Color("0c8462"), 1.0)
+	var w := UI.width(s, 13, "label") + 24.0
+	var x := r.get_center().x - w * 0.5
+	UI.badge(self, Vector2(x + 8.0, r.get_center().y), sign_name, 18.0)
+	UI.text(self, Vector2(x + 24.0, r.get_center().y + 5.0), s, 13, Color("052e24") if on else Color("5fe8c0"), "label")
+	hot(id, r, fn, tip)
+
+
+func _toolbar() -> void:
+	var wide := 1556.0
+	var x0 := (size.x - wide) * 0.5
+	var bar := Rect2(x0, 0, wide, BAR)
+	hot("bar", bar, Callable())
+	UI.shadow(self, bar.grow_individual(-8, 0, -8, -8), 14, 0.45)
+	UI.plate(self, "lintel", bar)
+	var me: Dictionary = game.hud.me
+	# ---- the hour, and how fast it goes
+	var y := 12.0
+	var x := x0 + 22.0
+	var at := _group(x, y, 534, "hourglass", "TIME")
+	for i in SPEEDS.size():
+		var r := Rect2(at + i * 41.0, y + 4, 37, 32)
+		UI.pane_key(self, r, SPEEDS[i][0], 2 if run == i else (1 if warm("run%d" % i) > 0.4 else 0), 19.0, Color("eafff8") if run == i else (UI.AMBER if i > 2 else UI.GLOW))
+		hot("run%d" % i, r, _run.bind(i), SPEEDS[i][2])
+	at += SPEEDS.size() * 41.0 + 10.0
+	var hour: float = me.get("hour", 12.0)
+	slider("hour", Rect2(at, y + 4, 150, 32), hour, 0.0, 23.95, func(v): world.set_hour(v); game.hud.me["hour"] = v)
+	UI.lit(self, Vector2(x + 524, y + 26), me.get("time", ""), 15, UI.GLOW, "head", 2)
+	x += 544.0
+	# ---- the season, how fast they go by, and the weather
+	var here: Dictionary = game.hud.mini.here
+	var held: float = Prefs.v["season"]
+	var which := wrapi(roundi(held if held >= 0.0 else float(here.get("season", 0.0))), 0, 4)
+	at = _group(x, y, 364, SEASONS[which + 1][1], "SEASON")
+	drop("season", Rect2(at, y + 5, 118, 30), SEASONS, which + 1 if held >= 0.0 else 0, _season, "", "Holding a season holds it for everyone. The calendar says which it ought to be")
+	drop("turns", Rect2(at + 125, y + 5, x + 358 - at - 125, 30), TURNS, _turning(), _turn, "", "How the seasons go by. Nobody grows older for it")
+	x += 374.0
+	at = _group(x, y, 246, String(here.get("sky", "fair")), "WEATHER")
+	drop("weather", Rect2(at, y + 5, x + 240 - at, 30), WEATHERS, weather, _weather)
+	x += 256.0
+	var each := (x0 + wide - 22.0 - x - 36.0 - 20.0) / 3.0
+	_word_key("bright", Rect2(x + 3, y + 5, each + 30, 30), "bulb", "BRIGHT NIGHT", func(): Prefs.put("bright_night", not Prefs.v["bright_night"]), Prefs.v["bright_night"], "The sun still sets; it is only easier to see")
+	x += each + 40.0
+	_word_key("fly", Rect2(x + 3, y + 5, each - 12, 30), "wings", "FLY", func(): game.player.fly = not game.player.fly, game.player.fly, "Back in your own eyes you go where you look, through the air")
+	x += each - 2.0
+	_word_key("god", Rect2(x + 3, y + 5, x0 + wide - 25.0 - x - 3.0, 30), "crown", "GOD", func(): god = not god; world.god(god), god, "Your own God Mode: nothing hurts, nothing is wanted, everything breaks")
+	# ---- what can be done at once
+	y = 60.0
+	x = x0 + 22.0
+	_word_key("heal", Rect2(x + 3, y + 5, 78, 30), "medkit", "HEAL", _heal, false, "Whoever is chosen, or yourself")
+	x += 90.0
+	_word_key("coins", Rect2(x + 3, y + 5, 88, 30), "coin", "+¤500", _enrich, false, "For whoever is chosen, or yourself")
+	x += 100.0
+	at = _group(x, y, 256, "gift", "GIVE")
+	_giving(Rect2(at, y + 5, x + 250 - at, 30))
+	x += 266.0
+	at = _group(x, y, 236, "paw", "SPAWN")
+	drop("spawn", Rect2(at, y + 5, x + 230 - at, 30), beasts, -1, _spawn, "Spawn...", "Set down in the middle of what you see")
+	x += 246.0
+	at = _group(x, y, 236, "spark", "EVENT")
+	drop("event", Rect2(at, y + 5, x + 230 - at, 30), EVENTS, -1, _happen, "Event...", "For the town you are looking at")
+	x += 246.0
+	_word_key("teleport", Rect2(x + 3, y + 5, 152, 30), "portal", "TELEPORT HERE", _teleport, false, "Stand in the middle of what you see. The world is saved when you get there")
+	x += 164.0
+	var room := x0 + wide - 22.0 - x
+	at = _group(x, y, room, "company", "EVERYBODY")
+	var third := (x + room - 6.0 - at) / 3.0
 	for i in SWITCHES.size():
-		var w: Array = SWITCHES[i]
-		_tool("all" + w[0], Rect2(q.position.x + i * third, y - 4, third - 3.0, 34), w[2], _ordain.bind(0, w[0]), decrees.get(w[0], false), "%s, for everybody alive and to come: %s" % [w[1], w[3].substr(0, 1).to_lower() + w[3].substr(1)], UI.AMBER)
-	y += 38.0
-	y += UI.heading(self, Vector2(q.position.x, y), "Time", q.size.x, UI.TEXT, 12)
-	for i in 3:
-		_tool("run%d" % i, Rect2(q.position.x + i * third, y - 4, third - 3.0, 34), ["pause", "play", "faster"][i], _run.bind(i), run == i, ["Held still, and weightless", "Let it live", "Five times as fast"][i])
-	_panel(Rect2(12 + LEFT + 6, 12, 388, 0))
-	if chosen > 0 and tool in ["hand", "pose", "rope", "people"] and not who.is_empty():
-		_inspect(Rect2(size.x - 446, 12, 434, size.y - 24))
-	var tip := {"hand": "Drag people about. Shift leaves them hanging in the air.", "pose": "Choose somebody, then a stance.", "rope": "Choose somebody, then a place to tie them to.", "people": "Press the ground.", "beasts": "Press the ground. They wake when time does.", "house": "Press the ground. R turns it.", "blocks": "Drag out a floor plan.", "items": "Press where it should stand. R turns it.", "erase": "Press what should go.", "sky": ""}[tool] as String
-	# along the bottom, between whatever windows stand there
-	var a := 12.0 + LEFT + 14.0
-	var b := size.x - (460.0 if chosen > 0 and tool in ["hand", "pose", "rope", "people"] else 14.0)
-	var lines := UI.flow(tip + "   Right-drag turns the view, scroll comes closer, walking keys move it." if tip != "" else "Right-drag turns the view, scroll comes closer, walking keys move it.", 16, b - a - 60.0)
-	var w := 0.0
-	for l in lines:
-		w = maxf(w, UI.width(l, 16))
-	var c := Rect2((a + b - w) * 0.5 - 30.0, size.y - 20.0 - lines.size() * 21.0, w + 44.0, lines.size() * 21.0 + 10.0)
-	draw_rect(c, Color(0, 0, 0, 0.72))
-	UI.frame(self, c, UI.EDGE)
-	UI.icon(self, c.position + Vector2(16, 16), "help", 14, UI.DIM)
-	for i in lines.size():
-		UI.text(self, c.position + Vector2(30, 21 + i * 21), lines[i], 16, UI.TEXT)
-
-
-## A key in the toolbox.
-func _tool(k: String, r: Rect2, icon: String, fn: Callable, on: bool, tip: String, light := UI.GLOW) -> void:
-	UI.key(self, Rect2(r.position + Vector2(0, 1.0 if _down == k else 0.0), r.size), icon, 2 if on else (1 if warm(k) > 0.4 else 0), light)
-	hot(k, r, fn, tip)
+		var s: Array = SWITCHES[i]
+		var r := Rect2(at + i * third, y + 4, third - 4.0, 32)
+		UI.pane_key(self, r, s[2], 2 if decrees.get(s[0], false) else (1 if warm("all" + s[0]) > 0.4 else 0), 22.0)
+		hot("all" + s[0], r, _ordain.bind(0, s[0]), "%s, for everybody alive and to come: %s" % [s[1], s[3].substr(0, 1).to_lower() + s[3].substr(1)])
 
 
 func _run(i: int) -> void:
 	run = i
 	world.garden(i == 0)
-	world.live(true, [1.0, 1.0, 5.0][i])
+	world.live(true, maxf(SPEEDS[i][1], 1.0))
+
+
+func _season(i: int) -> void:
+	if i == 0:
+		_turn(0)
+	else:
+		Prefs.put("season", i - 1)
+
+
+## Which of the ways the seasons can go it is now.
+func _turning() -> int:
+	if Prefs.v["season"] >= 0.0:
+		return 1
+	var times: float = game.hud.mini.here.get("turn", 1.0)
+	for i in TURNS.size():
+		if is_equal_approx(TURNS[i][2], times):
+			return i
+	return 0
+
+
+func _turn(i: int) -> void:
+	if i == 1:
+		# as it is at this moment, and not the middle of it
+		Prefs.put("season", float(world.around().get("season", 0.0)))
+		return
+	world.race(TURNS[i][2])
+	game.hud.mini.here["turn"] = TURNS[i][2]
+	Prefs.put("season", -1)
+
+
+func _weather(i: int) -> void:
+	weather = i
+	if i == 0:
+		world.free_weather()
+		if tool == "sky":
+			tool = "look"
+	elif i == WEATHERS.size() - 1:
+		tool = "sky"
+		world.pin_weather(sky)
+	else:
+		for k in sky:
+			sky[k] = WEATHERS[i][2].get(k, 0.0)
+		world.pin_weather(WEATHERS[i][2])
+
+
+func _heal() -> void:
+	world.tweak(chosen if chosen > 0 else 1, "heal", 1.0)
+	game.hud.toast("%s well again." % ("%s is" % who["given"] if chosen > 0 else "You are"), "word", "medkit")
+
+
+func _enrich() -> void:
+	var id := chosen if chosen > 0 else 1
+	var has: float = who["coins"] if chosen > 0 else game.hud.me["coins"]
+	world.tweak(id, "coins", has + 500.0)
+	game.sound("coin", 0.7)
+	if chosen > 0:
+		who = world.person(chosen)
+
+
+## A thing by its name, straight into one's bag. What it could be is offered while one types.
+func _giving(r: Rect2) -> void:
+	draw_rect(r, UI.BLACK)
+	UI.frame(self, r, Color("3f4a4c"), 1.0)
+	field("give", r, give, func(t): give = t, "give an item...", false, func(): _hand_over(give), {"bare": true, "size": 14})
+	if give.length() < 2 or not (_fields["give"] as LineEdit).has_focus():
+		return
+	var w := give.to_lower()
+	var v := (items.filter(func(i): return String(i["name"]).to_lower().contains(w)) + bench.called(w)).slice(0, 9)
+	var y := r.end.y + 4.0
+	if v.is_empty():
+		return
+	UI.shadow(self, Rect2(r.position.x, y, r.size.x, v.size() * 32.0), 10)
+	draw_rect(Rect2(r.position.x, y, r.size.x, v.size() * 32.0).grow(1.5), Color("8fd8f2"))
+	for i in v.size():
+		var b := Rect2(r.position.x, y + i * 32.0, r.size.x, 32.0)
+		var k := "give%d" % i
+		draw_rect(b, Color("00705a") if warm(k) > 0.3 else (Color("002c23") if i % 2 == 0 else Color("00261e")))
+		var t := UI.pic(v[i], world, 26.0)
+		if t:
+			draw_texture_rect(t, Rect2(b.position + Vector2(4, 3), Vector2(26, 26)), false)
+		UI.text(self, b.position + Vector2(36, 21), UI.titled(v[i]["name"]), 14, UI.TEXT, "label", 0, b.size.x - 42.0)
+		hot(k, b, _hand_over.bind(v[i]["name"]) if not v[i] in bench.called(w) else bench.pocket.bind(v[i]))
+
+
+func _hand_over(s: String) -> void:
+	s = s.strip_edges().to_lower()
+	if s == "":
+		return
+	var n := 1
+	var last := s.get_slice(" ", s.get_slice_count(" ") - 1)
+	if last.is_valid_int() and s.contains(" "):
+		# "bread 5"
+		n = clampi(int(last), 1, 99)
+		s = s.left(-last.length()).strip_edges()
+	if world.gain(s, n):
+		game.hud.toast("%s: it is in your bag." % (UI.titled(s) if n == 1 else "%d %s" % [n, s]), "gift")
+		game.sound("pop", 0.5)
+		give = ""
+	else:
+		game.hud.toast("There is no such thing as \"%s\"." % s, "warn")
+
+
+func _spawn(i: int) -> void:
+	beast = i
+	tool = "beasts"
+	world.loose_beast(i, world.settle(focus))
+	game.sound("pop", 0.7)
+
+
+func _happen(i: int) -> void:
+	var town: String = world.name_at(focus)
+	match EVENTS[i][2]:
+		"raid":
+			if world.raid_at(focus) == 0:
+				game.hud.toast("They have nowhere to come from here.", "warn")
+			else:
+				game.hud.toast("They are on their way. Nobody has been told.", "omen")
+		"bell":
+			if not world.toll_at(focus):
+				game.hud.toast("There is no bell out here.", "warn")
+		"crew":
+			_crew()
+		"bolt":
+			game.fx.strike(focus - game.player.cam.global_position)
+		_:
+			var k: Array = {"merry": [["joy", 1.0], ["fear", 0.0], ["sadness", 0.0]], "fear": [["fear", 1.0], ["joy", 0.0]], "hunger": [["food", 0.08]], "plenty": [["food", 1.0], ["water", 1.0], ["sleep", 1.0], ["relief", 1.0], ["wash", 1.0], ["company", 0.9], ["fun", 1.0], ["comfort", 1.0]]}[EVENTS[i][2]]
+			var n := 0
+			for q: Array in k:
+				n = world.stir(focus, q[0], q[1])
+			if n == 0:
+				game.hud.toast("Nobody lives out here.", "warn")
+			else:
+				game.hud.toast("%s, in %s: %d people." % [EVENTS[i][0], town, n], "word", EVENTS[i][1])
+
+
+## One's own body, set down in the middle of what one sees.
+func _teleport() -> void:
+	var at: Vector3 = world.settle(focus)
+	world.player_at(at)
+	close()
+	game.hud.toast("You are in %s." % world.name_at(at), "word", "portal")
+	game.keep()
+
+
+func _crew() -> void:
+	var at: Vector3 = world.call_crew(focus, 6)
+	if at == Vector3.ZERO:
+		game.hud.toast("No plot stands empty near here.", "warn")
+		return
+	focus = at
+	follow = false
+	game.hud.toast("The builders have been sent for.", "word", "bricks")
+
+
+# ------------------------------------------------------------- down the left
+
+func _tools() -> void:
+	var n := TOOLS.size() + 2
+	var room := size.y - BAR - 24.0 - 122.0
+	var h := minf((room - 24.0) / n, 58.0)
+	var r := Rect2(0, BAR + 12.0 + (room - h * n - 24.0) * 0.5, LEFT, h * n + 24.0)
+	hot("jamb", r, Callable())
+	UI.shadow(self, r.grow_individual(8, -6, -4, -6), 12, 0.45)
+	UI.plate(self, "jamb", r)
+	var y := r.position.y + 8.0
+	for i in n:
+		if i == TOOLS.size():
+			y += 8.0
+		var b := Rect2(9, y, 66, h - 3.0)
+		y += h
+		if i < TOOLS.size():
+			var t: Array = TOOLS[i]
+			var id: String = "tool" + t[0]
+			UI.pane_key(self, b, t[1], 2 if tool == t[0] else (1 if warm(id) > 0.4 else 0), minf(h - 14.0, 36.0))
+			hot(id, b, func(): tool = t[0]; _from = null; find = "", t[2])
+		elif i == TOOLS.size():
+			UI.pane_key(self, b, "cutaway", 2 if open_roofs else (1 if warm("roofs") > 0.4 else 0), minf(h - 14.0, 36.0))
+			hot("roofs", b, func(): open_roofs = not open_roofs, "Put the roofs back on" if open_roofs else "Take the roofs off. %s and %s go up and down a storey" % [Prefs.hint("jump"), Prefs.hint("crouch")])
+		else:
+			UI.pane_key(self, b, "focus", 2 if follow else (1 if warm("follow") > 0.4 else 0), minf(h - 14.0, 36.0))
+			hot("follow", b, func(): follow = not follow, "Stay with whoever is chosen, or with yourself")
 
 
 func _cultures(at: Vector2, w: float) -> float:
@@ -371,17 +731,18 @@ func _cultures(at: Vector2, w: float) -> float:
 
 
 func _panel(r: Rect2) -> void:
-	if tool in ["hand", "erase"]:
+	if tool in ["look", "hand", "erase"]:
 		return
-	var h: float = {"pose": 610.0, "rope": 344.0, "people": 600.0, "beasts": 560.0, "house": 760.0, "blocks": 700.0, "items": 760.0, "sky": 440.0}[tool]
-	r.size.y = minf(h, size.y - 60)
-	var name := ""
-	var icon := ""
+	var h: float = {"pose": 610.0, "rope": 344.0, "people": 600.0, "beasts": 560.0, "house": 640.0, "blocks": 640.0, "items": 640.0, "arms": 560.0, "sky": 396.0}[tool]
+	r.size.y = minf(h, size.y - r.position.y - 124.0)
+	_side = r.end.x
+	var name := "Weather"
+	var icon := "cloudy"
 	for t in TOOLS:
 		if t[0] == tool:
 			icon = t[1]
 			name = t[3]
-	var q := pane("panel", r, name, icon)
+	var q := pane("panel", r, name, icon, func(): tool = "look", "Put it away", "lamp_green")
 	var x := q.position.x
 	var y := q.position.y
 	var w := q.size.x
@@ -389,8 +750,8 @@ func _panel(r: Rect2) -> void:
 		"pose":
 			y += UI.heading(self, q.position, "Stance", w)
 			var v := BloomWorld.stances()
-			rows("st", Rect2(x, y, w, 224), v.size(), 32.0, func(i, b): choice("s%d" % i, b, i, String(v[i]).capitalize(), stance == i, _pose.bind(i, act)))
-			y += 236.0
+			rows("st", Rect2(x, y, w, 192), v.size(), 32.0, func(i, b): choice("s%d" % i, b, i, UI.titled(v[i]), stance == i, _pose.bind(i, act)))
+			y += 204.0
 			y += UI.heading(self, Vector2(x, y), "Gesture", w)
 			rows("ac", Rect2(x, y, w, q.end.y - y), acts.size(), 29.0, func(i, b): choice("a%d" % i, b, i, acts[i].replace("_", " ").capitalize(), act == i, _pose.bind(stance, i)))
 		"rope":
@@ -398,7 +759,10 @@ func _panel(r: Rect2) -> void:
 			for i in 4:
 				button("pt%d" % i, Rect2(x + (i % 2) * (w * 0.5 + 3), y + (i / 2) * 38, w * 0.5 - 3, 33), PARTS[i].capitalize(), func(): part = i, {"on": part == i, "size": 15})
 			toggle("chain", Rect2(x, y + 84, w, 30), "Chain rather than rope", chain, func(v): chain = v)
-			var all: Array = world.ropes()
+			var got = world.ropes()
+			if got != null:
+				_cords = got
+			var all := _cords
 			y += 128.0
 			y += UI.heading(self, Vector2(x, y), "Tied: %d" % all.size(), w)
 			var k := 0
@@ -417,12 +781,10 @@ func _panel(r: Rect2) -> void:
 			y += 46.0
 			y += UI.heading(self, Vector2(x, y), "Trade", w)
 			var v := BloomWorld.trades()
-			rows("tr", Rect2(x, y, w, q.end.y - y), v.size(), 30.0, func(i, b): choice("t%d" % i, b, i, String(v[i]).capitalize(), trade == i, func(): trade = i))
+			rows("tr", Rect2(x, y, w, q.end.y - y), v.size(), 30.0, func(i, b): choice("t%d" % i, b, i, UI.titled(v[i]), trade == i, func(): trade = i))
 		"beasts":
-			var v := BloomWorld.creatures()
 			y += UI.heading(self, q.position, "What to let loose", w)
-			rows("be", Rect2(x, y, w, q.end.y - y - 48), v.size(), 30.0, func(i, b): choice("e%d" % i, b, i, String(v[i]).capitalize(), beast == i, func(): beast = i))
-			button("raid", Rect2(x, q.end.y - 38, w, 38), "Send for the night shift", func(): world.raid(), {"icon": "bell", "tone": "red", "size": 16})
+			rows("be", Rect2(x, y, w, q.end.y - y), beasts.size(), 30.0, func(i, b): choice("e%d" % i, b, i, beasts[i], beast == i, func(): beast = i))
 		"house":
 			y += _cultures(q.position, w)
 			slider("tier", Rect2(x, y, w - 160, 32), tier, 0.0, 4.0, func(v): tier = int(v), TIERS[tier], 1.0)
@@ -431,8 +793,8 @@ func _panel(r: Rect2) -> void:
 			field("find", Rect2(x, y, w, 32), find, func(t): find = t, "look for")
 			var v := designs.filter(func(d): return find == "" or find.to_lower() in String(d["name"]).to_lower())
 			y += 40.0
-			rows("ds", Rect2(x, y, w, q.end.y - y - 48), v.size(), 29.0, func(i, b): choice("d%d" % i, b, i, String(v[i]["name"]).capitalize(), designs.find(v[i]) == design, func(): design = designs.find(v[i]); tier = clampi(tier, v[i]["least"], v[i]["most"])))
-			button("crew", Rect2(x, q.end.y - 38, w, 38), "Have a crew build the nearest plot", _crew, {"icon": "hammer", "size": 14, "tone": "amber", "tip": "The town's own builders, one block at a time"})
+			rows("ds", Rect2(x, y, w, q.end.y - y - 46), v.size(), 29.0, func(i, b): choice("d%d" % i, b, i, UI.titled(v[i]["name"]), designs.find(v[i]) == design, func(): design = designs.find(v[i]); tier = clampi(tier, v[i]["least"], v[i]["most"])))
+			button("crew", Rect2(x, q.end.y - 38, w, 38), "Have a crew build the nearest plot", _crew, {"emblem": "bricks", "size": 14, "tone": "amber", "tip": "The town's own builders, one block at a time"})
 		"blocks":
 			slider("high", Rect2(x, y, w - 96, 32), high, 1.0, 24.0, func(v): high = v, "%d high" % int(high), 1.0)
 			field("find", Rect2(x, y + 42, w, 32), find, func(t): find = t, "look for")
@@ -442,7 +804,7 @@ func _panel(r: Rect2) -> void:
 					ix.append(i)
 			y += 82.0
 			rows("bl", Rect2(x, y, w, q.end.y - y), ix.size(), 36.0, func(i, b):
-				choice("b%d" % i, b, i, String(blocks[ix[i]]).capitalize(), block == ix[i], func(): block = ix[i], 48.0)
+				choice("b%d" % i, b, i, UI.titled(blocks[ix[i]]), block == ix[i], func(): block = ix[i], 48.0)
 				var t: Texture2D = world.icon(BloomWorld.block_id(blocks[ix[i]]), 0)
 				if t:
 					draw_texture_rect(t, Rect2(b.position + Vector2(9, 2), Vector2(32, 32)), false))
@@ -452,7 +814,7 @@ func _panel(r: Rect2) -> void:
 			var cols := 6
 			var px := (w - 15.0) / cols - UI.GAP
 			y += 42.0
-			rows("it", Rect2(x, y, w, q.end.y - y - 48), ceili(v.size() / float(cols)), px + UI.GAP, func(i, b):
+			rows("it", Rect2(x, y, w, q.end.y - y - 46), ceili(v.size() / float(cols)), px + UI.GAP, func(i, b):
 				for j in cols:
 					var n: int = i * cols + j
 					if n >= v.size():
@@ -461,28 +823,27 @@ func _panel(r: Rect2) -> void:
 					var id := "i%d" % n
 					UI.slot(self, c, n == item, warm(id) > 0.3)
 					UI.stack(self, c, v[n], world)
-					hot(id, c, func(): item = n, String(v[n]["name"]).capitalize()))
+					hot(id, c, func(): item = n, UI.titled(v[n]["name"])))
 			if v.size() > 0:
-				button("mine", Rect2(x, q.end.y - 38, w, 38), "Put one in my bag", func(): world.gain(v[mini(item, v.size() - 1)]["name"], 1), {"icon": "pack", "size": 16})
+				button("mine", Rect2(x, q.end.y - 38, w, 38), "Put one in my bag", func(): _hand_over(v[mini(item, v.size() - 1)]["name"]), {"emblem": "gift", "size": 16})
+		"arms":
+			bench.paint(q)
 		"sky":
 			var k := 0
-			for n in [["hour", "clock", "Hour", 0.0, 23.9, "%.1f"], ["cloud", "cloud", "Cloud", 0.0, 1.0, "%.2f"], ["rain", "rain", "Rain", 0.0, 1.0, "%.2f"], ["wind", "wind", "Wind", 0.0, 26.0, "%.0f m/s"], ["temp", "heat", "Warmth", -20.0, 38.0, "%.0f C"], ["fog", "fog", "Fog", 0.0, 1.0, "%.2f"], ["snow", "snow", "Snow", 0.0, 1.0, "%.2f"]]:
-				var b := Rect2(x, y + k * 46, w, 46)
+			for n: Array in [["cloud", "cloudy", "Cloud", 0.0, 1.2, "%.2f"], ["rain", "rain", "Rain", 0.0, 1.0, "%.2f"], ["wind", "windy", "Wind", 0.0, 26.0, "%.0f m/s"], ["temp", "warmth", "Warmth", -20.0, 38.0, "%.0f°C"], ["fog", "foggy", "Fog", 0.0, 1.0, "%.2f"], ["snow", "snowing", "Snow", 0.0, 1.0, "%.2f"]]:
+				var b := Rect2(x, y + k * 46, w, 44)
 				UI.row(self, b, k)
-				UI.icon(self, b.position + Vector2(17, 23), n[1], 19)
-				UI.text(self, b.position + Vector2(33, 28), n[2], 15, UI.TEXT, "text", 0, 66)
-				slider("w" + n[0], Rect2(x + 98, b.position.y + 8, w - 194, 30), sky[n[0]], n[3], n[4], _sky.bind(n[0]), n[5] % sky[n[0]])
+				UI.emblem(self, b.position + Vector2(17, 22), n[1], 20.0)
+				UI.text(self, b.position + Vector2(33, 27), n[2], 15, UI.TEXT, "text", 0, 66)
+				slider("w" + n[0], Rect2(x + 98, b.position.y + 7, w - 194, 30), sky[n[0]], n[3], n[4], _sky.bind(n[0]), n[5] % sky[n[0]])
 				k += 1
-			button("free", Rect2(x, q.end.y - 38, w, 38), "Let the weather go its own way", func(): world.free_weather(); pinned = false, {"off": not pinned, "size": 15, "icon": "wind"})
+			button("free", Rect2(x, q.end.y - 38, w, 38), "Let the weather go its own way", _weather.bind(0), {"size": 15, "emblem": "windy"})
 
 
 func _sky(v: float, k: String) -> void:
 	sky[k] = v
-	if k == "hour":
-		world.set_hour(v)
-	else:
-		pinned = true
-		world.pin_weather(sky)
+	weather = WEATHERS.size() - 1
+	world.pin_weather(sky)
 
 
 func _pose(s: int, a: int) -> void:
@@ -495,86 +856,91 @@ func _pose(s: int, a: int) -> void:
 # ------------------------------------------------------------- whoever is chosen
 
 func _inspect(r: Rect2) -> void:
-	var q := pane("who", r, who["name"], "person", func(): chosen = 0, "Let them be", "lamp_green" if who["alive"] else "lamp_red")
+	var q := pane("who", r, who["name"], "lens", func(): chosen = 0; follow = false, "Let them be", "lamp_green" if who["alive"] else "lamp_red")
 	var x := q.position.x
 	var y := q.position.y
 	var w := q.size.x
-	var c := Rect2(x, y, w, 72)
+	var c := Rect2(x, y, w, 70)
 	UI.card(self, c)
 	UI.lit(self, c.position + Vector2(12, 26), who["name"], 20, UI.GLOW, "label", 0, w - 24)
-	para(c.position + Vector2(12, 28), "%s. %s." % [String(who["role"]).capitalize(), sentence(who["status"])], w - 24, 14, UI.TEXT, 2)
-	y += 82
+	para(c.position + Vector2(12, 27), "%s. %s." % [sentence(who["role"]), sentence(who["status"])], w - 24, 14, UI.TEXT, 2)
+	y += 78
+	if who["adult"]:
+		# (nobody chooses clothes for a child from up here)
+		tabs("whom", Rect2(x, y, w, 32), [["How they are", "anatomy"], ["What they wear", "suit"]], leaf, func(i): leaf = i)
+		y += 40
+		if leaf == 1:
+			_wardrobe(Rect2(x, y, w, q.end.y - y))
+			return
 	# an age is a number somebody types
 	UI.text(self, Vector2(x + 2, y + 22), "Age", 15, UI.TEXT, "bold")
-	field("age", Rect2(x + 40, y, 76, 33), age_text, func(t): age_text = t)
-	button("apply", Rect2(x + 122, y, 84, 33), "Apply", func():
+	field("age", Rect2(x + 40, y, 66, 32), age_text, func(t): age_text = t)
+	button("apply", Rect2(x + 112, y, 76, 32), "Apply", func():
 		if age_text.is_valid_float():
 			world.set_age(chosen, float(age_text))
 			who = world.person(chosen), {"off": not age_text.is_valid_float(), "size": 15})
-	button("look", Rect2(x + 212, y, w - 212, 33), "Look in", func(): var i := chosen; game.open("person", {"id": i}), {"icon": "search", "size": 15})
-	y += 40
+	button("look", Rect2(x + 194, y, w - 194, 32), "Look into them", func(): var i := chosen; game.open("person", {"id": i, "above": true}), {"emblem": "lens", "size": 15})
+	y += 38
 	var posed: bool = world.is_posed(chosen)
-	button("wake", Rect2(x, y, w, 34), "Give them back their mind" if posed else "They are themselves", func(): world.waken(chosen), {"icon": "mind", "off": not posed, "tone": "amber", "size": 16})
-	y += 41
+	button("wake", Rect2(x, y, w, 32), "Give them back their mind" if posed else "They are themselves", func(): world.waken(chosen), {"icon": "mind", "off": not posed, "tone": "amber", "size": 15})
+	y += 38
 	# side by side: what may happen to this one
 	var fate: Dictionary = who["fate"]
 	for i in SWITCHES.size():
 		var n: Array = SWITCHES[i]
-		button("sw%d" % i, Rect2(x + i * (w + 5.0) / 3.0, y, (w - 10.0) / 3.0, 34), n[1], _ordain.bind(chosen, n[0]), {"on": fate[n[0]], "icon": n[2], "size": 13, "tip": n[3]})
-	y += 41
+		button("sw%d" % i, Rect2(x + i * (w + 5.0) / 3.0, y, (w - 10.0) / 3.0, 32), n[1], _ordain.bind(chosen, n[0]), {"on": fate[n[0]], "emblem": n[2], "size": 13, "tip": n[3]})
+	y += 38
 	for i in 4:
-		button("do%d" % i, Rect2(x + i * (w + 5.0) / 4.0, y, (w - 15.0) / 4.0, 32), ["Heal", "Kill", "Follow", "Enrich"][i], _act_on.bind(i), {"tone": "red" if i == 1 else "metal", "size": 15})
-	y += 42
+		button("do%d" % i, Rect2(x + i * (w + 5.0) / 4.0, y, (w - 15.0) / 4.0, 30), ["Heal", "Kill", "Follow", "+¤500"][i], _act_on.bind(i), {"tone": "red" if i == 1 else "metal", "size": 14})
+	y += 38
 	y += UI.heading(self, Vector2(x, y), "Needs", w)
 	var half := w * 0.5
 	var needs: Array = who["needs"]
 	for i in needs.size():
-		var p := Vector2(x + (i % 2) * (half + 4), y + (i / 2) * 28 - 5)
+		var p := Vector2(x + (i % 2) * (half + 4), y + (i / 2) * 27 - 5)
 		var v: float = needs[i]["v"]
-		UI.icon(self, p + Vector2(10, 13), Hud.NEEDS[i][1], 18, UI.mood(v))
+		UI.emblem(self, p + Vector2(10, 13), Hud.NEEDS[i][1], 18.0)
 		slider("n%d" % i, Rect2(p + Vector2(26, 0), Vector2(half - 40, 26)), v, 0.0, 1.0, _need.bind(needs[i]["name"]))
-		hot("nt%d" % i, Rect2(p, Vector2(22, 26)), Callable(), "%s: %d%%" % [String(needs[i]["name"]).capitalize(), roundi(v * 100.0)])
-	y += ceili(needs.size() / 2.0) * 28
+		hot("nt%d" % i, Rect2(p, Vector2(22, 26)), Callable(), "%s: %d%%" % [UI.titled(needs[i]["name"]), roundi(v * 100.0)])
+	y += ceili(needs.size() / 2.0) * 27
 	# the other half of company: how much of it they have had
-	UI.icon(self, Vector2(x + 10, y + 8), "people", 18, UI.mood(1.0 - who["crowded"]))
+	UI.emblem(self, Vector2(x + 10, y + 8), "alarm" if who["crowded"] > 0.6 else "company", 18.0)
 	slider("crowd", Rect2(x + 26, y - 5, half - 40, 26), who["crowded"], 0.0, 1.0, _need.bind("crowded"))
 	UI.text(self, Vector2(x + half + 6, y + 13), "tired of people" if who["crowded"] > 0.6 else ("pining for them" if needs[5]["v"] < 0.3 else "easy in company"), 15, UI.TEXT)
 	hot("ct", Rect2(x, y - 5, 22, 26), Callable(), "How much of other people they have had: it wears off alone. %s" % _sociable(who["warm"]))
-	y += 28
+	y += 27
 	y += UI.heading(self, Vector2(x, y), "Feelings", w)
 	var moods: Array = who["moods"]
 	for i in moods.size():
-		var p := Vector2(x + (i % 2) * (half + 4), y + (i / 2) * 26 - 5)
-		UI.text(self, p + Vector2(1, 18), String(moods[i]["name"]).capitalize(), 14, UI.TEXT)
+		var p := Vector2(x + (i % 2) * (half + 4), y + (i / 2) * 25 - 5)
+		UI.text(self, p + Vector2(1, 18), UI.titled(moods[i]["name"]), 14, UI.TEXT)
 		slider("m%d" % i, Rect2(p + Vector2(66, 0), Vector2(half - 80, 26)), moods[i]["v"], 0.0, 1.0, _need.bind(moods[i]["name"]))
-	y += ceili(moods.size() / 2.0) * 26 + 4
-	if who["adult"]:
-		y += UI.heading(self, Vector2(x, y), "Wearing", w)
-		var cols := 7
-		var px := (w - 4.0) / cols - UI.GAP
-		var n := 0
-		for g in who["wear"]:
-			if not g.has("item"):
-				continue
-			var b := Rect2(x + 2 + (n % cols) * (px + UI.GAP), y + (n / cols) * (px + UI.GAP), px, px)
-			var k := "g%d" % n
-			n += 1
-			var base: bool = g["slot"] in ["InnerTop", "InnerBottom"]
-			UI.slot(self, b, not g["off"], warm(k) > 0.3)
-			UI.stack(self, b, g["item"], world, g["off"])
-			hot(k, b, _wear.bind(g["slot"], not g["off"]) if not base else Callable(), "%s%s" % [String(g["item"]["name"]).capitalize(), ", stays on" if base else ""])
-		y += ceili(n / float(cols)) * (px + UI.GAP) + 8
-		if y < q.end.y - 104:
-			skins("skin", Rect2(x + 1, y + 1, w, 0), chosen, func(): who = world.person(chosen))
 
 
-func _crew() -> void:
-	var at: Vector3 = world.call_crew(focus, 6)
-	if at == Vector3.ZERO:
-		game.hud.toast("No plot stands empty near here.", "hammer")
-		return
-	focus = at
-	game.hud.toast("The builders have been sent for. Let time run to watch them.", "hammer")
+## What they have on, to be taken off and put on again, and the skins they could wear instead.
+func _wardrobe(r: Rect2) -> void:
+	var x := r.position.x
+	var y := r.position.y
+	var w := r.size.x
+	y += UI.heading(self, r.position, "Wearing", w)
+	const COLS := 6
+	var px := (w - 4.0) / COLS - UI.GAP
+	var n := 0
+	for g in who["wear"]:
+		if not g.has("item"):
+			continue
+		var b := Rect2(x + 2 + (n % COLS) * (px + UI.GAP), y + (n / COLS) * (px + UI.GAP), px, px)
+		var k := "g%d" % n
+		n += 1
+		var base: bool = g["slot"] in ["InnerTop", "InnerBottom"]
+		UI.slot(self, b, not g["off"], warm(k) > 0.3)
+		UI.stack(self, b, g["item"], world, g["off"])
+		hot(k, b, _wear.bind(g["slot"], not g["off"]) if not base else Callable(), "%s%s" % [UI.titled(g["item"]["name"]), ", stays on" if base else (": put it back on" if g["off"] else ": take it off")])
+	if n == 0:
+		UI.text(self, Vector2(x + 2, y + 16), "Nothing that would come off.", 15, UI.DIM)
+	y += maxf(ceili(n / float(COLS)) * (px + UI.GAP), 26.0) + 12
+	y += UI.heading(self, Vector2(x, y), "Skins", w)
+	skins("skin", Rect2(x + 1, y + 2, w, r.end.y - y - 2), chosen, func(): who = world.person(chosen))
 
 
 func _wear(slot: String, off: bool) -> void:

@@ -7,6 +7,7 @@ render_mode cull_disabled, specular_disabled, ambient_light_disabled;
 const float SCREEN[16] = {0.03, 0.53, 0.16, 0.66, 0.78, 0.28, 0.91, 0.41, 0.22, 0.72, 0.09, 0.59, 0.97, 0.47, 0.84, 0.34};
 
 void fragment() {
+	if (cut_off(wpos, true)) discard;
 	vec3 n = normalize(wnrm);
 	Skin k = skin(UV, n, VERTEX, mat3(INV_VIEW_MATRIX));
 	vec4 t = k.tex;

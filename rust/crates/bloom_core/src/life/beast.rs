@@ -10,6 +10,7 @@ use super::live::*;
 use super::person::{Id, *};
 use super::space::{self, Bulk, Solid, Touch};
 use super::stage::*;
+use super::tidings::Tone;
 use crate::civ::arch::{BARN, COOP, FARMHOUSE, FIELD, ORCHARD, PASTURE, STABLE};
 use crate::civ::history::Kind as Size;
 use crate::genome::{Coat, Genome, Population, BEAST};
@@ -196,6 +197,8 @@ pub enum Urge {
     /// sweeping a street with its light
     Scan,
     Dead,
+    /// goaded: that way, and it does not ask why
+    Driven(Vec3),
     // ---- what only the living do
     Rest,
     Drink,
@@ -703,6 +706,12 @@ impl Stage {
             let who = c.grab;
             if who == PLAYER {
                 self.events.push(Event::Carried { at });
+                // it counts what moves
+                if self.keep.still > 5.0 && self.rng.chance(dt * 0.22) {
+                    (c.grab, c.urge, c.stun, c.t) = (0, Urge::Scan, 1.5, 0.0);
+                    (self.keep.still, self.keep.spared) = (0.0, 40.0);
+                    self.toast(Tone::Omen, "It has lost count of you. It sets you down.");
+                }
             } else if let Some(a) = self.get_mut(who) {
                 a.pos = at;
                 a.vel = Vec3::ZERO;
@@ -736,7 +745,7 @@ impl Stage {
     /// What a machine notices, and what that sets it on.
     fn instinct(&mut self, c: &mut Creature) {
         let q = c.kind();
-        if matches!(c.urge, Urge::Haul) {
+        if matches!(c.urge, Urge::Haul | Urge::Driven(_)) {
             return;
         }
         let me = c.pos;
@@ -746,7 +755,7 @@ impl Stage {
             // stillness, and going low, are both a kind of invisibility
             let hid = if s.sneak { 0.45 } else { 1.0 } * if s.vel.length() < 0.2 { 0.6 } else { 1.0 };
             // it takes nobody under age, and nobody behind a wall
-            let fit = !s.down && (s.id == PLAYER || self.soc.p(s.id).adult(&self.soc.clock)) && self.soc.p(s.id).role != Role::Stock;
+            let fit = !s.down && (if s.id == PLAYER { self.keep.spared <= 0.0 } else { self.soc.p(s.id).adult(&self.soc.clock) }) && self.soc.p(s.id).role != Role::Stock;
             let v = d / hid / if s.foe != 0 { 1.6 } else { 1.0 };
             if fit && v < 34.0 && (d < 9.0 || self.outside(s.pos)) && prey.is_none_or(|p| v < p.0) {
                 prey = Some((v, s.id));
@@ -824,7 +833,7 @@ impl Stage {
                 return;
             }
         }
-        let arm = Arm { how: if q.machine { How::Edge } else { How::Point }, damage: q.harm, reach: q.reach, pace: 1.0, ammo: 0, load: 0, spread: 0.0, pellets: 1, two: false, noise: 6.0 };
+        let arm = Arm { how: if q.machine { How::Edge } else { How::Point }, damage: q.harm, reach: q.reach, pace: 1.0, noise: 6.0, ..Arm::BARE };
         let h = (q.size[1] * 0.6 / self.target(prey).map_or(1.7, |t| t.2)).clamp(0.12, 0.9);
         let side = self.rng.range(-0.7, 0.7);
         self.wound(prey, c.id, h, side, &arm, 1.0, dir);
@@ -835,7 +844,7 @@ impl Stage {
             let b = &mut self.soc.p_mut(prey).body;
             b.toxin = (b.toxin + n.venom).min(1.6);
             if prey == PLAYER {
-                self.events.push(Event::Toast(format!("The bite of the {} burns.", q.name)));
+                self.toast(Tone::Harm, format!("The bite of the {} burns.", q.name));
             }
         }
         if n.eats & nature::BLOOD != 0 && !q.machine {
@@ -861,7 +870,7 @@ impl Stage {
         c.t = 0.0;
         self.events.push(Event::Sound { name: "groan", at: c.pos + Vec3::Y * 3.0, loud: 1.0 });
         if who == PLAYER {
-            self.events.push(Event::Toast("It has you. Fight it, or be very still.".into()));
+            self.toast(Tone::Harm, "It has you. Fight it, or be very still.");
             return;
         }
         if let Some(a) = self.get_mut(who) {
@@ -892,7 +901,61 @@ impl Stage {
         }
         self.soc.seize(who, works);
         let name = self.soc.p(who).name();
-        self.events.push(Event::Toast(format!("{name} has been taken.")));
+        self.toast(Tone::Harm, format!("{name} has been taken."));
+    }
+
+    /// Current that was made for hides: it hurts, and it says which way to go. The rest of them take the hint.
+    /// True if that is all that comes of it.
+    pub(super) fn goad(&mut self, id: Id, by: Id, arm: &Arm, dir: Vec3) -> bool {
+        if arm.how != How::Shock || !matches!(arm.class(), Some(Class::Stick | Class::Prod | Class::Baton)) {
+            return false;
+        }
+        let Some((q, pos, hitch, owner)) = self.beast(id).filter(|c| c.alive()).map(|c| (c.kind(), c.pos, c.hitch, c.owner)) else { return false };
+        if q.machine {
+            // whatever one of them has hold of, it lets go of
+            let held = self.beast_mut(id).map_or(0, |c| std::mem::take(&mut c.grab));
+            if held != 0 {
+                self.set_down(held);
+            }
+            return false;
+        }
+        if q.bold > 0.3 && owner == 0 {
+            return false;
+        }
+        let way = Vec3::new(dir.x, 0.0, dir.z).normalize_or(Vec3::NEG_Z);
+        let at = pos + Vec3::Y * q.size[1] * 0.55;
+        if let Some(c) = self.beast_mut(id) {
+            c.hp = (c.hp - 0.8).max(1.0);
+            c.trust = (c.trust - 0.03).max(0.0);
+            (c.stun, c.t, c.goal) = (0.22, 0.0, None);
+            c.vel.y = 2.6;
+            if hitch != 0 {
+                // between the shafts it can only pull
+                c.vel += way * 1.5;
+            } else {
+                c.urge = Urge::Driven(way);
+            }
+        }
+        if !q.call.is_empty() {
+            self.events.push(Event::Sound { name: q.call, at, loud: 1.0 });
+        }
+        let k = self.beast(id).map_or(0, |c| c.kind);
+        for c in &mut self.herd {
+            let d = (c.pos - pos).length();
+            if c.id != id && c.kind == k && c.alive() && c.hitch == 0 && d < 9.0 {
+                // (one after another, as such news travels)
+                c.urge = Urge::Driven(glam::Quat::from_rotation_y((c.id as f32 * 2.1).sin() * 0.3) * way);
+                (c.t, c.goal) = (-0.12 * d, None);
+            }
+        }
+        if by > 0 && !is_beast(by) {
+            self.soc.p_mut(by).practise(Skill::Animals, 0.3);
+        }
+        if by == PLAYER && self.tells(id, by, 0.3) {
+            let n = self.called(id).0;
+            self.toast(Tone::Harm, format!("You goad {n}."));
+        }
+        true
     }
 
     /// Harm done to something that is not a person. True if that was the end of it.
@@ -916,6 +979,10 @@ impl Stage {
         let at = c.pos + Vec3::Y * q.size[1] * 0.55;
         self.events.push(if q.machine { Event::Spark { at } } else { Event::Blood { at, dir, amount: (harm / 40.0).min(1.0) } });
         let mut dropped = 0;
+        if by == PLAYER && self.tells(id, by, 0.3) {
+            let n = self.called(id).0;
+            self.toast(Tone::Harm, format!("You hit {n}."));
+        }
         let c = &mut self.herd[i];
         // enough of that and it lets go
         if c.grab != 0 && (harm > 30.0 || c.hp < q.hp * 0.55) {
@@ -1002,6 +1069,7 @@ impl Stage {
     pub fn struggle(&mut self, force: f32) -> bool {
         let Some(i) = self.herd.iter().position(|c| c.grab == PLAYER) else { return true };
         let id = self.herd[i].id;
+        self.keep.still = 0.0;
         if self.rng.chance(force) {
             self.herd[i].grab = 0;
             self.herd[i].stun = 2.5;
@@ -1030,8 +1098,8 @@ impl Stage {
         let near = land.history.places.iter().filter(|p| p.kind == Size::Works && p.ended.is_none()).map(|p| (p.x as f32 - c.x).hypot(p.z as f32 - c.z)).fold(1e9, f32::min);
         // nearer the works, worse the nights
         let odds = (0.05 * (1.0 - near / 3200.0)).clamp(0.006, 0.05);
-        if self.rng.chance(odds) {
-            self.send_raid(c);
+        if self.rng.chance(odds) && self.send_raid(c) > 0 {
+            self.forebode();
         }
     }
 
@@ -1111,7 +1179,7 @@ impl Stage {
                 self.soc.wild.count(&land.map, k, pos.x, pos.z, 1.0);
             }
             if owner == PLAYER {
-                self.events.push(Event::Toast(format!("There is a new {}.", kind(k).name)));
+                self.toast(Tone::Gift, format!("There is a new {}.", kind(k).name));
             }
         }
     }
@@ -1237,7 +1305,7 @@ impl Stage {
             self.shades.push(Shade {
                 worn: Default::default(),
                 id: c.id, pos: c.pos, vel: c.vel, yaw: c.yaw, eye: c.pos + Vec3::Y * q.size[1] * size * 0.85, tall: q.size[1] * size, stance: crate::anim::Stance::Stand, drawn: false, sneak: false, hurt: 0.0, blood: 0.0, bare: 0.0, foe: 0,
-                down: !c.alive(), lit: 1.0, kind: if q.machine { Being::Machine } else { Being::Beast }, wide: q.size[0].max(q.size[2] * 0.6) * 0.5 * size,
+                down: !c.alive(), lit: 1.0, kind: if q.machine { Being::Machine } else { Being::Beast }, wide: q.size[0].max(q.size[2] * 0.6) * 0.5 * size, arm: None,
             });
         }
     }
@@ -1410,5 +1478,38 @@ mod tests {
         assert_eq!(st.get(man).expect("there").bound, Bound::Free);
         while !st.hurt_beast(m, PLAYER, 60.0, Vec3::X) {}
         assert!(st.things.iter().any(|t| t.stack.id == SCRAP));
+    }
+
+    #[test]
+    fn it_loses_count_of_whoever_hangs_still() {
+        let held = |turning: bool, seed: u64| {
+            let mut st = Stage::new(world(5), field());
+            st.rng = Rng::new(seed);
+            st.soc.pace = 0.0;
+            (st.you.here, st.you.pos) = (true, Vec3::new(2.0, 64.0, 3.0));
+            st.me().died = None;
+            let m = st.spawn(SHEPHERD, Vec3::new(0.0, 64.0, 3.0), 11);
+            let c = st.beast_mut(m).expect("there");
+            (c.home, c.grab, c.urge) = (Vec3::new(-3000.0, 64.0, 0.0), PLAYER, Urge::Haul);
+            // (after twenty-five seconds it is over the hill with them)
+            for i in 0..440 {
+                if turning {
+                    st.you.look = dir_of(i as f32 * 0.4);
+                }
+                st.keep_you(0.05);
+                step(&mut st, 1);
+                if st.beast(m).expect("there").grab == 0 {
+                    // and has no use for them, until they run
+                    assert!(st.keep.spared > 30.0 && i > 95);
+                    st.you.vel = Vec3::X * 5.0;
+                    st.keep_you(0.05);
+                    assert_eq!(st.keep.spared, 0.0);
+                    return true;
+                }
+            }
+            false
+        };
+        assert!((1..5).filter(|s| held(false, *s)).count() >= 3, "most of the time");
+        assert!(!held(true, 1), "it goes on counting whoever looks about");
     }
 }

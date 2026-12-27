@@ -63,11 +63,12 @@ impl Stage {
         }
         let sun = self.soc.clock.sun_height();
         if c.stun <= 0.0 {
-            if beat % if every > 1 { 3 } else { 6 } == 0 {
+            // (whoever has just been goaded looks neither right nor left)
+            if beat % if every > 1 { 3 } else { 6 } == 0 && !matches!(c.urge, Urge::Driven(_)) {
                 self.look_about_beast(c, r, sun);
             }
             c.seek -= dt;
-            if c.seek <= 0.0 && !matches!(c.urge, Urge::Flee(_) | Urge::Hunt(_) | Urge::Stalk(_) | Urge::Spar(_) | Urge::Drink | Urge::Feed(_) | Urge::Alert(_)) && c.busy_t <= 0.0 {
+            if c.seek <= 0.0 && !matches!(c.urge, Urge::Driven(_) | Urge::Flee(_) | Urge::Hunt(_) | Urge::Stalk(_) | Urge::Spar(_) | Urge::Drink | Urge::Feed(_) | Urge::Alert(_)) && c.busy_t <= 0.0 {
                 self.choose(c, r, sun);
             }
         }
@@ -76,7 +77,7 @@ impl Stage {
         self.talk(c, n, sun, dt);
         match n.way {
             Way::Fin => self.swim(c, n, q, size, go, dt, r, sol),
-            Way::Wing | Way::Cloud if c.air => self.fly(c, n, q, size, go, dt, r),
+            Way::Wing | Way::Cloud if c.air => self.wing(c, n, q, size, go, dt, r),
             _ => self.walk(c, n, q, size, go, dt, r, sol, every),
         }
         self.perish(c);
@@ -178,6 +179,21 @@ impl Stage {
                     }
                 }
                 if flat(dir_of(c.yaw) - (at - c.pos).normalize_or(ahead)) > 1.3 { Go { to: at - c.pos, speed: 0.03 } } else { none }
+            }
+            Urge::Driven(way) => {
+                // a jump, a few steps at a run, and then on at a trot until it has forgotten why
+                c.doing = Doing::Stand;
+                if c.t > 5.0 {
+                    // and here it stays
+                    (c.urge, c.t, c.home) = (Urge::Graze, 0.0, c.pos);
+                    return none;
+                }
+                if c.t < 0.0 {
+                    return none;
+                }
+                c.look = eye + way * 3.0;
+                let a = (c.id as f32 * 1.7 + self.time * 0.6).sin() * 0.25;
+                Go { to: Quat::from_rotation_y(a) * way, speed: if c.t < 0.7 { run } else { (walk * 2.2).min(run) } }
             }
             Urge::Flee(from) => {
                 c.doing = Doing::Stand;
@@ -565,7 +581,7 @@ impl Stage {
             }
         }
         let mut w = Vec3::new(go.to.x, 0.0, go.to.z).normalize_or_zero();
-        if k > 0.0 && !matches!(c.urge, Urge::Hunt(_) | Urge::Heel(_) | Urge::Stalk(_) | Urge::Follow(_) | Urge::Spar(_) | Urge::Perch | Urge::Feed(_)) {
+        if k > 0.0 && !matches!(c.urge, Urge::Driven(_) | Urge::Hunt(_) | Urge::Heel(_) | Urge::Stalk(_) | Urge::Follow(_) | Urge::Spar(_) | Urge::Perch | Urge::Feed(_)) {
             let run = matches!(c.urge, Urge::Flee(_));
             let mean = along / k;
             w += mean.with_y(0.0).normalize_or_zero() * (mean.length() / q.walk.max(0.2)).min(1.0) * if run { 0.85 } else { 0.40 };
@@ -747,7 +763,7 @@ impl Stage {
     // ------------------------------------------------------------- on the wing
 
     #[allow(clippy::too_many_arguments)]
-    fn fly(&mut self, c: &mut Creature, n: &Nature, q: &Kind, size: f32, go: Go, dt: f32, r: &mut Reader) {
+    fn wing(&mut self, c: &mut Creature, n: &Nature, q: &Kind, size: f32, go: Go, dt: f32, r: &mut Reader) {
         let cloud = n.way == Way::Cloud;
         let run = q.run;
         let (bx, bz) = (c.pos.x.floor() as i32, c.pos.z.floor() as i32);

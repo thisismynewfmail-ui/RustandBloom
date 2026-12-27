@@ -61,6 +61,6 @@ closed may go for the watch: see [law](law.md).
 
 ## Tests
 
-`cargo test -p bloom_core life::leash anim::links`: never on a child; never further off than the chain is
+`cargo test -p bloom_core -- life::leash anim::links`: never on a child; never further off than the chain is
 long, whoever they are; up a step with the chain slack if they are willing; the errand comes back; it hangs in the curve a real chain hangs in and does not
 stretch; it stays out of walls; it is quiet when it is still.

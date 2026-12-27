@@ -7,6 +7,7 @@
 //! decide things before they do.
 pub mod brain;
 pub mod counsel;
+pub mod iron;
 pub mod lore;
 pub mod prompt;
 pub mod quill;

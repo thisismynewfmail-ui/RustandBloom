@@ -218,12 +218,7 @@ impl BloomWorld {
         let n16 = n.clamp(1, 999) as u16;
         let Some(id) = item::by_name(&name.to_string()) else { return false };
         self.stage(|st| {
-            let mut s = Stack::new(id, n16.min(item::def(id).stack));
-            if let What::Weapon(a) = s.def().kind {
-                s.data = a.load as u32;
-            }
-            s.q = 1;
-            st.give(s);
+            st.give(Stack::new(id, n16.min(item::def(id).stack)));
         });
         true
     }
@@ -517,7 +512,7 @@ impl BloomWorld {
         self.stage(|st| {
             let s = &st.soc;
             let lord = here.map(|t| s.land.history.places[t as usize].culture).map_or("nobody", |c| s.land.history.ruler(c));
-            vdict! { "wanted" => s.p(PLAYER).wanted, "lord" => lord, "owed" => s.owed }
+            vdict! { "wanted" => st.bounty(), "lord" => lord, "owed" => s.owed }
         })
         .unwrap_or_default()
     }

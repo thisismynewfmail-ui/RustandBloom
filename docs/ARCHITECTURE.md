@@ -12,6 +12,7 @@ and people. The people do not know. Some have started to notice.
 | Layer | Where | Rule |
 |---|---|---|
 | Simulation | `rust/crates/bloom_core` | No engine types. Deterministic from a seed. Unit tested. |
+| Gunsmith | `rust/crates/bloom_arms` | No engine and no people. Any weapon follows from a handful of numbers. |
 | Binding | `rust/crates/bloom_godot` | Thin. Converts core data to Godot meshes, textures, events. |
 | Presentation | `godot/` | Input, camera, UI, shaders, sound. Never owns game state. |
 | Hero assets | `tools/blender/` | Python scripts that build the Husbandry's machines and export GLB. |
@@ -62,6 +63,7 @@ Everything is reached from `bloom_core/src/lib.rs`.
 | `genome.rs`, `body/` | genes to looks; body, face, hair, clothes and skins | [bodies](systems/bodies.md) |
 | `anim/` | every pose worked out from intent, feeling and terrain; the iron chain | [animation](systems/animation.md), [emotion](systems/emotion.md) |
 | `world/mod.rs` and beside it | blocks, land, light, weather, furniture, textures | [world](systems/world.md) |
+| `world/plate.rs`, `world/emblem.rs`, `world/glyph.rs`, `world/chart.rs` | the metal, the icons and the maps of the interface | [interface](systems/interface.md) |
 | `civ/mod.rs` and beside it | six centuries of history, towns, and plans for every building | [towns](systems/towns.md) |
 | `life/society.rs`, `life/mind.rs` | everybody out of sight; why anybody does anything | [minds](systems/minds.md) |
 | `life/stage.rs`, `life/live.rs`, `life/sense.rs` | everybody in sight: bodies, senses, reactions | [minds](systems/minds.md), [senses](systems/senses.md) |
@@ -73,10 +75,16 @@ Everything is reached from `bloom_core/src/lib.rs`.
 | `life/presence.rs` | how much company somebody can take, and how little | [company](systems/company.md) |
 | `life/passion.rs` | feelings that get out | [emotion](systems/emotion.md) |
 | `life/leash.rs`, `life/ropes.rs` | the collar and its chain; ropes | [the collar](systems/collar-and-chain.md) |
-| `life/capsule.rs`, `life/garden.rs` | people in jars; the gardener's hand | [creative mode](systems/creative-and-switches.md) |
+| `life/capsule.rs`, `life/garden.rs` | people in capsules; the overseer's hand: pose, dress, move, switches | [creative mode](systems/creative-and-switches.md) |
 | `life/face.rs`, `life/talk.rs`, `life/patter.rs` | hugs, thoughts, words, and the page they are kept on | [talking](systems/talking.md) |
 | `life/space.rs` | walking, climbing, crawling, swimming, finding the way. `civ/ways.rs` walks finished drawings by the same rules, so a drawing and the world cannot disagree | [walking](systems/walking.md) |
 | `life/market.rs`, `life/trade.rs`, `life/estate.rs`, `life/rooms.rs`, `life/board.rs` | goods, wages, property, a player's business, work wanted | [economy](systems/economy.md) |
+| `life/hands.rs`, `life/item.rs` | what the player's hands do; what there is, recipes, bags | [items](systems/items-and-hands.md) |
+| `life/wield.rs`, `life/bolts.rs`, `life/fight.rs`, `life/med.rs` | a weapon in somebody's hands, what comes out of it, a fight, a wound | [weapons](systems/weapons.md), [health](systems/health-and-fighting.md) |
+| `life/arms.rs`, `life/awe.rs`, `life/after.rs` | what people know of weapons, and what one does to a mind | [weapons](systems/weapons.md) |
+| `life/armoury.rs`, `life/counter.rs` | weapons in the world: dealt in, lent, left behind, found | [economy](systems/economy.md) |
+| `life/keep.rs` | the player's own body: warmth, rest, fear, fevers, pay, sleep, the cell | [keeping yourself](systems/keeping-yourself.md) |
+| `life/tidings.rs` | what the player is told, and what can be read off somebody at a glance | [tidings](systems/tidings.md) |
 | `life/council.rs`, `life/yard.rs`, `life/build.rs`, `life/groundwork.rs`, `life/settle.rs`, `civ/growth.rs` | what a place wants, what it has to build with, the crews that put it up together, and new villages | [settlements](systems/settlements.md) |
 | `life/trek.rs` | explorers: going to see what is there, and telling | [explorers](systems/explorers.md) |
 | `life/elders.rs`, `civ/fallen.rs` | cities older than anybody, and the few of them that were never empty | [lost cities](systems/lost-cities.md) |

@@ -1,8 +1,9 @@
 # The language model
 
 **Code:** `llm/wire.rs` (talking to the server), `llm/brain.rs` (what is asked, and what is done with it),
-`llm/prompt.rs` (what somebody is told), `llm/tools.rs` (what they can do), `llm/counsel.rs` with `life/advice.rs` (asked before
-something is decided), `llm/quill.rs` (what is written), `llm/signs.rs` (what stands over a door), `llm/lore.rs` (the past), `llm/mod.rs`.
+`llm/prompt.rs` (what somebody is told), `llm/tools.rs` (what they can do), `llm/iron.rs` (both of these, where weapons
+are concerned), `llm/counsel.rs` with `life/advice.rs` (asked before something is decided), `llm/quill.rs` (what is written),
+`llm/signs.rs` (what stands over a door), `llm/lore.rs` (the past), `llm/mod.rs`.
 **Seen in the game:** Settings, *Language model*; F7 shows what was asked and answered, and how far it moved anybody.
 
 ## The idea
@@ -30,6 +31,11 @@ could know. The same signs that drive them without a model are in it, in the sam
 It comes in pieces (`Brief`), each with how soon it can be done without: 0 never, 6 first. `fit` leaves out whole pieces until the rest has room, so that somebody with a small
 head forgets what bread costs before they forget who they are, and never the rules. How much room there is, is counted (`room`): the setting *context*, less the answer, less the
 tools (`Tool::size`), which are cut down as well when there is little (`handy`).
+
+Weapons are told only while they matter: who has what in their hand and whether it is pointed at them, as *they* would
+call it; a dead arm, ringing ears; what they have not got over, with what, where and by whom (`beset`); and for those who
+carry one, what they can do with it (`schooled`). The tool `weapon` draws, puts away, drops, points, hands over or gives
+back, for grown people with a hand that will close.
 
 ## Being asked first
 

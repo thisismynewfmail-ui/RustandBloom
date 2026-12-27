@@ -309,14 +309,17 @@ mod tests {
             let left = st.soc.p(id).need.company;
             st.soc.p_mut(id).need = Needs { food: 0.9, water: 0.9, company: left, ..Default::default() };
             let mut loud = 0;
+            // (all along: whatever news comes in at the end of it is another matter)
+            let mut low = 0.0;
             for _ in 0..2400 {
                 st.tick(0.05);
+                low += (st.get(id).map_or(0.0, |a| a.heat.sadness) + st.soc.p(id).mood.sadness) / 2400.0;
                 loud += st.events.drain(..).filter(|e| matches!(e, Event::Say { who, loud, .. } if *who == id && *loud > 0.85)).count();
             }
-            heard.push((left, loud, st.get(id).map_or(0.0, |a| a.heat.sadness + st.soc.p(id).mood.sadness)));
+            heard.push((left, loud, low));
         }
         assert!(heard[0].0 < 0.05 && heard[1].0 > heard[0].0 + 0.2, "a day alone costs the one more than the other: {heard:?}");
         assert!(heard[0].1 >= 3 && heard[1].1 == 0, "who calls out? {heard:?}");
-        assert!(heard[0].2 > heard[1].2, "and who minds? {heard:?}");
+        assert!(heard[0].2 > heard[1].2 * 1.5, "and who minds? {heard:?}");
     }
 }

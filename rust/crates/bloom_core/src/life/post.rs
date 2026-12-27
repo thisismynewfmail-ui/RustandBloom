@@ -186,7 +186,7 @@ impl Society {
         // ---- has seen something that others ought to know of
         let dire = q.memory.iter().filter(|m| m.sure > 0.6 && now - m.when < 5.0 * DAY && matches!(m.act, Deed::Machine | Deed::Vanished | Deed::Killed | Deed::Nightmare)).max_by(|a, b| a.when.total_cmp(&b.when)).cloned();
         if let Some(m) = &dire {
-            let news = self.tell_as(m, id);
+            let news = self.put_down(m, id);
             let mid = &self.land.history.places[ti];
             let way = q.haunts.iter().filter(|h| h.what == About::Dread).map(|h| format!("{} of here after dark", compass((h.at[0] - mid.x as f32) as i32, (h.at[2] - mid.z as f32) as i32))).next().unwrap_or("out by yourself after dark".into());
             let next = q.home.and_then(|h| (1..5u16).map(|k| h.lot.wrapping_add(k)).find(|l| (*l as usize) < self.land.towns[ti].lots.len() && self.land.stands((town, *l)) && ARCHES[self.drawn((town, *l)) as usize].cat == Cat::Home));
@@ -604,7 +604,7 @@ impl Society {
         }
     }
     /// Somebody has not come home. Their notebook lies where they last wrote in it.
-    pub(super) fn left_behind(&mut self, t: &Trek) {
+    pub(super) fn leave_notebook(&mut self, t: &Trek) {
         if t.notes.len() < 2 {
             return;
         }
@@ -617,7 +617,7 @@ impl Society {
 
     /// Everything that is told of a place, to somebody who asks: of the quarter one stands in first, then how it began, who came of
     /// it, and what is only said.
-    pub fn told_of(&self, town: u16, at: [f32; 3]) -> Vec<String> {
+    pub fn tales_of(&self, town: u16, at: [f32; 3]) -> Vec<String> {
         let h = &self.land.history;
         let t = &self.land.towns[town as usize];
         let mut v: Vec<String> = t.ward_ix(at[0] as i32, at[2] as i32).and_then(|i| crate::civ::annals::ward_tale(h, t, i)).into_iter().collect();

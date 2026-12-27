@@ -1158,9 +1158,11 @@ func _travel_on(dt: float) -> void:
 		var d: Dictionary = world.travel_end(at)
 		var notes: PackedStringArray = d.get("notes", PackedStringArray())
 		going = {}
-		game.hud.toast("%s. %s" % [d.get("name", ""), sentence(", then ".join(notes)) + "." if not notes.is_empty() else "It is %s." % world.me().get("time", "")], "at_village")
+		game.hud.toast("%s. %s" % [d.get("name", ""), sentence(", then ".join(notes)) + "." if not notes.is_empty() else "It is %s." % game.hud.me.get("time", "")], "news", "atlas")
 		game.sound("door_open", 0.6)
 		close()
+		# (so many hours, and nothing of them would be left if anything went wrong now)
+		game.keep()
 		return
 	var t: Dictionary = world.travelling()
 	if not t.get("on", false):
@@ -1207,7 +1209,7 @@ func _turn_back() -> void:
 	if _arrive < 0.0 and world.travel_off():
 		going = {}
 		game.sound("soil_step", 0.6)
-		game.hud.toast("You think better of it, and turn round.", "boots")
+		game.hud.toast("You think better of it, and turn round.", "word", "boots")
 		_home()
 
 

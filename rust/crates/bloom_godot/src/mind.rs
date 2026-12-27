@@ -36,7 +36,7 @@ pub fn dial(d: &VarDictionary) -> Dial {
 
 /// Things that go by the world's rules whoever is doing the talking.
 fn fixed(a: Ask) -> bool {
-    matches!(a, Ask::Trade | Ask::Wares | Ask::Gift | Ask::Rest | Ask::Tithe | Ask::Heal | Ask::Pay | Ask::Bye | Ask::Part | Ask::Child | Ask::Leave | Ask::Hire)
+    matches!(a, Ask::Trade | Ask::Wares | Ask::Gift | Ask::Rest | Ask::Tithe | Ask::Heal | Ask::Pay | Ask::Bye | Ask::Part | Ask::Child | Ask::Leave | Ask::Hire | Ask::Stow | Ask::Mark | Ask::Sit | Ask::Carry | Ask::Show | Ask::Advice | Ask::PartWith | Ask::Best | Ask::Haggle | Ask::Deal)
 }
 
 fn sheet(s: &Society, n: &bloom_core::life::board::Notice) -> VarDictionary {
@@ -85,7 +85,8 @@ impl BloomWorld {
             (None, Some(w)) => {
                 p.said.push((true, w));
                 if !up || !st.ask_mind(p, None) {
-                    let t = talk::reply(&st.soc, p.with, PLAYER, &talk::Topic::Small, &mut r);
+                    // whoever is about to use their fists does not talk of the weather
+                    let t = if p.hostile && !p.calmed { talk::Topic::Threat } else { talk::reply(&st.soc, p.with, PLAYER, &talk::Topic::Small, &mut r) };
                     let x = talk::line(&st.soc, p.with, PLAYER, &t, &mut r);
                     p.said.push((false, x));
                 }
@@ -98,12 +99,14 @@ impl BloomWorld {
     pub fn after(&mut self, mut p: Parley) -> VarDictionary {
         let id = p.with;
         let acts = std::mem::take(&mut p.acts);
+        let gift = p.used.last() == Some(&Ask::Gift);
         self.stage(|st| st.jot(&mut p));
         self.stage_scene(id, if p.waiting { 0.0 } else { p.said.last().filter(|s| !s.0).map_or(0.0, |s| s.1.len() as f32 * 0.052) });
         self.play.parley = Some(p);
         let extra = self.upshot(id, acts);
         let mut d = self.talk_now();
         d.extend_dictionary(&extra, true);
+        d.set("gift", gift);
         d
     }
 }
@@ -176,11 +179,16 @@ impl BloomWorld {
             st.offers.retain(|o| now - o.when < bloom_core::time::DAY * 2.0);
             st.offers.iter().filter(|o| from == 0 || o.from == from as Id).map(|o| {
                 let n = &st.soc.p(o.from).given;
+                // (the very one that would change hands, if it is one in particular)
+                let own = st.soc.p(if o.sells { o.from } else { PLAYER }).bag.iter().find(|s| s.id == o.item && s.piece.is_some());
                 let text = match st.soc.notice(o.work) {
                     Some(w) => format!("{n} asks: {} ({:.0} coins)", w.terms(&st.soc), w.pay),
-                    None => format!("{n} would {} {} for {:.0} coins", if o.sells { "sell you" } else { "buy" }, item::some(o.n, item::def(o.item).name), o.price),
+                    None => format!("{n} would {} {} for {:.0} coins", if o.sells { "sell you" } else { "buy" }, o.what(), o.price),
                 };
-                let it = if o.work == 0 { stack_dict(&Stack::new(o.item, o.n)) } else { VarDictionary::new() };
+                let mut it = if o.work == 0 { own.map_or_else(|| stack_dict(&Stack::new(o.item, o.n)), stack_dict) } else { VarDictionary::new() };
+                if o.work == 0 {
+                    it.set("price", o.price);
+                }
                 vdict! { "id" => o.id as i64, "from" => o.from as i64, "text" => text.as_str(), "item" => &it, "work" => o.work != 0 }.to_variant()
             }).collect()
         })

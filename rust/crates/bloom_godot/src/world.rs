@@ -38,7 +38,7 @@ pub struct BloomWorld {
     pub clock: Clock,
     pub weather: Option<Weather>,
     /// Test hook: pins the local weather to one state.
-    pinned: Option<Local>,
+    pub pinned: Option<Local>,
     shown: Vec<(String, Vector3, Vector3, VarArray)>,
     pub land: Option<Arc<Land>>,
     pub sim: Option<Arc<Sim>>,
@@ -46,6 +46,8 @@ pub struct BloomWorld {
     pub herd: crate::herd::Herd,
     /// furniture with something moving in it
     pub quick: crate::quick::Quick,
+    /// weapons where they are kept
+    pub racks: crate::racks::Racks,
     /// something that went less than well in the making, told once
     slip: Arc<Mutex<String>>,
     /// a storyteller is being listened to while the world waits; and: enough of that
@@ -64,6 +66,9 @@ pub struct BloomWorld {
     pub(crate) marks: crate::marks::Marks,
     /// frames that words have been kept waiting
     pub late: u8,
+    pub lid: crate::lid::Lid,
+    /// the small map, when it has been drawn
+    pub mini: Arc<Mutex<Option<(bloom_core::color::Canvas, bloom_core::world::chart::View)>>>,
     engine_t: f32,
     heard: u64,
     pub news: Vec<Event>,
@@ -288,6 +293,8 @@ impl BloomWorld {
 
     /// Take in what the simulation has done and show it.
     fn show_life(&mut self, dt: f32, cam: Vector3, look: Vector3, wind: glam::Vec2) {
+        // (whatever the gunsmith has finished meanwhile, one of them a frame)
+        crate::arms::frame();
         let air = self.sky.as_ref().map_or_else(Default::default, |s| s.bind().air);
         (self.yard.air, self.movers.air) = (air, air);
         if let (None, Some(t)) = (&self.sim, &self.terrain) {
@@ -334,7 +341,7 @@ impl BloomWorld {
             match e {
                 Event::Block { x, z, .. } => terrain.clone().bind_mut().touched(*x, *z),
                 Event::Door { x, y, z } => terrain.clone().bind_mut().redraw(*x, *y, *z),
-                Event::Strike { who, part, dir, force } => cast.strike(*who, *part, *dir, *force),
+                Event::Strike { who, part, dir, force, how, .. } => cast.strike(*who, *part, *dir, *force, *how),
                 Event::Tugged { dir, force } => {
                     self.grip.jerk += *dir * *force;
                     self.grip.strain = 1.0;
@@ -342,7 +349,7 @@ impl BloomWorld {
                 _ => {}
             }
         }
-        self.news.extend(fresh.into_iter().filter(|e| !matches!(e, Event::Block { .. } | Event::Door { .. } | Event::Strike { .. })));
+        self.news.extend(fresh.into_iter().filter(|e| !matches!(e, Event::Block { .. } | Event::Door { .. })));
         cast.wind = glam::Vec3::new(wind.x, 0.0, wind.y);
         (cast.air, self.herd.air, self.engines.air) = (air, air, air);
         let store = terrain.bind().store.clone();
@@ -737,6 +744,8 @@ impl BloomWorld {
             self.clock.t += dt * self.time_scale;
         }
         self.charts.ways_t -= dt as f32;
+        // whatever the gunsmith has finished meanwhile
+        crate::arms::frame();
         let (Some(t), Some(s)) = (self.terrain.clone(), self.sky.clone()) else { return 0 };
         let (mut t, mut s) = (t, s);
         let left = t.bind_mut().stream(cam, self.budget_ms);
@@ -790,6 +799,9 @@ impl BloomWorld {
             let store = t.bind().store.clone();
             let mut me: Gd<Node3D> = self.base().clone().upcast();
             self.quick.show(dt as f32, conv::g3(cam), conv::g3(self.facing), self.clock.hour(), glam::Vec3::new(wind.x, 0.0, wind.y), &mut me, &t, &store);
+            if let Some(sim) = self.sim.clone() {
+                self.racks.show(dt as f32, conv::g3(cam), &mut me, &store, &sim);
+            }
         }
         self.show_life(dt as f32, cam, self.facing, wind);
         self.leave_prints();
@@ -811,6 +823,13 @@ impl BloomWorld {
         }
     }
 
+    /// So much more of it by hand, whoever is looking on staying where they are.
+    #[func]
+    fn live_on(&self, seconds: f32) {
+        if let Some(s) = &self.sim {
+            s.step((seconds / crate::sim::STEP).round().max(1.0) as i32);
+        }
+    }
     /// For photographs: put the audience here and run the stage by hand.
     #[func]
     fn rehearse(&mut self, at: Vector3, seconds: f32) {

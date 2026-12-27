@@ -1,6 +1,7 @@
 //! The gardener's hand: everything the world can be made to do from outside it.
 
 use super::folk;
+use super::item::Stack;
 use super::live::*;
 use super::person::{Id, *};
 use super::society::Society;
@@ -94,6 +95,7 @@ impl Society {
         p.at = at;
         p.fate = self.decree;
         folk::clothe(&mut p, self.land.towns[town as usize].culture, &c, 0.3, &mut r);
+        super::arms::equip(&mut p, &c);
         self.people.push(p);
         self.grow();
         self.towns[town as usize].folk.push(id);
@@ -199,6 +201,32 @@ impl Stage {
     }
     pub fn machines(&self) -> usize {
         self.shades.iter().filter(|s| s.kind == Being::Machine).count()
+    }
+
+    /// Put a weapon into somebody's hands. From there on it is theirs: what they make of it, and whether they hold it
+    /// the right way round, is up to them. Never into the hands of anybody under eighteen.
+    pub fn press_on(&mut self, id: Id, s: Stack) -> Result<(), String> {
+        if id == PLAYER {
+            self.give(s);
+            return Ok(());
+        }
+        let clock = self.soc.clock;
+        let Some(p) = self.soc.people.get(id as usize).filter(|p| p.alive()) else { return Err("They are past wanting one.".into()) };
+        if !p.adult(&clock) {
+            return Err("Not to a child.".into());
+        }
+        if p.bag.slots.iter().all(|s| s.is_some()) {
+            return Err(format!("{} has no pocket free for it.", p.given));
+        }
+        let name = p.given.clone();
+        let Some(mut a) = self.at.get(&id).copied().and_then(|i| self.live[i].take()) else { return Err(format!("{name} is not here to take it.")) };
+        let free = a.bound == Bound::Free;
+        if free {
+            self.has_got(&mut a, Stack { owner: 0, ..s });
+        }
+        let i = self.at[&id];
+        self.live[i] = Some(a);
+        if free { Ok(()) } else { Err(format!("{name}'s hands are tied.")) }
     }
 
     /// Take something off somebody or put it back on. Only grown people, and never the
@@ -362,7 +390,7 @@ mod tests {
         st.at.insert(id, 0);
         st.soc.live.insert(id);
         st.ordain(id, "god", true);
-        let arm = Arm { how: How::Edge, damage: 60.0, reach: 2.0, pace: 0.5, ammo: 0, load: 0, spread: 0.0, pellets: 1, two: false, noise: 4.0 };
+        let arm = Arm { how: How::Edge, damage: 60.0, reach: 2.0, pace: 0.5, ..Arm::BARE };
         for k in 0..40 {
             st.wound(id, 0, 0.3 + 0.016 * k as f32, 0.1, &arm, 1.0, Vec3::Z);
             st.tick(0.05);
@@ -376,7 +404,7 @@ mod tests {
             st.tick(0.05);
         }
         let now = st.soc.p(id).body.health();
-        // (and what mends of itself mends as well)
+        // (once a second they also mend a little by themselves, as anybody does)
         assert!((19.0..24.0).contains(&(now - low)), "twenty seconds took it from {low} to {now}");
     }
 

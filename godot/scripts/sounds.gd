@@ -23,6 +23,9 @@ var _later := []  # voices that were not ready when they were wanted
 var _song_due := false
 var _wheels := {}  # which cart, which sound: its player, and how loud it means to be
 var _wheel_t := 0.0
+var _mute := {}  # who has no breath left for words, and until when
+## everything weapons say, and whoever they are used on: `arms_noise.gd` has all of it, and is told of it by `blaze.gd`
+var arms: Node3D = preload("res://scripts/arms_noise.gd").new()
 
 
 func _ready() -> void:
@@ -51,10 +54,16 @@ func _ready() -> void:
 	_song.unit_size = 8.0
 	_song.max_distance = 60.0
 	add_child(_song)
+	arms.ears = self
+	arms.game = game
+	add_child(arms)
 
 
 ## Nothing, if it is a voice that is still being made: ask again in a moment.
 func _get_sound(n: String) -> AudioStream:
+	var made: AudioStream = arms.ready_made(n)
+	if made:
+		return made
 	# three takes of each, so that no two steps are quite alike
 	var k := "%s%d" % [n, randi() % 3]
 	if not _cache.has(k):
@@ -66,6 +75,8 @@ func _get_sound(n: String) -> AudioStream:
 
 
 func at(n: String, p: Vector3, loud := 1.0, pitch := 1.0, wait := 1.0) -> void:
+	if arms.takes(n, p, loud, pitch):
+		return
 	# an animal is heard a good deal further than a door
 	if not _far.has(n):
 		var c := BloomArt.carry(n)
@@ -92,6 +103,8 @@ func at(n: String, p: Vector3, loud := 1.0, pitch := 1.0, wait := 1.0) -> void:
 
 
 func flat(n: String, v := 1.0) -> void:
+	if arms.takes(n, arms.ear(), v, 1.0, true):
+		return
 	var s := _get_sound(n)
 	if s == null:
 		return
@@ -103,9 +116,21 @@ func flat(n: String, v := 1.0) -> void:
 	a.play()
 
 
+## Somebody is busy crying out: what they were saying is broken off, and what they were going to say has to wait.
+func hush(who: int, secs: float) -> void:
+	_mute[who] = _t + secs
+	_speech = _speech.filter(func(s): return s["who"] != who or s["i"] == 0)
+	for s in _speech:
+		if s["who"] == who:
+			s["t"] = maxf(s["t"], secs)
+
+
 ## Speech is babble with the right length, tune and mood.
 func speak(e: Dictionary) -> void:
-	_speech.append({"who": e["who"], "text": e["text"], "i": 0, "t": 0.0, "at": e["at"], "loud": e["loud"], "pitch": e["pitch"] if e.has("pitch") else game.world.voice(e["who"])})
+	# (nobody says two things at once)
+	_speech = _speech.filter(func(s): return s["who"] != e["who"])
+	# (and whoever is busy crying out has to get their breath back first)
+	_speech.append({"who": e["who"], "text": e["text"], "i": 0, "t": maxf(_mute.get(e["who"], 0.0) - _t, 0.0), "at": e["at"], "loud": e["loud"], "pitch": e["pitch"] if e.has("pitch") else game.world.voice(e["who"])})
 	if _speech.size() > 8:
 		_speech.pop_front()
 
@@ -193,6 +218,7 @@ func _bed(n: String, v: float, dt: float) -> void:
 		_beds[n] = q
 	var p: AudioStreamPlayer = _beds[n]
 	var now := db_to_linear(p.volume_db)
+	v *= arms.dulls(n)
 	now = move_toward(now, v, dt * 0.4)
 	if now < 0.002 and v < 0.002:
 		if p.playing:
@@ -216,6 +242,7 @@ func _air(dt: float) -> void:
 	if game.playing:
 		a = game.world.air()
 	var open: float = a.get("open", 0.0)
+	arms.air(open)
 	_bed("wind", clampf(a.get("wind", 0.0) * 0.05, 0.0, 0.8) * (0.25 + 0.75 * open), dt)
 	_bed("sand", clampf(a.get("dust", 0.0) * 1.1 - 0.1, 0.0, 0.9) * (0.2 + 0.8 * open), dt)
 	_bed("rain", clampf(a.get("rain", 0.0) * 1.1, 0.0, 0.9) * (0.3 + 0.7 * open), dt)
