@@ -1074,6 +1074,8 @@ fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
     let lid = if m.age() > 2.6 && i == (m.seed / 2 % 2) as usize { lid.min(0.62) } else { lid };
     let squint = st.squint[i].clamp(0.0, 1.0);
     let f = st.furrow[i].clamp(-1.0, 1.0);
+    // (whatever pulls at a brow pulls at the lid under it: grief at the outer corner of it, anger at the inner)
+    let lid = if lid > 0.7 { lid.min(1.0 - 0.24 * ((f.abs() - 0.25) / 0.75).max(0.0)) } else { lid };
     let merry = st.smile > 0.45 && lid < 0.35;
     let shut = lid < 0.12;
     // where the upper lid is: out of the way altogether when nothing is the matter
@@ -1170,7 +1172,7 @@ fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
         }
     }
     // light in them
-    if m.on && ruin < 0.4 {
+    if m.on && ruin < 0.4 && !shut {
         let mut dot = |dx: i32, dy: i32, col: Rgb, k: f32| {
             let (px, py) = (ix as i32 + dx, iy as i32 + dy);
             let (fx, fy) = (px as f32 + 0.5, py as f32 + 0.5);
@@ -1257,7 +1259,7 @@ fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
     // the brow, and the two lines that come down from it
     let bc = m.cast.wig(Rgb::hex(a.hair)).mix(Rgb::hex(0x2A1E1C), 0.72);
     const BROW: [(i32, i32); 17] = [(-3, 0), (-2, 0), (-1, 0), (0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (-4, 1), (4, 1), (5, 1), (6, 1), (6, 2), (-2, 1), (-2, 2), (2, 1)];
-    let by = cy - ry - 4.6 - st.brow[i] * 2.8 - (lid - 1.0).max(0.0) * 8.0;
+    let by = cy - ry - 4.0 - st.brow[i] * 2.6 - (lid - 1.0).max(0.0) * 8.0;
     for (n, (s, y)) in BROW.into_iter().enumerate() {
         let u = (6.0 - s as f32) / 10.0; // 0 at the inner end .. 1 at the outer
         let lean = f.max(0.0) * (1.0 - u) * 3.6 + f.min(0.0) * (1.0 - u) * 4.6 - f.min(0.0) * u * 1.6;
